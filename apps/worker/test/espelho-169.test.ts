@@ -1,0 +1,139 @@
+// #169 Espelho da conta do dono no staging: a rota só existe com ENVIRONMENT=staging (fora: 404), exige dono + Face ID
+// recente, corpo ≤ 2 MB, refaz a allowlist no servidor, só toca a conta da sessão e o DELETE limpa. O script grava em
+// .espelho/ (fora do git) e só imprime contagens. Tudo fictício (export com o canário: packages/core/test/espelho-fixture.ts).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { call } from "./fakes.ts";
+import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
+import { CANARIO, EX, LAT, SID1, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
+
+const ROOT = new URL("../../../", import.meta.url);
+const P = "/api/dev/espelho";
+const staging = (extra: Record<string, unknown> = {}) => envConta({ ENVIRONMENT: "staging", AUTH_PEPPER: "p".repeat(32), ...extra });
+const as = (env: any, cookie: string, m: string, body?: unknown) => call(env, m, P, { user: cookie, body });
+/** Tabelas espelhadas: linhas por conta. */
+const TABS = ["profile", "gym", "gym_weekday", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "week_plan", "day_override", "cardio_log"];
+const linhas = (env: any, uid: string) => Object.fromEntries(TABS.map((t) => [t, env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`).get(uid).n]));
+const uidDe = async (env: any, cookie: string) => (await call(env, "GET", "/api/account", { user: cookie })).data.id ?? (await call(env, "GET", "/api/account/export", { user: cookie })).data.user.id;
+const dumpConta = (env: any, uid: string) => JSON.stringify(TABS.map((t) => env.DB.raw.prepare(`SELECT * FROM ${t} WHERE user_id = ? ORDER BY rowid`).all(uid)));
+
+test("fora do staging a rota não existe: ENVIRONMENT ausente, production ou development → 404 (POST e DELETE), mesmo para o dono", async () => {
+  for (const ENVIRONMENT of [undefined, "production", "development", "Staging", ""]) {
+    const env = envConta({ ENVIRONMENT, AUTH_PEPPER: "p".repeat(32) });
+    const d = await dono(env);
+    for (const m of ["POST", "DELETE"]) {
+      const r = await as(env, d.cookie, m, exportCanario());
+      assert.equal(r.status, 404, `${ENVIRONMENT} ${m}: ${r.text}`);
+      assert.equal(r.data.error, "rota não encontrada");
+    }
+    assert.equal(linhas(env, await uidDe(env, d.cookie)).session, 0);
+  }
+  // dev local (usuário de dev) também não tem a rota
+  const dev = (await import("./fakes.ts")).makeEnv();
+  assert.equal((await call(dev, "POST", P, { user: "ana", body: exportCanario() })).status, 404);
+});
+
+test("staging: sem sessão 401; não-dono 403; dono sem Face ID recente recusa (reauth); outro método 404", async (t) => {
+  const env = staging();
+  const d = await dono(env);
+  const b = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  assert.equal((await call(env, "POST", P, { body: exportCanario() })).status, 401);
+  for (const m of ["POST", "DELETE"]) {
+    const r = await as(env, b.cookie, m, exportCanario());
+    assert.equal(r.status, 403, r.text);
+  }
+  assert.equal((await as(env, d.cookie, "GET")).status, 404);
+  const agora = Date.now();
+  t.mock.method(Date, "now", () => agora + 6 * 60_000); // Face ID de 6 min atrás (a janela é 5)
+  for (const m of ["POST", "DELETE"]) {
+    const r = await as(env, d.cookie, m, exportCanario());
+    assert.equal(r.status, 403, r.text);
+    assert.equal(r.data.code, "reauth");
+  }
+  assert.equal(linhas(env, await uidDe(env, d.cookie)).session, 0, "nada gravado");
+});
+
+test("staging: corpo acima de 2 MB → 413 (pelo Content-Length e pelo tamanho real)", async () => {
+  const env = staging();
+  const d = await dono(env);
+  const grande = new TextEncoder().encode(JSON.stringify({ formato: "ciclo-export-1", x: "a".repeat(2 * 1024 * 1024) }));
+  const r = await call(env, "POST", P, { user: d.cookie, raw: grande, ct: "application/json" });
+  assert.equal(r.status, 413, r.text);
+  const r2 = await call(env, "POST", P, { user: d.cookie, body: { formato: "ciclo-export-1", x: "a".repeat(2 * 1024 * 1024) } });
+  assert.equal(r2.status, 413, r2.text);
+  assert.equal((await call(env, "POST", P, { user: d.cookie, body: { formato: "outro" } })).status, 400);
+});
+
+test("staging: import refaz a allowlist (export cru com o canário → nada dele no banco), só toca a conta da sessão (2 contas) e o DELETE limpa", async () => {
+  const env = staging();
+  const d = await dono(env);
+  const b = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const uidD = await uidDe(env, d.cookie), uidB = await uidDe(env, b.cookie);
+  // a B tem dados próprios; o dono tem um check-in antigo que o espelho substitui
+  for (const [cookie, data] of [[b.cookie, "2026-09-01"], [d.cookie, "2026-09-02"]] as const)
+    assert.equal((await call(env, "PUT", `/api/checkin/${data}`, { user: cookie, body: { sleepH: 6, energy: 1, soreness: 0, stress: 1, food: 0 } })).status < 300, true);
+  assert.equal((await call(env, "PUT", "/api/gyms/acadb", { user: b.cookie, body: { name: "Academia da Bia", equipment: ["halteres"] } })).status < 300, true);
+  const antesB = dumpConta(env, uidB);
+
+  // o corpo tenta apontar outra conta: ignorado (o user_id é o da sessão)
+  const r = await as(env, d.cookie, "POST", { ...exportCanario(), user_id: uidB, user: { id: uidB } });
+  assert.equal(r.status, 200, r.text);
+  assert.ok(!/canario/i.test(r.text), "a resposta só tem contagens");
+  assert.equal(r.data.linhas.set_log, 3);
+  assert.ok(r.data.descartados.desconhecidos > 0);
+  assert.deepEqual(linhas(env, uidD), { profile: 1, gym: 2, gym_weekday: 2, day_plan: 1, session: 2, set_log: 3, exercise_skip: 1, attendance: 2, checkin: 1, week_plan: 1, day_override: 1, cardio_log: 1 });
+  assert.equal(dumpConta(env, uidB), antesB, "a conta B não mudou");
+  // nada do canário nem das coordenadas em lugar nenhum do banco
+  for (const t of TABS) {
+    const s = JSON.stringify(env.DB.raw.prepare(`SELECT * FROM ${t}`).all());
+    assert.ok(!/canario/i.test(s) && !s.includes(String(LAT)), `${t} guardou o canário`);
+  }
+  assert.ok(!/canario/i.test(JSON.stringify(env.DB.raw.prepare("SELECT * FROM user").all())));
+  const kg = env.DB.raw.prepare("SELECT kg, reps FROM set_log WHERE user_id = ? AND session_id = ? AND exercise_id = ? ORDER BY set_no").all(uidD, SID1, EX.id);
+  assert.deepEqual(kg.map((x: any) => [x.kg, x.reps]), [[20, 10], [22.5, 8]], "cargas e repetições idênticas");
+  // o app lê o espelho sem erro
+  for (const p of ["/api/sessions", "/api/gyms", "/api/account/export", `/api/week?date=2026-10-05`]) {
+    const x = await call(env, "GET", p, { user: d.cookie });
+    assert.equal(x.status, 200, `${p}: ${x.text}`);
+    assert.ok(!/canario/i.test(x.text), p);
+  }
+  // reimportar substitui (não duplica)
+  assert.equal((await as(env, d.cookie, "POST", exportCanario())).status, 200);
+  assert.equal(linhas(env, uidD).set_log, 3);
+
+  // a B (não-dona) não apaga o espelho do dono
+  assert.equal((await as(env, b.cookie, "DELETE")).status, 403);
+  assert.equal(linhas(env, uidD).session, 2);
+  const del = await as(env, d.cookie, "DELETE");
+  assert.equal(del.status, 200, del.text);
+  assert.ok(Object.values(linhas(env, uidD)).every((n) => n === 0), "DELETE limpou tudo do espelho");
+  assert.equal(dumpConta(env, uidB), antesB, "a conta B continua igual");
+  assert.equal((await call(env, "GET", "/api/account", { user: d.cookie })).status, 200, "a conta do dono continua");
+});
+
+test("script: grava .espelho/espelho.json (600) sem o canário e só imprime contagens; .espelho/ está no .gitignore", () => {
+  assert.ok(readFileSync(new URL(".gitignore", ROOT), "utf8").split("\n").includes(".espelho/"), ".espelho/ fora do git");
+  const dir = mkdtempSync(join(tmpdir(), "espelho-"));
+  try {
+    const exp = join(dir, "export.json");
+    writeFileSync(exp, JSON.stringify(exportCanario()));
+    const out = execFileSync(process.execPath, ["--no-warnings", new URL("scripts/espelho.mjs", ROOT).pathname, exp, "--saida", join(dir, "saida")], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    assert.ok(!out.includes(CANARIO) && !/canario/i.test(out), "o script imprimiu conteúdo");
+    assert.ok(!out.includes(String(LAT)) && !out.includes(EX.id), "só contagens");
+    assert.match(out, /set_log\s+3/);
+    assert.match(out, /aviso: \d+ campo/);
+    const arq = join(dir, "saida", "espelho.json");
+    assert.ok(!/canario/i.test(readFileSync(arq, "utf8")));
+    assert.equal(statSync(arq).mode & 0o777, 0o600);
+    // arquivo ruim: erro fixo, sem eco
+    writeFileSync(exp, `{"formato":"${CANARIO}"}`);
+    let err = "";
+    try { execFileSync(process.execPath, ["--no-warnings", new URL("scripts/espelho.mjs", ROOT).pathname, exp, "--saida", join(dir, "saida")], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); }
+    catch (e: any) { err = String(e.stderr) + String(e.stdout); }
+    assert.ok(err.length > 0 && !/canario/i.test(err), "erro sem eco do arquivo");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

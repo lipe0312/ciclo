@@ -1,0 +1,37 @@
+// #169 Espelho sanitizado da conta do dono (passo a passo: docs/11 "Ensaio com espelho").
+//   node scripts/espelho.mjs <export.json> [--saida <pasta>]
+// Lê o export baixado em Conta > Dados e grava <pasta>/espelho.json (padrão: .espelho/, fora do git) só com estrutura e
+// números do treino. A regra é a allowlist do core (sanitizarEspelho), a mesma que o staging roda de novo no import.
+// NUNCA imprime conteúdo: só contagens. Erros são frases fixas (sem eco do arquivo).
+import { mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { sanitizarEspelho } from "../packages/core/src/espelho.ts";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const falha = (msg) => { console.error(`espelho: ${msg}`); process.exit(1); };
+
+const args = process.argv.slice(2);
+const i = args.indexOf("--saida");
+const saida = i >= 0 ? resolve(args[i + 1] ?? falha("--saida precisa de uma pasta")) : join(ROOT, ".espelho");
+const entrada = args.find((a, j) => !a.startsWith("--") && j !== i + 1);
+if (!entrada) falha("uso: node scripts/espelho.mjs <export.json> [--saida <pasta>]");
+
+let texto;
+try { texto = readFileSync(resolve(entrada), "utf8"); } catch { falha("não consegui ler o arquivo do export"); }
+let dado;
+try { dado = JSON.parse(texto); } catch { falha("o arquivo não é JSON"); }
+const r = sanitizarEspelho(dado);
+if (!r.ok) falha(r.erro);
+
+mkdirSync(saida, { recursive: true, mode: 0o700 });
+const arq = join(saida, "espelho.json");
+writeFileSync(arq, JSON.stringify(r.espelho), { mode: 0o600 });
+chmodSync(arq, 0o600);
+
+const { linhas, descartados } = r.relatorio;
+console.log("espelho gravado (só estrutura e números; nenhum texto livre, exame, mídia, coordenada ou identidade)");
+for (const [t, n] of Object.entries(linhas)) console.log(`  ${t.padEnd(14)} ${n}`);
+console.log(`descartados: ${descartados.linhas} linha(s) inválidas, ${descartados.campos} campo(s) fora da allowlist, ${descartados.tabelas} tabela(s) que nunca vão`);
+if (descartados.desconhecidos) console.log(`aviso: ${descartados.desconhecidos} campo(s) ou tabela(s) desconhecidos foram descartados (o espelho só leva o que conhece)`);
+console.log(`arquivo: ${arq === join(ROOT, ".espelho", "espelho.json") ? ".espelho/espelho.json" : "na pasta pedida"} · apague o export original do Mac depois`);
