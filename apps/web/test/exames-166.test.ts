@@ -1,0 +1,101 @@
+// #166 Prévia do exame (Preact + DOM mínimo, renderizado de verdade): o filtro de dado pessoal roda no aparelho, a tela
+// mostra quantos e quais saíram, o texto filtrado com os marcadores destacados (como texto, sem HTML), Cancelar não envia
+// e Enviar manda só o texto filtrado. Também: o aviso de `pii` que o servidor devolve vira toast. Dados fictícios.
+import { test, before } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { No, instalarNavegador, texto } from "./mini-dom.ts";
+
+const WEB = join(import.meta.dirname, "..");
+instalarNavegador("#diario");
+const chamadas: { method: string; path: string; body: any }[] = [];
+(globalThis as any).fetch = async (path: string, init: RequestInit = {}) => {
+  chamadas.push({ method: init.method ?? "GET", path, body: init.body ? JSON.parse(String(init.body)) : null });
+  return Response.json(path.startsWith("/api/diario") ? { checkins: [], checkouts: [], exams: [], reminder: null } : { id: "e1", piiRemovidos: 0 });
+};
+
+let M: any;
+before(async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ciclo-166-"));
+  const out = join(dir, "m.mjs");
+  await build({
+    stdin: {
+      contents: `export { Exames } from "./src/screens/diario/exames.tsx";
+        export { api, setHttpErrorHandler } from "./src/lib/api/index.ts";
+        export { h, render } from "preact";`,
+      resolveDir: WEB, loader: "ts",
+    },
+    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
+    jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet", "./pdf.ts"], // pdf.js só carrega num toque (import dinâmico), fora do teste,
+  });
+  M = await import(pathToFileURL(out).href);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function cpfDe(base9: string): string {
+  const d = base9.split("").map(Number);
+  const dv = (arr: number[]) => { const p0 = arr.length + 1; const s = arr.reduce((a, x, i) => a + x * (p0 - i), 0); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  const d1 = dv(d), d2 = dv([...d, d1]);
+  return base9 + d1 + d2;
+}
+const CPF = cpfDe("390533447");
+const LAUDO = `Paciente: Fulano de Tal  Hemoglobina 13,5 g/dL\nCPF ${CPF} Tel: (71) 99999-0001\n<b>Glicose</b> 92 mg/dL`;
+const tick = () => new Promise((ok) => setTimeout(ok, 5));
+const botao = (r: No, t: string) => r.todos().find((e) => e.localName === "button" && texto(e).includes(t));
+function digitar(el: No, v: string) { el.value = v; el.dispatch("input"); }
+
+test("prévia: filtra no aparelho, mostra o que saiu, Cancelar não envia, Enviar manda só o texto filtrado", async () => {
+  const r = document.createElement("div") as unknown as No;
+  M.render(M.h(M.Exames, {}), r);
+  const area = r.todos().find((e) => e.localName === "textarea")!;
+  const nome = r.todos().find((e) => e.localName === "input" && e.getAttribute("id") === "exLabel")!;
+  digitar(area, LAUDO); digitar(nome, "Sangue fulano@exemplo.com"); await tick();
+  botao(r, "Conferir antes de enviar")!.click(); await tick();
+
+  const t = texto(r);
+  assert.match(t, /Removemos 4 dados pessoais do seu exame \(CPF, telefone, e-mail, nome\)\. Confira\./);
+  assert.match(t, /O filtro automático pode deixar passar algo\. Não envie documento de identidade\./);
+  assert.ok(!t.includes(CPF) && !t.includes("Fulano") && !t.includes("99999-0001") && !t.includes("fulano@"), t);
+  assert.ok(t.includes("Hemoglobina 13,5 g/dL") && t.includes("92 mg/dL"));
+  const marcas = r.todos().filter((e) => e.localName === "mark").map(texto);
+  assert.deepEqual(marcas, ["[dado pessoal removido]", "[CPF removido]", "[telefone removido]"]);
+  assert.ok(!r.todos().some((e) => e.localName === "b"), "texto do laudo nunca vira HTML");
+  assert.ok(t.includes("<b>Glicose</b>"), "aparece como texto");
+  assert.ok(!botao(r, "sem filtro"), "não existe enviar sem filtro");
+
+  botao(r, "Cancelar")!.click(); await tick();
+  assert.equal(chamadas.filter((c) => c.method === "POST").length, 0, "Cancelar não envia");
+  assert.match(texto(r), /Nada foi enviado/);
+  assert.equal(r.todos().find((e) => e.localName === "textarea")!.value, LAUDO, "volta para editar");
+
+  botao(r, "Conferir antes de enviar")!.click(); await tick();
+  botao(r, "Enviar")!.click(); await tick(); await tick();
+  const post = chamadas.filter((c) => c.method === "POST");
+  assert.equal(post.length, 1); assert.equal(post[0].path, "/api/exames");
+  assert.equal(post[0].body.label, "Sangue [e-mail removido]");
+  assert.ok(!JSON.stringify(post[0].body).includes(CPF) && !JSON.stringify(post[0].body).includes("Fulano"));
+  assert.match(post[0].body.text, /^Paciente: \[dado pessoal removido\]  Hemoglobina 13,5 g\/dL\nCPF \[CPF removido\] Tel: \[telefone removido\]/);
+});
+
+test("sem dado pessoal: a prévia diz que não encontrou nada e pede para conferir", async () => {
+  const r = document.createElement("div") as unknown as No;
+  M.render(M.h(M.Exames, {}), r);
+  digitar(r.todos().find((e) => e.localName === "textarea")!, "Vitamina D 32,4 ng/mL (ref. 30 a 100)"); await tick();
+  botao(r, "Conferir antes de enviar")!.click(); await tick();
+  assert.match(texto(r), /Não encontramos dado pessoal\. Confira antes de enviar\./);
+  assert.equal(r.todos().filter((e) => e.localName === "mark").length, 0);
+});
+
+test("resposta do servidor com `pii` vira aviso curto (toast), sem o valor", async () => {
+  const avisos: string[] = [];
+  M.setHttpErrorHandler((m: string) => avisos.push(m));
+  (globalThis as any).fetch = async () => Response.json({ ok: true, pii: { total: 1, tipos: ["telefone"] } });
+  await M.api("PUT", "/api/checkin/2026-11-10", { note: "x" });
+  (globalThis as any).fetch = async () => Response.json({ ok: true });
+  await M.api("PUT", "/api/checkin/2026-11-10", { note: "y" });
+  assert.deepEqual(avisos, ["Removemos 1 dado pessoal: telefone"]);
+});

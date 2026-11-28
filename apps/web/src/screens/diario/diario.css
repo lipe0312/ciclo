@@ -61,3 +61,11 @@
 .rc-next{flex:1}
 .rc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .rs-dia h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* #166 prévia do exame: texto filtrado rolável, marcadores destacados (cor + sublinhado, não só cor) */
+.ex-pii{margin-top:8px}
+.ex-pii svg{flex:none;color:var(--info)}
+.ex-previa{margin-top:8px;max-height:280px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;padding:12px;border:1px solid var(--borda);border-radius:var(--r-btn);background:var(--sup-2);color:var(--txt)}
+.ex-previa:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.ex-previa mark{background:transparent;color:var(--warn);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.ex-acoes{display:flex;gap:8px;margin-top:12px}
+.ex-acoes .btn{flex:1 1 0;min-width:0}

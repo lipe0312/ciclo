@@ -1,0 +1,12 @@
+Nome: Beltrana da Silva Exemplo Idade: 34 anos
+Nome da mãe: Ciclana Exemplo
+Cartão SUS: {{CNS_ESP}}
+Endereço: Rua Inventada, 42, apto 101 Bairro: Centro CEP 40000-000
+E-mail: beltrana.exemplo@exemplo.com.br Cel: 71 9 9999-0000
+Protocolo: AB-998877
+LIPIDOGRAMA
+Colesterol total 182 mg/dL Desejável: < 190
+HDL 52 mg/dL > 40
+LDL 108 mg/dL < 130
+Triglicerídeos 110 mg/dL < 150
+Colesterol não-HDL 130 mg/dL

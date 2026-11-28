@@ -1,0 +1,13 @@
+Nome do paciente: Fulano de Tal Hemoglobina 13,5 g/dL
+Data de nascimento: 15/06/1992
+Identidade: 1234567890
+CNS: {{CNS}}
+Endereço: Av. Exemplo, 500 - CEP: 41000000
+Solicitante: DR. BELTRANO DE TAL CRM-SP: 123456
+O.S.: 556677
+25-HIDROXIVITAMINA D
+Resultado: 32,4 ng/mL
+Valores de referência: População saudável: > 20 ng/mL; Grupos de risco: 30 a 60 ng/mL
+VITAMINA B12 450 pg/mL 197 a 771
+FERRITINA 120 ng/mL 30 a 400
+Data de liberação: 22/11/2026
