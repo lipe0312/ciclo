@@ -2,6 +2,7 @@
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
 import { MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
+import { campoPii, filtrarPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { responderNaCaixa } from "./cerebro.ts";
@@ -236,12 +237,13 @@ on("GET", "/api/geocode", async (req, env, _p, u) => {
 
 on("PUT", "/api/checkin/:date", async (req, env, p, u) => {
   const b = await readJson<Record<string, unknown>>(req);
+  const nota = str(b.note, "note", 500, false), notaF = nota == null ? null : filtrarPii(nota); // #166 dado pessoal sai antes de gravar
   await env.DB.prepare(`INSERT INTO checkin (user_id, date, sleep_h, energy, soreness, stress, food, weight_kg, note, updated_at)
     VALUES (?10, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
     ON CONFLICT(user_id, date) DO UPDATE SET sleep_h=?2, energy=?3, soreness=?4, stress=?5, food=?6, weight_kg=?7, note=?8, updated_at=?9`)
     .bind(date(p.date), int(b.sleepH, "sleepH", 5, 9), int(b.energy, "energy", 1, 3), int(b.soreness, "soreness", 0, 2),
-      int(b.stress, "stress", 1, 3), int(b.food, "food", -1, 1), num(b.weightKg, "weightKg", 30, 250, false), str(b.note, "note", 500, false), Date.now(), u.id).run();
-  return json({ ok: true });
+      int(b.stress, "stress", 1, 3), int(b.food, "food", -1, 1), num(b.weightKg, "weightKg", 30, 250, false), notaF ? notaF.texto : null, Date.now(), u.id).run();
+  return json({ ok: true, ...(notaF ? campoPii(notaF) : {}) });
 });
 
 on("PUT", "/api/attendance/:date", async (req, env, p, u) => {
@@ -567,7 +569,7 @@ on("POST", "/api/pains/:id/resolve", async (_req, env, p, u) => {
 
 on("POST", "/api/inbox", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req);
-  const text = str(b.text, "text", 2000)!;
+  const textF = filtrarPii(str(b.text, "text", 2000)!), text = textF.texto; // #166 dado pessoal sai antes de gravar e da IA
   const auto = classify(text);
   const preset = PROMPTS.find((x) => x.id === b.promptId);
   const tier = (b.tier ? oneOf(b.tier, "tier", TIERS) : preset?.tier ?? auto.tier) as Tier;
@@ -578,7 +580,7 @@ on("POST", "/api/inbox", async (req, env, _p, u) => {
   // treino; senão o pedido fica na fila para o Claude (rotina na nuvem ou conector). Sem `date`, vale o dia de São Paulo.
   const hoje = isDate(b.date) ? b.date : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   const r = await responderNaCaixa(env, u.id, { id: iid, texto: text, acao: (preset?.action ?? auto.action) as Action, hoje });
-  return json({ id: iid, tier, action: preset?.action ?? auto.action, ...(r ? { status: "respondido", response: r.response, change: r.change, cerebro: r.cerebro } : { status: "pendente" }) }, 201);
+  return json({ id: iid, tier, action: preset?.action ?? auto.action, ...(r ? { status: "respondido", response: r.response, change: r.change, cerebro: r.cerebro } : { status: "pendente" }), ...campoPii(textF) }, 201);
 });
 on("POST", "/api/inbox/:id/status", async (req, env, p, u) => {
   const b = await readJson<Record<string, unknown>>(req);

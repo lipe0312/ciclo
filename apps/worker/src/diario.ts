@@ -5,6 +5,7 @@ import {
   examExpiresAt, faltasComMotivo, healthMaintenance, healthText, healthWeek, mergeRecap, limparMotivoFalta, mondayOf, motivoAoSalvar, recapDias, reviewWindow, totalDoses, weekDates,
 } from "@ciclo/core";
 import type { CheckoutLite, Doses, Meal } from "@ciclo/core";
+import { campoPii, filtrarPii } from "@ciclo/core/pii";
 import type { Env } from "./env.ts";
 import { HttpError, date, id, int, oneOf, str } from "./http.ts";
 import { parse } from "./db.ts";
@@ -55,10 +56,12 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
   const cardio = parseCardio(b.cardio);
   const trained = bool(b.trained, "trained");
   const motivo = motivoAoSalvar(trained == null ? null : trained === 1, str(b.motivoFalta, "motivoFalta", MOTIVO_FALTA_MAX, false));
+  // #166 nota é texto livre: dado pessoal sai antes de gravar (a resposta diz quantos e de que tipo, nunca o valor)
+  const nota = str(b.note, "note", 1000, false), notaF = nota == null ? null : filtrarPii(nota);
   const vals = [
     trained, cardio ? JSON.stringify(cardio) : null, int(b.waterMl, "waterMl", 0, 10000, false), int(b.alcohol, "alcohol", 0, 30, false),
     smoke, smoke ? int(b.smokeQty, "smokeQty", 1, 100, false) : null, bool(b.caffeineLate, "caffeineLate"), int(b.mood, "mood", 1, 5, false),
-    bool(b.sleptWell, "sleptWell"), str(b.note, "note", 1000, false), motivo,
+    bool(b.sleptWell, "sleptWell"), notaF ? notaF.texto : null, motivo,
   ];
   const now = Date.now(), entry = checkoutCardioEntry(d, cardio as never);
   await env.DB.batch([
@@ -71,7 +74,7 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
           ON CONFLICT(user_id, id) DO UPDATE SET type=?4, minutes=?5, intensity=?6`).bind(uid, entry.id, d, entry.type, entry.minutes, entry.intensity, now)
       : env.DB.prepare("DELETE FROM cardio_log WHERE user_id = ?1 AND id = ?2").bind(uid, `ck-${d}`),
   ]);
-  return { ok: true, cardio: entry };
+  return { ok: true, cardio: entry, ...(notaF ? campoPii(notaF) : {}) };
 }
 
 /** Resumo dos dias sem abrir (formulário único ou relato ao Claude): completa o que faltava, sem apagar o que já existe. */
@@ -288,9 +291,10 @@ export async function checkoutsBetween(env: Env, uid: string, from: string, to: 
 const MAX_PENDING_EXAMS = 5;
 /** Texto do laudo (extraído no aparelho ou colado) → pendente de análise do Claude, com prazo de 7 dias. */
 export async function createExam(env: Env, uid: string, b: Record<string, unknown>) {
-  const text = (str(b.text, "text", EXAM_MAX_TEXT) ?? "").trim();
+  // #166 o app já filtra na prévia; aqui roda de novo (defesa em profundidade: cliente antigo ou chamada direta)
+  const textF = filtrarPii((str(b.text, "text", EXAM_MAX_TEXT) ?? "").trim()), text = textF.texto;
   if (!text) throw new HttpError(400, "text obrigatório");
-  const label = (str(b.label, "label", 80, false) ?? "").trim() || "Exame";
+  const labelF = filtrarPii((str(b.label, "label", 80, false) ?? "").trim()), label = labelF.texto || "Exame";
   const pend = await env.DB.prepare("SELECT COUNT(*) AS n FROM health_exam WHERE user_id = ?1 AND status = 'pendente' AND raw_text IS NOT NULL").bind(uid).first<{ n: number }>();
   if ((pend?.n ?? 0) >= MAX_PENDING_EXAMS) throw new HttpError(409, `até ${MAX_PENDING_EXAMS} exames aguardando análise`);
   const eid = id(), now = Date.now();
@@ -300,7 +304,8 @@ export async function createExam(env: Env, uid: string, b: Record<string, unknow
     env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?1, ?2, ?3, ?4, 'analisar_exame', 'sonnet')")
       .bind(uid, id(), now, "Exame novo para analisar: use ciclo_exame_pendente e conclua com ciclo_exame_concluir."),
   ]);
-  return { id: eid, expiresAt: examExpiresAt(now) };
+  const pii = campoPii(textF, labelF);
+  return { id: eid, expiresAt: examExpiresAt(now), piiRemovidos: pii.pii?.total ?? 0, ...pii };
 }
 
 /** Apaga o texto bruto vencido (7 dias sem análise). Cron: todas as contas; leitura: só a conta. */
