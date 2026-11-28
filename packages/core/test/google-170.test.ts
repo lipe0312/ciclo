@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   GOOGLE_AUTH_URL, GOOGLE_ERRO_MSG, GOOGLE_TOKEN_URL, codigoGoogle, corpoTokenGoogle, googleLigado, intencaoGoogle,
-  lerIdToken, pkceS256, pkceVerifierDe, podeDesvincularGoogle, urlAutorizacaoGoogle, validarIdToken,
+  GOOGLE_MAX_AGE_S, googleReautenticou, lerIdToken, pkceS256, pkceVerifierDe, podeDesvincularGoogle, urlAutorizacaoGoogle, validarIdToken,
 } from "../src/google.ts";
 import { b64urlEncode } from "../src/index.ts";
 
@@ -48,7 +48,7 @@ test("URL de autorização: host fixo, code + S256, escopos mínimos, select_acc
   const q = Object.fromEntries(u.searchParams);
   assert.deepEqual(q, {
     client_id: CLIENT, redirect_uri: "https://ciclo.exemplo.workers.dev/auth/google/callback", response_type: "code", scope: "openid email profile",
-    state: "a".repeat(32), nonce: "n1", code_challenge: "c1", code_challenge_method: "S256", prompt: "select_account",
+    state: "a".repeat(32), nonce: "n1", code_challenge: "c1", code_challenge_method: "S256", prompt: "select_account", max_age: String(GOOGLE_MAX_AGE_S),
   });
 });
 
@@ -65,7 +65,10 @@ test("lerIdToken: só JWT de 3 partes com payload JSON objeto", () => {
 
 test("claims boas: sub, e-mail normalizado e nome/sobrenome (sem foto nem perfil)", () => {
   const r = validarIdToken(lerIdToken(jwt(BOM)), want);
-  assert.deepEqual(r, { ok: true, valor: { sub: "109876543210", email: "ana@exemplo.com", nome: "Ana", sobrenome: "Fictícia" } });
+  assert.deepEqual(r, { ok: true, valor: { sub: "109876543210", email: "ana@exemplo.com", nome: "Ana", sobrenome: "Fictícia", authTime: null } });
+  const t = validarIdToken({ ...BOM, auth_time: S - 30 }, want);
+  assert.equal(t.ok && t.valor.authTime, (S - 30) * 1000, "auth_time em ms");
+  assert.equal((validarIdToken({ ...BOM, auth_time: "x" }, want) as any).valor.authTime, null, "auth_time inválido = desconhecido");
   assert.equal(validarIdToken({ ...BOM, iss: "accounts.google.com" }, want).ok, true, "iss sem https também vale");
   assert.equal(validarIdToken({ ...BOM, aud: [CLIENT, "outro"], azp: CLIENT }, want).ok, true, "aud lista com azp = client");
 });
@@ -96,4 +99,13 @@ test("desvincular só se sobrar outro jeito de entrar (uma passkey)", () => {
   assert.equal(podeDesvincularGoogle(0), false);
   assert.equal(podeDesvincularGoogle(1), true);
   assert.equal(podeDesvincularGoogle(3), true);
+});
+
+test("reautenticação pelo Google: só com auth_time dentro do max_age (select_account sozinho não prova senha de novo)", () => {
+  assert.equal(GOOGLE_MAX_AGE_S, 300);
+  assert.equal(googleReautenticou(null, NOW), false, "sem auth_time: entra, mas sem marcar o Face ID");
+  assert.equal(googleReautenticou(NOW - 60_000, NOW), true);
+  assert.equal(googleReautenticou(NOW - 5 * 60_000, NOW), true);
+  assert.equal(googleReautenticou(NOW - 7 * 60_000, NOW), false, "login antigo no Google");
+  assert.equal(googleReautenticou(NOW + 10 * 60_000, NOW), false, "no futuro");
 });

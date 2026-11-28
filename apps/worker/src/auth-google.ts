@@ -6,7 +6,7 @@
 import { AUTH_TENTATIVAS, INVITE_LEN, INVITE_MSG, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, normalizeCode, precisaFaceId, tetoVigente } from "@ciclo/core";
 import type { Cadastro } from "@ciclo/core";
 import {
-  GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, intencaoGoogle, lerIdToken, pkceS256, pkceVerifierDe,
+  GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, googleReautenticou, intencaoGoogle, lerIdToken, pkceS256, pkceVerifierDe,
   urlAutorizacaoGoogle, validarIdToken,
 } from "@ciclo/core/google";
 import type { CodigoGoogle, IdentidadeGoogle, IntencaoGoogle } from "@ciclo/core/google";
@@ -97,7 +97,7 @@ export async function googleInicio(req: Request, env: Env, b: Record<string, unk
   return json({ url: r.url }, 200, { "Set-Cookie": r.cookie });
 }
 
-/** GET /auth/google/inicio?intencao=entrar|vincular (navegação, 302) e GET /auth/google/callback (volta do Google). */
+/** GET /auth/google/inicio?intencao=entrar (navegação, 302) e GET /auth/google/callback (volta do Google). Vincular só por POST. */
 export async function googleGet(req: Request, env: Env, path: string, url: URL, now: number): Promise<Response> {
   if (path !== "/auth/google/inicio" && path !== GOOGLE_CALLBACK) return json({ error: "rota não encontrada" }, 404);
   if (segredosFaltando(env).length) return json({ error: "ambiente de testes sem os secrets AUTH_PEPPER e OWNER_SETUP_CODE" }, 503);
@@ -107,16 +107,10 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
     const intencao = intencaoGoogle(url.searchParams.get("intencao"));
     const tela = telaDe(intencao ?? undefined);
     if (await hitAuthLimit(env, req, now)) return voltar(comCodigo(tela, "limite"));
-    // criar só por POST: o cadastro vai no corpo, nunca na URL
-    if (intencao !== "entrar" && intencao !== "vincular") return voltar(comCodigo(tela, "erro"));
-    try {
-      const d = intencao === "entrar" ? { intencao } : { intencao, ...await quemVincula(req, env, now) };
-      const r = await iniciar(req, env, d, now);
-      return new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: r.url, "Set-Cookie": r.cookie } });
-    } catch (e) {
-      if (!(e instanceof HttpError)) throw e;
-      return voltar(comCodigo(tela, e.code === "ja_tem_google" ? "ja_tem_google" : e.code === "reauth" ? "reauth" : "sessao"));
-    }
+    // criar e vincular só por POST: o cadastro vai no corpo (nunca na URL) e vincular passa pela checagem de origem do POST
+    if (intencao !== "entrar") return voltar(comCodigo(tela, "erro"));
+    const r = await iniciar(req, env, { intencao }, now);
+    return new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: r.url, "Set-Cookie": r.cookie } });
   }
   // ---- callback: conta no limite por IP (AUTH_TENTATIVAS) ----
   if (await contarJanela(env, "t:" + ipk, AUTH_TENTATIVAS, now)) return voltar(comCodigo("#entrar", "limite"), [LIMPA_COOKIE]);
@@ -178,7 +172,7 @@ async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number,
   const uid = g.user_id;
   const s = await sessionStmt(env, uid, req, "google", now, {
     cond: "EXISTS (SELECT 1 FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.user_id = ?1 AND g.sub = ?2 AND u.deleted_at IS NULL)", condArgs: [uid, id.sub],
-    reauth: true, avisoOk: await avisoDeAparelho(env, uid, req, now),
+    reauth: googleReautenticou(id.authTime, now), avisoOk: await avisoDeAparelho(env, uid, req, now), // só com auth_time recente (max_age)
   });
   await env.DB.batch([
     env.DB.prepare("UPDATE user_google SET last_used_at = ?3 WHERE user_id = ?1 AND sub = ?2").bind(uid, id.sub, now),
@@ -199,7 +193,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
   const usedArgs = [ih, uid, now];
   const fase = await faseDoConvite(env, ih);
   const teto = tetoVigente(fase, env.MAX_USERS);
-  const s = await sessionStmt(env, uid, req, "google", now, { cond: used, condArgs: usedArgs, reauth: true });
+  const s = await sessionStmt(env, uid, req, "google", now, { cond: used, condArgs: usedArgs, reauth: googleReautenticou(id.authTime, now) });
   try {
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO user (id, email, name, sobrenome, sexo, nascimento, role, created_at, last_seen_at, fase_id)

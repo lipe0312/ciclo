@@ -528,8 +528,8 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
       ]
       : [
         env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id = ?2 AND expires_at > ?3").bind(ih, uid, now),
-        // reset de acesso: passkeys, sessões e códigos antigos deixam de valer (os dados ficam)
-        ...["passkeys", "sessions", "recovery_codes"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?2 AND ${used}`).bind(ih, uid, now)),
+        // reset de acesso: passkeys, sessões, códigos e o Google (#170) antigos deixam de valer (os dados ficam)
+        ...["passkeys", "sessions", "recovery_codes", "user_google"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?2 AND ${used}`).bind(ih, uid, now)),
       ];
     try {
       await env.DB.batch([...stmts, pkInsert(used, usedArgs), ...rc.stmts, s.stmt]);
@@ -599,14 +599,20 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   });
 
   // #170 Desconectar o Google: Face ID recente e só se sobrar outro jeito de entrar (uma passkey), conferido no mesmo DELETE.
+  // No mesmo batch, as sessões abertas pelo Google caem (menos esta); as condições valem antes do DELETE do vínculo.
   on("DELETE", "/api/account/google", async (_req, env, _p, u) => {
     exigirFaceId(u);
-    const r = await env.DB.prepare("DELETE FROM user_google WHERE user_id = ?1 AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) >= 1").bind(u.id).run();
-    if (r.meta.changes) return json({ ok: true });
     const tem = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM user_google WHERE user_id = ?1) AS g, (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) AS p").bind(u.id).first<{ g: number; p: number }>();
     if (!tem?.g) throw new HttpError(404, "nenhum Google conectado");
     if (!podeDesvincularGoogle(tem.p)) throw new HttpError(409, "o Google é o seu único jeito de entrar: adicione uma passkey antes de desconectar", "ultimo_acesso");
-    throw new HttpError(409, "tente de novo");
+    const pode = "EXISTS (SELECT 1 FROM user_google WHERE user_id = ?1) AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) >= 1";
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?1 AND via = 'google' AND (?2 IS NULL OR id != ?2) AND ${pode}`).bind(u.id, u.sessionId ?? null),
+      env.DB.prepare(`DELETE FROM user_google WHERE user_id = ?1 AND ${pode}`).bind(u.id),
+    ]);
+    // a última passkey pode ter sumido no meio (outra aba): aí nada muda
+    if (await env.DB.prepare("SELECT 1 FROM user_google WHERE user_id = ?1").bind(u.id).first()) throw new HttpError(409, "tente de novo");
+    return json({ ok: true });
   });
 
   on("DELETE", "/api/account/sessions/:id", async (_req, env, p, u) => {
@@ -747,6 +753,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     // sessões caem e os tokens do Claude dela são revogados agora (quem tinha acesso perde tudo); os dados ficam
     await env.DB.batch([
       env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(t.id),
+      env.DB.prepare("DELETE FROM user_google WHERE user_id = ?1").bind(t.id), // #170: o Google antigo não entra mais na conta resetada
       env.DB.prepare("UPDATE mcp_token SET revoked_at = ?2 WHERE user_id = ?1 AND revoked_at IS NULL").bind(t.id, Date.now()),
     ]);
     return json((await createInvite(req, env, u.id, t.id, null, null))!, 201); // reset de acesso não ocupa vaga
