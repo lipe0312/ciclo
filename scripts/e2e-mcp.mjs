@@ -3,11 +3,10 @@
 // um cenário já no ar (CENARIO = nome dele, padrão vazio). Contas fictícias e-2-e. Falha no primeiro passo errado e diz qual. Só localhost.
 // Cobre: lista e orçamento, comida simular → confirmar, idempotência, isolamento entre contas, token vencido/de outra conta,
 // escopo ler bloqueando escrita, corrigir/desfazer com prévia, editar os vagos (#87) e o treino (semana, série, trocar).
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { MCP_ORCAMENTO_BYTES, MCP_ORCAMENTO_INSTRUCOES, MCP_ORCAMENTO_LISTA } from "@ciclo/core";
 import { comandos } from "./cenarios/index.mjs";
 import { ctxReal } from "./dev-cenario.mjs";
+import { subirCenarioFilho } from "./cenarios/processo.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8801;
 const BASE = (process.env.CICLO_URL ?? `http://localhost:${PORTA}`).replace(/\/$/, "");
@@ -53,16 +52,11 @@ const comida = async (slug) => (await api(slug, "GET", `/api/food?from=${hoje()}
 
 async function subir() {
   if (process.env.CICLO_URL) return () => {};
-  const filho = spawn(process.execPath, [fileURLToPath(new URL("./dev-cenario.mjs", import.meta.url)), CENARIO, "--sem-abrir", "--porta", String(PORTA)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CENARIO_CTRL_PORTA: String(CTRL) } });
-  let log = ""; filho.stdout.on("data", (d) => { log += d; }); filho.stderr.on("data", (d) => { log += d; });
-  const parar = async () => {
-    filho.kill("SIGTERM");
-    for (let i = 0; i < 50; i++) { if (!(await fetch(`${BASE}/api/health`).then(() => true, () => false))) return; await sleep(200); }
-    filho.kill("SIGKILL");
-  };
+  // #164 grupo próprio, morte do grupo e espera da porta recusar (antes o filho ficava vivo e o processo pendurava no CI)
+  const { filho, log: lerLog, parar } = subirCenarioFilho({ cenario: CENARIO, porta: PORTA, ctrl: CTRL });
   const fim = Date.now() + 180_000;
-  while (!log.includes("Resetar:") && Date.now() < fim && filho.exitCode === null) await sleep(300);
-  if (!log.includes("Resetar:")) { await parar(); throw new Error(`o cenário não subiu:\n${log.split("\n").slice(-15).join("\n")}`); }
+  while (!lerLog().includes("Resetar:") && Date.now() < fim && filho.exitCode === null) await sleep(300);
+  if (!lerLog().includes("Resetar:")) { await parar(); throw new Error(`o cenário não subiu:\n${lerLog().split("\n").slice(-15).join("\n")}`); }
   return parar;
 }
 
@@ -213,4 +207,5 @@ async function main() {
   console.log(`\n✔ e2e:mcp: ${n} passos ok`);
 }
 
-main().catch(() => process.exit(1));
+// #164 saída explícita: nenhum socket ou timer esquecido deixa o processo pendurado no CI
+main().then(() => process.exit(0), () => process.exit(1));
