@@ -36,8 +36,9 @@ test("lerTudo para no teto de pedaços (PDF malformado não trava a tela)", asyn
   assert.equal(partes.length, 50);
 });
 
-test("textoDosItens: quebra de linha no hasEOL, espaços colapsados, marcações sem texto ignoradas", () => {
+test("textoDosItens: quebra de linha no hasEOL, itens da linha separados por tabulação (#166), espaços colapsados", () => {
   const t = textoDosItens([{ str: "LAUDO  FICTÍCIO", hasEOL: true }, { str: "Ferritina:", hasEOL: false }, { str: "85 ng/mL", hasEOL: false }, { type: "beginMarkedContent" }]);
-  assert.equal(t, "LAUDO FICTÍCIO\nFerritina: 85 ng/mL");
+  assert.equal(t, "LAUDO FICTÍCIO\nFerritina:\t85 ng/mL");
+  assert.equal(textoDosItens([{ str: "a ", hasEOL: false }, { str: " ", hasEOL: false }, { str: "b", hasEOL: true }, { str: "c", hasEOL: false }]), "a\tb\nc");
   assert.equal(textoDosItens([]), "");
 });

@@ -19,10 +19,12 @@ export async function lerTudo<T>(r: LeitorStream<T>, max = 10_000): Promise<T[]>
   }
 }
 
-/** Itens de texto do pdf.js → uma string: quebra de linha no hasEOL, espaços colapsados; marcações sem `str` ignoradas. */
+/** Itens de texto do pdf.js → uma string: quebra de linha no hasEOL; itens da mesma linha separados por TABULAÇÃO
+ *  (#166: as colunas do laudo, ex. "Paciente: Fulano" | "Glicose 92", ficam separadas e o filtro de dado pessoal corta
+ *  só o campo); espaços colapsados dentro do item; marcações sem `str` ignoradas. */
 export function textoDosItens(items: unknown[]): string {
   return items.map((it) => {
     const x = it as { str?: unknown; hasEOL?: unknown };
-    return typeof x?.str === "string" ? x.str + (x.hasEOL ? "\n" : " ") : "";
-  }).join("").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim();
+    return typeof x?.str === "string" ? x.str.replace(/[ \t\u00a0]+/g, " ") + (x.hasEOL ? "\n" : "\t") : "";
+  }).join("").replace(/ *\t[ \t]*/g, "\t").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/^[ \t\n]+|[ \t\n]+$/g, "");
 }

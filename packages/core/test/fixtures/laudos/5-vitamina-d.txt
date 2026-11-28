@@ -1,4 +1,4 @@
-Nome do paciente: Fulano de Tal  Hemoglobina 13,5 g/dL
+Nome do paciente: Fulano de Tal Hemoglobina 13,5 g/dL
 Data de nascimento: 15/06/1992
 Identidade: 1234567890
 CNS: {{CNS}}

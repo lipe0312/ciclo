@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { avisoPii, campoPii, descreverPii, filtrarPii, juntarPii, partesPii, previaPiiExame, resumoPii } from "../src/pii.ts";
+import { textoDosItens } from "../src/pdf-texto.ts";
+import { avisoPii, campoPii, cortarPii, descreverPii, filtrarPii, juntarPii, partesPii, previaPiiExame, resumoPii } from "../src/pii.ts";
 import type { TipoPii } from "../src/pii.ts";
 
 // ---- geradores (algoritmo público dos dígitos verificadores) ----
@@ -41,7 +42,7 @@ const ler = (nome: string) => readFileSync(new URL(nome, LAUDOS_DIR), "utf8")
 const CORPUS: { arq: string; some: string[]; fica: string[] }[] = [
   {
     arq: "1-hemograma.txt",
-    some: ["FULANO", "01/02/1990", mascara(CPF_A), "00.000.000-0", "Beltrano", "12345", "Plano Fictício", "0001 2345 6789 0123", "20261127001", "3000-0000"],
+    some: ["FULANO", "01/02/1990", mascara(CPF_A), "00.000.000-0", "Beltrano", "12345", "UNIMED-FICTICIA", "0001 2345 6789 0123", "20261127001", "3000-0000"],
     fica: ["HEMOGRAMA COMPLETO", "Hemácias 5,12 milhões/mm³ 4,50 a 5,90", "Hemoglobina 15,3 g/dL 13,5 a 17,5", "Hematócrito 45,1 % 41,0 a 53,0", "VCM 88,1 fL 80,0 a 100,0",
       "Leucócitos 6.800 /mm³ 4.000 a 11.000", "Plaquetas 250.000 /mm³ 150.000 a 450.000", "Data da coleta: 20/11/2026", "Sexo: Masculino"],
   },
@@ -82,6 +83,7 @@ for (const c of CORPUS) {
     for (const s of c.some) assert.ok(!r.texto.includes(s), `sobrou "${s}" em:\n${r.texto}`);
     for (const s of c.fica) assert.ok(r.texto.includes(s), `sumiu valor "${s}" em:\n${r.texto}`);
     assert.ok(r.total >= c.some.length - 3, `${r.total} removidos`);
+    assert.ok(!orig.includes("  "), "fixture como sai do PDF, sem espaço duplo");
     assert.equal(r.total, Object.values(r.removidos).reduce((a, b) => a + b, 0));
     assert.deepEqual(filtrarPii(r.texto).texto, r.texto, "idempotente");
     assert.equal(filtrarPii(r.texto).total, 0, "marcadores nunca são pegos de novo");
@@ -154,7 +156,7 @@ test("CRM nas ordens comuns", () => {
 
 test('rótulos: "Paciente: Fulano  Hemoglobina 13,5 g/dL" tira o nome e mantém a hemoglobina', () => {
   assert.equal(f("Paciente: Fulano  Hemoglobina 13,5 g/dL"), "Paciente: [dado pessoal removido]  Hemoglobina 13,5 g/dL");
-  assert.equal(f("Paciente: Fulano de Tal Hemoglobina 13,5 g/dL"), "Paciente: [dado pessoal removido] 13,5 g/dL", "sem separador, o número do resultado nunca sai");
+  assert.equal(f("Paciente: Fulano de Tal Hemoglobina 13,5 g/dL"), "Paciente: [dado pessoal removido] Hemoglobina 13,5 g/dL", "sem separador, o analito e o resultado ficam");
   assert.equal(f("PACIENTE: FULANO\tGlicose 90"), "PACIENTE: [dado pessoal removido]\tGlicose 90");
   assert.equal(f("Nome: Fulano RG: 12.345 Nasc.: 01/01/1990"), "Nome: [dado pessoal removido] RG: [dado pessoal removido] Nasc.: [dado pessoal removido]");
   assert.equal(f("Mae: Ciclana | Convenio: Exemplo"), "Mae: [dado pessoal removido] | Convenio: [dado pessoal removido]", "sem acento");
@@ -168,6 +170,9 @@ test("rótulos de número (pedido, protocolo, plano, OS…) só saem com um cód
   assert.equal(f("Pedido: 778899"), "Pedido: [dado pessoal removido]");
   assert.equal(f("Pedido: troca o supino por crucifixo"), "Pedido: troca o supino por crucifixo");
   assert.equal(f("Plano: 4x por semana, 3x10"), "Plano: 4x por semana, 3x10");
+  for (const s of ["Pedido: aumentar carga para 2000 g", "Plano: 3x12 com 1000 reps", "Cliente: quer treinar perna", "Mãe: ligou hoje", "Atendimento: rápido, 2000 kcal"])
+    assert.equal(f(s), s, "nota de treino fica");
+  assert.equal(f("Plano: Enfermaria Glicose 92"), "Plano: [dado pessoal removido] Glicose 92");
   assert.equal(f("OS: 123456  Glicose 90"), "OS: [dado pessoal removido]  Glicose 90");
 });
 
@@ -238,7 +243,7 @@ test("entradas patológicas não travam (tempo linear)", () => {
   };
   for (const [k, s] of Object.entries(pat)) {
     const ms = medir(s, 2);
-    assert.ok(ms < 100, `${k}: ${ms.toFixed(1)} ms`);
+    assert.ok(ms < 15, `${k}: ${ms.toFixed(1)} ms`);
   }
 });
 
@@ -247,4 +252,30 @@ test("tipos de saída: removidos tem todas as chaves e total confere", () => {
   const chaves: TipoPii[] = ["cpf", "cns", "crm", "telefone", "email", "cep", "nome", "rg", "nascimento", "endereco", "convenio", "medico", "protocolo"];
   assert.deepEqual(Object.keys(r.removidos).sort(), [...chaves].sort());
   assert.equal(r.total, 0); assert.equal(r.texto, "nada");
+});
+
+test("ponta a ponta: itens do pdf.js em colunas → textoDosItens → filtrarPii; resultados ficam, identificadores saem", () => {
+  const L = (a: string, b: string) => [{ str: a, hasEOL: false }, { str: b, hasEOL: true }];
+  const linhas: [string, string][] = [
+    ["Data de Nascimento: 01/02/1990", "Glicose 92 mg/dL"], ["Convênio: Unimed", "TSH 2,15 µUI/mL"], ["RG: 12.345.678-9", "Ferritina 120 ng/mL"],
+    ["Paciente: Fulano", "Hemoglobina 13,5 g/dL"], ["Nome: Fulano", "Glicemia: 92"], [`CPF: ${mascara(CPF_C)}`, "Plaquetas 250.000 /mm³"],
+  ];
+  const ids = ["01/02/1990", "Unimed", "12.345.678-9", "Fulano", mascara(CPF_C)];
+  const resultados = ["Glicose 92 mg/dL", "TSH 2,15 µUI/mL", "Ferritina 120 ng/mL", "Hemoglobina 13,5 g/dL", "Glicemia: 92", "Plaquetas 250.000 /mm³"];
+  for (const [modo, texto] of [["colunas", textoDosItens(linhas.flatMap(([a, b]) => L(a, b)))], ["uma linha só", textoDosItens(linhas.map(([a, b]) => ({ str: `${a} ${b}`, hasEOL: true })))]]) {
+    const r = filtrarPii(texto);
+    for (const s of ids) assert.ok(!r.texto.includes(s), `${modo}: sobrou ${s}\n${r.texto}`);
+    for (const s of resultados) assert.ok(r.texto.includes(s), `${modo}: sumiu ${s}\n${r.texto}`);
+  }
+});
+
+test("CPF com espaços, NBSP no CRM e corte no limite sem partir marcador", () => {
+  assert.equal(f(`doc ${CPF_C.slice(0, 3)} ${CPF_C.slice(3, 6)} ${CPF_C.slice(6, 9)} ${CPF_C.slice(9)} ok`), "doc [CPF removido] ok");
+  assert.equal(f("CRM\u00a0BA\u00a012345 x"), "[CRM removido] x");
+  assert.equal(cortarPii("curto", 80), "curto");
+  const t = "Dr. [dado pessoal removido] e mais";
+  assert.equal(cortarPii(t, 10), "Dr.", "não parte o marcador");
+  assert.equal(cortarPii(t, 27), "Dr. [dado pessoal removido]");
+  const longo = filtrarPii("a@b.co ".repeat(30)).texto;
+  assert.ok(longo.length > 160 && cortarPii(longo, 160).length <= 160 && /removido\]$/.test(cortarPii(longo, 160)));
 });

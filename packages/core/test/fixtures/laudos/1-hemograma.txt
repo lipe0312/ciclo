@@ -3,7 +3,7 @@ Rua das Análises Fictícias, 100 - Salvador/BA - Tel: (71) 3000-0000
 Paciente: FULANO DE TAL Data de Nascimento: 01/02/1990 Sexo: Masculino
 CPF: {{CPF_MASC}} RG: 00.000.000-0 SSP/BA
 Médico Solicitante: Dr. Beltrano Exemplo CRM-BA 12345
-Convênio: Plano Fictício Saúde Carteirinha: 0001 2345 6789 0123
+Convênio: UNIMED-FICTICIA Carteirinha: 0001 2345 6789 0123
 Pedido: 20261127001 Data da coleta: 20/11/2026
 HEMOGRAMA COMPLETO
 Hemácias 5,12 milhões/mm³ 4,50 a 5,90
