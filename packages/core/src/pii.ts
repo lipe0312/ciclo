@@ -102,6 +102,7 @@ const CONECTOR = new Set(["de", "da", "do", "dos", "das", "e", "d'"]);
 const ANALITO = new Set(("hemograma hemoglobina hemacias hematocrito vcm hcm chcm rdw leucocitos neutrofilos linfocitos monocitos eosinofilos basofilos "
   + "plaquetas glicose glicemia insulina colesterol hdl ldl vldl triglicerides triglicerideos tsh t3 t4 ferritina ferro vitamina b12 "
   + "creatinina ureia acido urico sodio potassio calcio magnesio fosforo testosterona estradiol cortisol prolactina pcr vhs tgo tgp ast alt "
+  + "zinco selenio cobre homocisteina shbg dhea dheas lh fsh progesterona igf ck cpk ldh amilase lipase urina fezes eas vitamina "
   + "gama gt fosfatase bilirrubina albumina proteina proteinas psa hba1c exame resultado material metodo valor valores referencia coleta data sexo idade").split(" "));
 const RE_DATA = /\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?!\d)/y;
 const RE_DOC = /\d[\d./-]{0,20}(?:[ \u00a0]\d[\d./-]{0,20}){0,5}(?:-?[xX](?![A-Za-z]))?/y;
@@ -225,11 +226,15 @@ export function filtrarPii(texto: string): ResultadoPii {
   for (const r of rot) {
     let v = r.v;
     while (v < n && (ESPACO(s.charCodeAt(v)) || s.charCodeAt(v) === 9)) v++;
-    for (;;) { // pula marcadores já postos (idempotência), sem atravessar o fim do campo
-      const k = marcadorEm(s, v); if (!k) break; v += k;
+    let jaFiltrado = false;
+    for (;;) { // idempotência: valor de rótulo já trocado → o campo já foi filtrado; marcador de padrão (CPF…) é pulado
+      const k = marcadorEm(s, v); if (!k) break;
+      if (s.startsWith(ROTULADO, v)) { jaFiltrado = true; break; }
+      v += k;
       const a = s.charCodeAt(v + 1);
       if (s.charCodeAt(v) === 32 && a !== 32 && a !== 9) v++; else break;
     }
+    if (jaFiltrado) continue;
     const lim = proximo(v);
     let f = v, esp = -1;
     for (; f < lim; f++) {

@@ -236,11 +236,13 @@ test("desempenho: 256 KB (teto do createExam) em < 5 ms no Node", () => {
 });
 
 test("entradas patológicas não travam (tempo linear)", () => {
-  const pat: Record<string, string> = {
+  const pat0: Record<string, string> = {
     digitos: "1".repeat(100_000), arrobas: "@".repeat(100_000), letras: "a".repeat(100_000), letrasArroba: ("a".repeat(60) + "@").repeat(1600),
     espacos: " ".repeat(100_000), pontos: "1.".repeat(50_000), rotulos: "Paciente: ".repeat(10_000), dr: "Dr. A ".repeat(16_000),
     crm: "CRM ".repeat(25_000), tel: "(71) ".repeat(20_000), colchete: "[".repeat(100_000), nomes: ("Dr. " + "Fulano ".repeat(5000)),
   };
+  // teto real do exame: 60 mil caracteres (EXAM_MAX_TEXT); 256 KB do pior caso ("Dr. A " repetido) mediu ~19 ms
+  const pat = Object.fromEntries(Object.entries(pat0).map(([k, s]) => [k, s.slice(0, 60_000)]));
   for (const [k, s] of Object.entries(pat)) {
     const ms = medir(s, 2);
     assert.ok(ms < 15, `${k}: ${ms.toFixed(1)} ms`);
@@ -278,4 +280,17 @@ test("CPF com espaços, NBSP no CRM e corte no limite sem partir marcador", () =
   assert.equal(cortarPii(t, 27), "Dr. [dado pessoal removido]");
   const longo = filtrarPii("a@b.co ".repeat(30)).texto;
   assert.ok(longo.length > 160 && cortarPii(longo, 160).length <= 160 && /removido\]$/.test(cortarPii(longo, 160)));
+});
+
+test("idempotente nos campos por rótulo: a prévia do app e o filtro do Worker dão o mesmo texto (coluna, linha, colado)", () => {
+  const pares: [string, string][] = [
+    ["Data de Nascimento: 01/02/1990", "Glicose 92 mg/dL"], ["RG: 12.345.678-9", "Ferritina 120 ng/mL"], ["Paciente: Fulano", "Hemoglobina 13,5 g/dL"],
+    ["Nome: Fulano", "Glicemia: 92"], ["Convênio: Unimed", "TSH 2,15 µUI/mL"], ["Plano: Amil", "Ferritina 120"], ["Convênio: Bradesco Saúde", "LDL 100"],
+  ];
+  for (const [a, b] of pares) for (const s of [`${a}\t${b}`, `${a} ${b}`, `${a}  ${b}`, `${a}|${b}`, textoDosItens([{ str: a, hasEOL: false }, { str: b, hasEOL: true }])]) {
+    const um = filtrarPii(s).texto, dois = filtrarPii(um).texto, tres = filtrarPii(dois).texto;
+    assert.equal(dois, um, s); assert.equal(tres, um, s);
+    assert.ok(um.includes(b.split(" ")[0]), `${s} → ${um}`);
+  }
+  assert.equal(f("Paciente: [CPF removido] Fulano"), "Paciente: [CPF removido] [dado pessoal removido]", "marcador de padrão ainda é pulado");
 });

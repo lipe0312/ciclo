@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { call, makeEnv, mcp } from "./fakes.ts";
+import { filtrarPii } from "@ciclo/core/pii";
 
 function cpfDe(base9: string): string {
   const d = base9.split("").map(Number);
@@ -125,4 +126,14 @@ test("texto filtrado fica dentro do limite do campo (marcador maior que o dado):
   assert.ok(env.DB.raw.prepare("SELECT note FROM checkout WHERE date = ?").get(DIA).note.length <= 1000);
   const mem = await tool(env, tok, "ciclo_memoria_salvar", { fato: "a@b.co ".repeat(22) });
   assert.equal(mem.err, false, String(mem.out)); assert.ok(mem.out.fato.length <= 160);
+});
+
+test("ponta a ponta: o texto da prévia (filtro no app) é o que fica gravado no D1", async () => {
+  const env = makeEnv(), c = as(env, "ana");
+  const laudo = "Convênio: Unimed TSH 2,15 µUI/mL\nPlano: Amil Ferritina 120\nConvênio: Bradesco Saúde LDL 100\nPaciente: Fulano Hemoglobina 13,5 g/dL\nNome: Fulano Glicemia: 92\nData de Nascimento: 01/02/1990 Glicose 92 mg/dL\nRG: 12.345.678-9 Ferritina 120 ng/mL";
+  const previa = filtrarPii(laudo).texto;
+  const r = (await ok(c("POST", "/api/exames", { label: filtrarPii("Exame Convênio: Unimed").texto, text: previa }))).data;
+  assert.equal(r.piiRemovidos, 0);
+  assert.equal(env.DB.raw.prepare("SELECT raw_text FROM health_exam WHERE id = ?").get(r.id).raw_text, previa);
+  for (const v of ["TSH 2,15", "Ferritina 120", "LDL 100", "Hemoglobina 13,5", "Glicemia: 92", "Glicose 92", "Ferritina 120 ng/mL"]) assert.ok(previa.includes(v), v);
 });
