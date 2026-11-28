@@ -74,6 +74,24 @@ Sem esses valores o job falha logo no 1º passo dizendo o que falta ("environmen
 - **Sem** permissão de zona, DNS, R2 admin, Access ou usuário. Se o `predeploy` avisar que não listou os secrets, o token está sem Workers Scripts.
 - Opcional: *Client IP Address Filtering* não serve (os IPs do runner mudam); prefira validade curta (ex.: 1 ano) e renovar.
 
+## Ensaio com espelho (#169, D17)
+Para testar o staging com cara de uso real (meses de treino, cargas, semanas) sem tocar na produção, use um **espelho da sua própria conta**. O espelho leva só estrutura e números: treinos, sessões, séries, cargas, repetições, semanas, plano, IDs do catálogo, aparelhos, presença e os números do check-in. Nome e e-mail viram fictícios ("Dono Espelho", `espelho@exemplo.invalid`), e as academias viram "Academia 1, 2…". **Não leva** texto livre (notas, motivos, caixa, conversas, memória da IA), exames, mídia, latitude e longitude, comida, dor, medidas, chaves, sessões nem tokens. A regra é uma allowlist (`packages/core/src/espelho.ts`): campo que ela não conhece é descartado e só aparece como contagem no aviso.
+
+1. **Exportar na produção:** Conta > Dados > Exportar. O arquivo `ciclo-export-<data>.json` cai em Downloads.
+2. **Gerar o espelho:** `node scripts/espelho.mjs ~/Downloads/ciclo-export-<data>.json`. Ele grava `.espelho/espelho.json` (pasta fora do git, arquivo só seu, permissão 600) e mostra só contagens por tabela. Se aparecer "aviso: N campo(s) desconhecidos", tudo bem: eles ficaram de fora.
+3. **Importar no staging:** entre no staging pelo Mac com o passkey (o login conta como Face ID, que vale por 5 min). No DevTools → Console da página do staging, rode:
+   ```js
+   const [a] = await showOpenFilePicker(); // escolha .espelho/espelho.json
+   await (await fetch("/api/dev/espelho", { method: "POST", headers: { "Content-Type": "application/json" }, body: await (await a.getFile()).text() })).json();
+   ```
+   A resposta traz só contagens. O import **substitui** os dados de treino da conta logada no staging (apaga e insere de uma vez). O servidor refaz a allowlist e não confia no arquivo. Passou de 5 min desde o login? Entre de novo.
+4. **Apagar no fim da rodada:** no mesmo Console, `await (await fetch("/api/dev/espelho", { method: "DELETE" })).json()`. Depois apague `.espelho/` e **o export original de Downloads** (`rm -r .espelho ~/Downloads/ciclo-export-*.json`) e esvazie a Lixeira.
+
+Regras:
+- **Nunca** use o export de outra pessoa, nem com permissão dela: o espelho é só o titular copiando os próprios dados.
+- A rota `/api/dev/espelho` só existe com `ENVIRONMENT=staging`. Na produção e no local ela responde 404, como se não existisse (há teste). Ela exige a sessão de **dono** com Face ID recente, aceita corpo de até 2 MB e só escreve na conta da sessão.
+- Mídia (fotos e vídeos) não vai para o staging.
+
 ## Rollback
 - **Código:** `npx wrangler rollback --config apps/worker/wrangler.jsonc` (produção) ou `--env staging` (staging) volta para a versão anterior; `npx wrangler deployments list` mostra as últimas (até 100). O rollback não mexe no banco.
 - **Dados:** o job de produção anota no resumo (Actions → o run → Summary) o **ponto de restauração do D1** de antes das migrations. Para voltar: `npx wrangler d1 time-travel restore ciclo-db --bookmark=<o anotado>` (até 7 dias no plano grátis). Restaurar apaga o que foi escrito depois desse ponto: avise os convidados antes.
