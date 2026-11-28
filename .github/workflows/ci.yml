@@ -16,7 +16,7 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -32,7 +32,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -54,16 +54,23 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       # cada roteiro sobe o próprio `dev:cenario` (D1 local em .wrangler/cenarios, DEV_NO_AUTH por --var): sem .dev.vars nem segredo
       - run: npm run build
+      # #164 cada roteiro com teto próprio: um travamento custa minutos, não o job inteiro
       - run: npm run e2e:primeiro-acesso
+        timeout-minutes: 6
       - run: npm run e2e:pular
+        timeout-minutes: 6
       - run: npm run e2e:treino-atual
+        timeout-minutes: 6
       - run: npm run e2e:navegacao
+        timeout-minutes: 6
       - run: npm run e2e:chat
+        timeout-minutes: 6
       - run: npm run e2e:mcp
+        timeout-minutes: 6
 
   deploy-dry:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -79,7 +86,7 @@ jobs:
 
   gitleaks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
