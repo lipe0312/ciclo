@@ -1,0 +1,14 @@
+LABORATÓRIO EXEMPLO DE ANÁLISES CLÍNICAS (laudo fictício para teste)
+Rua das Análises Fictícias, 100 - Salvador/BA - Tel: (71) 3000-0000
+Paciente: FULANO DE TAL Data de Nascimento: 01/02/1990 Sexo: Masculino
+CPF: {{CPF_MASC}} RG: 00.000.000-0 SSP/BA
+Médico Solicitante: Dr. Beltrano Exemplo CRM-BA 12345
+Convênio: Plano Fictício Saúde Carteirinha: 0001 2345 6789 0123
+Pedido: 20261127001 Data da coleta: 20/11/2026
+HEMOGRAMA COMPLETO
+Hemácias 5,12 milhões/mm³ 4,50 a 5,90
+Hemoglobina 15,3 g/dL 13,5 a 17,5
+Hematócrito 45,1 % 41,0 a 53,0
+VCM 88,1 fL 80,0 a 100,0
+Leucócitos 6.800 /mm³ 4.000 a 11.000
+Plaquetas 250.000 /mm³ 150.000 a 450.000

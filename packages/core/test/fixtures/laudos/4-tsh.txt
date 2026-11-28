@@ -1,0 +1,9 @@
+Paciente	Ciclana Teste da Silva	DN	03/04/1985
+Prontuário: 445566 Matrícula: 99887766
+Médica: Dra. Fulana Exemplo - CRM 54321/SP
+Tel. paciente: (11) 3333-4444
+TSH - HORMÔNIO TIREOESTIMULANTE
+Resultado 2,15 µUI/mL
+Referência: 0,40 a 4,50 µUI/mL
+T4 LIVRE 1,21 ng/dL 0,70 a 1,80
+Método: Quimioluminescência

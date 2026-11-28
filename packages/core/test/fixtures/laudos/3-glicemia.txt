@@ -1,0 +1,12 @@
+Laboratório Fictício Ltda - CNPJ 00.000.000/0001-00
+Cliente: Fulano de Tal Exemplo, CPF {{CPF}}
+Fone: 71988887777 / WhatsApp: (71) 98888-7777
+Requisição: 00012345 Atendimento: 778899
+GLICEMIA DE JEJUM
+Resultado: 92 mg/dL
+Valores de referência: 70 a 99 mg/dL
+HEMOGLOBINA GLICADA (HbA1c)
+Resultado: 5,4 %
+Glicose média estimada: 108 mg/dL
+INSULINA BASAL 6,2 µUI/mL 2,6 a 24,9
+Coleta: 21/11/2026 07:15
