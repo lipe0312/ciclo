@@ -1,4 +1,5 @@
 // API + fila offline (a academia nem sempre tem sinal). Erro HTTP (com status) não vai para a fila.
+import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet } from "../util.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
@@ -30,6 +31,10 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   if (r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
   if (r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
   if (!r.ok) throw new HttpError(data?.error || `HTTP ${r.status}`, r.status, data);
+  // #166 o servidor tirou dado pessoal do texto livre (só total e tipos): aviso curto pelo mesmo canal do toast.
+  // O filtro (core/pii) baixa só aqui ou na tela de exames, fora do JS inicial.
+  const pii = (data as { pii?: ResumoPii } | null)?.pii;
+  if (pii && pii.total > 0) await import("@ciclo/core/pii").then((m) => { const a = m.avisoPii(pii); if (a) onHttpError(a); }, () => {});
   if (method !== "GET" && method !== "HEAD" && path.startsWith("/api/")) ouveEscrita(); // /auth e /oauth não sobem a versão da conta
   return data as T;
 }
@@ -41,7 +46,7 @@ export function paraEntrar(modo?: "faceid" | "aceite") {
   location.hash = "#entrar?" + (modo ? `modo=${modo}&` : "") + "volta=" + encodeURIComponent(volta);
 }
 
-let onHttpError: (msg: string) => void = () => {};
+let onHttpError: (msg: string) => void = () => {}; // mensagem curta na tela (toast): erro HTTP e aviso de dado pessoal removido
 export const setHttpErrorHandler = (f: (msg: string) => void) => { onHttpError = f; };
 
 /** Grava no servidor; sem rede, entra na fila e sai quando voltar. No demo, não faz nada. */

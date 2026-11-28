@@ -1,7 +1,11 @@
 // Diário → Saúde → Exames: colar o texto ou escolher um PDF de até 5 MB (lido NO APARELHO com pdf.js sob demanda).
 // Só o texto vai para a análise do Chat e é apagado depois dela (máx. 7 dias). Fica só o resumo estruturado.
+// #166 Antes de enviar, o filtro de dado pessoal (core/pii.ts) roda AQUI e a pessoa confere o texto filtrado (prévia
+// com Enviar/Cancelar; não existe "enviar sem filtro"). O Worker filtra de novo antes de gravar.
 import { useState } from "preact/hooks";
 import { C } from "../../lib/store/index.ts";
+import { PII_AVISO_HONESTO, filtrarPii, juntarPii, partesPii, previaPiiExame } from "@ciclo/core/pii";
+import type { ResumoPii } from "@ciclo/core/pii";
 import { Card, Icon, toast } from "../../lib/ui/index.tsx";
 import { fmt } from "../../lib/util.ts";
 import { D, addExam, removeExam } from "../../lib/diario/estado.ts";
@@ -30,8 +34,32 @@ function ExameCard({ e }: { e: Exame }) {
   </Card>;
 }
 
+interface Previa { texto: string; label: string; resumo: ResumoPii }
+
+/** Prévia do que vai ser enviado: o texto já filtrado, com os marcadores destacados (renderizado como texto). */
+function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boolean; onEnviar: () => void; onCancelar: () => void }) {
+  return <>
+    <h2>Confira antes de enviar</h2>
+    <p class="small dia-aviso ex-pii" role="status"><Icon id="info" /><span>{previaPiiExame(p.resumo)}</span></p>
+    <p class="tiny sub" style="margin-top:4px">{PII_AVISO_HONESTO}</p>
+    <p class="small" style="margin-top:12px"><span class="sub">Nome:</span> {p.label || "Exame"}</p>
+    <div class="ex-previa" tabIndex={0} role="region" aria-label="Texto que será enviado">
+      {partesPii(p.texto).map((x, i) => (x.marca ? <mark key={i}>{x.t}</mark> : x.t))}</div>
+    <div class="ex-acoes">
+      <button type="button" class="btn" disabled={busy} onClick={onCancelar}>Cancelar</button>
+      <button type="button" class="btn pri" disabled={busy} onClick={onEnviar}><Icon id="send" />{busy ? "Enviando…" : "Enviar"}</button></div>
+  </>;
+}
+
 export function Exames() {
   const [label, setLabel] = useState(""), [text, setText] = useState(""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  const [previa, setPrevia] = useState<Previa | null>(null);
+  /** Roda o filtro no aparelho (texto e nome do exame) e abre a prévia. */
+  function conferir(t = text, l = label) {
+    if (!t.trim()) return toast("Cole o texto ou escolha um PDF");
+    const ft = filtrarPii(t.trim()), fl = filtrarPii(l.trim());
+    setPrevia({ texto: ft.texto, label: fl.texto, resumo: juntarPii(ft, fl) }); setMsg("");
+  }
   async function pickPdf(f: File | undefined) {
     if (!f) return;
     const err = C.checkExamFile({ size: f.size, type: f.type });
@@ -44,21 +72,24 @@ export function Exames() {
       const { pdfText } = mod;
       const r = await pdfText(f, C.EXAM_MAX_TEXT);
       if (!r.text) { setMsg("Não achei texto no PDF (é foto/escaneado?). Cole o texto do laudo."); return; }
-      setText(r.text); if (!label) setLabel(f.name.replace(/\.pdf$/i, "").slice(0, 80));
-      setMsg(`${r.pages} página(s) lidas${r.truncated ? " (cortado no limite)" : ""}. Confira o texto e envie.`);
+      const nome = label || f.name.replace(/\.pdf$/i, "").slice(0, 80);
+      setText(r.text); setLabel(nome);
+      conferir(r.text, nome);
+      setMsg(`${r.pages} página(s) lidas${r.truncated ? " (cortado no limite)" : ""}.`);
     } catch { setMsg("Não consegui ler este PDF. Cole o texto do laudo."); }
     finally { setBusy(false); }
   }
   async function enviar() {
-    if (!text.trim()) return toast("Cole o texto ou escolha um PDF");
+    if (!previa) return;
     setBusy(true);
-    try { await addExam(label.trim(), text.trim()); setText(""); setLabel(""); setMsg(""); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
+    try { await addExam(previa.label, previa.texto); setText(""); setLabel(""); setMsg(""); setPrevia(null); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
     catch { /* erro já avisado */ } finally { setBusy(false); }
   }
+  const cancelar = () => { setPrevia(null); setMsg("Nada foi enviado. Edite o texto, se quiser, e confira de novo."); };
   return <>
     <p class="kicker">Diário · Saúde</p><h1 style="margin-bottom:14px">Exames</h1>
     <div class="grid dash"><div class="stack">
-      <Card><h2>Novo exame</h2>
+      <Card>{previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><h2>Novo exame</h2>
         <p class="small sub" style="margin-top:4px">O PDF é lido aqui no aparelho e não é guardado. Só o texto vai para o Chat e é apagado depois da análise (no máximo 7 dias). Fica o resumo.</p>
         <label class="f" for="exLabel" style="margin-top:12px">Nome</label>
         <input class="input" id="exLabel" maxLength={80} placeholder="ex.: Exame de sangue de outubro" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
@@ -68,8 +99,8 @@ export function Exames() {
         <label class="f" for="exText" style="margin-top:12px">Texto do laudo</label>
         <textarea class="input" id="exText" rows={6} maxLength={C.EXAM_MAX_TEXT} placeholder="ou cole aqui o texto do laudo" value={text} onInput={(e) => setText(e.currentTarget.value)} />
         <p class="tiny sub num" style="margin-top:4px">{fmt(text.length)} / {fmt(C.EXAM_MAX_TEXT)} caracteres</p>
-        <button type="button" class="btn pri full" style="margin-top:12px" disabled={busy || !text.trim()} onClick={enviar} aria-describedby="exHint"><Icon id="send" />Enviar para análise</button>
-        {(busy || !text.trim()) && <p class="tiny sub" id="exHint" style="margin-top:6px">{busy ? "Aguarde: lendo ou enviando…" : "Falta o texto: escolha um PDF ou cole o laudo acima."}</p>}</Card></div>
+        <button type="button" class="btn pri full" style="margin-top:12px" disabled={busy || !text.trim()} onClick={() => conferir()} aria-describedby="exHint">Conferir antes de enviar</button>
+        <p class="tiny sub" id="exHint" style="margin-top:6px">{busy ? "Aguarde: lendo o PDF…" : !text.trim() ? "Falta o texto: escolha um PDF ou cole o laudo acima." : "Antes de enviar, tiramos CPF, nome, contato e outros dados pessoais e você confere."}</p></>}</Card></div>
       <div class="stack">{D.exams.length ? D.exams.map((e) => <ExameCard key={e.id} e={e} />)
         : <Card><p class="small sub">Nenhum exame ainda. O resumo mostra vitamina D, ferritina, glicemia, perfil lipídico, testosterona, TSH etc., com “dentro/fora da referência” do próprio laudo.</p></Card>}</div></div>
   </>;
