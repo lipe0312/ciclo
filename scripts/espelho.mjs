@@ -4,7 +4,7 @@
 // números do treino. A regra é a allowlist do core (sanitizarEspelho), a mesma que o staging roda de novo no import.
 // NUNCA imprime conteúdo: só contagens. Erros são frases fixas (sem eco do arquivo).
 import { mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sanitizarEspelho } from "../packages/core/src/espelho.ts";
 
@@ -24,7 +24,12 @@ try { dado = JSON.parse(texto); } catch { falha("o arquivo não é JSON"); }
 const r = sanitizarEspelho(dado);
 if (!r.ok) falha(r.erro);
 
+// dentro do repositório, só .espelho/ (que o .gitignore cobre): nunca uma pasta que possa ir para o git
+const rel = relative(ROOT, saida);
+const dentroDoRepo = rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+if (dentroDoRepo && rel !== ".espelho" && !rel.startsWith(`.espelho${sep}`)) falha("--saida dentro do repositório só pode ser .espelho/ (fora do git)");
 mkdirSync(saida, { recursive: true, mode: 0o700 });
+chmodSync(saida, 0o700); // mesmo se a pasta já existia com outra permissão
 const arq = join(saida, "espelho.json");
 writeFileSync(arq, JSON.stringify(r.espelho), { mode: 0o600 });
 chmodSync(arq, 0o600);

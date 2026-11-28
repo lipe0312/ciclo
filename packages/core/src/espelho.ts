@@ -4,10 +4,14 @@
 // nome nem o valor). Coluna nova no futuro não vaza por padrão. O script (scripts/espelho.mjs) e a rota do staging
 // (POST /api/dev/espelho) rodam esta mesma função: o servidor não confia no script. TS puro, sem dependências.
 //
-// Mantém: treinos, sessões, séries, cargas, repetições, semanas, plano, IDs do catálogo, aparelhos, presença, números do
-// check-in. Troca: nome/sobrenome → "Dono Espelho", e-mail → espelho@exemplo.invalid, academia → "Academia N" (id g1, g2…).
-// Remove: todo texto livre (notas, motivos, caixa, conversas, memória, "por quê"), exames, mídia, coordenadas e endereço,
-// comida, dor, medidas, corpo/identidade do cadastro, chaves, sessões, push e tokens.
+// Mantém: treinos, sessões, séries, cargas, repetições, semanas, plano, IDs do catálogo, aparelhos, presença e os números do
+// check-in. Isso inclui, de propósito, estes números de corpo/saúde: o peso do check-in (checkin.weight_kg), as metas do
+// objetivo em cm e kg (profile.goal.metrics), as cargas lembradas (profile.remembered[].kg) e o motivo do pulo, que é um
+// enum (exercise_skip.reason: ocupado|dor|sem_tempo|nao_quis|outro). Descartá-los é decisão do dono (docs/11).
+// Troca: nome/sobrenome → "Dono Espelho", e-mail → espelho@exemplo.invalid, academia → "Academia N" (id g1, g2…).
+// Remove: todo texto livre (notas, motivos escritos, caixa, conversas, memória, "por quê"), exames, mídia, coordenadas e
+// endereço, comida, dor, a tabela de medidas (braço, cintura, ombro), o corpo e a identidade do cadastro (sexo, idade,
+// altura, peso do perfil, nascimento), chaves, sessões, push e tokens.
 import { CARDIO_BY_ID, EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLE_IDS } from "./catalog.ts";
 import { BUSY_SLOTS, MAX_PLACES } from "./lugares.ts";
 import { DOWS } from "./semana.ts";

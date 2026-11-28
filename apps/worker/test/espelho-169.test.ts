@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call } from "./fakes.ts";
@@ -129,6 +129,17 @@ test("script: grava .espelho/espelho.json (600) sem o canário e só imprime con
     const arq = join(dir, "saida", "espelho.json");
     assert.ok(!/canario/i.test(readFileSync(arq, "utf8")));
     assert.equal(statSync(arq).mode & 0o777, 0o600);
+    // a pasta de saída fica 700 mesmo se já existia aberta
+    chmodSync(join(dir, "saida"), 0o755);
+    execFileSync(process.execPath, ["--no-warnings", new URL("scripts/espelho.mjs", ROOT).pathname, exp, "--saida", join(dir, "saida")], { stdio: "ignore" });
+    assert.equal(statSync(join(dir, "saida")).mode & 0o777, 0o700);
+    // --saida dentro do repositório fora de .espelho/ é recusada (nada é gravado)
+    for (const ruim of [new URL("./", ROOT).pathname, new URL("docs/", ROOT).pathname, new URL(".espelhox/", ROOT).pathname]) {
+      let code = 0;
+      try { execFileSync(process.execPath, ["--no-warnings", new URL("scripts/espelho.mjs", ROOT).pathname, exp, "--saida", ruim], { stdio: "ignore" }); } catch (e: any) { code = e.status; }
+      assert.equal(code, 1, `--saida ${ruim} devia ser recusada`);
+      assert.ok(!existsSync(join(ruim, "espelho.json")), "nada gravado");
+    }
     // arquivo ruim: erro fixo, sem eco
     writeFileSync(exp, `{"formato":"${CANARIO}"}`);
     let err = "";
