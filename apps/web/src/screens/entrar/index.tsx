@@ -16,7 +16,7 @@ import { SeusDados } from "../conta/dados.tsx";
 import "./entrar.css";
 
 type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite";
-interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number } }
+interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
 
 /** Só rotas internas do app (#tela…), nunca #entrar/#convite de novo. */
 function destino(volta?: string) {
@@ -52,6 +52,13 @@ export default function Entrar({ route }: { route: Route }) {
     replace(route.screen === "convite" ? "#convite" : href("entrar", [], { volta: q.volta }));
   }, [codigoUrl]);
   useEffect(() => { if (SERVER) api<Status>("GET", "/auth/status").then(setSt).catch(() => {}); }, []);
+  // #170 volta do Google com um motivo (?google=<código>): só os códigos conhecidos viram texto (nunca o que veio na URL).
+  // Os textos vêm sob demanda (fora do JS inicial) e a URL fica limpa.
+  useEffect(() => {
+    if (!q.google) return;
+    import("@ciclo/core/google").then((G) => { const c = G.codigoGoogle(q.google); if (c && c !== "conectado") setErro(G.GOOGLE_ERRO_MSG[c]); }).catch(() => {});
+    replace(href("entrar", [], { volta: q.volta }));
+  }, []);
 
   const robo = !!siteKey && pedeRobo;
   const ts = () => (robo && token ? { turnstile: token } : {});
@@ -70,7 +77,7 @@ export default function Entrar({ route }: { route: Route }) {
   const sem = !SERVER ? "Na demonstração não há login: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const inicio = () => { setErro(""); setModo("inicio"); setAbrirCadastro(false); if (route.screen === "convite") go("#entrar"); };
 
-  if (modo === "convite" && abrirCadastro && codigoConvite) return <Cadastro modo="convite" codigo={codigoConvite} siteKey={siteKey} onSair={inicio} />;
+  if (modo === "convite" && abrirCadastro && codigoConvite) return <Cadastro modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Cadastro modo="dono" siteKey={siteKey} onSair={inicio} />;
 
   const voltar = <button type="button" class="btn ghost" onClick={inicio}><Icon id="back" />Voltar</button>;
@@ -89,6 +96,8 @@ export default function Entrar({ route }: { route: Route }) {
       {verificacao}
       <button type="button" class="btn pri lg full" disabled={busy || !!sem || faltaRobo} onClick={() => run(async () => { await entrarComPasskey(ts()); irPara(volta); })}>
         <Icon id="key" />{busy ? "Aguardando o Face ID…" : "Entrar com Face ID"}</button>
+      {/* #170 sem script do Google: o link navega para o Worker, que redireciona ao Google (só aparece com os secrets) */}
+      {st?.google && <a class="btn lg full" href="/auth/google/inicio?intencao=entrar">Continuar com Google</a>}
       <button type="button" class="btn lg full" onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</button>
       <div class="entrar-vagas" role="note"><Icon id="info" /><div><b>Acesso só por convite{vagas ? ` · ${vagas}` : ""}</b>
         <p class="tiny sub">Sem convite? Peça um convite a quem administra o app.</p></div></div>
