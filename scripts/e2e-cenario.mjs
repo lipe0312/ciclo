@@ -2,10 +2,9 @@
 // Sobe `dev:cenario vazio` sozinho (porta 8793, banco próprio em .wrangler/cenarios/vazio) e o derruba no fim; com CICLO_URL=http://localhost:PORTA
 // usa um cenário vazio que você já subiu (e o reseta antes). Falha NO PRIMEIRO passo errado e diz qual.
 // Só localhost. Roteiro manual equivalente: docs/11-testar-antes-de-subir.md
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { CENARIOS, urlAbertura } from "./cenarios/index.mjs";
 import { abrirChrome, sleep } from "./cenarios/cdp.mjs";
+import { subirCenarioFilho } from "./cenarios/processo.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
 const ROTEIROS = { "primeiro-acesso": primeiroAcesso, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado };
@@ -36,17 +35,11 @@ async function subir() {
     if (!r?.ok) throw new Error(`não achei o dev:cenario ${CENARIO} no ar (npm run dev:cenario -- ${CENARIO})`);
     return () => {};
   }
-  const filho = spawn(process.execPath, [fileURLToPath(new URL("./dev-cenario.mjs", import.meta.url)), CENARIO, "--sem-abrir", "--porta", String(PORTA)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CENARIO_CTRL_PORTA: String(CTRL) } });
-  let log = ""; filho.stdout.on("data", (d) => { log += d; }); filho.stderr.on("data", (d) => { log += d; });
-  // #71 espera a porta liberar: no `npm run gate` o próximo roteiro sobe o cenário na mesma porta logo em seguida
-  const parar = async () => {
-    filho.kill("SIGTERM");
-    for (let i = 0; i < 50; i++) { if (!(await fetch(`${BASE}/api/health`).then(() => true, () => false))) return; await sleep(200); }
-    filho.kill("SIGKILL");
-  };
+  // #164 grupo próprio, morte do grupo e espera da porta recusar: scripts/cenarios/processo.mjs (o mesmo do e2e:mcp)
+  const { filho, log: lerLog, parar } = subirCenarioFilho({ cenario: CENARIO, porta: PORTA, ctrl: CTRL });
   const fim = Date.now() + 300_000; // #74 o semi grava 2 semanas de treinos pela API (limite de escritas por minuto)
-  while (!log.includes("Resetar:") && Date.now() < fim && filho.exitCode === null) await sleep(300);
-  if (!log.includes("Resetar:")) { parar(); throw new Error(`o cenário ${CENARIO} não subiu:\n${log.split("\n").slice(-15).join("\n")}`); }
+  while (!lerLog().includes("Resetar:") && Date.now() < fim && filho.exitCode === null) await sleep(300);
+  if (!lerLog().includes("Resetar:")) { await parar(); throw new Error(`o cenário ${CENARIO} não subiu:\n${lerLog().split("\n").slice(-15).join("\n")}`); }
   // o Worker avisa "Resetar:" antes de servir os arquivos do app: sem esperar o / responder 200, o 1º passo pega 404 (instável)
   for (let i = 0; i < 150 && (await fetch(`${BASE}/`).then((r) => r.status, () => 0)) !== 200; i++) await sleep(200);
   return parar;
