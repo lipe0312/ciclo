@@ -3,7 +3,7 @@
 // texto do usuário (pedido, nota, memória) sai marcado como DADO. Não existe ferramenta MCP que apague: apagar memória
 // é só no app (atrás do login).
 import { MEMORIA, configOpenai, ftsQuery, pedidoDaAcao, statusClaude, validarMemoria } from "@ciclo/core";
-import { avisoPii, campoPii, filtrarPii } from "@ciclo/core/pii";
+import { avisoPii, campoPii, cortarPii, filtrarPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, date, id, json, oneOf, readJson, str } from "./http.ts";
@@ -26,7 +26,8 @@ async function salvarFato(env: Env, uid: string, b: Args, source: "claude" | "ap
   if (!v.ok) throw new HttpError(400, v.erro);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM claude_memory WHERE user_id = ?1 AND (expires_at IS NULL OR expires_at > ?2)").bind(uid, now).first<{ n: number }>();
   if ((n?.n ?? 0) >= MEMORIA.max) throw new HttpError(409, `memória cheia (${MEMORIA.max} fatos): peça ao dono para apagar algum no app`);
-  const mid = id(), f = filtrarPii(v.value.fact); // #166 dado pessoal sai antes de gravar
+  const mid = id(), f = filtrarPii(v.value.fact); // #166 dado pessoal sai antes de gravar (cortado no limite)
+  f.texto = cortarPii(f.texto, MEMORIA.fatoMax);
   await env.DB.prepare("INSERT INTO claude_memory (user_id, id, fact, source, created_at, updated_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)")
     .bind(uid, mid, f.texto, source, now, v.value.expiresAt).run();
   return { id: mid, fato: f.texto, expiraEm: v.value.expiresAt, ...campoPii(f) };
@@ -118,7 +119,7 @@ export function registerClaude(on: (method: string, path: string, h: Handler) =>
     const now = Date.now();
     const v = validarMemoria({ fato: b.fato, expiraEmDias: b.expiraEmDias }, now);
     if (!v.ok) throw new HttpError(400, v.erro);
-    const f = filtrarPii(v.value.fact); // #166
+    const f = filtrarPii(v.value.fact); f.texto = cortarPii(f.texto, MEMORIA.fatoMax); // #166
     const r = await env.DB.prepare("UPDATE claude_memory SET fact = ?3, expires_at = ?4, updated_at = ?5 WHERE user_id = ?1 AND id = ?2")
       .bind(u.id, str(p.id, "id", 60), f.texto, v.value.expiresAt, now).run();
     if (!r.meta.changes) throw new HttpError(404, "fato não encontrado");

@@ -5,7 +5,10 @@ import {
   examExpiresAt, faltasComMotivo, healthMaintenance, healthText, healthWeek, mergeRecap, limparMotivoFalta, mondayOf, motivoAoSalvar, recapDias, reviewWindow, totalDoses, weekDates,
 } from "@ciclo/core";
 import type { CheckoutLite, Doses, Meal } from "@ciclo/core";
-import { campoPii, filtrarPii } from "@ciclo/core/pii";
+import { campoPii, cortarPii, filtrarPii } from "@ciclo/core/pii";
+import type { ResultadoPii } from "@ciclo/core/pii";
+/** #166 texto livre: filtra o dado pessoal e corta no limite do campo (o marcador é mais longo que o dado). */
+const livre = (t: string | null, max: number): ResultadoPii | null => { if (t == null) return null; const r = filtrarPii(t); return { ...r, texto: cortarPii(r.texto, max) }; };
 import type { Env } from "./env.ts";
 import { HttpError, date, id, int, oneOf, str } from "./http.ts";
 import { parse } from "./db.ts";
@@ -57,7 +60,7 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
   const trained = bool(b.trained, "trained");
   const motivo = motivoAoSalvar(trained == null ? null : trained === 1, str(b.motivoFalta, "motivoFalta", MOTIVO_FALTA_MAX, false));
   // #166 nota é texto livre: dado pessoal sai antes de gravar (a resposta diz quantos e de que tipo, nunca o valor)
-  const nota = str(b.note, "note", 1000, false), notaF = nota == null ? null : filtrarPii(nota);
+  const notaF = livre(str(b.note, "note", 1000, false), 1000);
   const vals = [
     trained, cardio ? JSON.stringify(cardio) : null, int(b.waterMl, "waterMl", 0, 10000, false), int(b.alcohol, "alcohol", 0, 30, false),
     smoke, smoke ? int(b.smokeQty, "smokeQty", 1, 100, false) : null, bool(b.caffeineLate, "caffeineLate"), int(b.mood, "mood", 1, 5, false),
@@ -80,12 +83,14 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
 /** Resumo dos dias sem abrir (formulário único ou relato ao Claude): completa o que faltava, sem apagar o que já existe. */
 export async function saveDaysSummary(env: Env, uid: string, input: unknown, source: "resumo" | "claude") {
   if (!Array.isArray(input) || !input.length || input.length > 14) throw new HttpError(400, "dias: de 1 a 14");
-  const now = Date.now(), seen = new Set<string>();
+  const now = Date.now(), seen = new Set<string>(), notas: ResultadoPii[] = [];
   const st = input.flatMap((x, i) => {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const d = date(o.date, `dias[${i}].date`);
     if (seen.has(d)) throw new HttpError(400, `dias[${i}].date repetida`); seen.add(d);
     const trained = bool(o.trained, `dias[${i}].trained`);
+    const nota = livre(str(o.note, `dias[${i}].note`, 500, false), 500); // #166
+    if (nota) notas.push(nota);
     // Formulário do próprio dono ('resumo'): o que ele marcou vale. Relato via Claude: SÓ completa o que falta
     // (COALESCE(coluna, novo)) e nunca troca nota, álcool nem a origem de um registro que já existe.
     const upd = source === "claude"
@@ -94,7 +99,7 @@ export async function saveDaysSummary(env: Env, uid: string, input: unknown, sou
     // #124 treinou (no fim) → o motivo da falta do dia some, como no "Treinei" da Semana
     const q = [env.DB.prepare(`INSERT INTO checkout (user_id, date, trained, alcohol_units, sleep_ok, note, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
       ON CONFLICT(user_id, date) DO UPDATE SET ${upd}, updated_at = ?8`) // upd é constante do código, não do usuário
-      .bind(uid, d, trained, int(o.alcohol, `dias[${i}].alcohol`, 0, 30, false), bool(o.sleptWell, `dias[${i}].sleptWell`), str(o.note, `dias[${i}].note`, 500, false), source, now)];
+      .bind(uid, d, trained, int(o.alcohol, `dias[${i}].alcohol`, 0, 30, false), bool(o.sleptWell, `dias[${i}].sleptWell`), nota ? nota.texto : null, source, now)];
     // "foi treinar?" também vira presença, sem sobrescrever o que o app já marcou (ex.: iniciou = foi)
     if (trained != null) q.push(env.DB.prepare("INSERT INTO attendance (user_id, date, status, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(user_id, date) DO NOTHING")
       .bind(uid, d, trained ? "fui" : "nao_fui", source, now));
@@ -102,7 +107,7 @@ export async function saveDaysSummary(env: Env, uid: string, input: unknown, sou
   });
   st.push(env.DB.prepare("UPDATE reminder_state SET absence_from = NULL, absence_to = NULL, updated_at = ?2 WHERE user_id = ?1").bind(uid, now));
   await env.DB.batch(st);
-  return { ok: true, dias: [...seen].sort() };
+  return { ok: true, dias: [...seen].sort(), ...campoPii(...notas) };
 }
 
 // ---------- recap do período (#42) ----------
@@ -132,7 +137,7 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
   const dias = b.dias ?? [], refs = b.refeicoes ?? [];
   if (!Array.isArray(dias) || dias.length > RECAP_MES_DIAS) throw new HttpError(400, `dias: até ${RECAP_MES_DIAS}`);
   if (!Array.isArray(refs) || refs.length > RECAP_REFEICOES_MAX) throw new HttpError(400, `refeicoes: até ${RECAP_REFEICOES_MAX}`);
-  const texto = (str(b.texto, "texto", 1000, false) ?? "").trim() || null;
+  const textoF = livre((str(b.texto, "texto", 1000, false) ?? "").trim() || null, 1000), texto = textoF?.texto || null; // #166
   const now = Date.now(), seen = new Set<string>(), st: D1PreparedStatement[] = [];
   const kcalDia: Record<string, number> = {};
   dias.forEach((x, i) => {
@@ -188,7 +193,7 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
     .bind(uid, to, texto, now));
   st.push(env.DB.prepare("UPDATE reminder_state SET absence_from = NULL, absence_to = NULL, updated_at = ?2 WHERE user_id = ?1").bind(uid, now));
   await env.DB.batch(st);
-  return { ok: true, from, to, bebidaKcal: kcalDia };
+  return { ok: true, from, to, bebidaKcal: kcalDia, ...(textoF ? campoPii(textoF) : {}) };
 }
 
 // ---------- lembrete ----------
@@ -292,9 +297,9 @@ const MAX_PENDING_EXAMS = 5;
 /** Texto do laudo (extraído no aparelho ou colado) → pendente de análise do Claude, com prazo de 7 dias. */
 export async function createExam(env: Env, uid: string, b: Record<string, unknown>) {
   // #166 o app já filtra na prévia; aqui roda de novo (defesa em profundidade: cliente antigo ou chamada direta)
-  const textF = filtrarPii((str(b.text, "text", EXAM_MAX_TEXT) ?? "").trim()), text = textF.texto;
+  const textF = livre((str(b.text, "text", EXAM_MAX_TEXT) ?? "").trim(), EXAM_MAX_TEXT)!, text = textF.texto;
   if (!text) throw new HttpError(400, "text obrigatório");
-  const labelF = filtrarPii((str(b.label, "label", 80, false) ?? "").trim()), label = labelF.texto || "Exame";
+  const labelF = livre((str(b.label, "label", 80, false) ?? "").trim(), 80)!, label = labelF.texto || "Exame";
   const pend = await env.DB.prepare("SELECT COUNT(*) AS n FROM health_exam WHERE user_id = ?1 AND status = 'pendente' AND raw_text IS NOT NULL").bind(uid).first<{ n: number }>();
   if ((pend?.n ?? 0) >= MAX_PENDING_EXAMS) throw new HttpError(409, `até ${MAX_PENDING_EXAMS} exames aguardando análise`);
   const eid = id(), now = Date.now();

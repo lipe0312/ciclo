@@ -99,3 +99,30 @@ test("nada de dado pessoal em log, nem a contagem junto do id da conta", async (
   semSegredo(saida, "console");
   assert.ok(!/pii|removid/i.test(saida), `o filtro não loga nada: ${saida}`);
 });
+
+test("resumo dos dias (app e MCP) e recap do período gravam a nota filtrada e avisam", async () => {
+  const env = makeEnv(), c = as(env, "ana"), tok = await token(env, "ana");
+  const nota = (d: string) => env.DB.raw.prepare("SELECT note FROM checkout WHERE date = ?").get(d).note as string;
+  const r = (await ok(c("POST", "/api/diario/resumo", { dias: [{ date: "2026-11-09", note: `liguei ${TEL}` }, { date: "2026-11-10", note: "treino de ombro" }] }))).data;
+  assert.deepEqual(r.pii, { total: 1, tipos: ["telefone"] });
+  semSegredo(nota("2026-11-09"), "resumo"); assert.equal(nota("2026-11-10"), "treino de ombro");
+  const m = await tool(env, tok, "ciclo_registrar_resumo_dias", { dias: [{ date: "2026-11-11", note: `CPF ${CPF}` }] });
+  assert.equal(m.err, false, String(m.out)); assert.deepEqual(m.out.pii, { total: 1, tipos: ["cpf"] });
+  semSegredo(nota("2026-11-11"), "resumo MCP");
+  const rc = (await ok(c("POST", "/api/diario/recap", { from: "2026-11-12", to: "2026-11-12", texto: `fim de semana ok, ${EMAIL}` }))).data;
+  assert.deepEqual(rc.pii, { total: 1, tipos: ["email"] });
+  semSegredo(nota("2026-11-12"), "recap");
+});
+
+test("texto filtrado fica dentro do limite do campo (marcador maior que o dado): nunca 500 com entrada válida", async () => {
+  const env = makeEnv(), c = as(env, "ana"), tok = await token(env, "ana");
+  const ex = (await ok(c("POST", "/api/exames", { label: "Dr. Ana Dr. Bia Dr. Cid Dr. Dan Dr. Eva Dr. Fei Dr. Gil Dr. Hal Dr. Ivo Dr. Jo", text: "a@b.co ".repeat(8000) }))).data;
+  const row = env.DB.raw.prepare("SELECT label, raw_text FROM health_exam WHERE id = ?").get(ex.id);
+  assert.ok(row.label.length <= 80, row.label); assert.ok(row.raw_text.length <= 60000, String(row.raw_text.length));
+  assert.match(row.raw_text, /removido\]$/);
+  const co = await c("PUT", `/api/checkout/${DIA}`, { note: "a@b.co ".repeat(142) });
+  assert.equal(co.status, 200, co.text);
+  assert.ok(env.DB.raw.prepare("SELECT note FROM checkout WHERE date = ?").get(DIA).note.length <= 1000);
+  const mem = await tool(env, tok, "ciclo_memoria_salvar", { fato: "a@b.co ".repeat(22) });
+  assert.equal(mem.err, false, String(mem.out)); assert.ok(mem.out.fato.length <= 160);
+});

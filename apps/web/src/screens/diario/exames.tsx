@@ -4,7 +4,7 @@
 // com Enviar/Cancelar; não existe "enviar sem filtro"). O Worker filtra de novo antes de gravar.
 import { useState } from "preact/hooks";
 import { C } from "../../lib/store/index.ts";
-import { PII_AVISO_HONESTO, filtrarPii, juntarPii, partesPii, previaPiiExame } from "@ciclo/core/pii";
+import { PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame } from "@ciclo/core/pii";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { Card, Icon, toast } from "../../lib/ui/index.tsx";
 import { fmt } from "../../lib/util.ts";
@@ -58,7 +58,7 @@ export function Exames() {
   function conferir(t = text, l = label) {
     if (!t.trim()) return toast("Cole o texto ou escolha um PDF");
     const ft = filtrarPii(t.trim()), fl = filtrarPii(l.trim());
-    setPrevia({ texto: ft.texto, label: fl.texto, resumo: juntarPii(ft, fl) }); setMsg("");
+    setPrevia({ texto: cortarPii(ft.texto, C.EXAM_MAX_TEXT), label: cortarPii(fl.texto, 80), resumo: juntarPii(ft, fl) }); // o marcador é mais longo que o dado setMsg("");
   }
   async function pickPdf(f: File | undefined) {
     if (!f) return;
