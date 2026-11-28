@@ -64,3 +64,4 @@ export * from "./sem-academia.ts";
 export * from "./equipamentos.ts";
 export * from "./fale.ts";
 export * from "./corrigir-treino.ts";
+export * from "./espelho.ts";
