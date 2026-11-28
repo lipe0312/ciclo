@@ -260,7 +260,7 @@ test("nunca no log: código, id_token, client_secret nem e-mail", async () => {
     const f = await inicio(env, "vincular", { cookie: d.cookie });
     const r3 = await retorno(env, f, { sub: "g-log-2", email: "log2@exemplo.com" }, { cookie: d.cookie });
     const texto = logs.join("\n");
-    for (const s of [r.code, r2.code, r3.code, "segredo-ficticio", "ya29", "assinatura-ficticia", corpo.email, "dona@exemplo.com", "log2@exemplo.com", "g-log"]) assert.ok(!texto.includes(s), `vazou no log: ${s}`);
+    for (const s of [r.code, r2.code, r3.code, "segredo-ficticio", "acesso-ficticio", "assinatura-ficticia", corpo.email, "dona@exemplo.com", "log2@exemplo.com", "g-log"]) assert.ok(!texto.includes(s), `vazou no log: ${s}`);
   } finally { Object.assign(console, orig); }
 });
 

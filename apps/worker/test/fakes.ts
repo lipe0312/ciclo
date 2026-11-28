@@ -106,7 +106,7 @@ export function googleFalso() {
     codigos.delete(p.get("code") ?? "");
     const pkce = c && Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(p.get("code_verifier") ?? ""))).toString("base64url") === c.challenge;
     if (!c || !pkce || p.get("grant_type") !== "authorization_code" || p.get("client_secret") !== "segredo-ficticio") return Response.json({ error: "invalid_grant" }, { status: 400 });
-    return Response.json({ access_token: "ya29.ficticio-nao-usado", token_type: "Bearer", expires_in: 3599, id_token: `${b64({ alg: "RS256" })}.${b64(c.claims)}.assinatura-ficticia` });
+    return Response.json({ access_token: "acesso-ficticio-nao-usado", token_type: "Bearer", expires_in: 3599, id_token: `${b64({ alg: "RS256" })}.${b64(c.claims)}.assinatura-ficticia` });
   }) as typeof fetch;
   return {
     chamadas, st,
