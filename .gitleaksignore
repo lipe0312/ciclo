@@ -1,0 +1,2 @@
+# #170: valor fictício do fake do Google em um commit antigo do PR (já trocado); sem segredo real.
+33def17dd76a750cd04090027b92ba5dc987b2ba:apps/worker/test/fakes.ts:generic-api-key:109
