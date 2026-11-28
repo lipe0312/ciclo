@@ -83,3 +83,35 @@ export async function call(env: unknown, method: string, path: string, o: { user
 }
 export const mcp = (env: unknown, token: string, name: string, args: Record<string, unknown> = {}) =>
   call(env, "POST", "/mcp", { bearer: token, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } });
+
+// #170 Google falso no fetch: só oauth2.googleapis.com/token é interceptado (o resto vai para o fetch de verdade).
+// Cada código vale uma vez e devolve um id_token (sem assinatura: o Worker confere as claims) com as claims dadas.
+// O PKCE é conferido como o Google faria: SHA-256(code_verifier) tem de bater com o code_challenge do pedido.
+export const GOOGLE_CLIENT_FICTICIO = "123-ficticio.apps.googleusercontent.com";
+export function googleFalso() {
+  const real = globalThis.fetch;
+  const codigos = new Map<string, { claims: Record<string, unknown>; challenge: string }>();
+  const chamadas: { url: string; body: string; redirect?: RequestRedirect }[] = [];
+  const st = { fora: false, status: 0 };
+  let n = 0;
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = url instanceof Request ? url.url : String(url);
+    if (!u.startsWith("https://oauth2.googleapis.com/")) return real(url as RequestInfo, init);
+    chamadas.push({ url: u, body: String(init?.body ?? ""), redirect: init?.redirect });
+    if (st.fora) throw new TypeError("fetch failed");
+    if (st.status) return new Response("<html>erro</html>", { status: st.status });
+    const p = new URLSearchParams(String(init?.body ?? ""));
+    const c = codigos.get(p.get("code") ?? "");
+    codigos.delete(p.get("code") ?? "");
+    const pkce = c && Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(p.get("code_verifier") ?? ""))).toString("base64url") === c.challenge;
+    if (!c || !pkce || p.get("grant_type") !== "authorization_code" || p.get("client_secret") !== "segredo-ficticio") return Response.json({ error: "invalid_grant" }, { status: 400 });
+    return Response.json({ access_token: "ya29.ficticio-nao-usado", token_type: "Bearer", expires_in: 3599, id_token: `${b64({ alg: "RS256" })}.${b64(c.claims)}.assinatura-ficticia` });
+  }) as typeof fetch;
+  return {
+    chamadas, st,
+    /** Registra um código de uso único que devolve estas claims (o challenge vem da URL de autorização). */
+    codigo(claims: Record<string, unknown>, challenge: string) { const k = `4/codigo-ficticio-${++n}`; codigos.set(k, { claims, challenge }); return k; },
+    restaurar() { globalThis.fetch = real; },
+  };
+}

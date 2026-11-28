@@ -1,0 +1,248 @@
+// #170 Entrar com Google pelo Worker real, com o Google falso no fetch (fakes.ts): criar por convite, entrar de novo, vincular a
+// uma conta de passkey, desvincular, todas as recusas da issue, sem os secrets (404 e google:false) e nada de token/código/e-mail no log.
+// Tudo fictício (client id, subs e e-mails de exemplo).
+import { test, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { GOOGLE_CLIENT_FICTICIO, call, googleFalso } from "./fakes.ts";
+import { CAD, convite, cookieDe, dono, envConta, ip } from "./conta-helpers.ts";
+
+const G = { GOOGLE_CLIENT_ID: GOOGLE_CLIENT_FICTICIO, GOOGLE_CLIENT_SECRET: "segredo-ficticio" };
+let g: ReturnType<typeof googleFalso> | null = null;
+afterEach(() => { g?.restaurar(); g = null; });
+const S = () => Math.floor(Date.now() / 1000);
+const claims = (o: Record<string, unknown>) => ({ iss: "https://accounts.google.com", aud: GOOGLE_CLIENT_FICTICIO, azp: GOOGLE_CLIENT_FICTICIO, sub: "g-sub-padrao",
+  email: "ninguem@exemplo.com", email_verified: true, iat: S(), exp: S() + 3600, given_name: "Fictícia", family_name: "Teste", picture: "https://exemplo.com/foto.png", ...o });
+
+type Inicio = { status: number; data: any; state: string; nonce: string; challenge: string; gcookie: string; url: string };
+/** Começa o login: POST (criar/vincular, como o app faz) ou GET (link "Continuar com Google" do entrar). */
+async function inicio(env: any, intencao: string, o: { body?: Record<string, unknown>; cookie?: string; get?: boolean; headers?: Record<string, string> } = {}): Promise<Inicio> {
+  const headers = { ...(o.headers ?? ip()), ...(o.cookie ? { Cookie: o.cookie } : {}) };
+  const r = o.get ? await call(env, "GET", `/auth/google/inicio?intencao=${intencao}`, { headers })
+    : await call(env, "POST", "/auth/google/inicio", { body: { intencao, ...o.body }, headers });
+  const url = (o.get ? r.headers.get("location") : r.data?.url) ?? "";
+  const q = url.startsWith("https://accounts.google.com/") ? new URL(url).searchParams : new URLSearchParams();
+  return { status: r.status, data: r.data ?? r.headers.get("location"), state: q.get("state") ?? "", nonce: q.get("nonce") ?? "", challenge: q.get("code_challenge") ?? "", gcookie: cookieDe(r), url };
+}
+/** Volta do Google: o código falso devolve um id_token com as claims dadas (nonce do pedido, salvo se trocado). */
+async function retorno(env: any, ini: Inicio, c: Record<string, unknown>, o: { cookie?: string; semCookieG?: boolean; state?: string; extra?: string; headers?: Record<string, string> } = {}) {
+  const code = g!.codigo(claims({ nonce: ini.nonce, ...c }), ini.challenge);
+  const ck = [o.semCookieG ? "" : ini.gcookie, o.cookie ?? ""].filter(Boolean).join("; ");
+  const r = await call(env, "GET", `/auth/google/callback?code=${encodeURIComponent(code)}&state=${o.state ?? ini.state}${o.extra ?? ""}`, { headers: { ...(o.headers ?? ip()), ...(ck ? { Cookie: ck } : {}) } });
+  const set = r.headers.getSetCookie();
+  const sessao = set.map((x) => x.split(";")[0]).find((x) => /^__Host-ciclo=[0-9a-f]{64}$/.test(x)) ?? "";
+  return { status: r.status, loc: r.headers.get("location") ?? "", cookie: sessao, set, code };
+}
+const conta = (env: any, cookie: string) => call(env, "GET", "/api/account", { headers: { Cookie: cookie } });
+const devices = async (env: any, cookie: string) => (await call(env, "GET", "/api/account/devices", { headers: { Cookie: cookie } })).data;
+const falhasDoIp = (env: any) => env.DB.raw.prepare("SELECT COALESCE(SUM(falhas), 0) AS n FROM auth_falhas").get().n as number;
+
+/** Dono por passkey + convite novo (e-mail fictício) + corpo de cadastro para criar com Google. */
+async function base(extra: Record<string, unknown> = {}) {
+  const env = envConta({ ...G, ...extra });
+  g = googleFalso();
+  const d = await dono(env);
+  const inv = await convite(env, d.cookie);
+  assert.equal(inv.status, 201, inv.text);
+  const corpo = { convite: inv.data.codigo, email: inv.data.email, nome: "Ana", ...CAD };
+  return { env, d, inv, corpo };
+}
+
+test("sem GOOGLE_CLIENT_ID/SECRET: google:false, todas as rotas 404 e Conta diz indisponível", async () => {
+  for (const extra of [{}, { GOOGLE_CLIENT_ID: GOOGLE_CLIENT_FICTICIO }, { GOOGLE_CLIENT_SECRET: "s" }]) {
+    const env = envConta(extra);
+    assert.equal((await call(env, "GET", "/auth/status")).data.google, false);
+    assert.equal((await call(env, "GET", "/auth/google/inicio?intencao=entrar", { headers: ip() })).status, 404);
+    assert.equal((await call(env, "GET", "/auth/google/callback?code=x&state=" + "a".repeat(32), { headers: ip() })).status, 404);
+    assert.equal((await call(env, "POST", "/auth/google/inicio", { body: { intencao: "entrar" }, headers: ip() })).status, 404);
+    const d = await dono(env);
+    assert.equal((await devices(env, d.cookie)).google.disponivel, false);
+  }
+  assert.equal((await call(envConta(G), "GET", "/auth/status")).data.google, true);
+});
+
+test("caminho feliz: criar por convite, entrar de novo, vincular à conta de passkey e desvincular com passkey sobrando", async () => {
+  const { env, d, inv, corpo } = await base();
+  // criar: PKCE S256 + state 128 bits + cookie __Host-ciclo-g; o e-mail do Google = e-mail do convite (maiúsculas não importam)
+  const c1 = await inicio(env, "criar", { body: corpo });
+  assert.equal(c1.status, 200, JSON.stringify(c1.data));
+  assert.match(c1.state, /^[0-9a-f]{32}$/);
+  assert.match(c1.gcookie, /^__Host-ciclo-g=[0-9a-f]{32}$/);
+  const q = new URL(c1.url).searchParams;
+  assert.equal(q.get("code_challenge_method"), "S256");
+  assert.equal(q.get("scope"), "openid email profile");
+  assert.equal(q.get("redirect_uri"), "http://localhost:8791/auth/google/callback");
+  assert.equal(q.get("prompt"), "select_account");
+  const r1 = await retorno(env, c1, { sub: "g-ana", email: inv.data.email.toUpperCase() });
+  assert.equal(r1.status, 302); assert.equal(r1.loc, "/#hoje");
+  assert.ok(r1.set.some((x) => /^__Host-ciclo-g=; .*Max-Age=0/.test(x)), "o cookie do state é apagado");
+  assert.ok(r1.set.some((x) => /^__Host-ciclo=.*HttpOnly; Secure; SameSite=Lax/.test(x)));
+  const a1 = await conta(env, r1.cookie);
+  assert.equal(a1.status, 200, a1.text); assert.equal(a1.data.account.name, "Ana");
+  // token endpoint: host fixo, sem seguir redirect, com client_secret e code_verifier (o falso confere o PKCE)
+  assert.equal(g!.chamadas.length, 1);
+  assert.equal(g!.chamadas[0].url, "https://oauth2.googleapis.com/token");
+  assert.equal(g!.chamadas[0].redirect, "manual");
+  const row = env.DB.raw.prepare("SELECT u.email, u.name, u.role, u.fase_id, g.sub, g.email_no_vinculo FROM user u JOIN user_google g ON g.user_id = u.id WHERE g.sub = 'g-ana'").get();
+  assert.equal(row.email, inv.data.email); assert.equal(row.name, "Ana", "o nome é o do cadastro, não o do Google"); assert.equal(row.role, "user");
+  assert.equal(row.fase_id, "piloto-2027", "a conta entra na fase do convite (#165)");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 1);
+  assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM user_google").all()).includes("foto"), "nada de foto nem perfil");
+  assert.equal(env.DB.raw.prepare("SELECT used_at IS NOT NULL AS u FROM invites WHERE id = ?").get(inv.data.id).u, 1, "convite gasto no mesmo batch");
+  assert.equal(env.DB.raw.prepare("SELECT via FROM sessions WHERE user_id = (SELECT user_id FROM user_google WHERE sub = 'g-ana')").get().via, "google");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM consent WHERE user_id = (SELECT user_id FROM user_google WHERE sub = 'g-ana')").get().n, 2, "aceite gravado");
+  const dv = await devices(env, r1.cookie);
+  assert.equal(dv.google.disponivel, true); assert.equal(dv.google.conectado, true); assert.equal(dv.google.email, inv.data.email);
+
+  // entrar de novo (link GET → 302 para o Google): procura só pelo sub
+  const e1 = await inicio(env, "entrar", { get: true });
+  assert.equal(e1.status, 302); assert.match(e1.url, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+  const r2 = await retorno(env, e1, { sub: "g-ana", email: "outro-email-qualquer@exemplo.com" });
+  assert.equal(r2.loc, "/#hoje");
+  const a2 = await conta(env, r2.cookie);
+  assert.equal(a2.status, 200); assert.equal(a2.data.account.email, inv.data.email, "mesma conta (pelo sub), não pelo e-mail do Google");
+  assert.notEqual(r2.cookie, r1.cookie, "sessão nova");
+  // o login com Google marca o reauth: a ação sensível passa sem Face ID (gerar códigos de recuperação)
+  assert.equal((await call(env, "POST", "/api/account/recovery-codes", { body: {}, headers: { Cookie: r2.cookie } })).status, 201);
+
+  // vincular à conta da dona (passkey), com a sessão dela (Face ID recente do cadastro)
+  const v1 = await inicio(env, "vincular", { cookie: d.cookie });
+  assert.equal(v1.status, 200, JSON.stringify(v1.data));
+  const r3 = await retorno(env, v1, { sub: "g-dona", email: "dona.google@exemplo.com" }, { cookie: d.cookie });
+  assert.equal(r3.loc, "/#conta/seguranca?google=conectado");
+  assert.equal(r3.cookie, "", "vincular não cria sessão nova");
+  assert.equal((await devices(env, d.cookie)).google.conectado, true);
+  // e agora a dona também entra com o Google
+  const e2 = await inicio(env, "entrar", { get: true });
+  assert.equal((await retorno(env, e2, { sub: "g-dona", email: "dona.google@exemplo.com" })).loc, "/#hoje");
+
+  // desvincular: a dona tem passkey → ok; a Ana só tem Google → recusa (não fica sem acesso)
+  assert.equal((await call(env, "DELETE", "/api/account/google", { headers: { Cookie: d.cookie } })).status, 200);
+  assert.equal((await devices(env, d.cookie)).google.conectado, false);
+  const ult = await call(env, "DELETE", "/api/account/google", { headers: { Cookie: r1.cookie } });
+  assert.equal(ult.status, 409); assert.equal(ult.data.code, "ultimo_acesso");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google WHERE sub = 'g-ana'").get().n, 1);
+  assert.equal((await call(env, "DELETE", "/api/account/google", { headers: { Cookie: d.cookie } })).status, 404, "nada para desconectar");
+});
+
+test("recusas do callback: state reutilizado, sem cookie, nonce, aud, iss, exp, email_verified, e-mail ≠ convite", async () => {
+  const { env, corpo } = await base();
+  // state reutilizado: o 1º uso é cancelado pela pessoa; o 2º encontra o state já gasto
+  const c0 = await inicio(env, "criar", { body: corpo });
+  assert.equal((await retorno(env, c0, {}, { extra: "&error=access_denied" })).loc, "/#entrar?google=cancelado");
+  assert.equal((await retorno(env, c0, { email: corpo.email })).loc, "/#entrar?google=state");
+  // sem o cookie __Host-ciclo-g (outro navegador): recusa, e o state some do banco mesmo assim
+  const c1 = await inicio(env, "criar", { body: corpo });
+  assert.equal((await retorno(env, c1, { email: corpo.email }, { semCookieG: true })).loc, "/#entrar?google=state");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM auth_challenge WHERE id = ?").get(c1.state).n, 0, "gasto na leitura");
+  // cookie de outro state
+  const c2 = await inicio(env, "criar", { body: corpo }), c3 = await inicio(env, "criar", { body: corpo });
+  assert.equal((await retorno(env, c2, { email: corpo.email }, { semCookieG: true, cookie: c3.gcookie })).loc, "/#entrar?google=state");
+  const casos: [Record<string, unknown>, string][] = [
+    [{ nonce: "nonce-de-outro-login" }, "token"],
+    [{ aud: "outro-client.apps.googleusercontent.com", azp: undefined }, "token"],
+    [{ iss: "https://accounts.google.com.evil.exemplo" }, "token"],
+    [{ exp: S() - 3600, iat: S() - 7200 }, "token"],
+    [{ email_verified: false }, "email_nao_verificado"],
+    [{ email: "outra-pessoa@exemplo.com" }, "email_convite"],
+  ];
+  for (const [c, cod] of casos) {
+    const ini = await inicio(env, "criar", { body: corpo });
+    assert.equal(ini.status, 200, JSON.stringify(ini.data));
+    const r = await retorno(env, ini, { sub: "g-recusa", email: corpo.email, ...c });
+    assert.equal(r.loc, `/#entrar?google=${cod}`, JSON.stringify(c));
+    assert.equal(r.cookie, "", "sem sessão");
+  }
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 0, "nenhuma conta criada");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user").get().n, 1, "só a dona");
+  // e-mail ≠ convite no início (o cadastro diz outro e-mail) também é recusado antes do Google
+  const x = await inicio(env, "criar", { body: { ...corpo, email: "outra@exemplo.com" } });
+  assert.equal(x.status, 403); assert.equal(x.data.code, "convite_email");
+});
+
+test("entrar: sub desconhecido e e-mail igual ao de uma conta SEM Google são recusados (nunca vincula por e-mail)", async () => {
+  const { env, d } = await base();
+  const e1 = await inicio(env, "entrar", { get: true });
+  const r1 = await retorno(env, e1, { sub: "g-estranho", email: "estranho@exemplo.com" });
+  assert.equal(r1.loc, "/#entrar?google=desconhecido"); assert.equal(r1.cookie, "");
+  // a dona existe com este e-mail (passkey), mas sem Google: recusa com a mensagem de conectar em Conta
+  const e2 = await inicio(env, "entrar", { get: true });
+  const r2 = await retorno(env, e2, { sub: "g-tomada", email: "DONA@exemplo.com" });
+  assert.equal(r2.loc, "/#entrar?google=sem_vinculo"); assert.equal(r2.cookie, "");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 0, "nada vinculado sozinho");
+  assert.equal((await devices(env, d.cookie)).google.conectado, false);
+});
+
+test("vincular: sub de outra conta recusa; sem Face ID recente recusa; sem sessão recusa; sessão trocada no meio recusa", async () => {
+  const { env, d, corpo } = await base();
+  const c = await inicio(env, "criar", { body: corpo });
+  assert.equal((await retorno(env, c, { sub: "g-ana", email: corpo.email })).loc, "/#hoje");
+  // a dona tenta conectar o Google que já é da Ana
+  const v1 = await inicio(env, "vincular", { cookie: d.cookie });
+  assert.equal((await retorno(env, v1, { sub: "g-ana", email: corpo.email }, { cookie: d.cookie })).loc, "/#conta/seguranca?google=outra_conta");
+  // sem sessão
+  const s0 = await inicio(env, "vincular");
+  assert.equal(s0.status, 401);
+  // vincular com uma sessão que não é a do pedido
+  const v2 = await inicio(env, "vincular", { cookie: d.cookie });
+  assert.equal((await retorno(env, v2, { sub: "g-dona" }, { cookie: "" })).loc, "/#conta/seguranca?google=sessao");
+  // sem Face ID recente: o pedido é recusado (POST 403 reauth; o link GET volta para Conta com o aviso)
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ? WHERE user_id = (SELECT id FROM user WHERE role = 'owner')").run(Date.now() - 6 * 60_000);
+  const v3 = await inicio(env, "vincular", { cookie: d.cookie });
+  assert.equal(v3.status, 403); assert.equal(v3.data.code, "reauth");
+  const v4 = await inicio(env, "vincular", { cookie: d.cookie, get: true });
+  assert.equal(v4.status, 302); assert.equal(v4.data, "/#conta/seguranca?google=reauth");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google WHERE user_id = (SELECT id FROM user WHERE role = 'owner')").get().n, 0);
+});
+
+test("token endpoint fora do ar ou com erro → erro limpo, sem sessão", async () => {
+  const { env } = await base();
+  g!.st.fora = true;
+  const e1 = await inicio(env, "entrar", { get: true });
+  const r1 = await retorno(env, e1, { sub: "g-x" });
+  assert.equal(r1.status, 302); assert.equal(r1.loc, "/#entrar?google=fora"); assert.equal(r1.cookie, "");
+  g!.st.fora = false; g!.st.status = 503;
+  const e2 = await inicio(env, "entrar", { get: true });
+  assert.equal((await retorno(env, e2, { sub: "g-x" })).loc, "/#entrar?google=fora");
+  g!.st.status = 0;
+  // código que o Google não reconhece (400 invalid_grant)
+  const e3 = await inicio(env, "entrar", { get: true });
+  const r3 = await call(env, "GET", `/auth/google/callback?code=4/inventado&state=${e3.state}`, { headers: { ...ip(), Cookie: e3.gcookie } });
+  assert.equal(r3.headers.get("location"), "/#entrar?google=token");
+});
+
+test("limites: o callback conta 5/min por IP e anota falha em state inválido, e-mail divergente e sub desconhecido", async () => {
+  const { env, corpo } = await base();
+  const mesmo = { "CF-Connecting-IP": "10.9.9.9" };
+  const antes = falhasDoIp(env);
+  await call(env, "GET", `/auth/google/callback?code=x&state=${"f".repeat(32)}`, { headers: mesmo });           // state inválido
+  const c = await inicio(env, "criar", { body: corpo });
+  await retorno(env, c, { email: "diverge@exemplo.com" }, { headers: mesmo });                                   // e-mail ≠ convite
+  const e = await inicio(env, "entrar", { get: true });
+  await retorno(env, e, { sub: "g-ninguem", email: "ninguem2@exemplo.com" }, { headers: mesmo });              // sub desconhecido
+  assert.equal(falhasDoIp(env) - antes, 3);
+  // 4ª e 5ª passam pelo limite; a 6ª no mesmo minuto não chega a trocar o código
+  for (let i = 0; i < 2; i++) await call(env, "GET", `/auth/google/callback?state=${"e".repeat(32)}`, { headers: mesmo });
+  const trocas = g!.chamadas.length;
+  const e6 = await inicio(env, "entrar", { get: true });
+  const r6 = await retorno(env, e6, { sub: "g-ninguem" }, { headers: mesmo });
+  assert.equal(r6.loc, "/#entrar?google=limite");
+  assert.equal(g!.chamadas.length, trocas, "no limite, nem troca o código");
+});
+
+test("nunca no log: código, id_token, client_secret nem e-mail", async () => {
+  const logs: string[] = [];
+  const orig = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+  for (const k of ["log", "error", "warn", "info"] as const) console[k] = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
+  try {
+    const { env, corpo, d } = await base();
+    const c = await inicio(env, "criar", { body: corpo });
+    const r = await retorno(env, c, { sub: "g-log", email: corpo.email });
+    const e = await inicio(env, "entrar", { get: true });
+    const r2 = await retorno(env, e, { sub: "g-estranho-log", email: "dona@exemplo.com" });
+    g!.st.fora = true;
+    const f = await inicio(env, "vincular", { cookie: d.cookie });
+    const r3 = await retorno(env, f, { sub: "g-log-2", email: "log2@exemplo.com" }, { cookie: d.cookie });
+    const texto = logs.join("\n");
+    for (const s of [r.code, r2.code, r3.code, "segredo-ficticio", "ya29", "assinatura-ficticia", corpo.email, "dona@exemplo.com", "log2@exemplo.com", "g-log"]) assert.ok(!texto.includes(s), `vazou no log: ${s}`);
+  } finally { Object.assign(console, orig); }
+});

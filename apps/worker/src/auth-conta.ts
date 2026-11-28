@@ -11,6 +11,7 @@ import {
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   validarFase, validarPerfilConta,
 } from "@ciclo/core";
+import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
 import type { Cadastro, Jwk } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str } from "./http.ts";
@@ -22,6 +23,7 @@ import {
   precisaTurnstile, turnstileLigado,
 } from "./limites.ts";
 import { segredosFaltando, webauthnWhere } from "./ambiente.ts";
+import { googleGet, googleInicio } from "./auth-google.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
@@ -31,8 +33,8 @@ const SEEN_EVERY_MS = 5 * 60_000;
 export const AUTH_LIMIT = { max: 30, windowMs: 10 * 60_000 } as const;
 
 const te = new TextEncoder();
-const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-const hex = (u8: Uint8Array) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+export const hex = (u8: Uint8Array) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
 const sha = async (u8: Uint8Array) => new Uint8Array(await crypto.subtle.digest("SHA-256", u8));
 const eqBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const syntheticEmail = (uid: string) => `p-${uid.replace(/-/g, "")}@passkey.invalid`;
@@ -43,7 +45,7 @@ export const CLEAR_SESSION = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; Same
 
 // ---- #165 vagas por fase (regra em packages/core/src/vagas.ts; aqui o SQL que repete a contagem, sempre com bind) ----
 /** Contas que ocupam vaga (contaOcupaVaga): não-dono e ativas. Contas antigas, sem fase, também. */
-const CONTAS_VAGA = "(SELECT COUNT(*) FROM user WHERE role != 'owner' AND deleted_at IS NULL)";
+export const CONTAS_VAGA = "(SELECT COUNT(*) FROM user WHERE role != 'owner' AND deleted_at IS NULL)";
 /** Convites que reservam vaga (conviteReservaVaga): de conta nova, não usados e não vencidos em `agora` (um placeholder ?n). */
 const PENDENTES_VAGA = (agora: string) => `(SELECT COUNT(*) FROM invites WHERE user_id IS NULL AND used_at IS NULL AND expires_at > ${agora})`;
 type FaseRow = { id: string; nome: string; teto: number; inicio: string; fim_testes: string | null; aberta: number; cota_escritas_dia: number; cota_r2_mb: number; created_at: number };
@@ -55,11 +57,11 @@ const faseDto = (f: FaseRow) => ({ id: f.id, nome: f.nome, teto: f.teto, inicio:
 /** Fase vigente = a criada por último (abrir a próxima fase = criar outra). Convite novo entra nela. */
 const faseVigente = (env: Env) => env.DB.prepare(`SELECT ${FASE_COLS} FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1`).first<FaseRow>();
 /** Fase de um convite (pela hash); convite de antes das fases (fase_id nulo) usa a vigente. */
-async function faseDoConvite(env: Env, ih: string): Promise<FaseRow | null> {
+export async function faseDoConvite(env: Env, ih: string): Promise<FaseRow | null> {
   const f = await env.DB.prepare(`SELECT ${FASE_COLS.split(", ").map((c) => `f.${c}`).join(", ")} FROM invites i JOIN fase f ON f.id = i.fase_id WHERE i.code_hash = ?1`).bind(ih).first<FaseRow>();
   return f ?? await faseVigente(env);
 }
-const contasNaoDono = async (env: Env) => (await env.DB.prepare(`SELECT ${CONTAS_VAGA} AS n`).first<{ n: number }>())?.n ?? 0;
+export const contasNaoDono = async (env: Env) => (await env.DB.prepare(`SELECT ${CONTAS_VAGA} AS n`).first<{ n: number }>())?.n ?? 0;
 /** Vagas agora (fase vigente, contas não-dono + pendentes; o dono fica fora) e o motivo de não poder convidar. Só contagens. */
 async function vagasAgora(env: Env, now: number) {
   const [f, c] = await env.DB.batch([
@@ -71,13 +73,13 @@ async function vagasAgora(env: Env, now: number) {
   const vagas = vagasDe(cnt.contas, cnt.pendentes, tetoVigente(fase, env.MAX_USERS));
   return { fase, vagas, motivo: motivoSemConvite(fase ? { nome: fase.nome, aberta: !!fase.aberta } : null, vagas) };
 }
-const semVagas = (fase: { nome: string } | null) => new HttpError(409, `sem vagas na fase ${fase?.nome ?? "atual"}`, "sem_vagas");
+export const semVagas = (fase: { nome: string } | null) => new HttpError(409, `sem vagas na fase ${fase?.nome ?? "atual"}`, "sem_vagas");
 
 // ---- sessão ----
-type Via = "passkey" | "recuperacao";
+type Via = "passkey" | "recuperacao" | "google"; // #170: Google também marca o reauth_at, como a passkey
 /** Prepara a sessão nova (o INSERT vai dentro do batch de quem chama) e devolve o cookie. `cond` amarra o INSERT a uma condição SQL.
  *  `reauth` = houve Face ID agora (login e cadastro; código de recuperação não). `avisoOk` = null abre o aviso de aparelho novo. */
-async function sessionStmt(env: Env, uid: string, req: Request, via: Via, now: number, o: { cond?: string; condArgs?: unknown[]; reauth?: boolean; avisoOk?: number | null } = {}) {
+export async function sessionStmt(env: Env, uid: string, req: Request, via: Via, now: number, o: { cond?: string; condArgs?: unknown[]; reauth?: boolean; avisoOk?: number | null } = {}) {
   const token = hex(rnd(32)), h = await sha256Hex(token), sid = hex(rnd(8));
   const ua = (req.headers.get("User-Agent") ?? "").slice(0, 300) || null;
   const exp = sessionExpiry(now, now);
@@ -90,7 +92,7 @@ async function sessionStmt(env: Env, uid: string, req: Request, via: Via, now: n
 }
 
 /** Login num aparelho que nenhuma outra sessão viva da conta usa = aviso em Conta → Segurança ("Não fui eu"). */
-async function avisoDeAparelho(env: Env, uid: string, req: Request, now: number): Promise<number | null> {
+export async function avisoDeAparelho(env: Env, uid: string, req: Request, now: number): Promise<number | null> {
   const meu = aparelhoDe(req.headers.get("User-Agent"));
   const { results } = await env.DB.prepare("SELECT user_agent FROM sessions WHERE user_id = ?1 AND expires_at > ?2 LIMIT 50").bind(uid, now).all<{ user_agent: string | null }>();
   return results.some((r) => aparelhoDe(r.user_agent) === meu) ? now : null;
@@ -103,7 +105,7 @@ const SESSAO_SQL = `SELECT s.id AS sid, s.created_at AS s_created, s.expires_at,
   FROM sessions s JOIN user u ON u.id = s.user_id WHERE s.id_hash = ?1`;
 
 /** Sessão do cookie, viva (30 dias sem uso e 180 desde o login), sem renovar nem olhar a trava. null = sem sessão. */
-async function sessaoDoCookie(req: Request, env: Env, now: number): Promise<{ row: SessaoRow; token: string } | null> {
+export async function sessaoDoCookie(req: Request, env: Env, now: number): Promise<{ row: SessaoRow; token: string } | null> {
   const token = cookie(req, SESSION_COOKIE);
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const row = await env.DB.prepare(SESSAO_SQL).bind(await sha256Hex(token), CONSENT_VERSAO.termos, CONSENT_VERSAO.privacidade).first<SessaoRow>();
@@ -260,9 +262,9 @@ async function recoveryStmts(env: Env, uid: string, now: number, cond = "1", con
     .bind(uid, await sha256Hex("rc:" + c), now, ...condArgs)));
   return { codes: codes.map(formatCode), stmts };
 }
-const inviteHash = (code: string) => sha256Hex("inv:" + code);
+export const inviteHash = (code: string) => sha256Hex("inv:" + code);
 /** #62 aceite gravado (termos e privacidade, versão vigente, data e HMAC do IP), amarrado a uma condição SQL do batch. */
-async function consentStmts(env: Env, req: Request, uid: string, now: number, cond = "1", condArgs: unknown[] = []) {
+export async function consentStmts(env: Env, req: Request, uid: string, now: number, cond = "1", condArgs: unknown[] = []) {
   const ipHash = await chaveIp(env, req).catch(() => null);
   return CONSENT_DOCS.map((doc) => env.DB.prepare(
     `INSERT OR IGNORE INTO consent (user_id, doc, versao, aceito_em, ip_hash) SELECT ?1, ?2, ?3, ?4, ?5 WHERE ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 5}`)}`)
@@ -281,7 +283,8 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
       // #62: a tela #entrar diz "Acesso só por convite · X de 50 vagas usadas" (só a contagem, nenhum dado de conta). #165: vagas da fase
       // (contas não-dono + convites pendentes); `max` fica como apelido de `teto` para a tela #entrar.
       const { vagas: v } = await vagasAgora(env, now);
-      return json({ bootstrap: bootstrapOpen(env, c), turnstile: turnstileLigado(env) ? env.TURNSTILE_SITE_KEY : null, vagas: { usadas: v.usadas, teto: v.teto, max: v.teto, livres: v.livres, cheio: v.cheio, texto: v.texto }, versoes: CONSENT_VERSAO });
+      return json({ bootstrap: bootstrapOpen(env, c), turnstile: turnstileLigado(env) ? env.TURNSTILE_SITE_KEY : null, vagas: { usadas: v.usadas, teto: v.teto, max: v.teto, livres: v.livres, cheio: v.cheio, texto: v.texto }, versoes: CONSENT_VERSAO,
+        google: googleLigado(env) }); // #170: sem os dois secrets do Google, nenhum botão "Continuar com Google"
     }
     if (req.method === "GET" && path === "/auth/legal") {
       // #62 #privacidade: controlador = nome do dono (do banco) e o e-mail de contato CONTATO_EMAIL (var/secret; nunca no repositório).
@@ -289,6 +292,11 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
       const o = await env.DB.prepare("SELECT name, sobrenome FROM user WHERE role = 'owner'").first<{ name: string | null; sobrenome: string | null }>();
       const nome = [o?.name, o?.sobrenome].filter(Boolean).join(" ") || null;
       return json({ controlador: { nome, email: emailValido(env.CONTATO_EMAIL) }, versoes: CONSENT_VERSAO });
+    }
+    // #170 Entrar com Google: sem GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET, toda rota dele é 404. GET = navegação (início e retorno do Google).
+    if (path.startsWith("/auth/google/")) {
+      if (!googleLigado(env)) return json({ error: "rota não encontrada" }, 404);
+      if (req.method === "GET") return await googleGet(req, env, path, url, now);
     }
     if (req.method !== "POST") return json({ error: "rota não encontrada" }, 404);
     if (segredosFaltando(env).length) return json({ error: "ambiente de testes sem os secrets AUTH_PEPPER e OWNER_SETUP_CODE" }, 503);
@@ -313,13 +321,14 @@ async function tentativa(req: Request, env: Env, path: string, b: Record<string,
   const preso = bloqueioRestante(f, now);
   if (preso) return json({ error: "muitas tentativas erradas; espere 15 minutos", code: "bloqueado" }, 429, { "Retry-After": String(preso) });
   const opcoesComSegredo = path === "/auth/register/options" && (b.setup != null || b.convite != null);
-  const conta = path === "/auth/login" || path === "/auth/register" || path === "/auth/recover" || path === "/auth/convite" || path === "/auth/reauth" || opcoesComSegredo;
+  const googleConvite = path === "/auth/google/inicio" && b.convite != null; // #170 criar conta com Google = mesmo cuidado do convite
+  const conta = path === "/auth/login" || path === "/auth/register" || path === "/auth/recover" || path === "/auth/convite" || path === "/auth/reauth" || opcoesComSegredo || googleConvite;
   if (conta) {
     const wait = await contarJanela(env, "t:" + ipk, AUTH_TENTATIVAS, now);
     if (wait) return json({ error: "muitas tentativas; espere um pouco", code: "limite" }, 429, { "Retry-After": String(wait) });
   }
   const inicio = path === "/auth/login/options" || path === "/auth/register/options" || path === "/auth/recover";
-  let robo = (path === "/auth/register/options" && b.convite != null) || (inicio && precisaTurnstile(f, now));
+  let robo = (path === "/auth/register/options" && b.convite != null) || googleConvite || (inicio && precisaTurnstile(f, now));
   // Limite global (só falhas de verificação contam): no teto, passa quem tem Turnstile válido; sem Turnstile ligado, espera.
   const g = path === "/auth/recover" ? "recover" as const : path === "/auth/register/options" && b.setup != null ? "setup" as const : null;
   if (g) {
@@ -389,6 +398,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     return json({ reset: !!inv!.user_id, nome: inv!.user_id ? inv!.dono_reset : inv!.nome, email: inv!.user_id ? null : inv!.email, por: inv!.por ?? "o dono do app", expiresAt: inv!.expires_at });
   }
   if (path === "/auth/register/options") return await registerOptions(req, env, b, quem, now);
+  if (path === "/auth/google/inicio") return await googleInicio(req, env, b, now); // #170 (só chega aqui com o Google ligado)
   if (path === "/auth/register") return await register(req, env, b, quem, now);
   if (path === "/auth/recover") {
     const code = normalizeCode(b.codigo, RECOVERY_LEN);
@@ -415,7 +425,7 @@ function bootstrapOpen(env: Env, c: { o: number; p: number } | null) {
 }
 
 /** #62 etapas do cadastro (nome, sobrenome, sexo, nascimento) + aceite dos termos e da privacidade na versão vigente. */
-function cadastroDe(b: Record<string, unknown>, now: number): Cadastro {
+export function cadastroDe(b: Record<string, unknown>, now: number): Cadastro {
   const r = validarCadastro(b, new Date(now).toISOString().slice(0, 10));
   if (!r.ok) throw new HttpError(400, r.erros.join("; "), "cadastro");
   const a = b.aceite as Record<string, unknown> | boolean | null | undefined;
@@ -568,11 +578,13 @@ const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403
 
 export function registerConta(on: (method: string, path: string, h: Handler) => void) {
   on("GET", "/api/account/devices", async (_req, env, _p, u) => {
-    const [s, p, rc] = await env.DB.batch([
+    const [s, p, rc, g0] = await env.DB.batch([
       env.DB.prepare("SELECT id, created_at, expires_at, last_seen_at, user_agent, via, aviso_ok FROM sessions WHERE user_id = ?1 AND expires_at > ?2 AND created_at > ?3 ORDER BY COALESCE(last_seen_at, created_at) DESC LIMIT 50").bind(u.id, Date.now(), Date.now() - SESSION_MAX_MS),
       env.DB.prepare("SELECT id, created_at, last_used_at, synced, transports FROM passkeys WHERE user_id = ?1 ORDER BY created_at").bind(u.id),
       env.DB.prepare("SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ?1 AND used_at IS NULL").bind(u.id),
+      env.DB.prepare("SELECT email_no_vinculo, created_at, last_used_at FROM user_google WHERE user_id = ?1").bind(u.id),
     ]);
+    const g = g0.results[0] as { email_no_vinculo: string; created_at: number; last_used_at: number | null } | undefined;
     type S = { id: string; created_at: number; expires_at: number; last_seen_at: number | null; user_agent: string | null; via: string; aviso_ok: number | null };
     type P = { id: string; created_at: number; last_used_at: number | null; synced: number; transports: string };
     return json({
@@ -581,7 +593,20 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       passkeys: (p.results as P[]).map((r) => ({ id: r.id, createdAt: r.created_at, lastUsedAt: r.last_used_at, sincronizada: !!r.synced })),
       codigosRestantes: (rc.results[0] as { n: number } | undefined)?.n ?? 0,
       via: u.via ?? null,
+      // #170 Google: ligado no servidor (os dois secrets) e o vínculo desta conta (só o e-mail do momento do vínculo e as datas)
+      google: { disponivel: googleLigado(env), conectado: !!g, email: g?.email_no_vinculo ?? null, desde: g?.created_at ?? null, ultimoUso: g?.last_used_at ?? null },
     });
+  });
+
+  // #170 Desconectar o Google: Face ID recente e só se sobrar outro jeito de entrar (uma passkey), conferido no mesmo DELETE.
+  on("DELETE", "/api/account/google", async (_req, env, _p, u) => {
+    exigirFaceId(u);
+    const r = await env.DB.prepare("DELETE FROM user_google WHERE user_id = ?1 AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) >= 1").bind(u.id).run();
+    if (r.meta.changes) return json({ ok: true });
+    const tem = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM user_google WHERE user_id = ?1) AS g, (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) AS p").bind(u.id).first<{ g: number; p: number }>();
+    if (!tem?.g) throw new HttpError(404, "nenhum Google conectado");
+    if (!podeDesvincularGoogle(tem.p)) throw new HttpError(409, "o Google é o seu único jeito de entrar: adicione uma passkey antes de desconectar", "ultimo_acesso");
+    throw new HttpError(409, "tente de novo");
   });
 
   on("DELETE", "/api/account/sessions/:id", async (_req, env, p, u) => {

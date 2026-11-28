@@ -101,6 +101,8 @@ const snap = async (env: any, user: string) => {
 // Roda a matriz inteira com dois tipos de conta: usuário de dev (localhost) e conta criada por convite + passkey (#54, cookie).
 async function matriz(env: any, ana: string, bia: string) {
   const B = await seed(env, bia, "MARCA_B", SID_B, MARK_KG);
+  // #170 a B tem um Google conectado (fictício): a A não vê nem desconecta
+  env.DB.raw.prepare("INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at) VALUES (?, ?, ?, ?)").run(B.uid, "sub-MARCA_B", "bia@google.exemplo.com", 1);
   const A = await seed(env, ana, "MARCA_A", SID_A, 10);
   const before = await snap(env, bia);
   env.DB.raw.exec("DELETE FROM rate_limit"); // #115 a semeadura das duas contas já gasta boa parte da janela de escritas: as rotas começam do zero
@@ -125,6 +127,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/account/devices", () => a("GET", "/api/account/devices")],
     ["DELETE /api/account/sessions/:id", () => a("DELETE", `/api/account/sessions/${B.sessao}`), 404],
     ["DELETE /api/account/passkeys/:id", () => a("DELETE", `/api/account/passkeys/${B.passkey}`), 404],
+    ["DELETE /api/account/google", () => a("DELETE", "/api/account/google"), 404], // #170: a A não tem Google; o da B fica (export igual)
     // #62: "Fui eu" de uma sessão da B não existe para a A; perfil e aceite só mexem na própria conta
     ["POST /api/account/sessions/:id/ok", () => a("POST", `/api/account/sessions/${B.sessao}/ok`, {}), 404],
     ["PATCH /api/account/perfil", () => a("PATCH", "/api/account/perfil", { alturaCm: 170 })],
