@@ -53,6 +53,9 @@ jobs:
           # Ubuntu 24.04 restringe user namespaces sem privilégio (AppArmor) e o sandbox do Chrome não sobe; libera só nesta VM descartável
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       # cada roteiro sobe o próprio `dev:cenario` (D1 local em .wrangler/cenarios, DEV_NO_AUTH por --var): sem .dev.vars nem segredo
+      # #181 o dist é construído UMA vez aqui; no CI (CI=true) o dev:cenario não roda `vite build --watch` (era ele que recarregava o
+      # wrangler no meio do semeio) e cada roteiro aquece o Chrome antes do passo 1. Se ainda falhar, o roteiro repete UMA vez e deixa
+      # um ::warning:: com o motivo no resumo do run (scripts/cenarios/estavel.mjs); a 2ª falha reprova.
       - run: npm run build
       # #164 cada roteiro com teto próprio: um travamento custa minutos, não o job inteiro
       - run: npm run e2e:primeiro-acesso
