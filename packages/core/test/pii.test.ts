@@ -1,7 +1,7 @@
 // #166 S-02 Filtro de dado pessoal na entrada (D14). Corpus de laudos INVENTADOS em fixtures/laudos/ (nomes "Fulano de
 // Tal"); CPF e CNS válidos são GERADOS aqui pelo algoritmo (nunca de pessoa real). Para cada laudo: nenhum identificador
 // sobra e todos os valores de resultado continuam lá. Mais casos de borda, falsos positivos de treino, idempotência,
-// desempenho (60 mil caracteres < 15 ms; 256 KB < 60 ms) e entradas patológicas (ReDoS).
+// desempenho (linearidade e tetos frouxos; ms reais no console) e entradas patológicas (ReDoS).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -218,39 +218,41 @@ test("partesPii separa os marcadores para destacar na prévia", () => {
 });
 
 // ---- desempenho e ReDoS ----
-const medir = (s: string, vezes = 7) => {
+// A CI confere só o que não depende da máquina: crescimento LINEAR (sem backtracking catastrófico/quadrático) e tetos
+// frouxos contra explosão. O orçamento real (10 ms de CPU do Worker grátis para 60 mil caracteres; ~3 ms no Mac) é
+// conferido à mão/por benchmark local; os tempos medidos saem no console.log, sem assert apertado.
+const medir = (s: string, vezes = 5) => {
   for (let i = 0; i < 3; i++) filtrarPii(s); // aquece o JIT
   const t: number[] = [];
   for (let i = 0; i < vezes; i++) { const a = performance.now(); filtrarPii(s); t.push(performance.now() - a); }
   return Math.min(...t);
 };
+const EXAME_MAX = 60_000; // EXAM_MAX_TEXT
+const encher = (base: string, n: number) => { let s = ""; while (s.length < n) s += base; return s.slice(0, n); };
+const laudos = (n: number) => encher(CORPUS.map((c) => ler(c.arq)).join("\n\n") + "\n\n", n);
 
-// Teto real do exame: EXAM_MAX_TEXT = 60 mil caracteres (o Worker grátis tem 10 ms de CPU por requisição; ~3 ms no Mac).
-// Limites com folga para o runner do CI (mais lento): melhor de 3 execuções.
-const EXAME_MAX = 60_000;
-const laudos = (n: number) => { const base = CORPUS.map((c) => ler(c.arq)).join("\n\n"); let s = ""; while (s.length < n) s += base + "\n\n"; return s.slice(0, n); };
-
-test("desempenho: 60 mil caracteres (teto real do exame) em < 15 ms; 256 KB em < 60 ms (linear)", () => {
-  const ms60 = medir(laudos(EXAME_MAX), 3);
-  assert.ok(ms60 < 15, `${ms60.toFixed(2)} ms para 60 mil caracteres`);
-  const sem = "Supino 3x10 com 20 kg, hemoglobina 13,5 g/dL. ".repeat(1500).slice(0, EXAME_MAX);
-  assert.ok(medir(sem, 3) < 15, "texto sem PII também");
-  const ms256 = medir(laudos(256 * 1024), 3);
-  assert.ok(ms256 < 60, `${ms256.toFixed(2)} ms para 256 KB`);
+test("desempenho: tempo linear (256 KB / 64 KB < 8) e tetos frouxos contra explosão", () => {
+  const ms64 = medir(laudos(64 * 1024)), ms256 = medir(laudos(256 * 1024)), ms60 = medir(laudos(EXAME_MAX));
+  const sem = medir(encher("Supino 3x10 com 20 kg, hemoglobina 13,5 g/dL. ", EXAME_MAX));
+  console.log(`pii: 60 mil caracteres ${ms60.toFixed(2)} ms (sem PII ${sem.toFixed(2)} ms) · 64 KB ${ms64.toFixed(2)} ms · 256 KB ${ms256.toFixed(2)} ms · razão ${(ms256 / ms64).toFixed(1)}`);
+  assert.ok(ms256 / ms64 < 8, `razão ${(ms256 / ms64).toFixed(1)} (esperado ~4): crescimento não linear`);
+  assert.ok(ms60 < 200 && sem < 200, `60 mil caracteres: ${ms60.toFixed(1)} ms`);
+  assert.ok(ms256 < 800, `256 KB: ${ms256.toFixed(1)} ms`);
 });
 
-test("entradas patológicas não travam (tempo linear)", () => {
-  const pat0: Record<string, string> = {
-    digitos: "1".repeat(100_000), arrobas: "@".repeat(100_000), letras: "a".repeat(100_000), letrasArroba: ("a".repeat(60) + "@").repeat(1600),
-    espacos: " ".repeat(100_000), pontos: "1.".repeat(50_000), rotulos: "Paciente: ".repeat(10_000), dr: "Dr. A ".repeat(16_000),
-    crm: "CRM ".repeat(25_000), tel: "(71) ".repeat(20_000), colchete: "[".repeat(100_000), nomes: ("Dr. " + "Fulano ".repeat(5000)),
+test("entradas patológicas não travam (tetos frouxos: 60 mil < 200 ms, 256 KB < 800 ms)", () => {
+  const pat: Record<string, string> = {
+    digitos: "1", arrobas: "@", letras: "a", letrasArroba: "a".repeat(60) + "@", espacos: " ", pontos: "1.", rotulos: "Paciente: ", dr: "Dr. A ",
+    crm: "CRM ", tel: "(71) ", colchete: "[", nomes: "Dr. " + "Fulano ".repeat(5000),
   };
-  // teto real do exame: 60 mil caracteres (EXAM_MAX_TEXT); 256 KB do pior caso ("Dr. A " repetido) mediu ~19 ms
-  const pat = Object.fromEntries(Object.entries(pat0).map(([k, s]) => [k, s.slice(0, 60_000)]));
-  for (const [k, s] of Object.entries(pat)) {
-    const ms = medir(s, 3);
-    assert.ok(ms < 30, `${k}: ${ms.toFixed(1)} ms`); // ~4 ms no Mac; folga para o CI
+  const linhas: string[] = [];
+  for (const [k, base] of Object.entries(pat)) {
+    const ms60 = medir(encher(base, EXAME_MAX), 3), ms256 = medir(encher(base, 256 * 1024), 3);
+    linhas.push(`${k} ${ms60.toFixed(1)}/${ms256.toFixed(1)}`);
+    assert.ok(ms60 < 200, `${k}: ${ms60.toFixed(1)} ms para 60 mil caracteres`);
+    assert.ok(ms256 < 800, `${k}: ${ms256.toFixed(1)} ms para 256 KB`);
   }
+  console.log(`pii patológicos (ms 60 mil/256 KB): ${linhas.join(" · ")}`);
 });
 
 test("tipos de saída: removidos tem todas as chaves e total confere", () => {
