@@ -7,6 +7,7 @@ import { MCP_ORCAMENTO_BYTES, MCP_ORCAMENTO_INSTRUCOES, MCP_ORCAMENTO_LISTA } fr
 import { comandos } from "./cenarios/index.mjs";
 import { ctxReal } from "./dev-cenario.mjs";
 import { subirCenarioFilho } from "./cenarios/processo.mjs";
+import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8801;
 const BASE = (process.env.CICLO_URL ?? `http://localhost:${PORTA}`).replace(/\/$/, "");
@@ -19,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let n = 0;
 async function passo(titulo, fn) {
   n++;
-  try { await fn(); } catch (e) { console.log(`✖ ${n}. ${titulo}\n    ${e.message}`); throw e; }
+  try { await fn(); } catch (e) { console.log(`✖ ${n}. ${titulo}\n    ${e.message}`); e.impresso = true; throw e; }
   console.log(`✔ ${n}. ${titulo}`);
 }
 const ok = (c, msg) => { if (!c) throw new Error(msg); };
@@ -208,4 +209,5 @@ async function main() {
 }
 
 // #164 saída explícita: nenhum socket ou timer esquecido deixa o processo pendurado no CI
-main().then(() => process.exit(0), () => process.exit(1));
+// #181 no CI, UMA repetição com o motivo na annotation do run (cenário novo); a 2ª falha reprova
+umaVezMais(() => { n = 0; return main(); }, { ativo: emCI(), nome: "mcp" }).then(() => process.exit(0), (e) => { if (!e?.impresso) console.log(`✖ ${e?.message ?? e}`); process.exit(1); });
