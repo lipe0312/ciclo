@@ -48,6 +48,11 @@ export function suggestFor(it: C.PlanItem): { kg: number | null; reps: number; n
 
 let profileTimer: ReturnType<typeof setTimeout> | undefined;
 let profileSeq = 0;
+export function salvarPerfil(conta = S.account?.id ?? null) {
+  // #185 A configuração e o progresso da Sua IA têm PATCHs próprios. O PUT mantém os valores do servidor.
+  const { ia, iaGuia, ...data } = S.profile;
+  return send("PUT", "/api/profile", { data }, conta);
+}
 /** Mudou o perfil: o treino já gerado NÃO se refaz sozinho; congela e fica "desatualizado" até o usuário regenerar. */
 export function profileChanged(sync = true) {
   if (S.plan && !(S.session && !S.session.finishedAt)) {
@@ -57,9 +62,9 @@ export function profileChanged(sync = true) {
   }
   if (sync) {
     clearTimeout(profileTimer); perfilSync.pendente = true;
-    const n = ++profileSeq;
+    const n = ++profileSeq, conta = S.account?.id ?? null;
     // só libera o sync depois que o PUT terminou e se nenhuma edição nova entrou nesse meio-tempo
-    profileTimer = setTimeout(() => { send("PUT", "/api/profile", { data: S.profile }).finally(() => { if (n === profileSeq) perfilSync.pendente = false; }); }, 600);
+    profileTimer = setTimeout(() => { void salvarPerfil(conta).catch(() => {}).finally(() => { if (n === profileSeq) perfilSync.pendente = false; }); }, 600);
   }
 }
 /** Garante a base de comparação ANTES de qualquer mudança no perfil (demo, 1º acesso direto ao Perfil, recarregar). */

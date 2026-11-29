@@ -18,7 +18,6 @@ import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
 import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
 import Treino, { ResumoLento } from "./screens/treino/index.tsx";
-import Conta from "./screens/conta/index.tsx";
 import Entrar from "./screens/entrar/index.tsx";
 import Legal from "./screens/legal/index.tsx";
 
@@ -31,12 +30,13 @@ const Chat = telaLenta<P>(() => import("./screens/claude/index.tsx"));
 const Corpo = telaLenta<P>(() => import("./screens/corpo/index.tsx"));
 const Academias = telaLenta<P>(() => import("./screens/academias/index.tsx"));
 const Perfil = telaLenta<P>(() => import("./screens/perfil/index.tsx"));
+const Conta = telaLenta<P>(() => import("./screens/conta/index.tsx"));
 const Vida = telaLenta<P>(() => import("./screens/vida/index.tsx"));
 const PrimeirosPassos = telaLenta<P>(() => import("./screens/primeiros-passos/index.tsx"));
 const Evolucao = telaLenta<P>(() => import("./screens/evolucao/index.tsx")); // #147
 const Mais = telaLenta<P>(() => import("./screens/mais/index.tsx")); // #171 com o Sobre (versão no ar), fora do JS inicial
 const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
-const LENTAS = [ResumoLento, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao];
+const LENTAS = [ResumoLento, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta];
 
 const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
   hoje: Hoje, treino: Treino, diario: Diario, comida: Comida, chat: Chat, corpo: Corpo, academias: Academias,

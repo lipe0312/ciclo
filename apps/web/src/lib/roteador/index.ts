@@ -21,10 +21,21 @@ export function go(h: string) { location.hash = h; }
 /** Atualiza a URL sem criar entrada no histórico (filtros, busca enquanto digita). */
 export function replace(h: string) { history.replaceState(null, "", location.pathname + location.search + h); dispatchEvent(new Event("rota")); }
 
+type Guarda = (origem: string, seguir: () => void) => boolean;
+let guarda: Guarda | null = null;
+export function antesDeSair(f: Guarda) { guarda = f; return () => { guarda = null; }; }
+
 export function useRoute(): Route {
   const [r, set] = useState(() => { corrigirUrl(); return parse(); });
   useEffect(() => {
-    const f = () => { corrigirUrl(); set(parse()); };
+    let atual = location.hash;
+    const f = () => {
+      corrigirUrl();
+      const destino = location.hash;
+      if (destino === atual) return;
+      const seguir = () => { if (location.hash === destino) { atual = destino; set(parse(destino)); } };
+      if (!guarda?.(atual, seguir)) seguir();
+    };
     addEventListener("hashchange", f); addEventListener("rota", f);
     return () => { removeEventListener("hashchange", f); removeEventListener("rota", f); };
   }, []);

@@ -176,7 +176,7 @@ const perfil = obj({
   mobility: obj({ squat: bool, overhead: bool }), dayGym: mapa(dow, gymRef, 7),
   goal: obj({ id: um(GOAL_IDS), horizonWeeks: um([8, 12, 16]), since: dia, metrics: obj({ bracoCm: num(-5, 10), cinturaCm: num(-20, 20), pesoKg: num(-30, 30), aderenciaPct: int(0, 100) }) }, { fora: ["statement"] }),
   places: lista(um(PLACES), 2), equipamentos: lista(eqId, 100),
-}, { fora: ["sex", "age", "heightCm", "weightKg", "bodyType", "fatWhere", "diet", "autonomy", "tone", "reviewTime", "tiers", "meta", "treinoAtual", "divisaoEscolha", "ia", "iaPedidos", "saude"] });
+}, { fora: ["sex", "age", "heightCm", "weightKg", "bodyType", "fatWhere", "diet", "autonomy", "tone", "reviewTime", "tiers", "meta", "treinoAtual", "divisaoEscolha", "ia", "iaPedidos", "iaGuia", "saude"] });
 
 // ---------- tabelas (colunas do export) ----------
 const ATTEND_SOURCES = ["app", "claude", "resumo", "fim", "auto"] as const;

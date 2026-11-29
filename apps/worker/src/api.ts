@@ -39,7 +39,7 @@ type TokenRow = { id: string; label: string; kind?: "manual" | "oauth"; createdA
 // #62: + sobrenome, sexo, nascimento, altura e peso (Conta → Perfil, avatar e o perfil de treino vazio da conta nova)
 const account = async (env: Env, u: AuthUser) => {
   const p = await perfilConta(env, u.id);
-  return { email: u.email.endsWith("@passkey.invalid") ? null : u.email, name: u.name, sobrenome: p.sobrenome, sexo: p.sexo, nascimento: p.nascimento, alturaCm: p.alturaCm, pesoKg: p.pesoKg,
+  return { id: u.id, email: u.email.endsWith("@passkey.invalid") ? null : u.email, name: u.name, sobrenome: p.sobrenome, sexo: p.sexo, nascimento: p.nascimento, alturaCm: p.alturaCm, pesoKg: p.pesoKg,
     role: u.role, via: u.via ?? null, createdAt: u.createdAt, onboardingDoneAt: u.onboardingDoneAt };
 };
 const onboarding = (u: AuthUser) => (u.onboardingDoneAt ? "concluido" : "pendente");
@@ -142,19 +142,23 @@ on("PUT", "/api/measurements/:date", async (req, env, p, u) => {
 
 // O app manda o perfil inteiro (Perfil); a mesma validação do core vale para o Claude (ciclo_salvar_perfil).
 // #71: rascunho vale (campo vazio = não respondido) e o erro volta com texto humano.
-const profileBody = async (req: Request) => {
-  const b = await readJson<{ data: Record<string, unknown> }>(req, 32 * 1024);
+const profileBody = async (req: Request, uid: string) => {
+  const esperado = req.headers.get("X-Ciclo-Conta");
+  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown }>(req, 32 * 1024);
+  // O item offline leva a precondição no envelope, inclusive se uma aba com JS anterior esvaziar a fila.
+  if ((esperado !== null && esperado !== uid) || (b.contaEsperada !== undefined && b.contaEsperada !== uid))
+    throw new HttpError(409, "A conta mudou. Reabra o perfil.", "conta_mudou");
   if (!b.data || typeof b.data !== "object" || Array.isArray(b.data)) throw new HttpError(400, "Não deu para salvar agora. Tente de novo.");
   validarPatchGerador(b.data, true); // #105 campos do gerador (nível, minutos, dias, saúde) conferidos com http.ts: fora → 400
   return b.data;
 };
 on("PUT", "/api/profile", async (req, env, _p, u) => {
-  await saveProfile(env, u.id, await profileBody(req), "replace", {}, true);
+  await saveProfile(env, u.id, await profileBody(req, u.id), "replace", {}, true);
   return json({ ok: true });
 });
 // #71 Primeiros passos: cada Continuar manda só os campos daquele passo; mescla no que já está salvo.
 on("PATCH", "/api/profile", async (req, env, _p, u) => {
-  await saveProfile(env, u.id, await profileBody(req), "merge", {}, true);
+  await saveProfile(env, u.id, await profileBody(req, u.id), "merge", {}, true);
   return json({ ok: true });
 });
 

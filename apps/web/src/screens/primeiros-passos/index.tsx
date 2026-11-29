@@ -55,7 +55,8 @@ function mudou(passo: string) {
   if (SERVER) rascunhoPP.gravar(C.patchDoPasso(passo, S.profile));
   commit();
   clearTimeout(timer); pendente = passo;
-  timer = setTimeout(() => { if (pendente) void salvarPasso(pendente); }, 700);
+  const conta = S.account?.id;
+  timer = setTimeout(() => { if (pendente && conta === S.account?.id) void salvarPasso(pendente); }, 700);
 }
 const Salvo = () => <p class="tiny sub pp-salvo" role="status" aria-live="polite">{salvo === "salvando" ? "Salvando…" : salvo === "salvo" ? <><Icon id="check" />Salvo</> : salvo === "aparelho" ? "Salvo no aparelho; envia quando voltar o sinal" : ""}</p>;
 
@@ -296,6 +297,8 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   const step = has ? n : Math.min(LAST - 1, Math.max(0, pp.step));
   useEffect(() => { if (!has) replace(href("primeiros-passos", [String(step)])); }, [has, step]);
   useEffect(() => { pp.step = step; savePP(); scrollTo(0, 0); }, [step]);
+  // A escolha do quiz entra na fila de escritas antes de abrir o Perfil e salvar outra configuração.
+  useEffect(() => () => { if (pendente === "ia" || pendente === "iaacesso") void salvarPasso(pendente); }, []);
   const P = PASSOS[step], Tela = P.Tela, pct = Math.round(((step + 1) / PASSOS.length) * 100);
   const goto = (i: number) => { void salvarPasso(P.id); go(href("primeiros-passos", [String(i)])); };
   const feito = S.onboarding === "concluido" || !SERVER;

@@ -47,6 +47,11 @@ async function subir() {
 }
 
 const marcados = (c, raiz = ".pp-body") => c.ev(`[...document.querySelectorAll('${raiz} [aria-pressed="true"]')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`);
+async function conferirDiagramas(c, total) {
+  const rotulos = await c.ev("[...document.querySelectorAll('.sheet.open svg.sia-diagrama[role=img]')].map((svg) => svg.getAttribute('aria-label'))");
+  igual(rotulos.length, total, "diagramas do guia");
+  ok(rotulos.every((rotulo, i) => rotulo?.startsWith(`Passo ${i + 1}. `)), "diagrama sem descrição do passo");
+}
 const passoAtual = async (c) => Number((await c.hash()).split("/")[1]);
 const titulo = (c) => c.ev("document.querySelector('.pp-q')?.textContent ?? ''");
 async function escrever(c, seletor, valor) {
@@ -71,6 +76,7 @@ async function primeiroAcesso(c) {
   await passo("abre direto em Primeiros passos, já logado na conta do cenário", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
     igual(await c.hash(), "#primeiros-passos/0", `tela (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 100)})`);
+    await c.esperar("document.querySelector('.pp-q')");
     ok((await titulo(c)).includes("objetivo"), "não abriu o passo do objetivo");
     const st = await c.ev("fetch('/api/account').then((r) => r.json())");
     ok(st.account?.name === "Ana" && st.onboarding === "pendente", "a conta do cenário não é a logada");
@@ -162,6 +168,12 @@ async function primeiroAcesso(c) {
   await passo("5b. Como você usa: Gratuita mostra o caminho e segue para o Resumo", async () => {
     await c.clicar("Gratuita", ".pp-body");
     ok(await c.esperar("(document.querySelector('.pp-body')?.textContent ?? '').includes('Seu caminho')"), "sem o resumo do caminho");
+    await c.clicar("Configurar agora", ".pp-body");
+    ok(await c.esperar("document.querySelector('.sheet.open .sia-passos input')"), "faltou o checklist na folha do quiz");
+    await conferirDiagramas(c, 2);
+    await c.ev("document.querySelector('.sheet.open .sia-passos input').click()");
+    ok(await c.esperar(`fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile.iaGuia?.gemini_chave_gratis?.passos?.includes(0))`), "o progresso do quiz não chegou ao perfil");
+    await c.clicar("Fechar", ".sheet");
     await c.clicar("Continuar"); igual(await passoAtual(c), 11, "passo (Resumo)");
   }, c);
   await passo("7. Resumo: mostra 'Seu plano em uma frase' e a prévia do primeiro treino", async () => {
@@ -246,8 +258,10 @@ async function boasVindas(c) {
       await j('POST', '/api/sessions/' + s.id + '/finish', { feedback: { feel: 'bom' } }); return 'ok'; })()`);
     igual(st, "ok", "série registrada");
     igual(await boasVindasServidor(c), "oculto", "boasVindas no servidor depois da série");
-    await c.abrir(`${BASE}/#hoje`); await c.recarregar(); ok(await homePronta(c), "o Hoje não recarregou");
-    ok(!(await temCartao(c)), "o cartão continua depois da 1ª série");
+    const documentoAnterior = await c.ev("performance.timeOrigin");
+    await c.abrir(`${BASE}/#hoje`); await c.recarregar();
+    ok(await c.esperar(`performance.timeOrigin > ${documentoAnterior}`) && await homePronta(c), "o Hoje não recarregou");
+    ok(await c.esperar(`!(document.querySelector('#app')?.innerText ?? '').includes(${JSON.stringify(CARTAO)})`), "o cartão continua depois da 1ª série");
   }, c);
 }
 
@@ -504,6 +518,222 @@ async function navegacao(c) {
     await naTela(c, "#semana", "Semana");
     await c.ev("sessionStorage.clear()"); await c.recarregar(); await naTela(c, "#semana", "Semana");
     await c.clicar("Voltar para Treino", ".top"); await naTela(c, "#treino", "Hoje");
+  }, c);
+  await salvarSuaIa(c);
+}
+
+async function salvarSuaIa(c) {
+  const abrir = async () => {
+    await c.ev("location.hash = '#perfil/ia'");
+    ok(await c.esperar("!!document.querySelector('.sia .sia-campo')"), "Sua IA não abriu");
+  };
+  const selecionar = (nome, grupo = ".sia .opts") => c.clicar(nome, grupo);
+  const confirmar = () => c.clicar("Salvar mudanças", ".sia-salvar");
+  const barra = () => c.ev("!!document.querySelector('.sia-salvar')");
+  const perfilServidor = `fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile)`;
+  const salvo = () => c.ev(`${perfilServidor}.then((p) => p.ia ?? null)`);
+  const esperado = { usa: [{ provedor: "claude", acesso: ["assinatura"] }, { provedor: "gemini", acesso: ["gratis"] }], principal: "claude" };
+  const marcado = async () => {
+    igual(await marcados(c, ".sia-campo"), ["Claude", "Gemini", "Claude", "AssinaturaVocê paga o plano mensal (Plus, Pro…).", "GratuitaUsa a versão grátis, com limite."], "seleção da Sua IA");
+    ok(!(await barra()), "a barra aparece sem alteração");
+  };
+  await passo("Sua IA só exibe a barra ao editar e exige principal para duas IAs", async () => {
+    await abrir();
+    ok(!(await barra()), "a barra já aparece ao abrir");
+    await selecionar("Claude"); await selecionar("Gemini");
+    await selecionar("Assinatura", ".sia-como fieldset:nth-of-type(1)");
+    await selecionar("Gratuita", ".sia-como fieldset:nth-of-type(2)");
+    await confirmar();
+    ok((await c.texto()).includes("Escolha qual é a principal"), "salvou sem principal");
+    igual(await salvo(), null, "rascunho chegou ao servidor");
+    await selecionar("Claude", ".sia-principal");
+  }, c);
+  await passo("barra da Sua IA em 390 e 1280 px tem alvos de 44 px e libera as abas", async () => {
+    for (const width of [390, 1280, 390]) {
+      await c.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width === 390 });
+      ok(await c.esperar(`(() => {
+        const barra = document.querySelector('.sia-salvar').getBoundingClientRect();
+        const abas = document.querySelector('.bottom').getBoundingClientRect();
+        const alvos = [...document.querySelectorAll('.sia-salvar button')].map((b) => b.getBoundingClientRect());
+        return innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth && barra.left >= 0 && barra.right <= innerWidth
+          && (!abas.height || barra.bottom <= abas.top) && alvos.every((b) => b.width >= 44 && b.height >= 44);
+      })()`), `barra ou alvo fora do esperado em ${width} px`);
+    }
+  }, c);
+  await passo("Sua IA espera o PATCH 200 e mantém a escolha diante de um GET iniciado antes", async () => {
+    await c.ev(`fetch('/api/account').then((r) => r.json()).then(({ account }) => {
+      const conta = account.id;
+      localStorage.setItem('ciclo:pp-rascunho', JSON.stringify({ conta, data: { ia: { usa: [], testarGratis: true } } }));
+    })`);
+    await c.ev(`(() => {
+      const original = window.fetch;
+      window.fetch = async (url, init) => {
+        if (url === '/api/version') {
+          return new Response(JSON.stringify({ version: 1000000 }), { headers: { 'Content-Type': 'application/json' } });
+        }
+        if (url.startsWith('/api/state?') && !window.liberarEstado) {
+          const res = await original(url, init);
+          await new Promise((resolve) => { window.liberarEstado = resolve; });
+          return res;
+        }
+        if (url === '/api/profile' && init?.method === 'PATCH') {
+          window.patchIa = JSON.parse(init.body);
+          await new Promise((resolve) => { window.liberarIa = resolve; });
+        }
+        return original(url, init);
+      };
+      window.restaurarFetch = () => { window.fetch = original; };
+      window.dispatchEvent(new Event('focus'));
+    })()`);
+    ok(await c.esperar("!!window.liberarEstado"), "GET anterior não iniciou");
+    await confirmar();
+    ok(await c.esperar("!!window.liberarIa && document.querySelector('.sia-salvar .pri')?.disabled"), "o botão não aguardou o PATCH");
+    ok(!(await c.texto()).includes("Sua IA foi salva"), "confirmou antes do 200");
+    igual(await c.ev("window.patchIa"), { data: { ia: esperado } }, "o PATCH contém mais que a escolha de IA");
+    await c.ev("window.liberarIa()");
+    ok(await c.esperar("document.querySelector('.toast.show')?.textContent === 'Sua IA foi salva'"), "faltou confirmação do servidor");
+    ok(await c.ev("!JSON.parse(localStorage.getItem('ciclo:pp-rascunho') ?? 'null')?.data?.ia"), "sobrou uma escolha antiga dos Primeiros passos");
+    await c.ev("window.restaurarFetch(); window.liberarEstado()");
+    ok(await c.esperar("!document.querySelector('.sia-salvar')"), "barra não sumiu depois do 200");
+    await c.esperar("!document.querySelector('.toast.show')");
+    await marcado();
+  }, c);
+  await passo("recarrega com Claude assinatura + Gemini grátis e descarta rascunho da recarga", async () => {
+    await c.recarregar(); await abrir(); await marcado();
+    await selecionar("Gemini");
+    ok(await barra(), "não percebeu a alteração");
+    await c.recarregar(); await abrir(); await marcado();
+  }, c);
+  await passo("erro HTTP e offline mantêm o rascunho, sem confirmação nem fila", async () => {
+    await selecionar("Gemini");
+    for (const falha of ["new Response(null, { status: 500 })", "Promise.reject(new TypeError('Sem conexão (teste)'))"]) {
+      await c.ev(`(() => {
+        const original = window.fetch;
+        window.fetch = (url, init) => url === '/api/profile' && init?.method === 'PATCH' ? Promise.resolve(${falha}) : original(url, init);
+        window.restaurarFetch = () => { window.fetch = original; };
+      })()`);
+      await confirmar();
+      ok(await c.esperar("document.querySelector('.sia-salvar [role=alert]')?.textContent === 'Não salvou. Tente de novo.'"), "não mostrou falha");
+      ok(!(await c.texto()).includes("Sua IA foi salva"), "confirmou sem salvar");
+      igual(await c.ev("JSON.parse(localStorage.getItem('ciclo:v1:queue') ?? '[]')"), [], "enfileirou a escolha sem avisar");
+      await c.ev("window.restaurarFetch()");
+    }
+    igual(await salvo(), esperado, "a falha mudou o perfil remoto");
+  }, c);
+  await passo("sair da Sua IA abre a folha; fechar mantém a edição e descartar libera a navegação", async () => {
+    const tecla = async (key, windowsVirtualKeyCode, modifiers = 0) => {
+      for (const type of ["keyDown", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode, modifiers });
+    };
+    const foco = () => c.ev("document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent.trim()");
+    await c.ev("document.querySelector('.top .voltar').focus(); location.hash = '#perfil/rotina'");
+    ok(await c.esperar("document.querySelector('.sheet.open #sheetTitle')?.textContent === 'Salvar as mudanças da Sua IA?'"), "não pediu para salvar");
+    igual(await foco(), "Fechar", "foco inicial da folha");
+    await tecla("Tab", 9, 8);
+    igual(await foco(), "Descartar", "Shift+Tab volta à última ação da folha");
+    await tecla("Tab", 9);
+    igual(await foco(), "Fechar", "Tab da última ação volta à primeira");
+    await tecla("Tab", 9);
+    igual(await foco(), "Salvar", "Tab percorre as ações da folha");
+    await tecla("Escape", 27);
+    ok(await c.esperar("location.hash === '#perfil/ia' && !!document.querySelector('.sia-salvar')"), "fechar perdeu o rascunho");
+    igual(await foco(), "Voltar para Perfil", "Escape restaura o foco de origem");
+    await c.ev("location.hash = '#perfil/rotina'");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')"), "não abriu a folha de novo");
+    await c.clicar("Descartar", ".sheet");
+    ok(await c.esperar("document.querySelector('.view h1')?.textContent === 'Rotina da semana'"), "não navegou após descartar");
+  }, c);
+  await passo("editar a duração em outra tela, recarregar e rever a Sua IA preserva a configuração", async () => {
+    await c.clicar("75 min", ".view");
+    ok(await c.esperar(`${perfilServidor}.then((p) => p.minutes === 75)`), "o PUT da duração não terminou");
+    await abrir(); await c.recarregar(); await abrir(); await marcado();
+    igual(await salvo(), esperado, "o PUT de outra tela sobrescreveu a escolha de IA");
+  }, c);
+  await passo("Salvar ao trocar de aba espera o PUT em voo e só navega após gravar a Sua IA", async () => {
+    await c.ev("location.hash = '#perfil/rotina'");
+    ok(await c.esperar("document.querySelector('.view h1')?.textContent === 'Rotina da semana'"), "Rotina não abriu");
+    await c.ev(`(() => {
+      const original = window.fetch;
+      window.fetch = async (url, init) => {
+        if (url === '/api/profile' && init?.method === 'PUT') await new Promise((resolve) => { window.liberarPut = resolve; });
+        if (url === '/api/profile' && init?.method === 'PATCH') window.patchIniciou = true;
+        return original(url, init);
+      };
+      window.restaurarFetch = () => { window.fetch = original; };
+    })()`);
+    await c.clicar("90 min", ".view");
+    ok(await c.esperar("!!window.liberarPut"), "o PUT não iniciou");
+    await abrir(); await selecionar("Gemini");
+    await c.clicar("Hoje", ".bottom");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')"), "não perguntou ao trocar de aba");
+    await c.clicar("Salvar", ".sheet");
+    ok(await c.ev("!!document.querySelector('.sia-salvar .pri:disabled') && !window.patchIniciou"), "não esperou o PUT em voo");
+    await c.ev("window.restaurarFetch(); window.liberarPut()");
+    ok(await c.esperar("document.querySelector('.view')?.getAttribute('aria-label') === 'hoje'"), "não navegou após salvar");
+    const perfil = await c.ev(perfilServidor);
+    igual(perfil.minutes, 90, "perdeu a edição da Rotina");
+    igual(perfil.ia, { ...esperado, usa: esperado.usa.slice(0, 1) }, "o PUT interferiu no salvamento da Sua IA");
+  }, c);
+  await passo("guias ficam fechados em cartões; erro no checklist restaura o progresso salvo", async () => {
+    await abrir();
+    ok(await c.esperar("!!document.querySelector('.sia-cartao')"), "faltou o cartão do guia");
+    ok((await c.texto()).includes("Falta configurar · 1 min"), "faltou o estado inicial do conector");
+    igual(await c.ev("document.querySelectorAll('.sia .sia-checklist').length"), 0, "o guia ficou aberto na página");
+    await selecionar("Gemini");
+    ok((await c.texto()).includes("falta a chave"), "faltou o estado da chave do Gemini");
+    await c.clicar("Ver como configurar o Claude", ".sia-cartao");
+    ok(await c.esperar("document.querySelectorAll('.sheet.open .sia-passos input').length === 4"), "faltaram os passos na folha");
+    await conferirDiagramas(c, 3);
+    await c.ev(`(() => {
+      const original = window.fetch;
+      window.fetch = (url, init) => url === '/api/profile' && init?.method === 'PATCH'
+        ? Promise.resolve(new Response(null, { status: 500 })) : original(url, init);
+      window.restaurarFetch = () => { window.fetch = original; };
+    })()`);
+    await c.ev("document.querySelector('.sheet.open .sia-passos input').click()");
+    ok(await c.esperar("document.querySelector('.sia-checklist .sia-erro')?.textContent === 'Não salvou o progresso. Tente de novo.'"), "não mostrou falha do checklist");
+    igual(await c.ev("document.querySelector('.sheet.open .sia-passos input').checked"), false, "deixou um passo marcado após o erro");
+    await c.ev("window.restaurarFetch()");
+  }, c);
+  await passo("checklist salva sozinho, preserva a seleção em rascunho e indica que falta a chamada", async () => {
+    await c.ev("document.querySelector('.sheet.open .sia-passos input').click()");
+    ok(await c.esperar(`${perfilServidor}.then((p) => p.iaGuia?.claude_conector?.passos?.length === 1)`), "não salvou o passo individual");
+    ok(await c.esperar("!document.querySelector('.sheet.open .sia-checklist').disabled"), "não confirmou o passo individual na folha");
+    const perfil = await c.ev(perfilServidor);
+    igual(perfil.iaGuia.claude_conector, { passos: [0] }, "o checklist gravou o progresso errado");
+    igual(perfil.ia.usa, esperado.usa.slice(0, 1), "o checklist salvou a seleção ainda em rascunho");
+    ok(await barra(), "o checklist descartou o rascunho da seleção");
+    await c.clicar("Já fiz tudo", ".sheet");
+    ok(await c.esperar(`${perfilServidor}.then((p) => p.iaGuia?.claude_conector?.feitoEm === ${HOJE_JS})`), "não guardou a data da conclusão");
+    ok(await c.esperar("!document.querySelector('.sheet.open .sia-checklist').disabled"), "não confirmou a conclusão na folha");
+    await c.clicar("Fechar", ".sheet");
+    ok((await c.texto()).includes("Você marcou como feito, mas o Ciclo ainda não recebeu chamada"), "faltou o estado de feito sem chamada");
+  }, c);
+  await passo("outro navegador abre o checklist concluído e o cartão distingue um conector ativo", async () => {
+    const outro = await abrirChrome({ usuario: CENARIOS[CENARIO].slug });
+    try {
+      await abrirNoCenario(outro, "perfil/ia");
+      ok(await outro.esperar("!!document.querySelector('.sia-cartao')"), "Sua IA não abriu na outra sessão");
+      await outro.clicar("Ver como configurar o Claude", ".sia-cartao");
+      ok(await outro.esperar("document.querySelectorAll('.sheet.open .sia-passos input:checked').length === 4"), "os passos não chegaram à outra sessão");
+      await outro.clicar("Fechar", ".sheet");
+      await outro.ev(`(() => {
+        const original = window.fetch;
+        window.fetch = (url, init) => url === '/api/account/ia'
+          ? Promise.resolve(Response.json({ conector: 'ativo', chaves: [] })) : original(url, init);
+        window.dispatchEvent(new Event('focus'));
+      })()`);
+      ok(await outro.esperar("document.querySelector('.sia-cartao .badge')?.textContent === 'Conectado: o Claude já chamou o Ciclo'"), "faltou o estado conectado no cartão");
+      await outro.clicar("Ver como configurar o Claude", ".sia-cartao");
+      ok(!(await outro.texto()).includes("Assim que a sua IA chamar o Ciclo"), "a folha mostrou aviso de conector pendente após a chamada");
+      igual(outro.consola, [], "console da outra sessão");
+    } finally { await outro.fechar(); }
+  }, c);
+  await passo("o guia de chave do ChatGPT abre com dois diagramas acessíveis", async () => {
+    await selecionar("ChatGPT");
+    await selecionar("Chave de API", ".sia-como fieldset:nth-of-type(3)");
+    await c.clicar("Ver como configurar o ChatGPT", ".sia-cartao");
+    ok(await c.esperar("document.querySelector('.sheet.open .sia-passos input')"), "o guia de chave do ChatGPT não abriu");
+    await conferirDiagramas(c, 2);
   }, c);
 }
 

@@ -68,6 +68,16 @@ test("dado: toda IA tem as 3 células, guia existente, link https oficial e nenh
 });
 
 // ---------- validação ----------
+test("validarPerfilIa: exige a principal no Perfil, sem interromper os Primeiros passos", () => {
+  const usa = [{ provedor: "claude", acesso: ["assinatura"] }, { provedor: "gemini", acesso: ["gratis"] }];
+  assert.equal(validarPerfilIa({ usa, principal: null }).ok, true);
+  assert.deepEqual(validarPerfilIa({ usa, principal: null }, { exigirPrincipal: true }), {
+    ok: false, erros: ["Escolha qual é a principal"],
+  });
+  assert.equal(validarPerfilIa({ usa, principal: "claude" }, { exigirPrincipal: true }).ok, true);
+  assert.equal(validarPerfilIa({ usa: usa.slice(0, 1), principal: null }, { exigirPrincipal: true }).ok, true);
+});
+
 test("validarPerfilIa: aceita o formato da issue, preenche a principal única e recusa o resto", () => {
   const ok = validarPerfilIa({ usa: [{ provedor: "claude", acesso: ["gratis"] }, { provedor: "gemini", acesso: ["chave"] }], principal: "gemini" });
   assert.deepEqual(ok, { ok: true, valor: { usa: [{ provedor: "claude", acesso: ["gratis"] }, { provedor: "gemini", acesso: ["chave"] }], principal: "gemini" } });

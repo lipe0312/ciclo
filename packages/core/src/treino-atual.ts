@@ -155,17 +155,7 @@ export function entradaTreinoAtual(perfil: { level?: unknown; treinoAtual?: unkn
   return { familiar: fortes, familiarFraco: fracos, iniciante: perfil?.level === 0 || comecando, subPrioridades: [...new Set(subs)], treinoAtual: t, divisaoEscolha: perfil?.divisaoEscolha ?? null };
 }
 
-/** #93 PUT do perfil sem o campo `treinoAtual` (outra tela, sync, cache antigo) não apaga o que já está salvo; com o campo, vale o novo. */
-export function manterTreinoAtual<T extends Record<string, any>>(salvo: Record<string, any> | null | undefined, novo: T): T {
-  let out = novo;
-  // #82 a escolha Manter/Ajustar da divisão segue a mesma regra
-  for (const k of ["treinoAtual", "divisaoEscolha"]) {
-    if (own(novo, k) && novo[k] != null) continue;
-    const antes = salvo?.[k];
-    if (antes != null) out = { ...out, [k]: antes };
-  }
-  return out;
-}
+export { manterOpcionais as manterTreinoAtual } from "./perfil-opcionais.ts";
 
 /** #93 Só as divisões que passam na validação, cada uma por si: um treino com erro não impede de gravar os outros. */
 export function divisoesSalvaveis(t: TreinoAtual | null | undefined): TreinoAtual {
