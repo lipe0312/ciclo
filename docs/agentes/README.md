@@ -6,7 +6,7 @@ Objetivo: o mesmo fluxo (`next-task-full`, `next-wave`) nos dois, gastando pouco
 | O quê | Claude Code | Codex CLI |
 |---|---|---|
 | Regras | `CLAUDE.md` → `@AGENTS.md` | `AGENTS.md` |
-| Skills (`next-issue`, `next-task-full`, `next-wave`) | `.claude/skills/` | `.agents/skills/` = **links simbólicos** para os mesmos arquivos |
+| Skills (`next-issue`, `next-task-full`, `next-wave`, `reuniao`) | `.claude/skills/` | `.agents/skills/` = **links simbólicos** para os mesmos arquivos |
 | Papéis | `.claude/agents/*.md` (**fonte**) | `.codex/agents/*.toml` (**gerado**: `npm run agentes:sync`) |
 | Config | `.claude/settings*.json` | `.codex/config.toml` (só com o projeto confiável) |
 | Contexto do subagente | `omitClaudeMd: true` + cartão | cartão (preâmbulo curto no TOML) |

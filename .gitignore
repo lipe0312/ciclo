@@ -19,3 +19,5 @@ apps/worker/wrangler.deploy.jsonc
 graphify-out/
 # worktrees dos agentes (a #185 avisou do risco de `git add -A` no checkout principal)
 .claude/worktrees/
+# atas das reuniões do dono (skill reuniao): contexto local dos agentes, nunca no git
+docs/reunioes/
