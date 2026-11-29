@@ -19,10 +19,10 @@ import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from 
 import type { UserRow } from "./auth.ts";
 import type { Handler } from "./comida.ts";
 import {
-  anotarFalha, anotarFalhaGlobal, bloqueioRestante, chaveIp, contarJanela, estadoGlobal, exigirCotaGlobal, exigirTurnstile, lerFalhas,
+  anotarFalha, anotarFalhaGlobal, bloqueioRestante, chaveIp, contarJanela, ehProducao, estadoGlobal, exigirCotaGlobal, exigirTurnstile, lerFalhas,
   precisaTurnstile, turnstileLigado,
 } from "./limites.ts";
-import { segredosFaltando, webauthnWhere } from "./ambiente.ts";
+import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere } from "./ambiente.ts";
 import { googleGet, googleInicio } from "./auth-google.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
@@ -296,10 +296,12 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
     // #170 Entrar com Google: sem GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET, toda rota dele é 404. GET = navegação (início e retorno do Google).
     if (path.startsWith("/auth/google/")) {
       if (!googleLigado(env)) return json({ error: "rota não encontrada" }, 404);
-      if (req.method === "GET") return await googleGet(req, env, path, url, now);
+      if (req.method === "GET") { exigirConfigSegura(env, req); return await googleGet(req, env, path, url, now); }
     }
     if (req.method !== "POST") return json({ error: "rota não encontrada" }, 404);
-    if (segredosFaltando(env).length) return json({ error: "ambiente de testes sem os secrets AUTH_PEPPER e OWNER_SETUP_CODE" }, 503);
+    exigirConfigSegura(env, req);
+    const falta = segredosFaltando(env, env.ENVIRONMENT === "staging" && (await primeiroAcessoAberto(env)));
+    if (falta.length) return json({ error: msgSegredosFaltando(falta) }, 503);
     const wait = await hitAuthLimit(env, req, now);
     if (wait) return json({ error: "muitas tentativas; espere alguns minutos" }, 429, { "Retry-After": String(wait) });
     const b = await readJson<Record<string, unknown>>(req, 70 * 1024);
@@ -419,6 +421,21 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
   return json({ error: "rota não encontrada" }, 404);
 }
 
+/** #174 Em staging e produção, secret com valor de mentira (do `.dev.vars.example`) ou KEK curta = login e chaves param (503 `config`); no local segue.
+ *  Só os NOMES vão ao log, nunca os valores; ao navegador, mensagem genérica. */
+export function exigirConfigSegura(env: Env, req: Request) {
+  if (!ehProducao(env, req)) return;
+  const ruins = segredosInseguros(env);
+  if (!ruins.length) return;
+  console.error("config: segredo com valor de desenvolvimento ou curto demais:", ruins.join(","));
+  throw new HttpError(503, "indisponível: configuração do servidor incompleta", "config");
+}
+/** Nenhum dono e nenhuma passkey: o primeiro acesso ainda pode acontecer (mesma contagem do /auth/status). */
+async function primeiroAcessoAberto(env: Env): Promise<boolean> {
+  const c = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM user WHERE role = 'owner') AS o, (SELECT COUNT(*) FROM passkeys) AS p").first<{ o: number; p: number }>();
+  return (c?.o ?? 0) === 0 && (c?.p ?? 0) === 0;
+}
+
 /** Primeiro acesso aberto: OWNER_SETUP_CODE (≥ 16) e OWNER_EMAIL configurados, nenhum owner e nenhuma passkey ainda. */
 function bootstrapOpen(env: Env, c: { o: number; p: number } | null) {
   return !!env.OWNER_SETUP_CODE && env.OWNER_SETUP_CODE.length >= 16 && !!emailValido(env.OWNER_EMAIL) && (c?.o ?? 0) === 0 && (c?.p ?? 0) === 0;
@@ -434,16 +451,21 @@ export function cadastroDe(b: Record<string, unknown>, now: number): Cadastro {
   return r.valor!;
 }
 
+/** #174 Por que o primeiro acesso foi recusado, para o dono ver no `wrangler tail`. Só a categoria e a hora: nunca o código digitado, o configurado nem o e-mail. */
+type MotivoPrimeiroAcesso = "codigo_errado" | "email_errado" | "fechado" | "segredo_ausente_ou_curto";
+const logPrimeiroAcesso = (motivo: MotivoPrimeiroAcesso, now: number) => console.warn(`primeiro_acesso: ${motivo} ${new Date(now).toISOString()}`);
+
 async function registerOptions(req: Request, env: Env, b: Record<string, unknown>, quem: Quem, now: number): Promise<Response> {
   let data: ChallengeData, targetUid: string, userName: string;
   if (b.setup != null) {
     // #62: o dono nasce SÓ aqui, com o OWNER_SETUP_CODE E o e-mail igual ao secret OWNER_EMAIL, e nasce vazio.
     // O código é exigido sempre antes do Face ID (vazio = errado). Fecha para sempre quando já existe owner ou qualquer passkey.
     const c = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM user WHERE role = 'owner') AS o, (SELECT COUNT(*) FROM passkeys) AS p").first<{ o: number; p: number }>();
-    if (!bootstrapOpen(env, c)) throw new HttpError(403, "o primeiro acesso já foi feito");
+    if (!bootstrapOpen(env, c)) { logPrimeiroAcesso((c?.o ?? 0) > 0 || (c?.p ?? 0) > 0 ? "fechado" : "segredo_ausente_ou_curto", now); throw new HttpError(403, "o primeiro acesso já foi feito"); }
     const got = typeof b.setup === "string" ? b.setup.trim() : "";
     const codigoOk = timingSafeEqualHex(await sha256Hex(got), await sha256Hex(env.OWNER_SETUP_CODE!));
-    if (!got || !codigoOk || !mesmoEmail(b.email, env.OWNER_EMAIL)) throw new HttpError(403, "código de configuração ou e-mail errado", "setup_errado");
+    const emailOk = mesmoEmail(b.email, env.OWNER_EMAIL);
+    if (!got || !codigoOk || !emailOk) { logPrimeiroAcesso(!got || !codigoOk ? "codigo_errado" : "email_errado", now); throw new HttpError(403, "código de configuração ou e-mail errado", "setup_errado"); } // a resposta é a mesma para os dois
     const cad = cadastroDe(b, now); // #165: o dono fica fora da conta de vagas
     targetUid = crypto.randomUUID(); userName = cad.nome;
     data = { mode: "bootstrap", uid: targetUid, nome: cad.nome, email: emailValido(env.OWNER_EMAIL), nova: true, cadastro: cad };

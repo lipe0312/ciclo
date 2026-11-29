@@ -108,12 +108,12 @@ test("nada de dado real versionado: migrations não semeiam pessoas nem e-mails"
   }
 });
 
-test("#56 predeploy: AUTH_PEPPER obrigatório, Turnstile com as duas chaves ou nenhuma, secret do Turnstile fora de vars", () => {
-  assert.deepEqual(secretProblems(["AUTH_PEPPER"]), []);
-  assert.deepEqual(secretProblems(["AUTH_PEPPER", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET"]), []);
-  assert.match(secretProblems([]).join(), /AUTH_PEPPER/);
-  assert.match(secretProblems(["AUTH_PEPPER", "TURNSTILE_SECRET"]).join(), /Turnstile pela metade/);
-  assert.match(secretProblems(["AUTH_PEPPER"], { TURNSTILE_SITE_KEY: "x" }).join(), /Turnstile pela metade/);
+test("#56 predeploy: AUTH_PEPPER obrigatório, Turnstile com as duas chaves, secret do Turnstile fora de vars (#174: + KEK_V1; mais em segredos-174.test.ts)", () => {
+  const T = ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET"];
+  assert.deepEqual(secretProblems(["AUTH_PEPPER", "KEK_V1", ...T]), []);
+  assert.match(secretProblems(["KEK_V1", ...T]).join(), /AUTH_PEPPER/);
+  assert.match(secretProblems(["AUTH_PEPPER", "KEK_V1", "TURNSTILE_SECRET"]).join(), /Turnstile pela metade/);
+  assert.match(secretProblems(["AUTH_PEPPER", "KEK_V1"], { TURNSTILE_SITE_KEY: "x" }).join(), /Turnstile pela metade/);
   const cfg = readWrangler();
   assert.ok(staticProblems({ ...cfg, vars: { ...cfg.vars, TURNSTILE_SECRET: "x" } }, []).some((x: string) => /TURNSTILE_SECRET/.test(x)));
 });

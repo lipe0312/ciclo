@@ -19,7 +19,34 @@ export function webauthnWhere(req: Request, env: Pick<Env, "PUBLIC_ORIGIN" | "DE
 export const ambiente = (env: Pick<Env, "ENVIRONMENT" | "DEV_TUNNEL">): Ambiente | null =>
   env.ENVIRONMENT === "staging" ? "staging" : env.DEV_TUNNEL === "1" ? "tunel" : null;
 
-/** Staging falha fechado: sem AUTH_PEPPER e OWNER_SETUP_CODE o /auth/* (POST) não responde (503). Produção segue as regras próprias (#54).
- *  (#62: sem OWNER_EMAIL o primeiro acesso simplesmente não abre.) */
-export const segredosFaltando = (env: Pick<Env, "ENVIRONMENT" | "AUTH_PEPPER" | "OWNER_SETUP_CODE">): string[] =>
-  env.ENVIRONMENT === "staging" ? (["AUTH_PEPPER", "OWNER_SETUP_CODE"] as const).filter((k) => !env[k]) : [];
+/** Staging falha fechado: sem AUTH_PEPPER o /auth/* (POST) não responde (503); o OWNER_SETUP_CODE só é exigido enquanto o primeiro
+ *  acesso está aberto (nenhum dono e nenhuma passkey, #174). Depois dele, só o pepper: o runbook manda apagar o código. Produção segue
+ *  as regras próprias (#54). (#62: sem OWNER_EMAIL o primeiro acesso simplesmente não abre.) */
+export const segredosFaltando = (env: Pick<Env, "ENVIRONMENT" | "AUTH_PEPPER" | "OWNER_SETUP_CODE">, primeiroAcessoAberto = false): string[] =>
+  env.ENVIRONMENT === "staging" ? (primeiroAcessoAberto ? (["AUTH_PEPPER", "OWNER_SETUP_CODE"] as const) : (["AUTH_PEPPER"] as const)).filter((k) => !env[k]) : [];
+export const msgSegredosFaltando = (falta: string[]) => `ambiente de testes sem ${falta.length > 1 ? "os secrets" : "o secret"} ${falta.join(" e ")}`;
+
+// ---- #174 Valor de mentira em staging/produção: falha fechado (503 `config` no login e nas chaves; o local segue) ----
+const DEV_PREFIXO = "dev-nao-usar-";
+/** Valores de mentira que já estiveram no `.dev.vars.example` (e as chaves de teste do Turnstile, que sempre passam): nunca valem fora do local. */
+const DEV_ANTIGOS = new Set(["troque-por-um-token-de-64-caracteres-hex-gerado-com-openssl-rand", "troque-por-um-codigo-local"]);
+export const valorDeDev = (v: string): boolean => {
+  const t = v.trim();
+  return t.startsWith(DEV_PREFIXO) || DEV_ANTIGOS.has(t) || /^[123]x0{20,}[A-Za-z]{2}$/.test(t);
+};
+const SEGREDOS_DE_VALOR = ["AUTH_PEPPER", "OWNER_SETUP_CODE", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", "VAPID_PRIVATE_KEY"] as const;
+/** Bytes de uma chave em base64 (padrão ou url-safe); 0 se não for base64. */
+const bytesB64 = (v: string): number => {
+  const t = v.trim().replace(/=+$/, "");
+  return /^[A-Za-z0-9+/_-]+$/.test(t) && t.length % 4 !== 1 ? Math.floor((t.length * 3) / 4) : 0;
+};
+/** Nomes (nunca valores) dos secrets com valor de dev ou, na KEK, com menos de 32 bytes. Secret ausente ou vazio não conta aqui. */
+export function segredosInseguros(env: object): string[] {
+  const e = env as Record<string, unknown>, ruins: string[] = [];
+  for (const k of SEGREDOS_DE_VALOR) { const v = e[k]; if (typeof v === "string" && v.trim() && valorDeDev(v)) ruins.push(k); }
+  for (const k of Object.keys(e).sort()) {
+    const v = e[k];
+    if (/^KEK_V[1-9]$/.test(k) && typeof v === "string" && v.trim() && (valorDeDev(v) || bytesB64(v) < 32)) ruins.push(k);
+  }
+  return ruins;
+}
