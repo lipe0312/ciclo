@@ -109,11 +109,11 @@ export function mesclarRascunho(a: Record<string, unknown>, b: Record<string, un
   return out;
 }
 /** #93 perfil editado no aparelho e ainda não enviado (debounce do PUT): o sync não pode trocar S.profile por baixo da tela. */
-export const perfilSync = { pendente: false, revisaoIa: 0 };
+export const perfilSync = { pendente: false, revisaoIa: 0, revisoesGuia: {} as Partial<Record<C.GuiaId, number>> };
 
 export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal
-  const revisaoIa = perfilSync.revisaoIa;
+  const { revisaoIa, revisoesGuia } = perfilSync;
   const st = await api("GET", `/api/state?date=${today}`);
   marcarVersao(st.contaVersao); // #114 a versão da conta que estes dados refletem (lida no servidor antes deles)
   // #62/#71: conta nova = vazia. O perfil é o rascunho salvo sobre o vazio (+ o que veio do cadastro); nada do DEFAULT_PROFILE por baixo.
@@ -125,6 +125,12 @@ export async function loadServer() {
   if (!perfilSync.pendente) {
     const perfil = C.montarPerfilApp(pendentes.reduce((a, d) => mesclarRascunho(a, d), (st.profile ?? {}) as Record<string, unknown>));
     if (revisaoIa !== perfilSync.revisaoIa) perfil.ia = S.profile.ia;
+    if (revisoesGuia !== perfilSync.revisoesGuia) {
+      for (const guia of Object.keys(perfilSync.revisoesGuia) as C.GuiaId[]) {
+        const atual = S.profile.iaGuia?.[guia];
+        if (atual && revisoesGuia[guia] !== perfilSync.revisoesGuia[guia]) (perfil.iaGuia ??= {})[guia] = atual;
+      }
+    }
     S.profile = perfil;
   }
   S.gyms = st.gyms ?? [];

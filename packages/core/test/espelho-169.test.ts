@@ -103,6 +103,16 @@ test("allowlist: campo e tabela desconhecidos são descartados e contados (só c
   assert.equal(r.relatorio.descartados.desconhecidos, relatorio.descartados.desconhecidos + 1);
 });
 
+test("#185 progresso do guia da IA sai do espelho como campo explicitamente excluído", () => {
+  const exportado = exportCanario();
+  const antes = ok(exportado);
+  const perfil = exportado.profile as { data: string; updated_at: number };
+  const data = { ...JSON.parse(perfil.data), iaGuia: { claude_conector: { passos: [0] } } };
+  const depois = ok({ ...exportado, profile: { ...perfil, data: JSON.stringify(data) } });
+  assert.deepEqual(depois.espelho.profile, antes.espelho.profile);
+  assert.equal(depois.relatorio.descartados.desconhecidos, antes.relatorio.descartados.desconhecidos);
+});
+
 test("idempotente: sanitizar o espelho de novo (o que o servidor faz) dá o mesmo espelho, sem desconhecido", () => {
   const a = ok(exportCanario()).espelho;
   const b = ok(JSON.parse(JSON.stringify(a)));

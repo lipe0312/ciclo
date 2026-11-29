@@ -49,8 +49,8 @@ export function suggestFor(it: C.PlanItem): { kg: number | null; reps: number; n
 let profileTimer: ReturnType<typeof setTimeout> | undefined;
 let profileSeq = 0;
 export function salvarPerfil() {
-  // #185 Sua IA só muda via PATCH. O PUT mantém a versão de `ia` que já está no servidor.
-  const { ia, ...data } = S.profile;
+  // #185 A configuração e o progresso da Sua IA têm PATCHs próprios. O PUT mantém os valores do servidor.
+  const { ia, iaGuia, ...data } = S.profile;
   return send("PUT", "/api/profile", { data });
 }
 /** Mudou o perfil: o treino já gerado NÃO se refaz sozinho; congela e fica "desatualizado" até o usuário regenerar. */

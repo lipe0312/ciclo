@@ -6,6 +6,7 @@ import * as C from "../src/index.ts";
 const OPCIONAIS = {
   ia: { usa: [{ provedor: "claude", acesso: ["assinatura"] }, { provedor: "gemini", acesso: ["gratis"] }], principal: "claude" },
   iaPedidos: { gerar_semana: { esforco: "alto" } },
+  iaGuia: { claude_conector: { passos: [0, 1] } },
   saude: ["red_s"],
   treinoAtual: { divisoes: [] },
   divisaoEscolha: { escolha: "manter", assinatura: "peito" },
@@ -26,7 +27,7 @@ test("#185 recarregar preserva cada opcional, em uma cópia, e ignora tipos inco
 test("#185 PUT mantém só os opcionais omitidos, aceita troca e limpeza e conserva o nulo legado do treino", () => {
   const salvo = { ...OPCIONAIS, level: 2 };
   assert.deepEqual(C.manterOpcionais(salvo, { minutes: 45 }), { ...OPCIONAIS, minutes: 45 });
-  const explicitos = { ia: { usa: [], testarGratis: false }, iaPedidos: {}, saude: [], equipamentos: [] };
+  const explicitos = { ia: { usa: [], testarGratis: false }, iaPedidos: {}, iaGuia: {}, saude: [], equipamentos: [] };
   assert.deepEqual(C.manterOpcionais(salvo, explicitos), { ...OPCIONAIS, ...explicitos });
   const troca = { ia: null, saude: ["gestacao"], treinoAtual: null, divisaoEscolha: null };
   assert.deepEqual(C.manterOpcionais(salvo, troca), { ...OPCIONAIS, ia: null, saude: ["gestacao"] });

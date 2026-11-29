@@ -13,15 +13,36 @@ import { Card, Icon, toast } from "../../lib/ui/index.tsx";
 import { SheetHead, closeSheet, isSheetOpen, openSheet } from "../../lib/folha/index.tsx";
 import { antesDeSair, parse, replace } from "../../lib/roteador/index.ts";
 import { ComoUsa, EscolhaIa } from "../../lib/sua-ia/escolha.tsx";
-import { Guia } from "../../lib/sua-ia/guia.tsx";
+import { abrirGuiaIa } from "../../lib/sua-ia/guia.tsx";
 import { recarregarContaIa, useEstadoIa } from "../../lib/sua-ia/estado.ts";
+import type { ContaIa } from "../../lib/sua-ia/estado.ts";
 import { Conexoes } from "../conta/conectar.tsx";
 import "../../lib/sua-ia/sua-ia.css";
 
 const ESTADO_TXT: Record<C.EstadoIa["estado"], string> = { nenhum: "Nada configurado ainda", conector: "Conector ligado", chave: "Chave de API ligada", ambos: "Conector e chave de API ligados" };
-const CONECTOR_TXT: Record<C.EstadoConector, [string, string]> = {
-  ativo: ["conectado", "ok"], pendente: ["falta testar", "warn"], expirado: ["expirou: reconectar", "bad"], nenhum: ["falta configurar", ""],
-};
+
+function StatusGuia({ caminho, conta }: { caminho: C.PassoIa; conta?: ContaIa }) {
+  const feito = S.profile.iaGuia?.[caminho.guia]?.feitoEm;
+  if (caminho.caminho === "chave") {
+    const ativa = conta?.chaves.some((k) => k.ativo && k.provedor === caminho.provedorChave);
+    return <span class={`badge ${ativa ? "ok" : ""}`}>{ativa ? "chave ativa" : "falta a chave"}</span>;
+  }
+  if (caminho.caminho === "conector") {
+    if (conta?.conector === "ativo") return <span class="badge ok"><Icon id="check" />Conectado: o {caminho.nomeIa} já chamou o Ciclo</span>;
+    if (feito) return <span class="badge warn"><Icon id="warn" />Você marcou como feito, mas o Ciclo ainda não recebeu chamada. Faça o pedido de teste.</span>;
+  } else if (feito) return <span class="badge ok"><Icon id="check" />Guia concluído</span>;
+  return <span class="badge">Falta configurar · {caminho.minutos} min</span>;
+}
+
+function agruparGuias(caminhos: C.PassoIa[]) {
+  const grupos = new Map<C.PassoIa["ia"], [C.PassoIa, ...C.PassoIa[]]>();
+  for (const caminho of caminhos) {
+    const grupo = grupos.get(caminho.ia);
+    if (grupo) grupo.push(caminho);
+    else grupos.set(caminho.ia, [caminho]);
+  }
+  return [...grupos.values()];
+}
 
 function diferente(ia: C.PerfilIa | null) {
   if (!ia) return false;
@@ -41,7 +62,7 @@ function SalvarAoSair({ salvar, descartar }: { salvar: () => Promise<void>; desc
 }
 
 export default function SuaIa() {
-  const e = useEstadoIa();
+  const e = useEstadoIa(true);
   const rascunho = useRef<C.PerfilIa | null>(null);
   const [iaEditada, setIaEditada] = useState<C.PerfilIa | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -138,13 +159,15 @@ export default function SuaIa() {
     {ia && <Card><h2>Como você usa?</h2><fieldset class="sia-campo" disabled={salvando}><ComoUsa valor={ia} onChange={mudar} /></fieldset></Card>}
 
     {cs.length > 0 && <section class="stack" aria-labelledby="sia-guias"><h2 id="sia-guias">Guia</h2>
-      {cs.map((p) => <Card key={`${p.ia}-${p.guia}`}>
-        <div class="row between wrapx sia-topo"><span class="small"><b>{p.nomeIa}</b>{p.principal && cs.length > 1 ? " · principal" : ""}</span>
-          {p.caminho === "conector" && e && <span class={`badge ${CONECTOR_TXT[conector][1]}`}>{CONECTOR_TXT[conector][0]}</span>}
-          {p.caminho === "chave" && e && <span class={`badge ${e.conta.chaves.some((k) => k.ativo && k.provedor === p.provedorChave) ? "ok" : ""}`}>
-            {e.conta.chaves.some((k) => k.ativo && k.provedor === p.provedorChave) ? "chave ativa" : "falta a chave"}</span>}</div>
-        <Guia passo={p} onChave={irParaChave} conectado={p.caminho === "conector" ? conector === "ativo" : undefined} />
-      </Card>)}</section>}
+      {agruparGuias(cs).map((guias) => {
+        const p = guias[0];
+        const titulo = `Como configurar o ${p.nomeIa}`;
+        return <Card key={p.ia} cls="sia-cartao">
+          <div class="sia-topo"><b>{p.nomeIa}</b>{p.principal && <span class="small sub"> · principal</span>}</div>
+          <div class="sia-status">{guias.map((g) => <StatusGuia key={g.guia} caminho={g} conta={e?.conta} />)}</div>
+          <button type="button" class="btn" onClick={() => abrirGuiaIa(guias, titulo, irParaChave)}>Ver como configurar o {p.nomeIa}</button>
+        </Card>;
+      })}</section>}
 
     {SERVER && usaConector && <Conexoes naoPrincipal={!!e?.estado.conectorNaoPrincipal && conector !== "nenhum"} />}
 

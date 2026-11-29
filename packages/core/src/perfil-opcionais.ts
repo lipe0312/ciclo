@@ -10,6 +10,7 @@ export const OPCIONAIS_PERFIL = {
   divisaoEscolha: "objeto",
   ia: "objeto",
   iaPedidos: "objeto",
+  iaGuia: "objeto",
   saude: "lista",
   equipamentos: "lista",
 } as const satisfies Formas;

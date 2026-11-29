@@ -157,7 +157,7 @@ test("#93 PUT do perfil sem treinoAtual (outra tela, sync, cache) não apaga o t
   assert.deepEqual((await call(env, "GET", "/api/state?date=" + D, { user: "bia" })).data.profile?.treinoAtual, undefined, "outra conta não vê");
 });
 
-test("#185 recarregar e editar a duração preserva IA, pedidos e saúde, inclusive no PUT de uma tela antiga", async () => {
+test("#185 recarregar e editar a duração preserva IA, pedidos, guias e saúde, inclusive no PUT de uma tela antiga", async () => {
   const env = makeEnv();
   const salvar = async (user: string, method: string, data: unknown) => {
     const r = await call(env, method, "/api/profile", { user, body: { data } });
@@ -167,13 +167,14 @@ test("#185 recarregar e editar a duração preserva IA, pedidos e saúde, inclus
   const salvo = {
     ia: { usa: [{ provedor: "claude", acesso: ["assinatura"] }, { provedor: "gemini", acesso: ["gratis"] }], principal: "claude" },
     iaPedidos: { comida: { esforco: "baixo" } }, saude: ["red_s"],
+    iaGuia: { claude_conector: { passos: [0, 1] } },
   };
   await salvar("ana", "PATCH", salvo);
   const { montarPerfilApp } = await import("@ciclo/core");
   await salvar("ana", "PUT", { ...montarPerfilApp(await ler("ana")), minutes: 45 });
   const conferir = async (minutes: number) => {
     const perfil = await ler("ana");
-    assert.deepEqual({ ia: perfil.ia, iaPedidos: perfil.iaPedidos, saude: perfil.saude }, salvo);
+    assert.deepEqual({ ia: perfil.ia, iaPedidos: perfil.iaPedidos, iaGuia: perfil.iaGuia, saude: perfil.saude }, salvo);
     assert.equal(perfil.minutes, minutes);
   };
   await conferir(45);
@@ -181,6 +182,10 @@ test("#185 recarregar e editar a duração preserva IA, pedidos e saúde, inclus
   await conferir(50);
   await salvar("bia", "PUT", { minutes: 30 });
   assert.deepEqual(await ler("bia"), { minutes: 30 });
-  await salvar("ana", "PUT", { ia: { usa: [], testarGratis: false }, iaPedidos: {}, saude: [] });
-  assert.deepEqual(await ler("ana"), { ia: { usa: [], principal: null, testarGratis: false }, iaPedidos: {}, saude: [] });
+  assert.equal((await call(env, "PATCH", "/api/profile", { user: "ana", body: { data: { iaGuia: { claude_conector: { passos: [4] } } } } })).status, 400);
+  await conferir(50);
+  await salvar("ana", "PATCH", { iaGuia: { gemini_chave_gratis: { passos: [0] } } });
+  assert.deepEqual((await ler("ana")).iaGuia, { ...salvo.iaGuia, gemini_chave_gratis: { passos: [0] } });
+  await salvar("ana", "PUT", { ia: { usa: [], testarGratis: false }, iaPedidos: {}, iaGuia: {}, saude: [] });
+  assert.deepEqual(await ler("ana"), { ia: { usa: [], principal: null, testarGratis: false }, iaPedidos: {}, iaGuia: {}, saude: [] });
 });

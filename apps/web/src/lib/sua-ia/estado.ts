@@ -21,9 +21,16 @@ export function recarregarContaIa(): Promise<void> {
 }
 
 /** Conta (conexão e chaves) + estadoIA do perfil atual. null enquanto carrega. */
-export function useEstadoIa(): { conta: ContaIa; estado: C.EstadoIa } | null {
+export function useEstadoIa(atualizarAoVoltar = false): { conta: ContaIa; estado: C.EstadoIa } | null {
   const [, set] = useState(0);
   useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); if (!cache) void recarregarContaIa(); return () => { subs.delete(f); }; }, []);
+  useEffect(() => {
+    if (!SERVER || !atualizarAoVoltar) return;
+    const voltar = () => { if (!document.hidden) void recarregarContaIa(); };
+    addEventListener("focus", voltar);
+    document.addEventListener("visibilitychange", voltar);
+    return () => { removeEventListener("focus", voltar); document.removeEventListener("visibilitychange", voltar); };
+  }, [atualizarAoVoltar]);
   if (!cache) return null;
   return { conta: cache, estado: C.estadoIA(S.profile.ia, cache.conector, cache.chaves) };
 }

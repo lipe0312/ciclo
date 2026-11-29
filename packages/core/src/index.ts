@@ -60,6 +60,7 @@ export * from "./semana-variacao.ts";
 export * from "./historico.ts";
 export * from "./chaves.ts";
 export * from "./ia.ts";
+export * from "./ia-progresso.ts";
 export * from "./sem-academia.ts";
 export * from "./equipamentos.ts";
 export * from "./fale.ts";
