@@ -211,3 +211,29 @@ test("menu ⋯ com o checkup pendente: abre o Mais e mostra só o que abre (volt
   assert.equal(r.todos().filter((e) => e.localName === "a").length, 6);
   void HOJE_FICTICIO;
 });
+
+test("#185 ia e iaacesso voltam do rascunho no meio de cada passo e enviam só ia no PATCH", async () => {
+  contaNova();
+  const escolha = M.C.PASSOS_PP.indexOf("ia"), acesso = M.C.PASSOS_PP.indexOf("iaacesso");
+  const iaAntiga = { usa: [], principal: null, testarGratis: true };
+  estado = { account: CONTA, onboarding: "pendente", profile: { ia: iaAntiga }, gyms: [], week: {} };
+  await M.loadServer();
+  abrir(escolha);
+  await clicar("Claude", corpo());
+  const ia = { usa: [{ provedor: "claude", acesso: [] }], principal: "claude" };
+  M.S.profile = M.C.perfilVazio();
+  await M.loadServer();
+  assert.deepEqual(M.S.profile.ia, ia);
+  await clicar("Continuar");
+  assert.deepEqual(patches(), [{ ia }]);
+
+  estado.profile = { ia };
+  abrir(acesso);
+  await clicar("Assinatura", corpo());
+  M.S.profile = M.C.perfilVazio();
+  await M.loadServer();
+  const iaComAcesso = { ...ia, usa: [{ provedor: "claude", acesso: ["assinatura"] }] };
+  assert.deepEqual(M.S.profile.ia, iaComAcesso);
+  await clicar("Continuar");
+  assert.deepEqual(patches(), [{ ia }, { ia: iaComAcesso }]);
+});

@@ -98,7 +98,8 @@ export function mesclarRascunho(a: Record<string, unknown>, b: Record<string, un
   const out: Record<string, unknown> = { ...a };
   for (const [k, v] of Object.entries(b)) {
     const cur = out[k];
-    out[k] = v && typeof v === "object" && !Array.isArray(v) && cur && typeof cur === "object" && !Array.isArray(cur) ? { ...cur, ...v } : v;
+    // #185 O PATCH de cada passo de IA traz a escolha inteira, inclusive quando sai de "testar grátis".
+    out[k] = k !== "ia" && v && typeof v === "object" && !Array.isArray(v) && cur && typeof cur === "object" && !Array.isArray(cur) ? { ...cur, ...v } : v;
   }
   return out;
 }

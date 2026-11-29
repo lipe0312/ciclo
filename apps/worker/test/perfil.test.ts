@@ -156,3 +156,31 @@ test("#93 PUT do perfil sem treinoAtual (outra tela, sync, cache) não apaga o t
   assert.deepEqual(profileOf(env, "ana").treinoAtual, { divisoes: [] }, "mandar o campo vale (estou começando)");
   assert.deepEqual((await call(env, "GET", "/api/state?date=" + D, { user: "bia" })).data.profile?.treinoAtual, undefined, "outra conta não vê");
 });
+
+test("#185 recarregar e editar a duração preserva IA, pedidos e saúde, inclusive no PUT de uma tela antiga", async () => {
+  const env = makeEnv();
+  const salvar = async (user: string, method: string, data: unknown) => {
+    const r = await call(env, method, "/api/profile", { user, body: { data } });
+    assert.equal(r.status, 200);
+  };
+  const ler = async (user: string) => (await call(env, "GET", "/api/state?date=" + D, { user })).data.profile;
+  const salvo = {
+    ia: { usa: [{ provedor: "claude", acesso: ["assinatura"] }, { provedor: "gemini", acesso: ["gratis"] }], principal: "claude" },
+    iaPedidos: { comida: { esforco: "baixo" } }, saude: ["red_s"],
+  };
+  await salvar("ana", "PATCH", salvo);
+  const { montarPerfilApp } = await import("@ciclo/core");
+  await salvar("ana", "PUT", { ...montarPerfilApp(await ler("ana")), minutes: 45 });
+  const conferir = async (minutes: number) => {
+    const perfil = await ler("ana");
+    assert.deepEqual({ ia: perfil.ia, iaPedidos: perfil.iaPedidos, saude: perfil.saude }, salvo);
+    assert.equal(perfil.minutes, minutes);
+  };
+  await conferir(45);
+  await salvar("ana", "PUT", { minutes: 50 });
+  await conferir(50);
+  await salvar("bia", "PUT", { minutes: 30 });
+  assert.deepEqual(await ler("bia"), { minutes: 30 });
+  await salvar("ana", "PUT", { ia: { usa: [], testarGratis: false }, iaPedidos: {}, saude: [] });
+  assert.deepEqual(await ler("ana"), { ia: { usa: [], principal: null, testarGratis: false }, iaPedidos: {}, saude: [] });
+});

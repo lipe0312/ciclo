@@ -1,7 +1,7 @@
 // #62 Cadastro por convite e dados da conta: nome, sobrenome, sexo (obrigatório, com "prefiro não dizer"), nascimento
 // opcional, aceite LGPD versionado, Face ID de novo (ausência longa e ações sensíveis), conta nova vazia e iniciais
 // do avatar. Regras puras: o Worker valida com elas e o app mostra com elas.
-import { perfilVazio } from "./perfil.ts";
+import { OPCIONAIS_PERFIL, perfilVazio } from "./perfil.ts";
 import type { PerfilApp, PerfilRascunho } from "./perfil.ts";
 import { nomeValido } from "./conta.ts";
 
@@ -136,10 +136,10 @@ export function montarPerfilApp(salvo: Record<string, unknown> | null | undefine
     else if (Array.isArray(base[k]) !== Array.isArray(s[k])) continue;
     else base[k] = structuredClone(s[k]);
   }
-  // Opcionais da pessoa que não existem no perfil vazio: recarregar não pode descartá-los. #93 `treinoAtual` e #82 a escolha
-  // Manter/Ajustar da divisão (objetos); #139 `equipamentos` (lista).
-  for (const k of ["treinoAtual", "divisaoEscolha", "equipamentos"])
-    if (s[k] != null && typeof s[k] === "object" && Array.isArray(s[k]) === (k === "equipamentos")) base[k] = structuredClone(s[k]);
+  for (const [k, forma] of Object.entries(OPCIONAIS_PERFIL)) {
+    const valor = s[k];
+    if (valor != null && typeof valor === "object" && Array.isArray(valor) === (forma === "lista")) base[k] = structuredClone(valor);
+  }
   return base as PerfilApp;
 }
 

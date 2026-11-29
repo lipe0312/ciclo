@@ -19,6 +19,7 @@ import { assinaturaValida } from "./divisao.ts";
 import type { DivisaoEscolha } from "./divisao.ts";
 import { AVISOS_SAUDE } from "./saude-avisos.ts";
 import type { AvisoSaude } from "./saude-avisos.ts";
+export { OPCIONAIS_PERFIL, manterOpcionais } from "./perfil-opcionais.ts";
 export const GOAL_IDS = ["bracos_ombros", "massa_geral", "definir", "recompor", "forca", "constancia", "shape_v", "perder_barriga", "saude", "retorno"] as const;
 export const PLACES = ["academia", "casa"] as const;
 export type PlaceChoice = (typeof PLACES)[number];
