@@ -46,3 +46,4 @@
 .chv-pend-txt{flex:1 1 220px}
 .chv-hist summary{min-height:var(--alvo);line-height:var(--alvo);cursor:pointer;font-size:13px;font-weight:600}
 .chv-hist ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.conta-quebra{overflow-wrap:anywhere}

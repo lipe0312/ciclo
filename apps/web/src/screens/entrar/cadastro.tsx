@@ -25,7 +25,7 @@ const SEXO_DESC: Record<C.Sexo, string> = {
   nao_informado: "Usamos uma abordagem neutra. Dá para mudar depois em Conta → Perfil.",
 };
 
-export function Cadastro({ modo, codigo, siteKey, onSair }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; onSair: () => void }) {
+export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void }) {
   const [prev, setPrev] = useState<Preview | null>(null);
   const [erro, setErro] = useState("");
   const [fatal, setFatal] = useState("");
@@ -73,6 +73,21 @@ export function Cadastro({ modo, codigo, siteKey, onSair }: { modo: "convite" | 
       if (code === "setup_errado") setEtapa("setup"); // o código ou o e-mail estavam errados: volta para eles
       if (code === "aceite") setEtapa("aceite");
     } finally { setBusy(false); if (robo) { setToken(""); setTsVez((n) => n + 1); } }
+  };
+
+  // #170 criar com Google: o cadastro vai no corpo (nunca na URL); o servidor confere o convite e devolve o endereço do Google
+  const comGoogle = modo === "convite" && google && !reset && SERVER;
+  const criarComGoogle = async () => {
+    setErro(""); setBusy(true);
+    try {
+      const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "criar", convite: codigo, email: f.email, nome: f.nome, sobrenome: f.sobrenome, sexo: f.sexo,
+        nascimento: f.nascimento || null, aceite: { ...C.CONSENT_VERSAO }, ...(robo && token ? { turnstile: token } : {}) });
+      if (!r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
+      location.assign(r.url);
+    } catch (e) {
+      setErro(erroPasskey(e)); setBusy(false);
+      if (robo) { setToken(""); setTsVez((n) => n + 1); }
+    }
   };
 
   if (fatal) return <div class="entrar"><div class="note entrar-erro" role="alert"><Icon id="warn" />{fatal}</div>
@@ -160,6 +175,10 @@ export function Cadastro({ modo, codigo, siteKey, onSair }: { modo: "convite" | 
       {robo && siteKey && <Turnstile key={tsVez} siteKey={siteKey} onToken={setToken} onErro={() => setErro("Não deu para carregar a verificação contra robôs. Confira a internet e tente de novo.")} />}
       {aviso}
       <button type="button" class="btn pri lg full" disabled={busy || !!sem || (robo && !token)} onClick={criar}><Icon id="key" />{busy ? "Aguardando o Face ID…" : reset ? "Criar Face ID neste aparelho" : "Criar conta com Face ID"}</button>
+      {comGoogle && <>
+        <p class="tiny sub cad-ou">Sem Face ID neste aparelho? Use o Google do e-mail do convite.</p>
+        <button type="button" class="btn lg full" disabled={busy || (robo && !token)} onClick={criarComGoogle}>Continuar com Google</button>
+      </>}
     </div>}
 
     {etapa === "codigos" && <Codigos codigos={codigos} okLabel="Já guardei, abrir o app" onOk={() => irPara("#hoje")} />}

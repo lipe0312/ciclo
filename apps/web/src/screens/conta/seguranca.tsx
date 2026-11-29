@@ -1,8 +1,10 @@
 // #54/#62 Conta → Segurança: aviso de login em aparelho novo ("Fui eu" / "Não fui eu"), aparelhos com último acesso
-// (encerrar cada um), passkeys, códigos de recuperação e "Sair de todos". "Fui eu", adicionar/apagar passkey, ver códigos e sair de todos pedem Face ID.
+// (encerrar cada um), passkeys, Google (#170: conectar e desconectar), códigos de recuperação e "Sair de todos". "Fui eu", adicionar/apagar passkey, ver códigos e sair de todos pedem Face ID.
 import type { ComponentType } from "preact";
 import { useEffect, useState } from "preact/hooks";
+import * as C from "@ciclo/core/google";
 import { api } from "../../lib/api/index.ts";
+import { replace } from "../../lib/roteador/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Codigos } from "../entrar/codigos.tsx";
 import { comFaceId, criarPasskey, erroPasskey, temPasskey } from "../entrar/webauthn.ts";
@@ -10,7 +12,9 @@ import { dia, limparNavegador } from "./comum.tsx";
 
 interface Sessao { id: string; aparelho: string; createdAt: number; lastSeenAt: number | null; via: string; atual: boolean; aviso: boolean }
 interface Passkey { id: string; createdAt: number; lastUsedAt: number | null; sincronizada: boolean }
-interface Devices { sessions: Sessao[]; passkeys: Passkey[]; codigosRestantes: number }
+interface Google { disponivel: boolean; conectado: boolean; email: string | null; desde: number | null; ultimoUso: number | null }
+interface Devices { sessions: Sessao[]; passkeys: Passkey[]; codigosRestantes: number; google?: Google }
+const VIA: Record<string, string> = { recuperacao: " (código)", google: " (Google)" };
 
 const paraLogin = () => { limparNavegador(); location.hash = "#entrar"; location.reload(); };
 
@@ -23,6 +27,13 @@ export function Seguranca() {
   useEffect(() => { import("./outro-aparelho.tsx").then((m) => setOutro(() => m.OutroAparelho)).catch(() => {}); }, []);
   const load = async () => setDev(await api<Devices>("GET", "/api/account/devices"));
   useEffect(() => { load().catch(() => setErro("Não deu para carregar os aparelhos.")); }, []);
+  // #170 volta do Google (?google=<código>): só códigos conhecidos viram texto; a URL fica limpa
+  useEffect(() => {
+    const c = C.codigoGoogle(new URLSearchParams(location.hash.split("?")[1] ?? "").get("google"));
+    if (!c) return;
+    if (c === "conectado") toast(C.GOOGLE_ERRO_MSG.conectado); else setErro(C.GOOGLE_ERRO_MSG[c]);
+    replace("#conta/seguranca");
+  }, []);
   const act = async (id: string, f: () => Promise<void>) => {
     setErro(""); setBusy(id);
     try { await f(); } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(""); }
@@ -51,7 +62,7 @@ export function Seguranca() {
       {!dev && <p class="small sub">{erro ? "Lista indisponível agora." : "Carregando…"}</p>}
       <ul class="conta-list">{dev?.sessions.map((s) => <li key={s.id}>
         <div><strong>{s.aparelho}</strong>{s.atual && <span class="badge acc" style="margin-left:6px">este aparelho</span>}
-          <p class="tiny sub">Entrou em {dia(s.createdAt)}{s.via === "recuperacao" ? " (código)" : ""} · último acesso {dia(s.lastSeenAt)}</p></div>
+          <p class="tiny sub">Entrou em {dia(s.createdAt)}{VIA[s.via] ?? ""} · último acesso {dia(s.lastSeenAt)}</p></div>
         <button type="button" class="btn sm" disabled={!!busy} onClick={() => act("s" + s.id, async () => {
           await api("DELETE", `/api/account/sessions/${encodeURIComponent(s.id)}`);
           if (s.atual) paraLogin(); else { toast("Aparelho desconectado"); await load(); }
@@ -79,6 +90,25 @@ export function Seguranca() {
         await comFaceId(() => criarPasskey({})); toast("Passkey criada neste aparelho"); await load(); // #62: pede Face ID recente
       })}><Icon id="plus" />{busy === "nova" ? "Aguardando o Face ID…" : "Adicionar passkey neste aparelho"}</button>
     </section>
+
+    {dev?.google?.disponivel && <section class="card conta-sec" aria-labelledby="ct-gg">
+      <h2 id="ct-gg">Google</h2>
+      {dev.google.conectado ? <>
+        <p class="small sub">Conectado com <b class="conta-quebra">{dev.google.email}</b> desde {dia(dev.google.desde)}. Você também entra com ele, em qualquer aparelho.</p>
+        {dev.passkeys.length === 0 && <p class="small sub">É o seu único jeito de entrar: adicione uma passkey antes de desconectar.</p>}
+        <button type="button" class="btn full" disabled={!!busy || dev.passkeys.length === 0} onClick={() => {
+          if (!confirm("Desconectar o Google? Você continua entrando com a passkey.")) return;
+          act("g", async () => { await comFaceId(() => api("DELETE", "/api/account/google")); toast("Google desconectado"); await load(); });
+        }}>{busy === "g" ? "Aguardando o Face ID…" : "Desconectar Google"}</button>
+      </> : <>
+        <p class="small sub">Entre também com a sua conta Google, em aparelhos sem Face ID (Android, PC). O Google fica sabendo quando você entra no Ciclo.</p>
+        <button type="button" class="btn full" disabled={!!busy} onClick={() => act("g", async () => {
+          const r = await comFaceId(() => api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "vincular" }));
+          if (!r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
+          location.assign(r.url);
+        })}>{busy === "g" ? "Abrindo o Google…" : "Conectar Google"}</button>
+      </>}
+    </section>}
 
     {Outro && <Outro />}
 

@@ -20,6 +20,10 @@ MCP_TOKEN=troque-por-um-token-de-64-caracteres-hex-gerado-com-openssl-rand
 # #88 cofre de chaves de API (opcional local; sem ela "Chaves de IA" fica desligado). 32 bytes aleatórios em base64:
 #   node -e "console.log(crypto.getRandomValues(Buffer.alloc(32)).toString('base64'))"
 # KEK_V1=
+# #170 Entrar com Google (opcional; sem os dois o botão não aparece). Cliente OAuth "Aplicativo da Web" no Google Cloud,
+#   redirect autorizado: http://localhost:8791/auth/google/callback. Nunca no git.
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
 # Produção: só por `npx wrangler secret put <NOME> --cwd apps/worker` (nunca em vars nem no git).
 # DEV_NO_AUTH e MCP_TOKEN NUNCA vão para produção (o token do Claude de produção é criado no app, em Conta).
 # KEK_V1=…   (#88: chave-mestra do cofre de chaves; gere como acima, guarde no gerenciador de senhas; nunca no git)
