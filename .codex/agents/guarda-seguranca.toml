@@ -11,3 +11,11 @@ Checklist e formato de saída: `docs/agentes/cartao-seguranca.md` (leia inteiro;
 
 Uma rodada só: liste tudo o que achar de uma vez, com **[bloqueante]** nos itens 1–7. Achado fora dos critérios da issue entra marcado `[follow-up]` (vira issue, não bloqueia o PR).
 '''
+
+[features]
+apps = false
+plugins = false
+memories = false
+
+[skills]
+include_instructions = false

@@ -2,7 +2,7 @@
 name: next-wave
 description: Roda a próxima onda do backlog do Ciclo num comando — até 3 issues da onda 1 (zonas diferentes) em paralelo, um implementer por issue em worktree próprio, PR verde de cada, pergunta o merge de cada no fim, faz o squash e deixa a main local limpa. Use para "/next-wave", "roda a próxima onda", "roda em paralelo".
 ---
-Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex). Cada frente segue os passos 3–8 da `next-task-full` com estas diferenças, inclusive a economia do `AGENTS.md` (cartões no brief, uma rodada de revisão, gate uma vez por frente). O orquestrador não lê código.
+Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex). Cada frente segue os passos 3–8 da `next-task-full` com estas diferenças, inclusive a economia de `docs/agentes/orquestrador.md` (leia-o antes) (cartões no brief, uma rodada de revisão, gate uma vez por frente). O orquestrador não lê código.
 
 ## Entrada
 `/next-wave [--frentes N] [#a #b #c]`. Sem ids: a onda 1 da `next-issue`.
@@ -21,7 +21,8 @@ Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex
   Paralelo: outras frentes rodam agora. Seu worktree é <abs>. Todo Bash começa com `cd <abs> && …`; Read/Edit/Write só dentro dele.
   Não toque: zonas <das outras> e as pastas delas; arquivos comuns só no trecho do seu item.
   ```
-- Chame todos os `Agent` (implementer, `name: impl-N`) **numa única mensagem**, em background, com `model` e `effort` de cada frente conforme `.claude/skills/_shared/modelo-e-esforco.md` (teto opus-high; frente mista vira agentes em sequência por nível).
+- Claude: chame todos os `Agent` (implementer, `name: impl-N`) **numa única mensagem**, em background, com `model` e `effort` de cada frente conforme `.claude/skills/_shared/modelo-e-esforco.md` (teto opus-high; frente mista vira agentes em sequência por nível).
+- Codex: um `spawn_agent` por frente **na mesma resposta**, com o agente do nível (`implementer`, `implementer-deep` ou `implementer-leve`; o esforço está no arquivo do agente), e `wait_agent` nos que faltam. Cada frente que volta é tratada na hora; os revisores (`guarda-seguranca[-deep]`, `ui-reviewer`) só abrem depois do implementer da própria frente.
 - No chat: uma linha por frente (`▶ #24 semana · opus high · feat-24 · migration`).
 
 ## Cada frente que volta (sem esperar as outras)

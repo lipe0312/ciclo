@@ -17,3 +17,11 @@ Seu contexto é este papel + o brief. Não leia `CLAUDE.md`/`AGENTS.md` nem doc 
 - Antes de terminar: `npm run check`. Tela: `npm run dev` e confira 390 e 1280. Não rode `npm run gate` (é do orquestrador, uma vez).
 Relatório: o formato do brief (≤ 25 linhas).
 '''
+
+[features]
+apps = false
+plugins = false
+memories = false
+
+[skills]
+include_instructions = false

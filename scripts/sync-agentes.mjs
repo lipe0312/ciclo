@@ -50,7 +50,8 @@ function gerar({ nome, descricao, modelo, esforco, origem, corpo }) {
     `description = ${toml(descricao)}`,
   ];
   if (modelo) linhas.push(`model = ${toml(modelo)}`);
-  linhas.push(`model_reasoning_effort = ${toml(esforco)}`, "developer_instructions = '''", PREAMBULO(nome), "", corpo, "'''", "");
+  // Subagente recebe tudo do brief e dos cartões: sem lista de skills, apps, plugins nem memória no prompt dele.
+  linhas.push(`model_reasoning_effort = ${toml(esforco)}`, "developer_instructions = '''", PREAMBULO(nome), "", corpo, "'''", "", "[features]", "apps = false", "plugins = false", "memories = false", "", "[skills]", "include_instructions = false", "");
   return linhas.join("\n");
 }
 
