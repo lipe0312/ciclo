@@ -235,3 +235,20 @@ test("#185 PUT sem opcionais e PATCH de guias distintos preservam a gravação c
   assert.deepEqual(profileOf(env, "ana").saude, original.saude);
   assert.equal(historyN(env, "ana"), 4 + disputas, "o pedido recusado não gera versão");
 });
+
+test("#185 a sessão confere a conta esperada antes de gravar o perfil", async () => {
+  const env = makeEnv();
+  const conta = async (user: string) => (await call(env, "GET", "/api/account", { user })).data.account;
+  const ana = await conta("ana"), bia = await conta("bia");
+  assert.ok(ana.id && bia.id && ana.id !== bia.id);
+  const headers = { "X-Ciclo-Conta": ana.id };
+  for (const method of ["PUT", "PATCH"]) {
+    const body = { data: { saude: ["red_s"] } };
+    assert.equal((await call(env, method, "/api/profile", { user: "bia", body, headers })).status, 409);
+    assert.equal((await call(env, method, "/api/profile", { user: "bia", body: { ...body, contaEsperada: ana.id } })).status, 409,
+      "a própria entrada da fila também protege o replay por cliente antigo");
+    assert.equal((await call(env, method, "/api/profile", { user: "ana", body, headers })).status, 200);
+  }
+  assert.equal(historyN(env, "bia"), 0);
+  assert.equal(historyN(env, "ana"), 2);
+});

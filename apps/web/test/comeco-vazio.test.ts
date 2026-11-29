@@ -10,7 +10,7 @@ import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
 const WEB = join(import.meta.dirname, "..");
-const CONTA = { email: "caio.teste@exemplo.test", name: "Caio", createdAt: 1 };
+const CONTA = { id: "conta-caio", email: "caio.teste@exemplo.test", name: "Caio", createdAt: 1 };
 const nav = instalarNavegador("#hoje");
 const chamadas: string[] = [];
 (globalThis as any).fetch = async (path: string, init: RequestInit = {}) => {

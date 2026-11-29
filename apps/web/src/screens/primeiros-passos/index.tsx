@@ -55,7 +55,8 @@ function mudou(passo: string) {
   if (SERVER) rascunhoPP.gravar(C.patchDoPasso(passo, S.profile));
   commit();
   clearTimeout(timer); pendente = passo;
-  timer = setTimeout(() => { if (pendente) void salvarPasso(pendente); }, 700);
+  const conta = S.account?.id;
+  timer = setTimeout(() => { if (pendente && conta === S.account?.id) void salvarPasso(pendente); }, 700);
 }
 const Salvo = () => <p class="tiny sub pp-salvo" role="status" aria-live="polite">{salvo === "salvando" ? "Salvando…" : salvo === "salvo" ? <><Icon id="check" />Salvo</> : salvo === "aparelho" ? "Salvo no aparelho; envia quando voltar o sinal" : ""}</p>;
 

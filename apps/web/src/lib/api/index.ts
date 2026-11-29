@@ -4,7 +4,10 @@ import { lsGet, lsSet } from "../util.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
-type Q = { method: string; path: string; body?: unknown };
+export type Q = { method: string; path: string; body?: unknown };
+export const perfilDaConta = { atual: (): string | null => null };
+export const contaNaFila = (q: Q) => (q.body as { contaEsperada?: string } | null)?.contaEsperada;
+export const escritaDePerfil = (method: string, path: string) => path === "/api/profile" && (method === "PUT" || method === "PATCH");
 export let queue: Q[] = lsGet<Q[]>(QK, []);
 const listeners = new Set<() => void>();
 export const onQueue = (f: () => void) => { listeners.add(f); return () => listeners.delete(f); };
@@ -19,16 +22,16 @@ export class HttpError extends Error {
   constructor(msg: string, status: number, data: unknown) { super(msg); this.status = status; this.data = data; }
 }
 
-export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
-  const enviar = () => requisitar<T>(method, path, body, raw);
-  return path === "/api/profile" && (method === "PUT" || method === "PATCH")
-    ? import("./perfil.ts").then(({ serializarPerfil }) => serializarPerfil(enviar)) : enviar();
+export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
+  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) =>
+    serializarPerfil(conta, () => requisitar<T>(method, path, body, raw, conta)));
+  return requisitar<T>(method, path, body, raw);
 }
 
-async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
+async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null): Promise<T> {
   const r = await fetch(path, {
     method, credentials: "same-origin",
-    headers: raw ? { "Content-Type": raw.type } : body ? { "Content-Type": "application/json" } : {},
+    headers: raw ? { "Content-Type": raw.type } : body ? { "Content-Type": "application/json", ...(conta && { "X-Ciclo-Conta": conta }) } : {},
     body: raw ?? (body ? JSON.stringify(body) : undefined),
   });
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
@@ -56,24 +59,21 @@ let onHttpError: (msg: string) => void = () => {}; // mensagem curta na tela (to
 export const setHttpErrorHandler = (f: (msg: string) => void) => { onHttpError = f; };
 
 /** Grava no servidor; sem rede, entra na fila e sai quando voltar. No demo, não faz nada. */
-export async function send<T = any>(method: string, path: string, body?: unknown): Promise<T | null> {
+export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual()): Promise<T | null> {
   if (!SERVER) return null;
-  try { await flush(); return await api<T>(method, path, body); }
-  catch (e) {
+  const perfil = escritaDePerfil(method, path);
+  try {
+    if (perfil && !conta) throw new HttpError("Reabra o perfil para confirmar a conta.", 409, null);
+    await flush();
+    return await api<T>(method, path, body, undefined, conta);
+  } catch (e) {
     if (e instanceof HttpError) { onHttpError(e.message); throw e; }
-    queue.push({ method, path, body }); changed(); return null;
+    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body }); changed(); return null;
   }
 }
 let enviandoFila: Promise<void> | undefined;
 export function flush(): Promise<void> {
-  return enviandoFila ??= limparFila().finally(() => { enviandoFila = undefined; });
-}
-async function limparFila() {
-  while (queue.length) {
-    const q = queue[0];
-    try { await api(q.method, q.path, q.body); } catch (e) { if (!(e instanceof HttpError)) throw e; }
-    queue.shift(); changed();
-  }
+  return enviandoFila ??= import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed)).finally(() => { enviandoFila = undefined; });
 }
 addEventListener("online", () => { flush().catch(() => {}); changed(); });
 addEventListener("offline", changed);

@@ -12,7 +12,7 @@ import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const HOJE_FICTICIO = "2026-11-14";
-const CONTA = { email: "ana.teste@exemplo.test", name: "Ana", sexo: "feminino", nascimento: "1996-11-15", alturaCm: 165, pesoKg: null, createdAt: 1 };
+const CONTA = { id: "conta-ana", email: "ana.teste@exemplo.test", name: "Ana", sexo: "feminino", nascimento: "1996-11-15", alturaCm: 165, pesoKg: null, createdAt: 1 };
 
 const nav = instalarNavegador("#primeiros-passos/0");
 type Chamada = { method: string; path: string; body: any };
@@ -37,7 +37,8 @@ before(async () => {
       contents: `export { default as PrimeirosPassos, PASSOS, mensagemErro } from "./src/screens/primeiros-passos/index.tsx";
         export { default as Mais } from "./src/screens/mais/index.tsx";
         export { S, C, rascunhoPP, loadServer } from "./src/lib/store/index.ts";
-        export { HttpError, queue } from "./src/lib/api/index.ts";
+        export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
+        export { HttpError, queue, send, flush } from "./src/lib/api/index.ts";
         export { garantirSemana, getVazio } from "./src/screens/semana/estado.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
@@ -137,7 +138,8 @@ test("recarregar no meio do passo: o rascunho do aparelho volta por cima do que 
   assert.equal(corpo().todos().find((e) => e.localName === "textarea")!.value, "Ombros largos para o verão (teste)");
   // outra conta no mesmo aparelho não herda o rascunho
   M.S.profile = M.C.perfilVazio();
-  estado = { account: { ...CONTA, email: "bia.teste@exemplo.test" }, onboarding: "pendente", profile: {}, gyms: [], week: {} };
+  M.S.account = null; // sessão nova após a recarga
+  estado = { account: { ...CONTA, id: "conta-bia", email: "bia.teste@exemplo.test" }, onboarding: "pendente", profile: {}, gyms: [], week: {} };
   await M.loadServer();
   assert.equal(M.S.profile.goal.id, "");
 });
@@ -236,4 +238,46 @@ test("#185 ia e iaacesso voltam do rascunho no meio de cada passo e enviam só i
   assert.deepEqual(M.S.profile.ia, iaComAcesso);
   await clicar("Continuar");
   assert.deepEqual(patches(), [{ ia }, { ia: iaComAcesso }]);
+});
+
+test("#185 a fila só reidrata e reenvia o perfil da sua conta", async () => {
+  contaNova();
+  const fetchAnterior = globalThis.fetch;
+  const operacoes: { conta: string | null; dados: unknown }[] = [];
+  let offline = true, sessao = CONTA.id;
+  globalThis.fetch = async (url, init) => {
+    if (url !== "/api/profile") return fetchAnterior(url, init);
+    if (offline) throw new TypeError("offline");
+    const conta = new Headers(init?.headers).get("X-Ciclo-Conta");
+    if (sessao !== conta) return Response.json({ code: "conta_mudou" }, { status: 409 });
+    operacoes.push({ conta, dados: JSON.parse(String(init?.body)).data });
+    return Response.json({ ok: true });
+  };
+  try {
+    const data = { saude: ["red_s"] };
+    await M.send("PUT", "/api/profile", { data });
+    M.queue.push({ method: "PATCH", path: "/api/profile", body: { data: { minutes: 145 } } }); // fila anterior à #185
+    offline = false;
+    sessao = "conta-bia"; // outra aba mudou o cookie, esta aba ainda mostra a Ana
+    await assert.rejects(M.patchPerfilConfirmado({ iaGuia: {} }), (e: any) => e.status === 409);
+    assert.equal(M.queue.length, 1);
+    M.S.account = null; // nova página, outro login no mesmo navegador
+    estado = { account: { id: "conta-bia" }, profile: {}, gyms: [], week: {} };
+    await M.loadServer();
+    assert.equal(M.S.profile.saude, undefined);
+    assert.equal(M.S.profile.minutes, null);
+    await M.flush();
+    assert.deepEqual(operacoes, []);
+    assert.equal(M.queue.length, 1, "a operação da Ana aguarda a conta dela");
+    M.S.account = null;
+    sessao = CONTA.id;
+    estado = { ...estado, account: CONTA };
+    await M.loadServer();
+    assert.deepEqual(M.S.profile.saude, data.saude);
+    await M.flush();
+    assert.deepEqual(operacoes, [{ conta: CONTA.id, dados: data }]);
+    assert.equal(M.queue.length, 0);
+  } finally {
+    globalThis.fetch = fetchAnterior;
+  }
 });

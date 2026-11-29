@@ -562,7 +562,7 @@ async function salvarSuaIa(c) {
   }, c);
   await passo("Sua IA espera o PATCH 200 e mantém a escolha diante de um GET iniciado antes", async () => {
     await c.ev(`fetch('/api/account').then((r) => r.json()).then(({ account }) => {
-      const conta = String(account?.email ?? account?.createdAt ?? '?');
+      const conta = account.id;
       localStorage.setItem('ciclo:pp-rascunho', JSON.stringify({ conta, data: { ia: { usa: [], testarGratis: true } } }));
     })`);
     await c.ev(`(() => {

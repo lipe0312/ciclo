@@ -2,7 +2,7 @@
 // Telas leem `S` direto e chamam `commit()` depois de mudar algo. Campos novos do /api/state são tolerados.
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { SERVER, api, queue, send } from "../api/index.ts";
+import { SERVER, api, contaNaFila, escritaDePerfil, perfilDaConta, queue, send } from "../api/index.ts";
 import { marcarVersao } from "../atualizar/index.ts";
 import { addDays, clone, isoDate, lsGet, lsSet } from "../util.ts";
 
@@ -54,6 +54,7 @@ export const S = {
   },
 };
 export type State = typeof S;
+perfilDaConta.atual = () => S.account?.id ?? null;
 
 // ---------- re-render ----------
 const subs = new Set<() => void>();
@@ -84,11 +85,11 @@ export function loadLocal() {
 
 // ---------- #71 rascunho dos Primeiros passos (no aparelho, por conta) ----------
 const RK = "ciclo:pp-rascunho";
-const contaId = (a: any) => String(a?.email ?? a?.createdAt ?? "?");
-const guardarRascunho = (data: Record<string, unknown>) => lsSet(RK, { conta: contaId(S.account), data });
+const contaId = (a: any) => a?.id as string | undefined;
+const guardarRascunho = (data: Record<string, unknown>) => S.account?.id && lsSet(RK, { conta: S.account.id, data });
 /** Respostas ainda não confirmadas pelo servidor. Só vale para a mesma conta (aparelho compartilhado não mistura). */
 export const rascunhoPP = {
-  ler: (conta: unknown = S.account): Record<string, unknown> => { const r = lsGet<{ conta?: string; data?: Record<string, unknown> } | null>(RK, null); return r && r.conta === contaId(conta) && r.data ? r.data : {}; },
+  ler: (conta: unknown = S.account): Record<string, unknown> => { const r = lsGet<{ conta?: string; data?: Record<string, unknown> } | null>(RK, null); return r?.conta && r.conta === contaId(conta) && r.data ? r.data : {}; },
   gravar: (patch: Record<string, unknown>) => guardarRascunho(mesclarRascunho(rascunhoPP.ler(), patch)),
   remover: (campo: string) => {
     const dados = rascunhoPP.ler();
@@ -115,11 +116,13 @@ export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal
   const { revisaoIa, revisoesGuia } = perfilSync;
   const st = await api("GET", `/api/state?date=${today}`);
+  // Outra aba trocou o login: descarta timers, folhas e rascunhos em memória antes de adotar o perfil da nova conta.
+  if (S.account?.id && S.account.id !== st.account?.id) { location.reload(); return; }
   marcarVersao(st.contaVersao); // #114 a versão da conta que estes dados refletem (lida no servidor antes deles)
   // #62/#71: conta nova = vazia. O perfil é o rascunho salvo sobre o vazio (+ o que veio do cadastro); nada do DEFAULT_PROFILE por baixo.
   // Respostas ainda na fila offline (PATCH dos Primeiros passos) entram por cima, para recarregar sem sinal não "desfazer" o passo.
   // Por cima de tudo, o rascunho do passo em andamento (gravado no aparelho a cada toque): recarregar no meio do passo não perde nada.
-  const pendentes = queue.filter((q) => (q.method === "PATCH" || q.method === "PUT") && q.path === "/api/profile").map((q) => (q.body as { data?: Record<string, unknown> })?.data ?? {});
+  const pendentes = queue.filter((q) => st.account?.id && contaNaFila(q) === st.account.id && escritaDePerfil(q.method, q.path)).map((q) => (q.body as { data?: Record<string, unknown> })?.data ?? {});
   pendentes.push(rascunhoPP.ler(st.account));
   // #93 edição no debounce vence o GET. #185 um ACK posterior ao início do GET prevalece só no campo salvo.
   if (!perfilSync.pendente) {
