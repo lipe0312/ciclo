@@ -19,46 +19,65 @@ const DEFAULTS: Profile = { level: 1, priorities: [], minutes: 60, daysTarget: 4
 
 /** Perfil salvo da conta ou null (conta nova, antes dos Primeiros passos). */
 export async function getProfile(env: Env, uid: string): Promise<Profile | null> {
-  const r = await env.DB.prepare("SELECT data FROM profile WHERE user_id = ?1").bind(uid).first<{ data: string }>();
-  return r ? { ...DEFAULTS, ...(normalizeProfile(parse<unknown>(r.data, {})) as Partial<Profile>) } : null;
-}
-/** Comandos que gravam o perfil e a versão no histórico (para rodar sozinhos ou dentro de um batch maior). */
-function profileStmts(env: Env, uid: string, data: unknown, now = Date.now()) {
-  const s = JSON.stringify(data);
-  return [
-    env.DB.prepare("INSERT INTO profile (user_id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET data = ?2, updated_at = ?3").bind(uid, s, now),
-    env.DB.prepare("INSERT INTO profile_history (user_id, data, created_at) VALUES (?1, ?2, ?3)").bind(uid, s, now),
-  ];
-}
-/** Grava o perfil e a versão no histórico; devolve o número da versão (contado no mesmo batch, atômico). */
-export async function putProfile(env: Env, uid: string, data: unknown): Promise<number> {
-  const r = await env.DB.batch([
-    ...profileStmts(env, uid, data),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM profile_history WHERE user_id = ?1").bind(uid),
-  ]);
-  return (r[2].results as { n: number }[])[0]?.n ?? 1;
+  const perfil = await rawProfile(env, uid);
+  return perfil ? { ...DEFAULTS, ...(perfil as Partial<Profile>) } : null;
 }
 
-/** Perfil bruto da conta (sem preencher padrões) ou null. #71: é o que o app recebe em /api/state (resposta não dada fica de fora). */
+const lerJsonPerfil = (env: Env, uid: string) =>
+  env.DB.prepare("SELECT data FROM profile WHERE user_id = ?1").bind(uid).first<string>("data");
+const perfilDoJson = (json: string | null) => json === null ? null : normalizeProfile(parse<unknown>(json, {}));
+
+/** Perfil bruto da conta (sem preencher padrões) ou null. #71: é o que o app recebe em /api/state. */
 export async function rawProfile(env: Env, uid: string): Promise<Record<string, unknown> | null> {
-  const r = await env.DB.prepare("SELECT data FROM profile WHERE user_id = ?1").bind(uid).first<{ data: string }>();
-  return r ? normalizeProfile(parse<unknown>(r.data, {})) : null;
+  return perfilDoJson(await lerJsonPerfil(env, uid));
 }
+
+/** Perfil e histórico no mesmo batch. Com uma base esperada, só grava se a conta ainda tem exatamente aquele JSON. */
+function profileStmts(env: Env, uid: string, data: unknown, now = Date.now(), esperado?: string | null) {
+  const s = JSON.stringify(data);
+  return [
+    env.DB.prepare(`INSERT INTO profile (user_id, data, updated_at)
+      SELECT ?1, ?2, ?3 WHERE ?4 OR (SELECT data FROM profile WHERE user_id = ?1) IS ?5
+      ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`)
+      .bind(uid, s, now, esperado === undefined ? 1 : 0, esperado ?? null),
+    env.DB.prepare("INSERT INTO profile_history (user_id, data, created_at) SELECT ?1, ?2, ?3 WHERE changes() > 0").bind(uid, s, now),
+  ];
+}
+
+/** O espelho é refeito a partir da linha vigente, na mesma transação da gravação. */
+function espelharPerfilSalvo(env: Env, uid: string) {
+  return [
+    env.DB.prepare("DELETE FROM gym_weekday WHERE user_id = ?1").bind(uid),
+    env.DB.prepare(`INSERT INTO gym_weekday (user_id, gym_id, weekday)
+      SELECT p.user_id, dia.value, dia.key FROM profile p, json_each(p.data, '$.dayGym') dia
+      WHERE p.user_id = ?1`).bind(uid),
+  ];
+}
+
 /**
  * Valida e grava. `replace`: o corpo é o perfil inteiro (app); `merge`: parcial, mescla no que já existe (passos do app e Claude).
  * #71: nada de DEFAULT_PROFILE por baixo (rascunho guarda só o que a pessoa respondeu). Erro de validação → 400: com `humano`,
  * a mensagem é a da tela (`mensagemPerfil`, nunca "goal.id deve ser …"); sem, é a lista técnica (o Chat corrige com ela).
  */
 export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false) {
-  const atual = await rawProfile(env, uid);
-  const base = mode === "merge" ? (atual ?? {}) : {};
-  const corpo = mode === "replace" && input && typeof input === "object" && !Array.isArray(input) ? manterOpcionais(atual, input as Record<string, unknown>) : input;
-  const r = applyProfilePatch(base, corpo, { personalizados: await personalizadosDoTreino(env, uid, corpo, atual) });
-  if (!r.ok) throw new HttpError(400, humano ? mensagemPerfil(r.campos) : r.errors.join("; "), humano ? "perfil_invalido" : undefined);
-  const data = { ...completarObjetivo(r.profile), ...extra };
-  const versao = await putProfile(env, uid, data);
-  await syncGymWeekdays(env, uid, (data as { dayGym?: Record<string, string> }).dayGym ?? {});
-  return { data, versao };
+  // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    const esperado = await lerJsonPerfil(env, uid);
+    const atual = perfilDoJson(esperado);
+    const base = mode === "merge" ? (atual ?? {}) : {};
+    const corpo = mode === "replace" && input && typeof input === "object" && !Array.isArray(input) ? manterOpcionais(atual, input as Record<string, unknown>) : input;
+    const r = applyProfilePatch(base, corpo, { personalizados: await personalizadosDoTreino(env, uid, corpo, atual) });
+    if (!r.ok) throw new HttpError(400, humano ? mensagemPerfil(r.campos) : r.errors.join("; "), humano ? "perfil_invalido" : undefined);
+    const data = { ...completarObjetivo(r.profile), ...extra };
+    const lote = await env.DB.batch([
+      ...profileStmts(env, uid, data, Date.now(), esperado),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM profile_history WHERE user_id = ?1 HAVING changes() > 0").bind(uid),
+      ...espelharPerfilSalvo(env, uid),
+    ]);
+    const versao = (lote[2].results as { n: number }[])[0]?.n;
+    if (versao !== undefined) return { data, versao };
+  }
+  throw new HttpError(409, "O perfil mudou em outro aparelho. Tente de novo.", "mudou");
 }
 const cusDo = (t: unknown) => divisoesDe(t).flatMap((d) => (Array.isArray(d.exercicios) ? d.exercicios : []))
   .map((x) => (x as { id?: unknown })?.id).filter(ehIdPersonalizado);

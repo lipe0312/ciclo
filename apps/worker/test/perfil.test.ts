@@ -189,3 +189,49 @@ test("#185 recarregar e editar a duração preserva IA, pedidos, guias e saúde,
   await salvar("ana", "PUT", { ia: { usa: [], testarGratis: false }, iaPedidos: {}, iaGuia: {}, saude: [] });
   assert.deepEqual(await ler("ana"), { ia: { usa: [], principal: null, testarGratis: false }, iaPedidos: {}, iaGuia: {}, saude: [] });
 });
+
+test("#185 PUT sem opcionais e PATCH de guias distintos preservam a gravação concorrente da conta", async () => {
+  const env = makeEnv();
+  const salvar = async (method: string, data: unknown) => {
+    const r = await call(env, method, "/api/profile", { user: "ana", body: { data } });
+    assert.equal(r.status, 200, r.text);
+  };
+  // Entrega o outro PATCH após a leitura da base e antes da gravação desta requisição.
+  const batch = env.DB.batch.bind(env.DB);
+  let concorrente: (() => Promise<void>) | undefined;
+  env.DB.batch = async (stmts: { sql: string }[]) => {
+    if (concorrente && stmts.some(s => s.sql.includes("INTO profile_history"))) {
+      const enviar = concorrente;
+      concorrente = undefined;
+      await enviar();
+    }
+    return batch(stmts);
+  };
+
+  const original = {
+    ia: { usa: [{ provedor: "claude", acesso: ["assinatura"] }], principal: "claude" },
+    iaGuia: { claude_conector: { passos: [0] } },
+    saude: ["red_s"],
+  };
+  concorrente = () => salvar("PATCH", original);
+  await salvar("PUT", { minutes: 45 });
+  assert.deepEqual(profileOf(env, "ana"), { ...original, minutes: 45 }, "PUT que leu conta ainda sem perfil");
+
+  const gemini = { gemini_chave_gratis: { passos: [0, 1] } };
+  const claude = { claude_conector: { passos: [0, 1, 2] } };
+  concorrente = () => salvar("PATCH", { iaGuia: gemini });
+  await salvar("PATCH", { iaGuia: claude });
+  assert.deepEqual(profileOf(env, "ana"), { ...original, minutes: 45, iaGuia: { ...claude, ...gemini } });
+  assert.equal(historyN(env, "ana"), 4, "uma versão para cada pedido confirmado");
+
+  let disputas = 0;
+  const disputar = async () => {
+    await salvar("PATCH", { minutes: 60 + ++disputas });
+    concorrente = disputar;
+  };
+  concorrente = disputar;
+  const conflito = await call(env, "PATCH", "/api/profile", { user: "ana", body: { data: { saude: [] } } });
+  assert.equal(conflito.status, 409, "disputa contínua devolve erro recuperável");
+  assert.deepEqual(profileOf(env, "ana").saude, original.saude);
+  assert.equal(historyN(env, "ana"), 4 + disputas, "o pedido recusado não gera versão");
+});
