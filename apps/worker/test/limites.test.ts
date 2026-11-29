@@ -6,6 +6,10 @@ import { GRATIS, LINHAS_POR_ESCRITA, diaUtc } from "@ciclo/core";
 import { SITEVERIFY } from "../src/limites.ts";
 import { call, makeEnv } from "./fakes.ts";
 import { cadastro, convite, dono, envConta, ip } from "./conta-helpers.ts";
+/** #172 código de recuperação diferente a cada tentativa (o mesmo código repetido cai na espera por código). */
+const ALFA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+let codN = 0;
+const codigoErrado = () => { const n = codN++; return `AAAA-AAAA-${ALFA[(n >> 5) & 31]}${ALFA[n & 31]}`; };
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 1, 2]);
 const H = { "CF-Connecting-IP": "198.51.100.7" };
@@ -36,7 +40,7 @@ test("login: 10 falhas seguidas bloqueiam o IP por 15 min (até o desafio); depo
   const preso = await call(env, "POST", "/auth/login/options", { body: {}, headers: H });
   assert.equal(preso.status, 429); assert.equal(preso.data.code, "bloqueado");
   const ra = Number(preso.headers.get("Retry-After")); assert.ok(ra > 14 * 60 && ra <= 15 * 60, String(ra));
-  assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: "AAAA-AAAA-AA" }, headers: H })).status, 429, "vale para toda tentativa");
+  assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: H })).status, 429, "vale para toda tentativa");
   env.DB.raw.prepare("UPDATE auth_falhas SET ate = 1").run(); // 15 min depois
   assert.equal((await call(env, "POST", "/auth/login/options", { body: {}, headers: H })).status, 200);
 });
@@ -46,9 +50,9 @@ test("limite global (força bruta distribuída): só falhas contam; no teto, sem
   for (let i = 0; i < 20; i++) assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: "lixo" }, headers: ip() })).status, 400);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM auth_rate_limit WHERE key = 'g:recover'").get().n, 0, "requisição inválida não consome o global");
   let last = 0;
-  for (let i = 0; i < 100; i++) last = (await call(env, "POST", "/auth/recover", { body: { codigo: "AAAA-AAAA-AA" }, headers: ip() })).status;
+  for (let i = 0; i < 100; i++) last = (await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: ip() })).status;
   assert.equal(last, 401);
-  const r = await call(env, "POST", "/auth/recover", { body: { codigo: "AAAA-AAAA-AA" }, headers: ip() });
+  const r = await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: ip() });
   assert.equal(r.status, 429); assert.equal(r.data.code, "limite_global"); assert.ok(r.headers.get("Retry-After"));
   for (let i = 0; i < 20; i++) last = (await call(env, "POST", "/auth/register/options", { body: { setup: "errado-errado-errado", nome: "X" }, headers: ip() })).status;
   assert.equal(last, 403);
@@ -67,8 +71,8 @@ test("B1: atacante esgota o global de /auth/recover → o dono com código váli
   const env = envConta({ TURNSTILE_SECRET: "secret-ficticio", TURNSTILE_SITE_KEY: "site-ficticio" });
   const d = await dono(env);
   // um IP por tentativa (cada um com menos de 3 falhas: nenhum pede Turnstile pelo IP)
-  for (let i = 0; i < 100; i++) await call(env, "POST", "/auth/recover", { body: { codigo: "AAAA-AAAA-AA" }, headers: ip() });
-  const semRobo = await call(env, "POST", "/auth/recover", { body: { codigo: "AAAA-AAAA-AA" }, headers: ip() });
+  for (let i = 0; i < 100; i++) await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: ip() });
+  const semRobo = await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: ip() });
   assert.equal(semRobo.status, 403); assert.equal(semRobo.data.code, "turnstile", "no teto, só com Turnstile");
   const dono_ = await call(env, "POST", "/auth/recover", { body: { codigo: d.codigos![0], turnstile: "token-bom" }, headers: ip() });
   assert.equal(dono_.status, 200, JSON.stringify(dono_.data)); assert.ok(dono_.headers.get("set-cookie"));
