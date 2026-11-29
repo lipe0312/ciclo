@@ -16,7 +16,7 @@ const ORIGEM = join(RAIZ, ".claude/agents");
 const DESTINO = join(RAIZ, ".codex/agents");
 const SKILLS_CLAUDE = join(RAIZ, ".claude/skills");
 const SKILLS_CODEX = join(RAIZ, ".agents/skills");
-const SKILLS_DEV = ["next-issue", "next-task-full", "next-wave"];
+const SKILLS_DEV = ["next-issue", "next-task-full", "next-wave", "reuniao"];
 const check = process.argv.includes("--check");
 
 const NOTA_VARIANTE = {

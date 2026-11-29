@@ -26,6 +26,7 @@ Dependências ficam numa linha do corpo: `Depende de: #21, #22`. Uma dependênci
 - `/next-issue`: mapa das ondas (só leitura).
 - `/next-task-full [#N] [--rec]`: um item, do worktree ao merge.
 - `/next-wave`: a onda inteira em paralelo, com subagentes.
+- `/reuniao <fala colada>`: ata local em `docs/reunioes/` + plano de issues; com "aprova", cria as issues e confere a cobertura da fala.
 
 ## Gate (o mesmo para todo PR)
 `npm run check` (typecheck + testes + build do core) + CI verde + revisor `guarda-seguranca` sem bloqueante + `ui-reviewer` quando a issue toca tela.
