@@ -120,8 +120,11 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   // #172 limite global do Google (todas as origens): fechado recusa; no teto, só segue quem começou com Turnstile
   const glob = (await estadoGlobal(env, "google", now)).estado;
   if (glob === "fechado") return voltar(comCodigo("#entrar", "limite"), [LIMPA_COOKIE]);
+  // state inválido só conta no IP (é aleatório: somá-lo no global deixaria 20 IPs pôr o Google em Turnstile para todos).
+  // O global soma só o que passou pelo Google: sub desconhecido e e-mail ≠ convite.
   const falha = async (tela: string, c: CodigoGoogle) => {
-    await anotarFalha(env, fk, now); await anotarFalhaGlobal(env, "google", now); // state inválido, sub desconhecido, e-mail ≠ convite
+    await anotarFalha(env, fk, now);
+    if (c !== "state") await anotarFalhaGlobal(env, "google", now);
     return voltar(comCodigo(tela, c), [LIMPA_COOKIE]);
   };
   const state = url.searchParams.get("state") ?? "";

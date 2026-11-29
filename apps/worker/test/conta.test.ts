@@ -7,6 +7,10 @@ import { AUTH_LIMIT } from "../src/auth-conta.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { CAD, DONO_EMAIL, ORIGEM, SETUP, cadastro, contaPorConvite, convite, cookieDe, dono, entrar, envConta, ip, registrar } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
+/** #172 código de recuperação diferente a cada tentativa (o mesmo código repetido cai na espera por código). */
+const ALFA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+let codN = 0;
+const codigoErrado = () => { const n = codN++; return `AAAA-AAAA-${ALFA[(n >> 5) & 31]}${ALFA[n & 31]}`; };
 
 const as = (env: any, cookie: string, m: string, p: string, body?: unknown) => call(env, m, p, { user: cookie, body });
 
@@ -235,9 +239,9 @@ test("brute force em /auth/*: limite por IP → 429; outro IP segue", async () =
   const env = envConta();
   const h = { "CF-Connecting-IP": "203.0.113.7" };
   let last = 0;
-  for (let i = 0; i <= AUTH_LIMIT.max; i++) last = (await call(env, "POST", "/auth/recover", { body: { codigo: "AAAA-AAAA-AA" }, headers: h })).status;
+  for (let i = 0; i <= AUTH_LIMIT.max; i++) last = (await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: h })).status;
   assert.equal(last, 429);
-  assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: "AAAA-AAAA-AA" }, headers: { "CF-Connecting-IP": "203.0.113.8" } })).status, 401);
+  assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: { "CF-Connecting-IP": "203.0.113.8" } })).status, 401);
   assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM auth_rate_limit").all()).includes("203.0.113"), "IP nunca puro");
   assert.equal((await call(env, "POST", "/auth/login/options", { body: {}, headers: { Origin: "https://outro.exemplo" } })).status, 403, "origem");
 });

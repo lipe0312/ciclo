@@ -73,8 +73,8 @@ export async function anotarFalha(env: Env, key: string, now = Date.now()) {
 export { bloqueioRestante, precisaTurnstile };
 
 // ---- #172 espera por alvo (conta ou convite), na mesma auth_falhas: `ate` = fim da espera, `updated_at` = última falha ----
-/** Chave do alvo: `alvo:` + HMAC (AUTH_PEPPER) do tipo e do id (id da conta ou hash do convite). Nunca e-mail ou código puro. */
-export async function chaveAlvo(env: Env, req: Request, tipo: "conta" | "convite", id: string) {
+/** Chave do alvo: `alvo:` + HMAC (AUTH_PEPPER) do tipo e do id (hash do código de recuperação ou do convite). Nunca e-mail ou código puro. */
+export async function chaveAlvo(env: Env, req: Request, tipo: "codigo" | "convite", id: string) {
   return "alvo:" + (await hmacHex(pepperOf(env, req), `${tipo}:${id}`)).slice(0, 32);
 }
 /** Segundos de espera do alvo agora (0 = livre). */

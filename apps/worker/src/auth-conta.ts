@@ -429,12 +429,12 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     if (!code) throw new HttpError(400, "código no formato XXXX-XXXX-XX");
     const ch = await sha256Hex("rc:" + code);
     const r = await env.DB.prepare("SELECT user_id, used_at FROM recovery_codes WHERE code_hash = ?1").bind(ch).first<{ user_id: string; used_at: number | null }>();
-    // #172 espera por conta (não por IP): um código já usado identifica a conta, então quem insiste nele espera 1 s, 2 s, 4 s…
-    // até 15 min. A chave é HMAC com o pepper; o código inexistente calcula a mesma chave (do hash) e lê a mesma tabela.
-    const alvo = await chaveAlvo(env, req, "conta", r?.user_id ?? ch);
+    // #172 espera por CÓDIGO (não por conta nem IP): quem insiste no mesmo código espera 1 s, 2 s, 4 s… até 15 min, sem travar
+    // os outros códigos da conta. Inexistente e usado fazem o mesmo trabalho (lê e grava a chave) e dão a mesma sequência de status.
+    const alvo = await chaveAlvo(env, req, "codigo", ch);
     await exigirAlvoLivre(env, alvo, now);
     if (!r || r.used_at != null) {
-      if (r) await anotarFalhaAlvo(env, alvo, now);
+      await anotarFalhaAlvo(env, alvo, now);
       throw new HttpError(401, "código inválido ou já usado");
     }
     // Um batch só (transação): o código é queimado e a sessão só nasce se ESTA requisição o queimou.

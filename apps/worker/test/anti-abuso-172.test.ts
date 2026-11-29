@@ -129,21 +129,23 @@ test("espera por convite: e-mail errado com código válido dobra a espera (1, 2
   assert.ok(alvos(env).every((r) => /^alvo:[0-9a-f]{32}$/.test(r.key)));
 });
 
-test("espera por conta: código de recuperação já usado abre espera que vale para qualquer IP; o código certo depois zera e avisa o aparelho novo", async () => {
+test("espera por código de recuperação: o mesmo código repetido espera 1 s, 2 s… em qualquer IP; o código certo entra e avisa o aparelho novo", async () => {
   const env = envConta();
   const d = await dono(env);
   const [c1, c2] = d.codigos!;
   const rec = (codigo: string, h: Record<string, string> = outroIp()) => call(env, "POST", "/auth/recover", { body: { codigo }, headers: h });
   assert.equal((await rec(c1)).status, 200);
+  assert.equal(alvos(env).length, 0, "sucesso não deixa alvo");
   assert.equal((await rec(c1)).status, 401, "já usado");
-  const preso = await rec(c2);
-  assert.equal(preso.status, 429, "a conta está em espera de 1 s, mesmo com código bom e outro IP"); assert.equal(preso.data.code, "limite");
-  assert.equal((await rec("ZZZZ-ZZZZ-ZZ")).status, 401, "código que não existe não tem alvo (nem vira um)");
-  assert.equal(alvos(env).length, 1);
-  envelhecer(env, 2000);
+  const preso = await rec(c1);
+  assert.equal(preso.status, 429, "o mesmo código, de outro IP, espera 1 s"); assert.equal(preso.data.code, "limite");
+  envelhecer(env, 1000);
+  assert.equal((await rec(c1)).status, 401);
+  assert.equal(alvos(env)[0].ate - alvos(env)[0].updated_at, 2000, "a espera dobrou");
   const ok = await rec(c2, { ...outroIp(), "User-Agent": IPHONE });
-  assert.equal(ok.status, 200);
-  assert.equal(alvos(env).length, 0, "sucesso zera");
+  assert.equal(ok.status, 200, "outro código da conta não herda a espera");
+  const chaves = JSON.stringify(env.DB.raw.prepare("SELECT * FROM auth_falhas").all());
+  assert.ok(!chaves.includes(c1) && !chaves.includes(c1.replace(/-/g, "")), "a chave é HMAC, nunca o código");
   const dev = (await call(env, "GET", "/api/account/devices", { headers: { Cookie: d.cookie } })).data.sessions;
   const aviso = dev.find((s: any) => s.aviso);
   assert.ok(aviso, "Novo acesso em {aparelho} depois do código de recuperação"); assert.equal(aviso.via, "recuperacao"); assert.equal(aviso.aparelho, "iPhone · Safari");
@@ -162,7 +164,7 @@ async function voltaG(env: any, g: ReturnType<typeof googleFalso>, ini: Awaited<
   return { loc: r.headers.get("location") ?? "", cookie: sessao };
 }
 
-test("Google com mil IPs no callback: o global (100/h) dispara; o link sem Turnstile para, o POST com Turnstile segue; 10× fecha; passkey intacto", async () => {
+test("Google com muitos IPs no callback: 100 sub desconhecidos disparam o global; o link sem Turnstile para, o POST com Turnstile segue; 10× fecha; passkey intacto", async () => {
   turnstileFalso();
   const g = googleFalso(); restaurar.push(() => g.restaurar());
   const env = envConta({ ...G, ...TS });
@@ -173,12 +175,14 @@ test("Google com mil IPs no callback: o global (100/h) dispara; o link sem Turns
   const ana = await voltaG(env, g, criar, { sub: "g-ana-172", email: inv.email });
   assert.equal(ana.loc, "/#hoje"); assert.ok(ana.cookie);
   const antes = await inicioG(env, { intencao: "entrar" }); // começou sem Turnstile, antes do ataque
-  for (let i = 0; i < 1000; i++) {
-    const r = await call(env, "GET", `/auth/google/callback?code=x&state=${i.toString(16).padStart(32, "0")}`, { headers: outroIp() });
-    assert.equal(r.headers.get("location"), "/#entrar?google=state");
+  // o atacante passa pelo Google de verdade com contas que o Ciclo não conhece, um IP por volta: só isso soma no global
+  for (let i = 0; i < AUTH_GLOBAL.google.max; i++) {
+    const ini = await inicioG(env, { intencao: "entrar" });
+    assert.equal(ini.status, 200, `volta ${i}`);
+    assert.equal((await voltaG(env, g, ini, { sub: `g-robo-${i}`, email: `robo${i}@exemplo.com` })).loc, "/#entrar?google=desconhecido");
   }
-  const cheio = await call(env, "GET", `/auth/google/callback?code=x&state=${"a".repeat(32)}`, { headers: outroIp() });
-  assert.equal(cheio.headers.get("location"), "/#entrar?google=limite", "1000 falhas = 10× o teto: o callback fecha");
+  const cheio = await inicioG(env, { intencao: "entrar" });
+  assert.equal(cheio.status, 403, "no teto, o POST sem Turnstile para"); assert.equal(cheio.data.code, "turnstile");
   globalEm(env, "google", AUTH_GLOBAL.google.max); // de volta ao teto (só Turnstile), para ver os dois estados
   const link = await call(env, "GET", "/auth/google/inicio?intencao=entrar", { headers: outroIp() });
   assert.equal(link.headers.get("location"), "/#entrar?google=limite", "o link não carrega Turnstile");
@@ -210,4 +214,38 @@ test("Google: sub desconhecido dá a mesma resposta tenha ou não conta com o e-
     locs.push((await voltaG(env, g, ini, { sub: "g-estranho-" + email, email })).loc);
   }
   assert.deepEqual(locs, ["/#entrar?google=desconhecido", "/#entrar?google=desconhecido"]);
+});
+
+test("revisão: state inválido de muitos IPs não soma no global do Google (só sub desconhecido e e-mail ≠ convite somam)", async () => {
+  const g = googleFalso(); restaurar.push(() => g.restaurar());
+  const env = envConta(G);
+  for (let i = 0; i < AUTH_GLOBAL.google.max * AUTH_GLOBAL_TURNSTILE_X + 5; i++)
+    assert.equal((await call(env, "GET", `/auth/google/callback?code=x&state=${i.toString(16).padStart(32, "0")}`, { headers: outroIp() })).headers.get("location"), "/#entrar?google=state");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM auth_rate_limit WHERE key = 'g:google'").get().n, 0, "state não conta no global");
+  const link = await call(env, "GET", "/auth/google/inicio?intencao=entrar", { headers: outroIp() });
+  assert.match(link.headers.get("location") ?? "", /^https:\/\/accounts\.google\.com\//, "o Google segue livre para todos");
+  const ini = await inicioG(env, { intencao: "entrar" });
+  assert.equal((await voltaG(env, g, ini, { sub: "g-ninguem-rev", email: "ninguem@exemplo.com" })).loc, "/#entrar?google=desconhecido");
+  assert.equal(env.DB.raw.prepare("SELECT count FROM auth_rate_limit WHERE key = 'g:google'").get().count, 1, "sub desconhecido conta");
+});
+
+test("revisão: código de recuperação usado repetido não trava os outros códigos da conta (espera por código, não por conta)", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const [c1, c2] = d.codigos!;
+  const rec = (codigo: string) => call(env, "POST", "/auth/recover", { body: { codigo }, headers: outroIp() });
+  assert.equal((await rec(c1)).status, 200);
+  for (let i = 0; i < 3; i++) await rec(c1);
+  assert.equal((await rec(c2)).status, 200, "o código válido da vítima entra na hora");
+});
+
+test("revisão: código inexistente e código usado dão a mesma sequência de status", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const rec = (codigo: string) => call(env, "POST", "/auth/recover", { body: { codigo }, headers: outroIp() });
+  assert.equal((await rec(d.codigos![0])).status, 200);
+  const seq = async (codigo: string) => { const s: number[] = []; for (let i = 0; i < 3; i++) s.push((await rec(codigo)).status); return s; };
+  const usado = await seq(d.codigos![0]), inexistente = await seq("ZZZZ-ZZZZ-ZZ");
+  assert.deepEqual(inexistente, usado);
+  assert.deepEqual(usado, [401, 429, 429]);
 });
