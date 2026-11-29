@@ -35,18 +35,15 @@ export const valorDeDev = (v: string): boolean => {
   return t.startsWith(DEV_PREFIXO) || DEV_ANTIGOS.has(t) || /^[123]x0{20,}[A-Za-z]{2}$/.test(t);
 };
 const SEGREDOS_DE_VALOR = ["AUTH_PEPPER", "OWNER_SETUP_CODE", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", "VAPID_PRIVATE_KEY"] as const;
-/** Bytes de uma chave em base64 (padrão ou url-safe); 0 se não for base64. */
-const bytesB64 = (v: string): number => {
-  const t = v.trim().replace(/=+$/, "");
-  return /^[A-Za-z0-9+/_-]+$/.test(t) && t.length % 4 !== 1 ? Math.floor((t.length * 3) / 4) : 0;
-};
-/** Nomes (nunca valores) dos secrets com valor de dev ou, na KEK, com menos de 32 bytes. Secret ausente ou vazio não conta aqui. */
+/** Mesma regra do `lerKeks` (core/chaves.ts): base64 PADRÃO (atob) com exatamente 32 bytes; qualquer outra coisa é KEK inválida. */
+const kekValida = (v: string): boolean => { try { return atob(v.trim()).length === 32; } catch { return false; } };
+/** Nomes (nunca valores) dos secrets com valor de dev ou, na KEK, diferente de 32 bytes em base64 padrão. Secret ausente ou vazio não conta aqui. */
 export function segredosInseguros(env: object): string[] {
   const e = env as Record<string, unknown>, ruins: string[] = [];
   for (const k of SEGREDOS_DE_VALOR) { const v = e[k]; if (typeof v === "string" && v.trim() && valorDeDev(v)) ruins.push(k); }
   for (const k of Object.keys(e).sort()) {
     const v = e[k];
-    if (/^KEK_V[1-9]$/.test(k) && typeof v === "string" && v.trim() && (valorDeDev(v) || bytesB64(v) < 32)) ruins.push(k);
+    if (/^KEK_V[1-9]$/.test(k) && typeof v === "string" && v.trim() && (valorDeDev(v) || !kekValida(v))) ruins.push(k);
   }
   return ruins;
 }

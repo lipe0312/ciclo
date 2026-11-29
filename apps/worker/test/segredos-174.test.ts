@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { call, makeEnv } from "./fakes.ts";
 import { DONO_EMAIL, SETUP, CAD, dono, envConta, ip, registrar } from "./conta-helpers.ts";
 import { segredosFaltando, segredosInseguros, valorDeDev } from "../src/ambiente.ts";
-import { secretAvisos, secretProblems } from "../../../scripts/predeploy.mjs";
+import { readWrangler, secretAvisos, secretProblems, stagingProblems, staticProblems } from "../../../scripts/predeploy.mjs";
 import { CODIGO_TAMANHO, gerarSegredos, gerarValor, lerArgs } from "../../../scripts/segredos-gerar.mjs";
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
@@ -74,6 +74,8 @@ test("valorDeDev e segredosInseguros: só NOMES; ausente ou vazio não conta; KE
   assert.deepEqual(segredosInseguros({ KEK_V1: "", AUTH_PEPPER: "" }), []);
   assert.deepEqual(segredosInseguros({ AUTH_PEPPER: "dev-nao-usar-x", KEK_V1: KEK_CURTA }), ["AUTH_PEPPER", "KEK_V1"]);
   assert.deepEqual(segredosInseguros({ KEK_V2: "curta" }), ["KEK_V2"]);
+  assert.deepEqual(segredosInseguros({ KEK_V1: Buffer.alloc(48, 7).toString("base64") }), ["KEK_V1"], "mais de 32 bytes também é recusada (como o lerKeks)");
+  assert.deepEqual(segredosInseguros({ KEK_V1: Buffer.alloc(32, 7).toString("base64url").replace(/[A-Za-z0-9]/g, "-") }), ["KEK_V1"], "base64url não vale (atob não lê)");
   assert.deepEqual(segredosInseguros({ OWNER_SETUP_CODE: "troque-por-um-codigo-local", TURNSTILE_SECRET: "1x0000000000000000000000000000000AA" }), ["OWNER_SETUP_CODE", "TURNSTILE_SECRET"]);
 });
 
@@ -296,4 +298,13 @@ test("segredos-gerar (processo de verdade, npx falso no PATH): o valor só apare
     // nenhum arquivo novo no repositório de trabalho além dos do próprio teste
     assert.deepEqual(readdirSync(dir).sort(), ["args.log", "bin", "stdin.log"]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("KEK em vars do wrangler.jsonc (vai para o git) é erro e nunca conta como secret cumprido; Google secret também", () => {
+  const cfg = readWrangler();
+  for (const k of ["KEK_V1", "KEK_V9", "GOOGLE_CLIENT_SECRET"]) {
+    assert.ok(staticProblems({ ...cfg, vars: { ...cfg.vars, [k]: "x" } }, []).some((x: string) => x.includes(`"${k}"`)), k);
+    const st = { ...cfg, env: { ...cfg.env, staging: { ...cfg.env.staging, vars: { ...cfg.env.staging.vars, [k]: "x" } } } };
+    assert.ok(stagingProblems(st).some((x: string) => x.includes(`"${k}"`)), `staging ${k}`);
+  }
 });

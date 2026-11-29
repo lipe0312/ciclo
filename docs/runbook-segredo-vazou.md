@@ -4,6 +4,8 @@ Para quando um segredo apareceu onde não devia (print, log, chat, repositório,
 
 Comandos rodam na raiz do repositório. Em **staging** acrescente `--env staging` aos `wrangler` (o script de geração já recebe `--env staging|production`). Depois de qualquer troca: `node scripts/predeploy.mjs` (produção) ou `npm run staging` (staging) e `npx wrangler tail --cwd apps/worker` por alguns minutos.
 
+**Falha fechada:** em staging e produção o Worker responde 503 `config` (login e chaves) com valor de mentira (`dev-nao-usar-…`), com `KEK_V1` que não tenha exatamente 32 bytes em base64 padrão e também com as chaves de **teste** do Turnstile (`1x000…`, `2x000…`, `3x000…`); no local segue. O log diz só o NOME do secret.
+
 **Limite honesto:** o wrangler não lê o valor de um secret, então ninguém (nem a máquina) confere se staging e produção diferem. A garantia é gerar **sempre** com `scripts/segredos-gerar.mjs`, um ambiente por vez.
 
 ## Quem avisar
