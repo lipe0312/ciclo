@@ -13,3 +13,5 @@ apps/worker/worker-configuration.d.ts
 .DS_Store
 dist/
 apps/worker/wrangler.deploy.jsonc
+# #169 espelho da conta do dono (export sanitizado): nunca no git
+.espelho/

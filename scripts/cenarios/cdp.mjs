@@ -45,6 +45,15 @@ export async function abrirChrome({ usuario, largura = 390, altura = 844 } = {})
   return {
     consola, ev, esperar, send,
     abrir: async (url) => { await send("Page.navigate", { url }); await sleep(300); },
+    /** #181 Partida a frio do Chrome: navega a about:blank e à origem (um JSON leve) até carregar, antes do passo 1. Zera o console. */
+    aquecer: async (origem) => {
+      await send("Page.navigate", { url: "about:blank" }); await esperar("document.readyState === 'complete'", 5000);
+      const nav = await send("Page.navigate", { url: `${origem}/api/health` });
+      if (nav.result?.errorText) throw new Error(`aquecer: ${nav.result.errorText}`);
+      if (!(await esperar("document.readyState === 'complete' && document.body?.innerText.includes('ok')", 15000))) throw new Error("aquecer: a origem não respondeu ao Chrome");
+      await send("Page.navigate", { url: "about:blank" }); await esperar("document.readyState === 'complete'", 5000);
+      consola.length = 0;
+    },
     recarregar: async () => { await send("Page.reload", {}); await sleep(300); },
     /** Texto visível do app. */
     texto: () => ev("document.querySelector('#app')?.innerText ?? ''"),

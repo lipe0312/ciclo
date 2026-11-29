@@ -16,6 +16,7 @@ import { podeEscrever, wwwAuthenticate } from "@ciclo/core";
 import { handleDevCenario } from "./dev-cenario.ts";
 import { subirVersaoDepois } from "./versao.ts";
 import { rodarRotinas } from "./cerebro-chat.ts";
+import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "POST /api/account/consent", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
@@ -92,6 +93,8 @@ export default {
       if (a.trava) return json({ error: "confirme que é você com o Face ID", code: "faceid" }, 401);
       // #62: versão nova dos termos/privacidade → aceite antes de usar (dá para ler a conta, exportar, apagar e aceitar)
       if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`)) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
+      // #169 espelho da conta do dono: a rota só é registrada no staging (fora dele cai no 404 do roteador, como inexistente)
+      if (url.pathname === ESPELHO_PATH && espelhoLigado(env)) return handleEspelho(req, env, a.user);
       const res = await handleApi(req, env, a.user, ctx);
       // sessão renovada no uso (30 dias a partir de agora, até o teto de 180); a rota pode ter limpado o cookie (sair) e isso vence
       if (a.setCookie && !res.headers.has("Set-Cookie")) res.headers.append("Set-Cookie", a.setCookie);

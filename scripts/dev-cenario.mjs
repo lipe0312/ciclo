@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CENARIOS, PORTA_CTRL, ROOT, comandos, garantirLocal, lerArgs, textoLista, urlAbertura } from "./cenarios/index.mjs";
 import { hojeSP, limparTudo, somarDias } from "./cenarios/lib.mjs";
+import { esperarEstavel, esperarPrimeiroBuild, usarWatch } from "./cenarios/estavel.mjs";
 
 const WORKER = join(ROOT, "apps/worker");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,13 +72,23 @@ async function main() {
   const mig = wrangler(cmd.migrar);
   if (await new Promise((r) => mig.on("exit", r))) { console.error("✖ migrations falharam"); process.exit(1); }
 
-  const kids = [spawn("npm", ["run", "watch", "-w", "@ciclo/web"], { cwd: ROOT, stdio: "inherit" }), wrangler(cmd.dev)];
+  // #181 sem corrida: no CI o dist já está construído (npm run build) e fica quieto; local, o watch faz o 1º build ANTES de o wrangler
+  // subir (o wrangler recarrega o Worker a cada mudança do dist, e isso derrubava o semeio com "503 worker restarted mid-request")
+  const kids = [];
+  if (usarWatch()) {
+    const watch = spawn("npm", ["run", "watch", "-w", "@ciclo/web"], { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] });
+    watch.stdout.on("data", (d) => process.stdout.write(d));
+    kids.push(watch);
+    if (!(await esperarPrimeiroBuild(watch.stdout))) console.log("⚠ o 1º build do watch não terminou em 2 min; seguindo mesmo assim");
+  }
+  kids.push(wrangler(cmd.dev));
   let ctrl;
   const parar = () => { ctrl?.close(); for (const k of kids) k.kill("SIGTERM"); process.exit(0); };
   process.on("SIGINT", parar); process.on("SIGTERM", parar);
   for (const k of kids) k.on("exit", (c) => { if (c) parar(); });
   for (let i = 0; i < 120 && !(await viva(base)); i++) await sleep(500);
   if (!(await viva(base))) { console.error("✖ o servidor não subiu"); parar(); }
+  if (!(await esperarEstavel(() => viva(base)))) console.log("⚠ o Worker não ficou estável em 30 s; semeando mesmo assim");
 
   const ctx = () => ctxReal(cmd, base, cen.slug);
   if (!o.comLogin) {

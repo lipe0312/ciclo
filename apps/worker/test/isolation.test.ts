@@ -255,6 +255,9 @@ async function matriz(env: any, ana: string, bia: string) {
     ["PUT /api/chat/rotinas/:rotina", () => a("PUT", "/api/chat/rotinas/comida", { ligada: false, hora: 7, provedor: "gemini" })],
     ["PATCH /api/exercicios-personalizados/:id", () => a("PATCH", `/api/exercicios-personalizados/${B.cus}`, { nome: "hackeado" }), 404],
     ["DELETE /api/exercicios-personalizados/:id", () => a("DELETE", `/api/exercicios-personalizados/${B.cus}`), 404],
+    // #169 espelho: só existe no staging (fora dele, 404); lá a A não é dona → 403 antes de ler o corpo ou apagar qualquer coisa
+    ["POST /api/dev/espelho", () => a("POST", "/api/dev/espelho", { formato: "ciclo-export-1", set_log: [] }), env.ENVIRONMENT === "staging" ? 403 : 404],
+    ["DELETE /api/dev/espelho", () => a("DELETE", "/api/dev/espelho"), env.ENVIRONMENT === "staging" ? 403 : 404],
   ];
   const tools: [string, Record<string, unknown>, boolean?][] = [
     ["ciclo_estado", { date: D }], ["ciclo_contexto", { pedido: "revisao", date: D }], ["ciclo_catalogo", { muscle: "ombro", gymId: "acad1" }], ["ciclo_planejar_dia", { date: D, daysLeft: 2 }],
@@ -282,7 +285,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["ciclo_salvar_treino_do_dia", { date: D, itens: [{ id: B.cus, sets: 2, nm: "x", muscle: "ombro" }], motivo: "t" }],
     ["ciclo_exame_pendente", {}], ["ciclo_exame_concluir", { id: B.exam, resumo: { marcadores: [{ nome: "TSH", valor: 1, status: "dentro" }] } }, true],
   ];
-  assert.deepEqual([...new Set(cases.map((c) => c[0].replace(/ \(.*\)$/, "")))].concat("DELETE /api/account", "POST /api/account/logout-all").sort(), routeSignatures().sort(), "toda rota precisa de caso de isolamento");
+  assert.deepEqual([...new Set(cases.filter((c) => !c[0].includes(" /api/dev/")).map((c) => c[0].replace(/ \(.*\)$/, "")))].concat("DELETE /api/account", "POST /api/account/logout-all").sort(), routeSignatures().sort(), "toda rota precisa de caso de isolamento");
   assert.deepEqual([...new Set(tools.map((t) => t[0]))].sort(), [...toolNames].sort(), "toda ferramenta MCP precisa de caso");
 
   for (const [sig, run, status] of cases) {
@@ -336,5 +339,16 @@ test("#54 duas contas criadas por convite (passkey + cookie) não veem nem alter
   const d = await dono(env);
   const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia", "RS256");
+  await matriz(env, ana.cookie, bia.cookie);
+});
+
+// #169 a mesma matriz no staging (onde a rota do espelho existe): contas por convite, nenhuma dona → 403 no espelho, nada da B muda
+test("#169 matriz no staging (ENVIRONMENT=staging): a rota do espelho entra e a A não-dona recebe 403", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`));
+  t.mock.method(globalThis, "fetch", async () => new Response("[]", { status: 200 }));
+  const env = envConta({ ENVIRONMENT: "staging", AUTH_PEPPER: "p".repeat(32) });
+  const d = await dono(env);
+  const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
   await matriz(env, ana.cookie, bia.cookie);
 });

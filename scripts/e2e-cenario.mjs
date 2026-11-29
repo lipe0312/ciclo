@@ -5,6 +5,7 @@
 import { CENARIOS, urlAbertura } from "./cenarios/index.mjs";
 import { abrirChrome, sleep } from "./cenarios/cdp.mjs";
 import { subirCenarioFilho } from "./cenarios/processo.mjs";
+import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
 const ROTEIROS = { "primeiro-acesso": primeiroAcesso, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado };
@@ -20,9 +21,9 @@ const CTRL = Number(process.env.CENARIO_CTRL_PORTA) || Number(new URL(BASE).port
 let n = 0;
 async function passo(titulo, fn, c) {
   n++;
-  try { await fn(); } catch (e) { console.log(`✖ ${n}. ${titulo}\n    ${e.message}`); throw e; }
+  try { await fn(); } catch (e) { console.log(`✖ ${n}. ${titulo}\n    ${e.message}`); e.impresso = true; throw e; }
   const erros = c.consola; // #71: nenhum erro de console é tolerado
-  if (erros.length) { const m = `console com erro/aviso: ${erros[0].texto.slice(0, 200)}`; console.log(`✖ ${n}. ${titulo}\n    ${m}`); throw new Error(m); }
+  if (erros.length) { const m = `console com erro/aviso: ${erros[0].texto.slice(0, 200)}`; console.log(`✖ ${n}. ${titulo}\n    ${m}`); throw Object.assign(new Error(m), { impresso: true }); }
   c.consola.length = 0;
   console.log(`✔ ${n}. ${titulo}`);
 }
@@ -58,7 +59,8 @@ const abrirNoCenario = async (c, tela) => { // #77 até 3 tentativas: a primeira
     // o `vite build --watch` do cenário (sem emptyOutDir) reconstrói o dist no lugar; "/" pode dar 404 (chrome-error) por alguns segundos
     for (let i = 0; i < 100 && (await fetch(`${BASE}/`).then((r) => r.status, () => 0)) !== 200; i++) await sleep(200);
     const nav = await c.send("Page.navigate", { url: urlAbertura(CENARIO, tela, new URL(BASE).port) }); await sleep(300);
-    if (await c.esperar(`location.hash === '#${tela}' && document.querySelector('.pp, .view.on')`)) return;
+    // #181 espera o CONTEÚDO da tela (`.view.on > *`), não só a casca: com o Chrome frio o chunk da tela chega depois do hash
+    if (await c.esperar(`location.hash === '#${tela}' && document.querySelector('.pp, .view.on > *')`)) return;
     if (nav.result?.errorText) { const u = urlAbertura(CENARIO, tela, new URL(BASE).port); const r = await fetch(u, { redirect: "manual" }).catch((e) => ({ status: e.message })); console.log(`  (tentativa ${t + 1}: ${nav.result.errorText} · fetch ${r.status} ${(await r.text?.().catch(() => ""))?.slice(0, 120)})`); }
   }
 };
@@ -578,11 +580,19 @@ async function chat(c) {
   }, c);
 }
 
-const parar = await subir();
-const chrome = await abrirChrome({ usuario: CENARIOS[CENARIO].slug });
+// #181 uma tentativa = cenário novo + Chrome novo (aquecido). No CI, UMA repetição por roteiro com o motivo na annotation do run.
+async function tentativa() {
+  n = 0;
+  const parar = await subir();
+  let chrome;
+  try {
+    chrome = await abrirChrome({ usuario: CENARIOS[CENARIO].slug });
+    await chrome.aquecer(BASE);
+    await ROTEIROS[nome](chrome);
+  } finally { await chrome?.fechar(); await parar(); }
+}
 let falhou = false;
-try { await ROTEIROS[nome](chrome); }
-catch { falhou = true; }
-finally { await chrome.fechar(); await parar(); }
+try { await umaVezMais(tentativa, { ativo: emCI(), nome }); }
+catch (e) { falhou = true; if (!e?.impresso) console.log(`✖ ${e?.message ?? e}`); } // falha fora dos passos (subida do cenário, Chrome)
 console.log(falhou ? `\n✖ ${nome}: falhou no passo ${n}` : `\n✔ ${nome}: ${n} passos ok`);
 process.exit(falhou ? 1 : 0);
