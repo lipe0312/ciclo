@@ -19,7 +19,6 @@ import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
 import Treino, { ResumoLento } from "./screens/treino/index.tsx";
 import Conta from "./screens/conta/index.tsx";
-import Mais from "./screens/mais/index.tsx";
 import Entrar from "./screens/entrar/index.tsx";
 import Legal from "./screens/legal/index.tsx";
 
@@ -35,7 +34,9 @@ const Perfil = telaLenta<P>(() => import("./screens/perfil/index.tsx"));
 const Vida = telaLenta<P>(() => import("./screens/vida/index.tsx"));
 const PrimeirosPassos = telaLenta<P>(() => import("./screens/primeiros-passos/index.tsx"));
 const Evolucao = telaLenta<P>(() => import("./screens/evolucao/index.tsx")); // #147
-const LENTAS = [ResumoLento, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao];
+const Mais = telaLenta<P>(() => import("./screens/mais/index.tsx")); // #171 com o Sobre (versão no ar), fora do JS inicial
+const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
+const LENTAS = [ResumoLento, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao];
 
 const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
   hoje: Hoje, treino: Treino, diario: Diario, comida: Comida, chat: Chat, corpo: Corpo, academias: Academias,
@@ -88,11 +89,11 @@ export function App() {
     else hideFaixa("treino-desatualizado");
   }, [stale]);
   const comVoltar = !pendente && !(RAIZ.has(screen) && route.parts.length === 0) && screen !== "hoje";
-  const telaCheia = ["entrar", "convite", "termos", "privacidade"].includes(route.screen);
+  const telaCheia = ["entrar", "convite", "termos", "privacidade", "seguranca"].includes(route.screen);
   useGestosVoltar(route2Of(route, screen), !pendente && !telaCheia);
   // #54/#62: #entrar, #convite/<código>, #termos e #privacidade são tela cheia, sem navegação (abrem sem sessão).
   if (route.screen === "entrar" || route.screen === "convite") return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Entrar route={route} /></div></main><Toast /></div>;
-  if (route.screen === "termos" || route.screen === "privacidade") return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Legal route={route} /></div></main><Toast /></div>;
+  if (route.screen === "termos" || route.screen === "privacidade" || route.screen === "seguranca") return <div class="app focus entrar-app"><main class="main"><div class="wrap">{route.screen === "seguranca" ? <Seguranca route={route} /> : <Legal route={route} />}</div></main><Toast /></div>;
   const Tela = SCREENS[screen];
   const route2 = route2Of(route, screen);
   // #77 Semana é aba do Treino: a barra marca Treino
@@ -104,6 +105,7 @@ export function App() {
       {PRINCIPAL.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
       <p class="side-sep kicker">Mais</p>
       {MAIS.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
+      <a href="#mais" aria-current={cur("mais")}><Icon id="info" />Sobre</a>
       <div class="foot">{SERVER ? "Dados no seu Cloudflare (D1/R2)." : "Demonstração: dados fictícios, salvos só neste navegador."}</div>
     </nav>
     <main class="main">

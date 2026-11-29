@@ -39,9 +39,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   return data as T;
 }
 
-/** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos e privacidade abrem sem sessão. */
+/** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem sessão. */
 export function paraEntrar(modo?: "faceid" | "aceite") {
-  if (/^#(entrar|convite|privacidade|termos)\b/.test(location.hash)) return;
+  if (/^#(entrar|convite|privacidade|termos|seguranca)\b/.test(location.hash)) return;
   const volta = location.hash && location.hash !== "#" ? location.hash : "#hoje";
   location.hash = "#entrar?" + (modo ? `modo=${modo}&` : "") + "volta=" + encodeURIComponent(volta);
 }
