@@ -15,6 +15,12 @@ export const TURNSTILE_DEPOIS = 3;
 export const AUTH_GLOBAL = {
   recover: { max: 100, windowMs: 3_600_000 },
   setup: { max: 20, windowMs: 3_600_000 },
+  /** #172 Convite (prévia, criar com passkey e criar com Google): falha = código inexistente, usado ou vencido, ou e-mail ≠ convite.
+   *  50/h: um convidado de verdade erra poucas vezes; com 50 contas no piloto, 50 falhas numa hora já é ataque, não engano. */
+  convite: { max: 50, windowMs: 3_600_000 },
+  /** #172 Google (callback): falha = `state` inválido, `sub` desconhecido ou e-mail ≠ convite. 100/h: o retorno do Google
+   *  falha mais por acaso (aba velha, outra conta do Google) que o convite, então o teto é o dobro. O passkey não entra aqui. */
+  google: { max: 100, windowMs: 3_600_000 },
 } as const satisfies Record<string, Janela>;
 export const AUTH_GLOBAL_TURNSTILE_X = 10;
 /** Decisão do limite global com as falhas já contadas na janela: livre, só com Turnstile, ou fechado. */
@@ -72,6 +78,25 @@ export function registrarFalha(f: Falhas | null, now: number): Falhas {
   return n >= AUTH_BLOQUEIO.falhas ? { falhas: 0, ate: now + AUTH_BLOQUEIO.ms, em: now } : { falhas: n, ate: null, em: now };
 }
 export const precisaTurnstile = (f: Falhas | null, now: number) => falhasVigentes(f, now) >= TURNSTILE_DEPOIS;
+
+// ---- #172 espera por ALVO (conta ou convite), não por IP: mil IPs contra o mesmo alvo dividem a mesma espera ----
+/** Espera que dobra (1 s, 2 s, 4 s…) até 15 min. Sem bloqueio fixo: um bloqueio longo por alvo vira arma para trancar a
+ *  vítima (OWASP); com teto de 15 min e zerando no sucesso ou após 15 min sem falha, quem é dono do alvo sempre volta. */
+export const ESPERA_ALVO = { baseMs: 1000, maxMs: 15 * 60_000, decaiMs: 15 * 60_000 } as const;
+/** Tamanho da espera depois da n-ésima falha seguida (0 falhas = sem espera). */
+export function esperaAlvoMs(falhas: number): number {
+  if (falhas < 1) return 0;
+  return falhas > 20 ? ESPERA_ALVO.maxMs : Math.min(ESPERA_ALVO.baseMs * 2 ** (falhas - 1), ESPERA_ALVO.maxMs);
+}
+/** Falhas do alvo que ainda contam: zeram depois de 15 min sem falha. */
+export const falhasAlvoVigentes = (falhas: number, ultimaEm: number | null, agora: number) =>
+  ultimaEm == null || agora - ultimaEm >= ESPERA_ALVO.decaiMs ? 0 : falhas;
+/** Milissegundos de espera restantes para o alvo (0 = livre), contados a partir da última falha. */
+export function esperaPorAlvo(falhas: number, ultimaEm: number | null, agora: number): number {
+  const n = falhasAlvoVigentes(falhas, ultimaEm, Math.max(agora, ultimaEm ?? agora));
+  if (!n || ultimaEm == null) return 0;
+  return Math.max(0, ultimaEm + esperaAlvoMs(n) - Math.max(agora, ultimaEm));
+}
 
 // ---- mídia: tamanho, tipo real e cota da conta ----
 /** Arquivo: o limite do servidor (20 MB) fica abaixo do teto de 25 MB do plano. */

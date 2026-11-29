@@ -16,12 +16,14 @@ export const readWrangler = (text = readFileSync(WRANGLER_PADRAO, "utf8")) => JS
 const MIG_RE = /^(\d{4})_[a-z0-9_]+\.sql$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PLACEHOLDER_RE = /^0{8}-/;
+/** #174 KEK_V1..KEK_V9 são secret: em `vars` (git) nunca contam como cumpridas. */
+const KEKS = Array.from({ length: 9 }, (_, i) => `KEK_V${i + 1}`);
 
 /** Problemas que valem para qualquer checkout (testados no `npm test`). */
 export function staticProblems(cfg, migrations) {
   const p = [];
   const vars = cfg.vars ?? {};
-  for (const k of ["DEV_NO_AUTH", "CENARIO_NOME", "CENARIO_CTRL", "MCP_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "DEV_TUNNEL", "TURNSTILE_SECRET"]) if (k in vars) p.push(`wrangler.jsonc: "${k}" não pode estar em vars (dev ou segredo; use wrangler secret put)`);
+  for (const k of ["DEV_NO_AUTH", "CENARIO_NOME", "CENARIO_CTRL", "MCP_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "DEV_TUNNEL", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", ...KEKS]) if (k in vars) p.push(`wrangler.jsonc: "${k}" não pode estar em vars (dev ou segredo; use wrangler secret put)`);
   try { const o = new URL(vars.PUBLIC_ORIGIN ?? ""); if (o.protocol !== "https:" || o.pathname !== "/" || o.hostname === "localhost") throw 0; } catch { p.push('wrangler.jsonc: vars.PUBLIC_ORIGIN precisa ser a origem https de produção (ex.: "https://ciclo.<conta>.workers.dev"); é a origem do passkey'); }
   if (cfg.workers_dev !== true) p.push("wrangler.jsonc: workers_dev precisa ser true (o app mora em *.workers.dev)");
   if (cfg.preview_urls !== false) p.push("wrangler.jsonc: preview_urls precisa ser false (URL de preview ficaria fora da origem do passkey)");
@@ -60,21 +62,46 @@ export function stagingProblems(cfg) {
   if (!sr2) p.push("env.staging: binding MEDIA ausente (bindings não são herdados)");
   else if (!/-staging$/.test(sr2.bucket_name ?? "") || sr2.bucket_name === prod.r2?.bucket_name) p.push("env.staging: R2 precisa ser próprio (*-staging), nunca o da produção");
   if (st.vars?.ENVIRONMENT !== "staging") p.push('env.staging: vars.ENVIRONMENT precisa ser "staging" (faixa AMBIENTE DE TESTES)');
-  for (const k of ["DEV_NO_AUTH", "DEV_TUNNEL", "MCP_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "TURNSTILE_SECRET", "PUBLIC_ORIGIN"]) if (k in (st.vars ?? {})) p.push(`env.staging: "${k}" não pode estar em vars`);
+  for (const k of ["DEV_NO_AUTH", "DEV_TUNNEL", "MCP_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", ...KEKS, "PUBLIC_ORIGIN"]) if (k in (st.vars ?? {})) p.push(`env.staging: "${k}" não pode estar em vars`);
   // #164: staging e produção dividem a cota grátis; no staging, no máximo 1 disparo por hora (minuto fixo, ex.: "0 * * * *")
   for (const c of st.triggers?.crons ?? []) if (!/^\d{1,2}$/.test(String(c).trim().split(/\s+/)[0] ?? "")) p.push(`env.staging: cron "${c}" dispara mais de 1 vez por hora (use "0 * * * *" ou desligue)`);
   if (st.preview_urls !== false) p.push("env.staging: preview_urls precisa ser false");
   return p;
 }
 
-/** #56: secrets de produção (nomes de `wrangler secret list` + vars). AUTH_PEPPER é obrigatório (sem ele o login falha
- *  fechado em produção) e o Turnstile precisa das duas chaves ou de nenhuma. */
-export function secretProblems(names, vars = {}) {
+/** #56 + #174: secrets do ambiente (nomes de `wrangler secret list` [--env staging] + vars). `ambiente`: "production" (padrão) ou "staging".
+ *  Erros (travam o deploy): AUTH_PEPPER e KEK_V1 ausentes; Google com um dos dois só; produção sem as DUAS chaves do Turnstile (obrigatório
+ *  em produção, plano 5.2) ou com uma só. No staging o Turnstile vira só aviso (ver `secretAvisos`). O wrangler não lê o VALOR de um secret:
+ *  tamanho e valor de dev são conferidos pelo Worker ao subir (503 `config`) e a unicidade por ambiente vem de `scripts/segredos-gerar.mjs`. */
+export function secretProblems(names, vars = {}, { ambiente = "production" } = {}) {
   const tem = (k) => names.includes(k) || k in vars;
+  const st = ambiente === "staging", flag = st ? " --env staging" : "";
+  const put = (k) => `\`node scripts/segredos-gerar.mjs --env ${st ? "staging" : "production"} --so ${k}\``;
   const p = [];
-  if (!tem("AUTH_PEPPER")) p.push("secret AUTH_PEPPER ausente: sem ele o login falha fechado em produção (`npx wrangler secret put AUTH_PEPPER --cwd apps/worker`)");
-  if (tem("TURNSTILE_SITE_KEY") !== tem("TURNSTILE_SECRET")) p.push("Turnstile pela metade: defina TURNSTILE_SITE_KEY e TURNSTILE_SECRET, ou nenhum dos dois");
+  if (!tem("AUTH_PEPPER")) p.push(`secret AUTH_PEPPER ausente: sem ele o login falha fechado (${put("AUTH_PEPPER")})`);
+  if (!tem("KEK_V1")) p.push(`secret KEK_V1 ausente: sem ela o cofre de chaves de API fica desligado (${put("KEK_V1")})`);
+  if (tem("GOOGLE_CLIENT_ID") !== tem("GOOGLE_CLIENT_SECRET")) p.push(`Google pela metade: defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET, ou nenhum dos dois (\`npx wrangler secret put <NOME> --cwd apps/worker${flag}\`)`);
+  if (!st) {
+    if (!tem("TURNSTILE_SITE_KEY") && !tem("TURNSTILE_SECRET")) p.push("Turnstile ausente: em produção as duas chaves são obrigatórias (TURNSTILE_SITE_KEY e TURNSTILE_SECRET; painel da Cloudflare → Turnstile)");
+    else if (tem("TURNSTILE_SITE_KEY") !== tem("TURNSTILE_SECRET")) p.push("Turnstile pela metade: defina TURNSTILE_SITE_KEY e TURNSTILE_SECRET");
+  }
   return p;
+}
+
+/** #174 Avisos (não travam): Turnstile faltando ou pela metade no staging; OWNER_SETUP_CODE ainda existindo (apague depois do 1º acesso; só o
+ *  `segredos-gerar.mjs --so OWNER_SETUP_CODE` o cria, com 24 caracteres, porque o servidor exige ≥ 16 e o wrangler não deixa conferir o tamanho).
+ *  `donoExiste`: true/false se se sabe; null = não sabe (o aviso vale do mesmo jeito). */
+export function secretAvisos(names, vars = {}, { ambiente = "production", donoExiste = null } = {}) {
+  const tem = (k) => names.includes(k) || k in vars;
+  const st = ambiente === "staging", flag = st ? " --env staging" : "";
+  const a = [];
+  if (st && tem("TURNSTILE_SITE_KEY") !== tem("TURNSTILE_SECRET")) a.push("Turnstile pela metade no staging: defina as duas chaves ou nenhuma");
+  else if (st && !tem("TURNSTILE_SITE_KEY")) a.push("staging sem Turnstile (aceito; em produção é obrigatório)");
+  if (tem("OWNER_SETUP_CODE") && donoExiste !== false) {
+    a.push(`OWNER_SETUP_CODE ainda existe${donoExiste ? " e o dono já existe" : ""}: apague depois do 1º acesso (\`npx wrangler secret delete OWNER_SETUP_CODE --cwd apps/worker${flag}\`). `
+      + "Se for criar de novo, use `node scripts/segredos-gerar.mjs --so OWNER_SETUP_CODE` (24 caracteres; abaixo de 16 o botão do 1º acesso não aparece)");
+  }
+  return a;
 }
 
 /** #164 Config do deploy pelo CI: o wrangler.jsonc do git (placeholder) com o database_id real do ambiente (`staging` grava em
@@ -114,6 +141,14 @@ export function guardaDeployLocal(env = process.env) {
 /** Valor de `--flag <valor>` nos argumentos (ou null). */
 const argDe = (argv, flag) => { const i = argv.indexOf(flag); if (i < 0) return null; const v = argv[i + 1]; if (!v || v.startsWith("--")) throw new Error(`${flag} pede um valor`); return v; };
 
+/** Nomes (nunca valores) de `wrangler secret list`; `env` = "staging" usa --env staging. null se não deu para listar. */
+function listarSecrets(cfgPath, env) {
+  try {
+    return JSON.parse(execFileSync("npx", ["wrangler", "secret", "list", "--format", "json", "--config", cfgPath, ...(env ? ["--env", env] : [])],
+      { cwd: `${ROOT}apps/worker`, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 })).map((s) => s.name);
+  } catch { return null; }
+}
+
 export const readMigrations = () => readdirSync(`${ROOT}apps/worker/migrations`).filter((f) => f.endsWith(".sql")).sort()
   .map((name) => ({ name, sql: readFileSync(`${ROOT}apps/worker/migrations/${name}`, "utf8") }));
 
@@ -149,6 +184,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const sdb = (cfg.env?.staging?.d1_databases ?? []).find((d) => d.binding === "DB");
     if (PLACEHOLDER_RE.test(sdb?.database_id ?? "0")) q.push("env.staging: database_id ainda é o de exemplo (no CI vem do secret D1_DATABASE_ID do environment staging; local, o `npm run staging` grava depois de criar o D1)");
     if (argv.includes("--with-build") && !existsSync(`${ROOT}apps/web/dist/index.html`)) q.push("apps/web/dist ausente: rode `npm run build`");
+    // #174: os secrets do staging (`--env staging`); se não der para listar (Worker ainda não existe, token sem Workers Scripts), só avisa
+    const nomes = argv.includes("--static") ? undefined : listarSecrets(cfgPath, "staging"); // --static: sem rede (testes)
+    if (nomes === undefined) { /* conferência só estática */ }
+    else if (nomes) { q.push(...secretProblems(nomes, cfg.env?.staging?.vars ?? {}, { ambiente: "staging" })); for (const w of secretAvisos(nomes, cfg.env?.staging?.vars ?? {}, { ambiente: "staging" })) console.warn(`⚠ ${w}`); }
+    else console.warn("⚠ não deu para listar os secrets do staging (o Worker ainda não existe ou o token está sem Workers Scripts): confira AUTH_PEPPER e KEK_V1 à mão");
     if (q.length) { console.error("✖ Antes do staging:\n  - " + q.join("\n  - ")); process.exit(1); }
     console.log(`✔ pré-staging ok (D1 ${idCurto(sdb.database_id)}, ${readMigrations().length} migrations)`);
     process.exit(0);
@@ -158,12 +198,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const soEstatico = argv.includes("--static"); // deploy:dry: confere tudo menos o database_id (que só existe depois do cf:setup)
   if (!soEstatico && (!db || PLACEHOLDER_RE.test(db.database_id ?? ""))) p.push("database_id ainda é o de exemplo (no CI vem do secret D1_DATABASE_ID do environment production; local: `npx wrangler login` e `npm run cf:setup`)");
   if (!soEstatico) {
-    let names = null;
-    try { names = JSON.parse(execFileSync("npx", ["wrangler", "secret", "list", "--format", "json", "--config", cfgPath], { cwd: `${ROOT}apps/worker`, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })).map((s) => s.name); }
-    catch { console.warn("⚠ não deu para listar os secrets (wrangler login? token sem Workers Scripts?): confira AUTH_PEPPER e as duas chaves do Turnstile à mão"); }
-    if (names) p.push(...secretProblems(names, cfg.vars ?? {}));
+    const names = listarSecrets(cfgPath, null);
+    if (!names) console.warn("⚠ não deu para listar os secrets (wrangler login? token sem Workers Scripts?): confira AUTH_PEPPER, KEK_V1 e as duas chaves do Turnstile à mão");
+    else { p.push(...secretProblems(names, cfg.vars ?? {})); for (const w of secretAvisos(names, cfg.vars ?? {})) console.warn(`⚠ ${w}`); }
   }
   if (argv.includes("--with-build") && !existsSync(`${ROOT}apps/web/dist/index.html`)) p.push("apps/web/dist ausente: rode `npm run build`");
   if (p.length) { console.error("✖ Antes do deploy:\n  - " + p.join("\n  - ")); process.exit(1); }
-  console.log(`✔ pré-deploy ok (D1 ${idCurto(db?.database_id)}, ${readMigrations().length} migrations). Secrets esperados: AUTH_PEPPER (obrigatório), OWNER_SETUP_CODE (1º acesso; apague depois), OWNER_EMAIL (e-mail do dono, exigido no 1º acesso; nunca no git) (e VAPID_* opcional) → \`npx wrangler secret list --cwd apps/worker\``);
+  console.log(`✔ pré-deploy ok (D1 ${idCurto(db?.database_id)}, ${readMigrations().length} migrations). Secrets exigidos: AUTH_PEPPER, KEK_V1 e as duas chaves do Turnstile (Google: os dois ou nenhum); OWNER_SETUP_CODE e OWNER_EMAIL só no 1º acesso (apague o código depois; nunca no git); VAPID_* opcional → \`npx wrangler secret list --cwd apps/worker\``);
 }

@@ -99,5 +99,17 @@ Regras:
 - **Dados:** o job de produção anota no resumo (Actions → o run → Summary) o **ponto de restauração do D1** de antes das migrations. Para voltar: `npx wrangler d1 time-travel restore ciclo-db --bookmark=<o anotado>` (até 7 dias no plano grátis). Restaurar apaga o que foi escrito depois desse ponto: avise os convidados antes.
 - **Migrações no padrão "expandir e depois contrair":** numa entrega, só acrescente (tabela, coluna, índice). `DROP` ou `RENAME` só numa entrega **seguinte**, quando nenhum código no ar usa mais o que sai. Assim o rollback do código nunca encontra um banco que ele não entende. Migração aplicada nunca é editada: corrige-se com outra.
 
+## Segredos e primeiro acesso do dono (#174)
+Gere os segredos de cada ambiente **só pelo script** (nunca `openssl` à mão: o código à mão já saiu curto demais e o botão "Primeiro acesso" sumiu sem pista). O valor vai ao `wrangler secret put` pela entrada padrão e não é impresso nem gravado.
+```bash
+node scripts/segredos-gerar.mjs --env staging                          # AUTH_PEPPER e KEK_V1 (só os que faltam)
+node scripts/segredos-gerar.mjs --env staging --so OWNER_SETUP_CODE    # 24 caracteres, mostrado UMA vez no terminal
+npx wrangler secret put OWNER_EMAIL --cwd apps/worker --env staging    # o e-mail do dono (nunca no git)
+```
+Produção: o mesmo com `--env production`. No app: **Primeiro acesso** → o código mostrado e o e-mail → Face ID.
+- **Depois do 1º acesso**, apague o código: `npx wrangler secret delete OWNER_SETUP_CODE --cwd apps/worker --env staging`. No staging o login só exige o código enquanto não existe dono nem passkey; depois, só o `AUTH_PEPPER`.
+- **O primeiro acesso não abre?** Confira o `npx wrangler tail --cwd apps/worker --env staging` (uma linha `primeiro_acesso: codigo_errado | email_errado | fechado | segredo_ausente_ou_curto`; nunca mostra o que foi digitado) e o **tamanho do código** (mínimo 16 caracteres; o script gera 24). `segredo_ausente_ou_curto` também vale para `OWNER_EMAIL` ausente ou inválido.
+- O `npm run staging` e o `predeploy` conferem os nomes dos secrets (`AUTH_PEPPER`, `KEK_V1`; produção também as duas chaves do Turnstile) e avisam se o `OWNER_SETUP_CODE` ainda existe. O Worker recusa (503) login e chaves com valor de mentira ou `KEK_V1` curta. Se um segredo vazar: [runbook](runbook-segredo-vazou.md).
+
 ## Antes de subir
 `npm run gate` e `npm run deploy:dry` (o CI roda os dois em todo PR; ver também [09 · Teste local](09-teste-local.md) e [05 · Deploy](05-deploy-gratis.md)). O iPhone, pelo túnel (`npm run dev:tunnel`), fica para depois do fluxo aprovado aqui.

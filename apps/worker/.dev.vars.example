@@ -2,9 +2,12 @@
 # Usuários de dev (só em localhost): cabeçalho x-dev-user: ana | cookie ciclo_dev_user | abra /api/dev/user?u=ana
 DEV_NO_AUTH=1
 # Token de bootstrap LOCAL do MCP (vira o usuário de dev "dev"). Ignorado em produção. Gere com: openssl rand -hex 32
-MCP_TOKEN=troque-por-um-token-de-64-caracteres-hex-gerado-com-openssl-rand
+MCP_TOKEN=dev-nao-usar-token-mcp-local-troque-com-openssl-rand-hex-32
+# #174 VALORES DE MENTIRA começam com dev-nao-usar-: o Worker recusa o login e as chaves em staging/produção se um secret tiver um deles.
+#   Staging e produção: gere os segredos com `node scripts/segredos-gerar.mjs --env staging|production` (nunca copie daqui).
+# AUTH_PEPPER=dev-nao-usar-pepper-local
 # #54 conta própria (opcional local): código do 1º acesso para testar a tela #entrar → "Primeiro acesso" (≥ 16 caracteres)
-# OWNER_SETUP_CODE=troque-por-um-codigo-local
+# OWNER_SETUP_CODE=dev-nao-usar-codigo-local
 # #62: o dono só nasce com o código E este e-mail (fictício no local; o de produção só por `wrangler secret put OWNER_EMAIL`)
 # OWNER_EMAIL=dono@exemplo.com
 # #56 Turnstile (opcional; sem as duas chaves fica desligado). Chaves de teste da Cloudflare que sempre passam:
@@ -26,5 +29,5 @@ MCP_TOKEN=troque-por-um-token-de-64-caracteres-hex-gerado-com-openssl-rand
 # GOOGLE_CLIENT_SECRET=
 # Produção: só por `npx wrangler secret put <NOME> --cwd apps/worker` (nunca em vars nem no git).
 # DEV_NO_AUTH e MCP_TOKEN NUNCA vão para produção (o token do Claude de produção é criado no app, em Conta).
-# KEK_V1=…   (#88: chave-mestra do cofre de chaves; gere como acima, guarde no gerenciador de senhas; nunca no git)
+# KEK_V1=…   (#88: chave-mestra do cofre de chaves; em staging/produção gere com `node scripts/segredos-gerar.mjs`, nunca no git)
 # OWNER_SETUP_CODE=…   (#54: 1ª conta/owner) e OWNER_EMAIL=…   (#62: e-mail do dono; nunca no git)

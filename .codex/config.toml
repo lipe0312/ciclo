@@ -1,0 +1,22 @@
+# Ciclo · Codex CLI. Só vale em projeto marcado como confiável (trust_level = "trusted").
+# Esta camada vence ~/.codex/config.toml. Por que e como medir: docs/agentes/README.md.
+
+# Esforço padrão. O modelo-base já nasce em "low"; subir tudo para "high" custa raciocínio (saída) em cada turno.
+# Quem precisa de mais (migration, auth, saúde) usa os agentes `*-deep`, que fixam o próprio esforço.
+model_reasoning_effort = "medium"
+model_reasoning_summary = "none"   # não gera resumo do raciocínio
+model_verbosity = "low"            # respostas curtas
+
+# Plugins, apps do ChatGPT (Gmail, Agenda, Drive...) e skills embutidas não servem ao dev do Ciclo e
+# somam ~17 KB (-20%) ao prompt de TODO turno (medido com `codex debug prompt-input`).
+# NADA foi apagado: só fica fora do prompt-base deste projeto. `npm run codex:full` reabre com tudo ligado.
+[features]
+plugins = false
+apps = false
+
+[skills.bundled]
+enabled = false
+
+[agents]
+max_concurrent_threads_per_session = 6     # 3 frentes (docs/08) x (implementer + revisor) sem travar
+default_subagent_reasoning_effort = "medium"

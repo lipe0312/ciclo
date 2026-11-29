@@ -48,9 +48,9 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   return data as T;
 }
 
-/** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos e privacidade abrem sem sessão. */
+/** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem sessão. */
 export function paraEntrar(modo?: "faceid" | "aceite") {
-  if (/^#(entrar|convite|privacidade|termos)\b/.test(location.hash)) return;
+  if (/^#(entrar|convite|privacidade|termos|seguranca)\b/.test(location.hash)) return;
   const volta = location.hash && location.hash !== "#" ? location.hash : "#hoje";
   location.hash = "#entrar?" + (modo ? `modo=${modo}&` : "") + "volta=" + encodeURIComponent(volta);
 }
@@ -71,9 +71,8 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body }); changed(); return null;
   }
 }
-let enviandoFila: Promise<void> | undefined;
-export function flush(): Promise<void> {
-  return enviandoFila ??= import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed)).finally(() => { enviandoFila = undefined; });
+export function flush(soPerfilDaConta?: string | null): Promise<void> {
+  return import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed, soPerfilDaConta));
 }
 addEventListener("online", () => { flush().catch(() => {}); changed(); });
 addEventListener("offline", changed);

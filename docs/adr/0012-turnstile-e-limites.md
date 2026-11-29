@@ -10,6 +10,8 @@
 - IP só como HMAC com `AUTH_PEPPER`, obrigatório em produção (`auth_rate_limit`, `auth_falhas`); IPv6 por /64. `uso_dia` guarda só números do app inteiro.
 - O limite global conta só falhas de verificação e, no teto, deixa passar quem tem Turnstile válido: o atacante não tranca o dono fora.
 
+**Atualização (#172, anti-abuso distribuído):** mil IPs não ajudam o atacante. O limite global passa a valer também para o **convite** (50 falhas/h: código inexistente, usado ou vencido, ou e-mail ≠ convite) e para o **Google** (100 falhas/h no callback: `sub` desconhecido ou e-mail ≠ convite; o `state` inválido é aleatório e conta só no IP, senão 20 IPs poriam o Google em Turnstile para todos); no teto só segue quem passa no Turnstile (o link GET do Google não carrega token, então só o início por POST com Turnstile segue) e com 10× fecha até a janela virar. O passkey não entra em limite global. Novo **limite por alvo** (código de recuperação ou convite, não IP; por código e não por conta, para um código riscado não travar os outros) na mesma `auth_falhas`, chave `alvo:` + HMAC com `AUTH_PEPPER`: espera de 1 s, 2 s, 4 s… até 15 min, que zera no sucesso ou após 15 min sem falha, sem bloqueio fixo (OWASP: bloqueio por alvo vira arma contra a vítima). O convite inválido tem uma resposta só (410, mesma mensagem) e o Google com `sub` desconhecido não diz se o e-mail tem conta.
+
 **Privacidade:** o Turnstile roda no navegador e a Cloudflare vê sinais do aparelho (como em qualquer página atrás dela). Só aparece nos momentos acima.
 
 **Alternativas descartadas:** hCaptcha/reCAPTCHA (terceiro fora da Cloudflare, rastreio), binding `ratelimits` sozinho (janelas curtas demais), Durable Object (classe e migração a mais para 10 contas).

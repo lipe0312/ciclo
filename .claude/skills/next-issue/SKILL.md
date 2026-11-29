@@ -3,7 +3,7 @@ name: next-issue
 description: Mapa das próximas ondas do backlog do Ciclo (issues do GitHub) — o que entra agora, o que roda em paralelo sem conflito de zona, o que espera o quê e os manuais do dono. Só lê. Use para "/next-issue", "quais as próximas", "o que roda em paralelo".
 model: haiku
 ---
-Só leitura: não põe rótulo, não cria branch. Regras em `docs/08-fluxo-de-desenvolvimento.md`.
+Só leitura: não põe rótulo, não cria branch. Regras em `docs/08-fluxo-de-desenvolvimento.md`. Barato por desenho: não leia código, só `gh`/`git`; no Codex, esforço low basta (`docs/agentes/orquestrador.md` só se for orquestrar).
 
 ```bash
 gh issue list --state open --limit 100 --json number,title,labels,body --jq '.[] | {n:.number,t:.title,l:[.labels[].name],dep:((.body|capture("Depende de: (?<d>[^\n]*)")?.d) // "")}'
@@ -23,6 +23,6 @@ Agora (paralelo): #21 F1.1 worker-db ⛔decisão · #22 F1.2 web-base ⛔decisã
 Depois: #23 (←21,22) · #24 (←21,22) · #25 (←22)
 Depois: …
 Manuais do dono agora: #1 · #3 (←#1)
-Rodar: /next-wave   ou   claude -n "F1.2" "/next-task-full 22 --rec"
+Rodar: /next-wave (Claude) · $next-wave (Codex)   ou   claude -n "F1.2" "/next-task-full 22 --rec"
 ```
 Não dê `--rec` para item com ⛔decisão.

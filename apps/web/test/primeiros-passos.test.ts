@@ -210,7 +210,7 @@ test("menu ⋯ com o checkup pendente: abre o Mais e mostra só o que abre (volt
   assert.deepEqual(links, ["#primeiros-passos", "#conta"]);
   links.forEach((h) => assert.equal(M.C.telaComCheckupPendente(h!.slice(1), true), h === "#conta" ? "conta" : "primeiros-passos"));
   M.S.onboarding = "concluido"; M.render(M.h(M.Mais, {}), r);
-  assert.equal(r.todos().filter((e) => e.localName === "a").length, 6);
+  assert.equal(r.porClasse("sec").length, 6); // os destinos; o Sobre (#171) vem depois, fora da lista
   void HOJE_FICTICIO;
 });
 
@@ -260,7 +260,7 @@ test("#185 a fila só reidrata e reenvia o perfil da sua conta", async () => {
     offline = false;
     sessao = "conta-bia"; // outra aba mudou o cookie, esta aba ainda mostra a Ana
     await assert.rejects(M.patchPerfilConfirmado({ iaGuia: {} }), (e: any) => e.status === 409);
-    assert.equal(M.queue.length, 1);
+    assert.equal(M.queue.length, 2, "a confirmação ignora as entradas antigas sem dono");
     M.S.account = null; // nova página, outro login no mesmo navegador
     estado = { account: { id: "conta-bia" }, profile: {}, gyms: [], week: {} };
     await M.loadServer();
@@ -280,4 +280,24 @@ test("#185 a fila só reidrata e reenvia o perfil da sua conta", async () => {
   } finally {
     globalThis.fetch = fetchAnterior;
   }
+});
+
+test("#185 confirmar Sua IA esvazia apenas os PUT/PATCH do perfil da conta, na ordem", async () => {
+  contaNova();
+  const item = (method: string, path: string, data: unknown, contaEsperada?: string) => ({
+    method, path, body: { data, contaEsperada },
+  });
+  const outraRota = item("POST", "/api/pains", { region: "ombro" });
+  const outraConta = item("PATCH", "/api/profile", { minutes: 35 }, "conta-bia");
+  M.queue.push(outraRota, item("PUT", "/api/profile", { minutes: 45 }, CONTA.id), outraConta,
+    item("PATCH", "/api/profile", { minutes: 55 }, CONTA.id));
+  const ia = { usa: [], testarGratis: false };
+  await M.patchPerfilConfirmado({ ia });
+  assert.deepEqual(chamadas.map(c => [c.method, c.path, c.body.data]), [
+    ["PUT", "/api/profile", { minutes: 45 }], ["PATCH", "/api/profile", { minutes: 55 }], ["PATCH", "/api/profile", { ia }],
+  ]);
+  assert.deepEqual(M.queue, [outraRota, outraConta]);
+  await M.flush();
+  assert.equal(chamadas.at(-1)?.path, outraRota.path, "o flush geral mantém o comportamento anterior");
+  assert.deepEqual(M.queue, [outraConta]);
 });

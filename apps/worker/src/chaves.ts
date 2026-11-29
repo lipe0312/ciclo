@@ -21,7 +21,7 @@ import {
 import type { Esforco, MotivoPausa, ProvaChave, ProvedorIa, SubidaPendente } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, oneOf, readJson } from "./http.ts";
-import { exigirFaceId } from "./auth-conta.ts";
+import { exigirConfigSegura, exigirFaceId } from "./auth-conta.ts";
 import { contarJanela } from "./limites.ts";
 import { sha256Hex } from "./auth.ts";
 
@@ -155,7 +155,10 @@ async function metaCompleta(env: Env, uid: string, id: string, now = Date.now())
 }
 const corpoChave = async (req: Request) => readJson<Record<string, unknown>>(req, 4 * 1024);
 
-export function registerChaves(on: (method: string, path: string, h: Handler) => void) {
+export function registerChaves(registrar: (method: string, path: string, h: Handler) => void) {
+  // #174: em staging/produção, KEK curta ou valor de dev em qualquer secret → 503 `config` nas rotas do cofre (o local segue)
+  const on = (method: string, path: string, h: Handler) =>
+    registrar(method, path, path.startsWith("/api/account/chaves") ? async (req, env, p, u) => { exigirConfigSegura(env, req); return h(req, env, p, u); } : h);
   on("GET", "/api/account/chaves", async (_req, env, _p, u) => {
     const now = Date.now();
     await aplicarPendentes(env, u.id, now);

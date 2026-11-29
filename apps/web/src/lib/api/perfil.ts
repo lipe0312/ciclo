@@ -17,11 +17,11 @@ export function serializarPerfil<T>(conta: string | null, enviar: () => Promise<
   return escrita;
 }
 
-/** Espera as escritas e a fila antigas; quem chama decide o que mostrar se não houver resposta. */
+/** Espera as escritas anteriores do perfil da conta; quem chama decide o que mostrar se não houver resposta. */
 export async function patchPerfilConfirmado(data: Record<string, unknown>): Promise<void> {
   const conta = perfilDaConta.atual();
   await escritaPerfil;
-  await flush();
+  await flush(conta);
   const resposta = await api<{ ok: boolean }>("PATCH", "/api/profile", { data }, undefined, conta);
   if (!resposta?.ok) throw new Error("Perfil sem confirmação");
 }

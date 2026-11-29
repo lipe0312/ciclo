@@ -15,3 +15,7 @@ dist/
 apps/worker/wrangler.deploy.jsonc
 # #169 espelho da conta do dono (export sanitizado): nunca no git
 .espelho/
+# grafo de código do graphify (gerado local por `graphify update .`; nunca no git)
+graphify-out/
+# worktrees dos agentes (a #185 avisou do risco de `git add -A` no checkout principal)
+.claude/worktrees/

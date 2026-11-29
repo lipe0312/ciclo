@@ -2,7 +2,7 @@
 name: next-task-full
 description: Um item do backlog do Ciclo do começo ao fim — escolhe a issue (ou recebe #N), pergunta só o necessário (decisão, modelo), cria worktree e branch, dispara o subagente implementer, roda gate e revisores, abre PR verde e só faz merge com "aprovado merge". Use para "/next-task-full", "próxima tarefa", "rode um ciclo".
 ---
-Esta sessão orquestra: pergunta, faz git, chama subagentes. **Não lê código nem cola log longo.** Repo `lipe0312/ciclo`, base `main`. Regras do código: `CLAUDE.md`. Backlog e paralelismo: `docs/08-fluxo-de-desenvolvimento.md`.
+Esta sessão orquestra: pergunta, faz git, chama subagentes. **Não lê código, não depura e não cola log longo.** Repo `lipe0312/ciclo`, base `main`. Regras do código: `AGENTS.md`. **Leia antes de tudo `docs/agentes/orquestrador.md`** (economia, tabela Claude→Codex, sandbox). Backlog e paralelismo: `docs/08-fluxo-de-desenvolvimento.md`.
 
 ## Entrada
 `/next-task-full [#N] [--rec]`. Sem `#N`: rode a `next-issue` e ofereça até 3 da onda 1 (a recomendada primeiro). `--rec`: sem perguntas até o portão (proibido em item `decisao` sem resposta registrada na issue).
@@ -19,7 +19,7 @@ Esta sessão orquestra: pergunta, faz git, chama subagentes. **Não lê código 
    - schema;
    - tipo (`feat|fix|chore|docs`);
    - slug (3–5 palavras, kebab, sem acento);
-   - **modelo e esforço**: siga `.claude/skills/_shared/modelo-e-esforco.md` (teto opus-high; issue mista → divida em agentes por nível).
+   - **modelo e esforço**: siga `.claude/skills/_shared/modelo-e-esforco.md` (padrão medium; teto opus-high; issue mista → divida em agentes por nível, e proponha PRs separados se as partes têm riscos muito diferentes).
 2. **Perguntas (uma chamada AskUserQuestion, só se faltar):**
    - a decisão da issue (opção recomendada primeiro);
    - modelo (Recomendado / Opus high / Sonnet high).
@@ -30,20 +30,22 @@ Esta sessão orquestra: pergunta, faz git, chama subagentes. **Não lê código 
    gh issue edit N --add-label in-progress
    git fetch -q origin && git worktree add -q .claude/worktrees/feat-N -b <tipo>/N-<slug> origin/main
    cd .claude/worktrees/feat-N && npm ci --no-audit --no-fund && npm run setup
+   command -v graphify >/dev/null && graphify update . >/dev/null 2>&1 || true   # grafo de código local, para os agentes acharem sem varrer
    ```
-4. **Implementer:** preencha `references/brief-implementer.md` (≤ 40 linhas). `Agent` com `subagent_type: implementer`, `name: impl-N`, `model` e `effort` explícitos conforme `_shared/modelo-e-esforco.md`, em background.
+4. **Implementer:** preencha `references/brief-implementer.md` (≤ 40 linhas; ele cita só os **cartões** `docs/agentes/cartao-*.md` da zona, nunca os docs inteiros). Claude: `Agent` com `subagent_type: implementer`, `name: impl-N`, `model` e `effort` explícitos conforme `_shared/modelo-e-esforco.md`, em background. Codex: o agente `implementer` (medium), `implementer-deep` (risco) ou `implementer-leve`.
 5. **Quando voltar `STATUS: PRONTO`:**
    - commits (`git -C <wt> add <arquivos>`; siga o lembrete de atribuição do sistema);
-   - gate `cd <wt> && npm run check > /tmp/ciclo-N-gate.log 2>&1` (no chat só `tail -15`);
-   - em paralelo, `guarda-seguranca` sempre e `ui-reviewer` se a issue toca tela.
+   - `cd <wt> && npm run check > /tmp/ciclo-N-check.log 2>&1` antes de **cada** commit (no chat só `tail -15`);
+   - em paralelo, `guarda-seguranca` sempre (variante de risco se há migration, auth ou saúde) e `ui-reviewer` se a issue toca tela. **Uma rodada**: peça a lista inteira de uma vez.
 
-   Achado bloqueante → `SendMessage impl-N`. Três ciclos sem verde → ⛔ pergunte.
+   Bloqueante → `SendMessage impl-N` (Codex: `send_input`), no mesmo agente. Achado `[follow-up]`, polimento e o que está fora dos critérios → `gh issue create` (rótulo da zona), **não** entra neste PR. Dois ciclos sem verde → ⛔ pergunte.
 6. **PR:**
+   - os e2e rodam na CI do PR: **não** rode `npm run gate` local, só o roteiro da área (`npm run e2e:<nome>`) se a issue mexe em tela ou fluxo, ou o gate se a própria issue exigir;
    - `git -C <wt> push -u origin <branch>`;
    - corpo com: **O dono passa a ver** · **Como conferir** (rota ou comando local) · critérios × feito · escolhas sem perguntar · riscos (segredo, dados de saúde, auth, migration) · `Closes #N`;
    - `gh pr create`;
    - `gh pr checks <pr> --watch` em background.
-7. **Portão:** bloco ≤ 9 linhas + AskUserQuestion: `Aprovado merge` · `Como confiro?` · `Fechar sem merge` (ajustes pelo "Other").
+7. **Portão:** bloco ≤ 9 linhas (a última é `Custo: <ciclos de revisão> · <reruns de gate> · <agentes papel:esforço>`) + AskUserQuestion: `Aprovado merge` · `Como confiro?` · `Fechar sem merge` (ajustes pelo "Other").
 8. **Merge e limpeza:**
    ```bash
    gh pr merge <pr> --squash
@@ -57,4 +59,5 @@ Esta sessão orquestra: pergunta, faz git, chama subagentes. **Não lê código 
    - hash na main;
    - critérios cumpridos;
    - manuais novos;
+   - issues de acompanhamento abertas;
    - próxima recomendada e paralelas (`/next-wave`).
