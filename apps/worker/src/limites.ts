@@ -3,8 +3,8 @@
 // Por que D1 e não o binding `ratelimits`: ele só aceita janelas de 10 s ou 60 s e é aproximado por local; os limites
 // por hora, o bloqueio de 15 min e os testes determinísticos pedem um contador exato.
 import {
-  AUTH_BLOQUEIO, AUTH_GLOBAL, COTA_MSG, CONTA_R2_MAX_BYTES, bloqueioRestante, cabeNaConta, diaUtc, esperaJanela, globalAuth, grupoIp,
-  inicioJanela, nivelGlobal, precisaTurnstile,
+  AUTH_BLOQUEIO, AUTH_GLOBAL, COTA_MSG, CONTA_R2_MAX_BYTES, ESPERA_ALVO, bloqueioRestante, cabeNaConta, diaUtc, esperaAlvoMs, esperaJanela,
+  esperaPorAlvo, globalAuth, grupoIp, inicioJanela, nivelGlobal, precisaTurnstile,
 } from "@ciclo/core";
 import type { Falhas, Janela, NivelCota } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -71,6 +71,38 @@ export async function anotarFalha(env: Env, key: string, now = Date.now()) {
     .bind(key, now, AUTH_BLOQUEIO.decaiMs, AUTH_BLOQUEIO.falhas, AUTH_BLOQUEIO.ms).run();
 }
 export { bloqueioRestante, precisaTurnstile };
+
+// ---- #172 espera por alvo (conta ou convite), na mesma auth_falhas: `ate` = fim da espera, `updated_at` = última falha ----
+/** Chave do alvo: `alvo:` + HMAC (AUTH_PEPPER) do tipo e do id (hash do código de recuperação ou do convite). Nunca e-mail ou código puro. */
+export async function chaveAlvo(env: Env, req: Request, tipo: "codigo" | "convite", id: string) {
+  return "alvo:" + (await hmacHex(pepperOf(env, req), `${tipo}:${id}`)).slice(0, 32);
+}
+/** Segundos de espera do alvo agora (0 = livre). */
+export async function esperaDoAlvo(env: Env, key: string, now = Date.now()) {
+  const f = await lerFalhas(env, key);
+  return f ? Math.ceil(esperaPorAlvo(f.falhas, f.em ?? null, now) / 1000) : 0;
+}
+/** +1 falha no alvo (upsert atômico; zera depois de 15 min sem falha) e grava em `ate` o fim da espera desta falha.
+ *  O `ate` só é escrito por quem fez a contagem mais alta: requisições simultâneas não encurtam a espera. */
+export async function anotarFalhaAlvo(env: Env, key: string, now = Date.now()) {
+  const r = await env.DB.prepare(`INSERT INTO auth_falhas (key, falhas, ate, updated_at) VALUES (?1, 1, NULL, ?2)
+    ON CONFLICT(key) DO UPDATE SET falhas = CASE WHEN updated_at <= ?2 - ?3 THEN 1 ELSE falhas + 1 END, updated_at = ?2 RETURNING falhas`)
+    .bind(key, now, ESPERA_ALVO.decaiMs).first<{ falhas: number }>();
+  const n = r?.falhas ?? 1;
+  await env.DB.prepare("UPDATE auth_falhas SET ate = ?2 WHERE key = ?1 AND falhas = ?3").bind(key, now + esperaAlvoMs(n), n).run();
+}
+/** 429 da espera do alvo: mesma mensagem e código do limite por IP (não diz que o alvo existe), com Retry-After. */
+export class EsperaAlvo extends HttpError {
+  espera: number;
+  constructor(espera: number) { super(429, "muitas tentativas; espere um pouco", "limite"); this.espera = espera; }
+}
+/** Recusa enquanto o alvo está em espera. */
+export async function exigirAlvoLivre(env: Env, key: string, now = Date.now()) {
+  const s = await esperaDoAlvo(env, key, now);
+  if (s) throw new EsperaAlvo(s);
+}
+/** Sucesso no alvo: a espera zera. */
+export const zerarAlvo = (env: Env, key: string) => env.DB.prepare("DELETE FROM auth_falhas WHERE key = ?1").bind(key).run();
 
 // ---- Turnstile (opcional: sem TURNSTILE_SECRET fica desligado, como no dev local e nos testes) ----
 export const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";

@@ -31,11 +31,9 @@ export function inviteState(row: { expires_at: number; used_at: number | null } 
   if (row.used_at != null) return "usado";
   return row.expires_at > now ? "ok" : "expirado";
 }
-export const INVITE_MSG: Record<Exclude<EstadoConvite, "ok">, string> = {
-  inexistente: "Convite inválido. Confira o código com quem te convidou.",
-  usado: "Este convite já foi usado. Peça um novo.",
-  expirado: "Este convite venceu (vale 7 dias). Peça um novo.",
-};
+/** #172 Uma mensagem só para inexistente, usado e vencido (mesmo status HTTP também): a resposta não ensina a quem testa
+ *  códigos em massa quais existem. */
+export const INVITE_MSG = "Este convite não vale mais. Peça um novo a quem te convidou.";
 
 // ---- códigos (convite e recuperação): base32 de Crockford, sem I, L, O, U ----
 const ALFA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
