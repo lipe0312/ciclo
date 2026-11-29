@@ -2,7 +2,7 @@
 name: next-wave
 description: Roda a próxima onda do backlog do Ciclo num comando — até 3 issues da onda 1 (zonas diferentes) em paralelo, um implementer por issue em worktree próprio, PR verde de cada, pergunta o merge de cada no fim, faz o squash e deixa a main local limpa. Use para "/next-wave", "roda a próxima onda", "roda em paralelo".
 ---
-Orquestra até 3 frentes. Cada frente segue os passos 3–8 da `next-task-full` com estas diferenças. O orquestrador não lê código.
+Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex). Cada frente segue os passos 3–8 da `next-task-full` com estas diferenças, inclusive a economia do `AGENTS.md` (cartões no brief, uma rodada de revisão, gate uma vez por frente). O orquestrador não lê código.
 
 ## Entrada
 `/next-wave [--frentes N] [#a #b #c]`. Sem ids: a onda 1 da `next-issue`.
@@ -30,7 +30,7 @@ Orquestra até 3 frentes. Cada frente segue os passos 3–8 da `next-task-full` 
 3. Uma linha: `✅ #24 · PR #40 · gate verde`.
 
 ## Portão e merge
-- Um bloco ≤ 8 linhas por frente (o que passa a ver, como conferir, riscos, gate, escolhas), depois a AskUserQuestion.
+- Um bloco ≤ 8 linhas por frente (o que passa a ver, como conferir, riscos, gate, escolhas, `Custo:`), depois a AskUserQuestion.
 - Merge um por vez, a de menor número primeiro.
 - Conflito → `cd <wt> && git merge --no-edit origin/main`, gate, push (sem `--force`), merge de novo. Se não resolver sozinho → `SendMessage impl-N` com os arquivos.
 - Limpeza de cada frente (passo 8 da `next-task-full`). No fim: `git switch main && git pull --ff-only`, nenhum worktree ou branch seu sobrando.
