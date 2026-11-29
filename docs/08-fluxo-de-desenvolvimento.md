@@ -29,3 +29,8 @@ Dependências ficam numa linha do corpo: `Depende de: #21, #22`. Uma dependênci
 
 ## Gate (o mesmo para todo PR)
 `npm run check` (typecheck + testes + build do core) + CI verde + revisor `guarda-seguranca` sem bloqueante + `ui-reviewer` quando a issue toca tela.
+
+`npm run check` a cada commit; os 6 e2e rodam na CI do PR (local: só o roteiro da área). Uma rodada de revisão: o que não é bloqueante vira issue de acompanhamento.
+
+## Claude Code e Codex
+Os dois executam o mesmo fluxo (`/next-task-full` no Claude, `$next-task-full` no Codex). Papéis, cartões, esforço por tarefa, medições e como regenerar `.codex/agents/`: `docs/agentes/README.md`.
