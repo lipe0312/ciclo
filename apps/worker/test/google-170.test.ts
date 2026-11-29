@@ -34,7 +34,7 @@ async function retorno(env: any, ini: Inicio, c: Record<string, unknown>, o: { c
 }
 const conta = (env: any, cookie: string) => call(env, "GET", "/api/account", { headers: { Cookie: cookie } });
 const devices = async (env: any, cookie: string) => (await call(env, "GET", "/api/account/devices", { headers: { Cookie: cookie } })).data;
-const falhasDoIp = (env: any) => env.DB.raw.prepare("SELECT COALESCE(SUM(falhas), 0) AS n FROM auth_falhas").get().n as number;
+const falhasDoIp = (env: any) => env.DB.raw.prepare("SELECT COALESCE(SUM(falhas), 0) AS n FROM auth_falhas WHERE key LIKE 'f:%'").get().n as number;
 
 /** Dono por passkey + convite novo (e-mail fictício) + corpo de cadastro para criar com Google. */
 async function base(extra: Record<string, unknown> = {}) {
@@ -170,6 +170,10 @@ test("recusas do callback: state reutilizado, sem cookie, nonce, aud, iss, exp, 
   }
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 0, "nenhuma conta criada");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user").get().n, 1, "só a dona");
+  // #172: o e-mail ≠ convite do callback abriu a espera do convite (1 s, por alvo, não por IP)
+  const espera = await inicio(env, "criar", { body: corpo });
+  assert.equal(espera.status, 429); assert.equal(espera.data.code, "limite");
+  env.DB.raw.prepare("UPDATE auth_falhas SET updated_at = updated_at - 2000 WHERE key LIKE 'alvo:%'").run();
   // e-mail ≠ convite no início (o cadastro diz outro e-mail) também é recusado antes do Google
   const x = await inicio(env, "criar", { body: { ...corpo, email: "outra@exemplo.com" } });
   assert.equal(x.status, 403); assert.equal(x.data.code, "convite_email");
@@ -180,10 +184,10 @@ test("entrar: sub desconhecido e e-mail igual ao de uma conta SEM Google são re
   const e1 = await inicio(env, "entrar", { get: true });
   const r1 = await retorno(env, e1, { sub: "g-estranho", email: "estranho@exemplo.com" });
   assert.equal(r1.loc, "/#entrar?google=desconhecido"); assert.equal(r1.cookie, "");
-  // a dona existe com este e-mail (passkey), mas sem Google: recusa com a mensagem de conectar em Conta
+  // a dona existe com este e-mail (passkey), mas sem Google: #172 a MESMA resposta genérica (não revela que o e-mail tem conta)
   const e2 = await inicio(env, "entrar", { get: true });
   const r2 = await retorno(env, e2, { sub: "g-tomada", email: "DONA@exemplo.com" });
-  assert.equal(r2.loc, "/#entrar?google=sem_vinculo"); assert.equal(r2.cookie, "");
+  assert.equal(r2.loc, r1.loc); assert.equal(r2.cookie, "");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 0, "nada vinculado sozinho");
   assert.equal((await devices(env, d.cookie)).google.conectado, false);
 });

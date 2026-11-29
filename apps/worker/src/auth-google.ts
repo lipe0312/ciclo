@@ -3,7 +3,7 @@
 // Regras puras no core (google.ts: PKCE, URL, corpo do token e claims). Aqui: SQL (sempre com bind), cookie, limite e a troca do código.
 // A conta é presa ao `sub`, NUNCA ao e-mail: e-mail do Google igual ao de uma conta sem Google é recusado (sem vincular sozinho).
 // Token, código e e-mail nunca vão para o log.
-import { AUTH_TENTATIVAS, INVITE_LEN, INVITE_MSG, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, normalizeCode, precisaFaceId, tetoVigente } from "@ciclo/core";
+import { AUTH_TENTATIVAS, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, precisaFaceId, tetoVigente } from "@ciclo/core";
 import type { Cadastro } from "@ciclo/core";
 import {
   GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, googleReautenticou, intencaoGoogle, lerIdToken, pkceS256, pkceVerifierDe,
@@ -13,11 +13,13 @@ import type { CodigoGoogle, IdentidadeGoogle, IntencaoGoogle } from "@ciclo/core
 import type { Env } from "./env.ts";
 import { HttpError, SECURITY_HEADERS, json } from "./http.ts";
 import { cookie, timingSafeEqualHex, userRowToAuth } from "./auth.ts";
-import { anotarFalha, bloqueioRestante, chaveIp, contarJanela, exigirCotaGlobal, lerFalhas } from "./limites.ts";
+import {
+  anotarFalha, anotarFalhaAlvo, anotarFalhaGlobal, bloqueioRestante, chaveAlvo, chaveIp, contarJanela, estadoGlobal, exigirCotaGlobal, lerFalhas, turnstileLigado,
+} from "./limites.ts";
 import { segredosFaltando, webauthnWhere } from "./ambiente.ts";
 import {
-  CONTAS_VAGA, avisoDeAparelho, cadastroDe, consentStmts, contasNaoDono, exigirFaceId, faseDoConvite, hex, hitAuthLimit, inviteHash, rnd,
-  semVagas, sessaoDoCookie, sessionStmt,
+  CONTAS_VAGA, avisoDeAparelho, cadastroDe, conferirEmailDoConvite, consentStmts, contasNaoDono, conviteInvalido, exigirFaceId, faseDoConvite,
+  hashDoConvite, hex, hitAuthLimit, rnd, semVagas, sessaoDoCookie, sessionStmt,
 } from "./auth-conta.ts";
 
 /** O que fica no auth_challenge (kind 'google', 10 min, uso único). Nunca o código do convite (só o hash) nem segredo do Google. */
@@ -25,6 +27,7 @@ interface DadosGoogle {
   intencao: IntencaoGoogle; verifier: string;
   uid?: string; sid?: string;                                         // vincular: a conta e a sessão que pediram
   invite?: string; email?: string; nome?: string; cadastro?: Cadastro; // criar: hash do convite, e-mail do convite e o cadastro
+  ts?: boolean;                                                       // #172 o início passou num Turnstile de verdade
 }
 
 const TOKEN_TIMEOUT_MS = 10_000;
@@ -69,29 +72,27 @@ async function quemVincula(req: Request, env: Env, now: number) {
 }
 
 /** POST /auth/google/inicio (passa pelo limite de /auth/*; criar também pelo Turnstile e pelos 5/min, como o convite).
- *  criar leva o cadastro no corpo (nome, sexo e nascimento nunca vão na URL). Responde a URL do Google e o cookie do state. */
-export async function googleInicio(req: Request, env: Env, b: Record<string, unknown>, now: number): Promise<Response> {
+ *  criar leva o cadastro no corpo (nome, sexo e nascimento nunca vão na URL). Responde a URL do Google e o cookie do state.
+ *  `ts` = passou num Turnstile agora: fica no state, e o callback só deixa seguir sem ele com o limite global livre (#172). */
+export async function googleInicio(req: Request, env: Env, b: Record<string, unknown>, now: number, ts = false): Promise<Response> {
   const intencao = intencaoGoogle(b.intencao);
   if (!intencao) throw new HttpError(400, "intencao deve ser entrar|criar|vincular");
   let d: Omit<DadosGoogle, "verifier">;
-  if (intencao === "entrar") d = { intencao };
+  if (intencao === "entrar") d = { intencao, ts };
   else if (intencao === "vincular") d = { intencao, ...await quemVincula(req, env, now) };
   else {
     // mesmo caminho do convite da passkey: convite de conta nova, e-mail do convite, cadastro, teto da fase e cota global
-    const code = normalizeCode(b.convite, INVITE_LEN);
-    const inv = code ? await env.DB.prepare("SELECT user_id, email, expires_at, used_at FROM invites WHERE code_hash = ?1").bind(await inviteHash(code))
-      .first<{ user_id: string | null; email: string | null; expires_at: number; used_at: number | null }>() : null;
-    const st = inviteState(inv, now);
-    if (st !== "ok") throw new HttpError(st === "inexistente" ? 404 : 410, INVITE_MSG[st], `convite_${st}`);
+    const { ih } = await hashDoConvite(b.convite);
+    const inv = await env.DB.prepare("SELECT user_id, email, expires_at, used_at FROM invites WHERE code_hash = ?1").bind(ih)
+      .first<{ user_id: string | null; email: string | null; expires_at: number; used_at: number | null }>();
+    if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: um erro só
     if (inv!.user_id) throw new HttpError(400, "para recuperar o acesso, crie a passkey neste aparelho", "convite_reset");
-    if (!inv!.email) throw new HttpError(410, "este convite é antigo (sem e-mail). Peça um novo.", "convite_usado");
-    if (!mesmoEmail(b.email, inv!.email)) throw new HttpError(403, "este convite é de outro e-mail. Peça um convite para o seu.", "convite_email");
+    await conferirEmailDoConvite(env, req, ih, b.email, inv!.email!, now);
     const cad = cadastroDe(b, now);
-    const ih = await inviteHash(code!);
     const fase = await faseDoConvite(env, ih);
     if ((await contasNaoDono(env)) >= tetoVigente(fase, env.MAX_USERS)) throw semVagas(fase);
     await exigirCotaGlobal(env, now);
-    d = { intencao, uid: crypto.randomUUID(), invite: ih, email: inv!.email, nome: cad.nome, cadastro: cad };
+    d = { intencao, uid: crypto.randomUUID(), invite: ih, email: inv!.email!, nome: cad.nome, cadastro: cad, ts };
   }
   const r = await iniciar(req, env, d, now);
   return json({ url: r.url }, 200, { "Set-Cookie": r.cookie });
@@ -107,6 +108,8 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
     const intencao = intencaoGoogle(url.searchParams.get("intencao"));
     const tela = telaDe(intencao ?? undefined);
     if (await hitAuthLimit(env, req, now)) return voltar(comCodigo(tela, "limite"));
+    // #172 o link (GET) não carrega Turnstile: com o limite global do Google no teto, só o POST com Turnstile começa
+    if ((await estadoGlobal(env, "google", now)).estado !== "livre") return voltar(comCodigo(tela, "limite"));
     // criar e vincular só por POST: o cadastro vai no corpo (nunca na URL) e vincular passa pela checagem de origem do POST
     if (intencao !== "entrar") return voltar(comCodigo(tela, "erro"));
     const r = await iniciar(req, env, { intencao }, now);
@@ -114,7 +117,13 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   }
   // ---- callback: conta no limite por IP (AUTH_TENTATIVAS) ----
   if (await contarJanela(env, "t:" + ipk, AUTH_TENTATIVAS, now)) return voltar(comCodigo("#entrar", "limite"), [LIMPA_COOKIE]);
-  const falha = async (tela: string, c: CodigoGoogle) => { await anotarFalha(env, fk, now); return voltar(comCodigo(tela, c), [LIMPA_COOKIE]); };
+  // #172 limite global do Google (todas as origens): fechado recusa; no teto, só segue quem começou com Turnstile
+  const glob = (await estadoGlobal(env, "google", now)).estado;
+  if (glob === "fechado") return voltar(comCodigo("#entrar", "limite"), [LIMPA_COOKIE]);
+  const falha = async (tela: string, c: CodigoGoogle) => {
+    await anotarFalha(env, fk, now); await anotarFalhaGlobal(env, "google", now); // state inválido, sub desconhecido, e-mail ≠ convite
+    return voltar(comCodigo(tela, c), [LIMPA_COOKIE]);
+  };
   const state = url.searchParams.get("state") ?? "";
   if (!STATE_RE.test(state)) return falha("#entrar", "state");
   // o state é gasto na leitura (certo ou errado, some do banco)
@@ -124,6 +133,7 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   let d: DadosGoogle;
   try { d = JSON.parse(row.data) as DadosGoogle; } catch { return falha("#entrar", "state"); }
   const tela = telaDe(d.intencao);
+  if (glob === "turnstile" && !(d.ts && turnstileLigado(env)) && d.intencao !== "vincular") return voltar(comCodigo(tela, "limite"), [LIMPA_COOKIE]);
   const doNavegador = cookie(req, GOOGLE_COOKIE) ?? "";
   if (!STATE_RE.test(doNavegador) || !timingSafeEqualHex(doNavegador, state)) return falha(tela, "state");
   if (url.searchParams.get("error")) return voltar(comCodigo(tela, "cancelado"), [LIMPA_COOKIE]); // a pessoa cancelou no Google
@@ -165,10 +175,7 @@ type Falha = (tela: string, c: CodigoGoogle) => Promise<Response>;
 async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number, falha: Falha): Promise<Response> {
   const g = await env.DB.prepare("SELECT g.user_id FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.sub = ?1 AND u.deleted_at IS NULL")
     .bind(id.sub).first<{ user_id: string }>();
-  if (!g) {
-    const existe = await env.DB.prepare("SELECT 1 FROM user WHERE email = ?1").bind(id.email).first();
-    return falha("#entrar", existe ? "sem_vinculo" : "desconhecido");
-  }
+  if (!g) return falha("#entrar", "desconhecido"); // #172 a mesma resposta tenha ou não conta com este e-mail (não revela quem é cliente)
   const uid = g.user_id;
   const s = await sessionStmt(env, uid, req, "google", now, {
     cond: "EXISTS (SELECT 1 FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.user_id = ?1 AND g.sub = ?2 AND u.deleted_at IS NULL)", condArgs: [uid, id.sub],
@@ -185,7 +192,7 @@ async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number,
 async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogle, now: number, falha: Falha): Promise<Response> {
   const tela = "#entrar";
   if (!d.uid || !d.invite || !d.email || !d.cadastro) return voltar(comCodigo(tela, "erro"), [LIMPA_COOKIE]);
-  if (!mesmoEmail(id.email, d.email)) return falha(tela, "email_convite");
+  if (!mesmoEmail(id.email, d.email)) { await anotarFalhaAlvo(env, await chaveAlvo(env, req, "convite", d.invite), now); return falha(tela, "email_convite"); }
   if (await env.DB.prepare("SELECT 1 FROM user_google WHERE sub = ?1").bind(id.sub).first()) return voltar(comCodigo(tela, "outra_conta"), [LIMPA_COOKIE]);
   if (await env.DB.prepare("SELECT 1 FROM user WHERE email = ?1").bind(d.email).first()) return voltar(comCodigo(tela, "sem_vinculo"), [LIMPA_COOKIE]);
   const uid = d.uid, ih = d.invite, cad = d.cadastro;

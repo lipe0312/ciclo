@@ -34,8 +34,8 @@ test("bootstrap (#62): o dono nasce só com o OWNER_SETUP_CODE E o e-mail do OWN
 test("convite: forjado, usado, expirado e de outro e-mail são recusados; só o dono cria", async () => {
   const env = envConta();
   const d = await dono(env);
-  assert.equal((await registrar(env, cadastro({ codigo: "ABCD-EFGH-JKMN-PQRS", email: "x@exemplo.com" }, "Forja"))).status, 404, "forjado");
-  assert.equal((await registrar(env, cadastro({ codigo: "<script>", email: "x@exemplo.com" }, "Forja"))).status, 404, "lixo");
+  assert.equal((await registrar(env, cadastro({ codigo: "ABCD-EFGH-JKMN-PQRS", email: "x@exemplo.com" }, "Forja"))).status, 410, "forjado");
+  assert.equal((await registrar(env, cadastro({ codigo: "<script>", email: "x@exemplo.com" }, "Forja"))).status, 410, "lixo (#172: mesmo status de usado e vencido)");
   assert.equal((await call(env, "POST", "/api/account/invites", { user: d.cookie, body: { nome: "Sem e-mail" } })).status, 400, "convite sem e-mail");
   const inv = (await convite(env, d.cookie, { nome: "Ana" })).data;
   assert.match(inv.link, /\/#convite\/[0-9A-Z]{4}-/);
@@ -44,16 +44,17 @@ test("convite: forjado, usado, expirado e de outro e-mail são recusados; só o 
   assert.deepEqual([prev.data.nome, prev.data.email, prev.data.por, prev.data.reset], ["Ana", inv.email, "Dona Fictícia", false], "boas-vindas com quem convidou");
   const outro = await registrar(env, cadastro({ ...inv, email: "intrusa@exemplo.com" }, "Intrusa"));
   assert.equal(outro.status, 403); assert.equal(outro.data.code, "convite_email", "e-mail diferente do convite");
+  env.DB.raw.prepare("UPDATE auth_falhas SET updated_at = updated_at - 2000 WHERE key LIKE 'alvo:%'").run(); // #172: a espera de 1 s do convite passou
   const a = await registrar(env, cadastro(inv, "Ana Fictícia"));
   assert.equal(a.status, 201);
   assert.equal((await as(env, a.cookie, "GET", "/api/account")).data.account.email, inv.email, "e-mail vem do convite");
   const de_novo = await registrar(env, cadastro(inv, "Outra"));
-  assert.equal(de_novo.status, 410); assert.equal(de_novo.data.code, "convite_usado");
+  assert.equal(de_novo.status, 410); assert.equal(de_novo.data.code, "convite_invalido");
   assert.equal((await call(env, "POST", "/auth/convite", { body: { convite: inv.codigo }, headers: ip() })).status, 410);
   const velho = (await convite(env, d.cookie)).data;
   env.DB.raw.prepare("UPDATE invites SET expires_at = 1 WHERE id = ?").run(velho.id);
   const exp = await registrar(env, cadastro(velho, "Tarde"));
-  assert.equal(exp.status, 410); assert.equal(exp.data.code, "convite_expirado");
+  assert.equal(exp.status, 410); assert.equal(exp.data.code, "convite_invalido");
   // convite válido nas opções, mas usado por outra aba antes de terminar: o registro final também recusa
   const corrida = (await convite(env, d.cookie)).data;
   const opt = await call(env, "POST", "/auth/register/options", { body: cadastro(corrida, "Corrida"), headers: ip() });
