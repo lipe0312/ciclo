@@ -16,7 +16,7 @@ import { cookie, timingSafeEqualHex, userRowToAuth } from "./auth.ts";
 import {
   anotarFalha, anotarFalhaAlvo, anotarFalhaGlobal, bloqueioRestante, chaveAlvo, chaveIp, contarJanela, estadoGlobal, exigirCotaGlobal, lerFalhas, turnstileLigado,
 } from "./limites.ts";
-import { segredosFaltando, webauthnWhere } from "./ambiente.ts";
+import { msgSegredosFaltando, segredosFaltando, webauthnWhere } from "./ambiente.ts";
 import {
   CONTAS_VAGA, avisoDeAparelho, cadastroDe, conferirEmailDoConvite, consentStmts, contasNaoDono, conviteInvalido, exigirFaceId, faseDoConvite,
   hashDoConvite, hex, hitAuthLimit, rnd, semVagas, sessaoDoCookie, sessionStmt,
@@ -101,7 +101,7 @@ export async function googleInicio(req: Request, env: Env, b: Record<string, unk
 /** GET /auth/google/inicio?intencao=entrar (navegação, 302) e GET /auth/google/callback (volta do Google). Vincular só por POST. */
 export async function googleGet(req: Request, env: Env, path: string, url: URL, now: number): Promise<Response> {
   if (path !== "/auth/google/inicio" && path !== GOOGLE_CALLBACK) return json({ error: "rota não encontrada" }, 404);
-  if (segredosFaltando(env).length) return json({ error: "ambiente de testes sem os secrets AUTH_PEPPER e OWNER_SETUP_CODE" }, 503);
+  { const falta = segredosFaltando(env); if (falta.length) return json({ error: msgSegredosFaltando(falta) }, 503); }
   const ipk = await chaveIp(env, req), fk = "f:" + ipk;
   if (bloqueioRestante(await lerFalhas(env, fk), now)) return voltar(comCodigo("#entrar", "limite"), [LIMPA_COOKIE]);
   if (path === "/auth/google/inicio") {

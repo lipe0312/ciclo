@@ -145,10 +145,10 @@ test("predeploy --config: lê a config passada (a do CI), sem imprimir o id no C
     const arq = join(dir, "wrangler.deploy.jsonc");
     writeFileSync(arq, JSON.stringify(configComDbId(readWrangler(), ID, "staging")));
     const env = { ...process.env, CI: "true" };
-    const ok = spawnSync(process.execPath, ["scripts/predeploy.mjs", "--staging", "--config", arq], { cwd: ROOT, encoding: "utf8", env });
+    const ok = spawnSync(process.execPath, ["scripts/predeploy.mjs", "--staging", "--static", "--config", arq], { cwd: ROOT, encoding: "utf8", env });
     assert.equal(ok.status, 0, ok.stderr);
     assert.ok(!(ok.stdout + ok.stderr).includes(ID.slice(0, 8)), "o começo do id não aparece no log do CI");
-    const git = spawnSync(process.execPath, ["scripts/predeploy.mjs", "--staging"], { cwd: ROOT, encoding: "utf8", env });
+    const git = spawnSync(process.execPath, ["scripts/predeploy.mjs", "--staging", "--static"], { cwd: ROOT, encoding: "utf8", env });
     assert.equal(git.status, 1, "o wrangler.jsonc do git (placeholder) não passa no pré-staging");
     assert.match(git.stderr, /D1_DATABASE_ID/);
     const fora = spawnSync(process.execPath, ["scripts/predeploy.mjs", "--gerar-config", "staging"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, CI: "", D1_DATABASE_ID: ID } });
