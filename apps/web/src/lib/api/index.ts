@@ -19,7 +19,13 @@ export class HttpError extends Error {
   constructor(msg: string, status: number, data: unknown) { super(msg); this.status = status; this.data = data; }
 }
 
-export async function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
+export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
+  const enviar = () => requisitar<T>(method, path, body, raw);
+  return path === "/api/profile" && (method === "PUT" || method === "PATCH")
+    ? import("./perfil.ts").then(({ serializarPerfil }) => serializarPerfil(enviar)) : enviar();
+}
+
+async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
   const r = await fetch(path, {
     method, credentials: "same-origin",
     headers: raw ? { "Content-Type": raw.type } : body ? { "Content-Type": "application/json" } : {},
@@ -58,7 +64,11 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     queue.push({ method, path, body }); changed(); return null;
   }
 }
-export async function flush() {
+let enviandoFila: Promise<void> | undefined;
+export function flush(): Promise<void> {
+  return enviandoFila ??= limparFila().finally(() => { enviandoFila = undefined; });
+}
+async function limparFila() {
   while (queue.length) {
     const q = queue[0];
     try { await api(q.method, q.path, q.body); } catch (e) { if (!(e instanceof HttpError)) throw e; }

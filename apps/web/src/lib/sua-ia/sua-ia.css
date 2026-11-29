@@ -9,7 +9,18 @@
 .sia{display:grid;gap:var(--sp-4);min-width:0}
 .sia h1{margin:0}
 .sia-resumo{margin-top:calc(-1 * var(--sp-3))}
-.sia-campo{margin-top:var(--sp-3)}
+.sia-campo{border:0;padding:0;margin:var(--sp-3) 0 0;min-width:0}
+.sia:has(.sia-salvar){padding-bottom:100px}
+.sia-salvar{position:fixed;inset-inline:var(--sp-4);bottom:calc(68px + env(safe-area-inset-bottom));z-index:21;max-width:420px;margin-inline:auto;padding:var(--sp-2);border:1px solid var(--borda);border-radius:var(--r);background:var(--sup)}
+.app:has(.minibar) .sia-salvar{bottom:calc(132px + env(safe-area-inset-bottom))}
+.sia-acoes{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.sia-acoes .btn{min-height:var(--alvo)}
+.sia-erro{color:var(--bad);margin:var(--sp-1) var(--sp-2) var(--sp-2)}
+.sheet .sia-acoes{margin-top:var(--sp-3)}
+@media(min-width:960px){
+  .sia-salvar{inset-inline:auto var(--sp-5);bottom:calc(var(--sp-4) + env(safe-area-inset-bottom))}
+  .app:has(.minibar) .sia-salvar{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
 .sia-outra,.sia-sem,.sia-principal{margin-top:var(--sp-3)}
 .sia-como{display:grid;gap:var(--sp-3)}
 .sia-ia{border:0;padding:0;margin:0;min-width:0}

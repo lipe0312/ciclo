@@ -505,6 +505,148 @@ async function navegacao(c) {
     await c.ev("sessionStorage.clear()"); await c.recarregar(); await naTela(c, "#semana", "Semana");
     await c.clicar("Voltar para Treino", ".top"); await naTela(c, "#treino", "Hoje");
   }, c);
+  await salvarSuaIa(c);
+}
+
+async function salvarSuaIa(c) {
+  const abrir = async () => {
+    await c.ev("location.hash = '#perfil/ia'");
+    ok(await c.esperar("!!document.querySelector('.sia .sia-campo')"), "Sua IA não abriu");
+  };
+  const selecionar = (nome, grupo = ".sia .opts") => c.clicar(nome, grupo);
+  const confirmar = () => c.clicar("Salvar mudanças", ".sia-salvar");
+  const barra = () => c.ev("!!document.querySelector('.sia-salvar')");
+  const perfilServidor = `fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile)`;
+  const salvo = () => c.ev(`${perfilServidor}.then((p) => p.ia ?? null)`);
+  const esperado = { usa: [{ provedor: "claude", acesso: ["assinatura"] }, { provedor: "gemini", acesso: ["gratis"] }], principal: "claude" };
+  const marcado = async () => {
+    igual(await marcados(c, ".sia-campo"), ["Claude", "Gemini", "Claude", "AssinaturaVocê paga o plano mensal (Plus, Pro…).", "GratuitaUsa a versão grátis, com limite."], "seleção da Sua IA");
+    ok(!(await barra()), "a barra aparece sem alteração");
+  };
+  await passo("Sua IA só exibe a barra ao editar e exige principal para duas IAs", async () => {
+    await abrir();
+    ok(!(await barra()), "a barra já aparece ao abrir");
+    await selecionar("Claude"); await selecionar("Gemini");
+    await selecionar("Assinatura", ".sia-como fieldset:nth-of-type(1)");
+    await selecionar("Gratuita", ".sia-como fieldset:nth-of-type(2)");
+    await confirmar();
+    ok((await c.texto()).includes("Escolha qual é a principal"), "salvou sem principal");
+    igual(await salvo(), null, "rascunho chegou ao servidor");
+    await selecionar("Claude", ".sia-principal");
+  }, c);
+  await passo("barra da Sua IA em 390 e 1280 px tem alvos de 44 px e libera as abas", async () => {
+    for (const width of [390, 1280, 390]) {
+      await c.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width === 390 });
+      ok(await c.esperar(`(() => {
+        const barra = document.querySelector('.sia-salvar').getBoundingClientRect();
+        const abas = document.querySelector('.bottom').getBoundingClientRect();
+        const alvos = [...document.querySelectorAll('.sia-salvar button')].map((b) => b.getBoundingClientRect());
+        return innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth && barra.left >= 0 && barra.right <= innerWidth
+          && (!abas.height || barra.bottom <= abas.top) && alvos.every((b) => b.width >= 44 && b.height >= 44);
+      })()`), `barra ou alvo fora do esperado em ${width} px`);
+    }
+  }, c);
+  await passo("Sua IA espera o PATCH 200 e mantém a escolha diante de um GET iniciado antes", async () => {
+    await c.ev(`fetch('/api/account').then((r) => r.json()).then(({ account }) => {
+      const conta = String(account?.email ?? account?.createdAt ?? '?');
+      localStorage.setItem('ciclo:pp-rascunho', JSON.stringify({ conta, data: { ia: { usa: [], testarGratis: true } } }));
+    })`);
+    await c.ev(`(() => {
+      const original = window.fetch;
+      window.fetch = async (url, init) => {
+        if (url === '/api/version') {
+          return new Response(JSON.stringify({ version: 1000000 }), { headers: { 'Content-Type': 'application/json' } });
+        }
+        if (url.startsWith('/api/state?') && !window.liberarEstado) {
+          const res = await original(url, init);
+          await new Promise((resolve) => { window.liberarEstado = resolve; });
+          return res;
+        }
+        if (url === '/api/profile' && init?.method === 'PATCH') {
+          window.patchIa = JSON.parse(init.body);
+          await new Promise((resolve) => { window.liberarIa = resolve; });
+        }
+        return original(url, init);
+      };
+      window.restaurarFetch = () => { window.fetch = original; };
+      window.dispatchEvent(new Event('focus'));
+    })()`);
+    ok(await c.esperar("!!window.liberarEstado"), "GET anterior não iniciou");
+    await confirmar();
+    ok(await c.esperar("!!window.liberarIa && document.querySelector('.sia-salvar .pri')?.disabled"), "o botão não aguardou o PATCH");
+    ok(!(await c.texto()).includes("Sua IA foi salva"), "confirmou antes do 200");
+    igual(await c.ev("window.patchIa"), { data: { ia: esperado } }, "o PATCH contém mais que a escolha de IA");
+    await c.ev("window.liberarIa()");
+    ok(await c.esperar("document.querySelector('.toast.show')?.textContent === 'Sua IA foi salva'"), "faltou confirmação do servidor");
+    ok(await c.ev("!JSON.parse(localStorage.getItem('ciclo:pp-rascunho') ?? 'null')?.data?.ia"), "sobrou uma escolha antiga dos Primeiros passos");
+    await c.ev("window.restaurarFetch(); window.liberarEstado()");
+    ok(await c.esperar("!document.querySelector('.sia-salvar')"), "barra não sumiu depois do 200");
+    await c.esperar("!document.querySelector('.toast.show')");
+    await marcado();
+  }, c);
+  await passo("recarrega com Claude assinatura + Gemini grátis e descarta rascunho da recarga", async () => {
+    await c.recarregar(); await abrir(); await marcado();
+    await selecionar("Gemini");
+    ok(await barra(), "não percebeu a alteração");
+    await c.recarregar(); await abrir(); await marcado();
+  }, c);
+  await passo("erro HTTP e offline mantêm o rascunho, sem confirmação nem fila", async () => {
+    await selecionar("Gemini");
+    for (const falha of ["new Response(null, { status: 500 })", "Promise.reject(new TypeError('Sem conexão (teste)'))"]) {
+      await c.ev(`(() => {
+        const original = window.fetch;
+        window.fetch = (url, init) => url === '/api/profile' && init?.method === 'PATCH' ? Promise.resolve(${falha}) : original(url, init);
+        window.restaurarFetch = () => { window.fetch = original; };
+      })()`);
+      await confirmar();
+      ok(await c.esperar("document.querySelector('.sia-salvar [role=alert]')?.textContent === 'Não salvou. Tente de novo.'"), "não mostrou falha");
+      ok(!(await c.texto()).includes("Sua IA foi salva"), "confirmou sem salvar");
+      igual(await c.ev("JSON.parse(localStorage.getItem('ciclo:v1:queue') ?? '[]')"), [], "enfileirou a escolha sem avisar");
+      await c.ev("window.restaurarFetch()");
+    }
+    igual(await salvo(), esperado, "a falha mudou o perfil remoto");
+  }, c);
+  await passo("sair da Sua IA abre a folha; fechar mantém a edição e descartar libera a navegação", async () => {
+    await c.ev("location.hash = '#perfil/rotina'");
+    ok(await c.esperar("document.querySelector('.sheet.open #sheetTitle')?.textContent === 'Salvar as mudanças da Sua IA?'"), "não pediu para salvar");
+    await c.clicar("Fechar", ".sheet");
+    ok(await c.esperar("location.hash === '#perfil/ia' && !!document.querySelector('.sia-salvar')"), "fechar perdeu o rascunho");
+    await c.ev("location.hash = '#perfil/rotina'");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')"), "não abriu a folha de novo");
+    await c.clicar("Descartar", ".sheet");
+    ok(await c.esperar("document.querySelector('.view h1')?.textContent === 'Rotina da semana'"), "não navegou após descartar");
+  }, c);
+  await passo("editar a duração em outra tela, recarregar e rever a Sua IA preserva a configuração", async () => {
+    await c.clicar("75 min", ".view");
+    ok(await c.esperar(`${perfilServidor}.then((p) => p.minutes === 75)`), "o PUT da duração não terminou");
+    await abrir(); await c.recarregar(); await abrir(); await marcado();
+    igual(await salvo(), esperado, "o PUT de outra tela sobrescreveu a escolha de IA");
+  }, c);
+  await passo("Salvar ao trocar de aba espera o PUT em voo e só navega após gravar a Sua IA", async () => {
+    await c.ev("location.hash = '#perfil/rotina'");
+    ok(await c.esperar("document.querySelector('.view h1')?.textContent === 'Rotina da semana'"), "Rotina não abriu");
+    await c.ev(`(() => {
+      const original = window.fetch;
+      window.fetch = async (url, init) => {
+        if (url === '/api/profile' && init?.method === 'PUT') await new Promise((resolve) => { window.liberarPut = resolve; });
+        if (url === '/api/profile' && init?.method === 'PATCH') window.patchIniciou = true;
+        return original(url, init);
+      };
+      window.restaurarFetch = () => { window.fetch = original; };
+    })()`);
+    await c.clicar("90 min", ".view");
+    ok(await c.esperar("!!window.liberarPut"), "o PUT não iniciou");
+    await abrir(); await selecionar("Gemini");
+    await c.clicar("Hoje", ".bottom");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')"), "não perguntou ao trocar de aba");
+    await c.clicar("Salvar", ".sheet");
+    ok(await c.ev("!!document.querySelector('.sia-salvar .pri:disabled') && !window.patchIniciou"), "não esperou o PUT em voo");
+    await c.ev("window.restaurarFetch(); window.liberarPut()");
+    ok(await c.esperar("document.querySelector('.view')?.getAttribute('aria-label') === 'hoje'"), "não navegou após salvar");
+    const perfil = await c.ev(perfilServidor);
+    igual(perfil.minutes, 90, "perdeu a edição da Rotina");
+    igual(perfil.ia, { ...esperado, usa: esperado.usa.slice(0, 1) }, "o PUT interferiu no salvamento da Sua IA");
+  }, c);
 }
 
 // #134 Chat no ?demo com cada estado de IA simulado (2 IAs por estado), em 390 px: composer com +, microfone e enviar

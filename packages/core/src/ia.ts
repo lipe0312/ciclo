@@ -96,7 +96,7 @@ export const ALTERNATIVA_GEMINI: CelulaIa = PROVEDORES_IA_APP.gemini.celulas.gra
 // ---------- validação (perfil.ia) ----------
 const NOME_LIVRE = /^[\p{L}\p{N} ._()+-]{1,40}$/u;
 /** Confere `perfil.ia` (vem do app ou do Chat). Erro → mensagens técnicas; o nome livre é dado, nunca instrução. */
-export function validarPerfilIa(v: unknown): { ok: true; valor: PerfilIa } | { ok: false; erros: string[] } {
+export function validarPerfilIa(v: unknown, { exigirPrincipal = false } = {}): { ok: true; valor: PerfilIa } | { ok: false; erros: string[] } {
   const e: string[] = [];
   if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, erros: ["ia deve ser um objeto"] };
   const o = v as Record<string, unknown>;
@@ -123,6 +123,7 @@ export function validarPerfilIa(v: unknown): { ok: true; valor: PerfilIa } | { o
     if (!usa.some((u) => u.provedor === o.principal)) e.push("ia.principal: precisa ser uma das IAs marcadas");
     else principal = o.principal as IaId;
   }
+  if (exigirPrincipal && usa.length > 1 && !principal) e.push("Escolha qual é a principal");
   if (o.testarGratis != null && typeof o.testarGratis !== "boolean") e.push("ia.testarGratis deve ser true|false");
   if (o.testarGratis === true && usa.length) e.push("ia.testarGratis só com \"Não uso IA\"");
   if (e.length) return { ok: false, erros: e.slice(0, 8) };

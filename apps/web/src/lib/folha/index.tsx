@@ -7,8 +7,16 @@ type Content = () => VNode | null;
 let content: Content | null = null;
 let lastFocus: Element | null = null;
 let rerender: () => void = () => {};
-export function openSheet(c: Content) { if (!content) lastFocus = document.activeElement; content = c; rerender(); }
-export function closeSheet() { if (!content) return; content = null; rerender(); (lastFocus as HTMLElement | null)?.focus?.(); }
+let aoFechar: (() => void) | undefined;
+export function openSheet(c: Content, onClose?: () => void) {
+  if (!content) lastFocus = document.activeElement;
+  content = c; aoFechar = onClose; rerender();
+}
+export function closeSheet() {
+  if (!content) return;
+  const fechar = aoFechar;
+  content = null; aoFechar = undefined; rerender(); (lastFocus as HTMLElement | null)?.focus?.(); fechar?.();
+}
 export const isSheetOpen = () => !!content;
 
 export function Folha({ tick }: { tick: number }) {

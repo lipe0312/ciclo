@@ -85,10 +85,15 @@ export function loadLocal() {
 // ---------- #71 rascunho dos Primeiros passos (no aparelho, por conta) ----------
 const RK = "ciclo:pp-rascunho";
 const contaId = (a: any) => String(a?.email ?? a?.createdAt ?? "?");
+const guardarRascunho = (data: Record<string, unknown>) => lsSet(RK, { conta: contaId(S.account), data });
 /** Respostas ainda não confirmadas pelo servidor. Só vale para a mesma conta (aparelho compartilhado não mistura). */
 export const rascunhoPP = {
   ler: (conta: unknown = S.account): Record<string, unknown> => { const r = lsGet<{ conta?: string; data?: Record<string, unknown> } | null>(RK, null); return r && r.conta === contaId(conta) && r.data ? r.data : {}; },
-  gravar: (patch: Record<string, unknown>) => { lsSet(RK, { conta: contaId(S.account), data: mesclarRascunho(rascunhoPP.ler(), patch) }); },
+  gravar: (patch: Record<string, unknown>) => guardarRascunho(mesclarRascunho(rascunhoPP.ler(), patch)),
+  remover: (campo: string) => {
+    const dados = rascunhoPP.ler();
+    if (Object.hasOwn(dados, campo)) { delete dados[campo]; guardarRascunho(dados); }
+  },
   limpar: () => lsSet(RK, null),
 };
 
@@ -104,10 +109,11 @@ export function mesclarRascunho(a: Record<string, unknown>, b: Record<string, un
   return out;
 }
 /** #93 perfil editado no aparelho e ainda não enviado (debounce do PUT): o sync não pode trocar S.profile por baixo da tela. */
-export const perfilSync = { pendente: false };
+export const perfilSync = { pendente: false, revisaoIa: 0 };
 
 export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal
+  const revisaoIa = perfilSync.revisaoIa;
   const st = await api("GET", `/api/state?date=${today}`);
   marcarVersao(st.contaVersao); // #114 a versão da conta que estes dados refletem (lida no servidor antes deles)
   // #62/#71: conta nova = vazia. O perfil é o rascunho salvo sobre o vazio (+ o que veio do cadastro); nada do DEFAULT_PROFILE por baixo.
@@ -115,8 +121,12 @@ export async function loadServer() {
   // Por cima de tudo, o rascunho do passo em andamento (gravado no aparelho a cada toque): recarregar no meio do passo não perde nada.
   const pendentes = queue.filter((q) => (q.method === "PATCH" || q.method === "PUT") && q.path === "/api/profile").map((q) => (q.body as { data?: Record<string, unknown> })?.data ?? {});
   pendentes.push(rascunhoPP.ler(st.account));
-  // #93 edição local ainda no debounce vence o que veio do servidor (senão a tela volta ao zero e a folha fecha)
-  if (!perfilSync.pendente) S.profile = C.montarPerfilApp(pendentes.reduce((a, d) => mesclarRascunho(a, d), (st.profile ?? {}) as Record<string, unknown>));
+  // #93 edição no debounce vence o GET. #185 um ACK posterior ao início do GET prevalece só no campo salvo.
+  if (!perfilSync.pendente) {
+    const perfil = C.montarPerfilApp(pendentes.reduce((a, d) => mesclarRascunho(a, d), (st.profile ?? {}) as Record<string, unknown>));
+    if (revisaoIa !== perfilSync.revisaoIa) perfil.ia = S.profile.ia;
+    S.profile = perfil;
+  }
   S.gyms = st.gyms ?? [];
   S.features = st.features ?? S.features;
   S.account = st.account ?? null; S.onboarding = st.onboarding ?? null;

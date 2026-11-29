@@ -4,7 +4,7 @@
 // Cada toque grava no perfil (PUT com debounce, igual ao resto do Perfil). Texto da pessoa só vai como texto (Preact escapa).
 import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit } from "../../lib/store/index.ts";
-import { EXB, profileChanged } from "../../lib/store/regras.ts";
+import { EXB, profileChanged, salvarPerfil } from "../../lib/store/regras.ts";
 import { SERVER, send } from "../../lib/api/index.ts";
 import { go } from "../../lib/roteador/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
@@ -178,7 +178,7 @@ export default function TreinoAtual() {
   const refazer = async () => {
     setBusy(true);
     try {
-      if (SERVER) await send("PUT", "/api/profile", { data: S.profile });
+      if (SERVER) await salvarPerfil();
       if (await regenerar(false)) go("#semana");
     } finally { setBusy(false); }
   };

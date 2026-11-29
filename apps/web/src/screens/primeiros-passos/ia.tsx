@@ -9,7 +9,13 @@ import { ComoUsa, EscolhaIa } from "../../lib/sua-ia/escolha.tsx";
 import { Guia } from "../../lib/sua-ia/guia.tsx";
 import "../../lib/sua-ia/sua-ia.css";
 
-export const TelaIa = ({ onMudou }: { onMudou: () => void }) => <EscolhaIa onMudou={onMudou} />;
+function mudarIa(ia: C.PerfilIa, onMudou: () => void) {
+  const v = C.validarPerfilIa(ia);
+  if (v.ok) { S.profile.ia = v.valor; onMudou(); }
+}
+
+export const TelaIa = ({ onMudou }: { onMudou: () => void }) =>
+  <EscolhaIa valor={S.profile.ia} onChange={(ia) => mudarIa(ia, onMudou)} />;
 
 function abrirGuia(p: C.PassoIa) {
   openSheet(() => <><SheetHead kicker={`${p.minutos} min`} title="Configurar agora" />
@@ -23,7 +29,7 @@ export function TelaIaAcesso({ onMudou, onDepois }: { onMudou: () => void; onDep
     <p class="small">Você ainda não escolheu a sua IA (ou "Não uso IA").</p>
     <button type="button" class="btn sm" style="margin-top:8px" onClick={() => go(href("primeiros-passos", [String(C.PASSOS_PP.indexOf("ia"))]))}><Icon id="back" />Voltar e escolher</button></div></div>;
   return <>
-    <ComoUsa onMudou={onMudou} />
+    <ComoUsa valor={ia} onChange={(novo) => mudarIa(novo, onMudou)} />
     {ia && <div class="note sia-fim" role="status"><Icon id="chat" /><div>
       <p class="small"><b>{C.resumoCaminho(ia)}</b></p>
       {primeiro && <div class="row wrapx" style="gap:8px;margin-top:8px">
