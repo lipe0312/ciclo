@@ -33,7 +33,7 @@ export const SECOES: Secao[] = [
       "Cada pessoa vê só os próprios dados. Toda consulta ao banco leva o identificador da conta que está logada, nunca um que venha do pedido.",
       "Um teste automático tenta ler e escrever da conta A na conta B e precisa falhar. Ele roda a cada mudança no código.",
     ],
-    nota: "Quem administra o app vê só nome, papel, data de criação e último acesso das outras contas, nunca peso, dor, comida ou treino. Mas pode redefinir o acesso de uma conta: quem usar o convite novo assume essa conta, com os dados. Por isso você confia em quem administra o app para isso.",
+    nota: "A lista de pessoas de quem administra o app mostra só nome, papel, data de criação e último acesso das outras contas; os endpoints dela nunca devolvem peso, dor, comida ou treino. Quem administra pode redefinir o acesso de uma conta: quem usar o convite novo assume essa conta, com os dados. Por isso você confia em quem administra o app para isso.",
     tecnico: [
       "Todo dado pessoal tem user_id e todo SQL usa parâmetros (bind), nunca texto montado.",
       "O teste de isolamento cobre as rotas e as ferramentas da IA, também com contas criadas por convite.",
@@ -46,7 +46,7 @@ export const SECOES: Secao[] = [
   {
     id: "saude", titulo: "Dados de saúde",
     simples: [
-      "Peso, medidas, dores, exames, comida e treinos ficam ligados só à sua conta. Sem venda, sem anúncio.",
+      "Peso, medidas, dores, exames, comida e treinos ficam ligados só à sua conta. Nosso compromisso, na política de privacidade: sem venda e sem anúncio.",
       "Exame em PDF é lido no seu aparelho. Só o texto vai ao servidor, e é apagado quando a análise termina ou em 7 dias. O arquivo do PDF nunca é guardado.",
       "Fotos e vídeos ficam num armazenamento privado, de leitura só para você logado.",
       "Você pode exportar tudo e apagar a conta (tudo some, inclusive arquivos) em Conta > Privacidade e dados.",

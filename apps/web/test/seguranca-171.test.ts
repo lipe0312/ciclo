@@ -111,7 +111,7 @@ test("Por que é seguro (#seguranca/chave): os 7 pontos, o bloco 'Prefere não t
   assert.equal(pontos.length, 7);
   const t = texto(raiz);
   for (const frase of ["nunca volta para a tela", "trancada assim que chega", "administrador não tem acesso", "provedor certo", "controla o gasto", "O código é público", "chave só para o Ciclo", "Prefere não trazer chave?", "Sua assinatura de IA", "O algoritmo do app"]) assert.ok(t.includes(frase), frase);
-  assert.ok(t.includes("Quem controla o servidor poderia, em tese"), "honestidade sobre o que não cobre");
+  assert.ok(t.includes("Quem controla o servidor e o cofre de segredos poderia, em tese"), "honestidade sobre o que não cobre");
   assert.ok(!/MCP|AES-256-GCM/.test(texto(raiz.todos().find((e) => e.localName === "ol")!)), "sem sigla no texto simples");
 });
 
