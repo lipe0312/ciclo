@@ -621,10 +621,22 @@ async function salvarSuaIa(c) {
     igual(await salvo(), esperado, "a falha mudou o perfil remoto");
   }, c);
   await passo("sair da Sua IA abre a folha; fechar mantém a edição e descartar libera a navegação", async () => {
-    await c.ev("location.hash = '#perfil/rotina'");
+    const tecla = async (key, windowsVirtualKeyCode, modifiers = 0) => {
+      for (const type of ["keyDown", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode, modifiers });
+    };
+    const foco = () => c.ev("document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent.trim()");
+    await c.ev("document.querySelector('.top .voltar').focus(); location.hash = '#perfil/rotina'");
     ok(await c.esperar("document.querySelector('.sheet.open #sheetTitle')?.textContent === 'Salvar as mudanças da Sua IA?'"), "não pediu para salvar");
-    await c.clicar("Fechar", ".sheet");
+    igual(await foco(), "Fechar", "foco inicial da folha");
+    await tecla("Tab", 9, 8);
+    igual(await foco(), "Descartar", "Shift+Tab volta à última ação da folha");
+    await tecla("Tab", 9);
+    igual(await foco(), "Fechar", "Tab da última ação volta à primeira");
+    await tecla("Tab", 9);
+    igual(await foco(), "Salvar", "Tab percorre as ações da folha");
+    await tecla("Escape", 27);
     ok(await c.esperar("location.hash === '#perfil/ia' && !!document.querySelector('.sia-salvar')"), "fechar perdeu o rascunho");
+    igual(await foco(), "Voltar para Perfil", "Escape restaura o foco de origem");
     await c.ev("location.hash = '#perfil/rotina'");
     ok(await c.esperar("!!document.querySelector('.sheet.open')"), "não abriu a folha de novo");
     await c.clicar("Descartar", ".sheet");

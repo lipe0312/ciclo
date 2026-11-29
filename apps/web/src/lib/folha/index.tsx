@@ -1,6 +1,6 @@
 // Folha (bottom sheet). O conteúdo é uma função: re-renderiza junto com o estado.
 import type { VNode } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "../ui/index.tsx";
 
 type Content = () => VNode | null;
@@ -19,13 +19,41 @@ export function closeSheet() {
 }
 export const isSheetOpen = () => !!content;
 
+function focaveis(el: HTMLElement) {
+  return [...el.querySelectorAll<HTMLElement>("a[href],button,input,select,textarea,summary,[tabindex]")].filter((item) =>
+    item.tabIndex >= 0 && !item.matches(":disabled") && item.getClientRects().length && getComputedStyle(item).visibility === "visible");
+}
+
 export function Folha({ tick }: { tick: number }) {
   const ref = useRef<HTMLDivElement>(null);
   void tick;
   const open = !!content;
-  useEffect(() => { if (open) ref.current?.querySelector<HTMLElement>("button,input,select,textarea")?.focus(); }, [open]);
-  // Esc fecha só a folha (o "voltar" da tela vê o defaultPrevented e não sai junto).
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && content) { e.preventDefault(); closeSheet(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (open && el && !el.contains(document.activeElement)) (focaveis(el)[0] ?? el).focus();
+  });
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      const el = ref.current;
+      if (!content || !el) return;
+      // Esc fecha só a folha (o "voltar" da tela vê o defaultPrevented e não sai junto).
+      if (e.key === "Escape") { e.preventDefault(); closeSheet(); return; }
+      if (e.key !== "Tab" || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+      const itens = focaveis(el), atual = document.activeElement as HTMLElement | null;
+      const primeira = itens[0], ultima = itens.at(-1);
+      if (!atual || !itens.includes(atual) || atual === (e.shiftKey ? primeira : ultima)) {
+        e.preventDefault();
+        ((e.shiftKey ? ultima : primeira) ?? el).focus();
+      }
+    };
+    const foco = (e: FocusEvent) => {
+      const el = ref.current;
+      if (content && el && !el.contains(e.target as Node)) (focaveis(el)[0] ?? el).focus();
+    };
+    addEventListener("keydown", tecla);
+    document.addEventListener("focusin", foco);
+    return () => { removeEventListener("keydown", tecla); document.removeEventListener("focusin", foco); };
+  }, []);
   // #64 arrastar para baixo fecha (só quando a folha está no topo da rolagem, para não brigar com o scroll).
   const drag = useRef({ y0: -1, dy: 0, t0: 0 });
   const onStart = (e: TouchEvent) => { const el = ref.current; drag.current = { y0: el && el.scrollTop <= 0 ? e.touches[0].clientY : -1, dy: 0, t0: e.timeStamp }; };
@@ -43,7 +71,7 @@ export function Folha({ tick }: { tick: number }) {
   };
   return <>
     <div class={`scrim ${open ? "open" : ""}`} onClick={closeSheet} />
-    <div ref={ref} class={`sheet ${open ? "open" : ""}`} role="dialog" aria-modal="true" aria-labelledby="sheetTitle"
+    <div ref={ref} class={`sheet ${open ? "open" : ""}`} role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabIndex={-1}
       onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
       {open && <span class="grabber" aria-hidden="true" />}{content?.()}</div>
   </>;

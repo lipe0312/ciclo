@@ -13,7 +13,7 @@ test("#185 valida os passos com os metadados leves dos mesmos guias da tela", ()
     [], { desconhecido: { passos: [0] } }, { constructor: { passos: [0] } }, { claude_conector: null },
     { claude_conector: {} }, { claude_conector: { passos: [4] } }, { claude_conector: { passos: [-1] } },
     { claude_conector: { passos: [0, 0] } }, { claude_conector: { passos: [1.5] } }, { claude_conector: { passos: ["1"] } },
-    { claude_conector: { passos: [0], feitoEm: "2027-02-29" } }, { claude_conector: { passos: [], feitoEm: "01/02/2027" } },
+    { claude_conector: { passos: [0, 1, 2, 3], feitoEm: "2027-02-29" } }, { claude_conector: { passos: [0, 1, 2, 3], feitoEm: "01/02/2027" } },
     { claude_conector: { passos: [], extra: true } },
     Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`guia${i}`, { passos: [] }])),
   ]) {
@@ -22,6 +22,12 @@ test("#185 valida os passos com os metadados leves dos mesmos guias da tela", ()
     if (!invalido.ok) assert.deepEqual(invalido.campos, ["iaGuia"]);
   }
   assert.match(C.mensagemPerfil(["iaGuia"]), /guia da sua IA/);
+});
+
+test("#185 só aceita a data da conclusão quando todos os passos foram marcados", () => {
+  const iaGuia = { claude_conector: { passos: [0, 1], feitoEm: "2027-04-15" } };
+  assert.equal(C.applyProfilePatch({}, { iaGuia }).ok, false);
+  assert.deepEqual(C.normalizeProfile({ iaGuia }).iaGuia, { claude_conector: { passos: [0, 1] } });
 });
 
 test("#185 marcar todos ou o último passo registra a data e desmarcar remove a conclusão", () => {

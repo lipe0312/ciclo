@@ -178,7 +178,12 @@ const guiasIa = shape(Object.fromEntries(Object.entries(PASSOS_POR_GUIA).map(([i
   const validar = shape({ passos: list(int(0, n - 1), n), feitoEm: diaReal });
   const guia: Rule = (v, p, err) => {
     if (isObj(v) && !own(v, "passos")) return err(`${p}.passos é obrigatório`), undefined;
-    return validar(v, p, err);
+    const dados = validar(v, p, err);
+    if (isObj(dados) && dados.feitoEm && (!Array.isArray(dados.passos) || dados.passos.length !== n)) {
+      err(`${p}.feitoEm exige todos os passos`);
+      delete dados.feitoEm;
+    }
+    return dados;
   };
   return [id, guia];
 })));
