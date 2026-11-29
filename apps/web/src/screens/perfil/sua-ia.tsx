@@ -57,6 +57,7 @@ export default function SuaIa() {
 
     <div ref={chavesRef} class="sia-chaves" id="chaves">
       <h2>Chaves de API</h2>
+      <p class="small"><a class="link44" href="#seguranca/chave">Por que é seguro</a></p>
       {e && e.estado.chavesNaoPrincipais.length > 0 && <p class="tiny sub">Chaves que não são da sua IA principal continuam valendo; desative ou apague quando quiser.</p>}
       {Chaves ? <Chaves demo={!SERVER} inicial={inicial} /> : <p class="small sub" aria-busy="true">Carregando…</p>}
     </div>

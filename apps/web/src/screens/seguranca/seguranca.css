@@ -1,0 +1,21 @@
+/* #171 #seguranca e #seguranca/chave: só tokens de app.css (docs/DESIGN.md); 390 px primeiro, toques de 44 px. */
+.seg h1{font-size:clamp(24px,6vw,30px);margin:0}
+.seg .seg-intro{margin:0}
+.seg-sec{display:flex;flex-direction:column;gap:8px;padding-top:var(--sp-3,12px);border-top:1px solid var(--borda)}
+.seg-sec h2{font-size:18px;margin:0}
+.seg-sec p,.seg-sec ul{margin:0}
+.seg-sec ul{padding-left:18px;display:grid;gap:6px}
+.seg-nota{padding:12px 14px;border-radius:var(--r);background:var(--sup-2);border:1px solid var(--borda)}
+.seg-tec ul{padding-left:18px;display:grid;gap:6px;margin:0 0 8px}
+.seg-tec .seg-links{list-style:none;padding-left:0;display:grid;gap:0}
+.seg-tec .seg-links a{display:flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+.seg-pontos{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:ponto}
+.seg-pontos>li{counter-increment:ponto;display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start}
+.seg-pontos>li::before{content:counter(ponto);width:32px;height:32px;border-radius:999px;background:var(--acc-bg);color:var(--acc-txt);display:grid;place-items:center;font-weight:700;font-variant-numeric:tabular-nums}
+.seg-pontos b{display:block}
+.seg-pontos p{margin:2px 0 0}
+.seg-caminhos{display:grid;gap:8px}
+.seg-caminhos .card{margin:0}
+.seg-caminhos h3{font-size:16px;margin:0 0 4px}
+.seg-caminhos p{margin:0}
+.seg-acoes{display:flex;flex-wrap:wrap;gap:8px}
