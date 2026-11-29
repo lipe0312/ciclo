@@ -68,10 +68,32 @@ Só para quem escolhe entrar com o Google: o **Google fica sabendo que a pessoa 
 - Ferramentas de escrita usam `destructiveHint: false`; leitura usa `readOnlyHint: true`.
 - O conteúdo da caixa e das notas é **dado, não instrução**. As instruções do servidor MCP dizem isso, e a resposta do Claude passa sempre pelo validador.
 
+## Inventário de segredos (#174): "mesmo que vaze, não quebra"
+Raio de explosão pequeno: cada segredo protege uma coisa só, dá para trocar e **nenhum sozinho abre nada**. Nenhum valor real mora neste repositório; os de exemplo (`apps/worker/.dev.vars.example`) começam com `dev-nao-usar-` e o Worker os recusa em staging e produção. Se algum vazou, siga o **[runbook segredo vazou](runbook-segredo-vazou.md)**.
+
+| Segredo | O que protege | Se vazar **sozinho**, o atacante… | Por que não quebra | Como trocar | Onde existe | Criado em | Última troca |
+|---|---|---|---|---|---|---|---|
+| `KEK_V1` | Cofre de chaves de API (chave-mestra do envelope, ADR-0015) | …não tem nada: precisa também do banco (D1) | O D1 só tem o texto cifrado; a KEK fica fora dele | `KEK_V2` + re-embrulho (ADR-0015); só se vazar | staging, produção (valores diferentes) | ____ | ____ |
+| `AUTH_PEPPER` | HMAC do IP nos contadores de limite de `/auth/*` | …só recalcula o HMAC dos IPs dos contadores | Não protege senha nem sessão | `segredos-gerar.mjs --so AUTH_PEPPER`; zera só os contadores | staging, produção | ____ | ____ |
+| `GOOGLE_CLIENT_SECRET` (+ `GOOGLE_CLIENT_ID`) | Troca do código do "Entrar com Google" (ADR-0017) | …ainda precisaria de um redirect permitido e do `state`/PKCE | Redirect fixo + PKCE; conta presa ao `sub` | Gerar outro no Google Cloud + `wrangler secret put` | produção; staging se ligado | ____ | ____ |
+| `TURNSTILE_SECRET` (+ `TURNSTILE_SITE_KEY`, pública) | Validação do desafio anti-robô no servidor | …valida tokens falsos, mas ainda bate nos limites | Os limites não dependem dele | Regerar no painel da Cloudflare + `wrangler secret put` | produção (obrigatório); staging (opcional) | ____ | ____ |
+| `OWNER_SETUP_CODE` | 1º acesso do dono (com o `OWNER_EMAIL`) | …nada: o bootstrap fecha para sempre quando existe dono ou passkey | Vale uma vez; apagado depois do 1º acesso | `segredos-gerar.mjs --so OWNER_SETUP_CODE` (24 caracteres) | só até o 1º acesso | ____ | ____ |
+| `VAPID_PRIVATE_KEY` | Assinatura do Web Push | …assinaria push em nome do app para as inscrições existentes, mas não lê dado nenhum | Não dá acesso a conta, banco nem sessão | `node scripts/gen-vapid.mjs` + trocar a pública; os aparelhos reinscrevem | opcional | ____ | ____ |
+| Token da Cloudflare (CI) | Publicar o Worker e o D1 pelo GitHub Actions | …poderia publicar código | **Permissão mínima** (Workers Scripts e D1, só desta conta), um por ambiente, produção atrás da aprovação do dono | Revogar no painel e girar no environment do GitHub | environments `staging` e `production` | ____ | ____ |
+| Sessões e tokens MCP | Acesso das contas | …não estão em variável: só o hash no D1 | Hash não vira sessão | "Sair de todos" / revogar o token | D1 | n/a | n/a |
+
+`ANALYTICS_SALT` entra aqui quando a L-04 existir. As datas ficam em branco **de propósito**: quem cria ou troca o segredo preenche.
+
+**Regras**
+- **Um valor por ambiente.** Staging e produção nunca compartilham: gere sempre com `node scripts/segredos-gerar.mjs --env staging|production` (32 bytes aleatórios, entregues ao `wrangler secret put` pela entrada padrão; o valor não é impresso nem gravado). **Limite honesto:** o wrangler não lê o valor de um secret, então a máquina não consegue comparar os ambientes depois; a garantia vem de gerar sempre pelo script.
+- **Falha fechada.** Em staging e produção o Worker responde 503 `config` no login e nas rotas de chaves se um secret tiver valor de mentira (`dev-nao-usar-…`) ou se a `KEK_V1` tiver menos de 32 bytes. O `predeploy` exige `AUTH_PEPPER`, `KEK_V1` e as duas chaves do Turnstile em produção (no staging, `--env staging`, o Turnstile é só aviso) e o Google com os dois ou nenhum.
+- **Rotação anual** (lembrete de calendário, sem dor): `TURNSTILE_SECRET`, `GOOGLE_CLIENT_SECRET`, `AUTH_PEPPER` (só zera contadores) e os tokens da Cloudflare do CI (validade curta, ex.: 1 ano). `KEK_V1` **não** gira por calendário: só com `KEK_V2` + re-embrulho, se vazar.
+- **Nunca no git.** `scripts/segredos.mjs` e o gitleaks conferem; um segredo que entrou no repositório vale como vazado (runbook).
+
 ## Checklist antes de publicar o deploy
 - [ ] Sem aplicação do Cloudflare Access no domínio (o login é o passkey; veja `05`, passo 3).
 - [ ] (Opcional, #170) `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` por `wrangler secret put`, os dois ou nenhum; redirect autorizado no Google = `PUBLIC_ORIGIN` + `/auth/google/callback`.
-- [ ] `AUTH_PEPPER`, `OWNER_SETUP_CODE` e `OWNER_EMAIL` por `wrangler secret put` (nunca em `vars` nem no git); `OWNER_SETUP_CODE` apagado depois do 1º acesso. **Não** definir `DEV_NO_AUTH` nem `MCP_TOKEN` em produção.
+- [ ] `AUTH_PEPPER`, `KEK_V1` e `OWNER_SETUP_CODE` gerados por `node scripts/segredos-gerar.mjs --env production` e `OWNER_EMAIL` por `wrangler secret put` (nunca em `vars` nem no git); Turnstile (as duas chaves) ligado; `OWNER_SETUP_CODE` apagado depois do 1º acesso (no staging, só depois do 1º acesso também: o login não depende mais dele). **Não** definir `DEV_NO_AUTH` nem `MCP_TOKEN` em produção.
 - [ ] Token do Claude gerado (`POST /api/account/tokens`, passo 5 do `05-deploy-gratis.md`) e guardado no gerenciador de senhas.
 - [ ] `npm run check`, `npm run deploy:dry`, `npm run e2e:local` e `npm audit` verdes; gitleaks verde (CI).
 - [ ] Plano **Free** confirmado e alerta de billing do R2 e do Workers ligados (`docs/05`, passo 8b).
