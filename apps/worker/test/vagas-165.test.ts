@@ -16,11 +16,11 @@ function encher(env: any, qtd: number, fase: string | null = null) {
 }
 const people = async (env: any, cookie: string) => (await as(env, cookie, "GET", "/api/account/people")).data;
 
-test("migration: fase piloto-2027 semeada (teto 50, aberta, cotas de hoje); convites e contas ganham fase_id", () => {
+test("migration: fase piloto-2027 semeada (teto 50, aberta, cotas do piloto); convites e contas ganham fase_id", () => {
   const env = envConta();
   const f = env.DB.raw.prepare("SELECT * FROM fase").all();
   assert.equal(f.length, 1);
-  assert.deepEqual([f[0].id, f[0].nome, f[0].teto, f[0].aberta, f[0].cota_escritas_dia, f[0].cota_r2_mb, f[0].fim_testes], ["piloto-2027", "Piloto 2027", 50, 1, 2000, 500, null]);
+  assert.deepEqual([f[0].id, f[0].nome, f[0].teto, f[0].aberta, f[0].cota_escritas_dia, f[0].cota_r2_mb, f[0].fim_testes], ["piloto-2027", "Piloto 2027", 50, 1, 400, 150, null]);
   assert.match(f[0].inicio, /^\d{4}-\d{2}-\d{2}$/);
   for (const t of ["invites", "user"]) assert.ok(env.DB.raw.prepare(`PRAGMA table_info(${t})`).all().some((c: any) => c.name === "fase_id"), `${t}.fase_id`);
 });
@@ -104,7 +104,7 @@ test("fase fechada recusa convite novo; o convite antigo ainda cria a conta; a p
   assert.match((await people(env, d.cookie)).motivo, /fase Piloto 2027 está fechada/);
   assert.equal((await registrar(env, cadastro(antigo, "Antiga Fictícia"))).status, 201, "a vaga já estava prometida");
   const nova = await as(env, d.cookie, "POST", "/api/account/fases", { nome: "Turma 2", teto: 80 });
-  assert.equal(nova.status, 201); assert.equal(nova.data.fase.id, "turma-2"); assert.equal(nova.data.fase.cotaEscritasDia, 2000, "cotas copiadas da fase anterior");
+  assert.equal(nova.status, 201); assert.equal(nova.data.fase.id, "turma-2"); assert.equal(nova.data.fase.cotaEscritasDia, 400, "cotas copiadas da fase anterior");
   assert.equal((await as(env, d.cookie, "POST", "/api/account/fases", { nome: "Turma 2", teto: 10 })).status, 409, "nome repetido");
   const inv = await convite(env, d.cookie);
   assert.equal(inv.status, 201);

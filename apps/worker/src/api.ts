@@ -630,20 +630,25 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   }
   // #56: cota do app inteiro (95% do grátis para uploads) antes de ler o corpo (o Content-Length grande já saiu com 413 acima)
   await exigirCotaGlobal(env);
-  // Corpo inteiro na memória (≤ 20 MB): tamanho real, tipo real (magic bytes) e cota da conta (500 MB) pelo que chegou de fato.
+  // Corpo inteiro na memória (≤ 20 MB): tamanho real, tipo real (magic bytes) e cota da conta pelo que chegou de fato.
   const body = new Uint8Array(await req.arrayBuffer());
   if (!body.length || body.length > MAX_MEDIA) throw new HttpError(413, "arquivo grande demais");
   if (!tipoConfere(mime, body)) throw new HttpError(415, COTA_MSG.tipo, "tipo_falso");
-  await exigirCotaConta(env, uid, body.length);
+  const limite = await exigirCotaConta(env, uid, body.length);
   const mid = id(), key = `${mediaPrefix(uid)}media/${new Date().toISOString().slice(0, 7)}/${mid}`;
   const obj = await env.MEDIA.put(key, body, { httpMetadata: { contentType: mime } });
   if (!obj) throw new HttpError(500, "não deu para guardar o arquivo");
   try {
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at) VALUES (?11, ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)")
-        .bind(mid, kind, key, mime, body.length, equipmentId, exerciseId, gid, note, Date.now(), uid),
-      somarBytesR2(env, body.length),
+    // A condição no INSERT reserva o espaço atomicamente se dois envios couberam na leitura inicial.
+    const [inserida] = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at)
+        SELECT ?11, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+        WHERE ?12 IS NULL OR (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE user_id = ?11) + ?5 <= ?12
+        RETURNING id`)
+        .bind(mid, kind, key, mime, body.length, equipmentId, exerciseId, gid, note, Date.now(), uid, limite),
+      somarBytesR2(env, uid, mid),
     ]);
+    if (limite !== null && !inserida.results.length) throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
   } catch (e) { await env.MEDIA.delete(key); throw e; }
   return json({ id: mid, kind }, 201);
 }
@@ -698,7 +703,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       if (isWrite(req.method) && res.status < 400 && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
       return res;
     } catch (e) {
-      if (e instanceof HttpError) return json(e.code ? { error: e.message, code: e.code } : { error: e.message }, e.status);
+      if (e instanceof HttpError) return e.resposta();
       console.error("api", r.path, e instanceof Error ? e.message : "erro");
       return json({ error: "erro interno" }, 500);
     }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   AUTH_BLOQUEIO, AUTH_GLOBAL, AUTH_TENTATIVAS, COTA_ESCRITAS_DIA, falhasVigentes, globalAuth, grupoIp, CONTA_R2_MAX_BYTES, GRATIS, LINHAS_POR_ESCRITA, ARQUIVO_MAX_BYTES, bloqueioRestante, cabeNaConta,
-  diaUtc, esperaJanela, nivelGlobal, precisaTurnstile, registrarFalha, tipoConfere, tipoPorConteudo,
+  alertaEscritasDono, cotasDaConta, diaUtc, esperaJanela, nivelGlobal, precisaTurnstile, registrarFalha, tipoConfere, tipoPorConteudo,
 } from "../src/index.ts";
 import type { Falhas } from "../src/index.ts";
 
@@ -86,4 +86,19 @@ test("cota global: 80% avisa, 95% trava; vale o pior entre escritas do dia e R2 
   assert.equal(nivelGlobal({ escritasHoje: escritas(0.95), r2Bytes: 0 }).nivel, "trava");
   assert.equal(nivelGlobal({ escritasHoje: 0, r2Bytes: GRATIS.r2Bytes * 0.96 }).nivel, "trava");
   assert.equal(diaUtc(NOW), "2026-11-13");
+});
+
+test("cotas da própria fase, padrões da conta legada e dono isento", () => {
+  const fase = { cotaEscritasDia: 400, cotaR2Mb: 150 };
+  assert.deepEqual(cotasDaConta("user", fase), { escritasDia: 400, r2Bytes: 150 * 1024 ** 2 });
+  assert.deepEqual(cotasDaConta("user", null), { escritasDia: COTA_ESCRITAS_DIA, r2Bytes: CONTA_R2_MAX_BYTES });
+  assert.equal(cotasDaConta("owner", fase), null);
+  assert.equal(cabeNaConta(150 * 1024 ** 2 - 5, 6, 150 * 1024 ** 2), false);
+});
+
+test("o alerta do dono usa as linhas estimadas de D1, a partir de 70%", () => {
+  assert.equal(alertaEscritasDono(6999), null);
+  assert.equal(alertaEscritasDono(7000), 70);
+  assert.equal(alertaEscritasDono(7200), 72);
+  assert.equal(nivelGlobal({ escritasHoje: 7200, r2Bytes: 0 }).nivel, "ok");
 });

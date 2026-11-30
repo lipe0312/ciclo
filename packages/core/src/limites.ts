@@ -101,8 +101,18 @@ export function esperaPorAlvo(falhas: number, ultimaEm: number | null, agora: nu
 // ---- mídia: tamanho, tipo real e cota da conta ----
 /** Arquivo: o limite do servidor (20 MB) fica abaixo do teto de 25 MB do plano. */
 export const ARQUIVO_MAX_BYTES = MEDIA_MAX_BYTES;
-/** R2 por pessoa: 500 MB (10 contas × 500 MB = 5 GB, metade do grátis). */
+/** Padrão de R2 para contas sem fase. */
 export const CONTA_R2_MAX_BYTES = 500 * 1024 * 1024;
+
+export interface CotasFase { cotaEscritasDia: number; cotaR2Mb: number }
+/** O dono participa do consumo global. A cota individual só se aplica aos demais. */
+export function cotasDaConta(papel: string, fase: CotasFase | null) {
+  if (papel === "owner") return null;
+  return {
+    escritasDia: fase?.cotaEscritasDia ?? COTA_ESCRITAS_DIA,
+    r2Bytes: fase ? fase.cotaR2Mb * 1024 ** 2 : CONTA_R2_MAX_BYTES,
+  };
+}
 
 const at = (b: Uint8Array, off: number, sig: number[]) => b.length >= off + sig.length && sig.every((x, i) => b[off + i] === x);
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -123,7 +133,7 @@ export function tipoConfere(declarado: string, b: Uint8Array): boolean {
   return real === (declarado === "video/quicktime" ? "video/mp4" : declarado);
 }
 /** Cabe na cota da conta? `usado` = bytes já guardados (inclui a lixeira, que ainda ocupa o R2). */
-export const cabeNaConta = (usado: number, novo: number) => usado + novo <= CONTA_R2_MAX_BYTES;
+export const cabeNaConta = (usado: number, novo: number, limite = CONTA_R2_MAX_BYTES) => usado + novo <= limite;
 
 // ---- cota global de custo (plano grátis da Cloudflare) ----
 export const GRATIS = {
@@ -136,11 +146,18 @@ export const GRATIS = {
 export const LINHAS_POR_ESCRITA = 10;
 export const AVISO_PCT = 0.8, TRAVA_PCT = 0.95;
 
+const fracaoEscritas = (escritas: number) => escritas * LINHAS_POR_ESCRITA / GRATIS.d1EscritasDia;
+/** Percentual estimado das escritas de hoje mostrado ao dono quando alcança 70%. */
+export function alertaEscritasDono(escritas: number): number | null {
+  const fracao = fracaoEscritas(escritas);
+  return fracao >= 0.7 ? Math.round(fracao * 100) : null;
+}
+
 export type NivelCota = "ok" | "aviso" | "trava";
 export interface UsoGlobal { escritasHoje: number; r2Bytes: number }
 /** Fração do grátis já usada (o pior dos dois) e o nível: 80% avisa o dono, 95% para uploads e convites. */
 export function nivelGlobal(u: UsoGlobal): { pct: number; nivel: NivelCota } {
-  const pct = Math.max((u.escritasHoje * LINHAS_POR_ESCRITA) / GRATIS.d1EscritasDia, u.r2Bytes / GRATIS.r2Bytes);
+  const pct = Math.max(fracaoEscritas(u.escritasHoje), u.r2Bytes / GRATIS.r2Bytes);
   return { pct, nivel: pct >= TRAVA_PCT ? "trava" : pct >= AVISO_PCT ? "aviso" : "ok" };
 }
 /** Dia UTC (YYYY-MM-DD) do contador diário. */
@@ -148,6 +165,7 @@ export const diaUtc = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 export const COTA_MSG = {
   global: "O app chegou perto do limite grátis de hoje: envio de arquivos e convites voltam amanhã. O resto funciona.",
-  conta: "Sua conta chegou a 500 MB de fotos e vídeos. Apague fotos ou vídeos antigos para enviar mais.",
+  conta: (bytes: number) => `Piloto grátis: até ${bytes / 1024 ** 2} MB por pessoa. Apague vídeos antigos para liberar espaço.`,
+  escritas: "Você atingiu a cota de escritas de hoje. Tente novamente amanhã.",
   tipo: "O arquivo não é a foto ou o vídeo que diz ser.",
 } as const;

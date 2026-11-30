@@ -89,3 +89,14 @@ test("faseId: slug estável do nome (sem acento), ou null", () => {
   assert.equal(faseId("Turma Ação #2"), "turma-acao-2");
   assert.equal(faseId("!!!"), null);
 });
+
+test("editar cotas da fase aceita só inteiros positivos que podem ser representados sem perda", () => {
+  const ctx = { inicio: "2026-11-27", hoje: "2026-11-28" };
+  const cotas = { cotaEscritasDia: 275, cotaR2Mb: 95 };
+  assert.deepEqual(validarFase(cotas, "editar", ctx), { ok: true, valor: cotas, erros: [] });
+  for (const campo of Object.keys(cotas)) {
+    for (const valor of [null, 0, 4.5, "30", 1e20]) {
+      assert.equal(validarFase({ [campo]: valor }, "editar", ctx).ok, false);
+    }
+  }
+});
