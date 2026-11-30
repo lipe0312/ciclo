@@ -240,3 +240,29 @@ test("dono: limite (429) do conferir vira texto humano e o passo não avança", 
   fim();
   void nav;
 });
+
+test("dono com Turnstile exigido no código: o token também vai na criação da conta (register/options)", async () => {
+  chamadas.length = 0;
+  (globalThis as any).turnstile = { render: (_el: unknown, o: { callback: (t: string) => void }) => { setTimeout(() => o.callback("token-ficticio"), 0); return "w1"; }, remove() {} };
+  let exigir = true;
+  respostas.set("/auth/setup/conferir", () => exigir ? Response.json({ error: "confirme que você não é um robô", code: "turnstile" }, { status: 403 }) : Response.json({ ok: true }));
+  respostas.set("/auth/register/options", () => Response.json({ challengeId: "c1", options: OPCOES }));
+  respostas.set("/auth/register", () => Response.json({ codigos: ["AAAA-BBBB-CC"] }));
+  const { raiz, fim } = await montar({ modo: "dono", siteKey: "chave-ficticia", onSair() {} });
+  await digitar(raiz, "cad-setup", "codigo-ficticio-com-16-ou-mais");
+  await digitar(raiz, "cad-email", "dono@exemplo.com");
+  enviar(raiz, "Continuar"); await tick(); await tick();
+  assert.match(texto(raiz), /verificação contra robôs/);
+  exigir = false;
+  enviar(raiz, "Continuar"); await tick(); await tick();
+  assert.equal(chamadas.filter((c) => c.path === "/auth/setup/conferir")[1].body.turnstile, "token-ficticio");
+  assert.ok(texto(raiz).includes("Crie sua conta"), "avançou para a conta");
+  await digitar(raiz, "cad-nome", "Dona"); await digitar(raiz, "cad-sobre", "Teste");
+  await marcar(raiz, "Li e aceito"); await marcar(raiz, "Tenho 18 anos");
+  enviar(raiz, "Face ID / digital"); await tick(); await tick();
+  const o = chamadas.find((c) => c.path === "/auth/register/options")!.body;
+  assert.equal(o.turnstile, "token-ficticio", "sem o token o servidor recusa e o dono fica travado");
+  assert.equal(o.setup, "codigo-ficticio-com-16-ou-mais");
+  fim();
+  delete (globalThis as any).turnstile;
+});

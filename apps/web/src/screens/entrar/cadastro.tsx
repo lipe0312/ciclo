@@ -86,7 +86,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const criar = async () => {
     setErro(""); setBusy(true);
     const base = { nome: f.nome, sobrenome: f.sobrenome, maior18: true, aceite: { ...C.CONSENT_VERSAO } };
-    const body = modo === "dono" ? { setup: f.setup, email: f.email, ...base }
+    const body = modo === "dono" ? { setup: f.setup, email: f.email, ...base, ...tokenBody }
       : reset ? { convite: codigo, ...tokenBody } : { convite: codigo, email: f.email, ...base, ...tokenBody };
     try {
       const r = await criarPasskey(body);
