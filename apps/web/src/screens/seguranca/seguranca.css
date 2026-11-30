@@ -1,6 +1,7 @@
 /* #171 #seguranca e #seguranca/chave: só tokens de app.css (docs/DESIGN.md); 390 px primeiro, toques de 44 px. */
 .seg h1{font-size:clamp(24px,6vw,30px);margin:0}
-.seg .seg-intro{margin:0}
+.seg .seg-intro{margin:0;color:var(--txt)}
+.seg .seg-acao{color:var(--acc);border-color:var(--acc);font-weight:700}
 .seg-sec{display:flex;flex-direction:column;gap:8px;padding-top:var(--sp-3,12px);border-top:1px solid var(--borda)}
 .seg-sec h2{font-size:18px;margin:0}
 .seg-sec p,.seg-sec ul{margin:0}
