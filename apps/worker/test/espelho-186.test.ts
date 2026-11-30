@@ -26,10 +26,14 @@ test("espelho.mjs: --saida ausente, antes ou depois do arquivo funcionam; o arqu
     rodar(ESP, ["--saida", join(dir, "b"), exp]);
     for (const p of ["a", "b"]) assert.ok(existsSync(join(dir, p, "espelho.json")), p);
     // sem --saida: grava em .espelho/ do repositório (fora do git); limpa depois
-    const antes = existsSync(new URL(".espelho/", ROOT).pathname);
-    const out = rodar(ESP, [exp]);
-    assert.ok(existsSync(new URL(".espelho/espelho.json", ROOT).pathname));
-    if (!antes) rmSync(new URL(".espelho/", ROOT).pathname, { recursive: true, force: true });
+    // (guarda e devolve o .espelho/ real, se houver, para o teste não sobrescrevê-lo)
+    const real = new URL(".espelho/espelho.json", ROOT).pathname;
+    const guardado = existsSync(real) ? readFileSync(real) : null;
+    let out: string;
+    try {
+      out = rodar(ESP, [exp]);
+      assert.ok(existsSync(real));
+    } finally { if (guardado) writeFileSync(real, guardado); else rmSync(new URL(".espelho/", ROOT).pathname, { recursive: true, force: true }); }
     // próximo passo em UMA linha, com os minutos do Face ID, e só contagens
     const passo = out.split("\n").filter((l) => /^próximo passo:/.test(l));
     assert.equal(passo.length, 1, out);
@@ -58,8 +62,17 @@ test("espelho:limpar apaga só a pasta do espelho e LISTA o export original sem 
     const out2 = rodar(LIMPAR, ["--saida", saida]);
     assert.match(out2, /apague o export/i);
     // pasta fora do espelho dentro do repositório é recusada
-    mkdirSync(join(dir, "x"), { recursive: true });
     assert.throws(() => rodar(LIMPAR, ["--saida", new URL("docs/", ROOT).pathname]));
+    // pasta fora do repositório com outro arquivo dentro: só o espelho.json sai; o outro arquivo e a pasta ficam
+    const fora = join(dir, "fora"); mkdirSync(fora);
+    writeFileSync(join(fora, "outro.txt"), "meu");
+    rodar(ESP, [exp, "--saida", fora]);
+    rodar(LIMPAR, ["--saida", fora]);
+    assert.ok(!existsSync(join(fora, "espelho.json")) && existsSync(join(fora, "outro.txt")), "só o espelho.json podia sair");
+    // pasta que só tinha o espelho: some vazia
+    rodar(ESP, [exp, "--saida", join(dir, "so")]);
+    rodar(LIMPAR, ["--saida", join(dir, "so")]);
+    assert.ok(!existsSync(join(dir, "so")));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
