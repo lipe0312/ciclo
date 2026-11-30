@@ -12,6 +12,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { Tarde } from "./tarde.tsx";
 import { entrarComPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "./webauthn.ts";
 import { Turnstile } from "./turnstile.tsx";
+import { appInstalado } from "./instalar-evento.ts"; // #175 também guarda o beforeinstallprompt desde o pacote inicial
 import { SeusDados } from "../conta/dados.tsx";
 import "./entrar.css";
 
@@ -46,6 +47,9 @@ export default function Entrar({ route }: { route: Route }) {
   const [token, setToken] = useState("");
   const [tsVez, setTsVez] = useState(0);
   const volta = destino(q.volta);
+  // #175 app instalado (ícone da tela de início) sem sessão: "Bem-vindo de volta", sem convite, vagas nem tutorial (convite com código segue valendo)
+  const [instalado] = useState(appInstalado);
+  const bemVindo = C.entradaNoApp({ instalado, comConvite: !!codigoUrl }) === "bem-vindo";
   const siteKey = st?.turnstile ?? null;
 
   // o código sai da URL assim que é lido; um link de convite aberto com o app já aberto (só o hash muda) também abre o cadastro
@@ -92,18 +96,19 @@ export default function Entrar({ route }: { route: Route }) {
     <div class="brand entrar-brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
 
     {modo === "inicio" && <>
-      <h1>Entrar</h1>
-      <p class="sub">Com o Face ID ou o Touch ID, sem senha e sem código por e&#8209;mail.</p>
+      {bemVindo ? <><h1>Bem-vindo de volta</h1><p class="sub">Toque para entrar.</p></> : <>
+        <h1>Entrar</h1>
+        <p class="sub">Com o Face ID ou o Touch ID, sem senha e sem código por e&#8209;mail.</p></>}
       {sem && <div class="note"><Icon id="info" />{sem}</div>}
       {aviso}
       {verificacao}
       <button type="button" class="btn pri lg full" disabled={busy || !!sem || faltaRobo} onClick={() => run(async () => { await entrarComPasskey(ts()); irPara(volta); })}>
-        <Icon id="key" />{busy ? "Aguardando o Face ID…" : "Entrar com Face ID"}</button>
+        <Icon id="key" />{busy ? "Aguardando o Face ID…" : bemVindo ? "Face ID / digital" : "Entrar com Face ID"}</button>
       {/* #170 sem script do Google: o link navega para o Worker, que redireciona ao Google (só aparece com os secrets) */}
       {st?.google && <a class="btn lg full" href="/auth/google/inicio?intencao=entrar">Continuar com Google</a>}
-      <button type="button" class="btn lg full" onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</button>
-      <div class="entrar-vagas" role="note"><Icon id="info" /><div><b>Acesso só por convite{vagas ? ` · ${vagas}` : ""}</b>
-        <p class="tiny sub">Sem convite? Peça um convite a quem administra o app.</p></div></div>
+      {!bemVindo && <button type="button" class="btn lg full" onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</button>}
+      {!bemVindo && <div class="entrar-vagas" role="note"><Icon id="info" /><div><b>Acesso só por convite{vagas ? ` · ${vagas}` : ""}</b>
+        <p class="tiny sub">Sem convite? Peça um convite a quem administra o app.</p></div></div>}
       <div class="entrar-links">
         <button type="button" class="btn ghost full" onClick={() => { setErro(""); setModo("recuperar"); }}>Perdi o aparelho: usar código de recuperação</button>
         {st?.bootstrap && <button type="button" class="btn ghost full" onClick={() => { setErro(""); setModo("dono"); }}>Primeiro acesso (dono do app)</button>}

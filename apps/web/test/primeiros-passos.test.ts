@@ -210,7 +210,7 @@ test("menu ⋯ com o checkup pendente: abre o Mais e mostra só o que abre (volt
   assert.deepEqual(links, ["#primeiros-passos", "#conta"]);
   links.forEach((h) => assert.equal(M.C.telaComCheckupPendente(h!.slice(1), true), h === "#conta" ? "conta" : "primeiros-passos"));
   M.S.onboarding = "concluido"; M.render(M.h(M.Mais, {}), r);
-  assert.equal(r.porClasse("sec").length, 6); // os destinos; o Sobre (#171) vem depois, fora da lista
+  assert.equal(r.porClasse("sec").length, 7); // os 6 destinos + "Instalar o app" (#175); o Sobre (#171) vem depois, fora da lista
   void HOJE_FICTICIO;
 });
 

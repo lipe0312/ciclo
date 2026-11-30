@@ -38,6 +38,7 @@
     "e2e": "node scripts/e2e-cenario.mjs",
     "e2e:primeiro-acesso": "node scripts/e2e-cenario.mjs primeiro-acesso",
     "e2e:convite-app": "node scripts/e2e-cenario.mjs convite-app",
+    "e2e:instalar": "node scripts/e2e-cenario.mjs instalar",
     "e2e:pular": "node scripts/e2e-cenario.mjs pular",
     "e2e:treino-atual": "node scripts/e2e-cenario.mjs treino-atual",
     "e2e:navegacao": "node scripts/e2e-cenario.mjs navegacao",

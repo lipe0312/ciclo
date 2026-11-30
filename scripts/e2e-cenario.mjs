@@ -8,7 +8,7 @@ import { subirCenarioFilho } from "./cenarios/processo.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-app": conviteApp, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -156,7 +156,77 @@ async function conviteNovo(c) {
     await c.clicar("Criar passkey em outro aparelho"); // outra passkey (o autenticador virtual atende)
     ok(await c.esperar("document.body.innerText.includes('agora você entra de dois jeitos')", 10000), `a 2ª passkey não foi criada (${(await c.texto()).slice(0, 160)})`);
     await c.clicar("Continuar");
+  }, c);
+  await passo("convite (#175): depois do 2º jeito vem 'Instale o Ciclo no iPhone' e 'Pular por agora' leva aos Primeiros passos", async () => {
+    ok(await c.esperar("document.body.innerText.includes('Instale o Ciclo no iPhone')", 6000), `sem a tela de instalar (${(await c.texto()).slice(0, 160)})`);
+    await c.clicar("Pular por agora");
     await c.esperar("location.hash === '#hoje'", 8000); await c.esperar("document.readyState === 'complete'", 8000);
+  }, c);
+}
+
+// ---- #175 Instale o app: tutorial por aparelho, [Instalar app] com beforeinstallprompt falso e app instalado (standalone) ----
+const UA_ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.6312.99 Mobile Safari/537.36";
+const STANDALONE = `(() => { const mm = window.matchMedia.bind(window);
+  window.matchMedia = (q) => { const r = mm(q); return /display-mode:\\s*standalone/.test(q) ? new Proxy(r, { get: (t, k) => (k === 'matches' ? true : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }) : r; }; })()`;
+let standaloneId = "";
+// o Chrome headless dispara o beforeinstallprompt de verdade (o manifesto é instalável); só o evento falso do teste passa
+const SEM_AVISO_REAL = `window.addEventListener('beforeinstallprompt', (e) => { if (!e.__falso) { e.preventDefault(); e.stopImmediatePropagation(); } }, true)`;
+const estoura = (c) => c.ev("document.documentElement.scrollWidth > window.innerWidth + 1");
+async function instalar(c) {
+  await passo("app instalado (standalone emulado), sem sessão: 'Bem-vindo de volta', sem convite, vagas nem tutorial", async () => {
+    // o CDP não emula display-mode: o matchMedia do app instalado é simulado antes de qualquer script da página
+    const { result } = await c.send("Page.addScriptToEvaluateOnNewDocument", { source: STANDALONE });
+    standaloneId = result.identifier;
+    await c.abrir("about:blank"); await c.abrir(`${BASE}/#entrar`);
+    ok(await c.esperar("document.body.innerText.includes('Bem-vindo de volta')", 10000), `sem o bem-vindo (${(await c.texto()).slice(0, 140)})`);
+    const t = await c.texto();
+    ok(t.includes("Toque para entrar") && t.includes("Face ID / digital"), "sem o texto ou o botão do Face ID / digital");
+    ok(!t.includes("Tenho um convite") && !t.includes("vagas") && !t.includes("Instale o Ciclo"), "apareceu convite, vagas ou tutorial no app instalado");
+  }, c);
+  await passo("app instalado: Mais → Instalar o app não abre o tutorial", async () => {
+    await c.abrir("about:blank"); await c.abrir(`${BASE}/api/dev/user?u=${CENARIOS[CENARIO].slug}&t=${encodeURIComponent("mais/instalar")}`);
+    await c.esperar("document.querySelector('.view.on > *')", 10000);
+    const t = await c.texto();
+    ok(t.includes("O resto do app abre") && !t.includes("Instalar o app") && !t.includes("Instale o Ciclo") && !t.includes("Pular por agora"), `o item ou o tutorial apareceu no app instalado (${t.slice(0, 100)})`);
+  }, c);
+  await passo("fora do app instalado, a tela de entrada continua com o convite", async () => {
+    await c.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: standaloneId });
+    await c.abrir("about:blank"); await c.abrir(`${BASE}/#entrar`);
+    ok(await c.esperar("document.body.innerText.includes('Tenho um convite')", 10000), "sumiu o convite no navegador");
+    ok(!(await c.texto()).includes("Bem-vindo de volta"), "bem-vindo apareceu no navegador");
+  }, c);
+  await passo("Android Chrome sem o aviso do navegador: passos pelo menu ⋮, sem botão, com Pular por agora", async () => {
+    await c.send("Emulation.setUserAgentOverride", { userAgent: UA_ANDROID });
+    await c.send("Page.addScriptToEvaluateOnNewDocument", { source: SEM_AVISO_REAL });
+    await abrirNoCenario(c, "mais/instalar");
+    ok(await c.esperar("document.body.innerText.includes('Instale o Ciclo no Android')", 8000), `sem o tutorial do Android (${(await c.texto()).slice(0, 140)})`);
+    const t = await c.texto();
+    ok(t.includes("menu ⋮") && t.includes("Instalar app") && t.includes("Pular por agora"), "faltam os passos pelo menu ou o Pular");
+    igual(await c.ev("[...document.querySelectorAll('.ins button')].filter((b) => b.textContent.trim() === 'Instalar app').length"), 0, "botão Instalar app sem o aviso do navegador");
+    igual(await estoura(c), false, "rolagem lateral");
+  }, c);
+  await passo("Android Chrome com beforeinstallprompt falso: o botão aparece e chama prompt()", async () => {
+    await c.ev(`(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.__falso = true; window.__prompts = 0;
+      e.prompt = () => { window.__prompts++; return Promise.resolve(); }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); })()`);
+    ok(await c.esperar("[...document.querySelectorAll('.ins button')].some((b) => b.textContent.trim() === 'Instalar app')", 4000), "o botão Instalar app não apareceu");
+    ok(await c.ev("[...document.querySelectorAll('.ins button')].find((b) => b.textContent.trim() === 'Instalar app').getBoundingClientRect().height >= 44"), "botão com menos de 44 px");
+    await c.clicar("Instalar app");
+    ok(await c.esperar("window.__prompts === 1 && document.body.innerText.includes('o Ciclo foi instalado')", 4000), "prompt() não foi chamado ou a tela não confirmou");
+    await c.clicar("Continuar");
+    ok(await c.esperar("location.hash === '#mais'", 4000), `Continuar não voltou ao Mais (${await c.hash()})`);
+  }, c);
+  await passo("iPhone Safari: passo a passo do Compartilhar, 4 passos, sem rolagem lateral", async () => {
+    await c.send("Emulation.setUserAgentOverride", { userAgent: UA_SAFARI });
+    await c.abrir("about:blank"); await c.abrir(`${BASE}/api/dev/user?u=${CENARIOS[CENARIO].slug}&t=${encodeURIComponent("mais/instalar")}`);
+    ok(await c.esperar("document.body.innerText.includes('Instale o Ciclo no iPhone')", 10000), "sem o tutorial do iPhone");
+    const t = await c.texto();
+    ok(t.includes("Compartilhar") && t.includes("Adicionar à Tela de Início") && t.includes("Abrir como App Web") && t.includes("toque em Entrar"), "faltam os passos do iPhone");
+    igual(await c.ev("document.querySelectorAll('.ins-passo svg.ins-ico').length"), 4, "ícones SVG próprios dos 4 passos");
+    igual(await estoura(c), false, "rolagem lateral");
+  }, c);
+  await passo("Pular por agora volta ao Mais", async () => {
+    await c.clicar("Pular por agora");
+    ok(await c.esperar("location.hash === '#mais'", 4000), `não voltou ao Mais (${await c.hash()})`);
   }, c);
 }
 

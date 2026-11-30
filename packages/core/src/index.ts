@@ -32,6 +32,7 @@ export * from "./conta.ts";
 export * from "./vagas.ts";
 export * from "./cadastro.ts";
 export * from "./navegador-app.ts";
+export * from "./instalar-app.ts";
 export * from "./limites.ts";
 export * from "./conexao.ts";
 export * from "./oauth.ts";

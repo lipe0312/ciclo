@@ -22,6 +22,7 @@ export function voltarDe(screen: string, parts: readonly string[]): Destino | nu
   const s = screen === "claude" ? "chat" : screen;
   const [a, b] = parts;
   if (s === "hoje") return parts.length ? HOJE() : null;
+  if (s === "mais" && a) return para("mais"); // #175 Mais → Instalar o app volta para o Mais
   if (s === "primeiros-passos" || s === "entrar" || s === "mais") return HOJE();
   if (!TELAS.includes(s)) return HOJE();
   if (s === "semana" && !a) return para("treino"); // #77 Semana é aba do Treino
