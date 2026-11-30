@@ -13,6 +13,8 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { AvisoApp } from "./aviso-app.tsx";
 import { Codigos } from "./codigos.tsx";
 import { SegundoJeito } from "./segundo-jeito.tsx";
+import { Instalar } from "./instalar.tsx";
+import { appInstalado } from "./instalar-evento.ts";
 import { Turnstile } from "./turnstile.tsx";
 import { conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, seloPiloto } from "./convite.ts";
 import { criarPasskey, temPasskey } from "./webauthn.ts";
@@ -20,7 +22,7 @@ import { Privacidade, Termos } from "../legal/index.tsx";
 import "./entrar.css";
 
 interface Preview { reset: boolean; nome: string | null; email: string | null; por: string; expiresAt: number; fimTestes?: string | null }
-type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "segundo";
+type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "segundo" | "instalar";
 function irPara(h: string) { location.hash = h; location.reload(); }
 
 export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void }) {
@@ -52,7 +54,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
   const reset = !!prev?.reset;
   const etapas: Etapa[] = modo === "dono" ? ["setup", "conta", "codigos"] : reset ? ["boas", "faceid", "codigos"] : ["convite", "conta", "codigos"];
-  const i = Math.max(0, etapa === "segundo" ? etapas.length - 1 : etapas.indexOf(etapa)), pct = Math.round(((i + 1) / etapas.length) * 100);
+  const i = Math.max(0, etapa === "segundo" || etapa === "instalar" ? etapas.length - 1 : etapas.indexOf(etapa)), pct = Math.round(((i + 1) / etapas.length) * 100);
   const proxima = () => setEtapa(etapas[Math.min(etapas.length - 1, i + 1)]);
   const anterior = () => (i === 0 ? onSair() : setEtapa(etapas[i - 1]));
   const set = (k: "setup" | "email" | "nome" | "sobrenome") => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
@@ -65,7 +67,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const falta = [!nomeOk && "nome e sobrenome", !f.maior18 && "a caixa de 18 anos", !f.aceite && "o aceite dos termos"].filter(Boolean) as string[];
   const contaPronta = falta.length === 0 && (!robo || !!token);
   const pode: Record<Etapa, boolean> = {
-    convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: contaPronta, faceid: true, codigos: true, segundo: true,
+    convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: contaPronta, faceid: true, codigos: true, segundo: true, instalar: true,
   };
   const sem = !SERVER ? "Na demonstração não há conta: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const novoToken = () => { if (robo) { setToken(""); setTsVez((n) => n + 1); } };
@@ -129,7 +131,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
   return <div class="entrar cad">
     <div class="cad-top">
-      <button type="button" class="btn ghost" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo"}><Icon id="back" />Voltar</button>
+      <button type="button" class="btn ghost" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo" || etapa === "instalar"}><Icon id="back" />Voltar</button>
       <span class="small sub num" aria-hidden="true">{i + 1} de {etapas.length}</span>
     </div>
     <div class="pp-bar" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
@@ -208,6 +210,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
     </div>}
 
     {etapa === "codigos" && <Codigos codigos={codigos} okLabel={reset ? "Já guardei, abrir o app" : "Já guardei, continuar"} onOk={() => (reset ? irPara("#hoje") : setEtapa("segundo"))} />}
-    {etapa === "segundo" && <SegundoJeito google={google && SERVER} onFim={() => irPara("#hoje")} />}
+    {etapa === "segundo" && <SegundoJeito google={google && SERVER} onFim={() => (appInstalado() ? irPara("#hoje") : setEtapa("instalar"))} />}
+    {etapa === "instalar" && <Instalar contexto="cadastro" onFim={() => irPara("#hoje")} />}
   </div>;
 }

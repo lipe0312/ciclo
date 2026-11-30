@@ -33,3 +33,14 @@
 .cad-app .note{margin-top:4px}
 .cad-app h1{font-size:clamp(24px,6vw,30px);margin:0}
 .cad-app{display:flex;flex-direction:column;gap:12px}
+/* #175 Instale o app: passos com desenho próprio (toque ≥ 44 px, 390 px primeiro) */
+.ins{display:flex;flex-direction:column;gap:12px}
+.ins-titulo{margin:0;outline:none;font-size:clamp(22px,6vw,28px)}
+h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
+.ins-passos{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ins-passo{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 12px;border:1px solid var(--borda);border-radius:var(--r);background:var(--sup);line-height:1.35}
+.ins-n{flex:none;width:24px;height:24px;border-radius:999px;background:var(--acc-bg);color:var(--acc-txt);display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+.ins-ic{flex:none;width:36px;height:36px;border-radius:var(--r-btn);background:var(--sup-2);color:var(--acc);display:inline-flex;align-items:center;justify-content:center}
+.ins-ico{width:24px;height:24px;flex:none}
+.ins-txt{min-width:0;overflow-wrap:anywhere}
+.ins .btn svg{flex:none}
