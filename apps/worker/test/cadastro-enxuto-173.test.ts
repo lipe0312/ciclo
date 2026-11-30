@@ -1,0 +1,128 @@
+// #173 Cadastro enxuto e conferência do código do primeiro acesso, de ponta a ponta pelo Worker (dados fictícios):
+// - POST /auth/setup/conferir responde só { ok: true } ou { ok: false } (sem dizer qual errou, sem eco), só com o primeiro acesso
+//   aberto (depois, 403), no limite por IP e na contagem de falhas dos outros /auth/*;
+// - conta criada sem sexo e sem nascimento funciona (estado, conta, perfil); sem a confirmação 18+ é recusada; e-mail ≠ convite, recusado.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { AUTH_TENTATIVAS, AUTH_GLOBAL } from "@ciclo/core";
+import { call } from "./fakes.ts";
+import { CAD, DONO_EMAIL, SETUP, cadastro, convite, dono, envConta, ip, registrar } from "./conta-helpers.ts";
+
+const CONFERIR = "/auth/setup/conferir";
+const conferir = (env: any, body: Record<string, unknown>, headers: Record<string, string> = ip()) => call(env, "POST", CONFERIR, { body, headers });
+const as = (env: any, cookie: string, m: string, p: string, body?: unknown) => call(env, m, p, { user: cookie, body });
+const mediana = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+
+test("conferir o primeiro acesso: certo → ok:true; código ou e-mail errado → a MESMA resposta ok:false, sem eco do digitado nem do configurado", async () => {
+  const env = envConta();
+  const certo = await conferir(env, { setup: SETUP, email: DONO_EMAIL });
+  assert.equal(certo.status, 200); assert.equal(certo.text, '{"ok":true}');
+  assert.equal(certo.headers.get("set-cookie"), null, "conferir não cria sessão");
+  const ok2 = await conferir(env, { setup: `  ${SETUP} `, email: " Dona@Exemplo.com " });
+  assert.equal(ok2.text, '{"ok":true}', "espaços nas pontas e maiúsculas no e-mail: mesma regra do registro");
+
+  const DIGITADO = "codigo-digitado-errado-123", OUTRO = "outra-pessoa@exemplo.com";
+  const errados = [
+    await conferir(env, { setup: DIGITADO, email: DONO_EMAIL }),
+    await conferir(env, { setup: SETUP, email: OUTRO }),
+    await conferir(env, { setup: DIGITADO, email: OUTRO }),
+    await conferir(env, { setup: "", email: DONO_EMAIL }),
+    await conferir(env, { email: DONO_EMAIL }),
+  ];
+  for (const r of errados) {
+    assert.equal(r.status, 200); assert.equal(r.text, '{"ok":false}', "um corpo só: não diz qual dos dois errou");
+    assert.equal(r.headers.get("content-type"), errados[0].headers.get("content-type"));
+  }
+  for (const r of [certo, ...errados]) for (const segredo of [SETUP, DONO_EMAIL, "dona@", DIGITADO, OUTRO]) assert.ok(!r.text.includes(segredo), `sem eco de ${segredo}`);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM auth_challenge").get().n, 0, "conferir não começa cerimônia de Face ID");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM user").get().n, 0, "nem cria conta");
+  // as falhas contam no global do setup (o mesmo do registro); o acerto não
+  assert.equal(env.DB.raw.prepare("SELECT count FROM auth_rate_limit WHERE key = 'g:setup'").get().count, errados.length);
+});
+
+test("conferir: código errado e e-mail errado levam tempo parecido (mesmo trabalho nos dois caminhos)", async () => {
+  const env = envConta();
+  const t = async (body: Record<string, unknown>) => { const t0 = performance.now(); const r = await conferir(env, body); assert.equal(r.text, '{"ok":false}'); return performance.now() - t0; };
+  const codigo: number[] = [], email: number[] = [];
+  for (let i = 0; i < 6; i++) { codigo.push(await t({ setup: `errado-errado-errado-${i}`, email: DONO_EMAIL })); email.push(await t({ setup: SETUP, email: `x${i}@exemplo.com` })); }
+  const a = mediana(codigo), b = mediana(email);
+  assert.ok(Math.abs(a - b) < Math.max(15, 0.5 * Math.max(a, b)), `medianas parecidas: código ${a.toFixed(2)} ms, e-mail ${b.toFixed(2)} ms`);
+});
+
+test("conferir: depois que existe dono → 403 igual ao registro, mesmo com código e e-mail certos", async () => {
+  const env = envConta();
+  await dono(env);
+  const r = await conferir(env, { setup: SETUP, email: DONO_EMAIL });
+  const reg = await call(env, "POST", "/auth/register/options", { body: { setup: SETUP, email: DONO_EMAIL, nome: "Intrusa", ...CAD }, headers: ip() });
+  assert.equal(r.status, 403); assert.equal(r.status, reg.status); assert.equal(r.data.error, reg.data.error);
+  assert.ok(!r.text.includes(SETUP) && !r.text.includes(DONO_EMAIL));
+  // sem os secrets do primeiro acesso: fechado também
+  assert.equal((await conferir(envConta({ OWNER_SETUP_CODE: "curto" }), { setup: "curto", email: DONO_EMAIL })).status, 403);
+});
+
+test("conferir: limite por IP (5/min, como login e registro), bloqueio depois de 10 falhas seguidas e limite global do setup", async () => {
+  const env = envConta();
+  const IP = { "CF-Connecting-IP": "10.9.9.9" };
+  for (let i = 0; i < AUTH_TENTATIVAS.max; i++) assert.equal((await conferir(env, { setup: `errado-errado-errado-${i}`, email: DONO_EMAIL }, IP)).text, '{"ok":false}');
+  const passou = await conferir(env, { setup: SETUP, email: DONO_EMAIL }, IP);
+  assert.equal(passou.status, 429, "a 6ª tentativa no minuto espera, mesmo com o código certo"); assert.equal(passou.data.code, "limite");
+  assert.ok(Number(passou.headers.get("Retry-After")) >= 1);
+  assert.ok(!passou.text.includes(SETUP));
+  // as falhas do IP somam no bloqueio de 15 min (#56), como nas outras rotas que validam segredo
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM auth_falhas WHERE key LIKE 'f:%' AND falhas >= ?").get(AUTH_TENTATIVAS.max).n, 1);
+
+  // global: muitos IPs errando o código fecham o setup para todos (sem Turnstile ligado, espera)
+  const g = envConta();
+  for (let i = 0; i < AUTH_GLOBAL.setup.max; i++) await conferir(g, { setup: `errado-errado-errado-${i}`, email: DONO_EMAIL });
+  const fechado = await conferir(g, { setup: SETUP, email: DONO_EMAIL });
+  assert.equal(fechado.status, 429); assert.equal(fechado.data.code, "limite_global");
+});
+
+test("conferir: corpo que não é JSON ou campo de tipo errado é recusado sem eco", async () => {
+  const env = envConta();
+  const ct = await call(env, "POST", CONFERIR, { raw: new TextEncoder().encode(`setup=${SETUP}`), ct: "text/plain", headers: ip() });
+  assert.equal(ct.status, 415);
+  const tipo = await conferir(env, { setup: 12345, email: ["x"] });
+  assert.equal(tipo.status, 400); assert.ok(!tipo.text.includes("12345"));
+  const longo = await conferir(env, { setup: "a".repeat(300), email: DONO_EMAIL });
+  assert.equal(longo.status, 400);
+});
+
+test("cadastro enxuto: conta por convite sem sexo e sem nascimento funciona; sem 18+ é recusada; e-mail ≠ convite, recusado", async () => {
+  const env = envConta();
+  const d = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", sobrenome: "Fictícia", aceite: true, maior18: true });
+  assert.equal(d.status, 201, JSON.stringify(d.data));
+  const semIdade = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona", sobrenome: "Fictícia", aceite: true });
+  assert.equal(semIdade.status, 403, "dono já existe: fechado antes de validar");
+
+  const inv = (await convite(env, d.cookie, { nome: "Ana" })).data;
+  const base = { convite: inv.codigo, email: inv.email, nome: "Ana", sobrenome: "Fictícia", aceite: true };
+  const sem18 = await registrar(env, base);
+  assert.equal(sem18.status, 400); assert.equal(sem18.data.code, "cadastro"); assert.match(sem18.data.error, /18 anos/);
+  const falso = await registrar(env, { ...base, maior18: false });
+  assert.equal(falso.status, 400, "a caixa desmarcada também recusa");
+  const outro = await registrar(env, { ...base, maior18: true, email: "intrusa@exemplo.com" });
+  assert.equal(outro.status, 403); assert.equal(outro.data.code, "convite_email", "e-mail diferente do convite");
+  env.DB.raw.prepare("UPDATE auth_falhas SET updated_at = updated_at - 2000 WHERE key LIKE 'alvo:%'").run(); // a espera de 1 s do convite passou
+  const ana = await registrar(env, { ...base, maior18: true });
+  assert.equal(ana.status, 201, JSON.stringify(ana.data));
+
+  // a conta sem sexo e nascimento abre tudo e o perfil continua editável
+  const st = await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14");
+  assert.equal(st.status, 200); assert.equal(st.data.account.sexo, null); assert.equal(st.data.account.nascimento, null);
+  assert.equal((await as(env, ana.cookie, "GET", "/api/account")).status, 200);
+  assert.equal((await as(env, ana.cookie, "GET", "/api/home?date=2026-11-14")).status, 200);
+  const p = await as(env, ana.cookie, "PATCH", "/api/account/perfil", { nome: "Ana", sobrenome: "Fictícia", sexo: "", nascimento: null, alturaCm: 165, pesoKg: null });
+  assert.equal(p.status, 200, p.text); assert.equal(p.data.perfil.sexo, null); assert.equal(p.data.perfil.alturaCm, 165);
+  const p2 = await as(env, ana.cookie, "PATCH", "/api/account/perfil", { sexo: "feminino", nascimento: "1995-03-20" });
+  assert.deepEqual([p2.data.perfil.sexo, p2.data.perfil.nascimento], ["feminino", "1995-03-20"], "os Primeiros passos/Perfil completam depois");
+  assert.equal((await as(env, ana.cookie, "PATCH", "/api/account/perfil", { sexo: "" })).data.perfil.sexo, "feminino", "vazio não apaga o salvo");
+});
+
+test("cadastro enxuto também no corpo do convite pelo helper (sem sexo)", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const inv = (await convite(env, d.cookie)).data;
+  const r = await registrar(env, cadastro(inv, "Bia Fictícia", { sexo: undefined }));
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+});
