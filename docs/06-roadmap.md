@@ -11,4 +11,6 @@ O backlog vive nas **issues do GitHub**, por fase, com zona, migration, decisão
 | 5 | #31 pronto para deploy | auditoria, performance, teste local de ponta a ponta |
 | manual | #1 deploy → #3 Access → #4 PWA no celular · #6 connector | feito pelo dono, depois do #31 |
 
+**Agora (reunião 2026-11-30):** segurança (#177) → LGPD e jurídico (#218) → layout e UX, com algoritmo em camadas e comida em paralelo → integrações (futuro). Base do layout e do algoritmo: `17-ux-algoritmo-e-futuro.md`.
+
 ⛔ = tem decisão para o dono antes de começar (a recomendação está na issue).
