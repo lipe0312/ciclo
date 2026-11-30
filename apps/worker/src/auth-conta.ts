@@ -318,10 +318,14 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
     }
     if (req.method !== "POST") return json({ error: "rota não encontrada" }, 404);
     exigirConfigSegura(env, req);
-    const falta = segredosFaltando(env, env.ENVIRONMENT === "staging" && (await primeiroAcessoAberto(env)));
+    const falta = segredosFaltando(env); // o limite depende do AUTH_PEPPER
     if (falta.length) return json({ error: msgSegredosFaltando(falta) }, 503);
     const wait = await hitAuthLimit(env, req, now);
     if (wait) return json({ error: "muitas tentativas; espere alguns minutos" }, 429, { "Retry-After": String(wait) });
+    const faltaPrimeiroAcesso = segredosFaltando(env, true);
+    if (faltaPrimeiroAcesso.length && await primeiroAcessoAberto(env)) {
+      return json({ error: msgSegredosFaltando(faltaPrimeiroAcesso) }, 503);
+    }
     const b = await readJson<Record<string, unknown>>(req, 70 * 1024);
     if (path === "/auth/logout") return await logout(req, env);
     return await tentativa(req, env, path, b, now, (ts) => rotaAuth(req, env, quem, url, path, b, now, ts));
@@ -453,11 +457,11 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
   return json({ error: "rota não encontrada" }, 404);
 }
 
-/** #174 Em staging e produção, secret com valor de mentira (do `.dev.vars.example`) ou KEK curta = login e chaves param (503 `config`); no local segue.
+/** Em staging e produção, valores de dev bloqueiam login e chaves. Uma KEK inválida bloqueia o cofre (503 `config`).
  *  Só os NOMES vão ao log, nunca os valores; ao navegador, mensagem genérica. */
-export function exigirConfigSegura(env: Env, req: Request) {
+export function exigirConfigSegura(env: Env, req: Request, { cofre = false } = {}) {
   if (!ehProducao(env, req)) return;
-  const ruins = segredosInseguros(env);
+  const ruins = segredosInseguros(env, { cofre });
   if (!ruins.length) return;
   console.error("config: segredo com valor de desenvolvimento ou curto demais:", ruins.join(","));
   throw new HttpError(503, "indisponível: configuração do servidor incompleta", "config");

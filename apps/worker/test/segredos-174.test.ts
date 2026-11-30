@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { call, makeEnv } from "./fakes.ts";
 import { DONO_EMAIL, SETUP, CAD, dono, envConta, ip, registrar } from "./conta-helpers.ts";
 import { segredosFaltando, segredosInseguros, valorDeDev } from "../src/ambiente.ts";
+import { AUTH_LIMIT, handleAuth, hitAuthLimit } from "../src/auth-conta.ts";
 import { readWrangler, secretAvisos, secretProblems, stagingProblems, staticProblems } from "../../../scripts/predeploy.mjs";
 import { CODIGO_TAMANHO, gerarSegredos, gerarValor, lerArgs } from "../../../scripts/segredos-gerar.mjs";
 
@@ -72,10 +73,12 @@ test("valorDeDev e segredosInseguros: só NOMES; ausente ou vazio não conta; KE
   assert.deepEqual(segredosInseguros({ AUTH_PEPPER: PEPPER, KEK_V1: KEK_OK }), []);
   assert.deepEqual(segredosInseguros({}), []);
   assert.deepEqual(segredosInseguros({ KEK_V1: "", AUTH_PEPPER: "" }), []);
-  assert.deepEqual(segredosInseguros({ AUTH_PEPPER: "dev-nao-usar-x", KEK_V1: KEK_CURTA }), ["AUTH_PEPPER", "KEK_V1"]);
-  assert.deepEqual(segredosInseguros({ KEK_V2: "curta" }), ["KEK_V2"]);
-  assert.deepEqual(segredosInseguros({ KEK_V1: Buffer.alloc(48, 7).toString("base64") }), ["KEK_V1"], "mais de 32 bytes também é recusada (como o lerKeks)");
-  assert.deepEqual(segredosInseguros({ KEK_V1: Buffer.alloc(32, 7).toString("base64url").replace(/[A-Za-z0-9]/g, "-") }), ["KEK_V1"], "base64url não vale (atob não lê)");
+  const cofre = { cofre: true };
+  assert.deepEqual(segredosInseguros({ AUTH_PEPPER: "dev-nao-usar-x", KEK_V1: KEK_CURTA }), ["AUTH_PEPPER"]);
+  assert.deepEqual(segredosInseguros({ AUTH_PEPPER: "dev-nao-usar-x", KEK_V1: KEK_CURTA }, cofre), ["AUTH_PEPPER", "KEK_V1"]);
+  assert.deepEqual(segredosInseguros({ KEK_V2: "curta" }, cofre), ["KEK_V2"]);
+  assert.deepEqual(segredosInseguros({ KEK_V1: Buffer.alloc(48, 7).toString("base64") }, cofre), ["KEK_V1"], "mais de 32 bytes também é recusada (como o lerKeks)");
+  assert.deepEqual(segredosInseguros({ KEK_V1: Buffer.alloc(32, 7).toString("base64url").replace(/[A-Za-z0-9]/g, "-") }, cofre), ["KEK_V1"], "base64url não vale (atob não lê)");
   assert.deepEqual(segredosInseguros({ OWNER_SETUP_CODE: "troque-por-um-codigo-local", TURNSTILE_SECRET: "1x0000000000000000000000000000000AA" }), ["OWNER_SETUP_CODE", "TURNSTILE_SECRET"]);
 });
 
@@ -102,10 +105,16 @@ test("valor de dev em staging ou produção → 503 `config` no login (e na entr
   assert.notEqual((await login(stg())).status, 503, "valor bom em staging: segue");
 });
 
-test("KEK_V1 com menos de 32 bytes em staging/produção → 503 `config` no login e nas rotas das chaves; no local segue", async () => {
-  assert.equal((await login(stg({ KEK_V1: KEK_CURTA }))).status, 503);
-  assert.equal((await login(stg({ KEK_V1: KEK_CURTA }))).data.code, "config");
-  assert.notEqual((await login(stg({ KEK_V1: KEK_OK }))).status, 503);
+test("KEK curta ou de desenvolvimento em staging/produção → 503 `config` só nas rotas das chaves", async () => {
+  const kekDev = "dev-nao-usar-kek";
+  for (const KEK_V1 of [KEK_CURTA, kekDev, KEK_OK]) {
+    assert.equal((await login(stg({ KEK_V1 }))).status, 200);
+    assert.equal((await login(stg({ ENVIRONMENT: undefined, KEK_V1 }), HOST_PROD)).status, 200);
+    const google = await call(stg({ KEK_V1, GOOGLE_CLIENT_ID: "id.apps.exemplo", GOOGLE_CLIENT_SECRET: "segredo-ficticio" }),
+      "GET", "/auth/google/inicio?intencao=entrar", { host: HOST_STG, headers: IP });
+    assert.equal(google.status, 302);
+    assert.equal(new URL(google.headers.get("Location")!).host, "accounts.google.com");
+  }
   // rotas das chaves (precisam de sessão): o dono nasce no local, a mesma base atende o "servidor" de staging
   const base = envConta({ AUTH_PEPPER: PEPPER, KEK_V1: KEK_OK });
   const c = await dono(base);
@@ -113,7 +122,7 @@ test("KEK_V1 com menos de 32 bytes em staging/produção → 503 `config` no log
   const ruim = { ...base, ENVIRONMENT: "staging", KEK_V1: KEK_CURTA };
   const r = await call(ruim, "GET", "/api/account/chaves", { host: HOST_STG, headers: h });
   assert.equal(r.status, 503); assert.equal(r.data.code, "config");
-  const w = await call(ruim, "POST", "/api/account/chaves", { host: HOST_STG, headers: h, body: { provedor: "openai", chave: "x" } });
+  const w = await call({ ...ruim, KEK_V1: kekDev }, "POST", "/api/account/chaves", { host: HOST_STG, headers: h, body: { provedor: "openai", chave: "x" } });
   assert.equal(w.status, 503);
   const bom = await call({ ...base, ENVIRONMENT: "staging" }, "GET", "/api/account/chaves", { host: HOST_STG, headers: h });
   assert.equal(bom.status, 200); assert.equal(bom.data.cofre, true);
@@ -121,6 +130,40 @@ test("KEK_V1 com menos de 32 bytes em staging/produção → 503 `config` no log
   assert.equal(local.status, 200); assert.equal(local.data.cofre, false, "local: segue (cofre desligado, sem 503)");
   const dev = await call({ ...base, ENVIRONMENT: "staging", AUTH_PEPPER: "dev-nao-usar-x" }, "GET", "/api/account/chaves", { host: HOST_STG, headers: h });
   assert.equal(dev.status, 503, "valor de dev em qualquer secret também fecha as chaves");
+});
+
+test("OWNER_EMAIL do exemplo é recusado fora do local, com mensagem genérica", async () => {
+  const exemplo = readFileSync(`${ROOT}apps/worker/.dev.vars.example`, "utf8").match(/^# OWNER_EMAIL=(\S+)$/m)?.[1];
+  assert.ok(exemplo);
+  const OWNER_EMAIL = ` ${exemplo.toUpperCase()} `;
+  const { r, linhas } = await comLog(() => login(stg({ OWNER_EMAIL })));
+  assert.equal(r.status, 503);
+  assert.equal(r.data.code, "config");
+  assert.ok(!r.text.includes(exemplo) && !r.text.includes("OWNER_EMAIL"));
+  assert.ok(!linhas.join("\n").toLowerCase().includes(exemplo));
+  assert.equal((await login(stg({ OWNER_EMAIL }), "localhost:8791")).status, 200);
+});
+
+test("staging no limite de POST retorna 429 antes de consultar se o primeiro acesso está aberto", async (t) => {
+  const env = stg({ OWNER_SETUP_CODE: undefined });
+  const req = new Request(`https://${HOST_STG}/auth/login/options`, { method: "POST", headers: { ...IP, "Content-Type": "application/json" }, body: "{}" });
+  const now = 1_800_000_000_000;
+  for (let i = 0; i < AUTH_LIMIT.max; i++) assert.equal(await hitAuthLimit(env, req, now), 0);
+  const prepare = t.mock.method(env.DB, "prepare");
+  const res = await handleAuth(req, env, async () => null, now);
+  assert.equal(res.status, 429);
+  assert.ok(res.headers.has("Retry-After"));
+  assert.equal(prepare.mock.callCount(), 1);
+  assert.match(prepare.mock.calls[0].arguments[0], /^INSERT INTO auth_rate_limit/);
+});
+
+test("Google em staging com pepper ausente cita só o secret que a rota exige", async () => {
+  const env = stg({ AUTH_PEPPER: undefined, OWNER_SETUP_CODE: undefined, GOOGLE_CLIENT_ID: "id.apps.exemplo", GOOGLE_CLIENT_SECRET: "segredo-ficticio" });
+  for (const path of ["/auth/google/inicio?intencao=entrar", "/auth/google/callback"]) {
+    const r = await call(env, "GET", path, { host: HOST_STG, headers: IP });
+    assert.equal(r.status, 503);
+    assert.equal(r.data.error, "ambiente de testes sem o secret AUTH_PEPPER");
+  }
 });
 
 // ---------- OWNER_SETUP_CODE só enquanto o 1º acesso está aberto ----------
