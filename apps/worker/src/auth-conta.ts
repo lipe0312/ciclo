@@ -338,7 +338,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
 }
 
 /** #56: toda rota de /auth/* (menos sair) passa pelo bloqueio de 15 min depois de 10 falhas seguidas do IP. As que validam
- *  segredo (login, registro, recuperação, convite, setup) contam 5/min por IP; recuperação, setup, convite e o início do Google
+ *  segredo (login, registro, recuperação, convite, setup e a conferência do setup, #173) contam 5/min por IP; recuperação, setup, convite e o início do Google
  *  (#172) também têm limite global. O login por passkey não tem limite global (passkey não se adivinha): o dono sempre entra.
  *  Turnstile (quando ligado): sempre para criar conta por convite e, depois de 3 falhas seguidas, para começar qualquer tentativa.
  *  `rota` recebe se a requisição passou num Turnstile de verdade (o Google guarda isso no state para o callback). */
@@ -347,19 +347,20 @@ async function tentativa(req: Request, env: Env, path: string, b: Record<string,
   const f = await lerFalhas(env, fk);
   const preso = bloqueioRestante(f, now);
   if (preso) return json({ error: "muitas tentativas erradas; espere 15 minutos", code: "bloqueado" }, 429, { "Retry-After": String(preso) });
-  const opcoesComSegredo = path === "/auth/register/options" && (b.setup != null || b.convite != null);
+  const ehConferir = path === "/auth/setup/conferir"; // #173: mesmo cuidado das opções de registro com o código do primeiro acesso
+  const opcoesComSegredo = (path === "/auth/register/options" && (b.setup != null || b.convite != null)) || ehConferir;
   const googleConvite = path === "/auth/google/inicio" && b.convite != null; // #170 criar conta com Google = mesmo cuidado do convite
   const conta = path === "/auth/login" || path === "/auth/register" || path === "/auth/recover" || path === "/auth/convite" || path === "/auth/reauth" || opcoesComSegredo || googleConvite;
   if (conta) {
     const wait = await contarJanela(env, "t:" + ipk, AUTH_TENTATIVAS, now);
     if (wait) return json({ error: "muitas tentativas; espere um pouco", code: "limite" }, 429, { "Retry-After": String(wait) });
   }
-  const inicio = path === "/auth/login/options" || path === "/auth/register/options" || path === "/auth/recover";
+  const inicio = path === "/auth/login/options" || path === "/auth/register/options" || path === "/auth/recover" || ehConferir;
   let robo = (path === "/auth/register/options" && b.convite != null) || googleConvite || (inicio && precisaTurnstile(f, now));
   // Limite global (só falhas de verificação contam): no teto, passa quem tem Turnstile válido; sem Turnstile ligado, espera.
   const globais: Parameters<typeof estadoGlobal>[1][] = [];
   if (path === "/auth/recover") globais.push("recover");
-  else if (path === "/auth/register/options" && b.setup != null) globais.push("setup");
+  else if ((path === "/auth/register/options" && b.setup != null) || ehConferir) globais.push("setup");
   else if (path === "/auth/convite" || (path === "/auth/register/options" && b.convite != null) || googleConvite) globais.push("convite");
   if (path === "/auth/google/inicio" && b.intencao !== "vincular") globais.push("google"); // #172: o callback conta as falhas
   for (const g of globais) {
@@ -374,6 +375,7 @@ async function tentativa(req: Request, env: Env, path: string, b: Record<string,
     if (globais.includes("recover") && e instanceof HttpError && e.status === 401) await anotarFalhaGlobal(env, "recover", now);
     if (globais.includes("setup") && e instanceof HttpError && e.code === "setup_errado") await anotarFalhaGlobal(env, "setup", now);
     if (globais.includes("convite") && e instanceof HttpError && (e.code === "convite_invalido" || e.code === "convite_email")) await anotarFalhaGlobal(env, "convite", now);
+    if (ehConferir && e instanceof HttpError && e.code === "setup_errado") return json({ ok: false }); // #173: já contou; um corpo só
     throw e;
   }
   // O sucesso não zera as falhas do IP: elas decaem sozinhas (15 min sem falha).
@@ -421,13 +423,17 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
   // #62 o link /#convite/<código> abre "Crie sua conta no Ciclo": boas-vindas com quem convidou, nome e e-mail travado
   if (path === "/auth/convite") {
     const { ih } = await hashDoConvite(b.convite);
-    const inv = await env.DB.prepare(`SELECT i.user_id, i.email, i.nome, i.expires_at, i.used_at, u.name AS por, t.name AS dono_reset
-      FROM invites i LEFT JOIN user u ON u.id = i.created_by LEFT JOIN user t ON t.id = i.user_id WHERE i.code_hash = ?1`).bind(ih)
-      .first<{ user_id: string | null; email: string | null; nome: string | null; expires_at: number; used_at: number | null; por: string | null; dono_reset: string | null }>();
+    // #173: + a data de fim da fase de testes da fase DO convite (#165; convite sem fase = fase vigente), na mesma consulta (#172: mesmo trabalho)
+    const inv = await env.DB.prepare(`SELECT i.user_id, i.email, i.nome, i.expires_at, i.used_at, u.name AS por, t.name AS dono_reset,
+        CASE WHEN f.id IS NULL THEN (SELECT fim_testes FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1) ELSE f.fim_testes END AS fim_testes
+      FROM invites i LEFT JOIN user u ON u.id = i.created_by LEFT JOIN user t ON t.id = i.user_id LEFT JOIN fase f ON f.id = i.fase_id WHERE i.code_hash = ?1`).bind(ih)
+      .first<{ user_id: string | null; email: string | null; nome: string | null; expires_at: number; used_at: number | null; por: string | null; dono_reset: string | null; fim_testes: string | null }>();
     if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: inexistente, usado, vencido e antigo = igual
-    return json({ reset: !!inv!.user_id, nome: inv!.user_id ? inv!.dono_reset : inv!.nome, email: inv!.user_id ? null : inv!.email, por: inv!.por ?? "o dono do app", expiresAt: inv!.expires_at });
+    return json({ reset: !!inv!.user_id, nome: inv!.user_id ? inv!.dono_reset : inv!.nome, email: inv!.user_id ? null : inv!.email, por: inv!.por ?? "o dono do app", expiresAt: inv!.expires_at,
+      fimTestes: inv!.fim_testes ?? null });
   }
   if (path === "/auth/register/options") return await registerOptions(req, env, b, quem, now);
+  if (path === "/auth/setup/conferir") return await conferirSetup(env, b, now);
   if (path === "/auth/google/inicio") return await googleInicio(req, env, b, now, turnstileOk); // #170 (só chega aqui com o Google ligado)
   if (path === "/auth/register") return await register(req, env, b, quem, now);
   if (path === "/auth/recover") {
@@ -477,7 +483,7 @@ function bootstrapOpen(env: Env, c: { o: number; p: number } | null) {
   return !!env.OWNER_SETUP_CODE && env.OWNER_SETUP_CODE.length >= 16 && !!emailValido(env.OWNER_EMAIL) && (c?.o ?? 0) === 0 && (c?.p ?? 0) === 0;
 }
 
-/** #62 etapas do cadastro (nome, sobrenome, sexo, nascimento) + aceite dos termos e da privacidade na versão vigente. */
+/** #62 cadastro (#173: nome, sobrenome e 18+; sexo e nascimento opcionais) + aceite dos termos e da privacidade na versão vigente. */
 export function cadastroDe(b: Record<string, unknown>, now: number): Cadastro {
   const r = validarCadastro(b, new Date(now).toISOString().slice(0, 10));
   if (!r.ok) throw new HttpError(400, r.erros.join("; "), "cadastro");
@@ -490,18 +496,36 @@ export function cadastroDe(b: Record<string, unknown>, now: number): Cadastro {
 /** #174 Por que o primeiro acesso foi recusado, para o dono ver no `wrangler tail`. Só a categoria e a hora: nunca o código digitado, o configurado nem o e-mail. */
 type MotivoPrimeiroAcesso = "codigo_errado" | "email_errado" | "fechado" | "segredo_ausente_ou_curto";
 const logPrimeiroAcesso = (motivo: MotivoPrimeiroAcesso, now: number) => console.warn(`primeiro_acesso: ${motivo} ${new Date(now).toISOString()}`);
+/** Primeiro acesso fechado (já há dono ou passkey, ou faltam os secrets) → 403, igual em toda rota do setup. */
+async function exigirPrimeiroAcessoAberto(env: Env, now: number) {
+  const c = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM user WHERE role = 'owner') AS o, (SELECT COUNT(*) FROM passkeys) AS p").first<{ o: number; p: number }>();
+  if (!bootstrapOpen(env, c)) { logPrimeiroAcesso((c?.o ?? 0) > 0 || (c?.p ?? 0) > 0 ? "fechado" : "segredo_ausente_ou_curto", now); throw new HttpError(403, "o primeiro acesso já foi feito"); }
+}
+/** OWNER_SETUP_CODE (hash + tempo constante) E e-mail do OWNER_EMAIL (`mesmoEmail`). As duas comparações rodam sempre, qualquer
+ *  que seja a errada, e o erro é um só (`setup_errado`): quem tenta não descobre qual dos dois errou. Vazio = errado. */
+async function exigirSetupCerto(env: Env, setup: unknown, email: unknown, now: number) {
+  const got = typeof setup === "string" ? setup.trim() : "";
+  const codigoOk = timingSafeEqualHex(await sha256Hex(got), await sha256Hex(env.OWNER_SETUP_CODE!));
+  const emailOk = mesmoEmail(email, env.OWNER_EMAIL);
+  if (!got || !codigoOk || !emailOk) { logPrimeiroAcesso(!got || !codigoOk ? "codigo_errado" : "email_errado", now); throw new HttpError(403, "código de configuração ou e-mail errado", "setup_errado"); }
+}
+/** #173 POST /auth/setup/conferir { setup, email }: o passo 1 do primeiro acesso confere na hora, sem esperar o Face ID.
+ *  Certo → { ok: true }; errado → `setup_errado`, que o `tentativa` conta (IP e global do setup) e devolve como { ok: false }.
+ *  Não cria desafio, sessão nem conta, e nunca devolve o que foi digitado nem o configurado. */
+async function conferirSetup(env: Env, b: Record<string, unknown>, now: number): Promise<Response> {
+  await exigirPrimeiroAcessoAberto(env, now);
+  str(b.setup, "setup", 256, false); str(b.email, "email", 254, false); // tipo e tamanho (o valor nunca volta na mensagem)
+  await exigirSetupCerto(env, b.setup, b.email, now);
+  return json({ ok: true });
+}
 
 async function registerOptions(req: Request, env: Env, b: Record<string, unknown>, quem: Quem, now: number): Promise<Response> {
   let data: ChallengeData, targetUid: string, userName: string;
   if (b.setup != null) {
     // #62: o dono nasce SÓ aqui, com o OWNER_SETUP_CODE E o e-mail igual ao secret OWNER_EMAIL, e nasce vazio.
     // O código é exigido sempre antes do Face ID (vazio = errado). Fecha para sempre quando já existe owner ou qualquer passkey.
-    const c = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM user WHERE role = 'owner') AS o, (SELECT COUNT(*) FROM passkeys) AS p").first<{ o: number; p: number }>();
-    if (!bootstrapOpen(env, c)) { logPrimeiroAcesso((c?.o ?? 0) > 0 || (c?.p ?? 0) > 0 ? "fechado" : "segredo_ausente_ou_curto", now); throw new HttpError(403, "o primeiro acesso já foi feito"); }
-    const got = typeof b.setup === "string" ? b.setup.trim() : "";
-    const codigoOk = timingSafeEqualHex(await sha256Hex(got), await sha256Hex(env.OWNER_SETUP_CODE!));
-    const emailOk = mesmoEmail(b.email, env.OWNER_EMAIL);
-    if (!got || !codigoOk || !emailOk) { logPrimeiroAcesso(!got || !codigoOk ? "codigo_errado" : "email_errado", now); throw new HttpError(403, "código de configuração ou e-mail errado", "setup_errado"); } // a resposta é a mesma para os dois
+    await exigirPrimeiroAcessoAberto(env, now);
+    await exigirSetupCerto(env, b.setup, b.email, now); // a resposta é a mesma para os dois
     const cad = cadastroDe(b, now); // #165: o dono fica fora da conta de vagas
     targetUid = crypto.randomUUID(); userName = cad.nome;
     data = { mode: "bootstrap", uid: targetUid, nome: cad.nome, email: emailValido(env.OWNER_EMAIL), nova: true, cadastro: cad };

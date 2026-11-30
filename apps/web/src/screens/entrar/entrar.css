@@ -25,3 +25,11 @@
 .legal-txt ul{margin:6px 0;padding-left:18px;display:grid;gap:6px}
 .legal-txt p{margin:4px 0}
 .legal-nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:12px}
+/* #173 tela do convite, cadastro enxuto e aviso de navegador de app */
+.cad-validade{padding:12px 14px;border:1px solid var(--borda);border-radius:var(--r);background:var(--sup)}
+.cad-validade p{margin:0}
+.cad-frases{margin:0;padding-left:20px;display:grid;gap:8px;line-height:1.4}
+.cad-como{font-size:18px;margin:8px 0 0}
+.cad-app .note{margin-top:4px}
+.cad-app h1{font-size:clamp(24px,6vw,30px);margin:0}
+.cad-app{display:flex;flex-direction:column;gap:12px}

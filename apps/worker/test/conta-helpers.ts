@@ -8,8 +8,8 @@ import type { Autenticador } from "../../../packages/core/test/fake-autenticador
 export const SETUP = "setup-ficticio-0123456789";
 /** E-mail fictício do dono nos testes (o de verdade é o secret OWNER_EMAIL; nunca no repositório). */
 export const DONO_EMAIL = "dona@exemplo.com";
-/** Etapas 2–5 do cadastro (#62): nome, sobrenome, sexo, nascimento (opcional) e aceite. */
-export const CAD = { sobrenome: "Fictícia", sexo: "feminino", aceite: true } as const;
+/** Cadastro (#62, #173): sobrenome, 18+ e aceite; o sexo (opcional desde a #173) fica para os testes que conferem o valor salvo. */
+export const CAD = { sobrenome: "Fictícia", sexo: "feminino", aceite: true, maior18: true } as const;
 export const ORIGEM = { origin: "http://localhost:8791", rpId: "localhost" };
 let ipN = 0;
 /** Cada cerimônia sai de um "IP" diferente para o limite de /auth/* não atrapalhar (ele tem teste próprio). */

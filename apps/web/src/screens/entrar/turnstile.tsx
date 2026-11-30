@@ -19,8 +19,8 @@ function carregar(): Promise<Api> {
   return carregando;
 }
 
-/** Widget do Turnstile. O token vale uma vez: quem usa remonta o componente (key) depois de cada tentativa. */
-export function Turnstile({ siteKey, onToken, onErro }: { siteKey: string; onToken: (t: string) => void; onErro: () => void }) {
+/** Widget do Turnstile (`invisivel`: só aparece se a verificação pedir um toque). O token vale uma vez: quem usa remonta o componente (key) depois de cada tentativa. */
+export function Turnstile({ siteKey, onToken, onErro, invisivel = false }: { siteKey: string; onToken: (t: string) => void; onErro: () => void; invisivel?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let id: string | null = null, vivo = true;
@@ -28,6 +28,7 @@ export function Turnstile({ siteKey, onToken, onErro }: { siteKey: string; onTok
       if (!vivo || !el.current) return;
       id = t.render(el.current, {
         sitekey: siteKey, action: "auth", theme: "auto", size: "flexible", language: "pt-br",
+        ...(invisivel ? { appearance: "interaction-only" } : {}), // #173 só aparece se a Cloudflare precisar de um toque
         callback: (tok: string) => onToken(tok), "expired-callback": () => onToken(""), "error-callback": () => { onToken(""); onErro(); },
       });
     }).catch(onErro);
