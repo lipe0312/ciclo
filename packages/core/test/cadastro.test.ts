@@ -57,11 +57,24 @@ test("sobrenome, e-mail e nascimento (opcional, idade de 13 a 110 anos)", () => 
   assert.equal(nascimentoValido("20/03/1995", HOJE).ok, false);
 });
 
-test("cadastro: nome, sobrenome e sexo obrigatórios; nascimento opcional; erros listados", () => {
-  const ok = validarCadastro({ nome: "Ana", sobrenome: "Fictícia", sexo: "feminino", nascimento: "" }, HOJE);
-  assert.deepEqual(ok, { ok: true, valor: { nome: "Ana", sobrenome: "Fictícia", sexo: "feminino", nascimento: null }, erros: [] });
+test("cadastro enxuto (#173): nome, sobrenome e 18+ obrigatórios; sexo e nascimento saem (vão para os Primeiros passos)", () => {
+  const ok = validarCadastro({ nome: "Ana", sobrenome: "Fictícia", maior18: true }, HOJE);
+  assert.deepEqual(ok, { ok: true, valor: { nome: "Ana", sobrenome: "Fictícia", sexo: null, nascimento: null }, erros: [] }, "sem sexo e sem nascimento: aceito");
+  const sem18 = validarCadastro({ nome: "Ana", sobrenome: "Fictícia" }, HOJE);
+  assert.equal(sem18.ok, false); assert.deepEqual(sem18.erros, ["confirme que você tem 18 anos ou mais"]);
+  for (const v of [false, "true", 1, "sim", null]) assert.equal(validarCadastro({ nome: "Ana", sobrenome: "Fictícia", maior18: v }, HOJE).ok, false, `maior18 = ${JSON.stringify(v)}`);
+  // quem ainda manda sexo e nascimento (app antigo) continua aceito, com a mesma validação de antes
+  const antigo = validarCadastro({ nome: "Ana", sobrenome: "Fictícia", sexo: "feminino", nascimento: "", maior18: true }, HOJE);
+  assert.deepEqual(antigo.valor, { nome: "Ana", sobrenome: "Fictícia", sexo: "feminino", nascimento: null });
+  assert.equal(validarCadastro({ nome: "Ana", sobrenome: "Fictícia", sexo: "", maior18: true }, HOJE).valor?.sexo, null, "vazio = não informado");
   const ruim = validarCadastro({ nome: "", sobrenome: "", sexo: "x", nascimento: "2030-01-01" }, HOJE);
-  assert.equal(ruim.ok, false); assert.equal(ruim.erros.length, 4);
+  assert.equal(ruim.ok, false); assert.equal(ruim.erros.length, 5, "nome, sobrenome, sexo inválido, nascimento inválido e 18+");
+});
+
+test("conta sem sexo e nascimento (#173) não quebra: perfil de treino sem sugestão e Conta → Perfil salva o resto", () => {
+  assert.deepEqual(perfilContaNova({ sexo: null, nascimento: null }, HOJE), {}, "nada sugerido");
+  // a tela Conta → Perfil manda sexo "" quando a conta não tem: é "não mexer", não erro (e nunca apaga um sexo salvo)
+  assert.deepEqual(validarPerfilConta({ sexo: "", alturaCm: 170 }, HOJE), { ok: true, valor: { alturaCm: 170 }, erros: [] });
 });
 
 test("Conta → Perfil: patch parcial (nome, sobrenome, sexo, nascimento, altura e peso opcionais)", () => {
