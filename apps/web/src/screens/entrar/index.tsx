@@ -9,11 +9,14 @@ import { go, href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { HttpError, SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
-import { Cadastro } from "./cadastro.tsx";
+import { Tarde } from "./tarde.tsx";
 import { entrarComPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "./webauthn.ts";
 import { Turnstile } from "./turnstile.tsx";
 import { SeusDados } from "../conta/dados.tsx";
 import "./entrar.css";
+
+/** #173 o cadastro (e o que vem com ele: termos, aviso de app, 2º jeito) só baixa ao abrir um convite ou o primeiro acesso do dono. */
+const carregarCadastro = () => import("./cadastro.tsx").then((m) => m.Cadastro);
 
 type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite";
 interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
@@ -77,8 +80,8 @@ export default function Entrar({ route }: { route: Route }) {
   const sem = !SERVER ? "Na demonstração não há login: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const inicio = () => { setErro(""); setModo("inicio"); setAbrirCadastro(false); if (route.screen === "convite") go("#entrar"); };
 
-  if (modo === "convite" && abrirCadastro && codigoConvite) return <Cadastro modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
-  if (modo === "dono") return <Cadastro modo="dono" siteKey={siteKey} onSair={inicio} />;
+  if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
+  if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
   const voltar = <button type="button" class="btn ghost" onClick={inicio}><Icon id="back" />Voltar</button>;
   const aviso = erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>;

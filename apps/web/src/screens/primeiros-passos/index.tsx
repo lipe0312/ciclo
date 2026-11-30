@@ -187,6 +187,12 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
     {fora && <p id={`pp-${k}-e`} class="tiny" style="color:var(--warn);margin-top:4px">Use de {lo} a {hi} {unidade}.</p>}</div>;
 }
 const SEXO_NM: Record<string, string> = { m: "masculino", f: "feminino" };
+/** #173 Conta criada sem sexo (o cadastro enxuto não pede): o que a pessoa marca aqui também completa a conta (Conta → Perfil). */
+function completarConta(sex: string) {
+  if (!SERVER || !S.account || S.account.sexo || !SEXO_NM[sex]) return;
+  S.account.sexo = SEXO_NM[sex];
+  api("PATCH", "/api/account/perfil", { sexo: SEXO_NM[sex] }).catch(() => { if (S.account) S.account.sexo = null; });
+}
 function Corpo() {
   const cad = C.perfilContaNova(S.account ?? {}, today) as Record<string, any>;
   const falta = (["sex", "age", "heightCm", "weightKg"] as const).filter((k) => cad[k] != null && S.profile[k] == null);
@@ -195,7 +201,7 @@ function Corpo() {
   return <>{falta.length > 0 && <div class="pp-sug" role="group" aria-label="Dados do seu cadastro">
       <span class="small sub">Do seu cadastro: {resumo}</span>
       <button type="button" class="btn sm" style="margin-top:8px" onClick={usar}><Icon id="check" />Usar do cadastro</button></div>}
-    <span class="f">Sexo</span><Seg opts={[["m", "masculino"], ["f", "feminino"]]} value={S.profile.sex} onPick={(v) => { S.profile.sex = v; mudou("corpo"); }} label="Sexo" />
+    <span class="f">Sexo</span><Seg opts={[["m", "masculino"], ["f", "feminino"]]} value={S.profile.sex} onPick={(v) => { S.profile.sex = v; completarConta(v); mudou("corpo"); }} label="Sexo" />
     <div class="pp-nums"><Numero k="age" rotulo="Idade" unidade="anos" /><Numero k="heightCm" rotulo="Altura" unidade="cm" /><Numero k="weightKg" rotulo="Peso" unidade="kg" decimal /></div></>;
 }
 

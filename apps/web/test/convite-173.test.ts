@@ -1,0 +1,242 @@
+// #173 Tela do convite e cadastro enxuto. (1) Contas do texto (contagem, data, selo, erros humanos). (2) Render de verdade (Preact +
+// DOM mínimo): navegador de app mostra só o aviso e o Copiar link copia; o convite mostra o selo, a validade e o "Por que é seguro";
+// o cadastro envia maior18 sem sexo nem nascimento; o passo do código do dono confere no servidor antes de avançar. Dados fictícios.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { No, instalarNavegador, texto } from "./mini-dom.ts";
+
+const WEB = join(import.meta.dirname, "..");
+const nav = instalarNavegador("#convite"); // antes de importar o app: o api/index.ts lê `location` ao carregar
+const { dataBr, erroCadastro, erroConferir, quandoVence, restante, seloPiloto } = await import("../src/screens/entrar/convite.ts");
+
+test("restante: dias e horas, horas e minutos, minutos e vencido", () => {
+  const t = Date.UTC(2026, 11, 1, 12, 0, 0), min = 60_000, h = 60 * min, d = 24 * h;
+  assert.equal(restante(t + 6 * d + 3 * h + 5 * min, t), "6 dias e 3 h");
+  assert.equal(restante(t + 1 * d, t), "1 dia");
+  assert.equal(restante(t + 5 * h + 20 * min, t), "5 h e 20 min");
+  assert.equal(restante(t + 2 * h, t), "2 h");
+  assert.equal(restante(t + 12 * min, t), "12 min");
+  assert.equal(restante(t + 20_000, t), "menos de 1 min");
+  assert.equal(restante(t, t), "venceu");
+  assert.equal(restante(t - 5, t), "venceu");
+  assert.equal(restante(NaN, t), "venceu");
+});
+
+test("seloPiloto: com data traz o 'até', sem data (ou data torta) some o trecho", () => {
+  assert.equal(seloPiloto("2027-01-31"), "Grátis · sem fins financeiros · demonstração · fase de testes até 31 de janeiro de 2027");
+  for (const v of [null, undefined, "", "31/01/2027", "2027-13-45", 20270131]) assert.equal(seloPiloto(v), "Grátis · sem fins financeiros · demonstração · fase de testes", String(v));
+  assert.equal(dataBr("2027-02-30") === null || typeof dataBr("2027-02-30") === "string", true);
+});
+
+test("quandoVence: dia e hora em pt-BR", () => assert.match(quandoVence(Date.UTC(2026, 11, 4, 15, 30)), /^\d{1,2} de dezembro às \d{2}:\d{2}$/));
+
+test("erros com texto humano: nada de texto técnico do servidor", async () => {
+  const { HttpError } = await import("../src/lib/api/index.ts");
+  const e = (status: number, msg: string, code?: string) => new HttpError(msg, status, code ? { code } : null);
+  assert.match(erroCadastro(e(409, "sem vagas na fase Piloto 2027", "sem_vagas")), /Acabaram as vagas/);
+  assert.match(erroCadastro(e(403, "a verificação contra robôs falhou; tente de novo", "turnstile")), /robô/);
+  assert.match(erroCadastro(e(429, "muitas tentativas; espere um pouco", "limite")), /Muitas tentativas/);
+  assert.match(erroCadastro(e(429, "muitas tentativas no app; espere um pouco", "limite_global")), /Muitas tentativas/);
+  assert.equal(erroCadastro(e(410, "Este convite não vale mais. Peça um novo.", "convite_invalido")), "Este convite não vale mais. Peça um novo.");
+  assert.match(erroCadastro(e(403, "este convite é de outro e-mail", "convite_email")), /outro e-mail/);
+  assert.match(erroCadastro(Object.assign(new Error("x"), { name: "NotAllowedError" })), /cancelou/);
+  assert.match(erroCadastro(new Error("cancelado")), /cancelou/);
+  assert.match(erroConferir(e(403, "confirme que você não é um robô", "turnstile")).texto, /robôs/);
+  assert.equal(erroConferir(e(403, "confirme que você não é um robô", "turnstile")).robo, true);
+  assert.match(erroConferir(e(403, "o primeiro acesso já foi feito")).texto, /já foi feito/);
+  assert.match(erroConferir(e(429, "muitas tentativas", "limite")).texto, /Muitas tentativas/);
+});
+
+// ---- render de verdade ----
+const CODIGO = "ABCD-EFGH-IJKL-MNOP";
+const chamadas: { path: string; body: any }[] = [];
+const respostas = new Map<string, (b: any) => Response>();
+(globalThis as any).fetch = async (path: string, init?: { body?: string }) => {
+  const body = init?.body ? JSON.parse(init.body) : null;
+  chamadas.push({ path: String(path), body });
+  const r = respostas.get(String(path));
+  return r ? r(body) : Response.json({ error: "?" }, { status: 404 });
+};
+let UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+const copiados: string[] = [];
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: {
+    onLine: true, serviceWorker: undefined,
+    get userAgent() { return UA; },
+    clipboard: { writeText: async (t: string) => { copiados.push(t); } },
+    credentials: { create: async () => ({ id: "cred-ficticia", type: "public-key", response: { clientDataJSON: new ArrayBuffer(4), attestationObject: new ArrayBuffer(4), getTransports: () => ["internal"] } }) },
+  },
+});
+(globalThis as any).PublicKeyCredential = class {};
+(globalThis as any).window = globalThis; // temPasskey() procura PublicKeyCredential em `window`
+const OPCOES = { challenge: "AAAA", user: { id: "AAAA", name: "x", displayName: "x" }, rp: { id: "localhost", name: "Ciclo" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }] };
+
+let M: any;
+before(async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ciclo-cad-"));
+  const out = join(dir, "cad.mjs");
+  await build({
+    stdin: { contents: `export { Cadastro } from "./src/screens/entrar/cadastro.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
+    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
+    jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" },
+  });
+  M = await import(pathToFileURL(out).href);
+  rmSync(dir, { recursive: true, force: true });
+});
+const tick = () => new Promise((r) => setTimeout(r, 60));
+const montados: No[] = [];
+const montar = async (props: object) => { const raiz = document.createElement("div") as unknown as No; montados.push(raiz); M.render(M.h(M.Cadastro, props), raiz); await tick(); await tick(); return { raiz, fim: () => M.render(null, raiz) }; };
+after(() => { for (const r of montados) M.render(null, r); }); // solta o setInterval da contagem do convite (senão o node não sai)
+const botoes = (n: No) => n.todos().filter((e) => e.localName === "button");
+const botao = (n: No, t: string) => botoes(n).find((b) => texto(b).startsWith(t));
+// o DOM mínimo não envia o formulário ao clicar num botão submit: o Preact registra onSubmit como "Submit": o teste dispara o envio (o botão desabilitado não conta)
+const enviar = (n: No, rotulo: string) => { const b = botao(n, rotulo)!; assert.ok(!b.hasAttribute("disabled"), `${rotulo} desabilitado`); b.parentNode!.todos(); let f: No | null = b; while (f && f.localName !== "form") f = f.parentNode; f!.dispatch("Submit"); };
+const campos = (n: No) => n.todos().filter((e) => e.localName === "input");
+const digitar = async (n: No, id: string, v: string) => { const c = campos(n).find((e) => e.getAttribute("id") === id)!; c.value = v; c.dispatch("input"); await tick(); };
+const marcar = async (n: No, rotulo: string) => {
+  const l = n.todos().find((e) => e.localName === "label" && texto(e).startsWith(rotulo))!;
+  const c = l.todos().find((e) => e.localName === "input")!; (c as any).checked = true; c.dispatch("change"); await tick();
+};
+const preview = { reset: false, nome: "Bia", email: "bia@exemplo.com", por: "Dona Teste", expiresAt: Date.now() + 3 * 86_400_000 + 4 * 3_600_000 + 60_000, fimTestes: "2027-01-31" };
+
+test("navegador de app (Instagram): só o aviso, sem formulário, sem chamar o servidor, e o Copiar link copia o link do convite", async () => {
+  UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.0.0 (iPhone14,5)";
+  chamadas.length = 0; copiados.length = 0;
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, google: true, onSair() {} });
+  const t = texto(raiz);
+  assert.ok(t.includes("Para criar sua conta com segurança, abra este link no Safari (iPhone) ou no Chrome (Android)"), t);
+  assert.ok(t.includes("toque em ••• → Abrir no navegador"), "dica do iPhone");
+  assert.equal(campos(raiz).length, 0, "nenhum campo");
+  assert.equal(raiz.todos().filter((e) => e.localName === "form").length, 0);
+  assert.deepEqual(chamadas, [], "não gasta tentativa do convite");
+  botao(raiz, "Copiar link")!.click(); await tick();
+  assert.deepEqual(copiados, [`http://localhost:8791/#convite/${CODIGO}`]);
+  assert.ok(texto(raiz).includes("Link copiado"));
+  fim();
+});
+
+test("webview do Android: mesma tela, com a dica do Android", async () => {
+  UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.0.0 Mobile Safari/537.36";
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() {} });
+  assert.ok(texto(raiz).includes("Abrir no Chrome"));
+  assert.ok(!texto(raiz).includes("Abrir no navegador"));
+  fim();
+});
+
+test("sem permissão da área de transferência: mostra o link para copiar à mão (sem botão morto)", async () => {
+  UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0]";
+  const nv = (globalThis as any).navigator, antes = nv.clipboard.writeText;
+  nv.clipboard.writeText = async () => { throw new Error("negado"); };
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() {} });
+  botao(raiz, "Copiar link")!.click(); await tick();
+  const campo = campos(raiz)[0];
+  assert.equal(campo.value, `http://localhost:8791/#convite/${CODIGO}`);
+  nv.clipboard.writeText = antes; fim();
+});
+
+test("convite no Safari: selo com a data, validade com contagem, 3 frases e 'Por que é seguro'; depois o cadastro enxuto com e-mail travado", async () => {
+  UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+  chamadas.length = 0;
+  respostas.set("/auth/convite", () => Response.json(preview));
+  respostas.set("/auth/register/options", () => Response.json({ challengeId: "c1", options: OPCOES }));
+  respostas.set("/auth/register", () => Response.json({ codigos: ["AAAA-BBBB-CC", "DDDD-EEEE-FF"] }));
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, google: true, onSair() {} });
+  let t = texto(raiz);
+  assert.ok(t.includes("Você foi convidado para o piloto do Ciclo"));
+  assert.ok(t.includes("Grátis · sem fins financeiros · demonstração · fase de testes até 31 de janeiro de 2027"), t);
+  assert.ok(t.includes("Este convite vale até"));
+  assert.match(t, /Faltam 3 dias e 4 h/);
+  assert.equal(raiz.todos().filter((e) => e.localName === "li").length, 3, "3 frases");
+  const seg = raiz.todos().find((e) => e.localName === "a" && texto(e) === "Por que é seguro")!;
+  assert.equal(seg.getAttribute("href"), "#seguranca");
+  assert.ok(!t.includes("sexo") && !t.includes("Sexo") && !/nascimento/i.test(t));
+  assert.match(t, /1 de 3/);
+
+  enviar(raiz, "Criar minha conta"); await tick();
+  t = texto(raiz);
+  assert.match(t, /2 de 3/);
+  assert.ok(t.includes("bia@exemplo.com"), "e-mail do convite visível");
+  assert.equal(campos(raiz).filter((c) => c.getAttribute("type") === "email").length, 0, "e-mail não editável");
+  assert.ok(!raiz.todos().filter((e) => e.localName === "label").some((l) => /Sexo|Nascimento|CPF/i.test(texto(l))), "nenhum campo de sexo, nascimento ou CPF");
+  assert.ok(t.includes("Tenho 18 anos ou mais") && t.includes("Como você quer entrar?"));
+  const face = botao(raiz, "Face ID / digital")!, google = botao(raiz, "Continuar com Google")!;
+  assert.ok(face && google);
+  assert.ok(face.hasAttribute("disabled") && google.hasAttribute("disabled"), "bloqueados até marcar 18+ e aceite");
+
+  await digitar(raiz, "cad-sobre", "Teste");
+  await marcar(raiz, "Li e aceito");
+  assert.ok(botao(raiz, "Face ID / digital")!.hasAttribute("disabled"), "falta a caixa de 18 anos");
+  assert.match(texto(raiz), /Falta: a caixa de 18 anos/);
+  await marcar(raiz, "Tenho 18 anos");
+  assert.ok(!botao(raiz, "Face ID / digital")!.hasAttribute("disabled"));
+
+  enviar(raiz, "Face ID / digital"); await tick(); await tick();
+  const opcoes = chamadas.find((c) => c.path === "/auth/register/options")!.body;
+  assert.equal(opcoes.maior18, true);
+  assert.equal(opcoes.convite, CODIGO);
+  assert.equal(opcoes.email, "bia@exemplo.com");
+  for (const k of ["sexo", "nascimento"]) assert.ok(!(k in opcoes), `${k} não vai mais no cadastro`);
+  assert.deepEqual(opcoes.aceite && Object.keys(opcoes.aceite).sort(), ["privacidade", "termos"]);
+  assert.ok(texto(raiz).includes("Guarde estes 8 códigos"), "conta criada: códigos");
+  assert.match(texto(raiz), /3 de 3/);
+
+  botao(raiz, "Já guardei, continuar")!.click(); await tick();
+  assert.ok(texto(raiz).includes("Adicione um 2º jeito de entrar"));
+  assert.ok(botao(raiz, "Agora não"), "'Agora não' sempre visível");
+  fim();
+});
+
+test("passkey cancelada vira texto humano e o convite vencido troca para o aviso final", async () => {
+  respostas.set("/auth/convite", () => Response.json({ ...preview, expiresAt: Date.now() + 86_400_000 }));
+  const nv = (globalThis as any).navigator, antes = nv.credentials.create;
+  nv.credentials.create = async () => { throw Object.assign(new Error("x"), { name: "NotAllowedError" }); };
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() {} });
+  enviar(raiz, "Criar minha conta"); await tick();
+  await digitar(raiz, "cad-sobre", "Teste"); await marcar(raiz, "Li e aceito"); await marcar(raiz, "Tenho 18 anos");
+  enviar(raiz, "Face ID / digital"); await tick(); await tick();
+  assert.match(texto(raiz), /Você cancelou/);
+  respostas.set("/auth/register/options", () => Response.json({ error: "Este convite não vale mais.", code: "convite_invalido" }, { status: 410 }));
+  nv.credentials.create = antes;
+  enviar(raiz, "Face ID / digital"); await tick(); await tick();
+  assert.match(texto(raiz), /Este convite não vale mais/);
+  assert.ok(botao(raiz, "Voltar ao início"));
+  fim();
+});
+
+test("dono, passo do código: confere no servidor antes de avançar; ok:false fica no passo com a mensagem; dica de 16 caracteres", async () => {
+  chamadas.length = 0;
+  let ok = false;
+  respostas.set("/auth/setup/conferir", () => Response.json({ ok }));
+  const { raiz, fim } = await montar({ modo: "dono", siteKey: null, onSair() {} });
+  assert.ok(texto(raiz).includes("O código tem pelo menos 16 caracteres"));
+  await digitar(raiz, "cad-setup", "codigo-ficticio-com-16-ou-mais");
+  await digitar(raiz, "cad-email", "dono@exemplo.com");
+  enviar(raiz, "Continuar"); await tick(); await tick();
+  assert.deepEqual(chamadas.map((c) => c.path), ["/auth/setup/conferir"]);
+  assert.deepEqual(chamadas[0].body, { setup: "codigo-ficticio-com-16-ou-mais", email: "dono@exemplo.com" });
+  assert.match(texto(raiz), /Código ou e-mail não conferem/);
+  assert.ok(texto(raiz).includes("Código de configuração"), "não avançou");
+  ok = true;
+  enviar(raiz, "Continuar"); await tick(); await tick();
+  assert.ok(texto(raiz).includes("Crie sua conta"), "avançou para a conta");
+  assert.ok(texto(raiz).includes("dono@exemplo.com"));
+  fim();
+});
+
+test("dono: limite (429) do conferir vira texto humano e o passo não avança", async () => {
+  respostas.set("/auth/setup/conferir", () => Response.json({ error: "muitas tentativas; espere um pouco", code: "limite" }, { status: 429 }));
+  const { raiz, fim } = await montar({ modo: "dono", siteKey: null, onSair() {} });
+  await digitar(raiz, "cad-setup", "codigo-ficticio-com-16-ou-mais");
+  await digitar(raiz, "cad-email", "dono@exemplo.com");
+  enviar(raiz, "Continuar"); await tick(); await tick();
+  assert.match(texto(raiz), /Muitas tentativas agora/);
+  assert.ok(texto(raiz).includes("Código de configuração"));
+  fim();
+  void nav;
+});
