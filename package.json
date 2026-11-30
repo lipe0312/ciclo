@@ -31,6 +31,8 @@
     "deploy:dry": "npm run build && node scripts/predeploy.mjs --static && npm run deploy:dry -w @ciclo/worker",
     "deploy": "node scripts/predeploy.mjs --guarda-local && npm run gate && node scripts/predeploy.mjs && npm run build && node scripts/predeploy.mjs --with-build && npm run db:migrate:remote -w @ciclo/worker && npm run deploy -w @ciclo/worker",
     "staging": "node scripts/staging.mjs",
+    "espelho": "node scripts/espelho.mjs",
+    "espelho:limpar": "node scripts/espelho-limpar.mjs",
     "e2e:local": "node scripts/e2e-local.mjs",
     "e2e:pdf": "node scripts/e2e-pdf.mjs",
     "e2e": "node scripts/e2e-cenario.mjs",

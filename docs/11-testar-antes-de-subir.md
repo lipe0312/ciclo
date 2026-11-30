@@ -80,14 +80,11 @@ Para testar o staging com cara de uso real (meses de treino, cargas, semanas) se
 **Números de corpo que o espelho leva, de propósito** (são "números do check-in" e do plano): o peso de cada check-in (`checkin.weight_kg`), as metas do objetivo em cm e kg (`goal.metrics`), as cargas lembradas do perfil (`remembered[].kg`) e o motivo do pulo de exercício, que é uma opção fixa como "dor" ou "ocupado" (`exercise_skip.reason`). **Decisão sua:** se preferir que nem isso vá, dá para descartá-los no `packages/core/src/espelho.ts` (vira uma issue). A regra é uma allowlist (`packages/core/src/espelho.ts`): campo que ela não conhece é descartado e só aparece como contagem no aviso.
 
 1. **Exportar na produção:** Conta > Dados > Exportar. O arquivo `ciclo-export-<data>.json` cai em Downloads.
-2. **Gerar o espelho:** `node scripts/espelho.mjs ~/Downloads/ciclo-export-<data>.json`. Ele grava `.espelho/espelho.json` (pasta fora do git, arquivo só seu, permissão 600) e mostra só contagens por tabela. Se aparecer "aviso: N campo(s) desconhecidos", tudo bem: eles ficaram de fora.
-3. **Importar no staging:** entre no staging pelo Mac com o passkey (o login conta como Face ID, que vale por 5 min). No DevTools → Console da página do staging, rode:
-   ```js
-   const [a] = await showOpenFilePicker(); // escolha .espelho/espelho.json
-   await (await fetch("/api/dev/espelho", { method: "POST", headers: { "Content-Type": "application/json" }, body: await (await a.getFile()).text() })).json();
-   ```
-   A resposta traz só contagens. O import **substitui** os dados de treino da conta logada no staging (apaga e insere de uma vez). O servidor refaz a allowlist e não confia no arquivo. Passou de 5 min desde o login? Entre de novo.
-4. **Apagar no fim da rodada:** no mesmo Console, `await (await fetch("/api/dev/espelho", { method: "DELETE" })).json()`. Depois apague `.espelho/` e **o export original de Downloads** (`rm -r .espelho ~/Downloads/ciclo-export-*.json`) e esvazie a Lixeira.
+2. **Gerar o espelho:** `npm run espelho -- ~/Downloads/ciclo-export-<data>.json`. Ele grava `.espelho/espelho.json` (pasta fora do git, arquivo só seu, permissão 600), mostra só contagens por tabela e termina com uma linha "próximo passo". Se aparecer "aviso: N campo(s) desconhecidos", tudo bem: eles ficaram de fora.
+3. **Carregar no staging, sem Console:** entre no staging pelo Mac com o passkey (o login conta como Face ID, que vale por **5 min**). Em Conta → Dados aparece **Carregar espelho** (só no staging; em produção e no local o botão e a rota não existem). Escolha `.espelho/espelho.json`: a tela mostra só as contagens devolvidas. O import **substitui** os dados de treino da conta logada no staging. O servidor refaz a allowlist e não confia no arquivo. Passou de 5 min desde o login? O app pede o Face ID de novo.
+4. **Apagar no fim da rodada:** em Conta → Dados, **Limpar espelho do staging** (tira os dados de treino do staging). Depois `npm run espelho:limpar -- ~/Downloads/ciclo-export-<data>.json` apaga `.espelho/` e **lista** o caminho do export original: apague esse arquivo você mesmo e esvazie a Lixeira (o script nunca apaga arquivo fora do repositório).
+
+**Rotina: quando atualizar o espelho.** O espelho é **sempre uma foto** do dia em que você exportou: nunca é sincronizado sozinho, porque seria dado real indo para o staging sem você ver. Refaça os passos 1 a 4 (a) depois de uma semana nova de treino e (b) antes de testar uma mudança de tela que dependa de histórico. Lembrete opcional: um evento recorrente no seu calendário, ex. todo domingo à noite, "Atualizar espelho do Ciclo (só se for testar no staging)". Não há envio automático nem agendado de produção para o staging.
 
 Regras:
 - **Nunca** use o export de outra pessoa, nem com permissão dela: o espelho é só o titular copiando os próprios dados.

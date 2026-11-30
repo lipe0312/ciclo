@@ -14,7 +14,8 @@ const falha = (msg) => { console.error(`espelho: ${msg}`); process.exit(1); };
 const args = process.argv.slice(2);
 const i = args.indexOf("--saida");
 const saida = i >= 0 ? resolve(args[i + 1] ?? falha("--saida precisa de uma pasta")) : join(ROOT, ".espelho");
-const entrada = args.find((a, j) => !a.startsWith("--") && j !== i + 1);
+// #186: o valor de --saida não é o arquivo; sem --saida (i = -1) nada é excluído da busca
+const entrada = args.find((a, j) => !a.startsWith("--") && (i < 0 || j !== i + 1));
 if (!entrada) falha("uso: node scripts/espelho.mjs <export.json> [--saida <pasta>]");
 
 let texto;
@@ -40,3 +41,4 @@ for (const [t, n] of Object.entries(linhas)) console.log(`  ${t.padEnd(14)} ${n}
 console.log(`descartados: ${descartados.linhas} linha(s) inválidas, ${descartados.campos} campo(s) fora da allowlist, ${descartados.tabelas} tabela(s) que nunca vão`);
 if (descartados.desconhecidos) console.log(`aviso: ${descartados.desconhecidos} campo(s) ou tabela(s) desconhecidos foram descartados (o espelho só leva o que conhece)`);
 console.log(`arquivo: ${arq === join(ROOT, ".espelho", "espelho.json") ? ".espelho/espelho.json" : "na pasta pedida"} · apague o export original do Mac depois`);
+console.log("próximo passo: no staging (login com passkey), Conta > Dados > \"Carregar espelho\" e escolha .espelho/espelho.json; o Face ID vale 5 min (depois, npm run espelho:limpar)");
