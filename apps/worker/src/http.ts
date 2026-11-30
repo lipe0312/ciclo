@@ -12,9 +12,14 @@ export const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export class HttpError extends Error {
-  status: number; code?: string;
+  status: number; code?: string; retryAfter?: number;
   /** `code` (opcional) é um motivo curto e estável que o app usa para escolher a mensagem (ex.: transcrição). */
-  constructor(status: number, msg: string, code?: string) { super(msg); this.status = status; this.code = code; }
+  constructor(status: number, msg: string, code?: string, retryAfter?: number) {
+    super(msg); this.status = status; this.code = code; this.retryAfter = retryAfter;
+  }
+  resposta(): Response {
+    return json({ error: this.message, code: this.code }, this.status, this.retryAfter ? { "Retry-After": String(this.retryAfter) } : {});
+  }
 }
 
 export function json(data: unknown, status = 200, extra: Record<string, string> = {}): Response {

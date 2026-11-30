@@ -3,7 +3,7 @@
 // Por que D1 e não o binding `ratelimits`: ele só aceita janelas de 10 s ou 60 s e é aproximado por local; os limites
 // por hora, o bloqueio de 15 min e os testes determinísticos pedem um contador exato.
 import {
-  AUTH_BLOQUEIO, AUTH_GLOBAL, COTA_MSG, CONTA_R2_MAX_BYTES, ESPERA_ALVO, bloqueioRestante, cabeNaConta, diaUtc, esperaAlvoMs, esperaJanela,
+  AUTH_BLOQUEIO, AUTH_GLOBAL, COTA_MSG, CONTA_R2_MAX_BYTES, ESPERA_ALVO, bloqueioRestante, cabeNaConta, cotasDaConta, diaUtc, esperaAlvoMs, esperaJanela,
   esperaPorAlvo, globalAuth, grupoIp, inicioJanela, nivelGlobal, precisaTurnstile,
 } from "@ciclo/core";
 import type { Falhas, Janela, NivelCota } from "@ciclo/core";
@@ -126,8 +126,10 @@ export async function exigirTurnstile(env: Env, req: Request, token: unknown): P
 /** Uma escrita a mais no contador do dia (cota global). Vai no mesmo batch do limite por usuário. */
 export const somarEscrita = (env: Env, now = Date.now()) =>
   env.DB.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?1, 1) ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1").bind(diaUtc(now));
-export const somarBytesR2 = (env: Env, bytes: number, now = Date.now()) =>
-  env.DB.prepare("INSERT INTO uso_dia (dia, r2_bytes) VALUES (?1, ?2) ON CONFLICT(dia) DO UPDATE SET r2_bytes = r2_bytes + ?2").bind(diaUtc(now), bytes);
+/** No batch do upload: só soma se a inserção coube na cota. */
+export const somarBytesR2 = (env: Env, uid: string, mid: string, now = Date.now()) =>
+  env.DB.prepare(`INSERT INTO uso_dia (dia, r2_bytes) SELECT ?1, bytes FROM media WHERE user_id = ?2 AND id = ?3
+    ON CONFLICT(dia) DO UPDATE SET r2_bytes = r2_bytes + excluded.r2_bytes`).bind(diaUtc(now), uid, mid);
 
 /** Uso global agora: escritas de hoje e bytes guardados no R2 (soma de `media` de todas as contas; só números). */
 export async function usoGlobal(env: Env, now = Date.now()): Promise<{ pct: number; nivel: NivelCota }> {
@@ -139,10 +141,22 @@ export async function usoGlobal(env: Env, now = Date.now()): Promise<{ pct: numb
 export async function exigirCotaGlobal(env: Env, now = Date.now()) {
   if ((await usoGlobal(env, now)).nivel === "trava") throw new HttpError(429, COTA_MSG.global, "cota_global");
 }
+/** Papel e fase da conta autenticada, inclusive de usuários do MCP. */
+export async function lerCotasConta(env: Env, uid: string) {
+  const conta = await env.DB.prepare(`SELECT u.role, f.cota_escritas_dia AS escritas, f.cota_r2_mb AS mb
+    FROM user u LEFT JOIN fase f ON f.id = u.fase_id WHERE u.id = ?1`).bind(uid)
+    .first<{ role: string; escritas: number | null; mb: number | null }>();
+  if (!conta) throw new HttpError(401, "conta não encontrada");
+  const fase = conta.escritas !== null && conta.mb !== null ? { cotaEscritasDia: conta.escritas, cotaR2Mb: conta.mb } : null;
+  return cotasDaConta(conta.role, fase);
+}
 /** Cota de R2 da conta (inclui a lixeira, que ainda ocupa espaço até o cron apagar). */
 export async function exigirCotaConta(env: Env, uid: string, novos: number) {
+  const cotas = await lerCotasConta(env, uid);
+  if (!cotas) return null;
   const r = await env.DB.prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM media WHERE user_id = ?1").bind(uid).first<{ n: number }>();
-  if (!cabeNaConta(r?.n ?? 0, novos)) throw new HttpError(429, COTA_MSG.conta, "cota_conta");
+  if (!cabeNaConta(r?.n ?? 0, novos, cotas.r2Bytes)) throw new HttpError(429, COTA_MSG.conta(cotas.r2Bytes), "cota_conta");
+  return cotas.r2Bytes;
 }
 export { CONTA_R2_MAX_BYTES };
 

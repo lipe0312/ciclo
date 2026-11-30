@@ -9,7 +9,7 @@ import {
   b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, consentPendente, coseToJwk, counterOk, derToRawEcdsa,
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
-  validarFase, validarPerfilConta,
+  alertaEscritasDono, diaUtc, validarFase, validarPerfilConta,
 } from "@ciclo/core";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
 import type { Cadastro, Jwk } from "@ciclo/core";
@@ -736,9 +736,10 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("GET", "/api/account/people", async (_req, env, _p, u) => {
     owner(u);
     const now = Date.now();
-    const [pp, inv] = await env.DB.batch([
+    const [pp, inv, uso] = await env.DB.batch([
       env.DB.prepare("SELECT id, name, role, created_at, last_seen_at FROM user ORDER BY created_at LIMIT ?1").bind(TETO_LISTA),
       env.DB.prepare("SELECT id, email, nome, user_id, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
+      env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now)),
     ]);
     type R = { id: string; name: string | null; role: string; created_at: number; last_seen_at: number | null };
     type I = { id: string; email: string | null; nome: string | null; user_id: string | null; created_at: number; expires_at: number };
@@ -746,6 +747,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     return json({
       // #165: fase vigente, vagas (contas não-dono + convites pendentes; o número vem sempre daqui) e por que não dá para convidar
       fase: fase ? faseDto(fase) : null, vagas, motivo,
+      alertaEscritasPct: alertaEscritasDono((uso.results as { escritas: number }[])[0]?.escritas ?? 0),
       people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
       invites: (inv.results as I[]).map((r) => ({ id: r.id, email: r.email, nome: r.nome, reset: !!r.user_id, createdAt: r.created_at, expiresAt: r.expires_at })),
     });
@@ -792,7 +794,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const r = validarFase(b, "criar", { hoje: new Date().toISOString().slice(0, 10) });
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
     const v = r.valor, id = faseIdDe(v.nome)!;
-    // as cotas seguem as da fase anterior (a #176 muda os valores); sem fase anterior, as de hoje
+    // Copia as cotas da fase anterior; na primeira, usa as cotas padrão.
     const ant = await faseVigente(env), now = Date.now();
     try {
       await env.DB.prepare(`INSERT INTO fase (id, nome, teto, inicio, fim_testes, aberta, cota_escritas_dia, cota_r2_mb, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`)
@@ -817,8 +819,9 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const v = r.valor, has = (k: keyof typeof v) => Object.prototype.hasOwnProperty.call(v, k) ? 1 : 0;
     // CASE WHEN ?n THEN valor ELSE coluna: só o que veio muda. Baixar o teto não derruba ninguém: só barra convite e conta nova.
     await env.DB.prepare(`UPDATE fase SET teto = CASE WHEN ?2 THEN ?3 ELSE teto END, fim_testes = CASE WHEN ?4 THEN ?5 ELSE fim_testes END,
-        aberta = CASE WHEN ?6 THEN ?7 ELSE aberta END WHERE id = ?1`)
-      .bind(f.id, has("teto"), v.teto ?? null, has("fimTestes"), v.fimTestes ?? null, has("aberta"), v.aberta ? 1 : 0).run();
+        aberta = CASE WHEN ?6 THEN ?7 ELSE aberta END, cota_escritas_dia = COALESCE(?8, cota_escritas_dia),
+        cota_r2_mb = COALESCE(?9, cota_r2_mb) WHERE id = ?1`)
+      .bind(f.id, has("teto"), v.teto ?? null, has("fimTestes"), v.fimTestes ?? null, has("aberta"), v.aberta ? 1 : 0, v.cotaEscritasDia ?? null, v.cotaR2Mb ?? null).run();
     const n = await env.DB.prepare(`SELECT ${FASE_COLS} FROM fase WHERE id = ?1`).bind(f.id).first<FaseRow>();
     return json({ fase: faseDto(n!) });
   });

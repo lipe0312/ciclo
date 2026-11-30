@@ -70,8 +70,8 @@ export function faseId(nome: string): string | null {
 }
 
 export interface FaseNova { nome: string; teto: number; inicio: string; fimTestes: string | null; aberta: boolean }
-export type FaseEdicao = Partial<Pick<FaseNova, "teto" | "fimTestes" | "aberta">>;
-/** "criar": nome e teto obrigatórios (início = hoje se não vier). "editar": só teto, fimTestes e aberta, ao menos um.
+export type FaseEdicao = Partial<Pick<FaseNova, "teto" | "fimTestes" | "aberta"> & { cotaEscritasDia: number; cotaR2Mb: number }>;
+/** "criar": nome e teto obrigatórios (início = hoje se não vier). "editar": ao menos um campo de vagas, datas, abertura ou cotas.
  *  Teto inteiro de 1 a TETO_SEGURANCA; datas AAAA-MM-DD reais; fim da fase de testes não antes do início. */
 export function validarFase(b: Record<string, unknown>, modo: "criar", ctx: { hoje: string }): { ok: boolean; valor: FaseNova; erros: string[] };
 export function validarFase(b: Record<string, unknown>, modo: "editar", ctx: { hoje: string; inicio: string }): { ok: boolean; valor: FaseEdicao; erros: string[] };
@@ -101,6 +101,15 @@ export function validarFase(b: Record<string, unknown>, modo: "criar" | "editar"
   } else if (modo === "criar") v.fimTestes = null;
   if (tem("aberta")) { if (typeof b.aberta === "boolean") v.aberta = b.aberta; else erros.push("aberta deve ser verdadeiro ou falso"); }
   else if (modo === "criar") v.aberta = true;
-  if (modo === "editar" && !erros.length && !Object.keys(v).length) erros.push("nada para mudar (teto, fimTestes ou aberta)");
+  if (modo === "editar") {
+    for (const campo of ["cotaEscritasDia", "cotaR2Mb"] as const) {
+      if (!tem(campo)) continue;
+      const valor = b[campo];
+      const unidade = campo === "cotaR2Mb" ? 1024 ** 2 : 1;
+      if (typeof valor === "number" && Number.isSafeInteger(valor) && valor > 0 && Number.isSafeInteger(valor * unidade)) v[campo] = valor;
+      else erros.push(`${campo} deve ser um inteiro positivo válido`);
+    }
+  }
+  if (modo === "editar" && !erros.length && !Object.keys(v).length) erros.push("nada para mudar (teto, fimTestes, aberta ou cotas)");
   return { ok: !erros.length, valor: v as unknown as FaseNova, erros };
 }

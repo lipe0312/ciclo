@@ -4,9 +4,9 @@ import { DEFAULT_PROFILE, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semB
 import { HttpError, int, oneOf, str } from "./http.ts";
 import type { DayInput, Group, Mode, MuscleId, Pain, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { somarEscrita } from "./limites.ts";
+import { lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados } from "./exercicio-personalizado.ts";
-import { COTA_ESCRITAS_DIA } from "@ciclo/core";
+import { COTA_ESCRITAS_DIA, COTA_MSG } from "@ciclo/core";
 
 export interface Profile {
   level: 0 | 1 | 2 | 3; priorities: MuscleId[]; minutes: number; daysTarget: number;
@@ -337,21 +337,25 @@ export const RATE_LIMITS = {
 } as const;
 export type RateBucket = Exclude<keyof typeof RATE_LIMITS, "dia">;
 
-const contarBalde = async (env: Env, uid: string, bucket: keyof typeof RATE_LIMITS, now: number) => {
-  const { max, windowMs } = RATE_LIMITS[bucket], w = now - (now % windowMs);
+const contarBalde = async (env: Env, uid: string, bucket: keyof typeof RATE_LIMITS, now: number, max: number = RATE_LIMITS[bucket].max) => {
+  const { windowMs } = RATE_LIMITS[bucket], w = now - (now % windowMs);
   const r = await env.DB.prepare(`INSERT INTO rate_limit (user_id, bucket, window_start, count) VALUES (?1, ?2, ?3, 1)
     ON CONFLICT(user_id, bucket) DO UPDATE SET count = CASE WHEN window_start = ?3 THEN count + 1 ELSE 1 END, window_start = ?3
-    RETURNING count`).bind(uid, bucket, w).first<{ count: number }>();
-  return (r?.count ?? 0) > max ? Math.ceil((w + windowMs - now) / 1000) : 0;
+    WHERE window_start != ?3 OR count < ?4
+    RETURNING count`).bind(uid, bucket, w, max).first<{ count: number }>();
+  return !r ? Math.ceil((w + windowMs - now) / 1000) : 0;
 };
 
 /** Conta +1 na janela atual e devolve quantos segundos esperar se passou do limite (0 = liberado).
- *  Escrita e upload também contam na cota diária da pessoa (2.000) e, só se aceitos, no uso do app inteiro (cota global). */
+ *  Escrita e upload também contam na cota diária da fase (exceto o dono). O total global inclui as escritas liberadas do dono. */
 export async function hitRateLimit(env: Env, uid: string, bucket: RateBucket, now = Date.now()): Promise<number> {
   const wait = await contarBalde(env, uid, bucket, now);
   if (wait || bucket === "geocode") return wait;
-  const dia = await contarBalde(env, uid, "dia", now);
-  if (dia) return dia;
+  const cotas = await lerCotasConta(env, uid);
+  if (cotas) {
+    const espera = await contarBalde(env, uid, "dia", now, cotas.escritasDia);
+    if (espera) throw new HttpError(429, COTA_MSG.escritas, "cota_conta", espera);
+  }
   await somarEscrita(env, now).run(); // rejeitada não soma: uma conta não esgota a cota global com 429
   return 0;
 }

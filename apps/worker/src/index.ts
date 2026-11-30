@@ -53,7 +53,7 @@ export default {
         const up = await uploadMedia(req, env, u.id);
         if (up.status < 400) await subirVersaoDepois(env, u.id, ctx); // #114 mídia enviada pelo Claude Code também atualiza o app aberto
         return up;
-      } catch (e) { return e instanceof HttpError ? json({ error: e.message }, e.status) : json({ error: "erro interno" }, 500); }
+      } catch (e) { return e instanceof HttpError ? e.resposta() : json({ error: "erro interno" }, 500); }
     }
 
     // Só em dev local: troca o usuário de dev pelo navegador (/api/dev/user?u=b) gravando o cookie ciclo_dev_user.
