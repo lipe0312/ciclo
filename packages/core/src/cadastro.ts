@@ -1,6 +1,6 @@
-// #62 Cadastro por convite e dados da conta: nome, sobrenome, sexo (obrigatório, com "prefiro não dizer"), nascimento
-// opcional, aceite LGPD versionado, Face ID de novo (ausência longa e ações sensíveis), conta nova vazia e iniciais
-// do avatar. Regras puras: o Worker valida com elas e o app mostra com elas.
+// #62 Cadastro por convite e dados da conta: nome, sobrenome, sexo (com "prefiro não dizer") e nascimento (#173: opcionais,
+// pedidos nos Primeiros passos; o cadastro exige a confirmação 18+), aceite LGPD versionado, Face ID de novo (ausência longa
+// e ações sensíveis), conta nova vazia e iniciais do avatar. Regras puras: o Worker valida com elas e o app mostra com elas.
 import { OPCIONAIS_PERFIL, perfilVazio } from "./perfil.ts";
 import type { PerfilApp, PerfilRascunho } from "./perfil.ts";
 import { nomeValido } from "./conta.ts";
@@ -50,15 +50,20 @@ export function nascimentoValido(v: unknown, hoje: string): Campo<string | null>
   return anos >= 13 && anos <= 110 ? { ok: true, valor: v as string } : { ok: false, erro: "nascimento: idade de 13 a 110 anos" };
 }
 
-export interface Cadastro { nome: string; sobrenome: string; sexo: Sexo; nascimento: string | null }
-/** Etapas 2–4 do "Crie sua conta no Ciclo" (o mesmo vale para o setup do dono). */
+export interface Cadastro { nome: string; sobrenome: string; sexo: Sexo | null; nascimento: string | null }
+export const ERRO_MAIOR18 = "confirme que você tem 18 anos ou mais";
+/** Cadastro enxuto (#173) do "Crie sua conta no Ciclo" (o mesmo vale para o setup do dono): nome, sobrenome e a caixa
+ *  "Tenho 18 anos ou mais" (`maior18: true`, só o booleano). Sexo e nascimento saíram (os Primeiros passos pedem se faltarem);
+ *  se vierem (app antigo), valem com a mesma validação e vazio = não informado. */
 export function validarCadastro(b: Record<string, unknown>, hoje: string): { ok: boolean; valor: Cadastro | null; erros: string[] } {
   const erros: string[] = [];
   const nome = nomeValido(b.nome); if (!nome) erros.push("nome de 1 a 40 letras");
   const sobrenome = sobrenomeValido(b.sobrenome); if (!sobrenome) erros.push("sobrenome de 1 a 60 letras");
-  const sexo = sexoValido(b.sexo); if (!sexo) erros.push("sexo: feminino, masculino ou prefiro não dizer");
+  const semSexo = b.sexo == null || b.sexo === "";
+  const sexo = semSexo ? null : sexoValido(b.sexo); if (!semSexo && !sexo) erros.push("sexo: feminino, masculino ou prefiro não dizer");
   const nasc = nascimentoValido(b.nascimento, hoje); if (!nasc.ok) erros.push(nasc.erro);
-  return erros.length ? { ok: false, valor: null, erros } : { ok: true, valor: { nome: nome!, sobrenome: sobrenome!, sexo: sexo!, nascimento: nasc.ok ? nasc.valor : null }, erros };
+  if (b.maior18 !== true) erros.push(ERRO_MAIOR18);
+  return erros.length ? { ok: false, valor: null, erros } : { ok: true, valor: { nome: nome!, sobrenome: sobrenome!, sexo, nascimento: nasc.ok ? nasc.valor : null }, erros };
 }
 
 export interface PerfilConta { nome?: string; sobrenome?: string; sexo?: Sexo; nascimento?: string | null; alturaCm?: number | null; pesoKg?: number | null }
@@ -68,7 +73,8 @@ export function validarPerfilConta(b: Record<string, unknown>, hoje: string): { 
   const tem = (k: string) => Object.prototype.hasOwnProperty.call(b, k);
   if (tem("nome")) { const v = nomeValido(b.nome); if (v) valor.nome = v; else erros.push("nome de 1 a 40 letras"); }
   if (tem("sobrenome")) { const v = sobrenomeValido(b.sobrenome); if (v) valor.sobrenome = v; else erros.push("sobrenome de 1 a 60 letras"); }
-  if (tem("sexo")) { const v = sexoValido(b.sexo); if (v) valor.sexo = v; else erros.push("sexo: feminino, masculino ou prefiro não dizer"); }
+  // #173: sexo "" = não mexer (conta criada sem sexo); null ou valor fora da lista = erro (sexo salvo não fica vazio)
+  if (tem("sexo") && b.sexo !== "") { const v = sexoValido(b.sexo); if (v) valor.sexo = v; else erros.push("sexo: feminino, masculino ou prefiro não dizer"); }
   if (tem("nascimento")) { const v = nascimentoValido(b.nascimento, hoje); if (v.ok) valor.nascimento = v.valor; else erros.push(v.erro); }
   const numero = (k: "alturaCm" | "pesoKg", lo: number, hi: number, inteiro: boolean) => {
     if (!tem(k)) return;

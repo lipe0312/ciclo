@@ -21,7 +21,7 @@ test("bootstrap (#62): o dono nasce só com o OWNER_SETUP_CODE E o e-mail do OWN
   assert.equal((await registrar(env, { ...base, setup: "errado-errado-errado" })).status, 403);
   assert.equal((await registrar(env, { ...base, setup: "" })).data.code, "setup_errado", "sem código, sem Face ID");
   assert.equal((await registrar(env, { ...base, setup: SETUP, email: "outra@exemplo.com" })).data.code, "setup_errado", "e-mail diferente do OWNER_EMAIL");
-  assert.equal((await registrar(env, { ...base, setup: SETUP, sexo: undefined })).status, 400, "sexo obrigatório");
+  assert.equal((await registrar(env, { ...base, setup: SETUP, maior18: undefined })).status, 400, "18+ obrigatório (#173: sexo e nascimento saíram)");
   assert.equal((await registrar(env, { ...base, setup: SETUP, aceite: false })).data.code, "aceite", "aceite obrigatório");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM auth_challenge").get().n, 0, "nenhuma cerimônia de Face ID começou sem o código");
   const d = await dono(env);

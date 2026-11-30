@@ -158,7 +158,7 @@ const corpoChave = async (req: Request) => readJson<Record<string, unknown>>(req
 export function registerChaves(registrar: (method: string, path: string, h: Handler) => void) {
   // #174: em staging/produção, KEK curta ou valor de dev em qualquer secret → 503 `config` nas rotas do cofre (o local segue)
   const on = (method: string, path: string, h: Handler) =>
-    registrar(method, path, path.startsWith("/api/account/chaves") ? async (req, env, p, u) => { exigirConfigSegura(env, req); return h(req, env, p, u); } : h);
+    registrar(method, path, path.startsWith("/api/account/chaves") ? async (req, env, p, u) => { exigirConfigSegura(env, req, { cofre: true }); return h(req, env, p, u); } : h);
   on("GET", "/api/account/chaves", async (_req, env, _p, u) => {
     const now = Date.now();
     await aplicarPendentes(env, u.id, now);

@@ -8,7 +8,7 @@ import { subirCenarioFilho } from "./cenarios/processo.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-app": conviteApp, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -72,7 +72,124 @@ const abrirNoCenario = async (c, tela) => { // #77 até 3 tentativas: a primeira
 
 const OBJETIVO = "Braços e ombros maiores", FOCO = "Ombros largos para o verão (teste)";
 
+// ---- #173 convite e cadastro enxuto ----
+// O servidor de auth do cenário não tem convite nem passkey de verdade: o Worker é trocado por um stub de `fetch` só nas rotas /auth/* do convite
+// (e só enquanto o hash é #convite). O navegador, o Preact e a passkey são de verdade: um autenticador virtual do Chrome (CDP WebAuthn).
+const CONVITE = "ABCD-EFGH-IJKL-MNOP";
+const UA_INSTAGRAM = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.0.0 (iPhone14,5; iOS 17_4)";
+const UA_SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+const STUB_CONVITE = `(() => {
+  const orig = window.fetch.bind(window); window.__corpos = [];
+  const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  const b64 = 'AAAAAAAAAAAAAAAAAAAAAA';
+  window.fetch = (u, i) => {
+    const path = new URL(typeof u === 'string' ? u : u.url, location.href).pathname;
+    if (!location.hash.startsWith('#convite') || !path.startsWith('/auth/')) return orig(u, i);
+    const body = i && i.body ? JSON.parse(i.body) : null;
+    if (path === '/auth/status') return Promise.resolve(json({ bootstrap: false, turnstile: null, vagas: { usadas: 3, max: 50, teto: 50 }, google: true }));
+    if (path === '/auth/convite') { window.__corpos.push({ path, body }); return Promise.resolve(json({ reset: false, nome: 'Bia', email: 'bia@exemplo.com', por: 'Dona Teste', expiresAt: Date.now() + 3 * 86400000 + 4 * 3600000 + 60000, fimTestes: '2027-01-31' })); }
+    if (path === '/auth/register/options') { window.__corpos.push({ path, body });
+      return Promise.resolve(json({ challengeId: 'c' + window.__corpos.length, options: { challenge: b64, rp: { id: location.hostname, name: 'Ciclo' }, user: { id: b64, name: 'bia@exemplo.com', displayName: 'Bia Teste' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { residentKey: 'required', userVerification: 'required' }, attestation: 'none', excludeCredentials: [] } })); }
+    if (path === '/auth/register') { const ultimo = window.__corpos.filter((c) => c.path === '/auth/register/options').pop();
+      return Promise.resolve(json(ultimo && ultimo.body && ultimo.body.convite ? { codigos: ['AAAA-BBBB-CC', 'DDDD-EEEE-FF', 'GGGG-HHHH-JJ', 'KKKK-LLLL-MM', 'NNNN-PPPP-QQ', 'RRRR-SSSS-TT', 'UUUU-VVVV-WW', 'XXXX-YYYY-ZZ'] } : {})); }
+    return orig(u, i);
+  };
+})()`;
+async function prepararConvite(c, ua) {
+  await c.send("Page.addScriptToEvaluateOnNewDocument", { source: STUB_CONVITE });
+  await c.send("Emulation.setUserAgentOverride", { userAgent: ua });
+}
+async function abrirConvite(c) {
+  await c.abrir("about:blank"); // navegação nova de verdade (só o hash mudar não recarrega o app)
+  await c.abrir(`${BASE}/#convite/${CONVITE}`);
+  ok(await c.esperar("document.querySelector('.cad, .cad-app')", 15000), `o link do convite não abriu (${(await c.texto()).slice(0, 120)})`);
+}
+const caixa = (c, trecho) => c.ev(`(() => { const l = [...document.querySelectorAll('.cad-check')].find((x) => x.textContent.includes(${JSON.stringify(trecho)})); if (!l) return false; l.querySelector('input').click(); return true; })()`);
+const desabilitado = (c, rotulo) => c.ev(`(() => { const b = [...document.querySelectorAll('#app button')].find((x) => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(rotulo)})); return b ? b.disabled : null; })()`);
+
+/** Do link a "conta criada" em 3 telas, no navegador de verdade; depois o cartão do 2º jeito de entrar. */
+async function conviteNovo(c) {
+  await c.send("WebAuthn.enable", {});
+  await c.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await prepararConvite(c, UA_SAFARI);
+  await passo("convite: o link abre a tela do convite (1 de 3)", async () => {
+    await abrirConvite(c);
+    const t = await c.texto();
+    ok(t.includes("Você foi convidado para o piloto do Ciclo"), "sem o título do convite");
+    ok(t.includes("Grátis · sem fins financeiros · demonstração · fase de testes até 31 de janeiro de 2027"), "sem o selo do piloto com a data");
+    ok(/Este convite vale até .+ às \d{2}:\d{2}/.test(t) && /Faltam 3 dias e 4 h/.test(t), "sem a validade e a contagem");
+    igual(await c.ev("document.querySelectorAll('.cad-frases li').length"), 3, "frases do que o app faz");
+    igual(await c.ev("[...document.querySelectorAll('#app a')].find((a) => a.textContent.trim() === 'Por que é seguro')?.getAttribute('href')"), "#seguranca", "link 'Por que é seguro'");
+    ok(t.includes("1 de 3"), "progresso");
+  }, c);
+  await passo("convite: Criar minha conta abre o cadastro enxuto (2 de 3): e-mail travado, sem sexo, nascimento nem CPF", async () => {
+    await c.clicar("Criar minha conta");
+    const t = await c.texto();
+    ok(t.includes("2 de 3") && t.includes("bia@exemplo.com"), "sem o e-mail do convite");
+    igual(await c.ev("document.querySelectorAll('#app input[type=email]').length"), 0, "e-mail editável");
+    igual(await c.ev("[...document.querySelectorAll('#app label')].filter((l) => /sexo|nascimento|cpf/i.test(l.textContent)).length"), 0, "campo que não é do cadastro enxuto");
+    ok(t.includes("Tenho 18 anos ou mais") && t.includes("Como você quer entrar?") && t.includes("Continuar com Google"), "faltam a caixa de 18 anos ou as formas de entrar");
+  }, c);
+  await passo("convite: Face ID e Google ficam desabilitados até o sobrenome, o 18+ e o aceite", async () => {
+    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado cedo");
+    igual(await desabilitado(c, "Continuar com Google"), true, "Google habilitado cedo");
+    ok(await escrever(c, "#cad-sobre", "Teste"), "sem o campo Sobrenome");
+    ok(await caixa(c, "Li e aceito"), "sem o aceite");
+    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado sem o 18+");
+    ok(await caixa(c, "Tenho 18 anos"), "sem a caixa de 18 anos");
+    igual(await desabilitado(c, "Face ID / digital"), false, "Face ID continua desabilitado");
+  }, c);
+  await passo("convite: Face ID cria a conta com maior18 e sem sexo nem nascimento; abre os códigos (3 de 3)", async () => {
+    await c.clicar("Face ID / digital");
+    ok(await c.esperar("document.querySelector('.codigos')", 10000), `não chegou aos códigos (${(await c.texto()).slice(0, 160)})`);
+    const o = (await c.ev("window.__corpos.find((x) => x.path === '/auth/register/options')?.body")) ?? {};
+    igual(o.maior18, true, "maior18");
+    igual(o.convite, CONVITE, "convite");
+    ok(!("sexo" in o) && !("nascimento" in o), "sexo ou nascimento ainda vão no cadastro");
+    ok((await c.texto()).includes("3 de 3"), "progresso");
+  }, c);
+  await passo("convite: depois dos códigos vem 'Adicione um 2º jeito de entrar', com 'Agora não' sempre visível", async () => {
+    await c.clicar("Já guardei, continuar");
+    const t = await c.texto();
+    ok(t.includes("Adicione um 2º jeito de entrar") && t.includes("Criar passkey em outro aparelho") && t.includes("Conectar o Google") && t.includes("Agora não"), "sem o cartão do 2º jeito");
+    await c.clicar("Criar passkey em outro aparelho"); // outra passkey (o autenticador virtual atende)
+    ok(await c.esperar("document.body.innerText.includes('agora você entra de dois jeitos')", 10000), `a 2ª passkey não foi criada (${(await c.texto()).slice(0, 160)})`);
+    await c.clicar("Continuar");
+    await c.esperar("location.hash === '#hoje'", 8000); await c.esperar("document.readyState === 'complete'", 8000);
+  }, c);
+}
+
+/** Convite aberto dentro do Instagram: só o aviso; Copiar link copia o link; no Safari de verdade o convite abre. */
+async function conviteApp(c) {
+  await prepararConvite(c, UA_INSTAGRAM);
+  await passo("Instagram: o link do convite mostra só o aviso para abrir no Safari ou no Chrome", async () => {
+    await abrirConvite(c);
+    const t = await c.texto();
+    ok(t.includes("Para criar sua conta com segurança, abra este link no Safari (iPhone) ou no Chrome (Android)"), `sem o aviso (${t.slice(0, 120)})`);
+    ok(t.includes("toque em ••• → Abrir no navegador"), "sem a dica do iPhone");
+    igual(await c.ev("document.querySelectorAll('#app input, #app form').length"), 0, "campo ou formulário no aviso");
+    ok(!t.includes("Criar minha conta") && !t.includes("Você foi convidado"), "o resto da tela não ficou escondido");
+    igual(await c.ev("performance.getEntriesByType('resource').filter((r) => r.name.includes('/auth/convite')).length"), 0, "gastou uma tentativa do convite");
+  }, c);
+  await passo("Instagram: Copiar link copia de verdade o link do convite", async () => {
+    await c.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: new URL(BASE).origin });
+    await c.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // o Chrome sem janela só deixa copiar com a página em foco
+    await c.clicar("Copiar link");
+    ok(await c.esperar("document.body.innerText.includes('Link copiado')", 4000), `o botão não confirmou a cópia (${(await c.texto()).slice(0, 200)})`);
+    const copiado = await c.ev("navigator.clipboard.readText().catch(() => null)");
+    if (copiado !== null) igual(copiado, `${BASE}/#convite/${CONVITE}`, "link copiado");
+  }, c);
+  await passo("Safari de verdade: o mesmo link abre a tela do convite, sem o aviso", async () => {
+    await c.send("Emulation.setUserAgentOverride", { userAgent: UA_SAFARI });
+    await abrirConvite(c);
+    ok(await c.esperar("document.body.innerText.includes('Você foi convidado para o piloto do Ciclo')", 8000), "o convite não abriu no Safari");
+    ok(!(await c.texto()).includes("abra este link no Safari"), "o aviso apareceu no Safari");
+  }, c);
+}
+
 async function primeiroAcesso(c) {
+  await conviteNovo(c);
   await passo("abre direto em Primeiros passos, já logado na conta do cenário", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
     igual(await c.hash(), "#primeiros-passos/0", `tela (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 100)})`);
