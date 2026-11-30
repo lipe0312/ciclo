@@ -47,10 +47,10 @@ test("túnel: /api/* e /mcp respondem 401 pelo host do túnel ou X-Forwarded-Hos
 });
 
 test("staging falha fechado sem AUTH_PEPPER e OWNER_SETUP_CODE; produção não é afetada", async () => {
-  const post = (env: unknown) => call(env, "POST", "/auth/login/options", { host: "ciclo-staging.exemplo.workers.dev", body: {} });
+  const post = (env: unknown) => call(env, "POST", "/auth/login/options", { host: "ciclo-staging.exemplo.workers.dev", body: {}, headers: { "CF-Connecting-IP": "203.0.113.5" } });
   assert.equal((await post(makeEnv({ ENVIRONMENT: "staging", DEV_NO_AUTH: undefined }))).status, 503);
   assert.equal((await post(makeEnv({ ENVIRONMENT: "staging", DEV_NO_AUTH: undefined, AUTH_PEPPER: "p".repeat(32) }))).status, 503);
-  assert.notEqual((await post(makeEnv({ ENVIRONMENT: "staging", DEV_NO_AUTH: undefined, AUTH_PEPPER: "p".repeat(32), OWNER_SETUP_CODE: "o".repeat(20) }))).status, 503);
+  assert.equal((await post(makeEnv({ ENVIRONMENT: "staging", DEV_NO_AUTH: undefined, AUTH_PEPPER: "p".repeat(32), OWNER_SETUP_CODE: "o".repeat(20) }))).status, 200);
   // #56: produção também falha fechado sem AUTH_PEPPER (hash do IP nos limites); com ele e o IP da Cloudflare, responde
   assert.equal((await post(makeEnv({ DEV_NO_AUTH: undefined }))).status, 503);
   assert.notEqual((await call(makeEnv({ DEV_NO_AUTH: undefined, AUTH_PEPPER: "p".repeat(32) }), "POST", "/auth/login/options", { host: "ciclo.exemplo.workers.dev", body: {}, headers: { "CF-Connecting-IP": "203.0.113.5" } })).status, 503);
