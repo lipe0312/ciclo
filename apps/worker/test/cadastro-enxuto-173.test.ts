@@ -126,3 +126,25 @@ test("cadastro enxuto também no corpo do convite pelo helper (sem sexo)", async
   const r = await registrar(env, cadastro(inv, "Bia Fictícia", { sexo: undefined }));
   assert.equal(r.status, 201, JSON.stringify(r.data));
 });
+
+test("prévia do convite traz fimTestes da fase do convite (#165): com data, sem data, e nada mais da fase", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const previa = async (codigo: string) => call(env, "POST", "/auth/convite", { body: { convite: codigo }, headers: ip() });
+  const sem = (await convite(env, d.cookie)).data;
+  const r0 = await previa(sem.codigo);
+  assert.equal(r0.status, 200); assert.ok("fimTestes" in r0.data); assert.equal(r0.data.fimTestes, null, "fase sem data: null");
+  assert.equal(env.DB.raw.prepare("SELECT fase_id FROM invites WHERE id = ?").get(sem.id).fase_id, "piloto-2027");
+  env.DB.raw.prepare("UPDATE fase SET fim_testes = '2099-06-30' WHERE id = 'piloto-2027'").run();
+  const r1 = await previa(sem.codigo);
+  assert.equal(r1.data.fimTestes, "2099-06-30", "a data da fase do convite");
+  // só a data: nada de nome, teto, cotas ou id da fase
+  assert.deepEqual(Object.keys(r1.data).sort(), ["email", "expiresAt", "fimTestes", "nome", "por", "reset"]);
+  for (const vaza of ["piloto-2027", "Piloto 2027", "teto", "cota"]) assert.ok(!r1.text.includes(vaza), `sem ${vaza}`);
+  // a data é a da fase DO convite, não a da fase mais nova
+  env.DB.raw.prepare("INSERT INTO fase (id, nome, teto, inicio, fim_testes, aberta, cota_escritas_dia, cota_r2_mb, created_at) VALUES ('fase-ficticia-2', 'Fase 2', 50, '2099-01-01', '2100-01-31', 1, 2000, 500, ?)").run(Date.now() + 1000);
+  assert.equal((await previa(sem.codigo)).data.fimTestes, "2099-06-30");
+  // convite inválido: o mesmo 410 de sempre, sem data
+  const ruim = await previa("ABCD-EFGH-JKMN-PQRS");
+  assert.equal(ruim.status, 410); assert.ok(!("fimTestes" in ruim.data));
+});

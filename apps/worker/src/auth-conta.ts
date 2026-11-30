@@ -419,11 +419,14 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
   // #62 o link /#convite/<código> abre "Crie sua conta no Ciclo": boas-vindas com quem convidou, nome e e-mail travado
   if (path === "/auth/convite") {
     const { ih } = await hashDoConvite(b.convite);
-    const inv = await env.DB.prepare(`SELECT i.user_id, i.email, i.nome, i.expires_at, i.used_at, u.name AS por, t.name AS dono_reset
-      FROM invites i LEFT JOIN user u ON u.id = i.created_by LEFT JOIN user t ON t.id = i.user_id WHERE i.code_hash = ?1`).bind(ih)
-      .first<{ user_id: string | null; email: string | null; nome: string | null; expires_at: number; used_at: number | null; por: string | null; dono_reset: string | null }>();
+    // #173: + a data de fim da fase de testes da fase DO convite (#165; convite sem fase = fase vigente), na mesma consulta (#172: mesmo trabalho)
+    const inv = await env.DB.prepare(`SELECT i.user_id, i.email, i.nome, i.expires_at, i.used_at, u.name AS por, t.name AS dono_reset,
+        CASE WHEN f.id IS NULL THEN (SELECT fim_testes FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1) ELSE f.fim_testes END AS fim_testes
+      FROM invites i LEFT JOIN user u ON u.id = i.created_by LEFT JOIN user t ON t.id = i.user_id LEFT JOIN fase f ON f.id = i.fase_id WHERE i.code_hash = ?1`).bind(ih)
+      .first<{ user_id: string | null; email: string | null; nome: string | null; expires_at: number; used_at: number | null; por: string | null; dono_reset: string | null; fim_testes: string | null }>();
     if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: inexistente, usado, vencido e antigo = igual
-    return json({ reset: !!inv!.user_id, nome: inv!.user_id ? inv!.dono_reset : inv!.nome, email: inv!.user_id ? null : inv!.email, por: inv!.por ?? "o dono do app", expiresAt: inv!.expires_at });
+    return json({ reset: !!inv!.user_id, nome: inv!.user_id ? inv!.dono_reset : inv!.nome, email: inv!.user_id ? null : inv!.email, por: inv!.por ?? "o dono do app", expiresAt: inv!.expires_at,
+      fimTestes: inv!.fim_testes ?? null });
   }
   if (path === "/auth/register/options") return await registerOptions(req, env, b, quem, now);
   if (path === "/auth/setup/conferir") return await conferirSetup(env, b, now);
