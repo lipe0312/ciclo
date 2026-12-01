@@ -3,6 +3,7 @@
 import { MEAL_NM } from "@ciclo/core";
 import { Card } from "../../lib/ui/index.tsx";
 import { BarraSimples } from "../../lib/grafico/index.tsx";
+import { detalheBebida } from "./bebida.tsx";
 import { foodPanel, oQueEntra } from "./medias.ts";
 import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
 
@@ -24,14 +25,16 @@ function Colunas({ dias, meta, unit, bate }: { dias: { date: string; v: number; 
 const sign = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
 
 export function Painel() {
-  const { cur, prev, top, targets, semana } = foodPanel();
+  const { cur, prev, top, targets, semana, estimado } = foodPanel();
+  const bebida = semana.bebida, detalhe = detalheBebida({ ...bebida, estimado });
+  const resumoBebida = bebida.dias > 0 && <p class="small num" style="margin-top:var(--sp-2)">Bebida alcoólica em <b>{bebida.dias} {bebida.dias === 1 ? "dia" : "dias"}</b>{detalhe && <span class="sub"> · {detalhe}</span>}</p>;
   const semDados = cur.daysLogged === 0;
   const est = (d: { estimadas: unknown[] }) => d.estimadas.length > 0;
   const dk = cur.avgKcal != null && prev.avgKcal != null ? cur.avgKcal - prev.avgKcal : null;
   const dp = cur.avgProt != null && prev.avgProt != null ? cur.avgProt - prev.avgProt : null;
   return <Card>
     <p class="kicker">Painel · últimos 7 dias</p>
-    {semDados ? <p class="small sub" style="margin-top:8px">Nenhum registro nos últimos 7 dias. Registre o que comeu e a média aparece aqui. {oQueEntra()}</p> : <>
+    {semDados ? <><p class="small sub" style="margin-top:8px">Nenhuma refeição nos últimos 7 dias. Registre o que comeu e a média aparece aqui. {oQueEntra()}</p>{resumoBebida}</> : <>
       <div class="grid g2" style="margin-top:10px;gap:14px">
         <div><p class="small sub">Calorias (média)</p><p class="big num" style="margin-top:4px">{fmt(cur.avgKcal!)}</p>
           <p class="small sub num">meta {fmt(targets.kcal)} · {cur.kcalPct}%{dk != null && <> · {sign(dk)} vs. semana anterior</>}</p></div>
@@ -44,7 +47,8 @@ export function Painel() {
       </div>
       <p class="tiny sub" style="margin-top:6px">{cur.diasEstimados > 0 && <b class="num">≈ {cur.diasEstimados} {cur.diasEstimados === 1 ? "dia tem" : "dias têm"} refeição estimada pela média. </b>}{oQueEntra()} Mude em Configurações de métricas.</p>
       <p class="small num" style="margin-top:6px">Abaixo da meta: <b>{semana.abaixoProt} {semana.abaixoProt === 1 ? "dia" : "dias"}</b> na proteína · <b>{semana.abaixoKcal} {semana.abaixoKcal === 1 ? "dia" : "dias"}</b> nas calorias <span class="sub">(dos registrados)</span></p>
-      <p class="small num" style="margin-top:4px">Bebida: {semana.bebida.kcal ? <><b>{fmt(semana.bebida.kcal)} kcal</b> em {semana.bebida.dias} {semana.bebida.dias === 1 ? "dia" : "dias"} <span class="sub">(do Diário; já somada nas calorias)</span></> : <span class="sub">nada registrado na semana</span>}</p>
+
+      {resumoBebida}
       <h3 class="small" style="margin:14px 0 6px">Calorias por dia</h3>
       <Colunas dias={cur.days.map((d) => ({ date: d.date, v: d.kcal, logged: d.conta, est: est(d) }))} meta={targets.kcal} unit="kcal" bate={(v) => v >= targets.kcal * 0.9 && v <= targets.kcal * 1.1} />
       <h3 class="small" style="margin:14px 0 6px">Proteína por dia (g)</h3>

@@ -99,15 +99,15 @@ test("semanaComida: dias abaixo da meta e bebida separada", () => {
   const E: FoodEntry[] = [
     { date: "2026-11-08", kcal: 2000, prot: 150 },
     { date: "2026-11-09", kcal: 1500, prot: 100 },
-    { id: "bebida-1", date: "2026-11-09", kcal: 300, prot: 0 },
+    { bebida: true, id: "bebida-1", date: "2026-11-09", kcal: 300, prot: 0 },
     { date: "2026-11-10", kcal: 2700, prot: 160 },
-    { id: "bebida-2", date: "2026-11-10", kcal: 150, prot: 0 },
-    { id: "bebida-velha", date: "2026-11-01", kcal: 999, prot: 0 },
+    { bebida: true, id: "bebida-2", date: "2026-11-10", kcal: 150, prot: 0 },
+    { bebida: true, id: "bebida-velha", date: "2026-11-01", kcal: 999, prot: 0 },
   ];
   const s = semanaComida(E, end, { kcal: 2600, protein: 150 });
   assert.deepEqual(s.abaixoProt, 1, "11-09 abaixo de 95%");
   assert.deepEqual(s.abaixoKcal, 2, "11-08 e 11-09 abaixo de 90%");
-  assert.deepEqual(s.bebida, { kcal: 450, dias: 2 });
+  assert.deepEqual(s.bebida, { kcal: 450, ml: null, dias: 2 });
   assert.equal(s.dias, 3);
 });
 

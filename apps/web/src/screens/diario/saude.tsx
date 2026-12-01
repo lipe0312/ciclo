@@ -1,6 +1,8 @@
 // Saúde da semana: sono, álcool, fumo, cafeína, água e cardio (médias do core) + a regra de manutenção por saúde.
 import { C, S, calc, dates } from "../../lib/store/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
+import { diasAlcool } from "../../lib/store/regras.ts";
+import { detalheBebida } from "../comida/bebida.tsx";
 import { fmt } from "../../lib/util.ts";
 import { href } from "../../lib/roteador/index.ts";
 import { D, checkinOf } from "../../lib/diario/estado.ts";
@@ -11,16 +13,17 @@ const lite = (c: Checkout): C.CheckoutLite => ({ date: c.date, alcohol: c.alcoho
 export function semanaSaude() {
   const ci = dates.map((d) => ({ date: d, ck: checkinOf(d) })).filter((x) => x.ck).map((x) => ({ date: x.date, sleepH: x.ck!.sleepH }));
   const cardio = C.cardioWeekSummary(S.week.cardio, dates[0], dates[6], calc().weightKg).minutes;
-  const h = C.healthWeek(dates, ci, Object.values(D.checkouts).map(lite), cardio);
-  return { h, m: C.healthMaintenance(h) };
+  const alcool = diasAlcool().filter(d => dates.includes(d.date));
+  const h = C.healthWeek(dates, ci, Object.values(D.checkouts).map(lite), cardio, alcool);
+  return { h, estimado: alcool.some(d => d.estimado), m: C.healthMaintenance(h) };
 }
 
 export function Saude() {
-  const { h, m } = semanaSaude();
+  const { h, m, estimado } = semanaSaude();
   const n = (v: number | null, d = 1) => (v == null ? "—" : fmt(v, d));
   const stats: [string, string, string][] = [
     ["Sono médio", `${n(h.sleepAvg)} h`, `${h.sleepNights} noites`],
-    ["Álcool", `${h.alcoholNights} noites`, `${h.alcoholUnits} doses`],
+    ["Álcool", `${h.alcoolDias} ${h.alcoolDias === 1 ? "dia" : "dias"}`, detalheBebida({ ml: h.alcoolMl, kcal: h.alcoolKcal, estimado }) || "na semana"],
     ["Fumo / vape", `${h.smokeDays} dias`, h.smokeQty ? `${h.smokeQty} no total` : "na semana"],
     ["Cardio", `${h.cardioMin} min`, "treino + checkout"],
     ["Água", h.waterAvgMl == null ? "—" : `${fmt(h.waterAvgMl / 1000, 1)} L`, "por dia"],
@@ -29,7 +32,7 @@ export function Saude() {
   return <Card>
     <div class="row between wrapx"><h2>Saúde da semana</h2><span class="badge num">{h.checkouts} checkouts</span></div>
     <div class="dia-stats">{stats.map(([k, v, s]) => <div key={k}><p class="tiny sub">{k}</p><p class="num dia-stat">{v}</p><p class="tiny sub">{s}</p></div>)}</div>
-    {m.suggest && <p class="small dia-alerta" role="status"><Icon id="warn" />Semana de manutenção sugerida: {m.reasons.join(", ")}. O Chat considera isso na revisão.</p>}
+    {m.suggest && <p class="small dia-alerta" role="status"><Icon id="info" />Semana de manutenção sugerida: {m.reasons.join(", ")}. O Chat considera isso na revisão.</p>}
     <p class="tiny sub" style="margin-top:10px">Essas médias entram no resumo que o Chat lê (ciclo_estado) e na revisão de domingo.</p>
     <a class="btn full" style="margin-top:12px" href={href("diario", ["exames"])}><Icon id="info" />Exames</a>
   </Card>;

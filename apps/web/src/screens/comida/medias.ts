@@ -3,7 +3,7 @@
 import * as C from "@ciclo/core";
 import * as M from "@ciclo/core/comida-medias";
 import { calc, commit, today } from "../../lib/store/index.ts";
-import { DIET, NAOCOMI, entries, foodRows, hourNow } from "../../lib/store/regras.ts";
+import { DIET, NAOCOMI, diasAlcool, entries, foodRows, hourNow } from "../../lib/store/regras.ts";
 import { SERVER, send } from "../../lib/api/index.ts";
 import { addDays } from "../../lib/util.ts";
 
@@ -21,9 +21,10 @@ export function foodPanel() {
   const cur = M.mediasSemana(entries(), today, targets, 7, ctx), prev = M.mediasSemana(entries(), addDays(today, -7), targets, 7, ctx);
   const week = foodRows().filter((f) => f.date >= cur.from && f.date <= today);
   // "abaixo da meta" conta os mesmos dias da média (com as refeições completadas)
-  const dias = cur.days.filter((x) => x.conta), base = C.semanaComida(entries(), today, targets);
+  const alcool = diasAlcool();
+  const dias = cur.days.filter((x) => x.conta), base = C.semanaComida(entries(), today, targets, alcool);
   const semana = { ...base, abaixoProt: dias.filter((x) => x.prot < targets.protein * 0.95).length, abaixoKcal: dias.filter((x) => x.kcal < targets.kcal * 0.9).length };
-  return { cur, prev, top: C.topProteinFoods(week as unknown as C.FoodEntry[]), targets, semana };
+  return { cur, prev, estimado: alcool.some(d => d.date >= cur.from && d.date <= today && d.estimado), top: C.topProteinFoods(week as unknown as C.FoodEntry[]), targets, semana };
 }
 
 /** Marca/desmarca "não comi" (otimista; volta se o servidor recusar). */

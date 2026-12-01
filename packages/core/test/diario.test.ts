@@ -52,29 +52,29 @@ const co = (date: string, o: Partial<CheckoutLite> = {}): CheckoutLite => ({ dat
 
 test("saúde da semana: médias de sono, álcool, fumo, água e cardio (checkout + registros de cardio)", () => {
   const checkins = [{ date: W[0], sleepH: 7 }, { date: W[1], sleepH: 6 }, { date: W[2], sleepH: 5 }];
-  const outs = [co(W[0], { alcohol: 2, waterMl: 2000, smoke: false }), co(W[1], { alcohol: 0, smoke: true, smokeQty: 5, waterMl: 1000 }), co(W[2], { alcohol: 3, caffeineLate: true, cardioMin: 30, steps: 9000 })];
+  const outs = [co(W[0], { alcohol: true, waterMl: 2000, smoke: false }), co(W[1], { alcohol: false, smoke: true, smokeQty: 5, waterMl: 1000 }), co(W[2], { alcohol: true, caffeineLate: true, cardioMin: 30, steps: 9000 })];
   const h = healthWeek(W, checkins, outs, 45);
   assert.equal(h.sleepAvg, 6); assert.equal(h.sleepNights, 3);
-  assert.equal(h.alcoholNights, 2); assert.equal(h.alcoholUnits, 5);
+  assert.equal(h.alcoolDias, 2); assert.equal(h.alcoolMl, null);
   assert.equal(h.smokeDays, 1); assert.equal(h.smokeQty, 5);
   assert.equal(h.caffeineLateDays, 1); assert.equal(h.waterAvgMl, 1500);
   assert.equal(h.cardioMin, 45, "cardio vem do resumo da semana (já inclui o do checkout)");
   assert.equal(h.stepsAvg, 9000);
   assert.equal(h.checkouts, 3);
   // fora da semana não conta
-  assert.equal(healthWeek(W, [], [co("2026-11-01", { alcohol: 9 })], 0).alcoholUnits, 0);
+  assert.equal(healthWeek(W, [], [co("2026-11-01", { alcohol: true })], 0).alcoolDias, 0);
 });
 
-test("manutenção por saúde: 3+ noites com álcool ou sono médio < 6 h → semana de manutenção sugerida", () => {
-  const three = healthWeek(W, [], [co(W[0], { alcohol: 1 }), co(W[1], { alcohol: 2 }), co(W[3], { alcohol: 4 })], 0);
+test("manutenção por saúde: 3+ dias com álcool ou sono médio < 6 h → semana de manutenção sugerida", () => {
+  const three = healthWeek(W, [], [co(W[0], { alcohol: true }), co(W[1], { alcohol: true }), co(W[3], { alcohol: true })], 0);
   const m = healthMaintenance(three);
-  assert.equal(m.suggest, true); assert.match(m.reasons[0], /3 noites com álcool/);
-  assert.equal(healthMaintenance(healthWeek(W, [], [co(W[0], { alcohol: 1 }), co(W[1], { alcohol: 2 })], 0)).suggest, false);
+  assert.equal(m.suggest, true); assert.match(m.reasons[0], /3 dias com álcool/);
+  assert.equal(healthMaintenance(healthWeek(W, [], [co(W[0], { alcohol: true }), co(W[1], { alcohol: true })], 0)).suggest, false);
   const sono = healthWeek(W, [5, 5, 6, 5].map((s, i) => ({ date: W[i], sleepH: s })), [], 0);
   assert.equal(healthMaintenance(sono).suggest, true);
   assert.equal(healthMaintenance(healthWeek(W, [{ date: W[0], sleepH: 5 }], [], 0)).suggest, false, "1 noite só não basta");
   const t = healthText(three, m);
-  assert.match(t, /álcool 3 noites \(7 doses\)/); assert.match(t, /fumo 0 dias/); assert.match(t, /manutenção sugerida/);
+  assert.match(t, /álcool 3 dias/); assert.match(t, /fumo 0 dias/); assert.match(t, /manutenção sugerida/);
   assert.match(healthText(healthWeek(W, [], [], 0), healthMaintenance(healthWeek(W, [], [], 0))), /sem checkout/);
 });
 

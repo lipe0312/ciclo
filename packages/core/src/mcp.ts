@@ -5,13 +5,14 @@ import { divisoesDe, ehLivre } from "./treino-atual.ts";
 import type { ItemTreinoAtual } from "./treino-atual.ts";
 
 /** Versão do contrato (docs/12-mcp.md). Muda quando uma ferramenta muda de forma incompatível ou entra/sai. */
-export const MCP_CONTRATO = "1.6.0";
+export const MCP_CONTRATO = "1.7.0";
 /** Teto de bytes de uma resposta de ferramenta: nada de catálogo inteiro; o resto pagina. */
 export const MCP_ORCAMENTO_BYTES = 16_000;
 /** Teto do tools/list inteiro (todas as descrições e schemas) e das `instructions` do initialize. */
 export const MCP_ORCAMENTO_LISTA = 48_000, MCP_ORCAMENTO_INSTRUCOES = 6_000;
 
 export type Schema = {
+  anyOf?: Schema[];
   type?: "object" | "string" | "integer" | "number" | "boolean" | "array";
   properties?: Record<string, Schema>; required?: string[]; additionalProperties?: boolean;
   items?: Schema; minItems?: number; maxItems?: number;
@@ -26,6 +27,10 @@ const lista = (xs: readonly unknown[]) => xs.map(String).join("|");
 export function validarSchema(s: Schema, v: unknown, caminho = "", erros: string[] = []): string[] {
   if (erros.length >= 5) return erros;
   const nome = caminho || "entrada";
+  if (s.anyOf && !s.anyOf.some(opcao => validarSchema(opcao, v, nome).length === 0)) {
+    erros.push(`${nome}: valor fora das opções aceitas`);
+    return erros;
+  }
   const t = tipoDe(v);
   switch (s.type) {
     case "object": {

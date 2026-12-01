@@ -56,13 +56,8 @@ export function demoEvolucao(de: string, ate: string, hoje: string): EvolucaoRaw
     if (!dentro) continue;
     if (kg != null) r.peso.push({ date: d, kg });
     if (med) r.medidas.push(med);
-    // checkout (água e álcool) em 70% das noites; menos álcool nos últimos meses
-    if (x("checkout") < 0.7) {
-      const doses = dow >= 4 && x("alc") < 0.55 - t * 0.35 ? 2 + Math.round(x("doses") * 2) : 0;
-      r.agua.push({ date: d, litros: r1(1.8 + t * 0.7 + (x("agua") - 0.5) * 0.6) });
-      r.alcool.push({ date: d, doses });
-      if (doses) r.bebida.push({ date: d, kcal: doses * 150 });
-    }
+    // Água de checkouts fictícios. O álcool usa os registros compartilhados com Comida e Diário.
+    if (x("checkout") < 0.7) r.agua.push({ date: d, litros: r1(1.8 + t * 0.7 + (x("agua") - 0.5) * 0.6) });
     // check-in (sono) em 80% das manhãs
     if (x("checkin") < 0.8) r.sono.push({ date: d, horas: Math.min(9, 6 + Math.round(x("sono") * 1.6 + t)) });
   }

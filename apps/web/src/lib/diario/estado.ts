@@ -1,13 +1,13 @@
 // Estado do Diário (#27, #42): check-ins e checkouts de 35 dias, lembrete (recap do período, "mais tarde") e exames.
 // Servidor: /api/diario + /api/diario/abrir + /api/diario/recap. Demonstração: dados fictícios guardados só neste navegador.
 import { C, S, commit, dates, today } from "../store/index.ts";
-import { loadFood } from "../store/regras.ts";
+import { acrescentarBebidas, alcoolNoDia, hidratarRespostaAlcool, loadFood, receberAlcool, responderAlcool } from "../store/regras.ts";
 import { SERVER, api, send } from "../api/index.ts";
 import { addDays, lsGet, lsSet, uid } from "../util.ts";
 
 export interface CheckoutCardio { type?: string; minutes?: number; steps?: number; intensity?: C.Intensity }
 export interface Checkout {
-  date: string; trained: boolean | null; cardio: CheckoutCardio | null; waterMl: number | null; alcohol: number | null;
+  date: string; trained: boolean | null; cardio: CheckoutCardio | null; waterMl: number | null; alcohol: boolean | null; alcoholReported?: boolean | null;
   smoke: boolean | null; smokeQty: number | null; caffeineLate: boolean | null; mood: number | null; sleptWell: boolean | null; note: string | null;
   /** #124 justificativa opcional do "Treinou? → Não" (≤ 280); a IA lê como dado na revisão */
   motivoFalta?: string | null; source?: string;
@@ -47,11 +47,11 @@ function saveDemo() { if (!SERVER) lsSet(LK, { checkins: D.checkins, checkouts: 
 function seedDemo() {
   const co = (date: string, o: Partial<Checkout>): Checkout => ({ ...emptyCheckout(date), source: "app", ...o });
   D.checkouts = {
-    [dates[0]]: co(dates[0], { trained: true, waterMl: 2500, alcohol: 0, smoke: false, caffeineLate: false, mood: 4, cardio: { type: "Running_Treadmill", minutes: 25 } }),
-    [dates[1]]: co(dates[1], { trained: true, waterMl: 2000, alcohol: 2, smoke: false, caffeineLate: true, mood: 3 }),
-    [addDays(dates[0], -2)]: co(addDays(dates[0], -2), { trained: false, alcohol: 3, waterMl: 1500, mood: 3, note: "Churrasco de domingo (fictício)", source: "claude" }),
+    [dates[0]]: co(dates[0], { trained: true, waterMl: 2500, alcohol: false, smoke: false, caffeineLate: false, mood: 4, cardio: { type: "Running_Treadmill", minutes: 25 } }),
+    [dates[1]]: co(dates[1], { trained: true, waterMl: 2000, alcohol: true, smoke: false, caffeineLate: true, mood: 3 }),
+    [addDays(dates[0], -2)]: co(addDays(dates[0], -2), { trained: false, alcohol: true, waterMl: 1500, mood: 3, note: "Churrasco de domingo (fictício)", source: "claude" }),
   };
-  for (let i = 3; i < 20; i += 2) { const d = addDays(dates[0], -i); D.checkins[d] = { sleepH: 7, energy: 2, soreness: 1, stress: 2, food: 0 }; if (i % 4 === 1) D.checkouts[d] = co(d, { trained: i % 3 === 0, alcohol: i % 5 === 0 ? 2 : 0, waterMl: 2000, mood: 4 }); }
+  for (let i = 3; i < 20; i += 2) { const d = addDays(dates[0], -i); D.checkins[d] = { sleepH: 7, energy: 2, soreness: 1, stress: 2, food: 0 }; if (i % 4 === 1) D.checkouts[d] = co(d, { trained: i % 3 === 0, alcohol: i % 5 === 0, waterMl: 2000, mood: 4 }); }
   // recap do fds pendente (sexta a domingo antes da semana fictícia) para mostrar o fluxo
   D.reminder = { ...D.reminder, absence: { from: addDays(dates[0], -3), to: addDays(dates[0], -1) }, recap: { kind: "fds", from: addDays(dates[0], -3), to: addDays(dates[0], -1) } };
   D.exams = [{ id: "ex-demo", label: "Exame de sangue (fictício)", createdAt: Date.now() - 3 * 864e5, expiresAt: Date.now() + 4 * 864e5, analyzedAt: Date.now() - 2 * 864e5, status: "analisado", hasText: false,
@@ -63,24 +63,45 @@ function seedDemo() {
       mudancas: ["Vitamina D baixa: 15 min de sol por dia e conversar com o médico sobre suplementar."], aviso: C.EXAM_AVISO } }];
 }
 
+let demoCarregando: Promise<void> | undefined;
+async function carregarDemoDiario() {
+  const v = lsGet<any>(LK, null);
+  if (v) Object.assign(D, { checkins: v.checkins ?? {}, checkouts: v.checkouts ?? {}, reminder: { ...D.reminder, ...(v.reminder ?? {}) }, exams: v.exams ?? [] });
+  else { seedDemo(); saveDemo(); }
+  await loadFood();
+  // Mantém o diário fictício de quem abriu a demo antes do campo booleano.
+  for (const c of Object.values(D.checkouts)) {
+    if (typeof c.alcohol === "number") {
+      const legado = c.alcohol;
+      c.alcohol = legado > 0;
+      if (legado > 0 && !S.food.some(f => f.date === c.date && (f.bebida || String(f.id).startsWith("bebida-")))) {
+        const { ml, teor } = C.medidaDoseLegada(legado);
+        S.food.push({ id: `bebida-legado-${c.date}`, date: c.date, text: "Bebida", ml, teor, bebida: true,
+          kcal: C.kcalBebida(ml, teor), prot: 0, meal: null, source: "local", confidence: null, estimado: true });
+      }
+    }
+    responderAlcool(c.date, c.alcoholReported === undefined ? c.alcohol : c.alcoholReported);
+  }
+  saveDemo(); D.loaded = true; commit();
+}
+
 // ---------- carga ----------
 /** Ao abrir o app: marca a abertura (dias sem abrir) e carrega 35 dias. Erro de rede não quebra a tela. */
 export async function bootDiario() {
-  if (!SERVER) {
-    const v = lsGet<any>(LK, null);
-    if (v) Object.assign(D, { checkins: v.checkins ?? {}, checkouts: v.checkouts ?? {}, reminder: { ...D.reminder, ...(v.reminder ?? {}) }, exams: v.exams ?? [] });
-    else { seedDemo(); saveDemo(); }
-    D.loaded = true; commit(); return;
-  }
+  if (!SERVER) return demoCarregando ??= carregarDemoDiario();
   try { D.reminder = await api<Lembrete>("POST", "/api/diario/abrir", { today }); } catch { /* offline: segue com o que tiver */ }
   await loadDiario();
 }
 export async function loadDiario() {
   if (!SERVER) return;
   try {
-    const r = await api<any>("GET", `/api/diario?from=${addDays(today, -(DIAS - 1))}&to=${today}`);
-    D.checkins = Object.fromEntries(r.checkins.map(({ date, ...c }: any) => [date, c]));
+    const from = addDays(today, -(DIAS - 1));
+    const r = await api<{ checkins: (CheckinVals & { date: string })[]; checkouts: Checkout[]; alcool: C.AlcoolDia[]; reminder: Lembrete; exams: Exame[] }>(
+      "GET", `/api/diario?from=${from}&to=${today}`);
+    D.checkins = Object.fromEntries(r.checkins.map(({ date, ...c }) => [date, c]));
     D.checkouts = Object.fromEntries(r.checkouts.map((c: Checkout) => [c.date, c]));
+    receberAlcool(r.alcool ?? C.alcoolPorDia(r.checkouts, []), from, today);
+    for (const c of r.checkouts) hidratarRespostaAlcool(c.date, c.alcoholReported === undefined ? c.alcohol : c.alcoholReported);
     D.reminder = { ...r.reminder, hoje: D.reminder.hoje }; D.exams = r.exams; D.loaded = true; D.failed = false;
   } catch { D.failed = true; }
   commit();
@@ -96,13 +117,15 @@ export function saveCheckin(date: string, v: CheckinVals) {
 
 export function saveCheckout(co: Checkout) {
   const c = { ...co, motivoFalta: C.motivoAoSalvar(co.trained, co.motivoFalta) }; // #124 só no "não treinou"
-  D.checkouts[c.date] = { ...c, source: "app" };
+  const alcohol = c.alcoholReported === undefined ? c.alcohol : c.alcoholReported;
+  responderAlcool(c.date, alcohol);
+  D.checkouts[c.date] = { ...c, alcohol: alcoolNoDia(c.date)?.alcohol ?? alcohol, alcoholReported: alcohol, source: "app" };
   // o cardio do checkout entra no resumo da semana (mesmo id do servidor: ck-<data>)
   const e = C.checkoutCardioEntry(c.date, c.cardio);
   S.week.cardio = S.week.cardio.filter((x) => x.id !== `ck-${c.date}`).concat(e && dates.includes(c.date) ? [e] : []);
   saveDemo(); commit();
-  const { date, source: _s, ...body } = c;
-  send("PUT", `/api/checkout/${date}`, body).catch(() => {});
+  const { date, alcoholReported: _relato, source: _s, ...body } = c;
+  send("PUT", `/api/checkout/${date}`, { ...body, alcohol }).catch(() => {});
 }
 
 /** "Mais tarde": some até o próximo dia do diário (amanhã 07:00). */
@@ -111,23 +134,23 @@ export function snooze() { const d = hojeDiario(); D.reminder = { ...D.reminder,
 export function dismissAbsence() { D.reminder = { ...D.reminder, absence: null, recap: null }; saveDemo(); commit(); send("PUT", "/api/diario/lembrete", { dismissAbsence: true }).catch(() => {}); }
 
 // ---------- recap do período (#42) ----------
-export interface RecapDia { date: string; alcool?: C.Doses; smoke?: boolean | null; smokeQty?: number | null; sleptWell?: boolean | null; trained?: boolean | null; cardio?: { type: string; minutes: number } | null }
+export interface RecapDia { date: string; alcohol?: boolean | null; bebidasAdicionar?: (C.MedidaBebida & { id: string })[]; smoke?: boolean | null; smokeQty?: number | null; sleptWell?: boolean | null; trained?: boolean | null; cardio?: { type: string; minutes: number } | null }
 export interface RecapRefeicao { date: string; meal: C.Meal; text?: string; naoLembro?: boolean }
 export interface RecapBody { from: string; to: string; dias?: RecapDia[]; refeicoes?: RecapRefeicao[]; texto?: string | null }
 /** Otimista (faixa some e calendário/Comida atualizam na hora); no servidor, recarrega a Comida depois. */
 export async function saveRecap(b: RecapBody) {
   for (const d of b.dias ?? []) {
     const cur = D.checkouts[d.date] ?? { ...emptyCheckout(d.date), source: "resumo" };
+    const alcohol = d.bebidasAdicionar?.length ? true : d.alcohol;
+    if (alcohol != null) responderAlcool(d.date, alcohol);
+    acrescentarBebidas(d.date, (d.bebidasAdicionar ?? []).map(m => ({ ...m, date: d.date, text: "Bebida", bebida: true, bebidaDiario: true,
+      kcal: C.kcalBebida(m.ml, m.teor), prot: 0, meal: null, source: "local", confidence: null })));
     D.checkouts[d.date] = {
       ...cur, trained: d.trained ?? cur.trained, sleptWell: d.sleptWell ?? cur.sleptWell, smoke: d.smoke ?? cur.smoke, smokeQty: d.smoke == null ? cur.smokeQty : d.smoke ? d.smokeQty ?? 1 : null,
-      alcohol: d.alcool ? C.totalDoses(d.alcool) : cur.alcohol, cardio: d.cardio ?? cur.cardio,
+      alcohol: alcoolNoDia(d.date)?.alcohol ?? cur.alcohol, alcoholReported: alcohol ?? cur.alcoholReported,
+      cardio: d.cardio ?? cur.cardio,
     };
     if (d.trained != null && dates.includes(d.date) && !S.week.attendance[d.date]) S.week.attendance[d.date] = d.trained ? "fui" : "nao_fui";
-    if (d.alcool) {
-      const k = C.alcoolKcal(d.alcool);
-      S.food = S.food.filter((f: any) => !(f.date === d.date && String(f.id).startsWith("bebida-")))
-        .concat(k ? [{ id: `bebida-${uid()}`, date: d.date, text: C.bebidaTexto(d.alcool), kcal: k, prot: 0, meal: null, source: "local", confidence: null }] : []);
-    }
   }
   for (const r of b.refeicoes ?? []) {
     if (S.food.some((f: any) => f.date === r.date && f.meal === r.meal)) continue;
@@ -137,8 +160,8 @@ export async function saveRecap(b: RecapBody) {
   const txt = b.texto?.trim();
   if (txt) { const cur = D.checkouts[b.to] ?? { ...emptyCheckout(b.to), source: "resumo" }; D.checkouts[b.to] = { ...cur, note: !cur.note ? txt : cur.note.includes(txt) ? cur.note : `${cur.note} · ${txt}`.slice(0, 1000) }; }
   D.reminder = { ...D.reminder, absence: null, recap: null }; saveDemo(); commit();
-  await send("POST", "/api/diario/recap", { ...b, texto: txt || null });
-  if (SERVER) { await loadFood(); await loadDiario(); }
+  const salvo = await send("POST", "/api/diario/recap", { ...b, texto: txt || null });
+  if (salvo) { await loadFood(); await loadDiario(); }
 }
 
 export async function addExam(label: string, text: string) {

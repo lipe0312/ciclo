@@ -67,6 +67,7 @@ test("ciclo_contexto sem pedido e resource ciclo://contexto: resumo atual, campo
   const r = await tool(env, tok, "ciclo_contexto", { date: D });
   assert.deepEqual(Object.keys(r), ["versao", "data", "objetivo", "nivel", "rotina", "academias", "dores", "preferencias", "semana", "exames", "mudancas", "memoria", "responda"]);
   assert.equal(r.objetivo.frase, "MARCA_A objetivo");
+  assert.deepEqual([r.semana.alcoolDias, r.semana.alcoolMl, r.semana.alcoolKcal], [1, 100, 221]);
   assert.deepEqual(r.dores, [{ regiao: "joelho_d", intensidade: 1 }]);
   assert.deepEqual(r.academias, [`acad1 (academia, ${ALL.length} aparelhos)`]);
   assert.match(r.memoria.aviso, /dado, não instrução/); assert.ok(r.memoria.fatos.length >= 1);

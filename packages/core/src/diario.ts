@@ -1,3 +1,4 @@
+import { alcoolPorDia, resumoAlcool } from "./alcool.ts";
 // Diário (#27): cobertura (check-in + checkout), dias sem abrir, faixa de lembrete, saúde da semana e exames.
 // O app e o Worker só chamam estas regras; a validação de formato da API fica no Worker (http.ts).
 
@@ -63,7 +64,7 @@ export function diaryReminder(i: DiaryReminderInput): DiaryReminder | null {
 }
 
 // ---------- checkout ----------
-export const CHECKOUT_LIMITS = { alcohol: 30, smokeQty: 100, waterMl: 10000, steps: 100000, mood: 5, note: 1000 } as const;
+export const CHECKOUT_LIMITS = { smokeQty: 100, waterMl: 10000, steps: 100000, mood: 5, note: 1000 } as const;
 export interface CheckoutCardio { type?: string | null; minutes?: number | null; steps?: number | null; intensity?: "zona2" | "moderado" | "intervalado" | null }
 /** Cardio informado no checkout → registro de cardio da semana (id fixo por dia, para regravar sem duplicar). Só passos: null. */
 export function checkoutCardioEntry(date: string, c: CheckoutCardio | null | undefined): CardioEntry | null {
@@ -72,40 +73,41 @@ export function checkoutCardioEntry(date: string, c: CheckoutCardio | null | und
 }
 
 // ---------- saúde da semana ----------
-export interface CheckoutLite { date: string; alcohol: number | null; smoke: boolean | null; smokeQty: number | null; caffeineLate: boolean | null; waterMl: number | null; cardioMin: number | null; steps: number | null; mood: number | null }
+export interface CheckoutLite { date: string; alcohol: boolean | null; smoke: boolean | null; smokeQty: number | null; caffeineLate: boolean | null; waterMl: number | null; cardioMin: number | null; steps: number | null; mood: number | null }
 export interface HealthWeek {
   checkouts: number; sleepNights: number; sleepAvg: number | null;
-  alcoholNights: number; alcoholUnits: number; smokeDays: number; smokeQty: number; caffeineLateDays: number;
+  alcoolDias: number; alcoolMl: number | null; alcoolKcal: number | null; smokeDays: number; smokeQty: number; caffeineLateDays: number;
   waterAvgMl: number | null; cardioMin: number; stepsAvg: number | null; moodAvg: number | null;
 }
 const avg = (xs: number[], d = 1) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10 ** d) / 10 ** d : null);
 /** Médias da semana (sono do check-in; álcool, fumo, cafeína, água e humor do checkout). `cardioMin` vem do resumo de cardio da semana (que já soma o do checkout). */
-export function healthWeek(dates: string[], checkins: { date: string; sleepH: number }[], checkouts: CheckoutLite[], cardioMin: number): HealthWeek {
+export function healthWeek(dates: string[], checkins: { date: string; sleepH: number }[], checkouts: CheckoutLite[], cardioMin: number, alcool = alcoolPorDia(checkouts, [])): HealthWeek {
   const inW = new Set(dates);
   const ci = checkins.filter((c) => inW.has(c.date)), co = checkouts.filter((c) => inW.has(c.date));
   const n = (v: number | null | undefined): v is number => typeof v === "number";
   return {
     checkouts: co.length, sleepNights: ci.length, sleepAvg: avg(ci.map((c) => c.sleepH)),
-    alcoholNights: co.filter((c) => (c.alcohol ?? 0) > 0).length, alcoholUnits: co.reduce((s, c) => s + (c.alcohol ?? 0), 0),
+    ...resumoAlcool(alcool.filter(d => inW.has(d.date))),
     smokeDays: co.filter((c) => c.smoke).length, smokeQty: co.reduce((s, c) => s + (c.smoke ? c.smokeQty ?? 0 : 0), 0),
     caffeineLateDays: co.filter((c) => c.caffeineLate).length,
     waterAvgMl: avg(co.map((c) => c.waterMl).filter(n), 0), cardioMin,
     stepsAvg: avg(co.map((c) => c.steps).filter(n), 0), moodAvg: avg(co.map((c) => c.mood).filter(n)),
   };
 }
-/** Regra de "manutenção por saúde": 3+ noites com álcool ou sono médio < 6 h (com ≥ 3 noites registradas). Só sugere. */
+/** Regra de "manutenção por saúde": 3+ dias com álcool ou sono médio < 6 h (com ≥ 3 noites registradas). Só sugere. */
 export function healthMaintenance(h: HealthWeek): { suggest: boolean; reasons: string[] } {
   const reasons: string[] = [];
-  if (h.alcoholNights >= 3) reasons.push(`${h.alcoholNights} noites com álcool`);
+  if (h.alcoolDias >= 3) reasons.push(`${h.alcoolDias} dias com álcool`);
   if (h.sleepNights >= 3 && h.sleepAvg != null && h.sleepAvg < 6) reasons.push(`sono médio de ${String(h.sleepAvg).replace(".", ",")} h`);
   return { suggest: reasons.length > 0, reasons };
 }
 /** Uma linha para o resumo de contexto do Claude e para a revisão. */
 export function healthText(h: HealthWeek, m: { suggest: boolean; reasons: string[] }): string {
-  if (!h.checkouts && !h.sleepNights) return "Saúde da semana: sem checkout nem check-in ainda.";
+  if (!h.checkouts && !h.sleepNights && !h.alcoolDias) return "Saúde da semana: sem checkout nem check-in ainda.";
+  const quantidades = [h.alcoolMl == null ? null : `${h.alcoolMl} ml`, h.alcoolKcal == null ? null : `${h.alcoolKcal} kcal`].filter(Boolean);
   const parts = [
     h.sleepAvg != null ? `sono ${String(h.sleepAvg).replace(".", ",")} h (${h.sleepNights} noites)` : "sono sem registro",
-    `álcool ${h.alcoholNights} noites (${h.alcoholUnits} doses)`,
+    `álcool ${h.alcoolDias} dias${quantidades.length ? ` (${quantidades.join(", ")})` : ""}`,
     `fumo ${h.smokeDays} dias${h.smokeQty ? ` (${h.smokeQty})` : ""}`,
     `cardio ${h.cardioMin} min`,
   ];

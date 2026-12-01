@@ -1,3 +1,4 @@
+import type { AlcoolDia } from "./alcool.ts";
 // #147 Evolução por período. Fica fora do índice do core (o JS inicial do app está no teto): a tela Evolução, o destaque da
 // Home e o Worker importam `@ciclo/core/evolucao`. Puro, sem dependências.
 //
@@ -133,9 +134,9 @@ export interface EvolucaoRaw {
   /** comida por dia e refeição (desde 27 dias antes de `de`: a média de cada refeição da #115) */
   refeicoes: { date: string; meal: Meal | null; kcal: number; prot: number }[];
   naoComi: NaoComi[];
-  /** kcal das bebidas registradas pelo checkout (Comida › "bebida") */
+  /** kcal conhecidas das bebidas consolidadas por dia */
   bebida: { date: string; kcal: number }[];
-  agua: { date: string; litros: number }[]; sono: { date: string; horas: number }[]; alcool: { date: string; doses: number }[];
+  agua: { date: string; litros: number }[]; sono: { date: string; horas: number }[]; alcool: AlcoolDia[];
   peso: { date: string; kg: number }[];
   medidas: { date: string; braco: number | null; cintura: number | null; ombro: number | null }[];
   /** maior e1RM de cada exercício antes de `de` (o "recorde" compara com tudo o que veio antes) */
@@ -168,7 +169,7 @@ export interface EvolucaoView {
   janela: JanelaEvo; baldes: Balde[]; comeco: Intervalo | null;
   treino: { dias: SerieEvo; series: { muscle: string; s: SerieEvo }[]; freq2: SerieEvo; e1rm: { exerciseId: string; muscle: string; s: SerieEvo; recorde: boolean }[]; cardio: SerieEvo; semanasSeguidas: number; temDados: boolean };
   comida: { kcal: SerieEvo; prot: SerieEvo; protDias: SerieEvo; bebida: SerieEvo; temDados: boolean };
-  saude: { agua: SerieEvo; sono: SerieEvo; alcoolNoites: SerieEvo; alcoolDoses: SerieEvo; temDados: boolean };
+  saude: { agua: SerieEvo; sono: SerieEvo; alcoolDias: SerieEvo; alcoolMl: SerieEvo; alcoolKcal: SerieEvo; temDados: boolean };
   corpo: { peso: SerieEvo; braco: SerieEvo; cintura: SerieEvo; ombro: SerieEvo; temDados: boolean };
   conquistas: Conquista[];
 }
@@ -297,7 +298,6 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const kcal = serie((iv) => { const m = media(iv); return { v: m.avgKcal, reg: regC(iv), media: m.daysLogged }; });
   const prot = serie((iv) => { const m = media(iv); return { v: m.avgProt, reg: regC(iv), media: m.daysLogged }; });
   const protDias = serie((iv) => { const m = media(iv); return { v: m.daysLogged ? m.adherence.rate : null, reg: regC(iv), media: m.daysLogged }; });
-  const bebida = serie((iv) => { const b = R.bebida.filter((x) => dentro(x.date, iv) && finite(x.kcal)); return { v: Math.round(b.reduce((a, x) => a + x.kcal, 0)), reg: b.length, media: b.length }; });
 
   // ---------- saúde: média só dos dias registrados ----------
   const mediaDe = <T extends { date: string }>(xs: T[], f: (x: T) => number, casas = 1) => (iv: Intervalo): Medida => {
@@ -306,9 +306,13 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   };
   const agua = serie(mediaDe(R.agua, (x) => x.litros));
   const sono = serie(mediaDe(R.sono, (x) => x.horas));
-  const alc = (iv: Intervalo) => R.alcool.filter((x) => dentro(x.date, iv) && finite(x.doses));
-  const alcoolNoites = serie((iv) => { const a = alc(iv); return { v: a.length ? a.filter((x) => x.doses > 0).length : null, reg: a.length, media: a.length }; });
-  const alcoolDoses = serie((iv) => { const a = alc(iv); return { v: a.length ? a.reduce((s, x) => s + x.doses, 0) : null, reg: a.length, media: a.length }; });
+  const alc = (iv: Intervalo) => R.alcool.filter(x => dentro(x.date, iv) && x.alcohol != null);
+  const alcoolDias = serie(iv => { const a = alc(iv); return { v: a.length ? a.filter(x => x.alcohol).length : null, reg: a.length, media: a.length }; });
+  const quantidade = (campo: "ml" | "kcal") => serie(iv => {
+    const a = alc(iv).filter(x => x[campo] != null);
+    return { v: a.length ? a.reduce((s, x) => s + x[campo]!, 0) : null, reg: a.length, media: a.length };
+  });
+  const alcoolMl = quantidade("ml"), alcoolKcal = quantidade("kcal");
 
   // ---------- corpo: o último valor de cada período; o começo é a 1ª medida de todas ----------
   const ultimo = <T extends { date: string }>(xs: T[], f: (x: T) => number | null) => (iv: Intervalo): Medida => {
@@ -325,8 +329,8 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const v: Omit<EvolucaoView, "conquistas"> = {
     janela: j, baldes, comeco: j.comeco,
     treino: { dias, series, freq2, e1rm, cardio, semanasSeguidas, temDados: tem(dias) || tem(cardio) || series.some((x) => tem(x.s)) },
-    comida: { kcal, prot, protDias, bebida, temDados: tem(kcal) },
-    saude: { agua, sono, alcoolNoites, alcoolDoses, temDados: tem(agua) || tem(sono) || tem(alcoolNoites) },
+    comida: { kcal, prot, protDias, bebida: alcoolKcal, temDados: tem(kcal) },
+    saude: { agua, sono, alcoolDias, alcoolMl, alcoolKcal, temDados: tem(agua) || tem(sono) || tem(alcoolDias) },
     corpo: { peso, braco, cintura, ombro, temDados: tem(peso) || tem(braco) || tem(cintura) || tem(ombro) },
   };
   return { ...v, conquistas: conquistasDe(v, o) };
@@ -368,8 +372,8 @@ function conquistasDe(v: Omit<EvolucaoView, "conquistas">, o: EvolucaoOpts): Con
   if (ds != null && ds >= 0.3 && antS != null && antS < 8) add("sono", "saude", `Sono médio subiu para ${num(v.saude.sono.valor!)} h`);
   const da = d(v.saude.agua);
   if (da != null && da >= 0.2) add("agua", "saude", `Mais água: média de ${num(v.saude.agua.valor!)} L por dia registrado`);
-  const al = v.saude.alcoolDoses, antA = j.periodo === "tudo" ? al.comeco : al.anterior;
-  if (al.valor != null && antA != null && antA > 0 && al.valor < antA) add("alcool", "saude", `Menos doses de álcool: ${al.valor} (eram ${antA})`);
+  const al = v.saude.alcoolDias, antA = j.periodo === "tudo" ? al.comeco : al.anterior;
+  if (al.valor != null && antA != null && antA > 0 && al.valor < antA) add("alcool", "saude", `Menos dias com álcool: ${al.valor} (eram ${antA})`);
   return out;
 }
 

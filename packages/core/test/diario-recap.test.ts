@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  reviewWindow, diaDoDiario, emFimDeSemana, recapKindOf, mergeRecap, alcoolKcal, totalDoses, bebidaTexto, ALCOOL_KCAL,
+  reviewWindow, diaDoDiario, emFimDeSemana, recapKindOf, mergeRecap, totalDoses,
   refeicoesFaltando, estimativaRefeicao, recapModo, recapLinhas, recapMes, entradaDoDia, sugerirTreinoHoje, recapDias,
 } from "../src/index.ts";
 import type { RecapPeriodo } from "../src/index.ts";
@@ -75,15 +75,9 @@ test("tipo do período e um review por vez (junta o pendente com o novo)", () =>
   assert.deepEqual(recapDias(FDS), [FRI, SAT, SUN]);
 });
 
-test("álcool → kcal: cerveja lata 150, taça de vinho 125, dose de destilado 100", () => {
-  assert.deepEqual(ALCOOL_KCAL, { cerveja: 150, vinho: 125, destilado: 100 });
-  assert.equal(alcoolKcal({ cerveja: 2 }), 300);
-  assert.equal(alcoolKcal({ cerveja: 1, vinho: 2, destilado: 3 }), 700);
-  assert.equal(alcoolKcal({}), 0);
-  assert.equal(alcoolKcal({ cerveja: -2, vinho: Number.NaN }), 0, "valor inválido não conta");
+test("recap de uma versão antiga: conta as doses para a estimativa", () => {
   assert.equal(totalDoses({ cerveja: 2, destilado: 1 }), 3);
-  assert.equal(bebidaTexto({ cerveja: 2 }), "Bebida: 2 cervejas (lata)");
-  assert.equal(bebidaTexto({ cerveja: 1, vinho: 1, destilado: 2 }), "Bebida: 1 cerveja (lata), 1 taça de vinho, 2 doses de destilado");
+  assert.equal(totalDoses({}), 0);
 });
 
 test("refeições faltando: lista exatamente as sem registro (sexta do fds só conta a janta)", () => {
@@ -122,20 +116,20 @@ test("fds todo registrado → 1 tela de confirmação; com dia em branco → rec
 test("linhas da confirmação: álcool, sono, treino/cardio e lacunas de comida por dia", () => {
   const l = recapLinhas(FDS, {
     checkins: [{ date: SAT, sleepH: 6 }, { date: SUN, sleepH: 8 }],
-    checkouts: [{ date: FRI, alcohol: 3, trained: false, cardioMin: null, cardioType: null }, { date: SAT, alcohol: 0, trained: false, cardioMin: 60, cardioType: "Futsal" }, { date: SUN, alcohol: null, trained: null, cardioMin: null, cardioType: null }],
+    checkouts: [{ date: FRI, alcohol: true, trained: false, cardioMin: null, cardioType: null }, { date: SAT, alcohol: false, trained: false, cardioMin: 60, cardioType: "Futsal" }, { date: SUN, alcohol: null, trained: null, cardioMin: null, cardioType: null }],
     faltando: [{ date: SUN, meals: ["jantar"] }],
   });
   assert.deepEqual(l.map((x) => x.label), ["Sexta à noite", "Sábado", "Domingo"]);
-  assert.equal(l[0].texto, "3 doses");
-  assert.equal(l[1].texto, "dormiu 6 h · cardio 60 min (Futsal)");
+  assert.equal(l[0].texto, "bebeu");
+  assert.equal(l[1].texto, "sem álcool · dormiu 6 h · cardio 60 min (Futsal)");
   assert.equal(l[2].texto, "dormiu 8 h");
   assert.deepEqual(l[2].lacunas, ["sem janta registrada"]);
 });
 
 test("mês: médias, não dia a dia", () => {
   const p: RecapPeriodo = { kind: "mes", from: "2026-10-23", to: SUN };
-  const r = recapMes(p, { checkins: [{ date: "2026-10-25", sleepH: 6 }, { date: "2026-11-01", sleepH: 8 }], checkouts: [{ date: "2026-10-30", alcohol: 4, trained: true }, { date: "2026-11-06", alcohol: 3, trained: false }], treinos: 5 });
-  assert.equal(r.dias, 24); assert.equal(r.sonoMedio, 7); assert.equal(r.dosesSemana, 2); assert.equal(r.treinosSemana, 1.5); assert.equal(r.diasRegistrados, 4);
+  const r = recapMes(p, { checkins: [{ date: "2026-10-25", sleepH: 6 }, { date: "2026-11-01", sleepH: 8 }], checkouts: [{ date: "2026-10-30", alcohol: true, trained: true }, { date: "2026-11-06", alcohol: true, trained: false }], treinos: 5 });
+  assert.equal(r.dias, 24); assert.equal(r.sonoMedio, 7); assert.equal(r.alcoolDiasSemana, 0.6); assert.equal(r.treinosSemana, 1.5); assert.equal(r.diasRegistrados, 4);
 });
 
 test("entrada do dia: recap > vai treinar? > check-in > checkout; um por vez; 'mais tarde' até amanhã 07:00", () => {

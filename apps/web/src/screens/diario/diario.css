@@ -6,8 +6,7 @@
 .dia-motivo{padding-bottom:8px}
 .dia-confira,.dia-alerta,.dia-aviso{display:flex;gap:8px;align-items:flex-start}
 .dia-confira svg{color:var(--info)}
-.dia-alerta{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--sup-2);border-left:4px solid var(--warn)}
-.dia-alerta svg{color:var(--warn)}
+.dia-alerta{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--sup-2);border-left:4px solid var(--borda)}
 .dia-aviso{margin-top:12px}
 .dia-aviso svg{width:16px;height:16px}
 .dia-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}

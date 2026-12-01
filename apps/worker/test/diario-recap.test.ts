@@ -40,34 +40,34 @@ test("abriu no sábado e depois segunda 07:05 → recap do fds mesmo assim; 25 d
 test("fds todo registrado → confirmar com 1 toque (só o período) e a faixa some", async (t) => {
   const env = makeEnv(), c = as(env, "ana"), now = t.mock.method(Date, "now", () => at(`${FRI}T09:00`));
   await abrir(env, "ana");
-  for (const d of [FRI, SAT, SUN]) await ok(c("PUT", `/api/checkout/${d}`, { alcohol: d === FRI ? 3 : 0, mood: 4 }));
+  for (const d of [FRI, SAT, SUN]) await ok(c("PUT", `/api/checkout/${d}`, { alcohol: d === FRI, mood: 4 }));
   now.mock.mockImplementation(() => at(`${MON}T07:30`));
   assert.equal((await abrir(env, "ana")).data.recap.kind, "fds");
   await ok(c("POST", "/api/diario/recap", { from: FRI, to: SUN }));
   const d = (await ok(c("GET", `/api/diario?from=${FRI}&to=${MON}`))).data;
   assert.equal(d.reminder.recap, null);
-  assert.deepEqual(d.checkouts.map((x: any) => [x.date, x.alcohol, x.source]), [[FRI, 3, "app"], [SAT, 0, "app"], [SUN, 0, "app"]], "confirmar não mexe em nada");
+  assert.deepEqual(d.checkouts.map((x: any) => [x.date, x.alcohol, x.source]), [[FRI, true, "app"], [SAT, false, "app"], [SUN, false, "app"]], "confirmar não mexe em nada");
 });
 
-test("2 cervejas no recap → +300 kcal na Comida do dia, marcadas como bebida; regravar não duplica", async () => {
+test("150 ml de destilado a 45% no recap → +373 kcal na Comida do dia, marcadas como bebida; regravar não duplica", async () => {
   const env = makeEnv(), c = as(env, "ana");
   await ok(c("POST", "/api/food", { date: SAT, text: "almoço: arroz e feijão (fictício)", meal: "almoco", kcal: 600 }), 201);
-  const body = { from: FRI, to: SUN, dias: [{ date: SAT, alcool: { cerveja: 2 }, sleptWell: true, trained: false, cardio: { type: "Trail_Running_Walking", minutes: 60 } }] };
+  const body = { from: FRI, to: SUN, dias: [{ date: SAT, alcohol: true, bebidas: [{ ml: 150, teor: 45 }], sleptWell: true, trained: false, cardio: { type: "Trail_Running_Walking", minutes: 60 } }] };
   const r = (await ok(c("POST", "/api/diario/recap", body))).data;
-  assert.deepEqual(r.bebidaKcal, { [SAT]: 300 });
+  assert.deepEqual(r.bebidaKcal, { [SAT]: 373 });
   await ok(c("POST", "/api/diario/recap", body)); // regravar
   const f = await food(c, SAT);
-  const beb = f.filter((x) => /^Bebida:/.test(x.text));
+  const beb = f.filter((x) => x.bebida);
   assert.equal(beb.length, 1, "um registro de bebida por dia");
-  assert.equal(beb[0].kcal, 300); assert.equal(beb[0].text, "Bebida: 2 cervejas (lata)"); assert.equal(beb[0].meal, null);
-  assert.equal(f.reduce((s, x) => s + (x.kcal ?? 0), 0), 900, "+300 no total do dia");
+  assert.equal(beb[0].kcal, 373); assert.equal(beb[0].ml, 150); assert.equal(beb[0].meal, null);
+  assert.equal(f.reduce((s, x) => s + (x.kcal ?? 0), 0), 973, "+373 no total do dia");
   const co = (await ok(c("GET", `/api/diario?from=${SAT}&to=${SAT}`))).data.checkouts[0];
-  assert.equal(co.alcohol, 2); assert.equal(co.sleptWell, true); assert.equal(co.source, "resumo");
+  assert.equal(co.alcohol, true); assert.equal(co.sleptWell, true); assert.equal(co.source, "resumo");
   // mudou de ideia: 1 taça de vinho → troca, não soma; 0 doses → some da Comida
-  await ok(c("POST", "/api/diario/recap", { from: FRI, to: SUN, dias: [{ date: SAT, alcool: { vinho: 1 } }] }));
-  assert.deepEqual((await food(c, SAT)).filter((x) => /^Bebida:/.test(x.text)).map((x) => x.kcal), [125]);
+  await ok(c("POST", "/api/diario/recap", { from: FRI, to: SUN, dias: [{ date: SAT, bebidas: [{ ml: 150, teor: 14.5 }] }] }));
+  assert.deepEqual((await food(c, SAT)).filter((x) => x.bebida).map((x) => x.kcal), [120]);
   await ok(c("POST", "/api/diario/recap", { from: FRI, to: SUN, dias: [{ date: SAT, alcool: {} }] }));
-  assert.equal((await food(c, SAT)).filter((x) => /^Bebida:/.test(x.text)).length, 0);
+  assert.equal((await food(c, SAT)).filter((x) => x.bebida).length, 0);
 });
 
 test("refeições que faltaram: texto vira estimativa, 'não lembro' não fica zero, regravar não duplica; texto livre na nota", async () => {
@@ -95,18 +95,18 @@ test("refeições que faltaram: texto vira estimativa, 'não lembro' não fica z
 test("isolamento: o recap de uma conta não toca na outra (checkout, comida, faixa)", async (t) => {
   const env = makeEnv(), a = as(env, "ana"), b = as(env, "bia"), now = t.mock.method(Date, "now", () => at(`${FRI}T09:00`));
   await abrir(env, "ana"); await abrir(env, "bia");
-  await ok(a("PUT", `/api/checkout/${SAT}`, { alcohol: 1, note: "nota da ana" }));
+  await ok(a("PUT", `/api/checkout/${SAT}`, { alcohol: true, note: "nota da ana" }));
   await ok(a("POST", "/api/food", { date: SAT, text: "almoço da ana", meal: "almoco", kcal: 500 }), 201);
   now.mock.mockImplementation(() => at(`${MON}T08:00`));
   await abrir(env, "ana"); await abrir(env, "bia");
   await ok(b("POST", "/api/diario/recap", { from: FRI, to: SUN, dias: [{ date: SAT, alcool: { cerveja: 4 }, sleptWell: false }], refeicoes: [{ date: SAT, meal: "almoco", text: "almoço da bia" }], texto: "fds da bia" }));
   const da = (await ok(a("GET", `/api/diario?from=${FRI}&to=${SUN}`))).data;
-  assert.deepEqual(da.checkouts.map((x: any) => [x.date, x.alcohol, x.note, x.sleptWell]), [[SAT, 1, "nota da ana", null]]);
+  assert.deepEqual(da.checkouts.map((x: any) => [x.date, x.alcohol, x.note, x.sleptWell]), [[SAT, true, "nota da ana", null]]);
   assert.deepEqual(da.reminder.recap, { kind: "fds", from: FRI, to: SUN }, "o recap da ana segue pendente");
   const fa = await food(a, SAT);
   assert.deepEqual(fa.map((x) => x.text), ["almoço da ana"], "a bebida e a refeição da bia não entram na ana");
   const fb = await food(b, SAT);
-  assert.deepEqual(fb.map((x) => x.text).sort(), ["Bebida: 4 cervejas (lata)", "almoço da bia"], "a refeição da ana não bloqueia a da bia");
+  assert.deepEqual(fb.map((x) => x.text).sort(), ["Bebida", "almoço da bia"], "a refeição da ana não bloqueia a da bia");
   assert.equal((await ok(b("GET", `/api/diario?from=${FRI}&to=${SUN}`))).data.checkouts.find((x: any) => x.date === SUN).note, "fds da bia");
   // a ana regrava: não apaga a bebida da bia
   await ok(a("POST", "/api/diario/recap", { from: FRI, to: SUN, dias: [{ date: SAT, alcool: {} }] }));

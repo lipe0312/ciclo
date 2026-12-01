@@ -22,13 +22,13 @@ async function seed(c: ReturnType<typeof as>, o: { sid: number; kg: number; peso
   await ok(c("PUT", `/api/checkin/${addDays(HOJE, -3)}`, { sleepH: o.sono, energy: 2, soreness: 0, stress: 1, food: 0, weightKg: o.peso }));
   await ok(c("PUT", `/api/measurements/${addDays(HOJE, -10)}`, { armCm: o.braco, waistCm: 80 }));
   await ok(c("POST", "/api/food", { date: addDays(HOJE, -2), text: "almoço", kcal: o.kcal, protein: 40, meal: "almoco" }));
-  await ok(c("PUT", `/api/checkout/${addDays(HOJE, -1)}`, { trained: false, waterMl: o.agua, alcohol: o.doses }));
+  await ok(c("PUT", `/api/checkout/${addDays(HOJE, -1)}`, { trained: false, waterMl: o.agua, alcohol: o.doses > 0 }));
   await ok(c("PUT", `/api/attendance/${addDays(HOJE, -4)}`, { status: "nao_fui" }));
   await ok(c("POST", "/api/cardio", { date: addDays(HOJE, -7), type: "Running_Treadmill", minutes: o.cardio, intensity: "zona2" }));
   await ok(c("PUT", "/api/food-nao-comi", { date: addDays(HOJE, -2), meal: o.naoComi }));
   // a bebida do recap vira o registro "bebida-…" na Comida (a consulta de bebida filtra por esse id)
   const sab = addDays(HOJE, -6);
-  await ok(c("POST", "/api/diario/recap", { from: sab, to: sab, dias: [{ date: sab, alcool: { cerveja: o.cerveja } }] }));
+  await ok(c("POST", "/api/diario/recap", { from: sab, to: sab, dias: [{ date: sab, bebidas: [{ ml: o.cerveja * 150, teor: 14.5 }] }] }));
 }
 
 test("evolução: só a própria conta (falha se qualquer consulta perder o filtro de user_id)", async (t) => {
@@ -46,14 +46,14 @@ test("evolução: só a própria conta (falha se qualquer consulta perder o filt
   assert.ok(e.e1rm.every((x: any) => Math.abs(x.e1rm - 10 * (1 + 10 / 30)) < 1e-9 && x.muscle === "ombro"), JSON.stringify(e.e1rm));
   assert.deepEqual(e.peso, [{ date: addDays(HOJE, -3), kg: 72.4 }]);
   assert.deepEqual(e.medidas.map((m: any) => m.braco), [33.6]);
-  assert.deepEqual(e.refeicoes, [{ date: addDays(HOJE, -6), meal: null, kcal: 150, prot: 0 }, { date: addDays(HOJE, -2), meal: "almoco", kcal: 810, prot: 40 }]);
+  assert.deepEqual(e.refeicoes, [{ date: addDays(HOJE, -6), meal: null, kcal: 120, prot: 0 }, { date: addDays(HOJE, -2), meal: "almoco", kcal: 810, prot: 40 }]);
   assert.deepEqual(e.agua, [{ date: addDays(HOJE, -1), litros: 2.1 }]);
-  assert.deepEqual(e.alcool.sort((x: any, y: any) => (x.date < y.date ? -1 : 1)), [{ date: addDays(HOJE, -6), doses: 1 }, { date: addDays(HOJE, -1), doses: 1 }]); // o recap grava as doses no checkout
+  assert.deepEqual(e.alcool.sort((x: any, y: any) => (x.date < y.date ? -1 : 1)), [{ date: addDays(HOJE, -6), alcohol: true, ml: 150, kcal: 120, estimado: false }, { date: addDays(HOJE, -1), alcohol: true, ml: null, kcal: null, estimado: false }]);
   assert.deepEqual(e.presenca, [{ date: addDays(HOJE, -4), status: "nao_fui" }]);
   assert.deepEqual(e.cardio, [{ date: addDays(HOJE, -7), minutes: 25 }]);
   assert.deepEqual(e.sono, [{ date: addDays(HOJE, -3), horas: 7 }]);
   assert.deepEqual(e.naoComi, [{ date: addDays(HOJE, -2), meal: "cafe" }]);
-  assert.deepEqual(e.bebida, [{ date: addDays(HOJE, -6), kcal: 150 }]);
+  assert.deepEqual(e.bebida, [{ date: addDays(HOJE, -6), kcal: 120 }]);
   assert.equal(e.primeiro, addDays(HOJE, -30));
   assert.deepEqual(e.comecoCorpo.braco, { date: addDays(HOJE, -10), value: 33.6 });
   assert.deepEqual(e.comecoCorpo.peso, { date: addDays(HOJE, -3), value: 72.4 });

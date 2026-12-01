@@ -26,10 +26,10 @@ class Stmt {
   }
 }
 
-export function fakeD1() {
+export function fakeD1(antesDe?: string) {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const f of readdirSync(MIG).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, MIG), "utf8"));
+  for (const f of readdirSync(MIG).filter((f) => f.endsWith(".sql") && (!antesDe || f < antesDe)).sort()) db.exec(readFileSync(new URL(f, MIG), "utf8"));
   return {
     raw: db,
     prepare: (sql: string) => new Stmt(db, sql),
