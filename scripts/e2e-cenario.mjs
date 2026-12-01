@@ -87,7 +87,7 @@ const STUB_CONVITE = `(() => {
     if (!location.hash.startsWith('#convite') || !path.startsWith('/auth/')) return orig(u, i);
     const body = i && i.body ? JSON.parse(i.body) : null;
     if (path === '/auth/status') return Promise.resolve(json({ bootstrap: false, turnstile: null, vagas: { usadas: 3, max: 50, teto: 50 }, google: true }));
-    if (path === '/auth/convite') { window.__corpos.push({ path, body }); return Promise.resolve(json({ reset: false, nome: 'Bia', email: 'bia@exemplo.com', por: 'Dona Teste', expiresAt: Date.now() + 3 * 86400000 + 4 * 3600000 + 60000, fimTestes: '2027-01-31' })); }
+    if (path === '/auth/convite') { window.__corpos.push({ path, body }); return Promise.resolve(json({ reset: false, nome: 'Bia', emailMascarado: '… @exemplo.com', por: 'Dona Teste', expiresAt: Date.now() + 3 * 86400000 + 4 * 3600000 + 60000, fimTestes: '2027-01-31' })); }
     if (path === '/auth/register/options') { window.__corpos.push({ path, body });
       return Promise.resolve(json({ challengeId: 'c' + window.__corpos.length, options: { challenge: b64, rp: { id: location.hostname, name: 'Ciclo' }, user: { id: b64, name: 'bia@exemplo.com', displayName: 'Bia Teste' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { residentKey: 'required', userVerification: 'required' }, attestation: 'none', excludeCredentials: [] } })); }
@@ -123,22 +123,27 @@ async function conviteNovo(c) {
     igual(await c.ev("[...document.querySelectorAll('#app a')].find((a) => a.textContent.trim() === 'Por que é seguro')?.getAttribute('href')"), "#seguranca", "link 'Por que é seguro'");
     ok(t.includes("1 de 3"), "progresso");
   }, c);
-  await passo("convite: Criar minha conta abre o cadastro enxuto (2 de 3): e-mail travado, sem sexo, nascimento nem CPF", async () => {
+  await passo("convite: Criar minha conta abre o cadastro enxuto (2 de 3) com a dica do domínio", async () => {
     await c.clicar("Criar minha conta");
     const t = await c.texto();
-    ok(t.includes("2 de 3") && t.includes("bia@exemplo.com"), "sem o e-mail do convite");
-    igual(await c.ev("document.querySelectorAll('#app input[type=email]').length"), 0, "e-mail editável");
+    ok(t.includes("2 de 3") && t.includes("… @exemplo.com"), "sem a dica do domínio");
+    ok(!t.includes("bia@exemplo.com"), "endereço completo na prévia");
+    igual(await c.ev("document.querySelector('#app input[type=email]')?.value"), "", "e-mail inicial");
     igual(await c.ev("[...document.querySelectorAll('#app label')].filter((l) => /sexo|nascimento|cpf/i.test(l.textContent)).length"), 0, "campo que não é do cadastro enxuto");
     ok(t.includes("Tenho 18 anos ou mais") && t.includes("Como você quer entrar?") && t.includes("Continuar com Google"), "faltam a caixa de 18 anos ou as formas de entrar");
   }, c);
-  await passo("convite: Face ID e Google ficam desabilitados até o sobrenome, o 18+ e o aceite", async () => {
+  await passo("convite: Face ID e Google exigem e-mail, sobrenome, 18+ e aceite", async () => {
     igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado cedo");
     igual(await desabilitado(c, "Continuar com Google"), true, "Google habilitado cedo");
     ok(await escrever(c, "#cad-sobre", "Teste"), "sem o campo Sobrenome");
     ok(await caixa(c, "Li e aceito"), "sem o aceite");
     igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado sem o 18+");
     ok(await caixa(c, "Tenho 18 anos"), "sem a caixa de 18 anos");
+    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado sem e-mail");
+    igual(await desabilitado(c, "Continuar com Google"), true, "Google habilitado sem e-mail");
+    ok(await escrever(c, "#cad-email", "bia@exemplo.com"), "sem o campo de e-mail");
     igual(await desabilitado(c, "Face ID / digital"), false, "Face ID continua desabilitado");
+    igual(await desabilitado(c, "Continuar com Google"), false, "Google continua desabilitado");
   }, c);
   await passo("convite: Face ID cria a conta com maior18 e sem sexo nem nascimento; abre os códigos (3 de 3)", async () => {
     await c.clicar("Face ID / digital");
@@ -146,6 +151,7 @@ async function conviteNovo(c) {
     const o = (await c.ev("window.__corpos.find((x) => x.path === '/auth/register/options')?.body")) ?? {};
     igual(o.maior18, true, "maior18");
     igual(o.convite, CONVITE, "convite");
+    igual(o.email, "bia@exemplo.com", "e-mail digitado");
     ok(!("sexo" in o) && !("nascimento" in o), "sexo ou nascimento ainda vão no cadastro");
     ok((await c.texto()).includes("3 de 3"), "progresso");
   }, c);

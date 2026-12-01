@@ -27,6 +27,11 @@ export function emailValido(v: unknown): string | null {
   const e = v.trim().toLowerCase();
   return e.length >= 3 && e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
 }
+/** Na prévia pública só o domínio ajuda a lembrar o endereço. A dica não é um e-mail válido para cadastro. */
+export function emailMascarado(valor: string | null): string | null {
+  const email = emailValido(valor);
+  return email ? `… ${email.slice(email.indexOf("@"))}` : null;
+}
 /** Mesmo e-mail (o do convite e o informado; o do dono e o do secret OWNER_EMAIL)? Vazio nunca confere. */
 export function mesmoEmail(a: unknown, b: unknown): boolean {
   const x = emailValido(a), y = emailValido(b);

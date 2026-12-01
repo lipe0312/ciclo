@@ -40,7 +40,8 @@ export default function Entrar({ route }: { route: Route }) {
   const [codigo, setCodigo] = useState("");
   const [aceite, setAceite] = useState(false);
   const [erro, setErro] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [acao, setAcao] = useState<"padrao" | "google" | null>(null);
+  const busy = acao !== null;
   const [st, setSt] = useState<Status | null>(null);
   // #56 Turnstile: só com a chave do servidor; no login, quando o servidor pedir (depois de 3 falhas)
   const [pedeRobo, setPedeRobo] = useState(false);
@@ -69,22 +70,32 @@ export default function Entrar({ route }: { route: Route }) {
 
   const robo = !!siteKey && pedeRobo;
   const ts = () => (robo && token ? { turnstile: token } : {});
-  const run = async (f: () => Promise<void>) => {
-    setErro(""); setBusy(true);
+  const run = async (f: () => Promise<void>, tipo: "padrao" | "google" = "padrao") => {
+    setErro(""); setAcao(tipo);
     try { await f(); } catch (e) {
-      if (e instanceof HttpError && (e.data as { code?: string } | null)?.code === "turnstile") setPedeRobo(true);
-      setErro(erroPasskey(e));
+      const pediuRobo = e instanceof HttpError && e.status === 403 && (e.data as { code?: string } | null)?.code === "turnstile";
+      if (pediuRobo) setPedeRobo(true);
+      if (tipo !== "google") setErro(erroPasskey(e));
+      else if (pediuRobo) setErro("Complete a verificação contra robôs e tente de novo.");
+      else if (e instanceof HttpError && e.status === 429) setErro("Muitas tentativas agora. Espere um pouco e tente de novo.");
+      else if (e instanceof TypeError) setErro("Confira a conexão com a internet e tente de novo.");
+      else setErro("Não deu para abrir o Google. Tente de novo.");
     } finally {
-      setBusy(false);
+      setAcao(null);
       if (robo) { setToken(""); setTsVez((n) => n + 1); }
     }
   };
+  const entrarComGoogle = () => run(async () => {
+    const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "entrar", ...ts() });
+    if (typeof r?.url !== "string" || !r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
+    location.assign(r.url);
+  }, "google");
   const faltaRobo = robo && !token;
   const verificacao = robo && siteKey && <Turnstile key={tsVez} siteKey={siteKey} onToken={setToken} onErro={() => setErro("Não deu para carregar a verificação contra robôs. Confira a internet e tente de novo.")} />;
   const sem = !SERVER ? "Na demonstração não há login: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const inicio = () => { setErro(""); setModo("inicio"); setAbrirCadastro(false); if (route.screen === "convite") go("#entrar"); };
 
-  if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
+  if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde key={codigoConvite} carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
   const voltar = <button type="button" class="btn ghost" onClick={inicio}><Icon id="back" />Voltar</button>;
@@ -103,9 +114,9 @@ export default function Entrar({ route }: { route: Route }) {
       {aviso}
       {verificacao}
       <button type="button" class="btn pri lg full" disabled={busy || !!sem || faltaRobo} onClick={() => run(async () => { await entrarComPasskey(ts()); irPara(volta); })}>
-        <Icon id="key" />{busy ? "Aguardando o Face ID…" : bemVindo ? "Face ID / digital" : "Entrar com Face ID"}</button>
-      {/* #170 sem script do Google: o link navega para o Worker, que redireciona ao Google (só aparece com os secrets) */}
-      {st?.google && <a class="btn lg full" href="/auth/google/inicio?intencao=entrar">Continuar com Google</a>}
+        <Icon id="key" />{acao === "padrao" ? "Aguardando o Face ID…" : bemVindo ? "Face ID / digital" : "Entrar com Face ID"}</button>
+      {st?.google && <button type="button" class="btn lg full" disabled={busy || faltaRobo} onClick={entrarComGoogle}>
+        {acao === "google" ? "Abrindo o Google…" : "Continuar com Google"}</button>}
       {!bemVindo && <button type="button" class="btn lg full" onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</button>}
       {!bemVindo && <div class="entrar-vagas" role="note"><Icon id="info" /><div><b>Acesso só por convite{vagas ? ` · ${vagas}` : ""}</b>
         <p class="tiny sub">Sem convite? Peça um convite a quem administra o app.</p></div></div>}

@@ -31,6 +31,7 @@ test("intenção só entrar|criar|vincular; código de erro da tela só da lista
   for (const x of ["", "admin", null, 1, "ENTRAR"]) assert.equal(intencaoGoogle(x), null);
   assert.equal(codigoGoogle("sem_vinculo"), "sem_vinculo");
   assert.equal(codigoGoogle("<script>"), null);
+  assert.match(GOOGLE_ERRO_MSG.desconhecido, /passkey.*conecte o Google em Conta/i);
   assert.match(GOOGLE_ERRO_MSG.sem_vinculo, /entre com a passkey e conecte o Google em Conta/);
 });
 

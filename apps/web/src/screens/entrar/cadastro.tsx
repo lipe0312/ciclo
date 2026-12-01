@@ -1,5 +1,5 @@
 // #173 "Crie sua conta no Ciclo", enxuto: do link do convite a "conta criada" em 3 telas, sem CPF e sem dado de saúde.
-// Convite (/#convite/<código>): [1 convite: o que é, até quando vale] → [2 conta: e-mail travado, nome, sobrenome, 18+, aceite, Turnstile,
+// Convite (/#convite/<código>): [1 convite: o que é, até quando vale] → [2 conta: e-mail do convite, nome, sobrenome, 18+, aceite, Turnstile,
 // "Como você quer entrar?" Face ID ou Google] → [3 códigos de recuperação] → cartão "2º jeito de entrar" → Primeiros passos.
 // Sexo e nascimento saíram daqui: os Primeiros passos pedem se faltarem. Reset de acesso: boas-vindas → Face ID → códigos.
 // Primeiro acesso do dono: o CÓDIGO de configuração e o e-mail vêm SEMPRE antes de tudo (conferidos no servidor antes de avançar).
@@ -21,7 +21,7 @@ import { criarPasskey, temPasskey } from "./webauthn.ts";
 import { Privacidade, Termos } from "../legal/index.tsx";
 import "./entrar.css";
 
-interface Preview { reset: boolean; nome: string | null; email: string | null; por: string; expiresAt: number; fimTestes?: string | null }
+interface Preview { reset: boolean; nome: string | null; emailMascarado: string | null; por: string; expiresAt: number; fimTestes?: string | null }
 type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "segundo" | "instalar";
 function irPara(h: string) { location.hash = h; location.reload(); }
 
@@ -41,7 +41,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
   useEffect(() => {
     if (modo !== "convite" || !codigo || noApp.app) return;
-    api<Preview>("POST", "/auth/convite", { convite: codigo }).then((p) => { setPrev(p); setEtapa(p.reset ? "boas" : "convite"); setF((x) => ({ ...x, nome: p.reset ? "" : p.nome ?? "", email: p.email ?? "" })); })
+    api<Preview>("POST", "/auth/convite", { convite: codigo }).then((p) => { setPrev(p); setEtapa(p.reset ? "boas" : "convite"); setF((x) => ({ ...x, nome: p.reset ? "" : p.nome ?? "" })); })
       .catch((e) => setFatal(e instanceof HttpError && e.status < 500 && e.status !== 429 ? e.message : e instanceof HttpError ? erroCadastro(e) : "Sem conexão. Abra o link de novo quando tiver internet."));
   }, [codigo]);
   useEffect(() => { titulo.current?.focus(); setErro(""); }, [etapa]);
@@ -64,7 +64,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const tokenBody = robo && token ? { turnstile: token } : {};
   const vencido = !!prev && prev.expiresAt - agora <= 0;
   const nomeOk = !!C.nomeValido(f.nome) && !!C.sobrenomeValido(f.sobrenome);
-  const falta = [!nomeOk && "nome e sobrenome", !f.maior18 && "a caixa de 18 anos", !f.aceite && "o aceite dos termos"].filter(Boolean) as string[];
+  const falta = [!C.emailValido(f.email) && "o e-mail", !nomeOk && "nome e sobrenome", !f.maior18 && "a caixa de 18 anos", !f.aceite && "o aceite dos termos"].filter(Boolean) as string[];
   const contaPronta = falta.length === 0 && (!robo || !!token);
   const pode: Record<Etapa, boolean> = {
     convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: contaPronta, faceid: true, codigos: true, segundo: true, instalar: true,
@@ -127,7 +127,6 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const cta = (label = "Continuar") => <button type="submit" class="btn pri lg full" disabled={busy || !pode[etapa]}>{label}<Icon id="arrow" /></button>;
   const form = (onOk: () => void, conteudo: ComponentChildren) =>
     <form class="cad-form" onSubmit={(e) => { e.preventDefault(); if (pode[etapa] && !busy) onOk(); }} noValidate>{conteudo}</form>;
-  const emailTravado = f.email && <div class="cad-email"><span class="tiny sub">E-mail {modo === "dono" ? "do dono" : "do convite"} (não muda)</span><span class="mono">{f.email}</span></div>;
 
   return <div class="entrar cad">
     <div class="cad-top">
@@ -175,7 +174,11 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
     {etapa === "conta" && form(criar, <>
       <h1 ref={titulo} tabIndex={-1}>Crie sua conta</h1>
-      {emailTravado}
+      {modo === "dono" ? <div class="cad-email"><span class="tiny sub">E-mail do dono (não muda)</span><span class="mono">{f.email}</span></div> : <>
+        <label class="f" for="cad-email">Seu e-mail</label>
+        <input id="cad-email" class="input" type="email" value={f.email} onInput={set("email")} autocomplete="email" required maxLength={254} enterkeyhint="next" aria-describedby="cad-email-d" />
+        <p id="cad-email-d" class="tiny sub">Digite o e-mail usado no convite{prev?.emailMascarado ? ` (${prev.emailMascarado})` : ""}.</p>
+      </>}
       <label class="f" for="cad-nome">Nome</label>
       <input id="cad-nome" class="input" value={f.nome} onInput={set("nome")} autocomplete="given-name" required maxLength={40} enterkeyhint="next" />
       <label class="f" for="cad-sobre">Sobrenome</label>

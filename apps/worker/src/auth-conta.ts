@@ -7,7 +7,7 @@
 import {
   AUTH_TENTATIVAS, CONSENT_DOCS, CONSENT_VERSAO, INVITE_LEN, INVITE_MS, INVITE_MSG, RECOVERY_COUNT, RECOVERY_LEN, SESSION_MAX_MS, aparelhoDe,
   b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, consentPendente, coseToJwk, counterOk, derToRawEcdsa,
-  COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
+  COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   alertaEscritasDono, diaUtc, validarFase, validarPerfilConta,
 } from "@ciclo/core";
@@ -420,7 +420,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     await env.DB.prepare("UPDATE sessions SET trava = 0, reauth_at = ?3, last_seen_at = ?3, expires_at = ?4 WHERE id = ?1 AND user_id = ?2").bind(cur.row.sid, uid, now, exp).run();
     return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(cur.token, exp - now) });
   }
-  // #62 o link /#convite/<código> abre "Crie sua conta no Ciclo": boas-vindas com quem convidou, nome e e-mail travado
+  // O link de convite dá acesso às boas-vindas. A pessoa informa o endereço completo no cadastro.
   if (path === "/auth/convite") {
     const { ih } = await hashDoConvite(b.convite);
     // #173: + a data de fim da fase de testes da fase DO convite (#165; convite sem fase = fase vigente), na mesma consulta (#172: mesmo trabalho)
@@ -429,8 +429,15 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
       FROM invites i LEFT JOIN user u ON u.id = i.created_by LEFT JOIN user t ON t.id = i.user_id LEFT JOIN fase f ON f.id = i.fase_id WHERE i.code_hash = ?1`).bind(ih)
       .first<{ user_id: string | null; email: string | null; nome: string | null; expires_at: number; used_at: number | null; por: string | null; dono_reset: string | null; fim_testes: string | null }>();
     if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: inexistente, usado, vencido e antigo = igual
-    return json({ reset: !!inv!.user_id, nome: inv!.user_id ? inv!.dono_reset : inv!.nome, email: inv!.user_id ? null : inv!.email, por: inv!.por ?? "o dono do app", expiresAt: inv!.expires_at,
-      fimTestes: inv!.fim_testes ?? null });
+    const nomePublico = (nome: string | null) => nome && /[^\s@]+@[^\s@]+\.[^\s@]+/.test(nome) ? null : nome;
+    return json({
+      reset: !!inv!.user_id,
+      nome: nomePublico(inv!.user_id ? inv!.dono_reset : inv!.nome),
+      emailMascarado: inv!.user_id ? null : emailMascarado(inv!.email),
+      por: nomePublico(inv!.por) ?? "o dono do app",
+      expiresAt: inv!.expires_at,
+      fimTestes: inv!.fim_testes ?? null,
+    });
   }
   if (path === "/auth/register/options") return await registerOptions(req, env, b, quem, now);
   if (path === "/auth/setup/conferir") return await conferirSetup(env, b, now);

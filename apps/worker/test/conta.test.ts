@@ -35,6 +35,18 @@ test("bootstrap (#62): o dono nasce só com o OWNER_SETUP_CODE E o e-mail do OWN
   assert.equal((await call(makeEnv({ DEV_NO_AUTH: undefined, OWNER_SETUP_CODE: SETUP }), "GET", "/auth/status")).data.bootstrap, false, "sem OWNER_EMAIL não abre");
 });
 
+test("a prévia omite endereços usados também nos nomes de exibição", async () => {
+  const env = envConta();
+  const email = "ana@exemplo.com";
+  const d = await dono(env, `Contato ${email}`);
+  const inv = (await convite(env, d.cookie, { nome: email.toUpperCase(), email })).data;
+  const prev = await call(env, "POST", "/auth/convite", { body: { convite: inv.codigo }, headers: ip() });
+  assert.equal(prev.status, 200);
+  assert.ok(!prev.text.toLowerCase().includes(email));
+  assert.equal(prev.data.nome, null);
+  assert.equal(prev.data.por, "o dono do app");
+});
+
 test("convite: forjado, usado, expirado e de outro e-mail são recusados; só o dono cria", async () => {
   const env = envConta();
   const d = await dono(env);
@@ -45,7 +57,8 @@ test("convite: forjado, usado, expirado e de outro e-mail são recusados; só o 
   assert.match(inv.link, /\/#convite\/[0-9A-Z]{4}-/);
   assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM invites").all()).includes(inv.codigo.replace(/-/g, "")), "só hash no banco");
   const prev = await call(env, "POST", "/auth/convite", { body: { convite: inv.codigo }, headers: ip() });
-  assert.deepEqual([prev.data.nome, prev.data.email, prev.data.por, prev.data.reset], ["Ana", inv.email, "Dona Fictícia", false], "boas-vindas com quem convidou");
+  assert.deepEqual([prev.data.nome, prev.data.emailMascarado, prev.data.por, prev.data.reset], ["Ana", "… @exemplo.com", "Dona Fictícia", false], "boas-vindas com quem convidou");
+  assert.ok(!prev.text.includes(inv.email), "a resposta pública não contém o endereço integral");
   const outro = await registrar(env, cadastro({ ...inv, email: "intrusa@exemplo.com" }, "Intrusa"));
   assert.equal(outro.status, 403); assert.equal(outro.data.code, "convite_email", "e-mail diferente do convite");
   env.DB.raw.prepare("UPDATE auth_falhas SET updated_at = updated_at - 2000 WHERE key LIKE 'alvo:%'").run(); // #172: a espera de 1 s do convite passou
@@ -211,6 +224,9 @@ test("dono: pessoas sem dado de saúde; resetar acesso derruba sessões e passke
   assert.deepEqual(Object.keys(bia).sort(), ["createdAt", "eu", "id", "lastSeenAt", "nome", "role"]);
   const reset = await as(env, d.cookie, "POST", `/api/account/people/${bia.id}/reset`, {});
   assert.equal(reset.status, 201);
+  const prev = await call(env, "POST", "/auth/convite", { body: { convite: reset.data.codigo }, headers: ip() });
+  assert.equal(prev.data.reset, true);
+  assert.equal(prev.data.emailMascarado, null);
   assert.equal((await as(env, b.cookie, "GET", "/api/account")).status, 401, "sessão antiga caiu");
   const nova = await registrar(env, { convite: reset.data.codigo });
   assert.equal(nova.status, 201); assert.equal(nova.codigos!.length, 8);

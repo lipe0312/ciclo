@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONSENT_DOCS, CONSENT_VERSAO, DEFAULT_PROFILE, REAUTH_AUSENCIA_MS, REAUTH_SENSIVEL_MS, SESSION_MAX_MS, SESSION_MS, SEXOS, TABELAS_CONTA_NOVA,
-  consentPendente, contaNovaVazia, emailValido, faceIdRecente, iniciais, mesmoEmail, nascimentoValido, perfilContaNova, precisaFaceId,
+  consentPendente, contaNovaVazia, emailMascarado, emailValido, faceIdRecente, iniciais, mesmoEmail, nascimentoValido, perfilContaNova, precisaFaceId,
   sessionAlive, sessionExpiry, sessionRenewal, sexoValido, sobrenomeValido, validarCadastro, validarPerfilConta,
 } from "../src/index.ts";
 
@@ -55,6 +55,14 @@ test("sobrenome, e-mail e nascimento (opcional, idade de 13 a 110 anos)", () => 
   assert.equal(nascimentoValido("1900-01-01", HOJE).ok, false);
   assert.equal(nascimentoValido("1995-02-30", HOJE).ok, false, "data inexistente");
   assert.equal(nascimentoValido("20/03/1995", HOJE).ok, false);
+});
+
+test("a dica do convite revela só o domínio, mesmo com nome de uma letra", () => {
+  for (const email of ["a@exemplo.com", " Ana+piloto@EXEMPLO.COM ", "…@exemplo.com"]) {
+    assert.equal(emailMascarado(email), "… @exemplo.com");
+  }
+  assert.equal(emailMascarado(null), null);
+  assert.equal(emailMascarado("registro antigo inválido"), null);
 });
 
 test("cadastro enxuto (#173): nome, sobrenome e 18+ obrigatórios; sexo e nascimento saem (vão para os Primeiros passos)", () => {
