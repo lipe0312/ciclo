@@ -33,7 +33,7 @@ export const GOOGLE_ERRO_MSG = {
   state: "O login com o Google venceu ou começou em outro navegador. Tente de novo.",
   token: "O Google não confirmou o login. Tente de novo.",
   email_nao_verificado: "Este e-mail do Google ainda não foi verificado pelo Google.",
-  desconhecido: "Nenhuma conta do Ciclo usa este Google. Sem conta? Peça um convite a quem administra o app.",
+  desconhecido: "Não foi possível entrar com este Google. Já tem conta? Entre com a passkey e conecte o Google em Conta. Se ainda não tem conta, peça um convite.",
   sem_vinculo: "Já existe uma conta com este e-mail: entre com a passkey e conecte o Google em Conta.",
   email_convite: "Este convite é de outro e-mail. Entre no Google com o e-mail do convite.",
   convite: "Este convite não vale mais. Peça um novo a quem te convidou.",

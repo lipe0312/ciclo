@@ -54,16 +54,18 @@ test("erros com texto humano: nada de texto técnico do servidor", async () => {
 
 // ---- render de verdade ----
 const CODIGO = "ABCD-EFGH-IJKL-MNOP";
-const chamadas: { path: string; body: any }[] = [];
+const chamadas: { path: string; method?: string; body: any }[] = [];
 const respostas = new Map<string, (b: any) => Response>();
-(globalThis as any).fetch = async (path: string, init?: { body?: string }) => {
+(globalThis as any).fetch = async (path: string, init?: { method?: string; body?: string }) => {
   const body = init?.body ? JSON.parse(init.body) : null;
-  chamadas.push({ path: String(path), body });
+  chamadas.push({ path: String(path), method: init?.method, body });
   const r = respostas.get(String(path));
   return r ? r(body) : Response.json({ error: "?" }, { status: 404 });
 };
 let UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
 const copiados: string[] = [];
+const navegacoes: string[] = [];
+Object.assign(nav.loc, { assign: (url: string) => { navegacoes.push(url); } });
 Object.defineProperty(globalThis, "navigator", {
   configurable: true,
   value: {
@@ -82,7 +84,7 @@ before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-cad-"));
   const out = join(dir, "cad.mjs");
   await build({
-    stdin: { contents: `export { Cadastro } from "./src/screens/entrar/cadastro.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
+    stdin: { contents: `export { Cadastro } from "./src/screens/entrar/cadastro.tsx"; export { default as Entrar } from "./src/screens/entrar/index.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" },
   });
@@ -91,7 +93,7 @@ before(async () => {
 });
 const tick = () => new Promise((r) => setTimeout(r, 60));
 const montados: No[] = [];
-const montar = async (props: object) => { const raiz = document.createElement("div") as unknown as No; montados.push(raiz); M.render(M.h(M.Cadastro, props), raiz); await tick(); await tick(); return { raiz, fim: () => M.render(null, raiz) }; };
+const montar = async (props: object, tela = M.Cadastro) => { const raiz = document.createElement("div") as unknown as No; montados.push(raiz); M.render(M.h(tela, props), raiz); await tick(); await tick(); return { raiz, fim: () => M.render(null, raiz) }; };
 after(() => { for (const r of montados) M.render(null, r); }); // solta o setInterval da contagem do convite (senão o node não sai)
 const botoes = (n: No) => n.todos().filter((e) => e.localName === "button");
 const botao = (n: No, t: string) => botoes(n).find((b) => texto(b).startsWith(t));
@@ -103,7 +105,7 @@ const marcar = async (n: No, rotulo: string) => {
   const l = n.todos().find((e) => e.localName === "label" && texto(e).startsWith(rotulo))!;
   const c = l.todos().find((e) => e.localName === "input")!; (c as any).checked = true; c.dispatch("change"); await tick();
 };
-const preview = { reset: false, nome: "Bia", email: "bia@exemplo.com", por: "Dona Teste", expiresAt: Date.now() + 3 * 86_400_000 + 4 * 3_600_000 + 60_000, fimTestes: "2027-01-31" };
+const preview = { reset: false, nome: "Bia", emailMascarado: "… @exemplo.com", por: "Dona Teste", expiresAt: Date.now() + 3 * 86_400_000 + 4 * 3_600_000 + 60_000, fimTestes: "2027-01-31" };
 
 test("navegador de app (Instagram): só o aviso, sem formulário, sem chamar o servidor, e o Copiar link copia o link do convite", async () => {
   UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.0.0 (iPhone14,5)";
@@ -140,7 +142,7 @@ test("sem permissão da área de transferência: mostra o link para copiar à m�
   nv.clipboard.writeText = antes; fim();
 });
 
-test("convite no Safari: selo com a data, validade com contagem, 3 frases e 'Por que é seguro'; depois o cadastro enxuto com e-mail travado", async () => {
+test("convite no Safari: selo, validade e cadastro com dica do domínio e campo de e-mail vazio", async () => {
   UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
   chamadas.length = 0;
   respostas.set("/auth/convite", () => Response.json(preview));
@@ -161,19 +163,24 @@ test("convite no Safari: selo com a data, validade com contagem, 3 frases e 'Por
   enviar(raiz, "Criar minha conta"); await tick();
   t = texto(raiz);
   assert.match(t, /2 de 3/);
-  assert.ok(t.includes("bia@exemplo.com"), "e-mail do convite visível");
-  assert.equal(campos(raiz).filter((c) => c.getAttribute("type") === "email").length, 0, "e-mail não editável");
+  assert.ok(t.includes("… @exemplo.com"), "dica do domínio visível");
+  assert.ok(!t.includes("bia@exemplo.com"), "endereço completo fora da prévia");
+  const emails = campos(raiz).filter((c) => c.getAttribute("type") === "email");
+  assert.equal(emails.length, 1);
+  assert.equal(emails[0].value, "", "e-mail começa vazio");
   assert.ok(!raiz.todos().filter((e) => e.localName === "label").some((l) => /Sexo|Nascimento|CPF/i.test(texto(l))), "nenhum campo de sexo, nascimento ou CPF");
   assert.ok(t.includes("Tenho 18 anos ou mais") && t.includes("Como você quer entrar?"));
   const face = botao(raiz, "Face ID / digital")!, google = botao(raiz, "Continuar com Google")!;
   assert.ok(face && google);
-  assert.ok(face.hasAttribute("disabled") && google.hasAttribute("disabled"), "bloqueados até marcar 18+ e aceite");
+  assert.ok(face.hasAttribute("disabled") && google.hasAttribute("disabled"), "bloqueados até preencher o cadastro");
 
   await digitar(raiz, "cad-sobre", "Teste");
   await marcar(raiz, "Li e aceito");
   assert.ok(botao(raiz, "Face ID / digital")!.hasAttribute("disabled"), "falta a caixa de 18 anos");
-  assert.match(texto(raiz), /Falta: a caixa de 18 anos/);
+  assert.match(texto(raiz), /Falta: o e-mail, a caixa de 18 anos/);
   await marcar(raiz, "Tenho 18 anos");
+  assert.ok(face.hasAttribute("disabled") && google.hasAttribute("disabled"), "ainda falta digitar o e-mail");
+  await digitar(raiz, "cad-email", "bia@exemplo.com");
   assert.ok(!botao(raiz, "Face ID / digital")!.hasAttribute("disabled"));
 
   enviar(raiz, "Face ID / digital"); await tick(); await tick();
@@ -198,6 +205,7 @@ test("passkey cancelada vira texto humano e o convite vencido troca para o aviso
   nv.credentials.create = async () => { throw Object.assign(new Error("x"), { name: "NotAllowedError" }); };
   const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() {} });
   enviar(raiz, "Criar minha conta"); await tick();
+  await digitar(raiz, "cad-email", "bia@exemplo.com");
   await digitar(raiz, "cad-sobre", "Teste"); await marcar(raiz, "Li e aceito"); await marcar(raiz, "Tenho 18 anos");
   enviar(raiz, "Face ID / digital"); await tick(); await tick();
   assert.match(texto(raiz), /Você cancelou/);
@@ -206,6 +214,67 @@ test("passkey cancelada vira texto humano e o convite vencido troca para o aviso
   enviar(raiz, "Face ID / digital"); await tick(); await tick();
   assert.match(texto(raiz), /Este convite não vale mais/);
   assert.ok(botao(raiz, "Voltar ao início"));
+  fim();
+});
+
+test("criar com Google usa o endereço digitado junto com o convite", async () => {
+  chamadas.length = 0; navegacoes.length = 0;
+  const url = "https://accounts.google.com/o/oauth2/v2/auth?state=ficticio";
+  respostas.set("/auth/convite", () => Response.json(preview));
+  respostas.set("/auth/google/inicio", () => Response.json({ url }));
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, google: true, onSair() {} });
+  enviar(raiz, "Criar minha conta"); await tick();
+  await digitar(raiz, "cad-email", "bia@exemplo.com");
+  await digitar(raiz, "cad-sobre", "Teste");
+  await marcar(raiz, "Li e aceito"); await marcar(raiz, "Tenho 18 anos");
+  botao(raiz, "Continuar com Google")!.click(); await tick();
+  const pedido = chamadas.find((c) => c.path === "/auth/google/inicio")!;
+  assert.equal(pedido.method, "POST");
+  assert.equal(pedido.body.intencao, "criar");
+  assert.equal(pedido.body.email, "bia@exemplo.com");
+  assert.equal(pedido.body.convite, CODIGO);
+  assert.deepEqual(navegacoes, [url]);
+  fim();
+});
+
+test("login com Google pede Turnstile em 403 e reenvia o POST com o token", async () => {
+  chamadas.length = 0; navegacoes.length = 0;
+  const url = "https://accounts.google.com/o/oauth2/v2/auth?state=ficticio";
+  let resolver: ((t: string) => void) | undefined;
+  (globalThis as any).turnstile = { render: (_el: unknown, o: { callback: (t: string) => void }) => { resolver = o.callback; return "w1"; }, remove() {} };
+  respostas.set("/auth/status", () => Response.json({ bootstrap: false, google: true, turnstile: "chave-ficticia" }));
+  respostas.set("/auth/google/inicio", (b) => b.turnstile === "token-ficticio"
+    ? Response.json({ url })
+    : Response.json({ code: "turnstile" }, { status: 403 }));
+  const { raiz, fim } = await montar({ route: { screen: "entrar", parts: [], query: {} } }, M.Entrar);
+  botao(raiz, "Continuar com Google")!.click(); await tick(); await tick();
+  assert.match(texto(raiz), /Complete a verificação contra robôs/);
+  assert.equal(raiz.porClasse("entrar-robo").length, 1);
+  assert.ok(botao(raiz, "Continuar com Google")!.hasAttribute("disabled"));
+  assert.deepEqual(navegacoes, []);
+  resolver!("token-ficticio"); await tick();
+  botao(raiz, "Continuar com Google")!.click(); await tick();
+  assert.deepEqual(chamadas.filter((c) => c.path === "/auth/google/inicio").map(({ method, body }) => ({ method, body })), [
+    { method: "POST", body: { intencao: "entrar" } },
+    { method: "POST", body: { intencao: "entrar", turnstile: "token-ficticio" } },
+  ]);
+  assert.deepEqual(navegacoes, [url]);
+  fim();
+  delete (globalThis as any).turnstile;
+});
+
+test("login com Google mostra erros de limite e de rede e permite tentar de novo", async () => {
+  navegacoes.length = 0;
+  respostas.set("/auth/status", () => Response.json({ bootstrap: false, google: true, turnstile: null }));
+  respostas.set("/auth/google/inicio", () => Response.json({ code: "limite_global" }, { status: 429 }));
+  const { raiz, fim } = await montar({ route: { screen: "entrar", parts: [], query: {} } }, M.Entrar);
+  botao(raiz, "Continuar com Google")!.click(); await tick();
+  assert.match(texto(raiz), /Muitas tentativas agora/);
+  respostas.set("/auth/google/inicio", () => { throw new TypeError("Falha de rede"); });
+  botao(raiz, "Continuar com Google")!.click(); await tick();
+  assert.match(texto(raiz), /Confira a conexão com a internet/);
+  assert.deepEqual(navegacoes, []);
+  assert.ok(!botao(raiz, "Continuar com Google")!.hasAttribute("disabled"));
   fim();
 });
 
@@ -238,7 +307,6 @@ test("dono: limite (429) do conferir vira texto humano e o passo não avança", 
   assert.match(texto(raiz), /Muitas tentativas agora/);
   assert.ok(texto(raiz).includes("Código de configuração"));
   fim();
-  void nav;
 });
 
 test("dono com Turnstile exigido no código: o token também vai na criação da conta (register/options)", async () => {
