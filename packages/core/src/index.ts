@@ -17,6 +17,7 @@ export * from "./checkup.ts";
 export * from "./comida.ts";
 export * from "./alimentos.ts";
 export * from "./diario.ts";
+export * from "./alcool.ts";
 export * from "./diario-recap.ts";
 export * from "./motivo-falta.ts";
 export * from "./lugares.ts";

@@ -198,7 +198,7 @@ test("cobertura de treino e saúde: dias com resposta (sessão ou presença marc
   const r = raw("2026-11", "2026-11", { primeiro: "2026-11-01", sessoes: ["2026-11-09"], presenca: [{ date: "2026-11-10", status: "nao_fui" }, { date: "2026-11-11", status: "fui" }],
     sets: [{ date: "2026-11-09", muscle: "ombro", n: 4 }, { date: "2026-11-11", muscle: "ombro", n: 3 }],
     agua: [{ date: "2026-11-09", litros: 2 }, { date: "2026-11-12", litros: 3 }], sono: [{ date: "2026-11-10", horas: 7 }],
-    alcool: [{ date: "2026-11-09", doses: 0 }, { date: "2026-11-11", doses: 3 }] });
+    alcool: [{ date: "2026-11-09", alcohol: false, ml: 0, kcal: 0, estimado: false }, { date: "2026-11-11", alcohol: true, ml: 150, kcal: 331, estimado: false }] });
   const v = evolucao(j, [r], opts("2026-11-12"));
   assert.deepEqual(v.treino.dias.cobertura.map((c) => c.registrados), [1, 1, 1, 0]);
   assert.equal(v.treino.dias.valor, 2, "'não fui' é registro, não treino");
@@ -206,7 +206,7 @@ test("cobertura de treino e saúde: dias com resposta (sessão ou presença marc
   assert.deepEqual([v.saude.agua.valor, v.saude.agua.registrados, v.saude.agua.dias], [2.5, 2, 4]);
   assert.deepEqual(v.saude.agua.baldes, [2, null, null, 3]);
   assert.deepEqual([v.saude.sono.valor, v.saude.sono.registrados], [7, 1]);
-  assert.deepEqual([v.saude.alcoolNoites.valor, v.saude.alcoolDoses.valor, v.saude.alcoolNoites.registrados], [1, 3, 2]);
+  assert.deepEqual([v.saude.alcoolDias.valor, v.saude.alcoolMl.valor, v.saude.alcoolDias.registrados], [1, 150, 2]);
 });
 
 test("poucos dados: conta vazia não quebra e diz que precisa de mais registros", () => {
@@ -271,12 +271,12 @@ test("conquistas de treino e comida: recorde de e1RM, semanas seguidas na meta, 
 
 test("conquistas: nada melhorou → lista vazia; texto nunca é bronca", () => {
   const r = raw("2026-10", "2026-11", { primeiro: "2026-01-05", sessoes: ["2026-10-02", "2026-10-05", "2026-10-07", "2026-11-03"],
-    sono: [{ date: "2026-10-03", horas: 8 }, { date: "2026-11-03", horas: 6 }], alcool: [{ date: "2026-10-03", doses: 1 }, { date: "2026-11-03", doses: 4 }],
+    sono: [{ date: "2026-10-03", horas: 8 }, { date: "2026-11-03", horas: 6 }], alcool: [{ date: "2026-10-03", alcohol: true, ml: 50, kcal: 110, estimado: false }, { date: "2026-11-03", alcohol: true, ml: 200, kcal: 442, estimado: false }],
     ...corpo([["2026-10-08", 72.0], ["2026-11-15", 71.5]], [["2026-10-10", 34.0, 79.0], ["2026-11-10", 33.5, 80.5]]) });
   assert.deepEqual(evolucao(MES, [r], opts("2026-11-20", GANHAR)).conquistas, []);
   // o que aparece é sempre positivo, sem exclamação nem culpa
   const bom = raw("2026-10", "2026-11", { primeiro: "2026-01-05", sono: [{ date: "2026-10-03", horas: 6 }, { date: "2026-11-03", horas: 7 }],
-    agua: [{ date: "2026-10-03", litros: 1.5 }, { date: "2026-11-03", litros: 2.5 }], alcool: [{ date: "2026-10-03", doses: 5 }, { date: "2026-11-03", doses: 1 }] });
+    agua: [{ date: "2026-10-03", litros: 1.5 }, { date: "2026-11-03", litros: 2.5 }], alcool: [{ date: "2026-10-03", alcohol: true, ml: 250, kcal: 552, estimado: false }, { date: "2026-11-03", alcohol: false, ml: null, kcal: null, estimado: false }] });
   const c = evolucao(MES, [bom], opts("2026-11-20")).conquistas;
   assert.deepEqual(c.map((x) => x.id.split(":").pop()).sort(), ["agua", "alcool", "sono"]);
   for (const x of c) assert.doesNotMatch(x.texto, /!|pior|caiu|falt|abaixo|devia|precisa/i);

@@ -91,7 +91,7 @@ export interface EstadoResumo {
   /** só ID, tipo e nº de aparelhos (o nome do lugar é texto livre e não entra) */
   academias: { id: string; tipo: string; aparelhos: number }[];
   dores: Pain[];
-  saude: { sonoMedio: number | null; alcoolNoites: number; alcoolDoses: number; fumoDias: number; cardioMin: number } | null;
+  saude: { sonoMedio: number | null; alcoolDias: number; alcoolMl: number | null; alcoolKcal: number | null; fumoDias: number; cardioMin: number } | null;
   proteina: { mediaG: number; metaG: number; bateu: number; dias: number } | null;
   /** exames analisados, mais recente primeiro: data do laudo, marcadores fora da referência, nº dentro */
   exames: { data: string | null; fora: string[]; dentro: number }[];
@@ -121,7 +121,7 @@ export function resumoClaude(e: EstadoResumo) {
     dores: e.dores.map((d) => ({ regiao: d.region, intensidade: d.intensity })),
     preferencias: { porMusculo: ids(p.prefs, 12) as Partial<Record<MuscleId, string>>, fixos: ids(p.pinned, 12), evitar: (Array.isArray(p.avoid) ? p.avoid : []).slice(0, 12) },
     semana: {
-      sonoMedio: e.saude?.sonoMedio ?? null, alcool: e.saude ? `${e.saude.alcoolDoses} doses em ${e.saude.alcoolNoites} noites` : null,
+      sonoMedio: e.saude?.sonoMedio ?? null, alcoolDias: e.saude?.alcoolDias ?? null, alcoolMl: e.saude?.alcoolMl ?? null, alcoolKcal: e.saude?.alcoolKcal ?? null,
       fumoDias: e.saude?.fumoDias ?? null, cardioMin: e.saude?.cardioMin ?? null,
       proteina: prot ? `${Math.round(prot.mediaG)}/${Math.round(prot.metaG)} g · bateu ${prot.bateu}/${prot.dias}` : null,
     },

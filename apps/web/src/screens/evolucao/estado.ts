@@ -4,7 +4,8 @@
 import { consultasEvolucao, evolucao, janelaEvolucao, mesDe, somaMeses } from "@ciclo/core/evolucao";
 import type { EvolucaoRaw, EvolucaoView, PeriodoEvo } from "@ciclo/core/evolucao";
 import { C, S, today } from "../../lib/store/index.ts";
-import { EXB } from "../../lib/store/regras.ts";
+import { bootDiario } from "../../lib/diario/estado.ts";
+import { EXB, diasAlcool } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { TZ, lsGet, lsSet } from "../../lib/util.ts";
 
@@ -25,7 +26,7 @@ function buscar(f: Faixa): Promise<EvolucaoRaw> {
 const coberta = (c: Faixa, bs: Faixa[]) => bs.some((b) => b.de <= c.de && c.ate <= b.ate);
 const hora = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
 
-export type Resultado = { ok: true; view: EvolucaoView } | { ok: false; erro: string; rede?: boolean };
+export type Resultado = { ok: true; view: EvolucaoView; alcoolEstimado: boolean } | { ok: false; erro: string; rede?: boolean };
 
 export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: string; ate?: string } = {}): Promise<Resultado> {
   const r0 = janelaEvolucao(periodo, today, custom);
@@ -40,7 +41,19 @@ export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: strin
     // 2ª rodada: o começo e o resto de "Tudo", só o que ainda não veio
     rs.push(...(await Promise.all(consultasEvolucao(r1.j).filter((c) => !coberta(c, ja)).map(buscar))));
     const ctx = C.ctxDoPerfil(S.profile);
-    return { ok: true, view: evolucao(r1.j, rs, {
+    if (!SERVER && primeiro) {
+      await bootDiario();
+      const dias = diasAlcool();
+      // O cache guarda só a série fictícia. Em toda leitura, inclua as edições da demo no Diário ou na Comida.
+      for (let i = 0; i < rs.length; i++) {
+        const r = rs[i];
+        const alcool = dias.filter(d => d.date.slice(0, 7) >= r.de && d.date.slice(0, 7) <= r.ate);
+        const bebida = alcool.flatMap(d => d.kcal == null ? [] : [{ date: d.date, kcal: d.kcal }]);
+        rs[i] = { ...r, alcool, bebida };
+      }
+    }
+    const alcoolEstimado = rs.some(r => r.alcool.some(d => d.estimado && d.date >= r1.j.inicio && d.date <= r1.j.ate));
+    return { ok: true, alcoolEstimado, view: evolucao(r1.j, rs, {
       hoje: today, agora: { date: today, hora: SERVER ? hora() : 23 }, prioridades: ctx.prioridades, diasMeta: ctx.diasMeta,
       objetivo: { bracoCm: ctx.meta.bracoCm, cinturaCm: ctx.meta.cinturaCm, pesoKg: ctx.meta.pesoKg }, metaProteina: ctx.dieta.protein, metaKcal: ctx.dieta.kcal,
       nome: nomeExercicio,

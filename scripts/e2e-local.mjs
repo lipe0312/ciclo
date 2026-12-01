@@ -85,12 +85,26 @@ await etapa("treino: começar, séries, descanso, editar série (desfazer e refa
   check(fim.summary, "sem resumo do treino");
 });
 await etapa("checkout do dia", async () => {
-  await api("PUT", `/api/checkout/${D}`, { trained: true, alcohol: 0, note: "checkout de teste" });
+  await api("PUT", `/api/checkout/${D}`, { trained: true, waterMl: 2000, alcohol: false, note: "checkout de teste" });
 });
 await etapa("comida (texto; a voz vira este mesmo texto)", async () => {
   await api("POST", "/api/food", { date: D, text: "2 ovos e 1 pão francês", meal: "cafe" }, { status: 201 });
   const f = await api("GET", `/api/food?from=${D}&to=${D}`);
   check(JSON.stringify(f).includes("ovos"), "registro de comida sumiu");
+});
+await etapa("bebida na Comida e no Diário", async () => {
+  const b = await api("POST", "/api/food", { date: D, text: "Cerveja fictícia", bebida: true, ml: 350, teor: 5 }, { status: 201 });
+  check(b.bebida && b.ml === 350 && b.kcal === 97, "bebida com medida não voltou da Comida");
+  const diario = await api("GET", `/api/diario?from=${D}&to=${D}`);
+  const co = diario.checkouts.find(c => c.date === D);
+  check(co?.alcohol && co.alcoholReported === false && co.waterMl === 2000, "checkout não combinou resposta, bebida e água");
+  check(diario.alcool.some(a => a.date === D && a.ml === 350 && a.kcal === 97), "quantidade não apareceu no Diário");
+  await api("PUT", `/api/food/${b.id}`, { bebida: true, ml: 400, teor: null });
+  const comida = await api("GET", `/api/food?from=${D}&to=${D}`);
+  check(comida.alcool.some(a => a.date === D && a.alcohol && a.ml === 400 && a.kcal === null), "volume sem teor não apareceu na Comida");
+  await api("DELETE", `/api/food/${b.id}`);
+  const semBebida = await api("GET", `/api/diario?from=${D}&to=${D}`);
+  check(semBebida.checkouts.find(c => c.date === D)?.alcohol === false, "resposta original mudou ao apagar a bebida");
 });
 await etapa("dor no mapa", async () => {
   await api("POST", "/api/pains", { region: "ombro_e", intensity: 2, context: "dor de teste" });

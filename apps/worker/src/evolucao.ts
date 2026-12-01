@@ -8,6 +8,7 @@ import type { Meal } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { HttpError, json, mes } from "./http.ts";
 import { regrasMedias } from "./comida-medias.ts";
+import { consultaAlcool, diasAlcool } from "./alcool.ts";
 import type { Handler } from "./comida.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -34,10 +35,10 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
       q("SELECT date, status FROM attendance WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
       q("SELECT date, SUM(minutes) AS minutes FROM cardio_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date LIMIT 400", de, ate),
       q("SELECT date, weight_kg AS kg, sleep_h AS horas FROM checkin WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 400", de, ate),
-      q("SELECT date, water_ml AS ml, alcohol_units AS doses FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
+      q("SELECT date, water_ml AS ml FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
       q("SELECT date, arm_cm AS braco, waist_cm AS cintura, shoulder_cm AS ombro FROM measurement WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 400", de, ate),
       q("SELECT date, meal, SUM(kcal) AS kcal, SUM(protein) AS prot FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date, meal LIMIT 3000", comidaDe, ate),
-      q("SELECT date, SUM(kcal) AS kcal FROM food_log WHERE user_id = ?1 AND id LIKE 'bebida-%' AND date BETWEEN ?2 AND ?3 GROUP BY date LIMIT 400", de, ate),
+      consultaAlcool(env, uid, de, ate),
       q("SELECT date, meal FROM food_nao_comi WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 2000", comidaDe, ate),
       q(`SELECT l.exercise_id AS exerciseId, ${E1RM} AS e1rm ${SESSAO} WHERE l.user_id = ?1 AND s.date < ?2 AND l.kg > 0 AND l.reps > 0 GROUP BY l.exercise_id LIMIT 500`, de),
       // Sem UNION: o D1 limita os termos de um SELECT composto (7 tabelas davam 500 no wrangler dev).
@@ -54,7 +55,8 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
   ]);
   const rows = <T>(i: number) => (r[i].results ?? []) as T[];
   const ponto = (i: number): PontoEvo | null => { const x = rows<{ date: string; v: number }>(i)[0]; return x ? { date: x.date, value: x.v } : null; };
-  const checkin = rows<{ date: string; kg: number | null; horas: number | null }>(5), checkout = rows<{ date: string; ml: number | null; doses: number | null }>(6);
+  const checkin = rows<{ date: string; kg: number | null; horas: number | null }>(5), checkout = rows<{ date: string; ml: number | null }>(6);
+  const alcool = diasAlcool(r[9]);
   return {
     de: deMes, ate: ateMes,
     sets: rows(0), e1rm: rows(1),
@@ -63,10 +65,10 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
     peso: checkin.filter((x) => x.kg != null).map((x) => ({ date: x.date, kg: x.kg! })),
     sono: checkin.filter((x) => x.horas != null).map((x) => ({ date: x.date, horas: x.horas! })),
     agua: checkout.filter((x) => x.ml != null).map((x) => ({ date: x.date, litros: x.ml! / 1000 })),
-    alcool: checkout.filter((x) => x.doses != null).map((x) => ({ date: x.date, doses: x.doses! })),
+    alcool,
     medidas: rows(7),
     refeicoes: rows<{ date: string; meal: Meal | null; kcal: number | null; prot: number | null }>(8).map((x) => ({ date: x.date, meal: x.meal, kcal: x.kcal ?? 0, prot: x.prot ?? 0 })),
-    bebida: rows<{ date: string; kcal: number | null }>(9).map((x) => ({ date: x.date, kcal: x.kcal ?? 0 })),
+    bebida: alcool.flatMap(d => d.kcal == null ? [] : [{ date: d.date, kcal: d.kcal }]),
     naoComi: rows(10),
     recordeAntes: rows(11),
     primeiro: rows<{ d: string | null }>(12)[0]?.d ?? null,

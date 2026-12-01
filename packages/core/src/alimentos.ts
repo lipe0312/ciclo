@@ -1,3 +1,5 @@
+import { alcoolPorDia, resumoAlcool } from "./alcool.ts";
+import type { AlcoolDia } from "./alcool.ts";
 // Comida 3.0 (#43): base de alimentos (30 comuns com unidade caseira, TACO como semente), base pessoal que vence a comum,
 // reconhecimento "3 ovos e 2 pães", o que falta hoje com 2 sugestões e o resumo da semana. Funções puras, sem dependências.
 import { foodParts } from "./comida.ts";
@@ -193,24 +195,24 @@ export function textoSugestaoBase(s: Sugestao): string {
 
 // ---------- semana ----------
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-export const ehBebida = (e: FoodEntry) => typeof e.id === "string" && e.id.startsWith("bebida-");
+export const ehBebida = (e: FoodEntry) => e.bebida === true;
 
-/** Últimos 7 dias até `end`: dias registrados, dias abaixo da meta (proteína < 95%, kcal < 90%) e a bebida (registros "bebida-…" do Diário) à parte. */
-export function semanaComida(entries: readonly FoodEntry[], end: string, targets: { kcal: number; protein: number }) {
+/** Últimos 7 dias até `end`: dias registrados, dias abaixo da meta (proteína < 95%, kcal < 90%) e o álcool consolidado por dia. */
+export function semanaComida(entries: readonly FoodEntry[], end: string, targets: { kcal: number; protein: number }, alcool?: readonly AlcoolDia[]) {
   const from = addDays(end, -6);
   const by = new Map<string, { kcal: number; prot: number }>();
-  const bebida = { kcal: 0, dias: new Set<string>() };
+  const registrados = alcool ?? alcoolPorDia([], entries.filter(ehBebida).map(e => ({ ...e, ml: e.ml ?? null })));
+  const bebida = resumoAlcool(registrados.filter(d => from <= d.date && d.date <= end));
   for (const e of entries) {
     if (e.date < from || e.date > end) continue;
     const d = by.get(e.date) ?? { kcal: 0, prot: 0 };
     d.kcal += e.kcal ?? 0; d.prot += e.prot ?? 0; by.set(e.date, d);
-    if (ehBebida(e) && (e.kcal ?? 0) > 0) { bebida.kcal += e.kcal ?? 0; bebida.dias.add(e.date); }
   }
   const dias = [...by.values()];
   return {
     dias: dias.length,
     abaixoProt: dias.filter((d) => d.prot < targets.protein * 0.95).length,
     abaixoKcal: dias.filter((d) => d.kcal < targets.kcal * 0.9).length,
-    bebida: { kcal: Math.round(bebida.kcal), dias: bebida.dias.size },
+    bebida: { kcal: bebida.alcoolKcal, ml: bebida.alcoolMl, dias: bebida.alcoolDias },
   };
 }

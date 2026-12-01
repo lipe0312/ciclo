@@ -27,7 +27,7 @@ const ANDAMENTO: Record<Grupo, string> = { dia: "hoje", semana: "semana em andam
 const VAZIO: Record<Aba, [string, string, string]> = {
   treino: ["Os gráficos aparecem depois dos primeiros treinos.", "Ver o Treino de hoje", "#treino"],
   comida: ["A média aparece depois dos primeiros dias com comida registrada.", "Registrar comida", "#comida"],
-  saude: ["Água, sono e álcool vêm do check-in e do checkout do Diário.", "Abrir o Diário", "#diario"],
+  saude: ["Água e sono vêm do Diário. Os registros de álcool também vêm da Comida.", "Abrir o Diário", "#diario"],
   corpo: ["O peso vem do check-in; braço, cintura e ombro, das medidas.", "Medir agora", "#corpo"],
 };
 
@@ -76,7 +76,7 @@ export default function Evolucao({ route }: { route: Route }) {
   return <>{cab}{periodo}
     <Conquistas v={v!} aba={aba} rota={(a) => rota({ aba: a })} />
     {vazio ? <Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: cta, href: h }}>{txt}</Estado>
-      : <div class="stack evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} /> : <AbaCorpo v={v!} />}</div>}</>;
+      : <div class="stack evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} estimado={r.alcoolEstimado} /> : <AbaCorpo v={v!} />}</div>}</>;
 }
 
 function Personalizado({ de, ate, onPick, erro }: { de: string; ate: string; onPick: (de: string, ate: string) => void; erro: string | null }) {
@@ -183,23 +183,27 @@ function AbaComida({ v }: { v: EvolucaoView }) {
     <Metrica v={v} titulo="Dias que bateu a proteína" sub={`≥ 95% de ${fmt(ctx.dieta.protein)} g`} valor={val(c.protDias.valor, 0, "%")} s={c.protDias} un={["ponto", "pontos"]} unit="%"
       grafico={v.janela.grupo === "dia" ? null : "colunas"} max={100} cob={media} cobLeg="dias na média / dias" resumo={resumo} />
     <Metrica v={v} titulo="Bebida" sub="kcal de bebida alcoólica" valor={val(c.bebida.valor, 0, " kcal")} s={c.bebida} un={["kcal", "kcal"]} unit=" kcal" grafico="colunas"
-      cob={(x) => `${x.registrados} ${pl(x.registrados, "dia", "dias")}`} resumo={`Bebida registrada em ${c.bebida.registrados} ${pl(c.bebida.registrados, "dia", "dias")} (vem do checkout do Diário).`} />
+      cob={(x) => `${x.registrados} ${pl(x.registrados, "dia", "dias")}`} resumo={`Bebida registrada em ${c.bebida.registrados} ${pl(c.bebida.registrados, "dia", "dias")} (do Diário e da Comida).`} />
     <Card><h2>Como a média é feita</h2><p class="small sub" style="margin-top:6px">Dia sem nenhum registro fica fora da média (ou conta 0, se você escolheu). Café, almoço e jantar que faltaram num dia com registro entram pela média de cada um; "não comi" conta 0.</p>
       <a class="btn sm ghost" style="margin-top:10px" href="#comida">Mudar na Comida<Icon id="arrow" /></a></Card>
   </>;
 }
 
-function AbaSaude({ v }: { v: EvolucaoView }) {
+function AbaSaude({ v, estimado }: { v: EvolucaoView; estimado: boolean }) {
   const s = v.saude, diasR = (c: Cob) => `${c.registrados}/${c.dias}`;
   return <>
     <Metrica v={v} titulo="Água" sub="média dos dias registrados" valor={val(s.agua.valor, 1, " L")} s={s.agua} un={["L", "L"]} casas={1} unit=" L" grafico="colunas"
       cob={diasR} cobLeg="dias registrados / dias" resumo={resumoDias(s.agua, "(checkout do Diário)")} />
     <Metrica v={v} titulo="Sono" sub="média das noites registradas" valor={val(s.sono.valor, 1, " h")} s={s.sono} un={["h", "h"]} casas={1} unit=" h" grafico="colunas"
       cob={diasR} cobLeg="noites registradas / dias" resumo={resumoDias(s.sono, "(check-in do Diário)")} />
-    <Metrica v={v} titulo="Noites com álcool" valor={s.alcoolNoites.valor == null ? "—" : `${s.alcoolNoites.valor} ${pl(s.alcoolNoites.valor, "noite", "noites")}`} s={s.alcoolNoites}
-      un={["noite", "noites"]} unit="" grafico="colunas" cob={diasR} cobLeg="noites respondidas / dias" resumo={resumoDias(s.alcoolNoites, "(checkout do Diário)")} />
-    <Metrica v={v} titulo="Doses de álcool" sub="soma do período" valor={s.alcoolDoses.valor == null ? "—" : `${s.alcoolDoses.valor} ${pl(s.alcoolDoses.valor, "dose", "doses")}`} s={s.alcoolDoses}
-      un={["dose", "doses"]} unit="" grafico="colunas" cob={diasR} cobLeg="noites respondidas / dias" resumo={resumoDias(s.alcoolDoses, "(checkout do Diário)")} />
+    <Metrica v={v} titulo="Dias com álcool" valor={s.alcoolDias.valor == null ? "—" : `${s.alcoolDias.valor} ${pl(s.alcoolDias.valor, "dia", "dias")}`} s={s.alcoolDias}
+      un={["dia", "dias"]} unit="" grafico="colunas" cob={diasR} cobLeg="dias informados / dias" resumo={resumoDias(s.alcoolDias, "(Diário e Comida)")} />
+    {s.alcoolMl.valor != null && <Metrica v={v} titulo="Volume de bebida alcoólica" sub={estimado ? "inclui estimativas" : "soma do período"}
+      valor={val(s.alcoolMl.valor, Number.isInteger(s.alcoolMl.valor) ? 0 : 2, " ml")} s={s.alcoolMl} un={["ml", "ml"]} unit=" ml"
+      grafico="colunas" cob={diasR} cobLeg="dias com volume / dias" resumo={resumoDias(s.alcoolMl, "(volume informado)")} />}
+    {s.alcoolKcal.valor != null && <Metrica v={v} titulo="Calorias do álcool" sub={estimado ? "inclui estimativas" : "soma do período"}
+      valor={val(s.alcoolKcal.valor, 0, " kcal")} s={s.alcoolKcal} un={["kcal", "kcal"]} unit=" kcal"
+      grafico="colunas" cob={diasR} cobLeg="dias com calorias / dias" resumo={resumoDias(s.alcoolKcal, "(calorias registradas)")} />}
   </>;
 }
 

@@ -1,11 +1,13 @@
 // Checkout da noite, em TODOS os dias (com ou sem academia): treinou, cardio/passos, água, álcool, fumo, cafeína tarde, humor e nota.
 // #124 "Treinou? → Não" abre a justificativa opcional (stress, afazeres…), que a IA lê como dado na revisão da semana.
 import { useState } from "preact/hooks";
-import { C, S, today } from "../../lib/store/index.ts";
+import { C, S, commit, today } from "../../lib/store/index.ts";
 import { Card, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { D, emptyCheckout, saveCheckout } from "../../lib/diario/estado.ts";
+import { adicionarBebida, alcoolNoDia } from "../../lib/store/regras.ts";
+import { abrirBebida, detalheBebida } from "../comida/bebida.tsx";
 import type { Checkout } from "../../lib/diario/estado.ts";
 
 const SIMNAO: [boolean, string][] = [[false, "não"], [true, "sim"]];
@@ -28,6 +30,11 @@ export function CheckoutCard() {
     toast(c.cardio?.type ? "Checkout salvo · cardio somado na semana" : "Checkout salvo");
   }
   const water = (c.waterMl ?? 0) / 1000;
+  const alcool = alcoolNoDia(d);
+  const escolheu = draft?.date === d && (c.alcoholReported !== saved?.alcoholReported || c.alcohol !== (saved?.alcohol ?? null));
+  const bebeu = escolheu || !alcool ? c.alcohol : alcool.alcohol;
+  const medida = alcool && detalheBebida(alcool);
+  const bebidaNaComida = alcool?.alcohol && (medida || saved?.alcoholReported !== true);
   return <Card id="checkout">
     <div class="row between wrapx"><div><p class="kicker">Checkout da noite · {d === today ? "hoje" : longDate(d)}</p><h2 style="margin-top:2px">Como foi o dia?</h2></div>
       {saved && <span class="badge ok"><Icon id="check" />feito</span>}</div>
@@ -51,7 +58,16 @@ export function CheckoutCard() {
           onChange={(e) => { const n = parseInt(e.currentTarget.value.replace(/\D/g, ""), 10); setCardio({ steps: Number.isFinite(n) ? clamp(n, 0, 100000) : undefined }); }} /></div>
       <div class="ckrow"><span class="small">Água</span><span class="row" style="gap:8px"><Stepper value={water} step={0.25} unit=" L" onStep={(s) => set({ waterMl: Math.round(clamp(water + s, 0, 10) * 1000) })} />
         <span class="tiny sub num">{fmt(Math.round(water / 0.25))} copos</span></span></div>
-      <div class="ckrow"><span class="small">Álcool</span><span class="row" style="gap:8px"><Stepper value={c.alcohol ?? 0} step={1} onStep={(s) => set({ alcohol: clamp((c.alcohol ?? 0) + s, 0, 30) })} /><span class="tiny sub">doses</span></span></div>
+      <div>
+        <div class="ckrow"><span class="small">Álcool</span><Seg opts={SIMNAO} value={bebeu} label="Bebeu álcool?" onPick={v => set({ alcohol: v, alcoholReported: v })} /></div>
+        {escolheu && bebeu === false && bebidaNaComida && <p class="tiny sub">Bebidas registradas na Comida também contam neste dia.</p>}
+        {bebeu === true && <div class="row wrapx" style="gap:var(--sp-2)">
+          <button type="button" class="btn ghost" onClick={() => abrirBebida({ dia: d, onSave: (text, m) => {
+            if (m) { adicionarBebida(d, text, m); toast("Bebida registrada na Comida"); commit(); }
+          } })}>Registrar quantidade (opcional)</button>
+          {medida && <span class="small sub num">{medida}</span>}
+        </div>}
+      </div>
       <div class="ckrow"><span class="small">Fumo / vape</span><Seg opts={SIMNAO} value={c.smoke} label="Fumo ou vape" onPick={(v) => set({ smoke: v, smokeQty: v ? c.smokeQty ?? 1 : null })} /></div>
       {c.smoke && <div class="ckrow"><span class="small">Quantos?</span><Stepper value={c.smokeQty ?? 1} step={1} onStep={(s) => set({ smokeQty: clamp((c.smokeQty ?? 1) + s, 1, 100) })} /></div>}
       <div class="ckrow"><span class="small">Cafeína após 16h</span><Seg opts={SIMNAO} value={c.caffeineLate} label="Cafeína depois das 16h" onPick={(v) => set({ caffeineLate: v })} /></div>

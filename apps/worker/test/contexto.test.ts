@@ -53,6 +53,7 @@ test("ciclo_contexto: cada pedido traz a fatia da conta do token, objetivo prime
     assert.ok(estimarTokens(txt) <= TETO_TOKENS[pedido], `${pedido}: ${estimarTokens(txt)} tokens`);
   }
   const rev = JSON.parse(await tool(env, A.tok, "ciclo_contexto", { pedido: "revisao", date: D }));
+  assert.deepEqual(rev.saude, { alcoolDias: 0, alcoolMl: null, alcoolKcal: null });
   assert.ok(rev.cargas.length >= 1 && rev.cargas.every((c: string) => /^[A-Za-z0-9_-]+: 26\.7→29\.3 kg e1RM \(\+10%\)$/.test(c)), JSON.stringify(rev.cargas));
   assert.deepEqual(rev.medidas, { bracoCm: 33.5, bracoDelta4sem: 0.5, cinturaCm: 80.2, cinturaDelta4sem: 0.2 });
   const troca = JSON.parse(await tool(env, A.tok, "ciclo_contexto", { pedido: "trocar", date: D, exercicioId: A.ex }));

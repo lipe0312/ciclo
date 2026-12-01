@@ -6,7 +6,7 @@ import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
 import type { Meal } from "@ciclo/core";
 import { TETO, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
 import { S, calc, commit, today } from "../../lib/store/index.ts";
-import { DIET, FOODBASE, NAOCOMI, addFood, deleteFood, deleteTemplate, editFood, estimarTexto, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
+import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, editarBebida, deleteFood, deleteTemplate, editFood, estimarTexto, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
 import { diaMedias, faltandoDoDia, naoComi } from "./medias.ts";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import type { FoodRow } from "../../lib/store/regras.ts";
@@ -16,12 +16,18 @@ import { Mic } from "../../lib/voz/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Seg } from "../../lib/ui/index.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
+import { abrirBebida, detalheBebida } from "./bebida.tsx";
+import { sugerirBebida } from "./bebida-regras.ts";
 
 const CONF: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 // #81 entrada vinda da IA conectada: "via Chat, 12:40 · ≈ estimativa" (editar no app vence sempre)
 const origem = (f: FoodRow) => (f.via === "mcp" ? `via Chat${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""} · ≈ estimativa` : f.source === "claude" ? `Chat conferiu${f.confidence ? ` (confiança ${CONF[f.confidence] ?? f.confidence})` : ""}` : "estimativa do aparelho");
 const MEAL_OPTS: [Meal | null, string][] = [[null, "Automático"], ...MEALS.map((m): [Meal, string] => [m, MEAL_NM[m]])];
+const metaBebida = (f: FoodRow) => {
+  const detalhes = detalheBebida({ ml: f.ml ?? null, kcal: f.kcal, estimado: !!f.estimado });
+  return ["Bebida alcoólica", detalhes || (f.estimado ? "estimativa" : "")].filter(Boolean).join(" · ");
+};
 const num = (s: string) => { const n = Number(s.replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };
 
 function MealChips({ value, onPick, label }: { value: Meal | null; onPick: (m: Meal | null) => void; label: string }) {
@@ -30,6 +36,11 @@ function MealChips({ value, onPick, label }: { value: Meal | null; onPick: (m: M
 
 /** Folha de edição de um registro: texto, refeição, kcal e proteína; apagar. */
 function abrirEdicao(f: FoodRow) {
+  if (f.bebida) {
+    return abrirBebida({ dia: f.date, editando: f, onSave: (text, medida) => {
+      editarBebida(f, text, medida); commit(); toast("Bebida atualizada");
+    } });
+  }
   const d = { text: f.text, meal: f.meal, kcal: f.kcal == null ? "" : String(f.kcal), prot: f.prot == null ? "" : String(f.prot) };
   const orig = { kcal: d.kcal, prot: d.prot };
   const salvar = () => {
@@ -181,13 +192,21 @@ export function Registro({ dia }: { dia: string }) {
   const parteTxt = (p: (typeof parts)[number]) => p.texto + (p.fonte === "pessoal" ? " (sua base)" : "");
   const porc = PORC && draft.trim() ? PORC.estimarItens(draft, FOODBASE.itens, PESSOAIS) : null;
   const setAj = (k: string, a: Ajuste | undefined) => setAjs((o) => { const n = { ...o }; if (a) n[k] = a; else delete n[k]; return n; });
-  const registrar = () => {
+  const registrarComida = () => {
     const v = draft.trim(); if (!v) return toast("Fale ou escreva o que comeu");
     // com o dicionário carregado, sobe o que a tela mostrou (já com os ajustes); sem ele, a estimativa antiga
     const fin = porc?.itens.length ? porc.itens.map((i, k) => aplicar(i, aj[chaveItem(i, k)])) : null;
     const over = fin ? { kcal: Math.round(fin.reduce((s, i) => s + i.kcal, 0)), prot: Math.round(fin.reduce((s, i) => s + i.prot, 0) * 10) / 10 } : undefined;
     addFood(v, meal ?? guessMeal(v, hourNow()), over, dia); S.ui.foodDraft = ""; setMeal(null); setStatus(""); setAjs({}); commit(); toast("Registrado · o Chat confere");
   };
+  const tipoBebida = sugerirBebida(draft);
+  const registrarBebida = () => abrirBebida({ dia, texto: tipoBebida ? draft : undefined, onComum: tipoBebida ? registrarComida : undefined, onSave: (text, medida) => {
+    if (!medida) return;
+    adicionarBebida(dia, text, medida);
+    if (tipoBebida && S.ui.foodDraft === draft) { S.ui.foodDraft = ""; setAjs({}); setStatus(""); }
+    commit(); toast("Bebida registrada");
+  } });
+  const registrar = tipoBebida ? registrarBebida : registrarComida;
   const typical = (S.profile.diet.typical || "").trim();
   const igualAoTipico = () => {
     if (!typical) return toast("Conte seu dia típico no Perfil para usar este atalho");
@@ -208,6 +227,7 @@ export function Registro({ dia }: { dia: string }) {
     <MealChips value={meal} onPick={setMeal} label="Refeição do registro" />
     <div class="row wrapx" style="margin-top:12px;gap:8px">
       <button type="button" class="btn pri" onClick={registrar}><Icon id="send" />Registrar</button>
+      <button type="button" class="btn" onClick={registrarBebida}>Registrar bebida</button>
       <button type="button" class="btn" onClick={igualAoTipico}>Igual ao típico</button>
       {draft.trim() && <button type="button" class="btn" onClick={() => abrirSalvar(draft.trim(), meal)}>Salvar como refeição</button>}
     </div>
@@ -270,7 +290,7 @@ export function DiaCard({ dia, setDia }: { dia: string; setDia: (d: string) => v
     <hr />
     {rows.length === 0 ? <p class="small sub">Nada registrado {dia === today ? "hoje" : "neste dia"}.</p> : rows.map((f) => <div key={f.id} class="food-row">
       <span class="tx">{f.text}</span>
-      <span class="tiny sub num">{f.meal ? `${MEAL_NM[f.meal]} · ` : ""}~{fmt(f.kcal ?? 0)} kcal · {fmt(f.prot ?? 0)} g · {origem(f)}</span>
+      {f.bebida ? <span class="tiny sub num">{metaBebida(f)}</span> : <span class="tiny sub num">{f.meal ? `${MEAL_NM[f.meal]} · ` : ""}~{fmt(f.kcal ?? 0)} kcal · {fmt(f.prot ?? 0)} g · {origem(f)}</span>}
       <span class="acts">
         <button type="button" class="iconbtn" aria-label={`Editar: ${f.text}`} onClick={() => abrirEdicao(f)}><Icon id="edit" /></button>
         {apagar === f.id

@@ -1,7 +1,7 @@
 // Diário (#27): checkout da noite, resumo dos dias sem abrir, lembrete e exames. SQL só com bind e SEMPRE por user_id.
 // Regras no core (@ciclo/core: diario.ts); aqui só formato (http.ts) e banco. Dado de saúde nunca vai para log.
 import {
-  BEBIDAS, CARDIO_BY_ID, EXAM_MAX_TEXT, MEALS, MOTIVO_FALTA_MAX, RECAP_MES_DIAS, alcoolKcal, bebidaTexto, checkExamSummary, checkoutCardioEntry, estimateFood, estimativaRefeicao,
+  BEBIDAS, CARDIO_BY_ID, EXAM_MAX_TEXT, MEALS, MOTIVO_FALTA_MAX, RECAP_MES_DIAS, kcalBebida, checkExamSummary, checkoutCardioEntry, estimateFood, estimativaRefeicao,
   examExpiresAt, faltasComMotivo, healthMaintenance, healthText, healthWeek, mergeRecap, limparMotivoFalta, mondayOf, motivoAoSalvar, recapDias, reviewWindow, totalDoses, weekDates,
 } from "@ciclo/core";
 import type { CheckoutLite, Doses, Meal } from "@ciclo/core";
@@ -11,6 +11,7 @@ import type { ResultadoPii } from "@ciclo/core/pii";
 const livre = (t: string | null, max: number): ResultadoPii | null => { if (t == null) return null; const r = filtrarPii(t); return { ...r, texto: cortarPii(r.texto, max) }; };
 import type { Env } from "./env.ts";
 import { HttpError, date, id, int, oneOf, str } from "./http.ts";
+import { consultaAlcool, diasAlcool, gravarMedidas, idsAdicao, relatoAlcool } from "./alcool.ts";
 import { parse } from "./db.ts";
 
 const INTENS = ["zona2", "moderado", "intervalado"] as const;
@@ -27,17 +28,17 @@ const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
 // ---------- checkout ----------
-interface CheckoutRow { date: string; trained: number | null; cardio_json: string | null; water_ml: number | null; alcohol_units: number | null; smoke: number | null; smoke_qty: number | null; caffeine_late: number | null; mood: number | null; sleep_ok: number | null; note: string | null; motivo_falta: string | null; source: string; updated_at: number }
+interface CheckoutRow { date: string; trained: number | null; cardio_json: string | null; water_ml: number | null; alcohol_yes: number | null; smoke: number | null; smoke_qty: number | null; caffeine_late: number | null; mood: number | null; sleep_ok: number | null; note: string | null; motivo_falta: string | null; source: string; updated_at: number }
 const b01 = (v: number | null) => (v == null ? null : v === 1);
 export const checkoutOut = (r: CheckoutRow) => ({
-  date: r.date, trained: b01(r.trained), cardio: parse<Record<string, unknown> | null>(r.cardio_json, null), waterMl: r.water_ml, alcohol: r.alcohol_units,
+  date: r.date, trained: b01(r.trained), cardio: parse<Record<string, unknown> | null>(r.cardio_json, null), waterMl: r.water_ml, alcoholReported: b01(r.alcohol_yes), alcohol: b01(r.alcohol_yes),
   smoke: b01(r.smoke), smokeQty: r.smoke_qty, caffeineLate: b01(r.caffeine_late), mood: r.mood, sleptWell: b01(r.sleep_ok), note: r.note, motivoFalta: r.motivo_falta, source: r.source, updatedAt: r.updated_at,
 });
 const lite = (r: CheckoutRow): CheckoutLite => {
   const c = parse<{ minutes?: number; steps?: number } | null>(r.cardio_json, null);
-  return { date: r.date, alcohol: r.alcohol_units, smoke: b01(r.smoke), smokeQty: r.smoke_qty, caffeineLate: b01(r.caffeine_late), waterMl: r.water_ml, cardioMin: c?.minutes ?? null, steps: c?.steps ?? null, mood: r.mood };
+  return { date: r.date, alcohol: b01(r.alcohol_yes), smoke: b01(r.smoke), smokeQty: r.smoke_qty, caffeineLate: b01(r.caffeine_late), waterMl: r.water_ml, cardioMin: c?.minutes ?? null, steps: c?.steps ?? null, mood: r.mood };
 };
-const CO_COLS = "date, trained, cardio_json, water_ml, alcohol_units, smoke, smoke_qty, caffeine_late, mood, sleep_ok, note, motivo_falta, source, updated_at";
+const CO_COLS = "date, trained, cardio_json, water_ml, alcohol_yes, smoke, smoke_qty, caffeine_late, mood, sleep_ok, note, motivo_falta, source, updated_at";
 
 function parseCardio(v: unknown) {
   if (v == null) return null;
@@ -61,17 +62,19 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
   const motivo = motivoAoSalvar(trained == null ? null : trained === 1, str(b.motivoFalta, "motivoFalta", MOTIVO_FALTA_MAX, false));
   // #166 nota é texto livre: dado pessoal sai antes de gravar (a resposta diz quantos e de que tipo, nunca o valor)
   const notaF = livre(str(b.note, "note", 1000, false), 1000);
+  const relato = relatoAlcool(b);
   const vals = [
-    trained, cardio ? JSON.stringify(cardio) : null, int(b.waterMl, "waterMl", 0, 10000, false), int(b.alcohol, "alcohol", 0, 30, false),
+    trained, cardio ? JSON.stringify(cardio) : null, int(b.waterMl, "waterMl", 0, 10000, false), relato.resposta,
     smoke, smoke ? int(b.smokeQty, "smokeQty", 1, 100, false) : null, bool(b.caffeineLate, "caffeineLate"), int(b.mood, "mood", 1, 5, false),
     bool(b.sleptWell, "sleptWell"), notaF ? notaF.texto : null, motivo,
   ];
   const now = Date.now(), entry = checkoutCardioEntry(d, cardio as never);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO checkout (user_id, date, trained, cardio_json, water_ml, alcohol_units, smoke, smoke_qty, caffeine_late, mood, sleep_ok, note, motivo_falta, source, updated_at)
+    env.DB.prepare(`INSERT INTO checkout (user_id, date, trained, cardio_json, water_ml, alcohol_yes, smoke, smoke_qty, caffeine_late, mood, sleep_ok, note, motivo_falta, source, updated_at)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
-      ON CONFLICT(user_id, date) DO UPDATE SET trained=?3, cardio_json=?4, water_ml=?5, alcohol_units=?6, smoke=?7, smoke_qty=?8, caffeine_late=?9, mood=?10, sleep_ok=?11, note=?12, motivo_falta=?13, source=?14, updated_at=?15`)
+      ON CONFLICT(user_id, date) DO UPDATE SET trained=?3, cardio_json=?4, water_ml=?5, alcohol_yes=?6, smoke=?7, smoke_qty=?8, caffeine_late=?9, mood=?10, sleep_ok=?11, note=?12, motivo_falta=?13, source=?14, updated_at=?15`)
       .bind(uid, d, ...vals, source, now),
+    ...gravarMedidas(env, uid, d, relato, now),
     entry
       ? env.DB.prepare(`INSERT INTO cardio_log (user_id, id, date, type, minutes, intensity, distance_km, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)
           ON CONFLICT(user_id, id) DO UPDATE SET type=?4, minutes=?5, intensity=?6`).bind(uid, entry.id, d, entry.type, entry.minutes, entry.intensity, now)
@@ -93,13 +96,15 @@ export async function saveDaysSummary(env: Env, uid: string, input: unknown, sou
     if (nota) notas.push(nota);
     // Formulário do próprio dono ('resumo'): o que ele marcou vale. Relato via Claude: SÓ completa o que falta
     // (COALESCE(coluna, novo)) e nunca troca nota, álcool nem a origem de um registro que já existe.
+    const relato = relatoAlcool(o);
     const upd = source === "claude"
-      ? "trained = COALESCE(trained, ?3), motivo_falta = CASE WHEN COALESCE(trained, ?3) = 1 THEN NULL ELSE motivo_falta END, alcohol_units = COALESCE(alcohol_units, ?4), sleep_ok = COALESCE(sleep_ok, ?5), note = COALESCE(note, ?6)"
-      : "trained = COALESCE(?3, trained), motivo_falta = CASE WHEN COALESCE(?3, trained) = 1 THEN NULL ELSE motivo_falta END, alcohol_units = COALESCE(?4, alcohol_units), sleep_ok = COALESCE(?5, sleep_ok), note = COALESCE(?6, note)";
+      ? "trained = COALESCE(trained, ?3), motivo_falta = CASE WHEN COALESCE(trained, ?3) = 1 THEN NULL ELSE motivo_falta END, alcohol_yes = COALESCE(alcohol_yes, ?4), sleep_ok = COALESCE(sleep_ok, ?5), note = COALESCE(note, ?6)"
+      : "trained = COALESCE(?3, trained), motivo_falta = CASE WHEN COALESCE(?3, trained) = 1 THEN NULL ELSE motivo_falta END, alcohol_yes = COALESCE(?4, alcohol_yes), sleep_ok = COALESCE(?5, sleep_ok), note = COALESCE(?6, note)";
     // #124 treinou (no fim) → o motivo da falta do dia some, como no "Treinei" da Semana
-    const q = [env.DB.prepare(`INSERT INTO checkout (user_id, date, trained, alcohol_units, sleep_ok, note, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+    const q = [env.DB.prepare(`INSERT INTO checkout (user_id, date, trained, alcohol_yes, sleep_ok, note, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
       ON CONFLICT(user_id, date) DO UPDATE SET ${upd}, updated_at = ?8`) // upd é constante do código, não do usuário
-      .bind(uid, d, trained, int(o.alcohol, `dias[${i}].alcohol`, 0, 30, false), bool(o.sleptWell, `dias[${i}].sleptWell`), nota ? nota.texto : null, source, now)];
+      .bind(uid, d, trained, relato.resposta, bool(o.sleptWell, `dias[${i}].sleptWell`), nota ? nota.texto : null, source, now)];
+    q.push(...gravarMedidas(env, uid, d, relato, now, source === "claude" ? "completar" : "substituir"));
     // "foi treinar?" também vira presença, sem sobrescrever o que o app já marcou (ex.: iniciou = foi)
     if (trained != null) q.push(env.DB.prepare("INSERT INTO attendance (user_id, date, status, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(user_id, date) DO NOTHING")
       .bind(uid, d, trained ? "fui" : "nao_fui", source, now));
@@ -126,7 +131,7 @@ function parseDoses(v: unknown, field: string): Doses | null {
 
 /**
  * Recap do período: completa cada dia sem apagar o que existe (regra da #27: o que o dono marcou vale; vazio não apaga),
- * bebida vira registro "bebida-…" na Comida do dia (regravar substitui, não duplica), refeição que faltou entra só se
+ * bebidasAdicionar preserva cada registro anterior e deduplica o UUID por conta/dia. A lista bebidas substitui as do diário. Refeição que faltou entra só se
  * aquela refeição ainda não tem registro ("não lembro" = estimativa), o texto livre fica na nota do último dia e o
  * recap pendente sai da faixa. Só confirmar = mandar só o período.
  */
@@ -139,34 +144,37 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
   if (!Array.isArray(refs) || refs.length > RECAP_REFEICOES_MAX) throw new HttpError(400, `refeicoes: até ${RECAP_REFEICOES_MAX}`);
   const textoF = livre((str(b.texto, "texto", 1000, false) ?? "").trim() || null, 1000), texto = textoF?.texto || null; // #166
   const now = Date.now(), seen = new Set<string>(), st: D1PreparedStatement[] = [];
-  const kcalDia: Record<string, number> = {};
-  dias.forEach((x, i) => {
+  const kcalDia: Record<string, number | null> = {};
+  for (const [i, x] of dias.entries()) {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const d = date(o.date, `dias[${i}].date`);
     if (!inP.has(d)) throw new HttpError(400, `dias[${i}].date fora do período`);
     if (seen.has(d)) throw new HttpError(400, `dias[${i}].date repetida`); seen.add(d);
     const trained = bool(o.trained, `dias[${i}].trained`), smoke = bool(o.smoke, `dias[${i}].smoke`);
     const doses = parseDoses(o.alcool, `dias[${i}].alcool`);
+    const adicionar = o.bebidasAdicionar !== undefined;
+    if (adicionar && (doses || o.bebidas !== undefined || !Array.isArray(o.bebidasAdicionar))) {
+      throw new HttpError(400, "bebidasAdicionar deve ser uma lista separada da substituição de bebidas");
+    }
+    const relato = relatoAlcool(doses ? { alcohol: totalDoses(doses) } : adicionar ? { ...o, bebidas: o.bebidasAdicionar } : o);
+    const ids = adicionar ? await idsAdicao(uid, d, o.bebidasAdicionar as unknown[]) : undefined;
     const cardio = o.cardio == null ? null : parseCardio(o.cardio);
     const entry = checkoutCardioEntry(d, cardio as never);
-    st.push(env.DB.prepare(`INSERT INTO checkout (user_id, date, trained, cardio_json, alcohol_units, smoke, smoke_qty, sleep_ok, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'resumo', ?9)
-      ON CONFLICT(user_id, date) DO UPDATE SET trained = COALESCE(?3, trained), motivo_falta = CASE WHEN COALESCE(?3, trained) = 1 THEN NULL ELSE motivo_falta END, cardio_json = COALESCE(?4, cardio_json), alcohol_units = COALESCE(?5, alcohol_units),
+    st.push(env.DB.prepare(`INSERT INTO checkout (user_id, date, trained, cardio_json, alcohol_yes, smoke, smoke_qty, sleep_ok, source, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'resumo', ?9)
+      ON CONFLICT(user_id, date) DO UPDATE SET trained = COALESCE(?3, trained), motivo_falta = CASE WHEN COALESCE(?3, trained) = 1 THEN NULL ELSE motivo_falta END, cardio_json = COALESCE(?4, cardio_json), alcohol_yes = COALESCE(?5, alcohol_yes),
         smoke = COALESCE(?6, smoke), smoke_qty = CASE WHEN ?6 IS NULL THEN smoke_qty ELSE ?7 END, sleep_ok = COALESCE(?8, sleep_ok), updated_at = ?9`)
-      .bind(uid, d, trained, cardio ? JSON.stringify(cardio) : null, doses ? totalDoses(doses) : null, smoke,
+      .bind(uid, d, trained, cardio ? JSON.stringify(cardio) : null, relato.resposta, smoke,
         smoke ? int(o.smokeQty, `dias[${i}].smokeQty`, 1, 100, false) : null, bool(o.sleptWell, `dias[${i}].sleptWell`), now));
     if (entry) st.push(env.DB.prepare(`INSERT INTO cardio_log (user_id, id, date, type, minutes, intensity, distance_km, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)
       ON CONFLICT(user_id, id) DO UPDATE SET type=?4, minutes=?5, intensity=?6`).bind(uid, entry.id, d, entry.type, entry.minutes, entry.intensity, now));
     if (trained != null) st.push(env.DB.prepare("INSERT INTO attendance (user_id, date, status, source, updated_at) VALUES (?1, ?2, ?3, 'resumo', ?4) ON CONFLICT(user_id, date) DO NOTHING")
       .bind(uid, d, trained ? "fui" : "nao_fui", now));
-    if (doses) {
-      // a bebida do dia é UM registro na Comida ("bebida-…"): regravar troca, nunca soma de novo
-      const kcal = alcoolKcal(doses);
-      st.push(env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND date = ?2 AND id LIKE 'bebida-%'").bind(uid, d));
-      if (kcal > 0) st.push(env.DB.prepare(`INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, source, created_at)
-        VALUES (?1, ?2, ?3, ?4, NULL, ?5, 0, ?5, 0, 'local', ?6)`).bind(uid, `bebida-${id()}`, d, bebidaTexto(doses), kcal, now));
-      kcalDia[d] = kcal;
+    st.push(...gravarMedidas(env, uid, d, relato, now, adicionar ? "adicionar" : "substituir", ids));
+    if (relato.medidas) {
+      const conhecidas = relato.medidas.flatMap(m => m.teor == null ? [] : [kcalBebida(m.ml, m.teor)]);
+      kcalDia[d] = conhecidas.length ? conhecidas.reduce((s, k) => s + k, 0) : null;
     }
-  });
+  }
   if (refs.length) {
     const { results: hist } = await env.DB.prepare("SELECT meal, kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND meal IS NOT NULL AND kcal IS NOT NULL")
       .bind(uid, addDays(to, -28), to).all<{ meal: Meal; kcal: number }>();
@@ -238,16 +246,19 @@ export async function setReminder(env: Env, uid: string, b: Record<string, unkno
 export async function getDiary(env: Env, uid: string, from: string, to: string) {
   if (from > to || days(from, to) > 62) throw new HttpError(400, "intervalo de até 62 dias");
   await purgeExpiredExams(env, Date.now(), uid);
-  const [ci, co, rem, ex] = await env.DB.batch([
+  const [ci, co, rem, ex, al] = await env.DB.batch([
     env.DB.prepare("SELECT date, sleep_h, energy, soreness, stress, food, weight_kg, note FROM checkin WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date").bind(uid, from, to),
     env.DB.prepare(`SELECT ${CO_COLS} FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date`).bind(uid, from, to),
     env.DB.prepare("SELECT last_open, snoozed_on, absence_days, absence_from, absence_to FROM reminder_state WHERE user_id = ?1").bind(uid),
     env.DB.prepare("SELECT id, label, created_at, expires_at, analyzed_at, status, summary_json, raw_text IS NOT NULL AS has_text FROM health_exam WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 30").bind(uid),
+    consultaAlcool(env, uid, from, to),
   ]);
+  const alcool = diasAlcool(al);
+  const porDia = new Map(alcool.map(d => [d.date, d.alcohol]));
   return {
-    checkins: (ci.results as { date: string; sleep_h: number; energy: number; soreness: number; stress: number; food: number; weight_kg: number | null; note: string | null }[])
+    alcool, checkins: (ci.results as { date: string; sleep_h: number; energy: number; soreness: number; stress: number; food: number; weight_kg: number | null; note: string | null }[])
       .map((c) => ({ date: c.date, sleepH: c.sleep_h, energy: c.energy, soreness: c.soreness, stress: c.stress, food: c.food, weightKg: c.weight_kg, note: c.note })),
-    checkouts: (co.results as CheckoutRow[]).map(checkoutOut),
+    checkouts: (co.results as CheckoutRow[]).map(r => ({ ...checkoutOut(r), alcohol: porDia.get(r.date) ?? null })),
     reminder: reminderOut((rem.results[0] as ReminderRow | undefined) ?? null),
     exams: (ex.results as { id: string; label: string; created_at: number; expires_at: number; analyzed_at: number | null; status: string; summary_json: string | null; has_text: number }[])
       .map((e) => ({ id: e.id, label: e.label, createdAt: e.created_at, expiresAt: e.expires_at, analyzedAt: e.analyzed_at, status: e.status, summary: parse(e.summary_json, null), hasText: !!e.has_text })),
@@ -257,12 +268,13 @@ export async function getDiary(env: Env, uid: string, from: string, to: string) 
 /** Saúde da semana (core) para o resumo de contexto do Claude (ciclo_estado / ciclo_diario) e a revisão. */
 export async function healthOfWeek(env: Env, uid: string, anyDate: string) {
   const dates = weekDates(mondayOf(anyDate));
-  const [ci, co, ca] = await env.DB.batch([
+  const [ci, co, ca, al] = await env.DB.batch([
     env.DB.prepare("SELECT date, sleep_h FROM checkin WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3").bind(uid, dates[0], dates[6]),
     env.DB.prepare(`SELECT ${CO_COLS} FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3`).bind(uid, dates[0], dates[6]),
     env.DB.prepare("SELECT COALESCE(SUM(minutes), 0) AS m FROM cardio_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3").bind(uid, dates[0], dates[6]),
+    consultaAlcool(env, uid, dates[0], dates[6]),
   ]);
-  const hw = healthWeek(dates, (ci.results as { date: string; sleep_h: number }[]).map((c) => ({ date: c.date, sleepH: c.sleep_h })), (co.results as CheckoutRow[]).map(lite), (ca.results[0] as { m: number }).m);
+  const hw = healthWeek(dates, (ci.results as { date: string; sleep_h: number }[]).map((c) => ({ date: c.date, sleepH: c.sleep_h })), (co.results as CheckoutRow[]).map(lite), (ca.results[0] as { m: number }).m, diasAlcool(al));
   const m = healthMaintenance(hw);
   return { semana: dates[0], medias: hw, manutencao: m, texto: healthText(hw, m) };
 }
@@ -288,8 +300,13 @@ export function sincronizarCheckinDaPresenca(env: Env, uid: string, d: string, s
 }
 
 export async function checkoutsBetween(env: Env, uid: string, from: string, to: string) {
-  const { results } = await env.DB.prepare(`SELECT ${CO_COLS} FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date`).bind(uid, from, to).all<CheckoutRow>();
-  return results.map(checkoutOut);
+  const [co, al] = await env.DB.batch([
+    env.DB.prepare(`SELECT ${CO_COLS} FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date`).bind(uid, from, to),
+    consultaAlcool(env, uid, from, to),
+  ]);
+  const alcool = diasAlcool(al);
+  const porDia = new Map(alcool.map(d => [d.date, d.alcohol]));
+  return { alcool, checkouts: (co.results as CheckoutRow[]).map(r => ({ ...checkoutOut(r), alcohol: porDia.get(r.date) ?? null })) };
 }
 
 // ---------- exames ----------

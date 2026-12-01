@@ -3,26 +3,26 @@
 // comida que faltou (só se faltou) e treinos + "algo mais?". Mês → médias. O texto livre vai ao Claude como dado.
 import { useEffect, useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
-import { loadFood } from "../../lib/store/regras.ts";
+import { alcoolNoDia, diasAlcool, loadFood, somarBebidas } from "../../lib/store/regras.ts";
 import { Card, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
-import { fmt, longDate } from "../../lib/util.ts";
+import { fmt, longDate, uid } from "../../lib/util.ts";
 import { go } from "../../lib/roteador/index.ts";
 import { D, checkinOf, dismissAbsence, recapPendente, saveRecap, snooze } from "../../lib/diario/estado.ts";
+import { abrirBebida, detalheBebida } from "../comida/bebida.tsx";
 import type { RecapBody, RecapDia } from "../../lib/diario/estado.ts";
 
 const SIMNAO: [boolean, string][] = [[true, "sim"], [false, "não"]];
 const TITULO: Record<C.RecapKind, string> = { fds: "Como foi o fim de semana?", semana: "Como foi a semana?", mes: "Resumo do mês" };
-const BEB: [C.Bebida, string][] = [["cerveja", "Cerveja (lata)"], ["vinho", "Vinho (taça)"], ["destilado", "Destilado (dose)"]];
 const curto = (iso: string) => new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z")).replace(".", "");
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 function dadosDo(p: C.RecapPeriodo) {
   const dias = C.recapDias(p);
   const checkins = dias.flatMap((d) => { const c = checkinOf(d); return c ? [{ date: d, sleepH: c.sleepH }] : []; });
-  const checkouts = dias.flatMap((d) => { const c = D.checkouts[d]; return c ? [{ date: d, alcohol: c.alcohol, trained: c.trained, cardioMin: c.cardio?.minutes ?? null, cardioType: c.cardio?.type ? C.CARDIO_BY_ID[c.cardio.type]?.nm ?? null : null }] : []; });
+  const checkouts = dias.flatMap((d) => { const c = D.checkouts[d]; const a = alcoolNoDia(d); return c ? [{ date: d, alcohol: a ? a.alcohol : c.alcohol, trained: c.trained, cardioMin: c.cardio?.minutes ?? null, cardioType: c.cardio?.type ? C.CARDIO_BY_ID[c.cardio.type]?.nm ?? null : null }] : []; });
   const faltando = C.refeicoesFaltando(p, (S.food as { date: string; meal: C.Meal | null }[]));
-  return { dias, checkins, checkouts, faltando };
+  return { dias, checkins, checkouts, faltando, alcool: diasAlcool() };
 }
 
 function Cabeca({ p }: { p: C.RecapPeriodo }) {
@@ -53,7 +53,7 @@ function Confirmar({ p }: { p: C.RecapPeriodo }) {
     <h2>Confirma?</h2>
     <ul class="rc-linhas">{linhas.map((l) => <li key={l.date}>
       <button type="button" class="rc-linha" onClick={() => ajustar(l.date)} aria-label={`Ajustar ${l.label}: ${l.texto}`}>
-        <span><b>{l.label}:</b> {l.texto}</span><span class="tiny sub rc-ajustar"><Icon id="edit" />Ajustar</span></button>
+        <span><b>{l.label}:</b> {l.texto}{alcoolNoDia(l.date)?.estimado && <span class="sub"> · quantidade estimada</span>}</span><span class="tiny sub rc-ajustar"><Icon id="edit" />Ajustar</span></button>
       {l.lacunas.length > 0 && <p class="rc-lacuna small"><Icon id="warn" />{l.lacunas.join(", ")}</p>}</li>)}</ul>
     {x.faltando.length > 0 && <p class="small sub" style="margin-top:8px">Repasse o que comeu no {p.kind === "fds" ? "fds" : "período"} para o painel ficar correto: <a href="#comida">Comida</a>.</p>}
     <div style="margin-top:12px"><Texto id="rcConf" label="Algo mais? (opcional)" value={txt} onChange={setTxt} /></div>
@@ -64,9 +64,9 @@ function Confirmar({ p }: { p: C.RecapPeriodo }) {
 /** Mês: curto, só médias + texto livre. */
 function Mes({ p }: { p: C.RecapPeriodo }) {
   const x = dadosDo(p), [txt, setTxt] = useState("");
-  const m = C.recapMes(p, { checkins: x.checkins, checkouts: x.checkouts, treinos: x.checkouts.filter((c) => c.trained).length });
+  const m = C.recapMes(p, { checkins: x.checkins, checkouts: x.checkouts, alcool: x.alcool, treinos: x.checkouts.filter((c) => c.trained).length });
   const st: [string, string][] = [
-    ["Sono médio", m.sonoMedio == null ? "—" : `${fmt(m.sonoMedio, 1)} h`], ["Álcool", `${fmt(m.dosesSemana, 1)} doses/sem`],
+    ["Sono médio", m.sonoMedio == null ? "—" : `${fmt(m.sonoMedio, 1)} h`], ["Álcool", `${fmt(m.alcoolDiasSemana, 1)} dias/sem`],
     ["Treinos", `${fmt(m.treinosSemana, 1)}/sem`], ["Dias com registro", `${m.diasRegistrados} de ${m.dias}`],
   ];
   return <Card cls="hl">
@@ -86,7 +86,7 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
   const [dias, setDias] = useState<Record<string, RecapDia>>({});
   const [refs, setRefs] = useState<Record<string, Ref>>({});
   const [txt, setTxt] = useState("");
-  const up = (d: string, v: Partial<RecapDia>) => setDias({ ...dias, [d]: { ...(dias[d] ?? { date: d }), ...v } });
+  const up = (d: string, v: Partial<RecapDia>) => setDias(atuais => ({ ...atuais, [d]: { ...(atuais[d] ?? { date: d }), ...v } }));
   const passo = passos[i], ultimo = i === passos.length - 1;
   const fim = () => concluir({
     from: p.from, to: p.to, texto: txt,
@@ -106,13 +106,20 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
       </>}
     {passo === "alcool" && <>
       <h2 style="margin-top:2px">Álcool e fumo</h2>
-      <p class="small sub" style="margin-top:6px">Doses viram kcal na Comida do dia, marcadas como bebida.</p>
       <div class="rc-dias">{x.dias.map((d) => {
-        const dz = dias[d]?.alcool ?? {}, k = C.alcoolKcal(dz), had = D.checkouts[d]?.alcohol;
-        return <div class="rs-dia" key={d}><h3>{label(d)} {k > 0 && <span class="badge num">+{fmt(k)} kcal</span>}</h3>
-          {had != null && !dias[d]?.alcool && <p class="tiny sub">No checkout: {had} dose{had === 1 ? "" : "s"}. Toque para dizer o tipo.</p>}
-          {BEB.map(([b, nm]) => <div class="ckrow" key={b}><span class="small">{nm}</span>
-            <Stepper value={dz[b] ?? 0} step={1} onStep={(s) => up(d, { alcool: { ...dz, [b]: clamp((dz[b] ?? 0) + s, 0, 30) } })} /></div>)}
+        const salvo = alcoolNoDia(d), medidas = dias[d]?.bebidasAdicionar;
+        const bebeu = dias[d]?.alcohol ?? (salvo ? salvo.alcohol : D.checkouts[d]?.alcohol ?? null);
+        const total = somarBebidas(d, (medidas ?? []).map(m => ({ date: d, ml: m.ml, kcal: C.kcalBebida(m.ml, m.teor) })));
+        const detalhe = total && detalheBebida(total);
+        return <div class="rs-dia" key={d}><h3>{label(d)}</h3>
+          <div class="ckrow"><span class="small">Álcool</span>
+            <Seg opts={SIMNAO} value={bebeu} label={`Bebeu álcool em ${label(d)}?`} onPick={v => up(d, { alcohol: v, ...(!v ? { bebidasAdicionar: undefined } : {}) })} /></div>
+          {bebeu === true && <div class="row wrapx" style="gap:var(--sp-2)">
+            <button type="button" class="btn ghost" disabled={(medidas?.length ?? 0) >= 30} onClick={() => abrirBebida({ dia: d, apenasSugestao: true, onSave: (_text, m) => {
+              if (m) up(d, { alcohol: true, bebidasAdicionar: [...(medidas ?? []), { ...m, id: uid() }] });
+            } })}>{medidas?.length ? "Adicionar outra bebida" : "Registrar quantidade (opcional)"}</button>
+            {detalhe && <span class="small sub num">{detalhe}</span>}
+          </div>}
           <div class="ckrow"><span class="small">Fumo / vape</span><Seg opts={SIMNAO} value={dias[d]?.smoke ?? D.checkouts[d]?.smoke ?? null} label={`Fumo em ${label(d)}`} onPick={(v) => up(d, { smoke: v, smokeQty: v ? 1 : null })} /></div>
         </div>;
       })}</div></>}

@@ -94,7 +94,7 @@ export function addPain(p: { region: string; intensity: number; kind?: string; c
 // ---------- comida (#28) ----------
 // A estimativa local é a do core (a mesma do servidor); o Claude confere com a TACO depois (fonte "claude").
 export const estimateFood = C.estimateFood;
-export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number }
+export interface FoodRow { id: string; date: string; text: string; kcal: number | null; prot: number | null; meal: C.Meal | null; source: "local" | "claude"; confidence: string | null; /** #81 entrou pela IA conectada */ via?: "mcp" | null; createdAt?: number; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean }
 export interface Template { id: string; name: string; meal: C.Meal | null; text: string; kcal: number | null; prot: number | null }
 export interface DietHist { date: string; before: number; after: number; adjust: number; tdee: number | null; trendKgWeek: number | null; code: string; reason: string }
 /** Estado da tela Comida que não é do perfil: refeições salvas, histórico das metas e pesos (tendência). */
@@ -105,7 +105,55 @@ export const NAOCOMI = { list: [] as { date: string; meal: C.Meal }[] };
 
 export const foodRows = (): FoodRow[] => S.food as FoodRow[];
 export const foodTotals = (d: string) => foodRows().filter((f) => f.date === d).reduce((a, f) => ({ kcal: a.kcal + (f.kcal ?? 0), prot: a.prot + (f.prot ?? 0) }), { kcal: 0, prot: 0 });
-export const entries = (): C.FoodEntry[] => foodRows().map((f) => ({ id: f.id, date: f.date, meal: f.meal, kcal: f.kcal, prot: f.prot, text: f.text }));
+export const entries = (): C.FoodEntry[] => foodRows();
+
+const alcool = new Map<string, C.AlcoolDia>();
+const respostasAlcool = new Map<string, boolean | null>();
+const diasComComida = new Set<string>();
+export const alcoolNoDia = (date: string) => alcool.get(date);
+export const diasAlcool = () => [...alcool.values()];
+export function somarBebidas(date: string, novas: readonly C.RegistroBebida[]) {
+  const dia = alcoolNoDia(date);
+  if (!novas.length) return dia;
+  return C.alcoolPorDia([], dia ? [dia, ...novas] : novas)[0];
+}
+export function acrescentarBebidas(date: string, novas: readonly FoodRow[]) {
+  const ids = new Set(foodRows().map(f => f.id));
+  const registros = novas.filter(f => !ids.has(f.id));
+  if (!registros.length) return;
+  const dia = somarBebidas(date, registros.map(f => ({ ...f, ml: f.ml ?? null })));
+  S.food.push(...registros);
+  if (dia) alcool.set(date, dia);
+}
+export function receberAlcool(dias: C.AlcoolDia[], from: string, to: string) {
+  for (const d of alcool.keys()) if (d >= from && d <= to) alcool.delete(d);
+  for (const d of dias) alcool.set(d.date, d);
+}
+export function recalcularAlcool(date: string) {
+  const bebidas = foodRows().filter(f => f.date === date && f.bebida).map(f => ({ ...f, ml: f.ml ?? null }));
+  const informada = respostasAlcool.get(date);
+  const resposta = informada === undefined ? (alcool.get(date)?.alcohol === false ? false : null) : informada;
+  const [dia] = C.alcoolPorDia([{ date, alcohol: resposta }], bebidas);
+  alcool.set(date, dia);
+}
+export function responderAlcool(date: string, resposta: boolean | null) {
+  const anterior = respostasAlcool.get(date) ?? null;
+  respostasAlcool.set(date, resposta);
+  if (diasComComida.has(date) || !SERVER) return recalcularAlcool(date);
+  const dia = alcool.get(date);
+  const temBebida = !!dia && (dia.ml != null || dia.kcal != null || (dia.alcohol === true && anterior !== true));
+  alcool.set(date, { date, ml: null, kcal: null, estimado: false, ...dia, alcohol: temBebida ? true : resposta });
+}
+export function hidratarRespostaAlcool(date: string, resposta: boolean | null) {
+  respostasAlcool.set(date, resposta);
+}
+export interface FoodResponse { entries: FoodRow[]; naoComi?: { date: string; meal: C.Meal }[]; alcool?: C.AlcoolDia[] }
+export function receberComida(r: FoodResponse, from: string, to: string) {
+  S.food = foodRows().filter(f => f.date < from || f.date > to).concat(r.entries);
+  NAOCOMI.list = [...NAOCOMI.list.filter(n => n.date < from || n.date > to), ...(r.naoComi ?? [])];
+  for (let d = from; d <= to; d = addDays(d, 1)) diasComComida.add(d);
+  if (r.alcool) receberAlcool(r.alcool, from, to);
+}
 
 // ---------- base de alimentos pessoal (#43) ----------
 export type ItemBase = C.Alimento & { usos: number };
@@ -145,15 +193,14 @@ export function faltaDoDia(d: string) {
 }
 export const hourNow = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
 
-const fromServer = (e: any): FoodRow => ({ id: e.id, date: e.date, text: e.text, kcal: e.kcal, prot: e.prot, meal: e.meal, source: e.source, confidence: e.confidence, via: e.via ?? null, createdAt: e.createdAt });
 export async function loadFood() {
   if (!SERVER) return seedDemoComida();
   try {
     await flush();
-    const [r, b] = await Promise.all([api<{ entries: any[]; naoComi?: { date: string; meal: C.Meal }[] }>("GET", `/api/food?from=${addDays(today, -13)}&to=${today}`), api<{ itens: any[] }>("GET", "/api/food-items")]);
-    S.food = r.entries.map(fromServer);
-    const de = addDays(today, -13); // os dias antigos abertos no seletor ficam
-    NAOCOMI.list = [...NAOCOMI.list.filter((n) => n.date < de), ...(r.naoComi ?? [])]; FOODBASE.itens = b.itens.flatMap((i) => { const x = fromItem(i); return x ? [x] : []; }); commit();
+    const from = addDays(today, -13);
+    const [r, b] = await Promise.all([api<FoodResponse>("GET", `/api/food?from=${from}&to=${today}`), api<{ itens: any[] }>("GET", "/api/food-items")]);
+    receberComida(r, from, today);
+    FOODBASE.itens = b.itens.flatMap((i) => { const x = fromItem(i); return x ? [x] : []; }); commit();
   } catch { /* offline: fica o que há */ }
 }
 let adaptTried = false;
@@ -182,6 +229,34 @@ export function addFood(text: string, meal?: C.Meal | null, over?: { kcal: numbe
   send<{ id: string }>("POST", "/api/food", { date, text, meal, ...(over ? { kcal: over.kcal, protein: over.prot } : {}) }).then((r) => { if (r?.id) row.id = r.id; commit(); }).catch(() => {});
   return row;
 }
+/** Quantidades de bebida entram na Comida sem preencher uma refeição. */
+export function adicionarBebida(date: string, text: string, medida: C.MedidaBebida) {
+  const row: FoodRow = { id: uid(), date, text, ...medida, bebida: true, prot: 0,
+    kcal: C.kcalBebida(medida.ml, medida.teor), meal: null, source: "local", confidence: null };
+  const dia = alcoolNoDia(date);
+  acrescentarBebidas(date, [row]);
+  const proximo = alcoolNoDia(date);
+  send<Partial<FoodRow>>("POST", "/api/food", { date, text, bebida: true, ...medida }).then(r => {
+    if (r?.id) { Object.assign(row, r); commit(); }
+  }).catch(() => {
+    S.food = foodRows().filter(f => f !== row);
+    if (diasComComida.has(date)) recalcularAlcool(date);
+    else if (alcoolNoDia(date) === proximo) {
+      if (dia) alcool.set(date, dia); else alcool.delete(date);
+    }
+    commit();
+  });
+}
+export function editarBebida(row: FoodRow, text: string, medida?: C.MedidaBebida) {
+  const antes = { ...row };
+  Object.assign(row, { text, bebidaDiario: false, source: "local", confidence: null, ...(medida ? { ...medida, estimado: false,
+    kcal: C.kcalBebida(medida.ml, medida.teor) } : {}) });
+  recalcularAlcool(row.date);
+  send<Partial<FoodRow>>("PUT", `/api/food/${encodeURIComponent(row.id)}`, { text, bebida: true, ...medida }).then(r => {
+    if (r) { Object.assign(row, r); recalcularAlcool(row.date); commit(); }
+  }).catch(() => { Object.assign(row, antes); recalcularAlcool(row.date); commit(); });
+}
+
 export function editFood(id: string, patch: { text?: string; meal?: C.Meal | null; kcal?: number | null; prot?: number | null }) {
   const row = foodRows().find((f) => f.id === id); if (!row) return;
   const body: Record<string, unknown> = {};
@@ -197,8 +272,12 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
   if (Object.keys(body).length) send("PUT", `/api/food/${encodeURIComponent(id)}`, body).catch(() => {});
 }
 export function deleteFood(id: string) {
+  const row = foodRows().find(f => f.id === id);
   S.food = foodRows().filter((f) => f.id !== id);
-  send("DELETE", `/api/food/${encodeURIComponent(id)}`).catch(() => {});
+  if (row?.bebida) recalcularAlcool(row.date);
+  send("DELETE", `/api/food/${encodeURIComponent(id)}`).catch(() => {
+    if (row?.bebida) { S.food.push(row); recalcularAlcool(row.date); commit(); }
+  });
 }
 export function saveTemplate(name: string, text: string, meal: C.Meal | null) {
   const e = C.estimateFood(text), t: Template = { id: uid(), name, meal, text, kcal: e.kcal || null, prot: e.prot || null };
@@ -221,7 +300,16 @@ function seedDemoComida() {
   if (!FOODBASE.itens.length) { // base pessoal fictícia: o que o "dono da demo" mais come
     FOODBASE.itens = ([["ovo", 18], ["pao", 14], ["whey", 12], ["frango", 11], ["arroz", 10], ["feijao", 9], ["carne", 6], ["banana", 4]] as const).map(([k, usos]) => ({ ...C.ALIMENTO_BY_KEY[k], usos }));
   }
-  if (S.food.length) return;
+  if (S.food.length) {
+    // Demonstrações abertas antes da migração ainda têm os registros históricos no navegador.
+    for (const f of foodRows()) {
+      if (!f.bebida && f.id.startsWith("bebida-")) {
+        Object.assign(f, { bebida: true, ml: null, teor: null, estimado: true });
+      }
+    }
+    for (const d of new Set(foodRows().filter(f => f.bebida).map(f => f.date))) recalcularAlcool(d);
+    return;
+  }
   const rows: FoodRow[] = [];
   for (let i = 0; i < 21; i++) {
     const date = addDays(today, -20 + i), skip = i % 9 === 4 && i < 20; // alguns dias sem registro: tudo bem faltar
@@ -231,9 +319,13 @@ function seedDemoComida() {
       rows.push({ id: `demo-${i}-${rows.length}`, date, text, kcal: Math.round(kcal * 1.45) + (i % 4) * 25, prot, meal: m === "café" ? "cafe" : m === "almoço" ? "almoco" : m === "lanche" ? "lanche" : m === "jantar" ? "jantar" : null, source: i % 2 ? "claude" : "local", confidence: i % 2 ? "media" : null });
     }
   }
-  // bebida do Diário (#42): vira registro "bebida-…" na Comida; o painel mostra à parte
-  for (const [i, text, kcal] of [[15, "2 latas de cerveja", 300], [19, "1 taça de vinho", 125]] as const) rows.push({ id: `bebida-demo-${i}`, date: addDays(today, -20 + i), text, kcal, prot: 0, meal: null, source: "local", confidence: null });
+  // Uma quantidade medida e um registro histórico estimado (ambos fictícios).
+  for (const [i, text, ml, teor, estimado] of [[15, "Cerveja", 700, 5, false], [19, "Vinho", 150, 12, true]] as const) {
+    rows.push({ id: `bebida-demo-${i}`, date: addDays(today, -20 + i), text, kcal: C.kcalBebida(ml, teor), prot: 0,
+      meal: null, source: "local", confidence: null, bebida: true, ml, teor, estimado });
+  }
   S.food = rows;
+  for (const row of rows) if (row.bebida) recalcularAlcool(row.date);
   // #115 demonstração: um café marcado "não comi" (conta 0) e um dia sem café (completado pela média)
   NAOCOMI.list = [{ date: addDays(today, -3), meal: "cafe" }];
   S.food = S.food.filter((f) => !(f.date === addDays(today, -1) && f.meal === "cafe") && !(f.date === addDays(today, -3) && f.meal === "cafe"));

@@ -1,6 +1,6 @@
 // Comida 2.0 (#28): registros (editar/apagar), refeições salvas, calorias adaptativas e transcrição de voz.
 // Todo SQL com bind e filtrado por user_id; entrada validada com http.ts. Nada de texto do usuário em log.
-import { ALIMENTO_BY_KEY, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, adaptiveTarget, estimarComBase, estimateFood } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, kcalBebida, adaptiveTarget, estimarComBase, estimateFood } from "@ciclo/core";
 import type { Alimento, Meal, Pace, ParteReconhecida, Unidade } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, json, num, oneOf, readJson, str } from "./http.ts";
@@ -8,6 +8,8 @@ import { getProfile, saveProfile } from "./db.ts";
 import { MEDIDAS_IDS, PRATO_BY_KEY } from "@ciclo/core/porcoes";
 import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia.ts";
 import { desmarcarNaoComi, marcarNaoComi, naoComiDe, naoComiIn, regrasMedias, salvarRegrasMedias } from "./comida-medias.ts";
+
+import { consultaAlcool, diasAlcool, medidaIn } from "./alcool.ts";
 
 export type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 export const MAX_AUDIO = 4 * 1024 * 1024;
@@ -20,10 +22,17 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 const diffDays = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const mealOrNull = (v: unknown): Meal | null => (v == null || v === "" ? null : oneOf(v, "meal", MEALS));
 
-interface FoodRow { id: string; date: string; raw_text: string; meal: Meal | null; kcal: number | null; protein: number | null; kcal_est: number | null; protein_est: number | null; manual: 0 | 1; source: "local" | "claude"; confidence: string | null; created_at: number; via?: "mcp" | null }
+function marcaBebida(b: Record<string, unknown>, atual: boolean): boolean {
+  if (b.bebida !== undefined && typeof b.bebida !== "boolean") throw new HttpError(400, "bebida deve ser booleano");
+  const marca = b.bebida ?? atual;
+  if (!marca && (b.ml != null || b.teor != null)) throw new HttpError(400, "ml e teor requerem bebida");
+  return marca;
+}
+
+interface FoodRow { bebida_diario: number; bebida: number; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: number; id: string; date: string; raw_text: string; meal: Meal | null; kcal: number | null; protein: number | null; kcal_est: number | null; protein_est: number | null; manual: 0 | 1; source: "local" | "claude"; confidence: string | null; created_at: number; via?: "mcp" | null }
 // #81 via = "mcp": entrou pela IA conectada (selo "via Chat, 12:40 · ≈ estimativa" no app)
-export const foodOut = (r: FoodRow) => ({ id: r.id, date: r.date, text: r.raw_text, meal: r.meal, kcal: r.kcal, prot: r.protein, kcalEst: r.kcal_est, protEst: r.protein_est, manual: !!r.manual, source: r.source, confidence: r.confidence, createdAt: r.created_at, via: r.via ?? null });
-export const FOOD_COLS = "id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, via";
+export const foodOut = (r: FoodRow) => ({ id: r.id, date: r.date, text: r.raw_text, meal: r.meal, kcal: r.kcal, prot: r.protein, kcalEst: r.kcal_est, protEst: r.protein_est, manual: !!r.manual, source: r.source, confidence: r.confidence, createdAt: r.created_at, via: r.via ?? null, bebida: !!r.bebida, bebidaDiario: !!r.bebida_diario, ml: r.bebida_ml, teor: r.bebida_teor, estimado: !!r.bebida_estimada });
+export const FOOD_COLS = "id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, via, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario";
 
 // ---- base de alimentos pessoal (#43) ----
 interface ItemRow { key: string; name: string; kcal: number; protein: number; carb: number; fat: number; units: string; source: Alimento["fonte"]; uses: number }
@@ -96,9 +105,11 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const q = new URL(req.url).searchParams;
     const from = date(q.get("from"), "from"), to = date(q.get("to"), "to");
     if (to < from || diffDays(from, to) > WINDOW_DAYS) throw new HttpError(400, `período inválido (máx. ${WINDOW_DAYS} dias)`);
-    const { results } = await env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date, created_at LIMIT 600`)
-      .bind(u.id, from, to).all<FoodRow>();
-    return json({ entries: results.map(foodOut), naoComi: await naoComiDe(env, u.id, from, to) }); // #115
+    const [comida, al] = await env.DB.batch([
+      env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date, created_at LIMIT 600`).bind(u.id, from, to),
+      consultaAlcool(env, u.id, from, to),
+    ]);
+    return json({ entries: (comida.results as FoodRow[]).map(foodOut), alcool: diasAlcool(al), naoComi: await naoComiDe(env, u.id, from, to) }); // #115
   });
 
   // ---- #115 "não comi" (conta 0 de verdade, nunca completado pela média) e as regras das médias ----
@@ -117,7 +128,16 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
 
   on("POST", "/api/food", async (req, env, _p, u) => {
     const b = await readJson<Record<string, unknown>>(req);
-    const fid = id(), text = str(b.text, "text", 2000)!, d = date(b.date), meal = mealOrNull(b.meal);
+    const fid = id(), d = date(b.date), meal = mealOrNull(b.meal);
+    const bebida = marcaBebida(b, false);
+    const text = str(b.text ?? (bebida ? "Bebida" : null), "text", 2000)!;
+    if (bebida) {
+      const m = medidaIn(b), kcal = m ? kcalBebida(m.ml, m.teor) : null;
+      await env.DB.prepare(`INSERT INTO food_log (user_id,id,date,raw_text,meal,kcal,protein,kcal_est,protein_est,source,created_at,bebida,bebida_ml,bebida_teor)
+        VALUES (?1,?2,?3,?4,?5,?6,0,?6,0,'local',?7,1,?8,?9)`)
+        .bind(u.id, fid, d, text, meal, kcal, Date.now(), m?.ml ?? null, m?.teor ?? null).run();
+      return json({ id: fid, meal, kcal, prot: 0, bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado: false }, 201);
+    }
     const given = { kcal: num(b.kcal, "kcal", 0, 20000, false), prot: num(b.protein, "protein", 0, 1000, false) };
     const est = estimarComBase(text, await basePessoal(env, u.id)), now = Date.now();
     const kcal = given.kcal ?? (est.kcal || null), prot = given.prot ?? (est.prot || null);
@@ -136,14 +156,25 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     if (!cur) throw new HttpError(404, "registro não encontrado");
     const text = b.text === undefined ? cur.raw_text : str(b.text, "text", 2000)!;
     const meal = b.meal === undefined ? cur.meal : mealOrNull(b.meal);
+    const bebida = marcaBebida(b, !!cur.bebida);
+    if (bebida) {
+      const medicao = b.ml !== undefined || b.teor !== undefined;
+      const m = medidaIn(medicao ? b : { ml: cur.bebida_ml, teor: cur.bebida_teor });
+      const kcal = m ? kcalBebida(m.ml, m.teor) : cur.bebida && !medicao ? cur.kcal : null;
+      const estimado = !!cur.bebida_estimada && !medicao;
+      await env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
+        bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL
+        WHERE user_id=?1 AND id=?2`).bind(u.id, p.id, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado)).run();
+      return json({ ok: true, kcal, prot: 0, source: "local", bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado });
+    }
     const kcalIn = num(b.kcal, "kcal", 0, 20000, false), protIn = num(b.protein, "protein", 0, 1000, false);
     let { kcal, protein, kcal_est, protein_est, source, confidence, manual } = cur;
     if (kcalIn != null || protIn != null) { kcal = kcalIn ?? kcal; protein = protIn ?? protein; source = "local"; confidence = null; manual = 1; } // ajuste manual do dono: o Claude não sobrescreve
-    else if (text !== cur.raw_text) {
+    else if (cur.bebida || text !== cur.raw_text) {
       const est = estimarComBase(text, await basePessoal(env, u.id));
       kcal = kcal_est = est.kcal || null; protein = protein_est = est.prot || null; source = "local"; confidence = null; manual = 0;
     }
-    await env.DB.prepare("UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11 WHERE user_id = ?1 AND id = ?2")
+    await env.DB.prepare("UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2")
       .bind(u.id, p.id, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual).run();
     return json({ ok: true, kcal, prot: protein, source });
   });

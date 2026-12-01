@@ -18,12 +18,12 @@ const tool = async (env: any, tok: string, name: string, args: Record<string, un
 test("checkout em dia sem treino: grava, cardio do checkout soma no resumo da semana sem duplicar, e valida", async () => {
   const env = makeEnv(), c = as(env, "ana");
   await ok(c("POST", "/api/cardio", { date: MON, type: "Running_Treadmill", minutes: 25, intensity: "zona2" }), 201);
-  const body = { trained: false, cardio: { type: "Trail_Running_Walking", minutes: 40, steps: 9000 }, waterMl: 2000, alcohol: 2, smoke: true, smokeQty: 3, caffeineLate: false, mood: 4, note: "dia de descanso fictício" };
+  const body = { trained: false, cardio: { type: "Trail_Running_Walking", minutes: 40, steps: 9000 }, waterMl: 2000, alcohol: true, smoke: true, smokeQty: 3, caffeineLate: false, mood: 4, note: "dia de descanso fictício" };
   await ok(c("PUT", `/api/checkout/${TUE}`, body));
   await ok(c("PUT", `/api/checkout/${TUE}`, body)); // regravar não duplica o cardio
   const d = (await ok(c("GET", `/api/diario?from=${MON}&to=${WED}`))).data;
   assert.equal(d.checkouts.length, 1);
-  assert.deepEqual({ ...d.checkouts[0], updatedAt: 0 }, { date: TUE, trained: false, cardio: { type: "Trail_Running_Walking", minutes: 40, steps: 9000 }, waterMl: 2000, alcohol: 2, smoke: true, smokeQty: 3, caffeineLate: false, mood: 4, sleptWell: null, note: "dia de descanso fictício", motivoFalta: null, source: "app", updatedAt: 0 });
+  assert.deepEqual({ ...d.checkouts[0], updatedAt: 0 }, { alcoholReported: true, date: TUE, trained: false, cardio: { type: "Trail_Running_Walking", minutes: 40, steps: 9000 }, waterMl: 2000, alcohol: true, smoke: true, smokeQty: 3, caffeineLate: false, mood: 4, sleptWell: null, note: "dia de descanso fictício", motivoFalta: null, source: "app", updatedAt: 0 });
   const week = (await ok(c("GET", `/api/state?date=${TUE}`))).data.week.cardio;
   assert.equal(week.length, 2, "checkout entra no cardio da semana");
   assert.equal(cardioWeekSummary(week, MON, "2026-11-15", 70).minutes, 65);
@@ -51,7 +51,7 @@ test("resumo dos dias (formulário da #27) grava os dias, não apaga o que exist
   const d = (await ok(c("GET", `/api/diario?from=${MON}&to=${FRI}`))).data;
   assert.deepEqual(d.checkouts.map((x: any) => x.date), [TUE, WED, THU], "registros no calendário");
   const wed = d.checkouts.find((x: any) => x.date === WED);
-  assert.equal(wed.mood, 3, "não apaga o que já existia"); assert.equal(wed.alcohol, 3); assert.equal(wed.note, "aniversário");
+  assert.equal(wed.mood, 3, "não apaga o que já existia"); assert.equal(wed.alcohol, true); assert.equal(wed.note, "aniversário");
   assert.equal(d.reminder.absence, null);
   const att = (await ok(c("GET", `/api/state?date=${FRI}`))).data.week.attendance;
   assert.deepEqual(att.map((a: any) => [a.date, a.status]), [[TUE, "fui"], [WED, "nao_fui"], [THU, "nao_fui"]]);
@@ -72,12 +72,12 @@ test("relato ao Claude: ciclo_registrar_resumo_dias grava com 'confira' e ciclo_
   const d = (await ok(c("GET", `/api/diario?from=${MON}&to=${FRI}`))).data;
   assert.deepEqual(d.checkouts.map((x: any) => [x.date, x.source]), [[TUE, "claude"], [WED, "claude"], [THU, "app"]], "não troca a origem do registro do app");
   const thu = d.checkouts.find((x: any) => x.date === THU);
-  assert.equal(thu.alcohol, 1, "não troca o álcool do dono"); assert.equal(thu.note, "nota do dono", "não troca a nota do dono");
+  assert.equal(thu.alcohol, true, "não troca o álcool do dono"); assert.equal(thu.note, "nota do dono", "não troca a nota do dono");
   assert.equal(thu.sleptWell, true, "completa o que faltava"); assert.equal(thu.trained, false); assert.equal(thu.mood, 4);
   assert.equal(d.reminder.absence, null);
   assert.equal((await tool(env, tok, "ciclo_registrar_resumo_dias", { dias: [{ date: TUE, alcohol: 99 }] })).err, true);
   const r = (await tool(env, tok, "ciclo_diario", { from: MON, to: FRI })).out;
-  assert.equal(r.checkouts.length, 3); assert.match(r.saude, /álcool 2 noites \(3 doses\)/);
+  assert.equal(r.checkouts.length, 3); assert.match(r.saude, /álcool 2 dias \(150 ml, 331 kcal\)/);
 });
 
 test("exame: só texto (PDF não sobe); texto bruto some ao concluir; resumo validado; recusa sem o texto", async () => {
@@ -137,11 +137,11 @@ test("álcool e fumo no resumo de contexto (ciclo_estado) e nas médias; 3 noite
   for (const [d, alcohol, smoke] of [[MON, 2, true], [TUE, 1, false], [WED, 4, true]] as const) await ok(c("PUT", `/api/checkout/${d}`, { alcohol, smoke, cardio: { type: "Rope_Jumping", minutes: 10 } }));
   await ok(c("PUT", `/api/checkin/${MON}`, { sleepH: 7, energy: 2, soreness: 1, stress: 2, food: 0 }));
   const s = (await tool(env, tok, "ciclo_estado", { date: WED })).out.saude;
-  assert.equal(s.alcoolNoites, 3); assert.equal(s.alcoolDoses, 7); assert.equal(s.fumoDias, 2); assert.equal(s.cardioMin, 30);
+  assert.equal(s.alcoolDias, 3); assert.equal(s.alcoolMl, 350); assert.equal(s.fumoDias, 2); assert.equal(s.cardioMin, 30);
   assert.equal(s.manutencaoSugerida, true);
-  assert.match(s.texto, /álcool 3 noites \(7 doses\) · fumo 2 dias/); assert.match(s.texto, /manutenção sugerida/);
+  assert.match(s.texto, /álcool 3 dias \(350 ml, 773 kcal\) · fumo 2 dias/); assert.match(s.texto, /manutenção sugerida/);
   // a conta B não vê a saúde da A
   const tb = await token(env, "bia");
   const sb = (await tool(env, tb, "ciclo_estado", { date: WED })).out.saude;
-  assert.equal(sb.alcoolNoites, 0); assert.equal(sb.manutencaoSugerida, false);
+  assert.equal(sb.alcoolDias, 0); assert.equal(sb.manutencaoSugerida, false);
 });

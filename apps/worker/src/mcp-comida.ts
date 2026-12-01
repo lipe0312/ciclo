@@ -106,7 +106,7 @@ function montarDia(env: Env, uid: string, interp: InterpretacaoComida, plano: Pl
   interp.refeicoes.forEach((r, k) => {
     const pl = plano[k];
     if (pl.acao === "duplicado" || !r.itens.length) { feitas.push({ refeicao: r.refeicao, acao: pl.acao === "duplicado" ? "duplicado (não gravei de novo)" : "nada reconhecido (não gravei)", kcal: 0, proteina: 0 }); return; }
-    for (const sid of pl.substitui) stmts.push(env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2 AND manual = 0").bind(uid, sid));
+    for (const sid of pl.substitui) stmts.push(env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND manual = 0").bind(uid, sid));
     // itens no formato do #87 (nome, qtd, g, kcal, prot, fonte, key): o item informado pela IA fica como item próprio
     stmts.push(env.DB.prepare(`INSERT INTO food_log (user_id, id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, confidence, source, lote, via, created_at)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?8, ?9, 'claude', ?10, 'mcp', ?11)`)
@@ -275,7 +275,7 @@ interface PayloadCorrecao { ids: string[]; mudanca: Mudanca & { texto?: string }
 
 export async function linhas(env: Env, uid: string, ids: string[]) {
   if (!ids.length) return [];
-  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2)) LIMIT 20`).bind(uid, JSON.stringify(ids)).all<Row>();
+  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND bebida = 0 AND id IN (SELECT value FROM json_each(?2)) LIMIT 20`).bind(uid, JSON.stringify(ids)).all<Row>();
   return results;
 }
 async function calcularCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
@@ -295,7 +295,7 @@ async function aplicarCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
   const calc = await calcularCorrecao(env, uid, p);
   const ok = calc.filter((c) => c.ok) as Extract<(typeof calc)[number], { ok: true }>[];
   const guard = p.forcar ? "" : " AND manual = 0"; // constante do código, não do usuário
-  if (ok.length) await env.DB.batch(ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2${guard}`)
+  if (ok.length) await env.DB.batch(ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
     .bind(uid, c.r.id, c.kcal, c.prot, c.texto ?? null)));
   return {
     corrigido: ok.length, recusados: calc.filter((c) => !c.ok).map((c) => ({ id: c.r.id, motivo: "editado à mão pela pessoa: mantive" })),
@@ -313,7 +313,7 @@ async function corrigir(a: Args, env: Env, uid: string) {
   // v1 (legado, o dono usa hoje): conferência TACO direta de UM registro do app, com kcal + proteína + confiança
   if (!novo && a.id != null && a.kcal != null && a.proteina != null && a.confianca != null) {
     const guard = forcar ? "" : " AND manual = 0"; // guard é constante do código, não do usuário
-    const r = await env.DB.prepare("UPDATE food_log SET kcal = ?3, protein = ?4, confidence = ?5, source = 'claude' WHERE user_id = ?1 AND id = ?2" + guard)
+    const r = await env.DB.prepare("UPDATE food_log SET kcal = ?3, protein = ?4, confidence = ?5, source = 'claude' WHERE user_id = ?1 AND id = ?2 AND bebida = 0" + guard)
       .bind(uid, str(a.id, "id", 80), num(a.kcal, "kcal", 0, 20000), num(a.proteina, "proteina", 0, 1000), oneOf(a.confianca, "confianca", CONF)).run();
     if (!r.meta.changes) {
       const ex = await env.DB.prepare("SELECT 1 AS x FROM food_log WHERE user_id = ?1 AND id = ?2").bind(uid, a.id).first();
@@ -353,23 +353,23 @@ async function corrigir(a: Args, env: Env, uid: string) {
 // #87 o lote pode ter registros novos (saem) e registros corrigidos pelo Chat (voltam à foto `antes`). Edição manual fica.
 interface PayloadDesfazer { lote: string }
 async function ultimoLote(env: Env, uid: string) {
-  const l = await env.DB.prepare("SELECT lote FROM food_log WHERE user_id = ?1 AND lote IS NOT NULL ORDER BY COALESCE(corrigido_at, created_at) DESC LIMIT 1").bind(uid).first<{ lote: string }>();
+  const l = await env.DB.prepare("SELECT lote FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote IS NOT NULL ORDER BY COALESCE(corrigido_at, created_at) DESC LIMIT 1").bind(uid).first<{ lote: string }>();
   if (!l) return null;
-  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND lote = ?2 ORDER BY created_at LIMIT 50`).bind(uid, l.lote).all<Row>();
+  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 ORDER BY created_at LIMIT 50`).bind(uid, l.lote).all<Row>();
   return { lote: l.lote, rows: results };
 }
 const textoAntes = (r: Row) => { try { return String(JSON.parse(r.antes!).raw_text ?? ""); } catch { return ""; } };
 async function desfazer(a: Args, env: Env, uid: string) {
   if (a.confirmar != null) return confirmar<PayloadDesfazer, unknown>(env, uid, "comida_desfazer", a.confirmar, async (p) => {
-    const { results: rs } = await env.DB.prepare("SELECT antes IS NOT NULL AS corrigido FROM food_log WHERE user_id = ?1 AND lote = ?2 AND manual = 0").bind(uid, p.lote).all<{ corrigido: 0 | 1 }>();
+    const { results: rs } = await env.DB.prepare("SELECT antes IS NOT NULL AS corrigido FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0").bind(uid, p.lote).all<{ corrigido: 0 | 1 }>();
     await env.DB.batch([
-      env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND lote = ?2 AND manual = 0 AND antes IS NULL").bind(uid, p.lote),
+      env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0 AND antes IS NULL").bind(uid, p.lote),
       // json_extract lê a foto guardada; tudo no mesmo UPDATE (o SQLite usa os valores antigos da linha em todas as colunas)
       env.DB.prepare(`UPDATE food_log SET raw_text = json_extract(antes, '$.raw_text'), items = json_extract(antes, '$.items'), kcal = json_extract(antes, '$.kcal'),
         protein = json_extract(antes, '$.protein'), source = json_extract(antes, '$.source'), via = json_extract(antes, '$.via'), confidence = json_extract(antes, '$.confidence'),
         manual = json_extract(antes, '$.manual'), lote = json_extract(antes, '$.lote'), corrigido_at = json_extract(antes, '$.corrigido_at'),
         raw_original = CASE WHEN json_extract(antes, '$.ro') = 1 THEN raw_original ELSE NULL END, antes = NULL
-        WHERE user_id = ?1 AND lote = ?2 AND manual = 0 AND antes IS NOT NULL`).bind(uid, p.lote),
+        WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0 AND antes IS NOT NULL`).bind(uid, p.lote),
     ]);
     const voltou = rs.filter((r) => r.corrigido).length, saiu = rs.length - voltou;
     return {
@@ -443,7 +443,7 @@ export const TOOLS_COMIDA: Tool[] = [
     inputSchema: obj({}),
     run: async (_a, env, uid) => {
       const de = addDays(today(), -2);
-      const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date >= ?2 AND source = 'local' AND manual = 0 ORDER BY created_at LIMIT 20`).bind(uid, de).all<Row>();
+      const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date >= ?2 AND source = 'local' AND bebida = 0 AND manual = 0 ORDER BY created_at LIMIT 20`).bind(uid, de).all<Row>();
       return { aviso: AVISO_DADO, pendentes: results.map((r) => ({ id: r.id, data: r.date, refeicao: r.meal, ...dado(r.raw_text), kcal: r.kcal, proteina: r.protein })) };
     },
   },

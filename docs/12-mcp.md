@@ -1,4 +1,4 @@
-# 12 · MCP do Ciclo: contrato (v1.6.0)
+# 12 · MCP do Ciclo: contrato (v1.7.0)
 
 O Ciclo é um servidor MCP remoto (Streamable HTTP, respostas JSON, sem estado) em `/mcp`. Qualquer cliente MCP com OAuth conecta: claude.ai, Claude Desktop/Code, ChatGPT (conectores), Gemini CLI, Cursor/VS Code. A rotina automática da caixa só existe no Claude (Claude Code agendado); as outras IAs funcionam no modo conversa.
 
@@ -75,10 +75,12 @@ Preferência `comida_aprovacao` (em `ciclo_preferencias` e no app em Comida → 
 No app, toda entrada vinda da IA mostra o selo **"via Chat, HH:MM · ≈ estimativa"**. Editar no app vence sempre: a IA nunca sobrescreve (`manual = 1`).
 
 ### Leitura, caixa, memória e diário
+
+O checkout devolve a resposta explícita em `alcoholReported` (sim, não ou `null`) e o resultado do dia em `alcohol`. Registrar uma bebida em Comida confirma o dia. Os volumes e as kcal vêm dos registros de bebida, inclusive quando há checkout na mesma data. `ciclo_estado.saude` e `ciclo_contexto` no resumo semanal informam `alcoolDias`, `alcoolMl` e `alcoolKcal`. Os pedidos `comida`, `recap` e `revisao` de `ciclo_contexto` incluem os mesmos três números em `saude`. Quantidades ausentes retornam `null`. Quando só parte das bebidas tem medida ou teor, a soma inclui as quantidades conhecidas.
 | Ferramenta | L/E | O que faz |
 |---|---|---|
 | `ciclo_historico` | L | `tipo`: series, cargas, medidas ou comida por período (≤92 dias), paginado (`limite` ≤50, `cursor`). |
-| `ciclo_diario` / `ciclo_registrar_resumo_dias` | L / E | Diário de até 31 dias / relato dos dias. |
+| `ciclo_diario` / `ciclo_registrar_resumo_dias` | L / E | Diário de até 31 dias, com `alcool` consolidado por data. O relato aceita `alcohol` (booleano) e `bebidas` (lista com `ml` e `teor` percentual opcional). Um número legado em `alcohol` estima 50 ml a 40% por dose. |
 | `ciclo_exame_pendente` / `ciclo_exame_concluir` | L / E | Laudo (dado) → resumo estruturado. |
 | `ciclo_chat_pendentes` | E (sinal de vida) | Pedidos da caixa; marca cada um como **lido** e grava a hora da passada (`origem`). |
 | `ciclo_responder_pedido` | E | Responde um pedido (com itens opcionais). Pedido `revisar_treino`: os itens são a revisão do treino gerado (mesmo validador do `ciclo_revisar_treino`). |
@@ -125,6 +127,7 @@ No app, toda entrada vinda da IA mostra o selo **"via Chat, HH:MM · ≈ estimat
 10. "Fiz 3×10 com 20 kg no supino" → séries registradas; "como evoluí no supino?" → `ciclo_historico`.
 
 ## CHANGELOG
+- **1.7.0 (#197)** substitui as doses do diário por dias com álcool, volume da bebida e energia estimada. O relato aceita a entrada numérica antiga durante a transição.
 - **1.6.0 (#115):** a prévia de `ciclo_comida_registrar` (um dia) traz `faltando` (refeição completável sem registro no dia, com a média dela) e `naoComeuOuEsqueceu`; a entrada aceita `naoComi` (refeições que a pessoa não comeu: contam 0 e não são completadas). Sem resposta, a refeição faltando entra nas médias com a média dela (regras em Comida > Configurações de métricas).
 - **1.5.0 (#124):** `ciclo_marcar_presenca` aceita `motivo` (≤ 280) em `nao_fui`: é a justificativa opcional do dia (a mesma do "Treinou? → Não" no check-in do app) e também responde o "Treinou?" do dia. `ciclo_estado` e `ciclo_contexto` (`revisao`) trazem `faltas` da semana com o motivo marcado `{tipo:"dado_do_usuario"}`, para a IA apontar padrões; `ciclo_diario` devolve `motivoFalta` também como dado.
 - **1.4.0 (#123):** `ciclo_treino_corrigir` (destrutiva, prévia → confirmar): apagar/corrigir séries, remover exercício e descartar/mesclar sessão duplicada de um dia, mesmo já feito, com o volume da semana antes → depois. `ciclo_treino_registrar` num dia já feito soma na sessão do dia (não abre outra). Começar não marca o dia como feito: só Terminar (ou o registro pelo MCP).

@@ -103,7 +103,16 @@ test("#133 refazer tabela: só INSERT INTO X_n (…) SELECT … FROM X com DROP 
 test("nada de dado real versionado: migrations não semeiam pessoas nem e-mails", () => {
   for (const { name, sql } of readMigrations()) {
     const ins = insertsDeSeed(sql);
-    for (const i of ins) assert.match(i.slice(0, 40), /geocode_gate|busca|^INSERT INTO fase\b/i, `${name}: seed inesperado (${i.slice(0, 40)})`);
+    for (const i of ins) {
+      // #197 migra quantidades existentes: a origem do usuário e da data precisa ser o checkout.
+      if (name === "0197_197_alcool_por_dia.sql" && /^INSERT INTO food_log\b/i.test(i)) {
+        assert.match(i, /SELECT c\.user_id, lower\(hex\(randomblob\(16\)\)\), c\.date,/i);
+        assert.match(i, /FROM checkout c WHERE c\.alcohol_units > 0\s+AND NOT EXISTS/i);
+        assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
+      } else {
+        assert.match(i.slice(0, 40), /geocode_gate|busca|^INSERT INTO fase\b/i, `${name}: seed inesperado (${i.slice(0, 40)})`);
+      }
+    }
     assert.ok(!/@[a-z0-9-]+\.(com|br|net|org)/i.test(sql), `${name}: e-mail no SQL`);
   }
 });

@@ -16,7 +16,7 @@ function pesado(extra: Partial<EstadoResumo> = {}): EstadoResumo {
     data: D, perfil,
     academias: [{ id: "acad1", tipo: "academia", aparelhos: 30 }, { id: "casa", tipo: "casa", aparelhos: 3 }, { id: "hotel1", tipo: "hotel", aparelhos: 5 }],
     dores: [{ region: "escapula_e", intensity: 2 }, { region: "joelho_d", intensity: 1 }],
-    saude: { sonoMedio: 6.5, alcoolNoites: 2, alcoolDoses: 5, fumoDias: 0, cardioMin: 60 },
+    saude: { sonoMedio: 6.5, alcoolDias: 2, alcoolMl: 250, alcoolKcal: 552, fumoDias: 0, cardioMin: 60 },
     proteina: { mediaG: 120, metaG: 150, bateu: 3, dias: 7 },
     exames: [
       { data: "2026-10-01", fora: ["Vitamina D", "Ferritina", "LDL", "Triglicerídeos", "TSH", "Glicemia", "HDL"], dentro: 20 },

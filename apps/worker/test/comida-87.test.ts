@@ -189,3 +189,23 @@ test("ataques: XSS/SQL no nome ficam como dado; kcal negativa/absurda e campos e
   assert.match((await tool(env, a.token, "ciclo_comida_registrar", { texto: "pizza", itens: [{ nome: "Pizza", kcal: -1, proteina: 0, fonte: "estimativa" }] })).erro, /kcal: fora de/);
   assert.match((await tool(env, a.token, "ciclo_comida_vagos", { de: dia(-60), ate: dia(0) })).erro, /no máximo 31 dias/);
 });
+
+test("desfazer pula lotes só de bebidas e protege a bebida legada tanto da remoção quanto da restauração", async () => {
+  const env = makeEnv(), a = await conta(env, "ana");
+  const outro = await a.app("almoço fictício"), nova = await a.app("bebida medida"), corrigida = await a.app("bebida corrigida"), recente = await a.app("bebida recente");
+  const db = env.DB.raw;
+  const lote = db.prepare("UPDATE food_log SET lote=?, bebida=?, antes=?, created_at=? WHERE id=?");
+  const foto = JSON.stringify({ raw_text: "texto anterior", kcal: 999, protein: 0, source: "local", manual: 0 });
+  lote.run("lote-misto", 0, null, 1, outro);
+  lote.run("lote-misto", 1, null, 2, nova);
+  lote.run("lote-misto", 1, foto, 3, corrigida);
+  lote.run("só-bebida", 1, null, 4, recente);
+  const antes = [nova, corrigida, recente].map(id => linha(env, id));
+  const previa = await tool(env, a.token, "ciclo_comida_desfazer");
+  assert.equal(previa.vaiSair.length, 1);
+  assert.equal(previa.vaiSair[0].texto, "almoço fictício");
+  assert.deepEqual(previa.voltaAoQueEra, []);
+  assert.equal((await tool(env, a.token, "ciclo_comida_desfazer", { confirmar: previa.token })).desfeito, 1);
+  assert.deepEqual([nova, corrigida, recente].map(id => linha(env, id)), antes);
+  assert.equal((await tool(env, a.token, "ciclo_comida_desfazer")).nadaParaDesfazer, true);
+});

@@ -1,3 +1,4 @@
+import type { AlcoolDia } from "./alcool.ts";
 // Diário 2.0 (#42): recap do período ausente (fim de semana / semana / mês), álcool → kcal, refeições que faltaram,
 // tela de confirmação, o que a faixa do topo mostra ao entrar e o "vai treinar hoje?". TS puro, sem dependências.
 
@@ -93,20 +94,10 @@ export function mergeRecap(pend: { from: string; to: string } | null, novo: { fr
   return { kind: recapKindOf(from, to), from, to };
 }
 
-// ---------- álcool → kcal ----------
-export const ALCOOL_KCAL = { cerveja: 150, vinho: 125, destilado: 100 } as const;
-export type Bebida = keyof typeof ALCOOL_KCAL;
-export type Doses = Partial<Record<Bebida, number>>;
-export const BEBIDAS = Object.keys(ALCOOL_KCAL) as Bebida[];
-const BEB_NM: Record<Bebida, [string, string]> = { cerveja: ["cerveja (lata)", "cervejas (lata)"], vinho: ["taça de vinho", "taças de vinho"], destilado: ["dose de destilado", "doses de destilado"] };
-const qtd = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
-/** Cerveja lata 350 ml ≈ 150 kcal, taça de vinho ≈ 125, dose de destilado ≈ 100. */
-export const alcoolKcal = (d: Doses) => BEBIDAS.reduce((s, b) => s + qtd(d[b]) * ALCOOL_KCAL[b], 0);
-export const totalDoses = (d: Doses) => BEBIDAS.reduce((s, b) => s + qtd(d[b]), 0);
-/** Texto do registro na Comida ("Bebida: …"): é o que marca o registro como bebida. */
-export function bebidaTexto(d: Doses): string {
-  return "Bebida: " + BEBIDAS.filter((b) => qtd(d[b])).map((b) => `${qtd(d[b])} ${BEB_NM[b][qtd(d[b]) === 1 ? 0 : 1]}`).join(", ");
-}
+/** Compatibilidade de entrada do recap antigo. A conversão das doses usa medidaDoseLegada. */
+export const BEBIDAS = ["cerveja", "vinho", "destilado"] as const;
+export type Doses = Partial<Record<(typeof BEBIDAS)[number], number>>;
+export const totalDoses = (d: Doses) => BEBIDAS.reduce((s, b) => s + (d[b] ?? 0), 0);
 
 // ---------- refeições que faltaram ----------
 export const REFEICOES_RECAP: readonly Meal[] = ["cafe", "almoco", "lanche", "jantar"];
@@ -137,15 +128,18 @@ export function recapModo(p: RecapPeriodo, dias: readonly { date: string; checki
 }
 
 const DIA_NM = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
-export interface RecapCheckout { date: string; alcohol: number | null; trained: boolean | null; cardioMin?: number | null; cardioType?: string | null }
+export interface RecapCheckout { date: string; alcohol: boolean | null; trained: boolean | null; cardioMin?: number | null; cardioType?: string | null }
 export interface RecapLinha { date: string; label: string; texto: string; lacunas: string[] }
 const fmt1 = (v: number) => String(Math.round(v * 10) / 10).replace(".", ",");
-/** Uma linha por dia para a tela de confirmação ("Sexta à noite: 3 doses · Sábado: dormiu 6 h …"), com as lacunas de comida. */
-export function recapLinhas(p: RecapPeriodo, x: { checkins: readonly { date: string; sleepH: number }[]; checkouts: readonly RecapCheckout[]; faltando: readonly { date: string; meals: Meal[] }[] }): RecapLinha[] {
+/** Uma linha por dia para a tela de confirmação ("Sexta à noite: bebeu · Sábado: dormiu 6 h …"), com as lacunas de comida. */
+export function recapLinhas(p: RecapPeriodo, x: { alcool?: readonly AlcoolDia[]; checkins: readonly { date: string; sleepH: number }[]; checkouts: readonly RecapCheckout[]; faltando: readonly { date: string; meals: Meal[] }[] }): RecapLinha[] {
   return recapDias(p).map((date) => {
     const ci = x.checkins.find((c) => c.date === date), co = x.checkouts.find((c) => c.date === date);
     const parts: string[] = [];
-    if (co?.alcohol) parts.push(`${co.alcohol} dose${co.alcohol > 1 ? "s" : ""}`);
+    const a = x.alcool?.find(d => d.date === date);
+    const resposta = a?.alcohol ?? co?.alcohol;
+    if (resposta === true) parts.push(a?.ml != null ? `bebeu (${fmt1(a.ml)} ml)` : "bebeu");
+    if (resposta === false) parts.push("sem álcool");
     if (ci) parts.push(`dormiu ${fmt1(ci.sleepH)} h`);
     if (co?.trained) parts.push("treinou");
     if (co?.cardioMin) parts.push(`cardio ${co.cardioMin} min${co.cardioType ? ` (${co.cardioType})` : ""}`);
@@ -156,14 +150,14 @@ export function recapLinhas(p: RecapPeriodo, x: { checkins: readonly { date: str
 }
 
 /** Recap do mês: médias (não dia a dia). */
-export function recapMes(p: RecapPeriodo, x: { checkins: readonly { date: string; sleepH: number }[]; checkouts: readonly { date: string; alcohol: number | null; trained: boolean | null }[]; treinos: number }) {
+export function recapMes(p: RecapPeriodo, x: { alcool?: readonly AlcoolDia[]; checkins: readonly { date: string; sleepH: number }[]; checkouts: readonly { date: string; alcohol: boolean | null; trained: boolean | null }[]; treinos: number }) {
   const dias = recapDias(p), inP = new Set(dias), semanas = dias.length / 7;
   const ci = x.checkins.filter((c) => inP.has(c.date)), co = x.checkouts.filter((c) => inP.has(c.date));
   const r1 = (v: number) => Math.round(v * 10) / 10;
   return {
     dias: dias.length,
     sonoMedio: ci.length ? r1(ci.reduce((s, c) => s + c.sleepH, 0) / ci.length) : null,
-    dosesSemana: semanas ? r1(co.reduce((s, c) => s + (c.alcohol ?? 0), 0) / semanas) : 0,
+    alcoolDiasSemana: semanas ? r1((x.alcool ?? co).filter(d => inP.has(d.date) && d.alcohol).length / semanas) : 0,
     treinosSemana: semanas ? r1(x.treinos / semanas) : 0,
     diasRegistrados: new Set([...ci.map((c) => c.date), ...co.map((c) => c.date)]).size,
   };
