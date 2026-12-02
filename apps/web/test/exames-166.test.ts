@@ -124,8 +124,16 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
   const r2 = await abrir("Glicose 92 mg/dL paciente Odete");
   assert.match(texto(r2), /Parece haver o nome de uma pessoa/);
   assert.notEqual(botao(r2, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
+  assert.ok(!/Não encontramos dado pessoal/.test(texto(r2)), "suspeito: sem o título contraditório");
+  assert.equal(botao(r2, "Enviar")!.getAttribute("aria-describedby"), "exBloqueio");
+  assert.ok(r2.todos().some((e) => e.getAttribute("id") === "exBloqueio" && /nome de uma pessoa/.test(texto(e))));
   const r3 = await abrir("Laboratório Modelo\nObservação: jejum");
   assert.match(texto(r3), /Não achamos linhas de resultado/);
   assert.notEqual(botao(r3, "Enviar")!.getAttribute("disabled"), null);
+  // só a data da coleta (sem resultado): a data aparece, mas o Enviar fica bloqueado e explica por quê
+  const r4 = await abrir("Paciente\nColeta em jejum\nData da coleta: 12/10/2026");
+  assert.match(texto(r4), /Data da coleta: 12\/10\/2026/); assert.match(texto(r4), /Não achamos linhas de resultado/);
+  assert.notEqual(botao(r4, "Enviar")!.getAttribute("disabled"), null, "data sozinha não libera o Enviar");
+  assert.equal(botao(r4, "Enviar")!.getAttribute("aria-describedby"), "exBloqueio");
   assert.equal(chamadas.filter((c) => c.method === "POST").length, antes, "nada enviado");
 });

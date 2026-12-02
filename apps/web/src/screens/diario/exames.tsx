@@ -37,7 +37,7 @@ function ExameCard({ e }: { e: Exame }) {
   </Card>;
 }
 
-interface Previa { texto: string; label: string; resumo: ResumoPii; descartadas: number; suspeito: boolean }
+interface Previa { texto: string; label: string; resumo: ResumoPii; descartadas: number; suspeito: boolean; /** linhas de resultado (sem a data da coleta) */ resultados: number }
 const linhas = (n: number) => (n === 1 ? "1 linha ficou de fora" : `${n} linhas ficaram de fora`);
 /** Identificadores da própria conta (saem do texto antes de enviar; o Worker repete). */
 function contaPii(): ContaPii {
@@ -47,21 +47,23 @@ function contaPii(): ContaPii {
 
 /** Prévia do que vai ser enviado: o texto já filtrado, com os marcadores destacados (renderizado como texto). */
 function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boolean; onEnviar: () => void; onCancelar: () => void }) {
+  const semResultado = p.resultados === 0, bloqueado = semResultado || p.suspeito;
+  // #231 suspeito: o título "não encontramos dado pessoal" some (seria contraditório com o alerta logo abaixo)
   return <>
     <h2>Confira antes de enviar</h2>
-    <p class="small dia-aviso ex-pii" role="status"><Icon id="info" /><span>{previaPiiExame(p.resumo)}</span></p>
+    {!p.suspeito && <p class="small dia-aviso ex-pii" role="status"><Icon id="info" /><span>{previaPiiExame(p.resumo)}</span></p>}
     <p class="small" style="margin-top:4px">{p.descartadas > 0
       ? `Vão só as linhas de resultado e a data da coleta. ${linhas(p.descartadas)} (cabeçalho, cadastro, observações).`
       : "Vão só as linhas de resultado e a data da coleta."}</p>
     <p class="tiny sub" style="margin-top:4px">{PII_AVISO_HONESTO}</p>
-    {p.suspeito && <p class="small dia-aviso" role="alert" style="margin-top:8px"><Icon id="info" /><span>Parece haver o nome de uma pessoa depois de Dr., Sra. ou paciente. Cancele, tire o nome do texto e confira de novo.</span></p>}
+    {p.suspeito && <p class="small dia-aviso" id="exBloqueio" role="alert" style="margin-top:8px"><Icon id="info" /><span>Parece haver o nome de uma pessoa depois de Dr., Sra. ou paciente. Cancele, tire o nome do texto e confira de novo.</span></p>}
     <p class="small" style="margin-top:12px"><span class="sub">Nome:</span> {p.label || "Exame"}</p>
-    {p.texto ? <div class="ex-previa" tabIndex={0} role="region" aria-label="Texto que será enviado">
-      {partesPii(p.texto).map((x, i) => (x.marca ? <mark key={i}>{x.t}</mark> : x.t))}</div>
-      : <p class="small" role="status" style="margin-top:8px">Não achamos linhas de resultado (analito, valor e unidade). Cancele e cole o trecho dos resultados do laudo.</p>}
+    {semResultado && !p.suspeito && <p class="small" id="exBloqueio" role="status" style="margin-top:8px">Não achamos linhas de resultado (analito, valor e unidade). Cancele e cole o trecho dos resultados do laudo.</p>}
+    {p.texto && <div class="ex-previa" tabIndex={0} role="region" aria-label="Texto que será enviado">
+      {partesPii(p.texto).map((x, i) => (x.marca ? <mark key={i}>{x.t}</mark> : x.t))}</div>}
     <div class="ex-acoes">
       <button type="button" class="btn" disabled={busy} onClick={onCancelar}>Cancelar</button>
-      <button type="button" class="btn pri" disabled={busy || !p.texto || p.suspeito} onClick={onEnviar}><Icon id="send" />{busy ? "Enviando…" : "Enviar"}</button></div>
+      <button type="button" class="btn pri" disabled={busy || bloqueado} aria-describedby={bloqueado ? "exBloqueio" : undefined} onClick={onEnviar}><Icon id="send" />{busy ? "Enviando…" : "Enviar"}</button></div>
   </>;
 }
 
@@ -73,7 +75,7 @@ export function Exames() {
     if (!t.trim()) return toast("Cole o texto ou escolha um PDF");
     const conta = contaPii(), ft = reduzirLaudo(t.trim(), { conta }), fl = filtrarPii(l.trim(), { conta });
     setPrevia({ texto: cortarPii(ft.texto, C.EXAM_MAX_TEXT), label: cortarPii(fl.texto, 80), resumo: juntarPii(ft.pii, fl), // o marcador é mais longo que o dado
-      descartadas: ft.descartadas, suspeito: ft.suspeito || suspeitaPii(fl.texto) });
+      descartadas: ft.descartadas, resultados: ft.resultados, suspeito: ft.suspeito || suspeitaPii(fl.texto) });
   }
   async function pickPdf(f: File | undefined) {
     if (!f) return;
