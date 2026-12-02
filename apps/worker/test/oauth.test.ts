@@ -83,6 +83,59 @@ test("fluxo completo: registro → consentimento com a sessão → token PKCE �
   assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM mcp_token").all()).includes(t.data.access_token), "só o hash fica no banco");
 });
 
+test("#226 reuso do código (RFC 6749 §4.1.2): a segunda troca → 400 invalid_grant e revoga o access e o refresh emitidos", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const c = await registrarCliente(env);
+  const code = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
+  const t1 = await trocar(env, c.client_id, code);
+  assert.equal(t1.status, 200, t1.text);
+  assert.equal((await mcp(env, t1.data.access_token, "ciclo_memoria_listar")).status, 200);
+  const usado = env.DB.raw.prepare("SELECT code_hash, user_id, token_id, expires_at FROM oauth_code_usado").all();
+  assert.equal(usado.length, 1, "o código consumido fica registrado (só o hash)");
+  assert.ok(!JSON.stringify(usado).includes(code), "nunca o código em claro");
+  const reuso = await trocar(env, c.client_id, code);
+  assert.equal(reuso.status, 400); assert.equal(reuso.data.error, "invalid_grant");
+  assert.equal((await mcp(env, t1.data.access_token, "ciclo_memoria_listar")).status, 401, "o access do primeiro uso caiu");
+  assert.equal((await post(env, "/oauth/token", { grant_type: "refresh_token", refresh_token: t1.data.refresh_token, client_id: c.client_id })).data.error, "invalid_grant", "o refresh também");
+});
+
+test("#226 reuso depois do refresh: a cadeia girada (mesma conexão) também cai; o TTL vencido só dá invalid_grant e o cron limpa", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const c = await registrarCliente(env);
+  const code = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
+  const t1 = (await trocar(env, c.client_id, code)).data;
+  const r = (await post(env, "/oauth/token", { grant_type: "refresh_token", refresh_token: t1.refresh_token, client_id: c.client_id })).data;
+  assert.equal((await mcp(env, r.access_token, "ciclo_memoria_listar")).status, 200);
+  assert.equal((await trocar(env, c.client_id, code)).data.error, "invalid_grant");
+  assert.equal((await mcp(env, r.access_token, "ciclo_memoria_listar")).status, 401, "o access girado caiu");
+  assert.equal((await post(env, "/oauth/token", { grant_type: "refresh_token", refresh_token: r.refresh_token, client_id: c.client_id })).data.error, "invalid_grant");
+  // registro vencido: reuso segue invalid_grant, mas não revoga mais nada; o cron apaga
+  const code2 = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
+  const t2 = (await trocar(env, c.client_id, code2)).data;
+  env.DB.raw.prepare("UPDATE oauth_code_usado SET expires_at = 1").run();
+  assert.equal((await trocar(env, c.client_id, code2)).data.error, "invalid_grant");
+  assert.equal((await mcp(env, t2.access_token, "ciclo_memoria_listar")).status, 200, "fora do TTL não revoga");
+  await purgeOauth(env);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM oauth_code_usado").get().n, 0, "cron limpa os vencidos");
+});
+
+test("#226 isolamento: o reuso do código de uma conta não revoga os tokens da outra", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
+  const c = await registrarCliente(env);
+  const codeDona = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
+  const tDona = (await trocar(env, c.client_id, codeDona)).data;
+  const tAna = (await trocar(env, c.client_id, (await autorizar(env, c.client_id, ana.cookie)).searchParams.get("code")!)).data;
+  // registro adulterado apontando para o token da Ana com o user_id da dona: o filtro por user_id impede a revogação cruzada
+  const idAna = /^ciclo_([0-9a-f]{16})_/.exec(tAna.access_token)![1];
+  env.DB.raw.prepare("UPDATE oauth_code_usado SET token_id = ?1 WHERE user_id = (SELECT user_id FROM mcp_token WHERE id = ?2)").run(idAna, /^ciclo_([0-9a-f]{16})_/.exec(tDona.access_token)![1]);
+  assert.equal((await trocar(env, c.client_id, codeDona)).data.error, "invalid_grant");
+  assert.equal((await mcp(env, tAna.access_token, "ciclo_memoria_listar")).status, 200, "o token da Ana segue valendo");
+});
+
 test("PKCE, cliente e redirect: verifier errado, outro cliente, redirect diferente e código vencido falham", async () => {
   const env = envConta();
   const d = await dono(env);
@@ -218,6 +271,7 @@ test("apagar a conta leva as conexões e códigos OAuth junto", async () => {
   await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!);
   assert.equal((await call(env, "DELETE", "/api/account", { body: { confirm: "APAGAR" }, headers: { Cookie: d.cookie, Origin: O } })).status, 200);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM oauth_code").get().n, 0);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM oauth_code_usado").get().n, 0, "#226 código consumido sai junto");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM mcp_token").get().n, 0);
 });
 
