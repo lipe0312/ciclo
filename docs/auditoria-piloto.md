@@ -1,6 +1,6 @@
 # Auditoria de segurança do piloto
 
-**2 de dezembro de 2026 · Piloto bloqueado para convites até fecharem 3 correções.** A revisão encontrou o isolamento entre contas funcionando, nenhum segredo no histórico e nenhuma vulnerabilidade conhecida nas dependências. Ficaram 3 pendências que bloqueiam a liberação ([#225](https://github.com/lipe0312/ciclo/issues/225), [#226](https://github.com/lipe0312/ciclo/issues/226), [#227](https://github.com/lipe0312/ciclo/issues/227)) e 1 de acompanhamento ([#228](https://github.com/lipe0312/ciclo/issues/228)). A decisão final fica na [issue #177](https://github.com/lipe0312/ciclo/issues/177).
+**2 de dezembro de 2026 · Piloto bloqueado para convites até fecharem 6 correções.** A revisão encontrou o isolamento entre contas funcionando, nenhum segredo no histórico e nenhuma vulnerabilidade conhecida nas dependências. Ficaram 6 pendências que bloqueiam a liberação: 3 achados da revisão ([#225](https://github.com/lipe0312/ciclo/issues/225), [#226](https://github.com/lipe0312/ciclo/issues/226), [#227](https://github.com/lipe0312/ciclo/issues/227)) e 3 riscos que o dono decidiu corrigir em vez de aceitar ([#230](https://github.com/lipe0312/ciclo/issues/230), [#231](https://github.com/lipe0312/ciclo/issues/231), [#232](https://github.com/lipe0312/ciclo/issues/232)). Há ainda 1 de acompanhamento ([#228](https://github.com/lipe0312/ciclo/issues/228)). A decisão final fica na [issue #177](https://github.com/lipe0312/ciclo/issues/177).
 
 **Versão examinada.** [Commit d707151](https://github.com/lipe0312/ciclo/commit/d707151), a `main` de 2/12, que já inclui as correções da #193 (prévia do convite e Google no teto global). Correção posterior precisa de nova conferência dos itens que ela tocar. O relatório não traz dados de pessoas, credenciais nem instruções para reproduzir falhas.
 
@@ -29,6 +29,9 @@
 | Bloqueante | O Face ID recente reaproveita o token da sessão em vez de criar um novo (ASVS V7.2.4). | [#225](https://github.com/lipe0312/ciclo/issues/225) |
 | Bloqueante | Reusar um código OAuth é recusado, mas os tokens do primeiro uso continuam valendo (ASVS V10.4.2). | [#226](https://github.com/lipe0312/ciclo/issues/226) |
 | Bloqueante | 5 logs do Worker gravam a mensagem livre da exceção. | [#227](https://github.com/lipe0312/ciclo/issues/227) |
+| Bloqueante | Dado pessoal sem rótulo em texto livre (um nome no cabeçalho do laudo ou numa nota) passa pelo filtro. | [#231](https://github.com/lipe0312/ciclo/issues/231) |
+| Bloqueante | Não há limite de requisições antes do Worker. O Rate Limiting do Workers já funciona no `workers.dev`. | [#230](https://github.com/lipe0312/ciclo/issues/230) |
+| Bloqueante | O id_token do Google não tem a assinatura verificada (permitido pelo padrão, mas o dono escolheu verificar). | [#232](https://github.com/lipe0312/ciclo/issues/232) |
 | Acompanhamento | O logout não funciona com a configuração inválida nem com o IP no limite (ASVS V7.4.1). | [#228](https://github.com/lipe0312/ciclo/issues/228) |
 | Resolvido | O gitleaks apontou 1 alerta no histórico. Era o valor fictício `AUTH_PEPPER` de um teste (#56), não um segredo. Entrou no `.gitleaksignore` e a nova varredura não achou nada. | esta |
 | Resolvido | Prévia do convite com o e-mail inteiro e Google no teto global. | [#193](https://github.com/lipe0312/ciclo/issues/193) |
@@ -73,7 +76,7 @@ Os 70 identificadores são da versão estável 5.0.0. O escopo: conta, convite, 
 | V7.4.1 | ❌ | O logout precisa funcionar mesmo com falha de configuração ou limite. [#228](https://github.com/lipe0312/ciclo/issues/228) |
 | V7.4.2 | ✅ | A exclusão da conta remove as sessões e os tokens do OAuth. |
 | V8.1.1, V8.2.1, V8.2.2, V8.3.1 | ✅ | O Worker aplica os papéis de dono e participante. A matriz e o teste de vagas conferem. |
-| V9.1.1, V9.1.2, V9.1.3 | N/A | O id_token do Google chega direto ao servidor pela troca do código com TLS e client secret. O OIDC Core 3.1.3.7 permite não verificar a assinatura nesse caso. O Ciclo não emite nem aceita tokens próprios autocontidos. [ADR-0017](adr/0017-entrar-com-google.md) |
+| V9.1.1, V9.1.2, V9.1.3 | ❌ | O id_token do Google chega pelo canal do servidor e o OIDC Core 3.1.3.7 permitiria não verificar a assinatura. Mesmo assim, o dono decidiu verificar (chaves públicas do Google, só RS256). [#232](https://github.com/lipe0312/ciclo/issues/232) · [ADR-0017](adr/0017-entrar-com-google.md) |
 | V9.2.1 | ✅ | O id_token é conferido em `exp` e `iat`, e o servidor recusa o vencido. |
 | V10.4.1, V10.4.3, V10.4.5 | ✅ | A URI de retorno é comparada com as registradas. O código vale 5 minutos. O refresh gira e é revogado no reuso. |
 | V10.4.2 | ❌ | O código é de uso único, mas o reuso precisa revogar os tokens emitidos. [#226](https://github.com/lipe0312/ciclo/issues/226) |
@@ -85,15 +88,16 @@ Os 70 identificadores são da versão estável 5.0.0. O escopo: conta, convite, 
 | V15.1.1, V15.2.1 | Pendente | O Dependabot roda com calendário, mas falta escrever o prazo de correção por gravidade em `docs/03-seguranca.md`. |
 | V15.3.1 | ✅ | A lista administrativa, o cofre e a prévia do convite devolvem só os campos necessários (#193). |
 
-## Riscos para decisão do dono
+## Riscos: decisão do dono (2/12)
 
-1. **Quem administra a hospedagem controla o código em execução e o cofre.** O código é público e a versão no ar mostra o commit, então dá para conferir o que roda. O administrador também pode redefinir o acesso de uma conta, e os dados ficam para quem receber o novo convite.
-2. **O filtro de dados pessoais remove os padrões conhecidos.** Texto livre pode trazer algo que ele não reconheça. A prévia dos exames permite tirar esse conteúdo antes de enviar.
-3. **Proteção de borda só na fase 5.** Com domínio próprio vêm o WAF e os limites de requisição na borda. Até lá, as cotas do Worker e os controles de login reduzem abuso e custo, mas um pico ainda pode derrubar o piloto.
-4. **Assinatura do token do Google.** O Ciclo não verifica a assinatura do token que recebe direto do Google pelo servidor. Isso é permitido pelo padrão, porque o canal já é autenticado.
+| Risco | Decisão |
+| --- | --- |
+| Quem administra a hospedagem controla o código em execução e o cofre. O administrador também pode redefinir o acesso de uma conta, e os dados ficam para quem receber o novo convite. | **Aceito.** O código é público e a versão no ar mostra o commit, então dá para conferir o que roda. |
+| O filtro remove só os dados pessoais que reconhece, e texto livre pode trazer outros. | **Não aceito.** Vira [#231](https://github.com/lipe0312/ciclo/issues/231): exames reduzidos às linhas de resultado, identificadores da própria conta removidos, prenomes sem rótulo removidos e recusa quando sobra suspeita. |
+| Sem WAF nem limite de requisições na borda até a fase 5. | **Não aceito.** Vira [#230](https://github.com/lipe0312/ciclo/issues/230): limite por IP e por conta já no `workers.dev`, e WAF quando houver domínio próprio. |
+| O app não verifica a assinatura do id_token do Google. | **Corrigir**, por recomendação da auditoria: custa pouco, não exige dependência e acrescenta uma camada de proteção. Vira [#232](https://github.com/lipe0312/ciclo/issues/232). |
 
 **Para liberar o piloto:**
-1. Fechar a #225, a #226 e a #227.
+1. Fechar as #225, #226, #227, #230, #231 e #232.
 2. Fazer o ataque controlado no staging (depois da #214) e conferir os cabeçalhos da produção na versão candidata.
-3. O dono registrar na #177 que aceita os riscos acima.
-4. Linkar esta auditoria na página Segurança.
+3. Linkar esta auditoria na página Segurança.
