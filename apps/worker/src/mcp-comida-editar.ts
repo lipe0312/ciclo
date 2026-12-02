@@ -6,6 +6,7 @@ import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, lerItensGravados,
 import type { DiffItem, ItemInformado } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { HttpError, date, id } from "./http.ts";
+import { limpador } from "./texto-livre.ts";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
 import { COLS, ITEM_BASE, aprovacaoDe, br, linhas, somar } from "./mcp-comida.ts";
 import type { Row } from "./mcp-comida.ts";
@@ -77,7 +78,7 @@ async function editar(a: Args, env: Env, uid: string) {
     if (p.editar !== true) throw new HttpError(404, "prévia não encontrada (de outra ferramenta, de outra conta ou inválida): simule de novo");
   });
   if (a.edicoes == null) throw new HttpError(400, "edicoes: obrigatório (ou confirmar com o token da prévia)");
-  const p: PayloadEditar = { editar: true, edicoes: edicoesDe(a.edicoes), forcar: a.forcar === true };
+  const p: PayloadEditar = { editar: true, edicoes: edicoesDe((await limpador(env, uid)).json(a.edicoes)), forcar: a.forcar === true }; // #231
   const calc = await calcular(env, uid, p);
   // o id não volta na mensagem (id de outra conta é igual a inexistente, sem eco): só a posição
   const sumidos = calc.flatMap((c, k) => (c.r ? [] : [`edicoes[${k}]`]));

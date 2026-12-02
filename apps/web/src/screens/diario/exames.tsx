@@ -2,10 +2,13 @@
 // Só o texto vai para a análise do Chat e é apagado depois dela (máx. 7 dias). Fica só o resumo estruturado.
 // #166 Antes de enviar, o filtro de dado pessoal (core/pii.ts) roda AQUI e a pessoa confere o texto filtrado (prévia
 // com Enviar/Cancelar; não existe "enviar sem filtro"). O Worker filtra de novo antes de gravar.
+// #231 Lista de permitidos: vão SÓ as linhas de resultado (analito, valor, unidade, referência) + a data da coleta, sem os
+// dados da própria conta; a prévia diz quantas linhas ficaram de fora. Sobrou nome depois de Dr/Sra/paciente → pede edição.
 import { useState } from "preact/hooks";
-import { C } from "../../lib/store/index.ts";
-import { PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame } from "@ciclo/core/pii";
-import type { ResumoPii } from "@ciclo/core/pii";
+import { C, S } from "../../lib/store/index.ts";
+import { PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
+import type { ContaPii, ResumoPii } from "@ciclo/core/pii";
+import { HttpError } from "../../lib/api/index.ts";
 import { Card, Icon, toast } from "../../lib/ui/index.tsx";
 import { fmt } from "../../lib/util.ts";
 import { D, addExam, removeExam } from "../../lib/diario/estado.ts";
@@ -34,20 +37,33 @@ function ExameCard({ e }: { e: Exame }) {
   </Card>;
 }
 
-interface Previa { texto: string; label: string; resumo: ResumoPii }
+interface Previa { texto: string; label: string; resumo: ResumoPii; descartadas: number; suspeito: boolean; /** linhas de resultado (sem a data da coleta) */ resultados: number }
+const linhas = (n: number) => (n === 1 ? "1 linha ficou de fora" : `${n} linhas ficaram de fora`);
+/** Identificadores da própria conta (saem do texto antes de enviar; o Worker repete). */
+function contaPii(): ContaPii {
+  const a = S.account as { name?: string | null; sobrenome?: string | null; email?: string | null; nascimento?: string | null } | null;
+  return { nome: a?.name ?? null, sobrenome: a?.sobrenome ?? null, email: a?.email ?? null, nascimento: a?.nascimento ?? null };
+}
 
 /** Prévia do que vai ser enviado: o texto já filtrado, com os marcadores destacados (renderizado como texto). */
 function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boolean; onEnviar: () => void; onCancelar: () => void }) {
+  const semResultado = p.resultados === 0, bloqueado = semResultado || p.suspeito;
+  // #231 suspeito: o título "não encontramos dado pessoal" some (seria contraditório com o alerta logo abaixo)
   return <>
     <h2>Confira antes de enviar</h2>
-    <p class="small dia-aviso ex-pii" role="status"><Icon id="info" /><span>{previaPiiExame(p.resumo)}</span></p>
+    {!p.suspeito && <p class="small dia-aviso ex-pii" role="status"><Icon id="info" /><span>{previaPiiExame(p.resumo)}</span></p>}
+    <p class="small" style="margin-top:4px">{p.descartadas > 0
+      ? `Vão só as linhas de resultado e a data da coleta. ${linhas(p.descartadas)} (cabeçalho, cadastro, observações).`
+      : "Vão só as linhas de resultado e a data da coleta."}</p>
     <p class="tiny sub" style="margin-top:4px">{PII_AVISO_HONESTO}</p>
+    {p.suspeito && <p class="small dia-aviso" id="exBloqueio" role="alert" style="margin-top:8px"><Icon id="info" /><span>Parece haver o nome de uma pessoa depois de Dr., Sra. ou paciente. Cancele, tire o nome do texto e confira de novo.</span></p>}
     <p class="small" style="margin-top:12px"><span class="sub">Nome:</span> {p.label || "Exame"}</p>
-    <div class="ex-previa" tabIndex={0} role="region" aria-label="Texto que será enviado">
-      {partesPii(p.texto).map((x, i) => (x.marca ? <mark key={i}>{x.t}</mark> : x.t))}</div>
+    {semResultado && !p.suspeito && <p class="small" id="exBloqueio" role="status" style="margin-top:8px">Não achamos linhas de resultado (analito, valor e unidade). Cancele e cole o trecho dos resultados do laudo.</p>}
+    {p.texto && <div class="ex-previa" tabIndex={0} role="region" aria-label="Texto que será enviado">
+      {partesPii(p.texto).map((x, i) => (x.marca ? <mark key={i}>{x.t}</mark> : x.t))}</div>}
     <div class="ex-acoes">
       <button type="button" class="btn" disabled={busy} onClick={onCancelar}>Cancelar</button>
-      <button type="button" class="btn pri" disabled={busy} onClick={onEnviar}><Icon id="send" />{busy ? "Enviando…" : "Enviar"}</button></div>
+      <button type="button" class="btn pri" disabled={busy || bloqueado} aria-describedby={bloqueado ? "exBloqueio" : undefined} onClick={onEnviar}><Icon id="send" />{busy ? "Enviando…" : "Enviar"}</button></div>
   </>;
 }
 
@@ -57,8 +73,9 @@ export function Exames() {
   /** Roda o filtro no aparelho (texto e nome do exame) e abre a prévia. */
   function conferir(t = text, l = label) {
     if (!t.trim()) return toast("Cole o texto ou escolha um PDF");
-    const ft = filtrarPii(t.trim()), fl = filtrarPii(l.trim());
-    setPrevia({ texto: cortarPii(ft.texto, C.EXAM_MAX_TEXT), label: cortarPii(fl.texto, 80), resumo: juntarPii(ft, fl) }); // o marcador é mais longo que o dado setMsg("");
+    const conta = contaPii(), ft = reduzirLaudo(t.trim(), { conta }), fl = filtrarPii(l.trim(), { conta });
+    setPrevia({ texto: cortarPii(ft.texto, C.EXAM_MAX_TEXT), label: cortarPii(fl.texto, 80), resumo: juntarPii(ft.pii, fl), // o marcador é mais longo que o dado
+      descartadas: ft.descartadas, resultados: ft.resultados, suspeito: ft.suspeito || suspeitaPii(fl.texto) });
   }
   async function pickPdf(f: File | undefined) {
     if (!f) return;
@@ -83,7 +100,9 @@ export function Exames() {
     if (!previa) return;
     setBusy(true);
     try { await addExam(previa.label, previa.texto); setText(""); setLabel(""); setMsg(""); setPrevia(null); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
-    catch { /* erro já avisado */ } finally { setBusy(false); }
+    catch (e) { // erro já avisado (toast); 422 = sobrou nome: volta para o texto para editar
+      if (e instanceof HttpError && e.status === 422) { setPrevia(null); setMsg("Parece haver o nome de uma pessoa no texto. Tire o nome e confira de novo."); }
+    } finally { setBusy(false); }
   }
   const cancelar = () => { setPrevia(null); setMsg("Nada foi enviado. Edite o texto, se quiser, e confira de novo."); };
   return <>
@@ -100,7 +119,7 @@ export function Exames() {
         <textarea class="input" id="exText" rows={6} maxLength={C.EXAM_MAX_TEXT} placeholder="ou cole aqui o texto do laudo" value={text} onInput={(e) => setText(e.currentTarget.value)} />
         <p class="tiny sub num" style="margin-top:4px">{fmt(text.length)} / {fmt(C.EXAM_MAX_TEXT)} caracteres</p>
         <button type="button" class="btn pri full" style="margin-top:12px" disabled={busy || !text.trim()} onClick={() => conferir()} aria-describedby="exHint">Conferir antes de enviar</button>
-        <p class="tiny sub" id="exHint" style="margin-top:6px">{busy ? "Aguarde: lendo o PDF…" : !text.trim() ? "Falta o texto: escolha um PDF ou cole o laudo acima." : "Antes de enviar, tiramos CPF, nome, contato e outros dados pessoais e você confere."}</p></>}</Card></div>
+        <p class="tiny sub" id="exHint" style="margin-top:6px">{busy ? "Aguarde: lendo o PDF…" : !text.trim() ? "Falta o texto: escolha um PDF ou cole o laudo acima." : "Antes de enviar, deixamos só as linhas de resultado, tiramos nome, documento e contato, e você confere."}</p></>}</Card></div>
       <div class="stack">{D.exams.length ? D.exams.map((e) => <ExameCard key={e.id} e={e} />)
         : <Card><p class="small sub">Nenhum exame ainda. O resumo mostra vitamina D, ferritina, glicemia, perfil lipídico, testosterona, TSH etc., com “dentro/fora da referência” do próprio laudo.</p></Card>}</div></div>
   </>;

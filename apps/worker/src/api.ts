@@ -2,7 +2,7 @@
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
 import { MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
-import { campoPii, cortarPii, filtrarPii } from "@ciclo/core/pii";
+import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { responderNaCaixa } from "./cerebro.ts";
@@ -23,7 +23,7 @@ import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
 import { exigirFaceId, perfilConta, registerConta } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
-import { createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder } from "./diario.ts";
+import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 const routes: { method: string; path: string; re: RegExp; h: Handler }[] = [];
@@ -241,8 +241,7 @@ on("GET", "/api/geocode", async (req, env, _p, u) => {
 
 on("PUT", "/api/checkin/:date", async (req, env, p, u) => {
   const b = await readJson<Record<string, unknown>>(req);
-  const nota = str(b.note, "note", 500, false), notaF = nota == null ? null : filtrarPii(nota);
-  if (notaF) notaF.texto = cortarPii(notaF.texto, 500); // #166 dado pessoal sai antes de gravar
+  const notaF = textoLivre(str(b.note, "note", 500, false), 500, await contaPii(env, u.id)); // #166 #231 dado pessoal sai antes de gravar
   await env.DB.prepare(`INSERT INTO checkin (user_id, date, sleep_h, energy, soreness, stress, food, weight_kg, note, updated_at)
     VALUES (?10, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
     ON CONFLICT(user_id, date) DO UPDATE SET sleep_h=?2, energy=?3, soreness=?4, stress=?5, food=?6, weight_kg=?7, note=?8, updated_at=?9`)
@@ -574,7 +573,7 @@ on("POST", "/api/pains/:id/resolve", async (_req, env, p, u) => {
 
 on("POST", "/api/inbox", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req);
-  const textF = filtrarPii(str(b.text, "text", 2000)!), text = cortarPii(textF.texto, 2000); // #166 dado pessoal sai antes de gravar e da IA
+  const textF = textoLivre(str(b.text, "text", 2000)!, 2000, await contaPii(env, u.id))!, text = textF.texto; // #166 #231 dado pessoal sai antes de gravar e da IA
   const auto = classify(text);
   const preset = PROMPTS.find((x) => x.id === b.promptId);
   const tier = (b.tier ? oneOf(b.tier, "tier", TIERS) : preset?.tier ?? auto.tier) as Tier;
@@ -621,7 +620,7 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   const len = Number(req.headers.get("Content-Length") ?? "0");
   if (!len || len > MAX_MEDIA) throw new HttpError(413, "até 20 MB (vídeo de 10–15 s)");
   const q = (k: string, max = 80) => str(url.searchParams.get(k), k, max, false);
-  const equipmentId = q("equipmentId"), exerciseId = q("exerciseId"), gid = q("gymId", 40), note = q("note", 300);
+  const equipmentId = q("equipmentId"), exerciseId = q("exerciseId"), gid = q("gymId", 40), note = (await limpador(env, uid)).texto(q("note", 300), 300); // #231
   if (equipmentId && !Object.prototype.hasOwnProperty.call(EQUIPMENT_BY_ID, equipmentId)) throw new HttpError(400, "equipmentId inválido");
   if (equipmentId && !gid) throw new HttpError(400, "gymId obrigatório para mídia de aparelho");
   if (gid) {

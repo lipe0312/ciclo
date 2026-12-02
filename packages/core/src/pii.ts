@@ -3,7 +3,14 @@
 // Puro, sem dependência, tempo linear (só quantificadores limitados, sem regex com backtracking catastrófico) e
 // idempotente: os marcadores não têm dígito nem "@" e um rótulo seguido de marcador não é pego de novo.
 // Nunca loga nada: quem chama recebe só o texto filtrado e a contagem por tipo, nunca o valor achado.
-// Honestidade: o filtro REDUZ o risco, não garante anonimização (nome solto, sem rótulo, passa).
+// Honestidade: o filtro REDUZ o risco, não garante anonimização.
+// #231 S-10f Dado pessoal não reconhecido também não passa: + identificadores da própria conta (nome, sobrenome, apelido,
+// e-mail, nascimento) sem diferença de caixa e acento; nomes sem rótulo (2+ palavras capitalizadas com um prenome comum,
+// prenomes.ts; termos de treino e exame ficam); RG, endereço e nascimento ao lado de um nome removido sem rótulo; no laudo,
+// número longo sem unidade e lista de permitidos (reduzirLaudo: só linhas de resultado + data da coleta). O que sobra com
+// cara de nome depois de Dr/Sra/paciente é "suspeito" e o Worker recusa (422), sem gravar nada.
+import { PRENOMES } from "./prenomes.ts";
+import { ehUnidade, tipoLinha } from "./exames-laudo.ts";
 
 export type TipoPii = "cpf" | "cns" | "crm" | "telefone" | "email" | "cep" | "nome" | "rg" | "nascimento" | "endereco" | "convenio" | "medico" | "protocolo";
 /** Ordem de exibição (documentos e contato primeiro, depois os campos por rótulo). */
@@ -17,11 +24,16 @@ const MARCA: Record<TipoPii, string> = {
   cpf: "[CPF removido]", cns: "[CNS removido]", crm: "[CRM removido]", telefone: "[telefone removido]", email: "[e-mail removido]", cep: "[CEP removido]",
   nome: ROTULADO, rg: ROTULADO, nascimento: ROTULADO, endereco: ROTULADO, convenio: ROTULADO, medico: ROTULADO, protocolo: ROTULADO,
 };
-export const MARCADORES_PII: readonly string[] = [...new Set(Object.values(MARCA))];
+// #231 marcadores do que sai SEM rótulo (o tipo aparece na prévia; nenhum tem dígito nem "@": idempotente)
+const NOME_SOLTO = "[nome removido]", RG_SOLTO = "[RG removido]", END_SOLTO = "[endereço removido]", NASC_SOLTO = "[nascimento removido]", NUM_SOLTO = "[número removido]";
+export const MARCADORES_PII: readonly string[] = [...new Set([...Object.values(MARCA), NOME_SOLTO, RG_SOLTO, END_SOLTO, NASC_SOLTO, NUM_SOLTO])];
 /** Linha de honestidade da prévia (também vai para os termos, L-02). */
 export const PII_AVISO_HONESTO = "O filtro automático pode deixar passar algo. Não envie documento de identidade.";
 
 export interface ResultadoPii { texto: string; removidos: Record<TipoPii, number>; total: number }
+/** Identificadores da própria conta (Conta → Perfil): saem de todo texto livre. Nascimento em AAAA-MM-DD. */
+export interface ContaPii { nome?: string | null; sobrenome?: string | null; apelido?: string | null; email?: string | null; nascimento?: string | null }
+export interface OpcoesPii { conta?: ContaPii | null; /** laudo: também tira número longo sem unidade */ exame?: boolean; /** ms (ano de referência do nascimento) */ hoje?: number }
 export interface ResumoPii { total: number; tipos: TipoPii[] }
 
 const zeros = () => Object.fromEntries(TIPOS_PII.map((t) => [t, 0])) as Record<TipoPii, number>;
@@ -132,7 +144,29 @@ const RE_TEL = /(?<![\d+])(?:\+?55[ .-]?)?(?:\((\d{2})\)[ .-]?|(\d{2})[ .-])(?:9
 const RE_TEL_ROT = new RegExp(`(?<![${L}])(?:tel(?:efone)?|fone|cel(?:ular)?|whats ?app|contato)\\.?[ \\t]{0,3}[:\\-]?[ \\t]{0,3}((?:\\+?55)?\\d{10,11})(?!\\d)`, "gi");
 const RE_CEP = /(?<!\d)(?<!\d[.,])\d{5}-\d{3}(?!\d)(?![.,]\d)/g;
 const RE_CEP_ROT = new RegExp(`(?<![${L}])cep[ \\t]{0,3}[:.\\-]?[ \\t]{0,3}(\\d{2}\\.?\\d{3}-?\\d{3})(?!\\d)`, "gi");
-const RE_MARCA = /\[(?:CPF|CNS|CRM|telefone|e-mail|CEP|dado pessoal) removido\]/g;
+const RE_MARCA = /\[(?:CPF|CNS|CRM|telefone|e-mail|CEP|dado pessoal|nome|RG|endereço|nascimento|número) removido\]/g;
+// #231 RG sem rótulo (NN.NNN.NNN-D, D dígito ou X); endereço (logradouro + nome com inicial maiúscula + número); datas
+const RE_RG = /(?<![\d.,])\d{1,2}\.\d{3}\.\d{3}-[\dxX](?![\dA-Za-z])/g;
+const RE_LOGR = new RegExp(`(?<![${L}])(?:rua|r\\.|av\\.?|avenida|travessa|trav\\.|tv\\.|alameda|al\\.|rodovia|rod\\.|estrada|pra[cç]a|largo|beco|viela)(?![${L}])[ ]{1,3}`, "gi");
+const COMPLEMENTO = new Set(["apto", "apt", "ap", "casa", "bloco", "bl", "sala", "lote", "qd", "quadra", "conj"]);
+const RE_DATA_G = /(?<![\d/.-])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)(?![/.-]\d)/g;
+const RE_ISO_G = /(?<![\d/.-])(\d{4})-(\d{2})-(\d{2})(?!\d)/g;
+// número longo sem unidade (carteirinha, protocolo, atendimento): só no laudo
+const RE_NUM_LONGO = /(?<![\d.,])(?:\d{4}(?: \d{4}){2,}|\d(?:\.?\d){6,})(?!\d)(?![.,]\d)/g;
+// tratamento seguido de palavra capitalizada que o filtro não levou → suspeito (falha fechada)
+const RE_SUSPEITO = new RegExp(`(?<![${L}])(?:dra?|sra?|srta|doutora?|senhora?|paciente)\\.?[ \\t]{1,3}`, "gi");
+const PALAVRA_NOME = /^[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’]{0,29}(?:-[A-Za-zÀ-ÖØ-öø-ÿ]{1,20})?$/;
+// palavras que NUNCA entram num nome solto (cortam a sequência): tratamentos (o "Dr Fulano" sem ponto vira suspeito),
+// começo de frase comum e termos de treino e de exame ("Supino Reto", "Elevação Lateral", "Proteína C Reativa")
+const EXCECOES: ReadonlySet<string> = new Set(("dr dra sr sra srta doutor doutora senhor senhora paciente cliente dona resp responsavel tecnico "
+  + "hoje ontem amanha agora depois antes treino treinei treinar semana dia mes ano obs observacao segunda terca quarta quinta sexta sabado domingo "
+  + "supino reto inclinado declinado rosca scott martelo direta alternada concentrada remada baixa alta curvada cavalinho unilateral bilateral "
+  + "puxada pulldown pullover desenvolvimento arnold militar elevacao lateral frontal posterior agachamento smith hack livre bulgaro sumo afundo "
+  + "passada stiff terra levantamento leg press extensora flexora cadeira mesa abdutora adutora panturrilha crucifixo voador peck deck crossover "
+  + "cross triceps biceps testa frances corda pulley polia barra halter halteres kettlebell banco maquina prancha abdominal gluteo ponte hip thrust "
+  + "esteira bike bicicleta eliptico escada corrida caminhada natacao zona serie series ombro peito costas perna pernas bracos core cardio "
+  + "laboratorio exame exames resultado completo referencia valores metodo material sangue soro plasma jejum total reativa livre data coleta "
+  + "masculino feminino sexo idade unidade medico medica solicitante convenio plano").split(" "));
 const DDD = new Set("11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split(" "));
 
 const dig = (c: number) => c >= 48 && c <= 57;
@@ -181,9 +215,10 @@ const LOCAL = /[A-Za-z0-9._%+\-]/, DOMINIO = /[A-Za-z0-9.\-]/;
 
 /** Troca CPF, CNS, CRM, telefone, e-mail, CEP e os campos por rótulo (nome, RG, nascimento, endereço, convênio, médico,
  *  protocolo) por marcadores. Valores de resultado de exame, séries, cargas e datas sem rótulo de nascimento ficam. */
-export function filtrarPii(texto: string): ResultadoPii {
+export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii {
   const removidos = zeros();
-  const s = typeof texto === "string" ? texto : "";
+  // NFC: "João" decomposto (NFD) vira a mesma grafia que as listas e os dados da conta
+  const s = typeof texto === "string" ? texto.normalize("NFC") : "";
   const n = s.length;
   if (!n) return { texto: s, removidos, total: 0 };
   const ocupado = new Uint8Array(n);
@@ -250,7 +285,8 @@ export function filtrarPii(texto: string): ResultadoPii {
     else if (g === "data") f = casa(RE_DATA, s, v, f);
     else if (g === "doc") f = casa(RE_DOC, s, v, f);
     else if (g === "token" || g === "plano" || g === "id") {
-      const t = fimToken(s, v, f), w = s.slice(v, t).replace(/[,;.]+$/, "");
+      const t = fimToken(s, v, Math.min(f, v + 64)); let e = t; while (e > v && ",;.".includes(s[e - 1])) e--; // laço: sem "+$" quadrático
+      const w = s.slice(v, e);
       const ident = RE_ID.test(w) && (w.match(/\d/g)?.length ?? 0) >= 4;
       if (g === "id" && !ident) continue;
       if (g === "plano" && !ident && !(MAIUSCULA.test(w[0] ?? "") && !/\d/.test(w))) continue;
@@ -290,11 +326,178 @@ export function filtrarPii(texto: string): ResultadoPii {
   cada(RE_CEP_ROT, "cep", () => true, 1);
   cada(RE_CEP, "cep");
 
+  // 3) #231 sem rótulo: RG, identificadores da conta, endereço, nomes com prenome comum, número longo (laudo) e datas
+  RE_RG.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = RE_RG.exec(s)); ) tomar(m.index, m.index + m[0].length, "rg", RG_SOLTO);
+  const conta = opcoes.conta ?? null;
+  if (conta) contaNoTexto(s, conta, tomar);
+  enderecos(s, tomar);
+  nomesSoltos(s, ocupado, tomar);
+  if (opcoes.exame) {
+    RE_NUM_LONGO.lastIndex = 0;
+    for (let m: RegExpExecArray | null; (m = RE_NUM_LONGO.exec(s)); ) {
+      const f = m.index + m[0].length;
+      let q = f; while (q < n && q - f < 3 && (s.charCodeAt(q) === 32 || s.charCodeAt(q) === 9)) q++;
+      if (q > f && ehUnidade(s.slice(q, fimToken(s, q, Math.min(n, q + 20))))) continue; // "5120000 /mm³" é resultado
+      tomar(m.index, f, "protocolo", NUM_SOLTO);
+    }
+  }
+  datas(s, conta?.nascimento ?? null, new Date(opcoes.hoje ?? Date.now()).getUTCFullYear(), trechos, tomar);
+
   if (!trechos.length) return { texto: s, removidos, total: 0 };
   trechos.sort((a, b) => a.i - b.i);
-  let out = "", p = 0;
-  for (const t of trechos) { out += s.slice(p, t.i) + t.marca; p = t.f; removidos[t.tipo]++; }
-  return { texto: out + s.slice(p), removidos, total: trechos.length };
+  let out = "", p = 0, total = 0, ant: { f: number; marca: string } | null = null;
+  for (const t of trechos) {
+    // nome inteiro vira UM marcador ("Zuleica Quintanilha Brandão" → "[nome removido]")
+    if (ant && ant.marca === NOME_SOLTO && t.marca === NOME_SOLTO && /^ {1,3}(?:(?:de|da|do|dos|das|e) )?$/i.test(s.slice(ant.f, t.i))) { p = t.f; ant = t; continue; }
+    out += s.slice(p, t.i) + t.marca; p = t.f; removidos[t.tipo]++; total++; ant = t;
+  }
+  return { texto: out + s.slice(p), removidos, total };
+}
+
+type Tomar = (i: number, f: number, tipo: TipoPii, marca?: string) => void;
+const ehEspaco = (c: number) => c === 32 || c === 0xa0 || c === 9 || c === 10 || c === 13;
+/** Minúsculas e sem acento com o MESMO tamanho (os índices batem com o texto original). */
+function dobrarIgual(s: string): string {
+  const o: string[] = new Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 65 && c <= 90) o[i] = String.fromCharCode(c + 32);
+    else if (c >= 0xc0 && c <= 0xff) { const ch = String.fromCharCode(c <= 0xde && c !== 0xd7 ? c + 32 : c); o[i] = SEM_ACENTO[ch] ?? ch; }
+    else o[i] = s[i];
+  }
+  return o.join("");
+}
+const letraOuDigito = (c: number) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || dig(c) || (c >= 0xc0 && c <= 0xff && c !== 0xd7 && c !== 0xf7);
+
+/** Nome, sobrenome, apelido e o e-mail (inteiro ou só a parte antes do @) da própria conta, como palavra inteira. */
+function contaNoTexto(s: string, conta: ContaPii, tomar: Tomar) {
+  const palavras = new Set<string>();
+  for (const v of [conta.nome, conta.sobrenome, conta.apelido]) {
+    if (typeof v !== "string") continue;
+    for (const w of dobrarIgual(v.normalize("NFC")).split(/[\s-]+/)) if (w.length >= 3 && w.length <= 40 && !CONECTOR.has(w) && /^[a-zß-ÿ'’]+$/.test(w)) palavras.add(w);
+  }
+  const email = typeof conta.email === "string" ? dobrarIgual(conta.email.normalize("NFC").trim()) : "";
+  const local = email.includes("@") ? email.slice(0, email.indexOf("@")) : "";
+  if (!palavras.size && local.length < 4) return;
+  const fs = dobrarIgual(s.normalize("NFC")); // s já vem em NFC do filtrarPii (mesmo tamanho: índices batem)
+  const achar = (w: string, sep: (c: number) => boolean) => {
+    for (let i = fs.indexOf(w); i !== -1; i = fs.indexOf(w, i + 1)) {
+      const a = i > 0 ? fs.charCodeAt(i - 1) : 32, b = i + w.length < fs.length ? fs.charCodeAt(i + w.length) : 32;
+      if (!sep(a) || !sep(b)) continue;
+      tomar(i, i + w.length, "nome", NOME_SOLTO);
+    }
+  };
+  if (email.length >= 6) achar(email, (c) => !letraOuDigito(c) && c !== 46 && c !== 45 && c !== 95 && c !== 43);
+  if (local.length >= 4 && local.length <= 64) achar(local, (c) => !letraOuDigito(c) && c !== 46 && c !== 45 && c !== 95 && c !== 43 && c !== 64);
+  for (const w of palavras) achar(w, (c) => !letraOuDigito(c));
+}
+
+/** Logradouro + nome com inicial maiúscula + número (+ complemento): "Rua das Palmeiras, 250 apto 12". */
+function enderecos(s: string, tomar: Tomar) {
+  const NUMERO = /^\d{1,5}[A-Za-z]?$/;
+  RE_LOGR.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = RE_LOGR.exec(s)); ) {
+    let p = m.index + m[0].length, nomes = 0, fim = -1, compl = false;
+    for (let k = 0; k < 12 && p < s.length; k++) {
+      const q = fimToken(s, p, Math.min(s.length, p + 40));
+      const w = s.slice(p, q).replace(/[,;]$/, ""), d = dobrar(w).replace(/\.$/, "");
+      if (fim < 0) { // nome do logradouro até o número
+        if (NUMERO.test(w) && nomes > 0) fim = p + w.length;
+        else if (MAIUSCULA.test(w[0] ?? "") && /^[^\d[]{1,30}$/.test(w)) nomes++;
+        else if (!CONECTOR.has(d) && !(nomes > 0 && /^n[º°o.]{1,2}$/i.test(w))) break;
+      } else if (!compl && COMPLEMENTO.has(d)) compl = true; // "apto 12", "casa 3"
+      else { if (compl && NUMERO.test(w)) fim = p + w.length; break; }
+      if (q >= s.length || s.charCodeAt(q) !== 32) break;
+      p = q + 1;
+    }
+    if (fim > 0) tomar(m.index, fim, "endereco", END_SOLTO);
+  }
+}
+
+/** 2+ palavras com inicial maiúscula em sequência (com de/da/do/e no meio), uma delas prenome comum → "[nome removido]". */
+function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
+  const n = s.length;
+  let ini = -1, fim = -1, palavras = 0, prenome = false, conector = false;
+  const fechar = () => { if (palavras >= 2 && prenome) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; };
+  for (let p = 0; p < n; ) {
+    let g = p, esp = 0, quebra = false;
+    for (; g < n; g++) { const c = s.charCodeAt(g); if (c === 32 || c === 0xa0) esp++; else if (c === 9 || c === 10 || c === 13) quebra = true; else break; }
+    if (quebra || esp > 1) fechar();
+    if (g >= n) break;
+    let q = g; while (q < n && !ehEspaco(s.charCodeAt(q))) q++;
+    p = q;
+    if (q - g > 60) { fechar(); continue; }
+    let e = q; while (e > g && ",;.!?)]}\"".includes(s[e - 1])) e--;
+    const core = s.slice(g, e), pont = e < q, d = dobrar(core);
+    if (PALAVRA_NOME.test(core) && !ocupado[g] && !ocupado[e - 1] && !EXCECOES.has(d) && !ANALITO.has(d)) {
+      if (ini < 0) ini = g;
+      fim = e; palavras++; conector = false;
+      if (PRENOMES.has(d)) prenome = true;
+      if (pont || palavras >= 8) fechar();
+    } else if (palavras > 0 && !conector && !pont && CONECTOR.has(d)) conector = true;
+    else fechar();
+  }
+  fechar();
+}
+
+/** Data igual ao nascimento da conta; ou data antiga (5+ anos) na mesma linha de um nome removido, fora de "coleta". */
+function datas(s: string, nasc: string | null, ano: number, trechos: { i: number; tipo: TipoPii }[], tomar: Tomar) {
+  const nm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(nasc ?? "");
+  const alvo = nm ? [Number(nm[1]), Number(nm[2]), Number(nm[3])] : null;
+  const linhasNome = new Set<number>(), quebras: number[] = [];
+  for (let i = s.indexOf("\n"); i !== -1; i = s.indexOf("\n", i + 1)) quebras.push(i);
+  const linha = (pos: number) => { let a = 0, b = quebras.length; while (a < b) { const m = (a + b) >> 1; if (quebras[m] < pos) a = m + 1; else b = m; } return a; };
+  for (const t of trechos) if (t.tipo === "nome") linhasNome.add(linha(t.i));
+  if (!alvo && !linhasNome.size) return;
+  const ver = (i: number, f: number, y: number, m: number, d: number) => {
+    if (m < 1 || m > 12 || d < 1 || d > 31) return;
+    if (alvo && y === alvo[0] && m === alvo[1] && d === alvo[2]) { tomar(i, f, "nascimento", NASC_SOLTO); return; }
+    if (y > ano - 5) return;
+    const ln = linha(i);
+    if (!linhasNome.has(ln)) return;
+    const ini = ln > 0 ? quebras[ln - 1] + 1 : 0, antes = dobrar(s.slice(Math.max(ini, i - 30), i));
+    if (/colet|liber|emiss|receb|realiz|impress|assinad/.test(antes)) return;
+    tomar(i, f, "nascimento", NASC_SOLTO);
+  };
+  RE_DATA_G.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = RE_DATA_G.exec(s)); ) {
+    let y = Number(m[3]); if (m[3].length === 2) y += y <= ano % 100 ? 2000 : 1900;
+    ver(m.index, m.index + m[0].length, y, Number(m[2]), Number(m[1]));
+  }
+  RE_ISO_G.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = RE_ISO_G.exec(s)); ) ver(m.index, m.index + m[0].length, Number(m[1]), Number(m[2]), Number(m[3]));
+}
+
+/** Sobrou cara de nome depois de Dr/Dra/Sr/Sra/doutor/senhora/paciente (sem ponto ou sem rótulo)? O Worker recusa (422). */
+export function suspeitaPii(texto: string): boolean {
+  const s = typeof texto === "string" ? texto : "";
+  RE_SUSPEITO.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = RE_SUSPEITO.exec(s)); ) {
+    const v = m.index + m[0].length;
+    if (!MAIUSCULA.test(s[v] ?? "")) continue;
+    let q = v; while (q < s.length && q - v < 40 && !ehEspaco(s.charCodeAt(q))) q++;
+    const d = dobrar(s.slice(v, q).replace(/[,;.:!?)]+$/, ""));
+    if (!EXCECOES.has(d) && !ANALITO.has(d)) return true;
+  }
+  return false;
+}
+
+export interface LaudoReduzido { texto: string; linhas: number; /** linhas de resultado (sem a data da coleta nem a referência solta): 0 = nada a enviar */ resultados: number; descartadas: number; pii: { removidos: Record<TipoPii, number>; total: number }; suspeito: boolean }
+/** #231 Laudo por lista de permitidos: filtra o dado pessoal (com os da conta e número longo) e deixa SÓ as linhas de
+ *  resultado (analito, valor, unidade, referência) e a data da coleta. Roda no aparelho (prévia) e de novo no Worker. */
+export function reduzirLaudo(texto: string, opcoes: Omit<OpcoesPii, "exame"> = {}): LaudoReduzido {
+  const r = filtrarPii(typeof texto === "string" ? texto : "", { ...opcoes, exame: true });
+  const ficam: string[] = [];
+  let descartadas = 0, resultados = 0;
+  for (const l of r.texto.split("\n")) {
+    const t = l.trim();
+    if (!t) continue;
+    const k = tipoLinha(t);
+    if (k) { ficam.push(t); if (k === "resultado") resultados++; } else descartadas++;
+  }
+  const out = ficam.join("\n");
+  return { texto: out, linhas: ficam.length, resultados, descartadas, pii: { removidos: r.removidos, total: r.total }, suspeito: suspeitaPii(out) };
 }
 
 /** Só total e tipos (o que a API devolve e a tela mostra), sem o valor achado. */

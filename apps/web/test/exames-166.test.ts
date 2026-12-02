@@ -62,7 +62,9 @@ test("prévia: filtra no aparelho, mostra o que saiu, Cancelar não envia, Envia
   assert.ok(!t.includes(CPF) && !t.includes("Fulano") && !t.includes("99999-0001") && !t.includes("fulano@"), t);
   assert.ok(t.includes("Hemoglobina 13,5 g/dL") && t.includes("92 mg/dL"));
   const marcas = r.todos().filter((e) => e.localName === "mark").map(texto);
-  assert.deepEqual(marcas, ["[dado pessoal removido]", "[CPF removido]", "[telefone removido]"]);
+  // #231 só a linha de resultado vai: a do CPF/telefone fica de fora inteira (a contagem de cima segue valendo)
+  assert.deepEqual(marcas, ["[dado pessoal removido]"]);
+  assert.match(t, /1 linha ficou de fora/);
   assert.ok(!r.todos().some((e) => e.localName === "b"), "texto do laudo nunca vira HTML");
   assert.ok(t.includes("<b>Glicose</b>"), "aparece como texto");
   assert.ok(!botao(r, "sem filtro"), "não existe enviar sem filtro");
@@ -78,7 +80,7 @@ test("prévia: filtra no aparelho, mostra o que saiu, Cancelar não envia, Envia
   assert.equal(post.length, 1); assert.equal(post[0].path, "/api/exames");
   assert.equal(post[0].body.label, "Sangue [e-mail removido]");
   assert.ok(!JSON.stringify(post[0].body).includes(CPF) && !JSON.stringify(post[0].body).includes("Fulano"));
-  assert.match(post[0].body.text, /^Paciente: \[dado pessoal removido\]  Hemoglobina 13,5 g\/dL\nCPF \[CPF removido\] Tel: \[telefone removido\]/);
+  assert.equal(post[0].body.text, "Paciente: [dado pessoal removido]  Hemoglobina 13,5 g/dL\n<b>Glicose</b> 92 mg/dL");
 });
 
 test("sem dado pessoal: a prévia diz que não encontrou nada e pede para conferir", async () => {
@@ -98,4 +100,40 @@ test("resposta do servidor com `pii` vira aviso curto (toast), sem o valor", asy
   (globalThis as any).fetch = async () => Response.json({ ok: true });
   await M.api("PUT", "/api/checkin/2026-11-10", { note: "y" });
   assert.deepEqual(avisos, ["Removemos 1 dado pessoal: telefone"]);
+});
+
+test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/paciente bloqueia o Enviar; sem resultado não envia", async () => {
+  (globalThis as any).fetch = async (path: string, init: RequestInit = {}) => {
+    chamadas.push({ method: init.method ?? "GET", path, body: init.body ? JSON.parse(String(init.body)) : null });
+    return Response.json(path.startsWith("/api/diario") ? { checkins: [], checkouts: [], exams: [], reminder: null } : { id: "e2", piiRemovidos: 0 });
+  };
+  const antes = chamadas.filter((c) => c.method === "POST").length;
+  const abrir = async (laudo: string) => {
+    const r = document.createElement("div") as unknown as No;
+    M.render(M.h(M.Exames, {}), r);
+    digitar(r.todos().find((e) => e.localName === "textarea")!, laudo); await tick();
+    botao(r, "Conferir antes de enviar")!.click(); await tick();
+    return r;
+  };
+  const r1 = await abrir("Laboratório Modelo\nObservação: jejum de 8 horas\nJosé Carlos Pereira Glicose 92 mg/dL 70 a 99\nData da coleta: 20/11/2026");
+  const t1 = texto(r1);
+  assert.match(t1, /2 linhas ficaram de fora/); assert.ok(!t1.includes("José") && !t1.includes("Pereira") && !t1.includes("Laboratório Modelo"), t1);
+  assert.ok(t1.includes("Glicose 92 mg/dL 70 a 99") && t1.includes("Data da coleta: 20/11/2026"));
+  assert.equal(botao(r1, "Enviar")!.getAttribute("disabled"), null);
+
+  const r2 = await abrir("Glicose 92 mg/dL paciente Odete");
+  assert.match(texto(r2), /Parece haver o nome de uma pessoa/);
+  assert.notEqual(botao(r2, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
+  assert.ok(!/Não encontramos dado pessoal/.test(texto(r2)), "suspeito: sem o título contraditório");
+  assert.equal(botao(r2, "Enviar")!.getAttribute("aria-describedby"), "exBloqueio");
+  assert.ok(r2.todos().some((e) => e.getAttribute("id") === "exBloqueio" && /nome de uma pessoa/.test(texto(e))));
+  const r3 = await abrir("Laboratório Modelo\nObservação: jejum");
+  assert.match(texto(r3), /Não achamos linhas de resultado/);
+  assert.notEqual(botao(r3, "Enviar")!.getAttribute("disabled"), null);
+  // só a data da coleta (sem resultado): a data aparece, mas o Enviar fica bloqueado e explica por quê
+  const r4 = await abrir("Paciente\nColeta em jejum\nData da coleta: 12/10/2026");
+  assert.match(texto(r4), /Data da coleta: 12\/10\/2026/); assert.match(texto(r4), /Não achamos linhas de resultado/);
+  assert.notEqual(botao(r4, "Enviar")!.getAttribute("disabled"), null, "data sozinha não libera o Enviar");
+  assert.equal(botao(r4, "Enviar")!.getAttribute("aria-describedby"), "exBloqueio");
+  assert.equal(chamadas.filter((c) => c.method === "POST").length, antes, "nada enviado");
 });

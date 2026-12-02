@@ -22,7 +22,7 @@ import { aplicarNaSemana, getWeek, lerTreinoDoDia } from "./semana.ts";
 import { S as ST, dado, obj, today } from "./mcp-tipos.ts";
 import type { Args, Tool } from "./mcp-tipos.ts";
 import { TACO_FONTE, tacoHints } from "./taco.ts";
-import { checkoutsBetween, concludeExam, faltasDaSemana, healthOfWeek, pendingExam, saveDaysSummary, sincronizarCheckinDaPresenca } from "./diario.ts";
+import { checkoutsBetween, concludeExam, faltasDaSemana, healthOfWeek, limpador, pendingExam, saveDaysSummary, sincronizarCheckinDaPresenca } from "./diario.ts";
 import { CONTEXTO_SCHEMA, ciclo_contexto, resumoDaConta } from "./mcp-contexto.ts";
 import { TOOLS_CHAT } from "./mcp-chat.ts";
 import { gravou, subirVersaoDepois } from "./versao.ts";
@@ -142,7 +142,7 @@ export const TOOLS: Tool[] = [
     description: "Responde um pedido da caixa (o app mostra a resposta). Se 'itens' vier, vira o treino do dia após validação.",
     inputSchema: obj({ id: { type: "string" }, resposta: { type: "string", maxLength: 1200 }, date: S.date, daysLeft: { type: "integer" }, gymId: { type: "string" }, itens: S.compactItems, motivo: { type: "string" } }, ["id", "resposta"]),
     run: async (a, env, uid) => {
-      const iid = str(a.id, "id", 60), resposta = str(a.resposta, "resposta", 1200);
+      const iid = str(a.id, "id", 60), resposta = (await limpador(env, uid)).ia(str(a.resposta, "resposta", 1200), 1200); // #231
       const own = await env.DB.prepare("SELECT action, text FROM inbox WHERE id = ?1 AND user_id = ?2").bind(iid, uid).first<{ action: string; text: string }>();
       if (!own) throw new HttpError(404, "pedido não encontrado");
       let change: unknown = null;
@@ -164,7 +164,8 @@ export const TOOLS: Tool[] = [
     run: async (a, env, uid) => {
       const d = date(a.date);
       if (d > today()) throw new HttpError(400, "date: presença só até hoje");
-      const status = oneOf(a.status, "status", ["fui", "nao_fui", "folga"] as const), motivo = str(a.motivo, "motivo", MOTIVO_FALTA_MAX, false), now = Date.now();
+      const status = oneOf(a.status, "status", ["fui", "nao_fui", "folga"] as const), now = Date.now();
+      const motivo = (await limpador(env, uid)).texto(str(a.motivo, "motivo", MOTIVO_FALTA_MAX, false), MOTIVO_FALTA_MAX); // #231
       // #124 o motivo da falta fica no check-in do dia (checkout.motivo_falta); a presença guarda o de folga/fui, como antes
       const sync = sincronizarCheckinDaPresenca(env, uid, d, status, motivo, now);
       await env.DB.batch([
@@ -190,8 +191,9 @@ export const TOOLS: Tool[] = [
     inputSchema: obj({ date: S.date, texto: { type: "string" }, kcal: { type: "number" }, proteina: { type: "number" }, confianca: { type: "string", enum: ["alta", "media", "baixa"] }, refeicao: { type: "string", enum: MEALS } }, ["texto"]),
     run: async (a, env, uid) => {
       const kcal = num(a.kcal, "kcal", 0, 20000, false), prot = num(a.proteina, "proteina", 0, 1000, false);
+      const texto = (await limpador(env, uid)).texto(str(a.texto, "texto", 2000), 2000); // #231
       await env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, confidence, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)")
-        .bind(uid, id(), a.date ? date(a.date) : today(), str(a.texto, "texto", 2000), a.refeicao ? oneOf(a.refeicao, "refeicao", MEALS) : null, kcal, prot,
+        .bind(uid, id(), a.date ? date(a.date) : today(), texto, a.refeicao ? oneOf(a.refeicao, "refeicao", MEALS) : null, kcal, prot,
           a.confianca ? oneOf(a.confianca, "confianca", ["alta", "media", "baixa"] as const) : "media", kcal != null || prot != null ? "claude" : "local", Date.now()).run();
       return { ok: true };
     },
@@ -230,7 +232,8 @@ export const TOOLS: Tool[] = [
     description: "Conclui a revisão de uma edição manual: ok ou ajustar, com nota curta.",
     inputSchema: obj({ id: { type: "string" }, review: { type: "string", enum: ["ok", "ajustar"] }, nota: { type: "string" } }, ["id", "review"]),
     run: async (a, env, uid) => {
-      const r = await env.DB.prepare("UPDATE plan_edit SET review = ?2, review_note = ?3 WHERE id = ?1 AND user_id = ?4").bind(str(a.id, "id", 60), oneOf(a.review, "review", ["ok", "ajustar"] as const), str(a.nota, "nota", 500, false), uid).run();
+      const nota = (await limpador(env, uid)).texto(str(a.nota, "nota", 500, false), 500); // #231
+      const r = await env.DB.prepare("UPDATE plan_edit SET review = ?2, review_note = ?3 WHERE id = ?1 AND user_id = ?4").bind(str(a.id, "id", 60), oneOf(a.review, "review", ["ok", "ajustar"] as const), nota, uid).run();
       if (!r.meta.changes) throw new HttpError(404, "edição não encontrada");
       return { ok: true };
     },
