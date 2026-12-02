@@ -2,6 +2,7 @@
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
 import { DEFAULT_PROFILE, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
+import { limpador } from "./texto-livre.ts";
 import type { DayInput, Group, Mode, MuscleId, Pain, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { lerCotasConta, somarEscrita } from "./limites.ts";
@@ -319,7 +320,8 @@ export const muscleIds = MUSCLE_IDS;
 /** Uma dor aberta por região: registrar de novo atualiza intensidade/contexto (ex.: "melhorou"). */
 export async function upsertPain(env: Env, uid: string, b: Record<string, unknown>): Promise<{ id: string }> {
   const region = oneOf(b.region, "region", PAIN_REGIONS.map((r) => r.id));
-  const intensity = int(b.intensity, "intensity", 1, 3), kind = str(b.kind, "kind", 40, false), context = str(b.context, "context", 300, false);
+  const lp = await limpador(env, uid); // #231 contexto da dor é texto livre (app e MCP)
+  const intensity = int(b.intensity, "intensity", 1, 3), kind = lp.texto(str(b.kind, "kind", 40, false), 40), context = lp.texto(str(b.context, "context", 300, false), 300);
   const open = await env.DB.prepare("SELECT id FROM pain WHERE user_id = ?1 AND region = ?2 AND resolved_at IS NULL").bind(uid, region).first<{ id: string }>();
   if (open) {
     await env.DB.prepare("UPDATE pain SET intensity = ?3, kind = COALESCE(?4, kind), context = COALESCE(?5, context) WHERE id = ?1 AND user_id = ?2").bind(open.id, uid, intensity, kind, context).run();

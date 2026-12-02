@@ -17,6 +17,7 @@ import { contarJanela } from "./limites.ts";
 import { saveCompact } from "./mcp.ts";
 import { lerTreinoDoDia } from "./semana.ts";
 import { chamarProvedor, comChaveDoUsuario, temChaveAtiva } from "./chaves.ts";
+import { limpador } from "./texto-livre.ts";
 
 export interface PedidoCaixa { id: string; texto: string; acao: Action; hoje: string }
 export interface RespostaCerebro { response: string; change: unknown; cerebro: ProvedorId }
@@ -131,6 +132,7 @@ export async function responderNaCaixa(env: Env, uid: string, p: PedidoCaixa): P
   for (const id of escolherCerebro({ acao: p.acao, texto: p.texto, openai })) {
     const r = await POR_ID[id].responder(env, uid, p).catch(() => null);
     if (r) {
+      r.response = (await limpador(env, uid)).ia(r.response); // #231 a resposta pode repetir um nome
       await env.DB.prepare("UPDATE inbox SET status = 'respondido', response = ?3, change = ?4, answered_at = ?5, cerebro = ?6 WHERE id = ?1 AND user_id = ?2 AND status = 'pendente'")
         .bind(p.id, uid, r.response, r.change ? JSON.stringify(r.change) : null, Date.now(), r.cerebro).run();
       return r;

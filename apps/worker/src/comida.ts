@@ -4,6 +4,7 @@ import { ALIMENTO_BY_KEY, MAX_ITENS_PESSOAIS, UNIDADE_NOME_RE, MEALS, PACES, kca
 import type { Alimento, Meal, Pace, ParteReconhecida, Unidade } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, json, num, oneOf, readJson, str } from "./http.ts";
+import { limpador } from "./texto-livre.ts";
 import { getProfile, saveProfile } from "./db.ts";
 import { MEDIDAS_IDS, PRATO_BY_KEY } from "@ciclo/core/porcoes";
 import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia.ts";
@@ -130,7 +131,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const b = await readJson<Record<string, unknown>>(req);
     const fid = id(), d = date(b.date), meal = mealOrNull(b.meal);
     const bebida = marcaBebida(b, false);
-    const text = str(b.text ?? (bebida ? "Bebida" : null), "text", 2000)!;
+    const text = (await limpador(env, u.id)).texto(str(b.text ?? (bebida ? "Bebida" : null), "text", 2000)!, 2000); // #231 antes de food_log e da caixa
     if (bebida) {
       const m = medidaIn(b), kcal = m ? kcalBebida(m.ml, m.teor) : null;
       await env.DB.prepare(`INSERT INTO food_log (user_id,id,date,raw_text,meal,kcal,protein,kcal_est,protein_est,source,created_at,bebida,bebida_ml,bebida_teor)
@@ -154,7 +155,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const b = await readJson<Record<string, unknown>>(req);
     const cur = await env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND id = ?2`).bind(u.id, p.id).first<FoodRow>();
     if (!cur) throw new HttpError(404, "registro não encontrado");
-    const text = b.text === undefined ? cur.raw_text : str(b.text, "text", 2000)!;
+    const text = b.text === undefined ? cur.raw_text : (await limpador(env, u.id)).texto(str(b.text, "text", 2000)!, 2000); // #231
     const meal = b.meal === undefined ? cur.meal : mealOrNull(b.meal);
     const bebida = marcaBebida(b, !!cur.bebida);
     if (bebida) {
@@ -239,7 +240,8 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
   // ---- refeições salvas ----
   on("POST", "/api/meal-templates", async (req, env, _p, u) => {
     const b = await readJson<Record<string, unknown>>(req);
-    const name = str(b.name, "name", 40)!, text = str(b.text, "text", 2000)!, meal = mealOrNull(b.meal);
+    const lp = await limpador(env, u.id); // #231
+    const name = lp.texto(str(b.name, "name", 40)!, 40), text = lp.texto(str(b.text, "text", 2000)!, 2000), meal = mealOrNull(b.meal);
     const est = estimateFood(text);
     const kcal = num(b.kcal, "kcal", 0, 20000, false) ?? (est.kcal || null), prot = num(b.protein, "protein", 0, 1000, false) ?? (est.prot || null);
     const tid = id();

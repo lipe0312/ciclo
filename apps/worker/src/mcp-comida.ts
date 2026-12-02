@@ -12,6 +12,7 @@ import { temConferir } from "@ciclo/core/porcoes";
 // os itens da #80 levam `conferir` (fora do plausível); o tipo da #81 não declara o campo, mas ele segue no objeto
 const conferir = (i: InterpretacaoComida) => temConferir(i as unknown as Parameters<typeof temConferir>[0]);
 import { HttpError, date, id, num, oneOf, str } from "./http.ts";
+import { limpador } from "./texto-livre.ts";
 import { basePessoal } from "./comida.ts";
 import { contextoMedias, marcarNaoComi } from "./comida-medias.ts";
 import { refeicoesACompletar } from "@ciclo/core/comida-medias";
@@ -193,6 +194,10 @@ async function registrar(a: Args, env: Env, uid: string) {
         if (plano.precisaEscolha) throw new HttpError(409, "já existe registro nessa refeição: chame de novo com modo complementar ou substituir");
       });
   }
+  { // #231 dado pessoal sai do texto, dos dias e dos itens ANTES da prévia (o token já guarda o texto limpo)
+    const lp = await limpador(env, uid);
+    a = { ...a, texto: lp.texto(a.texto as string | undefined, 2000), dias: lp.json(a.dias), itens: lp.json(a.itens) };
+  }
   const hoje = today(), d = a.data ? date(a.data, "data") : null;
   if (d && !dentroDoLimite(d, hoje)) throw new HttpError(400, LIMITE_MSG);
   const refeicao = a.refeicao ? oneOf(a.refeicao, "refeicao", MEALS) : null;
@@ -308,6 +313,7 @@ async function corrigir(a: Args, env: Env, uid: string) {
   if (a.confirmar != null) return confirmar<PayloadCorrecao, unknown>(env, uid, "comida_corrigir", a.confirmar, (p) => aplicarCorrecao(env, uid, p), (p) => {
     if (!Array.isArray(p.ids)) throw new HttpError(404, "prévia não encontrada (de outra ferramenta, de outra conta ou inválida): simule de novo");
   });
+  if (typeof a.texto === "string") a = { ...a, texto: (await limpador(env, uid)).texto(a.texto, 2000) }; // #231
   const forcar = a.forcar === true;
   const novo = a.simular != null || a.fator != null || a.texto != null || a.refeicao != null;
   // v1 (legado, o dono usa hoje): conferência TACO direta de UM registro do app, com kcal + proteína + confiança

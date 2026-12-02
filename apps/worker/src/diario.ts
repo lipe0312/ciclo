@@ -5,32 +5,16 @@ import {
   examExpiresAt, faltasComMotivo, healthMaintenance, healthText, healthWeek, mergeRecap, limparMotivoFalta, mondayOf, motivoAoSalvar, recapDias, reviewWindow, totalDoses, weekDates,
 } from "@ciclo/core";
 import type { CheckoutLite, Doses, Meal } from "@ciclo/core";
-import { campoPii, cortarPii, filtrarPii, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
-import type { ContaPii, ResultadoPii } from "@ciclo/core/pii";
+import { campoPii, cortarPii, reduzirLaudo } from "@ciclo/core/pii";
+import type { ResultadoPii } from "@ciclo/core/pii";
+import { contaPii, exigirSemSuspeita, limpador, limpadorDe, textoLivre } from "./texto-livre.ts";
 import type { Env } from "./env.ts";
 import { HttpError, date, id, int, oneOf, str } from "./http.ts";
 import { consultaAlcool, diasAlcool, gravarMedidas, idsAdicao, relatoAlcool } from "./alcool.ts";
 import { parse } from "./db.ts";
 
-// ---------- #166/#231 texto livre ----------
-/** #231 Identificadores da própria conta (saem de todo texto livre). Só a conta da sessão; nunca vai para log. */
-export async function contaPii(env: Env, uid: string): Promise<ContaPii> {
-  const r = await env.DB.prepare("SELECT name, sobrenome, email, nascimento FROM user WHERE id = ?1").bind(uid)
-    .first<{ name: string | null; sobrenome: string | null; email: string | null; nascimento: string | null }>();
-  return { nome: r?.name ?? null, sobrenome: r?.sobrenome ?? null, email: r?.email ?? null, nascimento: r?.nascimento ?? null };
-}
-const MSG_SUSPEITO = "Parece haver o nome de uma pessoa no texto (depois de Dr., Sra. ou paciente). Tire o nome e tente de novo.";
-/** #231 falha fechada: sobrou cara de nome depois do filtro → 422 e nada é gravado (quem chama valida ANTES de escrever). */
-export function exigirSemSuspeita(texto: string) {
-  if (suspeitaPii(texto)) throw new HttpError(422, MSG_SUSPEITO, "dado_pessoal");
-}
-/** #166 texto livre: filtra o dado pessoal (#231: + os da conta), recusa o suspeito e corta no limite do campo. */
-export function textoLivre(t: string | null, max: number, conta: ContaPii): ResultadoPii | null {
-  if (t == null) return null;
-  const r = filtrarPii(t, { conta });
-  exigirSemSuspeita(r.texto);
-  return { ...r, texto: cortarPii(r.texto, max) };
-}
+// #166/#231 texto livre: o filtro mora em texto-livre.ts (db.ts também usa); reexportado para quem já importava daqui
+export { contaPii, exigirSemSuspeita, limpador, limpadorDe, textoLivre } from "./texto-livre.ts";
 
 const INTENS = ["zona2", "moderado", "intervalado"] as const;
 const SOURCES = ["app", "resumo", "claude"] as const;
@@ -78,7 +62,7 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
   const smoke = bool(b.smoke, "smoke");
   const cardio = parseCardio(b.cardio);
   const trained = bool(b.trained, "trained");
-  const motivo = motivoAoSalvar(trained == null ? null : trained === 1, str(b.motivoFalta, "motivoFalta", MOTIVO_FALTA_MAX, false));
+  const motivo = motivoAoSalvar(trained == null ? null : trained === 1, limpadorDe(conta).texto(str(b.motivoFalta, "motivoFalta", MOTIVO_FALTA_MAX, false))); // #231
   // #166 nota é texto livre: dado pessoal sai antes de gravar (a resposta diz quantos e de que tipo, nunca o valor)
   const notaF = textoLivre(str(b.note, "note", 1000, false), 1000, conta);
   const relato = relatoAlcool(b);
@@ -338,7 +322,7 @@ export async function createExam(env: Env, uid: string, b: Record<string, unknow
   if (!bruto) throw new HttpError(400, "text obrigatório");
   const conta = await contaPii(env, uid), lau = reduzirLaudo(bruto, { conta });
   exigirSemSuspeita(lau.texto);
-  if (!lau.texto) throw new HttpError(400, "Não achamos linhas de resultado no laudo (analito, valor e unidade). Cole o trecho dos resultados.", "sem_resultado");
+  if (!lau.resultados) throw new HttpError(400, "Não achamos linhas de resultado no laudo (analito, valor e unidade). Cole o trecho dos resultados.", "sem_resultado");
   const text = cortarPii(lau.texto, EXAM_MAX_TEXT), textF = { removidos: lau.pii.removidos };
   const labelF = textoLivre((str(b.label, "label", 80, false) ?? "").trim(), 80, conta)!, label = labelF.texto || "Exame";
   const pend = await env.DB.prepare("SELECT COUNT(*) AS n FROM health_exam WHERE user_id = ?1 AND status = 'pendente' AND raw_text IS NOT NULL").bind(uid).first<{ n: number }>();
@@ -379,6 +363,7 @@ export async function concludeExam(env: Env, uid: string, eid: unknown, resumo: 
   const exId = str(eid, "id", 60)!;
   const r = checkExamSummary(resumo);
   if (!r.ok) throw new HttpError(400, r.errors.join("; "));
+  r.value = (await limpador(env, uid)).json(r.value); // #231 o resumo da IA pode repetir um nome do laudo
   const u = await env.DB.prepare("UPDATE health_exam SET summary_json = ?3, raw_text = NULL, analyzed_at = ?4, status = 'analisado' WHERE user_id = ?1 AND id = ?2 AND status = 'pendente' AND raw_text IS NOT NULL")
     .bind(uid, exId, JSON.stringify(r.value), Date.now()).run();
   if (!u.meta.changes) throw new HttpError(404, "exame não encontrado, já analisado ou vencido");

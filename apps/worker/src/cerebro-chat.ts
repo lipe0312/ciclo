@@ -13,6 +13,7 @@ import type { CompactItem, ProvedorIa, Schema } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, id, json, oneOf, readJson, str } from "./http.ts";
+import { limpador } from "./texto-livre.ts";
 import { EMPTY_MSG, buildDayInput, listGyms } from "./db.ts";
 import { TOOLS, saveCompact } from "./mcp.ts";
 import type { Tool } from "./mcp-tipos.ts";
@@ -194,9 +195,10 @@ export function registerChatIa(on: (m: string, p: string, h: Handler) => void) {
     const [ultima, ...antes] = results;
     if (ultima.papel !== "usuario") throw new HttpError(409, "a última mensagem já foi respondida");
     const r = await responderComChave(env, u.id, provedor, ultima.texto, today(), { conversaId: cid }, antes.reverse().filter((m) => m.papel !== "aviso"));
+    r.texto = (await limpador(env, u.id)).ia(r.texto); // #231 a IA pode repetir um nome
     const mid = id(), now = Date.now();
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO conversa_msg (user_id, conversa_id, id, papel, texto, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(u.id, cid, mid, r.ok ? "ia" : "aviso", r.texto, now),
+      env.DB.prepare("INSERT INTO conversa_msg (user_id, conversa_id, id, papel, texto, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(u.id, cid, mid, r.ok ? "ia" : "aviso", r.texto, now), // r.texto já filtrado (#231)
       env.DB.prepare("UPDATE conversa SET updated_at = ?3 WHERE user_id = ?1 AND id = ?2").bind(u.id, cid, now),
     ]);
     return json({ mensagem: { id: mid, papel: r.ok ? "ia" : "aviso", texto: r.texto, criadaEm: now }, propostas: r.ok ? r.propostas : [], motivo: r.ok ? undefined : r.motivo });
@@ -253,7 +255,8 @@ export function registerChatIa(on: (m: string, p: string, h: Handler) => void) {
   on("POST", "/api/chat/propostas/:id/alterar", async (req, env, p, u) => {
     const b = await readJson<Record<string, unknown>>(req, 4 * 1024);
     const pid = idOk(p.id, "proposta");
-    const pedido = str(b.texto, "texto", 1000)!.trim();
+    const lp = await limpador(env, u.id);
+    const pedido = lp.texto(str(b.texto, "texto", 1000)!.trim(), 1000); // #231
     if (!pedido) throw new HttpError(400, "diga o que mudar");
     const provedor = oneOf(b.provedor, "provedor", PROVEDORES_IA);
     const atual = await lerProposta(env, u.id, pid);
@@ -266,6 +269,7 @@ export function registerChatIa(on: (m: string, p: string, h: Handler) => void) {
     let r: RespostaChat;
     try { r = await responderComChave(env, u.id, provedor, texto, today(), { conversaId: atual.conversa_id, pedidoId: atual.pedido_id }, anterior); }
     catch (e) { await soltar(env, u.id, pid); throw e instanceof HttpError ? e : new HttpError(500, "não deu para pedir a alteração agora"); }
+    r.texto = lp.ia(r.texto); // #231
     // só sai ('alterada') quando a nova proposta existe; senão a anterior continua valendo
     if (r.ok && r.propostas.length) await env.DB.prepare("UPDATE chat_proposta SET status = 'alterada', resolvido_em = ?3 WHERE user_id = ?1 AND id = ?2 AND status = 'aplicando'").bind(u.id, pid, Date.now()).run();
     else await soltar(env, u.id, pid);
@@ -300,6 +304,7 @@ const ACAO_ROTINA: Record<Exclude<RotinaChat, "pedidos">, { acao: string; tier: 
 /** Responde um pedido da caixa com a chave: vira "respondido" com as propostas (nunca escrita direta). */
 async function responderPedido(env: Env, uid: string, provedor: ProvedorIa, pedidoId: string, texto: string, hoje: string, real: boolean): Promise<MotivoChat | null> {
   const r = await responderComChave(env, uid, provedor, texto, hoje, { pedidoId });
+  r.texto = (await limpador(env, uid)).ia(r.texto); // #231
   // pedido real da pessoa sem resposta (teto, limite, pausada, sem chave, cofre, falha): continua pendente para o conector/rotina do Claude.
   // pedido criado pela própria rotina: no teto/limite fica a mensagem fixa (a pessoa vê por que não rodou); falha de rede: pendente
   if (!r.ok && (real || r.motivo === "falhou")) return r.motivo;

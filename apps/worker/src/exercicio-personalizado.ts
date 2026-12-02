@@ -4,6 +4,7 @@ import { LIMITE_PERSONALIZADOS, ehIdPersonalizado, novoIdPersonalizado, validarE
 import type { CriadoPor, ExercicioPersonalizado, MuscleId } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson } from "./http.ts";
+import { limpador } from "./texto-livre.ts";
 
 type Row = { id: string; nome: string; musculo: string; aparelho: string | null; descricao: string; video_url: string | null; criado_por: CriadoPor };
 const COLS = "id, nome, musculo, aparelho, descricao, video_url, criado_por";
@@ -42,7 +43,7 @@ export async function lerPersonalizado(env: Env, uid: string, id: string): Promi
 export async function criarPersonalizado(env: Env, uid: string, raw: unknown, por: CriadoPor): Promise<{ exercicio: ExercicioPersonalizado; criado: boolean }> {
   const v = validarExercicioPersonalizado(raw);
   if (!v.ok) throw new HttpError(400, v.errors.join("; "));
-  const x = v.value;
+  const x = { ...v.value, descricao: (await limpador(env, uid)).texto(v.value.descricao) }; // #231
   const id = novoIdPersonalizado(), now = Date.now();
   const r = await env.DB.prepare(`INSERT INTO exercicio_personalizado (user_id, id, nome, musculo, aparelho, descricao, video_url, criado_por, created_at, updated_at)
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9 WHERE (SELECT COUNT(*) FROM exercicio_personalizado WHERE user_id = ?1) < ?10
@@ -63,6 +64,7 @@ export async function editarPersonalizado(env: Env, uid: string, id: string, raw
   const v = validarExercicioPersonalizado(raw, true);
   if (!v.ok) throw new HttpError(400, v.errors.join("; "));
   const x = { ...atual, ...v.value };
+  x.descricao = (await limpador(env, uid)).texto(x.descricao); // #231
   const outro = await mesmoNome(env, uid, x.musculo, x.nome);
   if (outro && outro.id !== id) throw new HttpError(409, "já existe um exercício personalizado com esse nome nesse músculo", "duplicado");
   await env.DB.prepare("UPDATE exercicio_personalizado SET nome = ?3, musculo = ?4, aparelho = ?5, descricao = ?6, video_url = ?7, updated_at = ?8 WHERE user_id = ?1 AND id = ?2")

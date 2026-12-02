@@ -23,7 +23,7 @@ import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
 import { exigirFaceId, perfilConta, registerConta } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
-import { contaPii, createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
+import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 const routes: { method: string; path: string; re: RegExp; h: Handler }[] = [];
@@ -620,7 +620,7 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   const len = Number(req.headers.get("Content-Length") ?? "0");
   if (!len || len > MAX_MEDIA) throw new HttpError(413, "até 20 MB (vídeo de 10–15 s)");
   const q = (k: string, max = 80) => str(url.searchParams.get(k), k, max, false);
-  const equipmentId = q("equipmentId"), exerciseId = q("exerciseId"), gid = q("gymId", 40), note = q("note", 300);
+  const equipmentId = q("equipmentId"), exerciseId = q("exerciseId"), gid = q("gymId", 40), note = (await limpador(env, uid)).texto(q("note", 300), 300); // #231
   if (equipmentId && !Object.prototype.hasOwnProperty.call(EQUIPMENT_BY_ID, equipmentId)) throw new HttpError(400, "equipmentId inválido");
   if (equipmentId && !gid) throw new HttpError(400, "gymId obrigatório para mídia de aparelho");
   if (gid) {

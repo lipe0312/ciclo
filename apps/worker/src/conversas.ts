@@ -4,6 +4,7 @@ import { CHAT, tituloConversa, validarMensagem } from "@ciclo/core/chat";
 import type { Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, id, json, readJson, str } from "./http.ts";
+import { limpador } from "./texto-livre.ts";
 
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 const idConversa = (v: unknown) => { if (typeof v !== "string" || !ID.test(v)) throw new HttpError(404, "conversa não encontrada"); return v; };
@@ -47,6 +48,7 @@ export function registerConversas(on: (m: string, p: string, h: Handler) => void
     const b = await readJson<Record<string, unknown>>(req, 32 * 1024);
     const v = validarMensagem(b.texto);
     if (!v.ok) throw new HttpError(400, v.erro);
+    v.texto = (await limpador(env, u.id)).texto(v.texto); // #231 antes do título, da mensagem e da IA (422 no suspeito)
     if (b.papel != null && b.papel !== "usuario") throw new HttpError(400, "papel: o app só grava mensagens da pessoa");
     const papel = "usuario"; // aviso e ia só o servidor grava (#89); o cliente não escolhe
     const pedidoId = str(b.pedidoId, "pedidoId", 64, false);
