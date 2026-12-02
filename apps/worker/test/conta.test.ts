@@ -181,6 +181,42 @@ test("sessão (#62): deslizante de 30 dias, teto de 180 desde o login; vencida =
   assert.equal((await as(env, d.cookie, "GET", "/api/account")).status, 401);
 });
 
+test("reauth (#225, ASVS V7.2.4): Face ID de novo gira o token; o antigo dá 401, o novo funciona e a sessão não fica mais longa", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const uid = (await as(env, d.cookie, "GET", "/api/account")).data.account.id as string;
+  // sessão perto do teto de 180 dias, travada (app fechado) e com aviso de aparelho pendente: o reauth não pode zerar nada disso
+  const criada = Date.now() - 179 * 86_400_000;
+  env.DB.raw.prepare("UPDATE sessions SET created_at = ?1, expires_at = ?2, trava = 1, aviso_ok = NULL, user_agent = 'Navegador Fictício' WHERE user_id = ?3")
+    .run(criada, Date.now() + 86_400_000, uid);
+  const antes = env.DB.raw.prepare("SELECT id, id_hash, via FROM sessions WHERE user_id = ?1").get(uid);
+  const opt = await call(env, "POST", "/auth/reauth/options", { user: d.cookie, body: {}, headers: ip() });
+  assert.equal(opt.status, 200, opt.text);
+  const credential = await assinar(d.auth, { ...ORIGEM, challenge: opt.data.options.challenge });
+  const r = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: { challengeId: opt.data.challengeId, credential }, headers: ip() });
+  assert.equal(r.status, 200, r.text);
+  const sc = r.headers.get("set-cookie") ?? "";
+  assert.match(sc, /^__Host-ciclo=[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=\d+$/, "mesmos atributos do login");
+  const novo = cookieDe(r);
+  assert.notEqual(novo, d.cookie, "token novo");
+  // o antigo morreu; o novo entra destravado
+  assert.equal((await as(env, d.cookie, "GET", "/api/account")).status, 401, "token antigo recusado");
+  assert.equal((await as(env, novo, "GET", "/api/account")).status, 200, "token novo funciona");
+  const linhas = env.DB.raw.prepare("SELECT id, id_hash, created_at, expires_at, reauth_at, trava, aviso_ok, user_agent, via FROM sessions WHERE user_id = ?1").all(uid);
+  assert.equal(linhas.length, 1, "a sessão anterior foi apagada (não sobra linha)");
+  const s = linhas[0];
+  assert.notEqual(s.id_hash, antes.id_hash); assert.notEqual(s.id, antes.id);
+  assert.equal(s.created_at, criada, "criação original preservada");
+  assert.ok(s.expires_at <= criada + 180 * 86_400_000, "não passa do teto contado do login original");
+  assert.ok(Math.abs(s.reauth_at - Date.now()) < 5000, "reauth_at = agora"); assert.equal(s.trava, 0);
+  assert.equal(s.aviso_ok, null, "aviso de aparelho continua pendente"); assert.equal(s.user_agent, "Navegador Fictício"); assert.equal(s.via, antes.via);
+  // o cookie novo também não vale além do teto
+  assert.ok(Number(/Max-Age=(\d+)/.exec(sc)![1]) <= 86_400 + 5, "Max-Age até o teto de 180 dias");
+  // reauth repetido com o token antigo não ressuscita nada
+  const opt2 = await call(env, "POST", "/auth/reauth/options", { user: d.cookie, body: {}, headers: ip() });
+  assert.equal(opt2.status, 401);
+});
+
 test("recuperação: código vale uma vez, só hash no banco; 2ª passkey e apagar a última é recusado", async () => {
   const env = envConta();
   const d = await dono(env);
