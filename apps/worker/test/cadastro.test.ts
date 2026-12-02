@@ -14,12 +14,15 @@ const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebK
 const uidDe = async (env: any, cookie: string) => (await as(env, cookie, "GET", "/api/account/export")).data.user.id as string;
 const linhas = (env: any, uid: string) => Object.fromEntries(USER_TABLES.map((t) => [t, env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?1`).get(uid).n as number]));
 
-/** Face ID de novo na MESMA sessão (destrava e libera ações sensíveis por 5 min). */
-async function reauth(env: any, auth: Autenticador, cookie: string) {
+/** Face ID de novo (destrava e libera ações sensíveis por 5 min). #225: o token gira; no 200, `conta.cookie` passa a ser o novo. */
+async function reauth(env: any, auth: Autenticador, conta: { cookie: string }) {
+  const cookie = conta.cookie;
   const opt = await as(env, cookie, "POST", "/auth/reauth/options", {}, ip());
   assert.equal(opt.status, 200, opt.text);
   const credential = await assinar(auth, { ...ORIGEM, challenge: opt.data.options.challenge });
-  return as(env, cookie, "POST", "/auth/reauth", { challengeId: opt.data.challengeId, credential }, ip());
+  const r = await as(env, cookie, "POST", "/auth/reauth", { challengeId: opt.data.challengeId, credential }, ip());
+  if (r.status === 200) conta.cookie = cookieDe(r);
+  return r;
 }
 
 test("conta criada por convite nasce vazia: nenhuma academia, semana, perfil ou prioridade (só credenciais, sessão e aceite)", async () => {
@@ -69,12 +72,12 @@ test("Face ID de novo: app fechado há mais de 7 dias trava sem deslogar; açõe
   assert.equal(trava.status, 401); assert.equal(trava.data.code, "faceid");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions WHERE user_id = ?1").get(uid).n, 1, "não deslogou");
   assert.equal((await as(env, ana.cookie, "GET", "/api/account")).status, 401, "continua travado até o Face ID");
-  const ok = await reauth(env, ana.auth, ana.cookie);
+  const ok = await reauth(env, ana.auth, ana);
   assert.equal(ok.status, 200, ok.text);
   assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).status, 200, "destravou");
   // passkey de outra conta não destrava esta sessão
   const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
-  assert.equal((await reauth(env, bia.auth, ana.cookie)).status, 401);
+  assert.equal((await reauth(env, bia.auth, ana)).status, 401);
   // ações sensíveis: Face ID há mais de 5 min → 403 reauth; depois do Face ID, passa
   env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?2 WHERE user_id = ?1").run(uid, Date.now() - 6 * 60_000);
   const sensiveis: [string, string, unknown][] = [
@@ -87,9 +90,9 @@ test("Face ID de novo: app fechado há mais de 7 dias trava sem deslogar; açõe
   const donoUid = await uidDe(env, d.cookie);
   env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?2 WHERE user_id = ?1").run(donoUid, Date.now() - 6 * 60_000);
   assert.equal((await convite(env, d.cookie)).data.code, "reauth", "convidar pede Face ID");
-  assert.equal((await reauth(env, d.auth, d.cookie)).status, 200);
+  assert.equal((await reauth(env, d.auth, d)).status, 200);
   assert.equal((await convite(env, d.cookie)).status, 201);
-  assert.equal((await reauth(env, ana.auth, ana.cookie)).status, 200);
+  assert.equal((await reauth(env, ana.auth, ana)).status, 200);
   assert.equal((await as(env, ana.cookie, "POST", "/api/account/tokens", { label: "Chat" })).status, 201);
 });
 
@@ -180,7 +183,7 @@ test("B1: adicionar passkey exige a sessão destravada e Face ID recente; não c
   const cred = await criar(await novoAutenticador(), { ...ORIGEM, challenge: opt.data.options.challenge });
   assert.equal((await call(env, "POST", "/auth/register", { body: { challengeId: opt.data.challengeId, credential: cred }, headers: { ...ip(), Cookie: ana.cookie } })).status, 403);
   // com Face ID recente: a passkey entra e NENHUMA sessão nova nasce (nem cookie novo)
-  assert.equal((await reauth(env, ana.auth, ana.cookie)).status, 200);
+  assert.equal((await reauth(env, ana.auth, ana)).status, 200);
   const antes = env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions WHERE user_id = ?1").get(uid).n;
   const mac = await registrar(env, {}, { cookie: ana.cookie });
   assert.equal(mac.status, 201, JSON.stringify(mac.data)); assert.equal(mac.cookie, "", "sem Set-Cookie");
@@ -208,9 +211,12 @@ test("B2: 'Fui eu' só para outra sessão e com Face ID; apagar passkey pede Fac
   const del = await as(env, ana.cookie, "DELETE", `/api/account/passkeys/${pk.id}`);
   assert.equal(del.status, 403); assert.equal(del.data.code, "reauth");
   // com Face ID: "Fui eu" vale para a OUTRA sessão
-  assert.equal((await reauth(env, ana.auth, ana.cookie)).status, 200);
+  assert.equal((await reauth(env, ana.auth, ana)).status, 200);
   assert.equal((await as(env, ana.cookie, "POST", `/api/account/sessions/${minha.id}/ok`, {})).status, 200);
-  assert.equal((await as(env, ana.cookie, "POST", `/api/account/sessions/${outra.id}/ok`, {})).status, 400, "é a sessão atual de quem chama");
+  // #225: o Face ID girou a sessão de quem chama (id novo); a atual dela continua não podendo se aprovar
+  const atual = (await as(env, ana.cookie, "GET", "/api/account/devices")).data.sessions.find((s: any) => s.atual);
+  assert.notEqual(atual.id, outra.id, "o reauth trocou a sessão");
+  assert.equal((await as(env, ana.cookie, "POST", `/api/account/sessions/${atual.id}/ok`, {})).status, 400, "é a sessão atual de quem chama");
 });
 
 test("convite sem e-mail (anterior à #62) é recusado; MCP espera o aceite de versão nova", async () => {
