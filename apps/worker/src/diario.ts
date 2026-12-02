@@ -5,14 +5,32 @@ import {
   examExpiresAt, faltasComMotivo, healthMaintenance, healthText, healthWeek, mergeRecap, limparMotivoFalta, mondayOf, motivoAoSalvar, recapDias, reviewWindow, totalDoses, weekDates,
 } from "@ciclo/core";
 import type { CheckoutLite, Doses, Meal } from "@ciclo/core";
-import { campoPii, cortarPii, filtrarPii } from "@ciclo/core/pii";
-import type { ResultadoPii } from "@ciclo/core/pii";
-/** #166 texto livre: filtra o dado pessoal e corta no limite do campo (o marcador é mais longo que o dado). */
-const livre = (t: string | null, max: number): ResultadoPii | null => { if (t == null) return null; const r = filtrarPii(t); return { ...r, texto: cortarPii(r.texto, max) }; };
+import { campoPii, cortarPii, filtrarPii, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
+import type { ContaPii, ResultadoPii } from "@ciclo/core/pii";
 import type { Env } from "./env.ts";
 import { HttpError, date, id, int, oneOf, str } from "./http.ts";
 import { consultaAlcool, diasAlcool, gravarMedidas, idsAdicao, relatoAlcool } from "./alcool.ts";
 import { parse } from "./db.ts";
+
+// ---------- #166/#231 texto livre ----------
+/** #231 Identificadores da própria conta (saem de todo texto livre). Só a conta da sessão; nunca vai para log. */
+export async function contaPii(env: Env, uid: string): Promise<ContaPii> {
+  const r = await env.DB.prepare("SELECT name, sobrenome, email, nascimento FROM user WHERE id = ?1").bind(uid)
+    .first<{ name: string | null; sobrenome: string | null; email: string | null; nascimento: string | null }>();
+  return { nome: r?.name ?? null, sobrenome: r?.sobrenome ?? null, email: r?.email ?? null, nascimento: r?.nascimento ?? null };
+}
+const MSG_SUSPEITO = "Parece haver o nome de uma pessoa no texto (depois de Dr., Sra. ou paciente). Tire o nome e tente de novo.";
+/** #231 falha fechada: sobrou cara de nome depois do filtro → 422 e nada é gravado (quem chama valida ANTES de escrever). */
+export function exigirSemSuspeita(texto: string) {
+  if (suspeitaPii(texto)) throw new HttpError(422, MSG_SUSPEITO, "dado_pessoal");
+}
+/** #166 texto livre: filtra o dado pessoal (#231: + os da conta), recusa o suspeito e corta no limite do campo. */
+export function textoLivre(t: string | null, max: number, conta: ContaPii): ResultadoPii | null {
+  if (t == null) return null;
+  const r = filtrarPii(t, { conta });
+  exigirSemSuspeita(r.texto);
+  return { ...r, texto: cortarPii(r.texto, max) };
+}
 
 const INTENS = ["zona2", "moderado", "intervalado"] as const;
 const SOURCES = ["app", "resumo", "claude"] as const;
@@ -56,12 +74,13 @@ function parseCardio(v: unknown) {
 /** Grava o checkout do dia (substitui) e sincroniza o cardio "ck-<date>" do resumo da semana.
  *  #124 "Treinou? → Não" leva a justificativa opcional (até 280); treinou ou sem resposta apaga o motivo (core). */
 export async function putCheckout(env: Env, uid: string, d: string, b: Record<string, unknown>, source: CheckoutSource = "app") {
+  const conta = await contaPii(env, uid);
   const smoke = bool(b.smoke, "smoke");
   const cardio = parseCardio(b.cardio);
   const trained = bool(b.trained, "trained");
   const motivo = motivoAoSalvar(trained == null ? null : trained === 1, str(b.motivoFalta, "motivoFalta", MOTIVO_FALTA_MAX, false));
   // #166 nota é texto livre: dado pessoal sai antes de gravar (a resposta diz quantos e de que tipo, nunca o valor)
-  const notaF = livre(str(b.note, "note", 1000, false), 1000);
+  const notaF = textoLivre(str(b.note, "note", 1000, false), 1000, conta);
   const relato = relatoAlcool(b);
   const vals = [
     trained, cardio ? JSON.stringify(cardio) : null, int(b.waterMl, "waterMl", 0, 10000, false), relato.resposta,
@@ -86,13 +105,13 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
 /** Resumo dos dias sem abrir (formulário único ou relato ao Claude): completa o que faltava, sem apagar o que já existe. */
 export async function saveDaysSummary(env: Env, uid: string, input: unknown, source: "resumo" | "claude") {
   if (!Array.isArray(input) || !input.length || input.length > 14) throw new HttpError(400, "dias: de 1 a 14");
-  const now = Date.now(), seen = new Set<string>(), notas: ResultadoPii[] = [];
+  const now = Date.now(), seen = new Set<string>(), notas: ResultadoPii[] = [], conta = await contaPii(env, uid);
   const st = input.flatMap((x, i) => {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const d = date(o.date, `dias[${i}].date`);
     if (seen.has(d)) throw new HttpError(400, `dias[${i}].date repetida`); seen.add(d);
     const trained = bool(o.trained, `dias[${i}].trained`);
-    const nota = livre(str(o.note, `dias[${i}].note`, 500, false), 500); // #166
+    const nota = textoLivre(str(o.note, `dias[${i}].note`, 500, false), 500, conta); // #166 #231
     if (nota) notas.push(nota);
     // Formulário do próprio dono ('resumo'): o que ele marcou vale. Relato via Claude: SÓ completa o que falta
     // (COALESCE(coluna, novo)) e nunca troca nota, álcool nem a origem de um registro que já existe.
@@ -142,7 +161,7 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
   const dias = b.dias ?? [], refs = b.refeicoes ?? [];
   if (!Array.isArray(dias) || dias.length > RECAP_MES_DIAS) throw new HttpError(400, `dias: até ${RECAP_MES_DIAS}`);
   if (!Array.isArray(refs) || refs.length > RECAP_REFEICOES_MAX) throw new HttpError(400, `refeicoes: até ${RECAP_REFEICOES_MAX}`);
-  const textoF = livre((str(b.texto, "texto", 1000, false) ?? "").trim() || null, 1000), texto = textoF?.texto || null; // #166
+  const textoF = textoLivre((str(b.texto, "texto", 1000, false) ?? "").trim() || null, 1000, await contaPii(env, uid)), texto = textoF?.texto || null; // #166 #231
   const now = Date.now(), seen = new Set<string>(), st: D1PreparedStatement[] = [];
   const kcalDia: Record<string, number | null> = {};
   for (const [i, x] of dias.entries()) {
@@ -313,10 +332,15 @@ export async function checkoutsBetween(env: Env, uid: string, from: string, to: 
 const MAX_PENDING_EXAMS = 5;
 /** Texto do laudo (extraído no aparelho ou colado) → pendente de análise do Claude, com prazo de 7 dias. */
 export async function createExam(env: Env, uid: string, b: Record<string, unknown>) {
-  // #166 o app já filtra na prévia; aqui roda de novo (defesa em profundidade: cliente antigo ou chamada direta)
-  const textF = livre((str(b.text, "text", EXAM_MAX_TEXT) ?? "").trim(), EXAM_MAX_TEXT)!, text = textF.texto;
-  if (!text) throw new HttpError(400, "text obrigatório");
-  const labelF = livre((str(b.label, "label", 80, false) ?? "").trim(), 80)!, label = labelF.texto || "Exame";
+  // #166 o app já filtra na prévia; aqui roda de novo (defesa em profundidade: cliente antigo ou chamada direta).
+  // #231 lista de permitidos: só as linhas de resultado + data da coleta chegam ao D1 (o mesmo reduzirLaudo da prévia).
+  const bruto = (str(b.text, "text", EXAM_MAX_TEXT) ?? "").trim();
+  if (!bruto) throw new HttpError(400, "text obrigatório");
+  const conta = await contaPii(env, uid), lau = reduzirLaudo(bruto, { conta });
+  exigirSemSuspeita(lau.texto);
+  if (!lau.texto) throw new HttpError(400, "Não achamos linhas de resultado no laudo (analito, valor e unidade). Cole o trecho dos resultados.", "sem_resultado");
+  const text = cortarPii(lau.texto, EXAM_MAX_TEXT), textF = { removidos: lau.pii.removidos };
+  const labelF = textoLivre((str(b.label, "label", 80, false) ?? "").trim(), 80, conta)!, label = labelF.texto || "Exame";
   const pend = await env.DB.prepare("SELECT COUNT(*) AS n FROM health_exam WHERE user_id = ?1 AND status = 'pendente' AND raw_text IS NOT NULL").bind(uid).first<{ n: number }>();
   if ((pend?.n ?? 0) >= MAX_PENDING_EXAMS) throw new HttpError(409, `até ${MAX_PENDING_EXAMS} exames aguardando análise`);
   const eid = id(), now = Date.now();
@@ -327,7 +351,7 @@ export async function createExam(env: Env, uid: string, b: Record<string, unknow
       .bind(uid, id(), now, "Exame novo para analisar: use ciclo_exame_pendente e conclua com ciclo_exame_concluir."),
   ]);
   const pii = campoPii(textF, labelF);
-  return { id: eid, expiresAt: examExpiresAt(now), piiRemovidos: pii.pii?.total ?? 0, ...pii };
+  return { id: eid, expiresAt: examExpiresAt(now), piiRemovidos: pii.pii?.total ?? 0, linhasDescartadas: lau.descartadas, ...pii };
 }
 
 /** Apaga o texto bruto vencido (7 dias sem análise). Cron: todas as contas; leitura: só a conta. */

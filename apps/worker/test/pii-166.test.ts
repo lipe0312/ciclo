@@ -44,7 +44,7 @@ test("POST /api/exames: grava o texto e o nome filtrados, devolve a contagem (cl
   assert.match(row.raw_text, /Hemoglobina 13,5 g\/dL 13,5 a 17,5/); assert.match(row.raw_text, /Plaquetas 250\.000/); assert.match(row.raw_text, /20\/11\/2026/);
   assert.equal(row.label, "Sangue [e-mail removido]");
   const p = (await tool(env, tok, "ciclo_exame_pendente")).out;
-  semSegredo(p.exame.texto, "ciclo_exame_pendente"); assert.match(p.exame.texto, /\[CPF removido\]/);
+  semSegredo(p.exame.texto, "ciclo_exame_pendente"); assert.ok(!p.exame.texto.includes("CPF"), "#231 linha de cadastro nem chega ao D1");
   // texto que já veio filtrado da prévia passa igual e a contagem é zero
   const r2 = (await ok(c("POST", "/api/exames", { label: "Lipidograma", text: row.raw_text }))).data;
   assert.equal(r2.piiRemovidos, 0); assert.equal(r2.pii, undefined);
@@ -117,7 +117,8 @@ test("resumo dos dias (app e MCP) e recap do período gravam a nota filtrada e a
 
 test("texto filtrado fica dentro do limite do campo (marcador maior que o dado): nunca 500 com entrada válida", async () => {
   const env = makeEnv(), c = as(env, "ana"), tok = await token(env, "ana");
-  const ex = (await ok(c("POST", "/api/exames", { label: "Dr. Ana Dr. Bia Dr. Cid Dr. Dan Dr. Eva Dr. Fei Dr. Gil Dr. Hal Dr. Ivo Dr. Jo", text: "a@b.co ".repeat(8000) }))).data;
+  // #231 só linhas de resultado chegam ao D1: o e-mail vai colado numa linha de resultado para crescer depois do filtro
+  const ex = (await ok(c("POST", "/api/exames", { label: "Dr. Ana Dr. Bia Dr. Cid Dr. Dan Dr. Eva Dr. Fei Dr. Gil Dr. Hal Dr. Ivo Dr. Jo", text: ("Glicose 92 mg/dL " + "a@b.co ".repeat(20) + "\n").repeat(370) }))).data;
   const row = env.DB.raw.prepare("SELECT label, raw_text FROM health_exam WHERE id = ?").get(ex.id);
   assert.ok(row.label.length <= 80, row.label); assert.ok(row.raw_text.length <= 60000, String(row.raw_text.length));
   assert.match(row.raw_text, /removido\]$/);
