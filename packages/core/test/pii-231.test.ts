@@ -53,7 +53,7 @@ test("laudo: só linhas de resultado + data da coleta; linhas sem número com un
   const r = reduzirLaudo("LABORATORIO MODELO\nObservação: jejum de 8 horas\nGlicose 92 mg/dL 70 a 99\n\nMétodo: enzimático\nData da coleta: 20/11/2026\nHEMOGRAMA");
   assert.equal(r.texto, "Glicose 92 mg/dL 70 a 99\nData da coleta: 20/11/2026\nHEMOGRAMA");
   assert.equal(r.descartadas, 3); assert.equal(r.linhas, 3);
-  assert.deepEqual(reduzirLaudo("   \n\n"), { texto: "", linhas: 0, descartadas: 0, pii: reduzirLaudo("").pii, suspeito: false });
+  assert.deepEqual(reduzirLaudo("   \n\n"), { texto: "", linhas: 0, resultados: 0, descartadas: 0, pii: reduzirLaudo("").pii, suspeito: false });
 });
 
 test("laudo sem rótulo com RG, nascimento ao lado do nome, endereço e carteirinha: tudo sai, o resultado fica", () => {
@@ -127,4 +127,25 @@ test("tempo linear e entradas patológicas (laudo e texto livre com conta)", () 
     const ms = medir(() => { const s = encher(p, 60_000); reduzirLaudo(s, { conta: CONTA }); suspeitaPii(s); filtrarPii(s, { conta: CONTA }); }, 2);
     assert.ok(ms < 600, `"${p}": ${ms.toFixed(1)} ms`);
   }
+});
+
+test("revisão: token só de vírgulas (ReDoS) não trava o laudo nem o texto livre", () => {
+  for (const base of [",".repeat(59_000) + "x", ")".repeat(59_000) + "x", "Pedido:" + ".".repeat(59_000) + "x", "1 " + ",".repeat(59_000) + "x"]) {
+    const ms = medir(() => { reduzirLaudo(base); filtrarPii(base); }, 2);
+    assert.ok(ms < 300, `${base.slice(0, 12)}…: ${ms.toFixed(1)} ms`);
+  }
+});
+
+test("revisão: texto em NFD (acento decomposto) não escapa do filtro da conta nem do prenome", () => {
+  const nfd = (s: string) => s.normalize("NFD");
+  const conta = { nome: "Joélia", sobrenome: "Brandão" };
+  assert.equal(filtrarPii(nfd("JOÉLIA treinou ombro"), { conta }).texto, "[nome removido] treinou ombro");
+  assert.equal(filtrarPii(nfd("a brandão fez 3x10"), { conta: { nome: nfd("Joélia"), sobrenome: nfd("Brandão") } }).texto, "a [nome removido] fez 3x10");
+  assert.equal(filtrarPii(nfd("consulta com João Araújo amanhã")).texto, "consulta com [nome removido] amanhã");
+});
+
+test("revisão: laudo só com data da coleta (sem resultado) conta 0 resultados", () => {
+  const r = reduzirLaudo("Paciente\nColeta em jejum\nData da coleta: 12/10/2026");
+  assert.equal(r.texto, "Data da coleta: 12/10/2026"); assert.equal(r.resultados, 0); assert.equal(r.linhas, 1);
+  assert.equal(reduzirLaudo("Glicose 92 mg/dL\nData da coleta: 12/10/2026").resultados, 1);
 });

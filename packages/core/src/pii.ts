@@ -10,7 +10,7 @@
 // número longo sem unidade e lista de permitidos (reduzirLaudo: só linhas de resultado + data da coleta). O que sobra com
 // cara de nome depois de Dr/Sra/paciente é "suspeito" e o Worker recusa (422), sem gravar nada.
 import { PRENOMES } from "./prenomes.ts";
-import { ehUnidade, linhaDeResultado } from "./exames-laudo.ts";
+import { ehUnidade, tipoLinha } from "./exames-laudo.ts";
 
 export type TipoPii = "cpf" | "cns" | "crm" | "telefone" | "email" | "cep" | "nome" | "rg" | "nascimento" | "endereco" | "convenio" | "medico" | "protocolo";
 /** Ordem de exibição (documentos e contato primeiro, depois os campos por rótulo). */
@@ -217,7 +217,8 @@ const LOCAL = /[A-Za-z0-9._%+\-]/, DOMINIO = /[A-Za-z0-9.\-]/;
  *  protocolo) por marcadores. Valores de resultado de exame, séries, cargas e datas sem rótulo de nascimento ficam. */
 export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii {
   const removidos = zeros();
-  const s = typeof texto === "string" ? texto : "";
+  // NFC: "João" decomposto (NFD) vira a mesma grafia que as listas e os dados da conta
+  const s = typeof texto === "string" ? texto.normalize("NFC") : "";
   const n = s.length;
   if (!n) return { texto: s, removidos, total: 0 };
   const ocupado = new Uint8Array(n);
@@ -284,7 +285,8 @@ export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii 
     else if (g === "data") f = casa(RE_DATA, s, v, f);
     else if (g === "doc") f = casa(RE_DOC, s, v, f);
     else if (g === "token" || g === "plano" || g === "id") {
-      const t = fimToken(s, v, f), w = s.slice(v, t).replace(/[,;.]+$/, "");
+      const t = fimToken(s, v, Math.min(f, v + 64)); let e = t; while (e > v && ",;.".includes(s[e - 1])) e--; // laço: sem "+$" quadrático
+      const w = s.slice(v, e);
       const ident = RE_ID.test(w) && (w.match(/\d/g)?.length ?? 0) >= 4;
       if (g === "id" && !ident) continue;
       if (g === "plano" && !ident && !(MAIUSCULA.test(w[0] ?? "") && !/\d/.test(w))) continue;
@@ -373,12 +375,12 @@ function contaNoTexto(s: string, conta: ContaPii, tomar: Tomar) {
   const palavras = new Set<string>();
   for (const v of [conta.nome, conta.sobrenome, conta.apelido]) {
     if (typeof v !== "string") continue;
-    for (const w of dobrarIgual(v).split(/[\s-]+/)) if (w.length >= 3 && w.length <= 40 && !CONECTOR.has(w) && /^[a-zß-ÿ'’]+$/.test(w)) palavras.add(w);
+    for (const w of dobrarIgual(v.normalize("NFC")).split(/[\s-]+/)) if (w.length >= 3 && w.length <= 40 && !CONECTOR.has(w) && /^[a-zß-ÿ'’]+$/.test(w)) palavras.add(w);
   }
-  const email = typeof conta.email === "string" ? dobrarIgual(conta.email.trim()) : "";
+  const email = typeof conta.email === "string" ? dobrarIgual(conta.email.normalize("NFC").trim()) : "";
   const local = email.includes("@") ? email.slice(0, email.indexOf("@")) : "";
   if (!palavras.size && local.length < 4) return;
-  const fs = dobrarIgual(s);
+  const fs = dobrarIgual(s.normalize("NFC")); // s já vem em NFC do filtrarPii (mesmo tamanho: índices batem)
   const achar = (w: string, sep: (c: number) => boolean) => {
     for (let i = fs.indexOf(w); i !== -1; i = fs.indexOf(w, i + 1)) {
       const a = i > 0 ? fs.charCodeAt(i - 1) : 32, b = i + w.length < fs.length ? fs.charCodeAt(i + w.length) : 32;
@@ -481,20 +483,21 @@ export function suspeitaPii(texto: string): boolean {
   return false;
 }
 
-export interface LaudoReduzido { texto: string; linhas: number; descartadas: number; pii: { removidos: Record<TipoPii, number>; total: number }; suspeito: boolean }
+export interface LaudoReduzido { texto: string; linhas: number; /** linhas de resultado (sem a data da coleta nem a referência solta): 0 = nada a enviar */ resultados: number; descartadas: number; pii: { removidos: Record<TipoPii, number>; total: number }; suspeito: boolean }
 /** #231 Laudo por lista de permitidos: filtra o dado pessoal (com os da conta e número longo) e deixa SÓ as linhas de
  *  resultado (analito, valor, unidade, referência) e a data da coleta. Roda no aparelho (prévia) e de novo no Worker. */
 export function reduzirLaudo(texto: string, opcoes: Omit<OpcoesPii, "exame"> = {}): LaudoReduzido {
   const r = filtrarPii(typeof texto === "string" ? texto : "", { ...opcoes, exame: true });
   const ficam: string[] = [];
-  let descartadas = 0;
+  let descartadas = 0, resultados = 0;
   for (const l of r.texto.split("\n")) {
     const t = l.trim();
     if (!t) continue;
-    if (linhaDeResultado(t)) ficam.push(t); else descartadas++;
+    const k = tipoLinha(t);
+    if (k) { ficam.push(t); if (k === "resultado") resultados++; } else descartadas++;
   }
   const out = ficam.join("\n");
-  return { texto: out, linhas: ficam.length, descartadas, pii: { removidos: r.removidos, total: r.total }, suspeito: suspeitaPii(out) };
+  return { texto: out, linhas: ficam.length, resultados, descartadas, pii: { removidos: r.removidos, total: r.total }, suspeito: suspeitaPii(out) };
 }
 
 /** Só total e tipos (o que a API devolve e a tela mostra), sem o valor achado. */
