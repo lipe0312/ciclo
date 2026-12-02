@@ -416,9 +416,20 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     if (c.data.mode !== "reauth" || c.uid !== cur.row.id) throw new HttpError(400, "desafio inválido");
     const uid = await verifyAssertion(req, env, b.credential, c.challenge, now);
     if (uid !== cur.row.id) throw new HttpError(401, "use a passkey desta conta");
+    // #225 (ASVS V7.2.4): o Face ID gira o token. Sessão nova (token e id novos, reauth_at = agora, destravada) com os demais
+    // campos da anterior (created_at, via, aparelho, aviso), e a anterior apagada, num batch só (transação). O prazo segue
+    // contado do login original (created_at preservado): o reauth não passa do teto de 180 dias.
+    const oldHash = await sha256Hex(cur.token);
+    const token = hex(rnd(32)), h = await sha256Hex(token), sid = hex(rnd(8));
     const exp = sessionExpiry(cur.row.s_created, now);
-    await env.DB.prepare("UPDATE sessions SET trava = 0, reauth_at = ?3, last_seen_at = ?3, expires_at = ?4 WHERE id = ?1 AND user_id = ?2").bind(cur.row.sid, uid, now, exp).run();
-    return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(cur.token, exp - now) });
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, trava, aviso_ok)
+        SELECT ?1, ?2, user_id, created_at, ?3, ?4, user_agent, via, ?4, 0, aviso_ok FROM sessions WHERE id_hash = ?5 AND user_id = ?6`).bind(h, sid, exp, now, oldHash, uid),
+      env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1 AND user_id = ?2").bind(oldHash, uid),
+    ]);
+    // Duas confirmações da mesma sessão ao mesmo tempo: só a primeira acha a linha antiga; a outra não ganha sessão.
+    if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(sid, uid).first())) throw new HttpError(401, "entre de novo", "entrar");
+    return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });
   }
   // O link de convite dá acesso às boas-vindas. A pessoa informa o endereço completo no cadastro.
   if (path === "/auth/convite") {
