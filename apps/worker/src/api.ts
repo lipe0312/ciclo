@@ -703,7 +703,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       return res;
     } catch (e) {
       if (e instanceof HttpError) return e.resposta();
-      console.error("api", r.path, e instanceof Error ? e.message : "erro");
+      console.error("api", r.path, e instanceof Error ? e.name : "erro");
       return json({ error: "erro interno" }, 500);
     }
   }

@@ -373,7 +373,7 @@ async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): 
         const out = await resumoDaConta(env, u.id, today());
         return ok(m.id, { contents: [{ uri: RESOURCE.uri, mimeType: RESOURCE.mimeType, text: JSON.stringify(out) }] });
       } catch (e) {
-        console.error("mcp", "resources/read", e instanceof Error ? e.message : "erro");
+        console.error("mcp", "resources/read", e instanceof Error ? e.name : "erro");
         return err(m.id, -32603, "erro interno");
       }
     }
@@ -396,7 +396,7 @@ async function dispatch(m: Rpc, env: Env, u: AuthUser, ctx?: ExecutionContext): 
         return ok(m.id, { content: [{ type: "text", text }] });
       } catch (e) {
         const msg = e instanceof HttpError ? e.message : "erro interno";
-        if (!(e instanceof HttpError)) console.error("mcp", t.name, e instanceof Error ? e.message : "erro");
+        if (!(e instanceof HttpError)) console.error("mcp", t.name, e instanceof Error ? e.name : "erro");
         return falha(m.id, msg);
       }
     }

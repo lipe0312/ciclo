@@ -11,7 +11,7 @@ export async function versaoDaConta(env: Env, uid: string): Promise<number> {
 export async function subirVersao(env: Env, uid: string): Promise<void> {
   try {
     await env.DB.prepare("INSERT INTO conta_versao (user_id, versao) VALUES (?1, 1) ON CONFLICT(user_id) DO UPDATE SET versao = versao + 1").bind(uid).run();
-  } catch (e) { console.error("versao", e instanceof Error ? e.message : "erro"); }
+  } catch (e) { console.error("versao", e instanceof Error ? e.name : "erro"); }
 }
 
 /** O resultado de uma ferramenta do MCP gravou de verdade? Prévia (simular), conflito/problema (`salvo:false`), confirmação repetida,
