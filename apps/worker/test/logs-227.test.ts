@@ -31,14 +31,14 @@ test("api: erro inesperado em rota não loga a mensagem, responde 500 igual", as
   quebrar(env, /INSERT INTO health_exam/);
   let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/api/exames", { user: "ana", body: { label: "Sangue", text: "Hemoglobina 13,5 g/dL 13,5 a 17,5" } }); });
   assert.equal(r.status, 500); assert.equal(r.data.error, "erro interno");
-  assert.match(log, /api/); assert.ok(!log.includes(MARCADOR), log);
+  assert.match(log, /api .*Error/); assert.ok(!log.includes(MARCADOR), log);
 });
 
 test("auth: erro inesperado não loga a mensagem, responde 500 igual", async () => {
   const env = makeEnv(); quebrar(env, /./);
   let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/auth/logout", { body: {} }); });
   assert.equal(r.status, 500); assert.equal(r.data.error, "erro interno");
-  assert.match(log, /auth/); assert.ok(!log.includes(MARCADOR), log);
+  assert.match(log, /auth .*Error/); assert.ok(!log.includes(MARCADOR), log);
 });
 
 test("mcp: erro de ferramenta e de resources/read não logam a mensagem", async () => {
@@ -46,10 +46,11 @@ test("mcp: erro de ferramenta e de resources/read não logam a mensagem", async 
   quebrar(env, /health_exam/);
   let r: any; let log = await espiarConsole(async () => { r = await mcp(env, tok, "ciclo_exame_pendente"); });
   assert.equal(r.status, 200); assert.equal(r.data.result.isError, true);
-  assert.match(log, /mcp/); assert.ok(!log.includes(MARCADOR), log); assert.ok(!r.text.includes(MARCADOR));
+  assert.match(log, /mcp ciclo_exame_pendente Error/); assert.ok(!log.includes(MARCADOR), log); assert.ok(!r.text.includes(MARCADOR));
   const env2 = makeEnv(), tok2 = await token(env2);
-  quebrar(env2, /FROM health_exam/);
+  quebrar(env2, /FROM profile/);
   log = await espiarConsole(async () => { r = await call(env2, "POST", "/mcp", { bearer: tok2, body: { jsonrpc: "2.0", id: 1, method: "resources/read", params: { uri: "ciclo://contexto" } } }); });
+  assert.equal(r.data.error.code, -32603); assert.match(log, /mcp resources\/read Error/);
   assert.ok(!log.includes(MARCADOR), log); assert.ok(!r.text.includes(MARCADOR));
 });
 
@@ -58,7 +59,7 @@ test("versao: falha ao subir a versão não loga a mensagem e não derruba a esc
   quebrar(env, /INSERT INTO conta_versao/);
   let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/api/inbox", { user: "ana", body: { text: "troca o supino", date: "2026-11-10" } }); });
   assert.ok(r.status < 400, r.text);
-  assert.match(log, /versao/); assert.ok(!log.includes(MARCADOR), log);
+  assert.match(log, /versao Error/); assert.ok(!log.includes(MARCADOR), log);
 });
 
 test("guarda: nenhum console.* em apps/worker/src usa .message nem String(e)", () => {
