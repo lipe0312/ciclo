@@ -1,0 +1,73 @@
+// #227 S-10c Log do Worker sem a mensagem livre da exceção: erro de D1/validação pode citar texto da pessoa, então os
+// 5 caminhos de erro gravam só categoria fixa + e.name. O teste faz o D1 falso lançar um erro com um marcador fictício na
+// mensagem e confere que o marcador não chega a console.* (e que a resposta HTTP continua a mesma). Mais uma guarda
+// estática: nenhum console.* em apps/worker/src usa .message nem String(e).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { call, makeEnv, mcp } from "./fakes.ts";
+
+const MARCADOR = "MARCADOR-FICTICIO-Fulano-de-Tal-99999";
+
+async function espiarConsole(f: () => Promise<void>): Promise<string> {
+  const c = console as unknown as Record<string, (...a: unknown[]) => void>, nomes = ["log", "info", "warn", "error", "debug"], orig = nomes.map((k) => c[k]);
+  const saida: string[] = [];
+  nomes.forEach((k) => { c[k] = (...a: unknown[]) => { saida.push(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ")); }; });
+  try { await f(); } finally { nomes.forEach((k, i) => { c[k] = orig[i]; }); }
+  return saida.join("\n");
+}
+/** Faz o D1 lançar um erro com o marcador na mensagem quando o SQL casa com `re`. */
+function quebrar(env: any, re: RegExp) {
+  const prep = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = (sql: string) => { if (re.test(sql)) throw new Error(`D1_ERROR: ${MARCADOR} ${sql.slice(0, 20)}`); return prep(sql); };
+}
+async function token(env: any) {
+  const r = await call(env, "POST", "/api/account/tokens", { user: "ana", body: { label: "t" } });
+  assert.equal(r.status, 201, r.text); return r.data.token as string;
+}
+
+test("api: erro inesperado em rota não loga a mensagem, responde 500 igual", async () => {
+  const env = makeEnv(); await call(env, "GET", "/api/state", { user: "ana" });
+  quebrar(env, /INSERT INTO health_exam/);
+  let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/api/exames", { user: "ana", body: { label: "Sangue", text: "Hemoglobina 13,5 g/dL 13,5 a 17,5" } }); });
+  assert.equal(r.status, 500); assert.equal(r.data.error, "erro interno");
+  assert.match(log, /api .*Error/); assert.ok(!log.includes(MARCADOR), log);
+});
+
+test("auth: erro inesperado não loga a mensagem, responde 500 igual", async () => {
+  const env = makeEnv(); quebrar(env, /./);
+  let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/auth/logout", { body: {} }); });
+  assert.equal(r.status, 500); assert.equal(r.data.error, "erro interno");
+  assert.match(log, /auth .*Error/); assert.ok(!log.includes(MARCADOR), log);
+});
+
+test("mcp: erro de ferramenta e de resources/read não logam a mensagem", async () => {
+  const env = makeEnv(), tok = await token(env);
+  quebrar(env, /health_exam/);
+  let r: any; let log = await espiarConsole(async () => { r = await mcp(env, tok, "ciclo_exame_pendente"); });
+  assert.equal(r.status, 200); assert.equal(r.data.result.isError, true);
+  assert.match(log, /mcp ciclo_exame_pendente Error/); assert.ok(!log.includes(MARCADOR), log); assert.ok(!r.text.includes(MARCADOR));
+  const env2 = makeEnv(), tok2 = await token(env2);
+  quebrar(env2, /FROM profile/);
+  log = await espiarConsole(async () => { r = await call(env2, "POST", "/mcp", { bearer: tok2, body: { jsonrpc: "2.0", id: 1, method: "resources/read", params: { uri: "ciclo://contexto" } } }); });
+  assert.equal(r.data.error.code, -32603); assert.match(log, /mcp resources\/read Error/);
+  assert.ok(!log.includes(MARCADOR), log); assert.ok(!r.text.includes(MARCADOR));
+});
+
+test("versao: falha ao subir a versão não loga a mensagem e não derruba a escrita", async () => {
+  const env = makeEnv(); await call(env, "GET", "/api/state", { user: "ana" });
+  quebrar(env, /INSERT INTO conta_versao/);
+  let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/api/inbox", { user: "ana", body: { text: "troca o supino", date: "2026-11-10" } }); });
+  assert.ok(r.status < 400, r.text);
+  assert.match(log, /versao Error/); assert.ok(!log.includes(MARCADOR), log);
+});
+
+test("guarda: nenhum console.* em apps/worker/src usa .message nem String(e)", () => {
+  const dir = new URL("../src/", import.meta.url), ruins: string[] = [];
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts"))) {
+    readFileSync(new URL(f, dir), "utf8").split("\n").forEach((l, i) => {
+      if (/console\.\w+\(/.test(l) && /\.message\b|String\(\s*e(rr|rro)?\s*\)/.test(l)) ruins.push(`${f}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(ruins, []);
+});
