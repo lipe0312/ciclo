@@ -3,6 +3,7 @@
 import { useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { Card, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { StepperDigitar } from "../../lib/ui/stepper-digitar.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { D, emptyCheckout, saveCheckout } from "../../lib/diario/estado.ts";
@@ -25,11 +26,15 @@ export function CheckoutCard() {
   const trained = ses ? true : c.trained;
   function save() {
     if (c.cardio?.type && !c.cardio.minutes) return toast("Diga os minutos do cardio");
-    saveCheckout({ ...c, trained, cardio: c.cardio?.type ? { ...c.cardio, minutes: c.cardio.minutes ?? 20 } : c.cardio });
+    saveCheckout({ ...c, waterMl: c.waterMl ?? (sugMl > 0 ? sugMl : null), trained, cardio: c.cardio?.type ? { ...c.cardio, minutes: c.cardio.minutes ?? 20 } : c.cardio });
     setDraft(null);
     toast(c.cardio?.type ? "Checkout salvo · cardio somado na semana" : "Checkout salvo");
   }
-  const water = (c.waterMl ?? 0) / 1000;
+  // #198 sem água registrada no dia: mostra a média dos 7 dias como sugestão (nunca grava sozinha)
+  const sugMl = c.waterMl == null ? C.aguaSugerida(Object.values(D.checkouts), d) : 0;
+  const sugerida = c.waterMl == null && sugMl > 0;
+  const water = (c.waterMl ?? sugMl) / 1000;
+  const setWater = (l: number) => set({ waterMl: Math.round(clamp(l, 0, 10) * 1000) });
   const alcool = alcoolNoDia(d);
   const escolheu = draft?.date === d && (c.alcoholReported !== saved?.alcoholReported || c.alcohol !== (saved?.alcohol ?? null));
   const bebeu = escolheu || !alcool ? c.alcohol : alcool.alcohol;
@@ -56,8 +61,10 @@ export function CheckoutCard() {
         <label class="f" for="coSteps" style="margin-top:8px">Passos (opcional)</label>
         <input class="input num" id="coSteps" key={`st-${d}`} inputMode="numeric" placeholder="ex.: 8000" style="max-width:160px" defaultValue={c.cardio?.steps ?? ""}
           onChange={(e) => { const n = parseInt(e.currentTarget.value.replace(/\D/g, ""), 10); setCardio({ steps: Number.isFinite(n) ? clamp(n, 0, 100000) : undefined }); }} /></div>
-      <div class="ckrow"><span class="small">Água</span><span class="row" style="gap:8px"><Stepper value={water} step={0.25} unit=" L" onStep={(s) => set({ waterMl: Math.round(clamp(water + s, 0, 10) * 1000) })} />
-        <span class="tiny sub num">{fmt(Math.round(water / 0.25))} copos</span></span></div>
+      <div class="ckrow"><span class="small">Água</span><span class="row" style="gap:8px"><StepperDigitar value={water} step={0.25} unit=" L" sugerido={sugerida} onStep={(s) => setWater(water + s)}
+          digitar={{ label: "Água em litros", min: 0, max: C.CHECKOUT_LIMITS.waterMl / 1000, onSet: setWater }} />
+        {sugerida ? <span class="tiny sub">média da semana · <button type="button" class="btn ghost agua-usar" onClick={() => setWater(water)}>Usar</button></span>
+          : <span class="tiny sub num">{fmt(Math.round(water / 0.25))} copos</span>}</span></div>
       <div>
         <div class="ckrow"><span class="small">Álcool</span><Seg opts={SIMNAO} value={bebeu} label="Bebeu álcool?" onPick={v => set({ alcohol: v, alcoholReported: v })} /></div>
         {escolheu && bebeu === false && bebidaNaComida && <p class="tiny sub">Bebidas registradas na Comida também contam neste dia.</p>}

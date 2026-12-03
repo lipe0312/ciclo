@@ -478,6 +478,13 @@ a.sec{color:inherit;text-decoration:none}
 .est-line{min-height:20px}
 .tpl-chip.manage{border-color:var(--bad);color:var(--bad)}
 .stepper span{white-space:nowrap}
+/* #198 número do stepper tocável (digitar) e valor sugerido */
+.stepper .stepper-val,.stepper .stepper-in{min-width:64px;height:44px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:center;cursor:text}
+.stepper .stepper-in{width:72px;font-size:16px;padding:0 4px;background:var(--sup)}
+.stepper .stepper-val:focus-visible,.stepper .stepper-in:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
+.stepper .stepper-in[aria-invalid]{box-shadow:inset 0 -3px 0 var(--bad)}
+.stepper .stepper-val.sug{color:var(--sub);font-weight:500}
+.agua-usar{min-height:var(--alvo);padding:0 var(--sp-2)}
 
 /* #54 entrar e conta */
 .entrar-app .main{margin:0 auto;max-width:480px;padding:32px 16px}
