@@ -208,7 +208,7 @@ textarea.input{min-height:84px;resize:vertical}
 .opt[aria-pressed="true"]{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 .goal{font-size:clamp(20px,4.6vw,26px);font-weight:800;letter-spacing:-.02em;line-height:1.2}
 .stepper{display:inline-flex;align-items:center;border:1px solid var(--borda-ctrl);border-radius:10px;overflow:hidden}
-.stepper button{width:44px;height:44px;border:0;background:var(--sup-2);cursor:pointer;font-weight:800}
+.stepper button{flex:none;min-width:44px;width:44px;height:44px;border:0;background:var(--sup-2);cursor:pointer;font-weight:800}
 .stepper span{min-width:56px;text-align:center;font-weight:700}
 .prefrow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:center}
 .prefrow+.prefrow{margin-top:8px}
@@ -484,6 +484,8 @@ a.sec{color:inherit;text-decoration:none}
 .stepper .stepper-val:focus-visible,.stepper .stepper-in:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
 .stepper .stepper-in[aria-invalid]{box-shadow:inset 0 -3px 0 var(--bad)}
 .stepper .stepper-val.sug{color:var(--sub);font-weight:500}
+.stepper-wrap{display:inline-flex;flex-direction:column;gap:var(--sp-1)}
+.stepper-erro{color:var(--bad)}
 .agua-usar{min-height:var(--alvo);padding:0 var(--sp-2)}
 
 /* #54 entrar e conta */
