@@ -8,7 +8,7 @@ import { subirCenarioFilho } from "./cenarios/processo.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -1000,6 +1000,32 @@ async function chat(c) {
     await enviarTexto("segunda");
     ok(await c.esperar("(document.querySelector('.ch-thread')?.innerText ?? '').includes('Virou um pedido na rotina do Claude')", 4000), "o toggle não mandou para a rotina");
     ok(/\d+ pedidos? na rotina/.test(await c.ev("document.querySelector('.ch-faixa')?.innerText ?? ''")), "sem a faixa");
+  }, c);
+}
+
+// ---------- #254 Diário: checkout com histórico sugere a água; digitar "2,5" e salvar grava 2500 ml ----------
+async function diario(c) {
+  const dia = (n) => c.ev(`(() => { const d = new Date(${HOJE_JS.replace("new Intl", "new Intl")}.replace(/-/g, '/') + ' 12:00'); d.setDate(d.getDate() + (${n})); return d.toLocaleDateString('en-CA'); })()`);
+  await passo("histórico de 3 dias com 2 L de água; pula os Primeiros passos", async () => {
+    await abrirNoCenario(c, "primeiros-passos/0");
+    await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
+    for (const n of [-1, -2, -3]) await c.ev(`fetch('/api/checkout/' + ${JSON.stringify(await dia(n))}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trained: false, waterMl: 2000 }) }).then((r) => r.status)`);
+  }, c);
+  await passo("checkout de hoje mostra a água sugerida (2 L, 'média da semana') sem gravar", async () => {
+    await c.abrir(`${BASE}/#diario/checkout`);
+    ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), "sem o stepper de água");
+    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2 L')", 5000), `sugestão: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
+    ok((await c.ev("document.querySelector('#checkout')?.innerText")).includes("média da semana"), "sem o rótulo 'média da semana'");
+  }, c);
+  await passo("digitar 2,5 + Enter e Salvar checkout grava 2500 ml", async () => {
+    await c.ev("document.querySelector('#checkout .stepper-val').click()");
+    await digitarLetraALetra(c, "#checkout .stepper-in", "2,5");
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
+    await c.clicar("Salvar checkout");
+    const hoje = await c.ev(HOJE_JS);
+    ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
   }, c);
 }
 
