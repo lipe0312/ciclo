@@ -4,4 +4,4 @@
 .corr-ex .btn.sm{min-height:44px}
 .corr-serie{display:grid;grid-template-columns:20px minmax(0,1fr) auto minmax(0,1fr) 44px;align-items:center;gap:6px;margin-top:6px}
 .corr-serie .input{min-height:44px;padding:6px 8px;text-align:center}
-.corr-serie:has(> .input:only-of-type){grid-template-columns:20px minmax(0,1fr) 44px}
+.corr-serie.tempo{grid-template-columns:20px minmax(0,1fr) 44px}

@@ -35,7 +35,7 @@ export const OUTCOME_TXT: Record<string, string> = { feito: "feito", parcial: "p
 export const REASON_TXT: Record<string, string> = { ocupado: "aparelho ocupado", dor: "dor", sem_tempo: "sem tempo", nao_quis: "não quis", outro: "outro" };
 export const running = () => !!(S.session && !S.session.finishedAt);
 /** `modo` (#106): "tempo" grava `seg` (segundos); ausente = reps. */
-type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C.ModoSerie; seg?: string };
+type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C.ModoSerie; seg?: string; segOk?: string };
 
 // ---------- começar ----------
 // #122 Começar = cópia do treino do dia (com a assinatura de onde veio). Já há sessão aberta (aqui ou em outro aparelho)?
@@ -136,6 +136,7 @@ export function toggleSet(i: number, k: number) {
   }
   if (l.modo === "tempo") { if (C.lerSegundos(l.seg ?? "") == null) return toast("Tempo em segundos, de 1 a 3600"); }
   else if (!Number.isFinite(parseInt(String(l.reps), 10))) return toast("Preencha as repetições");
+  if (l.modo === "tempo") l.seg = l.segOk = String(C.lerSegundos(l.seg ?? ""));
   l.done = true;
   startRest(restFor(s.plan, i));
   unlockAudio();
@@ -147,6 +148,11 @@ export function toggleSet(i: number, k: number) {
 /** Alterou kg/reps: se a série já está concluída, o servidor recebe a correção. */
 export function editedSet(i: number, k: number) {
   const it: C.PlanItem = S.session.plan.items[i], l = ensureLogs(it)[k];
+  if (l.modo === "tempo") {
+    const sg = C.lerSegundos(l.seg ?? "");
+    if (sg == null) { toast("Tempo em segundos, de 1 a 3600"); if (l.segOk != null) l.seg = l.segOk; return commit(); }
+    l.seg = l.segOk = String(sg); // "1:30" colado vira 90
+  }
   if (l.done) void syncSet(it, k, l);
   commit();
 }
