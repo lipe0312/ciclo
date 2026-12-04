@@ -63,7 +63,9 @@ export function destinoEnvio(modo: ModoChat, paraRotina = false): DestinoEnvio {
 }
 
 /** A mensagem fixa do estado "nenhum": leva a Perfil → Sua IA já na IA escolhida (ou "Escolha sua IA"). */
-export function mensagemSemIa(ia: PerfilIa | null | undefined): { texto: string; botao: string; href: string } {
+export function mensagemSemIa(ia: PerfilIa | null | undefined, aviso?: { id: string; ia?: string } | null): { texto: string; botao: string; href: string } {
+  // #217 já configurou, falta o 1º uso: o pedido é feito na própria IA (o Chat do app ainda não tem caminho)
+  if (aviso?.id.startsWith("testar:")) return { texto: `Você já configurou o ${aviso.ia ?? "seu app de IA"}. Falta o primeiro uso: abra a IA e peça "o que treino hoje?". Quando ela responder, o Chat do app passa a funcionar por ela.`, botao: "Ver o passo a passo", href: "#perfil/ia" };
   const texto = "Você ainda não conectou nenhuma IA, então não consigo responder aqui. Para gerar seus treinos com IA, siga o passo a passo →";
   const p = caminhos(ia)[0];
   if (!ia || !p) return { texto, botao: "Escolha sua IA", href: "#perfil/ia" };
