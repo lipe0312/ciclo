@@ -32,7 +32,7 @@ export function useEstadoIa(atualizarAoVoltar = false): { conta: ContaIa; estado
     return () => { removeEventListener("focus", voltar); document.removeEventListener("visibilitychange", voltar); };
   }, [atualizarAoVoltar]);
   if (!cache) return null;
-  return { conta: cache, estado: C.estadoIA(S.profile.ia, cache.conector, cache.chaves) };
+  return { conta: cache, estado: C.estadoIA(S.profile.ia, cache.conector, cache.chaves, S.profile.iaGuia) };
 }
 
 // ---------- dispensa do aviso (7 dias; conveniência deste aparelho) ----------

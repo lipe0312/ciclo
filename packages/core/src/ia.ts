@@ -5,6 +5,7 @@
 import type { ProvedorIa } from "./chaves.ts";
 import type { TokenInfo } from "./conexao.ts";
 import { tokenValido } from "./conexao.ts";
+import type { GuiasIa } from "./ia-progresso.ts";
 
 export type IaId = "claude" | "chatgpt" | "gemini" | "deepseek" | "outra";
 export const IAS_CARD: readonly Exclude<IaId, "outra">[] = ["claude", "chatgpt", "gemini", "deepseek"];
@@ -227,7 +228,7 @@ function textoPendencia(p: PassoIa): string {
  * Estado da IA da pessoa: o que está ligado (conector, chave, ambos), o que falta e O aviso (no máximo um) que as telas
  * com "Fale com a IA" mostram. Sem perfil → "Escolha sua IA". Sem IA (sem testar) → nenhum aviso: o algoritmo segue.
  */
-export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConector, chaves: readonly ChaveResumo[]): EstadoIa {
+export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConector, chaves: readonly ChaveResumo[], guias?: GuiasIa, now = Date.now()): EstadoIa {
   const temChave = chaves.some((k) => k.ativo);
   const temConector = conector === "ativo";
   const estado = temConector && temChave ? "ambos" : temConector ? "conector" : temChave ? "chave" : "nenhum";
@@ -245,7 +246,16 @@ export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConect
   else {
     // o 1º item ainda não resolvido; "sugerir alternativa" conta como resolvido quando a alternativa (conector) já está ativa
     const p = cs.find((x) => (x.caminho === "sugerir_alternativa" ? conector !== "ativo" : !satisfeito(x, conector, chaves)));
-    if (p) aviso = { id: `falta:${p.guia}`, texto: textoPendencia(p), href: "#perfil/ia", chave };
+    if (p) {
+      // #217 configurou (marcou "terminei" ou criou o token) mas ainda não usou: pede o 1º uso; 7 dias depois do "terminei" sem chamada, volta a pendência
+      const feitoEm = guias?.[p.guia]?.feitoEm;
+      const feitoMs = feitoEm ? Date.parse(feitoEm) : NaN;
+      const venceu = Number.isFinite(feitoMs) && now - feitoMs >= AVISO_DISPENSA_MS;
+      const configurou = p.caminho === "conector" && !venceu && (conector === "pendente" || (Number.isFinite(feitoMs) && conector !== "expirado"));
+      aviso = configurou
+        ? { id: `testar:${p.guia}`, texto: `Você configurou o ${p.nomeIa}. Faça o primeiro uso: peça "o que treino hoje?"`, href: "#perfil/ia", chave }
+        : { id: `falta:${p.guia}`, texto: textoPendencia(p), href: "#perfil/ia", chave };
+    }
   }
   return { estado, conector, pendencias, conectorNaoPrincipal, chavesNaoPrincipais, aviso };
 }
