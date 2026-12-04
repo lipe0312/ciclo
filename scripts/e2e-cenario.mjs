@@ -1009,13 +1009,17 @@ async function diario(c) {
   await passo("histórico de 3 dias com 2 L de água; pula os Primeiros passos", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
     await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
-    for (const n of [-1, -2, -3]) await c.ev(`fetch('/api/checkout/' + ${JSON.stringify(await dia(n))}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trained: false, waterMl: 2000 }) }).then((r) => r.status)`);
+    for (const n of [-1, -2, -3]) igual(await c.ev(`fetch('/api/checkout/' + ${JSON.stringify(await dia(n))}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trained: false, waterMl: 2000 }) }).then((r) => r.status)`), 200, `PUT do checkout (${n} d)`);
+    await c.recarregar(); // o Diário só vê o histórico semeado depois de carregar de novo
+    ok(await c.esperar("location.hash === '#hoje' && !!document.querySelector('.view.on > *')", 8000), "o Hoje não voltou depois de recarregar");
   }, c);
   await passo("checkout de hoje mostra a água sugerida (2 L, 'média da semana') sem gravar", async () => {
     await c.abrir(`${BASE}/#diario/checkout`);
     ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), "sem o stepper de água");
     ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2 L')", 5000), `sugestão: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
     ok((await c.ev("document.querySelector('#checkout')?.innerText")).includes("média da semana"), "sem o rótulo 'média da semana'");
+    const hoje0 = await c.ev(HOJE_JS);
+    igual(await c.ev(`fetch('/api/diario?from=${hoje0}&to=${hoje0}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje0}')?.waterMl ?? null)`), null, "a sugestão não pode gravar água no servidor");
   }, c);
   await passo("digitar 2,5 + Enter e Salvar checkout grava 2500 ml", async () => {
     await c.ev("document.querySelector('#checkout .stepper-val').click()");
