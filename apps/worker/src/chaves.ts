@@ -406,7 +406,8 @@ export async function comChaveDoUsuario<T>(
   await env.DB.batch([
     env.DB.prepare(`UPDATE chave_ia_uso SET usd_micro = MAX(0, usd_micro - ?4 + ?5), tokens_in = tokens_in + ?6, tokens_out = tokens_out + ?7
       WHERE user_id = ?1 AND chave_id = ?2 AND dia = ?3`).bind(uid, r.id, dia, est, real, Math.max(0, out?.tokensIn ?? 0), Math.max(0, out?.tokensOut ?? 0)),
-    env.DB.prepare("UPDATE chave_ia SET usado_em = ?3 WHERE id = ?1 AND user_id = ?2").bind(r.id, uid, now),
+    // #217 só resposta bem-sucedida conta como uso (o aviso "faça o primeiro uso" some com ela); falha não marca
+    ...(out ? [env.DB.prepare("UPDATE chave_ia SET usado_em = ?3 WHERE id = ?1 AND user_id = ?2").bind(r.id, uid, now)] : []),
     env.DB.prepare("UPDATE chave_ia_chamada SET usd_micro = ?3 WHERE id = ?1 AND user_id = ?2").bind(chamadaId, uid, real),
     ...(out ? [] : [evento(env, uid, r.id, "falhou", "chamada", now)]),
   ]);

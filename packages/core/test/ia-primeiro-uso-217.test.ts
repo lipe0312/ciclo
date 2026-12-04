@@ -65,3 +65,25 @@ test("os 7 dias contam por dia de São Paulo, não por meia-noite UTC", () => {
   assert.equal(estadoIA(claude, "nenhum", [], g, Date.UTC(2026, 11, 4, 2)).aviso?.id, "testar:claude_conector");
   assert.equal(estadoIA(claude, "nenhum", [], g, Date.UTC(2026, 11, 4, 3, 30)).aviso?.id, "falta:claude_conector");
 });
+
+test("o nome no aviso segue o caminho concluído: Outra IA (Kimi) pelo guia genérico; ChatGPT assinatura pela alternativa do Claude", () => {
+  const kimi: PerfilIa = { usa: [{ provedor: "outra", acesso: ["gratis"], nome: "Kimi" }], principal: "outra" };
+  const k = estadoIA(kimi, "pendente", [], undefined, NOW).aviso;
+  assert.equal(k?.id, "testar:generico");
+  assert.match(k!.texto, /^Você configurou o Kimi\./);
+  assert.match(estadoIA(kimi, "nenhum", [], { alternativa: { passos: [0, 1, 2], feitoEm: "2026-12-03" } }, NOW).aviso!.texto, /^Você configurou o Claude\./);
+  const gpt: PerfilIa = { usa: [{ provedor: "chatgpt", acesso: ["assinatura"] }], principal: "chatgpt" };
+  assert.match(estadoIA(gpt, "pendente", [], undefined, NOW).aviso!.texto, /^Você configurou o ChatGPT\./);
+  const viaAlt = estadoIA(gpt, "pendente", [], { alternativa: { passos: [0, 1, 2], feitoEm: "2026-12-03" } }, NOW).aviso;
+  assert.equal(viaAlt?.id, "testar:alternativa");
+  assert.match(viaAlt!.texto, /^Você configurou o Claude\./);
+});
+
+test("balão do Chat no estado testar: manda usar a IA (o Chat do app não responde ainda); sem testar, o texto antigo", async () => {
+  const { mensagemSemIa } = await import("../src/chat.ts");
+  const a = estadoIA(claude, "pendente", [], undefined, NOW).aviso;
+  const m = mensagemSemIa(claude, a);
+  assert.match(m.texto, /Você já configurou o Claude\. Falta o primeiro uso: abra a IA/);
+  assert.doesNotMatch(m.texto, /ainda não conectou/);
+  assert.match(mensagemSemIa(claude, estadoIA(claude, "nenhum", [], {}, NOW).aviso).texto, /ainda não conectou/);
+});

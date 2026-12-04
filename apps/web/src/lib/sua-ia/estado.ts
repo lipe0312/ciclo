@@ -26,6 +26,7 @@ export function useEstadoIa(atualizarAoVoltar = false): { conta: ContaIa; estado
   useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); if (!cache) void recarregarContaIa(); return () => { subs.delete(f); }; }, []);
   useEffect(() => {
     if (!SERVER || !atualizarAoVoltar) return;
+    if (cache) void recarregarContaIa(); // #217 voltar de outra tela (Chat → Hoje) também pega o uso novo
     const voltar = () => { if (!document.hidden) void recarregarContaIa(); };
     addEventListener("focus", voltar);
     document.addEventListener("visibilitychange", voltar);

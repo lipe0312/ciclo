@@ -192,7 +192,7 @@ export function estadoConector(tokens: readonly TokenInfo[], now: number): Estad
 
 /** `usada`: a chave já respondeu alguma vez (usado_em). Ausente = não se sabe: conta como usada. */
 export interface ChaveResumo { provedor: ProvedorIa; ativo: boolean; usada?: boolean }
-export interface AvisoIa { id: string; texto: string; href: string; /** muda quando o perfil de IA muda: a dispensa de 7 dias cai na hora */ chave: string }
+export interface AvisoIa { /** #217 só em "testar:": o nome da IA a usar */ ia?: string; id: string; texto: string; href: string; /** muda quando o perfil de IA muda: a dispensa de 7 dias cai na hora */ chave: string }
 export interface EstadoIa {
   estado: "nenhum" | "conector" | "chave" | "ambos";
   conector: EstadoConector;
@@ -261,15 +261,17 @@ export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConect
       // #217 configurou mas ainda não usou: pede o 1º uso. Configurou = "terminei" no guia (há menos de 7 dias) ou token/chave criado
       // sem uso. A sugestão de alternativa vale como o conector do Claude (guia "alternativa"). 7 dias sem chamada: volta a pendência.
       const alt = p.caminho === "sugerir_alternativa";
-      const guia = alt ? "alternativa" : p.guia;
-      const nome = alt ? "Claude" : p.nomeIa;
+      // o guia que a pessoa concluiu manda no nome: "Não apareceu a opção?" (ChatGPT) conclui o da alternativa (Claude)
+      const altFeita = (alt || !!p.beta) && p.guia !== "alternativa" && !!guias?.alternativa?.feitoEm && !guias?.[p.guia]?.feitoEm;
+      const guia = p.guia === "alternativa" || altFeita ? "alternativa" : p.guia;
+      const nome = guia === "alternativa" ? "Claude" : p.nomeIa;
       const feitoEm = guias?.[guia]?.feitoEm;
       const vencido = diasDesde(feitoEm, now, 7);
       const cadastrada = p.caminho === "chave" && chaves.some((k) => k.ativo && k.provedor === p.provedorChave);
       const configurou = cadastrada || (!vencido && (!!feitoEm || (p.caminho !== "chave" && conector === "pendente")));
       const testar = configurou && !(p.caminho !== "chave" && conector === "expirado");
       aviso = testar
-        ? { id: `testar:${guia}`, texto: `Você configurou o ${nome}. Faça o primeiro uso: peça "o que treino hoje?"`, href: "#perfil/ia", chave }
+        ? { id: `testar:${guia}`, texto: `Você configurou o ${nome}. Faça o primeiro uso: peça "o que treino hoje?"`, href: "#perfil/ia", chave, ia: nome }
         : { id: `falta:${p.guia}`, texto: textoPendencia(p), href: "#perfil/ia", chave };
     }
   }

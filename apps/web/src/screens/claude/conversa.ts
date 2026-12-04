@@ -61,7 +61,7 @@ export async function enviar(e: Envio): Promise<void> {
   if (destino === "rascunho") {
     chat.pensando = true; mudou();
     await new Promise((r) => setTimeout(r, CH.CHAT.pensandoMs));
-    chat.pensando = false; chat.msgs.push(msg("sem_ia", CH.mensagemSemIa(e.ia).texto)); mudou();
+    chat.pensando = false; chat.msgs.push(msg("sem_ia", CH.mensagemSemIa(e.ia, e.aviso).texto)); mudou();
     return; // nada vai a servidor de IA; o rascunho continua no composer
   }
   chat.anexo = null;
