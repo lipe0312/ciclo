@@ -1,4 +1,4 @@
-// #106 Registro por tempo renderizado de verdade (Preact + DOM mínimo): supino sem seletor, prancha só com o tempo (mm:ss)
+// #106 Registro por tempo renderizado de verdade (Preact + DOM mínimo): supino sem seletor, prancha só com o tempo (segundos)
 // e polichinelo com o seletor Tempo | Reps começando em Tempo. Dados fictícios.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +27,7 @@ before(async () => {
   await build({
     stdin: {
       contents: `export { SetRows } from "./src/screens/treino/timeline.tsx";
-        export { toggleSet, doneSets } from "./src/screens/treino/sessao.ts";
+        export { toggleSet, editedSet, doneSets } from "./src/screens/treino/sessao.ts";
         export { S, C } from "./src/lib/store/index.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
@@ -63,13 +63,13 @@ test("supino (comum): sem seletor Tempo | Reps; campos kg e reps", () => {
   assert.ok(!texto(n).includes("Tempo"));
 });
 
-test("prancha (só tempo): sem seletor, um campo mm:ss por série; concluir grava segundos", async () => {
+test("prancha (só tempo): sem seletor, um campo em segundos por série; concluir grava segundos", async () => {
   sessao();
   const n = montar(1);
   assert.equal(seletor(n), undefined);
-  assert.deepEqual(rotulos(n), ["tempo série 1 (mm:ss)", "tempo série 2 (mm:ss)"]);
-  assert.match(texto(n), /tempo \(mm:ss\)/);
-  M.S.session.logs.Plank[0].seg = "0:45";
+  assert.deepEqual(rotulos(n), ["tempo série 1 (segundos)", "tempo série 2 (segundos)"]);
+  assert.match(texto(n), /tempo \(s\)/);
+  M.S.session.logs.Plank[0].seg = "45";
   M.toggleSet(1, 0); await tick();
   const post = enviados.filter((x) => x.path.endsWith("/sets")).at(-1)!;
   assert.deepEqual({ ex: post.body.exerciseId, seg: post.body.segundos, reps: post.body.reps }, { ex: "Plank", seg: 45, reps: undefined });
@@ -84,8 +84,8 @@ test("polichinelo (ambos): seletor começa em Tempo; trocar para Reps mostra kg 
   const [bt, br] = g.todos().filter((e) => e.localName === "button");
   assert.equal(texto(bt), "Tempo"); assert.equal(bt.getAttribute("aria-pressed"), "true");
   assert.equal(texto(br), "Reps"); assert.equal(br.getAttribute("aria-pressed"), "false");
-  assert.deepEqual(rotulos(n), ["tempo série 1 (mm:ss)", "tempo série 2 (mm:ss)"]);
-  M.S.session.logs.Star_Jump[0].seg = "1:00";
+  assert.deepEqual(rotulos(n), ["tempo série 1 (segundos)", "tempo série 2 (segundos)"]);
+  M.S.session.logs.Star_Jump[0].seg = "60";
   M.toggleSet(2, 0); await tick();
   assert.equal(enviados.filter((x) => x.path.endsWith("/sets")).at(-1)!.body.segundos, 60);
   br.click(); await tick();
@@ -93,12 +93,35 @@ test("polichinelo (ambos): seletor começa em Tempo; trocar para Reps mostra kg 
   n = montar(2);
   const outra = n.porClasse("outra");
   assert.equal(outra.length, 1, "só a linha em reps com a última em tempo fica esmaecida");
-  assert.equal(texto(outra[0]), "tempo 0:45");
-  assert.match(texto(n), /mm:ss ou só os segundos/);
-  assert.deepEqual(rotulos(n), ["tempo série 1 (mm:ss)", "kg série 2", "reps série 2"], "a série feita fica em tempo; a pendente vira reps");
+  assert.equal(texto(outra[0]), "tempo 45 s");
+  assert.match(texto(n), /Tempo em segundos/);
+  assert.deepEqual(rotulos(n), ["tempo série 1 (segundos)", "kg série 2", "reps série 2"], "a série feita fica em tempo; a pendente vira reps");
   M.S.session.logs.Star_Jump[1].reps = "30";
   M.toggleSet(2, 1); await tick();
   const b = enviados.filter((x) => x.path.endsWith("/sets")).at(-1)!.body;
   assert.equal(b.reps, 30); assert.equal(b.segundos, undefined);
   assert.deepEqual(M.doneSets("Star_Jump"), [{ kg: 0, reps: 0, segundos: 60 }, { kg: 0, reps: 30 }]);
+});
+
+test("#250 tempo inválido: sair do campo não vira outro valor e o ✓ não conclui; série feita volta ao valor válido", async () => {
+  sessao();
+  const antes = enviados.length;
+  M.S.session.logs.Plank = [{ kg: "", reps: "", done: false, modo: "tempo", seg: "30" }];
+  M.S.session.logs.Plank[0].seg = "3601";
+  M.editedSet(1, 0);
+  assert.equal(M.S.session.logs.Plank[0].seg, "3601", "pendente mantém o inválido no campo");
+  M.toggleSet(1, 0); await tick();
+  assert.equal(M.S.session.logs.Plank[0].done, false, "não concluiu");
+  assert.equal(enviados.length, antes, "nada foi ao servidor");
+  M.S.session.logs.Plank = [{ kg: "", reps: "", done: true, modo: "tempo", seg: "90", segOk: "90" }];
+  M.S.session.logs.Plank[0].seg = "0";
+  M.editedSet(1, 0);
+  assert.equal(M.S.session.logs.Plank[0].seg, "90", "feita volta ao último válido");
+});
+
+test("#250 sessão antiga com seg 1:30: o campo mostra 90, não o bruto", () => {
+  sessao();
+  M.S.session.logs.Plank = [{ kg: "", reps: "", done: false, modo: "tempo", seg: "1:30" }];
+  const n = montar(1);
+  assert.equal(n.todos().find((e) => e.localName === "input")!.value ?? "", "90");
 });

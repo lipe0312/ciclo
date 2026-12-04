@@ -179,17 +179,21 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     const [toks, ks, g] = await Promise.all([
       env.DB.prepare("SELECT created_at AS createdAt, last_used_at AS lastUsedAt, revoked_at AS revokedAt FROM mcp_token WHERE user_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 50")
         .bind(u.id).all<{ createdAt: number; lastUsedAt: number | null; revokedAt: number | null }>(),
-      env.DB.prepare("SELECT id, provedor, apelido, ativo, teto_dia, teto_mes FROM chave_ia WHERE user_id = ?1 ORDER BY criado_em")
-        .bind(u.id).all<{ id: string; provedor: ProvedorIa; apelido: string; ativo: number; teto_dia: number; teto_mes: number }>(),
+      env.DB.prepare("SELECT id, provedor, apelido, ativo, teto_dia, teto_mes, usado_em FROM chave_ia WHERE user_id = ?1 ORDER BY criado_em")
+        .bind(u.id).all<{ id: string; provedor: ProvedorIa; apelido: string; ativo: number; teto_dia: number; teto_mes: number; usado_em: number | null }>(),
       gastos(env, u.id, now),
     ]);
-    const porProvedor = new Map<ProvedorIa, boolean>();
-    for (const k of ks.results) porProvedor.set(k.provedor, (porProvedor.get(k.provedor) ?? false) || !!k.ativo);
+    // #217 `usada`: alguma chave ativa do provedor já respondeu (usado_em), para o aviso "faça o primeiro uso"
+    const porProvedor = new Map<ProvedorIa, { ativo: boolean; usada: boolean }>();
+    for (const k of ks.results) {
+      const x = porProvedor.get(k.provedor) ?? { ativo: false, usada: false };
+      porProvedor.set(k.provedor, { ativo: x.ativo || !!k.ativo, usada: x.usada || (!!k.ativo && k.usado_em != null) });
+    }
     const consumo = ks.results.filter((k) => k.ativo).flatMap((k) => {
       const a = alertaConsumo({ gastoDiaMicro: g.get(k.id)?.dia ?? 0, gastoMesMicro: g.get(k.id)?.mes ?? 0, tetoDiaCent: k.teto_dia, tetoMesCent: k.teto_mes });
       return a ? [{ id: k.id, texto: textoAlertaConsumo(k.apelido, a), pct: a.pct }] : [];
     });
-    return json({ conector: estadoConector(toks.results, now), chaves: [...porProvedor].map(([provedor, ativo]) => ({ provedor, ativo })), consumo });
+    return json({ conector: estadoConector(toks.results, now), chaves: [...porProvedor].map(([provedor, x]) => ({ provedor, ativo: x.ativo, usada: x.usada })), consumo });
   });
 
   on("POST", "/api/account/chaves", async (req, env, _p, u) => {
@@ -402,7 +406,8 @@ export async function comChaveDoUsuario<T>(
   await env.DB.batch([
     env.DB.prepare(`UPDATE chave_ia_uso SET usd_micro = MAX(0, usd_micro - ?4 + ?5), tokens_in = tokens_in + ?6, tokens_out = tokens_out + ?7
       WHERE user_id = ?1 AND chave_id = ?2 AND dia = ?3`).bind(uid, r.id, dia, est, real, Math.max(0, out?.tokensIn ?? 0), Math.max(0, out?.tokensOut ?? 0)),
-    env.DB.prepare("UPDATE chave_ia SET usado_em = ?3 WHERE id = ?1 AND user_id = ?2").bind(r.id, uid, now),
+    // #217 só resposta bem-sucedida conta como uso (o aviso "faça o primeiro uso" some com ela); falha não marca
+    ...(out ? [env.DB.prepare("UPDATE chave_ia SET usado_em = ?3 WHERE id = ?1 AND user_id = ?2").bind(r.id, uid, now)] : []),
     env.DB.prepare("UPDATE chave_ia_chamada SET usd_micro = ?3 WHERE id = ?1 AND user_id = ?2").bind(chamadaId, uid, real),
     ...(out ? [] : [evento(env, uid, r.id, "falhou", "chamada", now)]),
   ]);

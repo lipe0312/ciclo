@@ -5,6 +5,7 @@
 import type { ProvedorIa } from "./chaves.ts";
 import type { TokenInfo } from "./conexao.ts";
 import { tokenValido } from "./conexao.ts";
+import type { GuiasIa } from "./ia-progresso.ts";
 
 export type IaId = "claude" | "chatgpt" | "gemini" | "deepseek" | "outra";
 export const IAS_CARD: readonly Exclude<IaId, "outra">[] = ["claude", "chatgpt", "gemini", "deepseek"];
@@ -189,8 +190,9 @@ export function estadoConector(tokens: readonly TokenInfo[], now: number): Estad
   return vivos.length ? "expirado" : "nenhum";
 }
 
-export interface ChaveResumo { provedor: ProvedorIa; ativo: boolean }
-export interface AvisoIa { id: string; texto: string; href: string; /** muda quando o perfil de IA muda: a dispensa de 7 dias cai na hora */ chave: string }
+/** `usada`: a chave já respondeu alguma vez (usado_em). Ausente = não se sabe: conta como usada. */
+export interface ChaveResumo { provedor: ProvedorIa; ativo: boolean; usada?: boolean }
+export interface AvisoIa { /** #217 só em "testar:": o nome da IA a usar */ ia?: string; id: string; texto: string; href: string; /** muda quando o perfil de IA muda: a dispensa de 7 dias cai na hora */ chave: string }
 export interface EstadoIa {
   estado: "nenhum" | "conector" | "chave" | "ambos";
   conector: EstadoConector;
@@ -199,6 +201,13 @@ export interface EstadoIa {
   conectorNaoPrincipal: boolean;
   chavesNaoPrincipais: ProvedorIa[];
   aviso: AvisoIa | null;
+}
+
+/** Já passaram `n` dias (no fuso de São Paulo, como o `feitoEm` é gravado) desde a data AAAA-MM-DD? Data ausente/inválida: false. */
+function diasDesde(iso: string | undefined, now: number, n: number): boolean {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return false;
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return (Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${iso}T12:00:00Z`)) / 86_400_000 >= n;
 }
 
 export const AVISO_DISPENSA_MS = 7 * 86_400_000;
@@ -215,6 +224,9 @@ const satisfeito = (p: PassoIa, conector: EstadoConector, chaves: readonly Chave
   p.caminho === "conector" ? conector === "ativo"
     : p.caminho === "chave" ? chaves.some((k) => k.ativo && k.provedor === p.provedorChave)
       : false;
+/** Para o aviso (#217): a chave só resolve de vez depois de usada. */
+const resolvido = (p: PassoIa, conector: EstadoConector, chaves: readonly ChaveResumo[]) =>
+  p.caminho === "chave" ? chaves.some((k) => k.ativo && k.provedor === p.provedorChave && k.usada !== false) : satisfeito(p, conector, chaves);
 
 function textoPendencia(p: PassoIa): string {
   if (p.ia === "alternativa" || p.guia === "alternativa") return `Teste grátis: conecte o Ciclo ao Claude (${p.minutos} min)`;
@@ -227,7 +239,7 @@ function textoPendencia(p: PassoIa): string {
  * Estado da IA da pessoa: o que está ligado (conector, chave, ambos), o que falta e O aviso (no máximo um) que as telas
  * com "Fale com a IA" mostram. Sem perfil → "Escolha sua IA". Sem IA (sem testar) → nenhum aviso: o algoritmo segue.
  */
-export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConector, chaves: readonly ChaveResumo[]): EstadoIa {
+export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConector, chaves: readonly ChaveResumo[], guias?: GuiasIa, now = Date.now()): EstadoIa {
   const temChave = chaves.some((k) => k.ativo);
   const temConector = conector === "ativo";
   const estado = temConector && temChave ? "ambos" : temConector ? "conector" : temChave ? "chave" : "nenhum";
@@ -244,8 +256,24 @@ export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConect
   else if (conector === "expirado" && usaConector) aviso = { id: "expirou", texto: "Sua conexão expirou: reconectar", href: "#perfil/ia", chave };
   else {
     // o 1º item ainda não resolvido; "sugerir alternativa" conta como resolvido quando a alternativa (conector) já está ativa
-    const p = cs.find((x) => (x.caminho === "sugerir_alternativa" ? conector !== "ativo" : !satisfeito(x, conector, chaves)));
-    if (p) aviso = { id: `falta:${p.guia}`, texto: textoPendencia(p), href: "#perfil/ia", chave };
+    const p = cs.find((x) => (x.caminho === "sugerir_alternativa" ? conector !== "ativo" : !resolvido(x, conector, chaves)));
+    if (p) {
+      // #217 configurou mas ainda não usou: pede o 1º uso. Configurou = "terminei" no guia (há menos de 7 dias) ou token/chave criado
+      // sem uso. A sugestão de alternativa vale como o conector do Claude (guia "alternativa"). 7 dias sem chamada: volta a pendência.
+      const alt = p.caminho === "sugerir_alternativa";
+      // o guia que a pessoa concluiu manda no nome: "Não apareceu a opção?" (ChatGPT) conclui o da alternativa (Claude)
+      const altFeita = (alt || !!p.beta) && p.guia !== "alternativa" && !!guias?.alternativa?.feitoEm && !guias?.[p.guia]?.feitoEm;
+      const guia = p.guia === "alternativa" || altFeita ? "alternativa" : p.guia;
+      const nome = guia === "alternativa" ? "Claude" : p.nomeIa;
+      const feitoEm = guias?.[guia]?.feitoEm;
+      const vencido = diasDesde(feitoEm, now, 7);
+      const cadastrada = p.caminho === "chave" && chaves.some((k) => k.ativo && k.provedor === p.provedorChave);
+      const configurou = cadastrada || (!vencido && (!!feitoEm || (p.caminho !== "chave" && conector === "pendente")));
+      const testar = configurou && !(p.caminho !== "chave" && conector === "expirado");
+      aviso = testar
+        ? { id: `testar:${guia}`, texto: `Você configurou o ${nome}. Faça o primeiro uso: peça "o que treino hoje?"`, href: "#perfil/ia", chave, ia: nome }
+        : { id: `falta:${p.guia}`, texto: textoPendencia(p), href: "#perfil/ia", chave };
+    }
   }
   return { estado, conector, pendencias, conectorNaoPrincipal, chavesNaoPrincipais, aviso };
 }

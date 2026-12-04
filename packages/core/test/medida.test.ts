@@ -45,15 +45,16 @@ test("série por tempo: 1–3600 s inteiros; reps OU segundos; respeita a medida
   assert.match(erroSerie("Barbell_Bench_Press_-_Medium_Grip", { reps: 101 })!, /reps fora/);
 });
 
-test("tempo: lê s ou mm:ss e formata mm:ss", () => {
+test('tempo: lê segundos (e m:ss colado) e formata "N s"', () => {
   assert.equal(lerSegundos("45"), 45);
   assert.equal(lerSegundos("1:30"), 90);
   assert.equal(lerSegundos("01:05"), 65);
   assert.equal(lerSegundos(" 60:00 "), 3600);
+  assert.equal(lerSegundos("90"), 90);
   for (const x of ["", "0", "0:00", "1:75", "abc", "60:01", "3601", "-5"]) assert.equal(lerSegundos(x), null, x);
-  assert.equal(fmtSegundos(45), "0:45");
-  assert.equal(fmtSegundos(90), "1:30");
-  assert.equal(fmtSegundos(3600), "60:00");
+  assert.equal(fmtSegundos(45), "45 s");
+  assert.equal(fmtSegundos(90), "90 s");
+  assert.equal(fmtSegundos(3600), "3600 s");
 });
 
 test("volume: série por tempo conta como série (semana e resumo), fora do kg × reps", () => {
@@ -67,13 +68,13 @@ test("volume: série por tempo conta como série (semana e resumo), fora do kg �
   assert.equal(r.volume, 480);
 });
 
-test("histórico por tempo: último, melhor e recorde de tempo; série mostra mm:ss ou reps", () => {
+test("histórico por tempo: último, melhor e recorde de tempo; série mostra N s ou reps", () => {
   const past = [[{ kg: 0, reps: 30 }], [{ kg: 0, reps: 0, segundos: 50 }, { kg: 0, reps: 0, segundos: 40 }], [{ kg: 0, reps: 0, segundos: 60 }]];
   assert.deepEqual(refsTempo(past), { ultimo: 50, melhor: 60, series: 2 });
   assert.equal(refsTempo([[{ kg: 20, reps: 10 }]]), null);
   assert.deepEqual(detectPrs(past, [{ kg: 0, reps: 0, segundos: 75 }]), [{ kind: "tempo", value: 75, prev: 60 }]);
   assert.deepEqual(detectPrs(past, [{ kg: 0, reps: 0, segundos: 55 }]), []);
-  assert.equal(fmtSerie({ kg: 0, reps: 0, segundos: 45 }), "0:45");
+  assert.equal(fmtSerie({ kg: 0, reps: 0, segundos: 45 }), "45 s");
   assert.equal(fmtSerie({ kg: 0, reps: 30 }), "30 reps");
   assert.equal(fmtSerie({ kg: 20, reps: 10 }), "20 kg × 10");
 });
@@ -96,14 +97,14 @@ test("tempo sugerido: isométrico começa no início da faixa (s); 'ambos' em 30
   assert.equal(tempoSugerido("Plank", [[{ kg: 0, reps: 12 }]]), 30);
 });
 
-test("recarregar a sessão: série por tempo do servidor volta como tempo (mm:ss)", () => {
+test("recarregar a sessão: série por tempo do servidor volta como tempo (segundos)", () => {
   const m = mergeSessionSets({}, [{ exerciseId: "Plank", setNo: 1, kg: null, reps: null, segundos: 45 }, { exerciseId: "Star_Jump", setNo: 1, kg: null, reps: 30, segundos: null }]);
-  assert.deepEqual(m.Plank, [{ kg: "", reps: "", done: true, modo: "tempo", seg: "0:45" }]);
+  assert.deepEqual(m.Plank, [{ kg: "", reps: "", done: true, modo: "tempo", seg: "45" }]);
   assert.deepEqual(m.Star_Jump, [{ kg: "", reps: 30, done: true }]);
 });
 
-test("recorde em texto: tempo em mm:ss, reps em reps, carga/e1RM em kg", () => {
-  assert.equal(fmtPrValor("tempo", 75), "1:15");
+test("recorde em texto: tempo em segundos, reps em reps, carga/e1RM em kg", () => {
+  assert.equal(fmtPrValor("tempo", 75), "75 s");
   assert.equal(fmtPrValor("reps", 12), "12 reps");
   assert.equal(fmtPrValor("carga", 62.5), "62,5 kg");
   assert.equal(fmtPrValor("e1rm", 80), "80 kg");

@@ -73,9 +73,9 @@ export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
 
 export interface ServerSet { exerciseId: string; setNo: number; kg: number | null; reps: number | null; segundos?: number | null }
 type EditableLog = { kg: string | number; reps: string | number; done: boolean; modo?: "reps" | "tempo"; seg?: string };
-/** #106 série por tempo volta como tempo (mm:ss), igual ao que o app grava. */
+/** #106 série por tempo volta como tempo (segundos), igual ao que o app grava. */
 const doServidor = (s: ServerSet, done: boolean): EditableLog => s.segundos
-  ? { kg: "", reps: "", done, modo: "tempo", seg: `${Math.floor(s.segundos / 60)}:${String(s.segundos % 60).padStart(2, "0")}` }
+  ? { kg: "", reps: "", done, modo: "tempo", seg: String(s.segundos) }
   : { kg: s.kg ?? "", reps: s.reps ?? "", done };
 /** Junta as séries gravadas no servidor ao estado local (recarregar/trocar de aparelho). O local ainda não concluído vence. */
 export function mergeSessionSets(local: Record<string, EditableLog[]>, server: ServerSet[]): Record<string, EditableLog[]> {

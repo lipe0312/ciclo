@@ -237,10 +237,10 @@ export const TOOLS_TREINO: Tool[] = [
   },
   {
     name: "ciclo_treino_registrar",
-    description: "Registra séries feitas de UM exercício (ID do ciclo_catalogo ou cus_ desta conta) num dia (padrão hoje; até 7 dias atrás): carga, reps (ou segundos se a medida do exercício for tempo/ambos, ex.: prancha) e RIR. Soma na sessão do dia (mesmo já terminada) ou abre uma se não houver, e marca presença. Para apagar/corrigir séries: ciclo_treino_corrigir. Exercício do catálogo fora do plano do dia vira troca forçada: a semana repõe a parte que saiu; cus_ conta volume no músculo dele e não vira troca. Escreve.",
+    description: "Registra séries feitas de UM exercício (ID do ciclo_catalogo ou cus_ desta conta) num dia (padrão hoje; até 7 dias atrás): carga, reps (ou segundos, de 1 a 3600, se a medida do exercício for tempo/ambos, ex.: prancha 90 = 90 s) e RIR. Soma na sessão do dia (mesmo já terminada) ou abre uma se não houver, e marca presença. Para apagar/corrigir séries: ciclo_treino_corrigir. Exercício do catálogo fora do plano do dia vira troca forçada: a semana repõe a parte que saiu; cus_ conta volume no músculo dele e não vira troca. Escreve.",
     inputSchema: obj({
       date: S.date, exercicioId: { type: "string", pattern: EX_RE },
-      series: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", additionalProperties: false, properties: { kg: { type: "number", minimum: 0, maximum: 600 }, reps: { type: "integer", minimum: 0, maximum: 100 }, segundos: { type: "integer", minimum: SEGUNDOS_MIN, maximum: SEGUNDOS_MAX }, rir: { type: "integer", minimum: 0, maximum: 6 } } } },
+      series: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", additionalProperties: false, properties: { kg: { type: "number", minimum: 0, maximum: 600 }, reps: { type: "integer", minimum: 0, maximum: 100 }, segundos: { type: "integer", minimum: SEGUNDOS_MIN, maximum: SEGUNDOS_MAX, description: "Duração da série em segundos (90 = 90 s), não em mm:ss" }, rir: { type: "integer", minimum: 0, maximum: 6 } } } },
     }, ["exercicioId", "series"]),
     run: treinoRegistrar,
   },
