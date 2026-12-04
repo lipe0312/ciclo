@@ -30,6 +30,9 @@ Padrão `medium`; `high` só em migration, auth, multiusuário, saúde ou base. 
 | `implementer-leve` | idem, em texto, CSS pontual, catálogo | low (luna) | idem |
 | `guarda-seguranca[-deep]` | o papel + `git diff` + `cartao-seguranca.md` | medium / high | achados `arquivo:linha`, `[bloqueante]` ou `[follow-up]` |
 | `ui-reviewer` | o papel + `cartao-tela.md` + screenshots | low | ≤ 15 linhas |
+| revisor cruzado (`scripts/revisao-cruzada.mjs`) | `cartao-seguranca.md` + `cartao-auditoria.md` inline + `git diff` | medium (high com `--risco`) | ≤ 12 linhas, `Veredito:`; `INDISPONIVEL` não barra |
+
+**Revisão dupla:** todo diff de frente é revisado por dois provedores na mesma rodada (o guarda do orquestrador e o cruzado do outro). Regra, triagem e o que fazer quando o outro provedor está fora: `.claude/skills/_shared/revisao-dupla.md`.
 
 Uma tarefa pequena lê ~6 KB (papel + brief + um cartão), contra ~26 KB antes (`CLAUDE.md` + `DESIGN.md` + `03-seguranca.md`). Se o cartão não bastar, o agente consulta **uma seção** (`rtk grep -n`) e, se o brief estiver incompleto, devolve `STATUS: BLOQUEIO` em vez de ler o repositório inteiro.
 
