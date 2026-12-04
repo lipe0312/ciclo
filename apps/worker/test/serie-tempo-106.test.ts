@@ -89,9 +89,9 @@ test("MCP: ciclo_treino_registrar aceita segundos; histórico e contexto informa
     return r.data.result.isError ? { erro: txt } : JSON.parse(txt);
   };
   const p = await tool("ciclo_treino_registrar", { exercicioId: "Plank", series: [{ segundos: 45 }, { segundos: 40 }] });
-  assert.equal(p.registrado, 2); assert.equal(p.medida, "tempo"); assert.deepEqual(p.series, ["1: 0:45", "2: 0:40"]);
+  assert.equal(p.registrado, 2); assert.equal(p.medida, "tempo"); assert.deepEqual(p.series, ["1: 45 s", "2: 40 s"]);
   const pj = await tool("ciclo_treino_registrar", { exercicioId: "Star_Jump", series: [{ segundos: 60 }, { reps: 30 }] });
-  assert.deepEqual(pj.series, ["1: 1:00", "2: 30 reps"]); assert.equal(pj.medida, "ambos");
+  assert.deepEqual(pj.series, ["1: 60 s", "2: 30 reps"]); assert.equal(pj.medida, "ambos");
   assert.match((await tool("ciclo_treino_registrar", { exercicioId: "Plank", series: [{ reps: 10 }] })).erro, /series\[0\]: .*tempo/);
   assert.match((await tool("ciclo_treino_registrar", { exercicioId: "Plank", series: [{ segundos: 4000 }] })).erro, /segundos/);
   assert.match((await tool("ciclo_treino_registrar", { exercicioId: SUPINO, series: [{ segundos: 30 }] })).erro, /repetições/);

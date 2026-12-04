@@ -712,7 +712,54 @@ async function navegacao(c) {
     await c.ev("sessionStorage.clear()"); await c.recarregar(); await naTela(c, "#semana", "Semana");
     await c.clicar("Voltar para Treino", ".top"); await naTela(c, "#treino", "Hoje");
   }, c);
+  await tempoEmSegundos(c);
   await salvarSuaIa(c);
+}
+
+// #250 Série por tempo só em segundos: registra "90" na timeline (prancha), vê "90 s" e corrige para 120 pela tela.
+async function tempoEmSegundos(c) {
+  const serieNoServidor = (id) => c.ev(`fetch('/api/sessions/${id}').then((r) => r.json()).then((j) => (j.sets ?? j.session?.sets ?? []).map((x) => x.segundos))`);
+  let sid;
+  await passo("tempo em segundos: sessão com prancha; o campo é numérico e tem sufixo s", async () => {
+    sid = await c.ev(`(async () => { const id = crypto.randomUUID(); const r = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, date: ${HOJE_JS}, startedAt: Date.now(), plan: { name: 'Prancha e2e', mode: 'normal', groups: [], prehab: [], why: [], dropped: [], missing: [], cap: 4, setsTotal: 2, estMinutes: 5, weekClosePct: 0, suggestCompensatory: false, perMuscle: { core: 1 }, items: [{ exerciseId: 'Plank', nm: 'Prancha', muscle: 'core', kind: 'isolado', sets: 2, reps: [30, 45], rest: 45, alts: [] }] } }) }); if (!r.ok) throw new Error('sessão ' + r.status); return id; })()`);
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), `sem botão: ${JSON.stringify(c.consola).slice(0, 400)} ${(await c.ev("location.hash + ' | ' + document.body.innerText")).replace(/\s+/g, " ").slice(0, 500)}`);
+    await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
+    ok(await c.esperar("!!document.querySelector('.tl-seg input[inputmode=numeric]')", 12000), "sem o campo de tempo na timeline");
+    igual(await c.ev("document.querySelector('.tl-seg .tl-suf')?.textContent"), "s", "sufixo");
+  }, c);
+  const ate = async (cond, msg, ms = 8000) => { // espera o servidor pela condição (sem sleep fixo)
+    const fim = Date.now() + ms; let v;
+    while (Date.now() < fim) { v = await serieNoServidor(sid); if (cond(v)) return v; await sleep(150); }
+    throw new Error(`${msg}: o servidor tem ${JSON.stringify(v)}`);
+  };
+  const semAudio = () => { for (let i = c.consola.length - 1; i >= 0; i--) if (/AudioContext/.test(c.consola[i].texto)) c.consola.splice(i, 1); }; // o clique do roteiro não é um gesto de verdade
+  await passo("o tempo sugerido vem como número puro e é aceito ao concluir sem editar", async () => {
+    const sug = await c.ev("document.querySelector('.tl-seg input').value");
+    ok(/^\d{1,4}$/.test(sug), `sugestão não é número puro: ${JSON.stringify(sug)}`);
+    await c.ev("document.querySelectorAll('.tl-set .ck')[0]?.click()");
+    ok(await c.esperar("document.querySelectorAll('.tl-set .ck')[0]?.getAttribute('aria-pressed') === 'true'"), "série 1 não concluiu com o tempo sugerido");
+    semAudio();
+    await ate((v) => v.includes(Number(sug)), "o servidor não tem o tempo sugerido");
+  }, c);
+  await passo("digita 90 na série 2 e conclui: o servidor guarda 90", async () => {
+    await c.ev("(() => { const i = document.querySelectorAll('.tl-seg input')[1]; i.focus(); i.value = '90'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); })()");
+    await c.ev("document.querySelectorAll('.tl-set .ck')[1]?.click()");
+    ok(await c.esperar("document.querySelectorAll('.tl-set .ck')[1]?.getAttribute('aria-pressed') === 'true'"), "série 2 não concluiu");
+    semAudio();
+    await ate((v) => v.includes(90), "o servidor não tem 90 s");
+  }, c);
+  await passo("corrige para 120 pela folha Corrigir e o servidor guarda 120", async () => {
+    await c.ev(`fetch('/api/sessions/' + ${JSON.stringify(sid)} + '/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback: { feel: 'bom' } }) })`);
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("[...document.querySelectorAll('button')].some((b) => /Corrigir séries/.test(b.textContent))", 12000), "sem o botão Corrigir séries");
+    await c.ev("[...document.querySelectorAll('button')].find((b) => /Corrigir séries/.test(b.textContent))?.click()");
+    ok(await c.esperar("!!document.querySelector('.corr-serie.tempo .tl-seg input')", 12000), "a folha Corrigir não abriu com a série por tempo");
+    ok(await c.ev("[...document.querySelectorAll('.corr-serie.tempo .tl-seg input')].some((i) => i.value === '90')"), "a folha não mostra 90");
+    await c.ev("(() => { const i = [...document.querySelectorAll('.corr-serie.tempo .tl-seg input')].find((x) => x.value === '90'); i.focus(); i.value = '120'; i.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await ate((v) => v.includes(120), "o servidor não tem 120 s");
+    ok(!(await c.texto()).includes("mm:ss"), "a tela pede mm:ss");
+  }, c);
 }
 
 async function salvarSuaIa(c) {

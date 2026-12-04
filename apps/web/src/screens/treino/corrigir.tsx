@@ -57,13 +57,13 @@ function Corrigir({ id }: { id: string }) {
     const novo = { ...x };
     if (campo === "kg") novo.kg = numero(v);
     else if (campo === "reps") { const r = parseInt(v, 10); if (!Number.isFinite(r) || r < 0 || r > 100) return toast("Repetições de 0 a 100"); novo.reps = r; }
-    else { const sg = C.lerSegundos(v); if (sg == null) return toast("Tempo em mm:ss, até 60:00"); novo.segundos = sg; }
+    else { const sg = C.lerSegundos(v); if (sg == null) return toast("Tempo em segundos, de 1 a 3600"); novo.segundos = sg; }
     if (novo.kg != null && (novo.kg < 0 || novo.kg > 600)) return toast("Carga de 0 a 600 kg");
     void rodar(async () => {
       let summary: unknown;
       if (SERVER) summary = (await api<{ summary?: unknown }>("POST", `/api/sessions/${encodeURIComponent(id)}/sets`, { corrigir: true, exerciseId: x.exerciseId, muscle: musculo(x.exerciseId), setNo: x.setNo, kg: novo.kg,
         ...(novo.segundos != null ? { segundos: novo.segundos } : { reps: novo.reps }) })).summary;
-      espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) { l.kg = novo.kg ?? ""; if (novo.segundos != null) l.seg = C.fmtSegundos(novo.segundos); else l.reps = novo.reps; } }, summary);
+      espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) { l.kg = novo.kg ?? ""; if (novo.segundos != null) l.seg = String(novo.segundos); else l.reps = novo.reps; } }, summary);
     }, "Série corrigida");
   };
   const apagar = (x: Serie) => rodar(async () => {
@@ -85,10 +85,10 @@ function Corrigir({ id }: { id: string }) {
       <div class="row between"><b class="small" style="min-width:0">{nome(ex)}</b>
         {tirar === ex ? <span class="row" style="gap:6px"><button type="button" class="btn sm" disabled={busy} onClick={() => setTirar(null)}>Voltar</button><button type="button" class="btn sm danger" disabled={busy} onClick={() => tirarEx(ex)}>Tirar</button></span>
           : <button type="button" class="btn sm" disabled={busy} onClick={() => setTirar(ex)}><Icon id="x" />Tirar do treino</button>}</div>
-      {sets.map((x) => <div class="corr-serie" key={x.setNo}>
+      {sets.map((x) => <div class={`corr-serie${x.segundos != null ? " tempo" : ""}`} key={x.setNo}>
         <span class="num small sub">{x.setNo}</span>
         {x.segundos != null
-          ? <input class="input num" inputMode="numeric" aria-label={`Tempo da série ${x.setNo} de ${nome(ex)}`} value={C.fmtSegundos(x.segundos)} disabled={busy} onChange={(e) => salvar(x, "seg", e.currentTarget.value)} />
+          ? <span class="tl-seg"><input class="input num" inputMode="numeric" aria-label={`Tempo da série ${x.setNo} de ${nome(ex)} em segundos`} value={x.segundos} disabled={busy} onChange={(e) => { const el = e.currentTarget, v = el.value; if (C.lerSegundos(v) == null) el.value = String(x.segundos); salvar(x, "seg", v); }} /><span class="tl-suf small sub" aria-hidden="true">s</span></span>
           : <><input class="input num" inputMode="decimal" aria-label={`Carga (kg) da série ${x.setNo} de ${nome(ex)}`} value={x.kg ?? ""} disabled={busy} onChange={(e) => salvar(x, "kg", e.currentTarget.value)} /><span class="small sub">kg ×</span>
             <input class="input num" inputMode="numeric" aria-label={`Repetições da série ${x.setNo} de ${nome(ex)}`} value={x.reps ?? ""} disabled={busy} onChange={(e) => salvar(x, "reps", e.currentTarget.value)} /></>}
         <button type="button" class="iconbtn" aria-label={`Apagar a série ${x.setNo} de ${nome(ex)}`} disabled={busy} onClick={() => apagar(x)}><Icon id="x" /></button>
