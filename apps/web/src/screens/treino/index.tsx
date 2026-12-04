@@ -13,10 +13,7 @@ import { fmt } from "../../lib/util.ts";
 import { OUTCOME_TXT, REASON_TXT, curIdx, running, startSession } from "./sessao.ts";
 import { BotaoMenu, abrirCorrigir, openEdit, openPares, openSwap } from "./folhas.tsx";
 import { Biblioteca, ExImgs } from "./biblioteca.tsx";
-import { Detalhe } from "./detalhe.tsx";
 import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";
-import { Historico } from "./historico.tsx";
-import { Cardio, cardioName } from "./cardio.tsx";
 import { abrirGerarOutro } from "./gerar.tsx";
 import { diaDe, garantirSemana } from "../semana/estado.ts";
 import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
@@ -28,6 +25,11 @@ export { MediaBox } from "./midia.tsx";
 
 // #159 Detalhe do treino (#treino/resumo): os gráficos baixam só ao abrir (ou no ócio, via app.tsx) para o JS inicial não crescer
 export const ResumoLento = telaLenta<{ route: Route }>(() => import("../treino-resumo/index.tsx"));
+// #245 Detalhe do exercício, Histórico e Cardio também baixam ao abrir (ou no ócio, via app.tsx) e saem do JS inicial
+const Detalhe = telaLenta<{ id: string }>(() => import("./detalhe.tsx").then((m) => ({ default: m.Detalhe })));
+const Historico = telaLenta<object>(() => import("./historico.tsx").then((m) => ({ default: m.Historico })));
+const Cardio = telaLenta<object>(() => import("./cardio.tsx").then((m) => ({ default: m.Cardio })));
+export const TreinoLentas = [ResumoLento, Detalhe, Historico, Cardio];
 
 // #122 o modo treino (timeline) baixa à parte, já no boot e em segundo plano: fica no cache para abrir sem sinal na academia
 type TL = typeof import("./timeline.tsx");
@@ -88,7 +90,7 @@ function CardioHoje() {
   if (!c) return null;
   const m = C.MODALIDADES.find((x) => x.id === c.type);
   return <Card><p class="kicker">Cardio previsto hoje</p>
-    <div class="cd-plan" style="margin-top:8px">{m && <Icon id={m.icon} />}<div><b>{cardioName(c.type)} · {c.minutes} min · {C.INTENSITIES[c.intensity].nm.toLowerCase()}</b><p class="tiny sub">{c.why}</p></div></div>
+    <div class="cd-plan" style="margin-top:8px">{m && <Icon id={m.icon} />}<div><b>{C.CARDIO_BY_ID[c.type]?.nm ?? c.type} · {c.minutes} min · {C.INTENSITIES[c.intensity].nm.toLowerCase()}</b><p class="tiny sub">{c.why}</p></div></div>
     <a class="btn full" style="margin-top:10px" href="#treino/cardio"><Icon id="plus" />Registrar cardio</a></Card>;
 }
 
