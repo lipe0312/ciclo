@@ -171,11 +171,14 @@ test("isolamento com 51 contas: só o dono vê pessoas e fases; a resposta tem s
     assert.deepEqual(Object.keys(pp).sort(), ["createdAt", "eu", "id", "lastSeenAt", "nome", "role"]);
     assert.equal(typeof pp.id, "string"); assert.equal(typeof pp.nome, "string"); assert.equal(typeof pp.eu, "boolean");
     assert.ok(["owner", "user"].includes(pp.role), `papel ${pp.role}`);
-    for (const k of ["createdAt", "lastSeenAt"]) assert.ok(pp[k] === null || typeof pp[k] === "number" || typeof pp[k] === "string", k);
+    assert.equal(typeof pp.createdAt, "number"); assert.ok(pp.lastSeenAt === null || typeof pp.lastSeenAt === "number", "lastSeenAt: número ou null");
     for (const v of Object.values(pp)) {
       assert.ok(!emails.includes(v as string), "nenhum e-mail de conta");
-      assert.ok(v !== 77.7 && v !== 199 && v !== "1990-01-02", "nenhum dado de saúde (peso, altura, nascimento)");
+      assert.ok(!["77.7", "199", "1990-01-02"].includes(String(v)), "nenhum dado de saúde (peso, altura, nascimento), nem como texto");
     }
   }
+  // corpo inteiro (vagas, fase, convites, valores aninhados): só o não ambíguo; "199" nu fica de fora porque IDs legítimos o contêm
+  assert.ok(!/77\.7|1990-01-02|@exemplo/.test(p.text), "nenhum peso, nascimento nem e-mail de conta em lugar nenhum da resposta");
+  for (const e of emails) assert.ok(!p.text.includes(e), `e-mail ${e} fora da resposta`);
   assert.equal(p.data.vagas.texto, "50 de 50 vagas");
 });
