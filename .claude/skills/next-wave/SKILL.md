@@ -28,7 +28,7 @@ Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex
 
 ## Cada frente que volta (sem esperar as outras)
 1. Pasta principal ainda igual a `SUJO_INICIAL`? Se não → ⛔ (um agente escreveu fora).
-2. Commits, gate, **revisão dupla** (guarda + `ui-reviewer` se há tela + `node scripts/revisao-cruzada.mjs --wt <wt> --issue N` em background, regra em `.claude/skills/_shared/revisao-dupla.md`) e PR como na `next-task-full` (passos 5 e 6), sempre com `git -C <wt>` / `cd <wt> &&`. Cruzada `INDISPONIVEL` não segura a frente.
+2. Commits, gate, **revisão dupla** (guarda + `ui-reviewer` se há tela + `node scripts/revisao-cruzada.mjs --wt <wt> --issue N [--risco]` em background (`--risco` na mesma regra do guarda `-deep`), regra em `.claude/skills/_shared/revisao-dupla.md`) e PR como na `next-task-full` (passos 5 e 6), sempre com `git -C <wt>` / `cd <wt> &&`. Cruzada `INDISPONIVEL` não segura a frente.
 3. Uma linha: `✅ #24 · PR #40 · gate verde`.
 
 ## Portão e merge
