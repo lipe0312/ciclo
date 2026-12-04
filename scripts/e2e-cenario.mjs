@@ -1005,6 +1005,7 @@ async function chat(c) {
 
 // ---------- #254 Diário: checkout com histórico sugere a água; digitar "2,5" e salvar grava 2500 ml ----------
 async function diario(c) {
+  let hoje = ""; // a data da tela, guardada uma vez: virar a meia-noite no meio do roteiro não muda o dia verificado
   const dia = (n) => c.ev(`(() => { const d = new Date(${HOJE_JS.replace("new Intl", "new Intl")}.replace(/-/g, '/') + ' 12:00'); d.setDate(d.getDate() + (${n})); return d.toLocaleDateString('en-CA'); })()`);
   await passo("histórico de 3 dias com 2 L de água; pula os Primeiros passos", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
@@ -1018,8 +1019,8 @@ async function diario(c) {
     ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), "sem o stepper de água");
     ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2 L')", 5000), `sugestão: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
     ok((await c.ev("document.querySelector('#checkout')?.innerText")).includes("média da semana"), "sem o rótulo 'média da semana'");
-    const hoje0 = await c.ev(HOJE_JS);
-    igual(await c.ev(`fetch('/api/diario?from=${hoje0}&to=${hoje0}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje0}')?.waterMl ?? null)`), null, "a sugestão não pode gravar água no servidor");
+    hoje = await c.ev(HOJE_JS);
+    igual(await c.ev(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl ?? null)`), null, "a sugestão não pode gravar água no servidor");
   }, c);
   await passo("digitar 2,5 + Enter e Salvar checkout grava 2500 ml", async () => {
     await c.ev("document.querySelector('#checkout .stepper-val').click()");
@@ -1028,7 +1029,6 @@ async function diario(c) {
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
     await c.clicar("Salvar checkout");
-    const hoje = await c.ev(HOJE_JS);
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
   }, c);
 }

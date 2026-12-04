@@ -76,4 +76,6 @@ test("ci.yml: o dist é construído uma vez antes dos roteiros e o teto do job c
   assert.match(e2e, /timeout-minutes: 15\n/);
   assert.ok(e2e.indexOf("run: npm run build") < e2e.indexOf("npm run e2e:primeiro-acesso"), "build antes dos roteiros");
   assert.equal((e2e.match(/timeout-minutes: 6/g) ?? []).length, 7);
+  const roteiros = [...e2e.matchAll(/run: npm run (e2e:[\w-]+)/g)].map((m) => m[1]);
+  assert.deepEqual(roteiros, ["e2e:primeiro-acesso", "e2e:pular", "e2e:treino-atual", "e2e:navegacao", "e2e:chat", "e2e:mcp", "e2e:diario"]);
 });
