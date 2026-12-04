@@ -31,7 +31,7 @@ export const modosAceitos = (exerciseId: string): ModoSerie[] => {
 
 export const segundosValidos = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= SEGUNDOS_MIN && v <= SEGUNDOS_MAX;
 
-/** "45" (s), "1:30" ou "01:30" (mm:ss) → segundos; fora de 1–3600 ou ilegível: null. */
+/** "45" (s) → segundos; "1:30" colado por engano também converte, mas a tela nunca pede nem mostra isso; fora de 1–3600 ou ilegível: null. */
 export function lerSegundos(txt: string | number): number | null {
   const s = String(txt).trim();
   let v: number;
@@ -39,8 +39,8 @@ export function lerSegundos(txt: string | number): number | null {
   else { const m = /^(\d{1,2}):([0-5]\d)$/.exec(s); if (!m) return null; v = Number(m[1]) * 60 + Number(m[2]); }
   return segundosValidos(v) ? v : null;
 }
-/** 45 → "0:45"; 90 → "1:30"; 3600 → "60:00". */
-export const fmtSegundos = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+/** 45 → "45 s"; 90 → "90 s". Só segundos, nunca mm:ss. */
+export const fmtSegundos = (s: number) => `${Math.round(s)} s`;
 
 export interface SerieEntrada { reps?: number | null; segundos?: number | null }
 /** Confere a série contra a medida do exercício. null = válida; senão, a mensagem (pt-BR). */
@@ -77,13 +77,13 @@ export function tempoSugerido(exerciseId: string, past: SetLog[][] = []): number
   return medidaDe(exerciseId) === "tempo" ? EXERCISE_BY_ID[exerciseId].r[0] : 30;
 }
 
-/** Texto da série para histórico e prévia: "0:45" no tempo; "20 kg × 10" ou "12 reps" nas reps. */
+/** Texto da série para histórico e prévia: "45 s" no tempo; "20 kg × 10" ou "12 reps" nas reps. */
 export function fmtSerie(s: SetLog): string {
   if (ehSerieTempo(s)) return `${fmtSegundos(s.segundos!)}${s.kg > 0 ? ` · ${s.kg} kg` : ""}`;
   return s.kg > 0 ? `${s.kg} kg × ${s.reps}` : `${s.reps} reps`;
 }
 
-/** Valor de recorde em texto (resumo e histórico): tempo em mm:ss, reps em "N reps", carga/e1RM em kg (vírgula decimal). */
+/** Valor de recorde em texto (resumo e histórico): tempo em segundos, reps em "N reps", carga/e1RM em kg (vírgula decimal). */
 export function fmtPrValor(kind: string, v: number): string {
   if (kind === "tempo") return fmtSegundos(v);
   const n = (Math.round(v * 10) / 10).toString().replace(".", ",");
