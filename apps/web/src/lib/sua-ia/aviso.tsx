@@ -6,7 +6,7 @@ import { dispensaAviso, dispensarAviso, useEstadoIa } from "./estado.ts";
 import "./aviso.css";
 
 export function AvisoIa() {
-  const e = useEstadoIa();
+  const e = useEstadoIa(true);
   const a = e?.estado.aviso ?? null;
   if (!C.mostrarAvisoIa(a, dispensaAviso(), Date.now()) || !a) return null;
   return <div class="note aviso-ia" role="status">

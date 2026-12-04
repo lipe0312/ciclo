@@ -50,7 +50,7 @@ async function guardar(texto: string, pedidoId: string | null) {
   } catch { toast("Sem conexão: esta mensagem não entrou no histórico"); }
 }
 
-export interface Envio { modo: CH.ModoChat; caminho: CH.CaminhoChat; ia: C.PerfilIa | null | undefined }
+export interface Envio { modo: CH.ModoChat; caminho: CH.CaminhoChat; ia: C.PerfilIa | null | undefined; /** #217 o aviso do estadoIA (ex.: "faça o primeiro uso") */ aviso?: C.AvisoIa | null }
 /** Envia o que está no composer pelo caminho do estado de IA. Sem IA: "pensando…" e a mensagem fixa; o texto fica no composer. */
 export async function enviar(e: Envio): Promise<void> {
   const v = CH.validarMensagem(S.ui.inboxDraft ?? "");

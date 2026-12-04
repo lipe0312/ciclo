@@ -21,13 +21,13 @@ import "./chat.css";
 
 /** O estado de IA da conta (ou o simulado no demo). null enquanto carrega. */
 function useEnvio(): Envio | null {
-  const real = useEstadoIa();
+  const real = useEstadoIa(true);
   const d = iaDoDemo();
   const ia = d ? d.ia : S.profile.ia;
   const conta = d ?? (real ? real.conta : null);
   if (!conta) return null;
   const estado = C.estadoIA(ia, conta.conector, conta.chaves, S.profile.iaGuia);
-  return { modo: estado.estado, caminho: CH.caminhoChat(ia, estado, conta.chaves, chat.chaveEscolhida), ia };
+  return { modo: estado.estado, caminho: CH.caminhoChat(ia, estado, conta.chaves, chat.chaveEscolhida), ia, aviso: estado.aviso };
 }
 
 function Balao({ m, e }: { m: MsgChat; e: Envio }) {
@@ -128,8 +128,10 @@ export default function Chat({ route }: { route: Route }) {
     <div class="ch-thread" aria-live="polite">
       {!chat.msgs.length && <div class="ch-vazio">
         <h2>Como posso ajudar?</h2>
-        <p class="small sub">{SAUDACAO[e.modo]}</p>
-        {e.modo === "nenhum" && (() => { const s = CH.mensagemSemIa(e.ia); return <a class="btn sm pri ch-config" href={s.href}><Icon id="key" />{s.botao}</a>; })()}
+        {!(e.modo === "nenhum" && e.aviso?.id.startsWith("testar:")) && <p class="small sub">{SAUDACAO[e.modo]}</p>}
+        {e.modo === "nenhum" && (e.aviso?.id.startsWith("testar:")
+          ? <p class="small">{e.aviso.texto} <a class="link44" href={e.aviso.href}>Ver o passo a passo</a></p>
+          : (() => { const s = CH.mensagemSemIa(e.ia); return <a class="btn sm pri ch-config" href={s.href}><Icon id="key" />{s.botao}</a>; })())}
         <div class="chips ch-sugestoes">{CH.SUGESTOES_CHAT.map((t) => <button key={t} type="button" class="chip" onClick={() => { S.ui.inboxDraft = t; commit(); setFoco((n) => n + 1); }}>{t}</button>)}</div>
       </div>}
       {chat.msgs.map((m) => <Balao key={m.id} m={m} e={e} />)}
