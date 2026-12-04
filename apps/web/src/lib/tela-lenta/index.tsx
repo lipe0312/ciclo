@@ -14,7 +14,10 @@ export function telaLenta<P extends object>(load: () => Mod<P>): TelaLenta<P> {
   const Lenta = ((props: P) => {
     const [falhou, setFalhou] = useState(false);
     const [, setOk] = useState(0);
-    useEffect(() => { if (!Comp && !falhou) preload().then(() => setOk(1), () => setFalhou(true)); }, [falhou]);
+    // #245 `semComp` = este render saiu sem a tela. Se o módulo terminar de baixar entre o render e o efeito, o efeito ainda precisa
+    // pedir o re-render (preload() já resolvido responde na hora); senão a tela ficava no Esqueleto até outro render qualquer.
+    const semComp = !Comp;
+    useEffect(() => { if (semComp && !falhou) preload().then(() => setOk((n) => n + 1), () => setFalhou(true)); }, [falhou, semComp]);
     if (Comp) return <Comp {...props} />;
     if (falhou) return <Estado tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setFalhou(false) }}>
       {navigator.onLine ? "Não deu para abrir esta tela." : "Esta tela ainda não foi guardada no aparelho. Abra de novo com sinal."}</Estado>;
