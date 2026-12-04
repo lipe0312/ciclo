@@ -36,16 +36,16 @@ Esta sessão orquestra: pergunta, faz git, chama subagentes. **Não lê código,
 5. **Quando voltar `STATUS: PRONTO`:**
    - commits (`git -C <wt> add <arquivos>`; siga o lembrete de atribuição do sistema);
    - `cd <wt> && npm run check > /tmp/ciclo-N-check.log 2>&1` antes de **cada** commit (no chat só `tail -15`);
-   - em paralelo, `guarda-seguranca` sempre (variante de risco se há migration, auth ou saúde) e `ui-reviewer` se a issue toca tela. **Uma rodada**: peça a lista inteira de uma vez.
+   - em paralelo, **revisão dupla** (`.claude/skills/_shared/revisao-dupla.md`): `guarda-seguranca` sempre (variante de risco se há migration, auth ou saúde), `ui-reviewer` se a issue toca tela **e** o revisor cruzado do outro provedor, `node scripts/revisao-cruzada.mjs --wt <wt> --issue N [--risco]` em background (obrigatório quando o implementer foi sonnet/haiku ou Codex medium/low). `INDISPONIVEL` não barra: siga e anote no PR. **Uma rodada**: peça a lista inteira de uma vez e faça a triagem dos dois juntos.
 
    Bloqueante → `SendMessage impl-N` (Codex: `send_input`), no mesmo agente. Achado `[follow-up]`, polimento e o que está fora dos critérios → `gh issue create` (rótulo da zona), **não** entra neste PR. Dois ciclos sem verde → ⛔ pergunte.
 6. **PR:**
    - os e2e rodam na CI do PR: **não** rode `npm run gate` local, só o roteiro da área (`npm run e2e:<nome>`) se a issue mexe em tela ou fluxo, ou o gate se a própria issue exigir;
    - `git -C <wt> push -u origin <branch>`;
-   - corpo com: **O dono passa a ver** · **Como conferir** (rota ou comando local) · critérios × feito · escolhas sem perguntar · riscos (segredo, dados de saúde, auth, migration) · `Closes #N`;
+   - corpo com: **O dono passa a ver** · **Como conferir** (rota ou comando local) · critérios × feito · escolhas sem perguntar · **Revisão** (mesmo provedor + cruzada, ou `cruzada indisponível (<motivo>)`) · riscos (segredo, dados de saúde, auth, migration) · `Closes #N`;
    - `gh pr create`;
    - `gh pr checks <pr> --watch` em background.
-7. **Portão:** bloco ≤ 9 linhas (a última é `Custo: <ciclos de revisão> · <reruns de gate> · <agentes papel:esforço>`) + AskUserQuestion: `Aprovado merge` · `Como confiro?` · `Fechar sem merge` (ajustes pelo "Other").
+7. **Portão:** bloco ≤ 9 linhas (a última é `Custo: <ciclos de revisão> · <reruns de gate> · <agentes papel:esforço> · cruzada:<provedor>:<esforço>|indisponível`) + AskUserQuestion: `Aprovado merge` · `Como confiro?` · `Fechar sem merge` (ajustes pelo "Other").
 8. **Merge e limpeza:**
    ```bash
    gh pr merge <pr> --squash

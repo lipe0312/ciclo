@@ -15,6 +15,7 @@ Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex
 
 ## Disparo
 - `SUJO_INICIAL` = `git status --porcelain` da pasta principal (nunca apague o que já estava lá).
+- `node scripts/revisao-cruzada.mjs --check` uma vez: diz se o revisor do outro provedor responde nesta onda (só conferência, sem chamar o modelo).
 - Para cada frente: rótulo `in-progress`, `git worktree add .claude/worktrees/feat-N -b <tipo>/N-<slug> origin/main`, `npm ci` + `npm run setup` dentro dele.
 - O brief de cada frente acrescenta:
   ```text
@@ -23,11 +24,11 @@ Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex
   ```
 - Claude: chame todos os `Agent` (implementer, `name: impl-N`) **numa única mensagem**, em background, com `model` e `effort` de cada frente conforme `.claude/skills/_shared/modelo-e-esforco.md` (teto opus-high; frente mista vira agentes em sequência por nível).
 - Codex: um `spawn_agent` por frente **na mesma resposta**, com o agente do nível (`implementer`, `implementer-deep` ou `implementer-leve`; o esforço está no arquivo do agente), e `wait_agent` nos que faltam. Cada frente que volta é tratada na hora; os revisores (`guarda-seguranca[-deep]`, `ui-reviewer`) só abrem depois do implementer da própria frente.
-- No chat: uma linha por frente (`▶ #24 semana · opus high · feat-24 · migration`).
+- No chat: uma linha por frente (`▶ #24 semana · opus high · feat-24 · migration · revisão: guarda-deep + codex high`).
 
 ## Cada frente que volta (sem esperar as outras)
 1. Pasta principal ainda igual a `SUJO_INICIAL`? Se não → ⛔ (um agente escreveu fora).
-2. Commits, gate, revisores e PR como na `next-task-full` (passos 5 e 6), sempre com `git -C <wt>` / `cd <wt> &&`.
+2. Commits, gate, **revisão dupla** (guarda + `ui-reviewer` se há tela + `node scripts/revisao-cruzada.mjs --wt <wt> --issue N [--risco]` em background (`--risco` na mesma regra do guarda `-deep`), regra em `.claude/skills/_shared/revisao-dupla.md`) e PR como na `next-task-full` (passos 5 e 6), sempre com `git -C <wt>` / `cd <wt> &&`. Cruzada `INDISPONIVEL` não segura a frente.
 3. Uma linha: `✅ #24 · PR #40 · gate verde`.
 
 ## Portão e merge
