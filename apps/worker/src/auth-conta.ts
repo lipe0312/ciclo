@@ -332,7 +332,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
   } catch (e) {
     if (e instanceof EsperaAlvo) return json({ error: e.message, code: e.code }, 429, { "Retry-After": String(e.espera) });
     if (e instanceof HttpError) return json(e.code ? { error: e.message, code: e.code } : { error: e.message }, e.status);
-    console.error("auth", path, e instanceof Error ? e.message : "erro");
+    console.error("auth", path, e instanceof Error ? e.name : "erro");
     return json({ error: "erro interno" }, 500);
   }
 }

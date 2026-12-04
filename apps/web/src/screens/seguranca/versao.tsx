@@ -40,7 +40,7 @@ export function useSaude(): { estado: EstadoSaude; recarregar: () => void } {
 export function VersaoLinha({ estado, recarregar }: { estado: EstadoSaude; recarregar: () => void }) {
   if (estado.tipo === "carregando") return <p class="small sub" aria-busy="true">Lendo a versão no ar…</p>;
   if (estado.tipo === "demo") return <p class="small">Versão no ar: demonstração, sem servidor neste modo.</p>;
-  if (estado.tipo === "erro") return <p class="small">Não deu para ler a versão no ar. <button type="button" class="btn ghost" onClick={recarregar}>Tentar de novo</button></p>;
+  if (estado.tipo === "erro") return <p class="small">Não deu para ler a versão no ar agora. Os dados do aparelho continuam valendo. <button type="button" class="link44" onClick={recarregar}>Tentar de novo</button></p>;
   const { versao } = estado;
   return <p class="small">Versão no ar: {versao.url
     ? <a class="link44 mono" href={versao.url} target="_blank" rel="noopener noreferrer" aria-label={`Versão no ar ${versao.curto}, abrir o commit no GitHub`}>{versao.curto}</a>

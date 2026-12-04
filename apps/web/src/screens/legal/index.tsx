@@ -60,7 +60,7 @@ export default function Legal({ route }: { route: Route }) {
     <h1>{doc === "termos" ? "Termos de uso" : "Privacidade"}</h1>
     {doc === "termos" ? <Termos /> : <Privacidade controlador={legal?.controlador} />}
     <nav class="legal-nav" aria-label="Documentos">
-      <a class="btn ghost" href={doc === "termos" ? "#privacidade" : "#termos"}>{doc === "termos" ? "Ler a privacidade" : "Ler os termos"}</a>
+      <a class="link44" href={doc === "termos" ? "#privacidade" : "#termos"}>{doc === "termos" ? "Ler a privacidade" : "Ler os termos"}</a>
       <button type="button" class="btn" onClick={voltar}><Icon id="back" />Voltar</button>
     </nav>
   </div>;

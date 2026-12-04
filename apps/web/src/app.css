@@ -445,7 +445,10 @@ a.sec{color:inherit;text-decoration:none}
 .musmap .hit rect{fill:transparent;stroke:none;cursor:pointer}
 .link44{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .sobre-card{display:grid;gap:8px}
-.sobre-card p{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
+.sobre-card p{margin:0}
+/* #211 link solto no texto: sem vão nem recuo; o alvo de 44 px vem do ::after */
+.sobre-card .link44{display:inline;min-height:0;padding:0;position:relative}
+.sobre-card .link44::after{content:"";position:absolute;inset:-12px -2px}
 .note-checkup{margin-bottom:14px}
 .note-checkup-a{gap:8px;margin-top:12px}
 /* #63 chips/opções desmarcados pulsam de leve nas primeiras visitas, até o 1º toque. O @media global de reduced-motion também desliga. */
