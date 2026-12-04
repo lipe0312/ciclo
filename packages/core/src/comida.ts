@@ -68,12 +68,38 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 const diffDays = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 
 // ---------- médias, aderência e distribuição ----------
-export interface FoodEntry { id?: string; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; date: string; meal?: Meal | null; kcal: number | null; prot: number | null; text?: string }
+export interface FoodEntry {
+  id?: string; bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; date: string; meal?: Meal | null; kcal: number | null; prot: number | null; text?: string;
+  /** #247 "estimativa" = linha que o app pôs para tapar a refeição ("Não lembro", recap); "substituida" = estimativa que o registro real trocou */
+  confidence?: string | null; /** editado à mão pela pessoa (nunca sai da conta) */ manual?: boolean;
+}
 export interface DayTotals { date: string; kcal: number; prot: number; logged: boolean }
+
+// ---------- #247 estimativa × registro real ----------
+/** Confiança gravada na linha da estimativa do app e na que o registro real trocou (fica no banco, reversível). */
+export const CONF_ESTIMATIVA = "estimativa", CONF_SUBSTITUIDA = "substituida";
+export type LinhaComida = Pick<FoodEntry, "date" | "meal" | "confidence" | "manual" | "bebida">;
+/** Linha que o app pôs só para tapar a refeição sem registro. Editada à mão pela pessoa deixa de ser estimativa. */
+export const ehEstimativa = (e: LinhaComida) => e.confidence === CONF_ESTIMATIVA && !e.manual && !e.bebida;
+/** Registro de verdade de uma refeição: nem estimativa, nem substituída, nem bebida. */
+export const ehRegistroReal = (e: LinhaComida) => !e.bebida && e.confidence !== CONF_SUBSTITUIDA && !ehEstimativa(e);
+const chaveRefeicao = (e: LinhaComida) => `${e.date}|${e.meal}`;
+/**
+ * O que entra no total do dia: num dia + refeição com ao menos um registro real, as estimativas dessa refeição não contam;
+ * estimativa sozinha conta; substituída nunca conta. Usada por todo total do dia (Comida, Diário, Hoje, Evolução, MCP).
+ */
+export function registrosQueContam<T extends LinhaComida>(rows: readonly T[]): T[] {
+  const comReal = new Set(rows.filter((e) => e.meal && ehRegistroReal(e)).map(chaveRefeicao));
+  return rows.filter((e) => e.confidence !== CONF_SUBSTITUIDA && !(ehEstimativa(e) && e.meal && comReal.has(chaveRefeicao(e))));
+}
+/** kcal das estimativas da refeição do dia que um registro real vai trocar (prévia: "substitui a estimativa de X kcal"). */
+export function kcalEstimativasDaRefeicao(rows: readonly (LinhaComida & { kcal: number | null })[], date: string, meal: Meal): number {
+  return Math.round(rows.filter((e) => e.date === date && e.meal === meal && ehEstimativa(e)).reduce((s, e) => s + (e.kcal ?? 0), 0));
+}
 
 export function dayTotals(entries: readonly FoodEntry[], date: string): DayTotals {
   let kcal = 0, prot = 0, logged = false;
-  for (const e of entries) if (e.date === date) { logged = true; kcal += e.kcal ?? 0; prot += e.prot ?? 0; }
+  for (const e of registrosQueContam(entries.filter((x) => x.date === date))) { logged = true; kcal += e.kcal ?? 0; prot += e.prot ?? 0; }
   return { date, kcal: Math.round(kcal), prot: Math.round(prot), logged };
 }
 
@@ -107,7 +133,7 @@ export function foodAverages(entries: readonly FoodEntry[], end: string, targets
   const avgKcal = avg((d) => d.kcal), avgProt = avg((d) => d.prot);
   const inWin = new Set(dates);
   const kcalBy = new Map<Meal | "sem", number>();
-  for (const e of entries) if (inWin.has(e.date)) kcalBy.set(e.meal ?? "sem", (kcalBy.get(e.meal ?? "sem") ?? 0) + (e.kcal ?? 0));
+  for (const e of registrosQueContam(entries)) if (inWin.has(e.date)) kcalBy.set(e.meal ?? "sem", (kcalBy.get(e.meal ?? "sem") ?? 0) + (e.kcal ?? 0));
   const total = [...kcalBy.values()].reduce((s, v) => s + v, 0);
   const byMeal = ([...MEALS, "sem"] as const).filter((m) => kcalBy.has(m))
     .map((m) => ({ meal: m, kcal: Math.round(kcalBy.get(m)!), share: total ? Math.round((kcalBy.get(m)! / total) * 100) : 0 }));

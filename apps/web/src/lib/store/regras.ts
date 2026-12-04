@@ -104,7 +104,9 @@ export const DIET = { templates: [] as Template[], history: [] as DietHist[], we
 export const NAOCOMI = { list: [] as { date: string; meal: C.Meal }[] };
 
 export const foodRows = (): FoodRow[] => S.food as FoodRow[];
-export const foodTotals = (d: string) => foodRows().filter((f) => f.date === d).reduce((a, f) => ({ kcal: a.kcal + (f.kcal ?? 0), prot: a.prot + (f.prot ?? 0) }), { kcal: 0, prot: 0 });
+/** #247 o dia como conta: estimativa do app trocada pelo registro real da mesma refeição fica fora (regra do core). */
+export const foodDoDia = (d: string): FoodRow[] => C.registrosQueContam(foodRows().filter((f) => f.date === d));
+export const foodTotals = (d: string) => foodDoDia(d).reduce((a, f) => ({ kcal: a.kcal + (f.kcal ?? 0), prot: a.prot + (f.prot ?? 0) }), { kcal: 0, prot: 0 });
 export const entries = (): C.FoodEntry[] => foodRows();
 
 const alcool = new Map<string, C.AlcoolDia>();

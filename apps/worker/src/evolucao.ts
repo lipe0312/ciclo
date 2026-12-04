@@ -2,6 +2,7 @@
 // no D1). Todo SQL com bind e filtrado por user_id; só números e datas saem daqui (nenhum texto livre). A janela, as médias,
 // a comparação e as conquistas ficam no core (`@ciclo/core/evolucao`), que o app roda sobre uma ou mais consultas.
 // "Tudo" = o app pede de 12 em 12 meses até o 1º registro (`primeiro`), nunca uma consulta maior que o teto.
+import { CONTA_SQL } from "./comida-estimativa.ts";
 import { MAX_MESES, fimDoMes, mesesEntre } from "@ciclo/core/evolucao";
 import type { EvolucaoRaw, PontoEvo } from "@ciclo/core/evolucao";
 import type { Meal } from "@ciclo/core";
@@ -37,7 +38,7 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
       q("SELECT date, weight_kg AS kg, sleep_h AS horas FROM checkin WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 400", de, ate),
       q("SELECT date, water_ml AS ml FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
       q("SELECT date, arm_cm AS braco, waist_cm AS cintura, shoulder_cm AS ombro FROM measurement WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 400", de, ate),
-      q("SELECT date, meal, SUM(kcal) AS kcal, SUM(protein) AS prot FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date, meal LIMIT 3000", comidaDe, ate),
+      q(`SELECT date, meal, SUM(kcal) AS kcal, SUM(protein) AS prot FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date, meal LIMIT 3000`, comidaDe, ate),
       consultaAlcool(env, uid, de, ate),
       q("SELECT date, meal FROM food_nao_comi WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 2000", comidaDe, ate),
       q(`SELECT l.exercise_id AS exerciseId, ${E1RM} AS e1rm ${SESSAO} WHERE l.user_id = ?1 AND s.date < ?2 AND l.kg > 0 AND l.reps > 0 GROUP BY l.exercise_id LIMIT 500`, de),

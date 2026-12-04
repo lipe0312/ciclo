@@ -1,5 +1,6 @@
 // Diário (#27): checkout da noite, resumo dos dias sem abrir, lembrete e exames. SQL só com bind e SEMPRE por user_id.
 // Regras no core (@ciclo/core: diario.ts); aqui só formato (http.ts) e banco. Dado de saúde nunca vai para log.
+import { CONTA_SQL } from "./comida-estimativa.ts";
 import {
   BEBIDAS, CARDIO_BY_ID, EXAM_MAX_TEXT, MEALS, MOTIVO_FALTA_MAX, RECAP_MES_DIAS, kcalBebida, checkExamSummary, checkoutCardioEntry, estimateFood, estimativaRefeicao,
   examExpiresAt, faltasComMotivo, healthMaintenance, healthText, healthWeek, mergeRecap, limparMotivoFalta, mondayOf, motivoAoSalvar, recapDias, reviewWindow, totalDoses, weekDates,
@@ -179,7 +180,7 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
     }
   }
   if (refs.length) {
-    const { results: hist } = await env.DB.prepare("SELECT meal, kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND meal IS NOT NULL AND kcal IS NOT NULL")
+    const { results: hist } = await env.DB.prepare(`SELECT meal, kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND meal IS NOT NULL AND kcal IS NOT NULL AND ${CONTA_SQL}`)
       .bind(uid, addDays(to, -28), to).all<{ meal: Meal; kcal: number }>();
     const seenRef = new Set<string>();
     refs.forEach((x, i) => {

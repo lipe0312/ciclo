@@ -1,6 +1,7 @@
 // #115 Médias de comida com refeições não registradas: as regras da pessoa (Comida > Configurações de métricas) e as marcas
 // de "não comi". A conta é do core (diaComMedias/foodAverages); aqui só leitura e gravação. Todo SQL com bind e filtrado
 // por user_id; entrada validada (core lerRegrasMedias + http.ts). Nada de dado da pessoa em log.
+import { CONTA_SQL } from "./comida-estimativa.ts";
 import { MEALS, dentroDoLimite } from "@ciclo/core";
 import type { FoodEntry, Meal } from "@ciclo/core";
 import { JANELA_MEDIA_REFEICAO, lerRegrasMedias, mediasPorRefeicao, regrasMediasDe } from "@ciclo/core/comida-medias";
@@ -48,7 +49,7 @@ export async function contextoMedias(env: Env, uid: string, d: string): Promise<
   const from = addDays(d, -(JANELA_MEDIA_REFEICAO - 1));
   const [regras, naoComi, food] = await Promise.all([
     regrasMedias(env, uid), naoComiDe(env, uid, from, d),
-    env.DB.prepare("SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 1500").bind(uid, from, d)
+    env.DB.prepare(`SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} LIMIT 1500`).bind(uid, from, d)
       .all<{ date: string; meal: Meal | null; kcal: number | null; protein: number | null }>(),
   ]);
   const historico: FoodEntry[] = food.results.map((f) => ({ date: f.date, meal: f.meal, kcal: f.kcal, prot: f.protein }));

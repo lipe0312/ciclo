@@ -6,7 +6,7 @@ import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
 import type { Meal } from "@ciclo/core";
 import { TETO, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
 import { S, calc, commit, today } from "../../lib/store/index.ts";
-import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, editarBebida, deleteFood, deleteTemplate, editFood, estimarTexto, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
+import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, editarBebida, deleteFood, deleteTemplate, editFood, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
 import { diaMedias, faltandoDoDia, naoComi } from "./medias.ts";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import type { FoodRow } from "../../lib/store/regras.ts";
@@ -278,7 +278,7 @@ function Faltando({ dia }: { dia: string }) {
 
 /** O dia escolhido (hoje por padrão): totais contra a meta, registros com editar e apagar, e navegação pelos últimos dias. */
 export function DiaCard({ dia, setDia }: { dia: string; setDia: (d: string) => void }) {
-  const d = calc().diet, t = foodTotals(dia), rows = foodRows().filter((f) => f.date === dia);
+  const d = calc().diet, t = foodTotals(dia), rows = foodDoDia(dia); // #247 a lista bate com o total
   const [apagar, setApagar] = useState<string | null>(null);
   // #87 o seletor de dia (seta + calendário, até 30 dias) fica no topo da coluna (dia.tsx); aqui só o título
   return <Card>

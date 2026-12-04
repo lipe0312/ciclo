@@ -2,7 +2,7 @@
 // último lote, sempre com prévia (simular → confirmar) conforme a preferência `comida_aprovacao` da pessoa. Edição manual no
 // app nunca é sobrescrita. Todo SQL com bind e filtrado por user_id; nada de texto de comida em log.
 import {
-  COMIDA_APROVACAO, DIAS_PARA_TRAS, FONTES_ITEM, LIMITE_ITEM, MAX_DUVIDAS, MEALS, MEAL_NM, aplicarItensInformados, corrigirValores, dentroDoLimite,
+  COMIDA_APROVACAO, DIAS_PARA_TRAS, ehEstimativa, kcalEstimativasDaRefeicao, registrosQueContam, FONTES_ITEM, LIMITE_ITEM, MAX_DUVIDAS, MEALS, MEAL_NM, aplicarItensInformados, corrigirValores, dentroDoLimite,
   interpretarComida, itemGravadoDePrevia, planejarRegistro, precisaAprovacao, resumoRefeicao, separarDias, validarItem,
 } from "@ciclo/core";
 import type { ComidaAprovacao, Existente, InterpretacaoComida, ItemInformado, Meal, ModoRegistro, Mudanca, PlanoRefeicao } from "@ciclo/core";
@@ -17,6 +17,7 @@ import { basePessoal } from "./comida.ts";
 import { contextoMedias, marcarNaoComi } from "./comida-medias.ts";
 import { refeicoesACompletar } from "@ciclo/core/comida-medias";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
+import { CONTA_SQL, marcarSubstituidas, marcarSubstituidasDoRegistro } from "./comida-estimativa.ts";
 import { AVISO_DADO, S, addDays, dado, hhmm, horaSP, obj, today } from "./mcp-tipos.ts";
 import type { Args, Tool } from "./mcp-tipos.ts";
 
@@ -37,12 +38,16 @@ export async function salvarAprovacao(env: Env, uid: string, v: unknown, now = D
 
 export type Row = {
   id: string; date: string; meal: Meal | null; raw_text: string; kcal: number | null; protein: number | null; manual: 0 | 1; lote: string | null; created_at: number;
-  items: string | null; confidence: string | null; source: string; via: string | null; raw_original: string | null; corrigido_at: number | null; antes: string | null;
+  items: string | null; confidence: string | null; source: string; via: string | null; raw_original: string | null; corrigido_at: number | null; antes: string | null; bebida: 0 | 1;
 };
-export const COLS = "id, date, meal, raw_text, kcal, protein, manual, lote, created_at, items, confidence, source, via, raw_original, corrigido_at, antes";
+export const COLS = "id, date, meal, raw_text, kcal, protein, manual, lote, created_at, items, confidence, source, via, raw_original, corrigido_at, antes, bebida";
+/** O dia como conta (#247: substituída e estimativa trocada pelo real ficam fora). */
 export const doDia = (env: Env, uid: string, d: string) =>
-  env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 ORDER BY created_at LIMIT 100`).bind(uid, d).all<Row>().then((r) => r.results);
-const existentes = (rows: Row[]): Existente[] => rows.map((r) => ({ id: r.id, date: r.date, meal: r.meal, text: r.raw_text, manual: !!r.manual }));
+  env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} ORDER BY created_at LIMIT 100`).bind(uid, d).all<Row>().then((r) => r.results);
+/** Linha no formato da regra do core (#247). */
+const linha = (r: Pick<Row, "date" | "meal" | "confidence" | "manual" | "bebida" | "kcal" | "protein">) => ({ date: r.date, meal: r.meal, confidence: r.confidence, manual: !!r.manual, bebida: !!r.bebida, kcal: r.kcal, protein: r.protein });
+// #247 a estimativa do app ("Não lembro") não é registro: o real entra como novo e a troca (sem perguntar complementar/substituir)
+const existentes = (rows: Row[]): Existente[] => rows.filter((r) => !ehEstimativa(linha(r))).map((r) => ({ id: r.id, date: r.date, meal: r.meal, text: r.raw_text, manual: !!r.manual }));
 export const somar = (rows: { kcal: number | null; protein: number | null }[]) => ({ kcal: Math.round(rows.reduce((s, r) => s + (r.kcal ?? 0), 0)), prot: Math.round(rows.reduce((s, r) => s + (r.protein ?? 0), 0)) });
 
 // ---------- registrar ----------
@@ -55,8 +60,12 @@ const MAX_DIAS = 7;
 function diaDepois(i: InterpretacaoComida, plano: PlanoRefeicao[], dia: Row[]) {
   const sai = new Set(plano.flatMap((p) => p.substitui));
   const novos = i.refeicoes.filter((r, k) => plano[k].acao !== "duplicado" && r.itens.length);
-  return [...dia.filter((x) => !sai.has(x.id)).map((x) => ({ meal: x.meal, kcal: x.kcal, protein: x.protein })), ...novos.map((r) => ({ meal: r.refeicao, kcal: r.kcal, protein: r.prot }))];
+  // #247 a estimativa da refeição que recebe o registro real sai da conta (a regra é a do core)
+  return registrosQueContam([...dia.filter((x) => !sai.has(x.id)).map(linha), ...novos.map((r) => ({ date: i.data, meal: r.refeicao, confidence: r.confianca, manual: false, bebida: false, kcal: r.kcal, protein: r.prot }))]);
 }
+/** #247 kcal da estimativa que o registro real da refeição vai trocar (0 = nada a trocar). */
+const estimativaTrocada = (i: InterpretacaoComida, pl: PlanoRefeicao, r: InterpretacaoComida["refeicoes"][number], dia: Row[]) =>
+  pl.acao === "duplicado" || !r.itens.length ? 0 : kcalEstimativasDaRefeicao(dia.filter((x) => !pl.substitui.includes(x.id)).map(linha), i.data, r.refeicao);
 
 type Faltando = { meal: Meal; media: { kcal: number; prot: number } | null }[];
 /** #115 refeições completáveis que seguem faltando no dia depois do envio: a prévia pergunta "não comeu ou esqueceu?". */
@@ -89,6 +98,7 @@ function previaRegistro(i: InterpretacaoComida, plano: PlanoRefeicao[], dia: Row
       itens: r.itens.map((x) => ({ item: x.texto, g: x.g, faixa: x.faixa, kcal: x.kcal, proteina: x.prot, fonte: (x as { fonte?: string }).fonte })),
       jaRegistradoNoDia: plano[k].acao === "escolher" ? dia.filter((x) => x.meal === r.refeicao).map((x) => ({ ...dado(x.raw_text), kcal: x.kcal, editadoPelaPessoa: !!x.manual || undefined })) : undefined,
       editadosAMaoMantidos: plano[k].mantidosManuais.length || undefined,
+      substituiEstimativa: ((kcal) => (kcal ? `substitui a estimativa de ${br(kcal)} kcal` : undefined))(estimativaTrocada(i, plano[k], r, dia)),
     })),
     totalDaPrevia: i.total, totalDoDiaDepois: depois, suposicoes: i.suposicoes, duvidas: i.duvidas,
     escolha: escolher ? { pergunta: "Já existe registro nessa refeição: complementar (soma) ou substituir (troca o que foi estimado; o que a pessoa editou à mão fica)?", opcoes: ["complementar", "substituir"] } : undefined,
@@ -96,6 +106,7 @@ function previaRegistro(i: InterpretacaoComida, plano: PlanoRefeicao[], dia: Row
     proximoPasso: (escolher
       ? "Pergunte complementar ou substituir e chame de novo com confirmar:<token> e modo."
       : "Mostre um resumo curto (1 linha por refeição, total do dia e no máximo as 2 dúvidas) e pergunte \"Posso subir para o Ciclo?\". Só com o sim chame de novo com confirmar:<token>.")
+      + (i.refeicoes.some((r, k) => estimativaTrocada(i, plano[k], r, dia)) ? " Na linha da refeição com `substituiEstimativa`, diga isso (o total do dia já conta só o real)." : "")
       + (faltando.length ? " Junto, pergunte em 1 linha \"não comeu ou esqueceu?\" das refeições em `faltando`; se não comeu, mande naoComi no confirmar. Sem resposta, confirme sem naoComi." : ""),
   };
 }
@@ -114,6 +125,8 @@ function montarDia(env: Env, uid: string, interp: InterpretacaoComida, plano: Pl
       .bind(uid, id(), interp.data, r.texto.slice(0, 2000), r.refeicao, JSON.stringify(r.itens.slice(0, LIMITE_ITEM.itens).map(itemGravadoDePrevia)), r.kcal, r.prot, r.confianca, lote, now + stmts.length));
     feitas.push({ refeicao: r.refeicao, acao: pl.acao, kcal: r.kcal, proteina: r.prot });
   });
+  // #247 o registro real troca a estimativa da refeição no mesmo lote (vale para um dia e para vários dias)
+  if (feitas.some((f) => f.kcal || f.proteina)) stmts.push(marcarSubstituidas(env, uid, interp.data));
   return feitas;
 }
 const novoLote = () => `lt_${id().replace(/-/g, "").slice(0, 24)}`;
@@ -300,8 +313,10 @@ async function aplicarCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
   const calc = await calcularCorrecao(env, uid, p);
   const ok = calc.filter((c) => c.ok) as Extract<(typeof calc)[number], { ok: true }>[];
   const guard = p.forcar ? "" : " AND manual = 0"; // constante do código, não do usuário
-  if (ok.length) await env.DB.batch(ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
-    .bind(uid, c.r.id, c.kcal, c.prot, c.texto ?? null)));
+  if (ok.length) await env.DB.batch([...ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
+    .bind(uid, c.r.id, c.kcal, c.prot, c.texto ?? null)),
+    // #247 a estimativa corrigida vira registro real: as outras estimativas da refeição saem da conta
+    ...[...new Set(ok.map((c) => c.r.date))].map((d) => marcarSubstituidas(env, uid, d))]);
   return {
     corrigido: ok.length, recusados: calc.filter((c) => !c.ok).map((c) => ({ id: c.r.id, motivo: "editado à mão pela pessoa: mantive" })),
     mensagem: ok.length ? `Corrigi ${ok.length} registro(s). Ajuste no app em Comida.` : "Nada corrigido: os registros foram editados à mão pela pessoa.",
@@ -319,8 +334,11 @@ async function corrigir(a: Args, env: Env, uid: string) {
   // v1 (legado, o dono usa hoje): conferência TACO direta de UM registro do app, com kcal + proteína + confiança
   if (!novo && a.id != null && a.kcal != null && a.proteina != null && a.confianca != null) {
     const guard = forcar ? "" : " AND manual = 0"; // guard é constante do código, não do usuário
+    const fid = str(a.id, "id", 80)!;
     const r = await env.DB.prepare("UPDATE food_log SET kcal = ?3, protein = ?4, confidence = ?5, source = 'claude' WHERE user_id = ?1 AND id = ?2 AND bebida = 0" + guard)
-      .bind(uid, str(a.id, "id", 80), num(a.kcal, "kcal", 0, 20000), num(a.proteina, "proteina", 0, 1000), oneOf(a.confianca, "confianca", CONF)).run();
+      .bind(uid, fid, num(a.kcal, "kcal", 0, 20000), num(a.proteina, "proteina", 0, 1000), oneOf(a.confianca, "confianca", CONF)).run();
+    // #247 virou registro real: as estimativas da mesma refeição saem da conta (idempotente; a leitura já as ignora)
+    if (r.meta.changes) await marcarSubstituidasDoRegistro(env, uid, fid).run();
     if (!r.meta.changes) {
       const ex = await env.DB.prepare("SELECT 1 AS x FROM food_log WHERE user_id = ?1 AND id = ?2").bind(uid, a.id).first();
       if (ex) throw new HttpError(409, "registro editado à mão pela pessoa: não sobrescrevi. Use forcar:true só se ela pediu.");
@@ -367,7 +385,7 @@ async function ultimoLote(env: Env, uid: string) {
 const textoAntes = (r: Row) => { try { return String(JSON.parse(r.antes!).raw_text ?? ""); } catch { return ""; } };
 async function desfazer(a: Args, env: Env, uid: string) {
   if (a.confirmar != null) return confirmar<PayloadDesfazer, unknown>(env, uid, "comida_desfazer", a.confirmar, async (p) => {
-    const { results: rs } = await env.DB.prepare("SELECT antes IS NOT NULL AS corrigido FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0").bind(uid, p.lote).all<{ corrigido: 0 | 1 }>();
+    const { results: rs } = await env.DB.prepare("SELECT antes IS NOT NULL AS corrigido, date FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0").bind(uid, p.lote).all<{ corrigido: 0 | 1; date: string }>();
     await env.DB.batch([
       env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0 AND antes IS NULL").bind(uid, p.lote),
       // json_extract lê a foto guardada; tudo no mesmo UPDATE (o SQLite usa os valores antigos da linha em todas as colunas)
@@ -376,6 +394,8 @@ async function desfazer(a: Args, env: Env, uid: string) {
         manual = json_extract(antes, '$.manual'), lote = json_extract(antes, '$.lote'), corrigido_at = json_extract(antes, '$.corrigido_at'),
         raw_original = CASE WHEN json_extract(antes, '$.ro') = 1 THEN raw_original ELSE NULL END, antes = NULL
         WHERE user_id = ?1 AND bebida = 0 AND lote = ?2 AND manual = 0 AND antes IS NOT NULL`).bind(uid, p.lote),
+      // #247 o que voltou a ser estimativa numa refeição que tem registro real sai da conta de novo
+      ...[...new Set(rs.map((r) => r.date))].map((d) => marcarSubstituidas(env, uid, d)),
     ]);
     const voltou = rs.filter((r) => r.corrigido).length, saiu = rs.length - voltou;
     return {
@@ -449,7 +469,7 @@ export const TOOLS_COMIDA: Tool[] = [
     inputSchema: obj({}),
     run: async (_a, env, uid) => {
       const de = addDays(today(), -2);
-      const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date >= ?2 AND source = 'local' AND bebida = 0 AND manual = 0 ORDER BY created_at LIMIT 20`).bind(uid, de).all<Row>();
+      const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date >= ?2 AND source = 'local' AND bebida = 0 AND manual = 0 AND ${CONTA_SQL} ORDER BY created_at LIMIT 20`).bind(uid, de).all<Row>();
       return { aviso: AVISO_DADO, pendentes: results.map((r) => ({ id: r.id, data: r.date, refeicao: r.meal, ...dado(r.raw_text), kcal: r.kcal, proteina: r.protein })) };
     },
   },

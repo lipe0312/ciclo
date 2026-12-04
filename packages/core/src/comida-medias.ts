@@ -1,6 +1,6 @@
 // #115 Médias de comida com refeições não registradas. Fica fora do índice do core (o JS inicial do app está no teto): a tela
 // Comida e o Worker importam `@ciclo/core/comida-medias`. Puro, sem dependências.
-import { MEALS, dayTotals, foodAverages } from "./comida.ts";
+import { MEALS, dayTotals, foodAverages, registrosQueContam } from "./comida.ts";
 import type { DayTotals, DiaConta, FoodAverages, FoodEntry, Meal } from "./comida.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -33,7 +33,7 @@ export interface DiaMedia extends DiaConta {
 export function mediasPorRefeicao(entries: readonly FoodEntry[], end: string, dias = JANELA_MEDIA_REFEICAO): MediasRefeicao {
   const from = addDays(end, -(dias - 1));
   const por = new Map<Meal, Map<string, { kcal: number; prot: number }>>();
-  for (const e of entries) {
+  for (const e of registrosQueContam(entries)) { // #247 estimativa trocada pelo real não entra na média da refeição
     if (!e.meal || e.date < from || e.date > end) continue;
     const m = por.get(e.meal) ?? new Map(); const d = m.get(e.date) ?? { kcal: 0, prot: 0 };
     d.kcal += e.kcal ?? 0; d.prot += e.prot ?? 0; m.set(e.date, d); por.set(e.meal, m);
@@ -51,7 +51,7 @@ const passou = (meal: Meal, date: string, agora?: { date: string; hora: number }
 
 /** Refeições completáveis que faltam no dia (com a média, ou null sem histórico): é o "não comeu ou esqueceu?". Dia sem nada: nada falta. */
 export function refeicoesACompletar(entries: readonly FoodEntry[], date: string, ctx: ContextoMedias): { meal: Meal; media: { kcal: number; prot: number } | null }[] {
-  const doDia = entries.filter((e) => e.date === date);
+  const doDia = registrosQueContam(entries.filter((e) => e.date === date));
   const nao = new Set(ctx.naoComi.filter((n) => n.date === date).map((n) => n.meal));
   if (!doDia.length && !nao.size) return [];
   return MEALS.filter((m) => ctx.regras.completar[m] && !nao.has(m) && !doDia.some((e) => e.meal === m) && passou(m, date, ctx.agora))
@@ -61,7 +61,7 @@ export function refeicoesACompletar(entries: readonly FoodEntry[], date: string,
 /** Totais do dia com as regras: o registrado + as refeições completadas pela média. */
 export function diaComMedias(entries: readonly FoodEntry[], date: string, ctx: ContextoMedias): DiaMedia {
   const t = dayTotals(entries, date);
-  const comeu = new Set(entries.filter((e) => e.date === date && e.meal).map((e) => e.meal!));
+  const comeu = new Set(registrosQueContam(entries.filter((e) => e.date === date && e.meal)).map((e) => e.meal!));
   const naoComi = MEALS.filter((m) => !comeu.has(m) && ctx.naoComi.some((n) => n.date === date && n.meal === m));
   const logged = t.logged || naoComi.length > 0;
   const real = { kcal: t.kcal, prot: t.prot };

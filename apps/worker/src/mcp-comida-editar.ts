@@ -2,6 +2,7 @@
 // período para corrigir em lote. Uma chamada = uma prévia (antes → depois por item) = uma aprovação = um lote do D1 = um
 // desfazer (ciclo_comida_desfazer volta cada registro à foto `antes`). Segue a preferência comida_aprovacao (#81).
 // Guarda o par texto original → itens finais (raw_original + items) para a #80. SQL com bind e sempre por user_id.
+import { CONTA_SQL, marcarSubstituidas } from "./comida-estimativa.ts";
 import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, lerItensGravados, planejarEdicao } from "@ciclo/core";
 import type { DiffItem, ItemInformado } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -52,12 +53,14 @@ async function aplicar(env: Env, uid: string, p: PayloadEditar) {
   const lote = `lt_${id().replace(/-/g, "").slice(0, 24)}`, now = Date.now();
   const guard = p.forcar ? "" : " AND manual = 0"; // constante do código, não do usuário
   // um lote do D1: todos ou nenhum. Data e refeição ficam; raw_original guarda o texto da primeira vez (par para a #80)
-  if (oks.length) await env.DB.batch(oks.map((c) => env.DB.prepare(`UPDATE food_log SET antes = ?3, raw_original = COALESCE(raw_original, raw_text), raw_text = ?4, items = ?5,
+  if (oks.length) await env.DB.batch([...oks.map((c) => env.DB.prepare(`UPDATE food_log SET antes = ?3, raw_original = COALESCE(raw_original, raw_text), raw_text = ?4, items = ?5,
       kcal = ?6, protein = ?7, source = 'claude', via = 'mcp', confidence = 'media', manual = 0, lote = ?8, corrigido_at = ?9 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
-    .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now)));
+    .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now)),
+    // #247 o "Não lembro" corrigido vira registro real: as outras estimativas da refeição saem da conta, no mesmo lote
+    ...[...new Set(oks.map((c) => c.r.date))].map((d) => marcarSubstituidas(env, uid, d))]);
   const datas = [...new Set(oks.map((c) => c.r.date))].sort();
   const porDia = await Promise.all(datas.map(async (d) => {
-    const { results } = await env.DB.prepare("SELECT kcal, protein FROM food_log WHERE user_id = ?1 AND date = ?2 LIMIT 200").bind(uid, d).all<{ kcal: number | null; protein: number | null }>();
+    const { results } = await env.DB.prepare(`SELECT kcal, protein FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} LIMIT 200`).bind(uid, d).all<{ kcal: number | null; protein: number | null }>();
     return { data: d, ...somar(results) };
   }));
   return {
@@ -113,7 +116,7 @@ async function vagos(a: Args, env: Env, uid: string) {
   const ate = a.ate ? date(a.ate, "ate") : hoje, de = a.de ? date(a.de, "de") : addDays(ate, -6);
   if (de > ate) throw new HttpError(400, "de: depois de ate");
   if (de < addDays(ate, -(DIAS_PARA_TRAS + 1))) throw new HttpError(400, `período de no máximo ${DIAS_PARA_TRAS + 1} dias`);
-  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND bebida = 0 ORDER BY date, created_at LIMIT 300`)
+  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND bebida = 0 AND ${CONTA_SQL} ORDER BY date, created_at LIMIT 300`)
     .bind(uid, de, ate).all<Row>();
   const vs = results.flatMap((r) => {
     const motivo = ehRegistroVago({ texto: r.raw_text, itens: lerItensGravados(r.items), confianca: r.confidence, kcal: r.kcal });
