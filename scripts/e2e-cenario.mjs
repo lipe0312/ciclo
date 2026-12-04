@@ -1009,6 +1009,7 @@ async function diario(c) {
   const dia = (n) => c.ev(`(() => { const d = new Date(${HOJE_JS.replace("new Intl", "new Intl")}.replace(/-/g, '/') + ' 12:00'); d.setDate(d.getDate() + (${n})); return d.toLocaleDateString('en-CA'); })()`);
   await passo("histórico de 3 dias com 2 L de água; pula os Primeiros passos", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
+    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`); // espera o botão renderizar (Chrome frio no CI)
     await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
     for (const n of [-1, -2, -3]) igual(await c.ev(`fetch('/api/checkout/' + ${JSON.stringify(await dia(n))}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trained: false, waterMl: 2000 }) }).then((r) => r.status)`), 200, `PUT do checkout (${n} d)`);
     await c.recarregar(); // o Diário só vê o histórico semeado depois de carregar de novo
