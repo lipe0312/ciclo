@@ -112,19 +112,23 @@ function previaRegistro(i: InterpretacaoComida, plano: PlanoRefeicao[], dia: Row
   };
 }
 
-type Feita = { refeicao: Meal; acao: string; kcal: number; proteina: number };
+type Feita = { refeicao: Meal; acao: string; kcal: number; proteina: number; /** #247 */ substituiuEstimativa?: string };
+const NAO_GRAVEI = "(não gravei";
+/** #247 a refeição foi gravada (conta pela existência: 0 kcal e 0 g também é registro). */
+const gravou = (f: Feita) => !f.acao.includes(NAO_GRAVEI);
 /** Monta os INSERT/DELETE de um dia (sem executar): o lote vale para todos os dias do envio. */
-function montarDia(env: Env, uid: string, interp: InterpretacaoComida, plano: PlanoRefeicao[], lote: string, now: number, stmts: D1PreparedStatement[]): Feita[] {
+function montarDia(env: Env, uid: string, interp: InterpretacaoComida, plano: PlanoRefeicao[], lote: string, now: number, stmts: D1PreparedStatement[], dia: Row[]): Feita[] {
   const feitas: Feita[] = [];
   interp.refeicoes.forEach((r, k) => {
     const pl = plano[k];
-    if (pl.acao === "duplicado" || !r.itens.length) { feitas.push({ refeicao: r.refeicao, acao: pl.acao === "duplicado" ? "duplicado (não gravei de novo)" : "nada reconhecido (não gravei)", kcal: 0, proteina: 0 }); return; }
+    if (pl.acao === "duplicado" || !r.itens.length) { feitas.push({ refeicao: r.refeicao, acao: pl.acao === "duplicado" ? `duplicado ${NAO_GRAVEI} de novo)` : `nada reconhecido ${NAO_GRAVEI})`, kcal: 0, proteina: 0 }); return; }
     for (const sid of pl.substitui) stmts.push(env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND manual = 0").bind(uid, sid));
     // itens no formato do #87 (nome, qtd, g, kcal, prot, fonte, key): o item informado pela IA fica como item próprio
     stmts.push(env.DB.prepare(`INSERT INTO food_log (user_id, id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, confidence, source, lote, via, created_at)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?8, ?9, 'claude', ?10, 'mcp', ?11)`)
       .bind(uid, id(), interp.data, r.texto.slice(0, 2000), r.refeicao, JSON.stringify(r.itens.slice(0, LIMITE_ITEM.itens).map(itemGravadoDePrevia)), r.kcal, r.prot, r.confianca, lote, now + stmts.length));
-    feitas.push({ refeicao: r.refeicao, acao: pl.acao, kcal: r.kcal, proteina: r.prot });
+    const trocada = estimativaTrocada(interp, pl, r, dia);
+    feitas.push({ refeicao: r.refeicao, acao: pl.acao, kcal: r.kcal, proteina: r.prot, ...(trocada ? { substituiuEstimativa: `troquei a estimativa de ${br(trocada)} kcal` } : {}) });
   });
   // #247 o registro real troca a estimativa da refeição no mesmo lote (vale para um dia e para vários dias)
   // registro real conta pela existência, não pelo valor (0 kcal e 0 g também troca); idempotente sem nada novo
@@ -140,12 +144,12 @@ async function gravarRegistro(env: Env, uid: string, p: PayloadRegistro, modoCon
   if (plano.precisaEscolha) throw new HttpError(409, "já existe registro nessa refeição: diga modo complementar ou substituir");
   const lote = novoLote(), now = Date.now();
   const stmts: D1PreparedStatement[] = [];
-  const feitas = montarDia(env, uid, interp, plano.refeicoes, lote, now, stmts);
+  const feitas = montarDia(env, uid, interp, plano.refeicoes, lote, now, stmts, dia);
   const naoComi = [...new Set(p.naoComi ?? [])];
   for (const meal of naoComi) stmts.push(marcarNaoComi(env, uid, { date: interp.data, meal }, "mcp", now));
   if (stmts.length) await env.DB.batch(stmts);
   const total = somar(await doDia(env, uid, interp.data));
-  const nomes = feitas.filter((f) => f.kcal || f.proteina).map((f) => MEAL_NM[f.refeicao].toLowerCase());
+  const nomes = feitas.filter(gravou).map((f) => MEAL_NM[f.refeicao].toLowerCase() + (f.substituiuEstimativa ? ` (${f.substituiuEstimativa})` : ""));
   return {
     gravado: nomes.length > 0, data: interp.data, lote, refeicoes: feitas, totalDoDia: total, naoComi: naoComi.length ? naoComi : undefined,
     mensagem: nomes.length
@@ -165,10 +169,10 @@ async function gravarDias(env: Env, uid: string, p: PayloadDias, modo: ModoRegis
   const planos = await planosDosDias(env, uid, p, modo);
   if (planos.some((x) => x.plano.precisaEscolha)) throw new HttpError(409, "já existe registro numa das refeições: diga modo complementar ou substituir");
   const lote = novoLote(), now = Date.now(), stmts: D1PreparedStatement[] = [];
-  const feitas = planos.map((x) => montarDia(env, uid, x.interp, x.plano.refeicoes, lote, now, stmts));
+  const feitas = planos.map((x) => montarDia(env, uid, x.interp, x.plano.refeicoes, lote, now, stmts, x.dia));
   if (stmts.length) await env.DB.batch(stmts); // um lote do D1: tudo ou nada
   const dias = await Promise.all(planos.map(async (x, n) => ({ data: x.interp.data, rotulo: p.rotulos[n], refeicoes: feitas[n], totalDoDia: somar(await doDia(env, uid, x.interp.data)) })));
-  const gravados = dias.filter((d) => d.refeicoes.some((f) => f.kcal || f.proteina));
+  const gravados = dias.filter((d) => d.refeicoes.some(gravou));
   return {
     gravado: gravados.length > 0, lote, dias,
     mensagem: gravados.length

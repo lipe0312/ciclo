@@ -152,15 +152,24 @@ test("migration: marca só estimativa com registro real na refeição; não toca
 test("o predicado SQL do total (CONTA_SQL) é o mesmo que a regra do core", () => {
   const DB = fakeD1(), db = DB.raw;
   db.prepare("INSERT INTO user (id,email,created_at) VALUES ('ana','ana@example.invalid',1)").run();
-  const confs = ["estimativa", "substituida", "media", null] as const, meals = ["cafe", "jantar", null] as const;
-  let n = 0, seed = 7;
-  const rnd = (k: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k; };
+  // sem sorteio: todo par de tipos de linha na mesma refeição de um dia próprio (e cada tipo sozinho), mais uma linha
+  // sem refeição. Cobre "Não lembro" não manual com e sem real na mesma refeição, manual, descrito, bebida e substituída.
+  type Tipo = [texto: string, conf: string | null, manual: number, bebida: number];
+  const NL = "Não lembro (estimativa)";
+  const tipos: Tipo[] = [[NL, "estimativa", 0, 0], [NL, "estimativa", 1, 0], [NL, "estimativa", 0, 1], ["arroz e feijão", "estimativa", 0, 0],
+    ["sopa", "media", 0, 0], ["sopa", null, 0, 0], ["sopa", null, 0, 1], [NL, "substituida", 0, 0]];
   const ins = db.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, confidence, manual, bebida, source, created_at) VALUES ('ana', ?, ?, ?, ?, 100, ?, ?, ?, 'local', 1)");
-  const textos = ["Não lembro (estimativa)", "arroz e feijão"];
-  for (let i = 0; i < 300; i++) ins.run(`r${n++}`, `2026-11-1${rnd(3)}`, textos[rnd(3) === 0 ? 1 : 0], meals[rnd(3)], confs[rnd(4)], rnd(4) === 0 ? 1 : 0, rnd(5) === 0 ? 1 : 0);
+  let n = 0, k = 0;
+  const grupo = (ts: Tipo[], meal: string | null = "jantar") => { const d = `d${k++}`; for (const [t, c, m, b] of ts) ins.run(`r${n++}`, d, t, meal, c, m, b); };
+  for (const a of tipos) { grupo([a]); grupo([a], null); for (const b of tipos) grupo([a, b]); }
+  grupo([tipos[0]]); // ainda: "Não lembro" no jantar + real no almoço do mesmo dia → conta
+  ins.run(`r${n++}`, `d${k - 1}`, "sopa", "almoco", "media", 0, 0);
   type R = { id: string; date: string; meal: null; confidence: string | null; manual: number; bebida: number; raw_text: string };
   const todas = db.prepare("SELECT id, date, meal, confidence, manual, bebida, raw_text FROM food_log ORDER BY id").all() as R[];
   const core = registrosQueContam(todas.map((r) => ({ ...r, text: r.raw_text, manual: !!r.manual, bebida: !!r.bebida }))).map((r) => r.id).sort();
   const sql = (db.prepare(`SELECT id FROM food_log WHERE user_id = 'ana' AND ${CONTA_SQL} ORDER BY id`).all() as { id: string }[]).map((r) => r.id).sort();
   assert.deepEqual(sql, core);
+  // o caso que importa existe dos dois jeitos: "Não lembro" não manual que conta (sem real) e que não conta (com real)
+  const nl = todas.filter((r) => r.raw_text === NL && r.confidence === "estimativa" && !r.manual && !r.bebida && r.meal);
+  assert.ok(nl.some((r) => core.includes(r.id)) && nl.some((r) => !core.includes(r.id)));
 });

@@ -189,8 +189,10 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
       if (!inP.has(d)) throw new HttpError(400, `refeicoes[${i}].date fora do período`);
       const meal = oneOf(o.meal, `refeicoes[${i}].meal`, MEALS);
       if (seenRef.has(`${d}|${meal}`)) throw new HttpError(400, `refeicoes[${i}] repetida`); seenRef.add(`${d}|${meal}`);
-      const text = (str(o.text, `refeicoes[${i}].text`, 500, false) ?? "").trim();
-      const naoLembro = o.naoLembro === true;
+      const dito = (str(o.text, `refeicoes[${i}].text`, 500, false) ?? "").trim();
+      // #247 o texto exato do "Não lembro" é o "Não lembro" (idempotente), nunca um relato
+      const text = dito === TEXTO_NAO_LEMBRO ? "" : dito;
+      const naoLembro = o.naoLembro === true || dito === TEXTO_NAO_LEMBRO;
       if (!text && !naoLembro) throw new HttpError(400, `refeicoes[${i}]: texto ou naoLembro`);
       const est = text ? estimateFood(text) : { kcal: 0, prot: 0 };
       const kcal = est.kcal || estimativaRefeicao(meal, hist), prot = est.prot || null;

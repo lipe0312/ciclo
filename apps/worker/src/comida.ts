@@ -34,6 +34,10 @@ function marcaBebida(b: Record<string, unknown>, atual: boolean): boolean {
 interface FoodRow { bebida_diario: number; bebida: number; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: number; id: string; date: string; raw_text: string; meal: Meal | null; kcal: number | null; protein: number | null; kcal_est: number | null; protein_est: number | null; manual: 0 | 1; source: "local" | "claude"; confidence: string | null; created_at: number; via?: "mcp" | null }
 // #81 via = "mcp": entrou pela IA conectada (selo "via Chat, 12:40 · ≈ estimativa" no app)
 export const foodOut = (r: FoodRow) => ({ id: r.id, date: r.date, text: r.raw_text, meal: r.meal, kcal: r.kcal, prot: r.protein, kcalEst: r.kcal_est, protEst: r.protein_est, manual: !!r.manual, source: r.source, confidence: r.confidence, createdAt: r.created_at, via: r.via ?? null, bebida: !!r.bebida, bebidaDiario: !!r.bebida_diario, ml: r.bebida_ml, teor: r.bebida_teor, estimado: !!r.bebida_estimada });
+/** #247 o dia como conta, lido no fim do mesmo lote da escrita: o app troca o dia inteiro (a estimativa que voltou aparece na hora). */
+const diaDepois = (env: Env, uid: string, d: string) =>
+  env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} ORDER BY created_at LIMIT 200`).bind(uid, d);
+const diaOut = (r: D1Result) => (r.results as FoodRow[]).map(foodOut);
 export const FOOD_COLS = "id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, via, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario";
 
 // ---- base de alimentos pessoal (#43) ----
@@ -177,20 +181,21 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const est = estimarComBase(text, await basePessoal(env, u.id));
       kcal = kcal_est = est.kcal || null; protein = protein_est = est.prot || null; source = "local"; confidence = null; manual = 0;
     }
-    await env.DB.batch([
+    const res = await env.DB.batch([
       env.DB.prepare("UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2")
         .bind(u.id, p.id, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual),
       ...reconciliar(env, u.id, { date: cur.date }), // #247 a edição pode ter virado registro real (ou mudado de refeição)
+      diaDepois(env, u.id, cur.date),
     ]);
-    return json({ ok: true, kcal, prot: protein, source });
+    return json({ ok: true, kcal, prot: protein, source, dia: diaOut(res[res.length - 1]) });
   });
 
   on("DELETE", "/api/food/:id", async (_req, env, p, u) => {
     const cur = await env.DB.prepare("SELECT date FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id).first<{ date: string }>();
     if (!cur) throw new HttpError(404, "registro não encontrado");
     // #247 apagou o real da refeição: a estimativa que ele tinha trocado volta a contar, no mesmo lote
-    await env.DB.batch([env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id), ...reconciliar(env, u.id, { date: cur.date })]);
-    return json({ ok: true });
+    const res = await env.DB.batch([env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id), ...reconciliar(env, u.id, { date: cur.date }), diaDepois(env, u.id, cur.date)]);
+    return json({ ok: true, date: cur.date, dia: diaOut(res[res.length - 1]) });
   });
 
   // ---- base de alimentos pessoal ----

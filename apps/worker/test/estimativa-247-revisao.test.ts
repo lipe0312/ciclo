@@ -127,3 +127,40 @@ test("G: bebida no jantar não entra no \"substituir\": a prévia bate com o gra
   assert.equal(await a.total(d), p.totalDoDiaDepois.kcal);
   assert.equal(await a.total(d), antes - 800 + p.refeicoes[0].kcal, "a bebida ficou");
 });
+
+test("bughunter 1: apagar ou mover o real devolve, na própria resposta, o dia com a estimativa de volta", async () => {
+  const env = makeEnv(), d = dia(-1), a = await conta(env, "ana");
+  const nl = await estimativa(a, d, "jantar");
+  const r1 = await a.ok("POST", "/api/food", { date: d, meal: "jantar", text: "sopa", kcal: 300, protein: 10 });
+  const del = await a.ok("DELETE", `/api/food/${r1.id}`);
+  assert.deepEqual(del.dia.map((e: { id: string; kcal: number }) => [e.id, e.kcal]), [[nl.id, nl.kcal]]);
+  const r2 = await a.ok("POST", "/api/food", { date: d, meal: "jantar", text: "sopa", kcal: 300, protein: 10 });
+  const put = await a.ok("PUT", `/api/food/${r2.id}`, { meal: "almoco" });
+  assert.deepEqual(put.dia.map((e: { id: string }) => e.id).sort(), [nl.id, r2.id].sort());
+});
+
+test("bughunter 2: recap com o texto exato do \"Não lembro\" (sem naoLembro) 2× não duplica a estimativa", async () => {
+  const env = makeEnv(), d = dia(-1), a = await conta(env, "ana");
+  for (let i = 0; i < 2; i++) await a.ok("POST", "/api/diario/recap", recap(d, "jantar", { text: NL }));
+  const l = await a.lista(d);
+  assert.equal(l.length, 1);
+  assert.equal(a.linha(l[0].id).confidence, "estimativa");
+});
+
+test("bughunter 3: item de 0 kcal e 0 g que troca a estimativa responde gravado (um dia e vários dias)", async () => {
+  const env = makeEnv(), d = dia(-1), d2 = dia(-2), a = await conta(env, "ana");
+  await estimativa(a, d, "jantar");
+  const cha = { nome: "Chá sem açúcar", kcal: 0, proteina: 0, fonte: "estimativa" };
+  const p = await a.tool("ciclo_comida_registrar", { texto: "jantar: chá", data: d, refeicao: "jantar", itens: [cha], simular: true });
+  const g = await a.tool("ciclo_comida_registrar", { confirmar: p.token });
+  assert.equal(g.gravado, true);
+  assert.match(g.mensagem, /^Subi jantar \(troquei a estimativa de [\d.]+ kcal\)/);
+  assert.match(g.refeicoes[0].substituiuEstimativa, /^troquei a estimativa de/);
+  // lote de vários dias só de zerados
+  await estimativa(a, d2, "jantar");
+  const pd = await a.tool("ciclo_comida_registrar", { dias: [{ data: d2, texto: "jantar: chá" }, { data: d, texto: "ceia: chá" }],
+    itens: [{ ...cha, data: d2, refeicao: "jantar" }, { ...cha, data: d, refeicao: "ceia" }], simular: true });
+  const gd = await a.tool("ciclo_comida_registrar", { confirmar: pd.token });
+  assert.equal(gd.gravado, true, JSON.stringify(gd).slice(0, 300));
+  assert.equal(await a.total(d2), 0);
+});
