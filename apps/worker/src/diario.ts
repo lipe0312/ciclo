@@ -1,7 +1,8 @@
 // Diário (#27): checkout da noite, resumo dos dias sem abrir, lembrete e exames. SQL só com bind e SEMPRE por user_id.
 // Regras no core (@ciclo/core: diario.ts); aqui só formato (http.ts) e banco. Dado de saúde nunca vai para log.
+import { CONTA_SQL, reconciliar, semRealNaRefeicao } from "./comida-estimativa.ts";
 import {
-  BEBIDAS, CARDIO_BY_ID, EXAM_MAX_TEXT, MEALS, MOTIVO_FALTA_MAX, RECAP_MES_DIAS, kcalBebida, checkExamSummary, checkoutCardioEntry, estimateFood, estimativaRefeicao,
+  BEBIDAS, CARDIO_BY_ID, EXAM_MAX_TEXT, MEALS, MOTIVO_FALTA_MAX, RECAP_MES_DIAS, kcalBebida, checkExamSummary, checkoutCardioEntry, estimateFood, estimativaRefeicao, CONF_SUBSTITUIDA, TEXTO_NAO_LEMBRO,
   examExpiresAt, faltasComMotivo, healthMaintenance, healthText, healthWeek, mergeRecap, limparMotivoFalta, mondayOf, motivoAoSalvar, recapDias, reviewWindow, totalDoses, weekDates,
 } from "@ciclo/core";
 import type { CheckoutLite, Doses, Meal } from "@ciclo/core";
@@ -179,25 +180,32 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
     }
   }
   if (refs.length) {
-    const { results: hist } = await env.DB.prepare("SELECT meal, kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND meal IS NOT NULL AND kcal IS NOT NULL")
+    const { results: hist } = await env.DB.prepare(`SELECT meal, kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND meal IS NOT NULL AND kcal IS NOT NULL AND ${CONTA_SQL}`)
       .bind(uid, addDays(to, -28), to).all<{ meal: Meal; kcal: number }>();
-    const seenRef = new Set<string>();
+    const seenRef = new Set<string>(), diasRelato = new Set<string>();
     refs.forEach((x, i) => {
       const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
       const d = date(o.date, `refeicoes[${i}].date`);
       if (!inP.has(d)) throw new HttpError(400, `refeicoes[${i}].date fora do período`);
       const meal = oneOf(o.meal, `refeicoes[${i}].meal`, MEALS);
       if (seenRef.has(`${d}|${meal}`)) throw new HttpError(400, `refeicoes[${i}] repetida`); seenRef.add(`${d}|${meal}`);
-      const text = (str(o.text, `refeicoes[${i}].text`, 500, false) ?? "").trim();
-      const naoLembro = o.naoLembro === true;
+      const dito = (str(o.text, `refeicoes[${i}].text`, 500, false) ?? "").trim();
+      // #247 o texto exato do "Não lembro" é o "Não lembro" (idempotente), nunca um relato
+      const text = dito === TEXTO_NAO_LEMBRO ? "" : dito;
+      const naoLembro = o.naoLembro === true || dito === TEXTO_NAO_LEMBRO;
       if (!text && !naoLembro) throw new HttpError(400, `refeicoes[${i}]: texto ou naoLembro`);
       const est = text ? estimateFood(text) : { kcal: 0, prot: 0 };
       const kcal = est.kcal || estimativaRefeicao(meal, hist), prot = est.prot || null;
-      // só entra se essa refeição do dia ainda não tem registro (regravar não duplica)
+      // #247 o relato da pessoa é registro real: entra se a refeição não tem outro registro real e troca o "Não lembro" dela;
+      // o "Não lembro" só entra se a refeição está vazia (regravar não duplica nem um nem outro)
+      const vazia = text ? semRealNaRefeicao("?3", "?5")
+        : `NOT EXISTS (SELECT 1 FROM food_log WHERE user_id = ?1 AND date = ?3 AND meal = ?5 AND confidence IS NOT '${CONF_SUBSTITUIDA}')`;
       st.push(env.DB.prepare(`INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, confidence, source, created_at)
-        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6, ?7, 'estimativa', 'local', ?8 WHERE NOT EXISTS (SELECT 1 FROM food_log WHERE user_id = ?1 AND date = ?3 AND meal = ?5)`)
-        .bind(uid, `recap-${id()}`, d, text || "Não lembro (estimativa)", meal, kcal, prot, now));
+        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6, ?7, 'estimativa', 'local', ?8 WHERE ${vazia}`)
+        .bind(uid, `recap-${id()}`, d, text || TEXTO_NAO_LEMBRO, meal, kcal, prot, now));
+      if (text) diasRelato.add(d);
     });
+    for (const d of diasRelato) st.push(...reconciliar(env, uid, { date: d }));
   }
   if (texto) st.push(env.DB.prepare(`INSERT INTO checkout (user_id, date, note, source, updated_at) VALUES (?1, ?2, ?3, 'resumo', ?4)
     ON CONFLICT(user_id, date) DO UPDATE SET note = CASE WHEN note IS NULL OR note = '' THEN ?3 WHEN instr(note, ?3) > 0 THEN note ELSE substr(note || ' · ' || ?3, 1, 1000) END, updated_at = ?4`)

@@ -8,6 +8,7 @@ import { EMPTY_MSG, buildDayInput, getProfile, rawProfile, saveProfile, weekStat
 import { aplicarNaSemana, dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
 import { aprovacaoDe, salvarAprovacao } from "./mcp-comida.ts";
+import { CONTA_SQL } from "./comida-estimativa.ts";
 import { S, addDays, dado, obj, today } from "./mcp-tipos.ts";
 import { idsPersonalizados, lerPersonalizado, listarPersonalizados } from "./exercicio-personalizado.ts";
 import { resumirSeTerminada } from "./treino-corrigir.ts";
@@ -210,7 +211,7 @@ async function historico(a: Args, env: Env, uid: string) {
     linhas = [...by.values()].sort((x, y) => String(y.date).localeCompare(String(x.date)));
   } else {
     linhas = (await env.DB.prepare(`SELECT date, COUNT(*) AS registros, ROUND(SUM(COALESCE(kcal, 0))) AS kcal, ROUND(SUM(COALESCE(protein, 0))) AS proteina FROM food_log
-      WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date ORDER BY date DESC`).bind(uid, de, ate).all()).results;
+      WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date ORDER BY date DESC`).bind(uid, de, ate).all()).results; // #247
   }
   return { tipo, de, ate, ...paginar(linhas, a.cursor, lim) };
 }

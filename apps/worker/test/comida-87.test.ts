@@ -87,6 +87,7 @@ test("prévia da edição: renomear item e mudar a quantidade aparecem como ante
   const ok = await tool(env, a.token, "ciclo_comida_registrar", { confirmar: p.token });
   const fid = (env.DB.raw.prepare("SELECT id FROM food_log WHERE lote = ?1").get(ok.lote) as any).id;
   const e = await tool(env, a.token, "ciclo_comida_editar", { edicoes: [{ id: fid, itens: [{ nome: "Suco de uva integral", quantidade: "300 ml", kcal: 210, proteina: 0, fonte: "rotulo" }] }], simular: true });
+  assert.ok(e.mudancas?.[0]?.itens, `prévia sem mudanças: ${JSON.stringify(e).slice(0, 300)}`); // diagnóstico da falha intermitente
   const linhas = e.mudancas[0].itens;
   const troca = linhas.find((l: any) => /Néctar de uva \(200 ml\) → Suco de uva integral \(300 ml\)/.test(l.mudanca));
   assert.ok(troca, JSON.stringify(linhas)); assert.ok(troca.mudou.includes("nome") && troca.mudou.includes("quantidade"));

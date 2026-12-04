@@ -2,7 +2,7 @@ import { alcoolPorDia, resumoAlcool } from "./alcool.ts";
 import type { AlcoolDia } from "./alcool.ts";
 // Comida 3.0 (#43): base de alimentos (30 comuns com unidade caseira, TACO como semente), base pessoal que vence a comum,
 // reconhecimento "3 ovos e 2 pães", o que falta hoje com 2 sugestões e o resumo da semana. Funções puras, sem dependências.
-import { foodParts } from "./comida.ts";
+import { foodParts, registrosQueContam } from "./comida.ts";
 import type { FoodEntry } from "./comida.ts";
 
 export interface Unidade { nome: string; g: number; /** plural, quando não é nome + "s" */ pl?: string }
@@ -203,7 +203,7 @@ export function semanaComida(entries: readonly FoodEntry[], end: string, targets
   const by = new Map<string, { kcal: number; prot: number }>();
   const registrados = alcool ?? alcoolPorDia([], entries.filter(ehBebida).map(e => ({ ...e, ml: e.ml ?? null })));
   const bebida = resumoAlcool(registrados.filter(d => from <= d.date && d.date <= end));
-  for (const e of entries) {
+  for (const e of registrosQueContam(entries)) { // #247
     if (e.date < from || e.date > end) continue;
     const d = by.get(e.date) ?? { kcal: 0, prot: 0 };
     d.kcal += e.kcal ?? 0; d.prot += e.prot ?? 0; by.set(e.date, d);

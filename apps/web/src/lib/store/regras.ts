@@ -104,7 +104,9 @@ export const DIET = { templates: [] as Template[], history: [] as DietHist[], we
 export const NAOCOMI = { list: [] as { date: string; meal: C.Meal }[] };
 
 export const foodRows = (): FoodRow[] => S.food as FoodRow[];
-export const foodTotals = (d: string) => foodRows().filter((f) => f.date === d).reduce((a, f) => ({ kcal: a.kcal + (f.kcal ?? 0), prot: a.prot + (f.prot ?? 0) }), { kcal: 0, prot: 0 });
+/** #247 o dia como conta: estimativa do app trocada pelo registro real da mesma refeição fica fora (regra do core). */
+export const foodDoDia = (d: string): FoodRow[] => C.registrosQueContam(foodRows().filter((f) => f.date === d));
+export const foodTotals = (d: string) => foodDoDia(d).reduce((a, f) => ({ kcal: a.kcal + (f.kcal ?? 0), prot: a.prot + (f.prot ?? 0) }), { kcal: 0, prot: 0 });
 export const entries = (): C.FoodEntry[] => foodRows();
 
 const alcool = new Map<string, C.AlcoolDia>();
@@ -269,13 +271,23 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
     if (patch.prot != null) { row.prot = patch.prot; body.protein = patch.prot; }
     row.source = "local"; row.confidence = null;
   }
-  if (Object.keys(body).length) send("PUT", `/api/food/${encodeURIComponent(id)}`, body).catch(() => {});
+  if (Object.keys(body).length) send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => receberDiaComida(row.date, r?.dia)).catch(() => {});
+}
+/**
+ * #247 o servidor devolve o dia como conta depois de apagar/editar: a estimativa que voltou (o real da refeição saiu)
+ * aparece sem recarregar. Só acrescenta e atualiza por id: registro ainda a caminho do servidor nunca some.
+ */
+export function receberDiaComida(date: string, dia: readonly FoodRow[] | undefined) {
+  if (!dia) return;
+  const por = new Map(foodRows().map((f) => [f.id, f]));
+  for (const x of dia) { if (x.date !== date) continue; const f = por.get(x.id); if (f) Object.assign(f, x); else S.food.push(x); }
+  commit();
 }
 export function deleteFood(id: string) {
   const row = foodRows().find(f => f.id === id);
   S.food = foodRows().filter((f) => f.id !== id);
   if (row?.bebida) recalcularAlcool(row.date);
-  send("DELETE", `/api/food/${encodeURIComponent(id)}`).catch(() => {
+  send<{ dia?: FoodRow[] }>("DELETE", `/api/food/${encodeURIComponent(id)}`).then((r) => { if (row) receberDiaComida(row.date, r?.dia); }).catch(() => {
     if (row?.bebida) { S.food.push(row); recalcularAlcool(row.date); commit(); }
   });
 }

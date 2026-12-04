@@ -2,6 +2,7 @@
 // (contexto()), que monta a fatia enxuta. Notas, texto de comida, contexto da dor e pedidos não são lidos; o treino do dia
 // (#121 o da semana, fonte única) é lido, mas o core só aproveita IDs do catálogo e séries (o nome, texto livre, é descartado).
 // #124 exceção na revisão: o motivo das faltas da semana, marcado {tipo:"dado_do_usuario"}.
+import { CONTA_SQL } from "./comida-estimativa.ts";
 import { JANELA_MES, MEMORIA, MUSCLE_IDS, PEDIDOS, academiaDoDia, academiasMcp, contexto, foodAverages, mondayOf, resumoClaude, resumoHistorico, resumoAlcool, weeklyTargets } from "@ciclo/core";
 import type { EstadoContexto, EstadoResumo, FoodEntry, Meal, MuscleId, Pedido } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -42,7 +43,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     precisa.treino ? listGyms(env, uid) : Promise.resolve([]),
     precisa.semana ? weekState(env, uid, d) : Promise.resolve(null),
     precisa.treino ? lerTreinoDoDia(env, uid, d, today) : Promise.resolve(null), // #121 o treino do dia da fonte única (a semana)
-    precisa.comida ? env.DB.prepare("SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date, created_at LIMIT 400").bind(uid, addDays(d, -6), d)
+    precisa.comida ? env.DB.prepare(`SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} ORDER BY date, created_at LIMIT 400`).bind(uid, addDays(d, -6), d)
       .all<{ date: string; meal: Meal | null; kcal: number | null; protein: number | null }>() : Promise.resolve(null),
     precisa.revisao ? env.DB.prepare(`SELECT s.date, l.exercise_id, l.muscle, l.kg, l.reps FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 LIMIT 2000`).bind(uid, addDays(monday, -7), d)
@@ -107,7 +108,7 @@ export async function resumoDaConta(env: Env, uid: string, d: string, now = Date
     listGyms(env, uid), healthOfWeek(env, uid, d),
     env.DB.batch([
       env.DB.prepare("SELECT region, intensity FROM pain WHERE user_id = ?1 AND resolved_at IS NULL ORDER BY created_at DESC LIMIT 8").bind(uid),
-      env.DB.prepare("SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400").bind(uid, addDays(d, -6), d),
+      env.DB.prepare(`SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} LIMIT 400`).bind(uid, addDays(d, -6), d),
       env.DB.prepare("SELECT summary_json FROM health_exam WHERE user_id = ?1 AND status = 'analisado' AND summary_json IS NOT NULL ORDER BY analyzed_at DESC LIMIT 2").bind(uid),
       env.DB.prepare("SELECT date, source FROM day_plan WHERE user_id = ?1 AND source <> 'core' ORDER BY created_at DESC LIMIT 5").bind(uid),
       env.DB.prepare("SELECT id, fact, source, created_at FROM claude_memory WHERE user_id = ?1 AND (expires_at IS NULL OR expires_at > ?2) ORDER BY created_at DESC LIMIT ?3").bind(uid, now, MEMORIA.noResumo),
