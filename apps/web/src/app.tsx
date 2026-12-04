@@ -13,13 +13,12 @@ import { LembreteDiario } from "./lib/lembrete-diario/index.tsx";
 import { Icon, Toast } from "./lib/ui/index.tsx";
 import { lsGet, lsSet } from "./lib/util.ts";
 import { MAIS, PRINCIPAL } from "./nav.ts";
+import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
 import { BotaoCenario } from "./lib/cenario/index.tsx";
 import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
 import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
-import Treino, { ResumoLento } from "./screens/treino/index.tsx";
-import Entrar from "./screens/entrar/index.tsx";
-import Legal from "./screens/legal/index.tsx";
+import Treino, { TreinoLentas } from "./screens/treino/index.tsx";
 
 // #64 Hoje e Treino (a academia) vêm no pacote inicial; o resto baixa ao abrir ou no ócio (fica no service worker).
 type P = { route: Route };
@@ -36,7 +35,9 @@ const PrimeirosPassos = telaLenta<P>(() => import("./screens/primeiros-passos/in
 const Evolucao = telaLenta<P>(() => import("./screens/evolucao/index.tsx")); // #147
 const Mais = telaLenta<P>(() => import("./screens/mais/index.tsx")); // #171 com o Sobre (versão no ar), fora do JS inicial
 const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
-const LENTAS = [ResumoLento, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta];
+const Entrar = telaLenta<P>(() => import("./screens/entrar/index.tsx")); // #245 login e termos só pesam para quem precisa deles
+const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"));
+const LENTAS = [...TreinoLentas, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta, Entrar, Legal];
 
 const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
   hoje: Hoje, treino: Treino, diario: Diario, comida: Comida, chat: Chat, corpo: Corpo, academias: Academias,
