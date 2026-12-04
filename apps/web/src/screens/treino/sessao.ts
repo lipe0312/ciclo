@@ -34,7 +34,7 @@ export function fireRest() {
 export const OUTCOME_TXT: Record<string, string> = { feito: "feito", parcial: "parcial", nao_fiz: "não fiz", nao_registrado: "não registrado" };
 export const REASON_TXT: Record<string, string> = { ocupado: "aparelho ocupado", dor: "dor", sem_tempo: "sem tempo", nao_quis: "não quis", outro: "outro" };
 export const running = () => !!(S.session && !S.session.finishedAt);
-/** `modo` (#106): "tempo" grava `seg` (mm:ss ou s); ausente = reps. */
+/** `modo` (#106): "tempo" grava `seg` (segundos); ausente = reps. */
 type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C.ModoSerie; seg?: string };
 
 // ---------- começar ----------
@@ -96,7 +96,7 @@ export const buildSummary = (endMs: number) => C.sessionSummary(endMs - S.sessio
 // ---------- séries ----------
 /** #106 Tempo | Reps do exercício nesta sessão (começa no medidaPadrao do catálogo). */
 export const modoDe = (exId: string): C.ModoSerie => S.session?.medida?.[exId] ?? C.medidaPadraoDe(exId);
-const segInicial = (exId: string) => C.fmtSegundos(C.tempoSugerido(exId, pastOf(exId)));
+const segInicial = (exId: string) => String(C.tempoSugerido(exId, pastOf(exId)));
 const novoLog = (it: C.PlanItem, base?: Log): Log => {
   const modo = modoDe(it.exerciseId), sg = suggestFor(it);
   const l: Log = { kg: base?.kg ?? sg.kg ?? "", reps: base?.reps ?? sg.reps, done: false };
@@ -134,7 +134,7 @@ export function toggleSet(i: number, k: number) {
     toast(`Série ${k + 1} desfeita`);
     return commit();
   }
-  if (l.modo === "tempo") { if (C.lerSegundos(l.seg ?? "") == null) return toast("Preencha o tempo (mm:ss, até 60:00)"); }
+  if (l.modo === "tempo") { if (C.lerSegundos(l.seg ?? "") == null) return toast("Tempo em segundos, de 1 a 3600"); }
   else if (!Number.isFinite(parseInt(String(l.reps), 10))) return toast("Preencha as repetições");
   l.done = true;
   startRest(restFor(s.plan, i));
