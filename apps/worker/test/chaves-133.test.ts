@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { call, makeEnv } from "./fakes.ts";
+import { comChaveDoUsuario } from "../src/chaves.ts";
 
 const KEK = Buffer.alloc(32, 6).toString("base64");
 const OR_A = "sk-" + "or-v1-" + "CANARIO" + "a".repeat(57);
@@ -110,10 +111,22 @@ test("GET /api/account/ia: conexão e provedores com chave ativa, só da própri
   provedorFalso();
   assert.equal((await call(env, "POST", "/api/account/chaves", { user: "bia", body: nova("deepseek", DS_B) })).status, 201);
   const b = await call(env, "GET", "/api/account/ia", { user: "bia" });
-  assert.deepEqual(b.data, { conector: "nenhum", chaves: [{ provedor: "deepseek", ativo: true }], consumo: [] });
+  assert.deepEqual(b.data, { conector: "nenhum", chaves: [{ provedor: "deepseek", ativo: true, usada: false }], consumo: [] });
   assert.ok(!b.text.includes(DS_B));
   const a = await call(env, "GET", "/api/account/ia", { user: "ana" });
   assert.deepEqual(a.data, { conector: "nenhum", chaves: [], consumo: [] }, "a conta A não vê a chave da B");
+});
+
+test("#217 usada: só depois de uma resposta bem-sucedida; chamada que falha no provedor não conta", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  provedorFalso();
+  assert.equal((await call(env, "POST", "/api/account/chaves", { user: "bia", body: nova("deepseek", DS_B) })).status, 201);
+  const uid = env.DB.raw.prepare("SELECT user_id FROM chave_ia").get().user_id as string;
+  const usada = async () => (await call(env, "GET", "/api/account/ia", { user: "bia" })).data.chaves[0].usada;
+  assert.deepEqual(await comChaveDoUsuario(env, uid, "deepseek", () => 0.0001, async () => { throw new Error("provedor fora"); }), { ok: false, motivo: "falhou" });
+  assert.equal(await usada(), false, "falhou: não é uso");
+  assert.deepEqual(await comChaveDoUsuario(env, uid, "deepseek", () => 0.0001, async () => ({ valor: "oi" })), { ok: true, valor: "oi" });
+  assert.equal(await usada(), true, "respondeu: usada");
 });
 
 test("migration 0024: aplicada sobre uma chave já guardada pela 0023, a linha fica idêntica (envelope, metadados e índice)", () => {
