@@ -14,6 +14,7 @@ import { OUTCOME_TXT, REASON_TXT, curIdx, running, startSession } from "./sessao
 import { BotaoMenu, abrirCorrigir, openEdit, openPares, openSwap } from "./folhas.tsx";
 import { Biblioteca, ExImgs } from "./biblioteca.tsx";
 import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";
+import { Cardio } from "./cardio.tsx"; // fluxo de escrita offline: fica no pacote inicial
 import { abrirGerarOutro } from "./gerar.tsx";
 import { diaDe, garantirSemana } from "../semana/estado.ts";
 import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
@@ -25,11 +26,10 @@ export { MediaBox } from "./midia.tsx";
 
 // #159 Detalhe do treino (#treino/resumo): os gráficos baixam só ao abrir (ou no ócio, via app.tsx) para o JS inicial não crescer
 export const ResumoLento = telaLenta<{ route: Route }>(() => import("../treino-resumo/index.tsx"));
-// #245 Detalhe do exercício, Histórico e Cardio também baixam ao abrir (ou no ócio, via app.tsx) e saem do JS inicial
+// #245 Detalhe do exercício e Histórico (só leitura) também baixam ao abrir (ou no ócio, via app.tsx) e saem do JS inicial
 const Detalhe = telaLenta<{ id: string }>(() => import("./detalhe.tsx").then((m) => ({ default: m.Detalhe })));
 const Historico = telaLenta<object>(() => import("./historico.tsx").then((m) => ({ default: m.Historico })));
-const Cardio = telaLenta<object>(() => import("./cardio.tsx").then((m) => ({ default: m.Cardio })));
-export const TreinoLentas = [ResumoLento, Detalhe, Historico, Cardio];
+export const TreinoLentas = [ResumoLento, Detalhe, Historico];
 
 // #122 o modo treino (timeline) baixa à parte, já no boot e em segundo plano: fica no cache para abrir sem sinal na academia
 type TL = typeof import("./timeline.tsx");
