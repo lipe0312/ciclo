@@ -150,7 +150,10 @@ test("rotas de fase: não-dono → 403; teto 501 → 400; sem Face ID recente �
 test("isolamento com 51 contas: só o dono vê pessoas e fases; a resposta tem só nome, papel e datas", async () => {
   const env = envConta();
   const d = await dono(env);
-  encher(env, 48);
+  encher(env, 47);
+  // id legítimo terminando em 199: uma regex de "199" no JSON inteiro daria falso positivo
+  const ID_199 = "0199aaaa-bbbb-4ccc-8ddd-eeeeeeee0199";
+  env.DB.raw.prepare("INSERT INTO user (id, email, name, role, created_at) VALUES (?, 'cento@exemplo.com', 'Cento Fictícia', 'user', ?)").run(ID_199, Date.now());
   const a = await contaPorConvite(env, d.cookie, "Ana Fictícia");
   const b = await contaPorConvite(env, d.cookie, "Bia Fictícia");
   env.DB.raw.prepare("UPDATE user SET peso_kg = 77.7, altura_cm = 199, nascimento = '1990-01-02' WHERE name = 'Bia Fictícia'").run();
@@ -162,7 +165,22 @@ test("isolamento com 51 contas: só o dono vê pessoas e fases; a resposta tem s
   }
   const p = await as(env, d.cookie, "GET", "/api/account/people");
   assert.equal(p.data.people.length, 51, "a lista não corta em 50");
-  for (const pp of p.data.people) assert.deepEqual(Object.keys(pp).sort(), ["createdAt", "eu", "id", "lastSeenAt", "nome", "role"]);
-  assert.ok(!/77\.7|199|1990-01-02|@exemplo/.test(p.text), "nenhum dado de saúde nem e-mail de conta");
+  assert.ok(p.data.people.some((pp: any) => pp.id === ID_199), "o id legítimo com 199 aparece");
+  const emails = env.DB.raw.prepare("SELECT email FROM user").all().map((r: any) => r.email as string);
+  const nomes = new Map<string, string>(env.DB.raw.prepare("SELECT id, name FROM user").all().map((r: any) => [r.id, r.name]));
+  for (const pp of p.data.people) {
+    assert.deepEqual(Object.keys(pp).sort(), ["createdAt", "eu", "id", "lastSeenAt", "nome", "role"]);
+    assert.equal(pp.nome, nomes.get(pp.id), "nome é exatamente o cadastrado para o id");
+    assert.equal(typeof pp.id, "string"); assert.equal(typeof pp.nome, "string"); assert.equal(typeof pp.eu, "boolean");
+    assert.ok(["owner", "user"].includes(pp.role), `papel ${pp.role}`);
+    assert.equal(typeof pp.createdAt, "number"); assert.ok(pp.lastSeenAt === null || typeof pp.lastSeenAt === "number", "lastSeenAt: número ou null");
+    for (const v of Object.values(pp)) {
+      assert.ok(!emails.includes(v as string), "nenhum e-mail de conta");
+      assert.ok(!["77.7", "199", "1990-01-02"].includes(String(v)), "nenhum dado de saúde (peso, altura, nascimento), nem como texto");
+    }
+  }
+  // corpo inteiro (vagas, fase, convites, valores aninhados): só o não ambíguo; "199" nu fica de fora porque IDs legítimos o contêm
+  assert.ok(!/77\.7|1990-01-02|@exemplo/.test(p.text), "nenhum peso, nascimento nem e-mail de conta em lugar nenhum da resposta");
+  for (const e of emails) assert.ok(!p.text.includes(e), `e-mail ${e} fora da resposta`);
   assert.equal(p.data.vagas.texto, "50 de 50 vagas");
 });
