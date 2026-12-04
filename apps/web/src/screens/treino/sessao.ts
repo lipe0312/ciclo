@@ -150,7 +150,7 @@ export function editedSet(i: number, k: number) {
   const it: C.PlanItem = S.session.plan.items[i], l = ensureLogs(it)[k];
   if (l.modo === "tempo") {
     const sg = C.lerSegundos(l.seg ?? "");
-    if (sg == null) { toast("Tempo em segundos, de 1 a 3600"); if (l.segOk != null) l.seg = l.segOk; return commit(); }
+    if (sg == null) { toast("Tempo em segundos, de 1 a 3600"); if (l.done && l.segOk != null) l.seg = l.segOk; return commit(); } // série pendente mantém o valor inválido no campo: o ✓ recusa
     l.seg = l.segOk = String(sg); // "1:30" colado vira 90
   }
   if (l.done) void syncSet(it, k, l);

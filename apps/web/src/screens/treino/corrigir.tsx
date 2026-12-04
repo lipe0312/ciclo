@@ -88,7 +88,7 @@ function Corrigir({ id }: { id: string }) {
       {sets.map((x) => <div class={`corr-serie${x.segundos != null ? " tempo" : ""}`} key={x.setNo}>
         <span class="num small sub">{x.setNo}</span>
         {x.segundos != null
-          ? <span class="tl-seg"><input class="input num" inputMode="numeric" aria-label={`Tempo da série ${x.setNo} de ${nome(ex)} em segundos`} value={x.segundos} disabled={busy} onChange={(e) => salvar(x, "seg", e.currentTarget.value)} /><span class="tl-suf small sub" aria-hidden="true">s</span></span>
+          ? <span class="tl-seg"><input class="input num" inputMode="numeric" aria-label={`Tempo da série ${x.setNo} de ${nome(ex)} em segundos`} value={x.segundos} disabled={busy} onChange={(e) => { const el = e.currentTarget, v = el.value; if (C.lerSegundos(v) == null) el.value = String(x.segundos); salvar(x, "seg", v); }} /><span class="tl-suf small sub" aria-hidden="true">s</span></span>
           : <><input class="input num" inputMode="decimal" aria-label={`Carga (kg) da série ${x.setNo} de ${nome(ex)}`} value={x.kg ?? ""} disabled={busy} onChange={(e) => salvar(x, "kg", e.currentTarget.value)} /><span class="small sub">kg ×</span>
             <input class="input num" inputMode="numeric" aria-label={`Repetições da série ${x.setNo} de ${nome(ex)}`} value={x.reps ?? ""} disabled={busy} onChange={(e) => salvar(x, "reps", e.currentTarget.value)} /></>}
         <button type="button" class="iconbtn" aria-label={`Apagar a série ${x.setNo} de ${nome(ex)}`} disabled={busy} onClick={() => apagar(x)}><Icon id="x" /></button>

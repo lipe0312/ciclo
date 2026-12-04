@@ -27,7 +27,7 @@ before(async () => {
   await build({
     stdin: {
       contents: `export { SetRows } from "./src/screens/treino/timeline.tsx";
-        export { toggleSet, doneSets } from "./src/screens/treino/sessao.ts";
+        export { toggleSet, editedSet, doneSets } from "./src/screens/treino/sessao.ts";
         export { S, C } from "./src/lib/store/index.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
@@ -101,4 +101,27 @@ test("polichinelo (ambos): seletor começa em Tempo; trocar para Reps mostra kg 
   const b = enviados.filter((x) => x.path.endsWith("/sets")).at(-1)!.body;
   assert.equal(b.reps, 30); assert.equal(b.segundos, undefined);
   assert.deepEqual(M.doneSets("Star_Jump"), [{ kg: 0, reps: 0, segundos: 60 }, { kg: 0, reps: 30 }]);
+});
+
+test("#250 tempo inválido: sair do campo não vira outro valor e o ✓ não conclui; série feita volta ao valor válido", async () => {
+  sessao();
+  const antes = enviados.length;
+  M.S.session.logs.Plank = [{ kg: "", reps: "", done: false, modo: "tempo", seg: "30" }];
+  M.S.session.logs.Plank[0].seg = "3601";
+  M.editedSet(1, 0);
+  assert.equal(M.S.session.logs.Plank[0].seg, "3601", "pendente mantém o inválido no campo");
+  M.toggleSet(1, 0); await tick();
+  assert.equal(M.S.session.logs.Plank[0].done, false, "não concluiu");
+  assert.equal(enviados.length, antes, "nada foi ao servidor");
+  M.S.session.logs.Plank = [{ kg: "", reps: "", done: true, modo: "tempo", seg: "90", segOk: "90" }];
+  M.S.session.logs.Plank[0].seg = "0";
+  M.editedSet(1, 0);
+  assert.equal(M.S.session.logs.Plank[0].seg, "90", "feita volta ao último válido");
+});
+
+test("#250 sessão antiga com seg 1:30: o campo mostra 90, não o bruto", () => {
+  sessao();
+  M.S.session.logs.Plank = [{ kg: "", reps: "", done: false, modo: "tempo", seg: "1:30" }];
+  const n = montar(1);
+  assert.equal(n.todos().find((e) => e.localName === "input")!.value ?? "", "90");
 });

@@ -124,7 +124,7 @@ function Rodape({ cur }: { cur: number }) {
   const logs = items[cur] ? ensureLogs(items[cur]) : [];
   const pend = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), s.logs, s.skipped, cur);
   let main;
-  if (k >= 0) { const l = logs[k]; main = <button type="button" class="btn pri lg full" onClick={() => toggleSet(cur, k)}><Icon id="check" />Concluir série {k + 1}{l.modo === "tempo" ? ` · ${l.seg ?? ""}` : String(l.kg) ? ` · ${l.kg} kg × ${l.reps}` : ` · ${l.reps} reps`}</button>; }
+  if (k >= 0) { const l = logs[k]; main = <button type="button" class="btn pri lg full" onClick={() => toggleSet(cur, k)}><Icon id="check" />Concluir série {k + 1}{l.modo === "tempo" ? ` · ${C.lerSegundos(l.seg ?? "") ?? l.seg ?? ""}` : String(l.kg) ? ` · ${l.kg} kg × ${l.reps}` : ` · ${l.reps} reps`}</button>; }
   else if (pend >= 0) main = <button type="button" class="btn pri lg full" onClick={() => goEx(pend)}>Próximo exercício <Icon id="arrow" /></button>;
   else main = <button type="button" class="btn pri lg full" onClick={openFinish}><Icon id="check" />Terminar treino ({p.setsDone} séries)</button>;
   return <footer class="modo-foot" ref={foot}><Descanso />{main}</footer>;
