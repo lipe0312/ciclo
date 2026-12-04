@@ -25,6 +25,7 @@ export function CheckoutCard() {
   const ses = S.week.sessions.find((s: any) => s.date === d);
   const trained = ses ? true : c.trained;
   const aguaInvalida = useRef(false); // campo de água aberto com valor inválido: salvar não passa por cima
+  const diaRef = useRef(d); if (diaRef.current !== d) { diaRef.current = d; aguaInvalida.current = false; } // #254 trocou o dia: o campo some, o bloqueio também
   function save() {
     if (aguaInvalida.current) return toast("Água: use de 0 a 10 L");
     if (c.cardio?.type && !c.cardio.minutes) return toast("Diga os minutos do cardio");
@@ -63,7 +64,7 @@ export function CheckoutCard() {
         <label class="f" for="coSteps" style="margin-top:8px">Passos (opcional)</label>
         <input class="input num" id="coSteps" key={`st-${d}`} inputMode="numeric" placeholder="ex.: 8000" style="max-width:160px" defaultValue={c.cardio?.steps ?? ""}
           onChange={(e) => { const n = parseInt(e.currentTarget.value.replace(/\D/g, ""), 10); setCardio({ steps: Number.isFinite(n) ? clamp(n, 0, 100000) : undefined }); }} /></div>
-      <div class="ckrow"><span class="small">Água</span><span class="row" style="gap:8px"><StepperDigitar value={water} step={0.25} sugerido={sugerida} onStep={(s) => setWater(water + s)}
+      <div class="ckrow"><span class="small">Água</span><span class="row" style="gap:8px"><StepperDigitar key={`ag-${d}`} value={water} step={0.25} sugerido={sugerida} semValor={c.waterMl == null} onStep={(s) => setWater(water + s)}
           digitar={{ label: "Água em litros", min: 0, max: C.CHECKOUT_LIMITS.waterMl / 1000, onSet: setWater, onInvalido: (b) => { aguaInvalida.current = b; } }} />
         {sugerida ? <span class="tiny sub">média da semana · <button type="button" class="btn ghost agua-usar" onClick={() => setWater(water)}>Usar</button></span>
           : <span class="tiny sub num">{fmt(Math.round(water / 0.25))} copos</span>}</span></div>

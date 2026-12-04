@@ -70,10 +70,12 @@ test("fiação: dev-cenario espera o 1º build antes do wrangler e o Worker est�
   assert.match(ler("scripts/e2e-mcp.mjs"), /umaVezMais\(.*ativo: emCI\(\)/);
 });
 
-test("ci.yml: o dist é construído uma vez antes dos roteiros e o teto do job continua 15 min (roteiro 6)", () => {
+test("ci.yml: o dist é construído uma vez antes dos roteiros e o teto do job continua 15 min (roteiro 7)", () => {
   const y = ler(".github/workflows/ci.yml");
   const e2e = y.split(/^ {2}e2e:$/m)[1].split(/^ {2}deploy-dry:$/m)[0];
   assert.match(e2e, /timeout-minutes: 15\n/);
   assert.ok(e2e.indexOf("run: npm run build") < e2e.indexOf("npm run e2e:primeiro-acesso"), "build antes dos roteiros");
-  assert.equal((e2e.match(/timeout-minutes: 6/g) ?? []).length, 6);
+  assert.equal((e2e.match(/timeout-minutes: 6/g) ?? []).length, 7);
+  const roteiros = [...e2e.matchAll(/run: npm run (e2e:[\w-]+)/g)].map((m) => m[1]);
+  assert.deepEqual(roteiros, ["e2e:primeiro-acesso", "e2e:pular", "e2e:treino-atual", "e2e:navegacao", "e2e:chat", "e2e:mcp", "e2e:diario"]);
 });

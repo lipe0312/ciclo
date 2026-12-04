@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  aguaSugerida, diaryCoverage, absenceGap, diaryReminder, healthWeek, healthMaintenance, healthText, checkoutCardioEntry, cardioWeekSummary,
+  aguaSugerida, diarioDesde, DIARIO_DIAS, diaryCoverage, absenceGap, diaryReminder, healthWeek, healthMaintenance, healthText, checkoutCardioEntry, cardioWeekSummary,
   checkExamFile, checkExamSummary, examExpiresAt, EXAM_MAX_PDF_BYTES, EXAM_TTL_MS, lastDays, weekDates,
 } from "../src/index.ts";
 import type { CheckoutLite } from "../src/index.ts";
@@ -132,4 +132,20 @@ test("aguaSugerida: 0, 1 e 7 dias, ignora dias sem água e arredonda a 250 ml", 
   assert.equal(aguaSugerida([ck("2026-03-09", 2000), ck("2026-03-08", null), ck("2026-03-07", 0)], "2026-03-10"), 2000); // sem água (null ou 0) não entra na média
   assert.equal(aguaSugerida([ck("2026-03-09", 1900), ck("2026-03-08", 1900)], "2026-03-10"), 2000);
   assert.equal(aguaSugerida([ck("2026-03-09", 1800)], "2026-03-10"), 1750);
+});
+
+// #254 média válida que arredonda para 0 ainda sugere o passo mínimo; o histórico buscado cobre a janela do dia mais antigo do calendário.
+test("aguaSugerida: média pequena (100 ml) mantém a sugestão com o valor real, sem piso de 250", () => {
+  assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 100 }], "2026-03-10"), 100);
+  assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 40 }], "2026-03-10"), 40);
+  assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 4 }], "2026-03-10"), 10); // média > 0 nunca sugere 0
+});
+test("diarioDesde: a busca começa 7 dias antes do dia mais antigo do calendário", () => {
+  const hoje = "2026-03-31", d = lastDays(hoje, DIARIO_DIAS)[0];
+  assert.equal(d, "2026-03-02");
+  assert.equal(diarioDesde(hoje), "2026-02-23"); // 30 dias de calendário + 7 da janela da água
+  const ck = (date: string) => ({ date, waterMl: 2000 });
+  const buscados = lastDays(hoje, 60).filter((x) => x >= diarioDesde(hoje)).map(ck);
+  assert.equal(aguaSugerida(buscados.filter((x) => x.date < d), d), 2000);
+  assert.equal(buscados.filter((x) => x.date < d).length, 7);
 });
