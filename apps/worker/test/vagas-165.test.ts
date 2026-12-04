@@ -167,8 +167,10 @@ test("isolamento com 51 contas: só o dono vê pessoas e fases; a resposta tem s
   assert.equal(p.data.people.length, 51, "a lista não corta em 50");
   assert.ok(p.data.people.some((pp: any) => pp.id === ID_199), "o id legítimo com 199 aparece");
   const emails = env.DB.raw.prepare("SELECT email FROM user").all().map((r: any) => r.email as string);
+  const nomes = new Map<string, string>(env.DB.raw.prepare("SELECT id, name FROM user").all().map((r: any) => [r.id, r.name]));
   for (const pp of p.data.people) {
     assert.deepEqual(Object.keys(pp).sort(), ["createdAt", "eu", "id", "lastSeenAt", "nome", "role"]);
+    assert.equal(pp.nome, nomes.get(pp.id), "nome é exatamente o cadastrado para o id");
     assert.equal(typeof pp.id, "string"); assert.equal(typeof pp.nome, "string"); assert.equal(typeof pp.eu, "boolean");
     assert.ok(["owner", "user"].includes(pp.role), `papel ${pp.role}`);
     assert.equal(typeof pp.createdAt, "number"); assert.ok(pp.lastSeenAt === null || typeof pp.lastSeenAt === "number", "lastSeenAt: número ou null");
