@@ -137,3 +137,15 @@ test("Sobre sem commit (versão de desenvolvimento) não inventa link; versão e
   assert.ok(!links(raiz).some((l) => (l.getAttribute("href") ?? "").includes("/commit/")));
   assert.ok(!raiz.todos().some((e) => e.localName === "img"), "o texto é escapado");
 });
+
+test("Sobre offline (#211): um único aviso com 'Tentar de novo' como link, sem repetir o erro do ambiente", async () => {
+  M.S.onboarding = "ok";
+  const f = (globalThis as any).fetch;
+  (globalThis as any).fetch = async () => { throw new TypeError("offline"); };
+  let raiz;
+  try { raiz = await montar(M.Mais); } finally { (globalThis as any).fetch = f; }
+  const t = texto(raiz);
+  assert.ok(t.includes("Não deu para ler a versão no ar"), t);
+  assert.ok(!t.includes("Não deu para ler o ambiente"), t);
+  assert.ok(!raiz.todos().some((e) => e.localName === "button" && (e.getAttribute("class") ?? "").includes("ghost") && texto(e).includes("Tentar de novo")));
+});
