@@ -19,7 +19,8 @@ export function Seg<T>({ opts, value, onPick, label, cls = "" }: { opts: [T, str
   </div>;
 }
 
-/** `value` null = ainda não respondido (#71): mostra "—" e o 1º toque começa de um valor do meio (quem chama decide). */
+/** `value` null = ainda não respondido (#71): mostra "—" e o 1º toque começa de um valor do meio (quem chama decide).
+ *  Versão com digitação do número (#198): `stepper-digitar.tsx` (fora do JS inicial, orçamento #64). */
 export const Stepper = ({ value, step, unit = "", onStep }: { value: number | null; step: number; unit?: string; onStep: (d: number) => void }) =>
   <span class="stepper"><button type="button" aria-label="menos" onClick={() => onStep(-step)}>−</button>
     <span class="num">{value == null ? "—" : <>{fmt(value, step < 1 ? 1 : 0)}{unit}</>}</span>

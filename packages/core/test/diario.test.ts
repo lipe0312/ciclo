@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  diaryCoverage, absenceGap, diaryReminder, healthWeek, healthMaintenance, healthText, checkoutCardioEntry, cardioWeekSummary,
+  aguaSugerida, diaryCoverage, absenceGap, diaryReminder, healthWeek, healthMaintenance, healthText, checkoutCardioEntry, cardioWeekSummary,
   checkExamFile, checkExamSummary, examExpiresAt, EXAM_MAX_PDF_BYTES, EXAM_TTL_MS, lastDays, weekDates,
 } from "../src/index.ts";
 import type { CheckoutLite } from "../src/index.ts";
@@ -119,4 +119,17 @@ test("resumo do exame: valida marcadores e mudanças; recusa campos fora do form
 test("calendário: últimos N dias até hoje, do mais antigo ao mais novo", () => {
   const d = lastDays(W[2], 30);
   assert.equal(d.length, 30); assert.equal(d[29], W[2]); assert.equal(d[0], "2026-10-13");
+});
+
+// #198 água sugerida: média dos 7 dias anteriores com água registrada, em passos de 250 ml.
+test("aguaSugerida: 0, 1 e 7 dias, ignora dias sem água e arredonda a 250 ml", () => {
+  const ck = (date: string, waterMl: number | null) => ({ date, waterMl });
+  assert.equal(aguaSugerida([], "2026-03-10"), 0);
+  assert.equal(aguaSugerida([ck("2026-03-09", null)], "2026-03-10"), 0);
+  assert.equal(aguaSugerida([ck("2026-03-09", 2000)], "2026-03-10"), 2000);
+  const sete = [1500, 2000, 2500, 1750, 2250, 2000, 1900].map((v, i) => ck(`2026-03-0${i + 3}`, v));
+  assert.equal(aguaSugerida([...sete, ck("2026-03-10", 9000), ck("2026-02-20", 9000)], "2026-03-10"), 2000); // fora da janela e o próprio dia não contam
+  assert.equal(aguaSugerida([ck("2026-03-09", 2000), ck("2026-03-08", null), ck("2026-03-07", 0)], "2026-03-10"), 2000); // sem água (null ou 0) não entra na média
+  assert.equal(aguaSugerida([ck("2026-03-09", 1900), ck("2026-03-08", 1900)], "2026-03-10"), 2000);
+  assert.equal(aguaSugerida([ck("2026-03-09", 1800)], "2026-03-10"), 1750);
 });
