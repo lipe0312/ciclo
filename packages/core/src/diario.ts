@@ -102,7 +102,8 @@ export const diarioDesde = (hoje: string): string => addDays(hoje, -(DIARIO_DIAS
 /** #198 Água sugerida no checkout: média dos 7 dias anteriores a `data` com água registrada (> 0), arredondada a 250 ml. Sem histórico → 0. Só sugere, nunca grava. */
 export function aguaSugerida(checkouts: { date: string; waterMl: number | null }[], data: string): number {
   const j = lastDays(addDays(data, -1), AGUA_JANELA), ml = checkouts.filter((c) => j.includes(c.date) && c.waterMl).map((c) => c.waterMl!);
-  return ml.length ? Math.max(250, Math.round(ml.reduce((a, b) => a + b) / ml.length / 250) * 250) : 0; // média de valores já ≤ 10 L; há histórico → no mínimo 1 passo
+  const m = ml.reduce((a, b) => a + b, 0) / (ml.length || 1); // média de valores já ≤ 10 L; < 125 ml não vira 0 nem sobe para 250: passos de 10 ml
+  return Math.round(m / 250) * 250 || Math.round(m / 10) * 10;
 }
 /** Regra de "manutenção por saúde": 3+ dias com álcool ou sono médio < 6 h (com ≥ 3 noites registradas). Só sugere. */
 export function healthMaintenance(h: HealthWeek): { suggest: boolean; reasons: string[] } {

@@ -135,8 +135,9 @@ test("aguaSugerida: 0, 1 e 7 dias, ignora dias sem água e arredonda a 250 ml", 
 });
 
 // #254 média válida que arredonda para 0 ainda sugere o passo mínimo; o histórico buscado cobre a janela do dia mais antigo do calendário.
-test("aguaSugerida: média pequena (100 ml) sugere 250 ml, não 0", () => {
-  assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 100 }], "2026-03-10"), 250);
+test("aguaSugerida: média pequena (100 ml) mantém a sugestão com o valor real, sem piso de 250", () => {
+  assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 100 }], "2026-03-10"), 100);
+  assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 40 }], "2026-03-10"), 40);
 });
 test("diarioDesde: a busca começa 7 dias antes do dia mais antigo do calendário", () => {
   const hoje = "2026-03-31", d = lastDays(hoje, DIARIO_DIAS)[0];
