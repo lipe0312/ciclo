@@ -34,7 +34,7 @@ test("recap grava a estimativa; o MCP registra a mesma refeição → o total do
   const env = makeEnv(), d = dia(-1);
   const logs: string[] = [];
   const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info };
-  for (const k of ["log", "warn", "error", "info"] as const) console[k] = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
+  for (const k of ["log", "warn", "error", "info"] as const) console[k] = (...a: unknown[]) => { logs.push(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x, Object.getOwnPropertyNames(x ?? {})) ?? String(x))).join(" ")); };
   try {
     const a = await conta(env, "ana"), b = await conta(env, "bia");
     await a.ok("POST", "/api/food", { date: d, meal: "almoco", text: "arroz e feijão", kcal: 600, protein: 20 });
@@ -70,6 +70,9 @@ test("recap grava a estimativa; o MCP registra a mesma refeição → o total do
     const p2 = await a.tool("ciclo_comida_registrar", { ...args, simular: true });
     assert.equal(p2.refeicoes[0].acao, "duplicado");
     assert.equal(p2.refeicoes[0].substituiEstimativa, undefined);
+    const g2 = await a.tool("ciclo_comida_registrar", { confirmar: p2.token }); // confirma de verdade: nada novo
+    assert.equal(g2.gravado, false);
+    assert.equal(g2.totalDoDia.kcal, real);
     assert.equal(await a.totalApp(d), real);
     assert.equal((env.DB.raw.prepare("SELECT COUNT(*) AS n FROM food_log WHERE user_id = ? AND date = ?").get(uid(env, "ana"), d) as { n: number }).n, 3);
 
@@ -118,7 +121,8 @@ test("migration: marca só estimativa com registro real na refeição; não toca
   const DB = fakeD1(MIG), db = DB.raw;
   for (const u of ["ana", "bia"]) db.prepare("INSERT INTO user (id,email,created_at) VALUES (?,?,1)").run(u, u + "@example.invalid");
   const d = "2026-11-10";
-  const ins = db.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, confidence, manual, bebida, source, created_at) VALUES (?, ?, ?, 'fictício', ?, ?, 10, ?, 10, ?, ?, ?, 'local', 1)");
+  const ins0 = db.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, confidence, manual, bebida, source, created_at) VALUES (?, ?, ?, ?, ?, ?, 10, ?, 10, ?, ?, ?, 'local', 1)");
+  const ins = { run: (u: string, id: string, dt: string, meal: string, k: number, ke: number, c: string | null, man: number, beb: number, texto = c === "estimativa" ? "Não lembro (estimativa)" : "fictício") => ins0.run(u, id, dt, texto, meal, k, ke, c, man, beb) };
   ins.run("ana", "est-com-real", d, "jantar", 900, 900, "estimativa", 0, 0); // sai
   ins.run("ana", "real", d, "jantar", 650, 650, "media", 0, 0);
   ins.run("ana", "est-sozinha", d, "almoco", 700, 700, "estimativa", 0, 0); // fica
@@ -127,6 +131,8 @@ test("migration: marca só estimativa com registro real na refeição; não toca
   ins.run("ana", "est-com-bebida", d, "lanche", 200, 200, "estimativa", 0, 0); // fica: bebida não é a refeição
   ins.run("ana", "bebida", d, "lanche", 120, 120, null, 0, 1);
   ins.run("bia", "b-est", d, "jantar", 800, 800, "estimativa", 0, 0); // fica: o real do jantar é da outra conta
+  ins.run("bia", "b-descrito", d, "almoco", 340, 340, "estimativa", 0, 0, "arroz e feijão"); // recap descrito: registro real, fica
+  ins.run("bia", "b-fruta", d, "almoco", 90, 90, "media", 0, 0);
   const foto = () => db.prepare("SELECT * FROM food_log ORDER BY user_id, id").all().map((r) => ({ ...r }));
   const antes = foto();
   const sql = readFileSync(new URL("../migrations/" + MIG, import.meta.url), "utf8");
@@ -149,11 +155,12 @@ test("o predicado SQL do total (CONTA_SQL) é o mesmo que a regra do core", () =
   const confs = ["estimativa", "substituida", "media", null] as const, meals = ["cafe", "jantar", null] as const;
   let n = 0, seed = 7;
   const rnd = (k: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k; };
-  const ins = db.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, confidence, manual, bebida, source, created_at) VALUES ('ana', ?, ?, 'x', ?, 100, ?, ?, ?, 'local', 1)");
-  for (let i = 0; i < 200; i++) ins.run(`r${n++}`, `2026-11-1${rnd(3)}`, meals[rnd(3)], confs[rnd(4)], rnd(4) === 0 ? 1 : 0, rnd(5) === 0 ? 1 : 0);
-  type R = { id: string; date: string; meal: null; confidence: string | null; manual: number; bebida: number };
-  const todas = db.prepare("SELECT id, date, meal, confidence, manual, bebida FROM food_log ORDER BY id").all() as R[];
-  const core = registrosQueContam(todas.map((r) => ({ ...r, manual: !!r.manual, bebida: !!r.bebida }))).map((r) => r.id).sort();
+  const ins = db.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, confidence, manual, bebida, source, created_at) VALUES ('ana', ?, ?, ?, ?, 100, ?, ?, ?, 'local', 1)");
+  const textos = ["Não lembro (estimativa)", "arroz e feijão"];
+  for (let i = 0; i < 300; i++) ins.run(`r${n++}`, `2026-11-1${rnd(3)}`, textos[rnd(3) === 0 ? 1 : 0], meals[rnd(3)], confs[rnd(4)], rnd(4) === 0 ? 1 : 0, rnd(5) === 0 ? 1 : 0);
+  type R = { id: string; date: string; meal: null; confidence: string | null; manual: number; bebida: number; raw_text: string };
+  const todas = db.prepare("SELECT id, date, meal, confidence, manual, bebida, raw_text FROM food_log ORDER BY id").all() as R[];
+  const core = registrosQueContam(todas.map((r) => ({ ...r, text: r.raw_text, manual: !!r.manual, bebida: !!r.bebida }))).map((r) => r.id).sort();
   const sql = (db.prepare(`SELECT id FROM food_log WHERE user_id = 'ana' AND ${CONTA_SQL} ORDER BY id`).all() as { id: string }[]).map((r) => r.id).sort();
   assert.deepEqual(sql, core);
 });

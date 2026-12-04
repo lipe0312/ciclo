@@ -52,3 +52,13 @@ test("prévia: quanto de estimativa a refeição perde; médias usam a mesma reg
   assert.equal(media.avgKcal, 650);
   assert.deepEqual(media.byMeal, [{ meal: "jantar", kcal: 650, share: 100 }]);
 });
+
+test("recap com descrição (\"arroz e feijão\") é registro real, mesmo com a confiança da estimativa local; só o \"Não lembro\" é estimativa", () => {
+  const descrito: FoodEntry = { date: D, meal: "almoco", kcal: 340, prot: 13, confidence: "estimativa", text: "arroz e feijão" };
+  assert.equal(ehEstimativa(descrito), false);
+  assert.equal(ehRegistroReal(descrito), true);
+  const fruta = real(D, "almoco", 90);
+  assert.equal(dayTotals([descrito, fruta], D).kcal, 430, "a fruta do app não apaga o arroz e feijão do recap");
+  // e o recap descrito troca o "Não lembro" da mesma refeição
+  assert.equal(dayTotals([est(D, "almoco", 700), descrito], D).kcal, 340);
+});

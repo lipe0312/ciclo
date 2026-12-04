@@ -78,9 +78,15 @@ export interface DayTotals { date: string; kcal: number; prot: number; logged: b
 // ---------- #247 estimativa × registro real ----------
 /** Confiança gravada na linha da estimativa do app e na que o registro real trocou (fica no banco, reversível). */
 export const CONF_ESTIMATIVA = "estimativa", CONF_SUBSTITUIDA = "substituida";
-export type LinhaComida = Pick<FoodEntry, "date" | "meal" | "confidence" | "manual" | "bebida">;
-/** Linha que o app pôs só para tapar a refeição sem registro. Editada à mão pela pessoa deixa de ser estimativa. */
-export const ehEstimativa = (e: LinhaComida) => e.confidence === CONF_ESTIMATIVA && !e.manual && !e.bebida;
+/** Texto exato da linha que o recap grava quando a pessoa não lembra o que comeu (o recap com descrição é registro dela). */
+export const TEXTO_NAO_LEMBRO = "Não lembro (estimativa)";
+export type LinhaComida = Pick<FoodEntry, "date" | "meal" | "confidence" | "manual" | "bebida" | "text">;
+/**
+ * Linha que o app pôs só para tapar a refeição sem registro: o "Não lembro" do recap (confiança + texto exatos). O recap
+ * com descrição ("arroz e feijão") também leva confiança "estimativa" (é a estimativa local do texto), mas é registro real.
+ * Editada à mão pela pessoa deixa de ser estimativa.
+ */
+export const ehEstimativa = (e: LinhaComida) => e.confidence === CONF_ESTIMATIVA && e.text === TEXTO_NAO_LEMBRO && !e.manual && !e.bebida;
 /** Registro de verdade de uma refeição: nem estimativa, nem substituída, nem bebida. */
 export const ehRegistroReal = (e: LinhaComida) => !e.bebida && e.confidence !== CONF_SUBSTITUIDA && !ehEstimativa(e);
 const chaveRefeicao = (e: LinhaComida) => `${e.date}|${e.meal}`;

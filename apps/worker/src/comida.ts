@@ -11,7 +11,7 @@ import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia
 import { desmarcarNaoComi, marcarNaoComi, naoComiDe, naoComiIn, regrasMedias, salvarRegrasMedias } from "./comida-medias.ts";
 
 import { consultaAlcool, diasAlcool, medidaIn } from "./alcool.ts";
-import { CONTA_SQL, marcarSubstituidas } from "./comida-estimativa.ts";
+import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 
 export type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 export const MAX_AUDIO = 4 * 1024 * 1024;
@@ -148,7 +148,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'local', ?10)")
         .bind(u.id, fid, d, text, meal, kcal, prot, est.kcal || null, est.prot || null, Date.now()),
       env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?4, ?1, ?2, ?3, 'registrar_comida', 'haiku')").bind(id(), Date.now(), `[comida ${d}] ${text}`, u.id),
-      marcarSubstituidas(env, u.id, d), // #247 o registro real troca a estimativa da refeição, no mesmo lote
+      ...reconciliar(env, u.id, { date: d }), // #247 o registro real troca a estimativa da refeição, no mesmo lote
     ]);
     return json({ id: fid, meal, kcal, prot }, 201);
   });
@@ -165,9 +165,9 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const m = medidaIn(medicao ? b : { ml: cur.bebida_ml, teor: cur.bebida_teor });
       const kcal = m ? kcalBebida(m.ml, m.teor) : cur.bebida && !medicao ? cur.kcal : null;
       const estimado = !!cur.bebida_estimada && !medicao;
-      await env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
+      await env.DB.batch([env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
         bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL
-        WHERE user_id=?1 AND id=?2`).bind(u.id, p.id, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado)).run();
+        WHERE user_id=?1 AND id=?2`).bind(u.id, p.id, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado)), ...reconciliar(env, u.id, { date: cur.date })]); // #247 o real virou bebida: a refeição pode ter ficado sem registro
       return json({ ok: true, kcal, prot: 0, source: "local", bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado });
     }
     const kcalIn = num(b.kcal, "kcal", 0, 20000, false), protIn = num(b.protein, "protein", 0, 1000, false);
@@ -180,14 +180,16 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     await env.DB.batch([
       env.DB.prepare("UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2")
         .bind(u.id, p.id, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual),
-      marcarSubstituidas(env, u.id, cur.date), // #247 a edição pode ter virado registro real (ou mudado de refeição)
+      ...reconciliar(env, u.id, { date: cur.date }), // #247 a edição pode ter virado registro real (ou mudado de refeição)
     ]);
     return json({ ok: true, kcal, prot: protein, source });
   });
 
   on("DELETE", "/api/food/:id", async (_req, env, p, u) => {
-    const r = await env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id).run();
-    if (!r.meta.changes) throw new HttpError(404, "registro não encontrado");
+    const cur = await env.DB.prepare("SELECT date FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id).first<{ date: string }>();
+    if (!cur) throw new HttpError(404, "registro não encontrado");
+    // #247 apagou o real da refeição: a estimativa que ele tinha trocado volta a contar, no mesmo lote
+    await env.DB.batch([env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id), ...reconciliar(env, u.id, { date: cur.date })]);
     return json({ ok: true });
   });
 

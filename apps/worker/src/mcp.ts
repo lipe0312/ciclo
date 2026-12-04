@@ -1,7 +1,7 @@
 // Servidor MCP remoto mínimo (Streamable HTTP, respostas JSON, sem estado) — zero dependências.
 // Usado como "connector personalizado" no claude.ai / Desktop / app do celular e, via apps/mcp-local, no Claude Code.
 // Princípio de custo: ferramentas devolvem JSON COMPACTO; o Claude manda só IDs/números e o core valida e hidrata.
-import { CONTA_SQL, marcarSubstituidas } from "./comida-estimativa.ts";
+import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
 import { ACAO_REVISAR_TREINO, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
 import type { Schema } from "@ciclo/core";
@@ -198,7 +198,7 @@ export const TOOLS: Tool[] = [
         env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, confidence, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)")
           .bind(uid, id(), d, texto, a.refeicao ? oneOf(a.refeicao, "refeicao", MEALS) : null, kcal, prot,
             a.confianca ? oneOf(a.confianca, "confianca", ["alta", "media", "baixa"] as const) : "media", kcal != null || prot != null ? "claude" : "local", Date.now()),
-        marcarSubstituidas(env, uid, d), // #247 o registro real troca a estimativa da refeição
+        ...reconciliar(env, uid, { date: d }), // #247 o registro real troca a estimativa da refeição
       ]);
       return { ok: true };
     },

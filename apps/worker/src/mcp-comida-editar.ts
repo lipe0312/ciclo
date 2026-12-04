@@ -2,7 +2,7 @@
 // período para corrigir em lote. Uma chamada = uma prévia (antes → depois por item) = uma aprovação = um lote do D1 = um
 // desfazer (ciclo_comida_desfazer volta cada registro à foto `antes`). Segue a preferência comida_aprovacao (#81).
 // Guarda o par texto original → itens finais (raw_original + items) para a #80. SQL com bind e sempre por user_id.
-import { CONTA_SQL, marcarSubstituidas } from "./comida-estimativa.ts";
+import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, lerItensGravados, planejarEdicao } from "@ciclo/core";
 import type { DiffItem, ItemInformado } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -57,7 +57,7 @@ async function aplicar(env: Env, uid: string, p: PayloadEditar) {
       kcal = ?6, protein = ?7, source = 'claude', via = 'mcp', confidence = 'media', manual = 0, lote = ?8, corrigido_at = ?9 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
     .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now)),
     // #247 o "Não lembro" corrigido vira registro real: as outras estimativas da refeição saem da conta, no mesmo lote
-    ...[...new Set(oks.map((c) => c.r.date))].map((d) => marcarSubstituidas(env, uid, d))]);
+    ...[...new Set(oks.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]);
   const datas = [...new Set(oks.map((c) => c.r.date))].sort();
   const porDia = await Promise.all(datas.map(async (d) => {
     const { results } = await env.DB.prepare(`SELECT kcal, protein FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} LIMIT 200`).bind(uid, d).all<{ kcal: number | null; protein: number | null }>();
