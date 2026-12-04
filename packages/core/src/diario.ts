@@ -96,14 +96,13 @@ export function healthWeek(dates: string[], checkins: { date: string; sleepH: nu
 }
 /** #254 Dias do calendário do Diário (o maior período) e a janela da média de água. */
 export const DIARIO_DIAS = 30;
-const AGUA_JANELA = 7;
 /** #254 Primeiro dia que o app busca: o dia mais antigo do calendário precisa dos 7 dias anteriores para a média da água. */
-export const diarioDesde = (hoje: string): string => addDays(hoje, -(DIARIO_DIAS - 1) - AGUA_JANELA);
+export const diarioDesde = (hoje: string): string => addDays(hoje, -(DIARIO_DIAS + 6));
 /** #198 Água sugerida no checkout: média dos 7 dias anteriores a `data` com água registrada (> 0), arredondada a 250 ml. Sem histórico → 0. Só sugere, nunca grava. */
 export function aguaSugerida(checkouts: { date: string; waterMl: number | null }[], data: string): number {
-  const j = lastDays(addDays(data, -1), AGUA_JANELA), ml = checkouts.filter((c) => j.includes(c.date) && c.waterMl).map((c) => c.waterMl!);
-  const m = ml.reduce((a, b) => a + b, 0) / (ml.length || 1); // média de valores já ≤ 10 L; < 125 ml não vira 0 nem sobe para 250: passos de 10 ml
-  return Math.round(m / 250) * 250 || Math.round(m / 10) * 10;
+  const j = lastDays(addDays(data, -1), 7), ml = checkouts.filter((c) => j.includes(c.date) && c.waterMl).map((c) => c.waterMl!);
+  const m = ml.reduce((a, b) => a + b, 0) / ml.length; // média de valores já ≤ 10 L; < 125 ml não vira 0 nem sobe para 250: passos de 10 ml (piso 10)
+  return ml.length ? Math.round(m / 250) * 250 || Math.ceil(m / 10) * 10 : 0;
 }
 /** Regra de "manutenção por saúde": 3+ dias com álcool ou sono médio < 6 h (com ≥ 3 noites registradas). Só sugere. */
 export function healthMaintenance(h: HealthWeek): { suggest: boolean; reasons: string[] } {

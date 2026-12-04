@@ -25,6 +25,14 @@ test("parseLitros: limite vale sobre o digitado (10,0004 é inválido), 10 e 10,
   assert.equal(parseLitros("10,00", 0, 10), 10);
   assert.equal(parseLitros("9,999", 0, 10), 10); // 9,999 está dentro; arredonda a 2 casas
 });
+test("parseLitros: o mínimo também vale sobre o digitado (0,499 com mín. 0,5 é inválido)", () => {
+  assert.equal(parseLitros("0,499", 0.5, 10), null);
+  assert.equal(parseLitros("0,5", 0.5, 10), 0.5);
+});
+test("loadDiario busca desde C.diarioDesde (não uma janela fixa)", async () => {
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync(new URL("../src/lib/diario/estado.ts", import.meta.url), "utf8"), /const from = C\.diarioDesde\(today\)/);
+});
 test("parseLitros: 3ª casa arredonda sem erro de float (1,005 → 1,01) e 2,333 → 2,33", () => {
   assert.equal(parseLitros("1,005", 0, 10), 1.01);
   assert.equal(parseLitros("1.004", 0, 10), 1);

@@ -138,10 +138,12 @@ test("aguaSugerida: 0, 1 e 7 dias, ignora dias sem água e arredonda a 250 ml", 
 test("aguaSugerida: média pequena (100 ml) mantém a sugestão com o valor real, sem piso de 250", () => {
   assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 100 }], "2026-03-10"), 100);
   assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 40 }], "2026-03-10"), 40);
+  assert.equal(aguaSugerida([{ date: "2026-03-09", waterMl: 4 }], "2026-03-10"), 10); // média > 0 nunca sugere 0
 });
 test("diarioDesde: a busca começa 7 dias antes do dia mais antigo do calendário", () => {
   const hoje = "2026-03-31", d = lastDays(hoje, DIARIO_DIAS)[0];
-  assert.equal(diarioDesde(hoje), lastDays(d, 8)[0]);
+  assert.equal(d, "2026-03-02");
+  assert.equal(diarioDesde(hoje), "2026-02-23"); // 30 dias de calendário + 7 da janela da água
   const ck = (date: string) => ({ date, waterMl: 2000 });
   const buscados = lastDays(hoje, 60).filter((x) => x >= diarioDesde(hoje)).map(ck);
   assert.equal(aguaSugerida(buscados.filter((x) => x.date < d), d), 2000);

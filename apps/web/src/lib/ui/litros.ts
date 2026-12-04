@@ -5,9 +5,8 @@ export function parseLitros(txt: string, min: number, max: number): number | nul
   const m = /^(\d+)(?:[.,](\d+))?$/.exec(txt.trim());
   if (!m) return null;
   const frac = m[2] ?? "", cent = Number(m[1]) * 100 + Number(frac.padEnd(2, "0").slice(0, 2)), resto = /[1-9]/.test(frac.slice(2));
-  if (cent > max * 100 || (cent === max * 100 && resto)) return null;
-  const c = cent + (frac[2] >= "5" ? 1 : 0);
-  return c >= min * 100 ? c / 100 : null;
+  if (cent < min * 100 || cent > max * 100 || (cent === max * 100 && resto)) return null; // min e max sobre o digitado
+  return (cent + (frac[2] >= "5" ? 1 : 0)) / 100;
 }
 /** Até 2 casas, vírgula decimal, sem zeros sobrando (0,25 · 2,5 · 2). */
 export const fmtLitros = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
