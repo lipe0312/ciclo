@@ -17,7 +17,6 @@ export interface Marcador { nome: string; valor: string | number; unidade?: stri
 export interface Exame { id: string; label: string; createdAt: number; expiresAt: number; analyzedAt: number | null; status: "pendente" | "analisado" | "expirado"; summary: { data?: string; marcadores: Marcador[]; mudancas: string[]; aviso: string } | null; hasText: boolean }
 export type CheckinVals = { sleepH: number; energy: number; soreness: number; stress: number; food: number; weightKg?: number | null; note?: string | null };
 
-export const DIAS = 35;
 export const yesterday = addDays(today, -1);
 export const D = {
   loaded: false, failed: false,
@@ -95,7 +94,7 @@ export async function bootDiario() {
 export async function loadDiario() {
   if (!SERVER) return;
   try {
-    const from = addDays(today, -(DIAS - 1));
+    const from = C.diarioDesde(today); // #254 inclui os 7 dias antes do calendário (média da água)
     const r = await api<{ checkins: (CheckinVals & { date: string })[]; checkouts: Checkout[]; alcool: C.AlcoolDia[]; reminder: Lembrete; exams: Exame[] }>(
       "GET", `/api/diario?from=${from}&to=${today}`);
     D.checkins = Object.fromEntries(r.checkins.map(({ date, ...c }) => [date, c]));
