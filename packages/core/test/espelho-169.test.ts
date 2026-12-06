@@ -20,7 +20,7 @@ test("canário: nenhum texto livre, nome, e-mail, id livre nem coordenada sobra 
   assert.deepEqual(espelho.user, ESPELHO_IDENTIDADE);
   assert.equal(espelho.user.email, "espelho@exemplo.invalid");
   assert.equal(espelho.formato, ESPELHO_FORMATO);
-  for (const t of ["inbox", "food_log", "health_exam", "media", "claude_memory", "conversa_msg", "pain", "measurement", "checkout", "sessions", "passkeys", "mcp_token"])
+  for (const t of ["inbox", "health_exam", "media", "claude_memory", "conversa_msg", "food_item", "sessions", "passkeys", "mcp_token"]) // #215 comida, dor, medidas e diário agora vão (só números)
     assert.equal((espelho as unknown as Record<string, unknown>)[t], undefined, `tabela ${t} não vai no espelho`);
 });
 
@@ -91,7 +91,8 @@ test("perfil: só preferências de treino (allowlist); identidade, corpo, dieta,
 test("allowlist: campo e tabela desconhecidos são descartados e contados (só contagem, nunca o nome ou o valor)", () => {
   const { relatorio } = ok(exportCanario());
   assert.ok(relatorio.descartados.desconhecidos >= 6, `desconhecidos: ${relatorio.descartados.desconhecidos}`); // coluna_nova, nota, campo_futuro, exercise_skip_x…
-  assert.ok(relatorio.descartados.tabelas >= ESPELHO_TABELAS_FORA.length - 1);
+  const foraNoExport = Object.keys(exportCanario()).filter((k) => (ESPELHO_TABELAS_FORA as readonly string[]).includes(k)).length;
+  assert.ok(foraNoExport >= 25 && relatorio.descartados.tabelas === foraNoExport);
   assert.ok(relatorio.descartados.linhas >= 8);
   assert.ok(!/canario/i.test(JSON.stringify(relatorio)), "o relatório só tem números");
   for (const v of Object.values(relatorio.linhas)) assert.equal(typeof v, "number");

@@ -1,40 +1,54 @@
 // #169 Espelho sanitizado da conta do dono (D17, docs/15 8.3): do export da conta (GET /api/account/export) sai só a
-// estrutura e os números do treino, para ensaiar no staging com cara de uso real. Regra por ALLOWLIST: cada tabela e
-// cada campo (inclusive dentro dos JSON de plano e semana) tem regra; o que não tem é descartado e só CONTADO (nunca o
-// nome nem o valor). Coluna nova no futuro não vaza por padrão. O script (scripts/espelho.mjs) e a rota do staging
-// (POST /api/dev/espelho) rodam esta mesma função: o servidor não confia no script. TS puro, sem dependências.
+// estrutura e os números, para ensaiar no staging com cara de uso real. Regra por ALLOWLIST: cada tabela e cada campo
+// (inclusive dentro dos JSON de plano, semana, itens de comida e cardio) tem regra; o que não tem é descartado e só CONTADO
+// (nunca o nome nem o valor). Coluna nova no futuro não vaza por padrão. O script (scripts/espelho.mjs), o navegador e a rota
+// do staging (POST /api/dev/espelho) rodam esta mesma função: o servidor não confia em quem enviou. TS puro, sem dependências.
 //
 // Mantém: treinos, sessões, séries, cargas, repetições, semanas, plano, IDs do catálogo, aparelhos, presença e os números do
 // check-in. Isso inclui, de propósito, estes números de corpo/saúde: o peso do check-in (checkin.weight_kg), as metas do
 // objetivo em cm e kg (profile.goal.metrics), as cargas lembradas (profile.remembered[].kg) e o motivo do pulo, que é um
 // enum (exercise_skip.reason: ocupado|dor|sem_tempo|nao_quis|outro). Descartá-los é decisão do dono (docs/11).
-// Troca: nome/sobrenome → "Dono Espelho", e-mail → espelho@exemplo.invalid, academia → "Academia N" (id g1, g2…).
-// Remove: todo texto livre (notas, motivos escritos, caixa, conversas, memória, "por quê"), exames, mídia, coordenadas e
-// endereço, comida, dor, a tabela de medidas (braço, cintura, ombro), o corpo e a identidade do cadastro (sexo, idade,
-// altura, peso do perfil, nascimento), chaves, sessões, push e tokens.
-import { CARDIO_BY_ID, EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLE_IDS } from "./catalog.ts";
+// #215 (o dono aceitou levar os próprios números, desde que nada identifique): o diário da noite (treinou, água, álcool sim/não,
+// fumo, cafeína, humor, dormiu bem, cardio), as medidas (braço, cintura, ombro com data), a comida (data, refeição, kcal,
+// proteína, gramas, ID do alimento do catálogo, ml e teor da bebida), as metas de kcal, os modelos de refeição (só números) e a
+// dor (região do catálogo, intensidade, datas).
+// Troca: nome/sobrenome → "Dono Espelho", e-mail → espelho@exemplo.invalid, academia → "Academia N" (id g1, g2…), nome de
+// comida digitado ou falado → "Alimento N" (o mesmo nome dá o mesmo N no mesmo espelho; item com ID do catálogo leva o nome do
+// catálogo), modelo de refeição → "Modelo N".
+// Remove: todo texto livre (notas, motivos escritos, o texto original e o "antes" da comida, a quantidade escrita, o contexto e
+// o tipo da dor, o motivo da meta, caixa, conversas, memória, "por quê"), exames, mídia, coordenadas e endereço, o corpo e a
+// identidade do cadastro (sexo, idade, altura, peso do perfil, nascimento), profile_history, chaves, sessões, push e tokens.
+import { CARDIO_BY_ID, EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, REGION_BY_ID, SUB_MUSCLE_IDS } from "./catalog.ts";
 import { BUSY_SLOTS, MAX_PLACES } from "./lugares.ts";
 import { DOWS } from "./semana.ts";
 import { GOAL_IDS, HOURS, PLACES } from "./perfil.ts";
+import { ALIMENTO_BY_KEY } from "./alimentos.ts";
+import { MEALS, TEXTO_NAO_LEMBRO } from "./comida.ts";
 
-export const ESPELHO_FORMATO = "ciclo-espelho-1";
+export const ESPELHO_FORMATO = "ciclo-espelho-2";
+/** O que o import aceita: o export da conta e os espelhos 1 (#169) e 2 (#215). Qualquer outro é recusado. */
+export const ESPELHO_FORMATOS_ACEITOS = ["ciclo-export-1", "ciclo-espelho-1", ESPELHO_FORMATO] as const;
 export const ESPELHO_IDENTIDADE = { name: "Dono", sobrenome: "Espelho", email: "espelho@exemplo.invalid" } as const;
 /** Tabelas que o espelho leva (ordem de inserção: mães antes das filhas). */
-export const ESPELHO_TABELAS = ["profile", "gym", "gym_weekday", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "week_plan", "day_override", "cardio_log"] as const;
+export const ESPELHO_TABELAS = ["profile", "gym", "gym_weekday", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "week_plan", "day_override", "cardio_log",
+  "checkout", "measurement", "food_log", "diet_target_history", "meal_template", "pain"] as const;
 export type TabelaEspelho = (typeof ESPELHO_TABELAS)[number];
-/** Tabelas do export que o espelho NUNCA leva (texto livre, saúde, comida, mídia, identidade, credenciais). Fora desta lista e
+/** Tabelas do export que o espelho NUNCA leva (texto livre, exames, mídia, identidade, credenciais). Fora desta lista e
  *  de ESPELHO_TABELAS, a tabela é desconhecida: sai do mesmo jeito, mas conta no aviso. */
-export const ESPELHO_TABELAS_FORA = ["profile_history", "pain", "inbox", "plan_edit", "food_log", "measurement", "media", "mcp_token", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi"] as const;
-/** Máximo de linhas por tabela (o corpo da rota já é limitado a 2 MB). */
+export const ESPELHO_TABELAS_FORA = ["profile_history", "inbox", "plan_edit", "media", "mcp_token", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log"] as const;
+/** Teto do corpo de cada POST do espelho e o tamanho de cada lote (folga de 64 KB) quando o espelho passa dele (#215). */
+export const ESPELHO_MAX_BYTES = 2 * 1024 * 1024, ESPELHO_MAX_BYTES_LOTE = ESPELHO_MAX_BYTES - 64 * 1024;
+/** Máximo de linhas por tabela (o corpo da rota é limitado a 2 MB). */
 export const ESPELHO_MAX_LINHAS = 20_000;
 
 type Linha = Record<string, unknown>;
-export interface Espelho {
+type Tabelas = { [K in Exclude<TabelaEspelho, "profile">]: Linha[] };
+export interface Espelho extends Tabelas {
   formato: typeof ESPELHO_FORMATO;
+  /** Cabeçalho (#215): quando o espelho foi feito, com que versão do app e quantas linhas por tabela. Só isso, nunca conteúdo. */
+  gerado_em: string; versao_app: string; contagens: Record<TabelaEspelho, number>;
   user: typeof ESPELHO_IDENTIDADE;
   profile: { data: Linha; updated_at: number } | null;
-  gym: Linha[]; gym_weekday: Linha[]; day_plan: Linha[]; session: Linha[]; set_log: Linha[]; exercise_skip: Linha[];
-  attendance: Linha[]; checkin: Linha[]; week_plan: Linha[]; day_override: Linha[]; cardio_log: Linha[];
 }
 /** Só números: quantas linhas ficaram por tabela e quanto saiu (linhas inválidas, campos fora da allowlist, desconhecidos, tabelas). */
 export interface RelatorioEspelho {
@@ -42,9 +56,16 @@ export interface RelatorioEspelho {
   descartados: { linhas: number; campos: number; desconhecidos: number; tabelas: number };
 }
 export type ResultadoEspelho = { ok: true; espelho: Espelho; relatorio: RelatorioEspelho } | { ok: false; erro: string };
+/** `agora` e `versaoApp` só entram quando a entrada não traz um cabeçalho válido do espelho 2 (refazer preserva o original). */
+export interface OpcoesEspelho {
+  agora?: number; versaoApp?: string;
+  /** Lote 2 em diante (o espelho grande vai em lotes): academias e sessões que a conta já recebeu nos lotes anteriores. Com isto,
+   *  as referências a elas valem e o lote não pode trazer perfil nem academias (só o 1º traz). */
+  continuacao?: { gyms: readonly string[]; sessoes: readonly string[] };
+}
 
 // ---------- regras (undefined = inválido ou fora; o chamador conta) ----------
-interface Ctx { campos: number; desconhecidos: number; linhas: number; gyms: Map<string, string> }
+interface Ctx { campos: number; desconhecidos: number; linhas: number; gyms: Map<string, string>; alimentos: Map<string, string> }
 type Regra = (v: unknown, c: Ctx) => unknown;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -89,7 +110,7 @@ const mapa = (k: Regra, val: Regra, max: number): Regra => (v, c) => {
   }
   return out;
 };
-interface Forma { fora?: readonly string[]; req?: readonly string[]; nulos?: readonly string[]; depois?: (o: Linha, c: Ctx) => Linha | undefined }
+interface Forma { fora?: readonly string[]; req?: readonly string[]; nulos?: readonly string[]; depois?: (o: Linha, c: Ctx) => Linha | null | undefined }
 /** Objeto pela allowlist: campo com regra passa; `fora` sai (conhecido); qualquer outro sai e conta como desconhecido.
  *  `req` faltando = objeto inválido; `nulos` faltando ou inválidos = null (coluna que aceita vazio). */
 const obj = (campos: Record<string, Regra>, f: Forma = {}): Regra => (v, c) => {
@@ -106,6 +127,22 @@ const obj = (campos: Record<string, Regra>, f: Forma = {}): Regra => (v, c) => {
   for (const k of f.nulos ?? []) if (out[k] === undefined) out[k] = null;
   return f.depois ? f.depois(out, c) : out;
 };
+
+// ---------- #215 comida e diário ----------
+const b01 = um([0, 1]);
+/** IDs que o app gera: UUID (com prefixo opcional, ex. "recap-") ou SHA-256 em hex. Texto livre nunca é ID. */
+const ID_APP_RE = /^(?:[a-z]{1,10}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[0-9a-f]{64}$/;
+const idApp: Regra = (v) => (typeof v === "string" && ID_APP_RE.test(v.toLowerCase()) ? v.toLowerCase() : undefined);
+/** Item gravado da refeição (#87): o nome fica só até a troca por "Alimento N"; a quantidade escrita sai (fica a de gramas). */
+const itemComida = obj({ nome: (v) => (typeof v === "string" ? v.slice(0, 200) : undefined), g: nul(num(0, 5000)), kcal: num(0, 20_000), prot: num(0, 1000),
+  fonte: um(["estimativa", "rotulo", "parser"]), key: nul(de(ALIMENTO_BY_KEY)) }, { fora: ["qtd"], req: ["kcal", "prot"], nulos: ["g", "key"],
+  depois: (o) => ({ nome: o.nome ?? "", qtd: null, g: o.g, kcal: o.kcal, prot: o.prot, fonte: o.fonte ?? "parser", key: o.key }) });
+/** Cardio do diário (checkout.cardio_json, como o Worker grava): tipo do catálogo com minutos e/ou passos; vazio → null. */
+const cardioDoDia = obj({ type: de(CARDIO_BY_ID), minutes: int(1, 300), steps: int(0, 100_000), intensity: um(["zona2", "moderado", "intervalado"]) }, { depois: (o) => {
+  const tipo = o.type !== undefined && o.minutes !== undefined;
+  const out: Linha = { ...(tipo ? { type: o.type, minutes: o.minutes, ...(o.intensity !== undefined ? { intensity: o.intensity } : {}) } : {}), ...(o.steps !== undefined ? { steps: o.steps } : {}) };
+  return Object.keys(out).length ? out : null;
+} });
 
 // ---------- plano do dia, semana e opções ----------
 const KINDS = ["livre", "maquina", "cabo", "corpo"] as const;
@@ -201,7 +238,53 @@ const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
   day_override: { regra: obj({ date: dia, kind: um(["treino", "folga", "extra"]), opts: json(opcoes), updated_at: ms }, { req: ["date", "kind", "updated_at"], depois: (o) => ({ ...o, opts: o.opts ?? {} }) }), chave: (l) => String(l.date) },
   cardio_log: { regra: obj({ id: uuid, date: dia, type: de(CARDIO_BY_ID), minutes: int(1, 300), intensity: um(["zona2", "moderado", "intervalado"]), distance_km: nul(num(0.1, 200)), created_at: ms },
     { req: ["id", "date", "type", "minutes", "intensity", "created_at"], nulos: ["distance_km"] }), chave: (l) => String(l.id) },
+  // #215 diário da noite: só números e enums (0/1 como o banco guarda); nota e motivo da falta são texto livre
+  checkout: { regra: obj({ date: dia, trained: nul(b01), cardio_json: nul(json(cardioDoDia)), water_ml: nul(int(0, 10_000)), alcohol_yes: nul(b01), smoke: nul(b01), smoke_qty: nul(int(1, 100)),
+    caffeine_late: nul(b01), mood: nul(int(1, 5)), sleep_ok: nul(b01), source: um(["app", "resumo", "claude"]), updated_at: ms },
+    { fora: ["note", "motivo_falta"], req: ["date", "updated_at"], nulos: ["trained", "cardio_json", "water_ml", "alcohol_yes", "smoke", "smoke_qty", "caffeine_late", "mood", "sleep_ok"],
+      depois: (o) => ({ ...o, source: o.source ?? "app" }) }), chave: (l) => String(l.date) },
+  measurement: { regra: obj({ date: dia, arm_cm: nul(num(15, 70)), waist_cm: nul(num(40, 200)), shoulder_cm: nul(num(60, 200)), updated_at: ms },
+    { req: ["date", "updated_at"], nulos: ["arm_cm", "waist_cm", "shoulder_cm"] }), chave: (l) => String(l.date) },
+  // nome digitado fica aqui só até o fim (pseudonimizarComida): o espelho nunca sai com ele
+  food_log: { regra: obj({ id: idApp, date: dia, raw_text: (v) => (typeof v === "string" ? v.slice(0, 2000) : undefined), meal: nul(um(MEALS)), items: nul(json(lista(itemComida, 40))),
+    kcal: nul(num(0, 20_000)), protein: nul(num(0, 1000)), kcal_est: nul(num(0, 20_000)), protein_est: nul(num(0, 1000)), manual: b01, source: um(["local", "claude"]),
+    confidence: nul(um(["alta", "media", "baixa", "estimativa", "substituida"])), created_at: ms, lote: nul((v) => (typeof v === "string" && /^lt_[0-9a-f]{8,60}$/.test(v) ? v : undefined)),
+    via: nul(um(["mcp"])), corrigido_at: nul(ms), bebida: b01, bebida_ml: nul(num(0.001, 10_000)), bebida_teor: nul(num(0.001, 100)), bebida_estimada: b01, bebida_diario: b01 },
+    { fora: ["raw_original", "antes"], req: ["id", "date", "created_at"], nulos: ["meal", "items", "kcal", "protein", "kcal_est", "protein_est", "confidence", "lote", "via", "corrigido_at", "bebida_ml", "bebida_teor"],
+      depois: (o) => ({ id: o.id, date: o.date, meal: o.meal, raw_text: o.raw_text ?? "", items: o.items, kcal: o.kcal, protein: o.protein, kcal_est: o.kcal_est, protein_est: o.protein_est,
+        manual: o.manual ?? 0, source: o.source ?? "local", confidence: o.confidence, created_at: o.created_at, lote: o.lote, via: o.via, corrigido_at: o.corrigido_at,
+        bebida: o.bebida ?? 0, bebida_ml: o.bebida_ml, bebida_teor: o.bebida_ml == null ? null : o.bebida_teor, bebida_estimada: o.bebida_estimada ?? 0, bebida_diario: o.bebida_diario ?? 0 }) }),
+    chave: (l) => String(l.id) },
+  diet_target_history: { regra: obj({ id: idApp, date: dia, kcal_before: int(800, 8000), kcal_after: int(800, 8000), adjust: int(-150, 150), tdee: nul(int(800, 8000)), trend_kg_week: nul(num(-5, 5)),
+    code: um(["ok", "dentro", "cintura"]), created_at: ms }, { fora: ["reason"], req: ["id", "date", "kcal_before", "kcal_after", "adjust", "code", "created_at"], nulos: ["tdee", "trend_kg_week"] }),
+    chave: (l) => String(l.id) },
+  // nome e texto do modelo são da pessoa: viram "Modelo N" no fim (a ordem do export)
+  meal_template: { regra: obj({ id: idApp, name: (v) => (typeof v === "string" && PSEUDO_MODELO.test(v) ? v : undefined), meal: nul(um(MEALS)), kcal: nul(num(0, 20_000)), protein: nul(num(0, 1000)), created_at: ms },
+    { fora: ["text"], req: ["id", "created_at"], nulos: ["meal", "kcal", "protein"] }), chave: (l) => String(l.id) },
+  pain: { regra: obj({ id: idApp, region: de(REGION_BY_ID), intensity: int(1, 3), created_at: ms, resolved_at: nul(ms) },
+    { fora: ["kind", "context"], req: ["id", "region", "intensity", "created_at"], nulos: ["resolved_at"] }), chave: (l) => String(l.id) },
 };
+
+const PSEUDO_ALIMENTO = /^Alimento \d{1,6}$/, PSEUDO_MODELO = /^Modelo \d{1,4}$/;
+/** #215 Nome de comida → "Alimento N": o mesmo nome (sem diferença de caixa e espaços) dá o mesmo N no espelho inteiro. */
+function alimentoN(c: Ctx, nome: unknown): string {
+  if (typeof nome === "string" && PSEUDO_ALIMENTO.test(nome)) return nome; // já trocado (espelho refeito, lote seguinte)
+  const k = typeof nome === "string" ? nome.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase() : "";
+  let v = c.alimentos.get(k);
+  if (!v) { v = `Alimento ${c.alimentos.size + 1}`; c.alimentos.set(k, v); }
+  return v;
+}
+/** Troca todo nome digitado pela pessoa na ordem final das linhas (refazer o espelho dá os mesmos números). O "Não lembro" do
+ *  app e a bebida têm texto fixo do app; item com ID do catálogo leva o nome do catálogo. */
+function pseudonimizarComida(rows: Linha[], c: Ctx): Linha[] {
+  return rows.map((r) => {
+    const items = Array.isArray(r.items) ? (r.items as Linha[]).map((i) => ({ ...i, nome: i.key ? ALIMENTO_BY_KEY[i.key as string].nome : alimentoN(c, i.nome) })) : null;
+    const raw_text = r.bebida === 1 ? "Bebida"
+      : r.raw_text === TEXTO_NAO_LEMBRO ? TEXTO_NAO_LEMBRO
+      : items?.length ? items.map((i) => i.nome).join(", ").slice(0, 2000) : alimentoN(c, r.raw_text);
+    return { ...r, raw_text, items };
+  });
+}
 
 function linhas(v: unknown, t: Tab, c: Ctx): Linha[] {
   if (v === undefined) return [];
@@ -215,44 +298,91 @@ function linhas(v: unknown, t: Tab, c: Ctx): Linha[] {
   return out;
 }
 
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+/** Versão do app: semver, hash do commit (APP_VERSION do deploy) ou "dev". Qualquer outro texto vira "desconhecida". */
+const VERSAO_RE = /^(?:\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9a-z.]{1,20})?|[0-9a-f]{7,40}|dev)$/;
+const versaoOk = (v: unknown): v is string => typeof v === "string" && VERSAO_RE.test(v);
+
 /**
- * Export da conta (ou um espelho já feito) → espelho. Nunca lança e nunca devolve trecho da entrada: o erro é uma frase fixa.
- * Ordem: academias primeiro (o id novo g1, g2… vale para todas as referências), depois sessões (séries e pulos só de sessão que ficou).
+ * Export da conta (ou um espelho 1 ou 2 já feito) → espelho 2. Nunca lança e nunca devolve trecho da entrada: o erro é uma
+ * frase fixa. Ordem: academias primeiro (o id novo g1, g2… vale para todas as referências), depois sessões (séries e pulos só
+ * de sessão que ficou). O cabeçalho do arquivo nunca manda: as contagens são refeitas; data e versão de um espelho 2 válido
+ * ficam (refazer dá o mesmo arquivo), senão vêm de `opcoes`.
  */
-export function sanitizarEspelho(entrada: unknown): ResultadoEspelho {
+export function sanitizarEspelho(entrada: unknown, opcoes: OpcoesEspelho = {}): ResultadoEspelho {
   if (!isObj(entrada)) return { ok: false, erro: "o arquivo não é um export do Ciclo" };
-  if (entrada.formato !== "ciclo-export-1" && entrada.formato !== ESPELHO_FORMATO) return { ok: false, erro: "formato desconhecido: use o export de Conta > Dados" };
-  const c: Ctx = { campos: 0, desconhecidos: 0, linhas: 0, gyms: new Map() };
+  if (!(ESPELHO_FORMATOS_ACEITOS as readonly unknown[]).includes(entrada.formato)) return { ok: false, erro: "formato desconhecido: use o export de Conta > Dados" };
+  const c: Ctx = { campos: 0, desconhecidos: 0, linhas: 0, gyms: new Map(), alimentos: new Map() };
   let tabelas = 0;
-  const conhecidas = new Set<string>(["formato", "exportadoEm", "user", ...ESPELHO_TABELAS]);
+  const conhecidas = new Set<string>(["formato", "exportadoEm", "gerado_em", "versao_app", "contagens", "user", ...ESPELHO_TABELAS]);
   for (const k of Object.keys(entrada)) {
     if (conhecidas.has(k)) continue;
     if ((ESPELHO_TABELAS_FORA as readonly string[]).includes(k)) tabelas++; else c.desconhecidos++;
   }
+  const v2 = entrada.formato === ESPELHO_FORMATO;
+  const gerado_em = v2 && typeof entrada.gerado_em === "string" && ISO_RE.test(entrada.gerado_em) && !Number.isNaN(Date.parse(entrada.gerado_em))
+    ? entrada.gerado_em : new Date(opcoes.agora ?? Date.now()).toISOString();
+  const versao_app = v2 && versaoOk(entrada.versao_app) ? entrada.versao_app : versaoOk(opcoes.versaoApp) ? opcoes.versaoApp : "desconhecida";
 
-  // academias apagadas não vão (nem as referências a elas); as que ficam ganham id e nome novos, na ordem do export
-  const gymsBrutas = linhas(entrada.gym, T.gym, c).filter((g) => (g.deleted_at == null ? true : (c.linhas++, false)));
+  const cont = opcoes.continuacao;
+  // academias apagadas não vão (nem as referências a elas); as que ficam ganham id e nome novos, na ordem do export.
+  // Lote seguinte: as academias são as que a conta já tem (do 1º lote); academia ou perfil no lote saem (contam).
+  const gymsBrutas = linhas(entrada.gym, T.gym, c).filter((g) => (g.deleted_at == null && !cont ? true : (c.linhas++, false)));
   gymsBrutas.forEach((g, i) => c.gyms.set(g.id as string, `g${i + 1}`));
+  for (const g of cont?.gyms ?? []) if (/^g\d{1,3}$/.test(g)) c.gyms.set(g, g);
   const gym = gymsBrutas.map((g, i) => ({ id: `g${i + 1}`, name: `Academia ${i + 1}`, kind: g.kind ?? "academia", equipment: g.equipment ?? [], busy_hours: g.busy_hours ?? [], sort: g.sort ?? i, created_at: g.created_at }));
 
   let profile: Espelho["profile"] = null;
-  if (isObj(entrada.profile)) {
+  if (cont && entrada.profile != null) c.linhas++;
+  else if (isObj(entrada.profile)) {
     const p = obj({ data: json(perfil), updated_at: ms }, { req: ["data", "updated_at"] })(entrada.profile, c) as Espelho["profile"] | undefined;
     if (p) profile = p; else c.linhas++;
   } else if (entrada.profile != null) c.campos++;
 
   const session = linhas(entrada.session, T.session, c);
-  const sids = new Set(session.map((s) => s.id as string));
+  const sids = new Set([...session.map((s) => s.id as string), ...(cont?.sessoes ?? [])]);
   const daSessao = (l: Linha[]) => l.filter((x) => (sids.has(x.session_id as string) ? true : (c.linhas++, false)));
-  const espelho: Espelho = {
-    formato: ESPELHO_FORMATO, user: { ...ESPELHO_IDENTIDADE }, profile, gym,
-    gym_weekday: linhas(entrada.gym_weekday, T.gym_weekday, c).filter((l) => (l.gym_id ? true : (c.linhas++, false))),
+  const tabs: Tabelas = {
+    gym, gym_weekday: linhas(entrada.gym_weekday, T.gym_weekday, c).filter((l) => (l.gym_id ? true : (c.linhas++, false))),
     day_plan: linhas(entrada.day_plan, T.day_plan, c), session,
     set_log: daSessao(linhas(entrada.set_log, T.set_log, c)), exercise_skip: daSessao(linhas(entrada.exercise_skip, T.exercise_skip, c)),
     attendance: linhas(entrada.attendance, T.attendance, c), checkin: linhas(entrada.checkin, T.checkin, c),
     week_plan: linhas(entrada.week_plan, T.week_plan, c), day_override: linhas(entrada.day_override, T.day_override, c),
     cardio_log: linhas(entrada.cardio_log, T.cardio_log, c),
+    checkout: linhas(entrada.checkout, T.checkout, c), measurement: linhas(entrada.measurement, T.measurement, c),
+    food_log: pseudonimizarComida(linhas(entrada.food_log, T.food_log, c), c),
+    diet_target_history: linhas(entrada.diet_target_history, T.diet_target_history, c),
+    meal_template: linhas(entrada.meal_template, T.meal_template, c).map((m, i) => {
+      const nome = (m.name as string | undefined) ?? `Modelo ${i + 1}`;
+      return { id: m.id, name: nome, text: nome, meal: m.meal, kcal: m.kcal, protein: m.protein, created_at: m.created_at };
+    }),
+    pain: linhas(entrada.pain, T.pain, c),
   };
-  const contagem = Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, t === "profile" ? (profile ? 1 : 0) : espelho[t].length])) as Record<TabelaEspelho, number>;
+  const contagem = Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, t === "profile" ? (profile ? 1 : 0) : tabs[t].length])) as Record<TabelaEspelho, number>;
+  const espelho: Espelho = { formato: ESPELHO_FORMATO, gerado_em, versao_app, contagens: { ...contagem }, user: { ...ESPELHO_IDENTIDADE }, profile, ...tabs };
   return { ok: true, espelho, relatorio: { linhas: contagem, descartados: { linhas: c.linhas, campos: c.campos, desconhecidos: c.desconhecidos, tabelas } } };
+}
+
+/** Espelho grande → lotes de até `maxBytes` (JSON), na ordem das tabelas (mães antes das filhas), cada um um espelho 2 completo.
+ *  O 1º leva perfil e academias; os seguintes só linhas (o servidor confere as referências com o que o 1º já gravou). Uma
+ *  tabela grande pode ser partida entre lotes. Linha sozinha maior que o teto fica num lote próprio (o servidor recusa com 413). */
+export function lotesDoEspelho(e: Espelho, maxBytes: number): Espelho[] {
+  const tam = (x: unknown) => new TextEncoder().encode(JSON.stringify(x)).length;
+  const novo = (primeiro: boolean): Espelho => ({
+    formato: e.formato, gerado_em: e.gerado_em, versao_app: e.versao_app, contagens: e.contagens, user: e.user, profile: primeiro ? e.profile : null,
+    ...(Object.fromEntries(ESPELHO_TABELAS.filter((t) => t !== "profile").map((t) => [t, []])) as unknown as Tabelas),
+  });
+  const lotes = [novo(true)];
+  let atual = lotes[0], bytes = tam(atual), linhasNoLote = 0;
+  for (const t of ESPELHO_TABELAS) {
+    if (t === "profile") continue;
+    for (const l of e[t]) {
+      const n = tam(l) + 1;
+      if (bytes + n > maxBytes && linhasNoLote > 0 && t !== "gym" && t !== "gym_weekday") {
+        atual = novo(false); lotes.push(atual); bytes = tam(atual); linhasNoLote = 0;
+      }
+      atual[t].push(l); bytes += n; linhasNoLote++;
+    }
+  }
+  return lotes;
 }
