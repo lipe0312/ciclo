@@ -8,6 +8,7 @@ import { routeSignatures } from "../src/api.ts";
 import { toolNames } from "../src/mcp.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
+import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
 
 const D = "2026-11-05", ALL = EQUIPMENT.map((e) => e.id), PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 // uma sessão por conta; a B guarda cargas marcadas (77.5 kg) que NUNCA podem aparecer em respostas da A
@@ -141,6 +142,9 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/account/fases", () => a("GET", "/api/account/fases"), 403],
     ["POST /api/account/fases", () => a("POST", "/api/account/fases", { nome: "Invasão", teto: 500 }), 403],
     ["PATCH /api/account/fases/:id", () => a("PATCH", "/api/account/fases/piloto-2027", { teto: 500, aberta: true }), 403],
+    // #234 convite da conta de administração e a marca do espelho: só a administração → 403 (a B não ganha a marca)
+    ["POST /api/account/invites/admin", () => a("POST", "/api/account/invites/admin", { email: "invasora@exemplo.com", nome: "Invasora" }), 403],
+    ["PUT /api/account/people/:id/espelho", () => a("PUT", `/api/account/people/${B.uid}/espelho`, { autorizado: true }), 403],
     ["PUT /api/measurements/:date", () => a("PUT", `/api/measurements/${D}`, { armCm: 40 })],
     ["PUT /api/profile", () => a("PUT", "/api/profile", profile("A2"))],
     ["PATCH /api/profile", () => a("PATCH", "/api/profile", profile("A3"))], // #71 passo dos Primeiros passos
@@ -351,4 +355,30 @@ test("#169 matriz no staging (ENVIRONMENT=staging): a rota do espelho entra e a 
   const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
   await matriz(env, ana.cookie, bia.cookie);
+});
+
+// #234 a matriz cobre a conta de administração: em toda rota de treino ela recebe 403 (nada da B sai nem muda); nas de
+// administração, a lista de pessoas traz só nome, papel, marca e datas da B, nunca dado de treino; sem MCP.
+test("#234 conta de administração: toda rota de treino → 403 sem vazar a B; administração só vê nome e datas; B intacta", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`));
+  t.mock.method(globalThis, "fetch", async () => new Response("[]", { status: 200 }));
+  const env = envConta();
+  const d = await dono(env);
+  const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const B = await seed(env, bia.cookie, "MARCA_B", SID_B, MARK_KG);
+  env.DB.raw.exec("DELETE FROM rate_limit");
+  const before = await snap(env, bia.cookie);
+  const secrets = [B.prop, B.chave, B.mem, "MARCA_B", B.food, B.tpl, B.pain, B.inbox, B.media, B.lug, B.tokenId, B.edit, B.cardio, B.exam, B.cus, B.conversa, String(MARK_KG)];
+  const noLeak = (label: string, text: string) => { for (const s of secrets) assert.ok(!text.includes(s), `${label} vazou ${s}`); };
+  const livres = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
+  const amostra = (p: string) => p.replace(/:(\w+)/g, (_m, k) => (k === "date" ? D : k === "setNo" ? "1" : k === "id" ? B.tokenId : k === "sid" ? SID_B : "x1"));
+  for (const sig of routeSignatures().filter((s) => !livres.has(s))) {
+    const [m, p] = sig.split(" ");
+    const r = await call(env, m, amostra(p), { user: d.cookie, body: m === "GET" ? undefined : { date: D, text: "x", id: B.tokenId } });
+    assert.equal(r.status, 403, `${sig}: ${r.status}`); noLeak(sig, r.text);
+  }
+  const pp = await call(env, "GET", "/api/account/people", { user: d.cookie });
+  assert.equal(pp.status, 200); noLeak("people", pp.text);
+  assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200, "o token da B segue só dela");
+  assert.equal(await snap(env, bia.cookie), before, "dados da B mudaram");
 });

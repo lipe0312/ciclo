@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { GRATIS, LINHAS_POR_ESCRITA, diaUtc } from "@ciclo/core";
 import { SITEVERIFY } from "../src/limites.ts";
 import { call, makeEnv } from "./fakes.ts";
-import { cadastro, convite, dono, envConta, ip } from "./conta-helpers.ts";
+import { cadastro, convite, dono, envConta, ip, treino } from "./conta-helpers.ts";
 /** #172 código de recuperação diferente a cada tentativa (o mesmo código repetido cai na espera por código). */
 const ALFA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 let codN = 0;
@@ -165,11 +165,11 @@ test("upload: acima de 25 MB → 413; tipo falso (magic bytes) → 415; conta ac
 
 test("cota global: a 95% do grátis, upload e conta nova por convite param (o convite do dono é isento) e a leitura continua; a 90% ainda passa", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const t = await treino(env), d = t.admin; // #234 upload na conta de treino; convite e reset na de administração
   const hoje = diaUtc(Date.now());
   const escritas = (pct: number) => env.DB.raw.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?, ?) ON CONFLICT(dia) DO UPDATE SET escritas = excluded.escritas")
     .run(hoje, Math.ceil((GRATIS.d1EscritasDia * pct) / LINHAS_POR_ESCRITA));
-  const up = () => call(env, "POST", "/api/media", { user: d.cookie, raw: PNG, ct: "image/png" });
+  const up = () => call(env, "POST", "/api/media", { user: t.cookie, raw: PNG, ct: "image/png" });
   escritas(0.9);
   assert.equal((await up()).status, 201, "aviso, não trava");
   escritas(0.95);
@@ -178,7 +178,7 @@ test("cota global: a 95% do grátis, upload e conta nova por convite param (o co
   const c = await convite(env, d.cookie); assert.equal(c.status, 201, "convite do dono é isento");
   const nova = await call(env, "POST", "/auth/register/options", { body: cadastro(c.data, "Nova Fictícia"), headers: ip() });
   assert.equal(nova.status, 429); assert.equal(nova.data.code, "cota_global");
-  assert.equal((await call(env, "GET", "/api/media", { user: d.cookie })).status, 200, "leitura segue");
+  assert.equal((await call(env, "GET", "/api/media", { user: t.cookie })).status, 200, "leitura segue");
   assert.equal((await call(env, "GET", "/api/account", { user: d.cookie })).status, 200);
   // o R2 guardado também conta (10 GB grátis)
   escritas(0);
@@ -186,7 +186,7 @@ test("cota global: a 95% do grátis, upload e conta nova por convite param (o co
   assert.equal((await up()).status, 429);
   // toda escrita soma no contador do dia
   const antes = (env.DB.raw.prepare("SELECT escritas FROM uso_dia WHERE dia = ?").get(hoje) as { escritas: number }).escritas;
-  await call(env, "POST", "/api/inbox", { user: d.cookie, body: { text: "pedido fictício" } });
+  await call(env, "POST", "/api/inbox", { user: t.cookie, body: { text: "pedido fictício" } });
   assert.equal((env.DB.raw.prepare("SELECT escritas FROM uso_dia WHERE dia = ?").get(hoje) as { escritas: number }).escritas, antes + 1);
 });
 

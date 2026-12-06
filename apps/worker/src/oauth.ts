@@ -5,7 +5,7 @@
 // Todo SQL com bind; segredos só como SHA-256; nada de dado pessoal em log. Regras puras em packages/core/src/oauth.ts.
 import {
   OAUTH, escoposDe, grantsParaRevogar, listaRedirects, metadataRecurso, redirectPermitido, metadataServidor, recursoValido, redirecionar, tokenValido,
-  validarPedidoAutorizacao, validarRegistro, verifierValido,
+  validarPedidoAutorizacao, validarRegistro, verifierValido, motivoRotaRecusada, podeUsarMcp,
 } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readForm, readJson, str } from "./http.ts";
@@ -143,6 +143,7 @@ async function decidir(req: Request, env: Env, quem: Quem, origin: string, now: 
     if (!u) return json({ error: "entre com o Face ID primeiro", code: "entrar" }, 401);
     // #62: o mesmo Face ID recente das ações sensíveis (exigirFaceId); MCP sem aceite dos termos fica bloqueado (#62)
     try { exigirFaceId(u, now); } catch { return json({ error: "confirme com o Face ID", code: "reauth" }, 403); }
+    if (!podeUsarMcp(u.role)) return json({ error: motivoRotaRecusada(u.role), code: "conta_admin" }, 403); // #234 a conta de administração não conecta IA
     if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de conectar", code: "aceite" }, 403);
   }
   // uso único: o pedido sai na mesma leitura (não dá para permitir duas vezes)

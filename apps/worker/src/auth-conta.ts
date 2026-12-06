@@ -9,10 +9,10 @@ import {
   b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, consentPendente, coseToJwk, counterOk, derToRawEcdsa,
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
-  alertaEscritasDono, diaUtc, validarFase, validarPerfilConta,
+  alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta,
 } from "@ciclo/core";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
-import type { Cadastro, Jwk } from "@ciclo/core";
+import type { AcaoAdmin, Cadastro, Jwk } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str } from "./http.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
@@ -47,7 +47,8 @@ export const CLEAR_SESSION = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; Same
 /** Contas que ocupam vaga (contaOcupaVaga): não-dono e ativas. Contas antigas, sem fase, também. */
 export const CONTAS_VAGA = "(SELECT COUNT(*) FROM user WHERE role != 'owner' AND deleted_at IS NULL)";
 /** Convites que reservam vaga (conviteReservaVaga): de conta nova, não usados e não vencidos em `agora` (um placeholder ?n). */
-const PENDENTES_VAGA = (agora: string) => `(SELECT COUNT(*) FROM invites WHERE user_id IS NULL AND used_at IS NULL AND expires_at > ${agora})`;
+// #234: o convite da conta de administração (papel = 'owner') não reserva vaga (a administração fica fora do teto).
+const PENDENTES_VAGA = (agora: string) => `(SELECT COUNT(*) FROM invites WHERE user_id IS NULL AND papel IS NULL AND used_at IS NULL AND expires_at > ${agora})`;
 type FaseRow = { id: string; nome: string; teto: number; inicio: string; fim_testes: string | null; aberta: number; cota_escritas_dia: number; cota_r2_mb: number; created_at: number };
 const FASE_COLS = "id, nome, teto, inicio, fim_testes, aberta, cota_escritas_dia, cota_r2_mb, created_at";
 const FASE_ID_RE = /^[a-z0-9-]{1,40}$/;
@@ -161,6 +162,7 @@ export const hitAuthLimit = async (env: Env, req: Request, now = Date.now()) => 
 type ChallengeData = {
   mode?: "convite" | "reset" | "bootstrap" | "adicionar" | "reauth"; uid?: string; nome?: string; invite?: string; email?: string | null; nova?: boolean;
   cadastro?: Cadastro; // #62: sobrenome, sexo e nascimento (sem segredo) para criar a conta no fim da cerimônia
+  admin?: boolean; antigo?: string; // #234 convite da conta de administração e o owner atual (que vira conta de treino)
 };
 async function newChallenge(env: Env, kind: "login" | "registro", uid: string | null, data: ChallengeData, now: number) {
   const challenge = b64urlEncode(rnd(32)), id = hex(rnd(16));
@@ -549,10 +551,17 @@ async function registerOptions(req: Request, env: Env, b: Record<string, unknown
     data = { mode: "bootstrap", uid: targetUid, nome: cad.nome, email: emailValido(env.OWNER_EMAIL), nova: true, cadastro: cad };
   } else if (b.convite != null) {
     const { ih } = await hashDoConvite(b.convite);
-    const inv = await env.DB.prepare("SELECT user_id, email, expires_at, used_at FROM invites WHERE code_hash = ?1").bind(ih)
-      .first<{ user_id: string | null; email: string | null; expires_at: number; used_at: number | null }>();
+    const inv = await env.DB.prepare("SELECT i.user_id, i.email, i.expires_at, i.used_at, i.papel, i.created_by, u.role AS por_role FROM invites i LEFT JOIN user u ON u.id = i.created_by WHERE i.code_hash = ?1").bind(ih)
+      .first<{ user_id: string | null; email: string | null; expires_at: number; used_at: number | null; papel: string | null; created_by: string; por_role: string | null }>();
     if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: um erro só
-    if (inv!.user_id) {
+    if (inv!.papel === "owner") {
+      // #234 convite da conta de administração: e-mail do convite, cadastro e quem convidou ainda é o owner. Não ocupa vaga.
+      if (inv!.por_role !== "owner") throw conviteInvalido();
+      await conferirEmailDoConvite(env, req, ih, b.email, inv!.email!, now);
+      const cad = cadastroDe(b, now);
+      targetUid = crypto.randomUUID(); userName = cad.nome;
+      data = { mode: "convite", uid: targetUid, invite: ih, nome: cad.nome, email: inv!.email, nova: true, cadastro: cad, admin: true, antigo: inv!.created_by };
+    } else if (inv!.user_id) {
       const u = await env.DB.prepare("SELECT name FROM user WHERE id = ?1").bind(inv!.user_id).first<{ name: string | null }>();
       targetUid = inv!.user_id; userName = u?.name ?? "Ciclo";
       data = { mode: "reset", uid: targetUid, invite: ih, nome: userName }; // só o hash vai ao banco
@@ -614,7 +623,9 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
     // #165: teto da fase do convite; o convite usado já reservou a vaga, então só as contas não-dono entram na conta (não conta duas vezes)
     const fase = d.mode === "convite" ? await faseDoConvite(env, ih) : null;
     const teto = tetoVigente(fase, env.MAX_USERS);
-    const stmts = d.mode === "convite"
+    const stmts = d.mode === "convite" && d.admin
+      ? await stmtsContaAdmin(env, req, ih, uid, d, now, used, usedArgs)
+      : d.mode === "convite"
       ? [
         env.DB.prepare(`INSERT INTO user (id, email, name, sobrenome, sexo, nascimento, role, created_at, last_seen_at, fase_id)
           SELECT ?1, ?2, ?3, ?7, ?8, ?9, 'user', ?4, ?4, (SELECT fase_id FROM invites WHERE code_hash = ?6)
@@ -637,7 +648,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
     }
     const ok = await env.DB.prepare("SELECT 1 FROM invites WHERE code_hash = ?1 AND used_by = ?2 AND used_at = ?3").bind(ih, uid, now).first();
     if (!ok) {
-      if (d.mode === "convite" && (await contasNaoDono(env)) >= teto) throw semVagas(fase);
+      if (d.mode === "convite" && !d.admin && (await contasNaoDono(env)) >= teto) throw semVagas(fase);
       throw conviteInvalido();
     }
     codes = rc.codes;
@@ -671,8 +682,39 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
   return json({ ok: true, ...(codes ? { codigos: codes } : {}), sincronizada: pk.synced }, 201, s ? { "Set-Cookie": s.cookie } : {});
 }
 
+/** #234 A troca de papel, numa transação só, valendo só se ESTE convite de administração ainda vale e quem o criou ainda é o owner:
+ *  o owner atual vira conta de treino (role=user, os dados ficam), a conta nova nasce owner (vazia), os convites e o log passam para ela,
+ *  outro convite de administração pendente cai e o log registra. Ordem: rebaixar antes (o índice só deixa um owner). */
+async function stmtsContaAdmin(env: Env, req: Request, ih: string, uid: string, d: ChallengeData, now: number, used: string, usedArgs: unknown[]) {
+  const cad = d.cadastro!;
+  const valido = "EXISTS (SELECT 1 FROM invites WHERE code_hash = ?1 AND papel = 'owner' AND created_by = ?2 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3)";
+  return [
+    env.DB.prepare(`UPDATE user SET role = 'user' WHERE id = ?2 AND role = 'owner' AND ${valido}`).bind(ih, d.antigo!, now),
+    env.DB.prepare(`INSERT INTO user (id, email, name, sobrenome, sexo, nascimento, role, created_at, last_seen_at)
+        SELECT ?4, ?5, ?6, ?7, ?8, ?9, 'owner', ?3, ?3 WHERE NOT EXISTS (SELECT 1 FROM user WHERE role = 'owner') AND ${valido}`)
+      .bind(ih, d.antigo!, now, uid, d.email!, d.nome!, cad.sobrenome, cad.sexo, cad.nascimento),
+    env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND papel = 'owner' AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3 AND EXISTS (SELECT 1 FROM user WHERE id = ?2 AND role = 'owner')")
+      .bind(ih, uid, now),
+    env.DB.prepare(`DELETE FROM invites WHERE papel = 'owner' AND used_at IS NULL AND ${used}`).bind(...usedArgs),
+    env.DB.prepare(`UPDATE invites SET created_by = ?4 WHERE created_by = ?5 AND ${used}`).bind(...usedArgs, uid, d.antigo!),
+    env.DB.prepare(`UPDATE admin_log SET user_id = ?4 WHERE user_id = ?5 AND ${used}`).bind(...usedArgs, uid, d.antigo!),
+    env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at) SELECT ?2, 'conta_admin_criada', NULL, ?3 WHERE ${used}`).bind(...usedArgs),
+    ...await consentStmts(env, req, uid, now, used, usedArgs),
+  ];
+}
+
+/** #234 Linha do log de administração (só ação, id do alvo e data; nunca e-mail nem dado de saúde). */
+const logAdmin = (env: Env, uid: string, acao: AcaoAdmin, alvo: string | null) =>
+  env.DB.prepare("INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES (?1, ?2, ?3, ?4)").bind(uid, acao, alvo ? alvo.slice(0, 64) : null, Date.now()).run();
+
+/** #234 A conta de treino tem o espelho autorizado pela conta de administração (a de administração nunca tem). */
+export async function espelhoAutorizado(env: Env, uid: string): Promise<boolean> {
+  return !!(await env.DB.prepare("SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL").bind(uid).first());
+}
+
 // ---- rotas autenticadas em /api/account/* ----
-const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403, "só o dono do app"); };
+// #234 o roteador (api.ts, rotaPermitida) já barra a conta de treino nas rotas de administração; owner() e o Face ID ficam aqui de novo.
+const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403, "só a conta de administração"); };
 
 export function registerConta(on: (method: string, path: string, h: Handler) => void) {
   on("GET", "/api/account/devices", async (_req, env, _p, u) => {
@@ -753,21 +795,25 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   // ---- owner: pessoas e convites (nunca dado de saúde: só nome, papel, criação e último acesso) ----
   on("GET", "/api/account/people", async (_req, env, _p, u) => {
     owner(u);
+    exigirFaceId(u); // #234: ver a lista de participantes também é ação de administração
     const now = Date.now();
-    const [pp, inv, uso] = await env.DB.batch([
-      env.DB.prepare("SELECT id, name, role, created_at, last_seen_at FROM user ORDER BY created_at LIMIT ?1").bind(TETO_LISTA),
-      env.DB.prepare("SELECT id, email, nome, user_id, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
+    const [pp, inv, uso, lg] = await env.DB.batch([
+      env.DB.prepare("SELECT id, name, role, espelho_autorizado, created_at, last_seen_at FROM user ORDER BY created_at LIMIT ?1").bind(TETO_LISTA),
+      env.DB.prepare("SELECT id, email, nome, user_id, papel, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
       env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now)),
+      env.DB.prepare("SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
     ]);
-    type R = { id: string; name: string | null; role: string; created_at: number; last_seen_at: number | null };
-    type I = { id: string; email: string | null; nome: string | null; user_id: string | null; created_at: number; expires_at: number };
+    type R = { id: string; name: string | null; role: string; espelho_autorizado: number; created_at: number; last_seen_at: number | null };
+    type I = { id: string; email: string | null; nome: string | null; user_id: string | null; papel: string | null; created_at: number; expires_at: number };
+    type L = { acao: AcaoAdmin; alvo: string | null; created_at: number };
     const { fase, vagas, motivo } = await vagasAgora(env, now);
     return json({
       // #165: fase vigente, vagas (contas não-dono + convites pendentes; o número vem sempre daqui) e por que não dá para convidar
       fase: fase ? faseDto(fase) : null, vagas, motivo,
       alertaEscritasPct: alertaEscritasDono((uso.results as { escritas: number }[])[0]?.escritas ?? 0),
-      people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
-      invites: (inv.results as I[]).map((r) => ({ id: r.id, email: r.email, nome: r.nome, reset: !!r.user_id, createdAt: r.created_at, expiresAt: r.expires_at })),
+      people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
+      invites: (inv.results as I[]).map((r) => ({ id: r.id, email: r.email, nome: r.nome, reset: !!r.user_id, admin: r.papel === "owner", createdAt: r.created_at, expiresAt: r.expires_at })),
+      log: (lg.results as L[]).map((r) => ({ acao: r.acao, alvo: r.alvo, em: r.created_at })),
     });
   });
 
@@ -786,13 +832,34 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (await env.DB.prepare("SELECT 1 FROM user WHERE email = ?1").bind(email).first()) throw new HttpError(409, "já existe uma conta com este e-mail");
     const r = await createInvite(req, env, u.id, null, email, nome, { fase: fase.id, teto: tetoVigente(fase, env.MAX_USERS) });
     if (!r) throw semVagas(fase);
+    await logAdmin(env, u.id, "convite_criado", r.id);
+    return json(r, 201);
+  });
+
+  // #234 Convite de uso único da conta de administração (o passo manual da troca, docs/05): o dono cria a passkey dela com este link.
+  // Quando usado, a conta nova vira owner e esta vira conta de treino (role=user, com os dados). Só um pendente; depois de usado, não nasce outro.
+  on("POST", "/api/account/invites/admin", async (req, env, _p, u) => {
+    owner(u);
+    exigirFaceId(u);
+    const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
+    const email = emailValido(str(b.email, "email", 254));
+    if (!email) throw new HttpError(400, "e-mail inválido");
+    const nome = nomeValido(b.nome);
+    if (!nome) throw new HttpError(400, "nome de 1 a 40 letras");
+    if (await env.DB.prepare("SELECT 1 FROM invites WHERE papel = 'owner' AND used_at IS NOT NULL LIMIT 1").first()) throw new HttpError(409, "a conta de administração já foi separada", "admin_separado");
+    if (await env.DB.prepare("SELECT 1 FROM user WHERE email = ?1").bind(email).first()) throw new HttpError(409, "já existe uma conta com este e-mail: use outro para a conta de administração");
+    await env.DB.prepare("DELETE FROM invites WHERE created_by = ?1 AND papel = 'owner' AND used_at IS NULL").bind(u.id).run(); // só um pendente
+    const r = (await createInvite(req, env, u.id, null, email, nome, undefined, "owner"))!;
+    await logAdmin(env, u.id, "convite_admin_criado", r.id);
     return json(r, 201);
   });
 
   on("DELETE", "/api/account/invites/:id", async (_req, env, p, u) => {
     owner(u);
+    exigirFaceId(u); // #234
     const r = await env.DB.prepare("DELETE FROM invites WHERE id = ?1 AND created_by = ?2 AND used_at IS NULL").bind(p.id, u.id).run();
     if (!r.meta.changes) throw new HttpError(404, "convite não encontrado");
+    await logAdmin(env, u.id, "convite_revogado", p.id);
     return json({ ok: true });
   });
 
@@ -823,6 +890,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       throw e;
     }
     const f = await env.DB.prepare(`SELECT ${FASE_COLS} FROM fase WHERE id = ?1`).bind(id).first<FaseRow>();
+    await logAdmin(env, u.id, "fase_criada", id);
     return json({ fase: faseDto(f!) }, 201);
   });
 
@@ -841,6 +909,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
         cota_r2_mb = COALESCE(?9, cota_r2_mb) WHERE id = ?1`)
       .bind(f.id, has("teto"), v.teto ?? null, has("fimTestes"), v.fimTestes ?? null, has("aberta"), v.aberta ? 1 : 0, v.cotaEscritasDia ?? null, v.cotaR2Mb ?? null).run();
     const n = await env.DB.prepare(`SELECT ${FASE_COLS} FROM fase WHERE id = ?1`).bind(f.id).first<FaseRow>();
+    await logAdmin(env, u.id, "fase_editada", f.id);
     return json({ fase: faseDto(n!) });
   });
 
@@ -857,12 +926,28 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       env.DB.prepare("DELETE FROM user_google WHERE user_id = ?1").bind(t.id), // #170: o Google antigo não entra mais na conta resetada
       env.DB.prepare("UPDATE mcp_token SET revoked_at = ?2 WHERE user_id = ?1 AND revoked_at IS NULL").bind(t.id, Date.now()),
     ]);
-    return json((await createInvite(req, env, u.id, t.id, null, null))!, 201); // reset de acesso não ocupa vaga
+    const r = (await createInvite(req, env, u.id, t.id, null, null))!; // reset de acesso não ocupa vaga
+    await logAdmin(env, u.id, "acesso_resetado", t.id);
+    return json(r, 201);
+  });
+
+  // #234 espelho_autorizado: só a conta de administração, com Face ID recente, liga e desliga a marca de uma conta de treino.
+  on("PUT", "/api/account/people/:id/espelho", async (req, env, p, u) => {
+    owner(u);
+    exigirFaceId(u);
+    const v = validarEspelhoAutorizado(await readJson<unknown>(req, 1024));
+    if (!v.ok) throw new HttpError(400, v.erro);
+    const r = await env.DB.prepare("UPDATE user SET espelho_autorizado = ?2 WHERE id = ?1 AND role = 'user' AND deleted_at IS NULL").bind(p.id, v.valor ? 1 : 0).run();
+    if (!r.meta.changes) throw new HttpError(404, "conta de treino não encontrada");
+    await logAdmin(env, u.id, v.valor ? "espelho_ligado" : "espelho_desligado", p.id);
+    return json({ ok: true, espelhoAutorizado: v.valor });
   });
 
   // #62 Conta → Perfil: nome, sobrenome, sexo, nascimento, altura e peso (todos editáveis; os três primeiros não ficam vazios)
   on("PATCH", "/api/account/perfil", async (req, env, _p, u) => {
     const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
+    const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
+    if (so) throw new HttpError(400, so);
     const r = validarPerfilConta(b, new Date().toISOString().slice(0, 10));
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
     const v = r.valor, has = (k: keyof typeof v) => Object.prototype.hasOwnProperty.call(v, k) ? 1 : 0;
@@ -893,11 +978,11 @@ export async function perfilConta(env: Env, uid: string) {
 
 /** Cria o convite. #165: convite de conta nova (`vaga`) só nasce se contas não-dono + pendentes < teto E a fase ainda está aberta,
  *  tudo no mesmo INSERT (dois convites ao mesmo tempo não passam do teto). null = sem vaga. Reset de acesso não ocupa vaga. */
-async function createInvite(req: Request, env: Env, by: string, forUid: string | null, email: string | null, nome: string | null, vaga?: { fase: string; teto: number }) {
+async function createInvite(req: Request, env: Env, by: string, forUid: string | null, email: string | null, nome: string | null, vaga?: { fase: string; teto: number }, papel: "owner" | null = null) {
   const code = newCode(INVITE_LEN), now = Date.now(), id = hex(rnd(8));
-  const r = await env.DB.prepare(`INSERT INTO invites (code_hash, id, created_by, user_id, email, nome, created_at, expires_at, fase_id)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE ?9 IS NULL OR (${CONTAS_VAGA} + ${PENDENTES_VAGA("?7")} < ?10 AND EXISTS (SELECT 1 FROM fase WHERE id = ?9 AND aberta = 1))`)
-    .bind(await inviteHash(code), id, by, forUid, email, nome, now, now + INVITE_MS, vaga?.fase ?? null, vaga?.teto ?? 0).run();
+  const r = await env.DB.prepare(`INSERT INTO invites (code_hash, id, created_by, user_id, email, nome, created_at, expires_at, fase_id, papel)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11 WHERE ?9 IS NULL OR (${CONTAS_VAGA} + ${PENDENTES_VAGA("?7")} < ?10 AND EXISTS (SELECT 1 FROM fase WHERE id = ?9 AND aberta = 1))`)
+    .bind(await inviteHash(code), id, by, forUid, email, nome, now, now + INVITE_MS, vaga?.fase ?? null, vaga?.teto ?? 0, papel).run();
   if (!r.meta.changes) return null;
   const shown = formatCode(code);
   return { id, codigo: shown, expiresAt: now + INVITE_MS, link: `${new URL(req.url).origin}/#convite/${shown}`, aviso: "envie agora: o código não aparece de novo" };

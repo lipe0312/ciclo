@@ -69,3 +69,4 @@ export * from "./equipamentos.ts";
 export * from "./fale.ts";
 export * from "./corrigir-treino.ts";
 export * from "./espelho.ts";
+export * from "./papeis.ts";

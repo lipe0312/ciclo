@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { CONSENT_VERSAO, contaNovaVazia } from "@ciclo/core";
 import { USER_TABLES } from "../src/db.ts";
 import { call } from "./fakes.ts";
-import { DONO_EMAIL, ORIGEM, cadastro, contaPorConvite, convite, cookieDe, dono, envConta, ip, registrar } from "./conta-helpers.ts";
+import { DONO_EMAIL, ORIGEM, cadastro, contaPorConvite, convite, cookieDe, dono, envConta, ip, registrar, treino } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import type { Autenticador } from "../../../packages/core/test/fake-autenticador.ts";
 
@@ -42,7 +42,7 @@ test("conta criada por convite nasce vazia: nenhuma academia, semana, perfil ou 
   // o dono também nasce vazio (sem herdar dado de conta antiga); convites e os contadores técnicos (escrita e versão da conta) são de ele ter convidado
   const donoUid = await uidDe(env, d.cookie);
   const nd = linhas(env, donoUid);
-  assert.deepEqual(contaNovaVazia({ ...nd, invites: 0, rate_limit: 0, conta_versao: 0 }), [], `dono: ${JSON.stringify(nd)}`);
+  assert.deepEqual(contaNovaVazia({ ...nd, invites: 0, rate_limit: 0, conta_versao: 0, admin_log: 0 }), [], `dono: ${JSON.stringify(nd)}`); // #234 + o log do convite
   // planejar sem perfil devolve o estado vazio claro (não inventa treino)
   const p = await as(env, ana.cookie, "POST", "/api/plan-day", { date: "2026-11-14", daysLeft: 2 });
   assert.equal(p.data.plan, null); assert.equal(p.data.empty, "sem_perfil");
@@ -142,7 +142,10 @@ test("aceite LGPD: gravado no cadastro com versão e data (IP só em hash); vers
 
 test("Conta → Perfil edita nome, sobrenome, sexo, nascimento, altura e peso; #privacidade traz o controlador sem estar no repositório", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env); // #234 a conta de treino da dona (comum) e a de administração em d.admin
+  // a conta de administração guarda só nome e sobrenome (é o controlador em #privacidade)
+  assert.equal((await as(env, d.admin.cookie, "PATCH", "/api/account/perfil", { sobrenome: "Exemplo", pesoKg: 68.5 })).status, 400);
+  assert.equal((await as(env, d.admin.cookie, "PATCH", "/api/account/perfil", { nome: "Dona Fictícia", sobrenome: "Exemplo" })).status, 200);
   const r = await as(env, d.cookie, "PATCH", "/api/account/perfil", { sobrenome: "Exemplo", sexo: "nao_informado", nascimento: "1990-05-01", alturaCm: 170, pesoKg: 68.5 });
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(r.data.perfil, { nome: "Dona Fictícia", sobrenome: "Exemplo", sexo: "nao_informado", nascimento: "1990-05-01", alturaCm: 170, pesoKg: 68.5 });
@@ -156,9 +159,10 @@ test("Conta → Perfil edita nome, sobrenome, sexo, nascimento, altura e peso; #
   env.CONTATO_EMAIL = "contato@exemplo.com";
   assert.equal((await call(env, "GET", "/auth/legal")).data.controlador.email, "contato@exemplo.com");
   // aviso ao dono enquanto o OWNER_SETUP_CODE existir (só o dono vê)
-  assert.equal((await as(env, d.cookie, "GET", "/api/account")).data.setupPendente, true);
+  assert.equal((await as(env, d.admin.cookie, "GET", "/api/account")).data.setupPendente, true);
+  assert.equal((await as(env, d.cookie, "GET", "/api/account")).data.setupPendente, undefined, "a conta de treino não vê o aviso");
   delete env.OWNER_SETUP_CODE;
-  assert.equal((await as(env, d.cookie, "GET", "/api/account")).data.setupPendente, false);
+  assert.equal((await as(env, d.admin.cookie, "GET", "/api/account")).data.setupPendente, false);
 });
 
 test("B1: adicionar passkey exige a sessão destravada e Face ID recente; não cria sessão nova", async () => {

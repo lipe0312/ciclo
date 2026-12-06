@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OAUTH } from "@ciclo/core";
 import { call, mcp } from "./fakes.ts";
-import { contaPorConvite, dono, entrar, envConta, ip } from "./conta-helpers.ts";
+import { contaPorConvite, entrar, envConta, ip, treino } from "./conta-helpers.ts";
 import { purgeOauth, s256 } from "../src/oauth.ts";
 
 const O = "http://localhost:8791";
@@ -61,7 +61,7 @@ test("descoberta: /mcp sem token → 401 com resource_metadata; metadata do recu
 
 test("fluxo completo: registro → consentimento com a sessão → token PKCE → ferramentas do MCP da própria conta", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const volta = await autorizar(env, c.client_id, d.cookie);
   assert.equal(volta.origin + volta.pathname, CB);
@@ -85,7 +85,7 @@ test("fluxo completo: registro → consentimento com a sessão → token PKCE �
 
 test("#226 reuso do código (RFC 6749 §4.1.2): a segunda troca → 400 invalid_grant e revoga o access e o refresh emitidos", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const code = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
   const t1 = await trocar(env, c.client_id, code);
@@ -102,7 +102,7 @@ test("#226 reuso do código (RFC 6749 §4.1.2): a segunda troca → 400 invalid_
 
 test("#226 reuso depois do refresh: a cadeia girada (mesma conexão) também cai; o TTL vencido só dá invalid_grant e o cron limpa", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const code = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
   const t1 = (await trocar(env, c.client_id, code)).data;
@@ -123,8 +123,8 @@ test("#226 reuso depois do refresh: a cadeia girada (mesma conexão) também cai
 
 test("#226 isolamento: o reuso do código de uma conta não revoga os tokens da outra", async () => {
   const env = envConta();
-  const d = await dono(env);
-  const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
+  const d = await treino(env);
+  const ana = await contaPorConvite(env, d.admin.cookie, "Ana Fictícia");
   const c = await registrarCliente(env);
   const codeDona = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
   const tDona = (await trocar(env, c.client_id, codeDona)).data;
@@ -138,7 +138,7 @@ test("#226 isolamento: o reuso do código de uma conta não revoga os tokens da 
 
 test("PKCE, cliente e redirect: verifier errado, outro cliente, redirect diferente e código vencido falham", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env), outro = await registrarCliente(env);
   const code1 = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
   assert.equal((await trocar(env, c.client_id, code1, { code_verifier: "outro-verificador-".padEnd(64, "y") })).data.error, "invalid_grant");
@@ -174,7 +174,7 @@ test("authorize: cliente ou redirect desconhecido nunca redireciona; erro do ped
 
 test("consentimento: sem sessão → 401 (entra com o Face ID); negar volta access_denied; pedido é de uso único", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const q = new URLSearchParams({ response_type: "code", client_id: c.client_id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: "S256" });
   const req = (await call(env, "GET", `/oauth/authorize?${q}`, { headers: ip() })).headers.get("location")!.split("=")[1];
@@ -189,7 +189,7 @@ test("consentimento: sem sessão → 401 (entra com o Face ID); negar volta acce
 
 test("refresh: gira os dois tokens; o refresh antigo reusado derruba a conexão; access vencido → 401", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const t1 = (await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!)).data;
   const r = await post(env, "/oauth/token", { grant_type: "refresh_token", refresh_token: t1.refresh_token, client_id: c.client_id });
@@ -208,7 +208,7 @@ test("refresh: gira os dois tokens; o refresh antigo reusado derruba a conexão;
 
 test("revogar: na Conta (DELETE da lista) ou pelo /oauth/revoke; a chave manual segue como plano B", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const t = (await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!)).data;
   const lista = (await call(env, "GET", "/api/account/tokens", { headers: { Cookie: d.cookie } })).data.tokens;
@@ -226,8 +226,8 @@ test("revogar: na Conta (DELETE da lista) ou pelo /oauth/revoke; a chave manual 
 
 test("teto de conexões OAuth por pessoa e isolamento: o token de uma conta nunca vê a outra", async () => {
   const env = envConta();
-  const d = await dono(env);
-  const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
+  const d = await treino(env);
+  const ana = await contaPorConvite(env, d.admin.cookie, "Ana Fictícia");
   const c = await registrarCliente(env);
   const tokens: string[] = [];
   for (let i = 0; i < OAUTH.maxGrants + 1; i++) tokens.push((await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!)).data.access_token);
@@ -244,7 +244,7 @@ test("teto de conexões OAuth por pessoa e isolamento: o token de uma conta nunc
 
 test("cliente confidencial (client_secret_basic) e limpeza do cron", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env, { token_endpoint_auth_method: "client_secret_basic" });
   assert.ok(c.client_secret);
   const code = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
@@ -265,7 +265,7 @@ test("cliente confidencial (client_secret_basic) e limpeza do cron", async () =>
 
 test("apagar a conta leva as conexões e códigos OAuth junto", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   await autorizar(env, c.client_id, d.cookie); // código pendente
   await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!);
@@ -319,7 +319,7 @@ test("loopback (dev/CLI) é aceito, mas a tela marca \"app não verificado\"", a
 
 test("consentir: falha fechada sem Origin/Sec-Fetch-Site da própria origem; pede Face ID recente (#62), mesmo com sessão", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const q = new URLSearchParams({ response_type: "code", client_id: c.client_id, redirect_uri: CB, code_challenge: await s256(VERIFIER), code_challenge_method: "S256" });
   const req = (await call(env, "GET", `/oauth/authorize?${q}`, { headers: ip() })).headers.get("location")!.split("=")[1];
@@ -337,7 +337,7 @@ test("consentir: falha fechada sem Origin/Sec-Fetch-Site da própria origem; ped
 
 test("conta apagada: refresh e access param de valer (deleted_at e exclusão)", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const t = (await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!)).data;
   env.DB.raw.prepare("UPDATE user SET deleted_at = 1").run();
@@ -365,7 +365,7 @@ test("registro: cliente que nunca obteve token some em 1 h; o teto é atômico",
 
 test("#62 aceite pendente: o consentimento recusa e o token OAuth também não usa o /mcp", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const t = (await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!)).data;
   const tabela = env.DB.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%consent%'").all().map((r: any) => r.name)[0];
@@ -381,7 +381,7 @@ test("#62 aceite pendente: o consentimento recusa e o token OAuth também não u
 
 test("#81 escopos: conexão só com `ler` lê, mas escrita → 403 insufficient_scope; o refresh mantém o escopo; legado ciclo = ler + escrever", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await treino(env);
   const c = await registrarCliente(env);
   const code = (await autorizar(env, c.client_id, d.cookie, { scope: "ler", escopos: ["ler"] })).searchParams.get("code")!;
   const t = await trocar(env, c.client_id, code);

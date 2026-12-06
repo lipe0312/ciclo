@@ -83,10 +83,11 @@ export async function googleInicio(req: Request, env: Env, b: Record<string, unk
   else {
     // mesmo caminho do convite da passkey: convite de conta nova, e-mail do convite, cadastro, teto da fase e cota global
     const { ih } = await hashDoConvite(b.convite);
-    const inv = await env.DB.prepare("SELECT user_id, email, expires_at, used_at FROM invites WHERE code_hash = ?1").bind(ih)
-      .first<{ user_id: string | null; email: string | null; expires_at: number; used_at: number | null }>();
+    const inv = await env.DB.prepare("SELECT user_id, email, expires_at, used_at, papel FROM invites WHERE code_hash = ?1").bind(ih)
+      .first<{ user_id: string | null; email: string | null; expires_at: number; used_at: number | null; papel: string | null }>();
     if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: um erro só
     if (inv!.user_id) throw new HttpError(400, "para recuperar o acesso, crie a passkey neste aparelho", "convite_reset");
+    if (inv!.papel === "owner") throw new HttpError(400, "a conta de administração entra só com passkey: crie a passkey neste aparelho", "convite_admin"); // #234
     await conferirEmailDoConvite(env, req, ih, b.email, inv!.email!, now);
     const cad = cadastroDe(b, now);
     const fase = await faseDoConvite(env, ih);
@@ -208,7 +209,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO user (id, email, name, sobrenome, sexo, nascimento, role, created_at, last_seen_at, fase_id)
         SELECT ?1, ?2, ?3, ?7, ?8, ?9, 'user', ?4, ?4, (SELECT fase_id FROM invites WHERE code_hash = ?6)
-        WHERE ${CONTAS_VAGA} < ?5 AND EXISTS (SELECT 1 FROM invites WHERE code_hash = ?6 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?4)`)
+        WHERE ${CONTAS_VAGA} < ?5 AND EXISTS (SELECT 1 FROM invites WHERE code_hash = ?6 AND used_at IS NULL AND user_id IS NULL AND papel IS NULL AND expires_at > ?4)`)
         .bind(uid, d.email, d.nome ?? cad.nome, now, teto, ih, cad.sobrenome, cad.sexo, cad.nascimento),
       env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3 AND EXISTS (SELECT 1 FROM user WHERE id = ?2)")
         .bind(ih, uid, now),

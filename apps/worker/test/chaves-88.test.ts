@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { EQUIPMENT } from "@ciclo/core";
 import { call, makeEnv, mcp } from "./fakes.ts";
-import { dono, envConta } from "./conta-helpers.ts";
+import { envConta, treino } from "./conta-helpers.ts";
 import { toolNames } from "../src/mcp.ts";
 import { comChaveDoUsuario } from "../src/chaves.ts";
 
@@ -239,7 +239,7 @@ test("step-up: cadastrar, trocar e ajustar pedem Face ID dos últimos 5 min (con
   let agora = Date.parse(`${D}T12:00:00Z`);
   t.mock.method(Date, "now", () => agora);
   const env = envConta({ KEK_V1: KEK });
-  const d = await dono(env);
+  const d = await treino(env);
   const h = { headers: { Cookie: d.cookie } };
   provedorFalso();
   const r = await call(env, "POST", "/api/account/chaves", { ...h, body: nova() });
