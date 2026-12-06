@@ -23,11 +23,11 @@ self.addEventListener("fetch", (e) => {
 // Web Push do fim do descanso (#25): o servidor manda um push SEM carga; o texto é fixo (nada de dado pessoal no push).
 // iOS exige mostrar uma notificação a cada push; a mesma tag "rest" substitui a que o app mostra sozinho (sem duplicar).
 // #216 no staging o mesmo push vazio também avisa que a cópia semanal do espelho falhou 2 vezes: o SW pergunta ao servidor
-// qual dos dois textos fixos mostrar (até 1,5 s; sem resposta, é o do descanso). Nenhum dado vem no push nem na resposta.
+// qual dos dois textos fixos mostrar (até 1,5 s; sem resposta, é o do descanso). O aviso é da conta e vale uma vez (o servidor o consome). Nenhum dado vem no push nem na resposta.
 // Só o Worker de staging (ciclo-staging.*) pergunta: na produção o descanso sai na hora, sem ida ao servidor.
 const AVISOS = { espelho: ["Espelho do staging parado", "A cópia semanal falhou 2 vezes. O espelho manual continua.", "espelho", "/#conta/dados"] };
 const qualAviso = () => !/^ciclo-staging\./.test(location.hostname) ? Promise.resolve(null) : Promise.race([
-  fetch("/api/push/aviso", { credentials: "same-origin", cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => (j && j.tipo === "espelho" ? AVISOS.espelho : null)).catch(() => null),
+  fetch("/api/push/aviso", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: "{}" }).then((r) => (r.ok ? r.json() : null)).then((j) => (j && j.tipo === "espelho" ? AVISOS.espelho : null)).catch(() => null),
   new Promise((ok) => setTimeout(() => ok(null), 1500)),
 ]);
 self.addEventListener("push", (e) => e.waitUntil(qualAviso().then((a) => a

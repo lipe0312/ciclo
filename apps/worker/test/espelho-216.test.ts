@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ESPELHO_CRON, ESPELHO_TABELAS, EXERCISES } from "@ciclo/core";
-import { call } from "./fakes.ts";
+import { call, makeEnv } from "./fakes.ts";
 import { b64u } from "../src/push.ts";
 import { contaPorConvite, convite, envConta, treino } from "./conta-helpers.ts";
 import { readWrangler, stagingProblems } from "../../../scripts/predeploy.mjs";
@@ -140,7 +140,7 @@ test("token: só a conta de treino com espelho_autorizado gera; administração 
 test("escopo único: o token só abre GET /api/espelho/export; 403 em qualquer outra rota (API, MCP, mídia, staging) e em outro método", async () => {
   const { env, a, token } = await producao();
   for (const [m, p] of [["GET", "/api/state"], ["GET", "/api/account"], ["GET", "/api/account/export"], ["GET", TOK], ["POST", TOK], ["POST", "/mcp"], ["POST", "/mcp/media"],
-    ["POST", "/api/dev/espelho"], ["POST", EXP], ["DELETE", EXP], ["GET", `${EXP}/x`], ["GET", "/api/health"]] as const) {
+    ["POST", "/api/dev/espelho"], ["GET", "/api/media/u-ficticio/chave.jpg"], ["GET", "/api/media/x1"], ["POST", EXP], ["DELETE", EXP], ["GET", `${EXP}/x`], ["GET", "/api/health"]] as const) {
     const r = await call(env, m, p, { bearer: token, body: m === "GET" ? undefined : {} });
     assert.equal(r.status, 403, `${m} ${p}: ${r.status}`);
     assert.equal(r.data?.code, "escopo_espelho", `${m} ${p}`);
@@ -322,8 +322,10 @@ test("falha: token errado → erro com código; 2ª falha seguida manda push à 
     assert.equal(net.push.length, 1, "2 falhas seguidas: push");
     assert.ok(rodadas(st).at(-1).avisado_at > 0);
     assert.equal(dump(st, uidD), antes);
-    const av = await call(st, "GET", "/api/push/aviso", { user: d.cookie });
+    assert.equal((await call(st, "POST", "/api/push/aviso", { user: c.cookie, body: {} })).data.tipo, "descanso", "o aviso é da conta-espelho, não do ambiente");
+    const av = await call(st, "POST", "/api/push/aviso", { user: d.cookie, body: {} });
     assert.equal(av.status, 200); assert.equal(av.data.tipo, "espelho", "o service worker mostra o aviso do espelho, não o do descanso");
+    assert.equal((await call(st, "POST", "/api/push/aviso", { user: d.cookie, body: {} })).data.tipo, "descanso", "consumido na 1ª leitura: o próximo push é o descanso");
     const s = await call(st, "GET", "/api/espelho/status", { user: d.cookie });
     assert.equal(s.status, 200, s.text);
     assert.equal(s.data.atrasado, true); assert.equal(s.data.falhas, 2);
@@ -346,7 +348,104 @@ test("faixa: depois de uma cópia boa, 'Espelho de <data>' sem atraso; produçã
   assert.equal(s.status, 200);
   assert.equal(s.data.atrasado, false);
   assert.match(s.data.texto, /^Espelho de \d{1,2} [a-z]{3}\. \d{4}$/);
-  assert.equal((await call(st, "GET", "/api/push/aviso", { user: d.cookie })).data.tipo, "descanso");
+  assert.equal((await call(st, "POST", "/api/push/aviso", { user: d.cookie, body: {} })).data.tipo, "descanso");
   assert.equal((await call(prod, "GET", "/api/espelho/status", { user: a.cookie })).status, 404);
-  assert.equal((await call(prod, "GET", "/api/push/aviso", { user: a.cookie })).data.tipo, "descanso");
+  assert.equal((await call(prod, "POST", "/api/push/aviso", { user: a.cookie, body: {} })).data.tipo, "descanso");
+});
+
+// ---------------- revisão da #216 ----------------
+
+test("revisão: reset de acesso pela administração revoga o token do espelho", async () => {
+  const { env, a, uidA, token } = await producao();
+  assert.equal((await call(env, "POST", `/api/account/people/${uidA}/reset`, { user: a.admin.cookie, body: {} })).status, 201);
+  assert.equal((await call(env, "GET", EXP, { bearer: token })).status, 401);
+});
+
+test("revisão: token e export só na produção (404 no staging e no local)", async () => {
+  const st = envConta({ ENVIRONMENT: "staging", AUTH_PEPPER: "s".repeat(32) });
+  const d = await treino(st);
+  await autorizar(st, d.admin.cookie, await uidDe(st, d.cookie));
+  assert.equal((await call(st, "POST", TOK, { user: d.cookie, body: {} })).status, 404);
+  assert.equal((await call(st, "GET", EXP, { bearer: `cesp_${"0".repeat(16)}_${"1".repeat(64)}` })).status, 404);
+  const dev = makeEnv();
+  assert.equal((await call(dev, "POST", TOK, { user: "ana", body: {} })).status, 404);
+  assert.equal((await call(dev, "GET", EXP, { bearer: `cesp_${"0".repeat(16)}_${"1".repeat(64)}` })).status, 404);
+});
+
+test("revisão: limite por origem vale antes do 401 (token inválido repetido → 429)", async () => {
+  const { env } = await producao();
+  let ultimo = 0;
+  for (let i = 0; i < 61; i++) ultimo = (await call(env, "GET", EXP, { bearer: `cesp_${"0".repeat(16)}_${String(i).padStart(64, "1")}` })).status;
+  assert.equal(ultimo, 429);
+});
+
+test("revisão: espelho_uso guarda só 90 dias (o próprio uso apaga o antigo)", async () => {
+  const { env, uidA, token, tokenId } = await producao();
+  env.DB.raw.prepare("INSERT INTO espelho_uso (user_id, token_id, at, lote, de, contagens) VALUES (?, ?, ?, 1, 1, '{}')").run(uidA, tokenId, Date.now() - 91 * 86_400_000);
+  assert.equal((await call(env, "GET", EXP, { bearer: token })).status, 200);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM espelho_uso WHERE at < ?").get(Date.now() - 90 * 86_400_000).n, 0);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM espelho_uso").get().n, 1);
+});
+
+test("revisão: espelho desligado no staging durante o download → nada gravado (conferido dentro do batch)", async () => {
+  const { env: prod, token } = await producao();
+  const { env: st, uidD } = await staging(token);
+  const antes = dump(st, uidD);
+  const net = rede(prod, { falhar: () => { st.DB.raw.prepare("UPDATE user SET espelho_autorizado = 0 WHERE id = ?").run(uidD); return null; } });
+  try { await cron(st); } finally { net.restaurar(); }
+  assert.equal(dump(st, uidD), antes);
+  assert.deepEqual(rodadas(st).map((r: any) => [r.status, r.codigo]), [["erro", "destino"]]);
+});
+
+test("revisão: a conta muda entre páginas (impressão diferente) → staging recusa a cópia", async () => {
+  const { env: prod, uidA, token } = await producao();
+  encher(prod, uidA);
+  const { env: st, uidD } = await staging(token);
+  const antes = dump(st, uidD);
+  // apagar uma semana direto no banco (sem subir a versão da conta) entre o 1º e o 2º lote
+  const net = rede(prod, { falhar: (u) => { if (u.searchParams.get("lote") === "2") prod.DB.raw.prepare("DELETE FROM week_plan WHERE user_id = ? AND version = 1").run(uidA); return null; } });
+  try { await cron(st); } finally { net.restaurar(); }
+  assert.equal(dump(st, uidD), antes);
+  assert.equal(rodadas(st).at(-1).codigo, "lotes");
+});
+
+test("revisão: corpo acima do teto é recusado pelo Content-Length e pela leitura em stream", async () => {
+  const { env: prod, token } = await producao();
+  const { env: st, uidD } = await staging(token);
+  const antes = dump(st, uidD);
+  const grande = "x".repeat(3 * 1024 * 1024);
+  for (const r of [() => new Response(grande, { status: 200, headers: { "Content-Type": "application/json" } }),
+    () => new Response(new ReadableStream({ start(c) { for (let i = 0; i < 40; i++) c.enqueue(new TextEncoder().encode("y".repeat(100_000))); c.close(); } }), { status: 200 })]) {
+    const net = rede(prod, { falhar: r });
+    try { await cron(st); } finally { net.restaurar(); }
+    assert.equal(rodadas(st).at(-1).codigo, "formato");
+  }
+  assert.equal(dump(st, uidD), antes);
+});
+
+test("revisão: com duas contas-espelho no staging, nada é gravado e nenhum push sai", async () => {
+  const { env: prod, token } = await producao();
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const pub = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey)), jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
+  const { env: st, d, uidD, uidC } = await staging(token, { VAPID_PUBLIC_KEY: b64u(pub), VAPID_PRIVATE_KEY: jwk.d! });
+  await autorizar(st, d.admin.cookie, uidC);
+  for (const u of [uidD, uidC]) st.DB.raw.prepare("INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, 'k', 'a', 1)").run(u, `https://fcm.googleapis.com/fcm/send/${u.slice(0, 8)}`);
+  const net = rede(prod);
+  try { await cron(st); await cron(st); } finally { net.restaurar(); }
+  assert.deepEqual(rodadas(st).map((r: any) => r.codigo), ["destino", "destino"]);
+  assert.equal(net.push.length, 0);
+});
+
+test("revisão: a faixa usa a última cópia da conta logada (não a do ambiente)", async () => {
+  const { env: prod, token } = await producao();
+  const { env: st, d, uidD } = await staging(token);
+  const net = rede(prod);
+  try { await cron(st, ESPELHO_CRON, Date.now()); } finally { net.restaurar(); }
+  // a conta-espelho muda: a nova conta autorizada ainda não recebeu cópia nenhuma
+  const n = await contaPorConvite(st, d.admin.cookie, "Nina Fictícia");
+  await autorizar(st, d.admin.cookie, uidD, false);
+  await autorizar(st, d.admin.cookie, await uidDe(st, n.cookie));
+  const s = await call(st, "GET", "/api/espelho/status", { user: n.cookie });
+  assert.equal(s.data.atrasado, true);
+  assert.match(s.data.texto, /nenhuma cópia/);
 });

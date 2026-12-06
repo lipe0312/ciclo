@@ -37,3 +37,12 @@ CREATE TABLE espelho_rodada (
   avisado_at INTEGER
 );
 CREATE INDEX espelho_rodada_at ON espelho_rodada(at);
+
+-- Estado do espelho por conta no staging: a última cópia boa que ESTA conta recebeu (a faixa usa esta, não a do ambiente) e o
+-- aviso de falha pendente para o push (consumido quando o service worker pergunta o texto; nunca uma janela global).
+CREATE TABLE espelho_conta (
+  user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+  ok_at INTEGER,
+  gerado_em TEXT CHECK (gerado_em IS NULL OR length(gerado_em) <= 30),
+  aviso_em INTEGER
+);

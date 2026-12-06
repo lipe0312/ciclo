@@ -267,10 +267,10 @@ async function matriz(env: any, ana: string, bia: string) {
     ["DELETE /api/dev/espelho", () => a("DELETE", "/api/dev/espelho"), env.ENVIRONMENT === "staging" ? 403 : 404],
     // #216 token do espelho: a A vê só os dela, não gera (sem espelho autorizado) e não revoga o da B; faixa e aviso do push só dela
     ["GET /api/account/espelho-token", () => a("GET", "/api/account/espelho-token")],
-    ["POST /api/account/espelho-token", () => a("POST", "/api/account/espelho-token", {}), 403],
+    ["POST /api/account/espelho-token", () => a("POST", "/api/account/espelho-token", {}), env.ENVIRONMENT === "staging" || env.DEV_NO_AUTH === "1" ? 404 : 403], // só produção
     ["DELETE /api/account/espelho-token/:id", () => a("DELETE", `/api/account/espelho-token/${B_ESPELHO}`), 404],
     ["GET /api/espelho/status", () => a("GET", "/api/espelho/status"), env.ENVIRONMENT === "staging" ? 200 : 404],
-    ["GET /api/push/aviso", () => a("GET", "/api/push/aviso")],
+    ["POST /api/push/aviso", () => a("POST", "/api/push/aviso", {})],
   ];
   const tools: [string, Record<string, unknown>, boolean?][] = [
     ["ciclo_estado", { date: D }], ["ciclo_contexto", { pedido: "revisao", date: D }], ["ciclo_catalogo", { muscle: "ombro", gymId: "acad1" }], ["ciclo_planejar_dia", { date: D, daysLeft: 2 }],

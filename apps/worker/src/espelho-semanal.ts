@@ -15,7 +15,7 @@
 //   GET /api/espelho/status → faixa "Espelho de <data>" (só para a conta-espelho). GET /api/push/aviso → o service worker
 //        escolhe o texto do push sem carga (descanso ou aviso do espelho).
 import {
-  ESPELHO_EXPORT_PATH, ESPELHO_MAX_BYTES, ESPELHO_MAX_BYTES_LOTE, ESPELHO_MAX_LOTES, ESPELHO_LOTE_FORMATO, ESPELHO_TABELAS, ESPELHO_TOKEN_MS,
+  ESPELHO_EXPORT_PATH, ESPELHO_MAX_BYTES, ESPELHO_MAX_BYTES_LOTE, ESPELHO_MAX_LOTES, ESPELHO_LOTE_FORMATO, ESPELHO_SEMANAL_MAX_LINHAS, ESPELHO_TABELAS, ESPELHO_TOKEN_MS,
   avisarDonoDaFalha, avisoEspelho, codigoDoStatus, estadoTokenEspelho, falhasSeguidas, idDoTokenEspelho, juntarLotesEspelho, lotesDoEspelho, sanitizarEspelho,
 } from "@ciclo/core";
 import type { CodigoEspelho, Espelho, TabelaEspelho } from "@ciclo/core";
@@ -26,11 +26,19 @@ import { espelhoAutorizado, exigirFaceId } from "./auth-conta.ts";
 import { hitRateLimit } from "./db.ts";
 import { apagar, espelhoLigado, idsDaConta, inserir } from "./dev-espelho.ts";
 import { pushEnabled, sendPush } from "./push.ts";
-import { subirVersao, versaoDaConta } from "./versao.ts";
+import { subirVersao } from "./versao.ts";
+import { chaveIp, contarJanela } from "./limites.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const DUMMY_HASH = "0".repeat(64);
+const DIA = 86_400_000;
+/** Token e export só na produção: no staging, no túnel e no local as rotas não existem (404). */
+export const espelhoProducao = (env: Env) => !env.ENVIRONMENT && env.DEV_NO_AUTH !== "1" && env.DEV_TUNNEL !== "1";
+/** Pedidos ao export por origem (HMAC do IP), contados ANTES de olhar o token: 60/min cobre o cron (até 50 lotes). */
+const JANELA_EXPORT = { max: 60, windowMs: 60_000 };
+/** espelho_uso guarda 90 dias (o próprio uso apaga o mais velho). */
+const USO_RETENCAO_MS = 90 * DIA;
 
 /** Token do espelho na requisição (qualquer Bearer que comece com cesp_, bem formado ou não) ou null. */
 export function bearerEspelho(req: Request): string | null {
@@ -63,14 +71,17 @@ const SQL: Record<TabelaEspelho, string> = {
   pain: "SELECT id, region, intensity, created_at, resolved_at FROM pain WHERE user_id = ?1 ORDER BY created_at, rowid",
 };
 
-/** Espelho 2 da conta (só a allowlist, só este user_id), já sanitizado: o texto livre e a identidade não saem da produção. */
-async function espelhoDaConta(env: Env, uid: string, agora: number): Promise<Espelho> {
-  const res = await env.DB.batch(ESPELHO_TABELAS.map((t) => env.DB.prepare(SQL[t]).bind(uid)));
+/** Espelho 2 da conta (só a allowlist, só este user_id), já sanitizado: o texto livre e a identidade não saem da produção.
+ *  Versão e dados no MESMO batch (uma transação = uma leitura consistente). A impressão (SHA-256 do espelho sem a data) vai em
+ *  toda página: qualquer mudança entre as páginas (até sem subir a versão, como o cron apagando a lixeira) faz o staging recusar. */
+async function espelhoDaConta(env: Env, uid: string, agora: number): Promise<{ espelho: Espelho; versao: number; impressao: string }> {
+  const res = await env.DB.batch([env.DB.prepare("SELECT versao FROM conta_versao WHERE user_id = ?1").bind(uid), ...ESPELHO_TABELAS.map((t) => env.DB.prepare(SQL[t]).bind(uid))]);
+  const versao = (res[0].results[0] as { versao?: number } | undefined)?.versao ?? 0;
   const entrada: Record<string, unknown> = { formato: "ciclo-export-1" };
-  ESPELHO_TABELAS.forEach((t, i) => { entrada[t] = t === "profile" ? res[i].results[0] ?? null : res[i].results; });
-  const r = sanitizarEspelho(entrada, { agora, versaoApp: env.APP_VERSION });
+  ESPELHO_TABELAS.forEach((t, i) => { entrada[t] = t === "profile" ? res[i + 1].results[0] ?? null : res[i + 1].results; });
+  const r = sanitizarEspelho(entrada, { agora, versaoApp: env.APP_VERSION, maxLinhas: ESPELHO_SEMANAL_MAX_LINHAS });
   if (!r.ok) throw new HttpError(500, "erro interno");
-  return r.espelho;
+  return { espelho: r.espelho, versao, impressao: await sha256Hex(JSON.stringify({ ...r.espelho, gerado_em: "" })) };
 }
 
 /** Token do espelho → conta. 401 = token desconhecido, errado, vencido ou revogado; 403 = conta sem espelho_autorizado. */
@@ -90,6 +101,12 @@ async function contaDoToken(env: Env, token: string, now: number): Promise<{ uid
 /** GET /api/espelho/export?lote=n (só com o token do espelho; index.ts manda para cá qualquer método nesse caminho). */
 export async function handleExportEspelho(req: Request, env: Env, now = Date.now()): Promise<Response> {
   try {
+    if (!espelhoProducao(env)) throw new HttpError(404, "rota não encontrada"); // só a produção responde
+    // limite por origem antes de olhar o token (token inválido repetido também conta)
+    // sem CF-Connecting-IP (subrequest entre Workers pode não trazer), um balde comum: nunca libera sem contar
+    const origem = req.headers.get("CF-Connecting-IP") ? await chaveIp(env, req) : "sem-ip";
+    const espera = await contarJanela(env, `esp:${origem}`, JANELA_EXPORT, now);
+    if (espera) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(espera) });
     const token = bearerEspelho(req);
     if (!token) throw new HttpError(401, "não autorizado");
     if (req.method !== "GET") throw new HttpError(403, "este token só lê o export do espelho", "escopo_espelho");
@@ -99,16 +116,17 @@ export async function handleExportEspelho(req: Request, env: Env, now = Date.now
     const q = new URL(req.url).searchParams.get("lote");
     if (q != null && !/^\d{1,2}$/.test(q)) throw new HttpError(400, "lote inválido");
     const n = q == null ? 1 : Number(q);
-    const versao = await versaoDaConta(env, uid); // lida ANTES dos dados: escrita no meio muda a versão e o staging recusa a cópia
-    const lotes = lotesDoEspelho(await espelhoDaConta(env, uid, now), ESPELHO_MAX_BYTES_LOTE);
+    const { espelho, versao, impressao } = await espelhoDaConta(env, uid, now);
+    const lotes = lotesDoEspelho(espelho, ESPELHO_MAX_BYTES_LOTE);
     if (n < 1 || n > lotes.length || lotes.length > ESPELHO_MAX_LOTES) throw new HttpError(400, "lote inválido");
     const lote = lotes[n - 1];
     const contagens = Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, t === "profile" ? (lote.profile ? 1 : 0) : lote[t].length]));
     await env.DB.batch([
       env.DB.prepare("INSERT INTO espelho_uso (user_id, token_id, at, lote, de, contagens) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(uid, tokenId, now, n, lotes.length, JSON.stringify(contagens)),
       env.DB.prepare("UPDATE espelho_token SET last_used_at = ?3 WHERE id = ?1 AND user_id = ?2").bind(tokenId, uid, now),
+      env.DB.prepare("DELETE FROM espelho_uso WHERE user_id = ?1 AND at < ?2").bind(uid, now - USO_RETENCAO_MS),
     ]);
-    return json({ formato: ESPELHO_LOTE_FORMATO, lote: n, de: lotes.length, versao, espelho: lote });
+    return json({ formato: ESPELHO_LOTE_FORMATO, lote: n, de: lotes.length, versao, impressao, espelho: lote });
   } catch (e) {
     if (e instanceof HttpError) return json(e.code ? { error: e.message, code: e.code } : { error: e.message }, e.status);
     console.error("espelho-export", e instanceof Error ? e.name : "erro"); // nada de mensagem do banco
@@ -118,7 +136,8 @@ export async function handleExportEspelho(req: Request, env: Env, now = Date.now
 
 // ---------------- rotas da conta (token) e do staging (faixa, push) ----------------
 
-const AVISO_PUSH_MS = 15 * 60_000;
+/** Aviso pendente vale 1 dia (push que nunca chegou não fica para sempre trocando o texto do descanso). */
+const AVISO_PUSH_MS = DIA;
 
 export function registerEspelhoSemanal(on: (m: string, p: string, h: Handler) => void) {
   on("GET", "/api/account/espelho-token", async (_req, env, _p, u) => {
@@ -131,10 +150,11 @@ export function registerEspelhoSemanal(on: (m: string, p: string, h: Handler) =>
       id: r.id, createdAt: r.created_at, expiresAt: r.expires_at, revokedAt: r.revoked_at, lastUsedAt: r.last_used_at,
       estado: estadoTokenEspelho({ expiresAt: r.expires_at, revokedAt: r.revoked_at }, now),
     }));
-    return json({ autorizado: await espelhoAutorizado(env, u.id), tokens, usos: us.results });
+    return json({ autorizado: espelhoProducao(env) && (await espelhoAutorizado(env, u.id)), tokens, usos: us.results });
   });
 
   on("POST", "/api/account/espelho-token", async (_req, env, _p, u) => {
+    if (!espelhoProducao(env)) throw new HttpError(404, "rota não encontrada"); // o token é da produção
     if (u.role !== "user") throw new HttpError(403, "a conta de administração não tem espelho", "conta_admin");
     if (!(await espelhoAutorizado(env, u.id))) throw new HttpError(403, "o espelho desta conta não foi autorizado pela conta de administração", "espelho_nao_autorizado");
     exigirFaceId(u);
@@ -159,21 +179,49 @@ export function registerEspelhoSemanal(on: (m: string, p: string, h: Handler) =>
     if (!(await espelhoAutorizado(env, u.id))) return json({ espelho: null });
     const [ult, ok] = await env.DB.batch([
       env.DB.prepare("SELECT status FROM espelho_rodada ORDER BY id DESC LIMIT 10"),
-      env.DB.prepare("SELECT MAX(at) AS at FROM espelho_rodada WHERE status = 'ok'"),
+      env.DB.prepare("SELECT ok_at AS at FROM espelho_conta WHERE user_id = ?1").bind(u.id), // a cópia DESTA conta
     ]);
     const ultimaOk = (ok.results[0] as { at: number | null } | undefined)?.at ?? null;
     return json({ espelho: true, ...avisoEspelho(ultimaOk, Date.now()), ultimaOk, falhas: falhasSeguidas(ult.results as { status: string }[]) });
   });
 
-  // o push do Ciclo vai sem carga: o service worker pergunta qual texto mostrar (o padrão é o do descanso)
-  on("GET", "/api/push/aviso", async (_req, env, _p, u) => {
-    if (!espelhoLigado(env) || !(await espelhoAutorizado(env, u.id))) return json({ tipo: "descanso" });
-    const r = await env.DB.prepare("SELECT 1 AS x FROM espelho_rodada WHERE avisado_at > ?1 LIMIT 1").bind(Date.now() - AVISO_PUSH_MS).first();
-    return json({ tipo: r ? "espelho" : "descanso" });
+  // o push do Ciclo vai sem carga: o service worker pergunta qual texto mostrar (o padrão é o do descanso). O aviso do espelho é
+  // marcado na conta ANTES do push e consumido aqui, uma vez (o próximo push da mesma conta volta a ser o descanso).
+  on("POST", "/api/push/aviso", async (_req, env, _p, u) => {
+    if (!espelhoLigado(env)) return json({ tipo: "descanso" });
+    const [r] = await env.DB.batch([
+      env.DB.prepare("SELECT aviso_em FROM espelho_conta WHERE user_id = ?1 AND aviso_em > ?2").bind(u.id, Date.now() - AVISO_PUSH_MS),
+      env.DB.prepare("UPDATE espelho_conta SET aviso_em = NULL WHERE user_id = ?1").bind(u.id),
+    ]);
+    return json({ tipo: r.results.length ? "espelho" : "descanso" });
   });
 }
 
 // ---------------- staging: cron ----------------
+
+/** Guardas do batch: json() de um texto que não é JSON dá erro no SQLite e desfaz a transação inteira. */
+const GUARDA_DESTINO = "destino-mudou", GUARDA_CONTAGEM = "contagem-errada";
+/** Teto do corpo de cada lote (2 MB do lote + folga). */
+const TETO_LOTE = ESPELHO_MAX_BYTES + 64 * 1024;
+/** Corpo da resposta com teto em bytes: Content-Length acima do teto nem é lido; sem ele, a leitura em stream para no teto. */
+async function lerComTeto(res: Response, teto: number): Promise<string> {
+  const cl = Number(res.headers.get("Content-Length") ?? "");
+  if (Number.isFinite(cl) && cl > teto) { await res.body?.cancel().catch(() => null); throw new Falha("formato"); }
+  if (!res.body) return "";
+  const rd = res.body.getReader(), partes: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > teto) { await rd.cancel().catch(() => null); throw new Falha("formato"); }
+    partes.push(value);
+  }
+  const tudo = new Uint8Array(n);
+  let o = 0;
+  for (const p of partes) { tudo.set(p, o); o += p.byteLength; }
+  return new TextDecoder().decode(tudo); // texto inválido cai no JSON.parse (formato)
+}
 
 class Falha extends Error { codigo: CodigoEspelho; constructor(c: CodigoEspelho) { super(c); this.codigo = c; } }
 
@@ -204,8 +252,7 @@ async function copiar(env: Env, agora: number): Promise<{ uid: string; contagens
       res = await fetch(`${origem}${ESPELHO_EXPORT_PATH}?lote=${n}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, redirect: "manual" });
     } catch { throw new Falha("rede"); }
     if (res.status !== 200) { await res.body?.cancel().catch(() => null); throw new Falha(codigoDoStatus(res.status)); }
-    const txt = await res.text();
-    if (txt.length > ESPELHO_MAX_BYTES + 64 * 1024) throw new Falha("formato");
+    const txt = await lerComTeto(res, TETO_LOTE);
     let j: unknown;
     try { j = JSON.parse(txt); } catch { throw new Falha("formato"); }
     if (n === 1) {
@@ -217,16 +264,29 @@ async function copiar(env: Env, agora: number): Promise<{ uid: string; contagens
   }
   const junto = juntarLotesEspelho(lotes);
   if (!junto.ok) throw new Falha("lotes");
-  const r = sanitizarEspelho(junto.entrada); // o staging não confia na produção: a allowlist roda de novo aqui
+  const r = sanitizarEspelho(junto.entrada, { maxLinhas: ESPELHO_SEMANAL_MAX_LINHAS }); // o staging não confia na produção: a allowlist roda de novo aqui
   if (!r.ok) throw new Falha("formato");
+  // nada some no caminho: o que passou pela allowlist aqui é exatamente o que a produção declarou
+  if (ESPELHO_TABELAS.some((t) => r.relatorio.linhas[t] !== junto.contagens[t])) throw new Falha("lotes");
   let st;
   try {
     // validação campo a campo (http.ts) e IDs derivados da conta-espelho, como no espelho manual
     st = [...apagar(env, uid), ...inserir(env, uid, await idsDaConta(uid, r.espelho), agora, r.espelho.profile?.updated_at ?? agora)];
   } catch { throw new Falha("formato"); }
   const contagens = r.relatorio.linhas;
+  // 1º do batch: a conta ainda é a conta-espelho única? (o download leva tempo; desligada no meio → erro e nada é gravado)
+  st.unshift(env.DB.prepare(`SELECT CASE WHEN (SELECT COUNT(*) FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL) = 1
+    AND EXISTS (SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL) THEN 1 ELSE json('${GUARDA_DESTINO}') END AS ok`).bind(uid));
+  // no fim do batch: o banco ficou com exatamente as linhas contadas (senão, rollback); nomes de tabela são constantes do código
+  for (const t of ESPELHO_TABELAS) st.push(env.DB.prepare(`SELECT CASE WHEN (SELECT COUNT(*) FROM ${t} WHERE user_id = ?1) = ?2 THEN 1 ELSE json('${GUARDA_CONTAGEM}') END AS ok`).bind(uid, contagens[t]));
   st.push(env.DB.prepare("INSERT INTO espelho_rodada (at, status, contagens, gerado_em) VALUES (?1, 'ok', ?2, ?3)").bind(agora, JSON.stringify(contagens), r.espelho.gerado_em));
-  try { await env.DB.batch(st); } catch { throw new Falha("banco"); } // um batch = uma transação: tudo ou nada
+  st.push(env.DB.prepare(`INSERT INTO espelho_conta (user_id, ok_at, gerado_em) VALUES (?1, ?2, ?3)
+    ON CONFLICT(user_id) DO UPDATE SET ok_at = ?2, gerado_em = ?3`).bind(uid, agora, r.espelho.gerado_em));
+  try { await env.DB.batch(st); } catch {
+    // um batch = uma transação: tudo ou nada. Destino que mudou no meio tem código próprio.
+    const agoraContas = await contasEspelho(env).catch(() => [] as string[]);
+    throw new Falha(agoraContas.length === 1 && agoraContas[0] === uid ? "banco" : "destino");
+  }
   return { uid, contagens, gerado_em: r.espelho.gerado_em };
 }
 
@@ -248,15 +308,18 @@ export async function rodarEspelhoSemanal(env: Env, agora: number): Promise<"ok"
   }
 }
 
-/** Duas falhas seguidas → push (sem carga) para os aparelhos da conta-espelho; a rodada guarda quando avisou. */
+/** Duas falhas seguidas → push (sem carga) para os aparelhos da conta-espelho ÚNICA (com 0 ou 2+ contas, nada). O aviso é
+ *  marcado na conta antes de enviar (o service worker lê e consome em POST /api/push/aviso); a rodada guarda quando avisou. */
 async function avisarSeFalhouDuasVezes(env: Env, rodadaId: number) {
   const { results } = await env.DB.prepare("SELECT status FROM espelho_rodada ORDER BY id DESC LIMIT 5").all<{ status: string }>();
   if (!avisarDonoDaFalha(results) || !pushEnabled(env)) return;
   const contas = await contasEspelho(env);
+  if (contas.length !== 1) return;
+  const uid = contas[0], now = Date.now();
+  const subs = await env.DB.prepare("SELECT endpoint FROM push_subscription WHERE user_id = ?1 LIMIT 10").bind(uid).all<{ endpoint: string }>();
+  if (!subs.results.length) return;
+  await env.DB.prepare("INSERT INTO espelho_conta (user_id, aviso_em) VALUES (?1, ?2) ON CONFLICT(user_id) DO UPDATE SET aviso_em = ?2").bind(uid, now).run();
   let enviados = 0;
-  for (const uid of contas) {
-    const subs = await env.DB.prepare("SELECT endpoint FROM push_subscription WHERE user_id = ?1 LIMIT 10").bind(uid).all<{ endpoint: string }>();
-    for (const s of subs.results) { const st = await sendPush(env, s.endpoint); if (st >= 200 && st < 300) enviados++; }
-  }
-  if (enviados) await env.DB.prepare("UPDATE espelho_rodada SET avisado_at = ?2 WHERE id = ?1").bind(rodadaId, Date.now()).run();
+  for (const s of subs.results) { const st = await sendPush(env, s.endpoint); if (st >= 200 && st < 300) enviados++; }
+  if (enviados) await env.DB.prepare("UPDATE espelho_rodada SET avisado_at = ?2 WHERE id = ?1").bind(rodadaId, now).run();
 }

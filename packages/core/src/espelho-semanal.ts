@@ -18,6 +18,8 @@ export const ESPELHO_TOKEN_RE = /^cesp_([0-9a-f]{16})_[0-9a-f]{64}$/;
 export const ESPELHO_ATRASO_DIAS = 8;
 /** Teto de lotes de um export (2 MB cada: ~100 MB, muito acima de uma conta real). */
 export const ESPELHO_MAX_LOTES = 50;
+/** Teto de linhas por tabela na cópia semanal (o arquivo manual fica nos 20 mil de ESPELHO_MAX_LINHAS): nada some calado. */
+export const ESPELHO_SEMANAL_MAX_LINHAS = 500_000;
 /** Envelope de cada página do export: número do lote, total, versão da conta (o staging recusa lotes de versões diferentes) e o espelho 2. */
 export const ESPELHO_LOTE_FORMATO = "ciclo-espelho-lote-1";
 
@@ -40,34 +42,46 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 /**
  * Lotes do export (na ordem em que chegaram) → uma entrada só para o sanitizarEspelho. Exige lote 1..N sem buraco nem
- * repetição, o mesmo N e a mesma versão da conta em todos (uma escrita no meio da cópia invalida tudo), o espelho 2 em cada
- * um e o perfil só no 1º. O erro é uma frase fixa (nunca trecho da entrada).
+ * repetição, o mesmo N, a mesma versão e a mesma impressão (hash do espelho inteiro: todas as páginas saíram da mesma leitura
+ * da conta) em todos, o espelho 2 com TODAS as tabelas em cada um, o perfil só no 1º, as mesmas contagens declaradas em todos
+ * e a soma das linhas igual a elas (nenhuma linha some entre a produção e o staging). O erro é uma frase fixa.
  */
-export function juntarLotesEspelho(lotes: unknown[]): { ok: true; entrada: Record<string, unknown>; versao: number } | { ok: false; erro: string } {
+export function juntarLotesEspelho(lotes: unknown[]):
+  { ok: true; entrada: Record<string, unknown>; versao: number; impressao: string; contagens: Record<string, number> } | { ok: false; erro: string } {
   if (!Array.isArray(lotes) || lotes.length < 1) return { ok: false, erro: "export vazio" };
   if (lotes.length > ESPELHO_MAX_LOTES) return { ok: false, erro: "lotes demais" };
   const [p] = lotes;
   if (!isObj(p) || !Number.isInteger(p.versao) || (p.versao as number) < 0) return { ok: false, erro: "lote inválido" };
-  const versao = p.versao as number;
+  if (typeof p.impressao !== "string" || !/^[0-9a-f]{64}$/.test(p.impressao)) return { ok: false, erro: "lote sem impressão" };
+  const versao = p.versao as number, impressao = p.impressao;
+  const pe = isObj(p.espelho) ? p.espelho : null;
+  const contagens = pe && isObj(pe.contagens) ? pe.contagens : null;
+  if (!contagens || !ESPELHO_TABELAS.every((t) => Number.isInteger(contagens[t]) && (contagens[t] as number) >= 0)) return { ok: false, erro: "lote sem contagens" };
+  const assinatura = JSON.stringify(ESPELHO_TABELAS.map((t) => contagens[t]));
   const entrada: Record<string, unknown> = {};
   for (let i = 0; i < lotes.length; i++) {
     const l = lotes[i];
     if (!isObj(l) || l.formato !== ESPELHO_LOTE_FORMATO) return { ok: false, erro: "lote de formato desconhecido" };
     if (l.lote !== i + 1 || l.de !== lotes.length) return { ok: false, erro: "lotes fora de ordem ou faltando" };
-    if (l.versao !== versao) return { ok: false, erro: "a conta mudou durante a cópia" };
+    if (l.versao !== versao || l.impressao !== impressao) return { ok: false, erro: "a conta mudou durante a cópia" };
     const e = l.espelho;
     if (!isObj(e) || e.formato !== ESPELHO_FORMATO) return { ok: false, erro: "lote sem espelho válido" };
+    if (!isObj(e.contagens) || JSON.stringify(ESPELHO_TABELAS.map((t) => (e.contagens as Record<string, unknown>)[t])) !== assinatura) return { ok: false, erro: "contagens diferentes entre lotes" };
     if (i === 0) {
       for (const k of ["formato", "gerado_em", "versao_app", "user", "profile"]) entrada[k] = e[k];
     } else if (e.profile != null) return { ok: false, erro: "perfil fora do primeiro lote" };
     for (const t of ESPELHO_TABELAS) {
       if (t === "profile") continue;
-      const v = e[t] ?? [];
-      if (!Array.isArray(v)) return { ok: false, erro: "tabela inválida no lote" };
+      const v = e[t];
+      if (!Array.isArray(v)) return { ok: false, erro: "tabela faltando ou inválida no lote" };
       entrada[t] = [...((entrada[t] as unknown[] | undefined) ?? []), ...v];
     }
   }
-  return { ok: true, entrada, versao };
+  for (const t of ESPELHO_TABELAS) {
+    const n = t === "profile" ? (entrada.profile != null ? 1 : 0) : (entrada[t] as unknown[]).length;
+    if (n !== contagens[t]) return { ok: false, erro: "linhas diferentes das contagens declaradas" };
+  }
+  return { ok: true, entrada, versao, impressao, contagens: Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, contagens[t] as number])) };
 }
 
 const MESES = ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."];

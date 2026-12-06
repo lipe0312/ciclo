@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ESPELHO_ATRASO_DIAS, ESPELHO_CRON, ESPELHO_EXPORT_PATH, ESPELHO_LOTE_FORMATO, ESPELHO_TOKEN_MS, avisoEspelho, avisarDonoDaFalha, codigoDoStatus, estadoTokenEspelho,
-  falhasSeguidas, idDoTokenEspelho, juntarLotesEspelho, lotesDoEspelho, rotaDoTokenEspelho, sanitizarEspelho,
+  ESPELHO_ATRASO_DIAS, ESPELHO_CRON, ESPELHO_MAX_LINHAS, ESPELHO_SEMANAL_MAX_LINHAS, ESPELHO_EXPORT_PATH, ESPELHO_LOTE_FORMATO, ESPELHO_TOKEN_MS, avisoEspelho, avisarDonoDaFalha, codigoDoStatus, estadoTokenEspelho,
+  ESPELHO_TABELAS, falhasSeguidas, idDoTokenEspelho, juntarLotesEspelho, lotesDoEspelho, rotaDoTokenEspelho, sanitizarEspelho,
 } from "../src/index.ts";
 import type { Espelho } from "../src/index.ts";
 import { exportCanario } from "./espelho-fixture.ts";
@@ -13,7 +13,9 @@ import { exportCanario } from "./espelho-fixture.ts";
 const AGORA = Date.parse("2026-12-06T06:00:00Z");
 const DIA = 86_400_000;
 const espelho = (): Espelho => { const r = sanitizarEspelho(exportCanario(), { agora: AGORA, versaoApp: "dev" }); assert.ok(r.ok); return r.espelho; };
-const paginar = (e: Espelho, max: number, versao = 7) => { const l = lotesDoEspelho(e, max); return l.map((x, i) => ({ formato: ESPELHO_LOTE_FORMATO, lote: i + 1, de: l.length, versao, espelho: x })); };
+const IMP = "a".repeat(64);
+const TABS = ESPELHO_TABELAS.filter((t) => t !== "profile");
+const paginar = (e: Espelho, max: number, versao = 7) => { const l = lotesDoEspelho(e, max); return l.map((x, i) => ({ formato: ESPELHO_LOTE_FORMATO, lote: i + 1, de: l.length, versao, impressao: IMP, espelho: x })); };
 
 test("token: vale 90 dias a partir da criação, revogado nunca vale; estado sem dado nenhum do token", () => {
   assert.equal(ESPELHO_TOKEN_MS, 90 * DIA);
@@ -51,6 +53,8 @@ test("lotes: juntar os lotes do export dá o mesmo espelho que o inteiro (e pass
   const j = juntarLotesEspelho(lotes);
   assert.ok(j.ok, j.ok ? "" : j.erro);
   assert.equal(j.versao, 7);
+  assert.equal(j.impressao, IMP);
+  assert.deepEqual(j.contagens, e.contagens, "devolve as contagens declaradas (o staging confere depois de sanitizar e de gravar)");
   const r = sanitizarEspelho(j.entrada);
   assert.ok(r.ok);
   assert.deepEqual(r.espelho, e, "mesmo espelho: refazer a semana dá o mesmo resultado");
@@ -59,6 +63,8 @@ test("lotes: juntar os lotes do export dá o mesmo espelho que o inteiro (e pass
   assert.deepEqual(sanitizarEspelho(um.entrada).ok && sanitizarEspelho(um.entrada), sanitizarEspelho(j.entrada));
 });
 
+/** Tira a 1ª linha da primeira tabela não vazia do lote. */
+const menosUma = (e: Espelho) => { const t = TABS.find((x) => e[x].length)!; return { ...e, [t]: e[t].slice(1) }; };
 test("lotes: fora de ordem, faltando, repetido, de versões diferentes, formato errado ou perfil fora do 1º → recusa sem citar conteúdo", () => {
   const lotes = paginar(espelho(), 1500);
   const casos: [string, unknown[]][] = [
@@ -72,6 +78,12 @@ test("lotes: fora de ordem, faltando, repetido, de versões diferentes, formato 
     ["perfil no 2º", [lotes[0], { ...lotes[1], espelho: { ...lotes[1].espelho, profile: lotes[0].espelho.profile } }, ...lotes.slice(2)]],
     ["tabela que não é lista", [lotes[0], { ...lotes[1], espelho: { ...lotes[1].espelho, set_log: "x" } }, ...lotes.slice(2)]],
     ["não é objeto", [null, ...lotes.slice(1)]],
+    // revisão #216: tabela omitida num lote, contagens que não fecham e páginas de leituras diferentes da conta
+    ["tabela omitida", [lotes[0], { ...lotes[1], espelho: (({ set_log: _x, ...r }) => r)(lotes[1].espelho) }, ...lotes.slice(2)]],
+    ["linha a menos que a contagem declarada", [lotes[0], { ...lotes[1], espelho: menosUma(lotes[1].espelho) }, ...lotes.slice(2)]],
+    ["contagens diferentes entre lotes", [lotes[0], { ...lotes[1], espelho: { ...lotes[1].espelho, contagens: { ...lotes[1].espelho.contagens, set_log: 999 } } }, ...lotes.slice(2)]],
+    ["impressão diferente (outra leitura da conta)", [lotes[0], { ...lotes[1], impressao: "b".repeat(64) }, ...lotes.slice(2)]],
+    ["sem impressão", lotes.map(({ impressao: _i, ...l }) => l)],
     ["lotes demais", Array.from({ length: 51 }, (_, i) => ({ ...lotes[0], lote: i + 1, de: 51 }))],
   ];
   for (const [nome, l] of casos) {
@@ -113,4 +125,20 @@ test("código da falha: só um rótulo fixo pelo status HTTP (nada da resposta)"
   assert.equal(codigoDoStatus(413), "http_outro");
   assert.equal(codigoDoStatus(429), "http_429");
   assert.equal(codigoDoStatus(502), "http_5xx");
+});
+
+test("teto de linhas: o espelho semanal sobe o teto por tabela (nada some calado acima de 20 mil)", () => {
+  const e = espelho();
+  const sid = e.session[0].id as string, base = e.set_log[0];
+  const muitas = Array.from({ length: ESPELHO_MAX_LINHAS + 1 }, (_, i) => ({ ...base, session_id: sid, set_no: (i % 50) + 1, created_at: 1_700_000_000_000 + i, exercise_id: base.exercise_id }));
+  // séries distintas pela chave (sessão|exercício|série): varia a sessão em blocos de 50
+  const sessoes = Array.from({ length: Math.ceil(muitas.length / 50) }, (_, k) => ({ ...e.session[0], id: `s${k + 1}` }));
+  muitas.forEach((m, i) => { m.session_id = `s${Math.floor(i / 50) + 1}`; });
+  const entrada = { ...e, session: sessoes, set_log: muitas };
+  const padrao = sanitizarEspelho(entrada);
+  assert.ok(padrao.ok);
+  assert.equal(padrao.espelho.set_log.length, ESPELHO_MAX_LINHAS, "o manual mantém o teto de 20 mil");
+  const semanal = sanitizarEspelho(entrada, { maxLinhas: ESPELHO_SEMANAL_MAX_LINHAS });
+  assert.ok(semanal.ok);
+  assert.equal(semanal.espelho.set_log.length, ESPELHO_MAX_LINHAS + 1);
 });
