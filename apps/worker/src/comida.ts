@@ -11,6 +11,7 @@ import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia
 import { desmarcarNaoComi, marcarNaoComi, naoComiDe, naoComiIn, regrasMedias, salvarRegrasMedias } from "./comida-medias.ts";
 
 import { consultaAlcool, diasAlcool, medidaIn } from "./alcool.ts";
+import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 
 export type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 export const MAX_AUDIO = 4 * 1024 * 1024;
@@ -33,6 +34,10 @@ function marcaBebida(b: Record<string, unknown>, atual: boolean): boolean {
 interface FoodRow { bebida_diario: number; bebida: number; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: number; id: string; date: string; raw_text: string; meal: Meal | null; kcal: number | null; protein: number | null; kcal_est: number | null; protein_est: number | null; manual: 0 | 1; source: "local" | "claude"; confidence: string | null; created_at: number; via?: "mcp" | null }
 // #81 via = "mcp": entrou pela IA conectada (selo "via Chat, 12:40 · ≈ estimativa" no app)
 export const foodOut = (r: FoodRow) => ({ id: r.id, date: r.date, text: r.raw_text, meal: r.meal, kcal: r.kcal, prot: r.protein, kcalEst: r.kcal_est, protEst: r.protein_est, manual: !!r.manual, source: r.source, confidence: r.confidence, createdAt: r.created_at, via: r.via ?? null, bebida: !!r.bebida, bebidaDiario: !!r.bebida_diario, ml: r.bebida_ml, teor: r.bebida_teor, estimado: !!r.bebida_estimada });
+/** #247 o dia como conta, lido no fim do mesmo lote da escrita: o app troca o dia inteiro (a estimativa que voltou aparece na hora). */
+const diaDepois = (env: Env, uid: string, d: string) =>
+  env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} ORDER BY created_at LIMIT 200`).bind(uid, d);
+const diaOut = (r: D1Result) => (r.results as FoodRow[]).map(foodOut);
 export const FOOD_COLS = "id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, via, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario";
 
 // ---- base de alimentos pessoal (#43) ----
@@ -107,7 +112,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     const from = date(q.get("from"), "from"), to = date(q.get("to"), "to");
     if (to < from || diffDays(from, to) > WINDOW_DAYS) throw new HttpError(400, `período inválido (máx. ${WINDOW_DAYS} dias)`);
     const [comida, al] = await env.DB.batch([
-      env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date, created_at LIMIT 600`).bind(u.id, from, to),
+      env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} ORDER BY date, created_at LIMIT 600`).bind(u.id, from, to),
       consultaAlcool(env, u.id, from, to),
     ]);
     return json({ entries: (comida.results as FoodRow[]).map(foodOut), alcool: diasAlcool(al), naoComi: await naoComiDe(env, u.id, from, to) }); // #115
@@ -147,6 +152,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'local', ?10)")
         .bind(u.id, fid, d, text, meal, kcal, prot, est.kcal || null, est.prot || null, Date.now()),
       env.DB.prepare("INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?4, ?1, ?2, ?3, 'registrar_comida', 'haiku')").bind(id(), Date.now(), `[comida ${d}] ${text}`, u.id),
+      ...reconciliar(env, u.id, { date: d }), // #247 o registro real troca a estimativa da refeição, no mesmo lote
     ]);
     return json({ id: fid, meal, kcal, prot }, 201);
   });
@@ -163,9 +169,9 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const m = medidaIn(medicao ? b : { ml: cur.bebida_ml, teor: cur.bebida_teor });
       const kcal = m ? kcalBebida(m.ml, m.teor) : cur.bebida && !medicao ? cur.kcal : null;
       const estimado = !!cur.bebida_estimada && !medicao;
-      await env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
+      await env.DB.batch([env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
         bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL
-        WHERE user_id=?1 AND id=?2`).bind(u.id, p.id, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado)).run();
+        WHERE user_id=?1 AND id=?2`).bind(u.id, p.id, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado)), ...reconciliar(env, u.id, { date: cur.date })]); // #247 o real virou bebida: a refeição pode ter ficado sem registro
       return json({ ok: true, kcal, prot: 0, source: "local", bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado });
     }
     const kcalIn = num(b.kcal, "kcal", 0, 20000, false), protIn = num(b.protein, "protein", 0, 1000, false);
@@ -175,15 +181,21 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const est = estimarComBase(text, await basePessoal(env, u.id));
       kcal = kcal_est = est.kcal || null; protein = protein_est = est.prot || null; source = "local"; confidence = null; manual = 0;
     }
-    await env.DB.prepare("UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2")
-      .bind(u.id, p.id, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual).run();
-    return json({ ok: true, kcal, prot: protein, source });
+    const res = await env.DB.batch([
+      env.DB.prepare("UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2")
+        .bind(u.id, p.id, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual),
+      ...reconciliar(env, u.id, { date: cur.date }), // #247 a edição pode ter virado registro real (ou mudado de refeição)
+      diaDepois(env, u.id, cur.date),
+    ]);
+    return json({ ok: true, kcal, prot: protein, source, dia: diaOut(res[res.length - 1]) });
   });
 
   on("DELETE", "/api/food/:id", async (_req, env, p, u) => {
-    const r = await env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id).run();
-    if (!r.meta.changes) throw new HttpError(404, "registro não encontrado");
-    return json({ ok: true });
+    const cur = await env.DB.prepare("SELECT date FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id).first<{ date: string }>();
+    if (!cur) throw new HttpError(404, "registro não encontrado");
+    // #247 apagou o real da refeição: a estimativa que ele tinha trocado volta a contar, no mesmo lote
+    const res = await env.DB.batch([env.DB.prepare("DELETE FROM food_log WHERE user_id = ?1 AND id = ?2").bind(u.id, p.id), ...reconciliar(env, u.id, { date: cur.date }), diaDepois(env, u.id, cur.date)]);
+    return json({ ok: true, date: cur.date, dia: diaOut(res[res.length - 1]) });
   });
 
   // ---- base de alimentos pessoal ----
@@ -291,7 +303,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     if (last && diffDays(last.date, today) < 7) return json({ changed: false, code: "recente", kcal: current, reason: `Última revisão em ${last.date}. A próxima é a partir de ${addDays(last.date, 7)}.` });
 
     const [food, w, waist] = await Promise.all([
-      env.DB.prepare("SELECT date, SUM(COALESCE(kcal, 0)) AS kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date").bind(u.id, addDays(end, -20), end).all<{ date: string; kcal: number }>(),
+      env.DB.prepare(`SELECT date, SUM(COALESCE(kcal, 0)) AS kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date`).bind(u.id, addDays(end, -20), end).all<{ date: string; kcal: number }>(),
       env.DB.prepare("SELECT date, weight_kg FROM checkin WHERE user_id = ?1 AND weight_kg IS NOT NULL AND date BETWEEN ?2 AND ?3 ORDER BY date").bind(u.id, addDays(end, -90), end).all<{ date: string; weight_kg: number }>(),
       env.DB.prepare("SELECT date, waist_cm FROM measurement WHERE user_id = ?1 AND waist_cm IS NOT NULL AND date <= ?2 ORDER BY date DESC LIMIT 12").bind(u.id, end).all<{ date: string; waist_cm: number }>(),
     ]);

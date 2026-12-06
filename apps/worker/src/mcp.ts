@@ -1,6 +1,7 @@
 // Servidor MCP remoto mínimo (Streamable HTTP, respostas JSON, sem estado) — zero dependências.
 // Usado como "connector personalizado" no claude.ai / Desktop / app do celular e, via apps/mcp-local, no Claude Code.
 // Princípio de custo: ferramentas devolvem JSON COMPACTO; o Claude manda só IDs/números e o core valida e hidrata.
+import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
 import { ACAO_REVISAR_TREINO, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
 import type { Schema } from "@ciclo/core";
@@ -192,9 +193,13 @@ export const TOOLS: Tool[] = [
     run: async (a, env, uid) => {
       const kcal = num(a.kcal, "kcal", 0, 20000, false), prot = num(a.proteina, "proteina", 0, 1000, false);
       const texto = (await limpador(env, uid)).texto(str(a.texto, "texto", 2000), 2000); // #231
-      await env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, confidence, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)")
-        .bind(uid, id(), a.date ? date(a.date) : today(), texto, a.refeicao ? oneOf(a.refeicao, "refeicao", MEALS) : null, kcal, prot,
-          a.confianca ? oneOf(a.confianca, "confianca", ["alta", "media", "baixa"] as const) : "media", kcal != null || prot != null ? "claude" : "local", Date.now()).run();
+      const d = a.date ? date(a.date) : today();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, confidence, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)")
+          .bind(uid, id(), d, texto, a.refeicao ? oneOf(a.refeicao, "refeicao", MEALS) : null, kcal, prot,
+            a.confianca ? oneOf(a.confianca, "confianca", ["alta", "media", "baixa"] as const) : "media", kcal != null || prot != null ? "claude" : "local", Date.now()),
+        ...reconciliar(env, uid, { date: d }), // #247 o registro real troca a estimativa da refeição
+      ]);
       return { ok: true };
     },
   },
@@ -205,7 +210,7 @@ export const TOOLS: Tool[] = [
     run: async (a, env, uid) => {
       const d = a.date ? date(a.date) : today();
       const [rows, profile, base] = await Promise.all([
-        env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 ORDER BY created_at LIMIT 100`).bind(uid, d).all<Parameters<typeof foodOut>[0]>(),
+        env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} ORDER BY created_at LIMIT 100`).bind(uid, d).all<Parameters<typeof foodOut>[0]>(),
         getProfile(env, uid),
         basePessoal(env, uid),
       ]);

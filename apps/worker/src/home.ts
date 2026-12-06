@@ -2,6 +2,7 @@
 // Todo SQL com bind e filtrado por user_id; só números e datas saem daqui (nenhum texto livre do dono). A conta fica no core (homeView).
 // #159: + início/fim das sessões (resumo de treino da semana e do mês).
 // #73: + água/sono (28 dias), os marcos do caminho de evolução e o estado do cartão de boas-vindas (prazo pela data do servidor).
+import { CONTA_SQL } from "./comida-estimativa.ts";
 import { COMIDA_APROVACAO, HOME_SEMANAS, aparelhosSemMidia, ctxDoPerfil, dataSP, estadoCheckup, faltaParaGerar, homeView, semanasAte } from "@ciclo/core";
 import type { HomeRaw } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
@@ -31,7 +32,7 @@ export async function getHome(env: Env, u: Pick<AuthUser, "id" | "createdAt" | "
       env.DB.prepare("SELECT date, minutes FROM cardio_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400").bind(uid, from, hoje),
       env.DB.prepare("SELECT date, weight_kg AS kg FROM checkin WHERE user_id = ?1 AND weight_kg IS NOT NULL AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 400").bind(uid, from, hoje),
       env.DB.prepare("SELECT date, arm_cm AS braco, waist_cm AS cintura FROM measurement WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 60").bind(uid, from, hoje),
-      env.DB.prepare("SELECT date, SUM(kcal) AS kcal, SUM(protein) AS prot FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date LIMIT 60").bind(uid, recente, hoje),
+      env.DB.prepare(`SELECT date, SUM(kcal) AS kcal, SUM(protein) AS prot FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date LIMIT 60`).bind(uid, recente, hoje),
       env.DB.prepare("SELECT date FROM checkin WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 60").bind(uid, recente, hoje),
       env.DB.prepare("SELECT date FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 60").bind(uid, recente, hoje),
       env.DB.prepare("SELECT MAX(date) AS d FROM measurement WHERE user_id = ?1 AND (arm_cm IS NOT NULL OR waist_cm IS NOT NULL) AND date <= ?2").bind(uid, hoje),
