@@ -3,7 +3,7 @@ import type { FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { C, S, commit, useStore } from "./lib/store/index.ts";
 import { planIsStale, regeneratePlan } from "./lib/store/regras.ts";
-import { SERVER, onQueue, queue } from "./lib/api/index.ts";
+import { SERVER, api, onQueue, queue } from "./lib/api/index.ts";
 import { useRoute } from "./lib/roteador/index.ts";
 import type { Route } from "./lib/roteador/index.ts";
 import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
@@ -69,6 +69,10 @@ export function App() {
     fetch("/api/health", { credentials: "same-origin" }).then((r) => r.json()).then((h: { ambiente?: string | null }) => {
       if (h.ambiente === "staging" || h.ambiente === "tunel") showFaixa({ id: "ambiente", tone: "warn", closable: false,
         text: h.ambiente === "staging" ? "AMBIENTE DE TESTES: dados de teste, não são os de verdade." : "AMBIENTE DE TESTES: túnel temporário com dados locais fictícios." });
+      // #216 staging: de quando é a cópia semanal da conta de treino (só para a conta-espelho); atrasada (> 8 dias) vira alerta
+      if (h.ambiente === "staging") api<{ espelho: true | null; texto?: string; atrasado?: boolean }>("GET", "/api/espelho/status").then((e) => {
+        if (e.espelho && e.texto) showFaixa({ id: "espelho", tone: e.atrasado ? "bad" : "info", closable: !e.atrasado, text: e.texto });
+      }).catch(() => {});
     }).catch(() => {});
   }, []);
   useEffect(() => { closeSheet(); scrollTo(0, 0); }, [route.screen, route.parts.join("/")]);

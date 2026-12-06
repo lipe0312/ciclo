@@ -8,6 +8,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { limparNavegador } from "./comum.tsx";
 import { CarregarEspelho } from "./espelho.tsx";
+import { TokenEspelho } from "./espelho-token.tsx";
 
 export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boolean; admin?: boolean }) {
   const [txt, setTxt] = useState("");
@@ -48,6 +49,7 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
       : <a class="btn full" href="/api/account/export" download><Icon id="arrow" />Exportar meus dados</a>}
     {admin && erro && !ok && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     <CarregarEspelho />
+    {!admin && <TokenEspelho />}
 
     <h3 style="margin-top:8px">Apagar minha conta</h3>
     <p class="small sub">Apaga agora, sem volta: todos os dados, fotos e vídeos, as chaves do Chat, os aparelhos e as passkeys. Pede o Face ID.</p>
