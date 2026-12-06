@@ -102,7 +102,9 @@ test("staging: import refaz a allowlist (export cru com o canário → nada dele
     assert.ok(!/canario/i.test(s) && !s.includes(String(LAT)), `${t} guardou o canário`);
   }
   assert.ok(!/canario/i.test(JSON.stringify(env.DB.raw.prepare("SELECT * FROM user").all())));
-  const kg = env.DB.raw.prepare("SELECT kg, reps FROM set_log WHERE user_id = ? AND session_id = ? AND exercise_id = ? ORDER BY set_no").all(uidD, SID1, EX.id);
+  // #215 o id da sessão gravado é derivado da conta de destino: a série acha a sessão pelo dia
+  const kg = env.DB.raw.prepare("SELECT s.kg, s.reps FROM set_log s JOIN session x ON x.user_id = s.user_id AND x.id = s.session_id WHERE s.user_id = ? AND x.date = '2026-10-05' AND s.exercise_id = ? ORDER BY s.set_no").all(uidD, EX.id);
+  assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT id FROM session WHERE user_id = ?").all(uidD)).includes(SID1), "o id de produção da sessão não chega ao staging");
   assert.deepEqual(kg.map((x: any) => [x.kg, x.reps]), [[20, 10], [22.5, 8]], "cargas e repetições idênticas");
   // o app lê o espelho sem erro
   for (const p of ["/api/sessions", "/api/gyms", "/api/account/export", `/api/week?date=2026-10-05`]) {
