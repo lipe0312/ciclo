@@ -36,7 +36,7 @@ export const ESPELHO_TABELAS = ["profile", "gym", "gym_weekday", "day_plan", "se
 export type TabelaEspelho = (typeof ESPELHO_TABELAS)[number];
 /** Tabelas do export que o espelho NUNCA leva (texto livre, exames, mídia, identidade, credenciais). Fora desta lista e
  *  de ESPELHO_TABELAS, a tabela é desconhecida: sai do mesmo jeito, mas conta no aviso. */
-export const ESPELHO_TABELAS_FORA = ["profile_history", "inbox", "plan_edit", "media", "mcp_token", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log"] as const;
+export const ESPELHO_TABELAS_FORA = ["profile_history", "inbox", "plan_edit", "media", "mcp_token", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log", "espelho_token", "espelho_uso"] as const;
 /** Teto do corpo de cada POST do espelho e o tamanho de cada lote (folga de 64 KB) quando o espelho passa dele (#215). */
 export const ESPELHO_MAX_BYTES = 2 * 1024 * 1024, ESPELHO_MAX_BYTES_LOTE = ESPELHO_MAX_BYTES - 64 * 1024;
 /** Máximo de linhas por tabela (o corpo da rota é limitado a 2 MB). */
