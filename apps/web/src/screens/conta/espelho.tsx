@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { HttpError, SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
-import { espelhoVisivel, resumoEspelho } from "./espelho-regras.ts";
+import { espelhoVisivel, prepararEspelho, resumoEspelho } from "./espelho-regras.ts";
 
 const MAX = 2 * 1024 * 1024; // o mesmo teto do servidor
 
 export function CarregarEspelho() {
   const [visivel, setVisivel] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmando, setConfirmando] = useState(false); // limpar pede um 2º toque (nunca confirm() do navegador)
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -27,17 +28,17 @@ export function CarregarEspelho() {
     if (arq.size > MAX) { setMsg({ ok: false, t: "O arquivo passa de 2 MB: gere o espelho de novo com npm run espelho." }); return; }
     setBusy(true);
     try {
-      const corpo: unknown = JSON.parse(await arq.text());
-      setMsg({ ok: true, t: resumoEspelho(await comFaceId(() => api("POST", "/api/dev/espelho", corpo))) });
-    } catch (e) {
-      if (e instanceof SyntaxError) setMsg({ ok: false, t: "Esse arquivo não é o espelho (.espelho/espelho.json)." }); else falhou(e);
-    }
+      const p = prepararEspelho(await arq.text()); // allowlist no navegador: notas, e-mail e exames não saem daqui
+      if (!p.ok) setMsg({ ok: false, t: p.t });
+      else setMsg({ ok: true, t: resumoEspelho(await comFaceId(() => api("POST", "/api/dev/espelho", p.corpo))) });
+    } catch (e) { falhou(e); }
     setBusy(false);
     if (ref.current) ref.current.value = "";
   };
   const limpar = async () => {
     if (busy) return;
-    setMsg(null); setBusy(true);
+    if (!confirmando) { setMsg(null); return setConfirmando(true); }
+    setConfirmando(false); setMsg(null); setBusy(true);
     try { await comFaceId(() => api("DELETE", "/api/dev/espelho")); setMsg({ ok: true, t: "Dados de treino do staging apagados." }); } catch (e) { falhou(e); }
     setBusy(false);
   };
@@ -47,7 +48,11 @@ export function CarregarEspelho() {
     <p class="small sub">Escolha o arquivo gerado por <b>npm run espelho</b> no Mac (.espelho/espelho.json). Ele <b>substitui</b> os dados de treino desta conta de testes. Pede o Face ID.</p>
     <input ref={ref} id="ct-espelho" type="file" accept="application/json,.json" hidden onChange={(e) => void enviar(e.currentTarget.files?.[0])} />
     <button type="button" class="btn full" disabled={busy} style="min-height:44px" onClick={() => ref.current?.click()}><Icon id="arrow" />{busy ? "Enviando…" : "Carregar espelho"}</button>
-    <button type="button" class="btn full" disabled={busy} style="min-height:44px" onClick={() => void limpar()}>Limpar espelho do staging</button>
+    {confirmando && <p class="small" role="alert" style="margin-top:8px">Apagar os dados de treino do staging? Isso não desfaz.</p>}
+    <div class="row wrapx" style="gap:8px">
+      <button type="button" class={confirmando ? "btn danger" : "btn"} disabled={busy} style="min-height:44px;flex:1" onClick={() => void limpar()}>{confirmando ? "Confirmar limpeza" : "Limpar espelho do staging"}</button>
+      {confirmando && <button type="button" class="btn ghost" style="min-height:44px" onClick={() => setConfirmando(false)}>Cancelar</button>}
+    </div>
     {msg && <div class={msg.ok ? "note" : "note entrar-erro"} role={msg.ok ? "status" : "alert"}><Icon id={msg.ok ? "check" : "warn"} />{msg.t}</div>}
   </>;
 }
