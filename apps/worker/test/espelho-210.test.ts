@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CANARIO, LAT, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
-import { prepararEspelho } from "../../web/src/screens/conta/espelho-regras.ts";
+import { enviarEspelho, prepararEspelho } from "../../web/src/screens/conta/espelho-regras.ts";
 
 test("export bruto (com e-mail, notas e canário) sai sanitizado: nenhum rastro no payload", () => {
   const r = prepararEspelho(JSON.stringify(exportCanario()));
@@ -23,4 +23,22 @@ test("espelho já sanitizado passa; lixo e formato errado viram frase fixa sem e
     assert.equal(r.ok, false);
     if (!r.ok) assert.ok(!r.t.includes(CANARIO) && r.t.length > 0);
   }
+});
+
+test("o corpo entregue ao POST é o sanitizado: com export bruto, o envio nunca leva o JSON original", async () => {
+  const bruto = JSON.stringify(exportCanario());
+  let enviado = "";
+  const r = await enviarEspelho(bruto, async (corpo) => { enviado = JSON.stringify(corpo); return { linhas: { session: 1 } }; });
+  assert.equal(r.ok, true);
+  assert.ok(enviado.length > 0 && enviado !== bruto);
+  assert.ok(!enviado.includes(CANARIO) && !enviado.includes(String(LAT)));
+});
+
+test("corpo sanitizado acima de 2 MB: frase fixa e o POST nem é chamado", async () => {
+  const e = exportCanario() as Record<string, unknown>;
+  const ss = e.session as Record<string, unknown>[];
+  e.session = Array.from({ length: 6000 }, (_, i) => ({ ...ss[0], id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}` }));
+  let chamou = false;
+  const r = await enviarEspelho(JSON.stringify(e), async () => { chamou = true; return {}; });
+  assert.equal(r.ok, false); assert.equal(chamou, false); assert.match(r.t, /2 MB/);
 });

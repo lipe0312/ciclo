@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { HttpError, SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
-import { espelhoVisivel, prepararEspelho, resumoEspelho } from "./espelho-regras.ts";
+import { enviarEspelho, espelhoVisivel } from "./espelho-regras.ts";
 
-const MAX = 2 * 1024 * 1024; // o mesmo teto do servidor
+const MAX_ENTRADA = 64 * 1024 * 1024; // só evita ler arquivo absurdo; o teto de 2 MB vale para o corpo sanitizado
 
 export function CarregarEspelho() {
   const [visivel, setVisivel] = useState(false);
@@ -15,6 +15,7 @@ export function CarregarEspelho() {
   const [confirmando, setConfirmando] = useState(false); // limpar pede um 2º toque (nunca confirm() do navegador)
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const ref = useRef<HTMLInputElement>(null);
+  const desde = useRef(0);
   useEffect(() => {
     if (!SERVER) return;
     fetch("/api/health", { credentials: "same-origin" }).then((r) => r.json()).then((h: { ambiente?: unknown }) => setVisivel(espelhoVisivel(h.ambiente))).catch(() => {});
@@ -24,20 +25,20 @@ export function CarregarEspelho() {
   const falhou = (e: unknown) => setMsg({ ok: false, t: e instanceof HttpError ? e.message : (e as { name?: string })?.name ? erroPasskey(e) : "Sem conexão: nada foi alterado. Tente de novo." });
   const enviar = async (arq: File | undefined) => {
     if (!arq || busy) return;
-    setMsg(null);
-    if (arq.size > MAX) { setMsg({ ok: false, t: "O arquivo passa de 2 MB: gere o espelho de novo com npm run espelho." }); return; }
+    setConfirmando(false); setMsg(null);
+    if (arq.size > MAX_ENTRADA) { setMsg({ ok: false, t: "O arquivo é grande demais para ler aqui: gere o espelho de novo com npm run espelho." }); return; }
     setBusy(true);
     try {
-      const p = prepararEspelho(await arq.text()); // allowlist no navegador: notas, e-mail e exames não saem daqui
-      if (!p.ok) setMsg({ ok: false, t: p.t });
-      else setMsg({ ok: true, t: resumoEspelho(await comFaceId(() => api("POST", "/api/dev/espelho", p.corpo))) });
+      // allowlist no navegador: notas, e-mail e exames não saem daqui
+      setMsg(await enviarEspelho(await arq.text(), (corpo) => comFaceId(() => api("POST", "/api/dev/espelho", corpo))));
     } catch (e) { falhou(e); }
     setBusy(false);
     if (ref.current) ref.current.value = "";
   };
   const limpar = async () => {
     if (busy) return;
-    if (!confirmando) { setMsg(null); return setConfirmando(true); }
+    if (!confirmando) { setMsg(null); desde.current = Date.now(); return setConfirmando(true); }
+    if (Date.now() - desde.current < 400) return; // duplo toque acidental não confirma
     setConfirmando(false); setMsg(null); setBusy(true);
     try { await comFaceId(() => api("DELETE", "/api/dev/espelho")); setMsg({ ok: true, t: "Dados de treino do staging apagados." }); } catch (e) { falhou(e); }
     setBusy(false);
