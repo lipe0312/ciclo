@@ -374,12 +374,12 @@ export async function takeGeocodeSlot(env: Env, now = Date.now()): Promise<numbe
 
 // ---- direitos da conta (LGPD) ----
 /** Tabelas de dado pessoal (todas têm user_id). Ordem de apagar: filhas antes das mães. */
-export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi"] as const;
+export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi", "admin_log"] as const;
 
 /** Tudo da conta em JSON (mídia: só metadados; tokens: sem hash). */
 export async function exportAccount(env: Env, uid: string) {
   const q = (sql: string) => env.DB.prepare(sql).bind(uid);
-  const names = ["user", "profile", "profile_history", "gym", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "media", "gym_weekday", "mcp_token", "week_plan", "day_override", "cardio_log", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google"] as const;
+  const names = ["user", "profile", "profile_history", "gym", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "media", "gym_weekday", "mcp_token", "week_plan", "day_override", "cardio_log", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log"] as const;
   const res = await env.DB.batch([
     q("SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at FROM user WHERE id = ?1"),
     q("SELECT data, updated_at FROM profile WHERE user_id = ?1"),
@@ -415,7 +415,8 @@ export async function exportAccount(env: Env, uid: string) {
     q("SELECT id, created_at, expires_at, last_seen_at, user_agent, via FROM sessions WHERE user_id = ?1 ORDER BY created_at"),
     q("SELECT created_at, used_at FROM recovery_codes WHERE user_id = ?1 ORDER BY created_at"),
     // #55: o e-mail de um convite que eu criei é de outra pessoa: não sai no meu export
-    q("SELECT id, CASE WHEN user_id = ?1 THEN email END AS email, created_at, expires_at, used_at, CASE WHEN user_id = ?1 THEN 'para_mim' ELSE 'criado_por_mim' END AS tipo FROM invites WHERE created_by = ?1 OR user_id = ?1 ORDER BY created_at"),
+    // #234: convites só saem no export da conta de administração (owner); a conta de treino não leva nenhum (nem o reset que é para ela)
+    q("SELECT id, CASE WHEN user_id = ?1 THEN email END AS email, created_at, expires_at, used_at, CASE WHEN user_id = ?1 THEN 'para_mim' ELSE 'criado_por_mim' END AS tipo FROM invites WHERE (created_by = ?1 OR user_id = ?1) AND (SELECT role FROM user WHERE id = ?1) = 'owner' ORDER BY created_at"),
     // #62: aceites dos termos e da privacidade (versão e data; o HMAC do IP não sai)
     q("SELECT doc, versao, aceito_em FROM consent WHERE user_id = ?1 ORDER BY aceito_em"),
     // #73 preferências de interface (datas de "dispensar" e "lembrar depois")
@@ -444,6 +445,8 @@ export async function exportAccount(env: Env, uid: string) {
     q("SELECT date, meal, via, created_at FROM food_nao_comi WHERE user_id = ?1 ORDER BY date, meal"),
     // #170 Google conectado: o sub (identificador do Google) e o e-mail do momento do vínculo
     q("SELECT sub, email_no_vinculo, created_at, last_used_at FROM user_google WHERE user_id = ?1"),
+    // #234 log de administração: só existe na conta de administração (na de treino sai vazio)
+    q("SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at, id"),
   ]);
   const out: Record<string, unknown> = { formato: "ciclo-export-1", exportadoEm: new Date().toISOString() };
   names.forEach((n, i) => { out[n] = n === "user" || n === "profile" ? res[i].results[0] ?? null : res[i].results; });

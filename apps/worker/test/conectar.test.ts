@@ -143,7 +143,9 @@ test("apagar a conta pela tela: tokens, sessões, passkeys e R2 somem; o resto c
   const as = (m: string, p: string, o: Record<string, unknown> = {}) => call(env, m, p, { user: ana.cookie, ...o });
   const tok = (await as("POST", "/api/account/tokens", { body: { label: "claude.ai" } })).data;
   assert.equal((await as("POST", "/api/media", { raw: new Uint8Array([137, 80, 78, 71, 1]), ct: "image/png" })).status, 201);
-  const dTok = (await call(env, "POST", "/api/account/tokens", { user: d.cookie, body: {} })).data;
+  // #234 a conta de treino da dona é comum (convidada pela de administração `d`); o token é dela
+  const dt = await contaPorConvite(env, d.cookie, "Dona Treino");
+  const dTok = (await call(env, "POST", "/api/account/tokens", { user: dt.cookie, body: {} })).data;
   // convite com o e-mail de uma terceira pessoa: o export da dona não leva esse e-mail
   assert.equal((await call(env, "POST", "/api/account/invites", { user: d.cookie, body: { email: "terceira@exemplo.com", nome: "Terceira" } })).status, 201);
   const expDona = await call(env, "GET", "/api/account/export", { user: d.cookie });
@@ -152,7 +154,7 @@ test("apagar a conta pela tela: tokens, sessões, passkeys e R2 somem; o resto c
   const donaUid = expDona.data.user.id;
   // a regra da dona vale dentro do lote (atômica): chamada direta, sem a checagem da API, não apaga nada
   assert.equal(await deleteAccount(env, donaUid), false);
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM mcp_token WHERE user_id = ?1").get(donaUid).n, 1);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE created_by = ?1").get(donaUid).n > 0, true);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user WHERE id = ?1").get(donaUid).n, 1);
   const uid = (await as("GET", "/api/account/export")).data.user.id;
   const n = (t: string) => env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?1`).get(uid).n;
@@ -165,8 +167,10 @@ test("apagar a conta pela tela: tokens, sessões, passkeys e R2 somem; o resto c
   assert.ok(![...env.MEDIA.m.keys()].some((k: string) => k.includes(uid)), "R2 da conta");
   assert.equal((await mcp(env, tok.token, "ciclo_estado", { date: D })).status, 401);
   assert.equal((await as("GET", "/api/account")).status, 401);
-  // a dona segue (com o token dela) e, agora sozinha, pode se apagar
+  // a conta de treino da dona segue (com o token dela); apagada ela, a administração, agora sozinha, pode se apagar
   assert.equal((await mcp(env, dTok.token, "ciclo_estado", { date: D })).status, 200);
+  assert.equal((await call(env, "DELETE", "/api/account", { user: d.cookie, body: { confirm: "APAGAR" } })).status, 409, "a administração não sai com outras contas");
+  assert.equal((await call(env, "DELETE", "/api/account", { user: dt.cookie, body: { confirm: "APAGAR" } })).status, 200);
   assert.equal((await call(env, "DELETE", "/api/account", { user: d.cookie, body: { confirm: "APAGAR" } })).status, 200);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE created_by = ?1").get(donaUid).n, 0, "convites que a dona criou");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user").get().n, 0);

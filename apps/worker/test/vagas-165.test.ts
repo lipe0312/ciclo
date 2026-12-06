@@ -169,9 +169,9 @@ test("isolamento com 51 contas: só o dono vê pessoas e fases; a resposta tem s
   const emails = env.DB.raw.prepare("SELECT email FROM user").all().map((r: any) => r.email as string);
   const nomes = new Map<string, string>(env.DB.raw.prepare("SELECT id, name FROM user").all().map((r: any) => [r.id, r.name]));
   for (const pp of p.data.people) {
-    assert.deepEqual(Object.keys(pp).sort(), ["createdAt", "eu", "id", "lastSeenAt", "nome", "role"]);
+    assert.deepEqual(Object.keys(pp).sort(), ["createdAt", "espelhoAutorizado", "eu", "id", "lastSeenAt", "nome", "role"]); // #234 + a marca do espelho (booleano)
     assert.equal(pp.nome, nomes.get(pp.id), "nome é exatamente o cadastrado para o id");
-    assert.equal(typeof pp.id, "string"); assert.equal(typeof pp.nome, "string"); assert.equal(typeof pp.eu, "boolean");
+    assert.equal(typeof pp.id, "string"); assert.equal(typeof pp.nome, "string"); assert.equal(typeof pp.eu, "boolean"); assert.equal(typeof pp.espelhoAutorizado, "boolean");
     assert.ok(["owner", "user"].includes(pp.role), `papel ${pp.role}`);
     assert.equal(typeof pp.createdAt, "number"); assert.ok(pp.lastSeenAt === null || typeof pp.lastSeenAt === "number", "lastSeenAt: número ou null");
     for (const v of Object.values(pp)) {

@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { DISJUNTOR, EQUIPMENT } from "@ciclo/core";
 import { call, makeEnv, mcp } from "./fakes.ts";
-import { dono, envConta } from "./conta-helpers.ts";
+import { envConta, treino } from "./conta-helpers.ts";
 import { TOOLS, toolNames } from "../src/mcp.ts";
 import { comChaveDoUsuario } from "../src/chaves.ts";
 
@@ -43,7 +43,7 @@ test("assimetria: baixar teto, desativar, cancelar subida e apagar valem com a s
   let agora = T0;
   t.mock.method(Date, "now", () => agora);
   const env = envConta({ KEK_V1: KEK });
-  const d = await dono(env);
+  const d = await treino(env);
   const h = { headers: { Cookie: d.cookie } };
   const faceId = () => env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?1").run(agora);
   provedorFalso();
@@ -150,7 +150,7 @@ test("disjuntor: gasto rápido em 10 min pausa a chave, registra o motivo e só 
   let agora = T0;
   t.mock.method(Date, "now", () => agora);
   const env = envConta({ KEK_V1: KEK });
-  const d = await dono(env);
+  const d = await treino(env);
   const h = { headers: { Cookie: d.cookie } };
   provedorFalso();
   const k = (await call(env, "POST", "/api/account/chaves", { ...h, body: nova({ tetoDia: 1, tetoMes: 10 }) })).data.chave;

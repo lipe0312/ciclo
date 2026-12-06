@@ -257,7 +257,7 @@ test("dono: pessoas sem dado de saúde; resetar acesso derruba sessões e passke
   const pp = await as(env, d.cookie, "GET", "/api/account/people");
   assert.equal(pp.status, 200); assert.ok(!pp.text.includes("MARCA_SAUDE")); assert.ok(!pp.text.includes("@"));
   const bia = pp.data.people.find((p: any) => p.nome === "Bia Fictícia");
-  assert.deepEqual(Object.keys(bia).sort(), ["createdAt", "eu", "id", "lastSeenAt", "nome", "role"]);
+  assert.deepEqual(Object.keys(bia).sort(), ["createdAt", "espelhoAutorizado", "eu", "id", "lastSeenAt", "nome", "role"]); // #234 + a marca do espelho
   const reset = await as(env, d.cookie, "POST", `/api/account/people/${bia.id}/reset`, {});
   assert.equal(reset.status, 201);
   const prev = await call(env, "POST", "/auth/convite", { body: { convite: reset.data.codigo }, headers: ip() });

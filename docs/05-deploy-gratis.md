@@ -109,6 +109,29 @@ Local: as mesmas linhas em `apps/worker/.dev.vars`. Sem as chaves o app funciona
 - **iPhone (iOS 16.4 ou mais novo):** o Safari só entrega push para o app **instalado na Tela de Início** (Compartilhar → Adicionar à Tela de Início, abrir pelo ícone). **Fora do PWA, no Safari comum, não existe aviso com a tela bloqueada**: o descanso vibra (quando o aparelho deixa) e apita só com a tela ligada. O app mostra esse aviso na aba Hoje.
 - Segurança: o servidor só envia push para endpoints de serviços conhecidos (FCM, Mozilla, Apple, Windows), o push não leva dados pessoais e cada conta só dispara os próprios aparelhos.
 
+## Separar a conta de administração (#234, uma vez, ~5 min)
+A conta `owner` deixa de ser conta de treino: ela só administra convites, pessoas, fases, reset e o espelho, e não usa treino, Chat, MCP nem chave de API. Seus dados de treino ficam onde estão; só o papel muda.
+1. **Antes:** exporte a conta (Conta → Privacidade e dados → Exportar) e anote o id dela (`/api/account`).
+2. **Migration:** `npm run db:migrate:remote -w @ciclo/worker` aplica `0248_234_conta_admin.sql` (coluna `espelho_autorizado`, `invites.papel` e a tabela `admin_log`; não mexe em dado). Depois, o deploy. A partir daqui a conta atual (ainda `owner`) só abre Conta → Pessoas: faça o passo 3 logo.
+3. **Passo manual:** no iPhone, Conta → Pessoas e Convidar → **Separar a conta de administração**: informe **outro e-mail** (ex.: um apelido `+admin`) e gere o convite (Face ID). Abra o link no aparelho onde a passkey da administração vai ficar e crie a passkey (vale **1 hora**, uma vez; gerar outro invalida o anterior). Faça logo depois de entrar com a passkey: as ações de administração só aceitam Face ID por passkey (código de recuperação e Google não valem).
+4. **Resultado** (numa transação só): a conta nova vira `owner`, vazia; a atual vira `user` com todos os dados, tokens do MCP e chaves; os convites e o log passam para a administração. Confira: na conta de treino, Hoje abre; na de administração, Pessoas mostra o registro "Conta de administração criada".
+5. **Espelho (staging):** na administração, Pessoas → **Autorizar espelho** na sua conta de treino (Face ID). Sem a marca, `/api/dev/espelho` recusa.
+6. A conta de treino passa a ocupar 1 vaga da fase; se a fase estiver no teto, suba o teto em 1.
+
+**Rollback** (só se algo der errado; os dados de treino não saem do lugar). Com os ids `<treino>` e `<admin>`, rode **um comando por vez, nesta ordem** (o `wrangler d1 execute` não promete transação entre comandos; cada um é idempotente, então se parar no meio é só rodar de novo a partir do primeiro):
+```
+npx wrangler d1 execute ciclo-db --remote --cwd apps/worker --command "UPDATE invites SET created_by = '<treino>' WHERE created_by = '<admin>'"
+npx wrangler d1 execute ciclo-db --remote --cwd apps/worker --command "UPDATE admin_log SET user_id = '<treino>' WHERE user_id = '<admin>'"
+npx wrangler d1 execute ciclo-db --remote --cwd apps/worker --command "DELETE FROM invites WHERE papel = 'owner'"
+npx wrangler d1 execute ciclo-db --remote --cwd apps/worker --command "UPDATE user SET espelho_autorizado = 0 WHERE id = '<treino>'"
+npx wrangler d1 execute ciclo-db --remote --cwd apps/worker --command "DELETE FROM sessions WHERE user_id = '<admin>'"
+npx wrangler d1 execute ciclo-db --remote --cwd apps/worker --command "UPDATE user SET role = 'user' WHERE id = '<admin>'"
+npx wrangler d1 execute ciclo-db --remote --cwd apps/worker --command "UPDATE user SET role = 'owner' WHERE id = '<treino>'"
+```
+- A ordem importa: só pode existir um `owner` (índice único), então a administração cai para `user` antes de a conta de treino voltar a `owner`. Entre os dois últimos comandos não há owner: nada quebra, só ninguém administra até o último rodar.
+- Apagar os convites `papel = 'owner'` (usados e pendentes) é o que deixa refazer a separação depois (com um usado, gerar outro dá 409 `admin_separado`). A marca do espelho volta a 0 (ligue de novo depois, se refizer). As sessões da administração caem.
+- Confira: `SELECT id, role, espelho_autorizado FROM user WHERE role = 'owner' OR id IN ('<treino>', '<admin>')`. Depois apague a conta `<admin>` pela própria tela ou deixe-a como conta comum vazia. Com o código de antes da #234 de volta (reverter o deploy), a migration (colunas, índice e tabela novas) pode ficar.
+
 ## No celular (academia)
 1. Abra a URL no Chrome (Android) ou no Safari (iPhone) → código no e-mail → **Adicionar à tela inicial**.
 2. Permita **notificações** (fim do descanso; veja o Web Push acima, no iPhone só com o app instalado) e o **microfone** (comida e pedidos).

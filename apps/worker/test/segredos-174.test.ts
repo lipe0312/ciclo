@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call, makeEnv } from "./fakes.ts";
-import { DONO_EMAIL, SETUP, CAD, dono, envConta, ip, registrar } from "./conta-helpers.ts";
+import { DONO_EMAIL, SETUP, CAD, dono, envConta, ip, registrar, treino } from "./conta-helpers.ts";
 import { segredosFaltando, segredosInseguros, valorDeDev } from "../src/ambiente.ts";
 import { AUTH_LIMIT, handleAuth, hitAuthLimit } from "../src/auth-conta.ts";
 import { readWrangler, secretAvisos, secretProblems, stagingProblems, staticProblems } from "../../../scripts/predeploy.mjs";
@@ -117,7 +117,7 @@ test("KEK curta ou de desenvolvimento em staging/produção → 503 `config` só
   }
   // rotas das chaves (precisam de sessão): o dono nasce no local, a mesma base atende o "servidor" de staging
   const base = envConta({ AUTH_PEPPER: PEPPER, KEK_V1: KEK_OK });
-  const c = await dono(base);
+  const c = await treino(base); // #234 chave de API é da conta de treino (a de administração não tem)
   const h = { Cookie: c.cookie, ...IP };
   const ruim = { ...base, ENVIRONMENT: "staging", KEK_V1: KEK_CURTA };
   const r = await call(ruim, "GET", "/api/account/chaves", { host: HOST_STG, headers: h });

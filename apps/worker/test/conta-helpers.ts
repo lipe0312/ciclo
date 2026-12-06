@@ -53,6 +53,13 @@ export async function contaPorConvite(env: any, donoCookie: string, nome: string
   assert.equal(c.status, 201, JSON.stringify(c.data));
   return c;
 }
+/** #234 O owner é só administração: a conta de treino do dono é uma conta comum, convidada pela de administração.
+ *  Devolve a conta de treino (cookie, passkey) com a de administração em `admin` (para convidar, resetar e ligar o espelho). */
+export async function treino(env: any, nome = "Dona Fictícia") {
+  const admin = await dono(env, "Admin Fictício");
+  const t = await contaPorConvite(env, admin.cookie, nome);
+  return { ...t, admin };
+}
 /** Login por passkey: opções → assinatura → cookie novo. */
 export async function entrar(env: any, auth: Autenticador, mexer: Record<string, unknown> = {}) {
   const opt = await call(env, "POST", "/auth/login/options", { body: {}, headers: ip() });

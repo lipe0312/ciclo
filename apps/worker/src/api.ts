@@ -1,5 +1,6 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
+import { motivoRotaRecusada, rotaPermitida } from "@ciclo/core";
 import { MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
@@ -20,7 +21,7 @@ import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, perfilConta, registerConta } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, perfilConta, registerConta } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
@@ -89,8 +90,10 @@ on("PATCH", "/api/account", async (req, env, _p, u) => {
   return json({ ok: true, account: { ...(await account(env, u)), onboardingDoneAt: at }, onboarding: st });
 });
 
-on("GET", "/api/account/export", async (_req, env, _p, u) =>
-  json(await exportAccount(env, u.id), 200, { "Content-Disposition": `attachment; filename="ciclo-export-${new Date().toISOString().slice(0, 10)}.json"` }));
+on("GET", "/api/account/export", async (_req, env, _p, u) => {
+  if (u.role === "owner") exigirFaceIdAdmin(u); // #234 o export da administração traz convites e log: Face ID (passkey) recente
+  return json(await exportAccount(env, u.id), 200, { "Content-Disposition": `attachment; filename="ciclo-export-${new Date().toISOString().slice(0, 10)}.json"` });
+});
 
 on("DELETE", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 1024);
@@ -692,6 +695,8 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
     if (r.method !== req.method) continue;
     const m = url.pathname.match(r.re);
     if (!m) continue;
+    // #234 o papel decide a rota: a conta de administração (owner) só usa a própria conta e a administração; a de treino, nada de administração
+    if (!rotaPermitida(u.role, `${r.method} ${r.path}`)) return json({ error: motivoRotaRecusada(u.role), code: u.role === "owner" ? "conta_admin" : "so_admin" }, 403);
     try {
       if (isWrite(req.method)) {
         const wait = await hitRateLimit(env, u.id, r.path === "/api/media" || r.path === "/api/transcribe" ? "upload" : "write");
@@ -699,7 +704,8 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       }
       const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u);
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
-      if (isWrite(req.method) && res.status < 400 && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
+      // #234 a conta de administração não tem dados no app (nada para recarregar)
+      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
       return res;
     } catch (e) {
       if (e instanceof HttpError) return e.resposta();

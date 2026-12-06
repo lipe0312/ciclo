@@ -64,6 +64,7 @@ async function quemVincula(req: Request, env: Env, now: number) {
   const cur = await sessaoDoCookie(req, env, now);
   if (!cur) throw new HttpError(401, "entre primeiro para conectar o Google", "entrar");
   const r = cur.row;
+  if (r.role !== "user") throw new HttpError(403, "a conta de administração entra só com passkey: o Google não se conecta a ela", "conta_admin"); // #234
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
   exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at }, now);
   const g = await env.DB.prepare("SELECT 1 FROM user_google WHERE user_id = ?1").bind(r.id).first();
@@ -83,10 +84,11 @@ export async function googleInicio(req: Request, env: Env, b: Record<string, unk
   else {
     // mesmo caminho do convite da passkey: convite de conta nova, e-mail do convite, cadastro, teto da fase e cota global
     const { ih } = await hashDoConvite(b.convite);
-    const inv = await env.DB.prepare("SELECT user_id, email, expires_at, used_at FROM invites WHERE code_hash = ?1").bind(ih)
-      .first<{ user_id: string | null; email: string | null; expires_at: number; used_at: number | null }>();
+    const inv = await env.DB.prepare("SELECT user_id, email, expires_at, used_at, papel FROM invites WHERE code_hash = ?1").bind(ih)
+      .first<{ user_id: string | null; email: string | null; expires_at: number; used_at: number | null; papel: string | null }>();
     if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: um erro só
     if (inv!.user_id) throw new HttpError(400, "para recuperar o acesso, crie a passkey neste aparelho", "convite_reset");
+    if (inv!.papel === "owner") throw new HttpError(400, "a conta de administração entra só com passkey: crie a passkey neste aparelho", "convite_admin"); // #234
     await conferirEmailDoConvite(env, req, ih, b.email, inv!.email!, now);
     const cad = cadastroDe(b, now);
     const fase = await faseDoConvite(env, ih);
@@ -176,12 +178,13 @@ type Falha = (tela: string, c: CodigoGoogle) => Promise<Response>;
 
 /** entrar: procura SÓ pelo sub. sub desconhecido → recusa; e-mail igual ao de uma conta sem Google → recusa (nunca vincula sozinho). */
 async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number, falha: Falha): Promise<Response> {
-  const g = await env.DB.prepare("SELECT g.user_id FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.sub = ?1 AND u.deleted_at IS NULL")
+  // #234 só conta de treino (role=user): a de administração entra só com passkey
+  const g = await env.DB.prepare("SELECT g.user_id FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.sub = ?1 AND u.deleted_at IS NULL AND u.role = 'user'")
     .bind(id.sub).first<{ user_id: string }>();
   if (!g) return falha("#entrar", "desconhecido"); // #172 a mesma resposta tenha ou não conta com este e-mail (não revela quem é cliente)
   const uid = g.user_id;
   const s = await sessionStmt(env, uid, req, "google", now, {
-    cond: "EXISTS (SELECT 1 FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.user_id = ?1 AND g.sub = ?2 AND u.deleted_at IS NULL)", condArgs: [uid, id.sub],
+    cond: "EXISTS (SELECT 1 FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.user_id = ?1 AND g.sub = ?2 AND u.deleted_at IS NULL AND u.role = 'user')", condArgs: [uid, id.sub],
     reauth: googleReautenticou(id.authTime, now), avisoOk: await avisoDeAparelho(env, uid, req, now), // só com auth_time recente (max_age)
   });
   await env.DB.batch([
@@ -208,7 +211,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO user (id, email, name, sobrenome, sexo, nascimento, role, created_at, last_seen_at, fase_id)
         SELECT ?1, ?2, ?3, ?7, ?8, ?9, 'user', ?4, ?4, (SELECT fase_id FROM invites WHERE code_hash = ?6)
-        WHERE ${CONTAS_VAGA} < ?5 AND EXISTS (SELECT 1 FROM invites WHERE code_hash = ?6 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?4)`)
+        WHERE ${CONTAS_VAGA} < ?5 AND EXISTS (SELECT 1 FROM invites WHERE code_hash = ?6 AND used_at IS NULL AND user_id IS NULL AND papel IS NULL AND expires_at > ?4)`)
         .bind(uid, d.email, d.nome ?? cad.nome, now, teto, ih, cad.sobrenome, cad.sexo, cad.nascimento),
       env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3 AND EXISTS (SELECT 1 FROM user WHERE id = ?2)")
         .bind(ih, uid, now),
@@ -230,7 +233,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
 async function vincular(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogle, now: number): Promise<Response> {
   const tela = "#conta/seguranca";
   const cur = await sessaoDoCookie(req, env, now);
-  if (!cur || !d.uid || cur.row.id !== d.uid || cur.row.sid !== d.sid || cur.row.trava) return voltar(comCodigo(tela, "sessao"), [LIMPA_COOKIE]);
+  if (!cur || !d.uid || cur.row.id !== d.uid || cur.row.sid !== d.sid || cur.row.trava || cur.row.role !== "user") return voltar(comCodigo(tela, "sessao"), [LIMPA_COOKIE]); // #234 nunca na administração
   // o pedido teve Face ID de até 5 min; o Google tem até 10 min para voltar
   if (!faceIdRecente(cur.row.reauth_at, now, GOOGLE_STATE_MS + 5 * 60_000)) return voltar(comCodigo(tela, "reauth"), [LIMPA_COOKIE]);
   const dono = await env.DB.prepare("SELECT user_id FROM user_google WHERE sub = ?1").bind(id.sub).first<{ user_id: string }>();

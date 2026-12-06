@@ -4,7 +4,7 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { GOOGLE_CLIENT_FICTICIO, call, googleFalso } from "./fakes.ts";
-import { CAD, convite, cookieDe, dono, envConta, ip } from "./conta-helpers.ts";
+import { CAD, convite, cookieDe, dono, envConta, ip, treino } from "./conta-helpers.ts";
 
 const G = { GOOGLE_CLIENT_ID: GOOGLE_CLIENT_FICTICIO, GOOGLE_CLIENT_SECRET: "segredo-ficticio" };
 let g: ReturnType<typeof googleFalso> | null = null;
@@ -36,12 +36,12 @@ const conta = (env: any, cookie: string) => call(env, "GET", "/api/account", { h
 const devices = async (env: any, cookie: string) => (await call(env, "GET", "/api/account/devices", { headers: { Cookie: cookie } })).data;
 const falhasDoIp = (env: any) => env.DB.raw.prepare("SELECT COALESCE(SUM(falhas), 0) AS n FROM auth_falhas WHERE key LIKE 'f:%'").get().n as number;
 
-/** Dono por passkey + convite novo (e-mail fictício) + corpo de cadastro para criar com Google. */
+/** Conta de treino da dona por passkey (#234: convidada pela administração, d.admin) + convite novo (e-mail fictício) + corpo de cadastro para criar com Google. */
 async function base(extra: Record<string, unknown> = {}) {
   const env = envConta({ ...G, ...extra });
   g = googleFalso();
-  const d = await dono(env);
-  const inv = await convite(env, d.cookie);
+  const d = await treino(env);
+  const inv = await convite(env, d.admin.cookie);
   assert.equal(inv.status, 201, inv.text);
   const corpo = { convite: inv.data.codigo, email: inv.data.email, nome: "Ana", ...CAD };
   return { env, d, inv, corpo };
@@ -169,7 +169,7 @@ test("recusas do callback: state reutilizado, sem cookie, nonce, aud, iss, exp, 
     assert.equal(r.cookie, "", "sem sessão");
   }
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 0, "nenhuma conta criada");
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user").get().n, 1, "só a dona");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user").get().n, 2, "só a administração e a conta de treino da dona");
   // #172: o e-mail ≠ convite do callback abriu a espera do convite (1 s, por alvo, não por IP)
   const espera = await inicio(env, "criar", { body: corpo });
   assert.equal(espera.status, 429); assert.equal(espera.data.code, "limite");
@@ -206,13 +206,14 @@ test("vincular: sub de outra conta recusa; sem Face ID recente recusa; sem sess�
   const v2 = await inicio(env, "vincular", { cookie: d.cookie });
   assert.equal((await retorno(env, v2, { sub: "g-dona" }, { cookie: "" })).loc, "/#conta/seguranca?google=sessao");
   // sem Face ID recente: o pedido é recusado (POST 403 reauth; o link GET volta para Conta com o aviso)
-  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ? WHERE user_id = (SELECT id FROM user WHERE role = 'owner')").run(Date.now() - 6 * 60_000);
+  const donaId = (await conta(env, d.cookie)).data.account.id;
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ? WHERE user_id = ?").run(Date.now() - 6 * 60_000, donaId);
   const v3 = await inicio(env, "vincular", { cookie: d.cookie });
   assert.equal(v3.status, 403); assert.equal(v3.data.code, "reauth");
   // vincular só por POST: o link GET não começa nada
   const v4 = await inicio(env, "vincular", { cookie: d.cookie, get: true });
   assert.equal(v4.status, 302); assert.equal(v4.data, "/#conta/seguranca?google=erro");
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google WHERE user_id = (SELECT id FROM user WHERE role = 'owner')").get().n, 0);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google WHERE user_id = ?").get(donaId).n, 0);
 });
 
 test("token endpoint fora do ar ou com erro → erro limpo, sem sessão", async () => {
@@ -274,11 +275,27 @@ test("reset de acesso pelo dono: o Google antigo não entra mais na conta", asyn
   const r = await retorno(env, c, { sub: "g-ana", email: corpo.email });
   assert.equal(r.loc, "/#hoje");
   const uid = env.DB.raw.prepare("SELECT user_id FROM user_google WHERE sub = 'g-ana'").get().user_id;
-  const rs = await call(env, "POST", `/api/account/people/${uid}/reset`, { body: {}, headers: { Cookie: d.cookie } });
+  const rs = await call(env, "POST", `/api/account/people/${uid}/reset`, { body: {}, headers: { Cookie: d.admin.cookie } });
   assert.equal(rs.status, 201, rs.text);
   assert.equal((await conta(env, r.cookie)).status, 401, "sessões caem");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google WHERE user_id = ?").get(uid).n, 0, "vínculo apagado no mesmo batch");
   const e = await inicio(env, "entrar", { get: true });
   const r2 = await retorno(env, e, { sub: "g-ana", email: corpo.email });
   assert.notEqual(r2.loc, "/#hoje"); assert.equal(r2.cookie, "", "o sub não entra mais");
+});
+
+// #234 a conta de administração entra só com passkey: não vincula Google, e um Google ligado a ela (à mão) não abre sessão
+test("#234 administração: vincular Google recusado; login Google numa conta owner recusado", async () => {
+  const env = envConta(G);
+  g = googleFalso();
+  const d = await dono(env);
+  const v = await inicio(env, "vincular", { cookie: d.cookie });
+  assert.equal(v.status, 403, JSON.stringify(v.data)); assert.equal(v.data.code, "conta_admin");
+  const adminId = (await conta(env, d.cookie)).data.account.id;
+  env.DB.raw.prepare("INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at) VALUES (?, 'g-admin', 'admin.google@exemplo.com', 1)").run(adminId);
+  const e = await inicio(env, "entrar", { get: true });
+  const r = await retorno(env, e, { sub: "g-admin", email: "admin.google@exemplo.com" });
+  assert.equal(r.cookie, "", "nenhuma sessão para a administração pelo Google");
+  assert.notEqual(r.loc, "/#hoje");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND via = 'google'").get(adminId).n, 0);
 });

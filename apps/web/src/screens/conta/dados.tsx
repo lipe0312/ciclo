@@ -9,7 +9,7 @@ import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { limparNavegador } from "./comum.tsx";
 import { CarregarEspelho } from "./espelho.tsx";
 
-export function SeusDados({ donaComOutras }: { donaComOutras: boolean }) {
+export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boolean; admin?: boolean }) {
   const [txt, setTxt] = useState("");
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
@@ -28,10 +28,25 @@ export function SeusDados({ donaComOutras }: { donaComOutras: boolean }) {
     }
   };
 
+  const exportarAdmin = async () => {
+    setErro(""); setBusy(true);
+    try {
+      const dados = await comFaceId(() => api<unknown>("GET", "/api/account/export"));
+      const url = URL.createObjectURL(new Blob([JSON.stringify(dados)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = `ciclo-export-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(false); }
+  };
+
   return <section class="card conta-sec" aria-labelledby="ct-dd">
     <h2 id="ct-dd">Seus dados</h2>
     <p class="small sub">Baixe tudo o que o app guarda sobre você num arquivo JSON (treinos, comida, diário, perfil; das mídias, só os dados).</p>
-    <a class="btn full" href="/api/account/export" download><Icon id="arrow" />Exportar meus dados</a>
+    {admin
+      // #234 o export da administração (convites e registro) pede Face ID (passkey) recente: baixa pela API e salva o arquivo
+      ? <button type="button" class="btn full" disabled={busy} onClick={() => void exportarAdmin()}><Icon id="arrow" />Exportar meus dados (Face ID)</button>
+      : <a class="btn full" href="/api/account/export" download><Icon id="arrow" />Exportar meus dados</a>}
+    {admin && erro && !ok && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     <CarregarEspelho />
 
     <h3 style="margin-top:8px">Apagar minha conta</h3>
@@ -59,6 +74,6 @@ export function PrivacidadeDados({ dona }: { dona: boolean }) {
       <h3 style="margin-top:8px">Revogar o consentimento</h3>
       <p class="small sub">O app só funciona com o seu consentimento para o dado de saúde. Revogar = exportar os seus dados e apagar a conta, logo abaixo.</p>
     </section>
-    <SeusDados donaComOutras={dona && outras !== false} />
+    <SeusDados donaComOutras={dona && outras !== false} admin={dona} />
   </>;
 }

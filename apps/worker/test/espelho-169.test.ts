@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call } from "./fakes.ts";
-import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
+import { contaPorConvite, dono, envConta, treino } from "./conta-helpers.ts";
 import { CANARIO, EX, LAT, SID1, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
@@ -19,6 +19,13 @@ const as = (env: any, cookie: string, m: string, body?: unknown) => call(env, m,
 const TABS = ["profile", "gym", "gym_weekday", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "week_plan", "day_override", "cardio_log"];
 const linhas = (env: any, uid: string) => Object.fromEntries(TABS.map((t) => [t, env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`).get(uid).n]));
 const uidDe = async (env: any, cookie: string) => (await call(env, "GET", "/api/account", { user: cookie })).data.id ?? (await call(env, "GET", "/api/account/export", { user: cookie })).data.user.id;
+/** #234 O espelho vai para a conta de treino da dona com espelho_autorizado (ligado pela conta de administração, com Face ID). */
+async function autorizada(env: any) {
+  const t = await treino(env);
+  const r = await call(env, "PUT", `/api/account/people/${await uidDe(env, t.cookie)}/espelho`, { user: t.admin.cookie, body: { autorizado: true } });
+  assert.equal(r.status, 200, r.text);
+  return t;
+}
 const dumpConta = (env: any, uid: string) => JSON.stringify(TABS.map((t) => env.DB.raw.prepare(`SELECT * FROM ${t} WHERE user_id = ? ORDER BY rowid`).all(uid)));
 
 test("fora do staging a rota não existe: ENVIRONMENT ausente, production ou development → 404 (POST e DELETE), mesmo para o dono", async () => {
@@ -37,11 +44,13 @@ test("fora do staging a rota não existe: ENVIRONMENT ausente, production ou dev
   assert.equal((await call(dev, "POST", P, { user: "ana", body: exportCanario() })).status, 404);
 });
 
-test("staging: sem sessão 401; não-dono 403; dono sem Face ID recente recusa (reauth); outro método 404", async (t) => {
+test("staging: sem sessão 401; administração e conta sem a marca 403; conta autorizada sem Face ID recente recusa (reauth); outro método 404", async (t) => {
   const env = staging();
-  const d = await dono(env);
-  const b = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const d = await autorizada(env);
+  const b = await contaPorConvite(env, d.admin.cookie, "Bia Fictícia");
   assert.equal((await call(env, "POST", P, { body: exportCanario() })).status, 401);
+  // #234 a conta de administração nunca recebe o espelho; conta de treino sem a marca também não
+  for (const c of [d.admin.cookie, b.cookie]) for (const m of ["POST", "DELETE"]) assert.equal((await as(env, c, m, exportCanario())).status, 403, m);
   for (const m of ["POST", "DELETE"]) {
     const r = await as(env, b.cookie, m, exportCanario());
     assert.equal(r.status, 403, r.text);
@@ -59,7 +68,7 @@ test("staging: sem sessão 401; não-dono 403; dono sem Face ID recente recusa (
 
 test("staging: corpo acima de 2 MB → 413 (pelo Content-Length e pelo tamanho real)", async () => {
   const env = staging();
-  const d = await dono(env);
+  const d = await autorizada(env);
   const grande = new TextEncoder().encode(JSON.stringify({ formato: "ciclo-export-1", x: "a".repeat(2 * 1024 * 1024) }));
   const r = await call(env, "POST", P, { user: d.cookie, raw: grande, ct: "application/json" });
   assert.equal(r.status, 413, r.text);
@@ -70,8 +79,8 @@ test("staging: corpo acima de 2 MB → 413 (pelo Content-Length e pelo tamanho r
 
 test("staging: import refaz a allowlist (export cru com o canário → nada dele no banco), só toca a conta da sessão (2 contas) e o DELETE limpa", async () => {
   const env = staging();
-  const d = await dono(env);
-  const b = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const d = await autorizada(env);
+  const b = await contaPorConvite(env, d.admin.cookie, "Bia Fictícia");
   const uidD = await uidDe(env, d.cookie), uidB = await uidDe(env, b.cookie);
   // a B tem dados próprios; o dono tem um check-in antigo que o espelho substitui
   for (const [cookie, data] of [[b.cookie, "2026-09-01"], [d.cookie, "2026-09-02"]] as const)

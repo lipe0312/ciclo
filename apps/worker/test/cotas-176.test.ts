@@ -23,9 +23,10 @@ test("401ª escrita do piloto, cota editável na fase, dono isento e contado no 
   assert.equal(recusada.data.code, "cota_conta");
   assert.ok(Number(recusada.headers.get("Retry-After")) > 0);
   assert.equal(uso(), antes);
+  // #234 a conta de administração não escreve dado de treino (a isenção do owner não tem mais o que isentar)
   setUsoConta("owner", 2100);
-  assert.equal((await write(d.cookie)).status, 201);
-  assert.equal(uso(), antes + 1);
+  assert.equal((await write(d.cookie)).status, 403);
+  assert.equal(uso(), antes);
   const ajuste = await call(env, "PATCH", "/api/account/fases/piloto-2027", { user: d.cookie, body: { cotaEscritasDia: 401 } });
   assert.equal(ajuste.status, 200);
   assert.equal((await write(a.cookie)).status, 201);
@@ -54,10 +55,7 @@ test("R2 do piloto preserva mídia, limita uploads simultâneos da conta e acomp
   assert.equal((await call(env, "GET", "/api/media/" + antigo.data.id, { user: a.cookie })).status, 200);
   assert.equal((await call(env, "DELETE", "/api/gyms/treino", { user: a.cookie })).status, 200);
   assert.equal((await call(env, "GET", "/api/media/" + antigo.data.id, { user: a.cookie })).status, 404);
-  const donoUpload = await upload(d.cookie);
-  assert.equal(donoUpload.status, 201);
-  tamanho.run(501 * mb, donoUpload.data.id);
-  assert.equal((await upload(d.cookie)).status, 201);
+  assert.equal((await upload(d.cookie)).status, 403, "#234 a conta de administração não sobe mídia");
   const ajuste = await call(env, "PATCH", "/api/account/fases/piloto-2027", { user: d.cookie, body: { cotaR2Mb: 152 } });
   assert.equal(ajuste.status, 200);
   assert.equal((await upload(a.cookie)).status, 201);

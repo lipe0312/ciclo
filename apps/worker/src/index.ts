@@ -12,7 +12,7 @@ import { ambiente } from "./ambiente.ts";
 import { purgeExpiredExams } from "./diario.ts";
 import { purgeLimites } from "./limites.ts";
 import { handleOauth, purgeOauth } from "./oauth.ts";
-import { podeEscrever, wwwAuthenticate } from "@ciclo/core";
+import { motivoRotaRecusada, podeEscrever, podeUsarMcp, wwwAuthenticate } from "@ciclo/core";
 import { handleDevCenario } from "./dev-cenario.ts";
 import { subirVersaoDepois } from "./versao.ts";
 import { rodarRotinas } from "./cerebro-chat.ts";
@@ -20,6 +20,7 @@ import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "POST /api/account/consent", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
+const contaAdmin = () => json({ error: motivoRotaRecusada("owner"), code: "conta_admin" }, 403);
 const unauthorized = (req: Request) => json({ error: "não autorizado" }, 401, { "WWW-Authenticate": wwwAuthenticate(new URL(req.url).origin) });
 
 export default {
@@ -37,6 +38,7 @@ export default {
     if (url.pathname === "/mcp") {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
+      if (!podeUsarMcp(u.role)) return contaAdmin(); // #234 a conta de administração não usa MCP (nem token criado antes da troca)
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de usar pela sua IA", code: "aceite" }, 403); // #62
       return handleMcp(req, env, u, ctx);
     }
@@ -45,6 +47,7 @@ export default {
     if (url.pathname === "/mcp/media" && req.method === "POST") {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
+      if (!podeUsarMcp(u.role)) return contaAdmin(); // #234
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app", code: "aceite" }, 403); // #62
       if (!podeEscrever(u.escopo)) return json({ error: "esta conexão só tem o escopo ler" }, 403, { "WWW-Authenticate": `Bearer error="insufficient_scope", scope="ler escrever"` }); // #81
       try {
@@ -94,6 +97,7 @@ export default {
       // #62: versão nova dos termos/privacidade → aceite antes de usar (dá para ler a conta, exportar, apagar e aceitar)
       if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`)) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
       // #169 espelho da conta do dono: a rota só é registrada no staging (fora dele cai no 404 do roteador, como inexistente)
+      // #234 handleEspelho só aceita conta de treino com espelho_autorizado (ligado pela conta de administração)
       if (url.pathname === ESPELHO_PATH && espelhoLigado(env)) return handleEspelho(req, env, a.user);
       const res = await handleApi(req, env, a.user, ctx);
       // sessão renovada no uso (30 dias a partir de agora, até o teto de 180); a rota pode ter limpado o cookie (sair) e isso vence
