@@ -8,7 +8,7 @@ test("export bruto (com e-mail, notas e canário) sai sanitizado: nenhum rastro 
   const r = prepararEspelho(JSON.stringify(exportCanario()));
   assert.equal(r.ok, true);
   if (!r.ok) return;
-  const s = JSON.stringify(r.corpo);
+  const s = JSON.stringify(r.lotes);
   assert.ok(!s.includes(CANARIO), "canário vazou");
   assert.ok(!s.includes(String(LAT)), "coordenada vazou");
   assert.ok(!/@(?!exemplo\.invalid)/.test(s), "e-mail real vazou"); // só a identidade fixa do espelho
@@ -17,7 +17,7 @@ test("export bruto (com e-mail, notas e canário) sai sanitizado: nenhum rastro 
 test("espelho já sanitizado passa; lixo e formato errado viram frase fixa sem eco", () => {
   const a = prepararEspelho(JSON.stringify(exportCanario()));
   assert.ok(a.ok);
-  if (a.ok) assert.equal(prepararEspelho(JSON.stringify(a.corpo)).ok, true);
+  if (a.ok) assert.equal(prepararEspelho(JSON.stringify(a.lotes[0])).ok, true);
   for (const t of ["{nao json " + CANARIO, JSON.stringify({ formato: "x", nota: CANARIO }), "[]"]) {
     const r = prepararEspelho(t);
     assert.equal(r.ok, false);
@@ -34,11 +34,20 @@ test("o corpo entregue ao POST é o sanitizado: com export bruto, o envio nunca 
   assert.ok(!enviado.includes(CANARIO) && !enviado.includes(String(LAT)));
 });
 
-test("corpo sanitizado acima de 2 MB: frase fixa e o POST nem é chamado", async () => {
+test("#215 corpo sanitizado acima de 2 MB: vai em lotes por tabela (cada um ≤ 2 MB, um POST por lote, na ordem) e o resumo soma as contagens", async () => {
   const e = exportCanario() as Record<string, unknown>;
   const ss = e.session as Record<string, unknown>[];
   e.session = Array.from({ length: 6000 }, (_, i) => ({ ...ss[0], id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}` }));
-  let chamou = false;
-  const r = await enviarEspelho(JSON.stringify(e), async () => { chamou = true; return {}; });
-  assert.equal(r.ok, false); assert.equal(chamou, false); assert.match(r.t, /2 MB/);
+  const chamadas: { n: number; de: number; bytes: number; sessoes: number }[] = [];
+  const r = await enviarEspelho(JSON.stringify(e), async (corpo, l) => {
+    const c = corpo as { session: unknown[] };
+    chamadas.push({ ...l, bytes: new TextEncoder().encode(JSON.stringify(corpo)).length, sessoes: c.session.length });
+    return { linhas: { session: c.session.length, [CANARIO]: 1, x: 1.5 } };
+  });
+  assert.equal(r.ok, true, r.t);
+  assert.ok(chamadas.length >= 2, `${chamadas.length} lotes`);
+  chamadas.forEach((c, i) => { assert.equal(c.n, i + 1); assert.equal(c.de, chamadas.length); assert.ok(c.bytes <= 2 * 1024 * 1024, `${c.bytes}`); });
+  assert.equal(chamadas.reduce((s, c) => s + c.sessoes, 0), 6000);
+  assert.match(r.t, /session 6000/);
+  assert.ok(!r.t.includes(CANARIO), "o resumo só repete nomes de tabela e inteiros");
 });

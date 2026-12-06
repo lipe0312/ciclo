@@ -30,7 +30,8 @@ export function CarregarEspelho() {
     setBusy(true);
     try {
       // allowlist no navegador: notas, e-mail e exames não saem daqui
-      setMsg(await enviarEspelho(await arq.text(), (corpo) => comFaceId(() => api("POST", "/api/dev/espelho", corpo))));
+      // #215 espelho grande vai em lotes: mesma rota, um de cada vez (o 1º substitui; se um falhar, carregue de novo)
+      setMsg(await enviarEspelho(await arq.text(), (corpo, l) => comFaceId(() => api("POST", l.de > 1 ? `/api/dev/espelho?lote=${l.n}&de=${l.de}` : "/api/dev/espelho", corpo))));
     } catch (e) { falhou(e); }
     setBusy(false);
     if (ref.current) ref.current.value = "";
@@ -40,13 +41,13 @@ export function CarregarEspelho() {
     if (!confirmando) { setMsg(null); desde.current = Date.now(); return setConfirmando(true); }
     if (Date.now() - desde.current < 400) return; // duplo toque acidental não confirma
     setConfirmando(false); setMsg(null); setBusy(true);
-    try { await comFaceId(() => api("DELETE", "/api/dev/espelho")); setMsg({ ok: true, t: "Dados de treino do staging apagados." }); } catch (e) { falhou(e); }
+    try { await comFaceId(() => api("DELETE", "/api/dev/espelho")); setMsg({ ok: true, t: "Dados do espelho apagados do staging." }); } catch (e) { falhou(e); }
     setBusy(false);
   };
 
   return <>
     <h3 style="margin-top:8px">Espelho de testes (só no staging)</h3>
-    <p class="small sub">Escolha o arquivo gerado por <b>npm run espelho</b> no Mac (.espelho/espelho.json). Ele <b>substitui</b> os dados de treino desta conta de testes. Pede o Face ID.</p>
+    <p class="small sub">Escolha o arquivo gerado por <b>npm run espelho</b> no Mac (.espelho/espelho.json). Ele <b>substitui</b> os dados de treino, diário, medidas e comida desta conta de testes. Pede o Face ID.</p>
     <input ref={ref} id="ct-espelho" type="file" accept="application/json,.json" hidden onChange={(e) => void enviar(e.currentTarget.files?.[0])} />
     <button type="button" class="btn full" disabled={busy} style="min-height:44px" onClick={() => ref.current?.click()}><Icon id="arrow" />{busy ? "Enviando…" : "Carregar espelho"}</button>
     {confirmando && <p class="small" role="alert" style="margin-top:8px">Apagar os dados de treino do staging? Isso não desfaz.</p>}
