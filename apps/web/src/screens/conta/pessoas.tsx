@@ -2,6 +2,8 @@
 // resetar acesso, convidar com e-mail e nome (gera o link, com Compartilhar do sistema), convites pendentes e revogar.
 // Convidar e resetar pedem Face ID. #165: cartão da fase (vagas = contas + convites pendentes, o número vem do servidor),
 // editar teto, fim da fase de testes e abrir/fechar (Face ID); sem vaga, o botão de convidar diz por quê.
+// #234 só a conta de administração abre esta tela; cada ação (inclusive ver a lista) pede Face ID recente. Marca do espelho
+// por conta de treino, o convite de uso único da conta de administração (a troca, docs/05) e o registro de administração.
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { api } from "../../lib/api/index.ts";
@@ -9,10 +11,11 @@ import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
 
-interface Pessoa { id: string; nome: string; role: string; createdAt: number; lastSeenAt: number | null; eu: boolean }
-interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; createdAt: number; expiresAt: number }
+interface Pessoa { id: string; nome: string; role: string; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
+interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
+interface Registro { acao: C.AcaoAdmin; alvo: string | null; em: number }
 interface Fase { id: string; nome: string; teto: number; inicio: string; fimTestes: string | null; aberta: boolean }
-interface People { fase: Fase | null; vagas: C.VagasFase; motivo: string | null; people: Pessoa[]; invites: Convite[] }
+interface People { fase: Fase | null; vagas: C.VagasFase; motivo: string | null; people: Pessoa[]; invites: Convite[]; log: Registro[] }
 interface Gerado { codigo: string; link: string; para?: string }
 const dataBr = (d: string | null) => (d ? d.split("-").reverse().join("/") : "sem data");
 
@@ -73,15 +76,21 @@ export function Pessoas() {
   const [nome, setNome] = useState("");
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState("");
-  const load = async () => setPpl(await api<People>("GET", "/api/account/people"));
-  useEffect(() => { load().catch(() => setErro("Não deu para carregar as pessoas.")); }, []);
+  const [emailAdm, setEmailAdm] = useState("");
+  const load = async () => setPpl(await comFaceId(() => api<People>("GET", "/api/account/people")));
+  useEffect(() => { load().catch((e) => setErro(erroPasskey(e) || "Não deu para carregar as pessoas. Confirme com o Face ID e tente de novo.")); }, []);
   const act = async (id: string, f: () => Promise<void>) => {
     setErro(""); setBusy(id);
     try { await f(); } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(""); }
   };
   const valido = !!C.emailValido(email) && !!C.nomeValido(nome);
 
-  if (!ppl) return <p class="small sub" aria-busy={!erro}>{erro || "Carregando…"}</p>;
+  if (!ppl) return <>
+    <p class="small sub" aria-busy={!erro}>{erro || "Confirme com o Face ID para ver as pessoas…"}</p>
+    {erro && <button type="button" class="btn full" onClick={() => { setErro(""); load().catch((e) => setErro(erroPasskey(e))); }}><Icon id="key" />Tentar com Face ID</button>}
+  </>;
+  const nomeDe = (id: string | null) => (id ? ppl.people.find((p) => p.id === id)?.nome ?? null : null);
+  const separada = ppl.log.some((l) => l.acao === "conta_admin_criada");
   const motivo = ppl.motivo; // do servidor: sem fase, fase fechada ou sem vaga
   return <>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
@@ -114,8 +123,8 @@ export function Pessoas() {
     {ppl.invites.length > 0 && <section class="card conta-sec" aria-labelledby="pp-pend">
       <h2 id="pp-pend">Convites pendentes</h2>
       <ul class="conta-list">{ppl.invites.map((c) => <li key={c.id}>
-        <div><strong>{c.reset ? "Reset de acesso" : c.nome ?? c.email ?? "Convite"}</strong><p class="tiny sub">{c.email ? `${c.email} · ` : ""}vence em {dia(c.expiresAt)}</p></div>
-        <button type="button" class="btn sm" disabled={!!busy} onClick={() => act("c" + c.id, async () => { await api("DELETE", `/api/account/invites/${encodeURIComponent(c.id)}`); toast("Convite revogado"); await load(); })}>Revogar</button>
+        <div><strong>{c.admin ? "Conta de administração" : c.reset ? "Reset de acesso" : c.nome ?? c.email ?? "Convite"}</strong><p class="tiny sub">{c.email ? `${c.email} · ` : ""}vence em {dia(c.expiresAt)}</p></div>
+        <button type="button" class="btn sm" disabled={!!busy} onClick={() => act("c" + c.id, async () => { await comFaceId(() => api("DELETE", `/api/account/invites/${encodeURIComponent(c.id)}`)); toast("Convite revogado"); await load(); })}>Revogar</button>
       </li>)}</ul>
     </section>}
 
@@ -123,13 +132,38 @@ export function Pessoas() {
       <h2 id="pp-pes">Pessoas</h2>
       <p class="small sub">Cada pessoa tem o próprio perfil. Aqui aparecem só nome e datas, nunca dados de treino ou saúde.</p>
       <ul class="conta-list">{ppl.people.map((p) => <li key={p.id}>
-        <div><strong>{p.nome}</strong>{p.role === "owner" && <span class="badge" style="margin-left:6px">dono</span>}
-          <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}</p></div>
+        <div><strong>{p.nome}</strong>{p.role === "owner" && <span class="badge" style="margin-left:6px">administração</span>}
+          <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}{p.role === "user" ? ` · espelho ${p.espelhoAutorizado ? "autorizado" : "não autorizado"}` : ""}</p></div>
+        {p.role === "user" && <button type="button" class="btn sm" disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
+          await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));
+          toast(p.espelhoAutorizado ? "Espelho desautorizado" : "Espelho autorizado"); await load();
+        })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</button>}
         {!p.eu && <button type="button" class="btn sm" disabled={!!busy} onClick={() => {
           if (!confirm(`Resetar o acesso de ${p.nome}? Os aparelhos saem agora e um convite novo devolve o acesso. Os dados ficam.`)) return;
           act("r" + p.id, async () => { const r = await comFaceId(() => api<Gerado>("POST", `/api/account/people/${encodeURIComponent(p.id)}/reset`, {})); setGerado({ ...r, para: p.nome }); await load(); });
         }}>Resetar acesso</button>}
       </li>)}</ul>
+    </section>
+
+    {!separada && <section class="card conta-sec" aria-labelledby="pp-adm">
+      <h2 id="pp-adm">Separar a conta de administração</h2>
+      <p class="small sub">Gere um convite de uso único para criar a passkey da conta de administração (use outro e-mail). Quando ele for usado, esta conta vira a sua conta de treino, com todos os dados, e só a nova administra convites e pessoas.</p>
+      <form class="conta-form" onSubmit={(e) => { e.preventDefault(); if (!C.emailValido(emailAdm)) { setErro("Informe um e-mail válido para a conta de administração."); return; } act("adm", async () => {
+        const r = await comFaceId(() => api<Gerado>("POST", "/api/account/invites/admin", { email: emailAdm, nome: "Administração" }));
+        setGerado({ ...r, para: undefined }); setEmailAdm(""); await load();
+      }); }} noValidate>
+        <label class="f" for="pp-adm-email">E-mail da conta de administração</label>
+        <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required />
+        <button type="submit" class="btn full" disabled={!!busy || !C.emailValido(emailAdm)}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Gerar convite da administração"}</button>
+      </form>
+    </section>}
+
+    <section class="card conta-sec" aria-labelledby="pp-log">
+      <h2 id="pp-log">Registro de administração</h2>
+      {ppl.log.length === 0 ? <p class="small sub">Nenhuma ação ainda. Convites, resets, fases e o espelho aparecem aqui.</p>
+        : <ul class="conta-list">{ppl.log.map((l, i) => <li key={i}>
+          <div><strong>{C.rotuloAcaoAdmin(l.acao)}</strong><p class="tiny sub">{nomeDe(l.alvo) ? `${nomeDe(l.alvo)} · ` : ""}{dia(l.em)}</p></div>
+        </li>)}</ul>}
     </section>
   </>;
 }

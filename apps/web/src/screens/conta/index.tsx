@@ -17,11 +17,12 @@ import "./conta.css";
 const Seguranca = telaLenta<object>(() => import("./seguranca.tsx").then((m) => ({ default: m.Seguranca })));
 const Pessoas = telaLenta<object>(() => import("./pessoas.tsx").then((m) => ({ default: m.Pessoas })));
 
-const ITENS: { id: string; nm: string; desc: string; icon: string; dono?: boolean }[] = [
-  { id: "perfil", nm: "Perfil", desc: "Nome, sexo, nascimento, altura e peso", icon: "user" },
+// #234 dono = só a conta de administração; treino = só a conta de treino (a de administração não tem perfil de treino nem IA)
+const ITENS: { id: string; nm: string; desc: string; icon: string; dono?: boolean; treino?: boolean }[] = [
+  { id: "perfil", nm: "Perfil", desc: "Nome, sexo, nascimento, altura e peso", icon: "user", treino: true },
   { id: "seguranca", nm: "Segurança", desc: "Aparelhos, passkeys e códigos de recuperação", icon: "key" },
-  { id: "pessoas", nm: "Pessoas e Convidar", desc: "Convites, vagas e acessos", icon: "grid", dono: true },
-  { id: "ia", nm: "Sua IA", desc: "Qual IA você usa, conector, chaves de API e guias", icon: "chat" },
+  { id: "pessoas", nm: "Pessoas e Convidar", desc: "Convites, vagas, acessos e registro", icon: "grid", dono: true },
+  { id: "ia", nm: "Sua IA", desc: "Qual IA você usa, conector, chaves de API e guias", icon: "chat", treino: true },
   { id: "dados", nm: "Privacidade e dados", desc: "Termos, privacidade, exportar e apagar", icon: "book" },
 ];
 
@@ -48,12 +49,13 @@ export default function Conta({ route }: { route: Route }) {
     <div class="conta-quem" aria-busy={!acc}>
       <Avatar nome={acc?.name} sobrenome={acc?.sobrenome} grande />
       <div><h1>{acc ? nomeCompleto(acc) : "Conta"}</h1>
-        <p class="small sub">{!acc ? (erro ? " " : "Carregando…") : <>{acc.role === "owner" ? "Dono do app" : "Conta pessoal"}{acc.email ? ` · ${acc.email}` : ""}</>}</p></div>
+        <p class="small sub">{!acc ? (erro ? " " : "Carregando…") : <>{acc.role === "owner" ? "Conta de administração" : "Conta pessoal"}{acc.email ? ` · ${acc.email}` : ""}</>}</p></div>
     </div>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {setup && <div class="note warn" role="alert"><Icon id="warn" /><span>O código do primeiro acesso ainda existe no servidor. Apague agora: <code class="mono">npx wrangler secret delete OWNER_SETUP_CODE --cwd apps/worker</code>. Enquanto ele existir, apagar a sua conta reabriria o primeiro acesso.</span></div>}
+    {acc?.role === "owner" && <div class="note" role="note"><Icon id="info" /><span>Esta conta só administra convites e pessoas. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela.</span></div>}
     <nav class="card conta-menu" aria-label="Conta">
-      {ITENS.filter((i) => !i.dono || acc?.role === "owner").map((i) => <a key={i.id} class="conta-item" href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`}>
+      {ITENS.filter((i) => (!i.dono || acc?.role === "owner") && (!i.treino || acc?.role !== "owner")).map((i) => <a key={i.id} class="conta-item" href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`}>
         <Icon id={i.icon} /><span><b>{i.nm}</b><small class="sub">{i.desc}</small></span><Icon id="arrow" /></a>)}
     </nav>
     <button type="button" class="btn danger lg full" onClick={() => void sair()}>Sair</button>
