@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ESPELHO_FORMATO, ESPELHO_IDENTIDADE, ESPELHO_TABELAS, ESPELHO_TABELAS_FORA, EXERCISE_BY_ID, sanitizarEspelho } from "../src/index.ts";
-import { CANARIO, CARDIO, EQ, EX, EX2, LAT, LNG, SID1, SID2, exportCanario } from "./espelho-fixture.ts";
+import { CANARIO, CARDIO, EQ, EX, EX2, LAT, LNG, exportCanario } from "./espelho-fixture.ts";
+/** #215 IDs de produção trocados por prefixo + número (na ordem do export). */
+const SID1 = "s1", SID2 = "s2";
 
 const ok = (x: unknown) => { const r = sanitizarEspelho(x); assert.ok(r.ok, r.ok ? "" : r.erro); return r; };
 

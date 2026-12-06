@@ -3,9 +3,9 @@
 // o -1 continua aceito. Dados fictícios (espelho-fixture.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ESPELHO_FORMATO, ESPELHO_TABELAS, ESPELHO_TABELAS_FORA, TEXTO_NAO_LEMBRO, lotesDoEspelho, sanitizarEspelho } from "../src/index.ts";
+import { ESPELHO_FORMATO, ESPELHO_TABELAS, ESPELHO_TABELAS_FORA, PAIN_REGIONS, TEXTO_NAO_LEMBRO, adaptiveTarget, lotesDoEspelho, sanitizarEspelho } from "../src/index.ts";
 import type { Espelho } from "../src/index.ts";
-import { ALIM, CANARIO, CARDIO, DTH, FID1, FID2, FID3, FID4, FID5, FRASE_PII, LOTE, PID, PII, TPL, exportCanario } from "./espelho-fixture.ts";
+import { ALIM, CANARIO, CARDIO, DTH, FID1, FRASE_PII, LOTE, PID, PII, TPL, exportCanario } from "./espelho-fixture.ts";
 
 const AGORA = Date.parse("2026-12-06T10:00:00Z");
 const ok = (x: unknown, versaoApp = "0.1.0") => { const r = sanitizarEspelho(x, { agora: AGORA, versaoApp }); assert.ok(r.ok, r.ok ? "" : r.erro); return r; };
@@ -101,10 +101,10 @@ test("medidas: braço, cintura e ombro com data; fora da faixa fica vazio; data 
 test("comida: data, refeição, kcal, proteína, quantidade em g e ID do catálogo; nome digitado vira 'Alimento N' (estável); nota, original e 'antes' saem", () => {
   const { espelho } = ok(exportCanario());
   const f = espelho.food_log as L[];
-  assert.deepEqual(f.map((x) => x.id), [FID1, FID2, FID3, FID4, FID5]);
+  assert.deepEqual(f.map((x) => x.id), ["f1", "f2", "f3", "f4", "f5"], "IDs de produção (UUID, recap-, SHA-256) trocados");
   const [a, b, c, d, e] = f;
   assert.deepEqual(a, {
-    id: FID1, date: "2026-10-05", meal: "almoco", raw_text: `${ALIM.nome}, Alimento 1`,
+    id: "f1", date: "2026-10-05", meal: "almoco", raw_text: `${ALIM.nome}, Alimento 1`,
     items: [
       { nome: ALIM.nome, qtd: null, g: 100, kcal: 146, prot: 13.3, fonte: "parser", key: ALIM.key },
       { nome: "Alimento 1", qtd: null, g: 120, kcal: 200, prot: 30, fonte: "estimativa", key: null },
@@ -127,9 +127,9 @@ test("comida: data, refeição, kcal, proteína, quantidade em g e ID do catálo
 
 test("metas, modelos e dor: só números, enums e datas; nome do modelo vira 'Modelo N'; texto sai", () => {
   const { espelho } = ok(exportCanario());
-  assert.deepEqual(espelho.diet_target_history, [{ id: DTH, date: "2026-10-05", kcal_before: 2400, kcal_after: 2300, adjust: -100, tdee: 2600, trend_kg_week: -0.3, code: "ok", created_at: Date.parse("2026-10-05T21:00:00Z") }]);
-  assert.deepEqual(espelho.meal_template, [{ id: TPL, name: "Modelo 1", text: "Modelo 1", meal: "cafe", kcal: 450, protein: 30, created_at: Date.parse("2026-10-05T21:00:00Z") }]);
-  assert.deepEqual(espelho.pain, [{ id: PID, region: "ombro_e", intensity: 2, created_at: Date.parse("2026-10-05T21:00:00Z"), resolved_at: null }]);
+  assert.deepEqual(espelho.diet_target_history, [{ id: "d1", date: "2026-10-05", kcal_before: 2400, kcal_after: 2300, adjust: -100, tdee: 2600, trend_kg_week: -0.3, code: "ok", created_at: Date.parse("2026-10-05T21:00:00Z") }]);
+  assert.deepEqual(espelho.meal_template, [{ id: "m1", name: "Modelo 1", text: "Modelo 1", meal: "cafe", kcal: 450, protein: 30, created_at: Date.parse("2026-10-05T21:00:00Z") }]);
+  assert.deepEqual(espelho.pain, [{ id: "p1", region: "ombro_e", intensity: 2, created_at: Date.parse("2026-10-05T21:00:00Z"), resolved_at: null }]);
   const cont = (t: string, l: L) => ok(so(t, [l])).relatorio.descartados;
   assert.deepEqual(cont("pain", { id: PID, region: "ombro_e", intensity: 2, kind: "x", context: "y", created_at: 1, nova: 1 }), { linhas: 0, campos: 2, desconhecidos: 1, tabelas: 0 });
   assert.deepEqual(cont("diet_target_history", { id: DTH, date: "2026-10-05", kcal_before: 2400, kcal_after: 2300, adjust: 999, code: "ok", reason: "x", created_at: 1 }), { linhas: 1, campos: 2, desconhecidos: 0, tabelas: 0 });
@@ -210,6 +210,66 @@ test("lotes: espelho grande vai em lotes por tabela (≤ teto), o 1º com perfil
   // lote seguinte não traz perfil nem academia: se trouxer, saem e contam
   const r = sanitizarEspelho(JSON.parse(JSON.stringify(lotes[0])), { continuacao: { gyms, sessoes } });
   assert.ok(r.ok && r.espelho.profile === null && r.espelho.gym.length === 0 && r.relatorio.descartados.linhas === 3);
+});
+
+const UUID = "e1111111-2222-4333-8444-555555555555";
+test("revisão: ID com prefixo livre não entra; só os do app (UUID, recap-, SHA-256, 32 hex legado) e todos viram prefixo + número", () => {
+  for (const id of [`fulano-${UUID}`, `recapx-${UUID}`, `${PII.nome}`, "f1-" + UUID, "ck-fulano"]) {
+    const r = ok(so("pain", [{ id, region: "lombar", intensity: 1, created_at: 1 }]));
+    assert.equal(r.espelho.pain.length, 0, id);
+    assert.equal(r.relatorio.descartados.linhas, 1);
+  }
+  const r = ok(so("food_log", [`recap-${UUID}`, "a".repeat(64), "b".repeat(32), UUID.toUpperCase()].map((id, i) => ({ id, date: "2026-10-05", raw_text: "x", created_at: i + 1 }))));
+  assert.deepEqual(r.espelho.food_log.map((f) => f.id), ["f1", "f2", "f3", "f4"]);
+  semIdentidade(JSON.stringify(r.espelho), "ids");
+  assert.ok(!JSON.stringify(r.espelho).includes(UUID.slice(0, 8)), "nenhum ID de produção sai");
+});
+
+test("revisão: bebida legada (0197, ID de 32 hex) entra com ml, teor e kcal", () => {
+  const r = ok(so("food_log", [{ id: "0123456789abcdef0123456789abcdef", date: "2026-10-05", raw_text: "Bebida (estimativa do registro antigo)", kcal: 111, protein: 0, kcal_est: 111, protein_est: 0,
+    source: "local", created_at: 1, bebida: 1, bebida_ml: 100, bebida_teor: 40, bebida_estimada: 1, bebida_diario: 1, manual: 0 }]));
+  assert.deepEqual(r.espelho.food_log.map((f) => [f.id, f.raw_text, f.kcal, f.bebida_ml, f.bebida_teor, f.bebida_diario]), [["f1", "Bebida", 111, 100, 40, 1]]);
+});
+
+test("revisão: cardio do diário 'ck-<data>' fica com o mesmo ID (o app o reencontra); o de UUID vira c1", () => {
+  const r = ok(so("cardio_log", [
+    { id: "ck-2026-10-05", date: "2026-10-05", type: CARDIO, minutes: 20, intensity: "zona2", distance_km: null, created_at: 1 },
+    { id: UUID, date: "2026-10-06", type: CARDIO, minutes: 30, intensity: "moderado", distance_km: 3, created_at: 2 },
+  ]));
+  assert.deepEqual(r.espelho.cardio_log.map((x) => x.id), ["ck-2026-10-05", "c1"]);
+  // refazer não renumera
+  assert.deepEqual(ok(JSON.parse(JSON.stringify(r.espelho))).espelho.cardio_log, r.espelho.cardio_log);
+});
+
+test("revisão: versão do app só x.y.z, hash ou dev; sufixo com texto é descartado (do arquivo e da opção)", () => {
+  assert.equal(ok(exportCanario(), "1.0.0-fulano.silva").espelho.versao_app, "desconhecida");
+  for (const v of ["1.2.3", "dev", "abc1234"]) assert.equal(ok(exportCanario(), v).espelho.versao_app, v);
+  const a = ok(exportCanario()).espelho;
+  const r = sanitizarEspelho({ ...JSON.parse(JSON.stringify(a)), versao_app: "1.0.0-fulano.silva" }, { versaoApp: "0.2.0" });
+  assert.ok(r.ok && r.espelho.versao_app === "0.2.0");
+});
+
+test("revisão: região da dor e código da meta que o app grava de fato passam (nenhuma linha some em silêncio)", () => {
+  const dores = PAIN_REGIONS.map((x, i) => ({ id: `${i.toString(16).padStart(8, "0")}-2222-4333-8444-555555555555`, region: x.id, intensity: 2, kind: null, context: null, created_at: 1, resolved_at: null }));
+  const rd = ok(so("pain", dores));
+  assert.deepEqual(rd.espelho.pain.map((x) => x.region), PAIN_REGIONS.map((x) => x.id));
+  assert.equal(rd.relatorio.descartados.linhas, 0);
+  // os cenários de adaptiveTarget que gravam (o Worker não grava "sem_dados")
+  const dias = (start: string, n: number) => Array.from({ length: n }, (_, i) => new Date(Date.parse(start + "T12:00:00Z") + i * 864e5).toISOString().slice(0, 10));
+  const W = (start: string, kgs: number[]) => dias(start, kgs.length).map((date, i) => ({ date, kg: kgs[i] }));
+  const comida = (kcal: number) => dias("2026-10-19", 21).map((date) => ({ date, kcal }));
+  const sobe = (k: number, n = 21, base = 72) => Array.from({ length: n }, (_, i) => base + i * (k / 7));
+  const cenarios = [
+    adaptiveTarget({ weights: W("2026-10-19", sobe(0.6)), intake: comida(3000), currentKcal: 3000, pace: "moderado", end: "2026-11-08" }),
+    adaptiveTarget({ weights: W("2026-09-10", sobe(0.25, 60, 70)), intake: comida(2700), currentKcal: 2700, pace: "moderado", end: "2026-11-08" }),
+    adaptiveTarget({ weights: W("2026-10-19", sobe(0.7)), intake: comida(3000), currentKcal: 3000, pace: "rapido", end: "2026-11-08", waistDeltaCm4w: 1.2 }),
+  ];
+  assert.deepEqual(cenarios.map((x) => x.code).sort(), ["cintura", "dentro", "ok"]);
+  const linhasMeta = cenarios.map((x, i) => ({ id: `${i}0000000-2222-4333-8444-555555555555`, date: "2026-11-08", kcal_before: x.kcal - x.adjust, kcal_after: x.kcal, adjust: x.adjust,
+    tdee: x.tdee, trend_kg_week: x.trendKgWeek, code: x.code, reason: x.reason, created_at: 1 }));
+  const rm = ok(so("diet_target_history", linhasMeta));
+  assert.equal(rm.espelho.diet_target_history.length, 3);
+  assert.equal(rm.relatorio.descartados.linhas, 0);
 });
 
 test("tipos: Espelho tem as tabelas novas como listas", () => {

@@ -31,7 +31,8 @@ export function CarregarEspelho() {
     try {
       // allowlist no navegador: notas, e-mail e exames não saem daqui
       // #215 espelho grande vai em lotes: mesma rota, um de cada vez (o 1º substitui; se um falhar, carregue de novo)
-      setMsg(await enviarEspelho(await arq.text(), (corpo, l) => comFaceId(() => api("POST", l.de > 1 ? `/api/dev/espelho?lote=${l.n}&de=${l.de}` : "/api/dev/espelho", corpo))));
+      setMsg(await enviarEspelho(await arq.text(), (corpo, l) => comFaceId(() => api("POST", l.de > 1
+        ? `/api/dev/espelho?lote=${l.n}&de=${l.de}${l.carga ? `&carga=${encodeURIComponent(l.carga)}` : ""}` : "/api/dev/espelho", corpo))));
     } catch (e) { falhou(e); }
     setBusy(false);
     if (ref.current) ref.current.value = "";
@@ -50,7 +51,7 @@ export function CarregarEspelho() {
     <p class="small sub">Escolha o arquivo gerado por <b>npm run espelho</b> no Mac (.espelho/espelho.json). Ele <b>substitui</b> os dados de treino, diário, medidas e comida desta conta de testes. Pede o Face ID.</p>
     <input ref={ref} id="ct-espelho" type="file" accept="application/json,.json" hidden onChange={(e) => void enviar(e.currentTarget.files?.[0])} />
     <button type="button" class="btn full" disabled={busy} style="min-height:44px" onClick={() => ref.current?.click()}><Icon id="arrow" />{busy ? "Enviando…" : "Carregar espelho"}</button>
-    {confirmando && <p class="small" role="alert" style="margin-top:8px">Apagar os dados de treino do staging? Isso não desfaz.</p>}
+    {confirmando && <p class="small" role="alert" style="margin-top:8px">Apagar do staging os dados do espelho (treino, diário, medidas, comida, metas, modelos de refeição e dor)? Isso não desfaz.</p>}
     <div class="row wrapx" style="gap:8px">
       <button type="button" class={confirmando ? "btn danger" : "btn"} disabled={busy} style="min-height:44px;flex:1" onClick={() => void limpar()}>{confirmando ? "Confirmar limpeza" : "Limpar espelho do staging"}</button>
       {confirmando && <button type="button" class="btn ghost" style="min-height:44px" onClick={() => setConfirmando(false)}>Cancelar</button>}

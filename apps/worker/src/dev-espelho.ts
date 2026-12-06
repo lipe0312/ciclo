@@ -1,7 +1,9 @@
 // #169 Espelho sanitizado da conta do dono, SÓ no staging (D17, docs/15 8.3; passo a passo em docs/11 "Ensaio com espelho").
 //   POST   /api/dev/espelho → substitui os dados de treino, diário, medidas e comida da conta LOGADA pelo espelho (apaga e insere num batch)
-//   POST   /api/dev/espelho?lote=2&de=3 → #215 espelho grande vai em lotes por tabela (o 1º apaga e insere; os seguintes só
-//          inserem, um batch por lote, com as referências conferidas contra o que a conta já tem)
+//   POST   /api/dev/espelho?lote=2&de=3&carga=<token> → #215 espelho grande vai em lotes por tabela (o 1º apaga e insere e
+//          devolve o token da carga; os seguintes só inserem, um batch por lote, e só valem com o token do lote anterior:
+//          HMAC ligado ao user_id da sessão, ao número do próximo lote e à versão da conta, então outra conta, outra ordem,
+//          uma limpeza ou qualquer escrita no meio o invalidam). IDs gravados são derivados da conta de destino (sem colisão).
 //   DELETE /api/dev/espelho → apaga esses dados da conta logada (fazer no fim de cada rodada)
 // A rota só existe com ENVIRONMENT === "staging" (index.ts nem chama isto fora dele: 404 de rota inexistente).
 // Exige sessão de conta de treino com espelho_autorizado (#234: marca ligada pela conta de administração; a de administração
@@ -15,7 +17,8 @@ import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, int, json, num, oneOf, readJson, str } from "./http.ts";
 import { espelhoAutorizado, exigirFaceId } from "./auth-conta.ts";
 import { hitRateLimit } from "./db.ts";
-import { subirVersao } from "./versao.ts";
+import { subirVersao, versaoDaConta } from "./versao.ts";
+import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 
 export const ESPELHO_PATH = "/api/dev/espelho";
 /** A rota existe? Só no staging. */
@@ -103,21 +106,58 @@ function inserir(env: Env, uid: string, e: Espelho, now: number) {
   return st;
 }
 
-/** ?lote=n&de=N (sem nada: lote 1 de 1). Só inteiros pequenos; n ≤ N. */
-function loteDe(url: URL): { n: number; de: number } {
-  const n = url.searchParams.get("lote"), de = url.searchParams.get("de");
-  if (n == null && de == null) return { n: 1, de: 1 };
+/** ?lote=n&de=N[&carga=…] (sem nada: lote 1 de 1). Só inteiros pequenos; n ≤ N; do 2º em diante o token é obrigatório. */
+function loteDe(url: URL): { n: number; de: number; carga: { id: string; mac: string } | null } {
+  const n = url.searchParams.get("lote"), de = url.searchParams.get("de"), c = url.searchParams.get("carga");
+  if (n == null && de == null && c == null) return { n: 1, de: 1, carga: null };
   const nn = /^\d{1,2}$/.test(n ?? "") ? Number(n) : 0, dd = /^\d{1,2}$/.test(de ?? "") ? Number(de) : 0;
   if (nn < 1 || dd < 1 || nn > dd) throw new HttpError(400, "lote inválido");
-  return { n: nn, de: dd };
+  if (nn === 1) return { n: nn, de: dd, carga: null };
+  const m = /^([0-9a-f]{16})\.([0-9a-f]{64})$/.exec(c ?? "");
+  if (!m) throw new HttpError(409, CARGA_INVALIDA, "lote");
+  return { n: nn, de: dd, carga: { id: m[1], mac: m[2] } };
 }
-/** Academias e sessões que a conta da sessão já tem (para conferir as referências do lote seguinte). */
-async function jaGravado(env: Env, uid: string) {
+const CARGA_INVALIDA = "lote fora de ordem, de outra carga ou depois de uma mudança na conta: carregue o espelho de novo";
+const te = new TextEncoder();
+async function macCarga(env: Env, uid: string, carga: string, proximo: number, de: number, versao: number) {
+  if (!env.AUTH_PEPPER) throw new HttpError(503, "espelho indisponível: configuração do servidor incompleta", "config"); // falha fechado
+  const k = await crypto.subtle.importKey("raw", te.encode(env.AUTH_PEPPER), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, te.encode(JSON.stringify(["espelho-lote", uid, carga, proximo, de, versao]))));
+  return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** ID gravado = derivado da conta de destino e do ID do espelho (s1, f12…): estável entre lotes e referências, diferente em
+ *  cada conta (o mesmo espelho em duas contas do staging não colide nas chaves globais de food_log e pain). Formato UUID. */
+async function idDaConta(uid: string, tabela: string, id: string) {
+  const h = await sha256Hex(`espelho|${uid}|${tabela}|${id}`);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+const COM_ID = ["cardio_log", "food_log", "diet_target_history", "meal_template", "pain"] as const;
+async function idsDaConta(uid: string, e: Espelho): Promise<Espelho> {
+  const sessao = new Map<string, string>();
+  const sid = async (id: string) => sessao.get(id) ?? (sessao.set(id, await idDaConta(uid, "session", id)), sessao.get(id)!);
+  const out = { ...e } as Espelho;
+  out.session = await Promise.all(e.session.map(async (r) => ({ ...r, id: await sid(String(r.id)) })));
+  out.set_log = await Promise.all(e.set_log.map(async (r) => ({ ...r, session_id: await sid(String(r.session_id)) })));
+  out.exercise_skip = await Promise.all(e.exercise_skip.map(async (r) => ({ ...r, session_id: await sid(String(r.session_id)) })));
+  for (const t of COM_ID) out[t] = await Promise.all(e[t].map(async (r) => (String(r.id).startsWith("ck-") ? r : { ...r, id: await idDaConta(uid, t, String(r.id)) })));
+  return out;
+}
+
+/** Lote seguinte: academias que a conta da sessão já tem e, das sessões que o lote cita (s1, s2…), as que o lote anterior gravou. */
+async function jaGravado(env: Env, uid: string, corpo: unknown) {
+  const citadas = new Set<string>();
+  for (const t of ["set_log", "exercise_skip"]) {
+    const l = (corpo as Record<string, unknown> | null)?.[t];
+    if (Array.isArray(l)) for (const x of l.slice(0, 20_000)) { const s = (x as { session_id?: unknown } | null)?.session_id; if (typeof s === "string" && /^s\d{1,6}$/.test(s)) citadas.add(s); }
+  }
+  const porId = new Map<string, string>();
+  for (const s of citadas) porId.set(await idDaConta(uid, "session", s), s);
   const [g, s] = await env.DB.batch([
     env.DB.prepare("SELECT id FROM gym WHERE user_id = ?1 AND deleted_at IS NULL").bind(uid),
-    env.DB.prepare("SELECT id FROM session WHERE user_id = ?1").bind(uid),
+    env.DB.prepare("SELECT id FROM session WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2))").bind(uid, JSON.stringify([...porId.keys()])),
   ]);
-  return { gyms: (g.results as { id: string }[]).map((x) => x.id), sessoes: (s.results as { id: string }[]).map((x) => x.id) };
+  return { gyms: (g.results as { id: string }[]).map((x) => x.id), sessoes: (s.results as { id: string }[]).map((x) => porId.get(x.id)!).filter(Boolean) };
 }
 
 /** POST/DELETE /api/dev/espelho (só chamado no staging). `u` é o usuário da sessão; nada do corpo escolhe a conta. */
@@ -136,21 +176,25 @@ export async function handleEspelho(req: Request, env: Env, u: AuthUser): Promis
       await subirVersao(env, u.id);
       return json({ ok: true, apagado: true });
     }
-    const { n, de } = loteDe(new URL(req.url));
+    const { n, de, carga } = loteDe(new URL(req.url));
+    // #215 lote seguinte só com o token do anterior, desta conta e sem nenhuma escrita no meio (versão da conta)
+    if (carga && !timingSafeEqualHex(carga.mac, await macCarga(env, u.id, carga.id, n, de, await versaoDaConta(env, u.id)))) throw new HttpError(409, CARGA_INVALIDA, "lote");
     const corpo = await readJson<unknown>(req, ESPELHO_MAX_BYTES);
-    // #215 lote seguinte: as referências valem contra o que a conta (da sessão) já recebeu nos lotes anteriores
-    const continuacao = n > 1 ? await jaGravado(env, u.id) : undefined;
+    // lote seguinte: as referências valem contra o que a conta (da sessão) já recebeu nos lotes anteriores
+    const continuacao = n > 1 ? await jaGravado(env, u.id, corpo) : undefined;
     const r = sanitizarEspelho(corpo, { continuacao }); // o servidor refaz a allowlist: campo que o navegador deixou passar sai aqui
     if (!r.ok) throw new HttpError(400, r.erro);
     try {
-      await env.DB.batch([...(n === 1 ? apagar(env, u.id) : []), ...inserir(env, u.id, r.espelho, Date.now())]);
+      await env.DB.batch([...(n === 1 ? apagar(env, u.id) : []), ...inserir(env, u.id, await idsDaConta(u.id, r.espelho), Date.now())]);
     } catch (e) {
-      // lote repetido ou fora de ordem (chave que já existe): nada deste lote foi gravado; a mensagem do banco não sai
-      if (n > 1 && e instanceof Error && /UNIQUE|PRIMARY KEY|constraint/i.test(e.message)) throw new HttpError(409, "lote repetido ou fora de ordem: carregue o espelho de novo", "lote");
+      // chave que já existe: nada deste lote foi gravado; a mensagem do banco não sai
+      if (e instanceof Error && /UNIQUE|PRIMARY KEY|constraint/i.test(e.message)) throw new HttpError(409, CARGA_INVALIDA, "lote");
       throw e;
     }
     await subirVersao(env, u.id);
-    return json({ ok: true, lote: n, de, linhas: r.relatorio.linhas, descartados: r.relatorio.descartados });
+    const prox = n < de ? { carga: `${carga?.id ?? [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("")}` } : null;
+    if (prox) prox.carga += `.${await macCarga(env, u.id, prox.carga, n + 1, de, await versaoDaConta(env, u.id))}`;
+    return json({ ok: true, lote: n, de, ...(prox ?? {}), linhas: r.relatorio.linhas, descartados: r.relatorio.descartados });
   } catch (e) {
     if (e instanceof HttpError) return json(e.code ? { error: e.message, code: e.code } : { error: e.message }, e.status);
     console.error("espelho", e instanceof Error ? e.name : "erro"); // nada de mensagem do banco (pode citar valor)

@@ -1,14 +1,15 @@
-import { ESPELHO_MAX_BYTES, ESPELHO_MAX_BYTES_LOTE, lotesDoEspelho, sanitizarEspelho } from "@ciclo/core";
+import { ESPELHO_MAX_BYTES, ESPELHO_MAX_BYTES_LOTE, ESPELHO_TABELAS, lotesDoEspelho, sanitizarEspelho } from "@ciclo/core";
 // #186 Regras puras do botão "Carregar espelho" (Conta → Dados): só no staging e resumo só com contagens.
 /** O botão só aparece com o ambiente que o servidor diz em /api/health. Produção, túnel e local: nunca. */
 export const espelhoVisivel = (ambiente: unknown): boolean => ambiente === "staging";
 
-const TABELA = /^[a-z_]{1,30}$/;
-/** "Espelho carregado: session 2 · set_log 7". Só nomes de tabela e números inteiros da resposta; nada mais é repetido. */
+/** #215 Só as tabelas que o espelho conhece (uma chave desconhecida na resposta nunca é repetida na tela). */
+const TABELAS: ReadonlySet<string> = new Set(ESPELHO_TABELAS);
+/** "Espelho carregado: session 2 · set_log 7". Só nomes de tabela conhecidos e números inteiros da resposta; nada mais é repetido. */
 export function resumoEspelho(resp: unknown): string {
   const linhas = (resp as { linhas?: unknown } | null)?.linhas;
   const partes = linhas && typeof linhas === "object"
-    ? Object.entries(linhas as Record<string, unknown>).filter(([t, n]) => TABELA.test(t) && Number.isInteger(n)).map(([t, n]) => `${t} ${n}`)
+    ? Object.entries(linhas as Record<string, unknown>).filter(([t, n]) => TABELAS.has(t) && Number.isInteger(n)).map(([t, n]) => `${t} ${n}`)
     : [];
   return partes.length ? `Espelho carregado: ${partes.join(" · ")}` : "Espelho carregado.";
 }
@@ -29,15 +30,20 @@ export function prepararEspelho(texto: string): { ok: true; lotes: unknown[] } |
 }
 
 /** Único caminho do envio: sanitiza, mede e só então chama `post` com cada lote sanitizado, um de cada vez (o 1º substitui,
- *  os seguintes completam). Devolve a frase para o dono, só com a soma das contagens. */
-export async function enviarEspelho(texto: string, post: (corpo: unknown, lote: { n: number; de: number }) => Promise<unknown>): Promise<{ ok: boolean; t: string }> {
+ *  os seguintes completam e levam o token da carga que o lote anterior devolveu). Devolve a frase para o dono, só com a soma
+ *  das contagens das tabelas que o espelho conhece. */
+export async function enviarEspelho(texto: string, post: (corpo: unknown, lote: { n: number; de: number; carga: string | null }) => Promise<unknown>): Promise<{ ok: boolean; t: string }> {
   const p = prepararEspelho(texto);
   if (!p.ok) return p;
   const soma: Record<string, number> = {};
+  let carga: string | null = null;
   for (const [i, corpo] of p.lotes.entries()) {
-    const resp = await post(corpo, { n: i + 1, de: p.lotes.length });
-    const linhas = (resp as { linhas?: unknown } | null)?.linhas;
-    if (linhas && typeof linhas === "object") for (const [t, n] of Object.entries(linhas as Record<string, unknown>)) if (Number.isInteger(n)) soma[t] = (soma[t] ?? 0) + (n as number);
+    const resp = await post(corpo, { n: i + 1, de: p.lotes.length, carga });
+    const r = (resp ?? {}) as { linhas?: unknown; carga?: unknown };
+    carga = typeof r.carga === "string" && CARGA_RE.test(r.carga) ? r.carga : null;
+    if (r.linhas && typeof r.linhas === "object")
+      for (const [t, n] of Object.entries(r.linhas as Record<string, unknown>)) if (TABELAS.has(t) && Number.isInteger(n)) soma[t] = (soma[t] ?? 0) + (n as number);
   }
   return { ok: true, t: resumoEspelho({ linhas: soma }) + (p.lotes.length > 1 ? ` (${p.lotes.length} lotes)` : "") };
 }
+const CARGA_RE = /^[0-9a-f]{16}\.[0-9a-f]{64}$/;

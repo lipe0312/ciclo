@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { lotesDoEspelho, sanitizarEspelho } from "@ciclo/core";
 import { call } from "./fakes.ts";
 import { contaPorConvite, dono, envConta, treino } from "./conta-helpers.ts";
-import { CANARIO, FID1, PII, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
+import { CANARIO, FID1, PII, PID, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
 
 const P = "/api/dev/espelho";
 const staging = () => envConta({ ENVIRONMENT: "staging", AUTH_PEPPER: "p".repeat(32) });
@@ -59,7 +59,9 @@ test("import: diário, água, sono, álcool, medidas, comida, metas, modelos e d
   assert.deepEqual({ ...db.prepare("SELECT water_ml, sleep_ok, alcohol_yes, mood, note, motivo_falta FROM checkout WHERE user_id = ? AND date = '2026-10-05'").get(uidD) },
     { water_ml: 2500, sleep_ok: 1, alcohol_yes: 1, mood: 4, note: null, motivo_falta: null });
   assert.deepEqual({ ...db.prepare("SELECT arm_cm, waist_cm, shoulder_cm FROM measurement WHERE user_id = ? AND date = '2026-10-05'").get(uidD) }, { arm_cm: 38.1, waist_cm: 81.2, shoulder_cm: 120.3 });
-  const f = db.prepare("SELECT raw_text, kcal, protein, items, raw_original, antes FROM food_log WHERE user_id = ? AND id = ?").get(uidD, FID1);
+  const f = db.prepare("SELECT raw_text, kcal, protein, items, raw_original, antes FROM food_log WHERE user_id = ? AND date = '2026-10-05' AND meal = 'almoco'").get(uidD);
+  const ids = JSON.stringify(db.prepare("SELECT id FROM food_log WHERE user_id = ? UNION ALL SELECT id FROM pain WHERE user_id = ?").all(uidD, uidD));
+  assert.ok(!ids.includes(FID1) && !ids.includes(PID), "IDs de produção não chegam ao staging");
   assert.deepEqual([f.kcal, f.protein, f.raw_original, f.antes], [346, 43.3, null, null]);
   assert.match(f.raw_text, /Alimento 1$/);
   assert.deepEqual(JSON.parse(f.items).map((i: any) => [i.g, i.kcal, i.prot, i.qtd]), [[100, 146, 13.3, null], [120, 200, 30, null]]);
@@ -82,8 +84,11 @@ test("import: diário, água, sono, álcool, medidas, comida, metas, modelos e d
   assert.equal((await call(env, "DELETE", P, { user: b.cookie })).status, 403);
 });
 
-test("lotes: espelho grande vai em lotes (mesma rota); o 1º substitui, os seguintes só inserem; lote repetido 409; lote inválido 400; B intacta", async () => {
-  const { env, d, uidD, uidB, antesB } = await cenario();
+test("lotes: o 1º substitui e devolve o token; os seguintes só valem com o token do anterior, na ordem, da mesma conta e sem limpeza no meio; B intacta", async () => {
+  const { env, d, b, uidD, uidB, antesB } = await cenario();
+  // B também pode receber espelho: o token da carga de D, mesmo assim, não vale na sessão de B
+  assert.equal((await call(env, "PUT", `/api/account/people/${uidB}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
+  let antesB2 = "";
   const e = exportCanario() as Record<string, any>;
   const f0 = e.food_log[0];
   e.food_log = Array.from({ length: 300 }, (_, i) => ({ ...f0, id: `${i.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`, date: "2026-10-05" }));
@@ -92,19 +97,59 @@ test("lotes: espelho grande vai em lotes (mesma rota); o 1º substitui, os segui
   if (!s.ok) return;
   const lotes = lotesDoEspelho(s.espelho, 60_000);
   assert.ok(lotes.length >= 3, `${lotes.length}`);
-  for (const [i, l] of lotes.entries()) {
-    const r = await call(env, "POST", `${P}?lote=${i + 1}&de=${lotes.length}`, { user: d.cookie, body: l });
-    assert.equal(r.status, 200, `lote ${i + 1}: ${r.text}`);
-    assert.equal(r.data.descartados.linhas, 0, `lote ${i + 1}`);
+  const url = (n: number, carga?: string | null) => `${P}?lote=${n}&de=${lotes.length}${carga ? `&carga=${carga}` : ""}`;
+  const enviar = (n: number, carga: string | null, cookie = d.cookie) => call(env, "POST", url(n, carga), { user: cookie, body: lotes[n - 1] });
+
+  // sem o 1º (sem token, ou com token inventado) nada entra
+  for (const carga of [null, `${"0".repeat(16)}.${"a".repeat(64)}`, CANARIO]) assert.equal((await enviar(2, carga)).status, 409, String(carga));
+  let carga: string | null = null;
+  antesB2 = dump(env, uidB);
+  for (let n = 1; n <= lotes.length; n++) {
+    const r = await enviar(n, carga);
+    assert.equal(r.status, 200, `lote ${n}: ${r.text}`);
+    assert.equal(r.data.descartados.linhas, 0, `lote ${n}`);
+    if (n < lotes.length) {
+      assert.match(r.data.carga, /^[0-9a-f]{16}\.[0-9a-f]{64}$/);
+      if (n === 1) {
+        // token desta conta não vale para outra conta; fora de ordem (pular o 2) também não
+        // mesma versão de conta em B: só o user_id no token separa as duas
+        const vD = env.DB.raw.prepare("SELECT versao FROM conta_versao WHERE user_id = ?").get(uidD).versao;
+        env.DB.raw.prepare("INSERT INTO conta_versao (user_id, versao) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET versao = excluded.versao").run(uidB, vD);
+        assert.equal((await enviar(2, r.data.carga, b.cookie)).status, 409, "token de outra conta");
+        assert.equal((await enviar(3, r.data.carga)).status, 409, "fora de ordem");
+      }
+    } else assert.equal(r.data.carga, undefined, "o último não devolve token: a carga acabou");
+    carga = r.data.carga ?? null;
   }
   const c = contar(env, uidD);
   for (const t of TABS) assert.equal(c[t], s.relatorio.linhas[t as keyof typeof s.relatorio.linhas], t);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM session WHERE user_id = ? AND gym_id IS NOT NULL").get(uidD).n, 2, "academias referidas seguem");
-  const ultimo = await call(env, "POST", `${P}?lote=${lotes.length}&de=${lotes.length}`, { user: d.cookie, body: lotes[lotes.length - 1] });
-  assert.equal(ultimo.status, 409, ultimo.text);
-  assert.equal(contar(env, uidD).food_log, 300, "o lote repetido não gravou nada");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM set_log s JOIN session x ON x.user_id = s.user_id AND x.id = s.session_id WHERE s.user_id = ?").get(uidD).n, 3, "séries apontam para as sessões gravadas");
+
+  // limpar no meio invalida o token: o lote 2 depois da limpeza não grava por cima
+  const r1 = await enviar(1, null);
+  assert.equal(r1.status, 200);
+  assert.equal((await call(env, "DELETE", P, { user: d.cookie })).status, 200);
+  const depois = await enviar(2, r1.data.carga);
+  assert.equal(depois.status, 409, depois.text);
+  assert.ok(Object.values(contar(env, uidD)).every((n) => n === 0), "nada gravado depois da limpeza");
+  // repetir um lote também não vale (o token já foi usado: a versão da conta mudou)
+  const a1 = await enviar(1, null), a2 = await enviar(2, a1.data.carga);
+  assert.equal(a2.status, 200);
+  assert.equal((await enviar(2, a1.data.carga)).status, 409, "lote repetido");
   for (const q of ["lote=0&de=1", "lote=3&de=2", "lote=x&de=2", "lote=1", "lote=100&de=100"]) assert.equal((await call(env, "POST", `${P}?${q}`, { user: d.cookie, body: lotes[0] })).status, 400, q);
-  assert.equal(dump(env, uidB), antesB, "a conta B não mudou com os lotes");
+  assert.equal(dump(env, uidB), antesB2, "a conta B não mudou com os lotes");
+  assert.ok(antesB.length > 0);
+});
+
+test("o mesmo espelho em duas contas do staging: IDs gravados derivam da conta, sem colisão em food_log e pain", async () => {
+  const { env, d, b, uidD, uidB } = await cenario();
+  assert.equal((await call(env, "PUT", `/api/account/people/${uidB}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
+  for (const c of [d.cookie, b.cookie]) { const r = await call(env, "POST", P, { user: c, body: exportCanario() }); assert.equal(r.status, 200, r.text); }
+  const ids = (uid: string) => env.DB.raw.prepare("SELECT id FROM food_log WHERE user_id = ? UNION ALL SELECT id FROM pain WHERE user_id = ?").all(uid, uid).map((x: any) => x.id);
+  const [a, bb] = [ids(uidD), ids(uidB)];
+  assert.equal(a.length, 6);
+  assert.equal(a.filter((x: string) => bb.includes(x)).length, 0);
 });
 
 test("formatos: espelho 1 (antigo) entra; formato desconhecido é recusado e nada muda", async () => {

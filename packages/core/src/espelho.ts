@@ -14,7 +14,8 @@
 // dor (região do catálogo, intensidade, datas).
 // Troca: nome/sobrenome → "Dono Espelho", e-mail → espelho@exemplo.invalid, academia → "Academia N" (id g1, g2…), nome de
 // comida digitado ou falado → "Alimento N" (o mesmo nome dá o mesmo N no mesmo espelho; item com ID do catálogo leva o nome do
-// catálogo), modelo de refeição → "Modelo N".
+// catálogo), modelo de refeição → "Modelo N", e todo ID de produção (sessão, cardio, comida, meta, modelo, dor) → prefixo +
+// número (s1, f12…); o servidor ainda deriva o ID gravado a partir da conta de destino, então duas contas não colidem.
 // Remove: todo texto livre (notas, motivos escritos, o texto original e o "antes" da comida, a quantidade escrita, o contexto e
 // o tipo da dor, o motivo da meta, caixa, conversas, memória, "por quê"), exames, mídia, coordenadas e endereço, o corpo e a
 // identidade do cadastro (sexo, idade, altura, peso do perfil, nascimento), profile_history, chaves, sessões, push e tokens.
@@ -79,8 +80,6 @@ const nul = (r: Regra): Regra => (v, c) => (v === null ? null : r(v, c));
 const DIA_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const dia: Regra = (v) => (typeof v === "string" && DIA_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
 const ms = int(0, 4_102_444_800_000); // até 2100
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const uuid: Regra = (v) => (typeof v === "string" && UUID_RE.test(v) ? v.toLowerCase() : undefined);
 const exId = de(EXERCISE_BY_ID), eqId = de(EQUIPMENT_BY_ID), musc = um(MUSCLE_IDS), dow = um(DOWS);
 /** Academia pelo id NOVO (g1, g2…); desconhecida (apagada, de outra conta, texto) vira null. */
 const gymRef: Regra = (v, c) => (typeof v === "string" ? c.gyms.get(v) ?? null : v === null ? null : undefined);
@@ -130,9 +129,30 @@ const obj = (campos: Record<string, Regra>, f: Forma = {}): Regra => (v, c) => {
 
 // ---------- #215 comida e diário ----------
 const b01 = um([0, 1]);
-/** IDs que o app gera: UUID (com prefixo opcional, ex. "recap-") ou SHA-256 em hex. Texto livre nunca é ID. */
-const ID_APP_RE = /^(?:[a-z]{1,10}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[0-9a-f]{64}$/;
-const idApp: Regra = (v) => (typeof v === "string" && ID_APP_RE.test(v.toLowerCase()) ? v.toLowerCase() : undefined);
+/** IDs que o app gera: UUID, "recap-" + UUID (o "Não lembro" do recap), SHA-256 em hex (bebida do diário) ou 32 hex (bebida
+ *  legada da migration 0197). Texto livre nunca é ID. Nenhum deles sai: o espelho troca por prefixo + número (renumerar). */
+const ID_APP_RE = /^(?:recap-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[0-9a-f]{64}$|^[0-9a-f]{32}$/;
+/** Prefixo do ID novo por tabela (s1, f12…), como g1, g2… nas academias. O servidor ainda o deriva por conta ao gravar. */
+export const ESPELHO_PREFIXO_ID = { session: "s", cardio_log: "c", food_log: "f", diet_target_history: "d", meal_template: "m", pain: "p" } as const;
+const ID_ESP_RE = (p: string) => new RegExp(`^${p}\\d{1,6}$`);
+/** ID aceito na entrada: do app (vai ser trocado) ou já do espelho com o prefixo da tabela (espelho refeito, lote seguinte). */
+const idDe = (p: string): Regra => (v) => (typeof v !== "string" ? undefined : ID_ESP_RE(p).test(v) ? v : ID_APP_RE.test(v.toLowerCase()) ? v.toLowerCase() : undefined);
+ // tabelas sem referência: o prefixo certo entra em renumerar
+/** Cardio que o diário sincroniza ("ck-<data>"): o app o reencontra por esse id, então fica como está (só a data). */
+const CK_RE = /^ck-\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** Troca todo ID do app por prefixo + número na ordem das linhas; o que já é do espelho (ou "ck-<data>") fica. `mapa` guarda
+ *  original → novo para as referências (séries e pulos apontam para a sessão). */
+function renumerar(rows: Linha[], p: string, mapa?: Map<string, string>): Linha[] {
+  const re = ID_ESP_RE(p), usados = new Set(rows.map((r) => String(r.id)).filter((id) => re.test(id)));
+  let n = 0;
+  return rows.map((r) => {
+    const id = String(r.id);
+    if (re.test(id) || CK_RE.test(id)) return r;
+    do n++; while (usados.has(`${p}${n}`));
+    mapa?.set(id, `${p}${n}`);
+    return { ...r, id: `${p}${n}` };
+  });
+}
 /** Item gravado da refeição (#87): o nome fica só até a troca por "Alimento N"; a quantidade escrita sai (fica a de gramas). */
 const itemComida = obj({ nome: (v) => (typeof v === "string" ? v.slice(0, 200) : undefined), g: nul(num(0, 5000)), kcal: num(0, 20_000), prot: num(0, 1000),
   fonte: um(["estimativa", "rotulo", "parser"]), key: nul(de(ALIMENTO_BY_KEY)) }, { fora: ["qtd"], req: ["kcal", "prot"], nulos: ["g", "key"],
@@ -223,11 +243,11 @@ const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
     { fora: ["name", "lat", "lng", "address"], req: ["id", "created_at"], nulos: ["deleted_at"] }), chave: (l) => String(l.id), max: MAX_PLACES },
   gym_weekday: { regra: obj({ gym_id: gymRef, weekday: dow }, { req: ["gym_id", "weekday"] }), chave: (l) => String(l.weekday) },
   day_plan: { regra: obj({ date: dia, gym_id: gymRef, plan: json(plano), source: um(["core", "claude", "manual"]), created_at: ms }, { fora: ["input"], req: ["date", "plan", "source", "created_at"], nulos: ["gym_id"] }), chave: (l) => String(l.date) },
-  session: { regra: obj({ id: uuid, date: dia, gym_id: gymRef, plan: json(plano), started_at: ms, finished_at: nul(ms), closed_by: nul(um(["usuario", "auto"])), summary: nul(json(resumo)) },
+  session: { regra: obj({ id: idDe("s"), date: dia, gym_id: gymRef, plan: json(plano), started_at: ms, finished_at: nul(ms), closed_by: nul(um(["usuario", "auto"])), summary: nul(json(resumo)) },
     { fora: ["feedback"], req: ["id", "date", "plan", "started_at"], nulos: ["gym_id", "finished_at", "closed_by", "summary"] }), chave: (l) => String(l.id) },
-  set_log: { regra: obj({ session_id: uuid, exercise_id: exId, muscle: musc, set_no: int(1, 50), kg: nul(num(0, 1000)), reps: nul(int(0, 1000)), segundos: nul(int(1, 3600)), rir: nul(int(0, 10)), created_at: ms },
+  set_log: { regra: obj({ session_id: idDe("s"), exercise_id: exId, muscle: musc, set_no: int(1, 50), kg: nul(num(0, 1000)), reps: nul(int(0, 1000)), segundos: nul(int(1, 3600)), rir: nul(int(0, 10)), created_at: ms },
     { req: ["session_id", "exercise_id", "muscle", "set_no", "created_at"], nulos: ["kg", "reps", "segundos", "rir"] }), chave: (l) => `${l.session_id}|${l.exercise_id}|${l.set_no}` },
-  exercise_skip: { regra: obj({ session_id: uuid, exercise_id: exId, reason: um(["ocupado", "dor", "sem_tempo", "nao_quis", "outro"]), created_at: ms }, { req: ["session_id", "exercise_id", "reason", "created_at"] }),
+  exercise_skip: { regra: obj({ session_id: idDe("s"), exercise_id: exId, reason: um(["ocupado", "dor", "sem_tempo", "nao_quis", "outro"]), created_at: ms }, { req: ["session_id", "exercise_id", "reason", "created_at"] }),
     chave: (l) => `${l.session_id}|${l.exercise_id}` },
   attendance: { regra: obj({ date: dia, status: um(["fui", "nao_fui", "folga"]), source: (v) => (ATTEND_SOURCES.includes(v as never) ? v : "app"), updated_at: ms },
     { fora: ["reason"], req: ["date", "status", "updated_at"], depois: (o) => ({ ...o, source: o.source ?? "app" }) }), chave: (l) => String(l.date) },
@@ -236,7 +256,7 @@ const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
   week_plan: { regra: obj({ week_start: dia, version: int(1, 10_000), plan_json: json(semanaGuardada), source: um(["auto", "regenerar", "ajuste", "falta", "extra", "desfazer"]), created_at: ms },
     { req: ["week_start", "version", "plan_json", "source", "created_at"] }), chave: (l) => `${l.week_start}|${l.version}` },
   day_override: { regra: obj({ date: dia, kind: um(["treino", "folga", "extra"]), opts: json(opcoes), updated_at: ms }, { req: ["date", "kind", "updated_at"], depois: (o) => ({ ...o, opts: o.opts ?? {} }) }), chave: (l) => String(l.date) },
-  cardio_log: { regra: obj({ id: uuid, date: dia, type: de(CARDIO_BY_ID), minutes: int(1, 300), intensity: um(["zona2", "moderado", "intervalado"]), distance_km: nul(num(0.1, 200)), created_at: ms },
+  cardio_log: { regra: obj({ id: (v, c) => (typeof v === "string" && CK_RE.test(v) ? v : idDe("c")(v, c)), date: dia, type: de(CARDIO_BY_ID), minutes: int(1, 300), intensity: um(["zona2", "moderado", "intervalado"]), distance_km: nul(num(0.1, 200)), created_at: ms },
     { req: ["id", "date", "type", "minutes", "intensity", "created_at"], nulos: ["distance_km"] }), chave: (l) => String(l.id) },
   // #215 diário da noite: só números e enums (0/1 como o banco guarda); nota e motivo da falta são texto livre
   checkout: { regra: obj({ date: dia, trained: nul(b01), cardio_json: nul(json(cardioDoDia)), water_ml: nul(int(0, 10_000)), alcohol_yes: nul(b01), smoke: nul(b01), smoke_qty: nul(int(1, 100)),
@@ -246,7 +266,7 @@ const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
   measurement: { regra: obj({ date: dia, arm_cm: nul(num(15, 70)), waist_cm: nul(num(40, 200)), shoulder_cm: nul(num(60, 200)), updated_at: ms },
     { req: ["date", "updated_at"], nulos: ["arm_cm", "waist_cm", "shoulder_cm"] }), chave: (l) => String(l.date) },
   // nome digitado fica aqui só até o fim (pseudonimizarComida): o espelho nunca sai com ele
-  food_log: { regra: obj({ id: idApp, date: dia, raw_text: (v) => (typeof v === "string" ? v.slice(0, 2000) : undefined), meal: nul(um(MEALS)), items: nul(json(lista(itemComida, 40))),
+  food_log: { regra: obj({ id: idDe("f"), date: dia, raw_text: (v) => (typeof v === "string" ? v.slice(0, 2000) : undefined), meal: nul(um(MEALS)), items: nul(json(lista(itemComida, 40))),
     kcal: nul(num(0, 20_000)), protein: nul(num(0, 1000)), kcal_est: nul(num(0, 20_000)), protein_est: nul(num(0, 1000)), manual: b01, source: um(["local", "claude"]),
     confidence: nul(um(["alta", "media", "baixa", "estimativa", "substituida"])), created_at: ms, lote: nul((v) => (typeof v === "string" && /^lt_[0-9a-f]{8,60}$/.test(v) ? v : undefined)),
     via: nul(um(["mcp"])), corrigido_at: nul(ms), bebida: b01, bebida_ml: nul(num(0.001, 10_000)), bebida_teor: nul(num(0.001, 100)), bebida_estimada: b01, bebida_diario: b01 },
@@ -255,13 +275,13 @@ const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
         manual: o.manual ?? 0, source: o.source ?? "local", confidence: o.confidence, created_at: o.created_at, lote: o.lote, via: o.via, corrigido_at: o.corrigido_at,
         bebida: o.bebida ?? 0, bebida_ml: o.bebida_ml, bebida_teor: o.bebida_ml == null ? null : o.bebida_teor, bebida_estimada: o.bebida_estimada ?? 0, bebida_diario: o.bebida_diario ?? 0 }) }),
     chave: (l) => String(l.id) },
-  diet_target_history: { regra: obj({ id: idApp, date: dia, kcal_before: int(800, 8000), kcal_after: int(800, 8000), adjust: int(-150, 150), tdee: nul(int(800, 8000)), trend_kg_week: nul(num(-5, 5)),
+  diet_target_history: { regra: obj({ id: idDe("d"), date: dia, kcal_before: int(800, 8000), kcal_after: int(800, 8000), adjust: int(-150, 150), tdee: nul(int(800, 8000)), trend_kg_week: nul(num(-5, 5)),
     code: um(["ok", "dentro", "cintura"]), created_at: ms }, { fora: ["reason"], req: ["id", "date", "kcal_before", "kcal_after", "adjust", "code", "created_at"], nulos: ["tdee", "trend_kg_week"] }),
     chave: (l) => String(l.id) },
   // nome e texto do modelo são da pessoa: viram "Modelo N" no fim (a ordem do export)
-  meal_template: { regra: obj({ id: idApp, name: (v) => (typeof v === "string" && PSEUDO_MODELO.test(v) ? v : undefined), meal: nul(um(MEALS)), kcal: nul(num(0, 20_000)), protein: nul(num(0, 1000)), created_at: ms },
+  meal_template: { regra: obj({ id: idDe("m"), name: (v) => (typeof v === "string" && PSEUDO_MODELO.test(v) ? v : undefined), meal: nul(um(MEALS)), kcal: nul(num(0, 20_000)), protein: nul(num(0, 1000)), created_at: ms },
     { fora: ["text"], req: ["id", "created_at"], nulos: ["meal", "kcal", "protein"] }), chave: (l) => String(l.id) },
-  pain: { regra: obj({ id: idApp, region: de(REGION_BY_ID), intensity: int(1, 3), created_at: ms, resolved_at: nul(ms) },
+  pain: { regra: obj({ id: idDe("p"), region: de(REGION_BY_ID), intensity: int(1, 3), created_at: ms, resolved_at: nul(ms) },
     { fora: ["kind", "context"], req: ["id", "region", "intensity", "created_at"], nulos: ["resolved_at"] }), chave: (l) => String(l.id) },
 };
 
@@ -299,8 +319,8 @@ function linhas(v: unknown, t: Tab, c: Ctx): Linha[] {
 }
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
-/** Versão do app: semver, hash do commit (APP_VERSION do deploy) ou "dev". Qualquer outro texto vira "desconhecida". */
-const VERSAO_RE = /^(?:\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9a-z.]{1,20})?|[0-9a-f]{7,40}|dev)$/;
+/** Versão do app: só números (x.y.z), hash do commit (APP_VERSION do deploy) ou "dev". Qualquer outro texto (até sufixo) vira "desconhecida". */
+const VERSAO_RE = /^(?:\d{1,4}\.\d{1,4}\.\d{1,4}|[0-9a-f]{7,40}|dev)$/;
 const versaoOk = (v: unknown): v is string => typeof v === "string" && VERSAO_RE.test(v);
 
 /**
@@ -339,24 +359,26 @@ export function sanitizarEspelho(entrada: unknown, opcoes: OpcoesEspelho = {}): 
     if (p) profile = p; else c.linhas++;
   } else if (entrada.profile != null) c.campos++;
 
-  const session = linhas(entrada.session, T.session, c);
+  const sMapa = new Map<string, string>();
+  const session = renumerar(linhas(entrada.session, T.session, c), ESPELHO_PREFIXO_ID.session, sMapa);
   const sids = new Set([...session.map((s) => s.id as string), ...(cont?.sessoes ?? [])]);
-  const daSessao = (l: Linha[]) => l.filter((x) => (sids.has(x.session_id as string) ? true : (c.linhas++, false)));
+  const daSessao = (l: Linha[]) => l.map((x) => ({ ...x, session_id: sMapa.get(x.session_id as string) ?? x.session_id }))
+    .filter((x) => (sids.has(x.session_id as string) ? true : (c.linhas++, false)));
   const tabs: Tabelas = {
     gym, gym_weekday: linhas(entrada.gym_weekday, T.gym_weekday, c).filter((l) => (l.gym_id ? true : (c.linhas++, false))),
     day_plan: linhas(entrada.day_plan, T.day_plan, c), session,
     set_log: daSessao(linhas(entrada.set_log, T.set_log, c)), exercise_skip: daSessao(linhas(entrada.exercise_skip, T.exercise_skip, c)),
     attendance: linhas(entrada.attendance, T.attendance, c), checkin: linhas(entrada.checkin, T.checkin, c),
     week_plan: linhas(entrada.week_plan, T.week_plan, c), day_override: linhas(entrada.day_override, T.day_override, c),
-    cardio_log: linhas(entrada.cardio_log, T.cardio_log, c),
+    cardio_log: renumerar(linhas(entrada.cardio_log, T.cardio_log, c), ESPELHO_PREFIXO_ID.cardio_log),
     checkout: linhas(entrada.checkout, T.checkout, c), measurement: linhas(entrada.measurement, T.measurement, c),
-    food_log: pseudonimizarComida(linhas(entrada.food_log, T.food_log, c), c),
-    diet_target_history: linhas(entrada.diet_target_history, T.diet_target_history, c),
-    meal_template: linhas(entrada.meal_template, T.meal_template, c).map((m, i) => {
+    food_log: renumerar(pseudonimizarComida(linhas(entrada.food_log, T.food_log, c), c), ESPELHO_PREFIXO_ID.food_log),
+    diet_target_history: renumerar(linhas(entrada.diet_target_history, T.diet_target_history, c), ESPELHO_PREFIXO_ID.diet_target_history),
+    meal_template: renumerar(linhas(entrada.meal_template, T.meal_template, c), ESPELHO_PREFIXO_ID.meal_template).map((m, i) => {
       const nome = (m.name as string | undefined) ?? `Modelo ${i + 1}`;
       return { id: m.id, name: nome, text: nome, meal: m.meal, kcal: m.kcal, protein: m.protein, created_at: m.created_at };
     }),
-    pain: linhas(entrada.pain, T.pain, c),
+    pain: renumerar(linhas(entrada.pain, T.pain, c), ESPELHO_PREFIXO_ID.pain),
   };
   const contagem = Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, t === "profile" ? (profile ? 1 : 0) : tabs[t].length])) as Record<TabelaEspelho, number>;
   const espelho: Espelho = { formato: ESPELHO_FORMATO, gerado_em, versao_app, contagens: { ...contagem }, user: { ...ESPELHO_IDENTIDADE }, profile, ...tabs };

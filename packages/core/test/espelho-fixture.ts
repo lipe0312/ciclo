@@ -100,6 +100,7 @@ export function exportCanario(): Record<string, unknown> {
     pain: [
       { id: PID, region: "ombro_e", intensity: 2, kind: C(" fisgada"), context: FRASE_PII, created_at: T0, resolved_at: null, coluna_nova: C() },
       { id: "b2222222-2222-4333-8444-555555555555", region: C(), intensity: 2, kind: null, context: null, created_at: T0, resolved_at: null }, // região fora do catálogo: sai
+      { id: "fulano-b3333333-2222-4333-8444-555555555555", region: "lombar", intensity: 1, kind: null, context: null, created_at: T0, resolved_at: null }, // #215 prefixo livre no ID: sai
     ],
     inbox: tudo("id", "text", "response", "change", "cerebro"),
     plan_edit: tudo("id", "edit", "issues", "review_note"),

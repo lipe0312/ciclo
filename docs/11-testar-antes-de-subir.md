@@ -85,7 +85,7 @@ Para testar o staging com cara de uso real (meses de treino, diário, comida, se
 - **Comida:** data, refeição, kcal, proteína, gramas de cada item, ID do alimento do catálogo, e ml e teor de cada bebida. O nome digitado ou falado vira **"Alimento N"** (o mesmo nome dá o mesmo N no arquivo inteiro); item reconhecido pelo catálogo leva o nome do catálogo. O "Não lembro (estimativa)" do app continua como está.
 - **Metas de kcal** (antes, depois, ajuste, gasto estimado, tendência), **modelos de refeição** só com números (o nome vira **"Modelo N"**) e **dor** (região do mapa, intensidade 1 a 3, data de início e de melhora).
 - **Perfil:** só preferências de treino (nível, prioridades, dias, minutos, aparelhos, academias por dia, objetivo e as metas em cm e kg do objetivo, cargas lembradas).
-- **Identidade trocada:** nome → "Dono Espelho", e-mail → `espelho@exemplo.invalid`, academias → "Academia 1, 2…" (sem endereço nem coordenada).
+- **Identidade trocada:** nome → "Dono Espelho", e-mail → `espelho@exemplo.invalid`, academias → "Academia 1, 2…" (sem endereço nem coordenada). Os IDs da produção (sessão, cardio, comida, meta, modelo, dor) viram prefixo + número (`s1`, `f12`…) no arquivo, e o staging grava um ID derivado da conta de destino. O cardio do diário (`ck-<data>`) fica como está.
 - **Cabeçalho:** formato, data em que foi gerado, versão do app e as contagens por tabela. Só isso.
 
 **O que o espelho nunca leva:** nome, sobrenome, e-mail, nascimento, idade, sexo, altura e peso do cadastro; todo texto livre (notas do diário, motivo da falta, texto e transcrição da comida, quantidade escrita, o "antes" de uma correção, contexto e tipo da dor, motivo da meta, texto dos modelos, caixa, conversas e mensagens do Chat, memória da IA, "por quê" do plano); exames; fotos e vídeos; latitude, longitude e endereço; `profile_history`; chaves de API, tokens do MCP, passkeys, sessões, códigos de recuperação, convites e o log de administração.
@@ -101,7 +101,7 @@ Para testar o staging com cara de uso real (meses de treino, diário, comida, se
 
 Regras:
 - **Nunca** use o export de outra pessoa, nem com permissão dela: o espelho é só o titular copiando os próprios dados.
-- A rota `/api/dev/espelho` só existe com `ENVIRONMENT=staging`. Na produção e no local ela responde 404, como se não existisse (há teste). Ela exige a sessão de **dono** com Face ID recente, aceita corpo de até 2 MB por lote (espelho maior vai em lotes, o teto não sobe) e só escreve na conta da sessão.
+- A rota `/api/dev/espelho` só existe com `ENVIRONMENT=staging`. Na produção e no local ela responde 404, como se não existisse (há teste). Ela exige a sessão de uma **conta de treino** (`role` user; a conta de administração nunca recebe espelho) com o espelho autorizado pela conta de administração (`espelho_autorizado`, #234) e Face ID recente, aceita corpo de até 2 MB por lote (espelho maior vai em lotes, o teto não sobe) e só escreve na conta da sessão. Cada lote depois do 1º só vale com o token que o lote anterior devolveu (ligado à conta, à ordem e à versão da conta): lote fora de ordem, de outra conta ou depois de uma limpeza é recusado.
 - Mídia (fotos e vídeos) não vai para o staging.
 
 ## Rollback
