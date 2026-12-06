@@ -49,3 +49,17 @@ test("perfil da conta de administração: só nome e sobrenome (o controlador em
   for (const k of ["sexo", "nascimento", "alturaCm", "pesoKg"]) assert.match(perfilDoPapel("owner", { nome: "A", [k]: null }) ?? "", /nome e sobrenome/, k);
   assert.equal(perfilDoPapel("user", { pesoKg: 70, sexo: "feminino" }), null);
 });
+
+test("Face ID das ações de administração: só a passkey recente vale (código de recuperação e Google, não)", async () => {
+  const { faceIdAdminOk } = await import("../src/index.ts");
+  const now = Date.UTC(2026, 11, 6, 12);
+  assert.equal(faceIdAdminOk("passkey", now - 60_000, now), true);
+  assert.equal(faceIdAdminOk("passkey", now - 6 * 60_000, now), false, "passou dos 5 min");
+  for (const via of ["recuperacao", "google", null, undefined, "PASSKEY"]) assert.equal(faceIdAdminOk(via as never, now - 1000, now), false, String(via));
+});
+
+test("convite da conta de administração vale 1 hora (o comum, 7 dias)", async () => {
+  const { INVITE_ADMIN_MS, INVITE_MS } = await import("../src/index.ts");
+  assert.equal(INVITE_ADMIN_MS, 60 * 60_000);
+  assert.ok(INVITE_ADMIN_MS < INVITE_MS);
+});

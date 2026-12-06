@@ -22,3 +22,10 @@ CREATE TABLE admin_log (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX admin_log_user ON admin_log(user_id, created_at);
+
+-- Só um convite de administração pendente por vez (gerar outro apaga o anterior no mesmo batch; corrida não deixa dois links).
+CREATE UNIQUE INDEX invites_um_admin_pendente ON invites(papel) WHERE papel = 'owner' AND used_at IS NULL;
+
+-- Como a sessão confirmou a pessoa por último: 'passkey' (login, cadastro ou Face ID de novo), 'recuperacao' ou 'google'.
+-- Ação de administração aceita só 'passkey' recente (core/papeis.ts faceIdAdminOk). NULL = sessão de antes da #234.
+ALTER TABLE sessions ADD COLUMN reauth_via TEXT CHECK (reauth_via IS NULL OR reauth_via IN ('passkey', 'recuperacao', 'google'));

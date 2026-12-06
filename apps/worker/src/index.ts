@@ -3,7 +3,7 @@ import type { Env } from "./env.ts";
 import { DEV_USER_RE, authenticateApi, authenticateMcp, isLocalDev } from "./auth.ts";
 import { handleApi, uploadMedia } from "./api.ts";
 import { HttpError, json } from "./http.ts";
-import { espelhoAutorizado, handleAuth, purgeAuth } from "./auth-conta.ts";
+import { handleAuth, purgeAuth } from "./auth-conta.ts";
 import { handleMcp } from "./mcp.ts";
 import { purgePrevias } from "./mcp-previa.ts";
 import { closeStaleSessions, hitRateLimit, purgeTrash } from "./db.ts";
@@ -97,13 +97,8 @@ export default {
       // #62: versão nova dos termos/privacidade → aceite antes de usar (dá para ler a conta, exportar, apagar e aceitar)
       if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`)) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
       // #169 espelho da conta do dono: a rota só é registrada no staging (fora dele cai no 404 do roteador, como inexistente)
-      // #234 o espelho vai para a conta de treino com espelho_autorizado (ligado pela conta de administração), nunca para a de administração.
-      // handleEspelho (dev-espelho.ts) ainda confere role === "owner": o papel real já foi conferido aqui, então ele recebe a marca como "owner".
-      if (url.pathname === ESPELHO_PATH && espelhoLigado(env)) {
-        if (a.user.role === "owner") return contaAdmin();
-        if (!(await espelhoAutorizado(env, a.user.id))) return json({ error: "o espelho desta conta não foi autorizado pela conta de administração", code: "espelho_nao_autorizado" }, 403);
-        return handleEspelho(req, env, { ...a.user, role: "owner" });
-      }
+      // #234 handleEspelho só aceita conta de treino com espelho_autorizado (ligado pela conta de administração)
+      if (url.pathname === ESPELHO_PATH && espelhoLigado(env)) return handleEspelho(req, env, a.user);
       const res = await handleApi(req, env, a.user, ctx);
       // sessão renovada no uso (30 dias a partir de agora, até o teto de 180); a rota pode ter limpado o cookie (sair) e isso vence
       if (a.setCookie && !res.headers.has("Set-Cookie")) res.headers.append("Set-Cookie", a.setCookie);

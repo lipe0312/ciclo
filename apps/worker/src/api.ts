@@ -21,7 +21,7 @@ import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, perfilConta, registerConta } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, perfilConta, registerConta } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
@@ -90,8 +90,10 @@ on("PATCH", "/api/account", async (req, env, _p, u) => {
   return json({ ok: true, account: { ...(await account(env, u)), onboardingDoneAt: at }, onboarding: st });
 });
 
-on("GET", "/api/account/export", async (_req, env, _p, u) =>
-  json(await exportAccount(env, u.id), 200, { "Content-Disposition": `attachment; filename="ciclo-export-${new Date().toISOString().slice(0, 10)}.json"` }));
+on("GET", "/api/account/export", async (_req, env, _p, u) => {
+  if (u.role === "owner") exigirFaceIdAdmin(u); // #234 o export da administração traz convites e log: Face ID (passkey) recente
+  return json(await exportAccount(env, u.id), 200, { "Content-Disposition": `attachment; filename="ciclo-export-${new Date().toISOString().slice(0, 10)}.json"` });
+});
 
 on("DELETE", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 1024);

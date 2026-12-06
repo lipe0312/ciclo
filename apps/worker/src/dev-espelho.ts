@@ -2,14 +2,16 @@
 //   POST   /api/dev/espelho → substitui os dados de treino da conta LOGADA pelo espelho (apaga e insere num batch)
 //   DELETE /api/dev/espelho → apaga esses dados da conta logada (fazer no fim de cada rodada)
 // A rota só existe com ENVIRONMENT === "staging" (index.ts nem chama isto fora dele: 404 de rota inexistente).
-// Exige sessão de dono + Face ID recente. O servidor não confia no script: roda de novo a allowlist do core
+// Exige sessão de conta de treino com espelho_autorizado (#234: marca ligada pela conta de administração; a de administração
+// nunca recebe espelho) + Face ID recente. A marca aqui é a da conta de DESTINO no staging; a da conta de ORIGEM (produção)
+// é conferida no export que gera o arquivo (#216): o arquivo sanitizado não carrega identidade da origem para conferir aqui. O servidor não confia no script: roda de novo a allowlist do core
 // (sanitizarEspelho) e valida campo a campo com os helpers de http.ts. Todo SQL com bind e o user_id da SESSÃO.
 // Resposta e log: só contagens, nunca conteúdo.
 import { ESPELHO_TABELAS, sanitizarEspelho } from "@ciclo/core";
 import type { Espelho, TabelaEspelho } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, int, json, num, oneOf, readJson, str } from "./http.ts";
-import { exigirFaceId } from "./auth-conta.ts";
+import { espelhoAutorizado, exigirFaceId } from "./auth-conta.ts";
 import { hitRateLimit } from "./db.ts";
 import { subirVersao } from "./versao.ts";
 
@@ -77,7 +79,8 @@ function inserir(env: Env, uid: string, e: Espelho, now: number) {
 export async function handleEspelho(req: Request, env: Env, u: AuthUser): Promise<Response> {
   try {
     if (req.method !== "POST" && req.method !== "DELETE") return json({ error: "rota não encontrada" }, 404);
-    if (u.role !== "owner") throw new HttpError(403, "só o dono do app");
+    if (u.role !== "user") throw new HttpError(403, "a conta de administração não recebe dados de treino", "conta_admin"); // #234
+    if (!(await espelhoAutorizado(env, u.id))) throw new HttpError(403, "o espelho desta conta não foi autorizado pela conta de administração", "espelho_nao_autorizado");
     if (u.via !== "sessao") throw new HttpError(403, "confirme com o Face ID para continuar", "reauth"); // nem dev local nem token do MCP
     exigirFaceId(u);
     const wait = await hitRateLimit(env, u.id, "write");

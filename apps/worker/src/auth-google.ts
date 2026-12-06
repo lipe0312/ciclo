@@ -64,6 +64,7 @@ async function quemVincula(req: Request, env: Env, now: number) {
   const cur = await sessaoDoCookie(req, env, now);
   if (!cur) throw new HttpError(401, "entre primeiro para conectar o Google", "entrar");
   const r = cur.row;
+  if (r.role !== "user") throw new HttpError(403, "a conta de administração entra só com passkey: o Google não se conecta a ela", "conta_admin"); // #234
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
   exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at }, now);
   const g = await env.DB.prepare("SELECT 1 FROM user_google WHERE user_id = ?1").bind(r.id).first();
@@ -177,12 +178,13 @@ type Falha = (tela: string, c: CodigoGoogle) => Promise<Response>;
 
 /** entrar: procura SÓ pelo sub. sub desconhecido → recusa; e-mail igual ao de uma conta sem Google → recusa (nunca vincula sozinho). */
 async function entrar(req: Request, env: Env, id: IdentidadeGoogle, now: number, falha: Falha): Promise<Response> {
-  const g = await env.DB.prepare("SELECT g.user_id FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.sub = ?1 AND u.deleted_at IS NULL")
+  // #234 só conta de treino (role=user): a de administração entra só com passkey
+  const g = await env.DB.prepare("SELECT g.user_id FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.sub = ?1 AND u.deleted_at IS NULL AND u.role = 'user'")
     .bind(id.sub).first<{ user_id: string }>();
   if (!g) return falha("#entrar", "desconhecido"); // #172 a mesma resposta tenha ou não conta com este e-mail (não revela quem é cliente)
   const uid = g.user_id;
   const s = await sessionStmt(env, uid, req, "google", now, {
-    cond: "EXISTS (SELECT 1 FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.user_id = ?1 AND g.sub = ?2 AND u.deleted_at IS NULL)", condArgs: [uid, id.sub],
+    cond: "EXISTS (SELECT 1 FROM user_google g JOIN user u ON u.id = g.user_id WHERE g.user_id = ?1 AND g.sub = ?2 AND u.deleted_at IS NULL AND u.role = 'user')", condArgs: [uid, id.sub],
     reauth: googleReautenticou(id.authTime, now), avisoOk: await avisoDeAparelho(env, uid, req, now), // só com auth_time recente (max_age)
   });
   await env.DB.batch([
@@ -231,7 +233,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
 async function vincular(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogle, now: number): Promise<Response> {
   const tela = "#conta/seguranca";
   const cur = await sessaoDoCookie(req, env, now);
-  if (!cur || !d.uid || cur.row.id !== d.uid || cur.row.sid !== d.sid || cur.row.trava) return voltar(comCodigo(tela, "sessao"), [LIMPA_COOKIE]);
+  if (!cur || !d.uid || cur.row.id !== d.uid || cur.row.sid !== d.sid || cur.row.trava || cur.row.role !== "user") return voltar(comCodigo(tela, "sessao"), [LIMPA_COOKIE]); // #234 nunca na administração
   // o pedido teve Face ID de até 5 min; o Google tem até 10 min para voltar
   if (!faceIdRecente(cur.row.reauth_at, now, GOOGLE_STATE_MS + 5 * 60_000)) return voltar(comCodigo(tela, "reauth"), [LIMPA_COOKIE]);
   const dono = await env.DB.prepare("SELECT user_id FROM user_google WHERE sub = ?1").bind(id.sub).first<{ user_id: string }>();

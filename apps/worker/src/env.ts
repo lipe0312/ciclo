@@ -41,6 +41,8 @@ export interface AuthUser {
   sessionId?: string;
   /** #62: último Face ID nesta sessão (ações sensíveis exigem ≤ 5 min). */
   reauthAt?: number | null;
+  /** #234: por onde foi a última confirmação nesta sessão ("passkey", "recuperacao" ou "google"); a administração só aceita "passkey". */
+  reauthVia?: "passkey" | "recuperacao" | "google" | null;
   /** #62: falta aceitar a versão vigente dos termos ou da privacidade (app e MCP bloqueiam até aceitar). */
   aceitePendente?: boolean;
   /** #81: escopos do token do MCP ("ler" ou "ler escrever"). Ausente = sessão do app ou bootstrap local (tudo). */

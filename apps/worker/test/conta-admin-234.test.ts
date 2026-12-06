@@ -9,7 +9,9 @@ import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
 import { routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { call, mcp } from "./fakes.ts";
-import { DONO_EMAIL, cadastro, contaPorConvite, convite, dono, envConta, registrar } from "./conta-helpers.ts";
+import { DONO_EMAIL, ORIGEM, cadastro, contaPorConvite, convite, cookieDe, dono, envConta, ip, registrar } from "./conta-helpers.ts";
+import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
+import { INVITE_ADMIN_MS } from "@ciclo/core";
 
 const O = "http://localhost:8791";
 const sample = (p: string, uid = "x1") => p.replace(/:(\w+)/g, (_m, k) => (k === "date" ? "2026-11-05" : k === "setNo" ? "1" : k === "id" ? uid : "x1"));
@@ -189,3 +191,114 @@ test("cada ação de administração pede Face ID recente (ver pessoas e revogar
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE id = ?").get(inv.data.id).n, 1, "o convite continua");
 });
 
+
+// ---- revisão da #234 ----
+/** Face ID de novo na mesma sessão (passkey): devolve o cookie girado. */
+async function reauth(env: any, cookie: string, auth: any) {
+  const opt = await call(env, "POST", "/auth/reauth/options", { user: cookie, body: {}, headers: ip() });
+  assert.equal(opt.status, 200, opt.text);
+  const credential = await assinar(auth, { ...ORIGEM, challenge: opt.data.options.challenge });
+  const r = await call(env, "POST", "/auth/reauth", { user: cookie, body: { challengeId: opt.data.challengeId, credential }, headers: ip() });
+  assert.equal(r.status, 200, r.text);
+  return cookieDe(r);
+}
+
+test("revisão: sessão aberta por código de recuperação não vale como Face ID da administração; a passkey vale", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const r = await call(env, "POST", "/auth/recover", { body: { codigo: d.codigos![0] }, headers: ip() });
+  assert.equal(r.status, 200, r.text);
+  const rec = cookieDe(r);
+  for (const [m, p, b] of [["GET", "/api/account/people"], ["POST", "/api/account/invites", { email: "x@exemplo.com", nome: "X" }], ["GET", "/api/account/export"]] as const) {
+    const x = await call(env, m, p, { user: rec, body: b });
+    assert.equal(x.status, 403, `${m} ${p}: ${x.text}`); assert.equal(x.data.code, "reauth");
+  }
+  const novo = await reauth(env, rec, d.auth);
+  assert.equal((await call(env, "GET", "/api/account/people", { user: novo })).status, 200, "depois da passkey, administra");
+});
+
+test("revisão: export da administração pede Face ID recente; o da conta de treino não traz convite nenhum (nem reset)", async (t) => {
+  const env = envConta();
+  const d = await dono(env);
+  const cris = await contaPorConvite(env, d.cookie, "Cris Fictícia");
+  const crisId = (await call(env, "GET", "/api/account", { user: cris.cookie })).data.account.id;
+  const donoId = (await call(env, "GET", "/api/account", { user: d.cookie })).data.account.id;
+  // um reset de acesso pendente é um convite cujo alvo (user_id) é a conta de treino: não sai no export dela
+  env.DB.raw.prepare("INSERT INTO invites (code_hash, id, created_by, user_id, created_at, expires_at) VALUES (?, 'resetcris', ?, ?, 1, 9999999999999)").run("c".repeat(64), donoId, crisId);
+  const exp = await call(env, "GET", "/api/account/export", { user: cris.cookie });
+  assert.equal(exp.status, 200);
+  assert.deepEqual(exp.data.invites, []);
+  assert.ok(!exp.text.includes("resetcris"));
+  assert.equal((await call(env, "GET", "/api/account/export", { user: d.cookie })).status, 200, "administração com Face ID recente exporta");
+  const agora = Date.now();
+  t.mock.method(Date, "now", () => agora + 6 * 60_000);
+  const velho = await call(env, "GET", "/api/account/export", { user: d.cookie });
+  assert.equal(velho.status, 403); assert.equal(velho.data.code, "reauth");
+  assert.equal((await call(env, "GET", "/api/account/export", { user: cris.cookie })).status, 200, "a conta de treino exporta sem Face ID");
+});
+
+test("revisão: cadastro da administração guarda só nome e sobrenome; o convite vale 1 hora", async (t) => {
+  const env = envConta();
+  const { d, uid } = await instalacaoAntiga(env);
+  const inv = await conviteAdmin(env, d.cookie);
+  assert.equal(inv.status, 201);
+  assert.ok(Math.abs(inv.data.expiresAt - Date.now() - INVITE_ADMIN_MS) < 5_000, "1 hora");
+  const admin = await registrar(env, cadastro(inv.data, "Admin Fictício", { sexo: "feminino", nascimento: "1990-01-02" }));
+  assert.equal(admin.status, 201, JSON.stringify(admin.data));
+  const row = env.DB.raw.prepare("SELECT name, sobrenome, sexo, nascimento FROM user WHERE role = 'owner'").get();
+  assert.deepEqual({ ...row }, { name: "Admin Fictício", sobrenome: "Fictícia", sexo: null, nascimento: null });
+  assert.equal(role(env, uid), "user");
+  // convite de administração vencido (1 h) não vale
+  const env2 = envConta();
+  const x = await instalacaoAntiga(env2);
+  const inv2 = await conviteAdmin(env2, x.d.cookie);
+  const agora = Date.now();
+  t.mock.method(Date, "now", () => agora + INVITE_ADMIN_MS + 1_000);
+  assert.notEqual((await registrar(env2, cadastro(inv2.data, "Tarde"))).status, 201);
+  assert.equal(env2.DB.raw.prepare("SELECT COUNT(*) AS n FROM user WHERE role = 'owner'").get().n, 1);
+  assert.equal(role(env2, x.uid), "owner", "nada trocou");
+});
+
+test("revisão: só um convite de administração pendente (índice único); gerar de novo invalida o anterior", async () => {
+  const env = envConta();
+  const { d } = await instalacaoAntiga(env);
+  const a = await conviteAdmin(env, d.cookie, "adm1@exemplo.com");
+  const b = await conviteAdmin(env, d.cookie, "adm2@exemplo.com");
+  assert.equal(a.status, 201); assert.equal(b.status, 201);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE papel = 'owner' AND used_at IS NULL").get().n, 1);
+  assert.notEqual((await registrar(env, cadastro(a.data, "Admin A"))).status, 201, "o primeiro link morreu");
+  assert.throws(() => env.DB.raw.prepare("INSERT INTO invites (code_hash, id, created_by, email, created_at, expires_at, papel) SELECT ?, 'dup', id, 'z@exemplo.com', 1, 9999999999999, 'owner' FROM user WHERE role = 'owner'").run("d".repeat(64)), /UNIQUE/);
+});
+
+test("revisão: o novo owner só nasce se a conta antiga foi rebaixada na mesma troca", async () => {
+  const env = envConta();
+  const { d, uid } = await instalacaoAntiga(env);
+  const inv = await conviteAdmin(env, d.cookie);
+  // simula a conta antiga já não ser owner quando a cerimônia termina (ex.: rollback no meio): nada nasce como owner
+  const opt = await call(env, "POST", "/auth/register/options", { body: cadastro(inv.data, "Admin Fictício"), headers: ip() });
+  assert.equal(opt.status, 200, opt.text);
+  env.DB.raw.prepare("UPDATE user SET role = 'user' WHERE id = ?").run(uid);
+  const { criar, novoAutenticador } = await import("../../../packages/core/test/fake-autenticador.ts");
+  const auth = await novoAutenticador("ES256");
+  const credential = await criar(auth, { ...ORIGEM, challenge: opt.data.options.challenge });
+  const r = await call(env, "POST", "/auth/register", { body: { challengeId: opt.data.challengeId, credential }, headers: ip() });
+  assert.notEqual(r.status, 201, r.text);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user WHERE role = 'owner'").get().n, 0);
+});
+
+test("revisão: ação de administração e o log vão juntos; se a conta deixou de ser owner no meio, nem a ação nem o log", async () => {
+  const env = envConta();
+  const { d, uid } = await instalacaoAntiga(env);
+  const logs = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM admin_log").get().n;
+  const antes = logs(), convites = env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites").get().n;
+  // a sessão ainda diz owner (lida antes), mas o banco já rebaixou: a escrita condicionada não acontece
+  const { registerConta } = await import("../src/auth-conta.ts");
+  const rotas: Record<string, any> = {};
+  registerConta((m: string, p: string, h: any) => { rotas[`${m} ${p}`] = h; });
+  env.DB.raw.prepare("UPDATE user SET role = 'user' WHERE id = ?").run(uid);
+  const u = { id: uid, email: DONO_EMAIL, name: "Dono", role: "owner", createdAt: 1, onboardingDoneAt: null, via: "dev" };
+  const req = new Request("http://localhost:8791/api/account/invites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "corrida@exemplo.com", nome: "Corrida" }) });
+  await rotas["POST /api/account/invites"](req, env, {}, u).catch(() => null);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites").get().n, convites, "nenhum convite");
+  assert.equal(logs(), antes, "nenhum log");
+});

@@ -3,7 +3,18 @@
 // dono é uma conta comum (`user`). Se a conta de treino (ou um token dela) vazar, não leva o poder de administrar nem os
 // e-mails dos convidados. Regras puras aqui; o Worker só confere (api.ts, index.ts, oauth.ts).
 
+import { faceIdRecente } from "./cadastro.ts";
+
 export type Papel = "owner" | "user";
+
+/** Convite da conta de administração: 1 hora (o comum vale 7 dias). Link vazado vence rápido. */
+export const INVITE_ADMIN_MS = 60 * 60_000;
+
+/** Como a sessão confirmou que é a pessoa por último (sessions.reauth_via). */
+export type ReauthVia = "passkey" | "recuperacao" | "google";
+/** Ação de administração: só a passkey (Face ID) dos últimos 5 min. Código de recuperação e login Google não contam. */
+export const faceIdAdminOk = (via: ReauthVia | null | undefined, reauthAt: number | null | undefined, now: number) =>
+  via === "passkey" && faceIdRecente(reauthAt, now);
 
 /** Rotas da própria conta que a conta de administração usa (assinatura "MÉTODO /caminho" do roteador do Worker):
  *  ver a conta, versão, nome (perfilDoPapel), segurança (aparelhos, passkeys, códigos, Google), aceite, exportar e apagar. */
