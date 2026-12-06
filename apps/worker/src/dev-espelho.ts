@@ -87,21 +87,36 @@ const COLS: Record<Exclude<TabelaEspelho, "profile">, { cols: string[]; linha: (
 /** Ordem de apagar: filhas antes das mães (o perfil por último, junto). Nomes de tabela são constantes do código. */
 const APAGAR = [...ESPELHO_TABELAS].reverse();
 
-function apagar(env: Env, uid: string) {
+export function apagar(env: Env, uid: string) {
   return APAGAR.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1`).bind(uid));
 }
 
-/** Um INSERT por tabela: as linhas (já validadas) vão como JSON num único bind e saem por json_each. O user_id é o da sessão. */
-function inserir(env: Env, uid: string, e: Espelho, now: number) {
+/** #216 Cada bind leva no máximo isto de JSON (o D1 limita o tamanho de um valor): tabela grande vira vários INSERTs. */
+const BIND_MAX = 512 * 1024;
+function pedacos(rows: unknown[][]): string[] {
+  const out: string[] = [];
+  let atual: string[] = [], bytes = 2;
+  for (const r of rows) {
+    const j = JSON.stringify(r);
+    if (atual.length && bytes + j.length + 1 > BIND_MAX) { out.push(`[${atual.join(",")}]`); atual = []; bytes = 2; }
+    atual.push(j); bytes += j.length + 1;
+  }
+  if (atual.length) out.push(`[${atual.join(",")}]`);
+  return out;
+}
+
+/** INSERT por tabela (em pedaços de até 512 KB): as linhas (já validadas) vão como JSON num bind e saem por json_each. O user_id
+ *  é o da sessão (ou o da conta-espelho no cron do staging, #216). `perfilEm`: data do perfil (o cron usa a do espelho, para a
+ *  mesma semana dar o mesmo resultado). */
+export function inserir(env: Env, uid: string, e: Espelho, now: number, perfilEm = now) {
   const st = [];
-  if (e.profile) st.push(env.DB.prepare("INSERT INTO profile (user_id, data, updated_at) VALUES (?1, ?2, ?3)").bind(uid, jsonTxt(e.profile.data, "profile.data"), now));
+  if (e.profile) st.push(env.DB.prepare("INSERT INTO profile (user_id, data, updated_at) VALUES (?1, ?2, ?3)").bind(uid, jsonTxt(e.profile.data, "profile.data"), perfilEm));
   for (const t of ESPELHO_TABELAS) {
     if (t === "profile") continue;
     const { cols, linha } = COLS[t];
     const rows = (e[t] as L[]).map((r) => linha(r));
-    if (!rows.length) continue;
     const sel = cols.map((_, i) => `json_extract(value, '$[${i}]')`).join(", "); // constantes do código
-    st.push(env.DB.prepare(`INSERT INTO ${t} (user_id, ${cols.join(", ")}) SELECT ?1, ${sel} FROM json_each(?2)`).bind(uid, JSON.stringify(rows)));
+    for (const p of pedacos(rows)) st.push(env.DB.prepare(`INSERT INTO ${t} (user_id, ${cols.join(", ")}) SELECT ?1, ${sel} FROM json_each(?2)`).bind(uid, p));
   }
   return st;
 }
@@ -133,7 +148,7 @@ async function idDaConta(uid: string, tabela: string, id: string) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 const COM_ID = ["cardio_log", "food_log", "diet_target_history", "meal_template", "pain"] as const;
-async function idsDaConta(uid: string, e: Espelho): Promise<Espelho> {
+export async function idsDaConta(uid: string, e: Espelho): Promise<Espelho> {
   const sessao = new Map<string, string>();
   const sid = async (id: string) => sessao.get(id) ?? (sessao.set(id, await idDaConta(uid, "session", id)), sessao.get(id)!);
   const out = { ...e } as Espelho;

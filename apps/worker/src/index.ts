@@ -12,11 +12,12 @@ import { ambiente } from "./ambiente.ts";
 import { purgeExpiredExams } from "./diario.ts";
 import { purgeLimites } from "./limites.ts";
 import { handleOauth, purgeOauth } from "./oauth.ts";
-import { motivoRotaRecusada, podeEscrever, podeUsarMcp, wwwAuthenticate } from "@ciclo/core";
+import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, motivoRotaRecusada, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
 import { handleDevCenario } from "./dev-cenario.ts";
 import { subirVersaoDepois } from "./versao.ts";
 import { rodarRotinas } from "./cerebro-chat.ts";
 import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
+import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "POST /api/account/consent", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
@@ -26,6 +27,10 @@ const unauthorized = (req: Request) => json({ error: "não autorizado" }, 401, {
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+
+    // #216 token "espelho:ler": escopo único (GET do export do espelho). Em qualquer outra rota ou método, 403 antes de tudo.
+    if (bearerEspelho(req) !== null && !rotaDoTokenEspelho(req.method, url.pathname)) return json({ error: "este token só lê o export do espelho", code: "escopo_espelho" }, 403);
+    if (url.pathname === ESPELHO_EXPORT_PATH) return handleExportEspelho(req, env); // só com o token do espelho (sessão e token do MCP: 401)
 
     if (url.pathname === "/api/health") return json({ ok: true, version: env.APP_VERSION, ambiente: ambiente(env) });
 
@@ -112,6 +117,11 @@ export default {
   // de todas as contas (iniciou = foi; máx. 2 h) e apaga o texto bruto de exames vencidos (#27). De hora em hora, as
   // rotinas do Chat (#89) que a pessoa ligou, com a chave e o teto dela (nunca escrita direta: o resultado é proposta).
   async scheduled(c: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // #216 cron do espelho (domingo 06:00 UTC): só o env staging o declara; fora dele não faz nada. Não roda as outras rotinas.
+    if (c.cron === ESPELHO_CRON) {
+      if (espelhoLigado(env)) ctx.waitUntil(rodarEspelhoSemanal(env, c.scheduledTime).catch(() => null));
+      return;
+    }
     ctx.waitUntil(sendDueRests(env).catch(() => 0));
     if (new Date(c.scheduledTime).getUTCMinutes() % 30 === 0) {
       ctx.waitUntil(closeStaleSessions(env));

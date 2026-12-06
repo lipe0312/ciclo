@@ -186,7 +186,7 @@ test("APP_VERSION local = dev (o CI injeta o commit) e o cron do staging é de h
   const cfg = readWrangler();
   assert.equal(cfg.vars.APP_VERSION, "dev");
   assert.equal(cfg.env.staging.vars.APP_VERSION, "dev");
-  assert.deepEqual(cfg.env.staging.triggers.crons, ["0 * * * *"]);
+  assert.deepEqual(cfg.env.staging.triggers.crons, ["0 * * * *", "0 6 * * SUN"]); // #216 + a cópia semanal do espelho (domingo)
   const comCron = (c: string) => ({ ...cfg, env: { staging: { ...cfg.env.staging, triggers: { crons: [c] } } } });
   for (const c of ["*/15 * * * *", "* * * * *", "0,30 * * * *"]) assert.ok(stagingProblems(comCron(c)).some((p: string) => p.includes("mais de 1 vez por hora")), c);
   assert.deepEqual(stagingProblems(comCron("17 */2 * * *")), []);
