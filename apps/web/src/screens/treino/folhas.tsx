@@ -95,7 +95,7 @@ function Finish() {
   const out = plan.items.map((it) => ({ it, o: C.exerciseOutcome(it.sets, (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length, !!s.skipped[it.exerciseId]) }));
   return <><SheetHead kicker={`Terminar · ${C.fmtClock(Date.now() - s.startedAt)}`} title="Como foi?" />
     <p class="small sub" style="margin:6px 0 12px">15 s. É o que decide séries e cargas da próxima semana.</p>
-    <span class="f">Pump por músculo</span>{ms.map((m) => <div class="prefrow" key={m}><span class="small">{mName(m)}</span><Seg opts={[[0, "baixo"], [1, "bom"], [2, "forte"]]} value={f.pump[m]} onPick={(v) => { f.pump[m] = v; commit(); }} label={`Pump ${mName(m)}`} /></div>)}
+    <span class="f">Pump por músculo</span>{ms.map((m) => <div class="prefrow" key={m}><span class="small">{mName(m)}</span><Seg cls="pump" opts={C.PUMP_NIVEIS.map((n) => [n.valor, n.rotulo] as [number, string])} value={f.pump[m]} onPick={(v) => { f.pump[m] = v; commit(); }} label={`Pump ${mName(m)}`} /></div>)}
     <div class="row wrapx" style="gap:16px;margin-top:12px"><div><span class="f">Esforço geral</span><Seg opts={[[1, "fácil"], [2, "certo"], [3, "pesado"]]} value={f.effort} onPick={(v) => { f.effort = v; commit(); }} label="Esforço" /></div>
       <div><span class="f">Dor articular?</span><Seg opts={[[false, "não"], [true, "sim → mapa"]]} value={f.joint} onPick={(v) => { f.joint = v; commit(); if (v) toast("Depois de salvar, marque no mapa de dor"); }} label="Dor articular" /></div></div>
     <div style="margin-top:12px"><span class="f">Exercícios</span>{out.map(({ it, o }, i) => <div class="row between small" key={i} style="padding:4px 0"><span>{it.nm}</span>

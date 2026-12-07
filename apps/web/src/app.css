@@ -211,6 +211,8 @@ textarea.input{min-height:84px;resize:vertical}
 .stepper button{flex:none;min-width:44px;width:44px;height:44px;border:0;background:var(--sup-2);cursor:pointer;font-weight:800}
 .stepper span{min-width:56px;text-align:center;font-weight:700}
 .prefrow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:center}
+.seg.pump{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
+.sheet .seg.pump button{min-width:0;padding:0 2px;font-size:12px;line-height:1.15}
 .prefrow+.prefrow{margin-top:8px}
 @media (max-width:420px){.prefrow{grid-template-columns:minmax(0,1fr)}}
 .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}

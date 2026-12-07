@@ -1,7 +1,7 @@
 // Semana completa planejada (#24): monta a entrada do core a partir do D1, guarda versões (desfazer) e as escolhas
 // por dia. Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 import {
-  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, altsDoBanco, applyDayAction, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
+  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, pumpValido, altsDoBanco, applyDayAction, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
   weekDates, weekProgression, weekView, weeklyTargets, validateProfilePatch,
 } from "@ciclo/core";
 import type { CardioEntry, DayAction, DayOpts, DayOverride, DayPlan, Intensity, MuscleId, Progression, Sets, WeekInput, WeekPlan, WeekProfile } from "@ciclo/core";
@@ -124,7 +124,7 @@ async function progression(env: Env, c: Ctx): Promise<Progression> {
   const pump: Partial<Record<MuscleId, number[]>> = {};
   for (const r of ses.results as { feedback: string | null }[]) {
     const fb = parse<{ pump?: Record<string, unknown> }>(r.feedback, {});
-    for (const m of MUSCLE_IDS) { const v = fb.pump?.[m]; if (typeof v === "number" && v >= 0 && v <= 2) (pump[m] ??= []).push(v); }
+    for (const m of MUSCLE_IDS) { const v = fb.pump?.[m]; if (pumpValido(v)) (pump[m] ??= []).push(v); }
   }
   const weekIdx = (d: string) => Math.round((Date.parse(c.weekStart) - Date.parse(mondayOf(d))) / 6048e5) - 1;
   const checkinsByWeek: { sleepH: 5 | 6 | 7 | 8 | 9; energy: 1 | 2 | 3; soreness: 0 | 1 | 2; stress: 1 | 2 | 3 }[][] = [[], [], []];
