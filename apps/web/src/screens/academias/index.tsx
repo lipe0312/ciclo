@@ -99,10 +99,10 @@ function Lugar({ g }: { g: Gym }) {
         <dl class="refs"><div><dt>Dias</dt><dd>{d || "—"}</dd></div><div><dt>Lota</dt><dd>{g.busyHours.length ? g.busyHours.map((h) => h.replace("-", "–") + "h").join(", ") : "—"}</dd></div></dl></div>
     </div><div class="stack">
       <div class="card"><h2>Aparelhos <span class="badge num">{eqs.length}</span></h2>
-        <p class="small sub" style="margin:4px 0 10px">Toque em um aparelho para ver os exercícios e guardar a mídia da sua regulagem.</p>
+        <p class="small sub" style="margin:4px 0 10px">Toque em um aparelho para ver os exercícios que usam.</p>
         {eqs.length ? <ul class="lug-aps">{eqs.map((e) => { const n = midiaDoAparelho(g.id, e.id).length; return <li key={e.id}>
           <a class="lug-ap" href={href("academias", [g.id, "aparelho", e.id])}><FotoAparelho eq={e} w={64} h={48} />
-            <span><b>{e.nm}</b>{n > 0 && <span class="tiny sub"> · {n} mídia(s)</span>}</span><Icon id="arrow" /></a></li>; })}</ul>
+            <span><b>{e.nm}</b>{C.MIDIA_APARELHO_ATIVA && n > 0 && <span class="tiny sub"> · {n} mídia(s)</span>}</span><Icon id="arrow" /></a></li>; })}</ul>
           : <p class="small sub">Nenhum aparelho marcado. <a class="link44" href={href("academias", [g.id, "editar"])}>Marcar aparelhos</a></p>}</div>
     </div></div></>;
 }

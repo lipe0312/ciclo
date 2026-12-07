@@ -9,6 +9,8 @@ import { toolNames } from "../src/mcp.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
+import { midiaAparelho } from "../src/api.ts";
+midiaAparelho.ativa = true; // F-11 (#252): religada aqui; o stand-by é testado em midia-aparelho-252.test.ts
 
 const D = "2026-11-05", ALL = EQUIPMENT.map((e) => e.id), PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 // uma sessão por conta; a B guarda cargas marcadas (77.5 kg) que NUNCA podem aparecer em respostas da A

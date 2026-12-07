@@ -3,7 +3,7 @@
 // #159: + início/fim das sessões (resumo de treino da semana e do mês).
 // #73: + água/sono (28 dias), os marcos do caminho de evolução e o estado do cartão de boas-vindas (prazo pela data do servidor).
 import { CONTA_SQL } from "./comida-estimativa.ts";
-import { COMIDA_APROVACAO, HOME_SEMANAS, aparelhosSemMidia, ctxDoPerfil, dataSP, estadoCheckup, faltaParaGerar, homeView, semanasAte } from "@ciclo/core";
+import { MIDIA_APARELHO_ATIVA, COMIDA_APROVACAO, HOME_SEMANAS, aparelhosSemMidia, ctxDoPerfil, dataSP, estadoCheckup, faltaParaGerar, homeView, semanasAte } from "@ciclo/core";
 import type { HomeRaw } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, json, oneOf, readJson } from "./http.ts";
@@ -86,7 +86,7 @@ export async function getHome(env: Env, u: Pick<AuthUser, "id" | "createdAt" | "
   const ctx = ctxDoPerfil(profile);
   const criada = new Date(createdAt).toISOString().slice(0, 10);
   const diasDevidos = Math.max(1, Math.min(7, diffDays(criada, hoje) + 1));
-  return homeView(raw, { ...ctx, hoje, hojeServidor: dataSP(Date.now())!, diasDevidos, aparelhosSemMidia: aparelhosSemMidia(gyms, rows<{ gymId: string; equipmentId: string }>(12), ctx.prioridades) });
+  return homeView(raw, { ...ctx, hoje, hojeServidor: dataSP(Date.now())!, diasDevidos, aparelhosSemMidia: !MIDIA_APARELHO_ATIVA ? 0 : aparelhosSemMidia(gyms, rows<{ gymId: string; equipmentId: string }>(12), ctx.prioridades) });
 }
 
 /** #73 PATCH /api/home/preferencias: { boasVindas: "dispensar" } e/ou { perfil: "adiar" }. A data é a do servidor. */

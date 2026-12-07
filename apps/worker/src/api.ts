@@ -1,7 +1,7 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
 import { motivoRotaRecusada, rotaPermitida } from "@ciclo/core";
-import { MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
+import { MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
@@ -616,6 +616,8 @@ registerEspelhoSemanal(on); // #216 token do espelho (Conta), faixa e aviso do p
 
 // Mídia do SEU aparelho → R2 privado, sob o prefixo da conta. Upload passa pelo Worker (simples, valida tipo e tamanho).
 // Mídia de aparelho (equipmentId) exige o lugar (gymId) e o lugar tem que ser desta conta.
+/** F-11 (#252): interruptor da mídia de aparelho. Começa na constante do core; o objeto existe só para os testes religarem. */
+export const midiaAparelho = { ativa: MIDIA_APARELHO_ATIVA };
 export async function uploadMedia(req: Request, env: Env, uid: string): Promise<Response> {
   if (!env.MEDIA) throw new HttpError(501, "R2 não configurado");
   const url = new URL(req.url);
@@ -626,6 +628,8 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   if (!len || len > MAX_MEDIA) throw new HttpError(413, "até 20 MB (vídeo de 10–15 s)");
   const q = (k: string, max = 80) => str(url.searchParams.get(k), k, max, false);
   const equipmentId = q("equipmentId"), exerciseId = q("exerciseId"), gid = q("gymId", 40), note = (await limpador(env, uid)).texto(q("note", 300), 300); // #231
+  // Stand-by até a F-12 (#253): recusa envio NOVO de mídia de aparelho; o que já foi enviado continua guardado e legível.
+  if (equipmentId && !midiaAparelho.ativa) throw new HttpError(403, MIDIA_APARELHO_PAUSADA_MSG, "midia_aparelho_pausada");
   if (equipmentId && !Object.prototype.hasOwnProperty.call(EQUIPMENT_BY_ID, equipmentId)) throw new HttpError(400, "equipmentId inválido");
   if (equipmentId && !gid) throw new HttpError(400, "gymId obrigatório para mídia de aparelho");
   if (gid) {

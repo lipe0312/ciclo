@@ -574,6 +574,14 @@ async function semAcademia(c) {
     ok(await c.esperar("(document.querySelector('.pp-q')?.textContent ?? '').includes('Em quais dias')", 8000), "não chegou no passo dos dias");
     await c.clicar("Salvar lugar");
     ok(await c.esperar("/^#academias\\/[a-z0-9_-]+$/.test(location.hash) && !!document.querySelector('.lug-refazer')", 10000), `sem a oferta (${await c.hash()}: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 200)})`);
+    // F-11 (#252): mídia de aparelho em stand-by: a página do lugar e a do aparelho não oferecem anexar nem listar mídia
+    const g = (await c.hash()).replace("#academias/", "");
+    ok(await c.ev("/Aparelhos/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do lugar não renderizou");
+    ok(await c.ev("!document.querySelector('input[type=file]') && !/mídia|Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do lugar NÃO mostra mídia de aparelho (mostrou)");
+    await c.abrir(`${BASE}/#academias/${g}/aparelho/halteres`); await c.esperar("location.hash.includes('/aparelho/') && !!document.querySelector('.view.on h1')", 8000);
+    ok(await c.ev("/Exercícios que usam/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do aparelho não renderizou (título/exercícios que usam)");
+    ok(await c.ev("!document.querySelector('input[type=file]') && !/Sua mídia|Da galeria|Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do aparelho NÃO mostra mídia de aparelho (mostrou)");
+    await c.abrir(`${BASE}/#academias/${g}`); await c.esperar("!!document.querySelector('.lug-refazer')", 8000); // volta para o passo seguinte
   }, c);
   await passo("Refazer a semana: a semana passa a usar a academia e a faixa some", async () => {
     await c.clicar("Refazer a semana", ".lug-refazer");

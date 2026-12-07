@@ -21,7 +21,7 @@ async function demoView(): Promise<C.HomeView> {
     const t = C.dayTotals(S.food as C.FoodEntry[], d); return { date: d, kcal: t.kcal, prot: t.prot };
   }));
   const midias = S.gymMedia.map((m) => ({ gymId: m.gymId, equipmentId: m.equipmentId }));
-  return C.homeView({ ...raw, comida }, { ...ctx, hoje: today, diasDevidos: 7, aparelhosSemMidia: C.aparelhosSemMidia(S.gyms, midias, ctx.prioridades) });
+  return C.homeView({ ...raw, comida }, { ...ctx, hoje: today, diasDevidos: 7, aparelhosSemMidia: C.MIDIA_APARELHO_ATIVA ? C.aparelhosSemMidia(S.gyms, midias, ctx.prioridades) : 0 });
 }
 
 /** Carrega uma vez por abertura (e de novo com `force`). Falha de rede mantém o que já estava na tela. */
