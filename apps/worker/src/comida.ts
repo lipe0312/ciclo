@@ -168,7 +168,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const medicao = b.ml !== undefined || b.teor !== undefined;
       const m = medidaIn(mesclarMedida({ ml: cur.bebida_ml, teor: cur.bebida_teor }, b)); // #222 ausente preserva, null apaga
       const kcal = m ? kcalBebida(m.ml, m.teor) : cur.bebida && !medicao ? cur.kcal : null;
-      const estimado = !!cur.bebida_estimada && !medicao;
+      const estimado = !!cur.bebida_estimada && (b.ml === undefined || b.teor === undefined); // #222 a medida preservada de uma estimativa segue estimada; só reenviar as duas a confirma
       await env.DB.batch([env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
         bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL
         WHERE user_id=?1 AND id=?2`).bind(u.id, p.id, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado)), ...reconciliar(env, u.id, { date: cur.date })]); // #247 o real virou bebida: a refeição pode ter ficado sem registro

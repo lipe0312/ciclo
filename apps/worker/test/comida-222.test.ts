@@ -24,7 +24,13 @@ test("PUT de bebida: ausente preserva, null apaga, kcal acompanha, outra conta i
   const semMl = await api("ana", "PUT", "/api/food/" + ana.id, { ml: null });
   assert.deepEqual([semMl.data.ml, semMl.data.teor, semMl.data.kcal], [null, null, null]);
 
-  assert.equal((await api("ana", "PUT", "/api/food/" + ana.id, { teor: -1 })).status, 400);
+  assert.equal((await api("ana", "PUT", "/api/food/" + ana.id, { ml: null, teor: 6 })).status, 400);
+  assert.equal((await api("ana", "PUT", "/api/food/" + ana.id, { ml: null, teor: -1 })).status, 400);
+  await api("ana", "PUT", "/api/food/" + ana.id, { ml: 250, teor: 5 });
+  for (const teor of [-1, 101, 0]) assert.equal((await api("ana", "PUT", "/api/food/" + ana.id, { teor })).status, 400);
+  assert.equal((await api("ana", "PUT", "/api/food/" + ana.id, { ml: -5 })).status, 400);
+  const intacta = (await api("ana", "GET", "/api/food?from=" + D + "&to=" + D)).data.entries.find((x: any) => x.id === ana.id);
+  assert.deepEqual([intacta.ml, intacta.teor], [250, 5]);
   assert.equal((await api("bia", "PUT", "/api/food/" + ana.id, { ml: 1 })).status, 404);
   const doBia = (await api("bia", "GET", "/api/food?from=" + D + "&to=" + D)).data;
   const linha = doBia.entries.find((x: any) => x.id === bia.id);
