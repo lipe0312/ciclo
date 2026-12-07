@@ -713,8 +713,8 @@ async function navegacao(c) {
     await c.clicar("Voltar para Treino", ".top"); await naTela(c, "#treino", "Hoje");
   }, c);
   await tempoEmSegundos(c);
-  await pumpAoTerminar(c);
   await salvarSuaIa(c);
+  await pumpAoTerminar(c); // por último: termina um treino, e os passos da Sua IA não dependem desse estado
 }
 
 // #250 Série por tempo só em segundos: registra "90" na timeline (prancha), vê "90 s" e corrige para 120 pela tela.
