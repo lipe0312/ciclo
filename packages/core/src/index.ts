@@ -10,6 +10,7 @@ export * from "./progress.ts";
 export * from "./cardio.ts";
 export * from "./semana.ts";
 export * from "./semana-volume.ts";
+export * from "./pump.ts";
 export * from "./prioridades.ts";
 export * from "./perfil.ts";
 export * from "./objetivos.ts";

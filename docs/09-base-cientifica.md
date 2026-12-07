@@ -144,6 +144,12 @@ Cada constante do código tem um comentário que aponta para a seção abaixo, e
 - **Músculo fora da semana:** só sai por falta de aparelho, por dor, por falta de variedade (há um único exercício e só dias seguidos) ou por tempo. Prioridade nunca sai por tempo. Para manter o que já foi ganho basta bem menos volume: cerca de 1/3 manteve a hipertrofia em jovens ([Bickel et al. 2011, Med Sci Sports Exerc, PubMed 21131862](https://pubmed.ncbi.nlm.nih.gov/21131862/)). Por isso, com pouco tempo, quem perde volume são os músculos que não são prioridade.
 - **Faixa aceita pelo validador:** de `min` a `max`, em que `max` é o alvo e `min` é o volume da determinística menos `FOLGA_IA`, nunca abaixo de 2.
 
+### Pump em 5 níveis (#251)
+
+- **Escala:** `PUMP_NIVEIS` (`pump.ts`) em meios na faixa 0–2: muito fraco 0 · fraco 0,5 · normal 1 · forte 1,5 · muito forte 2. Tela, Worker e revisão leem a mesma constante. Dado antigo (0, 1, 2) segue válido: 0 era "baixo", 1 "bom", 2 "forte".
+- **Limiar:** `PUMP_BAIXO` = 0,75 na **média** da semana (`volumeDelta`). "Muito fraco" e "fraco" puxam a média para baixo do limiar e somam 1 série (com 2× no músculo e dor residual baixa); "normal" (1) não soma; fraco + normal (0,75) também não. Mantém o sentido do limiar anterior para os dados de 3 níveis.
+- **Critério do app, não prescrição:** o pump é um sinal subjetivo e fraco de hipertrofia; por isso é só um dos sinais e nunca decide sozinho contra dor ou queda de desempenho.
+
 ### Frequência
 
 - **`FREQ_MIN` = 2** sessões por músculo por semana. Treinar 2× por semana deu mais hipertrofia que 1× ([Schoenfeld, Ogborn & Krieger 2016, Sports Med, PubMed 27102172](https://pubmed.ncbi.nlm.nih.gov/27102172/)). Com o volume igualado, a frequência importa pouco ([Schoenfeld, Grgic & Krieger 2019, J Sports Sci, PubMed 30558493](https://pubmed.ncbi.nlm.nih.gov/30558493/)), mas 2× é o jeito prático de distribuir 10 ou mais séries sem sessões longas demais.

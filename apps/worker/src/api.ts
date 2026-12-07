@@ -1,7 +1,7 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
 import { motivoRotaRecusada, rotaPermitida } from "@ciclo/core";
-import { MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
+import { MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
@@ -417,6 +417,8 @@ on("POST", "/api/sessions/:id/skip", async (req, env, p, u) => {
 
 on("POST", "/api/sessions/:id/finish", async (req, env, p, u) => {
   const b = await readJson<{ feedback: unknown }>(req, 16 * 1024);
+  const pump = (b.feedback as { pump?: unknown } | null | undefined)?.pump;
+  if (pump !== undefined && (pump === null || typeof pump !== "object" || Array.isArray(pump) || Object.entries(pump).some(([m, v]) => !(MUSCLE_IDS as readonly string[]).includes(m) || !pumpValido(v)))) throw new HttpError(400, "pump: use muito fraco, fraco, normal, forte ou muito forte");
   const now = Date.now();
   const r = await env.DB.prepare("UPDATE session SET finished_at = ?2, closed_by = 'usuario', feedback = ?3 WHERE user_id = ?4 AND id = ?1 AND finished_at IS NULL")
     .bind(p.id, now, JSON.stringify(b.feedback ?? {}), u.id).run();
