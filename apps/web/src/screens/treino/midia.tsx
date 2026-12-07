@@ -9,7 +9,7 @@ import "../academias/academias.css";
 export function MediaBox({ exId, grande = false }: { exId: string; grande?: boolean }) {
   const ex = C.EXERCISE_BY_ID[exId], gym = lugarAtual();
   const list = gym ? midiaDoExercicio(exId, gym.id) : [], eq = ex?.eq[0];
-  const aparelho = gym && list[0] ? href("academias", [gym.id, "aparelho", list[0].equipmentId]) : gym && eq ? href("academias", [gym.id, "aparelho", eq]) : null;
+  const aparelho = C.MIDIA_APARELHO_ATIVA && gym && list[0] ? href("academias", [gym.id, "aparelho", list[0].equipmentId]) : gym && eq ? href("academias", [gym.id, "aparelho", eq]) : null;
   if (list.length) {
     const rotulo = <span><b>Sua academia</b> · regulagem{gym ? <span class="sub"> · {gym.name}</span> : null}</span>;
     if (grande) return <div class="stack"><p class="small">{rotulo}</p>
@@ -25,6 +25,7 @@ export function MediaBox({ exId, grande = false }: { exId: string; grande?: bool
   }
   const legado = S.media[exId]; // mídia antiga, ligada só ao exercício
   if (legado) return <div class="media has">{legado.url ? (legado.kind === "video" ? <video src={legado.url} muted playsInline preload="metadata" controls /> : <img class="prev" src={legado.url} alt="" />) : <span class="mbox"><Icon id={legado.kind === "video" ? "play" : "cam"} /></span>}<span><b>Sua academia</b> · {legado.note || "sem anotação"}</span></div>;
+  if (!C.MIDIA_APARELHO_ATIVA) return null; // F-11 (#252): sem mídia de aparelho em stand-by, sem convite para gravar
   return <div class="media"><span class="mbox"><Icon id="cam" /></span><span style="flex:1">Sem foto/vídeo do seu aparelho</span>
     {aparelho ? <a class="btn sm" href={aparelho}>Gravar</a> : null}</div>;
 }
