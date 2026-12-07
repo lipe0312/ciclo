@@ -10,12 +10,13 @@ import { api } from "../../lib/api/index.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
+import { textoAlertaCota } from "./alerta-cota.ts";
 
 interface Pessoa { id: string; nome: string; role: string; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
 interface Registro { acao: C.AcaoAdmin; alvo: string | null; em: number }
 interface Fase { id: string; nome: string; teto: number; inicio: string; fimTestes: string | null; aberta: boolean }
-interface People { fase: Fase | null; vagas: C.VagasFase; motivo: string | null; people: Pessoa[]; invites: Convite[]; log: Registro[] }
+interface People { alertaEscritasPct?: number | null; fase: Fase | null; vagas: C.VagasFase; motivo: string | null; people: Pessoa[]; invites: Convite[]; log: Registro[] }
 interface Gerado { codigo: string; link: string; para?: string }
 const dataBr = (d: string | null) => (d ? d.split("-").reverse().join("/") : "sem data");
 
@@ -91,9 +92,11 @@ export function Pessoas() {
   </>;
   const nomeDe = (id: string | null) => (id ? ppl.people.find((p) => p.id === id)?.nome ?? null : null);
   const separada = ppl.log.some((l) => l.acao === "conta_admin_criada");
+  const alertaCota = textoAlertaCota(ppl.alertaEscritasPct);
   const motivo = ppl.motivo; // do servidor: sem fase, fase fechada ou sem vaga
   return <>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
+    {alertaCota && <div class="note" role="status"><Icon id="warn" />{alertaCota}</div>}
     {ppl.fase && <CartaoFase fase={ppl.fase} vagas={ppl.vagas} onSalvo={load} />}
     <section class="card conta-sec" aria-labelledby="pp-conv">
       <div class="row between"><h2 id="pp-conv">Convidar</h2><span class={`badge num${ppl.vagas.cheio ? " warn" : ""}`}>{ppl.vagas.livres} {ppl.vagas.livres === 1 ? "vaga livre" : "vagas livres"}</span></div>
