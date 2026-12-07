@@ -160,7 +160,7 @@ claude                           # /mcp → "ciclo" conectado
 
 | Recurso | Uso no piloto | Margem no plano grátis |
 |---|---|---|
-| D1 | 50 × 400 = 20.000 requisições de escrita por dia, mais as do dono. Cada requisição pode escrever várias linhas e índices. | 100.000 linhas escritas/dia. O app estima 10 linhas por requisição. Com essa estimativa, 7.000 requisições acionam o alerta do dono e 9.500 acionam a trava de uploads e convites. As cotas individuais permitem ultrapassar o orçamento se todos as usarem por inteiro. |
+| D1 | 50 × 400 = 20.000 requisições de escrita por dia, mais as do dono. Cada requisição pode escrever várias linhas e índices. | 100.000 linhas escritas/dia. O app estima 10 linhas por requisição aceita: recusas por cota (429) não entram, e o upload só soma depois de aceito. O próprio contador (1 linha por escrita aceita) está dentro dessa estimativa. Com essa estimativa, 7.000 requisições acionam o alerta do dono e 9.500 acionam a trava de uploads e convites. As cotas individuais permitem ultrapassar o orçamento se todos as usarem por inteiro. |
 | R2 | 50 × 150 MB = 7.500 MB (cerca de 7,32 GiB), mais a mídia do dono. Arquivos antigos acima da cota e itens na lixeira também ocupam espaço. | O app compara o total guardado com 10 GiB e trava novos uploads a 95%. A cota do dono depende dessa margem global. |
 | Workers | A conferência periódica a cada 30 s corresponde a 120 requisições por hora de aba visível. Com 51 abas visíveis durante uma hora, são 6.120 conferências, além das retomadas e do uso interativo. | 100.000 requisições/dia e 10 ms de CPU por requisição. O cron de produção executa cerca de 1.440 vezes por dia. |
 

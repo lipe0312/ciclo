@@ -10,7 +10,7 @@ import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
-import { exigirCotaConta, exigirCotaGlobal, somarBytesR2 } from "./limites.ts";
+import { exigirCotaConta, exigirCotaGlobal, somarBytesR2, somarEscrita } from "./limites.ts";
 import { dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { gerarTreinoDoDia } from "./treino-gerado.ts";
 import { cancelarSessao, removerExercicio, resumirSeTerminada } from "./treino-corrigir.ts";
@@ -707,10 +707,13 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
     if (!rotaPermitida(u.role, `${r.method} ${r.path}`)) return json({ error: motivoRotaRecusada(u.role), code: u.role === "owner" ? "conta_admin" : "so_admin" }, 403);
     try {
       if (isWrite(req.method)) {
-        const wait = await hitRateLimit(env, u.id, r.path === "/api/media" || r.path === "/api/transcribe" ? "upload" : "write");
+        // #202 upload só entra na estimativa global de escritas depois de aceito (recusa por cota/tipo/tamanho não escreve no D1 além do limite por conta)
+        const upload = r.path === "/api/media" || r.path === "/api/transcribe";
+        const wait = await hitRateLimit(env, u.id, upload ? "upload" : "write", Date.now(), !upload);
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
       const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u);
+      if (isWrite(req.method) && res.status < 400 && (r.path === "/api/media" || r.path === "/api/transcribe")) await somarEscrita(env).run();
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
       if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);

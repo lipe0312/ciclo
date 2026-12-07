@@ -350,7 +350,7 @@ const contarBalde = async (env: Env, uid: string, bucket: keyof typeof RATE_LIMI
 
 /** Conta +1 na janela atual e devolve quantos segundos esperar se passou do limite (0 = liberado).
  *  Escrita e upload também contam na cota diária da fase (exceto o dono). O total global inclui as escritas liberadas do dono. */
-export async function hitRateLimit(env: Env, uid: string, bucket: RateBucket, now = Date.now()): Promise<number> {
+export async function hitRateLimit(env: Env, uid: string, bucket: RateBucket, now = Date.now(), somarGlobal = true): Promise<number> {
   const wait = await contarBalde(env, uid, bucket, now);
   if (wait || bucket === "geocode") return wait;
   const cotas = await lerCotasConta(env, uid);
@@ -358,7 +358,8 @@ export async function hitRateLimit(env: Env, uid: string, bucket: RateBucket, no
     const espera = await contarBalde(env, uid, "dia", now, cotas.escritasDia);
     if (espera) throw new HttpError(429, COTA_MSG.escritas, "cota_conta", espera);
   }
-  await somarEscrita(env, now).run(); // rejeitada não soma: uma conta não esgota a cota global com 429
+  // rejeitada não soma: uma conta não esgota a cota global com 429. Upload passa somarGlobal=false e soma só se for aceito (#202).
+  if (somarGlobal) await somarEscrita(env, now).run();
   return 0;
 }
 

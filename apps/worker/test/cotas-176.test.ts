@@ -74,3 +74,23 @@ test("alerta de escritas em Pessoas é percentual agregado exclusivo do dono", a
   assert.equal(negado.status, 403);
   assert.ok(!("alertaEscritasPct" in negado.data));
 });
+
+test("#202 upload recusado por cota não entra na estimativa de escritas nem aciona a trava global", async () => {
+  const env = envConta(), d = await dono(env);
+  const a = await contaPorConvite(env, d.cookie, "Caio Fictício");
+  const upload = () => call(env, "POST", "/api/media", { user: a.cookie, raw: png, ct: "image/png" });
+  const uso = () => env.DB.raw.prepare("SELECT escritas FROM uso_dia WHERE dia = ?").get(diaUtc(Date.now()))?.escritas ?? 0;
+  const antes = uso();
+  assert.equal((await upload()).status, 201);
+  assert.equal(uso(), antes + 1, "upload aceito soma 1");
+  env.DB.raw.prepare("UPDATE media SET bytes = ? WHERE user_id = (SELECT id FROM user WHERE role = 'user' LIMIT 1)").run(151 * mb);
+  env.DB.raw.prepare("UPDATE uso_dia SET escritas = 9400 WHERE dia = ?").run(diaUtc(Date.now()));
+  for (let i = 0; i < 5; i++) {
+    const r = await upload();
+    assert.equal(r.status, 429);
+    assert.equal(r.data.code, "cota_conta");
+  }
+  assert.equal(uso(), 9400, "recusados repetidos não somam");
+  const livre = await call(env, "POST", "/api/inbox", { user: a.cookie, body: { text: "teste" } });
+  assert.equal(livre.status, 201, "trava global não disparou");
+});
