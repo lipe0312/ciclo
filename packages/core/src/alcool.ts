@@ -38,3 +38,11 @@ export function resumoAlcool(dias: readonly AlcoolDia[]) {
   };
   return { alcoolDias: dias.filter(d => d.alcohol).length, alcoolMl: soma("ml"), alcoolKcal: soma("kcal") };
 }
+
+/** PUT parcial da bebida: campo ausente preserva o salvo, null explícito apaga; ml null sem teor enviado apaga o teor também.
+ * Não valida: quem chama passa o resultado por `medidaIn`. */
+export function mesclarMedida(atual: { ml: number | null; teor: number | null }, envio: { ml?: unknown; teor?: unknown }) {
+  const ml = envio.ml === undefined ? atual.ml : envio.ml;
+  const teor = envio.teor === undefined ? (envio.ml === null ? null : atual.teor) : envio.teor;
+  return { ml, teor };
+}
