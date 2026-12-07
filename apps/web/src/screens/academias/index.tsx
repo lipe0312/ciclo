@@ -30,7 +30,7 @@ function Apagar({ g }: { g: Gym }) {
   const falta = dd.length > 0 && outros.length > 0 && !destino;
   return <>
     <SheetHead kicker="Apagar lugar" title={`Apagar ${g.name}?`} />
-    <p class="small" style="margin:10px 0">{C.MIDIA_APARELHO_ATIVA ? (n ? `As ${n} mídia(s) deste lugar vão para a lixeira e somem de vez em 30 dias. ` : "Este lugar não tem mídia guardada. ") : ""}Os treinos já feitos continuam no histórico.</p>
+    <p class="small" style="margin:10px 0">{n ? `As ${n} mídia(s) deste lugar vão para a lixeira e somem de vez em 30 dias.` : "Este lugar não tem mídia guardada."} Os treinos já feitos continuam no histórico.</p>
     {dd.length > 0 && (outros.length
       ? <fieldset class="lug-dest"><legend class="f">Você vai nestes dias: {dias(g.id)}. Para qual lugar mudar?</legend>
         {outros.map((o) => <label key={o.id} class="lug-radio"><input type="radio" name="destino" checked={destino === o.id} onChange={() => { destino = o.id; commit(); }} /><span>{o.name}<span class="tiny sub"> · {kindNm(o.kind)}</span></span></label>)}</fieldset>

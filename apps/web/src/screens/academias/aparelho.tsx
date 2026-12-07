@@ -42,7 +42,7 @@ export function PaginaAparelho({ gym, eqId }: { gym: Gym; eqId: string }) {
     <p class="kicker">{gym.name} · aparelho</p><h1 style="margin:2px 0 14px">{eq.nm}</h1>
     <div class="grid dash"><div class="stack">
       <div class="card"><div class="exim big ap-big"><FotoAparelho eq={eq} w={480} h={320} /></div>
-        {!tem && <div class="note warn" style="margin-top:12px"><Icon id="warn" /><span>Este aparelho não está marcado em {gym.name}. Dá para guardar a mídia mesmo assim.</span></div>}</div>
+        {!tem && <div class="note warn" style="margin-top:12px"><Icon id="warn" /><span>Este aparelho não está marcado em {gym.name}.{C.MIDIA_APARELHO_ATIVA ? " Dá para guardar a mídia mesmo assim." : ""}</span></div>}</div>
       {C.MIDIA_APARELHO_ATIVA && <div class="card"><h2>Sua mídia</h2>
         <p class="small sub" style="margin:4px 0 12px">Vídeo de 10 a 15 s ou fotos da regulagem (pino, banco, pegada). No treino aparece como “Sua academia · regulagem”.</p>
         {midia.length ? <ul class="lug-midias">{midia.map((m) => <Item key={m.id} m={m} />)}</ul> : <p class="small sub">Ainda não tem mídia deste aparelho aqui.</p>}

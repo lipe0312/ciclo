@@ -21,14 +21,13 @@ const LOCAL_TOOLS = [{
   inputSchema: { type: "object", additionalProperties: false, required: ["path", "exerciseId"], properties: {
     path: { type: "string", description: "caminho do arquivo .mp4/.mov/.webm/.jpg/.png/.webp" },
     exerciseId: { type: "string" },
-    equipmentId: { type: "string", description: "ID do aparelho (ciclo_catalogo → aparelhos). Se informar, gymId é obrigatório." },
-    gymId: { type: "string", description: "ID do lugar (academia/casa/hotel) da conta. Obrigatório quando houver equipmentId." },
     note: { type: "string", description: "regulagem: pino, banco, pegada (≤ 300 caracteres)" },
   } },
   annotations: { readOnlyHint: false, destructiveHint: false },
 }];
 
 async function anexar(a) {
+  if (a.equipmentId || a.gymId) throw new Error("Mídia de aparelho está em pausa até a F-12 (#253): envie só com exerciseId, sem equipmentId nem gymId.");
   if (a.equipmentId && !a.gymId) throw new Error("gymId obrigatório quando houver equipmentId: informe o lugar do aparelho (campo `academia` de ciclo_planejar_dia).");
   const p = resolve(String(a.path ?? "").replace(/^~(?=\/)/, homedir()));
   if (!ALLOWED_DIRS.some((d) => p.startsWith(d + "/"))) throw new Error(`Arquivo fora das pastas permitidas (${ALLOWED_DIRS.join(", ")}).`);
