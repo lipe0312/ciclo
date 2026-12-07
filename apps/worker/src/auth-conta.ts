@@ -952,6 +952,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?1 AND ${ainda}`).bind(t.id, u.id),
       env.DB.prepare(`DELETE FROM user_google WHERE user_id = ?1 AND ${ainda}`).bind(t.id, u.id), // #170: o Google antigo não entra mais na conta resetada
       env.DB.prepare(`UPDATE mcp_token SET revoked_at = ?3 WHERE user_id = ?1 AND revoked_at IS NULL AND ${ainda}`).bind(t.id, u.id, Date.now()),
+      env.DB.prepare(`UPDATE espelho_token SET revoked_at = ?3 WHERE user_id = ?1 AND revoked_at IS NULL AND ${ainda}`).bind(t.id, u.id, Date.now()), // #216
     ];
     const r = await createInvite(req, env, u.id, t.id, null, null, undefined, { antes, log: "acesso_resetado", alvoLog: t.id }); // reset de acesso não ocupa vaga
     if (!r) throw naoEhMaisAdmin();

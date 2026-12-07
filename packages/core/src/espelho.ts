@@ -36,7 +36,7 @@ export const ESPELHO_TABELAS = ["profile", "gym", "gym_weekday", "day_plan", "se
 export type TabelaEspelho = (typeof ESPELHO_TABELAS)[number];
 /** Tabelas do export que o espelho NUNCA leva (texto livre, exames, mídia, identidade, credenciais). Fora desta lista e
  *  de ESPELHO_TABELAS, a tabela é desconhecida: sai do mesmo jeito, mas conta no aviso. */
-export const ESPELHO_TABELAS_FORA = ["profile_history", "inbox", "plan_edit", "media", "mcp_token", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log"] as const;
+export const ESPELHO_TABELAS_FORA = ["profile_history", "inbox", "plan_edit", "media", "mcp_token", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log", "espelho_token", "espelho_uso", "espelho_conta"] as const;
 /** Teto do corpo de cada POST do espelho e o tamanho de cada lote (folga de 64 KB) quando o espelho passa dele (#215). */
 export const ESPELHO_MAX_BYTES = 2 * 1024 * 1024, ESPELHO_MAX_BYTES_LOTE = ESPELHO_MAX_BYTES - 64 * 1024;
 /** Máximo de linhas por tabela (o corpo da rota é limitado a 2 MB). */
@@ -63,10 +63,12 @@ export interface OpcoesEspelho {
   /** Lote 2 em diante (o espelho grande vai em lotes): academias e sessões que a conta já recebeu nos lotes anteriores. Com isto,
    *  as referências a elas valem e o lote não pode trazer perfil nem academias (só o 1º traz). */
   continuacao?: { gyms: readonly string[]; sessoes: readonly string[] };
+  /** #216 Teto de linhas por tabela (padrão ESPELHO_MAX_LINHAS, o do arquivo manual). A cópia semanal usa um maior. */
+  maxLinhas?: number;
 }
 
 // ---------- regras (undefined = inválido ou fora; o chamador conta) ----------
-interface Ctx { campos: number; desconhecidos: number; linhas: number; gyms: Map<string, string>; alimentos: Map<string, string> }
+interface Ctx { campos: number; desconhecidos: number; linhas: number; gyms: Map<string, string>; alimentos: Map<string, string>; maxLinhas?: number }
 type Regra = (v: unknown, c: Ctx) => unknown;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -309,7 +311,7 @@ function pseudonimizarComida(rows: Linha[], c: Ctx): Linha[] {
 function linhas(v: unknown, t: Tab, c: Ctx): Linha[] {
   if (v === undefined) return [];
   if (!Array.isArray(v)) { c.campos++; return []; }
-  const out: Linha[] = [], vistas = new Set<string>(), max = t.max ?? ESPELHO_MAX_LINHAS;
+  const out: Linha[] = [], vistas = new Set<string>(), max = t.max ?? c.maxLinhas ?? ESPELHO_MAX_LINHAS;
   for (const x of v) {
     const l = out.length < max ? (t.regra(x, c) as Linha | undefined) : undefined;
     if (!l || vistas.has(t.chave(l))) { c.linhas++; continue; }
@@ -332,7 +334,8 @@ const versaoOk = (v: unknown): v is string => typeof v === "string" && VERSAO_RE
 export function sanitizarEspelho(entrada: unknown, opcoes: OpcoesEspelho = {}): ResultadoEspelho {
   if (!isObj(entrada)) return { ok: false, erro: "o arquivo não é um export do Ciclo" };
   if (!(ESPELHO_FORMATOS_ACEITOS as readonly unknown[]).includes(entrada.formato)) return { ok: false, erro: "formato desconhecido: use o export de Conta > Dados" };
-  const c: Ctx = { campos: 0, desconhecidos: 0, linhas: 0, gyms: new Map(), alimentos: new Map() };
+  const c: Ctx = { campos: 0, desconhecidos: 0, linhas: 0, gyms: new Map(), alimentos: new Map(),
+    maxLinhas: Number.isInteger(opcoes.maxLinhas) && (opcoes.maxLinhas as number) > 0 ? opcoes.maxLinhas : undefined };
   let tabelas = 0;
   const conhecidas = new Set<string>(["formato", "exportadoEm", "gerado_em", "versao_app", "contagens", "user", ...ESPELHO_TABELAS]);
   for (const k of Object.keys(entrada)) {

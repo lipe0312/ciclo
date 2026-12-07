@@ -99,16 +99,19 @@ const snap = async (env: any, user: string) => {
   delete e.exportadoEm; delete e.user.last_seen_at; return JSON.stringify(e);
 };
 
+const B_ESPELHO = "b16b16b16b16b16b"; // #216 id público (fictício) do token do espelho da B
 // Roda a matriz inteira com dois tipos de conta: usuário de dev (localhost) e conta criada por convite + passkey (#54, cookie).
 async function matriz(env: any, ana: string, bia: string) {
   const B = await seed(env, bia, "MARCA_B", SID_B, MARK_KG);
   // #170 a B tem um Google conectado (fictício): a A não vê nem desconecta
   env.DB.raw.prepare("INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at) VALUES (?, ?, ?, ?)").run(B.uid, "sub-MARCA_B", "bia@google.exemplo.com", 1);
+  // #216 a B tem um token do espelho (fictício): a A não vê nem revoga
+  env.DB.raw.prepare("INSERT INTO espelho_token (id, user_id, hash, created_at, expires_at) VALUES (?, ?, ?, 1, ?)").run(B_ESPELHO, B.uid, "e".repeat(64), Date.parse("2099-01-01"));
   const A = await seed(env, ana, "MARCA_A", SID_A, 10);
   const before = await snap(env, bia);
   env.DB.raw.exec("DELETE FROM rate_limit"); // #115 a semeadura das duas contas já gasta boa parte da janela de escritas: as rotas começam do zero
   const r2Before = [...env.MEDIA.m.keys()].filter((k: string) => k.includes(B.uid)).length;
-  const secrets = [B.prop, B.chave, B.mem, "MARCA_B", B.food, B.tpl, B.uid, B.pain, B.inbox, B.media, B.mediaLug, B.lug, "-10.123", "-20.456", B.tokenId, B.edit, B.cardio, B.exam, B.revisao, B.cus, B.conversa, String(MARK_KG), "bia@"];
+  const secrets = [B.prop, B.chave, B.mem, "MARCA_B", B.food, B.tpl, B.uid, B.pain, B.inbox, B.media, B.mediaLug, B.lug, "-10.123", "-20.456", B.tokenId, B.edit, B.cardio, B.exam, B.revisao, B.cus, B.conversa, String(MARK_KG), "bia@", B_ESPELHO];
   const subsB = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM push_subscription WHERE endpoint = ?1").get(B.endpoint).n;
   const restB = () => JSON.stringify(env.DB.raw.prepare("SELECT fire_at, sent_at FROM rest_timer WHERE user_id = ?1").get(B.uid));
   const restBefore = restB();
@@ -262,6 +265,12 @@ async function matriz(env: any, ana: string, bia: string) {
     // #169 espelho: só existe no staging (fora dele, 404); lá a A não é dona → 403 antes de ler o corpo ou apagar qualquer coisa
     ["POST /api/dev/espelho", () => a("POST", "/api/dev/espelho", { formato: "ciclo-export-1", set_log: [] }), env.ENVIRONMENT === "staging" ? 403 : 404],
     ["DELETE /api/dev/espelho", () => a("DELETE", "/api/dev/espelho"), env.ENVIRONMENT === "staging" ? 403 : 404],
+    // #216 token do espelho: a A vê só os dela, não gera (sem espelho autorizado) e não revoga o da B; faixa e aviso do push só dela
+    ["GET /api/account/espelho-token", () => a("GET", "/api/account/espelho-token")],
+    ["POST /api/account/espelho-token", () => a("POST", "/api/account/espelho-token", {}), env.ENVIRONMENT === "staging" || env.DEV_NO_AUTH === "1" ? 404 : 403], // só produção
+    ["DELETE /api/account/espelho-token/:id", () => a("DELETE", `/api/account/espelho-token/${B_ESPELHO}`), 404],
+    ["GET /api/espelho/status", () => a("GET", "/api/espelho/status"), env.ENVIRONMENT === "staging" ? 200 : 404],
+    ["POST /api/push/aviso", () => a("POST", "/api/push/aviso", {})],
   ];
   const tools: [string, Record<string, unknown>, boolean?][] = [
     ["ciclo_estado", { date: D }], ["ciclo_contexto", { pedido: "revisao", date: D }], ["ciclo_catalogo", { muscle: "ombro", gymId: "acad1" }], ["ciclo_planejar_dia", { date: D, daysLeft: 2 }],

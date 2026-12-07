@@ -24,6 +24,7 @@ import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
 import { exigirFaceId, exigirFaceIdAdmin, perfilConta, registerConta } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
+import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
@@ -611,6 +612,7 @@ registerConta(on);
 registerChaves(on);
 // #134 histórico do Chat (conversas por conta): ver conversas.ts
 registerConversas(on);
+registerEspelhoSemanal(on); // #216 token do espelho (Conta), faixa e aviso do push no staging
 
 // Mídia do SEU aparelho → R2 privado, sob o prefixo da conta. Upload passa pelo Worker (simples, valida tipo e tamanho).
 // Mídia de aparelho (equipmentId) exige o lugar (gymId) e o lugar tem que ser desta conta.

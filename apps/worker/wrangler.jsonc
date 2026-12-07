@@ -56,8 +56,11 @@
       ],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ciclo-media-staging" }],
       // #164: 1×/hora (staging e produção dividem a cota grátis); o predeploy recusa mais que isso
-      "triggers": { "crons": ["0 * * * *"] },
-      "vars": { "APP_VERSION": "dev", "ENVIRONMENT": "staging" },
+      // #216: + domingo 06:00 UTC, a cópia semanal da conta de treino do dono (SÓ aqui; a produção nunca tem este cron).
+      "triggers": { "crons": ["0 * * * *", "0 6 * * SUN"] },
+      // #216 ESPELHO_ORIGEM = a produção (pública, a mesma do PUBLIC_ORIGIN do topo). O token vai por secret:
+      // `npx wrangler secret put ESPELHO_TOKEN --env staging --config apps/worker/wrangler.jsonc` (docs/05).
+      "vars": { "APP_VERSION": "dev", "ENVIRONMENT": "staging", "ESPELHO_ORIGEM": "https://ciclo.ciclo-worker.workers.dev" },
       "observability": { "enabled": true },
       "upload_source_maps": false
     }
