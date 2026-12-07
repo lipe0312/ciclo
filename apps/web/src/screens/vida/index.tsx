@@ -1,6 +1,6 @@
 // Vida: para onde o app cresce (módulos).
 export default function Vida() {
-  const mods: [string, string, string, boolean][] = [["Treino", "ativo", "semana flexível, cronômetro, cargas, mídia do aparelho", true], ["Comida", "ativo", "registro por voz, meta adaptativa, proteína", true], ["Corpo", "ativo", "mapa de dor, medidas, peso", true],
+  const mods: [string, string, string, boolean][] = [["Treino", "ativo", "semana flexível, cronômetro, cargas", true], ["Comida", "ativo", "registro por voz, meta adaptativa, proteína", true], ["Corpo", "ativo", "mapa de dor, medidas, peso", true],
     ["Sono e energia", "via check-in", "já coletado todo dia; vira gráfico", true], ["Hábitos", "depois", "água, passos, leitura — sem culpa", false], ["Agenda", "depois", "Google Calendar: encaixa o treino na semana", false],
     ["Finanças", "depois", "gastos, metas, alertas", false], ["Estudos / projetos", "depois", "tarefas e sessões de foco", false], ["Diário", "depois", "1 linha por dia; o Chat resume o mês", false]];
   return <><p class="kicker">Para onde o app cresce</p><h1 style="margin-bottom:6px">Vida em módulos</h1>

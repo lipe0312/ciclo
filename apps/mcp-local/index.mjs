@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Ponte MCP stdio ⇄ HTTP para o Claude Code (sem dependências).
 // - Repassa tudo para o MCP remoto do Ciclo (o mesmo do connector do claude.ai).
-// - Acrescenta ferramentas que só fazem sentido no Mac: anexar vídeo/foto do aparelho a partir de um caminho local.
+// - Acrescenta ferramentas que só fazem sentido no Mac: anexar vídeo/foto do exercício a partir de um caminho local.
 // Config: CICLO_URL (ex.: http://localhost:8791 ou https://ciclo.<conta>.workers.dev) e CICLO_TOKEN (= MCP_TOKEN).
 import { createInterface } from "node:readline";
 import { readFile, stat } from "node:fs/promises";
@@ -17,7 +17,7 @@ const ALLOWED_DIRS = (process.env.CICLO_MEDIA_DIRS ?? `${homedir()}/Movies,${hom
 
 const LOCAL_TOOLS = [{
   name: "ciclo_anexar_midia",
-  description: "Anexa um vídeo (10–15 s) ou foto do SEU aparelho a um exercício, a partir de um arquivo no Mac (Filmes, Imagens, Downloads ou Mesa). Use na montagem do treino quando ciclo_estado/ciclo_planejar_dia mostrar exercício sem mídia. REGRA: mídia de aparelho (equipmentId) exige gymId, o lugar onde o aparelho está (use o campo `academia` de ciclo_planejar_dia); o aparelho vem de `aparelhos` em ciclo_catalogo. Sem equipmentId a mídia fica só no exercício.",
+  description: "Anexa um vídeo (10–15 s) ou foto a um exercício, a partir de um arquivo no Mac (Filmes, Imagens, Downloads ou Mesa). Use na montagem do treino quando ciclo_estado/ciclo_planejar_dia mostrar exercício sem mídia. Mídia de APARELHO (equipmentId/gymId) está em pausa até a F-12: o servidor recusa; envie só com exerciseId.",
   inputSchema: { type: "object", additionalProperties: false, required: ["path", "exerciseId"], properties: {
     path: { type: "string", description: "caminho do arquivo .mp4/.mov/.webm/.jpg/.png/.webp" },
     exerciseId: { type: "string" },

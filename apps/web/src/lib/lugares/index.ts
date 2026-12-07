@@ -55,13 +55,14 @@ export async function apagarLugar(id: string, para: string | null): Promise<void
 }
 
 // ---------- mídia do aparelho ----------
-export const midiaDoAparelho = (gymId: string, equipmentId: string): GymMedia[] => S.gymMedia.filter((m) => m.gymId === gymId && m.equipmentId === equipmentId);
+// F-11 (#252): em stand-by (C.MIDIA_APARELHO_ATIVA = false) nada de mídia de aparelho aparece; os dados seguem em S.gymMedia para a F-12 (#253).
+export const midiaDoAparelho = (gymId: string, equipmentId: string): GymMedia[] => !C.MIDIA_APARELHO_ATIVA ? [] : S.gymMedia.filter((m) => m.gymId === gymId && m.equipmentId === equipmentId);
 /** Lugar "de agora": o do treino em andamento, o escolhido no Hoje ou o primeiro. */
 export const lugarAtual = () => S.gyms.find((g) => g.id === (S.session?.gymId ?? S.ui.gymId)) ?? S.gyms[0];
 /** Mídia dos aparelhos que o exercício usa, no lugar de agora (aparece no detalhe e na timeline do treino). */
 export function midiaDoExercicio(exId: string, gymId?: string): GymMedia[] {
   const eq = C.EXERCISE_BY_ID[exId]?.eq ?? [], g = gymId ?? lugarAtual()?.id;
-  return g ? S.gymMedia.filter((m) => m.gymId === g && eq.includes(m.equipmentId)) : [];
+  return g && C.MIDIA_APARELHO_ATIVA ? S.gymMedia.filter((m) => m.gymId === g && eq.includes(m.equipmentId)) : [];
 }
 
 const MIME_OK = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"];

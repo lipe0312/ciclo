@@ -43,7 +43,7 @@ export function PaginaAparelho({ gym, eqId }: { gym: Gym; eqId: string }) {
     <div class="grid dash"><div class="stack">
       <div class="card"><div class="exim big ap-big"><FotoAparelho eq={eq} w={480} h={320} /></div>
         {!tem && <div class="note warn" style="margin-top:12px"><Icon id="warn" /><span>Este aparelho não está marcado em {gym.name}. Dá para guardar a mídia mesmo assim.</span></div>}</div>
-      <div class="card"><h2>Sua mídia</h2>
+      {C.MIDIA_APARELHO_ATIVA && <div class="card"><h2>Sua mídia</h2>
         <p class="small sub" style="margin:4px 0 12px">Vídeo de 10 a 15 s ou fotos da regulagem (pino, banco, pegada). No treino aparece como “Sua academia · regulagem”.</p>
         {midia.length ? <ul class="lug-midias">{midia.map((m) => <Item key={m.id} m={m} />)}</ul> : <p class="small sub">Ainda não tem mídia deste aparelho aqui.</p>}
         <div style="margin-top:14px"><label class="f" for="lug-nota">Nota da regulagem (opcional)</label>
@@ -51,7 +51,7 @@ export function PaginaAparelho({ gym, eqId }: { gym: Gym; eqId: string }) {
         <div class="row wrapx" style="gap:8px;margin-top:10px">
           <label class={`btn pri ${busy ? "off" : ""}`}><Icon id="cam" />Gravar<input type="file" accept="video/*,image/*" capture="environment" class="sr" disabled={busy} onChange={pegar} /></label>
           <label class={`btn ${busy ? "off" : ""}`}>Da galeria<input type="file" accept="video/*,image/*" class="sr" disabled={busy} onChange={pegar} /></label></div>
-        <p class="small" role="status" aria-live="polite" style="margin-top:10px">{status}</p></div>
+        <p class="small" role="status" aria-live="polite" style="margin-top:10px">{status}</p></div>}
     </div><div class="stack">
       {eq.cardio && C.CARDIO_BY_ID[eq.cardio] && <div class="card"><h2>Cardio</h2>
         <p class="small sub" style="margin:4px 0 10px">Conta como “{C.CARDIO_BY_ID[eq.cardio].nm}” no registro de cardio.</p>

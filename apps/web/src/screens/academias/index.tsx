@@ -30,7 +30,7 @@ function Apagar({ g }: { g: Gym }) {
   const falta = dd.length > 0 && outros.length > 0 && !destino;
   return <>
     <SheetHead kicker="Apagar lugar" title={`Apagar ${g.name}?`} />
-    <p class="small" style="margin:10px 0">{n ? `As ${n} mídia(s) deste lugar vão para a lixeira e somem de vez em 30 dias.` : "Este lugar não tem mídia guardada."} Os treinos já feitos continuam no histórico.</p>
+    <p class="small" style="margin:10px 0">{C.MIDIA_APARELHO_ATIVA ? (n ? `As ${n} mídia(s) deste lugar vão para a lixeira e somem de vez em 30 dias. ` : "Este lugar não tem mídia guardada. ") : ""}Os treinos já feitos continuam no histórico.</p>
     {dd.length > 0 && (outros.length
       ? <fieldset class="lug-dest"><legend class="f">Você vai nestes dias: {dias(g.id)}. Para qual lugar mudar?</legend>
         {outros.map((o) => <label key={o.id} class="lug-radio"><input type="radio" name="destino" checked={destino === o.id} onChange={() => { destino = o.id; commit(); }} /><span>{o.name}<span class="tiny sub"> · {kindNm(o.kind)}</span></span></label>)}</fieldset>
@@ -99,10 +99,10 @@ function Lugar({ g }: { g: Gym }) {
         <dl class="refs"><div><dt>Dias</dt><dd>{d || "—"}</dd></div><div><dt>Lota</dt><dd>{g.busyHours.length ? g.busyHours.map((h) => h.replace("-", "–") + "h").join(", ") : "—"}</dd></div></dl></div>
     </div><div class="stack">
       <div class="card"><h2>Aparelhos <span class="badge num">{eqs.length}</span></h2>
-        <p class="small sub" style="margin:4px 0 10px">Toque em um aparelho para ver os exercícios e guardar a mídia da sua regulagem.</p>
+        <p class="small sub" style="margin:4px 0 10px">Toque em um aparelho para ver os exercícios que usam.</p>
         {eqs.length ? <ul class="lug-aps">{eqs.map((e) => { const n = midiaDoAparelho(g.id, e.id).length; return <li key={e.id}>
           <a class="lug-ap" href={href("academias", [g.id, "aparelho", e.id])}><FotoAparelho eq={e} w={64} h={48} />
-            <span><b>{e.nm}</b>{n > 0 && <span class="tiny sub"> · {n} mídia(s)</span>}</span><Icon id="arrow" /></a></li>; })}</ul>
+            <span><b>{e.nm}</b>{C.MIDIA_APARELHO_ATIVA && n > 0 && <span class="tiny sub"> · {n} mídia(s)</span>}</span><Icon id="arrow" /></a></li>; })}</ul>
           : <p class="small sub">Nenhum aparelho marcado. <a class="link44" href={href("academias", [g.id, "editar"])}>Marcar aparelhos</a></p>}</div>
     </div></div></>;
 }
