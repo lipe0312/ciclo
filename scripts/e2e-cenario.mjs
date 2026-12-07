@@ -713,6 +713,7 @@ async function navegacao(c) {
     await c.clicar("Voltar para Treino", ".top"); await naTela(c, "#treino", "Hoje");
   }, c);
   await tempoEmSegundos(c);
+  await pumpAoTerminar(c);
   await salvarSuaIa(c);
 }
 
@@ -759,6 +760,33 @@ async function tempoEmSegundos(c) {
     await c.ev("(() => { const i = [...document.querySelectorAll('.corr-serie.tempo .tl-seg input')].find((x) => x.value === '90'); i.focus(); i.value = '120'; i.dispatchEvent(new Event('change', { bubbles: true })); })()");
     await ate((v) => v.includes(120), "o servidor não tem 120 s");
     ok(!(await c.texto()).includes("mm:ss"), "a tela pede mm:ss");
+  }, c);
+}
+
+// #251 Pump em 5 níveis: ao terminar, a folha mostra os 5 níveis; tocar "fraco" grava 0.5 no feedback do servidor.
+async function pumpAoTerminar(c) {
+  const NIVEIS = ["muito fraco", "fraco", "normal", "forte", "muito forte"];
+  await passo("pump: a folha Terminar mostra os 5 níveis do músculo", async () => {
+    await c.ev(`(async () => { const id = crypto.randomUUID(); const r = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, date: ${HOJE_JS}, startedAt: Date.now(), plan: { name: 'Pump e2e', mode: 'normal', groups: [], prehab: [], why: [], dropped: [], missing: [], cap: 4, setsTotal: 2, estMinutes: 5, weekClosePct: 0, suggestCompensatory: false, perMuscle: { core: 1 }, items: [{ exerciseId: 'Plank', nm: 'Prancha', muscle: 'core', kind: 'isolado', sets: 2, reps: [30, 45], rest: 45, alts: [] }] } }) }); if (!r.ok) throw new Error('sessão ' + r.status); return id; })()`);
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), "sem botão para abrir o treino");
+    await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
+    ok(await c.esperar("[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Terminar')", 12000), "sem o botão Terminar");
+    for (let t = 0; t < 4 && !(await c.ev("!!document.querySelector('.sheet .seg.pump')")); t++) { // o 1º toque pode cair antes de a tela hidratar
+      await c.clicar("Terminar");
+      await c.esperar("!!document.querySelector('.sheet .seg.pump')", 3000);
+    }
+    ok(await c.ev("!!document.querySelector('.sheet .seg.pump')"), `a folha não mostrou o pump: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 300)}`);
+    igual(await c.ev("[...document.querySelector('.sheet .seg.pump').querySelectorAll('button')].map((b) => b.textContent.trim())"), NIVEIS, "níveis de pump");
+  }, c);
+  await passo("pump: tocar 'fraco' e salvar grava 0.5 no feedback do servidor", async () => {
+    await c.clicar("fraco", ".sheet .seg.pump");
+    igual(await c.ev("document.querySelector('.sheet .seg.pump button[aria-pressed=true]')?.textContent.trim()"), "fraco", "nível marcado");
+    await c.clicar("Salvar e encerrar", ".sheet");
+    const lerPump = `fetch('/api/account/export').then((r) => r.json()).then((j) => { const f = (j.session ?? []).map((x) => { try { return JSON.parse(x.feedback ?? 'null'); } catch { return null; } }).filter((x) => x?.pump); return f.length ? f[f.length - 1].pump : null; })`;
+    const fim = Date.now() + 8000; let v = null;
+    while (Date.now() < fim && !v) { v = await c.ev(lerPump); if (!v) await sleep(200); }
+    igual(v, { core: 0.5 }, "pump gravado");
   }, c);
 }
 

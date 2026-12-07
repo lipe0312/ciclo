@@ -1,7 +1,7 @@
 // Pump em 5 níveis (#251): constante única, validação e limiar do ajuste de volume.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PUMP_NIVEIS, PUMP_VALORES, PUMP_BAIXO, pumpValido, pumpRotulo, volumeDelta } from "../src/index.ts";
+import { PUMP_NIVEIS, PUMP_VALORES, PUMP_BAIXO, pumpValido, pumpRotulo, volumeDelta, weekProgression, weeklyTargets } from "../src/index.ts";
 
 test("5 níveis: valor e rótulo, em meios de 0 a 2", () => {
   assert.deepEqual(PUMP_NIVEIS.map((n) => n.valor), [0, 0.5, 1, 1.5, 2]);
@@ -29,7 +29,19 @@ test("limiar: fraco soma série, normal não; média de antigos e novos", () => 
   assert.equal(sinal(0.5), 1);
   assert.equal(sinal(1), 0);
   assert.equal(sinal(1.5), 0);
-  assert.equal(sinal((0 + 1) / 2), 1, "antigo baixo + bom = 0,5");
-  assert.equal(sinal((0.5 + 1) / 2), 0, "fraco + normal = 0,75, não é baixo");
-  assert.equal(sinal((0.5 + 0.5 + 1) / 3), 1, "fraco, fraco, normal");
+  assert.equal(sinal(0.5), 1);
+});
+
+// A média sai das sessões da semana passada: weekProgression recebe os pumps de cada treino (antigos 0/1/2 e novos em meios).
+test("média das sessões: [0, 1] soma série, [0,5, 1] não, [0,5, 0,5, 1] soma", () => {
+  const base = weeklyTargets(1, []);
+  const rodar = (pump: number[]) => weekProgression({ base, prevWeeks: [{ offsets: {} }], checkinsByWeek: [], pump: { triceps: pump }, freq: { triceps: 2 }, e1rm: [] });
+  const soma = rodar([0, 1]);
+  assert.equal(soma.targets.triceps, base.triceps + 1);
+  assert.deepEqual(soma.changes.map((c) => c.text), ["+1 série de tríceps: pump baixo"]);
+  const nao = rodar([0.5, 1]);
+  assert.equal(nao.targets.triceps, base.triceps);
+  assert.deepEqual(nao.changes, []);
+  assert.equal(rodar([0.5, 0.5, 1]).targets.triceps, base.triceps + 1);
+  assert.equal(rodar([1, 1.5, 2]).targets.triceps, base.triceps);
 });

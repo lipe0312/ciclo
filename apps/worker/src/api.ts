@@ -418,7 +418,7 @@ on("POST", "/api/sessions/:id/skip", async (req, env, p, u) => {
 on("POST", "/api/sessions/:id/finish", async (req, env, p, u) => {
   const b = await readJson<{ feedback: unknown }>(req, 16 * 1024);
   const pump = (b.feedback as { pump?: unknown } | null | undefined)?.pump;
-  if (pump !== undefined && (pump === null || typeof pump !== "object" || Array.isArray(pump) || Object.values(pump).some((v) => !pumpValido(v)))) throw new HttpError(400, "pump: use muito fraco, fraco, normal, forte ou muito forte");
+  if (pump !== undefined && (pump === null || typeof pump !== "object" || Array.isArray(pump) || Object.entries(pump).some(([m, v]) => !(MUSCLE_IDS as readonly string[]).includes(m) || !pumpValido(v)))) throw new HttpError(400, "pump: use muito fraco, fraco, normal, forte ou muito forte");
   const now = Date.now();
   const r = await env.DB.prepare("UPDATE session SET finished_at = ?2, closed_by = 'usuario', feedback = ?3 WHERE user_id = ?4 AND id = ?1 AND finished_at IS NULL")
     .bind(p.id, now, JSON.stringify(b.feedback ?? {}), u.id).run();

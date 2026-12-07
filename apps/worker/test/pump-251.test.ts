@@ -11,11 +11,22 @@ test("finish: rejeita valor fora dos 5 (sessão segue aberta); aceita os 5 níve
   const c = await call(env, "POST", "/api/sessions", { user: "ana", body: { id: sid, date: D, plan: { name: "x", groups: ["sup"], items: [] }, startedAt: Date.now() } });
   assert.equal(c.status, 201, c.text);
   const fechar = (pump: unknown) => call(env, "POST", `/api/sessions/${sid}/finish`, { user: "ana", body: { feedback: { pump } } });
-  for (const ruim of [{ ombro: 0.25 }, { ombro: 3 }, { ombro: "1" }, { ombro: null }, { ombro: -1 }, null, [1], 2]) {
+  const estado = async () => (await call(env, "GET", `/api/sessions/${sid}`, { user: "ana" })).data.finishedAt;
+  const feedbackGravado = async () => {
+    const ex = await call(env, "GET", "/api/account/export", { user: "ana" });
+    const linha = (ex.data.session as { id: string; feedback: string | null }[]).find((x) => x.id === sid);
+    return linha?.feedback ? JSON.parse(linha.feedback) : null;
+  };
+  for (const ruim of [{ ombor: 0.5 }, { ombro: 0.5, ombor: 1 }, { ombro: 0.25 }, { ombro: 3 }, { ombro: "1" }, { ombro: null }, { ombro: -1 }, null, [1], 2]) {
     assert.equal((await fechar(ruim)).status, 400, JSON.stringify(ruim));
+    assert.equal(await estado(), null, `sessão continua aberta após ${JSON.stringify(ruim)}`);
+    assert.equal(await feedbackGravado(), null, "nada gravado");
   }
-  const r = await fechar({ ombro: 0, triceps: 0.5, biceps: 1, peito: 1.5, costas: 2 });
+  const enviado = { ombro: 0, triceps: 0.5, biceps: 1, peito: 1.5, costas: 2 };
+  const r = await fechar(enviado);
   assert.equal(r.status, 200, r.text);
+  assert.ok((await estado()) != null, "fechou");
+  assert.deepEqual((await feedbackGravado()).pump, enviado, "o pump gravado é o enviado (0,5 lido de volta)");
   assert.equal(r.data.ok, true, r.text);
 });
 
