@@ -70,5 +70,7 @@ export function criarAgenda(d: DepsAgenda) {
   };
   const aoVisibilidade = () => { if (d.oculta()) parar(); else ligar(); };
   const aoVoltar = () => { if (!d.oculta() && d.agora() - ultima >= REPIQUE_MS) rodar(); };
-  return { ligar, parar, aoVisibilidade, aoFocus: aoVoltar, aoOnline: aoVoltar, ativo: () => timer !== undefined };
+  // `online` = a rede acabou de voltar: a conferência anterior pode ter falhado sem rede, então a janela não vale (conferir já ignora chamada em voo)
+  const aoOnline = () => { if (!d.oculta()) rodar(); };
+  return { ligar, parar, aoVisibilidade, aoFocus: aoVoltar, aoOnline, ativo: () => timer !== undefined };
 }

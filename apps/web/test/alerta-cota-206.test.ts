@@ -7,7 +7,7 @@ import { INTERVALO_MS, criarAgenda } from "../src/lib/atualizar/regras.ts";
 test("faixa: 69% não mostra, 70% mostra, null/lixo não mostra", () => {
   assert.equal(textoAlertaCota(69), null);
   assert.match(textoAlertaCota(70)!, /70%/);
-  assert.match(textoAlertaCota(95)!, /95%/);
+  assert.match(textoAlertaCota(95)!, /chegaram a 95%.*fotos, vídeos e convites novos.*o treino continua salvando/);
   for (const v of [null, undefined, "80", NaN]) assert.equal(textoAlertaCota(v), null);
 });
 
@@ -37,7 +37,7 @@ test("oculta: zero chamadas e sem timer; ao voltar retoma uma vez só (visibilit
   assert.equal(r.tarefas.length, 0);
   r.avancar(INTERVALO_MS * 5); assert.equal(r.est.chamadas, 1);
   r.ag.aoFocus(); r.ag.aoOnline(); assert.equal(r.est.chamadas, 1); // oculta: focus/online não chamam
-  r.est.oculta = false; r.ag.aoVisibilidade(); r.ag.aoFocus(); r.ag.aoOnline();
+  r.est.oculta = false; r.ag.aoVisibilidade(); r.ag.aoFocus();
   assert.equal(r.est.chamadas, 2); assert.equal(r.tarefas.length, 1);
   r.avancar(INTERVALO_MS); assert.equal(r.est.chamadas, 3);
 });
@@ -47,4 +47,11 @@ test("focus e online com a aba visível conferem; visibilitychange repetido não
   r.ag.aoFocus(); assert.equal(r.est.chamadas, 2);
   r.avancar(5000); r.ag.aoOnline(); assert.equal(r.est.chamadas, 3);
   r.ag.aoVisibilidade(); r.ag.aoVisibilidade(); assert.equal(r.tarefas.length, 1);
+});
+
+test("1ª conferência ao voltar falha sem rede e o online chega em < 1 s: confere de novo", () => {
+  const r = relogio(); r.ag.ligar(); r.est.oculta = true; r.ag.aoVisibilidade(); r.est.oculta = false;
+  r.avancar(INTERVALO_MS);
+  r.ag.aoVisibilidade(); assert.equal(r.est.chamadas, 2);
+  r.avancar(500); r.ag.aoOnline(); assert.equal(r.est.chamadas, 3);
 });

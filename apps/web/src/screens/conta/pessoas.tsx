@@ -96,7 +96,7 @@ export function Pessoas() {
   const motivo = ppl.motivo; // do servidor: sem fase, fase fechada ou sem vaga
   return <>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    {alertaCota && <div class="note" role="status"><Icon id="warn" />{alertaCota}</div>}
+    {alertaCota && <div class="note" role="status" style="margin-bottom:var(--sp-3)"><Icon id="warn" />{alertaCota}</div>}
     {ppl.fase && <CartaoFase fase={ppl.fase} vagas={ppl.vagas} onSalvo={load} />}
     <section class="card conta-sec" aria-labelledby="pp-conv">
       <div class="row between"><h2 id="pp-conv">Convidar</h2><span class={`badge num${ppl.vagas.cheio ? " warn" : ""}`}>{ppl.vagas.livres} {ppl.vagas.livres === 1 ? "vaga livre" : "vagas livres"}</span></div>
