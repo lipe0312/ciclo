@@ -55,7 +55,7 @@ test("troca: convite de uso único cria a conta de administração; a atual vira
   const ppl = await call(env, "GET", "/api/account/people", { user: admin.cookie });
   assert.equal(ppl.status, 200, ppl.text);
   assert.ok(ppl.data.invites.some((i: any) => i.id === pendId), "o convite pendente agora é da administração");
-  assert.deepEqual(ppl.data.log.map((l: any) => l.acao), ["conta_admin_criada", "convite_admin_criado", "convite_criado", "convite_criado"], "o log de antes da troca também passa");
+  assert.deepEqual(ppl.data.log.map((l: any) => l.acao), ["conta_admin_criada", "convite_admin_criado", "convite_criado", "convite_criado", "passkey_adicionada"], "o log de antes da troca também passa (#288: a passkey reserva também)");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE created_by = ?").get(uid).n, 0);
   // uso único: o mesmo convite não vale de novo, e não nasce outro convite de administração
   const de_novo = await registrar(env, cadastro(inv.data, "Outro"));
@@ -141,7 +141,7 @@ test("export da conta de treino: sem convites, log de administração nem dado d
   const ea = await call(env, "GET", "/api/account/export", { user: admin.cookie });
   assert.ok(ea.data.invites.length >= 1);
   assert.ok(!ea.text.includes("pendente@exemplo.com"));
-  assert.deepEqual(ea.data.admin_log.map((l: any) => l.acao), ["convite_criado", "convite_criado", "convite_admin_criado", "conta_admin_criada", "espelho_ligado"]);
+  assert.deepEqual(ea.data.admin_log.map((l: any) => l.acao), ["passkey_adicionada", "convite_criado", "convite_criado", "convite_admin_criado", "conta_admin_criada", "espelho_ligado"]);
 });
 
 test("espelho_autorizado: só a conta de administração liga e desliga, com Face ID recente", async (t) => {
@@ -211,7 +211,8 @@ test("revisão: sessão aberta por código de recuperação não vale como Face 
   const rec = cookieDe(r);
   for (const [m, p, b] of [["GET", "/api/account/people"], ["POST", "/api/account/invites", { email: "x@exemplo.com", nome: "X" }], ["GET", "/api/account/export"]] as const) {
     const x = await call(env, m, p, { user: rec, body: b });
-    assert.equal(x.status, 403, `${m} ${p}: ${x.text}`); assert.equal(x.data.code, "reauth");
+    // #288 a sessão aberta por código de recuperação nem chega às rotas de administração: só recadastra a passkey
+    assert.equal(x.status, 403, `${m} ${p}: ${x.text}`); assert.equal(x.data.code, "admin_passkey");
   }
   const novo = await reauth(env, rec, d.auth);
   assert.equal((await call(env, "GET", "/api/account/people", { user: novo })).status, 200, "depois da passkey, administra");

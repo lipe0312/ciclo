@@ -166,24 +166,28 @@ test("Sair de todos: sessão roubada deixa de valer; a outra conta segue", async
 
 test("sessão (#62): deslizante de 30 dias, teto de 180 desde o login; vencida = 401", async () => {
   const env = envConta();
-  const d = await dono(env);
-  env.DB.raw.prepare("UPDATE sessions SET expires_at = ?").run(Date.now() + 10 * 86_400_000);
+  // #288 a sessão da administração vence em 12 h (teste próprio em admin-email-288); aqui, a conta de treino
+  const d = await contaPorConvite(env, (await dono(env)).cookie, "Ana Fictícia");
+  const uid = (await as(env, d.cookie, "GET", "/api/account")).data.account.id as string;
+  const sess = (sql: string, ...a: unknown[]) => env.DB.raw.prepare(sql + " WHERE user_id = ?").run(...a, uid);
+  const exp = () => env.DB.raw.prepare("SELECT expires_at FROM sessions WHERE user_id = ?").get(uid).expires_at;
+  sess("UPDATE sessions SET expires_at = ?", Date.now() + 10 * 86_400_000);
   const r = await as(env, d.cookie, "GET", "/api/account");
   assert.match(r.headers.get("set-cookie") ?? "", /Max-Age=259(19|20)\d\d/);
-  assert.ok(env.DB.raw.prepare("SELECT expires_at FROM sessions").get().expires_at > Date.now() + 29 * 86_400_000);
+  assert.ok(exp() > Date.now() + 29 * 86_400_000);
   // perto do teto: renova só até 180 dias desde o login
-  env.DB.raw.prepare("UPDATE sessions SET created_at = ?, expires_at = ?").run(Date.now() - 175 * 86_400_000, Date.now() + 86_400_000);
+  sess("UPDATE sessions SET created_at = ?, expires_at = ?", Date.now() - 175 * 86_400_000, Date.now() + 86_400_000);
   await as(env, d.cookie, "GET", "/api/account");
-  assert.ok(env.DB.raw.prepare("SELECT expires_at FROM sessions").get().expires_at <= Date.now() + 5 * 86_400_000 + 1000, "não passa do teto");
-  env.DB.raw.prepare("UPDATE sessions SET created_at = ?, expires_at = ?").run(Date.now() - 181 * 86_400_000, Date.now() + 86_400_000);
+  assert.ok(exp() <= Date.now() + 5 * 86_400_000 + 1000, "não passa do teto");
+  sess("UPDATE sessions SET created_at = ?, expires_at = ?", Date.now() - 181 * 86_400_000, Date.now() + 86_400_000);
   assert.equal((await as(env, d.cookie, "GET", "/api/account")).status, 401, "passou de 180 dias");
-  env.DB.raw.prepare("UPDATE sessions SET created_at = ?, expires_at = ?").run(Date.now(), Date.now() - 1);
+  sess("UPDATE sessions SET created_at = ?, expires_at = ?", Date.now(), Date.now() - 1);
   assert.equal((await as(env, d.cookie, "GET", "/api/account")).status, 401);
 });
 
 test("reauth (#225, ASVS V7.2.4): Face ID de novo gira o token; o antigo dá 401, o novo funciona e a sessão não fica mais longa", async () => {
   const env = envConta();
-  const d = await dono(env);
+  const d = await contaPorConvite(env, (await dono(env)).cookie, "Ana Fictícia"); // #288 conta de treino (a administração vence em 12 h)
   const uid = (await as(env, d.cookie, "GET", "/api/account")).data.account.id as string;
   // sessão perto do teto de 180 dias, travada (app fechado) e com aviso de aparelho pendente: o reauth não pode zerar nada disso
   const criada = Date.now() - 179 * 86_400_000;

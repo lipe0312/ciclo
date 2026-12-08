@@ -52,6 +52,8 @@ export interface AuthUser {
   reauthAt?: number | null;
   /** #234: por onde foi a última confirmação nesta sessão ("passkey", "recuperacao" ou "google"); a administração só aceita "passkey". */
   reauthVia?: "passkey" | "recuperacao" | "google" | null;
+  /** #288: como esta sessão entrou ("passkey", "recuperacao" ou "google"); a administração sem passkey só recadastra a passkey. */
+  loginVia?: "passkey" | "recuperacao" | "google" | null;
   /** #62: falta aceitar a versão vigente dos termos ou da privacidade (app e MCP bloqueiam até aceitar). */
   aceitePendente?: boolean;
   /** #81: escopos do token do MCP ("ler" ou "ler escrever"). Ausente = sessão do app ou bootstrap local (tudo). */

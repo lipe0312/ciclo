@@ -3,17 +3,19 @@
 import type { ComponentType } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core/google";
-import { api } from "../../lib/api/index.ts";
+import { HttpError, api } from "../../lib/api/index.ts";
 import { replace } from "../../lib/roteador/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Codigos } from "../entrar/codigos.tsx";
-import { comFaceId, criarPasskey, erroPasskey, temPasskey } from "../entrar/webauthn.ts";
+import { comFaceId, criarPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "../entrar/webauthn.ts";
 import { dia, limparNavegador } from "./comum.tsx";
+import { TrocaEmail } from "./troca-email.tsx";
+import type { InfoAdmin } from "./troca-email.tsx";
 
 interface Sessao { id: string; aparelho: string; createdAt: number; lastSeenAt: number | null; via: string; atual: boolean; aviso: boolean }
 interface Passkey { id: string; createdAt: number; lastUsedAt: number | null; sincronizada: boolean }
 interface Google { disponivel: boolean; conectado: boolean; email: string | null; desde: number | null; ultimoUso: number | null }
-interface Devices { sessions: Sessao[]; passkeys: Passkey[]; codigosRestantes: number; google?: Google }
+interface Devices { sessions: Sessao[]; passkeys: Passkey[]; codigosRestantes: number; google?: Google; admin?: InfoAdmin /* #288 só a administração */ }
 const VIA: Record<string, string> = { recuperacao: " (código)", google: " (Google)" };
 
 const paraLogin = () => { limparNavegador(); location.hash = "#entrar"; location.reload(); };
@@ -25,7 +27,14 @@ export function Seguranca() {
   const [busy, setBusy] = useState("");
   const [Outro, setOutro] = useState<ComponentType | null>(null); // #83: texto de ajuda em chunk à parte (orçamento de JS inicial)
   useEffect(() => { import("./outro-aparelho.tsx").then((m) => setOutro(() => m.OutroAparelho)).catch(() => {}); }, []);
-  const load = async () => setDev(await api<Devices>("GET", "/api/account/devices"));
+  // #288 administração que entrou com código de recuperação: só recadastra a passkey; o Face ID por ela libera o resto
+  const [soPasskey, setSoPasskey] = useState(false);
+  const load = async () => {
+    try { setDev(await api<Devices>("GET", "/api/account/devices")); setSoPasskey(false); } catch (e) {
+      if (e instanceof HttpError && (e.data as { code?: string } | null)?.code === "admin_passkey") { setSoPasskey(true); return; }
+      throw e;
+    }
+  };
   useEffect(() => { load().catch(() => setErro("Não deu para carregar os aparelhos.")); }, []);
   // #170 volta do Google (?google=<código>): só códigos conhecidos viram texto; a URL fica limpa
   useEffect(() => {
@@ -44,6 +53,7 @@ export function Seguranca() {
   return <>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {codigos.length > 0 && <Codigos codigos={codigos} onOk={() => setCodigos([])} />}
+    {soPasskey && <div class="note" role="alert"><Icon id="info" /><span>Você entrou com um código de recuperação. A administração entra só com passkey: crie a passkey deste aparelho abaixo e confirme com o Face ID. Por 24 h depois disso, trocar o e-mail, apagar passkey e gerar códigos ficam travados.</span></div>}
 
     {avisos.map((s) => <section key={s.id} class="card conta-sec conta-aviso" role="alert" aria-labelledby={`av-${s.id}`}>
       <h2 id={`av-${s.id}`}><Icon id="warn" />Login em aparelho novo</h2>
@@ -78,6 +88,7 @@ export function Seguranca() {
       <h2 id="ct-pk">Passkeys</h2>
       <p class="small sub">Com o iCloud Keychain, a passkey do iPhone já vale no Mac e no iPad. Adicione outra se usar um aparelho fora dele.</p>
       {dev?.passkeys.length === 1 && <p class="small sub">Mantenha ao menos uma: para apagar esta, adicione outra antes.</p>}
+      {dev?.admin && dev.passkeys.length < dev.admin.passkeysMin && <div class="note" role="note"><Icon id="info" /><span>A administração convida só com {dev.admin.passkeysMin} passkeys: adicione a do aparelho reserva. Perder um aparelho não tranca a conta.</span></div>}
       <ul class="conta-list">{dev?.passkeys.map((p, i) => <li key={p.id}>
         <div><strong>Passkey {i + 1}</strong>{p.sincronizada && <span class="badge ok" style="margin-left:6px">sincronizada</span>}
           <p class="tiny sub">Criada em {dia(p.createdAt)} · último uso {dia(p.lastUsedAt)}</p></div>
@@ -87,7 +98,9 @@ export function Seguranca() {
         }}>Apagar</button>
       </li>)}</ul>
       <button type="button" class="btn pri full" disabled={!!busy || !temPasskey()} onClick={() => act("nova", async () => {
-        await comFaceId(() => criarPasskey({})); toast("Passkey criada neste aparelho"); await load(); // #62: pede Face ID recente
+        await comFaceId(() => criarPasskey({})); // #62: pede Face ID recente
+        if (soPasskey) await faceIdDeNovo(); // #288 a passkey nova confirma a administração nesta sessão
+        toast("Passkey criada neste aparelho"); await load();
       })}><Icon id="plus" />{busy === "nova" ? "Aguardando o Face ID…" : "Adicionar passkey neste aparelho"}</button>
     </section>
 
@@ -109,6 +122,8 @@ export function Seguranca() {
         })}>{busy === "g" ? "Abrindo o Google…" : "Conectar Google"}</button>
       </>}
     </section>}
+
+    {dev?.admin && <TrocaEmail info={dev.admin} />}
 
     {Outro && <Outro />}
 

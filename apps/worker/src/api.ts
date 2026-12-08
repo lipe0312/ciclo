@@ -1,6 +1,6 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { motivoRotaRecusada, rotaPermitida } from "@ciclo/core";
+import { ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
 import { MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
@@ -21,7 +21,7 @@ import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, exigirFaceIdAdmin, perfilConta, registerConta } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
@@ -80,8 +80,10 @@ on("GET", "/api/state", async (req, env, _p, u) => {
 on("GET", "/api/account", async (_req, env, _p, u) => json({
   account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente,
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
-  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE } : {}),
+  // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
+  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id) } : {}),
 }));
+const trocaRecente = async (env: Env, uid: string) => { const t = await ultimaTrocaEmail(env, uid); return t != null && Date.now() - t < TROCA_EMAIL_MS ? t : null; };
 
 on("PATCH", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 4 * 1024);
@@ -99,7 +101,7 @@ on("GET", "/api/account/export", async (_req, env, _p, u) => {
 on("DELETE", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 1024);
   if (b.confirm !== "APAGAR") throw new HttpError(400, 'confirme com {"confirm":"APAGAR"}');
-  exigirFaceId(u); // #62: apagar a conta pede Face ID
+  exigirFaceIdDoPapel(u); // #62: apagar a conta pede Face ID (#288: na administração, só a passkey)
   // #54: a dona não apaga a própria conta enquanto houver outras (ninguém mais administraria convites e resets)
   if (u.role === "owner" && ((await env.DB.prepare("SELECT COUNT(*) AS n FROM user").first<{ n: number }>())?.n ?? 0) > 1)
     throw new HttpError(409, "apague ou passe as outras contas antes: a dona não sai enquanto houver outras pessoas", "dona_com_contas");
@@ -705,6 +707,10 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
     if (!m) continue;
     // #234 o papel decide a rota: a conta de administração (owner) só usa a própria conta e a administração; a de treino, nada de administração
     if (!rotaPermitida(u.role, `${r.method} ${r.path}`)) return json({ error: motivoRotaRecusada(u.role), code: u.role === "owner" ? "conta_admin" : "so_admin" }, 403);
+    // #288 a administração entra só por passkey: a sessão aberta por código de recuperação (ou Google, de antes) só vê a conta e os
+    // aparelhos, sai e recadastra a passkey; o Face ID por passkey nesta sessão libera o resto
+    if (u.role === "owner" && u.via === "sessao" && !sessaoAdminPorPasskey(u.loginVia, u.reauthVia) && !ROTAS_ADMIN_SEM_PASSKEY.includes(`${r.method} ${r.path}`))
+      return json({ error: "a conta de administração entra só com a passkey: adicione uma em Conta → Segurança e confirme com o Face ID", code: "admin_passkey" }, 403);
     const upload = r.path === "/api/media" || r.path === "/api/transcribe";
     try {
       if (isWrite(req.method)) {

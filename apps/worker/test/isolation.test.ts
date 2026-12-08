@@ -5,9 +5,11 @@ import { CONSENT_VERSAO } from "@ciclo/core";
 import assert from "node:assert/strict";
 import { EQUIPMENT } from "@ciclo/core";
 import { routeSignatures } from "../src/api.ts";
+import { newMcpToken } from "../src/auth.ts";
 import { toolNames } from "../src/mcp.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
-import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
+import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers.ts";
+import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
 import { midiaAparelho } from "../src/api.ts";
 midiaAparelho.ativa = true; // F-11 (#252): religada aqui; o stand-by é testado em midia-aparelho-252.test.ts
@@ -150,6 +152,9 @@ async function matriz(env: any, ana: string, bia: string) {
     // #234 convite da conta de administração e a marca do espelho: só a administração → 403 (a B não ganha a marca)
     ["POST /api/account/invites/admin", () => a("POST", "/api/account/invites/admin", { email: "invasora@exemplo.com", nome: "Invasora" }), 403],
     ["PUT /api/account/people/:id/espelho", () => a("PUT", `/api/account/people/${B.uid}/espelho`, { autorizado: true }), 403],
+    // #288 troca do e-mail da administração: só ela → 403 (o e-mail da B não muda, a sessão dela não cai)
+    ["POST /api/account/email/opcoes", () => a("POST", "/api/account/email/opcoes", {}), 403],
+    ["POST /api/account/email", () => a("POST", "/api/account/email", { challengeId: "0".repeat(32), credential: {}, email: "invasora@exemplo.com", confirmacao: "invasora@exemplo.com" }), 403],
     ["PUT /api/measurements/:date", () => a("PUT", `/api/measurements/${D}`, { armCm: 40 })],
     ["PUT /api/profile", () => a("PUT", "/api/profile", profile("A2"))],
     ["PATCH /api/profile", () => a("PATCH", "/api/profile", profile("A3"))], // #71 passo dos Primeiros passos
@@ -391,5 +396,45 @@ test("#234 conta de administração: toda rota de treino → 403 sem vazar a B; 
   const pp = await call(env, "GET", "/api/account/people", { user: d.cookie });
   assert.equal(pp.status, 200); noLeak("people", pp.text);
   assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200, "o token da B segue só dela");
+  assert.equal(await snap(env, bia.cookie), before, "dados da B mudaram");
+});
+
+// #288 regressão da #234 depois do endurecimento: a administração com passkey, Face ID recente e o e-mail trocado continua sem
+// treino, Chat, MCP e chaves de API; a troca do e-mail dela não toca a B (dados, e-mail e sessão).
+test("#288 administração endurecida: com e-mail trocado segue 403 em todo treino, Chat, MCP e chaves; a B fica intacta", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`));
+  t.mock.method(globalThis, "fetch", async () => new Response("[]", { status: 200 }));
+  const env = envConta();
+  const d = await dono(env);
+  const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const B = await seed(env, bia.cookie, "MARCA_B", SID_B, MARK_KG);
+  env.DB.raw.exec("DELETE FROM rate_limit");
+  const emailB = env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email;
+  const before = await snap(env, bia.cookie);
+  const noLeakB = (text: string) => { for (const x of [B.prop, B.mem, "MARCA_B", B.food, B.uid, emailB]) assert.ok(!text.includes(x), `vazou ${x}`); };
+  // troca do e-mail da administração com a passkey na hora; todas as sessões dela caem e ela entra de novo com a passkey
+  const op = await call(env, "POST", "/api/account/email/opcoes", { user: d.cookie, body: {} });
+  assert.equal(op.status, 200, op.text);
+  const credential = await assinar(d.auth, { ...ORIGEM, challenge: op.data.options.challenge });
+  const tr = await call(env, "POST", "/api/account/email", { user: d.cookie, body: { challengeId: op.data.challengeId, credential, email: "gestao@exemplo.org", confirmacao: "gestao@exemplo.org" } });
+  assert.equal(tr.status, 200, tr.text);
+  const adm = (await entrar(env, d.auth)).cookie;
+  const livres = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
+  const amostra = (p: string) => p.replace(/:(\w+)/g, (_m, k) => (k === "date" ? D : k === "setNo" ? "1" : k === "id" ? B.tokenId : k === "sid" ? SID_B : "x1"));
+  for (const sig of routeSignatures().filter((s) => !livres.has(s))) {
+    const [m, p] = sig.split(" ");
+    const r = await call(env, m, amostra(p), { user: adm, body: m === "GET" ? undefined : { date: D, text: "x", id: B.tokenId } });
+    assert.equal(r.status, 403, `${sig}: ${r.status}`); assert.equal(r.data.code, "conta_admin", sig);
+  }
+  // um token do MCP da ADMINISTRAÇÃO (criado à mão, como se viesse de antes da #234) é recusado no /mcp e no /mcp/media
+  const admId = (await call(env, "GET", "/api/account", { user: adm })).data.account.id as string;
+  const tok = await newMcpToken();
+  env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(tok.id, admId, tok.hash, Date.now());
+  const ra = await mcp(env, tok.token, "ciclo_estado");
+  assert.equal(ra.status, 403, ra.text); assert.equal(ra.data.code, "conta_admin"); noLeakB(ra.text);
+  assert.equal((await call(env, "POST", "/mcp/media", { bearer: tok.token, raw: new Uint8Array([137, 80, 78, 71, 1]), ct: "image/png" })).status, 403);
+  assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200, "o token da B segue só dela");
+  assert.equal(env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email, emailB, "o e-mail da B não muda");
+  assert.equal((await call(env, "GET", "/api/account", { user: bia.cookie })).status, 200, "a sessão da B não cai");
   assert.equal(await snap(env, bia.cookie), before, "dados da B mudaram");
 });

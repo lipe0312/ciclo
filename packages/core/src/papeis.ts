@@ -3,7 +3,7 @@
 // dono é uma conta comum (`user`). Se a conta de treino (ou um token dela) vazar, não leva o poder de administrar nem os
 // e-mails dos convidados. Regras puras aqui; o Worker só confere (api.ts, index.ts, oauth.ts).
 
-import { faceIdRecente } from "./cadastro.ts";
+import { emailValido, faceIdRecente } from "./cadastro.ts";
 
 export type Papel = "owner" | "user";
 
@@ -29,6 +29,8 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   "GET /api/account/people", "POST /api/account/invites", "DELETE /api/account/invites/:id", "POST /api/account/invites/admin",
   "GET /api/account/fases", "POST /api/account/fases", "PATCH /api/account/fases/:id", "POST /api/account/people/:id/reset",
   "PUT /api/account/people/:id/espelho",
+  // #288 troca do e-mail da administração: desafio de passkey só para esta ação e a troca com a passkey na hora
+  "POST /api/account/email/opcoes", "POST /api/account/email",
 ];
 
 const ADMIN = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
@@ -66,6 +68,7 @@ export function validarEspelhoAutorizado(b: unknown): { ok: true; valor: boolean
 export const ACOES_ADMIN = [
   "conta_admin_criada", "convite_criado", "convite_admin_criado", "convite_revogado", "acesso_resetado",
   "fase_criada", "fase_editada", "espelho_ligado", "espelho_desligado",
+  "login", "email_trocado", "passkey_adicionada", "passkey_removida", // #288
 ] as const;
 export type AcaoAdmin = typeof ACOES_ADMIN[number];
 
@@ -79,5 +82,74 @@ const ROTULOS: Record<AcaoAdmin, string> = {
   fase_editada: "Fase editada",
   espelho_ligado: "Espelho autorizado",
   espelho_desligado: "Espelho desautorizado",
+  login: "Entrada com passkey",
+  email_trocado: "E-mail da administração trocado",
+  passkey_adicionada: "Passkey adicionada",
+  passkey_removida: "Passkey removida",
 };
 export const rotuloAcaoAdmin = (a: AcaoAdmin) => ROTULOS[a] ?? "Ação de administração";
+
+// ---- #288 a conta de administração é a mais protegida do app (ADR-0019) ----
+
+/** Troca do e-mail da administração: no máximo uma a cada 7 dias. */
+export const TROCA_EMAIL_MS = 7 * 86_400_000;
+/** Sessão da administração: vence 12 h depois do login, mesmo em uso. */
+export const ADMIN_SESSAO_MAX_MS = 12 * 3_600_000;
+/** Sessão da administração: vence depois de 30 min sem uso. */
+export const ADMIN_SESSAO_OCIOSA_MS = 30 * 60_000;
+/** Passkeys exigidas antes de convidar: o aparelho principal e o reserva (perder um não tranca a administração). */
+export const PASSKEYS_MIN_ADMIN = 2;
+
+export const podeConvidarComPasskeys = (n: number) => Number.isInteger(n) && n >= PASSKEYS_MIN_ADMIN;
+
+/** Sessão da administração viva: menos de 12 h desde o login e menos de 30 min desde o último uso (sem uso = desde o login). */
+export function sessaoAdminViva(s: { createdAt: number; lastSeenAt: number | null }, now: number): boolean {
+  return now - s.createdAt <= ADMIN_SESSAO_MAX_MS && now - (s.lastSeenAt ?? s.createdAt) <= ADMIN_SESSAO_OCIOSA_MS;
+}
+
+/** A sessão da administração passou por uma passkey (login ou Face ID por passkey). Código de recuperação e Google não. */
+export const sessaoAdminPorPasskey = (via: string | null | undefined, reauthVia: string | null | undefined) => via === "passkey" || reauthVia === "passkey";
+
+/** Sessão da administração sem passkey (entrou com código de recuperação): só recadastrar a passkey (`/auth/register/options`,
+ *  fora de /api) e sair (`/auth/logout`). Nada de ler a conta e os aparelhos nem sair de todos; a versão (só um contador) fica
+ *  para o app não acusar erro. Depois, o Face ID por passkey libera o resto. */
+export const ROTAS_ADMIN_SEM_PASSKEY: readonly string[] = ["GET /api/version"];
+
+/** Pedidos que o app faz sozinho (a versão a cada 30 s com a aba visível) não contam como uso: a sessão da administração
+ *  vence com 30 min sem a pessoa mexer, mesmo com a aba aberta. */
+export const contaComoAtividade = (method: string, path: string) => !(method === "GET" && path === "/api/version");
+
+/** Passkey adicionada numa sessão aberta por código de recuperação: por 24 h a administração não troca o e-mail, não apaga
+ *  passkey nem gera códigos novos (um código vazado não vira tomada total antes de o dono ver o registro). */
+export const TRAVA_RECUPERACAO_MS = 24 * 3_600_000;
+
+/** Passkey nova na administração: Face ID por passkey recente, ou o código de recuperação recente na sessão que ele abriu
+ *  (recadastrar depois de perder o aparelho). O Google nunca vale. */
+export function podeAdicionarPasskeyAdmin(s: { loginVia: string | null | undefined; reauthVia: string | null | undefined; reauthAt: number | null | undefined }, now: number): boolean {
+  if (!faceIdRecente(s.reauthAt, now)) return false;
+  return s.reauthVia === "passkey" || (s.reauthVia === "recuperacao" && s.loginVia === "recuperacao");
+}
+
+/** Escritas da administração que não pedem Face ID: encerrar um aparelho (só tira acesso), aceitar os termos e pedir o desafio
+ *  da troca de e-mail (a troca em si exige a passkey na hora). Todas as outras pedem (teste do Worker varre o roteador). */
+export const ROTAS_ADMIN_ESCRITA_SEM_FACEID: readonly string[] = [
+  "DELETE /api/account/sessions/:id", "POST /api/account/consent", "POST /api/account/email/opcoes",
+];
+
+/** Quanto falta (ms) para a próxima troca de e-mail; 0 = pode. Data no futuro conta como agora (não encurta o prazo). */
+export function esperaTrocaEmail(ultima: number | null | undefined, now: number): number {
+  if (ultima == null) return 0;
+  return Math.max(0, Math.min(ultima, now) + TROCA_EMAIL_MS - now);
+}
+
+export type TrocaEmail = { ok: true; email: string } | { ok: false; erro: string; code: "email_invalido" | "email_confirmacao" | "email_igual" };
+/** POST /api/account/email { email, confirmacao }: formato válido, digitado duas vezes igual e diferente do atual.
+ *  As mensagens nunca repetem o e-mail (nem o domínio). Outra conta e convite pendente o Worker confere depois da passkey. */
+export function validarTrocaEmail(b: unknown, atual: string | null | undefined): TrocaEmail {
+  const o = b && typeof b === "object" && !Array.isArray(b) ? b as Record<string, unknown> : {};
+  const email = emailValido(o.email);
+  if (!email || email.endsWith(".invalid")) return { ok: false, erro: "digite um e-mail válido", code: "email_invalido" };
+  if (emailValido(o.confirmacao) !== email) return { ok: false, erro: "os dois e-mails não são iguais", code: "email_confirmacao" };
+  if (emailValido(atual) === email) return { ok: false, erro: "este já é o e-mail da administração", code: "email_igual" };
+  return { ok: true, email };
+}

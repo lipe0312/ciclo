@@ -10,6 +10,8 @@ import {
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
+  PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
+  sessaoAdminViva, validarTrocaEmail,
 } from "@ciclo/core";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
 import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
@@ -29,6 +31,8 @@ export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
 const MAX_PASSKEYS = 10;
 const SEEN_EVERY_MS = 5 * 60_000;
+/** #288 a sessão da administração vence com 30 min parada: o último uso dela é gravado a cada minuto (não a cada 5). */
+const SEEN_ADMIN_MS = 60_000;
 /** Teto amplo de POST em /auth/* por IP (janela fixa). As tentativas que validam segredo têm o limite de 5/min e o bloqueio da #56. */
 export const AUTH_LIMIT = { max: 30, windowMs: 10 * 60_000 } as const;
 
@@ -100,18 +104,20 @@ export async function avisoDeAparelho(env: Env, uid: string, req: Request, now: 
   return results.some((r) => aparelhoDe(r.user_agent) === meu) ? now : null;
 }
 
-type SessaoRow = UserRow & { sid: string; s_created: number; expires_at: number; s_seen: number | null; reauth_at: number | null; reauth_via: ReauthVia | null; trava: number; aceites: number };
-const SESSAO_SQL = `SELECT s.id AS sid, s.created_at AS s_created, s.expires_at, s.last_seen_at AS s_seen, s.reauth_at, s.reauth_via, s.trava,
+type SessaoRow = UserRow & { sid: string; s_created: number; expires_at: number; s_seen: number | null; s_via: Via; reauth_at: number | null; reauth_via: ReauthVia | null; trava: number; aceites: number };
+const SESSAO_SQL = `SELECT s.id AS sid, s.created_at AS s_created, s.expires_at, s.last_seen_at AS s_seen, s.via AS s_via, s.reauth_at, s.reauth_via, s.trava,
     u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, u.onboarding_done_at, u.deleted_at,
     (SELECT COUNT(*) FROM consent c WHERE c.user_id = u.id AND ((c.doc = 'termos' AND c.versao = ?2) OR (c.doc = 'privacidade' AND c.versao = ?3))) AS aceites
   FROM sessions s JOIN user u ON u.id = s.user_id WHERE s.id_hash = ?1`;
 
-/** Sessão do cookie, viva (30 dias sem uso e 180 desde o login), sem renovar nem olhar a trava. null = sem sessão. */
+/** Sessão do cookie, viva (30 dias sem uso e 180 desde o login), sem renovar nem olhar a trava. null = sem sessão.
+ *  #288 a da administração vence antes: 12 h desde o login e 30 min sem uso (core/papeis.ts sessaoAdminViva). */
 export async function sessaoDoCookie(req: Request, env: Env, now: number): Promise<{ row: SessaoRow; token: string } | null> {
   const token = cookie(req, SESSION_COOKIE);
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const row = await env.DB.prepare(SESSAO_SQL).bind(await sha256Hex(token), CONSENT_VERSAO.termos, CONSENT_VERSAO.privacidade).first<SessaoRow>();
   if (!row || row.deleted_at != null || !sessionAlive({ createdAt: row.s_created, expiresAt: row.expires_at }, now)) return null;
+  if (row.role === "owner" && !sessaoAdminViva({ createdAt: row.s_created, lastSeenAt: row.s_seen }, now)) return null;
   return { row, token };
 }
 
@@ -121,31 +127,38 @@ export async function authenticateSession(req: Request, env: Env, now = Date.now
   const s = await sessaoDoCookie(req, env, now);
   if (!s) return null;
   const { row, token } = s;
-  const user: AuthUser = { ...userRowToAuth(row), via: "sessao", sessionId: row.sid, reauthAt: row.reauth_at, reauthVia: row.reauth_via, aceitePendente: row.aceites < CONSENT_DOCS.length };
+  const user: AuthUser = { ...userRowToAuth(row), via: "sessao", sessionId: row.sid, reauthAt: row.reauth_at, reauthVia: row.reauth_via, loginVia: row.s_via, aceitePendente: row.aceites < CONSENT_DOCS.length };
   if (row.trava || precisaFaceId({ lastSeenAt: row.s_seen, createdAt: row.s_created }, now)) {
     if (!row.trava) await env.DB.prepare("UPDATE sessions SET trava = 1 WHERE id = ?1 AND user_id = ?2").bind(row.sid, row.id).run();
     return { user, trava: true };
   }
-  const renew = sessionRenewal({ createdAt: row.s_created, expiresAt: row.expires_at }, now);
+  // #288 a sessão da administração não renova (vence em 12 h) e grava o uso a cada minuto (vence com 30 min parada).
+  // Pedido automático do app (a versão a cada 30 s) não conta como uso: a aba aberta e parada não segura a sessão.
+  const admin = row.role === "owner";
+  if (admin && !contaComoAtividade(req.method, new URL(req.url).pathname)) return { user };
+  const renew = admin ? null : sessionRenewal({ createdAt: row.s_created, expiresAt: row.expires_at }, now);
   if (renew) await env.DB.prepare("UPDATE sessions SET expires_at = ?2, last_seen_at = ?3 WHERE id = ?1 AND user_id = ?4").bind(row.sid, renew, now, row.id).run();
-  else if (row.s_seen == null || now - row.s_seen >= SEEN_EVERY_MS) await env.DB.prepare("UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1 AND user_id = ?3").bind(row.sid, now, row.id).run();
+  else if (row.s_seen == null || now - row.s_seen >= (admin ? SEEN_ADMIN_MS : SEEN_EVERY_MS)) await env.DB.prepare("UPDATE sessions SET last_seen_at = ?2 WHERE id = ?1 AND user_id = ?3").bind(row.sid, now, row.id).run();
   await touchUser(env, row, now);
   return { user, setCookie: renew ? sessionCookie(token, renew - now) : undefined };
 }
 
 /** #62 adicionar passkey: só com a sessão do cookie DESTRAVADA e Face ID (ou código de recuperação) dos últimos 5 min.
- *  Sem cookie, só o usuário de dev local (`quem`, localhost + DEV_NO_AUTH). Devolve o id da conta. */
-async function contaParaAdicionar(req: Request, env: Env, quem: Quem, now: number): Promise<string> {
+ *  Sem cookie, só o usuário de dev local (`quem`, localhost + DEV_NO_AUTH). Devolve o id da conta e se a sessão veio de um código.
+ *  #288 na administração: Face ID por passkey, ou o código de recuperação recente na sessão que ele abriu; o Google nunca. */
+async function contaParaAdicionar(req: Request, env: Env, quem: Quem, now: number): Promise<{ uid: string; porCodigo: boolean }> {
   const cur = await sessaoDoCookie(req, env, now);
   if (!cur) {
     const me = await quem(req, env);
-    if (me?.via === "dev") return me.id;
+    if (me?.via === "dev") return { uid: me.id, porCodigo: false };
     throw new HttpError(401, "entre primeiro para adicionar uma passkey", "entrar");
   }
   const r = cur.row;
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
-  exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at }, now);
-  return r.id;
+  if (r.role === "owner") {
+    if (!podeAdicionarPasskeyAdmin({ loginVia: r.s_via, reauthVia: r.reauth_via, reauthAt: r.reauth_at }, now)) throw new HttpError(403, "confirme com o Face ID (passkey) ou um código de recuperação para adicionar a passkey", "reauth");
+  } else exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at }, now);
+  return { uid: r.id, porCodigo: r.s_via === "recuperacao" };
 }
 
 /** #62: ações sensíveis (chave do Chat, convidar, apagar conta, códigos de recuperação, sair de todos, apagar passkey, "Fui eu") pedem Face ID nos últimos 5 min.
@@ -161,13 +174,19 @@ export function exigirFaceIdAdmin(u: AuthUser, now = Date.now()) {
   if (u.via !== "sessao" || !faceIdAdminOk(u.reauthVia, u.reauthAt, now)) throw new HttpError(403, "confirme com o Face ID (passkey) para administrar", "reauth");
 }
 
+/** #288 Ação que muda algo na própria conta: a administração só aceita a passkey (Face ID) dos últimos 5 min; a de treino, a regra da #62. */
+export function exigirFaceIdDoPapel(u: AuthUser, now = Date.now()) {
+  if (u.role === "owner") exigirFaceIdAdmin(u, now); else exigirFaceId(u, now);
+}
+
 // ---- limite de tentativas (/auth/*) ----
 /** Teto amplo por IP (HMAC com AUTH_PEPPER; nunca o IP puro). */
 export const hitAuthLimit = async (env: Env, req: Request, now = Date.now()) => contarJanela(env, "ip:" + (await chaveIp(env, req)), AUTH_LIMIT, now);
 
 // ---- desafio WebAuthn ----
 type ChallengeData = {
-  mode?: "convite" | "reset" | "bootstrap" | "adicionar" | "reauth"; uid?: string; nome?: string; invite?: string; email?: string | null; nova?: boolean;
+  mode?: "convite" | "reset" | "bootstrap" | "adicionar" | "reauth" | "troca_email"; uid?: string; nome?: string; invite?: string; email?: string | null; nova?: boolean;
+  sid?: string; // #288 troca de e-mail: o desafio vale só para a sessão que o pediu
   cadastro?: Cadastro; // #62: sobrenome, sexo e nascimento (sem segredo) para criar a conta no fim da cerimônia
   admin?: boolean; antigo?: string; // #234 convite da conta de administração e o owner atual (que vira conta de treino)
 };
@@ -230,12 +249,14 @@ async function importJwk(jwk: Jwk) {
   } catch { throw new HttpError(400, "passkey recusada (chave)"); }
 }
 
-async function verifyAssertion(req: Request, env: Env, cred: unknown, challenge: string, now: number) {
+/** `esperado` (#288): a passkey tem de ser desta conta, conferido ANTES de tocar no contador (a assinatura de B não mexe em B). */
+async function verifyAssertion(req: Request, env: Env, cred: unknown, challenge: string, now: number, esperado?: string) {
   const { rpId, origin } = webauthnWhere(req, env);
   const id = field(cred, "id", 1400);
   const pk = await env.DB.prepare("SELECT p.id, p.user_id, p.public_key, p.alg, p.counter FROM passkeys p WHERE p.id = ?1")
     .bind(id).first<{ id: string; user_id: string; public_key: string; alg: "ES256" | "RS256"; counter: number }>();
   if (!pk) throw new HttpError(401, "passkey não reconhecida neste app");
+  if (esperado !== undefined && pk.user_id !== esperado) throw new HttpError(401, "use a passkey desta conta");
   const resp = (cred as Record<string, unknown>).response;
   const cdBytes = dec(field(resp, "clientDataJSON")), adBytes = dec(field(resp, "authenticatorData")), sig = dec(field(resp, "signature"));
   const err = checkClientData(new TextDecoder().decode(cdBytes), { type: "webauthn.get", challenge, origin });
@@ -414,10 +435,11 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
   }
   if (path === "/auth/login") {
     const c = await takeChallenge(env, b.challengeId, "login", now);
-    if (c.data.mode === "reauth") throw new HttpError(400, "desafio inválido");
+    if (c.data.mode != null) throw new HttpError(400, "desafio inválido"); // Face ID de novo (#62) e troca de e-mail (#288) não viram login
     const uid = await verifyAssertion(req, env, b.credential, c.challenge, now);
     const s = await sessionStmt(env, uid, req, "passkey", now, { cond: "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND deleted_at IS NULL)", condArgs: [uid], reauth: true, avisoOk: await avisoDeAparelho(env, uid, req, now) });
-    await env.DB.batch([s.stmt]);
+    // #288 a entrada da administração vai para o log (só ação e data; o INSERT só vale se a conta é a owner)
+    await env.DB.batch([s.stmt, logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id = ?1)", [s.sid])]);
     return json({ ok: true }, 200, { "Set-Cookie": s.cookie });
   }
   // #62 Face ID de novo, na MESMA sessão (sem deslogar): destrava depois de 7 dias fechado e libera ações sensíveis por 5 min.
@@ -434,8 +456,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     if (!cur) throw new HttpError(401, "entre de novo", "entrar");
     const c = await takeChallenge(env, b.challengeId, "login", now);
     if (c.data.mode !== "reauth" || c.uid !== cur.row.id) throw new HttpError(400, "desafio inválido");
-    const uid = await verifyAssertion(req, env, b.credential, c.challenge, now);
-    if (uid !== cur.row.id) throw new HttpError(401, "use a passkey desta conta");
+    const uid = await verifyAssertion(req, env, b.credential, c.challenge, now, cur.row.id);
     // #225 (ASVS V7.2.4): o Face ID gira o token. Sessão nova (token e id novos, reauth_at = agora, destravada) com os demais
     // campos da anterior (created_at, via, aparelho, aviso), e a anterior apagada, num batch só (transação). O prazo segue
     // contado do login original (created_at preservado): o reauth não passa do teto de 180 dias.
@@ -443,6 +464,8 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     const token = hex(rnd(32)), h = await sha256Hex(token), sid = hex(rnd(8));
     const exp = sessionExpiry(cur.row.s_created, now);
     await env.DB.batch([
+      // #288 a 1ª passkey numa sessão aberta por código de recuperação é a entrada de verdade da administração: vai para o log
+      logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id_hash = ?1 AND user_id = ?2 AND via != 'passkey' AND (reauth_via IS NULL OR reauth_via != 'passkey'))", [oldHash, uid]),
       env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, trava, aviso_ok, reauth_via)
         SELECT ?1, ?2, user_id, created_at, ?3, ?4, user_agent, via, ?4, 0, aviso_ok, 'passkey' FROM sessions WHERE id_hash = ?5 AND user_id = ?6`).bind(h, sid, exp, now, oldHash, uid),
       env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1 AND user_id = ?2").bind(oldHash, uid),
@@ -492,6 +515,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     await env.DB.batch([
       env.DB.prepare("UPDATE recovery_codes SET used_at = ?2 WHERE code_hash = ?1 AND user_id = ?3 AND used_at IS NULL").bind(ch, now, r.user_id),
       s.stmt,
+      logStmt(env, r.user_id, "login", "recuperacao", "EXISTS (SELECT 1 FROM sessions WHERE id = ?1)", [s.sid]), // #288 só a administração registra
     ]);
     if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(s.sid, r.user_id).first())) throw new HttpError(401, "código inválido ou já usado");
     await zerarAlvo(env, alvo);
@@ -596,7 +620,7 @@ async function registerOptions(req: Request, env: Env, b: Record<string, unknown
     }
   } else {
     // #62: adicionar passkey é ação sensível (sessão destravada + Face ID recente), conferida aqui e de novo no /auth/register
-    const uid = await contaParaAdicionar(req, env, quem, now);
+    const { uid } = await contaParaAdicionar(req, env, quem, now);
     const me = await env.DB.prepare("SELECT name FROM user WHERE id = ?1").bind(uid).first<{ name: string | null }>();
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?1").bind(uid).first<{ n: number }>();
     if ((n?.n ?? 0) >= MAX_PASSKEYS) throw new HttpError(409, `máximo de ${MAX_PASSKEYS} passkeys; apague uma`);
@@ -692,9 +716,13 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
   } else {
     if (!c.uid || c.uid !== uid) throw new HttpError(400, "desafio inválido");
     // #62: a mesma sessão (destravada, Face ID recente) tem que terminar a cerimônia; nenhuma sessão nova nasce aqui
-    if ((await contaParaAdicionar(req, env, quem, now)) !== uid) throw new HttpError(403, "a passkey é da conta que está aberta neste aparelho");
+    const quemAdiciona = await contaParaAdicionar(req, env, quem, now);
+    if (quemAdiciona.uid !== uid) throw new HttpError(403, "a passkey é da conta que está aberta neste aparelho");
     const cond = "(SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) < ?2";
-    await env.DB.batch([pkInsert(cond, [uid, MAX_PASSKEYS])]);
+    // #288 passkey nova da administração vai para o log, no mesmo batch e só se ela entrou. Alvo `recuperacao` = criada numa
+    // sessão aberta por código: trava por 24 h a troca de e-mail, apagar passkey e gerar códigos (TRAVA_RECUPERACAO_MS).
+    await env.DB.batch([pkInsert(cond, [uid, MAX_PASSKEYS]),
+      logStmt(env, uid, "passkey_adicionada", quemAdiciona.porCodigo ? "recuperacao" : null, "EXISTS (SELECT 1 FROM passkeys WHERE id = ?1 AND user_id = ?2)", [pk.id, uid])]);
     if (!(await env.DB.prepare("SELECT 1 FROM passkeys WHERE id = ?1").bind(pk.id).first())) throw new HttpError(409, `máximo de ${MAX_PASSKEYS} passkeys`);
   }
   return json({ ok: true, ...(codes ? { codigos: codes } : {}), sincronizada: pk.synced }, 201, s ? { "Set-Cookie": s.cookie } : {});
@@ -747,6 +775,7 @@ const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403
 
 export function registerConta(on: (method: string, path: string, h: Handler) => void) {
   on("GET", "/api/account/devices", async (_req, env, _p, u) => {
+    const admin = u.role === "owner", agoraDev = Date.now();
     const [s, p, rc, g0] = await env.DB.batch([
       env.DB.prepare("SELECT id, created_at, expires_at, last_seen_at, user_agent, via, aviso_ok FROM sessions WHERE user_id = ?1 AND expires_at > ?2 AND created_at > ?3 ORDER BY COALESCE(last_seen_at, created_at) DESC LIMIT 50").bind(u.id, Date.now(), Date.now() - SESSION_MAX_MS),
       env.DB.prepare("SELECT id, created_at, last_used_at, synced, transports FROM passkeys WHERE user_id = ?1 ORDER BY created_at").bind(u.id),
@@ -758,19 +787,23 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     type P = { id: string; created_at: number; last_used_at: number | null; synced: number; transports: string };
     return json({
       // #62 aviso = login em aparelho novo ainda não confirmado ("Fui eu" / "Não fui eu"); a própria sessão nunca avisa a si mesma
-      sessions: (s.results as S[]).map((r) => ({ id: r.id, aparelho: aparelhoDe(r.user_agent), createdAt: r.created_at, lastSeenAt: r.last_seen_at, expiresAt: r.expires_at, via: r.via, atual: r.id === u.sessionId, aviso: r.aviso_ok == null && r.id !== u.sessionId })),
+      // #288 sessão da administração já vencida (12 h ou 30 min parada) não aparece como ativa
+      sessions: (s.results as S[]).filter((r) => !admin || sessaoAdminViva({ createdAt: r.created_at, lastSeenAt: r.last_seen_at }, agoraDev)).map((r) => ({ id: r.id, aparelho: aparelhoDe(r.user_agent), createdAt: r.created_at, lastSeenAt: r.last_seen_at, expiresAt: r.expires_at, via: r.via, atual: r.id === u.sessionId, aviso: r.aviso_ok == null && r.id !== u.sessionId })),
       passkeys: (p.results as P[]).map((r) => ({ id: r.id, createdAt: r.created_at, lastUsedAt: r.last_used_at, sincronizada: !!r.synced })),
       codigosRestantes: (rc.results[0] as { n: number } | undefined)?.n ?? 0,
       via: u.via ?? null,
       // #170 Google: ligado no servidor (os dois secrets) e o vínculo desta conta (só o e-mail do momento do vínculo e as datas)
-      google: { disponivel: googleLigado(env), conectado: !!g, email: g?.email_no_vinculo ?? null, desde: g?.created_at ?? null, ultimoUso: g?.last_used_at ?? null },
+      // #288 a administração entra só com passkey: nenhum botão do Google para ela
+      google: { disponivel: googleLigado(env) && !admin, conectado: !!g, email: g?.email_no_vinculo ?? null, desde: g?.created_at ?? null, ultimoUso: g?.last_used_at ?? null },
+      // #288 só a administração: última troca de e-mail, quando pode trocar de novo e quantas passkeys ela precisa para convidar
+      ...(admin ? { admin: await infoAdmin(env, u.id, Date.now()) } : {}),
     });
   });
 
   // #170 Desconectar o Google: Face ID recente e só se sobrar outro jeito de entrar (uma passkey), conferido no mesmo DELETE.
   // No mesmo batch, as sessões abertas pelo Google caem (menos esta); as condições valem antes do DELETE do vínculo.
   on("DELETE", "/api/account/google", async (_req, env, _p, u) => {
-    exigirFaceId(u);
+    exigirFaceIdDoPapel(u); // #288 na administração, só a passkey
     const tem = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM user_google WHERE user_id = ?1) AS g, (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) AS p").bind(u.id).first<{ g: number; p: number }>();
     if (!tem?.g) throw new HttpError(404, "nenhum Google conectado");
     if (!podeDesvincularGoogle(tem.p)) throw new HttpError(409, "o Google é o seu único jeito de entrar: adicione uma passkey antes de desconectar", "ultimo_acesso");
@@ -792,7 +825,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
 
   // #62 "Fui eu": o aviso de login em aparelho novo some. Só para OUTRA sessão e com Face ID recente (quem entrou não se "aprova").
   on("POST", "/api/account/sessions/:id/ok", async (_req, env, p, u) => {
-    exigirFaceId(u);
+    exigirFaceIdDoPapel(u); // #288 na administração, só a passkey
     if (p.id === u.sessionId) throw new HttpError(400, "o aviso é para confirmar outro aparelho");
     const r = await env.DB.prepare("UPDATE sessions SET aviso_ok = ?3 WHERE id = ?1 AND user_id = ?2").bind(p.id, u.id, Date.now()).run();
     if (!r.meta.changes) throw new HttpError(404, "sessão não encontrada");
@@ -801,21 +834,29 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
 
   // "Sair de todos" (e "Não fui eu"): toda sessão da conta (inclusive esta) deixa de valer na hora. Tokens do Claude ficam (revogue em Conta).
   on("POST", "/api/account/logout-all", async (_req, env, _p, u) => {
-    exigirFaceId(u);
+    exigirFaceIdDoPapel(u); // #288 na administração, só a passkey
     const r = await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(u.id).run();
     return json({ ok: true, encerradas: r.meta.changes }, 200, { "Set-Cookie": CLEAR_SESSION });
   });
 
   on("DELETE", "/api/account/passkeys/:id", async (_req, env, p, u) => {
-    exigirFaceId(u); // #62: apagar passkey pede Face ID
-    const r = await env.DB.prepare("DELETE FROM passkeys WHERE id = ?1 AND user_id = ?2 AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?2) > 1").bind(p.id, u.id).run();
-    if (r.meta.changes) return json({ ok: true });
-    const mine = await env.DB.prepare("SELECT 1 FROM passkeys WHERE id = ?1 AND user_id = ?2").bind(p.id, u.id).first();
-    throw mine ? new HttpError(409, "é a sua única passkey: adicione outra antes de apagar") : new HttpError(404, "passkey não encontrada");
+    exigirFaceIdDoPapel(u); // #62: apagar passkey pede Face ID (#288: na administração, só a passkey)
+    await exigirSemTravaRecuperacao(env, u, Date.now());
+    const passkey = "SELECT 1 FROM passkeys WHERE id = ?1 AND user_id = ?2";
+    if (!(await env.DB.prepare(passkey).bind(p.id, u.id).first())) throw new HttpError(404, "passkey não encontrada");
+    // #288 o log (só da administração) vai antes do DELETE, condicionado à passkey existir e não ser a única; um batch só
+    const pode = `EXISTS (${passkey}) AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?2) > 1`;
+    await env.DB.batch([
+      logStmt(env, u.id, "passkey_removida", null, pode, [p.id, u.id]),
+      env.DB.prepare(`DELETE FROM passkeys WHERE id = ?1 AND user_id = ?2 AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?2) > 1`).bind(p.id, u.id),
+    ]);
+    if (await env.DB.prepare(passkey).bind(p.id, u.id).first()) throw new HttpError(409, "é a sua única passkey: adicione outra antes de apagar");
+    return json({ ok: true });
   });
 
   on("POST", "/api/account/recovery-codes", async (_req, env, _p, u) => {
-    exigirFaceId(u); // #62: ver os códigos de recuperação pede Face ID
+    exigirFaceIdDoPapel(u); // #62: ver os códigos de recuperação pede Face ID (#288: na administração, só a passkey)
+    await exigirSemTravaRecuperacao(env, u, Date.now());
     const now = Date.now(), rc = await recoveryStmts(env, u.id, now);
     await env.DB.batch([env.DB.prepare("DELETE FROM recovery_codes WHERE user_id = ?1").bind(u.id), ...rc.stmts]);
     return json({ codigos: rc.codes, aviso: "guarde agora: os códigos não aparecem de novo" }, 201);
@@ -849,6 +890,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("POST", "/api/account/invites", async (req, env, _p, u) => {
     owner(u);
     exigirFaceIdAdmin(u); // #62: convidar pede Face ID
+    await exigirDuasPasskeys(env, u); // #288 aparelho principal + reserva antes de convidar
     const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
     // #62: convite amarrado ao e-mail e com o nome de quem foi convidado (aparece nas boas-vindas)
     const email = emailValido(str(b.email, "email", 254));
@@ -859,8 +901,8 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const fase = await faseVigente(env);
     if (!fase || !fase.aberta) throw new HttpError(409, fase ? `a fase ${fase.nome} está fechada: abra a fase para convidar` : "nenhuma fase aberta", "fase_fechada");
     if (await env.DB.prepare("SELECT 1 FROM user WHERE email = ?1").bind(email).first()) throw new HttpError(409, "já existe uma conta com este e-mail");
-    const r = await createInvite(req, env, u.id, null, email, nome, { fase: fase.id, teto: tetoVigente(fase, env.MAX_USERS) }, { log: "convite_criado" });
-    if (!r) throw semVagas(fase);
+    const r = await createInvite(req, env, u.id, null, email, nome, { fase: fase.id, teto: tetoVigente(fase, env.MAX_USERS) }, { log: "convite_criado", minPasskeys: minPasskeysDe(u) });
+    if (!r) { await exigirDuasPasskeys(env, u); throw semVagas(fase); }
     return json(r, 201);
   });
 
@@ -869,6 +911,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("POST", "/api/account/invites/admin", async (req, env, _p, u) => {
     owner(u);
     exigirFaceIdAdmin(u);
+    await exigirDuasPasskeys(env, u); // #288 também o convite da administração
     const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
     const email = emailValido(str(b.email, "email", 254));
     if (!email) throw new HttpError(400, "e-mail inválido");
@@ -878,8 +921,8 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (await env.DB.prepare("SELECT 1 FROM user WHERE email = ?1").bind(email).first()) throw new HttpError(409, "já existe uma conta com este e-mail: use outro para a conta de administração");
     // só um pendente (índice único parcial): apagar o anterior e criar o novo vão no mesmo batch; vale 1 hora
     const antes = [env.DB.prepare(`DELETE FROM invites WHERE papel = 'owner' AND used_at IS NULL AND ${OWNER_AINDA("?1")}`).bind(u.id)];
-    const r = await createInvite(req, env, u.id, null, email, nome, undefined, { papel: "owner", antes, log: "convite_admin_criado" });
-    if (!r) throw naoEhMaisAdmin();
+    const r = await createInvite(req, env, u.id, null, email, nome, undefined, { papel: "owner", antes, log: "convite_admin_criado", minPasskeys: minPasskeysDe(u) });
+    if (!r) { await exigirDuasPasskeys(env, u); throw naoEhMaisAdmin(); }
     return json(r, 201);
   });
 
@@ -953,6 +996,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("POST", "/api/account/people/:id/reset", async (req, env, p, u) => {
     owner(u);
     exigirFaceIdAdmin(u);
+    await exigirDuasPasskeys(env, u); // #288 o reset também gera convite
     if (p.id === u.id) throw new HttpError(400, "para você mesmo, use um código de recuperação ou adicione uma passkey");
     const t = await env.DB.prepare("SELECT id FROM user WHERE id = ?1").bind(p.id).first<{ id: string }>();
     if (!t) throw new HttpError(404, "pessoa não encontrada");
@@ -965,8 +1009,8 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       env.DB.prepare(`UPDATE mcp_token SET revoked_at = ?3 WHERE user_id = ?1 AND revoked_at IS NULL AND ${ainda}`).bind(t.id, u.id, Date.now()),
       env.DB.prepare(`UPDATE espelho_token SET revoked_at = ?3 WHERE user_id = ?1 AND revoked_at IS NULL AND ${ainda}`).bind(t.id, u.id, Date.now()), // #216
     ];
-    const r = await createInvite(req, env, u.id, t.id, null, null, undefined, { antes, log: "acesso_resetado", alvoLog: t.id }); // reset de acesso não ocupa vaga
-    if (!r) throw naoEhMaisAdmin();
+    const r = await createInvite(req, env, u.id, t.id, null, null, undefined, { antes, log: "acesso_resetado", alvoLog: t.id, minPasskeys: minPasskeysDe(u) }); // reset de acesso não ocupa vaga
+    if (!r) { await exigirDuasPasskeys(env, u); throw naoEhMaisAdmin(); }
     return json(r, 201);
   });
 
@@ -985,8 +1029,86 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     return json({ ok: true, espelhoAutorizado: v.valor });
   });
 
+  // ---- #288 trocar o e-mail da administração (ADR-0019): sem e-mail enviado; a prova de posse é a passkey com Face ID NA HORA ----
+  // Desafio novo só para esta ação (não vale a janela de 5 min do Face ID, nem código de recuperação, Google ou sessão antiga).
+  on("POST", "/api/account/email/opcoes", async (req, env, _p, u) => {
+    owner(u);
+    if (u.via !== "sessao" || !u.sessionId) throw passkeyNaHora();
+    const now = Date.now();
+    await exigirTrocaLiberada(env, u.id, now); // antes do Face ID: não pede a passkey para nada
+    await exigirSemTravaRecuperacao(env, u, now);
+    const { results } = await env.DB.prepare("SELECT id FROM passkeys WHERE user_id = ?1").bind(u.id).all<{ id: string }>();
+    if (!results.length) throw passkeyNaHora();
+    const ch = await newChallenge(env, "login", u.id, { mode: "troca_email", uid: u.id, sid: u.sessionId }, now);
+    return json({ challengeId: ch.id, options: { challenge: ch.challenge, rpId: webauthnWhere(req, env).rpId, timeout: 120_000, userVerification: "required",
+      allowCredentials: results.map((r) => ({ type: "public-key", id: r.id })) } });
+  });
+
+  // { challengeId, credential, email, confirmacao } → numa transação só: e-mail novo, desassociação total do antigo (Google, convites,
+  // desafios), log `email_trocado` (sem e-mail) e TODAS as sessões da administração caem, inclusive esta. Erro ao cliente sem e-mail.
+  on("POST", "/api/account/email", async (req, env, _p, u) => {
+    owner(u);
+    const b = await readJson<Record<string, unknown>>(req, 32 * 1024);
+    if (u.via !== "sessao" || !u.sessionId || b.challengeId == null || b.credential == null) throw passkeyNaHora();
+    const v = validarTrocaEmail(b, u.email);
+    if (!v.ok) throw new HttpError(400, v.erro, v.code);
+    const now = Date.now();
+    await exigirTrocaLiberada(env, u.id, now);
+    await exigirSemTravaRecuperacao(env, u, now);
+    // passkey na hora: desafio desta ação, desta conta e desta sessão, de uso único (some na 1ª tentativa, certa ou errada)
+    let uid: string;
+    try {
+      const c = await takeChallenge(env, b.challengeId, "login", now);
+      if (c.data.mode !== "troca_email" || c.uid !== u.id || c.data.uid !== u.id || c.data.sid !== u.sessionId) throw passkeyNaHora();
+      uid = await verifyAssertion(req, env, b.credential, c.challenge, now, u.id);
+    } catch (e) {
+      if (e instanceof HttpError) throw passkeyNaHora();
+      throw e;
+    }
+    if (uid !== u.id) throw passkeyNaHora();
+    const novo = v.email, antigo = emailValido(u.email);
+    if (!antigo) throw new HttpError(409, "não deu para trocar o e-mail agora; tente de novo");
+    // outra conta ou convite pendente: conferido só depois da passkey (uma sessão roubada não descobre quais e-mails existem)
+    const emUso = "EXISTS (SELECT 1 FROM user WHERE email = ?2) OR EXISTS (SELECT 1 FROM invites WHERE email = ?2 AND used_at IS NULL AND expires_at > ?5)";
+    const args = [u.id, novo, antigo, now - TROCA_EMAIL_MS, now, u.sessionId];
+    // cada comando recebe só os parâmetros até o maior ?n que usa (o D1 recusa parâmetro sobrando)
+    const st = (sql: string) => env.DB.prepare(sql).bind(...args.slice(0, Math.max(...[...sql.matchAll(/\?(\d+)/g)].map((m) => Number(m[1])))));
+    if ((await st(`SELECT (${emUso}) AS x`).first<{ x: number }>())?.x) throw emailEmUso();
+    // A troca vale só se ESTA requisição mudou o e-mail e não houve troca nos últimos 7 dias; o log entra por último (depois dele, `livre` vira falso).
+    const livre = "NOT EXISTS (SELECT 1 FROM admin_log WHERE user_id = ?1 AND acao = 'email_trocado' AND created_at > ?4)";
+    const trocou = `EXISTS (SELECT 1 FROM user WHERE id = ?1 AND role = 'owner' AND email = ?2) AND ${livre}`;
+    // a sessão que pediu ainda existe (não caiu num "Sair de todos" ou noutra troca no meio): reconfirmado no próprio UPDATE
+    const sessaoViva = "EXISTS (SELECT 1 FROM sessions WHERE id = ?6 AND user_id = ?1)";
+    let mudou = 0;
+    try {
+      const res = await env.DB.batch([
+        st(`UPDATE user SET email = ?2 WHERE id = ?1 AND role = 'owner' AND email = ?3 AND ${livre} AND NOT (${emUso}) AND ${sessaoViva}`),
+        // desassociação total do antigo: o Google (sub e email_no_vinculo), o e-mail dos convites usados por esta conta ou com o antigo,
+        // os desafios em andamento desta conta ou que citem o antigo e todas as sessões (entrar de novo só com a passkey)
+        st(`DELETE FROM user_google WHERE user_id = ?1 AND ${trocou}`),
+        st(`UPDATE invites SET email = NULL WHERE (used_by = ?1 OR email = ?3) AND ${trocou}`),
+        st(`DELETE FROM auth_challenge WHERE (user_id = ?1 OR (json_valid(data) AND json_extract(data, '$.email') = ?3)) AND ${trocou}`),
+        st(`DELETE FROM sessions WHERE user_id = ?1 AND ${trocou}`),
+        st(`INSERT INTO admin_log (user_id, acao, alvo, created_at) SELECT ?1, 'email_trocado', NULL, ?5 WHERE ${trocou}`),
+      ]);
+      mudou = res[0]?.meta?.changes ?? 0;
+    } catch (e) {
+      if (e instanceof Error && /UNIQUE/i.test(e.message)) throw emailEmUso();
+      throw e;
+    }
+    // o sucesso é a linha alterada por ESTA requisição; quem perdeu a corrida recebe o motivo certo
+    if (mudou !== 1) {
+      await exigirTrocaLiberada(env, u.id, Date.now()); // outra troca ganhou → 429
+      if (!(await st(`SELECT ${sessaoViva} AS x`).first<{ x: number }>())?.x) throw new HttpError(401, "entre de novo", "entrar");
+      if ((await st(`SELECT (${emUso}) AS x`).first<{ x: number }>())?.x) throw emailEmUso();
+      throw new HttpError(409, "não deu para trocar o e-mail agora; tente de novo");
+    }
+    return json({ ok: true }, 200, { "Set-Cookie": CLEAR_SESSION });
+  });
+
   // #62 Conta → Perfil: nome, sobrenome, sexo, nascimento, altura e peso (todos editáveis; os três primeiros não ficam vazios)
   on("PATCH", "/api/account/perfil", async (req, env, _p, u) => {
+    if (u.role === "owner") exigirFaceIdAdmin(u); // #288 o nome da administração é o do controlador em #privacidade: Face ID por passkey
     const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
     const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
     if (so) throw new HttpError(400, so);
@@ -1011,6 +1133,40 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   });
 }
 
+// ---- #288 apoio da administração ----
+const passkeyNaHora = () => new HttpError(403, "confirme com o Face ID (passkey) agora para trocar o e-mail", "passkey_na_hora");
+const emailEmUso = () => new HttpError(409, "este e-mail não pode ser usado na administração", "email_em_uso");
+/** Data da última troca do e-mail da administração (pelo log; null = nunca). */
+export async function ultimaTrocaEmail(env: Env, uid: string): Promise<number | null> {
+  return (await env.DB.prepare("SELECT MAX(created_at) AS t FROM admin_log WHERE user_id = ?1 AND acao = 'email_trocado'").bind(uid).first<{ t: number | null }>())?.t ?? null;
+}
+/** Uma troca a cada 7 dias → 429 com Retry-After. */
+async function exigirTrocaLiberada(env: Env, uid: string, now: number) {
+  const espera = esperaTrocaEmail(await ultimaTrocaEmail(env, uid), now);
+  if (espera) throw new HttpError(429, "o e-mail da administração já foi trocado nos últimos 7 dias", "troca_email_espera", Math.ceil(espera / 1000));
+}
+/** Passkey criada numa sessão aberta por código de recuperação nas últimas 24 h (log `passkey_adicionada` com alvo `recuperacao`):
+ *  a administração não troca o e-mail, não apaga passkey nem gera códigos. Um código vazado não vira tomada total antes de o dono
+ *  ver o registro e reagir; a passkey dele continua entrando. */
+async function exigirSemTravaRecuperacao(env: Env, u: AuthUser, now: number) {
+  if (u.role !== "owner") return;
+  const t = (await env.DB.prepare("SELECT MAX(created_at) AS t FROM admin_log WHERE user_id = ?1 AND acao = 'passkey_adicionada' AND alvo = 'recuperacao'").bind(u.id).first<{ t: number | null }>())?.t;
+  if (t != null && now - Math.min(t, now) < TRAVA_RECUPERACAO_MS)
+    throw new HttpError(423, "uma passkey foi criada com código de recuperação nas últimas 24 h: esta ação volta depois desse prazo", "trava_recuperacao", Math.ceil((Math.min(t, now) + TRAVA_RECUPERACAO_MS - now) / 1000));
+}
+const minPasskeysDe = (u: AuthUser) => (u.via === "dev" ? 0 : PASSKEYS_MIN_ADMIN);
+/** Convidar (e resetar acesso, que também gera convite) só com duas passkeys: perder um aparelho não tranca a administração. */
+async function exigirDuasPasskeys(env: Env, u: AuthUser) {
+  if (u.via === "dev") return; // só localhost com DEV_NO_AUTH (não há passkey)
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?1").bind(u.id).first<{ n: number }>())?.n ?? 0;
+  if (!podeConvidarComPasskeys(n)) throw new HttpError(409, "adicione a passkey de um segundo aparelho (reserva) em Conta → Segurança antes de convidar", "duas_passkeys");
+}
+/** Conta → Segurança da administração: última troca de e-mail, a partir de quando pode trocar de novo e o mínimo de passkeys. */
+async function infoAdmin(env: Env, uid: string, now: number) {
+  const ultima = await ultimaTrocaEmail(env, uid), espera = esperaTrocaEmail(ultima, now);
+  return { emailTrocadoEm: ultima, proximaTrocaEm: espera ? now + espera : null, passkeysMin: PASSKEYS_MIN_ADMIN };
+}
+
 /** #62 dados da conta (Conta → Perfil e o avatar). Nunca dado de outra conta. */
 export async function perfilConta(env: Env, uid: string) {
   const r = await env.DB.prepare("SELECT name, sobrenome, sexo, nascimento, altura_cm, peso_kg FROM user WHERE id = ?1").bind(uid)
@@ -1020,7 +1176,7 @@ export async function perfilConta(env: Env, uid: string) {
 
 /** Cria o convite. #165: convite de conta nova (`vaga`) só nasce se contas não-dono + pendentes < teto E a fase ainda está aberta,
  *  tudo no mesmo INSERT (dois convites ao mesmo tempo não passam do teto). null = sem vaga. Reset de acesso não ocupa vaga. */
-type OpcoesConvite = { papel?: "owner"; antes?: D1PreparedStatement[]; log: AcaoAdmin; alvoLog?: string };
+type OpcoesConvite = { papel?: "owner"; antes?: D1PreparedStatement[]; log: AcaoAdmin; alvoLog?: string; minPasskeys?: number };
 async function createInvite(req: Request, env: Env, by: string, forUid: string | null, email: string | null, nome: string | null, vaga: { fase: string; teto: number } | undefined, o: OpcoesConvite) {
   const code = newCode(INVITE_LEN), now = Date.now(), id = hex(rnd(8));
   const prazo = o.papel === "owner" ? INVITE_ADMIN_MS : INVITE_MS; // #234 convite da administração vale 1 hora
@@ -1028,8 +1184,8 @@ async function createInvite(req: Request, env: Env, by: string, forUid: string |
   await env.DB.batch([
     ...(o.antes ?? []),
     env.DB.prepare(`INSERT INTO invites (code_hash, id, created_by, user_id, email, nome, created_at, expires_at, fase_id, papel)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11 WHERE ${OWNER_AINDA("?3")} AND (?9 IS NULL OR (${CONTAS_VAGA} + ${PENDENTES_VAGA("?7")} < ?10 AND EXISTS (SELECT 1 FROM fase WHERE id = ?9 AND aberta = 1)))`)
-      .bind(await inviteHash(code), id, by, forUid, email, nome, now, now + prazo, vaga?.fase ?? null, vaga?.teto ?? 0, o.papel ?? null),
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11 WHERE ${OWNER_AINDA("?3")} AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?3) >= ?12 AND (?9 IS NULL OR (${CONTAS_VAGA} + ${PENDENTES_VAGA("?7")} < ?10 AND EXISTS (SELECT 1 FROM fase WHERE id = ?9 AND aberta = 1)))`)
+      .bind(await inviteHash(code), id, by, forUid, email, nome, now, now + prazo, vaga?.fase ?? null, vaga?.teto ?? 0, o.papel ?? null, o.minPasskeys ?? 0),
     logStmt(env, by, o.log, o.alvoLog ?? id, "EXISTS (SELECT 1 FROM invites WHERE id = ?1)", [id]),
   ]);
   if (!(await env.DB.prepare("SELECT 1 FROM invites WHERE id = ?1").bind(id).first())) return null;
