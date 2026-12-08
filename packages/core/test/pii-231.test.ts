@@ -118,18 +118,18 @@ test("falha fechada: padrão suspeito que sobra depois do filtro", () => {
 const medir = (fn: () => unknown, vezes = 3) => { for (let i = 0; i < 2; i++) fn(); const t: number[] = []; for (let i = 0; i < vezes; i++) { const a = performance.now(); fn(); t.push(performance.now() - a); } return Math.min(...t); };
 const encher = (base: string, n: number) => { let s = ""; while (s.length < n) s += base; return s.slice(0, n); };
 
-/** Razão grande/pequena pela MEDIANA de rodadas intercaladas (pequena e grande lado a lado, após aquecimento): carga de CPU
+/** Razão grande/pequena pela razão das MEDIANAS de cada tamanho, em rodadas intercaladas com a ordem alternada (após aquecimento): carga de CPU
  *  atinge as duas medidas da rodada e uma rodada ruim não decide. 4x o tamanho: linear ≈ 4, quadrático ≈ 16; teto 8. */
 const razaoMediana = (peq: () => unknown, gra: () => unknown, rodadas = 9) => {
   peq(); gra();
-  const rs: number[] = [], as: number[] = [], bs: number[] = [];
+  const as: number[] = [], bs: number[] = [];
+  const tempo = (f: () => unknown) => { const t = performance.now(); f(); return performance.now() - t; };
   for (let i = 0; i < rodadas; i++) {
-    const t0 = performance.now(); peq(); const a = performance.now() - t0;
-    const t1 = performance.now(); gra(); const b = performance.now() - t1;
-    rs.push(b / a); as.push(a); bs.push(b);
+    if (i % 2 === 0) { as.push(tempo(peq)); bs.push(tempo(gra)); } else { bs.push(tempo(gra)); as.push(tempo(peq)); }
   }
   const med = (v: number[]) => [...v].sort((x, y) => x - y)[v.length >> 1];
-  return { razao: med(rs), a: med(as), b: med(bs) };
+  const a = med(as), b = med(bs);
+  return { razao: b / a, a, b };
 };
 
 test("a medida reprova comportamento quadrático (sanidade do teto 8)", () => {
