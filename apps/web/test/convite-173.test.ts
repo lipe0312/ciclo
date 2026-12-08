@@ -278,6 +278,21 @@ test("login com Google mostra erros de limite e de rede e permite tentar de novo
   fim();
 });
 
+test("login com Google: URL de origem inesperada na resposta de início não navega e a tela fica no login (#221)", async () => {
+  respostas.set("/auth/status", () => Response.json({ bootstrap: false, google: true, turnstile: null }));
+  const { raiz, fim } = await montar({ route: { screen: "entrar", parts: [], query: {} } }, M.Entrar);
+  for (const url of ["https://accounts.google.com.exemplo.test/o/oauth2/v2/auth", "http://accounts.google.com/o/oauth2/v2/auth", "https://exemplo.test/phishing", "javascript:alert(1)", "", null, 42]) {
+    navegacoes.length = 0;
+    respostas.set("/auth/google/inicio", () => Response.json({ url }));
+    botao(raiz, "Continuar com Google")!.click(); await tick(); await tick();
+    assert.deepEqual(navegacoes, [], `location.assign não pode ser chamado com ${JSON.stringify(url)}`);
+    assert.match(texto(raiz), /Não deu para abrir o Google\. Tente de novo\./);
+    assert.ok(botao(raiz, "Continuar com Google"), "segue no login com o botão do Google");
+    assert.ok(!botao(raiz, "Continuar com Google")!.hasAttribute("disabled"), "dá para tentar de novo");
+  }
+  fim();
+});
+
 test("dono, passo do código: confere no servidor antes de avançar; ok:false fica no passo com a mensagem; dica de 16 caracteres", async () => {
   chamadas.length = 0;
   let ok = false;
