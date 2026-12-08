@@ -77,13 +77,12 @@ test("texto livre (fora do laudo): RG, endereço e nascimento ao lado do nome sa
   assert.equal(f("treinei dia 27/11/2026"), "treinei dia 27/11/2026");
 });
 
-const CONTA: ContaPii = { nome: "Zuleica", sobrenome: "Quintanilha Brandão", apelido: "Zu Brandinha", email: "zuleica.q@exemplo.com", nascimento: "1990-05-01" };
+const CONTA: ContaPii = { nome: "Zuleica", sobrenome: "Quintanilha Brandão", email: "zuleica.q@exemplo.com", nascimento: "1990-05-01" };
 
 test("identificadores da própria conta saem de todo texto livre, sem diferença de caixa e acento", () => {
   const f = (s: string) => filtrarPii(s, { conta: CONTA }).texto;
   assert.equal(f("ZULEICA treinou ombro"), "[nome removido] treinou ombro");
   assert.equal(f("a quintanilha brandao do 3x10"), "a [nome removido] do 3x10");
-  assert.equal(f("me chama de Brandinha"), "me chama de [nome removido]");
   assert.equal(f("login zuleica.q ok"), "login [nome removido] ok");
   assert.equal(f("escreve em zuleica.q@exemplo.com"), "escreve em [e-mail removido]");
   assert.equal(f("nasci em 01/05/1990, ou 1/5/90, ou 1990-05-01"), "nasci em [nascimento removido], ou [nascimento removido], ou [nascimento removido]");

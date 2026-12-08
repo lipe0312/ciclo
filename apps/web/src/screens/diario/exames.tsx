@@ -48,10 +48,11 @@ function contaPii(): ContaPii {
 /** Prévia do que vai ser enviado: o texto já filtrado, com os marcadores destacados (renderizado como texto). */
 function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boolean; onEnviar: () => void; onCancelar: () => void }) {
   const semResultado = p.resultados === 0, bloqueado = semResultado || p.suspeito;
-  // #231 suspeito: o título "não encontramos dado pessoal" some (seria contraditório com o alerta logo abaixo)
+  // #231/#239 suspeito: o título nunca diz "não encontramos dado pessoal" (contradiz o alerta logo abaixo); se algo saiu,
+  // ele ainda conta o que saiu e avisa que sobrou um nome
   return <>
     <h2>Confira antes de enviar</h2>
-    {!p.suspeito && <p class="small dia-aviso ex-pii" role="status"><Icon id="info" /><span>{previaPiiExame(p.resumo)}</span></p>}
+    {(!p.suspeito || p.resumo.total > 0) && <p class="small dia-aviso ex-pii" role="status"><Icon id="info" /><span>{previaPiiExame(p.resumo, p.suspeito)}</span></p>}
     <p class="small" style="margin-top:4px">{p.descartadas > 0
       ? `Vão só as linhas de resultado e a data da coleta. ${linhas(p.descartadas)} (cabeçalho, cadastro, observações).`
       : "Vão só as linhas de resultado e a data da coleta."}</p>
