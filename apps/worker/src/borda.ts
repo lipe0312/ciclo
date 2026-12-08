@@ -5,7 +5,7 @@
 // - /api/*: RL_IP (origem) + RL_CONTA (só com cookie de sessão de formato válido).
 // - /mcp*: só RL_CONTA, pelo Bearer de formato válido (conectores como claude.ai e ChatGPT chamam de poucos IPs: um limite por origem
 //   derrubaria todo mundo junto). Sem Bearer válido: RL_IP.
-// - /auth/*, /oauth/authorize|decidir|pedido (navegador): RL_IP + RL_AUTH.
+// - /auth/*, /oauth/authorize|decidir|pedido (navegador): RL_IP + RL_AUTH. Exceção (#228): POST /auth/logout não passa por limite nenhum da borda (sair sempre funciona; é 1 DELETE por cookie).
 // - /oauth/token|register|revoke e /.well-known/* (servidor a servidor, poucos IPs): só RL_SRV, teto maior.
 // - resto: RL_IP.
 // A conta só sai do D1, então a chave é o HMAC (AUTH_PEPPER; sem ele, SHA-256) da credencial de formato válido: conta por credencial, não por pessoa.
@@ -53,6 +53,7 @@ export async function limiteBorda(req: Request, env: Env): Promise<Response | nu
   if (!env.RL_IP && !env.RL_AUTH && !env.RL_CONTA && !env.RL_SRV) return null;
   if (!ehProducao(env, req)) return null;
   const path = new URL(req.url).pathname;
+  if (req.method === "POST" && path === "/auth/logout") return null;
   const { modo, cat } = classificar(path);
   // sem CF-Connecting-IP válido em produção: todos dividem a chave "sem-origem" (falha fechada de leve)
   const origem = grupoIp(req.headers.get("CF-Connecting-IP") ?? "") ?? "sem-origem";
