@@ -126,6 +126,10 @@ export async function exigirTurnstile(env: Env, req: Request, token: unknown): P
 /** Uma escrita a mais no contador do dia (cota global). Vai no mesmo batch do limite por usuário. */
 export const somarEscrita = (env: Env, now = Date.now()) =>
   env.DB.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?1, 1) ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1").bind(diaUtc(now));
+/** #202 Upload aceito entra na estimativa global. É só estimativa: se falhar, a resposta já aceita não cai (evita reenvio duplicado). */
+export async function somarEscritaAceita(env: Env, now = Date.now()) {
+  try { await somarEscrita(env, now).run(); } catch (e) { console.error("uso_dia", e instanceof Error ? e.name : "erro"); }
+}
 /** No batch do upload: só soma se a inserção coube na cota. */
 export const somarBytesR2 = (env: Env, uid: string, mid: string, now = Date.now()) =>
   env.DB.prepare(`INSERT INTO uso_dia (dia, r2_bytes) SELECT ?1, bytes FROM media WHERE user_id = ?2 AND id = ?3
