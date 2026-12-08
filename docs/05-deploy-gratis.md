@@ -11,7 +11,7 @@
 
 Sem domínio próprio: o app fica em `https://ciclo.<sua-conta>.workers.dev`.
 
-Limite na borda (#230, ADR-0018): o binding Rate Limiting do Workers já vale no workers.dev (por origem, por rota de login e por conta). Fase 5: WAF + regra de rate limit na zona, issue manual quando o domínio existir.
+Limite na borda (#230, ADR-0018): o binding Rate Limiting do Workers já vale no workers.dev (por origem, no login e por credencial de conta). Fase 5: WAF + regra de rate limit na zona, issue manual quando o domínio existir.
 
 ## Ambientes de teste: local → (túnel) → staging opcional → produção (#58)
 Teste sempre na ordem mais barata. Tudo com dados fictícios; produção só no fim.

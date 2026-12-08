@@ -20,12 +20,13 @@
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ciclo-media" }],
   // #230 (ADR-0018) Limite na borda, antes do D1: Rate Limiting do Workers (config da plataforma; janela de 60 s, aproximada por local).
-  // RL_IP por origem (IPv6 pelo /64), RL_AUTH por origem em /auth e /oauth, RL_CONTA por conta (hash do cookie/Bearer). Só vale em produção/staging
+  // RL_IP por origem (IPv6 pelo /64), RL_AUTH por origem no navegador (/auth, /oauth/authorize), RL_CONTA por credencial válida (cookie em /api, Bearer em /mcp), RL_SRV por origem nos servidores dos conectores (/oauth/token|register|revoke, /.well-known). Só vale em produção/staging
   // (localhost e testes ficam sem limite: decidido por ENVIRONMENT/host em borda.ts, nunca por cabeçalho). Erro do binding = a requisição passa.
   "ratelimits": [
     { "name": "RL_IP", "namespace_id": "230001", "simple": { "limit": 120, "period": 60 } },
     { "name": "RL_AUTH", "namespace_id": "230002", "simple": { "limit": 20, "period": 60 } },
-    { "name": "RL_CONTA", "namespace_id": "230003", "simple": { "limit": 300, "period": 60 } }
+    { "name": "RL_CONTA", "namespace_id": "230003", "simple": { "limit": 300, "period": 60 } },
+    { "name": "RL_SRV", "namespace_id": "230004", "simple": { "limit": 600, "period": 60 } }
   ],
   // Transcrição de voz (Whisper, 10 mil "neurons"/dia grátis ≈ 200 min de áudio). Descomente depois do `wrangler login`:
   // "ai": { "binding": "AI" },
@@ -67,7 +68,8 @@
       "ratelimits": [
         { "name": "RL_IP", "namespace_id": "231001", "simple": { "limit": 120, "period": 60 } },
         { "name": "RL_AUTH", "namespace_id": "231002", "simple": { "limit": 20, "period": 60 } },
-        { "name": "RL_CONTA", "namespace_id": "231003", "simple": { "limit": 300, "period": 60 } }
+        { "name": "RL_CONTA", "namespace_id": "231003", "simple": { "limit": 300, "period": 60 } },
+        { "name": "RL_SRV", "namespace_id": "231004", "simple": { "limit": 600, "period": 60 } }
       ],
       // #164: 1×/hora (staging e produção dividem a cota grátis); o predeploy recusa mais que isso
       // #216: + domingo 06:00 UTC, a cópia semanal da conta de treino do dono (SÓ aqui; a produção nunca tem este cron).

@@ -4,8 +4,9 @@ export interface LimiteBinding { limit(o: { key: string }): Promise<{ success: b
 export interface Env {
   DB: D1Database;
   RL_IP?: LimiteBinding;       // #230: por origem, todas as rotas (120/min)
-  RL_AUTH?: LimiteBinding;     // #230: por origem em /auth/* e /oauth/* (20/min)
-  RL_CONTA?: LimiteBinding;    // #230: por conta (hash do cookie/Bearer) em /api/* e /mcp (300/min)
+  RL_AUTH?: LimiteBinding;     // #230: por origem em /auth/* e /oauth/authorize|decidir|pedido (20/min)
+  RL_CONTA?: LimiteBinding;    // #230: por credencial válida (HMAC do cookie em /api/*, do Bearer em /mcp*) (300/min)
+  RL_SRV?: LimiteBinding;      // #230: por origem em /oauth/token|register|revoke e /.well-known/* (servidores dos conectores, 600/min)
   MEDIA?: R2Bucket;
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   ASSETS: Fetcher;

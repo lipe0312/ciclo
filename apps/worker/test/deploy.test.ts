@@ -8,7 +8,7 @@ import { toolNames } from "../src/mcp.ts";
 import { USER_TABLES } from "../src/db.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
 // script JS (sem tipos): a mesma checagem roda no `npm run deploy`
-import { readMigrations, readWrangler, secretProblems, staticProblems } from "../../../scripts/predeploy.mjs";
+import { LIMITES_BORDA, limitesBordaProblems, readMigrations, readWrangler, secretProblems, staticProblems, stagingProblems } from "../../../scripts/predeploy.mjs";
 
 const PROD = "ciclo.exemplo.workers.dev";
 const sample = (p: string) => p.replace(/:(\w+)/g, (_m, k) => (k === "date" ? "2026-11-05" : k === "setNo" ? "1" : "x1"));
@@ -125,4 +125,29 @@ test("#56 predeploy: AUTH_PEPPER obrigatório, Turnstile com as duas chaves, sec
   assert.match(secretProblems(["AUTH_PEPPER", "KEK_V1"], { TURNSTILE_SITE_KEY: "x" }).join(), /Turnstile pela metade/);
   const cfg = readWrangler();
   assert.ok(staticProblems({ ...cfg, vars: { ...cfg.vars, TURNSTILE_SECRET: "x" } }, []).some((x: string) => /TURNSTILE_SECRET/.test(x)));
+});
+
+test("#230 config: 4 bindings de limite na borda em produção e staging (120/20/300/600, 60 s, namespaces distintos), sem ENVIRONMENT de dev", () => {
+  const cfg = readWrangler();
+  assert.deepEqual(limitesBordaProblems(cfg, "p"), []);
+  assert.deepEqual(limitesBordaProblems(cfg.env.staging, "s"), []);
+  assert.deepEqual(Object.fromEntries(cfg.ratelimits.map((r: any) => [r.name, r.simple.limit])), LIMITES_BORDA);
+  assert.deepEqual(Object.fromEntries(cfg.env.staging.ratelimits.map((r: any) => [r.name, r.simple.limit])), LIMITES_BORDA);
+  const todos = [...cfg.ratelimits, ...cfg.env.staging.ratelimits].map((r: any) => r.namespace_id);
+  assert.equal(new Set(todos).size, 8, "namespace_id distinto entre bindings e entre produção e staging");
+  const m = (f: (c: any) => void) => { const c = structuredClone(cfg); f(c); return [...staticProblems(c, readMigrations()), ...stagingProblems(c)]; };
+  const tem = (ps: string[], t: string) => ps.some((p) => p.includes(t));
+  for (const nome of Object.keys(LIMITES_BORDA)) {
+    assert.ok(tem(m((c) => { c.ratelimits = c.ratelimits.filter((r: any) => r.name !== nome); }), `${nome} ausente`), `prod sem ${nome}`);
+    assert.ok(tem(m((c) => { c.env.staging.ratelimits = c.env.staging.ratelimits.filter((r: any) => r.name !== nome); }), `${nome} ausente`), `staging sem ${nome}`);
+  }
+  assert.ok(tem(m((c) => { delete c.env.staging.ratelimits; }), "RL_IP ausente"), "staging não herda");
+  assert.ok(tem(m((c) => { c.ratelimits[0].simple.limit = 99999; }), "RL_IP precisa ser 120/60"));
+  assert.ok(tem(m((c) => { c.env.staging.ratelimits[1].simple.period = 10; }), "RL_AUTH precisa ser 20/60"));
+  assert.ok(tem(m((c) => { c.env.staging.ratelimits[0].namespace_id = c.ratelimits[0].namespace_id; }), "igual ao da produção"));
+  assert.ok(tem(m((c) => { c.ratelimits[1].namespace_id = c.ratelimits[0].namespace_id; }), "repetido"));
+  for (const amb of ["development", "local", "test"]) {
+    assert.ok(tem(m((c) => { c.vars.ENVIRONMENT = amb; }), "desligaria o limite"), `prod ${amb}`);
+    assert.ok(tem(m((c) => { c.env.staging.vars.ENVIRONMENT = amb; }), "desligaria o limite"), `staging ${amb}`);
+  }
 });

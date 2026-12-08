@@ -1,53 +1,83 @@
-// #230 (ADR-0018) Limite de requisições na borda, ANTES de qualquer leitura no D1: 3 bindings de Rate Limiting do Workers
+// #230 (ADR-0018) Limite de requisições na borda, ANTES de qualquer leitura no D1: bindings de Rate Limiting do Workers
 // (config da plataforma em wrangler.jsonc, não é dependência npm). Janela de 60 s, aproximada por local; os limites exatos
 // (login, escrita, cotas) continuam no D1 atrás (ADR-0012, db.ts).
-// - RL_IP: por origem (CF-Connecting-IP, IPv6 pelo /64), todas as rotas. RL_AUTH: por origem em /auth/* e /oauth/*.
-// - RL_CONTA: por conta em /api/* e /mcp*. A conta só sai do D1, então a chave é o SHA-256 do cookie de sessão ou do Bearer
-//   (um por sessão/token; sem leitura extra). Sem credencial, só vale o limite por origem.
-// - Binding ausente (dev local, testes) ou com erro: a requisição passa. Local = decidido pela config (ehProducao), nunca por cabeçalho.
+// Por rota:
+// - /api/*: RL_IP (origem) + RL_CONTA (só com cookie de sessão de formato válido).
+// - /mcp*: só RL_CONTA, pelo Bearer de formato válido (conectores como claude.ai e ChatGPT chamam de poucos IPs: um limite por origem
+//   derrubaria todo mundo junto). Sem Bearer válido: RL_IP.
+// - /auth/*, /oauth/authorize|decidir|pedido (navegador): RL_IP + RL_AUTH.
+// - /oauth/token|register|revoke e /.well-known/* (servidor a servidor, poucos IPs): só RL_SRV, teto maior.
+// - resto: RL_IP.
+// A conta só sai do D1, então a chave é o HMAC (AUTH_PEPPER; sem ele, SHA-256) da credencial de formato válido: conta por credencial, não por pessoa.
+// Binding ausente (dev local, testes) ou com erro: a requisição passa. Local = decidido pela config (ehProducao), nunca por cabeçalho.
 import { grupoIp } from "@ciclo/core";
 import type { Env, LimiteBinding } from "./env.ts";
 import { json } from "./http.ts";
-import { ehProducao } from "./limites.ts";
+import { ehProducao, hmacHex } from "./limites.ts";
 import { cookie, sha256Hex } from "./auth.ts";
 import { SESSION_COOKIE } from "./auth-conta.ts";
 
 export const BORDA_PERIODO_S = 60;
 export const BORDA_MSG = "muitas requisições; tente de novo em instantes";
+/** Mesmos formatos que a autenticação aceita (auth.ts TOKEN_RE, oauth.ts ACCESS_RE e a sessão de auth-conta.ts). */
+const BEARER_RE = /^ciclo_[0-9a-f]{16}_[0-9a-f]{64}$/;
+const SESSAO_RE = /^[0-9a-f]{64}$/;
 
-/** Rota sem ids para o log: só os dois primeiros segmentos. */
-const rotaDoLog = (path: string) => "/" + path.split("/").filter(Boolean).slice(0, 2).join("/");
+type Modo = "mcp" | "api" | "navegador" | "servidor" | "geral";
+type Categoria = "api" | "mcp" | "auth" | "oauth" | "outra";
+const SERVIDOR = new Set(["/oauth/token", "/oauth/register", "/oauth/revoke"]);
 
-async function passa(rl: LimiteBinding | undefined, key: string): Promise<boolean> {
+/** Modo de limite e categoria fixa para o log (nunca texto da URL). */
+function classificar(path: string): { modo: Modo; cat: Categoria } {
+  if (path === "/mcp" || path.startsWith("/mcp/")) return { modo: "mcp", cat: "mcp" };
+  if (path.startsWith("/api/")) return { modo: "api", cat: "api" };
+  if (path.startsWith("/auth/")) return { modo: "navegador", cat: "auth" };
+  if (path.startsWith("/oauth/")) return { modo: SERVIDOR.has(path) ? "servidor" : "navegador", cat: "oauth" };
+  if (path.startsWith("/.well-known/")) return { modo: "servidor", cat: "oauth" };
+  return { modo: "geral", cat: "outra" };
+}
+
+async function passa(rl: LimiteBinding | undefined, key: () => Promise<string>): Promise<boolean> {
   if (!rl) return true;
-  try { return (await rl.limit({ key })).success !== false; } catch { return true; } // erro do binding: passa (cotas e limites do D1 seguem atrás)
+  try { return (await rl.limit({ key: await key() })).success !== false; } catch { return true; } // erro do binding: passa (D1 segue atrás)
 }
 
-/** Chave da conta sem o D1: SHA-256 do cookie de sessão (/api) ou do Bearer (/mcp). Nunca o valor puro. */
-async function chaveConta(req: Request): Promise<string | null> {
-  const b = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  const cru = cookie(req, SESSION_COOKIE) || b;
-  return cru ? (await sha256Hex(cru.slice(0, 512))).slice(0, 32) : null;
+/** Chave sem dado em claro: HMAC com AUTH_PEPPER (sem ele, SHA-256) de `tipo:valor`. */
+async function chave(env: Env, tipo: string, valor: string) {
+  const msg = `borda:${tipo}:${valor}`;
+  return (env.AUTH_PEPPER ? await hmacHex(env.AUTH_PEPPER, msg) : await sha256Hex(msg)).slice(0, 32);
 }
 
-/** null = segue; Response = 429 (genérico, com Retry-After; log só com categoria e rota). */
+/** null = segue; Response = 429 (genérico, com Retry-After; log só com limite e categoria fixa). */
 export async function limiteBorda(req: Request, env: Env): Promise<Response | null> {
-  if (!env.RL_IP && !env.RL_AUTH && !env.RL_CONTA) return null;
+  if (!env.RL_IP && !env.RL_AUTH && !env.RL_CONTA && !env.RL_SRV) return null;
   if (!ehProducao(env, req)) return null;
   const path = new URL(req.url).pathname;
-  const origem = grupoIp(req.headers.get("CF-Connecting-IP") ?? "");
-  const negar = (categoria: "ip" | "auth" | "conta") => {
-    console.warn("limite_borda", categoria, rotaDoLog(path));
-    return json({ error: BORDA_MSG, code: "limite" }, 429, { "Retry-After": String(BORDA_PERIODO_S) });
+  const { modo, cat } = classificar(path);
+  // sem CF-Connecting-IP válido em produção: todos dividem a chave "sem-origem" (falha fechada de leve)
+  const origem = grupoIp(req.headers.get("CF-Connecting-IP") ?? "") ?? "sem-origem";
+  const porIp = () => chave(env, "ip", origem);
+  const negar = (qual: "ip" | "auth" | "conta" | "servidor") => {
+    console.warn("limite_borda", qual, cat);
+    const h: Record<string, string> = { "Retry-After": String(BORDA_PERIODO_S) };
+    if (path.startsWith("/oauth/")) { // RFC 6749 §5.2 / 4.1.2.1
+      if (modo === "servidor") h["Access-Control-Allow-Origin"] = "*";
+      return json({ error: "temporarily_unavailable", error_description: BORDA_MSG }, 429, h);
+    }
+    return json({ error: BORDA_MSG, code: "limite" }, 429, h);
   };
-  if (origem) {
-    if (!(await passa(env.RL_IP, origem))) return negar("ip");
-    if ((path.startsWith("/auth/") || path.startsWith("/oauth/")) && !(await passa(env.RL_AUTH, origem))) return negar("auth");
+
+  if (modo === "servidor") return (await passa(env.RL_SRV, porIp)) ? null : negar("servidor");
+  if (modo === "mcp") {
+    const b = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+    if (BEARER_RE.test(b)) return (await passa(env.RL_CONTA, () => chave(env, "conta", b))) ? null : negar("conta");
+    return (await passa(env.RL_IP, porIp)) ? null : negar("ip");
   }
-  if (env.RL_CONTA && (path.startsWith("/api/") || path === "/mcp" || path.startsWith("/mcp/"))) {
-    let k: string | null = null;
-    try { k = await chaveConta(req); } catch { k = null; }
-    if (k && !(await passa(env.RL_CONTA, k))) return negar("conta");
+  if (!(await passa(env.RL_IP, porIp))) return negar("ip");
+  if (modo === "navegador" && !(await passa(env.RL_AUTH, porIp))) return negar("auth");
+  if (modo === "api") {
+    const c = cookie(req, SESSION_COOKIE);
+    if (c && SESSAO_RE.test(c) && !(await passa(env.RL_CONTA, () => chave(env, "conta", c)))) return negar("conta");
   }
   return null;
 }

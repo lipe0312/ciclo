@@ -25,7 +25,7 @@ function pepperOf(env: Env, req: Request) {
   if (ehProducao(env, req)) throw new HttpError(503, "login indisponível: configuração do servidor incompleta", "config");
   return "ciclo-auth-dev";
 }
-async function hmacHex(key: string, msg: string) {
+export async function hmacHex(key: string, msg: string) {
   const k = await crypto.subtle.importKey("raw", te.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, te.encode(msg))));
 }
