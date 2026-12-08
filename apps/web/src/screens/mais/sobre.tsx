@@ -10,7 +10,7 @@ export default function Sobre() {
     <Card cls="sobre-card">
       <VersaoLinha estado={estado} recarregar={recarregar} />
       {estado.tipo !== "carregando" && estado.tipo !== "erro" && <p class="small">{estado.tipo === "ok" ? `Ambiente: ${estado.ambiente}` : "Ambiente: demonstração, dados fictícios salvos só neste navegador"}</p>}
-      <p class="small">O código é público para auditoria: <a class="link44" href={REPO} target="_blank" rel="noopener noreferrer">github.com/lipe0312/ciclo</a></p>
+      <p class="small">Código público: <a class="link44" href={REPO} target="_blank" rel="noopener noreferrer">github.com/lipe0312/ciclo</a></p>
       <p class="small"><a class="link44" href="#seguranca">Por que é seguro: como protegemos os seus dados</a></p>
     </Card>
   </section>;

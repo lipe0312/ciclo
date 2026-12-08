@@ -452,8 +452,9 @@ a.sec{color:inherit;text-decoration:none}
 .sobre-card{display:grid;gap:8px}
 .sobre-card p{margin:0}
 /* #211 link solto no texto: sem vão nem recuo; o alvo de 44 px vem do ::after */
-.sobre-card .link44{display:inline;min-height:0;padding:0;position:relative}
-.sobre-card .link44::after{content:"";position:absolute;inset:-12px -2px}
+.sobre-card .link44,.link44.tx{display:inline;min-height:0;padding:0;position:relative}
+/* #244 o ::after cobre a caixa de conteúdo (~16 px): 14 px por lado fecham 44 px */
+.sobre-card .link44::after,.link44.tx::after{content:"";position:absolute;inset:-14px -2px}
 .note-checkup{margin-bottom:14px}
 .note-checkup-a{gap:8px;margin-top:12px}
 /* #63 chips/opções desmarcados pulsam de leve nas primeiras visitas, até o 1º toque. O @media global de reduced-motion também desliga. */
