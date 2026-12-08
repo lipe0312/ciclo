@@ -66,6 +66,8 @@ const SQL: Record<TabelaEspelho, string> = {
   checkout: "SELECT date, trained, cardio_json, water_ml, alcohol_yes, smoke, smoke_qty, caffeine_late, mood, sleep_ok, source, updated_at FROM checkout WHERE user_id = ?1 ORDER BY date, rowid",
   measurement: "SELECT date, arm_cm, waist_cm, shoulder_cm, updated_at FROM measurement WHERE user_id = ?1 ORDER BY date, rowid",
   food_log: "SELECT id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, lote, via, corrigido_at, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario FROM food_log WHERE user_id = ?1 ORDER BY created_at, rowid",
+  // #270 sem a coluna name: o nome do alimento é texto livre (o core usa o do catálogo pela chave); a unidade é saneada no core
+  food_item: "SELECT key, kcal, protein, carb, fat, units, source, uses, last_used_at, updated_at FROM food_item WHERE user_id = ?1 ORDER BY key",
   diet_target_history: "SELECT id, date, kcal_before, kcal_after, adjust, tdee, trend_kg_week, code, created_at FROM diet_target_history WHERE user_id = ?1 ORDER BY date, created_at, rowid",
   meal_template: "SELECT id, meal, kcal, protein, created_at FROM meal_template WHERE user_id = ?1 ORDER BY created_at, rowid",
   pain: "SELECT id, region, intensity, created_at, resolved_at FROM pain WHERE user_id = ?1 ORDER BY created_at, rowid",

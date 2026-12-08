@@ -11,7 +11,7 @@
 // é conferida no export que gera o arquivo (#216): o arquivo sanitizado não carrega identidade da origem para conferir aqui. O servidor não confia no script: roda de novo a allowlist do core
 // (sanitizarEspelho) e valida campo a campo com os helpers de http.ts. Todo SQL com bind e o user_id da SESSÃO.
 // Resposta e log: só contagens, nunca conteúdo.
-import { ESPELHO_MAX_BYTES, ESPELHO_TABELAS, MEALS, PAIN_REGIONS, sanitizarEspelho } from "@ciclo/core";
+import { ALIMENTO_BY_KEY, ESPELHO_MAX_BYTES, ESPELHO_TABELAS, MEALS, PAIN_REGIONS, sanitizarEspelho } from "@ciclo/core";
 import type { Espelho, TabelaEspelho } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, int, json, num, oneOf, readJson, str } from "./http.ts";
@@ -74,6 +74,12 @@ const COLS: Record<Exclude<TabelaEspelho, "profile">, { cols: string[]; linha: (
       r.confidence == null ? null : oneOf(r.confidence, "food_log.confidence", ["alta", "media", "baixa", "estimativa", "substituida"] as const), ms(r.created_at, "food_log.created_at"),
       r.lote == null ? null : idDe(r.lote, "food_log.lote", 64), r.via == null ? null : oneOf(r.via, "food_log.via", ["mcp"] as const), msN(r.corrigido_at, "food_log.corrigido_at"),
       b01(r.bebida, "food_log.bebida", true), num(r.bebida_ml, "food_log.bebida_ml", 0.001, 10_000, false), num(r.bebida_teor, "food_log.bebida_teor", 0.001, 100, false), b01(r.bebida_estimada, "food_log.bebida_estimada", true), b01(r.bebida_diario, "food_log.bebida_diario", true)] },
+  // #270 alimento personalizado: a chave é a do catálogo e o nome é o do catálogo (o texto digitado não entra); a unidade é JSON
+  // (1 a 6, o banco confere). Os números respeitam os mesmos limites da tabela.
+  food_item: { cols: ["key", "name", "kcal", "protein", "carb", "fat", "units", "source", "uses", "last_used_at", "updated_at"],
+    linha: (r) => { const key = str(r.key, "food_item.key", 40)!, base = Object.hasOwn(ALIMENTO_BY_KEY, key) ? ALIMENTO_BY_KEY[key] : undefined; if (!base || r.name !== base.nome) throw new HttpError(400, "food_item inválido");
+      return [key, base.nome, num(r.kcal, "food_item.kcal", 0, 900)!, num(r.protein, "food_item.protein", 0, 100)!, num(r.carb, "food_item.carb", 0, 100)!, num(r.fat, "food_item.fat", 0, 100)!, jsonTxt(r.units, "food_item.units", 1000),
+        oneOf(r.source, "food_item.source", ["taco", "rotulo", "usuario"] as const), int(r.uses, "food_item.uses", 0, 1_000_000), msN(r.last_used_at, "food_item.last_used_at"), ms(r.updated_at, "food_item.updated_at")]; } },
   diet_target_history: { cols: ["id", "date", "kcal_before", "kcal_after", "adjust", "tdee", "trend_kg_week", "code", "reason", "created_at"],
     linha: (r) => [idDe(r.id, "diet_target_history.id", 80), date(r.date, "diet_target_history.date"), int(r.kcal_before, "diet_target_history.kcal_before", 800, 8000), int(r.kcal_after, "diet_target_history.kcal_after", 800, 8000),
       int(r.adjust, "diet_target_history.adjust", -150, 150), int(r.tdee, "diet_target_history.tdee", 800, 8000, false), num(r.trend_kg_week, "diet_target_history.trend_kg_week", -5, 5, false),

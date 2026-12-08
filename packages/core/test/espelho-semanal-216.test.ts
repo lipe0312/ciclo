@@ -142,3 +142,34 @@ test("teto de linhas: o espelho semanal sobe o teto por tabela (nada some calado
   assert.ok(semanal.ok);
   assert.equal(semanal.espelho.set_log.length, ESPELHO_MAX_LINHAS + 1);
 });
+
+test("#270 compatibilidade: lote de uma produção antiga (sem food_item, nem na tabela nem nas contagens) ainda junta; o staging sai com 0 alimentos", () => {
+  const e = espelho();
+  const velhos = paginar(e, 1500).map((l) => {
+    const x = JSON.parse(JSON.stringify(l));
+    delete x.espelho.food_item; delete x.espelho.contagens.food_item;
+    return x;
+  });
+  assert.ok(velhos.length >= 3);
+  const j = juntarLotesEspelho(velhos);
+  assert.ok(j.ok, j.ok ? "" : j.erro);
+  assert.equal(j.contagens.food_item, 0);
+  const r = sanitizarEspelho(j.entrada);
+  assert.ok(r.ok);
+  assert.deepEqual(r.espelho.food_item, []);
+  assert.equal(r.relatorio.linhas.food_item, 0);
+  assert.deepEqual({ ...r.espelho, food_item: e.food_item, contagens: e.contagens }, e, "o resto do espelho é o mesmo");
+  // só alguns lotes sem a tabela (mas com a mesma contagem 0): também vale
+  const misto = JSON.parse(JSON.stringify(velhos));
+  misto[0].espelho.food_item = []; misto[0].espelho.contagens.food_item = 0;
+  assert.ok(juntarLotesEspelho(misto).ok);
+  // a contagem diz que há alimentos mas a tabela não veio: recusa (nada some em silêncio)
+  const furo = JSON.parse(JSON.stringify(velhos));
+  for (const l of furo) l.espelho.contagens.food_item = 1;
+  const f = juntarLotesEspelho(furo);
+  assert.ok(!f.ok);
+  // contagem inválida continua recusada
+  const ruim = JSON.parse(JSON.stringify(velhos));
+  for (const l of ruim) l.espelho.contagens.food_item = -1;
+  assert.ok(!juntarLotesEspelho(ruim).ok);
+});
