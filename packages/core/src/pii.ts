@@ -4,7 +4,7 @@
 // idempotente: os marcadores não têm dígito nem "@" e um rótulo seguido de marcador não é pego de novo.
 // Nunca loga nada: quem chama recebe só o texto filtrado e a contagem por tipo, nunca o valor achado.
 // Honestidade: o filtro REDUZ o risco, não garante anonimização.
-// #231 S-10f Dado pessoal não reconhecido também não passa: + identificadores da própria conta (nome, sobrenome, apelido,
+// #231 S-10f Dado pessoal não reconhecido também não passa: + identificadores da própria conta (nome, sobrenome,
 // e-mail, nascimento) sem diferença de caixa e acento; nomes sem rótulo (2+ palavras capitalizadas com um prenome comum,
 // prenomes.ts; termos de treino e exame ficam); RG, endereço e nascimento ao lado de um nome removido sem rótulo; no laudo,
 // número longo sem unidade e lista de permitidos (reduzirLaudo: só linhas de resultado + data da coleta). O que sobra com
@@ -31,8 +31,9 @@ export const MARCADORES_PII: readonly string[] = [...new Set([...Object.values(M
 export const PII_AVISO_HONESTO = "O filtro automático pode deixar passar algo. Não envie documento de identidade.";
 
 export interface ResultadoPii { texto: string; removidos: Record<TipoPii, number>; total: number }
-/** Identificadores da própria conta (Conta → Perfil): saem de todo texto livre. Nascimento em AAAA-MM-DD. */
-export interface ContaPii { nome?: string | null; sobrenome?: string | null; apelido?: string | null; email?: string | null; nascimento?: string | null }
+/** Identificadores da própria conta (Conta → Perfil): saem de todo texto livre. Nascimento em AAAA-MM-DD.
+ *  #239 apelido NÃO é suportado: a conta não guarda apelido (não há coluna), então não há o que filtrar. */
+export interface ContaPii { nome?: string | null; sobrenome?: string | null; email?: string | null; nascimento?: string | null }
 export interface OpcoesPii { conta?: ContaPii | null; /** laudo: também tira número longo sem unidade */ exame?: boolean; /** ms (ano de referência do nascimento) */ hoje?: number }
 export interface ResumoPii { total: number; tipos: TipoPii[] }
 
@@ -106,8 +107,9 @@ function rotuloAntes(s: string, c: number): { i: number; tipo: TipoPii | null; g
   }
   return null;
 }
-// "Dr. Fulano de Tal" sem dois-pontos: só palavras com inicial maiúscula (com de/da/do/dos/das/e no meio)
-const RE_DR = new RegExp(`(?<![${L}0-9])D[Rr][Aa]?\\.[ ]{1,3}`, "g");
+// "Dr. Fulano de Tal" sem dois-pontos: só palavras com inicial maiúscula (com de/da/do/dos/das/e no meio). #239 também
+// colado no ponto ("Dra.Odete Pereira")
+const RE_DR = new RegExp(`(?<![${L}0-9])D[Rr][Aa]?\\.[ ]{0,3}`, "g");
 const MAIUSCULA = /[A-ZÀ-ÖØ-Þ]/;
 const CONECTOR = new Set(["de", "da", "do", "dos", "das", "e", "d'"]);
 // nomes comuns de exame: um nome próprio nunca "come" o analito da coluna ao lado ("Paciente: Fulano Hemoglobina 13,5")
@@ -153,8 +155,9 @@ const RE_DATA_G = /(?<![\d/.-])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)(?
 const RE_ISO_G = /(?<![\d/.-])(\d{4})-(\d{2})-(\d{2})(?!\d)/g;
 // número longo sem unidade (carteirinha, protocolo, atendimento): só no laudo
 const RE_NUM_LONGO = /(?<![\d.,])(?:\d{4}(?: \d{4}){2,}|\d(?:\.?\d){6,})(?!\d)(?![.,]\d)/g;
-// tratamento seguido de palavra capitalizada que o filtro não levou → suspeito (falha fechada)
-const RE_SUSPEITO = new RegExp(`(?<![${L}])(?:dra?|sra?|srta|doutora?|senhora?|paciente)\\.?[ \\t]{1,3}`, "gi");
+// tratamento seguido de palavra capitalizada que o filtro não levou → suspeito (falha fechada). #239 também colado no
+// ponto ("Sra.Odete") e seguido de prenome minúsculo ("Sr. joão")
+const RE_SUSPEITO = new RegExp(`(?<![${L}])(?:dra?|sra?|srta|doutora?|senhora?|paciente)(?:\\.[ \\t]{0,3}|[ \\t]{1,3})`, "gi");
 const PALAVRA_NOME = /^[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’]{0,29}(?:-[A-Za-zÀ-ÖØ-öø-ÿ]{1,20})?$/;
 // palavras que NUNCA entram num nome solto (cortam a sequência): tratamentos (o "Dr Fulano" sem ponto vira suspeito),
 // começo de frase comum e termos de treino e de exame ("Supino Reto", "Elevação Lateral", "Proteína C Reativa")
@@ -200,6 +203,24 @@ function fimNome(s: string, v: number, lim: number): number {
     const w = s.slice(p, q), limpo = w.replace(/[,;]+$/, ""), d = dobrar(limpo).replace(/\.$/, "");
     if (CONECTOR.has(d) && palavras > 0) { /* só vale se vier outro nome depois */ }
     else if (!MAIUSCULA.test(limpo[0] ?? "") || /\d/.test(limpo) || ANALITO.has(d) || chaveEm(s, p)) break;
+    else { fim = p + limpo.length; palavras++; }
+    if (limpo.length < w.length || q >= lim || !ESPACO(s.charCodeAt(q)) || ESPACO(s.charCodeAt(q + 1))) break;
+    p = q + 1;
+  }
+  return fim;
+}
+const MINUSCULA = /[a-zß-öø-ÿ]/;
+const PALAVRA_LETRAS = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’]{0,29}(?:-[A-Za-zÀ-ÖØ-öø-ÿ]{1,20})?$/;
+/** #239 Nome minúsculo logo depois de um rótulo de nome ("paciente: joao silva"): só se a 1ª palavra for prenome comum;
+ *  segue por palavras só de letras (para em número, pontuação, nome de exame, termo de treino ou próximo rótulo). */
+function fimNomeMinusculo(s: string, v: number, lim: number): number {
+  let p = v, fim = v;
+  for (let palavras = 0; p < lim && palavras < 8; ) {
+    let q = p; while (q < lim && q - p < 52 && !ESPACO(s.charCodeAt(q)) && !"\t\n\r|:".includes(s[q])) q++;
+    if (q < lim && s[q] === ":") break;
+    const w = s.slice(p, q), limpo = w.replace(/[,;.]+$/, ""), d = dobrar(limpo);
+    if (CONECTOR.has(d) && palavras > 0) { /* só vale se vier outro nome depois */ }
+    else if (!PALAVRA_LETRAS.test(limpo) || ANALITO.has(d) || EXCECOES.has(d) || chaveEm(s, p) || (palavras === 0 && !temPrenome(d))) break;
     else { fim = p + limpo.length; palavras++; }
     if (limpo.length < w.length || q >= lim || !ESPACO(s.charCodeAt(q)) || ESPACO(s.charCodeAt(q + 1))) break;
     p = q + 1;
@@ -281,7 +302,7 @@ export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii 
       if (chaveEm(s, f)) break;
     }
     const g = r.grupo;
-    if (g === "nome") f = fimNome(s, v, f);
+    if (g === "nome") f = MINUSCULA.test(s[v] ?? "") ? fimNomeMinusculo(s, v, f) : fimNome(s, v, f);
     else if (g === "data") f = casa(RE_DATA, s, v, f);
     else if (g === "doc") f = casa(RE_DOC, s, v, f);
     else if (g === "token" || g === "plano" || g === "id") {
@@ -349,7 +370,7 @@ export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii 
   let out = "", p = 0, total = 0, ant: { f: number; marca: string } | null = null;
   for (const t of trechos) {
     // nome inteiro vira UM marcador ("Zuleica Quintanilha Brandão" → "[nome removido]")
-    if (ant && ant.marca === NOME_SOLTO && t.marca === NOME_SOLTO && /^ {1,3}(?:(?:de|da|do|dos|das|e) )?$/i.test(s.slice(ant.f, t.i))) { p = t.f; ant = t; continue; }
+    if (ant && ant.marca === NOME_SOLTO && t.marca === NOME_SOLTO && /^[ \t ]{1,4}(?:(?:de|da|do|dos|das|e) )?$/i.test(s.slice(ant.f, t.i))) { p = t.f; ant = t; continue; }
     out += s.slice(p, t.i) + t.marca; p = t.f; removidos[t.tipo]++; total++; ant = t;
   }
   return { texto: out + s.slice(p), removidos, total };
@@ -370,10 +391,10 @@ function dobrarIgual(s: string): string {
 }
 const letraOuDigito = (c: number) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || dig(c) || (c >= 0xc0 && c <= 0xff && c !== 0xd7 && c !== 0xf7);
 
-/** Nome, sobrenome, apelido e o e-mail (inteiro ou só a parte antes do @) da própria conta, como palavra inteira. */
+/** Nome, sobrenome e o e-mail (inteiro ou só a parte antes do @) da própria conta, como palavra inteira. */
 function contaNoTexto(s: string, conta: ContaPii, tomar: Tomar) {
   const palavras = new Set<string>();
-  for (const v of [conta.nome, conta.sobrenome, conta.apelido]) {
+  for (const v of [conta.nome, conta.sobrenome]) {
     if (typeof v !== "string") continue;
     for (const w of dobrarIgual(v.normalize("NFC")).split(/[\s-]+/)) if (w.length >= 3 && w.length <= 40 && !CONECTOR.has(w) && /^[a-zß-ÿ'’]+$/.test(w)) palavras.add(w);
   }
@@ -415,15 +436,23 @@ function enderecos(s: string, tomar: Tomar) {
   }
 }
 
-/** 2+ palavras com inicial maiúscula em sequência (com de/da/do/e no meio), uma delas prenome comum → "[nome removido]". */
+/** Palavra (ou uma das partes com hífen: "Maria-Silva") é prenome comum? */
+function temPrenome(d: string): boolean {
+  if (PRENOMES.has(d)) return true;
+  if (!d.includes("-")) return false;
+  for (const x of d.split("-")) if (PRENOMES.has(x)) return true;
+  return false;
+}
+/** 2+ palavras com inicial maiúscula em sequência (com de/da/do/e no meio), uma delas prenome comum → "[nome removido]".
+ *  #239 tabulação e 2–4 espaços também ligam as palavras ("92 mg/dL\tMaria\tSilva"); só a quebra de linha separa. */
 function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
   const n = s.length;
   let ini = -1, fim = -1, palavras = 0, prenome = false, conector = false;
   const fechar = () => { if (palavras >= 2 && prenome) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; };
   for (let p = 0; p < n; ) {
     let g = p, esp = 0, quebra = false;
-    for (; g < n; g++) { const c = s.charCodeAt(g); if (c === 32 || c === 0xa0) esp++; else if (c === 9 || c === 10 || c === 13) quebra = true; else break; }
-    if (quebra || esp > 1) fechar();
+    for (; g < n; g++) { const c = s.charCodeAt(g); if (c === 32 || c === 0xa0 || c === 9) esp++; else if (c === 10 || c === 13) quebra = true; else break; }
+    if (quebra || esp > 4) fechar();
     if (g >= n) break;
     let q = g; while (q < n && !ehEspaco(s.charCodeAt(q))) q++;
     p = q;
@@ -433,7 +462,7 @@ function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
     if (PALAVRA_NOME.test(core) && !ocupado[g] && !ocupado[e - 1] && !EXCECOES.has(d) && !ANALITO.has(d)) {
       if (ini < 0) ini = g;
       fim = e; palavras++; conector = false;
-      if (PRENOMES.has(d)) prenome = true;
+      if (temPrenome(d)) prenome = true;
       if (pont || palavras >= 8) fechar();
     } else if (palavras > 0 && !conector && !pont && CONECTOR.has(d)) conector = true;
     else fechar();
@@ -474,11 +503,12 @@ export function suspeitaPii(texto: string): boolean {
   const s = typeof texto === "string" ? texto : "";
   RE_SUSPEITO.lastIndex = 0;
   for (let m: RegExpExecArray | null; (m = RE_SUSPEITO.exec(s)); ) {
-    const v = m.index + m[0].length;
-    if (!MAIUSCULA.test(s[v] ?? "")) continue;
+    const v = m.index + m[0].length, maiuscula = MAIUSCULA.test(s[v] ?? "");
+    if (!maiuscula && !MINUSCULA.test(s[v] ?? "")) continue;
     let q = v; while (q < s.length && q - v < 40 && !ehEspaco(s.charCodeAt(q))) q++;
     const d = dobrar(s.slice(v, q).replace(/[,;.:!?)]+$/, ""));
-    if (!EXCECOES.has(d) && !ANALITO.has(d)) return true;
+    if (EXCECOES.has(d) || ANALITO.has(d)) continue;
+    if (maiuscula || temPrenome(d)) return true; // minúscula só com prenome comum ("o dr. disse" fica)
   }
   return false;
 }
@@ -518,9 +548,11 @@ export function avisoPii(r: ResumoPii | null | undefined): string {
   if (!r || !(r.total > 0)) return "";
   return `Removemos ${dados(r.total)}: ${descreverPii(r.tipos.filter((t) => t in PII_NOME))}`;
 }
-/** Título da prévia do exame. */
-export function previaPiiExame(r: ResumoPii): string {
-  return r.total > 0 ? `Removemos ${dados(r.total)} do seu exame (${descreverPii(r.tipos)}). Confira.` : "Não encontramos dado pessoal. Confira antes de enviar.";
+/** Título da prévia do exame. #239 com `suspeito` (sobrou cara de nome) nunca diz "Não encontramos dado pessoal". */
+export function previaPiiExame(r: ResumoPii, suspeito = false): string {
+  const sobra = "Sobrou o que parece o nome de uma pessoa.";
+  if (r.total > 0) return `Removemos ${dados(r.total)} do seu exame (${descreverPii(r.tipos)}). ${suspeito ? sobra : "Confira."}`;
+  return suspeito ? `${sobra} Tire antes de enviar.` : "Não encontramos dado pessoal. Confira antes de enviar.";
 }
 /** Texto filtrado em partes, com os marcadores separados para destacar na prévia (a tela renderiza como texto). */
 export function partesPii(texto: string): { t: string; marca: boolean }[] {
