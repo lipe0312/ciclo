@@ -1,6 +1,6 @@
 // #114 Atualização sozinha: confere a "versão da conta" no servidor e, se mudou, busca os dados de novo.
 // Aqui só a regra (sem DOM nem fetch): o controlador recebe as dependências, para testar sem navegador.
-export const INTERVALO_MS = 8000; // com a aba visível; oculta = nenhuma chamada
+export const INTERVALO_MS = 30_000; // com a aba visível; oculta = nenhuma chamada
 export const JANELA_PROPRIA_MS = 4000; // escrita feita neste aparelho há pouco: se ainda assim precisar recarregar, sem o aviso
 export const DEBOUNCE_ESCRITA_MS = 600; // várias escritas seguidas (toques no stepper) viram uma conferência só
 
@@ -45,4 +45,32 @@ export function criarAtualizador(d: Deps) {
     finally { emVoo = false; }
   }
   return { marcar, escreveu, conferir, vista: () => vista };
+}
+
+export const REPIQUE_MS = 1000; // visibilitychange + focus + online chegam quase juntos ao voltar: uma conferência só
+
+export interface DepsAgenda {
+  conferir(): unknown;
+  oculta(): boolean;
+  agora(): number;
+  setIntervalo(f: () => void, ms: number): unknown;
+  limparIntervalo(t: unknown): void;
+  intervaloMs?: number;
+}
+/** #206 Agenda da conferência: a cada INTERVALO_MS só com a aba visível; oculta = zero chamadas e sem timer; volta/focus/online confere uma vez. */
+export function criarAgenda(d: DepsAgenda) {
+  let timer: unknown;
+  let ultima = -Infinity;
+  const rodar = () => { ultima = d.agora(); void d.conferir(); };
+  const parar = () => { if (timer !== undefined) { d.limparIntervalo(timer); timer = undefined; } };
+  const ligar = () => {
+    if (d.oculta()) return;
+    if (d.agora() - ultima >= REPIQUE_MS) rodar();
+    if (timer === undefined) timer = d.setIntervalo(() => { if (!d.oculta()) rodar(); }, d.intervaloMs ?? INTERVALO_MS);
+  };
+  const aoVisibilidade = () => { if (d.oculta()) parar(); else ligar(); };
+  const aoVoltar = () => { if (!d.oculta() && d.agora() - ultima >= REPIQUE_MS) rodar(); };
+  // `online` = a rede acabou de voltar: a conferência anterior pode ter falhado sem rede, então a janela não vale (conferir já ignora chamada em voo)
+  const aoOnline = () => { if (!d.oculta()) rodar(); };
+  return { ligar, parar, aoVisibilidade, aoFocus: aoVoltar, aoOnline, ativo: () => timer !== undefined };
 }

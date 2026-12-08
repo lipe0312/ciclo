@@ -82,4 +82,4 @@ test("duas conferências ao mesmo tempo viram uma só", async () => {
   assert.equal(log.recargas, 1);
 });
 
-test("intervalo de poucos segundos (não é polling agressivo)", () => { assert.ok(INTERVALO_MS >= 5000 && INTERVALO_MS <= 15000); });
+test("intervalo de 30 s (#206)", () => { assert.equal(INTERVALO_MS, 30_000); });
