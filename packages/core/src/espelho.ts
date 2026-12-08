@@ -12,18 +12,22 @@
 // fumo, cafeína, humor, dormiu bem, cardio), as medidas (braço, cintura, ombro com data), a comida (data, refeição, kcal,
 // proteína, gramas, ID do alimento do catálogo, ml e teor da bebida), as metas de kcal, os modelos de refeição (só números) e a
 // dor (região do catálogo, intensidade, datas).
+// #270 Alimento personalizado (food_item): vão kcal, proteína, carbo e gordura por 100 g, a porção em gramas, a origem e o uso; o nome
+// vira o do catálogo (pela chave) e o nome digitado de cada unidade só fica se for da lista fechada. A quantidade escrita do item da
+// refeição ("2 unidades") vira só número + unidade da lista fechada (espelho-qtd.ts); o texto escrito nunca sai.
 // Troca: nome/sobrenome → "Dono Espelho", e-mail → espelho@exemplo.invalid, academia → "Academia N" (id g1, g2…), nome de
 // comida digitado ou falado → "Alimento N" (o mesmo nome dá o mesmo N no mesmo espelho; item com ID do catálogo leva o nome do
 // catálogo), modelo de refeição → "Modelo N", e todo ID de produção (sessão, cardio, comida, meta, modelo, dor) → prefixo +
 // número (s1, f12…); o servidor ainda deriva o ID gravado a partir da conta de destino, então duas contas não colidem.
-// Remove: todo texto livre (notas, motivos escritos, o texto original e o "antes" da comida, a quantidade escrita, o contexto e
+// Remove: todo texto livre (notas, motivos escritos, o texto original e o "antes" da comida, o texto da quantidade (fica só número + unidade), o contexto e
 // o tipo da dor, o motivo da meta, caixa, conversas, memória, "por quê"), exames, mídia, coordenadas e endereço, o corpo e a
 // identidade do cadastro (sexo, idade, altura, peso do perfil, nascimento), profile_history, chaves, sessões, push e tokens.
 import { CARDIO_BY_ID, EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, REGION_BY_ID, SUB_MUSCLE_IDS } from "./catalog.ts";
 import { BUSY_SLOTS, MAX_PLACES } from "./lugares.ts";
 import { DOWS } from "./semana.ts";
 import { GOAL_IDS, HOURS, PLACES } from "./perfil.ts";
-import { ALIMENTO_BY_KEY } from "./alimentos.ts";
+import { ALIMENTOS_COMUNS, ALIMENTO_BY_KEY } from "./alimentos.ts";
+import { QTD_UNIDADES, quantidadeEspelho } from "./espelho-qtd.ts";
 import { MEALS, TEXTO_NAO_LEMBRO } from "./comida.ts";
 
 export const ESPELHO_FORMATO = "ciclo-espelho-2";
@@ -32,11 +36,11 @@ export const ESPELHO_FORMATOS_ACEITOS = ["ciclo-export-1", "ciclo-espelho-1", ES
 export const ESPELHO_IDENTIDADE = { name: "Dono", sobrenome: "Espelho", email: "espelho@exemplo.invalid" } as const;
 /** Tabelas que o espelho leva (ordem de inserção: mães antes das filhas). */
 export const ESPELHO_TABELAS = ["profile", "gym", "gym_weekday", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "week_plan", "day_override", "cardio_log",
-  "checkout", "measurement", "food_log", "diet_target_history", "meal_template", "pain"] as const;
+  "checkout", "measurement", "food_log", "food_item", "diet_target_history", "meal_template", "pain"] as const;
 export type TabelaEspelho = (typeof ESPELHO_TABELAS)[number];
 /** Tabelas do export que o espelho NUNCA leva (texto livre, exames, mídia, identidade, credenciais). Fora desta lista e
  *  de ESPELHO_TABELAS, a tabela é desconhecida: sai do mesmo jeito, mas conta no aviso. */
-export const ESPELHO_TABELAS_FORA = ["profile_history", "inbox", "plan_edit", "media", "mcp_token", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log", "espelho_token", "espelho_uso", "espelho_conta"] as const;
+export const ESPELHO_TABELAS_FORA = ["profile_history", "inbox", "plan_edit", "media", "mcp_token", "health_exam", "reminder_state", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log", "espelho_token", "espelho_uso", "espelho_conta"] as const;
 /** Teto do corpo de cada POST do espelho e o tamanho de cada lote (folga de 64 KB) quando o espelho passa dele (#215). */
 export const ESPELHO_MAX_BYTES = 2 * 1024 * 1024, ESPELHO_MAX_BYTES_LOTE = ESPELHO_MAX_BYTES - 64 * 1024;
 /** Máximo de linhas por tabela (o corpo da rota é limitado a 2 MB). */
@@ -155,10 +159,24 @@ function renumerar(rows: Linha[], p: string, mapa?: Map<string, string>): Linha[
     return { ...r, id: `${p}${n}` };
   });
 }
-/** Item gravado da refeição (#87): o nome fica só até a troca por "Alimento N"; a quantidade escrita sai (fica a de gramas). */
-const itemComida = obj({ nome: (v) => (typeof v === "string" ? v.slice(0, 200) : undefined), g: nul(num(0, 5000)), kcal: num(0, 20_000), prot: num(0, 1000),
-  fonte: um(["estimativa", "rotulo", "parser"]), key: nul(de(ALIMENTO_BY_KEY)) }, { fora: ["qtd"], req: ["kcal", "prot"], nulos: ["g", "key"],
-  depois: (o) => ({ nome: o.nome ?? "", qtd: null, g: o.g, kcal: o.kcal, prot: o.prot, fonte: o.fonte ?? "parser", key: o.key }) });
+/** Item gravado da refeição (#87): o nome fica só até a troca por "Alimento N"; a quantidade escrita vira só número + unidade da
+ *  lista fechada (#270: "2 unidades" chega; o texto livre nunca) e os gramas ficam. */
+const itemComida = obj({ nome: (v) => (typeof v === "string" ? v.slice(0, 200) : undefined), qtd: (v) => quantidadeEspelho(v) ?? undefined, g: nul(num(0, 5000)), kcal: num(0, 20_000), prot: num(0, 1000),
+  fonte: um(["estimativa", "rotulo", "parser"]), key: nul(de(ALIMENTO_BY_KEY)) }, { req: ["kcal", "prot"], nulos: ["qtd", "g", "key"],
+  depois: (o) => ({ nome: o.nome ?? "", qtd: o.qtd, g: o.g, kcal: o.kcal, prot: o.prot, fonte: o.fonte ?? "parser", key: o.key }) });
+/** #270 Alimento personalizado (food_item = ajuste da pessoa sobre um alimento do catálogo): vão os números (por 100 g) e a porção em
+ *  gramas; o nome vira o do catálogo e o nome de cada unidade só fica se for de uma lista fechada (a do catálogo e as medidas do
+ *  app), senão "unidade". Nome e unidade digitados são texto livre e não saem. */
+const NOMES_UNIDADE = new Set<string>([...QTD_UNIDADES, ...ALIMENTOS_COMUNS.flatMap((a) => a.unidades.flatMap((u) => (u.pl ? [u.nome, u.pl] : [u.nome])))]);
+const unidadeItem = obj({ nome: (v) => (typeof v === "string" ? (NOMES_UNIDADE.has(v) ? v : "unidade") : undefined), g: num(1, 1000), pl: (v) => (typeof v === "string" && NOMES_UNIDADE.has(v) ? v : undefined) },
+  { req: ["nome", "g"] });
+const itemBase = obj({ key: de(ALIMENTO_BY_KEY), kcal: num(0, 900), protein: num(0, 100), carb: num(0, 100), fat: num(0, 100), units: json(lista(unidadeItem, 6)), source: um(["taco", "rotulo", "usuario"]),
+  uses: int(0, 1_000_000), last_used_at: nul(ms), updated_at: ms }, { fora: ["name"], req: ["key", "kcal", "protein", "carb", "fat", "source", "updated_at"], nulos: ["units", "last_used_at"],
+  depois: (o) => {
+    const base = ALIMENTO_BY_KEY[o.key as string];
+    const units = Array.isArray(o.units) && o.units.length ? o.units : base.unidades.map((u) => ({ nome: u.nome, g: u.g, ...(u.pl ? { pl: u.pl } : {}) }));
+    return { key: o.key, name: base.nome, kcal: o.kcal, protein: o.protein, carb: o.carb, fat: o.fat, units, source: o.source, uses: o.uses ?? 0, last_used_at: o.last_used_at, updated_at: o.updated_at };
+  } });
 /** Cardio do diário (checkout.cardio_json, como o Worker grava): tipo do catálogo com minutos e/ou passos; vazio → null. */
 const cardioDoDia = obj({ type: de(CARDIO_BY_ID), minutes: int(1, 300), steps: int(0, 100_000), intensity: um(["zona2", "moderado", "intervalado"]) }, { depois: (o) => {
   const tipo = o.type !== undefined && o.minutes !== undefined;
@@ -277,6 +295,7 @@ const T: Record<Exclude<TabelaEspelho, "profile">, Tab> = {
         manual: o.manual ?? 0, source: o.source ?? "local", confidence: o.confidence, created_at: o.created_at, lote: o.lote, via: o.via, corrigido_at: o.corrigido_at,
         bebida: o.bebida ?? 0, bebida_ml: o.bebida_ml, bebida_teor: o.bebida_ml == null ? null : o.bebida_teor, bebida_estimada: o.bebida_estimada ?? 0, bebida_diario: o.bebida_diario ?? 0 }) }),
     chave: (l) => String(l.id) },
+  food_item: { regra: itemBase, chave: (l) => String(l.key), max: 200 },
   diet_target_history: { regra: obj({ id: idDe("d"), date: dia, kcal_before: int(800, 8000), kcal_after: int(800, 8000), adjust: int(-150, 150), tdee: nul(int(800, 8000)), trend_kg_week: nul(num(-5, 5)),
     code: um(["ok", "dentro", "cintura"]), created_at: ms }, { fora: ["reason"], req: ["id", "date", "kcal_before", "kcal_after", "adjust", "code", "created_at"], nulos: ["tdee", "trend_kg_week"] }),
     chave: (l) => String(l.id) },
@@ -376,6 +395,7 @@ export function sanitizarEspelho(entrada: unknown, opcoes: OpcoesEspelho = {}): 
     cardio_log: renumerar(linhas(entrada.cardio_log, T.cardio_log, c), ESPELHO_PREFIXO_ID.cardio_log),
     checkout: linhas(entrada.checkout, T.checkout, c), measurement: linhas(entrada.measurement, T.measurement, c),
     food_log: renumerar(pseudonimizarComida(linhas(entrada.food_log, T.food_log, c), c), ESPELHO_PREFIXO_ID.food_log),
+    food_item: linhas(entrada.food_item, T.food_item, c),
     diet_target_history: renumerar(linhas(entrada.diet_target_history, T.diet_target_history, c), ESPELHO_PREFIXO_ID.diet_target_history),
     meal_template: renumerar(linhas(entrada.meal_template, T.meal_template, c), ESPELHO_PREFIXO_ID.meal_template).map((m, i) => {
       const nome = (m.name as string | undefined) ?? `Modelo ${i + 1}`;
