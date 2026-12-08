@@ -47,3 +47,6 @@
 .chv-hist summary{min-height:var(--alvo);line-height:var(--alvo);cursor:pointer;font-size:13px;font-weight:600}
 .chv-hist ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .conta-quebra{overflow-wrap:anywhere}
+/* #288 troca do e-mail da administração: rótulos e botão no ritmo de 4 px */
+.troca-email .f{margin:var(--sp-2) 0 0}
+.troca-email button[type=submit]{margin-top:var(--sp-2)}

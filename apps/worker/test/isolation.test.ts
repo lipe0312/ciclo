@@ -5,6 +5,7 @@ import { CONSENT_VERSAO } from "@ciclo/core";
 import assert from "node:assert/strict";
 import { EQUIPMENT } from "@ciclo/core";
 import { routeSignatures } from "../src/api.ts";
+import { newMcpToken } from "../src/auth.ts";
 import { toolNames } from "../src/mcp.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers.ts";
@@ -410,6 +411,7 @@ test("#288 administração endurecida: com e-mail trocado segue 403 em todo trei
   env.DB.raw.exec("DELETE FROM rate_limit");
   const emailB = env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email;
   const before = await snap(env, bia.cookie);
+  const noLeakB = (text: string) => { for (const x of [B.prop, B.mem, "MARCA_B", B.food, B.uid, emailB]) assert.ok(!text.includes(x), `vazou ${x}`); };
   // troca do e-mail da administração com a passkey na hora; todas as sessões dela caem e ela entra de novo com a passkey
   const op = await call(env, "POST", "/api/account/email/opcoes", { user: d.cookie, body: {} });
   assert.equal(op.status, 200, op.text);
@@ -424,6 +426,13 @@ test("#288 administração endurecida: com e-mail trocado segue 403 em todo trei
     const r = await call(env, m, amostra(p), { user: adm, body: m === "GET" ? undefined : { date: D, text: "x", id: B.tokenId } });
     assert.equal(r.status, 403, `${sig}: ${r.status}`); assert.equal(r.data.code, "conta_admin", sig);
   }
+  // um token do MCP da ADMINISTRAÇÃO (criado à mão, como se viesse de antes da #234) é recusado no /mcp e no /mcp/media
+  const admId = (await call(env, "GET", "/api/account", { user: adm })).data.account.id as string;
+  const tok = await newMcpToken();
+  env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(tok.id, admId, tok.hash, Date.now());
+  const ra = await mcp(env, tok.token, "ciclo_estado");
+  assert.equal(ra.status, 403, ra.text); assert.equal(ra.data.code, "conta_admin"); noLeakB(ra.text);
+  assert.equal((await call(env, "POST", "/mcp/media", { bearer: tok.token, raw: new Uint8Array([137, 80, 78, 71, 1]), ct: "image/png" })).status, 403);
   assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200, "o token da B segue só dela");
   assert.equal(env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email, emailB, "o e-mail da B não muda");
   assert.equal((await call(env, "GET", "/api/account", { user: bia.cookie })).status, 200, "a sessão da B não cai");

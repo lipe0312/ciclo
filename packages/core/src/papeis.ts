@@ -110,11 +110,25 @@ export function sessaoAdminViva(s: { createdAt: number; lastSeenAt: number | nul
 /** A sessão da administração passou por uma passkey (login ou Face ID por passkey). Código de recuperação e Google não. */
 export const sessaoAdminPorPasskey = (via: string | null | undefined, reauthVia: string | null | undefined) => via === "passkey" || reauthVia === "passkey";
 
-/** Sessão da administração sem passkey (entrou com código de recuperação): só ver a conta e os aparelhos, sair e
- *  recadastrar a passkey (`/auth/register/options`, fora de /api). Depois, o Face ID por passkey libera o resto. */
-export const ROTAS_ADMIN_SEM_PASSKEY: readonly string[] = [
-  "GET /api/version", "GET /api/account", "GET /api/account/devices", "DELETE /api/account/sessions/:id", "POST /api/account/logout-all",
-];
+/** Sessão da administração sem passkey (entrou com código de recuperação): só recadastrar a passkey (`/auth/register/options`,
+ *  fora de /api) e sair (`/auth/logout`). Nada de ler a conta e os aparelhos nem sair de todos; a versão (só um contador) fica
+ *  para o app não acusar erro. Depois, o Face ID por passkey libera o resto. */
+export const ROTAS_ADMIN_SEM_PASSKEY: readonly string[] = ["GET /api/version"];
+
+/** Pedidos que o app faz sozinho (a versão a cada 30 s com a aba visível) não contam como uso: a sessão da administração
+ *  vence com 30 min sem a pessoa mexer, mesmo com a aba aberta. */
+export const contaComoAtividade = (method: string, path: string) => !(method === "GET" && path === "/api/version");
+
+/** Passkey adicionada numa sessão aberta por código de recuperação: por 24 h a administração não troca o e-mail, não apaga
+ *  passkey nem gera códigos novos (um código vazado não vira tomada total antes de o dono ver o registro). */
+export const TRAVA_RECUPERACAO_MS = 24 * 3_600_000;
+
+/** Passkey nova na administração: Face ID por passkey recente, ou o código de recuperação recente na sessão que ele abriu
+ *  (recadastrar depois de perder o aparelho). O Google nunca vale. */
+export function podeAdicionarPasskeyAdmin(s: { loginVia: string | null | undefined; reauthVia: string | null | undefined; reauthAt: number | null | undefined }, now: number): boolean {
+  if (!faceIdRecente(s.reauthAt, now)) return false;
+  return s.reauthVia === "passkey" || (s.reauthVia === "recuperacao" && s.loginVia === "recuperacao");
+}
 
 /** Escritas da administração que não pedem Face ID: encerrar um aparelho (só tira acesso), aceitar os termos e pedir o desafio
  *  da troca de e-mail (a troca em si exige a passkey na hora). Todas as outras pedem (teste do Worker varre o roteador). */

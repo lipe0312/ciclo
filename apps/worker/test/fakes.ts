@@ -23,10 +23,11 @@ class Stmt {
   }
   allSync() { return { success: true, meta: {}, results: this.db.prepare(this.sql).all(...this.args).map(plain) }; }
   async all() { return this.allSync(); }
-  async run() {
+  runSync() {
     const i = this.db.prepare(this.sql).run(...this.args);
-    return { success: true, results: [], meta: { changes: Number(i.changes), last_row_id: Number(i.lastInsertRowid) } };
+    return { success: true, results: [] as unknown[], meta: { changes: Number(i.changes), last_row_id: Number(i.lastInsertRowid) } };
   }
+  async run() { return this.runSync(); }
 }
 
 export function fakeD1(antesDe?: string) {
@@ -38,7 +39,9 @@ export function fakeD1(antesDe?: string) {
     prepare: (sql: string) => new Stmt(db, sql),
     async batch(st: Stmt[]) {
       db.exec("BEGIN");
-      try { const r = st.map((s) => s.allSync()); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
+      // #288 como o D1: escrita sem RETURNING devolve meta.changes (a rota confere quem ganhou a corrida pelas linhas alteradas)
+      const escrita = (q: string) => /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(q) && !/\bRETURNING\b/i.test(q);
+      try { const r = st.map((s) => (escrita(s.sql) ? s.runSync() : s.allSync())); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
     },
   };
 }

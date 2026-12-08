@@ -27,7 +27,7 @@ async function boot() {
     catch (e: any) {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
       // #234 a conta de administração não tem treino: abre Pessoas, menos nas telas que abrem sem sessão (convite, entrar, termos)
-      else if (e?.status === 403 && e?.data?.code === "conta_admin" && !/^#(convite|entrar|termos|privacidade|seguranca)\b/.test(location.hash)) location.hash = "#conta/pessoas";
+      else if (e?.status === 403 && e?.data?.code === "conta_admin" && !/^#(convite|entrar|termos|privacidade|seguranca|conta\/seguranca)\b/.test(location.hash)) location.hash = "#conta/pessoas";
       else showFaixa({ id: "boot", tone: "warn", text: "Sem conexão: usando o que está no aparelho." });
     }
     if ("serviceWorker" in navigator) {

@@ -216,16 +216,17 @@ test("sessão da administração vence em 12 h e com 30 min parada; a de treino 
   assert.equal((await call(env, "POST", "/auth/reauth/options", { user: ck, body: {}, headers: ip() })).status, 401);
 });
 
-test("administração entra só por passkey: código de recuperação só recadastra a passkey; Face ID por passkey libera", async () => {
+test("administração entra só por passkey: o código só recadastra a passkey (nada de ler a conta, aparelhos ou sair de todos); trava de 24 h", async (t) => {
   const env = envConta();
   const a = await admin(env);
   const rec = cookieDe(await call(env, "POST", "/auth/recover", { body: { codigo: a.codigos![1] }, headers: ip() }));
-  for (const [m, p] of [["GET", "/api/account/people"], ["POST", "/api/account/recovery-codes"], ["GET", "/api/account/export"], ["PATCH", "/api/account/perfil"], ["POST", "/api/account/invites"]] as const) {
+  const pk0 = linha(env, "SELECT id FROM passkeys WHERE user_id = ? ORDER BY created_at LIMIT 1", a.id).id;
+  for (const [m, p] of [["GET", "/api/account"], ["GET", "/api/account/devices"], ["POST", "/api/account/logout-all"], ["DELETE", "/api/account/sessions/x1"], ["GET", "/api/account/people"],
+    ["POST", "/api/account/recovery-codes"], ["GET", "/api/account/export"], ["PATCH", "/api/account/perfil"], ["POST", "/api/account/invites"], ["DELETE", `/api/account/passkeys/${pk0}`]] as const) {
     const r = await call(env, m, p, { user: rec, body: m === "GET" ? undefined : { nome: "X", email: "x@exemplo.com" } });
     assert.equal(r.status, 403, `${m} ${p}`); assert.equal(r.data.code, "admin_passkey", `${m} ${p}`);
   }
-  const pk = (await call(env, "GET", "/api/account/devices", { user: rec })).data.passkeys[0];
-  assert.equal((await call(env, "DELETE", `/api/account/passkeys/${pk.id}`, { user: rec })).data.code, "admin_passkey", "código roubado não apaga passkey");
+  assert.equal(linha(env, "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?", a.id).n, 2, "o código não derrubou a sessão do dono");
   // recadastrar a passkey (aparelho novo) vale com o código; depois o Face ID por passkey libera a administração
   const nova = await registrar(env, {}, { cookie: rec });
   assert.equal(nova.status, 201, JSON.stringify(nova.data));
@@ -233,12 +234,44 @@ test("administração entra só por passkey: código de recuperação só recada
   const credential = await assinar(nova.auth, { ...ORIGEM, challenge: opt.data.options.challenge });
   const liberada = cookieDe(await call(env, "POST", "/auth/reauth", { user: rec, body: { challengeId: opt.data.challengeId, credential }, headers: ip() }));
   assert.equal((await call(env, "GET", "/api/account/people", { user: liberada })).status, 200);
+  // a entrada pelo código e a 1ª passkey dessa sessão vão para o log; a passkey nova fica marcada como criada com código
+  const log = env.DB.raw.prepare("SELECT acao, alvo FROM admin_log WHERE user_id = ? ORDER BY id").all(a.id).map((l: any) => `${l.acao}:${l.alvo}`);
+  assert.deepEqual(log.slice(-3), ["login:recuperacao", "passkey_adicionada:recuperacao", "login:null"]);
+  // trava de 24 h: quem usou o código não troca o e-mail, não apaga a passkey do dono nem gera códigos (o dono também espera)
+  const trava = async (ck: string) => {
+    for (const r of [await call(env, "POST", "/api/account/email/opcoes", { user: ck, body: {} }),
+      await call(env, "DELETE", `/api/account/passkeys/${pk0}`, { user: ck }),
+      await call(env, "POST", "/api/account/recovery-codes", { user: ck, body: {} })]) { assert.equal(r.status, 423, r.text); assert.equal(r.data.code, "trava_recuperacao"); }
+  };
+  await trava(liberada);
+  assert.equal(linha(env, "SELECT COUNT(*) AS n FROM passkeys WHERE id = ?", pk0).n, 1, "a passkey do dono ficou");
+  const agora = Date.now();
+  t.mock.method(Date, "now", () => agora + 23 * 3_600_000);
+  await trava((await entrar(env, a.auth)).cookie);
+  t.mock.method(Date, "now", () => agora + 24 * 3_600_000 + 60_000);
+  const depois = (await entrar(env, a.auth)).cookie;
+  assert.equal((await call(env, "POST", "/api/account/email/opcoes", { user: depois, body: {} })).status, 200, "depois de 24 h, volta");
 });
 
-test("Face ID em toda rota da administração que muda algo (varre o roteador; só as exceções conhecidas escapam)", async () => {
+test("passkey nova na administração: o Google nunca vale (nem com confirmação recente)", async () => {
   const env = envConta();
   const a = await admin(env);
-  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ? WHERE user_id = ?").run(Date.now() - 6 * 60_000, a.id);
+  const g = sessaoDireta(env, a.id, "google", Date.now());
+  const r = await registrar(env, {}, { cookie: g });
+  assert.equal(r.status, 403, JSON.stringify(r.data)); assert.equal(r.data.code, "reauth");
+  // sessão de passkey com a última confirmação pelo Google também não
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?, reauth_via = 'google' WHERE user_id = ? AND via = 'passkey'").run(Date.now(), a.id);
+  assert.equal((await registrar(env, {}, { cookie: a.cookie })).status, 403);
+  assert.equal(linha(env, "SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?", a.id).n, 2);
+});
+
+for (const [caso, preparar] of [
+  ["Face ID de 6 min atrás", (env: any, uid: string) => env.DB.raw.prepare("UPDATE sessions SET reauth_at = ? WHERE user_id = ?").run(Date.now() - 6 * 60_000, uid)],
+  ["confirmação recente por código de recuperação (reauth_via='recuperacao')", (env: any, uid: string) => env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?, reauth_via = 'recuperacao' WHERE user_id = ?").run(Date.now(), uid)],
+] as const) test(`Face ID em toda rota da administração que muda algo (varre o roteador; só as exceções conhecidas escapam): ${caso}`, async () => {
+  const env = envConta();
+  const a = await admin(env);
+  preparar(env, a.id);
   const todas = new Set(routeSignatures());
   const escrita = [...ROTAS_ADMIN, ...ROTAS_SO_ADMIN].filter((s) => !s.startsWith("GET ") && !ROTAS_ADMIN_ESCRITA_SEM_FACEID.includes(s));
   assert.ok(escrita.length >= 15);
@@ -264,4 +297,92 @@ test("log da administração: entrada, passkey nova e passkey removida (sem e-ma
   assert.deepEqual(acoes.slice(-3), ["passkey_adicionada", "login", "passkey_removida"]);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM admin_log WHERE acao = 'login'").get().n, 1, "só a entrada da administração");
   assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM admin_log").all()).includes("@"));
+});
+
+test("a conta da passkey é conferida ANTES do contador: a assinatura da conta de treino não mexe na passkey dela", async () => {
+  const env = envConta();
+  const a = await admin(env);
+  const pkT = () => linha(env, "SELECT counter, last_used_at FROM passkeys WHERE user_id = (SELECT id FROM user WHERE role = 'user') ORDER BY created_at LIMIT 1");
+  env.DB.raw.prepare("UPDATE passkeys SET last_used_at = 1 WHERE user_id = (SELECT id FROM user WHERE role = 'user')").run();
+  const antes = { ...pkT() };
+  const r = await trocar(env, a.cookie, a.auth, NOVO, { credencial: (ch) => assinar(a.treino.auth, { ...ORIGEM, challenge: ch }) });
+  assert.equal(r.status, 403);
+  // Face ID de novo (#62) com a passkey de outra conta: idem
+  const ro = await call(env, "POST", "/auth/reauth/options", { user: a.cookie, body: {}, headers: ip() });
+  const cred = await assinar(a.treino.auth, { ...ORIGEM, challenge: ro.data.options.challenge });
+  assert.equal((await call(env, "POST", "/auth/reauth", { user: a.cookie, body: { challengeId: ro.data.challengeId, credential: cred }, headers: ip() })).status, 401);
+  assert.deepEqual({ ...pkT() }, antes);
+});
+
+test("desafio que cita o e-mail antigo sai pelo campo email do JSON (não por pedaço de texto)", async () => {
+  const env = envConta();
+  const a = await admin(env);
+  const ins = (id: string, data: unknown) => env.DB.raw.prepare("INSERT INTO auth_challenge (id, challenge, kind, user_id, data, expires_at) VALUES (?, 'x', 'registro', NULL, ?, ?)").run(id, JSON.stringify(data), Date.now() + 60_000);
+  ins("a".repeat(32), { mode: "convite", email: ANTIGO });
+  ins("b".repeat(32), { mode: "convite", email: "x" + ANTIGO, nome: ANTIGO.slice(0, 5) }); // outro e-mail que contém o antigo: fica
+  assert.equal((await trocar(env, a.cookie, a.auth, NOVO)).status, 200);
+  assert.deepEqual(env.DB.raw.prepare("SELECT id FROM auth_challenge WHERE user_id IS NULL").all().map((r: any) => r.id), ["b".repeat(32)]);
+});
+
+test("corridas na troca: sessão encerrada no meio → nada muda (401); outra troca ganhou → 429; o sucesso vem das linhas alteradas", async () => {
+  const env = envConta();
+  const a = await admin(env);
+  const antesDoBatch = (f: () => void) => { const orig = env.DB.batch; env.DB.batch = async (st: any) => { env.DB.batch = orig; f(); return orig(st); }; };
+  // "Sair de todos" noutro aparelho entre a passkey e a gravação: o UPDATE reconfirma a sessão
+  const segunda = (await entrar(env, a.reservaAuth)).cookie;
+  antesDoBatch(() => env.DB.raw.prepare("DELETE FROM sessions WHERE user_id = ? AND id_hash != ?").run(a.id, "x"));
+  const r1 = await trocar(env, segunda, a.reservaAuth, NOVO);
+  assert.equal(r1.status, 401, r1.text);
+  assert.equal(linha(env, "SELECT email FROM user WHERE id = ?", a.id).email, ANTIGO);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM admin_log WHERE acao = 'email_trocado'").get().n, 0);
+  // outra troca terminou primeiro (log de 7 dias gravado): quem perdeu recebe 429, e nada mais muda
+  const ck = (await entrar(env, a.auth)).cookie;
+  antesDoBatch(() => env.DB.raw.prepare("INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES (?, 'email_trocado', NULL, ?)").run(a.id, Date.now()));
+  const r2 = await trocar(env, ck, a.auth, NOVO);
+  assert.equal(r2.status, 429, r2.text); assert.equal(r2.data.code, "troca_email_espera");
+  assert.equal(linha(env, "SELECT email FROM user WHERE id = ?", a.id).email, ANTIGO);
+  assert.equal((await call(env, "GET", "/api/account", { user: ck })).status, 200, "a sessão do perdedor não caiu");
+});
+
+test("duas passkeys conferidas no MESMO batch do convite: passkey apagada no meio não deixa o convite nascer (comum, admin e reset)", async () => {
+  const env = envConta();
+  const a = await admin(env);
+  const bia = await contaPorConvite(env, a.cookie, "Bia Fictícia");
+  const biaId = await uidDe(env, bia.cookie);
+  const convites = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE created_by = ?").get(a.id).n;
+  for (const [m, p, body] of [["POST", "/api/account/invites", { email: "nova@exemplo.com", nome: "Nova" }], ["POST", `/api/account/people/${biaId}/reset`, {}]] as const) {
+    const antes = convites();
+    const orig = env.DB.batch;
+    const pk = linha(env, "SELECT id FROM passkeys WHERE user_id = ? ORDER BY rowid DESC LIMIT 1", a.id).id;
+    env.DB.batch = async (st: any) => { env.DB.batch = orig; env.DB.raw.prepare("DELETE FROM passkeys WHERE id = ?").run(pk); return orig(st); };
+    const r = await call(env, m, p, { user: a.cookie, body });
+    assert.equal(r.status, 409, `${p}: ${r.text}`); assert.equal(r.data.code, "duas_passkeys", p);
+    assert.equal(convites(), antes, `${p}: o convite nasceu`);
+    await reserva(env, a.cookie); // devolve a 2ª passkey para o próximo caso
+  }
+  // convite da administração (antes de separar): idem no batch, e sem a 2ª passkey recusa já antes
+  const env2 = envConta();
+  const d = await dono(env2);
+  const dId = await uidDe(env2, d.cookie);
+  const orig = env2.DB.batch;
+  env2.DB.batch = async (st: any) => { env2.DB.batch = orig; env2.DB.raw.prepare("DELETE FROM passkeys WHERE id = (SELECT id FROM passkeys WHERE user_id = ? ORDER BY created_at DESC LIMIT 1)").run(dId); return orig(st); };
+  const r = await call(env2, "POST", "/api/account/invites/admin", { user: d.cookie, body: { email: "adm2@exemplo.com", nome: "Adm" } });
+  assert.equal(r.status, 409, r.text); assert.equal(r.data.code, "duas_passkeys");
+  assert.equal(env2.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE papel = 'owner'").get().n, 0);
+  assert.equal((await call(env2, "POST", "/api/account/invites/admin", { user: d.cookie, body: { email: "adm3@exemplo.com", nome: "Adm" } })).data.code, "duas_passkeys");
+});
+
+test("sessão: pedido automático (versão a cada 30 s) não segura a administração; sessão vencida some de Segurança", async (t) => {
+  const env = envConta();
+  const a = await admin(env);
+  const outra = (await entrar(env, a.reservaAuth)).cookie;
+  const agora = Date.now();
+  for (let m = 5; m <= 40; m += 5) { t.mock.method(Date, "now", () => agora + m * 60_000); await call(env, "GET", "/api/version", { user: a.cookie }); }
+  assert.equal((await call(env, "GET", "/api/account", { user: a.cookie })).status, 401, "a versão automática não conta como uso");
+  // a outra sessão foi usada há pouco: Segurança mostra só ela (a parada há 40 min não aparece como ativa)
+  t.mock.method(Date, "now", () => agora + 41 * 60_000);
+  env.DB.raw.prepare("UPDATE sessions SET last_seen_at = ? WHERE user_id = ? AND id_hash != (SELECT id_hash FROM sessions WHERE user_id = ? ORDER BY created_at LIMIT 1)").run(agora + 40 * 60_000, a.id, a.id);
+  const dev = await call(env, "GET", "/api/account/devices", { user: outra });
+  assert.equal(dev.status, 200, dev.text);
+  assert.equal(dev.data.sessions.length, 1); assert.equal(dev.data.sessions[0].atual, true);
 });

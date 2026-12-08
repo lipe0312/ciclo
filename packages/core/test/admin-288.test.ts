@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ACOES_ADMIN, ADMIN_SESSAO_MAX_MS, ADMIN_SESSAO_OCIOSA_MS, PASSKEYS_MIN_ADMIN, ROTAS_ADMIN, ROTAS_ADMIN_ESCRITA_SEM_FACEID, ROTAS_ADMIN_SEM_PASSKEY,
-  ROTAS_SO_ADMIN, TROCA_EMAIL_MS, esperaTrocaEmail, podeConvidarComPasskeys, rotaPermitida, rotuloAcaoAdmin, sessaoAdminPorPasskey, sessaoAdminViva,
+  ROTAS_SO_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys, rotaPermitida, rotuloAcaoAdmin, sessaoAdminPorPasskey, sessaoAdminViva,
   validarTrocaEmail,
 } from "../src/index.ts";
 
@@ -59,10 +59,10 @@ test("administração entra só por passkey: código de recuperação e Google s
   assert.equal(sessaoAdminPorPasskey("recuperacao", "recuperacao"), false);
   assert.equal(sessaoAdminPorPasskey("google", "google"), false);
   assert.equal(sessaoAdminPorPasskey(undefined, undefined), false);
-  // sem passkey, só ver a conta e os aparelhos e sair: nenhuma rota de administração nem de escrita que dê poder
-  for (const r of ROTAS_ADMIN_SEM_PASSKEY) assert.ok(rotaPermitida("owner", r), r);
-  for (const r of ROTAS_SO_ADMIN) assert.ok(!ROTAS_ADMIN_SEM_PASSKEY.includes(r), r);
-  for (const r of ["DELETE /api/account/passkeys/:id", "POST /api/account/recovery-codes", "GET /api/account/export", "DELETE /api/account"]) assert.ok(!ROTAS_ADMIN_SEM_PASSKEY.includes(r), r);
+  // sem passkey, só recadastrar a passkey (em /auth, fora de /api): nada de ler a conta e os aparelhos nem sair de todos
+  assert.deepEqual([...ROTAS_ADMIN_SEM_PASSKEY], ["GET /api/version"]);
+  for (const r of ["GET /api/account", "GET /api/account/devices", "POST /api/account/logout-all", "DELETE /api/account/passkeys/:id", "POST /api/account/recovery-codes", "GET /api/account/export", "DELETE /api/account"])
+    assert.ok(!ROTAS_ADMIN_SEM_PASSKEY.includes(r), r);
 });
 
 test("duas passkeys (aparelho principal + reserva) antes de convidar", () => {
@@ -87,4 +87,21 @@ test("log: login, troca de e-mail e passkeys, com rótulo", () => {
     assert.ok(ACOES_ADMIN.includes(a), a);
     assert.notEqual(rotuloAcaoAdmin(a), "Ação de administração", a);
   }
+});
+
+test("pedido automático (versão a cada 30 s) não conta como uso da sessão da administração", () => {
+  assert.equal(contaComoAtividade("GET", "/api/version"), false);
+  assert.equal(contaComoAtividade("GET", "/api/account"), true);
+  assert.equal(contaComoAtividade("POST", "/api/version"), true);
+});
+
+test("passkey nova da administração: Face ID por passkey ou o código de recuperação recente desta sessão; nunca o Google", () => {
+  const t0 = 1_800_000_000_000;
+  assert.equal(podeAdicionarPasskeyAdmin({ loginVia: "passkey", reauthVia: "passkey", reauthAt: t0 }, t0 + 60_000), true);
+  assert.equal(podeAdicionarPasskeyAdmin({ loginVia: "recuperacao", reauthVia: "recuperacao", reauthAt: t0 }, t0 + 60_000), true);
+  assert.equal(podeAdicionarPasskeyAdmin({ loginVia: "google", reauthVia: "google", reauthAt: t0 }, t0 + 60_000), false);
+  assert.equal(podeAdicionarPasskeyAdmin({ loginVia: "passkey", reauthVia: "google", reauthAt: t0 }, t0 + 60_000), false);
+  assert.equal(podeAdicionarPasskeyAdmin({ loginVia: "passkey", reauthVia: "recuperacao", reauthAt: t0 }, t0 + 60_000), false, "código só vale na sessão aberta por ele");
+  assert.equal(podeAdicionarPasskeyAdmin({ loginVia: "passkey", reauthVia: "passkey", reauthAt: t0 }, t0 + 6 * 60_000), false, "Face ID velho");
+  assert.equal(TRAVA_RECUPERACAO_MS, 24 * H);
 });

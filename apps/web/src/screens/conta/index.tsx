@@ -44,8 +44,11 @@ export default function Conta({ route }: { route: Route }) {
     <a class="btn full" href="#perfil/ia"><Icon id="chat" />Sua IA</a></div>;
 
   if (sub === "perfil") return <Sub titulo="Perfil"><Perfil acc={acc} onSalvo={setAcc} /></Sub>;
+  // #288 a faixa da troca do e-mail aparece também em Pessoas (a administração abre lá)
+  const faixaTroca = acc?.role === "owner" && trocadoEm != null
+    ? <div class="note" role="status"><Icon id="info" /><span>E-mail da administração trocado em {dia(trocadoEm)}.</span></div> : null;
   if (sub === "seguranca") return <Sub titulo="Segurança"><Seguranca /></Sub>;
-  if (sub === "pessoas" && acc?.role === "owner") return <Sub titulo="Pessoas e Convidar"><Pessoas /></Sub>;
+  if (sub === "pessoas" && acc?.role === "owner") return <Sub titulo="Pessoas e Convidar">{faixaTroca}<Pessoas /></Sub>;
   if (sub === "dados") return <Sub titulo="Privacidade e dados"><PrivacidadeDados dona={acc?.role === "owner"} /></Sub>;
 
   return <div class="conta">
@@ -57,7 +60,7 @@ export default function Conta({ route }: { route: Route }) {
     </div>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {setup && <div class="note warn" role="alert"><Icon id="warn" /><span>O código do primeiro acesso ainda existe no servidor. Apague agora: <code class="mono">npx wrangler secret delete OWNER_SETUP_CODE --cwd apps/worker</code>. Enquanto ele existir, apagar a sua conta reabriria o primeiro acesso.</span></div>}
-    {acc?.role === "owner" && trocadoEm != null && <div class="note" role="status"><Icon id="info" /><span>E-mail da administração trocado em {dia(trocadoEm)}.</span></div>}
+    {faixaTroca}
     {acc?.role === "owner" && <div class="note" role="note"><Icon id="info" /><span>Esta conta só administra convites e pessoas. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela.</span></div>}
     <nav class="card conta-menu" aria-label="Conta">
       {ITENS.filter((i) => (!i.dono || acc?.role === "owner") && (!i.treino || acc?.role !== "owner")).map((i) => <a key={i.id} class="conta-item" href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`}>

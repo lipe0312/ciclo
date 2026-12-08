@@ -30,11 +30,11 @@ export function TrocaEmail({ info }: { info: InfoAdmin }) {
   };
   return <section class="card conta-sec" aria-labelledby="ct-em">
     <h2 id="ct-em">E-mail da administração</h2>
-    <p class="small sub">Nenhum e-mail é enviado: a confirmação é a passkey deste aparelho com o Face ID, na hora. O e-mail antigo sai da conta por completo (inclusive do Google) e todas as sessões da administração caem.</p>
+    <p class="small sub">Nenhum e-mail é enviado: a confirmação é a passkey deste aparelho com o Face ID, na hora. O e-mail antigo sai da conta por completo (inclusive do Google) e todas as sessões da administração caem. Uma troca a cada 7 dias.</p>
     {info.emailTrocadoEm != null && <p class="small sub">Última troca em {dia(info.emailTrocadoEm)}.</p>}
     {espera
       ? <p class="small">Uma troca a cada 7 dias: a próxima fica liberada em {dia(info.proximaTrocaEm)}.</p>
-      : <form class="conta-form" onSubmit={trocar} noValidate>
+      : <form class="conta-form troca-email" onSubmit={trocar} noValidate>
         {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
         <label class="f" for="em-novo">E-mail novo</label>
         <input id="em-novo" class="input" type="email" inputMode="email" autocomplete="off" autoCapitalize="none" spellcheck={false} maxLength={254}
@@ -43,7 +43,8 @@ export function TrocaEmail({ info }: { info: InfoAdmin }) {
         <input id="em-conf" class="input" type="email" inputMode="email" autocomplete="off" autoCapitalize="none" spellcheck={false} maxLength={254}
           value={conf} onInput={(e) => setConf(e.currentTarget.value)} />
         {!temPasskey() && <p class="tiny sub">Este navegador não usa passkey: troque pelo aparelho com o Face ID.</p>}
-        <button type="submit" class="btn full" disabled={busy || !temPasskey() || !email || !conf}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Trocar com Face ID"}</button>
+        <button type="submit" class="btn full" disabled={busy || !temPasskey() || !email || !conf} aria-describedby={!busy && (!email || !conf) ? "em-dica" : undefined}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Trocar com Face ID"}</button>
+        {!busy && (!email || !conf) && <p id="em-dica" class="tiny sub">Preencha os dois e-mails iguais.</p>}
       </form>}
   </section>;
 }
