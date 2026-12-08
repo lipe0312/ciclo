@@ -76,12 +76,19 @@ function edicoesDe(v: unknown): Edicao[] {
   return xs.map((x) => ({ id: x.id, descricao: x.descricao ?? null, itens: x.itens }));
 }
 
+/** #231 filtra só o texto livre (descrição e itens). O id nunca passa pelo filtro: um UUID com 8 a 11 dígitos seguidos virava "[telefone removido]" e o registro "sumia" (#261). */
+async function limparEdicoes(env: Env, uid: string, v: unknown) {
+  const lim = await limpador(env, uid);
+  if (!Array.isArray(v)) return lim.json(v);
+  return v.map((x) => (x && typeof x === "object" ? { ...x, id: (x as { id?: unknown }).id, descricao: lim.json((x as { descricao?: unknown }).descricao), itens: lim.json((x as { itens?: unknown }).itens) } : lim.json(x)));
+}
+
 async function editar(a: Args, env: Env, uid: string) {
   if (a.confirmar != null) return confirmar<PayloadEditar, unknown>(env, uid, "comida_corrigir", a.confirmar, (p) => aplicar(env, uid, p), (p) => {
     if (p.editar !== true) throw new HttpError(404, "prévia não encontrada (de outra ferramenta, de outra conta ou inválida): simule de novo");
   });
   if (a.edicoes == null) throw new HttpError(400, "edicoes: obrigatório (ou confirmar com o token da prévia)");
-  const p: PayloadEditar = { editar: true, edicoes: edicoesDe((await limpador(env, uid)).json(a.edicoes)), forcar: a.forcar === true }; // #231
+  const p: PayloadEditar = { editar: true, edicoes: edicoesDe(await limparEdicoes(env, uid, a.edicoes)), forcar: a.forcar === true }; // #231
   const calc = await calcular(env, uid, p);
   // o id não volta na mensagem (id de outra conta é igual a inexistente, sem eco): só a posição
   const sumidos = calc.flatMap((c, k) => (c.r ? [] : [`edicoes[${k}]`]));
