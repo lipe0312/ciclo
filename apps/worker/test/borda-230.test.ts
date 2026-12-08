@@ -49,14 +49,13 @@ test("IPv6 agrupado pelo /64: endereços do mesmo /64 dividem o limite", async (
   assert.equal((await get(env, "/api/health", ip("2001:db8:1:3::1"))).status, 200); // outro /64
 });
 
-test("/auth/logout (#228): isento do RL_AUTH (fica só o RL_IP); as outras rotas /auth seguem nele", async () => {
-  const RL_AUTH = rl(0), RL_IP = rl(2), env = makeEnv({ RL_IP, RL_AUTH });
-  assert.equal((await post(env, "/auth/logout", ip(IP))).status, 200, "RL_AUTH negaria tudo, mas o logout não passa por ele");
-  assert.equal(RL_AUTH.chaves.length, 0);
-  assert.equal((await post(env, "/auth/login/options", ip("203.0.113.8"))).status, 429, "outra rota /auth continua no RL_AUTH");
-  assert.equal(RL_AUTH.chaves.length, 1);
-  assert.equal((await post(env, "/auth/logout", ip(IP))).status, 200);
-  assert.equal((await post(env, "/auth/logout", ip(IP))).status, 429, "RL_IP ainda vale");
+test("/auth/logout (#228): POST isento de todos os limites da borda (RL_IP e RL_AUTH); as outras rotas /auth seguem neles", async () => {
+  const RL_AUTH = rl(0), RL_IP = rl(0), env = makeEnv({ RL_IP, RL_AUTH });
+  for (let i = 0; i < 3; i++) assert.equal((await post(env, "/auth/logout", ip(IP))).status, 200, "RL_IP e RL_AUTH negariam tudo, mas o logout não passa por eles");
+  assert.equal(RL_AUTH.chaves.length + RL_IP.chaves.length, 0);
+  assert.equal((await post(env, "/auth/login/options", ip(IP))).status, 429, "outra rota /auth continua limitada");
+  assert.equal((await get(env, "/auth/logout", ip(IP))).status, 429, "só o POST de path exato é isento");
+  assert.equal((await post(env, "/auth/logout/x", ip(IP))).status, 429);
 });
 
 test("navegador (/auth, /oauth/authorize): limite próprio por origem; /api não conta nele", async () => {

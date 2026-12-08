@@ -327,7 +327,11 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
     }
     if (req.method !== "POST") return json({ error: "rota não encontrada" }, 404);
     // #228 (ASVS V7.4.1): sair sempre funciona, mesmo com config inválida (503) ou IP no limite (429). Só apaga a sessão do próprio cookie.
-    if (path === "/auth/logout") return await logout(req, env);
+    if (path === "/auth/logout") {
+      // CSRF barato, sem ler o corpo: formulário de outro site não envia application/json sem preflight. Recusado = 415 sem mexer na sessão.
+      if (!(req.headers.get("Content-Type") ?? "").includes("application/json")) return json({ error: "use application/json" }, 415);
+      return await logout(req, env);
+    }
     exigirConfigSegura(env, req);
     const falta = segredosFaltando(env); // o limite depende do AUTH_PEPPER
     if (falta.length) return json({ error: msgSegredosFaltando(falta) }, 503);
@@ -393,7 +397,13 @@ async function tentativa(req: Request, env: Env, path: string, b: Record<string,
 
 async function logout(req: Request, env: Env) {
   const token = cookie(req, SESSION_COOKIE);
-  if (token && /^[0-9a-f]{64}$/.test(token)) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(token)).run();
+  try {
+    if (token && /^[0-9a-f]{64}$/.test(token)) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(token)).run();
+  } catch (e) {
+    // banco fora: o cookie sai do navegador do mesmo jeito (a sessão vence sozinha); log só com o nome do erro
+    console.error("auth", "/auth/logout", e instanceof Error ? e.name : "erro");
+    return json({ error: "erro interno" }, 500, { "Set-Cookie": CLEAR_SESSION });
+  }
   return json({ ok: true }, 200, { "Set-Cookie": CLEAR_SESSION });
 }
 
