@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CANARIO, LAT, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
-import { enviarEspelho, prepararEspelho, resumoEspelho } from "../../web/src/screens/conta/espelho-regras.ts";
+import { enviarEspelho, prepararEspelho, resumoEspelho } from "../src/screens/conta/espelho-regras.ts";
 
 test("export bruto (com e-mail, notas e canário) sai sanitizado: nenhum rastro no payload", () => {
   const r = prepararEspelho(JSON.stringify(exportCanario()));
