@@ -3,7 +3,7 @@
 // "Sair de todos", recuperação, reset de acesso e limite em /auth/*.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUTH_LIMIT } from "../src/auth-conta.ts";
+import { AUTH_LIMIT, CLEAR_SESSION } from "../src/auth-conta.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { CAD, DONO_EMAIL, ORIGEM, SETUP, cadastro, contaPorConvite, convite, cookieDe, dono, entrar, envConta, ip, registrar } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
@@ -296,4 +296,51 @@ test("brute force em /auth/*: limite por IP → 429; outro IP segue", async () =
   assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: { "CF-Connecting-IP": "203.0.113.8" } })).status, 401);
   assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM auth_rate_limit").all()).includes("203.0.113"), "IP nunca puro");
   assert.equal((await call(env, "POST", "/auth/login/options", { body: {}, headers: { Origin: "https://outro.exemplo" } })).status, 403, "origem");
+});
+
+test("logout (#228, ASVS V7.4.1): com config inválida ou segredo ausente (503) ou IP no limite (429) ainda limpa o cookie e apaga a sessão; sem cookie válido também limpa", async () => {
+  const sair = (env: any, o: Record<string, unknown>) => call(env, "POST", "/auth/logout", { body: {}, ...o });
+  const limpo = (r: { status: number; headers: Headers }) => { assert.equal(r.status, 200); assert.equal(r.headers.get("set-cookie"), CLEAR_SESSION); };
+  const prod = { host: "ciclo.exemplo.workers.dev" };
+  // 1) segredo de valor de dev em produção: o login responde 503, o logout não
+  const env = envConta();
+  const d = await dono(env);
+  const sessoes = (e: any) => e.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n;
+  assert.equal(sessoes(env), 1);
+  env.AUTH_PEPPER = "dev-nao-usar-pepper-ficticio";
+  assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, ...prod })).status, 503);
+  limpo(await sair(env, { user: d.cookie, ...prod }));
+  assert.equal(sessoes(env), 0, "sessão apagada no banco");
+  assert.equal((await as(env, d.cookie, "GET", "/api/account")).status, 401);
+  // 2) segredo AUSENTE (staging sem AUTH_PEPPER, segredosFaltando): idem
+  const envS = envConta();
+  const dS = await dono(envS);
+  envS.ENVIRONMENT = "staging"; envS.AUTH_PEPPER = undefined;
+  const faltando = await call(envS, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, ...prod });
+  assert.equal(faltando.status, 503); assert.match(faltando.data.error, /AUTH_PEPPER/);
+  limpo(await sair(envS, { user: dS.cookie, ...prod }));
+  assert.equal(sessoes(envS), 0);
+  // 3) IP no limite: /auth/* dá 429, o logout não
+  const env2 = envConta();
+  const d2 = await dono(env2);
+  const h = { "CF-Connecting-IP": "203.0.113.9" };
+  let last = 0;
+  for (let i = 0; i <= AUTH_LIMIT.max; i++) last = (await call(env2, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: h })).status;
+  assert.equal(last, 429);
+  limpo(await sair(env2, { user: d2.cookie, headers: h }));
+  assert.equal(sessoes(env2), 0);
+  // 4) sem cookie (ou de formato inválido) mesmo assim limpa
+  limpo(await sair(env2, { headers: h }));
+  limpo(await sair(env2, { headers: { ...h, Cookie: "__Host-ciclo=zzz" } }));
+  // 5) Origin de outro site: 403, antes de tudo
+  assert.equal((await sair(env2, { headers: { Origin: "https://outro.exemplo" } })).status, 403);
+});
+
+test("logout (#228): sem Content-Type application/json (formulário de outro site) → 415, sem limpar o cookie nem apagar a sessão", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const r = await call(env, "POST", "/auth/logout", { user: d.cookie, raw: new TextEncoder().encode("x=1"), ct: "application/x-www-form-urlencoded" });
+  assert.equal(r.status, 415); assert.equal(r.headers.get("set-cookie"), null);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n, 1, "sessão intacta");
+  assert.equal((await as(env, d.cookie, "GET", "/api/account")).status, 200);
 });
