@@ -173,19 +173,26 @@ async function autenticarCliente(req: Request, env: Env, f: Record<string, strin
   return c;
 }
 
+/** #235 o consumo do código ainda sem conexão: registro de oauth_code_usado com token_id vazio (gravado junto do DELETE do código). */
+const CODIGO_PENDENTE = "EXISTS (SELECT 1 FROM oauth_code_usado WHERE code_hash = ?4 AND user_id = ?2 AND token_id = '')";
+
+/** Emite a conexão do código consumido. null = o código foi reusado entre o consumo e aqui (#235): nada é emitido nem revogado. */
 async function emitir(env: Env, uid: string, c: ClienteRow, now: number, escopo: string, codeHash: string) {
   // teto de conexões OAuth por pessoa: a mais antiga sai para caber a nova (a chave manual não conta)
   const { results } = await env.DB.prepare("SELECT id, created_at AS createdAt FROM mcp_token WHERE user_id = ?1 AND kind = 'oauth' AND revoked_at IS NULL ORDER BY created_at, rowid").bind(uid).all<{ id: string; createdAt: number }>();
   const sair = grantsParaRevogar(results, OAUTH.maxGrants);
   const id = rnd(8), access = `ciclo_${id}_${rnd(32)}`, refresh = `ciclor_${id}_${rnd(32)}`;
-  await env.DB.batch([
-    ...sair.map((t) => env.DB.prepare("UPDATE mcp_token SET revoked_at = ?3 WHERE id = ?1 AND user_id = ?2").bind(t, uid, now)),
-    env.DB.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, kind, client_id, refresh_hash, expires_at, escopo) VALUES (?1, ?2, ?3, ?4, ?5, 'oauth', ?6, ?7, ?8, ?9)")
-      .bind(id, uid, await sha256Hex(access), `Conector · ${c.name}`.slice(0, 60), now, c.id, await sha256Hex(refresh), now + OAUTH.acessoS * 1000, escopo),
-    env.DB.prepare("UPDATE oauth_client SET last_used_at = ?2 WHERE id = ?1").bind(c.id, now),
+  // #235 tudo condicionado ao registro pendente do código, na mesma transação: se um reuso já o apagou, nada sai
+  const r = await env.DB.batch([
+    ...sair.map((t) => env.DB.prepare(`UPDATE mcp_token SET revoked_at = ?3 WHERE id = ?1 AND user_id = ?2 AND ${CODIGO_PENDENTE}`).bind(t, uid, now, codeHash)),
+    env.DB.prepare(`INSERT INTO mcp_token (id, user_id, hash, label, created_at, kind, client_id, refresh_hash, expires_at, escopo)
+      SELECT ?1, ?2, ?3, ?5, ?6, 'oauth', ?7, ?8, ?9, ?10 WHERE ${CODIGO_PENDENTE}`)
+      .bind(id, uid, await sha256Hex(access), codeHash, `Conector · ${c.name}`.slice(0, 60), now, c.id, await sha256Hex(refresh), now + OAUTH.acessoS * 1000, escopo),
     // #226 o código consumido fica ligado à conexão emitida (o refresh gira na mesma linha, então a cadeia toda é rastreável)
-    env.DB.prepare("INSERT OR REPLACE INTO oauth_code_usado (code_hash, user_id, token_id, expires_at) VALUES (?1, ?2, ?3, ?4)").bind(codeHash, uid, id, now + CODIGO_USADO_MS),
+    env.DB.prepare("UPDATE oauth_code_usado SET token_id = ?3 WHERE code_hash = ?1 AND user_id = ?2 AND token_id = ''").bind(codeHash, uid, id),
+    env.DB.prepare("UPDATE oauth_client SET last_used_at = ?2 WHERE id = ?1").bind(c.id, now),
   ]);
+  if (!r[sair.length]?.meta.changes) return null;
   return { access_token: access, token_type: "Bearer", expires_in: OAUTH.acessoS, refresh_token: refresh, scope: escopo };
 }
 
@@ -198,15 +205,24 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
   if (f.grant_type === "authorization_code") {
     if (typeof f.code !== "string" || !/^[0-9a-f]{64}$/.test(f.code)) return oErro("invalid_grant", "código inválido");
     if (!verifierValido(f.code_verifier)) return oErro("invalid_grant", "code_verifier inválido");
-    // uso único: o código sai na mesma leitura, mesmo que o resto falhe (código vazado não serve duas vezes)
+    // uso único: o código sai na mesma leitura, mesmo que o resto falhe (código vazado não serve duas vezes).
+    // #235 o consumo fica registrado (token_id vazio = ainda sem conexão) na MESMA transação: um reuso enquanto a troca
+    // ainda confere PKCE e conta apaga esse registro, e emitir() então não entrega nada (sem janela entre os dois).
     const codeHash = await sha256Hex(f.code);
-    const k = await env.DB.prepare("DELETE FROM oauth_code WHERE code_hash = ?1 RETURNING user_id, client_id, redirect_uri, code_challenge, expires_at, escopo").bind(codeHash)
-      .first<{ user_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: number; escopo: string | null }>();
+    const [, del] = await env.DB.batch([
+      env.DB.prepare("INSERT INTO oauth_code_usado (code_hash, user_id, token_id, expires_at) SELECT code_hash, user_id, '', ?2 FROM oauth_code WHERE code_hash = ?1 AND expires_at > ?3")
+        .bind(codeHash, now + CODIGO_USADO_MS, now),
+      env.DB.prepare("DELETE FROM oauth_code WHERE code_hash = ?1 RETURNING user_id, client_id, redirect_uri, code_challenge, expires_at, escopo").bind(codeHash),
+    ]);
+    const k = (del.results?.[0] ?? null) as { user_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: number; escopo: string | null } | null;
     if (!k) {
-      // #226 reuso de código já trocado (RFC 6749 §4.1.2): revoga a conexão que ele emitiu, filtrada pelo dono do código
-      const u = await env.DB.prepare("SELECT user_id, token_id FROM oauth_code_usado WHERE code_hash = ?1 AND expires_at > ?2").bind(codeHash, now).first<{ user_id: string; token_id: string }>();
+      // #226 reuso de código já trocado (RFC 6749 §4.1.2): revoga a conexão que ele emitiu, filtrada pelo dono do código.
+      // #235 o token_id é lido dentro da transação (a emissão pode ter acabado de ligá-lo); vazio = troca em curso, e apagar
+      // o registro já impede a emissão
+      const u = await env.DB.prepare("SELECT user_id FROM oauth_code_usado WHERE code_hash = ?1 AND expires_at > ?2").bind(codeHash, now).first<{ user_id: string }>();
       if (u) await env.DB.batch([
-        env.DB.prepare("UPDATE mcp_token SET revoked_at = ?3 WHERE id = ?1 AND user_id = ?2 AND kind = 'oauth' AND revoked_at IS NULL").bind(u.token_id, u.user_id, now),
+        env.DB.prepare(`UPDATE mcp_token SET revoked_at = ?3 WHERE user_id = ?2 AND kind = 'oauth' AND revoked_at IS NULL
+          AND id = (SELECT token_id FROM oauth_code_usado WHERE code_hash = ?1 AND user_id = ?2)`).bind(codeHash, u.user_id, now),
         env.DB.prepare("DELETE FROM oauth_code_usado WHERE code_hash = ?1 AND user_id = ?2").bind(codeHash, u.user_id),
       ]);
       return oErro("invalid_grant", "código vencido ou já usado");
@@ -217,7 +233,8 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     if (!timingSafeEqualHex(await s256(f.code_verifier), k.code_challenge)) return oErro("invalid_grant", "PKCE não confere");
     const u = await env.DB.prepare("SELECT id FROM user WHERE id = ?1 AND deleted_at IS NULL").bind(k.user_id).first<{ id: string }>();
     if (!u) return oErro("invalid_grant", "conta não existe mais");
-    return json(await emitir(env, u.id, c, now, escoposDe(k.escopo).join(" "), codeHash));
+    const t = await emitir(env, u.id, c, now, escoposDe(k.escopo).join(" "), codeHash);
+    return t ? json(t) : oErro("invalid_grant", "código vencido ou já usado");
   }
 
   if (f.grant_type === "refresh_token") {

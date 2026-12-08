@@ -136,6 +136,49 @@ test("#226 isolamento: o reuso do código de uma conta não revoga os tokens da 
   assert.equal((await mcp(env, tAna.access_token, "ciclo_memoria_listar")).status, 200, "o token da Ana segue valendo");
 });
 
+/** #235 conexão OAuth ativa saída de um código: nenhuma pode sobrar quando o mesmo código foi usado duas vezes. */
+const oauthAtivos = (env: any) => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM mcp_token WHERE kind = 'oauth' AND revoked_at IS NULL").get().n as number;
+
+test("#235 reuso simultâneo (Promise.all): nenhuma das duas trocas deixa conexão viva; as outras conexões (da dona e da Ana) seguem", async () => {
+  const env = envConta();
+  const d = await treino(env);
+  const ana = await contaPorConvite(env, d.admin.cookie, "Ana Fictícia");
+  const c = await registrarCliente(env);
+  const antiga = (await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!)).data;
+  const tAna = (await trocar(env, c.client_id, (await autorizar(env, c.client_id, ana.cookie)).searchParams.get("code")!)).data;
+  const code = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
+  const rs = await Promise.all([trocar(env, c.client_id, code), trocar(env, c.client_id, code)]);
+  assert.ok(rs.some((r) => r.status === 400 && r.data.error === "invalid_grant"), "o uso único segue: uma das duas é recusada");
+  for (const r of rs) if (r.status === 200) assert.equal((await mcp(env, r.data.access_token, "ciclo_memoria_listar")).status, 401, "a conexão do primeiro uso não sobrevive ao reuso");
+  assert.equal(oauthAtivos(env), 2, "só sobram a conexão antiga da dona e a da Ana");
+  assert.equal((await mcp(env, antiga.access_token, "ciclo_memoria_listar")).status, 200, "a conexão antiga da dona não é derrubada");
+  assert.equal((await mcp(env, tAna.access_token, "ciclo_memoria_listar")).status, 200, "a da Ana também não");
+  assert.equal((await trocar(env, c.client_id, code)).data.error, "invalid_grant", "terceiro uso segue recusado");
+});
+
+test("#235 reuso na janela entre o consumo do código e a emissão: a primeira troca não entrega conexão viva", async () => {
+  const env = envConta();
+  const d = await treino(env);
+  const c = await registrarCliente(env);
+  const code = (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!;
+  // a leitura da conta acontece depois do consumo do código e antes da emissão: o segundo uso entra exatamente aí
+  const prepare = env.DB.prepare.bind(env.DB);
+  let segundo: Promise<any> | null = null;
+  env.DB.prepare = (sql: string) => {
+    const st = prepare(sql);
+    if (segundo || !sql.startsWith("SELECT id FROM user WHERE id = ?1 AND deleted_at IS NULL")) return st;
+    return { bind: (...a: unknown[]) => ({ first: async () => { segundo = trocar(env, c.client_id, code); await segundo; return st.bind(...a).first(); } }) };
+  };
+  const primeiro = await trocar(env, c.client_id, code);
+  env.DB.prepare = prepare;
+  const r2 = await segundo!;
+  assert.ok(r2, "o segundo uso rodou dentro da janela");
+  assert.equal(r2.status, 400); assert.equal(r2.data.error, "invalid_grant");
+  if (primeiro.status === 200) assert.equal((await mcp(env, primeiro.data.access_token, "ciclo_memoria_listar")).status, 401, "a conexão do primeiro uso caiu");
+  else assert.equal(primeiro.data.error, "invalid_grant");
+  assert.equal(oauthAtivos(env), 0, "nenhuma conexão viva saiu do código reusado");
+});
+
 test("PKCE, cliente e redirect: verifier errado, outro cliente, redirect diferente e código vencido falham", async () => {
   const env = envConta();
   const d = await treino(env);
