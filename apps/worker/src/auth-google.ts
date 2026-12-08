@@ -151,7 +151,7 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
   if (!troca.ok) return voltar(comCodigo(tela, troca.erro), [LIMPA_COOKIE]);
   // #232 assinatura RS256 primeiro (chaves do Google fora do ar → "fora", genérico); as claims só do texto verificado
   const ass = await verificarIdTokenGoogle(troca.idToken, now);
-  if (!ass.ok) return voltar(comCodigo(tela, ass.erro), [LIMPA_COOKIE]);
+  if (!ass.ok) return ass.erro === "token" ? await falha(tela, "token") : voltar(comCodigo(tela, "fora"), [LIMPA_COOKIE]); // fora do ar não conta
   const v = validarIdToken(ass.claims, { clientId: env.GOOGLE_CLIENT_ID!.trim(), nonce: row.challenge, now });
   if (!v.ok) return voltar(comCodigo(tela, v.erro === "email_verificado" ? "email_nao_verificado" : "token"), [LIMPA_COOKIE]);
   const id = v.valor;

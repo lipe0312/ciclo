@@ -387,3 +387,58 @@ test("#232 chaves fora do ar → falha fechada com mensagem genérica; a passkey
   assert.equal(p.status, 200, p.text);
   assert.equal((await conta(env, p.cookie)).status, 200);
 });
+
+test("#232 revisão: no-store apaga o caches.default; Age desconta; s-maxage menor vence; a busca extra por kid novo pula caches (no-store)", async () => {
+  const { env } = await comAna();
+  const URL_CERTS = "https://www.googleapis.com/oauth2/v3/certs";
+  assert.equal(g!.certs[0].cache, undefined, "a busca normal pode usar cache");
+  assert.equal(g!.cache.size, 1, "JWKS guardado no caches.default");
+  // o Google girou a chave e agora responde no-store: a busca extra vai sem cache e apaga o JWKS antigo do caches.default
+  g!.st.publicadas = ["kid-ficticio-1", "kid-ficticio-2"]; g!.st.kid = "kid-ficticio-2"; g!.st.cacheControl = "no-store";
+  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal(g!.certs.length, 2); assert.equal(g!.certs[1].cache, "no-store", "busca extra com cache: no-store");
+  assert.equal(g!.cache.size, 0, "no-store apagou a entrada velha do caches.default");
+  // Age igual ao max-age: já vencido no caminho → não guarda
+  g!.st.cacheControl = "public, max-age=300"; g!.st.age = "300";
+  await entrarG(env); await entrarG(env);
+  assert.equal(g!.certs.length, 4, "sem cache: busca a cada login"); assert.equal(g!.cache.size, 0);
+  // Age desconta e s-maxage menor vence: max-age=19800, s-maxage=600, Age=100 → 500 s
+  g!.st.cacheControl = "public, max-age=19800, s-maxage=600"; g!.st.age = "100";
+  await entrarG(env);
+  assert.match(new Headers(g!.cache.get(URL_CERTS)!.headers).get("Cache-Control")!, /max-age=500\b/);
+  await entrarG(env);
+  assert.equal(g!.certs.length, 5, "dentro dos 500 s usa o cache");
+});
+
+test("#232 revisão: JWKS grande demais (Content-Length ou bytes de verdade) → falha fechada sem ler tudo", async () => {
+  const { env } = await comAna();
+  for (const mexe of [
+    () => { g!.st.certsContentLength = String(64 * 1024 + 1); },                                          // declara mais que o teto
+    () => { g!.st.certsCorpo = JSON.stringify({ keys: [], x: "é".repeat(40_000) }); },                    // 40 mil caracteres, 80 KB em bytes
+  ]) {
+    zerarChavesGoogle(); g!.cache.clear();
+    g!.st.certsContentLength = null; g!.st.certsCorpo = null;
+    mexe();
+    if (g!.st.certsCorpo) g!.st.certsCorpo = g!.st.certsCorpo.replace('"keys":[]', `"keys":[${JSON.stringify(g!.jwk("kid-ficticio-1"))}]`);
+    const r = await entrarG(env);
+    assert.equal(r.loc, "/#entrar?google=fora"); assert.equal(r.cookie, "");
+  }
+  // o mesmo JWKS dentro do teto passa
+  zerarChavesGoogle(); g!.cache.clear(); g!.st.certsContentLength = null;
+  g!.st.certsCorpo = JSON.stringify({ keys: [g!.jwk("kid-ficticio-1")], x: "é".repeat(1000) });
+  assert.equal((await entrarG(env)).loc, "/#hoje");
+});
+
+test("#232 revisão: assinatura recusada conta como falha (IP e global); chaves fora do ar não contam", async () => {
+  const { env } = await comAna();
+  const global = () => env.DB.raw.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM auth_rate_limit WHERE key = 'g:google'").get().n as number;
+  const ip0 = falhasDoIp(env), gl0 = global();
+  g!.st.assinaCom = "intrusa";
+  assert.equal((await entrarG(env)).loc, "/#entrar?google=token");
+  assert.equal(falhasDoIp(env) - ip0, 1, "assinatura recusada anota falha no IP");
+  assert.equal(global() - gl0, 1, "e no global do Google");
+  g!.st.assinaCom = ""; zerarChavesGoogle(); g!.cache.clear(); g!.st.certsFora = true;
+  const ip1 = falhasDoIp(env), gl1 = global();
+  assert.equal((await entrarG(env)).loc, "/#entrar?google=fora");
+  assert.equal(falhasDoIp(env), ip1, "fora do ar não é culpa de quem entra"); assert.equal(global(), gl1);
+});

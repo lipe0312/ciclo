@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { webcrypto } from "node:crypto";
 import {
   GOOGLE_AUTH_URL, GOOGLE_ERRO_MSG, GOOGLE_TOKEN_URL, codigoGoogle, corpoTokenGoogle, googleLigado, intencaoGoogle,
-  GOOGLE_MAX_AGE_S, googleReautenticou, lerIdToken, pkceS256, pkceVerifierDe, podeDesvincularGoogle, urlAutorizacaoGoogle, validarIdToken,
+  GOOGLE_MAX_AGE_S, googleReautenticou, lerIdTokenSemAssinatura, pkceS256, pkceVerifierDe, podeDesvincularGoogle, urlAutorizacaoGoogle, validarIdToken,
   GOOGLE_CERTS_URL, cabecalhoIdToken, lerJwksGoogle, precisaBuscarDeNovo, ttlChavesGoogle, verificarIdTokenRs256,
 } from "../src/google.ts";
 import { b64urlDecode, b64urlEncode } from "../src/index.ts";
@@ -61,13 +61,13 @@ test("corpo do token: authorization_code com client_secret e code_verifier", () 
   assert.deepEqual(Object.fromEntries(b), { grant_type: "authorization_code", code: "4/abc", client_id: CLIENT, client_secret: "segredo", redirect_uri: "https://x.exemplo/auth/google/callback", code_verifier: "v" });
 });
 
-test("lerIdToken: só JWT de 3 partes com payload JSON objeto", () => {
-  assert.deepEqual(lerIdToken(jwt({ a: 1 })), { a: 1 });
-  for (const x of [null, 1, "", "a.b", "a.b.c.d", "x.@@.y", `x.${b64urlEncode(new TextEncoder().encode("[1]"))}.y`, "x." + "a".repeat(20_000) + ".y"]) assert.equal(lerIdToken(x), null, String(x).slice(0, 20));
+test("lerIdTokenSemAssinatura: só JWT de 3 partes com payload JSON objeto", () => {
+  assert.deepEqual(lerIdTokenSemAssinatura(jwt({ a: 1 })), { a: 1 });
+  for (const x of [null, 1, "", "a.b", "a.b.c.d", "x.@@.y", `x.${b64urlEncode(new TextEncoder().encode("[1]"))}.y`, "x." + "a".repeat(20_000) + ".y"]) assert.equal(lerIdTokenSemAssinatura(x), null, String(x).slice(0, 20));
 });
 
 test("claims boas: sub, e-mail normalizado e nome/sobrenome (sem foto nem perfil)", () => {
-  const r = validarIdToken(lerIdToken(jwt(BOM)), want);
+  const r = validarIdToken(lerIdTokenSemAssinatura(jwt(BOM)), want);
   assert.deepEqual(r, { ok: true, valor: { sub: "109876543210", email: "ana@exemplo.com", nome: "Ana", sobrenome: "Fictícia", authTime: null } });
   const t = validarIdToken({ ...BOM, auth_time: S - 30 }, want);
   assert.equal(t.ok && t.valor.authTime, (S - 30) * 1000, "auth_time em ms");
@@ -162,11 +162,37 @@ test("#232 cabecalhoIdToken: só RS256 com kid; none, HS256 e outros recusados",
   for (const x of [null, 1, "", "a.b", "a.b.c.d", "@@.b.c", `${b64urlEncode(new TextEncoder().encode("[1]"))}.b.c`, "x".repeat(9000)]) assert.deepEqual(cabecalhoIdToken(x), { ok: false, erro: "formato" }, String(x).slice(0, 20));
 });
 
-test("#232 precisaBuscarDeNovo: só uma vez por requisição e só se o kid não está nas chaves", () => {
-  const ks = lerJwksGoogle(JWKS)!;
-  assert.equal(precisaBuscarDeNovo("kid-a", ks, false), false, "kid conhecido: usa o cache");
-  assert.equal(precisaBuscarDeNovo("kid-novo", ks, false), true, "kid novo e ainda não buscou nesta requisição: busca 1 vez");
-  assert.equal(precisaBuscarDeNovo("kid-novo", ks, true), false, "já buscou nesta requisição: não busca de novo (sem laço)");
+test("#232 precisaBuscarDeNovo: só uma vez por requisição e só se a chave do kid falta (ou não importa)", () => {
+  assert.equal(precisaBuscarDeNovo({ ok: true }, false), false, "verificou: nada a buscar");
+  assert.equal(precisaBuscarDeNovo({ ok: false, erro: "assinatura" }, false), false, "assinatura errada não é chave nova");
+  assert.equal(precisaBuscarDeNovo({ ok: false, erro: "alg" }, false), false);
+  assert.equal(precisaBuscarDeNovo({ ok: false, erro: "kid" }, false), true, "kid novo e ainda não buscou nesta requisição: busca 1 vez");
+  assert.equal(precisaBuscarDeNovo({ ok: false, erro: "kid" }, true), false, "já buscou nesta requisição: não busca de novo (sem laço)");
+});
+
+test("#232 revisão: módulo em bits reais (2047 recusa), key_ops só com verify e expoente válido (ímpar, 3 a 8 bytes)", () => {
+  const n = b64urlDecode(A.jwk.n);
+  const n2047 = Uint8Array.from(n); n2047[0] = (n2047[0] & 0x7f) | 0x40; // 256 bytes, mas o bit mais alto desligado
+  assert.equal(lerJwksGoogle({ keys: [{ ...A.jwk, n: b64urlEncode(n2047) }] }), null, "2047 bits ocupa 256 bytes e mesmo assim recusa");
+  const comZero = new Uint8Array(n.length + 1); comZero.set(n, 1);
+  assert.equal(lerJwksGoogle({ keys: [{ ...A.jwk, n: b64urlEncode(comZero) }] })?.length, 1, "zero à esquerda não muda o tamanho real");
+  assert.equal(lerJwksGoogle({ keys: [{ ...A.jwk, key_ops: ["verify"] }] })?.length, 1);
+  for (const ko of [["sign"], ["encrypt", "decrypt"], [], "verify", null]) assert.equal(lerJwksGoogle({ keys: [{ ...A.jwk, key_ops: ko }] }), null, JSON.stringify(ko));
+  assert.equal(lerJwksGoogle({ keys: [{ ...A.jwk, use: undefined }] })?.length, 1, "use ausente vale");
+  for (const e of ["A", "Aw", "AQAC", "AAAB", "AQ", "AQAB" + "A".repeat(12), "@@@@"]) assert.equal(lerJwksGoogle({ keys: [{ ...A.jwk, e }] }), null, `e=${e}`);
+  assert.equal(lerJwksGoogle({ keys: [{ ...A.jwk, e: "AQAB" }] })?.length, 1, "65537");
+  assert.equal(lerJwksGoogle({ keys: [{ ...A.jwk, e: "A", kid: "kid-quebrado" }, A.jwk] })?.map((k) => k.kid).join(), "kid-a", "a quebrada não entra no cache");
+});
+
+test("#232 revisão: TTL desconta o Age e usa o menor entre max-age e s-maxage", () => {
+  assert.equal(ttlChavesGoogle("public, max-age=19800", "800"), 19000);
+  assert.equal(ttlChavesGoogle("public, max-age=100", "500"), 0, "já vencido no caminho");
+  assert.equal(ttlChavesGoogle("public, max-age=100", "x"), 0, "Age inválido: não guarda");
+  assert.equal(ttlChavesGoogle("public, max-age=100", null), 100);
+  assert.equal(ttlChavesGoogle("public, max-age=19800, s-maxage=600"), 600, "o menor dos dois");
+  assert.equal(ttlChavesGoogle("public, max-age=600, s-maxage=19800"), 600);
+  assert.equal(ttlChavesGoogle("public, s-maxage=600"), 600, "só s-maxage também vale");
+  assert.equal(ttlChavesGoogle("public, max-age=600, s-maxage=600", "100"), 500);
 });
 
 test("#232 verificarIdTokenRs256: assinatura válida passa e devolve só as claims verificadas", async () => {
@@ -207,6 +233,8 @@ test("#232 verificarIdTokenRs256 recusa: 1 byte alterado, alg trocado, kid desco
   assert.equal(await erro(null), "formato");
   assert.equal(await erro("a.b"), "formato");
   assert.equal(await erro(await assinado(A.priv, { alg: "RS256", kid: "kid-a" }, [1, 2])), "formato");
+  // chave que não importa (vinda de fora do lerJwksGoogle): tratada como ausente
+  assert.deepEqual(await verificarIdTokenRs256(bom, [{ kid: "kid-a", n: A.jwk.n, e: undefined as unknown as string }]), { ok: false, erro: "kid" });
   // sem chaves: recusa (nunca aceita sem verificar)
   assert.equal((await verificarIdTokenRs256(bom, [])).ok, false);
 });

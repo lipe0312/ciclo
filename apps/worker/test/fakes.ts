@@ -112,6 +112,7 @@ function cacheFalso() {
       if (!e || e.ate <= Date.now()) return undefined;
       return new Response(e.corpo, { headers: e.headers });
     },
+    async delete(req: Request | string) { return m.delete(typeof req === "string" ? req : req.url); },
     async put(req: Request | string, res: Response) {
       const age = Number(/max-age=(\d+)/.exec(res.headers.get("Cache-Control") ?? "")?.[1] ?? 0);
       if (age > 0) m.set(typeof req === "string" ? req : req.url, { corpo: await res.text(), headers: [...res.headers], ate: Date.now() + age * 1000 });
@@ -128,11 +129,12 @@ export function googleFalso() {
   zerarChavesGoogle();
   const codigos = new Map<string, { claims: Record<string, unknown>; challenge: string }>();
   const chamadas: { url: string; body: string; redirect?: RequestRedirect }[] = [];
-  const certs: { url: string; redirect?: RequestRedirect }[] = [];
+  const certs: { url: string; redirect?: RequestRedirect; cache?: RequestCache }[] = [];
   const st = {
     fora: false, status: 0,
     alg: "RS256", kid: "kid-ficticio-1", assinaCom: "", publicadas: ["kid-ficticio-1"], mexer: null as ((jwt: string) => string) | null,
     certsFora: false, certsStatus: 0, certsCorpo: null as string | null, cacheControl: "public, max-age=19800, must-revalidate, no-transform",
+    age: null as string | null, certsContentLength: null as string | null,
   };
   let n = 0;
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -147,11 +149,14 @@ export function googleFalso() {
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = url instanceof Request ? url.url : String(url);
     if (u === "https://www.googleapis.com/oauth2/v3/certs") {
-      certs.push({ url: u, redirect: init?.redirect });
+      certs.push({ url: u, redirect: init?.redirect, cache: init?.cache });
       if (st.certsFora) throw new TypeError("fetch failed");
       if (st.certsStatus) return new Response("<html>erro</html>", { status: st.certsStatus, headers: { Location: "https://exemplo.com/" } });
       const corpo = st.certsCorpo ?? JSON.stringify({ keys: st.publicadas.map((k) => parGoogle(k).jwk) });
-      return new Response(corpo, { headers: { "Content-Type": "application/json", "Cache-Control": st.cacheControl } });
+      const h: Record<string, string> = { "Content-Type": "application/json", "Cache-Control": st.cacheControl };
+      if (st.age != null) h.Age = st.age;
+      if (st.certsContentLength != null) h["Content-Length"] = st.certsContentLength;
+      return new Response(corpo, { headers: h });
     }
     if (!u.startsWith("https://oauth2.googleapis.com/")) return real(url as RequestInfo, init);
     chamadas.push({ url: u, body: String(init?.body ?? ""), redirect: init?.redirect });
@@ -166,6 +171,8 @@ export function googleFalso() {
   }) as typeof fetch;
   return {
     chamadas, certs, st, cache: cf.m,
+    /** A chave pública (JWK) do par fictício com este kid. */
+    jwk: (kid: string) => parGoogle(kid).jwk,
     /** Registra um código de uso único que devolve estas claims (o challenge vem da URL de autorização). */
     codigo(claims: Record<string, unknown>, challenge: string) { const k = `4/codigo-ficticio-${++n}`; codigos.set(k, { claims, challenge }); return k; },
     restaurar() { globalThis.fetch = real; g0.caches = cachesReal; zerarChavesGoogle(); },

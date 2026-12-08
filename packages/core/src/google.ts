@@ -79,8 +79,8 @@ export function corpoTokenGoogle(o: { code: string; clientId: string; clientSecr
 }
 
 // ---- id_token ----
-/** Payload do JWT, sem conferir a assinatura (só teste e diagnóstico). O login usa `verificarIdTokenRs256`. null = formato inválido. */
-export function lerIdToken(jwt: unknown): Record<string, unknown> | null {
+/** Payload do JWT SEM conferir a assinatura: só para teste. O login usa `verificarIdTokenRs256`. null = formato inválido. */
+export function lerIdTokenSemAssinatura(jwt: unknown): Record<string, unknown> | null {
   if (typeof jwt !== "string" || jwt.length > 8192) return null;
   const p = jwt.split(".");
   if (p.length !== 3 || !p[1]) return null;
@@ -105,10 +105,29 @@ function jsonDe(seg: string): unknown {
   try { return JSON.parse(new TextDecoder().decode(b64urlDecode(seg))); } catch { return undefined; }
 }
 const objeto = (o: unknown): o is Record<string, unknown> => !!o && typeof o === "object" && !Array.isArray(o);
-const bytesB64 = (s: string) => Math.floor((s.length * 3) / 4);
+/** Inteiro sem sinal em base64url sem os zeros à esquerda; null = base64url inválido. */
+function inteiroB64(s: unknown): Uint8Array | null {
+  if (typeof s !== "string" || !s || s.length > 2048 || !B64URL_RE.test(s)) return null;
+  let b: Uint8Array;
+  try { b = b64urlDecode(s); } catch { return null; }
+  let i = 0;
+  while (i < b.length && b[i] === 0) i++;
+  return b.subarray(i);
+}
+/** Tamanho real do módulo em bits (o bit mais alto do primeiro byte conta: 2047 bits também ocupam 256 bytes). */
+function bitsDe(b: Uint8Array): number {
+  return b.length ? (b.length - 1) * 8 + (32 - Math.clz32(b[0])) : 0;
+}
+/** Expoente público: 3 a 8 bytes, sem zero à esquerda, ímpar (o Google usa 65537 = AQAB). */
+function expoenteOk(s: unknown): boolean {
+  if (typeof s !== "string" || !B64URL_RE.test(s)) return false;
+  let b: Uint8Array;
+  try { b = b64urlDecode(s); } catch { return false; }
+  return b.length >= 3 && b.length <= 8 && b[0] !== 0 && (b[b.length - 1] & 1) === 1;
+}
 
-/** Lê o JWKS: só chave RSA de assinatura (use sig ou ausente, alg RS256 ou ausente), com kid, módulo de 2048 a 8192 bits e
- *  expoente. As inválidas são ignoradas; nenhuma boa → null (o login falha fechado). */
+/** Lê o JWKS: só chave RSA de assinatura (use sig ou ausente; key_ops, se houver, com verify; alg RS256 ou ausente), com kid,
+ *  módulo de 2048 a 8192 bits reais e expoente válido. As inválidas são descartadas (nunca entram no cache); nenhuma boa → null. */
 export function lerJwksGoogle(j: unknown): ChaveGoogle[] | null {
   if (!objeto(j) || !Array.isArray(j.keys)) return null;
   const out: ChaveGoogle[] = [];
@@ -116,24 +135,31 @@ export function lerJwksGoogle(j: unknown): ChaveGoogle[] | null {
     if (out.length >= GOOGLE_MAX_CHAVES) break;
     if (!objeto(k) || k.kty !== "RSA") continue;
     if (k.use !== undefined && k.use !== "sig") continue;
+    if (k.key_ops !== undefined && !(Array.isArray(k.key_ops) && k.key_ops.includes("verify"))) continue;
     if (k.alg !== undefined && k.alg !== "RS256") continue;
     if (typeof k.kid !== "string" || !KID_RE.test(k.kid)) continue;
-    if (typeof k.n !== "string" || !k.n || !B64URL_RE.test(k.n) || bytesB64(k.n) < 256 || bytesB64(k.n) > 1024) continue;
-    if (typeof k.e !== "string" || !k.e || !B64URL_RE.test(k.e) || k.e.length > 8) continue;
-    out.push({ kid: k.kid, n: k.n, e: k.e });
+    const n = inteiroB64(k.n);
+    if (!n || bitsDe(n) < 2048 || bitsDe(n) > 8192) continue;
+    if (!expoenteOk(k.e)) continue;
+    out.push({ kid: k.kid, n: k.n as string, e: k.e as string });
   }
   return out.length ? out : null;
 }
 
-/** Segundos de cache das chaves pelo Cache-Control do Google: o max-age, até 1 dia. no-store, no-cache, private, sem
- *  max-age ou inválido → 0 (não guarda: busca de novo no próximo login). */
-export function ttlChavesGoogle(cacheControl: string | null | undefined): number {
+/** Segundos de cache das chaves pelo Cache-Control e pelo Age do Google. O mesmo valor vale para a memória e para o
+ *  caches.default (compartilhado), então usa o MENOR entre max-age e s-maxage (o que existir), menos o Age (o tempo que a
+ *  resposta já passou em cache no caminho), até 1 dia. no-store, no-cache, private, sem max-age/s-maxage, Age inválido ou
+ *  já vencido → 0 (não guarda: busca de novo no próximo login). */
+export function ttlChavesGoogle(cacheControl: string | null | undefined, age?: string | null): number {
   if (!cacheControl) return 0;
   const dirs = cacheControl.toLowerCase().split(",").map((d) => d.trim());
   if (dirs.some((d) => d === "no-store" || d === "no-cache" || d === "private")) return 0;
-  const m = dirs.map((d) => /^max-age\s*=\s*(\d{1,10})$/.exec(d)).find(Boolean);
-  if (!m) return 0;
-  return Math.min(Number(m[1]), GOOGLE_CERTS_TTL_MAX_S);
+  const seg = (nome: string) => { const m = dirs.map((d) => new RegExp(`^${nome}\\s*=\\s*(\\d{1,10})$`).exec(d)).find(Boolean); return m ? Number(m[1]) : null; };
+  const vals = [seg("max-age"), seg("s-maxage")].filter((v): v is number => v != null);
+  if (!vals.length) return 0;
+  let idade = 0;
+  if (age != null && age !== "") { if (!/^\d{1,10}$/.test(age.trim())) return 0; idade = Number(age.trim()); }
+  return Math.max(0, Math.min(Math.min(...vals) - idade, GOOGLE_CERTS_TTL_MAX_S));
 }
 
 export type ErroAssinatura = "formato" | "alg" | "kid" | "assinatura";
@@ -150,10 +176,10 @@ export function cabecalhoIdToken(jwt: unknown): { ok: true; kid: string } | { ok
   return { ok: true, kid: h.kid };
 }
 
-/** Kid fora das chaves guardadas: busca o JWKS de novo UMA vez por requisição (o Google girou a chave). Já buscou → não
- *  busca mais (um kid inventado não força N buscas). */
-export const precisaBuscarDeNovo = (kid: string, chaves: readonly ChaveGoogle[], jaBuscou: boolean) =>
-  !jaBuscou && !chaves.some((k) => k.kid === kid);
+/** A verificação disse "kid" (kid fora das chaves guardadas ou chave que não importa): busca o JWKS de novo UMA vez por
+ *  requisição (o Google girou a chave). Já buscou → não busca mais (um kid inventado não força N buscas). */
+export const precisaBuscarDeNovo = (r: { ok: boolean; erro?: ErroAssinatura }, jaBuscou: boolean) =>
+  !jaBuscou && !r.ok && r.erro === "kid";
 
 /** Confere a assinatura RS256 (RSASSA-PKCS1-v1_5 SHA-256) com a chave do `kid`. Só depois lê o payload, do MESMO texto
  *  assinado. Qualquer erro de parse ou de cripto recusa (falha fechada). */
@@ -165,9 +191,12 @@ export async function verificarIdTokenRs256(jwt: unknown, chaves: readonly Chave
   if (!B64URL_RE.test(corpo) || !B64URL_RE.test(sig)) return { ok: false, erro: "formato" };
   const k = chaves.find((c) => c.kid === h.kid);
   if (!k) return { ok: false, erro: "kid" };
+  let chave: Awaited<ReturnType<typeof crypto.subtle.importKey>>;
+  try {
+    chave = await crypto.subtle.importKey("jwk", { kty: "RSA", n: k.n, e: k.e, alg: "RS256", ext: true }, RS256, false, ["verify"]);
+  } catch { return { ok: false, erro: "kid" }; } // chave que não importa = chave ausente
   let valida = false;
   try {
-    const chave = await crypto.subtle.importKey("jwk", { kty: "RSA", n: k.n, e: k.e, alg: "RS256", ext: true }, RS256, false, ["verify"]);
     valida = await crypto.subtle.verify(RS256, chave, b64urlDecode(sig) as Uint8Array<ArrayBuffer>, new TextEncoder().encode(`${cab}.${corpo}`));
   } catch { valida = false; }
   if (!valida) return { ok: false, erro: "assinatura" };
