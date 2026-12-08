@@ -76,7 +76,7 @@ Os 70 identificadores são da versão estável 5.0.0. O escopo: conta, convite, 
 | V7.4.1 | ❌ | O logout precisa funcionar mesmo com falha de configuração ou limite. [#228](https://github.com/lipe0312/ciclo/issues/228) |
 | V7.4.2 | ✅ | A exclusão da conta remove as sessões e os tokens do OAuth. |
 | V8.1.1, V8.2.1, V8.2.2, V8.3.1 | ✅ | O Worker aplica os papéis de dono e participante. A matriz e o teste de vagas conferem. |
-| V9.1.1, V9.1.2, V9.1.3 | ❌ | O id_token do Google chega pelo canal do servidor e o OIDC Core 3.1.3.7 permitiria não verificar a assinatura. Mesmo assim, o dono decidiu verificar (chaves públicas do Google, só RS256). [#232](https://github.com/lipe0312/ciclo/issues/232) · [ADR-0017](adr/0017-entrar-com-google.md) |
+| V9.1.1, V9.1.2, V9.1.3 | ✅ | A assinatura do id_token do Google é verificada antes das claims, só em RS256, com as chaves públicas do Google em cache pelo Cache-Control. Sem as chaves, o login com Google falha fechado. [#232](https://github.com/lipe0312/ciclo/issues/232) · [ADR-0017](adr/0017-entrar-com-google.md) |
 | V9.2.1 | ✅ | O id_token é conferido em `exp` e `iat`, e o servidor recusa o vencido. |
 | V10.4.1, V10.4.3, V10.4.5 | ✅ | A URI de retorno é comparada com as registradas. O código vale 5 minutos. O refresh gira e é revogado no reuso. |
 | V10.4.2 | ❌ | O código é de uso único, mas o reuso precisa revogar os tokens emitidos. [#226](https://github.com/lipe0312/ciclo/issues/226) |
