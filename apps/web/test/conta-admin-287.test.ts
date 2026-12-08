@@ -121,3 +121,16 @@ test("Pessoas já separada: sem o cartão de separar; o aviso manda entrar com a
   assert.match(t, /Esta conta só administra convites e pessoas\. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela\./);
   assert.ok(!r.todos().some((e) => e.getAttribute("aria-labelledby") === "pp-adm"));
 });
+
+test("Pessoas a 390 px: a linha da pessoa quebra, o texto ocupa a largura toda e os botões descem (≥ 44 px)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
+  const m = css.match(/@media \(max-width:(\d+)px\)\{\.conta-list li\.pp-pessoa\{flex-wrap:wrap\}\.conta-list li\.pp-pessoa>div\{flex:1 1 100%\}/);
+  assert.ok(m, "regra do celular não achada");
+  assert.ok(Number(m[1]) >= 390 && Number(m[1]) < 1280, "vale em 390 e não em 1280");
+  assert.match(css, /\.btn\.sm\{min-height:44px/);
+  resposta = (p) => (p === "/api/account/people" ? pessoas([]) : Response.json({ ok: true }));
+  const r = montar(M.Pessoas);
+  await ate(() => /Convidar/.test(texto(r)));
+  assert.ok(r.todos().filter((e) => e.localName === "li" && e.className === "pp-pessoa").length >= 1, "a linha da pessoa usa a classe");
+});

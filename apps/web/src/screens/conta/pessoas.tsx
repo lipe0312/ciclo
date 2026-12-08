@@ -158,7 +158,7 @@ export function Pessoas() {
     <section class="card conta-sec" aria-labelledby="pp-pes">
       <h2 id="pp-pes">Pessoas</h2>
       <p class="small sub">Cada pessoa tem o próprio perfil. Aqui aparecem só nome e datas, nunca dados de treino ou saúde.</p>
-      <ul class="conta-list">{ppl.people.map((p) => <li key={p.id}>
+      <ul class="conta-list">{ppl.people.map((p) => <li key={p.id} class="pp-pessoa">
         <div><strong>{p.nome}</strong>{p.role === "owner" && <span class="badge" style="margin-left:6px">administração</span>}
           <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}{p.role === "user" ? ` · espelho ${p.espelhoAutorizado ? "autorizado" : "não autorizado"}` : ""}</p></div>
         {p.role === "user" && <button type="button" class="btn sm" disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
