@@ -51,6 +51,9 @@ export const motivoRotaRecusada = (papel: Papel) => papel === "owner"
   ? "a conta de administração não usa treino, Chat, MCP nem chaves de API: entre com a sua conta de treino"
   : "só a conta de administração";
 
+/** #287 O que o cliente MCP/conector mostra quando a conta de administração tenta conectar (texto fixo, sem dado de conta). */
+export const MSG_IA_CONTA_ADMIN = "Esta conta só administra convites e pessoas: conecte o Ciclo com a sua conta de treino.";
+
 /** Conta → Perfil (PATCH /api/account/perfil): a conta de administração guarda só nome e sobrenome (o controlador em #privacidade);
  *  sexo, nascimento, altura e peso ficam na conta de treino. null = pode; texto = motivo do 400. */
 export function perfilDoPapel(papel: Papel, b: Record<string, unknown>): string | null {

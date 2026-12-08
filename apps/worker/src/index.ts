@@ -13,7 +13,7 @@ import { purgeExpiredExams } from "./diario.ts";
 import { purgeLimites, somarEscritaAceita } from "./limites.ts";
 import { limiteBorda } from "./borda.ts";
 import { handleOauth, purgeOauth } from "./oauth.ts";
-import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, motivoRotaRecusada, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
+import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, MSG_IA_CONTA_ADMIN, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
 import { handleDevCenario } from "./dev-cenario.ts";
 import { subirVersaoDepois } from "./versao.ts";
 import { rodarRotinas } from "./cerebro-chat.ts";
@@ -22,7 +22,8 @@ import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espel
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "POST /api/account/consent", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
-const contaAdmin = () => json({ error: motivoRotaRecusada("owner"), code: "conta_admin" }, 403);
+// #287 o cliente MCP/conector mostra o `error`: texto fixo e claro (só administra; conecte com a conta de treino), sem dado da conta
+const contaAdmin = () => json({ error: MSG_IA_CONTA_ADMIN, code: "conta_admin" }, 403);
 const unauthorized = (req: Request) => json({ error: "não autorizado" }, 401, { "WWW-Authenticate": wwwAuthenticate(new URL(req.url).origin) });
 
 export default {
