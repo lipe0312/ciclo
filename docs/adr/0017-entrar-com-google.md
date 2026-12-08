@@ -1,14 +1,20 @@
 # ADR-0017 · Entrar com Google sem dependência
-**Status:** aceito (issue #170; decisões D1 e N1 do `docs/15`)
+**Status:** aceito (issue #170; decisões D1 e N1 do `docs/15`) · revisto na #232 (assinatura do id_token verificada, ASVS V9.1)
 
 **Contexto:** só a passkey deixa de fora quem usa Android barato ou PC sem leitor de digital. Senha própria foi descartada (N1): o PBKDF2 do Workers grátis não cabe nos 10 ms de CPU, e senha + código pode ser roubada por phishing. O Google cobre esses aparelhos, traz a verificação em duas etapas do próprio Google e não deixa senha nenhuma no Ciclo.
 
 **Decisão:**
 - **OIDC authorization code no servidor, com PKCE S256.** Nenhum script do Google na página: o app só navega para `accounts.google.com` e o Google volta para `/auth/google/callback`. **A CSP não muda.** One Tap/GIS ficam descartados (exigiriam abrir `script-src` e `frame-src`).
-- **Zero dependência nova de runtime:** URL, PKCE e conferência das claims em `packages/core/src/google.ts` (WebCrypto), troca do código com `fetch` em `apps/worker/src/auth-google.ts`.
+- **Zero dependência nova de runtime:** URL, PKCE, assinatura RS256 e conferência das claims em `packages/core/src/google.ts` (WebCrypto), troca do código com `fetch` em `apps/worker/src/auth-google.ts` e busca/cache das chaves em `apps/worker/src/google-chaves.ts`.
 - **Escopos `openid email profile`**, `prompt=select_account` e `max_age=300`. Do perfil, só o `sub` e o e-mail ficam guardados (tabela `user_google`); **nada de foto nem perfil**. O nome do cadastro é o que a pessoa digitou.
 - **A conta é presa ao `sub`, nunca ao e-mail.** Entrar procura só pelo `sub`. E-mail do Google igual ao de uma conta sem Google conectado é **recusado** ("entre com a passkey e conecte o Google em Conta"): vincular por e-mail sozinho abriria tomada de conta.
-- **Assinatura do id_token dispensada; claims todas conferidas.** O `id_token` chega direto do endpoint de token do Google (`oauth2.googleapis.com`, host fixo, `redirect: "manual"`, timeout de 10 s) por TLS, então a assinatura pode ser dispensada (OIDC Core 3.1.3.7, item 6). Escolhemos isso para não buscar nem guardar o JWKS. Conferidos no core: `iss` ∈ {`https://accounts.google.com`, `accounts.google.com`}, `aud` = client id (lista só com `azp` = client id), `exp` e `iat` com folga de 60 s, `nonce` e `email_verified === true`. Se a revisão preferir, a verificação RS256 com o JWKS em cache entra depois sem mudar o fluxo.
+- **Assinatura do id_token verificada (#232, ASVS V9.1), depois as claims.** O `id_token` chega direto do endpoint de token do Google (`oauth2.googleapis.com`, host fixo, `redirect: "manual"`, timeout de 10 s) por TLS. O OIDC Core 3.1.3.7 (item 6) permitiria dispensar a assinatura, mas o dono decidiu verificar (defesa em profundidade):
+  - **Só RS256** (RSASSA-PKCS1-v1_5 com SHA-256, `crypto.subtle.verify`). `alg` `none`, `HS*` ou qualquer outro é recusado antes de buscar chave; `kid` obrigatório; `crit` recusa; chave embutida no cabeçalho é ignorada.
+  - **Chaves públicas do Google** em `https://www.googleapis.com/oauth2/v3/certs` (host fixo, sem redirect, timeout de 5 s, até 64 KB). Do JWKS valem só chaves RSA de assinatura com `kid` e módulo de 2048 a 8192 bits (até 20).
+  - **Cache pelo `Cache-Control` do Google** (`max-age`, até 1 dia; `no-store`/`no-cache`/`private` não guardam), em `caches.default` e na memória do isolate (no `workers.dev` o Cache API não guarda nada).
+  - **`kid` fora do cache → busca de novo uma vez por requisição** (o Google girou a chave). Um `kid` inventado não força mais de uma busca por requisição; o callback já tem o limite de 5/min por IP.
+  - **Falha fechada:** sem chaves (rede, status, JSON ou nenhuma chave boa), o login com Google volta com a mensagem genérica "O Google não respondeu agora. Tente de novo em instantes." A passkey não depende disso.
+  - As claims são lidas **do mesmo texto verificado** e conferidas no core depois: `iss` ∈ {`https://accounts.google.com`, `accounts.google.com`}, `aud` = client id (lista só com `azp` = client id), `exp` e `iat` com folga de 60 s, `nonce`, `email_verified === true` e `sub`.
 - **state de 128 bits, nonce e code_verifier** num `auth_challenge` (kind `google`, 10 min), **gasto na leitura** (`DELETE … RETURNING`). O state fica preso ao navegador pelo cookie `__Host-ciclo-g` (`HttpOnly; Secure; SameSite=Lax; Path=/`, 10 min), apagado no retorno.
 - **Três intenções:**
   - *entrar*: `GET /auth/google/inicio?intencao=entrar` (302 para o Google). Sessão `via = 'google'`.
@@ -24,4 +30,4 @@
 
 **Privacidade (nota para a L-02):** quem entra com Google faz o Google saber que usa o Ciclo e quando entrou. O Ciclo recebe do Google o identificador da conta (`sub`), o e-mail e o nome, e guarda só o `sub` e o e-mail do momento da conexão, até a pessoa desconectar ou apagar a conta (vão no export). Google entra como operador na política só para quem usar esse login.
 
-**Alternativas descartadas:** One Tap/GIS (abre a CSP), senha própria (N1), biblioteca OIDC (dependência de runtime), vincular pelo e-mail (tomada de conta), verificar a assinatura com JWKS agora (mais rede e cache sem ganho, já que o token vem do Google por TLS).
+**Alternativas descartadas:** One Tap/GIS (abre a CSP), senha própria (N1), biblioteca OIDC (dependência de runtime), vincular pelo e-mail (tomada de conta), dispensar a assinatura (permitido pelo OIDC Core 3.1.3.7, mas o dono preferiu verificar na #232).
