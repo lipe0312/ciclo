@@ -112,11 +112,22 @@ test("dois lotes gravando a mesma tabela em contas diferentes, intercalados, nã
   assert.deepEqual(fi(uidB), [["arroz", 28], ["ovo", 22]]);
   const q = (uid: string) => [...new Set(db.prepare("SELECT items FROM food_log WHERE user_id = ?").all(uid).map((x: any) => JSON.parse(x.items)[0].qtd))];
   assert.deepEqual(q(uidD), ["3 fatias"]); assert.deepEqual(q(uidB), ["1 colher de sopa"]);
-  // o token de lote de uma conta não vale na outra, mesmo na mesma tabela e no mesmo número de lote
-  const d1 = await call(env, "POST", url(1, lD.length, null), { user: d.cookie, body: lD[0] });
+  // o token de lote de uma conta não vale na outra: corpo mínimo e válido (nenhuma chave pode colidir) e mesma versão nas duas contas,
+  // então só o user_id preso ao token separa. O corpo é de outra tabela (medida): nada nos lotes anteriores pode colidir com ele. O controle prova que o mesmo corpo com o mesmo token entra na conta dona.
+  const miudo = sanitizarEspelho({ formato: "ciclo-export-1", measurement: [{ date: "2026-10-07", arm_cm: 35, waist_cm: 80, updated_at: T0 }] });
+  assert.ok(miudo.ok);
+  if (!miudo.ok) return;
+  const corpoMiudo = lotesDoEspelho(miudo.espelho, 1_000_000)[0];
+  const d1 = await call(env, "POST", url(1, 2, null), { user: d.cookie, body: lD[0] });
   assert.equal(d1.status, 200);
-  const cruzado = await call(env, "POST", url(2, lD.length, d1.data.carga), { user: b.cookie, body: lD[1] });
+  const vD = db.prepare("SELECT versao FROM conta_versao WHERE user_id = ?").get(uidD).versao;
+  db.prepare("INSERT INTO conta_versao (user_id, versao) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET versao = excluded.versao").run(uidB, vD);
+  const antesB = JSON.stringify(db.prepare("SELECT * FROM measurement WHERE user_id = ?").all(uidB));
+  const cruzado = await call(env, "POST", url(2, 2, d1.data.carga), { user: b.cookie, body: corpoMiudo });
   assert.equal(cruzado.status, 409, cruzado.text);
-  assert.equal(linhas(uidB).length, 160, "B segue com as suas");
-  assert.ok(linhas(uidB).every((x) => x.kcal >= 2000));
+  assert.equal(cruzado.data.code, "lote");
+  assert.equal(JSON.stringify(db.prepare("SELECT * FROM measurement WHERE user_id = ?").all(uidB)), antesB, "B não recebeu nada");
+  const controle = await call(env, "POST", url(2, 2, d1.data.carga), { user: d.cookie, body: corpoMiudo });
+  assert.equal(controle.status, 200, controle.text);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM measurement WHERE user_id = ? AND date = '2026-10-07'").get(uidD).n, 1, "o controle entrou na conta dona");
 });

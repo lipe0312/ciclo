@@ -15,6 +15,8 @@
 // #270 Alimento personalizado (food_item): vão kcal, proteína, carbo e gordura por 100 g, a porção em gramas, a origem e o uso; o nome
 // vira o do catálogo (pela chave) e o nome digitado de cada unidade só fica se for da lista fechada. A quantidade escrita do item da
 // refeição ("2 unidades") vira só número + unidade da lista fechada (espelho-qtd.ts); o texto escrito nunca sai.
+// Limite: o item da refeição guarda só kcal e proteína (food_log não tem carbo nem gordura); o app mostra carbo e gordura só da base de
+// alimentos (food_item em vigor), a mesma regra na produção e no staging, então levar o food_item basta para os números baterem.
 // Troca: nome/sobrenome → "Dono Espelho", e-mail → espelho@exemplo.invalid, academia → "Academia N" (id g1, g2…), nome de
 // comida digitado ou falado → "Alimento N" (o mesmo nome dá o mesmo N no mesmo espelho; item com ID do catálogo leva o nome do
 // catálogo), modelo de refeição → "Modelo N", e todo ID de produção (sessão, cardio, comida, meta, modelo, dor) → prefixo +
@@ -27,7 +29,7 @@ import { BUSY_SLOTS, MAX_PLACES } from "./lugares.ts";
 import { DOWS } from "./semana.ts";
 import { GOAL_IDS, HOURS, PLACES } from "./perfil.ts";
 import { ALIMENTOS_COMUNS, ALIMENTO_BY_KEY } from "./alimentos.ts";
-import { QTD_UNIDADES, quantidadeEspelho } from "./espelho-qtd.ts";
+import { quantidadeEspelho, unidadesQtd } from "./espelho-qtd.ts";
 import { MEALS, TEXTO_NAO_LEMBRO } from "./comida.ts";
 
 export const ESPELHO_FORMATO = "ciclo-espelho-2";
@@ -167,8 +169,9 @@ const itemComida = obj({ nome: (v) => (typeof v === "string" ? v.slice(0, 200) :
 /** #270 Alimento personalizado (food_item = ajuste da pessoa sobre um alimento do catálogo): vão os números (por 100 g) e a porção em
  *  gramas; o nome vira o do catálogo e o nome de cada unidade só fica se for de uma lista fechada (a do catálogo e as medidas do
  *  app), senão "unidade". Nome e unidade digitados são texto livre e não saem. */
-const NOMES_UNIDADE = new Set<string>([...QTD_UNIDADES, ...ALIMENTOS_COMUNS.flatMap((a) => a.unidades.flatMap((u) => (u.pl ? [u.nome, u.pl] : [u.nome])))]);
-const unidadeItem = obj({ nome: (v) => (typeof v === "string" ? (NOMES_UNIDADE.has(v) ? v : "unidade") : undefined), g: num(1, 1000), pl: (v) => (typeof v === "string" && NOMES_UNIDADE.has(v) ? v : undefined) },
+let _nomesUn: Set<string> | null = null;
+const nomesUnidade = () => (_nomesUn ??= new Set<string>([...unidadesQtd(), ...ALIMENTOS_COMUNS.flatMap((a) => a.unidades.flatMap((u) => (u.pl ? [u.nome, u.pl] : [u.nome])))]));
+const unidadeItem = obj({ nome: (v) => (typeof v === "string" ? (nomesUnidade().has(v) ? v : "unidade") : undefined), g: num(1, 1000), pl: (v) => (typeof v === "string" && nomesUnidade().has(v) ? v : undefined) },
   { req: ["nome", "g"] });
 const itemBase = obj({ key: de(ALIMENTO_BY_KEY), kcal: num(0, 900), protein: num(0, 100), carb: num(0, 100), fat: num(0, 100), units: json(lista(unidadeItem, 6)), source: um(["taco", "rotulo", "usuario"]),
   uses: int(0, 1_000_000), last_used_at: nul(ms), updated_at: ms }, { fora: ["name"], req: ["key", "kcal", "protein", "carb", "fat", "source", "updated_at"], nulos: ["units", "last_used_at"],

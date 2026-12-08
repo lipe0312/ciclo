@@ -77,7 +77,7 @@ const COLS: Record<Exclude<TabelaEspelho, "profile">, { cols: string[]; linha: (
   // #270 alimento personalizado: a chave é a do catálogo e o nome é o do catálogo (o texto digitado não entra); a unidade é JSON
   // (1 a 6, o banco confere). Os números respeitam os mesmos limites da tabela.
   food_item: { cols: ["key", "name", "kcal", "protein", "carb", "fat", "units", "source", "uses", "last_used_at", "updated_at"],
-    linha: (r) => { const key = str(r.key, "food_item.key", 40)!, base = ALIMENTO_BY_KEY[key]; if (!base || r.name !== base.nome) throw new HttpError(400, "food_item inválido");
+    linha: (r) => { const key = str(r.key, "food_item.key", 40)!, base = Object.hasOwn(ALIMENTO_BY_KEY, key) ? ALIMENTO_BY_KEY[key] : undefined; if (!base || r.name !== base.nome) throw new HttpError(400, "food_item inválido");
       return [key, base.nome, num(r.kcal, "food_item.kcal", 0, 900)!, num(r.protein, "food_item.protein", 0, 100)!, num(r.carb, "food_item.carb", 0, 100)!, num(r.fat, "food_item.fat", 0, 100)!, jsonTxt(r.units, "food_item.units", 1000),
         oneOf(r.source, "food_item.source", ["taco", "rotulo", "usuario"] as const), int(r.uses, "food_item.uses", 0, 1_000_000), msN(r.last_used_at, "food_item.last_used_at"), ms(r.updated_at, "food_item.updated_at")]; } },
   diet_target_history: { cols: ["id", "date", "kcal_before", "kcal_after", "adjust", "tdee", "trend_kg_week", "code", "reason", "created_at"],

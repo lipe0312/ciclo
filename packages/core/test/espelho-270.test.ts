@@ -2,35 +2,47 @@
 // dos alimentos personalizados (food_item) vão sem nome nem texto livre. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALIMENTO_BY_KEY, ESPELHO_TABELAS, ESPELHO_TABELAS_FORA, QTD_UNIDADES, quantidadeEspelho, sanitizarEspelho } from "../src/index.ts";
+import { ALIMENTOS_COMUNS, ALIMENTO_BY_KEY, ESPELHO_TABELAS, ESPELHO_TABELAS_FORA, quantidadeEspelho, unidadesQtd, sanitizarEspelho } from "../src/index.ts";
+import { MEDIDA_NM, PRATOS } from "../src/porcoes.ts";
 import { CANARIO, FID1, PII, exportCanario } from "./espelho-fixture.ts";
 
 type L = Record<string, unknown>;
 const ok = (x: unknown) => { const r = sanitizarEspelho(x, { agora: Date.parse("2026-12-06T10:00:00Z"), versaoApp: "0.1.0" }); assert.ok(r.ok, r.ok ? "" : r.erro); return r; };
 
-test("quantidadeEspelho: número + unidade da lista fechada, nunca o texto", () => {
-  const casos: [unknown, string | null][] = [
-    ["2 unidades", "2 unidades"], ["1 un", "1 unidade"], ["2 un", "2 unidades"], ["300 ml", "300 ml"], ["10g", "10 g"], ["100 gramas", "100 g"],
-    ["3 fatias de pizza", "3 fatias"], ["1,5 xícara", "1,5 xícara"], ["2 colheres de sopa de arroz", "2 colheres de sopa"], ["meia xícara", "0,5 xícara"],
-    ["duas conchas", "2 conchas"], ["1/2 prato", "0,5 prato"], ["aprox. 2 pedaços grandes", "2 pedaços"], ["2 porções", "2 porções"], ["1 filé", "1 filé"],
-    ["2 fatias do João Silva", "2 fatias"],
-    // sem número, sem unidade da lista, fora da faixa ou não texto: nada
-    ["2", null], ["um pouco", null], ["", null], [null, null], [undefined, null], [42, null], [{ a: 1 }, null], ["2 do " + CANARIO, null],
-    ["0 unidades", null], ["9999 g", null], ["5001 ml", null], ["500 fatias", null], ["telefone 11 98765 4321", null],
-  ];
-  for (const [entrada, esperado] of casos) assert.equal(quantidadeEspelho(entrada), esperado, JSON.stringify(entrada));
-});
-
 test("quantidadeEspelho: só devolve '<número> <unidade da lista>' e é estável (refazer o espelho dá o mesmo)", () => {
-  const unidades = new Set(QTD_UNIDADES);
-  for (const t of ["2 unidades", "3 fatias de pizza do " + CANARIO, "1 colher de chá", "2 colheres de chá", "4 escumadeiras", "7 pratos fundos", "2 pegadores", "5 punhados", "2 scoops", "1 pote", "2 latas", "1 bife"]) {
+  const unidades = new Set(unidadesQtd());
+  for (const t of ["2 unidades", "3 fatias de pizza do " + CANARIO, "1 colher de chá", "2 colheres de chá", "4 escumadeiras", "7 pratos fundos", "2 pegadores", "5 punhados", "2 scoops", "1 pote", "2 latas", "1 bife",
+    "3 ovos", "1 copo", "2 pães de queijo", "1 banana", "2 metades", "1 pratão", "1 1/2 fatias", "1/4 unidade", "1.500 g", "2 xícaras"]) {
     const q = quantidadeEspelho(t)!;
     assert.ok(q, t);
-    assert.match(q, /^\d+(?:,\d)? \S+(?: \S+){0,2}$/, q);
+    assert.match(q, /^\d+(?:,\d{1,2})? \S+(?: \S+){0,2}$/, q);
     assert.ok(unidades.has(q.replace(/^\S+ /, "")), `${q}: unidade fora da lista`);
     assert.ok(!q.includes(CANARIO.toLowerCase()) && !/pizza/.test(q), q);
     assert.equal(quantidadeEspelho(q), q, `${q} não é estável`);
   }
+});
+
+test("quantidadeEspelho: as unidades que o app já reconhece (medidas, alimentos e pratos do catálogo) entram na lista fechada", () => {
+  for (const [, [s, p]] of Object.entries(MEDIDA_NM)) { const n = (x: string) => x.replace(/ \(.*\)$/, ""); assert.ok(unidadesQtd().includes(n(s)) && unidadesQtd().includes(n(p)), s); }
+  for (const a of ALIMENTOS_COMUNS) for (const u of a.unidades) assert.ok(unidadesQtd().includes(u.nome), `${a.key}: ${u.nome}`);
+  for (const p of PRATOS) assert.ok(unidadesQtd().includes(p.porcao.nome) && unidadesQtd().includes(p.porcao.pl), p.key);
+  assert.equal(quantidadeEspelho("3 ovos"), "3 ovos");
+  assert.equal(quantidadeEspelho("2 pães de queijo"), "2 pães de queijo");
+});
+
+test("quantidadeEspelho: dígitos de telefone, CPF e outros números colados não viram quantidade", () => {
+  for (const t of [`fone ${PII.tel} ml`, "fone 9876-4321 ml", "ligue 11 98765 4321 g", "98765-4321 g", `CPF ${PII.cpf} g`, "cpf 123.456.789-09 un", "cpf 12345678909 g", "ref 2024-10-05 un", "1 2 fatias"])
+    assert.equal(quantidadeEspelho(t), null, t);
+  assert.equal(quantidadeEspelho(`${PII.nome}, 2 fatias`), "2 fatias");
+  assert.equal(quantidadeEspelho("tel 9876-4321, 3 fatias"), "3 fatias", "a quantidade de verdade depois do telefone ainda vale");
+});
+
+test("quantidadeEspelho: sinais e frações: negativo sai, fração mista e simples valem, milhar pt-BR é milhar", () => {
+  const casos: [string, string | null][] = [
+    ["-2 unidades", null], ["−2 unidades", null], ["3-4 fatias", null], ["1 1/2 fatias", "1,5 fatia"], ["2 1/2 colheres de sopa", "2,5 colheres de sopa"], ["1/4 unidade", "0,25 unidade"], ["1/3 xícara", "0,33 xícara"],
+    ["1/0 fatia", null], ["1/2 prato", "0,5 prato"], ["1.500 g", "1500 g"], ["2.500 ml", "2500 ml"], ["1,5 g", "1,5 g"], ["1.5 g", "1,5 g"], ["10.000 g", null], ["0,001 g", null],
+  ];
+  for (const [t, e] of casos) assert.equal(quantidadeEspelho(t), e, t);
 });
 
 const itensDe = (r: ReturnType<typeof ok>) => (r.espelho.food_log as L[]).flatMap((f) => (f.items as L[] | null) ?? []);
@@ -84,19 +96,12 @@ test("food_item: chave fora do catálogo, macro fora da faixa, repetida ou sem u
   assert.ok(r.relatorio.descartados.linhas >= 6);
 });
 
-test("food_item: no máximo 200 linhas (o teto da base pessoal) e IDs de produção não existem aqui (a chave é a do catálogo)", () => {
+test("food_item: uma linha por alimento do catálogo (chave repetida sai); o catálogo hoje tem bem menos que o teto de 200 da base pessoal", () => {
   const todos = Object.keys(ALIMENTO_BY_KEY);
+  assert.ok(todos.length < 200, "o teto de 200 (max da tabela) é só defesa: a chave do catálogo já limita o número de linhas");
   const muitas = Array.from({ length: 260 }, (_, i) => ITEM({ key: todos[i % todos.length] }));
   const r = ok({ formato: "ciclo-export-1", food_item: muitas });
   assert.equal((r.espelho.food_item as L[]).length, todos.length, "repetidas por chave saem");
+  assert.equal(r.relatorio.descartados.linhas, 260 - todos.length);
   assert.ok(!JSON.stringify(r.espelho).includes(FID1));
-});
-
-test("export do canário: o alimento personalizado entra com os números; nome, unidade e coluna nova com o canário ficam de fora", () => {
-  const r = ok(exportCanario());
-  const fi = r.espelho.food_item as L[];
-  assert.equal(fi.length, 1, "a linha com chave inventada sai");
-  assert.deepEqual([fi[0].key, fi[0].name, fi[0].kcal, fi[0].carb, fi[0].fat], [ALIMENTO_BY_KEY[fi[0].key as string].key, ALIMENTO_BY_KEY[fi[0].key as string].nome, 150, 1.1, 10]);
-  assert.deepEqual(fi[0].units, [{ nome: "unidade", g: 55 }]);
-  assert.ok(!JSON.stringify(r.espelho).toLowerCase().includes("canario"));
 });

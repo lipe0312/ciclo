@@ -10,7 +10,7 @@ conta (resumos, tendências, metas). Fatiar em 64 KB daria dezenas de requisiç�
 limite por conta, sem ganho de segurança (o corpo é só dado já sanitizado).
 
 ## Decisão
-- **Teto de 2 MB por corpo** (`ESPELHO_MAX_BYTES` em `packages/core/src/espelho.ts`), lido com `readJson` (recusa antes de parsear).
+- **Teto de 2 MB por corpo** (`ESPELHO_MAX_BYTES` em `packages/core/src/espelho.ts`), lido com `readJson`. A medida é o `Content-Length` quando vem (bytes, recusa antes de ler o corpo) e, depois da leitura, `text.length` do corpo (unidades UTF-16, não bytes: com acentos o corpo pode ter mais bytes que o número medido, no pior caso cerca de 3 vezes). O teto real em bytes é, portanto, o do `Content-Length`; o que passa dele é limitado também pelo `bind` de 512 KB por INSERT e por 20 000 linhas por tabela.
   Espelho maior vai em **lotes** de até 2 MB menos 64 KB (`ESPELHO_MAX_BYTES_LOTE`), um POST por lote (até 99 no envio manual; `ESPELHO_MAX_LOTES` = 50 na cópia semanal).
   O teto **não muda** por esta ADR; mudar exige outra.
 - **Por que é tolerável:** a rota só existe com `ENVIRONMENT=staging` (404 nos demais), exige conta de treino com
@@ -23,6 +23,6 @@ limite por conta, sem ganho de segurança (o corpo é só dado já sanitizado).
   `cesp_` da conta autorizada.
 
 ## Consequências
-- Esta é a **única** rota de escrita com teto acima de 64 KB além de mídia; qualquer outra nova segue o item 5 do cartão.
-- O revisor de segurança não deve marcar o teto de 2 MB do espelho como bloqueante, desde que o diff não o aumente nem tire as
-  condições acima (staging, autorização, Face ID, allowlist refeita no servidor).
+- O espelho é a **única** rota de escrita com teto acima de 64 KB além de mídia (20 MB) e de `POST /api/exames` (256 KiB, o texto do exame antes da análise, também fora dos 16–64 KB do item 5). Qualquer outra rota nova segue o item 5 do cartão.
+- Mudar o teto, ou tirar uma das condições acima (staging, autorização, Face ID, allowlist refeita no servidor), exige nova ADR.
+- Limite conhecido do espelho (#270): o item de refeição guarda só kcal e proteína (não há coluna de carbo e gordura em `food_log`), então o carbo e a gordura que o app mostra vêm do alimento personalizado (`food_item`) em vigor; o espelho leva esse `food_item`, e o staging mostra o mesmo que a produção.
