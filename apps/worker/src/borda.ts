@@ -5,7 +5,7 @@
 // - /api/*: RL_IP (origem) + RL_CONTA (só com cookie de sessão de formato válido).
 // - /mcp*: só RL_CONTA, pelo Bearer de formato válido (conectores como claude.ai e ChatGPT chamam de poucos IPs: um limite por origem
 //   derrubaria todo mundo junto). Sem Bearer válido: RL_IP.
-// - /auth/*, /oauth/authorize|decidir|pedido (navegador): RL_IP + RL_AUTH.
+// - /auth/*, /oauth/authorize|decidir|pedido (navegador): RL_IP + RL_AUTH. Exceção: /auth/logout só RL_IP (#228: sair sempre funciona).
 // - /oauth/token|register|revoke e /.well-known/* (servidor a servidor, poucos IPs): só RL_SRV, teto maior.
 // - resto: RL_IP.
 // A conta só sai do D1, então a chave é o HMAC (AUTH_PEPPER; sem ele, SHA-256) da credencial de formato válido: conta por credencial, não por pessoa.
@@ -74,7 +74,7 @@ export async function limiteBorda(req: Request, env: Env): Promise<Response | nu
     return (await passa(env.RL_IP, porIp)) ? null : negar("ip");
   }
   if (!(await passa(env.RL_IP, porIp))) return negar("ip");
-  if (modo === "navegador" && !(await passa(env.RL_AUTH, porIp))) return negar("auth");
+  if (modo === "navegador" && path !== "/auth/logout" && !(await passa(env.RL_AUTH, porIp))) return negar("auth");
   if (modo === "api") {
     const c = cookie(req, SESSION_COOKIE);
     if (c && SESSAO_RE.test(c) && !(await passa(env.RL_CONTA, () => chave(env, "conta", c)))) return negar("conta");

@@ -297,3 +297,35 @@ test("brute force em /auth/*: limite por IP → 429; outro IP segue", async () =
   assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM auth_rate_limit").all()).includes("203.0.113"), "IP nunca puro");
   assert.equal((await call(env, "POST", "/auth/login/options", { body: {}, headers: { Origin: "https://outro.exemplo" } })).status, 403, "origem");
 });
+
+test("logout (#228, ASVS V7.4.1): com config inválida (503) ou IP no limite (429) ainda limpa o cookie e apaga a sessão; sem cookie válido também limpa", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const sessoes = () => env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n;
+  assert.equal(sessoes(), 1);
+  // config inválida em produção: o login responde 503, o logout não
+  const prod = { host: "ciclo.exemplo.workers.dev" };
+  env.AUTH_PEPPER = "dev-nao-usar-pepper-ficticio";
+  assert.equal((await call(env, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, ...prod })).status, 503);
+  const r1 = await call(env, "POST", "/auth/logout", { user: d.cookie, body: {}, ...prod });
+  assert.equal(r1.status, 200); assert.match(r1.headers.get("set-cookie")!, /Max-Age=0/);
+  assert.equal(sessoes(), 0, "sessão apagada no banco");
+  assert.equal((await as(env, d.cookie, "GET", "/api/account")).status, 401);
+  // IP no limite: /auth/* dá 429, o logout não
+  const env2 = envConta();
+  const d2 = await dono(env2);
+  const h = { "CF-Connecting-IP": "203.0.113.9" };
+  let last = 0;
+  for (let i = 0; i <= AUTH_LIMIT.max; i++) last = (await call(env2, "POST", "/auth/recover", { body: { codigo: codigoErrado() }, headers: h })).status;
+  assert.equal(last, 429);
+  const r2 = await call(env2, "POST", "/auth/logout", { user: d2.cookie, body: {}, headers: h });
+  assert.equal(r2.status, 200); assert.match(r2.headers.get("set-cookie")!, /Max-Age=0/);
+  assert.equal(env2.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n, 0);
+  // sem cookie (ou cookie de formato inválido) mesmo assim limpa
+  for (const o of [{}, { headers: { Cookie: "__Host-ciclo=zzz" } }]) {
+    const r = await call(env2, "POST", "/auth/logout", { body: {}, headers: h, ...o });
+    assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie")!, /Max-Age=0/);
+  }
+  // a checagem de Origin continua antes
+  assert.equal((await call(env2, "POST", "/auth/logout", { body: {}, headers: { Origin: "https://outro.exemplo" } })).status, 403);
+});

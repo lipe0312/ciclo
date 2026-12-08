@@ -326,6 +326,8 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
       if (req.method === "GET") { exigirConfigSegura(env, req); return await googleGet(req, env, path, url, now); }
     }
     if (req.method !== "POST") return json({ error: "rota não encontrada" }, 404);
+    // #228 (ASVS V7.4.1): sair sempre funciona, mesmo com config inválida (503) ou IP no limite (429). Só apaga a sessão do próprio cookie.
+    if (path === "/auth/logout") return await logout(req, env);
     exigirConfigSegura(env, req);
     const falta = segredosFaltando(env); // o limite depende do AUTH_PEPPER
     if (falta.length) return json({ error: msgSegredosFaltando(falta) }, 503);
@@ -336,7 +338,6 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
       return json({ error: msgSegredosFaltando(faltaPrimeiroAcesso) }, 503);
     }
     const b = await readJson<Record<string, unknown>>(req, 70 * 1024);
-    if (path === "/auth/logout") return await logout(req, env);
     return await tentativa(req, env, path, b, now, (ts) => rotaAuth(req, env, quem, url, path, b, now, ts));
   } catch (e) {
     if (e instanceof EsperaAlvo) return json({ error: e.message, code: e.code }, 429, { "Retry-After": String(e.espera) });

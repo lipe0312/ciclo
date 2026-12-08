@@ -36,7 +36,7 @@ test("api: erro inesperado em rota não loga a mensagem, responde 500 igual", as
 
 test("auth: erro inesperado não loga a mensagem, responde 500 igual", async () => {
   const env = makeEnv(); quebrar(env, /./);
-  let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/auth/logout", { body: {} }); });
+  let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/auth/logout", { user: `__Host-ciclo=${"a".repeat(64)}`, body: {} }); }); // #228: logout só toca o banco com cookie de formato válido
   assert.equal(r.status, 500); assert.equal(r.data.error, "erro interno");
   assert.match(log, /auth .*Error/); assert.ok(!log.includes(MARCADOR), log);
 });
