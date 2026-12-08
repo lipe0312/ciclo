@@ -517,6 +517,8 @@ a.sec{color:inherit;text-decoration:none}
 .conta-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--borda)}
 .conta-list li>div{min-width:0}
 .conta-list li .btn{flex:none}
+/* #287 Pessoas a 390 px: o texto da pessoa ocupa a linha toda e os botões (espelho, reset) descem para uma linha própria */
+@media (max-width:480px){.conta-list li.pp-pessoa{flex-wrap:wrap}.conta-list li.pp-pessoa>div{flex:1 1 100%}.conta-list li.pp-pessoa .btn{flex:1 1 auto}}
 .conta-form{display:flex;flex-direction:column;gap:8px;margin-top:4px}
 .conta-convite{align-items:flex-start}
 .conta-convite .mono{word-break:break-all}
