@@ -1,6 +1,9 @@
 // D1 e R2 falsos para testar o Worker real no Node (node:sqlite, sem dependência). Aplica as migrations de verdade.
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
+import { createHmac, generateKeyPairSync, sign as assinarNode } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { zerarChavesGoogle } from "../src/google-chaves.ts";
 
 const MIG = new URL("../migrations/", import.meta.url);
 type V = string | number | null;
@@ -84,19 +87,72 @@ export async function call(env: unknown, method: string, path: string, o: { user
 export const mcp = (env: unknown, token: string, name: string, args: Record<string, unknown> = {}) =>
   call(env, "POST", "/mcp", { bearer: token, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } });
 
-// #170 Google falso no fetch: só oauth2.googleapis.com/token é interceptado (o resto vai para o fetch de verdade).
-// Cada código vale uma vez e devolve um id_token (sem assinatura: o Worker confere as claims) com as claims dadas.
+// #170 Google falso no fetch: só oauth2.googleapis.com/token e www.googleapis.com/oauth2/v3/certs são interceptados (o resto vai
+// para o fetch de verdade). Cada código vale uma vez e devolve um id_token com as claims dadas.
+// #232 o id_token é assinado em RS256 com um par RSA fictício gerado aqui (nada de chave real); o JWKS publica `st.publicadas`.
+// `st` deixa o teste trocar alg/kid, assinar com outra chave, mexer no token, derrubar o JWKS e mudar o Cache-Control.
 // O PKCE é conferido como o Google faria: SHA-256(code_verifier) tem de bater com o code_challenge do pedido.
 export const GOOGLE_CLIENT_FICTICIO = "123-ficticio.apps.googleusercontent.com";
+const paresGoogle = new Map<string, { priv: KeyObject; jwk: Record<string, unknown> }>();
+function parGoogle(nome: string) {
+  let p = paresGoogle.get(nome);
+  if (!p) {
+    const k = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    p = { priv: k.privateKey, jwk: { ...(k.publicKey.export({ format: "jwk" }) as Record<string, unknown>), kid: nome, alg: "RS256", use: "sig" } };
+    paresGoogle.set(nome, p);
+  }
+  return p;
+}
+/** caches.default falso (Map, respeita o max-age gravado). */
+function cacheFalso() {
+  const m = new Map<string, { corpo: string; headers: [string, string][]; ate: number }>();
+  const cache = {
+    async match(req: Request | string) {
+      const e = m.get(typeof req === "string" ? req : req.url);
+      if (!e || e.ate <= Date.now()) return undefined;
+      return new Response(e.corpo, { headers: e.headers });
+    },
+    async put(req: Request | string, res: Response) {
+      const age = Number(/max-age=(\d+)/.exec(res.headers.get("Cache-Control") ?? "")?.[1] ?? 0);
+      if (age > 0) m.set(typeof req === "string" ? req : req.url, { corpo: await res.text(), headers: [...res.headers], ate: Date.now() + age * 1000 });
+    },
+  };
+  return { m, cache };
+}
 export function googleFalso() {
   const real = globalThis.fetch;
+  const g0 = globalThis as { caches?: unknown };
+  const cachesReal = g0.caches;
+  const cf = cacheFalso();
+  g0.caches = { default: cf.cache };
+  zerarChavesGoogle();
   const codigos = new Map<string, { claims: Record<string, unknown>; challenge: string }>();
   const chamadas: { url: string; body: string; redirect?: RequestRedirect }[] = [];
-  const st = { fora: false, status: 0 };
+  const certs: { url: string; redirect?: RequestRedirect }[] = [];
+  const st = {
+    fora: false, status: 0,
+    alg: "RS256", kid: "kid-ficticio-1", assinaCom: "", publicadas: ["kid-ficticio-1"], mexer: null as ((jwt: string) => string) | null,
+    certsFora: false, certsStatus: 0, certsCorpo: null as string | null, cacheControl: "public, max-age=19800, must-revalidate, no-transform",
+  };
   let n = 0;
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const idToken = (claims: Record<string, unknown>) => {
+    const corpo = `${b64({ alg: st.alg, kid: st.kid, typ: "JWT" })}.${b64(claims)}`;
+    const sig = st.alg === "none" ? ""
+      : st.alg === "HS256" ? createHmac("sha256", JSON.stringify(parGoogle(st.kid).jwk)).update(corpo).digest("base64url")
+      : assinarNode("sha256", Buffer.from(corpo), parGoogle(st.assinaCom || st.kid).priv).toString("base64url");
+    const jwt = `${corpo}.${sig}`;
+    return st.mexer ? st.mexer(jwt) : jwt;
+  };
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = url instanceof Request ? url.url : String(url);
+    if (u === "https://www.googleapis.com/oauth2/v3/certs") {
+      certs.push({ url: u, redirect: init?.redirect });
+      if (st.certsFora) throw new TypeError("fetch failed");
+      if (st.certsStatus) return new Response("<html>erro</html>", { status: st.certsStatus, headers: { Location: "https://exemplo.com/" } });
+      const corpo = st.certsCorpo ?? JSON.stringify({ keys: st.publicadas.map((k) => parGoogle(k).jwk) });
+      return new Response(corpo, { headers: { "Content-Type": "application/json", "Cache-Control": st.cacheControl } });
+    }
     if (!u.startsWith("https://oauth2.googleapis.com/")) return real(url as RequestInfo, init);
     chamadas.push({ url: u, body: String(init?.body ?? ""), redirect: init?.redirect });
     if (st.fora) throw new TypeError("fetch failed");
@@ -106,12 +162,12 @@ export function googleFalso() {
     codigos.delete(p.get("code") ?? "");
     const pkce = c && Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(p.get("code_verifier") ?? ""))).toString("base64url") === c.challenge;
     if (!c || !pkce || p.get("grant_type") !== "authorization_code" || p.get("client_secret") !== "segredo-ficticio") return Response.json({ error: "invalid_grant" }, { status: 400 });
-    return Response.json({ access_token: "acesso-ficticio-nao-usado", token_type: "Bearer", expires_in: 3599, id_token: `${b64({ alg: "RS256" })}.${b64(c.claims)}.assinatura-ficticia` });
+    return Response.json({ access_token: "acesso-ficticio-nao-usado", token_type: "Bearer", expires_in: 3599, id_token: idToken(c.claims) });
   }) as typeof fetch;
   return {
-    chamadas, st,
+    chamadas, certs, st, cache: cf.m,
     /** Registra um código de uso único que devolve estas claims (o challenge vem da URL de autorização). */
     codigo(claims: Record<string, unknown>, challenge: string) { const k = `4/codigo-ficticio-${++n}`; codigos.set(k, { claims, challenge }); return k; },
-    restaurar() { globalThis.fetch = real; },
+    restaurar() { globalThis.fetch = real; g0.caches = cachesReal; zerarChavesGoogle(); },
   };
 }
