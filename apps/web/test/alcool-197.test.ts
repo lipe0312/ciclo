@@ -36,8 +36,8 @@ async function carregarWeb() {
           export { Registro } from "./src/screens/comida/registro.tsx";
           export { Recap } from "./src/screens/diario/recap.tsx";
           export { Saude } from "./src/screens/diario/saude.tsx";
-          export { D, loadDiario } from "./src/lib/diario/estado.ts";
-          export { adicionarBebida, editarBebida, foodRows } from "./src/lib/store/regras.ts";
+          export { D, loadDiario, bootDiario, saveRecap } from "./src/lib/diario/estado.ts";
+          export { adicionarBebida, editarBebida, foodRows, alcoolNoDia } from "./src/lib/store/regras.ts";
           export { carregarEvolucao } from "./src/screens/evolucao/estado.ts";
           export { S, today } from "./src/lib/store/index.ts";
           export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
@@ -173,4 +173,25 @@ test("Evolução da demo lê o mesmo dia de álcool e reflete edição mesmo com
   const editado = await demo.carregarEvolucao("semana");
   assert.equal(editado.view.saude.alcoolMl.valor, mlBase + 50);
   assert.equal(editado.view.saude.alcoolDias.valor, diasBase + 1);
+});
+
+test("#223 demo: dose legada do checkout vira bebida do diário uma vez e a regravação do recap não conta de novo", async () => {
+  const busca = location.search;
+  const dia = "2026-11-09"; // fora da janela do seed: só a dose legada existe
+  localStorage.setItem("ciclo:v2:demo:diario", JSON.stringify({ checkins: {}, exams: [], reminder: {},
+    checkouts: { [dia]: { date: dia, trained: false, cardio: null, waterMl: null, alcohol: 2, smoke: null, smokeQty: null, caffeineLate: null, mood: null, sleptWell: null, note: null } } }));
+  let demo: any;
+  try { location.search = "?demo"; demo = await carregarWeb(); } finally { location.search = busca; }
+  await demo.bootDiario();
+  const legadas = demo.foodRows().filter((f: any) => f.date === dia && f.bebida);
+  assert.equal(legadas.length, 1);
+  assert.deepEqual([legadas[0].bebidaDiario, legadas[0].estimado, legadas[0].ml, legadas[0].teor], [true, true, 100, 40]);
+  assert.equal(demo.alcoolNoDia(dia).ml, 100);
+  const id = "11111111-1111-4111-8111-111111111111";
+  const recap = { from: dia, to: dia, dias: [{ date: dia, alcohol: true, bebidasAdicionar: [{ id, ml: 50, teor: null }] }] };
+  await demo.saveRecap(recap);
+  await demo.saveRecap(recap); // reenvio do mesmo recap
+  await demo.bootDiario();
+  assert.equal(demo.foodRows().filter((f: any) => f.date === dia && f.bebida).length, 2);
+  assert.equal(demo.alcoolNoDia(dia).ml, 150, "a dose legada (100) e o recap (50) contam uma vez cada");
 });

@@ -314,10 +314,8 @@ function seedDemoComida() {
   }
   if (S.food.length) {
     // Demonstrações abertas antes da migração ainda têm os registros históricos no navegador.
-    for (const f of foodRows()) {
-      if (!f.bebida && f.id.startsWith("bebida-")) {
-        Object.assign(f, { bebida: true, ml: null, teor: null, estimado: true });
-      }
+    for (const d of new Set(foodRows().filter(f => f.id.startsWith("bebida-")).map(f => f.date))) {
+      S.food = C.migrarBebidaLegada(foodRows(), d, 0, base => ({ ...base, meal: null, source: "local" as const, confidence: null }));
     }
     for (const d of new Set(foodRows().filter(f => f.bebida).map(f => f.date))) recalcularAlcool(d);
     return;
@@ -334,7 +332,7 @@ function seedDemoComida() {
   // Uma quantidade medida e um registro histórico estimado (ambos fictícios).
   for (const [i, text, ml, teor, estimado] of [[15, "Cerveja", 700, 5, false], [19, "Vinho", 150, 12, true]] as const) {
     rows.push({ id: `bebida-demo-${i}`, date: addDays(today, -20 + i), text, kcal: C.kcalBebida(ml, teor), prot: 0,
-      meal: null, source: "local", confidence: null, bebida: true, ml, teor, estimado });
+      meal: null, source: "local", confidence: null, bebida: true, ml, teor, estimado, bebidaDiario: estimado });
   }
   S.food = rows;
   for (const row of rows) if (row.bebida) recalcularAlcool(row.date);
