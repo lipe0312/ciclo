@@ -1,12 +1,14 @@
 // #170 Entrar com Google (ADR-0017): OIDC authorization code no servidor, com PKCE S256 e sem script do Google na página.
-// Regras puras: o PKCE, a URL de autorização, o corpo do token e a conferência das claims do id_token. A conta é presa ao `sub`,
-// nunca ao e-mail. O id_token chega direto do endpoint de token do Google por TLS (host fixo), então a assinatura é dispensada
-// (OIDC Core 3.1.3.7, item 6), mas TODAS as claims são conferidas aqui. Nada de foto nem de perfil: só sub, e-mail e nome.
+// Regras puras: o PKCE, a URL de autorização, o corpo do token, a assinatura RS256 do id_token (#232, ASVS V9.1) e a conferência
+// das claims. A conta é presa ao `sub`, nunca ao e-mail. A assinatura é conferida ANTES das claims, com as chaves públicas do
+// Google (JWKS); o Worker só busca e guarda o JWKS. Nada de foto nem de perfil: só sub, e-mail e nome.
 import { b64urlDecode, b64urlEncode, nomeValido as nomeCad } from "./conta.ts";
 import { emailValido, sobrenomeValido } from "./cadastro.ts";
 
 export const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+/** #232 chaves públicas do Google (JWKS) para conferir a assinatura do id_token. */
+export const GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 export const GOOGLE_ISS: readonly string[] = ["https://accounts.google.com", "accounts.google.com"];
 export const GOOGLE_SCOPE = "openid email profile";
 /** Cookie curto que prende o `state` ao navegador que começou o login. */
@@ -77,7 +79,7 @@ export function corpoTokenGoogle(o: { code: string; clientId: string; clientSecr
 }
 
 // ---- id_token ----
-/** Payload do JWT (sem conferir a assinatura: o token veio do endpoint de token por TLS). null = formato inválido. */
+/** Payload do JWT, sem conferir a assinatura (só teste e diagnóstico). O login usa `verificarIdTokenRs256`. null = formato inválido. */
 export function lerIdToken(jwt: unknown): Record<string, unknown> | null {
   if (typeof jwt !== "string" || jwt.length > 8192) return null;
   const p = jwt.split(".");
@@ -86,6 +88,91 @@ export function lerIdToken(jwt: unknown): Record<string, unknown> | null {
     const o = JSON.parse(new TextDecoder().decode(b64urlDecode(p[1])));
     return o && typeof o === "object" && !Array.isArray(o) ? (o as Record<string, unknown>) : null;
   } catch { return null; }
+}
+
+// ---- #232 assinatura do id_token (RS256 com o JWKS do Google) ----
+const RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
+const B64URL_RE = /^[A-Za-z0-9_-]*$/;
+const KID_RE = /^[\x21-\x7e]{1,128}$/;
+/** No máximo 20 chaves do JWKS (o Google publica 2 ou 3). */
+export const GOOGLE_MAX_CHAVES = 20;
+/** O cache das chaves dura o max-age do Google, no máximo 1 dia. */
+export const GOOGLE_CERTS_TTL_MAX_S = 86_400;
+
+export interface ChaveGoogle { kid: string; n: string; e: string }
+
+function jsonDe(seg: string): unknown {
+  try { return JSON.parse(new TextDecoder().decode(b64urlDecode(seg))); } catch { return undefined; }
+}
+const objeto = (o: unknown): o is Record<string, unknown> => !!o && typeof o === "object" && !Array.isArray(o);
+const bytesB64 = (s: string) => Math.floor((s.length * 3) / 4);
+
+/** Lê o JWKS: só chave RSA de assinatura (use sig ou ausente, alg RS256 ou ausente), com kid, módulo de 2048 a 8192 bits e
+ *  expoente. As inválidas são ignoradas; nenhuma boa → null (o login falha fechado). */
+export function lerJwksGoogle(j: unknown): ChaveGoogle[] | null {
+  if (!objeto(j) || !Array.isArray(j.keys)) return null;
+  const out: ChaveGoogle[] = [];
+  for (const k of j.keys) {
+    if (out.length >= GOOGLE_MAX_CHAVES) break;
+    if (!objeto(k) || k.kty !== "RSA") continue;
+    if (k.use !== undefined && k.use !== "sig") continue;
+    if (k.alg !== undefined && k.alg !== "RS256") continue;
+    if (typeof k.kid !== "string" || !KID_RE.test(k.kid)) continue;
+    if (typeof k.n !== "string" || !k.n || !B64URL_RE.test(k.n) || bytesB64(k.n) < 256 || bytesB64(k.n) > 1024) continue;
+    if (typeof k.e !== "string" || !k.e || !B64URL_RE.test(k.e) || k.e.length > 8) continue;
+    out.push({ kid: k.kid, n: k.n, e: k.e });
+  }
+  return out.length ? out : null;
+}
+
+/** Segundos de cache das chaves pelo Cache-Control do Google: o max-age, até 1 dia. no-store, no-cache, private, sem
+ *  max-age ou inválido → 0 (não guarda: busca de novo no próximo login). */
+export function ttlChavesGoogle(cacheControl: string | null | undefined): number {
+  if (!cacheControl) return 0;
+  const dirs = cacheControl.toLowerCase().split(",").map((d) => d.trim());
+  if (dirs.some((d) => d === "no-store" || d === "no-cache" || d === "private")) return 0;
+  const m = dirs.map((d) => /^max-age\s*=\s*(\d{1,10})$/.exec(d)).find(Boolean);
+  if (!m) return 0;
+  return Math.min(Number(m[1]), GOOGLE_CERTS_TTL_MAX_S);
+}
+
+export type ErroAssinatura = "formato" | "alg" | "kid" | "assinatura";
+
+/** Cabeçalho do id_token: só `alg` RS256 (none, HS*, RS512, PS*, ES* → "alg") e `kid` presente. `crit` → recusa. */
+export function cabecalhoIdToken(jwt: unknown): { ok: true; kid: string } | { ok: false; erro: ErroAssinatura } {
+  if (typeof jwt !== "string" || jwt.length > 8192) return { ok: false, erro: "formato" };
+  const p = jwt.split(".");
+  if (p.length !== 3 || !p[0] || !p[1]) return { ok: false, erro: "formato" };
+  const h = jsonDe(p[0]);
+  if (!objeto(h) || h.crit !== undefined) return { ok: false, erro: "formato" };
+  if (h.alg !== "RS256") return { ok: false, erro: "alg" };
+  if (typeof h.kid !== "string" || !KID_RE.test(h.kid)) return { ok: false, erro: "kid" };
+  return { ok: true, kid: h.kid };
+}
+
+/** Kid fora das chaves guardadas: busca o JWKS de novo UMA vez por requisição (o Google girou a chave). Já buscou → não
+ *  busca mais (um kid inventado não força N buscas). */
+export const precisaBuscarDeNovo = (kid: string, chaves: readonly ChaveGoogle[], jaBuscou: boolean) =>
+  !jaBuscou && !chaves.some((k) => k.kid === kid);
+
+/** Confere a assinatura RS256 (RSASSA-PKCS1-v1_5 SHA-256) com a chave do `kid`. Só depois lê o payload, do MESMO texto
+ *  assinado. Qualquer erro de parse ou de cripto recusa (falha fechada). */
+export async function verificarIdTokenRs256(jwt: unknown, chaves: readonly ChaveGoogle[]):
+  Promise<{ ok: true; claims: Record<string, unknown> } | { ok: false; erro: ErroAssinatura }> {
+  const h = cabecalhoIdToken(jwt);
+  if (!h.ok) return h;
+  const [cab, corpo, sig] = (jwt as string).split(".");
+  if (!B64URL_RE.test(corpo) || !B64URL_RE.test(sig)) return { ok: false, erro: "formato" };
+  const k = chaves.find((c) => c.kid === h.kid);
+  if (!k) return { ok: false, erro: "kid" };
+  let valida = false;
+  try {
+    const chave = await crypto.subtle.importKey("jwk", { kty: "RSA", n: k.n, e: k.e, alg: "RS256", ext: true }, RS256, false, ["verify"]);
+    valida = await crypto.subtle.verify(RS256, chave, b64urlDecode(sig) as Uint8Array<ArrayBuffer>, new TextEncoder().encode(`${cab}.${corpo}`));
+  } catch { valida = false; }
+  if (!valida) return { ok: false, erro: "assinatura" };
+  const claims = jsonDe(corpo);
+  return objeto(claims) ? { ok: true, claims } : { ok: false, erro: "formato" };
 }
 
 export type ErroIdToken = "formato" | "iss" | "aud" | "exp" | "iat" | "nonce" | "email_verificado" | "sub" | "email";

@@ -1,17 +1,19 @@
 // #170 Entrar com Google (ADR-0017): OIDC authorization code no servidor com PKCE S256. Nenhum script do Google na página
 // (a CSP não muda): o app só navega para accounts.google.com e o Google volta para /auth/google/callback.
-// Regras puras no core (google.ts: PKCE, URL, corpo do token e claims). Aqui: SQL (sempre com bind), cookie, limite e a troca do código.
+// Regras puras no core (google.ts: PKCE, URL, corpo do token, assinatura RS256 e claims). Aqui: SQL (sempre com bind), cookie,
+// limite e a troca do código. #232 a assinatura do id_token é conferida (google-chaves.ts) ANTES das claims.
 // A conta é presa ao `sub`, NUNCA ao e-mail: e-mail do Google igual ao de uma conta sem Google é recusado (sem vincular sozinho).
 // Token, código e e-mail nunca vão para o log.
 import { AUTH_TENTATIVAS, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, precisaFaceId, tetoVigente } from "@ciclo/core";
 import type { Cadastro } from "@ciclo/core";
 import {
-  GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, googleReautenticou, intencaoGoogle, lerIdToken, pkceS256, pkceVerifierDe,
+  GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, googleReautenticou, intencaoGoogle, pkceS256, pkceVerifierDe,
   urlAutorizacaoGoogle, validarIdToken,
 } from "@ciclo/core/google";
 import type { CodigoGoogle, IdentidadeGoogle, IntencaoGoogle } from "@ciclo/core/google";
 import type { Env } from "./env.ts";
 import { HttpError, SECURITY_HEADERS, json } from "./http.ts";
+import { verificarIdTokenGoogle } from "./google-chaves.ts";
 import { cookie, timingSafeEqualHex, userRowToAuth } from "./auth.ts";
 import {
   anotarFalha, anotarFalhaAlvo, anotarFalhaGlobal, bloqueioRestante, chaveAlvo, chaveIp, contarJanela, estadoGlobal, exigirCotaGlobal, lerFalhas, turnstileLigado,
@@ -147,7 +149,10 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
 
   const troca = await trocarCodigo(req, env, code, d.verifier);
   if (!troca.ok) return voltar(comCodigo(tela, troca.erro), [LIMPA_COOKIE]);
-  const v = validarIdToken(lerIdToken(troca.idToken), { clientId: env.GOOGLE_CLIENT_ID!.trim(), nonce: row.challenge, now });
+  // #232 assinatura RS256 primeiro (chaves do Google fora do ar → "fora", genérico); as claims só do texto verificado
+  const ass = await verificarIdTokenGoogle(troca.idToken, now);
+  if (!ass.ok) return voltar(comCodigo(tela, ass.erro), [LIMPA_COOKIE]);
+  const v = validarIdToken(ass.claims, { clientId: env.GOOGLE_CLIENT_ID!.trim(), nonce: row.challenge, now });
   if (!v.ok) return voltar(comCodigo(tela, v.erro === "email_verificado" ? "email_nao_verificado" : "token"), [LIMPA_COOKIE]);
   const id = v.valor;
 

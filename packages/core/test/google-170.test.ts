@@ -2,11 +2,13 @@
 // Tudo fictício (client id, sub e e-mails de exemplo).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { webcrypto } from "node:crypto";
 import {
   GOOGLE_AUTH_URL, GOOGLE_ERRO_MSG, GOOGLE_TOKEN_URL, codigoGoogle, corpoTokenGoogle, googleLigado, intencaoGoogle,
   GOOGLE_MAX_AGE_S, googleReautenticou, lerIdToken, pkceS256, pkceVerifierDe, podeDesvincularGoogle, urlAutorizacaoGoogle, validarIdToken,
+  GOOGLE_CERTS_URL, cabecalhoIdToken, lerJwksGoogle, precisaBuscarDeNovo, ttlChavesGoogle, verificarIdTokenRs256,
 } from "../src/google.ts";
-import { b64urlEncode } from "../src/index.ts";
+import { b64urlDecode, b64urlEncode } from "../src/index.ts";
 
 const CLIENT = "123-ficticio.apps.googleusercontent.com";
 const NOW = Date.UTC(2026, 10, 28, 12);
@@ -109,4 +111,102 @@ test("reautenticação pelo Google: só com auth_time dentro do max_age (select_
   assert.equal(googleReautenticou(NOW - 5 * 60_000, NOW), true);
   assert.equal(googleReautenticou(NOW - 7 * 60_000, NOW), false, "login antigo no Google");
   assert.equal(googleReautenticou(NOW + 10 * 60_000, NOW), false, "no futuro");
+});
+
+// ---- #232 assinatura do id_token (ASVS V9.1): RS256 com as chaves públicas do Google. Par de chaves fictício gerado aqui. ----
+const ALG = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
+const txt = (o: unknown) => b64urlEncode(new TextEncoder().encode(JSON.stringify(o)));
+async function par(kid: string) {
+  const k = await crypto.subtle.generateKey({ ...ALG, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ["sign", "verify"]);
+  const j = await crypto.subtle.exportKey("jwk", k.publicKey);
+  return { priv: k.privateKey, jwk: { kid, kty: "RSA", alg: "RS256", use: "sig", n: j.n!, e: j.e! } };
+}
+async function assinado(priv: webcrypto.CryptoKey, header: Record<string, unknown>, payload: unknown) {
+  const corpo = `${txt(header)}.${txt(payload)}`;
+  const sig = new Uint8Array(await crypto.subtle.sign(ALG, priv, new TextEncoder().encode(corpo)));
+  return `${corpo}.${b64urlEncode(sig)}`;
+}
+const A = await par("kid-a"), B = await par("kid-b"), OUTRO = await par("kid-a"); // OUTRO: mesmo kid, chave de outro par
+const JWKS = { keys: [A.jwk, B.jwk] };
+
+test("#232 GOOGLE_CERTS_URL é o JWKS oficial (host fixo)", () => {
+  assert.equal(GOOGLE_CERTS_URL, "https://www.googleapis.com/oauth2/v3/certs");
+});
+
+test("#232 lerJwksGoogle: só RSA de assinatura com kid, n de ≥ 2048 bits e e; nada → null", () => {
+  assert.deepEqual(lerJwksGoogle(JWKS)?.map((k) => k.kid), ["kid-a", "kid-b"]);
+  for (const x of [null, 1, "x", [], {}, { keys: [] }, { keys: "x" }]) assert.equal(lerJwksGoogle(x), null, JSON.stringify(x));
+  const ruins = [
+    { ...A.jwk, kty: "EC" }, { ...A.jwk, use: "enc" }, { ...A.jwk, alg: "RS512" }, { ...A.jwk, kid: "" }, { ...A.jwk, kid: 1 },
+    { ...A.jwk, n: undefined }, { ...A.jwk, e: "" }, { ...A.jwk, n: "@@" }, { ...A.jwk, n: A.jwk.n.slice(0, 100) }, // 600 bits: fraca demais
+  ];
+  for (const k of ruins) assert.equal(lerJwksGoogle({ keys: [k] }), null, JSON.stringify(k).slice(0, 60));
+  assert.deepEqual(lerJwksGoogle({ keys: [{ ...A.jwk, kty: "EC" }, B.jwk] })?.map((k) => k.kid), ["kid-b"], "a inválida é ignorada, a boa fica");
+  assert.equal(lerJwksGoogle({ keys: Array.from({ length: 50 }, () => A.jwk) })?.length, 20, "no máximo 20 chaves");
+});
+
+test("#232 ttlChavesGoogle respeita o Cache-Control (max-age), sem guardar com no-store/no-cache e no máximo 1 dia", () => {
+  assert.equal(ttlChavesGoogle("public, max-age=19800, must-revalidate, no-transform"), 19800);
+  assert.equal(ttlChavesGoogle("max-age=60"), 60);
+  assert.equal(ttlChavesGoogle("public, max-age=9999999"), 86_400);
+  for (const x of [null, "", "public", "no-store, max-age=600", "no-cache, max-age=600", "private, max-age=600", "max-age=-5", "max-age=abc", "max-age=0"]) assert.equal(ttlChavesGoogle(x), 0, String(x));
+});
+
+test("#232 cabecalhoIdToken: só RS256 com kid; none, HS256 e outros recusados", () => {
+  assert.deepEqual(cabecalhoIdToken(`${txt({ alg: "RS256", kid: "kid-a", typ: "JWT" })}.${txt({})}.x`), { ok: true, kid: "kid-a" });
+  const alg = (h: unknown) => cabecalhoIdToken(`${txt(h)}.${txt({})}.x`);
+  for (const a of ["none", "None", "HS256", "HS512", "RS512", "PS256", "ES256", "rs256", "", undefined]) assert.deepEqual(alg({ alg: a, kid: "kid-a" }), { ok: false, erro: "alg" }, String(a));
+  assert.deepEqual(alg({ alg: "RS256" }), { ok: false, erro: "kid" }, "sem kid");
+  assert.deepEqual(alg({ alg: "RS256", kid: "x".repeat(300) }), { ok: false, erro: "kid" });
+  assert.deepEqual(alg({ alg: "RS256", kid: "kid-a", crit: ["exp"] }), { ok: false, erro: "formato" }, "crit desconhecido recusa (RFC 7515)");
+  for (const x of [null, 1, "", "a.b", "a.b.c.d", "@@.b.c", `${b64urlEncode(new TextEncoder().encode("[1]"))}.b.c`, "x".repeat(9000)]) assert.deepEqual(cabecalhoIdToken(x), { ok: false, erro: "formato" }, String(x).slice(0, 20));
+});
+
+test("#232 precisaBuscarDeNovo: só uma vez por requisição e só se o kid não está nas chaves", () => {
+  const ks = lerJwksGoogle(JWKS)!;
+  assert.equal(precisaBuscarDeNovo("kid-a", ks, false), false, "kid conhecido: usa o cache");
+  assert.equal(precisaBuscarDeNovo("kid-novo", ks, false), true, "kid novo e ainda não buscou nesta requisição: busca 1 vez");
+  assert.equal(precisaBuscarDeNovo("kid-novo", ks, true), false, "já buscou nesta requisição: não busca de novo (sem laço)");
+});
+
+test("#232 verificarIdTokenRs256: assinatura válida passa e devolve só as claims verificadas", async () => {
+  const jwt = await assinado(A.priv, { alg: "RS256", kid: "kid-a", typ: "JWT" }, BOM);
+  const r = await verificarIdTokenRs256(jwt, lerJwksGoogle(JWKS)!);
+  assert.deepEqual(r, { ok: true, claims: BOM });
+  // e o resto do fluxo continua conferindo as claims depois
+  assert.equal(r.ok && validarIdToken(r.claims, want).ok, true);
+  const b = await verificarIdTokenRs256(await assinado(B.priv, { alg: "RS256", kid: "kid-b" }, BOM), lerJwksGoogle(JWKS)!);
+  assert.equal(b.ok, true, "a segunda chave do JWKS também vale");
+});
+
+test("#232 verificarIdTokenRs256 recusa: 1 byte alterado, alg trocado, kid desconhecido, chave de outro par e formato", async () => {
+  const ks = lerJwksGoogle(JWKS)!;
+  const bom = await assinado(A.priv, { alg: "RS256", kid: "kid-a" }, BOM);
+  const [h, p, s] = bom.split(".");
+  const erro = async (jwt: unknown) => { const r = await verificarIdTokenRs256(jwt, ks); return r.ok ? "ok" : r.erro; };
+  // 1 byte alterado: no payload (sub de outra pessoa), na assinatura e no cabeçalho
+  assert.equal(await erro(`${h}.${txt({ ...BOM, sub: "109876543211" })}.${s}`), "assinatura");
+  const sig = b64urlDecode(s); sig[10] ^= 1;
+  assert.equal(await erro(`${h}.${p}.${b64urlEncode(sig)}`), "assinatura");
+  assert.equal(await erro(`${txt({ alg: "RS256", kid: "kid-a", x: 1 })}.${p}.${s}`), "assinatura");
+  // alg trocado: none (sem assinatura), HS256 com a chave pública como segredo, RS512
+  assert.equal(await erro(`${txt({ alg: "none", kid: "kid-a" })}.${p}.`), "alg");
+  const hmac = await crypto.subtle.importKey("raw", new TextEncoder().encode(JSON.stringify(A.jwk)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const corpoHs = `${txt({ alg: "HS256", kid: "kid-a" })}.${p}`;
+  const hs = b64urlEncode(new Uint8Array(await crypto.subtle.sign("HMAC", hmac, new TextEncoder().encode(corpoHs))));
+  assert.equal(await erro(`${corpoHs}.${hs}`), "alg");
+  assert.equal(await erro(await assinado(A.priv, { alg: "RS512", kid: "kid-a" }, BOM)), "alg");
+  // kid desconhecido; kid de outra chave do JWKS; chave de outro par com o mesmo kid; chave embutida no cabeçalho é ignorada
+  assert.equal(await erro(await assinado(A.priv, { alg: "RS256", kid: "kid-z" }, BOM)), "kid");
+  assert.equal(await erro(await assinado(A.priv, { alg: "RS256", kid: "kid-b" }, BOM)), "assinatura");
+  assert.equal(await erro(await assinado(OUTRO.priv, { alg: "RS256", kid: "kid-a" }, BOM)), "assinatura");
+  assert.equal(await erro(await assinado(OUTRO.priv, { alg: "RS256", kid: "kid-x", jwk: OUTRO.jwk }, BOM)), "kid");
+  // formato: sem assinatura, assinatura que não é base64url, payload que não é JSON objeto, nada
+  assert.equal(await erro(`${h}.${p}.`), "assinatura");
+  assert.equal(await erro(`${h}.${p}.@@`), "formato");
+  assert.equal(await erro(null), "formato");
+  assert.equal(await erro("a.b"), "formato");
+  assert.equal(await erro(await assinado(A.priv, { alg: "RS256", kid: "kid-a" }, [1, 2])), "formato");
+  // sem chaves: recusa (nunca aceita sem verificar)
+  assert.equal((await verificarIdTokenRs256(bom, [])).ok, false);
 });
