@@ -41,6 +41,8 @@ export async function criarSemi(ctx, opts = {}) {
   const ini = somarDias(ctx.hoje, -14), seg = somarDias(ini, -((["seg", "ter", "qua", "qui", "sex", "sab", "dom"].indexOf(diaSemana(ini)))));
   await ctx.sql(`UPDATE week_plan SET created_at = ${Date.parse(seg + "T12:00:00Z")} WHERE user_id = ${lit(uid)}`);
   for (let n = 2; n >= 0; n--) for (const [meal, text] of COMIDA) await ctx.api("POST", "/api/food", { date: somarDias(ctx.hoje, -n), text, meal }, { status: 201 });
+  // #286 o semeio gasta quase todo o balde `write` (120/min por usuário, janela do relógio): zera os baldes para o roteiro/uso começar com a cota cheia
+  await ctx.sql(`DELETE FROM rate_limit WHERE user_id = ${lit(uid)}`);
   return uid;
 }
 
