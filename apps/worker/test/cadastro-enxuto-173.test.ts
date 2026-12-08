@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AUTH_TENTATIVAS, AUTH_GLOBAL } from "@ciclo/core";
 import { call } from "./fakes.ts";
-import { CAD, DONO_EMAIL, SETUP, cadastro, convite, dono, envConta, ip, registrar } from "./conta-helpers.ts";
+import { CAD, DONO_EMAIL, SETUP, cadastro, convite, dono, envConta, ip, registrar, reserva } from "./conta-helpers.ts";
 
 const CONFERIR = "/auth/setup/conferir";
 const conferir = (env: any, body: Record<string, unknown>, headers: Record<string, string> = ip()) => call(env, "POST", CONFERIR, { body, headers });
@@ -92,6 +92,7 @@ test("cadastro enxuto: conta por convite sem sexo e sem nascimento funciona; sem
   const env = envConta();
   const d = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", sobrenome: "Fictícia", aceite: true, maior18: true });
   assert.equal(d.status, 201, JSON.stringify(d.data));
+  await reserva(env, d.cookie); // #288 a administração convida com duas passkeys
   const semIdade = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona", sobrenome: "Fictícia", aceite: true });
   assert.equal(semIdade.status, 403, "dono já existe: fechado antes de validar");
 

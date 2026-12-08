@@ -9,11 +9,13 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Codigos } from "../entrar/codigos.tsx";
 import { comFaceId, criarPasskey, erroPasskey, temPasskey } from "../entrar/webauthn.ts";
 import { dia, limparNavegador } from "./comum.tsx";
+import { TrocaEmail } from "./troca-email.tsx";
+import type { InfoAdmin } from "./troca-email.tsx";
 
 interface Sessao { id: string; aparelho: string; createdAt: number; lastSeenAt: number | null; via: string; atual: boolean; aviso: boolean }
 interface Passkey { id: string; createdAt: number; lastUsedAt: number | null; sincronizada: boolean }
 interface Google { disponivel: boolean; conectado: boolean; email: string | null; desde: number | null; ultimoUso: number | null }
-interface Devices { sessions: Sessao[]; passkeys: Passkey[]; codigosRestantes: number; google?: Google }
+interface Devices { sessions: Sessao[]; passkeys: Passkey[]; codigosRestantes: number; google?: Google; admin?: InfoAdmin /* #288 só a administração */ }
 const VIA: Record<string, string> = { recuperacao: " (código)", google: " (Google)" };
 
 const paraLogin = () => { limparNavegador(); location.hash = "#entrar"; location.reload(); };
@@ -78,6 +80,7 @@ export function Seguranca() {
       <h2 id="ct-pk">Passkeys</h2>
       <p class="small sub">Com o iCloud Keychain, a passkey do iPhone já vale no Mac e no iPad. Adicione outra se usar um aparelho fora dele.</p>
       {dev?.passkeys.length === 1 && <p class="small sub">Mantenha ao menos uma: para apagar esta, adicione outra antes.</p>}
+      {dev?.admin && dev.passkeys.length < dev.admin.passkeysMin && <div class="note" role="note"><Icon id="info" /><span>A administração convida só com {dev.admin.passkeysMin} passkeys: adicione a do aparelho reserva. Perder um aparelho não tranca a conta.</span></div>}
       <ul class="conta-list">{dev?.passkeys.map((p, i) => <li key={p.id}>
         <div><strong>Passkey {i + 1}</strong>{p.sincronizada && <span class="badge ok" style="margin-left:6px">sincronizada</span>}
           <p class="tiny sub">Criada em {dia(p.createdAt)} · último uso {dia(p.lastUsedAt)}</p></div>
@@ -109,6 +112,8 @@ export function Seguranca() {
         })}>{busy === "g" ? "Abrindo o Google…" : "Conectar Google"}</button>
       </>}
     </section>}
+
+    {dev?.admin && <TrocaEmail info={dev.admin} />}
 
     {Outro && <Outro />}
 

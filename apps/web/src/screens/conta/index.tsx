@@ -9,7 +9,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { PrivacidadeDados } from "./dados.tsx";
 import { Perfil } from "./perfil.tsx";
 import { preloadNoOcio, telaLenta } from "../../lib/tela-lenta/index.tsx";
-import { Avatar, Sub, nomeCompleto, sair } from "./comum.tsx";
+import { Avatar, Sub, dia, nomeCompleto, sair } from "./comum.tsx";
 import type { Account } from "./comum.tsx";
 import "./conta.css";
 
@@ -29,8 +29,12 @@ const ITENS: { id: string; nm: string; desc: string; icon: string; dono?: boolea
 export default function Conta({ route }: { route: Route }) {
   const [acc, setAcc] = useState<Account | null>(null);
   const [setup, setSetup] = useState(false);
+  const [trocadoEm, setTrocadoEm] = useState<number | null>(null); // #288 faixa da troca do e-mail da administração (7 dias)
   const [erro, setErro] = useState("");
-  const load = async () => { const r = await api<{ account: Account; setupPendente?: boolean }>("GET", "/api/account"); setAcc(r.account); setSetup(!!r.setupPendente); };
+  const load = async () => {
+    const r = await api<{ account: Account; setupPendente?: boolean; emailTrocadoEm?: number | null }>("GET", "/api/account");
+    setAcc(r.account); setSetup(!!r.setupPendente); setTrocadoEm(r.emailTrocadoEm ?? null);
+  };
   useEffect(() => { if (SERVER) { load().catch(() => setErro("Não deu para carregar a conta.")); preloadNoOcio([Seguranca, Pessoas]); } }, []);
   const sub = route.parts[0] ?? "";
   // #133 #conta/chat e #conta/chaves são redirecionadas pelo roteador (canonico) antes de chegar aqui
@@ -53,6 +57,7 @@ export default function Conta({ route }: { route: Route }) {
     </div>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {setup && <div class="note warn" role="alert"><Icon id="warn" /><span>O código do primeiro acesso ainda existe no servidor. Apague agora: <code class="mono">npx wrangler secret delete OWNER_SETUP_CODE --cwd apps/worker</code>. Enquanto ele existir, apagar a sua conta reabriria o primeiro acesso.</span></div>}
+    {acc?.role === "owner" && trocadoEm != null && <div class="note" role="status"><Icon id="info" /><span>E-mail da administração trocado em {dia(trocadoEm)}.</span></div>}
     {acc?.role === "owner" && <div class="note" role="note"><Icon id="info" /><span>Esta conta só administra convites e pessoas. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela.</span></div>}
     <nav class="card conta-menu" aria-label="Conta">
       {ITENS.filter((i) => (!i.dono || acc?.role === "owner") && (!i.treino || acc?.role !== "owner")).map((i) => <a key={i.id} class="conta-item" href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`}>

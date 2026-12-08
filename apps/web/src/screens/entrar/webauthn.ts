@@ -48,6 +48,20 @@ export async function faceIdDeNovo(): Promise<void> {
   });
 }
 
+/** #288 Trocar o e-mail da administração: desafio novo só para esta ação, a passkey deste aparelho com Face ID NA HORA e a troca.
+ *  Sem e-mail enviado. Se der certo, todas as sessões da administração caem (inclusive esta). */
+export async function trocarEmailComPasskey(email: string, confirmacao: string): Promise<void> {
+  const o = await api<{ challengeId: string; options: any }>("POST", "/api/account/email/opcoes", {});
+  const op = o.options;
+  const cred = await navigator.credentials.get({ publicKey: { ...op, challenge: buf(op.challenge), allowCredentials: (op.allowCredentials ?? []).map((c: { id: string; type: "public-key" }) => ({ ...c, id: buf(c.id) })) } }) as PublicKeyCredential | null;
+  if (!cred) throw new Error("cancelado");
+  const r = cred.response as AuthenticatorAssertionResponse;
+  await api("POST", "/api/account/email", {
+    challengeId: o.challengeId, email, confirmacao,
+    credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
+  });
+}
+
 /** Ação sensível (chave do Chat, convidar, apagar conta, códigos, sair de todos): se o servidor pedir, faz o Face ID e tenta de novo uma vez. */
 export async function comFaceId<T>(f: () => Promise<T>): Promise<T> {
   try { return await f(); } catch (e) {
