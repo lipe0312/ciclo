@@ -19,6 +19,22 @@ const PLACEHOLDER_RE = /^0{8}-/;
 /** #174 KEK_V1..KEK_V9 são secret: em `vars` (git) nunca contam como cumpridas. */
 const KEKS = Array.from({ length: 9 }, (_, i) => `KEK_V${i + 1}`);
 
+/** #230 (ADR-0018): os 4 bindings de limite na borda, com os valores finais, period 60 e namespace_id próprio; ENVIRONMENT local/dev/test recusado. */
+export const LIMITES_BORDA = { RL_IP: 120, RL_AUTH: 20, RL_CONTA: 300, RL_SRV: 600 };
+export function limitesBordaProblems(c, rotulo) {
+  const p = [];
+  for (const [name, limit] of Object.entries(LIMITES_BORDA)) {
+    const b = (c.ratelimits ?? []).find((r) => r.name === name);
+    if (!b) { p.push(`${rotulo}: binding de limite ${name} ausente (ratelimits não é herdado; ADR-0018)`); continue; }
+    if (b.simple?.limit !== limit || b.simple?.period !== 60) p.push(`${rotulo}: ${name} precisa ser ${limit}/60 s`);
+    if (!/^\d+$/.test(String(b.namespace_id ?? ""))) p.push(`${rotulo}: ${name} sem namespace_id numérico`);
+  }
+  const ids = (c.ratelimits ?? []).map((r) => r.namespace_id);
+  if (new Set(ids).size !== ids.length) p.push(`${rotulo}: namespace_id de limite repetido`);
+  if (["development", "local", "test"].includes(c.vars?.ENVIRONMENT)) p.push(`${rotulo}: vars.ENVIRONMENT "${c.vars.ENVIRONMENT}" desligaria o limite na borda`);
+  return p;
+}
+
 /** Problemas que valem para qualquer checkout (testados no `npm test`). */
 export function staticProblems(cfg, migrations) {
   const p = [];
@@ -29,6 +45,7 @@ export function staticProblems(cfg, migrations) {
   if (cfg.preview_urls !== false) p.push("wrangler.jsonc: preview_urls precisa ser false (URL de preview ficaria fora da origem do passkey)");
   const first = cfg.assets?.run_worker_first ?? [];
   for (const r of ["/api/*", "/auth/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*"]) if (!first.includes(r)) p.push(`wrangler.jsonc: assets.run_worker_first sem "${r}"`);
+  p.push(...limitesBordaProblems(cfg, "wrangler.jsonc"));
   const db = (cfg.d1_databases ?? []).find((d) => d.binding === "DB");
   if (!db || db.database_name !== "ciclo-db" || db.migrations_dir !== "migrations") p.push("wrangler.jsonc: binding DB (ciclo-db, migrations) ausente");
   if (!(cfg.r2_buckets ?? []).some((b) => b.binding === "MEDIA")) p.push("wrangler.jsonc: binding MEDIA (R2) ausente");
@@ -66,6 +83,9 @@ export function stagingProblems(cfg) {
   // #164: staging e produção dividem a cota grátis; no staging, no máximo 1 disparo por hora (minuto fixo, ex.: "0 * * * *")
   for (const c of st.triggers?.crons ?? []) if (!/^\d{1,2}$/.test(String(c).trim().split(/\s+/)[0] ?? "")) p.push(`env.staging: cron "${c}" dispara mais de 1 vez por hora (use "0 * * * *" ou desligue)`);
   if (st.preview_urls !== false) p.push("env.staging: preview_urls precisa ser false");
+  p.push(...limitesBordaProblems(st, "env.staging"));
+  const idsProd = new Set((cfg.ratelimits ?? []).map((r) => r.namespace_id));
+  if ((st.ratelimits ?? []).some((r) => idsProd.has(r.namespace_id))) p.push("env.staging: namespace_id de limite igual ao da produção (os contadores se dividiriam)");
   return p;
 }
 
