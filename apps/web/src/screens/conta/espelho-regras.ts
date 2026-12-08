@@ -1,4 +1,4 @@
-import { ESPELHO_MAX_BYTES, ESPELHO_MAX_BYTES_LOTE, ESPELHO_TABELAS, lotesDoEspelho, sanitizarEspelho } from "@ciclo/core";
+import { ESPELHO_MAX_BYTES, ESPELHO_MAX_BYTES_LOTE, ESPELHO_TABELAS, lotesDoEspelho, sanitizarEspelho } from "@ciclo/core/espelho";
 // #186 Regras puras do botão "Carregar espelho" (Conta → Dados): só no staging e resumo só com contagens.
 /** O botão só aparece com o ambiente que o servidor diz em /api/health. Produção, túnel e local: nunca. */
 export const espelhoVisivel = (ambiente: unknown): boolean => ambiente === "staging";
