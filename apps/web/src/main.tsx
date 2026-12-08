@@ -5,7 +5,7 @@ import "./app.css";
 import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
-import { SERVER, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
+import { SERVER, ehContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
 import { showFaixa } from "./lib/faixa/index.tsx";
 import { toast } from "./lib/ui/index.tsx";
 import { setVozAI } from "./lib/voz/index.tsx";
@@ -26,8 +26,8 @@ async function boot() {
     try { await loadServer(); }
     catch (e: any) {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
-      // #234 a conta de administração não tem treino: abre Pessoas, menos nas telas que abrem sem sessão (convite, entrar, termos)
-      else if (e?.status === 403 && e?.data?.code === "conta_admin" && !/^#(convite|entrar|termos|privacidade|seguranca|conta\/seguranca)\b/.test(location.hash)) location.hash = "#conta/pessoas";
+      // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"
+      else if (ehContaAdmin(e)) { /* nada: não é falta de rede */ }
       else showFaixa({ id: "boot", tone: "warn", text: "Sem conexão: usando o que está no aparelho." });
     }
     if ("serviceWorker" in navigator) {

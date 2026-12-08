@@ -2,7 +2,7 @@
 // roda no navegador sobre 6 semanas de dados fictícios (demo.ts). A última resposta fica no aparelho para abrir sem sinal.
 import * as C from "@ciclo/core";
 import { S, commit, today } from "../../lib/store/index.ts";
-import { SERVER, api } from "../../lib/api/index.ts";
+import { SERVER, api, ehContaAdmin } from "../../lib/api/index.ts";
 import { lsGet, lsSet } from "../../lib/util.ts";
 
 const CACHE = `ciclo:v1:${SERVER ? "srv" : "demo"}:home:${today}`;
@@ -35,7 +35,8 @@ export function carregarHome(force = false): Promise<void> {
       reaplicarCache(H.view);
       lsSet(CACHE, H.view);
     } catch (e) {
-      if (!H.view) H.erro = true;
+      // #287 403 conta_admin não é falta de rede: o api() já levou a conta de administração para Pessoas
+      if (!H.view && !ehContaAdmin(e)) H.erro = true;
       if (!SERVER) console.error("home (demo)", e instanceof Error ? e.message : e);
     } finally { H.carregando = false; commit(); }
   })();

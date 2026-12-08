@@ -2,7 +2,7 @@
 // com dados fictícios e as versões ficam no localStorage. Hoje lê daqui o treino do dia e os dias que restam.
 import * as C from "@ciclo/core";
 import { S, adotarTreinoDeHoje, commit, monday, today } from "../../lib/store/index.ts";
-import { SERVER, api } from "../../lib/api/index.ts";
+import { SERVER, api, ehContaAdmin } from "../../lib/api/index.ts";
 import { toast } from "../../lib/ui/index.tsx";
 import { lsGet, lsSet } from "../../lib/util.ts";
 // #82 a demonstração (planWeek, weekView… no navegador) só baixa no ?demo: fora do JS inicial do servidor
@@ -44,7 +44,7 @@ export function garantirSemana(force = false): Promise<void> {
       set(r.week);
     } catch (e) {
       if (!SERVER) { console.error("semana (demo)", e instanceof Error ? e.message : e); return; }
-      if (!semana) toast("Sem conexão: a semana aparece quando voltar o sinal");
+      if (!semana && !ehContaAdmin(e)) toast("Sem conexão: a semana aparece quando voltar o sinal"); // #287 conta_admin não é rede: vai para Pessoas
     }
   })();
   return carregando;

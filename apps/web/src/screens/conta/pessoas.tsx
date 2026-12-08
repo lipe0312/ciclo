@@ -70,6 +70,14 @@ async function compartilhar(c: Gerado) {
   try { await navigator.clipboard.writeText(c.link); toast("Link copiado"); } catch { toast("Copie o link acima"); }
 }
 
+/** #287 Aviso fixo do topo: esta conta só administra. null = ainda sem a lista (antes do Face ID); a frase final depende da separação. */
+function AvisoAdmin({ separada }: { separada: boolean | null }) {
+  const fim = separada === null ? "Treino, Chat e IA ficam na conta de treino."
+    : separada ? "Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela."
+    : "Para treinar com os seus dados, separe a conta de administração: esta conta vira a sua conta de treino.";
+  return <div class="note" role="note" style="margin-bottom:var(--sp-3)"><Icon id="info" /><span>Esta conta só administra convites e pessoas. {fim}</span></div>;
+}
+
 export function Pessoas() {
   const [ppl, setPpl] = useState<People | null>(null);
   const [gerado, setGerado] = useState<Gerado | null>(null);
@@ -87,6 +95,7 @@ export function Pessoas() {
   const valido = !!C.emailValido(email) && !!C.nomeValido(nome);
 
   if (!ppl) return <>
+    <AvisoAdmin separada={null} />
     <p class="small sub" aria-busy={!erro}>{erro || "Confirme com o Face ID para ver as pessoas…"}</p>
     {erro && <button type="button" class="btn full" onClick={() => { setErro(""); load().catch((e) => setErro(erroPasskey(e))); }}><Icon id="key" />Tentar com Face ID</button>}
   </>;
@@ -95,7 +104,22 @@ export function Pessoas() {
   const alertaCota = textoAlertaCota(ppl.alertaEscritasPct);
   const motivo = ppl.motivo; // do servidor: sem fase, fase fechada ou sem vaga
   return <>
+    <AvisoAdmin separada={separada} />
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
+    {/* #287 sem a separação, esta conta não treina: a separação vem primeiro, em destaque */}
+    {!separada && <section class="card conta-sec hl" aria-labelledby="pp-adm">
+      <h2 id="pp-adm">Separar a conta de administração</h2>
+      <p class="small sub">Gere um convite de uso único para criar a passkey da conta de administração (use outro e-mail). Quando ele for usado, esta conta vira a sua conta de treino, com todos os dados, e só a nova administra convites e pessoas.</p>
+      <form class="conta-form" onSubmit={(e) => { e.preventDefault(); if (!C.emailValido(emailAdm)) { setErro("Informe um e-mail válido para a conta de administração."); return; } act("adm", async () => {
+        const r = await comFaceId(() => api<Gerado>("POST", "/api/account/invites/admin", { email: emailAdm, nome: "Administração" }));
+        setGerado({ ...r, para: undefined }); setEmailAdm(""); await load();
+      }); }} noValidate>
+        <label class="f" for="pp-adm-email">E-mail da conta de administração</label>
+        <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required aria-describedby={!C.emailValido(emailAdm) ? "pp-adm-falta" : undefined} />
+        <button type="submit" class="btn pri full" disabled={!!busy || !C.emailValido(emailAdm)}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Separar a conta de administração"}</button>
+        {!C.emailValido(emailAdm) && busy !== "adm" && <p id="pp-adm-falta" class="tiny sub" role="note">Informe o e-mail da conta de administração para separar.</p>}
+      </form>
+    </section>}
     {alertaCota && <div class="note" role="status" style="margin-bottom:var(--sp-3)"><Icon id="warn" />{alertaCota}</div>}
     {ppl.fase && <CartaoFase fase={ppl.fase} vagas={ppl.vagas} onSalvo={load} />}
     <section class="card conta-sec" aria-labelledby="pp-conv">
@@ -147,19 +171,6 @@ export function Pessoas() {
         }}>Resetar acesso</button>}
       </li>)}</ul>
     </section>
-
-    {!separada && <section class="card conta-sec" aria-labelledby="pp-adm">
-      <h2 id="pp-adm">Separar a conta de administração</h2>
-      <p class="small sub">Gere um convite de uso único para criar a passkey da conta de administração (use outro e-mail). Quando ele for usado, esta conta vira a sua conta de treino, com todos os dados, e só a nova administra convites e pessoas.</p>
-      <form class="conta-form" onSubmit={(e) => { e.preventDefault(); if (!C.emailValido(emailAdm)) { setErro("Informe um e-mail válido para a conta de administração."); return; } act("adm", async () => {
-        const r = await comFaceId(() => api<Gerado>("POST", "/api/account/invites/admin", { email: emailAdm, nome: "Administração" }));
-        setGerado({ ...r, para: undefined }); setEmailAdm(""); await load();
-      }); }} noValidate>
-        <label class="f" for="pp-adm-email">E-mail da conta de administração</label>
-        <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required />
-        <button type="submit" class="btn full" disabled={!!busy || !C.emailValido(emailAdm)}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Gerar convite da administração"}</button>
-      </form>
-    </section>}
 
     <section class="card conta-sec" aria-labelledby="pp-log">
       <h2 id="pp-log">Registro de administração</h2>
