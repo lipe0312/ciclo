@@ -1,5 +1,11 @@
+/** #230 binding de Rate Limiting do Workers (wrangler.jsonc `ratelimits`). */
+export interface LimiteBinding { limit(o: { key: string }): Promise<{ success: boolean }> }
+
 export interface Env {
   DB: D1Database;
+  RL_IP?: LimiteBinding;       // #230: por origem, todas as rotas (120/min)
+  RL_AUTH?: LimiteBinding;     // #230: por origem em /auth/* e /oauth/* (20/min)
+  RL_CONTA?: LimiteBinding;    // #230: por conta (hash do cookie/Bearer) em /api/* e /mcp (300/min)
   MEDIA?: R2Bucket;
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   ASSETS: Fetcher;

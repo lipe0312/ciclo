@@ -11,6 +11,7 @@ import { sendDueRests } from "./push.ts";
 import { ambiente } from "./ambiente.ts";
 import { purgeExpiredExams } from "./diario.ts";
 import { purgeLimites, somarEscritaAceita } from "./limites.ts";
+import { limiteBorda } from "./borda.ts";
 import { handleOauth, purgeOauth } from "./oauth.ts";
 import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, motivoRotaRecusada, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
 import { handleDevCenario } from "./dev-cenario.ts";
@@ -26,6 +27,9 @@ const unauthorized = (req: Request) => json({ error: "não autorizado" }, 401, {
 
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    // #230 limite na borda, antes de qualquer leitura no D1 (ADR-0018)
+    const limitado = await limiteBorda(req, env);
+    if (limitado) return limitado;
     const url = new URL(req.url);
 
     // #216 token "espelho:ler": escopo único (GET do export do espelho). Em qualquer outra rota ou método, 403 antes de tudo.
