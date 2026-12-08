@@ -63,6 +63,40 @@ test("item 2: nome com hífen (Maria-Silva Souza) é cortado", () => {
   idem("Maria-Silva Souza");
 });
 
+// ---- revisão do guarda: rótulo e "Dr." também atravessam tabulação e espaço duplo (o sobrenome não pode sobrar) ----
+const VAZAVAM: [string, string][] = [
+  ["Paciente: Maria  Silva", "Paciente: [dado pessoal removido]"],
+  ["\tPaciente:\tMaria\tSilva", "\tPaciente:\t[dado pessoal removido]"],
+  ["Dra. Odete  Pereira", "Dra. [dado pessoal removido]"],
+  ["Dr.Odete\tPereira", "Dr.[dado pessoal removido]"],
+  ["paciente: joao  silva", "paciente: [dado pessoal removido]"],
+];
+for (const [s, esperado] of VAZAVAM) {
+  test(`revisão: "${s.replace(/\t/g, "\\t")}" sai inteiro em texto livre e na linha de resultado`, () => {
+    assert.equal(f(s), esperado);
+    idem(s);
+    const linha = `Glicose 92 mg/dL 70 a 99  ${s.trim()}`;
+    const r = reduzirLaudo(linha);
+    for (const w of ["Silva", "silva", "Pereira"]) assert.ok(!r.texto.includes(w), `${linha} → ${r.texto}`);
+    assert.ok(r.texto.startsWith("Glicose 92 mg/dL 70 a 99"), r.texto);
+    assert.equal(r.suspeito, false, r.texto);
+    assert.equal(reduzirLaudo(r.texto).pii.total, 0, "idempotente");
+  });
+}
+test("revisão: o campo do rótulo para no próximo termo depois da tabulação (Sexo, Laboratório, analito, letra solta)", () => {
+  assert.equal(f("Nome\tLuciana Ribeiro\tSexo\tF"), "Nome\t[dado pessoal removido]\tSexo\tF");
+  assert.equal(f("Paciente: Maria Silva\tF\t45 anos"), "Paciente: [dado pessoal removido]\tF\t45 anos");
+  assert.equal(f("Paciente: Maria Silva  Glicose 92 mg/dL"), "Paciente: [dado pessoal removido]  Glicose 92 mg/dL");
+  assert.equal(f("Paciente: Maria Silva\tLaboratório Central"), "Paciente: [dado pessoal removido]\tLaboratório Central");
+});
+test("revisão: letra solta e analito com hífen ou capitalizado não entram no nome solto", () => {
+  assert.equal(f("Vitamina D  Maria  Costa"), "Vitamina D  [nome removido]");
+  assert.equal(f("Pró-BNP\tAna\tSouza"), "Pró-BNP\t[nome removido]");
+  assert.equal(f("Teste  Ergométrico  Maria  Silva"), "Teste  Ergométrico  [nome removido]");
+  assert.equal(f("Pró-BNP Ana Souza"), "Pró-BNP [nome removido]");
+  assert.equal(f("Vitamina D Maria Costa"), "Vitamina D [nome removido]");
+});
+
 // ---- anti falso positivo ----
 test("termos clínicos e de treino comuns NÃO são cortados nem viram suspeitos", () => {
   for (const s of [
@@ -71,6 +105,7 @@ test("termos clínicos e de treino comuns NÃO são cortados nem viram suspeitos
     "Supino Reto\tRosca Scott", "Leg Press  4x12", "Puxada Alta  Remada Baixa", "Elevação Lateral\tCrucifixo",
     "o dr. disse para descansar", "dr disse ok", "a paciente relatou dor", "paciente: em jejum de 8 horas", "Sr 0,5 mg/dL",
     "Dra.", "Sra. [dado pessoal removido]", "Dr.[dado pessoal removido]", "Ácido Úrico\t5,1 mg/dL", "Tempo de Protrombina  12 s",
+    "Vitamina D  Maria", "Pró-BNP\tAna", "Teste  Ergométrico  Maria", "Anti-HBs\tAna", "Raio-X  Ana",
   ]) {
     assert.equal(f(s), s, s);
     assert.equal(suspeitaPii(s), false, `suspeito: ${s}`);

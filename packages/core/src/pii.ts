@@ -194,18 +194,35 @@ function marcadorEm(s: string, i: number): number {
   for (const m of MARCADORES_PII) if (s.startsWith(m, i)) return m.length;
   return 0;
 }
-/** Fim do nome próprio que começa em `v` (até `lim`): palavras com inicial maiúscula, com de/da/do/e no meio. */
+const BRANCO = (c: number) => c === 32 || c === 0xa0 || c === 9;
+/** #239 Separador entre palavras de um nome: 1 a 4 espaços ou tabulações, sem quebra de linha. Devolve o início da
+ *  próxima palavra (ou -1) e se o separador é "mole" (tabulação ou 2+ espaços: pode ser outra coluna). */
+function proximaPalavra(s: string, q: number, lim: number): { r: number; mole: boolean } {
+  let r = q, tab = false;
+  while (r < lim && r - q < 5 && BRANCO(s.charCodeAt(r))) { if (s.charCodeAt(r) === 9) tab = true; r++; }
+  return r === q || r - q > 4 || r >= lim ? { r: -1, mole: false } : { r, mole: tab || r - q > 1 };
+}
+/** Analito ou sigla com hífen ("Pró-BNP", "Anti-HBs", "Raio-X", "Gama-GT"): uma parte curta que não é prenome, ou termo de exame/treino. */
+function siglaComHifen(d: string): boolean {
+  if (!d.includes("-")) return false;
+  for (const x of d.split("-")) if ((x.length <= 3 && !PRENOMES.has(x)) || ANALITO.has(x) || EXCECOES.has(x)) return true;
+  return false;
+}
+/** Fim do nome próprio que começa em `v` (até `lim`): palavras com inicial maiúscula, com de/da/do/e no meio. #239 também
+ *  atravessa tabulação e espaço duplo, desde que a palavra seguinte tenha cara de nome (não é letra solta, termo nem analito). */
 function fimNome(s: string, v: number, lim: number): number {
-  let p = v, fim = v;
+  let p = v, fim = v, mole = false;
   for (let palavras = 0; p < lim && palavras < 12; ) {
-    let q = p; while (q < lim && q - p < 40 && !ESPACO(s.charCodeAt(q)) && !"\t\n\r|:".includes(s[q])) q++;
+    let q = p; while (q < lim && q - p < 40 && !BRANCO(s.charCodeAt(q)) && !"\n\r|:".includes(s[q])) q++;
     if (q < lim && s[q] === ":") break; // palavra antes de ":" é o próximo rótulo
     const w = s.slice(p, q), limpo = w.replace(/[,;]+$/, ""), d = dobrar(limpo).replace(/\.$/, "");
     if (CONECTOR.has(d) && palavras > 0) { /* só vale se vier outro nome depois */ }
-    else if (!MAIUSCULA.test(limpo[0] ?? "") || /\d/.test(limpo) || ANALITO.has(d) || chaveEm(s, p)) break;
+    else if (!MAIUSCULA.test(limpo[0] ?? "") || /\d/.test(limpo) || ANALITO.has(d) || chaveEm(s, p)
+      || (mole && (limpo.length < 2 || EXCECOES.has(d) || siglaComHifen(d)))) break;
     else { fim = p + limpo.length; palavras++; }
-    if (limpo.length < w.length || q >= lim || !ESPACO(s.charCodeAt(q)) || ESPACO(s.charCodeAt(q + 1))) break;
-    p = q + 1;
+    if (limpo.length < w.length || q >= lim) break;
+    const nx = proximaPalavra(s, q, lim); if (nx.r < 0) break;
+    p = nx.r; mole = nx.mole;
   }
   return fim;
 }
@@ -214,16 +231,18 @@ const PALAVRA_LETRAS = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’]{0,29
 /** #239 Nome minúsculo logo depois de um rótulo de nome ("paciente: joao silva"): só se a 1ª palavra for prenome comum;
  *  segue por palavras só de letras (para em número, pontuação, nome de exame, termo de treino ou próximo rótulo). */
 function fimNomeMinusculo(s: string, v: number, lim: number): number {
-  let p = v, fim = v;
+  let p = v, fim = v, mole = false;
   for (let palavras = 0; p < lim && palavras < 8; ) {
-    let q = p; while (q < lim && q - p < 52 && !ESPACO(s.charCodeAt(q)) && !"\t\n\r|:".includes(s[q])) q++;
+    let q = p; while (q < lim && q - p < 52 && !BRANCO(s.charCodeAt(q)) && !"\n\r|:".includes(s[q])) q++;
     if (q < lim && s[q] === ":") break;
     const w = s.slice(p, q), limpo = w.replace(/[,;.]+$/, ""), d = dobrar(limpo);
     if (CONECTOR.has(d) && palavras > 0) { /* só vale se vier outro nome depois */ }
-    else if (!PALAVRA_LETRAS.test(limpo) || ANALITO.has(d) || EXCECOES.has(d) || chaveEm(s, p) || (palavras === 0 && !temPrenome(d))) break;
+    else if (!PALAVRA_LETRAS.test(limpo) || ANALITO.has(d) || EXCECOES.has(d) || chaveEm(s, p) || (palavras === 0 && !temPrenome(d))
+      || (mole && (limpo.length < 2 || siglaComHifen(d)))) break;
     else { fim = p + limpo.length; palavras++; }
-    if (limpo.length < w.length || q >= lim || !ESPACO(s.charCodeAt(q)) || ESPACO(s.charCodeAt(q + 1))) break;
-    p = q + 1;
+    if (limpo.length < w.length || q >= lim) break;
+    const nx = proximaPalavra(s, q, lim); if (nx.r < 0) break;
+    p = nx.r; mole = nx.mole;
   }
   return fim;
 }
@@ -293,10 +312,15 @@ export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii 
     if (jaFiltrado) continue;
     const lim = proximo(v);
     let f = v, esp = -1;
+    const campoNome = r.grupo === "nome"; // #239 o nome atravessa tabulação e espaço duplo (fimNome decide onde para)
     for (; f < lim; f++) {
       const c = s.charCodeAt(f);
-      if (c === 10 || c === 13 || c === 9 || c === 124) break; // fim da linha, tabulação ou "|"
-      if (ESPACO(c)) { if (ESPACO(s.charCodeAt(f + 1))) break; esp = f; continue; }
+      if (c === 10 || c === 13 || c === 124 || (c === 9 && !campoNome)) break; // fim da linha, tabulação ou "|"
+      if (ESPACO(c) || c === 9) {
+        if (!campoNome && ESPACO(s.charCodeAt(f + 1))) break;
+        if (!BRANCO(s.charCodeAt(f - 1))) esp = f;
+        continue;
+      }
       if (c === 58) { f = esp >= v ? esp : v; break; } // ":" de qualquer rótulo, conhecido ou não: o campo acaba antes
       if (c === 91 && marcadorEm(s, f)) break;
       if (chaveEm(s, f)) break;
@@ -451,15 +475,18 @@ function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
   const fechar = () => { if (palavras >= 2 && prenome) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; };
   for (let p = 0; p < n; ) {
     let g = p, esp = 0, quebra = false;
-    for (; g < n; g++) { const c = s.charCodeAt(g); if (c === 32 || c === 0xa0 || c === 9) esp++; else if (c === 10 || c === 13) quebra = true; else break; }
-    if (quebra || esp > 4) fechar();
+    let tab = false;
+    for (; g < n; g++) { const c = s.charCodeAt(g); if (c === 32 || c === 0xa0) esp++; else if (c === 9) { esp++; tab = true; } else if (c === 10 || c === 13) quebra = true; else break; }
+    // separador mole (tabulação ou 2+ espaços) só liga se já houver prenome: "Teste  Ergométrico  Maria  Silva" corta só o nome
+    if (quebra || esp > 4 || ((tab || esp > 1) && !prenome)) fechar();
     if (g >= n) break;
     let q = g; while (q < n && !ehEspaco(s.charCodeAt(q))) q++;
     p = q;
     if (q - g > 60) { fechar(); continue; }
     let e = q; while (e > g && ",;.!?)]}\"".includes(s[e - 1])) e--;
     const core = s.slice(g, e), pont = e < q, d = dobrar(core);
-    if (PALAVRA_NOME.test(core) && !ocupado[g] && !ocupado[e - 1] && !EXCECOES.has(d) && !ANALITO.has(d)) {
+    if (PALAVRA_NOME.test(core) && !ocupado[g] && !ocupado[e - 1] && !EXCECOES.has(d) && !ANALITO.has(d)
+      && (ini >= 0 || core.length >= 2) && !siglaComHifen(d)) { // letra solta não começa nome ("Vitamina D Maria")
       if (ini < 0) ini = g;
       fim = e; palavras++; conector = false;
       if (temPrenome(d)) prenome = true;
