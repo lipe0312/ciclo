@@ -92,7 +92,7 @@ function Rotina() {
   return <><span class="f">Onde você treina (pode marcar os dois)</span>
     <div class="chips">{([["academia", "Academia"], ["casa", "Casa"]] as [C.PlaceChoice, string][]).map(([k, nm]) => <button type="button" key={k} class="chip tall" aria-pressed={(p.places ?? []).includes(k)}
       onClick={() => { const a = (p.places ?? []).includes(k) ? p.places.filter((x) => x !== k) : [...(p.places ?? []), k]; if (!a.length) return toast("Escolha ao menos uma opção"); pset("places", C.PLACES.filter((x) => a.includes(x))); }}>{nm}</button>)}</div>
-    <p class="tiny sub" style="margin:6px 0 16px">Os aparelhos de cada lugar ficam em <a class="link44" href="#academias">Academias</a>.</p>
+    <p class="tiny sub" style="margin:6px 0 16px">Os aparelhos de cada lugar ficam em <a class="link44 tx" href="#academias">Academias</a>.</p>
     <SeletorEquipamentos valor={p.equipamentos} temAcademia={S.gyms.length > 0} onMudar={(v) => pset("equipamentos", v)} />
     <div style="margin-bottom:16px" />
     <span class="f">Dias que normalmente dá para ir</span><div class="chips">{DOW.map((d, i) => <button type="button" key={d} class="chip tall" aria-pressed={p.daysUsual.includes(d)} onClick={() => ptoggle("daysUsual", d)}>{DOW_NM[i]}</button>)}</div>
@@ -114,14 +114,14 @@ function Preferencias() {
 }
 
 const Mobilidade = () => <><div class="row wrapx" style="gap:16px"><div><span class="f">Agacha fundo sem dor?</span><PSeg k="mobility.squat" label="Agachar" opts={[[true, "sim"], [false, "não"]]} /></div><div><span class="f">Braço acima da cabeça sem dor?</span><PSeg k="mobility.overhead" label="Braço acima da cabeça" opts={[[true, "sim"], [false, "não"]]} /></div></div>
-  <p class="small" style="margin-top:14px">Dores de hoje ficam no <a class="link44" href="#corpo">mapa de dor</a>: <b>{S.pains.length}</b> ativa(s).</p></>;
+  <p class="small" style="margin-top:14px">Dores de hoje ficam no <a class="link44 tx" href="#corpo">mapa de dor</a>: <b>{S.pains.length}</b> ativa(s).</p></>;
 
 function Chat() {
   return <><span class="f">Quanto o Chat pode mudar sozinho</span><PSeg k="autonomy" label="Autonomia" opts={[["so_sugere", "só sugere"], ["carga_sozinho", "carga sozinho, plano com aprovação"], ["tudo", "tudo"]]} />
     <div style="margin-top:16px"><span class="f">Modelo por tipo de pedido (economia × qualidade)</span>{CATS.map((c) => <div class="prefrow" key={c}><span class="small"><b>{c}</b></span><PSeg k={`tiers.${c}`} label={`Modelo de ${c}`} opts={[["haiku", "Haiku"], ["sonnet", "Sonnet"], ["opus", "Opus"]]} /></div>)}
       <p class="tiny sub" style="margin-top:8px">Haiku: registro e trocas simples · Sonnet: reorganizar o dia/semana · Opus: dor, revisão e novo bloco. Cada pedido pode trocar o modelo antes de enviar.</p></div>
     <div class="row wrapx" style="gap:16px;margin-top:16px"><div><span class="f">Tom</span><PSeg k="tone" label="Tom" opts={[["direto", "direto"], ["motivador", "motivador"], ["tecnico", "técnico"]]} /></div><div><span class="f">Revisão semanal</span><PSeg k="reviewTime" label="Revisão semanal" opts={[["dom20", "dom 20h"], ["seg7", "seg 7h"]]} /></div></div>
-    <div class="note" style="margin-top:16px"><Icon id="info" /><span>Para escolher e ligar a sua IA, veja <a class="link44" href="#perfil/ia">Perfil → Sua IA</a>.</span></div></>;
+    <div class="note" style="margin-top:16px"><Icon id="info" /><span>Para escolher e ligar a sua IA, veja <a class="link44 tx" href="#perfil/ia">Perfil → Sua IA</a>.</span></div></>;
 }
 
 function Comida() {

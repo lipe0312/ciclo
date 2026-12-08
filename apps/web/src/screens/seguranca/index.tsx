@@ -31,17 +31,17 @@ function Pagina() {
       <h2 id="seg-versao">Versão no ar</h2>
       <VersaoLinha estado={estado} recarregar={recarregar} />
       <p>{VERSAO_TEXTO}</p>
-      <p>O código é público para auditoria: <a class="link44" href={REPO} target="_blank" rel="noopener noreferrer">github.com/lipe0312/ciclo</a>.</p>
+      <p>O código é público para auditoria: <a class="link44 tx" href={REPO} target="_blank" rel="noopener noreferrer">github.com/lipe0312/ciclo</a>.</p>
       <Tecnico itens={[VERSAO_TECNICO]} links={VERSAO_LINKS} />
     </section>
-    <p class="tiny sub">Para avisar uma falha de forma privada: <a class="link44" href={ADVISORY} target="_blank" rel="noopener noreferrer">aviso de segurança no GitHub</a>.</p>
+    <p class="tiny sub">Para avisar uma falha de forma privada: <a class="link44 tx" href={ADVISORY} target="_blank" rel="noopener noreferrer">aviso de segurança no GitHub</a>.</p>
   </>;
 }
 
 export default function Seguranca({ route }: { route: Route }) {
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
   const chave = route.parts[0] === "chave";
-  return <div class="entrar legal seg">
+  return <div class="entrar legal seg-pag">
     <div class="brand entrar-brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
     {chave ? <PorQueESeguro /> : <Pagina />}
     <nav class="legal-nav" aria-label="Segurança">
