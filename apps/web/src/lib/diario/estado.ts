@@ -1,6 +1,7 @@
 // Estado do Diário (#27, #42): check-ins e checkouts de 35 dias, lembrete (recap do período, "mais tarde") e exames.
 // Servidor: /api/diario + /api/diario/abrir + /api/diario/recap. Demonstração: dados fictícios guardados só neste navegador.
 import { C, S, commit, dates, today } from "../store/index.ts";
+import type { FoodRow } from "../store/regras.ts";
 import { acrescentarBebidas, alcoolNoDia, hidratarRespostaAlcool, loadFood, receberAlcool, responderAlcool } from "../store/regras.ts";
 import { SERVER, api, send } from "../api/index.ts";
 import { addDays, lsGet, lsSet, uid } from "../util.ts";
@@ -73,11 +74,8 @@ async function carregarDemoDiario() {
     if (typeof c.alcohol === "number") {
       const legado = c.alcohol;
       c.alcohol = legado > 0;
-      if (legado > 0 && !S.food.some(f => f.date === c.date && (f.bebida || String(f.id).startsWith("bebida-")))) {
-        const { ml, teor } = C.medidaDoseLegada(legado);
-        S.food.push({ id: `bebida-legado-${c.date}`, date: c.date, text: "Bebida", ml, teor, bebida: true,
-          kcal: C.kcalBebida(ml, teor), prot: 0, meal: null, source: "local", confidence: null, estimado: true });
-      }
+      // Mesma regra da migration 0197 do Worker (core): sem duplicar a bebida do recap antigo.
+      S.food = C.migrarBebidaLegada(S.food as FoodRow[], c.date, legado, base => ({ ...base, meal: null, source: "local" as const, confidence: null }));
     }
     responderAlcool(c.date, c.alcoholReported === undefined ? c.alcohol : c.alcoholReported);
   }

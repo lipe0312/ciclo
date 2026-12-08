@@ -26,3 +26,31 @@ test("schema do relato aceita booleano e inteiros legados na faixa", () => {
   for (const valor of [true, false, 0, 30]) assert.deepEqual(validarSchema(schema, valor), []);
   for (const valor of [31, -1, "sim", 1.5]) assert.ok(validarSchema(schema, valor, "alcohol").length);
 });
+
+test("#223 demo: bebida legada segue a regra da migration 0197 e não conta duas vezes", async () => {
+  const { migrarBebidaLegada } = await import("../src/alcool.ts");
+  const d = "2026-11-10";
+  const mk = (b: any) => ({ ...b, prot: 0 });
+  const nova = (b: any) => mk(b);
+  const soma = (ls: any[]) => alcoolPorDia([], ls.filter(l => l.bebida).map(l => ({ date: l.date, ml: l.ml ?? null, kcal: l.kcal, estimado: l.estimado })));
+  // sem bebida no dia: uma linha estimada do diário (substituível pelo recap)
+  const a = migrarBebidaLegada([], d, 2, nova);
+  assert.equal(a.length, 1);
+  assert.deepEqual([a[0].bebidaDiario, a[0].estimado, a[0].ml, a[0].teor], [true, true, 100, 40]);
+  // recap antigo (id bebida-*, sem flag): vira bebida do diário e recebe a dose; sem linha extra
+  const antigo = { id: "bebida-x1", date: d, text: "Bebida", kcal: 50, prot: 0 };
+  const b = migrarBebidaLegada([antigo], d, 2, nova);
+  assert.equal(b.length, 1);
+  assert.deepEqual([b[0].bebida, b[0].bebidaDiario, b[0].estimado, b[0].ml], [true, true, true, 100]);
+  // reexecutar não duplica nem soma de novo
+  const c = migrarBebidaLegada(migrarBebidaLegada([antigo], d, 2, nova), d, 2, nova);
+  assert.deepEqual(c, b);
+  assert.equal(soma(c)[0].ml, 100);
+  // registro da pessoa (comida) não é tocado e a dose não vira linha extra
+  const feito = { id: "u1", date: d, text: "Cerveja", kcal: 100, prot: 0, bebida: true, ml: 350, teor: 5, bebidaDiario: false };
+  const e = migrarBebidaLegada([feito], d, 3, nova);
+  assert.deepEqual(e, [feito]);
+  // outro dia não é afetado; dose 0 só marca
+  assert.deepEqual(migrarBebidaLegada([{ ...antigo, date: "2026-11-11" }], d, 2, nova).length, 2);
+  assert.equal(migrarBebidaLegada([], d, 0, nova).length, 0);
+});
