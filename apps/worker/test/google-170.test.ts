@@ -5,6 +5,8 @@ import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { GOOGLE_CLIENT_FICTICIO, call, googleFalso } from "./fakes.ts";
 import { CAD, convite, cookieDe, dono, envConta, ip, treino } from "./conta-helpers.ts";
+import { entrar as entrarPasskey } from "./conta-helpers.ts";
+import { zerarChavesGoogle } from "../src/google-chaves.ts";
 
 const G = { GOOGLE_CLIENT_ID: GOOGLE_CLIENT_FICTICIO, GOOGLE_CLIENT_SECRET: "segredo-ficticio" };
 let g: ReturnType<typeof googleFalso> | null = null;
@@ -298,4 +300,145 @@ test("#234 administração: vincular Google recusado; login Google numa conta ow
   assert.equal(r.cookie, "", "nenhuma sessão para a administração pelo Google");
   assert.notEqual(r.loc, "/#hoje");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND via = 'google'").get(adminId).n, 0);
+});
+
+// ---- #232 assinatura do id_token (ASVS V9.1): o Google falso assina com um par RSA fictício e publica o JWKS. ----
+/** Conta criada por Google (sub g-ana) para os testes de assinatura. */
+async function comAna() {
+  const b = await base();
+  const c = await inicio(b.env, "criar", { body: b.corpo });
+  const r = await retorno(b.env, c, { sub: "g-ana", email: b.corpo.email });
+  assert.equal(r.loc, "/#hoje", "assinatura válida passa");
+  return b;
+}
+const entrarG = async (env: any, c: Record<string, unknown> = {}) => retorno(env, await inicio(env, "entrar", { get: true }), { sub: "g-ana", ...c });
+
+test("#232 assinatura válida passa e o cache (Cache-Control) evita buscar as chaves de novo", async () => {
+  const { env } = await comAna();
+  assert.equal(g!.certs.length, 1, "busca o JWKS uma vez");
+  assert.equal(g!.certs[0].url, "https://www.googleapis.com/oauth2/v3/certs");
+  assert.equal(g!.certs[0].redirect, "manual");
+  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal(g!.certs.length, 1, "o segundo login usa o cache");
+  // outro isolate (memória vazia): caches.default ainda tem as chaves
+  zerarChavesGoogle();
+  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal(g!.certs.length, 1, "caches.default evita a busca");
+  // sem cache permitido pelo Google (no-store): busca a cada login
+  zerarChavesGoogle(); g!.cache.clear(); g!.st.cacheControl = "no-store";
+  await entrarG(env); await entrarG(env);
+  assert.equal(g!.certs.length, 3);
+});
+
+test("#232 recusas: 1 byte alterado, alg none/HS256/RS512, kid desconhecido e chave de outro par → token, sem sessão", async () => {
+  const { env } = await comAna();
+  const casos: [string, () => void][] = [
+    ["1 byte no payload", () => { g!.st.mexer = (jwt) => { const [h, p, s] = jwt.split("."); const b = Buffer.from(p, "base64url"); b[b.length - 2] ^= 1; return `${h}.${b.toString("base64url")}.${s}`; }; }],
+    ["1 byte na assinatura", () => { g!.st.mexer = (jwt) => { const [h, p, s] = jwt.split("."); const b = Buffer.from(s, "base64url"); b[7] ^= 1; return `${h}.${p}.${b.toString("base64url")}`; }; }],
+    ["alg none", () => { g!.st.alg = "none"; }],
+    ["alg HS256", () => { g!.st.alg = "HS256"; }],
+    ["alg RS512", () => { g!.st.alg = "RS512"; }],
+    ["kid desconhecido", () => { g!.st.kid = "kid-que-nao-existe"; g!.st.assinaCom = "intrusa"; }],
+    ["chave de outro par com o kid publicado", () => { g!.st.assinaCom = "intrusa"; }],
+  ];
+  for (const [nome, mexe] of casos) {
+    g!.st.alg = "RS256"; g!.st.kid = "kid-ficticio-1"; g!.st.assinaCom = ""; g!.st.mexer = null;
+    mexe();
+    const r = await entrarG(env);
+    assert.equal(r.loc, "/#entrar?google=token", nome);
+    assert.equal(r.cookie, "", `${nome}: sem sessão`);
+  }
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE via = 'google'").get().n, 1, "só a sessão do cadastro");
+});
+
+test("#232 kid novo: busca de novo UMA vez (rotação do Google passa; kid inventado não vira laço)", async () => {
+  const { env } = await comAna();
+  assert.equal(g!.certs.length, 1);
+  // o Google girou a chave: o token vem com kid-ficticio-2, que o cache ainda não tem
+  g!.st.publicadas = ["kid-ficticio-1", "kid-ficticio-2"]; g!.st.kid = "kid-ficticio-2";
+  assert.equal((await entrarG(env)).loc, "/#hoje", "rotação: busca 1 vez e passa");
+  assert.equal(g!.certs.length, 2);
+  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal(g!.certs.length, 2, "a chave nova ficou no cache");
+  // kid inventado: no máximo UMA busca a mais por requisição
+  g!.st.kid = "kid-atacante"; g!.st.assinaCom = "intrusa";
+  for (let i = 1; i <= 3; i++) {
+    assert.equal((await entrarG(env)).loc, "/#entrar?google=token");
+    assert.equal(g!.certs.length, 2 + i, `requisição ${i}: só 1 busca a mais`);
+  }
+});
+
+test("#232 chaves fora do ar → falha fechada com mensagem genérica; a passkey continua entrando", async () => {
+  const { env, d } = await comAna();
+  zerarChavesGoogle(); g!.cache.clear();
+  for (const fora of [() => { g!.st.certsFora = true; }, () => { g!.st.certsStatus = 503; }, () => { g!.st.certsStatus = 302; }, () => { g!.st.certsCorpo = "{\"keys\":[]}"; }, () => { g!.st.certsCorpo = "<html>"; }]) {
+    g!.st.certsFora = false; g!.st.certsStatus = 0; g!.st.certsCorpo = null;
+    fora();
+    const r = await entrarG(env);
+    assert.equal(r.loc, "/#entrar?google=fora"); assert.equal(r.cookie, "", "sem sessão");
+  }
+  // kid novo com o JWKS fora do ar na segunda busca: também falha fechado
+  g!.st.certsFora = false; g!.st.certsCorpo = null; g!.st.certsStatus = 0;
+  assert.equal((await entrarG(env)).loc, "/#hoje");
+  g!.st.certsFora = true; g!.st.kid = "kid-ficticio-2"; g!.st.publicadas = ["kid-ficticio-1", "kid-ficticio-2"];
+  assert.equal((await entrarG(env)).loc, "/#entrar?google=fora");
+  // a passkey não depende do Google
+  const p = await entrarPasskey(env, d.auth);
+  assert.equal(p.status, 200, p.text);
+  assert.equal((await conta(env, p.cookie)).status, 200);
+});
+
+test("#232 revisão: no-store apaga o caches.default; Age desconta; s-maxage menor vence; a busca extra por kid novo pula caches (no-store)", async () => {
+  const { env } = await comAna();
+  const URL_CERTS = "https://www.googleapis.com/oauth2/v3/certs";
+  assert.equal(g!.certs[0].cache, undefined, "a busca normal pode usar cache");
+  assert.equal(g!.cache.size, 1, "JWKS guardado no caches.default");
+  // o Google girou a chave e agora responde no-store: a busca extra vai sem cache e apaga o JWKS antigo do caches.default
+  g!.st.publicadas = ["kid-ficticio-1", "kid-ficticio-2"]; g!.st.kid = "kid-ficticio-2"; g!.st.cacheControl = "no-store";
+  assert.equal((await entrarG(env)).loc, "/#hoje");
+  assert.equal(g!.certs.length, 2); assert.equal(g!.certs[1].cache, "no-store", "busca extra com cache: no-store");
+  assert.equal(g!.cache.size, 0, "no-store apagou a entrada velha do caches.default");
+  // Age igual ao max-age: já vencido no caminho → não guarda
+  g!.st.cacheControl = "public, max-age=300"; g!.st.age = "300";
+  await entrarG(env); await entrarG(env);
+  assert.equal(g!.certs.length, 4, "sem cache: busca a cada login"); assert.equal(g!.cache.size, 0);
+  // Age desconta e s-maxage menor vence: max-age=19800, s-maxage=600, Age=100 → 500 s
+  g!.st.cacheControl = "public, max-age=19800, s-maxage=600"; g!.st.age = "100";
+  await entrarG(env);
+  assert.match(new Headers(g!.cache.get(URL_CERTS)!.headers).get("Cache-Control")!, /max-age=500\b/);
+  await entrarG(env);
+  assert.equal(g!.certs.length, 5, "dentro dos 500 s usa o cache");
+});
+
+test("#232 revisão: JWKS grande demais (Content-Length ou bytes de verdade) → falha fechada sem ler tudo", async () => {
+  const { env } = await comAna();
+  for (const mexe of [
+    () => { g!.st.certsContentLength = String(64 * 1024 + 1); },                                          // declara mais que o teto
+    () => { g!.st.certsCorpo = JSON.stringify({ keys: [], x: "é".repeat(40_000) }); },                    // 40 mil caracteres, 80 KB em bytes
+  ]) {
+    zerarChavesGoogle(); g!.cache.clear();
+    g!.st.certsContentLength = null; g!.st.certsCorpo = null;
+    mexe();
+    if (g!.st.certsCorpo) g!.st.certsCorpo = g!.st.certsCorpo.replace('"keys":[]', `"keys":[${JSON.stringify(g!.jwk("kid-ficticio-1"))}]`);
+    const r = await entrarG(env);
+    assert.equal(r.loc, "/#entrar?google=fora"); assert.equal(r.cookie, "");
+  }
+  // o mesmo JWKS dentro do teto passa
+  zerarChavesGoogle(); g!.cache.clear(); g!.st.certsContentLength = null;
+  g!.st.certsCorpo = JSON.stringify({ keys: [g!.jwk("kid-ficticio-1")], x: "é".repeat(1000) });
+  assert.equal((await entrarG(env)).loc, "/#hoje");
+});
+
+test("#232 revisão: assinatura recusada conta como falha (IP e global); chaves fora do ar não contam", async () => {
+  const { env } = await comAna();
+  const global = () => env.DB.raw.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM auth_rate_limit WHERE key = 'g:google'").get().n as number;
+  const ip0 = falhasDoIp(env), gl0 = global();
+  g!.st.assinaCom = "intrusa";
+  assert.equal((await entrarG(env)).loc, "/#entrar?google=token");
+  assert.equal(falhasDoIp(env) - ip0, 1, "assinatura recusada anota falha no IP");
+  assert.equal(global() - gl0, 1, "e no global do Google");
+  g!.st.assinaCom = ""; zerarChavesGoogle(); g!.cache.clear(); g!.st.certsFora = true;
+  const ip1 = falhasDoIp(env), gl1 = global();
+  assert.equal((await entrarG(env)).loc, "/#entrar?google=fora");
+  assert.equal(falhasDoIp(env), ip1, "fora do ar não é culpa de quem entra"); assert.equal(global(), gl1);
 });
