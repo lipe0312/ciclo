@@ -137,3 +137,14 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
   assert.equal(botao(r4, "Enviar")!.getAttribute("aria-describedby"), "exBloqueio");
   assert.equal(chamadas.filter((c) => c.method === "POST").length, antes, "nada enviado");
 });
+
+test("#239 prévia suspeita com algo removido: o título conta o que saiu e avisa do nome, nunca \"não encontramos\"", async () => {
+  const r = document.createElement("div") as unknown as No;
+  M.render(M.h(M.Exames, {}), r);
+  digitar(r.todos().find((e) => e.localName === "textarea")!, "CPF 529.982.247-25\nGlicose 92 mg/dL Sr. joão"); await tick();
+  botao(r, "Conferir antes de enviar")!.click(); await tick();
+  const t = texto(r);
+  assert.match(t, /Removemos 1 dado pessoal do seu exame \(CPF\)\. Sobrou o que parece o nome de uma pessoa\./);
+  assert.ok(!/Não encontramos dado pessoal/.test(t), t);
+  assert.notEqual(botao(r, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
+});
