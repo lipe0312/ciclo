@@ -4,7 +4,7 @@
 // limite e a troca do código. #232 a assinatura do id_token é conferida (google-chaves.ts) ANTES das claims.
 // A conta é presa ao `sub`, NUNCA ao e-mail: e-mail do Google igual ao de uma conta sem Google é recusado (sem vincular sozinho).
 // Token, código e e-mail nunca vão para o log.
-import { AUTH_TENTATIVAS, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, precisaFaceId, tetoVigente } from "@ciclo/core";
+import { AUTH_TENTATIVAS, CONSENT_CADASTRO, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, precisaFaceId, tetoVigente } from "@ciclo/core";
 import type { Cadastro } from "@ciclo/core";
 import {
   GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, googleReautenticou, intencaoGoogle, pkceS256, pkceVerifierDe,
@@ -220,7 +220,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
         .bind(uid, d.email, d.nome ?? cad.nome, now, teto, ih, cad.sobrenome, cad.sexo, cad.nascimento),
       env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3 AND EXISTS (SELECT 1 FROM user WHERE id = ?2)")
         .bind(ih, uid, now),
-      ...await consentStmts(env, req, uid, now, used, usedArgs),
+      ...await consentStmts(env, req, uid, now, used, usedArgs, CONSENT_CADASTRO), // #204 + a confirmação 18+
       env.DB.prepare(`INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at, last_used_at) SELECT ?1, ?2, ?3, ?4, ?4 WHERE EXISTS (SELECT 1 FROM invites WHERE code_hash = ?5 AND used_by = ?1 AND used_at = ?4)`)
         .bind(uid, id.sub, id.email, now, ih),
       s.stmt,

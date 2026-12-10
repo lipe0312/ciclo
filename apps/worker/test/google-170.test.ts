@@ -92,7 +92,7 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM user_google").all()).includes("foto"), "nada de foto nem perfil");
   assert.equal(env.DB.raw.prepare("SELECT used_at IS NOT NULL AS u FROM invites WHERE id = ?").get(inv.data.id).u, 1, "convite gasto no mesmo batch");
   assert.equal(env.DB.raw.prepare("SELECT via FROM sessions WHERE user_id = (SELECT user_id FROM user_google WHERE sub = 'g-ana')").get().via, "google");
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM consent WHERE user_id = (SELECT user_id FROM user_google WHERE sub = 'g-ana')").get().n, 2, "aceite gravado");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM consent WHERE user_id = (SELECT user_id FROM user_google WHERE sub = 'g-ana')").get().n, 3, "aceite gravado (termos, privacidade e 18+, #204)");
   const dv = await devices(env, r1.cookie);
   assert.equal(dv.google.disponivel, true); assert.equal(dv.google.conectado, true); assert.equal(dv.google.email, inv.data.email);
 

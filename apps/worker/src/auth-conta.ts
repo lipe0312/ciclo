@@ -5,7 +5,7 @@
 // de 7 dias e ações sensíveis) e aviso de login em aparelho novo. O caminho do Cloudflare Access saiu.
 // Regras puras no core (conta.ts e cadastro.ts). Aqui: SQL (sempre com bind e user_id), cookie e criptografia.
 import {
-  AUTH_TENTATIVAS, CONSENT_DOCS, CONSENT_VERSAO, INVITE_LEN, INVITE_MS, INVITE_MSG, RECOVERY_COUNT, RECOVERY_LEN, SESSION_MAX_MS, aparelhoDe,
+  AUTH_TENTATIVAS, CONSENT_CADASTRO, CONSENT_DOCS, CONSENT_VERSAO, VERSAO_DOC, INVITE_LEN, INVITE_MS, INVITE_MSG, RECOVERY_COUNT, RECOVERY_LEN, SESSION_MAX_MS, aparelhoDe,
   b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, consentPendente, coseToJwk, counterOk, derToRawEcdsa,
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
@@ -14,7 +14,7 @@ import {
   sessaoAdminViva, validarTrocaEmail,
 } from "@ciclo/core";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
-import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
+import type { AcaoAdmin, Cadastro, DocConsent, Jwk, ReauthVia } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str } from "./http.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
@@ -59,8 +59,10 @@ const FASE_ID_RE = /^[a-z0-9-]{1,40}$/;
 /** Lista de pessoas do dono: todas as contas possíveis (trava + o dono), nunca corta em 50. */
 const TETO_LISTA = TETO_SEGURANCA + 1;
 const faseDto = (f: FaseRow) => ({ id: f.id, nome: f.nome, teto: f.teto, inicio: f.inicio, fimTestes: f.fim_testes, aberta: !!f.aberta, cotaEscritasDia: f.cota_escritas_dia, cotaR2Mb: f.cota_r2_mb });
-/** Fase vigente = a criada por último (abrir a próxima fase = criar outra). Convite novo entra nela. */
-const faseVigente = (env: Env) => env.DB.prepare(`SELECT ${FASE_COLS} FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1`).first<FaseRow>();
+/** Fase vigente = a criada por último (abrir a próxima fase = criar outra). Convite novo entra nela. #204: a MESMA regra em
+ *  faseDoConvite, vagasAgora e na prévia do convite (/auth/convite), para a data mostrada ser a da fase que vale. */
+const FASE_VIGENTE = (cols: string) => `SELECT ${cols} FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1`;
+const faseVigente = (env: Env) => env.DB.prepare(FASE_VIGENTE(FASE_COLS)).first<FaseRow>();
 /** Fase de um convite (pela hash); convite de antes das fases (fase_id nulo) usa a vigente. */
 export async function faseDoConvite(env: Env, ih: string): Promise<FaseRow | null> {
   const f = await env.DB.prepare(`SELECT ${FASE_COLS.split(", ").map((c) => `f.${c}`).join(", ")} FROM invites i JOIN fase f ON f.id = i.fase_id WHERE i.code_hash = ?1`).bind(ih).first<FaseRow>();
@@ -70,7 +72,7 @@ export const contasNaoDono = async (env: Env) => (await env.DB.prepare(`SELECT $
 /** Vagas agora (fase vigente, contas não-dono + pendentes; o dono fica fora) e o motivo de não poder convidar. Só contagens. */
 async function vagasAgora(env: Env, now: number) {
   const [f, c] = await env.DB.batch([
-    env.DB.prepare(`SELECT ${FASE_COLS} FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1`),
+    env.DB.prepare(FASE_VIGENTE(FASE_COLS)),
     env.DB.prepare(`SELECT ${CONTAS_VAGA} AS contas, ${PENDENTES_VAGA("?1")} AS pendentes`).bind(now),
   ]);
   const fase = (f.results[0] as FaseRow | undefined) ?? null;
@@ -311,12 +313,13 @@ export async function conferirEmailDoConvite(env: Env, req: Request, ih: string,
   }
   await zerarAlvo(env, alvo);
 }
-/** #62 aceite gravado (termos e privacidade, versão vigente, data e HMAC do IP), amarrado a uma condição SQL do batch. */
-export async function consentStmts(env: Env, req: Request, uid: string, now: number, cond = "1", condArgs: unknown[] = []) {
+/** #62 aceite gravado (termos e privacidade, versão vigente, data e HMAC do IP), amarrado a uma condição SQL do batch.
+ *  #204 `docs`: o cadastro passa CONSENT_CADASTRO (+ a confirmação 18+); o aceite de versão nova fica só nos dois documentos. */
+export async function consentStmts(env: Env, req: Request, uid: string, now: number, cond = "1", condArgs: unknown[] = [], docs: readonly DocConsent[] = CONSENT_DOCS) {
   const ipHash = await chaveIp(env, req).catch(() => null);
-  return CONSENT_DOCS.map((doc) => env.DB.prepare(
+  return docs.map((doc) => env.DB.prepare(
     `INSERT OR IGNORE INTO consent (user_id, doc, versao, aceito_em, ip_hash) SELECT ?1, ?2, ?3, ?4, ?5 WHERE ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 5}`)}`)
-    .bind(uid, doc, CONSENT_VERSAO[doc], now, ipHash, ...condArgs));
+    .bind(uid, doc, VERSAO_DOC[doc], now, ipHash, ...condArgs));
 }
 
 /** Usuário já autenticado (cookie ou dev local) — para adicionar passkey. */
@@ -477,9 +480,10 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
   // O link de convite dá acesso às boas-vindas. A pessoa informa o endereço completo no cadastro.
   if (path === "/auth/convite") {
     const { ih } = await hashDoConvite(b.convite);
-    // #173: + a data de fim da fase de testes da fase DO convite (#165; convite sem fase = fase vigente), na mesma consulta (#172: mesmo trabalho)
+    // #173: + a data de fim da fase de testes da fase DO convite (#165; convite sem fase = fase vigente), na mesma consulta (#172: mesmo trabalho).
+    // #204: a regra é a de faseDoConvite (fase do convite; sem ela, FASE_VIGENTE), com teste próprio.
     const inv = await env.DB.prepare(`SELECT i.user_id, i.email, i.nome, i.expires_at, i.used_at, u.name AS por, t.name AS dono_reset,
-        CASE WHEN f.id IS NULL THEN (SELECT fim_testes FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1) ELSE f.fim_testes END AS fim_testes
+        CASE WHEN f.id IS NULL THEN (${FASE_VIGENTE("fim_testes")}) ELSE f.fim_testes END AS fim_testes
       FROM invites i LEFT JOIN user u ON u.id = i.created_by LEFT JOIN user t ON t.id = i.user_id LEFT JOIN fase f ON f.id = i.fase_id WHERE i.code_hash = ?1`).bind(ih)
       .first<{ user_id: string | null; email: string | null; nome: string | null; expires_at: number; used_at: number | null; por: string | null; dono_reset: string | null; fim_testes: string | null }>();
     if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: inexistente, usado, vencido e antigo = igual
@@ -675,7 +679,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
           .bind(uid, d.email ?? syntheticEmail(uid), d.nome!, now, teto, ih, cad!.sobrenome, cad!.sexo, cad!.nascimento),
         env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3 AND EXISTS (SELECT 1 FROM user WHERE id = ?2)")
           .bind(ih, uid, now),
-        ...await consentStmts(env, req, uid, now, used, usedArgs),
+        ...await consentStmts(env, req, uid, now, used, usedArgs, CONSENT_CADASTRO),
       ]
       : [
         env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id = ?2 AND expires_at > ?3").bind(ih, uid, now),
@@ -706,7 +710,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
         WHERE NOT EXISTS (SELECT 1 FROM user WHERE role = 'owner') AND NOT EXISTS (SELECT 1 FROM passkeys)`)
       .bind(uid, d.email, d.nome!, now, cad.sobrenome, cad.sexo, cad.nascimento);
     try {
-      await env.DB.batch([first, pkInsert(cond, [uid]), ...rc.stmts, ...await consentStmts(env, req, uid, now, cond, [uid]), s.stmt]);
+      await env.DB.batch([first, pkInsert(cond, [uid]), ...rc.stmts, ...await consentStmts(env, req, uid, now, cond, [uid], CONSENT_CADASTRO), s.stmt]);
     } catch (e) {
       if (e instanceof Error && /UNIQUE/i.test(e.message)) throw new HttpError(409, "já existe uma conta com este e-mail; apague-a antes (scripts/limpar-legado.mjs)");
       throw e;
@@ -749,7 +753,7 @@ async function stmtsContaAdmin(env: Env, req: Request, ih: string, uid: string, 
     env.DB.prepare(`UPDATE invites SET created_by = ?4 WHERE created_by = ?5 AND ${used}`).bind(...usedArgs, uid, d.antigo!),
     env.DB.prepare(`UPDATE admin_log SET user_id = ?4 WHERE user_id = ?5 AND ${used}`).bind(...usedArgs, uid, d.antigo!),
     env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at) SELECT ?2, 'conta_admin_criada', NULL, ?3 WHERE ${used}`).bind(...usedArgs),
-    ...await consentStmts(env, req, uid, now, used, usedArgs),
+    ...await consentStmts(env, req, uid, now, used, usedArgs, CONSENT_CADASTRO),
   ];
 }
 

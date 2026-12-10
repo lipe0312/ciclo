@@ -45,14 +45,16 @@ export function idade(nascimento: string, hoje: string): number {
   return ha - a - (hm < m || (hm === m && hd < d) ? 1 : 0);
 }
 export type Campo<T> = { ok: true; valor: T } | { ok: false; erro: string };
-/** Nascimento opcional: vazio = não informado; senão AAAA-MM-DD de verdade e idade de 13 a 110 anos. */
+/** Idade mínima de quem informa o nascimento (#204): a mesma da caixa "Tenho 18 anos ou mais" do cadastro. */
+export const IDADE_MINIMA = 18;
+/** Nascimento opcional: vazio = não informado; senão AAAA-MM-DD de verdade e idade de 18 (#204) a 110 anos. */
 export function nascimentoValido(v: unknown, hoje: string): Campo<string | null> {
   if (v == null || v === "") return { ok: true, valor: null };
   const m = typeof v === "string" ? ISO.exec(v) : null;
   const dt = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
   if (!m || !dt || dt.getUTCFullYear() !== +m[1] || dt.getUTCMonth() !== +m[2] - 1 || dt.getUTCDate() !== +m[3]) return { ok: false, erro: "nascimento deve ser uma data AAAA-MM-DD" };
   const anos = idade(v as string, hoje);
-  return anos >= 13 && anos <= 110 ? { ok: true, valor: v as string } : { ok: false, erro: "nascimento: idade de 13 a 110 anos" };
+  return anos >= IDADE_MINIMA && anos <= 110 ? { ok: true, valor: v as string } : { ok: false, erro: `nascimento: idade de ${IDADE_MINIMA} a 110 anos` };
 }
 
 export interface Cadastro { nome: string; sobrenome: string; sexo: Sexo | null; nascimento: string | null }
@@ -102,6 +104,13 @@ export const CONSENT_VERSAO: Record<DocLegal, string> = { termos: "2026-11-14", 
 export function consentPendente(aceitos: { doc: string; versao: string }[], atual: Record<DocLegal, string> = CONSENT_VERSAO): DocLegal[] {
   return CONSENT_DOCS.filter((d) => !aceitos.some((a) => a.doc === d && a.versao === atual[d]));
 }
+/** #204 A caixa "Tenho 18 anos ou mais" do cadastro fica registrada na `consent` (doc `maior18`, versão do texto e data) e sai no
+ *  export. Só o cadastro grava: não entra no `consentPendente` (conta antiga sem a linha não é barrada nem pede de novo). */
+export const MAIOR18_VERSAO = "2026-12-10";
+/** O que o cadastro grava na `consent`: termos, privacidade e a confirmação 18+. */
+export const CONSENT_CADASTRO = [...CONSENT_DOCS, "maior18"] as const;
+export type DocConsent = (typeof CONSENT_CADASTRO)[number];
+export const VERSAO_DOC: Record<DocConsent, string> = { ...CONSENT_VERSAO, maior18: MAIOR18_VERSAO };
 
 // ---- Face ID de novo ----
 /** App fechado por mais de 7 dias: pede o Face ID de novo, sem deslogar. */
