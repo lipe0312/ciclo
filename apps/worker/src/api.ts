@@ -1,13 +1,13 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
 import { ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
-import { MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
-import type { Action, DayPlan, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
+import { historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
+import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { responderNaCaixa } from "./cerebro.ts";
-import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
+import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
 import { exigirCotaConta, exigirCotaGlobal, somarBytesR2, somarEscritaAceita } from "./limites.ts";
@@ -46,6 +46,26 @@ const account = async (env: Env, u: AuthUser) => {
 };
 const onboarding = (u: AuthUser) => (u.onboardingDoneAt ? "concluido" : "pendente");
 
+/** #248 Histórico do boot: `history` = a sessão mais recente de cada exercício (qualquer academia); `historyGym` = a última de cada
+ *  academia, só nos exercícios por academia (máquina e polia), para o app escolher pela academia do treino. */
+type LinhaHist = { exercise_id: string; gym_id: string | null; started_at: number; kg: number; reps: number | null; segundos: number | null };
+function historicoDoBoot(rows: LinhaHist[], personalizados: ExercicioPersonalizado[]) {
+  const meus = Object.fromEntries(personalizados.map((p) => [p.id, p]));
+  const por = new Map<string, Map<string | null, { gymId: string | null; startedAt: number; sets: { kg: number; reps: number; segundos?: number }[] }>>();
+  for (const r of rows) {
+    const g = por.get(r.exercise_id) ?? por.set(r.exercise_id, new Map()).get(r.exercise_id)!;
+    const s = g.get(r.gym_id) ?? g.set(r.gym_id, { gymId: r.gym_id, startedAt: r.started_at, sets: [] }).get(r.gym_id)!;
+    s.sets.push({ kg: r.kg, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
+  }
+  const history: Record<string, { kg: number; reps: number; segundos?: number }[]> = {}, historyGym: Record<string, { gymId: string | null; startedAt: number; sets: { kg: number; reps: number; segundos?: number }[] }[]> = {};
+  for (const [ex, g] of por) {
+    const todas = [...g.values()].sort((a, b) => b.startedAt - a.startedAt);
+    history[ex] = todas[0].sets;
+    if (historicoPorLocal(ex, meus)) historyGym[ex] = todas;
+  }
+  return { history, historyGym };
+}
+
 on("GET", "/api/version", async (_req, env, _p, u) => json({ version: await versaoDaConta(env, u.id) })); // #114 barato: uma linha por conta
 
 on("GET", "/api/state", async (req, env, _p, u) => {
@@ -56,21 +76,22 @@ on("GET", "/api/state", async (req, env, _p, u) => {
   const [profile, gyms, week, dayPlan, hist, media, meas, personalizados] = await Promise.all([
     rawProfile(env, u.id), listGyms(env, u.id), weekState(env, u.id, today), // #71 sem DEFAULTS: o app não pode ver level/minutos do padrão como resposta
     lerTreinoDoDia(env, u.id, today, today), // #121 o treino de hoje sai da semana (fonte única): o mesmo do Hoje, da Semana e do MCP
-    // última sessão de cada exercício (para a dupla progressão sugerir a carga)
-    env.DB.prepare(`SELECT l.exercise_id, l.kg, l.reps, l.segundos FROM set_log l
-      WHERE l.user_id = ?1 AND l.session_id = (SELECT s2.session_id FROM set_log s2 WHERE s2.user_id = ?1 AND s2.exercise_id = l.exercise_id ORDER BY s2.created_at DESC LIMIT 1)
-      ORDER BY l.exercise_id, l.set_no LIMIT 400`).bind(u.id).all<{ exercise_id: string; kg: number; reps: number | null; segundos: number | null }>(),
+    // última sessão de cada exercício (para a dupla progressão sugerir a carga). #248 uma por exercício E por academia: o app escolhe
+    // pela academia do treino (máquina e polia); os demais ficam com a mais recente de qualquer lugar
+    env.DB.prepare(`SELECT l.exercise_id, s.gym_id, s.started_at, l.kg, l.reps, l.segundos FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
+      WHERE l.user_id = ?1 AND l.session_id = (SELECT l2.session_id FROM set_log l2 JOIN session s2 ON s2.user_id = l2.user_id AND s2.id = l2.session_id
+        WHERE l2.user_id = ?1 AND l2.exercise_id = l.exercise_id AND s2.gym_id IS s.gym_id ORDER BY l2.created_at DESC LIMIT 1)
+      ORDER BY l.exercise_id, l.set_no LIMIT 800`).bind(u.id).all<{ exercise_id: string; gym_id: string | null; started_at: number; kg: number; reps: number | null; segundos: number | null }>(),
     env.DB.prepare("SELECT id, kind, exercise_id, equipment_id, gym_id, note FROM media WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 200").bind(u.id).all(),
     env.DB.prepare("SELECT date, arm_cm AS braco, waist_cm AS cintura FROM measurement WHERE user_id = ?1 ORDER BY date DESC LIMIT 12").bind(u.id).all(),
     listarPersonalizados(env, u.id), // #107 exercícios personalizados da conta (selo, descrição e vídeo no treino)
   ]);
-  const history: Record<string, { kg: number; reps: number; segundos?: number }[]> = {};
-  for (const r of hist.results) (history[r.exercise_id] ??= []).push({ kg: r.kg, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
+  const { history, historyGym } = historicoDoBoot(hist.results, personalizados);
   // Treino desatualizado: impressão do perfil na hora em que o treino foi gerado (o app compara com o perfil de hoje).
   const profileFp = dayPlan?.plan ? await planProfileFingerprint(env, u.id, dayPlan.createdAt) : null;
   return json({
     contaVersao, account: await account(env, u), onboarding: onboarding(u),
-    profile: profile ?? {}, gyms, week, history, media: media.results, measures: meas.results.reverse(), personalizados,
+    profile: profile ?? {}, gyms, week, history, historyGym, media: media.results, measures: meas.results.reverse(), personalizados,
     features: { ai: !!env.AI, media: !!env.MEDIA },
     dayPlan: dayPlan?.plan ? { plan: dayPlan.plan, source: dayPlan.source, gym_id: dayPlan.gymId, created_at: dayPlan.createdAt, profileFp } : null, version: env.APP_VERSION,
   });
@@ -498,13 +519,21 @@ on("DELETE", "/api/sessions/:id/rest", async (_req, env, p, u) => {
 });
 
 // Histórico de um exercício (séries por sessão, da mais recente para trás) e as últimas sessões de vários de uma vez.
+// #248 Academia: `gymId=<id>` ou `semAcademia=1` filtra por lugar (só vale em máquina e polia; halter, barra e peso do corpo
+// têm um histórico só). Sem nenhum dos dois: todas as academias, cada sessão com o seu gymId.
+const lugarDe = (q: URLSearchParams): { gymId: string | null } | undefined => {
+  const g = q.get("gymId");
+  if (g) return { gymId: gymId(g) };
+  return q.get("semAcademia") === "1" ? { gymId: null } : undefined;
+};
 on("GET", "/api/exercises/:id/history", async (req, env, p, u) => {
   const q = new URL(req.url).searchParams;
   const before = q.get("before") ? Number(q.get("before")) : null;
   if (before != null && !Number.isFinite(before)) throw new HttpError(400, "before inválido");
   const limit = Math.min(Math.max(Number(q.get("limit") ?? 10) || 10, 1), 30);
-  const sessions = await exerciseHistory(env, u.id, exId(p.id), before, limit);
-  return json({ exerciseId: p.id, sessions, next: sessions.length === limit ? sessions[sessions.length - 1].startedAt : null });
+  const ex = exId(p.id), lugar = lugarDe(q), { locais } = await porLocalDe(env, u.id, [ex]), porLocal = locais.has(ex);
+  const sessions = await exerciseHistory(env, u.id, ex, before, limit, porLocal ? lugar : undefined);
+  return json({ exerciseId: p.id, porLocal, sessions, next: sessions.length === limit ? sessions[sessions.length - 1].startedAt : null });
 });
 on("GET", "/api/history/last", async (req, env, _p, u) => {
   const q = new URL(req.url).searchParams;
@@ -513,9 +542,8 @@ on("GET", "/api/history/last", async (req, env, _p, u) => {
   const n = Math.min(Math.max(Number(q.get("n") ?? 5) || 5, 1), 10);
   const before = q.get("before") ? Number(q.get("before")) : null;
   if (before != null && !Number.isFinite(before)) throw new HttpError(400, "before inválido");
-  const out: Record<string, { kg: number; reps: number; segundos?: number }[][]> = {};
-  await Promise.all(ids.map(async (id) => { out[exId(id)] = (await exerciseHistory(env, u.id, id, before, n)).map((s) => s.sets.map(({ kg, reps, segundos }) => ({ kg, reps, ...(segundos ? { segundos } : {}) }))); }));
-  return json({ history: out });
+  const { history, outra } = await historicoUltimas(env, u.id, ids.map(exId), before, n, lugarDe(q)); // uma consulta para todos os exercícios
+  return json({ history, outra });
 });
 
 // Web Push: chave pública (null = push desligado no servidor) e assinatura do aparelho.
