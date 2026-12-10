@@ -111,7 +111,7 @@ export function Instalar({ onFim, contexto }: { onFim: () => void; contexto: "ca
         {mostrarPassos && <ol class="ins-passos">
           {g.passos.map((p, i) => <li key={i} class="ins-passo">{g.passos.length > 1 && <span class="ins-n" aria-hidden="true">{i + 1}</span>}<span class="ins-ic">{p.ic}</span><span class="ins-txt">{p.txt}</span></li>)}
         </ol>}
-        {android && botao && <p class="tiny sub">Não abriu? Use o menu <b>⋮</b> do navegador e escolha <b>Instalar app</b>.</p>}
+        {android && botao && <p class="small sub">Não abriu? Use o menu <b>⋮</b> do navegador e escolha <b>Instalar app</b>.</p>}
         {botao && computador && <button type="button" class="btn full" onClick={instalar}><IcBaixar />Instalar app</button>}
         {aparelho === "ios-outro" && <>
           <button type="button" class="btn full" onClick={copiar}><Icon id={copia === "ok" ? "check" : "edit"} />{copia === "ok" ? "Endereço copiado" : "Copiar o endereço do app"}</button>

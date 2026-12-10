@@ -36,6 +36,7 @@
 .cad-app{display:flex;flex-direction:column;gap:12px}
 /* #175 Instale o app: passos com desenho próprio (toque ≥ 44 px, 390 px primeiro) */
 .ins{display:flex;flex-direction:column;gap:12px}
+@media (min-width:768px){.ins{max-width:520px;margin-inline:auto}}
 .ins-titulo{margin:0;outline:none;font-size:clamp(22px,6vw,28px)}
 h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
 .ins-passos{list-style:none;margin:0;padding:0;display:grid;gap:8px}
