@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CONSENT_DOCS, CONSENT_VERSAO, DEFAULT_PROFILE, REAUTH_AUSENCIA_MS, REAUTH_SENSIVEL_MS, SESSION_MAX_MS, SESSION_MS, SEXOS, TABELAS_CONTA_NOVA,
-  consentPendente, contaNovaVazia, emailMascarado, emailValido, faceIdRecente, iniciais, mesmoEmail, nascimentoValido, perfilContaNova, precisaFaceId,
+  CONSENT_CADASTRO, CONSENT_DOCS, CONSENT_VERSAO, DEFAULT_PROFILE, MAIOR18_VERSAO, VERSAO_DOC, REAUTH_AUSENCIA_MS, REAUTH_SENSIVEL_MS, SESSION_MAX_MS, SESSION_MS, SEXOS, TABELAS_CONTA_NOVA,
+  cadastroAindaValido, consentPendente, contaNovaVazia, hojeCadastro, perfilAlterado, emailMascarado, emailValido, faceIdRecente, iniciais, mesmoEmail, nascimentoValido, perfilContaNova, precisaFaceId,
   sessionAlive, sessionExpiry, sessionRenewal, sexoValido, sobrenomeValido, validarCadastro, validarPerfilConta,
 } from "../src/index.ts";
 
@@ -44,7 +44,7 @@ test("sexo obrigatório: feminino, masculino ou prefiro não dizer", () => {
   assert.equal(sexoValido("m"), null); assert.equal(sexoValido(""), null); assert.equal(sexoValido(undefined), null);
 });
 
-test("sobrenome, e-mail e nascimento (opcional, idade de 13 a 110 anos)", () => {
+test("sobrenome, e-mail e nascimento (opcional, idade de 18 a 110 anos)", () => {
   assert.equal(sobrenomeValido("  da   Silva "), "da Silva"); assert.equal(sobrenomeValido(""), null); assert.equal(sobrenomeValido("x".repeat(61)), null);
   assert.equal(emailValido(" Ana@Exemplo.COM "), "ana@exemplo.com"); assert.equal(emailValido("sem-arroba"), null); assert.equal(emailValido(3), null);
   assert.ok(mesmoEmail("Ana@Exemplo.com", "ana@exemplo.com ")); assert.ok(!mesmoEmail("ana@exemplo.com", "bia@exemplo.com")); assert.ok(!mesmoEmail(null, null));
@@ -52,6 +52,10 @@ test("sobrenome, e-mail e nascimento (opcional, idade de 13 a 110 anos)", () => 
   assert.deepEqual(nascimentoValido("", HOJE), { ok: true, valor: null });
   assert.deepEqual(nascimentoValido("1995-03-20", HOJE), { ok: true, valor: "1995-03-20" });
   assert.equal(nascimentoValido("2020-01-01", HOJE).ok, false, "menos de 13 anos");
+  // #204: quem informa o nascimento tem 18+ (o mesmo da caixa do cadastro); 17 anos e um dia antes dos 18 = recusado
+  assert.equal(nascimentoValido("2009-11-14", HOJE).ok, false, "17 anos (faz 18 só no ano que vem)");
+  assert.equal(nascimentoValido("2008-11-15", HOJE).ok, false, "faz 18 amanhã");
+  assert.deepEqual(nascimentoValido("2008-11-14", HOJE), { ok: true, valor: "2008-11-14" }, "faz 18 hoje");
   assert.equal(nascimentoValido("1900-01-01", HOJE).ok, false);
   assert.equal(nascimentoValido("1995-02-30", HOJE).ok, false, "data inexistente");
   assert.equal(nascimentoValido("20/03/1995", HOJE).ok, false);
@@ -79,6 +83,42 @@ test("cadastro enxuto (#173): nome, sobrenome e 18+ obrigatórios; sexo e nascim
   assert.equal(ruim.ok, false); assert.equal(ruim.erros.length, 5, "nome, sobrenome, sexo inválido, nascimento inválido e 18+");
 });
 
+test("#204 nascimento de 17 anos com maior18: true é recusado no cadastro e no Conta → Perfil", () => {
+  const cad = validarCadastro({ nome: "Ana", sobrenome: "Fictícia", nascimento: "2009-06-01", maior18: true }, HOJE);
+  assert.equal(cad.ok, false); assert.deepEqual(cad.erros, ["nascimento: idade de 18 a 110 anos"]);
+  assert.equal(validarCadastro({ nome: "Ana", sobrenome: "Fictícia", nascimento: "1995-06-01", maior18: true }, HOJE).ok, true, "18+ com nascimento: aceito");
+  const perfil = validarPerfilConta({ nascimento: "2009-06-01" }, HOJE);
+  assert.equal(perfil.ok, false); assert.deepEqual(perfil.valor, {}, "não grava o nascimento de menor");
+  assert.equal(validarPerfilConta({ nascimento: "2008-11-14" }, HOJE).ok, true);
+  assert.deepEqual(perfilContaNova({ nascimento: "2010-01-01" }, HOJE), {}, "nascimento antigo de menor não vira sugestão de idade");
+});
+
+test("#204 a idade conta pelo dia de São Paulo, não pelo UTC: às 21h30 de 10/12 em SP, quem nasceu em 11/12/2008 ainda tem 17", () => {
+  const noite = Date.UTC(2026, 11, 11, 0, 30); // 10/12/2026 21h30 em São Paulo (UTC−3) = 11/12 00h30 UTC
+  assert.equal(hojeCadastro(noite), "2026-12-10");
+  assert.equal(hojeCadastro(Date.UTC(2026, 11, 11, 3, 0)), "2026-12-11", "meia-noite em SP");
+  assert.equal(nascimentoValido("2008-12-11", hojeCadastro(noite)).ok, false, "faz 18 só amanhã em SP");
+  assert.equal(nascimentoValido("2008-12-10", hojeCadastro(noite)).ok, true, "faz 18 hoje em SP");
+});
+
+test("#204 o fim da cerimônia (passkey ou Google) confere de novo a idade do cadastro guardado no início", () => {
+  assert.equal(cadastroAindaValido({ nome: "Ana", sobrenome: "Fictícia", sexo: null, nascimento: null }, HOJE), true, "sem nascimento");
+  assert.equal(cadastroAindaValido({ nome: "Ana", sobrenome: "Fictícia", sexo: null, nascimento: "1995-03-20" }, HOJE), true);
+  // começado antes do deploy (a regra antiga aceitava 13+) e concluído depois: recusado
+  assert.equal(cadastroAindaValido({ nome: "Ana", sobrenome: "Fictícia", sexo: null, nascimento: "2010-01-01" }, HOJE), false);
+  assert.equal(cadastroAindaValido(undefined, HOJE), false, "sem cadastro guardado");
+});
+
+test("#204 Conta → Perfil manda só o que mudou: conta antiga com nascimento de 17 anos ainda troca o nome", () => {
+  const salvo: { nome: string; sobrenome: string; sexo: "feminino"; nascimento: string | null; alturaCm: number | null; pesoKg: number | null } =
+    { nome: "Ana", sobrenome: "Fictícia", sexo: "feminino", nascimento: "2010-01-01", alturaCm: 165, pesoKg: null };
+  assert.deepEqual(perfilAlterado(salvo, { ...salvo, nome: "Ana Maria" }), { nome: "Ana Maria" });
+  assert.equal(validarPerfilConta(perfilAlterado(salvo, { ...salvo, nome: "Ana Maria" }), HOJE).ok, true, "o nascimento salvo não volta a ser validado");
+  assert.deepEqual(perfilAlterado(salvo, { ...salvo }), {}, "nada mudou");
+  assert.deepEqual(perfilAlterado(salvo, { ...salvo, nascimento: null, pesoKg: 60 }), { nascimento: null, pesoKg: 60 }, "apagar e preencher contam");
+  assert.equal(validarPerfilConta(perfilAlterado(salvo, { ...salvo, nascimento: "2009-12-31" }), HOJE).ok, false, "trocar por outra data de menor: recusado");
+});
+
 test("conta sem sexo e nascimento (#173) não quebra: perfil de treino sem sugestão e Conta → Perfil salva o resto", () => {
   assert.deepEqual(perfilContaNova({ sexo: null, nascimento: null }, HOJE), {}, "nada sugerido");
   // a tela Conta → Perfil manda sexo "" quando a conta não tem: é "não mexer", não erro (e nunca apaga um sexo salvo)
@@ -92,6 +132,17 @@ test("Conta → Perfil: patch parcial (nome, sobrenome, sexo, nascimento, altura
   assert.equal(validarPerfilConta({ sexo: null }, HOJE).ok, false, "sexo é obrigatório");
   assert.equal(validarPerfilConta({ nome: "" }, HOJE).ok, false);
   assert.deepEqual(validarPerfilConta({ outro: 1 }, HOJE).valor, {}, "campo desconhecido é ignorado");
+});
+
+test("#204 a confirmação 18+ do cadastro vira um aceite registrado (doc maior18, versão e data), sem virar aceite pendente", () => {
+  assert.deepEqual([...CONSENT_CADASTRO], ["termos", "privacidade", "maior18"]);
+  assert.deepEqual(VERSAO_DOC, { ...CONSENT_VERSAO, maior18: MAIOR18_VERSAO });
+  assert.match(MAIOR18_VERSAO, /^\d{4}-\d{2}-\d{2}$/); assert.ok(MAIOR18_VERSAO.length <= 20, "cabe no CHECK de versao");
+  // conta antiga sem a linha do 18+ não é barrada: o aceite que o app pede de novo continua só termos e privacidade
+  const tudo = CONSENT_DOCS.map((doc) => ({ doc, versao: CONSENT_VERSAO[doc] }));
+  assert.deepEqual(consentPendente(tudo), []);
+  assert.deepEqual(consentPendente([{ doc: "maior18", versao: MAIOR18_VERSAO }]), ["termos", "privacidade"]);
+  assert.deepEqual(contaNovaVazia({ passkeys: 1, sessions: 1, recovery_codes: 8, consent: 3 }), [], "3 linhas de aceite numa conta nova");
 });
 
 test("aceite LGPD versionado: versão nova obriga novo aceite", () => {

@@ -131,6 +131,25 @@ test("webview do Android: mesma tela, com a dica do Android", async () => {
   fim();
 });
 
+test("#204 navegador de app sem sistema conhecido (so === null): só o texto geral, sem a dica do iPhone nem a do Android", async () => {
+  UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Instagram 330.0.0.0.0";
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() {} });
+  const t = texto(raiz);
+  assert.ok(t.includes("abra este link no Safari (iPhone) ou no Chrome (Android)"), t);
+  assert.ok(!t.includes("Abrir no navegador") && !t.includes("Abrir no Chrome"), "dica de um aparelho");
+  assert.equal(raiz.todos().filter((e) => e.getAttribute("class") === "note").length, 0, "nenhuma nota de dica");
+  fim();
+});
+
+test("#204 webview genérico do iOS (Gmail, sem Safari/): mesma tela, com a dica do iPhone", async () => {
+  UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() {} });
+  assert.ok(texto(raiz).includes("Você abriu o convite dentro de um app"), texto(raiz));
+  assert.ok(texto(raiz).includes("Abrir no navegador"));
+  assert.equal(campos(raiz).length, 0, "nenhum campo");
+  fim();
+});
+
 test("sem permissão da área de transferência: mostra o link para copiar à mão (sem botão morto)", async () => {
   UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0]";
   const nv = (globalThis as any).navigator, antes = nv.clipboard.writeText;

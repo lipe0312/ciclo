@@ -1,4 +1,4 @@
-# #164 CI do PR: check, e2e (os 7 roteiros do `npm run gate` no Chrome headless), deploy-dry e gitleaks.
+# #164 CI do PR: check, e2e (os 9 roteiros do `npm run gate` no Chrome headless), deploy-dry e gitleaks.
 # O push na main roda este mesmo CI pelo deploy.yml (workflow_call), antes do staging.
 # NUNCA pull_request_target: PR de fork roda sem segredo nenhum. Nenhum job aqui usa segredo da Cloudflare.
 # Actions de terceiros fixadas por SHA (a versão fica no comentário); confira com `gh api repos/<dono>/<repo>/git/ref/tags/<tag>`.
@@ -59,6 +59,11 @@ jobs:
       - run: npm run build
       # #164 cada roteiro com teto próprio: um travamento custa minutos, não o job inteiro
       - run: npm run e2e:primeiro-acesso
+        timeout-minutes: 6
+      # #204 o convite (cadastro enxuto + passkey virtual) e o aviso do navegador de app, cada um no seu roteiro
+      - run: npm run e2e:convite-novo
+        timeout-minutes: 6
+      - run: npm run e2e:convite-app
         timeout-minutes: 6
       - run: npm run e2e:pular
         timeout-minutes: 6

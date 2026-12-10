@@ -7,6 +7,7 @@ import type { AlcoolDia } from "./alcool.ts";
 // com o período anterior de mesmo tamanho e com o começo, e as conquistas na direção do objetivo da pessoa.
 import { MUSCLE_IDS } from "./catalog.ts";
 import { mondayOf } from "./checkin.ts";
+import { diasTreinados } from "./registros-dia.ts";
 import { foodAverages } from "./comida.ts";
 import type { DiaConta, FoodEntry, Meal } from "./comida.ts";
 import { REGRAS_MEDIAS_PADRAO, diaComMedias, mediasPorRefeicao } from "./comida-medias.ts";
@@ -226,7 +227,7 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const conta = (ds: Iterable<string>, iv: Intervalo) => { let n = 0; for (const d of ds) if (dentro(d, iv)) n++; return n; };
 
   // ---------- treino ----------
-  const treinou = new Set([...R.sessoes, ...R.presenca.filter((p) => p.status === "fui").map((p) => p.date)]);
+  const treinou = diasTreinados(R.sessoes, R.presenca); // #199 a mesma conta de Hoje
   const marcados = new Set([...R.sessoes, ...R.presenca.map((p) => p.date)]);
   const regT = (iv: Intervalo) => conta(marcados, iv);
   const dias = serie((iv) => { const r = regT(iv); return { v: conta(treinou, iv), reg: r, media: r }; });

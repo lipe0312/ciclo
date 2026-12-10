@@ -4,6 +4,7 @@
 import { EXERCISES, EXERCISE_BY_ID, MUSCLE_IDS } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
 import { mondayOf } from "./checkin.ts";
+import { diasTreinados } from "./registros-dia.ts";
 import { foodAverages } from "./comida.ts";
 import { DEFAULT_PROFILE } from "./perfil.ts";
 import type { FoodAverages } from "./comida.ts";
@@ -167,7 +168,7 @@ export function homeSeries(raw: HomeRaw, o: HomeOpts): HomeSeries {
 
   // presença = sessões ∪ "fui" no mesmo dia; aderência contra a meta de dias da semana
   const dias7 = Array.from({ length: n }, () => new Set<string>());
-  for (const d of [...raw.sessoes, ...raw.presenca]) { const i = semanaIdx(semanas, d); if (i >= 0) dias7[i].add(d); }
+  for (const d of diasTreinados(raw.sessoes, raw.presenca.map((date) => ({ date, status: "fui" })))) { const i = semanaIdx(semanas, d); if (i >= 0) dias7[i].add(d); } // #199
   const presenca = dias7.map((s) => s.size);
   const meta = Math.max(1, o.diasMeta);
   const aderencia = presenca.map((p) => Math.min(100, Math.round((p / meta) * 100)));

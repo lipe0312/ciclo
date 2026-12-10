@@ -338,8 +338,9 @@ export async function dayAction(env: Env, uid: string, d: string, b: Record<stri
     await env.DB.batch([
       r.presenca ? env.DB.prepare("INSERT INTO attendance (user_id, date, status, source, updated_at) VALUES (?1, ?2, ?3, 'app', ?4) ON CONFLICT(user_id, date) DO UPDATE SET status = ?3, source = 'app', updated_at = ?4")
         .bind(uid, day, r.presenca, now) : env.DB.prepare("DELETE FROM attendance WHERE user_id = ?1 AND date = ?2").bind(uid, day),
-      ...(r.checkin == null ? [] : [env.DB.prepare(`INSERT INTO checkout (user_id, date, trained, source, updated_at) VALUES (?1, ?2, ?3, 'app', ?4)
-        ON CONFLICT(user_id, date) DO UPDATE SET trained = ?3, motivo_falta = CASE WHEN ?3 = 1 THEN NULL ELSE motivo_falta END, updated_at = ?4`).bind(uid, day, r.checkin ? 1 : 0, now)]),
+      // #199 o "Treinou?" do Diário é a própria presença; o check-in do dia só guarda o motivo da falta
+      ...(r.checkin == null ? [] : [env.DB.prepare(`INSERT INTO checkout (user_id, date, source, updated_at) VALUES (?1, ?2, 'app', ?4)
+        ON CONFLICT(user_id, date) DO UPDATE SET motivo_falta = CASE WHEN ?3 = 1 THEN NULL ELSE motivo_falta END, updated_at = ?4`).bind(uid, day, r.checkin ? 1 : 0, now)]),
     ]);
     const att = { ...c.attendance };
     if (r.presenca) att[day] = r.presenca; else delete att[day];

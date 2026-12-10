@@ -109,6 +109,11 @@ test("nada de dado real versionado: migrations não semeiam pessoas nem e-mails"
         assert.match(i, /SELECT c\.user_id, lower\(hex\(randomblob\(16\)\)\), c\.date,/i);
         assert.match(i, /FROM checkout c WHERE c\.alcohol_units > 0\s+AND NOT EXISTS/i);
         assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
+      } else if (name === "0251_199_fonte_unica_dia.sql" && /^INSERT INTO (attendance|cardio_log)\b/i.test(i)) {
+        // #199 move a cópia do checkout para a tabela dona: conta e data vêm da própria linha do checkout
+        assert.match(i, /\bSELECT user_id,/i);
+        assert.match(i, /\bFROM checkout\b/i);
+        assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
       } else {
         assert.match(i.slice(0, 40), /geocode_gate|busca|^INSERT INTO fase\b/i, `${name}: seed inesperado (${i.slice(0, 40)})`);
       }

@@ -11,7 +11,6 @@ import { CAD, DONO_EMAIL, SETUP, cadastro, convite, dono, envConta, ip, registra
 const CONFERIR = "/auth/setup/conferir";
 const conferir = (env: any, body: Record<string, unknown>, headers: Record<string, string> = ip()) => call(env, "POST", CONFERIR, { body, headers });
 const as = (env: any, cookie: string, m: string, p: string, body?: unknown) => call(env, m, p, { user: cookie, body });
-const mediana = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 test("conferir o primeiro acesso: certo → ok:true; código ou e-mail errado → a MESMA resposta ok:false, sem eco do digitado nem do configurado", async () => {
   const env = envConta();
@@ -40,13 +39,33 @@ test("conferir o primeiro acesso: certo → ok:true; código ou e-mail errado �
   assert.equal(env.DB.raw.prepare("SELECT count FROM auth_rate_limit WHERE key = 'g:setup'").get().count, errados.length);
 });
 
-test("conferir: código errado e e-mail errado levam tempo parecido (mesmo trabalho nos dois caminhos)", async () => {
-  const env = envConta();
-  const t = async (body: Record<string, unknown>) => { const t0 = performance.now(); const r = await conferir(env, body); assert.equal(r.text, '{"ok":false}'); return performance.now() - t0; };
-  const codigo: number[] = [], email: number[] = [];
-  for (let i = 0; i < 6; i++) { codigo.push(await t({ setup: `errado-errado-errado-${i}`, email: DONO_EMAIL })); email.push(await t({ setup: SETUP, email: `x${i}@exemplo.com` })); }
-  const a = mediana(codigo), b = mediana(email);
-  assert.ok(Math.abs(a - b) < Math.max(15, 0.5 * Math.max(a, b)), `medianas parecidas: código ${a.toFixed(2)} ms, e-mail ${b.toFixed(2)} ms`);
+// #204 checagem estrutural no lugar das medianas de tempo (que falhavam à toa na CI): os dois caminhos fazem o MESMO trabalho
+// (as mesmas chamadas de hash/HMAC, as mesmas leituras e escritas no banco) e respondem igual, byte a byte.
+test("conferir: código errado e e-mail errado fazem o mesmo trabalho (mesmas chamadas de cripto e de banco, mesma resposta)", async () => {
+  const sutil = crypto.subtle as any;
+  const contar = async (body: Record<string, unknown>) => {
+    const env = envConta(); // banco novo a cada caminho: o estado de partida é o mesmo
+    const usos: string[] = [];
+    const orig = { digest: sutil.digest, sign: sutil.sign, importKey: sutil.importKey };
+    const texto = (d: unknown) => { try { return new TextDecoder().decode(d as Uint8Array); } catch { return ""; } };
+    // digest do e-mail fica marcado (sem o valor): prova que a comparação do e-mail roda nos dois caminhos
+    for (const k of Object.keys(orig) as (keyof typeof orig)[]) sutil[k] = function (...a: unknown[]) { usos.push(k === "digest" && texto(a[1]).startsWith("email:") ? "digest:email" : k); return (orig[k] as Function).apply(this, a); };
+    const sqls: string[] = [], prep = env.DB.prepare;
+    env.DB.prepare = (sql: string) => { sqls.push(sql.replace(/\s+/g, " ").trim()); return prep(sql); };
+    try {
+      const r = await conferir(env, body, { "CF-Connecting-IP": "10.7.7.7" });
+      const falhas = env.DB.raw.prepare("SELECT key, falhas FROM auth_falhas ORDER BY key").all().map((x: any) => [x.key.slice(0, 2), x.falhas]);
+      const global = env.DB.raw.prepare("SELECT key, count FROM auth_rate_limit ORDER BY key").all().map((x: any) => [x.key, x.count]);
+      return { status: r.status, text: r.text, ct: r.headers.get("content-type"), usos, sqls, falhas, global };
+    } finally { Object.assign(sutil, orig); env.DB.prepare = prep; }
+  };
+  const codigo = await contar({ setup: "errado-errado-errado-0", email: DONO_EMAIL });
+  const email = await contar({ setup: SETUP, email: "x0@exemplo.com" });
+  assert.equal(codigo.text, '{"ok":false}');
+  assert.ok(codigo.usos.filter((u) => u === "digest").length >= 2, "o código digitado e o configurado passam pelo hash");
+  // o e-mail (digitado e configurado) é comparado nos DOIS caminhos: um curto-circuito (código errado → nem olha o e-mail) reprova aqui
+  for (const [nome, c] of [["código errado", codigo], ["e-mail errado", email]] as const) assert.equal(c.usos.filter((u) => u === "digest:email").length, 2, nome);
+  assert.deepEqual(email, codigo, "caminho do e-mail errado ≠ caminho do código errado");
 });
 
 test("conferir: depois que existe dono → 403 igual ao registro, mesmo com código e e-mail certos", async () => {

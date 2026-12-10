@@ -22,8 +22,8 @@ export function AvisoApp({ info, link }: { info: Extract<NavegadorDeApp, { app: 
       <p class="small sub">Não deu para copiar sozinho. Toque no campo e copie o link.</p>
       <input class="input mono" readOnly value={link} aria-label="Link do convite" onFocus={(e) => e.currentTarget.select()} />
     </div>}
-    {info.so === "android"
-      ? <div class="note"><Icon id="info" /><span>No Android, toque nos três pontinhos e escolha <b>Abrir no Chrome</b>.</span></div>
-      : <div class="note"><Icon id="info" /><span>No iPhone, toque em <b>•••</b> → <b>Abrir no navegador</b>.</span></div>}
+    {/* #204 sem sistema conhecido (so === null): fica só o texto geral acima, sem dica de um aparelho que pode não ser o da pessoa */}
+    {info.so === "android" && <div class="note"><Icon id="info" /><span>No Android, toque nos três pontinhos e escolha <b>Abrir no Chrome</b>.</span></div>}
+    {info.so === "ios" && <div class="note"><Icon id="info" /><span>No iPhone, toque em <b>•••</b> → <b>Abrir no navegador</b>.</span></div>}
   </div>;
 }

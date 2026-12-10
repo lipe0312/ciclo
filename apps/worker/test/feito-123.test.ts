@@ -73,16 +73,18 @@ test("Treinei → check-in sim; trocar para Não → check-in não e dia pendent
   agora(t);
   const env = makeEnv(), a = await conta(env, "ana");
   const marcar = (resposta: string) => a.ok("POST", `/api/week/day/${SEX}`, { action: "falta", resposta, today: SEX });
-  const checkin = () => env.DB.raw.prepare("SELECT trained FROM checkout WHERE user_id = ? AND date = ?").get(uid(env, "ana"), SEX)?.trained;
+  // #199 o "Treinou?" do Diário é a própria presença (fonte única)
+  const checkin = async () => (await a.ok("GET", `/api/diario?from=${SEX}&to=${SEX}`)).checkouts[0]?.trained;
   let w = await marcar("fui");
   assert.equal(w.week.days.find((d: any) => d.date === SEX).status, "feito");
-  assert.equal(checkin(), 1);
+  assert.equal(await checkin(), true);
   w = await marcar("nao_fui"); // começou sem querer
   assert.equal(w.week.days.find((d: any) => d.date === SEX).status, "hoje", "volta a pendente");
-  assert.equal(checkin(), 0);
+  assert.equal(await checkin(), null, "sem presença: o Treinou? fica sem resposta, como o dia");
   assert.equal(n(env, "SELECT COUNT(*) AS n FROM attendance WHERE user_id = ? AND date = ?", uid(env, "ana"), SEX), 0);
   w = await marcar("nao_fui");
   assert.equal(w.week.days.find((d: any) => d.date === SEX).status, "faltou");
+  assert.equal(await checkin(), false);
 });
 
 test("retirar o treino do dia → dia vazio e a semana reorganizada uma vez", async (t) => {

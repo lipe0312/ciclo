@@ -8,7 +8,7 @@ import { subirCenarioFilho } from "./cenarios/processo.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -108,7 +108,9 @@ async function abrirConvite(c) {
 const caixa = (c, trecho) => c.ev(`(() => { const l = [...document.querySelectorAll('.cad-check')].find((x) => x.textContent.includes(${JSON.stringify(trecho)})); if (!l) return false; l.querySelector('input').click(); return true; })()`);
 const desabilitado = (c, rotulo) => c.ev(`(() => { const b = [...document.querySelectorAll('#app button')].find((x) => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(rotulo)})); return b ? b.disabled : null; })()`);
 
-/** Do link a "conta criada" em 3 telas, no navegador de verdade; depois o cartão do 2º jeito de entrar. */
+/** Do link a "conta criada" em 3 telas, no navegador de verdade; depois o cartão do 2º jeito de entrar.
+ *  #204 roteiro próprio (`e2e:convite-novo`): troca o UA, instala o stub de fetch e liga o autenticador virtual, e isso
+ *  não pode vazar para os Primeiros passos (cada roteiro roda num Chrome novo). */
 async function conviteNovo(c) {
   await c.send("WebAuthn.enable", {});
   await c.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
@@ -265,7 +267,6 @@ async function conviteApp(c) {
 }
 
 async function primeiroAcesso(c) {
-  await conviteNovo(c);
   await passo("abre direto em Primeiros passos, já logado na conta do cenário", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
     igual(await c.hash(), "#primeiros-passos/0", `tela (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 100)})`);

@@ -19,7 +19,8 @@ export function CheckoutCard() {
   const d = D.sel;
   const saved = D.checkouts[d];
   const [draft, setDraft] = useState<Checkout | null>(null); // null = sem edição: mostra o salvo
-  const c = draft?.date === d ? draft : saved ?? emptyCheckout(d); // trocou o dia no calendário → descarta o rascunho
+  const base = saved ?? emptyCheckout(d), treinouDia = D.dias[d]?.treinou; // #199 o "Treinou?" é a presença do dia (com ou sem checkout)
+  const c = draft?.date === d ? draft : treinouDia != null ? { ...base, trained: treinouDia } : base; // trocou o dia no calendário → descarta o rascunho
   const set = (p: Partial<Checkout>) => setDraft({ ...c, ...p });
   const setCardio = (p: Partial<NonNullable<Checkout["cardio"]>>) => { const n = { ...(c.cardio ?? {}), ...p }; set({ cardio: n.type || n.steps != null ? n : null }); };
   const ses = S.week.sessions.find((s: any) => s.date === d);

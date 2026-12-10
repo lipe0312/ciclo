@@ -20,7 +20,7 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 function dadosDo(p: C.RecapPeriodo) {
   const dias = C.recapDias(p);
   const checkins = dias.flatMap((d) => { const c = checkinOf(d); return c ? [{ date: d, sleepH: c.sleepH }] : []; });
-  const checkouts = dias.flatMap((d) => { const c = D.checkouts[d]; const a = alcoolNoDia(d); return c ? [{ date: d, alcohol: a ? a.alcohol : c.alcohol, trained: c.trained, cardioMin: c.cardio?.minutes ?? null, cardioType: c.cardio?.type ? C.CARDIO_BY_ID[c.cardio.type]?.nm ?? null : null }] : []; });
+  const checkouts = dias.flatMap((d) => { const c = D.checkouts[d]; const a = alcoolNoDia(d); return c ? [{ date: d, alcohol: a ? a.alcohol : c.alcohol, trained: D.dias[d]?.treinou ?? c.trained, cardioMin: D.dias[d]?.cardioMin ?? c.cardio?.minutes ?? null, cardioType: c.cardio?.type ? C.CARDIO_BY_ID[c.cardio.type]?.nm ?? null : null }] : []; });
   const faltando = C.refeicoesFaltando(p, (S.food as { date: string; meal: C.Meal | null }[]));
   return { dias, checkins, checkouts, faltando, alcool: diasAlcool() };
 }
@@ -64,7 +64,7 @@ function Confirmar({ p }: { p: C.RecapPeriodo }) {
 /** Mês: curto, só médias + texto livre. */
 function Mes({ p }: { p: C.RecapPeriodo }) {
   const x = dadosDo(p), [txt, setTxt] = useState("");
-  const m = C.recapMes(p, { checkins: x.checkins, checkouts: x.checkouts, alcool: x.alcool, treinos: x.checkouts.filter((c) => c.trained).length });
+  const m = C.recapMes(p, { checkins: x.checkins, checkouts: x.checkouts, alcool: x.alcool, treinos: x.dias.filter((d) => D.dias[d]?.treinou ?? D.checkouts[d]?.trained).length });
   const st: [string, string][] = [
     ["Sono médio", m.sonoMedio == null ? "—" : `${fmt(m.sonoMedio, 1)} h`], ["Álcool", `${fmt(m.alcoolDiasSemana, 1)} dias/sem`],
     ["Treinos", `${fmt(m.treinosSemana, 1)}/sem`], ["Dias com registro", `${m.diasRegistrados} de ${m.dias}`],
@@ -140,7 +140,7 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
         const c = dias[d]?.cardio ?? null, ses = S.week.sessions.some((s: any) => s.date === d);
         return <div class="rs-dia" key={d}><h3>{label(d)}</h3>
           <div class="ckrow"><span class="small">Treinou?</span>{ses ? <span class="small sub">sessão registrada</span>
-            : <Seg opts={SIMNAO} value={dias[d]?.trained ?? D.checkouts[d]?.trained ?? null} label={`Treinou em ${label(d)}?`} onPick={(v) => up(d, { trained: v })} />}</div>
+            : <Seg opts={SIMNAO} value={dias[d]?.trained ?? D.dias[d]?.treinou ?? D.checkouts[d]?.trained ?? null} label={`Treinou em ${label(d)}?`} onPick={(v) => up(d, { trained: v })} />}</div>
           <div class="row wrapx" style="gap:8px"><select class="input dia-sel" aria-label={`Cardio em ${label(d)}`} value={c?.type ?? ""} onChange={(e) => { const t = e.currentTarget.value; up(d, { cardio: t ? { type: t, minutes: c?.minutes ?? 30 } : null }); }}>
             <option value="">sem cardio</option>{C.CARDIO.map((o) => <option key={o.id} value={o.id}>{o.nm}</option>)}</select>
             {c && <Stepper value={c.minutes} step={5} unit=" min" onStep={(s) => up(d, { cardio: { ...c, minutes: clamp(c.minutes + s, 5, 300) } })} />}</div>

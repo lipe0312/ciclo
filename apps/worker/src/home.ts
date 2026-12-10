@@ -8,6 +8,8 @@ import type { HomeRaw } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, json, oneOf, readJson } from "./http.ts";
 import { getProfile, listGyms } from "./db.ts";
+import { aguaPorDia, sonoPorDia } from "@ciclo/core";
+import { cardioDias, consultaCardio } from "./registros-dia.ts";
 import type { Handler } from "./comida.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -29,7 +31,7 @@ export async function getHome(env: Env, u: Pick<AuthUser, "id" | "createdAt" | "
         WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND l.kg > 0 AND l.reps > 0 GROUP BY s.date, l.exercise_id LIMIT 2000`).bind(uid, from, hoje),
       env.DB.prepare("SELECT DISTINCT date FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400").bind(uid, from, hoje),
       env.DB.prepare("SELECT date FROM attendance WHERE user_id = ?1 AND status = 'fui' AND date BETWEEN ?2 AND ?3 LIMIT 400").bind(uid, from, hoje),
-      env.DB.prepare("SELECT date, minutes FROM cardio_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400").bind(uid, from, hoje),
+      consultaCardio(env, uid, from, hoje), // #199 a mesma leitura do Diário, da Evolução e do MCP
       env.DB.prepare("SELECT date, weight_kg AS kg FROM checkin WHERE user_id = ?1 AND weight_kg IS NOT NULL AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 400").bind(uid, from, hoje),
       env.DB.prepare("SELECT date, arm_cm AS braco, waist_cm AS cintura FROM measurement WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 60").bind(uid, from, hoje),
       env.DB.prepare(`SELECT date, SUM(kcal) AS kcal, SUM(protein) AS prot FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date LIMIT 60`).bind(uid, recente, hoje),
@@ -57,7 +59,7 @@ export async function getHome(env: Env, u: Pick<AuthUser, "id" | "createdAt" | "
     e1rm: rows<{ date: string; exerciseId: string; e1rm: number }>(1),
     sessoes: rows<{ date: string }>(2).map((x) => x.date),
     presenca: rows<{ date: string }>(3).map((x) => x.date),
-    cardio: rows<{ date: string; minutes: number }>(4),
+    cardio: cardioDias(r[4]),
     pesos: rows<{ date: string; kg: number }>(5),
     medidas: rows<{ date: string; braco: number | null; cintura: number | null }>(6),
     comida: rows<{ date: string; kcal: number | null; prot: number | null }>(7).map((x) => ({ date: x.date, kcal: x.kcal ?? 0, prot: x.prot ?? 0 })),
@@ -70,8 +72,8 @@ export async function getHome(env: Env, u: Pick<AuthUser, "id" | "createdAt" | "
   const feitoEm = dataSP(u.onboardingDoneAt);
   const checkupFeito = estadoCheckup(u.onboardingDoneAt != null, (profile as Record<string, any> | null)?.meta) === "feito";
   Object.assign(raw, {
-    agua: rows<{ date: string; ml: number }>(13).map((x) => ({ date: x.date, litros: x.ml / 1000 })),
-    sono: rows<{ date: string; horas: number }>(14),
+    agua: aguaPorDia(rows<{ date: string; ml: number | null }>(13).map((x) => ({ date: x.date, waterMl: x.ml }))), // #199
+    sono: sonoPorDia(rows<{ date: string; horas: number | null }>(14).map((x) => ({ date: x.date, sleepH: x.horas }))),
     checkupEm: checkupFeito ? feitoEm : null,
     primeiroTreinoEm: rows<{ d: string | null }>(15)[0]?.d ?? null,
     diasTreino: rows<{ date: string }>(16).map((x) => x.date),

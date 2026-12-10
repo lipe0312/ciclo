@@ -2,7 +2,7 @@
 // (app fechado há mais de 7 dias e ações sensíveis), aviso de aparelho novo, aceite LGPD versionado, Conta → Perfil e #privacidade.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONSENT_VERSAO, contaNovaVazia } from "@ciclo/core";
+import { CONSENT_VERSAO, MAIOR18_VERSAO, contaNovaVazia } from "@ciclo/core";
 import { USER_TABLES } from "../src/db.ts";
 import { call } from "./fakes.ts";
 import { DONO_EMAIL, ORIGEM, cadastro, contaPorConvite, convite, cookieDe, dono, envConta, ip, registrar, treino } from "./conta-helpers.ts";
@@ -38,7 +38,7 @@ test("conta criada por convite nasce vazia: nenhuma academia, semana, perfil ou 
   const uid = await uidDe(env, ana.cookie);
   const n = linhas(env, uid);
   assert.deepEqual(contaNovaVazia(n), [], `linhas inesperadas: ${JSON.stringify(n)}`);
-  assert.equal(n.passkeys, 1); assert.equal(n.sessions, 1); assert.equal(n.recovery_codes, 8); assert.equal(n.consent, 2);
+  assert.equal(n.passkeys, 1); assert.equal(n.sessions, 1); assert.equal(n.recovery_codes, 8); assert.equal(n.consent, 3, "termos, privacidade e 18+ (#204)");
   // o dono também nasce vazio (sem herdar dado de conta antiga); convites e os contadores técnicos (escrita e versão da conta) são de ele ter convidado
   const donoUid = await uidDe(env, d.cookie);
   const nd = linhas(env, donoUid);
@@ -121,7 +121,7 @@ test("aceite LGPD: gravado no cadastro com versão e data (IP só em hash); vers
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
   const uid = await uidDe(env, ana.cookie);
   const rows = env.DB.raw.prepare("SELECT doc, versao, aceito_em, ip_hash FROM consent WHERE user_id = ?1 ORDER BY doc").all(uid) as any[];
-  assert.deepEqual(rows.map((r) => [r.doc, r.versao]), [["privacidade", CONSENT_VERSAO.privacidade], ["termos", CONSENT_VERSAO.termos]]);
+  assert.deepEqual(rows.map((r) => [r.doc, r.versao]), [["maior18", MAIOR18_VERSAO], ["privacidade", CONSENT_VERSAO.privacidade], ["termos", CONSENT_VERSAO.termos]]);
   assert.ok(rows.every((r) => r.aceito_em > 0 && r.ip_hash && !String(r.ip_hash).includes("10.0.")), "IP nunca puro");
   // sem aceite não há conta
   const inv = (await convite(env, d.cookie)).data;
