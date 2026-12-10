@@ -10,7 +10,7 @@ import { img, uid } from "../../lib/util.ts";
 import { useTexto } from "../../lib/texto/index.ts";
 import { MediaBox } from "./midia.tsx";
 import { ExImgs } from "./biblioteca.tsx";
-import { OUTCOME_TXT, buildSummary, pastOf } from "./sessao.ts";
+import { OUTCOME_TXT, buildSummary, doneSets, pastOf } from "./sessao.ts";
 
 /** #74 A folha Trocar baixa só quando abre (fora do JS inicial). */
 export const openSwap = (idx: number) => { void import("./troca.tsx").then(({ Swap }) => openSheet(() => <Swap idx={idx} />)); };
@@ -80,8 +80,8 @@ async function doFinish() {
   for (const w of S.week.sessions) if (w.id === s.id) w.finished_at = s.finishedAt;
   s.summary = buildSummary(s.finishedAt); // antes de atualizar o histórico: compara com a "última vez" de verdade
   for (const it of s.plan.items) {
-    const done = (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).map((l: any) => ({ kg: Number(String(l.kg).replace(",", ".")) || 0, reps: Number(l.reps) }));
-    if (done.length) { const antes = pastOf(it.exerciseId); registrarHistorico(it.exerciseId, s.gymId ?? null, s.startedAt, done); S.past[it.exerciseId] = [done, ...antes].slice(0, 5); }
+    const done = doneSets(it.exerciseId); // #249 a mesma conta do resumo: série por tempo guarda os segundos, sem as reps pré-preenchidas
+    if (done.length) { const antes = pastOf(it.exerciseId); registrarHistorico(it.exerciseId, s.gymId ?? null, s.startedAt, done, s.date); S.past[it.exerciseId] = [done, ...antes].slice(0, 5); }
   }
   const joint = S.ui.fb.joint; S.ui.fb = null; closeSheet();
   go(joint ? "#corpo" : "#treino"); commit(); toast("Treino salvo");

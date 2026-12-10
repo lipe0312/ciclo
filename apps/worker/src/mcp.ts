@@ -3,12 +3,13 @@
 // Princípio de custo: ferramentas devolvem JSON COMPACTO; o Claude manda só IDs/números e o core valida e hidrata.
 import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
-import { ACAO_REVISAR_TREINO, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
+import { ACAO_REVISAR_TREINO, SESSOES_PARA_SUBIR, maisRecente, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
 import type { Schema } from "@ciclo/core";
 import type { CompactItem, Mode, MuscleId } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { validarPatchGerador } from "./gerador.ts";
-import { EMPTY_MSG, buildDayInput, closeStaleSessions, countGyms, getProfile, hitRateLimit, listGyms, saveProfile, upsertPain, weekState } from "./db.ts";
+import { EMPTY_MSG, buildDayInput, closeStaleSessions, countGyms, getProfile, hitRateLimit, listGyms, saveProfile, sessoesDeCarga, upsertPain, weekState } from "./db.ts";
+import { cargasPorLocal, faixasDoDia, linhaCarga } from "./carga-sugerida.ts";
 import { HttpError, date, id, int, json, num, oneOf, str } from "./http.ts";
 import { FOOD_COLS, basePessoal, foodOut } from "./comida.ts";
 import { TOOLS_COMIDA } from "./mcp-comida.ts";
@@ -44,23 +45,30 @@ const SEM_ACADEMIA_MCP = { equipamento: EQUIPAMENTO_SEM_ACADEMIA, avisoEquipamen
 export const TOOLS: Tool[] = [
   {
     name: "ciclo_estado", readOnly: true,
-    description: "Resumo da semana: volume feito × alvo por músculo, frequência, presença, check-ins (com prontidão), dores ativas, pedidos pendentes, o treino atual resumido (null = não informado, [] = está começando; completo em ciclo_treino_atual) e as academias com os aparelhos (IDs) + a do dia. Use primeiro.",
+    description: "Resumo da semana: volume feito × alvo por músculo, frequência, presença, check-ins (com prontidão), dores ativas, pedidos pendentes, o treino atual resumido (null = não informado, [] = está começando; completo em ciclo_treino_atual) e as academias com os aparelhos (IDs) + a do dia, e proximasCargas (por exercício feito por último e por local {id, academia, porAcademia, carga}: manter ou subir, com \"Topo n de " + SESSOES_PARA_SUBIR + "\"; só sobe com o topo confirmado em " + SESSOES_PARA_SUBIR + " treinos seguidos terminados, na mesma carga e academia; máquina e polia valem só na academia indicada). Use primeiro.",
     inputSchema: obj({ date: S.date }),
     run: async (a, env, uid) => {
       await closeStaleSessions(env, uid);
       const d = a.date ? date(a.date) : today();
-      const [w, profile, saude, gyms, plano, faltas] = await Promise.all([
+      const [w, profile, saude, gyms, plano, faltas, sessoes] = await Promise.all([
         weekState(env, uid, d), getProfile(env, uid), healthOfWeek(env, uid, d), listGyms(env, uid),
         env.DB.prepare("SELECT gym_id FROM day_plan WHERE user_id = ?1 AND date = ?2").bind(uid, d).first<{ gym_id: string | null }>(),
         faltasDaSemana(env, uid, d, today()),
+        sessoesDeCarga(env, uid, null, d, SESSOES_PARA_SUBIR, 12),
       ]);
+      // #249 a próxima carga dos 12 exercícios feitos por último, pela regra do app (só sobe com o topo confirmado em SESSOES_PARA_SUBIR
+      // treinos seguidos, terminados, na mesma carga e academia) e na faixa do treino do dia (a da tela; sem ele, a do catálogo).
+      // Sempre com o local: `academia` (id; null = sem academia ou aparelho que vale em qualquer lugar) e `porAcademia`.
+      const faixas = await faixasDoDia(env, uid, d);
+      const proximasCargas = [...sessoes].sort(([, x], [, y]) => maisRecente(x[0], y[0]))
+        .flatMap(([id, ss]) => cargasPorLocal(id, ss, faixas).map((c) => ({ id, academia: c.academia, porAcademia: c.porAcademia, faixa: c.faixa, sobe: c.sobe, carga: linhaCarga(c) })));
       return {
         primeirosPassos: profile ? undefined : EMPTY_MSG.sem_perfil,
         semana: w.monday, prioridades: profile?.priorities ?? [], objetivo: (profile?.goal as { statement?: string } | undefined)?.statement,
         volume: Object.fromEntries(MUSCLE_IDS.map((m) => [m, `${w.done[m] ?? 0} séries · ${w.freq[m] ?? 0}×`])),
         presenca: w.attendance,
         // #124 faltas da semana com o motivo (dado do usuário) para a revisão apontar padrões
-        faltas, sessoes: w.sessions.map((s) => ({ date: s.date, nome: s.name, fechado: s.closed_by ?? "aberta" })),
+        faltas, proximasCargas, sessoes: w.sessions.map((s) => ({ date: s.date, nome: s.name, fechado: s.closed_by ?? "aberta" })),
         checkins: (w.checkins as { date: string; sleep_h: 5 | 6 | 7 | 8 | 9; energy: 1 | 2 | 3; soreness: 0 | 1 | 2; stress: 1 | 2 | 3; food: number; weight_kg: number }[])
           .map((c) => ({ date: c.date, sono: c.sleep_h, energia: c.energy, dor: c.soreness, estresse: c.stress, comida: c.food, peso: c.weight_kg, prontidao: readiness({ sleepH: c.sleep_h, energy: c.energy, soreness: c.soreness, stress: c.stress }).label })),
         dores: w.pains.map((p) => ({ id: p.id, regiao: p.region, intensidade: p.intensity, contexto: p.context })),

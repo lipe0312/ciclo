@@ -88,7 +88,7 @@ test("boot /api/state: history = a mais recente; historyGym = a última de cada 
   const st = (await ok(call(env, "GET", "/api/state?date=2026-11-10", { user: "ana" }))).data;
   assert.deepEqual(st.history[EXT].map((x: any) => x.kg), [55]);
   assert.deepEqual(st.history[HALT].map((x: any) => x.kg), [14]);
-  assert.deepEqual(st.historyGym[EXT].map((g: any) => [g.gymId, g.sets[0].kg]), [["centro", 55], ["bairro", 35], [null, 30]]);
+  assert.deepEqual(st.historyGym[EXT].map((g: any) => [g.gymId, g.sets[0].kg]), [["centro", 55], ["bairro", 35], ["centro", 50], [null, 30]]); // #249 as últimas N de cada academia
   assert.equal(st.historyGym[HALT], undefined, "halter tem um histórico só");
   assert.equal(st.historyGym[POLIA].length, 1);
   assert.ok(!JSON.stringify(st.history).includes("77.5") && !JSON.stringify(st.historyGym).includes("77.5"), "nada da conta B");

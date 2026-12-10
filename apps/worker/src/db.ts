@@ -1,9 +1,9 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, escolherHistorico, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
+import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
-import type { DayInput, Group, Mode, MuscleId, Pain, SetLog } from "@ciclo/core";
+import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
@@ -297,6 +297,72 @@ export async function historicoUltimas(env: Env, uid: string, ids: string[], bef
   return { history, outra };
 }
 type SessaoLugarDb = { gymId: string | null; startedAt: number; sets: SetLog[] };
+
+/** #249 As últimas `n` sessões TERMINADAS de cada exercício, POR ACADEMIA (o core escolhe o local), numa consulta só. `ids` null = todos.
+ *  - Só conta treino terminado (`finished_at`, ou aberto há mais que MAX_SESSION_MS, que o app fecha sozinho): a sessão em andamento, com 1 série, não confirma topo.
+ *  - Ordem e corte pelo DIA do treino (`session.date`), depois `started_at`: lançamento retroativo (MCP) não vira a mais recente.
+ *  - `ate` (YYYY-MM-DD): só sessões até esse dia (revisão e histórico "como estava naquela data"). Janela de `JANELA_CARGA_DIAS`
+ *    até `ate`: limita só a CONTAGEM de estabilidade (as N sessões); a última sessão de cada exercício/academia vem sempre, mesmo
+ *    antiga, porque é a referência de "última vez" e de carga.
+ *  - Corte por sessão inteira: as N sessões por exercício/academia vêm completas (sem LIMIT em linhas) e o teto é de exercícios
+ *    (`maxEx`, os de treino mais recente), nunca de linhas. Cada exercício tem ≤ 12 séries por sessão.
+ *  - `deload`: a sessão não grava deload (nem há coluna). Vale a semana guardada: `week_plan` da segunda-feira do dia, última versão,
+ *    `progression.deload.on`. Semana sem plano guardado = sem deload (limite conhecido; se importar, follow-up: coluna na sessão). */
+export const JANELA_CARGA_DIAS = 180;
+type LinhaCarga = { ex: string; sid: string; gym: string | null; st: number; dt: string; dl: number | null; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null };
+// as séries das sessões escolhidas (`top`) com o deload da semana de cada uma; o fim é comum às duas consultas
+const SERIES_DE_TOP = `SELECT top.ex, top.sid, top.gym, top.st, top.dt, top.dl, l.set_no, l.kg, l.reps, l.rir, l.segundos FROM top
+    JOIN set_log l ON l.user_id = ?1 AND l.session_id = top.sid AND l.exercise_id = top.ex
+    ORDER BY top.ex, top.dt DESC, top.st DESC, top.sid, l.set_no`;
+const TOP_COM_DELOAD = (de: string) => `top AS (SELECT ex, sid, gym, st, dt, COALESCE((SELECT json_extract(w.plan_json, '$.progression.deload.on') FROM week_plan w WHERE w.user_id = ?1 AND w.week_start = date(dt, '-6 days', 'weekday 1')
+        ORDER BY w.version DESC LIMIT 1), 0) AS dl FROM ${de})`;
+export async function sessoesDeCarga(env: Env, uid: string, ids: readonly string[] | null, ate: string, n = SESSOES_PARA_SUBIR, maxEx = 150): Promise<Map<string, SessaoLugar[]>> {
+  const desde = new Date(Date.parse(ate + "T12:00:00Z") - JANELA_CARGA_DIAS * 864e5).toISOString().slice(0, 10);
+  const idsJson = ids ? JSON.stringify(ids) : null, fechadas = Date.now() - MAX_SESSION_MS;
+  // 1) a janela: nunca olha antes de `desde`
+  const { results } = await env.DB.prepare(`WITH ss AS (
+      SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st, s.date AS dt FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
+      WHERE s.user_id = ?1 AND (s.finished_at IS NOT NULL OR s.started_at <= ?7) AND s.date BETWEEN ?5 AND ?4 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
+    rk AS (SELECT ex, sid, gym, st, dt, ROW_NUMBER() OVER (PARTITION BY ex, gym ORDER BY dt DESC, st DESC) AS rn FROM ss),
+    exs AS (SELECT ex FROM rk GROUP BY ex ORDER BY MAX(dt) DESC, ex LIMIT ?6),
+    ${TOP_COM_DELOAD("rk WHERE rn <= ?2 AND ex IN (SELECT ex FROM exs)")}
+    ${SERIES_DE_TOP}`).bind(uid, n, idsJson, ate, desde, maxEx, fechadas).all<LinhaCarga>();
+  const por = new Map<string, Map<string, SessaoLugar>>(), daJanela = new Set<string>();
+  const juntar = (rows: LinhaCarga[], dest: Map<string, Map<string, SessaoLugar>>) => {
+    for (const r of rows) {
+      const m = dest.get(r.ex) ?? dest.set(r.ex, new Map()).get(r.ex)!;
+      const x = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, dia: r.dt, sets: [], ...(r.dl ? { deload: true } : {}) }).get(r.sid)!;
+      x.sets.push({ kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.rir != null ? { rir: r.rir } : {}), ...(r.segundos ? { segundos: r.segundos } : {}) });
+    }
+  };
+  juntar(results, por);
+  for (const r of results) daJanela.add(`${r.ex}|${r.gym ?? ""}`);
+  // 2) só a ÚLTIMA sessão anterior à janela, para o que não tem sessão nela (por exercício e academia): é a referência de "última vez" e de
+  //    carga, não entra na contagem de estabilidade. Mesma consulta enxuta: bind, user_id, só `top` com rn = 1.
+  const { results: antigas } = await env.DB.prepare(`WITH ss AS (
+      SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st, s.date AS dt FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
+      WHERE s.user_id = ?1 AND (s.finished_at IS NOT NULL OR s.started_at <= ?7) AND s.date < ?5 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
+    rk AS (SELECT ex, sid, gym, st, dt, ROW_NUMBER() OVER (PARTITION BY ex, gym ORDER BY dt DESC, st DESC) AS rn FROM ss
+      WHERE (ex || '|' || COALESCE(gym, '')) NOT IN (SELECT value FROM json_each(?2))),
+    exs AS (SELECT ex FROM rk GROUP BY ex ORDER BY MAX(dt) DESC, ex LIMIT ?6),
+    ${TOP_COM_DELOAD("rk WHERE rn = 1 AND ex IN (SELECT ex FROM exs)")}
+    ${SERIES_DE_TOP}`).bind(uid, JSON.stringify([...daJanela]), idsJson, ate, desde, maxEx, fechadas).all<LinhaCarga>();
+  if (antigas.length) {
+    // halter, barra e peso do corpo têm um histórico só (qualquer academia): sem sessão na janela, vale UMA antiga (a mais recente), não uma por academia
+    const velhas = new Map<string, Map<string, SessaoLugar>>();
+    juntar(antigas, velhas);
+    const cus = [...velhas.keys()].filter((x) => ehIdPersonalizado(x)), meus: Record<string, { aparelho: string | null }> = {};
+    for (let k = 0; k < cus.length; k += 20) Object.assign(meus, await mapaPersonalizados(env, uid, cus.slice(k, k + 20))); // 20 por vez
+    for (const [ex, m] of velhas) {
+      const sess = [...m.entries()].sort(([, a], [, b]) => maisRecente(a, b));
+      const mantem = historicoPorLocal(ex, meus) ? sess : sess.slice(0, 1);
+      if (!historicoPorLocal(ex, meus) && por.has(ex)) continue; // já tem sessão na janela: a referência existe
+      const dest = por.get(ex) ?? por.set(ex, new Map()).get(ex)!;
+      for (const [sid, x] of mantem) dest.set(sid, x);
+    }
+  }
+  return new Map([...por].map(([ex, m]) => [ex, [...m.values()].sort(maisRecente)]));
+}
 
 /** Resumo do treino encerrado (volume, séries, PRs, médias vs última vez) a partir do que está no banco; grava em session.summary. */
 export async function summarizeSession(env: Env, uid: string, sid: string) {

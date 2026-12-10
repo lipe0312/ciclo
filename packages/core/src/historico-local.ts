@@ -18,7 +18,12 @@ export function historicoPorLocal(exerciseId: string, personalizados?: Personali
 }
 
 /** Uma sessão passada de um exercício, com o lugar onde foi feita (null = sem academia). */
-export interface SessaoLugar<T = SetLog[]> { gymId: string | null; startedAt: number; sets: T }
+/** `deload` (#249): a sessão foi numa semana de deload; zera a contagem de topos seguidos.
+ *  `dia` (#249): a data do treino (YYYY-MM-DD). Lançamento retroativo tem `startedAt` novo e dia antigo: a ordem vale pelo dia. */
+export interface SessaoLugar<T = SetLog[]> { gymId: string | null; startedAt: number; sets: T; deload?: boolean; dia?: string }
+/** Ordem "mais recente primeiro": pelo dia do treino quando as duas têm, depois pelo começo. */
+export const maisRecente = (a: { startedAt: number; dia?: string }, b: { startedAt: number; dia?: string }) =>
+  a.dia && b.dia && a.dia !== b.dia ? (a.dia < b.dia ? 1 : -1) : b.startedAt - a.startedAt;
 export interface HistoricoEscolhido<T> {
   /** "aqui": o histórico vale para esta academia · "outra": só há de outra academia (estimativa) · "nenhuma": nunca feito. */
   origem: "aqui" | "outra" | "nenhuma";
@@ -31,7 +36,7 @@ export interface HistoricoEscolhido<T> {
 
 /** Escolhe o histórico que vale na academia `gymId` (undefined e null = sem academia). */
 export function escolherHistorico<T>(exerciseId: string, sessoes: readonly SessaoLugar<T>[], gymId: string | null | undefined, personalizados?: PersonalizadoAparelho): HistoricoEscolhido<T> {
-  const todas = [...sessoes].sort((a, b) => b.startedAt - a.startedAt);
+  const todas = [...sessoes].sort(maisRecente);
   if (!historicoPorLocal(exerciseId, personalizados)) return todas.length ? { origem: "aqui", sessoes: todas, ultima: todas[0], outra: null } : { origem: "nenhuma", sessoes: [], ultima: null, outra: null };
   const lugar = gymId ?? null;
   const aqui = todas.filter((x) => x.gymId === lugar);

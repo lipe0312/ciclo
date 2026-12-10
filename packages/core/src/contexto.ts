@@ -58,6 +58,8 @@ export interface EstadoContexto {
   comida?: { registros: FoodEntry[]; metas: { kcal: number; protein: number } };
   /** séries das 2 últimas semanas (revisão) */
   series?: { date: string; exerciseId: string; muscle: MuscleId; kg: number; reps: number }[];
+  /** #249 próxima carga por exercício (a regra do app: nextTarget sobre as últimas sessões); só entra o que o Worker calculou */
+  proximas?: Record<string, { kg: number; reps: number; sobe: boolean; motivo: string; academia: string | null; porAcademia: boolean }>;
   medidas?: { date: string; armCm: number | null; waistCm: number | null }[];
   /** #90 resumo do histórico (resumoHistorico): gerar → mês + semana; tempo (treino avulso) → mês + N dias */
   historico?: ResumoHistorico | null;
@@ -159,6 +161,16 @@ function cargasChave(e: EstadoContexto, prios: MuscleId[]): string[] {
     .map(([id, b]) => { const pct = Math.round((b.w0 / b.w1 - 1) * 100); return `${id}: ${b.w1.toFixed(1)}→${b.w0.toFixed(1)} kg e1RM (${pct >= 0 ? "+" : ""}${pct}%)`; });
 }
 
+/** #249 Próxima carga dos exercícios das prioridades (a mesma regra do app: sobe só com o topo confirmado): uma linha curta cada. */
+function proximasCargas(e: EstadoContexto, prios: MuscleId[]): string[] {
+  const musc = new Map<string, MuscleId>();
+  for (const s of e.series ?? []) if (prios.includes(s.muscle)) musc.set(s.exerciseId, s.muscle);
+  return [...musc.entries()].filter(([id]) => hasEx(id) && e.proximas?.[id])
+    .sort(([ia, a], [ib, b]) => prios.indexOf(a) - prios.indexOf(b) || (ia < ib ? -1 : 1))
+    .slice(0, MAX_CARGAS)
+    .map(([id]) => { const p = e.proximas![id]; return `${id}${p.porAcademia ? ` [academia ${p.academia ?? "nenhuma"}]` : ""}: ${p.sobe ? "subir para" : "manter"} ${p.kg} kg × ${p.reps} · ${oneLine(p.motivo)}`; });
+}
+
 function medidas(e: EstadoContexto): Record<string, number | null> {
   const ms = [...(e.medidas ?? [])].sort((a, b) => (a.date < b.date ? -1 : 1));
   const last = (k: "armCm" | "waistCm", until?: string) => [...ms].reverse().find((m) => m[k] != null && (!until || m.date <= until));
@@ -182,6 +194,7 @@ function fatiaRevisao(e: EstadoContexto, prios: MuscleId[]): Record<string, unkn
   return {
     volume: s ? volumeLinha(s) : {},
     cargas: cargasChave(e, prios),
+    proximasCargas: proximasCargas(e, prios), // #249
     aderencia: { presenca: `${s?.presenca?.fui ?? 0}/${s?.presenca?.meta ?? 0}`, checkins: `${s?.checkins ?? 0}/7`, proteina: `${prot.hit}/${prot.of}` },
     medidas: medidas(e),
     // #124 única fatia com texto livre além do objetivo: o motivo das faltas, marcado {tipo:"dado_do_usuario"}, em uma
