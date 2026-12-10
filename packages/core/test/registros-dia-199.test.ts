@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   aguaPorDia, cardioDoCheckout, cardioMinutos, cardioPorDia, checkoutCardioEntry, checkoutCardioJson, diasTreinados, healthWeek, mediasSemana,
-  passosDoCheckout, presencaAoResponder, presencaUnificada, resumoTreino, sonoPorDia, treinouDaPresenca, weekDates,
+  passosDoCheckout, presencaAoResponder, presencaUnificada, resumoTreino, sonoPorDia, treinosPorDia, treinouDaPresenca, weekDates,
 } from "../src/index.ts";
 import type { CheckoutLite } from "../src/index.ts";
 import { evolucao, janelaEvolucao } from "../src/evolucao.ts";
@@ -34,6 +34,13 @@ test("presença: responder o Treinou? grava na presença sem apagar folga nem o 
   // relato do Chat só completa o dia vazio
   assert.equal(presencaAoResponder(null, true, "completar"), "fui");
   assert.equal(presencaAoResponder({ status: "nao_fui", source: "app" }, true, "completar"), null);
+  // checkout salvo sem resposta desfaz a presença marcada à mão; nunca a do treino gravado; resumo/recap sem resposta não mexe
+  assert.equal(presencaAoResponder({ status: "fui", source: "app" }, null, "checkout"), "apagar");
+  assert.equal(presencaAoResponder({ status: "folga", source: "claude" }, null, "checkout"), "apagar");
+  assert.equal(presencaAoResponder({ status: "fui", source: "inicio" }, null, "checkout"), null);
+  assert.equal(presencaAoResponder(null, null, "checkout"), null);
+  assert.equal(presencaAoResponder({ status: "fui", source: "app" }, null, "substituir"), null);
+  assert.equal(presencaAoResponder({ status: "fui", source: "app" }, false, "checkout"), "nao_fui");
 });
 
 test("presença: regra da migration para as cópias antigas (checkout.trained × attendance)", () => {
@@ -41,13 +48,17 @@ test("presença: regra da migration para as cópias antigas (checkout.trained ×
   const co = (trained: boolean | null, updatedAt: number, source = "app") => ({ trained, source, updatedAt });
   assert.equal(presencaUnificada(null, null), null);
   assert.equal(presencaUnificada(null, co(null, 5)), null, "checkout sem resposta não cria presença");
-  assert.deepEqual(presencaUnificada(null, co(true, 5, "resumo")), att("fui", "resumo", 5), "só no checkout: vira presença");
-  assert.deepEqual(presencaUnificada(null, co(false, 5)), att("nao_fui", "app", 5));
-  assert.deepEqual(presencaUnificada(att("folga", "app", 1), co(false, 9)), att("folga", "app", 1), "compatível: fica a presença");
-  assert.deepEqual(presencaUnificada(att("fui", "fim", 1), co(false, 9)), att("fui", "fim", 1), "treino gravado vence");
-  assert.deepEqual(presencaUnificada(att("fui", "app", 1), co(false, 9)), att("nao_fui", "app", 9), "divergente: o mais recente vence");
-  assert.deepEqual(presencaUnificada(att("nao_fui", "claude", 9), co(true, 1)), att("nao_fui", "claude", 9));
-  assert.deepEqual(presencaUnificada(att("nao_fui", "claude", 5), co(true, 5)), att("nao_fui", "claude", 5), "empate: fica a presença");
+  assert.deepEqual(presencaUnificada(null, co(true, 5, "resumo")), att("fui", "resumo", 5), "só no checkout: 'sim' vira presença");
+  assert.equal(presencaUnificada(null, co(false, 5)), null, "'não' sem presença não vira falta (desfazer o Treinei deixava 0 com o dia pendente)");
+  // havendo presença, ela vence sempre (o updated_at do checkout é da linha inteira: água ou nota também o mudam)
+  assert.deepEqual(presencaUnificada(att("fui", "app", 1), co(false, 9)), att("fui", "app", 1));
+  assert.deepEqual(presencaUnificada(att("folga", "app", 1), co(true, 9)), att("folga", "app", 1));
+  assert.deepEqual(presencaUnificada(att("nao_fui", "claude", 1), co(true, 9)), att("nao_fui", "claude", 1));
+});
+
+test("Treinou? por dia: sessão ou 'fui' = sim (sessão vence 'não fui'); não fui/folga = não; sem nada = fora", () => {
+  assert.deepEqual(treinosPorDia([W[2], W[3]], [{ date: W[0], status: "fui" }, { date: W[1], status: "folga" }, { date: W[3], status: "nao_fui" }, { date: W[4], status: "nao_fui" }]),
+    [{ date: W[0], treinou: true }, { date: W[1], treinou: false }, { date: W[2], treinou: true }, { date: W[3], treinou: true }, { date: W[4], treinou: false }]);
 });
 
 test("dias treinados = sessões ∪ 'fui' (nao_fui e folga não contam), sem repetir o dia", () => {

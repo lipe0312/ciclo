@@ -19,14 +19,15 @@ export function treinouDaPresenca(status: string | null | undefined): boolean | 
 const doTreino = (source: string) => (PRESENCA_DO_TREINO as readonly string[]).includes(source);
 
 /**
- * Resposta do "Treinou?" (checkout, resumo dos dias, recap) → status a gravar em attendance, ou null = não mexe.
- * Folga já é "não treinou" e o treino terminado no app vence o "não"; a mesma resposta não troca a origem.
- * "completar" (relato do Chat) só preenche o dia sem presença.
+ * Resposta do "Treinou?" (checkout, resumo dos dias, recap) → status a gravar em attendance, "apagar" ou null = não mexe.
+ * Folga já é "não treinou" e o treino gravado no app ('inicio'/'fim') vence o "não" e o "desfazer"; a mesma resposta não
+ * troca a origem. "completar" (relato do Chat) só preenche o dia sem presença. "checkout" (o formulário inteiro do dia):
+ * sem resposta desfaz a presença marcada à mão. O Worker repete as guardas no próprio SQL (corrida entre a leitura e a escrita).
  */
 export function presencaAoResponder(
-  atual: { status: string; source: string } | null | undefined, treinou: boolean | null, modo: "substituir" | "completar" = "substituir",
-): Attendance | null {
-  if (treinou == null) return null;
+  atual: { status: string; source: string } | null | undefined, treinou: boolean | null, modo: "checkout" | "substituir" | "completar" = "substituir",
+): Attendance | "apagar" | null {
+  if (treinou == null) return modo === "checkout" && atual && !(atual.status === "fui" && doTreino(atual.source)) ? "apagar" : null;
   if (atual) {
     if (modo === "completar" || treinouDaPresenca(atual.status) === treinou) return null;
     if (!treinou && atual.status === "fui" && doTreino(atual.source)) return null;
@@ -36,17 +37,21 @@ export function presencaAoResponder(
 
 export interface PresencaLinha { status: Attendance; source: string; updatedAt: number }
 /**
- * Regra da migration 0251 para as cópias antigas (checkout.trained × attendance), a mesma do SQL:
- * só no checkout → vira presença; compatíveis → fica a presença; treino gravado ('inicio'/'fim') vence;
- * divergentes → vence o updated_at mais recente (empate: a presença).
+ * Regra da migration 0251 para as cópias antigas (checkout.trained × attendance), a mesma do SQL: havendo presença, ela vence
+ * (o updated_at do checkout é o da linha inteira: mudar só a água o mexe). Sem presença, só o "sim" vira "fui": um "não"
+ * antigo pode ser o "Treinei" desfeito (o dia ficava pendente), e a coluna legada continua lá.
  */
 export function presencaUnificada(att: PresencaLinha | null, co: { trained: boolean | null; source: string; updatedAt: number } | null): PresencaLinha | null {
-  if (!co || co.trained == null) return att;
-  const doCheckout: PresencaLinha = { status: co.trained ? "fui" : "nao_fui", source: co.source, updatedAt: co.updatedAt };
-  if (!att) return doCheckout;
-  if (treinouDaPresenca(att.status) === co.trained) return att;
-  if (att.status === "fui" && doTreino(att.source)) return att;
-  return co.updatedAt > att.updatedAt ? doCheckout : att;
+  if (att) return att;
+  return co?.trained === true ? { status: "fui", source: co.source, updatedAt: co.updatedAt } : null;
+}
+
+/** "Treinou?" de cada dia com sessão ou presença: sessão ou "fui" = sim (a mesma conta de Hoje e da Evolução); não fui/folga = não. */
+export function treinosPorDia(sessoes: Iterable<string>, presenca: readonly { date: string; status: string }[]): { date: string; treinou: boolean }[] {
+  const sim = diasTreinados(sessoes, presenca), m = new Map<string, boolean>();
+  for (const p of presenca) { const t = treinouDaPresenca(p.status); if (t != null) m.set(p.date, t); }
+  for (const d of sim) m.set(d, true);
+  return porData([...m].map(([date, treinou]) => ({ date, treinou })));
 }
 
 /** Dias treinados = sessões ∪ presença "fui" (Hoje, resumo de treino e Evolução contam igual). */

@@ -10,8 +10,8 @@ import type { Env } from "./env.ts";
 import { HttpError, json, mes } from "./http.ts";
 import { regrasMedias } from "./comida-medias.ts";
 import { consultaAlcool, diasAlcool } from "./alcool.ts";
-import { aguaPorDia, cardioPorDia, sonoPorDia } from "@ciclo/core";
-import { consultaCardio, linhasCardio } from "./registros-dia.ts";
+import { aguaPorDia, sonoPorDia } from "@ciclo/core";
+import { cardioDias, consultaCardio } from "./registros-dia.ts";
 import type { Handler } from "./comida.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -65,7 +65,7 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
     de: deMes, ate: ateMes,
     sets: rows(0), e1rm: rows(1),
     sessoes: rows<{ date: string }>(2).map((x) => x.date),
-    presenca: rows(3), cardio: cardioPorDia(linhasCardio(r[4])),
+    presenca: rows(3), cardio: cardioDias(r[4]),
     peso: checkin.filter((x) => x.kg != null).map((x) => ({ date: x.date, kg: x.kg! })),
     sono: sonoPorDia(checkin.map((x) => ({ date: x.date, sleepH: x.horas }))),
     agua: aguaPorDia(checkout.map((x) => ({ date: x.date, waterMl: x.ml }))),

@@ -24,6 +24,8 @@ export const D = {
   checkins: {} as Record<string, CheckinVals>, checkouts: {} as Record<string, Checkout>,
   reminder: { lastOpen: null, snoozedOn: null, absenceDays: 2, absence: null, recap: null } as Lembrete,
   exams: [] as Exame[],
+  /** #199 "Treinou?" (presença ∪ sessão) e cardio total de cada dia, mesmo sem checkout: a mesma conta de Hoje e da Evolução */
+  dias: {} as Record<string, { treinou: boolean | null; cardioMin: number | null }>,
   /** dia aberto nos cartões de check-in/checkout (o calendário troca) */
   sel: today,
 };
@@ -93,10 +95,12 @@ export async function loadDiario() {
   if (!SERVER) return;
   try {
     const from = C.diarioDesde(today); // #254 inclui os 7 dias antes do calendário (média da água)
-    const r = await api<{ checkins: (CheckinVals & { date: string })[]; checkouts: Checkout[]; alcool: C.AlcoolDia[]; reminder: Lembrete; exams: Exame[] }>(
+    const r = await api<{ checkins: (CheckinVals & { date: string })[]; checkouts: Checkout[]; alcool: C.AlcoolDia[]; reminder: Lembrete; exams: Exame[];
+      registrosDia?: { date: string; treinou: boolean | null; cardioMin: number | null }[] }>(
       "GET", `/api/diario?from=${from}&to=${today}`);
     D.checkins = Object.fromEntries(r.checkins.map(({ date, ...c }) => [date, c]));
     D.checkouts = Object.fromEntries(r.checkouts.map((c: Checkout) => [c.date, c]));
+    D.dias = Object.fromEntries((r.registrosDia ?? []).map(({ date, ...x }) => [date, x]));
     receberAlcool(r.alcool ?? C.alcoolPorDia(r.checkouts, []), from, today);
     for (const c of r.checkouts) hidratarRespostaAlcool(c.date, c.alcoholReported === undefined ? c.alcohol : c.alcoholReported);
     D.reminder = { ...r.reminder, hoje: D.reminder.hoje }; D.exams = r.exams; D.loaded = true; D.failed = false;
@@ -117,6 +121,7 @@ export function saveCheckout(co: Checkout) {
   const alcohol = c.alcoholReported === undefined ? c.alcohol : c.alcoholReported;
   responderAlcool(c.date, alcohol);
   D.checkouts[c.date] = { ...c, alcohol: alcoolNoDia(c.date)?.alcohol ?? alcohol, alcoholReported: alcohol, source: "app" };
+  D.dias[c.date] = { cardioMin: D.dias[c.date]?.cardioMin ?? null, treinou: c.trained }; // #199 o servidor confere (treino gravado vence)
   // o cardio do checkout entra no resumo da semana (mesmo id do servidor: ck-<data>)
   const e = C.checkoutCardioEntry(c.date, c.cardio);
   S.week.cardio = S.week.cardio.filter((x) => x.id !== `ck-${c.date}`).concat(e && dates.includes(c.date) ? [e] : []);
@@ -147,6 +152,7 @@ export async function saveRecap(b: RecapBody) {
       alcohol: alcoolNoDia(d.date)?.alcohol ?? cur.alcohol, alcoholReported: alcohol ?? cur.alcoholReported,
       cardio: d.cardio ?? cur.cardio,
     };
+    if (d.trained != null) D.dias[d.date] = { cardioMin: D.dias[d.date]?.cardioMin ?? null, treinou: d.trained };
     if (d.trained != null && dates.includes(d.date) && !S.week.attendance[d.date]) S.week.attendance[d.date] = d.trained ? "fui" : "nao_fui";
   }
   for (const r of b.refeicoes ?? []) {

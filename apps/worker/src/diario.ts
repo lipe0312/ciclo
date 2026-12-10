@@ -4,9 +4,9 @@ import { CONTA_SQL, reconciliar, semRealNaRefeicao } from "./comida-estimativa.t
 import {
   BEBIDAS, CARDIO_BY_ID, EXAM_MAX_TEXT, MEALS, MOTIVO_FALTA_MAX, RECAP_MES_DIAS, kcalBebida, checkExamSummary, checkoutCardioEntry, estimateFood, estimativaRefeicao, CONF_SUBSTITUIDA, TEXTO_NAO_LEMBRO,
   examExpiresAt, faltasComMotivo, healthMaintenance, healthText, healthWeek, mergeRecap, limparMotivoFalta, mondayOf, motivoAoSalvar, recapDias, reviewWindow, totalDoses, weekDates,
-  cardioDoCheckout, cardioMinutos, cardioPorDia, checkoutCardioJson, passosDoCheckout, treinouDaPresenca,
+  cardioDoCheckout, cardioMinutos, checkoutCardioJson, passosDoCheckout, treinosPorDia,
 } from "@ciclo/core";
-import type { CheckoutLite, Doses, Meal } from "@ciclo/core";
+import type { CardioEntry, CheckoutLite, Doses, Meal } from "@ciclo/core";
 import { campoPii, cortarPii, reduzirLaudo } from "@ciclo/core/pii";
 import type { ResultadoPii } from "@ciclo/core/pii";
 import { contaPii, exigirSemSuspeita, limpador, limpadorDe, textoLivre } from "./texto-livre.ts";
@@ -14,8 +14,10 @@ import type { Env } from "./env.ts";
 import { HttpError, date, id, int, oneOf, str } from "./http.ts";
 import { consultaAlcool, diasAlcool, gravarMedidas, idsAdicao, relatoAlcool } from "./alcool.ts";
 import { parse } from "./db.ts";
-import { cardioDoCheckoutPorDia, consultaCardio, consultaPresenca, linhasCardio, presencaDosDias, presencaPorDia, responderTreinou } from "./registros-dia.ts";
-import type { LinhaCardio, LinhaPresenca } from "./registros-dia.ts";
+import {
+  AVISO_PRESENCA, cardioDias, cardioDoCheckoutPorDia, conferirPresenca, consultaCardio, consultaPresenca, consultaSessoes, linhasCardio, presencaDosDias, presencaPorDia,
+  registrosDoDia, responderTreinou,
+} from "./registros-dia.ts";
 
 // #166/#231 texto livre: o filtro mora em texto-livre.ts (db.ts também usa); reexportado para quem já importava daqui
 export { contaPii, exigirSemSuspeita, limpador, limpadorDe, textoLivre } from "./texto-livre.ts";
@@ -34,22 +36,29 @@ const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
 // ---------- checkout ----------
-// #199 fonte única: o "Treinou?" vem da presença (attendance) e o cardio com tipo/minutos da linha "ck-<data>" de cardio_log;
-// a linha do checkout guarda só os passos em cardio_json (a coluna trained ficou vazia, legado).
+// #199 fonte única: o "Treinou?" vem da presença (attendance) ∪ sessões, como em Hoje e na Evolução; o cardio com tipo/minutos é a
+// linha "ck-<data>" de cardio_log e `cardioMinDia` é o total do dia; o checkout grava só os passos em cardio_json. As colunas
+// legadas (trained, tipo/minutos em cardio_json) ficam no banco e não são lidas.
 interface CheckoutRow { date: string; cardio_json: string | null; water_ml: number | null; alcohol_yes: number | null; smoke: number | null; smoke_qty: number | null; caffeine_late: number | null; mood: number | null; sleep_ok: number | null; note: string | null; motivo_falta: string | null; source: string; updated_at: number }
 const b01 = (v: number | null) => (v == null ? null : v === 1);
-interface DoDia { presenca?: LinhaPresenca | null; ck?: LinhaCardio | null }
+type CkDia = { type: string; minutes: number; intensity: CardioEntry["intensity"] };
+interface DoDia { treinou?: boolean | null; ck?: CkDia | null; cardioMin?: number | null }
 const passos = (r: CheckoutRow) => passosDoCheckout(parse<unknown>(r.cardio_json, null));
 export const checkoutOut = (r: CheckoutRow, x: DoDia = {}) => ({
-  date: r.date, trained: treinouDaPresenca(x.presenca?.status), cardio: cardioDoCheckout(passos(r), x.ck), waterMl: r.water_ml, alcoholReported: b01(r.alcohol_yes), alcohol: b01(r.alcohol_yes),
+  date: r.date, trained: x.treinou ?? null, cardio: cardioDoCheckout(passos(r), x.ck), cardioMinDia: x.cardioMin ?? null, waterMl: r.water_ml, alcoholReported: b01(r.alcohol_yes), alcohol: b01(r.alcohol_yes),
   smoke: b01(r.smoke), smokeQty: r.smoke_qty, caffeineLate: b01(r.caffeine_late), mood: r.mood, sleptWell: b01(r.sleep_ok), note: r.note, motivoFalta: r.motivo_falta, source: r.source, updatedAt: r.updated_at,
 });
-const lite = (r: CheckoutRow, ck?: LinhaCardio): CheckoutLite =>
+const lite = (r: CheckoutRow, ck?: CkDia): CheckoutLite =>
   ({ date: r.date, alcohol: b01(r.alcohol_yes), smoke: b01(r.smoke), smokeQty: r.smoke_qty, caffeineLate: b01(r.caffeine_late), waterMl: r.water_ml, cardioMin: ck?.minutes ?? null, steps: passos(r), mood: r.mood });
-/** Checkouts do intervalo com o "Treinou?" (presença) e o cardio (cardio_log) do dia: uma consulta por tabela. */
-function checkoutsComDia(co: D1Result, att: D1Result, ca: D1Result, alcool: ReturnType<typeof diasAlcool>) {
-  const pres = presencaPorDia(att), ck = cardioDoCheckoutPorDia(linhasCardio(ca)), porDia = new Map(alcool.map(d => [d.date, d.alcohol]));
-  return (co.results as CheckoutRow[]).map(r => ({ ...checkoutOut(r, { presenca: pres.get(r.date), ck: ck.get(r.date) }), alcohol: porDia.get(r.date) ?? null }));
+/** Checkouts do intervalo com o "Treinou?" e o cardio do dia, e `registrosDia` (todo dia com presença, sessão ou cardio, mesmo
+ *  sem checkout): uma consulta por tabela, as funções do core de Hoje e da Evolução. */
+function checkoutsComDia(co: D1Result, att: D1Result, ses: D1Result, ca: D1Result, alcool: ReturnType<typeof diasAlcool>) {
+  const registrosDia = registrosDoDia(att, ses, ca), dia = new Map(registrosDia.map((x) => [x.date, x]));
+  const ck = cardioDoCheckoutPorDia(linhasCardio(ca)), porDia = new Map(alcool.map(d => [d.date, d.alcohol]));
+  const checkouts = (co.results as CheckoutRow[]).map(r => ({
+    ...checkoutOut(r, { treinou: dia.get(r.date)?.treinou, ck: ck.get(r.date), cardioMin: dia.get(r.date)?.cardioMin }), alcohol: porDia.get(r.date) ?? null,
+  }));
+  return { checkouts, registrosDia };
 }
 const CO_COLS = "date, cardio_json, water_ml, alcohol_yes, smoke, smoke_qty, caffeine_late, mood, sleep_ok, note, motivo_falta, source, updated_at";
 
@@ -73,7 +82,7 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
   const smoke = bool(b.smoke, "smoke");
   const cardio = parseCardio(b.cardio);
   const trained = bool(b.trained, "trained");
-  const now = Date.now(), pres = responderTreinou(env, uid, d, atual.get(d), trained == null ? null : trained === 1, source, now);
+  const now = Date.now(), pres = responderTreinou(env, uid, d, atual.get(d), trained == null ? null : trained === 1, source, now, "checkout");
   const motivo = motivoAoSalvar(trained == null ? null : pres.treinou, limpadorDe(conta).texto(str(b.motivoFalta, "motivoFalta", MOTIVO_FALTA_MAX, false))); // #231
   // #166 nota é texto livre: dado pessoal sai antes de gravar (a resposta diz quantos e de que tipo, nunca o valor)
   const notaF = textoLivre(str(b.note, "note", 1000, false), 1000, conta);
@@ -96,7 +105,8 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
           ON CONFLICT(user_id, id) DO UPDATE SET type=?4, minutes=?5, intensity=?6`).bind(uid, entry.id, d, entry.type, entry.minutes, entry.intensity, now)
       : env.DB.prepare("DELETE FROM cardio_log WHERE user_id = ?1 AND id = ?2").bind(uid, `ck-${d}`),
   ]);
-  return { ok: true, cardio: entry, ...(notaF ? campoPii(notaF) : {}) };
+  const mantida = await conferirPresenca(env, uid, [pres.quer]);
+  return { ok: true, cardio: entry, ...(mantida.length ? { presencaMantida: mantida, aviso: AVISO_PRESENCA } : {}), ...(notaF ? campoPii(notaF) : {}) };
 }
 
 /** Resumo dos dias sem abrir (formulário único ou relato ao Claude): completa o que faltava, sem apagar o que já existe. */
@@ -109,7 +119,7 @@ export async function saveDaysSummary(env: Env, uid: string, input: unknown, sou
     if (seen.has(d)) throw new HttpError(400, `dias[${i}].date repetida`); seen.add(d);
     return { i, o, d };
   });
-  const presenca = await presencaDosDias(env, uid, [...seen]);
+  const presenca = await presencaDosDias(env, uid, [...seen]), pedidos: ReturnType<typeof responderTreinou>["quer"][] = [];
   const st = dias.flatMap(({ i, o, d }) => {
     const trained = bool(o.trained, `dias[${i}].trained`);
     const nota = textoLivre(str(o.note, `dias[${i}].note`, 500, false), 500, conta); // #166 #231
@@ -126,11 +136,13 @@ export async function saveDaysSummary(env: Env, uid: string, input: unknown, sou
       ON CONFLICT(user_id, date) DO UPDATE SET ${upd}, updated_at = ?8`) // upd é constante do código, não do usuário
       .bind(uid, d, pres.treinou ? 1 : 0, relato.resposta, bool(o.sleptWell, `dias[${i}].sleptWell`), nota ? nota.texto : null, source, now)];
     q.push(...gravarMedidas(env, uid, d, relato, now, source === "claude" ? "completar" : "substituir"), ...pres.st);
+    pedidos.push(pres.quer);
     return q;
   });
   st.push(env.DB.prepare("UPDATE reminder_state SET absence_from = NULL, absence_to = NULL, updated_at = ?2 WHERE user_id = ?1").bind(uid, now));
   await env.DB.batch(st);
-  return { ok: true, dias: [...seen].sort(), ...campoPii(...notas) };
+  const mantida = await conferirPresenca(env, uid, pedidos);
+  return { ok: true, dias: [...seen].sort(), ...(mantida.length ? { presencaMantida: mantida, aviso: AVISO_PRESENCA } : {}), ...campoPii(...notas) };
 }
 
 // ---------- recap do período (#42) ----------
@@ -163,7 +175,7 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
   const textoF = textoLivre((str(b.texto, "texto", 1000, false) ?? "").trim() || null, 1000, await contaPii(env, uid)), texto = textoF?.texto || null; // #166 #231
   const now = Date.now(), seen = new Set<string>(), st: D1PreparedStatement[] = [];
   const kcalDia: Record<string, number | null> = {};
-  const presenca = await presencaDosDias(env, uid, dias.length ? [...inP] : []); // #199 o "Treinou?" mora na presença
+  const presenca = await presencaDosDias(env, uid, dias.length ? [...inP] : []), pedidos: ReturnType<typeof responderTreinou>["quer"][] = []; // #199 o "Treinou?" mora na presença
   for (const [i, x] of dias.entries()) {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const d = date(o.date, `dias[${i}].date`);
@@ -180,12 +192,13 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
     const cardio = o.cardio == null ? null : parseCardio(o.cardio);
     const entry = checkoutCardioEntry(d, cardio as never);
     const pres = responderTreinou(env, uid, d, presenca.get(d), trained == null ? null : trained === 1, "resumo", now);
-    // #199 cardio_json guarda só os passos (o cardio com tipo vai para cardio_log, abaixo); ?10 = veio cardio neste dia
+    pedidos.push(pres.quer);
+    // #199 cardio_json guarda só os passos (o cardio com tipo vai para cardio_log, abaixo); passos não enviados ficam como estão
     st.push(env.DB.prepare(`INSERT INTO checkout (user_id, date, cardio_json, alcohol_yes, smoke, smoke_qty, sleep_ok, source, updated_at) VALUES (?1, ?2, ?4, ?5, ?6, ?7, ?8, 'resumo', ?9)
-      ON CONFLICT(user_id, date) DO UPDATE SET motivo_falta = CASE WHEN ?3 = 1 THEN NULL ELSE motivo_falta END, cardio_json = CASE WHEN ?10 = 1 THEN ?4 ELSE cardio_json END, alcohol_yes = COALESCE(?5, alcohol_yes),
+      ON CONFLICT(user_id, date) DO UPDATE SET motivo_falta = CASE WHEN ?3 = 1 THEN NULL ELSE motivo_falta END, cardio_json = COALESCE(?4, cardio_json), alcohol_yes = COALESCE(?5, alcohol_yes),
         smoke = COALESCE(?6, smoke), smoke_qty = CASE WHEN ?6 IS NULL THEN smoke_qty ELSE ?7 END, sleep_ok = COALESCE(?8, sleep_ok), updated_at = ?9`)
       .bind(uid, d, pres.treinou ? 1 : 0, checkoutCardioJson(cardio), relato.resposta, smoke,
-        smoke ? int(o.smokeQty, `dias[${i}].smokeQty`, 1, 100, false) : null, bool(o.sleptWell, `dias[${i}].sleptWell`), now, cardio ? 1 : 0), ...pres.st);
+        smoke ? int(o.smokeQty, `dias[${i}].smokeQty`, 1, 100, false) : null, bool(o.sleptWell, `dias[${i}].sleptWell`), now), ...pres.st);
     if (entry) st.push(env.DB.prepare(`INSERT INTO cardio_log (user_id, id, date, type, minutes, intensity, distance_km, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)
       ON CONFLICT(user_id, id) DO UPDATE SET type=?4, minutes=?5, intensity=?6`).bind(uid, entry.id, d, entry.type, entry.minutes, entry.intensity, now));
     st.push(...gravarMedidas(env, uid, d, relato, now, adicionar ? "adicionar" : "substituir", ids));
@@ -227,7 +240,8 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
     .bind(uid, to, texto, now));
   st.push(env.DB.prepare("UPDATE reminder_state SET absence_from = NULL, absence_to = NULL, updated_at = ?2 WHERE user_id = ?1").bind(uid, now));
   await env.DB.batch(st);
-  return { ok: true, from, to, bebidaKcal: kcalDia, ...(textoF ? campoPii(textoF) : {}) };
+  const mantida = await conferirPresenca(env, uid, pedidos);
+  return { ok: true, from, to, bebidaKcal: kcalDia, ...(mantida.length ? { presencaMantida: mantida, aviso: AVISO_PRESENCA } : {}), ...(textoF ? campoPii(textoF) : {}) };
 }
 
 // ---------- lembrete ----------
@@ -272,19 +286,19 @@ export async function setReminder(env: Env, uid: string, b: Record<string, unkno
 export async function getDiary(env: Env, uid: string, from: string, to: string) {
   if (from > to || days(from, to) > 62) throw new HttpError(400, "intervalo de até 62 dias");
   await purgeExpiredExams(env, Date.now(), uid);
-  const [ci, co, rem, ex, al, att, ca] = await env.DB.batch([
+  const [ci, co, rem, ex, al, att, ses, ca] = await env.DB.batch([
     env.DB.prepare("SELECT date, sleep_h, energy, soreness, stress, food, weight_kg, note FROM checkin WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date").bind(uid, from, to),
     env.DB.prepare(`SELECT ${CO_COLS} FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date`).bind(uid, from, to),
     env.DB.prepare("SELECT last_open, snoozed_on, absence_days, absence_from, absence_to FROM reminder_state WHERE user_id = ?1").bind(uid),
     env.DB.prepare("SELECT id, label, created_at, expires_at, analyzed_at, status, summary_json, raw_text IS NOT NULL AS has_text FROM health_exam WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 30").bind(uid),
     consultaAlcool(env, uid, from, to),
-    consultaPresenca(env, uid, from, to), consultaCardio(env, uid, from, to),
+    consultaPresenca(env, uid, from, to), consultaSessoes(env, uid, from, to), consultaCardio(env, uid, from, to),
   ]);
-  const alcool = diasAlcool(al);
+  const alcool = diasAlcool(al), { checkouts, registrosDia } = checkoutsComDia(co, att, ses, ca, alcool);
   return {
-    alcool, checkins: (ci.results as { date: string; sleep_h: number; energy: number; soreness: number; stress: number; food: number; weight_kg: number | null; note: string | null }[])
+    alcool, registrosDia, checkins: (ci.results as { date: string; sleep_h: number; energy: number; soreness: number; stress: number; food: number; weight_kg: number | null; note: string | null }[])
       .map((c) => ({ date: c.date, sleepH: c.sleep_h, energy: c.energy, soreness: c.soreness, stress: c.stress, food: c.food, weightKg: c.weight_kg, note: c.note })),
-    checkouts: checkoutsComDia(co, att, ca, alcool),
+    checkouts,
     reminder: reminderOut((rem.results[0] as ReminderRow | undefined) ?? null),
     exams: (ex.results as { id: string; label: string; created_at: number; expires_at: number; analyzed_at: number | null; status: string; summary_json: string | null; has_text: number }[])
       .map((e) => ({ id: e.id, label: e.label, createdAt: e.created_at, expiresAt: e.expires_at, analyzedAt: e.analyzed_at, status: e.status, summary: parse(e.summary_json, null), hasText: !!e.has_text })),
@@ -301,9 +315,9 @@ export async function healthOfWeek(env: Env, uid: string, anyDate: string) {
     consultaAlcool(env, uid, dates[0], dates[6]),
   ]);
   // #199 cardio: todas as linhas de cardio_log (a do checkout e as do treino), somadas pela mesma função de Hoje e da Evolução
-  const cardio = linhasCardio(ca), ck = cardioDoCheckoutPorDia(cardio);
+  const ck = cardioDoCheckoutPorDia(linhasCardio(ca));
   const hw = healthWeek(dates, (ci.results as { date: string; sleep_h: number }[]).map((c) => ({ date: c.date, sleepH: c.sleep_h })),
-    (co.results as CheckoutRow[]).map((r) => lite(r, ck.get(r.date))), cardioMinutos(cardioPorDia(cardio), dates[0], dates[6]), diasAlcool(al));
+    (co.results as CheckoutRow[]).map((r) => lite(r, ck.get(r.date))), cardioMinutos(cardioDias(ca), dates[0], dates[6]), diasAlcool(al));
   const m = healthMaintenance(hw);
   return { semana: dates[0], medias: hw, manutencao: m, texto: healthText(hw, m) };
 }
@@ -311,13 +325,15 @@ export async function healthOfWeek(env: Env, uid: string, anyDate: string) {
 /** #124 Faltas da semana com o motivo (core: faltasComMotivo), para ciclo_estado e ciclo_contexto revisao. Só da conta. */
 export async function faltasDaSemana(env: Env, uid: string, anyDate: string, hoje: string) {
   const dates = weekDates(mondayOf(anyDate));
-  const [att, co] = await env.DB.batch([
-    consultaPresenca(env, uid, dates[0], dates[6]),
+  const [att, ses, co] = await env.DB.batch([
+    consultaPresenca(env, uid, dates[0], dates[6]), consultaSessoes(env, uid, dates[0], dates[6]),
     env.DB.prepare("SELECT date, motivo_falta FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3").bind(uid, dates[0], dates[6]),
   ]);
-  const pres = presencaPorDia(att); // #199 o "Treinou?" é o da presença
-  return faltasComMotivo(dates, hoje, Object.fromEntries([...pres].map(([d, p]) => [d, p.status])),
-    (co.results as { date: string; motivo_falta: string | null }[]).map((c) => ({ date: c.date, trained: treinouDaPresenca(pres.get(c.date)?.status), motivoFalta: c.motivo_falta })));
+  // #199 o "Treinou?" de cada dia pela mesma função de Hoje e da Evolução (sessão registrada vence "não fui")
+  const pres = presencaPorDia(att);
+  const treinou = new Map(treinosPorDia((ses.results as { date: string }[]).map((x) => x.date), [...pres.values()]).map((x) => [x.date, x.treinou]));
+  return faltasComMotivo(dates, hoje, Object.fromEntries([...pres].map(([d, p]) => [d, treinou.get(d) ? "fui" : p.status])),
+    (co.results as { date: string; motivo_falta: string | null }[]).map((c) => ({ date: c.date, trained: treinou.get(c.date) ?? null, motivoFalta: c.motivo_falta })));
 }
 
 /** #124 Presença dada pela IA (ciclo_marcar_presenca): o "Treinou?" do dia já é a presença (#199). "não fui" grava o motivo no
@@ -330,12 +346,12 @@ export function sincronizarCheckinDaPresenca(env: Env, uid: string, d: string, s
 }
 
 export async function checkoutsBetween(env: Env, uid: string, from: string, to: string) {
-  const [co, al, att, ca] = await env.DB.batch([
+  const [co, al, att, ses, ca] = await env.DB.batch([
     env.DB.prepare(`SELECT ${CO_COLS} FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date`).bind(uid, from, to),
-    consultaAlcool(env, uid, from, to), consultaPresenca(env, uid, from, to), consultaCardio(env, uid, from, to),
+    consultaAlcool(env, uid, from, to), consultaPresenca(env, uid, from, to), consultaSessoes(env, uid, from, to), consultaCardio(env, uid, from, to),
   ]);
   const alcool = diasAlcool(al);
-  return { alcool, checkouts: checkoutsComDia(co, att, ca, alcool) };
+  return { alcool, ...checkoutsComDia(co, att, ses, ca, alcool) };
 }
 
 // ---------- exames ----------

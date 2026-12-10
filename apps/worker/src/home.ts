@@ -8,8 +8,8 @@ import type { HomeRaw } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, json, oneOf, readJson } from "./http.ts";
 import { getProfile, listGyms } from "./db.ts";
-import { aguaPorDia, cardioPorDia, sonoPorDia } from "@ciclo/core";
-import { consultaCardio, linhasCardio } from "./registros-dia.ts";
+import { aguaPorDia, sonoPorDia } from "@ciclo/core";
+import { cardioDias, consultaCardio } from "./registros-dia.ts";
 import type { Handler } from "./comida.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -59,7 +59,7 @@ export async function getHome(env: Env, u: Pick<AuthUser, "id" | "createdAt" | "
     e1rm: rows<{ date: string; exerciseId: string; e1rm: number }>(1),
     sessoes: rows<{ date: string }>(2).map((x) => x.date),
     presenca: rows<{ date: string }>(3).map((x) => x.date),
-    cardio: cardioPorDia(linhasCardio(r[4])),
+    cardio: cardioDias(r[4]),
     pesos: rows<{ date: string; kg: number }>(5),
     medidas: rows<{ date: string; braco: number | null; cintura: number | null }>(6),
     comida: rows<{ date: string; kcal: number | null; prot: number | null }>(7).map((x) => ({ date: x.date, kcal: x.kcal ?? 0, prot: x.prot ?? 0 })),
