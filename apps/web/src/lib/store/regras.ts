@@ -37,10 +37,33 @@ export function computePlan(force = false): C.DayPlan {
 }
 export const activePlan = (): C.DayPlan => (S.session && !S.session.finishedAt ? S.session.plan : computePlan());
 
+/** #248 A academia do treino: a da sessão em andamento; senão a escolhida na tela (null = sem academia). */
+export const lugarAtual = (): string | null => (S.session && !S.session.finishedAt ? S.session.gymId : S.ui.gymId) ?? null;
+/** #248 Nome do lugar nas telas. */
+export const nomeLugar = (gymId: string | null | undefined) => gymId ? S.gyms.find((g) => g.id === gymId)?.name ?? "outra academia" : "Sem academia";
+/** #248 O histórico que vale na academia `gymId`: máquina e polia só enxergam as sessões dela (halter, barra e peso do corpo, todas).
+ *  Sem a lista por academia (demonstração, treino feito agora) vale o `history` do aparelho. */
+export function historicoNaAcademia(exId: string, gymId: string | null | undefined): { ultima: C.SetLog[] | null; outra: { gymId: string | null; sets: C.SetLog[] } | null } {
+  if (!C.historicoPorLocal(exId, S.personalizados)) return { ultima: S.history[exId]?.length ? S.history[exId] : null, outra: null };
+  const porLugar = S.historyGym[exId];
+  if (!porLugar) return { ultima: S.history[exId]?.length ? S.history[exId] : null, outra: null };
+  const e = C.escolherHistorico(exId, porLugar, gymId, S.personalizados);
+  return { ultima: e.ultima?.sets.length ? e.ultima.sets : null, outra: e.outra ? { gymId: e.outra.gymId, sets: e.outra.sets } : null };
+}
+/** #248 Terminou o treino: a sessão vira a "última vez" do aparelho na academia dela. */
+export function registrarHistorico(exId: string, gymId: string | null, startedAt: number, sets: C.SetLog[]) {
+  S.history[exId] = sets;
+  if (C.historicoPorLocal(exId, S.personalizados)) S.historyGym[exId] = [{ gymId, startedAt, sets }, ...(S.historyGym[exId] ?? []).filter((g) => g.gymId !== gymId)];
+  delete S.pastOutra[exId];
+}
+
 export function suggestFor(it: C.PlanItem): { kg: number | null; reps: number; note: string } {
-  const ex = EXB[it.exerciseId];
-  const last = S.history[it.exerciseId];
-  if (last?.length && ex) { const t = C.nextTarget(last, it.reps, ex.inc); if (t) return { kg: t.kg, reps: t.reps, note: t.reason }; }
+  const ex = EXB[it.exerciseId], h = historicoNaAcademia(it.exerciseId, lugarAtual());
+  if (h.ultima && ex) { const t = C.nextTarget(h.ultima, it.reps, ex.inc); if (t) return { kg: t.kg, reps: t.reps, note: t.reason }; }
+  // #248 primeira vez no aparelho nesta academia: a carga de outra é só estimativa (confira na 1ª série)
+  const o = h.ultima ? null : S.pastOutra[it.exerciseId] ?? h.outra;
+  const est = o ? C.sugerirDeOutraAcademia(it.exerciseId, o.sets, it.reps[1]) : null;
+  if (est) return { kg: est.kg, reps: it.reps[0], note: est.note };
   // #74 o "como faz" do Meu treino atual (kg × reps) também vale como carga lembrada
   const sl = C.startLoad(it.exerciseId, [...(S.profile.remembered ?? []), ...C.lembradasDoTreino(S.profile.treinoAtual)], it.reps[1]);
   return { kg: sl.kg, reps: it.reps[0], note: sl.note };

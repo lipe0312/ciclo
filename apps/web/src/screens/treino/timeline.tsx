@@ -3,7 +3,7 @@
 import type { ItemSessao } from "@ciclo/core/sessao-dia";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit } from "../../lib/store/index.ts";
-import { EXB, mName, suggestFor } from "../../lib/store/regras.ts";
+import { EXB, mName, nomeLugar, suggestFor } from "../../lib/store/regras.ts";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
 import { fmt, img } from "../../lib/util.ts";
 import { ExImgs } from "./biblioteca.tsx";
@@ -11,7 +11,7 @@ import { Relogio, useTick } from "./relogio.tsx";
 import { BotaoMenu, openEdit, openComoFazer, openFinish, openSkip, openSwap } from "./folhas.tsx";
 import { MediaBox } from "./midia.tsx";
 import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";
-import { REASON_TXT, addSet, adjustRest, currentSets, curIdx, doneSets, dropSet, editedSet, ensureLogs, goEx, modoDe, nextSetOf, onTick, pastAll, pastOf, progress, refsOf, restFor, running, setCur, setModo, skipRest, toggleSet } from "./sessao.ts";
+import { REASON_TXT, addSet, adjustRest, currentSets, curIdx, doneSets, dropSet, editedSet, ensureLogs, goEx, modoDe, nextSetOf, onTick, outraAcademiaDe, pastAll, pastOf, progress, refsOf, restFor, running, setCur, setModo, skipRest, toggleSet } from "./sessao.ts";
 
 const kgReps = (kg: number, reps: number) => `${fmt(kg, kg % 1 ? 1 : 0)} kg × ${fmt(reps, reps % 1 ? 1 : 0)}`;
 
@@ -34,26 +34,39 @@ export function alvoTxt(it: C.PlanItem) {
   return C.medidaDe(it.exerciseId) === "tempo" ? `${it.sets} × ${it.reps[0]}–${it.reps[1]} s` : `${it.sets} séries por tempo`;
 }
 
+/** #248 De qual academia são a "última vez" e os recordes (só máquina e polia; halter, barra e peso do corpo valem em qualquer lugar). */
+function LugarRefs({ exId }: { exId: string }) {
+  if (!C.historicoPorLocal(exId, S.personalizados)) return null;
+  const aqui = nomeLugar(S.session.gymId ?? null);
+  return <p class="tiny sub refs-lugar" style="margin-top:8px">Histórico de <b>{aqui}</b>: este aparelho tem carga própria em cada academia.</p>;
+}
+/** #248 Primeira vez no aparelho nesta academia: sem referência aqui, só a carga de outra para conferir. */
+function PrimeiraVezAqui({ exId }: { exId: string }) {
+  const o = outraAcademiaDe(exId), aqui = nomeLugar(S.session.gymId ?? null);
+  const top = o?.sets.filter((x) => x.kg > 0 && !x.segundos).sort((a, b) => C.epley(b.kg, b.reps) - C.epley(a.kg, a.reps))[0];
+  return <p class="tiny sub" style="margin-top:8px">Primeira vez neste aparelho em <b>{aqui}</b>: sem referência ainda.{o && top ? <> Em {nomeLugar(o.gymId)} você fez <span class="num">{kgReps(top.kg, top.reps)}</span>.</> : null} O app aprende daqui.</p>;
+}
+
 /** #106 Referências por tempo: maior tempo da última vez, melhor tempo e o melhor de hoje. */
 function RefsTempo({ exId }: { exId: string }) {
   const r = C.refsTempo(pastOf(exId)), hoje = C.refsTempo([doneSets(exId)]);
-  if (!r) return <p class="tiny sub" style="margin-top:8px">Primeira vez por tempo neste exercício: sem referência ainda.</p>;
-  return <dl class="refs num" aria-label="Referências de tempo">
+  if (!r) return <><LugarRefs exId={exId} /><p class="tiny sub" style="margin-top:8px">Primeira vez por tempo neste exercício: sem referência ainda.</p></>;
+  return <><LugarRefs exId={exId} /><dl class="refs num" aria-label="Referências de tempo">
     <div><dt>Última vez</dt><dd>{C.fmtSegundos(r.ultimo)}</dd><dd class="tiny sub">maior de {r.series} séries</dd></div>
     <div><dt>Melhor tempo</dt><dd>{C.fmtSegundos(r.melhor)}</dd><dd class="tiny sub">de todas as sessões</dd></div>
-    <div><dt>Hoje</dt><dd>{hoje ? C.fmtSegundos(hoje.ultimo) : "—"}</dd><dd class="tiny sub">{hoje && hoje.ultimo > r.melhor ? "recorde!" : "maior série feita"}</dd></div></dl>;
+    <div><dt>Hoje</dt><dd>{hoje ? C.fmtSegundos(hoje.ultimo) : "—"}</dd><dd class="tiny sub">{hoje && hoje.ultimo > r.melhor ? "recorde!" : "maior série feita"}</dd></div></dl></>;
 }
 
 /** Médias e referências do exercício: última vez, média das últimas 4, melhor marca e e1RM de hoje. */
 function Refs({ exId }: { exId: string }) {
   if (modoDe(exId) === "tempo") return <RefsTempo exId={exId} />;
   const r = refsOf(exId), today = C.setStats(doneSets(exId));
-  if (!r.last) return <p class="tiny sub" style="margin-top:8px">Primeira vez neste exercício: sem referência ainda. O app aprende daqui.</p>;
-  return <dl class="refs num" aria-label="Médias e referências">
+  if (!r.last) return C.historicoPorLocal(exId, S.personalizados) ? <PrimeiraVezAqui exId={exId} /> : <p class="tiny sub" style="margin-top:8px">Primeira vez neste exercício: sem referência ainda. O app aprende daqui.</p>;
+  return <><LugarRefs exId={exId} /><dl class="refs num" aria-label="Médias e referências">
     <div><dt>Última vez</dt><dd>{kgReps(r.last.avgKg, r.last.avgReps)}</dd><dd class="tiny sub">média das {r.last.n} séries</dd></div>
     <div><dt>Últimas {r.avg4!.sessions}</dt><dd>{kgReps(r.avg4!.avgKg, r.avg4!.avgReps)}</dd><dd class="tiny sub">média por série</dd></div>
     <div><dt>Melhor marca</dt><dd>{kgReps(r.best!.kg, r.best!.reps)}</dd><dd class="tiny sub">e1RM {fmt(r.best!.e1rm, 1)} kg</dd></div>
-    <div><dt>e1RM hoje</dt><dd>{today ? `${fmt(today.bestE1rm, 1)} kg` : "—"}</dd><dd class="tiny sub">{today && today.bestE1rm > r.best!.e1rm + 1e-9 ? "recorde!" : "melhor série feita"}</dd></div></dl>;
+    <div><dt>e1RM hoje</dt><dd>{today ? `${fmt(today.bestE1rm, 1)} kg` : "—"}</dd><dd class="tiny sub">{today && today.bestE1rm > r.best!.e1rm + 1e-9 ? "recorde!" : "melhor série feita"}</dd></div></dl></>;
 }
 
 /** Séries do exercício atual. #106: medida "ambos" ganha o seletor Tempo | Reps; série por tempo tem um campo só (segundos). */

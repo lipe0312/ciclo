@@ -13,6 +13,7 @@ import { MediaBox } from "./midia.tsx";
 import { useTexto } from "../../lib/texto/index.ts";
 import { Estado } from "../../lib/estado/index.tsx";
 import { DetalhePersonalizado } from "./personalizado.tsx";
+import { CargaExercicio } from "./carga-exercicio.tsx";
 
 const List = ({ title, items, empty }: { title: string; items?: string[]; empty: string }) =>
   <Card><h2>{title}</h2>{items?.length ? <ol class="steps">{items.map((t, i) => <li key={i}>{t}</li>)}</ol> : <p class="small sub" style="margin-top:6px">{empty}</p>}</Card>;
@@ -39,6 +40,7 @@ export function Detalhe({ id }: { id: string }) {
     </div><div class="stack">
       {primary.length > 0 && <Card><h2>Músculos</h2><MapaMusculos primary={primary} secondary={it.secondary} size="sm" /></Card>}
       {it.type === "forca" && <Card><h2>Seu aparelho</h2><MediaBox exId={it.id} grande /></Card>}
+      {it.type === "forca" && <CargaExercicio id={it.id} />}
       {it.type === "forca" && <AlternativasLazy id={it.id} />}
       {alts.length > 0 && <Card><h2>Alternativas</h2>{alts.map((a) => <a key={a.id} class="alt altlink" href={href("treino", ["exercicio", a.id])}>
         {a.images.length ? <img src={img(C.imageSrc(a))} alt="" loading="lazy" width={56} height={56} /> : <span class="mbox"><Icon id="dumb" /></span>}<div><h3>{a.nm}</h3></div><Icon id="arrow" /></a>)}</Card>}
