@@ -252,14 +252,14 @@ export const TOOLS: Tool[] = [
       const to = a.to ? date(a.to, "to") : today(), from = a.from ? date(a.from, "from") : lastDays(to, 7)[0];
       if (from > to || lastDays(to, 31)[0] > from) throw new HttpError(400, "intervalo de até 31 dias");
       const dates: string[] = []; for (let d = from; d <= to; d = new Date(Date.parse(d + "T12:00:00Z") + 864e5).toISOString().slice(0, 10)) dates.push(d);
-      const [ci, { checkouts: co, alcool }, saude] = await Promise.all([
+      const [ci, { checkouts: co, alcool, registrosDia }, saude] = await Promise.all([
         env.DB.prepare("SELECT date, sleep_h, energy, soreness, stress, food, weight_kg FROM checkin WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date").bind(uid, from, to)
           .all<{ date: string; sleep_h: 5 | 6 | 7 | 8 | 9; energy: 1 | 2 | 3; soreness: 0 | 1 | 2; stress: 1 | 2 | 3; food: number; weight_kg: number | null }>(),
         checkoutsBetween(env, uid, from, to), healthOfWeek(env, uid, to),
       ]);
       const cov = diaryCoverage(dates, ci.results.map((c) => c.date), co.map((c) => c.date), today());
       return {
-        de: from, ate: to, alcool, buracos: cov.empty, cobertura: `${cov.checkins}/${cov.due} check-ins · ${cov.checkouts}/${cov.due} checkouts`,
+        de: from, ate: to, alcool, registrosDia, buracos: cov.empty, cobertura: `${cov.checkins}/${cov.due} check-ins · ${cov.checkouts}/${cov.due} checkouts`,
         checkins: ci.results.map((c) => ({ date: c.date, sono: c.sleep_h, energia: c.energy, dor: c.soreness, estresse: c.stress, comida: c.food, peso: c.weight_kg, prontidao: readiness({ sleepH: c.sleep_h, energy: c.energy, soreness: c.soreness, stress: c.stress }).label })),
         checkouts: co.map(({ updatedAt: _u, motivoFalta, ...c }) => ({ ...c, ...(motivoFalta ? { motivoFalta: dado(motivoFalta) } : {}) })), saude: saude.texto, manutencaoSugerida: saude.manutencao.suggest,
       };
