@@ -1,6 +1,6 @@
 // Checkout da noite, em TODOS os dias (com ou sem academia): treinou, cardio/passos, água, álcool, fumo, cafeína tarde, humor e nota.
 // #124 "Treinou? → Não" abre a justificativa opcional (stress, afazeres…), que a IA lê como dado na revisão da semana.
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { Card, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { StepperDigitar } from "../../lib/ui/stepper-digitar.tsx";
@@ -26,7 +26,7 @@ export function CheckoutCard() {
   const ses = S.week.sessions.find((s: any) => s.date === d);
   const trained = ses ? true : c.trained;
   const aguaInvalida = useRef(false); // campo de água aberto com valor inválido: salvar não passa por cima
-  const diaRef = useRef(d); if (diaRef.current !== d) { diaRef.current = d; aguaInvalida.current = false; } // #254 trocou o dia: o campo some, o bloqueio também
+  useEffect(() => { aguaInvalida.current = false; }, [d]); // #254 trocou o dia: o campo some, o bloqueio também (efeito, não render)
   function save() {
     if (aguaInvalida.current) return toast("Água: use de 0 a 10 L");
     if (c.cardio?.type && !c.cardio.minutes) return toast("Diga os minutos do cardio");
@@ -67,7 +67,7 @@ export function CheckoutCard() {
           onChange={(e) => { const n = parseInt(e.currentTarget.value.replace(/\D/g, ""), 10); setCardio({ steps: Number.isFinite(n) ? clamp(n, 0, 100000) : undefined }); }} /></div>
       <div class="ckrow"><span class="small">Água</span><span class="row" style="gap:8px"><StepperDigitar key={`ag-${d}`} value={water} step={0.25} sugerido={sugerida} semValor={c.waterMl == null} onStep={(s) => setWater(water + s)}
           digitar={{ label: "Água em litros", min: 0, max: C.CHECKOUT_LIMITS.waterMl / 1000, onSet: setWater, onInvalido: (b) => { aguaInvalida.current = b; } }} />
-        {sugerida ? <span class="tiny sub">média da semana · <button type="button" class="btn ghost agua-usar" onClick={() => setWater(water)}>Usar</button></span>
+        {sugerida ? <span class="tiny sub agua-sug">média da semana <button type="button" class="btn ghost agua-usar" onClick={() => setWater(water)}>Usar média</button></span>
           : <span class="tiny sub num">{fmt(Math.round(water / 0.25))} copos</span>}</span></div>
       <div>
         <div class="ckrow"><span class="small">Álcool</span><Seg opts={SIMNAO} value={bebeu} label="Bebeu álcool?" onPick={v => set({ alcohol: v, alcoholReported: v })} /></div>
