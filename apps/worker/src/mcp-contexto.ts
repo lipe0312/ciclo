@@ -3,7 +3,7 @@
 // (#121 o da semana, fonte única) é lido, mas o core só aproveita IDs do catálogo e séries (o nome, texto livre, é descartado).
 // #124 exceção na revisão: o motivo das faltas da semana, marcado {tipo:"dado_do_usuario"}.
 import { CONTA_SQL } from "./comida-estimativa.ts";
-import { JANELA_MES, MEMORIA, MUSCLE_IDS, PEDIDOS, academiaDoDia, academiasMcp, contexto, foodAverages, mondayOf, resumoClaude, resumoHistorico, resumoAlcool, weeklyTargets } from "@ciclo/core";
+import { JANELA_MES, MEMORIA, MUSCLE_IDS, PEDIDOS, academiaDoDia, academiasMcp, contexto, diasTreinados, foodAverages, mondayOf, resumoClaude, resumoHistorico, resumoAlcool, weeklyTargets } from "@ciclo/core";
 import type { EstadoContexto, EstadoResumo, FoodEntry, Meal, MuscleId, Pedido } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { EMPTY_MSG, getProfile, listGyms, parse, weekState } from "./db.ts";
@@ -75,7 +75,8 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     semana: week ? {
       inicio: monday, diasRestantes, minutos: minutos ?? profile.minutes,
       alvo: weeklyTargets(nivel, profile.priorities), feito: week.done, freq: week.freq,
-      presenca: { fui: (week.attendance as { status: string }[]).filter((x) => x.status === "fui").length, meta: profile.daysTarget },
+      // #199 dias treinados = sessões ∪ "fui", a mesma conta de Hoje e da Evolução
+      presenca: { fui: diasTreinados(week.sessions.map((s) => s.date), week.attendance as { date: string; status: string }[]).size, meta: profile.daysTarget },
       checkins: week.checkins.length,
     } : undefined,
     comida: food ? { registros: food.results.map((r): FoodEntry => ({ date: r.date, meal: r.meal, kcal: r.kcal, prot: r.protein })), metas: { kcal: diet.kcal ?? 0, protein: diet.protein ?? 0 } } : undefined,

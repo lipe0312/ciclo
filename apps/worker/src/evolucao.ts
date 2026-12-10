@@ -10,6 +10,8 @@ import type { Env } from "./env.ts";
 import { HttpError, json, mes } from "./http.ts";
 import { regrasMedias } from "./comida-medias.ts";
 import { consultaAlcool, diasAlcool } from "./alcool.ts";
+import { aguaPorDia, cardioPorDia, sonoPorDia } from "@ciclo/core";
+import { consultaCardio, linhasCardio } from "./registros-dia.ts";
 import type { Handler } from "./comida.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -34,7 +36,7 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
         WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND l.kg > 0 AND l.reps > 0 GROUP BY s.date, l.exercise_id LIMIT 8000`, de, ate),
       q("SELECT DISTINCT date FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
       q("SELECT date, status FROM attendance WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
-      q("SELECT date, SUM(minutes) AS minutes FROM cardio_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date LIMIT 400", de, ate),
+      consultaCardio(env, uid, de, ate), // #199 a mesma leitura do Diário, de Hoje e do MCP
       q("SELECT date, weight_kg AS kg, sleep_h AS horas FROM checkin WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 400", de, ate),
       q("SELECT date, water_ml AS ml FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
       q("SELECT date, arm_cm AS braco, waist_cm AS cintura, shoulder_cm AS ombro FROM measurement WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date LIMIT 400", de, ate),
@@ -57,15 +59,16 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
   const rows = <T>(i: number) => (r[i].results ?? []) as T[];
   const ponto = (i: number): PontoEvo | null => { const x = rows<{ date: string; v: number }>(i)[0]; return x ? { date: x.date, value: x.v } : null; };
   const checkin = rows<{ date: string; kg: number | null; horas: number | null }>(5), checkout = rows<{ date: string; ml: number | null }>(6);
+  // #199 cardio, água e sono por dia pelas funções do core (as mesmas da Saúde da semana e de Hoje)
   const alcool = diasAlcool(r[9]);
   return {
     de: deMes, ate: ateMes,
     sets: rows(0), e1rm: rows(1),
     sessoes: rows<{ date: string }>(2).map((x) => x.date),
-    presenca: rows(3), cardio: rows(4),
+    presenca: rows(3), cardio: cardioPorDia(linhasCardio(r[4])),
     peso: checkin.filter((x) => x.kg != null).map((x) => ({ date: x.date, kg: x.kg! })),
-    sono: checkin.filter((x) => x.horas != null).map((x) => ({ date: x.date, horas: x.horas! })),
-    agua: checkout.filter((x) => x.ml != null).map((x) => ({ date: x.date, litros: x.ml! / 1000 })),
+    sono: sonoPorDia(checkin.map((x) => ({ date: x.date, sleepH: x.horas }))),
+    agua: aguaPorDia(checkout.map((x) => ({ date: x.date, waterMl: x.ml }))),
     alcool,
     medidas: rows(7),
     refeicoes: rows<{ date: string; meal: Meal | null; kcal: number | null; prot: number | null }>(8).map((x) => ({ date: x.date, meal: x.meal, kcal: x.kcal ?? 0, prot: x.prot ?? 0 })),
