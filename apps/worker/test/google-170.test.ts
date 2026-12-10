@@ -92,7 +92,7 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   assert.ok(!JSON.stringify(env.DB.raw.prepare("SELECT * FROM user_google").all()).includes("foto"), "nada de foto nem perfil");
   assert.equal(env.DB.raw.prepare("SELECT used_at IS NOT NULL AS u FROM invites WHERE id = ?").get(inv.data.id).u, 1, "convite gasto no mesmo batch");
   assert.equal(env.DB.raw.prepare("SELECT via FROM sessions WHERE user_id = (SELECT user_id FROM user_google WHERE sub = 'g-ana')").get().via, "google");
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM consent WHERE user_id = (SELECT user_id FROM user_google WHERE sub = 'g-ana')").get().n, 2, "aceite gravado");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM consent WHERE user_id = (SELECT user_id FROM user_google WHERE sub = 'g-ana')").get().n, 3, "aceite gravado (termos, privacidade e 18+, #204)");
   const dv = await devices(env, r1.cookie);
   assert.equal(dv.google.disponivel, true); assert.equal(dv.google.conectado, true); assert.equal(dv.google.email, inv.data.email);
 
@@ -441,4 +441,17 @@ test("#232 revisão: assinatura recusada conta como falha (IP e global); chaves 
   const ip1 = falhasDoIp(env), gl1 = global();
   assert.equal((await entrarG(env)).loc, "/#entrar?google=fora");
   assert.equal(falhasDoIp(env), ip1, "fora do ar não é culpa de quem entra"); assert.equal(global(), gl1);
+});
+
+test("#204 criar com Google: a idade do cadastro guardado no início é conferida de novo na volta (cadastro de antes da regra de 18+)", async () => {
+  const { env, inv, corpo } = await base();
+  const c1 = await inicio(env, "criar", { body: corpo });
+  assert.equal(c1.status, 200, JSON.stringify(c1.data));
+  // simula um cadastro começado com a regra antiga (13+): 17 anos já guardados no desafio
+  const menor = `${new Date().getUTCFullYear() - 17}-01-01`;
+  assert.equal(env.DB.raw.prepare("UPDATE auth_challenge SET data = json_set(data, '$.cadastro.nascimento', ?) WHERE kind = 'google'").run(menor).changes, 1);
+  const r1 = await retorno(env, c1, { sub: "g-menor", email: inv.data.email });
+  assert.equal(r1.status, 302); assert.match(r1.loc, /erro/); assert.equal(r1.cookie, "", "sem sessão");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user WHERE email = ?").get(inv.data.email).n, 0, "nenhuma conta criada");
+  assert.equal(env.DB.raw.prepare("SELECT used_at FROM invites WHERE id = ?").get(inv.data.id).used_at, null, "convite não gasto");
 });

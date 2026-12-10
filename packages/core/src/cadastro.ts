@@ -38,6 +38,10 @@ export function mesmoEmail(a: unknown, b: unknown): boolean {
   return !!x && x === y;
 }
 
+/** #204 Dia (AAAA-MM-DD) de um instante em America/Sao_Paulo (UTC−3, sem horário de verão desde 2019): a idade do cadastro e
+ *  do Perfil conta por ele, não pelo dia UTC (às 21h UTC−3 o UTC já virou o dia e daria um ano a mais a quem faz aniversário amanhã). */
+export const hojeCadastro = (ms: number): string => new Date(ms - 3 * 3600e3).toISOString().slice(0, 10);
+
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** Idade em anos completos em `hoje` (AAAA-MM-DD). */
 export function idade(nascimento: string, hoje: string): number {
@@ -45,14 +49,16 @@ export function idade(nascimento: string, hoje: string): number {
   return ha - a - (hm < m || (hm === m && hd < d) ? 1 : 0);
 }
 export type Campo<T> = { ok: true; valor: T } | { ok: false; erro: string };
-/** Nascimento opcional: vazio = não informado; senão AAAA-MM-DD de verdade e idade de 13 a 110 anos. */
+/** Idade mínima de quem informa o nascimento (#204): a mesma da caixa "Tenho 18 anos ou mais" do cadastro. */
+export const IDADE_MINIMA = 18;
+/** Nascimento opcional: vazio = não informado; senão AAAA-MM-DD de verdade e idade de 18 (#204) a 110 anos. */
 export function nascimentoValido(v: unknown, hoje: string): Campo<string | null> {
   if (v == null || v === "") return { ok: true, valor: null };
   const m = typeof v === "string" ? ISO.exec(v) : null;
   const dt = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
   if (!m || !dt || dt.getUTCFullYear() !== +m[1] || dt.getUTCMonth() !== +m[2] - 1 || dt.getUTCDate() !== +m[3]) return { ok: false, erro: "nascimento deve ser uma data AAAA-MM-DD" };
   const anos = idade(v as string, hoje);
-  return anos >= 13 && anos <= 110 ? { ok: true, valor: v as string } : { ok: false, erro: "nascimento: idade de 13 a 110 anos" };
+  return anos >= IDADE_MINIMA && anos <= 110 ? { ok: true, valor: v as string } : { ok: false, erro: `nascimento: idade de ${IDADE_MINIMA} a 110 anos` };
 }
 
 export interface Cadastro { nome: string; sobrenome: string; sexo: Sexo | null; nascimento: string | null }
@@ -69,6 +75,12 @@ export function validarCadastro(b: Record<string, unknown>, hoje: string): { ok:
   const nasc = nascimentoValido(b.nascimento, hoje); if (!nasc.ok) erros.push(nasc.erro);
   if (b.maior18 !== true) erros.push(ERRO_MAIOR18);
   return erros.length ? { ok: false, valor: null, erros } : { ok: true, valor: { nome: nome!, sobrenome: sobrenome!, sexo, nascimento: nasc.ok ? nasc.valor : null }, erros };
+}
+
+/** #204 O cadastro guardado no início da cerimônia (passkey ou Google) ainda vale no fim? Confere de novo a idade: um cadastro
+ *  começado com outra regra (ou noutro dia) não cria conta com nascimento fora da faixa. */
+export function cadastroAindaValido(cad: Cadastro | null | undefined, hoje: string): boolean {
+  return !!cad && nascimentoValido(cad.nascimento, hoje).ok;
 }
 
 export interface PerfilConta { nome?: string; sobrenome?: string; sexo?: Sexo; nascimento?: string | null; alturaCm?: number | null; pesoKg?: number | null }
@@ -93,6 +105,14 @@ export function validarPerfilConta(b: Record<string, unknown>, hoje: string): { 
   return { ok: !erros.length, valor, erros };
 }
 
+/** #204 Conta → Perfil: só os campos que mudaram em relação ao salvo vão no PATCH. Assim um dado salvo com uma regra antiga (ex.:
+ *  nascimento de 17 anos) não impede de corrigir outro campo; mudar o próprio campo continua validado. */
+export function perfilAlterado<T extends Record<string, unknown>>(salvo: T, atual: T): Partial<T> {
+  const r: Partial<T> = {};
+  for (const k of Object.keys(atual) as (keyof T)[]) if (JSON.stringify(atual[k] ?? null) !== JSON.stringify(salvo[k] ?? null)) r[k] = atual[k];
+  return r;
+}
+
 // ---- aceite LGPD (consent versionado) ----
 export const CONSENT_DOCS = ["termos", "privacidade"] as const;
 export type DocLegal = (typeof CONSENT_DOCS)[number];
@@ -102,6 +122,13 @@ export const CONSENT_VERSAO: Record<DocLegal, string> = { termos: "2026-11-14", 
 export function consentPendente(aceitos: { doc: string; versao: string }[], atual: Record<DocLegal, string> = CONSENT_VERSAO): DocLegal[] {
   return CONSENT_DOCS.filter((d) => !aceitos.some((a) => a.doc === d && a.versao === atual[d]));
 }
+/** #204 A caixa "Tenho 18 anos ou mais" do cadastro fica registrada na `consent` (doc `maior18`, versão do texto e data) e sai no
+ *  export. Só o cadastro grava: não entra no `consentPendente` (conta antiga sem a linha não é barrada nem pede de novo). */
+export const MAIOR18_VERSAO = "2026-12-10";
+/** O que o cadastro grava na `consent`: termos, privacidade e a confirmação 18+. */
+export const CONSENT_CADASTRO = [...CONSENT_DOCS, "maior18"] as const;
+export type DocConsent = (typeof CONSENT_CADASTRO)[number];
+export const VERSAO_DOC: Record<DocConsent, string> = { ...CONSENT_VERSAO, maior18: MAIOR18_VERSAO };
 
 // ---- Face ID de novo ----
 /** App fechado por mais de 7 dias: pede o Face ID de novo, sem deslogar. */

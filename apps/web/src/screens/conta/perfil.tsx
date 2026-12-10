@@ -5,7 +5,7 @@ import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import type { Account } from "./comum.tsx";
 
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => C.hojeCadastro(Date.now()); // #204 o dia de São Paulo, o mesmo do servidor
 
 export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Account) => void }) {
   const [f, setF] = useState({ nome: "", sobrenome: "", sexo: "" as C.Sexo | "", nascimento: "", alturaCm: "", pesoKg: "" });
@@ -17,7 +17,10 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   if (!acc) return <p class="small sub" aria-busy="true">Carregando…</p>;
 
   const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
-  const corpo = { nome: f.nome, sobrenome: f.sobrenome, sexo: f.sexo, nascimento: f.nascimento || null, alturaCm: num(f.alturaCm), pesoKg: num(f.pesoKg) };
+  const corpoDe = (x: typeof f) => ({ nome: x.nome, sobrenome: x.sobrenome, sexo: x.sexo, nascimento: x.nascimento || null, alturaCm: num(x.alturaCm), pesoKg: num(x.pesoKg) });
+  // #204 só o que mudou vai no PATCH: um dado salvo com regra antiga (ex.: nascimento de 17 anos) não trava a correção de outro campo
+  const salvo: typeof f = { nome: acc.name ?? "", sobrenome: acc.sobrenome ?? "", sexo: acc.sexo ?? "", nascimento: acc.nascimento ?? "", alturaCm: acc.alturaCm ? String(acc.alturaCm) : "", pesoKg: acc.pesoKg ? String(acc.pesoKg) : "" };
+  const corpo = C.perfilAlterado(corpoDe(salvo), corpoDe(f));
   const v = C.validarPerfilConta(corpo, hoje());
   const set = (k: keyof typeof f) => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
 

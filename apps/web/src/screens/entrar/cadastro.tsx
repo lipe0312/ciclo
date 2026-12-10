@@ -26,7 +26,8 @@ type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "se
 function irPara(h: string) { location.hash = h; location.reload(); }
 
 export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void }) {
-  const noApp = modo === "convite" ? C.navegadorDeApp(typeof navigator === "undefined" ? "" : navigator.userAgent) : ({ app: false } as const);
+  // #204 o Ciclo instalado (aberto pelo ícone) nunca é navegador de app: no iPhone o UA dele também vem sem `Safari/`
+  const noApp = modo === "convite" ? C.navegadorDeApp(typeof navigator === "undefined" ? "" : navigator.userAgent, appInstalado()) : ({ app: false } as const);
   const [prev, setPrev] = useState<Preview | null>(null);
   const [erro, setErro] = useState("");
   const [fatal, setFatal] = useState("");

@@ -75,7 +75,11 @@ test("ci.yml: o dist é construído uma vez antes dos roteiros e o teto do job c
   const e2e = y.split(/^ {2}e2e:$/m)[1].split(/^ {2}deploy-dry:$/m)[0];
   assert.match(e2e, /timeout-minutes: 15\n/);
   assert.ok(e2e.indexOf("run: npm run build") < e2e.indexOf("npm run e2e:primeiro-acesso"), "build antes dos roteiros");
-  assert.equal((e2e.match(/timeout-minutes: 6/g) ?? []).length, 7);
+  assert.equal((e2e.match(/timeout-minutes: 6/g) ?? []).length, 9);
   const roteiros = [...e2e.matchAll(/run: npm run (e2e:[\w-]+)/g)].map((m) => m[1]);
-  assert.deepEqual(roteiros, ["e2e:primeiro-acesso", "e2e:pular", "e2e:treino-atual", "e2e:navegacao", "e2e:chat", "e2e:mcp", "e2e:diario"]);
+  // #204 + convite-novo e convite-app (o convite saiu do primeiro-acesso)
+  assert.deepEqual(roteiros, ["e2e:primeiro-acesso", "e2e:convite-novo", "e2e:convite-app", "e2e:pular", "e2e:treino-atual", "e2e:navegacao", "e2e:chat", "e2e:mcp", "e2e:diario"]);
+  // o gate local roda os mesmos roteiros, na mesma ordem
+  const gate = JSON.parse(ler("package.json")).scripts.gate as string;
+  assert.deepEqual([...gate.matchAll(/npm run (e2e:[\w-]+)/g)].map((m) => m[1]), roteiros);
 });
