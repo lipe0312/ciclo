@@ -28,13 +28,29 @@ export function api<T = any>(method: string, path: string, body?: unknown, raw?:
   return requisitar<T>(method, path, body, raw);
 }
 
-async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null): Promise<T> {
-  const r = await fetch(path, {
+// #237 O Face ID de novo (/auth/reauth) gira o token: pedido que saiu com o cookie antigo e voltou 401 "entrar" durante a troca
+// tenta de novo UMA vez (já com o cookie novo) antes de ir para #entrar. O 401 vem da sessão, antes de qualquer gravação.
+let giros = 0;
+const girando = new Set<Promise<void>>();
+async function girouDesde(g0: number) { await Promise.all([...girando]); return giros !== g0; }
+/** #237 O outro Face ID desta sessão ganhou a corrida (409 sessao_girada): a sessão já está confirmada, com o cookie novo. */
+export const ehSessaoGirada = (e: unknown) => e instanceof HttpError && e.status === 409 && (e.data as { code?: string } | null)?.code === "sessao_girada";
+
+async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, deNovo = false): Promise<T> {
+  const g0 = giros;
+  const pedido = fetch(path, {
     method, credentials: "same-origin",
     headers: raw ? { "Content-Type": raw.type } : body ? { "Content-Type": "application/json", ...(conta && { "X-Ciclo-Conta": conta }) } : {},
     body: raw ?? (body ? JSON.stringify(body) : undefined),
   });
+  if (path === "/auth/reauth") {
+    const fim: Promise<void> = pedido.then((x) => { if (x.ok) giros++; }, () => {}).finally(() => girando.delete(fim));
+    girando.add(fim);
+  }
+  const r = await pedido;
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
+  // o próprio /auth/reauth não repete: o desafio e a assinatura são de uso único
+  if (r.status === 401 && data?.code === "entrar" && !deNovo && path !== "/auth/reauth" && await girouDesde(g0)) return requisitar<T>(method, path, body, raw, conta, true);
   // #54: sessão ausente/vencida em /api → tela #entrar (volta para a rota de origem depois do login)
   // #62: app fechado há mais de 7 dias → Face ID de novo; termos/privacidade em versão nova → aceite antes de usar
   if (r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);

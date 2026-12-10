@@ -74,7 +74,11 @@ export function Seguranca() {
         <div><strong>{s.aparelho}</strong>{s.atual && <span class="badge acc" style="margin-left:6px">este aparelho</span>}
           <p class="tiny sub">Entrou em {dia(s.createdAt)}{VIA[s.via] ?? ""} · último acesso {dia(s.lastSeenAt)}</p></div>
         <button type="button" class="btn sm" disabled={!!busy} onClick={() => act("s" + s.id, async () => {
-          await api("DELETE", `/api/account/sessions/${encodeURIComponent(s.id)}`);
+          try { await api("DELETE", `/api/account/sessions/${encodeURIComponent(s.id)}`); } catch (e) {
+            // #237 o Face ID de lá gira o id da sessão: 404 = lista velha; recarrega em vez de só mostrar o erro
+            if (!(e instanceof HttpError && e.status === 404)) throw e;
+            toast("A lista de aparelhos mudou. Confira e tente de novo."); await load(); return;
+          }
           if (s.atual) paraLogin(); else { toast("Aparelho desconectado"); await load(); }
         })}>{s.atual ? "Sair deste aparelho" : "Encerrar"}</button>
       </li>)}</ul>

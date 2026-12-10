@@ -189,7 +189,8 @@ test("reauth (#225, ASVS V7.2.4): Face ID de novo gira o token; o antigo dá 401
   const env = envConta();
   const d = await contaPorConvite(env, (await dono(env)).cookie, "Ana Fictícia"); // #288 conta de treino (a administração vence em 12 h)
   const uid = (await as(env, d.cookie, "GET", "/api/account")).data.account.id as string;
-  // sessão perto do teto de 180 dias, travada (app fechado) e com aviso de aparelho pendente: o reauth não pode zerar nada disso
+  // sessão perto do teto de 180 dias, travada (app fechado) e com aviso de aparelho pendente: o reauth preserva o teto e o aviso
+  // e só zera a trava, de propósito (o Face ID é o que destrava)
   const criada = Date.now() - 179 * 86_400_000;
   env.DB.raw.prepare("UPDATE sessions SET created_at = ?1, expires_at = ?2, trava = 1, aviso_ok = NULL, user_agent = 'Navegador Fictício' WHERE user_id = ?3")
     .run(criada, Date.now() + 86_400_000, uid);

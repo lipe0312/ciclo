@@ -1,6 +1,6 @@
 // #54: passkey no navegador (WebAuthn). O servidor manda as opções em base64url; aqui viram ArrayBuffer e voltam.
 import { b64urlDecode, b64urlEncode } from "@ciclo/core";
-import { HttpError, api } from "../../lib/api/index.ts";
+import { HttpError, api, ehSessaoGirada } from "../../lib/api/index.ts";
 
 const buf = (s: string) => b64urlDecode(s).buffer as ArrayBuffer;
 const enc = (b: ArrayBuffer) => b64urlEncode(new Uint8Array(b));
@@ -35,7 +35,8 @@ export async function criarPasskey(body: Record<string, unknown>): Promise<{ cod
   });
 }
 
-/** #62 Face ID de novo na MESMA sessão: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. */
+/** #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: o servidor gira o
+ *  token (cookie novo); #237: se outro Face ID desta sessão ganhou a corrida (409), a sessão já está confirmada e vale como feito. */
 export async function faceIdDeNovo(): Promise<void> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/reauth/options", {});
   const op = o.options;
@@ -45,7 +46,7 @@ export async function faceIdDeNovo(): Promise<void> {
   await api("POST", "/auth/reauth", {
     challengeId: o.challengeId,
     credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
-  });
+  }).catch((e) => { if (!ehSessaoGirada(e)) throw e; });
 }
 
 /** #288 Trocar o e-mail da administração: desafio novo só para esta ação, a passkey deste aparelho com Face ID NA HORA e a troca.

@@ -380,6 +380,11 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
  *  (#172) também têm limite global. O login por passkey não tem limite global (passkey não se adivinha): o dono sempre entra.
  *  Turnstile (quando ligado): sempre para criar conta por convite e, depois de 3 falhas seguidas, para começar qualquer tentativa.
  *  `rota` recebe se a requisição passou num Turnstile de verdade (o Google guarda isso no state para o callback). */
+/** #237 Perdedor da corrida de dois Face ID da mesma sessão: a outra confirmação já girou o token (o cookie novo está a caminho). */
+const SESSAO_GIRADA = "sessao_girada";
+const GIRO_RECENTE_MS = 60_000;
+const sessaoGirada = () => new HttpError(409, "o Face ID já foi confirmado em outro pedido; tente de novo", SESSAO_GIRADA);
+
 async function tentativa(req: Request, env: Env, path: string, b: Record<string, unknown>, now: number, rota: (turnstileOk: boolean) => Promise<Response>): Promise<Response> {
   const ipk = await chaveIp(env, req), fk = "f:" + ipk;
   const f = await lerFalhas(env, fk);
@@ -409,7 +414,7 @@ async function tentativa(req: Request, env: Env, path: string, b: Record<string,
   }
   if (robo) await exigirTurnstile(env, req, b.turnstile);
   try { return await rota(robo && turnstileLigado(env)); } catch (e) {
-    if (conta && e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 429) await anotarFalha(env, fk, now);
+    if (conta && e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.code !== SESSAO_GIRADA) await anotarFalha(env, fk, now);
     if (globais.includes("recover") && e instanceof HttpError && e.status === 401) await anotarFalhaGlobal(env, "recover", now);
     if (globais.includes("setup") && e instanceof HttpError && e.code === "setup_errado") await anotarFalhaGlobal(env, "setup", now);
     if (globais.includes("convite") && e instanceof HttpError && (e.code === "convite_invalido" || e.code === "convite_email")) await anotarFalhaGlobal(env, "convite", now);
@@ -445,7 +450,8 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     await env.DB.batch([s.stmt, logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id = ?1)", [s.sid])]);
     return json({ ok: true }, 200, { "Set-Cookie": s.cookie });
   }
-  // #62 Face ID de novo, na MESMA sessão (sem deslogar): destrava depois de 7 dias fechado e libera ações sensíveis por 5 min.
+  // #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: a sessão
+  // continua (criação, via, aparelho, aviso), mas com token e id novos; o cookie antigo deixa de valer.
   if (path === "/auth/reauth/options") {
     const cur = await sessaoDoCookie(req, env, now);
     if (!cur) throw new HttpError(401, "entre de novo", "entrar");
@@ -474,7 +480,14 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
       env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1 AND user_id = ?2").bind(oldHash, uid),
     ]);
     // Duas confirmações da mesma sessão ao mesmo tempo: só a primeira acha a linha antiga; a outra não ganha sessão.
-    if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(sid, uid).first())) throw new HttpError(401, "entre de novo", "entrar");
+    if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(sid, uid).first())) {
+      // #237 perdeu a corrida: 409 sem anotar falha (o Face ID desta foi válido) só se a antiga foi de fato GIRADA agora há pouco
+      // (há a sucessora: mesma criação e via, Face ID por passkey na janela). Revogada (sair, sair de todos, encerrar) = 401 de sempre.
+      const girada = await env.DB.prepare(`SELECT 1 FROM sessions WHERE user_id = ?1 AND created_at = ?2 AND via = ?3 AND reauth_via = 'passkey'
+        AND reauth_at BETWEEN ?4 AND ?5`).bind(uid, cur.row.s_created, cur.row.s_via, now - GIRO_RECENTE_MS, now + GIRO_RECENTE_MS).first();
+      if (girada) throw sessaoGirada();
+      throw new HttpError(401, "entre de novo", "entrar");
+    }
     return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });
   }
   // O link de convite dá acesso às boas-vindas. A pessoa informa o endereço completo no cadastro.

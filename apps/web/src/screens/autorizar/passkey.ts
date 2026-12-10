@@ -27,7 +27,7 @@ export async function entrarComPasskey(): Promise<void> {
   });
 }
 
-/** #62 Face ID de novo com a sessão atual (/auth/reauth): o consentimento é ação sensível. */
+/** #62 Face ID de novo sem deslogar (/auth/reauth): o consentimento é ação sensível. #225: o servidor gira o token (cookie novo). */
 export async function confirmarFaceId(): Promise<void> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/reauth/options", {});
   const cred = await navigator.credentials.get({ publicKey: { ...o.options, challenge: buf(o.options.challenge), allowCredentials: (o.options.allowCredentials ?? []).map((c: { id: string; type: "public-key" }) => ({ ...c, id: buf(c.id) })) } }) as PublicKeyCredential | null;
@@ -36,7 +36,7 @@ export async function confirmarFaceId(): Promise<void> {
   await api("POST", "/auth/reauth", {
     challengeId: o.challengeId,
     credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
-  });
+  }).catch((e) => { if (!(e instanceof ErroApi && e.status === 409 && e.code === "sessao_girada")) throw e; }); // #237 outro Face ID ganhou a corrida
 }
 
 export function erroTexto(e: unknown): string {
