@@ -218,7 +218,7 @@ test("workflows: sem pull_request_target nem set -x, permissions por job, action
     for (const l of linhasRun) assert.ok(!/\$\{\{\s*(secrets|vars|inputs|github\.event)\./.test(l), `${nome}: interpolação em run: ${l.trim()}`);
   }
   assert.match(wf["ci.yml"], /^\s+e2e:$/m);
-  for (const r of ["primeiro-acesso", "pular", "treino-atual", "navegacao", "chat", "mcp"]) assert.match(wf["ci.yml"], new RegExp(`npm run e2e:${r}$`, "m"), r);
+  for (const r of ["primeiro-acesso", "convite-novo", "convite-app", "pular", "treino-atual", "navegacao", "chat", "mcp"]) assert.match(wf["ci.yml"], new RegExp(`npm run e2e:${r}$`, "m"), r);
   for (const j of ["check", "deploy-dry", "gitleaks"]) assert.match(wf["ci.yml"], new RegExp(`^ {2}${j}:$`, "m"), j);
   const d = wf["deploy.yml"];
   assert.match(d, /environment: staging/); assert.match(d, /environment: production/);
