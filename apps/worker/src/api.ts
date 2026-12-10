@@ -5,7 +5,7 @@ import { historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MA
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
-import { HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
+import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
@@ -190,7 +190,6 @@ on("PATCH", "/api/profile", async (req, env, _p, u) => {
 });
 
 // ---- lugares (academia, casa, hotel) ----
-const GYM_ID = /^[a-z0-9_-]{1,40}$/;
 const gymId = (v: unknown) => { const g = str(v, "id", 40)!; if (!GYM_ID.test(g)) throw new HttpError(400, "id inválido"); return g; };
 /** Corpo opcional (DELETE pode vir sem corpo). */
 async function optJson(req: Request, max = 2 * 1024): Promise<Record<string, unknown>> {

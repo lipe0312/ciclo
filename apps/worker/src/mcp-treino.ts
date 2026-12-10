@@ -3,7 +3,7 @@
 import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
 import type { MuscleId, WeekDay } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { HttpError, date, int, str } from "./http.ts";
+import { GYM_ID, HttpError, date, int, str } from "./http.ts";
 import { EMPTY_MSG, buildDayInput, getProfile, porLocalDe, rawProfile, saveProfile, weekState } from "./db.ts";
 import { aplicarNaSemana, dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
@@ -195,6 +195,7 @@ async function historico(a: Args, env: Env, uid: string) {
   const tipo = a.tipo as (typeof TIPOS_HIST)[number];
   const ex = a.exercicioId == null ? null : str(a.exercicioId, "exercicioId", 80);
   const gym = str(a.gymId, "gymId", 40, false) ?? null; // #248 só as sessões dessa academia
+  if (gym != null && !GYM_ID.test(gym)) throw new HttpError(400, "gymId inválido");
   let linhas: unknown[];
   if (tipo === "series") {
     linhas = (await env.DB.prepare(`SELECT s.date, l.exercise_id AS ex, s.gym_id AS academia, l.set_no AS n, l.kg, l.reps, l.segundos AS seg, l.rir FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
@@ -219,7 +220,8 @@ async function historico(a: Args, env: Env, uid: string) {
 }
 /** #248 `porAcademia: true` nas linhas de máquina e polia: a carga só vale na academia da linha (`academia`; null = sem academia). */
 async function marcarPorAcademia(env: Env, uid: string, linhas: { ex: string }[]) {
-  const { locais } = await porLocalDe(env, uid, [...new Set(linhas.map((l) => l.ex))]);
+  const ids = [...new Set(linhas.map((l) => l.ex))], locais = new Set<string>();
+  for (let i = 0; i < ids.length; i += 20) for (const x of (await porLocalDe(env, uid, ids.slice(i, i + 20))).locais) locais.add(x); // mapaPersonalizados aceita 20 por vez
   return linhas.map((l) => (locais.has(l.ex) ? { ...l, porAcademia: true } : l));
 }
 

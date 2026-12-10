@@ -86,3 +86,6 @@ export function mes(v: unknown, field: string): string {
   return v;
 }
 export const id = () => crypto.randomUUID();
+
+/** #248 Id de academia (o mesmo padrão da rota /api/gyms e dos filtros de histórico). */
+export const GYM_ID = /^[a-z0-9_-]{1,40}$/;

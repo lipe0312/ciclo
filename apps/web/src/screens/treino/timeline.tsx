@@ -44,7 +44,7 @@ function LugarRefs({ exId }: { exId: string }) {
 function PrimeiraVezAqui({ exId }: { exId: string }) {
   const o = outraAcademiaDe(exId), aqui = nomeLugar(S.session.gymId ?? null);
   const top = o?.sets.filter((x) => x.kg > 0 && !x.segundos).sort((a, b) => C.epley(b.kg, b.reps) - C.epley(a.kg, a.reps))[0];
-  return <p class="tiny sub" style="margin-top:8px">Primeira vez neste aparelho em <b>{aqui}</b>: sem referência ainda.{o && top ? <> Em {nomeLugar(o.gymId)} você fez <span class="num">{kgReps(top.kg, top.reps)}</span>.</> : null} O app aprende daqui.</p>;
+  return <p class="tiny sub" style="margin-top:8px">Primeira vez neste aparelho em <b>{aqui}</b>: sem referência ainda.{o && top ? <> {C.AVISO_OUTRA_ACADEMIA}. Em {nomeLugar(o.gymId)} você fez <span class="num">{kgReps(top.kg, top.reps)}</span>.</> : null} O app aprende daqui.</p>;
 }
 
 /** #106 Referências por tempo: maior tempo da última vez, melhor tempo e o melhor de hoje. */

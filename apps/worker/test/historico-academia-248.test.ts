@@ -121,3 +121,25 @@ test("MCP ciclo_historico: cada linha traz a academia e porAcademia; filtra por 
   assert.ok((halt.itens ?? halt.linhas).every((x: any) => x.porAcademia === undefined && x.academia), "halter não é por academia");
   assert.ok(!JSON.stringify([cargas, so, halt]).includes("77.5"), "nada da conta B");
 });
+
+test("isolamento: a conta A pede o gymId de uma academia que só a B tem → nada da B em nenhuma rota", async () => {
+  const env = await cena();
+  await ok(call(env, "PUT", "/api/gyms/so_bia", { user: "bia", body: { name: "Bia Exclusiva", equipment: ["extensora"] } }));
+  await sessao(env, "bia", "so_bia", 6, [[EXT, 88.5], [HALT, 88.5]]);
+  const tok = (await ok(call(env, "POST", "/api/account/tokens", { user: "ana", body: { label: "t" } }))).data.token as string;
+  const tem = (x: unknown) => JSON.stringify(x).includes("88.5") || JSON.stringify(x).includes("so_bia");
+  const h = (await ok(call(env, "GET", `/api/exercises/${EXT}/history?gymId=so_bia`, { user: "ana" }))).data;
+  assert.deepEqual(h.sessions, [], "histórico do exercício");
+  const last = (await ok(call(env, "GET", `/api/history/last?ids=${EXT},${HALT}&n=5&gymId=so_bia`, { user: "ana" }))).data;
+  assert.deepEqual(last.history[EXT], []);
+  assert.equal(last.outra[EXT].gymId, "centro", "a estimativa vem das sessões da própria A");
+  assert.equal(last.outra[EXT].sets[0].kg, 55);
+  assert.deepEqual(last.history[HALT].map((s: any) => s[0].kg), [14, 12], "halter: só as da A");
+  assert.equal(tem(last), false, "history/last");
+  const st = (await ok(call(env, "GET", "/api/state?date=2026-11-10", { user: "ana" }))).data;
+  assert.equal(tem([st.history, st.historyGym]), false, "boot");
+  const m = async (args: Record<string, unknown>) => JSON.parse((await mcp(env, tok, "ciclo_historico", { de: "2026-11-01", ate: "2026-11-30", gymId: "so_bia", ...args })).data.result.content[0].text);
+  for (const tipo of ["series", "cargas"]) { const r = await m({ tipo, exercicioId: EXT }); assert.deepEqual(r.itens ?? r.linhas, [], `MCP ${tipo}`); assert.equal(tem(r), false); }
+  const ruim = await mcp(env, tok, "ciclo_historico", { tipo: "cargas", gymId: "x'; DROP TABLE session;--" });
+  assert.ok(ruim.data.error || ruim.data.result?.isError, "gymId fora do padrão é recusado no MCP");
+});
