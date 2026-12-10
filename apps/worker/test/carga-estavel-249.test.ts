@@ -12,13 +12,14 @@ const T0 = Date.parse("2026-11-01T10:00:00Z"), DIA = 864e5;
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
 
-/** Sessão do dia `dia` de novembro (1 = dia 2) com 3 séries do exercício: kg, reps e RIR. */
-async function sessao(env: any, user: string, gymId: string | null, dia: number, ex: string, kg: number, reps: number, rir?: number) {
-  const id = uuid();
-  await ok(call(env, "POST", "/api/sessions", { user, body: { id, date: `2026-11-${String(dia + 1).padStart(2, "0")}`, ...(gymId ? { gymId } : {}), plan: PLAN, startedAt: T0 + dia * DIA } }));
-  for (let k = 1; k <= 3; k++) await ok(call(env, "POST", `/api/sessions/${id}/sets`, { user, body: { exerciseId: ex, setNo: k, kg, reps, ...(rir != null ? { rir } : {}) } }));
-  env.DB.raw.prepare("UPDATE session SET started_at = ? WHERE id = ?").run(T0 + dia * DIA, id);
-  env.DB.raw.prepare("UPDATE set_log SET created_at = ? WHERE session_id = ?").run(T0 + dia * DIA, id);
+/** Sessão do dia `dia` de novembro (1 = dia 2) com 3 séries do exercício: kg, reps e RIR. Terminada, salvo `o.aberta` (em andamento,
+ *  começou agora) e `o.iniciou` (dia em que foi lançada: retroativo = `started_at` depois do dia do treino). */
+async function sessao(env: any, user: string, gymId: string | null, dia: number, ex: string, kg: number, reps: number, rir?: number, o: { aberta?: boolean; iniciou?: number; seg?: number } = {}) {
+  const id = uuid(), ini = T0 + (o.iniciou ?? dia) * DIA;
+  await ok(call(env, "POST", "/api/sessions", { user, body: { id, date: `2026-11-${String(dia + 1).padStart(2, "0")}`, ...(gymId ? { gymId } : {}), plan: PLAN, startedAt: ini } }));
+  for (let k = 1; k <= 3; k++) await ok(call(env, "POST", `/api/sessions/${id}/sets`, { user, body: { exerciseId: ex, setNo: k, kg, reps: o.seg ? undefined : reps, ...(o.seg ? { segundos: o.seg } : {}), ...(rir != null ? { rir } : {}) } }));
+  env.DB.raw.prepare("UPDATE session SET started_at = ?, finished_at = ? WHERE id = ?").run(o.aberta ? Date.now() - 60e3 : ini, o.aberta ? null : ini + 36e5, id);
+  env.DB.raw.prepare("UPDATE set_log SET created_at = ? WHERE session_id = ?").run(ini, id);
 }
 async function conta(env: any, user: string) {
   for (const g of ["centro", "bairro"]) await ok(call(env, "PUT", `/api/gyms/${g}`, { user, body: { name: `${user} ${g}`, equipment: ["extensora", "halteres"] } }));
@@ -86,8 +87,9 @@ test("MCP ciclo_estado: proximasCargas pela mesma regra; máquina só conta a ac
   const env = makeEnv(); await conta(env, "ana");
   await sessao(env, "ana", "centro", 1, EXT, 50, 15, 1); await sessao(env, "ana", "bairro", 2, EXT, 30, 15, 1); await sessao(env, "ana", "centro", 3, EXT, 50, 15, 1);
   const e = await rodar(env, await tokenDe(env, "ana"), "ciclo_estado", { date: "2026-11-10" });
-  // a academia da sessão mais recente é a do centro: as 2 do centro (a do bairro nem entra) → sobe 5 kg
-  assert.match(e.proximasCargas[EXT], /subir para 55 kg × 12/);
+  // por local: o centro tem as 2 seguidas (a do bairro nem entra) → sobe 5 kg; o bairro tem só 1 → mantém. Sempre com a academia.
+  const ext = e.proximasCargas.filter((x: any) => x.id === EXT).map((x: any) => [x.academia, x.porAcademia, /subir para 55 kg × 12/.test(x.carga), /Topo 1 de 2/.test(x.carga)]);
+  assert.deepEqual(ext, [["centro", true, true, false], ["bairro", true, false, true]]);
   const so = await rodar(env, await tokenDe(env, "ana"), "ciclo_historico", { tipo: "cargas", exercicioId: EXT, gymId: "bairro", de: "2026-11-01", ate: "2026-11-30" });
   assert.equal(so.proximaCarga.kg, 30); assert.match(so.proximaCarga.motivo, /Topo 1 de 2/);
 });
@@ -97,5 +99,96 @@ test("MCP contexto revisão: proximasCargas das prioridades", async () => {
   await ok(call(env, "PUT", "/api/profile", { user: "ana", body: { data: { level: 1, priorities: ["biceps"], minutes: 60, daysTarget: 4 } } }));
   await sessao(env, "ana", "centro", 8, HALT, 12, 12, 1); await sessao(env, "ana", "centro", 9, HALT, 12, 12, 1);
   const r = await rodar(env, await tokenDe(env, "ana"), "ciclo_contexto", { pedido: "revisao", date: "2026-11-11" });
-  assert.deepEqual(r.proximasCargas, [`${HALT}: subir para 13 kg × 8 · Bateu 12 em 2 treinos seguidos: +1 kg.`]);
+  assert.deepEqual(r.proximasCargas, [`${HALT}: subir para 13 kg × 8 · Bateu 12 em 2 treinos seguidos: +1 kg.`], "halter vale em qualquer lugar: sem academia na linha");
+});
+
+test("só sessão TERMINADA conta: a em andamento, com 1 série no topo, não confirma", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  await sessao(env, "ana", "centro", 1, HALT, 12, 12, 1);
+  await sessao(env, "ana", "centro", 2, HALT, 12, 12, 1, { aberta: true });
+  assert.deepEqual((await boot(env, "ana")).historyRecent[HALT].map((s: any) => s.dia), ["2026-11-02"], "boot: só a terminada");
+  const hoje = new Date().toISOString().slice(0, 10);
+  const r = await rodar(env, await tokenDe(env, "ana"), "ciclo_historico", { tipo: "cargas", exercicioId: HALT, de: "2026-11-01", ate: hoje });
+  assert.equal(r.proximaCarga.kg, 12, "mantém: 1 de 2");
+  assert.match(r.proximaCarga.motivo, /Topo 1 de 2/);
+});
+
+test("ordem pelo dia do treino: lançamento retroativo (started_at novo) não vira a mais recente", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  await sessao(env, "ana", "centro", 10, HALT, 14, 12, 1);                  // treino do dia 11, lançado no dia
+  await sessao(env, "ana", "centro", 7, HALT, 12, 12, 1, { iniciou: 12 });  // treino do dia 8, lançado depois (retroativo)
+  const por = (await boot(env, "ana")).historyRecent[HALT];
+  assert.deepEqual(por.map((s: any) => [s.dia, s.sets[0].kg]), [["2026-11-11", 14], ["2026-11-08", 12]]);
+});
+
+test("revisão com data: só conta sessão até a data pedida (e o histórico respeita o `ate`)", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  await ok(call(env, "PUT", "/api/profile", { user: "ana", body: { data: { level: 1, priorities: ["biceps"], minutes: 60, daysTarget: 4 } } }));
+  await sessao(env, "ana", "centro", 8, HALT, 12, 12, 1); await sessao(env, "ana", "centro", 9, HALT, 12, 12, 1); // dias 9 e 10: 2 seguidas
+  await sessao(env, "ana", "centro", 12, HALT, 20, 12, 1);                                                          // dia 13: depois da data
+  const tok = await tokenDe(env, "ana");
+  const r = await rodar(env, tok, "ciclo_contexto", { pedido: "revisao", date: "2026-11-11" });
+  assert.deepEqual(r.proximasCargas, [`${HALT}: subir para 13 kg × 8 · Bateu 12 em 2 treinos seguidos: +1 kg.`], "o treino de 20 kg, do dia 13, nem existia");
+  const h = await rodar(env, tok, "ciclo_historico", { tipo: "cargas", exercicioId: HALT, de: "2026-11-01", ate: "2026-11-11" });
+  assert.equal(h.proximaCarga.kg, 13);
+});
+
+test("faixa do plano, não só a do catálogo: a mesma que a tela usa", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  await sessao(env, "ana", "centro", 1, HALT, 12, 10, 1); await sessao(env, "ana", "centro", 2, HALT, 12, 10, 1); // 10 reps: catálogo 8–12 = não é topo
+  const tok = await tokenDe(env, "ana"), pedido = { tipo: "cargas", exercicioId: HALT, de: "2026-11-01", ate: "2026-11-30" };
+  assert.match((await rodar(env, tok, "ciclo_historico", pedido)).proximaCarga.motivo, /Mesma carga/);
+  const item = { exerciseId: HALT, nm: "Rosca", muscle: "biceps", kind: "isolado", sets: 3, reps: [6, 10], rest: 60, alts: [] }; // o plano do dia: 6–10
+  const semana = { plan: { days: [{ date: "2026-11-30", kind: "treino", plan: { name: "x", groups: ["sup"], items: [item] } }] } }; // week_plan já existente (segunda 2026-11-30)
+  env.DB.raw.prepare("INSERT INTO week_plan (user_id, week_start, version, plan_json, source, created_at) VALUES (?, '2026-11-30', 1, ?, 'auto', 1)").run(uidDe(env, "ana"), JSON.stringify(semana));
+  const c = (await rodar(env, tok, "ciclo_historico", pedido)).proximaCarga;
+  assert.deepEqual([c.kg, c.sobe, c.faixa], [13, true, [6, 10]]);
+});
+
+test("ciclo_estado: máquina por academia com o local; halter com academia null; nunca a carga de uma academia sem dizer onde", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  await sessao(env, "ana", "centro", 1, EXT, 50, 15, 1); await sessao(env, "ana", "bairro", 2, EXT, 30, 15, 1);
+  await sessao(env, "ana", "centro", 3, HALT, 12, 12, 1); await sessao(env, "ana", "bairro", 4, HALT, 12, 12, 1);
+  const e = (await rodar(env, await tokenDe(env, "ana"), "ciclo_estado", { date: "2026-11-10" })).proximasCargas;
+  for (const x of e) assert.ok("academia" in x && typeof x.porAcademia === "boolean", JSON.stringify(x));
+  assert.deepEqual(e.filter((x: any) => x.id === EXT).map((x: any) => x.academia).sort(), ["bairro", "centro"]);
+  const halt = e.filter((x: any) => x.id === HALT);
+  assert.deepEqual(halt.map((x: any) => [x.academia, x.porAcademia, x.sobe]), [[null, false, true]], "halter: uma só, sem academia; as 2 sessões (centro e bairro) contam juntas");
+});
+
+test("exercício por tempo (prancha) fica fora da progressão por reps", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  await sessao(env, "ana", null, 1, "Plank", 0, 0, undefined, { seg: 60 }); await sessao(env, "ana", null, 2, "Plank", 0, 0, undefined, { seg: 60 });
+  const tok = await tokenDe(env, "ana");
+  const r = await rodar(env, tok, "ciclo_historico", { tipo: "cargas", exercicioId: "Plank", de: "2026-11-01", ate: "2026-11-30" });
+  assert.equal(r.proximaCarga, undefined);
+  assert.deepEqual((await rodar(env, tok, "ciclo_estado", { date: "2026-11-10" })).proximasCargas.filter((x: any) => x.id === "Plank"), []);
+});
+
+test("janela e corte: sessão com mais de 180 dias fica de fora; o corte é por exercício, com a sessão inteira", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  const id = uuid();
+  await ok(call(env, "POST", "/api/sessions", { user: "ana", body: { id, date: "2026-11-02", gymId: "centro", plan: PLAN, startedAt: T0 } }));
+  for (let k = 1; k <= 12; k++) await ok(call(env, "POST", `/api/sessions/${id}/sets`, { user: "ana", body: { exerciseId: HALT, setNo: k, kg: 12, reps: 12, rir: 1 } }));
+  env.DB.raw.prepare("UPDATE session SET finished_at = started_at + 1 WHERE id = ?").run(id);
+  const velha = uuid(); // 2025-01: bem fora dos 180 dias do boot de 2026-11-20
+  env.DB.raw.prepare("INSERT INTO session (user_id, id, date, gym_id, plan, started_at, finished_at) VALUES (?, ?, '2025-01-05', 'centro', '{}', 1, 2)").run(uidDe(env, "ana"), velha);
+  env.DB.raw.prepare("INSERT INTO set_log (user_id, session_id, exercise_id, muscle, set_no, kg, reps, created_at) VALUES (?, ?, ?, 'biceps', 1, 99, 12, 1)").run(uidDe(env, "ana"), velha, HALT);
+  const por = (await boot(env, "ana")).historyRecent[HALT];
+  assert.equal(por.length, 1, "a de 2025 não entra");
+  assert.equal(por[0].sets.length, 12, "a sessão vem inteira, com as 12 séries");
+});
+
+test("as ferramentas de leitura não gravam: sem plano da semana, ciclo_estado e ciclo_historico usam o catálogo e não criam week_plan", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  await ok(call(env, "PUT", "/api/profile", { user: "ana", body: { data: { level: 1, priorities: ["biceps"], minutes: 60, daysTarget: 4 } } }));
+  await sessao(env, "ana", "centro", 1, HALT, 12, 12, 1); await sessao(env, "ana", "centro", 2, HALT, 12, 12, 1);
+  const n = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM week_plan").get().n as number, tok = await tokenDe(env, "ana");
+  assert.equal(n(), 0);
+  const e = await rodar(env, tok, "ciclo_estado", { date: "2026-11-10" });
+  assert.equal(e.proximasCargas.find((x: any) => x.id === HALT).faixa[1], 12, "catálogo (8–12)");
+  const h = await rodar(env, tok, "ciclo_historico", { tipo: "cargas", exercicioId: HALT, de: "2026-11-01", ate: "2026-11-30" });
+  assert.deepEqual(h.proximaCarga.faixa, [8, 12]);
+  await rodar(env, tok, "ciclo_contexto", { pedido: "revisao", date: "2026-11-11" });
+  assert.equal(n(), 0, "nenhuma semana gerada por leitura");
 });

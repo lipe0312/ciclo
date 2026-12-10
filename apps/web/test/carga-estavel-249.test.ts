@@ -76,3 +76,16 @@ test("terminar o treino entra na contagem: 1º topo mostra 1 de 2; o 2º sobe; g
   assert.deepEqual(M.S.historyGym[EXT].map((g: any) => [g.gymId, g.startedAt]), [["centro", 4], ["centro", 3], ["bairro", 2]]);
   assert.equal(M.suggestFor(item(EXT)).kg, 55);
 });
+
+test("série por tempo: sem sugestão de carga nem texto de progressão", () => {
+  cena();
+  M.S.history.Plank = [{ kg: 0, reps: 0, segundos: 60 }]; M.S.historyRecent.Plank = [{ gymId: null, startedAt: 2, sets: [{ kg: 0, reps: 0, segundos: 60 }] }, { gymId: null, startedAt: 1, sets: [{ kg: 0, reps: 0, segundos: 60 }] }];
+  const s = M.suggestFor(item("Plank"));
+  assert.deepEqual([s.kg, s.note], [null, ""]);
+});
+
+test("ordem pelo dia do treino: a sessão do dia mais novo manda, mesmo com started_at menor", () => {
+  cena();
+  M.S.historyRecent[HALT] = [{ gymId: "centro", startedAt: 900, dia: "2026-11-08", sets: sets(12) }, { gymId: "centro", startedAt: 500, dia: "2026-11-12", sets: sets(14) }];
+  assert.deepEqual(M.historicoNaAcademia(HALT, "centro").ultima, sets(14));
+});

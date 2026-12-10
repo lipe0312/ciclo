@@ -1,6 +1,6 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
+import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
 import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from "@ciclo/core";
@@ -298,28 +298,37 @@ export async function historicoUltimas(env: Env, uid: string, ids: string[], bef
 }
 type SessaoLugarDb = { gymId: string | null; startedAt: number; sets: SetLog[] };
 
-/** #249 As últimas `n` sessões de cada exercício POR ACADEMIA (todas as contas de aparelho; o core escolhe o local), numa consulta só:
- *  séries com RIR e `deload` (a semana da sessão era de deload, lido da semana guardada). `ids` null = todos os exercícios da conta.
- *  Da mais recente para trás em cada exercício. A regra de "topo seguido" mora no core (nextTarget); aqui só se lê. */
-export async function sessoesDeCarga(env: Env, uid: string, ids: readonly string[] | null, n = SESSOES_PARA_SUBIR): Promise<Map<string, SessaoLugar[]>> {
+/** #249 As últimas `n` sessões TERMINADAS de cada exercício, POR ACADEMIA (o core escolhe o local), numa consulta só. `ids` null = todos.
+ *  - Só conta treino terminado (`finished_at`, ou aberto há mais que MAX_SESSION_MS, que o app fecha sozinho): a sessão em andamento, com 1 série, não confirma topo.
+ *  - Ordem e corte pelo DIA do treino (`session.date`), depois `started_at`: lançamento retroativo (MCP) não vira a mais recente.
+ *  - `ate` (YYYY-MM-DD): só sessões até esse dia (revisão e histórico "como estava naquela data"). Janela de `JANELA_CARGA_DIAS`
+ *    até `ate`: não lê o histórico inteiro.
+ *  - Corte por sessão inteira: as N sessões por exercício/academia vêm completas (sem LIMIT em linhas) e o teto é de exercícios
+ *    (`maxEx`, os de treino mais recente), nunca de linhas. Cada exercício tem ≤ 12 séries por sessão.
+ *  - `deload`: a sessão não grava deload (nem há coluna). Vale a semana guardada: `week_plan` da segunda-feira do dia, última versão,
+ *    `progression.deload.on`. Semana sem plano guardado = sem deload (limite conhecido; se importar, follow-up: coluna na sessão). */
+export const JANELA_CARGA_DIAS = 180;
+export async function sessoesDeCarga(env: Env, uid: string, ids: readonly string[] | null, ate: string, n = SESSOES_PARA_SUBIR, maxEx = 150): Promise<Map<string, SessaoLugar[]>> {
+  const desde = new Date(Date.parse(ate + "T12:00:00Z") - JANELA_CARGA_DIAS * 864e5).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(`WITH ss AS (
       SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st, s.date AS dt FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
-      WHERE s.user_id = ?1 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
-    rk AS (SELECT ex, sid, gym, st, dt, ROW_NUMBER() OVER (PARTITION BY ex, gym ORDER BY st DESC) AS rn FROM ss),
-    top AS (SELECT ex, sid, gym, st, COALESCE((SELECT json_extract(w.plan_json, '$.progression.deload.on') FROM week_plan w WHERE w.user_id = ?1 AND w.week_start = date(dt, '-6 days', 'weekday 1')
-        ORDER BY w.version DESC LIMIT 1), 0) AS dl FROM rk WHERE rn <= ?2)
-    SELECT top.ex, top.sid, top.gym, top.st, top.dl, l.set_no, l.kg, l.reps, l.rir, l.segundos FROM top
+      WHERE s.user_id = ?1 AND (s.finished_at IS NOT NULL OR s.started_at <= ?7) AND s.date BETWEEN ?5 AND ?4 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
+    rk AS (SELECT ex, sid, gym, st, dt, ROW_NUMBER() OVER (PARTITION BY ex, gym ORDER BY dt DESC, st DESC) AS rn FROM ss),
+    exs AS (SELECT ex FROM rk GROUP BY ex ORDER BY MAX(dt) DESC, ex LIMIT ?6),
+    top AS (SELECT ex, sid, gym, st, dt, COALESCE((SELECT json_extract(w.plan_json, '$.progression.deload.on') FROM week_plan w WHERE w.user_id = ?1 AND w.week_start = date(dt, '-6 days', 'weekday 1')
+        ORDER BY w.version DESC LIMIT 1), 0) AS dl FROM rk WHERE rn <= ?2 AND ex IN (SELECT ex FROM exs))
+    SELECT top.ex, top.sid, top.gym, top.st, top.dt, top.dl, l.set_no, l.kg, l.reps, l.rir, l.segundos FROM top
     JOIN set_log l ON l.user_id = ?1 AND l.session_id = top.sid AND l.exercise_id = top.ex
-    ORDER BY top.ex, top.st DESC, top.sid, l.set_no LIMIT 4000`)
-    .bind(uid, n, ids ? JSON.stringify(ids) : null)
-    .all<{ ex: string; sid: string; gym: string | null; st: number; dl: number | null; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null }>();
+    ORDER BY top.ex, top.dt DESC, top.st DESC, top.sid, l.set_no`)
+    .bind(uid, n, ids ? JSON.stringify(ids) : null, ate, desde, maxEx, Date.now() - MAX_SESSION_MS)
+    .all<{ ex: string; sid: string; gym: string | null; st: number; dt: string; dl: number | null; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null }>();
   const por = new Map<string, Map<string, SessaoLugar>>();
   for (const r of results) {
     const m = por.get(r.ex) ?? por.set(r.ex, new Map()).get(r.ex)!;
-    const x = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, sets: [], ...(r.dl ? { deload: true } : {}) }).get(r.sid)!;
+    const x = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, dia: r.dt, sets: [], ...(r.dl ? { deload: true } : {}) }).get(r.sid)!;
     x.sets.push({ kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.rir != null ? { rir: r.rir } : {}), ...(r.segundos ? { segundos: r.segundos } : {}) });
   }
-  return new Map([...por].map(([ex, m]) => [ex, [...m.values()].sort((a, b) => b.startedAt - a.startedAt)]));
+  return new Map([...por].map(([ex, m]) => [ex, [...m.values()].sort(maisRecente)]));
 }
 
 /** Resumo do treino encerrado (volume, séries, PRs, médias vs última vez) a partir do que está no banco; grava em session.summary. */

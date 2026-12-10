@@ -2,7 +2,7 @@
 // Uma sessão boa não basta: a autoavaliação de RIR erra 1–2 reps (docs/09-base-cientifica.md#progressão). Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SESSOES_PARA_SUBIR, escolherHistorico, nextTarget, sessaoNoTopo } from "../src/index.ts";
+import { SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, nextTarget, sessaoNoTopo } from "../src/index.ts";
 import type { SessaoCarga, SessaoLugar, SetLog } from "../src/index.ts";
 
 const R: [number, number] = [8, 12], INC = 2.5;
@@ -105,4 +105,26 @@ test("11) sem histórico: null; sem passo de carga (peso do corpo): mensagem do 
   const dois = nextTarget([TOPO(0), TOPO(0)], R, 0)!;
   assert.equal(dois.kg, 0);
   assert.match(dois.reason, /mais reps ou uma variação/);
+});
+
+test("12) série por tempo fica fora da progressão por reps (a última por tempo: null; no meio: quebra a contagem)", () => {
+  const prancha: SessaoCarga = { sets: [{ kg: 0, reps: 0, segundos: 60 }, { kg: 0, reps: 0, segundos: 60 }] };
+  assert.equal(nextTarget([prancha, prancha], [8, 12], 0), null);
+  assert.equal(sessaoNoTopo(prancha.sets, [8, 12]), false);
+  assert.equal(sessaoNoTopo([{ kg: 0, reps: 0 }], [8, 12]), false, "reps 0 não é topo");
+  const misto: SessaoCarga = { sets: [{ kg: 40, reps: 12 }, { kg: 40, reps: 12, segundos: 30 }] };
+  assert.match(nextTarget([TOPO(), misto, TOPO()], R, INC)!.reason, /Topo 1 de 2/, "a sessão com tempo quebra a sequência");
+});
+
+test("13) ordem pela data do treino: lançamento retroativo (started_at novo, dia antigo) não vira a mais recente", () => {
+  const s = (dia: string, startedAt: number, kg: number): SessaoLugar => ({ gymId: null, startedAt, dia, sets: [{ kg, reps: 12 }] });
+  // o treino do dia 10 foi lançado depois (started_at 900) do treino do dia 12 (started_at 500)
+  const lista = [s("2026-11-10", 900, 40), s("2026-11-12", 500, 42), s("2026-11-08", 100, 40)];
+  assert.deepEqual([...lista].sort(maisRecente).map((x) => x.dia), ["2026-11-12", "2026-11-10", "2026-11-08"]);
+  const e = escolherHistorico("Dumbbell_Bicep_Curl", lista, null);
+  assert.deepEqual(e.sessoes.map((x) => x.sets[0].kg), [42, 40, 40], "ultima = a do dia 12");
+  assert.equal(e.ultima!.dia, "2026-11-12");
+  // no mesmo dia, vale a que começou depois; sem `dia`, só o startedAt (como antes)
+  assert.deepEqual([s("2026-11-12", 1, 1), s("2026-11-12", 2, 2)].sort(maisRecente).map((x) => x.startedAt), [2, 1]);
+  assert.deepEqual([{ gymId: null, startedAt: 1, sets: [] }, { gymId: null, startedAt: 2, sets: [] }].sort(maisRecente).map((x) => x.startedAt), [2, 1]);
 });

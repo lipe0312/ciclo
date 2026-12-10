@@ -72,7 +72,7 @@ on("GET", "/api/state", async (req, env, _p, u) => {
     lerTreinoDoDia(env, u.id, today, today), // #121 o treino de hoje sai da semana (fonte única): o mesmo do Hoje, da Semana e do MCP
     // últimas sessões de cada exercício (para a dupla progressão sugerir a carga). #248 por exercício E por academia: o app escolhe
     // pela academia do treino (máquina e polia); os demais ficam com as mais recentes de qualquer lugar. #249 as últimas N, não só a última
-    sessoesDeCarga(env, u.id, null),
+    sessoesDeCarga(env, u.id, null, today),
     env.DB.prepare("SELECT id, kind, exercise_id, equipment_id, gym_id, note FROM media WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 200").bind(u.id).all(),
     env.DB.prepare("SELECT date, arm_cm AS braco, waist_cm AS cintura FROM measurement WHERE user_id = ?1 ORDER BY date DESC LIMIT 12").bind(u.id).all(),
     listarPersonalizados(env, u.id), // #107 exercícios personalizados da conta (selo, descrição e vídeo no treino)

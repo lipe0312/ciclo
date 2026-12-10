@@ -55,11 +55,11 @@ export function historicoNaAcademia(exId: string, gymId: string | null | undefin
 }
 /** #248/#249 Terminou o treino: a sessão vira a "última vez" do aparelho na academia dela e entra na contagem do topo seguido
  *  (guarda as últimas SESSOES_PARA_SUBIR por academia nas máquinas; as últimas SESSOES_PARA_SUBIR nos demais). */
-export function registrarHistorico(exId: string, gymId: string | null, startedAt: number, sets: C.SetLog[]) {
+export function registrarHistorico(exId: string, gymId: string | null, startedAt: number, sets: C.SetLog[], dia?: string) {
   S.history[exId] = sets;
   const porLocal = C.historicoPorLocal(exId, S.personalizados), mapa = porLocal ? S.historyGym : S.historyRecent;
   const deload = getSemana()?.progression.deload.on === true; // a semana de hoje é de deload: a sessão zera a contagem
-  const nova: C.SessaoLugar = { gymId, startedAt, sets, ...(deload ? { deload } : {}) };
+  const nova: C.SessaoLugar = { gymId, startedAt, sets, ...(dia ? { dia } : {}), ...(deload ? { deload } : {}) };
   const antes = mapa[exId] ?? (S.past[exId] ?? []).filter((x) => x.length).map((s, i): C.SessaoLugar => ({ gymId, startedAt: startedAt - 1 - i, sets: s })); // demo: sem a lista, parte do que há
   const todas = [nova, ...antes.filter((x) => x.startedAt !== startedAt)];
   const conta = new Map<string | null, number>(); // máquina: as últimas N de CADA academia; os demais: as últimas N
@@ -70,6 +70,7 @@ export function registrarHistorico(exId: string, gymId: string | null, startedAt
 export function suggestFor(it: C.PlanItem): { kg: number | null; reps: number; note: string } {
   const ex = EXB[it.exerciseId], h = historicoNaAcademia(it.exerciseId, lugarAtual());
   // #249 só sobe a carga com o topo confirmado em SESSOES_PARA_SUBIR treinos seguidos; antes disso a nota diz quantos faltam
+  if (h.ultima && C.sessaoPorTempo(h.ultima)) return { kg: null, reps: it.reps[0], note: "" }; // #249 por tempo: sem progressão de reps
   if (h.ultima && ex) { const t = C.nextTarget(h.sessoes, it.reps, ex.inc); if (t) return { kg: t.kg, reps: t.reps, note: t.reason }; }
   // #248 primeira vez no aparelho nesta academia: a carga de outra é só estimativa (confira na 1ª série)
   const o = h.ultima ? null : S.pastOutra[it.exerciseId] ?? h.outra;

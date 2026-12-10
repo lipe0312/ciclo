@@ -81,7 +81,7 @@ async function doFinish() {
   s.summary = buildSummary(s.finishedAt); // antes de atualizar o histórico: compara com a "última vez" de verdade
   for (const it of s.plan.items) {
     const done = (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).map((l: any) => ({ kg: Number(String(l.kg).replace(",", ".")) || 0, reps: Number(l.reps) }));
-    if (done.length) { const antes = pastOf(it.exerciseId); registrarHistorico(it.exerciseId, s.gymId ?? null, s.startedAt, done); S.past[it.exerciseId] = [done, ...antes].slice(0, 5); }
+    if (done.length) { const antes = pastOf(it.exerciseId); registrarHistorico(it.exerciseId, s.gymId ?? null, s.startedAt, done, s.date); S.past[it.exerciseId] = [done, ...antes].slice(0, 5); }
   }
   const joint = S.ui.fb.joint; S.ui.fb = null; closeSheet();
   go(joint ? "#corpo" : "#treino"); commit(); toast("Treino salvo");

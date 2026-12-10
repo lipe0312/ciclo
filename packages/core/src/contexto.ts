@@ -59,7 +59,7 @@ export interface EstadoContexto {
   /** séries das 2 últimas semanas (revisão) */
   series?: { date: string; exerciseId: string; muscle: MuscleId; kg: number; reps: number }[];
   /** #249 próxima carga por exercício (a regra do app: nextTarget sobre as últimas sessões); só entra o que o Worker calculou */
-  proximas?: Record<string, { kg: number; reps: number; sobe: boolean; motivo: string }>;
+  proximas?: Record<string, { kg: number; reps: number; sobe: boolean; motivo: string; academia: string | null; porAcademia: boolean }>;
   medidas?: { date: string; armCm: number | null; waistCm: number | null }[];
   /** #90 resumo do histórico (resumoHistorico): gerar → mês + semana; tempo (treino avulso) → mês + N dias */
   historico?: ResumoHistorico | null;
@@ -168,7 +168,7 @@ function proximasCargas(e: EstadoContexto, prios: MuscleId[]): string[] {
   return [...musc.entries()].filter(([id]) => hasEx(id) && e.proximas?.[id])
     .sort(([ia, a], [ib, b]) => prios.indexOf(a) - prios.indexOf(b) || (ia < ib ? -1 : 1))
     .slice(0, MAX_CARGAS)
-    .map(([id]) => { const p = e.proximas![id]; return `${id}: ${p.sobe ? "subir para" : "manter"} ${p.kg} kg × ${p.reps} · ${oneLine(p.motivo)}`; });
+    .map(([id]) => { const p = e.proximas![id]; return `${id}${p.porAcademia ? ` [academia ${p.academia ?? "nenhuma"}]` : ""}: ${p.sobe ? "subir para" : "manter"} ${p.kg} kg × ${p.reps} · ${oneLine(p.motivo)}`; });
 }
 
 function medidas(e: EstadoContexto): Record<string, number | null> {

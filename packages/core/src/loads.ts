@@ -43,16 +43,20 @@ export const SESSOES_PARA_SUBIR = 2;
 export interface SessaoCarga { sets: SetLog[]; deload?: boolean }
 const cargaDe = (sets: readonly SetLog[]) => (sets.length ? Math.max(...sets.map((s) => s.kg)) : null);
 
-/** #249 Sessão "no topo": na carga de trabalho (a maior), todas as séries no topo da faixa (uma pode ficar a 1 rep) e RIR de 1 a 2
- *  (sem RIR anotado vale 1). Série até a falha (RIR 0) não conta como estável; RIR 3+ é sinal de que sobrou. */
+/** #249 Sessão "no topo": na carga de trabalho (a maior), todas as séries no topo da faixa (uma pode ficar a 1 rep) e RIR de 1 a 2.
+ *  Série até a falha (RIR 0) não conta como estável; RIR 3+ é sinal de que sobrou. Sem RIR anotado vale 1: o app ainda NÃO captura
+ *  RIR (grava null), então hoje a regra vale pelas reps; quando o RIR passar a ser anotado, o RIR 0 entra sozinho.
+ *  Série por tempo (segundos, ou reps 0) fica fora da progressão por reps: a sessão com ela não é topo. */
 export function sessaoNoTopo(sets: readonly SetLog[], range: readonly [number, number]): boolean {
   const kg = cargaDe(sets);
-  if (kg == null) return false;
+  if (kg == null || sets.some((s) => (s.segundos ?? 0) > 0 || !(s.reps > 0))) return false;
   const work = sets.filter((s) => s.kg === kg);
   if (work.some((s) => { const r = s.rir ?? 1; return r < 1 || r > 2; })) return false;
   const noTopo = work.filter((s) => s.reps >= range[1]).length, quase = work.filter((s) => s.reps === range[1] - 1).length;
   return noTopo >= 1 && noTopo + Math.min(quase, 1) === work.length;
 }
+/** #249 A sessão é de exercício por tempo (prancha): não entra na progressão por reps. */
+export const sessaoPorTempo = (sets: readonly SetLog[]) => sets.some((s) => (s.segundos ?? 0) > 0) || (sets.length > 0 && sets.every((s) => !(s.reps > 0)));
 
 /** #249 Dupla progressão com confirmação. `sessoes`: da mais recente para trás, já do local certo (escolherHistorico). A carga só
  *  sobe com `paraSubir` sessões seguidas no topo, na mesma carga; deload ou sessão fora do topo zera; carga diferente reinicia.
@@ -60,7 +64,7 @@ export function sessaoNoTopo(sets: readonly SetLog[], range: readonly [number, n
 export function nextTarget(sessoes: readonly SessaoCarga[], range: readonly [number, number], inc: number, paraSubir = SESSOES_PARA_SUBIR): { kg: number; reps: number; reason: string } | null {
   const last = sessoes[0]?.sets ?? [];
   const kg = cargaDe(last);
-  if (kg == null) return null;
+  if (kg == null || sessaoPorTempo(last)) return null; // por tempo: sem progressão de reps
   let n = 0;
   for (const s of sessoes) { if (s.deload || cargaDe(s.sets) !== kg || !sessaoNoTopo(s.sets, range)) break; n++; }
   if (n >= paraSubir) {
