@@ -1,6 +1,7 @@
-// #237 O Face ID de novo gira o token da sessão. (1) Pedido que saiu com o cookie antigo e voltou 401 "entrar" durante a troca
-// tenta de novo uma vez antes de ir para #entrar; sem troca, vai para #entrar como antes. (2) Encerrar o aparelho com o id
-// antigo (o Face ID de lá girou o id) dá 404: a lista recarrega. Renderizado de verdade (Preact + DOM mínimo). Dados fictícios.
+// #237 O Face ID de novo gira o token da sessão. (1) Leitura (GET /api/) que saiu com o cookie antigo e voltou 401 "entrar" durante
+// a troca tenta de novo UMA vez; escrita, /auth e /oauth nunca. (2) 409 sessao_girada vale como feito só se o vencedor foi desta aba.
+// (3) Consentimento: o 409 não segue para o /oauth/decidir com o cookie antigo. (4) Encerrar o aparelho com o id antigo (404)
+// recarrega a lista. Renderizado de verdade (Preact + DOM mínimo). Dados fictícios.
 import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -23,8 +24,10 @@ before(async () => {
   const out = join(dir, "m.mjs");
   await build({
     stdin: {
-      contents: `export { api, HttpError, ehSessaoGirada } from "./src/lib/api/index.ts";
+      contents: `export { api, HttpError } from "./src/lib/api/index.ts";
         export { Seguranca } from "./src/screens/conta/seguranca.tsx";
+        export { Autorizar } from "./src/screens/autorizar/index.tsx";
+        export { GIRADA_MSG } from "./src/screens/autorizar/passkey.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
     },
@@ -57,32 +60,83 @@ test("401 entrar de um pedido que saiu antes do giro → tenta de novo uma vez e
   assert.equal(nav.loc.hash, "#conta/seguranca", "não foi para #entrar");
 });
 
-test("401 entrar sem giro → #entrar como antes; e repete no máximo uma vez", async () => {
+test("401 entrar sem giro → #entrar como antes, sem repetir", async () => {
   resposta = (p) => (p.startsWith("/api/") ? entrar() : Response.json({ ok: true }));
   await assert.rejects(M.api("GET", "/api/account"), (e: any) => e.status === 401);
   assert.equal(chamadas.filter((c) => c === "GET /api/account").length, 1, "sem giro, nenhuma repetição");
   assert.match(nav.loc.hash, /^#entrar\?/);
+});
 
-  nav.loc.hash = "#conta/seguranca"; chamadas.length = 0;
-  let giro = false;
-  resposta = (p) => {
-    if (p === "/auth/reauth") { giro = true; return Response.json({ ok: true }); }
-    return entrar(); // a sessão acabou de verdade: o giro não a traz de volta
+test("repete no máximo uma vez, mesmo com outro giro durante a 2ª tentativa", async () => {
+  let n = 0;
+  resposta = async (p) => {
+    if (p === "/auth/reauth") return Response.json({ ok: true });
+    if (p === "/api/account") { n++; if (n <= 3) await M.api("POST", "/auth/reauth", {}); return entrar(); } // cada tentativa vê um giro
+    return Response.json({ ok: true });
   };
-  const pedido = M.api("GET", "/api/account");
-  await M.api("POST", "/auth/reauth", {});
-  await assert.rejects(pedido, (e: any) => e.status === 401);
-  assert.ok(giro);
-  assert.equal(chamadas.filter((c) => c === "GET /api/account").length, 2, "uma repetição e para");
+  await assert.rejects(M.api("GET", "/api/account"), (e: any) => e.status === 401);
+  assert.equal(n, 2, "uma repetição e para");
   assert.match(nav.loc.hash, /^#entrar\?/);
 });
 
-test("o 409 sessao_girada é reconhecido (o outro Face ID desta sessão ganhou a corrida)", async () => {
-  resposta = () => Response.json({ error: "tente de novo", code: "sessao_girada" }, { status: 409 });
-  const e = await M.api("POST", "/auth/reauth", {}).catch((x: unknown) => x);
-  assert.ok(M.ehSessaoGirada(e));
+test("escrita, /auth e /oauth não repetem depois do giro (o cookie pode ser de outra conta; /auth consome desafio)", async () => {
+  for (const [m, p] of [["POST", "/api/checkins"], ["PUT", "/api/profile/x"], ["DELETE", "/api/x"], ["POST", "/auth/register"], ["GET", "/oauth/pedido/x"]]) {
+    nav.loc.hash = "#conta/seguranca"; chamadas.length = 0;
+    resposta = async (q) => {
+      if (q === "/auth/reauth") return Response.json({ ok: true });
+      if (q === p) { await M.api("POST", "/auth/reauth", {}); return entrar(); }
+      return Response.json({ ok: true });
+    };
+    await assert.rejects(M.api(m, p, m === "GET" ? undefined : { a: 1 }), (e: any) => e.status === 401, p);
+    assert.equal(chamadas.filter((c) => c === `${m} ${p}`).length, 1, `${m} ${p} sem repetição`);
+  }
+});
+
+test("409 sessao_girada: vale como feito se o vencedor é desta aba (espera o cookie dele); senão sobe como tente de novo", async () => {
+  const girada = () => Response.json({ error: "tente de novo", code: "sessao_girada" }, { status: 409 });
+  let soltaVencedor!: () => void;
+  const vencedorPronto = new Promise<void>((r) => { soltaVencedor = r; });
+  let k = 0, vencedorVoltou = false;
+  resposta = async (p) => {
+    if (p !== "/auth/reauth") return Response.json({ ok: true });
+    if (++k === 1) { await vencedorPronto; vencedorVoltou = true; return Response.json({ ok: true }); }
+    return girada(); // o perdedor volta antes do vencedor
+  };
+  const vencedor = M.api("POST", "/auth/reauth", { challengeId: "a" });
+  const perdedor = M.api("POST", "/auth/reauth", { challengeId: "b" }).then(() => vencedorVoltou);
+  await tick(); soltaVencedor();
+  assert.equal(await perdedor, true, "o perdedor só resolve depois da resposta (e do cookie) do vencedor");
+  await vencedor;
+  // sem Face ID desta aba em andamento (o vencedor foi de outra aba): erro, a tela decide
+  resposta = (p) => (p === "/auth/reauth" ? girada() : Response.json({ ok: true }));
+  await assert.rejects(M.api("POST", "/auth/reauth", {}), (e: any) => e.status === 409);
   assert.equal(nav.loc.hash, "#conta/seguranca");
-  assert.ok(!M.ehSessaoGirada(new M.HttpError("outro", 409, { code: "ultimo_acesso" })));
+});
+
+test("consentimento: 409 no Face ID não chama o /oauth/decidir com o cookie antigo; a tela fica aberta com o aviso", async () => {
+  const REQ = "a".repeat(32);
+  (globalThis as any).window = { PublicKeyCredential: class {} }; // temPasskey() da tela
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: true, credentials: { get: async () => ({
+    id: "cred-ficticia", type: "public-key",
+    response: { clientDataJSON: new ArrayBuffer(4), authenticatorData: new ArrayBuffer(4), signature: new ArrayBuffer(4), userHandle: null },
+  }) } } });
+  resposta = (p) => {
+    if (p.startsWith("/oauth/pedido/")) return Response.json({ destino: "app.exemplo.test", verificado: true, conta: { nome: "Ana" } });
+    if (p === "/oauth/decidir") return Response.json({ error: "confirme com o Face ID", code: "reauth" }, { status: 403 });
+    if (p === "/auth/reauth/options") return Response.json({ challengeId: "c".repeat(32), options: { challenge: "AAAA", allowCredentials: [] } });
+    if (p === "/auth/reauth") return Response.json({ error: "tente de novo", code: "sessao_girada" }, { status: 409 });
+    return Response.json({ ok: true });
+  };
+  const r = document.createElement("div") as unknown as No;
+  M.render(M.h(M.Autorizar, { req: REQ }), r);
+  await ate(() => texto(r).includes("Permitir com Face ID"));
+  r.todos().find((e) => e.localName === "button" && texto(e) === "Permitir com Face ID")!.click();
+  await ate(() => texto(r).includes(M.GIRADA_MSG));
+  assert.ok(texto(r).includes(M.GIRADA_MSG), texto(r));
+  assert.equal(chamadas.filter((c) => c === "POST /oauth/decidir").length, 1, "não repetiu o decidir com o cookie antigo");
+  assert.ok(r.todos().some((e) => e.localName === "button" && texto(e) === "Permitir com Face ID" && !e.hasAttribute("disabled")), "pode tocar de novo");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: true, serviceWorker: undefined } });
+  delete (globalThis as any).window;
 });
 
 test("encerrar outro aparelho com o id antigo (404) recarrega a lista de aparelhos", async () => {

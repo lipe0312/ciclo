@@ -187,8 +187,8 @@ export const hitAuthLimit = async (env: Env, req: Request, now = Date.now()) => 
 
 // ---- desafio WebAuthn ----
 type ChallengeData = {
-  mode?: "convite" | "reset" | "bootstrap" | "adicionar" | "reauth" | "troca_email"; uid?: string; nome?: string; invite?: string; email?: string | null; nova?: boolean;
-  sid?: string; // #288 troca de e-mail: o desafio vale só para a sessão que o pediu
+  mode?: "convite" | "reset" | "bootstrap" | "adicionar" | "reauth" | "troca_email" | "girada"; uid?: string; nome?: string; invite?: string; email?: string | null; nova?: boolean;
+  sid?: string; // #288 troca de e-mail: o desafio vale só para a sessão que o pediu. #237 reauth e marca do giro: a sessão que pediu / a girada
   cadastro?: Cadastro; // #62: sobrenome, sexo e nascimento (sem segredo) para criar a conta no fim da cerimônia
   admin?: boolean; antigo?: string; // #234 convite da conta de administração e o owner atual (que vira conta de treino)
 };
@@ -281,7 +281,12 @@ async function verifyAssertion(req: Request, env: Env, cred: unknown, challenge:
   if (!counterOk(pk.counter, ad.signCount)) throw new HttpError(401, "login recusado: esta passkey parece clonada. Use outra ou um código de recuperação.");
   const up = await env.DB.prepare("UPDATE passkeys SET counter = ?2, last_used_at = ?3 WHERE id = ?1 AND user_id = ?4 AND counter = ?5")
     .bind(pk.id, ad.signCount, now, pk.user_id, pk.counter).run();
-  if (!up.meta.changes) throw new HttpError(401, "login recusado (tente de novo)");
+  if (!up.meta.changes) {
+    // #237 a assinatura vale, mas outra confirmação desta passkey gravou o contador entre a leitura e a escrita: corrida, não falha
+    const agora = await env.DB.prepare("SELECT counter FROM passkeys WHERE id = ?1 AND user_id = ?2").bind(pk.id, pk.user_id).first<{ counter: number }>();
+    if (agora && agora.counter !== pk.counter) throw new HttpError(409, "a passkey foi usada em outro pedido agora; tente de novo", PASSKEY_CORRIDA);
+    throw new HttpError(401, "login recusado (tente de novo)");
+  }
   return pk.user_id;
 }
 
@@ -380,10 +385,16 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
  *  (#172) também têm limite global. O login por passkey não tem limite global (passkey não se adivinha): o dono sempre entra.
  *  Turnstile (quando ligado): sempre para criar conta por convite e, depois de 3 falhas seguidas, para começar qualquer tentativa.
  *  `rota` recebe se a requisição passou num Turnstile de verdade (o Google guarda isso no state para o callback). */
-/** #237 Perdedor da corrida de dois Face ID da mesma sessão: a outra confirmação já girou o token (o cookie novo está a caminho). */
-const SESSAO_GIRADA = "sessao_girada";
-const GIRO_RECENTE_MS = 60_000;
+/** #237 Perdedor da corrida de dois Face ID da mesma sessão: a outra confirmação já girou o token (o cookie novo está a caminho).
+ *  Só com prova: a marca do giro (abaixo) do hash DESTE cookie + passkey válida. Não soma falha do IP, não ganha sessão. */
+const SESSAO_GIRADA = "sessao_girada", PASSKEY_CORRIDA = "passkey_corrida";
+const SEM_FALHA = new Set<string | undefined>([SESSAO_GIRADA, PASSKEY_CORRIDA]);
+const GIRO_MARCA_MS = 60_000;
 const sessaoGirada = () => new HttpError(409, "o Face ID já foi confirmado em outro pedido; tente de novo", SESSAO_GIRADA);
+/** Marca do giro: linha técnica em auth_challenge (id = hash do token antigo, 64 hex: o takeChallenge só aceita 32, nunca vira desafio),
+ *  gravada no MESMO batch do giro e só se a sessão antiga existia. Sem ela (sair, sair de todos, encerrar), o cookie antigo é 401. */
+const marcaDoGiro = (env: Env, oldHash: string, now: number) => env.DB.prepare(`SELECT user_id AS uid, json_extract(data, '$.sid') AS sid FROM auth_challenge
+  WHERE id = ?1 AND kind = 'login' AND json_valid(data) AND json_extract(data, '$.mode') = 'girada' AND expires_at > ?2`).bind(oldHash, now).first<{ uid: string; sid: string }>();
 
 async function tentativa(req: Request, env: Env, path: string, b: Record<string, unknown>, now: number, rota: (turnstileOk: boolean) => Promise<Response>): Promise<Response> {
   const ipk = await chaveIp(env, req), fk = "f:" + ipk;
@@ -414,7 +425,7 @@ async function tentativa(req: Request, env: Env, path: string, b: Record<string,
   }
   if (robo) await exigirTurnstile(env, req, b.turnstile);
   try { return await rota(robo && turnstileLigado(env)); } catch (e) {
-    if (conta && e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.code !== SESSAO_GIRADA) await anotarFalha(env, fk, now);
+    if (conta && e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 429 && !SEM_FALHA.has(e.code)) await anotarFalha(env, fk, now);
     if (globais.includes("recover") && e instanceof HttpError && e.status === 401) await anotarFalhaGlobal(env, "recover", now);
     if (globais.includes("setup") && e instanceof HttpError && e.code === "setup_errado") await anotarFalhaGlobal(env, "setup", now);
     if (globais.includes("convite") && e instanceof HttpError && (e.code === "convite_invalido" || e.code === "convite_email")) await anotarFalhaGlobal(env, "convite", now);
@@ -434,6 +445,19 @@ async function logout(req: Request, env: Env) {
     return json({ error: "erro interno" }, 500, { "Set-Cookie": CLEAR_SESSION });
   }
   return json({ ok: true }, 200, { "Set-Cookie": CLEAR_SESSION });
+}
+
+/** #237 O perdedor da corrida leu a sessão DEPOIS do giro (o cookie antigo já não acha sessão). Só vira 409 com as três provas:
+ *  a marca do giro do hash deste cookie, o desafio pedido por essa mesma sessão e a passkey da conta válida. Senão, volta e é 401. */
+async function perdeuGiroDepois(req: Request, env: Env, b: Record<string, unknown>, now: number) {
+  const token = cookie(req, SESSION_COOKIE);
+  if (!token || !/^[0-9a-f]{64}$/.test(token)) return;
+  const m = await marcaDoGiro(env, await sha256Hex(token), now);
+  if (!m?.uid || !m.sid) return;
+  const c = await takeChallenge(env, b.challengeId, "login", now);
+  if (c.data.mode !== "reauth" || c.uid !== m.uid || c.data.uid !== m.uid || c.data.sid !== m.sid) throw new HttpError(400, "desafio inválido");
+  await verifyAssertion(req, env, b.credential, c.challenge, now, m.uid);
+  throw sessaoGirada();
 }
 
 async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: string, b: Record<string, unknown>, now: number, turnstileOk = false): Promise<Response> {
@@ -456,13 +480,13 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     const cur = await sessaoDoCookie(req, env, now);
     if (!cur) throw new HttpError(401, "entre de novo", "entrar");
     const { results } = await env.DB.prepare("SELECT id, transports FROM passkeys WHERE user_id = ?1").bind(cur.row.id).all<{ id: string; transports: string }>();
-    const ch = await newChallenge(env, "login", cur.row.id, { mode: "reauth", uid: cur.row.id }, now);
+    const ch = await newChallenge(env, "login", cur.row.id, { mode: "reauth", uid: cur.row.id, sid: cur.row.sid }, now);
     return json({ challengeId: ch.id, options: { challenge: ch.challenge, rpId: webauthnWhere(req, env).rpId, timeout: 120_000, userVerification: "required",
       allowCredentials: results.map((r) => ({ type: "public-key", id: r.id })) } });
   }
   if (path === "/auth/reauth") {
     const cur = await sessaoDoCookie(req, env, now);
-    if (!cur) throw new HttpError(401, "entre de novo", "entrar");
+    if (!cur) { await perdeuGiroDepois(req, env, b, now); throw new HttpError(401, "entre de novo", "entrar"); }
     const c = await takeChallenge(env, b.challengeId, "login", now);
     if (c.data.mode !== "reauth" || c.uid !== cur.row.id) throw new HttpError(400, "desafio inválido");
     const uid = await verifyAssertion(req, env, b.credential, c.challenge, now, cur.row.id);
@@ -473,6 +497,9 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     const token = hex(rnd(32)), h = await sha256Hex(token), sid = hex(rnd(8));
     const exp = sessionExpiry(cur.row.s_created, now);
     await env.DB.batch([
+      // #237 marca do giro (antes do DELETE, condicionada à sessão antiga: só a confirmação que gira grava)
+      env.DB.prepare(`INSERT OR IGNORE INTO auth_challenge (id, challenge, kind, user_id, data, expires_at) SELECT ?1, '', 'login', ?2, ?3, ?4
+        WHERE EXISTS (SELECT 1 FROM sessions WHERE id_hash = ?1 AND user_id = ?2)`).bind(oldHash, uid, JSON.stringify({ mode: "girada", sid: cur.row.sid }), now + GIRO_MARCA_MS),
       // #288 a 1ª passkey numa sessão aberta por código de recuperação é a entrada de verdade da administração: vai para o log
       logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id_hash = ?1 AND user_id = ?2 AND via != 'passkey' AND (reauth_via IS NULL OR reauth_via != 'passkey'))", [oldHash, uid]),
       env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, trava, aviso_ok, reauth_via)
@@ -481,11 +508,9 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     ]);
     // Duas confirmações da mesma sessão ao mesmo tempo: só a primeira acha a linha antiga; a outra não ganha sessão.
     if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(sid, uid).first())) {
-      // #237 perdeu a corrida: 409 sem anotar falha (o Face ID desta foi válido) só se a antiga foi de fato GIRADA agora há pouco
-      // (há a sucessora: mesma criação e via, Face ID por passkey na janela). Revogada (sair, sair de todos, encerrar) = 401 de sempre.
-      const girada = await env.DB.prepare(`SELECT 1 FROM sessions WHERE user_id = ?1 AND created_at = ?2 AND via = ?3 AND reauth_via = 'passkey'
-        AND reauth_at BETWEEN ?4 AND ?5`).bind(uid, cur.row.s_created, cur.row.s_via, now - GIRO_RECENTE_MS, now + GIRO_RECENTE_MS).first();
-      if (girada) throw sessaoGirada();
+      // #237 perdeu a corrida (passkey já verificada): 409 sem anotar falha só se ESTA sessão foi girada (marca do hash deste cookie).
+      const m = await marcaDoGiro(env, oldHash, now);
+      if (m && m.uid === uid && m.sid === cur.row.sid) throw sessaoGirada();
       throw new HttpError(401, "entre de novo", "entrar");
     }
     return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, exp - now) });

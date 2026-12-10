@@ -36,8 +36,14 @@ export async function confirmarFaceId(): Promise<void> {
   await api("POST", "/auth/reauth", {
     challengeId: o.challengeId,
     credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
-  }).catch((e) => { if (!(e instanceof ErroApi && e.status === 409 && e.code === "sessao_girada")) throw e; }); // #237 outro Face ID ganhou a corrida
+  }).catch((e) => {
+    // #237 outro Face ID desta sessão (outra aba) ganhou a corrida: o cookie novo pode ainda não ter chegado. Não segue para o
+    // /oauth/decidir com o antigo; a tela fica aberta e a pessoa toca de novo.
+    if (e instanceof ErroApi && e.status === 409 && e.code === "sessao_girada") throw new ErroApi(GIRADA_MSG, 409, e.code);
+    throw e;
+  });
 }
+export const GIRADA_MSG = "O Face ID já foi confirmado em outra aba. Toque em Permitir com Face ID de novo.";
 
 export function erroTexto(e: unknown): string {
   if (e instanceof ErroApi) return e.code === "turnstile" ? "Muitas tentativas. Entre pelo app do Ciclo primeiro e volte a esta tela." : e.message;

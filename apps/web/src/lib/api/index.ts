@@ -28,13 +28,13 @@ export function api<T = any>(method: string, path: string, body?: unknown, raw?:
   return requisitar<T>(method, path, body, raw);
 }
 
-// #237 O Face ID de novo (/auth/reauth) gira o token: pedido que saiu com o cookie antigo e voltou 401 "entrar" durante a troca
-// tenta de novo UMA vez (já com o cookie novo) antes de ir para #entrar. O 401 vem da sessão, antes de qualquer gravação.
+// #237 O Face ID de novo (/auth/reauth) gira o token: LEITURA (GET em /api/) que saiu com o cookie antigo e voltou 401 "entrar"
+// durante a troca tenta de novo UMA vez (já com o cookie novo) antes de ir para #entrar. Escrita, /auth e /oauth nunca repetem:
+// o cookie pode ser de outra conta (login em outra aba) e /auth consome desafio antes de olhar a sessão.
 let giros = 0;
 const girando = new Set<Promise<void>>();
+/** Houve Face ID com sucesso nesta aba desde `g0`? Espera antes os que ainda não voltaram (o Set-Cookie chega com a resposta). */
 async function girouDesde(g0: number) { await Promise.all([...girando]); return giros !== g0; }
-/** #237 O outro Face ID desta sessão ganhou a corrida (409 sessao_girada): a sessão já está confirmada, com o cookie novo. */
-export const ehSessaoGirada = (e: unknown) => e instanceof HttpError && e.status === 409 && (e.data as { code?: string } | null)?.code === "sessao_girada";
 
 async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, deNovo = false): Promise<T> {
   const g0 = giros;
@@ -49,8 +49,10 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   }
   const r = await pedido;
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
-  // o próprio /auth/reauth não repete: o desafio e a assinatura são de uso único
-  if (r.status === 401 && data?.code === "entrar" && !deNovo && path !== "/auth/reauth" && await girouDesde(g0)) return requisitar<T>(method, path, body, raw, conta, true);
+  // 409 sessao_girada: outro Face ID desta sessão ganhou a corrida. Vale como feito só se ele foi DESTA aba (a resposta dele, com o
+  // cookie novo, já chegou ou é esperada aqui); de outra aba o cookie pode não ter chegado: sobe como "tente de novo".
+  if (path === "/auth/reauth" && r.status === 409 && data?.code === "sessao_girada" && await girouDesde(g0)) return data as T;
+  if (r.status === 401 && data?.code === "entrar" && !deNovo && method === "GET" && path.startsWith("/api/") && await girouDesde(g0)) return requisitar<T>(method, path, body, raw, conta, true);
   // #54: sessão ausente/vencida em /api → tela #entrar (volta para a rota de origem depois do login)
   // #62: app fechado há mais de 7 dias → Face ID de novo; termos/privacidade em versão nova → aceite antes de usar
   if (r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);

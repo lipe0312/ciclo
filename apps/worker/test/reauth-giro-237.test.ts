@@ -1,7 +1,7 @@
-// #237 (follow-up da #225) O Face ID de novo (/auth/reauth) gira o token. Duas confirmações simultâneas com o mesmo cookie antigo:
-// uma ganha (200, cookie novo), a outra perde (409 "sessao_girada", sem cookie e sem contar falha do IP) e sobra UMA sessão.
-// O 409 só vale quando a sessão antiga foi de fato girada; revogada no meio (sair, sair de todos, encerrar) segue 401 "entrar"
-// e conta falha. Dados fictícios.
+// #237 (follow-up da #225) O Face ID de novo (/auth/reauth) gira o token. Duas confirmações com o mesmo cookie antigo: uma ganha
+// (200, cookie novo), a outra perde (409 "sessao_girada", sem cookie e sem contar falha do IP), leia ela a sessão antes ou depois
+// do giro, e sobra UMA sessão. O 409 exige a marca do giro do hash deste cookie (revogada = 401 e falha) e passkey válida.
+// Corrida no contador da passkey = 409 "passkey_corrida", sem falha. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { call } from "./fakes.ts";
@@ -68,17 +68,17 @@ test("sessão revogada no meio do reauth (não girada) → 401 entrar e conta fa
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?1").get(uid).n, 0, "nada ressuscita");
 });
 
-test("outro aparelho com Face ID recente não faz o 409: o giro tem de ser desta sessão", async () => {
+test("colisão (#237 F): outra sessão com a mesma criação e via, Face ID agora; esta revogada no meio → 401, não 409", async () => {
   const { env, d, uid } = await preparar();
-  const sid = env.DB.raw.prepare("UPDATE sessions SET created_at = created_at - 3600000 WHERE user_id = ?1 RETURNING id").get(uid).id as string;
   const outro = await entrar(env, d.auth); // segundo aparelho com Face ID agora (reauth_at = agora, via passkey)
   assert.equal(outro.status, 200, outro.text);
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?1 AND reauth_via = 'passkey' AND id != ?2").get(uid, sid).n, 1);
+  const [a, b] = env.DB.raw.prepare("SELECT id, created_at FROM sessions WHERE user_id = ?1 ORDER BY created_at").all(uid);
+  env.DB.raw.prepare("UPDATE sessions SET created_at = ?2, via = 'passkey' WHERE user_id = ?1").run(uid, b.created_at); // mesma criação e via
   const h = ip();
   const body = await confirmacao(env, d, d.cookie, h);
   const orig = env.DB.batch;
   env.DB.batch = async (st: { sql: string }[]) => {
-    if (ehGiro(st)) env.DB.raw.prepare("DELETE FROM sessions WHERE id = ?1").run(sid); // o outro aparelho encerrou esta sessão
+    if (ehGiro(st)) env.DB.raw.prepare("DELETE FROM sessions WHERE id = ?1").run(a.id); // o outro aparelho encerrou esta sessão
     return orig(st);
   };
   const antes = falhas(env);
@@ -87,4 +87,59 @@ test("outro aparelho com Face ID recente não faz o 409: o giro tem de ser desta
   assert.equal(r.status, 401, r.text); assert.equal(r.data.code, "entrar");
   assert.equal(falhas(env), antes + 1);
   assert.equal((await call(env, "GET", "/api/account", { user: outro.cookie })).status, 200, "o outro aparelho segue");
+});
+
+test("depois do giro (#237 D), sem as provas não há 409: assinatura errada ou desafio de outra sessão contam falha", async () => {
+  const { env, d, uid } = await preparar();
+  const h = ip();
+  const [a, b] = [await confirmacao(env, d, d.cookie, h), await confirmacao(env, d, d.cookie, h)];
+  const venceu = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: a, headers: h });
+  assert.equal(venceu.status, 200, venceu.text);
+  const antes = falhas(env);
+  // assinatura errada não vira 409: conta falha como sempre
+  const ruim = { ...b, credential: { ...b.credential, response: { ...b.credential.response, signature: a.credential.response.signature } } };
+  const r0 = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: ruim, headers: h });
+  assert.equal(r0.status, 401, r0.text); assert.equal(falhas(env), antes + 1);
+  const c = await confirmacao(env, d, cookieDe(venceu), h); // desafio de OUTRA sessão (a nova) não serve para o cookie antigo
+  const r1 = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: c, headers: h });
+  assert.equal(r1.status, 400, r1.text); assert.equal(falhas(env), antes + 2);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?1").get(uid).n, 1);
+});
+
+test("perdedor depois do giro com o desafio pedido pela sessão antiga → 409 sem falha; marca vencida ou sessão revogada → 401", async () => {
+  const { env, d, uid } = await preparar();
+  const h = ip();
+  const [a, b, c] = [await confirmacao(env, d, d.cookie, h), await confirmacao(env, d, d.cookie, h), await confirmacao(env, d, d.cookie, h)];
+  const venceu = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: a, headers: h });
+  assert.equal(venceu.status, 200, venceu.text);
+  const antes = falhas(env);
+  const r = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: b, headers: h });
+  assert.equal(r.status, 409, r.text); assert.equal(r.data.code, "sessao_girada");
+  assert.equal(r.headers.get("set-cookie"), null); assert.equal(falhas(env), antes);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?1").get(uid).n, 1, "não ganha sessão");
+  // passado o minuto da marca, o cookie antigo volta a ser só um cookie morto
+  env.DB.raw.prepare("UPDATE auth_challenge SET expires_at = ?1 WHERE json_extract(data, '$.mode') = 'girada'").run(Date.now() - 1);
+  const r2 = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: c, headers: h });
+  assert.equal(r2.status, 401); assert.equal(r2.data.code, "entrar"); assert.equal(falhas(env), antes + 1);
+  // a marca nunca vira desafio (id de 64 hex)
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM auth_challenge WHERE length(id) = 64").get().n, 1);
+});
+
+test("corrida no contador da passkey (#237 E): assinatura válida, contador gravado por outro pedido → 409 sem falha", async () => {
+  const { env, d, uid } = await preparar();
+  env.DB.raw.prepare("UPDATE passkeys SET counter = 5 WHERE user_id = ?1").run(uid);
+  d.auth.counter = 5; // autenticador com contador (chave física): a próxima assinatura sai com 6
+  const orig = env.DB.prepare;
+  env.DB.prepare = (sql: string) => {
+    if (/^UPDATE passkeys SET counter/.test(sql)) env.DB.raw.prepare("UPDATE passkeys SET counter = 6 WHERE user_id = ?1").run(uid); // o outro pedido gravou antes
+    return orig(sql);
+  };
+  const antes = falhas(env);
+  const r = await entrar(env, d.auth);
+  env.DB.prepare = orig;
+  assert.equal(r.status, 409, r.text); assert.equal(r.data.code, "passkey_corrida");
+  assert.equal(falhas(env), antes, "a corrida não soma no bloqueio do IP");
+  assert.equal(r.headers.get("set-cookie"), null);
+  // sem corrida (o contador não andou), o mesmo pedido entra normalmente
+  assert.equal((await entrar(env, d.auth)).status, 200);
 });
