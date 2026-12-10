@@ -302,7 +302,8 @@ type SessaoLugarDb = { gymId: string | null; startedAt: number; sets: SetLog[] }
  *  - Só conta treino terminado (`finished_at`, ou aberto há mais que MAX_SESSION_MS, que o app fecha sozinho): a sessão em andamento, com 1 série, não confirma topo.
  *  - Ordem e corte pelo DIA do treino (`session.date`), depois `started_at`: lançamento retroativo (MCP) não vira a mais recente.
  *  - `ate` (YYYY-MM-DD): só sessões até esse dia (revisão e histórico "como estava naquela data"). Janela de `JANELA_CARGA_DIAS`
- *    até `ate`: não lê o histórico inteiro.
+ *    até `ate`: limita só a CONTAGEM de estabilidade (as N sessões); a última sessão de cada exercício/academia vem sempre, mesmo
+ *    antiga, porque é a referência de "última vez" e de carga.
  *  - Corte por sessão inteira: as N sessões por exercício/academia vêm completas (sem LIMIT em linhas) e o teto é de exercícios
  *    (`maxEx`, os de treino mais recente), nunca de linhas. Cada exercício tem ≤ 12 séries por sessão.
  *  - `deload`: a sessão não grava deload (nem há coluna). Vale a semana guardada: `week_plan` da segunda-feira do dia, última versão,
@@ -312,11 +313,11 @@ export async function sessoesDeCarga(env: Env, uid: string, ids: readonly string
   const desde = new Date(Date.parse(ate + "T12:00:00Z") - JANELA_CARGA_DIAS * 864e5).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(`WITH ss AS (
       SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st, s.date AS dt FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
-      WHERE s.user_id = ?1 AND (s.finished_at IS NOT NULL OR s.started_at <= ?7) AND s.date BETWEEN ?5 AND ?4 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
+      WHERE s.user_id = ?1 AND (s.finished_at IS NOT NULL OR s.started_at <= ?7) AND s.date <= ?4 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
     rk AS (SELECT ex, sid, gym, st, dt, ROW_NUMBER() OVER (PARTITION BY ex, gym ORDER BY dt DESC, st DESC) AS rn FROM ss),
     exs AS (SELECT ex FROM rk GROUP BY ex ORDER BY MAX(dt) DESC, ex LIMIT ?6),
     top AS (SELECT ex, sid, gym, st, dt, COALESCE((SELECT json_extract(w.plan_json, '$.progression.deload.on') FROM week_plan w WHERE w.user_id = ?1 AND w.week_start = date(dt, '-6 days', 'weekday 1')
-        ORDER BY w.version DESC LIMIT 1), 0) AS dl FROM rk WHERE rn <= ?2 AND ex IN (SELECT ex FROM exs))
+        ORDER BY w.version DESC LIMIT 1), 0) AS dl FROM rk WHERE rn <= ?2 AND (dt >= ?5 OR rn = 1) AND ex IN (SELECT ex FROM exs))
     SELECT top.ex, top.sid, top.gym, top.st, top.dt, top.dl, l.set_no, l.kg, l.reps, l.rir, l.segundos FROM top
     JOIN set_log l ON l.user_id = ?1 AND l.session_id = top.sid AND l.exercise_id = top.ex
     ORDER BY top.ex, top.dt DESC, top.st DESC, top.sid, l.set_no`)

@@ -11,6 +11,9 @@ import { instalarNavegador } from "./mini-dom.ts";
 
 const WEB = join(import.meta.dirname, "..");
 instalarNavegador("#treino");
+// o relógio do modo treino (setInterval em sessao.ts) não pode segurar o processo do teste
+const si = globalThis.setInterval;
+(globalThis as any).setInterval = (f: () => void, ms: number) => { const t = si(f, ms); (t as any).unref?.(); return t; };
 (globalThis as any).fetch = async () => Response.json({ ok: true });
 
 let M: any;
@@ -18,7 +21,7 @@ before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-249-"));
   const out = join(dir, "m.mjs");
   await build({
-    stdin: { contents: `export { suggestFor, historicoNaAcademia, registrarHistorico } from "./src/lib/store/regras.ts"; export { S, C } from "./src/lib/store/index.ts";`, resolveDir: WEB, loader: "ts" },
+    stdin: { contents: `export { suggestFor, historicoNaAcademia, registrarHistorico } from "./src/lib/store/regras.ts"; export { doneSets } from "./src/screens/treino/sessao.ts"; export { S, C } from "./src/lib/store/index.ts";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
   });
@@ -88,4 +91,45 @@ test("ordem pelo dia do treino: a sessão do dia mais novo manda, mesmo com star
   cena();
   M.S.historyRecent[HALT] = [{ gymId: "centro", startedAt: 900, dia: "2026-11-08", sets: sets(12) }, { gymId: "centro", startedAt: 500, dia: "2026-11-12", sets: sets(14) }];
   assert.deepEqual(M.historicoNaAcademia(HALT, "centro").ultima, sets(14));
+});
+
+test("fechar o treino: a série por tempo guarda os segundos e não as reps pré-preenchidas (a mesma conta do doneSets que o Terminar usa)", () => {
+  cena();
+  M.S.session = { id: "x", date: "2026-11-16", startedAt: 1, finishedAt: null, plan: { items: [] }, skipped: {}, gymId: "centro",
+    logs: { Plank: [{ kg: "", reps: 12, done: true, modo: "tempo", seg: "45" }, { kg: "", reps: 12, done: false, modo: "tempo", seg: "45" }], [HALT]: [{ kg: "12", reps: "10", done: true }] } };
+  assert.deepEqual(M.doneSets("Plank"), [{ kg: 0, reps: 0, segundos: 45 }]);
+  assert.deepEqual(M.doneSets(HALT), [{ kg: 12, reps: 10 }]);
+  M.S.session = null;
+});
+
+test("cache local: sem a lista por academia, o topo de uma academia não conta na outra", () => {
+  cena();
+  // sem historyGym (aparelho ainda sem a lista do servidor): o que há em `past` não diz de que academia veio
+  M.S.past[EXT] = [sets(50, 15), sets(50, 15)];
+  M.S.history[EXT] = sets(50, 15);
+  M.S.ui.gymId = "bairro";
+  assert.match(M.suggestFor(item(EXT)).note, /Topo 1 de 2|Mesma carga|outra academia|1ª série/, "uma sessão de origem incerta nunca confirma sozinha");
+  assert.notEqual(M.suggestFor(item(EXT)).kg, 55);
+  M.registrarHistorico(EXT, "bairro", 500, sets(50, 15), "2026-11-16");
+  assert.deepEqual(M.S.historyGym[EXT].map((g: any) => g.gymId), ["bairro"], "só a sessão registrada, na academia dela");
+  assert.match(M.suggestFor(item(EXT)).note, /Topo 1 de 2/, "bairro: 1 de 2; as 2 de origem incerta não entram");
+  M.S.ui.gymId = "centro";
+  assert.equal(M.historicoNaAcademia(EXT, "centro").ultima, null, "a sessão do bairro não vale no centro");
+  assert.notEqual(M.suggestFor(item(EXT)).kg, 55);
+});
+
+test("meta fixa na tela: 10/10/9 com meta 10 não conta", () => {
+  cena();
+  const it = { ...item(HALT), reps: [10, 10] as [number, number] };
+  M.S.history[HALT] = [{ kg: 12, reps: 10 }, { kg: 12, reps: 10 }, { kg: 12, reps: 9 }];
+  M.S.historyRecent[HALT] = [{ gymId: "centro", startedAt: 2, sets: M.S.history[HALT] }, { gymId: "centro", startedAt: 1, sets: sets(12, 10) }];
+  assert.equal(M.suggestFor(it).kg, 12);
+  assert.doesNotMatch(M.suggestFor(it).note, /Topo/);
+});
+
+test("exercício por tempo do catálogo nunca progride por reps, nem sem segundos gravados", () => {
+  cena();
+  M.S.history.Plank = [{ kg: 0, reps: 12 }]; M.S.historyRecent.Plank = [{ gymId: null, startedAt: 2, sets: [{ kg: 0, reps: 12 }] }, { gymId: null, startedAt: 1, sets: [{ kg: 0, reps: 12 }] }];
+  const s = M.suggestFor(item("Plank"));
+  assert.deepEqual([s.kg, s.note], [null, ""]);
 });

@@ -46,17 +46,19 @@ const cargaDe = (sets: readonly SetLog[]) => (sets.length ? Math.max(...sets.map
 /** #249 Sessão "no topo": na carga de trabalho (a maior), todas as séries no topo da faixa (uma pode ficar a 1 rep) e RIR de 1 a 2.
  *  Série até a falha (RIR 0) não conta como estável; RIR 3+ é sinal de que sobrou. Sem RIR anotado vale 1: o app ainda NÃO captura
  *  RIR (grava null), então hoje a regra vale pelas reps; quando o RIR passar a ser anotado, o RIR 0 entra sozinho.
- *  Série por tempo (segundos, ou reps 0) fica fora da progressão por reps: a sessão com ela não é topo. */
+ *  Série por tempo (com segundos) fica fora da progressão por reps: a sessão com ela não é topo. Série com 0 reps (sem segundos) é
+ *  abaixo do fundo. A tolerância de 1 rep nunca fica abaixo do fundo da faixa: com meta fixa (fundo = topo) não há tolerância. */
 export function sessaoNoTopo(sets: readonly SetLog[], range: readonly [number, number]): boolean {
   const kg = cargaDe(sets);
-  if (kg == null || sets.some((s) => (s.segundos ?? 0) > 0 || !(s.reps > 0))) return false;
+  if (kg == null || sets.some((s) => (s.segundos ?? 0) > 0 || !(s.reps >= range[0]))) return false;
   const work = sets.filter((s) => s.kg === kg);
   if (work.some((s) => { const r = s.rir ?? 1; return r < 1 || r > 2; })) return false;
-  const noTopo = work.filter((s) => s.reps >= range[1]).length, quase = work.filter((s) => s.reps === range[1] - 1).length;
+  const noTopo = work.filter((s) => s.reps >= range[1]).length, quase = work.filter((s) => s.reps === range[1] - 1 && s.reps >= range[0]).length;
   return noTopo >= 1 && noTopo + Math.min(quase, 1) === work.length;
 }
-/** #249 A sessão é de exercício por tempo (prancha): não entra na progressão por reps. */
-export const sessaoPorTempo = (sets: readonly SetLog[]) => sets.some((s) => (s.segundos ?? 0) > 0) || (sets.length > 0 && sets.every((s) => !(s.reps > 0)));
+/** #249 A sessão tem série por tempo (segundos): não entra na progressão por reps. 0 reps sem segundos NÃO é por tempo (é abaixo do fundo);
+ *  o exercício por tempo do catálogo (medidaDe) quem chama trata antes. */
+export const sessaoPorTempo = (sets: readonly SetLog[]) => sets.some((s) => (s.segundos ?? 0) > 0);
 
 /** #249 Dupla progressão com confirmação. `sessoes`: da mais recente para trás, já do local certo (escolherHistorico). A carga só
  *  sobe com `paraSubir` sessões seguidas no topo, na mesma carga; deload ou sessão fora do topo zera; carga diferente reinicia.
@@ -64,7 +66,8 @@ export const sessaoPorTempo = (sets: readonly SetLog[]) => sets.some((s) => (s.s
 export function nextTarget(sessoes: readonly SessaoCarga[], range: readonly [number, number], inc: number, paraSubir = SESSOES_PARA_SUBIR): { kg: number; reps: number; reason: string } | null {
   const last = sessoes[0]?.sets ?? [];
   const kg = cargaDe(last);
-  if (kg == null || sessaoPorTempo(last)) return null; // por tempo: sem progressão de reps
+  // por tempo: sem progressão de reps · sem carga de trabalho (kg em branco vira 0): nem conta nem sugere subir, salvo peso do corpo (passo 0)
+  if (kg == null || sessaoPorTempo(last) || (inc > 0 && !(kg > 0))) return null;
   let n = 0;
   for (const s of sessoes) { if (s.deload || cargaDe(s.sets) !== kg || !sessaoNoTopo(s.sets, range)) break; n++; }
   if (n >= paraSubir) {

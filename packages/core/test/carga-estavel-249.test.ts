@@ -2,7 +2,7 @@
 // Uma sessão boa não basta: a autoavaliação de RIR erra 1–2 reps (docs/09-base-cientifica.md#progressão). Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, nextTarget, sessaoNoTopo } from "../src/index.ts";
+import { SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, nextTarget, sessaoNoTopo, sessaoPorTempo } from "../src/index.ts";
 import type { SessaoCarga, SessaoLugar, SetLog } from "../src/index.ts";
 
 const R: [number, number] = [8, 12], INC = 2.5;
@@ -127,4 +127,31 @@ test("13) ordem pela data do treino: lançamento retroativo (started_at novo, di
   // no mesmo dia, vale a que começou depois; sem `dia`, só o startedAt (como antes)
   assert.deepEqual([s("2026-11-12", 1, 1), s("2026-11-12", 2, 2)].sort(maisRecente).map((x) => x.startedAt), [2, 1]);
   assert.deepEqual([{ gymId: null, startedAt: 1, sets: [] }, { gymId: null, startedAt: 2, sets: [] }].sort(maisRecente).map((x) => x.startedAt), [2, 1]);
+});
+
+test("14) a tolerância de 1 rep nunca fica abaixo do fundo da faixa; com meta fixa não há tolerância", () => {
+  const meta10: [number, number] = [10, 10];
+  assert.equal(sessaoNoTopo([{ kg: 20, reps: 10 }, { kg: 20, reps: 10 }, { kg: 20, reps: 9 }], meta10), false, "10/10/9 com meta 10");
+  assert.equal(sessaoNoTopo([{ kg: 20, reps: 10 }, { kg: 20, reps: 10 }, { kg: 20, reps: 10 }], meta10), true);
+  assert.equal(sessaoNoTopo([{ kg: 20, reps: 12 }, { kg: 20, reps: 12 }, { kg: 20, reps: 11 }], [11, 12]), true, "11 é o fundo: pode");
+  assert.equal(sessaoNoTopo([{ kg: 20, reps: 12 }, { kg: 20, reps: 12 }, { kg: 20, reps: 11 }], [12, 12]), false, "11 abaixo do fundo 12");
+  assert.equal(nextTarget([{ sets: [{ kg: 20, reps: 10 }, { kg: 20, reps: 10 }, { kg: 20, reps: 9 }] }, TOPO(20)].map((x, i) => (i ? { sets: [10, 10, 10].map((r) => ({ kg: 20, reps: r })) } : x)), meta10, 2)!.kg, 20, "não sobe com 10/10/9");
+});
+
+test("15) 0 reps sem segundos não é exercício por tempo: é abaixo do fundo", () => {
+  const zero: SetLog[] = [{ kg: 40, reps: 0 }, { kg: 40, reps: 0 }, { kg: 40, reps: 0 }];
+  assert.equal(sessaoPorTempo(zero), false);
+  assert.equal(sessaoPorTempo([{ kg: 0, reps: 0, segundos: 45 }]), true);
+  assert.equal(sessaoNoTopo(zero, R), false);
+  const t = nextTarget([{ sets: zero }, TOPO()], R, INC)!;
+  assert.ok(t, "ainda sugere (não é por tempo)");
+  assert.equal(t.kg, 40);
+  assert.doesNotMatch(t.reason, /Topo \d de/, "0 reps zera a contagem");
+});
+
+test("16) carga em branco não vira 0 kg: sem carga de trabalho, não conta nem sugere subir", () => {
+  assert.equal(nextTarget([TOPO(0), TOPO(0)], R, INC), null, "aparelho com passo de carga e sessão sem kg");
+  assert.equal(nextTarget([TOPO(0), TOPO(40)], R, INC), null, "a mais recente sem carga");
+  assert.match(nextTarget([TOPO(40), TOPO(0)], R, INC)!.reason, /Topo 1 de 2/, "a sem carga, mais antiga, não conta");
+  assert.equal(nextTarget([TOPO(0), TOPO(0)], R, 0)!.kg, 0, "peso do corpo (passo 0): 0 kg é válido");
 });

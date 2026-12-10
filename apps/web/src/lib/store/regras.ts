@@ -47,8 +47,10 @@ export const nomeLugar = (gymId: string | null | undefined) => gymId ? S.gyms.fi
 export function historicoNaAcademia(exId: string, gymId: string | null | undefined): { ultima: C.SetLog[] | null; sessoes: C.SessaoCarga[]; outra: { gymId: string | null; sets: C.SetLog[] } | null } {
   const porLocal = C.historicoPorLocal(exId, S.personalizados), lista = (porLocal ? S.historyGym : S.historyRecent)[exId];
   if (!lista) {
+    // sem a lista por academia (demonstração, 1ª vez): `history` e `past` não dizem de que academia vieram. Nos aparelhos por academia
+    // isso vale como UMA sessão de origem incerta (nunca confirma o topo sozinha); nos demais, as sessões de `past`.
     const u = S.history[exId]?.length ? S.history[exId] : null, mais = (S.past[exId] ?? []).filter((x) => x.length);
-    return { ultima: u, sessoes: mais.length ? mais.map((sets) => ({ sets })) : u ? [{ sets: u }] : [], outra: null };
+    return { ultima: u, sessoes: !porLocal && mais.length ? mais.map((sets) => ({ sets })) : u ? [{ sets: u }] : [], outra: null };
   }
   const e = C.escolherHistorico(exId, lista, gymId, S.personalizados);
   return { ultima: e.ultima?.sets.length ? e.ultima.sets : null, sessoes: e.sessoes, outra: e.outra ? { gymId: e.outra.gymId, sets: e.outra.sets } : null };
@@ -60,7 +62,8 @@ export function registrarHistorico(exId: string, gymId: string | null, startedAt
   const porLocal = C.historicoPorLocal(exId, S.personalizados), mapa = porLocal ? S.historyGym : S.historyRecent;
   const deload = getSemana()?.progression.deload.on === true; // a semana de hoje é de deload: a sessão zera a contagem
   const nova: C.SessaoLugar = { gymId, startedAt, sets, ...(dia ? { dia } : {}), ...(deload ? { deload } : {}) };
-  const antes = mapa[exId] ?? (S.past[exId] ?? []).filter((x) => x.length).map((s, i): C.SessaoLugar => ({ gymId, startedAt: startedAt - 1 - i, sets: s })); // demo: sem a lista, parte do que há
+  // sem a lista (demo): só os demais aparelhos partem do `past`; máquina e polia não, porque `past` não diz a academia (o topo de A não conta na B)
+  const antes = mapa[exId] ?? (porLocal ? [] : (S.past[exId] ?? []).filter((x) => x.length).map((s, i): C.SessaoLugar => ({ gymId: null, startedAt: startedAt - 1 - i, sets: s })));
   const todas = [nova, ...antes.filter((x) => x.startedAt !== startedAt)];
   const conta = new Map<string | null, number>(); // máquina: as últimas N de CADA academia; os demais: as últimas N
   mapa[exId] = todas.filter((x) => { const k = (conta.get(porLocal ? x.gymId : null) ?? 0) + 1; conta.set(porLocal ? x.gymId : null, k); return k <= C.SESSOES_PARA_SUBIR; });
@@ -70,7 +73,7 @@ export function registrarHistorico(exId: string, gymId: string | null, startedAt
 export function suggestFor(it: C.PlanItem): { kg: number | null; reps: number; note: string } {
   const ex = EXB[it.exerciseId], h = historicoNaAcademia(it.exerciseId, lugarAtual());
   // #249 só sobe a carga com o topo confirmado em SESSOES_PARA_SUBIR treinos seguidos; antes disso a nota diz quantos faltam
-  if (h.ultima && C.sessaoPorTempo(h.ultima)) return { kg: null, reps: it.reps[0], note: "" }; // #249 por tempo: sem progressão de reps
+  if (h.ultima && (C.medidaDe(it.exerciseId) === "tempo" || C.sessaoPorTempo(h.ultima))) return { kg: null, reps: it.reps[0], note: "" }; // #249 por tempo (do catálogo ou com segundos): sem progressão de reps
   if (h.ultima && ex) { const t = C.nextTarget(h.sessoes, it.reps, ex.inc); if (t) return { kg: t.kg, reps: t.reps, note: t.reason }; }
   // #248 primeira vez no aparelho nesta academia: a carga de outra é só estimativa (confira na 1ª série)
   const o = h.ultima ? null : S.pastOutra[it.exerciseId] ?? h.outra;
