@@ -121,6 +121,7 @@ export default function Entrar({ route }: { route: Route }) {
       {!bemVindo && <div class="entrar-vagas" role="note"><Icon id="info" /><div><b>Acesso só por convite{vagas ? ` · ${vagas}` : ""}</b>
         <p class="tiny sub">Sem convite? Peça um convite a quem administra o app.</p></div></div>}
       <div class="entrar-links">
+        {bemVindo && <button type="button" class="btn ghost full" onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</button>}
         <button type="button" class="btn ghost full" onClick={() => { setErro(""); setModo("recuperar"); }}>Perdi o aparelho: usar código de recuperação</button>
         {st?.bootstrap && <button type="button" class="btn ghost full" onClick={() => { setErro(""); setModo("dono"); }}>Primeiro acesso (dono do app)</button>}
       </div>

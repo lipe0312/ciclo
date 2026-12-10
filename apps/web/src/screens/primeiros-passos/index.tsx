@@ -20,6 +20,8 @@ import { garantirSemana } from "../semana/estado.ts";
 import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
 import { classePulso, pararPulso } from "../../lib/pulso/index.ts";
 import { TelaIa, TelaIaAcesso } from "./ia.tsx";
+import { mostrarTutorialInstalar } from "@ciclo/core";
+import { appInstalado } from "../entrar/instalar-evento.ts";
 import { SeletorEquipamentos } from "../perfil/equipamentos.tsx";
 
 const KEY = "ciclo:pp";
@@ -318,6 +320,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     <div class="pp-bar" role="progressbar" aria-label="Progresso do Perfil de treino" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
     <Salvo />
     {porClaude && step === 0 && <div class="note" style="margin-top:14px"><Icon id="chat" /><span>Preenchido pelo Chat. Confira as respostas e siga até o fim para confirmar.</span></div>}
+    {step === 0 && SERVER && mostrarTutorialInstalar(appInstalado()) && <div class="note" style="margin-top:14px"><Icon id="info" /><span>Quer o Ciclo na tela de início? <a class="link44 tx" href="#mais/instalar">Veja como instalar o app</a>.</span></div>}
     <h1 class="pp-q">{P.title}</h1><p class="sub pp-sub">{P.sub}</p>
     <div class={`pp-body ${classePulso()}`}><Tela /></div>
     {step === LAST && falta.length > 0 && <Faltando itens={falta} />}
