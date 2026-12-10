@@ -1,7 +1,7 @@
 // Sessão de treino: começar, séries (concluir, editar, desfazer), descanso (vibra/apita/notifica e agenda o push),
 // posição na timeline, médias, wake lock e fechamento automático (2 h). O estado vive em S.session e é salvo a cada commit().
 import { C, S, commit, restoreSession, today } from "../../lib/store/index.ts";
-import { computePlan, suggestFor } from "../../lib/store/regras.ts";
+import { computePlan, historicoNaAcademia, suggestFor } from "../../lib/store/regras.ts";
 import type { PlanoSessao } from "@ciclo/core/sessao-dia";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import { syncPush } from "../../lib/notificacao/index.ts";
@@ -72,11 +72,22 @@ export async function loadRefs() {
   const ids = [...new Set<string>(s.plan.items.map((i: C.PlanItem) => i.exerciseId))].filter((x) => /^[A-Za-z0-9_.-]{1,80}$/.test(x)).slice(0, 20);
   if (!ids.length) return;
   try {
-    const r = await api<{ history: Record<string, C.SetLog[][]> }>("GET", `/api/history/last?ids=${ids.join(",")}&n=5&before=${s.startedAt}`);
-    Object.assign(S.past, r.history); commit();
+    // #248 pela academia do treino: máquina e polia só trazem as sessões dela; sem nenhuma lá, `outra` traz a de outra academia
+    const lugar = s.gymId ? `&gymId=${encodeURIComponent(s.gymId)}` : "&semAcademia=1";
+    const r = await api<{ history: Record<string, C.SetLog[][]>; outra?: Record<string, { gymId: string | null; sets: C.SetLog[] }> }>("GET", `/api/history/last?ids=${ids.join(",")}&n=5&before=${s.startedAt}${lugar}`);
+    Object.assign(S.past, r.history);
+    for (const id of ids) { if (r.outra?.[id]) S.pastOutra[id] = r.outra[id]; else delete S.pastOutra[id]; }
+    commit();
   } catch { /* offline: usa o que está salvo no aparelho */ }
 }
-export const pastOf = (exId: string): C.SetLog[][] => S.past[exId] ?? (S.history[exId]?.length ? [S.history[exId]] : []);
+export const pastOf = (exId: string): C.SetLog[][] => { // #248 da academia do treino
+  if (S.past[exId]) return S.past[exId];
+  const u = historicoNaAcademia(exId, S.session?.gymId ?? null).ultima;
+  return u ? [u] : [];
+};
+/** #248 Só a carga de outra academia (primeira vez no aparelho aqui): a sessão de lá, para estimar e avisar. */
+export const outraAcademiaDe = (exId: string): { gymId: string | null; sets: C.SetLog[] } | null =>
+  pastOf(exId).length ? null : S.pastOutra[exId] ?? historicoNaAcademia(exId, S.session?.gymId ?? null).outra;
 export const refsOf = (exId: string) => C.exerciseRefs(pastOf(exId));
 
 const num = (v: string | number) => parseFloat(String(v).replace(",", "."));

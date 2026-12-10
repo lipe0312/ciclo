@@ -1,0 +1,50 @@
+// #248 Histórico de carga por academia. O peso de uma máquina ou polia muda de uma academia para outra (alavanca, placa,
+// polia); o de halter, barra, peso do corpo e elástico não. A regra mora aqui; o Worker filtra e o app escolhe com ela.
+import { EXERCISE_BY_ID } from "./catalog.ts";
+import { epley, startLoad } from "./loads.ts";
+import type { SetLog, StartLoad } from "./loads.ts";
+import { tipoPersonalizado } from "./exercicio-personalizado.ts";
+
+export const AVISO_OUTRA_ACADEMIA = "Carga de outra academia: confira na 1ª série";
+
+/** Exercício personalizado da conta: só o aparelho escolhido importa (sem aparelho = peso do corpo). */
+export type PersonalizadoAparelho = Record<string, { aparelho: string | null }>;
+
+/** Máquina e polia → o histórico é separado por academia. Halter, barra, peso do corpo, elástico e id desconhecido → um só. */
+export function historicoPorLocal(exerciseId: string, personalizados?: PersonalizadoAparelho): boolean {
+  const cat = EXERCISE_BY_ID[exerciseId];
+  const kind = cat ? cat.kind : personalizados && Object.hasOwn(personalizados, exerciseId) ? tipoPersonalizado(personalizados[exerciseId].aparelho) : null;
+  return kind === "maquina" || kind === "cabo";
+}
+
+/** Uma sessão passada de um exercício, com o lugar onde foi feita (null = sem academia). */
+export interface SessaoLugar<T = SetLog[]> { gymId: string | null; startedAt: number; sets: T }
+export interface HistoricoEscolhido<T> {
+  /** "aqui": o histórico vale para esta academia · "outra": só há de outra academia (estimativa) · "nenhuma": nunca feito. */
+  origem: "aqui" | "outra" | "nenhuma";
+  /** As sessões que valem aqui, da mais recente para trás (as de outras academias ficam de fora nos aparelhos). */
+  sessoes: SessaoLugar<T>[];
+  ultima: SessaoLugar<T> | null;
+  /** A mais recente de outra academia, só quando não há nenhuma aqui (nunca entra em média, recorde ou "última vez"). */
+  outra: SessaoLugar<T> | null;
+}
+
+/** Escolhe o histórico que vale na academia `gymId` (undefined e null = sem academia). */
+export function escolherHistorico<T>(exerciseId: string, sessoes: readonly SessaoLugar<T>[], gymId: string | null | undefined, personalizados?: PersonalizadoAparelho): HistoricoEscolhido<T> {
+  const todas = [...sessoes].sort((a, b) => b.startedAt - a.startedAt);
+  if (!historicoPorLocal(exerciseId, personalizados)) return todas.length ? { origem: "aqui", sessoes: todas, ultima: todas[0], outra: null } : { origem: "nenhuma", sessoes: [], ultima: null, outra: null };
+  const lugar = gymId ?? null;
+  const aqui = todas.filter((x) => x.gymId === lugar);
+  if (aqui.length) return { origem: "aqui", sessoes: aqui, ultima: aqui[0], outra: null };
+  const outra = todas[0] ?? null; // nenhuma é daqui: a mais recente é de outro lugar
+  return outra ? { origem: "outra", sessoes: [], ultima: null, outra } : { origem: "nenhuma", sessoes: [], ultima: null, outra: null };
+}
+
+/** Carga estimada a partir da última sessão em OUTRA academia: o mesmo cálculo da carga inicial, com o aviso para conferir na 1ª série.
+ *  Null quando a sessão de lá não tem carga (série por tempo, vazia). */
+export function sugerirDeOutraAcademia(exerciseId: string, sets: readonly SetLog[], targetReps: number): StartLoad | null {
+  const top = sets.filter((x) => x.kg > 0 && x.reps > 0 && !x.segundos).sort((a, b) => epley(b.kg, b.reps) - epley(a.kg, a.reps))[0];
+  if (!top) return null;
+  const sl = startLoad(exerciseId, [{ exerciseId, kg: top.kg, reps: top.reps, confidence: "aproximado" }], targetReps);
+  return sl.kg == null ? null : { kg: sl.kg, source: "familia", note: AVISO_OUTRA_ACADEMIA };
+}

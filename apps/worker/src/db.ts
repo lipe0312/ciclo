@@ -1,12 +1,12 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
+import { DEFAULT_PROFILE, escolherHistorico, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
 import type { DayInput, Group, Mode, MuscleId, Pain, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { lerCotasConta, somarEscrita } from "./limites.ts";
-import { idsPersonalizados } from "./exercicio-personalizado.ts";
+import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { COTA_ESCRITAS_DIA, COTA_MSG } from "@ciclo/core";
 
 export interface Profile {
@@ -236,28 +236,71 @@ export async function weekState(env: Env, uid: string, anyDate: string) {
 export interface CardioRow { id: string; date: string; type: string; minutes: number; intensity: string; distance_km: number | null }
 export const cardioOut = (r: CardioRow) => ({ id: r.id, date: r.date, type: r.type, minutes: r.minutes, intensity: r.intensity, distanceKm: r.distance_km });
 
-export interface ExerciseSession { sessionId: string; date: string; startedAt: number; sets: { setNo: number; kg: number; reps: number; segundos?: number }[] }
-/** Histórico de UM exercício, sessões da mais recente para trás (paginado por `before` = started_at da última recebida). */
-export async function exerciseHistory(env: Env, uid: string, exerciseId: string, before: number | null, limit: number): Promise<ExerciseSession[]> {
-  const { results } = await env.DB.prepare(`SELECT s.id AS session_id, s.date, s.started_at, l.set_no, l.kg, l.reps, l.segundos
+export interface ExerciseSession { sessionId: string; date: string; startedAt: number; gymId: string | null; sets: { setNo: number; kg: number; reps: number; segundos?: number }[] }
+/** #248 Lugar do histórico: gym_id da sessão atual (null = sem academia). `undefined` = sem filtro (todas as academias). */
+export type Lugar = { gymId: string | null } | undefined;
+
+/** #248 Quais destes exercícios têm histórico por academia (máquina e polia). Os `cus_` pedem o aparelho da conta (uma consulta, só se houver). */
+export async function porLocalDe(env: Env, uid: string, ids: readonly string[]): Promise<{ locais: Set<string>; meus: Record<string, { aparelho: string | null }> }> {
+  const meus = await mapaPersonalizados(env, uid, ids);
+  return { locais: new Set(ids.filter((i) => historicoPorLocal(i, meus))), meus };
+}
+
+/** Histórico de UM exercício, sessões da mais recente para trás (paginado por `before` = started_at da última recebida).
+ *  #248 `lugar`: só as sessões feitas nessa academia (o chamador só passa quando o exercício é por academia). */
+export async function exerciseHistory(env: Env, uid: string, exerciseId: string, before: number | null, limit: number, lugar?: Lugar): Promise<ExerciseSession[]> {
+  const filtra = lugar ? 1 : 0, gym = lugar?.gymId ?? null;
+  const { results } = await env.DB.prepare(`SELECT s.id AS session_id, s.date, s.started_at, s.gym_id, l.set_no, l.kg, l.reps, l.segundos
     FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
-    WHERE s.user_id = ?1 AND l.exercise_id = ?2 AND (?3 IS NULL OR s.started_at < ?3)
+    WHERE s.user_id = ?1 AND l.exercise_id = ?2 AND (?3 IS NULL OR s.started_at < ?3) AND (?5 = 0 OR s.gym_id IS ?6)
       AND s.id IN (SELECT s2.id FROM session s2 JOIN set_log l2 ON l2.user_id = s2.user_id AND l2.session_id = s2.id
-        WHERE s2.user_id = ?1 AND l2.exercise_id = ?2 AND (?3 IS NULL OR s2.started_at < ?3) GROUP BY s2.id ORDER BY s2.started_at DESC LIMIT ?4)
-    ORDER BY s.started_at DESC, l.set_no`).bind(uid, exerciseId, before, limit)
-    .all<{ session_id: string; date: string; started_at: number; set_no: number; kg: number | null; reps: number | null; segundos: number | null }>();
+        WHERE s2.user_id = ?1 AND l2.exercise_id = ?2 AND (?3 IS NULL OR s2.started_at < ?3) AND (?5 = 0 OR s2.gym_id IS ?6) GROUP BY s2.id ORDER BY s2.started_at DESC LIMIT ?4)
+    ORDER BY s.started_at DESC, l.set_no`).bind(uid, exerciseId, before, limit, filtra, gym)
+    .all<{ session_id: string; date: string; started_at: number; gym_id: string | null; set_no: number; kg: number | null; reps: number | null; segundos: number | null }>();
   const out: ExerciseSession[] = [];
   for (const r of results) {
     let cur = out[out.length - 1];
-    if (!cur || cur.sessionId !== r.session_id) { cur = { sessionId: r.session_id, date: r.date, startedAt: r.started_at, sets: [] }; out.push(cur); }
+    if (!cur || cur.sessionId !== r.session_id) { cur = { sessionId: r.session_id, date: r.date, startedAt: r.started_at, gymId: r.gym_id, sets: [] }; out.push(cur); }
     cur.sets.push({ setNo: r.set_no, kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
   }
   return out;
 }
 
+/** #248 As últimas `n` sessões de VÁRIOS exercícios numa consulta só (sem N+1). Com `lugar`, os de máquina e polia trazem só as da
+ *  academia; sem nenhuma lá, `outra` traz a mais recente de outra academia (só para estimar a carga). */
+export async function historicoUltimas(env: Env, uid: string, ids: string[], before: number | null, n: number, lugar: Lugar): Promise<{ history: Record<string, SetLog[][]>; outra: Record<string, { gymId: string | null; sets: SetLog[] }> }> {
+  const { locais, meus } = await porLocalDe(env, uid, ids);
+  const { results } = await env.DB.prepare(`WITH ss AS (
+      SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
+      WHERE s.user_id = ?1 AND l.exercise_id IN (SELECT value FROM json_each(?2)) AND (?3 IS NULL OR s.started_at < ?3)),
+    rk AS (SELECT ex, sid, gym, st, ROW_NUMBER() OVER (PARTITION BY ex, CASE WHEN ex IN (SELECT value FROM json_each(?4)) THEN gym END ORDER BY st DESC) AS rn FROM ss)
+    SELECT rk.ex, rk.sid, rk.gym, rk.st, l.set_no, l.kg, l.reps, l.segundos FROM rk
+    JOIN set_log l ON l.user_id = ?1 AND l.session_id = rk.sid AND l.exercise_id = rk.ex
+    WHERE rk.rn <= ?5 ORDER BY rk.ex, rk.st DESC, l.set_no LIMIT 5000`)
+    .bind(uid, JSON.stringify(ids), before, JSON.stringify(lugar ? [...locais] : []), n)
+    .all<{ ex: string; sid: string; gym: string | null; st: number; set_no: number; kg: number | null; reps: number | null; segundos: number | null }>();
+  const porEx = new Map<string, Map<string, SessaoLugarDb>>();
+  for (const r of results) {
+    const m = porEx.get(r.ex) ?? porEx.set(r.ex, new Map()).get(r.ex)!;
+    const s = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, sets: [] }).get(r.sid)!;
+    s.sets.push({ kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
+  }
+  const history: Record<string, SetLog[][]> = {}, outra: Record<string, { gymId: string | null; sets: SetLog[] }> = {};
+  for (const id of ids) {
+    const sess = [...(porEx.get(id)?.values() ?? [])];
+    if (!sess.length) { history[id] = []; continue; }
+    if (!lugar) { history[id] = sess.sort((a, b) => b.startedAt - a.startedAt).slice(0, n).map((x) => x.sets); continue; } // sem lugar pedido: todas as academias
+    const e = escolherHistorico(id, sess, lugar.gymId, meus);
+    history[id] = e.sessoes.slice(0, n).map((x) => x.sets);
+    if (e.outra) outra[id] = { gymId: e.outra.gymId, sets: e.outra.sets };
+  }
+  return { history, outra };
+}
+type SessaoLugarDb = { gymId: string | null; startedAt: number; sets: SetLog[] };
+
 /** Resumo do treino encerrado (volume, séries, PRs, médias vs última vez) a partir do que está no banco; grava em session.summary. */
 export async function summarizeSession(env: Env, uid: string, sid: string) {
-  const ses = await env.DB.prepare("SELECT started_at, finished_at FROM session WHERE user_id = ?1 AND id = ?2").bind(uid, sid).first<{ started_at: number; finished_at: number | null }>();
+  const ses = await env.DB.prepare("SELECT started_at, finished_at, gym_id FROM session WHERE user_id = ?1 AND id = ?2").bind(uid, sid).first<{ started_at: number; finished_at: number | null; gym_id: string | null }>();
   if (!ses) return null;
   const cur = await env.DB.prepare("SELECT exercise_id, kg, reps, segundos FROM set_log WHERE user_id = ?1 AND session_id = ?2 ORDER BY exercise_id, set_no").bind(uid, sid).all<{ exercise_id: string; kg: number | null; reps: number | null; segundos: number | null }>();
   const current: Record<string, SetLog[]> = {};
@@ -265,9 +308,12 @@ export async function summarizeSession(env: Env, uid: string, sid: string) {
   const ids = Object.keys(current);
   const past: Record<string, SetLog[][]> = {};
   if (ids.length) {
+    // #248 máquina e polia: "última vez" e recordes só contra as sessões da mesma academia
+    const { locais } = await porLocalDe(env, uid, ids);
     const rows = await env.DB.prepare(`SELECT l.exercise_id, l.session_id, l.kg, l.reps, l.segundos FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND l.session_id <> ?2 AND s.started_at < ?3 AND l.exercise_id IN (SELECT value FROM json_each(?4))
-      ORDER BY s.started_at DESC, l.set_no LIMIT 3000`).bind(uid, sid, ses.started_at, JSON.stringify(ids)).all<{ exercise_id: string; session_id: string; kg: number | null; reps: number | null; segundos: number | null }>();
+        AND (l.exercise_id NOT IN (SELECT value FROM json_each(?5)) OR s.gym_id IS ?6)
+      ORDER BY s.started_at DESC, l.set_no LIMIT 3000`).bind(uid, sid, ses.started_at, JSON.stringify(ids), JSON.stringify([...locais]), ses.gym_id).all<{ exercise_id: string; session_id: string; kg: number | null; reps: number | null; segundos: number | null }>();
     const lastSid: Record<string, string> = {};
     for (const r of rows.results) {
       const list = (past[r.exercise_id] ??= []);

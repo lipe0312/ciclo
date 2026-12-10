@@ -34,6 +34,10 @@ export const S = {
   week: { done: {} as Record<string, number>, freq: {} as Record<string, number>, attendance: {} as Record<string, string>, checkins: {} as Record<string, any>, sessions: [] as any[],
     /** cardio da semana (resumo: C.cardioWeekSummary) */ cardio: [] as C.CardioEntry[] },
   pains: [] as any[], inbox: [] as any[], food: [] as any[], media: {} as Record<string, any>, gymMedia: [] as GymMedia[], history: {} as Record<string, C.SetLog[]>,
+  /** #248 a última sessão de cada academia, só nos exercícios por academia (máquina e polia); o app escolhe pela academia do treino */
+  historyGym: {} as Record<string, C.SessaoLugar[]>,
+  /** #248 sem histórico na academia do treino: a última sessão de outra academia, só para estimar a carga */
+  pastOutra: {} as Record<string, { gymId: string | null; sets: C.SetLog[] }>,
   /** últimas sessões de cada exercício (mais recente primeiro): médias, "última vez" e melhor marca do modo treino */
   past: {} as Record<string, C.SetLog[][]>, measures: [] as any[], edits: [] as any[],
   /** #107 exercícios personalizados da conta (id cus_ → exercício). Demo: um fictício para ver a tela. */
@@ -71,7 +75,7 @@ export function useStore() {
 const LS = "ciclo:v1";
 const key = () => LS + (SERVER ? ":srv" : ":demo") + ":" + today;
 export function saveLocal() {
-  const keep: Record<string, unknown> = { ui: { ...S.ui, perfilSec: null, avisoSessao: null }, session: S.session, plan: S.ui.locked ? S.plan : null, past: S.past };
+  const keep: Record<string, unknown> = { ui: { ...S.ui, perfilSec: null, avisoSessao: null }, session: S.session, plan: S.ui.locked ? S.plan : null, past: S.past, pastOutra: S.pastOutra };
   if (!SERVER) Object.assign(keep, { profile: S.profile, gyms: S.gyms, week: S.week, pains: S.pains, inbox: S.inbox, food: S.food, media: S.media, measures: S.measures, edits: S.edits, history: S.history });
   lsSet(key(), keep);
 }
@@ -147,7 +151,7 @@ export async function loadServer() {
     sessions: w.sessions ?? [], cardio: w.cardio ?? [],
   };
   S.pains = w.pains ?? []; S.inbox = w.inbox ?? [];
-  S.history = st.history ?? {};
+  S.history = st.history ?? {}; S.historyGym = st.historyGym ?? {};
   S.media = Object.fromEntries((st.media ?? []).filter((m: any) => m.exercise_id && !m.gym_id).map((m: any) => [m.exercise_id, { kind: m.kind, note: m.note, url: `/api/media/${m.id}` }]));
   S.gymMedia = (st.media ?? []).filter((m: any) => m.gym_id && m.equipment_id).map((m: any) => ({ id: m.id, kind: m.kind, equipmentId: m.equipment_id, gymId: m.gym_id, note: m.note, url: `/api/media/${m.id}` }));
   S.measures = st.measures ?? [];
