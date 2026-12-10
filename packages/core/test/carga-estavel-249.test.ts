@@ -155,3 +155,12 @@ test("16) carga em branco não vira 0 kg: sem carga de trabalho, não conta nem 
   assert.match(nextTarget([TOPO(40), TOPO(0)], R, INC)!.reason, /Topo 1 de 2/, "a sem carga, mais antiga, não conta");
   assert.equal(nextTarget([TOPO(0), TOPO(0)], R, 0)!.kg, 0, "peso do corpo (passo 0): 0 kg é válido");
 });
+
+test("17) aquecimento não zera: a checagem de fundo e de segundos olha só as séries de trabalho", () => {
+  const aquecimento: SetLog[] = [{ kg: 20, reps: 5 }, { kg: 30, reps: 3 }, { kg: 40, reps: 12 }, { kg: 40, reps: 12 }, { kg: 40, reps: 12 }];
+  assert.equal(sessaoNoTopo(aquecimento, R), true, "5 e 3 reps a 20 e 30 kg estão abaixo do fundo, mas não são de trabalho");
+  assert.equal(sessaoNoTopo([{ kg: 20, reps: 0 }, { kg: 40, reps: 12 }, { kg: 40, reps: 12 }], R), true);
+  assert.equal(sessaoNoTopo([{ kg: 20, reps: 12, segundos: 30 }, { kg: 40, reps: 12 }, { kg: 40, reps: 12 }], R), true);
+  assert.equal(sessaoNoTopo([{ kg: 20, reps: 15 }, { kg: 40, reps: 12 }, { kg: 40, reps: 7 }], R), false, "série de trabalho abaixo do fundo zera");
+  assert.match(nextTarget([{ sets: aquecimento }, { sets: aquecimento }], R, INC)!.reason, /2 treinos seguidos/);
+});

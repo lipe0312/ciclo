@@ -232,3 +232,13 @@ test("MCP: exercício por tempo do catálogo e sessão sem carga não sugerem su
   assert.equal((await rodar(env, tok, "ciclo_historico", { tipo: "cargas", exercicioId: "Plank", ...p })).proximaCarga, undefined);
   assert.equal((await rodar(env, tok, "ciclo_historico", { tipo: "cargas", exercicioId: HALT, ...p })).proximaCarga, undefined, "sem carga de trabalho");
 });
+
+test("fora da janela: a referência é a última sessão antiga; halter em 2 academias não junta 2 antigas; máquina guarda a última de cada academia", async () => {
+  const env = makeEnv(); await conta(env, "ana");
+  await sessao(env, "ana", "centro", 0, HALT, 12, 12, 1, { data: "2025-01-05" }); await sessao(env, "ana", "bairro", 0, HALT, 12, 12, 1, { data: "2025-01-07" });
+  await sessao(env, "ana", "centro", 0, EXT, 50, 15, 1, { data: "2025-01-05" }); await sessao(env, "ana", "bairro", 0, EXT, 30, 15, 1, { data: "2025-01-07" });
+  await sessao(env, "ana", "centro", 0, EXT, 55, 15, 1, { data: "2026-11-10" });     // o centro tem sessão na janela; o bairro só antiga
+  const st = await boot(env, "ana", "2026-11-20");
+  assert.deepEqual(st.historyRecent[HALT].map((s: any) => s.dia), ["2025-01-07"], "halter: uma só, a mais recente, para não confirmar topo com sessões fora da janela");
+  assert.deepEqual(st.historyGym[EXT].map((s: any) => [s.gymId, s.dia]), [["centro", "2026-11-10"], ["bairro", "2025-01-07"]], "centro: a da janela (a antiga do centro fica fora); bairro: a antiga, que é a referência dele");
+});

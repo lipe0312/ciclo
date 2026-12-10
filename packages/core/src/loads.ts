@@ -46,12 +46,13 @@ const cargaDe = (sets: readonly SetLog[]) => (sets.length ? Math.max(...sets.map
 /** #249 Sessão "no topo": na carga de trabalho (a maior), todas as séries no topo da faixa (uma pode ficar a 1 rep) e RIR de 1 a 2.
  *  Série até a falha (RIR 0) não conta como estável; RIR 3+ é sinal de que sobrou. Sem RIR anotado vale 1: o app ainda NÃO captura
  *  RIR (grava null), então hoje a regra vale pelas reps; quando o RIR passar a ser anotado, o RIR 0 entra sozinho.
- *  Série por tempo (com segundos) fica fora da progressão por reps: a sessão com ela não é topo. Série com 0 reps (sem segundos) é
+ *  Série de trabalho por tempo (com segundos) fica fora da progressão por reps: a sessão com ela não é topo. Série com 0 reps (sem segundos) é
  *  abaixo do fundo. A tolerância de 1 rep nunca fica abaixo do fundo da faixa: com meta fixa (fundo = topo) não há tolerância. */
 export function sessaoNoTopo(sets: readonly SetLog[], range: readonly [number, number]): boolean {
   const kg = cargaDe(sets);
-  if (kg == null || sets.some((s) => (s.segundos ?? 0) > 0 || !(s.reps >= range[0]))) return false;
-  const work = sets.filter((s) => s.kg === kg);
+  if (kg == null) return false;
+  const work = sets.filter((s) => s.kg === kg); // só as séries de trabalho: aquecimento (mais leve) não zera
+  if (work.some((s) => (s.segundos ?? 0) > 0 || !(s.reps >= range[0]))) return false;
   if (work.some((s) => { const r = s.rir ?? 1; return r < 1 || r > 2; })) return false;
   const noTopo = work.filter((s) => s.reps >= range[1]).length, quase = work.filter((s) => s.reps === range[1] - 1 && s.reps >= range[0]).length;
   return noTopo >= 1 && noTopo + Math.min(quase, 1) === work.length;
