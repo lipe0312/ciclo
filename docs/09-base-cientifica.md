@@ -176,6 +176,11 @@ Cada constante do código tem um comentário que aponta para a seção abaixo, e
 - **Regra do app** (dupla progressão em `loads.ts` e `weekProgression`): primeiro sobem as repetições dentro da faixa; quando a pessoa chega ao topo, sobe a carga.
 - **Base:** progredir pela carga ou pelas repetições deu hipertrofia parecida ([Plotkin et al. 2022, PeerJ, PubMed 36199287](https://pubmed.ncbi.nlm.nih.gov/36199287/)).
 
+#### Sugerir mais carga só com o topo confirmado
+
+- **Regra do app** (`SESSOES_PARA_SUBIR` = 2, `sessaoNoTopo` e `nextTarget` em `loads.ts`; decisão do dono em 2026-12-03): a carga só sobe quando as últimas 2 sessões do exercício, **na mesma carga e no mesmo local**, estiveram no topo e foram seguidas. Sessão "no topo": na carga de trabalho (a maior), todas as séries no topo da faixa (uma pode ficar a 1 rep) e RIR de 1 a 2; série até a falha (RIR 0) não conta como estável. Deload ou sessão fora do topo zera a contagem; carga diferente reinicia; sessão em outra academia não conta nem zera (máquina e polia, #248). Enquanto não confirma, mantém a carga, sugere o topo e mostra "Topo 1 de 2: repita a carga para confirmar". Trocar o número é trocar a constante.
+- **Base:** o padrão da dupla progressão sobe após **uma** sessão no topo; exigir confirmação é mais conservador e quase não aparece nas fontes, então o número é decisão de produto, não de estudo. O que justifica esperar: a autoavaliação de repetições em reserva erra de 1 a 2 repetições, menos em quem treina há mais tempo ([Steele et al. 2017, PeerJ, PubMed 29204323](https://pubmed.ncbi.nlm.nih.gov/29204323/)), e a escala de RIR é válida para autorregular a carga, não para medi-la ao milímetro ([Zourdos et al. 2016, PubMed 26049792](https://pubmed.ncbi.nlm.nih.gov/26049792/)). Com cada músculo 2×/semana, N = 2 confirma em cerca de 1 semana; N = 3 leva cerca de 1,5 semana e uma falta zera tudo.
+
 ### Deload
 
 - **Regra do app** (`deloadCheck`, `BLOCK_LOAD_WEEKS` = 4 e `DELOAD_FACTOR` = 0,6 em `semana-volume.ts`): depois de um bloco de 4 semanas, ou se as cargas estagnarem, uma semana com cerca de 60% do volume.

@@ -6,7 +6,8 @@ import { CONTA_SQL } from "./comida-estimativa.ts";
 import { JANELA_MES, MEMORIA, MUSCLE_IDS, PEDIDOS, academiaDoDia, academiasMcp, contexto, diasTreinados, foodAverages, mondayOf, resumoClaude, resumoHistorico, resumoAlcool, weeklyTargets } from "@ciclo/core";
 import type { EstadoContexto, EstadoResumo, FoodEntry, Meal, MuscleId, Pedido } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { EMPTY_MSG, getProfile, listGyms, parse, weekState } from "./db.ts";
+import { EMPTY_MSG, getProfile, listGyms, parse, sessoesDeCarga, weekState } from "./db.ts";
+import { cargaSugerida } from "./carga-sugerida.ts";
 import { date, int, oneOf, str } from "./http.ts";
 import { consultaAlcool, diasAlcool } from "./alcool.ts";
 import { faltasDaSemana, healthOfWeek } from "./diario.ts";
@@ -92,6 +93,11 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     }, pedido === "gerar" ? { tipo: "semana" } : { tipo: "dia", dias: 7 }) : null,
     faltas,
   };
+  // #249 revisão: a próxima carga dos exercícios feitos nas 2 últimas semanas, pela mesma função do app (core: nextTarget)
+  if (precisa.revisao && e.series?.length) {
+    const ids = [...new Set(e.series.map((x) => x.exerciseId))].slice(0, 40), sessoes = await sessoesDeCarga(env, uid, ids);
+    e.proximas = Object.fromEntries(ids.flatMap((id) => { const c = cargaSugerida(id, sessoes.get(id) ?? []); return c ? [[id, c] as const] : []; }));
+  }
   // #95 as academias com os aparelhos (IDs) e a do dia, para montar "na academia tal" sem errar a máquina
   const [academias, planoGym] = precisa.treino ? [gyms, plan?.gymId] : await Promise.all([
     listGyms(env, uid),

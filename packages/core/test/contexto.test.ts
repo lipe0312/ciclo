@@ -32,6 +32,8 @@ function estado(extra: Partial<EstadoContexto> = {}): EstadoContexto {
     },
     comida: { registros, metas: { kcal: 2650, protein: 139 } },
     series,
+    // #249 a próxima carga (pior caso de tamanho: todos os exercícios com a frase mais longa)
+    proximas: Object.fromEntries(itens.map((it) => [it.exerciseId, { kg: 22.5, reps: 12, sobe: false, motivo: "Topo 1 de 2: repita a carga para confirmar" }])),
     medidas: [{ date: "2026-10-14", armCm: 33, waistCm: 80 }, { date: "2026-11-11", armCm: 33.6, waistCm: 80.4 }],
     ...extra,
   };
@@ -44,7 +46,7 @@ const CAMPOS: Record<Pedido, string[]> = {
   gerar: ["dia", "volume"],
   comida: ["media", "hoje", "refeicoesFaltando", "metas"],
   recap: ["media", "hoje", "refeicoesFaltando", "metas"],
-  revisao: ["volume", "cargas", "aderencia", "medidas"],
+  revisao: ["volume", "cargas", "proximasCargas", "aderencia", "medidas"],
 };
 
 test("contexto: cada pedido traz o objetivo e o método primeiro, só os seus campos e cabe no teto de tokens", () => {

@@ -33,7 +33,9 @@ function cena() {
   M.S.session = null; M.S.pastOutra = {}; M.S.past = {};
   M.S.gyms = [{ id: "centro", name: "Centro", equipment: [], busyHours: [] }, { id: "bairro", name: "Bairro", equipment: [], busyHours: [] }];
   M.S.history = { [EXT]: sets(55), [HALT]: sets(14) }; // a mais recente de qualquer lugar
-  M.S.historyGym = { [EXT]: [{ gymId: "centro", startedAt: 300, sets: sets(55) }, { gymId: "bairro", startedAt: 200, sets: sets(35) }] };
+  // #249 duas sessões no topo por academia: é o que confirma o topo e libera a subida
+  M.S.historyGym = { [EXT]: [{ gymId: "centro", startedAt: 300, sets: sets(55) }, { gymId: "centro", startedAt: 250, sets: sets(55) }, { gymId: "bairro", startedAt: 200, sets: sets(35) }, { gymId: "bairro", startedAt: 150, sets: sets(35) }] };
+  M.S.historyRecent = { [HALT]: [{ gymId: "centro", startedAt: 300, sets: sets(14) }, { gymId: "bairro", startedAt: 250, sets: sets(14) }] };
 }
 
 test("máquina: cada academia sugere pela sua última sessão; halter, pela mais recente de qualquer uma", () => {

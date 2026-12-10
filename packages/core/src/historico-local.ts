@@ -18,7 +18,8 @@ export function historicoPorLocal(exerciseId: string, personalizados?: Personali
 }
 
 /** Uma sessão passada de um exercício, com o lugar onde foi feita (null = sem academia). */
-export interface SessaoLugar<T = SetLog[]> { gymId: string | null; startedAt: number; sets: T }
+/** `deload` (#249): a sessão foi numa semana de deload; zera a contagem de topos seguidos. */
+export interface SessaoLugar<T = SetLog[]> { gymId: string | null; startedAt: number; sets: T; deload?: boolean }
 export interface HistoricoEscolhido<T> {
   /** "aqui": o histórico vale para esta academia · "outra": só há de outra academia (estimativa) · "nenhuma": nunca feito. */
   origem: "aqui" | "outra" | "nenhuma";

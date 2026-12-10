@@ -109,8 +109,8 @@ test("cargas: mesmo exercício, família e calibração", () => {
   assert.equal(fam.source, "familia");
   assert.ok(fam.kg! >= 14 && fam.kg! <= 24, String(fam.kg));
   assert.equal(startLoad("Leg_Press", rem, 12).source, "calibrar");
-  assert.deepEqual(nextTarget([{ kg: 12, reps: 12 }, { kg: 12, reps: 12 }], [8, 12], 1)!.kg, 13);
-  assert.deepEqual(nextTarget([{ kg: 12, reps: 12 }, { kg: 12, reps: 9 }], [8, 12], 1), { kg: 12, reps: 10, reason: "Mesma carga, +1 rep na série mais fraca." });
+  assert.deepEqual(nextTarget([{ sets: [{ kg: 12, reps: 12 }, { kg: 12, reps: 12 }] }, { sets: [{ kg: 12, reps: 12 }, { kg: 12, reps: 12 }] }], [8, 12], 1)!.kg, 13);
+  assert.deepEqual(nextTarget([{ sets: [{ kg: 12, reps: 12 }, { kg: 12, reps: 9 }] }], [8, 12], 1), { kg: 12, reps: 10, reason: "Mesma carga, +1 rep na série mais fraca." });
   assert.equal(stalled([100, 104, 103, 104, 102]), true);
   assert.equal(stalled([100, 101, 103, 105]), false);
 });

@@ -1,9 +1,9 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, escolherHistorico, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
+import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
-import type { DayInput, Group, Mode, MuscleId, Pain, SetLog } from "@ciclo/core";
+import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
@@ -297,6 +297,30 @@ export async function historicoUltimas(env: Env, uid: string, ids: string[], bef
   return { history, outra };
 }
 type SessaoLugarDb = { gymId: string | null; startedAt: number; sets: SetLog[] };
+
+/** #249 As últimas `n` sessões de cada exercício POR ACADEMIA (todas as contas de aparelho; o core escolhe o local), numa consulta só:
+ *  séries com RIR e `deload` (a semana da sessão era de deload, lido da semana guardada). `ids` null = todos os exercícios da conta.
+ *  Da mais recente para trás em cada exercício. A regra de "topo seguido" mora no core (nextTarget); aqui só se lê. */
+export async function sessoesDeCarga(env: Env, uid: string, ids: readonly string[] | null, n = SESSOES_PARA_SUBIR): Promise<Map<string, SessaoLugar[]>> {
+  const { results } = await env.DB.prepare(`WITH ss AS (
+      SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st, s.date AS dt FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
+      WHERE s.user_id = ?1 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
+    rk AS (SELECT ex, sid, gym, st, dt, ROW_NUMBER() OVER (PARTITION BY ex, gym ORDER BY st DESC) AS rn FROM ss),
+    top AS (SELECT ex, sid, gym, st, COALESCE((SELECT json_extract(w.plan_json, '$.progression.deload.on') FROM week_plan w WHERE w.user_id = ?1 AND w.week_start = date(dt, '-6 days', 'weekday 1')
+        ORDER BY w.version DESC LIMIT 1), 0) AS dl FROM rk WHERE rn <= ?2)
+    SELECT top.ex, top.sid, top.gym, top.st, top.dl, l.set_no, l.kg, l.reps, l.rir, l.segundos FROM top
+    JOIN set_log l ON l.user_id = ?1 AND l.session_id = top.sid AND l.exercise_id = top.ex
+    ORDER BY top.ex, top.st DESC, top.sid, l.set_no LIMIT 4000`)
+    .bind(uid, n, ids ? JSON.stringify(ids) : null)
+    .all<{ ex: string; sid: string; gym: string | null; st: number; dl: number | null; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null }>();
+  const por = new Map<string, Map<string, SessaoLugar>>();
+  for (const r of results) {
+    const m = por.get(r.ex) ?? por.set(r.ex, new Map()).get(r.ex)!;
+    const x = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, sets: [], ...(r.dl ? { deload: true } : {}) }).get(r.sid)!;
+    x.sets.push({ kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.rir != null ? { rir: r.rir } : {}), ...(r.segundos ? { segundos: r.segundos } : {}) });
+  }
+  return new Map([...por].map(([ex, m]) => [ex, [...m.values()].sort((a, b) => b.startedAt - a.startedAt)]));
+}
 
 /** Resumo do treino encerrado (volume, séries, PRs, médias vs última vez) a partir do que está no banco; grava em session.summary. */
 export async function summarizeSession(env: Env, uid: string, sid: string) {
