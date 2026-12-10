@@ -495,8 +495,10 @@ a.sec{color:inherit;text-decoration:none}
 .stepper .stepper-val.sug{color:var(--sub);font-weight:500;font-style:italic;text-decoration:underline dashed;text-underline-offset:4px} /* sugestão: não parece gravada */
 .stepper-wrap{display:inline-flex;flex-direction:column;gap:var(--sp-1)}
 .stepper-erro{color:var(--bad)}
-.agua-usar{min-height:var(--alvo);padding:0 var(--sp-2)}
-.agua-sug{display:inline-flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1)}
+.agua-usar{min-height:var(--alvo);padding:0 var(--sp-2);white-space:nowrap;flex:none}
+.agua-bloco{flex-wrap:wrap;justify-content:flex-end}
+.agua-sug{display:inline-flex;align-items:center;gap:var(--sp-1)}
+@media (max-width:480px){.agua-sug{flex-basis:100%;justify-content:flex-end}}
 
 /* #54 entrar e conta */
 .entrar-app .main{margin:0 auto;max-width:480px;padding:32px 16px}
