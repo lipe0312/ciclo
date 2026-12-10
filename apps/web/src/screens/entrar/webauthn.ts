@@ -35,7 +35,9 @@ export async function criarPasskey(body: Record<string, unknown>): Promise<{ cod
   });
 }
 
-/** #62 Face ID de novo na MESMA sessão: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. */
+/** #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: o servidor gira o
+ *  token (cookie novo). #237: perder a corrida para outro Face ID desta aba, com o cookie ainda da mesma conta, vale como feito
+ *  (lib/api confere); senão o 409 sobe como "tente de novo" e a ação sensível não segue. */
 export async function faceIdDeNovo(): Promise<void> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/reauth/options", {});
   const op = o.options;

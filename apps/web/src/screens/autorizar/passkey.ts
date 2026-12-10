@@ -27,7 +27,7 @@ export async function entrarComPasskey(): Promise<void> {
   });
 }
 
-/** #62 Face ID de novo com a sessão atual (/auth/reauth): o consentimento é ação sensível. */
+/** #62 Face ID de novo sem deslogar (/auth/reauth): o consentimento é ação sensível. #225: o servidor gira o token (cookie novo). */
 export async function confirmarFaceId(): Promise<void> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/reauth/options", {});
   const cred = await navigator.credentials.get({ publicKey: { ...o.options, challenge: buf(o.options.challenge), allowCredentials: (o.options.allowCredentials ?? []).map((c: { id: string; type: "public-key" }) => ({ ...c, id: buf(c.id) })) } }) as PublicKeyCredential | null;
@@ -36,8 +36,14 @@ export async function confirmarFaceId(): Promise<void> {
   await api("POST", "/auth/reauth", {
     challengeId: o.challengeId,
     credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
+  }).catch((e) => {
+    // #237 outro Face ID desta sessão (outra aba) ganhou a corrida: o cookie novo pode ainda não ter chegado. Não segue para o
+    // /oauth/decidir com o antigo; a tela fica aberta e a pessoa toca de novo.
+    if (e instanceof ErroApi && e.status === 409 && e.code === "sessao_girada") throw new ErroApi(GIRADA_MSG, 409, e.code);
+    throw e;
   });
 }
+export const GIRADA_MSG = "O Face ID já foi confirmado em outra aba. Toque em Permitir com Face ID de novo.";
 
 export function erroTexto(e: unknown): string {
   if (e instanceof ErroApi) return e.code === "turnstile" ? "Muitas tentativas. Entre pelo app do Ciclo primeiro e volte a esta tela." : e.message;
