@@ -47,7 +47,9 @@ test("conferir: código errado e e-mail errado fazem o mesmo trabalho (mesmas ch
     const env = envConta(); // banco novo a cada caminho: o estado de partida é o mesmo
     const usos: string[] = [];
     const orig = { digest: sutil.digest, sign: sutil.sign, importKey: sutil.importKey };
-    for (const k of Object.keys(orig) as (keyof typeof orig)[]) sutil[k] = function (...a: unknown[]) { usos.push(k); return (orig[k] as Function).apply(this, a); };
+    const texto = (d: unknown) => { try { return new TextDecoder().decode(d as Uint8Array); } catch { return ""; } };
+    // digest do e-mail fica marcado (sem o valor): prova que a comparação do e-mail roda nos dois caminhos
+    for (const k of Object.keys(orig) as (keyof typeof orig)[]) sutil[k] = function (...a: unknown[]) { usos.push(k === "digest" && texto(a[1]).startsWith("email:") ? "digest:email" : k); return (orig[k] as Function).apply(this, a); };
     const sqls: string[] = [], prep = env.DB.prepare;
     env.DB.prepare = (sql: string) => { sqls.push(sql.replace(/\s+/g, " ").trim()); return prep(sql); };
     try {
@@ -61,6 +63,8 @@ test("conferir: código errado e e-mail errado fazem o mesmo trabalho (mesmas ch
   const email = await contar({ setup: SETUP, email: "x0@exemplo.com" });
   assert.equal(codigo.text, '{"ok":false}');
   assert.ok(codigo.usos.filter((u) => u === "digest").length >= 2, "o código digitado e o configurado passam pelo hash");
+  // o e-mail (digitado e configurado) é comparado nos DOIS caminhos: um curto-circuito (código errado → nem olha o e-mail) reprova aqui
+  for (const [nome, c] of [["código errado", codigo], ["e-mail errado", email]] as const) assert.equal(c.usos.filter((u) => u === "digest:email").length, 2, nome);
   assert.deepEqual(email, codigo, "caminho do e-mail errado ≠ caminho do código errado");
 });
 

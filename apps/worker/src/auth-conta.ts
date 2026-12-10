@@ -5,7 +5,7 @@
 // de 7 dias e ações sensíveis) e aviso de login em aparelho novo. O caminho do Cloudflare Access saiu.
 // Regras puras no core (conta.ts e cadastro.ts). Aqui: SQL (sempre com bind e user_id), cookie e criptografia.
 import {
-  AUTH_TENTATIVAS, CONSENT_CADASTRO, CONSENT_DOCS, CONSENT_VERSAO, VERSAO_DOC, INVITE_LEN, INVITE_MS, INVITE_MSG, RECOVERY_COUNT, RECOVERY_LEN, SESSION_MAX_MS, aparelhoDe,
+  AUTH_TENTATIVAS, cadastroAindaValido, hojeCadastro, CONSENT_CADASTRO, CONSENT_DOCS, CONSENT_VERSAO, VERSAO_DOC, INVITE_LEN, INVITE_MS, INVITE_MSG, RECOVERY_COUNT, RECOVERY_LEN, SESSION_MAX_MS, aparelhoDe,
   b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, consentPendente, coseToJwk, counterOk, derToRawEcdsa,
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
@@ -551,12 +551,17 @@ function bootstrapOpen(env: Env, c: { o: number; p: number } | null) {
 
 /** #62 cadastro (#173: nome, sobrenome e 18+; sexo e nascimento opcionais) + aceite dos termos e da privacidade na versão vigente. */
 export function cadastroDe(b: Record<string, unknown>, now: number): Cadastro {
-  const r = validarCadastro(b, new Date(now).toISOString().slice(0, 10));
+  const r = validarCadastro(b, hojeCadastro(now)); // #204 dia de São Paulo
   if (!r.ok) throw new HttpError(400, r.erros.join("; "), "cadastro");
   const a = b.aceite as Record<string, unknown> | boolean | null | undefined;
   const aceitou = a === true || (!!a && typeof a === "object" && consentPendente(CONSENT_DOCS.map((d) => ({ doc: d, versao: String(a[d] ?? "") }))).length === 0);
   if (!aceitou) throw new HttpError(400, "aceite os termos e a privacidade para criar a conta", "aceite");
   return r.valor!;
+}
+
+/** #204 No fim da cerimônia, a idade do cadastro guardado no início é conferida de novo (regra e dia de agora). */
+export function exigirCadastroAindaValido(cad: Cadastro | undefined, now: number) {
+  if (!cadastroAindaValido(cad, hojeCadastro(now))) throw new HttpError(400, "nascimento: idade de 18 a 110 anos", "cadastro");
 }
 
 /** #174 Por que o primeiro acesso foi recusado, para o dono ver no `wrangler tail`. Só a categoria e a hora: nunca o código digitado, o configurado nem o e-mail. */
@@ -572,7 +577,10 @@ async function exigirPrimeiroAcessoAberto(env: Env, now: number) {
 async function exigirSetupCerto(env: Env, setup: unknown, email: unknown, now: number) {
   const got = typeof setup === "string" ? setup.trim() : "";
   const codigoOk = timingSafeEqualHex(await sha256Hex(got), await sha256Hex(env.OWNER_SETUP_CODE!));
-  const emailOk = mesmoEmail(email, env.OWNER_EMAIL);
+  // #204 o e-mail também passa por hash + tempo constante (mesma regra do mesmoEmail: normalizado, vazio nunca confere), sempre,
+  // qualquer que seja o resultado do código: os dois caminhos fazem o mesmo trabalho, e o teste confere isso pelas chamadas de hash
+  const hashEmail = (v: unknown) => sha256Hex("email:" + (emailValido(v) ?? ""));
+  const emailOk = timingSafeEqualHex(await hashEmail(email), await hashEmail(env.OWNER_EMAIL)) && emailValido(email) !== null;
   if (!got || !codigoOk || !emailOk) { logPrimeiroAcesso(!got || !codigoOk ? "codigo_errado" : "email_errado", now); throw new HttpError(403, "código de configuração ou e-mail errado", "setup_errado"); }
 }
 /** #173 POST /auth/setup/conferir { setup, email }: o passo 1 do primeiro acesso confere na hora, sem esperar o Face ID.
@@ -666,6 +674,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
     s = await sessionStmt(env, uid, req, "passkey", now, { cond: used, condArgs: usedArgs, reauth: true });
     const cad = d.cadastro;
     if (d.mode === "convite" && !cad) throw new HttpError(400, "desafio inválido");
+    if (d.mode === "convite") exigirCadastroAindaValido(cad, now);
     // #165: teto da fase do convite; o convite usado já reservou a vaga, então só as contas não-dono entram na conta (não conta duas vezes)
     const fase = d.mode === "convite" ? await faseDoConvite(env, ih) : null;
     const teto = tetoVigente(fase, env.MAX_USERS);
@@ -702,6 +711,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
     const cond = "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND role = 'owner')";
     const cad = d.cadastro;
     if (!cad || !d.email || !d.nova) throw new HttpError(400, "desafio inválido");
+    exigirCadastroAindaValido(cad, now);
     const rc = await recoveryStmts(env, uid, now, cond, [uid]);
     s = await sessionStmt(env, uid, req, "passkey", now, { cond, condArgs: [uid], reauth: true });
     // #62: o dono nasce vazio, com o e-mail do OWNER_EMAIL (sem promover conta antiga: o caminho do Access saiu)
@@ -1116,7 +1126,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
     const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
     if (so) throw new HttpError(400, so);
-    const r = validarPerfilConta(b, new Date().toISOString().slice(0, 10));
+    const r = validarPerfilConta(b, hojeCadastro(Date.now())); // #204 dia de São Paulo
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
     const v = r.valor, has = (k: keyof typeof v) => Object.prototype.hasOwnProperty.call(v, k) ? 1 : 0;
     // CASE WHEN ?n THEN valor ELSE coluna: só o que veio muda; tudo com bind

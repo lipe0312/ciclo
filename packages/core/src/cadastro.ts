@@ -38,6 +38,10 @@ export function mesmoEmail(a: unknown, b: unknown): boolean {
   return !!x && x === y;
 }
 
+/** #204 Dia (AAAA-MM-DD) de um instante em America/Sao_Paulo (UTC−3, sem horário de verão desde 2019): a idade do cadastro e
+ *  do Perfil conta por ele, não pelo dia UTC (às 21h UTC−3 o UTC já virou o dia e daria um ano a mais a quem faz aniversário amanhã). */
+export const hojeCadastro = (ms: number): string => new Date(ms - 3 * 3600e3).toISOString().slice(0, 10);
+
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** Idade em anos completos em `hoje` (AAAA-MM-DD). */
 export function idade(nascimento: string, hoje: string): number {
@@ -73,6 +77,12 @@ export function validarCadastro(b: Record<string, unknown>, hoje: string): { ok:
   return erros.length ? { ok: false, valor: null, erros } : { ok: true, valor: { nome: nome!, sobrenome: sobrenome!, sexo, nascimento: nasc.ok ? nasc.valor : null }, erros };
 }
 
+/** #204 O cadastro guardado no início da cerimônia (passkey ou Google) ainda vale no fim? Confere de novo a idade: um cadastro
+ *  começado com outra regra (ou noutro dia) não cria conta com nascimento fora da faixa. */
+export function cadastroAindaValido(cad: Cadastro | null | undefined, hoje: string): boolean {
+  return !!cad && nascimentoValido(cad.nascimento, hoje).ok;
+}
+
 export interface PerfilConta { nome?: string; sobrenome?: string; sexo?: Sexo; nascimento?: string | null; alturaCm?: number | null; pesoKg?: number | null }
 /** Conta → Perfil: patch parcial. Nome, sobrenome e sexo não podem ficar vazios; nascimento, altura e peso aceitam null (apagar). */
 export function validarPerfilConta(b: Record<string, unknown>, hoje: string): { ok: boolean; valor: PerfilConta; erros: string[] } {
@@ -93,6 +103,14 @@ export function validarPerfilConta(b: Record<string, unknown>, hoje: string): { 
   numero("alturaCm", 100, 250, true);
   numero("pesoKg", 25, 350, false);
   return { ok: !erros.length, valor, erros };
+}
+
+/** #204 Conta → Perfil: só os campos que mudaram em relação ao salvo vão no PATCH. Assim um dado salvo com uma regra antiga (ex.:
+ *  nascimento de 17 anos) não impede de corrigir outro campo; mudar o próprio campo continua validado. */
+export function perfilAlterado<T extends Record<string, unknown>>(salvo: T, atual: T): Partial<T> {
+  const r: Partial<T> = {};
+  for (const k of Object.keys(atual) as (keyof T)[]) if (JSON.stringify(atual[k] ?? null) !== JSON.stringify(salvo[k] ?? null)) r[k] = atual[k];
+  return r;
 }
 
 // ---- aceite LGPD (consent versionado) ----

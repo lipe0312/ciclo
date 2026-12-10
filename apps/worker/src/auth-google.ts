@@ -4,7 +4,7 @@
 // limite e a troca do código. #232 a assinatura do id_token é conferida (google-chaves.ts) ANTES das claims.
 // A conta é presa ao `sub`, NUNCA ao e-mail: e-mail do Google igual ao de uma conta sem Google é recusado (sem vincular sozinho).
 // Token, código e e-mail nunca vão para o log.
-import { AUTH_TENTATIVAS, CONSENT_CADASTRO, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, precisaFaceId, tetoVigente } from "@ciclo/core";
+import { AUTH_TENTATIVAS, CONSENT_CADASTRO, cadastroAindaValido, hojeCadastro, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, precisaFaceId, tetoVigente } from "@ciclo/core";
 import type { Cadastro } from "@ciclo/core";
 import {
   GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, googleReautenticou, intencaoGoogle, pkceS256, pkceVerifierDe,
@@ -206,6 +206,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
   if (!mesmoEmail(id.email, d.email)) { await anotarFalhaAlvo(env, await chaveAlvo(env, req, "convite", d.invite), now); return falha(tela, "email_convite"); }
   if (await env.DB.prepare("SELECT 1 FROM user_google WHERE sub = ?1").bind(id.sub).first()) return voltar(comCodigo(tela, "outra_conta"), [LIMPA_COOKIE]);
   if (await env.DB.prepare("SELECT 1 FROM user WHERE email = ?1").bind(d.email).first()) return voltar(comCodigo(tela, "sem_vinculo"), [LIMPA_COOKIE]);
+  if (!cadastroAindaValido(d.cadastro, hojeCadastro(now))) return voltar(comCodigo(tela, "erro"), [LIMPA_COOKIE]); // #204 idade de novo, com a regra de agora
   const uid = d.uid, ih = d.invite, cad = d.cadastro;
   const used = "EXISTS (SELECT 1 FROM invites WHERE code_hash = ?1 AND used_by = ?2 AND used_at = ?3)";
   const usedArgs = [ih, uid, now];
