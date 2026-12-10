@@ -51,13 +51,13 @@ test("módulo que resolve depois do efeito também aparece", async () => {
 // #260 import() rejeitado (perdeu a conexão entre o HTML e o chunk): erro amigável, links do rodapé e nova tentativa.
 test("import rejeitado: mostra o erro, o rodapé e abre ao tentar de novo", async () => {
   let falhar = true;
-  const rod = M.h("a", { href: "#termos" }, "Termos");
+  const rod = M.h("span", null, M.h("a", { href: "#termos" }, "Termos"), M.h("a", { href: "#privacidade" }, "Privacidade"));
   const Lenta = M.telaLenta(() => (falhar ? Promise.reject(new Error("rede")) : Promise.resolve({ default: Tela })), { rodape: rod });
   const raiz = document.createElement("div") as unknown as No;
   M.render(M.h(Lenta, {}), raiz);
   await espera(250);
   assert.ok(texto(raiz).includes("Não deu para abrir esta tela"), texto(raiz));
-  assert.ok(texto(raiz).includes("Termos"), "o rodapé com os links aparece");
+  assert.ok(texto(raiz).includes("Termos") && texto(raiz).includes("Privacidade"), "o rodapé com os links aparece");
   falhar = false;
   raiz.porClasse("btn")[0].click();
   await espera(250);
@@ -66,11 +66,34 @@ test("import rejeitado: mostra o erro, o rodapé e abre ao tentar de novo", asyn
 
 test("import rejeitado sem sinal: mensagem offline amigável", async () => {
   const antes = navigator.onLine;
-  Object.defineProperty(globalThis.navigator, "onLine", { value: false, configurable: true });
-  const Lenta = M.telaLenta(() => Promise.reject(new Error("rede")));
   const raiz = document.createElement("div") as unknown as No;
-  M.render(M.h(Lenta, {}), raiz);
-  await espera(250);
-  Object.defineProperty(globalThis.navigator, "onLine", { value: antes, configurable: true });
+  try {
+    Object.defineProperty(globalThis.navigator, "onLine", { value: false, configurable: true });
+    const Lenta = M.telaLenta(() => Promise.reject(new Error("rede")));
+    M.render(M.h(Lenta, {}), raiz);
+    await espera(250);
+  } finally {
+    Object.defineProperty(globalThis.navigator, "onLine", { value: antes, configurable: true });
+  }
   assert.ok(texto(raiz).includes("ainda não foi guardada"), texto(raiz));
+});
+
+test("trocar a rota com a tela em erro reinicia a tentativa", async () => {
+  const g = globalThis as any;
+  const ouv: Record<string, () => void> = {};
+  const [add, rem] = [g.addEventListener, g.removeEventListener];
+  g.addEventListener = (t: string, f: () => void) => { ouv[t] = f; };
+  g.removeEventListener = (t: string) => { delete ouv[t]; };
+  try {
+    let falhar = true;
+    const Lenta = M.telaLenta(() => (falhar ? Promise.reject(new Error("rede")) : Promise.resolve({ default: Tela })));
+    const raiz = document.createElement("div") as unknown as No;
+    M.render(M.h(Lenta, {}), raiz);
+    await espera(250);
+    assert.ok(texto(raiz).includes("Não deu para abrir"), texto(raiz));
+    falhar = false;
+    ouv.hashchange(); // #termos -> #privacidade
+    await espera(250);
+    assert.ok(texto(raiz).includes("Tela aberta"), texto(raiz));
+  } finally { g.addEventListener = add; g.removeEventListener = rem; }
 });

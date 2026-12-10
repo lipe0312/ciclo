@@ -19,6 +19,13 @@ export function telaLenta<P extends object>(load: () => Mod<P>, opts: { rodape?:
     // pedir o re-render (preload() já resolvido responde na hora); senão a tela ficava no Esqueleto até outro render qualquer.
     const semComp = !Comp;
     useEffect(() => { if (semComp && !falhou) preload().then(() => setOk((n) => n + 1), () => setFalhou(true)); }, [falhou, semComp]);
+    // #260 troca de rota com a tela em erro (mesmo componente, ex.: #termos -> #privacidade) reinicia a tentativa
+    useEffect(() => {
+      if (!falhou) return;
+      const volta = () => setFalhou(false);
+      addEventListener("hashchange", volta);
+      return () => removeEventListener("hashchange", volta);
+    }, [falhou]);
     if (Comp) return <Comp {...props} />;
     if (falhou) return <><Estado tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setFalhou(false) }}>
       {navigator.onLine ? "Não deu para abrir esta tela." : "Esta tela ainda não foi guardada no aparelho. Abra de novo com sinal."}</Estado>
