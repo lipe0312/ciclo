@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { CLEAR_SESSION } from "../src/auth-conta.ts";
+import { criar, novoAutenticador } from "../../../packages/core/test/fake-autenticador.ts";
+import { CAD, DONO_EMAIL, ORIGEM, SETUP, envConta, ip } from "./conta-helpers.ts";
 
 const MARCADOR = "MARCADOR-FICTICIO-Fulano-de-Tal-99999";
 
@@ -64,12 +66,45 @@ test("versao: falha ao subir a versão não loga a mensagem e não derruba a esc
   assert.match(log, /versao Error/); assert.ok(!log.includes(MARCADOR), log);
 });
 
-test("guarda: nenhum console.* em apps/worker/src usa .message nem String(e)", () => {
-  const dir = new URL("../src/", import.meta.url), ruins: string[] = [];
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts"))) {
-    readFileSync(new URL(f, dir), "utf8").split("\n").forEach((l, i) => {
-      if (/console\.\w+\(/.test(l) && /\.message\b|String\(\s*e(rr|rro)?\s*\)/.test(l)) ruins.push(`${f}:${i + 1}`);
-    });
+/** #242: acha as chamadas console.* inclusive em várias linhas (casa os parênteses) e devolve as que vazam a exceção:
+ *  `.message`, `.stack`, `String(e)`, template `${e}` ou o objeto inteiro (`console.error("x", e)`). */
+function logsRuins(src: string): string[] {
+  const ruins: string[] = [], re = /console\.\w+\(/g;
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    let i = m.index + m[0].length, d = 1;
+    for (; i < src.length && d > 0; i++) { if (src[i] === "(") d++; else if (src[i] === ")") d--; }
+    const args = src.slice(m.index + m[0].length, i - 1), linha = src.slice(0, m.index).split("\n").length;
+    const solto = args.split(",").some((a) => /^\s*(e|err|erro|error|ex)\s*$/.test(a));
+    if (/\.(message|stack)\b|String\(\s*(e|err|erro|error|ex)\s*\)|\$\{\s*(e|err|erro|error|ex)\b/.test(args) || solto) ruins.push(`${linha}: ${args.replace(/\s+/g, " ").slice(0, 60)}`);
   }
+  return ruins;
+}
+
+test("guarda: nenhum console.* em apps/worker/src usa .message, String(e), ${e} nem o objeto da exceção (várias linhas incluídas)", () => {
+  const dir = new URL("../src/", import.meta.url), ruins: string[] = [];
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts"))) for (const r of logsRuins(readFileSync(new URL(f, dir), "utf8"))) ruins.push(`${f}:${r}`);
   assert.deepEqual(ruins, []);
+});
+
+test("guarda: o detector pega os jeitos que a versão por linha deixava passar", () => {
+  assert.equal(logsRuins('console.error(\n  "x",\n  e.message,\n);').length, 1);
+  assert.equal(logsRuins('console.error("x", e);').length, 1);
+  assert.equal(logsRuins("console.warn(`falhou ${e}`);").length, 1);
+  assert.equal(logsRuins('console.error("x", err.stack)').length, 1);
+  assert.equal(logsRuins('console.error("auth", path, e instanceof Error ? e.name : "erro");').length, 0);
+});
+
+test("passkey: attestationObject malformado responde texto fixo, sem a mensagem da biblioteca (#242)", async () => {
+  const env = envConta(), opt = await call(env, "POST", "/auth/register/options", { body: { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", ...CAD }, headers: ip() });
+  assert.equal(opt.status, 200, opt.text);
+  const cred: any = await criar(await novoAutenticador(), { ...ORIGEM, challenge: opt.data.options.challenge });
+  cred.response.attestationObject = "_w"; // 0xff: CBOR inválido
+  const r = await call(env, "POST", "/auth/register", { body: { challengeId: opt.data.challengeId, credential: cred }, headers: ip() });
+  assert.equal(r.status, 400); assert.equal(r.data.error, "passkey recusada (formato)");
+});
+
+test("oauth: a mensagem devolvida ao cliente vem só de HttpError com texto fixo do código (#242)", () => {
+  const src = readFileSync(new URL("../src/oauth.ts", import.meta.url), "utf8");
+  assert.ok(!/new Error\(/.test(src), "oauth.ts não lança Error cru; só HttpError controlado");
+  assert.ok(!/HttpError\([^)]*\$\{\s*(e|err)\b/.test(src));
 });
