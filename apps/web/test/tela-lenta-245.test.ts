@@ -47,3 +47,30 @@ test("módulo que resolve depois do efeito também aparece", async () => {
   await espera(50);
   assert.ok(texto(raiz).includes("Tela aberta"));
 });
+
+// #260 import() rejeitado (perdeu a conexão entre o HTML e o chunk): erro amigável, links do rodapé e nova tentativa.
+test("import rejeitado: mostra o erro, o rodapé e abre ao tentar de novo", async () => {
+  let falhar = true;
+  const rod = M.h("a", { href: "#termos" }, "Termos");
+  const Lenta = M.telaLenta(() => (falhar ? Promise.reject(new Error("rede")) : Promise.resolve({ default: Tela })), { rodape: rod });
+  const raiz = document.createElement("div") as unknown as No;
+  M.render(M.h(Lenta, {}), raiz);
+  await espera(250);
+  assert.ok(texto(raiz).includes("Não deu para abrir esta tela"), texto(raiz));
+  assert.ok(texto(raiz).includes("Termos"), "o rodapé com os links aparece");
+  falhar = false;
+  raiz.porClasse("btn")[0].click();
+  await espera(250);
+  assert.ok(texto(raiz).includes("Tela aberta"), texto(raiz));
+});
+
+test("import rejeitado sem sinal: mensagem offline amigável", async () => {
+  const antes = navigator.onLine;
+  Object.defineProperty(globalThis.navigator, "onLine", { value: false, configurable: true });
+  const Lenta = M.telaLenta(() => Promise.reject(new Error("rede")));
+  const raiz = document.createElement("div") as unknown as No;
+  M.render(M.h(Lenta, {}), raiz);
+  await espera(250);
+  Object.defineProperty(globalThis.navigator, "onLine", { value: antes, configurable: true });
+  assert.ok(texto(raiz).includes("ainda não foi guardada"), texto(raiz));
+});

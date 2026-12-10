@@ -36,7 +36,7 @@ const Evolucao = telaLenta<P>(() => import("./screens/evolucao/index.tsx")); // 
 const Mais = telaLenta<P>(() => import("./screens/mais/index.tsx")); // #171 com o Sobre (versão no ar), fora do JS inicial
 const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
 const Entrar = telaLenta<P>(() => import("./screens/entrar/index.tsx")); // #245 login e termos só pesam para quem precisa deles
-const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"));
+const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"), { rodape: <><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></> });
 const LENTAS = [...TreinoLentas, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta, Entrar, Legal];
 
 const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
