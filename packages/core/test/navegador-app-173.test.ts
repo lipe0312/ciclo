@@ -66,3 +66,21 @@ test("UA vazio, ausente ou de outro tipo: não marca (nunca esconde a tela por e
   for (const v of [undefined, null, "", 42, {}]) assert.deepEqual(navegadorDeApp(v), { app: false });
   assert.deepEqual(navegadorDeApp("x".repeat(5000) + " Instagram 1.0"), { app: true, nome: "instagram", so: null }, "UA longo não quebra; sem iPhone nem Android, o sistema fica null");
 });
+
+// #204 webview genérico do iOS: o app abre o link no WKWebView dele, sem a marca `Safari/` no fim (Gmail, Outlook, Telegram…).
+// O Safari, o Safari View Controller (WhatsApp) e os navegadores de verdade do iPhone (CriOS, FxiOS, EdgiOS) trazem `Safari/`.
+const WEBVIEW_IOS: [string, string][] = [
+  ["Gmail iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"],
+  ["webview iPad", "Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"],
+];
+
+test("#204 webview genérico do iOS (sem Safari/, ex.: Gmail) é marcado como webview do iOS", () => {
+  for (const [rotulo, ua] of WEBVIEW_IOS) assert.deepEqual(navegadorDeApp(ua), { app: true, nome: "webview", so: "ios" }, rotulo);
+  const edge = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/120.0.2210.150 Mobile/15E148 Safari/605.1.15";
+  assert.deepEqual(navegadorDeApp(edge), { app: false }, "Edge iPhone");
+});
+
+test("#204 app instalado na Tela de Início (o UA do iOS também vem sem Safari/): nunca é marcado", () => {
+  for (const [rotulo, ua] of WEBVIEW_IOS) assert.deepEqual(navegadorDeApp(ua, true), { app: false }, rotulo);
+  assert.deepEqual(navegadorDeApp(APPS[0][3], true), { app: false }, "instalado vale mais que a marca");
+});
