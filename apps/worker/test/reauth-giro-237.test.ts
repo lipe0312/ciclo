@@ -121,8 +121,74 @@ test("perdedor depois do giro com o desafio pedido pela sessão antiga → 409 s
   env.DB.raw.prepare("UPDATE auth_challenge SET expires_at = ?1 WHERE json_extract(data, '$.mode') = 'girada'").run(Date.now() - 1);
   const r2 = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: c, headers: h });
   assert.equal(r2.status, 401); assert.equal(r2.data.code, "entrar"); assert.equal(falhas(env), antes + 1);
-  // a marca nunca vira desafio (id de 64 hex)
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM auth_challenge WHERE length(id) = 64").get().n, 1);
+});
+
+const marcas = (env: any) => env.DB.raw.prepare("SELECT id FROM auth_challenge WHERE json_extract(data, '$.mode') = 'girada'").all().map((r: { id: string }) => r.id);
+
+test("a marca do giro nunca vale como desafio: o id dela como challengeId dá 400 e a marca fica", async () => {
+  const { env, d } = await preparar();
+  const h = ip();
+  const venceu = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: await confirmacao(env, d, d.cookie, h), headers: h });
+  assert.equal(venceu.status, 200, venceu.text);
+  const [marca] = marcas(env);
+  assert.match(marca, /^[0-9a-f]{64}$/);
+  const c = await confirmacao(env, d, cookieDe(venceu), h);
+  for (const [p, user] of [["/auth/reauth", cookieDe(venceu)], ["/auth/reauth", d.cookie], ["/auth/login", undefined]] as const) {
+    const r = await call(env, "POST", p, { user, body: { ...c, challengeId: marca }, headers: h });
+    assert.equal(r.status, 400, `${p}: ${r.text}`);
+  }
+  assert.deepEqual(marcas(env), [marca], "a marca não foi consumida");
+});
+
+test("marca do giro com a sucessora revogada (sair de todos) → 401 entrar e falha, não 409", async () => {
+  const { env, d, uid } = await preparar();
+  const h = ip();
+  const [a, b] = [await confirmacao(env, d, d.cookie, h), await confirmacao(env, d, d.cookie, h)];
+  assert.equal((await call(env, "POST", "/auth/reauth", { user: d.cookie, body: a, headers: h })).status, 200);
+  env.DB.raw.prepare("DELETE FROM sessions WHERE user_id = ?1").run(uid); // "Sair de todos" depois do giro
+  const antes = falhas(env);
+  const r = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: b, headers: h });
+  assert.equal(r.status, 401, r.text); assert.equal(r.data.code, "entrar"); assert.equal(falhas(env), antes + 1);
+});
+
+test("desafio de outra sessão (mesma conta) ou de outra conta → 400 e falha, sem queimar o desafio do dono dele", async () => {
+  const env = envConta();
+  const donaCookie = (await dono(env)).cookie;
+  const d = await contaPorConvite(env, donaCookie, "Ana Fictícia");
+  const e = await contaPorConvite(env, donaCookie, "Bia Fictícia");
+  const h = ip();
+  const outra = await entrar(env, d.auth); // a Ana em outro aparelho
+  const deOutraSessao = await confirmacao(env, d, outra.cookie, h);
+  const daBia = await confirmacao(env, e, e.cookie, h);
+  const antes = falhas(env);
+  const r1 = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: deOutraSessao, headers: h });
+  assert.equal(r1.status, 400, r1.text);
+  const r2 = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: { ...daBia, credential: deOutraSessao.credential }, headers: h });
+  assert.equal(r2.status, 400, r2.text);
+  assert.equal(falhas(env), antes + 2);
+  // os desafios seguem valendo para quem os pediu
+  assert.equal((await call(env, "POST", "/auth/reauth", { user: outra.cookie, body: deOutraSessao, headers: h })).status, 200);
+  assert.equal((await call(env, "POST", "/auth/reauth", { user: e.cookie, body: daBia, headers: h })).status, 200);
+});
+
+test("contador menor que o gravado na corrida (6 vs 7) no Face ID de novo → 409 sem falha; fora da janela do desafio, aviso de clone", async () => {
+  const { env, d, uid } = await preparar();
+  const h = ip();
+  env.DB.raw.prepare("UPDATE passkeys SET counter = 5 WHERE user_id = ?1").run(uid);
+  d.auth.counter = 5;
+  const a = await confirmacao(env, d, d.cookie, h); // contador 6
+  const b = await confirmacao(env, d, d.cookie, h); // contador 7
+  const antes = falhas(env);
+  const venceu = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: b, headers: h }); // o 7 grava primeiro
+  assert.equal(venceu.status, 200, venceu.text);
+  const r = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: a, headers: h });
+  assert.equal(r.status, 409, r.text); assert.equal(r.data.code, "passkey_corrida"); assert.equal(falhas(env), antes);
+  // a passkey foi usada ANTES do desafio sair (não é corrida deste Face ID): segue o aviso de clone, com falha
+  const novo = cookieDe(venceu);
+  const c = await confirmacao(env, d, novo, h); // contador 8
+  env.DB.raw.prepare("UPDATE passkeys SET counter = 9, last_used_at = ?2 WHERE user_id = ?1").run(uid, Date.now() - 10 * 60_000);
+  const r2 = await call(env, "POST", "/auth/reauth", { user: novo, body: c, headers: h });
+  assert.equal(r2.status, 401, r2.text); assert.match(r2.data.error, /clonada/); assert.equal(falhas(env), antes + 1);
 });
 
 test("corrida no contador da passkey (#237 E): assinatura válida, contador gravado por outro pedido → 409 sem falha", async () => {

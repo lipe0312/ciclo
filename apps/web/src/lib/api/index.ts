@@ -28,15 +28,23 @@ export function api<T = any>(method: string, path: string, body?: unknown, raw?:
   return requisitar<T>(method, path, body, raw);
 }
 
-// #237 O Face ID de novo (/auth/reauth) gira o token: LEITURA (GET em /api/) que saiu com o cookie antigo e voltou 401 "entrar"
-// durante a troca tenta de novo UMA vez (já com o cookie novo) antes de ir para #entrar. Escrita, /auth e /oauth nunca repetem:
-// o cookie pode ser de outra conta (login em outra aba) e /auth consome desafio antes de olhar a sessão.
+// #237 O Face ID de novo (/auth/reauth) gira o token. Nenhum pedido repete depois de um 401. Dois Face ID da mesma sessão: o perdedor
+// recebe 409 sessao_girada, que só vale como Face ID feito com prova (abaixo); sem ela, sobe como "tente de novo".
 let giros = 0;
 const girando = new Set<Promise<void>>();
 /** Houve Face ID com sucesso nesta aba desde `g0`? Espera antes os que ainda não voltaram (o Set-Cookie chega com a resposta). */
 async function girouDesde(g0: number) { await Promise.all([...girando]); return giros !== g0; }
+/** O cookie atual é da conta aberta no app? Consulta direta (sem ir para #entrar); qualquer dúvida = não. */
+async function mesmaConta() {
+  const id = perfilDaConta.atual();
+  if (!id) return false;
+  try {
+    const x = await fetch("/api/account", { credentials: "same-origin" });
+    return x.ok && ((await x.json()) as { account?: { id?: string } } | null)?.account?.id === id;
+  } catch { return false; }
+}
 
-async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, deNovo = false): Promise<T> {
+async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null): Promise<T> {
   const g0 = giros;
   const pedido = fetch(path, {
     method, credentials: "same-origin",
@@ -50,9 +58,8 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   const r = await pedido;
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
   // 409 sessao_girada: outro Face ID desta sessão ganhou a corrida. Vale como feito só se ele foi DESTA aba (a resposta dele, com o
-  // cookie novo, já chegou ou é esperada aqui); de outra aba o cookie pode não ter chegado: sobe como "tente de novo".
-  if (path === "/auth/reauth" && r.status === 409 && data?.code === "sessao_girada" && await girouDesde(g0)) return data as T;
-  if (r.status === 401 && data?.code === "entrar" && !deNovo && method === "GET" && path.startsWith("/api/") && await girouDesde(g0)) return requisitar<T>(method, path, body, raw, conta, true);
+  // cookie novo, já chegou ou é esperada aqui) E o cookie atual é da mesma conta aberta no app; senão, "tente de novo".
+  if (path === "/auth/reauth" && r.status === 409 && data?.code === "sessao_girada" && await girouDesde(g0) && await mesmaConta()) return data as T;
   // #54: sessão ausente/vencida em /api → tela #entrar (volta para a rota de origem depois do login)
   // #62: app fechado há mais de 7 dias → Face ID de novo; termos/privacidade em versão nova → aceite antes de usar
   if (r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);

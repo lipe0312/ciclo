@@ -1,5 +1,5 @@
-// #237 O Face ID de novo gira o token da sessão. (1) Leitura (GET /api/) que saiu com o cookie antigo e voltou 401 "entrar" durante
-// a troca tenta de novo UMA vez; escrita, /auth e /oauth nunca. (2) 409 sessao_girada vale como feito só se o vencedor foi desta aba.
+// #237 O Face ID de novo gira o token da sessão. (1) Nenhum pedido repete depois de um 401, nem com giro no meio. (2) 409
+// sessao_girada vale como feito só se o vencedor foi desta aba E o cookie atual é da conta aberta no app.
 // (3) Consentimento: o 409 não segue para o /oauth/decidir com o cookie antigo. (4) Encerrar o aparelho com o id antigo (404)
 // recarrega a lista. Renderizado de verdade (Preact + DOM mínimo). Dados fictícios.
 import { test, before, beforeEach } from "node:test";
@@ -24,7 +24,7 @@ before(async () => {
   const out = join(dir, "m.mjs");
   await build({
     stdin: {
-      contents: `export { api, HttpError } from "./src/lib/api/index.ts";
+      contents: `export { api, HttpError, perfilDaConta } from "./src/lib/api/index.ts";
         export { Seguranca } from "./src/screens/conta/seguranca.tsx";
         export { Autorizar } from "./src/screens/autorizar/index.tsx";
         export { GIRADA_MSG } from "./src/screens/autorizar/passkey.ts";
@@ -42,45 +42,8 @@ beforeEach(() => { nav.loc.hash = "#conta/seguranca"; chamadas.length = 0; });
 const tick = () => new Promise((r) => setTimeout(r, 5));
 async function ate(ok: () => boolean) { for (let i = 0; i < 200 && !ok(); i++) await tick(); }
 
-test("401 entrar de um pedido que saiu antes do giro → tenta de novo uma vez e não vai para #entrar", async () => {
-  let soltaReauth!: () => void;
-  const reauthPronto = new Promise<void>((r) => { soltaReauth = r; });
-  let conta = 0;
-  resposta = async (p) => {
-    if (p === "/auth/reauth") { await reauthPronto; return Response.json({ ok: true }); }
-    if (p === "/api/account") return ++conta === 1 ? entrar() : Response.json({ account: { id: "conta-ficticia" } });
-    return Response.json({ ok: true });
-  };
-  const giro = M.api("POST", "/auth/reauth", { challengeId: "x" });
-  const pedido = M.api("GET", "/api/account"); // saiu com o cookie antigo, no meio da troca
-  await tick(); soltaReauth();
-  assert.deepEqual(await pedido, { account: { id: "conta-ficticia" } });
-  await giro;
-  assert.equal(conta, 2, "uma repetição só");
-  assert.equal(nav.loc.hash, "#conta/seguranca", "não foi para #entrar");
-});
-
-test("401 entrar sem giro → #entrar como antes, sem repetir", async () => {
-  resposta = (p) => (p.startsWith("/api/") ? entrar() : Response.json({ ok: true }));
-  await assert.rejects(M.api("GET", "/api/account"), (e: any) => e.status === 401);
-  assert.equal(chamadas.filter((c) => c === "GET /api/account").length, 1, "sem giro, nenhuma repetição");
-  assert.match(nav.loc.hash, /^#entrar\?/);
-});
-
-test("repete no máximo uma vez, mesmo com outro giro durante a 2ª tentativa", async () => {
-  let n = 0;
-  resposta = async (p) => {
-    if (p === "/auth/reauth") return Response.json({ ok: true });
-    if (p === "/api/account") { n++; if (n <= 3) await M.api("POST", "/auth/reauth", {}); return entrar(); } // cada tentativa vê um giro
-    return Response.json({ ok: true });
-  };
-  await assert.rejects(M.api("GET", "/api/account"), (e: any) => e.status === 401);
-  assert.equal(n, 2, "uma repetição e para");
-  assert.match(nav.loc.hash, /^#entrar\?/);
-});
-
-test("escrita, /auth e /oauth não repetem depois do giro (o cookie pode ser de outra conta; /auth consome desafio)", async () => {
-  for (const [m, p] of [["POST", "/api/checkins"], ["PUT", "/api/profile/x"], ["DELETE", "/api/x"], ["POST", "/auth/register"], ["GET", "/oauth/pedido/x"]]) {
+test("nenhum pedido repete depois de 401 entrar, mesmo com um Face ID desta aba no meio", async () => {
+  for (const [m, p] of [["GET", "/api/account"], ["POST", "/api/checkins"], ["POST", "/auth/register"], ["GET", "/oauth/pedido/x"]]) {
     nav.loc.hash = "#conta/seguranca"; chamadas.length = 0;
     resposta = async (q) => {
       if (q === "/auth/reauth") return Response.json({ ok: true });
@@ -90,27 +53,42 @@ test("escrita, /auth e /oauth não repetem depois do giro (o cookie pode ser de 
     await assert.rejects(M.api(m, p, m === "GET" ? undefined : { a: 1 }), (e: any) => e.status === 401, p);
     assert.equal(chamadas.filter((c) => c === `${m} ${p}`).length, 1, `${m} ${p} sem repetição`);
   }
+  assert.match(nav.loc.hash, /^#entrar\?/);
 });
 
-test("409 sessao_girada: vale como feito se o vencedor é desta aba (espera o cookie dele); senão sobe como tente de novo", async () => {
+test("409 sessao_girada: vale como feito só com o vencedor desta aba E o cookie da mesma conta; senão sobe como tente de novo", async () => {
   const girada = () => Response.json({ error: "tente de novo", code: "sessao_girada" }, { status: 409 });
-  let soltaVencedor!: () => void;
-  const vencedorPronto = new Promise<void>((r) => { soltaVencedor = r; });
-  let k = 0, vencedorVoltou = false;
-  resposta = async (p) => {
-    if (p !== "/auth/reauth") return Response.json({ ok: true });
-    if (++k === 1) { await vencedorPronto; vencedorVoltou = true; return Response.json({ ok: true }); }
-    return girada(); // o perdedor volta antes do vencedor
-  };
-  const vencedor = M.api("POST", "/auth/reauth", { challengeId: "a" });
-  const perdedor = M.api("POST", "/auth/reauth", { challengeId: "b" }).then(() => vencedorVoltou);
-  await tick(); soltaVencedor();
-  assert.equal(await perdedor, true, "o perdedor só resolve depois da resposta (e do cookie) do vencedor");
-  await vencedor;
+  let contaDoCookie = "conta-ana";
+  M.perfilDaConta.atual = () => "conta-ana";
+  /** Dois Face ID desta aba; o perdedor volta antes do vencedor. Devolve se o perdedor valeu e se esperou o vencedor. */
+  async function corrida() {
+    let soltaVencedor!: () => void;
+    const vencedorPronto = new Promise<void>((r) => { soltaVencedor = r; });
+    let k = 0, vencedorVoltou = false;
+    resposta = async (p) => {
+      if (p === "/api/account") return Response.json({ account: { id: contaDoCookie } });
+      if (p !== "/auth/reauth") return Response.json({ ok: true });
+      if (++k === 1) { await vencedorPronto; vencedorVoltou = true; return Response.json({ ok: true }); }
+      return girada();
+    };
+    const vencedor = M.api("POST", "/auth/reauth", { challengeId: "a" });
+    const perdedor = M.api("POST", "/auth/reauth", { challengeId: "b" }).then(() => vencedorVoltou, (e: any) => e);
+    await tick(); soltaVencedor();
+    await vencedor;
+    return perdedor;
+  }
+  assert.equal(await corrida(), true, "o perdedor só resolve depois da resposta (e do cookie) do vencedor");
+  contaDoCookie = "conta-bia"; // login de outra conta em outra aba no meio
+  const e1 = await corrida();
+  assert.equal(e1.status, 409, "outra conta no cookie: não vale como feito");
+  contaDoCookie = "conta-ana"; M.perfilDaConta.atual = () => null;
+  assert.equal((await corrida()).status, 409, "sem conta aberta para comparar: não vale");
+  M.perfilDaConta.atual = () => "conta-ana";
   // sem Face ID desta aba em andamento (o vencedor foi de outra aba): erro, a tela decide
-  resposta = (p) => (p === "/auth/reauth" ? girada() : Response.json({ ok: true }));
+  resposta = (p) => (p === "/auth/reauth" ? girada() : Response.json({ account: { id: "conta-ana" } }));
   await assert.rejects(M.api("POST", "/auth/reauth", {}), (e: any) => e.status === 409);
   assert.equal(nav.loc.hash, "#conta/seguranca");
+  M.perfilDaConta.atual = () => null;
 });
 
 test("consentimento: 409 no Face ID não chama o /oauth/decidir com o cookie antigo; a tela fica aberta com o aviso", async () => {
