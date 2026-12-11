@@ -175,3 +175,9 @@ test("iniciais do avatar", () => {
   assert.equal(iniciais("  ", null), "?");
   assert.equal(iniciais("Élio", "Ávila"), "ÉÁ");
 });
+
+test("#344 hojeCadastro é o dia de São Paulo em qualquer instante (o mesmo que a tela e o servidor usam), inclusive na virada", () => {
+  const sp = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+  for (const base of [Date.UTC(2026, 11, 11, 3, 0), Date.UTC(2027, 0, 1, 3, 0), Date.UTC(2028, 1, 29, 3, 0)])
+    for (const delta of [-1, 0, 1, 60_000, 3 * 3600e3, 21 * 3600e3 - 1, 21 * 3600e3]) assert.equal(hojeCadastro(base + delta), sp(base + delta), `${new Date(base + delta).toISOString()}`);
+});

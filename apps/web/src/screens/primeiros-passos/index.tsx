@@ -196,7 +196,7 @@ function completarConta(sex: string) {
   api("PATCH", "/api/account/perfil", { sexo: SEXO_NM[sex] }).catch(() => { if (S.account) S.account.sexo = null; });
 }
 function Corpo() {
-  const cad = C.perfilContaNova(S.account ?? {}, today) as Record<string, any>;
+  const cad = C.perfilContaNova(S.account ?? {}, C.hojeCadastro(Date.now())) as Record<string, any>;
   const falta = (["sex", "age", "heightCm", "weightKg"] as const).filter((k) => cad[k] != null && S.profile[k] == null);
   const usar = () => { for (const k of falta) (S.profile as Record<string, any>)[k] = cad[k]; mudou("corpo"); };
   const resumo = [cad.sex && SEXO_NM[cad.sex], cad.age && `${cad.age} anos`, cad.heightCm && `${cad.heightCm} cm`, cad.weightKg && `${cad.weightKg} kg`].filter(Boolean).join(" · ");
