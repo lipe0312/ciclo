@@ -1,6 +1,6 @@
 // #166/#231 Filtro de dado pessoal em TODO texto livre que o Worker grava (do usuário ou da IA). Regras no core
 // (@ciclo/core/pii); aqui só a leitura da conta da sessão (por user_id) e o 422 de falha fechada. Nada vai para log.
-import { cortarPii, filtrarPii, filtrarPiiIa, suspeitaPii } from "@ciclo/core/pii";
+import { ONDE_NOME_PII, cortarPii, filtrarPii, filtrarPiiIa, suspeitaPii } from "@ciclo/core/pii";
 import type { ContaPii, OpcoesSuspeita, ResultadoPii } from "@ciclo/core/pii";
 import type { Env } from "./env.ts";
 import { HttpError } from "./http.ts";
@@ -12,8 +12,8 @@ export async function contaPii(env: Env, uid: string): Promise<ContaPii> {
   return { nome: r?.name ?? null, sobrenome: r?.sobrenome ?? null, email: r?.email ?? null, nascimento: r?.nascimento ?? null };
 }
 // #346 cobre os formatos da suspeita: tratamento (Dr., Sra., senhora, paciente), sobrenome ao lado de um nome já removido
-// e, no laudo, rótulo de nome com valor minúsculo
-export const MSG_SUSPEITO = "Parece haver o nome de uma pessoa no texto (após Dr., Sra., senhora ou paciente, ou um sobrenome solto). Tire o nome e tente de novo.";
+// e, no laudo, rótulo de nome com valor minúsculo. #355 o mesmo texto da prévia do app (Dona, prof., rótulo "Nome:")
+export const MSG_SUSPEITO = `Parece haver o nome de uma pessoa (${ONDE_NOME_PII}). Tire o nome e tente de novo.`;
 /** #231 falha fechada: sobrou cara de nome depois do filtro → 422 e nada é gravado (quem chama valida ANTES de escrever). */
 export function exigirSemSuspeita(texto: string, opcoes?: OpcoesSuspeita) {
   if (suspeitaPii(texto, opcoes)) throw new HttpError(422, MSG_SUSPEITO, "dado_pessoal");

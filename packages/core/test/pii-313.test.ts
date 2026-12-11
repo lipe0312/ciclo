@@ -126,7 +126,7 @@ test("item 7: com suspeita, um texto só diz o que saiu, o que sobrou e o que fa
 });
 test("revisão item 5: com suspeita, o aviso único junta os outros motivos (linha de fora suspeita, sem resultado)", () => {
   const t = previaPiiExame({ total: 1, tipos: ["cpf"] }, { suspeito: true, suspeitoFora: true, semResultado: true });
-  assert.match(t, /^Removemos 1 dado pessoal do seu exame \(CPF\), mas sobrou o que parece o nome de uma pessoa\./);
+  assert.match(t, /^Removemos 1 dado pessoal do seu exame \(CPF\), mas sobrou o que parece o nome de uma pessoa \(.*“Nome:”.*\)\./); // #355 cita os formatos
   assert.match(t, /Outra linha que ficou de fora também parecia ter um nome; ela não vai\./);
   assert.match(t, /Também não achamos linhas de resultado/); assert.match(t, /Cancele, tire o nome e cole o trecho dos resultados do laudo\.$/);
   assert.ok(!/Confira/.test(t), t);

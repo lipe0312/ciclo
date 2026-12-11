@@ -122,7 +122,7 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
   assert.equal(botao(r1, "Enviar")!.getAttribute("disabled"), null);
 
   const r2 = await abrir("Glicose 92 mg/dL paciente Odete");
-  assert.match(texto(r2), /Sobrou o que parece o nome de uma pessoa\. Cancele, tire o nome/);
+  assert.match(texto(r2), /Sobrou o que parece o nome de uma pessoa \(após Dr\., .*“Nome:”.*\)\. Cancele, tire o nome/); // #355 cita os formatos
   assert.equal((texto(r2).match(/nome de uma pessoa/g) ?? []).length, 1, "#313 um aviso só, não dois repetidos");
   assert.notEqual(botao(r2, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
   assert.ok(!/Não encontramos dado pessoal/.test(texto(r2)), "suspeito: sem o título contraditório");
@@ -145,7 +145,7 @@ test("#239 prévia suspeita com algo removido: o título conta o que saiu e avis
   digitar(r.todos().find((e) => e.localName === "textarea")!, "CPF 529.982.247-25\nGlicose 92 mg/dL Sr. joão"); await tick();
   botao(r, "Conferir antes de enviar")!.click(); await tick();
   const t = texto(r);
-  assert.match(t, /Removemos 1 dado pessoal do seu exame \(CPF\), mas sobrou o que parece o nome de uma pessoa\./);
+  assert.match(t, /Removemos 1 dado pessoal do seu exame \(CPF\), mas sobrou o que parece o nome de uma pessoa \(.*“Nome:”.*\)\./);
   assert.equal((t.match(/nome de uma pessoa/g) ?? []).length, 1, "#313 um aviso só");
   assert.ok(!/Não encontramos dado pessoal/.test(t), t);
   assert.notEqual(botao(r, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
@@ -173,4 +173,21 @@ test("#313 prévia: CPF sozinho explica o bloqueio sem \"Confira\"; nome numa li
   assert.match(texto(r3), /linha que ficou de fora; ela não vai\. Confira antes de enviar\./);
   assert.equal(botao(r3, "Enviar")!.getAttribute("disabled"), null, "o nome não vai: o envio continua liberado");
   assert.match(texto(r3), /Confira antes de enviar/); assert.match(texto(r3), /Vão só as linhas/);
+});
+
+test("#355 a 422 do servidor diz onde procurar o nome (com o rótulo Nome: do laudo) e volta para o texto", async () => {
+  const antes = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (path: string, init: RequestInit = {}) => (init.method === "POST" && String(path).startsWith("/api/exames")
+    ? Response.json({ error: "x", code: "dado_pessoal" }, { status: 422 })
+    : Response.json(String(path).startsWith("/api/diario") ? { checkins: [], checkouts: [], exams: [], reminder: null } : {}));
+  try {
+    const r = document.createElement("div") as unknown as No;
+    M.render(M.h(M.Exames, {}), r);
+    digitar(r.todos().find((e) => e.localName === "textarea")!, "Glicose 92 mg/dL 70 a 99"); await tick();
+    botao(r, "Conferir antes de enviar")!.click(); await tick();
+    botao(r, "Enviar")!.click(); await tick(); await tick();
+    const t = texto(r);
+    assert.match(t, /Parece haver o nome de uma pessoa no texto \(após Dr\., Sra\., senhora, Dona, prof\., paciente ou “Nome:”, ou um sobrenome solto\)\. Tire o nome e confira de novo\./);
+    assert.ok(botao(r, "Conferir antes de enviar"), "voltou para o texto");
+  } finally { (globalThis as any).fetch = antes; }
 });

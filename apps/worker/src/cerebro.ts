@@ -118,6 +118,7 @@ export const openaiApi: Cerebro = {
     }
     const saida = lerSaidaOpenai(content);
     if (!saida.ok) return null;
+    // #355 a resposta também vira o "porquê" do treino salvo (day_plan): o saveCompact filtra e corta no limite do campo
     const change = await saveCompact(env, uid, { itens: saida.value.itens, motivo: saida.value.resposta, date: p.hoje, daysLeft }) as { salvo?: boolean };
     if (!change.salvo) return null; // fora das regras do validador: descartada, fica a versão determinística
     return { response: saida.value.resposta, change, cerebro: "openai-api" };

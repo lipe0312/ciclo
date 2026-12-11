@@ -3,10 +3,11 @@
 // #166 Antes de enviar, o filtro de dado pessoal (core/pii.ts) roda AQUI e a pessoa confere o texto filtrado (prévia
 // com Enviar/Cancelar; não existe "enviar sem filtro"). O Worker filtra de novo antes de gravar.
 // #231 Lista de permitidos: vão SÓ as linhas de resultado (analito, valor, unidade, referência) + a data da coleta, sem os
-// dados da própria conta; a prévia diz quantas linhas ficaram de fora. Sobrou nome depois de Dr/Sra/paciente → pede edição.
+// dados da própria conta; a prévia diz quantas linhas ficaram de fora. Sobrou nome (#355 ONDE_NOME_PII: Dr., Sra., Dona,
+// paciente, rótulo "Nome:", sobrenome solto) → pede edição e diz onde procurar.
 import { useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
-import { PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
+import { ONDE_NOME_PII, PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
 import type { ContaPii, ResumoPii } from "@ciclo/core/pii";
 import { HttpError } from "../../lib/api/index.ts";
 import { Card, Icon, toast } from "../../lib/ui/index.tsx";
@@ -102,7 +103,7 @@ export function Exames() {
     setBusy(true);
     try { await addExam(previa.label, previa.texto); setText(""); setLabel(""); setMsg(""); setPrevia(null); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
     catch (e) { // erro já avisado (toast); 422 = sobrou nome: volta para o texto para editar
-      if (e instanceof HttpError && e.status === 422) { setPrevia(null); setMsg("Parece haver o nome de uma pessoa no texto. Tire o nome e confira de novo."); }
+      if (e instanceof HttpError && e.status === 422) { setPrevia(null); setMsg(`Parece haver o nome de uma pessoa no texto (${ONDE_NOME_PII}). Tire o nome e confira de novo.`); }
     } finally { setBusy(false); }
   }
   const cancelar = () => { setPrevia(null); setMsg("Nada foi enviado. Edite o texto, se quiser, e confira de novo."); };
