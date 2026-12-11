@@ -93,6 +93,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .chip[aria-pressed="true"]{background:var(--txt);color:var(--bg);border-color:var(--txt)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;background:var(--sup-2);color:var(--sub);white-space:nowrap}
+.carga-cab{flex-wrap:wrap;gap:4px 8px} .carga-cab b{white-space:nowrap} .carga-cab .badge{white-space:normal;max-width:100%;overflow-wrap:anywhere} /* #314 nome de academia comprido desce para a linha de baixo */
 .badge.acc{background:var(--acc-bg);color:var(--acc-txt)}
 .badge.ok{color:var(--ok)} .badge.bad{color:var(--bad)} .badge.warn{color:var(--warn)} .badge.info{color:var(--txt);box-shadow:inset 0 0 0 1px var(--info)} /* texto --txt (≥ 4.5:1); o azul só no contorno */
 /* #107 exercício personalizado: descrição digitada (quebra de linha preservada, palavra longa não estoura 390 px) */
