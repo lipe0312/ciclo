@@ -235,7 +235,7 @@ async function verifyRegistration(req: Request, env: Env, cred: unknown, challen
     ad = parseAuthData(authData);
     if (!ad.credId || !ad.cose) throw new Error("sem credencial");
     jwk = coseToJwk(ad.cose);
-  } catch (e) { throw new HttpError(400, `passkey recusada (${e instanceof Error ? e.message : "formato"})`); }
+  } catch { throw new HttpError(400, "passkey recusada (formato)"); } // #242: a mensagem da lib CBOR/WebAuthn não vai ao cliente
   if (!eqBytes(ad.rpIdHash, await sha(te.encode(rpId)))) throw new HttpError(400, "passkey recusada (rpId)");
   if (!ad.up || !ad.uv) throw new HttpError(400, "passkey recusada: confirme com Face ID, Touch ID ou senha do aparelho");
   const id = b64urlEncode(ad.credId);

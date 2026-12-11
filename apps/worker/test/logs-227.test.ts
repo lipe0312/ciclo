@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { CLEAR_SESSION } from "../src/auth-conta.ts";
+import { criar, novoAutenticador } from "../../../packages/core/test/fake-autenticador.ts";
+import { CAD, DONO_EMAIL, ORIGEM, SETUP, envConta, ip } from "./conta-helpers.ts";
 
 const MARCADOR = "MARCADOR-FICTICIO-Fulano-de-Tal-99999";
 
@@ -64,12 +66,126 @@ test("versao: falha ao subir a versão não loga a mensagem e não derruba a esc
   assert.match(log, /versao Error/); assert.ok(!log.includes(MARCADOR), log);
 });
 
-test("guarda: nenhum console.* em apps/worker/src usa .message nem String(e)", () => {
-  const dir = new URL("../src/", import.meta.url), ruins: string[] = [];
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts"))) {
-    readFileSync(new URL(f, dir), "utf8").split("\n").forEach((l, i) => {
-      if (/console\.\w+\(/.test(l) && /\.message\b|String\(\s*e(rr|rro)?\s*\)/.test(l)) ruins.push(`${f}:${i + 1}`);
-    });
+/** #242: apaga o texto de strings, templates (mantém o que está dentro de `${…}`) e comentários, com o mesmo tamanho; assim
+ *  parênteses e nomes dentro de texto não enganam a busca. */
+function mascarar(src: string): string {
+  let out = "", i = 0; const pilha: number[] = []; // pilha de chaves abertas por `${`
+  const lit = (q: string) => { out += q; i++; while (i < src.length && src[i] !== q) { if (src[i] === "\\") { out += " "; i++; } out += src[i] === "\n" ? "\n" : " "; i++; } out += q; i++; };
+  const tpl = () => { // dentro do texto de um template, até o fim ou até `${`
+    out += "`"; i++;
+    while (i < src.length && src[i] !== "`") {
+      if (src[i] === "\\") { out += "  "; i += 2; continue; }
+      if (src[i] === "$" && src[i + 1] === "{") { out += "${"; i += 2; pilha.push(1); return; }
+      out += src[i] === "\n" ? "\n" : " "; i++;
+    }
+    out += "`"; i++;
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "/" && src[i + 1] === "/") { while (i < src.length && src[i] !== "\n") { out += " "; i++; } }
+    else if (c === "/" && src[i + 1] === "*") { while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) { out += src[i] === "\n" ? "\n" : " "; i++; } out += "  "; i += 2; }
+    else if (c === '"' || c === "'") lit(c);
+    else if (c === "`") tpl();
+    else if (c === "{" && pilha.length) { pilha[pilha.length - 1]++; out += c; i++; }
+    else if (c === "}" && pilha.length) { out += c; i++; if (--pilha[pilha.length - 1] === 0) { pilha.pop(); out += "";  tplResto(); } }
+    else { out += c; i++; }
   }
+  return out;
+  function tplResto() { // voltou ao texto do template depois de `}`
+    while (i < src.length && src[i] !== "`") {
+      if (src[i] === "\\") { out += "  "; i += 2; continue; }
+      if (src[i] === "$" && src[i + 1] === "{") { out += "${"; i += 2; pilha.push(1); return; }
+      out += src[i] === "\n" ? "\n" : " "; i++;
+    }
+    out += "`"; i++;
+  }
+}
+
+/** Nomes ligados por `catch (x)`, `catch {…}` não tem, `.catch((x) =>` e `.catch(x =>`. */
+function nomesDeExcecao(code: string): Set<string> {
+  const n = new Set<string>();
+  for (const m of code.matchAll(/\bcatch\s*\(\s*([A-Za-z_$][\w$]*)/g)) n.add(m[1]);
+  for (const m of code.matchAll(/\.catch\(\s*(?:async\s*)?\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>/g)) n.add(m[1]);
+  return n;
+}
+
+/** Acha console.* (inclusive em várias linhas) em que a exceção aparece solta: só `x.name` e `x instanceof …` são aceitos. */
+function logsRuins(src: string): string[] {
+  const code = mascarar(src), nomes = nomesDeExcecao(code), ruins: string[] = [], re = /console\s*\.\s*\w+\s*\(/g;
+  for (let m = re.exec(code); m; m = re.exec(code)) {
+    let i = m.index + m[0].length, d = 1;
+    for (; i < code.length && d > 0; i++) { if (code[i] === "(") d++; else if (code[i] === ")") d--; }
+    const args = code.slice(m.index + m[0].length, i - 1), linha = code.slice(0, m.index).split("\n").length;
+    const quente = /\.(message|stack|cause)\b/.test(args) && [...nomes].some((x) => new RegExp(`\\b${x}\\s*\\.\\s*(message|stack|cause)\\b`).test(args));
+    const solto = [...nomes].some((x) => {
+      for (const u of args.matchAll(new RegExp(`(?<![\\w$.])${x.replace(/\$/g, "\\$")}(?![\\w$])`, "g"))) {
+        const resto = args.slice(u.index! + x.length);
+        if (/^\s*\.\s*name\b/.test(resto) || /^\s+instanceof\b/.test(resto)) continue;
+        return true;
+      }
+      return false;
+    });
+    if (quente || solto || /\.(message|stack)\b|String\(\s*\w+\s*\)/.test(args)) ruins.push(`${linha}: ${args.replace(/\s+/g, " ").slice(0, 60)}`);
+  }
+  return ruins;
+}
+function arquivosTs(dir: URL): URL[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? arquivosTs(new URL(`${d.name}/`, dir)) : d.name.endsWith(".ts") ? [new URL(d.name, dir)] : []);
+}
+
+test("guarda: nenhum console.* em apps/worker/src (subpastas incluídas) vaza a exceção", () => {
+  const ruins: string[] = [];
+  for (const f of arquivosTs(new URL("../src/", import.meta.url))) for (const r of logsRuins(readFileSync(f, "utf8"))) ruins.push(`${f.pathname.split("/src/")[1]}:${r}`);
   assert.deepEqual(ruins, []);
+});
+
+test("guarda: o detector pega cada jeito de vazar e deixa passar e.name", () => {
+  const ruim = (t: string) => assert.equal(logsRuins(t).length, 1, t);
+  const bom = (t: string) => assert.deepEqual(logsRuins(t), [], t);
+  ruim('try {} catch (e) { console.error(\n  "x",\n  e.message,\n); }');
+  ruim('try {} catch (e) { console.error("x", e); }');
+  ruim("try {} catch (e) { console.warn(`falhou ${e}`); }");
+  ruim('try {} catch (erro) { console.error("x" + erro); }');
+  ruim('try {} catch (falha) { console.error({ falha }); }');
+  ruim('try {} catch (e) { console.error(JSON.stringify(e)); }');
+  ruim('try {} catch (e) { console.error(e.toString()); }');
+  ruim('try {} catch (e) { console.error("x", e.cause); }');
+  ruim('try {} catch (e) { console.error("x", e.stack); }');
+  ruim('p.catch((x) => console.error("x", x));');
+  ruim('p.catch(x => console.error(x));');
+  ruim('try {} catch (e) { console.error("a)", e); }'); // ")" dentro de string não fecha a chamada
+  bom('try {} catch (e) { console.error("auth", path, e instanceof Error ? e.name : "erro"); }');
+  bom("try {} catch (e) { console.error(`falhou ${e instanceof Error ? e.name : 'erro'} (e)`); }");
+  bom('try {} catch (e) { console.error("x", e.name); }');
+  bom('try {} catch (e) { console.error("a)"); } // console.error(e)');
+});
+
+test("passkey: attestationObject malformado responde texto fixo, sem a mensagem da biblioteca (#242)", async () => {
+  const env = envConta(), opt = await call(env, "POST", "/auth/register/options", { body: { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", ...CAD }, headers: ip() });
+  assert.equal(opt.status, 200, opt.text);
+  const cred: any = await criar(await novoAutenticador(), { ...ORIGEM, challenge: opt.data.options.challenge });
+  cred.response.attestationObject = "_w"; // 0xff: CBOR inválido
+  const r = await call(env, "POST", "/auth/register", { body: { challengeId: opt.data.challengeId, credential: cred }, headers: ip() });
+  assert.equal(r.status, 400); assert.equal(r.data.error, "passkey recusada (formato)");
+});
+
+test("oauth: erro que não é HttpError responde corpo genérico, sem a mensagem nem String(e) (#242)", () => {
+  const src = readFileSync(new URL("../src/oauth.ts", import.meta.url), "utf8"), i = src.indexOf("} catch (e) {\n    if (e instanceof HttpError)");
+  assert.ok(i > 0, "catch final do roteador OAuth");
+  const bloco = src.slice(i, src.indexOf("\n  }\n", i));
+  assert.match(bloco, /return json\(\{ error: "server_error" \}, 500\)/);
+  assert.ok(!/String\(\s*e\s*\)|\.message/.test(bloco.replace(/oErro\([^\n]*\n/, "")), "fora do ramo HttpError, nada da exceção");
+  assert.ok(!/new Error\(/.test(src), "oauth.ts não lança Error cru");
+});
+
+test("passkey: chave que a WebCrypto recusa dá 400 de texto fixo e conta como falha de tentativa (#242)", async () => {
+  const env = envConta(), opt = await call(env, "POST", "/auth/register/options", { body: { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", ...CAD }, headers: ip() });
+  const cred = await criar(await novoAutenticador(), { ...ORIGEM, challenge: opt.data.options.challenge });
+  const orig = crypto.subtle.importKey;
+  (crypto.subtle as any).importKey = async (...a: unknown[]) => { if (a[0] !== "jwk") return (orig as any).apply(crypto.subtle, a); throw new Error(`MARCADOR-CRYPTO ${MARCADOR}`); };
+  let r: any, antes = 0, depois = 0;
+  const conta = () => (env.DB.raw.prepare("SELECT COUNT(*) AS n FROM auth_falhas").get() as any).n as number;
+  try { antes = conta(); r = await call(env, "POST", "/auth/register", { body: { challengeId: opt.data.challengeId, credential: cred }, headers: ip() }); depois = conta(); } finally { (crypto.subtle as any).importKey = orig; }
+  assert.equal(r.status, 400); assert.equal(r.data.error, "passkey recusada (chave)"); assert.ok(!r.text.includes("MARCADOR"));
+  assert.ok(depois > antes, "a falha entrou na contagem de tentativas");
 });
