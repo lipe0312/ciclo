@@ -1,6 +1,6 @@
 // #166/#231 Filtro de dado pessoal em TODO texto livre que o Worker grava (do usuário ou da IA). Regras no core
 // (@ciclo/core/pii); aqui só a leitura da conta da sessão (por user_id) e o 422 de falha fechada. Nada vai para log.
-import { cortarPii, filtrarPii, suspeitaPii } from "@ciclo/core/pii";
+import { cortarPii, filtrarPii, filtrarPiiIa, suspeitaPii } from "@ciclo/core/pii";
 import type { ContaPii, OpcoesSuspeita, ResultadoPii } from "@ciclo/core/pii";
 import type { Env } from "./env.ts";
 import { HttpError } from "./http.ts";
@@ -11,7 +11,9 @@ export async function contaPii(env: Env, uid: string): Promise<ContaPii> {
     .first<{ name: string | null; sobrenome: string | null; email: string | null; nascimento: string | null }>();
   return { nome: r?.name ?? null, sobrenome: r?.sobrenome ?? null, email: r?.email ?? null, nascimento: r?.nascimento ?? null };
 }
-const MSG_SUSPEITO = "Parece haver o nome de uma pessoa no texto (depois de Dr., Sra. ou paciente). Tire o nome e tente de novo.";
+// #346 cobre os formatos da suspeita: tratamento (Dr., Sra., senhora, paciente), sobrenome ao lado de um nome já removido
+// e, no laudo, rótulo de nome com valor minúsculo
+export const MSG_SUSPEITO = "Parece haver o nome de uma pessoa no texto (após Dr., Sra., senhora ou paciente, ou um sobrenome solto). Tire o nome e tente de novo.";
 /** #231 falha fechada: sobrou cara de nome depois do filtro → 422 e nada é gravado (quem chama valida ANTES de escrever). */
 export function exigirSemSuspeita(texto: string, opcoes?: OpcoesSuspeita) {
   if (suspeitaPii(texto, opcoes)) throw new HttpError(422, MSG_SUSPEITO, "dado_pessoal");
@@ -28,7 +30,8 @@ export function textoLivre(t: string | null, max: number, conta: ContaPii): Resu
 export interface Limpador {
   texto<T extends string | null | undefined>(t: T, max?: number): T;
   json<T>(v: T): T;
-  /** Texto da IA (resposta, mensagem): filtra igual, mas não lança 422 (a pessoa não tem o que editar). */
+  /** Texto da IA (resposta, mensagem): filtra igual e, em vez do 422 (a pessoa não tem o que editar), #346 troca o que
+   *  sobrar com cara de nome (a mesma regra da suspeita) por "[nome removido]". */
   ia<T extends string | null | undefined>(t: T, max?: number): T;
 }
 export function limpadorDe(conta: ContaPii): Limpador {
@@ -39,7 +42,7 @@ export function limpadorDe(conta: ContaPii): Limpador {
     if (Array.isArray(v)) return v.map((x) => json(x, prof + 1)) as T;
     return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, json(x, prof + 1)])) as T;
   };
-  const ia = <T extends string | null | undefined>(t: T, max = 64_000): T => (typeof t === "string" ? cortarPii(filtrarPii(t, { conta }).texto, max) as T : t);
+  const ia = <T extends string | null | undefined>(t: T, max = 64_000): T => (typeof t === "string" ? cortarPii(filtrarPiiIa(t, { conta }).texto, max) as T : t);
   return { texto, json: (v) => json(v), ia };
 }
 export const limpador = async (env: Env, uid: string) => limpadorDe(await contaPii(env, uid));
