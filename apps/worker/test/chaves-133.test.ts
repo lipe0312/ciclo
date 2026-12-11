@@ -111,7 +111,8 @@ test("GET /api/account/ia: conexão e provedores com chave ativa, só da própri
   provedorFalso();
   assert.equal((await call(env, "POST", "/api/account/chaves", { user: "bia", body: nova("deepseek", DS_B) })).status, 201);
   const b = await call(env, "GET", "/api/account/ia", { user: "bia" });
-  assert.deepEqual(b.data, { conector: "nenhum", chaves: [{ provedor: "deepseek", ativo: true, usada: false }], consumo: [] });
+  const criadaEm = env.DB.raw.prepare("SELECT criado_em FROM chave_ia").get().criado_em as number;
+  assert.deepEqual(b.data, { conector: "nenhum", chaves: [{ provedor: "deepseek", ativo: true, usada: false, criadaEm }], consumo: [] }, "#334 criadaEm: o prazo do aviso do 1º uso");
   assert.ok(!b.text.includes(DS_B));
   const a = await call(env, "GET", "/api/account/ia", { user: "ana" });
   assert.deepEqual(a.data, { conector: "nenhum", chaves: [], consumo: [] }, "a conta A não vê a chave da B");

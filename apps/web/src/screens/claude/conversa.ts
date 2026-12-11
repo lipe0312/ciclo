@@ -154,7 +154,7 @@ export async function apagarConversa(id: string): Promise<void> {
 // ---------- estado de IA simulado no demo (?demo&ia=nenhum|conector|chave|ambos&rotina=<IA>&chave=<IA>) ----------
 const PROV_DA_IA: Partial<Record<C.IaId, C.ProvedorIa>> = { claude: "anthropic", chatgpt: "openai", gemini: "gemini", deepseek: "deepseek", outra: "openrouter" };
 const ehIa = (v: string | null): v is C.IaId => !!v && (C.IA_IDS as readonly string[]).includes(v);
-export function iaDoDemo(search = location.search): { ia: C.PerfilIa; conector: C.EstadoConector; chaves: C.ChaveResumo[] } | null {
+export function iaDoDemo(search = location.search): { ia: C.PerfilIa; conector: C.EstadoConector; conectorDesde?: number; chaves: C.ChaveResumo[] } | null {
   if (SERVER) return null;
   const q = new URLSearchParams(search), estado = q.get("ia");
   if (!estado || !["nenhum", "conector", "chave", "ambos"].includes(estado)) return null;

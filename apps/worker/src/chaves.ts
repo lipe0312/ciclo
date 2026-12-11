@@ -15,7 +15,7 @@
 import {
   CHAVE_LIMITE_USO, CHAVE_LIMITE_VALIDAR, CHAVE_REAUTH_LIMITE_MS, CHAVE_TETO_CONTA_CENT, CHAVE_TIMEOUT_MS, DISJUNTOR, ESFORCOS, MAX_CHAVES_POR_CONTA, MOTIVO_PAUSA,
   NOME_PROVEDOR, PROVEDORES_IA, aadChave, alertaConsumo, aplicarPendente, cabeNoTetoConta, chaveGratis, cifrarChave, classificarModelo, configOpenai, decifrarChave,
-  diaUtc, disjuntor, estadoConector, filtrarModelos, hostPermitido, impressaoChave, importarKek, kekAtual, lerKeks, lerListaModelos, mensagemErroProvedor,
+  diaUtc, conectorDesde, disjuntor, estadoConector, filtrarModelos, hostPermitido, impressaoChave, importarKek, kekAtual, lerKeks, lerListaModelos, mensagemErroProvedor,
   modeloPadrao, pedidosValidar, planejarTetos, provaExigida, textoAlertaConsumo, ultimos4, validarApelido, validarChaveFormato, validarTetos,
 } from "@ciclo/core";
 import type { Esforco, MotivoPausa, ProvaChave, ProvedorIa, SubidaPendente } from "@ciclo/core";
@@ -179,21 +179,22 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     const [toks, ks, g] = await Promise.all([
       env.DB.prepare("SELECT created_at AS createdAt, last_used_at AS lastUsedAt, revoked_at AS revokedAt FROM mcp_token WHERE user_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 50")
         .bind(u.id).all<{ createdAt: number; lastUsedAt: number | null; revokedAt: number | null }>(),
-      env.DB.prepare("SELECT id, provedor, apelido, ativo, teto_dia, teto_mes, usado_em FROM chave_ia WHERE user_id = ?1 ORDER BY criado_em")
-        .bind(u.id).all<{ id: string; provedor: ProvedorIa; apelido: string; ativo: number; teto_dia: number; teto_mes: number; usado_em: number | null }>(),
+      env.DB.prepare("SELECT id, provedor, apelido, ativo, teto_dia, teto_mes, usado_em, criado_em FROM chave_ia WHERE user_id = ?1 ORDER BY criado_em")
+        .bind(u.id).all<{ id: string; provedor: ProvedorIa; apelido: string; ativo: number; teto_dia: number; teto_mes: number; usado_em: number | null; criado_em: number }>(),
       gastos(env, u.id, now),
     ]);
     // #217 `usada`: alguma chave ativa do provedor já respondeu (usado_em), para o aviso "faça o primeiro uso"
-    const porProvedor = new Map<ProvedorIa, { ativo: boolean; usada: boolean }>();
+    // #334 `criadaEm`: a chave ativa mais recente do provedor (de onde conta o prazo de 7 dias do aviso)
+    const porProvedor = new Map<ProvedorIa, { ativo: boolean; usada: boolean; criadaEm?: number }>();
     for (const k of ks.results) {
       const x = porProvedor.get(k.provedor) ?? { ativo: false, usada: false };
-      porProvedor.set(k.provedor, { ativo: x.ativo || !!k.ativo, usada: x.usada || (!!k.ativo && k.usado_em != null) });
+      porProvedor.set(k.provedor, { ativo: x.ativo || !!k.ativo, usada: x.usada || (!!k.ativo && k.usado_em != null), criadaEm: k.ativo ? Math.max(x.criadaEm ?? 0, k.criado_em) : x.criadaEm });
     }
     const consumo = ks.results.filter((k) => k.ativo).flatMap((k) => {
       const a = alertaConsumo({ gastoDiaMicro: g.get(k.id)?.dia ?? 0, gastoMesMicro: g.get(k.id)?.mes ?? 0, tetoDiaCent: k.teto_dia, tetoMesCent: k.teto_mes });
       return a ? [{ id: k.id, texto: textoAlertaConsumo(k.apelido, a), pct: a.pct }] : [];
     });
-    return json({ conector: estadoConector(toks.results, now), chaves: [...porProvedor].map(([provedor, x]) => ({ provedor, ativo: x.ativo, usada: x.usada })), consumo });
+    return json({ conector: estadoConector(toks.results, now), conectorDesde: conectorDesde(toks.results, now), chaves: [...porProvedor].map(([provedor, x]) => ({ provedor, ativo: x.ativo, usada: x.usada, criadaEm: x.criadaEm })), consumo });
   });
 
   on("POST", "/api/account/chaves", async (req, env, _p, u) => {
