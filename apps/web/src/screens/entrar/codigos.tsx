@@ -13,7 +13,7 @@ export function Codigos({ codigos, onOk, okLabel = "Já guardei" }: { codigos: s
     <p class="small sub">Se perder o aparelho, cada código entra uma vez. Eles não aparecem de novo: salve no gerenciador de senhas ou imprima.</p>
     <ul class="codigos" aria-label="Códigos de recuperação">{codigos.map((c) => <li key={c}>{c}</li>)}</ul>
     <div class="row wrapx" style="gap:8px">
-      <button type="button" class="btn" onClick={copiar}><Icon id={copiado ? "check" : "edit"} />{copiado ? "Copiados" : "Copiar códigos"}</button>
+      <button type="button" class="btn" onClick={copiar}><Icon id={copiado ? "check" : "copy"} />{copiado ? "Copiados" : "Copiar códigos"}</button>
       <button type="button" class="btn pri" onClick={onOk}>{okLabel}</button>
     </div>
   </div>;

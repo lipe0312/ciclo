@@ -43,13 +43,16 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     // #204 só confere o nascimento se ele mudou (um salvo com a regra antiga não trava os outros campos); data pela metade sempre para
     const nasc = nascIncompleta ? NASC.incompleta : "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
     if (nasc) setErroNasc(nasc);
-    if (!v.ok || nasc) { setErro([...v.erros, nasc].filter(Boolean).join("; ")); return; }
+    if (!v.ok || nasc) { setErro(v.erros.join("; ")); return; } // a recusa do nascimento aparece só no campo
     setErro(""); setBusy(true);
     try {
       const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null } }>("PATCH", "/api/account/perfil", corpo);
       onSalvo({ ...acc, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
       toast("Perfil salvo");
-    } catch (e) { setErro(e instanceof HttpError ? ("nascimento" in corpo && avisoNasc(f.nascimento, false)) || e.message : "Sem conexão: nada foi salvo. Tente de novo."); } finally { setBusy(false); }
+    } catch (e) {
+      const nasc = e instanceof HttpError && "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
+      if (nasc) setErroNasc(nasc); else setErro(e instanceof HttpError ? e.message : "Sem conexão: nada foi salvo. Tente de novo.");
+    } finally { setBusy(false); }
   };
 
   return <form class="card conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); void salvar(); }} noValidate>
@@ -66,7 +69,7 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
       onInput={(e) => { set("nascimento")(e); setNascIncompleta(e.currentTarget.validity.badInput); setErroNasc(""); }}
       aria-invalid={!!erroNasc} aria-describedby={erroNasc ? "pf-nasc-e" : undefined}
       onBlur={(e) => { const bad = e.currentTarget.validity.badInput; setNascIncompleta(bad); setErroNasc(avisoNasc(e.currentTarget.value, bad)); }} />
-    {erroNasc && <p id="pf-nasc-e" class="tiny" role="alert" style="color:var(--warn);margin-top:4px">{erroNasc}</p>}
+    {erroNasc && <p id="pf-nasc-e" class="small" role="alert" style="color:var(--warn);margin-top:4px">{erroNasc}</p>}
     <div class="conta-duas">
       <div><label class="f" for="pf-alt">Altura (cm, opcional)</label>
         <input id="pf-alt" class="input num" inputMode="numeric" value={f.alturaCm} onInput={set("alturaCm")} maxLength={3} /></div>

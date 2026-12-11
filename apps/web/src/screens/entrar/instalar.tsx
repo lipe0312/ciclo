@@ -114,7 +114,7 @@ export function Instalar({ onFim, contexto }: { onFim: () => void; contexto: "ca
         {android && botao && <p class="small sub">Não abriu? Use o menu <b>⋮</b> do navegador e escolha <b>Instalar app</b>.</p>}
         {botao && computador && <button type="button" class="btn full" onClick={instalar}><IcBaixar />Instalar app</button>}
         {aparelho === "ios-outro" && <>
-          <button type="button" class="btn full" onClick={copiar}><Icon id={copia === "ok" ? "check" : "edit"} />{copia === "ok" ? "Endereço copiado" : "Copiar o endereço do app"}</button>
+          <button type="button" class="btn full" onClick={copiar}><Icon id={copia === "ok" ? "check" : "copy"} />{copia === "ok" ? "Endereço copiado" : "Copiar o endereço do app"}</button>
           {copia === "ok" && <p class="small sub" role="status">Abra o Safari, cole na barra de endereço e siga os passos do Safari.</p>}
           {copia === "manual" && <input class="input mono" readOnly value={location.origin + "/"} aria-label="Endereço do app" onFocus={(e) => e.currentTarget.select()} />}
         </>}
