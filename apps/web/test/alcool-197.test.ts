@@ -208,11 +208,16 @@ test("#304 demo: a migração reiniciada com bebida do recap já migrada não do
     await demo.bootDiario();
     return demo;
   };
-  // recap antigo ainda sem quantidade: recebe a dose uma vez
-  const novo = await iniciar({ kcal: null });
-  assert.equal(novo.alcoolNoDia(dia).ml, 100);
-  // mesma bebida já migrada (ml 50) e checkout ainda numérico: reexecutar a migração não soma de novo
-  const migrada = await iniciar({ kcal: 221, bebida: true, bebidaDiario: true, estimado: true, ml: 50, teor: 40 });
-  assert.equal(migrada.foodRows().filter((f: any) => f.date === dia && f.bebida).length, 1);
-  assert.equal(migrada.alcoolNoDia(dia).ml, 50, "quantidade já gravada não é somada nem sobrescrita pela dose");
+  const confere = (demo: any, ml: number) => {
+    const linhas = demo.foodRows().filter((f: any) => f.date === dia && f.bebida);
+    assert.deepEqual(linhas.map((f: any) => [f.id, f.ml]), [["bebida-x", ml]], "uma só linha, com a quantidade na bebida-x");
+    assert.equal(demo.D.checkouts[dia].alcohol, true, "o checkout numérico virou booleano");
+    assert.equal(demo.alcoolNoDia(dia).ml, ml);
+  };
+  try {
+    // recap antigo ainda sem quantidade: recebe a dose uma vez
+    confere(await iniciar({ kcal: null }), 100);
+    // mesma bebida já migrada (ml 50) e checkout ainda numérico: nem soma nem sobrescreve
+    confere(await iniciar({ kcal: 221, bebida: true, bebidaDiario: true, estimado: true, ml: 50, teor: 40 }), 50);
+  } finally { localStorage.removeItem("ciclo:v2:demo:diario"); }
 });
