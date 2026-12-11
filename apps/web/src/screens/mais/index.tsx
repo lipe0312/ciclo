@@ -16,7 +16,7 @@ const Item = ({ to, icon, nm, desc }: { to: string; icon: string; nm: string; de
 
 export default function Mais({ route }: { route?: Route } = {}) {
   const tutorial = mostrarTutorialInstalar(appInstalado()); // #175 dentro do app instalado o tutorial nunca aparece
-  if (tutorial && route?.parts[0] === "instalar") return <Instalar contexto="mais" onFim={() => go("#mais")} />;
+  if (tutorial && route?.parts[0] === "instalar") return <Instalar contexto="mais" onFim={() => go(route.parts[1] === "primeiros-passos" ? "#primeiros-passos" : "#mais")} />;
   if (SERVER && S.onboarding === "pendente") return <><h1 style="margin-bottom:14px">Mais</h1>
     <p class="small sub" style="margin-bottom:12px">O resto do app abre quando você terminar ou pular o Perfil de treino.</p>
     <nav class="stack" aria-label="Mais"><Item to="#primeiros-passos" icon="target" nm="Perfil de treino" desc="continuar de onde parou" /><Item to="#conta" icon="key" nm="Conta" /></nav></>;
