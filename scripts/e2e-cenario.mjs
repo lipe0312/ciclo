@@ -1090,7 +1090,8 @@ async function chat(c) {
 // ---------- #254 Diário: checkout com histórico sugere a água; digitar "2,5" e salvar grava 2500 ml ----------
 async function diario(c) {
   let hoje = ""; // a data da tela, guardada uma vez: virar a meia-noite no meio do roteiro não muda o dia verificado
-  const dia = (n) => c.ev(`(() => { const d = new Date(${HOJE_JS.replace("new Intl", "new Intl")}.replace(/-/g, '/') + ' 12:00'); d.setDate(d.getDate() + (${n})); return d.toLocaleDateString('en-CA'); })()`);
+  let base = null; // data base avaliada uma vez: dia(-1), dia(-2) derivam dela (sem virada de meia-noite)
+  const dia = async (n) => { base ??= await c.ev(HOJE_JS); const d = new Date(`${base}T12:00:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
   await passo("histórico de 3 dias com 2 L de água; pula os Primeiros passos", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
     ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`); // espera o botão renderizar (Chrome frio no CI)
