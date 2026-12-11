@@ -588,12 +588,15 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
   if (env.MEDIA) {
     const { results } = await env.DB.prepare("SELECT r2_key FROM media WHERE user_id = ?1").bind(uid).all<{ r2_key: string }>();
     const keys = new Set(results.map((r) => r.r2_key));
-    let cursor: string | undefined;
-    do {
-      const page = await env.MEDIA.list({ prefix: mediaPrefix(uid), cursor, limit: 1000 });
-      for (const o of page.objects) keys.add(o.key);
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor);
+    // #350 o prefixo da conta e os marcadores de órfão dela (`orfaos/u/<conta>/…`): nada da conta fica no R2
+    for (const prefix of [mediaPrefix(uid), ORFAOS + mediaPrefix(uid)]) {
+      let cursor: string | undefined;
+      do {
+        const page = await env.MEDIA.list({ prefix, cursor, limit: 1000 });
+        for (const o of page.objects) keys.add(o.key);
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+    }
     const all = [...keys];
     for (let i = 0; i < all.length; i += 1000) await env.MEDIA.delete(all.slice(i, i + 1000));
   }
@@ -608,3 +611,5 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
 }
 
 export const mediaPrefix = (uid: string) => `u/${uid}/`;
+/** #350 Prefixo dos marcadores de arquivo órfão no R2 (o nome do marcador é `orfaos/` + chave; corpo vazio, sem conteúdo). */
+export const ORFAOS = "orfaos/";
