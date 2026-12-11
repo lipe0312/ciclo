@@ -21,7 +21,7 @@ import { criarPasskey, temPasskey } from "./webauthn.ts";
 import { Privacidade, Termos } from "../legal/index.tsx";
 import "./entrar.css";
 
-interface Preview { reset: boolean; nome: string | null; emailMascarado: string | null; por: string; expiresAt: number; fimTestes?: string | null }
+interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailMascarado: string | null; por: string; expiresAt: number; fimTestes?: string | null }
 type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "segundo" | "instalar";
 function irPara(h: string) { location.hash = h; location.reload(); }
 
@@ -135,7 +135,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       <span class="small sub num" aria-hidden="true">{i + 1} de {etapas.length}</span>
     </div>
     <div class="pp-bar" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
-    <p class="kicker cad-kicker">{modo === "dono" ? "Primeiro acesso" : reset ? "Recupere o acesso" : "Crie sua conta no Ciclo"}</p>
+    <p class="kicker cad-kicker">{modo === "dono" ? "Primeiro acesso" : reset ? "Recupere o acesso" : prev?.admin ? "Conta de administração" : "Crie sua conta no Ciclo"}</p>
 
     {etapa === "convite" && prev && form(proxima, <>
       <h1 ref={titulo} tabIndex={-1}>Você foi convidado para o piloto do Ciclo</h1>

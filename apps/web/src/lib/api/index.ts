@@ -64,7 +64,8 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   // #62: app fechado há mais de 7 dias → Face ID de novo; termos/privacidade em versão nova → aceite antes de usar
   if (r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
   if (r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
-  if (r.status === 403 && data?.code === "conta_admin") paraAdministracao(); // #287 a conta de administração não tem treino: vai para Pessoas
+  if (r.status === 403 && data?.code === "conta_admin") { contaAdmin = true; paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
+  if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) contaAdmin = false; // #268 sessão nova: o papel se descobre de novo
   if (!r.ok) throw new HttpError(data?.error || `HTTP ${r.status}`, r.status, data);
   // #166 o servidor tirou dado pessoal do texto livre (só total e tipos): aviso curto pelo mesmo canal do toast.
   // O filtro (core/pii) baixa só aqui ou na tela de exames, fora do JS inicial.
@@ -83,6 +84,9 @@ export function paraEntrar(modo?: "faceid" | "aceite") {
 
 /** #234/#287 Conta de administração recusada numa rota de treino (403 conta_admin): abre Conta → Pessoas. Fica onde está nas telas que
  *  abrem sem sessão (convite, entrar, termos, privacidade, segurança) e nas da própria Conta, que ela usa. */
+let contaAdmin = false;
+/** #268 Já se viu o 403 conta_admin nesta sessão: o app só mostra a administração e não busca dado de treino. */
+export const souContaAdmin = () => contaAdmin;
 export const ehContaAdmin = (e: unknown) => e instanceof HttpError && e.status === 403 && (e.data as { code?: string } | null)?.code === "conta_admin";
 export function paraAdministracao() {
   if (/^#(convite|entrar|termos|privacidade|seguranca|conta)\b/.test(location.hash)) return;

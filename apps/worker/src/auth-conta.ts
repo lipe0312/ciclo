@@ -530,14 +530,15 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     const { ih } = await hashDoConvite(b.convite);
     // #173: + a data de fim da fase de testes da fase DO convite (#165; convite sem fase = fase vigente), na mesma consulta (#172: mesmo trabalho).
     // #204: a regra é a de faseDoConvite (fase do convite; sem ela, FASE_VIGENTE), com teste próprio.
-    const inv = await env.DB.prepare(`SELECT i.user_id, i.email, i.nome, i.expires_at, i.used_at, u.name AS por, t.name AS dono_reset,
+    const inv = await env.DB.prepare(`SELECT i.user_id, i.email, i.nome, i.expires_at, i.used_at, i.papel, u.name AS por, t.name AS dono_reset,
         CASE WHEN f.id IS NULL THEN (${FASE_VIGENTE("fim_testes")}) ELSE f.fim_testes END AS fim_testes
       FROM invites i LEFT JOIN user u ON u.id = i.created_by LEFT JOIN user t ON t.id = i.user_id LEFT JOIN fase f ON f.id = i.fase_id WHERE i.code_hash = ?1`).bind(ih)
-      .first<{ user_id: string | null; email: string | null; nome: string | null; expires_at: number; used_at: number | null; por: string | null; dono_reset: string | null; fim_testes: string | null }>();
+      .first<{ user_id: string | null; email: string | null; nome: string | null; expires_at: number; used_at: number | null; papel: string | null; por: string | null; dono_reset: string | null; fim_testes: string | null }>();
     if (inviteState(inv, now) !== "ok" || (!inv!.user_id && !inv!.email)) throw conviteInvalido(); // #172: inexistente, usado, vencido e antigo = igual
     const nomePublico = (nome: string | null) => nome && /[^\s@]+@[^\s@]+\.[^\s@]+/.test(nome) ? null : nome;
     return json({
       reset: !!inv!.user_id,
+      admin: inv!.papel === "owner", // #268 a tela do convite diz "Conta de administração"
       nome: nomePublico(inv!.user_id ? inv!.dono_reset : inv!.nome),
       emailMascarado: inv!.user_id ? null : emailMascarado(inv!.email),
       por: nomePublico(inv!.por) ?? "o dono do app",

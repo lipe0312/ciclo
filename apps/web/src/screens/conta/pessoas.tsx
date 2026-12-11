@@ -116,7 +116,7 @@ export function Pessoas() {
       }); }} noValidate>
         <label class="f" for="pp-adm-email">E-mail da conta de administração</label>
         <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required aria-describedby={!C.emailValido(emailAdm) ? "pp-adm-falta" : undefined} />
-        <button type="submit" class="btn pri full" disabled={!!busy || !C.emailValido(emailAdm)}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Separar a conta de administração"}</button>
+        <button type="submit" class="btn pri full chv-salvar" disabled={!!busy || !C.emailValido(emailAdm)} aria-describedby={!C.emailValido(emailAdm) && busy !== "adm" ? "pp-adm-falta" : undefined}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Separar a conta de administração"}</button>
         {!C.emailValido(emailAdm) && busy !== "adm" && <p id="pp-adm-falta" class="tiny sub" role="note">Informe o e-mail da conta de administração para separar.</p>}
       </form>
     </section>}
@@ -159,7 +159,7 @@ export function Pessoas() {
       <h2 id="pp-pes">Pessoas</h2>
       <p class="small sub">Cada pessoa tem o próprio perfil. Aqui aparecem só nome e datas, nunca dados de treino ou saúde.</p>
       <ul class="conta-list">{ppl.people.map((p) => <li key={p.id} class="pp-pessoa">
-        <div><strong>{p.nome}</strong>{p.role === "owner" && <span class="badge" style="margin-left:6px">administração</span>}
+        <div><strong>{p.nome}</strong><span class="badge" style="margin-left:6px">{p.role === "owner" ? "administração" : "treino"}</span>
           <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}{p.role === "user" ? ` · espelho ${p.espelhoAutorizado ? "autorizado" : "não autorizado"}` : ""}</p></div>
         {p.role === "user" && <button type="button" class="btn sm" disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
           await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));

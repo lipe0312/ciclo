@@ -159,7 +159,7 @@ test("prévia do convite traz fimTestes da fase do convite (#165): com data, sem
   const r1 = await previa(sem.codigo);
   assert.equal(r1.data.fimTestes, "2099-06-30", "a data da fase do convite");
   // só a data: nada de nome, teto, cotas ou id da fase
-  assert.deepEqual(Object.keys(r1.data).sort(), ["emailMascarado", "expiresAt", "fimTestes", "nome", "por", "reset"]);
+  assert.deepEqual(Object.keys(r1.data).sort(), ["admin", "emailMascarado", "expiresAt", "fimTestes", "nome", "por", "reset"]);
   for (const vaza of ["piloto-2027", "Piloto 2027", "teto", "cota"]) assert.ok(!r1.text.includes(vaza), `sem ${vaza}`);
   // a data é a da fase DO convite, não a da fase mais nova
   env.DB.raw.prepare("INSERT INTO fase (id, nome, teto, inicio, fim_testes, aberta, cota_escritas_dia, cota_r2_mb, created_at) VALUES ('fase-ficticia-2', 'Fase 2', 50, '2099-01-01', '2100-01-31', 1, 2000, 500, ?)").run(Date.now() + 1000);
@@ -167,4 +167,16 @@ test("prévia do convite traz fimTestes da fase do convite (#165): com data, sem
   // convite inválido: o mesmo 410 de sempre, sem data
   const ruim = await previa("ABCD-EFGH-JKMN-PQRS");
   assert.equal(ruim.status, 410); assert.ok(!("fimTestes" in ruim.data));
+});
+
+test("#268 prévia do convite diz admin: true no convite de administração e false no comum", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const previa = async (codigo: string) => call(env, "POST", "/auth/convite", { body: { convite: codigo }, headers: ip() });
+  const comum = (await convite(env, d.cookie)).data;
+  assert.equal((await previa(comum.codigo)).data.admin, false);
+  const adm = await call(env, "POST", "/api/account/invites/admin", { user: d.cookie, body: { email: "adm@exemplo.com", nome: "Admin" } });
+  assert.equal(adm.status, 201, adm.text);
+  const r = await previa(adm.data.codigo);
+  assert.equal(r.status, 200, r.text); assert.equal(r.data.admin, true);
 });

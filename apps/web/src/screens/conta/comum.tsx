@@ -2,6 +2,7 @@
 import type { ComponentChildren } from "preact";
 import * as C from "@ciclo/core";
 import { SERVER, api } from "../../lib/api/index.ts";
+import { S } from "../../lib/store/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 
 export interface Account {
@@ -30,10 +31,12 @@ export function Avatar({ nome, sobrenome, grande }: { nome: string | null | unde
   return <span class={`avatar${grande ? " lg" : ""}`} aria-hidden="true">{C.iniciais(nome, sobrenome)}</span>;
 }
 
-/** Cabeçalho de subtela: voltar para Conta + título. */
+/** Cabeçalho de subtela: título (o "‹ Conta" é o Voltar da barra do topo; #268 não repete aqui). */
 export function Sub({ titulo, children }: { titulo: string; children?: ComponentChildren }) {
+  // com Primeiros passos pendentes a barra do topo não mostra o Voltar: o "‹ Conta" fica aqui
+  const semVoltarNoTopo = SERVER && S.onboarding === "pendente";
   return <div class="conta">
-    <a class="btn ghost conta-voltar" href="#conta"><Icon id="back" />Conta</a>
+    {semVoltarNoTopo && <a class="btn ghost conta-voltar" href="#conta"><Icon id="back" />Conta</a>}
     <h1>{titulo}</h1>
     {children}
   </div>;
