@@ -10,7 +10,7 @@ import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
-import { exigirCotaConta, exigirCotaGlobal, somarBytesR2, somarEscritaAceita } from "./limites.ts";
+import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaAceita, somarEscritaDoUpload } from "./limites.ts";
 import { dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { gerarTreinoDoDia } from "./treino-gerado.ts";
 import { cancelarSessao, removerExercicio, resumirSeTerminada } from "./treino-corrigir.ts";
@@ -669,16 +669,20 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   const obj = await env.MEDIA.put(key, body, { httpMetadata: { contentType: mime } });
   if (!obj) throw new HttpError(500, "não deu para guardar o arquivo");
   try {
-    // A condição no INSERT reserva o espaço atomicamente se dois envios couberam na leitura inicial.
-    const [inserida] = await env.DB.batch([
-      env.DB.prepare(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at)
-        SELECT ?11, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
-        WHERE ?12 IS NULL OR (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE user_id = ?11) + ?5 <= ?12
-        RETURNING id`)
-        .bind(mid, kind, key, mime, body.length, equipmentId, exerciseId, gid, note, Date.now(), uid, limite),
-      somarBytesR2(env, uid, mid),
+    // A condição no INSERT reserva atomicamente o espaço da conta e a vaga antes da trava global se dois envios couberam na
+    // leitura inicial (#285: 9.499 → 9.500, nunca 9.501). Bytes e a escrita contada entram no mesmo batch: tudo ou nada.
+    const now = Date.now();
+    const [reserva, inserida] = await env.DB.batch([
+      lerReserva(env, uid, body.length, limite, now),
+      inserirMidiaReservada(env, uid, body.length, limite, now, { id: mid, kind, key, mime, equipmentId, exerciseId, gymId: gid, note }),
+      somarBytesR2(env, uid, mid, now),
+      somarEscritaDoUpload(env, uid, mid, now),
     ]);
-    if (limite !== null && !inserida.results.length) throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
+    if (!inserida.results.length) {
+      const r = reserva.results[0] as { cabe_conta: number; fora_trava: number } | undefined;
+      if (!r?.fora_trava || limite === null) throw new HttpError(429, COTA_MSG.global, "cota_global");
+      throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
+    }
   } catch (e) { await env.MEDIA.delete(key); throw e; }
   return json({ id: mid, kind }, 201);
 }
@@ -737,7 +741,8 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
       const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u);
-      if (isWrite(req.method) && res.status < 400 && upload) await somarEscritaAceita(env);
+      // #285 a mídia soma no batch do próprio upload; só a transcrição (que não grava nada no D1) soma aqui, depois de aceita
+      if (isWrite(req.method) && res.status < 400 && r.path === "/api/transcribe") await somarEscritaAceita(env);
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
       if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);

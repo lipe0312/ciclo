@@ -10,7 +10,7 @@ import { closeStaleSessions, hitRateLimit, purgeTrash } from "./db.ts";
 import { sendDueRests } from "./push.ts";
 import { ambiente } from "./ambiente.ts";
 import { purgeExpiredExams } from "./diario.ts";
-import { purgeLimites, somarEscritaAceita } from "./limites.ts";
+import { purgeLimites } from "./limites.ts";
 import { limiteBorda } from "./borda.ts";
 import { handleOauth, purgeOauth } from "./oauth.ts";
 import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, MSG_IA_CONTA_ADMIN, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
@@ -61,10 +61,9 @@ export default {
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app", code: "aceite" }, 403); // #62
       if (!podeEscrever(u.escopo)) return json({ error: "esta conexão só tem o escopo ler" }, 403, { "WWW-Authenticate": `Bearer error="insufficient_scope", scope="ler escrever"` }); // #81
       try {
-        const wait = await hitRateLimit(env, u.id, "upload", Date.now(), false); // #202 soma na estimativa só se aceito
+        const wait = await hitRateLimit(env, u.id, "upload", Date.now(), false); // #202/#285 soma na estimativa no batch do upload aceito
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
         const up = await uploadMedia(req, env, u.id);
-        if (up.status < 400) await somarEscritaAceita(env);
         if (up.status < 400) await subirVersaoDepois(env, u.id, ctx); // #114 mídia enviada pelo Claude Code também atualiza o app aberto
         return up;
       } catch (e) { return e instanceof HttpError ? e.resposta() : json({ error: "erro interno" }, 500); }

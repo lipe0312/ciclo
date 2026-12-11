@@ -3,7 +3,7 @@
 // Por que D1 e não o binding `ratelimits`: ele só aceita janelas de 10 s ou 60 s e é aproximado por local; os limites
 // por hora, o bloqueio de 15 min e os testes determinísticos pedem um contador exato.
 import {
-  AUTH_BLOQUEIO, AUTH_GLOBAL, COTA_MSG, CONTA_R2_MAX_BYTES, ESPERA_ALVO, bloqueioRestante, cabeNaConta, cotasDaConta, diaUtc, esperaAlvoMs, esperaJanela,
+  AUTH_BLOQUEIO, AUTH_GLOBAL, COTA_MSG, CONTA_R2_MAX_BYTES, ESPERA_ALVO, GRATIS, LINHAS_POR_ESCRITA, TRAVA_PCT, bloqueioRestante, cabeNaConta, cotasDaConta, diaUtc, esperaAlvoMs, esperaJanela,
   esperaPorAlvo, globalAuth, grupoIp, inicioJanela, nivelGlobal, precisaTurnstile,
 } from "@ciclo/core";
 import type { Falhas, Janela, NivelCota } from "@ciclo/core";
@@ -123,13 +123,35 @@ export async function exigirTurnstile(env: Env, req: Request, token: unknown): P
 }
 
 // ---- cotas: conta (R2) e app inteiro (plano grátis) ----
+/** #285 Primeiro valor do contador (escritas de hoje) e dos bytes no R2 em que `nivelGlobal` do core trava. */
+export const ESCRITAS_TRAVA = Math.ceil(TRAVA_PCT * GRATIS.d1EscritasDia / LINHAS_POR_ESCRITA);
+export const R2_BYTES_TRAVA = Math.ceil(TRAVA_PCT * GRATIS.r2Bytes);
 /** Uma escrita a mais no contador do dia (cota global). Vai no mesmo batch do limite por usuário. */
 export const somarEscrita = (env: Env, now = Date.now()) =>
   env.DB.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?1, 1) ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1").bind(diaUtc(now));
-/** #202 Upload aceito entra na estimativa global. É só estimativa: se falhar, a resposta já aceita não cai (evita reenvio duplicado). */
+/** #202 Transcrição aceita entra na estimativa global (não grava nada no D1 além do contador, então não há batch para acompanhar).
+ *  É só estimativa: se falhar, a resposta já aceita não cai (evita reenvio duplicado). O upload de mídia soma no próprio batch (#285). */
 export async function somarEscritaAceita(env: Env, now = Date.now()) {
   try { await somarEscrita(env, now).run(); } catch (e) { console.error("uso_dia", e instanceof Error ? e.name : "erro"); }
 }
+/** #285 Reserva do upload, lida no mesmo batch (transação) que insere a mídia: as duas condições saem como colunas num SELECT
+ *  logo antes do INSERT, que só entra se ambas valem. Assim o código do 429 vem do que a própria reserva recusou, sem releitura.
+ *  ?1 conta, ?2 tamanho do envio, ?3 cota da conta (null = sem cota), ?4 dia, ?5 limite de escritas, ?6 limite de bytes. */
+const CABE_NA_CONTA = "(?3 IS NULL OR (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE user_id = ?1) + ?2 <= ?3)";
+/** Mesma regra nas duas trilhas: depois deste envio, o app fica no máximo na trava (9.499 → 9.500; bytes + tamanho ≤ limite). */
+const FORA_DA_TRAVA = "(COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?4), 0) + 1 <= ?5 AND (SELECT COALESCE(SUM(bytes), 0) FROM media) + ?2 <= ?6)";
+export const lerReserva = (env: Env, uid: string, bytes: number, limite: number | null, now = Date.now()) =>
+  env.DB.prepare(`SELECT ${CABE_NA_CONTA} AS cabe_conta, ${FORA_DA_TRAVA} AS fora_trava`).bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA);
+/** INSERT da mídia condicionado às duas condições da reserva (mesmos parâmetros ?1–?6; ?7–?15 são os campos da mídia). */
+export const inserirMidiaReservada = (env: Env, uid: string, bytes: number, limite: number | null, now: number,
+  m: { id: string; kind: string; key: string; mime: string; equipmentId: string | null; exerciseId: string | null; gymId: string | null; note: string | null }) =>
+  env.DB.prepare(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at)
+    SELECT ?1, ?7, ?8, ?9, ?10, ?2, ?11, ?12, ?13, ?14, ?15 WHERE ${CABE_NA_CONTA} AND ${FORA_DA_TRAVA} RETURNING id`)
+    .bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA, m.id, m.kind, m.key, m.mime, m.equipmentId, m.exerciseId, m.gymId, m.note, now);
+/** #285 No batch do upload, depois da inserção: +1 escrita só se a mídia desta conta entrou (atômico com ela). */
+export const somarEscritaDoUpload = (env: Env, uid: string, mid: string, now = Date.now()) =>
+  env.DB.prepare(`INSERT INTO uso_dia (dia, escritas) SELECT ?1, 1 FROM media WHERE user_id = ?2 AND id = ?3
+    ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1`).bind(diaUtc(now), uid, mid);
 /** No batch do upload: só soma se a inserção coube na cota. */
 export const somarBytesR2 = (env: Env, uid: string, mid: string, now = Date.now()) =>
   env.DB.prepare(`INSERT INTO uso_dia (dia, r2_bytes) SELECT ?1, bytes FROM media WHERE user_id = ?2 AND id = ?3
