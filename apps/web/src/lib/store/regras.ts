@@ -363,7 +363,7 @@ function seedDemoComida() {
   if (S.food.length) {
     // Demonstrações abertas antes da migração ainda têm os registros históricos no navegador.
     for (const d of new Set(foodRows().filter(f => f.id.startsWith("bebida-")).map(f => f.date))) {
-      S.food = C.migrarBebidaLegada(foodRows(), d, 0, base => ({ ...base, meal: null, source: "local" as const, confidence: null }));
+      S.food = C.marcarBebidaLegada(foodRows(), d);
     }
     for (const d of new Set(foodRows().filter(f => f.bebida).map(f => f.date))) recalcularAlcool(d);
     return;

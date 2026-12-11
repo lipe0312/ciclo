@@ -54,3 +54,14 @@ test("#223 demo: bebida legada segue a regra da migration 0197 e não conta duas
   assert.deepEqual(migrarBebidaLegada([{ ...antigo, date: "2026-11-11" }], d, 2, nova).length, 2);
   assert.equal(migrarBebidaLegada([], d, 0, nova).length, 0);
 });
+
+test("#304 marcarBebidaLegada só marca o recap antigo do dia, sem criar linha nem somar dose", async () => {
+  const { marcarBebidaLegada } = await import("../src/alcool.ts");
+  const d = "2026-11-10";
+  const antigo = { id: "bebida-x1", date: d, text: "Bebida", kcal: 50, prot: 0 };
+  const comida = { id: "u1", date: d, text: "Pão", kcal: 100, prot: 3 };
+  const outroDia = { ...antigo, id: "bebida-x2", date: "2026-11-11" };
+  const r = marcarBebidaLegada([antigo, comida, outroDia], d);
+  assert.deepEqual(r, [{ ...antigo, bebida: true, estimado: true, bebidaDiario: true }, comida, outroDia]);
+  assert.deepEqual(marcarBebidaLegada(r, d), r);
+});
