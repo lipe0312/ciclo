@@ -2,9 +2,9 @@
 // OAUTH_REDIRECT_HOSTS), nunca o nome que o cliente escolheu no registro. Permitir pede o Face ID recente
 // (exigirFaceId da #62), mesmo com sessão, e o aceite dos termos em dia. Depois, o navegador volta para o destino com um código de uso único.
 import { useEffect, useState } from "preact/hooks";
-import { ErroApi, api, confirmarFaceId, entrarComPasskey, erroTexto, temPasskey } from "./passkey.ts";
+import { CONTA_MUDOU_MSG, ErroApi, api, confirmarFaceId, contaDaTela, entrarComPasskey, erroTexto, temPasskey } from "./passkey.ts";
 
-interface Info { destino: string; verificado: boolean; conta: { nome: string | null } | null; escopos?: string[] }
+interface Info { destino: string; verificado: boolean; conta: { id?: string; nome: string | null } | null; escopos?: string[] }
 type Fase = "carregando" | "pronto" | "voltando" | "vencido";
 
 // #81 escopos: ler sempre; escrever só quando o app pediu (o servidor manda os escopos do pedido)
@@ -21,9 +21,10 @@ export function Autorizar({ req }: { req: string }) {
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // #322 a conta mostrada é a que o Face ID e o decidir amarram (contaDaTela); recarregar troca as duas juntas
   const carregar = () => api<Info>("GET", `/oauth/pedido/${encodeURIComponent(req)}`)
-    .then((i) => { setInfo(i); setFase("pronto"); })
-    .catch((e) => { setFase("vencido"); setErro(e instanceof ErroApi ? e.message : "Sem conexão. Tente de novo."); });
+    .then((i) => { contaDaTela.id = i.conta?.id ?? null; setInfo(i); setFase("pronto"); return true; })
+    .catch((e) => { setFase("vencido"); setErro(e instanceof ErroApi ? e.message : "Sem conexão. Tente de novo."); return false; });
   useEffect(() => { if (/^[0-9a-f]{32}$/.test(req)) carregar(); else { setFase("vencido"); setErro("Link incompleto: volte ao app que pediu a conexão e tente de novo."); } }, []);
 
   async function decidir(permitir: boolean, jaFezFaceId = false): Promise<void> {
@@ -35,10 +36,20 @@ export function Autorizar({ req }: { req: string }) {
     } catch (e) {
       if (e instanceof ErroApi && (e.code === "reauth" || e.code === "entrar") && permitir && !jaFezFaceId) {
         // Face ID na hora de consentir (#62): com sessão, reconfirma; sem sessão, entra com a passkey. Depois tenta de novo.
-        try { await (e.code === "reauth" ? confirmarFaceId() : entrarComPasskey()); setBusy(false); return decidir(true, true); } catch (e2) { setErro(erroTexto(e2)); }
-      } else if (e instanceof ErroApi && e.code === "aceite") setErro("Antes, abra o app do Ciclo e aceite os termos e a privacidade atualizados."); else if (e instanceof ErroApi && e.code === "vencido") { setFase("vencido"); setErro(e.message); }
+        try { await (e.code === "reauth" ? confirmarFaceId() : entrarComPasskey()); setBusy(false); return decidir(true, true); } catch (e2) { await contaMudou(e2) || setErro(erroTexto(e2)); }
+      } else if (await contaMudou(e)) { /* aviso e nome novos na tela */ } else if (e instanceof ErroApi && e.code === "aceite") setErro("Antes, abra o app do Ciclo e aceite os termos e a privacidade atualizados."); else if (e instanceof ErroApi && e.code === "vencido") { setFase("vencido"); setErro(e.message); }
       else setErro(erroTexto(e));
     } finally { setBusy(false); }
+  }
+
+  /** #322 409 conta_mudou: o cookie é de outra conta (login em outra aba). Nada foi permitido; recarrega a conta da tela antes do
+   *  próximo toque, para o nome mostrado ser o da conta que vai permitir. (Depois do 409 sessao_girada, o 2º toque leva a conta
+   *  mostrada no X-Ciclo-Conta: se o cookie mudou de conta no meio, cai aqui.) */
+  async function contaMudou(e: unknown): Promise<boolean> {
+    if (!(e instanceof ErroApi) || e.status !== 409 || e.code !== "conta_mudou") return false;
+    contaDaTela.id = null;
+    if (await carregar()) setErro(CONTA_MUDOU_MSG);
+    return true;
   }
 
   return <main class="aut">

@@ -24,6 +24,7 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
       try { await api(item.method, item.path, item.body, undefined, conta); }
       catch (e) {
         if (!(e instanceof HttpError)) throw e;
+        if ((e.data as { code?: string } | null)?.code === "sessao_renovada") continue; // #322 o servidor não executou: fica para a próxima drenagem
         if (perfil && (e.status === 401 || (e.data as { code?: string } | null)?.code === "conta_mudou")) continue;
       }
     }
