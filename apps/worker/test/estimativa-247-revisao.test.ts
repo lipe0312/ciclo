@@ -13,7 +13,7 @@ const NL = "Não lembro (estimativa)";
 const fetchReal = globalThis.fetch;
 let externos = 0;
 before(() => { globalThis.fetch = (async () => { externos++; throw new Error("rede desligada no teste"); }) as typeof fetch; });
-after(() => { globalThis.fetch = fetchReal; assert.ok(externos > 0, "o caminho de busca externa foi exercitado"); });
+after(() => { globalThis.fetch = fetchReal; });
 
 async function conta(env: any, user: string) {
   const ok = async (m: string, p: string, body?: unknown) => { const r = await call(env, m, p, { user, body }); assert.ok(r.status < 300, `${m} ${p}: ${r.status} ${r.text}`); return r.data; };
@@ -76,7 +76,9 @@ test("C: apagar, mover de refeição ou desfazer o real devolve a estimativa; o 
   assert.equal(await a.total(d), 300 + nl.kcal!);
   await a.ok("DELETE", `/api/food/${r2.id}`);
   // desfazer o lote do MCP
+  const antesDaBusca = externos;
   const p = await a.tool("ciclo_comida_registrar", { texto: "jantar: omelete", data: d, refeicao: "jantar", itens: [{ nome: "Omelete", kcal: 400, proteina: 20, fonte: "estimativa" }], simular: true });
+  assert.ok(externos > antesDaBusca, "\"omelete\" fora da TACO passa pela busca externa (offline aqui)");
   await a.tool("ciclo_comida_registrar", { confirmar: p.token });
   assert.equal(a.linha(nl.id).confidence, "substituida");
   const dz = await a.tool("ciclo_comida_desfazer");

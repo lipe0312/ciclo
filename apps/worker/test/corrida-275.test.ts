@@ -101,6 +101,8 @@ test("estimado: medida preservada da bebida estimada segue estimada; reenviar as
   assert.equal((await est()).estimado, false);
   assert.equal((await a.api("PUT", "/api/food/est-ana", { ml: 250 })).data.estimado, false, "confirmada não volta a ser estimada");
   assert.equal((await outra.api("PUT", "/api/food/est-ana", { ml: 1 })).status, 404);
+  const daAna = await est(); // relida pela conta da Ana: a tentativa da Bia não mexeu
+  assert.deepEqual([daAna.ml, daAna.teor, daAna.kcal, daAna.estimado], [250, 12, kcal(250, 12), false]);
   assert.equal(conta(env, "bia").linha("est-bia").est, 1, "a da outra conta fica estimada");
 });
 
@@ -112,9 +114,12 @@ test("POST: ausente e null valem igual (não há linha para preservar); null nun
   assert.deepEqual([teorNull.ml, teorNull.teor, teorNull.kcal], [300, null, null]);
   assert.equal((await a.api("POST", "/api/food", { date: D, bebida: true, ml: null, teor: 5 })).status, 400, "teor sem volume");
   assert.equal((await a.api("POST", "/api/food", { date: D, text: "pão", ml: 300 })).status, 400, "medida sem bebida");
-  const nulo = (await a.api("POST", "/api/food", { date: D, text: "maçã", kcal: null, protein: null })).data;
-  const aus = (await a.api("POST", "/api/food", { date: D, text: "maçã" })).data;
-  assert.deepEqual([nulo.kcal, nulo.prot], [aus.kcal, aus.prot]);
+  const nulo = await a.api("POST", "/api/food", { date: D, text: "maçã", kcal: null, protein: null });
+  const aus = await a.api("POST", "/api/food", { date: D, text: "maçã" });
+  for (const r of [nulo, aus]) {
+    assert.equal(r.status, 201, r.text);
+    assert.deepEqual([r.data.kcal, r.data.prot], [73, 0.4], "null e ausente = estimativa da base (1 maçã), não zero");
+  }
 });
 
 test("MCP editar: edição é total; descricao ausente e null dão o mesmo depois (sai dos itens), sem herdar o texto antigo", async () => {
@@ -129,6 +134,5 @@ test("MCP editar: edição é total; descricao ausente e null dão o mesmo depoi
   };
   const aus = await depois({}), nul = await depois({ descricao: null });
   assert.deepEqual(nul, aus);
-  assert.equal(aus.kcal, 600);
-  assert.ok(!JSON.stringify(aus).includes("coisa"), "não herda a descrição antiga");
+  assert.deepEqual([aus.texto, aus.kcal, aus.proteina], ["Lasanha (1 prato)", 600, 30], "a descrição sai dos itens, não herda \"coisa\"");
 });
