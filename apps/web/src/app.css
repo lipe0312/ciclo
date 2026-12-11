@@ -213,9 +213,16 @@ textarea.input{min-height:84px;resize:vertical}
 .stepper span{min-width:56px;text-align:center;font-weight:700}
 .prefrow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:center}
 .seg.pump{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
-.sheet .seg.pump button{min-width:0;min-height:48px;padding:0 2px;font-size:13px;line-height:1.15}
-/* #279 selecionado bem destacado também no escuro: inverte como o chip ligado (texto vira fundo), não só um tom de superfície */
-.seg.pump button[aria-pressed="true"],.seg.pump button[aria-selected="true"]{background:var(--txt);color:var(--bg);box-shadow:none}
+/* #341 o alvo de 48 px é do seletor, dentro da folha ou fora dela (a folha só reserva 44 px para os outros .seg) */
+.seg.pump button{min-width:0;min-height:48px;padding:0 2px;font-size:13px;line-height:1.15}
+/* #279 selecionado bem destacado também no escuro: inverte como o chip ligado (texto vira fundo), não só um tom de superfície.
+ * #341 o seletor .seg.pump (3 classes) já vence `.seg button[aria-pressed]` (2) por especificidade, não pela ordem no arquivo; só aria-pressed (Seg) */
+.seg.pump button[aria-pressed="true"]{background:var(--txt);color:var(--bg);box-shadow:none}
+/* #341 folha Terminar: nome do exercício quebra e encolhe; "não fiz" e o selo nunca quebram em 2 linhas (390 px com nome longo) */
+.fin-ex{padding:4px 0;gap:var(--sp-2)}
+.fin-ex>span:first-child{min-width:0;overflow-wrap:anywhere}
+.fin-ex>.row{flex:none;gap:4px}
+.fin-ex .btn{white-space:nowrap}
 .prefrow+.prefrow{margin-top:8px}
 @media (max-width:420px){.prefrow{grid-template-columns:minmax(0,1fr)}}
 .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}

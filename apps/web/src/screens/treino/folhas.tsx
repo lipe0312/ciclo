@@ -98,8 +98,8 @@ function Finish() {
     <span class="f">Pump por músculo</span>{ms.map((m) => <div class="prefrow" key={m}><span class="small">{mName(m)}</span><Seg cls="pump" opts={C.PUMP_NIVEIS.map((n) => [n.valor, n.rotulo] as [number, string])} value={f.pump[m]} onPick={(v) => { f.pump[m] = v; commit(); }} label={`Pump ${mName(m)}`} /></div>)}
     <div class="row wrapx" style="gap:16px;margin-top:12px"><div><span class="f">Esforço geral</span><Seg opts={[[1, "fácil"], [2, "certo"], [3, "pesado"]]} value={f.effort} onPick={(v) => { f.effort = v; commit(); }} label="Esforço" /></div>
       <div><span class="f">Dor articular?</span><Seg opts={[[false, "não"], [true, "sim → mapa"]]} value={f.joint} onPick={(v) => { f.joint = v; commit(); if (v) toast("Depois de salvar, marque no mapa de dor"); }} label="Dor articular" /></div></div>
-    <div style="margin-top:12px"><span class="f">Exercícios</span>{out.map(({ it, o }, i) => <div class="row between small" key={i} style="padding:4px 0"><span>{it.nm}</span>
-      {o === "nao_registrado" ? <span class="row" style="gap:4px"><span class="badge">sem registro</span><button type="button" class="btn sm" onClick={() => doSkip(i, "outro", true)}>não fiz</button></span>
+    <div style="margin-top:12px"><span class="f">Exercícios</span>{out.map(({ it, o }, i) => <div class="row between small fin-ex" key={i}><span>{it.nm}</span>
+      {o === "nao_registrado" ? <span class="row"><span class="badge">sem registro</span><button type="button" class="btn sm" onClick={() => doSkip(i, "outro", true)}>não fiz</button></span>
         : <span class={`badge ${o === "feito" ? "ok" : o === "parcial" ? "warn" : "bad"}`}>{OUTCOME_TXT[o] ?? o}</span>}</div>)}</div>
     <button type="button" class="btn pri full" style="margin-top:14px" onClick={doFinish}><Icon id="check" />Salvar e encerrar</button></>;
 }
