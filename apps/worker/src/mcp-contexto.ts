@@ -3,7 +3,7 @@
 // (#121 o da semana, fonte única) é lido, mas o core só aproveita IDs do catálogo e séries (o nome, texto livre, é descartado).
 // #124 exceção na revisão: o motivo das faltas da semana, marcado {tipo:"dado_do_usuario"}.
 import { CONTA_SQL } from "./comida-estimativa.ts";
-import { JANELA_MES, MEMORIA, MUSCLE_IDS, PEDIDOS, academiaDoDia, academiasMcp, contexto, diasTreinados, foodAverages, mondayOf, resumoClaude, resumoHistorico, resumoAlcool, weeklyTargets } from "@ciclo/core";
+import { JANELA_MES, MEMORIA, MUSCLE_IDS, PEDIDOS, academiaDoDia, periodoDoPump, academiasMcp, contexto, diasTreinados, foodAverages, mondayOf, resumoClaude, resumoHistorico, resumoAlcool, weeklyTargets } from "@ciclo/core";
 import type { EstadoContexto, EstadoResumo, FoodEntry, Meal, MuscleId, Pedido } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { EMPTY_MSG, getProfile, listGyms, parse, sessoesDeCarga, weekState } from "./db.ts";
@@ -60,7 +60,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     // #124 revisão: as faltas da semana com o motivo (dado do usuário)
     precisa.revisao ? faltasDaSemana(env, uid, d, today) : Promise.resolve(null),
     precisa.comida ? consultaAlcool(env, uid, monday, addDays(monday, 6)).all().then(diasAlcool) : Promise.resolve(null),
-    precisa.revisao ? pumpDoPeriodo(env, uid, monday, d) : Promise.resolve(null), // #279 pump da semana em rótulos
+    precisa.revisao ? pumpDoPeriodo(env, uid, periodoDoPump(d).de, periodoDoPump(d).ate) : Promise.resolve(null), // #279/#341 pump da semana (seg–dom) em rótulos, igual ao ciclo_estado
   ]);
 
   const wanted = gymId ?? plan?.gymId ?? (profile.dayGym as Record<string, string> | undefined)?.[DOW[new Date(d + "T12:00:00Z").getUTCDay()]];
