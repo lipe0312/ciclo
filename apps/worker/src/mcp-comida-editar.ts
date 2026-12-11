@@ -2,7 +2,7 @@
 // período para corrigir em lote. Uma chamada = uma prévia (antes → depois por item) = uma aprovação = um lote do D1 = um
 // desfazer (ciclo_comida_desfazer volta cada registro à foto `antes`). Segue a preferência comida_aprovacao (#81).
 // Guarda o par texto original → itens finais (raw_original + items) para a #80. SQL com bind e sempre por user_id.
-import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, porQue, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, lidos, mesmaLinha, porQue, reconciliar } from "./comida-estimativa.ts";
 import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, lerItensGravados, planejarEdicao } from "@ciclo/core";
 import type { DiffItem, ItemInformado } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -52,11 +52,12 @@ async function aplicar(env: Env, uid: string, p: PayloadEditar) {
   const tentados = calc.filter(ok);
   const lote = `lt_${id().replace(/-/g, "").slice(0, 24)}`, now = Date.now();
   // #264 "não substituída" no próprio UPDATE: o real gravado entre o SELECT e o lote não reativa a estimativa
-  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}`; // constantes do código, não do usuário
+  // #339 e a trava: o PUT do app no meio não é sobrescrito, e a foto `antes` é sempre a da linha que o UPDATE trocou
+  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}${mesmaLinha(9)}`; // constantes do código, não do usuário
   // um lote do D1: todos ou nenhum. Data e refeição ficam; raw_original guarda o texto da primeira vez (par para a #80)
   const res = tentados.length ? await env.DB.batch([...tentados.map((c) => env.DB.prepare(`UPDATE food_log SET antes = ?3, raw_original = COALESCE(raw_original, raw_text), raw_text = ?4, items = ?5,
       kcal = ?6, protein = ?7, source = 'claude', via = 'mcp', confidence = 'media', manual = 0, lote = ?8, corrigido_at = ?9 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
-    .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now)),
+    .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now, ...lidos(c.r))),
     // #247 o "Não lembro" corrigido vira registro real: as outras estimativas da refeição saem da conta, no mesmo lote
     ...[...new Set(tentados.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]) : [];
   const oks = tentados.filter((_, i) => alterou(res[i])), perdeu = tentados.filter((_, i) => !alterou(res[i]));

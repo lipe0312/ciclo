@@ -17,7 +17,7 @@ import { basePessoal } from "./comida.ts";
 import { contextoMedias, marcarNaoComi } from "./comida-medias.ts";
 import { refeicoesACompletar } from "@ciclo/core/comida-medias";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
-import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, porQue, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, lidos, mesmaLinha, porQue, reconciliar } from "./comida-estimativa.ts";
 import { AVISO_DADO, S, addDays, dado, hhmm, horaSP, obj, today } from "./mcp-tipos.ts";
 import type { Args, Tool } from "./mcp-tipos.ts";
 
@@ -39,8 +39,10 @@ export async function salvarAprovacao(env: Env, uid: string, v: unknown, now = D
 export type Row = {
   id: string; date: string; meal: Meal | null; raw_text: string; kcal: number | null; protein: number | null; manual: 0 | 1; lote: string | null; created_at: number;
   items: string | null; confidence: string | null; source: string; via: string | null; raw_original: string | null; corrigido_at: number | null; antes: string | null; bebida: 0 | 1;
+  /** #339 o resto das colunas da trava (TRAVA): quem escreve a partir da linha lida compara todas */
+  kcal_est: number | null; protein_est: number | null; bebida_ml: number | null; bebida_teor: number | null; bebida_estimada: 0 | 1; bebida_diario: 0 | 1;
 };
-export const COLS = "id, date, meal, raw_text, kcal, protein, manual, lote, created_at, items, confidence, source, via, raw_original, corrigido_at, antes, bebida";
+export const COLS = "id, date, meal, raw_text, kcal, protein, manual, lote, created_at, items, confidence, source, via, raw_original, corrigido_at, antes, bebida, kcal_est, protein_est, bebida_ml, bebida_teor, bebida_estimada, bebida_diario";
 /** O dia como conta (#247: substituída e estimativa trocada pelo real ficam fora). */
 export const doDia = (env: Env, uid: string, d: string) =>
   env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} ORDER BY created_at LIMIT 100`).bind(uid, d).all<Row>().then((r) => r.results);
@@ -319,9 +321,10 @@ async function aplicarCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
   const calc = await calcularCorrecao(env, uid, p);
   const ok = calc.filter((c) => c.ok) as Extract<(typeof calc)[number], { ok: true }>[];
   // #264 a condição "não substituída" vai no próprio UPDATE: o jantar real gravado entre o SELECT e o lote não reativa a estimativa
-  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}`; // constantes do código, não do usuário
+  // #339 e a trava: o PUT do app entre a leitura e o lote não é sobrescrito (o valor foi calculado sobre a linha lida)
+  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}${mesmaLinha(5)}`; // constantes do código, não do usuário
   const res = ok.length ? await env.DB.batch([...ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
-    .bind(uid, c.r.id, c.kcal, c.prot, c.texto ?? null)),
+    .bind(uid, c.r.id, c.kcal, c.prot, c.texto ?? null, ...lidos(c.r))),
     // #247 a estimativa corrigida vira registro real: as outras estimativas da refeição saem da conta
     ...[...new Set(ok.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]) : [];
   const feitos = ok.filter((_, i) => alterou(res[i]));
@@ -350,12 +353,12 @@ async function corrigir(a: Args, env: Env, uid: string) {
     const fid = str(a.id, "id", 80)!;
     const kcal = num(a.kcal, "kcal", 0, 20000), prot = num(a.proteina, "proteina", 0, 1000), conf = oneOf(a.confianca, "confianca", CONF);
     // a estimativa já trocada pelo real não volta pela correção (é como se não existisse)
-    const cur = await env.DB.prepare(`SELECT manual FROM food_log WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND confidence IS NOT '${CONF_SUBSTITUIDA}'`).bind(uid, fid).first<{ manual: 0 | 1 }>();
+    const cur = await env.DB.prepare(`SELECT ${COLS} FROM food_log WHERE user_id = ?1 AND id = ?2 AND bebida = 0 AND confidence IS NOT '${CONF_SUBSTITUIDA}'`).bind(uid, fid).first<Row>();
     if (!cur) throw new HttpError(404, "registro não encontrado");
     if (cur.manual && !forcar) throw new HttpError(409, "registro editado à mão pela pessoa: não sobrescrevi. Use forcar:true só se ela pediu.");
-    // #247 virou registro real: as estimativas da mesma refeição saem da conta, no mesmo lote
+    // #247 virou registro real: as estimativas da mesma refeição saem da conta, no mesmo lote; #339 só se a linha ainda é a lida
     const [up] = await env.DB.batch([
-      env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, confidence = ?5, source = 'claude'${forcar ? ", manual = 0" : ""} WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}${NAO_SUBSTITUIDA}`).bind(uid, fid, kcal, prot, conf),
+      env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, confidence = ?5, source = 'claude'${forcar ? ", manual = 0" : ""} WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}${NAO_SUBSTITUIDA}${mesmaLinha(5)}`).bind(uid, fid, kcal, prot, conf, ...lidos(cur)),
       ...reconciliar(env, uid, { id: fid }),
     ]);
     if (!alterou(up)) { // #264 perdeu a corrida: diz o porquê (apagado = 404)
