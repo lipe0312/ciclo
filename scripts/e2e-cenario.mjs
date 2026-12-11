@@ -578,7 +578,7 @@ async function semAcademia(c) {
     // F-11 (#252): mídia de aparelho em stand-by: a página do lugar e a do aparelho não oferecem anexar nem listar mídia
     const g = (await c.hash()).replace("#academias/", "");
     ok(await c.ev("/Aparelhos/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do lugar não renderizou");
-    ok(await c.ev("!document.querySelector('input[type=file]') && !/mídia|Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do lugar NÃO mostra mídia de aparelho (mostrou)");
+    ok(await c.ev("!document.querySelector('input[type=file]') && !document.querySelector('.view.on .media, .view.on .lug-midias, .view.on .lug-midia') && !/Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do lugar NÃO mostra mídia de aparelho (mostrou)");
     await c.abrir(`${BASE}/#academias/${g}/aparelho/halteres`); await c.esperar("location.hash.includes('/aparelho/') && !!document.querySelector('.view.on h1')", 8000);
     ok(await c.ev("/Exercícios que usam/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do aparelho não renderizou (título/exercícios que usam)");
     ok(await c.ev("!document.querySelector('input[type=file]') && !/Sua mídia|Da galeria|Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do aparelho NÃO mostra mídia de aparelho (mostrou)");
@@ -593,6 +593,13 @@ async function semAcademia(c) {
     await c.abrir(`${BASE}/#semana`); await c.esperar("location.hash === '#semana' && !!document.querySelector('.view.on h1')");
     await sleep(500);
     ok(!(await c.ev("!!document.querySelector('.sem-academia')")), "a faixa sem academia continua");
+  }, c);
+  await passo("Mídia de exercício (sem aparelho) segue no detalhe com a de aparelho em stand-by", async () => {
+    // #277: mídia de EXERCÍCIO (sem aparelho) segue aparecendo no detalhe, mesmo com a de aparelho em stand-by
+    const idMidia = await c.ev(`fetch('/api/media?exerciseId=Incline_Dumbbell_Press&note=regulagem%20fict%C3%ADcia', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (ch) => ch.charCodeAt(0)) }).then((r) => r.json()).then((j) => j.id ?? null)`);
+    ok(idMidia, "não semeou a mídia de exercício");
+    await c.abrir(`${BASE}/?m=277#treino/exercicio/Incline_Dumbbell_Press`); await c.esperar("location.hash === '#treino/exercicio/Incline_Dumbbell_Press' && !!document.querySelector('.view.on h1')", 10000);
+    ok(await c.esperar(`!!document.querySelector('.view.on img[src="/api/media/${idMidia}"]')`, 10000), `a mídia de exercício sumiu do detalhe (${await c.hash()}: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 200)})`);
   }, c);
 }
 
