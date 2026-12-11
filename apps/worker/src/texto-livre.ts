@@ -1,7 +1,7 @@
 // #166/#231 Filtro de dado pessoal em TODO texto livre que o Worker grava (do usuário ou da IA). Regras no core
 // (@ciclo/core/pii); aqui só a leitura da conta da sessão (por user_id) e o 422 de falha fechada. Nada vai para log.
 import { cortarPii, filtrarPii, suspeitaPii } from "@ciclo/core/pii";
-import type { ContaPii, ResultadoPii } from "@ciclo/core/pii";
+import type { ContaPii, OpcoesSuspeita, ResultadoPii } from "@ciclo/core/pii";
 import type { Env } from "./env.ts";
 import { HttpError } from "./http.ts";
 
@@ -13,8 +13,8 @@ export async function contaPii(env: Env, uid: string): Promise<ContaPii> {
 }
 const MSG_SUSPEITO = "Parece haver o nome de uma pessoa no texto (depois de Dr., Sra. ou paciente). Tire o nome e tente de novo.";
 /** #231 falha fechada: sobrou cara de nome depois do filtro → 422 e nada é gravado (quem chama valida ANTES de escrever). */
-export function exigirSemSuspeita(texto: string) {
-  if (suspeitaPii(texto)) throw new HttpError(422, MSG_SUSPEITO, "dado_pessoal");
+export function exigirSemSuspeita(texto: string, opcoes?: OpcoesSuspeita) {
+  if (suspeitaPii(texto, opcoes)) throw new HttpError(422, MSG_SUSPEITO, "dado_pessoal");
 }
 /** #166 texto livre: filtra o dado pessoal (#231: + os da conta), recusa o suspeito e corta no limite do campo. */
 export function textoLivre(t: string | null, max: number, conta: ContaPii): ResultadoPii | null {

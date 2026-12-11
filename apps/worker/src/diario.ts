@@ -365,7 +365,7 @@ export async function createExam(env: Env, uid: string, b: Record<string, unknow
   const bruto = (str(b.text, "text", EXAM_MAX_TEXT) ?? "").trim();
   if (!bruto) throw new HttpError(400, "text obrigatório");
   const conta = await contaPii(env, uid), lau = reduzirLaudo(bruto, { conta });
-  exigirSemSuspeita(lau.texto);
+  exigirSemSuspeita(lau.texto, { laudo: true }); // #313 a mesma suspeita de laudo da prévia (lau.suspeito)
   if (!lau.resultados) throw new HttpError(400, "Não achamos linhas de resultado no laudo (analito, valor e unidade). Cole o trecho dos resultados.", "sem_resultado");
   const text = cortarPii(lau.texto, EXAM_MAX_TEXT), textF = { removidos: lau.pii.removidos };
   const labelF = textoLivre((str(b.label, "label", 80, false) ?? "").trim(), 80, conta)!, label = labelF.texto || "Exame";
