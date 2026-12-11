@@ -232,15 +232,16 @@ const medirJuntos = (xs: string[], vezes = 5) => {
   for (let i = 0; i < vezes; i++) xs.forEach((x, k) => { const a = performance.now(); filtrarPii(x); best[k] = Math.min(best[k], performance.now() - a); });
   return best;
 };
-/** #275 sob carga (vários checks em paralelo) uma rodada pode pegar um pico: até 3 rodadas, mínimo acumulado de cada medida.
+/** #275 sob carga (vários checks em paralelo) uma rodada pode pegar um pico: 3 rodadas, mínimo acumulado de cada medida.
  * Não afrouxa o que prova: crescimento quadrático dá razão ~16 em toda rodada; linear dá ~4. */
 const RODADAS = 3;
 
 test("desempenho: tempo linear (256 KB / 64 KB < 8) e tetos frouxos contra explosão", () => {
   const xs = [laudos(64 * 1024), laudos(256 * 1024), laudos(EXAME_MAX), encher("Supino 3x10 com 20 kg, hemoglobina 13,5 g/dL. ", EXAME_MAX)];
   let [ms64, ms256, ms60, sem] = xs.map(() => Infinity);
-  const passa = () => ms256 / ms64 < 8 && ms60 < 200 && sem < 200 && ms256 < 800;
-  for (let r = 0; r < RODADAS && !(r && passa()); r++) {
+  // #364 (item 6 da #339) sempre as 3 rodadas, sem parar na 1ª aprovada: um pico só no 64 KB baixava a razão e deixava
+  // passar uma regressão quadrática; com o mínimo de cada medida em 3 rodadas, o pico precisa se repetir em todas
+  for (let r = 0; r < RODADAS; r++) {
     const m = medirJuntos(xs);
     [ms64, ms256, ms60, sem] = [Math.min(ms64, m[0]), Math.min(ms256, m[1]), Math.min(ms60, m[2]), Math.min(sem, m[3])];
   }
@@ -259,6 +260,7 @@ test("entradas patológicas não travam (tetos frouxos: 60 mil < 200 ms, 256 KB 
   for (const [k, base] of Object.entries(pat)) {
     const xs = [encher(base, EXAME_MAX), encher(base, 256 * 1024)];
     let [ms60, ms256] = [Infinity, Infinity];
+    // só tetos absolutos: um pico só pode reprovar (nunca esconder regressão), então parar na 1ª rodada aprovada é seguro
     for (let r = 0; r < RODADAS && !(r && ms60 < 200 && ms256 < 800); r++) { const m = medirJuntos(xs, 3); ms60 = Math.min(ms60, m[0]); ms256 = Math.min(ms256, m[1]); }
     linhas.push(`${k} ${ms60.toFixed(1)}/${ms256.toFixed(1)}`);
     assert.ok(ms60 < 200, `${k}: ${ms60.toFixed(1)} ms para 60 mil caracteres`);

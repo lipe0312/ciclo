@@ -270,7 +270,17 @@ function inversao(s: string, limpo: string, d: string, q: number, lim: number, n
   if (temPrenome(dw) || (!!nomeEm && nomeEm(r) && nomeEm(e - 1))) return true;
   // #355 caixa alta dos dois lados ("QUINTANILHA, ZULEICA") é o formato do laudo: liga mesmo com prenome fora da lista,
   // menos palavra do vocabulário ("SILVA, SEGUNDA", "COSTA, OMBRO", "ROCHA, TSH")
-  return caixaAlta(limpo) && caixaAlta(w) && w.length >= 3 && !vocabulario(dw) && !siglaComHifen(dw);
+  // #364 nem alimento ("LIMA, LIMÃO", "COSTA, FEIJÃO"): nenhum prenome da lista sai por isso (temPrenome vem antes)
+  return caixaAlta(limpo) && caixaAlta(w) && w.length >= 3 && !vocabulario(dw) && !siglaComHifen(dw) && !ALIMENTO.has(dw);
+}
+const ALIMENTO: ReadonlySet<string> = new Set(("limao laranja abacaxi banana maca mamao melao melancia uva morango manga pera goiaba "
+  + "acerola maracuja feijao arroz pao macarrao batata mandioca aipim frango carne peixe ovo ovos queijo leite iogurte cafe cha suco "
+  + "agua salada tomate alface cenoura brocolis requeijao presunto camarao salmao atum aveia granola tapioca cuscuz pipoca chocolate").split(" "));
+/** #364 A palavra em [p, q) (logo antes de um ":" em q) é parte do nome, não o próximo rótulo: inicial maiúscula, sobrenome
+ *  ou prenome comum e nenhum rótulo conhecido termina ali ("Silva:" e "Maria:" sim; "Leito:", "Convênio:", "Nome:" não). */
+function nomeAntesDeDoisPontos(s: string, p: number, q: number): boolean {
+  const w = s.slice(p, q), d = dobrar(w);
+  return PALAVRA_NOME.test(w) && (SOBRENOMES.has(d) || temPrenome(d)) && !rotuloAntes(s, q);
 }
 const caixaAlta = (w: string) => w === w.toUpperCase() && w !== w.toLowerCase();
 /** Analito ou sigla com hífen ("Pró-BNP", "Anti-HBs", "Raio-X", "Gama-GT"): uma parte curta que não é prenome, ou termo de exame/treino. */
@@ -295,7 +305,11 @@ function fimNome(s: string, v: number, lim: number): number {
       for (let k = 0; k < 3 && q < lim && ",;.".includes(s[q]); k++) q++;
       if (q < lim && !BRANCO(s.charCodeAt(q)) && !"\n\r|:".includes(s[q])) break;
     }
-    if (q < lim && s[q] === ":") break; // palavra antes de ":" é o próximo rótulo
+    if (q < lim && s[q] === ":") { // palavra antes de ":" é o próximo rótulo; #364 menos sobrenome ou prenome comum que não
+      // é rótulo conhecido ("Dr. Odalino Silva: retorno" tira o Silva; "Dr. Fulano Leito: 12" deixa o Leito)
+      if (!mole && nomeAntesDeDoisPontos(s, p, q)) fim = q;
+      break;
+    }
     const w = s.slice(p, q);
     let t = w.length; while (t > 0 && (w[t - 1] === "," || w[t - 1] === ";")) t--; // laço, não regex com "+$" (quadrática)
     const limpo = w.slice(0, t), d = dobrar(limpo).replace(/\.$/, "");
@@ -427,7 +441,11 @@ export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii 
         if (!BRANCO(s.charCodeAt(f - 1))) esp = f;
         continue;
       }
-      if (c === 58) { f = esp >= v ? esp : v; break; } // ":" de qualquer rótulo, conhecido ou não: o campo acaba antes
+      if (c === 58) { // ":" de qualquer rótulo, conhecido ou não: o campo acaba antes; #364 menos sobrenome ou prenome comum
+        // num campo de nome ("Paciente: João Pedro Silva: 12 anos"; "Paciente: Fulano Quarto: 3" deixa o Quarto)
+        if (!(campoNome && esp >= v && nomeAntesDeDoisPontos(s, esp + 1, f))) f = esp >= v ? esp : v;
+        break;
+      }
       if (c === 91 && marcadorEm(s, f)) break;
       if (chaveEm(s, f)) break;
     }
@@ -596,13 +614,15 @@ function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
     // o laço para nela, então "Silva,Silva,…" continua linear)
     let q = g, virgula = false;
     for (; q < n && !ehEspaco(s.charCodeAt(q)); q++) {
+      // #364 ":" fecha a palavra e a sequência ("Maria Silva: arroz", "Maria Silva:arroz"): o nome antes dele sai inteiro
+      if (s.charCodeAt(q) === 58 && q > g) { q++; break; }
       if (virgula || s.charCodeAt(q) !== 44 || q === g) continue;
       virgula = true;
       if (q - g < 32 && MAIUSCULA.test(s[q + 1] ?? "") && SOBRENOMES.has(dobrar(s.slice(g, q)))) { q++; break; }
     }
     p = q;
     if (q - g > 60) { fechar(); continue; }
-    let e = q; while (e > g && ",;.!?)]}\"".includes(s[e - 1])) e--;
+    let e = q; while (e > g && ",;.:!?)]}\"".includes(s[e - 1])) e--;
     const core = s.slice(g, e), pont = e < q, d = dobrar(core);
     const daConta = e > g && nomeEm(g) && nomeEm(e - 1); // #346 nome da conta já marcado: é nome (entra na sequência)
     if (PALAVRA_NOME.test(core) && (daConta || (!ocupado[g] && !ocupado[e - 1])) && !EXCECOES.has(d) && !ANALITO.has(d)

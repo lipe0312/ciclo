@@ -11,6 +11,7 @@ import { HttpError, date, id } from "./http.ts";
 import { today as hojeSP } from "./mcp-tipos.ts";
 import { aplicarNaSemana, getWeek } from "./semana.ts";
 import { entradaGeradorSalva } from "./gerador.ts";
+import { limpador } from "./texto-livre.ts";
 
 const dowDe = (d: string) => DOWS[(new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7] as Dow;
 
@@ -77,6 +78,8 @@ export async function revisarTreino(env: Env, uid: string, dia: string, itens: u
   const atual = parse<DayPlan | null>(row?.plan, null);
   // editado à mão depois de gerado: vale a escolha do dono (o selo pode ter ficado no plano editado)
   if (!atual || atual.revisao !== "pendente" || row?.source === "manual") throw new HttpError(404, "nenhum treino gerado com revisão pendente nesse dia");
+  // #364 a resposta da IA vai para a caixa: filtrada aqui, para todo chamador (ciclo_revisar_treino não filtrava)
+  resposta = (await limpador(env, uid)).ia(resposta, 1200);
   const { g } = await gerado(env, uid, d);
   const r = g ? revisarTreinoDia(g, itens) : { dia: null, fonte: "deterministica" as const, violacoes: [{ codigo: "perfil", msg: "o perfil mudou: não deu para conferir a revisão" }] };
   const plan = r.fonte === "ia" && r.dia ? planoDoDiaGerado(r.dia, "revisada") : { ...atual, revisao: "mantida" as const, why: [atual.why[0], "A IA revisou e ficou a versão do app."] };
