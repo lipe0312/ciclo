@@ -338,7 +338,10 @@ export async function saveCompact(env: Env, uid: string, a: Args) {
   if ((atual.results as { source: string }[])[0]?.source === "manual") return { salvo: false, conflito: "manual", date: d, motivo: "a pessoa montou esse dia no app: vale a escolha dela; sugira a troca e ela edita" };
   const base = planDay(input);
   // #98 resumo (perMuscle, séries, minutos) vem dos itens salvos, nunca do plano gerado antes
-  const plan = resumirDia({ ...base, name: str(a.nome, "nome", 80, false) ?? base.name, items, why: [str(a.motivo, "motivo", 600)!] });
+  // #355 nome e motivo vêm da IA (Chat, cérebro, conector): filtrados aqui, para todo chamador; o marcador é mais longo que
+  // o nome, então corta no limite do campo depois de filtrar (o treino não deixa de ser salvo por isso)
+  const lp = await limpador(env, uid), nome = str(a.nome, "nome", 80, false);
+  const plan = resumirDia({ ...base, name: nome == null ? base.name : lp.ia(nome, 80), items, why: [lp.ia(str(a.motivo, "motivo", 600)!, 600)] });
   await env.DB.prepare("INSERT INTO day_plan (user_id, date, gym_id, plan, source, created_at) VALUES (?5, ?1, ?2, ?3, 'claude', ?4) ON CONFLICT(user_id, date) DO UPDATE SET gym_id=?2, plan=?3, source='claude', created_at=?4")
     .bind(d, gymId, JSON.stringify(plan), Date.now(), uid).run();
   // #98 a semana já nasce com o dia novo (sem "aplicar" à mão)

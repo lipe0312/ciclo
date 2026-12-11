@@ -137,6 +137,15 @@ export async function responderComChave(env: Env, uid: string, provedor: Provedo
 }
 
 /** Uma chamada de ferramenta do modelo. Nunca grava no domínio: leitura devolve o resultado; escrita vira proposta. */
+/** #355 Campos de texto livre de uma proposta (e o que estiver dentro deles); IDs, datas e números ficam como estão. */
+const TEXTO_PROPOSTA = new Set(["texto", "nome", "motivo", "descricao", "quantidade", "resposta", "nota", "obs", "observacao"]);
+function limparTextoProposta<T>(v: T, ia: (t: string) => string, livre = false, prof = 0): T {
+  if (typeof v === "string") return (livre ? ia(v) : v) as T;
+  if (prof > 8 || v == null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => limparTextoProposta(x, ia, livre, prof + 1)) as T;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, limparTextoProposta(x, ia, livre || TEXTO_PROPOSTA.has(k), prof + 1)])) as T;
+}
+
 async function executar(env: Env, uid: string, c: Chamada, origem: Origem, propostas: PropostaOut[]): Promise<string> {
   const t = POR_NOME.get(c.nome);
   const papel = t ? ferramentaDoChat(t.name, !!t.readOnly) : "fora";
@@ -147,13 +156,15 @@ async function executar(env: Env, uid: string, c: Chamada, origem: Origem, propo
   const p = await montarPrevia(env, uid, t.name, pedidos);
   if (!p.ok) return resultadoDeFerramenta({ proposta: false, problemas: p.problemas, proximoPasso: "corrija e chame de novo (nada foi gravado)" });
   // aprovar noutro dia grava exatamente o dia que a prévia mostrou (sem recalcular "hoje"/"ontem")
-  const args = fixarDataProposta(t.name, pedidos, p.previa, today());
-  if (!cabe(args) || !cabe(p.previa)) return resultadoDeFerramenta({ proposta: false, problemas: ["proposta grande demais"], proximoPasso: "mande menos itens" });
+  // #355 o texto livre da proposta (texto, nome, motivo…) vem da IA: filtrado antes de ir ao D1 e à tela
+  const ia = (await limpador(env, uid)).ia;
+  const args = limparTextoProposta(fixarDataProposta(t.name, pedidos, p.previa, today()), ia), previa = limparTextoProposta(p.previa, ia);
+  if (!cabe(args) || !cabe(previa)) return resultadoDeFerramenta({ proposta: false, problemas: ["proposta grande demais"], proximoPasso: "mande menos itens" });
   const pid = id(), now = Date.now();
   await env.DB.prepare("INSERT INTO chat_proposta (user_id, id, conversa_id, pedido_id, ferramenta, args, previa, status, criado_em) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pendente', ?8)")
-    .bind(uid, pid, origem.conversaId ?? null, origem.pedidoId ?? null, t.name, JSON.stringify(args), JSON.stringify(p.previa), now).run();
-  propostas.push({ id: pid, ferramenta: t.name, args, previa: p.previa, status: "pendente", criadoEm: now });
-  return resultadoDeFerramenta({ proposta: true, gravado: false, previa: p.previa, proximoPasso: "o app mostra a prévia com Aprovar, Corrigir e Pedir alteração; diga em 1 frase o que muda e não diga que gravou" });
+    .bind(uid, pid, origem.conversaId ?? null, origem.pedidoId ?? null, t.name, JSON.stringify(args), JSON.stringify(previa), now).run();
+  propostas.push({ id: pid, ferramenta: t.name, args, previa, status: "pendente", criadoEm: now });
+  return resultadoDeFerramenta({ proposta: true, gravado: false, previa, proximoPasso: "o app mostra a prévia com Aprovar, Corrigir e Pedir alteração; diga em 1 frase o que muda e não diga que gravou" });
 }
 
 // ---------- aprovar / corrigir / pedir alteração ----------
@@ -218,7 +229,8 @@ export function registerChatIa(on: (m: string, p: string, h: Handler) => void) {
     const atual = await lerProposta(env, u.id, pid);
     if (!atual) throw new HttpError(404, "proposta não encontrada");
     const previa = parse(atual.previa) as { data?: string } | null;
-    let args = b.args != null ? limparArgsProposta(b.args) : parse(atual.args) ?? {};
+    // #355 a correção (Corrigir) também é texto livre que vai para chat_proposta.args
+    let args = b.args != null ? limparTextoProposta(limparArgsProposta(b.args), (await limpador(env, u.id)).ia) : parse(atual.args) ?? {};
     // Corrigir não muda o dia mostrado na prévia: treino sempre no dia da prévia; comida sem data explícita, idem
     if (b.args != null && typeof previa?.data === "string") {
       if (atual.ferramenta === "ciclo_salvar_treino_do_dia") args = { ...args, date: previa.data };
