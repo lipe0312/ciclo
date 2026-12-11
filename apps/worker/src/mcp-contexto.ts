@@ -11,7 +11,7 @@ import { cargaSugerida, faixasDoDia } from "./carga-sugerida.ts";
 import { date, int, oneOf, str } from "./http.ts";
 import { consultaAlcool, diasAlcool } from "./alcool.ts";
 import { faltasDaSemana, healthOfWeek } from "./diario.ts";
-import { lerTreinoDoDia } from "./semana.ts";
+import { lerTreinoDoDia, pumpDoPeriodo } from "./semana.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const DOW = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"];
@@ -19,7 +19,7 @@ const DOW = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"];
 export const CONTEXTO_SCHEMA = {
   type: "object", additionalProperties: false,
   properties: {
-    pedido: { type: "string", enum: [...PEDIDOS, "resumo"], description: "sem pedido ou resumo: resumo geral da conta (objetivo, rotina, academias, dores, médias da semana, exames, mudanças, memória; ≤ 1.500 tokens) · trocar (aparelho ocupado/trocar exercício) · dor · tempo (só X min) · gerar (foco, compensatório, outra academia) · comida · recap · revisao" },
+    pedido: { type: "string", enum: [...PEDIDOS, "resumo"], description: "sem pedido ou resumo: resumo geral da conta (objetivo, rotina, academias, dores, médias da semana, exames, mudanças, memória; ≤ 1.500 tokens) · trocar (aparelho ocupado/trocar exercício) · dor · tempo (só X min) · gerar (foco, compensatório, outra academia) · comida · recap · revisao (inclui o pump por músculo em rótulos)" },
     date: { type: "string", description: "YYYY-MM-DD (fuso America/Sao_Paulo)" },
     exercicioId: { type: "string", description: "trocar/dor: ID do catálogo do exercício em questão" },
     gymId: { type: "string" }, minutos: { type: "integer", minimum: 15, maximum: 180 }, diasRestantes: { type: "integer", minimum: 1, maximum: 7 },
@@ -40,7 +40,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
   const monday = mondayOf(d);
   const precisa = { treino: pedido === "trocar" || pedido === "dor", semana: pedido !== "comida" && pedido !== "recap", comida: pedido === "comida" || pedido === "recap" || pedido === "revisao", revisao: pedido === "revisao", historico: pedido === "gerar" || pedido === "tempo" };
 
-  const [gyms, week, plan, food, series, medidas, hist, faltas, alcool] = await Promise.all([
+  const [gyms, week, plan, food, series, medidas, hist, faltas, alcool, pump] = await Promise.all([
     precisa.treino ? listGyms(env, uid) : Promise.resolve([]),
     precisa.semana ? weekState(env, uid, d) : Promise.resolve(null),
     precisa.treino ? lerTreinoDoDia(env, uid, d, today) : Promise.resolve(null), // #121 o treino do dia da fonte única (a semana)
@@ -60,6 +60,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     // #124 revisão: as faltas da semana com o motivo (dado do usuário)
     precisa.revisao ? faltasDaSemana(env, uid, d, today) : Promise.resolve(null),
     precisa.comida ? consultaAlcool(env, uid, monday, addDays(monday, 6)).all().then(diasAlcool) : Promise.resolve(null),
+    precisa.revisao ? pumpDoPeriodo(env, uid, monday, d) : Promise.resolve(null), // #279 pump da semana em rótulos
   ]);
 
   const wanted = gymId ?? plan?.gymId ?? (profile.dayGym as Record<string, string> | undefined)?.[DOW[new Date(d + "T12:00:00Z").getUTCDay()]];
@@ -91,7 +92,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
       dores,
       faltas: (hist[1].results as { date: string }[]).map((r) => r.date),
     }, pedido === "gerar" ? { tipo: "semana" } : { tipo: "dia", dias: 7 }) : null,
-    faltas,
+    faltas, pump,
   };
   // #249 revisão: a próxima carga dos exercícios feitos nas 2 últimas semanas, pela mesma função do app (core: nextTarget), só com as
   // sessões terminadas até a data pedida e na faixa do treino dessa data (a da tela; sem ele, a do catálogo)

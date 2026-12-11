@@ -65,6 +65,8 @@ export interface EstadoContexto {
   historico?: ResumoHistorico | null;
   /** #124 faltas da semana com o motivo (dado do usuário); só a revisão leva */
   faltas?: FaltasSemana | null;
+  /** #279 pump por músculo dos treinos da semana (pumpResumo: rótulos e quem ficou baixo); só a revisão leva */
+  pump?: { porMusculo: Partial<Record<MuscleId, string>>; baixo: MuscleId[] } | null;
 }
 
 export interface Fatia {
@@ -197,6 +199,8 @@ function fatiaRevisao(e: EstadoContexto, prios: MuscleId[]): Record<string, unkn
     proximasCargas: proximasCargas(e, prios), // #249
     aderencia: { presenca: `${s?.presenca?.fui ?? 0}/${s?.presenca?.meta ?? 0}`, checkins: `${s?.checkins ?? 0}/7`, proteina: `${prot.hit}/${prot.of}` },
     medidas: medidas(e),
+    // #279 pump por músculo agregado em rótulo (tamanho fixo, cabe no teto) e os músculos com pump baixo; some se não houve pump
+    ...(e.pump && Object.keys(e.pump.porMusculo).length ? { pump: e.pump } : {}),
     // #124 única fatia com texto livre além do objetivo: o motivo das faltas, marcado {tipo:"dado_do_usuario"}, em uma
     // linha de até 140 caracteres (o inteiro fica no ciclo_estado) para caber no teto de tokens
     ...(e.faltas ? { faltas: { ...e.faltas, faltas: e.faltas.faltas.map((f) => ({ date: f.date, motivo: f.motivo ? { tipo: f.motivo.tipo, texto: oneLine(f.motivo.texto) } : null })) } } : {}),
