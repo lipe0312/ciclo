@@ -53,7 +53,7 @@ test("laudo: só linhas de resultado + data da coleta; linhas sem número com un
   const r = reduzirLaudo("LABORATORIO MODELO\nObservação: jejum de 8 horas\nGlicose 92 mg/dL 70 a 99\n\nMétodo: enzimático\nData da coleta: 20/11/2026\nHEMOGRAMA");
   assert.equal(r.texto, "Glicose 92 mg/dL 70 a 99\nData da coleta: 20/11/2026\nHEMOGRAMA");
   assert.equal(r.descartadas, 3); assert.equal(r.linhas, 3);
-  assert.deepEqual(reduzirLaudo("   \n\n"), { texto: "", linhas: 0, resultados: 0, descartadas: 0, pii: reduzirLaudo("").pii, suspeito: false });
+  assert.deepEqual(reduzirLaudo("   \n\n"), { texto: "", linhas: 0, resultados: 0, descartadas: 0, pii: reduzirLaudo("").pii, suspeito: false, suspeitoFora: false });
 });
 
 test("laudo sem rótulo com RG, nascimento ao lado do nome, endereço e carteirinha: tudo sai, o resultado fica", () => {
