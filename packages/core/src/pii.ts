@@ -177,6 +177,19 @@ const SOBRENOMES: ReadonlySet<string> = new Set(("silva santos oliveira souza so
   + "martins carvalho almeida lopes soares fernandes vieira barbosa rocha andrade moreira nunes marques machado mendes freitas "
   + "cardoso goncalves santana teixeira araujo melo mello castro correia cavalcanti monteiro moura batista azevedo barros rezende "
   + "coelho farias cunha miranda medeiros brito moraes morais pires borges duarte fonseca siqueira vasconcelos quintanilha brandao").split(" "));
+// #346 espaço Unicode (NBSP, U+2000–U+200A, fino, matemático, ideográfico) vira espaço comum e quebra Unicode vira "\n"
+// antes de tudo: "Maria\u2003Silva" separa as palavras como "Maria Silva". Troca 1 por 1 (os índices batem).
+const RE_ESPACO_UNI = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, RE_QUEBRA_UNI = /[\u000b\u000c\u0085\u2028\u2029]/g;
+const espacos = (s: string) => s.replace(RE_ESPACO_UNI, " ").replace(RE_QUEBRA_UNI, "\n");
+// #346 depois de Sr/Sra/senhora, palavra minúscula que não é nome (verbo, adjetivo, advérbio comum): "Senhora disse que sim"
+const POS_TRATAMENTO: ReadonlySet<string> = new Set(("disse diz falou fala pediu pede mandou manda chegou chega ligou liga veio vem voltou volta "
+  + "perguntou pergunta respondeu responde achou acha quer queria precisa precisava pode podia deve devia sabe sabia gosta treina ajuda faz fez "
+  + "viu ve conhece mora morava trabalha simpatica simpatico gentil educada educado idosa idoso jovem legal chata chato nova novo velha velho "
+  + "bonita bonito querida querido treinador treinadora professor professora personal instrutor instrutora vizinho vizinha "
+  + "muito tambem ainda sempre nunca so aqui ali la ai entao").split(" "));
+// artigo/determinante antes de "senhora" sem ponto: "a senhora disse", "essa senhora treina" (é a pessoa, não um título)
+const DETERMINANTE: ReadonlySet<string> = new Set(("a o as os um uma da do na no pela pelo ao essa esse esta este aquela aquele minha meu sua seu "
+  + "nossa nosso dessa desse daquela daquele outra outro tal cada").split(" "));
 const DDD = new Set("11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split(" "));
 
 const dig = (c: number) => c >= 48 && c <= 57;
@@ -216,6 +229,17 @@ function seguidoDeNumero(s: string, q: number): boolean {
   let r = q; while (r < s.length && r - q < 64 && BRANCO(s.charCodeAt(r))) r++;
   return r > q && dig(s.charCodeAt(r));
 }
+/** #346 "SOBRENOME, PRENOME": a palavra `limpo` (já sem a vírgula que termina em `q`) é sobrenome comum ou está em caixa
+ *  alta, e logo depois (separador simples, mesma linha) vem um prenome comum (em caixa alta se a 1ª também estiver e não
+ *  for sobrenome da lista). "Silva, Maria Souza", "QUINTANILHA, ZULEICA"; "Obrigado, Maria" e "OK, ANA" não ligam. */
+function inversao(s: string, limpo: string, d: string, q: number, lim: number): boolean {
+  const alta = limpo.length >= 3 && limpo === limpo.toUpperCase();
+  if (!(SOBRENOMES.has(d) || alta) || !PALAVRA_NOME.test(limpo) || EXCECOES.has(d) || ANALITO.has(d)) return false;
+  const nx = proximaPalavra(s, q, lim); if (nx.r < 0 || nx.mole) return false;
+  let e = nx.r; while (e < lim && e - nx.r < 31 && !ehEspaco(s.charCodeAt(e)) && !",;.:!?)]}\"|".includes(s[e])) e++;
+  const w = s.slice(nx.r, e);
+  return PALAVRA_NOME.test(w) && temPrenome(dobrar(w)) && (SOBRENOMES.has(d) || w === w.toUpperCase());
+}
 /** Analito ou sigla com hífen ("Pró-BNP", "Anti-HBs", "Raio-X", "Gama-GT"): uma parte curta que não é prenome, ou termo de exame/treino. */
 function siglaComHifen(d: string): boolean {
   if (!d.includes("-")) return false;
@@ -234,7 +258,7 @@ function fimNome(s: string, v: number, lim: number): number {
     else if (!MAIUSCULA.test(limpo[0] ?? "") || /\d/.test(limpo) || ANALITO.has(d) || chaveEm(s, p)
       || (mole && (limpo.length < 2 || EXCECOES.has(d) || siglaComHifen(d) || seguidoDeNumero(s, q)))) break;
     else { fim = p + limpo.length; palavras++; }
-    if (limpo.length < w.length || q >= lim) break;
+    if (q >= lim || (limpo.length < w.length && !(palavras === 1 && w.length === limpo.length + 1 && w.endsWith(",") && inversao(s, limpo, d, q, lim)))) break;
     const nx = proximaPalavra(s, q, lim); if (nx.r < 0) break;
     p = nx.r; mole = nx.mole;
   }
@@ -271,8 +295,8 @@ const LOCAL = /[A-Za-z0-9._%+\-]/, DOMINIO = /[A-Za-z0-9.\-]/;
  *  protocolo) por marcadores. Valores de resultado de exame, séries, cargas e datas sem rótulo de nascimento ficam. */
 export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii {
   const removidos = zeros();
-  // NFC: "João" decomposto (NFD) vira a mesma grafia que as listas e os dados da conta
-  const s = typeof texto === "string" ? texto.normalize("NFC") : "";
+  // NFC: "João" decomposto (NFD) vira a mesma grafia que as listas e os dados da conta; #346 espaço Unicode vira espaço
+  const s = typeof texto === "string" ? espacos(texto.normalize("NFC")) : "";
   const n = s.length;
   if (!n) return { texto: s, removidos, total: 0 };
   const ocupado = new Uint8Array(n);
@@ -439,7 +463,7 @@ function contaNoTexto(s: string, conta: ContaPii, tomar: Tomar) {
   const email = typeof conta.email === "string" ? dobrarIgual(conta.email.normalize("NFC").trim()) : "";
   const local = email.includes("@") ? email.slice(0, email.indexOf("@")) : "";
   if (!palavras.size && local.length < 4) return;
-  const fs = dobrarIgual(s.normalize("NFC")); // s já vem em NFC do filtrarPii (mesmo tamanho: índices batem)
+  const fs = dobrarIgual(s); // s já vem em NFC do filtrarPii (mesmo tamanho: índices batem)
   const achar = (w: string, sep: (c: number) => boolean) => {
     for (let i = fs.indexOf(w); i !== -1; i = fs.indexOf(w, i + 1)) {
       const a = i > 0 ? fs.charCodeAt(i - 1) : 32, b = i + w.length < fs.length ? fs.charCodeAt(i + w.length) : 32;
@@ -510,7 +534,8 @@ function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
       fim = e; palavras++; conector = false;
       if (temPrenome(d)) prenome = true;
       if (!SOBRENOMES.has(d)) soSobrenome = false;
-      if (pont || palavras >= 8) fechar();
+      // #346 "SILVA, MARIA": a vírgula logo depois da 1ª palavra não fecha se vier o prenome (inversao decide)
+      if ((pont && !(palavras === 1 && q === e + 1 && s[e] === "," && inversao(s, core, d, q, n))) || palavras >= 8) fechar();
     } else if (palavras > 0 && !conector && !pont && CONECTOR.has(d)) conector = true;
     else fechar();
   }
@@ -572,22 +597,36 @@ function marcaDeNome(s: string, i: number): boolean {
   return rotuloAntes(s, c)?.grupo === "nome";
 }
 export interface OpcoesSuspeita { /** texto de laudo: também vale "rótulo de nome + valor minúsculo que parece nome" */ laudo?: boolean }
-/** Sobrou cara de nome depois de Dr/Dra/Sr/Sra/doutor/senhora/paciente (sem ponto ou sem rótulo), logo depois de um
- *  marcador de nome (#313) ou, no laudo, depois de um rótulo de nome com valor minúsculo (#313)? O Worker recusa (422). */
-export function suspeitaPii(texto: string, opcoes: OpcoesSuspeita = {}): boolean {
-  const s = typeof texto === "string" ? texto : "";
+type Trecho = { i: number; f: number };
+/** #346 Palavra antes de `i` (dobrada), na mesma linha: "a" em "a senhora". */
+function palavraAntes(s: string, i: number): string {
+  let e = i; while (e > 0 && i - e < 4 && (s.charCodeAt(e - 1) === 32 || s.charCodeAt(e - 1) === 9)) e--;
+  let j = e; while (j > 0 && e - j < 12 && letraOuDigito(s.charCodeAt(j - 1))) j--;
+  return j < e && !(j > 0 && letraOuDigito(s.charCodeAt(j - 1))) ? dobrar(s.slice(j, e)) : "";
+}
+/** Trechos com cara de nome que sobraram (o nome suspeito, sem o tratamento). `todos` = false para no primeiro. */
+function suspeitos(s: string, opcoes: OpcoesSuspeita, todos: boolean): Trecho[] {
+  const out: Trecho[] = [], n = s.length;
+  const achou = (i: number, f: number) => { out.push({ i, f: Math.max(f, i + 1) }); return !todos; };
+  /** Fim do nome capitalizado que começa em `v` (com sobrenomes); no mínimo a palavra em `q`. */
+  const fimCap = (v: number, q: number) => {
+    let f = Math.max(fimNome(s, v, Math.min(n, v + 600)), v + palavraEm(s, v).d.length, Math.min(q, v + 1));
+    while (f > v + 1 && s.charCodeAt(f - 1) === 46) f--; // o ponto final fica no texto
+    return f;
+  };
   if (opcoes.laudo) {
     RE_ROT_NOME.lastIndex = 0;
     for (let m: RegExpExecArray | null; (m = RE_ROT_NOME.exec(s)); ) {
-      let v = m.index + m[0].length, palavras = 0, conector = false;
+      const ini = m.index + m[0].length;
+      let v = ini, palavras = 0, conector = false, fim = ini;
       for (let k = 0; k < 6; k++) { // 2+ palavras só de letras, fora do vocabulário (conector no meio vale)
         const { d, q } = palavraEm(s, v);
         if (!d || !/^[a-zß-ÿ'’-]{2,}$/.test(d) || (palavras === 0 && CONECTOR.has(d))) break;
-        if (CONECTOR.has(d)) conector = true; else if (vocabulario(d)) { palavras = 0; break; } else { palavras++; conector = false; }
-        if (q >= s.length || s.charCodeAt(q) !== 32) break;
+        if (CONECTOR.has(d)) conector = true; else if (vocabulario(d)) { palavras = 0; break; } else { palavras++; conector = false; fim = v + d.length; }
+        if (q >= n || s.charCodeAt(q) !== 32) break;
         v = q + 1;
       }
-      if (palavras >= 2 && !conector) return true;
+      if (palavras >= 2 && !conector && achou(ini, fim)) return out;
     }
   }
   RE_MARCA_NOME.lastIndex = 0;
@@ -597,22 +636,59 @@ export function suspeitaPii(texto: string, opcoes: OpcoesSuspeita = {}): boolean
     const v = m.index + m[0].length, { d, q } = palavraEm(s, v);
     if (d.length < 2 || /\d/.test(d) || (vocabulario(d) && !CONECTOR.has(d))) continue;
     if (MAIUSCULA.test(s[v])) {
-      if (mole && !siglaComHifen(d) && !chaveEm(s, v) && !seguidoDeNumero(s, q)) return true;
-    } else if (CONECTOR.has(d) && q < s.length && s.charCodeAt(q) === 32) {
-      const w = palavraEm(s, q + 1).d;
-      if (w.length >= 2 && /^[a-zß-ÿ'’-]+$/.test(w) && !vocabulario(w) && !CONECTOR.has(w)) return true;
+      if (mole && !siglaComHifen(d) && !chaveEm(s, v) && !seguidoDeNumero(s, q) && achou(v, fimCap(v, q))) return out;
+    } else if (CONECTOR.has(d) && q < n && s.charCodeAt(q) === 32) {
+      const p = palavraEm(s, q + 1), w = p.d;
+      if (w.length >= 2 && /^[a-zß-ÿ'’-]+$/.test(w) && !vocabulario(w) && !CONECTOR.has(w) && achou(v, q + 1 + w.length)) return out;
     }
   }
   RE_SUSPEITO.lastIndex = 0;
   for (let m: RegExpExecArray | null; (m = RE_SUSPEITO.exec(s)); ) {
     const v = m.index + m[0].length, maiuscula = MAIUSCULA.test(s[v] ?? "");
     if (!maiuscula && !MINUSCULA.test(s[v] ?? "")) continue;
-    let q = v; while (q < s.length && q - v < 40 && !ehEspaco(s.charCodeAt(q))) q++;
+    let q = v; while (q < n && q - v < 40 && !ehEspaco(s.charCodeAt(q))) q++;
     const d = dobrar(s.slice(v, q).replace(/[,;.:!?)]+$/, ""));
     if (EXCECOES.has(d) || ANALITO.has(d)) continue;
-    if (maiuscula || temPrenome(d)) return true; // minúscula só com prenome comum ("o dr. disse" fica)
+    if (maiuscula) { if (achou(v, fimCap(v, q))) return out; continue; }
+    // minúscula: prenome comum depois de qualquer tratamento; #346 ou palavra com cara de nome depois de Sr/Sra/Srta/senhora
+    // ("Sra. zuleica", "senhora zuleica"), sem ponto só se não vier artigo antes ("a senhora disse" fica)
+    let nome = temPrenome(d);
+    if (!nome && /^[a-zß-ÿ'’-]{3,}$/.test(d) && !vocabulario(d) && !CONECTOR.has(d) && !POS_TRATAMENTO.has(d) && !/(?:ou|iu)$/.test(d)) {
+      const t = dobrar(m[0].replace(/[ \t.]+$/, ""));
+      if (t.startsWith("s")) nome = m[0].includes(".") || !DETERMINANTE.has(palavraAntes(s, m.index));
+    }
+    if (!nome) continue;
+    let f = v + d.length; // segue por sobrenome ou prenome minúsculo ("srta. zuleica quintanilha")
+    for (let k = 0; k < 4 && f < n && s.charCodeAt(f) === 32; k++) {
+      const p = palavraEm(s, f + 1);
+      if (!/^[a-zß-ÿ'’-]{2,}$/.test(p.d) || !(SOBRENOMES.has(p.d) || temPrenome(p.d))) break;
+      f = f + 1 + p.d.length;
+    }
+    if (achou(v, f)) return out;
   }
-  return false;
+  return out;
+}
+/** Sobrou cara de nome depois de Dr/Dra/Sr/Sra/doutor/senhora/paciente (sem ponto ou sem rótulo; #346 também nome
+ *  minúsculo depois de Sr/Sra/senhora), logo depois de um marcador de nome (#313) ou, no laudo, depois de um rótulo de nome
+ *  com valor minúsculo (#313)? O Worker recusa (422). #346 espaço Unicode conta como espaço. */
+export function suspeitaPii(texto: string, opcoes: OpcoesSuspeita = {}): boolean {
+  return suspeitos(espacos(typeof texto === "string" ? texto : ""), opcoes, false).length > 0;
+}
+/** #346 Texto da IA (resposta do chat, do cérebro, do MCP): mesmo filtro e, em vez do 422 (a pessoa não tem o que editar),
+ *  o que ainda tiver cara de nome pela regra da suspeita vira "[nome removido]" (contado como nome). Puro e linear. */
+export function filtrarPiiIa(texto: string, opcoes: OpcoesPii = {}): ResultadoPii {
+  const r = filtrarPii(texto, opcoes), removidos = { ...r.removidos };
+  let t = r.texto, total = r.total;
+  for (let volta = 0; volta < 4; volta++) { // cada volta tira os trechos achados; o marcador não cria suspeita nova
+    const ts = suspeitos(t, {}, true);
+    if (!ts.length) return { texto: t, removidos, total };
+    ts.sort((a, b) => a.i - b.i);
+    let out = "", p = 0;
+    for (const x of ts) { if (x.i < p) continue; out += t.slice(p, x.i) + NOME_SOLTO; p = x.f; removidos.nome++; total++; }
+    t = out + t.slice(p);
+  }
+  if (suspeitos(t, {}, false).length) { removidos.nome++; return { texto: ROTULADO, removidos, total: total + 1 }; } // falha fechada
+  return { texto: t, removidos, total };
 }
 
 export interface LaudoReduzido {
