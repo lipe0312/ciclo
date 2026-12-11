@@ -83,3 +83,11 @@ test("duas conferências ao mesmo tempo viram uma só", async () => {
 });
 
 test("intervalo de 30 s (#206)", () => { assert.equal(INTERVALO_MS, 30_000); });
+
+test("#284 tentar() separa falha ('falhou') de sem mudança ('igual') e de mudança ('mudou')", async () => {
+  const { a, est } = montar(5); a.marcar(5);
+  assert.equal(await a.tentar(), "igual");
+  est.versao = null; assert.equal(await a.tentar(), "falhou");
+  est.versao = 6; assert.equal(await a.tentar(), "mudou");
+  est.versao = 7; est.falhaRecarga = true; assert.equal(await a.tentar(), "falhou");
+});

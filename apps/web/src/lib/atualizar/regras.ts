@@ -15,6 +15,8 @@ export interface Deps {
   avisar(texto: string): void;
 }
 
+export type Conferencia = "mudou" | "igual" | "falhou";
+
 export function criarAtualizador(d: Deps) {
   let vista: number | null = null;
   let emVoo = false;
@@ -25,26 +27,29 @@ export function criarAtualizador(d: Deps) {
   const marcar = (v: unknown) => { if (typeof v === "number" && Number.isFinite(v)) vista = v; };
   const escreveu = () => { ultimaEscrita = d.agora(); proprias++; };
 
-  /** Confere e, se a versão mudou, recarrega. Devolve true se recarregou. Nunca lança. */
-  async function conferir(): Promise<boolean> {
-    if (emVoo) return false;
+  /** Confere e, se a versão mudou, recarrega. Distingue "mudou" (recarregou), "igual" (nada a fazer) e "falhou" (sem rede/sessão ou erro: vale repetir). Nunca lança. */
+  async function tentar(): Promise<Conferencia> {
+    if (emVoo) return "igual";
     emVoo = true;
     try {
       const atual = await d.buscarVersao();
-      if (atual == null || atual === vista) return false;
+      if (atual == null) return "falhou";
+      if (atual === vista) return "igual";
       // só escritas deste aparelho (a tela já está certa, otimista): adota a versão e segue, sem buscar nada de novo nem piscar
-      if (vista != null && proprias > 0 && atual > vista && atual - vista <= proprias) { vista = atual; proprias = 0; return false; }
-      if (d.ocupado()) return false; // fica `vista` antiga: recarrega quando o treino acabar
+      if (vista != null && proprias > 0 && atual > vista && atual - vista <= proprias) { vista = atual; proprias = 0; return "igual"; }
+      if (d.ocupado()) return "igual"; // fica `vista` antiga: recarrega quando o treino acabar
       const primeira = vista == null; // abriu sem sinal: ainda não há dados do servidor na tela
       const propria = d.agora() - ultimaEscrita < JANELA_PROPRIA_MS;
       proprias = 0;
       await d.recarregar();
       if (!propria && !primeira) d.avisar("Atualizado");
-      return true;
-    } catch { return false; }
+      return "mudou";
+    } catch { return "falhou"; }
     finally { emVoo = false; }
   }
-  return { marcar, escreveu, conferir, vista: () => vista };
+  /** Compatível: true só se recarregou. */
+  const conferir = async () => (await tentar()) === "mudou";
+  return { marcar, escreveu, conferir, tentar, vista: () => vista };
 }
 
 export const REPIQUE_MS = 1000; // visibilitychange + focus + online chegam quase juntos ao voltar: uma conferência só
@@ -61,7 +66,11 @@ export interface DepsAgenda {
 export function criarAgenda(d: DepsAgenda) {
   let timer: unknown;
   let ultima = -Infinity;
-  const rodar = () => { ultima = d.agora(); void d.conferir(); };
+  // falha (sem rede, sessão): a janela não vale, a próxima chance repete na hora; "sem mudança" mantém a janela
+  const rodar = () => {
+    ultima = d.agora();
+    void Promise.resolve(d.conferir()).then((r) => { if (r === "falhou") ultima = -Infinity; }, () => { ultima = -Infinity; });
+  };
   const parar = () => { if (timer !== undefined) { d.limparIntervalo(timer); timer = undefined; } };
   const ligar = () => {
     if (d.oculta()) return;
@@ -72,5 +81,7 @@ export function criarAgenda(d: DepsAgenda) {
   const aoVoltar = () => { if (!d.oculta() && d.agora() - ultima >= REPIQUE_MS) rodar(); };
   // `online` = a rede acabou de voltar: a conferência anterior pode ter falhado sem rede, então a janela não vale (conferir já ignora chamada em voo)
   const aoOnline = () => { if (!d.oculta()) rodar(); };
-  return { ligar, parar, aoVisibilidade, aoFocus: aoVoltar, aoOnline, ativo: () => timer !== undefined };
+  /** Escrita deste aparelho: passa pela mesma janela (escrita + focus/online em < 1 s = uma conferência só). */
+  const aoEscrita = aoVoltar;
+  return { ligar, parar, aoVisibilidade, aoFocus: aoVoltar, aoOnline, aoEscrita, ativo: () => timer !== undefined };
 }

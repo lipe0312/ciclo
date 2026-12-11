@@ -21,12 +21,12 @@ export const marcarVersao = A.marcar;
 export function iniciarAtualizacao(fazer: () => Promise<void>, treinando: () => boolean) {
   if (!SERVER) return;
   recarregar = fazer; ocupado = treinando;
-  const ag = criarAgenda({ conferir: () => A.conferir(), oculta: () => document.hidden, agora: () => Date.now(), setIntervalo: (f, ms) => setInterval(f, ms), limparIntervalo: (t) => clearInterval(t as ReturnType<typeof setInterval>) });
+  const ag = criarAgenda({ conferir: () => A.tentar(), oculta: () => document.hidden, agora: () => Date.now(), setIntervalo: (f, ms) => setInterval(f, ms), limparIntervalo: (t) => clearInterval(t as ReturnType<typeof setInterval>) });
   document.addEventListener("visibilitychange", ag.aoVisibilidade);
   addEventListener("focus", ag.aoFocus);
   addEventListener("online", ag.aoOnline);
   // escrita deste aparelho (salvar, caixa de pedidos, resposta do chat): confere logo, sem esperar o ciclo; uma conferência por rajada
   let deb: ReturnType<typeof setTimeout> | undefined;
-  onEscrita(() => { A.escreveu(); clearTimeout(deb); deb = setTimeout(() => { if (!document.hidden) void A.conferir(); }, DEBOUNCE_ESCRITA_MS); });
+  onEscrita(() => { A.escreveu(); clearTimeout(deb); deb = setTimeout(() => { ag.aoEscrita(); }, DEBOUNCE_ESCRITA_MS); });
   ag.ligar();
 }
