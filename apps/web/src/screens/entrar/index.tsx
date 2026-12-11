@@ -132,7 +132,7 @@ export default function Entrar({ route }: { route: Route }) {
       <h1>Tenho um convite</h1>
       <p class="sub">Abra o link que você recebeu ou cole o código. O convite vale uma vez, por 7 dias, para o e-mail de quem foi convidado.</p>
       <label class="f" for="en-conv">Código do convite</label>
-      <input id="en-conv" class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go" />
+      <input id="en-conv" ref={(el) => el?.focus()} class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go" />
       {aviso}
       <button type="submit" class="btn pri lg full" disabled={!digitado.trim()}>Continuar<Icon id="arrow" /></button>
       {voltar}
