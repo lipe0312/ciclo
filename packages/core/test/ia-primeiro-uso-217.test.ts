@@ -87,3 +87,39 @@ test("balão do Chat no estado testar: manda usar a IA (o Chat do app não respo
   assert.doesNotMatch(m.texto, /ainda não conectou/);
   assert.match(mensagemSemIa(claude, estadoIA(claude, "nenhum", [], {}, NOW).aviso).texto, /ainda não conectou/);
 });
+
+// ---- #334 prazo pelo cadastro do token/chave (antes: sem feitoEm, pedia o 1º uso para sempre) ----
+import { conectorDesde } from "../src/index.ts";
+const DIA = 86_400_000;
+const dias = (n: number) => NOW - n * DIA; // cadastrado há n dias
+
+test("#334 token pendente: dentro de 7 dias pede o 1º uso; depois do prazo volta a pendência; usado nunca avisa", () => {
+  assert.equal(estadoIA(claude, "pendente", [], undefined, NOW, dias(2)).aviso?.id, "testar:claude_conector");
+  assert.equal(estadoIA(claude, "pendente", [], undefined, NOW, dias(6)).aviso?.id, "testar:claude_conector");
+  const velho = estadoIA(claude, "pendente", [], undefined, NOW, dias(8)).aviso;
+  assert.equal(velho?.id, "falta:claude_conector");
+  assert.match(velho!.texto, /^Conecte o Ciclo ao seu Claude/);
+  assert.equal(estadoIA(claude, "ativo", [], undefined, NOW, dias(2)).aviso, null);
+});
+test("#334 chave ativa sem uso: dentro do prazo avisa; depois do prazo para; usada não avisa", () => {
+  const k = (usada: boolean, criadaEm?: number) => [{ provedor: "gemini" as const, ativo: true, usada, criadaEm }];
+  assert.equal(estadoIA(gemini, "nenhum", k(false, dias(3)), {}, NOW).aviso?.id, "testar:gemini_chave_gratis");
+  assert.equal(estadoIA(gemini, "nenhum", k(false, dias(9)), {}, NOW).aviso, null, "venceu: não pede o 1º uso (a chave existe, nada a configurar)");
+  assert.equal(estadoIA(gemini, "nenhum", k(true, dias(1)), {}, NOW).aviso, null);
+});
+test("#334 sem data de cadastro (conta antiga/demo): como antes, avisa", () => {
+  assert.equal(estadoIA(claude, "pendente", [], undefined, NOW, undefined).aviso?.id, "testar:claude_conector");
+  assert.equal(estadoIA(gemini, "nenhum", [{ provedor: "gemini", ativo: true, usada: false }], {}, NOW).aviso?.id, "testar:gemini_chave_gratis");
+});
+test("#334 o prazo conta por dia de São Paulo: 6 dias ainda vale, 7 já venceu", () => {
+  assert.equal(estadoIA(claude, "pendente", [], undefined, Date.UTC(2026, 11, 4, 2), Date.UTC(2026, 10, 27, 15)).aviso?.id, "testar:claude_conector");
+  assert.equal(estadoIA(claude, "pendente", [], undefined, Date.UTC(2026, 11, 4, 3, 30), Date.UTC(2026, 10, 27, 15)).aviso?.id, "falta:claude_conector");
+});
+test("#334 conectorDesde: o cadastro mais recente dentre os tokens válidos e sem uso; ativo/nenhum/expirado → undefined", () => {
+  const t = (createdAt: number, lastUsedAt: number | null = null, revokedAt: number | null = null) => ({ createdAt, lastUsedAt, revokedAt });
+  assert.equal(conectorDesde([t(dias(5)), t(dias(2))], NOW), dias(2));
+  assert.equal(conectorDesde([t(dias(5), dias(1)), t(dias(2))], NOW), undefined, "algum já usado: ativo");
+  assert.equal(conectorDesde([], NOW), undefined);
+  assert.equal(conectorDesde([t(dias(5), null, dias(1))], NOW), undefined, "revogado");
+  assert.equal(conectorDesde([t(dias(200))], NOW), undefined, "expirado (90 dias)");
+});
