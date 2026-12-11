@@ -1,17 +1,31 @@
 // #285 Acompanhamento da #202: a trava global de 95% vale mesmo com uploads simultâneos (reserva atômica no batch do upload),
 // o contador de escritas não diverge do que foi guardado, e /api/transcribe só soma quando aceito. Tudo fictício.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { diaUtc, nivelGlobal } from "@ciclo/core";
 import { newMcpToken } from "../src/auth.ts";
-import { ESCRITAS_TRAVA } from "../src/limites.ts";
+import { ESCRITAS_TRAVA, R2_BYTES_TRAVA } from "../src/limites.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
 import { call } from "./fakes.ts";
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]);
 const audio = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4]);
 const mb = 1024 ** 2;
+// Relógio preso ao meio-dia UTC (andando a partir dali): o dia do contador não vira no meio do teste à meia-noite UTC.
+const relogio = Date.now, inicio = relogio(), d0 = new Date(inicio);
+const meioDia = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate(), 12);
+Date.now = () => meioDia + (relogio() - inicio);
+after(() => { Date.now = relogio; });
 const hoje = () => diaUtc(Date.now());
+/** Barreira no R2 falso: os dois envios só gravam depois que ambos passaram da leitura da cota (força a corrida de verdade). */
+function barreiraNoR2(env: any) {
+  const put = env.MEDIA.put, chegaram: (() => void)[] = [];
+  env.MEDIA.put = async (...a: unknown[]) => {
+    await new Promise<void>((ok) => { chegaram.push(ok); if (chegaram.length === 2) chegaram.forEach((f) => f()); });
+    return put(...a);
+  };
+  return () => { env.MEDIA.put = put; };
+}
 
 async function cenario(nome = "Rui Fictício") {
   const env = envConta(), d = await dono(env);
@@ -32,14 +46,9 @@ test("o limite em escritas é exatamente onde o core começa a travar", () => {
 test("dois uploads simultâneos na borda da trava: só um passa e o contador para em 95%", async () => {
   const c = await cenario();
   c.setUso(ESCRITAS_TRAVA - 1); // 9.499: a leitura inicial libera os dois
-  // barreira no R2: os dois só gravam depois que ambos passaram da leitura da cota (força a corrida de verdade)
-  const put = c.env.MEDIA.put, chegaram: (() => void)[] = [];
-  c.env.MEDIA.put = async (...a: unknown[]) => {
-    await new Promise<void>((ok) => { chegaram.push(ok); if (chegaram.length === 2) chegaram.forEach((f) => f()); });
-    return put(...a);
-  };
+  const solta = barreiraNoR2(c.env);
   const juntos = await Promise.all([c.upload(), c.upload()]);
-  c.env.MEDIA.put = put;
+  solta();
   assert.deepEqual(juntos.map((r) => r.status).sort(), [201, 429]);
   assert.equal(juntos.find((r) => r.status === 429)!.data.code, "cota_global");
   assert.equal(c.uso(), ESCRITAS_TRAVA, "nunca passa de 9.500");
@@ -48,6 +57,32 @@ test("dois uploads simultâneos na borda da trava: só um passa e o contador par
   const depois = await c.upload();
   assert.equal(depois.status, 429); assert.equal(depois.data.code, "cota_global");
   assert.equal(c.uso(), ESCRITAS_TRAVA);
+});
+
+test("dois uploads simultâneos na borda da trava de bytes: só cabe um, e o recusado é cota_global", async () => {
+  const c = await cenario();
+  const b = await contaPorConvite(c.env, c.d.cookie, "Nina Fictícia");
+  assert.equal((await c.upload(b.cookie)).status, 201);
+  // a outra conta ocupa o R2 até faltar exatamente um envio para a trava (a cota da conta desta não entra)
+  c.env.DB.raw.prepare("UPDATE media SET bytes = ?").run(R2_BYTES_TRAVA - png.length);
+  const antes = c.uso();
+  const solta = barreiraNoR2(c.env);
+  const juntos = await Promise.all([c.upload(), c.upload()]);
+  solta();
+  assert.deepEqual(juntos.map((r) => r.status).sort(), [201, 429]);
+  assert.equal(juntos.find((r) => r.status === 429)!.data.code, "cota_global");
+  assert.equal(c.env.DB.raw.prepare("SELECT SUM(bytes) AS n FROM media").get().n, R2_BYTES_TRAVA, "nunca passa da trava");
+  assert.equal(c.uso(), antes + 1);
+  assert.equal(c.env.MEDIA.m.size, 2, "o arquivo do recusado sai do R2");
+  // borda: faltam 4 bytes e o envio tem 8 → recusa (SUM + tamanho ≤ trava). Outra conta apaga mídia logo depois do batch
+  // (lixeira/purga no intervalo): o código vem do que a reserva recusou, então segue cota_global, não cota_conta.
+  const daOutra = c.env.DB.raw.prepare("SELECT id FROM media WHERE bytes > ?").get(png.length).id;
+  c.env.DB.raw.prepare("UPDATE media SET bytes = ? WHERE id = ?").run(R2_BYTES_TRAVA - 4 - png.length, daOutra); // total = trava − 4
+  const batch = c.env.DB.batch;
+  c.env.DB.batch = async (st: unknown[]) => { const r = await batch(st); c.env.DB.raw.prepare("DELETE FROM media WHERE id = ?").run(daOutra); return r; };
+  const borda = await c.upload();
+  c.env.DB.batch = batch;
+  assert.equal(borda.status, 429); assert.equal(borda.data.code, "cota_global");
 });
 
 test("upload aceito soma 1 e só 1 (API e MCP); recusado do dono não soma", async () => {
