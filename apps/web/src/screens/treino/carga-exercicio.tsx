@@ -36,7 +36,7 @@ export function CargaExercicio({ id }: { id: string }) {
       : <p class="small sub" style="margin-top:6px">O peso é o mesmo em qualquer academia: o histórico é um só.</p>}
     {porLocal && opcoes.length > 2 && <div class="chips" role="group" aria-label="Filtrar por academia" style="margin-top:8px">{opcoes.map(([v, l]) => <Chip key={v} on={filtro === v} onClick={() => setFiltro(v)}>{l}</Chip>)}</div>}
     {sess.length ? sess.map((s) => <div key={s.sessionId} style="padding:10px 0;border-top:1px solid var(--borda)">
-        <div class="row between start"><b class="num">{longDate(s.date)}</b>{porLocal && <span class="badge">{nomeLugar(s.gymId)}</span>}</div>
+        <div class="row between start" style="flex-wrap:wrap;gap:4px 8px"><b class="num" style="white-space:nowrap">{longDate(s.date)}</b>{porLocal && <span class="badge" style="white-space:normal;max-width:100%">{nomeLugar(s.gymId)}</span>}</div>
         <p class="small sub num">{s.sets.map((x) => C.fmtSerie(x)).join(" · ")}</p></div>)
       : <p class="sub" style="margin-top:8px">{busy ? "Carregando…" : filtro === "todas" ? "Ainda sem séries registradas neste exercício." : "Nenhuma sessão nesta academia ainda."}</p>}
     {fail && <p class="small" role="alert" style="color:var(--warn)">Sem conexão para carregar. <button type="button" class="btn sm" onClick={() => carregar(filtro, null)}>Tentar de novo</button></p>}

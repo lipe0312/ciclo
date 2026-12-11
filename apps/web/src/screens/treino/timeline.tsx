@@ -54,7 +54,7 @@ function RefsTempo({ exId }: { exId: string }) {
   return <><LugarRefs exId={exId} /><dl class="refs num" aria-label="Referências de tempo">
     <div><dt>Última vez</dt><dd>{C.fmtSegundos(r.ultimo)}</dd><dd class="tiny sub">maior de {r.series} séries</dd></div>
     <div><dt>Melhor tempo</dt><dd>{C.fmtSegundos(r.melhor)}</dd><dd class="tiny sub">de todas as sessões</dd></div>
-    <div><dt>Hoje</dt><dd>{hoje ? C.fmtSegundos(hoje.ultimo) : "—"}</dd><dd class="tiny sub">{hoje && hoje.ultimo > r.melhor ? "recorde!" : "maior série feita"}</dd></div></dl></>;
+    <div><dt>Hoje</dt><dd>{hoje ? C.fmtSegundos(hoje.ultimo) : "—"}</dd><dd class="tiny sub">{hoje && hoje.ultimo > r.melhor ? "recorde" : "maior série feita"}</dd></div></dl></>;
 }
 
 /** Médias e referências do exercício: última vez, média das últimas 4, melhor marca e e1RM de hoje. */
@@ -66,7 +66,7 @@ function Refs({ exId }: { exId: string }) {
     <div><dt>Última vez</dt><dd>{kgReps(r.last.avgKg, r.last.avgReps)}</dd><dd class="tiny sub">média das {r.last.n} séries</dd></div>
     <div><dt>Últimas {r.avg4!.sessions}</dt><dd>{kgReps(r.avg4!.avgKg, r.avg4!.avgReps)}</dd><dd class="tiny sub">média por série</dd></div>
     <div><dt>Melhor marca</dt><dd>{kgReps(r.best!.kg, r.best!.reps)}</dd><dd class="tiny sub">e1RM {fmt(r.best!.e1rm, 1)} kg</dd></div>
-    <div><dt>e1RM hoje</dt><dd>{today ? `${fmt(today.bestE1rm, 1)} kg` : "—"}</dd><dd class="tiny sub">{today && today.bestE1rm > r.best!.e1rm + 1e-9 ? "recorde!" : "melhor série feita"}</dd></div></dl></>;
+    <div><dt>e1RM hoje</dt><dd>{today ? `${fmt(today.bestE1rm, 1)} kg` : "—"}</dd><dd class="tiny sub">{today && today.bestE1rm > r.best!.e1rm + 1e-9 ? "recorde" : "melhor série feita"}</dd></div></dl></>;
 }
 
 /** Séries do exercício atual. #106: medida "ambos" ganha o seletor Tempo | Reps; série por tempo tem um campo só (segundos). */
