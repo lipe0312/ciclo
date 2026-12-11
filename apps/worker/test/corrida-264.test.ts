@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { devEmail } from "../src/auth.ts";
+import { MOTIVO } from "../src/comida-estimativa.ts";
 
 const SP = 3 * 3600e3;
 const dia = (n: number) => new Date(Date.now() - SP + n * 864e5).toISOString().slice(0, 10);
@@ -49,6 +50,7 @@ test("1a: corrigir a refeição em lote não reativa a estimativa que o jantar r
   antesDoLote(env, "raw_original = CASE WHEN ?5", jantarReal(a, d));
   const g = await a.tool("ciclo_comida_corrigir", { confirmar: p.token });
   assert.equal(g.corrigido, 0, "nada foi corrigido de fato");
+  assert.deepEqual(g.recusados, [{ id: nl.id, motivo: MOTIVO.trocado }]);
   assert.equal(a.linha(nl.id).confidence, "substituida");
   assert.equal(await a.total(d), 650, "só o real conta");
 });
@@ -70,7 +72,20 @@ test("1c: editar por itens não reativa a estimativa trocada no meio", async () 
   antesDoLote(env, "SET antes = ?3", jantarReal(a, d));
   const g = await a.tool("ciclo_comida_editar", { confirmar: p.token });
   assert.equal(g.editado, 0);
+  assert.deepEqual(g.recusados, [{ id: nl.id, motivo: MOTIVO.trocado }]);
   assert.equal(a.linha(nl.id).confidence, "substituida");
+  assert.equal(await a.total(d), 650);
+});
+
+test("4: jantar real entre a prévia e o sim do corrigir: a estimativa sai em recusados como trocada, não como edição manual", async () => {
+  const env = makeEnv(), d = dia(-1), a = await conta(env, "ana");
+  const nl = await estimativa(a, d, "jantar");
+  const p = await a.tool("ciclo_comida_corrigir", { refeicao: "jantar", data: d, fator: 0.5, simular: true });
+  await jantarReal(a, d)();
+  const g = await a.tool("ciclo_comida_corrigir", { confirmar: p.token });
+  assert.equal(g.corrigido, 0);
+  assert.deepEqual(g.recusados, [{ id: nl.id, motivo: MOTIVO.trocado }]);
+  assert.doesNotMatch(g.mensagem, /à mão/);
   assert.equal(await a.total(d), 650);
 });
 
@@ -97,6 +112,42 @@ test("2b: o jantar real gravado entre a leitura e o UPDATE do PUT não vira linh
   assert.equal(await a.total(d), 650, "estimativa e real não somam");
   await a.ok("DELETE", `/api/food/${realId}`);
   assert.equal(await a.total(d), nl.kcal);
+});
+
+test("5: a linha apagada entre a leitura e o UPDATE do PUT responde 404, não 409", async () => {
+  const env = makeEnv(), d = dia(-1), a = await conta(env, "ana");
+  const nl = await estimativa(a, d, "jantar");
+  antesDoLote(env, "UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5", async () => { env.DB.raw.prepare("DELETE FROM food_log WHERE user_id = ? AND id = ?").run(a.id, nl.id); });
+  const r = await call(env, "PUT", `/api/food/${nl.id}`, { user: "ana", body: { protein: 25 } });
+  assert.equal(r.status, 404, r.text);
+});
+
+test("6: converter em bebida a estimativa que o jantar real trocou no meio recusa no próprio UPDATE", async () => {
+  const env = makeEnv(), d = dia(-1), a = await conta(env, "ana");
+  const nl = await estimativa(a, d, "jantar");
+  let realId = "";
+  antesDoLote(env, "bebida=1, bebida_ml=?6", async () => { realId = (await jantarReal(a, d)()).id; });
+  const r = await call(env, "PUT", `/api/food/${nl.id}`, { user: "ana", body: { text: "cerveja", bebida: true, ml: 350, teor: 5 } });
+  assert.equal(r.status, 409, r.text);
+  assert.deepEqual(a.linha(nl.id), { confidence: "substituida", kcal: null, kcal_est: nl.kcal, manual: 0 });
+  assert.equal(await a.total(d), 650, "a estimativa não virou bebida somando ao real");
+  await a.ok("DELETE", `/api/food/${realId}`);
+  assert.equal(await a.total(d), nl.kcal);
+});
+
+test("6b: conta B no id da estimativa de A: 404 no PUT (comida e bebida) e erro no corrigir; A fica igual", async () => {
+  const env = makeEnv(), d = dia(-1), a = await conta(env, "ana"), b = await conta(env, "bia");
+  const nl = await estimativa(a, d, "jantar");
+  const antes = a.linha(nl.id);
+  for (const body of [{ protein: 25 }, { text: "cerveja", bebida: true, ml: 350, teor: 5 }]) {
+    const r = await call(env, "PUT", `/api/food/${nl.id}`, { user: "bia", body });
+    assert.equal(r.status, 404, r.text);
+  }
+  const c = await b.bruto("ciclo_comida_corrigir", { id: nl.id, kcal: 500, proteina: 20, confianca: "media" });
+  assert.ok(c.data.result.isError);
+  assert.deepEqual(a.linha(nl.id), antes);
+  assert.equal(await a.total(d), nl.kcal);
+  assert.equal(await b.total(d), 0);
 });
 
 test("3: bebida no jantar não conta como registro da refeição no recap, em qualquer ordem", async () => {

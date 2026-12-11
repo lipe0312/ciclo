@@ -21,7 +21,7 @@ function dadosDo(p: C.RecapPeriodo) {
   const dias = C.recapDias(p);
   const checkins = dias.flatMap((d) => { const c = checkinOf(d); return c ? [{ date: d, sleepH: c.sleepH }] : []; });
   const checkouts = dias.flatMap((d) => { const c = D.checkouts[d]; const a = alcoolNoDia(d); return c ? [{ date: d, alcohol: a ? a.alcohol : c.alcohol, trained: D.dias[d]?.treinou ?? c.trained, cardioMin: D.dias[d]?.cardioMin ?? c.cardio?.minutes ?? null, cardioType: c.cardio?.type ? C.CARDIO_BY_ID[c.cardio.type]?.nm ?? null : null }] : []; });
-  const faltando = C.refeicoesFaltando(p, (S.food as { date: string; meal: C.Meal | null }[]));
+  const faltando = C.refeicoesFaltando(p, (S.food as { date: string; meal: C.Meal | null; bebida?: boolean }[])); // #264 bebida sozinha não preenche a refeição
   return { dias, checkins, checkouts, faltando, alcool: diasAlcool() };
 }
 

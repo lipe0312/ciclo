@@ -11,7 +11,7 @@ import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia
 import { desmarcarNaoComi, marcarNaoComi, naoComiDe, naoComiIn, regrasMedias, salvarRegrasMedias } from "./comida-medias.ts";
 
 import { consultaAlcool, diasAlcool, medidaIn } from "./alcool.ts";
-import { CONTA_SQL, NAO_SUBSTITUIDA, alterou, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, NAO_SUBSTITUIDA, alterou, porQue, reconciliar } from "./comida-estimativa.ts";
 
 export type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 export const MAX_AUDIO = 4 * 1024 * 1024;
@@ -159,7 +159,12 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
 
   // #264 a estimativa que o registro real já trocou some da tela; editá-la (tela velha em outro aparelho) viraria linha manual sem kcal
   const vigente = (r: FoodRow) => r.confidence !== CONF_SUBSTITUIDA;
-  const TROCADA = "Essa estimativa já foi trocada pelo registro da refeição. Atualize a tela.";
+  const TROCADA = "Essa estimativa já foi trocada pelo registro da refeição.";
+  /** #264 o UPDATE alterou 0 linhas: apagada no meio = 404; trocada pelo real = 409. */
+  const perdeu = async (env: Env, uid: string, fid: string) => {
+    const pq = (await porQue(env, uid, [fid])).get(fid);
+    return pq === "apagado" ? new HttpError(404, "registro não encontrado") : new HttpError(409, pq === "trocado" ? TROCADA : "O registro mudou em outro aparelho.");
+  };
   on("PUT", "/api/food/:id", async (req, env, p, u) => {
     const b = await readJson<Record<string, unknown>>(req);
     const cur = await env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND id = ?2`).bind(u.id, p.id).first<FoodRow>();
@@ -176,7 +181,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const [up] = await env.DB.batch([env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
         bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL
         WHERE user_id=?1 AND id=?2${NAO_SUBSTITUIDA}`).bind(u.id, p.id, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado)), ...reconciliar(env, u.id, { date: cur.date })]); // #247 o real virou bebida: a refeição pode ter ficado sem registro
-      if (!alterou(up)) throw new HttpError(409, TROCADA); // #264 o real chegou entre a leitura e o UPDATE
+      if (!alterou(up)) throw await perdeu(env, u.id, p.id); // #264 o real chegou (ou a linha sumiu) entre a leitura e o UPDATE
       return json({ ok: true, kcal, prot: 0, source: "local", bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado });
     }
     const kcalIn = num(b.kcal, "kcal", 0, 20000, false), protIn = num(b.protein, "protein", 0, 1000, false);
@@ -192,7 +197,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       ...reconciliar(env, u.id, { date: cur.date }), // #247 a edição pode ter virado registro real (ou mudado de refeição)
       diaDepois(env, u.id, cur.date),
     ]);
-    if (!alterou(res[0])) throw new HttpError(409, TROCADA); // #264 o real chegou entre a leitura e o UPDATE
+    if (!alterou(res[0])) throw await perdeu(env, u.id, p.id); // #264 o real chegou (ou a linha sumiu) entre a leitura e o UPDATE
     return json({ ok: true, kcal, prot: protein, source, dia: diaOut(res[res.length - 1]) });
   });
 

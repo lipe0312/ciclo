@@ -2,7 +2,7 @@
 // período para corrigir em lote. Uma chamada = uma prévia (antes → depois por item) = uma aprovação = um lote do D1 = um
 // desfazer (ciclo_comida_desfazer volta cada registro à foto `antes`). Segue a preferência comida_aprovacao (#81).
 // Guarda o par texto original → itens finais (raw_original + items) para a #80. SQL com bind e sempre por user_id.
-import { CONTA_SQL, MUDOU_NO_MEIO, NAO_SUBSTITUIDA, alterou, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, porQue, reconciliar } from "./comida-estimativa.ts";
 import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, lerItensGravados, planejarEdicao } from "@ciclo/core";
 import type { DiffItem, ItemInformado } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -60,6 +60,8 @@ async function aplicar(env: Env, uid: string, p: PayloadEditar) {
     // #247 o "Não lembro" corrigido vira registro real: as outras estimativas da refeição saem da conta, no mesmo lote
     ...[...new Set(tentados.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]) : [];
   const oks = tentados.filter((_, i) => alterou(res[i])), perdeu = tentados.filter((_, i) => !alterou(res[i]));
+  // #264 não achado na leitura ou perdeu a corrida no lote: trocado pelo real, apagado ou editado à mão
+  const pq = await porQue(env, uid, [...calc.filter((c) => !c.r).map((c) => c.e.id), ...perdeu.map((c) => c.e.id)]);
   const datas = [...new Set(oks.map((c) => c.r.date))].sort();
   const porDia = await Promise.all(datas.map(async (d) => {
     const { results } = await env.DB.prepare(`SELECT kcal, protein FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} LIMIT 200`).bind(uid, d).all<{ kcal: number | null; protein: number | null }>();
@@ -67,8 +69,8 @@ async function aplicar(env: Env, uid: string, p: PayloadEditar) {
   }));
   return {
     editado: oks.length, lote, totalDoDia: porDia,
-    recusados: [...calc.filter((c) => !ok(c)).map((c) => ({ id: c.e.id, motivo: c.r ? RECUSA[c.plano && !c.plano.ok ? c.plano.motivo : "manual"] ?? "recusado" : "não encontrado" })),
-      ...perdeu.map((c) => ({ id: c.e.id, motivo: MUDOU_NO_MEIO }))],
+    recusados: [...calc.filter((c) => !ok(c)).map((c) => ({ id: c.e.id, motivo: c.r ? RECUSA[c.plano && !c.plano.ok ? c.plano.motivo : "manual"] ?? "recusado" : MOTIVO[pq.get(c.e.id) ?? "apagado"] })),
+      ...perdeu.map((c) => ({ id: c.e.id, motivo: MOTIVO[pq.get(c.e.id) ?? "apagado"] }))],
     mensagem: oks.length ? `Corrigi ${oks.length} registro(s) (${porDia.map((d) => `${d.data}: ${br(d.kcal)} kcal no dia`).join("; ")}). Ajuste no app em Comida; para voltar, ciclo_comida_desfazer.` : "Nada corrigido.",
   };
 }
