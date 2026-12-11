@@ -86,7 +86,7 @@ test("vazio: conta recém-criada pelo cadastro e mais nada (Primeiros passos pen
   const uid = env.DB.raw.prepare("SELECT id FROM user").get().id;
   const cont = Object.fromEntries(USER_TABLES.map((t) => [t, n(env, `SELECT COUNT(*) n FROM ${t} WHERE user_id = ?1`, uid)]));
   assert.deepEqual(contaNovaVazia(cont), [], JSON.stringify(cont));
-  assert.equal(cont.consent, 2); assert.equal(n(env, "SELECT COUNT(*) n FROM user"), 1);
+  assert.equal(cont.consent, 3); // termos, privacidade e maior18 (#344) assert.equal(n(env, "SELECT COUNT(*) n FROM user"), 1);
 });
 
 test("semi: Perfil respondido, 1 academia, 2 semanas de treinos, check-ins, 1 dor leve e comida de 3 dias", async () => {

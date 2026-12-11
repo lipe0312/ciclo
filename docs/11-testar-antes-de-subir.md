@@ -7,7 +7,7 @@ Cada teste abre direto na tela que importa, num banco de cenário conhecido e fi
 
 | Cenário | O que tem | Use para |
 |---|---|---|
-| `vazio` | conta recém-criada (nome, sobrenome, sexo, termos). Sem perfil, academia, treino, comida ou dor | Primeiros passos, primeiro cadastro de coisas, Hoje vazio |
+| `vazio` | conta recém-criada (nome, sobrenome, sexo, termos e aceite de maior de 18). Sem perfil, academia, treino, comida ou dor | Primeiros passos, primeiro cadastro de coisas, Hoje vazio |
 | `semi` | Perfil respondido, 1 academia, 2 semanas de treinos, check-ins, 1 dor leve, comida de 3 dias | Hoje, Semana, Treino, Diário, Comida, Corpo, gráficos |
 | `dono` | o `semi` + papel de dono, 2 convites (1 pendente), 3 de 10 vagas | Conta, convites, vagas |
 
@@ -38,8 +38,18 @@ Rode `npm run dev:cenario -- vazio --tela primeiros-passos/0` e confira em 390 e
 ```bash
 npm run e2e:primeiro-acesso   # cenário vazio, roteiro acima (Chrome headless, sobe e derruba o servidor sozinho, porta 8793)
 npm run e2e:pular             # cenário vazio, Pular por agora no passo 1
+npm run e2e:convite-novo      # convite novo: cadastro pelo convite
+npm run e2e:convite-app       # convite aberto no app
+npm run e2e:instalar          # tela de instalar o app
+npm run e2e:treino-atual      # treino do dia
+npm run e2e:navegacao         # navegação entre as telas
+npm run e2e:chat              # Chat
+npm run e2e:sem-academia      # treino sem academia cadastrada
+npm run e2e:teclado           # teclado e foco
+npm run e2e:diario            # Diário
+npm run e2e:mcp               # MCP (scripts/e2e-mcp.mjs)
 ```
-Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no console reprova o passo. Eles rodam no `npm run gate` (= `npm run check` + os 6 roteiros: `primeiro-acesso`, `pular`, `treino-atual`, `navegacao`, `chat`, `mcp`), que o CI roda em todo PR (job `e2e`). O `npm run check` continua só com typecheck, testes e build (rápido, sem Chrome), para rodar a cada commit.
+Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no console reprova o passo. Eles rodam no `npm run gate` (= `npm run check` + os 10 roteiros do `gate` no `package.json`: `primeiro-acesso`, `convite-novo`, `convite-app`, `pular`, `treino-atual`, `navegacao`, `chat`, `mcp`, `diario`, `sem-academia`; `instalar` e `teclado` existem como `npm run e2e:<nome>`, fora do `gate`), que o CI roda em todo PR (job `e2e`). O `npm run check` continua só com typecheck, testes e build (rápido, sem Chrome), para rodar a cada commit.
 
 ## O caminho de uma mudança (#164, D17 e N8)
 ```
