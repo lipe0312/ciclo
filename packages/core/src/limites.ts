@@ -145,6 +145,10 @@ export const GRATIS = {
 /** Estimativa conservadora de linhas escritas no D1 por requisição de escrita (contadores + a linha + índices). */
 export const LINHAS_POR_ESCRITA = 10;
 export const AVISO_PCT = 0.8, TRAVA_PCT = 0.95;
+/** #285/#350 Primeiro contador de escritas do dia e primeiro total de bytes no R2 em que `nivelGlobal` trava.
+ *  A reserva atômica do Worker (upload e transcrição) usa estes limites: depois da escrita, no máximo na trava. */
+export const ESCRITAS_TRAVA = Math.ceil(TRAVA_PCT * GRATIS.d1EscritasDia / LINHAS_POR_ESCRITA);
+export const R2_BYTES_TRAVA = Math.ceil(TRAVA_PCT * GRATIS.r2Bytes);
 
 const fracaoEscritas = (escritas: number) => escritas * LINHAS_POR_ESCRITA / GRATIS.d1EscritasDia;
 /** Percentual estimado das escritas de hoje mostrado ao dono quando alcança 70%. */
