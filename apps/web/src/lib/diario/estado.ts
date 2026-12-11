@@ -156,7 +156,7 @@ export async function saveRecap(b: RecapBody) {
     if (d.trained != null && dates.includes(d.date) && !S.week.attendance[d.date]) S.week.attendance[d.date] = d.trained ? "fui" : "nao_fui";
   }
   for (const r of b.refeicoes ?? []) {
-    if (S.food.some((f: any) => f.date === r.date && f.meal === r.meal)) continue;
+    if (S.food.some((f: any) => f.date === r.date && f.meal === r.meal && !f.bebida)) continue; // #264 igual ao Worker: bebida não é a refeição
     const t = r.text?.trim() ?? "", est = t ? C.estimateFood(t) : { kcal: 0, prot: 0 };
     S.food = S.food.concat({ id: `recap-${uid()}`, date: r.date, text: t || "Não lembro (estimativa)", kcal: est.kcal || C.estimativaRefeicao(r.meal, S.food as any), prot: est.prot || null, meal: r.meal, source: "local", confidence: "estimativa" });
   }

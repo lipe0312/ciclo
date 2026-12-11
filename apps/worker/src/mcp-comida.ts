@@ -17,7 +17,7 @@ import { basePessoal } from "./comida.ts";
 import { contextoMedias, marcarNaoComi } from "./comida-medias.ts";
 import { refeicoesACompletar } from "@ciclo/core/comida-medias";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
-import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, porQue, reconciliar } from "./comida-estimativa.ts";
 import { AVISO_DADO, S, addDays, dado, hhmm, horaSP, obj, today } from "./mcp-tipos.ts";
 import type { Args, Tool } from "./mcp-tipos.ts";
 
@@ -318,14 +318,21 @@ async function calcularCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
 async function aplicarCorrecao(env: Env, uid: string, p: PayloadCorrecao) {
   const calc = await calcularCorrecao(env, uid, p);
   const ok = calc.filter((c) => c.ok) as Extract<(typeof calc)[number], { ok: true }>[];
-  const guard = p.forcar ? "" : " AND manual = 0"; // constante do código, não do usuário
-  if (ok.length) await env.DB.batch([...ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
+  // #264 a condição "não substituída" vai no próprio UPDATE: o jantar real gravado entre o SELECT e o lote não reativa a estimativa
+  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}`; // constantes do código, não do usuário
+  const res = ok.length ? await env.DB.batch([...ok.map((c) => env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, raw_original = CASE WHEN ?5 IS NULL THEN raw_original ELSE COALESCE(raw_original, raw_text) END, raw_text = COALESCE(?5, raw_text), source = 'claude', confidence = 'media', manual = 0 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
     .bind(uid, c.r.id, c.kcal, c.prot, c.texto ?? null)),
     // #247 a estimativa corrigida vira registro real: as outras estimativas da refeição saem da conta
-    ...[...new Set(ok.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]);
+    ...[...new Set(ok.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]) : [];
+  const feitos = ok.filter((_, i) => alterou(res[i]));
+  // #264 o que a prévia listou e não foi gravado: trocado pelo real (entre a prévia e o sim, ou no meio do lote), apagado ou manual
+  const vistos = new Set(calc.map((c) => c.r.id));
+  const faltam = [...p.ids.filter((i) => !vistos.has(i)), ...ok.filter((_, i) => !alterou(res[i])).map((c) => c.r.id)];
+  const pq = await porQue(env, uid, faltam);
+  const recusados = [...calc.filter((c) => !c.ok).map((c) => ({ id: c.r.id, motivo: MOTIVO.manual })), ...faltam.map((i) => ({ id: i, motivo: MOTIVO[pq.get(i) ?? "apagado"] }))];
   return {
-    corrigido: ok.length, recusados: calc.filter((c) => !c.ok).map((c) => ({ id: c.r.id, motivo: "editado à mão pela pessoa: mantive" })),
-    mensagem: ok.length ? `Corrigi ${ok.length} registro(s). Ajuste no app em Comida.` : "Nada corrigido: os registros foram editados à mão pela pessoa.",
+    corrigido: feitos.length, recusados,
+    mensagem: feitos.length ? `Corrigi ${feitos.length} registro(s). Ajuste no app em Comida.` : `Nada corrigido: ${[...new Set(recusados.map((r) => r.motivo))].join("; ") || "nada a corrigir"}.`,
   };
 }
 
@@ -347,10 +354,14 @@ async function corrigir(a: Args, env: Env, uid: string) {
     if (!cur) throw new HttpError(404, "registro não encontrado");
     if (cur.manual && !forcar) throw new HttpError(409, "registro editado à mão pela pessoa: não sobrescrevi. Use forcar:true só se ela pediu.");
     // #247 virou registro real: as estimativas da mesma refeição saem da conta, no mesmo lote
-    await env.DB.batch([
-      env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, confidence = ?5, source = 'claude'${forcar ? ", manual = 0" : ""} WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`).bind(uid, fid, kcal, prot, conf),
+    const [up] = await env.DB.batch([
+      env.DB.prepare(`UPDATE food_log SET kcal = ?3, protein = ?4, confidence = ?5, source = 'claude'${forcar ? ", manual = 0" : ""} WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}${NAO_SUBSTITUIDA}`).bind(uid, fid, kcal, prot, conf),
       ...reconciliar(env, uid, { id: fid }),
     ]);
+    if (!alterou(up)) { // #264 perdeu a corrida: diz o porquê (apagado = 404)
+      const pq = (await porQue(env, uid, [fid])).get(fid) ?? "apagado";
+      throw new HttpError(pq === "apagado" ? 404 : 409, `nada corrigido: ${MOTIVO[pq]}. Leia o dia de novo (ciclo_comida_dia).`);
+    }
     return { ok: true };
   }
   let ids: string[];

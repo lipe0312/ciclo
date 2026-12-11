@@ -49,8 +49,9 @@ function abrirEdicao(f: FoodRow) {
     const kcal = num(d.kcal), prot = num(d.prot);
     if ((d.kcal.trim() && kcal == null) || (d.prot.trim() && prot == null)) return toast("Calorias e proteína: só números");
     // só o que o dono mexeu vale como ajuste manual; mudar apenas o texto refaz a estimativa
-    editFood(f.id, { text, meal: d.meal, kcal: d.kcal !== orig.kcal ? kcal ?? undefined : undefined, prot: d.prot !== orig.prot ? prot ?? undefined : undefined });
-    commit(); closeSheet(); toast("Registro atualizado");
+    const salvo = editFood(f.id, { text, meal: d.meal, kcal: d.kcal !== orig.kcal ? kcal ?? undefined : undefined, prot: d.prot !== orig.prot ? prot ?? undefined : undefined });
+    commit(); closeSheet();
+    void salvo.then((ok) => { if (ok) toast("Registro atualizado"); }); // #264 recusado: o aviso é o do servidor e o dia recarrega
   };
   const view = () => <>
     <SheetHead kicker={longDate(f.date)} title="Editar registro" />

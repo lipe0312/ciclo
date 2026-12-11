@@ -208,7 +208,8 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
     }
   }
   if (refs.length) {
-    const { results: hist } = await env.DB.prepare(`SELECT meal, kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND meal IS NOT NULL AND kcal IS NOT NULL AND ${CONTA_SQL}`)
+    // #264 a bebida não é a refeição: fica fora da média que estima o "Não lembro"
+    const { results: hist } = await env.DB.prepare(`SELECT meal, kcal FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND meal IS NOT NULL AND kcal IS NOT NULL AND bebida = 0 AND ${CONTA_SQL}`)
       .bind(uid, addDays(to, -28), to).all<{ meal: Meal; kcal: number }>();
     const seenRef = new Set<string>(), diasRelato = new Set<string>();
     refs.forEach((x, i) => {
@@ -225,9 +226,10 @@ export async function saveRecap(env: Env, uid: string, b: Record<string, unknown
       const est = text ? estimateFood(text) : { kcal: 0, prot: 0 };
       const kcal = est.kcal || estimativaRefeicao(meal, hist), prot = est.prot || null;
       // #247 o relato da pessoa é registro real: entra se a refeição não tem outro registro real e troca o "Não lembro" dela;
-      // o "Não lembro" só entra se a refeição está vazia (regravar não duplica nem um nem outro)
+      // o "Não lembro" só entra se a refeição está vazia (regravar não duplica nem um nem outro). #264 bebida não é registro
+      // da refeição: a cerveja do jantar não barra o "Não lembro" (e, na ordem inversa, as duas já contavam juntas)
       const vazia = text ? semRealNaRefeicao("?3", "?5")
-        : `NOT EXISTS (SELECT 1 FROM food_log WHERE user_id = ?1 AND date = ?3 AND meal = ?5 AND confidence IS NOT '${CONF_SUBSTITUIDA}')`;
+        : `NOT EXISTS (SELECT 1 FROM food_log WHERE user_id = ?1 AND date = ?3 AND meal = ?5 AND bebida = 0 AND confidence IS NOT '${CONF_SUBSTITUIDA}')`;
       st.push(env.DB.prepare(`INSERT INTO food_log (user_id, id, date, raw_text, meal, kcal, protein, kcal_est, protein_est, confidence, source, created_at)
         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6, ?7, 'estimativa', 'local', ?8 WHERE ${vazia}`)
         .bind(uid, `recap-${id()}`, d, text || TEXTO_NAO_LEMBRO, meal, kcal, prot, now));

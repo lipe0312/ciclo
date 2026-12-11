@@ -297,9 +297,13 @@ export function editarBebida(row: FoodRow, text: string, medida?: C.MedidaBebida
   }).catch(() => { Object.assign(row, antes); recalcularAlcool(row.date); commit(); });
 }
 
-export function editFood(id: string, patch: { text?: string; meal?: C.Meal | null; kcal?: number | null; prot?: number | null }) {
-  const row = foodRows().find((f) => f.id === id); if (!row) return;
-  const body: Record<string, unknown> = {};
+/**
+ * Edição otimista; resolve true se o servidor aceitou (ou ficou na fila offline). #264 recusa (409: a estimativa já foi trocada
+ * pelo registro real em outro aparelho) desfaz a edição local e recarrega o dia.
+ */
+export function editFood(id: string, patch: { text?: string; meal?: C.Meal | null; kcal?: number | null; prot?: number | null }): Promise<boolean> {
+  const row = foodRows().find((f) => f.id === id); if (!row) return Promise.resolve(false);
+  const antes = { ...row }, body: Record<string, unknown> = {};
   if (patch.text !== undefined && patch.text !== row.text) {
     row.text = patch.text; const e = estimarTexto(patch.text); row.kcal = e.kcal || null; row.prot = e.prot || null; row.source = "local"; row.confidence = null; body.text = patch.text;
   }
@@ -309,7 +313,13 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
     if (patch.prot != null) { row.prot = patch.prot; body.protein = patch.prot; }
     row.source = "local"; row.confidence = null;
   }
-  if (Object.keys(body).length) send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => receberDiaComida(row.date, r?.dia)).catch(() => {});
+  if (!Object.keys(body).length) return Promise.resolve(true);
+  return send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => { receberDiaComida(row.date, r?.dia); return true; })
+    .catch(async () => { Object.assign(row, antes); commit(); await recarregarDiaComida(row.date); return false; });
+}
+/** #264 o dia de comida como está no servidor (troca o que o app tinha desse dia). */
+export async function recarregarDiaComida(date: string) {
+  try { receberComida(await api<FoodResponse>("GET", `/api/food?from=${date}&to=${date}`), date, date); commit(); } catch { /* offline: fica o que há */ }
 }
 /**
  * #247 o servidor devolve o dia como conta depois de apagar/editar: a estimativa que voltou (o real da refeição saiu)

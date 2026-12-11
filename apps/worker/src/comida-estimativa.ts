@@ -18,6 +18,31 @@ const ESTIMATIVA = `${est("food_log")} AND food_log.meal IS NOT NULL`;
  * `food_log` sem alias. Substituída nunca; estimativa só se a refeição não tem registro real.
  */
 export const CONTA_SQL = `(food_log.confidence IS NOT '${CONF_SUBSTITUIDA}' AND NOT (${ESTIMATIVA} AND ${TEM_REAL}))`;
+/**
+ * #264 vai no WHERE do próprio UPDATE de correção/edição (não só no SELECT de antes): o registro real gravado por outro
+ * aparelho entre a leitura e a escrita troca a estimativa, e o UPDATE então não a reativa nem a vira manual sem kcal.
+ */
+export const NAO_SUBSTITUIDA = ` AND confidence IS NOT '${CONF_SUBSTITUIDA}'`;
+/** O UPDATE do lote mudou a linha (meta.changes do D1); 0 = a condição perdeu a corrida. */
+export const alterou = (r: D1Result | undefined) => Number(r?.meta?.changes ?? 0) > 0;
+const MUDOU_NO_MEIO = "o registro mudou enquanto eu gravava: leia o dia de novo";
+export type PorQue = "apagado" | "trocado" | "manual" | "mudou";
+export const MOTIVO: Record<PorQue, string> = {
+  apagado: "não encontrado (apagado)", trocado: "a estimativa já foi trocada pelo registro real da refeição: mantive",
+  manual: "editado à mão pela pessoa: mantive", mudou: MUDOU_NO_MEIO,
+};
+/**
+ * #264 por que a escrita não pegou estas linhas (o UPDATE com a condição alterou 0): apagada, trocada pelo real, editada à mão
+ * ou outra mudança. Só lê; filtrado por user_id, ids com bind (no máximo 50).
+ */
+export async function porQue(env: Env, uid: string, ids: readonly string[]): Promise<Map<string, PorQue>> {
+  const m = new Map<string, PorQue>(ids.map((i) => [i, "apagado"]));
+  if (!ids.length) return m;
+  const { results } = await env.DB.prepare("SELECT id, confidence, manual FROM food_log WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2)) LIMIT 50")
+    .bind(uid, JSON.stringify(ids.slice(0, 50))).all<{ id: string; confidence: string | null; manual: 0 | 1 }>();
+  for (const r of results) m.set(r.id, r.confidence === CONF_SUBSTITUIDA ? "trocado" : r.manual ? "manual" : "mudou");
+  return m;
+}
 /** A refeição `?meal` do dia `?date` da conta `?1` não tem registro real que conte (para o recap não duplicar). */
 export const semRealNaRefeicao = (date: string, meal: string) =>
   `NOT EXISTS (SELECT 1 FROM food_log r WHERE r.user_id = ?1 AND r.date = ${date} AND r.meal = ${meal} AND ${REAL_R})`;
