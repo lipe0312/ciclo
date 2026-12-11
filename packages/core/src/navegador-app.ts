@@ -27,20 +27,24 @@ const WEBVIEW_ANDROID = /;\s*wv\)/;
  *  Controller e os navegadores do iPhone (CriOS, FxiOS, EdgiOS) trazem. O app instalado na Tela de Início também vem sem ele. */
 const IOS = /\b(iPhone|iPad|iPod)\b/;
 const SAFARI = /\bSafari\//;
+/** #316 O iPadOS manda UA de Mac por padrão; só o toque (`navigator.maxTouchPoints` > 1) separa o iPad do Mac, que não tem tela de toque. */
+const MAC = /\bMacintosh\b/;
+const ehIos = (ua: string, toques: number) => IOS.test(ua) || (MAC.test(ua) && toques > 1);
 
-function sistemaDe(ua: string): SistemaApp {
-  if (IOS.test(ua)) return "ios";
+function sistemaDe(ua: string, toques: number): SistemaApp {
+  if (ehIos(ua, toques)) return "ios";
   if (/\bAndroid\b/.test(ua)) return "android";
   return null;
 }
 
 /** O link foi aberto dentro de um app? Diz qual e o sistema (iOS ou Android) para a dica de como abrir no navegador.
- *  `instalado` = o próprio Ciclo aberto pelo ícone (display-mode standalone): nunca é navegador de app. */
-export function navegadorDeApp(userAgent: unknown, instalado = false): NavegadorDeApp {
+ *  `instalado` = o próprio Ciclo aberto pelo ícone (display-mode standalone): nunca é navegador de app.
+ *  `toques` = `navigator.maxTouchPoints`: com UA de Mac e toque, é um iPad (#316). */
+export function navegadorDeApp(userAgent: unknown, instalado = false, toques: unknown = 0): NavegadorDeApp {
   if (instalado || typeof userAgent !== "string" || !userAgent) return { app: false };
-  const ua = userAgent;
-  for (const [nome, re] of MARCAS) if (re.test(ua)) return { app: true, nome, so: sistemaDe(ua) };
+  const ua = userAgent, t = typeof toques === "number" && Number.isFinite(toques) ? toques : 0;
+  for (const [nome, re] of MARCAS) if (re.test(ua)) return { app: true, nome, so: sistemaDe(ua, t) };
   if (WEBVIEW_ANDROID.test(ua) && /\bAndroid\b/.test(ua)) return { app: true, nome: "webview", so: "android" };
-  if (IOS.test(ua) && !SAFARI.test(ua)) return { app: true, nome: "webview", so: "ios" };
+  if (ehIos(ua, t) && !SAFARI.test(ua)) return { app: true, nome: "webview", so: "ios" };
   return { app: false };
 }

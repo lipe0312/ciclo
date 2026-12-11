@@ -11,12 +11,12 @@ export function AvisoApp({ info, link }: { info: Extract<NavegadorDeApp, { app: 
   const copiar = async () => {
     try { await navigator.clipboard.writeText(link); setCopia("ok"); } catch { setCopia("manual"); } // sem permissão: mostra o link para copiar à mão
   };
-  const app = NOME_APP_NAVEGADOR[info.nome];
+  const app = `${info.nome === "webview" ? "de" : "do"} ${NOME_APP_NAVEGADOR[info.nome]}`; // #316 "do Instagram", "de um app"
   return <div class="entrar cad cad-app">
     <div class="brand entrar-brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
     <h1>Abra este link no navegador</h1>
-    <p class="sub">Você abriu o convite dentro de {app}. Para criar sua conta com segurança, abra este link no Safari (iPhone) ou no Chrome (Android).</p>
-    <button type="button" class="btn pri lg full" onClick={copiar}><Icon id={copia === "ok" ? "check" : "edit"} />{copia === "ok" ? "Link copiado" : "Copiar link"}</button>
+    <p class="sub">Você abriu o convite dentro {app}. Para criar sua conta com segurança, abra este link no Safari (iPhone) ou no Chrome (Android).</p>
+    <button type="button" class="btn pri lg full" onClick={copiar}><Icon id={copia === "ok" ? "check" : "copy"} />{copia === "ok" ? "Link copiado" : "Copiar link"}</button>
     {copia === "ok" && <p class="small sub" role="status">Agora abra o Safari ou o Chrome, cole na barra de endereço e entre.</p>}
     {copia === "manual" && <div class="cad-form" role="status">
       <p class="small sub">Não deu para copiar sozinho. Toque no campo e copie o link.</p>
