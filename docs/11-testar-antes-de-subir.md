@@ -49,7 +49,7 @@ npm run e2e:teclado           # teclado e foco
 npm run e2e:diario            # Diário
 npm run e2e:mcp               # MCP (scripts/e2e-mcp.mjs)
 ```
-Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no console reprova o passo. Eles rodam no `npm run gate` (= `npm run check` + os 10 roteiros do `gate` no `package.json`: `primeiro-acesso`, `convite-novo`, `convite-app`, `pular`, `treino-atual`, `navegacao`, `chat`, `mcp`, `diario`, `sem-academia`; `instalar` e `teclado` existem como `npm run e2e:<nome>`, fora do `gate`), que o CI roda em todo PR (job `e2e`). O `npm run check` continua só com typecheck, testes e build (rápido, sem Chrome), para rodar a cada commit.
+Falham no primeiro passo errado e dizem qual, e qualquer erro ou aviso no console reprova o passo. Os 10 roteiros do `gate` (`primeiro-acesso`, `convite-novo`, `convite-app`, `pular`, `treino-atual`, `navegacao`, `chat`, `mcp`, `diario`, `sem-academia`) rodam no `npm run gate` (= `npm run check` + eles) e, no CI, um a um no job `e2e` (depois do `build`); o `check` roda em outro job. `instalar` e `teclado` existem como `npm run e2e:<nome>`, fora do `gate` e do CI. O `npm run check` continua só com typecheck, testes e build (rápido, sem Chrome), para rodar a cada commit.
 
 ## O caminho de uma mudança (#164, D17 e N8)
 ```

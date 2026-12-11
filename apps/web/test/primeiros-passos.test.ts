@@ -104,6 +104,15 @@ test("Usar sugestão e Usar do cadastro só marcam quando a pessoa toca", async 
   assert.deepEqual(marcados(), ["feminino"]);
 });
 
+test("#344 a idade sugerida do cadastro usa o dia de São Paulo de agora (hojeCadastro), não o `today` fixo do carregamento", () => {
+  const agora = Date.now;
+  try {
+    Date.now = () => Date.UTC(2030, 10, 14, 15, 0); // 14/11/2030 em SP: quem nasceu em 15/11/1996 tem 33 (com `today` de hoje seria outra idade)
+    contaNova(); abrir(6);
+    assert.match(texto(corpo()), /Do seu cadastro: feminino · 33 anos · 165 cm/);
+  } finally { Date.now = agora; }
+});
+
 test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e vai no PATCH do passo ao Continuar", async () => {
   contaNova(); abrir(8);
   await clicar("Leve", corpo());
