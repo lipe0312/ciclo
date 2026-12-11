@@ -6,10 +6,14 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import type { Account } from "./comum.tsx";
 
 const hoje = () => C.hojeCadastro(Date.now()); // #204 o dia de São Paulo, o mesmo do servidor
+/** #316 A recusa de idade do core e do servidor ("nascimento: idade de 18 a 110 anos") vira frase para a pessoa. */
+const IDADE = `Só maiores de ${C.IDADE_MINIMA} anos usam o Ciclo. Confira a data de nascimento.`;
+const legivel = (e: string) => (e.startsWith("nascimento: idade") ? IDADE : e.startsWith("nascimento") ? "Confira a data de nascimento." : e);
 
 export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Account) => void }) {
   const [f, setF] = useState({ nome: "", sobrenome: "", sexo: "" as C.Sexo | "", nascimento: "", alturaCm: "", pesoKg: "" });
   const [erro, setErro] = useState("");
+  const [erroNasc, setErroNasc] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (acc) setF({ nome: acc.name ?? "", sobrenome: acc.sobrenome ?? "", sexo: acc.sexo ?? "", nascimento: acc.nascimento ?? "", alturaCm: acc.alturaCm ? String(acc.alturaCm) : "", pesoKg: acc.pesoKg ? String(acc.pesoKg) : "" });
@@ -25,13 +29,13 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const set = (k: keyof typeof f) => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
 
   const salvar = async () => {
-    if (!v.ok) { setErro(v.erros.join("; ")); return; }
+    if (!v.ok) { setErro(v.erros.map(legivel).join("; ")); return; }
     setErro(""); setBusy(true);
     try {
       const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null } }>("PATCH", "/api/account/perfil", corpo);
       onSalvo({ ...acc, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
       toast("Perfil salvo");
-    } catch (e) { setErro(e instanceof HttpError ? e.message : "Sem conexão: nada foi salvo. Tente de novo."); } finally { setBusy(false); }
+    } catch (e) { setErro(e instanceof HttpError ? legivel(e.message) : "Sem conexão: nada foi salvo. Tente de novo."); } finally { setBusy(false); }
   };
 
   return <form class="card conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); void salvar(); }} noValidate>
@@ -42,8 +46,12 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     <span class="f" id="pf-sexo">Sexo</span>
     <div class="chips" role="group" aria-labelledby="pf-sexo">{C.SEXOS.map((s) =>
       <button type="button" key={s} class="chip tall" aria-pressed={f.sexo === s} onClick={() => setF((x) => ({ ...x, sexo: s }))}>{C.SEXO_TEXTO[s]}</button>)}</div>
-    <label class="f" for="pf-nasc">Nascimento (opcional)</label>
-    <input id="pf-nasc" class="input" type="date" value={f.nascimento} onInput={set("nascimento")} autocomplete="bday" max={hoje()} />
+    <label class="f" for="pf-nasc">Nascimento (opcional, {C.IDADE_MINIMA} anos ou mais)</label>
+    {/* #316 valida ao sair do campo: a recusa aparece embaixo dele, antes do Salvar */}
+    <input id="pf-nasc" class="input" type="date" value={f.nascimento} autocomplete="bday" max={C.nascimentoMaximo(hoje())}
+      onInput={(e) => { set("nascimento")(e); setErroNasc(""); }} aria-invalid={!!erroNasc} aria-describedby={erroNasc ? "pf-nasc-e" : undefined}
+      onBlur={(e) => { const n = C.nascimentoValido(e.currentTarget.value, hoje()); setErroNasc(n.ok ? "" : legivel(n.erro)); }} />
+    {erroNasc && <p id="pf-nasc-e" class="tiny" role="alert" style="color:var(--warn);margin-top:4px">{erroNasc}</p>}
     <div class="conta-duas">
       <div><label class="f" for="pf-alt">Altura (cm, opcional)</label>
         <input id="pf-alt" class="input num" inputMode="numeric" value={f.alturaCm} onInput={set("alturaCm")} maxLength={3} /></div>
