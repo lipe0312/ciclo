@@ -134,12 +134,20 @@ export const somarEscrita = (env: Env, now = Date.now()) =>
 export async function somarEscritaAceita(env: Env, now = Date.now()) {
   try { await somarEscrita(env, now).run(); } catch (e) { console.error("uso_dia", e instanceof Error ? e.name : "erro"); }
 }
-/** #285 Condição SQL da reserva do upload: o app inteiro ainda não está na trava (escritas de hoje e bytes no R2), lida dentro
- *  do batch que insere a mídia. Usa ?13 (dia), ?14 (limite de escritas) e ?15 (limite de bytes). */
-export const FORA_DA_TRAVA = `(SELECT COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?13), 0)) < ?14
-  AND (SELECT COALESCE(SUM(bytes), 0) FROM media) < ?15`;
-/** #285 Valores de ?13–?15 do FORA_DA_TRAVA. */
-export const reservaGlobal = (now = Date.now()) => [diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA] as const;
+/** #285 Reserva do upload, lida no mesmo batch (transação) que insere a mídia: as duas condições saem como colunas num SELECT
+ *  logo antes do INSERT, que só entra se ambas valem. Assim o código do 429 vem do que a própria reserva recusou, sem releitura.
+ *  ?1 conta, ?2 tamanho do envio, ?3 cota da conta (null = sem cota), ?4 dia, ?5 limite de escritas, ?6 limite de bytes. */
+const CABE_NA_CONTA = "(?3 IS NULL OR (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE user_id = ?1) + ?2 <= ?3)";
+/** Mesma regra nas duas trilhas: depois deste envio, o app fica no máximo na trava (9.499 → 9.500; bytes + tamanho ≤ limite). */
+const FORA_DA_TRAVA = "(COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?4), 0) + 1 <= ?5 AND (SELECT COALESCE(SUM(bytes), 0) FROM media) + ?2 <= ?6)";
+export const lerReserva = (env: Env, uid: string, bytes: number, limite: number | null, now = Date.now()) =>
+  env.DB.prepare(`SELECT ${CABE_NA_CONTA} AS cabe_conta, ${FORA_DA_TRAVA} AS fora_trava`).bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA);
+/** INSERT da mídia condicionado às duas condições da reserva (mesmos parâmetros ?1–?6; ?7–?15 são os campos da mídia). */
+export const inserirMidiaReservada = (env: Env, uid: string, bytes: number, limite: number | null, now: number,
+  m: { id: string; kind: string; key: string; mime: string; equipmentId: string | null; exerciseId: string | null; gymId: string | null; note: string | null }) =>
+  env.DB.prepare(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at)
+    SELECT ?1, ?7, ?8, ?9, ?10, ?2, ?11, ?12, ?13, ?14, ?15 WHERE ${CABE_NA_CONTA} AND ${FORA_DA_TRAVA} RETURNING id`)
+    .bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA, m.id, m.kind, m.key, m.mime, m.equipmentId, m.exerciseId, m.gymId, m.note, now);
 /** #285 No batch do upload, depois da inserção: +1 escrita só se a mídia desta conta entrou (atômico com ela). */
 export const somarEscritaDoUpload = (env: Env, uid: string, mid: string, now = Date.now()) =>
   env.DB.prepare(`INSERT INTO uso_dia (dia, escritas) SELECT ?1, 1 FROM media WHERE user_id = ?2 AND id = ?3

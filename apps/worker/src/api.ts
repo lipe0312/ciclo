@@ -10,7 +10,7 @@ import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
-import { FORA_DA_TRAVA, exigirCotaConta, exigirCotaGlobal, reservaGlobal, somarBytesR2, somarEscritaAceita, somarEscritaDoUpload, usoGlobal } from "./limites.ts";
+import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaAceita, somarEscritaDoUpload } from "./limites.ts";
 import { dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { gerarTreinoDoDia } from "./treino-gerado.ts";
 import { cancelarSessao, removerExercicio, resumirSeTerminada } from "./treino-corrigir.ts";
@@ -672,18 +672,16 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
     // A condição no INSERT reserva atomicamente o espaço da conta e a vaga antes da trava global se dois envios couberam na
     // leitura inicial (#285: 9.499 → 9.500, nunca 9.501). Bytes e a escrita contada entram no mesmo batch: tudo ou nada.
     const now = Date.now();
-    const [inserida] = await env.DB.batch([
-      env.DB.prepare(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at)
-        SELECT ?11, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
-        WHERE (?12 IS NULL OR (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE user_id = ?11) + ?5 <= ?12) AND ${FORA_DA_TRAVA}
-        RETURNING id`)
-        .bind(mid, kind, key, mime, body.length, equipmentId, exerciseId, gid, note, now, uid, limite, ...reservaGlobal(now)),
+    const [reserva, inserida] = await env.DB.batch([
+      lerReserva(env, uid, body.length, limite, now),
+      inserirMidiaReservada(env, uid, body.length, limite, now, { id: mid, kind, key, mime, equipmentId, exerciseId, gymId: gid, note }),
       somarBytesR2(env, uid, mid, now),
       somarEscritaDoUpload(env, uid, mid, now),
     ]);
     if (!inserida.results.length) {
-      if (limite !== null && (await usoGlobal(env, now)).nivel !== "trava") throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
-      throw new HttpError(429, COTA_MSG.global, "cota_global");
+      const r = reserva.results[0] as { cabe_conta: number; fora_trava: number } | undefined;
+      if (!r?.fora_trava || limite === null) throw new HttpError(429, COTA_MSG.global, "cota_global");
+      throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
     }
   } catch (e) { await env.MEDIA.delete(key); throw e; }
   return json({ id: mid, kind }, 201);
