@@ -34,7 +34,7 @@ test("item 1: Dona, prof., professora, enfermeira e Mrs. antes de nome capitaliz
 });
 test("item 1: Dra. e paciente com nome minúsculo fora da lista de prenomes", () => {
   for (const [s, w] of [["Dra. zuleica", "zuleica"], ["dr. zacarias", "zacarias"], ["a dra. zuleica mandou descansar", "zuleica"],
-    ["paciente zuleica quintanilha", "quintanilha"], ["Paciente zuleica quintanilha 45 anos", "zuleica"], ["dona zuleica", "zuleica"]]) {
+    ["paciente zuleica quintanilha", "quintanilha"], ["Paciente zuleica quintanilha 45 anos", "zuleica"], ["dona maria", "maria"]]) {
     pego(s, w); idem(s); iaTira(s, w);
   }
   assert.equal(filtrarPiiIa("a dra. zuleica mandou descansar").texto, "a dra. [nome removido] mandou descansar");
@@ -51,7 +51,7 @@ test("item 1: frases comuns com os mesmos tratamentos ficam", () => {
     "o dr. disse para descansar", "a dra. pediu exame de sangue", "a dra. nutricionista mandou mais proteína", "o dr. ortopedista liberou",
     "a dra. recomenda descanso", "dr. de plantão", "o dr. receita dipirona", "a dra. orienta alongar", "dr. clínico geral",
     "o professor mandou 3x10", "a professora passou supino", "professor de educação física", "o prof. disse ok", "prof. da academia",
-    "a enfermeira mediu a pressão", "enfermeira chefe", "Falei com o professor. Ele passou supino", "Falei com o professor. Amanhã volto",
+    "a enfermeira mediu a pressão", "enfermeira chefe", "dona zuleica" /* revisão 7: Dona + minúscula só com prenome comum */, "Falei com o professor. Ele passou supino", "Falei com o professor. Amanhã volto",
     "paciente diabética", "paciente em jejum", "a paciente relatou dor", "paciente refere dor no ombro", "paciente hipertensa sedentária",
     "o professor Personal mandou", "enfermeira Chefe", "Professor de Educação Física", "assisti o Mr. Olympia", "Ms. Olympia 2026", "Obrigado, Dr.\nAmanhã treino", "Sr.\n\nSupino 3x10", "senhora\nzuleica"]) fica(s);
 });
@@ -174,4 +174,62 @@ test("desempenho: regras novas dentro das metas da #346 e linear em entrada host
     for (let r = 0; r < 3 && razao >= 8; r++) razao = Math.min(razao, melhor(() => filtrarPiiIa(encher(p, 256 * 1024)), 2) / melhor(() => filtrarPiiIa(encher(p, 64 * 1024)), 2));
     assert.ok(razao < 8, `"${p}": razão ${razao.toFixed(1)} (linear ~4)`);
   }
+});
+
+// ---- revisão dupla da #355 ----
+test("revisão A/B: entrada hostil de 256 KB (palavra sem espaço com Dr., vírgulas) segue linear", () => {
+  const N = 256 * 1024;
+  const casos: Record<string, string> = {
+    dr_dig: "Dr.Dr1".repeat(Math.floor(N / 6)), virgulas: "Dr. A" + ",".repeat(N) + "x", pontos_virgula: "Sra. Zuleica" + ";".repeat(N) + "x",
+    letras: "Sra. Z" + "a".repeat(N) + "1", letras_dr: ("Dr. Z" + "a".repeat(200) + "1 ").repeat(Math.floor(N / 207)), sra_nl: "Sra.\nZuleica ".repeat(Math.floor(N / 13)),
+    marca_tab: "[nome removido]\tZuleica de quintanilha ".repeat(Math.floor(N / 40)), dona: "Dona Zuleica ".repeat(Math.floor(N / 13)),
+    silva_virgula: "Silva,".repeat(Math.floor(N / 6)), silva_espaco_virgula: "SILVA , ".repeat(Math.floor(N / 8)),
+  };
+  for (const [k, s] of Object.entries(casos)) {
+    for (const [fn, f] of [["filtrarPiiIa", () => filtrarPiiIa(s)], ["suspeitaPii", () => suspeitaPii(s)], ["laudo", () => reduzirLaudo(s)]] as const) {
+      const a = performance.now(); f(); const ms = performance.now() - a;
+      assert.ok(ms < 1500, `${k} ${fn}: ${ms.toFixed(0)} ms`);
+    }
+  }
+});
+test("revisão 1: tratamento numa linha e o nome na linha de resultado do laudo é suspeito", () => {
+  const r = reduzirLaudo("Sra.\nzuleica  Glicose 92 mg/dL 70 a 99");
+  assert.ok(r.suspeito || !r.texto.toLowerCase().includes("zuleica"), JSON.stringify(r));
+  const r2 = reduzirLaudo("Dr.\nZuleica Quintanilha Glicose 92 mg/dL 70 a 99");
+  assert.ok(r2.suspeito || !r2.texto.includes("Zuleica"), JSON.stringify(r2));
+  assert.equal(reduzirLaudo("Obs.\nGlicose 92 mg/dL 70 a 99").suspeito, false);
+  assert.equal(reduzirLaudo("Laboratório Modelo\nGlicose 92 mg/dL 70 a 99").suspeito, false);
+});
+test("revisão 2: sobrenome que também é palavra (Padrão) não some do nome", () => {
+  assert.equal(f("Glicose 92 mg/dL Maria Padrão"), "Glicose 92 mg/dL [nome removido]");
+});
+test("revisão 3: palavra longa colada (sem espaço) depois de Dra. sai inteira", () => {
+  const w = "zuleica".repeat(7);
+  assert.equal(filtrarPiiIa(`Dra. ${w} pediu`).texto, "Dra. [nome removido] pediu");
+  assert.equal(filtrarPiiIa(`Sra. ${w.replace("z", "Z")} pediu`).texto, "Sra. [nome removido] pediu");
+});
+test("revisão 4: nome raro seguido de esteve/teve/fez também é pego", () => {
+  for (const s of ["A senhora zuleide esteve aqui", "a senhora zuleide teve alta", "o senhor valdemar fez o treino", "a senhora zuleide mora perto"]) { pego(s, s.split(" ")[2]); iaTira(s, s.split(" ")[2]); }
+});
+test("revisão 5: nome achado na última volta ainda leva a data antiga da mesma linha", () => {
+  // cadeia alternada (maiúscula, conector + minúscula) que antes pedia uma volta por elo
+  for (let k = 0; k <= 12; k++) {
+    const elos = Array.from({ length: k }, () => "\t\tZuleica de quintanilha").join("");
+    const r = filtrarPiiIa(`Sra. Zuleica${elos} 12/04/1980. Supino 3x10.`, { hoje: Date.UTC(2026, 11, 11) });
+    assert.ok(!/zuleica|quintanilha|1980/i.test(r.texto), `${k}: ${r.texto}`);
+    assert.ok(r.texto.endsWith(". Supino 3x10."), r.texto);
+  }
+});
+test("revisão 6: a falha fechada troca só o nome; o resto da frase fica", () => {
+  const elos = Array.from({ length: 40 }, () => "\t\tZuleica de quintanilha").join("");
+  for (const s of [`Sra. Zuleica${elos} amanhã antes do treino.`, `Sra. Zuleica${" de quintanilha".repeat(300)} amanhã antes do treino.`]) {
+    const r = filtrarPiiIa(s);
+    assert.ok(r.texto.includes("amanhã antes do treino"), r.texto.slice(-80));
+    assert.ok(!/zuleica|quintanilha/i.test(r.texto), r.texto.slice(0, 120));
+    assert.equal(suspeitaPii(r.texto), false);
+  }
+});
+test("revisão 7: Dona e Mrs. não cortam palavra comum", () => {
+  for (const s of ["A dona troca o treino", "a dona abre cedo", "a dona fecha às 22h", "dona de casa", "Dona de casa", "Mrs. olympia", "a dona cobra a mensalidade"]) fica(s);
+  pego("Mrs. Smith", "Smith"); pego("Dona Zuleica", "Zuleica"); pego("dona maria", "maria");
 });

@@ -164,10 +164,10 @@ const RE_NUM_LONGO = /(?<![\d.,])(?:\d{4}(?: \d{4}){2,}|\d(?:\.?\d){6,})(?!\d)(?
 // ("Sra.\nzuleica"); palavra inteira (professor, Dona) só com espaço: "Falei com o professor. Ele…" fica
 const RE_SUSPEITO = new RegExp(`(?<![${L}])(?:(?:(?:d|s)r(?:a|\\.?ª)?|srta|profa?|mrs)(?:\\.[ \\t]{0,3}(?:\\r?\\n[ \\t]{0,3})?|[ \\t]{1,3})`
   + `|(?:doutora?|senhora?|paciente)(?:\\.[ \\t]{0,3}|[ \\t]{1,3})|(?:dona|professora?|enfermeir[ao])[ \\t]{1,3})`, "gi");
-/** #355 grupo do tratamento (pela grafia sem pontuação): S = Sr/Sra/senhora/Dona/Mrs (uma palavra minúscula com cara de
+/** #355 grupo do tratamento (pela grafia sem pontuação): S = Sr/Sra/Srta/senhor(a) (uma palavra minúscula com cara de
  *  nome basta), D = Dr/Dra/doutor(a) (idem, menos especialidade), P = paciente (precisa de sobrenome ou prenome depois),
- *  O = prof./professor(a)/enfermeiro(a) (minúscula só se for prenome comum). */
-const GRUPO_TRAT: Record<string, "S" | "D" | "P" | "O"> = { sr: "S", sra: "S", srta: "S", senhor: "S", senhora: "S", dona: "S", mrs: "S",
+ *  O = Dona, Mrs., prof./professor(a)/enfermeiro(a) (minúscula só se for prenome comum: "a dona troca o treino" fica). */
+const GRUPO_TRAT: Record<string, "S" | "D" | "P" | "O"> = { sr: "S", sra: "S", srta: "S", senhor: "S", senhora: "S",
   dr: "D", dra: "D", doutor: "D", doutora: "D", paciente: "P" };
 // #355 depois de Dr./Dra., especialidade ou cargo não é nome ("a dra. nutricionista", "o dr. ortopedista", "dr. clínico geral")
 const ESPECIALIDADE: ReadonlySet<string> = new Set(("nutri endocrino orto cardio fisio gineco dermato neuro uro oftalmo otorrino clinico clinica "
@@ -175,7 +175,7 @@ const ESPECIALIDADE: ReadonlySet<string> = new Set(("nutri endocrino orto cardio
 const ESPECIALIDADE_FIM = /(?:ista|logo|loga|atra|euta)$/;
 // #355 depois de um nome raro em -e/-ar/-er/-ir ("a senhora zuleide ligou"): verbo no passado ou de fala; verbo de
 // verdade ("a senhora consegue fazer", "sente dor") não é seguido disso
-const DEPOIS_DO_NOME: ReadonlySet<string> = new Set("disse veio foi vai era estava falava ligava".split(" "));
+const DEPOIS_DO_NOME: ReadonlySet<string> = new Set("disse veio foi vai era estava esteve teve fez trouxe quis deu tinha ficava chegava mora falava ligava".split(" "));
 const PALAVRA_NOME = /^[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’]{0,29}(?:-[A-Za-zÀ-ÖØ-öø-ÿ]{1,20})?$/;
 // palavras que NUNCA entram num nome solto (cortam a sequência): tratamentos (o "Dr Fulano" sem ponto vira suspeito),
 // começo de frase comum e termos de treino e de exame ("Supino Reto", "Elevação Lateral", "Proteína C Reativa")
@@ -189,7 +189,7 @@ const EXCECOES: ReadonlySet<string> = new Set(("dr dra sr sra srta doutor doutor
   + "laboratorio exame exames resultado completo referencia valores metodo material sangue soro plasma jejum total reativa livre data coleta "
   + "masculino feminino sexo idade unidade medico medica solicitante convenio plano "
   // #355 o que vem depois de professor/enfermeira/Mr. sem ser nome ("professor Personal", "enfermeira Chefe", "Mr. Olympia")
-  + "personal trainer chefe padrao educacao fisica olympia").split(" "));
+  + "personal trainer chefe educacao fisica olympia").split(" "));
 // #313 sobrenomes muito comuns: só servem para ligar "Silva\tMaria" (sobrenome antes do prenome, separador mole); sozinhos
 // nunca cortam nada. Ficam de fora os que também são palavra comum (dias, ramos, campos, nascimento...)
 const SOBRENOMES: ReadonlySet<string> = new Set(("silva santos oliveira souza sousa rodrigues ferreira alves pereira lima gomes costa ribeiro "
@@ -286,9 +286,19 @@ function fimNome(s: string, v: number, lim: number): number {
   // chama limita `lim` (campo, próximo "Dr.") ou pula o que já foi achado (suspeitos), então segue linear
   let p = v, fim = v, mole = false, ant = { limpo: "", d: "" };
   for (let palavras = 0; p < lim; ) {
-    let q = p; while (q < lim && !BRANCO(s.charCodeAt(q)) && !"\n\r|:".includes(s[q])) q++;
+    let q = p; while (q < lim && q - p < 64 && !BRANCO(s.charCodeAt(q)) && !"\n\r|:".includes(s[q])) q++;
+    if (q - p >= 64 && q < lim && !BRANCO(s.charCodeAt(q)) && !"\n\r|:".includes(s[q])) {
+      // #355 palavra com mais de 64: só entra se for toda de letras (nome longo sai inteiro); senão o nome acaba antes
+      // dela. Cada trecho de letras é lido uma vez (quem chama pula o que já achou): linear até em "Dr.Dr1Dr.Dr1…"
+      if (!SO_LETRAS.test(s.slice(p, q))) break;
+      while (q < lim && letraDeNome(s.charCodeAt(q))) q++;
+      for (let k = 0; k < 3 && q < lim && ",;.".includes(s[q]); k++) q++;
+      if (q < lim && !BRANCO(s.charCodeAt(q)) && !"\n\r|:".includes(s[q])) break;
+    }
     if (q < lim && s[q] === ":") break; // palavra antes de ":" é o próximo rótulo
-    const w = s.slice(p, q), limpo = w.replace(/[,;]+$/, ""), d = dobrar(limpo).replace(/\.$/, "");
+    const w = s.slice(p, q);
+    let t = w.length; while (t > 0 && (w[t - 1] === "," || w[t - 1] === ";")) t--; // laço, não regex com "+$" (quadrática)
+    const limpo = w.slice(0, t), d = dobrar(limpo).replace(/\.$/, "");
     if (w === "," && palavras === 1 && inversao(s, ant.limpo, ant.d, q, lim)) { // #355 "SILVA , MARIA": a vírgula solta liga
       const nx = proximaPalavra(s, q, lim); if (nx.r < 0) break;
       p = nx.r; mole = nx.mole; continue;
@@ -309,6 +319,8 @@ function fimNome(s: string, v: number, lim: number): number {
   return fim;
 }
 const MINUSCULA = /[a-zß-öø-ÿ]/;
+const SO_LETRAS = /^[A-Za-zÀ-ÖØ-öø-ÿ'’-]+$/;
+const letraDeNome = (c: number) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c === 39 || c === 0x2019 || c === 45 || (c >= 0xc0 && c <= 0xff && c !== 0xd7 && c !== 0xf7);
 const PALAVRA_LETRAS = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’]{0,29}(?:-[A-Za-zÀ-ÖØ-öø-ÿ]{1,20})?$/;
 /** #239 Nome minúsculo logo depois de um rótulo de nome ("paciente: joao silva"): só se a 1ª palavra for prenome comum;
  *  segue por palavras só de letras (para em número, pontuação, nome de exame, termo de treino ou próximo rótulo). */
@@ -674,12 +686,49 @@ type Trecho = { i: number; f: number };
 /** Trechos com cara de nome que sobraram (o nome suspeito, sem o tratamento). `todos` = false para no primeiro. */
 function suspeitos(s: string, opcoes: OpcoesSuspeita, todos: boolean): Trecho[] {
   const out: Trecho[] = [], n = s.length;
-  const achou = (i: number, f: number) => { out.push({ i, f: Math.max(f, i + 1) }); return !todos; };
+  // #355 com `todos`, o que começa dentro de um trecho já achado é pulado (sem teto e ainda linear)
+  let pulo = 0;
+  const achou = (i: number, f: number) => {
+    if (todos) f = continuar(Math.max(f, i + 1));
+    out.push({ i, f: Math.max(f, i + 1) }); pulo = Math.max(pulo, f);
+    return !todos;
+  };
   /** Fim do nome capitalizado que começa em `v` (com sobrenomes); no mínimo a palavra inteira (só letras: "Odalina:" e
    *  "Odalina." deixam a pontuação, e o nome nunca atravessa o ponto final). */
   const fimCap = (v: number) => {
-    let e = v; while (e < n && (letraOuDigito(s.charCodeAt(e)) || "'’-".includes(s[e]))) e++;
-    return Math.max(fimNome(s, v, n), e); // #355 sem teto de 600: quem já está dentro de um trecho achado é pulado
+    let e = v; while (e < n && e - v < 64 && (letraOuDigito(s.charCodeAt(e)) || "'’-".includes(s[e]))) e++;
+    return Math.max(fimNome(s, v, n), e);
+  };
+  /** #355 "de quintanilha de souza de brandao" inteira (conector + palavra minúscula, de novo e de novo) depois de `q`
+   *  (o espaço logo depois do 1º conector); -1 se nem o 1º elo vale. Cadeias não se cruzam ("[" corta): linear. */
+  const cadeia = (q: number) => {
+    let f = -1;
+    for (let r = q; ; ) {
+      const p = palavraEm(s, r + 1), w = p.d;
+      if (!(w.length >= 2 && /^[a-zß-ÿ'’-]+$/.test(w) && !vocabulario(w) && !CONECTOR.has(w))) break;
+      f = r + 1 + w.length;
+      if (p.q !== f || f >= n || s.charCodeAt(f) !== 32) break; // pontuação ou fim: a cadeia acaba aqui
+      const c = palavraEm(s, f + 1);
+      if (!CONECTOR.has(c.d) || c.q >= n || s.charCodeAt(c.q) !== 32) break;
+      r = c.q;
+    }
+    return f;
+  };
+  /** #355 O que viria a ser suspeito quando o trecho que acaba em `f` virar marcador (separador mole + maiúscula, ou
+   *  conector + minúscula) já entra no trecho: uma volta só, em vez de uma volta por elo (que levava à falha fechada). */
+  const continuar = (f: number) => {
+    for (;;) {
+      let r = f, tab = false;
+      while (r < n && BRANCO(s.charCodeAt(r))) { if (s.charCodeAt(r) === 9) tab = true; r++; }
+      if (r === f || r >= n) return f;
+      const mole = tab || r - f > 1, { d, q } = palavraEm(s, r);
+      if (d.length < 2 || /\d/.test(d) || (vocabulario(d) && !CONECTOR.has(d))) return f;
+      let g = -1;
+      if (MAIUSCULA.test(s[r])) { if (mole && !siglaComHifen(d) && !chaveEm(s, r) && !seguidoDeNumero(s, q)) g = fimCap(r); }
+      else if (CONECTOR.has(d) && q < n && s.charCodeAt(q) === 32) g = cadeia(q);
+      if (g <= r) return f;
+      f = g;
+    }
   };
   if (opcoes.laudo) {
     RE_ROT_NOME.lastIndex = 0;
@@ -697,27 +746,17 @@ function suspeitos(s: string, opcoes: OpcoesSuspeita, todos: boolean): Trecho[] 
     }
   }
   RE_MARCA_NOME.lastIndex = 0;
-  let pulo = 0; // #355 com `todos`, o que começa dentro de um trecho já achado é pulado (sem teto e ainda linear)
+  pulo = 0;
   for (let m: RegExpExecArray | null; (m = RE_MARCA_NOME.exec(s)); ) {
     if (!marcaDeNome(s, m.index)) continue;
     const sep = m[1], mole = sep.includes("\t") || sep.length > 1;
     const v = m.index + m[0].length, { d, q } = palavraEm(s, v);
     if (v < pulo || d.length < 2 || /\d/.test(d) || (vocabulario(d) && !CONECTOR.has(d))) continue;
     if (MAIUSCULA.test(s[v])) {
-      if (mole && !siglaComHifen(d) && !chaveEm(s, v) && !seguidoDeNumero(s, q)) { const f = fimCap(v); pulo = f; if (achou(v, f)) return out; }
+      if (mole && !siglaComHifen(d) && !chaveEm(s, v) && !seguidoDeNumero(s, q) && achou(v, fimCap(v))) return out;
     } else if (CONECTOR.has(d) && q < n && s.charCodeAt(q) === 32) {
-      // #355 a cadeia inteira de uma vez ("de quintanilha de souza de brandao"): uma volta por elo levava à falha fechada
-      let f = -1;
-      for (let r = q, k = 0; k < 64; k++) {
-        const p = palavraEm(s, r + 1), w = p.d;
-        if (!(w.length >= 2 && /^[a-zß-ÿ'’-]+$/.test(w) && !vocabulario(w) && !CONECTOR.has(w))) break;
-        f = r + 1 + w.length;
-        if (p.q !== f || f >= n || s.charCodeAt(f) !== 32) break; // pontuação ou fim: a cadeia acaba aqui
-        const c = palavraEm(s, f + 1);
-        if (!CONECTOR.has(c.d) || c.q >= n || s.charCodeAt(c.q) !== 32) break;
-        r = c.q;
-      }
-      if (f > 0) { pulo = f; if (achou(v, f)) return out; }
+      const f = cadeia(q);
+      if (f > 0 && achou(v, f)) return out;
     }
   }
   RE_SUSPEITO.lastIndex = 0;
@@ -725,23 +764,25 @@ function suspeitos(s: string, opcoes: OpcoesSuspeita, todos: boolean): Trecho[] 
   for (let m: RegExpExecArray | null; (m = RE_SUSPEITO.exec(s)); ) {
     const v = m.index + m[0].length, maiuscula = MAIUSCULA.test(s[v] ?? "");
     if (v < pulo || (!maiuscula && !MINUSCULA.test(s[v] ?? ""))) continue;
-    let q = v; while (q < n && q - v < 40 && !ehEspaco(s.charCodeAt(q))) q++;
-    const d = dobrar(s.slice(v, q).replace(/[,;.:!?)]+$/, ""));
-    // #355 depois de Mrs. vem sempre nome ("Mrs. Smith" não é o aparelho Smith)
-    if ((EXCECOES.has(d) && !/^mrs/i.test(m[0])) || ANALITO.has(d)) continue;
-    if (maiuscula) { const f = fimCap(v); pulo = f; if (achou(v, f)) return out; continue; }
+    // a palavra inteira (#355 até 64; mais longa só se for toda de letras: "zuleicazuleica…" sai inteira)
+    let q = v; while (q < n && q - v < 64 && !ehEspaco(s.charCodeAt(q))) q++;
+    if (q - v >= 64 && SO_LETRAS.test(s.slice(v, q))) while (q < n && letraDeNome(s.charCodeAt(q))) q++;
+    let e = q; while (e > v && ",;.:!?)".includes(s[e - 1])) e--;
+    const d = dobrar(s.slice(v, e));
+    // #355 depois de Mrs. com maiúscula vem nome ("Mrs. Smith" não é o aparelho Smith); minúscula segue as exceções
+    if ((EXCECOES.has(d) && !(maiuscula && /^mrs/i.test(m[0]))) || ANALITO.has(d)) continue;
+    if (maiuscula) { if (achou(v, fimCap(v))) return out; continue; }
     // minúscula: prenome comum depois de qualquer tratamento; #346 ou palavra com cara de nome depois de Sr/Sra/Srta/senhora
     // ("Sra. zuleica", "a senhora zuleica"): nem vocabulário nem verbo ("a senhora consegue", "Sr. menos carga" ficam).
-    // #355 também depois de Dr./Dra./Dona/Mrs.; depois de paciente, se vier sobrenome ou prenome ("paciente zuleica quintanilha")
+    // #355 também depois de Dr./Dra.; depois de paciente, se vier sobrenome ou prenome ("paciente zuleica quintanilha")
     if (!temPrenome(d) && !nomeMinusculo(s, d, v + d.length, GRUPO_TRAT[dobrar(m[0]).replace(/[^a-z]/g, "")] ?? "O")) continue;
     let f = v + d.length; // segue por sobrenome ou prenome minúsculo ("srta. zuleica quintanilha", também com 2+ espaços)
-    for (let k = 0; k < 64 && f < n; k++) {
+    for (; f < n; ) {
       const nx = proximaPalavra(s, f, Math.min(n, f + 64)); if (nx.r < 0) break;
       const p = palavraEm(s, nx.r);
       if (!/^[a-zß-ÿ'’-]{2,}$/.test(p.d) || !(SOBRENOMES.has(p.d) || temPrenome(p.d))) break;
       f = nx.r + p.d.length;
     }
-    pulo = f;
     if (achou(v, f)) return out;
   }
   return out;
@@ -787,7 +828,9 @@ export function filtrarPiiIa(texto: string, opcoes: OpcoesPii = {}): ResultadoPi
     for (const k of TIPOS_PII) removidos[k] += r2.removidos[k];
     t = r2.texto; total += r2.total; refiltrou = true;
   };
-  for (let volta = 0; volta < 6; volta++) { // cada volta tira os trechos achados; o marcador não cria suspeita nova
+  // #355 cada volta tira os trechos achados, já com o que viraria suspeito ao lado do marcador (continuar): em geral uma
+  // volta basta; só o trecho do nome sai, nunca o resto da frase
+  for (let volta = 0; volta < 6; volta++) {
     const ts = suspeitos(t, {}, true);
     if (!ts.length) {
       if (!volta || refiltrou) return { texto: t, removidos, total };
@@ -795,13 +838,10 @@ export function filtrarPiiIa(texto: string, opcoes: OpcoesPii = {}): ResultadoPi
     }
     trocar(ts);
   }
-  // #355 ainda sobrou cara de nome (cada volta só encurtou): sai do começo de cada trecho até o fim da frase (".", "!",
-  // "?", ";" ou quebra de linha), nunca a resposta inteira. Um marcador seguido de pontuação não é suspeito.
-  for (let vez = 0; vez < 2; vez++) {
+  if (!refiltrou) { // #355 a última volta achou nome: a data antiga da mesma linha também sai
+    refiltrar();
     const ts = suspeitos(t, {}, true);
-    if (!ts.length) break;
-    trocar(ts.map((x) => { let f = x.f; while (f < t.length && !".!?;\n".includes(t[f])) f++; return { i: x.i, f }; }));
-    if (!refiltrou) refiltrar();
+    if (ts.length) trocar(ts);
   }
   // falha fechada: inalcançável (teste com sorteio de entradas hostis na #355), fica como última trava
   if (suspeitos(t, {}, false).length) { removidos.nome++; return { texto: ROTULADO, removidos, total: total + 1 }; }
@@ -826,8 +866,21 @@ export function reduzirLaudo(texto: string, opcoes: Omit<OpcoesPii, "exame"> = {
     if (k) { ficam.push(t); if (k === "resultado") resultados++; } else fora.push(t);
   }
   const out = ficam.join("\n");
+  // #355 a suspeita também olha o texto inteiro antes de separar as linhas: "Sra.\nzuleica  Glicose 92 mg/dL" descarta a
+  // linha do tratamento e o nome ficaria solto na de resultado; conta para a linha em que o nome começa
+  let noQueVai = false, noQueSai = false;
+  const ts = suspeitos(r.texto, { laudo: true }, true);
+  if (ts.length) {
+    const linhaDe: boolean[] = []; // por linha do texto filtrado: fica?
+    for (const l of r.texto.split("\n")) { const t = l.trim(); linhaDe.push(!!t && !!tipoLinha(t)); }
+    const quebras: number[] = []; for (let i = r.texto.indexOf("\n"); i !== -1; i = r.texto.indexOf("\n", i + 1)) quebras.push(i);
+    for (const x of ts) {
+      let a = 0, b = quebras.length; while (a < b) { const m = (a + b) >> 1; if (quebras[m] < x.i) a = m + 1; else b = m; }
+      if (linhaDe[a]) noQueVai = true; else noQueSai = true;
+    }
+  }
   return { texto: out, linhas: ficam.length, resultados, descartadas: fora.length, pii: { removidos: r.removidos, total: r.total },
-    suspeito: suspeitaPii(out, { laudo: true }), suspeitoFora: fora.length > 0 && suspeitaPii(fora.join("\n"), { laudo: true }) };
+    suspeito: noQueVai || suspeitaPii(out, { laudo: true }), suspeitoFora: fora.length > 0 && (noQueSai || suspeitaPii(fora.join("\n"), { laudo: true })) };
 }
 
 /** Só total e tipos (o que a API devolve e a tela mostra), sem o valor achado. */
