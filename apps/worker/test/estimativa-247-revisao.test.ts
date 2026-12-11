@@ -1,6 +1,6 @@
 // #247 revisão de risco: recap descrito é registro real; recap real troca o "Não lembro"; apagar/mover/desfazer devolvem a
 // estimativa; token pendente não reativa substituída; corrigir v1, item de 0 kcal e bebida no "substituir". Tudo fictício.
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { devEmail } from "../src/auth.ts";
@@ -8,6 +8,12 @@ import { devEmail } from "../src/auth.ts";
 const SP = 3 * 3600e3;
 const dia = (n: number) => new Date(Date.now() - SP + n * 864e5).toISOString().slice(0, 10);
 const NL = "Não lembro (estimativa)";
+// #275 sem rede: item fora da TACO ("omelete") ia ao OpenFoodFacts de verdade e o teste dependia da internet e da carga.
+// Offline o Worker segue sem candidato externo, que é o mesmo resultado (a IA falsa do makeEnv não devolve porção válida).
+const fetchReal = globalThis.fetch;
+let externos = 0;
+before(() => { globalThis.fetch = (async () => { externos++; throw new Error("rede desligada no teste"); }) as typeof fetch; });
+after(() => { globalThis.fetch = fetchReal; assert.ok(externos > 0, "o caminho de busca externa foi exercitado"); });
 
 async function conta(env: any, user: string) {
   const ok = async (m: string, p: string, body?: unknown) => { const r = await call(env, m, p, { user, body }); assert.ok(r.status < 300, `${m} ${p}: ${r.status} ${r.text}`); return r.data; };
