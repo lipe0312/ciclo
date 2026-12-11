@@ -1,7 +1,7 @@
 // Pump em 5 níveis (#251): constante única, validação e limiar do ajuste de volume.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PUMP_NIVEIS, PUMP_VALORES, PUMP_BAIXO, pumpPorMusculo, pumpResumo, pumpValido, pumpRotulo, volumeDelta, weekProgression, weeklyTargets } from "../src/index.ts";
+import { PUMP_NIVEIS, PUMP_VALORES, PUMP_BAIXO, pumpPorMusculo, pumpResumo, pumpValido, pumpRotulo, volumeDelta, MUSCLE_IDS, weekProgression, weeklyTargets } from "../src/index.ts";
 
 test("5 níveis: valor e rótulo, em meios de 0 a 2", () => {
   assert.deepEqual(PUMP_NIVEIS.map((n) => n.valor), [0, 0.5, 1, 1.5, 2]);
@@ -59,10 +59,18 @@ test("pumpPorMusculo: junta os valores válidos das sessões e descarta o resto"
   assert.deepEqual(pumpPorMusculo([]), {});
 });
 
-test("pumpResumo: rótulos por músculo (nunca número) e quem ficou com pump baixo", () => {
-  const r = pumpResumo([{ pump: { peito: 0.5, triceps: 0 } }, { pump: { peito: 1, triceps: 1, ombro: 2 } }, { pump: { ombro: 0.3 } }]);
-  assert.deepEqual(r.porMusculo, { peito: ["fraco", "normal"], triceps: ["muito fraco", "normal"], ombro: ["muito forte"] });
-  assert.deepEqual(r.baixo, ["triceps"], "média 0,5 < 0,75 soma série; peito 0,75 não");
-  assert.ok(Object.values(r.porMusculo).flat().every((x) => typeof x === "string"));
+test("pumpResumo: por músculo, agregado (rótulo × treinos, nunca o valor), e quem ficou com pump baixo (média < PUMP_BAIXO)", () => {
+  const r = pumpResumo([{ pump: { peito: 0.5, triceps: 0 } }, { pump: { peito: 1, triceps: 1, ombro: 2 } }, { pump: { ombro: 0.3, peito: 0.5 } }]);
+  assert.deepEqual(r.porMusculo, { peito: "fraco ×2 · normal ×1", triceps: "muito fraco ×1 · normal ×1", ombro: "muito forte ×1" });
+  assert.deepEqual(r.baixo, ["peito", "triceps"], "peito (0,5+1+0,5)/3 ≈ 0,67 e tríceps 0,5 < 0,75");
+  assert.deepEqual(pumpResumo([{ pump: { peito: 0.5 } }, { pump: { peito: 1 } }]).baixo, [], "média 0,75 não é baixo");
+  assert.ok(!/[.,]\d/.test(JSON.stringify(r)), "nenhum valor 0,5/1,5 na saída");
   assert.deepEqual(pumpResumo([{ pump: { peito: 9 } }]), { porMusculo: {}, baixo: [] });
+});
+
+test("pumpResumo: o tamanho não cresce com o número de treinos (5 níveis por músculo no máximo)", () => {
+  const todos = Object.fromEntries(MUSCLE_IDS.map((m) => [m, 2]));
+  const t = (n: number) => JSON.stringify(pumpResumo(Array.from({ length: n }, (_, i) => ({ pump: Object.fromEntries(MUSCLE_IDS.map((m) => [m, PUMP_VALORES[i % 5]])) })))).length;
+  assert.ok(t(200) <= t(5) + MUSCLE_IDS.length * 5, `200 treinos: ${t(200)} vs 5: ${t(5)}`);
+  assert.equal(pumpResumo(Array.from({ length: 30 }, () => ({ pump: todos }))).porMusculo.peito, "muito forte ×30");
 });

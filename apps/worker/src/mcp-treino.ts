@@ -1,6 +1,6 @@
 // #81 Ferramentas de treino, personalização e leitura do MCP. Só chamam a lógica que o app já usa (semana.ts, saveProfile,
 // alternativas da #74, planDay): nenhuma regra nova aqui. Respostas compactas (IDs + números) e paginadas.
-import { EXERCISE_BY_ID, MUSCLES, SESSOES_PARA_SUBIR, MUSCLE_IDS, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpResumo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
+import { EXERCISE_BY_ID, MUSCLES, SESSOES_PARA_SUBIR, MUSCLE_IDS, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpPorMusculo, pumpRotulo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
 import type { MuscleId, WeekDay } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { GYM_ID, HttpError, date, int, str } from "./http.ts";
@@ -213,10 +213,14 @@ async function historico(a: Args, env: Env, uid: string) {
     for (const r of [...(m.results as Record<string, unknown>[]), ...(p.results as Record<string, unknown>[])]) by.set(r.date as string, { ...(by.get(r.date as string) ?? {}), ...r });
     linhas = [...by.values()].sort((x, y) => String(y.date).localeCompare(String(x.date)));
   } else if (tipo === "pump") {
-    // #279 por treino fechado: o pump por músculo em rótulo do core (nunca o número); valor fora dos 5 níveis some
-    const r = await env.DB.prepare("SELECT date, feedback FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND feedback IS NOT NULL ORDER BY date DESC, started_at DESC LIMIT 200")
-      .bind(uid, de, ate).all<{ date: string; feedback: string }>();
-    linhas = r.results.map((x) => ({ date: x.date, pump: pumpResumo([parse<unknown>(x.feedback, null)]).porMusculo })).filter((x) => Object.keys(x.pump).length);
+    // #279 por treino com pump: o rótulo de cada músculo (nunca o valor); valor fora dos 5 níveis some. O filtro do pump vem antes
+    // do limite (sessão sem pump não ocupa vaga) e a paginação é a de sempre (`proximo`).
+    const r = await env.DB.prepare(`SELECT date, feedback FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND json_valid(feedback) AND json_type(feedback, '$.pump') = 'object'
+      ORDER BY date DESC, started_at DESC LIMIT 600`).bind(uid, de, ate).all<{ date: string; feedback: string }>();
+    linhas = r.results.map((x) => {
+      const por = pumpPorMusculo([parse<unknown>(x.feedback, null)]);
+      return { date: x.date, pump: Object.fromEntries(Object.entries(por).map(([m, vs]) => [m, pumpRotulo(vs![0])])) };
+    }).filter((x) => Object.keys(x.pump).length);
   } else {
     linhas = (await env.DB.prepare(`SELECT date, COUNT(*) AS registros, ROUND(SUM(COALESCE(kcal, 0))) AS kcal, ROUND(SUM(COALESCE(protein, 0))) AS proteina FROM food_log
       WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date ORDER BY date DESC`).bind(uid, de, ate).all()).results; // #247

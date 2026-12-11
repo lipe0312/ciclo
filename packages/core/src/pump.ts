@@ -27,13 +27,14 @@ export function pumpPorMusculo(feedbacks: readonly unknown[]): Partial<Record<Mu
   return out;
 }
 
-/** #279 Para o MCP e a revisão: o rótulo de cada treino por músculo (nunca o número) e os músculos com pump baixo (média < PUMP_BAIXO). */
-export function pumpResumo(feedbacks: readonly unknown[]): { porMusculo: Partial<Record<MuscleId, string[]>>; baixo: MuscleId[] } {
-  const por = pumpPorMusculo(feedbacks), porMusculo: Partial<Record<MuscleId, string[]>> = {}, baixo: MuscleId[] = [];
+/** #279 Para o MCP e a revisão: por músculo, quantos treinos em cada nível, em rótulo ("fraco ×2 · normal ×1"; nunca o valor),
+ * na ordem da escala; o tamanho não cresce com o número de treinos (no máximo 5 níveis por músculo). `baixo`: média < PUMP_BAIXO. */
+export function pumpResumo(feedbacks: readonly unknown[]): { porMusculo: Partial<Record<MuscleId, string>>; baixo: MuscleId[] } {
+  const por = pumpPorMusculo(feedbacks), porMusculo: Partial<Record<MuscleId, string>> = {}, baixo: MuscleId[] = [];
   for (const m of MUSCLE_IDS) {
     const vs = por[m];
     if (!vs?.length) continue;
-    porMusculo[m] = vs.map((v) => pumpRotulo(v)!);
+    porMusculo[m] = PUMP_NIVEIS.flatMap((n) => { const k = vs.filter((v) => v === n.valor).length; return k ? [`${n.rotulo} ×${k}`] : []; }).join(" · ");
     if (vs.reduce((a, b) => a + b, 0) / vs.length < PUMP_BAIXO) baixo.push(m);
   }
   return { porMusculo, baixo };

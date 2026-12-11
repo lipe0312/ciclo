@@ -111,6 +111,8 @@ async function matriz(env: any, ana: string, bia: string) {
   env.DB.raw.prepare("INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at) VALUES (?, ?, ?, ?)").run(B.uid, "sub-MARCA_B", "bia@google.exemplo.com", 1);
   // #216 a B tem um token do espelho (fictício): a A não vê nem revoga
   env.DB.raw.prepare("INSERT INTO espelho_token (id, user_id, hash, created_at, expires_at) VALUES (?, ?, ?, 1, ?)").run(B_ESPELHO, B.uid, "e".repeat(64), Date.parse("2099-01-01"));
+  // #279 a B tem pump gravado no treino: o pump do MCP da A (estado, histórico, revisão) não pode trazer nada dele
+  env.DB.raw.prepare("UPDATE session SET feedback = ? WHERE id = ? AND user_id = ?").run(JSON.stringify({ pump: { peito: 2, quad: 0 } }), B.sid, B.uid);
   const A = await seed(env, ana, "MARCA_A", SID_A, 10);
   const before = await snap(env, bia);
   env.DB.raw.exec("DELETE FROM rate_limit"); // #115 a semeadura das duas contas já gasta boa parte da janela de escritas: as rotas começam do zero
@@ -297,7 +299,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["ciclo_treino_trocar", { exercicioId: B.ex, date: D }], ["ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "A", grupos: ["biceps"], exercicios: [{ nome: "Rosca livre", grupo: "biceps" }] }] } }],
     // #95: o treino atual e as academias lidos pelo MCP são só da A; academia da B no gymId = não encontrada
     ["ciclo_treino_atual", {}], ["ciclo_planejar_dia", { date: D, daysLeft: 2, gymId: B.lug }, true], ["ciclo_salvar_treino_do_dia", { date: D, gymId: B.lug, itens: [{ id: B.ex, sets: 2 }], motivo: "t" }, true],
-    ["ciclo_preferencias", { comida_aprovacao: "so_duvidas" }], ["ciclo_historico", { tipo: "series", de: "2026-11-01", ate: D }],
+    ["ciclo_preferencias", { comida_aprovacao: "so_duvidas" }], ["ciclo_historico", { tipo: "series", de: "2026-11-01", ate: D }], ["ciclo_historico", { tipo: "pump", de: "2026-11-01", ate: D }],
     // #108 o pedido revisar_treino da B não serve para a A; a revisão da A só vê e muda o dia dela
     ["ciclo_responder_pedido", { id: B.revisao, resposta: "oi", itens: [{ id: B.ex, sets: 2 }] }, true], ["ciclo_revisar_treino", {}], ["ciclo_revisar_treino", { date: B.livre, aplicar: true }],
     // #107 a A cria o dela; o cus_ da B no treino do dia da A = id desconhecido (não salva)
@@ -320,6 +322,11 @@ async function matriz(env: any, ana: string, bia: string) {
     assert.equal(r.status, 200, `${name}: ${r.text}`); assert.equal(!!r.data.result.isError, !!isErr, `${name}: ${r.text}`);
     noLeak(name, r.text);
   }
+  // #279 a A não tem pump: nenhum dos 3 caminhos do MCP mostra o da B
+  const lerA = async (name: string, args: Record<string, unknown>) => JSON.parse((await mcp(env, A.token, name, args)).data.result.content[0].text);
+  assert.deepEqual((await lerA("ciclo_historico", { tipo: "pump", de: "2026-11-01", ate: D })).itens, [], "histórico de pump da A trouxe o da B");
+  assert.deepEqual((await lerA("ciclo_estado", { date: D })).pump, { porMusculo: {}, baixo: [] }, "ciclo_estado da A trouxe o pump da B");
+  assert.equal("pump" in (await lerA("ciclo_contexto", { pedido: "revisao", date: D })), false, "revisão da A trouxe o pump da B");
   // #113 empurrar válido da A: o day_plan dela muda de data; o da B fica intacto (linha a linha)
   const planosB = () => JSON.stringify(env.DB.raw.prepare("SELECT date, gym_id, plan, source, created_at FROM day_plan WHERE user_id = ? ORDER BY date").all(B.uid));
   const antesB = planosB();

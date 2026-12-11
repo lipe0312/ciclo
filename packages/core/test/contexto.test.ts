@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_PROFILE, EQUIPMENT, EXERCISE_BY_ID, MUSCLE_IDS, PEDIDOS, PROMPTS, TETO_TOKENS, contexto, estimarTokens, pedidoDaAcao, pumpResumo, resumoMetodo,
+  DEFAULT_PROFILE, EQUIPMENT, EXERCISE_BY_ID, MUSCLE_IDS, PEDIDOS, PROMPTS, TETO_TOKENS, contexto, estimarTokens, pedidoDaAcao, pumpResumo, PUMP_VALORES, resumoMetodo,
 } from "../src/index.ts";
 import type { EstadoContexto, Pedido } from "../src/index.ts";
 
@@ -140,19 +140,17 @@ test("contexto revisão: séries vs alvo, cargas-chave das prioridades, aderênc
   assert.match(f.cargas[0], /^Side_Lateral_Raise: 26\.7→29\.3 kg e1RM \(\+10%\)$/);
 });
 
-// #279 pump por músculo na revisão: só rótulo (nunca número), quem ficou baixo e ainda cabe no teto de tokens
-test("contexto revisão: pump por músculo em rótulos, quem ficou baixo, e cabe no teto", () => {
+// #279 pump por músculo na revisão: rótulo agregado (nunca o valor), quem ficou baixo, e cabe no teto mesmo com muitos treinos
+test("contexto revisão: pump por músculo agregado, quem ficou baixo, e cabe no teto com 30 treinos × todos os músculos", () => {
   const sem = contexto("revisao", estado()) as any;
   assert.equal("pump" in sem, false, "sem pump gravado: a chave não aparece");
-  const todos = Object.fromEntries(MUSCLE_IDS.map((m) => [m, 0.5]));
-  const fbs = [{ pump: { ombro: 0.5, triceps: 1 } }, { pump: { ombro: 0, triceps: 2, biceps: 1.5 } }, ...Array.from({ length: 6 }, () => ({ pump: todos }))];
-  const e = estado({ pump: pumpResumo(fbs.slice(0, 2)) });
-  const f = contexto("revisao", e) as any;
-  assert.deepEqual(f.pump, { porMusculo: { ombro: ["fraco", "muito fraco"], biceps: ["forte"], triceps: ["normal", "muito forte"] }, baixo: ["ombro"] });
-  assert.ok(!/\d/.test(JSON.stringify(f.pump)), "nenhum número no pump");
-  const cheio = contexto("revisao", estado({ pump: pumpResumo(fbs) }));
-  const tk = estimarTokens(JSON.stringify(cheio));
-  assert.ok(tk <= TETO_TOKENS.revisao, `revisão com pump: ${tk} tokens`);
+  const f = contexto("revisao", estado({ pump: pumpResumo([{ pump: { ombro: 0.5, triceps: 1 } }, { pump: { ombro: 0, triceps: 2, biceps: 1.5 } }]) })) as any;
+  assert.deepEqual(f.pump, { porMusculo: { ombro: "muito fraco ×1 · fraco ×1", biceps: "forte ×1", triceps: "normal ×1 · muito forte ×1" }, baixo: ["ombro"] });
+  for (const v of [2, 0.5]) {
+    const fbs = Array.from({ length: 30 }, (_, i) => ({ pump: Object.fromEntries(MUSCLE_IDS.map((m) => [m, i % 2 ? v : PUMP_VALORES[i % 5]])) }));
+    const tk = estimarTokens(JSON.stringify(contexto("revisao", estado({ pump: pumpResumo(fbs) }))));
+    assert.ok(tk <= TETO_TOKENS.revisao, `revisão com 30 treinos de pump: ${tk} tokens`);
+  }
 });
 
 test("contexto: perfil com texto hostil no objetivo é cortado (≤ 140, uma linha) e o aviso de dado vai na fatia", () => {

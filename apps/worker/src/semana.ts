@@ -233,9 +233,10 @@ const apagarSalvos = (env: Env, uid: string, datas: string[]) =>
 
 /** #121 O treino do dia, da fonte única: a semana (que já traz o salvo pela IA, o gerado e o editado à mão). Semana desta
  *  conta ainda sem versão (outra semana): o salvo no dia. `null` = sem semana (sem perfil/academia); `plan: null` = folga/livre. */
-/** #279 Pump por músculo dos treinos de `de` a `ate` (rótulos do core, nunca número), só desta conta. Para o MCP e a revisão. */
+/** #279 Pump por músculo dos treinos de `de` a `ate` (rótulos agregados do core, nunca o valor), só desta conta. Para o MCP e a revisão.
+ * Quem chama passa no máximo uma semana; só lê sessão com pump gravado e sem corte por quantidade (o resumo não cresce com ela). */
 export async function pumpDoPeriodo(env: Env, uid: string, de: string, ate: string) {
-  const r = await env.DB.prepare("SELECT feedback FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND feedback IS NOT NULL ORDER BY date LIMIT 60")
+  const r = await env.DB.prepare("SELECT feedback FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND json_valid(feedback) AND json_type(feedback, '$.pump') = 'object'")
     .bind(uid, de, ate).all<{ feedback: string }>();
   return pumpResumo(r.results.map((x) => parse<unknown>(x.feedback, null)));
 }
