@@ -65,6 +65,13 @@ export function nascimentoValido(v: unknown, hoje: string): Campo<string | null>
   return anos >= IDADE_MINIMA && anos <= 110 ? { ok: true, valor: v as string } : { ok: false, erro: `nascimento: idade de ${IDADE_MINIMA} a 110 anos` };
 }
 
+/** #316 Por que o nascimento foi recusado, sem depender do texto do erro: "menor" = abaixo de IDADE_MINIMA; "data" = formato,
+ *  data inexistente, futuro ou mais de 110 anos. null = vale (ou vazio). */
+export function recusaNascimento(v: unknown, hoje: string): "menor" | "data" | null {
+  if (nascimentoValido(v, hoje).ok) return null;
+  return typeof v === "string" && ISO.test(v) && v <= hoje && idade(v, hoje) < IDADE_MINIMA ? "menor" : "data";
+}
+
 export interface Cadastro { nome: string; sobrenome: string; sexo: Sexo | null; nascimento: string | null }
 export const ERRO_MAIOR18 = "confirme que você tem 18 anos ou mais";
 /** Cadastro enxuto (#173) do "Crie sua conta no Ciclo" (o mesmo vale para o setup do dono): nome, sobrenome e a caixa

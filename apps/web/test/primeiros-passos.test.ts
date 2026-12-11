@@ -118,11 +118,19 @@ test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e v
   const peso = corpo().todos().find((e) => e.attrs.id === "pp-weightKg")!;
   peso.value = "61,5"; peso.dispatch("input"); await tick(); redesenhar();
   const idade = corpo().todos().find((e) => e.attrs.id === "pp-age")!;
-  idade.value = "7"; idade.dispatch("input"); await tick(); redesenhar();
-  assert.equal(M.S.profile.weightKg, 61.5); assert.equal(M.S.profile.age, null, "fora do limite não grava");
+  idade.value = "17"; idade.dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.S.profile.weightKg, 61.5); assert.equal(M.S.profile.age, null, "17 anos: abaixo de IDADE_MINIMA não grava (#316)");
   assert.match(texto(corpo()), /Use de 18 a 90 anos/); // #316 mínimo = IDADE_MINIMA
   await clicar("Continuar"); await tick();
   assert.deepEqual(patches().at(-1), { sex: "m", weightKg: 61.5 });
+
+  contaNova(); abrir(6);
+  const idade18 = corpo().todos().find((e) => e.attrs.id === "pp-age")!;
+  idade18.value = "18"; idade18.dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.S.profile.age, 18, "18 anos grava");
+  assert.doesNotMatch(texto(corpo()), /Use de 18 a 90 anos/);
+  await clicar("Continuar"); await tick();
+  assert.equal(patches().at(-1)?.age, 18);
 });
 
 test("recarregar no meio do passo: o rascunho do aparelho volta por cima do que o servidor tem", async () => {

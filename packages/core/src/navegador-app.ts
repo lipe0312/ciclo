@@ -30,6 +30,11 @@ const SAFARI = /\bSafari\//;
 /** #316 O iPadOS manda UA de Mac por padrão; só o toque (`navigator.maxTouchPoints` > 1) separa o iPad do Mac, que não tem tela de toque. */
 const MAC = /\bMacintosh\b/;
 const ehIos = (ua: string, toques: number) => IOS.test(ua) || (MAC.test(ua) && toques > 1);
+/** #316 É um iPad (pelo nome ou UA de Mac com toque)? A tela troca a dica do iPhone pela do iPad. */
+export function ehIpad(userAgent: unknown, toques: unknown = 0): boolean {
+  if (typeof userAgent !== "string") return false;
+  return /\biPad\b/.test(userAgent) || (MAC.test(userAgent) && typeof toques === "number" && toques > 1);
+}
 
 function sistemaDe(ua: string, toques: number): SistemaApp {
   if (ehIos(ua, toques)) return "ios";
