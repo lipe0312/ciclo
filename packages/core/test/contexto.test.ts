@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_PROFILE, EQUIPMENT, EXERCISE_BY_ID, MUSCLE_IDS, PEDIDOS, PROMPTS, TETO_TOKENS, contexto, estimarTokens, pedidoDaAcao, resumoMetodo,
+  DEFAULT_PROFILE, EQUIPMENT, EXERCISE_BY_ID, MUSCLE_IDS, PEDIDOS, PROMPTS, TETO_TOKENS, contexto, estimarTokens, pedidoDaAcao, pumpResumo, resumoMetodo,
 } from "../src/index.ts";
 import type { EstadoContexto, Pedido } from "../src/index.ts";
 
@@ -138,6 +138,21 @@ test("contexto revisão: séries vs alvo, cargas-chave das prioridades, aderênc
   assert.deepEqual(f.medidas, { bracoCm: 33.6, bracoDelta4sem: 0.6, cinturaCm: 80.4, cinturaDelta4sem: 0.4 });
   assert.ok(f.cargas.length >= 1 && f.cargas.length <= 6);
   assert.match(f.cargas[0], /^Side_Lateral_Raise: 26\.7→29\.3 kg e1RM \(\+10%\)$/);
+});
+
+// #279 pump por músculo na revisão: só rótulo (nunca número), quem ficou baixo e ainda cabe no teto de tokens
+test("contexto revisão: pump por músculo em rótulos, quem ficou baixo, e cabe no teto", () => {
+  const sem = contexto("revisao", estado()) as any;
+  assert.equal("pump" in sem, false, "sem pump gravado: a chave não aparece");
+  const todos = Object.fromEntries(MUSCLE_IDS.map((m) => [m, 0.5]));
+  const fbs = [{ pump: { ombro: 0.5, triceps: 1 } }, { pump: { ombro: 0, triceps: 2, biceps: 1.5 } }, ...Array.from({ length: 6 }, () => ({ pump: todos }))];
+  const e = estado({ pump: pumpResumo(fbs.slice(0, 2)) });
+  const f = contexto("revisao", e) as any;
+  assert.deepEqual(f.pump, { porMusculo: { ombro: ["fraco", "muito fraco"], biceps: ["forte"], triceps: ["normal", "muito forte"] }, baixo: ["ombro"] });
+  assert.ok(!/\d/.test(JSON.stringify(f.pump)), "nenhum número no pump");
+  const cheio = contexto("revisao", estado({ pump: pumpResumo(fbs) }));
+  const tk = estimarTokens(JSON.stringify(cheio));
+  assert.ok(tk <= TETO_TOKENS.revisao, `revisão com pump: ${tk} tokens`);
 });
 
 test("contexto: perfil com texto hostil no objetivo é cortado (≤ 140, uma linha) e o aviso de dado vai na fatia", () => {

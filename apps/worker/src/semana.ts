@@ -1,7 +1,7 @@
 // Semana completa planejada (#24): monta a entrada do core a partir do D1, guarda versões (desfazer) e as escolhas
 // por dia. Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 import {
-  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, pumpValido, altsDoBanco, applyDayAction, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
+  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
   weekDates, weekProgression, weekView, weeklyTargets, validateProfilePatch,
 } from "@ciclo/core";
 import type { CardioEntry, DayAction, DayOpts, DayOverride, DayPlan, Intensity, MuscleId, Progression, Sets, WeekInput, WeekPlan, WeekProfile } from "@ciclo/core";
@@ -121,11 +121,8 @@ async function progression(env: Env, c: Ctx): Promise<Progression> {
     env.DB.prepare(`SELECT s.date AS date, l.exercise_id AS ex, l.muscle AS muscle, MAX(l.kg * (1 + l.reps / 30.0)) AS v FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND l.kg > 0 AND l.reps > 0 GROUP BY l.session_id, l.exercise_id ORDER BY s.started_at LIMIT 2000`).bind(uid, from, lastEnd),
   ]);
-  const pump: Partial<Record<MuscleId, number[]>> = {};
-  for (const r of ses.results as { feedback: string | null }[]) {
-    const fb = parse<{ pump?: Record<string, unknown> }>(r.feedback, {});
-    for (const m of MUSCLE_IDS) { const v = fb.pump?.[m]; if (pumpValido(v)) (pump[m] ??= []).push(v); }
-  }
+  // #251/#279 pump fora dos 5 níveis (ou músculo fora do catálogo) é descartado em silêncio pelo core: não entra na média
+  const pump = pumpPorMusculo((ses.results as { feedback: string | null }[]).map((r) => parse<unknown>(r.feedback, null)));
   const weekIdx = (d: string) => Math.round((Date.parse(c.weekStart) - Date.parse(mondayOf(d))) / 6048e5) - 1;
   const checkinsByWeek: { sleepH: 5 | 6 | 7 | 8 | 9; energy: 1 | 2 | 3; soreness: 0 | 1 | 2; stress: 1 | 2 | 3 }[][] = [[], [], []];
   for (const r of cks.results as { date: string; sleep_h: 5 | 6 | 7 | 8 | 9; energy: 1 | 2 | 3; soreness: 0 | 1 | 2; stress: 1 | 2 | 3 }[]) {
@@ -236,6 +233,13 @@ const apagarSalvos = (env: Env, uid: string, datas: string[]) =>
 
 /** #121 O treino do dia, da fonte única: a semana (que já traz o salvo pela IA, o gerado e o editado à mão). Semana desta
  *  conta ainda sem versão (outra semana): o salvo no dia. `null` = sem semana (sem perfil/academia); `plan: null` = folga/livre. */
+/** #279 Pump por músculo dos treinos de `de` a `ate` (rótulos do core, nunca número), só desta conta. Para o MCP e a revisão. */
+export async function pumpDoPeriodo(env: Env, uid: string, de: string, ate: string) {
+  const r = await env.DB.prepare("SELECT feedback FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND feedback IS NOT NULL ORDER BY date LIMIT 60")
+    .bind(uid, de, ate).all<{ feedback: string }>();
+  return pumpResumo(r.results.map((x) => parse<unknown>(x.feedback, null)));
+}
+
 export async function lerTreinoDoDia(env: Env, uid: string, d: string, hoje: string): Promise<{ plan: DayPlan | null; source: string; gymId: string | null; createdAt: number } | null> {
   if (mondayOf(d) === mondayOf(hoje)) {
     const w = await getWeek(env, uid, hoje);

@@ -1,5 +1,7 @@
 // Pump ao fechar o treino (#251): 5 níveis em meios na escala 0–2. Fonte única para tela, Worker e revisão.
 // Dado antigo (0, 1, 2) segue válido com o mesmo sentido. Limiar do ajuste de volume: docs/09-base-cientifica.md, "Pump em 5 níveis".
+import { MUSCLE_IDS } from "./catalog.ts";
+import type { MuscleId } from "./catalog.ts";
 export const PUMP_NIVEIS = [
   { valor: 0, rotulo: "muito fraco" },
   { valor: 0.5, rotulo: "fraco" },
@@ -12,3 +14,27 @@ export const PUMP_VALORES: readonly number[] = PUMP_NIVEIS.map((n) => n.valor);
 export const PUMP_BAIXO = 0.75;
 export const pumpValido = (v: unknown): v is number => typeof v === "number" && PUMP_VALORES.includes(v);
 export const pumpRotulo = (v: unknown): string | null => PUMP_NIVEIS.find((n) => n.valor === v)?.rotulo ?? null;
+
+/** #279 Pump gravado no fechamento (session.feedback, já parseado) → valores válidos por músculo. Valor fora dos 5 níveis
+ * (0,25, 3, "1", null…) ou músculo fora do catálogo é descartado em silêncio: o dado ruim não quebra a semana nem a revisão. */
+export function pumpPorMusculo(feedbacks: readonly unknown[]): Partial<Record<MuscleId, number[]>> {
+  const out: Partial<Record<MuscleId, number[]>> = {};
+  for (const fb of feedbacks) {
+    const p = fb && typeof fb === "object" ? (fb as { pump?: unknown }).pump : undefined;
+    if (!p || typeof p !== "object" || Array.isArray(p)) continue;
+    for (const m of MUSCLE_IDS) { const v = (p as Record<string, unknown>)[m]; if (pumpValido(v)) (out[m] ??= []).push(v); }
+  }
+  return out;
+}
+
+/** #279 Para o MCP e a revisão: o rótulo de cada treino por músculo (nunca o número) e os músculos com pump baixo (média < PUMP_BAIXO). */
+export function pumpResumo(feedbacks: readonly unknown[]): { porMusculo: Partial<Record<MuscleId, string[]>>; baixo: MuscleId[] } {
+  const por = pumpPorMusculo(feedbacks), porMusculo: Partial<Record<MuscleId, string[]>> = {}, baixo: MuscleId[] = [];
+  for (const m of MUSCLE_IDS) {
+    const vs = por[m];
+    if (!vs?.length) continue;
+    porMusculo[m] = vs.map((v) => pumpRotulo(v)!);
+    if (vs.reduce((a, b) => a + b, 0) / vs.length < PUMP_BAIXO) baixo.push(m);
+  }
+  return { porMusculo, baixo };
+}
