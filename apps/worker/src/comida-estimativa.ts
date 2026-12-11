@@ -18,6 +18,14 @@ const ESTIMATIVA = `${est("food_log")} AND food_log.meal IS NOT NULL`;
  * `food_log` sem alias. Substituída nunca; estimativa só se a refeição não tem registro real.
  */
 export const CONTA_SQL = `(food_log.confidence IS NOT '${CONF_SUBSTITUIDA}' AND NOT (${ESTIMATIVA} AND ${TEM_REAL}))`;
+/**
+ * #264 vai no WHERE do próprio UPDATE de correção/edição (não só no SELECT de antes): o registro real gravado por outro
+ * aparelho entre a leitura e a escrita troca a estimativa, e o UPDATE então não a reativa nem a vira manual sem kcal.
+ */
+export const NAO_SUBSTITUIDA = ` AND confidence IS NOT '${CONF_SUBSTITUIDA}'`;
+/** O UPDATE do lote mudou a linha (meta.changes do D1); 0 = a condição perdeu a corrida. */
+export const alterou = (r: D1Result | undefined) => Number(r?.meta?.changes ?? 0) > 0;
+export const MUDOU_NO_MEIO = "o registro mudou enquanto eu gravava (trocado pelo registro real da refeição ou editado à mão)";
 /** A refeição `?meal` do dia `?date` da conta `?1` não tem registro real que conte (para o recap não duplicar). */
 export const semRealNaRefeicao = (date: string, meal: string) =>
   `NOT EXISTS (SELECT 1 FROM food_log r WHERE r.user_id = ?1 AND r.date = ${date} AND r.meal = ${meal} AND ${REAL_R})`;
