@@ -5,7 +5,7 @@ import "./app.css";
 import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
-import { SERVER, ehContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
+import { SERVER, ehContaAdmin, souContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
 import { showFaixa } from "./lib/faixa/index.tsx";
 import { toast } from "./lib/ui/index.tsx";
 import { setVozAI } from "./lib/voz/index.tsx";
@@ -43,7 +43,7 @@ async function boot() {
     }
     // #114 versão da conta: voltar à aba, a cada poucos segundos com a aba visível e depois de cada escrita deste aparelho.
     // Mudou (o Claude pelo MCP, a caixa, outro aparelho) → busca tudo de novo no lugar (sem piscar, sem perder a rolagem) + "Atualizado".
-    iniciarAtualizacao(async () => {
+    if (!souContaAdmin()) iniciarAtualizacao(async () => {
       await loadServer(); commit();
       await Promise.allSettled([carregarHome(true), garantirSemana(true), loadFood().then(recarregarDiasBuscados), D.loaded ? loadDiario() : Promise.resolve()]);
     }, running);

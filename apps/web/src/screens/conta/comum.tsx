@@ -30,10 +30,9 @@ export function Avatar({ nome, sobrenome, grande }: { nome: string | null | unde
   return <span class={`avatar${grande ? " lg" : ""}`} aria-hidden="true">{C.iniciais(nome, sobrenome)}</span>;
 }
 
-/** Cabeçalho de subtela: voltar para Conta + título. */
+/** Cabeçalho de subtela: título (o "‹ Conta" é o Voltar da barra do topo; #268 não repete aqui). */
 export function Sub({ titulo, children }: { titulo: string; children?: ComponentChildren }) {
   return <div class="conta">
-    <a class="btn ghost conta-voltar" href="#conta"><Icon id="back" />Conta</a>
     <h1>{titulo}</h1>
     {children}
   </div>;

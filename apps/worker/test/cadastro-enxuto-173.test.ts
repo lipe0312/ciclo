@@ -159,7 +159,7 @@ test("prévia do convite traz fimTestes da fase do convite (#165): com data, sem
   const r1 = await previa(sem.codigo);
   assert.equal(r1.data.fimTestes, "2099-06-30", "a data da fase do convite");
   // só a data: nada de nome, teto, cotas ou id da fase
-  assert.deepEqual(Object.keys(r1.data).sort(), ["emailMascarado", "expiresAt", "fimTestes", "nome", "por", "reset"]);
+  assert.deepEqual(Object.keys(r1.data).sort(), ["admin", "emailMascarado", "expiresAt", "fimTestes", "nome", "por", "reset"]);
   for (const vaza of ["piloto-2027", "Piloto 2027", "teto", "cota"]) assert.ok(!r1.text.includes(vaza), `sem ${vaza}`);
   // a data é a da fase DO convite, não a da fase mais nova
   env.DB.raw.prepare("INSERT INTO fase (id, nome, teto, inicio, fim_testes, aberta, cota_escritas_dia, cota_r2_mb, created_at) VALUES ('fase-ficticia-2', 'Fase 2', 50, '2099-01-01', '2100-01-31', 1, 2000, 500, ?)").run(Date.now() + 1000);
