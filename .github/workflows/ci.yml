@@ -77,6 +77,9 @@ jobs:
         timeout-minutes: 6
       - run: npm run e2e:diario
         timeout-minutes: 6
+      # #277 mídia de exercício segue no detalhe; a de aparelho fica escondida na pausa (F-11)
+      - run: npm run e2e:sem-academia
+        timeout-minutes: 6
 
   deploy-dry:
     runs-on: ubuntu-latest

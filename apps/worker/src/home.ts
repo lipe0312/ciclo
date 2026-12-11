@@ -39,7 +39,10 @@ export async function getHome(env: Env, u: Pick<AuthUser, "id" | "createdAt" | "
       env.DB.prepare("SELECT date FROM checkout WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 60").bind(uid, recente, hoje),
       env.DB.prepare("SELECT MAX(date) AS d FROM measurement WHERE user_id = ?1 AND (arm_cm IS NOT NULL OR waist_cm IS NOT NULL) AND date <= ?2").bind(uid, hoje),
       env.DB.prepare("SELECT MAX(date) AS d FROM checkin WHERE user_id = ?1 AND weight_kg IS NOT NULL AND date <= ?2").bind(uid, hoje),
-      env.DB.prepare("SELECT gym_id AS gymId, equipment_id AS equipmentId FROM media WHERE user_id = ?1 AND deleted_at IS NULL AND gym_id IS NOT NULL AND equipment_id IS NOT NULL LIMIT 500").bind(uid),
+      // #277: em stand-by (F-11) o cálculo descarta a mídia de aparelho; não consulta até 500 linhas à toa (o índice 12 segue ocupado)
+      MIDIA_APARELHO_ATIVA
+        ? env.DB.prepare("SELECT gym_id AS gymId, equipment_id AS equipmentId FROM media WHERE user_id = ?1 AND deleted_at IS NULL AND gym_id IS NOT NULL AND equipment_id IS NOT NULL LIMIT 500").bind(uid)
+        : env.DB.prepare("SELECT NULL AS gymId, NULL AS equipmentId WHERE ?1 IS NULL").bind(uid),
       // #73 (13 em diante)
       env.DB.prepare("SELECT date, water_ml AS ml FROM checkout WHERE user_id = ?1 AND water_ml IS NOT NULL AND date BETWEEN ?2 AND ?3 LIMIT 60").bind(uid, recente, hoje),
       env.DB.prepare("SELECT date, sleep_h AS horas FROM checkin WHERE user_id = ?1 AND sleep_h IS NOT NULL AND date BETWEEN ?2 AND ?3 LIMIT 60").bind(uid, recente, hoje),
