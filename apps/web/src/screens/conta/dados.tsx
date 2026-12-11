@@ -3,12 +3,15 @@
 // passkeys e arquivos (R2). Regra da #54: o dono não sai enquanto houver outras contas.
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { HttpError, api } from "../../lib/api/index.ts";
+import { HttpError, api, perfilDaConta } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { limparNavegador } from "./comum.tsx";
 import { CarregarEspelho } from "./espelho.tsx";
 import { TokenEspelho } from "./espelho-token.tsx";
+
+/** #360 Download do export amarrado à conta que a tela mostra (?conta=); sem conta carregada, o link de sempre. */
+export const exportHref = (conta: string | null) => "/api/account/export" + (conta ? `?conta=${encodeURIComponent(conta)}` : "");
 
 export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boolean; admin?: boolean }) {
   const [txt, setTxt] = useState("");
@@ -46,7 +49,8 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
     {admin
       // #234 o export da administração (convites e registro) pede Face ID (passkey) recente: baixa pela API e salva o arquivo
       ? <button type="button" class="btn full" disabled={busy} onClick={() => void exportarAdmin()}><Icon id="arrow" />Exportar meus dados (Face ID)</button>
-      : <a class="btn full" href="/api/account/export" download><Icon id="arrow" />Exportar meus dados</a>}
+      // #360 o link leva a conta da tela (navegação não manda o X-Ciclo-Conta): com outra conta no cookie, o servidor recusa (409)
+      : <a class="btn full" href={exportHref(perfilDaConta.atual())} download><Icon id="arrow" />Exportar meus dados</a>}
     {admin && erro && !ok && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     <CarregarEspelho />
     {!admin && <TokenEspelho />}

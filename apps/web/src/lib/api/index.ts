@@ -4,9 +4,17 @@ import { lsGet, lsSet } from "../util.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
-export type Q = { method: string; path: string; body?: unknown };
+/** `conta` (#360): a conta de origem do item. Ele só sai com a tela nela e com ela no X-Ciclo-Conta; em outra conta fica preso na fila. */
+export type Q = { method: string; path: string; body?: unknown; conta?: string };
 export const perfilDaConta = { atual: (): string | null => null };
-export const contaNaFila = (q: Q) => (q.body as { contaEsperada?: string } | null)?.contaEsperada;
+/** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
+export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
+/** #360 a última conta que este aparelho abriu: dona do item enfileirado com o app aberto sem sinal (a conta ainda não carregou). */
+const CK = "ciclo:v1:conta";
+let ultimaConta = lsGet<string | null>(CK, null);
+const lembrarConta = (c: string | null | undefined) => { if (c && c !== ultimaConta) { ultimaConta = c; lsSet(CK, c); } };
+/** #360 409 conta_mudou de um pedido da tela: recarrega o app na conta do cookie (trocável no teste). */
+export const recarga = { app: () => location.reload() };
 export const escritaDePerfil = (method: string, path: string) => path === "/api/profile" && (method === "PUT" || method === "PATCH");
 export let queue: Q[] = lsGet<Q[]>(QK, []);
 const listeners = new Set<() => void>();
@@ -51,6 +59,7 @@ export const SESSAO_RENOVADA_MSG = "A sessão foi renovada em outra aba. Tente d
 
 async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null): Promise<T> {
   const g0 = giros;
+  lembrarConta(conta);
   // #322 todo pedido leva a conta aberta no app: a ação que pede Face ID (e o próprio Face ID) só vale para ela no servidor
   const quem: Record<string, string> = conta ? { "X-Ciclo-Conta": conta } : {};
   const pedido = fetch(path, {
@@ -76,6 +85,9 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
   if (r.status === 403 && data?.code === "conta_admin") { contaAdmin = true; paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
   if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) contaAdmin = false; // #268 sessão nova: o papel se descobre de novo
+  // #360 a tela ainda mostra a conta que saiu (login em outra aba): o servidor não gravou; recarrega na conta do cookie. Item da fila
+  // de outra conta (ou com a tela sem conta carregada) não recarrega: ele só fica preso à conta de origem, sem laço de recargas.
+  if (r.status === 409 && data?.code === "conta_mudou" && conta && conta === perfilDaConta.atual()) recarga.app();
   if (!r.ok) throw new HttpError(data?.error || `HTTP ${r.status}`, r.status, data);
   // #166 o servidor tirou dado pessoal do texto livre (só total e tipos): aviso curto pelo mesmo canal do toast.
   // O filtro (core/pii) baixa só aqui ou na tela de exames, fora do JS inicial.
@@ -116,7 +128,8 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     return await api<T>(method, path, body, undefined, conta);
   } catch (e) {
     if (e instanceof HttpError) { onHttpError(e.message); throw e; }
-    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body }); changed(); return null;
+    const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
+    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono }); changed(); return null;
   }
 }
 export function flush(soPerfilDaConta?: string | null): Promise<void> {

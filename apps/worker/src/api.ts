@@ -21,7 +21,7 @@ import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
@@ -753,6 +753,9 @@ on("GET", "/api/media/:id", async (req, env, p, u) => {
 export const routeSignatures = () => routes.map((r) => `${r.method} ${r.path}`);
 
 const isWrite = (method: string) => method !== "GET" && method !== "HEAD";
+/** #360 Conta que a tela tem aberta: o X-Ciclo-Conta; no export, também o ?conta= do link de download (navegação não manda header). */
+const contaDaTela = (req: Request, u: AuthUser, path: string) =>
+  u.contaEsperada ?? (path === "/api/account/export" ? new URL(req.url).searchParams.get("conta") : null);
 
 export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
@@ -768,6 +771,9 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       return json({ error: "a conta de administração entra só com a passkey: adicione uma em Conta → Segurança e confirme com o Face ID", code: "admin_passkey" }, 403);
     const upload = r.path === "/api/media" || r.path === "/api/transcribe";
     try {
+      // #360 escrita (e o export) da sessão vale só para a conta da tela: outra no cookie (login em outra aba) = 409 conta_mudou,
+      // antes do limite e da rota. Sem a conta da tela (cliente antigo, dev local) = sem amarra; o token do MCP não usa /api.
+      if (u.via === "sessao" && (isWrite(req.method) || r.path === "/api/account/export")) exigirMesmaConta(contaDaTela(req, u, r.path), u.id);
       if (isWrite(req.method)) {
         // #202 upload só entra na estimativa global de escritas depois de aceito (recusa por cota/tipo/tamanho não escreve no D1 além do limite por conta)
         const wait = await hitRateLimit(env, u.id, upload ? "upload" : "write", Date.now(), !upload);

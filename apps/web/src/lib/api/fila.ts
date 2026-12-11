@@ -17,15 +17,22 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
   for (const item of [...fila]) {
     const perfil = escritaDePerfil(item.method, item.path);
     const conta = contaNaFila(item);
+    const atual = perfilDaConta.atual();
     if (soPerfilDaConta !== undefined && (!perfil || !conta || conta !== soPerfilDaConta)) continue;
-    if (perfil && conta && conta !== perfilDaConta.atual()) continue;
+    if (perfil && conta && conta !== atual) continue;
+    // #360 item de outra conta fica preso à conta de origem (nem sai com a sessão desta, nem some); volta a sair quando ela voltar
+    if (conta && atual && conta !== atual) continue;
     // Uma entrada de perfil legada não identifica o dono. Nunca a envie usando a sessão atual.
     if (!perfil || conta) {
-      try { await api(item.method, item.path, item.body, undefined, conta); }
+      // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie); o item de
+      // antes do #360, sem dono, sai com a conta da tela, como antes
+      try { await api(item.method, item.path, item.body, undefined, conta ?? atual); }
       catch (e) {
         if (!(e instanceof HttpError)) throw e;
-        if ((e.data as { code?: string } | null)?.code === "sessao_renovada") continue; // #322 o servidor não executou: fica para a próxima drenagem
-        if (perfil && (e.status === 401 || (e.data as { code?: string } | null)?.code === "conta_mudou")) continue;
+        const code = (e.data as { code?: string } | null)?.code;
+        if (code === "sessao_renovada") continue; // #322 o servidor não executou: fica para a próxima drenagem
+        if (code === "conta_mudou") continue; // #360 o cookie é de outra conta: não gravou; fica preso à conta de origem
+        if (perfil && e.status === 401) continue;
       }
     }
     fila.splice(fila.indexOf(item), 1);
