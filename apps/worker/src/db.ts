@@ -7,7 +7,7 @@ import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from 
 import type { Env } from "./env.ts";
 import { lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
-import { COTA_ESCRITAS_DIA, COTA_MSG } from "@ciclo/core";
+import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
 
 export interface Profile {
   level: 0 | 1 | 2 | 3; priorities: MuscleId[]; minutes: number; daysTarget: number;
@@ -266,12 +266,10 @@ export async function exerciseHistory(env: Env, uid: string, exerciseId: string,
   return out;
 }
 
-/** #314 Teto por EXERCÍCIO (as mais recentes, qualquer academia), não por linhas: o corte antigo (`LIMIT 5000` com ORDER BY ex) tirava
- *  calado os últimos exercícios da lista. Agora cada exercício traz até TETO_SESSOES_POR_EX sessões (n ≤ 10 por academia, até MAX_PLACES + 1
- *  grupos; as mais antigas de academias pouco usadas podem ficar de fora, e `outra` só estima a carga). O LIMIT de linhas é só rede de
- *  segurança: 20 exercícios × teto × 12 séries por sessão nunca o alcança. */
-export const TETO_SESSOES_POR_EX = 60;
-const TETO_LINHAS_ULTIMAS = 20 * TETO_SESSOES_POR_EX * 12;
+/** #314 O corte é por exercício E academia (`rn <= n` na janela), nunca por linhas: cada exercício traz as suas n sessões em cada
+ *  academia que pediu (a academia pedida nunca é excluída por outra). O LIMIT de linhas é só a conta do pior caso e não corta:
+ *  20 exercícios (teto do /api/history/last) × (MAX_PLACES + 1 grupos) × n ≤ 10 sessões × 12 séries. */
+const TETO_LINHAS_ULTIMAS = 20 * (MAX_PLACES + 1) * 10 * 12;
 
 /** #248 As últimas `n` sessões de VÁRIOS exercícios numa consulta só (sem N+1). Com `lugar`, os de máquina e polia trazem só as da
  *  academia; sem nenhuma lá, `outra` traz a mais recente de outra academia (só para estimar a carga). */
@@ -280,11 +278,10 @@ export async function historicoUltimas(env: Env, uid: string, ids: string[], bef
   const { results } = await env.DB.prepare(`WITH ss AS (
       SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
       WHERE s.user_id = ?1 AND l.exercise_id IN (SELECT value FROM json_each(?2)) AND (?3 IS NULL OR s.started_at < ?3)),
-    rk AS (SELECT ex, sid, gym, st, ROW_NUMBER() OVER (PARTITION BY ex, CASE WHEN ex IN (SELECT value FROM json_each(?4)) THEN gym END ORDER BY st DESC) AS rn,
-      ROW_NUMBER() OVER (PARTITION BY ex ORDER BY st DESC) AS rt FROM ss)
+    rk AS (SELECT ex, sid, gym, st, ROW_NUMBER() OVER (PARTITION BY ex, CASE WHEN ex IN (SELECT value FROM json_each(?4)) THEN gym END ORDER BY st DESC) AS rn FROM ss)
     SELECT rk.ex, rk.sid, rk.gym, rk.st, l.set_no, l.kg, l.reps, l.segundos FROM rk
     JOIN set_log l ON l.user_id = ?1 AND l.session_id = rk.sid AND l.exercise_id = rk.ex
-    WHERE rk.rn <= ?5 AND rk.rt <= ${TETO_SESSOES_POR_EX} ORDER BY rk.ex, rk.st DESC, l.set_no LIMIT ${TETO_LINHAS_ULTIMAS}`)
+    WHERE rk.rn <= ?5 ORDER BY rk.ex, rk.st DESC, l.set_no LIMIT ${TETO_LINHAS_ULTIMAS}`)
     .bind(uid, JSON.stringify(ids), before, JSON.stringify(lugar ? [...locais] : []), n)
     .all<{ ex: string; sid: string; gym: string | null; st: number; set_no: number; kg: number | null; reps: number | null; segundos: number | null }>();
   const porEx = new Map<string, Map<string, SessaoLugarDb>>();
@@ -312,8 +309,8 @@ type SessaoLugarDb = { gymId: string | null; startedAt: number; sets: SetLog[] }
  *  - `ate` (YYYY-MM-DD): só sessões até esse dia (revisão e histórico "como estava naquela data"). Janela de `JANELA_CARGA_DIAS`
  *    até `ate`: limita só a CONTAGEM de estabilidade (as N sessões); a última sessão de cada exercício/academia vem sempre, mesmo
  *    antiga, porque é a referência de "última vez" e de carga.
- *  - #314 O teto de `maxEx` (150) deixa de fora, SEM erro, os exercícios treinados há mais tempo (a conta passa de 150 exercícios
- *    só com personalizados; o app mostra "sem histórico" para eles). Documentado e coberto por teste.
+ *  - #314 `maxEx` (150) vale em CADA uma das duas consultas (janela e "última antes da janela"): o teto real é 2 × maxEx = 300 exercícios,
+ *    os de treino mais recente em cada uma; os de fora aparecem como "sem histórico", SEM erro. Documentado e coberto por teste.
  *  - Corte por sessão inteira: as N sessões por exercício/academia vêm completas (sem LIMIT em linhas) e o teto é de exercícios
  *    (`maxEx`, os de treino mais recente), nunca de linhas. Cada exercício tem ≤ 12 séries por sessão.
  *  - `deload`: a sessão não grava deload (nem há coluna). Vale a semana guardada: `week_plan` da segunda-feira do dia, última versão,
