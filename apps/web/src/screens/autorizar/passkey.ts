@@ -7,8 +7,13 @@ const enc = (b: ArrayBuffer) => b64urlEncode(new Uint8Array(b));
 
 export class ErroApi extends Error { status: number; code?: string; constructor(m: string, s: number, c?: string) { super(m); this.status = s; this.code = c; } }
 
+/** #322 A conta cujo nome a tela mostra (id vindo do /oauth/pedido). Vai no X-Ciclo-Conta do Face ID e do decidir: com outra conta
+ *  no cookie (login em outra aba), o servidor responde 409 conta_mudou e nada é permitido em nome dela. */
+export const contaDaTela = { id: null as string | null };
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const r = await fetch(path, { method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const quem: Record<string, string> = contaDaTela.id ? { "X-Ciclo-Conta": contaDaTela.id } : {};
+  const r = await fetch(path, { method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json", ...quem } : quem, body: body ? JSON.stringify(body) : undefined });
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
   if (!r.ok) throw new ErroApi(data?.error || `HTTP ${r.status}`, r.status, data?.code);
   return data as T;
@@ -44,6 +49,7 @@ export async function confirmarFaceId(): Promise<void> {
   });
 }
 export const GIRADA_MSG = "O Face ID já foi confirmado em outra aba. Toque em Permitir com Face ID de novo.";
+export const CONTA_MUDOU_MSG = "A conta deste navegador mudou em outra aba. Confira a conta abaixo e toque de novo.";
 
 export function erroTexto(e: unknown): string {
   if (e instanceof ErroApi) return e.code === "turnstile" ? "Muitas tentativas. Entre pelo app do Ciclo primeiro e volte a esta tela." : e.message;

@@ -20,7 +20,7 @@ import {
 } from "./limites.ts";
 import { msgSegredosFaltando, segredosFaltando, webauthnWhere } from "./ambiente.ts";
 import {
-  CONTAS_VAGA, avisoDeAparelho, cadastroDe, conferirEmailDoConvite, consentStmts, contasNaoDono, conviteInvalido, exigirFaceId, faseDoConvite,
+  CONTAS_VAGA, CONTA_HEADER, avisoDeAparelho, cadastroDe, conferirEmailDoConvite, consentStmts, contasNaoDono, conviteInvalido, exigirFaceId, faseDoConvite,
   hashDoConvite, hex, hitAuthLimit, rnd, semVagas, sessaoDoCookie, sessionStmt,
 } from "./auth-conta.ts";
 
@@ -68,7 +68,7 @@ async function quemVincula(req: Request, env: Env, now: number) {
   const r = cur.row;
   if (r.role !== "user") throw new HttpError(403, "a conta de administração entra só com passkey: o Google não se conecta a ela", "conta_admin"); // #234
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
-  exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at }, now);
+  exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at, contaEsperada: req.headers.get(CONTA_HEADER) }, now); // #322
   const g = await env.DB.prepare("SELECT 1 FROM user_google WHERE user_id = ?1").bind(r.id).first();
   if (g) throw new HttpError(409, "esta conta já tem um Google conectado", "ja_tem_google");
   return { uid: r.id, sid: r.sid };

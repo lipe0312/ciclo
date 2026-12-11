@@ -58,4 +58,6 @@ export interface AuthUser {
   aceitePendente?: boolean;
   /** #81: escopos do token do MCP ("ler" ou "ler escrever"). Ausente = sessão do app ou bootstrap local (tudo). */
   escopo?: string;
+  /** #322 conta que a tela esperava (cabeçalho X-Ciclo-Conta). Ação que pede Face ID com outra conta no cookie = 409 conta_mudou. */
+  contaEsperada?: string | null;
 }

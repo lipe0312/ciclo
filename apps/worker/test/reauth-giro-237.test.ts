@@ -102,7 +102,8 @@ test("depois do giro (#237 D), sem as provas não há 409: assinatura errada ou 
   assert.equal(r0.status, 401, r0.text); assert.equal(falhas(env), antes + 1);
   const c = await confirmacao(env, d, cookieDe(venceu), h); // desafio de OUTRA sessão (a nova) não serve para o cookie antigo
   const r1 = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: c, headers: h });
-  assert.equal(r1.status, 400, r1.text); assert.equal(falhas(env), antes + 2);
+  // #322 sem as provas, o cookie girado responde como o revogado (401 entrar), não 400
+  assert.equal(r1.status, 401, r1.text); assert.equal(r1.data.code, "entrar"); assert.equal(falhas(env), antes + 2);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?1").get(uid).n, 1);
 });
 
@@ -125,7 +126,7 @@ test("perdedor depois do giro com o desafio pedido pela sessão antiga → 409 s
 
 const marcas = (env: any) => env.DB.raw.prepare("SELECT id FROM auth_challenge WHERE json_extract(data, '$.mode') = 'girada'").all().map((r: { id: string }) => r.id);
 
-test("a marca do giro nunca vale como desafio: o id dela como challengeId dá 400 e a marca fica", async () => {
+test("a marca do giro nunca vale como desafio: o id dela como challengeId é recusado e a marca fica", async () => {
   const { env, d } = await preparar();
   const h = ip();
   const venceu = await call(env, "POST", "/auth/reauth", { user: d.cookie, body: await confirmacao(env, d, d.cookie, h), headers: h });
@@ -135,7 +136,7 @@ test("a marca do giro nunca vale como desafio: o id dela como challengeId dá 40
   const c = await confirmacao(env, d, cookieDe(venceu), h);
   for (const [p, user] of [["/auth/reauth", cookieDe(venceu)], ["/auth/reauth", d.cookie], ["/auth/login", undefined]] as const) {
     const r = await call(env, "POST", p, { user, body: { ...c, challengeId: marca }, headers: h });
-    assert.equal(r.status, 400, `${p}: ${r.text}`);
+    assert.equal(r.status, user === d.cookie ? 401 : 400, `${p}: ${r.text}`); // #322 o cookie girado responde como o revogado
   }
   assert.deepEqual(marcas(env), [marca], "a marca não foi consumida");
 });

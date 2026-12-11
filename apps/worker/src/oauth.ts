@@ -126,7 +126,8 @@ async function pedidoInfo(req: Request, env: Env, quem: Quem, id: string, now: n
   const u = await quem(req, env).catch(() => null);
   const verificado = redirectPermitido(r.redirect_uri, listaRedirects(env.OAUTH_REDIRECT_HOSTS)) === "verificado";
   // #81 o que a conexão vai poder: a tela mostra os escopos (ler e/ou escrever) antes do Face ID
-  return json({ destino: new URL(r.redirect_uri).host, verificado, conta: u ? { nome: u.name } : null, escopos: escoposDe(r.escopo) });
+  // #322 o id da conta vai junto: a tela o devolve no X-Ciclo-Conta e o decidir só vale para a conta cujo nome ela mostrou
+  return json({ destino: new URL(r.redirect_uri).host, verificado, conta: u ? { id: u.id, nome: u.name } : null, escopos: escoposDe(r.escopo) });
 }
 
 /** POST /oauth/decidir {req, permitir}: só com sessão. Devolve para onde o navegador vai (o app do Claude). */
@@ -142,7 +143,11 @@ async function decidir(req: Request, env: Env, quem: Quem, origin: string, now: 
   if (b.permitir === true) {
     if (!u) return json({ error: "entre com o Face ID primeiro", code: "entrar" }, 401);
     // #62: o mesmo Face ID recente das ações sensíveis (exigirFaceId); MCP sem aceite dos termos fica bloqueado (#62)
-    try { exigirFaceId(u, now); } catch { return json({ error: "confirme com o Face ID", code: "reauth" }, 403); }
+    // #322 outra conta no cookie (login em outra aba depois que a tela mostrou o nome): 409, o pedido não é consumido
+    try { exigirFaceId(u, now); } catch (e) {
+      if (e instanceof HttpError && e.code === "conta_mudou") return json({ error: "a conta deste navegador mudou em outra aba", code: "conta_mudou" }, 409);
+      return json({ error: "confirme com o Face ID", code: "reauth" }, 403);
+    }
     if (!podeUsarMcp(u.role)) return json({ error: motivoRotaRecusada(u.role), code: "conta_admin" }, 403); // #234 a conta de administração não conecta IA
     if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de conectar", code: "aceite" }, 403);
   }

@@ -25,7 +25,7 @@ export class HttpError extends Error {
 export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
   if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) =>
     serializarPerfil(conta, () => requisitar<T>(method, path, body, raw, conta)));
-  return requisitar<T>(method, path, body, raw);
+  return requisitar<T>(method, path, body, raw, conta);
 }
 
 // #237 O Face ID de novo (/auth/reauth) gira o token. Nenhum pedido repete depois de um 401. Dois Face ID da mesma sessão: o perdedor
@@ -33,8 +33,10 @@ export function api<T = any>(method: string, path: string, body?: unknown, raw?:
 let giros = 0;
 const girando = new Set<Promise<void>>();
 /** Houve Face ID com sucesso nesta aba desde `g0`? Espera antes os que ainda não voltaram (o Set-Cookie chega com a resposta). */
-async function girouDesde(g0: number) { await Promise.all([...girando]); return giros !== g0; }
-/** O cookie atual é da conta aberta no app? Consulta direta (sem ir para #entrar); qualquer dúvida = não. */
+async function girouDesde(g0: number) { await esperaGiros(); return giros !== g0; }
+const esperaGiros = () => Promise.all([...girando]);
+/** O cookie atual é da conta aberta no app? Consulta direta (sem ir para #entrar); qualquer dúvida = não. Só decide navegação e
+ *  aviso: a ação seguinte não confia nesta resposta (#322: ela leva a conta no X-Ciclo-Conta e o servidor recusa outra, 409 conta_mudou). */
 async function mesmaConta() {
   const id = perfilDaConta.atual();
   if (!id) return false;
@@ -44,11 +46,16 @@ async function mesmaConta() {
   } catch { return false; }
 }
 
+/** #322 Texto do pedido recusado porque outra aba girou o cookie desta sessão (ele segue válido): não repete, não vai para #entrar. */
+export const SESSAO_RENOVADA_MSG = "A sessão foi renovada em outra aba. Tente de novo.";
+
 async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null): Promise<T> {
   const g0 = giros;
+  // #322 todo pedido leva a conta aberta no app: a ação que pede Face ID (e o próprio Face ID) só vale para ela no servidor
+  const quem: Record<string, string> = conta ? { "X-Ciclo-Conta": conta } : {};
   const pedido = fetch(path, {
     method, credentials: "same-origin",
-    headers: raw ? { "Content-Type": raw.type } : body ? { "Content-Type": "application/json", ...(conta && { "X-Ciclo-Conta": conta }) } : {},
+    headers: raw ? { "Content-Type": raw.type, ...quem } : body ? { "Content-Type": "application/json", ...quem } : quem,
     body: raw ?? (body ? JSON.stringify(body) : undefined),
   });
   if (path === "/auth/reauth") {
@@ -62,6 +69,9 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (path === "/auth/reauth" && r.status === 409 && data?.code === "sessao_girada" && await girouDesde(g0) && await mesmaConta()) return data as T;
   // #54: sessão ausente/vencida em /api → tela #entrar (volta para a rota de origem depois do login)
   // #62: app fechado há mais de 7 dias → Face ID de novo; termos/privacidade em versão nova → aceite antes de usar
+  // #322 401 entrar com o cookie atual ainda valendo para a mesma conta = outra aba girou a sessão no meio (corrida entre abas). O pedido
+  // NÃO repete (#237: o servidor não o executou, mas quem decide repetir é a tela ou a fila) e o app não vai para #entrar.
+  if (r.status === 401 && data?.code === "entrar" && await esperaGiros().then(mesmaConta)) throw new HttpError(SESSAO_RENOVADA_MSG, 401, { code: "sessao_renovada" });
   if (r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
   if (r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
   if (r.status === 403 && data?.code === "conta_admin") { contaAdmin = true; paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
