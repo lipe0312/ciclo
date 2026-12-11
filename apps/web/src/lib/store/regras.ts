@@ -294,7 +294,7 @@ export function editarBebida(row: FoodRow, text: string, medida?: C.MedidaBebida
   recalcularAlcool(row.date);
   send<Partial<FoodRow>>("PUT", `/api/food/${encodeURIComponent(row.id)}`, { text, bebida: true, ...medida }).then(r => {
     if (r) { Object.assign(row, r); recalcularAlcool(row.date); commit(); }
-  }).catch(() => { Object.assign(row, antes); recalcularAlcool(row.date); commit(); });
+  }).catch(async () => { Object.assign(row, antes); recalcularAlcool(row.date); commit(); await recarregarDiaComida(row.date); }); // #275 recusa: vale o que o servidor tem
 }
 
 /**

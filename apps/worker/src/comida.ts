@@ -160,19 +160,28 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
   // #264 a estimativa que o registro real já trocou some da tela; editá-la (tela velha em outro aparelho) viraria linha manual sem kcal
   const vigente = (r: FoodRow) => r.confidence !== CONF_SUBSTITUIDA;
   const TROCADA = "Essa estimativa já foi trocada pelo registro da refeição.";
-  /** #264 o UPDATE alterou 0 linhas: apagada no meio = 404; trocada pelo real = 409. */
-  const perdeu = async (env: Env, uid: string, fid: string) => {
-    const pq = (await porQue(env, uid, [fid])).get(fid);
-    return pq === "apagado" ? new HttpError(404, "registro não encontrado") : new HttpError(409, pq === "trocado" ? TROCADA : "O registro mudou em outro aparelho.");
-  };
-  on("PUT", "/api/food/:id", async (req, env, p, u) => {
-    const b = await readJson<Record<string, unknown>>(req);
-    const cur = await env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND id = ?2`).bind(u.id, p.id).first<FoodRow>();
+  const MUDOU = "O registro mudou em outro aparelho.";
+  /** #275 o PUT parcial mescla com a linha lida: o UPDATE só vale se ela ainda é a mesma (outro PUT no meio = relê e mescla de novo). */
+  const LIDOS = ["raw_text", "meal", "kcal", "protein", "kcal_est", "protein_est", "source", "confidence", "manual", "bebida", "bebida_ml", "bebida_teor", "bebida_estimada", "bebida_diario"] as const;
+  const mesmaLinha = (n: number) => LIDOS.map((c, i) => ` AND ${c} IS ?${n + i + 1}`).join(""); // nomes de coluna do código; valores com bind
+  const lidos = (r: FoodRow) => LIDOS.map((c) => r[c] ?? null);
+  const TENTATIVAS = 3;
+  /** Uma tentativa do PUT: a resposta, ou null se outra escrita mudou a linha entre a leitura e o UPDATE. */
+  async function editarUmaVez(env: Env, u: AuthUser, fid: string, b: Record<string, unknown>): Promise<Response | null> {
+    const cur = await env.DB.prepare(`SELECT ${FOOD_COLS} FROM food_log WHERE user_id = ?1 AND id = ?2`).bind(u.id, fid).first<FoodRow>();
     if (!cur) throw new HttpError(404, "registro não encontrado");
     if (!vigente(cur)) throw new HttpError(409, TROCADA);
     const text = b.text === undefined ? cur.raw_text : (await limpador(env, u.id)).texto(str(b.text, "text", 2000)!, 2000); // #231
     const meal = b.meal === undefined ? cur.meal : mealOrNull(b.meal);
     const bebida = marcaBebida(b, !!cur.bebida);
+    /** O UPDATE alterou 0 linhas: apagada no meio = 404, trocada pelo real = 409 (#264); outra mudança = true, relê (#275). */
+    const releSePerdeu = async (up: D1Result | undefined) => {
+      if (alterou(up)) return false;
+      const pq = (await porQue(env, u.id, [fid])).get(fid);
+      if (pq === "apagado") throw new HttpError(404, "registro não encontrado");
+      if (pq === "trocado") throw new HttpError(409, TROCADA);
+      return true;
+    };
     if (bebida) {
       const medicao = b.ml !== undefined || b.teor !== undefined;
       const m = medidaIn(mesclarMedida({ ml: cur.bebida_ml, teor: cur.bebida_teor }, b)); // #222 ausente preserva, null apaga
@@ -180,8 +189,8 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       const estimado = !!cur.bebida_estimada && (b.ml === undefined || b.teor === undefined); // #222 a medida preservada de uma estimativa segue estimada; só reenviar as duas a confirma
       const [up] = await env.DB.batch([env.DB.prepare(`UPDATE food_log SET raw_text=?3, meal=?4, kcal=?5, protein=0, kcal_est=?5, protein_est=0,
         bebida=1, bebida_ml=?6, bebida_teor=?7, bebida_estimada=?8, bebida_diario=0, manual=1, source='local', confidence=NULL
-        WHERE user_id=?1 AND id=?2${NAO_SUBSTITUIDA}`).bind(u.id, p.id, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado)), ...reconciliar(env, u.id, { date: cur.date })]); // #247 o real virou bebida: a refeição pode ter ficado sem registro
-      if (!alterou(up)) throw await perdeu(env, u.id, p.id); // #264 o real chegou (ou a linha sumiu) entre a leitura e o UPDATE
+        WHERE user_id=?1 AND id=?2${NAO_SUBSTITUIDA}${mesmaLinha(8)}`).bind(u.id, fid, text, meal, kcal, m?.ml ?? null, m?.teor ?? null, Number(estimado), ...lidos(cur)), ...reconciliar(env, u.id, { date: cur.date })]); // #247 o real virou bebida: a refeição pode ter ficado sem registro
+      if (await releSePerdeu(up)) return null;
       return json({ ok: true, kcal, prot: 0, source: "local", bebida, ml: m?.ml ?? null, teor: m?.teor ?? null, estimado });
     }
     const kcalIn = num(b.kcal, "kcal", 0, 20000, false), protIn = num(b.protein, "protein", 0, 1000, false);
@@ -192,13 +201,21 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
       kcal = kcal_est = est.kcal || null; protein = protein_est = est.prot || null; source = "local"; confidence = null; manual = 0;
     }
     const res = await env.DB.batch([
-      env.DB.prepare(`UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2${NAO_SUBSTITUIDA}`)
-        .bind(u.id, p.id, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual),
+      env.DB.prepare(`UPDATE food_log SET raw_text = ?3, meal = ?4, kcal = ?5, protein = ?6, kcal_est = ?7, protein_est = ?8, source = ?9, confidence = ?10, manual = ?11, bebida=0, bebida_ml=NULL, bebida_teor=NULL, bebida_estimada=0, bebida_diario=0 WHERE user_id = ?1 AND id = ?2${NAO_SUBSTITUIDA}${mesmaLinha(11)}`)
+        .bind(u.id, fid, text, meal, kcal, protein, kcal_est, protein_est, source, confidence, manual, ...lidos(cur)),
       ...reconciliar(env, u.id, { date: cur.date }), // #247 a edição pode ter virado registro real (ou mudado de refeição)
       diaDepois(env, u.id, cur.date),
     ]);
-    if (!alterou(res[0])) throw await perdeu(env, u.id, p.id); // #264 o real chegou (ou a linha sumiu) entre a leitura e o UPDATE
+    if (await releSePerdeu(res[0])) return null;
     return json({ ok: true, kcal, prot: protein, source, dia: diaOut(res[res.length - 1]) });
+  }
+  on("PUT", "/api/food/:id", async (req, env, p, u) => {
+    const b = await readJson<Record<string, unknown>>(req);
+    for (let t = 0; t < TENTATIVAS; t++) {
+      const r = await editarUmaVez(env, u, p.id, b);
+      if (r) return r;
+    }
+    throw new HttpError(409, MUDOU); // #275 corrida sem fim: o app relê o dia
   });
 
   on("DELETE", "/api/food/:id", async (_req, env, p, u) => {

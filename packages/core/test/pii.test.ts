@@ -221,19 +221,29 @@ test("partesPii separa os marcadores para destacar na prévia", () => {
 // A CI confere só o que não depende da máquina: crescimento LINEAR (sem backtracking catastrófico/quadrático) e tetos
 // frouxos contra explosão. O orçamento real (10 ms de CPU do Worker grátis para 60 mil caracteres; ~3 ms no Mac) é
 // conferido à mão/por benchmark local; os tempos medidos saem no console.log, sem assert apertado.
-const medir = (s: string, vezes = 5) => {
-  for (let i = 0; i < 3; i++) filtrarPii(s); // aquece o JIT
-  const t: number[] = [];
-  for (let i = 0; i < vezes; i++) { const a = performance.now(); filtrarPii(s); t.push(performance.now() - a); }
-  return Math.min(...t);
-};
 const EXAME_MAX = 60_000; // EXAM_MAX_TEXT
 const encher = (base: string, n: number) => { let s = ""; while (s.length < n) s += base; return s.slice(0, n); };
 const laudos = (n: number) => encher(CORPUS.map((c) => ler(c.arq)).join("\n\n") + "\n\n", n);
 
+/** #275 mede as entradas intercaladas (o pico de carga de fundo pega todas, não só uma) e fica com o melhor tempo de cada. */
+const medirJuntos = (xs: string[], vezes = 5) => {
+  for (let i = 0; i < 3; i++) for (const x of xs) filtrarPii(x); // aquece o JIT
+  const best = xs.map(() => Infinity);
+  for (let i = 0; i < vezes; i++) xs.forEach((x, k) => { const a = performance.now(); filtrarPii(x); best[k] = Math.min(best[k], performance.now() - a); });
+  return best;
+};
+/** #275 sob carga (vários checks em paralelo) uma rodada pode pegar um pico: até 3 rodadas, mínimo acumulado de cada medida.
+ * Não afrouxa o que prova: crescimento quadrático dá razão ~16 em toda rodada; linear dá ~4. */
+const RODADAS = 3;
+
 test("desempenho: tempo linear (256 KB / 64 KB < 8) e tetos frouxos contra explosão", () => {
-  const ms64 = medir(laudos(64 * 1024)), ms256 = medir(laudos(256 * 1024)), ms60 = medir(laudos(EXAME_MAX));
-  const sem = medir(encher("Supino 3x10 com 20 kg, hemoglobina 13,5 g/dL. ", EXAME_MAX));
+  const xs = [laudos(64 * 1024), laudos(256 * 1024), laudos(EXAME_MAX), encher("Supino 3x10 com 20 kg, hemoglobina 13,5 g/dL. ", EXAME_MAX)];
+  let [ms64, ms256, ms60, sem] = xs.map(() => Infinity);
+  const passa = () => ms256 / ms64 < 8 && ms60 < 200 && sem < 200 && ms256 < 800;
+  for (let r = 0; r < RODADAS && !(r && passa()); r++) {
+    const m = medirJuntos(xs);
+    [ms64, ms256, ms60, sem] = [Math.min(ms64, m[0]), Math.min(ms256, m[1]), Math.min(ms60, m[2]), Math.min(sem, m[3])];
+  }
   console.log(`pii: 60 mil caracteres ${ms60.toFixed(2)} ms (sem PII ${sem.toFixed(2)} ms) · 64 KB ${ms64.toFixed(2)} ms · 256 KB ${ms256.toFixed(2)} ms · razão ${(ms256 / ms64).toFixed(1)}`);
   assert.ok(ms256 / ms64 < 8, `razão ${(ms256 / ms64).toFixed(1)} (esperado ~4): crescimento não linear`);
   assert.ok(ms60 < 200 && sem < 200, `60 mil caracteres: ${ms60.toFixed(1)} ms`);
@@ -247,7 +257,9 @@ test("entradas patológicas não travam (tetos frouxos: 60 mil < 200 ms, 256 KB 
   };
   const linhas: string[] = [];
   for (const [k, base] of Object.entries(pat)) {
-    const ms60 = medir(encher(base, EXAME_MAX), 3), ms256 = medir(encher(base, 256 * 1024), 3);
+    const xs = [encher(base, EXAME_MAX), encher(base, 256 * 1024)];
+    let [ms60, ms256] = [Infinity, Infinity];
+    for (let r = 0; r < RODADAS && !(r && ms60 < 200 && ms256 < 800); r++) { const m = medirJuntos(xs, 3); ms60 = Math.min(ms60, m[0]); ms256 = Math.min(ms256, m[1]); }
     linhas.push(`${k} ${ms60.toFixed(1)}/${ms256.toFixed(1)}`);
     assert.ok(ms60 < 200, `${k}: ${ms60.toFixed(1)} ms para 60 mil caracteres`);
     assert.ok(ms256 < 800, `${k}: ${ms256.toFixed(1)} ms para 256 KB`);
