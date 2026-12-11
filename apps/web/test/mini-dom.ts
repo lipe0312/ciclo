@@ -65,7 +65,7 @@ export function instalarNavegador(hash = "#hoje") {
     activeElement: null, addEventListener() {}, removeEventListener() {}, hidden: false,
   };
   const mem = new Map<string, string>();
-  const loc = { protocol: "http:", search: "", hash, pathname: "/", href: `http://localhost:8791/${hash}`, origin: "http://localhost:8791" };
+  const loc = { protocol: "http:", search: "", hash, pathname: "/", href: `http://localhost:8791/${hash}`, origin: "http://localhost:8791", reload() { /* #360 o 409 conta_mudou recarrega o app: no teste, nada */ } };
   Object.assign(g, {
     document: doc, location: loc,
     localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, String(v)), removeItem: (k: string) => void mem.delete(k), clear: () => mem.clear() },
