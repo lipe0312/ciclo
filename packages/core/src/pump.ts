@@ -2,6 +2,7 @@
 // Dado antigo (0, 1, 2) segue válido com o mesmo sentido. Limiar do ajuste de volume: docs/09-base-cientifica.md, "Pump em 5 níveis".
 import { MUSCLE_IDS } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
+import { mondayOf, weekDates } from "./checkin.ts";
 export const PUMP_NIVEIS = [
   { valor: 0, rotulo: "muito fraco" },
   { valor: 0.5, rotulo: "fraco" },
@@ -38,4 +39,11 @@ export function pumpResumo(feedbacks: readonly unknown[]): { porMusculo: Partial
     if (vs.reduce((a, b) => a + b, 0) / vs.length < PUMP_BAIXO) baixo.push(m);
   }
   return { porMusculo, baixo };
+}
+
+/** #341 Período do pump de qualquer dia `d`: a semana inteira (seg–dom). Fonte única de ciclo_estado e ciclo_contexto(revisao),
+ * para o mesmo `baixo` nos dois com `date` no meio da semana (treino ainda não feito não tem pump, então não muda o dado). */
+export function periodoDoPump(d: string): { de: string; ate: string } {
+  const de = mondayOf(d);
+  return { de, ate: weekDates(de)[6] };
 }

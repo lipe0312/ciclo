@@ -3,6 +3,7 @@
 export const INTERVALO_MS = 30_000; // com a aba visível; oculta = nenhuma chamada
 export const JANELA_PROPRIA_MS = 4000; // escrita feita neste aparelho há pouco: se ainda assim precisar recarregar, sem o aviso
 export const DEBOUNCE_ESCRITA_MS = 600; // várias escritas seguidas (toques no stepper) viram uma conferência só
+export const CONFIRMAR_MS = 1500; // #341 versão subiu sem explicação: espera a resposta de uma escrita nossa ainda em voo e confere de novo
 
 export interface Deps {
   /** Versão atual no servidor, ou null sem rede/sem sessão. */
@@ -13,6 +14,8 @@ export interface Deps {
   ocupado(): boolean;
   agora(): number;
   avisar(texto: string): void;
+  /** #341 Pausa antes da conferência de confirmação. Sem ela (testes antigos) a versão sem explicação recarrega direto. */
+  esperar?(ms: number): Promise<void>;
 }
 
 export type Conferencia = "mudou" | "igual" | "falhou";
@@ -32,11 +35,21 @@ export function criarAtualizador(d: Deps) {
     if (emVoo) return "igual";
     emVoo = true;
     try {
-      const atual = await d.buscarVersao();
+      let atual = await d.buscarVersao();
       if (atual == null) return "falhou";
       if (atual === vista) return "igual";
       // só escritas deste aparelho (a tela já está certa, otimista): adota a versão e segue, sem buscar nada de novo nem piscar
-      if (vista != null && proprias > 0 && atual > vista && atual - vista <= proprias) { vista = atual; proprias = 0; return "igual"; }
+      const soNossas = (v: number) => vista != null && proprias > 0 && v > vista && v - vista <= proprias;
+      if (soNossas(atual)) { vista = atual; proprias = 0; return "igual"; }
+      // #341 O servidor aceita a escrita antes de a resposta voltar ao aparelho, e só então `escreveu` conta: se a conferência cai nesse
+      // intervalo, a versão "sobe sem explicação" e viraria um recarregamento por cima da tela. Confirma uma vez depois da espera.
+      if (vista != null && atual > vista && d.esperar) {
+        await d.esperar(CONFIRMAR_MS);
+        atual = await d.buscarVersao();
+        if (atual == null) return "falhou";
+        if (atual === vista) return "igual";
+        if (soNossas(atual)) { vista = atual; proprias = 0; return "igual"; }
+      }
       if (d.ocupado()) return "igual"; // fica `vista` antiga: recarrega quando o treino acabar
       const primeira = vista == null; // abriu sem sinal: ainda não há dados do servidor na tela
       const propria = d.agora() - ultimaEscrita < JANELA_PROPRIA_MS;

@@ -1,7 +1,7 @@
 // Pump em 5 níveis (#251): constante única, validação e limiar do ajuste de volume.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PUMP_NIVEIS, PUMP_VALORES, PUMP_BAIXO, pumpPorMusculo, pumpResumo, pumpValido, pumpRotulo, volumeDelta, MUSCLE_IDS, weekProgression, weeklyTargets } from "../src/index.ts";
+import { PUMP_NIVEIS, PUMP_VALORES, PUMP_BAIXO, pumpPorMusculo, pumpResumo, pumpValido, pumpRotulo, periodoDoPump, volumeDelta, MUSCLE_IDS, weekProgression, weeklyTargets } from "../src/index.ts";
 
 test("5 níveis: valor e rótulo, em meios de 0 a 2", () => {
   assert.deepEqual(PUMP_NIVEIS.map((n) => n.valor), [0, 0.5, 1, 1.5, 2]);
@@ -73,4 +73,10 @@ test("pumpResumo: o tamanho não cresce com o número de treinos (5 níveis por 
   const t = (n: number) => JSON.stringify(pumpResumo(Array.from({ length: n }, (_, i) => ({ pump: Object.fromEntries(MUSCLE_IDS.map((m) => [m, PUMP_VALORES[i % 5]])) })))).length;
   assert.ok(t(200) <= t(5) + MUSCLE_IDS.length * 5, `200 treinos: ${t(200)} vs 5: ${t(5)}`);
   assert.equal(pumpResumo(Array.from({ length: 30 }, () => ({ pump: todos }))).porMusculo.peito, "muito forte ×30");
+});
+
+test("#341 período do pump: a semana inteira (seg–dom) de qualquer dia dela, para o estado e a revisão lerem igual", () => {
+  const sem = { de: "2026-11-16", ate: "2026-11-22" };
+  for (const d of ["2026-11-16", "2026-11-18", "2026-11-22"]) assert.deepEqual(periodoDoPump(d), sem, d);
+  assert.deepEqual(periodoDoPump("2026-11-23"), { de: "2026-11-23", ate: "2026-11-29" });
 });

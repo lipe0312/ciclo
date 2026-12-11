@@ -13,6 +13,7 @@ const A = criarAtualizador({
   ocupado: () => ocupado(),
   agora: () => Date.now(),
   avisar: toast,
+  esperar: (ms) => new Promise((ok) => setTimeout(ok, ms)),
 });
 /** O /api/state traz a versão junto: a que veio com os dados é a que a tela já mostra. */
 export const marcarVersao = A.marcar;

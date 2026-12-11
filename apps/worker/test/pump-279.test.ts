@@ -3,6 +3,7 @@
 // sem quebrar a leitura nem entrar na média da semana (semana.ts → pumpPorMusculo). Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { MCP_ORCAMENTO_BYTES, MUSCLE_IDS } from "@ciclo/core";
 import { call, makeEnv, mcp } from "./fakes.ts";
 
 const SEG = "2026-11-16", TER = "2026-11-17", QUA = "2026-11-18";
@@ -61,4 +62,41 @@ test("MCP e revisão: pump por músculo em rótulo, só da conta do token; valor
 
   const doB = await tool(env, bia.token, "ciclo_estado", { date: QUA });
   assert.deepEqual(doB.pump, { porMusculo: { peito: "muito forte ×1", costas: "muito forte ×1", quad: "muito forte ×1" }, baixo: [] });
+});
+
+test("#341 estado e revisão leem o pump no mesmo período, com date no meio da semana (treino depois de `date` entra nos dois)", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse(`${QUA}T20:00:00Z`));
+  const env = makeEnv();
+  const ana = await conta(env, "ana");
+  await treino(ana.c, "0b7c6a2e-1d2f-4a3b-8c9d-0e1f2a3b4c11", SEG, { ombro: 1 });
+  await treino(ana.c, "0b7c6a2e-1d2f-4a3b-8c9d-0e1f2a3b4c12", TER, { ombro: 1 });
+  await treino(ana.c, "0b7c6a2e-1d2f-4a3b-8c9d-0e1f2a3b4c13", "2026-11-20", { ombro: 0 }); // sexta, depois de `date` (quarta)
+  const uid = env.DB.raw.prepare("SELECT user_id FROM session WHERE id = ?").get("0b7c6a2e-1d2f-4a3b-8c9d-0e1f2a3b4c13").user_id;
+  // fora da semana: não entra em nenhum dos dois
+  env.DB.raw.prepare("INSERT INTO session (id, user_id, date, plan, started_at, finished_at, feedback) VALUES (?, ?, ?, '{}', ?, ?, ?)")
+    .run("fora-1", uid, "2026-11-23", Date.parse("2026-11-23T10:00:00Z"), Date.parse("2026-11-23T10:30:00Z"), JSON.stringify({ pump: { ombro: 0 } }));
+  const estado = await tool(env, ana.token, "ciclo_estado", { date: QUA });
+  const rev = await tool(env, ana.token, "ciclo_contexto", { pedido: "revisao", date: QUA });
+  // (1 + 1 + 0) / 3 = 0,67 < 0,75: baixo; só dá esse resultado se a sexta entrar (sem ela a média seria 1)
+  assert.deepEqual(estado.pump, { porMusculo: { ombro: "muito fraco ×1 · normal ×2" }, baixo: ["ombro"] });
+  assert.deepEqual(rev.pump, estado.pump);
+});
+
+test("#341 ciclo_estado de uma semana cheia (7 treinos, pump em todos os músculos) cabe em MCP_ORCAMENTO_BYTES", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-11-22T20:00:00Z"));
+  const env = makeEnv();
+  const ana = await conta(env, "ana");
+  const dias = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"];
+  for (const [i, date] of dias.entries()) {
+    // níveis variados por dia e por músculo: o pior caso do rótulo (até 5 níveis por músculo) com 7 treinos
+    const pump = Object.fromEntries(MUSCLE_IDS.map((m, j) => [m, [0, 0.5, 1, 1.5, 2][(i + j) % 5]]));
+    await treino(ana.c, `0b7c6a2e-1d2f-4a3b-8c9d-0e1f2a3b4d0${i}`, date, pump);
+  }
+  const r = await mcp(env, ana.token, "ciclo_estado", { date: "2026-11-22" });
+  assert.equal(r.status, 200, r.text);
+  const txt = r.data.result.content[0].text as string;
+  assert.ok(!r.data.result.isError, txt);
+  const estado = JSON.parse(txt);
+  assert.equal(Object.keys(estado.pump.porMusculo).length, MUSCLE_IDS.length, "todos os músculos com pump");
+  assert.ok(Buffer.byteLength(txt) <= MCP_ORCAMENTO_BYTES, `ciclo_estado: ${Buffer.byteLength(txt)} bytes de ${MCP_ORCAMENTO_BYTES}`);
 });
