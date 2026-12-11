@@ -190,8 +190,16 @@ export function estadoConector(tokens: readonly TokenInfo[], now: number): Estad
   return vivos.length ? "expirado" : "nenhum";
 }
 
-/** `usada`: a chave já respondeu alguma vez (usado_em). Ausente = não se sabe: conta como usada. */
-export interface ChaveResumo { provedor: ProvedorIa; ativo: boolean; usada?: boolean }
+/** #334 Cadastro (ms) do token pendente mais recente (válido e nunca usado): de onde conta o prazo do "faça o primeiro uso". */
+export function conectorDesde(tokens: readonly TokenInfo[], now: number): number | undefined {
+  if (estadoConector(tokens, now) !== "pendente") return undefined;
+  const datas = tokens.filter((t) => t.revokedAt == null && tokenValido(t, now)).map((t) => t.createdAt);
+  return datas.length ? Math.max(...datas) : undefined;
+}
+
+/** `usada`: a chave já respondeu alguma vez (usado_em). Ausente = não se sabe: conta como usada.
+ *  `criadaEm` (ms): cadastro da chave ativa mais recente do provedor; ausente = sem prazo (avisa como antes). */
+export interface ChaveResumo { provedor: ProvedorIa; ativo: boolean; usada?: boolean; criadaEm?: number }
 export interface AvisoIa { /** #217 só em "testar:": o nome da IA a usar */ ia?: string; id: string; texto: string; href: string; /** muda quando o perfil de IA muda: a dispensa de 7 dias cai na hora */ chave: string }
 export interface EstadoIa {
   estado: "nenhum" | "conector" | "chave" | "ambos";
@@ -206,6 +214,14 @@ export interface EstadoIa {
 /** Já passaram `n` dias (no fuso de São Paulo, como o `feitoEm` é gravado) desde a data AAAA-MM-DD? Data ausente/inválida: false. */
 function diasDesde(iso: string | undefined, now: number, n: number): boolean {
   if (!iso || !Number.isFinite(Date.parse(iso))) return false;
+  return diasDesdeDia(iso, now, n);
+}
+/** Mesma conta para um instante (ms) de cadastro; ausente/inválido: false (sem prazo conhecido). */
+function diasDesdeMs(ms: number | undefined, now: number, n: number): boolean {
+  if (ms == null || !Number.isFinite(ms)) return false;
+  return diasDesdeDia(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms), now, n);
+}
+function diasDesdeDia(iso: string, now: number, n: number): boolean {
   const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   return (Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${iso}T12:00:00Z`)) / 86_400_000 >= n;
 }
@@ -224,9 +240,9 @@ const satisfeito = (p: PassoIa, conector: EstadoConector, chaves: readonly Chave
   p.caminho === "conector" ? conector === "ativo"
     : p.caminho === "chave" ? chaves.some((k) => k.ativo && k.provedor === p.provedorChave)
       : false;
-/** Para o aviso (#217): a chave só resolve de vez depois de usada. */
-const resolvido = (p: PassoIa, conector: EstadoConector, chaves: readonly ChaveResumo[]) =>
-  p.caminho === "chave" ? chaves.some((k) => k.ativo && k.provedor === p.provedorChave && k.usada !== false) : satisfeito(p, conector, chaves);
+/** Para o aviso (#217): a chave só resolve de vez depois de usada, ou do prazo de 7 dias do cadastro (#334: não insiste para sempre). */
+const resolvido = (p: PassoIa, conector: EstadoConector, chaves: readonly ChaveResumo[], now: number) =>
+  p.caminho === "chave" ? chaves.some((k) => k.ativo && k.provedor === p.provedorChave && (k.usada !== false || diasDesdeMs(k.criadaEm, now, 7))) : satisfeito(p, conector, chaves);
 
 function textoPendencia(p: PassoIa): string {
   if (p.ia === "alternativa" || p.guia === "alternativa") return `Teste grátis: conecte o Ciclo ao Claude (${p.minutos} min)`;
@@ -239,7 +255,7 @@ function textoPendencia(p: PassoIa): string {
  * Estado da IA da pessoa: o que está ligado (conector, chave, ambos), o que falta e O aviso (no máximo um) que as telas
  * com "Fale com a IA" mostram. Sem perfil → "Escolha sua IA". Sem IA (sem testar) → nenhum aviso: o algoritmo segue.
  */
-export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConector, chaves: readonly ChaveResumo[], guias?: GuiasIa, now = Date.now()): EstadoIa {
+export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConector, chaves: readonly ChaveResumo[], guias?: GuiasIa, now = Date.now(), conectorCriadoEm?: number): EstadoIa {
   const temChave = chaves.some((k) => k.ativo);
   const temConector = conector === "ativo";
   const estado = temConector && temChave ? "ambos" : temConector ? "conector" : temChave ? "chave" : "nenhum";
@@ -256,7 +272,7 @@ export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConect
   else if (conector === "expirado" && usaConector) aviso = { id: "expirou", texto: "Sua conexão expirou: reconectar", href: "#perfil/ia", chave };
   else {
     // o 1º item ainda não resolvido; "sugerir alternativa" conta como resolvido quando a alternativa (conector) já está ativa
-    const p = cs.find((x) => (x.caminho === "sugerir_alternativa" ? conector !== "ativo" : !resolvido(x, conector, chaves)));
+    const p = cs.find((x) => (x.caminho === "sugerir_alternativa" ? conector !== "ativo" : !resolvido(x, conector, chaves, now)));
     if (p) {
       // #217 configurou mas ainda não usou: pede o 1º uso. Configurou = "terminei" no guia (há menos de 7 dias) ou token/chave criado
       // sem uso. A sugestão de alternativa vale como o conector do Claude (guia "alternativa"). 7 dias sem chamada: volta a pendência.
@@ -268,7 +284,9 @@ export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConect
       const feitoEm = guias?.[guia]?.feitoEm;
       const vencido = diasDesde(feitoEm, now, 7);
       const cadastrada = p.caminho === "chave" && chaves.some((k) => k.ativo && k.provedor === p.provedorChave);
-      const configurou = cadastrada || (!vencido && (!!feitoEm || (p.caminho !== "chave" && conector === "pendente")));
+      // #334 com "terminei" (feitoEm) ele manda; sem ele, o token pendente vale 7 dias do cadastro (sem a data: como antes)
+      const tokenNoPrazo = p.caminho !== "chave" && conector === "pendente" && !diasDesdeMs(conectorCriadoEm, now, 7);
+      const configurou = cadastrada || (feitoEm ? !vencido : tokenNoPrazo);
       const testar = configurou && !(p.caminho !== "chave" && conector === "expirado");
       aviso = testar
         ? { id: `testar:${guia}`, texto: `Você configurou o ${nome}. Faça o primeiro uso: peça "o que treino hoje?"`, href: "#perfil/ia", chave, ia: nome }

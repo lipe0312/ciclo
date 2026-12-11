@@ -26,7 +26,7 @@ function useEnvio(): Envio | null {
   const ia = d ? d.ia : S.profile.ia;
   const conta = d ?? (real ? real.conta : null);
   if (!conta) return null;
-  const estado = C.estadoIA(ia, conta.conector, conta.chaves, S.profile.iaGuia);
+  const estado = C.estadoIA(ia, conta.conector, conta.chaves, S.profile.iaGuia, Date.now(), conta.conectorDesde);
   return { modo: estado.estado, caminho: CH.caminhoChat(ia, estado, conta.chaves, chat.chaveEscolhida), ia, aviso: estado.aviso };
 }
 

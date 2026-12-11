@@ -7,7 +7,7 @@ import { S } from "../store/index.ts";
 import { lsGet, lsSet } from "../util.ts";
 
 /** #138 `consumo`: chaves ativas a partir de 80% do teto do dia ou do mês (texto pronto do servidor, sem segredo). */
-export interface ContaIa { conector: C.EstadoConector; chaves: C.ChaveResumo[]; consumo?: { id: string; texto: string; pct: number }[] }
+export interface ContaIa { conector: C.EstadoConector; /** #334 cadastro (ms) do token pendente: o prazo do 1º uso */ conectorDesde?: number; chaves: C.ChaveResumo[]; consumo?: { id: string; texto: string; pct: number }[] }
 const VAZIO: ContaIa = { conector: "nenhum", chaves: [], consumo: [] };
 let cache: ContaIa | null = SERVER ? null : VAZIO;
 let pedindo: Promise<void> | null = null;
@@ -33,7 +33,7 @@ export function useEstadoIa(atualizarAoVoltar = false): { conta: ContaIa; estado
     return () => { removeEventListener("focus", voltar); document.removeEventListener("visibilitychange", voltar); };
   }, [atualizarAoVoltar]);
   if (!cache) return null;
-  return { conta: cache, estado: C.estadoIA(S.profile.ia, cache.conector, cache.chaves, S.profile.iaGuia) };
+  return { conta: cache, estado: C.estadoIA(S.profile.ia, cache.conector, cache.chaves, S.profile.iaGuia, Date.now(), cache.conectorDesde) };
 }
 
 // ---------- dispensa do aviso (7 dias; conveniência deste aparelho) ----------
