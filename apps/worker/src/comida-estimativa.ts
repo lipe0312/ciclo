@@ -23,6 +23,18 @@ export const CONTA_SQL = `(food_log.confidence IS NOT '${CONF_SUBSTITUIDA}' AND 
  * aparelho entre a leitura e a escrita troca a estimativa, e o UPDATE então não a reativa nem a vira manual sem kcal.
  */
 export const NAO_SUBSTITUIDA = ` AND confidence IS NOT '${CONF_SUBSTITUIDA}'`;
+/**
+ * #275/#339 trava otimista de toda escrita que parte de uma linha lida (PUT do app, corrigir e editar do MCP): o UPDATE só
+ * vale se a linha ainda é a lida, coluna a coluna (`IS`, que iguala NULL). Nomes de coluna são do código; valores com bind.
+ */
+export const TRAVA = ["raw_text", "meal", "kcal", "protein", "kcal_est", "protein_est", "source", "confidence", "manual", "bebida", "bebida_ml", "bebida_teor", "bebida_estimada", "bebida_diario", "items", "raw_original", "antes"] as const;
+export type LinhaTravada = Record<(typeof TRAVA)[number], unknown>;
+/** As colunas da trava, para o SELECT de quem vai escrever. */
+export const TRAVA_COLS = TRAVA.join(", ");
+/** `AND col IS ?n+1 …` para o WHERE do UPDATE; `n` = último parâmetro já usado. */
+export const mesmaLinha = (n: number) => TRAVA.map((c, i) => ` AND ${c} IS ?${n + i + 1}`).join("");
+/** Os valores lidos, na ordem de `mesmaLinha`. */
+export const lidos = (r: LinhaTravada) => TRAVA.map((c) => r[c] ?? null);
 /** O UPDATE do lote mudou a linha (meta.changes do D1); 0 = a condição perdeu a corrida. */
 export const alterou = (r: D1Result | undefined) => Number(r?.meta?.changes ?? 0) > 0;
 const MUDOU_NO_MEIO = "o registro mudou enquanto eu gravava: leia o dia de novo";
