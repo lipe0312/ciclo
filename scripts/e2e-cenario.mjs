@@ -998,6 +998,8 @@ async function salvarSuaIa(c) {
     await c.ev("window.restaurarFetch()");
   }, c);
   await passo("checklist salva sozinho, preserva a seleção em rascunho e indica que falta a chamada", async () => {
+    // #341 só clica com o checklist livre (sem PATCH em voo, que ignoraria o toque); a conferência de versão não recarrega por cima (atualizar/regras)
+    ok(await c.esperar("!document.querySelector('.sheet.open .sia-checklist').disabled"), "o checklist continuou ocupado após o erro simulado");
     await c.ev("document.querySelector('.sheet.open .sia-passos input').click()");
     ok(await c.esperar(`${perfilServidor}.then((p) => p.iaGuia?.claude_conector?.passos?.length === 1)`), "não salvou o passo individual");
     ok(await c.esperar("!document.querySelector('.sheet.open .sia-checklist').disabled"), "não confirmou o passo individual na folha");

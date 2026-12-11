@@ -2,7 +2,7 @@
 // não recarrega por cima do treino em andamento e nunca roda duas conferências ao mesmo tempo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { INTERVALO_MS, JANELA_PROPRIA_MS, criarAtualizador } from "../src/lib/atualizar/regras.ts";
+import { CONFIRMAR_MS, INTERVALO_MS, JANELA_PROPRIA_MS, criarAtualizador } from "../src/lib/atualizar/regras.ts";
 
 function montar(versao: number | null, opts: { ocupado?: boolean } = {}) {
   const log = { buscas: 0, recargas: 0, avisos: [] as string[] };
@@ -90,4 +90,39 @@ test("#284 tentar() separa falha ('falhou') de sem mudança ('igual') e de mudan
   est.versao = null; assert.equal(await a.tentar(), "falhou");
   est.versao = 6; assert.equal(await a.tentar(), "mudou");
   est.versao = 7; est.falhaRecarga = true; assert.equal(await a.tentar(), "falhou");
+});
+
+// #341 A conferência pode chegar entre o servidor aceitar a escrita deste aparelho e a resposta voltar (o `escreveu` ainda não
+// contou): a versão "subiu sem explicação". Uma conferência de confirmação, depois de CONFIRMAR_MS, separa isso de uma mudança de fora.
+function montarComEspera(versao: number, aoEsperar: (est: { versao: number }, a: ReturnType<typeof criarAtualizador>) => void) {
+  const log = { buscas: 0, recargas: 0, avisos: [] as string[], esperas: [] as number[] };
+  const est = { versao, t: 1_000_000 };
+  const a: ReturnType<typeof criarAtualizador> = criarAtualizador({
+    buscarVersao: async () => { log.buscas++; await Promise.resolve(); return est.versao; },
+    recarregar: async () => { log.recargas++; a.marcar(est.versao); },
+    ocupado: () => false, agora: () => est.t, avisar: (t) => log.avisos.push(t),
+    esperar: async (ms) => { log.esperas.push(ms); aoEsperar(est, a); },
+  });
+  return { a, log, est };
+}
+
+test("#341 a versão subiu antes da resposta da nossa escrita chegar: confirma e não recarrega nem avisa", async () => {
+  const { a, log, est } = montarComEspera(5, (_e, at) => at.escreveu()); // a resposta da escrita chega durante a espera
+  a.marcar(5); est.versao = 6; // o servidor já aceitou a escrita; `escreveu` ainda não rodou
+  assert.equal(await a.tentar(), "igual");
+  assert.deepEqual([log.recargas, log.avisos.length, a.vista(), log.esperas, log.buscas], [0, 0, 6, [CONFIRMAR_MS], 2]);
+});
+
+test("#341 mudança de fora continua recarregando e avisando, depois de uma confirmação só", async () => {
+  const { a, log, est } = montarComEspera(5, () => {});
+  a.marcar(5); est.versao = 6;
+  assert.equal(await a.tentar(), "mudou");
+  assert.deepEqual([log.recargas, log.avisos, log.esperas.length, log.buscas], [1, ["Atualizado"], 1, 2]);
+});
+
+test("#341 sem diferença de versão não há espera nem busca extra", async () => {
+  const { a, log } = montarComEspera(5, () => {});
+  a.marcar(5);
+  assert.equal(await a.tentar(), "igual");
+  assert.deepEqual([log.esperas.length, log.buscas], [0, 1]);
 });
