@@ -5,6 +5,7 @@ import type { Alimento, Meal, Pace, ParteReconhecida, Unidade } from "@ciclo/cor
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, json, num, oneOf, readJson, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
+import { devolverTranscricao, reservarTranscricao } from "./limites.ts";
 import { getProfile, saveProfile } from "./db.ts";
 import { MEDIDAS_IDS, PRATO_BY_KEY } from "@ciclo/core/porcoes";
 import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia.ts";
@@ -362,11 +363,14 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     let bin = "";
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     let text = "";
+    // #350 reserva atômica da escrita antes do provedor (trava de 95%, mesma regra do upload); falha do provedor devolve a vaga
+    const dia = await reservarTranscricao(env);
     try {
       const out = (await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: btoa(bin), language: "pt", task: "transcribe" })) as { text?: string };
       text = (out.text ?? "").trim();
     } catch (e) {
       console.error("transcribe", e instanceof Error ? e.name : "erro"); // sem o conteúdo do áudio nem do texto
+      await devolverTranscricao(env, dia);
       throw new HttpError(502, "a transcrição falhou no servidor", "falha_modelo");
     }
     return json({ text, engine: "whisper" });

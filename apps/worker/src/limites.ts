@@ -3,7 +3,7 @@
 // Por que D1 e não o binding `ratelimits`: ele só aceita janelas de 10 s ou 60 s e é aproximado por local; os limites
 // por hora, o bloqueio de 15 min e os testes determinísticos pedem um contador exato.
 import {
-  AUTH_BLOQUEIO, AUTH_GLOBAL, COTA_MSG, CONTA_R2_MAX_BYTES, ESPERA_ALVO, GRATIS, LINHAS_POR_ESCRITA, TRAVA_PCT, bloqueioRestante, cabeNaConta, cotasDaConta, diaUtc, esperaAlvoMs, esperaJanela,
+  AUTH_BLOQUEIO, AUTH_GLOBAL, COTA_MSG, CONTA_R2_MAX_BYTES, ESCRITAS_TRAVA, ESPERA_ALVO, R2_BYTES_TRAVA, bloqueioRestante, cabeNaConta, cotasDaConta, diaUtc, esperaAlvoMs, esperaJanela,
   esperaPorAlvo, globalAuth, grupoIp, inicioJanela, nivelGlobal, precisaTurnstile,
 } from "@ciclo/core";
 import type { Falhas, Janela, NivelCota } from "@ciclo/core";
@@ -123,23 +123,30 @@ export async function exigirTurnstile(env: Env, req: Request, token: unknown): P
 }
 
 // ---- cotas: conta (R2) e app inteiro (plano grátis) ----
-/** #285 Primeiro valor do contador (escritas de hoje) e dos bytes no R2 em que `nivelGlobal` do core trava. */
-export const ESCRITAS_TRAVA = Math.ceil(TRAVA_PCT * GRATIS.d1EscritasDia / LINHAS_POR_ESCRITA);
-export const R2_BYTES_TRAVA = Math.ceil(TRAVA_PCT * GRATIS.r2Bytes);
+/** #285/#350 Limites da trava (regra no core); reexportados para os testes do Worker. */
+export { ESCRITAS_TRAVA, R2_BYTES_TRAVA };
 /** Uma escrita a mais no contador do dia (cota global). Vai no mesmo batch do limite por usuário. */
 export const somarEscrita = (env: Env, now = Date.now()) =>
   env.DB.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?1, 1) ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1").bind(diaUtc(now));
-/** #202 Transcrição aceita entra na estimativa global (não grava nada no D1 além do contador, então não há batch para acompanhar).
- *  É só estimativa: se falhar, a resposta já aceita não cai (evita reenvio duplicado). O upload de mídia soma no próprio batch (#285). */
-export async function somarEscritaAceita(env: Env, now = Date.now()) {
-  try { await somarEscrita(env, now).run(); } catch (e) { console.error("uso_dia", e instanceof Error ? e.name : "erro"); }
-}
+
+/** #350 Total de bytes no R2 (todas as contas) guardado numa linha fixa de `uso_dia` (sem coluna nem tabela nova): o upload
+ *  soma no próprio batch e o cron de hora em hora refaz pela soma de `media` (apagar só corrige na hora seguinte: o erro é
+ *  para mais, falha fechado). A chave fica depois de qualquer data ("r" > "2"), então a limpeza de dias velhos não a apaga. */
+export const DIA_R2_TOTAL = "r2_total";
+/** Bytes no R2 agora. Sem a linha (antes do primeiro cron), cai na soma de `media`: o COALESCE do SQLite só avalia o
+ *  segundo argumento quando o primeiro é nulo, então com a linha guardada o SUM não roda. */
+const R2_TOTAL = `COALESCE((SELECT r2_bytes FROM uso_dia WHERE dia = '${DIA_R2_TOTAL}'), (SELECT COALESCE(SUM(bytes), 0) FROM media))`;
+/** Cron: refaz o total pela soma de `media` num só comando (atômico com uploads concorrentes). */
+export const recontarR2Total = (env: Env) =>
+  env.DB.prepare(`INSERT INTO uso_dia (dia, r2_bytes) SELECT ?1, COALESCE(SUM(bytes), 0) FROM media WHERE 1
+    ON CONFLICT(dia) DO UPDATE SET r2_bytes = excluded.r2_bytes`).bind(DIA_R2_TOTAL);
+
 /** #285 Reserva do upload, lida no mesmo batch (transação) que insere a mídia: as duas condições saem como colunas num SELECT
  *  logo antes do INSERT, que só entra se ambas valem. Assim o código do 429 vem do que a própria reserva recusou, sem releitura.
  *  ?1 conta, ?2 tamanho do envio, ?3 cota da conta (null = sem cota), ?4 dia, ?5 limite de escritas, ?6 limite de bytes. */
 const CABE_NA_CONTA = "(?3 IS NULL OR (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE user_id = ?1) + ?2 <= ?3)";
 /** Mesma regra nas duas trilhas: depois deste envio, o app fica no máximo na trava (9.499 → 9.500; bytes + tamanho ≤ limite). */
-const FORA_DA_TRAVA = "(COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?4), 0) + 1 <= ?5 AND (SELECT COALESCE(SUM(bytes), 0) FROM media) + ?2 <= ?6)";
+const FORA_DA_TRAVA = `(COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?4), 0) + 1 <= ?5 AND ${R2_TOTAL} + ?2 <= ?6)`;
 export const lerReserva = (env: Env, uid: string, bytes: number, limite: number | null, now = Date.now()) =>
   env.DB.prepare(`SELECT ${CABE_NA_CONTA} AS cabe_conta, ${FORA_DA_TRAVA} AS fora_trava`).bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA);
 /** INSERT da mídia condicionado às duas condições da reserva (mesmos parâmetros ?1–?6; ?7–?15 são os campos da mídia). */
@@ -152,15 +159,35 @@ export const inserirMidiaReservada = (env: Env, uid: string, bytes: number, limi
 export const somarEscritaDoUpload = (env: Env, uid: string, mid: string, now = Date.now()) =>
   env.DB.prepare(`INSERT INTO uso_dia (dia, escritas) SELECT ?1, 1 FROM media WHERE user_id = ?2 AND id = ?3
     ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1`).bind(diaUtc(now), uid, mid);
-/** No batch do upload: só soma se a inserção coube na cota. */
-export const somarBytesR2 = (env: Env, uid: string, mid: string, now = Date.now()) =>
+/** No batch do upload: só soma se a inserção coube na cota (bytes do dia e, se já existe, o total guardado do R2). */
+export const somarBytesR2 = (env: Env, uid: string, mid: string, now = Date.now()) => [
   env.DB.prepare(`INSERT INTO uso_dia (dia, r2_bytes) SELECT ?1, bytes FROM media WHERE user_id = ?2 AND id = ?3
-    ON CONFLICT(dia) DO UPDATE SET r2_bytes = r2_bytes + excluded.r2_bytes`).bind(diaUtc(now), uid, mid);
+    ON CONFLICT(dia) DO UPDATE SET r2_bytes = r2_bytes + excluded.r2_bytes`).bind(diaUtc(now), uid, mid),
+  env.DB.prepare(`UPDATE uso_dia SET r2_bytes = r2_bytes + (SELECT bytes FROM media WHERE user_id = ?2 AND id = ?3)
+    WHERE dia = ?1 AND EXISTS (SELECT 1 FROM media WHERE user_id = ?2 AND id = ?3)`).bind(DIA_R2_TOTAL, uid, mid),
+];
 
-/** Uso global agora: escritas de hoje e bytes guardados no R2 (soma de `media` de todas as contas; só números). */
+/** #350 Reserva da transcrição antes de chamar o provedor: +1 escrita só se, depois dela, o app fica no máximo na trava
+ *  (mesma regra do upload) e os bytes do R2 ainda não travaram. Um comando só: duas requisições na borda não passam juntas.
+ *  Devolve o dia reservado (para devolver a vaga se o provedor falhar) ou recusa com 429 `cota_global`. */
+export async function reservarTranscricao(env: Env, now = Date.now()): Promise<string> {
+  const dia = diaUtc(now);
+  const r = await env.DB.prepare(`INSERT INTO uso_dia (dia, escritas) SELECT ?1, 1
+    WHERE COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?1), 0) + 1 <= ?2 AND ${R2_TOTAL} < ?3
+    ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1 RETURNING escritas`).bind(dia, ESCRITAS_TRAVA, R2_BYTES_TRAVA).first();
+  if (!r) throw new HttpError(429, COTA_MSG.global, "cota_global");
+  return dia;
+}
+/** Provedor falhou: a vaga reservada volta. Se a devolução falhar, o contador fica 1 acima (erra para mais) e o erro segue. */
+export async function devolverTranscricao(env: Env, dia: string) {
+  try { await env.DB.prepare("UPDATE uso_dia SET escritas = escritas - 1 WHERE dia = ?1 AND escritas > 0").bind(dia).run(); }
+  catch (e) { console.error("uso_dia", e instanceof Error ? e.name : "erro"); }
+}
+
+/** Uso global agora: escritas de hoje e bytes guardados no R2 (total guardado; só números). */
 export async function usoGlobal(env: Env, now = Date.now()): Promise<{ pct: number; nivel: NivelCota }> {
   const r = await env.DB.prepare(`SELECT (SELECT COALESCE(escritas, 0) FROM uso_dia WHERE dia = ?1) AS escritas,
-    (SELECT COALESCE(SUM(bytes), 0) FROM media) AS bytes`).bind(diaUtc(now)).first<{ escritas: number | null; bytes: number }>();
+    ${R2_TOTAL} AS bytes`).bind(diaUtc(now)).first<{ escritas: number | null; bytes: number }>();
   return nivelGlobal({ escritasHoje: r?.escritas ?? 0, r2Bytes: r?.bytes ?? 0 });
 }
 /** A 95% do grátis, uploads e convites param (a leitura e o resto seguem). */
@@ -186,10 +213,11 @@ export async function exigirCotaConta(env: Env, uid: string, novos: number) {
 }
 export { CONTA_R2_MAX_BYTES };
 
-/** Limpeza (cron de hora em hora): falhas velhas e dias de uso com mais de 35 dias. */
+/** Limpeza (cron de hora em hora): falhas velhas e dias de uso com mais de 35 dias; #350 refaz o total de bytes do R2. */
 export async function purgeLimites(env: Env, now = Date.now()) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM auth_falhas WHERE updated_at <= ?1 AND (ate IS NULL OR ate <= ?2)").bind(now - 86_400_000, now),
     env.DB.prepare("DELETE FROM uso_dia WHERE dia < ?1").bind(diaUtc(now - 35 * 86_400_000)),
+    recontarR2Total(env),
   ]);
 }

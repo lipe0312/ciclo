@@ -10,7 +10,7 @@ import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
-import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaAceita, somarEscritaDoUpload } from "./limites.ts";
+import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaDoUpload } from "./limites.ts";
 import { dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { gerarTreinoDoDia } from "./treino-gerado.ts";
 import { cancelarSessao, removerExercicio, resumirSeTerminada } from "./treino-corrigir.ts";
@@ -675,7 +675,7 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
     const [reserva, inserida] = await env.DB.batch([
       lerReserva(env, uid, body.length, limite, now),
       inserirMidiaReservada(env, uid, body.length, limite, now, { id: mid, kind, key, mime, equipmentId, exerciseId, gymId: gid, note }),
-      somarBytesR2(env, uid, mid, now),
+      ...somarBytesR2(env, uid, mid, now),
       somarEscritaDoUpload(env, uid, mid, now),
     ]);
     if (!inserida.results.length) {
@@ -683,8 +683,42 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
       if (!r?.fora_trava || limite === null) throw new HttpError(429, COTA_MSG.global, "cota_global");
       throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
     }
-  } catch (e) { await env.MEDIA.delete(key); throw e; }
+  } catch (e) {
+    // #350 batch comitado e resposta perdida: a linha existe, então o arquivo fica e o envio valeu (sem duplicar no reenvio)
+    if (await descartarEnvio(env, uid, mid, key)) return json({ id: mid, kind }, 201);
+    throw e; // o erro original segue (falhar ao apagar o arquivo não o troca)
+  }
   return json({ id: mid, kind }, 201);
+}
+/** #350 Prefixo dos marcadores de arquivo órfão no R2 (o nome do marcador é `orfaos/` + chave; corpo vazio, sem conteúdo). */
+export const ORFAOS = "orfaos/";
+/** Depois de um batch do upload que falhou: confere a linha antes de apagar o arquivo. Devolve true se a mídia está guardada.
+ *  Linha ausente → apaga do R2; se apagar falhar ou não der para conferir a linha, deixa um marcador para o cron reconciliar.
+ *  Log só com o nome do erro (nada de chave, conta ou conteúdo). */
+async function descartarEnvio(env: Env, uid: string, mid: string, key: string): Promise<boolean> {
+  let existe: boolean | null = null;
+  try { existe = !!(await env.DB.prepare("SELECT 1 AS ok FROM media WHERE user_id = ?1 AND id = ?2").bind(uid, mid).first()); }
+  catch (e) { console.error("media_conferir", e instanceof Error ? e.name : "erro"); }
+  if (existe) return true;
+  if (existe === false) {
+    try { await env.MEDIA!.delete(key); return false; } catch (e) { console.error("r2_orfao", e instanceof Error ? e.name : "erro"); }
+  }
+  try { await env.MEDIA!.put(ORFAOS + key, new Uint8Array(0)); } catch (e) { console.error("r2_orfao_marca", e instanceof Error ? e.name : "erro"); }
+  return false;
+}
+/** #350 Cron de hora em hora: para cada marcador, apaga o arquivo se a mídia não tem linha (conta tirada da própria chave
+ *  `u/<conta>/…`, consulta filtrada por ela) e então o marcador. Se a linha existe, o arquivo fica. Até 100 por rodada. */
+export async function reconciliarOrfaos(env: Env): Promise<number> {
+  if (!env.MEDIA) return 0;
+  const page = await env.MEDIA.list({ prefix: ORFAOS, limit: 100 });
+  let apagados = 0;
+  for (const o of page.objects) {
+    const key = o.key.slice(ORFAOS.length), uid = /^u\/([^/]+)\//.exec(key)?.[1];
+    // marcador fora do formato (não deveria existir): só ele sai, nenhum arquivo é apagado
+    if (uid && !(await env.DB.prepare("SELECT 1 AS ok FROM media WHERE user_id = ?1 AND r2_key = ?2").bind(uid, key).first())) { await env.MEDIA.delete(key); apagados++; }
+    await env.MEDIA.delete(o.key);
+  }
+  return apagados;
 }
 on("POST", "/api/media", (req, env, _p, u) => uploadMedia(req, env, u.id));
 on("GET", "/api/media", async (req, env, _p, u) => {
@@ -741,8 +775,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
       const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u);
-      // #285 a mídia soma no batch do próprio upload; só a transcrição (que não grava nada no D1) soma aqui, depois de aceita
-      if (isWrite(req.method) && res.status < 400 && r.path === "/api/transcribe") await somarEscritaAceita(env);
+      // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
       if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);

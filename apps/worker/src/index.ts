@@ -1,7 +1,7 @@
 // Worker "ciclo": serve o app (assets estáticos), /api (JSON) e /mcp (connector do Claude) + cron.
 import type { Env } from "./env.ts";
 import { DEV_USER_RE, authenticateApi, authenticateMcp, isLocalDev } from "./auth.ts";
-import { handleApi, uploadMedia } from "./api.ts";
+import { handleApi, reconciliarOrfaos, uploadMedia } from "./api.ts";
 import { HttpError, json } from "./http.ts";
 import { handleAuth, purgeAuth } from "./auth-conta.ts";
 import { handleMcp } from "./mcp.ts";
@@ -134,6 +134,7 @@ export default {
     }
     if (new Date(c.scheduledTime).getUTCMinutes() === 0) {
       ctx.waitUntil(purgeTrash(env).catch(() => null)); // lixeira de 30 dias (#26)
+      ctx.waitUntil(reconciliarOrfaos(env).catch(() => 0)); // #350 arquivos que ficaram no R2 sem linha em media
       ctx.waitUntil(purgeAuth(env, c.scheduledTime).catch(() => null)); // sessões vencidas, desafios e convites velhos (#54)
       ctx.waitUntil(purgeLimites(env, c.scheduledTime).catch(() => null)); // falhas de login e uso diário antigos (#56)
       ctx.waitUntil(purgeOauth(env, c.scheduledTime).catch(() => null)); // pedidos/códigos OAuth vencidos e clientes ociosos (#66)
