@@ -1,7 +1,7 @@
 // #287 A conta de administração (403 conta_admin) não vê "Não deu para carregar" no Hoje: vai para Conta → Pessoas, com o aviso
 // "Esta conta só administra…" e, sem a separação, o botão "Separar a conta de administração" em destaque. A conta de treino com
 // falta de rede segue vendo o erro de antes. Renderizado de verdade (Preact + DOM mínimo). Dados fictícios.
-import { test, before, beforeEach } from "node:test";
+import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,8 +46,11 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 /** Os efeitos do Preact rodam depois do "quadro" (sem requestAnimationFrame aqui: um setTimeout); espera até `ok` ou ~1 s. */
 async function ate(ok: () => boolean) { for (let i = 0; i < 200 && !ok(); i++) await tick(); }
 /** Sem a casca do app (que assina o commit), a tela é redesenhada à mão depois de carregar. */
+const raizes: No[] = [];
+// #284 a Pessoas agora tem um intervalo (agenda da faixa): desmonta tudo no fim para o node:test não ficar preso nele
+after(() => { for (const r of raizes) M.render(null, r); });
 function montar(comp: unknown, props: Record<string, unknown> = {}) {
-  const r = document.createElement("div") as unknown as No;
+  const r = document.createElement("div") as unknown as No; raizes.push(r);
   M.render(M.h(comp, props), r);
   return Object.assign(r, { redesenhar: () => { M.render(M.h(comp, props), r); return r; } });
 }

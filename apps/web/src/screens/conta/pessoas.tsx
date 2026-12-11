@@ -11,6 +11,7 @@ import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
 import { textoAlertaCota } from "./alerta-cota.ts";
+import { criarAgenda } from "../../lib/atualizar/regras.ts";
 
 interface Pessoa { id: string; nome: string; role: string; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
@@ -88,6 +89,21 @@ export function Pessoas() {
   const [emailAdm, setEmailAdm] = useState("");
   const load = async () => setPpl(await comFaceId(() => api<People>("GET", "/api/account/people")));
   useEffect(() => { load().catch((e) => setErro(erroPasskey(e) || "Não deu para carregar as pessoas. Confirme com o Face ID e tente de novo.")); }, []);
+  // #284 faixa de cota viva: com a lista já aberta, reconfere em silêncio (sem Face ID; sessão sem reauth = só ignora) no ritmo da agenda #206:
+  // a cada 30 s com a aba visível, ao voltar/focus/online; aba oculta = zero chamadas.
+  const aberta = ppl !== null;
+  useEffect(() => {
+    if (!aberta) return;
+    let vivo = true;
+    const ag = criarAgenda({
+      conferir: async () => { try { const r = await api<People>("GET", "/api/account/people"); if (vivo) setPpl(r); return "igual"; } catch { return "falhou"; } },
+      oculta: () => document.hidden, agora: () => Date.now(),
+      setIntervalo: (f, ms) => setInterval(f, ms), limparIntervalo: (t) => clearInterval(t as ReturnType<typeof setInterval>),
+    });
+    document.addEventListener("visibilitychange", ag.aoVisibilidade); addEventListener("focus", ag.aoFocus); addEventListener("online", ag.aoOnline);
+    ag.ligar();
+    return () => { vivo = false; ag.parar(); document.removeEventListener("visibilitychange", ag.aoVisibilidade); removeEventListener("focus", ag.aoFocus); removeEventListener("online", ag.aoOnline); };
+  }, [aberta]);
   const act = async (id: string, f: () => Promise<void>) => {
     setErro(""); setBusy(id);
     try { await f(); } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(""); }

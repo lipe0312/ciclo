@@ -55,3 +55,24 @@ test("1ª conferência ao voltar falha sem rede e o online chega em < 1 s: confe
   r.ag.aoVisibilidade(); assert.equal(r.est.chamadas, 2);
   r.avancar(500); r.ag.aoOnline(); assert.equal(r.est.chamadas, 3);
 });
+
+// #284 escrita passa pela janela da agenda; falha ≠ "sem mudança"
+test("escrita + focus em < 1 s: uma conferência só; passada a janela, confere de novo", () => {
+  const r = relogio(); r.ag.ligar(); r.avancar(2000);
+  r.ag.aoEscrita(); assert.equal(r.est.chamadas, 2);
+  r.avancar(400); r.ag.aoFocus(); assert.equal(r.est.chamadas, 2);
+  r.avancar(700); r.ag.aoEscrita(); assert.equal(r.est.chamadas, 3);
+});
+
+test("aba oculta: escrita não confere", () => {
+  const r = relogio(); r.ag.ligar(); r.est.oculta = true; r.ag.aoEscrita(); assert.equal(r.est.chamadas, 1);
+});
+
+test("falha libera a repetição na hora; 'igual' mantém a janela", async () => {
+  for (const [res, esperado] of [["falhou", 2], ["igual", 1], ["mudou", 1]] as const) {
+    let n = 0;
+    const ag = criarAgenda({ conferir: async () => { n++; return res; }, oculta: () => false, agora: () => 0, setIntervalo: () => 1, limparIntervalo: () => {} });
+    ag.ligar(); await Promise.resolve(); await Promise.resolve();
+    ag.aoFocus(); assert.equal(n, esperado, res);
+  }
+});
