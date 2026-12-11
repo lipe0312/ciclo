@@ -1,13 +1,14 @@
 // #64 Lazy load das telas que não abrem primeiro: o JS da tela só baixa quando ela é aberta (ou no ócio,
 // logo depois da 1ª tela, para o service worker guardar e a tela abrir sem sinal na academia).
-import type { FunctionComponent } from "preact";
+import type { ComponentChildren, FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Esqueleto, Estado } from "../estado/index.tsx";
 
 type Mod<P> = Promise<{ default: FunctionComponent<P> }>;
 export type TelaLenta<P> = FunctionComponent<P> & { preload: () => Promise<unknown> };
 
-export function telaLenta<P extends object>(load: () => Mod<P>): TelaLenta<P> {
+/** `rodape`: links que continuam úteis se o módulo falhar (ex.: #termos e #privacidade na tela Legal, aberta sem sessão). */
+export function telaLenta<P extends object>(load: () => Mod<P>, opts: { rodape?: ComponentChildren } = {}): TelaLenta<P> {
   let Comp: FunctionComponent<P> | null = null;
   let p: Promise<unknown> | null = null;
   const preload = () => (p ??= load().then((m) => { Comp = m.default; }).catch((e) => { p = null; throw e; }));
@@ -18,9 +19,17 @@ export function telaLenta<P extends object>(load: () => Mod<P>): TelaLenta<P> {
     // pedir o re-render (preload() já resolvido responde na hora); senão a tela ficava no Esqueleto até outro render qualquer.
     const semComp = !Comp;
     useEffect(() => { if (semComp && !falhou) preload().then(() => setOk((n) => n + 1), () => setFalhou(true)); }, [falhou, semComp]);
+    // #260 troca de rota com a tela em erro (mesmo componente, ex.: #termos -> #privacidade) reinicia a tentativa
+    useEffect(() => {
+      if (!falhou) return;
+      const volta = () => setFalhou(false);
+      addEventListener("hashchange", volta);
+      return () => removeEventListener("hashchange", volta);
+    }, [falhou]);
     if (Comp) return <Comp {...props} />;
-    if (falhou) return <Estado tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setFalhou(false) }}>
-      {navigator.onLine ? "Não deu para abrir esta tela." : "Esta tela ainda não foi guardada no aparelho. Abra de novo com sinal."}</Estado>;
+    if (falhou) return <><Estado tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setFalhou(false) }}>
+      {navigator.onLine ? "Não deu para abrir esta tela." : "Esta tela ainda não foi guardada no aparelho. Abra de novo com sinal."}</Estado>
+      {opts.rodape && <p class="tiny sub" style="text-align:center">{opts.rodape}</p>}</>;
     return <Esqueleto />;
   }) as TelaLenta<P>;
   Lenta.preload = preload;
