@@ -52,14 +52,14 @@ function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boole
   // #313 um aviso só: o que saiu e, se o envio está bloqueado (nome que sobrou ou nenhuma linha de resultado), por quê e
   // o que fazer; a suspeita numa linha descartada também aparece (não vai, mas a pessoa fica sabendo)
   return <>
-    <h2>Confira antes de enviar</h2>
+    <h2>{bloqueado ? "Ainda não dá para enviar" : "Confira antes de enviar"}</h2>
     <p class="small dia-aviso ex-pii" id="exBloqueio" role={bloqueado ? "alert" : "status"}><Icon id="info" />
       <span>{previaPiiExame(p.resumo, { suspeito: p.suspeito, suspeitoFora: p.suspeitoFora, semResultado })}</span></p>
-    <p class="small" style="margin-top:4px">{p.descartadas > 0
+    {!semResultado && <p class="small" style="margin-top:4px">{p.descartadas > 0
       ? `Vão só as linhas de resultado e a data da coleta. ${linhas(p.descartadas)} (cabeçalho, cadastro, observações).`
-      : "Vão só as linhas de resultado e a data da coleta."}</p>
+      : "Vão só as linhas de resultado e a data da coleta."}</p>}
     <p class="tiny sub" style="margin-top:4px">{PII_AVISO_HONESTO}</p>
-    <p class="small" style="margin-top:12px"><span class="sub">Nome:</span> {p.label || "Exame"}</p>
+    {!semResultado && <p class="small" style="margin-top:12px"><span class="sub">Nome:</span> {p.label || "Exame"}</p>}
     {p.texto && <div class="ex-previa" tabIndex={0} role="region" aria-label="Texto que será enviado">
       {partesPii(p.texto).map((x, i) => (x.marca ? <mark key={i}>{x.t}</mark> : x.t))}</div>}
     <div class="ex-acoes">

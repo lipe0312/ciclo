@@ -165,9 +165,12 @@ test("#313 prévia: CPF sozinho explica o bloqueio sem \"Confira\"; nome numa li
   assert.ok(!/Confira\./.test(t1), t1);
   assert.equal((t1.match(/Não achamos linhas|não achamos linhas/g) ?? []).length, 1, "um aviso só");
   assert.notEqual(botao(r1, "Enviar")!.getAttribute("disabled"), null);
+  assert.match(t1, /Ainda não dá para enviar/); assert.ok(!/Confira antes de enviar/.test(t1), "bloqueado: o título não manda conferir");
+  assert.ok(!/Vão só as linhas/.test(t1) && !/Nome:/.test(t1), "sem resultado: some o que não se aplica");
   const r2 = await abrir("CPF 529.982.247-25 Sr. joão");
   assert.match(texto(r2), /nome de uma pessoa numa linha que ficou de fora; ela não vai/);
   const r3 = await abrir("Glicose 92 mg/dL 70 a 99\nobs: falar com Sr. joão");
   assert.match(texto(r3), /linha que ficou de fora; ela não vai\. Confira antes de enviar\./);
   assert.equal(botao(r3, "Enviar")!.getAttribute("disabled"), null, "o nome não vai: o envio continua liberado");
+  assert.match(texto(r3), /Confira antes de enviar/); assert.match(texto(r3), /Vão só as linhas/);
 });

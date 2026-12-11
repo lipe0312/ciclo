@@ -68,3 +68,5 @@
 .ex-previa mark{background:transparent;color:var(--warn);font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .ex-acoes{display:flex;gap:8px;margin-top:12px}
 .ex-acoes .btn{flex:1 1 0;min-width:0}
+/* #313 Enviar bloqueado não pode parecer habilitado (no escuro a opacidade sozinha quase não muda o verde) */
+.ex-acoes .btn.pri:disabled{background:var(--sup-3);border-color:var(--borda-ctrl);color:var(--sub);opacity:1}

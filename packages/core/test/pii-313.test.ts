@@ -46,13 +46,41 @@ test("item 2: marcador de nome seguido de palavra capitalizada é suspeito; term
     assert.equal(suspeitaPii(s), false, s);
 });
 
-// ---- item 3: rótulo de nome com valor minúsculo que não foi cortado ----
-test("item 3: paciente: zuleica quintanilha é suspeito", () => {
-  pego("paciente: zuleica quintanilha", "zuleica");
-  assert.equal(suspeitaPii(f("paciente: zuleica quintanilha")), true);
-  assert.equal(suspeitaPii(f("Nome:\tzuleica de quintanilha")), true);
-  for (const s of ["paciente: em jejum de 8 horas", "paciente: [dado pessoal removido]", "Nome: treino de perna", "a paciente relatou dor"])
+// ---- item 3: rótulo de nome com valor minúsculo que não foi cortado (só no laudo; revisão: em nota é falso positivo) ----
+test("item 3: no laudo, paciente: zuleica quintanilha é suspeito (na linha que vai ou na que fica de fora)", () => {
+  assert.equal(reduzirLaudo("Glicose 92 mg/dL paciente: zuleica quintanilha").suspeito, true);
+  assert.equal(reduzirLaudo("Glicose 92 mg/dL Nome:\tzuleica de quintanilha").suspeito, true);
+  const fora = reduzirLaudo("paciente: zuleica quintanilha\nGlicose 92 mg/dL 70 a 99");
+  assert.equal(fora.suspeito, false); assert.equal(fora.suspeitoFora, true);
+  for (const s of ["Glicose 92 mg/dL paciente: em jejum de 8 horas", "Glicose 92 mg/dL | paciente: afebril", "Glicose 92 mg/dL paciente: [dado pessoal removido]",
+    "Glicose 92 mg/dL paciente: refere dor lombar"])
+    assert.equal(reduzirLaudo(s).suspeito, false, s);
+});
+test("revisão item 1: rótulo de nome + texto minúsculo em nota comum NÃO dá 422", () => {
+  for (const s of ["paciente: dormiu mal", "mãe: liguei pra ela hoje", "Senhora: ótima aula", "cliente: academia nova", "Convênio: PlanoX  Saúde",
+    "paciente: zuleica quintanilha", "Nome: treino de perna", "a paciente relatou dor", "Médico: pediu exame de sangue"])
     assert.equal(suspeitaPii(f(s)), false, s);
+});
+test("revisão item 4: rótulo de médico e 4+ espaços depois do ':' também valem no laudo", () => {
+  assert.equal(reduzirLaudo("Glicose 92 mg/dL Médico: zuleica quintanilha").suspeito, true);
+  assert.equal(reduzirLaudo("Glicose 92 mg/dL paciente:      zuleica quintanilha").suspeito, true);
+  assert.equal(reduzirLaudo("Glicose 92 mg/dL Solicitante: pediu jejum").suspeito, false);
+});
+
+test("revisão item 2: sobrenome minúsculo com conector e separador espaço + tabulação", () => {
+  pego("Paciente: Maria     de quintanilha", "quintanilha");
+  assert.equal(suspeitaPii("[nome removido] \t   Silva"), true);
+  assert.equal(f("Paciente: Maria \t   Silva"), "Paciente: [dado pessoal removido]");
+  assert.equal(suspeitaPii(f("Paciente: Maria de jejum")), false);
+  assert.equal(suspeitaPii("Convênio: [dado pessoal removido]  Saúde"), false, "marcador de convênio não é nome");
+});
+test("revisão item 3: o nome para antes da coluna de analito (palavra seguida de número)", () => {
+  assert.equal(f("Paciente: Maria     Transferrina 220 mg/dL"), "Paciente: [dado pessoal removido]     Transferrina 220 mg/dL");
+  assert.equal(f("Paciente: Maria\tSilva\tTransferrina\t220 mg/dL"), "Paciente: [dado pessoal removido]\tTransferrina\t220 mg/dL");
+  assert.equal(f("Glicose 92 mg/dL Maria Silva  Transferrina 220 mg/dL"), "Glicose 92 mg/dL [nome removido]  Transferrina 220 mg/dL");
+  assert.equal(suspeitaPii(f("Paciente: Maria     Transferrina 220 mg/dL")), false);
+  const r = reduzirLaudo("Paciente: Maria Silva     Transferrina 220 mg/dL 200 a 360");
+  assert.ok(r.texto.includes("Transferrina 220 mg/dL"), r.texto); assert.ok(!r.texto.includes("Silva"), r.texto);
 });
 
 // ---- item 4: Senhora: Ana ----
@@ -95,4 +123,11 @@ test("item 7: com suspeita, um texto só diz o que saiu, o que sobrou e o que fa
   assert.match(t1, /^Removemos 2 dados pessoais do seu exame \(CPF, nome\), mas/);
   assert.equal(previaPiiExame({ total: 0, tipos: [] }, true), t0, "boolean continua valendo");
   assert.equal(previaPiiExame({ total: 1, tipos: ["nome"] }), "Removemos 1 dado pessoal do seu exame (nome). Confira.");
+});
+test("revisão item 5: com suspeita, o aviso único junta os outros motivos (linha de fora suspeita, sem resultado)", () => {
+  const t = previaPiiExame({ total: 1, tipos: ["cpf"] }, { suspeito: true, suspeitoFora: true, semResultado: true });
+  assert.match(t, /^Removemos 1 dado pessoal do seu exame \(CPF\), mas sobrou o que parece o nome de uma pessoa\./);
+  assert.match(t, /Outra linha que ficou de fora também parecia ter um nome; ela não vai\./);
+  assert.match(t, /Também não achamos linhas de resultado/); assert.match(t, /Cancele, tire o nome e cole o trecho dos resultados do laudo\.$/);
+  assert.ok(!/Confira/.test(t), t);
 });
