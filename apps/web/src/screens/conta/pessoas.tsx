@@ -4,13 +4,14 @@
 // editar teto, fim da fase de testes e abrir/fechar (Face ID); sem vaga, o botão de convidar diz por quê.
 // #234 só a conta de administração abre esta tela; cada ação (inclusive ver a lista) pede Face ID recente. Marca do espelho
 // por conta de treino, o convite de uso único da conta de administração (a troca, docs/05) e o registro de administração.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { api } from "../../lib/api/index.ts";
+import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
-import { textoAlertaCota } from "./alerta-cota.ts";
+import { criarGeracao, pctDaFaixa, textoAlertaCota } from "./alerta-cota.ts";
+import { criarAgenda } from "../../lib/atualizar/regras.ts";
 
 interface Pessoa { id: string; nome: string; role: string; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
@@ -86,8 +87,30 @@ export function Pessoas() {
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState("");
   const [emailAdm, setEmailAdm] = useState("");
-  const load = async () => setPpl(await comFaceId(() => api<People>("GET", "/api/account/people")));
+  const ger = useRef(criarGeracao());
+  const [pctVivo, setPctVivo] = useState<number | null | undefined>(undefined);
+  const [semFaceId, setSemFaceId] = useState(false);
+  const load = async () => { ger.current.nova(); const r = await comFaceId(() => api<People>("GET", "/api/account/people")); ger.current.nova(); setPctVivo(undefined); setSemFaceId(false); setPpl(r); };
   useEffect(() => { load().catch((e) => setErro(erroPasskey(e) || "Não deu para carregar as pessoas. Confirme com o Face ID e tente de novo.")); }, []);
+  // #284 faixa de cota viva, só quando a pessoa volta à aba (visível/focus/online, janela de 1 s): sem intervalo, para não manter a sessão
+  // admin "ativa" (#288). Só o percentual muda (sem trocar a lista nem os campos em edição); sem reauth/401 a agenda para.
+  const aberta = ppl !== null;
+  useEffect(() => {
+    if (!aberta) return;
+    let vivo = true;
+    const ag = criarAgenda({
+      conferir: async () => {
+        const vale = ger.current.iniciar();
+        try { const r = await api<People>("GET", "/api/account/people"); if (vivo && vale()) { setPctVivo(r.alertaEscritasPct ?? null); setSemFaceId(false); } return "igual"; }
+        catch (e) { if (e instanceof HttpError && (e.status === 401 || e.status === 403)) { if (vivo) setSemFaceId(true); return "parar"; } return "falhou"; }
+      },
+      oculta: () => document.hidden, agora: () => Date.now(),
+      setIntervalo: () => 0, limparIntervalo: () => {},
+    });
+    const volta = () => { if (!document.hidden) ag.aoFocus(); };
+    document.addEventListener("visibilitychange", volta); addEventListener("focus", ag.aoFocus); addEventListener("online", ag.aoOnline);
+    return () => { vivo = false; document.removeEventListener("visibilitychange", volta); removeEventListener("focus", ag.aoFocus); removeEventListener("online", ag.aoOnline); };
+  }, [aberta]);
   const act = async (id: string, f: () => Promise<void>) => {
     setErro(""); setBusy(id);
     try { await f(); } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(""); }
@@ -101,7 +124,7 @@ export function Pessoas() {
   </>;
   const nomeDe = (id: string | null) => (id ? ppl.people.find((p) => p.id === id)?.nome ?? null : null);
   const separada = ppl.log.some((l) => l.acao === "conta_admin_criada");
-  const alertaCota = textoAlertaCota(ppl.alertaEscritasPct);
+  const alertaCota = textoAlertaCota(pctDaFaixa(pctVivo, ppl.alertaEscritasPct));
   const motivo = ppl.motivo; // do servidor: sem fase, fase fechada ou sem vaga
   return <>
     <AvisoAdmin separada={separada} />
@@ -120,6 +143,7 @@ export function Pessoas() {
         {!C.emailValido(emailAdm) && busy !== "adm" && <p id="pp-adm-falta" class="tiny sub" role="note">Informe o e-mail da conta de administração para separar.</p>}
       </form>
     </section>}
+    {semFaceId && <p class="tiny sub" role="note">Confirme com o Face ID para atualizar a faixa de escritas.</p>}
     {alertaCota && <div class="note" role="status" style="margin-bottom:var(--sp-3)"><Icon id="warn" />{alertaCota}</div>}
     {ppl.fase && <CartaoFase fase={ppl.fase} vagas={ppl.vagas} onSalvo={load} />}
     <section class="card conta-sec" aria-labelledby="pp-conv">
