@@ -120,7 +120,7 @@ test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e v
   const idade = corpo().todos().find((e) => e.attrs.id === "pp-age")!;
   idade.value = "7"; idade.dispatch("input"); await tick(); redesenhar();
   assert.equal(M.S.profile.weightKg, 61.5); assert.equal(M.S.profile.age, null, "fora do limite não grava");
-  assert.match(texto(corpo()), /Use de 12 a 90 anos/);
+  assert.match(texto(corpo()), /Use de 18 a 90 anos/); // #316 mínimo = IDADE_MINIMA
   await clicar("Continuar"); await tick();
   assert.deepEqual(patches().at(-1), { sex: "m", weightKg: 61.5 });
 });

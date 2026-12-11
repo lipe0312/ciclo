@@ -188,8 +188,12 @@ const guiasIa = shape(Object.fromEntries(Object.entries(PASSOS_POR_GUIA).map(([i
   return [id, guia];
 })));
 
+/** Idade mínima para usar o Ciclo (#204): a mesma da caixa "Tenho 18 anos ou mais" do cadastro e do nascimento.
+ * Vale também para a `age` do perfil de treino (#316), que pode ser gravada sem nascimento. */
+export const IDADE_MINIMA = 18;
+
 const SCHEMA: Record<string, Rule> = {
-  sex: oneOf(["m", "f"]), age: int(12, 90), heightCm: int(120, 230), weightKg: num(30, 250),
+  sex: oneOf(["m", "f"]), age: int(IDADE_MINIMA, 90), heightCm: int(120, 230), weightKg: num(30, 250),
   bodyType: oneOf(BODY_TYPES), fatWhere: list(oneOf(FAT_WHERE), 6), level: int(0, 3),
   goal: objectKeys({
     id: oneOf(GOAL_IDS), statement: text(140), horizonWeeks: oneOf([8, 12, 16]), since: isoDay,

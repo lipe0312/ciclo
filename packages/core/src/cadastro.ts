@@ -1,7 +1,7 @@
 // #62 Cadastro por convite e dados da conta: nome, sobrenome, sexo (com "prefiro não dizer") e nascimento (#173: opcionais,
 // pedidos nos Primeiros passos; o cadastro exige a confirmação 18+), aceite LGPD versionado, Face ID de novo (ausência longa
 // e ações sensíveis), conta nova vazia e iniciais do avatar. Regras puras: o Worker valida com elas e o app mostra com elas.
-import { OPCIONAIS_PERFIL, perfilVazio } from "./perfil.ts";
+import { IDADE_MINIMA, OPCIONAIS_PERFIL, perfilVazio } from "./perfil.ts";
 import type { PerfilApp, PerfilRascunho } from "./perfil.ts";
 import { nomeValido } from "./conta.ts";
 
@@ -48,9 +48,13 @@ export function idade(nascimento: string, hoje: string): number {
   const [a, m, d] = nascimento.split("-").map(Number), [ha, hm, hd] = hoje.split("-").map(Number);
   return ha - a - (hm < m || (hm === m && hd < d) ? 1 : 0);
 }
-export type Campo<T> = { ok: true; valor: T } | { ok: false; erro: string };
-/** Idade mínima de quem informa o nascimento (#204): a mesma da caixa "Tenho 18 anos ou mais" do cadastro. */
-export const IDADE_MINIMA = 18;
+/** #316 Nascimento mais recente que ainda tem IDADE_MINIMA em `hoje` (AAAA-MM-DD): o `max` do campo de data. 29/02 vira 28/02. */
+export function nascimentoMaximo(hoje: string): string {
+  const [a, m, d] = hoje.split("-").map(Number), ano = a - IDADE_MINIMA;
+  const ultimo = new Date(Date.UTC(ano, m, 0)).getUTCDate();
+  return `${String(ano).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}
+export type Campo<T> ={ ok: true; valor: T } | { ok: false; erro: string };
 /** Nascimento opcional: vazio = não informado; senão AAAA-MM-DD de verdade e idade de 18 (#204) a 110 anos. */
 export function nascimentoValido(v: unknown, hoje: string): Campo<string | null> {
   if (v == null || v === "") return { ok: true, valor: null };
