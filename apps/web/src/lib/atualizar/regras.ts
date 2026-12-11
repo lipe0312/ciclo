@@ -55,6 +55,7 @@ export function criarAtualizador(d: Deps) {
 export const REPIQUE_MS = 1000; // visibilitychange + focus + online chegam quase juntos ao voltar: uma conferência só
 
 export interface DepsAgenda {
+  /** Pode devolver (ou resolver) "falhou" (repete na próxima chance), "parar" (sessão sem reauth/401: encerra a agenda) ou qualquer outra coisa (ok). */
   conferir(): unknown;
   oculta(): boolean;
   agora(): number;
@@ -62,26 +63,37 @@ export interface DepsAgenda {
   limparIntervalo(t: unknown): void;
   intervaloMs?: number;
 }
-/** #206 Agenda da conferência: a cada INTERVALO_MS só com a aba visível; oculta = zero chamadas e sem timer; volta/focus/online confere uma vez. */
+/** #206 Agenda da conferência: a cada INTERVALO_MS só com a aba visível; oculta = zero chamadas e sem timer; volta/focus/online confere uma vez.
+ *  #284 sem `ligar()` não há intervalo (só eventos de volta do usuário). */
 export function criarAgenda(d: DepsAgenda) {
   let timer: unknown;
-  let ultima = -Infinity;
-  // falha (sem rede, sessão): a janela não vale, a próxima chance repete na hora; "sem mudança" mantém a janela
-  const rodar = () => {
-    ultima = d.agora();
-    void Promise.resolve(d.conferir()).then((r) => { if (r === "falhou") ultima = -Infinity; }, () => { ultima = -Infinity; });
+  let ultima = -Infinity; // início da última conferência
+  let escritaEm = -Infinity; // última escrita deste aparelho
+  let voo = false, refazer = false, encerrada = false;
+  const rodar = (): void => {
+    if (encerrada) return;
+    ultima = d.agora(); voo = true;
+    void Promise.resolve(d.conferir()).then((r) => {
+      if (r === "falhou") ultima = -Infinity; // falha: a janela não vale; "sem mudança" mantém
+      if (r === "parar") { encerrada = true; parar(); }
+    }, () => { ultima = -Infinity; }).finally(() => { voo = false; if (refazer) { refazer = false; rodar(); } });
   };
   const parar = () => { if (timer !== undefined) { d.limparIntervalo(timer); timer = undefined; } };
   const ligar = () => {
-    if (d.oculta()) return;
+    if (d.oculta() || encerrada) return;
     if (d.agora() - ultima >= REPIQUE_MS) rodar();
     if (timer === undefined) timer = d.setIntervalo(() => { if (!d.oculta()) rodar(); }, d.intervaloMs ?? INTERVALO_MS);
   };
   const aoVisibilidade = () => { if (d.oculta()) parar(); else ligar(); };
+  // focus/online/visível: uma conferência só na janela de 1 s; falha anterior zera a janela, então `online` depois de falha repete
   const aoVoltar = () => { if (!d.oculta() && d.agora() - ultima >= REPIQUE_MS) rodar(); };
-  // `online` = a rede acabou de voltar: a conferência anterior pode ter falhado sem rede, então a janela não vale (conferir já ignora chamada em voo)
-  const aoOnline = () => { if (!d.oculta()) rodar(); };
-  /** Escrita deste aparelho: passa pela mesma janela (escrita + focus/online em < 1 s = uma conferência só). */
-  const aoEscrita = aoVoltar;
-  return { ligar, parar, aoVisibilidade, aoFocus: aoVoltar, aoOnline, aoEscrita, ativo: () => timer !== undefined };
+  /** Escrita aceita neste aparelho (chame na hora). */
+  const escreveu = () => { escritaEm = d.agora(); };
+  /** Fim do debounce da escrita: confere, a menos que uma conferência iniciada depois da escrita já a cobre. */
+  const aoEscrita = () => {
+    if (d.oculta() || encerrada) return;
+    if (escritaEm > ultima) { if (voo) refazer = true; else rodar(); return; } // a última conferência começou antes da escrita
+    aoVoltar();
+  };
+  return { ligar, parar, aoVisibilidade, aoFocus: aoVoltar, aoOnline: aoVoltar, escreveu, aoEscrita, ativo: () => timer !== undefined, encerrada: () => encerrada };
 }
