@@ -122,7 +122,8 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
   assert.equal(botao(r1, "Enviar")!.getAttribute("disabled"), null);
 
   const r2 = await abrir("Glicose 92 mg/dL paciente Odete");
-  assert.match(texto(r2), /Parece haver o nome de uma pessoa/);
+  assert.match(texto(r2), /Sobrou o que parece o nome de uma pessoa\. Cancele, tire o nome/);
+  assert.equal((texto(r2).match(/nome de uma pessoa/g) ?? []).length, 1, "#313 um aviso só, não dois repetidos");
   assert.notEqual(botao(r2, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
   assert.ok(!/Não encontramos dado pessoal/.test(texto(r2)), "suspeito: sem o título contraditório");
   assert.equal(botao(r2, "Enviar")!.getAttribute("aria-describedby"), "exBloqueio");
@@ -144,7 +145,32 @@ test("#239 prévia suspeita com algo removido: o título conta o que saiu e avis
   digitar(r.todos().find((e) => e.localName === "textarea")!, "CPF 529.982.247-25\nGlicose 92 mg/dL Sr. joão"); await tick();
   botao(r, "Conferir antes de enviar")!.click(); await tick();
   const t = texto(r);
-  assert.match(t, /Removemos 1 dado pessoal do seu exame \(CPF\)\. Sobrou o que parece o nome de uma pessoa\./);
+  assert.match(t, /Removemos 1 dado pessoal do seu exame \(CPF\), mas sobrou o que parece o nome de uma pessoa\./);
+  assert.equal((t.match(/nome de uma pessoa/g) ?? []).length, 1, "#313 um aviso só");
   assert.ok(!/Não encontramos dado pessoal/.test(t), t);
   assert.notEqual(botao(r, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
+});
+
+test("#313 prévia: CPF sozinho explica o bloqueio sem \"Confira\"; nome numa linha descartada ainda avisa", async () => {
+  const abrir = async (laudo: string) => {
+    const r = document.createElement("div") as unknown as No;
+    M.render(M.h(M.Exames, {}), r);
+    digitar(r.todos().find((e) => e.localName === "textarea")!, laudo); await tick();
+    botao(r, "Conferir antes de enviar")!.click(); await tick();
+    return r;
+  };
+  const r1 = await abrir("CPF 529.982.247-25");
+  const t1 = texto(r1);
+  assert.match(t1, /Removemos 1 dado pessoal do seu exame \(CPF\), mas não achamos linhas de resultado/);
+  assert.ok(!/Confira\./.test(t1), t1);
+  assert.equal((t1.match(/Não achamos linhas|não achamos linhas/g) ?? []).length, 1, "um aviso só");
+  assert.notEqual(botao(r1, "Enviar")!.getAttribute("disabled"), null);
+  assert.match(t1, /Ainda não dá para enviar/); assert.ok(!/Confira antes de enviar/.test(t1), "bloqueado: o título não manda conferir");
+  assert.ok(!/Vão só as linhas/.test(t1) && !/Nome:/.test(t1), "sem resultado: some o que não se aplica");
+  const r2 = await abrir("CPF 529.982.247-25 Sr. joão");
+  assert.match(texto(r2), /nome de uma pessoa numa linha que ficou de fora; ela não vai/);
+  const r3 = await abrir("Glicose 92 mg/dL 70 a 99\nobs: falar com Sr. joão");
+  assert.match(texto(r3), /linha que ficou de fora; ela não vai\. Confira antes de enviar\./);
+  assert.equal(botao(r3, "Enviar")!.getAttribute("disabled"), null, "o nome não vai: o envio continua liberado");
+  assert.match(texto(r3), /Confira antes de enviar/); assert.match(texto(r3), /Vão só as linhas/);
 });

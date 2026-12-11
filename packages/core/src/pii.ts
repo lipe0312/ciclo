@@ -48,7 +48,8 @@ type Grupo = "nome" | "data" | "doc" | "token" | "plano" | "id" | "livre";
 // código com 4+ dígitos ("Pedido: aumentar carga para 2000 g" fica); "livre" = até o fim do campo. O rótulo vale
 // quando vem logo antes de ":" ou de uma tabulação.
 const ROTULOS: [string, TipoPii | null, Grupo][] = [
-  ["nome do paciente|nome da mae|nome social|nome|paciente|cliente|mae", "nome", "nome"],
+  // #313 tratamento com dois-pontos ("Senhora: Ana") também é rótulo de nome
+  ["nome do paciente|nome da mae|nome social|nome|paciente|cliente|mae|senhor|senhora|sr|sr.|sra|sra.|srta|srta.", "nome", "nome"],
   ["rg|identidade", "rg", "doc"], ["cpf", "cpf", "doc"],
   ["data de nascimento|dt nasc|dt. nasc|dt.nasc|dt. nasc.|dt nasc.|dt.nasc.|nascimento|nasc|nasc.|dn", "nascimento", "data"],
   ["endereco|end.|bairro", "endereco", "livre"], ["convenio", "convenio", "token"], ["carteirinha", "convenio", "doc"], ["plano", "convenio", "plano"],
@@ -170,6 +171,12 @@ const EXCECOES: ReadonlySet<string> = new Set(("dr dra sr sra srta doutor doutor
   + "esteira bike bicicleta eliptico escada corrida caminhada natacao zona serie series ombro peito costas perna pernas bracos core cardio "
   + "laboratorio exame exames resultado completo referencia valores metodo material sangue soro plasma jejum total reativa livre data coleta "
   + "masculino feminino sexo idade unidade medico medica solicitante convenio plano").split(" "));
+// #313 sobrenomes muito comuns: só servem para ligar "Silva\tMaria" (sobrenome antes do prenome, separador mole); sozinhos
+// nunca cortam nada. Ficam de fora os que também são palavra comum (dias, ramos, campos, nascimento...)
+const SOBRENOMES: ReadonlySet<string> = new Set(("silva santos oliveira souza sousa rodrigues ferreira alves pereira lima gomes costa ribeiro "
+  + "martins carvalho almeida lopes soares fernandes vieira barbosa rocha andrade moreira nunes marques machado mendes freitas "
+  + "cardoso goncalves santana teixeira araujo melo mello castro correia cavalcanti monteiro moura batista azevedo barros rezende "
+  + "coelho farias cunha miranda medeiros brito moraes morais pires borges duarte fonseca siqueira vasconcelos quintanilha brandao").split(" "));
 const DDD = new Set("11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split(" "));
 
 const dig = (c: number) => c >= 48 && c <= 57;
@@ -195,12 +202,19 @@ function marcadorEm(s: string, i: number): number {
   return 0;
 }
 const BRANCO = (c: number) => c === 32 || c === 0xa0 || c === 9;
-/** #239 Separador entre palavras de um nome: 1 a 4 espaços ou tabulações, sem quebra de linha. Devolve o início da
- *  próxima palavra (ou -1) e se o separador é "mole" (tabulação ou 2+ espaços: pode ser outra coluna). */
+/** #239 Separador entre palavras de um nome: espaços ou tabulações, sem quebra de linha (#313 sem limite de quantidade:
+ *  "Maria     Silva" não deixa o sobrenome). Devolve o início da próxima palavra (ou -1) e se o separador é "mole"
+ *  (tabulação ou 2+ espaços: pode ser outra coluna, então a palavra seguinte precisa ter cara de nome). */
 function proximaPalavra(s: string, q: number, lim: number): { r: number; mole: boolean } {
   let r = q, tab = false;
-  while (r < lim && r - q < 5 && BRANCO(s.charCodeAt(r))) { if (s.charCodeAt(r) === 9) tab = true; r++; }
-  return r === q || r - q > 4 || r >= lim ? { r: -1, mole: false } : { r, mole: tab || r - q > 1 };
+  while (r < lim && BRANCO(s.charCodeAt(r))) { if (s.charCodeAt(r) === 9) tab = true; r++; }
+  return r === q || r >= lim ? { r: -1, mole: false } : { r, mole: tab || r - q > 1 };
+}
+/** #313 Depois da palavra que termina em `q` vem um número (só espaço/tabulação no meio)? Com separador mole, é a coluna
+ *  de um analito ("Maria     Transferrina 220 mg/dL"), não um sobrenome. */
+function seguidoDeNumero(s: string, q: number): boolean {
+  let r = q; while (r < s.length && r - q < 64 && BRANCO(s.charCodeAt(r))) r++;
+  return r > q && dig(s.charCodeAt(r));
 }
 /** Analito ou sigla com hífen ("Pró-BNP", "Anti-HBs", "Raio-X", "Gama-GT"): uma parte curta que não é prenome, ou termo de exame/treino. */
 function siglaComHifen(d: string): boolean {
@@ -218,7 +232,7 @@ function fimNome(s: string, v: number, lim: number): number {
     const w = s.slice(p, q), limpo = w.replace(/[,;]+$/, ""), d = dobrar(limpo).replace(/\.$/, "");
     if (CONECTOR.has(d) && palavras > 0) { /* só vale se vier outro nome depois */ }
     else if (!MAIUSCULA.test(limpo[0] ?? "") || /\d/.test(limpo) || ANALITO.has(d) || chaveEm(s, p)
-      || (mole && (limpo.length < 2 || EXCECOES.has(d) || siglaComHifen(d)))) break;
+      || (mole && (limpo.length < 2 || EXCECOES.has(d) || siglaComHifen(d) || seguidoDeNumero(s, q)))) break;
     else { fim = p + limpo.length; palavras++; }
     if (limpo.length < w.length || q >= lim) break;
     const nx = proximaPalavra(s, q, lim); if (nx.r < 0) break;
@@ -238,7 +252,7 @@ function fimNomeMinusculo(s: string, v: number, lim: number): number {
     const w = s.slice(p, q), limpo = w.replace(/[,;.]+$/, ""), d = dobrar(limpo);
     if (CONECTOR.has(d) && palavras > 0) { /* só vale se vier outro nome depois */ }
     else if (!PALAVRA_LETRAS.test(limpo) || ANALITO.has(d) || EXCECOES.has(d) || chaveEm(s, p) || (palavras === 0 && !temPrenome(d))
-      || (mole && (limpo.length < 2 || siglaComHifen(d)))) break;
+      || (mole && (limpo.length < 2 || siglaComHifen(d) || seguidoDeNumero(s, q)))) break;
     else { fim = p + limpo.length; palavras++; }
     if (limpo.length < w.length || q >= lim) break;
     const nx = proximaPalavra(s, q, lim); if (nx.r < 0) break;
@@ -468,17 +482,21 @@ function temPrenome(d: string): boolean {
   return false;
 }
 /** 2+ palavras com inicial maiúscula em sequência (com de/da/do/e no meio), uma delas prenome comum → "[nome removido]".
- *  #239 tabulação e 2–4 espaços também ligam as palavras ("92 mg/dL\tMaria\tSilva"); só a quebra de linha separa. */
+ *  #239 tabulação e espaços também ligam as palavras ("92 mg/dL\tMaria\tSilva"; #313 sem limite de quantidade); só a
+ *  quebra de linha separa. */
 function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
   const n = s.length;
-  let ini = -1, fim = -1, palavras = 0, prenome = false, conector = false;
-  const fechar = () => { if (palavras >= 2 && prenome) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; };
+  let ini = -1, fim = -1, palavras = 0, prenome = false, conector = false, soSobrenome = true;
+  const fechar = () => { if (palavras >= 2 && prenome) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; soSobrenome = true; };
   for (let p = 0; p < n; ) {
     let g = p, esp = 0, quebra = false;
     let tab = false;
     for (; g < n; g++) { const c = s.charCodeAt(g); if (c === 32 || c === 0xa0) esp++; else if (c === 9) { esp++; tab = true; } else if (c === 10 || c === 13) quebra = true; else break; }
-    // separador mole (tabulação ou 2+ espaços) só liga se já houver prenome: "Teste  Ergométrico  Maria  Silva" corta só o nome
-    if (quebra || esp > 4 || ((tab || esp > 1) && !prenome)) fechar();
+    // separador mole (tabulação ou 2+ espaços) só liga se já houver prenome: "Teste  Ergométrico  Maria  Silva" corta só o
+    // nome. #313 ou se até aqui só vieram sobrenomes comuns ("Silva\tMaria"): aí a palavra seguinte precisa ser prenome ou
+    // sobrenome, senão a sequência fecha antes dela
+    const mole = tab || esp > 1, peloSobrenome = mole && !prenome && palavras > 0 && soSobrenome && !conector;
+    if (quebra || (mole && !prenome && !peloSobrenome)) fechar();
     if (g >= n) break;
     let q = g; while (q < n && !ehEspaco(s.charCodeAt(q))) q++;
     p = q;
@@ -487,9 +505,11 @@ function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
     const core = s.slice(g, e), pont = e < q, d = dobrar(core);
     if (PALAVRA_NOME.test(core) && !ocupado[g] && !ocupado[e - 1] && !EXCECOES.has(d) && !ANALITO.has(d)
       && (ini >= 0 || core.length >= 2) && !siglaComHifen(d)) { // letra solta não começa nome ("Vitamina D Maria")
+      if ((peloSobrenome && !temPrenome(d) && !SOBRENOMES.has(d)) || (mole && palavras > 0 && seguidoDeNumero(s, q))) fechar();
       if (ini < 0) ini = g;
       fim = e; palavras++; conector = false;
       if (temPrenome(d)) prenome = true;
+      if (!SOBRENOMES.has(d)) soSobrenome = false;
       if (pont || palavras >= 8) fechar();
     } else if (palavras > 0 && !conector && !pont && CONECTOR.has(d)) conector = true;
     else fechar();
@@ -525,9 +545,64 @@ function datas(s: string, nasc: string | null, ano: number, trechos: { i: number
   for (let m: RegExpExecArray | null; (m = RE_ISO_G.exec(s)); ) ver(m.index, m.index + m[0].length, Number(m[1]), Number(m[2]), Number(m[3]));
 }
 
-/** Sobrou cara de nome depois de Dr/Dra/Sr/Sra/doutor/senhora/paciente (sem ponto ou sem rótulo)? O Worker recusa (422). */
-export function suspeitaPii(texto: string): boolean {
+// #313 só no laudo: rótulo de nome ou de médico (com ":" ou tabulação) cujo valor em minúsculas não foi cortado e parece um
+// nome inteiro ("paciente: zuleica quintanilha": 2+ palavras só de letras, nenhuma do vocabulário). Em texto livre a regra
+// não vale ("paciente: dormiu mal", "mãe: liguei pra ela" são notas comuns): melhor um falso negativo raro que bloquear nota.
+const RE_ROT_NOME = new RegExp(`(?<![${L}])(?:nome(?: do paciente| da m[aã]e| social)?|paciente|cliente|m[aã]e|senhora?|sra?|srta|m[eé]dic[oa](?: solicitante)?|solicitante|dra?)\\.?[ \\t]{0,3}[:\\t][ \\t]*(?=[a-zß-öø-ÿ])`, "gi");
+// palavras comuns que podem vir depois de "paciente:" sem ser nome ("paciente: em jejum", "paciente: refere dor")
+const NAO_NOME = new Set(("a o as os um uma uns umas em no na nos nas num numa de da do dos das com sem por pelo pela para pra que se ja nao sim "
+  + "foi era esta estava estao tem tinha teve ficou fica vai segue refere relata relatou apresenta apresentou queixa nega negou "
+  + "ok bem mal nenhum nenhuma nada outro outra mesmo mesma ver vide anexo idem consciente orientado acordado internado sozinho sozinha "
+  + "afebril estavel lucido assintomatico assintomatica normal alterado alterada").split(" "));
+// #313 marcador de nome seguido de mais do nome que sobrou: palavra capitalizada depois de separador mole ("[nome removido]
+// \t   Silva") ou conector + palavra minúscula ("[dado pessoal removido]     de quintanilha")
+const RE_MARCA_NOME = /\[(?:nome|dado pessoal) removido\]([ \t\u00a0]+)(?=[A-Za-zÀ-ÖØ-öø-ÿ])/g;
+/** Palavra que começa em `v` (sem a pontuação final), já dobrada; "" se for seguida de ":" (é o próximo rótulo). */
+function palavraEm(s: string, v: number): { d: string; q: number } {
+  let q = v; while (q < s.length && q - v < 40 && !ehEspaco(s.charCodeAt(q)) && s[q] !== ":") q++;
+  return { d: s[q] === ":" ? "" : dobrar(s.slice(v, q).replace(/[,;.!?)]+$/, "")), q };
+}
+const vocabulario = (d: string) => NAO_NOME.has(d) || EXCECOES.has(d) || ANALITO.has(d);
+/** O "[dado pessoal removido]" em `i` é valor de um rótulo de nome ou de médico (não de convênio, endereço...)? */
+function marcaDeNome(s: string, i: number): boolean {
+  if (s.startsWith(NOME_SOLTO, i)) return true;
+  let c = i; while (c > 0 && i - c < 64 && (s.charCodeAt(c - 1) === 32 || s.charCodeAt(c - 1) === 0xa0)) c--;
+  if (c > 0 && s.charCodeAt(c - 1) === 9) { c--; while (c > 0 && BRANCO(s.charCodeAt(c - 1)) && s.charCodeAt(c - 1) !== 58) c--; }
+  if (c > 0 && s.charCodeAt(c - 1) === 58) c--; else if (s.charCodeAt(c) !== 9) return false;
+  return rotuloAntes(s, c)?.grupo === "nome";
+}
+export interface OpcoesSuspeita { /** texto de laudo: também vale "rótulo de nome + valor minúsculo que parece nome" */ laudo?: boolean }
+/** Sobrou cara de nome depois de Dr/Dra/Sr/Sra/doutor/senhora/paciente (sem ponto ou sem rótulo), logo depois de um
+ *  marcador de nome (#313) ou, no laudo, depois de um rótulo de nome com valor minúsculo (#313)? O Worker recusa (422). */
+export function suspeitaPii(texto: string, opcoes: OpcoesSuspeita = {}): boolean {
   const s = typeof texto === "string" ? texto : "";
+  if (opcoes.laudo) {
+    RE_ROT_NOME.lastIndex = 0;
+    for (let m: RegExpExecArray | null; (m = RE_ROT_NOME.exec(s)); ) {
+      let v = m.index + m[0].length, palavras = 0, conector = false;
+      for (let k = 0; k < 6; k++) { // 2+ palavras só de letras, fora do vocabulário (conector no meio vale)
+        const { d, q } = palavraEm(s, v);
+        if (!d || !/^[a-zß-ÿ'’-]{2,}$/.test(d) || (palavras === 0 && CONECTOR.has(d))) break;
+        if (CONECTOR.has(d)) conector = true; else if (vocabulario(d)) { palavras = 0; break; } else { palavras++; conector = false; }
+        if (q >= s.length || s.charCodeAt(q) !== 32) break;
+        v = q + 1;
+      }
+      if (palavras >= 2 && !conector) return true;
+    }
+  }
+  RE_MARCA_NOME.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = RE_MARCA_NOME.exec(s)); ) {
+    if (!marcaDeNome(s, m.index)) continue;
+    const sep = m[1], mole = sep.includes("\t") || sep.length > 1;
+    const v = m.index + m[0].length, { d, q } = palavraEm(s, v);
+    if (d.length < 2 || /\d/.test(d) || (vocabulario(d) && !CONECTOR.has(d))) continue;
+    if (MAIUSCULA.test(s[v])) {
+      if (mole && !siglaComHifen(d) && !chaveEm(s, v) && !seguidoDeNumero(s, q)) return true;
+    } else if (CONECTOR.has(d) && q < s.length && s.charCodeAt(q) === 32) {
+      const w = palavraEm(s, q + 1).d;
+      if (w.length >= 2 && /^[a-zß-ÿ'’-]+$/.test(w) && !vocabulario(w) && !CONECTOR.has(w)) return true;
+    }
+  }
   RE_SUSPEITO.lastIndex = 0;
   for (let m: RegExpExecArray | null; (m = RE_SUSPEITO.exec(s)); ) {
     const v = m.index + m[0].length, maiuscula = MAIUSCULA.test(s[v] ?? "");
@@ -540,21 +615,26 @@ export function suspeitaPii(texto: string): boolean {
   return false;
 }
 
-export interface LaudoReduzido { texto: string; linhas: number; /** linhas de resultado (sem a data da coleta nem a referência solta): 0 = nada a enviar */ resultados: number; descartadas: number; pii: { removidos: Record<TipoPii, number>; total: number }; suspeito: boolean }
+export interface LaudoReduzido {
+  texto: string; linhas: number; /** linhas de resultado (sem a data da coleta nem a referência solta): 0 = nada a enviar */ resultados: number;
+  descartadas: number; pii: { removidos: Record<TipoPii, number>; total: number }; suspeito: boolean;
+  /** #313 uma linha descartada tinha cara de nome: não vai, mas a prévia avisa (a suspeita não some calada) */ suspeitoFora: boolean;
+}
 /** #231 Laudo por lista de permitidos: filtra o dado pessoal (com os da conta e número longo) e deixa SÓ as linhas de
  *  resultado (analito, valor, unidade, referência) e a data da coleta. Roda no aparelho (prévia) e de novo no Worker. */
 export function reduzirLaudo(texto: string, opcoes: Omit<OpcoesPii, "exame"> = {}): LaudoReduzido {
   const r = filtrarPii(typeof texto === "string" ? texto : "", { ...opcoes, exame: true });
-  const ficam: string[] = [];
-  let descartadas = 0, resultados = 0;
+  const ficam: string[] = [], fora: string[] = [];
+  let resultados = 0;
   for (const l of r.texto.split("\n")) {
     const t = l.trim();
     if (!t) continue;
     const k = tipoLinha(t);
-    if (k) { ficam.push(t); if (k === "resultado") resultados++; } else descartadas++;
+    if (k) { ficam.push(t); if (k === "resultado") resultados++; } else fora.push(t);
   }
   const out = ficam.join("\n");
-  return { texto: out, linhas: ficam.length, resultados, descartadas, pii: { removidos: r.removidos, total: r.total }, suspeito: suspeitaPii(out) };
+  return { texto: out, linhas: ficam.length, resultados, descartadas: fora.length, pii: { removidos: r.removidos, total: r.total },
+    suspeito: suspeitaPii(out, { laudo: true }), suspeitoFora: fora.length > 0 && suspeitaPii(fora.join("\n"), { laudo: true }) };
 }
 
 /** Só total e tipos (o que a API devolve e a tela mostra), sem o valor achado. */
@@ -575,11 +655,24 @@ export function avisoPii(r: ResumoPii | null | undefined): string {
   if (!r || !(r.total > 0)) return "";
   return `Removemos ${dados(r.total)}: ${descreverPii(r.tipos.filter((t) => t in PII_NOME))}`;
 }
-/** Título da prévia do exame. #239 com `suspeito` (sobrou cara de nome) nunca diz "Não encontramos dado pessoal". */
-export function previaPiiExame(r: ResumoPii, suspeito = false): string {
-  const sobra = "Sobrou o que parece o nome de uma pessoa.";
-  if (r.total > 0) return `Removemos ${dados(r.total)} do seu exame (${descreverPii(r.tipos)}). ${suspeito ? sobra : "Confira."}`;
-  return suspeito ? `${sobra} Tire antes de enviar.` : "Não encontramos dado pessoal. Confira antes de enviar.";
+export interface EstadoPrevia { /** sobrou cara de nome no que vai (bloqueia) */ suspeito?: boolean; /** #313 a cara de nome estava numa linha
+ *  descartada (não vai, mas avisa) */ suspeitoFora?: boolean; /** #313 nenhuma linha de resultado (bloqueia) */ semResultado?: boolean }
+/** Aviso único da prévia do exame: o que saiu e, se bloqueia, por quê e o que fazer. #239 com suspeita nunca diz "Não
+ *  encontramos dado pessoal"; #313 nunca diz "Confira" quando o envio está bloqueado. `true` = { suspeito: true }. */
+export function previaPiiExame(r: ResumoPii, estado: boolean | EstadoPrevia = {}): string {
+  const e = typeof estado === "boolean" ? { suspeito: estado } : estado;
+  const saiu = r.total > 0 ? `Removemos ${dados(r.total)} do seu exame (${descreverPii(r.tipos)})` : "";
+  const fora = e.suspeitoFora ? "Parece haver o nome de uma pessoa numa linha que ficou de fora; ela não vai." : "";
+  if (e.suspeito) return [`${saiu ? `${saiu}, mas sobrou` : "Sobrou"} o que parece o nome de uma pessoa.`,
+    e.suspeitoFora ? "Outra linha que ficou de fora também parecia ter um nome; ela não vai." : "",
+    e.semResultado ? "Também não achamos linhas de resultado (analito, valor e unidade)." : "",
+    e.semResultado ? "Cancele, tire o nome e cole o trecho dos resultados do laudo." : "Cancele, tire o nome do texto e confira de novo."].filter(Boolean).join(" ");
+  if (e.semResultado) {
+    const sem = "não achamos linhas de resultado (analito, valor e unidade). Cancele e cole o trecho dos resultados do laudo.";
+    return [saiu ? `${saiu}, mas ${sem}` : `N${sem.slice(1)}`, fora].filter(Boolean).join(" ");
+  }
+  if (saiu) return [`${saiu}.`, fora, "Confira."].filter(Boolean).join(" ");
+  return fora ? `${fora} Confira antes de enviar.` : "Não encontramos dado pessoal. Confira antes de enviar.";
 }
 /** Texto filtrado em partes, com os marcadores separados para destacar na prévia (a tela renderiza como texto). */
 export function partesPii(texto: string): { t: string; marca: boolean }[] {
