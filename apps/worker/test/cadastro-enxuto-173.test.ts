@@ -168,3 +168,15 @@ test("prévia do convite traz fimTestes da fase do convite (#165): com data, sem
   const ruim = await previa("ABCD-EFGH-JKMN-PQRS");
   assert.equal(ruim.status, 410); assert.ok(!("fimTestes" in ruim.data));
 });
+
+test("#268 prévia do convite diz admin: true no convite de administração e false no comum", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const previa = async (codigo: string) => call(env, "POST", "/auth/convite", { body: { convite: codigo }, headers: ip() });
+  const comum = (await convite(env, d.cookie)).data;
+  assert.equal((await previa(comum.codigo)).data.admin, false);
+  const adm = await call(env, "POST", "/api/account/invites/admin", { user: d.cookie, body: { email: "adm@exemplo.com", nome: "Admin" } });
+  assert.equal(adm.status, 201, adm.text);
+  const r = await previa(adm.data.codigo);
+  assert.equal(r.status, 200, r.text); assert.equal(r.data.admin, true);
+});

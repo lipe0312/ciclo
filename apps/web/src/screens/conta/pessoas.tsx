@@ -115,7 +115,7 @@ export function Pessoas() {
         setGerado({ ...r, para: undefined }); setEmailAdm(""); await load();
       }); }} noValidate>
         <label class="f" for="pp-adm-email">E-mail da conta de administração</label>
-        <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required />
+        <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required aria-describedby={!C.emailValido(emailAdm) ? "pp-adm-falta" : undefined} />
         <button type="submit" class="btn pri full chv-salvar" disabled={!!busy || !C.emailValido(emailAdm)} aria-describedby={!C.emailValido(emailAdm) && busy !== "adm" ? "pp-adm-falta" : undefined}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Separar a conta de administração"}</button>
         {!C.emailValido(emailAdm) && busy !== "adm" && <p id="pp-adm-falta" class="tiny sub" role="note">Informe o e-mail da conta de administração para separar.</p>}
       </form>

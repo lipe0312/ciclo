@@ -43,7 +43,8 @@ async function boot() {
     }
     // #114 versão da conta: voltar à aba, a cada poucos segundos com a aba visível e depois de cada escrita deste aparelho.
     // Mudou (o Claude pelo MCP, a caixa, outro aparelho) → busca tudo de novo no lugar (sem piscar, sem perder a rolagem) + "Atualizado".
-    if (!souContaAdmin()) iniciarAtualizacao(async () => {
+    iniciarAtualizacao(async () => {
+      if (souContaAdmin()) return; // #268 a administração não tem treino para recarregar
       await loadServer(); commit();
       await Promise.allSettled([carregarHome(true), garantirSemana(true), loadFood().then(recarregarDiasBuscados), D.loaded ? loadDiario() : Promise.resolve()]);
     }, running);

@@ -86,7 +86,7 @@ export function App() {
   const pedida = route.screen === "claude" ? "chat" : route.screen; // #64: a aba virou Chat; #claude antigo continua abrindo
   // #268 a conta de administração só tem a Conta (sem barra de treino, sem lembrete e sem buscar treino, semana ou diário)
   const adm = SERVER && souContaAdmin();
-  const wanted = adm ? "conta" : SCREENS[pedida] ? pedida : "hoje";
+  const wanted = adm ? (pedida === "mais" ? "mais" : "conta") : SCREENS[pedida] ? pedida : "hoje";
   const screen = C.telaComCheckupPendente(wanted, !!pendente);
   // Perfil mudou depois de o treino ser gerado: avisa e oferece regenerar (nunca regenera sozinho).
   const stale = planIsStale() && !pendente;
@@ -109,10 +109,12 @@ export function App() {
   return <div class={`app${screen === "primeiros-passos" || adm ? " focus" : ""}`}>
     <nav class="side" aria-label="Principal">
       <div class="brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
-      {adm ? <a href="#conta" aria-current="page"><Icon id="key" />Conta</a> : <>{PRINCIPAL.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
+      {adm ? <a href="#conta" aria-current={screen === "conta" ? "page" : undefined}><Icon id="key" />Conta</a> : <>{PRINCIPAL.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
       <p class="side-sep kicker">Mais</p>
       {MAIS.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
-      <a href="#mais" aria-current={screen === "mais" ? "page" : undefined}><Icon id="info" />Sobre</a></>}
+      </>}
+      {adm && <p class="side-sep kicker">Mais</p>}
+      <a href="#mais" aria-current={screen === "mais" ? "page" : undefined}><Icon id="info" />Sobre</a>
       <div class="foot">{SERVER ? "Dados no seu Cloudflare (D1/R2)." : "Demonstração: dados fictícios, salvos só neste navegador."}</div>
     </nav>
     <main class="main">
@@ -129,7 +131,7 @@ export function App() {
         <section key={screen} class="view on" aria-label={screen}><Tela route={route2} /></section>
       </div>
     </main>
-    <MiniBarra screen={screen} />
+    {!adm && <MiniBarra screen={screen} />}
     {!adm && <nav class="bottom" aria-label="Principal">{PRINCIPAL.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}</nav>}
     <Folha tick={tick} />
     <Toast />
