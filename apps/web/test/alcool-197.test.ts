@@ -195,3 +195,24 @@ test("#223 demo: dose legada do checkout vira bebida do diário uma vez e a regr
   assert.equal(demo.foodRows().filter((f: any) => f.date === dia && f.bebida).length, 2);
   assert.equal(demo.alcoolNoDia(dia).ml, 150, "a dose legada (100) e o recap (50) contam uma vez cada");
 });
+
+test("#304 demo: a migração reiniciada com bebida do recap já migrada não dobra a dose do checkout", async () => {
+  const busca = location.search;
+  const dia = "2026-11-08";
+  const checkout = { date: dia, trained: false, cardio: null, waterMl: null, alcohol: 2, smoke: null, smokeQty: null, caffeineLate: null, mood: null, sleptWell: null, note: null };
+  const iniciar = async (linha: Record<string, unknown>) => {
+    localStorage.setItem("ciclo:v2:demo:diario", JSON.stringify({ checkins: {}, exams: [], reminder: {}, checkouts: { [dia]: { ...checkout } } }));
+    let demo: any;
+    try { location.search = "?demo"; demo = await carregarWeb(); } finally { location.search = busca; } // módulo novo: demoCarregando zerado
+    demo.S.food = [{ id: "bebida-x", date: dia, text: "Bebida", prot: 0, meal: null, source: "local", confidence: null, ...linha }];
+    await demo.bootDiario();
+    return demo;
+  };
+  // recap antigo ainda sem quantidade: recebe a dose uma vez
+  const novo = await iniciar({ kcal: null });
+  assert.equal(novo.alcoolNoDia(dia).ml, 100);
+  // mesma bebida já migrada (ml 50) e checkout ainda numérico: reexecutar a migração não soma de novo
+  const migrada = await iniciar({ kcal: 221, bebida: true, bebidaDiario: true, estimado: true, ml: 50, teor: 40 });
+  assert.equal(migrada.foodRows().filter((f: any) => f.date === dia && f.bebida).length, 1);
+  assert.equal(migrada.alcoolNoDia(dia).ml, 50, "quantidade já gravada não é somada nem sobrescrita pela dose");
+});

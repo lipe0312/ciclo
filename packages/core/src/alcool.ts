@@ -50,15 +50,21 @@ export function mesclarMedida(atual: { ml: number | null; teor: number | null },
 /** Linha de bebida da Comida, no formato mínimo que a migração local precisa (demo sem servidor). */
 export interface LinhaBebidaLocal {
   id: string; date: string; text: string; kcal: number | null; prot: number | null;
-  bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean; manual?: boolean;
+  bebida?: boolean; ml?: number | null; teor?: number | null; estimado?: boolean; bebidaDiario?: boolean;
+}
+
+/** Só a marcação: registros `bebida-*` do recap antigo do dia viram bebida estimada do diário. Sem dose, sem linha nova.
+ * A demo local não distingue edição manual (o Worker usa `manual`), então não há ramo para isso aqui. */
+export function marcarBebidaLegada<T extends LinhaBebidaLocal>(linhas: readonly T[], date: string): T[] {
+  return linhas.map(l => (l.date === date && !l.bebida && l.id.startsWith("bebida-"))
+    ? { ...l, bebida: true, estimado: true, bebidaDiario: true } : l);
 }
 
 /** Mesma regra da migration 0197 do Worker, para a demo local. Registros `bebida-*` do recap viram bebida estimada do diário
  * (a edição manual os preserva); as doses antigas do checkout dão ml/teor à primeira linha do diário (menor id) e, sem nenhuma
  * bebida no dia, viram uma única linha nova. Reexecutar não duplica nem soma de novo. */
 export function migrarBebidaLegada<T extends LinhaBebidaLocal>(linhas: readonly T[], date: string, doses: number, nova: (base: LinhaBebidaLocal) => T): T[] {
-  const dia = linhas.map(l => (l.date === date && !l.bebida && !l.manual && l.id.startsWith("bebida-"))
-    ? { ...l, bebida: true, estimado: true, bebidaDiario: true } : l);
+  const dia = marcarBebidaLegada(linhas, date);
   if (!(doses > 0)) return dia;
   const { ml, teor } = medidaDoseLegada(doses), kcal = kcalBebida(ml, teor);
   const doDia = dia.filter(l => l.date === date && l.bebida);
@@ -66,6 +72,7 @@ export function migrarBebidaLegada<T extends LinhaBebidaLocal>(linhas: readonly 
     return [...dia, nova({ id: `bebida-legado-${date}`, date, text: "Bebida (estimativa do registro antigo)", kcal, prot: 0, bebida: true, ml, teor, estimado: true, bebidaDiario: true })];
   }
   const alvo = doDia.filter(l => l.bebidaDiario).sort((a, b) => (a.id < b.id ? -1 : 1))[0];
+  // Idempotência: depois da 1ª execução o alvo já tem ml, então reexecutar cai aqui e a dose não é somada de novo.
   if (!alvo || alvo.ml != null) return dia; // já tem quantidade: nunca conta a dose duas vezes
   return dia.map(l => (l === alvo ? { ...l, ml, teor, kcal } : l));
 }
