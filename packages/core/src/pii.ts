@@ -177,19 +177,24 @@ const SOBRENOMES: ReadonlySet<string> = new Set(("silva santos oliveira souza so
   + "martins carvalho almeida lopes soares fernandes vieira barbosa rocha andrade moreira nunes marques machado mendes freitas "
   + "cardoso goncalves santana teixeira araujo melo mello castro correia cavalcanti monteiro moura batista azevedo barros rezende "
   + "coelho farias cunha miranda medeiros brito moraes morais pires borges duarte fonseca siqueira vasconcelos quintanilha brandao").split(" "));
-// #346 espaço Unicode (NBSP, U+2000–U+200A, fino, matemático, ideográfico) vira espaço comum e quebra Unicode vira "\n"
-// antes de tudo: "Maria\u2003Silva" separa as palavras como "Maria Silva". Troca 1 por 1 (os índices batem).
+// #346 espaço Unicode (NBSP, U+2000–U+200A, fino, matemático, ideográfico) vira espaço comum, quebra Unicode vira "\n" e
+// caractere invisível (U+00AD, U+200B, U+2060, U+FEFF) sai, antes de tudo: "Maria\u2003Silva" separa as palavras como
+// "Maria Silva" e "Sra.\u200bZuleica" é "Sra.Zuleica". Roda antes de indexar (os índices são os do texto já trocado).
 const RE_ESPACO_UNI = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, RE_QUEBRA_UNI = /[\u000b\u000c\u0085\u2028\u2029]/g;
-const espacos = (s: string) => s.replace(RE_ESPACO_UNI, " ").replace(RE_QUEBRA_UNI, "\n");
-// #346 depois de Sr/Sra/senhora, palavra minúscula que não é nome (verbo, adjetivo, advérbio comum): "Senhora disse que sim"
-const POS_TRATAMENTO: ReadonlySet<string> = new Set(("disse diz falou fala pediu pede mandou manda chegou chega ligou liga veio vem voltou volta "
-  + "perguntou pergunta respondeu responde achou acha quer queria precisa precisava pode podia deve devia sabe sabia gosta treina ajuda faz fez "
-  + "viu ve conhece mora morava trabalha simpatica simpatico gentil educada educado idosa idoso jovem legal chata chato nova novo velha velho "
-  + "bonita bonito querida querido treinador treinadora professor professora personal instrutor instrutora vizinho vizinha "
-  + "muito tambem ainda sempre nunca so aqui ali la ai entao").split(" "));
-// artigo/determinante antes de "senhora" sem ponto: "a senhora disse", "essa senhora treina" (é a pessoa, não um título)
-const DETERMINANTE: ReadonlySet<string> = new Set(("a o as os um uma da do na no pela pelo ao essa esse esta este aquela aquele minha meu sua seu "
-  + "nossa nosso dessa desse daquela daquele outra outro tal cada").split(" "));
+const RE_INVISIVEL = /[\u00ad\u200b\u2060\ufeff]/g;
+const espacos = (s: string) => s.replace(RE_ESPACO_UNI, " ").replace(RE_QUEBRA_UNI, "\n").replace(RE_INVISIVEL, "");
+// #346 depois de Sr/Sra/senhora, palavra minúscula que não é nome: verbo no presente em -a, adjetivo, advérbio, preposição
+// ou papel ("Senhora disse que sim", "Sr. menos carga"); os outros verbos saem pela terminação (VERBO)
+const POS_TRATAMENTO: ReadonlySet<string> = new Set(("disse diz fala pede manda chega liga veio vem volta pergunta acha quer pode faz fez "
+  + "viu ve sabe gosta treina ajuda mora trabalha usa toma anda caminha pega deixa leva traz tenta espera procura chama olha precisa ama adora "
+  + "odeia acorda janta almoca cozinha estuda malha levanta senta para nada esta estava tem tinha vai foi era "
+  + "simpatica simpatico gentil educada educado idosa idoso jovem legal chata chato nova novo velha velho bonita bonito querida querido "
+  + "treinador treinadora professor professora personal instrutor instrutora vizinho vizinha obrigado obrigada desculpa valeu claro certo "
+  + "mais menos bem mal muito pouco bastante demais tanto quase tambem ainda sempre nunca so ja nao sim aqui ali la ai entao logo cedo tarde "
+  + "melhor pior hoje amanha ontem agora depois antes sobre entre apos ate contra desde sem com para pra por como quando onde porque pois mas").split(" "));
+// terminações de verbo (infinitivo, gerúndio, passado, presente em -e e plural) e advérbio em -mente: "a senhora consegue",
+// "se a senhora sentir dor", "o senhor saiu". Nome comum terminado assim já foi pego antes como prenome (PRENOMES).
+const VERBO = /(?:ar|er|ir|ndo|ou|iu|eu|am|em|ava|mente|e)$/;
 const DDD = new Set("11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split(" "));
 
 const dig = (c: number) => c >= 48 && c <= 57;
@@ -229,16 +234,16 @@ function seguidoDeNumero(s: string, q: number): boolean {
   let r = q; while (r < s.length && r - q < 64 && BRANCO(s.charCodeAt(r))) r++;
   return r > q && dig(s.charCodeAt(r));
 }
-/** #346 "SOBRENOME, PRENOME": a palavra `limpo` (já sem a vírgula que termina em `q`) é sobrenome comum ou está em caixa
- *  alta, e logo depois (separador simples, mesma linha) vem um prenome comum (em caixa alta se a 1ª também estiver e não
- *  for sobrenome da lista). "Silva, Maria Souza", "QUINTANILHA, ZULEICA"; "Obrigado, Maria" e "OK, ANA" não ligam. */
-function inversao(s: string, limpo: string, d: string, q: number, lim: number): boolean {
-  const alta = limpo.length >= 3 && limpo === limpo.toUpperCase();
-  if (!(SOBRENOMES.has(d) || alta) || !PALAVRA_NOME.test(limpo) || EXCECOES.has(d) || ANALITO.has(d)) return false;
-  const nx = proximaPalavra(s, q, lim); if (nx.r < 0 || nx.mole) return false;
+/** #346 "SOBRENOME, PRENOME": a palavra `limpo` (já sem a vírgula que termina em `q`) é sobrenome comum da lista e logo
+ *  depois (só espaços, mesma linha; tabulação é outra coluna) vem um prenome comum, ou um nome da conta já marcado
+ *  (`nomeEm`). "Silva, Maria Souza", "SILVA,  MARIA"; "Obrigado, Maria" e "OBRIGADO, MARIA" não ligam (sobrenome fora da
+ *  lista é o item 4 da #346, lista do IBGE). */
+function inversao(s: string, limpo: string, d: string, q: number, lim: number, nomeEm?: (i: number) => boolean): boolean {
+  if (!SOBRENOMES.has(d) || !PALAVRA_NOME.test(limpo)) return false;
+  const nx = proximaPalavra(s, q, lim); if (nx.r < 0 || s.slice(q, nx.r).includes("\t")) return false;
   let e = nx.r; while (e < lim && e - nx.r < 31 && !ehEspaco(s.charCodeAt(e)) && !",;.:!?)]}\"|".includes(s[e])) e++;
   const w = s.slice(nx.r, e);
-  return PALAVRA_NOME.test(w) && temPrenome(dobrar(w)) && (SOBRENOMES.has(d) || w === w.toUpperCase());
+  return PALAVRA_NOME.test(w) && (temPrenome(dobrar(w)) || (!!nomeEm && nomeEm(nx.r) && nomeEm(e - 1)));
 }
 /** Analito ou sigla com hífen ("Pró-BNP", "Anti-HBs", "Raio-X", "Gama-GT"): uma parte curta que não é prenome, ou termo de exame/treino. */
 function siglaComHifen(d: string): boolean {
@@ -257,7 +262,12 @@ function fimNome(s: string, v: number, lim: number): number {
     if (CONECTOR.has(d) && palavras > 0) { /* só vale se vier outro nome depois */ }
     else if (!MAIUSCULA.test(limpo[0] ?? "") || /\d/.test(limpo) || ANALITO.has(d) || chaveEm(s, p)
       || (mole && (limpo.length < 2 || EXCECOES.has(d) || siglaComHifen(d) || seguidoDeNumero(s, q)))) break;
-    else { fim = p + limpo.length; palavras++; }
+    else {
+      palavras++;
+      // #346 ponto final fecha o nome e fica no texto ("Dr. Odalina. Supino Reto"); inicial com ponto ("J.") segue
+      if (limpo.length > 2 && limpo.endsWith(".")) { fim = p + limpo.length - 1; break; }
+      fim = p + limpo.length;
+    }
     if (q >= lim || (limpo.length < w.length && !(palavras === 1 && w.length === limpo.length + 1 && w.endsWith(",") && inversao(s, limpo, d, q, lim)))) break;
     const nx = proximaPalavra(s, q, lim); if (nx.r < 0) break;
     p = nx.r; mole = nx.mole;
@@ -300,11 +310,23 @@ export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii 
   const n = s.length;
   if (!n) return { texto: s, removidos, total: 0 };
   const ocupado = new Uint8Array(n);
-  const trechos: { i: number; f: number; tipo: TipoPii; marca: string }[] = [];
+  const trechos: { i: number; f: number; tipo: TipoPii; marca: string; fora?: boolean }[] = [];
+  const nomePorInicio = new Map<number, (typeof trechos)[number]>(); // #346 nome solto pelo início (englobar em O(tamanho))
+  // ocupado: 1 = trecho tomado, 2 = trecho de nome solto (#346 um nome solto maior pode englobá-lo: conta "Maria" em
+  // "Silva, Maria Souza" vira um marcador só, sem sobrar "Silva" nem "Souza")
   const tomar = (i: number, f: number, tipo: TipoPii, marca = MARCA[tipo]) => {
     if (f <= i) return;
-    for (let k = i; k < f; k++) if (ocupado[k]) return;
-    ocupado.fill(1, i, f); trechos.push({ i, f, tipo, marca });
+    const dentro: (typeof trechos)[number][] = [];
+    for (let k = i; k < f; k++) {
+      if (!ocupado[k]) continue;
+      const t = ocupado[k] === 2 && marca === NOME_SOLTO ? nomePorInicio.get(k) : undefined;
+      if (!t || t.f > f) return; // outro tipo, ou nome que começa antes/acaba depois: só engloba inteiro
+      dentro.push(t); k = t.f - 1;
+    }
+    for (const t of dentro) { t.fora = true; nomePorInicio.delete(t.i); }
+    const t = { i, f, tipo, marca };
+    ocupado.fill(marca === NOME_SOLTO ? 2 : 1, i, f); trechos.push(t);
+    if (marca === NOME_SOLTO) nomePorInicio.set(i, t);
   };
 
   // 1) rótulos: acha todos (os que removem e os que só delimitam) e corta cada valor até o fim do campo
@@ -428,6 +450,7 @@ export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii 
   datas(s, conta?.nascimento ?? null, new Date(opcoes.hoje ?? Date.now()).getUTCFullYear(), trechos, tomar);
 
   if (!trechos.length) return { texto: s, removidos, total: 0 };
+  { let w = 0; for (const t of trechos) if (!t.fora) trechos[w++] = t; trechos.length = w; } // tira os englobados (sem spread)
   trechos.sort((a, b) => a.i - b.i);
   let out = "", p = 0, total = 0, ant: { f: number; marca: string } | null = null;
   for (const t of trechos) {
@@ -510,8 +533,9 @@ function temPrenome(d: string): boolean {
  *  quebra de linha separa. */
 function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
   const n = s.length;
-  let ini = -1, fim = -1, palavras = 0, prenome = false, conector = false, soSobrenome = true;
-  const fechar = () => { if (palavras >= 2 && prenome) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; soSobrenome = true; };
+  let ini = -1, fim = -1, palavras = 0, prenome = false, conector = false, soSobrenome = true, inv = false;
+  const fechar = () => { if (palavras >= 2 && prenome) tomar(ini, fim, "nome", NOME_SOLTO); ini = -1; palavras = 0; prenome = false; conector = false; soSobrenome = true; inv = false; };
+  const nomeEm = (i: number) => ocupado[i] === 2;
   for (let p = 0; p < n; ) {
     let g = p, esp = 0, quebra = false;
     let tab = false;
@@ -520,22 +544,24 @@ function nomesSoltos(s: string, ocupado: Uint8Array, tomar: Tomar) {
     // nome. #313 ou se até aqui só vieram sobrenomes comuns ("Silva\tMaria"): aí a palavra seguinte precisa ser prenome ou
     // sobrenome, senão a sequência fecha antes dela
     const mole = tab || esp > 1, peloSobrenome = mole && !prenome && palavras > 0 && soSobrenome && !conector;
-    if (quebra || (mole && !prenome && !peloSobrenome)) fechar();
+    if (quebra || (mole && !prenome && !peloSobrenome && !inv)) fechar();
     if (g >= n) break;
     let q = g; while (q < n && !ehEspaco(s.charCodeAt(q))) q++;
     p = q;
     if (q - g > 60) { fechar(); continue; }
     let e = q; while (e > g && ",;.!?)]}\"".includes(s[e - 1])) e--;
     const core = s.slice(g, e), pont = e < q, d = dobrar(core);
-    if (PALAVRA_NOME.test(core) && !ocupado[g] && !ocupado[e - 1] && !EXCECOES.has(d) && !ANALITO.has(d)
+    const daConta = e > g && nomeEm(g) && nomeEm(e - 1); // #346 nome da conta já marcado: é nome (entra na sequência)
+    if (PALAVRA_NOME.test(core) && (daConta || (!ocupado[g] && !ocupado[e - 1])) && !EXCECOES.has(d) && !ANALITO.has(d)
       && (ini >= 0 || core.length >= 2) && !siglaComHifen(d)) { // letra solta não começa nome ("Vitamina D Maria")
-      if ((peloSobrenome && !temPrenome(d) && !SOBRENOMES.has(d)) || (mole && palavras > 0 && seguidoDeNumero(s, q))) fechar();
+      if (!inv && ((peloSobrenome && !temPrenome(d) && !SOBRENOMES.has(d) && !daConta) || (mole && palavras > 0 && seguidoDeNumero(s, q)))) fechar();
       if (ini < 0) ini = g;
-      fim = e; palavras++; conector = false;
-      if (temPrenome(d)) prenome = true;
+      fim = e; palavras++; conector = false; inv = false;
+      if (temPrenome(d) || daConta) prenome = true;
       if (!SOBRENOMES.has(d)) soSobrenome = false;
       // #346 "SILVA, MARIA": a vírgula logo depois da 1ª palavra não fecha se vier o prenome (inversao decide)
-      if ((pont && !(palavras === 1 && q === e + 1 && s[e] === "," && inversao(s, core, d, q, n))) || palavras >= 8) fechar();
+      inv = pont && palavras === 1 && q === e + 1 && s[e] === "," && inversao(s, core, d, q, n, nomeEm);
+      if ((pont && !inv) || palavras >= 8) fechar();
     } else if (palavras > 0 && !conector && !pont && CONECTOR.has(d)) conector = true;
     else fechar();
   }
@@ -550,6 +576,8 @@ function datas(s: string, nasc: string | null, ano: number, trechos: { i: number
   for (let i = s.indexOf("\n"); i !== -1; i = s.indexOf("\n", i + 1)) quebras.push(i);
   const linha = (pos: number) => { let a = 0, b = quebras.length; while (a < b) { const m = (a + b) >> 1; if (quebras[m] < pos) a = m + 1; else b = m; } return a; };
   for (const t of trechos) if (t.tipo === "nome") linhasNome.add(linha(t.i));
+  // #346 marcador de nome que já veio no texto (2ª passagem do filtro da IA): a linha também tem nome
+  for (let i = s.indexOf(NOME_SOLTO); i !== -1; i = s.indexOf(NOME_SOLTO, i + 1)) linhasNome.add(linha(i));
   if (!alvo && !linhasNome.size) return;
   const ver = (i: number, f: number, y: number, m: number, d: number) => {
     if (m < 1 || m > 12 || d < 1 || d > 31) return;
@@ -598,21 +626,15 @@ function marcaDeNome(s: string, i: number): boolean {
 }
 export interface OpcoesSuspeita { /** texto de laudo: também vale "rótulo de nome + valor minúsculo que parece nome" */ laudo?: boolean }
 type Trecho = { i: number; f: number };
-/** #346 Palavra antes de `i` (dobrada), na mesma linha: "a" em "a senhora". */
-function palavraAntes(s: string, i: number): string {
-  let e = i; while (e > 0 && i - e < 4 && (s.charCodeAt(e - 1) === 32 || s.charCodeAt(e - 1) === 9)) e--;
-  let j = e; while (j > 0 && e - j < 12 && letraOuDigito(s.charCodeAt(j - 1))) j--;
-  return j < e && !(j > 0 && letraOuDigito(s.charCodeAt(j - 1))) ? dobrar(s.slice(j, e)) : "";
-}
 /** Trechos com cara de nome que sobraram (o nome suspeito, sem o tratamento). `todos` = false para no primeiro. */
 function suspeitos(s: string, opcoes: OpcoesSuspeita, todos: boolean): Trecho[] {
   const out: Trecho[] = [], n = s.length;
   const achou = (i: number, f: number) => { out.push({ i, f: Math.max(f, i + 1) }); return !todos; };
-  /** Fim do nome capitalizado que começa em `v` (com sobrenomes); no mínimo a palavra em `q`. */
-  const fimCap = (v: number, q: number) => {
-    let f = Math.max(fimNome(s, v, Math.min(n, v + 600)), v + palavraEm(s, v).d.length, Math.min(q, v + 1));
-    while (f > v + 1 && s.charCodeAt(f - 1) === 46) f--; // o ponto final fica no texto
-    return f;
+  /** Fim do nome capitalizado que começa em `v` (com sobrenomes); no mínimo a palavra inteira (só letras: "Odalina:" e
+   *  "Odalina." deixam a pontuação, e o nome nunca atravessa o ponto final). */
+  const fimCap = (v: number) => {
+    let e = v; while (e < n && e - v < 40 && (letraOuDigito(s.charCodeAt(e)) || "'’-".includes(s[e]))) e++;
+    return Math.max(fimNome(s, v, Math.min(n, v + 600)), e);
   };
   if (opcoes.laudo) {
     RE_ROT_NOME.lastIndex = 0;
@@ -636,7 +658,7 @@ function suspeitos(s: string, opcoes: OpcoesSuspeita, todos: boolean): Trecho[] 
     const v = m.index + m[0].length, { d, q } = palavraEm(s, v);
     if (d.length < 2 || /\d/.test(d) || (vocabulario(d) && !CONECTOR.has(d))) continue;
     if (MAIUSCULA.test(s[v])) {
-      if (mole && !siglaComHifen(d) && !chaveEm(s, v) && !seguidoDeNumero(s, q) && achou(v, fimCap(v, q))) return out;
+      if (mole && !siglaComHifen(d) && !chaveEm(s, v) && !seguidoDeNumero(s, q) && achou(v, fimCap(v))) return out;
     } else if (CONECTOR.has(d) && q < n && s.charCodeAt(q) === 32) {
       const p = palavraEm(s, q + 1), w = p.d;
       if (w.length >= 2 && /^[a-zß-ÿ'’-]+$/.test(w) && !vocabulario(w) && !CONECTOR.has(w) && achou(v, q + 1 + w.length)) return out;
@@ -649,20 +671,18 @@ function suspeitos(s: string, opcoes: OpcoesSuspeita, todos: boolean): Trecho[] 
     let q = v; while (q < n && q - v < 40 && !ehEspaco(s.charCodeAt(q))) q++;
     const d = dobrar(s.slice(v, q).replace(/[,;.:!?)]+$/, ""));
     if (EXCECOES.has(d) || ANALITO.has(d)) continue;
-    if (maiuscula) { if (achou(v, fimCap(v, q))) return out; continue; }
+    if (maiuscula) { if (achou(v, fimCap(v))) return out; continue; }
     // minúscula: prenome comum depois de qualquer tratamento; #346 ou palavra com cara de nome depois de Sr/Sra/Srta/senhora
-    // ("Sra. zuleica", "senhora zuleica"), sem ponto só se não vier artigo antes ("a senhora disse" fica)
-    let nome = temPrenome(d);
-    if (!nome && /^[a-zß-ÿ'’-]{3,}$/.test(d) && !vocabulario(d) && !CONECTOR.has(d) && !POS_TRATAMENTO.has(d) && !/(?:ou|iu)$/.test(d)) {
-      const t = dobrar(m[0].replace(/[ \t.]+$/, ""));
-      if (t.startsWith("s")) nome = m[0].includes(".") || !DETERMINANTE.has(palavraAntes(s, m.index));
-    }
+    // ("Sra. zuleica", "a senhora zuleica"): nem vocabulário nem verbo ("a senhora consegue", "Sr. menos carga" ficam)
+    const nome = temPrenome(d) || (/^[a-zß-ÿ'’-]{3,}$/.test(d) && !vocabulario(d) && !CONECTOR.has(d) && !POS_TRATAMENTO.has(d) && !VERBO.test(d)
+      && /^s/i.test(m[0]));
     if (!nome) continue;
-    let f = v + d.length; // segue por sobrenome ou prenome minúsculo ("srta. zuleica quintanilha")
-    for (let k = 0; k < 4 && f < n && s.charCodeAt(f) === 32; k++) {
-      const p = palavraEm(s, f + 1);
+    let f = v + d.length; // segue por sobrenome ou prenome minúsculo ("srta. zuleica quintanilha", também com 2+ espaços)
+    for (let k = 0; k < 4 && f < n; k++) {
+      const nx = proximaPalavra(s, f, Math.min(n, f + 64)); if (nx.r < 0) break;
+      const p = palavraEm(s, nx.r);
       if (!/^[a-zß-ÿ'’-]{2,}$/.test(p.d) || !(SOBRENOMES.has(p.d) || temPrenome(p.d))) break;
-      f = f + 1 + p.d.length;
+      f = nx.r + p.d.length;
     }
     if (achou(v, f)) return out;
   }
@@ -681,7 +701,13 @@ export function filtrarPiiIa(texto: string, opcoes: OpcoesPii = {}): ResultadoPi
   let t = r.texto, total = r.total;
   for (let volta = 0; volta < 4; volta++) { // cada volta tira os trechos achados; o marcador não cria suspeita nova
     const ts = suspeitos(t, {}, true);
-    if (!ts.length) return { texto: t, removidos, total };
+    if (!ts.length) {
+      if (!volta) return { texto: t, removidos, total };
+      // a linha agora tem nome removido: o filtro de novo leva a data antiga ao lado ("Sra. zuleica 12/04/1980")
+      const r2 = filtrarPii(t, opcoes);
+      for (const k of TIPOS_PII) removidos[k] += r2.removidos[k];
+      return { texto: r2.texto, removidos, total: total + r2.total };
+    }
     ts.sort((a, b) => a.i - b.i);
     let out = "", p = 0;
     for (const x of ts) { if (x.i < p) continue; out += t.slice(p, x.i) + NOME_SOLTO; p = x.f; removidos.nome++; total++; }

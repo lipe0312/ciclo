@@ -32,6 +32,6 @@ test("MCP ciclo_responder_pedido: nome de terceiro na resposta da IA não chega 
   const r = await mcp(env, tok, "ciclo_responder_pedido", { id: inb.id, resposta: "Troquei. Fale com a Sra. zuleica quintanilha; SILVA, MARIA também ajuda." });
   assert.equal(r.status, 200); assert.equal(!!r.data.result.isError, false, JSON.stringify(r.data));
   const d1 = tabelas(env);
-  for (const w of ["zuleica", "quintanilha", "silva, maria"]) assert.ok(!d1.includes(w), `"${w}" chegou ao D1`);
+  for (const w of ["zuleica", "quintanilha", "silva", "maria"]) assert.ok(!d1.includes(w), `"${w}" chegou ao D1`);
   assert.ok(d1.includes("[nome removido]"), "a resposta foi gravada, com o marcador");
 });
