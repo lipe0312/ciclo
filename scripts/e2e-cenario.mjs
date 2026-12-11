@@ -2,7 +2,10 @@
 // Sobe `dev:cenario vazio` sozinho (porta 8793, banco próprio em .wrangler/cenarios/vazio) e o derruba no fim; com CICLO_URL=http://localhost:PORTA
 // usa um cenário vazio que você já subiu (e o reseta antes). Falha NO PRIMEIRO passo errado e diz qual.
 // Só localhost. Roteiro manual equivalente: docs/11-testar-antes-de-subir.md
-import { CENARIOS, urlAbertura } from "./cenarios/index.mjs";
+import { CENARIOS, ROOT, comandos, urlAbertura } from "./cenarios/index.mjs";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { rmSync, writeFileSync } from "node:fs";
 import { abrirChrome, sleep } from "./cenarios/cdp.mjs";
 import { subirCenarioFilho } from "./cenarios/processo.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
@@ -578,7 +581,7 @@ async function semAcademia(c) {
     // F-11 (#252): mídia de aparelho em stand-by: a página do lugar e a do aparelho não oferecem anexar nem listar mídia
     const g = (await c.hash()).replace("#academias/", "");
     ok(await c.ev("/Aparelhos/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do lugar não renderizou");
-    ok(await c.ev("!document.querySelector('input[type=file]') && !document.querySelector('.view.on .media, .view.on .lug-midias, .view.on .lug-midia') && !/Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do lugar NÃO mostra mídia de aparelho (mostrou)");
+    ok(await c.ev("!document.querySelector('input[type=file]') && !document.querySelector('.view.on .media, .view.on .lug-midias, .view.on .lug-midia') && !/\\d+ mídia\\(s\\)|Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do lugar NÃO mostra mídia de aparelho (mostrou)");
     await c.abrir(`${BASE}/#academias/${g}/aparelho/halteres`); await c.esperar("location.hash.includes('/aparelho/') && !!document.querySelector('.view.on h1')", 8000);
     ok(await c.ev("/Exercícios que usam/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do aparelho não renderizou (título/exercícios que usam)");
     ok(await c.ev("!document.querySelector('input[type=file]') && !/Sua mídia|Da galeria|Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a página do aparelho NÃO mostra mídia de aparelho (mostrou)");
@@ -594,12 +597,28 @@ async function semAcademia(c) {
     await sleep(500);
     ok(!(await c.ev("!!document.querySelector('.sem-academia')")), "a faixa sem academia continua");
   }, c);
-  await passo("Mídia de exercício (sem aparelho) segue no detalhe com a de aparelho em stand-by", async () => {
-    // #277: mídia de EXERCÍCIO (sem aparelho) segue aparecendo no detalhe, mesmo com a de aparelho em stand-by
-    const idMidia = await c.ev(`fetch('/api/media?exerciseId=Incline_Dumbbell_Press&note=regulagem%20fict%C3%ADcia', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (ch) => ch.charCodeAt(0)) }).then((r) => r.json()).then((j) => j.id ?? null)`);
-    ok(idMidia, "não semeou a mídia de exercício");
-    await c.abrir(`${BASE}/?m=277#treino/exercicio/Incline_Dumbbell_Press`); await c.esperar("location.hash === '#treino/exercicio/Incline_Dumbbell_Press' && !!document.querySelector('.view.on h1')", 10000);
-    ok(await c.esperar(`!!document.querySelector('.view.on img[src="/api/media/${idMidia}"]')`, 10000), `a mídia de exercício sumiu do detalhe (${await c.hash()}: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 200)})`);
+  await passo("Mídia de exercício segue no detalhe; a antiga de aparelho não aparece na pausa", async () => {
+    // #277: sem o POST (recusado com 403 na pausa), a mídia antiga de aparelho entra direto no banco local do cenário
+    const sql = (texto) => { const cmd = comandos(CENARIO, { porta: PORTA, ctrl: CTRL }); const arq = join(ROOT, ".wrangler", `e2e-277-${process.pid}.sql`);
+      writeFileSync(arq, texto + ";\n", { mode: 0o600 });
+      try { const out = execFileSync("npx", cmd.sql(arq), { cwd: join(ROOT, "apps/worker"), encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }); return JSON.parse(out.slice(out.indexOf("[")))[0]?.results ?? []; } finally { rmSync(arq, { force: true }); } };
+    const u = sql("SELECT u.id AS u, g.id AS g FROM user u JOIN gym g ON g.user_id = u.id LIMIT 1")[0];
+    ok(u && /^[\w-]+$/.test(u.u) && /^[\w-]+$/.test(u.g), "sem conta/lugar no banco do cenário");
+    sql(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, gym_id, note, created_at) VALUES ('${u.u}', 'e2e277-ap', 'foto', 'u/${u.u}/e2e277-ap', 'image/png', 1, 'halteres', '${u.g}', 'antiga fictícia', ${Date.now()})`);
+    let idMidia = null;
+    try {
+      idMidia = await c.ev(`fetch('/api/media?exerciseId=Incline_Dumbbell_Press&note=regulagem%20fict%C3%ADcia', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (ch) => ch.charCodeAt(0)) }).then((r) => r.json()).then((j) => j.id ?? null)`);
+      ok(idMidia, "não semeou a mídia de exercício");
+      await c.abrir(`${BASE}/?m=277#treino/exercicio/Incline_Dumbbell_Press`);
+      ok(await c.esperar(`(() => { const i = document.querySelector('.view.on img[src="/api/media/${idMidia}"]'); return !!i && i.complete && i.naturalWidth > 0; })()`, 10000), "a mídia de exercício não carregou no detalhe");
+      await c.abrir(`${BASE}/?m=278#academias/${u.g}`); await c.esperar("/Aparelhos/.test(document.querySelector('.view.on')?.innerText ?? '')", 10000);
+      ok(await c.ev("!!document.querySelector('.view.on .lug-ap') && !/\\d+ mídia\\(s\\)|Gravar/.test(document.querySelector('.view.on')?.innerText ?? '') && !document.querySelector('.view.on .lug-midia')"), "a mídia antiga de aparelho apareceu na página do lugar");
+      await c.abrir(`${BASE}/?m=279#academias/${u.g}/aparelho/halteres`); await c.esperar("/Exercícios que usam/.test(document.querySelector('.view.on')?.innerText ?? '')", 10000);
+      ok(await c.ev("!document.querySelector('.view.on .lug-midia, .view.on input[type=file]') && !/Sua mídia|Da galeria|Gravar/.test(document.querySelector('.view.on')?.innerText ?? '')"), "a mídia antiga de aparelho apareceu na página do aparelho");
+    } finally {
+      // não há rota para apagar mídia solta: limpa as duas linhas no banco do cenário (o objeto no R2 local some no reset)
+      sql(`DELETE FROM media WHERE id = 'e2e277-ap'${idMidia && /^[\\w-]+$/.test(idMidia) ? ` OR id = '${idMidia}'` : ""}`);
+    }
   }, c);
 }
 
