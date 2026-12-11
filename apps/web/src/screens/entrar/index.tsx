@@ -3,7 +3,7 @@
 // Modos extras: código de recuperação, Face ID de novo (app fechado há mais de 7 dias, sem deslogar), aceite de versão nova dos
 // termos/privacidade e o primeiro acesso do dono (que SEMPRE pede o código antes do Face ID, em cadastro.tsx).
 // O link do convite (/#convite/<código>) abre o "Crie sua conta no Ciclo" (cadastro.tsx).
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { go, href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
@@ -43,6 +43,9 @@ export default function Entrar({ route }: { route: Route }) {
   const [acao, setAcao] = useState<"padrao" | "google" | null>(null);
   const busy = acao !== null;
   const [st, setSt] = useState<Status | null>(null);
+  // #320 formulário de convite aberto: foco no campo de código só na abertura (não a cada render)
+  const campoConvite = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (modo === "convite") campoConvite.current?.focus(); }, [modo]);
   // #56 Turnstile: só com a chave do servidor; no login, quando o servidor pedir (depois de 3 falhas)
   const [pedeRobo, setPedeRobo] = useState(false);
   const [token, setToken] = useState("");
@@ -132,7 +135,7 @@ export default function Entrar({ route }: { route: Route }) {
       <h1>Tenho um convite</h1>
       <p class="sub">Abra o link que você recebeu ou cole o código. O convite vale uma vez, por 7 dias, para o e-mail de quem foi convidado.</p>
       <label class="f" for="en-conv">Código do convite</label>
-      <input id="en-conv" ref={(el) => el?.focus()} class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go" />
+      <input id="en-conv" ref={campoConvite} class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go" />
       {aviso}
       <button type="submit" class="btn pri lg full" disabled={!digitado.trim()}>Continuar<Icon id="arrow" /></button>
       {voltar}

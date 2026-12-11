@@ -38,6 +38,8 @@ export function acaoVoltar(r: { screen: string; parts: readonly string[] }, p: P
     const tela = ant.replace(/^#/, "").split(/[/?]/)[0] || "hoje";
     return { tipo: "historico", nm: C.nomeDaTela(tela) };
   }
+  // #320 tutorial de instalar aberto pelos Primeiros passos: o voltar do cabeçalho volta para lá, não para Mais
+  if (r.screen === "mais" && r.parts[0] === "instalar" && r.parts[1] === "primeiros-passos") return { tipo: "ir", screen: "primeiros-passos", parts: [], nm: C.nomeDaTela("primeiros-passos") };
   const d = C.voltarDe(r.screen, r.parts);
   return d ? { tipo: "ir", ...d } : null;
 }

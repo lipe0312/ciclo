@@ -428,8 +428,8 @@ a.altlink{color:inherit;text-decoration:none}
 .pp-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3);margin-top:var(--sp-4)}
 .pp-num .input{text-align:center}
 .pp-pular{margin-top:var(--sp-2)}
-.pp-nota{margin-top:14px}
-.pp-instalar{margin-top:14px;flex-direction:column;align-items:flex-start}
+.pp-nota{margin-top:var(--sp-3)}
+.pp-instalar{margin-top:var(--sp-3);flex-direction:column;align-items:flex-start}
 .pp-instalar-t{display:flex;gap:10px}
 .pp-instalar .btn.ghost{color:var(--txt);text-decoration:underline;padding-left:0}
 .pp-falta-l{margin:6px 0 0;padding-left:18px}
