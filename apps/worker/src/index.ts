@@ -134,7 +134,7 @@ export default {
     }
     if (new Date(c.scheduledTime).getUTCMinutes() === 0) {
       ctx.waitUntil(purgeTrash(env).catch(() => null)); // lixeira de 30 dias (#26)
-      ctx.waitUntil(reconciliarOrfaos(env).catch(() => 0)); // #350 arquivos que ficaram no R2 sem linha em media
+      ctx.waitUntil(reconciliarOrfaos(env).catch((e) => { console.error("r2_orfaos", e instanceof Error ? e.name : "erro"); return 0; })); // #350 arquivos que ficaram no R2 sem linha em media
       ctx.waitUntil(purgeAuth(env, c.scheduledTime).catch(() => null)); // sessões vencidas, desafios e convites velhos (#54)
       ctx.waitUntil(purgeLimites(env, c.scheduledTime).catch(() => null)); // falhas de login e uso diário antigos (#56)
       ctx.waitUntil(purgeOauth(env, c.scheduledTime).catch(() => null)); // pedidos/códigos OAuth vencidos e clientes ociosos (#66)

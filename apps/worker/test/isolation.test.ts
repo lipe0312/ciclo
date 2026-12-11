@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { CONSENT_VERSAO } from "@ciclo/core";
 import assert from "node:assert/strict";
 import { EQUIPMENT } from "@ciclo/core";
-import { routeSignatures } from "../src/api.ts";
+import { ORFAOS, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { toolNames } from "../src/mcp.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
@@ -116,6 +116,9 @@ async function matriz(env: any, ana: string, bia: string) {
   const A = await seed(env, ana, "MARCA_A", SID_A, 10);
   const before = await snap(env, bia);
   env.DB.raw.exec("DELETE FROM rate_limit"); // #115 a semeadura das duas contas já gasta boa parte da janela de escritas: as rotas começam do zero
+  // #350 marcadores de órfão (fictícios) das duas contas: apagar a conta A leva só o dela
+  const marcaB = `${ORFAOS}u/${B.uid}/media/2026-11/orfao-b`, marcaA = `${ORFAOS}u/${A.uid}/media/2026-11/orfao-a`;
+  await env.MEDIA.put(marcaB, new Uint8Array(0)); await env.MEDIA.put(marcaA, new Uint8Array(0));
   const r2Before = [...env.MEDIA.m.keys()].filter((k: string) => k.includes(B.uid)).length;
   const secrets = [B.prop, B.chave, B.mem, "MARCA_B", B.food, B.tpl, B.uid, B.pain, B.inbox, B.media, B.mediaLug, B.lug, "-10.123", "-20.456", B.tokenId, B.edit, B.cardio, B.exam, B.revisao, B.cus, B.conversa, String(MARK_KG), "bia@", B_ESPELHO];
   const subsB = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM push_subscription WHERE endpoint = ?1").get(B.endpoint).n;
@@ -349,8 +352,27 @@ async function matriz(env: any, ana: string, bia: string) {
   assert.equal(subsB(), 1, "assinatura de push da B apagada pela A");
   assert.equal(restB(), restBefore, "descanso da B alterado pela A");
   assert.equal([...env.MEDIA.m.keys()].filter((k: string) => k.includes(B.uid)).length, r2Before);
+  assert.ok(env.MEDIA.m.has(marcaB) && !env.MEDIA.m.has(marcaA), "#350 só o marcador de órfão da A sai com a conta dela");
   assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200);
 }
+
+test("#350 reconciliar o órfão de uma conta não apaga o arquivo com linha de outra, mesmo marcado", async () => {
+  const env = envConta(), d = await dono(env);
+  const a = await contaPorConvite(env, d.cookie, "Lia Fictícia"), b = await contaPorConvite(env, d.cookie, "Téo Fictício");
+  const ok = await call(env, "POST", "/api/media", { user: b.cookie, raw: PNG, ct: "image/png" });
+  assert.equal(ok.status, 201);
+  const daB = env.DB.raw.prepare("SELECT r2_key FROM media WHERE id = ?").get(ok.data.id).r2_key as string;
+  const uidA = env.DB.raw.prepare("SELECT id FROM user WHERE name = ?").get("Lia Fictícia").id as string;
+  assert.ok(a.cookie && !daB.includes(uidA));
+  // órfão da A (sem linha) e um marcador indevido no arquivo da B (com linha da B)
+  const orfaoA = `u/${uidA}/media/2026-12/orfao-ficticio`;
+  await env.MEDIA.put(orfaoA, PNG); await env.MEDIA.put(ORFAOS + orfaoA, new Uint8Array(0));
+  await env.MEDIA.put(ORFAOS + daB, new Uint8Array(0));
+  assert.equal(await reconciliarOrfaos(env as any), 1, "só o órfão da A");
+  assert.ok(env.MEDIA.m.has(daB), "o arquivo da B (com linha da B) fica");
+  assert.ok(!env.MEDIA.m.has(orfaoA));
+  assert.deepEqual([...env.MEDIA.m.keys()].filter((k: string) => k.startsWith(ORFAOS)), [], "todos os marcadores saem");
+});
 
 test("conta A não lê nem altera dados da conta B (usuários de dev, todas as rotas e ferramentas)", async (t) => {
   t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`)); // #108 o `today` do aparelho tem de bater com o relógio

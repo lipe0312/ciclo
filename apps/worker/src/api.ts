@@ -7,7 +7,7 @@ import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { responderNaCaixa } from "./cerebro.ts";
-import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
+import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
 import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaDoUpload } from "./limites.ts";
@@ -690,8 +690,7 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   }
   return json({ id: mid, kind }, 201);
 }
-/** #350 Prefixo dos marcadores de arquivo órfão no R2 (o nome do marcador é `orfaos/` + chave; corpo vazio, sem conteúdo). */
-export const ORFAOS = "orfaos/";
+export { ORFAOS }; // #350 marcadores de órfão (definido em db.ts, junto do prefixo da conta)
 /** Depois de um batch do upload que falhou: confere a linha antes de apagar o arquivo. Devolve true se a mídia está guardada.
  *  Linha ausente → apaga do R2; se apagar falhar ou não der para conferir a linha, deixa um marcador para o cron reconciliar.
  *  Log só com o nome do erro (nada de chave, conta ou conteúdo). */

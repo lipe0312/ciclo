@@ -136,20 +136,4 @@ test("batch comitado e resposta perdida: a linha existe, então o arquivo fica e
   assert.equal(c.env.MEDIA.m.size, 1, "sem marcador de órfão");
 });
 
-// ---- isolamento ----
-test("isolamento: reconciliar o órfão de uma conta não apaga o arquivo com linha de outra, mesmo marcado", async () => {
-  const c = await cenario("Lia Fictícia");
-  const b = await contaPorConvite(c.env, c.d.cookie, "Téo Fictício");
-  const ok = await c.upload(b.cookie);
-  assert.equal(ok.status, 201);
-  const daB = c.sql.prepare("SELECT r2_key FROM media WHERE id = ?").get(ok.data.id).r2_key as string;
-  const uidA = c.sql.prepare("SELECT id FROM user WHERE name = ?").get("Lia Fictícia").id as string;
-  // órfão de A (sem linha) e um marcador indevido no arquivo de B (com linha de B)
-  const orfaoA = `u/${uidA}/media/2026-12/orfao-ficticio`;
-  await c.env.MEDIA.put(orfaoA, png); await c.env.MEDIA.put(ORFAOS + orfaoA, new Uint8Array(0));
-  await c.env.MEDIA.put(ORFAOS + daB, new Uint8Array(0));
-  assert.equal(await reconciliarOrfaos(c.env as any), 1, "só o órfão de A");
-  assert.ok(c.env.MEDIA.m.has(daB), "o arquivo de B (com linha de B) fica");
-  assert.ok(!c.env.MEDIA.m.has(orfaoA));
-  assert.deepEqual([...c.env.MEDIA.m.keys()].filter((k) => k.startsWith(ORFAOS)), [], "todos os marcadores saem");
-});
+// isolamento (reconciliação de órfãos e marcadores ao apagar a conta): test/isolation.test.ts

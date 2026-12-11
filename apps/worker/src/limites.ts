@@ -133,9 +133,9 @@ export const somarEscrita = (env: Env, now = Date.now()) =>
  *  soma no próprio batch e o cron de hora em hora refaz pela soma de `media` (apagar só corrige na hora seguinte: o erro é
  *  para mais, falha fechado). A chave fica depois de qualquer data ("r" > "2"), então a limpeza de dias velhos não a apaga. */
 export const DIA_R2_TOTAL = "r2_total";
-/** Bytes no R2 agora. Sem a linha (antes do primeiro cron), cai na soma de `media`: o COALESCE do SQLite só avalia o
- *  segundo argumento quando o primeiro é nulo, então com a linha guardada o SUM não roda. */
-const R2_TOTAL = `COALESCE((SELECT r2_bytes FROM uso_dia WHERE dia = '${DIA_R2_TOTAL}'), (SELECT COALESCE(SUM(bytes), 0) FROM media))`;
+/** Bytes no R2 agora; `p` é o parâmetro (bind) que recebe `DIA_R2_TOTAL`. Sem a linha (antes do primeiro cron), cai na soma
+ *  de `media`: o COALESCE do SQLite só avalia o segundo argumento quando o primeiro é nulo, então com a linha o SUM não roda. */
+const r2Total = (p: string) => `COALESCE((SELECT r2_bytes FROM uso_dia WHERE dia = ${p}), (SELECT COALESCE(SUM(bytes), 0) FROM media))`;
 /** Cron: refaz o total pela soma de `media` num só comando (atômico com uploads concorrentes). */
 export const recontarR2Total = (env: Env) =>
   env.DB.prepare(`INSERT INTO uso_dia (dia, r2_bytes) SELECT ?1, COALESCE(SUM(bytes), 0) FROM media WHERE 1
@@ -143,18 +143,20 @@ export const recontarR2Total = (env: Env) =>
 
 /** #285 Reserva do upload, lida no mesmo batch (transação) que insere a mídia: as duas condições saem como colunas num SELECT
  *  logo antes do INSERT, que só entra se ambas valem. Assim o código do 429 vem do que a própria reserva recusou, sem releitura.
- *  ?1 conta, ?2 tamanho do envio, ?3 cota da conta (null = sem cota), ?4 dia, ?5 limite de escritas, ?6 limite de bytes. */
+ *  ?1 conta, ?2 tamanho do envio, ?3 cota da conta (null = sem cota), ?4 dia, ?5 limite de escritas, ?6 limite de bytes,
+ *  e o dia fixo do total do R2 no último parâmetro de cada comando (?7 na leitura, ?16 no INSERT). */
 const CABE_NA_CONTA = "(?3 IS NULL OR (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE user_id = ?1) + ?2 <= ?3)";
 /** Mesma regra nas duas trilhas: depois deste envio, o app fica no máximo na trava (9.499 → 9.500; bytes + tamanho ≤ limite). */
-const FORA_DA_TRAVA = `(COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?4), 0) + 1 <= ?5 AND ${R2_TOTAL} + ?2 <= ?6)`;
+const foraDaTrava = (pTotal: string) => `(COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?4), 0) + 1 <= ?5 AND ${r2Total(pTotal)} + ?2 <= ?6)`;
 export const lerReserva = (env: Env, uid: string, bytes: number, limite: number | null, now = Date.now()) =>
-  env.DB.prepare(`SELECT ${CABE_NA_CONTA} AS cabe_conta, ${FORA_DA_TRAVA} AS fora_trava`).bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA);
-/** INSERT da mídia condicionado às duas condições da reserva (mesmos parâmetros ?1–?6; ?7–?15 são os campos da mídia). */
+  env.DB.prepare(`SELECT ${CABE_NA_CONTA} AS cabe_conta, ${foraDaTrava("?7")} AS fora_trava`)
+    .bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA, DIA_R2_TOTAL);
+/** INSERT da mídia condicionado às duas condições da reserva (mesmos parâmetros ?1–?6; ?7–?15 são os campos da mídia; ?16 o total). */
 export const inserirMidiaReservada = (env: Env, uid: string, bytes: number, limite: number | null, now: number,
   m: { id: string; kind: string; key: string; mime: string; equipmentId: string | null; exerciseId: string | null; gymId: string | null; note: string | null }) =>
   env.DB.prepare(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at)
-    SELECT ?1, ?7, ?8, ?9, ?10, ?2, ?11, ?12, ?13, ?14, ?15 WHERE ${CABE_NA_CONTA} AND ${FORA_DA_TRAVA} RETURNING id`)
-    .bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA, m.id, m.kind, m.key, m.mime, m.equipmentId, m.exerciseId, m.gymId, m.note, now);
+    SELECT ?1, ?7, ?8, ?9, ?10, ?2, ?11, ?12, ?13, ?14, ?15 WHERE ${CABE_NA_CONTA} AND ${foraDaTrava("?16")} RETURNING id`)
+    .bind(uid, bytes, limite, diaUtc(now), ESCRITAS_TRAVA, R2_BYTES_TRAVA, m.id, m.kind, m.key, m.mime, m.equipmentId, m.exerciseId, m.gymId, m.note, now, DIA_R2_TOTAL);
 /** #285 No batch do upload, depois da inserção: +1 escrita só se a mídia desta conta entrou (atômico com ela). */
 export const somarEscritaDoUpload = (env: Env, uid: string, mid: string, now = Date.now()) =>
   env.DB.prepare(`INSERT INTO uso_dia (dia, escritas) SELECT ?1, 1 FROM media WHERE user_id = ?2 AND id = ?3
@@ -173,8 +175,8 @@ export const somarBytesR2 = (env: Env, uid: string, mid: string, now = Date.now(
 export async function reservarTranscricao(env: Env, now = Date.now()): Promise<string> {
   const dia = diaUtc(now);
   const r = await env.DB.prepare(`INSERT INTO uso_dia (dia, escritas) SELECT ?1, 1
-    WHERE COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?1), 0) + 1 <= ?2 AND ${R2_TOTAL} < ?3
-    ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1 RETURNING escritas`).bind(dia, ESCRITAS_TRAVA, R2_BYTES_TRAVA).first();
+    WHERE COALESCE((SELECT escritas FROM uso_dia WHERE dia = ?1), 0) + 1 <= ?2 AND ${r2Total("?4")} < ?3
+    ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1 RETURNING escritas`).bind(dia, ESCRITAS_TRAVA, R2_BYTES_TRAVA, DIA_R2_TOTAL).first();
   if (!r) throw new HttpError(429, COTA_MSG.global, "cota_global");
   return dia;
 }
@@ -187,7 +189,7 @@ export async function devolverTranscricao(env: Env, dia: string) {
 /** Uso global agora: escritas de hoje e bytes guardados no R2 (total guardado; só números). */
 export async function usoGlobal(env: Env, now = Date.now()): Promise<{ pct: number; nivel: NivelCota }> {
   const r = await env.DB.prepare(`SELECT (SELECT COALESCE(escritas, 0) FROM uso_dia WHERE dia = ?1) AS escritas,
-    ${R2_TOTAL} AS bytes`).bind(diaUtc(now)).first<{ escritas: number | null; bytes: number }>();
+    ${r2Total("?2")} AS bytes`).bind(diaUtc(now), DIA_R2_TOTAL).first<{ escritas: number | null; bytes: number }>();
   return nivelGlobal({ escritasHoje: r?.escritas ?? 0, r2Bytes: r?.bytes ?? 0 });
 }
 /** A 95% do grátis, uploads e convites param (a leitura e o resto seguem). */
