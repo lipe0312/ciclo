@@ -123,3 +123,8 @@ test("#334 conectorDesde: o cadastro mais recente dentre os tokens válidos e se
   assert.equal(conectorDesde([t(dias(5), null, dias(1))], NOW), undefined, "revogado");
   assert.equal(conectorDesde([t(dias(200))], NOW), undefined, "expirado (90 dias)");
 });
+test("#334 quando há 'terminei' (feitoEm), ele manda: venceu há 8 dias + token pendente de 2 dias NÃO reativa o aviso", () => {
+  assert.equal(estadoIA(claude, "pendente", [], feito("2026-11-26"), NOW, dias(2)).aviso?.id, "falta:claude_conector");
+  assert.equal(estadoIA(claude, "pendente", [], feito("2026-12-03"), NOW, dias(30)).aviso?.id, "testar:claude_conector", "'terminei' recente vale mesmo com token antigo");
+  assert.equal(estadoIA(claude, "pendente", [], {}, NOW, dias(2)).aviso?.id, "testar:claude_conector", "sem 'terminei': o cadastro decide");
+});

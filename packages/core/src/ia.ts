@@ -193,7 +193,8 @@ export function estadoConector(tokens: readonly TokenInfo[], now: number): Estad
 /** #334 Cadastro (ms) do token pendente mais recente (válido e nunca usado): de onde conta o prazo do "faça o primeiro uso". */
 export function conectorDesde(tokens: readonly TokenInfo[], now: number): number | undefined {
   if (estadoConector(tokens, now) !== "pendente") return undefined;
-  return Math.max(...tokens.filter((t) => t.revokedAt == null && tokenValido(t, now)).map((t) => t.createdAt));
+  const datas = tokens.filter((t) => t.revokedAt == null && tokenValido(t, now)).map((t) => t.createdAt);
+  return datas.length ? Math.max(...datas) : undefined;
 }
 
 /** `usada`: a chave já respondeu alguma vez (usado_em). Ausente = não se sabe: conta como usada.
@@ -283,9 +284,9 @@ export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConect
       const feitoEm = guias?.[guia]?.feitoEm;
       const vencido = diasDesde(feitoEm, now, 7);
       const cadastrada = p.caminho === "chave" && chaves.some((k) => k.ativo && k.provedor === p.provedorChave);
-      // #334 token pendente: o prazo conta do cadastro (sem a data: como antes)
-      const tokenNoPrazo = p.caminho !== "chave" && conector === "pendente" && (conectorCriadoEm != null ? !diasDesdeMs(conectorCriadoEm, now, 7) : !vencido);
-      const configurou = cadastrada || (!vencido && !!feitoEm) || tokenNoPrazo;
+      // #334 com "terminei" (feitoEm) ele manda; sem ele, o token pendente vale 7 dias do cadastro (sem a data: como antes)
+      const tokenNoPrazo = p.caminho !== "chave" && conector === "pendente" && !diasDesdeMs(conectorCriadoEm, now, 7);
+      const configurou = cadastrada || (feitoEm ? !vencido : tokenNoPrazo);
       const testar = configurou && !(p.caminho !== "chave" && conector === "expirado");
       aviso = testar
         ? { id: `testar:${guia}`, texto: `Você configurou o ${nome}. Faça o primeiro uso: peça "o que treino hoje?"`, href: "#perfil/ia", chave, ia: nome }
