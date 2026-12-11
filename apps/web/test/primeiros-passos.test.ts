@@ -3,7 +3,7 @@
 // Pular etapa, Pular por agora, Gerar semana com o que falta em lista legível, erro com texto humano e o menu ⋯. Dados fictícios.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -308,4 +308,35 @@ test("#185 confirmar Sua IA esvazia apenas os PUT/PATCH do perfil da conta, na o
   await M.flush();
   assert.equal(chamadas.at(-1)?.path, outraRota.path, "o flush geral mantém o comportamento anterior");
   assert.deepEqual(M.queue, [outraConta]);
+});
+
+test("aviso de instalar no passo 0 (#320): botão ghost em elemento próprio depois da frase (coluna no CSS), sem estilo inline; só no passo 0; o tutorial devolve ao passo", async () => {
+  contaNova(); abrir(0);
+  const aviso = raiz.porClasse("pp-instalar")[0];
+  assert.ok(aviso, "sem o aviso de instalar no passo 0");
+  assert.match(texto(aviso), /Quer o Ciclo na tela de início\?.*Veja como instalar o app/);
+  const link = botao("Veja como instalar o app", aviso);
+  assert.ok(link.className.split(/\s+/).includes("btn") && link.className.split(/\s+/).includes("ghost"));
+  const filhos = aviso.childNodes.filter((c) => c.nodeType === 1);
+  assert.equal(filhos.length, 2, "frase e botão são dois blocos");
+  assert.ok(filhos[0].className.includes("pp-instalar-t") && /Quer o Ciclo/.test(texto(filhos[0])), "a frase vem primeiro");
+  assert.equal(filhos[1], link, "o botão vem depois da frase, fora dela");
+  assert.match(readFileSync(join(WEB, "src/app.css"), "utf8"), /\.pp-instalar\{[^}]*flex-direction:column/, "o CSS empilha frase e botão");
+  assert.equal(link.getAttribute("href"), "#mais/instalar/primeiros-passos");
+  assert.ok(!aviso.todos().some((e) => e.hasAttribute("style")) && !aviso.hasAttribute("style"), "sem style inline");
+  abrir(1);
+  assert.equal(raiz.porClasse("pp-instalar").length, 0, "só no passo 0");
+});
+
+test("Pular por agora do tutorial volta aos Primeiros passos quando foi de lá que abriu, e a Mais nos outros casos (#320)", async () => {
+  for (const [parts, esperado] of [[["instalar", "primeiros-passos"], "#primeiros-passos"], [["instalar"], "#mais"]] as const) {
+    nav.loc.hash = `#mais/${parts.join("/")}`;
+    const r = document.createElement("div") as unknown as No;
+    M.render(M.h(M.Mais, { route: { screen: "mais", parts: [...parts], query: {} } }), r);
+    const pular = r.todos().find((e) => e.localName === "button" && texto(e) === "Pular por agora");
+    assert.ok(pular, "tutorial não abriu");
+    pular.click(); await tick();
+    assert.equal(nav.loc.hash, esperado);
+    M.render(null, r);
+  }
 });

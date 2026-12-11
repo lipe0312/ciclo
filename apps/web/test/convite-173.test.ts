@@ -376,3 +376,23 @@ test("dono com Turnstile exigido no código: o token também vai na criação da
   fim();
   delete (globalThis as any).turnstile;
 });
+
+test("app instalado (#320): Bem-vindo de volta traz Tenho um convite como botão secundário; o formulário recebe o foco no campo de código", async () => {
+  const g = globalThis as any, antes = g.matchMedia;
+  g.matchMedia = (q: string) => ({ matches: q.includes("standalone"), addEventListener() {}, removeEventListener() {} });
+  respostas.set("/auth/status", () => Response.json({ bootstrap: false, google: false, turnstile: null }));
+  const focados: string[] = [], focoOriginal = No.prototype.focus;
+  No.prototype.focus = function (this: No) { focados.push(this.getAttribute("id") ?? ""); };
+  try {
+    const { raiz, fim } = await montar({ route: { screen: "entrar", parts: [], query: {} } }, M.Entrar);
+    assert.match(texto(raiz), /Bem-vindo de volta/);
+    const b = botao(raiz, "Tenho um convite")!;
+    assert.ok(b, "sem o botão de convite no bem-vindo de volta");
+    assert.ok(b.className.split(/\s+/).includes("ghost"), "secundário, não o primário");
+    assert.ok(!/vagas|Acesso só por convite/.test(texto(raiz)), "sem o bloco de vagas");
+    b.click(); await tick();
+    assert.ok(campos(raiz).some((c) => c.getAttribute("id") === "en-conv"), "o formulário do convite abriu");
+    assert.ok(focados.includes("en-conv"), "o foco não foi para o campo do código");
+    fim();
+  } finally { No.prototype.focus = focoOriginal; g.matchMedia = antes; }
+});

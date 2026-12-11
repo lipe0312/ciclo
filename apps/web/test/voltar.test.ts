@@ -53,3 +53,10 @@ test("pilha salva no aparelho só volta se tiver o formato certo (senão descart
   for (const ruim of [null, "", "x{", "null", '{"entradas":["#a",3],"idx":0}', '{"entradas":[{"x":1}],"idx":0}', '{"entradas":"#a","idx":0}', '{"entradas":["#a"],"idx":1.5}', '{"entradas":["#a"],"idx":5}'])
     assert.equal(pilhaSalva(ruim), null, String(ruim));
 });
+
+test("tutorial de instalar aberto pelos Primeiros passos: o voltar vai para lá (#320)", () => {
+  const a = acaoVoltar({ screen: "mais", parts: ["instalar", "primeiros-passos"] }, PILHA_VAZIA);
+  assert.deepEqual(a && a.tipo === "ir" && a.screen, "primeiros-passos");
+  const b = acaoVoltar({ screen: "mais", parts: ["instalar"] }, PILHA_VAZIA);
+  assert.deepEqual(b && b.tipo === "ir" && b.screen, "mais");
+});
