@@ -194,7 +194,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "ciclo_registrar_dor",
-    description: `Registra dor no mapa. Regiões: ${PAIN_REGIONS.map((r) => r.id).join(", ")}. Intensidade 1 leve, 2 média, 3 forte. Dor forte/persistente: recomendar profissional.`,
+    description: `Registra dor no mapa. Regiões: ver o enum (articulações e porções <porção>-e/-d). Intensidade 1 leve, 2 média, 3 forte. Dor forte/persistente: recomendar profissional.`,
     inputSchema: obj({ region: { type: "string", enum: PAIN_REGIONS.map((r) => r.id) }, intensity: { type: "integer", minimum: 1, maximum: 3 }, kind: { type: "string" }, context: { type: "string" } }, ["region", "intensity"]),
     run: async (a, env, uid) => upsertPain(env, uid, a),
   },

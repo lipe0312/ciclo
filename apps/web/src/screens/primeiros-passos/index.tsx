@@ -165,7 +165,7 @@ function Dores() {
   const nenhuma = () => { pararPulso(); [...S.pains].forEach((p) => resolvePain(p.region)); pp.semDor = true; savePP(); commit(); };
   return <><div class="chips"><button type="button" class="chip tall" aria-pressed={pp.semDor && !S.pains.length} onClick={nenhuma}>Nenhuma dor</button></div>
     <span class="f" style="margin-top:16px">Ou toque onde dói ou incomoda</span>
-    <div class="chips">{C.PAIN_REGIONS.map((r) => <button type="button" key={r.id} class="chip tall" aria-pressed={S.pains.some((p) => p.region === r.id)}
+    <div class="chips">{C.PAIN_ARTICULACOES.map((r) => <button type="button" key={r.id} class="chip tall" aria-pressed={S.pains.some((p) => p.region === r.id)}
       onClick={() => { pararPulso(); S.pains.some((p) => p.region === r.id) ? resolvePain(r.id) : addPainQuick(r.id); commit(); }}>{r.nm}</button>)}</div>
     {S.pains.map((p) => <div key={p.region} class="prefrow" style="margin-top:12px"><span class="small"><b>{C.REGION_BY_ID[p.region]?.nm ?? p.region}</b></span>
       <Seg opts={[[1, "leve"], [2, "média"], [3, "forte"]]} value={p.intensity} onPick={(v) => setIntensity(p.region, v)} label={`Intensidade ${p.region}`} /></div>)}
