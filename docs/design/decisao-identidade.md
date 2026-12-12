@@ -1,6 +1,6 @@
 # D-01 · Identidade "Myko Health" em Liquid Glass: opções, medidas e escolha
 
-> Issue #381 · fase 10 · zona `design` · Status: **escolhas parciais do dono registradas (§6); o resto aguarda**. Este PR só tem documento. O nome "Myko Health" (curto `myko`) é **provisório**: nada dele entra no app até o nome fechar.
+> Issue #381 · fase 10 · zona `design` · Status: **tema, fonte, marca, faixa e motion decididos (§6); organização e nível de vidro aguardam**. Este PR só tem documento. O nome "Myko Health" (curto `myko`) é **provisório**: nada dele entra no app até o nome fechar.
 
 ## 1. Onde ver
 
@@ -75,7 +75,47 @@ As medidas estão em §4.4. **Qual dá para levar ao app:** a Onda. São 2,6 KB 
 
 ### 3.4d Ícones
 
+**Rodada 5:** o dono preferiu os ícones próprios da rodada 1. Voltaram, refinados: traço 1,75 no inativo e 2,1 no ativo, com preenchimento a 22% nas formas fechadas; 26 px na barra (tamanho óptico) e 24 px na lateral. A troca entre inativo e ativo é um crossfade com blur (dica 3). O Lucide saiu da barra. O texto abaixo é o histórico da rodada 4.
+
 A navegação, a faixa de dias e os botões usam agora o **Lucide** (ISC), o conjunto que o shadcn/ui usa (traço 2, pontas redondas). Nesta sessão não havia MCP do shadcn; a escolha veio da skill `ui-ux-pro-max`, que integra o shadcn. Estados da faixa: `circle-check` (feito), `circle-dot` (hoje), `circle-minus` (descanso), `circle-dashed` (pendente), `circle` (livre).
+
+### 3.4e Boxes de métrica, chat e as 10 dicas de UI/UX (rodada 5)
+
+**Boxes de métrica** (Hoje: sono, proteína, água e kcal) usam o vocabulário da demo do kit sem o kit:
+- vidro com borda cromática;
+- uma lente de vidro que aparece sob o dedo e segue o ponteiro, com um brilho que acompanha;
+- afundam com mola ao toque;
+- o preenchimento é animado: o anel e a barra enchem, e a água sobe com a superfície ondulando.
+
+Tocar num box expande o mesmo elemento até o detalhe (View Transition com mola), com uma barra de 7 dias e a ação "Registrar…".
+
+**Chat:**
+- cabeçalho com o símbolo Esporos discreto e um ponto de "online";
+- bolhas com hierarquia: a primeira linha da resposta em negrito e o resto em texto;
+- horário e "lida" nas mensagens do usuário;
+- marca pequena como avatar;
+- "digitando…" com três pontos;
+- cartões de ação dentro da conversa ("Encurtar o treino", "Registrar 30 g de proteína", com Aplicar ou Registrar e um botão secundário);
+- 3 sugestões em chips de vidro;
+- composer fixo de vidro, com câmera e enviar;
+- as bolhas entram em cascata com mola.
+
+Tocar num chip manda a pergunta e mostra a resposta depois do "digitando…".
+
+Onde ficam as dicas no preview. Todas desligam com "reduzir movimento".
+
+| # | Dica | Onde aparece |
+|---|---|---|
+| 1 | Pulse to confirm | Treino: tocar no círculo do exercício marca feito com pulso. Modo treino: "Concluir série" pulsa e a série sobe. Botões "Registrar/Aplicar/Salvar" |
+| 2 | Expandir o mesmo elemento | Hoje: o box de métrica cresce até virar o detalhe (e volta ao fechar) |
+| 3 | Crossfade de ícone com blur | Barra (inativo ↔ ativo), play/pausa do descanso no Modo treino, check do exercício |
+| 4 | Rubber band além da borda | Rolagem da tela no topo e no fim (curva do iOS); sheet arrastada para cima resiste, para baixo fecha |
+| 5 | Reveal com máscara | Troca de tema e de aparência abre em círculo a partir do toque; título de cada tela entra com máscara |
+| 6 | Stage the focus | Com sheet ou detalhe aberto, o resto recua (escala 0,94, escurece) e a barra esmaece; um `data-destaque` por tela |
+| 7 | Lei de Fitts | Ação principal com 56 px de altura, na zona do polegar (Começar treino, Concluir série); alvos ≥ 44 px |
+| 8 | Lei de Hick | Barra com 4 destinos + Mais; chat com no máximo 3 sugestões; 2 ações por cartão |
+| 9 | Limiar de Doherty | Toque responde em < 100 ms: botão vira "Feito" na hora (otimista), aviso com "Desfazer"; o box de proteína já mostra 126 g |
+| 10 | **Proposta:** háptico opcional | Conta → "Vibrar ao confirmar", **desligado por padrão**: toque de 12 ms ao confirmar (só onde `navigator.vibrate` existe; o Safari do iPhone ignora, no app nativo seria a Taptic) |
 
 ### 3.5 Três direções de marca (feitas com os cartões da skill `brand-identity`)
 
@@ -157,6 +197,19 @@ No Mac os dois chegam a 60 fps; a diferença está no custo (4 a 6 vezes mais th
 
 O simulador com a Onda ligada (fundo + barra) mediu 8% / 7% de thread principal, contra 8% / 9% com CSS puro: o custo extra fica dentro do ruído no Mac. O número que decide é o do iPhone; os três lados da demo têm contador de fps.
 
+### 4.5 Os dois motores no app inteiro (rodada 5)
+
+O seletor "Motor" do simulador troca o app todo. Com o **Kit**, a barra vira o `GlassTabs` do kit (lente líquida) e cada box e cartão da tela ganha um `GlassCard live` (7 canvas WebGL na Hoje). Com a **Onda**, ficam os 2 canvas pequenos e o CSS. Tela Hoje rolando 6 s, Chrome headless, Mac M4:
+
+| | Onda (vanilla) | Kit (React + UI SDK) |
+|---|---|---|
+| JS gzip | 2,6 KB, sob demanda | 127,5 KB (+ 13,5 KB de CSS) |
+| fps (mediana / médio) | 60 / 60 | 60 / 60 |
+| Thread principal | 11–12% | 26–27% |
+| CPU 6× mais lenta | 60 / 60, thread 7% | mediana 60, **médio 49, p95 33 ms**, thread **99%** |
+
+Com CPU lenta o kit satura a thread principal e começa a perder quadros. É o cenário de um iPhone mais velho ou em economia de energia. A Onda continua folgada. A decisão da rodada 4 não muda: a Onda entra no app, e o Kit só com ADR e fora do teto de JS.
+
 ## 5. Demo da skill bilalgursen/liquid-glass
 
 Clonada e compilada **só dentro da pasta do preview** (MIT). Faz botões, cartões e abas cujo vidro é desenhado em canvas WebGL2: fotografa o DOM de trás e aplica refração, aberração cromática e física de mola. Sem WebGL2 cai num CSS simples. Depende de React 19, Tailwind v4 e `@ui-sdk/*` em beta, de um mantenedor só; o preflight do Tailwind precisou ficar preso num `@scope` para não resetar a página.
@@ -169,14 +222,14 @@ Onde quebra no Safari do iPhone: o iOS limita contextos WebGL (cerca de 16) e de
 
 > Preencher quando o dono comentar na #381 (a ficha no fim do preview gera o texto).
 
-- Tema: **personalizável pelo usuário; padrão Ônix (ex-Space Black); ficam Ônix, Maré e Duna; descartados Deep Blue, Cosmic Orange e Lavender** (dono, #381). Nomes finais: _ (proposta: Ônix/Eclipse, Maré/Abissal, Duna/Pérola)
+- Tema: **(decidido) personalizável pelo usuário; padrão Ônix (ex-Space Black); ficam Ônix, Maré e Duna; descartados Deep Blue, Cosmic Orange e Lavender** (dono, #381). Nomes finais: _ (proposta: Ônix/Eclipse, Maré/Abissal, Duna/Pérola)
 - Aparência padrão: _
-- Par de fonte: _
+- Fonte: **Plus Jakarta Sans nos títulos + Inter no texto e nos números tabulares** (dono, rodada 5)
 - Organização: _
 - Até onde vai o vidro: _
-- Motion: **o dono quer movimento fluido, tipo onda** (#381); caminho proposto: Onda (§3.4c). Confirmar: _
-- Marca: _
-- Faixa de dias: _
+- Motion: **Onda** (dono, rodada 5): WebGL2 leve sob demanda + mola em CSS; o Kit fica só como comparação (§4.5)
+- Marca: **B · Esporos** (dono, rodada 5): não copia sistema existente. Abaixo de 24 px usa o glifo próprio (três discos separados, cor sólida, sem gradiente); acima, os discos de vidro
+- Faixa de dias: **Anéis por dia** (dono, rodada 5): progress em anel, padrão Atividade
 - Observações: _
 
 ## 7. Depois da escolha
@@ -190,13 +243,16 @@ Onde quebra no Safari do iPhone: o iOS limita contextos WebGL (cerca de 16) e de
 | Tokens dos 3 temas | front (`apps/web/src/app.css`) | `--bg … --info` por tema (`data-tema`), `--sup-2`, `--acc-bg/--acc-txt`, `--c1..c4`, `--glass-*`; claro e escuro; tabela de contraste no teste do core |
 | Tema personalizável no onboarding | front (cadastro + Conta) + worker (preferência por conta, `user_id`) | Tela "Personalize o seu tema" no passo 2, prévia ao vivo, padrão Ônix, Pular; troca depois em Conta |
 | Motion de onda | front (casca + `lib/onda`) | `onda.js` sob demanda, lente com mola, cascata, sheet com mola; desliga com reduzir movimento e Vidro: sólido; regra de movimento nova no `DESIGN.md` |
-| Ícones Lucide | front (`icons`) | Trocar o conjunto de ícones da navegação, da faixa e dos botões pelo Lucide (paths copiados, sem dependência) |
+| Ícones próprios refinados | front (`icons`) | Ícones da rodada 1 com traço 1,75/2,1, par inativo/ativo e crossfade com blur; 26 px na barra |
+| Boxes de métrica | front (Hoje) | Vidro, lente que segue o dedo, mola, preenchimento animado e expandir para o detalhe (dica 2) |
+| Chat clean | front (Chat) | Bolhas com hierarquia, avatar discreto, digitando…, 3 chips, composer de vidro, cartões de ação |
+| 10 dicas de UI/UX | front (casca) | Pulso, crossfade, rubber band, reveal, foco, Fitts, Hick, otimista com desfazer; háptico opcional em Conta (proposta) |
 | Modo claro "liquid" | front (`app.css`) | Vidro branco nos cartões, camadas de reflexo, um ponto focal por tela |
-| Fonte | front (`app.css` + `public/fonts/`) | Self-host do par escolhido (ou nada, se for o sistema) com `font-display: swap`; números com `tabular-nums` |
+| Fonte | front (`app.css` + `public/fonts/`) | Self-host de Plus Jakarta Sans (26,6 KB, títulos) + Inter (47,1 KB, texto e números) com `font-display: swap`; números com `tabular-nums` |
 | Vidro + interruptor "Vidro: padrão / sólido" | front (casca + Conta) | Receita `.vidro`, nível escolhido, preferência salva por conta, fallback sólido |
 | Navegação | front (`app.tsx`, `nav.ts`, Mais) | Pílula flutuante (ou a opção escolhida), áreas seguras, Chat no lugar certo, View Transitions na troca claro ↔ escuro |
-| Faixa de dias | front (Hoje e Treino) | A forma escolhida em §3.6, com `aria-label` por dia, legenda única e alvo ≥ 44 px |
-| Marca (só depois do nome final) | front (`public/` ícones, manifest) + docs | Ícone, wordmark e manifest; nada com "myko" antes de o nome fechar |
+| Faixa de dias | front (Hoje e Treino) | Anéis por dia (decidido), com `aria-label` por dia, legenda única e alvo ≥ 44 px |
+| Marca Esporos (só depois do nome final) | front (`public/` ícones, manifest) + docs | Ícone, glifo pequeno, wordmark e manifest; nada com "myko" antes de o nome fechar |
 | Atualizar cartão de tela e ui-reviewer | agentes | `docs/agentes/cartao-tela.md` e o revisor passam a conferir as regras novas de vidro |
 
 Componentes (D-02) e a aplicação no app (D-03) ficam fora desta issue.
