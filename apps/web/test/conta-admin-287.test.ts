@@ -132,7 +132,6 @@ test("Pessoas a 390 px: a linha da pessoa quebra, o texto ocupa a largura toda e
   assert.ok(m, "regra do celular não achada");
   assert.ok(Number(m[1]) >= 390 && Number(m[1]) < 1280, "vale em 390 e não em 1280");
   assert.match(css, /--alvo:44px/, "o alvo mínimo vale 44 px");
-  assert.match(css, /--alvo:44px/, "o alvo mínimo vale 44 px");
   assert.match(css, /\.btn\.sm\{min-height:var\(--alvo\)/);
   resposta = (p) => (p === "/api/account/people" ? pessoas([]) : Response.json({ ok: true }));
   const r = montar(M.Pessoas);
