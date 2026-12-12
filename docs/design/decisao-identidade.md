@@ -18,19 +18,26 @@ Fundo `#0B0B0C`, destaque verde-limão `#C6F432`, Inter declarada mas nunca carr
 
 ## 3. Opções
 
-### 3.1 Temas: três ficam, personalizáveis, padrão Ônix
+### 3.1 Temas: cinco, personalizáveis, padrão Trufa
 
-**Decisão do dono (#381):** o tema é personalizável pelo usuário, com padrão no antigo Space Black. **Descartados:** Deep Blue, Cosmic Orange e Lavender. Ficam três, com nomes próprios (sem nome de cor da Apple, para não parecer cópia). Hex dos acabamentos da Apple são **aproximados, não oficiais**. Cada tema tem superfícies (`bg`, `sup`, `sup2`), texto (`txt`, `sub`), um destaque (`acc` para texto e indicador, `acc-bg`/`acc-txt` para o botão), estados `ok/warn/bad/info` e um reflexo cromático de 4 paradas usado **só como realce**.
+**Decisão do dono (#381):** o tema é personalizável e o padrão é o antigo Space Black. **Descartados:** Deep Blue, Cosmic Orange e Lavender. **Rodada 6:**
+- o nome "Ônix" saiu;
+- todos os nomes vêm do universo do Myko (*mykes*, fungo);
+- entraram dois temas limpos: **Reishi**, cinza quase preto laqueado com brilho fino no topo das superfícies, e **Musgo**, claro e limpo.
 
-| Nome proposto (no preview) | Alternativa | Inspirado em | Fundo escuro | Destaque escuro | Destaque claro (texto) | Reflexo | Ajuste |
-|---|---|---|---|---|---|---|---|
-| **Ônix** (padrão) | Eclipse | Space Black | `#0A0B0D` | `#8AB4FF` | `#2C5BC9` | perolado | `info` vira verde-água `#6FE3E1` |
-| **Maré** | Abissal | Midnight | `#0E1220` | `#8E8CFF` | `#4F4BD6` | tinta | `info` azul-claro `#6FD0FF` |
-| **Duna** | Pérola | Starlight | `#121110` | `#F5E6C8` | `#6E5B36` | madrepérola | no claro o botão é café `#3A3127` com texto areia; `warn` claro `#A14800` |
+Cada tema tem superfícies (`bg`, `sup`, `sup2`), texto (`txt`, `sub`), destaque (`acc`, `acc-bg`/`acc-txt`), estados `ok/warn/bad/info` e um reflexo de 4 paradas usado só como realce, agora mais fraco (§3.4f).
 
-Os valores completos estão em `js/temas.js` do preview. Os três descartados ficam só no histórico deste documento.
+| Nome proposto | Alternativa | De onde vem | Base | Fundo escuro | Destaque escuro | Destaque claro (texto) |
+|---|---|---|---|---|---|---|
+| **Trufa** (padrão) | Terra | a trufa negra, que cresce escondida na terra | Space Black | `#0A0B0D` | `#8AB4FF` | `#2C5BC9` |
+| **Reishi** (novo) | Micélio | o reishi, cogumelo de casca laqueada; o micélio é a rede sob a terra | piano preto laqueado | `#111113` | `#E4E6EB` (prata) | `#2B2D33` (grafite) |
+| **Lume** | Fogo-fátuo | os cogumelos que brilham no escuro da mata | Midnight | `#0E1220` | `#8E8CFF` | `#4F4BD6` |
+| **Enoki** | Esporo | o enoki, fino e cor de creme; o esporo é a semente do fungo | Starlight | `#121110` | `#F5E6C8` | `#6E5B36` |
+| **Musgo** (novo) | Líquen | o musgo e o líquen (fungo + alga) sobre a pedra | claro limpo com verde de mata | `#0D100C` | `#A9D48C` | `#3B6A2A` |
 
-**Personalize o seu tema (onboarding):** nova tela "Personalize o seu tema" no passo 2 de 3 do cadastro (depois de criar a conta). Mostra os 3 temas, cada um com prévia ao vivo em escuro e claro, e Ônix já marcado como padrão. Tocar num tema repinta o app na hora. Tem a escolha Automático / Claro / Escuro, "Pular" no topo e "Continuar com Ônix" (ou o tema escolhido). Dá para trocar depois em Conta. No preview: tela "Personalize o tema" (o "Criar conta" do Convite leva até ela).
+No Musgo, o `ok` vira verde-água (`#6FDDB8` no escuro, `#0F6E5C` no claro) para não se confundir com o destaque verde. Mesmo assim, é o tema com o menor ΔE entre destaque e estado (26–28): o estado continua com ícone e texto, nunca só pela cor. Os valores completos estão em `js/temas.js` do preview.
+
+**Personalize o seu tema (onboarding):** é o passo 2 de 3 do cadastro. Mostra os 5 temas, cada um com prévia ao vivo em escuro e claro, com **Trufa** já marcado como padrão. Tocar num tema repinta o app com uma máscara em círculo saindo do toque. A tela tem a escolha Automático / Claro / Escuro, "Pular" no topo e "Continuar com Trufa". Dá para trocar depois em Conta.
 
 ### 3.2 Três pares de fonte (self-host, woff2 variável 400–800, subset latin; todas OFL 1.1)
 
@@ -117,6 +124,29 @@ Onde ficam as dicas no preview. Todas desligam com "reduzir movimento".
 | 9 | Limiar de Doherty | Toque responde em < 100 ms: botão vira "Feito" na hora (otimista), aviso com "Desfazer"; o box de proteína já mostra 126 g |
 | 10 | **Proposta:** háptico opcional | Conta → "Vibrar ao confirmar", **desligado por padrão**: toque de 12 ms ao confirmar (só onde `navigator.vibrate` existe; o Safari do iPhone ignora, no app nativo seria a Taptic) |
 
+### 3.4f Rodada 6: mobile primeiro, sheets do próprio elemento, motion do kit na Onda, vidro mais limpo
+
+- **Mobile primeiro.** Saíram o hover e tudo que dependia de mouse, como a lente seguindo o cursor e o rubber band com mouse. Toda interação é por toque:
+  - **apertar**: a lente de vidro aparece sob o dedo no box;
+  - **arrastar**: o vidro apertado segue o dedo por um elástico de até 10 px, estica na direção do puxão e afina na outra (o `PULL` do kit). A lente da barra também se arrasta com o dedo e estica com a velocidade;
+  - **soltar**: volta como gel, ou a lente assenta na aba mais perto.
+
+  No desktop fica só o foco de teclado visível (anel de 3 px no destaque).
+- **Sheet ou modal sai do próprio elemento, em todo lugar.** Qualquer botão que abre uma sheet ("Trocar dia", "Ver detalhe", "Registrar refeição", "Anotar dor", "Exportar meus dados"…) faz a sheet crescer dele e voltar para ele ao fechar, como o box de métrica. Usa View Transition; sem suporte, a troca é seca. Arrastar a sheet para baixo também fecha de volta para o elemento.
+- **Motion do kit sem React.** As molas do `engine.ts` do kit viraram curvas CSS `linear()`, geradas por `scripts/molas.mjs` em `css/molas.css` (1,1 KB gzip). O navegador interpola essas curvas sem nenhum JS por quadro.
+
+  | Mola | Parâmetros do kit | Onde é usada |
+  |---|---|---|
+  | `slide` | ω 14, ζ 0,75 | lente da barra |
+  | `press` | ω 16, ζ 0,6 | entrada, apertar, ícones |
+  | `gel` | soltar depois de puxar | rubber band, `PULL` |
+  | `abre` | `MORPH` ω 16, ζ 0,58 | sheet e box crescendo do elemento, recuo do fundo, aviso |
+  | `grafico` | ω 11, ζ 0,7 | anéis enchendo, barras, água subindo, barras de 7 dias em cascata |
+  | `sai` | ω 30, ζ 1 | fechar |
+
+  Os gráficos entram em cascata (40–45 ms entre itens), passando um pouco do ponto como no kit.
+- **Vidro mais limpo nos dois motores.** A borda cromática caiu de 55% para 20% (claro: de 80% para 30%), o brilho interno de 20% para 10% e a lente do box ficou mais neutra. A Onda caiu para 14% (escuro) e 20% (claro), com a beira da barra a 22% e o miolo a 4%. O fundo do claro ficou com 2 manchas de reflexo em vez de 4. No Kit, a linha da borda do `GlassCard` caiu de 45% para 16%.
+
 ### 3.5 Três direções de marca (feitas com os cartões da skill `brand-identity`)
 
 | Direção | Ideia | Pequeno (16 px) | Clichê vigiado |
@@ -145,23 +175,27 @@ Medidas: cada dia é um botão de no mínimo 44 × 44 px a 390 px (calendário 4
 
 ### 4.1 Contraste (WCAG 2.x, `node scripts/contraste.mjs`)
 
-29 pares por tema e modo (32 no claro): texto e secundário sobre fundo e cartões, destaque como texto, texto sobre o botão de destaque, botão contra o fundo (≥ 3:1), os 4 estados como texto sobre o cartão, e o texto e o secundário **no vidro** nos piores casos do que passa por trás: o fundo, o botão de destaque, um bloco **branco** uniforme e um **preto** uniforme (foto, mapa, vídeo). Mais 6 pares da faixa de dias (§3.6), o vidro branco e o botão com brilho do claro (§3.4b) e o texto sobre a Onda: título, secundário e rótulo da barra (§3.4c). **Com os 3 temas que ficaram, todas as 174 linhas passam.** ΔE 76 = distância do destaque até o estado mais próximo (< 20 seria parecido demais).
+29 pares por tema e modo (32 no claro): texto e secundário sobre fundo e cartões, destaque como texto, texto sobre o botão de destaque, botão contra o fundo (≥ 3:1), os 4 estados como texto sobre o cartão, e o texto e o secundário **no vidro** nos piores casos do que passa por trás: o fundo, o botão de destaque, um bloco **branco** uniforme e um **preto** uniforme (foto, mapa, vídeo). Mais 6 pares da faixa de dias (§3.6), o vidro branco e o botão com brilho do claro (§3.4b) e o texto sobre a Onda: título, secundário e rótulo da barra (§3.4c). **Com os 5 temas da rodada 6, **todas as 290 linhas passam**.** ΔE 76 = distância do destaque até o estado mais próximo (< 20 seria parecido demais).
 
 | Tema · modo | Texto/fundo | Sub/cartão | Destaque como texto | Texto no botão | Sub no vidro sobre branco | Sub no vidro sobre preto | Sub no cartão de vidro (claro) | Sub sobre a Onda | Rótulo da barra sobre a Onda | Pior par | ΔE mínimo |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Ônix · escuro | 17,87 | 7,59 | 9,43 | 9,43 | 5,04 | 8,43 | — | 4,95 | 5,93 | 4,95 | 52 |
-| Ônix · claro | 17,30 | 7,06 | 5,54 | 6,09 | 7,06 | 4,86 | 6,59 | 5,39 | 7,48 | 4,74 | 70 |
-| Maré · escuro | 16,69 | 7,44 | 6,52 | 6,52 | 4,77 | 8,41 | — | 5,41 | 5,75 | 4,77 | 54 |
-| Maré · claro | 16,65 | 6,98 | 5,73 | 6,34 | 6,98 | 4,81 | 6,34 | 4,86 | 7,20 | 4,81 | 69 |
-| Duna · escuro | 16,75 | 9,13 | 15,30 | 14,59 | 5,85 | 10,26 | — | 5,85 | 6,21 | 5,85 | 47 |
-| Duna · claro | 16,26 | 7,24 | 5,95 | 10,33 | 7,24 | 4,98 | 6,87 | 5,88 | 7,35 | 4,98 | 42 |
+| Trufa · escuro | 17,87 | 7,59 | 9,43 | 9,43 | 5,04 | 8,43 | — | 6,01 | 6,30 | 5,04 | 52 |
+| Trufa · claro | 17,30 | 7,06 | 5,54 | 6,09 | 7,06 | 4,86 | 6,59 | 5,75 | 7,55 | 4,74 | 70 |
+| Reishi · escuro | 17,17 | 7,42 | 15,10 | 15,10 | 4,75 | 8,31 | — | 5,92 | 5,99 | 4,75 | 37 |
+| Reishi · claro | 16,72 | 7,32 | 12,20 | 15,33 | 7,32 | 5,03 | 6,84 | 5,88 | 7,72 | 5,03 | 56 |
+| Lume · escuro | 16,69 | 7,44 | 6,52 | 6,52 | 4,77 | 8,41 | — | 6,28 | 5,96 | 4,77 | 54 |
+| Lume · claro | 16,65 | 6,98 | 5,73 | 6,34 | 6,98 | 4,81 | 6,34 | 5,30 | 7,27 | 4,81 | 69 |
+| Enoki · escuro | 16,75 | 9,13 | 15,30 | 14,59 | 5,85 | 10,26 | — | 7,09 | 6,52 | 5,85 | 47 |
+| Enoki · claro | 16,26 | 7,24 | 5,95 | 10,33 | 7,24 | 4,98 | 6,87 | 6,12 | 7,35 | 4,98 | 42 |
+| Musgo · escuro | 16,88 | 8,02 | 11,38 | 11,38 | 5,15 | 8,89 | — | 6,34 | 6,17 | 5,15 | 26 |
+| Musgo · claro | 16,97 | 6,97 | 5,93 | 6,40 | 6,97 | 4,79 | 6,61 | 5,96 | 7,33 | 4,79 | 28 |
 
 O que a medida mudou (achados):
 - Com o vidro a 58% (escuro) e 66% (claro), o secundário no vidro sobre o botão de destaque caía para 2,1–4,4:1. A 74% / 78% passava nesse caso, mas a revisão cruzada achou um pior: um bloco **branco** uniforme atrás da barra no escuro (Starlight: `#C4BCB0` a ~4,35:1) e um **preto** no claro (Deep Blue: 3,97:1); falhavam os 12 temas-modo. O mínimo que passa tudo é 81% / 83%; o vidro ficou em **82% / 84%** (com folga) e, no escuro, usa o **fundo** do tema como tom. Consequência: o vidro no iPhone é mais "fosco" que o da Apple; o que resta de transparência vem do blur e da borda cromática.
 - Starlight claro: o botão areia sobre fundo claro dava **1,29:1**; virou botão café com texto areia (10,33:1). O secundário escuro do Starlight subiu para `#C4BCB0`.
 - Nos temas azuis, `info` azul ficaria colado no destaque: virou verde-água. No Cosmic Orange, "pendente" e "ruim" saíram do laranja.
-- Os rótulos inativos da barra passaram a ser 60% `sub` + 40% `txt`: com a Onda por trás, o `sub` puro caía para 4,2:1 no Ônix e no Maré escuros.
-- Combinações ("Maré com o destaque do Duna") são medidas ao vivo no painel do simulador.
+- Os rótulos inativos da barra passaram a ser 60% `sub` + 40% `txt`: com a Onda por trás, o `sub` puro caía para 4,2:1 no Trufa e no Lume escuros.
+- Combinações ("Reishi com o destaque do Musgo") são medidas ao vivo no painel do simulador.
 
 ### 4.2 Peso
 
@@ -203,12 +237,12 @@ O seletor "Motor" do simulador troca o app todo. Com o **Kit**, a barra vira o `
 
 | | Onda (vanilla) | Kit (React + UI SDK) |
 |---|---|---|
-| JS gzip | 2,6 KB, sob demanda | 127,5 KB (+ 13,5 KB de CSS) |
+| JS gzip | 3,7 KB, sob demanda (era 2,6; +arrastar e puxar) + 1,1 KB de molas em CSS | 127,5 KB (+ 13,5 KB de CSS) |
 | fps (mediana / médio) | 60 / 60 | 60 / 60 |
-| Thread principal | 11–12% | 26–27% |
-| CPU 6× mais lenta | 60 / 60, thread 7% | mediana 60, **médio 49, p95 33 ms**, thread **99%** |
+| Thread principal | 12–13% (rodada 6) | 25–26% |
+| CPU 6× mais lenta | 60 / 60, thread 7% | mediana 60, **médio 48–49, p95 33 ms**, thread **98–100%** |
 
-Com CPU lenta o kit satura a thread principal e começa a perder quadros. É o cenário de um iPhone mais velho ou em economia de energia. A Onda continua folgada. A decisão da rodada 4 não muda: a Onda entra no app, e o Kit só com ADR e fora do teto de JS.
+Rodada 6: a Onda ganhou a física de toque e as molas do kit e continuou no mesmo custo (duas medições de 6 s cada). Com CPU lenta o kit satura a thread principal e começa a perder quadros. É o cenário de um iPhone mais velho ou em economia de energia. A Onda continua folgada. A decisão da rodada 4 não muda: a Onda entra no app, e o Kit só com ADR e fora do teto de JS.
 
 ## 5. Demo da skill bilalgursen/liquid-glass
 
@@ -222,12 +256,12 @@ Onde quebra no Safari do iPhone: o iOS limita contextos WebGL (cerca de 16) e de
 
 > Preencher quando o dono comentar na #381 (a ficha no fim do preview gera o texto).
 
-- Tema: **(decidido) personalizável pelo usuário; padrão Ônix (ex-Space Black); ficam Ônix, Maré e Duna; descartados Deep Blue, Cosmic Orange e Lavender** (dono, #381). Nomes finais: _ (proposta: Ônix/Eclipse, Maré/Abissal, Duna/Pérola)
+- Tema: **(decidido) personalizável pelo usuário, com 5 temas; padrão é o ex-Space Black; descartados Deep Blue, Cosmic Orange e Lavender; "Ônix" saiu** (dono, #381). Nomes finais: _ (proposta: Trufa/Terra, Reishi/Micélio, Lume/Fogo-fátuo, Enoki/Esporo, Musgo/Líquen)
 - Aparência padrão: _
 - Fonte: **Plus Jakarta Sans nos títulos + Inter no texto e nos números tabulares** (dono, rodada 5)
 - Organização: _
 - Até onde vai o vidro: _
-- Motion: **Onda** (dono, rodada 5): WebGL2 leve sob demanda + mola em CSS; o Kit fica só como comparação (§4.5)
+- Motion: **Onda** (dono, rodada 5), **com o motion do kit recriado** (rodada 6): molas do kit em `linear()`, toque com puxar/arrastar/soltar, gráficos entrando com mola, sheets crescendo do elemento; o Kit fica só como comparação (§4.5)
 - Marca: **B · Esporos** (dono, rodada 5): não copia sistema existente. Abaixo de 24 px usa o glifo próprio (três discos separados, cor sólida, sem gradiente); acima, os discos de vidro
 - Faixa de dias: **Anéis por dia** (dono, rodada 5): progress em anel, padrão Atividade
 - Observações: _
@@ -240,9 +274,9 @@ Onde quebra no Safari do iPhone: o iOS limita contextos WebGL (cerca de 16) e de
 
 | Issue prevista | Zona | O que faz |
 |---|---|---|
-| Tokens dos 3 temas | front (`apps/web/src/app.css`) | `--bg … --info` por tema (`data-tema`), `--sup-2`, `--acc-bg/--acc-txt`, `--c1..c4`, `--glass-*`; claro e escuro; tabela de contraste no teste do core |
-| Tema personalizável no onboarding | front (cadastro + Conta) + worker (preferência por conta, `user_id`) | Tela "Personalize o seu tema" no passo 2, prévia ao vivo, padrão Ônix, Pular; troca depois em Conta |
-| Motion de onda | front (casca + `lib/onda`) | `onda.js` sob demanda, lente com mola, cascata, sheet com mola; desliga com reduzir movimento e Vidro: sólido; regra de movimento nova no `DESIGN.md` |
+| Tokens dos 5 temas | front (`apps/web/src/app.css`) | `--bg … --info` por tema (`data-tema`), `--sup-2`, `--acc-bg/--acc-txt`, `--c1..c4`, `--glass-*`; claro e escuro; tabela de contraste no teste do core |
+| Tema personalizável no onboarding | front (cadastro + Conta) + worker (preferência por conta, `user_id`) | Tela "Personalize o seu tema" no passo 2, 5 temas com prévia ao vivo, padrão Trufa, Pular; troca depois em Conta |
+| Motion de onda | front (casca + `lib/onda`) | `onda.js` sob demanda (3,7 KB), `molas.css` gerado do kit, lente arrastável, puxar com elástico, sheets do próprio elemento, gráficos com mola; desliga com reduzir movimento e Vidro: sólido; regra de movimento nova no `DESIGN.md` |
 | Ícones próprios refinados | front (`icons`) | Ícones da rodada 1 com traço 1,75/2,1, par inativo/ativo e crossfade com blur; 26 px na barra |
 | Boxes de métrica | front (Hoje) | Vidro, lente que segue o dedo, mola, preenchimento animado e expandir para o detalhe (dica 2) |
 | Chat clean | front (Chat) | Bolhas com hierarquia, avatar discreto, digitando…, 3 chips, composer de vidro, cartões de ação |
