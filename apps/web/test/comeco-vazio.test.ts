@@ -133,7 +133,8 @@ test("pulso: chips desmarcados pulsam nas primeiras visitas e param no 1º toque
 test("o pulso é leve (1.00→1.03, 2.4 s) e não roda com prefers-reduced-motion", () => {
   const css = readFileSync(join(WEB, "src/app.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const bloco = css.match(/@media \(prefers-reduced-motion:no-preference\)\{([^@]*?\})\s*\}/)?.[1] ?? "";
-  assert.match(bloco, /\.pulsa [^{]*\.chip\[aria-pressed="false"\][^{]*\{animation:pulso 2\.4s/);
+  assert.match(bloco, /\.pulsa [^{]*\.chip\[aria-pressed="false"\][^{]*\{animation:pulso var\(--dur-pulso\)/);
+  assert.match(css, /--dur-pulso:2\.4s/, "o token do pulso vale 2,4 s");
   assert.equal((css.match(/animation:pulso/g) ?? []).length, 1, "a animação só existe dentro do no-preference");
   assert.match(css, /@keyframes pulso\{0%,100%\{transform:scale\(1\)\}50%\{transform:scale\(1\.03\)\}\}/);
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*\{transition:none!important;animation:none!important\}\}/);

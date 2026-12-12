@@ -223,8 +223,8 @@ function Faltando({ itens }: { itens: C.Falta[] }) {
 function Resumo() {
   garantirLugares();
   const plan = computePlan(true), g = C.GOAL_INFO[S.profile.goal?.id as C.GoalId];
-  return <><div class="card dark"><p class="kicker" style="color:#A1A1AA">Seu plano em uma frase</p>
-      {g && <p class="small" style="margin-top:6px;color:#A1A1AA">Objetivo: {g.nm}</p>}
+  return <><div class="card dark"><p class="kicker" style="color:var(--card-dark-sub)">Seu plano em uma frase</p>
+      {g && <p class="small" style="margin-top:6px;color:var(--card-dark-sub)">Objetivo: {g.nm}</p>}
       <p class="goal" style="margin-top:6px">{C.planSentence(S.profile)}</p></div>
     <div class="card" style="margin-top:12px"><p class="kicker">Primeiro treino · prévia</p><h2 style="margin-top:4px">{plan.name}</h2>
       <p class="small sub num" style="margin-top:2px">{plan.items.length} exercícios · {plan.setsTotal} séries · ~{plan.estMinutes} min</p>

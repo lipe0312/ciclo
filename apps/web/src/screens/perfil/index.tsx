@@ -164,10 +164,10 @@ export default function Perfil({ route }: { route: Route }) {
   return <><p class="kicker">Perfil de treino · edite quando quiser</p><h1>O que o treino sabe sobre você</h1>
     {porClaude && <div class="note" style="margin-top:14px"><Icon id="chat" /><span style="flex:1">Preenchido pelo Chat. Confira os blocos abaixo.</span>
       <button type="button" class="btn sm" onClick={() => { S.profile.meta = { ...S.profile.meta, filledBy: "claude", confirmed: true }; profileChanged(); commit(); toast("Perfil confirmado"); }}>Está certo</button></div>}
-    <div class="card dark" style="margin:14px 0"><div class="row between wrapx"><p class="kicker" style="color:#A1A1AA">Objetivo</p><Selo ok={cp.badge === "completo"} /></div>
+    <div class="card dark" style="margin:14px 0"><div class="row between wrapx"><p class="kicker" style="color:var(--card-dark-sub)">Objetivo</p><Selo ok={cp.badge === "completo"} /></div>
       <p class="goal" style="margin-top:4px">{S.profile.goal.statement}</p>
       <p class="small sub" style="margin-top:6px">{C.planSentence(S.profile)}</p>
-      <p class="tiny" style="margin-top:8px;color:#A1A1AA" aria-label="Blocos completos"><span class="num">{cp.done} de {cp.total}</span> blocos completos</p></div>
+      <p class="tiny" style="margin-top:8px;color:var(--card-dark-sub)" aria-label="Blocos completos"><span class="num">{cp.done} de {cp.total}</span> blocos completos</p></div>
     {nx && cp.next && <div class="card hl" style="margin-bottom:14px"><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">Muda o treino: {cp.next.why}.</p>
       <a class="btn pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Fazer agora<Icon id="arrow" /></a></div>}
     <nav aria-label="Blocos do perfil" class="stack">{BLOCOS.map((b) => <a key={b.id} class="sec" href={`#perfil/${b.id}`}><span class="n"><Icon id={b.icon} /></span>
