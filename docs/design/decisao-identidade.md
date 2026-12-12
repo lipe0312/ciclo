@@ -1,6 +1,6 @@
 # D-01 · Identidade "Myko Health" em Liquid Glass: opções, medidas e escolha
 
-> Issue #381 · fase 10 · zona `design` · Status: **tema, fonte, marca, faixa e motion decididos (§6); organização e nível de vidro aguardam**. Este PR só tem documento. O nome "Myko Health" (curto `myko`) é **provisório**: nada dele entra no app até o nome fechar.
+> Issue #381 · fase 10 · zona `design` · Status: **rodada 7 (última): decisões finais registradas em §6**. Organização e nível de vidro seguem o recomendado, salvo outra palavra do dono. Este PR só tem documento. O nome "Myko Health" (curto `myko`) é **provisório**: nada dele entra no app até o nome fechar.
 
 ## 1. Onde ver
 
@@ -147,6 +147,60 @@ Onde ficam as dicas no preview. Todas desligam com "reduzir movimento".
   Os gráficos entram em cascata (40–45 ms entre itens), passando um pouco do ponto como no kit.
 - **Vidro mais limpo nos dois motores.** A borda cromática caiu de 55% para 20% (claro: de 80% para 30%), o brilho interno de 20% para 10% e a lente do box ficou mais neutra. A Onda caiu para 14% (escuro) e 20% (claro), com a beira da barra a 22% e o miolo a 4%. O fundo do claro ficou com 2 manchas de reflexo em vez de 4. No Kit, a linha da borda do `GlassCard` caiu de 45% para 16%.
 
+### 3.4g Dicas e estados sem "cara de IA" (rodada 7)
+
+As pílulas com borda redonda e cor solta ("faltam 44 g", "ok", "Feito") saíram. Nesta sessão não havia MCP do shadcn: o desenho veio do vocabulário do shadcn/ui (Badge, Alert/Callout, Progress) pela skill `ui-ux-pro-max`, com ícones Lucide de estado (`circle-check`, `circle-alert`, `circle-dashed`). Os ícones da barra de baixo não mudaram.
+
+**Cores de estado vêm do tema.** São três estados: **feito**, **atenção** e **falta**. Cada um nasce do estado base do tema misturado com 15–30% do destaque e 15–20% do secundário. Por isso nada fica verde-limão nem vermelho genérico. Depois, `M.dicaCores` (em `js/contraste.js`) empurra a cor para o texto até passar 4,6:1 sobre o cartão, o fundo, o cartão 2 e o próprio tom.
+
+Exemplos no Reishi:
+
+| Estado | Escuro | Claro |
+|---|---|---|
+| Feito | `#8ED0AB` | `#286042` |
+| Atenção | `#E7C473` | `#765115` |
+| Falta | `#CCCED4` | `#3B3D44` |
+
+São 9 linhas novas por tema e modo no script de contraste.
+
+**Três opções** (seletor "Estilo de dica" no preview; aplicadas em Hoje, Comida, boxes de métrica e, por tabela, Treino e Diário):
+
+| Opção | Componente do shadcn | Como fica |
+|---|---|---|
+| A · Badge discreto | Badge `secondary` | Retângulo de canto 6 px no tom do estado, sem borda, ícone de 13 px |
+| **B · Ícone + texto** (recomendada) | ícone + rótulo, sem contêiner | Ícone de estado de 16 px e texto no tom do estado; não tem caixa nenhuma, por isso é o mais limpo |
+| C · Alerta em linha | Alert / Callout | Linha inteira com fundo no tom, canto 12 px, sem contorno; serve para a dica que precisa de frase ("Faltam 44 g de proteína para a meta") |
+
+### 3.4h Qualidade gráfica: Alto e Econômico (rodada 7)
+
+**De onde vinha o "travadinho": do código, não do peso do artifact.**
+- O artifact (768 KB) e o `index.html` principal abrem no mesmo tempo, cerca de 0,75 s com CPU 6× mais lenta, e rolam igual.
+- O peso só conta na abertura.
+- O problema era que cada toque redesenhava no mesmo quadro o app do iPhone, a cópia 1280, todos os seletores e as notas: 22–37 ms com CPU 6× mais lenta. A animação começava com 1 a 2 quadros perdidos.
+
+O que mudou:
+- O app do iPhone é redesenhado primeiro, e o resto espera a animação acabar (`requestIdleCallback`). O toque caiu para 5–16 ms no Alto e 3–6 ms no Econômico.
+- As animações passaram a usar só `transform` e `opacity`: a água subindo e o recuo do fundo deixaram de animar `height` e `filter`.
+
+O publicar não foi enxugado, porque o peso não era a causa.
+
+Os níveis:
+
+| | Alto (padrão no iPhone) | Econômico (padrão no Android ou em aparelho fraco) |
+|---|---|---|
+| Mola | curvas do kit com 64 pontos (eram 40), duração completa | `ease-out` curto, sem quique (160–320 ms) |
+| Vidro | blur de 30 px, saturação 175% | blur de 12 px, sem lente, sem borda cromática |
+| Onda | WebGL2, fundo a 1/2 da resolução e 60 fps (era 1/3 e 30 fps) | sem WebGL (nem carrega o `onda.js`) |
+| Entrada e gráficos | cascata com mola | sem atraso de cascata |
+
+**Detecção** (a escolha manual vence sempre):
+1. Android vira Econômico.
+2. Com `hardwareConcurrency` ≤ 2 ou `deviceMemory` ≤ 2, vira Econômico.
+3. iPhone, iPad ou o resto fica em Alto.
+4. Um teste de 2 s de `requestAnimationFrame` depois de abrir: abaixo de 28 fps cai para Econômico. O limite é 28 para que o teto de 30 fps do modo de pouca energia não dispare sozinho.
+
+O controle "Gráficos: Alto / Econômico" fica na tela "Personalize o seu tema", ao lado de "Vidro: Padrão / Sólido", e em Conta, ao lado do interruptor de Vidro. A razão da escolha automática aparece embaixo, por exemplo "Automático: Alto (iPhone)".
+
 ### 3.5 Três direções de marca (feitas com os cartões da skill `brand-identity`)
 
 | Direção | Ideia | Pequeno (16 px) | Clichê vigiado |
@@ -175,7 +229,7 @@ Medidas: cada dia é um botão de no mínimo 44 × 44 px a 390 px (calendário 4
 
 ### 4.1 Contraste (WCAG 2.x, `node scripts/contraste.mjs`)
 
-29 pares por tema e modo (32 no claro): texto e secundário sobre fundo e cartões, destaque como texto, texto sobre o botão de destaque, botão contra o fundo (≥ 3:1), os 4 estados como texto sobre o cartão, e o texto e o secundário **no vidro** nos piores casos do que passa por trás: o fundo, o botão de destaque, um bloco **branco** uniforme e um **preto** uniforme (foto, mapa, vídeo). Mais 6 pares da faixa de dias (§3.6), o vidro branco e o botão com brilho do claro (§3.4b) e o texto sobre a Onda: título, secundário e rótulo da barra (§3.4c). **Com os 5 temas da rodada 6, **todas as 290 linhas passam**.** ΔE 76 = distância do destaque até o estado mais próximo (< 20 seria parecido demais).
+29 pares por tema e modo (32 no claro): texto e secundário sobre fundo e cartões, destaque como texto, texto sobre o botão de destaque, botão contra o fundo (≥ 3:1), os 4 estados como texto sobre o cartão, e o texto e o secundário **no vidro** nos piores casos do que passa por trás: o fundo, o botão de destaque, um bloco **branco** uniforme e um **preto** uniforme (foto, mapa, vídeo). Mais 6 pares da faixa de dias (§3.6), o vidro branco e o botão com brilho do claro (§3.4b) e o texto sobre a Onda: título, secundário e rótulo da barra (§3.4c). **Com os 5 temas e as cores de dica da rodada 7, **todas as 380 linhas passam**.** ΔE 76 = distância do destaque até o estado mais próximo (< 20 seria parecido demais).
 
 | Tema · modo | Texto/fundo | Sub/cartão | Destaque como texto | Texto no botão | Sub no vidro sobre branco | Sub no vidro sobre preto | Sub no cartão de vidro (claro) | Sub sobre a Onda | Rótulo da barra sobre a Onda | Pior par | ΔE mínimo |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -244,6 +298,17 @@ O seletor "Motor" do simulador troca o app todo. Com o **Kit**, a barra vira o `
 
 Rodada 6: a Onda ganhou a física de toque e as molas do kit e continuou no mesmo custo (duas medições de 6 s cada). Com CPU lenta o kit satura a thread principal e começa a perder quadros. É o cenário de um iPhone mais velho ou em economia de energia. A Onda continua folgada. A decisão da rodada 4 não muda: a Onda entra no app, e o Kit só com ADR e fora do teto de JS.
 
+### 4.6 Alto × Econômico (rodada 7)
+
+Medido na tela Hoje rolando 6 s, com Chrome headless no Mac M4. Nesta rodada a máquina estava na bateria (19%) e o Chrome travou tudo em 30 fps, então o fps saiu igual nos dois níveis e quem diferencia é a thread principal. O número que decide continua sendo o do iPhone.
+
+| | Alto | Econômico |
+|---|---|---|
+| JS extra | 3,7 KB sob demanda (Onda) | 0 |
+| fps | 30 (teto da máquina), sem quadro > 50 ms | 30 (teto da máquina), sem quadro > 50 ms |
+| Thread principal | 8% (CPU 6×: 5%) | 2% (CPU 6×: 2%) |
+| Custo de um toque na barra, CPU 6× | 5–16 ms (era 22–37) | 3–6 ms |
+
 ## 5. Demo da skill bilalgursen/liquid-glass
 
 Clonada e compilada **só dentro da pasta do preview** (MIT). Faz botões, cartões e abas cujo vidro é desenhado em canvas WebGL2: fotografa o DOM de trás e aplica refração, aberração cromática e física de mola. Sem WebGL2 cai num CSS simples. Depende de React 19, Tailwind v4 e `@ui-sdk/*` em beta, de um mantenedor só; o preflight do Tailwind precisou ficar preso num `@scope` para não resetar a página.
@@ -257,13 +322,19 @@ Onde quebra no Safari do iPhone: o iOS limita contextos WebGL (cerca de 16) e de
 > Preencher quando o dono comentar na #381 (a ficha no fim do preview gera o texto).
 
 - Tema: **(decidido) personalizável pelo usuário, com 5 temas; padrão é o ex-Space Black; descartados Deep Blue, Cosmic Orange e Lavender; "Ônix" saiu** (dono, #381). Nomes finais: _ (proposta: Trufa/Terra, Reishi/Micélio, Lume/Fogo-fátuo, Enoki/Esporo, Musgo/Líquen)
-- Aparência padrão: _
+- Aparência padrão: seguir o sistema (recomendado)
 - Fonte: **Plus Jakarta Sans nos títulos + Inter no texto e nos números tabulares** (dono, rodada 5)
-- Organização: _
-- Até onde vai o vidro: _
+- Organização: pílula de vidro flutuante, 4 destinos + Mais (recomendado)
+- Até onde vai o vidro: só navegação, mais os boxes de métrica (recomendado)
 - Motion: **Onda** (dono, rodada 5), **com o motion do kit recriado** (rodada 6): molas do kit em `linear()`, toque com puxar/arrastar/soltar, gráficos entrando com mola, sheets crescendo do elemento; o Kit fica só como comparação (§4.5)
 - Marca: **B · Esporos** (dono, rodada 5): não copia sistema existente. Abaixo de 24 px usa o glifo próprio (três discos separados, cor sólida, sem gradiente); acima, os discos de vidro
 - Faixa de dias: **Anéis por dia** (dono, rodada 5): progress em anel, padrão Atividade
+- **Reishi aprovado** pelo dono (rodada 7). O padrão continua sendo o ex-Space Black (Trufa), até o dono dizer outra coisa.
+- **Ícones da barra de baixo aprovados**: não mudam mais.
+- **Nada de tema vazado**: cada tema é fechado. Leitura minha do pedido: o destaque não vem de outro tema. O seletor "Destaque de" saiu do preview e da ficha.
+- Dicas: estilo **B · Ícone + texto** (recomendado; A e C ficam no preview para comparar)
+- Gráficos: **Alto** no iPhone e **Econômico** no Android ou em aparelho fraco, com detecção e escolha manual (§3.4h)
+- Nomes finais dos temas: Trufa, Reishi, Lume, Enoki, Musgo (alternativas em §3.1)
 - Observações: _
 
 ## 7. Depois da escolha
@@ -272,21 +343,22 @@ Onde quebra no Safari do iPhone: o iOS limita contextos WebGL (cerca de 16) e de
 2. Atualizar `docs/DESIGN.md` (atmosfera, cor, tipografia, navegação, vidro), sem tocar no código. Isso inclui tirar "glassmorphism" e "gradiente roxo" da lista de proibidos e trocar por regras: vidro só na camada escolhida, reflexo cromático só como realce, contraste medido no pior caso do vidro.
 3. Abrir as issues de aplicação, uma zona cada:
 
-| Issue prevista | Zona | O que faz |
-|---|---|---|
-| Tokens dos 5 temas | front (`apps/web/src/app.css`) | `--bg … --info` por tema (`data-tema`), `--sup-2`, `--acc-bg/--acc-txt`, `--c1..c4`, `--glass-*`; claro e escuro; tabela de contraste no teste do core |
-| Tema personalizável no onboarding | front (cadastro + Conta) + worker (preferência por conta, `user_id`) | Tela "Personalize o seu tema" no passo 2, 5 temas com prévia ao vivo, padrão Trufa, Pular; troca depois em Conta |
-| Motion de onda | front (casca + `lib/onda`) | `onda.js` sob demanda (3,7 KB), `molas.css` gerado do kit, lente arrastável, puxar com elástico, sheets do próprio elemento, gráficos com mola; desliga com reduzir movimento e Vidro: sólido; regra de movimento nova no `DESIGN.md` |
-| Ícones próprios refinados | front (`icons`) | Ícones da rodada 1 com traço 1,75/2,1, par inativo/ativo e crossfade com blur; 26 px na barra |
-| Boxes de métrica | front (Hoje) | Vidro, lente que segue o dedo, mola, preenchimento animado e expandir para o detalhe (dica 2) |
-| Chat clean | front (Chat) | Bolhas com hierarquia, avatar discreto, digitando…, 3 chips, composer de vidro, cartões de ação |
-| 10 dicas de UI/UX | front (casca) | Pulso, crossfade, rubber band, reveal, foco, Fitts, Hick, otimista com desfazer; háptico opcional em Conta (proposta) |
-| Modo claro "liquid" | front (`app.css`) | Vidro branco nos cartões, camadas de reflexo, um ponto focal por tela |
-| Fonte | front (`app.css` + `public/fonts/`) | Self-host de Plus Jakarta Sans (26,6 KB, títulos) + Inter (47,1 KB, texto e números) com `font-display: swap`; números com `tabular-nums` |
-| Vidro + interruptor "Vidro: padrão / sólido" | front (casca + Conta) | Receita `.vidro`, nível escolhido, preferência salva por conta, fallback sólido |
-| Navegação | front (`app.tsx`, `nav.ts`, Mais) | Pílula flutuante (ou a opção escolhida), áreas seguras, Chat no lugar certo, View Transitions na troca claro ↔ escuro |
-| Faixa de dias | front (Hoje e Treino) | Anéis por dia (decidido), com `aria-label` por dia, legenda única e alvo ≥ 44 px |
-| Marca Esporos (só depois do nome final) | front (`public/` ícones, manifest) + docs | Ícone, glifo pequeno, wordmark e manifest; nada com "myko" antes de o nome fechar |
-| Atualizar cartão de tela e ui-reviewer | agentes | `docs/agentes/cartao-tela.md` e o revisor passam a conferir as regras novas de vidro |
+| # | Issue prevista | Zona | O que faz |
+|---|---|---|---|
+| 1 | Tokens dos 5 temas e das dicas | front (`apps/web/src/app.css`) | `--bg … --info`, `--c1..c4`, `--glass-*` e `--st-feito/atencao/falta` por tema (`data-tema`), claro e escuro; cada tema fechado, sem destaque de outro |
+| 2 | Contraste dos temas no teste | core (`packages/core`) | `dicaCores` e a tabela de contraste como função pura com teste (`node --test`): falha se alguma linha cair abaixo de 4,5:1 ou 3:1 |
+| 3 | Preferências de aparência por conta | worker (migration + rota) | Tema, aparência, vidro e gráficos salvos por `user_id`, entrada validada com `http.ts` |
+| 4 | Tela "Personalize o seu tema" | front (cadastro + Conta) | Passo 2 de 3, 5 temas com prévia, padrão Trufa, Pular; Vidro e Gráficos lado a lado; troca depois em Conta |
+| 5 | Níveis gráficos | front (casca) | `data-graf`, detecção (plataforma, núcleos, memória, teste de fps), escolha manual vence; Econômico sem WebGL |
+| 6 | Motion: molas e Onda | front (`lib/onda` + `molas.css`) | `onda.js` sob demanda, molas do kit em `linear()`, lente arrastável, puxar com elástico, sheets do próprio elemento, gráficos com mola; redesenho em duas fases |
+| 7 | Dicas de estado | front (componentes) | Componente `Dica` (estilo B; A e C como variantes), ícones de estado, cores do tema |
+| 8 | Boxes de métrica | front (Hoje) | Vidro, lente sob o dedo, preenchimento com mola, expandir até o detalhe |
+| 9 | Chat clean | front (Chat) | Bolhas com hierarquia, avatar discreto, digitando…, 3 chips, composer de vidro, cartões de ação |
+| 10 | Faixa de dias em anéis | front (Hoje e Treino) | Anéis por dia, `aria-label` por dia, alvo ≥ 44 px |
+| 11 | Fonte | front (`public/fonts/`) | Self-host de Plus Jakarta Sans (títulos) + Inter (texto e números tabulares) |
+| 12 | Navegação | front (`nav.ts`, Mais) | Pílula flutuante 4 + Mais, áreas seguras, ícones próprios aprovados sem mudança |
+| 13 | Marca Esporos | front (`public/`, manifest) | Ícone, glifo pequeno e wordmark; só depois do nome final |
+| 14 | Regras novas de design | docs (`docs/DESIGN.md`) | Vidro e reflexo como realce, mola até 800 ms desligável, dicas sem pílula, níveis gráficos; sai a proibição de glassmorphism |
+| 15 | Cartão de tela e ui-reviewer | agentes (`docs/agentes/`, `.claude/agents/`) | O revisor passa a conferir vidro, dicas, contraste por tema e "reduzir movimento" |
 
 Componentes (D-02) e a aplicação no app (D-03) ficam fora desta issue.
