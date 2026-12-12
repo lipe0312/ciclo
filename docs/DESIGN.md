@@ -1,21 +1,33 @@
 # DESIGN.md: Ciclo
 
 > A fonte da verdade visual são os tokens em `apps/web/src/app.css`. Mudou aqui, muda lá. Direção feita com as skills `ui-build`, `ui-design-references` e `web-design-guidelines` (Vercel).
+>
+> **Identidade D-01 decidida (#381, `docs/design/decisao-identidade.md`).** As seções abaixo já descrevem o alvo. O `app.css` passa a segui-las pelas issues de aplicação listadas no fim daquele documento; até lá, o código ainda pode estar no visual antigo (verde-limão).
 
 ## Atmosfera
-É uma ferramenta de academia, não um app de startup: tela escura, números grandes e tabulares, uma cor de destaque só. Ela tem que ser usável com uma mão, suada, entre séries. Visual simples e limpo: nada que não ajude a decidir ou registrar.
+É uma ferramenta de academia, não um app de startup: números grandes e tabulares, uma cor de destaque por tema, usável com uma mão, suada, entre séries. O acabamento é de **vidro líquido discreto**: o vidro fica na navegação, nas sheets e nos boxes de métrica, e o conteúdo fica em superfície sólida. Cada tela tem um ponto focal. O movimento é de mola e responde ao dedo. Nada que não ajude a decidir ou registrar.
 
 ## Tokens
 
 ### Cor
-| Token | Escuro | Claro | Uso |
-|---|---|---|---|
-| `--bg` | `#0B0B0C` | `#F6F6F3` | fundo |
-| `--sup` / `--sup-2` / `--sup-3` | `#151518` / `#1C1C20` / `#26262B` | `#FFF` / `#EFEFEB` / `#E4E4DE` | cartões, segmentos, trilhos |
-| `--txt` / `--sub` | `#F4F4F5` / `#A1A1AA` | `#16161A` / `#5B5B57` | texto |
-| `--borda` / `--borda-ctrl` | `#2A2A30` / `#6B6B74` | `#DDDDD6` / `#8A8A84` | divisória / contorno de controle |
-| `--acc-bg` | `#C6F432` (verde-limão) | igual | ação principal, foco, "hoje", progresso |
-| `--ok` / `--warn` / `--bad` / `--info` | verde / âmbar / vermelho / azul | — | feito / pendente / dor ou falta / aviso neutro |
+São 5 temas, todos aprovados. O usuário escolhe o tema no cadastro e em Conta, e o padrão é **Reishi**. Cada tema tem escuro e claro e é **fechado**: o destaque nunca vem de outro tema. Os tokens são os mesmos em todos os temas (`data-tema` no `html`); só mudam os valores.
+
+| Tema | `--bg` / `--sup` | `--txt` / `--sub` | `--acc-bg` / `--acc-txt` | dicas `--st-feito` · `--st-atencao` · `--st-falta` |
+|---|---|---|---|---|
+| **Reishi** (padrão) | `#111113` / `#1A1B1E` | `#F4F4F6` / `#A8AAB1` | `#E4E6EB` / `#111113` | `#8ED0AB` · `#E7C473` · `#CCCED4` |
+| ↳ claro | `#F1F1F3` / `#FFFFFF` | `#111113` / `#54565E` | `#1C1D21` / `#F4F4F6` | `#286042` · `#765115` · `#3B3D44` |
+| **Trufa** | `#0A0B0D` / `#15171B` | `#F2F4F7` / `#A3A9B3` | `#8AB4FF` / `#0A0B0D` | `#77C3B0` · `#DBBE76` · `#94B0E1` |
+| ↳ claro | `#F3F4F6` / `#FFFFFF` | `#0E1014` / `#525965` | `#2C5BC9` / `#FFFFFF` | `#286B67` · `#765729` · `#3B5AA1` |
+| **Lume** | `#0E1220` / `#171C2E` | `#F1F2F8` / `#A6ABC3` | `#8E8CFF` / `#0E1220` | `#78BAB3` · `#DCB978` · `#9898E7` |
+| ↳ claro | `#F2F3F9` / `#FFFFFF` | `#0F1324` / `#525874` | `#4F4BD6` / `#FFFFFF` | `#30676E` · `#7A552D` · `#5050AF` |
+| **Enoki** | `#121110` / `#1D1B19` | `#F5F1EA` / `#C4BCB0` | `#F5E6C8` / `#1A1612` | `#97D3A2` · `#EEC76F` · `#E1D5BE` |
+| ↳ claro | `#F7F4EE` / `#FFFFFF` | `#1A1714` / `#5D564C` | `#3A3127` / `#F5E6C8` | `#3A6A3F` · `#904D12` · `#67593F` |
+| **Musgo** | `#0D100C` / `#161A14` | `#EEF2E9` / `#A9B2A0` | `#A9D48C` / `#0D100C` | `#88D2A9` · `#E0C365` · `#A9C694` |
+| ↳ claro | `#F5F7F2` / `#FFFFFF` | `#12160F` / `#545C4D` | `#3B6A2A` / `#FFFFFF` | `#276A4D` · `#785911` · `#456438` |
+
+- Os outros tokens (`--sup-2`, `--borda`, `--acc` para texto, `--ok/--warn/--bad/--info`, reflexo `--c1..--c4`) ficam em `js/temas.js` do preview D-01 e vão para o `app.css` na issue de tokens.
+- **Contraste é medido, não estimado**: texto ≥ 4,5:1 e peça de interface ≥ 3:1. Isso vale também no pior caso do vidro (um bloco branco ou preto passando atrás) e para as cores de dica sobre o cartão e sobre o próprio tom. Hoje são 380 linhas e todas passam.
+- O reflexo `--c1..--c4` é **só realce**: borda do vidro a no máximo 20–30%, luz de fundo fraca e marca. Nunca é fundo de texto.
 
 ### Espaço, raio, alvo
 | Token | Valor | Uso |
@@ -23,24 +35,42 @@
 | `--sp-1` … `--sp-5` | 4 / 8 / 12 / 16 / 24 px | espaçamento (múltiplos de 4) |
 | `--r` | 12 px | cartão, estado, sheet (16 px no topo) |
 | `--r-btn` | 10 px | botão, input, segmento |
-| `--r-chip` | 999 px | chip, badge |
+| `--r-chip` | 999 px | chip de escolha (não é usado em dica de estado) |
+| `--r-vidro` | 22–30 px | cartão de vidro, box de métrica, sheet |
 | `--alvo` | 44 px | menor área de toque |
 
 ### Tipografia
-Inter / system-ui. Corpo 15 px; `.small` 13; `.tiny` 12; `h2` 17; `h1` 22–28 (clamp); `.big` 34 (um por cartão). **Inputs com 16 px no celular** (o iOS não dá zoom). Números com `tabular-nums` (`.num`).
+**Plus Jakarta Sans** nos títulos (26,6 KB) e **Inter** no texto e nos números tabulares (47,1 KB). As duas são self-host em woff2 variável, subset latin, `font-display: swap`, OFL 1.1. Corpo 15 px; `.small` 13; `.tiny` 12; `h2` 17; `h1` 22–28 (clamp); `.big` 34 (um por cartão). **Inputs com 16 px no celular** (o iOS não dá zoom). Números com `tabular-nums` (`.num`).
 
 ### Movimento
-| Token | Valor | Uso |
-|---|---|---|
-| `--dur-1` | 150 ms | hover, pressão |
-| `--dur-2` | 200 ms | entrada de tela (fade + 4 px), scrim |
-| `--dur-3` | 250 ms | sheet subindo/descendo |
-| `--ease` | `cubic-bezier(.2,.8,.2,1)` | tudo que entra |
+Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) convertidas em curvas CSS `linear()` (`molas.css`), mais dois canvas WebGL2 pequenos (fundo e barra) carregados sob demanda (3,7 KB gzip).
 
-Nada passa de 250 ms. `prefers-reduced-motion: reduce` desliga transição e animação (inclusive o esqueleto).
+| Token | Mola (ω, ζ) | Duração | Uso |
+|---|---|---|---|
+| `--mola-press` | 16, 0,6 | 700 ms | apertar, entrada de tela, troca de ícone |
+| `--mola-slide` | 14, 0,75 | 620 ms | lente da barra indo para a aba |
+| `--mola-gel` | soltar depois de puxar | 850 ms | rubber band, elástico do toque |
+| `--mola-abre` | 16, 0,58 | 800 ms | sheet ou detalhe crescendo do próprio elemento |
+| `--mola-grafico` | 11, 0,7 | 800 ms | anel enchendo, barra, água, barras de 7 dias em cascata (40–45 ms entre itens) |
+| `--mola-sai` | 30, 1 | 300 ms | fechar, sem quicar |
+
+- A regra antiga de "nada passa de 250 ms" foi trocada. Mola pode ir até 800 ms porque a interface responde ao toque desde o primeiro quadro e a animação nunca bloqueia: pode ser interrompida a qualquer momento.
+- Anima só `transform` e `opacity` (nunca `height` nem `filter` no quadro). O redesenho que segue um toque cuida primeiro da tela visível; o resto espera a animação acabar.
+- **Só toque.** Apertar, arrastar e soltar com mola. Nada depende de hover; no computador, o máximo é o foco de teclado.
+- `prefers-reduced-motion: reduce` desliga mola, cascata, Onda e lente (a troca fica seca), inclusive o esqueleto.
+
+### Níveis gráficos
+| | **Alto** (padrão no iPhone) | **Econômico** (padrão no Android ou em aparelho fraco) |
+|---|---|---|
+| Mola | curvas completas (64 pontos) | `ease-out` de 160–320 ms, sem quique |
+| Vidro | blur de 30 px, saturação 175% | blur de 12 px, sem lente nem borda cromática |
+| Onda | WebGL2 (fundo a 1/2 da resolução, 60 fps) | desligada; o `onda.js` nem carrega |
+
+Detecção: Android vira Econômico. Com `hardwareConcurrency` ≤ 2 ou `deviceMemory` ≤ 2, também. Depois, um teste de 2 s de rAF: abaixo de 28 fps, cai para Econômico. **A escolha manual vence sempre** ("Gráficos: Alto / Econômico" na tela de tema e em Conta).
 
 ## Navegação
-- **Barra inferior com 5 destinos** no celular (Hoje, Treino, Diário, Comida, Chat); o resto fica em **Mais**. No computador, barra lateral.
+- **Pílula de vidro flutuante** no celular, com **4 destinos + Mais** (Hoje, Treino, Diário, Comida; o Chat e o resto ficam em Mais). Tem 64–66 px de altura e fica a 12 px das bordas mais a área segura. A lente de vidro marca a aba atual, desliza com mola e se arrasta com o dedo. No computador, barra lateral de vidro.
+- **Ícones da barra: os próprios do Ciclo (aprovados; não mudam).** Grade de 24, 26 px na barra, traço 1,75 no inativo e 2,1 com preenchimento de 22% no ativo, trocados com crossfade e blur. Fora da barra (estado, ação), Lucide com traço 2.
 - **Toda tela tem saída previsível.** Fora das 5 raízes, o topo mostra `‹ Destino` (componente `Voltar`, `lib/voltar`). O destino é o nível de cima (`voltarDe` no core), nunca `history.back`: Semana → Hoje, dia → Semana, exercício → Exercícios, telas do Mais → Mais, Mais → Hoje. Teste: `packages/core/test/navegacao.test.ts`.
 - **Esc** (computador) e **arrasto da borda esquerda** (app instalado no iPhone) levam ao mesmo destino. Esc com sheet aberto fecha só o sheet.
 - O modo treino tem o próprio `×` (sair sem encerrar).
@@ -53,15 +83,18 @@ Nada passa de 250 ms. `prefers-reduced-motion: reduce` desliga transição e ani
 ## Componentes
 | Componente | Onde | Regra |
 |---|---|---|
-| **Botão** `.btn` | `app.css` | 44 px; `.pri` (verde-limão) só **um por cartão**; `.ghost` para ação secundária; `.danger` para apagar |
+| **Botão** `.btn` | `app.css` | 44 px (52–56 px na ação principal, na zona do polegar); `.pri` (`--acc-bg` do tema) só **um por cartão**; `.ghost` para ação secundária; `.danger` para apagar; afunda e volta com mola |
 | **Chip** `Chip` / `.chip` | `lib/ui` | 44 px, raio 999; `aria-pressed` quando liga/desliga |
 | **Segmento** `Seg` | `lib/ui` | opções curtas (2–5) |
 | **Cartão** `Card` / `.card` | `lib/ui` | raio 12, borda 1 px, padding 16; `.hl` destaca |
-| **Sheet** `openSheet` + `SheetHead` | `lib/folha` | sobe em 250 ms; fecha no `×`, no scrim, no Esc e **arrastando para baixo** (alça no topo) |
+| **Sheet** `openSheet` + `SheetHead` | `lib/folha` | **cresce do próprio elemento tocado** e volta para ele ao fechar (View Transition, `--mola-abre`; sem suporte, sobe direto). Fecha no `×`, no scrim, no Esc e **arrastando para baixo** (para cima resiste com rubber band). O fundo recua (escala 0,94) |
+| **Dica de estado** `Dica` | `lib/ui` | **Ícone + texto**, sem caixa nem contorno. Cor de `--st-feito/atencao/falta` do tema (regra de alinhamento em Regras) |
+| **Box de métrica** | Hoje | vidro, lente de vidro sob o dedo, preenchimento com mola; toca e expande até o detalhe |
 | **EstadoVazio** `Estado` | `lib/estado` | um só para `vazio`, `erro` e `offline`: ícone, título, uma linha e no máximo um CTA |
 | **Esqueleto** `Esqueleto` | `lib/estado` | no lugar de spinner, com a forma da tela que vem |
 | **Voltar** `Voltar` | `lib/voltar` | no topo, rótulo = nome do destino |
 | **Avatar** | Home (#62) | círculo 44 px, iniciais em `--sup-2` |
+| **Faixa de dias** | Hoje, Treino | **um anel por dia** (padrão Atividade): cheio com check = feito, aberto = hoje, tracejado = pendente, traço = descanso; `aria-label` por dia; alvo ≥ 44 px |
 | **Faixa** `showFaixa` | `lib/faixa` | aviso da casca (offline, ambiente de teste); uma linha, borda esquerda colorida |
 | **Toast** `toast()` | `lib/ui` | confirmação curta, 2,4 s |
 | **Chat** (#134) | `screens/claude` | balões (pessoa à direita em `--sup-3`, IA à esquerda com borda); composer fixo acima da barra inferior (e do teclado, via `visualViewport`) com `+`, campo de até 5 linhas, microfone e enviar, todos de 44 px; faixa de pedidos da rotina recolhida em 1 linha; "pensando…" com pontos que param em `prefers-reduced-motion`; o nome da IA vem sempre do perfil (#133) |
@@ -73,14 +106,17 @@ Nada passa de 250 ms. `prefers-reduced-motion: reduce` desliga transição e ani
 - Sem culpa nem exclamação ("Faltou ontem?" e não "Você faltou!").
 
 ## Regras
-- **Uma ação principal por cartão** (botão verde-limão). Toques de ≥ 44 px.
+- **Uma ação principal por cartão** (`--acc-bg` do tema) e **um ponto focal por tela** (`data-destaque`). Toques de ≥ 44 px.
 - Números com `tabular-nums`. Um número grande por cartão.
-- Gráficos em SVG/CSS: barra = feito (cor do texto) + hoje (hachurado verde) + marca da meta. O valor sempre vem escrito; a cor nunca é o único sinal.
+- Gráficos em SVG/CSS: barra = feito (cor do texto) + hoje (hachurado no destaque do tema) + marca da meta. O valor sempre vem escrito; a cor nunca é o único sinal.
+- **Dica de estado (ícone + texto), alinhamento fixo:** ícone de 16 px à esquerda, **alinhado à primeira linha** (`margin-top: (1,35em − 16px)/2`), gap de 6 px, texto de 13 px com altura de linha 1,35. O texto quebra na própria coluna, sem recuo sob o ícone (grade `16px 1fr`). Estados: feito (`circle-check`), atenção (`circle-alert`), falta (`circle-dashed`). Sem pílula, sem contorno, sem cor solta.
+- **Vidro:** a receita é uma só (`.vidro`: tom do tema a 82% no escuro e 84% no claro, blur, borda de 1 px e reflexo a no máximo 20–30%). Vale só para navegação, sheets, boxes de métrica e o cartão de destaque; o resto é superfície sólida. Tem o interruptor **Vidro: padrão / sólido** (o Safari não avisa "reduzir transparência").
 - Selo de modelo: Haiku verde, Sonnet azul, Opus âmbar (contorno, não preenchido).
 - Mapa de dor: âmbar (leve), laranja (média), vermelho (forte).
-- Não usar gradiente roxo, glassmorphism, emoji como ícone nem sombra pesada.
+- Não usar emoji como ícone nem sombra pesada. Reflexo cromático só como realce, nunca de fundo atrás de texto.
 - Foco visível de 3 px.
 - Celular primeiro (390 px, sem rolagem lateral).
+- Marca (Esporos, três discos de vidro; abaixo de 24 px, glifo sólido próprio) **só entra depois que o nome final fechar**.
 
 ## Performance (iPhone no 4G)
 - JS inicial ≤ 130 KB gzip (Hoje + Treino); cada tela que baixa ao abrir ≤ 40 KB; pdf.js e Leaflet ≤ 180 KB e só numa ação. `scripts/orcamento-js.mjs` roda no `npm run build` e falha se passar.

@@ -1,6 +1,6 @@
 # D-01 · Identidade "Myko Health" em Liquid Glass: opções, medidas e escolha
 
-> Issue #381 · fase 10 · zona `design` · Status: **rodada 7 (última): decisões finais registradas em §6**. Organização e nível de vidro seguem o recomendado, salvo outra palavra do dono. Este PR só tem documento. O nome "Myko Health" (curto `myko`) é **provisório**: nada dele entra no app até o nome fechar.
+> Issue #381 · fase 10 · zona `design` · Status: **fechado: todas as decisões do dono registradas em §6** (rodada final). O que ficou para o D-02 está em §8. Este PR só tem documento. O nome "Myko Health" (curto `myko`) é **provisório**: nada dele entra no app até o nome fechar.
 
 ## 1. Onde ver
 
@@ -18,7 +18,7 @@ Fundo `#0B0B0C`, destaque verde-limão `#C6F432`, Inter declarada mas nunca carr
 
 ## 3. Opções
 
-### 3.1 Temas: cinco, personalizáveis, padrão Trufa
+### 3.1 Temas: cinco, todos aprovados, padrão Reishi
 
 **Decisão do dono (#381):** o tema é personalizável e o padrão é o antigo Space Black. **Descartados:** Deep Blue, Cosmic Orange e Lavender. **Rodada 6:**
 - o nome "Ônix" saiu;
@@ -29,15 +29,15 @@ Cada tema tem superfícies (`bg`, `sup`, `sup2`), texto (`txt`, `sub`), destaque
 
 | Nome proposto | Alternativa | De onde vem | Base | Fundo escuro | Destaque escuro | Destaque claro (texto) |
 |---|---|---|---|---|---|---|
-| **Trufa** (padrão) | Terra | a trufa negra, que cresce escondida na terra | Space Black | `#0A0B0D` | `#8AB4FF` | `#2C5BC9` |
-| **Reishi** (novo) | Micélio | o reishi, cogumelo de casca laqueada; o micélio é a rede sob a terra | piano preto laqueado | `#111113` | `#E4E6EB` (prata) | `#2B2D33` (grafite) |
+| **Reishi** (padrão, decisão final) | Micélio | o reishi, cogumelo de casca laqueada; o micélio é a rede sob a terra | piano preto laqueado | `#111113` | `#E4E6EB` (prata) | `#2B2D33` (grafite) |
+| **Trufa** | Terra | a trufa negra, que cresce escondida na terra | Space Black | `#0A0B0D` | `#8AB4FF` | `#2C5BC9` |
 | **Lume** | Fogo-fátuo | os cogumelos que brilham no escuro da mata | Midnight | `#0E1220` | `#8E8CFF` | `#4F4BD6` |
 | **Enoki** | Esporo | o enoki, fino e cor de creme; o esporo é a semente do fungo | Starlight | `#121110` | `#F5E6C8` | `#6E5B36` |
 | **Musgo** (novo) | Líquen | o musgo e o líquen (fungo + alga) sobre a pedra | claro limpo com verde de mata | `#0D100C` | `#A9D48C` | `#3B6A2A` |
 
 No Musgo, o `ok` vira verde-água (`#6FDDB8` no escuro, `#0F6E5C` no claro) para não se confundir com o destaque verde. Mesmo assim, é o tema com o menor ΔE entre destaque e estado (26–28): o estado continua com ícone e texto, nunca só pela cor. Os valores completos estão em `js/temas.js` do preview.
 
-**Personalize o seu tema (onboarding):** é o passo 2 de 3 do cadastro. Mostra os 5 temas, cada um com prévia ao vivo em escuro e claro, com **Trufa** já marcado como padrão. Tocar num tema repinta o app com uma máscara em círculo saindo do toque. A tela tem a escolha Automático / Claro / Escuro, "Pular" no topo e "Continuar com Trufa". Dá para trocar depois em Conta.
+**Personalize o seu tema (onboarding):** é o passo 2 de 3 do cadastro. Mostra os 5 temas, cada um com prévia ao vivo em escuro e claro, com **Reishi** já marcado como padrão. Tocar num tema repinta o app com uma máscara em círculo saindo do toque. A tela tem a escolha Automático / Claro / Escuro, "Pular" no topo e "Continuar com Reishi". Dá para trocar depois em Conta.
 
 ### 3.2 Três pares de fonte (self-host, woff2 variável 400–800, subset latin; todas OFL 1.1)
 
@@ -317,48 +317,71 @@ Onde quebra no Safari do iPhone: o iOS limita contextos WebGL (cerca de 16) e de
 
 **Por que não entra no app:** o app é Preact com teto de 130 KB gzip de JS inicial e já usa 127,2 KB (o kit com React leva mais 127 KB); dependência de runtime nova exige ADR e o UI SDK é beta; o kit injeta estilos e desenha em canvas, o que briga com a CSP e com "reduzir movimento"; a Apple põe vidro na navegação, e isso o CSS já entrega no iPhone.
 
-## 6. Escolha do dono
+## 6. Decisões do dono (todas fechadas)
 
-> Preencher quando o dono comentar na #381 (a ficha no fim do preview gera o texto).
+Resumo do que o dono disse ao longo das rodadas da #381. A última palavra vale.
 
-- Tema: **(decidido) personalizável pelo usuário, com 5 temas; padrão é o ex-Space Black; descartados Deep Blue, Cosmic Orange e Lavender; "Ônix" saiu** (dono, #381). Nomes finais: _ (proposta: Trufa/Terra, Reishi/Micélio, Lume/Fogo-fátuo, Enoki/Esporo, Musgo/Líquen)
-- Aparência padrão: seguir o sistema (recomendado)
-- Fonte: **Plus Jakarta Sans nos títulos + Inter no texto e nos números tabulares** (dono, rodada 5)
-- Organização: pílula de vidro flutuante, 4 destinos + Mais (recomendado)
-- Até onde vai o vidro: só navegação, mais os boxes de métrica (recomendado)
-- Motion: **Onda** (dono, rodada 5), **com o motion do kit recriado** (rodada 6): molas do kit em `linear()`, toque com puxar/arrastar/soltar, gráficos entrando com mola, sheets crescendo do elemento; o Kit fica só como comparação (§4.5)
-- Marca: **B · Esporos** (dono, rodada 5): não copia sistema existente. Abaixo de 24 px usa o glifo próprio (três discos separados, cor sólida, sem gradiente); acima, os discos de vidro
-- Faixa de dias: **Anéis por dia** (dono, rodada 5): progress em anel, padrão Atividade
-- **Reishi aprovado** pelo dono (rodada 7). O padrão continua sendo o ex-Space Black (Trufa), até o dono dizer outra coisa.
-- **Ícones da barra de baixo aprovados**: não mudam mais.
-- **Nada de tema vazado**: cada tema é fechado. Leitura minha do pedido: o destaque não vem de outro tema. O seletor "Destaque de" saiu do preview e da ficha.
-- Dicas: estilo **B · Ícone + texto** (recomendado; A e C ficam no preview para comparar)
-- Gráficos: **Alto** no iPhone e **Econômico** no Android ou em aparelho fraco, com detecção e escolha manual (§3.4h)
-- Nomes finais dos temas: Trufa, Reishi, Lume, Enoki, Musgo (alternativas em §3.1)
-- Observações: _
+| Tema | Decisão | O que o dono disse (resumo) |
+|---|---|---|
+| Temas | **5 temas aprovados e personalizáveis: Reishi (padrão), Trufa, Lume, Enoki, Musgo.** Deep Blue, Cosmic Orange e Lavender saíram | "Tema personalizável", "nomes inspirados no Myko", "mais dois temas clean, um black piano"; na final: "todos aprovados, Reishi como padrão" |
+| Tema fechado | Cada tema é fechado: o destaque não vem de outro tema | "Nada de tema vazado" |
+| Personalize o seu tema | Passo 2 de 3 do cadastro, prévia ao vivo, Reishi marcado, Pular; esporos vivos da marca no lugar do ícone de paleta; Vidro e Gráficos lado a lado | "Logo depois do cadastro, fácil de pular"; na final: "um ícone com mais personalidade, ligado à marca" |
+| Organização | **Pílula de vidro flutuante, 4 destinos + Mais** | Fechado na rodada final |
+| Vidro | **Padrão** (com o interruptor sólido): navegação, sheets, boxes de métrica e o cartão de destaque. O resto é sólido, e o reflexo é mais limpo | "Vidro com menos reflexo, mais limpo" |
+| Modo claro | "Liquid": vidro branco, um ponto focal por tela | "Claro mais líquido, com hierarquia" |
+| Fonte | **Plus Jakarta Sans** (títulos) + **Inter** (texto e números tabulares) | Escolha direta |
+| Marca | **B · Esporos**, com glifo sólido próprio abaixo de 24 px; só depois do nome final | "Não copia sistema existente" |
+| Faixa de dias | **Anéis por dia** (padrão Atividade) | Escolha direta |
+| Motion | **Onda** (sem React) com as molas do kit em `linear()`; sheets e detalhes crescem do elemento tocado | "Adorei o motion do kit, inclusive nos gráficos"; "o modal que abre do toque ficou ótimo, use em todo lugar" |
+| Interação | **Só toque**: apertar, arrastar, soltar com mola; sem hover; foco de teclado no desktop | "Mobile primeiro" |
+| Gráficos | **Alto** (iPhone) / **Econômico** (Android ou fraco), com detecção e escolha manual | "As animações estão meio travadinhas"; a causa era o redesenho, não o peso (§3.4h) |
+| Dicas | **Ícone + texto**, com alinhamento fixo | "Pílulas com borda redonda têm cara de IA" |
+| Ícones | **Barra: ícones próprios aprovados (não mudam).** Estados e ações em Lucide | "Os ícones de antes eram melhores"; na final: "aprovados" |
+| Chat | Bolhas com hierarquia, avatar discreto, digitando…, 3 chips, composer de vidro, cartões de ação | "Mais cara de chat, só que clean" |
+| Dicas de UI/UX | As 10 dicas de §3.4e; a 10ª (vibrar ao confirmar, desligada por padrão) é proposta minha | Lista do dono, item 10 em aberto |
 
-## 7. Depois da escolha
+**Regra de alinhamento da dica (ícone + texto).**
+- O ícone tem 16 px, fica à esquerda e é **alinhado à primeira linha**: `margin-top: calc((1.35em - 16px) / 2)`.
+- O gap entre ícone e texto é de 6 px.
+- O texto tem 13 px, peso 600, altura de linha 1,35.
+- O texto quebra na própria coluna (grade `16px minmax(0,1fr)`), **sem recuo** sob o ícone.
+- A cor vem de `--st-feito`, `--st-atencao` ou `--st-falta`.
+- Sem caixa, sem contorno, sem pílula.
 
-1. Registrar a escolha na §6 deste documento.
-2. Atualizar `docs/DESIGN.md` (atmosfera, cor, tipografia, navegação, vidro), sem tocar no código. Isso inclui tirar "glassmorphism" e "gradiente roxo" da lista de proibidos e trocar por regras: vidro só na camada escolhida, reflexo cromático só como realce, contraste medido no pior caso do vidro.
-3. Abrir as issues de aplicação, uma zona cada:
+`docs/DESIGN.md` e `docs/agentes/cartao-tela.md` já foram atualizados com estas decisões. Saíram as proibições que conflitavam (glassmorphism, gradiente roxo, "nada passa de 250 ms").
 
-| # | Issue prevista | Zona | O que faz |
-|---|---|---|---|
-| 1 | Tokens dos 5 temas e das dicas | front (`apps/web/src/app.css`) | `--bg … --info`, `--c1..c4`, `--glass-*` e `--st-feito/atencao/falta` por tema (`data-tema`), claro e escuro; cada tema fechado, sem destaque de outro |
-| 2 | Contraste dos temas no teste | core (`packages/core`) | `dicaCores` e a tabela de contraste como função pura com teste (`node --test`): falha se alguma linha cair abaixo de 4,5:1 ou 3:1 |
-| 3 | Preferências de aparência por conta | worker (migration + rota) | Tema, aparência, vidro e gráficos salvos por `user_id`, entrada validada com `http.ts` |
-| 4 | Tela "Personalize o seu tema" | front (cadastro + Conta) | Passo 2 de 3, 5 temas com prévia, padrão Trufa, Pular; Vidro e Gráficos lado a lado; troca depois em Conta |
-| 5 | Níveis gráficos | front (casca) | `data-graf`, detecção (plataforma, núcleos, memória, teste de fps), escolha manual vence; Econômico sem WebGL |
-| 6 | Motion: molas e Onda | front (`lib/onda` + `molas.css`) | `onda.js` sob demanda, molas do kit em `linear()`, lente arrastável, puxar com elástico, sheets do próprio elemento, gráficos com mola; redesenho em duas fases |
-| 7 | Dicas de estado | front (componentes) | Componente `Dica` (estilo B; A e C como variantes), ícones de estado, cores do tema |
-| 8 | Boxes de métrica | front (Hoje) | Vidro, lente sob o dedo, preenchimento com mola, expandir até o detalhe |
-| 9 | Chat clean | front (Chat) | Bolhas com hierarquia, avatar discreto, digitando…, 3 chips, composer de vidro, cartões de ação |
-| 10 | Faixa de dias em anéis | front (Hoje e Treino) | Anéis por dia, `aria-label` por dia, alvo ≥ 44 px |
-| 11 | Fonte | front (`public/fonts/`) | Self-host de Plus Jakarta Sans (títulos) + Inter (texto e números tabulares) |
-| 12 | Navegação | front (`nav.ts`, Mais) | Pílula flutuante 4 + Mais, áreas seguras, ícones próprios aprovados sem mudança |
-| 13 | Marca Esporos | front (`public/`, manifest) | Ícone, glifo pequeno e wordmark; só depois do nome final |
-| 14 | Regras novas de design | docs (`docs/DESIGN.md`) | Vidro e reflexo como realce, mola até 800 ms desligável, dicas sem pílula, níveis gráficos; sai a proibição de glassmorphism |
-| 15 | Cartão de tela e ui-reviewer | agentes (`docs/agentes/`, `.claude/agents/`) | O revisor passa a conferir vidro, dicas, contraste por tema e "reduzir movimento" |
+## 7. Issues de aplicação (uma zona cada)
+
+| # | Issue | Zona | Escopo | Critérios de aceite | Modelo |
+|---|---|---|---|---|---|
+| 1 | Contraste dos 5 temas como função pura | core | `packages/core`: `temas` (os 5 × claro/escuro) + `dicaCores` + `medirContraste` | Teste `node --test` falha se alguma das 380 linhas ficar abaixo de 4,5:1 (texto) ou 3:1 (peça); cada tema fechado | sonnet |
+| 2 | Tokens dos 5 temas no `app.css` | front | `apps/web/src/app.css`, `data-tema` no `html` | Valores iguais aos do core (teste compara); Reishi padrão; claro e escuro; verde-limão sai | sonnet |
+| 3 | Preferência de aparência por conta | worker | migration nova + rota `GET/PUT /api/preferencias` | Tema, aparência, vidro e gráficos por `user_id`; SQL com `bind`; entrada validada com `http.ts`; recusa valor fora da lista | sonnet |
+| 4 | Tela "Personalize o seu tema" | front | cadastro (passo 2) + Conta | 5 temas com prévia ao vivo, Reishi marcado, Pular, Vidro e Gráficos lado a lado; esporos animados (param com reduzir movimento); 390/1280 | sonnet |
+| 5 | Níveis gráficos Alto/Econômico | front | casca (`lib/graficos`) | Detecção por plataforma, núcleos, memória e teste de fps < 28; escolha manual vence; Econômico não carrega WebGL | sonnet |
+| 6 | Motion Onda e molas | front | `lib/onda` (sob demanda, ≤ 4 KB gzip) + `molas.css` gerado | Lente arrastável, puxar com elástico, gráficos com mola, só `transform`/`opacity`; redesenho em duas fases; desliga com reduzir movimento e Vidro sólido; JS inicial segue ≤ 130 KB | opus |
+| 7 | Sheet que cresce do elemento | front | `lib/folha` | Abre e fecha para o elemento tocado (View Transition); sem suporte, sobe direto; arrastar para baixo fecha; foco preso e Esc | sonnet |
+| 8 | Componente `Dica` | front | `lib/ui` + telas Hoje, Comida, Treino, Diário | Ícone + texto com a regra de alinhamento; cores `--st-*`; nenhuma pílula contornada restante (busca no código) | haiku |
+| 9 | Boxes de métrica | front | Hoje | Vidro, lente sob o dedo (sem hover), preenchimento com mola, expande até o detalhe; `aria-label` com valor e meta | sonnet |
+| 10 | Pílula de navegação 4 + Mais | front | `nav.ts`, Mais | Pílula flutuante, ícones próprios aprovados sem mudança, crossfade com blur, áreas seguras; Chat dentro de Mais | sonnet |
+| 11 | Faixa de dias em anéis | front | Hoje e Treino | Anel por dia, estado pela forma, `aria-label` por dia, alvo ≥ 44 px a 390 | haiku |
+| 12 | Chat clean | front | `screens/claude` | Bolhas com hierarquia, avatar discreto, digitando…, até 3 chips, composer de vidro, cartões de ação dentro da conversa | sonnet |
+| 13 | Fontes Jakarta + Inter | front | `public/fonts/` + `app.css` | Self-host woff2 subset, `font-display: swap`, números `tabular-nums`; peso ≤ 80 KB | haiku |
+| 14 | Marca Esporos | front | `public/` (ícones, manifest) | Só depois do nome final; glifo sólido < 24 px; ícone 180/512 | haiku |
+| 15 | Revisor de tela com as regras novas | agentes | `.claude/agents/ui-reviewer.md` | Confere vidro só onde pode, dica sem pílula, contraste por tema, reduzir movimento, Alto/Econômico | haiku |
+
+Ordem sugerida: 1 → 2 → (3, 4, 10 em paralelo, zonas diferentes) → 5 → 6 → 7 → 8, 9, 11, 12, 13 → 14 quando o nome fechar → 15.
+
+## 8. O que ficou sem decisão (para o D-02, componentes)
+
+| Ponto | Minha recomendação |
+|---|---|
+| Nome final (Myko Health é provisório) | Fechar antes da issue 14; a marca Esporos aguenta outro nome ligado a fungo |
+| Aparência padrão (sistema, claro ou escuro) | Seguir o sistema |
+| Vibrar ao confirmar (10ª dica, proposta) | Manter desligado por padrão e só no app instalado; no Safari do iPhone a vibração pela web não funciona |
+| Componentes que ainda não foram desenhados no vidro: input, select, toast, estado vazio, esqueleto, segmento, avatar | D-02 com o mesmo preview: um componente por cartão, claro e escuro, nos 5 temas |
+| Gráficos maiores (semana, volume, peso) | Barras e anéis com `--mola-grafico`, a cor do tema e o valor escrito; desenhar no D-02 |
+| Dicas A (Badge) e C (Alerta em linha) | Ficar só com B; usar C apenas para aviso que pede frase (erro, offline) |
+| Modo treino em tela cheia (vidro e mola no cronômetro) | Mesmo motor; validar no iPhone durante um treino de verdade |
 
 Componentes (D-02) e a aplicação no app (D-03) ficam fora desta issue.
