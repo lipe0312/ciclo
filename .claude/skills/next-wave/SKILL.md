@@ -1,8 +1,8 @@
 ---
 name: next-wave
-description: Roda a próxima onda do backlog do Ciclo num comando — até 3 issues da onda 1 (zonas diferentes) em paralelo, um implementer por issue em worktree próprio, PR verde de cada, pergunta o merge de cada no fim, faz o squash e deixa a main local limpa. Use para "/next-wave", "roda a próxima onda", "roda em paralelo".
+description: Roda a próxima onda do backlog do Ciclo num comando — até 6 issues no Claude Code (3 no Codex) (zonas diferentes) em paralelo, um implementer por issue em worktree próprio, PR verde de cada, pergunta o merge de cada no fim, faz o squash e deixa a main local limpa. Use para "/next-wave", "roda a próxima onda", "roda em paralelo".
 ---
-Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex). Cada frente segue os passos 3–8 da `next-task-full` com estas diferenças, inclusive a economia de `docs/agentes/orquestrador.md` (leia-o antes) (cartões no brief, uma rodada de revisão, gate uma vez por frente). O orquestrador não lê código.
+Orquestra até **6 frentes no Claude Code** e até **3 no Codex** (= `agents.max_concurrent_threads_per_session`). No Claude: **no máximo 2 frentes opus por onda**, o resto sonnet; nunca duas frentes na mesma zona tocando os mesmos arquivos (itens dependentes da mesma zona viram uma frente só, em sequência, num worktree). Cada frente segue os passos 3–8 da `next-task-full` com estas diferenças, inclusive a economia de `docs/agentes/orquestrador.md` (leia-o antes) (cartões no brief, uma rodada de revisão, gate uma vez por frente). O orquestrador não lê código.
 
 ## Entrada
 `/next-wave [--frentes N] [#a #b #c]`. Sem ids: a onda 1 da `next-issue`.
