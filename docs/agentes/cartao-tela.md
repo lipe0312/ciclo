@@ -17,6 +17,10 @@ Resumo de `docs/DESIGN.md`. Os tokens vivem em `apps/web/src/app.css` (nunca hex
 - Sem culpa nem exclamação. O assistente é **Chat**; nome de fornecedor só no passo a passo de conexão. Sem logo ou print de terceiros.
 - A cor nunca é o único sinal: o valor vem escrito.
 
+**Padrões aprovados (D-02/D-03):** antes de criar tela, siga `docs/DESIGN.md` § "Padrões aprovados" (comida > componentes > identidade).
+- Ícone: Lucide traço 1,8, solto ou dentro de botão; **sem caixinha ou círculo colorido** de enfeite (`docs/design/decisao-componentes.md` §2.8).
+- Sem espaço vazio em 390, 1280 e 1600 px (§12.1); Chat com ≤ 3 sugestões, sem rolagem lateral em 390 (§13, dica 8).
+
 **Proibido:** emoji como ícone, sombra pesada, `dangerouslySetInnerHTML`, script inline.
 
 **ui-reviewer, "Quebrado" (bloqueia):** erro de console ou CSP, layout estourado em 390, texto cortado, ação principal invisível, contraste ilegível, alvo < 44 px, dado aparecendo como HTML.

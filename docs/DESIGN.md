@@ -29,18 +29,33 @@ São 5 temas, todos aprovados. O usuário escolhe o tema no cadastro e em Conta,
 - **Contraste é medido, não estimado**: texto ≥ 4,5:1 e peça de interface ≥ 3:1. Isso vale também no pior caso do vidro (um bloco branco ou preto passando atrás) e para as cores de dica sobre o cartão e sobre o próprio tom. Hoje são 380 linhas e todas passam.
 - O reflexo `--c1..--c4` é **só realce**: borda do vidro a no máximo 20–30%, luz de fundo fraca e marca. Nunca é fundo de texto.
 
-### Espaço, raio, alvo
+### Tokens que existem hoje no `app.css`
+Os valores abaixo são os do código (D-03, #383). As tabelas de Cor e Movimento e a de Tipografia descrevem o alvo da identidade e entram pelas issues de aplicação. Trocar um valor é trocar o token no `:root` do `app.css`; nenhuma regra usa cor, espaço, raio ou duração solta.
+
+| Grupo | Tokens (valor de hoje) |
+|---|---|
+| Cor (claro e escuro) | `--bg` `--sup` `--sup-2` `--sup-3` `--txt` `--sub` `--borda` `--borda-ctrl` `--acc` `--acc-bg` `--acc-txt` `--foco` `--ok` `--warn` `--bad` `--info` `--hatch` `--scrim` |
+| Cor fixa (igual nos dois temas) | `--on-cor` e `--papel` (branco), `--mask-on`, `--card-dark-bg` / `-txt` / `-sub` (cartão escuro), `--dor-1` `--dor-2` `--dor-2-bg` `--dor-3` (mapa de dor), `--diff-menos` `--diff-mais` |
+| Espaço | `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 24 px (escala de 4), mais os meios-degraus que o app já usa: `--sp-px` 1, `--sp-0` 2, `--sp-0b` 3, `--sp-1b` 6, `--sp-2b` 10, `--sp-2c` 9, `--sp-3b` 14, `--sp-4b` 18, `--sp-4c` 20, `--sp-5b` 22, `--sp-6` 28, `--sp-7` 32, `--sp-8` 40, `--sp-9` 48, `--sp-nav` 104 (reserva da barra inferior), `--sp-rodape` 120 |
+| Raio | `--r` 12 (cartão, estado), `--r-btn` 10 (botão, input, segmento), `--r-chip` 999, `--r-sheet` 16 (topo da sheet), `--r-circ` 50%, `--r-3` `--r-4` `--r-6` `--r-8` `--r-9` |
+| Alvo | `--alvo` 44 px: menor área de toque |
+| Movimento | `--dur-0` 80, `--dur-1` 150, `--dur-2` 200, `--dur-3` 250 ms; `--dur-pulse` 1 s, `--dur-pisca` 1,2 s, `--dur-pulso` 2,4 s, `--dur-alterna` 3 s (ciclos de animação); `--ease` `cubic-bezier(.2,.8,.2,1)` |
+| Profundidade e layout | `--sombra-1` (cartões) e `--sombra-2` (cartão aberto), hoje sem sombra; `--raio-cartao` 12 px; `--gap-cartao` 12 px; `--margem` 16 px (32 px a partir de 960 px); `--sheet-largura` 600 px. Os valores novos (raio 22–38, gap 10–12, margem de 40 px no computador, sombras) entram na #410 e na #418 trocando só estes tokens |
+| Vidro | `--glass-bg`, `--glass-blur`, `--glass-sat`, `--glass-borda`, `--glass-brilho`: hoje reproduzem a superfície sólida (receita `.vidro`, ainda sem uso). `data-vidro="solido"` no `html`, ou `prefers-reduced-transparency: reduce`, força opaco, sem blur e sem brilho |
+| Fonte | `--font` |
+
+### Espaço, raio, alvo (alvo da identidade)
 | Token | Valor | Uso |
 |---|---|---|
 | `--sp-1` … `--sp-5` | 4 / 8 / 12 / 16 / 24 px | espaçamento (múltiplos de 4) |
 | `--r` | 12 px | cartão, estado, sheet (16 px no topo) |
 | `--r-btn` | 10 px | botão, input, segmento |
 | `--r-chip` | 999 px | chip de escolha (não é usado em dica de estado) |
-| `--r-vidro` | 22–30 px | cartão de vidro, box de métrica, sheet |
+| `--r-vidro` | 22–30 px | cartão de vidro, box de métrica, sheet (ainda não existe no `app.css`; entra na #410) |
 | `--alvo` | 44 px | menor área de toque |
 
 ### Tipografia
-**Plus Jakarta Sans** nos títulos (26,6 KB) e **Inter** no texto e nos números tabulares (47,1 KB). As duas são self-host em woff2 variável, subset latin, `font-display: swap`, OFL 1.1. Corpo 15 px; `.small` 13; `.tiny` 12; `h2` 17; `h1` 22–28 (clamp); `.big` 34 (um por cartão). **Inputs com 16 px no celular** (o iOS não dá zoom). Números com `tabular-nums` (`.num`).
+**Hoje o app usa a pilha do sistema** (`--font`: `system-ui`, `-apple-system`, `Segoe UI`, `Roboto`); nenhuma fonte é baixada (o nome "Inter" na pilha só vale se já estiver instalada no aparelho). **O alvo** é Plus Jakarta Sans nos títulos (26,6 KB) e Inter no texto e nos números tabulares (47,1 KB), self-host em woff2 variável, subset latin, `font-display: swap`, OFL 1.1; só entra pela issue de aplicação da fonte. Corpo 15 px; `.small` 13; `.tiny` 12; `h2` 17; `h1` 22–28 (clamp); `.big` 34 (um por cartão). **Inputs com 16 px no celular** (o iOS não dá zoom). Números com `tabular-nums` (`.num`).
 
 ### Movimento
 Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) convertidas em curvas CSS `linear()` (`molas.css`), mais dois canvas WebGL2 pequenos (fundo e barra) carregados sob demanda (3,7 KB gzip).
@@ -68,9 +83,53 @@ Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) con
 
 Detecção: Android vira Econômico. Com `hardwareConcurrency` ≤ 2 ou `deviceMemory` ≤ 2, também. Depois, um teste de 2 s de rAF: abaixo de 28 fps, cai para Econômico. **A escolha manual vence sempre** ("Gráficos: Alto / Econômico" na tela de tema e em Conta).
 
+## Padrões aprovados (D-02 + D-03)
+Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/decisao-comida.md` (tabela "Padrões aprovados (comida)"). Em conflito vale o mais novo: comida (D-03) > componentes (D-02) > identidade (D-01). Lê-se só a linha e o link; o detalhe fica no arquivo citado.
+
+| Padrão | Regra curta | Detalhe |
+|---|---|---|
+| Reishi padrão, 5 temas | Cor só dos tokens do tema | `design/decisao-identidade.md` §6 |
+| Pílula de navegação | Vidro embaixo no celular; lateral no computador | `design/decisao-identidade.md` (D-01) |
+| Sheets que crescem do elemento | View Transition do botão, `--mola-abre` | `design/decisao-identidade.md` (D-01) |
+| Dica ícone + texto | Estado com ícone e palavra; cor nunca sozinha | `design/decisao-identidade.md` (D-01) |
+| Onda | Motor de fundo e mola; Alto e Econômico | `design/decisao-identidade.md` (D-01) |
+| Só toque | Sem hover; alvos ≥ 44 px | `design/decisao-identidade.md` (D-01) |
+| Modo treino: cartão que expande, numa tela só | Lista de cartões; o exercício abre mostrando imagem, séries, último treino, descanso e registro juntos; sem espaço vazio | `design/decisao-componentes.md` §2.3 |
+| Imagem no ângulo do movimento | Perfil ou frente; porção destacada com o nome escrito | `design/decisao-componentes.md` §2.4 |
+| Último treino fantasma | Rótulo "Último treino"; campos começam com o valor; "Feito" registra sem digitar | `design/decisao-componentes.md` §2.6 |
+| Gráficos: Sólido arredondado | Canto de 4 px na ponta, linha de 2 px, rótulo seletivo, tabela alternativa | `design/decisao-componentes.md` §3.2 |
+| Mapa de dores: toque no corpo | Tela Mais → Dores; tocar abre intensidade, tipo e histórico | `design/decisao-componentes.md` §4 |
+| Mapa de dores: toque preciso | Sheet grande: Frente \| Costas \| Lista; busca; vizinhas ≤ 4; 26 porções + 16 articulações | `design/decisao-componentes.md` §4.1, §4.2 |
+| Evolução: lista + "Ver no mapa" | Lista por músculo; tocar abre página de detalhe | `design/decisao-componentes.md` §5 |
+| Profundidade e fluidez | Vidro só na camada de controle; duas alturas de sombra | `design/decisao-componentes.md` §2.9, §11 |
+| e1RM ao vivo, recorde oculto | Só aparece ao passar o recorde; 1 kg × 1 rep não conta | `design/decisao-componentes.md` §2.5 |
+| Descanso: anel | Esvazia no palco; "Vai!" no fim; sem vibrar na web | `design/decisao-componentes.md` §2.7 |
+| Ícones: Lucide 1,8 | Solto ou dentro de botão; proibida caixinha colorida | `design/decisao-componentes.md` §2.8 |
+| Menu do computador retrátil | Recolhe para ícones; aberto a partir de 1100 px | `design/decisao-componentes.md` §12.2 |
+| Sem espaço vazio | Grade pela largura do contêiner; 390 a 1920 px | `design/decisao-componentes.md` §12.1 |
+| Registro: conversa do dia | Composer com texto e microfone; resposta vira cartão editável | `design/decisao-comida.md` §2.1 |
+| Por refeição: anel + 5 colunas | Proteína do dia; "Proteína \| Calorias" troca a métrica | `design/decisao-comida.md` §2.2 |
+| Proporção da proteína | `round(P × 4 ÷ K × 100)`, teto 100, rótulo escrito | `design/decisao-comida.md` (fórmula) |
+| Meta por refeição: sem meta | A meta é do dia; a coluna mostra a parte dela | `design/decisao-comida.md` §2.4 |
+| Sugestões: até 3 chips | Pelo contexto: refeição da hora, o que falta, "Não X" | `design/decisao-comida.md` §2.5 |
+| Registrar: só nas dúvidas + Desfazer | Claro entra com Desfazer por 5 s; vago vem como prévia | `design/decisao-comida.md` §2.6 |
+| Carboidrato e gordura | Fora por enquanto; depende do core | `design/decisao-comida.md` §4 |
+
+**10 dicas de UI/UX** (regra, valores e como testar em `design/decisao-componentes.md` §13):
+1. Pulse to confirm: ação que grava pulsa o elemento tocado (500 ms).
+2. Expand the same element: abre do elemento tocado e volta a ele (800 ms).
+3. Crossfade icons w/ blur: ícone que troca cruza, não pisca (200 ms, blur 3 px).
+4. Rubber band: arrastar além do limite resiste; soltar volta com mola.
+5. Reveal with masks: conteúdo novo entra por `clip-path`, nunca animando `height`.
+6. Stage the focus: com algo aberto, o resto recua e só um `.pri` pede atenção.
+7. Fitts: alvo ≥ 44 px; ação principal de 56 px no terço de baixo.
+8. Hick: poucas escolhas (vizinhas ≤ 4, busca ≤ 6, Chat ≤ 3 sugestões).
+9. Doherty: primeiro retorno em < 100 ms; resultado em < 400 ms (medido na issue de app).
+10. Háptico: proposta, desligada por padrão; na web nada vibra.
+
 ## Navegação
 - **Pílula de vidro flutuante** no celular, com **4 destinos + Mais** (Hoje, Treino, Diário, Comida; o Chat e o resto ficam em Mais). Tem 64–66 px de altura e fica a 12 px das bordas mais a área segura. A lente de vidro marca a aba atual, desliza com mola e se arrasta com o dedo. No computador, barra lateral de vidro.
-- **Ícones da barra: os próprios do Ciclo (aprovados; não mudam).** Grade de 24, 26 px na barra, traço 1,75 no inativo e 2,1 com preenchimento de 22% no ativo, trocados com crossfade e blur. Fora da barra (estado, ação), Lucide com traço 2.
+- **Ícones da barra: os próprios do Ciclo (aprovados; não mudam).** Grade de 24, 26 px na barra, traço 1,75 no inativo e 2,1 com preenchimento de 22% no ativo, trocados com crossfade e blur. Fora da barra (estado, ação), Lucide com traço 1,8, solto ao lado do texto ou dentro de botão; **proibida a caixinha ou círculo colorido de enfeite** (`design/decisao-componentes.md` §2.8).
 - **Toda tela tem saída previsível.** Fora das 5 raízes, o topo mostra `‹ Destino` (componente `Voltar`, `lib/voltar`). O destino é o nível de cima (`voltarDe` no core), nunca `history.back`: Semana → Hoje, dia → Semana, exercício → Exercícios, telas do Mais → Mais, Mais → Hoje. Teste: `packages/core/test/navegacao.test.ts`.
 - **Esc** (computador) e **arrasto da borda esquerda** (app instalado no iPhone) levam ao mesmo destino. Esc com sheet aberto fecha só o sheet.
 - O modo treino tem o próprio `×` (sair sem encerrar).
