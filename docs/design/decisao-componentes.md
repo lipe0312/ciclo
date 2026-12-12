@@ -1,10 +1,12 @@
 # D-02 · Catálogo de componentes: opções, medidas e escolha
 
-> Issue #382 · fase 10 · zona `design` · Status: **parte 1, rodada 3. Decididos: modo treino B numa tela só, gráficos Sólido arredondado, último treino como fantasma, mapa de dores por toque no corpo (Esporo) e evolução em lista + "Ver no mapa" com página de detalhe. Abertos: descanso (faixa ou anel), e1RM e recordes, ícones do treino.** Este PR só tem documento. Base visual fechada na D-01 (`docs/design/decisao-identidade.md` §6): Myko Health, Reishi padrão e escuro ao abrir, 5 temas, Plus Jakarta Sans + Inter nos números, marca Esporos, motor Onda, níveis gráficos Alto/Econômico, só toque, mobile first.
+> Issue #382 · fase 10 · zona `design` · Status: **parte 1 (treino e gráficos) FECHADA na rodada 4. Decididos: modo treino B numa tela só, gráficos Sólido arredondado, último treino como fantasma, e1RM ao vivo com recorde oculto, descanso no anel com "Vai!", ícones Lucide, mapa de dores com toque preciso (sheet grande, busca e lista), evolução em lista + "Ver no mapa" com página de detalhe, lateral retrátil e grade sem espaço vazio no computador. Nada aberto nesta parte.** Este PR só tem documento. Base visual fechada na D-01 (`docs/design/decisao-identidade.md` §6): Myko Health, Reishi padrão e escuro ao abrir, 5 temas, Plus Jakarta Sans + Inter nos números, marca Esporos, motor Onda, níveis gráficos Alto/Econômico, só toque, mobile first.
 
 ## Padrões aprovados (seguir daqui em diante)
 
-Lista viva: cada decisão do dono entra aqui e vale para toda tela nova. Rodada 3 da D-02, dezembro de 2026.
+Lista viva: cada decisão do dono entra aqui e vale para toda tela nova. Rodada 4 da D-02, dezembro de 2026.
+
+**A parte treino e gráficos da D-02 está FECHADA** (rodada 4). Mudança daqui em diante só por decisão nova do dono, registrada nesta tabela.
 
 | Padrão | De onde | Regra curta |
 |---|---|---|
@@ -21,13 +23,20 @@ Lista viva: cada decisão do dono entra aqui e vale para toda tela nova. Rodada 
 | **Mapa de dores: toque no corpo, figura Esporo como veio** | D-02 rodada 3 | Tela própria (Mais → Dores), fora do modo treino; corpo particionado Esporo com as 16 articulações; tocar abre intensidade, tipo e histórico logo abaixo (§4) |
 | **Evolução por músculo: lista + "Ver no mapa"** | D-02 rodada 3 | Lista por músculo; o botão troca para o corpo (Esporo) pintado pelo volume. Tocar num músculo abre a **página de detalhe**: séries 2×/semana, e1RM com recordes, carga da melhor série e o último treino série a série (§5) |
 | **Profundidade e fluidez** | D-02 rodada 3 | Vidro só na camada de controle; dentro dele, preenchimento translúcido, brilho de 1 px e sombra curta; duas alturas de sombra; molas da Onda em todo toque (§2.9, §11) |
+| **e1RM ao vivo, recorde oculto** | D-02 rodada 4 | O e1RM (Epley, `packages/core/src/loads.ts`) é recalculado a cada mudança de carga ou reps, mas **nada aparece** até a série passar o recorde. Carga bruta nunca vira recorde; 1 kg × 1 rep não conta. Quando bate: selo "Novo recorde · e1RM" com pulso e uma tremidinha curta no padrão Onda; parado com "reduzir movimento". O último treino aparece como está (§2.5) |
+| **Descanso: anel** | D-02 rodada 4 | O anel esvazia no palco; −15, +15 e o botão principal no terço de baixo. No fim: o anel vira "Vai!", pulsa, uma onda passa pelo cartão e o foco volta ao botão da série. **Sem vibrar na web** (§2.7) |
+| **Ícones: Lucide** | D-02 rodada 4 | Lucide (ISC), traço de 1,8 px, solto ao lado do texto ou dentro de um botão de verdade. **Proibido:** ícone dentro de quadradinho ou círculo colorido arredondado só para enfeitar (o "boxezinho de IA"). A barra de navegação segue com os ícones próprios da D-01 (§2.8) |
+| **Mapa de dores: toque preciso** | D-02 rodada 4 | Tela inicial só com as dores marcadas + "Ver detalhes". Marcar é na sheet grande que cresce do botão: Frente \| Costas \| Lista, corpo ampliado, busca por nome popular ou técnico. Toque ambíguo abre o seletor das vizinhas (no máximo 4, um toque a mais). 26 porções + 16 articulações (§4) |
+| **Menu do computador retrátil** | D-02 rodada 4 | A lateral recolhe para ícones com um botão de 44 px no topo dela, com a mola da Onda (passa um pouco e volta). Aberta a partir de 1100 px; recolhida no tablet (§12) |
+| **Sem espaço vazio** | D-02 rodada 4 | Nada de buraco nem quadradão vazio, no iPhone e no computador: grade que se reorganiza pela largura do contêiner, cartões que esticam, colunas que dividem o número de cartões, margens iguais. Conferido em 390, 1024, 1280, 1600 e 1920 (§12) |
+| **10 dicas de UI/UX** | D-01 §3.4e + D-02 rodada 4 | Regra, valores, onde e como testar em §13. Valem em toda issue de tela |
 
 ## 1. Onde ver
 
 - **Preview (fora do git):** `../myko-design-preview/d02-treino-graficos/` (pasta irmã do clone). Abrir com um servidor estático (`python3 -m http.server` dentro da pasta) e visitar `index.html`. Todos os dados e imagens são fictícios.
 - **Qual arquivo vale para o app:** o `index.html` principal roda sob a mesma CSP do app (`script-src 'self'`, sem script inline; larguras, posições e atrasos só via CSSOM). `publicar/index.html` é a cópia de um arquivo só, com CSS, JS e fontes embutidos de propósito, gerada por `scripts/publicar.mjs` para o artifact privado.
-- **O que foi reaproveitado da D-01, sem mudança:** `css/preview.css`, `css/molas.css` (as molas do kit em `linear()`), `css/myko.css` (tokens, vidro, pílula, sheet, dica ícone + texto, níveis Alto/Econômico), `js/temas.js`, `js/contraste.js`, `js/icones.js`, `js/marca.js` e `js/onda.js` (o motor Onda). O que é novo fica em `css/d02.css`, `css/d02-r3.css` (rodada 3), `js/d02-*.js` e `js/icones-familias.js` (gerado de `vendor/icones`).
-- **Seletores (rodada 3):** só o que ainda está aberto (**Descanso**, **e1RM e recordes**, **Ícones do treino**) e os de conferência (tema, aparência, gráficos Automático/Alto/Econômico, vidro padrão ou sólido, zona do polegar, áreas seguras, descanso curto de 12 s). As opções descartadas saíram: A e C do modo treino, "Imagem | Registro", estilos de gráfico 2 a 4, figuras Micélio e Low-poly, opções B e C do mapa de dores e da evolução, e as opções de "Última vez".
+- **O que foi reaproveitado da D-01, sem mudança:** `css/preview.css`, `css/molas.css` (as molas do kit em `linear()`), `css/myko.css` (tokens, vidro, pílula, sheet, dica ícone + texto, níveis Alto/Econômico), `js/temas.js`, `js/contraste.js`, `js/icones.js`, `js/marca.js` e `js/onda.js` (o motor Onda). O que é novo fica em `css/d02.css`, `css/d02-r3.css` (rodada 3), `css/d02-r4.css` e `js/d02-r4.js` (rodada 4), `js/d02-*.js` e `js/icones-familias.js` (gerado de `vendor/icones`).
+- **Seletores (rodada 4):** nada fica aberto. Sobram só os de conferência: tema, aparência, gráficos Automático/Alto/Econômico, vidro padrão ou sólido, zona do polegar, áreas seguras, descanso curto de 12 s e, na seção do computador, a largura (1024 tablet, 1280, 1600, 1920). Saíram na rodada 4: faixa de descanso, opções B e C do e1RM, Phosphor e Tabler, e a ficha de escolha. Antes já tinham saído A e C do modo treino, "Imagem | Registro", estilos de gráfico 2 a 4, figuras Micélio e Low-poly e as opções B e C do mapa de dores e da evolução.
 - **Scripts do preview:** `scripts/contraste.mjs` (tabela de contraste; sai com erro se uma linha falhar), `scripts/medir.mjs` (fps e thread principal no Chrome headless), `scripts/cdp.mjs` (screenshot e medida), `scripts/publicar.mjs` (cópia de um arquivo só), `scripts/icones.mjs` (famílias de ícones).
 
 ## 2. Modo treino em tela cheia
@@ -40,8 +49,8 @@ Sessão fictícia: Supino reto (4 × 8), Remada curvada (4 × 10), Desenvolvimen
 |---|---|
 | Abrir o exercício | O cartão da lista cresce até virar a tela do exercício (View Transition, `--mola-abre`); ‹ fecha o cartão e volta à lista, sem sair do treino |
 | Registrar a série | "Feito" registra o que está nos campos (o fantasma do último treino, se a pessoa não mexeu), mostra um aviso no topo e entra no descanso |
-| Descanso | Na mesma tela, num espaço próprio: faixa de vidro ou anel no palco (escolha aberta, §2.7). 75 a 90 s no real; 12 s com o seletor de teste. −15 s, +15 s; tocar na contagem pausa |
-| Próxima série | Começa sozinha quando o descanso acaba (o botão pulsa e o aviso diz a série), ou por "Começar série N" |
+| Descanso | Na mesma tela: o anel no palco esvazia com o tempo (§2.7). 75 a 90 s no real; 12 s com o seletor de teste. −15 s e +15 s ao lado do botão, no terço de baixo; tocar no anel pausa |
+| Próxima série | Quando o descanso acaba, o anel vira "Vai!" (700 ms), uma onda passa pelo cartão e o foco volta ao "Feito" da série seguinte; ou "Começar série N" a qualquer hora |
 | Corrigir uma série feita | Tocar no chip dela; a cabeça diz "Editando a série 1 · feita"; cada − ou + grava e avisa; "Desfazer" devolve a série para agora |
 | Adicionar série | Chip "+" no fim dos chips (até 12) |
 | Trocar exercício | Sheet que cresce do botão: ir para outro exercício da sessão ou substituir o atual. Substituir troca também a imagem (ex.: Elevação lateral, vista de frente) e o último treino |
@@ -62,9 +71,9 @@ O dono pediu uma visualização única, sem espaço vazio e sem alternar entre i
 2. **Palco:** a imagem do exercício, que ocupa o espaço que sobra (mínimo de 150 px; ~330 px num iPhone de 390 × 844). Detalhes em §2.4.
 3. **Chips das séries (44 px):** §2.9.
 4. **Último treino:** uma linha com cada série do último treino deste exercício nesta academia, com a série de agora marcada. §2.6.
-5. **Descanso:** só durante o descanso, no seu espaço (faixa de 64 px) ou dentro do palco (anel). §2.7.
+5. **Descanso:** o anel de 170 px dentro do palco, com a imagem apagada atrás. §2.7.
 6. **Carga e Reps:** stepper de 56 × 52 px nos botões, valor no meio, arrastar para os lados também muda (18 px = um passo). "Sobrar 1–2" vai no rótulo de Reps.
-7. **e1RM** (escolha aberta, §2.5) e **o botão principal** (Feito, Começar série N, ou Desfazer + Ir à série N na edição).
+7. **O botão principal** (Feito; no descanso, −15 · Começar série N · +15; na edição, Desfazer + Ir à série N). O selo do recorde não ocupa linha: aparece no canto do palco só quando bate (§2.5).
 
 O mapa de dor não aparece no modo treino. O corpo particionado também saiu do cartão: a porção trabalhada agora fica destacada na própria imagem do exercício.
 
@@ -85,17 +94,20 @@ A porção trabalhada é uma forma cheia no destaque do tema, com um halo de dua
 
 **Figura do corpo (mapa de dores e evolução): Esporo, como veio.** Formas cheias e macias, com o vão entre as porções. Micélio e Low-poly saíram do preview.
 
-### 2.5 e1RM e recordes no cartão (escolha aberta)
+### 2.5 e1RM e recordes: ao vivo, recorde oculto (decidido na rodada 4)
 
-**ERM (fala do dono) = e1RM + recordes.** e1RM é a carga estimada para 1 repetição a partir de carga × reps. O app já calcula com a fórmula de Epley (`packages/core/src/loads.ts`: `kg × (1 + reps/30)`). Recorde é o maior e1RM antes de hoje, por exercício e por academia nas máquinas. O preview usa a mesma fórmula.
+**ERM (fala do dono) = e1RM + recordes.** e1RM é a carga estimada para 1 repetição a partir de carga × reps, pela fórmula de Epley que o app já usa (`packages/core/src/loads.ts`: `epley(kg, reps) = kg × (1 + reps/30)`). Recorde é o maior e1RM antes de hoje, por exercício e por academia nas máquinas.
 
-| Opção | Durante a série (cartão B) | Prós | Contras |
-|---|---|---|---|
-| **A · e1RM ao vivo** | "e1RM 76,0 kg · recorde 76,0 · 05/12", que muda ao mexer em carga ou reps; quando passa o recorde, aparece "Novo recorde" (ícone de troféu) com pulso | Ajuda a escolher a carga; é o que o app já mostra, só que ao vivo | Mais um número na tela; quem não conhece e1RM pede uma explicação curta na 1ª vez |
-| **B · Só quando bate** | Nada até a série passar o recorde; aí o selo "Novo recorde" pulsa | Cartão limpo; o recorde vira surpresa boa | Não ajuda a escolher a carga |
-| **C · Quanto falta** | "Para bater o recorde (76,0): 62,5 kg × 8 ou 60 kg × 9" | Traduz o e1RM em carga e reps, que é o que se ajusta | Pode empurrar para a falha quando o plano pede sobrar 1–2 reps; texto longo |
+**Como ficou:**
 
-Nas três: o aviso "Novo recorde · e1RM 79,2 kg" ao registrar, "Recordes de hoje (e1RM)" no resumo do fim e o anel vazado no gráfico da Evolução. **Minha recomendação continua A**, com a explicação curta na primeira vez.
+- o e1RM é recalculado **ao vivo** a cada −, +, arraste ou fantasma, mas **não aparece** no cartão;
+- o recorde fica **oculto** até a série bater. Aí entra o selo "Novo recorde · e1RM 79,2 kg" no canto do palco, sem empurrar nada;
+- **conta como recorde só se:** há histórico do exercício nesta academia (a 1ª vez só cria a base, sem selo); reps de 1 a 12 (acima disso o Epley perde precisão); carga > 0; e o e1RM arredondado a 0,1 kg passa o recorde arredondado. **Carga bruta nunca decide.** 1 kg × 1 rep dá e1RM 1,03 e não passa de nada; 62,5 kg × 4 (70,8) não bate 60 × 8 (76,0), mesmo com mais carga;
+- **animação quando bate:** a máscara revela o selo da esquerda (320 ms), ele pulsa a 1,08 com `--mola-press` e dá uma tremidinha de senoide amortecida (±3, ±2, ±1 px, 420 ms). Só na primeira vez que a série passa; mexer de novo sem cair abaixo não repete. Com "reduzir movimento", o selo aparece parado;
+- **último treino como está** (o dono gostou): a linha "Último treino · data · academia" com cada série segue igual (§2.6);
+- ao registrar: aviso "Novo recorde · e1RM 79,2 kg" e o botão pulsa; no fim, "Recordes de hoje (e1RM)"; na Evolução, o anel vazado no gráfico.
+
+No preview: Supino, carga + (60 → 62,5 kg × 8 = 79,2 > 76,0) mostra o selo; voltar a 60 kg tira o selo.
 
 ### 2.6 Último treino e fantasma (decidido pelo dono)
 
@@ -104,36 +116,24 @@ Nas três: o aviso "Novo recorde · e1RM 79,2 kg" ao registrar, "Recordes de hoj
 - **Fantasma nos campos:** a série N começa com a carga e as reps da série N do último treino. Enquanto a pessoa não mexe, o valor aparece em tom secundário (contraste de texto, ≥ 4,5:1), com o ícone de histórico e "como no último" embaixo. "Feito" registra o fantasma sem digitar. Ao tocar em − ou + (ou arrastar), o valor fica sólido. Se a pessoa subiu a carga numa série, as próximas que ela ainda não mexeu seguem a carga nova.
 - **Mapa de acompanhamento na Evolução:** §5.
 
-### 2.7 Descanso (escolha aberta)
+### 2.7 Descanso: anel (decidido na rodada 4)
 
-O descanso fica num espaço próprio, na mesma tela, sem tela vazia.
+- **O anel** de 170 px aparece no palco, com a imagem apagada atrás (16%). Ele **esvazia** com o tempo (`stroke-dashoffset` de 0 a 100, só ele e o texto mudam, a cada 250 ms). Tocar no anel pausa e continua.
+- **Ajustes no terço de baixo:** −15 (60 × 56 px) · "Começar série N" · +15 (60 × 56 px), no lugar do "Feito". Isso tirou o contra da rodada 3 (ajustes no meio da tela, fora do polegar).
+- **Animação de volta, quando acaba:** o anel se enche de novo no destaque (300 ms) e vira **"Vai!"** com "série N" embaixo; pulsa; 700 ms depois a tela volta à série, **uma onda** (anel de 3 px do destaque) sai do centro do palco e cresce até 5× sumindo em 850 ms; o chip da série de agora e o "Feito" pulsam; **o foco vai para o "Feito"**; o aviso diz "Vai! · série N de M". Com "reduzir movimento": sem pulso nem onda, "Vai!" por 400 ms e o foco volta igual.
+- **Sem vibrar na web.** Som e aviso com a tela bloqueada seguem o app de hoje (push).
+- A faixa de vidro saiu do preview.
 
-| Opção | Como é | Prós | Contras |
-|---|---|---|---|
-| **Faixa de vidro** | Faixa de 64 px entre o último treino e os campos: −15 · contagem com ícone de cronômetro e "Próxima: série 2 de 4" · +15. Enche da esquerda para a direita com a borda em onda (Onda), só com `transform` | Tudo continua à vista (imagem, séries, último treino, campos da próxima série); controles no terço de baixo; nada pula de lugar | Número menor (28 px) que o do anel |
-| **Anel no palco** | O anel de 150 px aparece no palco, com a imagem apagada atrás; −15 e +15 ao lado | Número grande, lê de longe; conversa com os anéis por dia da D-01 | A imagem some no descanso; os ajustes ficam no meio da tela, fora da zona do polegar |
+### 2.8 Ícones: Lucide (decidido na rodada 4)
 
-**Minha recomendação: Faixa de vidro.** É a única que mantém a tela inteira útil durante o descanso. Com o celular apoiado, o número da faixa sobe para 34 px.
-
-### 2.8 Ícones do treino (escolha aberta; licença livre)
-
-O dono pediu ícones modernos e clean, que combinem com o Liquid Glass e com o Myko. O preview aplica três famílias aos 13 ícones do treino e das séries: voltar, trocar, apoiado, check, menos, mais, cronômetro, pausa, histórico, recorde, desfazer, peso e fechar. O seletor "Ícones" troca a família ao vivo. Os SVG foram baixados do unpkg para `vendor/icones/<família>`, com a LICENSE junto, e convertidos por `scripts/icones.mjs`.
-
-| Família | Licença | Como fica | Prós | Contras |
-|---|---|---|---|---|
-| **Phosphor duotone** | MIT | Traço macio + camada de fundo translúcida no destaque do tema (34%) | A camada translúcida conversa com o vidro e com os esporos sem desenho extra; cantos redondos, peso perto da Jakarta; 6 pesos e 1.500+ ícones | Fica diferente dos estados em Lucide da D-01 (trocar juntos na parte 2); grade de 256 |
-| **Lucide** | ISC | Traço de 1,8 px | Já é a base dos estados e ações da D-01; o mais usado com o shadcn | O mais comum; sem preenchimento, perde presença no vidro |
-| **Tabler** | MIT | Traço de 2 px, geométrico | Maior catálogo livre (barra, anilha, cronômetro); traço firme de longe | Mais técnico e menos macio que a marca |
-
-Também pesquisei:
-
-- **Solar:** CC BY 4.0, que pede atribuição. Ficou de fora.
-- **Huge Icons:** o pacote livre é MIT. Ficou de fora para manter três famílias.
-- **SF Symbols:** só serve de referência visual. A licença da Apple não permite usar fora das plataformas dela.
-
-Ícones da barra: continuam os próprios, aprovados na D-01. Nos ícones de linha simples (voltar, menos, mais, check, fechar), o duotone usa o regular, porque a camada de fundo vira um bloco.
-
-**Minha recomendação: Phosphor duotone** no treino e, se o dono gostar, nos estados e ações da parte 2.
+- **Lucide** (ISC) em todo o treino, estados e ações: traço de 1,8 px, pontas redondas, grade de 24. Os SVG ficam em `vendor/icones/lucide` com a LICENSE; os que faltavam no treino (painel abrir/fechar, busca, lista, limpar) são do mesmo pacote.
+- **A barra de navegação** segue com os ícones próprios aprovados na D-01 (par inativo/ativo).
+- **O que incomodava o dono** eram os "boxezinhos com round e cor padrão de IA". Regra para não voltarem:
+  - ícone **solto** ao lado do texto (dica ícone + texto) ou **dentro de um botão de verdade** (alvo de 44 px, fundo neutro do vidro ou nenhum);
+  - **nunca** quadradinho ou círculo colorido só para enfeitar um ícone (nem no destaque, nem em tons pastel, nem em grade de "features");
+  - o fim do treino perdeu o medalhão de 96 px cheio no destaque: agora é o check de 64 px solto, na cor do destaque;
+  - a amostra de famílias (ícones em caixinhas) saiu do preview junto com Phosphor e Tabler.
+- Como testar: procurar no diff por um ícone cujo pai tenha `background` de cor e `border-radius` sem ser botão; o ui-reviewer marca como "Quebrado".
 
 ### 2.9 Chips das séries, ícones e profundidade (rodada 3)
 
@@ -182,7 +182,7 @@ Na rodada 1 havia quatro estilos (Sólido arredondado, Linha fina, Vidro com ref
 
 O novo mapa junta as 16 articulações (círculos) com as porções de músculo do corpo particionado. As porções têm lado (esquerdo e direito), porque dor é de um lado.
 
-**O que vale nas três opções:**
+**O que vale sempre:**
 
 - a mesma escala leve, média e forte, com o nível escrito, uma legenda e as cores do aviso ao ruim (contraste em §7.2);
 - tipo em chips;
@@ -191,9 +191,64 @@ O novo mapa junta as 16 articulações (círculos) com as porções de músculo 
 - o aviso de profissional sempre visível na folha: "Isto não é diagnóstico. Dor forte, que piora, que acorda você ou vem com formigamento: procure um médico ou fisioterapeuta.";
 - o botão "Ajustar o treino com o Chat", que abre o Chat com a dor já descrita (skill de dor).
 
-**Alvo de toque:** as porções pequenas (deltoide lateral, antebraço) têm menos de 44 px desenhadas. Por isso um toque a até 30 px escolhe a porção mais próxima, testado no preview: tocar fora do deltoide lateral escolhe "Deltoide lateral direito".
+**Decidido pelo dono (rodada 3): A · Toque no corpo, boneco Esporo.** B (dores ativas primeiro) e C (linha do tempo) saíram do preview.
 
-**Decidido pelo dono: A · Toque no corpo.** O corpo fica em cima. Tocar abre intensidade, tipo e histórico logo abaixo. As dores ativas vêm numa lista compacta, depois. B (dores ativas primeiro) e C (linha do tempo) saíram do preview. O histórico do local continua na folha.
+### 4.1 Fluxo de toque preciso (rodada 4, decidido)
+
+O corpo pequeno dava clique errado. Agora:
+
+1. **Tela inicial do mapa:** só o que já está marcado. Um cartão "Marcadas agora · 3 dores" com o corpo (frente e costas, 170 px de altura) onde só as porções e articulações marcadas aparecem pintadas, a legenda leve/média/forte, a lista das dores (nome com lado, nível, tipo, desde quando, fortalecimento) e **"Ver detalhes"** (o botão principal). O corpo dessa tela não recebe toque de marcar. Embaixo: "Ajustar o treino com o Chat" e "Passaram: …".
+2. **Marcar:** "Ver detalhes" (ou tocar numa dor da lista) abre a **sheet grande que cresce do elemento**, do topo (52 px) até o fim da tela. Dentro, de cima para baixo: busca, **Frente | Costas | Lista** e o corpo **ampliado**, um lado por vez, com 470 px de altura (1,9× o desenho; 2,3× no computador). Tocar numa dor da lista já abre com ela escolhida e na vista certa.
+3. **Cada toque acerta uma porção.** Teste de toque: o centro do dedo e mais 8 pontos num anel de 12 px.
+   - centro dentro de uma porção só → ela;
+   - centro no círculo de dentro de uma articulação → a articulação;
+   - centro em duas coisas (ex.: músculo e o halo da articulação) ou fora de tudo com duas ou mais vizinhas no anel → **seletor das vizinhas**: um balão de vidro "Qual destes?" no ponto do toque, com até 4 botões de 48 px. É **um toque a mais**, nunca 3 ou 4;
+   - fora de tudo, com uma vizinha só → ela; com nenhuma → nada muda.
+4. **Escolhida a porção**, o painel entra revelado por máscara logo abaixo do corpo (a sheet rola até ele): nome com lado, leve/média/forte, tipo, histórico, "Salvar e ajustar o treino" e o aviso de profissional. Salvar fecha a sheet, volta ao cartão e a linha da dor pulsa.
+5. **Busca** (campo de 16 px, sem acento, cada palavra precisa aparecer, no máximo 6 resultados): acha por nome popular ou técnico, em pt-BR. Ex.: "batata" → Panturrilha; "isquio" → Posterior de coxa; "omoplata" → Escápula; "TFL" → Lateral da coxa. Cada resultado tem "Esq." e "Dir." (44 px) ou "Marcar" (cervical e lombar). O "limpar" entra com crossfade e blur.
+6. **Lista:** todas as porções por região, com os mesmos botões de lado: Pescoço e coluna · Ombros e escápulas · Braços · Tronco · Quadril e coxas · Pernas e pés.
+7. **Fecha** no ×, no fundo, arrastando para baixo (rubber band) e volta para o "Ver detalhes".
+
+**No computador:** o resumo fica à esquerda (o corpo estica para encher a coluna) e o seletor preciso fica sempre aberto à direita, com o corpo de 520 px; "Ver detalhes" leva o foco para a busca.
+
+### 4.2 Porções que dá para marcar
+
+**26 porções de músculo** (cada uma com lado esquerdo e direito) e **as 16 articulações de hoje**. As 20 entradas do desenho da rodada 3 eram 18 porções distintas (deltoide lateral e antebraço aparecem nas duas vistas); a rodada 4 juntou 8 que faltavam para dor.
+
+| Região | Porção (vista) | Também acha por |
+|---|---|---|
+| Pescoço e coluna | **Pescoço** (frente, nova) | esternocleidomastoideo, ECOM, escalenos, torcicolo |
+| | Trapézio (costas) | trapézio superior, médio, cangote |
+| | Lombar (costas) | eretores da espinha, paravertebrais, parte baixa das costas |
+| Ombros e escápulas | Deltoide anterior (frente) | frente do ombro |
+| | Deltoide lateral (frente e costas) | deltoide médio, lado do ombro |
+| | Deltoide posterior (costas) | parte de trás do ombro |
+| | **Manguito rotador** (costas, nova) | infraespinhal, supraespinhal, redondo menor, subescapular |
+| | **Romboides** (costas, nova) | entre as escápulas, meio das costas |
+| Braços | Bíceps (frente) | bíceps braquial, braquial, muque |
+| | Tríceps (costas) | tríceps braquial, parte de trás do braço |
+| | Antebraço (frente e costas) | flexores e extensores do punho, braquiorradial |
+| Tronco | Peito superior (frente) | peitoral maior clavicular |
+| | Peito inferior (frente) | peitoral maior esternal |
+| | **Serrátil** (frente, nova) | serrátil anterior, costelas |
+| | Abdômen (frente) | reto abdominal, barriga |
+| | Oblíquo (frente) | lado da barriga, cintura |
+| | Dorsal (costas) | latíssimo do dorso, grande dorsal |
+| Quadril e coxas | Glúteo (costas) | glúteo máximo, bumbum |
+| | **Glúteo médio** (costas, nova) | glúteo mínimo, lado do quadril, abdutores |
+| | **Flexor do quadril** (frente, nova) | iliopsoas, psoas, ilíaco |
+| | **Adutores** (frente, nova) | parte de dentro da coxa, virilha |
+| | Quadríceps (frente) | reto femoral, vasto lateral e medial |
+| | **Lateral da coxa** (frente, nova) | trato iliotibial, banda iliotibial, TFL |
+| | Posterior de coxa (costas) | isquiotibiais, isquiossurais, bíceps femoral |
+| Pernas e pés | Canela (frente) | tibial anterior, canelite |
+| | Panturrilha (costas) | batata da perna, gastrocnêmio, sóleo, gêmeos |
+
+**Articulações (16):** ombro, cotovelo, punho, quadril, joelho e tornozelo, cada uma com lado (12); escápula direita e esquerda (2); cervical (1); lombar, a coluna (1). Na busca: "pulso" → Punho, "patela" ou "menisco" → Joelho, "omoplata" → Escápula, "tendão de aquiles" → Tornozelo.
+
+**Ficou de fora de propósito:** mão, pé e fáscia plantar (sem exercício que o app ajuste por eles hoje; a nota livre cobre). Para entrar depois, é uma linha no mapa de porções e uma forma no desenho.
+
+**Chaves no app:** `<porção>-e` e `<porção>-d` (ex.: `manguito-d`), articulações como hoje (`ombro-e`, `cervical`, `lombar-j`). O nome escrito é sempre "Nome · lado direito", que evita erro de gênero ("panturrilha direito").
 
 ## 5. Evolução por músculo: lista + "Ver no mapa" (decidido)
 
@@ -216,7 +271,7 @@ Cada cartão tem o botão "tabela", que troca o gráfico por uma `<table>` com o
 
 ## 6. Paridade de funcionalidades
 
-Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `corpo`, atualizado na rodada 3 (o que mudou está marcado com **r3**). **Status:**
+Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `corpo`, atualizado nas rodadas 3 e 4 (o que mudou está marcado com **r3** e **r4**). **Status:**
 
 - **coberta:** está no preview;
 - **readaptada:** existe hoje e tem lugar definido no novo design, sem tela desenhada nesta rodada;
@@ -242,12 +297,12 @@ Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `co
 | Mini-barra "Treino em andamento" | Pílula de vidro acima da navegação | falta desenhar |
 | Topo do modo treino: sair (o treino continua), séries x/y, relógio, volume vs média, Terminar, ⋯, progresso | Topo da lista (×, séries, relógio, barra de progresso) + cabeça do cartão aberto (‹, série, trocar, apoiado) | coberta em parte (volume % e Terminar falta desenhar) |
 | Outros exercícios em miniatura com estado (feito, parcial, não fiz, trocado) | Lista B com dica de estado | coberta (parcial e "não fiz" falta desenhar) |
-| Referências: última vez, últimas 4, melhor marca (e1RM), e1RM hoje com "recorde", aviso por academia | **r3:** linha "Último treino · data · academia" com cada série + fantasma (§2.6); e1RM e recorde (§2.5); últimas sessões na página de detalhe da Evolução (§5) | coberta (aviso por academia = a academia escrita na linha e "Primeira vez neste exercício em …") |
+| Referências: última vez, últimas 4, melhor marca (e1RM), e1RM hoje com "recorde", aviso por academia | **r3:** linha "Último treino · data · academia" com cada série + fantasma (§2.6); **r4:** e1RM ao vivo com recorde oculto, selo só quando bate (§2.5); últimas sessões na página de detalhe da Evolução (§5) | coberta (aviso por academia = a academia escrita na linha e "Primeira vez neste exercício em …") |
 | Linha por série: "última", kg, reps (ou tempo), ✓ que conclui e desfaz | Chips + último treino + stepper com fantasma (2.3, 2.6) | coberta (tempo em s falta desenhar) |
 | Seletor Tempo \| Reps | Segmentado no cartão B | falta desenhar |
 | Adicionar série (até 12) e remover a última pendente | **r3:** chip "+" no fim dos chips de série | coberta em parte (adicionar; remover a última pendente falta desenhar) |
 | Botão grande "Concluir série N · kg × reps", próximo exercício, terminar, avanço sozinho | "Feito" do cartão B; avanço sozinho | coberta |
-| Descanso automático (−15/+15, pular, "Vai!", vibra, apita, push; tempos por superset e circuito) | **r3:** faixa de vidro ou anel no palco, na mesma tela (§2.7); "Começar série N" pula | coberta (som, push e tempos especiais seguem o app) |
+| Descanso automático (−15/+15, pular, "Vai!", vibra, apita, push; tempos por superset e circuito) | **r4:** anel no palco que esvazia; −15/+15 no terço de baixo; "Vai!" com onda e foco de volta (§2.7); "Começar série N" pula | coberta (**r4:** não vibra na web, decisão do dono; som, push e tempos especiais seguem o app) |
 | Não fiz, com motivo em chips (dor leva ao mapa), desfazer, "Prefiro trocar" | ⋯ do cartão B → sheet | falta desenhar |
 | Mídia do seu aparelho, exercício personalizado (descrição, YouTube) | Palco do cartão aberto + sheet "Como fazer" | readaptada |
 | Aviso quando o treino muda no meio | Dica de atenção no topo | readaptada |
@@ -261,10 +316,13 @@ Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `co
 | Treino-resumo: janela 4 semanas/3 meses, volume por músculo com meta, força e1RM, presença, cardio | Evolução por músculo (§5: lista, mapa e detalhe) + gráficos da rodada 1 | coberta em parte (janela 3 meses, presença e cardio falta desenhar) |
 | Evolução: abas Treino, Comida, Saúde, Corpo; períodos até Personalizado; diferença vs período anterior e começo; "Ver os números" | Gráficos da rodada 1 + §5; tabela = "Ver os números" | coberta em parte (seletor de período falta desenhar) |
 | Conquistas do período; destaque na Home (Ver/Dispensar) | Cartão de destaque (vidro) | falta desenhar |
-| Mapa de dor: 16 articulações, leve/média/forte, tipo, quando, exercício, nota, salvar e ajustar | Mapa de dores (§4), tela própria fora do treino | coberta (quando, exercício e nota falta desenhar) |
-| Dores ativas: fortalecimento, evitados, Melhorou, Passou, aviso médico | Mapa de dores (§4) | coberta em parte (Melhorou e Passou falta desenhar) |
+| Mapa de dor: 16 articulações, leve/média/forte, tipo, quando, exercício, nota, salvar e ajustar | **r4:** tela inicial só com as marcadas + sheet grande com Frente \| Costas \| Lista, busca e seletor das vizinhas; 26 porções + as 16 articulações (§4.1, §4.2) | coberta (quando, exercício e nota falta desenhar) |
+| Dores ativas: fortalecimento, evitados, Melhorou, Passou, aviso médico | **r4:** lista do cartão "Marcadas agora" com fortalecimento; "Passaram" embaixo (§4.1) | coberta em parte (evitados, Melhorou e Passou como ação falta desenhar) |
+| Navegação no computador (barra lateral de hoje) | **r4:** lateral de vidro retrátil (ícones ↔ ícones + nome), tablet recolhido (§12) | coberta |
 | Medidas (braço, cintura), peso da semana, atalho para a Evolução | Aba Corpo da Evolução (gráfico de peso da rodada 1) | readaptada |
 | Dor muscular 0/1/2 no check-in | Diário (fora desta parte) | readaptada |
+
+**O que mudou na rodada 4:** e1RM ao vivo com recorde oculto; descanso só no anel, com os ajustes embaixo e o "Vai!"; ícones Lucide sem caixinha; mapa de dores com toque preciso, busca e lista (8 porções novas); lateral retrátil; computador sem espaço vazio (treino, gráficos, dores e evolução em mestre e detalhe).
 
 **O que mudou na rodada 3:** o cartão B virou uma tela só (a vista Imagem saiu); a imagem do exercício ganhou ângulo e a porção destacada; o último treino passou a mostrar cada série com a academia; o fantasma pré-preenche os campos; o descanso ganhou espaço próprio; o chip "+" adiciona série; a Evolução ganhou a página de detalhe com "Suas cargas" e o último treino série a série.
 
@@ -284,12 +342,16 @@ Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `co
 - cardio;
 - conquistas;
 - seletor de período e janela de 3 meses;
-- Melhorou e Passou nas dores;
+- evitados, Melhorou e Passou como ações nas dores;
 - quando, exercício e nota da dor.
+
+Nada disso é desta parte: vai para a parte 2 da D-02 (§10), que desenha sheets, segmentado, campos e estado vazio.
 
 ## 7. Medidas
 
 ### 7.1 Desempenho
+
+**Rodada 4: tempo até o primeiro quadro depois do toque** (Doherty, §13), Chrome headless a 390 px, do `click` ao `requestAnimationFrame` seguinte: abrir a sheet de dores 9 ms; toque ambíguo no corpo até o seletor 16 ms; escolher a vizinha 18 ms; busca a cada letra 13 ms (redesenha só o seletor e devolve o foco); Feito 11 ms; +15 s 13 ms; Começar série + carga 18 ms; recolher a lateral 14 ms. Todos abaixo de 100 ms; o resultado completo (fim da mola) fica em 800 ms e pode ser interrompido. As cenas de fps abaixo são da rodada 3: na rodada 4 a faixa saiu (menos uma animação no descanso) e o anel só muda o `stroke-dashoffset`; o mapa de dores ganhou 8 porções (mesmo SVG, sem animação). Peso do código (gzip -9): `d02-r4.css` 4,4 KB e `d02-r4.js` 6,3 KB, sem dependência nova.
 
 **Rodada 3.** Mac (Apple Silicon), Chrome headless, 430 × 900 @3x, 6 s por cena, 2026-12-12, na tomada (60 fps), com o cartão aberto numa tela só. O que separa os níveis é a thread principal e o custo do quadro, medido sem o teto de vsync.
 
@@ -317,7 +379,7 @@ Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `co
 
 ### 7.2 Contraste (`scripts/contraste.mjs`)
 
-**360 de 360 pares passam** (36 por tema e aparência × 5 temas × escuro e claro), e o validador ordinal da skill passa nos 10. Na rodada 3 entraram 9 pares do cartão aberto, medidos sobre o vidro com o preenchimento: valor fantasma (secundário) e valor digitado no campo, contagem e rótulo na faixa de descanso cheia, número e ✓ do chip feito, borda do chip de agora e o esporo, série atual do último treino e o halo do músculo (peça). O rótulo da faixa ficava em 3,6–4,4:1 no secundário e passou a usar o texto. Na rodada 2 entraram: o corpo (porção neutra, principal, ajuda, principal × neutra) e a dor (leve, média, forte, forte × leve). O validador ordinal da skill dataviz (`validateOrdinal`) também passa em todos, para o par 2ª vez → 1ª vez. Mínimos usados:
+**360 de 360 pares passam** (36 por tema e aparência × 5 temas × escuro e claro), e o validador ordinal da skill passa nos 10. Rodado de novo na rodada 4: as peças novas (selo do recorde, "Vai!", seletor das vizinhas, busca, lateral) usam só pares já medidos (texto sobre vidro e preenchimento, destaque sobre o fundo, nível de dor). Na rodada 3 entraram 9 pares do cartão aberto, medidos sobre o vidro com o preenchimento: valor fantasma (secundário) e valor digitado no campo, contagem e rótulo na faixa de descanso cheia, número e ✓ do chip feito, borda do chip de agora e o esporo, série atual do último treino e o halo do músculo (peça). O rótulo da faixa ficava em 3,6–4,4:1 no secundário e passou a usar o texto. Na rodada 2 entraram: o corpo (porção neutra, principal, ajuda, principal × neutra) e a dor (leve, média, forte, forte × leve). O validador ordinal da skill dataviz (`validateOrdinal`) também passa em todos, para o par 2ª vez → 1ª vez. Mínimos usados:
 
 - marca de gráfico, silhueta, músculo e botão contra o fundo: ≥ 3:1;
 - texto: ≥ 4,5:1, inclusive no balão de vidro;
@@ -326,6 +388,13 @@ Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `co
 - músculo × silhueta: razão ≥ 1,8 ou ΔE ≥ 30. No Enoki claro o destaque ficava perto da silhueta (1,72), e o músculo passou a usar o tom do botão de destaque, que é mais escuro.
 
 ### 7.3 Telas conferidas
+
+**Rodada 4** (screenshots `r4-*.png` em `../myko-design-preview/d02-treino-graficos/shots/`):
+
+- **390:** selo "Novo recorde · e1RM 79,2 kg" depois de +carga; anel no descanso com −15 · Começar série 2 · +15; "Vai!"; dores (cartão "Marcadas agora"), sheet com o ombro escolhido, busca "batata", lista por região; a página inteira;
+- **computador:** 1024 (tablet, lateral recolhida), 1280, 1280 com a lateral recolhida pelo botão, 1600 e 1920; treino, gráficos 2 × 2, dores (resumo + seletor) e evolução (lista + detalhe) sem buraco;
+- **fluxo no Chrome headless:** abrir a sheet → toque entre ombro e peito → seletor "Ombro · lado direito / Peito superior · lado direito" → escolher → busca "batata" → Panturrilha, "isquio" → Posterior de coxa (o foco fica no campo) → toque no meio do quadríceps escolhe direto → Feito → +15 → Começar série 2 → +carga → recolher a lateral;
+- **erros:** nenhum erro de console ou de CSP (só o 404 do favicon do servidor de teste); nenhuma rolagem lateral em 390, 1280 e 1600.
 
 **Rodada 3** (screenshots `r3-*.png` em `../myko-design-preview/d02-treino-graficos/shots/`):
 
@@ -354,6 +423,14 @@ Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `co
 - No sono, o rótulo fica só na maior noite e a média vai no título, para não pôr um número em cada coluna (regra da skill).
 - No Econômico a animação é curta (320 ms) em vez de parada; parada só com "reduzir movimento".
 - No 1280 o modo treino mostra a lista da sessão ao lado do cartão aberto.
+- **Rodada 4:**
+  - o recorde só conta com reps de 1 a 12 e com histórico do exercício na academia (a 1ª vez cria a base sem selo);
+  - o selo do recorde fica no canto do palco, para não empurrar o registro quando aparece;
+  - no descanso, −15 e +15 foram para o lado do botão principal (terço de baixo), e o "Vai!" dura 700 ms antes de voltar à série;
+  - as 8 porções novas foram escolhidas pelas dores mais comuns em academia (manguito, romboides, trapézio, lombar, adutores, flexor do quadril, banda iliotibial, glúteo médio); mão, pé e fáscia plantar ficaram de fora;
+  - o nome com lado é "Nome · lado direito" (evita erro de gênero);
+  - o modo treino no computador não tem a lateral (é tela cheia, como no iPhone);
+  - o fim do treino trocou o medalhão colorido pelo check solto (regra dos ícones).
 - **Rodada 3:**
   - se a pessoa sobe a carga numa série, as próximas que ela ainda não mexeu seguem a carga nova (o fantasma continua nas reps);
   - "sobrar 1–2" foi para o rótulo de Reps, para a cabeça do cartão caber em 390 px;
@@ -365,18 +442,11 @@ Levantamento de `apps/web/src/screens/treino`, `treino-resumo`, `evolucao` e `co
 
 ## 9. Escolha do dono
 
-Já decidido: **modo treino B numa tela só**, **gráficos 1 · Sólido arredondado**, **último treino como fantasma nos campos**, **mapa de dores por toque no corpo (Esporo, como veio)**, **evolução em lista + "Ver no mapa" com página de detalhe**, e a D-01 inteira.
-
-Responder na #382 (a ficha do preview gera o texto):
-
-- **Descanso:** Faixa de vidro (recomendado) / Anel no palco.
-- **e1RM e recordes:** A · ao vivo (recomendado) / B · só quando bate / C · quanto falta.
-- **Ícones do treino:** Phosphor duotone (recomendado) / Lucide / Tabler.
-- Observações livres.
+**Tudo decidido; a parte treino e gráficos está FECHADA** (rodada 4): modo treino B numa tela só; gráficos 1 · Sólido arredondado; último treino como fantasma; **e1RM ao vivo com recorde oculto**; **descanso no anel** com "Vai!"; **ícones Lucide**; mapa de dores por toque no corpo (Esporo) com **toque preciso, busca e lista**; evolução em lista + "Ver no mapa" com página de detalhe; **lateral retrátil** e **nada de espaço vazio**; as 10 dicas (§13). A dica 10 continua proposta minha, sem confirmação do dono.
 
 ## 10. O que fica para a parte 2 da D-02
 
-Botões, transições entre telas, ícones, menu e árvore de navegação, sheets, navegação sem beco, campos, seletor, aviso, estado vazio, esqueleto, segmentado, convite e cadastro, "gerando seu treino", as constraints de UI escritas e as issues de aplicação (critérios de aceite da #382).
+Botões, transições entre telas, menu e árvore de navegação (a lateral retrátil e os ícones Lucide já estão decididos aqui), sheets, navegação sem beco, campos, seletor, aviso, estado vazio, esqueleto, segmentado, convite e cadastro, "gerando seu treino", as constraints de UI escritas e as issues de aplicação (critérios de aceite da #382).
 
 ## 11. Constraints de UI/UX (rodada 3)
 
@@ -395,11 +465,63 @@ Regras que adotei no preview e que valem para as telas da parte 2. Cada uma tem 
 | Profundidade macia, geometria redonda, espaço para respirar | Duas alturas de sombra, raio 22–38 px, gap de 10–12 px | shadcn/ui estilo Luma (mar. 2026: "inspirado no macOS Tahoe, sem o vidro") |
 | Alvo ≥ 44 px, contraste 4,5:1 no texto, só `transform` e `opacity` na animação, sem emoji como ícone, uma família de ícones por contexto | Chips de 44, botões de 52–56; 360 pares medidos; faixa e anel só com `transform` e `stroke-dashoffset` | skill `ui-ux-pro-max` (Accessibility, Touch, Performance) |
 | Marcas finas, canto de 4 px só na ponta, 2 px de fundo entre segmentos, legenda com ≥ 2 séries, rótulo seletivo, tabela alternativa, nunca dois eixos | Colunas de 2×/semana, linhas de e1RM e de carga em gráficos separados, último treino série a série | skill `dataviz` |
-| Ícone de licença livre, com a licença junto | Lucide (ISC), Phosphor (MIT), Tabler (MIT) em `vendor/icones`; Solar (CC BY 4.0) e SF Symbols (só Apple) de fora | npm registry (campo `license`) e os arquivos LICENSE |
+| Ícone de licença livre, com a licença junto | **Lucide (ISC), decidido na rodada 4**, em `vendor/icones/lucide`; Phosphor e Tabler saíram do preview; Solar (CC BY 4.0) e SF Symbols (só Apple) de fora | npm registry (campo `license`) e os arquivos LICENSE |
+| Ícone sem caixinha decorativa | Ícone solto ao lado do texto ou dentro de um botão de verdade; nunca dentro de quadrado ou círculo colorido só de enfeite | Pedido do dono (rodada 4); skill `ui-ux-pro-max` (evitar padrões genéricos) |
+| Sem espaço vazio | Grade por largura do contêiner, cartões que esticam, colunas que dividem o número de cartões (§12) | Pedido do dono (rodada 4) |
 
 **Fontes:**
 
 - Apple HIG, Materials: developer.apple.com/design/human-interface-guidelines/materials. O WebFetch só trouxe o título; as regras vêm do HIG e da WWDC25 que conheço. Conferir na página antes de citar literalmente.
 - Material 3, Motion: m3.material.io/styles/motion. Mesma ressalva.
 - shadcn/ui: ui.shadcn.com/docs/changelog, `2025-10-new-components` e `2026-03-luma`.
+
+## 12. Layout: sem espaço vazio e menu retrátil (rodada 4, decidido)
+
+### 12.1 Regra de layout
+
+Vale no iPhone e, principalmente, no computador. Conferido em 390, 1024 (tablet), 1280, 1600 e 1920.
+
+1. **Nada de buraco.** Nenhuma área vazia dentro do conteúdo: cartão órfão com espaço ao lado, coluna curta ao lado de uma longa, cartão grande com pouco dentro.
+2. **A grade segue o contêiner, não a janela.** Use `@container` na tela (a lateral aberta ou recolhida muda a largura útil). Margem lateral fixa de 40 px no computador e 16 px no iPhone; o conteúdo centraliza com largura máxima (treino 1280 px, gráficos 1500 px), e as margens que sobram ficam iguais dos dois lados.
+3. **Colunas que dividem o número de cartões.** 4 gráficos → 1 coluna abaixo de 760 px, 2 × 2 acima. Se sobrar um, ele estica pela linha (`grid-column: 1/-1`), como o cartão de séries no detalhe da evolução.
+4. **Cartões esticam.** Na mesma linha, a mesma altura (`align-items: stretch`), e o gráfico encosta embaixo. As linhas da grade usam `minmax(auto, 1fr)`: enchem a altura da tela quando cabe e nunca espremem o conteúdo.
+5. **Colunas de mestre e detalhe rolam sozinhas.** Evolução (lista | detalhe) e dores (resumo | seletor) ocupam a altura toda; a coluna curta estica a lista (linhas com `minmax(84px, 1fr)`) ou o corpo, em vez de deixar vazio embaixo.
+6. **Só o que cabe com boa UX.** Para encher o espaço, estica o que já existe (imagem, corpo, linhas); nada de pôr um cartão a mais só para tapar buraco.
+7. **iPhone:** o cartão do treino preenche a tela (o palco absorve a sobra); a tela de dores empilha corpo e lista em vez de deixar o corpo numa coluna com vazio embaixo.
+
+**Como fica em cada tela do computador:**
+
+| Tela | Layout |
+|---|---|
+| Modo treino | Sem lateral (tela cheia). Lista da sessão (1 fr) + cartão aberto (1,7 fr), as duas na altura toda; os cartões da lista esticam e a miniatura cresce |
+| Gráficos | 2 × 2 enchendo a altura; 1 coluna abaixo de 760 px |
+| Dores | Resumo à esquerda (o corpo estica) e o seletor preciso à direita, sempre aberto |
+| Evolução | Lista à esquerda (linhas esticam, a atual com contorno) e o detalhe do músculo à direita; o detalhe vira 2 colunas a partir de 1150 px de tela, com o cartão de séries na linha inteira |
+
+**Como testar:** screenshot em 390, 1280 e 1600 (e 1024 com a lateral recolhida); procurar um retângulo de fundo sem conteúdo maior que um cartão. O ui-reviewer marca como "Quebrado".
+
+### 12.2 Menu do computador retrátil
+
+- **Aberta:** 274 px (lateral de 260 px + 14 de margem), ícone + nome. **Recolhida:** 98 px (84 + 14), só ícones de 60 px de largura, com o nome no `aria-label`.
+- **Botão** de 44 px no topo da lateral (Lucide `panel-left-close` ↔ `panel-left-open`, com crossfade e blur), `aria-expanded`. Abaixo de 1100 px (tablet) começa recolhida; a escolha da pessoa fica guardada.
+- **Animação Liquid Glass:** FLIP só com `transform`, 800 ms com `--mola-abre` (passa um pouco e volta). O vidro da lateral é desenhado em três fatias: as pontas de 28 px ficam fixas (o canto não deforma), a do meio estica em `scaleX` e a ponta direita desliza; o conteúdo desliza junto (`translateX`). Os nomes somem em 120 ms ao recolher e voltam em 250 ms (atraso de 80 ms) ao abrir. Com "reduzir movimento", troca seca.
+
+## 13. 10 dicas: regra e onde aplicar
+
+Para os agentes implementadores seguirem em toda issue de tela. Todas desligam com `prefers-reduced-motion` (troca seca, sem quique) e no nível Econômico ficam curtas (≤ 320 ms, sem quique). Molas em `apps/web/src/app.css` (`--mola-*`, §Movimento do `docs/DESIGN.md`).
+
+| # | Dica | Regra objetiva | Valores | Onde aparece | Como testar |
+|---|---|---|---|---|---|
+| 1 | Pulse to confirm | Toda ação que grava algo pulsa o elemento que a pessoa tocou (ou o resultado) | Escala 1 → 1,06 → 1 em 500 ms, `cubic-bezier(.3,1.4,.5,1)`, com halo de 0 a 16 px sumindo; selo do recorde 1 → 1,08 com `--mola-press` | Feito, "Vai!", chip da série de agora, selo do recorde, "Salvar e ajustar" (a linha da dor pulsa), porção escolhida | Tocar e ver a classe `.pulsa` (ou a animação) no elemento certo; sem ela com "reduzir movimento" |
+| 2 | Expand the same element | O que abre nasce do elemento tocado e volta para ele ao fechar | View Transition, grupo `met`, 800 ms `--mola-abre`; sem suporte, troca seca | Cartão do exercício → cartão aberto; Sair e Trocar; "Ver detalhes" → sheet de dores; linha do músculo → detalhe da evolução | Gravar a tela: o retângulo cresce do botão; fechar volta para ele |
+| 3 | Crossfade icons w/ blur | Ícone que troca de estado não pisca: os dois estão no DOM e cruzam | 200 ms de opacidade e blur de 3 px; escala 0,6 → 1 com `--mola-press` (350 ms) | Barra (inativo ↔ ativo), botão da lateral (fechar ↔ abrir), "limpar" da busca, check do exercício | Alternar devagar (DevTools a 10%): os dois ícones aparecem juntos, borrados, no meio |
+| 4 | Rubber band past the edge | Arrastar além do limite resiste; soltar volta com mola | Para baixo acompanha o dedo e fecha a partir de 110 px; para cima anda `√dy × 3`; solta com `--mola-gel` (850 ms) | Sheets (treino e dores), rolagem no topo e no fim | Arrastar a alça para cima: anda pouco e volta; para baixo > 110 px: fecha |
+| 5 | Reveal with masks | Conteúdo novo que entra numa área existente aparece por máscara, não por salto | `clip-path: inset()` de 320 a 450 ms, `cubic-bezier(.3,.9,.2,1)` | Selo do recorde (da esquerda), painel da dor e resultados da busca (de cima), título das telas | Ver o recorte andando; nada de `height` animado |
+| 6 | Stage the focus | Com algo aberto por cima, o resto recua e só uma coisa pede atenção | Fundo a escala 0,94 e brilho 0,72; barra a 50% e 0,96; desfoque de 6 px atrás do cartão aberto só no Alto; um `.pri` por tela; no "Vai!", o foco do teclado vai para o Feito | Sheets, cartão aberto, sheet de dores, fim do descanso | Abrir a sheet: o fundo encolhe; no fim do descanso `document.activeElement` é o Feito |
+| 7 | Fitts | O que se toca muito é grande e fica no terço de baixo | Alvo ≥ 44 px; ação principal 56 px de altura; −15/+15 60 × 56; seletor das vizinhas 48 px; Esq./Dir. 56 × 44 | Cartão aberto, descanso, mapa de dores, lista e busca | Ligar "Zona do polegar" no preview; medir com o ui-reviewer |
+| 8 | Hick | Poucas escolhas por vez | Seletor das vizinhas ≤ 4; busca ≤ 6 resultados; barra com 4 destinos + Mais; lateral com 6; chat ≤ 3 sugestões; 1 ação principal por cartão | Mapa de dores, navegação, Chat | Contar opções visíveis em cada passo |
+| 9 | Doherty (< 400 ms) | A tela responde no primeiro quadro e o resultado aparece em < 400 ms; a mola pode durar até 800 ms, mas nunca bloqueia | Medido na rodada 4: 9 a 18 ms do toque ao quadro seguinte; ação otimista (o botão vira "Feito" na hora) e aviso com "Desfazer" | Todo toque; busca redesenha só o seletor | `performance.now()` no `click` até o `requestAnimationFrame` seguinte < 100 ms; resultado visível < 400 ms |
+| 10 | "Comment tips for #10" (**proposta**, o dono não especificou) | Háptico opcional, **desligado por padrão**, só no app nativo (Taptic); **na web nada vibra** (decisão do dono para o descanso) | Toque curto de 12 ms ao confirmar, quando ligado | Conta → "Vibrar ao confirmar" (app nativo) | Na web, conferir que `navigator.vibrate` nunca é chamado |
+
+**Conferido no preview inteiro (rodada 4):** o que faltava e foi corrigido: rubber band nas sheets do D-02 (só existia na D-01), crossfade no botão da lateral e no "limpar", máscara no selo, no painel da dor e na busca, crescer do elemento na sheet de dores e no detalhe da evolução, foco de volta ao Feito no fim do descanso e o medalhão colorido do fim (trocado pelo check solto).
 
