@@ -29,7 +29,7 @@ Legenda: **[of]** = página oficial lida; **[3a]** = fonte de terceiros, não co
 
 Observações que mudam o roteiro:
 - **Todas as IAs com MCP próprio exigem servidor na internet pública**; o domínio de staging serve, localhost não.
-- **Escrita com confirmação humana** é regra em Gemini e Muse. A "prévia de uso único" do Myko (simular → confirmar) já conversa com isso: a IA mostra a prévia e a pessoa aprova.
+- **Escrita com confirmação humana** é regra em Gemini e Muse. A "prévia de uso único" do Myko (simular → confirmar) conversa com isso, mas na comida só é obrigatória com `comida_aprovacao=sempre` (o padrão); a IA deve pedir `simular:true` sempre.
 - **Claude e Gemini conectam pela nuvem deles.** Se o staging estiver atrás de proteção por IP ou Cloudflare Access, a conexão falha.
 
 ## 2. Padrão "Mande para a sua IA"
@@ -55,7 +55,7 @@ Notas de redação:
 - Curta de propósito: cabe em qualquer chat e em WhatsApp.
 - **Nunca** pede token, e-mail ou senha. O consentimento acontece na tela `/autorizar` do Myko (Face ID, escolha de ler ou ler e escrever).
 - O nome `ciclo_estado` é o da ferramenta hoje; se o prefixo mudar para `myko_`, o texto muda junto (a tela "Sua IA" deve gerar a mensagem a partir do nome real do contrato).
-- A linha 3 repete o que o servidor já exige (prévia de uso único, 15 min), mas ensina a IA a **explicar** a prévia em vez de pular.
+- A linha 3 **pede** a prévia; o servidor não a impõe em toda escrita. O que é garantido: a prévia (`prv_…`, uso único, 15 min, presa à conta) existe quando se chama com `simular:true`, e as ferramentas destrutivas só gravam com `confirmar`. Na comida, sem `simular`/`confirmar` vale a preferência `comida_aprovacao` da pessoa (padrão `sempre`: devolve a prévia); com `nunca` o `ciclo_comida_registrar` grava direto. Por isso a linha 3 está no texto: ela ensina a IA a simular e **explicar** a prévia.
 
 ### 2.2 Variações por IA (só onde necessário)
 
