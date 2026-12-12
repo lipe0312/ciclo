@@ -23,7 +23,7 @@ test("setStats: média de reps/carga, volume e melhor e1RM de uma sessão", () =
   assert.equal(s.avgKg, 12);
   assert.equal(s.avgReps, 11);
   assert.equal(s.volume, 12 * 12 + 12 * 11 + 12 * 10);
-  assert.ok(Math.abs(s.bestE1rm - epley(12, 12)) < 1e-9);
+  assert.ok(Math.abs(s.bestE1rm! - epley(12, 12)) < 1e-9);
   assert.equal(setStats([]), null);
 });
 
@@ -84,12 +84,11 @@ test("sessionVolumeVsAvg: treino pela metade compara por série, não pelo total
   assert.equal(sessionVolumeVsAvg({ rosca: [S(11, 10), S(11, 10)] }, past).pct, 10);
 });
 
-test("detectPrs: e1RM e carga novos; sem histórico não é recorde; corporal compara reps", () => {
+test("detectPrs: só e1RM (carga bruta nunca é recorde); sem histórico não é recorde; corporal compara reps", () => {
   assert.deepEqual(detectPrs([], [S(10, 10)]), []);
   const prs = detectPrs([[S(10, 10), S(10, 9)]], [S(12, 8)]);
-  assert.deepEqual(prs.map((p) => p.kind).sort(), ["carga", "e1rm"]);
-  assert.equal(prs.find((p) => p.kind === "carga")!.value, 12);
-  assert.equal(prs.find((p) => p.kind === "carga")!.prev, 10);
+  assert.deepEqual(prs.map((p) => p.kind), ["e1rm"], "12 kg × 8 passa o e1RM; a carga sozinha não gera PR");
+  assert.deepEqual(detectPrs([[S(60, 8)]], [S(62.5, 4)]), [], "mais carga, e1RM menor: nenhum PR, de nenhum tipo");
   assert.deepEqual(detectPrs([[S(10, 10)]], [S(10, 10)]), []);
   assert.deepEqual(detectPrs([[S(10, 10)]], [S(10, 9)]), []);
   const bw = detectPrs([[S(0, 8), S(0, 9)]], [S(0, 11)]);
@@ -186,4 +185,13 @@ test("cardio: resumo da semana soma sessões, minutos, km e kcal só dentro do i
   assert.equal(w.kcal, cardioKcalOf(rows[0], 72) + cardioKcalOf(rows[1], 72));
   assert.ok(cardioKcalOf(rows[0], 72) > 200);
   assert.deepEqual(cardioWeekSummary([], "2026-11-02", "2026-11-08", 72), { sessions: 0, minutes: 0, km: 0, kcal: 0, byType: {} });
+});
+
+test("melhor marca e e1RM da sessão só olham séries que valem (#414): 1 kg × 1 e 0,5 kg × 8 não viram marca", () => {
+  assert.equal(bestMark([[S(0.5, 8), S(1, 1), S(60, 13)]]), null);
+  const b = bestMark([[S(0.5, 8), S(1, 1), S(40, 10)]])!;
+  assert.deepEqual([b.kg, b.reps], [40, 10]);
+  assert.equal(exerciseRefs([[S(1, 1)]]).best, null);
+  assert.equal(setStats([S(1, 1), S(0.5, 8)])!.bestE1rm, null);
+  assert.ok(Math.abs(setStats([S(1, 1), S(40, 10)])!.bestE1rm! - epley(40, 10)) < 1e-9);
 });

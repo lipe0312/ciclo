@@ -1,7 +1,6 @@
 // #415 Proporção da proteína da refeição (D-03, ponto 3 = C, decisao-comida.md "A proporção da proteína (fórmula)"):
 // % = round(P × 4 × 100 ÷ K), P = proteína em g, K = kcal da refeição (itens + bebidas, ou o ajuste manual). 4 kcal/g é o
 // fator de Atwater. Teto de 100%; K = 0 → sem proporção (anel vazio). Funções puras; o anel e o rótulo são do front.
-import { round1 } from "./loads.ts";
 
 export const KCAL_POR_G_PROTEINA = 4;
 export const ROTULO_SEM_KCAL = "Sem calorias para calcular a proporção";
@@ -20,8 +19,10 @@ export function propProt(t: { kcal: number | null | undefined; prot: number | nu
 export interface TotaisRefeicao { kcal: number; prot: number }
 const num = (n: number | null | undefined) => (n != null && Number.isFinite(n) ? n : 0);
 
-/** Soma os itens e as bebidas da refeição (kcal e proteína em 0,1). O ajuste manual vence, campo a campo; null = sem ajuste. */
+/** Tira só o ruído de ponto flutuante (0,1 + 0,2): nunca arredonda a conta; a exibição arredonda (kcal inteiro, proteína 0,1). */
+const limpa = (n: number) => Math.round(n * 1e6) / 1e6;
+/** Soma os itens e as bebidas da refeição com os valores crus (a proporção sai deles, sem arredondar antes). O ajuste manual vence, campo a campo; null = sem ajuste. */
 export function totaisRefeicao(itens: readonly { kcal?: number | null; prot?: number | null }[], ajuste?: { kcal?: number | null; prot?: number | null } | null): TotaisRefeicao {
-  const kcal = round1(itens.reduce((s, i) => s + num(i.kcal), 0)), prot = round1(itens.reduce((s, i) => s + num(i.prot), 0));
+  const kcal = limpa(itens.reduce((s, i) => s + num(i.kcal), 0)), prot = limpa(itens.reduce((s, i) => s + num(i.prot), 0));
   return { kcal: ajuste?.kcal != null ? ajuste.kcal : kcal, prot: ajuste?.prot != null ? ajuste.prot : prot };
 }

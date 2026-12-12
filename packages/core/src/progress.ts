@@ -13,18 +13,20 @@ const valid = (s: SetLog) => Number.isFinite(s.reps) && s.reps > 0 && Number.isF
 const clean = (sets: SetLog[]) => sets.filter(valid);
 export const setsVolume = (sets: SetLog[]) => sum(clean(sets).map((s) => s.kg * s.reps));
 
-export interface SetStats { n: number; avgKg: number; avgReps: number; volume: number; bestE1rm: number }
+/** `bestE1rm`: maior e1RM entre as séries que valem para recorde (#414); null se nenhuma vale. */
+export interface SetStats { n: number; avgKg: number; avgReps: number; volume: number; bestE1rm: number | null }
+const melhorE1rm = (sets: SetLog[]): number | null => { const v = sets.filter(serieValeRecorde); return v.length ? Math.max(...v.map((s) => epley(s.kg, s.reps))) : null; };
 export function setStats(sets: SetLog[]): SetStats | null {
   const c = clean(sets);
   if (!c.length) return null;
-  return { n: c.length, avgKg: sum(c.map((s) => s.kg)) / c.length, avgReps: sum(c.map((s) => s.reps)) / c.length, volume: setsVolume(c), bestE1rm: Math.max(...c.map((s) => epley(s.kg, s.reps))) };
+  return { n: c.length, avgKg: sum(c.map((s) => s.kg)) / c.length, avgReps: sum(c.map((s) => s.reps)) / c.length, volume: setsVolume(c), bestE1rm: melhorE1rm(c) };
 }
 
 export interface BestMark { kg: number; reps: number; e1rm: number }
-/** Melhor marca = a série de maior e1RM de todas as sessões (empate: a de maior carga). */
+/** Melhor marca = a série de maior e1RM de todas as sessões, só entre as que valem para recorde (#414); empate: a de maior carga. */
 export function bestMark(sessions: SetLog[][]): BestMark | null {
   let best: BestMark | null = null;
-  for (const s of sessions.flatMap(clean)) {
+  for (const s of sessions.flatMap(clean).filter(serieValeRecorde)) {
     const e = epley(s.kg, s.reps);
     if (!best || e > best.e1rm + 1e-9 || (Math.abs(e - best.e1rm) <= 1e-9 && s.kg > best.kg)) best = { kg: s.kg, reps: s.reps, e1rm: e };
   }
@@ -61,7 +63,7 @@ export function sessionVolumeVsAvg(current: Record<string, SetLog[]>, past: Reco
 
 export type PrKind = "e1rm" | "carga" | "reps" | "tempo";
 export interface Pr { kind: PrKind; value: number; prev: number }
-/** Recordes da sessão atual contra todas as anteriores. Sem histórico não há recorde (é a 1ª vez). */
+/** Recordes da sessão atual contra todas as anteriores (e1RM; reps no peso do corpo; tempo). O tipo "carga" só existe em resumos antigos. Sem histórico não há recorde (é a 1ª vez). */
 export function detectPrs(past: SetLog[][], cur: SetLog[]): Pr[] {
   // #106 séries por tempo: recorde = maior tempo
   const tP = past.flat().filter(ehSerieTempo), tC = cur.filter(ehSerieTempo);
@@ -82,14 +84,12 @@ function prsReps(past: SetLog[][], cur: SetLog[]): Pr[] {
     if (r > rp) out.push({ kind: "reps", value: r, prev: rp });
     return out;
   }
-  // #414 e1RM e carga: só séries que valem (≥ 2,5 kg, 1 a 12 reps, sem tempo) e só com base no histórico; a regra é a de loads.ts
+  // #414 e1RM (carga bruta nunca é recorde): só séries que valem (≥ 2,5 kg, 1 a 12 reps, sem tempo) e só com base no histórico; a regra é a de loads.ts
   const pv = p.filter(serieValeRecorde), cv = c.filter(serieValeRecorde);
   const base = maiorE1rmValido(pv);
   if (base == null || !cv.length) return out;
   const melhor = cv.reduce((a, b) => (epley(b.kg, b.reps) > epley(a.kg, a.reps) ? b : a));
   if (bateRecorde(melhor, base)) out.push({ kind: "e1rm", value: round1(epley(melhor.kg, melhor.reps)), prev: base });
-  const topKgP = max(pv.map((s) => s.kg)), topKgC = max(cv.map((s) => s.kg));
-  if (topKgC > topKgP) out.push({ kind: "carga", value: topKgC, prev: topKgP });
   return out;
 }
 

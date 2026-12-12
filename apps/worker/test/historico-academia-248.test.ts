@@ -104,7 +104,7 @@ test("resumo ao terminar: recorde e 'última vez' de máquina contam só a mesma
   const ext = r.perExercise.find((x: any) => x.exerciseId === EXT), halt = r.perExercise.find((x: any) => x.exerciseId === HALT);
   assert.equal(ext.lastAvgKg, 35, "extensora: a última foi a do bairro (35), não a do centro (55)");
   assert.equal(halt.lastAvgKg, 14, "halter: a última de qualquer academia");
-  assert.ok(r.prs.some((p: any) => p.exerciseId === EXT && p.kind === "carga" && p.prev === 35), JSON.stringify(r.prs));
+  assert.ok(r.prs.some((p: any) => p.exerciseId === EXT && p.kind === "e1rm" && p.prev === 49 && p.value === 56), JSON.stringify(r.prs));
 });
 
 test("MCP ciclo_historico: cada linha traz a academia e porAcademia; filtra por gymId; só da conta do token", async () => {

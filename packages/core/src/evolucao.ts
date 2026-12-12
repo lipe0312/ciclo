@@ -264,7 +264,9 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const e1rm = chaves.map(([exerciseId, e]) => {
     const s = serie((iv) => { const vs = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, iv) && finite(x.e1rm)).map((x) => x.e1rm); return { v: vs.length ? r2(Math.max(...vs)) : null, reg: vs.length, media: vs.length }; });
     const antes = R.recordeAntes(exerciseId, j.base.inicio);
-    return { exerciseId, muscle: e.muscle, s, recorde: s.valor != null && e1rmBateRecorde(s.valor, antes) };
+    // #414 arredonda uma vez, a 0,1 (e1rmBateRecorde): o valor cru do período, não o `s.valor` já em 0,01
+    const brutos = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, j.base) && finite(x.e1rm)).map((x) => x.e1rm);
+    return { exerciseId, muscle: e.muscle, s, recorde: brutos.length > 0 && e1rmBateRecorde(Math.max(...brutos), antes) };
   });
   // semanas seguidas na meta de dias, da semana do fim do período para trás (a em andamento só soma se já bateu)
   const meta = Math.max(1, Math.min(7, Math.round(finite(o.diasMeta) ? o.diasMeta : 1)));

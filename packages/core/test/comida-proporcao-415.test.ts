@@ -30,7 +30,7 @@ test("teto de 100%: whey 25 g / 90 kcal dá 111% e fica em 100", () => {
   assert.deepEqual(propProt({ kcal: 90, prot: 25 }), { pct: 100, rotulo: "100% das kcal vêm da proteína" });
 });
 
-test("totaisRefeicao soma itens e bebidas; proteína em 0,1 g; null conta 0", () => {
+test("totaisRefeicao soma itens e bebidas; valores crus, sem arredondar antes da conta; null conta 0", () => {
   assert.deepEqual(totaisRefeicao([it(72, 6.5), it(72, 6.5), it(150, 4.5), { kcal: 90, prot: 4.5 }]), { kcal: 384, prot: 22 });
   assert.deepEqual(totaisRefeicao([it(100, 0.1), it(100, 0.2)]), { kcal: 200, prot: 0.3 }, "sem ruído de ponto flutuante");
   assert.deepEqual(totaisRefeicao([{ kcal: null, prot: null }, { kcal: 193 }]), { kcal: 193, prot: 0 });
@@ -64,4 +64,11 @@ test("os 6 exemplos do preview D-03 (itens e bebidas somados)", () => {
     assert.equal(propProt(t).pct, pct, nome);
     assert.equal(propProt(t).rotulo, `${pct}% das kcal vêm da proteína`, nome);
   }
+});
+
+test("a conta usa os valores crus: 100 kcal e 8,13 g dão 33%, não 32% (8,1 arredondado antes)", () => {
+  const t = totaisRefeicao([{ kcal: 100, prot: 8.13 }]);
+  assert.deepEqual(t, { kcal: 100, prot: 8.13 });
+  assert.equal(propProt(t).pct, 33);
+  assert.equal(propProt(totaisRefeicao([{ kcal: 100.04, prot: 8.13 }])).pct, 33);
 });

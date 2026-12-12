@@ -20,7 +20,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 const JANELA_REFEICAO = 27;
 const E1RM = "MAX(l.kg * (1 + l.reps / 30.0))";
 /** #414 O filtro de série que vale para recorde é o do core (`serieValeRecorde`): limites de `SERIE_RECORDE` por bind, nunca no texto. */
-const VALE = (kg: string, rmin: string, rmax: string) => `l.kg >= ${kg} AND l.reps BETWEEN ${rmin} AND ${rmax} AND l.segundos IS NULL`;
+const VALE = (kg: string, rmin: string, rmax: string) => `l.kg >= ${kg} AND l.reps BETWEEN ${rmin} AND ${rmax} AND l.reps = CAST(l.reps AS INTEGER) AND l.segundos IS NULL`;
 const LIMITES = [SERIE_RECORDE.kgMin, SERIE_RECORDE.repsMin, SERIE_RECORDE.repsMax] as const;
 const SESSAO = "FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id";
 /** 1ª medida de cada coluna (nomes fixos daqui, nunca vindos da requisição). */
