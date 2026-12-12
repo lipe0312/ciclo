@@ -18,7 +18,7 @@ Lista viva: cada decisão do dono entra aqui e vale para toda tela nova. Rodada 
 | **Só toque** | D-01 | Nada depende de passar o mouse; alvos de 44 px ou mais |
 | **Modo treino: B · Cartão que expande, numa tela só** | D-02 rodadas 1 e 3 | A sessão é uma lista de cartões; o exercício abre do próprio cartão e mostra **junto**, preenchendo a tela: imagem do exercício, chips das séries, último treino, descanso e registro. Nada de alternar imagem e registro; nada de espaço vazio; mapa de dor fora do treino (§2.3) |
 | **Imagem do exercício no ângulo do movimento** | D-02 rodada 3 | Perfil para supino, remada e rosca; frente para desenvolvimento e elevação lateral; porção trabalhada destacada na própria imagem, com o nome escrito (§2.4) |
-| **Último treino como fantasma nos campos** | D-02 rodada 3 | Rótulo "Último treino" (nunca "antes"); cada série do último treino na mesma academia (`1 60×8 · 2 60×8 · 3 62,5×6`); os campos começam com o valor daquela série, em tom secundário, e "Feito" registra sem digitar (§2.6) |
+| **Último treino como fantasma nos campos** | D-02 rodada 3 | Rótulo "Último treino" (nunca "antes"); cada série do último treino que vale aqui (máquina e polia: mesma academia; §2.6) (`1 60×8 · 2 60×8 · 3 62,5×6`); os campos começam com o valor daquela série, em tom secundário, e "Feito" registra sem digitar (§2.6) |
 | **Gráficos: 1 · Sólido arredondado** | D-02 rodada 1 | Canto de 4 px só na ponta, linha de 2 px, 2 px de fundo entre segmentos, rótulo seletivo, tabela como alternativa |
 | **Mapa de dores: toque no corpo, figura Esporo como veio** | D-02 rodada 3 | Tela própria (Mais → Dores), fora do modo treino; corpo particionado Esporo com as 16 articulações; tocar abre intensidade, tipo e histórico logo abaixo (§4) |
 | **Evolução por músculo: lista + "Ver no mapa"** | D-02 rodada 3 | Lista por músculo; o botão troca para o corpo (Esporo) pintado pelo volume. Tocar num músculo abre a **página de detalhe**: séries 2×/semana, e1RM com recordes, carga da melhor série e o último treino série a série (§5) |
@@ -33,7 +33,7 @@ Lista viva: cada decisão do dono entra aqui e vale para toda tela nova. Rodada 
 
 ## 1. Onde ver
 
-- **Preview (fora do git):** `../myko-design-preview/d02-treino-graficos/` (pasta irmã do clone). Abrir com um servidor estático (`python3 -m http.server` dentro da pasta) e visitar `index.html`. Todos os dados e imagens são fictícios.
+- **Preview (fora do git):** artifact privado do dono, com o link na issue #382 (o diff do PR não o carrega). Fonte local: `../myko-design-preview/d02-treino-graficos/` (pasta irmã do clone). Abrir com um servidor estático (`python3 -m http.server` dentro da pasta) e visitar `index.html`. Todos os dados e imagens são fictícios.
 - **Qual arquivo vale para o app:** o `index.html` principal roda sob a mesma CSP do app (`script-src 'self'`, sem script inline; larguras, posições e atrasos só via CSSOM). `publicar/index.html` é a cópia de um arquivo só, com CSS, JS e fontes embutidos de propósito, gerada por `scripts/publicar.mjs` para o artifact privado.
 - **O que foi reaproveitado da D-01, sem mudança:** `css/preview.css`, `css/molas.css` (as molas do kit em `linear()`), `css/myko.css` (tokens, vidro, pílula, sheet, dica ícone + texto, níveis Alto/Econômico), `js/temas.js`, `js/contraste.js`, `js/icones.js`, `js/marca.js` e `js/onda.js` (o motor Onda). O que é novo fica em `css/d02.css`, `css/d02-r3.css` (rodada 3), `css/d02-r4.css` e `js/d02-r4.js` (rodada 4), `js/d02-*.js` e `js/icones-familias.js` (gerado de `vendor/icones`).
 - **Seletores (rodada 4):** nada fica aberto. Sobram só os de conferência: tema, aparência, gráficos Automático/Alto/Econômico, vidro padrão ou sólido, zona do polegar, áreas seguras, descanso curto de 12 s e, na seção do computador, a largura (1024 tablet, 1280, 1600, 1920). Saíram na rodada 4: faixa de descanso, opções B e C do e1RM, Phosphor e Tabler, e a ficha de escolha. Antes já tinham saído A e C do modo treino, "Imagem | Registro", estilos de gráfico 2 a 4, figuras Micélio e Low-poly e as opções B e C do mapa de dores e da evolução.
@@ -70,7 +70,7 @@ O dono pediu uma visualização única, sem espaço vazio e sem alternar entre i
 1. **Cabeça (44 px):** ‹, nome do exercício e uma linha ("Série 3 de 4 · meta 8 reps", "Descanso · 1 de 4 feitas" ou "Editando a série 1 · feita"), ⇄ Trocar e Celular apoiado.
 2. **Palco:** a imagem do exercício, que ocupa o espaço que sobra (mínimo de 150 px; ~330 px num iPhone de 390 × 844). Detalhes em §2.4.
 3. **Chips das séries (44 px):** §2.9.
-4. **Último treino:** uma linha com cada série do último treino deste exercício nesta academia, com a série de agora marcada. §2.6.
+4. **Último treino:** uma linha com cada série do último treino deste exercício (recorte do §2.6), com a série de agora marcada. §2.6.
 5. **Descanso:** o anel de 170 px dentro do palco, com a imagem apagada atrás. §2.7.
 6. **Carga e Reps:** stepper de 56 × 52 px nos botões, valor no meio, arrastar para os lados também muda (18 px = um passo). "Sobrar 1–2" vai no rótulo de Reps.
 7. **O botão principal** (Feito; no descanso, −15 · Começar série N · +15; na edição, Desfazer + Ir à série N). O selo do recorde não ocupa linha: aparece no canto do palco só quando bate (§2.5).
@@ -96,13 +96,18 @@ A porção trabalhada é uma forma cheia no destaque do tema, com um halo de dua
 
 ### 2.5 e1RM e recordes: ao vivo, recorde oculto (decidido na rodada 4)
 
-**ERM (fala do dono) = e1RM + recordes.** e1RM é a carga estimada para 1 repetição a partir de carga × reps, pela fórmula de Epley que o app já usa (`packages/core/src/loads.ts`: `epley(kg, reps) = kg × (1 + reps/30)`). Recorde é o maior e1RM antes de hoje, por exercício e por academia nas máquinas.
+**ERM (fala do dono) = e1RM + recordes.** e1RM é a carga estimada para 1 repetição a partir de carga × reps, pela fórmula de Epley que o app já usa (`packages/core/src/loads.ts`: `epley(kg, reps) = kg × (1 + reps/30)`). Recorde é o maior e1RM antes de hoje, por exercício. O recorte do histórico é o do código (`escolherHistorico` e `historicoPorLocal`, `packages/core/src/historico-local.ts`): em **máquina e polia** só valem as sessões da **mesma academia**; em **barra, halter, peso do corpo e elástico** o histórico é **um só**, de qualquer academia. Assim, quem faz supino com barra na academia A e passa a marca na B ganha o selo.
 
 **Como ficou:**
 
 - o e1RM é recalculado **ao vivo** a cada −, +, arraste ou fantasma, mas **não aparece** no cartão;
 - o recorde fica **oculto** até a série bater. Aí entra o selo "Novo recorde · e1RM 79,2 kg" no canto do palco, sem empurrar nada;
-- **conta como recorde só se:** há histórico do exercício nesta academia (a 1ª vez só cria a base, sem selo); reps de 1 a 12 (acima disso o Epley perde precisão); carga > 0; e o e1RM arredondado a 0,1 kg passa o recorde arredondado. **Carga bruta nunca decide.** 1 kg × 1 rep dá e1RM 1,03 e não passa de nada; 62,5 kg × 4 (70,8) não bate 60 × 8 (76,0), mesmo com mais carga;
+- **conta como recorde só se** (todas ao mesmo tempo):
+  1. **a série vale:** carga ≥ 2,5 kg, reps de 1 a 12 (acima disso o Epley perde precisão) e não é série por tempo. Fora disso o e1RM nem é calculado para recorde: 0,5 kg × 8 e 1 kg × 1 não valem, nem como série nova nem como histórico;
+  2. **há base:** existe ao menos uma série que vale no histórico que vale para o exercício (regra de recorte acima: máquina e polia na mesma academia; o resto, qualquer academia). A 1ª vez só cria a base, sem selo; sem série que valha no histórico, também não há selo;
+  3. **passa a marca:** o e1RM da série arredondado a 0,1 kg é maior que o recorde arredondado a 0,1 kg. **Carga bruta nunca decide.**
+
+  Exemplos: 62,5 kg × 4 (70,8) não bate 60 × 8 (76,0), mesmo com mais carga; 1 kg × 1 (1,03) não vale; com histórico só de 0,5 kg × 8, a série de 1 kg × 1 também não ganha selo (as duas ficam fora). O limite de 2,5 kg e o de 12 reps são desta decisão; o preview usava só carga > 0 e reps de 1 a 12, e a Evolução de hoje (`apps/worker/src/evolucao.ts`) só pede carga e reps > 0 e não separa por academia. A issue de aplicação aplica o mesmo filtro nos dois lados (série nova e histórico) com teste em `packages/core` antes;
 - **animação quando bate:** a máscara revela o selo da esquerda (320 ms), ele pulsa a 1,08 com `--mola-press` e dá uma tremidinha de senoide amortecida (±3, ±2, ±1 px, 420 ms). Só na primeira vez que a série passa; mexer de novo sem cair abaixo não repete. Com "reduzir movimento", o selo aparece parado;
 - **último treino como está** (o dono gostou): a linha "Último treino · data · academia" com cada série segue igual (§2.6);
 - ao registrar: aviso "Novo recorde · e1RM 79,2 kg" e o botão pulsa; no fim, "Recordes de hoje (e1RM)"; na Evolução, o anel vazado no gráfico.
@@ -112,7 +117,7 @@ No preview: Supino, carga + (60 → 62,5 kg × 8 = 79,2 > 76,0) mostra o selo; v
 ### 2.6 Último treino e fantasma (decidido pelo dono)
 
 - **Rótulo:** "Último treino" (o "antes" da rodada 2 saiu).
-- **Cada série do último treino, na mesma academia:** "Último treino · 05/12 · Academia Centro" e, embaixo, `1 60×8 · 2 60×8 · 3 62,5×6 · 4 60×7`, com a série de agora marcada. Sem histórico do exercício nesta academia, a linha diz "Primeira vez neste exercício em …".
+- **Cada série do último treino** (em máquina e polia, na mesma academia; no resto, a última sessão de qualquer academia, igual ao recorte do §2.5): "Último treino · 05/12 · Academia Centro" e, embaixo, `1 60×8 · 2 60×8 · 3 62,5×6 · 4 60×7`, com a série de agora marcada. Sem histórico que valha, a linha diz "Primeira vez neste exercício em …"; numa máquina ou polia só feita em outra academia, o app já mostra a carga de lá com o aviso "Carga de outra academia: confira na 1ª série" (`AVISO_OUTRA_ACADEMIA`), sem usá-la como recorde.
 - **Fantasma nos campos:** a série N começa com a carga e as reps da série N do último treino. Enquanto a pessoa não mexe, o valor aparece em tom secundário (contraste de texto, ≥ 4,5:1), com o ícone de histórico e "como no último" embaixo. "Feito" registra o fantasma sem digitar. Ao tocar em − ou + (ou arrastar), o valor fica sólido. Se a pessoa subiu a carga numa série, as próximas que ela ainda não mexeu seguem a carga nova.
 - **Mapa de acompanhamento na Evolução:** §5.
 
@@ -207,7 +212,7 @@ O corpo pequeno dava clique errado. Agora:
 4. **Escolhida a porção**, o painel entra revelado por máscara logo abaixo do corpo (a sheet rola até ele): nome com lado, leve/média/forte, tipo, histórico, "Salvar e ajustar o treino" e o aviso de profissional. Salvar fecha a sheet, volta ao cartão e a linha da dor pulsa.
 5. **Busca** (campo de 16 px, sem acento, cada palavra precisa aparecer, no máximo 6 resultados): acha por nome popular ou técnico, em pt-BR. Ex.: "batata" → Panturrilha; "isquio" → Posterior de coxa; "omoplata" → Escápula; "TFL" → Lateral da coxa. Cada resultado tem "Esq." e "Dir." (44 px) ou "Marcar" (cervical e lombar). O "limpar" entra com crossfade e blur.
 6. **Lista:** todas as porções por região, com os mesmos botões de lado: Pescoço e coluna · Ombros e escápulas · Braços · Tronco · Quadril e coxas · Pernas e pés.
-7. **Fecha** no ×, no fundo, arrastando para baixo (rubber band) e volta para o "Ver detalhes".
+7. **Fecha** no ×, no fundo, arrastando para baixo (rubber band) ou com **Esc**, e o foco volta ao elemento que abriu a sheet (o "Ver detalhes" ou a linha da dor tocada), com a posição da lista preservada.
 
 **No computador:** o resumo fica à esquerda (o corpo estica para encher a coluna) e o seletor preciso fica sempre aberto à direita, com o corpo de 520 px; "Ver detalhes" leva o foco para a busca.
 
@@ -446,7 +451,14 @@ Nada disso é desta parte: vai para a parte 2 da D-02 (§10), que desenha sheets
 
 ## 10. O que fica para a parte 2 da D-02
 
-Botões, transições entre telas, menu e árvore de navegação (a lateral retrátil e os ícones Lucide já estão decididos aqui), sheets, navegação sem beco, campos, seletor, aviso, estado vazio, esqueleto, segmentado, convite e cadastro, "gerando seu treino", as constraints de UI escritas e as issues de aplicação (critérios de aceite da #382).
+Este PR entrega só a parte 1 (treino e gráficos) e a issue #382 continua aberta. Os critérios de aceite da #382 que **este documento não fecha** e onde ficam:
+
+| Critério da #382 | Situação neste PR | Vai para |
+|---|---|---|
+| 3 a 4 opções de cada componente | Fechado para treino, gráficos, ícones, mapa de dores e evolução (rodadas 1 a 4; as opções descartadas estão em §1 e §2.2). Faltam botões, transições entre telas, sheets, campos, seletor, aviso, estado vazio, esqueleto, segmentado, convite e cadastro com consentimento (L-06) e "Gerando seu treino" | parte 2 |
+| Árvore do menu e checklist de telas sem saída | Só a apresentação do menu (lateral retrátil, §12.2) e a pílula. A árvore e o checklist (inclusive Conta e Segurança) ainda não foram escritos | parte 2 |
+| Constraints de UI escritas | Parcial: §11 (vidro, alvo, raio, cor de destaque, movimento) e §13. Faltam a grade de 4 px e a densidade máxima por cartão | parte 2 |
+| Escolhas registradas e issues de aplicação por zona | Escolhas da parte 1 registradas aqui. Atualizar `docs/DESIGN.md` e abrir as issues de aplicação, separadas por zona, é da parte 2, depois da decisão do dono sobre o resto do catálogo | parte 2 |
 
 ## 11. Constraints de UI/UX (rodada 3)
 
@@ -520,7 +532,7 @@ Para os agentes implementadores seguirem em toda issue de tela. Todas desligam c
 | 6 | Stage the focus | Com algo aberto por cima, o resto recua e só uma coisa pede atenção | Fundo a escala 0,94 e brilho 0,72; barra a 50% e 0,96; desfoque de 6 px atrás do cartão aberto só no Alto; um `.pri` por tela; no "Vai!", o foco do teclado vai para o Feito | Sheets, cartão aberto, sheet de dores, fim do descanso | Abrir a sheet: o fundo encolhe; no fim do descanso `document.activeElement` é o Feito |
 | 7 | Fitts | O que se toca muito é grande e fica no terço de baixo | Alvo ≥ 44 px; ação principal 56 px de altura; −15/+15 60 × 56; seletor das vizinhas 48 px; Esq./Dir. 56 × 44 | Cartão aberto, descanso, mapa de dores, lista e busca | Ligar "Zona do polegar" no preview; medir com o ui-reviewer |
 | 8 | Hick | Poucas escolhas por vez | Seletor das vizinhas ≤ 4; busca ≤ 6 resultados; barra com 4 destinos + Mais; lateral com 6; chat ≤ 3 sugestões; 1 ação principal por cartão | Mapa de dores, navegação, Chat | Contar opções visíveis em cada passo |
-| 9 | Doherty (< 400 ms) | A tela responde no primeiro quadro e o resultado aparece em < 400 ms; a mola pode durar até 800 ms, mas nunca bloqueia | Medido na rodada 4: 9 a 18 ms do toque ao quadro seguinte; ação otimista (o botão vira "Feito" na hora) e aviso com "Desfazer" | Todo toque; busca redesenha só o seletor | `performance.now()` no `click` até o `requestAnimationFrame` seguinte < 100 ms; resultado visível < 400 ms |
+| 9 | Doherty (< 400 ms) | A tela responde no primeiro quadro e o resultado aparece em < 400 ms; a mola pode durar até 800 ms, mas nunca bloqueia | No preview, a rodada 4 mediu só o **primeiro retorno visual**: 9 a 18 ms do `click` ao `requestAnimationFrame` seguinte (o botão vira "Feito" na hora, ação otimista, com aviso e "Desfazer"). O **resultado em < 400 ms não foi medido no preview** (tudo é local, sem rede); quem mede é a issue de aplicação, com dado de verdade | Todo toque; busca redesenha só o seletor | Dois tempos, por `performance.now()`: do `click` ao `requestAnimationFrame` seguinte < 100 ms (primeiro retorno); do `click` até o resultado estar no DOM (selo, lista nova, tela aberta, via `MutationObserver`) < 400 ms. Passar no primeiro não prova o segundo |
 | 10 | "Comment tips for #10" (**proposta**, o dono não especificou) | Háptico opcional, **desligado por padrão**, só no app nativo (Taptic); **na web nada vibra** (decisão do dono para o descanso) | Toque curto de 12 ms ao confirmar, quando ligado | Conta → "Vibrar ao confirmar" (app nativo) | Na web, conferir que `navigator.vibrate` nunca é chamado |
 
 **Conferido no preview inteiro (rodada 4):** o que faltava e foi corrigido: rubber band nas sheets do D-02 (só existia na D-01), crossfade no botão da lateral e no "limpar", máscara no selo, no painel da dor e na busca, crescer do elemento na sheet de dores e no detalhe da evolução, foco de volta ao Feito no fim do descanso e o medalhão colorido do fim (trocado pelo check solto).
