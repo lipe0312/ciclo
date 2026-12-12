@@ -290,3 +290,11 @@ test("diferença escrita: nunca só o sinal nem só a cor", () => {
   assert.equal(difTextoEvo(0, ["dia", "dias"], "comeco"), "igual ao começo");
   assert.equal(difTextoEvo(null, ["dia", "dias"], "anterior"), "sem dado do período anterior");
 });
+
+test("#414 recorde na Evolução: arredonda uma vez a 0,1 kg (60,038 × 8 = 76,0481 não bate 76,0; 76,06 bate)", () => {
+  const EX = "Cable_Seated_Lateral_Raise";
+  const com = (e1rm: number) => evolucao(MES, [raw("2026-10", "2026-11", { primeiro: "2026-01-05", sessoes: ["2026-11-04", "2026-11-18"],
+    e1rm: [{ date: "2026-11-04", exerciseId: EX, muscle: "ombro", e1rm: 70 }, { date: "2026-11-18", exerciseId: EX, muscle: "ombro", e1rm }], recordeAntes: [{ exerciseId: EX, e1rm: 76 }] })], opts("2026-11-20"));
+  assert.equal(com(60.038 * (1 + 8 / 30)).treino.e1rm[0].recorde, false, "76,0481 → 76,0 e não passa 76,0 (o arredondamento em 0,01 antes dava 76,1)");
+  assert.equal(com(76.06).treino.e1rm[0].recorde, true);
+});

@@ -122,7 +122,7 @@ test("encerrar: o servidor calcula o resumo (volume, PR) e a lista de sessões m
   const fin = (await ok(call(env, "POST", `/api/sessions/${U2}/finish`, { user: "ana", body: { feedback: { effort: 2 } } }))).data;
   assert.equal(fin.summary.sets, 2);
   assert.equal(fin.summary.volume, 12 * 10 + 12 * 9);
-  assert.ok(fin.summary.prs.some((p: any) => p.exerciseId === EX && p.kind === "carga" && p.value === 12 && p.prev === 10));
+  assert.ok(fin.summary.prs.some((p: any) => p.exerciseId === EX && p.kind === "e1rm" && p.value === 16 && p.prev === 13.3));
   assert.equal(fin.summary.perExercise[0].lastAvgReps, 10);
   const list = (await ok(call(env, "GET", "/api/sessions?limit=5", { user: "ana" }))).data;
   assert.deepEqual(list.sessions.map((s: any) => s.id), [U2, U1]);

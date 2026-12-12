@@ -7,6 +7,30 @@ export const epley = (kg: number, reps: number) => kg * (1 + reps / 30);
 export const fromE1rm = (e1rm: number, reps: number) => e1rm / (1 + reps / 30);
 export const roundTo = (kg: number, step: number) => (step > 0 ? Math.round(kg / step) * step : Math.round(kg * 2) / 2);
 
+// #414 Recorde de força = maior e1RM, nunca carga bruta. A regra mora aqui; progress.ts, evolucao.ts e o Worker só a chamam.
+/** Série que vale para recorde: carga ≥ 2,5 kg, reps inteiro de 1 a 12 (acima o Epley perde precisão), sem tempo. O Worker usa estes limites como bind. */
+export const SERIE_RECORDE = { kgMin: 2.5, repsMin: 1, repsMax: 12 } as const;
+export const round1 = (n: number) => Math.round(n * 10) / 10;
+/** `tempo`/`segundos`: série por tempo (não entra no e1RM). */
+export interface SerieRecorde { kg: number; reps: number; tempo?: boolean | number | null; segundos?: number | null }
+export function serieValeRecorde(s: SerieRecorde): boolean {
+  if (s.tempo || (s.segundos != null && s.segundos > 0)) return false;
+  return Number.isFinite(s.kg) && s.kg >= SERIE_RECORDE.kgMin && Number.isInteger(s.reps) && s.reps >= SERIE_RECORDE.repsMin && s.reps <= SERIE_RECORDE.repsMax;
+}
+/** Maior e1RM (Epley) arredondado a 0,1 kg entre as séries que valem; null sem nenhuma. */
+export function maiorE1rmValido(series: readonly SerieRecorde[]): number | null {
+  const es = series.filter(serieValeRecorde).map((s) => epley(s.kg, s.reps));
+  return es.length ? round1(Math.max(...es)) : null;
+}
+/** e1RM passa o recorde: os dois arredondados a 0,1 kg, `>` estrito, e só com base (recorde null/NaN = 1ª vez, sem selo). */
+export function e1rmBateRecorde(e1rm: number, recorde: number | null | undefined): boolean {
+  return recorde != null && Number.isFinite(recorde) && Number.isFinite(e1rm) && round1(e1rm) > round1(recorde);
+}
+/** Bate o recorde: série que vale, base existente e e1RM arredondado maior. Carga bruta nunca decide. */
+export function bateRecorde(serie: SerieRecorde, recorde: number | null | undefined): boolean {
+  return serieValeRecorde(serie) && e1rmBateRecorde(epley(serie.kg, serie.reps), recorde);
+}
+
 export interface Remembered { exerciseId: string; kg: number; reps: number; confidence: "certeza" | "aproximado" }
 export interface StartLoad { kg: number | null; source: "mesmo_exercicio" | "familia" | "calibrar"; note: string }
 

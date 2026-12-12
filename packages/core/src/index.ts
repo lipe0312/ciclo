@@ -76,3 +76,5 @@ export * from "./espelho.ts";
 export * from "./espelho-qtd.ts";
 export * from "./espelho-semanal.ts";
 export * from "./papeis.ts";
+export * from "./temas.ts";
+export * from "./comida-proporcao.ts";

@@ -1,7 +1,7 @@
 // #248 Histórico de carga por academia. O peso de uma máquina ou polia muda de uma academia para outra (alavanca, placa,
 // polia); o de halter, barra, peso do corpo e elástico não. A regra mora aqui; o Worker filtra e o app escolhe com ela.
 import { EXERCISE_BY_ID } from "./catalog.ts";
-import { epley, startLoad } from "./loads.ts";
+import { epley, maiorE1rmValido, startLoad } from "./loads.ts";
 import type { SetLog, StartLoad } from "./loads.ts";
 import { tipoPersonalizado } from "./exercicio-personalizado.ts";
 
@@ -52,4 +52,13 @@ export function sugerirDeOutraAcademia(exerciseId: string, sets: readonly SetLog
   if (!top) return null;
   const sl = startLoad(exerciseId, [{ exerciseId, kg: top.kg, reps: top.reps, confidence: "aproximado" }], targetReps);
   return sl.kg == null ? null : { kg: sl.kg, source: "familia", note: AVISO_OUTRA_ACADEMIA };
+}
+
+/** Recorte do recorde: o exercício, a academia do treino e (se houver) os personalizados da conta. */
+export interface RecorteRecorde { exerciseId: string; gymId: string | null | undefined; personalizados?: PersonalizadoAparelho }
+/** #414 Recorde de e1RM: maior e1RM (Epley, 0,1 kg) entre as séries que valem (`serieValeRecorde`) das sessões que valem aqui
+ *  (máquina e polia: mesma academia; o resto: qualquer uma). null = sem base (1ª vez ou só séries que não valem). */
+export function recordeE1rm(sessoes: readonly SessaoLugar<readonly SetLog[]>[], recorte: RecorteRecorde): number | null {
+  const h = escolherHistorico(recorte.exerciseId, sessoes, recorte.gymId, recorte.personalizados);
+  return maiorE1rmValido(h.sessoes.flatMap((x) => x.sets));
 }
