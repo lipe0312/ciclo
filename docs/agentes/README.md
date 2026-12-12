@@ -19,7 +19,7 @@ Objetivo: o mesmo fluxo (`next-task-full`, `next-wave`) nos dois, gastando pouco
 - Achar código: `graphify query "<símbolo>"` (grafo local, AST, sem LLM) antes de varrer pastas. `graphify update .` regenera em segundos; `graphify-out/` fica fora do git.
 
 ## Esforço e modelo
-Padrão `medium`; `high` só em migration, auth, multiusuário, saúde ou base. No Codex o esforço do **arquivo do agente vence o do spawn**, então há um agente por nível: `implementer` (medium), `implementer-deep` (`gpt-6.2-astra` high), `implementer-leve` (`gpt-6-luna` low), `guarda-seguranca` (medium), `guarda-seguranca-deep` (astra high), `ui-reviewer` (low). Tabela completa: `.claude/skills/_shared/modelo-e-esforco.md`. O `gpt-6.2-sol` nasce em `low`; subir o padrão global para `high` multiplica o raciocínio (saída) de todo turno.
+Padrão `medium`; `high` só em migration, auth, multiusuário, saúde ou base. No Codex o esforço do **arquivo do agente vence o do spawn**, então há um agente por nível: `implementer` (medium), `implementer-deep` (`gpt-6.2-astra` high), `implementer-leve` (`gpt-6-luna` low), `guarda-seguranca` (medium), `guarda-seguranca-deep` (astra high), `revisor-lgpd` (medium), `revisor-lgpd-deep` (astra high), `ui-reviewer` (low). Tabela completa: `.claude/skills/_shared/modelo-e-esforco.md`. O `gpt-6.2-sol` nasce em `low`; subir o padrão global para `high` multiplica o raciocínio (saída) de todo turno.
 
 ## Quem lê o quê
 | Papel | Lê ao começar | Esforço (Codex) | Devolve |
@@ -29,6 +29,7 @@ Padrão `medium`; `high` só em migration, auth, multiusuário, saúde ou base. 
 | `implementer-deep` | idem, em migration, auth, multiusuário ou saúde | high (astra) | idem |
 | `implementer-leve` | idem, em texto, CSS pontual, catálogo | low (luna) | idem |
 | `guarda-seguranca[-deep]` | o papel + `git diff` + `cartao-seguranca.md` | medium / high | achados `arquivo:linha`, `[bloqueante]` ou `[follow-up]` |
+| `revisor-lgpd[-deep]` | o papel + `git diff` (ou o documento) + `revisor-lgpd-checklist.md`; só nos gatilhos de `orquestrador.md` | medium / high | achados `bloqueante \| atenção \| ok` com artigo e URL; não é parecer |
 | `ui-reviewer` | o papel + `cartao-tela.md` + screenshots | low | ≤ 15 linhas |
 | revisor cruzado (`scripts/revisao-cruzada.mjs`) | `cartao-seguranca.md` + `cartao-auditoria.md` inline + `git diff` | medium (high com `--risco`) | ≤ 12 linhas, `Veredito:`; `INDISPONIVEL` não barra |
 

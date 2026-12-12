@@ -23,7 +23,7 @@ Orquestra até 3 frentes (= `agents.max_concurrent_threads_per_session` do Codex
   Não toque: zonas <das outras> e as pastas delas; arquivos comuns só no trecho do seu item.
   ```
 - Claude: chame todos os `Agent` (implementer, `name: impl-N`) **numa única mensagem**, em background, com `model` e `effort` de cada frente conforme `.claude/skills/_shared/modelo-e-esforco.md` (teto opus-high; frente mista vira agentes em sequência por nível).
-- Codex: um `spawn_agent` por frente **na mesma resposta**, com o agente do nível (`implementer`, `implementer-deep` ou `implementer-leve`; o esforço está no arquivo do agente), e `wait_agent` nos que faltam. Cada frente que volta é tratada na hora; os revisores (`guarda-seguranca[-deep]`, `ui-reviewer`) só abrem depois do implementer da própria frente.
+- Codex: um `spawn_agent` por frente **na mesma resposta**, com o agente do nível (`implementer`, `implementer-deep` ou `implementer-leve`; o esforço está no arquivo do agente), e `wait_agent` nos que faltam. Cada frente que volta é tratada na hora; os revisores (`guarda-seguranca[-deep]`, `ui-reviewer`, `revisor-lgpd[-deep]` nos gatilhos de `orquestrador.md`) só abrem depois do implementer da própria frente.
 - No chat: uma linha por frente (`▶ #24 semana · opus high · feat-24 · migration · revisão: guarda-deep + codex high`).
 
 ## Cada frente que volta (sem esperar as outras)
