@@ -178,10 +178,13 @@ export function notaAlvo(ex: Exercise, m: MuscleId, alvo?: SubMuscleId | null): 
   return best;
 }
 
-/** Exercício é permitido com estas dores? intensidade 3 bloqueia qualquer estresse; 1 só o alto. */
+/** Exercício é permitido com estas dores? intensidade 3 bloqueia qualquer estresse; 1 só o alto.
+ * Porção de músculo (#416): a partir da intensidade 2 também tira os exercícios do próprio músculo (`musculo`), que o `joint` não pega. */
 export function painBlocks(ex: Exercise, pains: Pain[]): boolean {
   for (const p of pains) {
-    const j = REGION_BY_ID[p.region]?.joint as Joint | undefined;
+    const r = REGION_BY_ID[p.region];
+    if (r?.musculo && p.intensity >= 2 && ex.m === r.musculo) return true;
+    const j = r?.joint as Joint | undefined;
     if (!j) continue;
     const s = ex.joints[j] ?? 0;
     if (s > 0 && s >= 4 - p.intensity) return true;

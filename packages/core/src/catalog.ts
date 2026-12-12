@@ -443,9 +443,11 @@ export interface PainRegion {
   vistas: VistaDor[];
   /** "Também acha por": nome popular e técnico. */
   sinonimos: string[];
+  /** Músculo do catálogo que a dor tira do treino (painBlocks, intensidade 2 em diante); null nas articulações e onde não há. */
+  musculo: MuscleId | null;
 }
 const ARTICULACAO = (id: string, nm: string, joint: Joint, view: VistaDor, nome: string, grupo: GrupoDor, sinonimos: string[], lado: "e" | "d" | null = null): PainRegion =>
-  ({ id, nm, joint, view, tipo: "articulacao", nome, base: lado ? id.slice(0, -2) : id, lado, grupo, vistas: [view], sinonimos });
+  ({ id, nm, joint, view, tipo: "articulacao", nome, base: lado ? id.slice(0, -2) : id, lado, grupo, vistas: [view], sinonimos, musculo: null });
 const ARTICULACOES: PainRegion[] = [
   ARTICULACAO("cervical", "Pescoço / cervical", "cervical", "costas", "Pescoço / cervical", "Pescoço e coluna", ["pescoço", "nuca", "cervical"]),
   ARTICULACAO("ombro_e", "Ombro esquerdo", "ombro", "frente", "Ombro", "Ombros e escápulas", ["articulação do ombro", "glenoumeral"], "e"),
@@ -464,38 +466,42 @@ const ARTICULACOES: PainRegion[] = [
   ARTICULACAO("tornozelo_e", "Tornozelo esquerdo", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "e"),
   ARTICULACAO("tornozelo_d", "Tornozelo direito", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "d"),
 ];
-// [base, nome, grupo, vistas, articulação mais próxima, também acha por] (§4.2, 26 linhas)
-const PORCOES: [string, string, GrupoDor, VistaDor[], Joint, string[]][] = [
-  ["pescoco", "Pescoço", "Pescoço e coluna", ["frente"], "cervical", ["esternocleidomastoideo", "ECOM", "escalenos", "torcicolo"]],
-  ["trapezio", "Trapézio", "Pescoço e coluna", ["costas"], "escapula", ["trapézio superior", "médio", "cangote"]],
-  ["lombar", "Lombar (músculos)", "Pescoço e coluna", ["costas"], "lombar", ["eretores da espinha", "paravertebrais", "parte baixa das costas"]],
-  ["deltoide-anterior", "Deltoide anterior", "Ombros e escápulas", ["frente"], "ombro", ["frente do ombro"]],
-  ["deltoide-lateral", "Deltoide lateral", "Ombros e escápulas", ["frente", "costas"], "ombro", ["deltoide médio", "lado do ombro"]],
-  ["deltoide-posterior", "Deltoide posterior", "Ombros e escápulas", ["costas"], "ombro", ["parte de trás do ombro"]],
-  ["manguito", "Manguito rotador", "Ombros e escápulas", ["costas"], "ombro", ["infraespinhal", "supraespinhal", "redondo menor", "subescapular"]],
-  ["romboides", "Romboides", "Ombros e escápulas", ["costas"], "escapula", ["entre as escápulas", "meio das costas"]],
-  ["biceps", "Bíceps", "Braços", ["frente"], "cotovelo", ["bíceps braquial", "braquial", "muque"]],
-  ["triceps", "Tríceps", "Braços", ["costas"], "cotovelo", ["tríceps braquial", "parte de trás do braço"]],
-  ["antebraco", "Antebraço", "Braços", ["frente", "costas"], "punho", ["flexores e extensores do punho", "braquiorradial"]],
-  ["peito-superior", "Peito superior", "Tronco", ["frente"], "ombro", ["peitoral maior clavicular"]],
-  ["peito-inferior", "Peito inferior", "Tronco", ["frente"], "ombro", ["peitoral maior esternal"]],
-  ["serratil", "Serrátil", "Tronco", ["frente"], "escapula", ["serrátil anterior", "costelas"]],
-  ["abdomen", "Abdômen", "Tronco", ["frente"], "lombar", ["reto abdominal", "barriga"]],
-  ["obliquo", "Oblíquo", "Tronco", ["frente"], "lombar", ["lado da barriga", "cintura"]],
-  ["dorsal", "Dorsal", "Tronco", ["costas"], "ombro", ["latíssimo do dorso", "grande dorsal"]],
-  ["gluteo", "Glúteo", "Quadril e coxas", ["costas"], "quadril", ["glúteo máximo", "bumbum"]],
-  ["gluteo-medio", "Glúteo médio", "Quadril e coxas", ["costas"], "quadril", ["glúteo mínimo", "lado do quadril", "abdutores"]],
-  ["flexor-quadril", "Flexor do quadril", "Quadril e coxas", ["frente"], "quadril", ["iliopsoas", "psoas", "ilíaco"]],
-  ["adutores", "Adutores", "Quadril e coxas", ["frente"], "quadril", ["parte de dentro da coxa", "virilha"]],
-  ["quadriceps", "Quadríceps", "Quadril e coxas", ["frente"], "joelho", ["reto femoral", "vasto lateral e medial"]],
-  ["lateral-coxa", "Lateral da coxa", "Quadril e coxas", ["frente"], "quadril", ["trato iliotibial", "banda iliotibial", "TFL"]],
-  ["posterior", "Posterior de coxa", "Quadril e coxas", ["costas"], "joelho", ["isquiotibiais", "isquiossurais", "bíceps femoral"]],
-  ["canela", "Canela", "Pernas e pés", ["frente"], "tornozelo", ["tibial anterior", "canelite"]],
-  ["panturrilha", "Panturrilha", "Pernas e pés", ["costas"], "tornozelo", ["batata da perna", "gastrocnêmio", "sóleo", "gêmeos"]],
+// [base, nome, grupo, vistas, articulação mais próxima, também acha por, músculo do catálogo] (§4.2, 26 linhas)
+// `musculo`: a dor a partir da intensidade 2 tira do treino os exercícios desse músculo (painBlocks), pois o `joint` não pega o músculo em si
+// (posterior de coxa → isquio, tira o stiff). null = o catálogo não tem músculo próprio (pescoço, antebraço, canela...): vale só o `joint`.
+// lateral-coxa: trato iliotibial atrita no joelho, então `joint` joelho (agachar e avançar saem); flexor do quadril e lombar (músculo): `joint` só.
+const PORCOES: [string, string, GrupoDor, VistaDor[], Joint, string[], MuscleId | null][] = [
+  ["pescoco", "Pescoço", "Pescoço e coluna", ["frente"], "cervical", ["esternocleidomastoideo", "ECOM", "escalenos", "torcicolo"], null],
+  ["trapezio", "Trapézio", "Pescoço e coluna", ["costas"], "escapula", ["trapézio superior", "médio", "cangote"], "costas"],
+  ["lombar", "Lombar (músculos)", "Pescoço e coluna", ["costas"], "lombar", ["eretores da espinha", "paravertebrais", "parte baixa das costas"], null],
+  ["deltoide-anterior", "Deltoide anterior", "Ombros e escápulas", ["frente"], "ombro", ["frente do ombro"], "ombro"],
+  ["deltoide-lateral", "Deltoide lateral", "Ombros e escápulas", ["frente", "costas"], "ombro", ["deltoide médio", "lado do ombro"], "ombro"],
+  ["deltoide-posterior", "Deltoide posterior", "Ombros e escápulas", ["costas"], "ombro", ["parte de trás do ombro"], "post"],
+  ["manguito", "Manguito rotador", "Ombros e escápulas", ["costas"], "ombro", ["infraespinhal", "supraespinhal", "redondo menor", "subescapular"], "ombro"],
+  ["romboides", "Romboides", "Ombros e escápulas", ["costas"], "escapula", ["entre as escápulas", "meio das costas"], "costas"],
+  ["biceps", "Bíceps", "Braços", ["frente"], "cotovelo", ["bíceps braquial", "braquial", "muque"], "biceps"],
+  ["triceps", "Tríceps", "Braços", ["costas"], "cotovelo", ["tríceps braquial", "parte de trás do braço"], "triceps"],
+  ["antebraco", "Antebraço", "Braços", ["frente", "costas"], "punho", ["flexores e extensores do punho", "braquiorradial"], null],
+  ["peito-superior", "Peito superior", "Tronco", ["frente"], "ombro", ["peitoral maior clavicular"], "peito"],
+  ["peito-inferior", "Peito inferior", "Tronco", ["frente"], "ombro", ["peitoral maior esternal"], "peito"],
+  ["serratil", "Serrátil", "Tronco", ["frente"], "escapula", ["serrátil anterior", "costelas"], "peito"],
+  ["abdomen", "Abdômen", "Tronco", ["frente"], "lombar", ["reto abdominal", "barriga"], "core"],
+  ["obliquo", "Oblíquo", "Tronco", ["frente"], "lombar", ["lado da barriga", "cintura"], "core"],
+  ["dorsal", "Dorsal", "Tronco", ["costas"], "ombro", ["latíssimo do dorso", "grande dorsal"], "costas"],
+  ["gluteo", "Glúteo", "Quadril e coxas", ["costas"], "quadril", ["glúteo máximo", "bumbum"], "gluteo"],
+  ["gluteo-medio", "Glúteo médio", "Quadril e coxas", ["costas"], "quadril", ["glúteo mínimo", "lado do quadril", "abdutores"], "gluteo"],
+  ["flexor-quadril", "Flexor do quadril", "Quadril e coxas", ["frente"], "quadril", ["iliopsoas", "psoas", "ilíaco"], null],
+  ["adutores", "Adutores", "Quadril e coxas", ["frente"], "quadril", ["parte de dentro da coxa", "virilha"], "quad"],
+  ["quadriceps", "Quadríceps", "Quadril e coxas", ["frente"], "joelho", ["reto femoral", "vasto lateral e medial"], "quad"],
+  ["lateral-coxa", "Lateral da coxa", "Quadril e coxas", ["frente"], "joelho", ["trato iliotibial", "banda iliotibial", "TFL"], null],
+  ["posterior", "Posterior de coxa", "Quadril e coxas", ["costas"], "joelho", ["isquiotibiais", "isquiossurais", "bíceps femoral"], "isquio"],
+  ["canela", "Canela", "Pernas e pés", ["frente"], "tornozelo", ["tibial anterior", "canelite"], null],
+  ["panturrilha", "Panturrilha", "Pernas e pés", ["costas"], "tornozelo", ["batata da perna", "gastrocnêmio", "sóleo", "gêmeos"], "pant"],
 ];
 const LADO_NM = { e: "lado esquerdo", d: "lado direito" } as const;
-const PORCOES_LADO: PainRegion[] = PORCOES.flatMap(([base, nome, grupo, vistas, joint, sinonimos]) =>
-  (["e", "d"] as const).map((lado): PainRegion => ({ id: `${base}-${lado}`, nm: `${nome} · ${LADO_NM[lado]}`, joint, view: vistas[0], tipo: "porcao", nome, base, lado, grupo, vistas, sinonimos })));
+// A porção "lombar" (músculo) mantém o id `lombar-e/-d`, mas a `base` é outra: `lombar` já é o id da articulação.
+const PORCOES_LADO: PainRegion[] = PORCOES.flatMap(([base, nome, grupo, vistas, joint, sinonimos, musculo], i) =>
+  (["e", "d"] as const).map((lado): PainRegion => ({ id: `${base}-${lado}`, nm: `${nome} · ${LADO_NM[lado]}`, joint, view: vistas[0], tipo: "porcao", nome, base: base === "lombar" ? "lombar-musculo" : base, musculo, lado, grupo, vistas, sinonimos })));
 export const PAIN_REGIONS: PainRegion[] = [...ARTICULACOES, ...PORCOES_LADO];
 export const PAIN_ARTICULACOES: PainRegion[] = ARTICULACOES;
 export const PAIN_PORCOES: PainRegion[] = PORCOES_LADO;

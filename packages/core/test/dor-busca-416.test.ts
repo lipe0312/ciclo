@@ -1,7 +1,7 @@
 // #416 Porções de dor: 26 porções com lado + 16 articulações, nomes com lado e busca por nome popular. Só dados e regra (sem tela).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GRUPOS_DOR, JOINTS_DOR, PAIN_ARTICULACOES, PAIN_PORCOES, PAIN_REGIONS, REGION_BY_ID, buscarDor, nomeDor } from "../src/index.ts";
+import { EXERCISES, GRUPOS_DOR, JOINTS_DOR, PAIN_ARTICULACOES, PAIN_PORCOES, PAIN_REGIONS, REGION_BY_ID, buscarDor, nomeDor, painBlocks } from "../src/index.ts";
 
 // Os 16 ids que já podem estar gravados em `pain.region`: continuam valendo, com a mesma articulação e o mesmo nome.
 const ANTIGOS: [string, string, string][] = [
@@ -23,9 +23,13 @@ test("26 porções × 2 lados = 52 ids novos, sem id repetido, todos com articul
   assert.equal(PAIN_REGIONS.length, 68);
   const ids = PAIN_REGIONS.map((r) => r.id);
   assert.equal(new Set(ids).size, ids.length, "id repetido");
-  const bases = new Set(PAIN_PORCOES.map((r) => r.base));
-  assert.equal(bases.size, 26);
-  for (const b of bases) assert.deepEqual(PAIN_PORCOES.filter((r) => r.base === b).map((r) => r.id).sort(), [`${b}-d`, `${b}-e`]);
+  const prefixos = new Set(PAIN_PORCOES.map((r) => r.id.slice(0, -2)));
+  assert.equal(prefixos.size, 26);
+  for (const b of prefixos) assert.deepEqual(PAIN_PORCOES.filter((r) => r.id.slice(0, -2) === b).map((r) => r.id).sort(), [`${b}-d`, `${b}-e`]);
+  // a articulação `lombar` e a porção `lombar-e/-d` (músculo) têm bases diferentes
+  assert.equal(REGION_BY_ID.lombar.base, "lombar");
+  assert.equal(REGION_BY_ID["lombar-e"].base, "lombar-musculo");
+  assert.deepEqual(buscarDor("eretores").map((r) => [r.base, r.ids]), [["lombar-musculo", ["lombar-e", "lombar-d"]]]);
   for (const r of PAIN_REGIONS) {
     assert.ok(JOINTS_DOR.includes(r.joint), `${r.id} articulação`);
     assert.ok(GRUPOS_DOR.includes(r.grupo), `${r.id} grupo`);
@@ -106,8 +110,11 @@ test("busca: minúsculas, sem acento, cada palavra precisa aparecer (ordem livre
 });
 
 test("busca: nome que começa com o texto vem antes de quem só tem o texto em sinônimo", () => {
+  // "can" está no nome de Canela e no sinônimo "cangote" de Trapézio, que vem antes na lista
+  const todos = buscarDor("can").map((r) => r.nome);
+  assert.ok(todos.indexOf("Canela") >= 0 && todos.indexOf("Trapézio") >= 0, todos.join());
+  assert.ok(todos.indexOf("Canela") < todos.indexOf("Trapézio"), todos.join());
   assert.equal(buscarDor("peito")[0].nome.startsWith("Peito"), true);
-  assert.equal(buscarDor("ombro")[0].nome, "Ombro");
 });
 
 test("porção aponta a articulação mais próxima: os efeitos no treino de hoje se reaproveitam", () => {
@@ -120,4 +127,33 @@ test("porção aponta a articulação mais próxima: os efeitos no treino de hoj
   assert.equal(j("lombar-e"), "lombar");
   assert.equal(j("quadriceps-d"), "joelho");
   assert.equal(j("panturrilha-e"), "tornozelo");
+});
+
+// Efeito no treino: o `joint` não pega o músculo em si (stiff para dor no posterior de coxa), então a porção também tira os exercícios dele.
+const EX = (id: string) => EXERCISES.find((e) => e.id === id)!;
+
+test("painBlocks: posterior-d 2 tira o terra romeno e o stiff; panturrilha-d 3 tira a panturrilha em pé", () => {
+  assert.equal(painBlocks(EX("Romanian_Deadlift"), [{ region: "posterior-d", intensity: 2 }]), true);
+  assert.equal(painBlocks(EX("Stiff-Legged_Dumbbell_Deadlift"), [{ region: "posterior-e", intensity: 2 }]), true);
+  assert.equal(painBlocks(EX("Standing_Calf_Raises"), [{ region: "panturrilha-d", intensity: 3 }]), true);
+  assert.equal(painBlocks(EX("Romanian_Deadlift"), [{ region: "posterior-d", intensity: 1 }]), false, "leve não tira o músculo");
+});
+
+test("painBlocks: com dor 3 em cada porção que tem músculo, nenhum exercício do músculo fica liberado", () => {
+  const comMusculo = PAIN_PORCOES.filter((r) => r.musculo);
+  assert.ok(comMusculo.length >= 20);
+  for (const r of comMusculo) {
+    const doMusculo = EXERCISES.filter((e) => e.m === r.musculo);
+    assert.ok(doMusculo.length > 0, r.id);
+    for (const e of doMusculo) {
+      assert.equal(painBlocks(e, [{ region: r.id, intensity: 3 }]), true, `${r.id} libera ${e.id}`);
+      assert.equal(painBlocks(e, [{ region: r.id, intensity: 2 }]), true, `${r.id} (2) libera ${e.id}`);
+    }
+  }
+});
+
+test("painBlocks: as articulações antigas não mudam (sem músculo) e dor num músculo não bloqueia o de outro", () => {
+  assert.ok(PAIN_ARTICULACOES.every((r) => r.musculo === null));
+  assert.equal(painBlocks(EX("Barbell_Hip_Thrust"), [{ region: "joelho_d", intensity: 2 }]), false);
+  assert.equal(painBlocks(EX("Leg_Extensions"), [{ region: "panturrilha-d", intensity: 3 }]), false);
 });
