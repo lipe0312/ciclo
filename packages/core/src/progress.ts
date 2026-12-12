@@ -1,7 +1,7 @@
 // Médias e referências do treino: "última vez", média das últimas 4, melhor marca (e1RM), volume vs média e PRs.
 // Tudo puro: o app e o Worker mandam as séries (mais recente primeiro) e recebem números.
 
-import { epley } from "./loads.ts";
+import { bateRecorde, epley, maiorE1rmValido, round1, serieValeRecorde } from "./loads.ts";
 import type { SetLog } from "./loads.ts";
 import { contarSeries, ehSerieTempo } from "./medida.ts";
 
@@ -77,14 +77,18 @@ function prsReps(past: SetLog[][], cur: SetLog[]): Pr[] {
   if (!p.length || !c.length) return [];
   const max = (a: number[]) => Math.max(...a);
   const out: Pr[] = [];
-  const topKgP = max(p.map((s) => s.kg)), topKgC = max(c.map((s) => s.kg));
-  if (topKgP === 0 && topKgC === 0) {
+  if (max(p.map((s) => s.kg)) === 0 && max(c.map((s) => s.kg)) === 0) {
     const r = max(c.map((s) => s.reps)), rp = max(p.map((s) => s.reps));
     if (r > rp) out.push({ kind: "reps", value: r, prev: rp });
     return out;
   }
-  const eP = max(p.map((s) => epley(s.kg, s.reps))), eC = max(c.map((s) => epley(s.kg, s.reps)));
-  if (eC > eP + 1e-9) out.push({ kind: "e1rm", value: Math.round(eC * 10) / 10, prev: Math.round(eP * 10) / 10 });
+  // #414 e1RM e carga: só séries que valem (≥ 2,5 kg, 1 a 12 reps, sem tempo) e só com base no histórico; a regra é a de loads.ts
+  const pv = p.filter(serieValeRecorde), cv = c.filter(serieValeRecorde);
+  const base = maiorE1rmValido(pv);
+  if (base == null || !cv.length) return out;
+  const melhor = cv.reduce((a, b) => (epley(b.kg, b.reps) > epley(a.kg, a.reps) ? b : a));
+  if (bateRecorde(melhor, base)) out.push({ kind: "e1rm", value: round1(epley(melhor.kg, melhor.reps)), prev: base });
+  const topKgP = max(pv.map((s) => s.kg)), topKgC = max(cv.map((s) => s.kg));
   if (topKgC > topKgP) out.push({ kind: "carga", value: topKgC, prev: topKgP });
   return out;
 }
