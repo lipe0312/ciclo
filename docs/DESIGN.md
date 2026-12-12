@@ -29,18 +29,33 @@ São 5 temas, todos aprovados. O usuário escolhe o tema no cadastro e em Conta,
 - **Contraste é medido, não estimado**: texto ≥ 4,5:1 e peça de interface ≥ 3:1. Isso vale também no pior caso do vidro (um bloco branco ou preto passando atrás) e para as cores de dica sobre o cartão e sobre o próprio tom. Hoje são 380 linhas e todas passam.
 - O reflexo `--c1..--c4` é **só realce**: borda do vidro a no máximo 20–30%, luz de fundo fraca e marca. Nunca é fundo de texto.
 
-### Espaço, raio, alvo
+### Tokens que existem hoje no `app.css`
+Os valores abaixo são os do código (D-03, #383). As tabelas de Cor e Movimento e a de Tipografia descrevem o alvo da identidade e entram pelas issues de aplicação. Trocar um valor é trocar o token no `:root` do `app.css`; nenhuma regra usa cor, espaço, raio ou duração solta.
+
+| Grupo | Tokens (valor de hoje) |
+|---|---|
+| Cor (claro e escuro) | `--bg` `--sup` `--sup-2` `--sup-3` `--txt` `--sub` `--borda` `--borda-ctrl` `--acc` `--acc-bg` `--acc-txt` `--foco` `--ok` `--warn` `--bad` `--info` `--hatch` `--scrim` |
+| Cor fixa (igual nos dois temas) | `--on-cor` e `--papel` (branco), `--mask-on`, `--card-dark-bg` / `-txt` / `-sub` (cartão escuro), `--dor-1` `--dor-2` `--dor-2-bg` `--dor-3` (mapa de dor), `--diff-menos` `--diff-mais` |
+| Espaço | `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 24 px (escala de 4), mais os meios-degraus que o app já usa: `--sp-px` 1, `--sp-0` 2, `--sp-0b` 3, `--sp-1b` 6, `--sp-2b` 10, `--sp-2c` 9, `--sp-3b` 14, `--sp-4b` 18, `--sp-4c` 20, `--sp-5b` 22, `--sp-6` 28, `--sp-7` 32, `--sp-8` 40, `--sp-9` 48, `--sp-nav` 104 (reserva da barra inferior), `--sp-rodape` 120 |
+| Raio | `--r` 12 (cartão, estado), `--r-btn` 10 (botão, input, segmento), `--r-chip` 999, `--r-sheet` 16 (topo da sheet), `--r-circ` 50%, `--r-3` `--r-4` `--r-6` `--r-8` `--r-9` |
+| Alvo | `--alvo` 44 px: menor área de toque |
+| Movimento | `--dur-0` 80, `--dur-1` 150, `--dur-2` 200, `--dur-3` 250 ms; `--dur-pulse` 1 s, `--dur-pisca` 1,2 s, `--dur-pulso` 2,4 s, `--dur-alterna` 3 s (ciclos de animação); `--ease` `cubic-bezier(.2,.8,.2,1)` |
+| Profundidade e layout | `--sombra-1` (cartões) e `--sombra-2` (cartão aberto), hoje sem sombra; `--raio-cartao` 12 px; `--gap-cartao` 12 px; `--margem` 16 px (32 px a partir de 960 px); `--sheet-largura` 600 px. Os valores novos (raio 22–38, gap 10–12, margem de 40 px no computador, sombras) entram na #410 e na #418 trocando só estes tokens |
+| Vidro | `--glass-bg`, `--glass-blur`, `--glass-sat`, `--glass-borda`, `--glass-brilho`: hoje reproduzem a superfície sólida (receita `.vidro`, ainda sem uso). `data-vidro="solido"` no `html`, ou `prefers-reduced-transparency: reduce`, força opaco, sem blur e sem brilho |
+| Fonte | `--font` |
+
+### Espaço, raio, alvo (alvo da identidade)
 | Token | Valor | Uso |
 |---|---|---|
 | `--sp-1` … `--sp-5` | 4 / 8 / 12 / 16 / 24 px | espaçamento (múltiplos de 4) |
 | `--r` | 12 px | cartão, estado, sheet (16 px no topo) |
 | `--r-btn` | 10 px | botão, input, segmento |
 | `--r-chip` | 999 px | chip de escolha (não é usado em dica de estado) |
-| `--r-vidro` | 22–30 px | cartão de vidro, box de métrica, sheet |
+| `--r-vidro` | 22–30 px | cartão de vidro, box de métrica, sheet (ainda não existe no `app.css`; entra na #410) |
 | `--alvo` | 44 px | menor área de toque |
 
 ### Tipografia
-**Plus Jakarta Sans** nos títulos (26,6 KB) e **Inter** no texto e nos números tabulares (47,1 KB). As duas são self-host em woff2 variável, subset latin, `font-display: swap`, OFL 1.1. Corpo 15 px; `.small` 13; `.tiny` 12; `h2` 17; `h1` 22–28 (clamp); `.big` 34 (um por cartão). **Inputs com 16 px no celular** (o iOS não dá zoom). Números com `tabular-nums` (`.num`).
+**Hoje o app usa a pilha do sistema** (`--font`: `system-ui`, `-apple-system`, `Segoe UI`, `Roboto`); nenhuma fonte é baixada (o nome "Inter" na pilha só vale se já estiver instalada no aparelho). **O alvo** é Plus Jakarta Sans nos títulos (26,6 KB) e Inter no texto e nos números tabulares (47,1 KB), self-host em woff2 variável, subset latin, `font-display: swap`, OFL 1.1; só entra pela issue de aplicação da fonte. Corpo 15 px; `.small` 13; `.tiny` 12; `h2` 17; `h1` 22–28 (clamp); `.big` 34 (um por cartão). **Inputs com 16 px no celular** (o iOS não dá zoom). Números com `tabular-nums` (`.num`).
 
 ### Movimento
 Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) convertidas em curvas CSS `linear()` (`molas.css`), mais dois canvas WebGL2 pequenos (fundo e barra) carregados sob demanda (3,7 KB gzip).
