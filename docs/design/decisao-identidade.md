@@ -5,8 +5,9 @@
 ## 1. Onde ver
 
 - **Preview (fora do git):** `../myko-design-preview/d01-identidade/` (pasta irmã do clone). Abrir com qualquer servidor estático, por exemplo `python3 -m http.server` dentro da pasta, e visitar `index.html`. Tudo é dado fictício.
-- **Cópia de publicação:** `../myko-design-preview/d01-identidade/publicar/index.html`, um arquivo só (CSS, JS, fontes e a demo WebGL embutidos). É ela que vira o artifact privado para abrir no iPhone; o link fica num comentário da #381.
-- O `index.html` de trabalho roda sob a mesma CSP do app (`script-src 'self'`, sem script inline; estilos dinâmicos só via CSSOM). Só a cópia de publicação tem script embutido.
+- **Artifact privado (para abrir no iPhone):** https://claude.ai/artifact/GqQyPf4uC63DHXxYen7TK1 (também comentado na #381).
+- **Qual arquivo vale para o app:** o `index.html` principal do preview roda sob a mesma CSP do app (`script-src 'self'`, sem script nem estilo inline no HTML; estilos dinâmicos só via CSSOM). É ele que prova que a escolha é aplicável.
+- **`publicar/index.html` é só a cópia autocontida para o artifact:** um arquivo com CSS, JS, fontes e a demo WebGL embutidos **inline de propósito**, porque o artifact precisa de um arquivo só. Não é o que vai para o app; é gerado por `scripts/publicar.mjs` a partir do principal.
 - Scripts do preview: `scripts/contraste.mjs` (tabela de contraste, sai com erro se alguma linha falhar), `scripts/cdp.mjs` (screenshot e fps no Chrome headless), `scripts/publicar.mjs` (gera a cópia de um arquivo só).
 
 O preview tem: simulador de iPhone 390 × 844 com 8 telas (Hoje, Treino, Modo treino, Diário, Comida, Chat, Conta, Convite), cada uma com barra de vidro, botão principal, anel, barra de progresso, cartão e sheet; visão 1280 com barra lateral de vidro; seletores de tema, destaque (para combinar temas), aparência, fonte, organização, nível de vidro, "Vidro: padrão / sólido" e marca; camadas de zona do polegar e de áreas seguras; seções de temas, fontes, organização, vidro, marca, demo WebGL e a ficha de escolha.
@@ -58,7 +59,7 @@ Valem para as três: alvo ≥ 44 px (botão principal 52 px), margem 16 px no ce
 2. Navegação + cartões de destaque (anel do dia, série atual).
 3. Tudo de vidro: mostrado para ver por que não (texto lavado, mais GPU).
 
-Receita única em CSS: `backdrop-filter: blur(24px) saturate(160%)`, tom do vidro (escuro: fundo do tema a 74%; claro: superfície a 78%), borda clara de 1 px, brilho interno no topo, borda cromática de 1 px a 55% com o reflexo do tema. "Sólido" troca tudo por superfície opaca sem blur. Refração real (`feDisplacementMap` dentro de `backdrop-filter`) só funciona no Chromium; no iPhone o vidro é blur + brilho + borda.
+Receita única em CSS: `backdrop-filter: blur(24px) saturate(160%)`, tom do vidro (escuro: fundo do tema a 82%; claro: superfície a 84%), borda clara de 1 px, brilho interno no topo, borda cromática de 1 px a 55% com o reflexo do tema. "Sólido" troca tudo por superfície opaca sem blur. Refração real (`feDisplacementMap` dentro de `backdrop-filter`) só funciona no Chromium; no iPhone o vidro é blur + brilho + borda.
 
 ### 3.5 Três direções de marca (feitas com os cartões da skill `brand-identity`)
 
@@ -74,25 +75,25 @@ Cada uma aparece em ícone 180 e 512 px, tamanhos 60/40/32/16, wordmark "myko" e
 
 ### 4.1 Contraste (WCAG 2.x, `node scripts/contraste.mjs`)
 
-15 pares por tema e modo: texto e secundário sobre fundo e cartões, destaque como texto, texto sobre o botão de destaque, botão contra o fundo (≥ 3:1), os 4 estados como texto sobre o cartão, e o texto **no vidro** no pior caso (o vidro passando por cima do botão de destaque). **Todas as 180 linhas passam.** ΔE 76 = distância do destaque até o estado mais próximo (< 20 seria parecido demais).
+19 pares por tema e modo: texto e secundário sobre fundo e cartões, destaque como texto, texto sobre o botão de destaque, botão contra o fundo (≥ 3:1), os 4 estados como texto sobre o cartão, e o texto e o secundário **no vidro** nos piores casos do que passa por trás: o fundo, o botão de destaque, um bloco **branco** uniforme e um **preto** uniforme (foto, mapa, vídeo). **Todas as 228 linhas passam.** ΔE 76 = distância do destaque até o estado mais próximo (< 20 seria parecido demais).
 
-| Tema · modo | Texto/fundo | Sub/cartão | Destaque como texto | Texto no botão | Texto no vidro sobre o destaque | Pior par | ΔE mínimo |
-|---|---|---|---|---|---|---|---|
-| Space Black · escuro | 17,87 | 7,59 | 9,43 | 9,43 | 10,87 | 5,07 | 52 |
-| Space Black · claro | 17,30 | 7,06 | 5,54 | 6,09 | 13,73 | 5,09 | 70 |
-| Midnight · escuro | 16,69 | 7,44 | 6,52 | 6,52 | 10,90 | 5,35 | 54 |
-| Midnight · claro | 16,65 | 6,98 | 5,73 | 6,34 | 13,14 | 4,98 | 69 |
-| Deep Blue · escuro | 16,94 | 7,81 | 7,63 | 7,76 | 10,59 | 5,37 | 64 |
-| Deep Blue · claro | 16,85 | 6,70 | 5,35 | 5,85 | 13,28 | 4,83 | 72 |
-| Cosmic Orange · escuro | 17,66 | 7,82 | 8,37 | 8,12 | 11,24 | 5,44 | 48 |
-| Cosmic Orange · claro | 16,56 | 7,19 | 4,88 | 4,78 | 13,45 | 4,78 | 41 |
-| Starlight · escuro | 16,75 | 9,13 | 15,30 | 14,59 | 8,05 | 4,82 | 47 |
-| Starlight · claro | 16,26 | 7,24 | 5,95 | 10,33 | 11,83 | 4,80 | 42 |
-| Lavender · escuro | 17,29 | 7,54 | 9,51 | 9,19 | 10,29 | 4,91 | 33 |
-| Lavender · claro | 16,70 | 7,16 | 6,27 | 6,89 | 13,00 | 5,08 | 29 |
+| Tema · modo | Texto/fundo | Sub/cartão | Destaque como texto | Texto no botão | Texto no vidro sobre o destaque | Sub no vidro sobre branco | Sub no vidro sobre preto | Pior par | ΔE mínimo |
+|---|---|---|---|---|---|---|---|---|---|
+| Space Black · escuro | 17,87 | 7,59 | 9,43 | 9,43 | 13,23 | 5,04 | 8,43 | 5,04 | 52 |
+| Space Black · claro | 17,30 | 7,06 | 5,54 | 6,09 | 15,06 | 7,06 | 4,86 | 4,86 | 70 |
+| Midnight · escuro | 16,69 | 7,44 | 6,52 | 6,52 | 12,74 | 4,77 | 8,41 | 4,77 | 54 |
+| Midnight · claro | 16,65 | 6,98 | 5,73 | 6,34 | 14,49 | 6,98 | 4,81 | 4,81 | 69 |
+| Deep Blue · escuro | 16,94 | 7,81 | 7,63 | 7,76 | 12,58 | 5,00 | 8,79 | 5,00 | 64 |
+| Deep Blue · claro | 16,85 | 6,70 | 5,35 | 5,85 | 14,61 | 6,70 | 4,61 | 4,61 | 72 |
+| Cosmic Orange · escuro | 17,66 | 7,82 | 8,37 | 8,12 | 13,38 | 5,15 | 8,65 | 5,15 | 48 |
+| Cosmic Orange · claro | 16,56 | 7,19 | 4,88 | 4,78 | 14,68 | 7,19 | 4,95 | 4,78 | 41 |
+| Starlight · escuro | 16,75 | 9,13 | 15,30 | 14,59 | 10,50 | 5,85 | 10,26 | 5,85 | 47 |
+| Starlight · claro | 16,26 | 7,24 | 5,95 | 10,33 | 13,28 | 7,24 | 4,98 | 4,98 | 42 |
+| Lavender · escuro | 17,29 | 7,54 | 9,51 | 9,19 | 12,47 | 4,89 | 8,38 | 4,89 | 33 |
+| Lavender · claro | 16,70 | 7,16 | 6,27 | 6,89 | 14,31 | 7,16 | 4,93 | 4,93 | 29 |
 
 O que a medida mudou (achados):
-- Com o vidro a 58% (escuro) e 66% (claro), o texto secundário no vidro sobre o botão de destaque caía para 2,1–4,4:1 em todos os temas. Por isso o vidro ficou em **74% / 78%** e, no escuro, usa o **fundo** do tema (mais escuro que o cartão) como tom.
+- Com o vidro a 58% (escuro) e 66% (claro), o secundário no vidro sobre o botão de destaque caía para 2,1–4,4:1. A 74% / 78% passava nesse caso, mas a revisão cruzada achou um pior: um bloco **branco** uniforme atrás da barra no escuro (Starlight: `#C4BCB0` a ~4,35:1) e um **preto** no claro (Deep Blue: 3,97:1); falhavam os 12 temas-modo. O mínimo que passa tudo é 81% / 83%; o vidro ficou em **82% / 84%** (com folga) e, no escuro, usa o **fundo** do tema como tom. Consequência: o vidro no iPhone é mais "fosco" que o da Apple; o que resta de transparência vem do blur e da borda cromática.
 - Starlight claro: o botão areia sobre fundo claro dava **1,29:1**; virou botão café com texto areia (10,33:1). O secundário escuro do Starlight subiu para `#C4BCB0`.
 - Nos temas azuis, `info` azul ficaria colado no destaque: virou verde-água. No Cosmic Orange, "pendente" e "ruim" saíram do laranja.
 - Combinações ("Midnight com o destaque do Deep Blue") são medidas ao vivo no painel do simulador.
