@@ -83,9 +83,53 @@ Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) con
 
 Detecção: Android vira Econômico. Com `hardwareConcurrency` ≤ 2 ou `deviceMemory` ≤ 2, também. Depois, um teste de 2 s de rAF: abaixo de 28 fps, cai para Econômico. **A escolha manual vence sempre** ("Gráficos: Alto / Econômico" na tela de tema e em Conta).
 
+## Padrões aprovados (D-02 + D-03)
+Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/decisao-comida.md` (tabela "Padrões aprovados (comida)"). Em conflito vale o mais novo: comida (D-03) > componentes (D-02) > identidade (D-01). Lê-se só a linha e o link; o detalhe fica no arquivo citado.
+
+| Padrão | Regra curta | Detalhe |
+|---|---|---|
+| Reishi padrão, 5 temas | Cor só dos tokens do tema | `design/decisao-identidade.md` §6 |
+| Pílula de navegação | Vidro embaixo no celular; lateral no computador | `design/decisao-identidade.md` (D-01) |
+| Sheets que crescem do elemento | View Transition do botão, `--mola-abre` | `design/decisao-identidade.md` (D-01) |
+| Dica ícone + texto | Estado com ícone e palavra; cor nunca sozinha | `design/decisao-identidade.md` (D-01) |
+| Onda | Motor de fundo e mola; Alto e Econômico | `design/decisao-identidade.md` (D-01) |
+| Só toque | Sem hover; alvos ≥ 44 px | `design/decisao-identidade.md` (D-01) |
+| Modo treino: cartão que expande, numa tela só | Lista de cartões; o exercício abre mostrando imagem, séries, último treino, descanso e registro juntos; sem espaço vazio | `design/decisao-componentes.md` §2.3 |
+| Imagem no ângulo do movimento | Perfil ou frente; porção destacada com o nome escrito | `design/decisao-componentes.md` §2.4 |
+| Último treino fantasma | Rótulo "Último treino"; campos começam com o valor; "Feito" registra sem digitar | `design/decisao-componentes.md` §2.6 |
+| Gráficos: Sólido arredondado | Canto de 4 px na ponta, linha de 2 px, rótulo seletivo, tabela alternativa | `design/decisao-componentes.md` §3.2 |
+| Mapa de dores: toque no corpo | Tela Mais → Dores; tocar abre intensidade, tipo e histórico | `design/decisao-componentes.md` §4 |
+| Mapa de dores: toque preciso | Sheet grande: Frente \| Costas \| Lista; busca; vizinhas ≤ 4; 26 porções + 16 articulações | `design/decisao-componentes.md` §4.1, §4.2 |
+| Evolução: lista + "Ver no mapa" | Lista por músculo; tocar abre página de detalhe | `design/decisao-componentes.md` §5 |
+| Profundidade e fluidez | Vidro só na camada de controle; duas alturas de sombra | `design/decisao-componentes.md` §2.9, §11 |
+| e1RM ao vivo, recorde oculto | Só aparece ao passar o recorde; 1 kg × 1 rep não conta | `design/decisao-componentes.md` §2.5 |
+| Descanso: anel | Esvazia no palco; "Vai!" no fim; sem vibrar na web | `design/decisao-componentes.md` §2.7 |
+| Ícones: Lucide 1,8 | Solto ou dentro de botão; proibida caixinha colorida | `design/decisao-componentes.md` §2.8 |
+| Menu do computador retrátil | Recolhe para ícones; aberto a partir de 1100 px | `design/decisao-componentes.md` §12.2 |
+| Sem espaço vazio | Grade pela largura do contêiner; 390 a 1920 px | `design/decisao-componentes.md` §12.1 |
+| Registro: conversa do dia | Composer com texto e microfone; resposta vira cartão editável | `design/decisao-comida.md` §2.1 |
+| Por refeição: anel + 5 colunas | Proteína do dia; "Proteína \| Calorias" troca a métrica | `design/decisao-comida.md` §2.2 |
+| Proporção da proteína | `round(P × 4 ÷ K × 100)`, teto 100, rótulo escrito | `design/decisao-comida.md` (fórmula) |
+| Meta por refeição: sem meta | A meta é do dia; a coluna mostra a parte dela | `design/decisao-comida.md` §2.4 |
+| Sugestões: até 3 chips | Pelo contexto: refeição da hora, o que falta, "Não X" | `design/decisao-comida.md` §2.5 |
+| Registrar: só nas dúvidas + Desfazer | Claro entra com Desfazer por 5 s; vago vem como prévia | `design/decisao-comida.md` §2.6 |
+| Carboidrato e gordura | Fora por enquanto; depende do core | `design/decisao-comida.md` §4 |
+
+**10 dicas de UI/UX** (regra, valores e como testar em `design/decisao-componentes.md` §13):
+1. Pulse to confirm: ação que grava pulsa o elemento tocado (500 ms).
+2. Expand the same element: abre do elemento tocado e volta a ele (800 ms).
+3. Crossfade icons w/ blur: ícone que troca cruza, não pisca (200 ms, blur 3 px).
+4. Rubber band: arrastar além do limite resiste; soltar volta com mola.
+5. Reveal with masks: conteúdo novo entra por `clip-path`, nunca animando `height`.
+6. Stage the focus: com algo aberto, o resto recua e só um `.pri` pede atenção.
+7. Fitts: alvo ≥ 44 px; ação principal de 56 px no terço de baixo.
+8. Hick: poucas escolhas (vizinhas ≤ 4, busca ≤ 6, Chat ≤ 3 sugestões).
+9. Doherty: primeiro retorno em < 100 ms; resultado em < 400 ms (medido na issue de app).
+10. Háptico: proposta, desligada por padrão; na web nada vibra.
+
 ## Navegação
 - **Pílula de vidro flutuante** no celular, com **4 destinos + Mais** (Hoje, Treino, Diário, Comida; o Chat e o resto ficam em Mais). Tem 64–66 px de altura e fica a 12 px das bordas mais a área segura. A lente de vidro marca a aba atual, desliza com mola e se arrasta com o dedo. No computador, barra lateral de vidro.
-- **Ícones da barra: os próprios do Ciclo (aprovados; não mudam).** Grade de 24, 26 px na barra, traço 1,75 no inativo e 2,1 com preenchimento de 22% no ativo, trocados com crossfade e blur. Fora da barra (estado, ação), Lucide com traço 2.
+- **Ícones da barra: os próprios do Ciclo (aprovados; não mudam).** Grade de 24, 26 px na barra, traço 1,75 no inativo e 2,1 com preenchimento de 22% no ativo, trocados com crossfade e blur. Fora da barra (estado, ação), Lucide com traço 1,8, solto ao lado do texto ou dentro de botão; **proibida a caixinha ou círculo colorido de enfeite** (`design/decisao-componentes.md` §2.8).
 - **Toda tela tem saída previsível.** Fora das 5 raízes, o topo mostra `‹ Destino` (componente `Voltar`, `lib/voltar`). O destino é o nível de cima (`voltarDe` no core), nunca `history.back`: Semana → Hoje, dia → Semana, exercício → Exercícios, telas do Mais → Mais, Mais → Hoje. Teste: `packages/core/test/navegacao.test.ts`.
 - **Esc** (computador) e **arrasto da borda esquerda** (app instalado no iPhone) levam ao mesmo destino. Esc com sheet aberto fecha só o sheet.
 - O modo treino tem o próprio `×` (sair sem encerrar).
