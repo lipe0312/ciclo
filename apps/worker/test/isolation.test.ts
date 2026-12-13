@@ -113,6 +113,8 @@ async function matriz(env: any, ana: string, bia: string) {
   env.DB.raw.prepare("INSERT INTO espelho_token (id, user_id, hash, created_at, expires_at) VALUES (?, ?, ?, 1, ?)").run(B_ESPELHO, B.uid, "e".repeat(64), Date.parse("2099-01-01"));
   // #279 a B tem pump gravado no treino: o pump do MCP da A (estado, histórico, revisão) não pode trazer nada dele
   env.DB.raw.prepare("UPDATE session SET feedback = ? WHERE id = ? AND user_id = ?").run(JSON.stringify({ pump: { peito: 2, quad: 0 } }), B.sid, B.uid);
+  // #397 a B escolheu Musgo com vidro sólido: o GET da A segue no padrão (Reishi, vidro padrão)
+  assert.equal((await call(env, "PUT", "/api/preferencias", { user: bia, body: { tema: "musgo", vidro: "solido" } })).status, 200);
   const A = await seed(env, ana, "MARCA_A", SID_A, 10);
   const before = await snap(env, bia);
   env.DB.raw.exec("DELETE FROM rate_limit"); // #115 a semeadura das duas contas já gasta boa parte da janela de escritas: as rotas começam do zero
@@ -133,7 +135,11 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/account", () => a("GET", "/api/account")],
     ["PATCH /api/account", () => a("PATCH", "/api/account", { onboarding: "concluido" })],
     // #397 aparência por conta: a A grava a dela; o snapshot da B (export, ui_pref) não muda
-    ["GET /api/preferencias", () => a("GET", "/api/preferencias")],
+    ["GET /api/preferencias", async () => {
+      const r = await a("GET", "/api/preferencias");
+      assert.deepEqual([r.data?.preferencias?.tema, r.data?.preferencias?.vidro], ["reishi", "padrao"], `a A leu a aparência da B: ${r.text}`);
+      return r;
+    }],
     ["PUT /api/preferencias", () => a("PUT", "/api/preferencias", { tema: "lume", modo: "claro" })],
     ["GET /api/account/export", () => a("GET", "/api/account/export")],
     ["GET /api/account/tokens", () => a("GET", "/api/account/tokens")],

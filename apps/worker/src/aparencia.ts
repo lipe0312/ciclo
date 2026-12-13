@@ -6,6 +6,7 @@ import type { PreferenciaAparencia } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, json, oneOf, readJson } from "./http.ts";
+import { exigirFaceIdAdmin } from "./auth-conta.ts";
 
 export async function lerAparencia(env: Env, uid: string): Promise<PreferenciaAparencia> {
   const r = await env.DB.prepare("SELECT tema, modo, vidro, graf FROM ui_pref WHERE user_id = ?1").bind(uid).first<Record<string, string | null>>();
@@ -36,6 +37,8 @@ export async function salvarAparencia(env: Env, uid: string, v: Partial<Preferen
 
 export function registerAparencia(on: (method: string, path: string, h: Handler) => void) {
   on("GET", "/api/preferencias", async (_req, env, _p, u) => json({ preferencias: await lerAparencia(env, u.id) }));
-  on("PUT", "/api/preferencias", async (req, env, _p, u) =>
-    json({ ok: true, preferencias: await salvarAparencia(env, u.id, validarAparencia(await readJson(req, 1024))) }));
+  on("PUT", "/api/preferencias", async (req, env, _p, u) => {
+    if (u.role === "owner") exigirFaceIdAdmin(u); // #397 escrita da administração: Face ID (passkey) recente, como as outras
+    return json({ ok: true, preferencias: await salvarAparencia(env, u.id, validarAparencia(await readJson(req, 1024))) });
+  });
 }

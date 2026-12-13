@@ -17,11 +17,13 @@ export const faceIdAdminOk = (via: ReauthVia | null | undefined, reauthAt: numbe
   via === "passkey" && faceIdRecente(reauthAt, now);
 
 /** Rotas da própria conta que a conta de administração usa (assinatura "MÉTODO /caminho" do roteador do Worker):
- *  ver a conta, versão, nome (perfilDoPapel), segurança (aparelhos, passkeys, códigos, Google), aceite, exportar e apagar. */
+ *  ver a conta, versão, nome (perfilDoPapel), segurança (aparelhos, passkeys, códigos, Google), aceite, exportar e apagar.
+ *  #397 + a aparência da conta (tema, modo, vidro, gráficos): não é dado de treino; gravar pede Face ID como toda escrita dela. */
 export const ROTAS_ADMIN: readonly string[] = [
   "GET /api/version", "GET /api/account", "PATCH /api/account/perfil", "GET /api/account/export", "DELETE /api/account", "POST /api/account/consent",
   "POST /api/account/logout-all", "GET /api/account/devices", "DELETE /api/account/google", "DELETE /api/account/sessions/:id",
   "POST /api/account/sessions/:id/ok", "DELETE /api/account/passkeys/:id", "POST /api/account/recovery-codes",
+  "GET /api/preferencias", "PUT /api/preferencias",
 ];
 
 /** Rotas só da administração: a conta de treino recebe 403 em todas (e o Face ID recente é conferido em cada uma). */

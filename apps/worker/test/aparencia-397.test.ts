@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { call, makeEnv } from "./fakes.ts";
+import { dono, envConta } from "./conta-helpers.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const PADRAO = { tema: "reishi", modo: "escuro", vidro: "padrao", graf: "auto" };
@@ -57,4 +58,18 @@ test("export leva a preferência (apagar a conta já leva a ui_pref: USER_TABLES
   const exp = ((await call(env, "GET", "/api/account/export", { user: "ana" })) as any).data;
   assert.equal(exp.ui_pref.length, 1);
   assert.deepEqual([exp.ui_pref[0].tema, exp.ui_pref[0].modo, exp.ui_pref[0].vidro, exp.ui_pref[0].graf], ["enoki", null, null, "alto"]);
+});
+
+test("conta de administração: lê a própria aparência (padrão) e grava só com o Face ID recente", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const g = await call(env, "GET", "/api/preferencias", { user: d.cookie });
+  assert.equal(g.status, 200, g.text);
+  assert.deepEqual(g.data.preferencias, PADRAO);
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?").run(Date.now() - 6 * 60_000);
+  const sem = await call(env, "PUT", "/api/preferencias", { user: d.cookie, body: { tema: "lume" } });
+  assert.equal(sem.status, 403, sem.text); assert.equal(sem.data.code, "reauth");
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?, reauth_via = 'passkey'").run(Date.now());
+  const com = await call(env, "PUT", "/api/preferencias", { user: d.cookie, body: { tema: "lume" } });
+  assert.equal(com.status, 200, com.text); assert.equal(com.data.preferencias.tema, "lume");
 });

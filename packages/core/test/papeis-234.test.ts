@@ -10,6 +10,8 @@ test("conta de administração (owner): só as rotas da própria conta e as de a
   for (const r of ["GET /api/state", "PUT /api/profile", "POST /api/account/tokens", "GET /api/account/chaves", "POST /api/account/chaves",
     "GET /api/account/ia", "GET /api/sessions", "PUT /api/checkin/:date", "POST /api/media", "GET /api/diario/:date"])
     assert.equal(rotaPermitida("owner", r), false, r);
+  // #397 aparência não é dado de treino: a administração lê e grava a dela
+  for (const r of ["GET /api/preferencias", "PUT /api/preferencias"]) assert.equal(rotaPermitida("owner", r), true, r);
 });
 
 test("conta de treino (user): nenhuma rota só de administração, todo o resto passa pelo próprio filtro", () => {
