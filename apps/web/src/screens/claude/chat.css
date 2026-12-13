@@ -26,46 +26,64 @@ button.ch-ia{cursor:pointer}
 .ch-mini{display:grid;gap:6px;justify-items:start}
 .ch-prompt{display:block;width:100%;padding:8px 10px;border-radius:8px;background:var(--sup-2);font-size:13px;overflow-wrap:anywhere;user-select:all;white-space:pre-wrap}
 
-/* balões */
+/* balões (#406): minha bolha no acento do tema, a do Chat no cartão com borda; avatar Esporos de 24 px; texto 16 px */
 .ch-thread{display:flex;flex-direction:column;gap:var(--sp-3);min-height:40dvh}
-.ch-msg{max-width:min(85%,560px);padding:10px 14px;border-radius:16px;font-size:15px;display:grid;gap:var(--sp-2);justify-items:start}
+.ch-item{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+.ch-dia{margin:var(--sp-2) 0 0;text-align:center;font-size:12px;font-weight:700;color:var(--sub)}
+.ch-msg{padding:10px 14px;font-size:16px;line-height:1.4;display:grid;gap:var(--sp-2);justify-items:start;min-width:0}
 .ch-msg p{margin:0}
-.ch-msg.eu{align-self:flex-end;background:var(--sup-3);border-bottom-right-radius:4px}
-.ch-msg.ia{align-self:flex-start;background:var(--sup);border:1px solid var(--borda);border-bottom-left-radius:4px}
+.ch-msg.eu{align-self:flex-end;max-width:78%;background:var(--acc-bg);color:var(--acc-txt);border-radius:20px 20px 6px 20px}
+.ch-msg.eu .ch-carimbo,.ch-msg.eu .ch-anexo-nm{color:var(--acc-txt)}
+.ch-msg.eu .ch-carimbo{justify-self:end}
+.ch-ia-linha{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:end;max-width:88%;min-width:0}
+.ch-ia-linha .ch-msg{background:var(--sup);color:var(--txt);border:1px solid var(--borda);border-radius:20px 20px 20px 6px;justify-self:start;max-width:100%}
+.ch-ia-linha.ch-larga{max-width:min(100%,560px)}
+.ch-ia-linha.ch-larga .ch-msg{justify-self:stretch;justify-items:stretch}
+.ch-av{width:24px;height:24px;display:block}
+.ch-av .mk-sim{display:block}
+.ch-tit{font-weight:700}
+.ch-carimbo{font-size:11px;line-height:1.2;color:var(--sub);font-variant-numeric:tabular-nums}
+.ch-lida{display:inline-flex;align-items:center;gap:3px}
+.ch-lida .i{width:12px;height:12px}
 .ch-anexo-nm{display:inline-flex;align-items:center;gap:4px;color:var(--sub)}
 .ch-anexo-nm .i{width:14px;height:14px}
-.ch-pensando{display:inline-flex;align-items:center;gap:8px;color:var(--sub);font-size:14px}
-.ch-pontos{display:inline-flex;gap:3px}
-.ch-pontos i{width:6px;height:6px;border-radius:50%;background:var(--sub);opacity:.4}
+.ch-msg .btn{justify-self:start}
+/* entram em cascata: 8 px de subida e fade, sem quique (M1, M10); só a 1ª entrada da conversa tem espera */
 @media (prefers-reduced-motion:no-preference){
-  .ch-pontos i{animation:ch-pulsa 1s var(--ease) infinite}
+  .ch-msg,.ch-ia-linha{animation:ch-entra var(--t-slide) var(--mola-slide) both}
+  .ch-item[data-cascata] .ch-msg,.ch-item[data-cascata] .ch-ia-linha{animation-delay:calc(var(--ch-i,0) * 35ms)}
+  .ch-ia-linha .ch-msg{animation:none}
+}
+@keyframes ch-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* digitando… : 3 pontos de 7 px, ciclo de 1,1 s */
+.ch-pensando .ch-msg{display:inline-flex;align-items:center;gap:var(--sp-2);color:var(--sub);font-size:14px;justify-self:start}
+.ch-pontos{display:inline-flex;gap:5px}
+.ch-pontos i{width:7px;height:7px;border-radius:50%;background:var(--sub);opacity:.7}
+@media (prefers-reduced-motion:no-preference){
+  .ch-pontos i{animation:ch-pulsa 1.1s var(--ease) infinite}
   .ch-pontos i:nth-child(2){animation-delay:.15s} .ch-pontos i:nth-child(3){animation-delay:.3s}
 }
-@keyframes ch-pulsa{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
-.ch-vazio{display:grid;gap:var(--sp-2);margin:auto 0 0;padding-top:var(--sp-5)}
+@keyframes ch-pulsa{0%,100%{opacity:.7;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+.ch-vazio{display:grid;gap:var(--sp-2);margin:auto 0;padding-top:var(--sp-5)}
 .ch-vazio h2{margin:0}
 .ch-config{justify-self:start}
-.ch-sugestoes{margin-top:var(--sp-2)}
-/* espaço para o composer fixo não cobrir a última mensagem */
-.ch-fim{height:calc(var(--ch-comp,96px) + var(--sp-3));flex:none}
+/* espaço para o rodapé fixo (sugestões + composer) não cobrir a última mensagem */
+.ch-fim{height:calc(var(--cv-comp,0px) + var(--sp-4));flex:none}
+/* celular: o rodapé é fixo e flutua 12 px acima da pílula; o fim da lista sobe tudo isso (o scroll para o fim para aqui e a ponta do cartão fica livre) */
+@media (max-width:959px){.ch-fim{height:calc(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px) + var(--sp-4))}}
 
-/* composer fixo: acima da barra inferior no celular; acima do teclado quando ele abre */
-.ch-composer{position:fixed;left:0;right:0;bottom:calc(var(--pilula-base,env(safe-area-inset-bottom)) + var(--pilula-h,0px) + 8px);z-index:21;display:grid;gap:6px;padding:var(--sp-2) var(--sp-4);background:var(--bg);border-top:1px solid var(--borda)}
-.ch-composer[data-teclado]{bottom:var(--teclado)}
-.ch-linha{display:flex;align-items:flex-end;gap:6px;min-width:0}
-.ch-btn{width:var(--alvo);height:var(--alvo);flex:none;display:grid;place-items:center;border-radius:50%;border:1px solid var(--borda-ctrl);background:var(--sup);color:var(--txt);cursor:pointer}
-.ch-btn .i{width:20px;height:20px}
-.ch-enviar{background:var(--acc-bg);color:var(--acc-txt);border-color:var(--acc-bg)}
-.ch-enviar:disabled{opacity:.5;cursor:default}
-.ch-campo{flex:1;min-width:0;height:var(--alvo);min-height:var(--alvo);max-height:142px;resize:none;border-radius:22px;border:1px solid var(--borda-ctrl);background:var(--sup);padding:10px 14px;line-height:22px;overflow-y:auto}
-.ch-mic .micwrap{display:contents}
-.ch-mic .mic{width:var(--alvo);height:var(--alvo)}
-.ch-mic .mic svg{width:20px;height:20px}
-.ch-rotina{display:flex;align-items:center;gap:8px;min-height:var(--alvo);color:var(--txt);font-size:13px}
-.ch-rotina input{width:20px;height:20px;accent-color:var(--acc-bg)}
+/* cabeçalho: símbolo Esporos discreto, "Chat" com o ponto de online, IA e Conversas */
+.ch-titulo{display:grid;min-width:0;flex:1}
+.ch-status{display:flex;align-items:center;gap:6px;margin:0;color:var(--sub);font-weight:600;min-width:0;white-space:nowrap}
+.ch-status .ch-ia{display:inline;min-height:0;padding:0;border:0;background:none;border-radius:0;font-size:inherit;overflow:hidden;text-overflow:ellipsis}
+.ch-ia-troca{align-self:flex-start}
+.ch-status i{width:8px;height:8px;border-radius:50%;background:var(--sub);flex:none}
+.ch-status[data-online="true"] i{background:var(--st-feito,var(--ok))}
 .ch-anexo{gap:4px}
 .ch-anexo .chip{min-height:var(--alvo);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ch-voz{margin:0}
+.ch-rotina{display:flex;align-items:center;gap:8px;min-height:var(--alvo);color:var(--txt);font-size:13px;padding:0 var(--sp-3)}
+.ch-rotina input{width:20px;height:20px;accent-color:var(--acc-bg)}
+.ch-anexo{padding:0 var(--sp-2)}
 
 /* menu de conversas e seletor */
 .ch-mais{display:inline-flex;align-items:center;gap:6px;min-height:var(--alvo)}
@@ -83,14 +101,18 @@ button.ch-ia{cursor:pointer}
 @media (min-width:960px){
   .ch{min-height:calc(100dvh - 190px)}
   .ch-thread{flex:1}
-  .ch-composer{position:sticky;bottom:0;left:auto;right:auto;margin:0 calc(-1 * var(--sp-4));padding-bottom:var(--sp-4);border-top:0}
-  .ch-composer[data-teclado]{bottom:0}
   .ch-fim{height:var(--sp-3)}
 }
 
 /* #89 propostas da IA (Aprovar / Corrigir / Pedir alteração) e rotinas com a chave */
-.ch-msg.ch-larga{max-width:100%;width:100%}
-.ch-prop{display:grid;gap:var(--sp-2);width:100%;padding:var(--sp-3);border:1px solid var(--borda);border-radius:var(--r);background:var(--bg)}
+.ch-prop{display:grid;gap:var(--sp-3);width:100%;padding:var(--sp-3);border:1px solid var(--borda);border-radius:var(--r);background:var(--bg)}
+.cv-titulo{font-size:15px}
+/* cartão de ação: a ação principal e um secundário em grade 1,3fr 1fr; o resto fica quieto, separado (P7) */
+.cv-acoes{display:grid;grid-template-columns:1.3fr 1fr;gap:var(--sp-2)}
+.cv-acoes .btn{min-width:0}
+.cv-acoes-2{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
+/* numa linha só quando couber (390): botões repartem a linha, com folga menor; se não couberem, quebram */
+.cv-acoes-2 .btn{font-size:14px;flex:1 1 auto;padding-inline:var(--sp-2);gap:6px;white-space:nowrap}
 .ch-prop p{margin:0}
 .ch-prop-topo{gap:8px}
 .ch-prop-diff{margin-top:0;overflow-wrap:anywhere}

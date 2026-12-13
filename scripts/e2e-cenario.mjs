@@ -1096,40 +1096,45 @@ async function chat(c) {
   const abrirChat = async (q) => {
     for (let i = 0; i < 100 && (await fetch(`${BASE}/`).then((r) => r.status, () => 0)) !== 200; i++) await sleep(200);
     await c.abrir(`${BASE}/?demo&${q}#chat`);
-    ok(await c.esperar("!!document.querySelector('.ch-composer textarea')", 10000), `o Chat não abriu (${q})`);
+    ok(await c.esperar("!!document.querySelector('.cv-composer textarea')", 10000), `o Chat não abriu (${q})`);
   };
   const enviarTexto = async (t) => {
-    await escrever(c, ".ch-composer textarea", t);
-    await c.ev("document.querySelector('.ch-composer').requestSubmit()"); await sleep(300);
+    await escrever(c, ".cv-composer textarea", t);
+    await c.ev("document.querySelector('.cv-composer').requestSubmit()"); await sleep(300);
   };
   const medidas = () => c.ev(`(() => { const r = (s) => document.querySelector(s)?.getBoundingClientRect();
-    const bs = ['[aria-label="Anexar foto ou PDF"]', '[aria-label="Falar a mensagem"]', '[aria-label="Enviar"]'].map((s) => { const b = r('.ch-composer ' + s); return b ? [Math.round(b.width), Math.round(b.height)] : null; });
-    const comp = r('.ch-composer'), barra = r('nav.bottom, .bottom');
-    return { bs, compTopo: comp.top, compFim: comp.bottom, altura: innerHeight, barraTopo: barra && getComputedStyle(document.querySelector('.bottom')).display !== 'none' ? barra.top : null,
+    const bs = ['[aria-label="Mais: anexar foto ou PDF"]', '[aria-label="Falar a mensagem"]'].map((s) => { const b = r('.cv-composer ' + s); return b ? [Math.round(b.width), Math.round(b.height)] : null; });
+    const campo = r('.cv-composer textarea'), chips = [...document.querySelectorAll('.cv-chip')].map((x) => { const b = x.getBoundingClientRect(); return [Math.round(b.height), Math.round(b.left), Math.round(b.right)]; });
+    const comp = r('.cv-composer'), barra = r('nav.bottom, .bottom');
+    return { bs, chips, campoPx: parseFloat(getComputedStyle(document.querySelector('.cv-composer textarea')).fontSize), compTopo: comp.top, compFim: comp.bottom, altura: innerHeight, barraTopo: barra && getComputedStyle(document.querySelector('.bottom')).display !== 'none' ? barra.top : null,
       lateral: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
-  await passo("390: composer com +, microfone e enviar de 44 px, acima da barra inferior, sem rolagem lateral", async () => {
+  await passo("390: composer com + e microfone de 44 px, campo de 16 px, no máximo 3 sugestões de 44 px sem rolagem lateral, acima da barra", async () => {
     await abrirChat("ia=chave&chave=gemini");
     const m = await medidas();
     for (const b of m.bs) ok(b && b[0] >= 44 && b[1] >= 44, `toque menor que 44 px: ${JSON.stringify(m.bs)}`);
+    ok(m.campoPx >= 16, `campo abaixo de 16 px (zoom no iOS): ${m.campoPx}`);
+    ok(m.chips.length >= 1 && m.chips.length <= 3, `sugestões fora de 1 a 3: ${m.chips.length}`);
+    for (const [h, l, r] of m.chips) ok(h >= 44 && l >= 0 && r <= 390 + 1, `chip fora da tela ou menor que 44 px: ${JSON.stringify(m.chips)}`);
     ok(m.compFim <= m.altura + 1, `composer passa da tela: ${JSON.stringify(m)}`);
     ok(m.barraTopo == null || m.compFim <= m.barraTopo + 1, `a barra inferior cobre o composer: ${JSON.stringify(m)}`);
     ok(!m.lateral, "rolagem lateral em 390 px");
   }, c);
   await passo("teclado aberto (viewport de 390×420): o composer continua inteiro na tela e o campo com foco", async () => {
-    await c.ev("document.querySelector('.ch-composer textarea').focus()");
+    await c.ev("document.querySelector('.cv-composer textarea').focus()");
     await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 420, deviceScaleFactor: 1, mobile: true }); await sleep(300);
     const m = await medidas();
     ok(m.compTopo >= 0 && m.compFim <= m.altura + 1, `o composer saiu da tela com o teclado: ${JSON.stringify(m)}`);
-    igual(await c.ev("document.activeElement?.classList.contains('ch-campo')"), true, "o campo perdeu o foco");
+    igual(await c.ev("document.activeElement?.classList.contains('cv-campo')"), true, "o campo perdeu o foco");
     await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(200);
   }, c);
   for (const [rotina, nome] of [["claude", "Claude"], ["gemini", "Gemini"]]) {
-    await passo(`estado nenhum (${nome}): pensando, mensagem fixa e o rascunho fica no composer`, async () => {
+    await passo(`estado nenhum (${nome}): digitando…, mensagem fixa e o rascunho fica no composer`, async () => {
       await abrirChat(`ia=nenhum&rotina=${rotina}`);
       await enviarTexto("o que treino hoje?");
+      ok(await c.esperar("(document.querySelector('.ch-pensando')?.innerText ?? '').includes('digitando')", 1500), "sem o 'digitando…'");
       ok(await c.esperar("(document.querySelector('.ch-thread')?.innerText ?? '').includes('ainda não conectou nenhuma IA')", 4000), "sem a mensagem fixa");
       ok((await c.texto()).includes(`Configurar o ${nome}`), "sem o botão para Perfil → Sua IA");
-      igual(await c.ev("document.querySelector('.ch-composer textarea').value"), "o que treino hoje?", "rascunho");
+      igual(await c.ev("document.querySelector('.cv-composer textarea').value"), "o que treino hoje?", "rascunho");
     }, c);
   }
   for (const [rotina, nome, link] of [["claude", "Claude", true], ["chatgpt", "ChatGPT", false]]) {
@@ -1156,10 +1161,35 @@ async function chat(c) {
     await abrirChat("ia=ambos&rotina=claude&chave=gemini");
     await enviarTexto("primeira");
     ok(await c.esperar("(document.querySelector('.ch-thread')?.innerText ?? '').includes('Proposta · Treino de')", 4000), "o padrão não foi a chave (#89: o demo responde com uma proposta)");
-    await c.ev("document.querySelector('.ch-rotina input').click()");
+    await c.ev("document.querySelector('.cv-composer .ch-rotina input').click()");
     await enviarTexto("segunda");
     ok(await c.esperar("(document.querySelector('.ch-thread')?.innerText ?? '').includes('Virou um pedido na rotina do Claude')", 4000), "o toggle não mandou para a rotina");
     ok(/\d+ pedidos? na rotina/.test(await c.ev("document.querySelector('.ch-faixa')?.innerText ?? ''")), "sem a faixa");
+  }, c);
+  await passo("#406 tocar numa sugestão escreve sem enviar; enviar mostra minha bolha com horário e a do Chat com cartão de ação", async () => {
+    await abrirChat("ia=chave&chave=gemini");
+    await c.ev("document.querySelector('.cv-chip').click()"); await sleep(200);
+    igual(await c.ev("document.querySelector('.cv-composer textarea').value"), "O que treino hoje?", "o chip não preencheu o campo");
+    igual(await c.ev("document.querySelectorAll('.ch-msg').length"), 0, "o chip enviou sozinho");
+    ok(await c.ev("!!document.querySelector('[aria-label=\"Enviar\"]')"), "com texto o microfone não virou enviar");
+    await c.ev("document.querySelector('.cv-composer').requestSubmit()");
+    ok(await c.esperar("!!document.querySelector('.ch-prop')", 4000), "sem o cartão de ação");
+    ok(await c.ev("/\\d{2}:\\d{2}/.test(document.querySelector('.ch-msg.eu')?.innerText ?? '')"), "minha bolha sem horário");
+    ok(await c.ev("(document.querySelector('.ch-msg.eu')?.innerText ?? '').includes('Lida')"), "minha bolha sem 'Lida'");
+    ok(await c.ev("!!document.querySelector('.ch-av svg')"), "sem o avatar");
+    ok(await c.ev("!document.querySelector('.ch-thread img, .ch-thread script')"), "texto virou HTML");
+  }, c);
+  await passo("#406 aplicar o cartão vale na hora com Desfazer; desfazer devolve o cartão; um foco por vez ao corrigir", async () => {
+    await c.clicar("Corrigir", ".ch-prop");
+    ok(await c.esperar("!document.querySelector('.cv-composer')", 2000), "o composer ficou com o cartão em edição");
+    await c.clicar("Voltar", ".ch-prop");
+    ok(await c.esperar("!!document.querySelector('.cv-composer')", 2000), "o composer não voltou");
+    await c.clicar("Aprovar", ".ch-prop");
+    ok(await c.esperar("(document.querySelector('.cv-desfazer')?.innerText ?? '').includes('Desfazer')", 4000), "sem o Desfazer no toast do app");
+    await c.clicar("Desfazer", ".cv-desfazer");
+    ok(await c.esperar("[...document.querySelectorAll('.ch-prop button')].some((b) => b.innerText.trim() === 'Aprovar')", 2000), "o desfazer não devolveu o cartão");
+    await c.clicar("Aprovar", ".ch-prop");
+    ok(await c.esperar("!document.querySelector('.cv-desfazer') && (document.querySelector('.ch-prop')?.innerText ?? '').includes('aprovada')", 7000), "o Desfazer não saiu depois de 5 s");
   }, c);
 }
 

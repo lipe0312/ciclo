@@ -402,3 +402,36 @@ test("chave pausada pelo freio automático (#138): o Chat mostra a mensagem fixa
   const row = env.DB.raw.prepare("SELECT status, response FROM inbox WHERE id = ?1").get(ped.data.id);
   assert.equal(row.status, "pendente"); assert.equal(row.response, null);
 });
+
+// #406 "Tentar de novo": a IA falhou (200 com papel "aviso"); refazer a resposta DAQUELA mensagem, só da própria conta
+test("#406 falha da IA vira aviso; reenviar pelo mensagemId responde a mensagem que falhou; outra conta e outra mensagem não", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  provedores(() => ({ texto: "Segunda tentativa fictícia." }));
+  const boa = globalThis.fetch;
+  let falhar = true;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) =>
+    falhar && /chat\/completions/.test(String(url)) ? Response.json({ error: { message: "indisponível" } }, { status: 500 }) : boa(url, init)) as typeof fetch;
+  const a = await conta(env, "ana");
+  const b = await conta(env, "bia");
+  const r = await falar(a.c, "primeira pergunta fictícia");
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.data.mensagem.papel, "aviso", "a falha do provedor vem como aviso");
+  const cid = r.conversaId;
+  const msgs = (await a.c("GET", `/api/conversas/${cid}`)).data.mensagens as { id: string; papel: string }[];
+  const minha = msgs.find((m) => m.papel === "usuario")!.id;
+  // sem o id, a última é o aviso: continua recusando
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai" })).status, 409);
+  // outra conta não refaz a mensagem de ana
+  assert.equal((await b.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha })).status, 404);
+  // id de outra conversa da mesma conta, ou de aviso, não vale
+  const outra = await falar(a.c, "outra conversa fictícia");
+  const outraMinha = ((await a.c("GET", `/api/conversas/${outra.conversaId}`)).data.mensagens as { id: string; papel: string }[]).find((m) => m.papel === "usuario")!.id;
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: outraMinha })).status, 404);
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: msgs.find((m) => m.papel === "aviso")!.id })).status, 404);
+  falhar = false;
+  const ok = await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.data.mensagem.papel, "ia"); assert.equal(ok.data.mensagem.texto, "Segunda tentativa fictícia.");
+  // respondida: não responde de novo
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha })).status, 409);
+});
