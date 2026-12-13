@@ -795,9 +795,29 @@ async function navegacao(c) {
     await c.ev("sessionStorage.clear()"); await c.recarregar(); await naTela(c, "#semana", "Semana");
     await c.clicar("Voltar para Treino", ".top"); await naTela(c, "#treino", "Hoje");
   }, c);
+  await lateralRetratil(c);
   await tempoEmSegundos(c);
   await salvarSuaIa(c);
   await pumpAoTerminar(c); // por último: termina um treino, e os passos da Sua IA não dependem desse estado
+}
+
+// #418 Lateral retrátil em 1280: recolher e abrir (aria-expanded, largura 98/274, escolha guardada no aparelho) e a grade segue o contêiner.
+async function lateralRetratil(c) {
+  const tam = (w) => c.send("Emulation.setDeviceMetricsOverride", { width: w, height: 844, deviceScaleFactor: 1, mobile: w < 700 });
+  const lat = () => c.ev("JSON.stringify([document.documentElement.dataset.lateral, Math.round(document.querySelector('.side')?.getBoundingClientRect().width ?? 0), document.querySelector('.side-btn')?.getAttribute('aria-expanded'), document.documentElement.scrollWidth <= innerWidth])");
+  await passo("1280: recolhe e abre a lateral pelo botão de 44 px", async () => {
+    await tam(1280); await c.ev("localStorage.removeItem('ciclo:lateral')"); await c.abrir(`${BASE}/#hoje`);
+    ok(await c.esperar("!!document.querySelector('.side-btn')", 10000), "o botão da lateral não apareceu");
+    igual(await lat(), JSON.stringify(["aberta", 274, "true", true]), "aberta");
+    await c.clicar("Menu lateral", ".side"); ok(await c.esperar("document.documentElement.dataset.lateral === 'recolhida'"), "não recolheu");
+    await sleep(900); igual(await lat(), JSON.stringify(["recolhida", 98, "false", true]), "recolhida");
+    igual(await c.ev("localStorage.getItem('ciclo:lateral')"), "recolhida", "escolha guardada");
+    await c.recarregar(); ok(await c.esperar("!!document.querySelector('.side-btn')", 10000), "recarregou sem o botão");
+    igual(await lat(), JSON.stringify(["recolhida", 98, "false", true]), "a escolha vale depois de recarregar");
+    await c.clicar("Menu lateral", ".side"); await sleep(900);
+    igual(await lat(), JSON.stringify(["aberta", 274, "true", true]), "abriu de novo");
+    await c.ev("localStorage.removeItem('ciclo:lateral')"); await tam(390);
+  }, c);
 }
 
 // #250 Série por tempo só em segundos: registra "90" na timeline (prancha), vê "90 s" e corrige para 120 pela tela.

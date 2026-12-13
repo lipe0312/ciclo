@@ -32,7 +32,7 @@
   --lavagem:radial-gradient(70% 420px at 15% 0%,color-mix(in srgb,var(--c2) 20%,transparent),transparent 72%),radial-gradient(60% 360px at 95% 12%,color-mix(in srgb,var(--c3) 16%,transparent),transparent 70%);
 }
 :root[data-modo="claro"]{--lavagem:radial-gradient(70% 420px at 15% 0%,color-mix(in srgb,var(--c2) 34%,transparent),transparent 72%),radial-gradient(60% 360px at 95% 12%,color-mix(in srgb,var(--c3) 28%,transparent),transparent 70%)}
-@media (min-width:960px){:root{--margem:32px}}
+@media (min-width:960px){:root{--margem:40px}} /* #418 D-02 §12.1: 16 px no iPhone, 40 px no computador */
 /* @temas:inicio (gerado de packages/core/src/temas.ts; confira com o teste) */
 /* Reishi (padrão: sem atributo no <html>) */
 :root,:root[data-tema="reishi"]{--bg:#111113; --sup:#1A1B1E; --sup-2:#242529; --sup-3:#333337; --txt:#F4F4F6; --sub:#A8AAB1; --borda:#2E3035; --borda-ctrl:#7D7F85; --acc:#E4E6EB; --acc-bg:#E4E6EB; --acc-txt:#111113; --acc-suave:rgba(228,230,235,0.16); --foco:#E4E6EB; --ok:#5FD38D; --warn:#F5C451; --bad:#FF7A70; --info:#7CC4FF; --c1:#5C5F68; --c2:#D7DAE1; --c3:#3E4047; --c4:#B9BDC7; --st-feito:#8ED0AB; --st-feito-f:#2A3432; --st-atencao:#E7C473; --st-atencao-f:#37332A; --st-falta:#CCCED4; --st-falta-f:#333437; --hatch:rgba(228,230,235,0.32); --glass-tom:rgba(17,17,19,0.82); --glass-borda:rgba(255,255,255,.10); --glass-brilho:rgba(255,255,255,.10); --glass-sombra:0 8px 28px rgba(0,0,0,.45); --on-cor:#111113; --borda-luz:inset 0 1px 0 rgba(255,255,255,.07); --sombra-1:0 1px 1px rgba(0,0,0,.22),0 10px 24px -14px rgba(0,0,0,.6); --sombra-2:0 2px 6px rgba(0,0,0,.25),0 30px 60px -24px rgba(0,0,0,.75); color-scheme:dark;}
@@ -99,16 +99,39 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .bottom a{display:flex;flex-direction:column;align-items:center;gap:var(--sp-0);min-height:48px;justify-content:center;color:var(--sub);text-decoration:none;font-size:11px;font-weight:600;border-radius:var(--r-btn)}
 .bottom a[aria-current="page"]{color:var(--txt)} .bottom a[aria-current="page"] svg{color:var(--acc)}
 @media (min-width:960px){
-  .side{display:flex;flex-direction:column;gap:var(--sp-1);width:232px;flex:none;border-right:1px solid var(--borda);padding:var(--sp-4c) var(--sp-3b);position:sticky;top:0;height:100dvh;background:var(--sup)}
-  .side .brand{padding:var(--sp-1) var(--sp-2) var(--sp-4c)}
-  .side a{display:flex;align-items:center;gap:var(--sp-2b);padding:var(--sp-2b) var(--sp-3);border-radius:var(--r-btn);color:var(--sub);text-decoration:none;font-weight:600;min-height:var(--alvo)}
-  .side a:active{background:var(--sup-2);color:var(--txt)}
-  .side a[aria-current="page"]{background:var(--sup-2);color:var(--txt);box-shadow:inset 3px 0 0 var(--acc)}
-  .side .foot{margin-top:auto;font-size:12px;color:var(--sub);padding:var(--sp-2)}
   .bottom,.top .brand{display:none}
   .main{padding:var(--sp-6) var(--margem) var(--sp-9)}
 }
-.wrap{max-width:1120px;margin:0 auto}
+.wrap{max-width:1280px;margin:0 auto}
+/* #418 casca (D-02 §12.1): a grade segue o contêiner, não a janela (a lateral aberta ou recolhida muda a largura útil).
+   Largura máxima: 1280 px (treino e demais telas), 1500 px nas telas de gráficos; as margens que sobram ficam iguais dos dois lados. */
+.main{container:casca/inline-size}
+.wrap[data-largura="graficos"]{max-width:1500px}
+/* grade-cartoes: colunas que dividem o número de cartões (2 acima de 760 px de conteúdo; data-col="3" acima de 1100), o órfão estica
+   pela linha, os cartões da mesma linha têm a mesma altura e as linhas enchem a altura sem espremer (.enche: gráficos 2 × 2) */
+.grade-cartoes{display:grid;gap:var(--gap-cartao);grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(auto,1fr);align-items:stretch}
+.grade-cartoes>*{min-width:0;margin:0}
+@container casca (min-width:760px){
+  .grade-cartoes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grade-cartoes>:last-child:nth-child(odd){grid-column:1/-1}
+  .grade-cartoes.enche{min-height:calc(100dvh - var(--casca-topo,180px))}
+}
+@container casca (min-width:1100px){
+  .grade-cartoes[data-col="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .grade-cartoes[data-col="3"]>:last-child:nth-child(odd){grid-column:auto}
+  .grade-cartoes[data-col="3"]>:last-child:nth-child(3n+1){grid-column:1/-1}
+  .grade-cartoes[data-col="3"]>:last-child:nth-child(3n+2){grid-column:span 2}
+}
+/* mestre-detalhe: duas colunas acima de 820 px de conteúdo (D-03), cada uma rola sozinha na altura toda; a lista curta estica as linhas */
+.mestre-detalhe{display:grid;gap:var(--gap-cartao);grid-template-columns:minmax(0,1fr)}
+.mestre-detalhe>*{min-width:0}
+@container casca (min-width:820px){
+  .mestre-detalhe{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);height:calc(100dvh - var(--casca-topo,180px));min-height:480px;align-items:stretch}
+  .mestre-detalhe>*{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  .mestre-detalhe .lista-estica{display:grid;grid-auto-rows:minmax(84px,1fr)}
+}
+/* modo treino (D-02 §12.1): tela cheia, sem lateral */
+.modo-on .side{display:none}
 
 /* peças */
 .card{background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao);padding:var(--sp-4);box-shadow:var(--borda-luz),var(--sombra-1)}
@@ -322,7 +345,6 @@ textarea.input{min-height:84px;resize:vertical}
 .mod.on{border-color:var(--acc)}
 
 /* F1.2 · casca nova */
-.side .side-sep{padding:var(--sp-3b) var(--sp-3) var(--sp-1);font-size:11px}
 .iconbtn.sm{width:36px;height:36px}
 a.iconbtn{color:inherit}
 @media (min-width:960px){.only-mobile{display:none!important}}

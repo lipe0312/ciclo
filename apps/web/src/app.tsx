@@ -19,6 +19,9 @@ import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
 import Treino, { TreinoLentas } from "./screens/treino/index.tsx";
 import { Marca } from "./lib/marca/index.tsx";
+import { marcarInicial } from "./lib/lateral/inicial.ts";
+import "./lib/lateral/lateral.css";
+marcarInicial(); // #418 lateral aberta/recolhida antes do primeiro desenho (o botão baixa à parte)
 
 // #64 Hoje e Treino (a academia) vêm no pacote inicial; o resto baixa ao abrir ou no ócio (fica no service worker).
 type P = { route: Route };
@@ -65,6 +68,18 @@ function LembreteLento({ hidden }: { hidden: boolean }) {
   useEffect(() => { void import("./lib/lembrete-diario/index.tsx").then((m) => setL(() => m.LembreteDiario)); }, []);
   return L ? <L hidden={hidden} /> : null;
 }
+/** #418 A lateral do computador (links e botão de recolher) baixa à parte e só no computador (orçamento de JS #64);
+ *  a largura já vem certa do CSS (<html data-lateral>), então nada pula quando ela chega. */
+type PropsLateral = { screen: string; adm: boolean };
+function LateralLenta(p: PropsLateral) {
+  const [L, setL] = useState<FunctionComponent<PropsLateral> | null>(null);
+  useEffect(() => {
+    const mq = matchMedia("(min-width:960px)");
+    const f = () => { if (mq.matches) void import("./lib/lateral/index.tsx").then((m) => setL(() => m.Lateral)); };
+    f(); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f);
+  }, []);
+  return L ? <L {...p} /> : null;
+}
 /** #70 O botão "↺ cenário" é ferramenta de desenvolvimento: só baixa em localhost, fora do JS inicial. */
 function CenarioLento() {
   const [B, setB] = useState<FunctionComponent | null>(null);
@@ -108,22 +123,14 @@ export function App() {
   if (route.screen === "termos" || route.screen === "privacidade" || route.screen === "seguranca") return <div class="app focus entrar-app"><main class="main"><div class="wrap">{route.screen === "seguranca" ? <Seguranca route={route} /> : <Legal route={route} />}</div></main><Toast /></div>;
   const Tela = SCREENS[screen];
   const route2 = route2Of(route, screen);
-  // #77 Semana é aba do Treino: a barra marca Treino
-  const cur = (id: string) => (id === screen || (id === "treino" && screen === "semana") ? "page" : undefined);
   void S;
   return <div class={`app${screen === "primeiros-passos" || adm ? " focus" : ""}`}>
     <nav class="side" aria-label="Principal">
-      <Marca />
-      {adm ? <a href="#conta" aria-current={screen === "conta" ? "page" : undefined}><Icon id="key" />Conta</a> : <>{PRINCIPAL.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
-      <p class="side-sep kicker">Mais</p>
-      {MAIS.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
-      </>}
-      {adm && <p class="side-sep kicker">Mais</p>}
-      <a href="#mais" aria-current={screen === "mais" ? "page" : undefined}><Icon id="info" />Sobre</a>
-      <div class="foot">{SERVER ? "Dados no seu Cloudflare (D1/R2)." : "Demonstração: dados fictícios, salvos só neste navegador."}</div>
+      <span class="side-vidro" aria-hidden="true"><i class="sv-esq" /><i class="sv-meio" /><i class="sv-dir" /></span>
+      <LateralLenta screen={screen} adm={!!adm} />
     </nav>
     <main class="main">
-      <div class="wrap">
+      <div class="wrap" data-largura={screen === "evolucao" ? "graficos" : undefined}>
         <CenarioLento />
         <div class="top">
           {comVoltar ? <Voltar route={route2} /> : <Marca />}
