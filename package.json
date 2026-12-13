@@ -21,6 +21,7 @@
     "dev:cenario": "node scripts/dev-cenario.mjs",
     "test": "node --no-warnings --test packages/core/test/*.test.ts apps/worker/test/*.test.ts apps/web/test/*.test.ts",
     "typecheck": "tsc -p packages/core && tsc -p apps/web && npm run cf:types -w @ciclo/worker && tsc -p apps/worker",
+    "molas": "node --no-warnings scripts/molas.mjs",
     "agentes:sync": "node scripts/sync-agentes.mjs",
     "agentes:check": "node scripts/sync-agentes.mjs --check",
     "revisao:cruzada": "node scripts/revisao-cruzada.mjs",
