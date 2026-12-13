@@ -5,7 +5,7 @@ import { comFaceId, faceIdDeNovo } from "../entrar/webauthn.ts";
 import { contaNaFila, flush, onQueue, perfilDaConta, queue } from "../../lib/api/index.ts";
 import type { PreferenciaAparencia } from "@ciclo/core";
 import { Dica } from "../../lib/ui/dica.tsx";
-import { Icon } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
 import { SeletorAparencia } from "../../lib/aparencia/seletor.tsx";
 import { aparenciaNaFila, gravar } from "../../lib/aparencia/index.ts";
 
@@ -36,7 +36,7 @@ export function Aparencia({ conta: daTela }: { conta?: string }) {
         try { fila = (await comFaceId(() => gravar(lote, conta))) === "fila" || fila; } // administração: o servidor pede o Face ID recente e o app faz a confirmação, em vez de repetir o PUT recusado
         catch { pendente.current = { ...lote, ...pendente.current }; setEstado("erro"); return; } // o que não confirmou continua pendente para "Tentar de novo"
       }
-      if (rodou) setEstado(fila ? "fila" : "salvo");
+      if (rodou) { setEstado(fila ? "fila" : "salvo"); if (fila) toast("Salvo no aparelho; envia quando voltar a conexão"); }
     } finally { emVoo.current = false; }
   };
   return <div class="tm-sel-conta">
@@ -45,7 +45,7 @@ export function Aparencia({ conta: daTela }: { conta?: string }) {
     <div class="tm-salvo" role="status" aria-live="polite">
       {estado === "salvando" && <span class="small sub">Salvando…</span>}
       {estado === "salvo" && <Dica estado="feito">Salvo na sua conta</Dica>}
-      {estado === "fila" && <Dica estado="atencao">Salvo no aparelho; envia quando voltar o sinal</Dica>}
+      {estado === "fila" && <Dica estado="atencao">Salvo no aparelho; envia quando voltar a conexão</Dica>}
     </div>
     {precisaFaceId && <div class="note warn" role="alert"><Icon id="warn" /><span>Confirme com o Face ID para salvar a aparência na conta. A escolha vale neste aparelho.
       {" "}<button type="button" class="btn sm" onClick={() => void confirmar()}>Confirmar com Face ID</button></span></div>}

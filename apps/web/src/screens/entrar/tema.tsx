@@ -3,7 +3,7 @@
 // (PUT /api/preferencias) e "Pular" mantém o padrão sem gravar. Falha ao gravar: texto humano e o mesmo botão tenta de novo.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { TEMAS } from "@ciclo/core";
-import { Icon } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Esporos } from "../../lib/aparencia/esporos.tsx";
 import { SeletorAparencia, useAparencia } from "../../lib/aparencia/seletor.tsx";
 import { escolher, gravar, preferencia, voltarAoPadrao } from "../../lib/aparencia/index.ts";
@@ -28,7 +28,7 @@ export function Tema({ onFim, conta }: { onFim: () => void; conta?: string }) {
   const pular = () => { escolher(inicial.current); seguir(); };
   const continuar = async () => {
     setErro(""); setBusy(true);
-    try { await gravar(p, conta ?? null); seguir(); } // sem conta conhecida não grava (nem cai na conta aberta no aparelho)
+    try { if (await gravar(p, conta ?? null) === "fila") toast("Salvo no aparelho; envia quando voltar a conexão"); seguir(); } // sem conta conhecida não grava (nem cai na conta aberta no aparelho)
     catch { setErro("Não deu para salvar o tema agora. Ele vale neste aparelho; toque em Tentar de novo ou em Pular."); }
     finally { setBusy(false); }
   };
