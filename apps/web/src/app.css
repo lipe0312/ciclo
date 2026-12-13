@@ -1,12 +1,13 @@
-/* Ciclo · tokens (ver docs/DESIGN.md). Escuro por padrão no sistema escuro; claro disponível. Importado por src/main.tsx. */
+/* Ciclo · tokens (ver docs/DESIGN.md). Importado por src/main.tsx. */
+/* Fontes (#407): self-host em public/fonts, woff2 variável 400–800, subset latin (cobre o pt-BR), OFL 1.1; CSP font-src 'self' (default-src). */
+@font-face{font-family:"Inter";font-style:normal;font-weight:400 800;font-display:swap;src:url(/fonts/inter-latin.woff2) format("woff2")}
+@font-face{font-family:"Plus Jakarta Sans";font-style:normal;font-weight:400 800;font-display:swap;src:url(/fonts/jakarta-latin.woff2) format("woff2")}
+/* Tema e modo: sem atributo no <html> = Reishi escuro (decisão do dono, 12/12). data-modo="claro" e data-tema="trufa|lume|enoki|musgo" sobrescrevem;
+ * os valores dos 5 temas vêm de packages/core/src/temas.ts (TEMAS e dicaCores) e o teste apps/web/test/temas-410.test.ts confere cada um. */
 :root{
-  --bg:#F6F6F3; --sup:#FFFFFF; --sup-2:#EFEFEB; --sup-3:#E4E4DE;
-  --txt:#16161A; --sub:#5B5B57; --borda:#DDDDD6; --borda-ctrl:#8A8A84;
-  --acc:#5B7A00; --acc-bg:#C6F432; --acc-txt:#0B0B0C; --foco:#16161A;
-  --ok:#1F8A4C; --warn:#9A5B00; --bad:#C2362B; --info:#2F6FDB;
-  --hatch:rgba(91,122,0,.35); --scrim:rgba(0,0,0,.5);
-  /* cores fixas, iguais nos dois temas (texto sobre cor de estado, papel branco atrás de imagem, cartão escuro, mapa de dor, diff) */
-  --on-cor:#FFFFFF; --papel:#FFFFFF; --mask-on:#000;
+  --scrim:rgba(0,0,0,.5);
+  /* cores fixas, iguais em todos os temas (papel branco atrás de imagem, cartão escuro, mapa de dor, diff); --on-cor (texto sobre cor de estado) muda por modo e fica nos blocos de tema */
+  --papel:#FFFFFF; --mask-on:#000;
   --card-dark-bg:#0B0B0C; --card-dark-txt:#F4F4F5; --card-dark-sub:#A1A1AA;
   --dor-1:rgba(251,191,36,.45); --dor-2-bg:rgba(249,115,22,.55); --dor-2:#F97316; --dor-3:rgba(239,68,68,.65);
   --diff-menos:rgba(239,68,68,.12); --diff-mais:rgba(74,222,128,.14);
@@ -20,45 +21,57 @@
   /* movimento */
   --dur-0:80ms; --dur-1:150ms; --dur-2:200ms; --dur-3:250ms; /* ciclos: --dur-pulse = pulsar do descanso e do microfone (1 s); --dur-pulso = pulso leve dos chips nas primeiras visitas (2,4 s) */ --dur-pulse:1s; --dur-pisca:1.2s; --dur-pulso:2.4s; --dur-alterna:3s;
   --ease:cubic-bezier(.2,.8,.2,1);
-  /* profundidade e layout (valores de hoje: sem sombra, cartão de 12 px, gap de 12 px, margem de 16 px; a #410 e a #418 trocam) */
-  --sombra-1:0 0 0 0 transparent; --sombra-2:0 0 0 0 transparent; --raio-cartao:var(--r); --gap-cartao:var(--sp-3); --margem:16px;
-  /* vidro (receita em .vidro): hoje reproduz a aparência atual, sólida; os valores da D-01 entram aqui */
-  --glass-bg:var(--sup); --glass-blur:0px; --glass-sat:100%; --glass-borda:var(--borda); --glass-brilho:transparent;
-  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  color-scheme:light;
+  /* layout (a #418 troca raio, gap e margem); --sombra-1/--sombra-2/--borda-luz ficam nos blocos de tema, por aparência */
+  --raio-cartao:var(--r); --gap-cartao:var(--sp-3); --margem:16px;
+  /* vidro padrão (D-01 §3.4): tom do tema a 82% (escuro) e 84% (claro), blur 24 px, saturação 160%; receita em .vidro. O tom, a borda, o brilho e a sombra vêm do tema/modo */
+  --glass-bg:var(--glass-tom); --glass-blur:24px; --glass-sat:160%;
+  /* fonte: títulos Plus Jakarta Sans; texto e números Inter (números com tabular-nums, ver .num e .big); reserva do sistema */
+  --f-tit:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif; --f-corpo:"Inter",system-ui,-apple-system,sans-serif; --f-num:"Inter",system-ui,-apple-system,sans-serif;
+  --font:var(--f-corpo);
+  /* luz de fundo: duas manchas radiais fracas no topo da tela (escuro 20% e 16%; claro 34% e 28%), só realce, nunca fundo de texto */
+  --lavagem:radial-gradient(70% 420px at 15% 0%,color-mix(in srgb,var(--c2) 20%,transparent),transparent 72%),radial-gradient(60% 360px at 95% 12%,color-mix(in srgb,var(--c3) 16%,transparent),transparent 70%);
 }
+:root[data-modo="claro"]{--lavagem:radial-gradient(70% 420px at 15% 0%,color-mix(in srgb,var(--c2) 34%,transparent),transparent 72%),radial-gradient(60% 360px at 95% 12%,color-mix(in srgb,var(--c3) 28%,transparent),transparent 70%)}
 @media (min-width:960px){:root{--margem:32px}}
+/* @temas:inicio (gerado de packages/core/src/temas.ts; confira com o teste) */
+/* Reishi (padrão: sem atributo no <html>) */
+:root,:root[data-tema="reishi"]{--bg:#111113; --sup:#1A1B1E; --sup-2:#242529; --sup-3:#333337; --txt:#F4F4F6; --sub:#A8AAB1; --borda:#2E3035; --borda-ctrl:#6F7176; --acc:#E4E6EB; --acc-bg:#E4E6EB; --acc-txt:#111113; --acc-suave:rgba(228,230,235,0.16); --foco:#E4E6EB; --ok:#5FD38D; --warn:#F5C451; --bad:#FF7A70; --info:#7CC4FF; --c1:#5C5F68; --c2:#D7DAE1; --c3:#3E4047; --c4:#B9BDC7; --st-feito:#8ED0AB; --st-feito-f:#2A3432; --st-atencao:#E7C473; --st-atencao-f:#37332A; --st-falta:#CCCED4; --st-falta-f:#333437; --hatch:rgba(228,230,235,0.32); --glass-tom:rgba(17,17,19,0.82); --glass-borda:rgba(255,255,255,.10); --glass-brilho:rgba(255,255,255,.10); --glass-sombra:0 8px 28px rgba(0,0,0,.45); --on-cor:#111113; --borda-luz:inset 0 1px 0 rgba(255,255,255,.07); --sombra-1:0 1px 1px rgba(0,0,0,.22),0 10px 24px -14px rgba(0,0,0,.6); --sombra-2:0 2px 6px rgba(0,0,0,.25),0 30px 60px -24px rgba(0,0,0,.75); color-scheme:dark;}
+:root[data-modo="claro"]:not([data-tema]),:root[data-tema="reishi"][data-modo="claro"]{--bg:#F1F1F3; --sup:#FFFFFF; --sup-2:#E6E7EA; --sup-3:#D7D8DB; --txt:#111113; --sub:#54565E; --borda:#D5D6DB; --borda-ctrl:#7F8086; --acc:#2B2D33; --acc-bg:#1C1D21; --acc-txt:#F4F4F6; --acc-suave:rgba(28,29,33,0.12); --foco:#2B2D33; --ok:#17783F; --warn:#8A5600; --bad:#BE3328; --info:#1E5FBF; --c1:#D9DBE0; --c2:#B8BCC6; --c3:#ECECEF; --c4:#C7CBD3; --st-feito:#286042; --st-feito-f:#EAEFEC; --st-atencao:#765115; --st-atencao-f:#F1EEE8; --st-falta:#3B3D44; --st-falta-f:#EBECEC; --hatch:rgba(43,45,51,0.35); --glass-tom:rgba(255,255,255,0.84); --glass-borda:rgba(255,255,255,.7); --glass-brilho:rgba(255,255,255,.6); --glass-sombra:0 8px 28px rgba(20,20,40,.12); --on-cor:#FFFFFF; --borda-luz:inset 0 1px 0 rgba(255,255,255,.9); --sombra-1:0 1px 1px rgba(20,20,40,.06),0 10px 24px -14px rgba(20,20,40,.22); --sombra-2:0 2px 6px rgba(20,20,40,.08),0 30px 60px -24px rgba(20,20,40,.3); color-scheme:light;}
+/* Trufa */
+:root[data-tema="trufa"]{--bg:#0A0B0D; --sup:#15171B; --sup-2:#1E2126; --sup-3:#2D3035; --txt:#F2F4F7; --sub:#A3A9B3; --borda:#2A2E35; --borda-ctrl:#6A6F76; --acc:#8AB4FF; --acc-bg:#8AB4FF; --acc-txt:#0A0B0D; --acc-suave:rgba(138,180,255,0.16); --foco:#8AB4FF; --ok:#5FD38D; --warn:#F5C451; --bad:#FF7A70; --info:#6FE3E1; --c1:#E9EDF6; --c2:#B9CCFF; --c3:#F1D7E6; --c4:#CDEFEA; --st-feito:#77C3B0; --st-feito-f:#232F30; --st-atencao:#DBBE76; --st-atencao-f:#312E28; --st-falta:#94B0E1; --st-falta-f:#272C37; --hatch:rgba(138,180,255,0.32); --glass-tom:rgba(10,11,13,0.82); --glass-borda:rgba(255,255,255,.10); --glass-brilho:rgba(255,255,255,.10); --glass-sombra:0 8px 28px rgba(0,0,0,.45); --on-cor:#0A0B0D; --borda-luz:inset 0 1px 0 rgba(255,255,255,.07); --sombra-1:0 1px 1px rgba(0,0,0,.22),0 10px 24px -14px rgba(0,0,0,.6); --sombra-2:0 2px 6px rgba(0,0,0,.25),0 30px 60px -24px rgba(0,0,0,.75); color-scheme:dark;}
+:root[data-tema="trufa"][data-modo="claro"]{--bg:#F3F4F6; --sup:#FFFFFF; --sup-2:#E9EBEF; --sup-3:#DADCE0; --txt:#0E1014; --sub:#525965; --borda:#D6DAE0; --borda-ctrl:#7D838C; --acc:#2C5BC9; --acc-bg:#2C5BC9; --acc-txt:#FFFFFF; --acc-suave:rgba(44,91,201,0.12); --foco:#2C5BC9; --ok:#17783F; --warn:#8A5600; --bad:#BE3328; --info:#0F6E73; --c1:#C9D3EA; --c2:#9DB6F5; --c3:#E7C3D7; --c4:#B6E2DB; --st-feito:#286B67; --st-feito-f:#EAF0F0; --st-atencao:#765729; --st-atencao-f:#F1EEEA; --st-falta:#3B5AA1; --st-falta-f:#EBEFF6; --hatch:rgba(44,91,201,0.35); --glass-tom:rgba(255,255,255,0.84); --glass-borda:rgba(255,255,255,.7); --glass-brilho:rgba(255,255,255,.6); --glass-sombra:0 8px 28px rgba(20,20,40,.12); --on-cor:#FFFFFF; --borda-luz:inset 0 1px 0 rgba(255,255,255,.9); --sombra-1:0 1px 1px rgba(20,20,40,.06),0 10px 24px -14px rgba(20,20,40,.22); --sombra-2:0 2px 6px rgba(20,20,40,.08),0 30px 60px -24px rgba(20,20,40,.3); color-scheme:light;}
+/* Lume */
+:root[data-tema="lume"]{--bg:#0E1220; --sup:#171C2E; --sup-2:#20263B; --sup-3:#2F3448; --txt:#F1F2F8; --sub:#A6ABC3; --borda:#2C3249; --borda-ctrl:#6D7287; --acc:#8E8CFF; --acc-bg:#8E8CFF; --acc-txt:#0E1220; --acc-suave:rgba(142,140,255,0.16); --foco:#8E8CFF; --ok:#5FD38D; --warn:#F5C451; --bad:#FF7A70; --info:#6FD0FF; --c1:#2A3A8F; --c2:#7B78FF; --c3:#3FB7E0; --c4:#B9B7FF; --st-feito:#78BAB3; --st-feito-f:#253241; --st-atencao:#DCB978; --st-atencao-f:#333238; --st-falta:#9898E7; --st-falta-f:#292D48; --hatch:rgba(142,140,255,0.32); --glass-tom:rgba(14,18,32,0.82); --glass-borda:rgba(255,255,255,.10); --glass-brilho:rgba(255,255,255,.10); --glass-sombra:0 8px 28px rgba(0,0,0,.45); --on-cor:#0E1220; --borda-luz:inset 0 1px 0 rgba(255,255,255,.07); --sombra-1:0 1px 1px rgba(0,0,0,.22),0 10px 24px -14px rgba(0,0,0,.6); --sombra-2:0 2px 6px rgba(0,0,0,.25),0 30px 60px -24px rgba(0,0,0,.75); color-scheme:dark;}
+:root[data-tema="lume"][data-modo="claro"]{--bg:#F2F3F9; --sup:#FFFFFF; --sup-2:#E7E9F3; --sup-3:#D8DAE5; --txt:#0F1324; --sub:#525874; --borda:#D5D8E6; --borda-ctrl:#7D8297; --acc:#4F4BD6; --acc-bg:#4F4BD6; --acc-txt:#FFFFFF; --acc-suave:rgba(79,75,214,0.12); --foco:#4F4BD6; --ok:#17783F; --warn:#8A5600; --bad:#BE3328; --info:#0E6A8F; --c1:#A9B3E8; --c2:#8E8CFF; --c3:#7FCBE6; --c4:#D6D5FF; --st-feito:#30676E; --st-feito-f:#EAF0F1; --st-atencao:#7A552D; --st-atencao-f:#F2EEEA; --st-falta:#5050AF; --st-falta-f:#EEEEF7; --hatch:rgba(79,75,214,0.35); --glass-tom:rgba(255,255,255,0.84); --glass-borda:rgba(255,255,255,.7); --glass-brilho:rgba(255,255,255,.6); --glass-sombra:0 8px 28px rgba(20,20,40,.12); --on-cor:#FFFFFF; --borda-luz:inset 0 1px 0 rgba(255,255,255,.9); --sombra-1:0 1px 1px rgba(20,20,40,.06),0 10px 24px -14px rgba(20,20,40,.22); --sombra-2:0 2px 6px rgba(20,20,40,.08),0 30px 60px -24px rgba(20,20,40,.3); color-scheme:light;}
+/* Enoki */
+:root[data-tema="enoki"]{--bg:#121110; --sup:#1D1B19; --sup-2:#272422; --sup-3:#353230; --txt:#F5F1EA; --sub:#C4BCB0; --borda:#37322D; --borda-ctrl:#79746C; --acc:#F5E6C8; --acc-bg:#F5E6C8; --acc-txt:#1A1612; --acc-suave:rgba(245,230,200,0.16); --foco:#F5E6C8; --ok:#5FD38D; --warn:#F5C451; --bad:#FF7A70; --info:#7CC4FF; --c1:#F5E6C8; --c2:#E4D2F0; --c3:#CBE8E3; --c4:#F7D9CF; --st-feito:#97D3A2; --st-feito-f:#2E352C; --st-atencao:#EEC76F; --st-atencao-f:#3A3325; --st-falta:#E1D5BE; --st-falta-f:#383530; --hatch:rgba(245,230,200,0.32); --glass-tom:rgba(18,17,16,0.82); --glass-borda:rgba(255,255,255,.10); --glass-brilho:rgba(255,255,255,.10); --glass-sombra:0 8px 28px rgba(0,0,0,.45); --on-cor:#121110; --borda-luz:inset 0 1px 0 rgba(255,255,255,.07); --sombra-1:0 1px 1px rgba(0,0,0,.22),0 10px 24px -14px rgba(0,0,0,.6); --sombra-2:0 2px 6px rgba(0,0,0,.25),0 30px 60px -24px rgba(0,0,0,.75); color-scheme:dark;}
+:root[data-tema="enoki"][data-modo="claro"]{--bg:#F7F4EE; --sup:#FFFFFF; --sup-2:#EEE8DE; --sup-3:#DFD9D0; --txt:#1A1714; --sub:#5D564C; --borda:#DFD7CA; --borda-ctrl:#868079; --acc:#6E5B36; --acc-bg:#3A3127; --acc-txt:#F5E6C8; --acc-suave:rgba(58,49,39,0.12); --foco:#6E5B36; --ok:#17783F; --warn:#A14800; --bad:#BE3328; --info:#1E5FBF; --c1:#EAD7AF; --c2:#D9C3EC; --c3:#BFE3DC; --c4:#F2CFC2; --st-feito:#3A6A3F; --st-feito-f:#EBF0EC; --st-atencao:#904D12; --st-atencao-f:#F4EDE7; --st-falta:#67593F; --st-falta-f:#F0EEEC; --hatch:rgba(110,91,54,0.35); --glass-tom:rgba(255,255,255,0.84); --glass-borda:rgba(255,255,255,.7); --glass-brilho:rgba(255,255,255,.6); --glass-sombra:0 8px 28px rgba(20,20,40,.12); --on-cor:#FFFFFF; --borda-luz:inset 0 1px 0 rgba(255,255,255,.9); --sombra-1:0 1px 1px rgba(20,20,40,.06),0 10px 24px -14px rgba(20,20,40,.22); --sombra-2:0 2px 6px rgba(20,20,40,.08),0 30px 60px -24px rgba(20,20,40,.3); color-scheme:light;}
+/* Musgo */
+:root[data-tema="musgo"]{--bg:#0D100C; --sup:#161A14; --sup-2:#1F241C; --sup-3:#2D322A; --txt:#EEF2E9; --sub:#A9B2A0; --borda:#2C3328; --borda-ctrl:#6E7568; --acc:#A9D48C; --acc-bg:#A9D48C; --acc-txt:#0D100C; --acc-suave:rgba(169,212,140,0.16); --foco:#A9D48C; --ok:#6FDDB8; --warn:#F5C451; --bad:#FF7A70; --info:#7CC4FF; --c1:#CFE8BF; --c2:#9FD3B0; --c3:#E8E2C0; --c4:#BFDCD2; --st-feito:#88D2A9; --st-feito-f:#263429; --st-atencao:#E0C365; --st-atencao-f:#32321F; --st-falta:#A9C694; --st-falta-f:#2B3226; --hatch:rgba(169,212,140,0.32); --glass-tom:rgba(13,16,12,0.82); --glass-borda:rgba(255,255,255,.10); --glass-brilho:rgba(255,255,255,.10); --glass-sombra:0 8px 28px rgba(0,0,0,.45); --on-cor:#0D100C; --borda-luz:inset 0 1px 0 rgba(255,255,255,.07); --sombra-1:0 1px 1px rgba(0,0,0,.22),0 10px 24px -14px rgba(0,0,0,.6); --sombra-2:0 2px 6px rgba(0,0,0,.25),0 30px 60px -24px rgba(0,0,0,.75); color-scheme:dark;}
+:root[data-tema="musgo"][data-modo="claro"]{--bg:#F5F7F2; --sup:#FFFFFF; --sup-2:#E9EDE4; --sup-3:#DADED5; --txt:#12160F; --sub:#545C4D; --borda:#D7DDD0; --borda-ctrl:#7F857A; --acc:#3B6A2A; --acc-bg:#3B6A2A; --acc-txt:#FFFFFF; --acc-suave:rgba(59,106,42,0.12); --foco:#3B6A2A; --ok:#0F6E5C; --warn:#8A5600; --bad:#BE3328; --info:#1E5FBF; --c1:#CFE3BF; --c2:#A9D3B8; --c3:#EFE7C6; --c4:#C3DED3; --st-feito:#276A4D; --st-feito-f:#E9F0ED; --st-atencao:#785911; --st-atencao-f:#F2EEE7; --st-falta:#456438; --st-falta-f:#ECF0EB; --hatch:rgba(59,106,42,0.35); --glass-tom:rgba(255,255,255,0.84); --glass-borda:rgba(255,255,255,.7); --glass-brilho:rgba(255,255,255,.6); --glass-sombra:0 8px 28px rgba(20,20,40,.12); --on-cor:#FFFFFF; --borda-luz:inset 0 1px 0 rgba(255,255,255,.9); --sombra-1:0 1px 1px rgba(20,20,40,.06),0 10px 24px -14px rgba(20,20,40,.22); --sombra-2:0 2px 6px rgba(20,20,40,.08),0 30px 60px -24px rgba(20,20,40,.3); color-scheme:light;}
+/* @temas:fim */
 /* Vidro sólido: superfície opaca, sem blur, sem brilho. Atributo no <html> (a tela de preferência vem nas issues de aplicação) ou preferência do sistema */
 /* os valores do sólido ficam num lugar só (--glass-solido-*); os dois gatilhos abaixo apenas os aplicam */
-:root{--glass-solido-bg:var(--sup); --glass-solido-blur:0px; --glass-solido-sat:100%; --glass-solido-borda:var(--borda); --glass-solido-brilho:transparent}
-:root[data-vidro="solido"]{--glass-bg:var(--glass-solido-bg); --glass-blur:var(--glass-solido-blur); --glass-sat:var(--glass-solido-sat); --glass-borda:var(--glass-solido-borda); --glass-brilho:var(--glass-solido-brilho)}
-@media (prefers-reduced-transparency:reduce){:root{--glass-bg:var(--glass-solido-bg); --glass-blur:var(--glass-solido-blur); --glass-sat:var(--glass-solido-sat); --glass-borda:var(--glass-solido-borda); --glass-brilho:var(--glass-solido-brilho)}}
-/* receita única do vidro: ainda sem uso (nenhuma peça a aplica até as issues de aplicação) */
-.vidro{background:var(--glass-bg);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));border:1px solid var(--glass-borda);box-shadow:inset 0 1px 0 var(--glass-brilho),var(--sombra-1)}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --bg:#0B0B0C; --sup:#151518; --sup-2:#1C1C20; --sup-3:#26262B;
-    --txt:#F4F4F5; --sub:#A1A1AA; --borda:#2A2A30; --borda-ctrl:#6B6B74;
-    --acc:#C6F432; --foco:#C6F432; --ok:#4ADE80; --warn:#FBBF24; --bad:#F87171; --info:#7AA7FF;
-    --hatch:rgba(198,244,50,.32); color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#0B0B0C; --sup:#151518; --sup-2:#1C1C20; --sup-3:#26262B;
-  --txt:#F4F4F5; --sub:#A1A1AA; --borda:#2A2A30; --borda-ctrl:#6B6B74;
-  --acc:#C6F432; --foco:#C6F432; --ok:#4ADE80; --warn:#FBBF24; --bad:#F87171; --info:#7AA7FF;
-  --hatch:rgba(198,244,50,.32); color-scheme:dark;
-}
+:root{--glass-solido-bg:var(--sup); --glass-solido-blur:0px; --glass-solido-sat:100%; --glass-solido-borda:var(--borda); --glass-solido-brilho:transparent; --glass-solido-sombra:var(--sombra-1)}
+:root[data-vidro="solido"]{--glass-bg:var(--glass-solido-bg); --glass-blur:var(--glass-solido-blur); --glass-sat:var(--glass-solido-sat); --glass-borda:var(--glass-solido-borda); --glass-brilho:var(--glass-solido-brilho); --glass-sombra:var(--glass-solido-sombra)}
+@media (prefers-reduced-transparency:reduce){:root{--glass-bg:var(--glass-solido-bg); --glass-blur:var(--glass-solido-blur); --glass-sat:var(--glass-solido-sat); --glass-borda:var(--glass-solido-borda); --glass-brilho:var(--glass-solido-brilho); --glass-sombra:var(--glass-solido-sombra)}}
+/* receita única do vidro: navegação, sheets, boxes de métrica e o cartão de destaque (as peças entram nas issues de aplicação) */
+.vidro,[data-destaque]{background:var(--glass-bg);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));border:1px solid var(--glass-borda);box-shadow:inset 0 1px 0 var(--glass-brilho),var(--glass-sombra)}
+/* claro "liquid" (D-01 §3.4b): um ponto focal por tela; o cartão data-destaque ganha borda cromática fraca e sombra colorida pelo destaque */
+:root[data-modo="claro"] [data-destaque]{background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(255,255,255,.88)) padding-box,linear-gradient(135deg,color-mix(in srgb,var(--c1) 60%,#fff),#fff 45%,color-mix(in srgb,var(--c3) 60%,#fff)) border-box;border:1.5px solid transparent;box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(16,20,40,.04),0 28px 48px -22px color-mix(in srgb,var(--acc-bg) 55%,transparent)}
+/* vidro sólido: o cartão de destaque também vira superfície opaca (vem depois das regras acima, mesma especificidade) */
+:root[data-vidro="solido"] [data-destaque]{background:var(--sup);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--borda);box-shadow:var(--sombra-1)}
+@media (prefers-reduced-transparency:reduce){:root[data-modo="claro"] [data-destaque],:root [data-destaque]{background:var(--sup);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--borda);box-shadow:var(--sombra-1)}}
 *{box-sizing:border-box}
 html,body{margin:0}
-body{overflow-x:hidden;background:var(--bg);color:var(--txt);font-family:var(--font);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
-.num{font-variant-numeric:tabular-nums}
+body{overflow-x:hidden;background-color:var(--bg);background-image:var(--lavagem);background-repeat:no-repeat;color:var(--txt);font-family:var(--f-corpo);font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+.num,.big{font-family:var(--f-num);font-variant-numeric:tabular-nums}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--foco);outline-offset:2px;border-radius:var(--r-6)}
-h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-.01em}
-h1{font-size:clamp(22px,4vw,28px);font-weight:800}
-h2{font-size:17px;font-weight:700}
-h3{font-size:15px;font-weight:600}
+h1,h2,h3{margin:0;font-family:var(--f-tit);line-height:1.12;letter-spacing:-.022em}
+h1{font-size:clamp(28px,7.2vw,32px);font-weight:700}
+h2{font-size:20px;font-weight:700}
+h3{font-size:16px;font-weight:650}
 p{margin:0}
 .sub{color:var(--sub)} .small{font-size:13px} .tiny{font-size:12px}
 .hide{display:none!important}
@@ -70,8 +83,8 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .side{display:none}
 .main{flex:1;min-width:0;padding:var(--sp-3) var(--margem) var(--sp-nav)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-3b)}
-.brand{display:flex;align-items:center;gap:var(--sp-2b);font-weight:800;letter-spacing:-.02em;font-size:18px}
-.logo{width:30px;height:30px;border-radius:var(--r-9);background:var(--acc-bg);display:grid;place-items:center;color:var(--acc-txt)}
+.brand{display:flex;align-items:center;gap:var(--sp-2b);font-family:var(--f-tit);font-weight:800;letter-spacing:-.022em;font-size:18px}
+.logo{width:30px;height:30px;border-radius:var(--r-9);background:var(--acc-bg);display:grid;place-items:center;color:var(--acc-txt)} /* só a tela legal (outra frente) ainda usa; sai com a marca nela */
 .logo svg{width:18px;height:18px;stroke-width:2.6}
 .iconbtn{width:44px;height:44px;border-radius:var(--r-btn);border:1px solid var(--borda);background:var(--sup);display:grid;place-items:center;cursor:pointer}
 .status-pill{font-size:12px;font-weight:700;padding:var(--sp-1) var(--sp-2b);border-radius:var(--r-chip);background:var(--sup-2);color:var(--sub)}
@@ -91,12 +104,11 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .wrap{max-width:1120px;margin:0 auto}
 
 /* peças */
-.card{background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao);padding:var(--sp-4)}
-.card.dark{background:var(--card-dark-bg);color:var(--card-dark-txt);border-color:var(--card-dark-bg)}
-:root[data-theme="dark"] .card.dark{background:var(--sup-2);border-color:var(--borda)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .card.dark{background:var(--sup-2);border-color:var(--borda)}}
-.card.dark .sub{color:var(--card-dark-sub)}
-.card.hl{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.card{background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao);padding:var(--sp-4);box-shadow:var(--borda-luz),var(--sombra-1)}
+.card.dark{background:var(--sup-2);border-color:var(--borda)}
+:root[data-modo="claro"] .card.dark{background:var(--card-dark-bg);color:var(--card-dark-txt);border-color:var(--card-dark-bg)}
+:root[data-modo="claro"] .card.dark .sub{color:var(--card-dark-sub)}
+.card.hl{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc),var(--sombra-1)}
 .row{display:flex;align-items:center;gap:var(--sp-3)}
 .between{justify-content:space-between} .wrapx{flex-wrap:wrap} .start{align-items:flex-start}
 .stack>*+*{margin-top:var(--gap-cartao)}
@@ -627,3 +639,17 @@ html{overscroll-behavior-y:none}
 /* #77 abas do Treino: as 5 cabem em 390 px; se rolar, fade na borda direita (some no fim) */
 @media (max-width:480px){.abas-treino{gap:var(--sp-1)}.abas-treino a.chip{padding:0 var(--sp-2c);font-size:13px;flex:none}}
 .abas-treino.rola:not(.no-fim){-webkit-mask-image:linear-gradient(to right,var(--mask-on) calc(100% - 28px),transparent);mask-image:linear-gradient(to right,var(--mask-on) calc(100% - 28px),transparent)}
+
+/* marca Myko Health (D-01 §3.5): fill dos discos vem do tema; no claro puxa o destaque para não sumir no branco */
+.mk-f1{fill:var(--c1);opacity:.85}.mk-f2{fill:var(--c2);opacity:.85}.mk-f3{fill:var(--c3);opacity:.85}
+.mk-rim{stroke:var(--glass-borda)}
+:root:not([data-modo="claro"]) .mk-mistura circle{mix-blend-mode:screen}
+:root[data-modo="claro"] .mk-mistura circle{mix-blend-mode:multiply}
+:root[data-modo="claro"] .mk-f1{fill:color-mix(in srgb,var(--c1) 45%,var(--acc))}
+:root[data-modo="claro"] .mk-f2{fill:color-mix(in srgb,var(--c2) 45%,var(--acc))}
+:root[data-modo="claro"] .mk-f3{fill:color-mix(in srgb,var(--c3) 45%,var(--acc))}
+.mk-glifo circle{fill:var(--acc)}
+:root[data-modo="claro"] .mk-glifo circle{fill:var(--acc-bg)}
+.mk-sim{flex:none;overflow:visible}
+.wm{font-weight:750;letter-spacing:-.04em;line-height:1;white-space:nowrap}
+.wm-h{font-weight:450;color:var(--sub);letter-spacing:-.02em}

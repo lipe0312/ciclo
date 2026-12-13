@@ -5,6 +5,7 @@ import { NOME_APP_NAVEGADOR, ehIpad } from "@ciclo/core";
 import type { NavegadorDeApp } from "@ciclo/core";
 import { Icon } from "../../lib/ui/index.tsx";
 import "./entrar.css";
+import { Marca } from "../../lib/marca/index.tsx";
 
 export function AvisoApp({ info, link }: { info: Extract<NavegadorDeApp, { app: true }>; link: string }) {
   const [copia, setCopia] = useState<"" | "ok" | "manual">("");
@@ -15,7 +16,7 @@ export function AvisoApp({ info, link }: { info: Extract<NavegadorDeApp, { app: 
   const ipad = info.so === "ios" && typeof navigator !== "undefined" && ehIpad(navigator.userAgent, navigator.maxTouchPoints);
   const app = `${info.nome === "webview" ? "de" : "do"} ${NOME_APP_NAVEGADOR[info.nome]}`; // #316 "do Instagram", "de um app"
   return <div class="entrar cad cad-app">
-    <div class="brand entrar-brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
+    <Marca cls="entrar-brand" />
     <h1>Abra este link no navegador</h1>
     <p class="sub">Você abriu o convite dentro {app}. Para criar sua conta com segurança, abra este link {ipad ? "no Safari ou no Chrome do iPad" : "no Safari (iPhone) ou no Chrome (Android)"}.</p>
     <button type="button" class="btn pri lg full" onClick={copiar}><Icon id={copia === "ok" ? "check" : "copy"} />{copia === "ok" ? "Link copiado" : "Copiar link"}</button>

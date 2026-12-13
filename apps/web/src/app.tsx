@@ -19,6 +19,7 @@ import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
 import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
 import Treino, { TreinoLentas } from "./screens/treino/index.tsx";
+import { Marca } from "./lib/marca/index.tsx";
 
 // #64 Hoje e Treino (a academia) vêm no pacote inicial; o resto baixa ao abrir ou no ócio (fica no service worker).
 type P = { route: Route };
@@ -48,12 +49,14 @@ const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
 
 function pillText() { return !SERVER ? "Demonstração" : queue.length ? `Offline · ${queue.length} na fila` : navigator.onLine ? "Online" : "Offline"; }
 
+// D-04 #410: sem atributo = Reishi escuro; o modo vai em data-modo (a escolha de tema e "seguir o sistema" são as issues #397/#398).
+// "ciclo:theme" guarda "dark" | "light" como antes, para quem já escolheu.
 function toggleTheme() {
   const r = document.documentElement;
-  const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  r.dataset.theme = dark ? "light" : "dark"; lsSet("ciclo:theme", r.dataset.theme);
+  const claro = r.dataset.modo === "claro";
+  r.dataset.modo = claro ? "escuro" : "claro"; lsSet("ciclo:theme", claro ? "dark" : "light");
 }
-const th = lsGet<string | null>("ciclo:theme", null); if (th) document.documentElement.dataset.theme = th;
+const th = lsGet<string | null>("ciclo:theme", null); if (th) document.documentElement.dataset.modo = th === "light" ? "claro" : "escuro";
 
 const route2Of = (route: Route, screen: string): Route =>
   screen === route.screen ? route : screen === "chat" && route.screen === "claude" ? { ...route, screen } : { screen, parts: [], query: {} };
@@ -108,7 +111,7 @@ export function App() {
   void S;
   return <div class={`app${screen === "primeiros-passos" || adm ? " focus" : ""}`}>
     <nav class="side" aria-label="Principal">
-      <div class="brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
+      <Marca />
       {adm ? <a href="#conta" aria-current={screen === "conta" ? "page" : undefined}><Icon id="key" />Conta</a> : <>{PRINCIPAL.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
       <p class="side-sep kicker">Mais</p>
       {MAIS.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}
@@ -121,7 +124,7 @@ export function App() {
       <div class="wrap">
         <BotaoCenario />
         <div class="top">
-          {comVoltar ? <Voltar route={route2} /> : <div class="brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>}
+          {comVoltar ? <Voltar route={route2} /> : <Marca />}
           <div class="row" style="gap:8px"><span class="status-pill">{pillText()}</span>
             <button type="button" class="iconbtn" onClick={toggleTheme} aria-label="Alternar tema"><Icon id="moon" /></button>
             {!adm && <a class="iconbtn only-mobile" href="#mais" aria-label="Mais opções" aria-current={cur("mais")}><Icon id="more" /></a>}</div>

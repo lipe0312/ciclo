@@ -1,0 +1,7 @@
+Fontes self-host do app (subset latin, woff2 variável 400-800), ambas sob a SIL Open Font License 1.1
+(https://openfontlicense.org/open-font-license-official-text/):
+
+- inter-latin.woff2: Inter, Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+- jakarta-latin.woff2: Plus Jakarta Sans, Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+
+A OFL permite uso, cópia e redistribuição com o aviso acima; as fontes não são vendidas isoladamente.
