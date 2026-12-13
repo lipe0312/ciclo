@@ -14,6 +14,7 @@ import { FaixaCheckup, estadoDoCheckup } from "../../lib/faixa-checkup/index.tsx
 import { AvisoFalta } from "../semana/aviso.tsx";
 import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
 import { garantirSemana, getSemana, getVazio } from "../semana/estado.ts";
+import { FaixaAneis } from "../../lib/aneis/index.tsx";
 import { SemanaCarrossel } from "./carrossel-semana.tsx";
 import { AvisoIa, ClaudeCard, ComidaPainel } from "./comida-claude.tsx";
 import { H, adiarPerfil, boasVindasVisivel, carregarHome, perfilAdiadoEm } from "./estado.ts";
@@ -93,7 +94,7 @@ export default function Hoje() {
   if (!v) return <>{cab}{topo}{H.erro
     ? <Card><h2>Não deu para carregar</h2><p class="small sub" style="margin-top:4px">Sem conexão ou o servidor não respondeu. Seus registros estão salvos.</p><button type="button" class="btn pri" style="margin-top:10px" onClick={() => void carregarHome(true)}>Tentar de novo</button></Card>
     : <Esqueleto />}</>;
-  const sem = <><Descanso /><SemanaCarrossel /></>, obj = <Objetivo view={v} />, lac = <Lacunas gaps={v.gaps} />, com = <ComidaPainel c={v.comida} />, cla = <ClaudeCard />;
+  const sem = <><FaixaAneis /><Descanso /><SemanaCarrossel /></>, obj = <Objetivo view={v} />, lac = <Lacunas gaps={v.gaps} />, com = <ComidaPainel c={v.comida} />, cla = <ClaudeCard />;
   const boas = checkup === "feito" && boasVindasVisivel(v) ? <BoasVindas /> : perfil ? <CompletePerfil falta={falta} /> : null;
   const cam = v.marcos?.length ? <Caminho marcos={v.marcos} /> : null, med = v.medias?.length ? <Medias medias={v.medias} /> : null, ata = <Atalhos view={v} />;
   const resumo = v.vazio ? null : <ResumoTreino view={v} />, medidas = v.vazio ? null : <MedidasResumo view={v} />;
