@@ -16,7 +16,7 @@ import { loadFood } from "./lib/store/regras.ts";
 import { recarregarDiasBuscados } from "./screens/comida/dia.tsx";
 import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
-import { aplicarDoAparelho } from "./lib/aparencia/aplicar.ts";
+import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 
 setHttpErrorHandler(toast);
 aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
@@ -58,6 +58,6 @@ async function boot() {
   if (S.session && !S.session.finishedAt && C.resolveSession(S.session, Date.now()).status === "fechado_auto") autoClose();
   render(<App />, document.getElementById("app")!);
   // #398/#400 depois de pintar: a preferência da conta (só com sessão) e o teste de fps do automático, fora do JS inicial (#64)
-  void import("./lib/aparencia/index.ts").then(async (m) => { m.iniciar(); if (comSessao) await m.sincronizar(); });
+  void import("./lib/aparencia/index.ts").then(async (m) => { m.iniciar(); if (comSessao && !rotaDeConvite()) await m.sincronizar(); }); // no convite fica Reishi escuro até a conta nova existir
 }
 boot();

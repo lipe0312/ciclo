@@ -4,7 +4,7 @@ import {
   APARENCIA_PADRAO, FPS_MINIMO, JANELA_FPS_MS, aparenciaDaLinha, atributosHtml, fpsDosQuadros, nivelDoAparelho, nivelFinal, plataformaDoUA, razaoDoAutomatico,
 } from "@ciclo/core";
 import type { NivelGrafico, PreferenciaAparencia, SinaisAparelho } from "@ciclo/core";
-import { SERVER, api, perfilDaConta, send } from "../api/index.ts";
+import { SERVER, api, contaNaFila, perfilDaConta, queue, send } from "../api/index.ts";
 import { lsGet, lsSet } from "../util.ts";
 import { CHAVE_APARENCIA, rotaDeConvite, sistemaEscuro } from "./aplicar.ts";
 import "./aparencia.css";
@@ -60,26 +60,29 @@ function comMascara(origem: { x: number; y: number } | undefined, troca: () => v
 /** Muda a aparência agora (o app repinta ao vivo) sem gravar na conta; `gravar` faz isso. Tema e modo repintam com máscara. */
 export function escolher(parcial: Partial<PreferenciaAparencia>, origem?: { x: number; y: number }) {
   const muda = ("tema" in parcial && parcial.tema !== pref.tema) || ("modo" in parcial && parcial.modo !== pref.modo);
+  const grafAntes = pref.graf;
   pref = { ...pref, ...parcial }; versao++;
   if (muda) comMascara(origem, pintar); else pintar();
-  if ("graf" in parcial) medirNoAutomatico();
+  if (pref.graf !== grafAntes) medirNoAutomatico();
 }
 
 /** Volta ao padrão sem gravar nada ("Pular"). */
 export function voltarAoPadrao() { pref = { ...APARENCIA_PADRAO }; versao++; fps = undefined; pintar(); }
 
-/** Grava na conta (PUT parcial). Sem sinal entra na fila do app e devolve "fila"; erro HTTP sobe para quem chamou. Demonstração: só o aparelho. */
-export async function gravar(campos: Partial<PreferenciaAparencia>): Promise<"ok" | "fila"> {
+/** Grava na conta (PUT parcial). `conta` = a conta de origem (o cadastro sabe a que acabou de criar; as outras telas, a que está aberta): vai no
+ *  X-Ciclo-Conta e é o dono do item na fila, então sem sinal ele espera por ela e nenhuma outra conta deste aparelho o envia. Sem conta, não grava nem enfileira. */
+export async function gravar(campos: Partial<PreferenciaAparencia>, conta: string | null | undefined = perfilDaConta.atual()): Promise<"ok" | "fila"> {
   if (!SERVER || !Object.keys(campos).length) return "ok";
-  // o PUT é amarrado à conta de origem (X-Ciclo-Conta e fila): no cadastro a tela ainda não carregou a conta, então se pergunta ao servidor;
-  // sem saber de quem é, não grava nem enfileira (o item iria com a conta de outra pessoa deste aparelho)
-  const conta = perfilDaConta.atual() ?? (await api<{ account?: { id?: string } }>("GET", "/api/account")).account?.id;
   if (!conta) throw new Error("conta desconhecida");
   return (await send("PUT", "/api/preferencias", campos, conta)) === null ? "fila" : "ok";
 }
 
+/** Há alteração de aparência desta conta esperando na fila (sem sinal ou à espera do Face ID)? */
+export const aparenciaNaFila = (conta: string | null | undefined = perfilDaConta.atual()) => queue.some((q) => q.path === "/api/preferencias" && !!conta && contaNaFila(q) === conta);
+
 /** Depois de entrar: a preferência da conta vence a do aparelho. Falha (sem sinal, sem sessão) deixa o que já está pintado. */
 export async function sincronizar() {
+  if (aparenciaNaFila()) return; // há escolha desta conta ainda por enviar: a do servidor é mais velha e não a desfaz
   const v = versao;
   try {
     const r = await api<{ preferencias: PreferenciaAparencia }>("GET", "/api/preferencias");

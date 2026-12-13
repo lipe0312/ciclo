@@ -27,15 +27,15 @@ Object.defineProperty(globalThis, "navigator", { configurable: true, value: { on
 let passoMs = 1000 / 60, relogio = 0;
 (globalThis as any).requestAnimationFrame = (f: (t: number) => void) => { relogio += passoMs; setImmediate(() => f(relogio)); return 1; };
 const esperarMedicao = () => new Promise((r) => setTimeout(r, 120));
-let A: any, P: any;
+let A: any, P: any, Q: any, F: any;
 before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-398-")), out = join(dir, "m.mjs");
   await build({
-    stdin: { contents: `export * as A from "./src/lib/aparencia/index.ts"; export * as P from "./src/lib/aparencia/aplicar.ts";`, resolveDir: join(import.meta.dirname, ".."), loader: "ts" },
+    stdin: { contents: `export * as A from "./src/lib/aparencia/index.ts"; export * as Q from "./src/lib/api/index.ts"; export * as F from "./src/lib/api/fila.ts"; export * as P from "./src/lib/aparencia/aplicar.ts";`, resolveDir: join(import.meta.dirname, ".."), loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" },
   });
-  ({ A, P } = await import(pathToFileURL(out).href)); rmSync(dir, { recursive: true, force: true });
+  ({ A, P, Q, F } = await import(pathToFileURL(out).href)); rmSync(dir, { recursive: true, force: true });
 });
 const attr = (k: string) => html.getAttribute(k);
 const limpar = () => { nav.mem.clear(); chamadas.length = 0; for (const k of ["data-tema", "data-modo", "data-vidro", "data-graf"]) html.removeAttribute(k); };
@@ -105,19 +105,19 @@ test("Pular: volta ao padrão (Reishi escuro, vidro padrão, gráficos automáti
 
 test("gravar: PUT /api/preferencias só com o que foi pedido; devolve ok", async () => {
   limpar(); resposta = (m, b) => (m === "PUT" ? Response.json({ ok: true, preferencias: b }) : Response.json({}));
-  assert.equal(await A.gravar({ tema: "lume", graf: "eco" }), "ok");
+  assert.equal(await A.gravar({ tema: "lume", graf: "eco" }, "u-1"), "ok");
   const c = chamadas.find((x) => x.path === "/api/preferencias")!;
   assert.equal(c.method, "PUT"); assert.deepEqual(c.body, { tema: "lume", graf: "eco" });
   chamadas.length = 0;
-  assert.equal(await A.gravar({}), "ok"); assert.equal(chamadas.length, 0, "nada a gravar, nada enviado");
+  assert.equal(await A.gravar({}, "u-1"), "ok"); assert.equal(chamadas.length, 0, "nada a gravar, nada enviado");
 });
 
 test("gravar: recusa do servidor sobe para a tela (texto humano e tentar de novo); sem rede entra na fila", async () => {
   limpar(); resposta = () => Response.json({ error: "faça o Face ID de novo", code: "faceid" }, { status: 403 });
-  await assert.rejects(() => A.gravar({ tema: "trufa" }));
+  await assert.rejects(() => A.gravar({ tema: "trufa" }, "u-1"));
   const antes = (globalThis as any).fetch;
   (globalThis as any).fetch = async (path: string) => { if (String(path) === "/api/account") return Response.json({ account: { id: "u-ficticia-1" } }); throw new TypeError("Failed to fetch"); };
-  assert.equal(await A.gravar({ tema: "trufa" }), "fila");
+  assert.equal(await A.gravar({ tema: "trufa" }, "u-1"), "fila");
   (globalThis as any).fetch = antes;
 });
 
@@ -151,7 +151,9 @@ test("passo 2: 'Passo 2 de 3', Pular, um .pri só (Continuar com <tema>), rodap�
   const t = ler("screens/entrar/tema.tsx");
   assert.match(t, /Passo 2 de 3/); assert.match(t, />Pular</); assert.match(t, /Continuar com \$\{nome\}/);
   assert.equal((t.match(/btn pri/g) ?? []).length, 1, "só um botão principal");
-  assert.match(t, /tm-rodape vidro/); assert.match(t, /voltarAoPadrao\(\)/);
+  assert.match(t, /tm-rodape vidro/); assert.match(t, /escolher\(inicial\.current\)/, "Pular volta ao que valia ao abrir");
+  assert.doesNotMatch(t, /voltarAoPadrao/, "remontar o passo não regrava o padrão no cache");
+  assert.match(t, /passouDoTema\(\)/); assert.match(t, /location\.replace\("#hoje"\)/, "já passou: redireciona para o Hoje");
   const c = ler("lib/aparencia/aparencia.css");
   assert.match(c, /\.tm-rodape\{position:sticky;bottom:0/); assert.match(c, /env\(safe-area-inset-bottom\)/);
 });
@@ -193,19 +195,73 @@ test("contraste (#396): a marca vazia das opções (--borda-ctrl) contra o cart�
   assert.match(ler("lib/aparencia/aparencia.css"), /\.tm-ok\{[^}]*border:1\.5px solid var\(--borda-ctrl\)/);
 });
 
-test("gravar: o PUT leva a conta de origem (X-Ciclo-Conta), mesmo sem a conta carregada na tela (cadastro)", async () => {
-  limpar();
-  const cab: Record<string, string>[] = [];
+test("contraste (#396): o segmento selecionado (--acc-bg) contra o trilho (--sup-2) é ≥ 3:1 e o texto dele (--acc-txt) ≥ 4,5:1, nos 5 temas, claro e escuro", () => {
+  const css = ler("app.css");
+  const cor = (corpo: string, v: string) => new RegExp(`${v}:\\s*(#[0-9A-Fa-f]{6})`).exec(corpo)?.[1];
+  let n = 0;
+  for (const m of css.matchAll(/^(:root[^{\n]*)\{([^}]*)\}/gm)) {
+    if (!m[2].includes("--acc-bg:")) continue;
+    const [bg, trilho, txt] = [cor(m[2], "--acc-bg"), cor(m[2], "--sup-2"), cor(m[2], "--acc-txt")];
+    assert.ok(bg && trilho && txt, m[1]);
+    assert.ok(medirContraste(bg!, trilho!) >= 3, `${m[1].slice(0, 60)}: ${medirContraste(bg!, trilho!).toFixed(2)}:1 < 3:1 contra o trilho`);
+    assert.ok(medirContraste(txt!, bg!) >= 4.5, `${m[1].slice(0, 60)}: texto no selecionado`);
+    n++;
+  }
+  assert.equal(n, 10, "5 temas × 2 modos");
+  const c = ler("lib/aparencia/aparencia.css");
+  assert.match(c, /\.tm-seg button\[aria-pressed="true"\]\{background:var\(--acc-bg\);color:var\(--acc-txt\)\}/);
+  assert.match(c, /\.tm-modo button\[aria-pressed="true"\]\{background:var\(--acc-bg\);color:var\(--acc-txt\)\}/);
+});
+
+test("gravar (#398): o PUT leva a conta de origem no X-Ciclo-Conta, sem GET para descobrir; sem conta, não grava nem enfileira", async () => {
+  limpar(); Q.queue.length = 0;
+  const cab: { path: string; method?: string; conta: string }[] = [];
   const antes = (globalThis as any).fetch;
-  (globalThis as any).fetch = async (path: string, init?: { method?: string; body?: string; headers?: Record<string, string> }) => {
-    cab.push({ path: String(path), method: String(init?.method), conta: init?.headers?.["X-Ciclo-Conta"] ?? "" });
-    return String(path) === "/api/account" ? Response.json({ account: { id: "u-ficticia-1" } }) : Response.json({ ok: true });
-  };
-  assert.equal(await A.gravar({ tema: "lume" }), "ok");
-  assert.equal(cab.find((c) => c.method === "PUT")?.conta, "u-ficticia-1");
-  (globalThis as any).fetch = async (path: string) => (String(path) === "/api/account" ? Response.json({ account: {} }) : Response.json({ ok: true }));
-  await assert.rejects(() => A.gravar({ tema: "lume" }), /conta desconhecida/);
+  (globalThis as any).fetch = async (path: string, init?: { method?: string; headers?: Record<string, string> }) => { cab.push({ path: String(path), method: init?.method, conta: init?.headers?.["X-Ciclo-Conta"] ?? "" }); return Response.json({ ok: true }); };
+  assert.equal(await A.gravar({ tema: "lume" }, "conta-A"), "ok");
+  assert.deepEqual(cab.map((c) => [c.path, c.method, c.conta]).filter((c) => c[1] === "PUT"), [["/api/preferencias", "PUT", "conta-A"]]);
+  assert.ok(!cab.some((c) => c.path === "/api/account"), "nenhum GET para descobrir a conta");
+  await assert.rejects(() => A.gravar({ tema: "lume" }, null), /conta desconhecida/);
   (globalThis as any).fetch = antes;
+});
+
+test("sem rede no Continuar: o item entra na fila com a conta de origem; outra conta aberta (B) não o envia; a dona o envia", async () => {
+  limpar(); Q.queue.length = 0;
+  const antes = (globalThis as any).fetch, enviados: { conta: string; corpo: unknown }[] = [];
+  (globalThis as any).fetch = async () => { throw new TypeError("Failed to fetch"); };
+  assert.equal(await A.gravar({ tema: "musgo" }, "conta-A"), "fila");
+  assert.equal(Q.queue.length, 1); assert.equal(Q.queue[0].conta, "conta-A");
+  (globalThis as any).fetch = async (_p: string, init: { headers: Record<string, string>; body: string }) => { enviados.push({ conta: init.headers["X-Ciclo-Conta"], corpo: JSON.parse(init.body) }); return Response.json({ ok: true }); };
+  Q.perfilDaConta.atual = () => "conta-B";
+  await F.limparFila(Q.queue, () => {});
+  assert.equal(enviados.length, 0, "a conta B não envia o item da A"); assert.equal(Q.queue.length, 1);
+  Q.perfilDaConta.atual = () => "conta-A";
+  await F.limparFila(Q.queue, () => {});
+  assert.deepEqual(enviados, [{ conta: "conta-A", corpo: { tema: "musgo" } }]); assert.equal(Q.queue.length, 0);
+  Q.perfilDaConta.atual = () => null; (globalThis as any).fetch = antes;
+});
+
+test("403 reauth (administração): o item NÃO é descartado, fica na fila marcado e a Conta pede o Face ID; item legado sem dono é descartado (nunca sai com a sessão de outra conta)", async () => {
+  limpar(); Q.queue.length = 0;
+  const antes = (globalThis as any).fetch;
+  Q.queue.push({ method: "PUT", path: "/api/preferencias", body: { tema: "lume" }, conta: "conta-A" }, { method: "PUT", path: "/api/preferencias", body: { tema: "trufa" } });
+  Q.perfilDaConta.atual = () => "conta-A";
+  let chamadas403 = 0;
+  (globalThis as any).fetch = async () => { chamadas403++; return Response.json({ error: "confirme com o Face ID", code: "reauth" }, { status: 403 }); };
+  await F.limparFila(Q.queue, () => {});
+  assert.equal(chamadas403, 1, "o item sem dono nem foi tentado");
+  assert.equal(Q.queue.length, 1, "o legado sem dono saiu da fila"); assert.equal(Q.queue[0].precisaFaceId, true);
+  assert.equal(A.aparenciaNaFila("conta-A"), true);
+  Q.queue.length = 0; Q.perfilDaConta.atual = () => null; (globalThis as any).fetch = antes;
+});
+
+test("sincronizar não sobrescreve quando há item de aparência desta conta na fila", async () => {
+  limpar(); A.iniciar(); A.escolher({ tema: "enoki" });
+  Q.queue.push({ method: "PUT", path: "/api/preferencias", body: { tema: "enoki" }, conta: "conta-A" }); Q.perfilDaConta.atual = () => "conta-A";
+  resposta = () => Response.json({ preferencias: { tema: "trufa", modo: "claro", vidro: "solido", graf: "eco" } });
+  await A.sincronizar();
+  assert.equal(A.preferencia().tema, "enoki", "a escolha pendente vale mais que a do servidor");
+  Q.queue.length = 0; Q.perfilDaConta.atual = () => null;
 });
 
 test("sincronizar: resposta de um GET que saiu antes de uma escolha local não a sobrescreve", async () => {

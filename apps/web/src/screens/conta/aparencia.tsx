@@ -1,12 +1,13 @@
 // #398 Conta → Aparência: o mesmo seletor do passo 2 do cadastro (tema, Automático/Claro/Escuro, Vidro, Gráficos). Cada toque repinta o app
 // na hora e grava na conta (PUT /api/preferencias, só o campo que mudou). Sem sinal: fica no aparelho e vai quando voltar. Erro: texto humano + tentar de novo.
-import { useRef, useState } from "preact/hooks";
-import { comFaceId } from "../entrar/webauthn.ts";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { comFaceId, faceIdDeNovo } from "../entrar/webauthn.ts";
+import { flush, onQueue, queue } from "../../lib/api/index.ts";
 import type { PreferenciaAparencia } from "@ciclo/core";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
 import { SeletorAparencia } from "../../lib/aparencia/seletor.tsx";
-import { gravar } from "../../lib/aparencia/index.ts";
+import { aparenciaNaFila, gravar } from "../../lib/aparencia/index.ts";
 
 type Estado = "" | "salvando" | "salvo" | "fila" | "erro";
 
@@ -15,6 +16,11 @@ export function Aparencia() {
   // mudanças ainda não confirmadas pelo servidor: só saem daqui quando o PUT delas confirma (uma nova escolha no meio do salvamento não se perde)
   const pendente = useRef<Partial<PreferenciaAparencia>>({});
   const emVoo = useRef(false);
+  // item da fila que o servidor recusou por falta de Face ID recente (administração): fica na fila e a tela pede a confirmação
+  const [, rever] = useState(0);
+  useEffect(() => onQueue(() => rever((n) => n + 1)), []);
+  const precisaFaceId = aparenciaNaFila() && queue.some((q) => q.path === "/api/preferencias" && q.precisaFaceId);
+  const confirmar = async () => { try { await faceIdDeNovo(); queue.forEach((q) => { if (q.path === "/api/preferencias") q.precisaFaceId = false; }); await flush(); setEstado("salvo"); } catch { setEstado("erro"); } };
   const salvar = async (campos: Partial<PreferenciaAparencia>) => {
     pendente.current = { ...pendente.current, ...campos };
     if (emVoo.current) return; // o laço abaixo leva também o que chegar enquanto salva
@@ -37,6 +43,8 @@ export function Aparencia() {
       {estado === "salvo" && <Dica estado="feito">Salvo na sua conta</Dica>}
       {estado === "fila" && <Dica estado="atencao">Salvo no aparelho; envia quando voltar o sinal</Dica>}
     </div>
+    {precisaFaceId && <div class="note warn" role="alert"><Icon id="warn" /><span>Confirme com o Face ID para salvar a aparência na conta. A escolha vale neste aparelho.
+      {" "}<button type="button" class="btn sm" onClick={() => void confirmar()}>Confirmar com Face ID</button></span></div>}
     {estado === "erro" && <div class="note entrar-erro" role="alert"><Icon id="warn" /><span>Não deu para salvar agora. A escolha vale neste aparelho.
       {" "}<button type="button" class="btn sm" onClick={() => void salvar({})}>Tentar de novo</button></span></div>}
   </div>;

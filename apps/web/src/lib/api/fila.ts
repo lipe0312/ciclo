@@ -22,8 +22,9 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
     if (perfil && conta && conta !== atual) continue;
     // #360 item de outra conta fica preso à conta de origem (nem sai com a sessão desta, nem some); volta a sair quando ela voltar
     if (conta && atual && conta !== atual) continue;
-    // #398 a preferência de aparência nunca sai sem dono: sem a conta de origem ela fica presa (não vai com a sessão de quem abriu o app depois)
-    if (!conta && item.path === "/api/preferencias") continue;
+    // #398 a preferência de aparência nunca sai sem dono (não vai com a sessão de quem abriu o app depois)
+    // (item legado sem dono: é só aparência, descarta em vez de ficar preso para sempre e contar na faixa de offline)
+    if (!conta && item.path === "/api/preferencias") { fila.splice(fila.indexOf(item), 1); mudou(); continue; }
     // Uma entrada de perfil legada não identifica o dono. Nunca a envie usando a sessão atual.
     if (!perfil || conta) {
       // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie); o item de
@@ -34,6 +35,7 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
         const code = (e.data as { code?: string } | null)?.code;
         if (code === "sessao_renovada") continue; // #322 o servidor não executou: fica para a próxima drenagem
         if (code === "conta_mudou") continue; // #360 o cookie é de outra conta: não gravou; fica preso à conta de origem
+        if (item.path === "/api/preferencias" && code === "reauth") { item.precisaFaceId = true; mudou(); continue; } // #398 a administração pede o Face ID: o item fica e a Conta pede a confirmação
         if (perfil && e.status === 401) continue;
       }
     }

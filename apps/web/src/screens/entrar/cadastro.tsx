@@ -37,6 +37,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const [etapa, setEtapa] = useState<Etapa>(modo === "dono" ? "setup" : "convite");
   const [f, setF] = useState({ setup: "", email: "", nome: "", sobrenome: "", maior18: false, aceite: false });
   const [codigos, setCodigos] = useState<string[]>([]);
+  const [contaNova, setContaNova] = useState<string | undefined>(); // #398 a conta que acabou de ser criada: dona da preferência do passo 2
   const [token, setToken] = useState(""), [tsVez, setTsVez] = useState(0);
   const [pedeRoboSetup, setPedeRoboSetup] = useState(false); // o servidor pediu a verificação no passo do código (depois de 3 falhas)
   const [agora, setAgora] = useState(Date.now());
@@ -57,7 +58,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
   const reset = !!prev?.reset;
   const etapas: Etapa[] = modo === "dono" ? ["setup", "conta", "codigos"] : reset ? ["boas", "faceid", "codigos"] : ["convite", "conta", "codigos"];
-  const i = Math.max(0, etapa === "tema" || etapa === "segundo" || etapa === "instalar" ? etapas.length - 1 : etapas.indexOf(etapa)), pct = 33; // as telas da conta são o passo 1 de 3 (#398)
+  const i = Math.max(0, etapa === "tema" || etapa === "segundo" || etapa === "instalar" ? etapas.length - 1 : etapas.indexOf(etapa)), pct = reset ? Math.round(((i + 1) / etapas.length) * 100) : 33; // #398 criar conta = passo 1 de 3; a recuperação tem os passos dela
   const proxima = () => setEtapa(etapas[Math.min(etapas.length - 1, i + 1)]);
   const anterior = () => (i === 0 ? onSair() : setEtapa(etapas[i - 1]));
   const set = (k: "setup" | "email" | "nome" | "sobrenome") => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
@@ -95,6 +96,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       : reset ? { convite: codigo, ...tokenBody } : { convite: codigo, email: f.email, ...base, ...tokenBody };
     try {
       const r = await criarPasskey(body);
+      setContaNova(r.conta);
       if (r.codigos?.length) { setCodigos(r.codigos); setEtapa("codigos"); } else irPara("#hoje");
     } catch (e) {
       const code = (e instanceof HttpError ? (e.data as { code?: string } | null)?.code : null) ?? "";
@@ -132,14 +134,14 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
     <form class="cad-form" onSubmit={(e) => { e.preventDefault(); if (pode[etapa] && !busy) onOk(); }} noValidate>{conteudo}</form>;
 
   // #398 passo 2 de 3: tela própria (cabeçalho, prévia e rodapé de vidro), logo depois dos códigos; Pular e Continuar seguem para o 2º jeito
-  if (etapa === "tema") return <Tema onFim={() => setEtapa("segundo")} />;
+  if (etapa === "tema") return <Tema conta={contaNova} onFim={() => setEtapa("segundo")} />;
 
   return <div class="entrar cad">
     <div class="cad-top">
       <button type="button" class="btn ghost" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo" || etapa === "instalar"}><Icon id="back" />Voltar</button>
-      <span class="small sub num" aria-hidden="true">Passo 1 de 3</span>
+      <span class="small sub num" aria-hidden="true">{reset ? `${i + 1} de ${etapas.length}` : "Passo 1 de 3"}</span>
     </div>
-    <div class="pp-bar" role="progressbar" aria-label="Cadastro: passo 1 de 3" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
+    <div class="pp-bar" role="progressbar" aria-label={reset ? "Progresso da recuperação" : "Cadastro: passo 1 de 3"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
     <p class="kicker cad-kicker">{modo === "dono" ? "Primeiro acesso" : reset ? "Recupere o acesso" : prev?.admin ? "Conta de administração" : "Crie sua conta no Ciclo"}</p>
 
     {etapa === "convite" && prev && form(proxima, <>

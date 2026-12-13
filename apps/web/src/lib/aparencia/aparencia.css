@@ -62,12 +62,13 @@ html.tema-troca,html.tema-troca *{transition:background-color .2s,color .2s,bord
 
 .tm-modo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--sp-1);gap:var(--sp-2);border-radius:var(--r-chip);background:var(--sup-2)}
 .tm-modo button{min-height:var(--alvo);border:0;border-radius:var(--r-chip);background:none;display:flex;align-items:center;justify-content:center;gap:var(--sp-1b);font:inherit;font-weight:600;font-size:14px;color:var(--sub);cursor:pointer}
-.tm-modo button[aria-pressed="true"]{background:var(--sup);color:var(--txt);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+/* selecionado = destaque cheio: ≥ 3:1 contra o trilho (--sup-2) nos 5 temas, claro e escuro (teste aparencia-398); o texto usa --acc-txt */
+.tm-modo button[aria-pressed="true"]{background:var(--acc-bg);color:var(--acc-txt)}
 .tm-cfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2b)}
 .tm-cfg-l{display:grid;gap:var(--sp-1b);min-width:0}
 .tm-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-2);padding:var(--sp-0b);border-radius:14px;background:var(--sup-2);border:1px solid var(--borda)}
 .tm-seg button{box-sizing:border-box;min-height:var(--alvo);display:grid;place-items:center;border:0;border-radius:11px;background:none;font:inherit;font-size:14px;font-weight:650;color:var(--sub);text-align:center;padding:0 var(--sp-1);cursor:pointer}
-.tm-seg button[aria-pressed="true"]{background:var(--sup);color:var(--txt);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.tm-seg button[aria-pressed="true"]{background:var(--acc-bg);color:var(--acc-txt)}
 .tm-auto{grid-column:1/-1;margin:calc(var(--sp-0) * -1) var(--sp-0) 0}
 .tm-prev{display:grid;gap:var(--sp-3)}
 .tm-prev h2{font-size:17px;margin:0}

@@ -5,7 +5,7 @@ import { lsGet, lsSet } from "../util.ts";
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
 /** `conta` (#360): a conta de origem do item. Ele só sai com a tela nela e com ela no X-Ciclo-Conta; em outra conta fica preso na fila. */
-export type Q = { method: string; path: string; body?: unknown; conta?: string };
+export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean };
 export const perfilDaConta = { atual: (): string | null => null };
 /** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
 export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
@@ -127,7 +127,11 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     await flush();
     return await api<T>(method, path, body, undefined, conta);
   } catch (e) {
-    if (e instanceof HttpError) { onHttpError(e.message); throw e; }
+    if (e instanceof HttpError) {
+      // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
+      if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message);
+      throw e;
+    }
     const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
     queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono }); changed(); return null;
   }

@@ -6,21 +6,29 @@ import { TEMAS } from "@ciclo/core";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Esporos } from "../../lib/aparencia/esporos.tsx";
 import { SeletorAparencia, useAparencia } from "../../lib/aparencia/seletor.tsx";
-import { gravar, voltarAoPadrao } from "../../lib/aparencia/index.ts";
+import { escolher, gravar, preferencia } from "../../lib/aparencia/index.ts";
+import { lsGet, lsSet } from "../../lib/util.ts";
+import { perfilDaConta } from "../../lib/api/index.ts";
 import "./entrar.css";
 
-export function Tema({ onFim }: { onFim: () => void }) {
+const PASSOU = "ciclo:tema-passo";
+/** Já passou por este passo (Continuar ou Pular) neste aparelho: voltar a ele (botão Voltar do navegador) não o refaz. Some com a saída da conta (localStorage limpo). */
+export const passouDoTema = () => lsGet<boolean>(PASSOU, false);
+
+export function Tema({ onFim, conta }: { onFim: () => void; conta?: string }) {
   const p = useAparencia();
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
   const titulo = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { voltarAoPadrao(); titulo.current?.focus(); }, []);
+  const inicial = useRef(preferencia()); // o que valia ao abrir o passo (o padrão numa conta nova): Pular volta para isto, sem regravar nada
+  useEffect(() => { titulo.current?.focus(); }, []);
 
   const nome = TEMAS.find((t) => t.id === p.tema)?.nome ?? "Reishi";
-  const pular = () => { voltarAoPadrao(); onFim(); };
+  const seguir = () => { lsSet(PASSOU, true); onFim(); };
+  const pular = () => { escolher(inicial.current); seguir(); };
   const continuar = async () => {
     setErro(""); setBusy(true);
-    try { await gravar(p); onFim(); }
+    try { await gravar(p, conta); seguir(); }
     catch { setErro("Não deu para salvar o tema agora. Ele vale neste aparelho; toque em Tentar de novo ou em Pular."); }
     finally { setBusy(false); }
   };
@@ -47,4 +55,8 @@ export function Tema({ onFim }: { onFim: () => void }) {
 }
 
 /** Rota #personalizar: o mesmo passo para quem criou a conta pelo Google (o callback do servidor volta aqui); Pular e Continuar seguem para o Hoje. */
-export default function Personalizar() { return <Tema onFim={() => { location.hash = "#hoje"; }} />; }
+export default function Personalizar() {
+  const ja = passouDoTema();
+  useEffect(() => { if (ja) location.replace("#hoje"); }, [ja]); // já passou: Voltar do navegador não reabre o passo
+  return ja ? null : <Tema conta={perfilDaConta.atual() ?? undefined} onFim={() => { location.hash = "#hoje"; }} />; // a conta da sessão que o Google abriu (sem GET no clique)
+}

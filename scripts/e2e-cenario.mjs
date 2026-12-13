@@ -97,7 +97,7 @@ const STUB_CONVITE = `(() => {
       return Promise.resolve(json({ challengeId: 'c' + window.__corpos.length, options: { challenge: b64, rp: { id: location.hostname, name: 'Ciclo' }, user: { id: b64, name: 'bia@exemplo.com', displayName: 'Bia Teste' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { residentKey: 'required', userVerification: 'required' }, attestation: 'none', excludeCredentials: [] } })); }
     if (path === '/auth/register') { const ultimo = window.__corpos.filter((c) => c.path === '/auth/register/options').pop();
-      return Promise.resolve(json(ultimo && ultimo.body && ultimo.body.convite ? { codigos: ['AAAA-BBBB-CC', 'DDDD-EEEE-FF', 'GGGG-HHHH-JJ', 'KKKK-LLLL-MM', 'NNNN-PPPP-QQ', 'RRRR-SSSS-TT', 'UUUU-VVVV-WW', 'XXXX-YYYY-ZZ'] } : {})); }
+      return Promise.resolve(json(ultimo && ultimo.body && ultimo.body.convite ? { conta: 'u-cenario-1', codigos: ['AAAA-BBBB-CC', 'DDDD-EEEE-FF', 'GGGG-HHHH-JJ', 'KKKK-LLLL-MM', 'NNNN-PPPP-QQ', 'RRRR-SSSS-TT', 'UUUU-VVVV-WW', 'XXXX-YYYY-ZZ'] } : {})); }
     return orig(u, i);
   };
 })()`;
