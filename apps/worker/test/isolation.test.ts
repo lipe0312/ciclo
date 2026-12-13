@@ -132,6 +132,9 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/version", () => a("GET", "/api/version")],
     ["GET /api/account", () => a("GET", "/api/account")],
     ["PATCH /api/account", () => a("PATCH", "/api/account", { onboarding: "concluido" })],
+    // #397 aparência por conta: a A grava a dela; o snapshot da B (export, ui_pref) não muda
+    ["GET /api/preferencias", () => a("GET", "/api/preferencias")],
+    ["PUT /api/preferencias", () => a("PUT", "/api/preferencias", { tema: "lume", modo: "claro" })],
     ["GET /api/account/export", () => a("GET", "/api/account/export")],
     ["GET /api/account/tokens", () => a("GET", "/api/account/tokens")],
     ["POST /api/account/tokens", () => a("POST", "/api/account/tokens", { label: "x" })],
