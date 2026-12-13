@@ -82,7 +82,7 @@ test("LGPD: toda tabela com user_id (lida do schema) é apagada com a conta; exp
 function insertsDeSeed(sql: string): string[] {
   const limpo = sql.replace(/--[^\n]*/g, "");
   const refazer = (i: string) => {
-    const m = /^INSERT INTO\s+(\w+)_(\d+)\s*\([^)]*\)\s*SELECT\b[^;]*?\bFROM\s+(\w+)\s*$/i.exec(i.trim());
+    const m = /^INSERT INTO\s+(\w+)_(\d+)\s*\([^)]*\)\s*SELECT\b[^;]*?\bFROM\s+(\w+)(?:\s+ORDER BY\s+[\w\s,]+)?\s*$/i.exec(i.trim()); // #375 ORDER BY só ordena a cópia (o id novo nasce na ordem do aceite)
     if (!m || m[1] !== m[3] || /\bVALUES\b/i.test(i)) return false;
     return new RegExp(`DROP TABLE\\s+${m[1]}\\s*;`, "i").test(limpo) && new RegExp(`ALTER TABLE\\s+${m[1]}_${m[2]}\\s+RENAME TO\\s+${m[1]}\\s*;`, "i").test(limpo);
   };
@@ -93,6 +93,7 @@ test("#133 refazer tabela: só INSERT INTO X_n (…) SELECT … FROM X com DROP 
   const ok = "CREATE TABLE t_9 (a);\nINSERT INTO t_9 (a) SELECT a FROM t;\nDROP TABLE t;\nALTER TABLE t_9 RENAME TO t;";
   assert.deepEqual(insertsDeSeed(ok), []);
   assert.equal(insertsDeSeed("INSERT INTO t_9 (a) SELECT a FROM t;").length, 1, "sem DROP/RENAME");
+  assert.deepEqual(insertsDeSeed(ok.replace("FROM t;", "FROM t ORDER BY b, rowid;")), [], "a cópia pode vir ordenada");
   assert.equal(insertsDeSeed("INSERT INTO user (id) SELECT 'x' FROM t;").length, 1, "destino não é cópia");
   assert.equal(insertsDeSeed(ok.replace("FROM t;", "FROM outra;")).length, 1, "copia de outra tabela");
   assert.equal(insertsDeSeed(ok.replace("RENAME TO t;", "RENAME TO u;")).length, 1, "renomeia para outro nome");

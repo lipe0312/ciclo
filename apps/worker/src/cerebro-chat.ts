@@ -23,6 +23,7 @@ import { lerTreinoDoDia } from "./semana.ts";
 import { mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { chamarProvedor, comChaveDoUsuario } from "./chaves.ts";
 import { subirVersao } from "./versao.ts";
+import { consentiuEnvioIa } from "./consent.ts";
 
 // ---------- ferramentas (as do MCP, pelo papel no Chat) ----------
 // preguiçoso: mcp.ts importa (via mcp-chat.ts) este arquivo, então TOOLS só existe depois de carregar tudo
@@ -336,6 +337,9 @@ export async function rodarRotinas(env: Env, agora = Date.now(), max = 25): Prom
   for (const r of results) {
     const dia = rotinaDevida({ rotina: r.rotina, hora: r.hora, ultimaDia: r.ultima_dia }, agora);
     if (!dia) continue;
+    // #375 sem o consentimento de saúde e de transferência (na versão vigente) o dado não vai ao provedor: a rotina nem marca o dia
+    // (o pedido real fica pendente; quando a pessoa aceitar, roda). Atrás do mesmo interruptor do catálogo: desligado, nada muda.
+    if (!(await consentiuEnvioIa(env, r.user_id))) continue;
     // marca antes (atômico): duas passadas juntas não rodam a mesma rotina duas vezes
     const marca = await env.DB.prepare("UPDATE rotina_chat SET ultima_dia = ?3 WHERE user_id = ?1 AND rotina = ?2 AND ligada = 1 AND (ultima_dia IS NULL OR ultima_dia < ?3) RETURNING rotina").bind(r.user_id, r.rotina, dia).first();
     if (!marca) continue;

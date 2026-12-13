@@ -1,8 +1,8 @@
 // #375 Aceites como prova: SQL do histórico `consent` (só inserção: aceitar e revogar são linhas novas; nada de UPDATE/DELETE
 // aqui — só o apagar conta, em db.ts, remove linhas). Sempre com bind e `user_id` da sessão. A regra (itens, pendentes, validação)
 // é do core (consentimento.ts). Nada de dado pessoal em log: o IP só entra como HMAC (chaveIp) e nunca sai no export nem na API.
-import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, estadoConsent, hashDoItem, itensDeReaceite, itensPendentes, resumoDoQueMudou } from "@ciclo/core";
-import type { Catalogo, ControleAceite, EventoAceite, ItemConsent } from "@ciclo/core";
+import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, consequenciaDeRevogar, estadoConsent, hashDoItem, itensDeReaceite, itensFaltandoParaIa, itensPendentes, resumoDoQueMudou } from "@ciclo/core/consentimento";
+import type { Catalogo, ControleAceite, EventoAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { Env } from "./env.ts";
 
 /** Catálogo vigente. Só os testes trocam (`env.catalogoConsent`): em produção é sempre o do core. */
@@ -28,6 +28,12 @@ export async function aceitePendenteDe(env: Env, uid: string): Promise<boolean> 
   return (r?.n ?? 0) < a.exigidos;
 }
 
+/** Rotinas do cron: a conta consentiu (saúde e transferência, na versão vigente) o envio de dado ao provedor de IA? Desligado no catálogo = sim. */
+export async function consentiuEnvioIa(env: Env, uid: string): Promise<boolean> {
+  const cat = catalogoDe(env);
+  return !itensFaltandoParaIa(await eventosDe(env, uid), cat).length;
+}
+
 /** Histórico da conta em ordem de gravação (o último evento de cada item é o estado). */
 export async function eventosDe(env: Env, uid: string): Promise<EventoAceite[]> {
   const { results } = await env.DB.prepare("SELECT doc AS item, acao, versao, aceito_em AS em, hash FROM consent WHERE user_id = ?1 ORDER BY id").bind(uid).all<EventoAceite>();
@@ -43,7 +49,10 @@ export async function estadoDosConsentimentos(env: Env, uid: string) {
   return {
     itens: ITENS_CONSENT.map((i) => ({
       item: i, rotulo: cat[i].rotulo, doc: cat[i].doc, vigente: cat[i].vigente, obrigatorio: cat[i].obrigatorio, revogavel: cat[i].revogavel,
-      efeitoRevogar: cat[i].efeitoRevogar, faceIdAoRevogar: cat[i].faceIdAoRevogar,
+      efeitoRevogar: cat[i].efeitoRevogar,
+      // o que acontece ao revogar (efeito, prazo de eliminação e como apagar a conta), mostrado ANTES de a pessoa decidir
+      ...(cat[i].revogavel ? { consequencia: consequenciaDeRevogar(i, cat) } : {}),
+      ...(cat[i].aoLigar ? { aoLigar: cat[i].aoLigar } : {}),
       versaoVigente: cat[i].versao, hashVigente: hashDoItem(i, cat),
       estado: est[i].estado, versaoAceita: est[i].versao, aceitoEm: AGORA_UTC(est[i].aceitoEm), revogadoEm: AGORA_UTC(est[i].revogadoEm),
       pendente: pend.includes(i), mudou: pend.includes(i) ? resumoDoQueMudou(i, cat) : [],

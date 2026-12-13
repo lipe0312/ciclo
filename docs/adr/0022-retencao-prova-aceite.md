@@ -24,3 +24,7 @@ O aceite por clique vale; o ponto fraco é a **prova** (LGPD art. 8º, § 2º: o
 - Nada muda no que a pessoa vê: apagar continua apagando tudo.
 - Quem disputar o aceite depois de sair não terá prova no servidor; o risco é aceito pelo piloto (convite pessoal, 50 pessoas conhecidas).
 - A decisão não afeta o **histórico enquanto a conta existe**: ele fica completo (aceite, revogação, re-aceite) e sai no export com o hash.
+
+## Selo por item e eliminação ao revogar (#375) [advogado]
+- O hash gravado em `consent.hash` é o **selo do item** (SHA-256 de rótulo + operadores + versão), não o do documento; o hash do documento fica em `texto_legal`. Mudar rótulo ou operadores exige versão nova do item (teste).
+- Revogar saúde ou transferência de base deixa a conta só lendo, exportando e apagando; o app mostra antes a eliminação total em até **15 dias** (Política, seção 8) e o caminho `DELETE /api/account`. **[advogado]** confirmar se manter a conta em modo leitura após a revogação é aceitável, ou se a revogação deve levar à eliminação.

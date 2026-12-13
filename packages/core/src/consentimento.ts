@@ -5,7 +5,7 @@
 // ligar `vigente`, pôr a data em `TEXTOS_LEGAIS.publicadoEm` e subir a versão (passo a passo em docs/legal/README.md).
 import { CONSENT_VERSAO, MAIOR18_VERSAO } from "./cadastro.ts";
 
-export const ITENS_CONSENT = ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"] as const;
+export const ITENS_CONSENT = ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"] as const;
 export type ItemConsent = (typeof ITENS_CONSENT)[number];
 /** Controle acionado: onde a pessoa deu o aceite (cadastro, tela de re-aceite, Conta → Privacidade). */
 export const CONTROLES_ACEITE = ["cadastro", "reaceite", "privacidade"] as const;
@@ -24,6 +24,8 @@ export const OPERADORES_TRANSFERENCIA: readonly Operador[] = [
   { nome: "Open Food Facts", pais: "França e Estados Unidos (a conferir)", para: "achar um alimento que a tabela local não tem (recebe só o texto do alimento)", quando: "se_usar" },
   { nome: "OpenStreetMap", pais: "fora do Brasil", para: "buscar academia e mostrar o mapa", quando: "se_usar" },
 ];
+
+const operadoresDe = (...nomes: string[]): readonly Operador[] => OPERADORES_TRANSFERENCIA.filter((o) => nomes.includes(o.nome));
 
 /** Um texto legal por versão. `sha256` é o do arquivo `docs/legal/<doc>.md` (cópia de docs/legal/gerado, conferida por teste);
  *  `publicadoEm` null = rascunho: ainda não vale como prova de aceite. `resumo` = "o que mudou" mostrado no re-aceite. */
@@ -71,7 +73,8 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
   },
 ] as const;
 
-export type EfeitoRevogar = "so_le_exporta_apaga" | "nenhum" | "apagar_conta";
+/** "apagar_detalhes": revogar apaga só os detalhes que o item gerou (medição detalhada); a conta segue inteira. */
+export type EfeitoRevogar = "so_le_exporta_apaga" | "nenhum" | "apagar_conta" | "apagar_detalhes";
 export interface DefConsent {
   item: ItemConsent;
   rotulo: string;
@@ -84,26 +87,36 @@ export interface DefConsent {
   revogavel: boolean;
   /** Versão nova de item obrigatório bloqueia a escrita até aceitar de novo (o 18+ não: só vale no cadastro). */
   reaceita: boolean;
-  /** Revogar equivale a parar de usar: pede Face ID recente. */
-  faceIdAoRevogar: boolean;
   /** "so_le_exporta_apaga": obrigatório revogado = a conta só lê, exporta e apaga. "apagar_conta": não revoga (só apagando a conta). */
   efeitoRevogar: EfeitoRevogar;
+  /** Só quem recebe o dado, nomeado no aceite. Transferência internacional = só o que o app usa sempre (Cloudflare). */
   operadores?: readonly Operador[];
+  /** Item opcional de transferência: pedido NA HORA de ligar o recurso (não no cadastro). Diz qual recurso. */
+  aoLigar?: string;
 }
 export type Catalogo = Record<ItemConsent, DefConsent>;
 
 const VERSAO_RASCUNHO = "2026-12-12";
-const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, faceIdAoRevogar: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
+const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
 export const CATALOGO: Catalogo = {
   termos: { ...base, item: "termos", rotulo: "Termos do piloto", doc: "termos", versao: CONSENT_VERSAO.termos, vigente: true, obrigatorio: true, reaceita: true },
   privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true },
   aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_RASCUNHO, obrigatorio: true, reaceita: true },
   saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_RASCUNHO,
-    obrigatorio: true, revogavel: true, reaceita: true, faceIdAoRevogar: true, efeitoRevogar: "so_le_exporta_apaga" },
+    obrigatorio: true, revogavel: true, reaceita: true, efeitoRevogar: "so_le_exporta_apaga" },
   transferencia_internacional: { ...base, item: "transferencia_internacional", rotulo: "Transferência dos meus dados para fora do Brasil", doc: "privacidade", versao: VERSAO_RASCUNHO,
-    obrigatorio: true, revogavel: true, reaceita: true, faceIdAoRevogar: true, efeitoRevogar: "so_le_exporta_apaga", operadores: OPERADORES_TRANSFERENCIA },
+    obrigatorio: true, revogavel: true, reaceita: true, efeitoRevogar: "so_le_exporta_apaga", operadores: operadoresDe("Cloudflare") },
+  // transferências opcionais, cada uma pedida só ao ligar o recurso (desligadas até o dono publicar os textos)
+  transferencia_google: { ...base, item: "transferencia_google", rotulo: "Enviar meus dados ao Google para entrar com a conta Google", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+    operadores: operadoresDe("Google"), aoLigar: "Ao escolher entrar com a conta Google" },
+  transferencia_ia: { ...base, item: "transferencia_ia", rotulo: "Enviar meus dados à IA que eu conectar ou usar no Chat", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+    operadores: operadoresDe("Anthropic", "OpenAI", "OpenRouter", "DeepSeek"), aoLigar: "Ao conectar uma IA ou usar o Chat" },
+  transferencia_off: { ...base, item: "transferencia_off", rotulo: "Enviar o texto do alimento ao Open Food Facts para achá-lo", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+    operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem" },
+  transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+    operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa" },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true },
-  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
+  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
   relogio_transferencia: { ...base, item: "relogio_transferencia", rotulo: "Transferência dos dados do relógio para fora do Brasil", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
@@ -137,10 +150,27 @@ export function itensPendentes(eventos: readonly EventoAceite[], cat: Catalogo =
 /** Os itens que, sem aceite na versão vigente, bloqueiam a escrita: vigentes, obrigatórios e com re-aceite. */
 export const itensDeReaceite = (cat: Catalogo = CATALOGO): ItemConsent[] => ITENS_CONSENT.filter((i) => cat[i].vigente && cat[i].obrigatorio && cat[i].reaceita);
 
-/** SHA-256 do texto que o aceite mostra, na versão vigente do item. null = sem prova de texto (versão antiga sem hash, rascunho, sem texto). */
+/** O que o aceite de um item mostra à pessoa, byte a byte: rótulo, operadores (JSON) e versão. É o que o selo (SHA-256) cobre. */
+export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => `${cat[item].rotulo}\n${JSON.stringify(cat[item].operadores ?? [])}\n${cat[item].versao}`;
+
+/** Selo de cada item por `item@versão`: SHA-256 de `conteudoDoItem`. Tabela FIXA: mudar o rótulo ou os operadores sem subir a versão do item
+ *  faz o teste (`consentimento-375.test.ts`) recalcular, divergir e falhar. Mudou o conteúdo → versão nova + selo novo aqui. */
+export const SELOS_CONSENT: Readonly<Record<string, string>> = {
+  "aviso_saude@2026-12-12": "a92f78edd6f6c8266460740ea1f0a293f9319ec0d0a4443f93c9873c9122d826",
+  "saude_dados@2026-12-12": "033e77125f365039f4ecccec0734e6892c943eaa5a47956414ae3ba18e4710ec",
+  "transferencia_internacional@2026-12-12": "4373c8314823ee741e578d56fa18ee9458a86c4d48052fd79374b2724d69c625",
+  "transferencia_google@2026-12-12": "df3c47e244c410139ae4e1255c2d23dbbcd0461378198b409cf6fb4143d21107",
+  "transferencia_ia@2026-12-12": "07e9a0743b9847694ea1d05a78549c7103e0ff276491922970b9d1dccf015223",
+  "transferencia_off@2026-12-12": "78ae8526a734617aa3e621e22e6fcf29f2321575e5a6b4f497a16b20a3003032",
+  "transferencia_osm@2026-12-12": "a198f386dbf803ed01e672ca6682098876d03adbcfc60b257089880ae4a6b52b",
+  "medicao_detalhada@2026-12-12": "50d1f1f3359c460716e69c24d3670816bda5b72e3957db0551e8732e70d64b4e",
+};
+
+/** Selo do item (o que vai em `consent.hash`) na versão vigente. null = sem prova (versão antiga sem hash, rascunho, sem texto, sem selo). */
 export function hashDoItem(item: ItemConsent, cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string | null {
   const d = cat[item];
-  return (d.doc && textos.find((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null)?.sha256) || null;
+  const publicado = !!d.doc && textos.some((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null);
+  return (publicado && SELOS_CONSENT[`${item}@${d.versao}`]) || null;
 }
 /** "O que mudou" (5 linhas) do texto vigente do item, para o re-aceite. Vazio se não houver texto publicado dessa versão. */
 export function resumoDoQueMudou(item: ItemConsent, cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string[] {
@@ -162,10 +192,16 @@ export function validarAceite(entrada: unknown, cat: Catalogo = CATALOGO): Resul
   return erros.length ? { ok: false, itens: [], erros } : { ok: true, itens: ITENS_CONSENT.filter((i) => entrada[i] === true), erros };
 }
 
+const ITENS_DO_APP_ANTIGO: readonly ItemConsent[] = ["termos", "privacidade", "maior18"];
+/** O corpo antigo (`aceite: true`) só vale enquanto o cadastro exige apenas o que o app antigo mostrava (termos, privacidade e 18+). Com
+ *  saúde ou transferência em vigor, um clique "aceito tudo" não é consentimento específico: só o formato novo (`itens`) vale. */
+export const legadoPermitido = (cat: Catalogo = CATALOGO): boolean => itensExigidosNoCadastro(cat).every((i) => ITENS_DO_APP_ANTIGO.includes(i));
+
 /** Corpo antigo do aceite (app anterior à #375): `aceite: true` ou `{ termos, privacidade }` com a versão vigente, e `maior18: true`.
- *  Vira o mapa item → true. Versão que não é a vigente não vale. O formato novo é `itens: { item: true }`. */
-export function aceiteLegado(b: Record<string, unknown>): Partial<Record<ItemConsent, true>> {
+ *  Vira o mapa item → true. Versão que não é a vigente não vale. Vazio se `legadoPermitido` for falso. O formato novo é `itens: { item: true }`. */
+export function aceiteLegado(b: Record<string, unknown>, cat: Catalogo = CATALOGO): Partial<Record<ItemConsent, true>> {
   const r: Partial<Record<ItemConsent, true>> = {};
+  if (!legadoPermitido(cat)) return r;
   const a = b.aceite;
   if (a === true) { r.termos = true; r.privacidade = true; }
   else if (objeto(a) || (!("aceite" in b) && ("termos" in b || "privacidade" in b))) {
@@ -180,17 +216,40 @@ export function aceiteLegado(b: Record<string, unknown>): Partial<Record<ItemCon
  *  `itens` devolve o que gravar: os obrigatórios + os opcionais vigentes que a pessoa marcou. */
 export function aceiteDoCadastro(b: Record<string, unknown>, cat: Catalogo = CATALOGO): { ok: boolean; itens: ItemConsent[]; faltam: ItemConsent[] } {
   const novos = objeto(b.itens) ? b.itens : {};
-  const marcado = (i: ItemConsent) => novos[i] === true || (aceiteLegado(b) as Record<string, unknown>)[i] === true;
+  const marcado = (i: ItemConsent) => novos[i] === true || (aceiteLegado(b, cat) as Record<string, unknown>)[i] === true;
   const exigidos = itensExigidosNoCadastro(cat);
   const faltam = exigidos.filter((i) => !marcado(i));
   const itens = ITENS_CONSENT.filter((i) => cat[i].vigente && (exigidos.includes(i) || (!cat[i].obrigatorio && novos[i] === true)) && marcado(i));
   return { ok: !faltam.length, itens, faltam };
 }
 
-export interface ResultadoRevogacao { ok: boolean; itens: ItemConsent[]; precisaFaceId: boolean; bloqueia: ItemConsent[]; erros: string[] }
-/** Revogar: só item revogável e que está aceito agora (true explícito). `bloqueia` = os que, revogados, deixam a conta só lendo, exportando e apagando. */
-export function validarRevogacao(entrada: unknown, estado: Record<ItemConsent, EstadoItem>, cat: Catalogo = CATALOGO): ResultadoRevogacao {
-  const falha = (erros: string[]): ResultadoRevogacao => ({ ok: false, itens: [], precisaFaceId: false, bloqueia: [], erros });
+/** Eliminação total da conta depois do pedido: 7 dias de espera + 1 h + até 7 dias da cópia de segurança (Política, seção 8). [advogado] */
+export const PRAZO_ELIMINACAO_DIAS = 15;
+export interface Consequencia {
+  efeito: EfeitoRevogar;
+  /** O que acontece com a pessoa ao revogar, em português simples. [advogado] */
+  texto: string;
+  /** Só quando o efeito é apagar: prazo de eliminação e o pedido que apaga a conta. */
+  eliminacaoDias?: number;
+  apagarConta?: { metodo: "DELETE"; rota: "/api/account"; corpo: { confirm: "APAGAR" } };
+}
+/** O que revogar o item causa, para mostrar ANTES (GET /api/account/consents) e confirmar (revogar de item que bloqueia pede `confirmar: true`). */
+export function consequenciaDeRevogar(item: ItemConsent, cat: Catalogo = CATALOGO): Consequencia {
+  const efeito = cat[item].efeitoRevogar;
+  if (efeito === "so_le_exporta_apaga") return {
+    efeito, eliminacaoDias: PRAZO_ELIMINACAO_DIAS, apagarConta: { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } },
+    texto: `Sem este consentimento o app não pode tratar seus dados: a conta passa a só ler, exportar e apagar, e treino, comida e Chat deixam de gravar. Você pode aceitar de novo quando quiser, ou apagar a conta: a eliminação termina em até ${PRAZO_ELIMINACAO_DIAS} dias.`,
+  };
+  if (efeito === "apagar_detalhes") return { efeito, texto: "Paramos de registrar a medição detalhada e apagamos os detalhes já guardados. O app continua igual." };
+  if (efeito === "apagar_conta") return { efeito, eliminacaoDias: PRAZO_ELIMINACAO_DIAS, apagarConta: { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } }, texto: `Este item não se retira sozinho: para retirar, apague a conta (eliminação em até ${PRAZO_ELIMINACAO_DIAS} dias).` };
+  return { efeito, texto: "Esse recurso para de funcionar até você aceitar de novo. O resto do app continua igual." };
+}
+
+export interface ResultadoRevogacao { ok: boolean; itens: ItemConsent[]; bloqueia: ItemConsent[]; precisaConfirmar: boolean; consequencias: Partial<Record<ItemConsent, Consequencia>>; erros: string[] }
+/** Revogar: só item revogável e que está aceito agora (true explícito). `bloqueia` = os que, revogados, deixam a conta só lendo, exportando e apagando;
+ *  sem `confirmou` (corpo `confirmar: true`) esses não revogam (`precisaConfirmar`). Não pede Face ID: basta a sessão viva (como no aceite). */
+export function validarRevogacao(entrada: unknown, estado: Record<ItemConsent, EstadoItem>, cat: Catalogo = CATALOGO, confirmou = false): ResultadoRevogacao {
+  const falha = (erros: string[]): ResultadoRevogacao => ({ ok: false, itens: [], bloqueia: [], precisaConfirmar: false, consequencias: {}, erros });
   if (!objeto(entrada)) return falha(["envie os itens que você quer revogar"]);
   const chaves = Object.keys(entrada), erros: string[] = [];
   if (!chaves.length) erros.push("nenhum item para revogar");
@@ -202,5 +261,29 @@ export function validarRevogacao(entrada: unknown, estado: Record<ItemConsent, E
   }
   if (erros.length) return falha(erros);
   const itens = ITENS_CONSENT.filter((i) => entrada[i] === true);
-  return { ok: true, itens, precisaFaceId: itens.some((i) => cat[i].faceIdAoRevogar), bloqueia: itens.filter((i) => itensDeReaceite(cat).includes(i)), erros: [] };
+  const bloqueia = itens.filter((i) => itensDeReaceite(cat).includes(i));
+  const consequencias = Object.fromEntries(itens.map((i) => [i, consequenciaDeRevogar(i, cat)])) as Partial<Record<ItemConsent, Consequencia>>;
+  const precisaConfirmar = bloqueia.length > 0 && confirmou !== true;
+  return { ok: !precisaConfirmar, itens: precisaConfirmar ? [] : itens, bloqueia, precisaConfirmar, consequencias, erros: precisaConfirmar ? ["confirme que entende o que acontece (confirmar: true)"] : [] };
+}
+
+/** Itens que têm de estar aceitos (na versão vigente) antes de mandar dado de saúde a um provedor de IA, hoje (rotinas do cron) e no Chat:
+ *  saúde, a transferência de base e a da IA. Só conta o que está em vigor (o mesmo interruptor do catálogo): desligado, nada é exigido. */
+export const ITENS_PARA_IA: readonly ItemConsent[] = ["saude_dados", "transferencia_internacional", "transferencia_ia"];
+export function itensFaltandoParaIa(eventos: readonly EventoAceite[], cat: Catalogo = CATALOGO): ItemConsent[] {
+  const est = estadoConsent(eventos, cat);
+  return ITENS_PARA_IA.filter((i) => cat[i].vigente && !(est[i].estado === "aceito" && est[i].versao === cat[i].versao));
+}
+
+/** Trava de publicação: o que ainda impede de publicar. Texto com `publicadoEm` não pode ter marcador `{{...}}` no resumo; item em vigor não pode
+ *  nomear operador com país "a conferir" ou "fora do Brasil" (tem de dizer o país). Vazio = pode publicar. */
+export function pendenciasDePublicacao(cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string[] {
+  const r: string[] = [];
+  for (const t of textos) if (t.publicadoEm != null && t.resumo.some((l) => l.includes("{{"))) r.push(`texto ${t.doc} ${t.versao}: o resumo ainda tem marcador {{...}}`);
+  for (const i of ITENS_CONSENT) {
+    const d = cat[i];
+    if (!d.vigente) continue;
+    for (const o of d.operadores ?? []) if (/a conferir|fora do brasil/i.test(o.pais)) r.push(`${i}: o país de ${o.nome} ainda está "${o.pais}"`);
+  }
+  return r;
 }

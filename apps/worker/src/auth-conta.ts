@@ -11,10 +11,12 @@ import {
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
-  sessaoAdminViva, validarTrocaEmail, aceiteDoCadastro, aceiteLegado, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent,
+  sessaoAdminViva, validarTrocaEmail,
 } from "@ciclo/core";
+import { aceiteDoCadastro, aceiteLegado, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
-import type { AcaoAdmin, Cadastro, ControleAceite, ItemConsent, Jwk, ReauthVia } from "@ciclo/core";
+import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
+import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str } from "./http.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
@@ -1246,7 +1248,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const b = await readJson<Record<string, unknown>>(req, 4096);
     const cat = catalogoDe(env);
     const novo = typeof b.itens === "object" && b.itens !== null;
-    const entrada = novo ? b.itens : aceiteLegado(b);
+    const entrada = novo ? b.itens : aceiteLegado(b, cat); // #375 o corpo antigo só vale enquanto só termos, privacidade e 18+ são exigidos
     const v = validarAceite(entrada, cat);
     if (!v.ok) throw new HttpError(400, `aceite a versão vigente dos itens: ${v.erros.join("; ")}`, "aceite");
     if (!novo && !(v.itens.includes("termos") && v.itens.includes("privacidade"))) throw new HttpError(400, "aceite a versão vigente dos termos e da privacidade", "aceite");
@@ -1256,18 +1258,18 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     return json({ ok: true, versoes: CONSENT_VERSAO, pendentes: (await estadoDosConsentimentos(env, u.id)).pendentes });
   });
 
-  // #375 revogar (linha nova 'revogado'; nada é apagado). Só o revogável e só o que está aceito. Revogar saúde ou transferência equivale a
-  // parar de usar: Face ID recente, e a conta passa a só ler, exportar e apagar (o app e o MCP bloqueiam a escrita).
+  // #375 revogar (linha nova 'revogado'; nada é apagado). Só o revogável e só o que está aceito. Basta a sessão viva (como no aceite; sessão
+  // travada já volta 401 `faceid` no index.ts). Revogar saúde ou transferência deixa a conta só lendo, exportando e
+  // apagando: esses pedem `confirmar: true` e, sem ele, a resposta (409) traz a consequência (efeito, prazo e como apagar a conta).
   on("POST", "/api/account/consent/revogar", async (req, env, _p, u) => {
     const b = await readJson<Record<string, unknown>>(req, 4096);
     const cat = catalogoDe(env);
-    const v = validarRevogacao(b.itens, estadoConsent(await eventosDe(env, u.id), cat), cat);
+    const v = validarRevogacao(b.itens, estadoConsent(await eventosDe(env, u.id), cat), cat, b.confirmar === true);
+    if (v.precisaConfirmar) return json({ error: "revogar isso deixa a conta só lendo, exportando e apagando: confirme com confirmar: true", code: "confirmar", bloqueia: v.bloqueia, consequencias: v.consequencias }, 409);
     if (!v.ok) throw new HttpError(400, `não dá para revogar: ${v.erros.join("; ")}`, "revogar");
-    const now = Date.now();
-    if (v.precisaFaceId) exigirFaceId(u, now);
     const ipHash = await chaveIp(env, req).catch(() => null);
-    await env.DB.batch(revogarStmts(env, ipHash, u.id, now, v.itens, controleDe(b.controle, "privacidade")));
-    return json({ ok: true, revogados: v.itens, ...(await estadoDosConsentimentos(env, u.id)) });
+    await env.DB.batch(revogarStmts(env, ipHash, u.id, Date.now(), v.itens, controleDe(b.controle, "privacidade")));
+    return json({ ok: true, revogados: v.itens, consequencias: v.consequencias, ...(await estadoDosConsentimentos(env, u.id)) });
   });
 }
 

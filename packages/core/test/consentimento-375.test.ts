@@ -3,11 +3,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import {
-  CATALOGO, CONSENT_VERSAO, CONTROLES_ACEITE, ITENS_CONSENT, MAIOR18_VERSAO, OPERADORES_TRANSFERENCIA, TEXTOS_LEGAIS, TABELAS_CONTA_NOVA,
-  aceiteDoCadastro, aceiteLegado, estadoConsent, hashDoItem, itensExigidosNoCadastro, itensPendentes, resumoDoQueMudou, validarAceite, validarRevogacao,
+  CONSENT_VERSAO, MAIOR18_VERSAO, TABELAS_CONTA_NOVA,
 } from "../src/index.ts";
-import type { Catalogo, EventoAceite, ItemConsent } from "../src/index.ts";
+import {
+  CATALOGO, CONTROLES_ACEITE, ITENS_CONSENT, OPERADORES_TRANSFERENCIA, SELOS_CONSENT, TEXTOS_LEGAIS,
+  aceiteDoCadastro, aceiteLegado, conteudoDoItem, consequenciaDeRevogar, estadoConsent, hashDoItem, itensExigidosNoCadastro, itensFaltandoParaIa, itensPendentes,
+  legadoPermitido, pendenciasDePublicacao, resumoDoQueMudou, validarAceite, validarRevogacao,
+} from "../src/consentimento.ts";
+import type { Catalogo, EventoAceite, ItemConsent } from "../src/consentimento.ts";
 import { LEGAIS } from "../../../docs/legal/gerado/textos.gerado.ts";
 
 /** Catálogo "depois de publicar": os itens novos viram vigentes (hoje estão previstos e desligados até o dono publicar os textos). */
@@ -16,19 +21,29 @@ const ev = (item: ItemConsent, acao: "aceito" | "revogado", versao = PUBLICADO[i
 const tudoAceito = () => itensExigidosNoCadastro(PUBLICADO).map((i) => ev(i, "aceito"));
 
 test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com versão, obrigatório, revogável e efeito", () => {
-  assert.deepEqual([...ITENS_CONSENT], ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"]);
+  assert.deepEqual([...ITENS_CONSENT], ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"]);
   for (const i of ITENS_CONSENT) {
     const d = CATALOGO[i];
     assert.equal(d.item, i);
     assert.match(d.versao, /^\d{4}-\d{2}-\d{2}$/); assert.ok(d.versao.length <= 20);
     assert.equal(typeof d.obrigatorio, "boolean"); assert.equal(typeof d.revogavel, "boolean");
-    assert.ok(["so_le_exporta_apaga", "nenhum", "apagar_conta"].includes(d.efeitoRevogar), i);
+    assert.ok(["so_le_exporta_apaga", "nenhum", "apagar_conta", "apagar_detalhes"].includes(d.efeitoRevogar), i);
     assert.equal(d.efeitoRevogar === "apagar_conta", !d.revogavel, "só o que não revoga manda apagar a conta");
   }
-  // saúde e transferência: separados, obrigatórios e revogáveis (revogar = a conta só lê, exporta e apaga; Face ID recente)
+  // saúde e transferência: separados, obrigatórios e revogáveis (revogar = a conta só lê, exporta e apaga; sem Face ID, com confirmação)
   for (const i of ["saude_dados", "transferencia_internacional"] as const) {
-    assert.deepEqual([CATALOGO[i].obrigatorio, CATALOGO[i].revogavel, CATALOGO[i].efeitoRevogar, CATALOGO[i].faceIdAoRevogar], [true, true, "so_le_exporta_apaga", true]);
+    assert.deepEqual([CATALOGO[i].obrigatorio, CATALOGO[i].revogavel, CATALOGO[i].efeitoRevogar], [true, true, "so_le_exporta_apaga"]);
   }
+  assert.ok(!("faceIdAoRevogar" in CATALOGO.saude_dados), "revogar não pede Face ID");
+  assert.equal(CATALOGO.medicao_detalhada.efeitoRevogar, "apagar_detalhes");
+  // as transferências opcionais: desligadas, revogáveis sem efeito na conta, cada uma com o seu operador e o momento de pedir (aoLigar)
+  for (const [i, nome] of [["transferencia_google", "Google"], ["transferencia_off", "Open Food Facts"], ["transferencia_osm", "OpenStreetMap"]] as const) {
+    assert.deepEqual([CATALOGO[i].vigente, CATALOGO[i].obrigatorio, CATALOGO[i].revogavel, CATALOGO[i].efeitoRevogar], [false, false, true, "nenhum"], i);
+    assert.deepEqual(CATALOGO[i].operadores!.map((o) => o.nome), [nome]); assert.ok(CATALOGO[i].aoLigar);
+  }
+  assert.deepEqual(CATALOGO.transferencia_ia.operadores!.map((o) => o.nome), ["Anthropic", "OpenAI", "OpenRouter", "DeepSeek"]);
+  assert.deepEqual(CATALOGO.transferencia_internacional.operadores!.map((o) => o.nome), ["Cloudflare"], "a transferência de base nomeia só o que o app usa sempre");
+  assert.equal(CATALOGO.transferencia_internacional.aoLigar, undefined, "a de base é do cadastro, não de ligar recurso");
   assert.equal(CATALOGO.medicao_detalhada.obrigatorio, false, "a medição detalhada é opt-in");
   assert.equal(CATALOGO.medicao_detalhada.revogavel, true);
   assert.equal(CATALOGO.aviso_saude.revogavel, false);
@@ -38,7 +53,7 @@ test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com ver
 test("hoje nada novo é exigido: só o que o app já pede (termos, privacidade, 18+); a versão vigente não mudou", () => {
   assert.deepEqual(itensExigidosNoCadastro(CATALOGO), ["termos", "privacidade", "maior18"]);
   assert.equal(CATALOGO.termos.versao, CONSENT_VERSAO.termos); assert.equal(CATALOGO.privacidade.versao, CONSENT_VERSAO.privacidade); assert.equal(CATALOGO.maior18.versao, MAIOR18_VERSAO);
-  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada", "relogio", "relogio_transferencia"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
+  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
   // conta que aceitou só o de hoje não fica pendente de nada
   const hoje = [ev("termos", "aceito", CONSENT_VERSAO.termos), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade), ev("maior18", "aceito", MAIOR18_VERSAO)];
   assert.deepEqual(itensPendentes(hoje, CATALOGO), []);
@@ -100,7 +115,7 @@ test("cadastro: todos os itens obrigatórios vigentes, ou a conta não nasce", (
   assert.deepEqual(aceiteDoCadastro({ aceite: true }, CATALOGO).faltam, ["maior18"]);
   assert.deepEqual(aceiteDoCadastro({}, CATALOGO).faltam, ["termos", "privacidade", "maior18"]);
   // publicado: o formato novo (`itens`) com tudo true; o legado sozinho não cobre saúde nem transferência
-  assert.deepEqual(aceiteDoCadastro({ aceite: true, maior18: true }, PUBLICADO).faltam, ["aviso_saude", "saude_dados", "transferencia_internacional"]);
+  assert.deepEqual(aceiteDoCadastro({ aceite: true, maior18: true }, PUBLICADO).faltam, ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "maior18"], "legado desligado: só o formato novo vale");
   const novo = Object.fromEntries(itensExigidosNoCadastro(PUBLICADO).map((i) => [i, true]));
   assert.equal(aceiteDoCadastro({ itens: novo }, PUBLICADO).ok, true);
   assert.deepEqual(aceiteDoCadastro({ itens: { ...novo, saude_dados: "true" } }, PUBLICADO).faltam, ["saude_dados"]);
@@ -110,11 +125,18 @@ test("cadastro: todos os itens obrigatórios vigentes, ou a conta não nasce", (
   assert.ok(!aceiteDoCadastro({ itens: { ...novo, relogio: true } }, PUBLICADO).itens.includes("relogio" as never));
 });
 
-test("revogação: só o revogável e só o que está aceito; Face ID quando equivale a parar de usar", () => {
+test("revogação: só o revogável e só o que está aceito; o que bloqueia a conta pede confirmação (sem Face ID)", () => {
   const aceitos = [...tudoAceito(), ev("medicao_detalhada", "aceito")];
   const e = estadoConsent(aceitos, PUBLICADO);
-  assert.deepEqual(validarRevogacao({ saude_dados: true }, e, PUBLICADO), { ok: true, itens: ["saude_dados"], precisaFaceId: true, bloqueia: ["saude_dados"], erros: [] });
-  assert.deepEqual(validarRevogacao({ medicao_detalhada: true }, e, PUBLICADO), { ok: true, itens: ["medicao_detalhada"], precisaFaceId: false, bloqueia: [], erros: [] });
+  const sem = validarRevogacao({ saude_dados: true }, e, PUBLICADO);
+  assert.deepEqual([sem.ok, sem.itens, sem.bloqueia, sem.precisaConfirmar], [false, [], ["saude_dados"], true], "sem confirmar: nada revoga, e a consequência vem junto");
+  assert.equal(sem.consequencias.saude_dados!.efeito, "so_le_exporta_apaga");
+  const com = validarRevogacao({ saude_dados: true }, e, PUBLICADO, true);
+  assert.deepEqual([com.ok, com.itens, com.bloqueia, com.precisaConfirmar, com.erros], [true, ["saude_dados"], ["saude_dados"], false, []]);
+  assert.equal(validarRevogacao({ saude_dados: true }, e, PUBLICADO, "true" as never).ok, false, "confirmar tem de ser true explícito");
+  const med = validarRevogacao({ medicao_detalhada: true }, e, PUBLICADO);
+  assert.deepEqual([med.ok, med.itens, med.bloqueia, med.precisaConfirmar], [true, ["medicao_detalhada"], [], false], "o que não bloqueia revoga sem confirmar");
+  assert.equal(med.consequencias.medicao_detalhada!.efeito, "apagar_detalhes");
   assert.equal(validarRevogacao({ termos: true }, e, PUBLICADO).ok, false, "termos: só apagando a conta");
   assert.equal(validarRevogacao({ aviso_saude: true }, e, PUBLICADO).ok, false);
   assert.equal(validarRevogacao({ saude_dados: "true" }, e, PUBLICADO).ok, false, "true explícito também para revogar");
@@ -122,6 +144,65 @@ test("revogação: só o revogável e só o que está aceito; Face ID quando equ
   assert.equal(validarRevogacao({ relogio: true }, e, PUBLICADO).ok, false, "nunca aceito: nada a revogar");
   const jaRevogado = estadoConsent([...aceitos, ev("saude_dados", "revogado")], PUBLICADO);
   assert.equal(validarRevogacao({ saude_dados: true }, jaRevogado, PUBLICADO).ok, false, "revogar duas vezes não cria linha à toa");
+});
+
+test("consequência de revogar: efeito, prazo de eliminação (15 dias, Política seção 8) e como apagar a conta", () => {
+  const c = consequenciaDeRevogar("saude_dados", PUBLICADO);
+  assert.equal(c.efeito, "so_le_exporta_apaga"); assert.equal(c.eliminacaoDias, 15);
+  assert.deepEqual(c.apagarConta, { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } });
+  assert.match(c.texto, /só ler, exportar e apagar/); assert.match(c.texto, /15 dias/);
+  assert.equal(consequenciaDeRevogar("transferencia_internacional", PUBLICADO).eliminacaoDias, 15);
+  const d = consequenciaDeRevogar("medicao_detalhada", PUBLICADO);
+  assert.deepEqual([d.efeito, d.eliminacaoDias, d.apagarConta], ["apagar_detalhes", undefined, undefined]); assert.match(d.texto, /apagamos os detalhes/);
+  assert.equal(consequenciaDeRevogar("transferencia_ia", PUBLICADO).efeito, "nenhum");
+  assert.equal(consequenciaDeRevogar("termos", PUBLICADO).efeito, "apagar_conta"); assert.equal(consequenciaDeRevogar("termos", PUBLICADO).eliminacaoDias, 15);
+});
+
+test("legado: o corpo antigo `aceite: true` só vale enquanto só termos, privacidade e 18+ são exigidos", () => {
+  assert.equal(legadoPermitido(CATALOGO), true);
+  assert.equal(legadoPermitido(PUBLICADO), false, "com saúde em vigor, 'aceito tudo' não é consentimento específico");
+  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }, PUBLICADO), {});
+  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }, CATALOGO), { termos: true, privacidade: true, maior18: true });
+  // um opcional ligado não tira o legado (não é exigido no cadastro)
+  assert.equal(legadoPermitido({ ...CATALOGO, transferencia_osm: { ...CATALOGO.transferencia_osm, vigente: true } }), true);
+});
+
+test("IA e cron: só manda dado de saúde ao provedor com saúde e transferência aceitas, e só do que está em vigor", () => {
+  assert.deepEqual(itensFaltandoParaIa([], CATALOGO), [], "desligado: nada é exigido (comportamento de hoje)");
+  const comIa: Catalogo = { ...PUBLICADO, transferencia_ia: { ...PUBLICADO.transferencia_ia, vigente: true } };
+  assert.deepEqual(itensFaltandoParaIa([], comIa), ["saude_dados", "transferencia_internacional", "transferencia_ia"]);
+  assert.deepEqual(itensFaltandoParaIa(tudoAceito(), comIa), ["transferencia_ia"], "o opcional da IA também é exigido para a IA");
+  assert.deepEqual(itensFaltandoParaIa([...tudoAceito(), ev("transferencia_ia", "aceito")], comIa), []);
+  assert.deepEqual(itensFaltandoParaIa([...tudoAceito(), ev("transferencia_ia", "aceito"), ev("saude_dados", "revogado")], comIa), ["saude_dados"], "revogou: não manda");
+  assert.deepEqual(itensFaltandoParaIa([ev("saude_dados", "aceito", "2020-01-01")], PUBLICADO), ["saude_dados", "transferencia_internacional"], "versão antiga não vale");
+});
+
+test("selos: cada item publicável tem o SHA-256 do que mostra (rótulo + operadores + versão); mudou sem versão nova, falha", () => {
+  const chaves = ITENS_CONSENT.filter((i) => CATALOGO[i].doc && !["termos", "privacidade"].includes(i)).map((i) => `${i}@${CATALOGO[i].versao}`);
+  assert.deepEqual(Object.keys(SELOS_CONSENT).sort(), chaves.sort(), "todo item com texto tem selo, e nenhum selo sobra");
+  for (const i of ITENS_CONSENT) {
+    if (!CATALOGO[i].doc || ["termos", "privacidade"].includes(i)) continue;
+    const esperado = createHash("sha256").update(conteudoDoItem(i, CATALOGO)).digest("hex");
+    assert.equal(SELOS_CONSENT[`${i}@${CATALOGO[i].versao}`], esperado, `${i}: o rótulo ou os operadores mudaram — suba a versão do item e atualize SELOS_CONSENT`);
+  }
+  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-12`);
+  // mexer no conteúdo muda o selo (o teste acima pegaria)
+  const mexido = { ...CATALOGO, saude_dados: { ...CATALOGO.saude_dados, rotulo: CATALOGO.saude_dados.rotulo + "!" } };
+  assert.notEqual(createHash("sha256").update(conteudoDoItem("saude_dados", mexido)).digest("hex"), SELOS_CONSENT["saude_dados@2026-12-12"]);
+});
+
+test("trava de publicação: os dados reais não têm pendência; texto publicado com {{...}} e operador sem país definido têm", () => {
+  assert.deepEqual(pendenciasDePublicacao(CATALOGO, TEXTOS_LEGAIS), [], "rascunho e itens desligados: nada a travar");
+  const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
+  const p = pendenciasDePublicacao(CATALOGO, pub);
+  assert.equal(p.length, 2, "termos e privacidade têm {{CONTATO}} no resumo"); assert.ok(p.every((x) => /marcador/.test(x)));
+  assert.ok(!p.some((x) => /medicao|saude/.test(x)));
+  const ligado = (...itens: ItemConsent[]): Catalogo => ({ ...CATALOGO, ...Object.fromEntries(itens.map((i) => [i, { ...CATALOGO[i], vigente: true }])) });
+  const osm = pendenciasDePublicacao(ligado("transferencia_osm"), TEXTOS_LEGAIS);
+  assert.equal(osm.length, 1); assert.match(osm[0], /OpenStreetMap.*fora do Brasil/);
+  const off = pendenciasDePublicacao(ligado("transferencia_off"), TEXTOS_LEGAIS);
+  assert.equal(off.length, 1); assert.match(off[0], /Open Food Facts.*a conferir/);
+  assert.deepEqual(pendenciasDePublicacao(ligado("transferencia_internacional", "transferencia_google", "transferencia_ia"), TEXTOS_LEGAIS), [], "países definidos: sem pendência");
 });
 
 test("controles do aceite: cadastro, reaceite, privacidade", () => assert.deepEqual([...CONTROLES_ACEITE], ["cadastro", "reaceite", "privacidade"]));
@@ -135,7 +216,9 @@ test("transferência internacional nomeia cada operador e país (inclui o Open F
   assert.equal(OPERADORES_TRANSFERENCIA.find((o) => o.nome === "Open Food Facts")!.quando, "se_usar");
   const md = readFileSync(new URL("../../../docs/legal/operadores.md", import.meta.url), "utf8");
   for (const n of nomes) assert.ok(md.includes(n), `${n} consta em operadores.md`);
-  assert.deepEqual(CATALOGO.transferencia_internacional.operadores, OPERADORES_TRANSFERENCIA);
+  // cada item de transferência nomeia só os seus; juntos, cobrem a lista inteira
+  const dosItens = ["transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm"].flatMap((i) => CATALOGO[i as ItemConsent].operadores!);
+  assert.deepEqual(dosItens.map((o) => o.nome).sort(), nomes.slice().sort());
 });
 
 test("hashes: a tabela do core é cópia fiel de docs/legal/gerado (versão, SHA-256 e as 5 linhas do 'o que mudou')", () => {
@@ -154,12 +237,10 @@ test("hashes: a tabela do core é cópia fiel de docs/legal/gerado (versão, SHA
 test("hash e resumo por item: sem texto publicado não há hash (legado e rascunho); publicado, o do documento da versão", () => {
   assert.equal(hashDoItem("termos", CATALOGO), null, "versão 2026-11-14 não tem hash");
   assert.equal(hashDoItem("maior18", CATALOGO), null);
-  const t = TEXTOS_LEGAIS.find((x) => x.doc === "saude")!;
   assert.equal(hashDoItem("aviso_saude", PUBLICADO), null, "rascunho ainda não publicado não vira prova");
   const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
-  assert.equal(hashDoItem("aviso_saude", PUBLICADO, pub), t.sha256);
-  assert.equal(hashDoItem("saude_dados", PUBLICADO, pub), TEXTOS_LEGAIS.find((x) => x.doc === "privacidade")!.sha256);
-  assert.equal(hashDoItem("medicao_detalhada", PUBLICADO, pub), TEXTOS_LEGAIS.find((x) => x.doc === "medicao")!.sha256);
+  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"] as const) assert.equal(hashDoItem(i, PUBLICADO, pub), SELOS_CONSENT[`${i}@2026-12-12`], "o selo do item, não o do documento");
+  assert.notEqual(hashDoItem("saude_dados", PUBLICADO, pub), hashDoItem("transferencia_internacional", PUBLICADO, pub), "cada item tem o seu selo");
   assert.equal(hashDoItem("relogio", PUBLICADO, pub), null, "sem texto");
   assert.equal(hashDoItem("aviso_saude", { ...PUBLICADO, aviso_saude: { ...PUBLICADO.aviso_saude, versao: "2099-01-01" } }, pub), null, "versão sem texto cadastrado");
   assert.equal(resumoDoQueMudou("aviso_saude", PUBLICADO, pub).length, 5);
@@ -171,7 +252,7 @@ test("conta nova: o histórico de aceites (consent) é permitido numa conta vazi
 });
 
 test("itens de re-aceite: vigentes, obrigatórios e com re-aceite (hoje termos e privacidade; o 18+ e o opcional ficam fora)", async () => {
-  const { itensDeReaceite } = await import("../src/index.ts");
+  const { itensDeReaceite } = await import("../src/consentimento.ts");
   assert.deepEqual(itensDeReaceite(CATALOGO), ["termos", "privacidade"]);
   assert.deepEqual(itensDeReaceite(PUBLICADO), ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional"]);
 });

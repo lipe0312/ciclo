@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { CATALOGO, CONSENT_VERSAO, ITENS_CONSENT, TEXTOS_LEGAIS, itensExigidosNoCadastro } from "@ciclo/core";
-import type { Catalogo } from "@ciclo/core";
+import { CONSENT_VERSAO } from "@ciclo/core";
+import { CATALOGO, ITENS_CONSENT, SELOS_CONSENT, TEXTOS_LEGAIS, itensExigidosNoCadastro } from "@ciclo/core/consentimento";
+import type { Catalogo } from "@ciclo/core/consentimento";
 import { call, fakeD1 } from "./fakes.ts";
 import { cadastro, contaPorConvite, convite, dono, envConta, registrar } from "./conta-helpers.ts";
 
@@ -80,9 +81,10 @@ test("cadastro: o servidor grava item, versão, hash, UTC, controle e HMAC do IP
       assert.equal(l.versao, PUBLICADO[l.doc as keyof Catalogo].versao);
     }
     const porDoc = Object.fromEntries(ls.map((l) => [l.doc, l]));
-    const hashDe = (doc: string) => TEXTOS_LEGAIS.find((t) => t.doc === doc)!.sha256;
-    assert.equal(porDoc.aviso_saude.hash, hashDe("saude")); assert.equal(porDoc.saude_dados.hash, hashDe("privacidade"));
-    assert.equal(porDoc.transferencia_internacional.hash, hashDe("privacidade")); assert.equal(porDoc.medicao_detalhada.hash, hashDe("medicao"));
+    const hashDe = (doc: string) => TEXTOS_LEGAIS.find((t) => t.doc === doc)!.sha256; // o do DOCUMENTO fica em texto_legal
+    const selo = (i: string) => SELOS_CONSENT[`${i}@${PUBLICADO[i as keyof Catalogo].versao}`];
+    for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"]) assert.equal(porDoc[i].hash, selo(i), `${i}: o selo do item`);
+    assert.notEqual(porDoc.saude_dados.hash, porDoc.transferencia_internacional.hash, "cada item com o seu selo");
     assert.equal(porDoc.maior18.hash, null, "caixa do cadastro: sem texto próprio");
     // o hash do texto fica também na tabela de versões
     const tl = env.DB.raw.prepare("SELECT doc, versao, sha256 FROM texto_legal ORDER BY doc").all() as any[];
@@ -92,7 +94,7 @@ test("cadastro: o servidor grava item, versão, hash, UTC, controle e HMAC do IP
     const exp = (await as(env, ok.cookie, "GET", "/api/account/export")).data.consent as any[];
     assert.equal(exp.length, 7);
     assert.ok(exp.every((c) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(c.aceito_em_utc) && c.controle === "cadastro" && !("ip_hash" in c)));
-    assert.equal(exp.find((c) => c.item === "aviso_saude").hash, hashDe("saude"));
+    assert.equal(exp.find((c) => c.item === "aviso_saude").hash, selo("aviso_saude"));
   } finally { desfaz(); }
 });
 
@@ -112,9 +114,11 @@ test("re-aceite: versão nova de item obrigatório bloqueia só a escrita (app e
     assert.deepEqual(est.pendentes, ["aviso_saude", "saude_dados", "transferencia_internacional"]);
     const it = (n: string) => est.itens.find((i: any) => i.item === n);
     assert.equal(it("aviso_saude").mudou.length, 5, "o resumo do que mudou vem de docs/legal");
-    assert.equal(it("aviso_saude").hashVigente, TEXTOS_LEGAIS.find((t) => t.doc === "saude")!.sha256);
+    assert.equal(it("aviso_saude").hashVigente, SELOS_CONSENT["aviso_saude@2026-12-12"]);
     assert.equal(it("termos").estado, "aceito"); assert.equal(it("saude_dados").estado, "nunca");
-    assert.ok(it("transferencia_internacional").operadores.some((o: any) => o.nome === "Open Food Facts"), "o aceite nomeia operador e país");
+    assert.deepEqual(it("transferencia_internacional").operadores.map((o: any) => o.nome), ["Cloudflare"], "o aceite nomeia operador e país: só o que o app usa sempre");
+    assert.equal(it("saude_dados").consequencia.eliminacaoDias, 15); assert.equal(it("saude_dados").consequencia.apagarConta.corpo.confirm, "APAGAR");
+    assert.equal(it("medicao_detalhada").consequencia.efeito, "apagar_detalhes"); assert.equal(it("termos").aoLigar, undefined); assert.ok(!("faceIdAoRevogar" in it("saude_dados")));
     assert.ok(!JSON.stringify(est).includes("ip_hash"));
     // recusas: sem true explícito, item desconhecido, item de outro mundo, controle inventado
     for (const corpo of [{ itens: { saude_dados: "true" } }, { itens: { saude_dados: 1 } }, { itens: { xyz: true } }, { itens: {} }, { itens: { saude_dados: true }, controle: "cadastro" }, { itens: [] }, {}]) {
@@ -136,12 +140,15 @@ test("re-aceite: versão nova de item obrigatório bloqueia só a escrita (app e
     // aceitar de novo o que já vale não duplica linha
     assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { itens: { aviso_saude: true } })).status, 200);
     assert.equal(linhas(env, uid).length, antes + 3);
-    // o corpo antigo (versões dos termos e da privacidade) continua aceito pelo app anterior
-    assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { ...CONSENT_VERSAO })).status, 200);
+    // com saúde e transferência em vigor, o corpo antigo ("aceito tudo") deixa de valer: só o formato novo
+    const leg = await as(env, ana.cookie, "POST", "/api/account/consent", { ...CONSENT_VERSAO });
+    assert.equal(leg.status, 400); assert.equal(leg.data.code, "aceite");
+    assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { aceite: true })).status, 400);
+    assert.equal(linhas(env, uid).length, antes + 3, "o legado não gravou nada");
   } finally { desfaz(); }
 });
 
-test("revogar: linha nova 'revogado' (nada some); saúde revogada = a conta só lê, exporta e apaga, no app e no MCP; Face ID recente; medição opcional não bloqueia", async () => {
+test("revogar: linha nova 'revogado' (nada some); saúde revogada = a conta só lê, exporta e apaga, no app e no MCP; sem Face ID, com confirmação e consequência; medição opcional não bloqueia", async () => {
   const { env, contas: [ana] } = await mundo(["Ana Fictícia"]);
   env.catalogoConsent = PUBLICADO;
   await as(env, ana.cookie, "POST", "/api/account/consent", { itens: TODOS() });
@@ -161,13 +168,16 @@ test("revogar: linha nova 'revogado' (nada some); saúde revogada = a conta só 
   // obrigatório que só se revoga apagando a conta
   for (const item of ["termos", "privacidade", "aviso_saude", "maior18", "relogio", "xyz"]) assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { [item]: true } })).status, 400, item);
   assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: "true" } })).status, 400);
-  // saúde: sem Face ID recente = 403 e nada gravado; com Face ID, revoga
+  // saúde: sem Face ID (a sessão está viva, o Face ID é velho) revoga do mesmo jeito; mas sem `confirmar: true` volta a consequência e nada é gravado
   const antes = linhas(env, uid).length;
   const sem = await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true } });
-  assert.equal(sem.status, 403); assert.equal(sem.data.code, "reauth"); assert.equal(linhas(env, uid).length, antes);
-  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?2 WHERE user_id = ?1").run(uid, Date.now());
-  const r = await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true, transferencia_internacional: true } });
+  assert.equal(sem.status, 409); assert.equal(sem.data.code, "confirmar"); assert.deepEqual(sem.data.bloqueia, ["saude_dados"]);
+  assert.equal(sem.data.consequencias.saude_dados.eliminacaoDias, 15); assert.deepEqual(sem.data.consequencias.saude_dados.apagarConta, { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } });
+  assert.equal(linhas(env, uid).length, antes, "sem confirmar: nada gravado");
+  assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true }, confirmar: "true" })).status, 409, "confirmar tem de ser true explícito");
+  const r = await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true, transferencia_internacional: true }, confirmar: true });
   assert.equal(r.status, 200, r.text); assert.deepEqual(r.data.pendentes, ["saude_dados", "transferencia_internacional"]);
+  assert.equal(r.data.consequencias.transferencia_internacional.efeito, "so_le_exporta_apaga");
   assert.equal(linhas(env, uid).length, antes + 2, "uma linha nova por item revogado; as de aceite continuam");
   const rev = linhas(env, uid).slice(antes);
   assert.ok(rev.every((l) => l.acao === "revogado" && l.controle === "privacidade" && l.hash === null && l.versao === PUBLICADO[l.doc as keyof Catalogo].versao));
@@ -183,10 +193,24 @@ test("revogar: linha nova 'revogado' (nada some); saúde revogada = a conta só 
   assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).status, 200);
   assert.equal((await rpc(env, tok)).status, 200);
   // apagar a conta com a saúde revogada continua livre
-  await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true } });
+  await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true }, confirmar: true });
+  assert.equal((await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 403, "apagar a conta, esta sim, ainda pede Face ID recente");
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?2 WHERE user_id = ?1").run(uid, Date.now());
   const del = await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" });
   assert.equal(del.status, 200, del.text);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM consent WHERE user_id = ?1").get(uid).n, 0, "apagar a conta apaga todo o histórico");
+});
+
+test("revogar sem Face ID, mas não com a sessão travada (app fechado há dias): 401 faceid, nada gravado", async () => {
+  const { env, contas: [ana] } = await mundo(["Ana Fictícia"]);
+  env.catalogoConsent = PUBLICADO;
+  await as(env, ana.cookie, "POST", "/api/account/consent", { itens: TODOS() });
+  const uid = await uidDe(env, ana.cookie), antes = linhas(env, uid).length;
+  env.DB.raw.prepare("UPDATE sessions SET trava = 1 WHERE user_id = ?1").run(uid);
+  const t = await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true }, confirmar: true });
+  assert.equal(t.status, 401); assert.equal(t.data.code, "faceid");
+  assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { itens: { medicao_detalhada: true } })).status, 401, "o aceite tem a mesma regra");
+  assert.equal(linhas(env, uid).length, antes);
 });
 
 test("isolamento: a revogação, o estado e o histórico de uma conta não alteram nem mostram os da outra", async () => {
@@ -196,7 +220,7 @@ test("isolamento: a revogação, o estado e o histórico de uma conta não alter
   const [ua, ub, ud] = [await uidDe(env, ana.cookie), await uidDe(env, bia.cookie), await uidDe(env, d.cookie)];
   const tokB = (await as(env, bia.cookie, "POST", "/api/account/tokens", { label: "Chat" })).data.token;
   const snapB = JSON.stringify(linhas(env, ub)), snapD = JSON.stringify(linhas(env, ud));
-  const r = await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true, transferencia_internacional: true } });
+  const r = await as(env, ana.cookie, "POST", "/api/account/consent/revogar", { itens: { saude_dados: true, transferencia_internacional: true }, confirmar: true });
   assert.equal(r.status, 200, r.text);
   assert.equal(JSON.stringify(linhas(env, ub)), snapB, "linhas da Bia intactas"); assert.equal(JSON.stringify(linhas(env, ud)), snapD, "linhas do dono intactas");
   assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).status, 403);
@@ -250,7 +274,7 @@ test("migration 0254: linhas antigas viram aceite sem hash (versão que já tinh
   assert.ok(depois.every((r) => r.hash === null && r.acao === "aceito" && r.controle === "cadastro"), "antigas: sem hash, aceito, cadastro");
   // repetir (user, item, versão) agora é permitido: revogar é linha nova
   db.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em, acao, controle) VALUES ('u-ficticio-1', 'termos', '2026-11-14', 20, 'revogado', 'privacidade')").run();
-  for (const doc of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada", "relogio", "relogio_transferencia"]) db.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em, hash) VALUES ('u-ficticio-1', ?, '2026-12-12', 21, ?)").run(doc, "f".repeat(64));
+  for (const doc of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia"]) db.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em, hash) VALUES ('u-ficticio-1', ?, '2026-12-12', 21, ?)").run(doc, "f".repeat(64));
   for (const [sql, quer] of [["'outro', 'v', 1", /CHECK/], ["'termos', 'v', 1, NULL, NULL, 'apagado'", /CHECK/], ["'termos', 'v', 1, NULL, NULL, 'aceito', 'tela'", /CHECK/]] as const)
     assert.throws(() => db.prepare(`INSERT INTO consent (user_id, doc, versao, aceito_em${sql.includes("apagado") ? ", ip_hash, hash, acao" : sql.includes("'tela'") ? ", ip_hash, hash, acao, controle" : ""}) VALUES ('u-ficticio-1', ${sql})`).run(), quer, sql);
   assert.throws(() => db.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES ('u-ficticio-1', 'termos', ?, 1)").run("x".repeat(21)), /CHECK/, "versao até 20");
@@ -259,4 +283,16 @@ test("migration 0254: linhas antigas viram aceite sem hash (versão que já tinh
   db.prepare("DELETE FROM user WHERE id = 'u-ficticio-1'").run();
   assert.equal(db.prepare("SELECT COUNT(*) n FROM consent WHERE user_id = 'u-ficticio-1'").get().n, 0, "ON DELETE CASCADE");
   assert.equal(db.prepare("SELECT COUNT(*) n FROM consent WHERE user_id = 'u-ficticio-2'").get().n, 1, "a outra conta fica");
+});
+
+test("migration 0254: o id novo nasce na ordem do aceite (aceito_em, depois a ordem de gravação), não na ordem do disco", () => {
+  const db = fakeD1("0254").raw;
+  db.prepare("INSERT INTO user (id, email, name, role, created_at) VALUES ('u-ficticio-1', 'u1@exemplo.com', 'Ana', 'user', 1)").run();
+  // gravadas fora de ordem de data (o último evento de cada item é o estado: tem de ser o mais recente)
+  for (const [doc, versao, em] of [["termos", "2026-11-14", 30], ["privacidade", "2026-11-14", 10], ["maior18", "2026-12-10", 20], ["privacidade", "2026-10-01", 10]] as const)
+    db.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES ('u-ficticio-1', ?, ?, ?)").run(doc, versao, em);
+  db.exec(readFileSync(new URL("../migrations/0254_375_aceites.sql", import.meta.url), "utf8"));
+  const r = db.prepare("SELECT doc, versao, aceito_em FROM consent ORDER BY id").all() as any[];
+  assert.deepEqual(r.map((x) => x.aceito_em), [10, 10, 20, 30], "em ordem de data; empate, na ordem de gravação (rowid)");
+  assert.deepEqual(r.filter((x) => x.doc === "privacidade").map((x) => x.versao), ["2026-11-14", "2026-10-01"], "empate de data: vale a ordem de gravação");
 });
