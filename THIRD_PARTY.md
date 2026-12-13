@@ -15,3 +15,6 @@ Dependências de desenvolvimento (não vão para produção): wrangler, esbuild,
 
 ## Lucide (ícones)
 - Origem: https://lucide.dev · licença ISC (`apps/web/src/lib/ui/lucide/LICENSE`). Só os SVGs usados foram copiados; sem dependência de runtime.
+
+## Compatibilidade com a licença do código (#374, ADR-0021)
+O código do Ciclo está sob **PolyForm Noncommercial 1.0.0** (`LICENSE`). Conferido em 2026-12-12: todos os itens acima e as dependências de runtime (preact, leaflet, pdfjs-dist) têm licença permissiva (MIT, BSD, Apache-2.0, ISC, Unlicense; as fontes Inter e Plus Jakarta Sans, em `apps/web/public/fonts/`, são OFL, com o `OFL.txt`) e **não** exigem a mesma licença; só pedem que os avisos delas sejam mantidos. Nenhum código GPL/AGPL entrou. A PolyForm vale só para o código do Ciclo: dados e imagens de terceiros seguem a licença de cada um. Dependência nova: conferir a licença aqui antes de entrar.
