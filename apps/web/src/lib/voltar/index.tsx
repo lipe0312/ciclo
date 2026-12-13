@@ -5,7 +5,6 @@ import { useEffect } from "preact/hooks";
 import type * as C from "@ciclo/core";
 import { go, href } from "../roteador/index.ts";
 import type { Route } from "../roteador/index.ts";
-import { isSheetOpen } from "../folha/index.tsx";
 import { Icon } from "../ui/index.tsx";
 import { PILHA_VAZIA, acaoVoltar, pilhaSalva, registrarRota } from "./regras.ts";
 import type { AcaoVoltar, Pilha } from "./regras.ts";
@@ -30,30 +29,13 @@ export const acaoDe = (r: Route) => acaoVoltar(r, pilha);
 const hrefDe = (d: C.Destino) => href(d.screen, d.parts);
 const executar = (a: AcaoVoltar) => { if (a.tipo === "historico") history.back(); else go(hrefDe(a)); };
 
-const digitando = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-const instalado = () => matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
-/** Esc (sem folha aberta e fora de campo de texto) e arrasto da borda esquerda → destino do voltar. */
+/** Esc (sem folha aberta e fora de campo de texto) e arrasto da borda esquerda → destino do voltar. Os ouvintes (gestos.ts) baixam à parte (#399, orçamento de JS). */
 export function useGestosVoltar(r: Route, ativo: boolean) {
   useEffect(() => {
     if (!ativo || !acaoDe(r)) return;
-    const fazer = () => { const a = acaoDe(r); if (a) executar(a); };
-    const k = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || isSheetOpen() || digitando(e.target)) return;
-      fazer();
-    };
-    let x0 = -1, y0 = 0;
-    const ts = (e: TouchEvent) => { const t = e.touches[0]; x0 = e.touches.length === 1 && t.clientX < 24 && !isSheetOpen() ? t.clientX : -1; y0 = t.clientY; };
-    const te = (e: TouchEvent) => {
-      if (x0 < 0) return;
-      const t = e.changedTouches[0], dx = t.clientX - x0, dy = Math.abs(t.clientY - y0);
-      x0 = -1;
-      if (dx > 72 && dy < 48) fazer();
-    };
-    addEventListener("keydown", k);
-    const gesto = instalado();
-    if (gesto) { addEventListener("touchstart", ts, { passive: true }); addEventListener("touchend", te, { passive: true }); }
-    return () => { removeEventListener("keydown", k); if (gesto) { removeEventListener("touchstart", ts); removeEventListener("touchend", te); } };
+    let solta: (() => void) | undefined, vivo = true;
+    void import("./gestos.ts").then((m) => { if (vivo) solta = m.ligarGestos(() => { const a = acaoDe(r); if (a) executar(a); }); });
+    return () => { vivo = false; solta?.(); };
   }, [r.screen, r.parts.join("/"), ativo]);
 }
 

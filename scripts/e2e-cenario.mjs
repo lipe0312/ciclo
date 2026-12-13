@@ -395,8 +395,8 @@ async function primeiroAcesso(c) {
     // sem recarregar: o Hoje tem de sair do começo vazio sozinho (antes ficava "Seu Hoje está vazio" até o F5)
     ok(await c.esperar("!(document.querySelector('#app')?.innerText ?? '').includes('Seu Hoje está vazio') && (document.querySelector('#app')?.innerText ?? '').includes('O caminho até aqui')", 10000), `o Hoje continua vazio (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
   }, c);
-  await passo("10. menu ⋯ (Mais): cada item abre a tela que diz", async () => {
-    await c.clicar("Mais opções");
+  await passo("10. Mais (pílula): cada item abre a tela que diz", async () => {
+    await c.clicar("Mais", ".bottom");
     igual(await c.hash(), "#mais", "menu");
     const itens = await c.ev("[...document.querySelectorAll('a.sec')].map((a) => [a.textContent.trim(), a.getAttribute('href')])");
     ok(itens.length >= 4, `só ${itens.length} itens no Mais`);
