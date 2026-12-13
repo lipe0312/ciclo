@@ -42,7 +42,7 @@ function rodar(t: number) {
 export function criar(host: HTMLElement, tipo: TipoOnda, lente?: HTMLElement | null): Peca {
   const cv = document.createElement("canvas");
   cv.setAttribute("class", `onda onda-${tipo}`); cv.setAttribute("aria-hidden", "true");
-  const gl = cv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "low-power" });
+  const gl = cv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "low-power", failIfMajorPerformanceCaveat: true }); // renderizador por software (SwiftShader, aparelho fraco): sem contexto, cai no gradiente
   const prog = gl && programa(gl, tipo === "fundo" ? FS_FUNDO : FS_BARRA);
   if (!gl || !prog) {
     const fb = document.createElement("div");
