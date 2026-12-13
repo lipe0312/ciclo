@@ -297,7 +297,7 @@ Com a expectativa real de 10 a 15 ativos, a folga é grande. As cotas ficam na *
 - **A LGPD se aplica.** A exceção de pessoa física "para fins exclusivamente particulares e não econômicos" (art. 4º, I) não cobre um piloto com dados de 50 terceiros e intenção de virar produto. O dono é **controlador** e responde com o patrimônio pessoal (art. 42).
 - **Dado de saúde é sensível** (art. 5º, II e art. 11). A base é **consentimento específico e destacado**.
 - **Pequeno porte** (Res. CD/ANPD 2/2022): vale para pessoa física e dispensa o encarregado, **mas exige canal de contato**. Pode não valer para tratamento de alto risco, e dado sensível é um dos critérios **[advogado]**.
-- **Transferência internacional** (art. 33): servidores da Cloudflare fora do Brasil → consentimento específico, nomeando operador e países **[advogado: cláusulas-padrão da ANPD, Res. 19/2024]**.
+- **Transferência internacional** (art. 33): servidores da Cloudflare fora do Brasil. **Mecanismo escolhido: consentimento específico e em destaque (art. 33, VIII)**, nomeando operador e países. As **cláusulas-padrão da ANPD (Res. 19/2024) estão indisponíveis** para o piloto (o DPA da Cloudflare não as traz; premissa, não conferida), então não são o mecanismo. Com isso, quem recusa a transferência **não usa o app**, e o texto diz isso. **[advogado: confirmar se só o consentimento basta, ou se é preciso outro mecanismo]** (texto v1 em `docs/legal/`, #373).
 - **Incidente:** comunicar ANPD e titulares em **3 dias úteis** se houver risco relevante (Res. 15/2024).
 - **Marco Civil:** a guarda obrigatória de logs por 6 meses (art. 15) vale para pessoa jurídica com fins econômicos, **não para o piloto**. Se o dono guardar logs por segurança, isso vai na política. A exclusão definitiva a pedido ao fim da relação (art. 7º, X) e o foro brasileiro como alternativa obrigatória (art. 8º) **valem**.
 - **CDC:** o STJ aplica o CDC a serviço gratuito quando há **remuneração indireta**. Sem cobrança nem anúncio, é fraco, mas a promessa de "usuário fundador" pode ser lida como captação de clientela **[advogado]**. **Redigir como se o CDC valesse:** cláusula de "zero responsabilidade" seria nula (arts. 25 e 51, I). Cláusulas de **ciência do risco**, "é beta", "sem SLA" e "sem promessa de resultado" são as defensáveis. Cláusulas que limitam direito vão **em destaque** e com letra legível (art. 54).
@@ -334,12 +334,12 @@ Nada pré-marcado. "Agora não" no item 6 é tão fácil quanto "Aceitar".
 
 ### 6.5 Medição de uso, lapidada (D7)
 **Dois níveis:**
-- **Operacional (sempre, informado nos termos):** último acesso, dias ativos, MCP conectado (sim/não), chave própria (sim/não), semana gerada pelo algoritmo ou pela IA, treinos registrados (contagem), sugestões enviadas. **[advogado: confirmar base legal para app com login]**
-- **Detalhado (só com opt-in):** tela vista, tempo por tela (pelo `visibilitychange`), toques em botões nomeados, funil dos Primeiros passos.
+- **Padrão (sempre, informado nos termos): contagem agregada que não identifica ninguém** (quantas vezes cada tela foi aberta no total, por dia). **Sem id de pessoa**, logo **não é dado pessoal** e não depende de aceite. **Não** entram aqui o último acesso, os dias ativos, o "MCP conectado", a "chave própria" nem a **contagem de treinos por pessoa**: tudo isso tem id e, no caso dos treinos, é **derivado de dado de saúde**, então **não** é "operacional por legítimo interesse". Se o dono quiser esses números por pessoa, só como medição detalhada, **com opt-in**. **[advogado: base legal para contagem por pessoa]**
+- **Detalhado (só com opt-in), pseudonimizado:** tela vista, tempo por tela (pelo `visibilitychange`), toques em botões nomeados, funil dos Primeiros passos, e os números por pessoa citados acima. Tem id (o pseudônimo), então **é dado pessoal**: nunca chamar de "anônimo" nos textos, só de "pseudonimizado".
 
 **Regras:**
 - **Allowlist no servidor:** só eventos e propriedades conhecidas; o resto → 400. Rotas sem IDs (`#treino/123` → `treino`).
-- **Pseudônimo** `HMAC(ANALYTICS_SALT, user_id)` nos eventos detalhados.
+- **Pseudônimo** `HMAC(ANALYTICS_SALT, user_id)` nos eventos detalhados (**continua dado pessoal**: tem chave; direitos e retenção valem para ele).
 - **Barato:** o app junta e manda **1 POST por minuto ou ao sair**; o Worker faz **upsert de contadores diários** (dia × pseudônimo × tela).
 - **Retenção:** 90 dias por pessoa; depois, só totais da turma.
 - **Revogar o opt-in** apaga os detalhes daquela pessoa na hora.
@@ -361,12 +361,14 @@ O dono não quer bloquear quem participou. O desenho:
 > "O Ciclo é um piloto gratuito e sem fins financeiros e pode ser alterado ou encerrado a qualquer tempo. Se for encerrado, avisaremos no app com pelo menos 30 dias de antecedência, salvo risco de segurança ou ordem legal. Durante esse período, você poderá exportar seus dados. Após o encerramento, os dados pessoais serão eliminados em até 30 dias, e as cópias de segurança em até mais 30 dias. Você pode pedir a exclusão a qualquer momento, pelo app ou pelo contato [canal]."
 
 ### 6.7 O que o dono faz por fora (issue `manual`)
+> **Nesta fase não há assinatura nem advogado** (decisão de 11/12, #373): os textos v1 saem em `docs/legal/`, revisados pelo `revisor-lgpd`, com redação conservadora. A lista de **perguntas para um advogado no futuro** (as 10 abaixo e mais algumas) está em `docs/legal/README.md` e **não trava nada**. Onde este documento diz "advogado" como passo antes do lançamento, leia "**quando houver advogado**".
+
 1. Registro das operações (1 tabela: dado, finalidade, base, operador, país, retenção).
 2. RIPD curto (1 a 2 páginas).
 3. Canal do titular (um e-mail dedicado).
 4. Plano de incidente com modelo de mensagem (3 dias úteis).
 5. DPA da Cloudflare (e do Google, se usar o login) arquivado.
-6. **Advogado**, com as perguntas abaixo.
+6. **Advogado**, com as perguntas abaixo (**quando houver**; não bloqueia o piloto: item sem assinatura nesta fase).
 
 **Perguntas ao advogado:**
 1. O CDC se aplica, dada a promessa de usuário fundador? Que redação de limitação de responsabilidade resiste?
