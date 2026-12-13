@@ -1,0 +1,40 @@
+/* #402 Folha (D-01 §3.4f; D-02 §13 dicas 2, 4 e 6; §4.1 passos 2 e 7). Vidro na camada de controle: os tokens --glass-* já viram superfície
+   opaca com Vidro sólido e com "reduzir transparência". Só transform e opacity animam (o escurecer do fundo vem do scrim, por opacidade).
+   Sem View Transition (e no Econômico): sobe direto em 240 ms e desce em 170 ms (M3, ~70%). Mobile primeiro, nada de hover. */
+.sheet{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-height:72dvh;border-radius:36px;padding:8px 18px 28px;
+  background:var(--glass-bg);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border:1px solid var(--glass-borda);box-shadow:inset 0 1px 0 var(--glass-brilho),var(--sombra-2,var(--sombra-1));
+  transform:translateY(110%);transition:transform 170ms cubic-bezier(.4,0,1,1),visibility 0s linear 170ms}
+.sheet.open{transform:translateY(var(--arr,0px));transition:transform 240ms cubic-bezier(.2,.7,.2,1),visibility 0s}
+.sheet.open.arrasta{transition:none}
+.sheet.open.solta{transition:transform var(--t-gel) var(--mola-gel)}
+/* variante grande: do topo, a 52 px, até o fim da tela (dores, Comida) */
+.sheet.grande{top:52px;bottom:0;max-height:none;border-radius:36px 36px 0 0;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+@media (min-width:720px){
+  .sheet{left:50%;right:auto;width:var(--sheet-largura);margin-left:calc(var(--sheet-largura)/-2);bottom:24px}
+  .sheet.grande{bottom:24px;border-radius:36px}
+}
+/* alça: área de 44 px para pegar com o dedo; arrastar por ela ou pelo cabeçalho não rola a página (no computador some, como antes) */
+.sheet .alca{display:block;width:40px;height:5px;margin:0 auto 4px;box-sizing:content-box;padding:8px 22px;background:var(--sup-3);background-clip:content-box;border-radius:var(--r-chip)}
+.sheet .alca,.sheet .sheet-cab{touch-action:none}
+@media (min-width:720px){.sheet .alca{display:none}}
+
+/* Fundo recua enquanto a folha está aberta (dica 6, só no celular): conteúdo a 0,94 com cantos de 28 px, pílula a 50% e 0,96 */
+@media (max-width:959px){
+  .app>.main{transform-origin:50% var(--folha-oy,40vh);transition:scale var(--t-sai) var(--mola-sai)} /* o raio de 28 px entra seco: só transform e opacity animam */
+  .app>.bottom.pilula{transition:opacity var(--t-sai) ease-in,scale var(--t-sai) var(--mola-sai)}
+  html.folha-on .app>.main{scale:.94;border-radius:28px;overflow:clip;transition:scale var(--t-abre) var(--mola-abre)}
+  html.folha-on .app>.bottom.pilula{opacity:.5;scale:.96;transition:opacity var(--dur-3) ease-out,scale var(--t-abre) var(--mola-abre)}
+}
+
+/* Cresce do elemento tocado e volta para ele (View Transition, grupo "folha") */
+html.vt-folha .sheet{transition:none}
+::view-transition-group(folha){animation-duration:var(--t-abre);animation-timing-function:var(--mola-abre)}
+html.vt-folha-sai::view-transition-group(folha){animation-duration:var(--t-sai);animation-timing-function:var(--mola-sai)}
+::view-transition-old(folha),::view-transition-new(folha){height:100%;object-fit:cover;animation-duration:260ms}
+html.vt-folha-sai::view-transition-old(folha),html.vt-folha-sai::view-transition-new(folha){animation-duration:180ms}
+
+@media (prefers-reduced-motion:reduce){
+  .sheet,.sheet.open,.sheet.open.solta,.app>.main,.app>.bottom.pilula{transition:none}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
+}

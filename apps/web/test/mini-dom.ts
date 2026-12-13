@@ -54,6 +54,12 @@ export class No {
   porClasse(cls: string) { return this.todos().filter((e) => e.className.split(/\s+/).includes(cls)); }
 }
 
+/** #402 classList mínimo do <html> (a folha marca "folha-on" ao abrir). */
+const classesDe = (c: Set<string>) => ({
+  add: (...n: string[]) => n.forEach((x) => c.add(x)), remove: (...n: string[]) => n.forEach((x) => c.delete(x)), contains: (n: string) => c.has(n),
+  toggle: (n: string, on?: boolean) => { const liga = on ?? !c.has(n); if (liga) c.add(n); else c.delete(n); return liga; },
+});
+
 /** Instala `document`, `location`, `localStorage` e companhia. `hash` é a rota inicial. */
 export function instalarNavegador(hash = "#hoje") {
   const g = globalThis as Record<string, any>;
@@ -61,7 +67,7 @@ export function instalarNavegador(hash = "#hoje") {
     createElement: (t: string) => new No(1, t.toLowerCase()),
     createElementNS: (ns: string, t: string) => new No(1, t, ns),
     createTextNode: (d: string) => Object.assign(new No(3, "#text"), { data: String(d) }),
-    body: new No(1, "body"), documentElement: Object.assign(new No(1, "html"), { dataset: {} }),
+    body: new No(1, "body"), documentElement: Object.assign(new No(1, "html"), { dataset: {}, classList: classesDe(new Set<string>()) }),
     activeElement: null, addEventListener() {}, removeEventListener() {}, hidden: false,
   };
   const mem = new Map<string, string>();

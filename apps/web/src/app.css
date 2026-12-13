@@ -619,7 +619,7 @@ html{overscroll-behavior-y:none}
 .view.on{animation:entra var(--dur-2) var(--ease)}
 @keyframes entra{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes esmaece{from{opacity:0}to{opacity:1}}
-.grabber{display:block;width:40px;height:5px;border-radius:var(--r-chip);background:var(--sup-3);margin:calc(var(--sp-2)*-1) auto var(--sp-2b)}
+.grabber{display:block;width:40px;height:5px;border-radius:var(--r-chip);background:var(--sup-3);margin:calc(var(--sp-2)*-1) auto var(--sp-2b)} /* #402 na folha a alça (.alca, lib/folha/folha.css) assume */
 @media (min-width:720px){.grabber{display:none}}
 /* inputs com 16 px no celular: o iOS não dá zoom ao focar */
 @media (max-width:959px){.input,input,select,textarea{font-size:16px}}

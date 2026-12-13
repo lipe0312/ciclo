@@ -1,0 +1,98 @@
+// #402 Movimento da folha (dicas 2 e 4 da D-02 §13), fora do pacote inicial: abre crescendo do elemento tocado e volta para ele
+// (View Transition, grupo "folha", --mola-abre 800 ms; fecha com --mola-sai 300 ms, M3). Sem suporte, no Econômico, com reduzir
+// movimento ou sem elemento de origem visível, troca direto (o CSS faz a subida de 240 ms). Arrastar: para baixo acompanha o dedo e
+// fecha a partir de 110 px (ou num puxão rápido); para cima resiste (√dy × 3); solta com --mola-gel. Regras no core (arrastoFolha).
+import { arrastoFolha } from "@ciclo/core";
+
+type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { finished: Promise<void> } };
+type Muda = () => void;
+const REDUZ = "(prefers-reduced-motion: reduce)";
+const raiz = () => document.documentElement;
+const nome = (el: Element | null | undefined, v: string) => { (el as HTMLElement | null)?.style?.setProperty("view-transition-name", v || null); };
+
+// de onde a folha nasce: o último elemento tocado (no iPhone o toque não dá foco ao botão)
+let toque: { el: Element | null; t: number } = { el: null, t: 0 };
+document.addEventListener("pointerdown", (e) => { toque = { el: (e.target as Element | null)?.closest?.("button,a,[role=button],.met,.card") ?? null, t: Date.now() }; }, true);
+export const tocado = (): Element | null => (Date.now() - toque.t < 1000 ? toque.el : null);
+
+/** Dá para crescer do elemento? Precisa do navegador, do nível Alto, sem reduzir movimento, com a aba em foco e a origem na tela. */
+function podeCrescer(origem: Element | null): origem is HTMLElement {
+  if (!(document as Doc).startViewTransition || matchMedia(REDUZ).matches || raiz().getAttribute("data-graf") === "eco" || !document.hasFocus()) return false;
+  if (!origem?.isConnected || origem.closest(".sheet")) return false;
+  const r = origem.getBoundingClientRect();
+  return r.width > 0 && r.bottom > 0 && r.top < innerHeight;
+}
+
+/** O fundo recua a partir do meio do que está na tela (não do meio da página inteira). */
+const origemDoRecuo = () => raiz().style.setProperty("--folha-oy", `${scrollY + innerHeight / 2}px`);
+
+function transicao(sai: boolean, de: HTMLElement, para: () => HTMLElement | null, muda: Muda) {
+  let feito = false;
+  const r = raiz();
+  r.classList.add("vt-folha"); r.classList.toggle("vt-folha-sai", sai);
+  nome(de, "folha");
+  // rede de segurança: se o navegador não rodar a transição (aba em segundo plano, headless), a troca acontece mesmo assim
+  const uma = () => { if (!feito) { feito = true; nome(de, ""); muda(); } };
+  const limpar = () => { uma(); nome(de, ""); nome(para(), ""); r.classList.remove("vt-folha", "vt-folha-sai"); };
+  setTimeout(() => { if (!feito) limpar(); }, 500);
+  (document as Doc).startViewTransition!(async () => { uma(); await new Promise((r) => setTimeout(r, 0)); nome(para(), "folha"); }) // o Preact desenha num microtask: depois do setTimeout 0 a folha nova já está no DOM.finished.then(limpar, limpar);
+}
+
+export function abrir(origem: Element | null, muda: Muda, folha: () => HTMLElement | null) {
+  origemDoRecuo();
+  if (!podeCrescer(origem)) { muda(); return; }
+  transicao(false, origem, folha, muda);
+}
+
+export function fechar(origem: Element | null, muda: Muda, folha: () => HTMLElement | null) {
+  const f = folha();
+  if (!f || !podeCrescer(origem)) { muda(); return; }
+  transicao(true, f, () => (origem as HTMLElement).isConnected ? origem as HTMLElement : null, muda);
+}
+
+/** Devolve o foco ao elemento que abriu a folha. Se ele não é focável (um cartão), fica com tabindex -1 só até perder o foco. */
+export function focar(el: Element | null): boolean {
+  const h = el as HTMLElement | null;
+  if (!h?.isConnected || !h.focus) return false;
+  if (!h.matches("a[href],button,input,select,textarea,summary,[tabindex]")) {
+    h.setAttribute("tabindex", "-1");
+    h.addEventListener("blur", () => h.removeAttribute("tabindex"), { once: true });
+  }
+  h.focus({ preventScroll: true });
+  return true;
+}
+
+/** Arrasto com o dedo na folha. Pela alça e pelo cabeçalho, sempre; pelo corpo, só para baixo e com a rolagem no topo. */
+export function ligarArrasto(folha: HTMLElement, fecharFolha: () => void): () => void {
+  let y0 = -1, t0 = 0, dy = 0, alca = false;
+  const pos = (y: number) => folha.style.setProperty("--arr", `${y.toFixed(1)}px`);
+  const ini = (e: TouchEvent) => {
+    alca = !!(e.target as Element | null)?.closest?.(".alca,.sheet-cab") && !(e.target as Element).closest("button,a,input,select,textarea");
+    y0 = alca || folha.scrollTop <= 0 ? e.touches[0].clientY : -1; t0 = e.timeStamp; dy = 0;
+  };
+  const move = (e: TouchEvent) => {
+    if (y0 < 0) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy < 0 && !alca) { y0 = -1; folha.classList.remove("arrasta"); pos(0); return; } // para cima pelo corpo é rolagem
+    if (alca && e.cancelable) e.preventDefault();
+    folha.classList.add("arrasta"); folha.classList.remove("solta");
+    pos(arrastoFolha(dy).y);
+  };
+  const fim = (e: TouchEvent) => {
+    if (y0 < 0) return;
+    y0 = -1;
+    const v = dy / Math.max(1, e.timeStamp - t0);
+    folha.classList.remove("arrasta");
+    if (dy > 0 && arrastoFolha(dy, v).fecha) { fecharFolha(); setTimeout(() => pos(0), 400); return; }
+    if (!dy) return;
+    folha.classList.add("solta"); pos(0); // volta como gel
+    setTimeout(() => folha.classList.remove("solta"), 900);
+  };
+  folha.addEventListener("touchstart", ini, { passive: true });
+  folha.addEventListener("touchmove", move, { passive: false });
+  folha.addEventListener("touchend", fim); folha.addEventListener("touchcancel", fim);
+  return () => {
+    folha.removeEventListener("touchstart", ini); folha.removeEventListener("touchmove", move);
+    folha.removeEventListener("touchend", fim); folha.removeEventListener("touchcancel", fim);
+  };
+}

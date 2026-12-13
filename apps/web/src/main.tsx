@@ -2,6 +2,8 @@
 // SERVIDOR (Worker) lê /api/state e grava pela API, com fila offline para a academia sem sinal.
 import { render } from "preact";
 import "./app.css";
+import "./lib/onda/molas.css"; // #401 molas do kit em linear() (gerado: npm run molas)
+import "./lib/onda/onda.css"; // #401 apertar, puxar, gráficos com mola e o lugar dos canvas da Onda
 import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
@@ -57,7 +59,7 @@ async function boot() {
   if (!S.ui.minutesSet) { S.ui.minutes = calc().minutes; S.ui.minutesSet = true; S.ui.format = calc().dynamics; }
   if (S.session && !S.session.finishedAt && C.resolveSession(S.session, Date.now()).status === "fechado_auto") autoClose();
   render(<App />, document.getElementById("app")!);
-  // #398/#400 depois de pintar: a preferência da conta (só com sessão) e o teste de fps do automático, fora do JS inicial (#64)
-  void import("./lib/aparencia/index.ts").then(async (m) => { m.iniciar(); if (comSessao && !rotaDeConvite()) await m.sincronizar(); }); // no convite fica Reishi escuro até a conta nova existir
+  // #398/#400/#401 depois de pintar: a preferência da conta (só com sessão), o teste de fps do automático e a Onda, fora do JS inicial (#64)
+  void import("./lib/onda/index.ts").then((m) => m.iniciar(comSessao && !rotaDeConvite())); // no convite fica Reishi escuro até a conta nova existir
 }
 boot();
