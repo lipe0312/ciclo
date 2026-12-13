@@ -25,6 +25,7 @@ Por que o convite pede para criar a conta **antes** de instalar: no iPhone, o ap
 > iPhone: Compartilhar → Adicionar à Tela de Início → Adicionar.
 > Android: menu ⋮ → Instalar app.
 > Abra pelo ícone novo e toque em **Entrar**: Face ID ou Google, sem outro convite.
+> O Ciclo organiza e sugere treino e comida com base no que você informa. Não substitui médico nem profissional de Educação Física.
 
 ## Teste de campo (manual do dono)
 iPhone real (Safari → instalar → abrir pelo ícone → entrar com passkey; e com Google) e Android real. Comentar o resultado na issue #175.

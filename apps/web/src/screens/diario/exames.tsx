@@ -1,4 +1,5 @@
 // Diário → Saúde → Exames: colar o texto ou escolher um PDF de até 5 MB (lido NO APARELHO com pdf.js sob demanda).
+// #380 o aviso exibido é sempre o EXAM_AVISO atual (também em resumo antigo, sem reescrever o dado salvo); mudancas = pontos para levar ao médico.
 // Só o texto vai para a análise do Chat e é apagado depois dela (máx. 7 dias). Fica só o resumo estruturado.
 // #166 Antes de enviar, o filtro de dado pessoal (core/pii.ts) roda AQUI e a pessoa confere o texto filtrado (prévia
 // com Enviar/Cancelar; não existe "enviar sem filtro"). O Worker filtra de novo antes de gravar.
@@ -34,8 +35,8 @@ function ExameCard({ e }: { e: Exame }) {
         <span class="ex-nome">{m.nome}</span>
         <span class="num ex-val">{typeof m.valor === "number" ? fmt(m.valor, m.valor % 1 ? 1 : 0) : m.valor}{m.unidade ? ` ${m.unidade}` : ""}</span>
         <span class="tiny sub ex-ref">{m.referencia ? `ref. ${m.referencia} · ` : ""}<b class={`ex-st ${m.status}`}>{ST[m.status]}</b></span></li>)}</ul>
-      {e.summary.mudancas.length > 0 && <><h3 style="margin-top:12px">O que muda no plano</h3><ul class="small" style="margin:6px 0 0;padding-left:18px;display:grid;gap:4px">{e.summary.mudancas.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-      <Dica estado="info" texto role="note" cls="dia-aviso">{e.summary.aviso}</Dica></>}
+      {e.summary.mudancas.length > 0 && <><h3 style="margin-top:12px">Pontos para conversar com o médico</h3><ul class="small" style="margin:6px 0 0;padding-left:18px;display:grid;gap:4px">{e.summary.mudancas.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+      <Dica estado="info" texto role="note" cls="dia-aviso">{C.EXAM_AVISO}</Dica></>}
   </Card>;
 }
 
