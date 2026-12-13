@@ -291,7 +291,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "ciclo_exame_concluir",
-    description: "Salva o resumo estruturado de um exame e APAGA o texto bruto. resumo: { data?: YYYY-MM-DD do laudo, marcadores: [{ nome, valor, unidade?, referencia? (do próprio laudo), status: dentro|fora|sem_referencia }] (1-40; ex.: vitamina D, ferritina, glicemia, perfil lipídico, testosterona, TSH), mudancas: até 5 frases do que muda no treino ou na rotina do app }. Você reorganiza e explica os valores do laudo: não é diagnóstico, sem dizer normal/anormal e nunca tratamento, suplemento ou remédio. Valor fora da referência do laudo → sugerir conversar com o médico.",
+    description: "Salva o resumo estruturado de um exame e APAGA o texto bruto. resumo: { data?: YYYY-MM-DD do laudo, marcadores: [{ nome, valor, unidade?, referencia? (do próprio laudo), status: dentro|fora|sem_referencia }] (1-40; ex.: vitamina D, ferritina, glicemia, perfil lipídico, testosterona, TSH), mudancas: até 5 frases com os pontos do laudo para levar ao médico; o treino só muda se a pessoa pedir ou se o médico orientar }. Você reorganiza e explica os valores do laudo: não é diagnóstico, sem dizer normal/anormal e nunca tratamento, suplemento ou remédio. Sempre sugira conversar com o médico, mesmo com tudo dentro da referência.",
     inputSchema: obj({ id: { type: "string" }, resumo: { type: "object" } }, ["id", "resumo"]),
     run: async (a, env, uid) => concludeExam(env, uid, a.id, a.resumo),
   },

@@ -28,12 +28,12 @@ O responsável pelo Myko Health (o "controlador") é {{CONTROLADOR}}, pessoa fí
 
 O Myko Health **organiza e sugere** treinos, comida e hábitos com base **no que você mesmo informa**. Ele registra, calcula e lembra.
 
-O Myko Health **não**:
+O Myko Health:
 
-- **prescreve** treino nem dieta, e não faz avaliação física;
-- **diagnostica**, não trata e não indica remédio ou dose;
-- **substitui** médico, nutricionista nem profissional de Educação Física;
-- **promete resultado** (peso, força, saúde ou qualquer outro).
+- **não prescreve** treino nem dieta e não faz avaliação física;
+- **não diagnostica**, não trata e não indica remédio ou dose;
+- **não substitui** médico, nutricionista nem profissional de Educação Física;
+- **não promete resultado** (peso, força, saúde ou qualquer outro).
 
 Leia também o [Aviso de saúde](#termos/saude). Ele é um documento próprio, que você aceita **à parte** no cadastro ("li e entendi"), e vale junto com estes Termos.
 
