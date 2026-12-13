@@ -1,0 +1,37 @@
+// #405 Faixa de dias em anéis: converte o estado do dia na forma do anel, no ícone (Lucide), na palavra e no aria-label.
+// A forma carrega o estado (nunca só a cor): cheio+check = feito, aberto = hoje (proporcional), traço = descanso,
+// tracejado = a fazer/falta, vazio = livre. Regra pura: o desenho vive em apps/web/src/lib/aneis.
+import type { DayStatus } from "./semana.ts";
+
+export type FormaAnel = "cheio" | "aberto" | "traco" | "tracejado" | "vazio";
+/** `curta` = a palavra que aparece escrita sob o anel (vazia = só a letra e a forma); `palavra` vai no aria-label. */
+export interface DiaAnel { forma: FormaAnel; icone: string; palavra: string; curta: string; pct: number; rotulo: string }
+
+const SEMANA = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+const FORMA: Record<DayStatus, { forma: FormaAnel; icone: string; palavra: string; curta: string }> = {
+  feito: { forma: "cheio", icone: "circle-check", palavra: "feito", curta: "feito" },
+  extra: { forma: "cheio", icone: "circle-check", palavra: "treino extra", curta: "extra" },
+  hoje: { forma: "aberto", icone: "circle-dot", palavra: "hoje", curta: "hoje" },
+  folga: { forma: "traco", icone: "circle-minus", palavra: "descanso", curta: "descanso" },
+  pendente: { forma: "tracejado", icone: "circle-dashed", palavra: "sem resposta", curta: "?" },
+  faltou: { forma: "tracejado", icone: "circle-dashed", palavra: "falta", curta: "falta" },
+  planejado: { forma: "tracejado", icone: "circle-dashed", palavra: "a fazer", curta: "" },
+  livre: { forma: "vazio", icone: "circle", palavra: "livre", curta: "" },
+};
+
+/** "Quinta, 11 de dezembro" a partir de AAAA-MM-DD (sem fuso: conta só o calendário). */
+export function dataPorExtenso(iso: string): string {
+  const [a, m, d] = iso.split("-").map(Number);
+  const dow = (new Date(Date.UTC(a, m - 1, d)).getUTCDay() + 6) % 7;
+  return `${SEMANA[dow]}, ${d} de ${MESES[m - 1]}`;
+}
+
+/** `pct` é o andamento do dia (0 a 100); só conta no dia de hoje. */
+export function formaDoDia(status: DayStatus, date: string, pct = 0): DiaAnel {
+  const f = FORMA[status];
+  const p = f.forma === "aberto" ? Math.max(0, Math.min(100, Math.round(pct))) : f.forma === "cheio" ? 100 : 0;
+  const rotulo = `${dataPorExtenso(date)}: ${f.palavra}${f.forma === "aberto" ? `, ${p}% do dia` : ""}`;
+  return { ...f, pct: p, rotulo };
+}

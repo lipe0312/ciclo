@@ -699,3 +699,29 @@ html.elastico-on,html.elastico-on body{overscroll-behavior-y:none}
 html.elastico-nativo,html.elastico-nativo body{overscroll-behavior-y:auto} /* iPhone/Safari: o nativo volta (a #64 suprime no resto) */
 .elastico{translate:0 var(--elastico,0px)}
 .elastico-solta{translate:0 var(--elastico,0px);transition:translate var(--t-gel) var(--mola-gel),scale var(--t-sai) var(--mola-sai)}
+/* #405 faixa de dias em anéis: 7 colunas, vidro, sem rolagem lateral em 390 */
+.fx{display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:8px;margin:0 -12px var(--sp-3);padding:6px 4px;border-radius:22px}
+.fx-d{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;min-width:44px;color:var(--sub);text-decoration:none;border-radius:var(--r);transition:transform var(--t-press) var(--mola-press)}
+.fx-d:active{transform:scale(.96)}
+.fx-d:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.fx-l{font-size:12px;font-weight:600;line-height:1}
+.fx-hoje .fx-l{color:var(--acc)}
+.an{width:32px;height:32px;display:block;fill:none;stroke-width:3;stroke-linecap:round;overflow:visible}
+.an-trilho{stroke:var(--borda-ctrl)}
+.an-tracejado .an-trilho{stroke:var(--sub);stroke-dasharray:3.6 4.2}
+.an-vazio .an-trilho{stroke:var(--sub)}
+.an-arco{stroke:var(--acc);stroke-dasharray:var(--circ);stroke-dashoffset:var(--off);animation:an-enche var(--t-grafico) var(--mola-grafico) both}
+.an-cheio .an-trilho{opacity:.25}
+.an-check{stroke:var(--acc);stroke-width:2.6;stroke-linejoin:round}
+.an-traco{stroke:var(--sub);stroke-width:3}
+.an-traco .an-trilho{stroke:var(--sub)}
+.fx-hoje .an{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--acc) 45%,transparent))}
+@keyframes an-enche{from{stroke-dashoffset:var(--circ)}}
+@media (prefers-reduced-motion:reduce){.an-arco{animation:none}.fx-d{transition:none}.fx-d:active{transform:none}}
+:root[data-vidro="solido"] .fx{background:var(--sup);border:1px solid var(--borda);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.fx-esq{min-height:76px}
+.fx-txt{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:6px 12px}
+:root[data-graf="eco"] .an-arco{animation:none}
+@media (min-width:1100px){.fx{margin-inline:0}}
+.fx-p{font-size:10px;font-weight:600;line-height:1;margin-top:-2px;white-space:nowrap}
+.fx-hoje .fx-p{color:var(--acc)}
