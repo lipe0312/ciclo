@@ -12,3 +12,6 @@
 | Ideia de ajuste de volume por pump/dor (MyFit / RP) | só o conceito; nenhum código copiado | — (MyFit é AGPL: não copiar código) |
 
 Dependências de desenvolvimento (não vão para produção): wrangler, esbuild, typescript, @types/node.
+
+## Lucide (ícones)
+- Origem: https://lucide.dev · licença ISC (`apps/web/src/lib/ui/lucide/LICENSE`). Só os SVGs usados foram copiados; sem dependência de runtime.

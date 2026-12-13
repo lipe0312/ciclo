@@ -4,11 +4,7 @@
 @media (max-width:420px){.dia-campos .ckrow{grid-template-columns:92px minmax(0,1fr)}}
 .dia-sel{flex:1;min-width:0;max-width:260px}
 .dia-motivo{padding-bottom:8px}
-.dia-confira,.dia-alerta,.dia-aviso{display:flex;gap:8px;align-items:flex-start}
-.dia-confira svg{color:var(--info)}
-.dia-alerta{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--sup-2);border-left:4px solid var(--borda)}
-.dia-aviso{margin-top:12px}
-.dia-aviso svg{width:16px;height:16px}
+.dia-aviso,.dia-topo{margin-top:12px}
 .dia-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
 .dia-stat{font-size:20px;font-weight:800;line-height:1.2;margin:2px 0}
 @media (max-width:360px){.dia-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -50,8 +46,6 @@
 .rc-linha{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:6px 0;border:0;background:transparent;color:var(--txt);text-align:left;font:inherit;font-size:14px;cursor:pointer}
 .rc-ajustar{display:inline-flex;align-items:center;gap:4px;flex:none}
 .rc-ajustar svg{width:14px;height:14px}
-.rc-lacuna{display:flex;align-items:center;gap:6px;margin:0 0 6px;padding:6px 10px;border-radius:8px;background:var(--sup-2);border-left:4px solid var(--warn)}
-.rc-lacuna svg{width:16px;height:16px;color:var(--warn);flex:none}
 .rc-dias{display:grid;gap:10px;margin-top:12px}
 .rc-dias>.ckrow+.ckrow{margin-top:0}
 .rc-ref{display:grid;gap:6px}

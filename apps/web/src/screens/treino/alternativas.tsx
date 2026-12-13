@@ -3,6 +3,7 @@
 import { C, S } from "../../lib/store/index.ts";
 import { dayInput, gymById } from "../../lib/store/regras.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { href } from "../../lib/roteador/index.ts";
 import { img } from "../../lib/util.ts";
 
@@ -17,7 +18,7 @@ export function AlternativasDetalhe({ id }: { id: string }) {
     {alt.mesmaParte.map((a) => <a key={a.ex.id} class="alt altlink" href={href("treino", ["exercicio", a.ex.id])}>
       <img src={img(C.imageSrc(a.ex))} alt="" loading="lazy" width={56} height={56} />
       <div><h3>{a.ex.nm}</h3><p class="tiny sub">{a.motivo}</p>
-        {(a.familiar || a.blockedByPain) && <p class="tiny sub alt-meta">{a.familiar && <span class="badge ok">você já faz</span>}{a.blockedByPain && <span class="badge bad">força região com dor</span>}</p>}</div>
+        {(a.familiar || a.blockedByPain) && <p class="tiny sub alt-meta">{a.familiar && <Dica estado="feito" as="span">você já faz</Dica>}{a.blockedByPain && <Dica estado="atencao" as="span">força região com dor</Dica>}</p>}</div>
       <Icon id="arrow" /></a>)}
     {!alt.mesmaParte.length && <p class="small" style="margin-top:8px">Nenhuma da mesma parte com os aparelhos{gym ? ` de ${gym.name}` : ""}.</p>}
     {alt.semAparelho.length > 0 && <><h3 class="kicker alt-sec">Precisa de aparelho</h3>

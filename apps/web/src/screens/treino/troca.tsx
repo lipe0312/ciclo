@@ -5,6 +5,7 @@ import { C, S, commit } from "../../lib/store/index.ts";
 import { EXB, activePlan, dayInput, gymById, mName, profileChanged } from "../../lib/store/regras.ts";
 import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
 import { Icon, toast } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { img } from "../../lib/util.ts";
 
 /** #74 `outra`: troca para outra parte do músculo. Só vale hoje (não fixa "sempre"); a semana repõe a parte que saiu. */
@@ -24,8 +25,8 @@ function AltItem({ a, idx, outra }: { a: C.Alternativa; idx: number; outra?: boo
   return <div class="alt" style={a.blockedByPain ? "opacity:.5" : ""}>
     <img src={img(e.id)} alt="" loading="lazy" width={56} height={56} />
     <div><h3>{e.nm}</h3><p class="tiny sub">{a.motivo}</p>
-      <p class="tiny sub alt-meta">{a.familiar && <span class="badge ok">você já faz</span>}<Bolinhas n={a.nota} />{parte ? <span>{C.parteCurta(parte)}</span> : null}<span>{e.r.join("–")} reps</span>{S.media[e.id] ? <span>você tem vídeo</span> : null}{a.blockedByPain ? <span>força região com dor</span> : null}</p></div>
-    {a.blockedByPain ? <span class="badge bad">dor</span> : outra
+      <p class="tiny sub alt-meta">{a.familiar && <Dica estado="feito" as="span">você já faz</Dica>}<Bolinhas n={a.nota} />{parte ? <span>{C.parteCurta(parte)}</span> : null}<span>{e.r.join("–")} reps</span>{S.media[e.id] ? <span>você tem vídeo</span> : null}{a.blockedByPain ? <span>força região com dor</span> : null}</p></div>
+    {a.blockedByPain ? <Dica estado="atencao" as="span">dor</Dica> : outra
       ? <button type="button" class="btn sm" onClick={() => pickSwap(idx, e.id, "hoje", true)}>Só hoje</button>
       : <div class="row" style="gap:6px"><button type="button" class="btn sm" onClick={() => pickSwap(idx, e.id, "hoje")}>Hoje</button><button type="button" class="btn sm pri" onClick={() => pickSwap(idx, e.id, "sempre")}>Sempre</button></div>}
   </div>;
@@ -42,7 +43,7 @@ export function Swap({ idx }: { idx: number }) {
     {alt.mesmaParte.length ? alt.mesmaParte.map((a) => <AltItem key={a.ex.id} a={a} idx={idx} />) : <p class="small" style="margin:10px 0">Sem outra opção para {parteNm.toLowerCase()} com os aparelhos de {nomeLugar}.</p>}
     {alt.outraParte.length > 0 && (!outra
       ? <button type="button" class="link44 alt-outra" aria-expanded={false} onClick={() => setOutra(true)}>Trocar por outra parte do músculo</button>
-      : <><div class="note warn" role="note" style="margin-top:12px"><Icon id="warn" /><span>Isso não trabalha {parteNm.toLowerCase()}. A semana vai repor essa parte em outro dia.</span></div>
+      : <><Dica estado="atencao" texto role="note" cls="dica-bloco">Isso não trabalha {parteNm.toLowerCase()}. A semana vai repor essa parte em outro dia.</Dica>
         {alt.outraParte.map((a) => <AltItem key={a.ex.id} a={a} idx={idx} outra />)}</>)}
     {alt.semAparelho.length > 0 && <><h3 class="kicker alt-sec">Precisa de aparelho · não tem em {nomeLugar}</h3><ul class="small sub alt-falta">{alt.semAparelho.map((e) => <li key={e.id}>{e.nm}</li>)}</ul></>}</>;
 }

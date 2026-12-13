@@ -4,6 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { C, S } from "../../lib/store/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { Linha } from "../../lib/grafico/index.tsx";
 import { fmt } from "../../lib/util.ts";
 
@@ -11,7 +12,7 @@ const sinal = (n: number, d = 1) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(Ma
 const ult = <T,>(a: T[]) => a[a.length - 1];
 
 export function Ritmo({ r }: { r: C.Ritmo }) {
-  return <span class={`badge ${r === "atras" ? "warn" : r === "sem_dados" ? "" : "ok"}`}>{r === "a_frente" ? <Icon id="spark" /> : null}{C.RITMO_TXT[r]}</span>;
+  return <Dica estado={r === "atras" ? "atencao" : r === "sem_dados" ? "info" : "feito"} as="span">{C.RITMO_TXT[r]}</Dica>;
 }
 
 /** Cartão de painel: título, valor-resumo, conteúdo e as duas CTAs (alterar / ver detalhe). */
