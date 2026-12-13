@@ -241,9 +241,12 @@ test("#399 Primeiros passos pendentes escondem a pílula: o botão Mais no topo 
   assert.equal(M.acessoMaisNoTopo("hoje", false), false, "com a pílula visível não precisa do botão");
   assert.equal(M.acessoMaisNoTopo("primeiros-passos", true), false, "conta de administração tem só a Conta");
   const r = document.createElement("div") as unknown as No;
-  M.render(M.h(M.BotaoMais, {}), r);
+  M.render(M.h(M.BotaoMais, { screen: "primeiros-passos", adm: false }), r);
   const a = r.todos().find((e) => e.localName === "a")!;
   assert.equal(a.getAttribute("href"), "#mais"); assert.equal(a.getAttribute("aria-label"), "Mais opções");
+  const r2 = document.createElement("div") as unknown as No;
+  M.render(M.h(M.BotaoMais, { screen: "hoje", adm: false }), r2);
+  assert.equal(r2.todos().filter((e) => e.localName === "a").length, 0, "com a pílula visível o botão não aparece");
 });
 
 test("#185 ia e iaacesso voltam do rascunho no meio de cada passo e enviam só ia no PATCH", async () => {

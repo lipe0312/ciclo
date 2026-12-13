@@ -19,7 +19,7 @@
 .pilula .lente[data-off]{opacity:0}
 @keyframes pilula-estica{30%{scale:1.22 .9}}
 
-.pilula a{position:relative;z-index:1;margin-inline:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:44px;min-height:48px;padding:4px 0;
+.pilula a{-webkit-user-drag:none;position:relative;z-index:1;margin-inline:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:44px;min-height:48px;padding:4px 0;
   border-radius:999px;color:var(--sub);text-decoration:none;font-size:11px;font-weight:600;-webkit-touch-callout:none}
 .pilula a[aria-current="page"]{color:var(--txt)}
 .pilula .pil-nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

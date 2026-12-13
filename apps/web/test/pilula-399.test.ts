@@ -1,7 +1,7 @@
 // #399 Pílula: 4 destinos + Mais, Chat dentro de Mais, item marcado por tela. Dados fictícios (só nomes de destinos).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BARRA, ITEM_MAIS, MAIS, MAIS_CELULAR, PILULA, PRINCIPAL, indicePilula } from "../src/nav.ts";
+import { BARRA, ITEM_MAIS, MAIS, PILULA, PRINCIPAL, indicePilula } from "../src/nav.ts";
 
 test("a pílula tem 4 destinos + Mais, sem o Chat", () => {
   assert.deepEqual(PILULA.map((d) => d.id), ["hoje", "treino", "diario", "comida", "mais"]);
@@ -9,11 +9,9 @@ test("a pílula tem 4 destinos + Mais, sem o Chat", () => {
   assert.ok(!PILULA.some((d) => d.id === "chat"));
 });
 
-test("nenhum destino some: tudo que estava na barra ou em Mais continua alcançável", () => {
-  const antes = [...PRINCIPAL, ...MAIS].map((d) => d.id).sort();
-  const celular = [...BARRA, ...MAIS_CELULAR].map((d) => d.id).sort();
-  assert.deepEqual(celular, antes);
-  assert.equal(MAIS_CELULAR[0].id, "chat");
+test("nenhum destino some: os 4 da pílula + Mais cobrem a barra antiga (o Chat sai para Mais, testado em primeiros-passos.test.ts)", () => {
+  const antes = PRINCIPAL.map((d) => d.id).sort();
+  assert.deepEqual([...BARRA.map((d) => d.id), "chat"].sort(), antes);
 });
 
 test("indicePilula marca o item certo, com Semana no Treino e o Chat em Mais", () => {

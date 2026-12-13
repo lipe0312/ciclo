@@ -14,9 +14,6 @@ export const BARRA: Dest[] = PRINCIPAL.filter((d) => d.id !== "chat");
 /** O quinto item da pílula; abre a tela Mais. */
 export const ITEM_MAIS: Dest = { id: "mais", nm: "Mais", icon: "more" };
 export const PILULA: Dest[] = [...BARRA, ITEM_MAIS];
-/** O que a tela Mais lista no celular: o Chat (saiu da barra) e os destinos de MAIS. */
-export const MAIS_CELULAR: Dest[] = [PRINCIPAL.find((d) => d.id === "chat")!, ...MAIS];
-
 /** Posição (0 a 4) do item marcado na pílula para a tela atual; -1 quando nenhum item vale (ex.: Primeiros passos). */
 export function indicePilula(screen: string): number {
   const s = screen === "claude" ? "chat" : screen === "semana" ? "treino" : screen; // #77 Semana é aba do Treino; "claude" é apelido de Chat

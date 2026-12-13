@@ -1,6 +1,6 @@
 // "Mais" (celular): os destinos que não cabem na pílula (o Chat e o resto).
 // #71 Com os Primeiros passos pendentes, o resto do app ainda não abre: o ⋯ mostra só o que abre (voltar ao checkup e Conta).
-import { MAIS_CELULAR } from "../../nav.ts";
+import { MAIS, PRINCIPAL } from "../../nav.ts";
 import { S } from "../../lib/store/index.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
@@ -10,6 +10,9 @@ import { mostrarTutorialInstalar } from "@ciclo/core";
 import { Instalar } from "../entrar/instalar.tsx";
 import { appInstalado } from "../entrar/instalar-evento.ts";
 import Sobre from "./sobre.tsx";
+
+/** O que a tela Mais lista no celular: o Chat (saiu da pílula) e os destinos de MAIS. */
+const MAIS_CELULAR = [PRINCIPAL.find((d) => d.id === "chat")!, ...MAIS];
 
 const Item = ({ to, icon, nm, desc }: { to: string; icon: string; nm: string; desc?: string }) =>
   <a class="sec" href={to}><span class="n"><Icon id={icon} /></span><span><b>{nm}</b>{desc && <span class="small sub" style="display:block">{desc}</span>}</span><Icon id="arrow" /></a>;
