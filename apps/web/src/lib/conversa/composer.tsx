@@ -6,7 +6,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../ui/index.tsx";
 import { Mic } from "../voz/index.tsx";
-import { acaoPrimaria, focoDaConversa, formatarTempo } from "./regras.ts";
+import { acaoPrimaria, criarGeracao, focoDaConversa, formatarTempo } from "./regras.ts";
 import "./conversa.css";
 
 const LINHAS = 5;
@@ -93,6 +93,12 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
   const ouvindo = /^(Ouvindo|Pedindo)/.test(voz);
   const acao = acaoPrimaria({ temTexto: txt.trim().length > 0, gravando });
   const mudar = (v: string) => { setTxt(v); onValor(v); };
+  // transcrição pendente (Whisper demora): só vale para a fala que começou nesta geração; enviar ou desmontar invalida
+  const gen = useRef(criarGeracao());
+  const fala = useRef(0);
+  useEffect(() => () => gen.current.invalidar(), []);
+  const doMic = (v: string) => { if (gen.current.vale(fala.current)) mudar(v); };
+  const status = (s: string) => { if (/^(Ouvindo|Pedindo)/.test(s)) fala.current = gen.current.atual(); setVoz(s === "Toque para falar" ? "" : s); };
   useEffect(() => { setTxt(valor); }, [valor]); // o pai mudou o texto (sugestão, "Fale com a IA", envio limpou)
   useEffect(() => { crescer(campo.current); }); // a cada desenho: digitar não re-renderiza o pai, então o "antes" do envio não é confiável
   useEffect(() => { if (foco) campo.current?.focus(); }, [foco]);
@@ -108,7 +114,7 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
     document.addEventListener("pointerdown", fora); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };
   }, [menu]);
-  const mandar = () => { if (!ocupado) onEnviar(); };
+  const mandar = () => { if (ocupado) return; gen.current.invalidar(); onEnviar(); };
   const pararGravacao = () => (micRef.current as unknown as { querySelector?: (s: string) => HTMLElement | null } | null)?.querySelector?.("button.mic")?.click();
   return <form class="cv-composer vidro" onSubmit={(e) => { e.preventDefault(); mandar(); }}>
     {acima}
@@ -131,7 +137,7 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); mudar(e.currentTarget.value); mandar(); } }} />}
       {/* o microfone fica montado sempre (some só quando vira "enviar" ou na faixa): desmontar no meio da fala interromperia a gravação */}
       <span ref={micRef} class={`cv-mic${acao === "enviar" || ouvindo ? " off" : ""}`}>
-        <Mic value={txt} onChange={mudar} label="Falar a mensagem" onStatus={(s) => setVoz(s === "Toque para falar" ? "" : s)} />
+        <Mic value={txt} onChange={doMic} label="Falar a mensagem" onStatus={status} />
       </span>
       {acao === "enviar" && <button type="submit" class="cv-btn cv-enviar" aria-label="Enviar" aria-busy={ocupado}><Icon id="send" /></button>}
     </div>

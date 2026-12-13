@@ -1,10 +1,10 @@
 // #89 Card de proposta da IA do Chat: prévia antes → depois (treino do dia ou comida) com Aprovar, Corrigir (edição no card)
 // e Pedir alteração (texto que volta ao modelo). Nada grava antes do Aprovar; o servidor valida de novo ao aprovar.
 // Todo texto vem como texto (o Preact escapa); nada de HTML vindo da IA.
-import { useEffect, useRef, useState } from "preact/hooks";
-import { SERVER, api } from "../../lib/api/index.ts";
+import { useEffect, useState } from "preact/hooks";
+import { HttpError, SERVER, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
-import { Desfazer, PRAZO_DESFAZER, editarCartao } from "../../lib/conversa/index.tsx";
+import { agendar, editarCartao } from "../../lib/conversa/index.tsx";
 
 type PreviaTreino = { tipo: "treino"; data: string; nome?: string; antes: string[]; depois: string[]; avisos: string[] };
 type PreviaComida = { tipo: "comida"; data: string; refeicoes: { refeicao: string; resumo: string; kcal: number; proteina: number }[]; duvidas: string[]; escolha: boolean };
@@ -19,7 +19,7 @@ const nomeDe = (linha: string) => linha.replace(/\s+\d+×[\d–-]+$/, "");
 
 export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false }: {
   p: PropostaChat; provedor: string | null;
-  /** #406 No Chat, Aprovar aparece na hora (otimista) e vale depois de 5 s, com "Desfazer"; fechar a tela ou a aba efetiva já. */ desfazer?: boolean;
+  /** #406 No Chat, Aprovar aparece na hora (otimista) e vale depois de 5 s, com "Desfazer"; o prazo vence ou a aba fecha: efetiva (fila global, `lib/conversa/fila-desfazer.ts`). */ desfazer?: boolean;
   onMuda: (p: PropostaChat) => void;
   /** Pedir alteração devolve uma mensagem nova da IA (com as propostas novas) */ onResposta: (r: { mensagem: { texto: string; papel: string }; propostas: PropostaChat[] }) => void;
 }) {
@@ -28,20 +28,11 @@ export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false
   const [sets, setSets] = useState<number[]>(() => (Array.isArray(p.args.itens) ? p.args.itens.map((i: any) => Number(i?.sets) || 3) : []));
   const [texto, setTexto] = useState<string>(typeof p.args.texto === "string" ? p.args.texto : "");
   const [pedido, setPedido] = useState("");
-  const [janela, setJanela] = useState(false);
-  const desfeito = useRef<() => void>(() => {});
-  const textoJanela = useRef("");
-  const espera = useRef<{ t: ReturnType<typeof setTimeout>; efetivar: () => Promise<void> } | null>(null);
   const pv = p.previa;
   const pendente = p.status === "pendente";
   // um foco por vez: editando (Corrigir / Pedir alteração), composer e sugestões saem da conversa
   useEffect(() => { editarCartao(p.id, pendente && modo !== "ver"); }, [p.id, pendente, modo]);
-  // sair da tela ou da aba com um Desfazer no ar: efetiva agora (nada se perde)
-  useEffect(() => {
-    const agora = () => { const e = espera.current; if (!e) return; clearTimeout(e.t); espera.current = null; void e.efetivar(); };
-    addEventListener("pagehide", agora);
-    return () => { removeEventListener("pagehide", agora); agora(); editarCartao(p.id, false); };
-  }, [p.id]);
+  useEffect(() => () => editarCartao(p.id, false), [p.id]);
   const titulo = pv?.tipo === "treino" ? `Treino de ${diaBr(pv.data)}` : `Comida de ${diaBr(pv?.data ?? "")}`;
 
   async function acao(fn: () => Promise<void>) {
@@ -51,16 +42,21 @@ export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false
   }
   const aprovar = (args?: Record<string, unknown>) => acao(async () => {
     if (desfazer) {
-      const antes = p, rotulo = pv?.tipo === "treino" ? "Treino do dia atualizado" : "Comida registrada";
-      const efetivar = async () => {
-        setJanela(false);
-        try { if (SERVER) await api("POST", `/api/chat/propostas/${encodeURIComponent(p.id)}/aprovar`, args ? { args } : {}); }
-        catch (e) { onMuda(antes); toast(e instanceof Error && e.message ? e.message : "Não deu agora. Tente de novo"); }
-      };
-      onMuda({ ...p, status: "aprovada", ...(args ? { args } : {}) }); setModo("ver"); setJanela(true);
-      desfeito.current = () => { if (espera.current) clearTimeout(espera.current.t); espera.current = null; setJanela(false); onMuda(antes); };
-      textoJanela.current = rotulo;
-      espera.current = { t: setTimeout(() => { espera.current = null; void efetivar(); }, PRAZO_DESFAZER), efetivar };
+      // a fila global (fora da tela) segura os 5 s: trocar de conversa ou de rota não efetiva; o prazo ou o pagehide, sim
+      const antes = p, url = `/api/chat/propostas/${encodeURIComponent(p.id)}/aprovar`, corpo = args ? { args } : {};
+      onMuda({ ...p, status: "aprovada", ...(args ? { args } : {}) }); setModo("ver");
+      agendar({
+        id: p.id, texto: pv?.tipo === "treino" ? "Treino do dia atualizado" : "Comida registrada", saida: SERVER ? { url, corpo } : undefined,
+        desfazer: () => onMuda(antes),
+        efetivar: async () => {
+          try { if (SERVER) await api("POST", url, corpo); }
+          catch (e) {
+            // 404/409: a proposta já não vale (outra aba, já respondida): só avisa. Rede ou 500: volta ao que era.
+            if (e instanceof HttpError && (e.status === 404 || e.status === 409)) { toast("Esta proposta já não estava valendo."); return; }
+            onMuda(antes); toast("Não deu para registrar agora. Sua proposta voltou, tente de novo.");
+          }
+        },
+      });
       return;
     }
     if (SERVER) await api("POST", `/api/chat/propostas/${encodeURIComponent(p.id)}/aprovar`, args ? { args } : {});
@@ -137,6 +133,5 @@ export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false
       </div>
     </>}
     {pendente && <p class="tiny sub">Nada é gravado antes de você aprovar.</p>}
-    {janela && <Desfazer texto={textoJanela.current} onDesfazer={() => desfeito.current()} />}
   </section>;
 }

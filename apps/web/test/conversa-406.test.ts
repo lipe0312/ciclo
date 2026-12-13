@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
 import {
-  MAX_SUGESTOES, acaoPrimaria, foiLida, focoDaConversa, formatarTempo, limitarSugestoes, novoDia, primeiraLinha, rotuloDia,
+  MAX_SUGESTOES, acaoPrimaria, criarGeracao, foiLida, focoDaConversa, formatarTempo, limitarSugestoes, novoDia, primeiraLinha, rotuloDia,
 } from "../src/lib/conversa/regras.ts";
 
 test("sugestões: no máximo 3, na ordem (o primeiro é o destaque)", () => {
@@ -57,7 +57,9 @@ test("'lida': a minha mensagem vira lida quando algo respondeu depois", () => {
   assert.equal(foiLida(["usuario"], 0), false);
   assert.equal(foiLida(["usuario", "ia"], 0), true);
   assert.equal(foiLida(["usuario", "usuario"], 0), false);
-  assert.equal(foiLida(["usuario", "usuario", "pedido"], 0), true);
+  assert.equal(foiLida(["usuario", "usuario", "pedido"], 0), false, "pedido da rotina não é resposta");
+  assert.equal(foiLida(["usuario", "aviso"], 0), false, "aviso ou erro local não marca Lida");
+  assert.equal(foiLida(["usuario", "aviso", "ia"], 0), true);
 });
 
 test("tempo da gravação: m:ss", () => {
@@ -161,4 +163,14 @@ test("foco de edição: cartões registram e saem; o contador não passa de zero
   assert.equal(M.editandoAgora(), n0 + 2);
   M.editarCartao("p1", false); M.editarCartao("p2", false); M.editarCartao("p2", false);
   assert.equal(M.editandoAgora(), n0);
+});
+
+test("transcrição pendente: enviar ou desmontar invalida a fala em andamento", () => {
+  const g = criarGeracao();
+  const fala = g.atual();
+  assert.equal(g.vale(fala), true);
+  g.invalidar(); // enviou a mensagem
+  assert.equal(g.vale(fala), false, "a transcrição velha sobrescreveria o rascunho");
+  const outra = g.atual();
+  assert.equal(g.vale(outra), true, "a fala nova vale");
 });

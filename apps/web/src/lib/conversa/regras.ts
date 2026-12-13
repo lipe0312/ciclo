@@ -39,10 +39,19 @@ export function rotuloDia(ms: number, agora: number): string {
 /** O separador de dia entra na 1ª mensagem e sempre que o dia muda. */
 export const novoDia = (anterior: number | null, atual: number) => anterior == null || diaDe(anterior) !== diaDe(atual);
 
-/** "Lida": a minha mensagem vira lida quando alguma resposta (qualquer papel que não seja o meu) veio depois. */
+/** "Lida": a minha mensagem vira lida quando uma resposta do assistente (papel "ia") veio depois; aviso ou erro local não conta. */
 export function foiLida(papeis: readonly string[], i: number): boolean {
-  for (let k = i + 1; k < papeis.length; k++) if (papeis[k] !== "usuario") return true;
+  for (let k = i + 1; k < papeis.length; k++) if (papeis[k] === "ia") return true;
   return false;
+}
+
+/**
+ * Geração da transcrição: cada fala leva o número vigente quando começa; enviar a mensagem ou desmontar o composer invalida
+ * (soma 1). Uma transcrição que chega depois (Whisper demora) com número velho não sobrescreve o rascunho.
+ */
+export function criarGeracao() {
+  let g = 0;
+  return { atual: () => g, invalidar: () => { g++; }, vale: (n: number) => n === g };
 }
 
 /** Tempo da faixa de gravação: m:ss. */

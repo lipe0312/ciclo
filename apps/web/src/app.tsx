@@ -14,6 +14,7 @@ import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
 import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
 import { ehLocalhost } from "./lib/cenario/regras.ts";
+import { ToastDesfazer } from "./lib/conversa/desfazer.tsx";
 import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
 import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
@@ -140,5 +141,6 @@ export function App() {
     {!adm && <Pilula indice={indicePilula(screen)} />}
     <Folha tick={tick} />
     <Toast />
+    <ToastDesfazer />
   </div>;
 }

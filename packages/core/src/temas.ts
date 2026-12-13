@@ -258,6 +258,8 @@ export const ACC_SUAVE_ALFA = { escuro: 0.16, claro: 0.12 } as const;
  * #406 Pares de cor da conversa (Chat e Comida), medidos à parte da tabela da D-01 (que guarda as 380 linhas de fixture):
  * minha bolha, bolha do Chat, carimbo, chips, composer de vidro e a faixa de gravação.
  */
+/** Opacidade mínima dos pontos do "digitando…" (parado, em movimento e com reduzir movimento): o CSS não pode ficar abaixo (teste lê o CSS). */
+export const OPACIDADE_MIN_PONTOS = 0.7;
 export function paresConversa(t: Tema, modo: Aparencia): LinhaContraste[] {
   const v = t[modo], T = MINIMOS_CONTRASTE.texto, P = MINIMOS_CONTRASTE.peca;
   const suaveBg = sobre(v.accBg, ACC_SUAVE_ALFA[modo], v.bg), suaveSup = sobre(v.accBg, ACC_SUAVE_ALFA[modo], v.sup);
@@ -283,6 +285,7 @@ export function paresConversa(t: Tema, modo: Aparencia): LinhaContraste[] {
     ["Faixa de gravação: ondas contra o suave do vidro", v.acc, suaveVidro, P],
     ["Cartão de ação: botão principal (texto sobre o destaque)", v.accTxt, v.accBg, T],
     ["Digitando: pontos (--sub) contra o cartão", v.sub, v.sup, P],
+    ["Digitando: pontos na opacidade mínima contra o cartão", sobre(v.sub, OPACIDADE_MIN_PONTOS, v.sup), v.sup, P],
   ];
   return linhas.map(([nome, frente, fundo, minimo]) => {
     const razao = medirContraste(frente, fundo);

@@ -55,5 +55,8 @@
 }
 
 /* "Desfazer" por 5 s: linha de estado + botão de 44 px */
-.cv-desfazer{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-width:0}
+/* toast global (montado no app): acima do composer, 12 px acima da pílula + o campo */
+.cv-desfazer{position:fixed;left:50%;translate:-50% 0;bottom:calc(var(--pilula-topo,24px) + 12px + 68px);z-index:62;display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);width:min(calc(100% - 24px),420px);padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);border-radius:var(--r-chip);min-width:0}
+@media (min-width:960px){.cv-desfazer{bottom:var(--sp-5)}}
+.cv-desfazer-txt{display:inline-flex;align-items:center;gap:var(--sp-2);min-width:0;font-size:14px;font-weight:600;color:var(--ok)}
 .cv-desfazer-btn{flex:none;font-size:14px}

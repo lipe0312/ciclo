@@ -1,13 +1,17 @@
-// #406 "Desfazer" por 5 s (decisao-comida §2.6 A, componentes §13 dica 9): a ação já aconteceu na tela (otimista) e esta
-// linha diz o que houve, com ícone + palavra, e o botão de 44 px para voltar atrás. Quem usa guarda o prazo (`PRAZO_DESFAZER`).
-import { Dica } from "../ui/dica.tsx";
-import "./conversa.css";
+// #406 "Desfazer" por 5 s (decisao-comida §2.6 A, componentes §13 dica 9): a ação já aconteceu na tela (otimista); o toast diz
+// o que houve (ícone + palavra) com o botão de 44 px para voltar atrás. Montado uma vez no app, lê a fila global.
+// O casco fica no pacote inicial (orçamento de JS): a vista e a fila só baixam com o primeiro Desfazer do Chat (evento abaixo).
+import { useEffect, useState } from "preact/hooks";
+import type { ComponentType } from "preact";
 
-export const PRAZO_DESFAZER = 5000;
+export const EVENTO_DESFAZER = "ciclo-desfazer";
 
-export function Desfazer({ texto, onDesfazer }: { texto: string; onDesfazer: () => void }) {
-  return <div class="cv-desfazer" role="status" aria-live="polite">
-    <Dica estado="feito" as="span">{texto}</Dica>
-    <button type="button" class="btn ghost cv-desfazer-btn" onClick={onDesfazer}>Desfazer</button>
-  </div>;
+export function ToastDesfazer() {
+  const [V, setV] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    const f = () => { void import("./vista-desfazer.tsx").then((m) => setV(() => m.VistaDesfazer)); };
+    addEventListener(EVENTO_DESFAZER, f);
+    return () => removeEventListener(EVENTO_DESFAZER, f);
+  }, []);
+  return V ? <V /> : null;
 }

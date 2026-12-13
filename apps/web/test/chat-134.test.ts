@@ -25,7 +25,10 @@ before(async () => {
       contents: `export { default as Chat } from "./src/screens/claude/index.tsx";
         export { chat, mudou, novaConversa } from "./src/screens/claude/conversa.ts";
         export { S } from "./src/lib/store/index.ts";
+        export { perfilDaConta } from "./src/lib/api/index.ts";
         export * as C from "@ciclo/core/chat";
+        export { VistaDesfazer } from "./src/lib/conversa/vista-desfazer.tsx";
+        export { agendar, desfazerItem, pendentes, efetivarNaSaida } from "./src/lib/conversa/fila-desfazer.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
     },
@@ -36,11 +39,14 @@ before(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-after(() => { if (raiz) M.render(null, raiz); });
+after(() => { if (raiz) M.render(null, raiz); if (toastRaiz) M.render(null, toastRaiz); });
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 let raiz: No;
+let toastRaiz: No | null = null; // o toast de Desfazer é montado no app, fora da tela
 async function abrir(search: string, query: Record<string, string> = {}, inbox: any[] = []) {
   if (raiz) M.render(null, raiz);
+  if (toastRaiz) M.render(null, toastRaiz);
+  toastRaiz = document.createElement("div") as unknown as No; M.render(M.h(M.VistaDesfazer, {}), toastRaiz);
   nav.loc.search = search; nav.loc.hash = "#chat";
   M.novaConversa(); M.S.inbox = inbox; M.S.ui.inboxDraft = "";
   raiz = document.createElement("div") as unknown as No;
@@ -111,10 +117,67 @@ test("#406 aprovar vale na hora (otimista) com Desfazer por 5 s; desfazer devolv
   await enviar("hoje quero ombro");
   await clicar("Aprovar");
   assert.match(tela(), /aprovada/);
-  assert.match(tela(), /Treino do dia atualizado/);
-  await clicar("Desfazer");
+  assert.match(texto(toastRaiz!), /Treino do dia atualizado/, "o Desfazer não está no toast do app");
+  assert.equal(M.pendentes(), 1);
+  await clicar("Desfazer", toastRaiz!);
   assert.ok(!/aprovada/.test(tela()), "voltou aprovada");
   assert.ok(botao("Aprovar"), "o cartão não voltou");
+  assert.equal(M.pendentes(), 0);
+  assert.equal(texto(toastRaiz!), "", "o toast ficou");
+});
+
+test("#406 trocar de conversa com o Desfazer no ar não efetiva nem tira o toast; a fila segue até o prazo", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  await enviar("hoje quero ombro");
+  await clicar("Aprovar");
+  M.novaConversa(); M.mudou(); await tick(60);
+  assert.equal(M.pendentes(), 1, "trocar de conversa efetivou ou perdeu o Desfazer");
+  assert.match(texto(toastRaiz!), /Desfazer/);
+  M.efetivarNaSaida(); await tick(5); // pagehide: sai tudo e a fila esvazia
+  assert.equal(M.pendentes(), 0);
+});
+
+test("#406 pagehide: o POST sai com keepalive, mesma origem, JSON e a conta; no demo nada sai", async () => {
+  const chamadas: { url: string; init: any }[] = [];
+  const antigo = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: any) => { chamadas.push({ url, init }); return new Response("{}"); }) as any;
+  try {
+    M.perfilDaConta.atual = () => "conta-ficticia";
+    M.agendar({ id: "p1", texto: "Comida registrada", saida: { url: "/api/chat/propostas/p1/aprovar", corpo: { args: { texto: "ovo" } } }, desfazer() {}, efetivar: async () => {} }, 60_000);
+    M.agendar({ id: "p2", texto: "demo", desfazer() {}, efetivar: async () => {} }, 60_000);
+    M.efetivarNaSaida();
+    assert.equal(chamadas.length, 1, "o item sem saída (demo) também saiu");
+    const { url, init } = chamadas[0];
+    assert.equal(url, "/api/chat/propostas/p1/aprovar");
+    assert.equal(init.method, "POST"); assert.equal(init.keepalive, true); assert.equal(init.credentials, "same-origin");
+    assert.equal(init.headers["Content-Type"], "application/json"); assert.equal(init.headers["X-Ciclo-Conta"], "conta-ficticia");
+    assert.deepEqual(JSON.parse(init.body), { args: { texto: "ovo" } });
+    assert.equal(M.pendentes(), 0);
+  } finally { globalThis.fetch = antigo; M.perfilDaConta.atual = () => null; }
+});
+
+test("#406 o prazo vence: efetiva uma vez; desfazer antes do prazo não efetiva", async () => {
+  let efetivou = 0, voltou = 0;
+  M.agendar({ id: "a", texto: "x", desfazer: () => { voltou++; }, efetivar: async () => { efetivou++; } }, 20);
+  M.agendar({ id: "b", texto: "y", desfazer: () => { voltou++; }, efetivar: async () => { efetivou++; } }, 20);
+  M.desfazerItem("b");
+  await tick(60);
+  assert.equal(efetivou, 1); assert.equal(voltou, 1); assert.equal(M.pendentes(), 0);
+});
+
+test("#406 Enter envia; Shift+Enter e Enter durante a composição (IME) não enviam", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  const ta = els("textarea")[0];
+  const tecla = (extra: Record<string, unknown>) => { const f = ta.ouvintes.keydown ?? ta.ouvintes.Keydown ?? []; assert.ok(f.length, "sem ouvinte de tecla"); return ta.dispatch(f === ta.ouvintes.keydown ? "keydown" : "Keydown", extra); };
+  await escrever("oi, tudo bem?");
+  let e = tecla({ key: "Enter", shiftKey: true, isComposing: false });
+  await tick(20); assert.equal(e.defaultPrevented, false); assert.equal(M.chat.msgs.length, 0, "Shift+Enter enviou");
+  e = tecla({ key: "Enter", shiftKey: false, isComposing: true });
+  await tick(20); assert.equal(e.defaultPrevented, false); assert.equal(M.chat.msgs.length, 0, "Enter na composição enviou");
+  e = tecla({ key: "a", shiftKey: false, isComposing: false });
+  assert.equal(e.defaultPrevented, false);
+  e = tecla({ key: "Enter", shiftKey: false, isComposing: false });
+  await tick(30); assert.equal(e.defaultPrevented, true); assert.ok(M.chat.msgs.some((m: any) => m.papel === "usuario" && m.texto === "oi, tudo bem?"), "Enter não enviou");
 });
 
 test("#406 um foco por vez: Corrigir tira composer e sugestões; Voltar traz de volta", async () => {
@@ -129,7 +192,7 @@ test("#406 um foco por vez: Corrigir tira composer e sugestões; Voltar traz de 
 
 test("#406 aviso de falha da IA: ícone + palavra e 'Tentar de novo'", async () => {
   await abrir("?demo&ia=chave&chave=gemini");
-  M.chat.msgs.push({ id: "f1", papel: "aviso", texto: "A IA não respondeu agora. Sua mensagem está guardada.", criadaEm: Date.now(), tentar: true });
+  M.chat.msgs.push({ id: "f1", papel: "aviso", texto: "O assistente não respondeu agora. Sua mensagem está guardada.", criadaEm: Date.now(), tentar: true });
   M.mudou();
   await tick(60);
   assert.ok(raiz.porClasse("dica-atencao").length, "sem a dica de atenção");

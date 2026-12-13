@@ -1185,11 +1185,11 @@ async function chat(c) {
     await c.clicar("Voltar", ".ch-prop");
     ok(await c.esperar("!!document.querySelector('.cv-composer')", 2000), "o composer não voltou");
     await c.clicar("Aprovar", ".ch-prop");
-    ok(await c.esperar("(document.querySelector('.ch-prop')?.innerText ?? '').includes('Desfazer')", 2000), "sem o Desfazer");
-    await c.clicar("Desfazer", ".ch-prop");
+    ok(await c.esperar("(document.querySelector('.cv-desfazer')?.innerText ?? '').includes('Desfazer')", 4000), "sem o Desfazer no toast do app");
+    await c.clicar("Desfazer", ".cv-desfazer");
     ok(await c.esperar("[...document.querySelectorAll('.ch-prop button')].some((b) => b.innerText.trim() === 'Aprovar')", 2000), "o desfazer não devolveu o cartão");
     await c.clicar("Aprovar", ".ch-prop");
-    ok(await c.esperar("!(document.querySelector('.ch-prop')?.innerText ?? '').includes('Desfazer') && (document.querySelector('.ch-prop')?.innerText ?? '').includes('aprovada')", 7000), "o Desfazer não saiu depois de 5 s");
+    ok(await c.esperar("!document.querySelector('.cv-desfazer') && (document.querySelector('.ch-prop')?.innerText ?? '').includes('aprovada')", 7000), "o Desfazer não saiu depois de 5 s");
   }, c);
 }
 

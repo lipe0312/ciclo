@@ -157,7 +157,7 @@ export default function Chat({ route }: { route: Route }) {
       <Simbolo px={28} />
       <div class="ch-titulo">
         <h1>Chat</h1>
-        <p class="ch-status tiny" data-online={online}><i aria-hidden="true" />{online ? "Online" : "Sem IA conectada"}{topo && e.caminho.chaves.length <= 1 && <> · <span class="ch-ia">{topo}</span></>}</p>
+        <p class="ch-status tiny" data-online={online}><i aria-hidden="true" />{online ? "Online" : "Sem assistente conectado"}{topo && e.caminho.chaves.length <= 1 && <> · <span class="ch-ia">{topo}</span></>}</p>
       </div>
       <button type="button" class="btn ghost sm ch-mais" aria-label="Conversas e opções do Chat" onClick={() => abrirMenu(e)}><Icon id="chat" />Conversas</button>
     </header>
