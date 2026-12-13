@@ -35,3 +35,11 @@ LGPD em paralelo, 1 frente leve por onda quando houver vaga: #218 → #373 → #
 | 2 | #410 → #407 → #408 temas, fontes, marca | sonnet high | #448 | 3a2433e | 2026-12-12 | Reishi escuro padrão mesmo com SO claro |
 | 2 | #373 textos legais v1 (LGPD) | sonnet high (revisor-lgpd opus) | #449 | 0703c98 | 2026-12-12 | rascunho, sem publicar (decisão do dono) |
 | 2 | follow-up da onda | — | #450 | — | 2026-12-12 | não bloqueantes; JS 129,4/130 KB |
+| 3 | #394 revisor LGPD nas pesquisas | opus (revisor) + sonnet | #456 | 831d03f | 2026-12-13 | decisões do dono aceitas; fotos → #460 |
+| 3 | #374 papelada LGPD + PolyForm | sonnet | #457 | 0f41181 | 2026-12-13 | manual: CONTATO_EMAIL, DPA Cloudflare |
+| 3 | #453 D-04 desenho do Diário | opus | #458 | c490b88 | 2026-12-13 | opções A aceitas (#434) |
+| 3 | #398 tema + #400 parcial | sonnet | #459 | 755dbe4 | 2026-12-13 | #400 aberta até #401 |
+| 3 | follow-up da onda | — | #461 | — | 2026-12-13 | não bloqueantes; JS 129,9/130 KB |
+
+
+**Desde a onda 3:** issues de tela seguem também `docs/design/principios-ui.md` (M1–M13, L1–L5, P1–P10) e a "Constraint global do redesign" (layout novo em 100%, erros pela #452). Novas: #452 erros, #453 Diário, #454 telas soltas, #455 varredura, #460 fotos.
