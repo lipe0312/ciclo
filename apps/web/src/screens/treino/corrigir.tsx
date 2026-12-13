@@ -44,7 +44,7 @@ function Corrigir({ id }: { id: string }) {
   const rodar = async (f: () => Promise<void>, ok: string) => {
     setBusy(true);
     try { await f(); await carregar(); semanaDeNovo(); commit(); toast(ok); }
-    catch (e) { toast(textoDoErro(e, "Sem conexão: tente de novo com sinal"), { tom: "erro" }); }
+    catch (e) { toast(textoDoErro(e, "Sem conexão: tente de novo com sinal"), "erro"); }
     setBusy(false);
   };
   if (erro) return <><SheetHead kicker="Corrigir treino" title="Sem conexão" /><p class="small sub" style="margin-top:8px">Abra de novo com sinal para corrigir.</p></>;

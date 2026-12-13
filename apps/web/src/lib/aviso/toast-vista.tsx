@@ -14,10 +14,14 @@ const fecha = () => { if (atual) { atual = { ...atual, aberto: false }; emite();
 /** Mostra (ou troca) o toast; `raiz` recebe a vista na primeira vez. */
 export function mostrar(raiz: HTMLElement, texto: string, o: OpcoesToast) {
   clearTimeout(relogio);
-  atual = { id: ++n, texto, o: o.recarregar ? { ...o, acao: { rotulo: "Recarregar", fn: () => location.reload() } } : o, aberto: true };
+  const novo = { id: ++n, texto, o: o.recarregar ? { ...o, acao: { rotulo: "Recarregar", fn: () => location.reload() } } : o };
   relogio = setTimeout(fecha, MS_TOAST);
-  if (lugar !== raiz) { lugar = raiz; render(<Vista />, raiz); } // a casca trocou de lugar (ex.: entrar → app): desenha no novo
-  else emite();
+  if (lugar !== raiz) {
+    // 1º toast (ou a casca trocou de lugar): monta fechado e abre no quadro seguinte, para a máscara entrar em vez de já aparecer
+    lugar = raiz; atual = { ...novo, aberto: false }; render(<Vista />, raiz);
+    const abre = () => { if (atual?.id === novo.id) { atual = { ...atual, aberto: true }; emite(); } };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(abre)); else setTimeout(abre, 16);
+  } else { atual = { ...novo, aberto: true }; emite(); }
 }
 
 function Vista() {

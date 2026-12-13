@@ -35,7 +35,7 @@ export function PaginaAparelho({ gym, eqId }: { gym: Gym; eqId: string }) {
     try {
       const r = await enviarMidia(f, gym.id, eqId, nota, setStatus);
       setNota(""); setStatus(r.aviso ? `Salvo. ${r.aviso}` : "Salvo."); toast("Mídia salva");
-    } catch (err) { setStatus(""); toast(textoDoErro(err, "Não consegui enviar; tente no Wi-Fi"), { tom: "erro" }); setStatus(textoDoErro(err, "Falhou o envio.")); }
+    } catch (err) { setStatus(""); toast(textoDoErro(err, "Não consegui enviar; tente no Wi-Fi"), "erro"); setStatus(textoDoErro(err, "Falhou o envio.")); }
     finally { setBusy(false); }
   };
 

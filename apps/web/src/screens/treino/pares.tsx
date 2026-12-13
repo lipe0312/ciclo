@@ -12,7 +12,7 @@ function aplicar(items: C.PlanItem[], msg: string) {
   if (S.session && !S.session.finishedAt) S.session.plan = plan; else { S.plan = plan; S.ui.locked = true; S.ui.planSource = "manual"; }
   closeSheet(); commit(); toast(msg);
   if (SERVER) void send("PUT", `/api/day-plan/${today}`, { plan, gymId: S.ui.gymId, source: "manual" })
-    .catch(() => toast("Não salvou no servidor: o par vale neste aparelho; tente de novo com internet", { tom: "erro" }));
+    .catch(() => toast("Não salvou no servidor: o par vale neste aparelho; tente de novo com internet", "erro"));
 }
 
 export function Pares({ idx }: { idx: number }) {

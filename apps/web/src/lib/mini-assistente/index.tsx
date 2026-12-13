@@ -42,7 +42,7 @@ export function MiniAssistente({ tela, passos, concluir = "Concluir", onFim, onM
   const fim = async () => {
     setBusy(true);
     try { await onFim(); marcarAssistente(tela); }
-    catch (e: any) { toast(textoDoErro(e, "Não deu para salvar agora. Tente de novo."), { tom: "erro" }); }
+    catch (e: any) { toast(textoDoErro(e, "Não deu para salvar agora. Tente de novo."), "erro"); }
     finally { setBusy(false); }
   };
   return <div class="pp mini-ass" data-assistente={tela}>

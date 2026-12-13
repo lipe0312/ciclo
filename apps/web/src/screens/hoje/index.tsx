@@ -92,7 +92,7 @@ export default function Hoje() {
   // #63 sem treino (o servidor não gerou a semana; demonstração `?demo&vazio`): só o começo guiado, sem treino aleatório
   if (hojeVazio()) return <>{cab}<AvisoFalta /><ComecoVazio falta={C.faltaParaGerar(S.profile)} /></>;
   if (!v) return <>{cab}{topo}{H.erro
-    ? <EstadoLento tipo="erro" titulo="Não deu para carregar" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.</EstadoLento>
+    ? <EstadoLento tipo="erro" titulo="Não deu para carregar" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.{H.ref && ` Código ${H.ref}.`}</EstadoLento>
     : <Esqueleto />}</>;
   const sem = <><Descanso /><SemanaCarrossel /></>, obj = <Objetivo view={v} />, lac = <Lacunas gaps={v.gaps} />, com = <ComidaPainel c={v.comida} />, cla = <ClaudeCard />;
   const boas = checkup === "feito" && boasVindasVisivel(v) ? <BoasVindas /> : perfil ? <CompletePerfil falta={falta} /> : null;

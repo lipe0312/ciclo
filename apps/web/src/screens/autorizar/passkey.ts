@@ -15,7 +15,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   const quem: Record<string, string> = contaDaTela.id ? { "X-Ciclo-Conta": contaDaTela.id } : {};
   const r = await fetch(path, { method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json", ...quem } : quem, body: body ? JSON.stringify(body) : undefined });
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
-  if (!r.ok) throw new ErroApi(data?.error || `HTTP ${r.status}`, r.status, data?.code);
+  if (!r.ok) throw new ErroApi((await import("../../lib/aviso/mapa.ts")).mensagem(r.status, data), r.status, data?.code); // #452 mapa único: nunca "HTTP 502" cru
   return data as T;
 }
 

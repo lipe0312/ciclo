@@ -105,7 +105,7 @@ test("PUT 409: desfaz a edição otimista, não anuncia \"Registro atualizado\" 
   const prot = porAtributo(r, "id", "ed-prot")!; prot.value = "25"; prot.dispatch("input"); await tick();
   // enquanto isso, outro aparelho registrou o jantar real: o servidor recusa e já não mostra a estimativa trocada
   comida = { entries: [real] };
-  put = { status: 409, body: { error: "Essa estimativa já foi trocada pelo registro da refeição." } };
+  put = { status: 409, body: { error: "Essa estimativa já foi trocada pelo registro da refeição.", msg_humana: true } };
   chamadas.length = 0;
   await clicar(botao(r, "Salvar"));
   const recarga = (c: { method: string; path: string }) => c.method === "GET" && c.path === `/api/food?from=${d}&to=${d}`;

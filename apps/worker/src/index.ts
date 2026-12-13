@@ -67,7 +67,7 @@ export default {
         const up = await uploadMedia(req, env, u.id);
         if (up.status < 400) await subirVersaoDepois(env, u.id, ctx); // #114 mídia enviada pelo Claude Code também atualiza o app aberto
         return up;
-      } catch (e) { return e instanceof HttpError ? e.resposta() : erroInterno(logarErro("upload", url.pathname, e)); }
+      } catch (e) { return e instanceof HttpError ? e.resposta() : erroInterno(logarErro("upload", "/mcp/media", e)); }
     }
 
     // Só em dev local: troca o usuário de dev pelo navegador (/api/dev/user?u=b) gravando o cookie ciclo_dev_user.
@@ -101,7 +101,7 @@ export default {
         if (origin && origin !== url.origin) return json({ error: "origem inválida" }, 403);
       }
       let a;
-      try { a = await authenticateApi(req, env); } catch (e) { return erroInterno(logarErro("api", url.pathname, e)); }
+      try { a = await authenticateApi(req, env); } catch (e) { return erroInterno(logarErro("api", "/api/(sessão)", e)); } // #452 rota fixa: o pathname bruto pode trazer e-mail ou id
       if (!a) return json({ error: "não autorizado", code: "entrar" }, 401);
       // #62: app fechado há mais de 7 dias → Face ID de novo, sem deslogar (a sessão continua; /auth/reauth destrava)
       if (a.trava) return json({ error: "confirme que é você com o Face ID", code: "faceid" }, 401);

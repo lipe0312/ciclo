@@ -7,8 +7,8 @@ import { lsGet, lsSet } from "../../lib/util.ts";
 import { logDev } from "../../lib/aviso/log.ts";
 
 const CACHE = `ciclo:v1:${SERVER ? "srv" : "demo"}:home:${today}`;
-export interface Carga { view: C.HomeView | null; carregando: boolean; erro: boolean }
-export const H: Carga = { view: lsGet<C.HomeView | null>(CACHE, null), carregando: false, erro: false };
+export interface Carga { view: C.HomeView | null; carregando: boolean; erro: boolean; ref: string }
+export const H: Carga = { view: lsGet<C.HomeView | null>(CACHE, null), carregando: false, erro: false, ref: "" };
 let pedido: Promise<void> | null = null;
 
 /** Demonstração: o servidor conta no D1; aqui o mesmo core conta sobre os dados fictícios + o que a pessoa registrar. */
@@ -28,7 +28,7 @@ async function demoView(): Promise<C.HomeView> {
 /** Carrega uma vez por abertura (e de novo com `force`). Falha de rede mantém o que já estava na tela. */
 export function carregarHome(force = false): Promise<void> {
   if (pedido && !force) return pedido;
-  H.carregando = true; H.erro = false;
+  H.carregando = true; H.erro = false; H.ref = "";
   pedido = (async () => {
     await Promise.resolve(); // o efeito da tela roda antes de a casca assinar o commit
     try {
@@ -37,7 +37,7 @@ export function carregarHome(force = false): Promise<void> {
       lsSet(CACHE, H.view);
     } catch (e) {
       // #287 403 conta_admin não é falta de rede: o api() já levou a conta de administração para Pessoas
-      if (!H.view && !ehContaAdmin(e)) H.erro = true;
+      if (!H.view && !ehContaAdmin(e)) { H.erro = true; H.ref = (e as { data?: { ref?: string } })?.data?.ref ?? ""; } // #452 "código ABC123" para achar no log
       if (!SERVER) logDev("home (demo)", e);
     } finally { H.carregando = false; commit(); }
   })();

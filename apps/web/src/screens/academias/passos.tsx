@@ -71,7 +71,7 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
   const salvar = async () => {
     setBusy(true);
     try { const g = await salvarLugar(id, d); toast(editar ? "Lugar atualizado" : "Lugar criado"); onDone(g); }
-    catch (e: any) { toast(textoDoErro(e, "Não consegui salvar"), { tom: "erro" }); }
+    catch (e: any) { toast(textoDoErro(e, "Não consegui salvar"), "erro"); }
     finally { setBusy(false); }
   };
   return <div class="pp lug-pp">

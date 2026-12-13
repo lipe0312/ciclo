@@ -3,9 +3,9 @@
 
 export const SEM_REDE = "Sem conexão. Confira o sinal e tente de novo.";
 
-/** Marca um erro como "mensagem escrita para a pessoa ler" (HttpError, sem rede, validação). Qualquer outro Error é interno. */
+/** Marca um erro como "mensagem escrita para a pessoa ler" (sem rede, validação; o HttpError já traz `status`). Qualquer outro Error é interno. */
 export const erroHumano = <E extends Error>(e: E): E => Object.assign(e, { humano: true });
 
 /** O texto que a tela pode mostrar: só o de erro humano; mensagem de exceção qualquer (stack, "Failed to fetch", JSON) vira `fallback`. */
 export const textoDoErro = (e: unknown, fallback: string): string =>
-  (e as { humano?: boolean } | null)?.humano ? (e as Error).message : fallback;
+  (e as { humano?: boolean; status?: number } | null)?.humano || (e as { status?: number } | null)?.status ? (e as Error).message : fallback;

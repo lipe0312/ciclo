@@ -790,7 +790,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
       return res;
     } catch (e) {
-      if (e instanceof HttpError) return e.resposta();
+      if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("api", r.path, e) : undefined); // #452 5xx também leva o id de correlação
       return erroInterno(logarErro("api", r.path, e)); // #452 rota + nome do erro + id de correlação (o id vai na resposta, "código ABC123")
     }
   }

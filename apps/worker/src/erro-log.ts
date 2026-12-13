@@ -11,8 +11,8 @@ export function idCorrelacao(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALFABETO[b % 32]).join("");
 }
 
-/** A rota sem query e sem pedaços longos (token, código de convite, id): só o formato da rota vai para o log. */
-const rotaSegura = (rota: string) => rota.split("?")[0].replace(/\/[^/]{17,}/g, "/:x").slice(0, 80);
+/** A rota sem query e sem pedaço que lembre dado (com @, com dígito ou longo: e-mail, token, código de convite, id): só o formato da rota vai para o log. */
+const rotaSegura = (rota: string) => rota.split("?")[0].split("/").map((p) => (/[@\d]/.test(p) || p.length > 16 ? ":x" : p)).join("/").slice(0, 80);
 
 /** Registra o erro (escopo, rota, nome do erro, id) e devolve o id. `e` só contribui com o `name`. */
 export function logarErro(escopo: string, rota: string, e: unknown): string {

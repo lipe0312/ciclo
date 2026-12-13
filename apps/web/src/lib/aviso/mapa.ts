@@ -1,6 +1,6 @@
 // #452 Mapa único de erro: status HTTP e código do Worker → frase curta em pt-BR, sem jargão, sem stack, sem id interno e sem
 // dado pessoal. É o único lugar que decide o que a pessoa lê quando um pedido falha; as telas só mostram `e.message`.
-// O Worker manda `{ error, code?, ref? }`: `error` é frase pronta para 4xx; em 5xx nunca vale (pode vir de exceção).
+// O Worker manda `{ error, code?, msg_humana?, ref? }`: `error` só vale em 4xx marcado `msg_humana`; em 5xx nunca vale (pode vir de exceção).
 // 401 → entrar de novo · 403 → explica · 409/412 → recarregar (o toast oferece o botão) · 429 → esperar · 5xx e rede → tentar de novo.
 const S400 = "Algo nesse pedido não está certo. Confira os dados e tente de novo.";
 const S409 = "Isso mudou em outro lugar. Recarregue a tela e tente de novo.";
@@ -31,19 +31,19 @@ export const refDe = (data: unknown): string | null => {
   return typeof r === "string" && /^[A-HJ-NP-Z2-9]{4,10}$/.test(r) ? r : null;
 };
 
-const TECNICA = /[{}<>\\]|\bat\s+\S+\s*\(|\b\w*Error\b|\b(undefined|null|NaN|stack|SQLITE|D1_)\b|HTTP \d{3}|application\/|JSON|corpo inválido|^use /i;
-const ID_INTERNO = /[0-9a-f]{8}-[0-9a-f]{4}|\b[0-9a-f]{20,}\b|\bcus_|\bgym_|\busr_/i;
-const CAMPO_SECO = /^[a-z][a-z0-9_.]*\s+(obrigatório|inválido|deve ser\b.*|fora de\b.*)$/;
-/** A frase do servidor serve para a pessoa? (curta, em português, sem stack, JSON, id interno nem "campo obrigatório" seco.) */
-export function humano(msg: unknown): msg is string {
-  return typeof msg === "string" && msg.length >= 3 && msg.length <= 200 && !TECNICA.test(msg) && !ID_INTERNO.test(msg) && !CAMPO_SECO.test(msg);
-}
-
-/** A frase que a pessoa lê para um pedido que voltou com erro. 5xx: só o mapa, com o "código" para achar no log do Worker. */
+/** A frase que a pessoa lê para um pedido que voltou com erro. 5xx: só o mapa, com o "código" para achar no log do Worker.
+ *  4xx: o `code` ou o status decidem; o texto do servidor só vale se o Worker o marcou como escrito para a pessoa (`msg_humana`). */
 export function mensagem(status: number, data: unknown): string {
-  const d = data as { error?: unknown; code?: unknown } | null;
+  const d = data as { error?: unknown; code?: unknown; msg_humana?: unknown } | null;
   if (status >= 500) { const ref = refDe(data); return textoDoStatus(status) + (ref ? ` (código ${ref})` : ""); }
   const porCodigo = typeof d?.code === "string" ? CODIGO[d.code] : undefined;
   if (porCodigo) return porCodigo;
-  return humano(d?.error) ? d.error.charAt(0).toUpperCase() + d.error.slice(1) : textoDoStatus(status);
+  const e = d?.error;
+  return d?.msg_humana === true && typeof e === "string" && e.length >= 3 && e.length <= 200 ? e.charAt(0).toUpperCase() + e.slice(1) : textoDoStatus(status);
 }
+
+/** O id de correlação ("código ABC123") que o Worker mandou num erro 5xx, ou "" (formato validado: nunca texto livre do servidor). */
+export const refDoErro = (e: unknown): string => {
+  const r = (e as { data?: { ref?: unknown } } | null)?.data?.ref;
+  return typeof r === "string" && /^[A-HJ-NP-Z2-9]{4,10}$/.test(r) ? r : "";
+};

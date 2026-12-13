@@ -411,7 +411,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
     return await tentativa(req, env, path, b, now, (ts) => rotaAuth(req, env, quem, url, path, b, now, ts));
   } catch (e) {
     if (e instanceof EsperaAlvo) return json({ error: e.message, code: e.code }, 429, { "Retry-After": String(e.espera) });
-    if (e instanceof HttpError) return json(e.code ? { error: e.message, code: e.code } : { error: e.message }, e.status);
+    if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("auth", path, e) : undefined);
     return erroInterno(logarErro("auth", path, e)); // #452 sem corpo nem e-mail: só rota, nome do erro e o id de correlação
   }
 }

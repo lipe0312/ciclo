@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { STATUS_CONHECIDOS, humano, mensagem, refDe, textoDoStatus } from "../src/lib/aviso/mapa.ts";
+import { STATUS_CONHECIDOS, mensagem, refDe, textoDoStatus } from "../src/lib/aviso/mapa.ts";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
 const WEB = join(import.meta.dirname, "..");
@@ -41,14 +41,14 @@ test("mapa: 5xx nunca usa o texto do servidor; leva o código só no formato do 
   assert.equal(refDe({ ref: "ABC234" }), "ABC234"); assert.equal(refDe({ ref: "abc" }), null); assert.equal(refDe(null), null);
 });
 
-test("mapa: 4xx usa a frase do servidor só se for humana; o resto cai no texto do status", () => {
-  assert.equal(mensagem(400, { error: "peso entre 30 e 300 kg" }), "Peso entre 30 e 300 kg");
-  assert.equal(mensagem(404, { error: "exercício não encontrado" }), "Exercício não encontrado");
-  for (const ruim of [STACK, "Error: boom", '{"error":"x"}', "JSON inválido", "use application/json", "label obrigatório", "kcal fora de 0..5000",
-    "usuario 3f2b8c1e-aaaa-bbbb-cccc-1234567890ab não existe", "HTTP 502", "x", "", null, undefined, 42, "a".repeat(300)]) {
-    assert.equal(humano(ruim), false, String(ruim));
-    assert.equal(mensagem(400, { error: ruim }), textoDoStatus(400), String(ruim));
+test("mapa: 4xx usa o texto do servidor só se o Worker marcou msg_humana; sem a marca, o texto do status", () => {
+  assert.equal(mensagem(400, { error: "peso entre 30 e 300 kg", msg_humana: true }), "Peso entre 30 e 300 kg");
+  assert.equal(mensagem(404, { error: "exercício não encontrado", msg_humana: true }), "Exercício não encontrado");
+  for (const ruim of [STACK, "Error: boom", '{"error":"x"}', "JSON inválido", "label obrigatório", "HTTP 502", "x", "", null, undefined, 42, "a".repeat(300)]) {
+    assert.equal(mensagem(400, { error: ruim }), textoDoStatus(400), `sem marca: ${String(ruim)}`);
   }
+  assert.equal(mensagem(400, { error: "a".repeat(300), msg_humana: true }), textoDoStatus(400), "longo demais não passa");
+  assert.equal(mensagem(500, { error: "pode vir de exceção", msg_humana: true }), textoDoStatus(500), "5xx nunca usa o texto do servidor");
   assert.match(mensagem(401, { error: "não autorizado", code: "entrar" }), /Entre de novo/);
   assert.match(mensagem(401, { error: "confirme", code: "faceid" }), /Face ID/);
   assert.match(mensagem(409, { error: "x", code: "conta_mudou" }), /conta mudou/);
@@ -71,7 +71,7 @@ before(async () => {
       contents: `export { default as Hoje } from "./src/screens/hoje/index.tsx";
         export { default as Evolucao } from "./src/screens/evolucao/index.tsx";
         export { H } from "./src/screens/hoje/estado.ts";
-        export { api, send, HttpError, setHttpErrorHandler } from "./src/lib/api/index.ts";
+        export { api, send, queue, HttpError, setHttpErrorHandler } from "./src/lib/api/index.ts";
         export { textoDoErro } from "./src/lib/aviso/texto.ts";
         export { Estado, Esqueleto } from "./src/lib/aviso/index.tsx";
         export { toast, Toast } from "./src/lib/aviso/index.tsx";
@@ -106,7 +106,9 @@ test("pedido com 500 vira frase humana com o código do log; nunca o texto cru d
 
 test("429, 409 e 403: frase do mapa (ou a do servidor, se humana)", async () => {
   resposta = () => Response.json({ error: "muitas requisições; tente de novo em instantes" }, { status: 429 });
-  assert.match((await pegar(() => M.api("POST", "/api/x", { a: 1 }))).message, /^Muitas requisições; tente de novo em instantes$/);
+  assert.match((await pegar(() => M.api("POST", "/api/x", { a: 1 }))).message, /^Muitas tentativas seguidas\. Espere um instante/);
+  resposta = () => Response.json({ error: "este convite não vale mais", msg_humana: true }, { status: 400 });
+  assert.equal((await pegar(() => M.api("POST", "/api/x", { a: 1 }))).message, "Este convite não vale mais");
   resposta = () => new Response("<html>Bad gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
   const e502 = await pegar(() => M.api("GET", "/api/x"));
   assert.match(e502.message, /O servidor não respondeu agora/); assert.doesNotMatch(e502.message, CRU);
@@ -131,6 +133,27 @@ test("send(): erro HTTP chama o aviso com a frase pronta e o HttpError; sem rede
   await pegar(() => M.send("POST", "/api/exames", { label: "x" }, "conta-1"));
   assert.deepEqual(vistos, [[`Algo deu errado do nosso lado. Tente de novo. (código AAAA22)`, 500]]);
   assert.doesNotMatch(vistos[0][0].replace("AAAA22", ""), CRU);
+});
+
+test("send(): sem rede a escrita entra na fila de verdade (sem aviso); 5xx não entra na fila; ao voltar a rede, a fila sai", async () => {
+  const avisos: string[] = [];
+  M.setHttpErrorHandler((m: string) => avisos.push(m));
+  M.queue.length = 0;
+  resposta = semRede;
+  const r = await M.send("POST", "/api/food", { text: "arroz" }, "conta-1");
+  assert.equal(r, null, "send() devolve null quando enfileira");
+  assert.equal(M.queue.length, 1);
+  assert.deepEqual([M.queue[0].method, M.queue[0].path, M.queue[0].conta], ["POST", "/api/food", "conta-1"]);
+  assert.deepEqual(avisos, [], "sem rede não mostra erro: vai para a fila");
+  const idas: string[] = [];
+  resposta = (p) => { idas.push(p); return Response.json({ ok: true }); }; // a rede volta: o próximo send() esvazia a fila antes de gravar
+  await M.send("POST", "/api/food", { text: "suco" }, "conta-1");
+  assert.equal(M.queue.length, 0, "a fila saiu");
+  assert.equal(idas.filter((p) => p === "/api/food").length, 2, "o item da fila e o novo");
+  resposta = () => f500("BBBB33");
+  await pegar(() => M.send("POST", "/api/food", { text: "feijão" }, "conta-1"));
+  assert.equal(M.queue.length, 0, "erro HTTP não vai para a fila");
+  assert.equal(avisos.length, 1);
 });
 
 const SEM_CRU = (t: string) => assert.doesNotMatch(t.replace(/código [A-Z0-9]{6}/g, ""), CRU, t);
@@ -184,7 +207,9 @@ test("toast: baixa no primeiro uso, 5 s, role=status ou alert, Desfazer chama a 
     await ate(() => host.porClasse("toast").length === 2);
     const [status, alerta] = host.porClasse("toast");
     assert.equal(status.attrs.role, "status"); assert.equal(alerta.attrs.role, "alert");
-    assert.ok(status.className.includes("show") && /Série salva/.test(texto(status)));
+    assert.ok(!status.className.includes("show") && /Série salva/.test(texto(status)), "o 1º toast monta fechado (a máscara entra no quadro seguinte)");
+    await ate(() => status.className.includes("show"));
+    assert.ok(status.className.includes("show"), "e abre logo depois");
     assert.equal(timers.at(-1)?.ms, 5000, "fecha em 5 s");
     let desfeito = 0;
     M.toast("Refeição apagada", { acao: { rotulo: "Desfazer", fn: () => { desfeito++; } } });
@@ -208,5 +233,5 @@ test("o app não usa console fora de lib/aviso/log.ts (e lá só em dev, sem a m
   varrer(join(WEB, "src"));
   assert.deepEqual(achados, []);
   const log = readFileSync(join(WEB, "src/lib/aviso/log.ts"), "utf8");
-  assert.match(log, /import\.meta\.env\?\.DEV/); assert.doesNotMatch(log, /\.message/);
+  assert.match(log, /import\.meta\.env\.DEV/); assert.doesNotMatch(log, /\.message/);
 });

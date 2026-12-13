@@ -8,7 +8,7 @@ import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
 import { SERVER, ehContaAdmin, souContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
-import { hideFaixa, showFaixa, toast } from "./lib/aviso/index.tsx";
+import { showFaixa, toast } from "./lib/aviso/index.tsx";
 import { setVozAI } from "./lib/voz/index.tsx";
 import { autoClose, running } from "./screens/treino/sessao.ts";
 import { iniciarAtualizacao } from "./lib/atualizar/index.ts";
@@ -20,8 +20,7 @@ import { garantirSemana } from "./screens/semana/estado.ts";
 import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 
 // #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
-setHttpErrorHandler((msg, e) => toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : { tom: "info" }));
-addEventListener("online", () => hideFaixa("boot")); // a faixa de "sem conexão" do arranque some sozinha quando o sinal volta
+setHttpErrorHandler((msg, e) => toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined));
 aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
 
 async function boot() {
@@ -34,7 +33,7 @@ async function boot() {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
       // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"
       else if (ehContaAdmin(e)) { comSessao = true; /* não é falta de rede; a aparência vale também para a administração */ }
-      else showFaixa({ id: "boot", tone: "warn", text: e?.status ? e.message : "Sem conexão: usando o que está no aparelho." });
+      else showFaixa({ id: "boot", tone: "warn", text: "Sem conexão: usando o que está no aparelho." });
     }
     if ("serviceWorker" in navigator) {
       // #62: bundle antigo em cache no PWA. O sw.js muda a cada build (versão no nome do cache); o app procura atualização ao abrir e ao

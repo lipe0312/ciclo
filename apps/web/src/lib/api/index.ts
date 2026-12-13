@@ -28,7 +28,7 @@ export const onEscrita = (f: () => void) => { ouveEscrita = f; };
 
 /** Erro HTTP do servidor. `message` já é a frase para a pessoa (mapa único em lib/aviso/mapa.ts, #452); em 5xx ela traz o "código ABC123" do log do Worker. */
 export class HttpError extends Error {
-  status: number; data: unknown; humano = true;
+  status: number; data: unknown;
   constructor(msg: string, status: number, data: unknown) { super(msg); this.status = status; this.data = data; }
 }
 

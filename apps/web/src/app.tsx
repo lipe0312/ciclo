@@ -83,7 +83,7 @@ export function App() {
   useEffect(() => { preloadNoOcio(LENTAS); }, []);
   useEffect(() => {
     if (SERVER && (queue.length || !navigator.onLine)) showFaixa({ id: "offline", tone: "warn", text: `Sem conexão: usando o que está no aparelho${queue.length ? ` · ${queue.length} alteração(ões) na fila` : ""}.`, closable: false });
-    else hideFaixa("offline");
+    else { hideFaixa("offline"); if (navigator.onLine) hideFaixa("boot"); } // #452 a faixa do arranque também some sozinha quando o sinal volta
   }, [tick]);
   // Conta nova: tudo cai nos Primeiros passos até terminar (Conta e o menu ⋯ continuam acessíveis; #71: antes o ⋯ caía de volta aqui).
   const pendente = SERVER && S.onboarding === "pendente";
