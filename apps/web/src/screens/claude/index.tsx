@@ -11,7 +11,7 @@ import { S, commit, useStore } from "../../lib/store/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Simbolo } from "../../lib/marca/index.tsx";
-import { Esqueleto } from "../../lib/estado/index.tsx";
+import { Esqueleto } from "../../lib/aviso/index.tsx";
 import { RodapeConversa, Sugestoes, foiLida, novoDia, primeiraLinha, rotuloDia, useEditando } from "../../lib/conversa/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { useEstadoIa } from "../../lib/sua-ia/estado.ts";
