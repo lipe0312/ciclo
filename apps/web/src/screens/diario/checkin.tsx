@@ -1,6 +1,7 @@
 // Check-in da manhã (veio do Hoje): sono, energia, dor muscular, estresse, comida de ontem, peso opcional e texto livre (#42). ≤ 10 s.
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { Card, Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { longDate } from "../../lib/util.ts";
 import { D, checkinOf, saveCheckin } from "../../lib/diario/estado.ts";
@@ -30,7 +31,7 @@ export function Checkin() {
   return <Card cls={!saved && d === today ? "hl" : ""} id="checkin">
     <div class="row between wrapx"><div><p class="kicker">Check-in da manhã · {d === today ? "hoje" : longDate(d)}</p>
       <h2 style="margin-top:2px">{r ? `Prontidão: ${r.label}` : "Como você está? (10 s)"}</h2></div>
-      {saved && <span class="badge ok"><Icon id="check" />feito</span>}</div>
+      {saved && <Dica estado="feito">feito</Dica>}</div>
     <p class="small sub" style="margin-top:4px">{r ? r.advice : "É o dado mais importante da revisão de domingo. Toque e pronto."}</p>
     <div style="margin-top:12px">{Object.entries(CK).map(([k, c]) => <div class="ckrow" key={k}><span class="small">{c.nm}</span>
       <Seg opts={c.opts} value={draft[k]} label={c.nm} onPick={(v) => { S.ui.ckDraft = { ...draftOf(d), [k]: v }; commit(); }} /></div>)}
