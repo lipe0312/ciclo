@@ -102,7 +102,7 @@ function Hoje() {
   const s = S.session, run = running();
   const plan = activePlan();
   if (s?.finishedAt && s.date === today) {
-    return <><div class="row between start"><div><p class="kicker">Treino de hoje · encerrado {s.closedBy === "auto" ? "automaticamente (2 h)" : ""}</p><h1>{plan.name}</h1></div><BotaoMenu /></div>
+    return <><FaixaAneis /><div class="row between start"><div><p class="kicker">Treino de hoje · encerrado {s.closedBy === "auto" ? "automaticamente (2 h)" : ""}</p><h1>{plan.name}</h1></div><BotaoMenu /></div>
       <p class="small sub" style="margin-top:6px">{s.feedback ? "Feedback salvo. O Chat usa na revisão de domingo." : "Sem feedback (fechado sozinho)."}</p>
       <Resumo s={s} />
       <div class="row wrapx" style="gap:8px;margin-top:12px"><button type="button" class="btn" onClick={() => abrirCorrigir(s.id)}><Icon id="edit" />Corrigir séries</button>

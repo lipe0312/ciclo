@@ -29,3 +29,10 @@ test("pct só vale para hoje; feito é cheio", () => {
   assert.equal(formaDoDia("feito", "2026-12-08", 0).pct, 100);
   assert.equal(formaDoDia("folga", "2026-12-13").rotulo, "Domingo, 13 de dezembro: descanso");
 });
+
+test("dia passado sem resposta não é falta; falta só quando marcou não treinei", () => {
+  const p = formaDoDia("pendente", "2026-12-08"), f = formaDoDia("faltou", "2026-12-08");
+  assert.deepEqual([p.palavra, p.curta, p.forma], ["sem resposta", "?", "tracejado"]);
+  assert.deepEqual([f.palavra, f.curta], ["falta", "falta"]);
+  assert.equal(formaDoDia("folga", "2026-12-13").icone, "circle-minus");
+});

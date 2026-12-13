@@ -7,7 +7,11 @@ import { getSemana } from "../../screens/semana/estado.ts";
 let carregada: FunctionComponent | null = null;
 export function FaixaAneis() {
   const [F, set] = useState<FunctionComponent | null>(() => carregada);
-  useEffect(() => { if (!carregada) import("./faixa.tsx").then((m) => { carregada = m.FaixaAneis; set(() => m.FaixaAneis); }, () => {}); }, []);
+  const [erro, setErro] = useState(false);
+  const baixar = () => { setErro(false); import("./faixa.tsx").then((m) => { carregada = m.FaixaAneis; set(() => m.FaixaAneis); }, () => setErro(true)); };
+  useEffect(() => { if (!carregada) baixar(); }, []);
   if (!getSemana()) return null;
-  return F ? <F /> : <div class="fx fx-esq" aria-hidden="true" />;
+  if (F) return <F />;
+  return erro ? <div class="fx fx-txt" role="status"><span class="small">Não deu para mostrar os dias da semana.</span><button type="button" class="btn sm" onClick={baixar}>Tentar de novo</button></div>
+    : <div class="fx fx-esq" aria-hidden="true" />;
 }

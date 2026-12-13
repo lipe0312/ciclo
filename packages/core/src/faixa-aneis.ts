@@ -4,20 +4,21 @@
 import type { DayStatus } from "./semana.ts";
 
 export type FormaAnel = "cheio" | "aberto" | "traco" | "tracejado" | "vazio";
-export interface DiaAnel { forma: FormaAnel; icone: string; palavra: string; pct: number; rotulo: string }
+/** `curta` = a palavra que aparece escrita sob o anel (vazia = só a letra e a forma); `palavra` vai no aria-label. */
+export interface DiaAnel { forma: FormaAnel; icone: string; palavra: string; curta: string; pct: number; rotulo: string }
 
 const SEMANA = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
-const FORMA: Record<DayStatus, { forma: FormaAnel; icone: string; palavra: string }> = {
-  feito: { forma: "cheio", icone: "circle-check", palavra: "feito" },
-  extra: { forma: "cheio", icone: "circle-check", palavra: "treino extra" },
-  hoje: { forma: "aberto", icone: "circle-dot", palavra: "hoje" },
-  folga: { forma: "traco", icone: "circle-minus", palavra: "descanso" },
-  pendente: { forma: "tracejado", icone: "circle-dashed", palavra: "falta" },
-  faltou: { forma: "tracejado", icone: "circle-dashed", palavra: "falta" },
-  planejado: { forma: "tracejado", icone: "circle-dashed", palavra: "a fazer" },
-  livre: { forma: "vazio", icone: "circle", palavra: "livre" },
+const FORMA: Record<DayStatus, { forma: FormaAnel; icone: string; palavra: string; curta: string }> = {
+  feito: { forma: "cheio", icone: "circle-check", palavra: "feito", curta: "feito" },
+  extra: { forma: "cheio", icone: "circle-check", palavra: "treino extra", curta: "extra" },
+  hoje: { forma: "aberto", icone: "circle-dot", palavra: "hoje", curta: "hoje" },
+  folga: { forma: "traco", icone: "circle-minus", palavra: "descanso", curta: "descanso" },
+  pendente: { forma: "tracejado", icone: "circle-dashed", palavra: "sem resposta", curta: "?" },
+  faltou: { forma: "tracejado", icone: "circle-dashed", palavra: "falta", curta: "falta" },
+  planejado: { forma: "tracejado", icone: "circle-dashed", palavra: "a fazer", curta: "" },
+  livre: { forma: "vazio", icone: "circle", palavra: "livre", curta: "" },
 };
 
 /** "Quinta, 11 de dezembro" a partir de AAAA-MM-DD (sem fuso: conta só o calendário). */

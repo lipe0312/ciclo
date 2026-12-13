@@ -10,19 +10,19 @@ import { DOW_NM, dowIdx } from "../util.ts";
 const R = 13, CIRC = 2 * Math.PI * R;
 const INICIAL = ["S", "T", "Q", "Q", "S", "S", "D"];
 
-/** Andamento do treino de hoje (séries feitas ÷ séries do plano), 0 a 100. */
+/** Andamento do treino de hoje: séries feitas ÷ séries da sessão em andamento (a mesma conta do modo treino), 0 a 100. */
 function andamentoDeHoje(d: Dia): number {
-  const total = planoDoDia(d)?.setsTotal ?? 0;
   const s = S.session;
-  if (!total || !s || s.date !== d.date) return 0;
-  const feitas = Object.values(s.logs ?? {}).reduce((a: number, l) => a + (l as { done: boolean }[]).filter((x) => x.done).length, 0);
-  return Math.min(100, (feitas / total) * 100);
+  if (!s || s.date !== d.date) return 0;
+  const lg = (s.logs ?? {}) as Record<string, unknown[] | undefined>;
+  const p = C.sessionProgress(s.plan.items.map((it: C.PlanItem) => ({ exerciseId: it.exerciseId, sets: lg[it.exerciseId]?.length ?? it.sets })), s.logs, s.skipped ?? {});
+  return p.setsTotal ? Math.min(100, (p.setsDone / p.setsTotal) * 100) : 0;
 }
 
 export function Anel({ forma, pct }: { forma: C.FormaAnel; pct: number }) {
   const off = CIRC * (1 - pct / 100);
   return <svg class={`an an-${forma}`} viewBox="0 0 32 32" aria-hidden="true" focusable="false" style={`--circ:${CIRC.toFixed(2)};--off:${off.toFixed(2)}`}>
-    {forma !== "traco" && <circle class="an-trilho" cx="16" cy="16" r={R} />}
+    <circle class="an-trilho" cx="16" cy="16" r={R} />
     {(forma === "cheio" || forma === "aberto") && <circle class="an-arco" cx="16" cy="16" r={R} transform="rotate(-90 16 16)" />}
     {forma === "cheio" && <path class="an-check" d="M10.5 16.5l3.8 3.8 7.2-7.6" />}
     {forma === "traco" && <path class="an-traco" d="M11 16h10" />}
@@ -36,7 +36,7 @@ export function FaixaAneis() {
     {s.days.map((d) => {
       const ehHoje = d.date === today, a = C.formaDoDia(d.status, d.date, ehHoje ? andamentoDeHoje(d) : 0), i = dowIdx(d.date);
       return <a key={d.date} class={`fx-d fx-${a.forma}${ehHoje ? " fx-hoje" : ""}`} href={href("semana", ["dia", d.date])} aria-label={a.rotulo} aria-current={ehHoje ? "date" : undefined}>
-        <span class="fx-l" title={DOW_NM[i]}>{INICIAL[i]}</span><Anel forma={a.forma} pct={a.pct} />{(ehHoje || a.palavra === "falta") && <span class="fx-p" aria-hidden="true">{a.palavra}</span>}</a>;
+        <span class="fx-l" title={DOW_NM[i]}>{INICIAL[i]}</span><Anel forma={a.forma} pct={a.pct} />{a.curta && <span class="fx-p" aria-hidden="true">{a.curta}</span>}</a>;
     })}
   </nav>;
 }
