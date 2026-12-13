@@ -1,0 +1,59 @@
+/* #406 Composer e sugestões da conversa (Chat e Comida). Só tokens de app.css; celular primeiro (390 px); toques de 44 px.
+   Vidro só no composer (camada de controle); o chip é sólido, nas cores do tema. Sem :hover. */
+.cv-rodape{position:fixed;left:0;right:0;bottom:calc(var(--pilula-base,env(safe-area-inset-bottom)) + var(--pilula-h,0px) + 12px);z-index:21;display:grid;justify-items:center;gap:var(--sp-2);padding:0 var(--sp-3);pointer-events:none}
+.cv-rodape>*{pointer-events:auto;width:100%;max-width:600px}
+.cv-rodape[data-teclado]{bottom:calc(var(--teclado) + 8px)}
+
+/* sugestões: até 3, nunca rolagem lateral (o chip encolhe o texto ou cai para a linha de baixo) */
+.cv-sug{display:flex;flex-wrap:wrap;gap:var(--sp-2);min-width:0}
+.cv-chip{display:inline-flex;align-items:center;min-height:var(--alvo);max-width:100%;min-width:0;padding:0 14px;border-radius:var(--r-chip);border:1px solid var(--borda-ctrl);background:var(--sup);color:var(--txt);font-family:inherit;font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;transition:transform var(--t-press) var(--mola-press)}
+.cv-chip.destaque{background:var(--acc-suave);border-color:var(--acc)}
+.cv-chip:active{transform:scale(.94)}
+
+/* composer */
+.cv-composer{display:grid;gap:6px;padding:6px;border-radius:var(--r-chip)}
+.cv-composer:has(.cv-campo:focus-visible){outline:3px solid var(--foco);outline-offset:2px}
+.cv-linha{display:flex;align-items:flex-end;gap:var(--sp-1);min-width:0}
+.cv-btn{width:var(--alvo);height:var(--alvo);flex:none;display:grid;place-items:center;border-radius:var(--r-circ);border:0;background:transparent;color:var(--txt);cursor:pointer;transition:transform var(--t-press) var(--mola-press)}
+.cv-btn:active{transform:scale(.94)}
+.cv-btn .i{width:20px;height:20px}
+.cv-enviar{background:var(--acc-bg);color:var(--acc-txt)}
+.cv-campo{flex:1;min-width:0;height:var(--alvo);min-height:var(--alvo);max-height:142px;resize:none;border:0;border-radius:0;background:transparent;color:var(--txt);font-family:inherit;font-size:16px;line-height:22px;padding:11px var(--sp-1);overflow-y:auto;outline:none}
+.cv-campo::placeholder{color:var(--sub)}
+.cv-mic{flex:none}
+.cv-mic.off{display:none}
+.cv-mic .micwrap{display:contents}
+.cv-mic .mic{width:var(--alvo);height:var(--alvo)}
+.cv-mic .mic svg{width:20px;height:20px}
+.cv-mic .mic:not(.rec){background:transparent;color:var(--txt)}
+.cv-voz{margin:0;padding:0 var(--sp-3)}
+
+/* "+" e os atalhos da tela: abre a partir de 0,95 (M4), sólido (sem vidro sobre vidro) */
+.cv-mais{position:relative;flex:none}
+.cv-menu{position:absolute;left:0;bottom:calc(100% + 12px);min-width:min(240px,calc(100vw - 32px));display:grid;gap:2px;padding:6px;border-radius:var(--r);border:1px solid var(--borda);background:var(--sup);box-shadow:var(--sombra-2);transform-origin:left bottom;animation:cv-abre var(--dur-3) var(--ease)}
+.cv-item{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--alvo);padding:0 var(--sp-3);border:0;border-radius:var(--r-btn);background:none;color:var(--txt);font-family:inherit;font-size:15px;font-weight:600;text-align:left;cursor:pointer}
+.cv-item:active{background:var(--sup-2)}
+.cv-item .i{width:20px;height:20px;flex:none}
+@keyframes cv-abre{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
+
+/* faixa de gravação: ondas + tempo + "Pronto", no lugar do campo */
+.cv-gravando{flex:1;min-width:0;min-height:var(--alvo);display:flex;align-items:center;gap:var(--sp-3);padding:0 var(--sp-1) 0 var(--sp-3);border-radius:var(--r-chip);background:var(--acc-suave);color:var(--txt);font-size:14px}
+.cv-ondas{display:inline-flex;align-items:center;gap:3px;height:24px}
+.cv-ondas i{width:3px;height:100%;border-radius:2px;background:var(--acc);transform:scaleY(.3);transform-origin:center}
+@media (prefers-reduced-motion:no-preference){
+  .cv-ondas i{animation:cv-onda 1s var(--ease) infinite alternate}
+  .cv-ondas i:nth-child(2){animation-delay:.12s} .cv-ondas i:nth-child(3){animation-delay:.24s} .cv-ondas i:nth-child(4){animation-delay:.36s} .cv-ondas i:nth-child(5){animation-delay:.48s}
+}
+@keyframes cv-onda{to{transform:scaleY(1)}}
+.cv-tempo{font-weight:600}
+.cv-pronto{margin-left:auto;min-height:var(--alvo);padding:0 var(--sp-3);border:0;background:none;color:var(--txt);font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+
+/* computador: o rodapé acompanha a coluna da conversa (sticky), centralizado, até 600 px */
+@media (min-width:960px){
+  .cv-rodape{position:sticky;left:auto;right:auto;bottom:var(--sp-4);padding:0}
+  .cv-rodape[data-teclado]{bottom:var(--sp-4)}
+}
+
+/* "Desfazer" por 5 s: linha de estado + botão de 44 px */
+.cv-desfazer{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-width:0}
+.cv-desfazer-btn{flex:none;font-size:14px}

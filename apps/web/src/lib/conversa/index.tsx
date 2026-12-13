@@ -1,0 +1,7 @@
+// #406 A conversa que o Chat e a Comida compartilham: composer, sugestões, rodapé fixo e o foco de um cartão por vez.
+export { Composer, RodapeConversa } from "./composer.tsx";
+export type { Atalho, PropsComposer } from "./composer.tsx";
+export { Desfazer, PRAZO_DESFAZER } from "./desfazer.tsx";
+export { Sugestoes } from "./sugestoes.tsx";
+export { editarCartao, editandoAgora, useEditando } from "./foco.ts";
+export { MAX_SUGESTOES, acaoPrimaria, focoDaConversa, foiLida, formatarTempo, limitarSugestoes, novoDia, primeiraLinha, rotuloDia } from "./regras.ts";

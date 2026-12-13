@@ -11,7 +11,7 @@ import { sendInbox } from "./caixa.tsx";
 import type { PropostaChat } from "./proposta.tsx";
 
 export type Papel = "usuario" | "aviso" | "ia" | "sem_ia" | "pedido" | "chave";
-export interface MsgChat { id: string; papel: Papel; texto: string; pedidoId?: string | null; criadaEm: number; anexo?: string | null; /** #89 propostas da IA nesta resposta */ propostas?: PropostaChat[] }
+export interface MsgChat { id: string; papel: Papel; texto: string; pedidoId?: string | null; criadaEm: number; anexo?: string | null; /** #406 aviso de falha com "Tentar de novo" (a IA não respondeu) */ tentar?: boolean; /** #89 propostas da IA nesta resposta */ propostas?: PropostaChat[] }
 export interface ConversaResumo { id: string; titulo: string; criadaEm: number; atualizadaEm: number }
 export interface Anexo { nome: string; tipo: CH.TipoAnexo }
 
@@ -88,8 +88,14 @@ async function responder(provedor: C.ProvedorIa | null): Promise<void> {
     if (!chat.conversaId || !provedor) { chat.msgs.push(msg("aviso", "Não deu para guardar a mensagem: tente de novo.")); return; }
     const r = await api<{ mensagem: { papel: Papel; texto: string }; propostas: PropostaChat[] }>("POST", "/api/chat/responder", { conversaId: chat.conversaId, provedor });
     novaResposta(r);
-  } catch { chat.msgs.push(msg("aviso", "A IA não respondeu agora. Tente de novo em instantes.")); }
+  } catch { chat.msgs.push(msg("aviso", "A IA não respondeu agora. Sua mensagem está guardada.", { tentar: true })); }
   finally { chat.pensando = false; mudou(); }
+}
+/** #406 "Tentar de novo" depois de uma falha da IA: tira o aviso e pede a resposta outra vez (a mensagem já está guardada). */
+export async function tentarDeNovo(id: string, e: Envio): Promise<void> {
+  if (chat.pensando) return;
+  chat.msgs = chat.msgs.filter((m) => m.id !== id); mudou();
+  await responder(e.caminho.chave?.provedor ?? null);
 }
 /** Uma resposta da IA (do Chat ou de "Pedir alteração") entra na conversa com as propostas dela. */
 export function novaResposta(r: { mensagem: { papel: string; texto: string }; propostas: PropostaChat[] }) {

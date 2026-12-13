@@ -23,7 +23,7 @@ before(async () => {
   await build({
     stdin: {
       contents: `export { default as Chat } from "./src/screens/claude/index.tsx";
-        export { chat, novaConversa } from "./src/screens/claude/conversa.ts";
+        export { chat, mudou, novaConversa } from "./src/screens/claude/conversa.ts";
         export { S } from "./src/lib/store/index.ts";
         export * as C from "@ciclo/core/chat";
         export { h, render } from "preact";`,
@@ -69,21 +69,78 @@ async function enviar(t: string) {
 }
 const tela = () => texto(raiz);
 
-test("composer: +, microfone e enviar com rótulo; chips de sugestão na conversa vazia preenchem sem enviar", async () => {
+test("composer: + e microfone com rótulo, enviar só com texto; chips de sugestão na conversa vazia preenchem sem enviar", async () => {
   await abrir("?demo&ia=chave&chave=gemini");
-  for (const r of ["Anexar foto ou PDF", "Falar a mensagem", "Enviar"]) assert.ok(botao(r), r);
+  for (const r of ["Mais: anexar foto ou PDF", "Falar a mensagem"]) assert.ok(botao(r), r);
+  assert.ok(!els("button").some((b) => b.getAttribute("aria-label") === "Enviar"), "enviar sem texto");
   assert.ok(els("textarea")[0].getAttribute("aria-label"));
-  assert.ok(raiz.porClasse("ch-composer")[0], "composer fixo");
+  assert.ok(raiz.porClasse("cv-composer")[0], "composer fixo");
+  assert.equal(raiz.porClasse("cv-chip").length, 3, "as 3 sugestões");
   await clicar("O que treino hoje?");
+  await tick(150); // os efeitos do Preact rodam depois do "quadro"
   assert.equal(M.S.ui.inboxDraft, "O que treino hoje?");
   assert.equal(raiz.porClasse("ch-msg").length, 0, "o chip não envia");
+  assert.ok(botao("Enviar"), "com texto o microfone vira enviar");
+  assert.equal(raiz.porClasse("cv-chip").length, 0, "com texto as sugestões saem da frente");
+});
+
+test("#406 composer: o '+' abre os atalhos do Chat (anexar, nova conversa) com rótulo", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  await clicar("Mais: anexar foto ou PDF");
+  const itens = els("button").filter((b) => b.getAttribute("role") === "menuitem").map((b) => texto(b));
+  assert.deepEqual(itens, ["Anexar foto ou PDF", "Nova conversa"]);
+});
+
+test("#406 bolhas: minha com horário e 'Lida' depois da resposta; a do Chat com avatar e 1ª linha em negrito; digitando…", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  await enviar("como foi minha semana?");
+  const eu = raiz.porClasse("ch-msg").find((n) => n.className.includes("eu"))!;
+  assert.match(texto(eu), /\d{2}:\d{2}/);
+  assert.match(texto(eu), /Lida/);
+  assert.ok(raiz.porClasse("ch-av").length >= 1, "sem o avatar");
+  assert.ok(raiz.porClasse("ch-tit").length >= 1, "sem a 1ª linha em negrito");
+  assert.match(tela(), /Hoje/, "sem o separador de dia");
+  await abrir("?demo&ia=nenhum&rotina=claude");
+  await enviar("oi");
+  assert.match(texto(raiz.porClasse("ch-pensando")[0]), /digitando…/);
+  await tick(1100);
+});
+
+test("#406 aprovar vale na hora (otimista) com Desfazer por 5 s; desfazer devolve a proposta", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  await enviar("hoje quero ombro");
+  await clicar("Aprovar");
+  assert.match(tela(), /aprovada/);
+  assert.match(tela(), /Treino do dia atualizado/);
+  await clicar("Desfazer");
+  assert.ok(!/aprovada/.test(tela()), "voltou aprovada");
+  assert.ok(botao("Aprovar"), "o cartão não voltou");
+});
+
+test("#406 um foco por vez: Corrigir tira composer e sugestões; Voltar traz de volta", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  await enviar("hoje quero ombro");
+  assert.ok(raiz.porClasse("cv-composer").length);
+  await clicar("Corrigir"); await tick(150);
+  assert.equal(raiz.porClasse("cv-composer").length, 0, "o composer ficou com o cartão em edição");
+  await clicar("Voltar"); await tick(150);
+  assert.equal(raiz.porClasse("cv-composer").length, 1, "o composer não voltou");
+});
+
+test("#406 aviso de falha da IA: ícone + palavra e 'Tentar de novo'", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  M.chat.msgs.push({ id: "f1", papel: "aviso", texto: "A IA não respondeu agora. Sua mensagem está guardada.", criadaEm: Date.now(), tentar: true });
+  M.mudou();
+  await tick(60);
+  assert.ok(raiz.porClasse("dica-atencao").length, "sem a dica de atenção");
+  assert.ok(botao("Tentar de novo"));
 });
 
 for (const [rotina, nome] of [["claude", "Claude"], ["gemini", "Gemini"]] as const) {
   test(`estado nenhum (${nome}): pensando, mensagem fixa com o passo a passo; rascunho fica; nada vai para a rotina`, async () => {
     await abrir(`?demo&ia=nenhum&rotina=${rotina}`);
     await enviar("o que treino hoje?");
-    assert.ok(raiz.porClasse("ch-pensando").length, "sem o pensando…");
+    assert.ok(raiz.porClasse("ch-pensando").length, "sem o digitando…");
     await tick(1100);
     assert.match(tela(), /ainda não conectou nenhuma IA/);
     const a = botao(`Configurar o ${nome}`);
