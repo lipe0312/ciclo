@@ -115,7 +115,7 @@ export function medirContraste(a: string, b: string): number {
 }
 
 /** Cor de cima com alfa sobre a de baixo (o vidro sobre o que passa atrás), em hex. */
-const sobre = (cima: string, alfa: number, baixo: string): string => {
+export const sobre = (cima: string, alfa: number, baixo: string): string => {
   const c = hexRgb(cima), b = hexRgb(baixo);
   return rgbHex(c.map((v, i) => Math.round(v * alfa + b[i] * (1 - alfa))) as Rgb);
 };

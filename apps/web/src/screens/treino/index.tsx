@@ -1,5 +1,6 @@
 // Espaço Treino. Abas: Hoje · Semana (tela própria) · Exercícios · Histórico · Cardio; e o modo treino em tela cheia.
 // Rotas: #treino · #treino/ativo[/<i>] · #treino/exercicios?q=&m=&eq=&t= · #treino/exercicio/<id> · #treino/historico · #treino/resumo[?j=12] · #treino/cardio
+import { FaixaAneis } from "../../lib/aneis/index.tsx";
 import { useEffect, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { EXB, activePlan, gymById, mName, suggestFor } from "../../lib/store/regras.ts";
@@ -111,6 +112,7 @@ function Hoje() {
   const lugar = S.gyms.length ? gymById(s?.gymId ?? S.ui.gymId)?.name : "peso corporal";
   return <>
     <AvisoSemAcademia />
+    <FaixaAneis />
     <div class="row between wrapx start" style="margin-bottom:12px"><div><p class="kicker">Treino de hoje · {lugar}</p><h1>{plan.name}</h1>
       <p class="small sub num" style="margin-top:4px">{plan.setsTotal} séries · ~{plan.estMinutes} min · dupla progressão, sobrar 1–2 reps</p></div>
       <div class="row" style="gap:8px">{run ? <a class="btn pri lg" href={href("treino", ["ativo", String(curIdx())])}><Icon id="play" />Continuar<span class="num"> · <Relogio /></span></a>
