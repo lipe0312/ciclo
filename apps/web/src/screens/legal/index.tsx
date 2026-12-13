@@ -1,66 +1,97 @@
-// #62 LGPD mínima: #privacidade e #termos, abertos sem sessão (o convite linka para cá antes do cadastro).
-// O controlador (nome do dono e e-mail de contato) vem do servidor (/auth/legal; o e-mail é o secret OWNER_EMAIL, nunca do repositório).
-// Os textos também aparecem dentro da etapa de aceite do cadastro (Termos/Privacidade abaixo).
+// #62/#373 Textos legais, abertos sem sessão (o convite linka para cá antes do cadastro): #termos, #privacidade, #termos/saude
+// (Aviso de saúde) e #termos/medicao (Medição e cookies). O texto vem de docs/legal/*.md (gerado em textos.gerado.ts, com versão,
+// data e SHA-256); aqui só vira elemento Preact, que escapa todo texto (nada de HTML solto). O controlador (nome e e-mail de
+// contato) vem do servidor (/auth/legal; o e-mail é o CONTATO_EMAIL, nunca do repositório). Termos/Privacidade abaixo também
+// aparecem dentro da etapa de aceite do cadastro.
 import { useEffect, useState } from "preact/hooks";
-import * as C from "@ciclo/core";
+import type { ComponentChildren } from "preact";
 import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import "../entrar/entrar.css";
+import "./legal.css";
+import { LEGAIS } from "./textos.gerado.ts";
+import type { Bloco, DocId, DocTexto, Inline } from "./tipos.ts";
 
-interface Legal { controlador: { nome: string | null; email: string | null }; versoes: Record<C.DocLegal, string> }
+interface Controlador { nome: string | null; email: string | null }
+interface Legal { controlador: Controlador; versoes: Record<string, string> }
 const dataBR = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+const doc = (id: DocId) => LEGAIS.find((d) => d.id === id) as DocTexto;
 
-export function Termos() {
-  return <div class="legal-txt">
-    <p class="tiny sub">Versão de {dataBR(C.CONSENT_VERSAO.termos)}</p>
-    <ul>
-      <li><b>Uso pessoal.</b> O Ciclo é um app de treino para uso pessoal, só para quem foi convidado.</li>
-      <li><b>Não é aconselhamento médico.</b> O app sugere treino e registra hábitos, mas não diagnostica nem trata. Dor forte, que não passa, ou qualquer condição de saúde: procure um profissional.</li>
-      <li><b>O acesso por convite pode ser revogado</b> por quem administra o app.</li>
-      <li><b>Não há garantia de disponibilidade.</b> O app pode ficar fora do ar ou mudar. Exporte seus dados quando quiser, em Conta → Privacidade e dados.</li>
-    </ul>
+function Ins({ c, ctl }: { c: Inline[]; ctl?: Controlador | null }) {
+  return <>{c.map((n, i): ComponentChildren => {
+    if (n.k === "t") return n.v;
+    if (n.k === "b") return <b key={i}><Ins c={n.c} ctl={ctl} /></b>;
+    if (n.k === "c") return <code key={i}>{n.v}</code>;
+    if (n.k === "a") return n.href.startsWith("#")
+      ? <a key={i} class="link44 tx" href={n.href}>{n.v}</a>
+      : <a key={i} class="link44 tx" href={n.href} target="_blank" rel="noopener noreferrer">{n.v}</a>;
+    if (n.v === "CONTROLADOR") return ctl?.nome ?? "quem administra este app";
+    return ctl?.email ? <a key={i} class="link44 tx" href={`mailto:${ctl.email}`}>{ctl.email}</a> : "quem te convidou";
+  })}</>;
+}
+
+function Corpo({ d, b, ctl }: { d: DocTexto; b: Bloco; ctl?: Controlador | null }) {
+  if (b.k === "h2") return <h2 id={`${d.id}-${b.id}`} tabIndex={-1}>{b.t}</h2>;
+  if (b.k === "p") return <p><Ins c={b.c} ctl={ctl} /></p>;
+  if (b.k === "q") return <blockquote class="legal-destaque"><Ins c={b.c} ctl={ctl} /></blockquote>;
+  if (b.k === "ul") return <ul>{b.li.map((li, i) => <li key={i}><Ins c={li} ctl={ctl} /></li>)}</ul>;
+  if (b.k === "ol") return <ol>{b.li.map((li, i) => <li key={i}><Ins c={li} ctl={ctl} /></li>)}</ol>;
+  return <div class="legal-tab" role="table">
+    <div class="legal-tr legal-th" role="row">{b.cab.map((h) => <span key={h} role="columnheader">{h}</span>)}</div>
+    {b.linhas.map((r, i) => <div class="legal-tr" role="row" key={i}>{r.map((c, j) => <span key={j} role="cell" data-rotulo={b.cab[j]}><Ins c={c} ctl={ctl} /></span>)}</div>)}
   </div>;
 }
 
-export function Privacidade({ controlador }: { controlador?: Legal["controlador"] | null }) {
-  const nome = controlador?.nome ?? "quem administra este app";
+/** Só o texto (usado dentro do cadastro, na etapa de aceite). */
+export function Documento({ id, controlador }: { id: DocId; controlador?: Controlador | null }) {
+  const d = doc(id);
   return <div class="legal-txt">
-    <p class="tiny sub">Versão de {dataBR(C.CONSENT_VERSAO.privacidade)}</p>
-    <h3>Controlador</h3>
-    <p>{nome}{controlador?.email ? <> · contato: <a class="link44 tx" href={`mailto:${controlador.email}`}>{controlador.email}</a></> : <> · contato: fale com quem te convidou.</>}</p>
-    <h3>Dados coletados</h3>
-    <ul>
-      <li><b>Cadastro:</b> nome, sobrenome, e-mail, sexo e nascimento.</li>
-      <li><b>Saúde (dado sensível):</b> peso, medidas, dores, exames, alimentação e treinos.</li>
-      <li><b>Técnicos:</b> aparelho, IP só em hash (nunca o IP) e sessões.</li>
-    </ul>
-    <h3>Finalidade</h3>
-    <p>Montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhamento.</p>
-    <h3>Base legal</h3>
-    <p>Consentimento específico e destacado para o dado de saúde (LGPD, art. 11, I), dado no cadastro.</p>
-    <h3>Operadores</h3>
-    <p>Cloudflare (hospedagem) e, se você conectar o Chat, a Anthropic (pela sua própria conta).</p>
-    <h3>Retenção</h3>
-    <p>Enquanto a conta existir. Apagar a conta remove tudo em até 30 dias, inclusive backups.</p>
-    <h3>Seus direitos (art. 18)</h3>
-    <p>Acesso, correção, portabilidade e exclusão, com botões na própria tela (Conta → Perfil e Conta → Privacidade e dados), e revogação do consentimento, que leva a exportar e apagar a conta.</p>
-    <h3>Segurança</h3>
-    <p>Entrada por passkey (Face ID), sem senha. Os dados ficam separados por conta: ninguém vê os dados de outra pessoa.</p>
+    <p class="tiny sub">Versão de {dataBR(d.versao)}</p>
+    <ul class="legal-resumo" aria-label="Resumo">{d.resumo.map((r, i) => <li key={i}><Ins c={r} ctl={controlador} /></li>)}</ul>
+    {d.blocos.map((b, i) => <Corpo key={i} d={d} b={b} ctl={controlador} />)}
   </div>;
 }
+export const Termos = () => <Documento id="termos" />;
+export const Privacidade = ({ controlador }: { controlador?: Controlador | null }) => <Documento id="privacidade" controlador={controlador} />;
+
+const docDaRota = (r: Route): DocId => r.screen === "privacidade" ? "privacidade" : r.parts[0] === "saude" ? "saude" : r.parts[0] === "medicao" ? "medicao" : "termos";
+const irPara = (id: string) => { const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ block: "start" }); el.focus({ preventScroll: true }); };
 
 export default function Legal({ route }: { route: Route }) {
-  const doc: C.DocLegal = route.screen === "termos" ? "termos" : "privacidade";
+  const id = docDaRota(route);
+  const d = doc(id);
   const [legal, setLegal] = useState<Legal | null>(null);
   useEffect(() => { if (SERVER) api<Legal>("GET", "/auth/legal").then(setLegal).catch(() => setLegal(null)); }, []);
+  useEffect(() => { scrollTo(0, 0); }, [id]);
+  const ctl = legal?.controlador;
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
   return <div class="entrar legal">
-    <div class="brand entrar-brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
-    <h1>{doc === "termos" ? "Termos de uso" : "Privacidade"}</h1>
-    {doc === "termos" ? <Termos /> : <Privacidade controlador={legal?.controlador} />}
-    <nav class="legal-nav" aria-label="Documentos">
-      <a class="link44" href={doc === "termos" ? "#privacidade" : "#termos"}>{doc === "termos" ? "Ler a privacidade" : "Ler os termos"}</a>
+    <div class="brand entrar-brand">Myko Health</div>{/* troque por <Marca cls="entrar-brand" /> (lib/marca) quando o componente chegar à main */}
+    <nav class="legal-abas" aria-label="Documentos">
+      {LEGAIS.map((x) => <a key={x.id} class="legal-aba" href={x.rota} aria-current={x.id === id ? "page" : undefined}>{x.curto}</a>)}
+    </nav>
+    <h1>{d.titulo}</h1>
+    <p class="tiny sub">Versão de {dataBR(d.versao)} · em vigor desde {dataBR(d.vigor)}</p>
+    <section class="legal-resumo-box" aria-labelledby="legal-resumo-t">
+      <h2 id="legal-resumo-t">Em 5 linhas</h2>
+      <ul>{d.resumo.map((r, i) => <li key={i}><Ins c={r} ctl={ctl} /></li>)}</ul>
+    </section>
+    <nav class="legal-indice" aria-label="Neste documento">
+      <h2>Neste documento</h2>
+      <ol>{d.blocos.flatMap((b) => b.k === "h2" ? [b] : []).map((h) =>
+        <li key={h.id}><button type="button" class="legal-ancora" onClick={() => irPara(`${d.id}-${h.id}`)}>{h.t}</button></li>)}</ol>
+    </nav>
+    <div class="legal-txt">{d.blocos.map((b, i) => <Corpo key={i} d={d} b={b} ctl={ctl} />)}</div>
+    <details class="legal-hash cad-doc">
+      <summary>Código do texto (para conferência)</summary>
+      <div>
+        <p class="small">Este é o código (SHA-256) do texto desta versão. Se uma letra mudar, o código muda e a versão também. O aceite guarda este código.</p>
+        <p class="legal-cod"><code>{d.hash}</code></p>
+      </div>
+    </details>
+    <nav class="legal-nav" aria-label="Voltar">
+      <a class="link44" href="#seguranca">Ver a página de segurança</a>
       <button type="button" class="btn" onClick={voltar}><Icon id="back" />Voltar</button>
     </nav>
   </div>;
