@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { S, today } from "../../lib/store/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
 import { getSemana } from "../semana/estado.ts";
 import { dispensarBoasVindas } from "./estado.ts";
@@ -52,7 +53,7 @@ export function Caminho({ marcos }: { marcos: C.Marco[] }) {
     <div class="row between wrapx" style="gap:8px"><h2>O caminho até aqui</h2><span class="small sub num">{feitos} de {marcos.length}</span></div>
     <ol class="hm-marcos" ref={trilho} tabIndex={0} aria-label="Marcos da sua evolução">
       {marcos.map((m) => {
-        const corpo = <><span class="hm-ponto" aria-hidden="true">{m.feito ? <Icon id="check" /> : null}</span>
+        const corpo = <><span class="hm-ponto" aria-hidden="true"><Lucide nome={m.feito ? "circle-check" : "circle-dashed"} tam={24} /></span>
           <span class="hm-marco-t">{m.texto}</span>
           <span class="tiny sub num">{m.feito ? ddmm(m.data!) : m.progresso ?? (m.proximo ? "próximo" : "a fazer")}</span>
           {!m.feito && !m.proximo && <span class="tiny hm-marco-cta">{m.cta}</span>}</>;

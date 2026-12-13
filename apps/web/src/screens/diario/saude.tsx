@@ -1,6 +1,7 @@
 // Saúde da semana: sono, álcool, fumo, cafeína, água e cardio (médias do core) + a regra de manutenção por saúde.
 import { C, S, calc, dates } from "../../lib/store/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { diasAlcool } from "../../lib/store/regras.ts";
 import { detalheBebida } from "../comida/bebida.tsx";
 import { fmt } from "../../lib/util.ts";
@@ -32,7 +33,7 @@ export function Saude() {
   return <Card>
     <div class="row between wrapx"><h2>Saúde da semana</h2><span class="badge num">{h.checkouts} checkouts</span></div>
     <div class="dia-stats">{stats.map(([k, v, s]) => <div key={k}><p class="tiny sub">{k}</p><p class="num dia-stat">{v}</p><p class="tiny sub">{s}</p></div>)}</div>
-    {m.suggest && <p class="small dia-alerta" role="status"><Icon id="info" />Semana de manutenção sugerida: {m.reasons.join(", ")}. O Chat considera isso na revisão.</p>}
+    {m.suggest && <Dica estado="atencao" cls="dia-aviso">Semana de manutenção sugerida: {m.reasons.join(", ")}. O Chat considera isso na revisão.</Dica>}
     <p class="tiny sub" style="margin-top:10px">Essas médias entram no resumo que o Chat lê (ciclo_estado) e na revisão de domingo.</p>
     <a class="btn full" style="margin-top:12px" href={href("diario", ["exames"])}><Icon id="info" />Exames</a>
   </Card>;

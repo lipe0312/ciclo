@@ -11,6 +11,7 @@ import { diaMedias, faltandoDoDia, naoComi } from "./medias.ts";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import type { FoodRow } from "../../lib/store/regras.ts";
 import { Card, Chip, Icon, toast } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { BarraSimples } from "../../lib/grafico/index.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
@@ -168,7 +169,7 @@ function Porcoes({ itens, nao, aj, setAj }: { itens: ItemPorcao[]; nao: string[]
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span style="flex:1 1 140px;min-width:0;overflow-wrap:anywhere"><b class="small">{i0.texto}</b><br />
             <span class="tiny sub num">≈ {fmt(i.g ?? 0)} g{i.faixa && !aj[ck] ? ` (${fmtFaixa(i.faixa)})` : ""} · ~{fmt(i.kcal)} kcal · {fmt(i.prot)} g prot</span>
-            {i.conferir && <><br /><span class="badge warn">⚠ conferir a quantidade</span></>}</span>
+            {i.conferir && <><br /><Dica estado="atencao">conferir a quantidade</Dica></>}</span>
           {sup.length > 0 && <button type="button" class="iconbtn" aria-label={`Suposições sobre ${i0.texto}`} aria-expanded={aberto === ck} onClick={() => setAberto(aberto === ck ? null : ck)}><Icon id="info" /></button>}
           <button type="button" class={`btn sm${baixa ? "" : " ghost"}`} onClick={() => abrirAjuste(i0, aj[ck], (a) => setAj(ck, a))}>Ajustar</button>
         </div>

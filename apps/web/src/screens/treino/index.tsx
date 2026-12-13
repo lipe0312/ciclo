@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { EXB, activePlan, gymById, mName, suggestFor } from "../../lib/store/regras.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { PUSH_TEXT, enablePush, pushState } from "../../lib/notificacao/index.ts";
 import type { PushState } from "../../lib/notificacao/index.ts";
 import { registerMiniBar } from "../../lib/mini-barra/index.tsx";
@@ -114,8 +115,8 @@ function Hoje() {
       <div class="row" style="gap:8px">{run ? <a class="btn pri lg" href={href("treino", ["ativo", String(curIdx())])}><Icon id="play" />Continuar<span class="num"> · <Relogio /></span></a>
         : <button type="button" class="btn pri lg" onClick={startSession} disabled={!plan.items.length}><Icon id="play" />Começar</button>}<BotaoMenu /></div></div>
     <div class="row wrapx" style="gap:8px;margin-bottom:12px"><button type="button" class="btn" onClick={() => abrirGerarOutro()}><Icon id="cycle" />Gerar outro treino</button></div>
-    {plan.leve && <p class="small" style="margin-bottom:12px"><span class="badge warn">mais leve hoje</span> <span class="sub">sobrando 3 repetições em cada série.</span></p>}
-    {!run && <div class="note" style="margin-bottom:12px"><Icon id="info" /><span>O treino abre em tela cheia: dá para sair, ver a comida ou falar com o Chat e voltar ao mesmo ponto. O dia conta como <b>feito</b> quando você toca em <b>Terminar</b>; começou sem querer? Cancele no <b>⋯</b>. Esqueceu de terminar? Fecha sozinho em <b>2 h</b> com o que foi registrado.</span></div>}
+    {plan.leve && <Dica estado="atencao" cls="dica-bloco">mais leve hoje <span class="sub">· sobrando 3 repetições em cada série.</span></Dica>}
+    {!run && <Dica estado="falta" cls="dica-bloco">O treino abre em tela cheia: dá para sair, ver a comida ou falar com o Chat e voltar ao mesmo ponto. O dia conta como <b>feito</b> quando você toca em <b>Terminar</b>; começou sem querer? Cancele no <b>⋯</b>. Esqueceu de terminar? Fecha sozinho em <b>2 h</b> com o que foi registrado.</Dica>}
     <div class="grid dash"><div class="stack">
       {plan.prehab.length > 0 && <Card><p class="kicker">Aquecimento · fortalecimento pela dor marcada</p>{plan.prehab.map((p) => <div class="row" key={p.exerciseId} style="margin-top:8px"><img class="thumb" style="width:48px;height:48px" src={`/img/ex/${encodeURIComponent(p.exerciseId)}.webp`} alt="" loading="lazy" /><div><b>{p.nm}</b><p class="small sub">2 × {p.reps[0]}–{p.reps[1]}, leve</p></div></div>)}</Card>}
       {plan.items.length ? plan.items.map((it, i) => <CardDia key={it.exerciseId + i} it={it} idx={i} run={run} />) : <Card><p class="sub">Nada para hoje com esses aparelhos.</p></Card>}</div>

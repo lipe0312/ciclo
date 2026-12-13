@@ -5,6 +5,7 @@ import { S, calc, commit } from "../../lib/store/index.ts";
 import { DIET } from "../../lib/store/regras.ts";
 import { profileChanged } from "../../lib/store/regras.ts";
 import { Card, Icon, Seg, Stepper } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
@@ -27,10 +28,9 @@ export function Metas() {
       <div><p class="small sub">Calorias (faixa adaptativa)</p><p class="big num" style="margin-top:4px">{fmt(d.kcal)}</p><p class="small sub num">faixa {fmt(d.kcal - 100)} a {fmt(d.kcal + 100)} kcal/dia</p></div>
       <Stepper value={d.kcal} step={50} onStep={(x) => change(() => { real.kcal = clamp(d.kcal + x, 1200, 6000); })} />
     </div>
-    <div class="note" style="margin-top:10px" role="note"><Icon id="info" />
-      <div class="small"><b>Por que {h ? (h.adjust === 0 ? "não mudou" : "mudou") : "ainda não mudou"}?</b>{" "}
-        {h ? <>{h.reason} <span class="sub">({longDate(h.date)})</span></> : (DIET.note || "A meta se ajusta sozinha pela tendência do peso, no máximo ±150 kcal por semana. Pese 2 a 3 vezes por semana no check-in e registre a comida: com 3 semanas de dados ela começa a se mexer.")}</div></div>
-    {h?.code === "cintura" && <div class="note warn" style="margin-top:8px" role="note"><Icon id="warn" /><div class="small">Alerta de cintura: ela subiu mais de 1 cm em 4 semanas com o peso subindo rápido. Antes de mexer no treino, a meta desceu 150 kcal.</div></div>}
+    <Dica estado="falta" cls="dica-bloco"><b>Por que {h ? (h.adjust === 0 ? "não mudou" : "mudou") : "ainda não mudou"}?</b>{" "}
+        {h ? <>{h.reason} <span class="sub">({longDate(h.date)})</span></> : (DIET.note || "A meta se ajusta sozinha pela tendência do peso, no máximo ±150 kcal por semana. Pese 2 a 3 vezes por semana no check-in e registre a comida: com 3 semanas de dados ela começa a se mexer.")}</Dica>
+    {h?.code === "cintura" && <Dica estado="atencao" cls="dica-bloco">Alerta de cintura: ela subiu mais de 1 cm em 4 semanas com o peso subindo rápido. Antes de mexer no treino, a meta desceu 150 kcal.</Dica>}
     <hr />
     <p class="small sub" style="margin-bottom:6px">Ritmo de ganho (ligado ao objetivo “{S.profile.goal?.statement ?? "braços e ombros maiores"}”)</p>
     <Seg label="Ritmo de ganho" opts={PACES.map((p): [Pace, string] => [p, PACE_NM[p]])} value={d.pace} onPick={(p) => change(() => { real.pace = p; })} />

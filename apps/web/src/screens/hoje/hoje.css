@@ -59,10 +59,9 @@
 .hm-marcos li.feito::before,.hm-marcos li.prox::before{background:var(--acc)}
 .hm-marco{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:var(--alvo);padding:0 6px 4px;text-align:center;color:inherit;text-decoration:none;border-radius:var(--r-btn)}
 a.hm-marco:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
-.hm-ponto{display:grid;place-items:center;width:28px;height:28px;border-radius:999px;border:2px solid var(--borda-ctrl);background:var(--sup);margin-bottom:4px}
-.hm-ponto .i{width:16px;height:16px}
-.feito .hm-ponto{background:var(--acc-bg);border-color:var(--acc-bg);color:var(--acc-txt)}
-.prox .hm-ponto{border-color:var(--acc);box-shadow:0 0 0 4px var(--hatch)}
+.hm-ponto{display:grid;place-items:center;width:28px;height:28px;color:var(--sub);margin-bottom:4px}
+.feito .hm-ponto{color:var(--acc)}
+.prox .hm-ponto{color:var(--acc)}
 .hm-marco-t{font-size:13px;font-weight:700;line-height:1.25}
 .hm-marco-cta{color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:2px}
 
