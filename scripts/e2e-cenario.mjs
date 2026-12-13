@@ -809,20 +809,31 @@ async function lateralRetratil(c) {
   const grade = () => c.ev(`(() => { let g = document.getElementById('sonda-grade'); if (!g) { g = document.createElement('div'); g.id = 'sonda-grade'; g.className = 'grade-cartoes'; g.dataset.col = '3';
     for (let i = 0; i < 3; i++) { const d = document.createElement('div'); d.className = 'card'; d.textContent = 'Cartão ' + (i + 1); g.append(d); } document.querySelector('.main > .wrap').append(g); }
     const n = getComputedStyle(g).gridTemplateColumns.split(' ').length, u = g.lastElementChild.getBoundingClientRect().width, t = g.getBoundingClientRect().width;
-    return n + '|' + (Math.abs(u - t) < 1); })()`);
+    const m = document.querySelector('.main'), cs = getComputedStyle(m), w = Math.round(m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+    return JSON.stringify({ n, estica: Math.abs(u - t) < 1, w }); })()`);
   await passo("1280: recolhe e abre a lateral pelo botão de 44 px", async () => {
     await tam(1280); await c.ev("localStorage.removeItem('ciclo:lateral')"); await c.abrir(`${BASE}/#hoje`);
     ok(await c.esperar("!!document.querySelector('.side-btn')", 10000), "o botão da lateral não apareceu");
     igual(await lat(), JSON.stringify(["aberta", 274, "true", true]), "aberta");
-    igual(await grade(), "2|true", "aberta: 2 colunas e o 3º cartão (órfão) estica pela linha");
     await c.clicar("Menu lateral", ".side"); ok(await c.esperar("document.documentElement.dataset.lateral === 'recolhida'"), "não recolheu");
     await sleep(900); igual(await lat(), JSON.stringify(["recolhida", 98, "false", true]), "recolhida");
-    igual(await grade(), "3|false", "recolhida: a .grade-cartoes[data-col=3] ganha a 3ª coluna (contêiner ≥ 1100 px), sem órfão");
     igual(await c.ev("localStorage.getItem('ciclo:lateral')"), "recolhida", "escolha guardada");
     await c.recarregar(); ok(await c.esperar("!!document.querySelector('.side-btn')", 10000), "recarregou sem o botão");
     igual(await lat(), JSON.stringify(["recolhida", 98, "false", true]), "a escolha vale depois de recarregar");
     await c.clicar("Menu lateral", ".side"); await sleep(900);
     igual(await lat(), JSON.stringify(["aberta", 274, "true", true]), "abriu de novo");
+  }, c);
+  await passo("1440: recolher a lateral reorganiza a grade pelo contêiner (2 colunas + órfão esticado → 3 colunas)", async () => {
+    // 1440 e não 1280: com a barra de rolagem da CI (~15 px) o contêiner em 1280 recolhida fica abaixo de 1100 px
+    await tam(1440); await sleep(300);
+    const aberta = JSON.parse(await grade());
+    ok(aberta.w >= 760 && aberta.w < 1100, `aberta: contêiner de ${aberta.w} px deveria ficar entre 760 e 1100`);
+    igual(`${aberta.n}|${aberta.estica}`, "2|true", "aberta: 2 colunas e o 3º cartão (órfão) estica pela linha");
+    await c.clicar("Menu lateral", ".side"); await sleep(900);
+    const recolhida = JSON.parse(await grade());
+    ok(recolhida.w >= 1100, `recolhida: contêiner de ${recolhida.w} px deveria passar de 1100`);
+    igual(`${recolhida.n}|${recolhida.estica}`, "3|false", "recolhida: 3 colunas, sem órfão");
+    await c.clicar("Menu lateral", ".side"); await sleep(900);
     await c.ev("localStorage.removeItem('ciclo:lateral')"); await tam(390);
   }, c);
 }
