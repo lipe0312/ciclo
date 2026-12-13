@@ -40,6 +40,12 @@ LGPD em paralelo, 1 frente leve por onda quando houver vaga: #218 → #373 → #
 | 3 | #453 D-04 desenho do Diário | opus | #458 | c490b88 | 2026-12-13 | opções A aceitas (#434) |
 | 3 | #398 tema + #400 parcial | sonnet | #459 | 755dbe4 | 2026-12-13 | #400 aberta até #401 |
 | 3 | follow-up da onda | — | #461 | — | 2026-12-13 | não bloqueantes; JS 129,9/130 KB |
+| 4 | #409 revisor de tela | sonnet | #463 | 7d2167e | 2026-12-13 | teste de classes antigas → #455 |
+| 4 | #461 follow-up da onda 3 | sonnet | #464 | c3114c1 | 2026-12-13 | |
+| 4 | #460 fotos fora da produção | sonnet | #465 | cb9b551 | 2026-12-13 | #460 aberta: trocar por CC BY-SA |
+| 4 | #380 linguagem que protege | sonnet (revisor-lgpd opus) | #466 | 813c282 | 2026-12-13 | |
+| 4 | #401 Onda + #402 folha (fecha #400) | opus | #467 | acace24 | 2026-12-13 | e2e sem WebGL; JS 129,8/130 KB |
+| 4 | follow-up da onda | — | #468 | — | 2026-12-13 | não bloqueantes |
 
 
 **Desde a onda 3:** issues de tela seguem também `docs/design/principios-ui.md` (M1–M13, L1–L5, P1–P10) e a "Constraint global do redesign" (layout novo em 100%, erros pela #452). Novas: #452 erros, #453 Diário, #454 telas soltas, #455 varredura, #460 fotos.
