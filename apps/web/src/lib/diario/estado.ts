@@ -62,7 +62,7 @@ function seedDemo() {
       { nome: "Ferritina", valor: 140, unidade: "ng/mL", referencia: "30–400", status: "dentro" },
       { nome: "Glicemia de jejum", valor: 88, unidade: "mg/dL", referencia: "70–99", status: "dentro" },
       { nome: "TSH", valor: 2.1, unidade: "mUI/L", referencia: "0,4–4,0", status: "dentro" }],
-      mudancas: ["Vitamina D baixa: 15 min de sol por dia e conversar com o médico sobre suplementar."], aviso: C.EXAM_AVISO } }];
+      mudancas: ["Vitamina D abaixo da referência do laudo: vale conversar com o médico. O treino segue como está."], aviso: C.EXAM_AVISO } }];
 }
 
 let demoCarregando: Promise<void> | undefined;
