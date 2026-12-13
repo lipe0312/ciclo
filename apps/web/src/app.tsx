@@ -10,7 +10,6 @@ import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
 import { Faixa, hideFaixa, setFaixaRerender, showFaixa } from "./lib/faixa/index.tsx";
 import { MiniBarra } from "./lib/mini-barra/index.tsx";
 import { Icon, Toast } from "./lib/ui/index.tsx";
-import { lsGet, lsSet } from "./lib/util.ts";
 import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
 import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
@@ -49,14 +48,12 @@ const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
 
 function pillText() { return !SERVER ? "Demonstração" : queue.length ? `Offline · ${queue.length} na fila` : navigator.onLine ? "Online" : "Offline"; }
 
-// D-04 #410: sem atributo = Reishi escuro; o modo vai em data-modo (a escolha de tema e "seguir o sistema" são as issues #397/#398).
-// "ciclo:theme" guarda "dark" | "light" como antes, para quem já escolheu.
+// #398/#400 A aparência (tema, modo, vidro, gráficos) vive em lib/aparencia: ./aplicar.ts pinta ao abrir (main.tsx) e o resto baixa à parte.
+// O botão da lua alterna claro/escuro na hora e grava a escolha na conta pelo mesmo caminho do seletor.
 function toggleTheme() {
-  const r = document.documentElement;
-  const claro = r.dataset.modo === "claro";
-  r.dataset.modo = claro ? "escuro" : "claro"; lsSet("ciclo:theme", claro ? "dark" : "light");
+  const claro = document.documentElement.dataset.modo === "claro";
+  void import("./lib/aparencia/index.ts").then((m) => { m.escolher({ modo: claro ? "escuro" : "claro" }); return m.gravar({ modo: claro ? "escuro" : "claro" }); }).catch(() => {});
 }
-const th = lsGet<string | null>("ciclo:theme", null); if (th) document.documentElement.dataset.modo = th === "light" ? "claro" : "escuro";
 
 const route2Of = (route: Route, screen: string): Route =>
   screen === route.screen ? route : screen === "chat" && route.screen === "claude" ? { ...route, screen } : { screen, parts: [], query: {} };

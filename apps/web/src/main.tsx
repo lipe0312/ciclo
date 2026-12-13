@@ -16,18 +16,21 @@ import { loadFood } from "./lib/store/regras.ts";
 import { recarregarDiasBuscados } from "./screens/comida/dia.tsx";
 import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
+import { aplicarDoAparelho } from "./lib/aparencia/aplicar.ts";
 
 setHttpErrorHandler(toast);
+aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
 
 async function boot() {
+  let comSessao = false; // #398 a preferência da conta só se busca com a sessão confirmada (sem ela, /api/preferencias daria 401 à toa)
   if (!SERVER) { seedDemo(); loadLocal(); }
   else {
     loadLocal();
-    try { await loadServer(); }
+    try { await loadServer(); comSessao = true; }
     catch (e: any) {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
       // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"
-      else if (ehContaAdmin(e)) { /* nada: não é falta de rede */ }
+      else if (ehContaAdmin(e)) { comSessao = true; /* não é falta de rede; a aparência vale também para a administração */ }
       else showFaixa({ id: "boot", tone: "warn", text: "Sem conexão: usando o que está no aparelho." });
     }
     if ("serviceWorker" in navigator) {
@@ -54,5 +57,7 @@ async function boot() {
   if (!S.ui.minutesSet) { S.ui.minutes = calc().minutes; S.ui.minutesSet = true; S.ui.format = calc().dynamics; }
   if (S.session && !S.session.finishedAt && C.resolveSession(S.session, Date.now()).status === "fechado_auto") autoClose();
   render(<App />, document.getElementById("app")!);
+  // #398/#400 depois de pintar: a preferência da conta (só com sessão) e o teste de fps do automático, fora do JS inicial (#64)
+  void import("./lib/aparencia/index.ts").then(async (m) => { m.iniciar(); if (comSessao) await m.sincronizar(); });
 }
 boot();

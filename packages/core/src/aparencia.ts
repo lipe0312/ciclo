@@ -3,7 +3,7 @@
 // é gravada (§3.4h). A lateral recolhida fica no aparelho (D-02 §12.2) e "Vibrar ao confirmar" não é campo (D-02 §13).
 // TS puro, sem dependência.
 
-import { TEMA_IDS, TEMA_PADRAO } from "./temas.ts";
+import { TEMA_IDS, TEMA_PADRAO } from "./temas-ids.ts";
 import type { TemaId } from "./temas.ts";
 
 export const CAMPOS_APARENCIA = ["tema", "modo", "vidro", "graf"] as const;
@@ -38,4 +38,25 @@ export function aparenciaDaLinha(r: Partial<Record<(typeof CAMPOS_APARENCIA)[num
 /** Chaves próprias do corpo que não são um dos 4 campos (inclusive `__proto__` vindo do JSON). Vazio = só campos conhecidos. */
 export function camposForaDaAparencia(b: object): string[] {
   return Object.keys(b).filter((k) => !(CAMPOS_APARENCIA as readonly string[]).includes(k));
+}
+
+// ---- #398 Personalize o seu tema (D-01 §3.1): estado "Pular", modo resolvido e atributos do <html> ----
+
+/** Estado de "Pular": a pessoa não escolheu nada, então fica o padrão da conta (Reishi escuro). Devolve uma cópia editável. */
+export const aoPular = (): PreferenciaAparencia => ({ ...APARENCIA_PADRAO });
+
+/** "Automático" segue o sistema (claro/escuro do aparelho); Claro e Escuro são fixos. */
+export const resolverModo = (modo: ModoAparencia, sistemaEscuro: boolean): "claro" | "escuro" =>
+  modo === "sistema" ? (sistemaEscuro ? "escuro" : "claro") : modo;
+
+/** O que vai no <html>: tema, modo já resolvido, vidro e o nível gráfico já decidido (`auto` nunca fica no DOM, #400). */
+export function atributosHtml(p: PreferenciaAparencia, nivel: "alto" | "eco", sistemaEscuro: boolean) {
+  return { "data-tema": p.tema, "data-modo": resolverModo(p.modo, sistemaEscuro), "data-vidro": p.vidro, "data-graf": nivel } as const;
+}
+
+/** Só os campos que mudaram (para o PUT parcial de /api/preferencias); nada mudou = objeto vazio. */
+export function camposAlterados(antes: PreferenciaAparencia, depois: PreferenciaAparencia): Partial<PreferenciaAparencia> {
+  const r: Record<string, string> = {};
+  for (const k of CAMPOS_APARENCIA) if (antes[k] !== depois[k]) r[k] = depois[k];
+  return r as Partial<PreferenciaAparencia>;
 }

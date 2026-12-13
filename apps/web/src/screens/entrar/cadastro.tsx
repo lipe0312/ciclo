@@ -1,6 +1,7 @@
 // #173 "Crie sua conta no Ciclo", enxuto: do link do convite a "conta criada" em 3 telas, sem CPF e sem dado de saúde.
 // Convite (/#convite/<código>): [1 convite: o que é, até quando vale] → [2 conta: e-mail do convite, nome, sobrenome, 18+, aceite, Turnstile,
-// "Como você quer entrar?" Face ID ou Google] → [3 códigos de recuperação] → cartão "2º jeito de entrar" → Primeiros passos.
+// "Como você quer entrar?" Face ID ou Google] → [3 códigos de recuperação] → [#398 Personalize o seu tema, passo 2 de 3, fácil de pular]
+// → cartão "2º jeito de entrar" → Primeiros passos (passo 3 de 3). As 3 telas da conta formam o "Passo 1 de 3".
 // Sexo e nascimento saíram daqui: os Primeiros passos pedem se faltarem. Reset de acesso: boas-vindas → Face ID → códigos.
 // Primeiro acesso do dono: o CÓDIGO de configuração e o e-mail vêm SEMPRE antes de tudo (conferidos no servidor antes de avançar).
 // Aberto dentro de Instagram/Facebook/TikTok…: só o aviso "abra no Safari/Chrome" (aviso-app.tsx). O botão fica logo abaixo dos campos
@@ -14,6 +15,7 @@ import { AvisoApp } from "./aviso-app.tsx";
 import { Codigos } from "./codigos.tsx";
 import { SegundoJeito } from "./segundo-jeito.tsx";
 import { Instalar } from "./instalar.tsx";
+import { Tema } from "./tema.tsx";
 import { appInstalado } from "./instalar-evento.ts";
 import { Turnstile } from "./turnstile.tsx";
 import { conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, seloPiloto } from "./convite.ts";
@@ -22,7 +24,7 @@ import { Privacidade, Termos } from "../legal/index.tsx";
 import "./entrar.css";
 
 interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailMascarado: string | null; por: string; expiresAt: number; fimTestes?: string | null }
-type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "segundo" | "instalar";
+type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
 function irPara(h: string) { location.hash = h; location.reload(); }
 
 export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void }) {
@@ -55,7 +57,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
   const reset = !!prev?.reset;
   const etapas: Etapa[] = modo === "dono" ? ["setup", "conta", "codigos"] : reset ? ["boas", "faceid", "codigos"] : ["convite", "conta", "codigos"];
-  const i = Math.max(0, etapa === "segundo" || etapa === "instalar" ? etapas.length - 1 : etapas.indexOf(etapa)), pct = Math.round(((i + 1) / etapas.length) * 100);
+  const i = Math.max(0, etapa === "tema" || etapa === "segundo" || etapa === "instalar" ? etapas.length - 1 : etapas.indexOf(etapa)), pct = 33; // as telas da conta são o passo 1 de 3 (#398)
   const proxima = () => setEtapa(etapas[Math.min(etapas.length - 1, i + 1)]);
   const anterior = () => (i === 0 ? onSair() : setEtapa(etapas[i - 1]));
   const set = (k: "setup" | "email" | "nome" | "sobrenome") => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
@@ -68,7 +70,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const falta = [!C.emailValido(f.email) && "o e-mail", !nomeOk && "nome e sobrenome", !f.maior18 && "a caixa de 18 anos", !f.aceite && "o aceite dos termos"].filter(Boolean) as string[];
   const contaPronta = falta.length === 0 && (!robo || !!token);
   const pode: Record<Etapa, boolean> = {
-    convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: contaPronta, faceid: true, codigos: true, segundo: true, instalar: true,
+    convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: contaPronta, faceid: true, codigos: true, tema: true, segundo: true, instalar: true,
   };
   const sem = !SERVER ? "Na demonstração não há conta: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const novoToken = () => { if (robo) { setToken(""); setTsVez((n) => n + 1); } };
@@ -129,12 +131,15 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const form = (onOk: () => void, conteudo: ComponentChildren) =>
     <form class="cad-form" onSubmit={(e) => { e.preventDefault(); if (pode[etapa] && !busy) onOk(); }} noValidate>{conteudo}</form>;
 
+  // #398 passo 2 de 3: tela própria (cabeçalho, prévia e rodapé de vidro), logo depois dos códigos; Pular e Continuar seguem para o 2º jeito
+  if (etapa === "tema") return <Tema onFim={() => setEtapa("segundo")} />;
+
   return <div class="entrar cad">
     <div class="cad-top">
       <button type="button" class="btn ghost" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo" || etapa === "instalar"}><Icon id="back" />Voltar</button>
-      <span class="small sub num" aria-hidden="true">{i + 1} de {etapas.length}</span>
+      <span class="small sub num" aria-hidden="true">Passo 1 de 3</span>
     </div>
-    <div class="pp-bar" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
+    <div class="pp-bar" role="progressbar" aria-label="Cadastro: passo 1 de 3" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
     <p class="kicker cad-kicker">{modo === "dono" ? "Primeiro acesso" : reset ? "Recupere o acesso" : prev?.admin ? "Conta de administração" : "Crie sua conta no Ciclo"}</p>
 
     {etapa === "convite" && prev && form(proxima, <>
@@ -213,7 +218,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       <button type="button" class="btn pri lg full" disabled={busy || !!sem || (robo && !token)} onClick={criar}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Criar Face ID neste aparelho"}</button>
     </div>}
 
-    {etapa === "codigos" && <Codigos codigos={codigos} okLabel={reset ? "Já guardei, abrir o app" : "Já guardei, continuar"} onOk={() => (reset ? irPara("#hoje") : setEtapa("segundo"))} />}
+    {etapa === "codigos" && <Codigos codigos={codigos} okLabel={reset ? "Já guardei, abrir o app" : "Já guardei, continuar"} onOk={() => (reset ? irPara("#hoje") : setEtapa("tema"))} />}
     {etapa === "segundo" && <SegundoJeito google={google && SERVER} onFim={() => (appInstalado() ? irPara("#hoje") : setEtapa("instalar"))} />}
     {etapa === "instalar" && <Instalar contexto="cadastro" onFim={() => irPara("#hoje")} />}
   </div>;

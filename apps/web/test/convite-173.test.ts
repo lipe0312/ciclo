@@ -177,11 +177,11 @@ test("convite no Safari: selo, validade e cadastro com dica do domínio e campo 
   const seg = raiz.todos().find((e) => e.localName === "a" && texto(e) === "Por que é seguro")!;
   assert.equal(seg.getAttribute("href"), "#seguranca");
   assert.ok(!t.includes("sexo") && !t.includes("Sexo") && !/nascimento/i.test(t));
-  assert.match(t, /1 de 3/);
+  assert.match(t, /Passo 1 de 3/);
 
   enviar(raiz, "Criar minha conta"); await tick();
   t = texto(raiz);
-  assert.match(t, /2 de 3/);
+  assert.match(t, /Passo 1 de 3/);
   assert.ok(t.includes("… @exemplo.com"), "dica do domínio visível");
   assert.ok(!t.includes("bia@exemplo.com"), "endereço completo fora da prévia");
   const emails = campos(raiz).filter((c) => c.getAttribute("type") === "email");
@@ -210,9 +210,14 @@ test("convite no Safari: selo, validade e cadastro com dica do domínio e campo 
   for (const k of ["sexo", "nascimento"]) assert.ok(!(k in opcoes), `${k} não vai mais no cadastro`);
   assert.deepEqual(opcoes.aceite && Object.keys(opcoes.aceite).sort(), ["privacidade", "termos"]);
   assert.ok(texto(raiz).includes("Guarde estes 8 códigos"), "conta criada: códigos");
-  assert.match(texto(raiz), /3 de 3/);
+  assert.match(texto(raiz), /Passo 1 de 3/);
 
   botao(raiz, "Já guardei, continuar")!.click(); await tick();
+  // #398 passo 2 de 3: Personalize o seu tema, Reishi marcado; Pular segue sem gravar
+  assert.ok(texto(raiz).includes("Personalize o seu tema") && /Passo 2 de 3/.test(texto(raiz)));
+  assert.ok(botao(raiz, "Pular") && botao(raiz, "Continuar com Reishi"));
+  botao(raiz, "Pular")!.click(); await tick();
+  assert.ok(!chamadas.some((c) => c.path === "/api/preferencias"), "Pular não grava");
   assert.ok(texto(raiz).includes("Adicione um 2º jeito de entrar"));
   assert.ok(botao(raiz, "Agora não"), "'Agora não' sempre visível");
   fim();

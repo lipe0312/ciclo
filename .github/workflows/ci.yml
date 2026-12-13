@@ -63,6 +63,8 @@ jobs:
       # #204 o convite (cadastro enxuto + passkey virtual) e o aviso do navegador de app, cada um no seu roteiro
       - run: npm run e2e:convite-novo
         timeout-minutes: 6
+      - run: npm run e2e:convite-tema
+        timeout-minutes: 6
       - run: npm run e2e:convite-app
         timeout-minutes: 6
       - run: npm run e2e:pular

@@ -11,7 +11,7 @@ import { subirCenarioFilho } from "./cenarios/processo.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -87,8 +87,9 @@ const STUB_CONVITE = `(() => {
   const b64 = 'AAAAAAAAAAAAAAAAAAAAAA';
   window.fetch = (u, i) => {
     const path = new URL(typeof u === 'string' ? u : u.url, location.href).pathname;
-    if (!location.hash.startsWith('#convite') || !path.startsWith('/auth/')) return orig(u, i);
+    if (!location.hash.startsWith('#convite') || (!path.startsWith('/auth/') && path !== '/api/preferencias')) return orig(u, i);
     const body = i && i.body ? JSON.parse(i.body) : null;
+    if (path === '/api/preferencias') { if (i && i.method === 'PUT') { window.__corpos.push({ path, body }); return Promise.resolve(json({ ok: true, preferencias: body })); } return Promise.resolve(json({ preferencias: { tema: 'reishi', modo: 'escuro', vidro: 'padrao', graf: 'auto' } })); } // #398 o passo 2 grava a escolha (a conta do cenário é de mentira)
     if (path === '/auth/status') return Promise.resolve(json({ bootstrap: false, turnstile: null, vagas: { usadas: 3, max: 50, teto: 50 }, google: true }));
     if (path === '/auth/convite') { window.__corpos.push({ path, body }); return Promise.resolve(json({ reset: false, nome: 'Bia', emailMascarado: '… @exemplo.com', por: 'Dona Teste', expiresAt: Date.now() + 3 * 86400000 + 4 * 3600000 + 60000, fimTestes: '2027-01-31' })); }
     if (path === '/auth/register/options') { window.__corpos.push({ path, body });
@@ -126,12 +127,12 @@ async function conviteNovo(c) {
     ok(/Este convite vale até .+ às \d{2}:\d{2}/.test(t) && /Faltam 3 dias e 4 h/.test(t), "sem a validade e a contagem");
     igual(await c.ev("document.querySelectorAll('.cad-frases li').length"), 3, "frases do que o app faz");
     igual(await c.ev("[...document.querySelectorAll('#app a')].find((a) => a.textContent.trim() === 'Por que é seguro')?.getAttribute('href')"), "#seguranca", "link 'Por que é seguro'");
-    ok(t.includes("1 de 3"), "progresso");
+    ok(t.includes("Passo 1 de 3"), "progresso");
   }, c);
   await passo("convite: Criar minha conta abre o cadastro enxuto (2 de 3) com a dica do domínio", async () => {
     await c.clicar("Criar minha conta");
     const t = await c.texto();
-    ok(t.includes("2 de 3") && t.includes("… @exemplo.com"), "sem a dica do domínio");
+    ok(t.includes("Passo 1 de 3") && t.includes("… @exemplo.com"), "sem a dica do domínio");
     ok(!t.includes("bia@exemplo.com"), "endereço completo na prévia");
     igual(await c.ev("document.querySelector('#app input[type=email]')?.value"), "", "e-mail inicial");
     igual(await c.ev("[...document.querySelectorAll('#app label')].filter((l) => /sexo|nascimento|cpf/i.test(l.textContent)).length"), 0, "campo que não é do cadastro enxuto");
@@ -158,10 +159,31 @@ async function conviteNovo(c) {
     igual(o.convite, CONVITE, "convite");
     igual(o.email, "bia@exemplo.com", "e-mail digitado");
     ok(!("sexo" in o) && !("nascimento" in o), "sexo ou nascimento ainda vão no cadastro");
-    ok((await c.texto()).includes("3 de 3"), "progresso");
+    ok((await c.texto()).includes("Passo 1 de 3"), "progresso");
   }, c);
-  await passo("convite: depois dos códigos vem 'Adicione um 2º jeito de entrar', com 'Agora não' sempre visível", async () => {
+  await passo("convite (#398): depois dos códigos vem 'Personalize o seu tema' (passo 2 de 3) com Reishi marcado e Pular; escolher e Continuar grava", async () => {
     await c.clicar("Já guardei, continuar");
+    ok(await c.esperar("document.body.innerText.includes('Personalize o seu tema')", 8000), `sem o passo do tema (${(await c.texto()).slice(0, 160)})`);
+    const t = await c.texto();
+    const minusculo = t.toLowerCase(); // o rótulo "Vidro" é caixa alta por CSS
+    ok(t.toLowerCase().includes("passo 2 de 3") && t.includes("Pular") && t.includes("Continuar com Reishi") && t.includes("Automático") && minusculo.includes("vidro") && minusculo.includes("gráficos"), `faltam peças do passo 2 (${t.replace(/\s+/g, " ").slice(0, 200)})`);
+    igual(await c.ev("[...document.querySelectorAll('.tm-op')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.querySelector('b').textContent)"), ["Reishi"], "Reishi marcado ao abrir");
+    igual(await c.ev("document.documentElement.getAttribute('data-tema') + '/' + document.documentElement.getAttribute('data-modo')"), "reishi/escuro", "abre em Reishi escuro");
+    igual(await c.ev("document.documentElement.scrollWidth > innerWidth + 1"), false, "rolagem lateral");
+    await c.clicar("Lume", ".tm-ops");
+    ok(await c.esperar("document.documentElement.getAttribute('data-tema') === 'lume'", 4000), "o tema não repintou ao vivo");
+    ok((await c.texto()).includes("Continuar com Lume"), "o botão não passou a dizer Lume");
+    await c.clicar("Claro", ".tm-modo");
+    ok(await c.esperar("document.documentElement.getAttribute('data-modo') === 'claro'", 4000), "o modo claro não aplicou");
+    await c.clicar("Eco", ".tm-seg");
+    ok(await c.esperar("document.documentElement.getAttribute('data-graf') === 'eco'", 4000), "o nível Econômico não aplicou (#400)");
+    ok((await c.texto()).includes("Você escolheu Econômico"), "sem a razão escrita do Econômico");
+    await c.clicar("Continuar com Lume");
+    ok(await c.esperar("document.body.innerText.includes('Adicione um 2º jeito de entrar')", 8000), `Continuar não seguiu (${(await c.texto()).slice(0, 160)})`);
+    const g = await c.ev("window.__corpos.filter((x) => x.path === '/api/preferencias').pop()?.body");
+    igual(g, { tema: "lume", modo: "claro", vidro: "padrao", graf: "eco" }, "preferência gravada");
+  }, c);
+  await passo("convite: depois do 2º jeito vem 'Adicione um 2º jeito de entrar', com 'Agora não' sempre visível", async () => {
     const t = await c.texto();
     ok(t.includes("Adicione um 2º jeito de entrar") && t.includes("Criar passkey em outro aparelho") && t.includes("Conectar o Google") && t.includes("Agora não"), "sem o cartão do 2º jeito");
     await c.clicar("Criar passkey em outro aparelho"); // outra passkey (o autenticador virtual atende)
@@ -172,6 +194,30 @@ async function conviteNovo(c) {
     ok(await c.esperar("document.body.innerText.includes('Instale o Ciclo no iPhone')", 6000), `sem a tela de instalar (${(await c.texto()).slice(0, 160)})`);
     await c.clicar("Pular por agora");
     await c.esperar("location.hash === '#hoje'", 8000); await c.esperar("document.readyState === 'complete'", 8000);
+  }, c);
+}
+
+/** #398 O passo 2 de 3 pelo outro lado: tocar num tema e depois "Pular" mantém Reishi escuro e não grava nada. */
+async function conviteTema(c) {
+  await c.send("WebAuthn.enable", {});
+  await c.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await prepararConvite(c, UA_SAFARI);
+  await passo("tema: até os códigos de recuperação com o convite de teste", async () => {
+    await abrirConvite(c);
+    await c.clicar("Criar minha conta");
+    ok(await escrever(c, "#cad-sobre", "Teste") && await caixa(c, "Li e aceito") && await caixa(c, "Tenho 18 anos") && await escrever(c, "#cad-email", "bia@exemplo.com"), "não deu para preencher o cadastro");
+    await c.clicar("Face ID / digital");
+    ok(await c.esperar("document.querySelector('.codigos')", 10000), "não chegou aos códigos");
+    await c.clicar("Já guardei, continuar");
+    ok(await c.esperar("document.body.innerText.includes('Personalize o seu tema')", 8000), "sem o passo do tema");
+  }, c);
+  await passo("tema: tocar em Musgo repinta; Pular volta ao Reishi escuro, não grava e segue para o 2º jeito", async () => {
+    await c.clicar("Musgo", ".tm-ops");
+    ok(await c.esperar("document.documentElement.getAttribute('data-tema') === 'musgo'", 4000), "o tema não repintou");
+    await c.clicar("Pular");
+    ok(await c.esperar("document.body.innerText.includes('Adicione um 2º jeito de entrar')", 8000), "Pular não seguiu");
+    igual(await c.ev("document.documentElement.getAttribute('data-tema') + '/' + document.documentElement.getAttribute('data-modo')"), "reishi/escuro", "Pular mantém o padrão");
+    igual(await c.ev("window.__corpos.filter((x) => x.path === '/api/preferencias').length"), 0, "Pular não grava nada");
   }, c);
 }
 
