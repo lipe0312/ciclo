@@ -3,6 +3,8 @@ export interface LimiteBinding { limit(o: { key: string }): Promise<{ success: b
 
 export interface Env {
   DB: D1Database;
+  /** #375 SÓ teste: troca o catálogo de consentimentos (liga os itens novos). Em produção fica ausente = o do core. */
+  catalogoConsent?: import("@ciclo/core").Catalogo;
   RL_IP?: LimiteBinding;       // #230: por origem, todas as rotas (120/min)
   RL_AUTH?: LimiteBinding;     // #230: por origem em /auth/* e /oauth/authorize|decidir|pedido (20/min)
   RL_CONTA?: LimiteBinding;    // #230: por credencial válida (HMAC do cookie em /api/*, do Bearer em /mcp*) (300/min)

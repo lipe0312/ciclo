@@ -39,6 +39,13 @@ O aceite deve guardar `user_id`, documento, **versão**, **hash do texto**, data
 - Ligar a tela legal (`#termos`, `#privacidade`, `#termos/saude`, `#termos/medicao`) ao módulo gerado: abas, índice com âncoras, "Em 5 linhas", código do texto e Voltar (versão anterior desta tela foi revisada e descartada nesta PR; o gerador já produz os blocos que ela precisa).
 - Os textos descrevem a **medição** (L-06), o **apagar em 7 dias** (#218) e os **aceites separados**: só valem quando o app os cumprir.
 
+## Como o servidor guarda a prova (#375, mecanismo pronto e DESLIGADO)
+
+- Core: `packages/core/src/consentimento.ts` (catálogo dos itens, `TEXTOS_LEGAIS` com versão, SHA-256 e as 5 linhas "o que mudou", e `OPERADORES_TRANSFERENCIA`, que nomeia cada operador e país, **Open Food Facts incluído**). O teste `consentimento-375.test.ts` compara `TEXTOS_LEGAIS` com `docs/legal/gerado/`: **rodou `gerar.ts`, atualize a tabela do core** (versão, `sha256`, `resumo`).
+- Itens novos (`aviso_saude`, `saude_dados`, `transferencia_internacional`, `medicao_detalhada`) estão `vigente: false`; `relogio` e `relogio_transferencia` são tipos previstos, sem tela nem texto. Desligado = o servidor não pede, não aceita e não bloqueia ninguém. `CONSENT_VERSAO` **não mudou**.
+- **Para publicar** (junto de L-06/#218): em `TEXTOS_LEGAIS` preencher `publicadoEm` de cada texto; em `CATALOGO` pôr `vigente: true` nos itens novos e a versão de `termos`/`privacidade` igual à do texto (`CONSENT_VERSAO` em `cadastro.ts`); revisar `operadores.md`/Política (o Open Food Facts ainda falta na Política v1). Quem já tem conta cai em re-aceite (a API devolve o resumo); o aceite só vira prova com hash depois de `publicadoEm`.
+- Aceite = linha de INSERÇÃO em `consent` (item, versão, hash, UTC do servidor, controle `cadastro`/`reaceite`/`privacidade`, HMAC do IP); revogar = outra linha. Apagar a conta apaga tudo (ADR-0022).
+
 ## Antes de publicar (manual do dono)
 
 - Confirmar o **plano real do D1** e o número de dias do Time Travel (a Política diz **7 dias** e **15 dias no total** da eliminação). Se mudar, mudar a Política (versão nova).

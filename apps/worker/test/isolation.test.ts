@@ -154,6 +154,9 @@ async function matriz(env: any, ana: string, bia: string) {
     ["POST /api/account/sessions/:id/ok", () => a("POST", `/api/account/sessions/${B.sessao}/ok`, {}), 404],
     ["PATCH /api/account/perfil", () => a("PATCH", "/api/account/perfil", { alturaCm: 170 })],
     ["POST /api/account/consent", () => a("POST", "/api/account/consent", { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade })],
+    // #375: a lista e a revogação dos consentimentos são só da A (a matriz com o catálogo ligado e as duas contas: consentimentos-375.test.ts)
+    ["GET /api/account/consents", () => a("GET", "/api/account/consents")],
+    ["POST /api/account/consent/revogar", () => a("POST", "/api/account/consent/revogar", { itens: { saude_dados: true } }), 400],
     ["POST /api/account/recovery-codes", () => a("POST", "/api/account/recovery-codes", {}), 201],
     ["GET /api/account/people", () => a("GET", "/api/account/people"), 403],
     ["POST /api/account/invites", () => a("POST", "/api/account/invites", {}), 403],

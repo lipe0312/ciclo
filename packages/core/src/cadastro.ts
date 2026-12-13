@@ -4,6 +4,7 @@
 import { IDADE_MINIMA, OPCIONAIS_PERFIL, perfilVazio } from "./perfil.ts";
 import type { PerfilApp, PerfilRascunho } from "./perfil.ts";
 import { nomeValido } from "./conta.ts";
+import type { ItemConsent } from "./consentimento.ts";
 
 const DIA = 86_400_000;
 
@@ -72,7 +73,8 @@ export function recusaNascimento(v: unknown, hoje: string): "menor" | "data" | n
   return typeof v === "string" && ISO.test(v) && v <= hoje && idade(v, hoje) < IDADE_MINIMA ? "menor" : "data";
 }
 
-export interface Cadastro { nome: string; sobrenome: string; sexo: Sexo | null; nascimento: string | null }
+/** `aceites` (#375): os itens de consentimento que a pessoa marcou no cadastro; o fim da cerimônia grava exatamente estes, na mesma batch da conta. */
+export interface Cadastro { nome: string; sobrenome: string; sexo: Sexo | null; nascimento: string | null; aceites?: ItemConsent[] }
 export const ERRO_MAIOR18 = "confirme que você tem 18 anos ou mais";
 /** Cadastro enxuto (#173) do "Crie sua conta no Ciclo" (o mesmo vale para o setup do dono): nome, sobrenome e a caixa
  *  "Tenho 18 anos ou mais" (`maior18: true`, só o booleano). Sexo e nascimento saíram (os Primeiros passos pedem se faltarem);
