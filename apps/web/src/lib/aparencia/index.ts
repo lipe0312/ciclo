@@ -4,14 +4,16 @@ import {
   APARENCIA_PADRAO, FPS_MINIMO, JANELA_FPS_MS, aparenciaDaLinha, atributosHtml, fpsDosQuadros, nivelDoAparelho, nivelFinal, plataformaDoUA, razaoDoAutomatico,
 } from "@ciclo/core";
 import type { NivelGrafico, PreferenciaAparencia, SinaisAparelho } from "@ciclo/core";
-import { SERVER, api, send } from "../api/index.ts";
+import { SERVER, api, perfilDaConta, send } from "../api/index.ts";
 import { lsGet, lsSet } from "../util.ts";
-import { CHAVE_APARENCIA, sistemaEscuro } from "./aplicar.ts";
+import { CHAVE_APARENCIA, rotaDeConvite, sistemaEscuro } from "./aplicar.ts";
 import "./aparencia.css";
 
 let pref: PreferenciaAparencia = { ...APARENCIA_PADRAO };
 let fps: number | undefined;
 let medindo = false;
+/** Carimbo das escolhas locais: a resposta de um GET que começou antes de uma escolha não a sobrescreve. */
+let versao = 0;
 const ouvintes = new Set<() => void>();
 const avisar = () => ouvintes.forEach((f) => f());
 export const assinar = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f); }; };
@@ -58,24 +60,30 @@ function comMascara(origem: { x: number; y: number } | undefined, troca: () => v
 /** Muda a aparência agora (o app repinta ao vivo) sem gravar na conta; `gravar` faz isso. Tema e modo repintam com máscara. */
 export function escolher(parcial: Partial<PreferenciaAparencia>, origem?: { x: number; y: number }) {
   const muda = ("tema" in parcial && parcial.tema !== pref.tema) || ("modo" in parcial && parcial.modo !== pref.modo);
-  pref = { ...pref, ...parcial };
+  pref = { ...pref, ...parcial }; versao++;
   if (muda) comMascara(origem, pintar); else pintar();
   if ("graf" in parcial) medirNoAutomatico();
 }
 
 /** Volta ao padrão sem gravar nada ("Pular"). */
-export function voltarAoPadrao() { pref = { ...APARENCIA_PADRAO }; fps = undefined; pintar(); }
+export function voltarAoPadrao() { pref = { ...APARENCIA_PADRAO }; versao++; fps = undefined; pintar(); }
 
 /** Grava na conta (PUT parcial). Sem sinal entra na fila do app e devolve "fila"; erro HTTP sobe para quem chamou. Demonstração: só o aparelho. */
 export async function gravar(campos: Partial<PreferenciaAparencia>): Promise<"ok" | "fila"> {
   if (!SERVER || !Object.keys(campos).length) return "ok";
-  return (await send("PUT", "/api/preferencias", campos)) === null ? "fila" : "ok";
+  // o PUT é amarrado à conta de origem (X-Ciclo-Conta e fila): no cadastro a tela ainda não carregou a conta, então se pergunta ao servidor;
+  // sem saber de quem é, não grava nem enfileira (o item iria com a conta de outra pessoa deste aparelho)
+  const conta = perfilDaConta.atual() ?? (await api<{ account?: { id?: string } }>("GET", "/api/account")).account?.id;
+  if (!conta) throw new Error("conta desconhecida");
+  return (await send("PUT", "/api/preferencias", campos, conta)) === null ? "fila" : "ok";
 }
 
 /** Depois de entrar: a preferência da conta vence a do aparelho. Falha (sem sinal, sem sessão) deixa o que já está pintado. */
 export async function sincronizar() {
+  const v = versao;
   try {
     const r = await api<{ preferencias: PreferenciaAparencia }>("GET", "/api/preferencias");
+    if (v !== versao) return; // a pessoa escolheu depois que o pedido saiu: a resposta velha não desfaz a escolha
     pref = aparenciaDaLinha(r.preferencias); pintar(); medirNoAutomatico();
   } catch { /* fica a do aparelho */ }
 }
@@ -83,7 +91,8 @@ export async function sincronizar() {
 /** Primeira pintura já feita em ./aplicar.ts: aqui só carrega o que o aparelho guardou no estado e liga o teste de fps. */
 export function iniciar() {
   const guardada = lsGet<Record<string, unknown> | null>(CHAVE_APARENCIA, null);
-  pref = aparenciaDaLinha(guardada ?? (lsGet<string>("ciclo:theme", "") === "light" ? { modo: "claro" } : null)); // "ciclo:theme": a escolha de antes da #398
+  if (rotaDeConvite()) { pref = { ...APARENCIA_PADRAO }; } // o convite abre em Reishi escuro, qualquer que seja o cache do aparelho
+  else pref = aparenciaDaLinha(guardada ?? (lsGet<string>("ciclo:theme", "") === "light" ? { modo: "claro" } : null)); // "ciclo:theme": a escolha de antes da #398
   pintar();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (pref.modo === "sistema") pintar(); });
   medirNoAutomatico();

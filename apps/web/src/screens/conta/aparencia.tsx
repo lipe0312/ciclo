@@ -1,6 +1,7 @@
 // #398 Conta → Aparência: o mesmo seletor do passo 2 do cadastro (tema, Automático/Claro/Escuro, Vidro, Gráficos). Cada toque repinta o app
 // na hora e grava na conta (PUT /api/preferencias, só o campo que mudou). Sem sinal: fica no aparelho e vai quando voltar. Erro: texto humano + tentar de novo.
 import { useRef, useState } from "preact/hooks";
+import { comFaceId } from "../entrar/webauthn.ts";
 import type { PreferenciaAparencia } from "@ciclo/core";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
@@ -11,13 +12,22 @@ type Estado = "" | "salvando" | "salvo" | "fila" | "erro";
 
 export function Aparencia() {
   const [estado, setEstado] = useState<Estado>("");
+  // mudanças ainda não confirmadas pelo servidor: só saem daqui quando o PUT delas confirma (uma nova escolha no meio do salvamento não se perde)
   const pendente = useRef<Partial<PreferenciaAparencia>>({});
+  const emVoo = useRef(false);
   const salvar = async (campos: Partial<PreferenciaAparencia>) => {
     pendente.current = { ...pendente.current, ...campos };
-    const lote = pendente.current;
-    setEstado("salvando");
-    try { setEstado((await gravar(lote)) === "fila" ? "fila" : "salvo"); pendente.current = {}; }
-    catch { setEstado("erro"); }
+    if (emVoo.current) return; // o laço abaixo leva também o que chegar enquanto salva
+    emVoo.current = true;
+    let rodou = false, fila = false;
+    try {
+      while (Object.keys(pendente.current).length) {
+        const lote = pendente.current; pendente.current = {}; rodou = true; setEstado("salvando");
+        try { fila = (await comFaceId(() => gravar(lote))) === "fila" || fila; } // administração: o servidor pede o Face ID recente e o app faz a confirmação, em vez de repetir o PUT recusado
+        catch { pendente.current = { ...lote, ...pendente.current }; setEstado("erro"); return; } // o que não confirmou continua pendente para "Tentar de novo"
+      }
+      if (rodou) setEstado(fila ? "fila" : "salvo");
+    } finally { emVoo.current = false; }
   };
   return <div class="tm-sel-conta">
     <p class="sub">Toque para ver ao vivo. A escolha fica na sua conta e vale em todos os seus aparelhos.</p>

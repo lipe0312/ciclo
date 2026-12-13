@@ -28,12 +28,12 @@ const origem = (e: MouseEvent) => {
   return { x: e.clientX, y: e.clientY };
 };
 
-export function SeletorAparencia({ aoMudar }: { aoMudar?: (c: Partial<PreferenciaAparencia>) => void }) {
+export function SeletorAparencia({ aoMudar, travado = false }: { aoMudar?: (c: Partial<PreferenciaAparencia>) => void; travado?: boolean }) {
   const p = useAparencia();
   const muda = (c: Partial<PreferenciaAparencia>, e?: MouseEvent) => { escolher(c, e ? origem(e) : undefined); aoMudar?.(c); };
   return <div class="tm-sel">
     <div class="tm-ops" role="group" aria-label="Tema">
-      {TEMAS.map((t) => <button type="button" key={t.id} class="tm-op" aria-pressed={p.tema === t.id} onClick={(e) => muda({ tema: t.id }, e)}>
+      {TEMAS.map((t) => <button type="button" key={t.id} class="tm-op" disabled={travado} aria-pressed={p.tema === t.id} onClick={(e) => muda({ tema: t.id }, e)}>
         <span class="tm-nm"><b>{t.nome}</b>{t.id === "reishi" && <em>padrão</em>}</span>
         <span class="tm-minis" aria-hidden="true">{(["escuro", "claro"] as const).map((m) =>
           <span key={m} class="tm-mini" style={cores(t[m])}><i class="tm-c" /><i class="tm-b" /><i class="tm-l" /></span>)}</span>
@@ -42,13 +42,13 @@ export function SeletorAparencia({ aoMudar }: { aoMudar?: (c: Partial<Preferenci
     </div>
     <div class="tm-resto">
     <div class="tm-modo" role="group" aria-label="Aparência">
-      {MODOS.map(([v, nome, ic]) => <button type="button" key={v} aria-pressed={p.modo === v} onClick={(e) => muda({ modo: v }, e)}><Lucide nome={ic} tam={18} />{nome}</button>)}
+      {MODOS.map(([v, nome, ic]) => <button type="button" key={v} disabled={travado} aria-pressed={p.modo === v} onClick={(e) => muda({ modo: v }, e)}><Lucide nome={ic} tam={18} />{nome}</button>)}
     </div>
     <div class="tm-cfg">
       <div class="tm-cfg-l"><span class="kicker">Vidro</span>
-        <div class="tm-seg" role="group" aria-label="Vidro">{VIDROS_OP.map(([v, nome]) => <button type="button" key={v} aria-pressed={p.vidro === v} onClick={() => muda({ vidro: v })}>{nome}</button>)}</div></div>
+        <div class="tm-seg" role="group" aria-label="Vidro">{VIDROS_OP.map(([v, nome]) => <button type="button" key={v} disabled={travado} aria-pressed={p.vidro === v} onClick={() => muda({ vidro: v })}>{nome}</button>)}</div></div>
       <div class="tm-cfg-l"><span class="kicker">Gráficos</span>
-        <div class="tm-seg" role="group" aria-label="Gráficos">{GRAF_OP.map(([v, nome, cheio]) => <button type="button" key={v} aria-pressed={p.graf === v} aria-label={cheio} onClick={() => muda({ graf: v })}>{nome}</button>)}</div></div>
+        <div class="tm-seg" role="group" aria-label="Gráficos">{GRAF_OP.map(([v, nome, cheio]) => <button type="button" key={v} disabled={travado} aria-pressed={p.graf === v} aria-label={cheio} onClick={() => muda({ graf: v })}>{nome}</button>)}</div></div>
       <p class="sub small tm-auto" role="status">{razaoGraficos()}</p>
     </div>
     <article class="card tm-prev" data-destaque aria-label="Prévia do tema">

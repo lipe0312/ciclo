@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { medirContraste, TEMA_IDS } from "@ciclo/core";
 import { instalarNavegador } from "./mini-dom.ts";
 
 const nav = instalarNavegador("#conta");
@@ -16,6 +17,7 @@ const chamadas: { path: string; method?: string; body: any }[] = [];
 let resposta: (m: string | undefined, body: any) => Response = () => Response.json({}, { status: 404 });
 (globalThis as any).fetch = async (path: string, init?: { method?: string; body?: string }) => {
   const body = init?.body ? JSON.parse(init.body) : null;
+  if (String(path) === "/api/account") return Response.json({ account: { id: "u-ficticia-1" } }); // a conta de origem do PUT (a tela do cadastro ainda não a tem)
   chamadas.push({ path: String(path), method: init?.method, body });
   return resposta(init?.method, body);
 };
@@ -114,7 +116,7 @@ test("gravar: recusa do servidor sobe para a tela (texto humano e tentar de novo
   limpar(); resposta = () => Response.json({ error: "faça o Face ID de novo", code: "faceid" }, { status: 403 });
   await assert.rejects(() => A.gravar({ tema: "trufa" }));
   const antes = (globalThis as any).fetch;
-  (globalThis as any).fetch = async () => { throw new TypeError("Failed to fetch"); };
+  (globalThis as any).fetch = async (path: string) => { if (String(path) === "/api/account") return Response.json({ account: { id: "u-ficticia-1" } }); throw new TypeError("Failed to fetch"); };
   assert.equal(await A.gravar({ tema: "trufa" }), "fila");
   (globalThis as any).fetch = antes;
 });
@@ -172,4 +174,58 @@ test("níveis gráficos no app.css: Alto 30 px e 175%; Econômico 12 px, sem bor
   assert.match(c, /:root\[data-graf="alto"\]\{--glass-blur:30px; --glass-sat:175%\}/);
   assert.match(c, /:root\[data-graf="eco"\]\{--glass-blur:12px;/);
   assert.match(c, /:root\[data-graf="eco"\]\[data-modo="claro"\] \[data-destaque\]\{background:var\(--glass-bg\); border:1px solid/);
+});
+
+test("contraste (#396): a marca vazia das opções (--borda-ctrl) contra o cartão (--sup) é ≥ 3:1 nos 5 temas, claro e escuro", () => {
+  const css = ler("app.css");
+  const lidos = new Map<string, { borda?: string; sup?: string }>();
+  for (const m of css.matchAll(/^(:root[^{\n]*)\{([^}]*)\}/gm)) {
+    const [, sel, corpo] = m;
+    if (!corpo.includes("--borda-ctrl:")) continue;
+    const tema = /data-tema="(\w+)"/.exec(sel)?.[1] ?? "reishi", modo = sel.includes('data-modo="claro"') ? "claro" : "escuro";
+    lidos.set(`${tema}-${modo}`, { borda: /--borda-ctrl:\s*(#[0-9A-Fa-f]{6})/.exec(corpo)?.[1], sup: /--sup:\s*(#[0-9A-Fa-f]{6})/.exec(corpo)?.[1] });
+  }
+  for (const t of TEMA_IDS) for (const modo of ["escuro", "claro"]) {
+    const v = lidos.get(`${t}-${modo}`);
+    assert.ok(v?.borda && v.sup, `${t}-${modo}: cores não lidas`);
+    assert.ok(medirContraste(v!.borda!, v!.sup!) >= 3, `${t}-${modo}: ${medirContraste(v!.borda!, v!.sup!).toFixed(2)}:1 < 3:1`);
+  }
+  assert.match(ler("lib/aparencia/aparencia.css"), /\.tm-ok\{[^}]*border:1\.5px solid var\(--borda-ctrl\)/);
+});
+
+test("gravar: o PUT leva a conta de origem (X-Ciclo-Conta), mesmo sem a conta carregada na tela (cadastro)", async () => {
+  limpar();
+  const cab: Record<string, string>[] = [];
+  const antes = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (path: string, init?: { method?: string; body?: string; headers?: Record<string, string> }) => {
+    cab.push({ path: String(path), method: String(init?.method), conta: init?.headers?.["X-Ciclo-Conta"] ?? "" });
+    return String(path) === "/api/account" ? Response.json({ account: { id: "u-ficticia-1" } }) : Response.json({ ok: true });
+  };
+  assert.equal(await A.gravar({ tema: "lume" }), "ok");
+  assert.equal(cab.find((c) => c.method === "PUT")?.conta, "u-ficticia-1");
+  (globalThis as any).fetch = async (path: string) => (String(path) === "/api/account" ? Response.json({ account: {} }) : Response.json({ ok: true }));
+  await assert.rejects(() => A.gravar({ tema: "lume" }), /conta desconhecida/);
+  (globalThis as any).fetch = antes;
+});
+
+test("sincronizar: resposta de um GET que saiu antes de uma escolha local não a sobrescreve", async () => {
+  limpar(); A.iniciar();
+  let soltar!: () => void;
+  const antes = (globalThis as any).fetch;
+  (globalThis as any).fetch = () => new Promise((r) => { soltar = () => r(Response.json({ preferencias: { tema: "trufa", modo: "claro", vidro: "solido", graf: "eco" } })); });
+  const p = A.sincronizar();
+  A.escolher({ tema: "enoki" });
+  soltar(); await p;
+  assert.equal(A.preferencia().tema, "enoki"); assert.equal(attr("data-tema"), "enoki");
+  (globalThis as any).fetch = antes;
+});
+
+test("convite abre em Reishi escuro e ignora o cache do aparelho (primeira pintura e iniciar)", () => {
+  limpar(); nav.loc.hash = "#convite/ABCD";
+  nav.mem.set("ciclo:aparencia", JSON.stringify({ tema: "musgo", modo: "claro", vidro: "solido", graf: "eco", nivel: "eco" }));
+  P.aplicarDoAparelho();
+  assert.deepEqual([attr("data-tema"), attr("data-modo"), attr("data-vidro")], ["reishi", "escuro", "padrao"]);
+  A.iniciar();
+  assert.deepEqual([attr("data-tema"), attr("data-modo")], ["reishi", "escuro"]);
+  nav.loc.hash = "#conta";
 });

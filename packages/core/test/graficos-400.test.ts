@@ -83,9 +83,11 @@ test("razão na escolha manual: diz que foi a pessoa e o que o automático faria
   assert.equal(razaoDoAutomatico({ ...base, escolha: "alto", plataforma: "android" }), "Você escolheu Alto. O automático seria Econômico (Android).");
 });
 
-test("Econômico não carrega WebGL: a Onda só é permitida no Alto e sem 'reduzir movimento'", () => {
+// Só a regra do core: a Onda (WebGL2, onda.js) ainda não existe no app (#401). Esta função é o que a #401 vai consultar antes de baixar o onda.js; a integração
+// (carregar ou não o arquivo) é critério da #401, não afirmada aqui.
+test("regra da Onda (só o core, sem integração): permitida apenas no Alto e sem 'reduzir movimento'", () => {
   assert.equal(ondaPermitida("alto", false), true);
   assert.equal(ondaPermitida("alto", true), false, "reduzir movimento desliga a Onda");
-  assert.equal(ondaPermitida("eco", false), false, "Econômico nem carrega o onda.js");
+  assert.equal(ondaPermitida("eco", false), false, "no Econômico a regra nega");
   assert.equal(ondaPermitida("eco", true), false);
 });

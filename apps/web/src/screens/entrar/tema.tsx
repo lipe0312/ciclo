@@ -7,6 +7,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { Esporos } from "../../lib/aparencia/esporos.tsx";
 import { SeletorAparencia, useAparencia } from "../../lib/aparencia/seletor.tsx";
 import { gravar, voltarAoPadrao } from "../../lib/aparencia/index.ts";
+import "./entrar.css";
 
 export function Tema({ onFim }: { onFim: () => void }) {
   const p = useAparencia();
@@ -37,10 +38,13 @@ export function Tema({ onFim }: { onFim: () => void }) {
       <h1 ref={titulo} tabIndex={-1}>Personalize o seu tema</h1>
       <p class="sub">Toque para ver ao vivo. Dá para trocar depois em Conta.</p>
     </div>
-    <SeletorAparencia />
+    <SeletorAparencia travado={busy} />
     <div class="tm-rodape vidro">
       {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
       <button type="button" class="btn pri lg full" disabled={busy} onClick={continuar}>{busy ? "Salvando…" : erro ? "Tentar de novo" : `Continuar com ${nome}`}<Icon id="arrow" /></button>
     </div>
   </div>;
 }
+
+/** Rota #personalizar: o mesmo passo para quem criou a conta pelo Google (o callback do servidor volta aqui); Pular e Continuar seguem para o Hoje. */
+export default function Personalizar() { return <Tema onFim={() => { location.hash = "#hoje"; }} />; }

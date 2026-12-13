@@ -76,7 +76,7 @@ test("caminho feliz: criar por convite, entrar de novo, vincular à conta de pas
   assert.equal(q.get("prompt"), "select_account");
   assert.equal(q.get("max_age"), "300", "pede o auth_time do login no Google");
   const r1 = await retorno(env, c1, { sub: "g-ana", email: inv.data.email.toUpperCase() });
-  assert.equal(r1.status, 302); assert.equal(r1.loc, "/#hoje");
+  assert.equal(r1.status, 302); assert.equal(r1.loc, "/#personalizar", "#398 conta nova pelo Google passa pelo passo do tema");
   assert.ok(r1.set.some((x) => /^__Host-ciclo-g=; .*Max-Age=0/.test(x)), "o cookie do state é apagado");
   assert.ok(r1.set.some((x) => /^__Host-ciclo=.*HttpOnly; Secure; SameSite=Lax/.test(x)));
   const a1 = await conta(env, r1.cookie);
@@ -197,7 +197,7 @@ test("entrar: sub desconhecido e e-mail igual ao de uma conta SEM Google são re
 test("vincular: sub de outra conta recusa; sem Face ID recente recusa; sem sessão recusa; sessão trocada no meio recusa", async () => {
   const { env, d, corpo } = await base();
   const c = await inicio(env, "criar", { body: corpo });
-  assert.equal((await retorno(env, c, { sub: "g-ana", email: corpo.email })).loc, "/#hoje");
+  assert.equal((await retorno(env, c, { sub: "g-ana", email: corpo.email })).loc, "/#personalizar");
   // a dona tenta conectar o Google que já é da Ana
   const v1 = await inicio(env, "vincular", { cookie: d.cookie });
   assert.equal((await retorno(env, v1, { sub: "g-ana", email: corpo.email }, { cookie: d.cookie })).loc, "/#conta/seguranca?google=outra_conta");
@@ -275,7 +275,7 @@ test("reset de acesso pelo dono: o Google antigo não entra mais na conta", asyn
   const { env, d, corpo } = await base();
   const c = await inicio(env, "criar", { body: corpo });
   const r = await retorno(env, c, { sub: "g-ana", email: corpo.email });
-  assert.equal(r.loc, "/#hoje");
+  assert.equal(r.loc, "/#personalizar");
   const uid = env.DB.raw.prepare("SELECT user_id FROM user_google WHERE sub = 'g-ana'").get().user_id;
   const rs = await call(env, "POST", `/api/account/people/${uid}/reset`, { body: {}, headers: { Cookie: d.admin.cookie } });
   assert.equal(rs.status, 201, rs.text);
@@ -308,7 +308,7 @@ async function comAna() {
   const b = await base();
   const c = await inicio(b.env, "criar", { body: b.corpo });
   const r = await retorno(b.env, c, { sub: "g-ana", email: b.corpo.email });
-  assert.equal(r.loc, "/#hoje", "assinatura válida passa");
+  assert.equal(r.loc, "/#personalizar", "assinatura válida passa");
   return b;
 }
 const entrarG = async (env: any, c: Record<string, unknown> = {}) => retorno(env, await inicio(env, "entrar", { get: true }), { sub: "g-ana", ...c });

@@ -36,6 +36,7 @@ const Evolucao = telaLenta<P>(() => import("./screens/evolucao/index.tsx")); // 
 const Mais = telaLenta<P>(() => import("./screens/mais/index.tsx")); // #171 com o Sobre (versão no ar), fora do JS inicial
 const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
 const Entrar = telaLenta<P>(() => import("./screens/entrar/index.tsx")); // #245 login e termos só pesam para quem precisa deles
+const Personalizar = telaLenta<P>(() => import("./screens/entrar/tema.tsx")); // #398 passo 2 de 3 para quem criou a conta pelo Google (volta em #personalizar)
 const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"), { rodape: <><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></> });
 const LENTAS = [...TreinoLentas, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta, Entrar, Legal];
 
@@ -52,7 +53,7 @@ function pillText() { return !SERVER ? "Demonstração" : queue.length ? `Offlin
 // O botão da lua alterna claro/escuro na hora e grava a escolha na conta pelo mesmo caminho do seletor.
 function toggleTheme() {
   const claro = document.documentElement.dataset.modo === "claro";
-  void import("./lib/aparencia/index.ts").then((m) => { m.escolher({ modo: claro ? "escuro" : "claro" }); return m.gravar({ modo: claro ? "escuro" : "claro" }); }).catch(() => {});
+  void import("./lib/aparencia/index.ts").then((m) => { const modo = claro ? "escuro" : "claro"; m.escolher({ modo }); if (S.account) return m.gravar({ modo }); }).catch(() => {}); // sem conta carregada (entrar, convite) só vale no aparelho: nada de erro à toa
 }
 
 const route2Of = (route: Route, screen: string): Route =>
@@ -99,9 +100,10 @@ export function App() {
     else hideFaixa("treino-desatualizado");
   }, [stale]);
   const comVoltar = !pendente && !(RAIZ.has(screen) && route.parts.length === 0) && screen !== "hoje" && !(adm && route.parts.length === 0);
-  const telaCheia = ["entrar", "convite", "termos", "privacidade", "seguranca"].includes(route.screen);
+  const telaCheia = ["entrar", "convite", "personalizar", "termos", "privacidade", "seguranca"].includes(route.screen);
   useGestosVoltar(route2Of(route, screen), !pendente && !telaCheia);
   // #54/#62: #entrar, #convite/<código>, #termos e #privacidade são tela cheia, sem navegação (abrem sem sessão).
+  if (route.screen === "personalizar" && SERVER) return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Personalizar route={route} /></div></main><Toast /></div>;
   if (route.screen === "entrar" || route.screen === "convite") return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Entrar route={route} /></div></main><Toast /></div>;
   if (route.screen === "termos" || route.screen === "privacidade" || route.screen === "seguranca") return <div class="app focus entrar-app"><main class="main"><div class="wrap">{route.screen === "seguranca" ? <Seguranca route={route} /> : <Legal route={route} />}</div></main><Toast /></div>;
   const Tela = SCREENS[screen];

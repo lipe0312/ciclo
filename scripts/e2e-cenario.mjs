@@ -87,8 +87,9 @@ const STUB_CONVITE = `(() => {
   const b64 = 'AAAAAAAAAAAAAAAAAAAAAA';
   window.fetch = (u, i) => {
     const path = new URL(typeof u === 'string' ? u : u.url, location.href).pathname;
-    if (!location.hash.startsWith('#convite') || (!path.startsWith('/auth/') && path !== '/api/preferencias')) return orig(u, i);
+    if (!location.hash.startsWith('#convite') || (!path.startsWith('/auth/') && path !== '/api/preferencias' && path !== '/api/account')) return orig(u, i);
     const body = i && i.body ? JSON.parse(i.body) : null;
+    if (path === '/api/account') return Promise.resolve(json({ account: { id: 'u-cenario-1' } })); // #398 a conta de origem do PUT da preferência
     if (path === '/api/preferencias') { if (i && i.method === 'PUT') { window.__corpos.push({ path, body }); return Promise.resolve(json({ ok: true, preferencias: body })); } return Promise.resolve(json({ preferencias: { tema: 'reishi', modo: 'escuro', vidro: 'padrao', graf: 'auto' } })); } // #398 o passo 2 grava a escolha (a conta do cenário é de mentira)
     if (path === '/auth/status') return Promise.resolve(json({ bootstrap: false, turnstile: null, vagas: { usadas: 3, max: 50, teto: 50 }, google: true }));
     if (path === '/auth/convite') { window.__corpos.push({ path, body }); return Promise.resolve(json({ reset: false, nome: 'Bia', emailMascarado: '… @exemplo.com', por: 'Dona Teste', expiresAt: Date.now() + 3 * 86400000 + 4 * 3600000 + 60000, fimTestes: '2027-01-31' })); }

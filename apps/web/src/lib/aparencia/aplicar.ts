@@ -6,12 +6,15 @@ import { lsGet } from "../util.ts";
 export const CHAVE_APARENCIA = "ciclo:aparencia";
 export const sistemaEscuro = () => !matchMedia("(prefers-color-scheme: light)").matches;
 
+/** O convite (e o cadastro) abre em escuro com Reishi, qualquer que seja o cache deste aparelho (decisão do dono, 12/12). */
+export const rotaDeConvite = () => /^#convite\b/.test(location.hash);
+
 const palavra = (v: unknown, padrao: string) => (typeof v === "string" && /^[a-z]{3,8}$/.test(v) ? v : padrao);
 
 /** Primeira pintura: a última escolha deste aparelho (guardada por ./index.ts com o nível já decidido) ou o padrão, Reishi escuro. */
 export function aplicarDoAparelho() {
-  const c = lsGet<Record<string, unknown> | null>(CHAVE_APARENCIA, null) ?? {};
-  const modo = palavra(c.modo, lsGet<string>("ciclo:theme", "") === "light" ? "claro" : "escuro"); // "ciclo:theme" é a escolha de antes da #398
+  const c = (rotaDeConvite() ? null : lsGet<Record<string, unknown> | null>(CHAVE_APARENCIA, null)) ?? {};
+  const modo = palavra(c.modo, !rotaDeConvite() && lsGet<string>("ciclo:theme", "") === "light" ? "claro" : "escuro"); // "ciclo:theme" é a escolha de antes da #398
   const r = document.documentElement;
   r.setAttribute("data-tema", palavra(c.tema, "reishi"));
   r.setAttribute("data-modo", modo === "sistema" ? (sistemaEscuro() ? "escuro" : "claro") : modo);

@@ -22,6 +22,8 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
     if (perfil && conta && conta !== atual) continue;
     // #360 item de outra conta fica preso à conta de origem (nem sai com a sessão desta, nem some); volta a sair quando ela voltar
     if (conta && atual && conta !== atual) continue;
+    // #398 a preferência de aparência nunca sai sem dono: sem a conta de origem ela fica presa (não vai com a sessão de quem abriu o app depois)
+    if (!conta && item.path === "/api/preferencias") continue;
     // Uma entrada de perfil legada não identifica o dono. Nunca a envie usando a sessão atual.
     if (!perfil || conta) {
       // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie); o item de

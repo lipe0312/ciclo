@@ -37,7 +37,9 @@ html.tema-troca,html.tema-troca *{transition:background-color .2s,color .2s,bord
 .tm-sel{display:grid;gap:var(--sp-4);align-items:start}
 .tm-resto{display:grid;gap:var(--sp-4);min-width:0}
 /* computador: os 5 temas de um lado, o resto (aparência, vidro, gráficos, prévia) do outro: sem faixa vazia */
-@media (min-width:900px){.tm-tela .tm-sel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-5)}.tm-tela .tm-resto{position:sticky;top:var(--sp-5)}}
+@media (min-width:900px){.tm-sel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-5)}.tm-resto{position:sticky;top:var(--sp-5)}}
+/* Conta → Aparência: a subtela abre larga (§12.1, sem faixa vazia à direita); os 5 temas ficam ao lado dos controles e da prévia */
+.view[aria-label="conta"] .conta:has(.tm-sel-conta){max-width:1040px}
 .tm-ops{display:grid;gap:var(--sp-2b);margin:0}
 .tm-op{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:var(--sp-3);min-height:76px;width:100%;padding:var(--sp-2b) var(--sp-3) var(--sp-2b) var(--sp-4);border-radius:22px;border:1px solid var(--borda);background:var(--sup);color:var(--txt);text-align:left;font:inherit;cursor:pointer;transition:border-color var(--dur-2),box-shadow var(--dur-2),transform var(--dur-1)}
 .tm-op:active{transform:scale(.98)}
@@ -53,16 +55,17 @@ html.tema-troca,html.tema-troca *{transition:background-color .2s,color .2s,bord
 .tm-c{height:18px;background:var(--m-sup);border:1px solid var(--m-borda)}
 .tm-b{height:9px;border-radius:99px!important;background:var(--m-acc)}
 .tm-l{height:4px;width:60%;background:var(--m-sub);opacity:.6}
-.tm-ok{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--borda);color:transparent}
+/* marca vazia da opção: --borda-ctrl (≥ 3:1 contra o cartão nos 5 temas, claro e escuro; teste aparencia-398) */
+.tm-ok{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--borda-ctrl);color:transparent}
 .tm-ok svg.i{width:16px;height:16px;stroke-width:3}
 .tm-op[aria-pressed="true"] .tm-ok{background:var(--acc-bg);border-color:var(--acc-bg);color:var(--acc-txt)}
 
-.tm-modo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-1);padding:var(--sp-1);border-radius:var(--r-chip);background:var(--sup-2)}
+.tm-modo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--sp-1);gap:var(--sp-2);border-radius:var(--r-chip);background:var(--sup-2)}
 .tm-modo button{min-height:var(--alvo);border:0;border-radius:var(--r-chip);background:none;display:flex;align-items:center;justify-content:center;gap:var(--sp-1b);font:inherit;font-weight:600;font-size:14px;color:var(--sub);cursor:pointer}
 .tm-modo button[aria-pressed="true"]{background:var(--sup);color:var(--txt);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .tm-cfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2b)}
 .tm-cfg-l{display:grid;gap:var(--sp-1b);min-width:0}
-.tm-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:var(--sp-0b);border-radius:14px;background:var(--sup-2);border:1px solid var(--borda)}
+.tm-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-2);padding:var(--sp-0b);border-radius:14px;background:var(--sup-2);border:1px solid var(--borda)}
 .tm-seg button{box-sizing:border-box;min-height:var(--alvo);display:grid;place-items:center;border:0;border-radius:11px;background:none;font:inherit;font-size:14px;font-weight:650;color:var(--sub);text-align:center;padding:0 var(--sp-1);cursor:pointer}
 .tm-seg button[aria-pressed="true"]{background:var(--sup);color:var(--txt);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .tm-auto{grid-column:1/-1;margin:calc(var(--sp-0) * -1) var(--sp-0) 0}
@@ -77,3 +80,4 @@ html.tema-troca,html.tema-troca *{transition:background-color .2s,color .2s,bord
 .tm-sel-conta{display:grid;gap:var(--sp-4)}
 .tm-sel-conta>p{margin:0}
 .tm-sel-conta .note span{display:grid;gap:var(--sp-2);justify-items:start}
+.tm-sel button:disabled{opacity:.6;cursor:not-allowed}
