@@ -251,6 +251,27 @@ export function linhasContraste(t: Tema, modo: Aparencia): LinhaContraste[] {
   });
 }
 
+/** #418 Pares novos da lateral de vidro do computador: nome do item (secundário), item atual (texto sobre o realce de 12% do destaque,
+ *  contorno e ícone no destaque) e a mesma lateral em Vidro sólido (superfície do cartão). */
+export function linhasLateral(t: Tema, modo: Aparencia): LinhaContraste[] {
+  const v = t[modo], T = MINIMOS_CONTRASTE.texto, P = MINIMOS_CONTRASTE.peca;
+  const vidro = sobre(tomVidro(v, modo), VIDRO_ALFA[modo], v.bg), realce = sobre(v.acc, 0.12, vidro), realceSolido = sobre(v.acc, 0.12, v.sup);
+  const linhas: [string, string, string, number][] = [
+    ["Lateral: nome do item no vidro", v.sub, vidro, T],
+    ["Lateral: item atual, texto sobre o realce", v.txt, realce, T],
+    ["Lateral: item atual, contorno contra o vidro", v.acc, vidro, P],
+    ["Lateral: item atual, ícone sobre o realce", v.acc, realce, P],
+    ["Lateral (Vidro sólido): nome do item", v.sub, v.sup, T],
+    ["Lateral (Vidro sólido): texto do item atual", v.txt, realceSolido, T],
+    ["Lateral (Vidro sólido): contorno do item atual", v.acc, v.sup, P],
+    ["Lateral (Vidro sólido): ícone do item atual sobre o realce", v.acc, realceSolido, P],
+  ];
+  return linhas.map(([nome, frente, fundo, minimo]) => {
+    const razao = medirContraste(frente, fundo);
+    return { nome, frente, fundo, minimo, razao, ok: razao >= minimo };
+  });
+}
+
 /** Alfa do `--acc-suave` do app (chip em destaque e faixa de gravação), por aparência (app.css). */
 export const ACC_SUAVE_ALFA = { escuro: 0.16, claro: 0.12 } as const;
 

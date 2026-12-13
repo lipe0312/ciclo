@@ -1,0 +1,46 @@
+/* #418 Lateral de vidro retrátil (D-02 §12.2). Aberta: 260 + 14 px; recolhida: 84 + 14 px, itens de 60 px só com o ícone.
+   O vidro é desenhado em três fatias para a animação não deformar o canto: pontas de 28 px fixas, o meio estica em scaleX, a ponta direita desliza.
+   Cores e vidro só dos tokens (--glass-*): Vidro sólido e "reduzir transparência" já trocam por superfície opaca. Só toque: nenhum estado de hover. */
+@media (min-width:960px){
+  .side{display:flex;flex-direction:column;position:sticky;top:0;z-index:5;flex:none;width:274px;height:100dvh;padding:14px 0 14px 14px}
+  :root[data-lateral="recolhida"] .side{width:98px}
+
+  .side-vidro{position:absolute;inset:14px 0 14px 14px;pointer-events:none}
+  .side-vidro i{position:absolute;top:0;bottom:0;background:var(--glass-bg);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+    border:1px solid var(--glass-borda);box-shadow:inset 0 1px 0 var(--glass-brilho)}
+  .side-vidro .sv-esq{left:0;width:28px;border-right:0;border-radius:var(--r-sheet) 0 0 var(--r-sheet)}
+  .side-vidro .sv-meio{left:28px;right:28px;border-left:0;border-right:0;transform-origin:left center}
+  .side-vidro .sv-dir{right:0;width:28px;border-left:0;border-radius:0 var(--r-sheet) var(--r-sheet) 0}
+
+  .side-topo,.side-lista{position:relative;padding-inline:12px}
+  .side-topo{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding-top:12px;padding-bottom:var(--sp-3)}
+  .side-topo .brand{min-width:0;padding-left:var(--sp-1)}
+  .side-btn{width:var(--alvo);height:var(--alvo);flex:none;display:grid;place-items:center;border:0;border-radius:var(--r-btn);background:transparent;color:var(--sub);cursor:pointer;padding:0}
+  .side-btn:active{background:var(--sup-2);color:var(--txt)}
+  .side-ic-par{display:grid}
+  /* dica 3: os dois ícones no DOM, cruzando com opacidade e blur de 3 px em 200 ms; escala 0,6 → 1 com a mola de apertar em 350 ms */
+  .side-ic-par svg.i{grid-area:1/1;width:22px;height:22px;stroke-width:1.8;transition:opacity .2s ease-out,filter .2s ease-out,scale 350ms var(--mola-press)}
+  :root:not([data-lateral="recolhida"]) .side .ic-abre,:root[data-lateral="recolhida"] .side .ic-fecha{opacity:0;filter:blur(3px);scale:.6}
+
+  .side-lista{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--sp-2);overflow-y:auto;overscroll-behavior:contain;padding-bottom:12px;scrollbar-width:none}
+  .side-lista a{display:flex;align-items:center;gap:var(--sp-3);min-height:var(--alvo);padding:0 var(--sp-3);border-radius:var(--r-btn);color:var(--sub);text-decoration:none;font-weight:600;flex:none}
+  .side-lista a svg.i{width:24px;height:24px;stroke-width:1.8}
+  .side-lista a:active{background:var(--sup-2);color:var(--txt)}
+  /* item atual: contorno cheio do destaque (≥ 3:1, também em Vidro sólido) e texto forte; não depende só da cor */
+  .side-lista a[aria-current="page"]{color:var(--txt);background:color-mix(in srgb,var(--acc) 12%,transparent);box-shadow:inset 0 0 0 1px var(--acc)}
+  .side-lista a[aria-current="page"] svg.i{stroke-width:2.1;color:var(--acc)}
+  .side-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .side-lista .side-sep{margin:var(--sp-1) 0 0;padding:var(--sp-2) var(--sp-3) 0;font-size:11px}
+  .side-lista .foot{margin-top:auto;padding:var(--sp-2) var(--sp-1) 0;font-size:12px;color:var(--sub);white-space:normal}
+
+  /* recolhida: só ícones de 60 px, centralizados; o nome fica no aria-label */
+  :root[data-lateral="recolhida"] .side .side-topo{flex-direction:column;padding-bottom:var(--sp-2)}
+  :root[data-lateral="recolhida"] .side .side-topo .brand{padding:0}
+  :root[data-lateral="recolhida"] .side .side-topo .wm,:root[data-lateral="recolhida"] .side .side-nm{display:none}
+  :root[data-lateral="recolhida"] .side .side-lista a{width:60px;justify-content:center;padding:0}
+  :root[data-lateral="recolhida"] .side .side-lista .side-sep{height:1px;margin:var(--sp-1) var(--sp-3);padding:0;background:var(--borda)}
+
+  :root[data-graf="eco"] .side-ic-par svg.i{transition-duration:.2s;transition-timing-function:ease-out}
+}
+/* janela baixa: a nota do rodapé (repetida no selo do topo) sai para os 12 destinos caberem sem rolar */
+@media (min-width:960px) and (max-height:860px){.side-lista .foot{display:none}}
