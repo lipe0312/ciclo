@@ -82,12 +82,15 @@ export const aparenciaNaFila = (conta: string | null | undefined = perfilDaConta
 
 /** Depois de entrar: a preferência da conta vence a do aparelho. Falha (sem sinal, sem sessão) deixa o que já está pintado. */
 export async function sincronizar() {
-  if (aparenciaNaFila()) return; // há escolha desta conta ainda por enviar: a do servidor é mais velha e não a desfaz
+  // campos desta conta ainda por enviar (sem sinal ou à espera do Face ID): a do servidor é mais velha e não os desfaz, mas vale nos outros
+  const conta = perfilDaConta.atual();
+  const naFila = new Set<string>();
+  for (const q of queue) if (q.path === "/api/preferencias" && !!conta && contaNaFila(q) === conta) Object.keys((q.body ?? {}) as object).forEach((k) => naFila.add(k));
   tocados = new Set();
   try {
     const r = await api<{ preferencias: PreferenciaAparencia }>("GET", "/api/preferencias");
     const srv = aparenciaDaLinha(r.preferencias); // a pessoa pode ter tocado em algo depois que o pedido saiu: o servidor vale só no que ela não tocou
-    pref = { ...srv, ...Object.fromEntries(Object.entries(pref).filter(([k]) => tocados.has(k))) } as PreferenciaAparencia; pintar(); medirNoAutomatico();
+    pref = { ...srv, ...Object.fromEntries(Object.entries(pref).filter(([k]) => tocados.has(k) || naFila.has(k))) } as PreferenciaAparencia; pintar(); medirNoAutomatico();
   } catch { /* fica a do aparelho */ }
 }
 
