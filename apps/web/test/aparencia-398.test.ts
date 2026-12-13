@@ -152,8 +152,8 @@ test("passo 2: 'Passo 2 de 3', Pular, um .pri só (Continuar com <tema>), rodap�
   assert.match(t, /Passo 2 de 3/); assert.match(t, />Pular</); assert.match(t, /Continuar com \$\{nome\}/);
   assert.equal((t.match(/btn pri/g) ?? []).length, 1, "só um botão principal");
   assert.match(t, /tm-rodape vidro/); assert.match(t, /escolher\(inicial\.current\)/, "Pular volta ao que valia ao abrir");
-  assert.doesNotMatch(t, /voltarAoPadrao/, "remontar o passo não regrava o padrão no cache");
-  assert.match(t, /passouDoTema\(\)/); assert.match(t, /location\.replace\("#hoje"\)/, "já passou: redireciona para o Hoje");
+  assert.doesNotMatch(t, /useEffect\(\(\) => \{ voltarAoPadrao/, "remontar o passo (Tema) não regrava o padrão no cache");
+  assert.match(t, /passouDoTema\(conta\)/); assert.match(t, /location\.replace\("#hoje"\)/, "já passou: redireciona para o Hoje");
   const c = ler("lib/aparencia/aparencia.css");
   assert.match(c, /\.tm-rodape\{position:sticky;bottom:0/); assert.match(c, /env\(safe-area-inset-bottom\)/);
 });
@@ -264,7 +264,7 @@ test("sincronizar não sobrescreve quando há item de aparência desta conta na 
   Q.queue.length = 0; Q.perfilDaConta.atual = () => null;
 });
 
-test("sincronizar: resposta de um GET que saiu antes de uma escolha local não a sobrescreve", async () => {
+test("sincronizar: o toque antes do GET vale nos campos tocados; o servidor vale nos outros", async () => {
   limpar(); A.iniciar();
   let soltar!: () => void;
   const antes = (globalThis as any).fetch;
@@ -272,8 +272,22 @@ test("sincronizar: resposta de um GET que saiu antes de uma escolha local não a
   const p = A.sincronizar();
   A.escolher({ tema: "enoki" });
   soltar(); await p;
-  assert.equal(A.preferencia().tema, "enoki"); assert.equal(attr("data-tema"), "enoki");
+  assert.deepEqual(A.preferencia(), { tema: "enoki", modo: "claro", vidro: "solido", graf: "eco" });
+  assert.equal(attr("data-tema"), "enoki"); assert.equal(attr("data-modo"), "claro");
   (globalThis as any).fetch = antes;
+});
+
+test("fila: 429 e 5xx mantêm o item da aparência; 4xx definitivo descarta", async () => {
+  limpar(); Q.queue.length = 0; Q.perfilDaConta.atual = () => "conta-A";
+  const antes = (globalThis as any).fetch;
+  const rodar = async (status: number) => {
+    Q.queue.length = 0; Q.queue.push({ method: "PUT", path: "/api/preferencias", body: { tema: "lume" }, conta: "conta-A" });
+    (globalThis as any).fetch = async () => Response.json({ error: "x" }, { status });
+    await F.limparFila(Q.queue, () => {}); return Q.queue.length;
+  };
+  assert.equal(await rodar(429), 1); assert.equal(await rodar(503), 1); assert.equal(await rodar(500), 1);
+  assert.equal(await rodar(400), 0, "valor recusado de vez: não adianta tentar de novo");
+  Q.queue.length = 0; Q.perfilDaConta.atual = () => null; (globalThis as any).fetch = antes;
 });
 
 test("convite abre em Reishi escuro e ignora o cache do aparelho (primeira pintura e iniciar)", () => {
@@ -284,4 +298,25 @@ test("convite abre em Reishi escuro e ignora o cache do aparelho (primeira pintu
   A.iniciar();
   assert.deepEqual([attr("data-tema"), attr("data-modo")], ["reishi", "escuro"]);
   nav.loc.hash = "#conta";
+});
+
+test("contraste (#396): trilho da prévia (--borda-ctrl) ≥ 3:1 contra o cartão (--sup) e o preenchimento (--txt) ≥ 3:1 contra o trilho, nos 5 temas, claro e escuro", () => {
+  const css = ler("app.css");
+  const cor = (corpo: string, v: string) => new RegExp(`${v}:\\s*(#[0-9A-Fa-f]{6})`).exec(corpo)?.[1];
+  let n = 0;
+  for (const m of css.matchAll(/^(:root[^{\n]*)\{([^}]*)\}/gm)) {
+    if (!m[2].includes("--borda-ctrl:")) continue;
+    const [trilho, cartao, txt] = [cor(m[2], "--borda-ctrl"), cor(m[2], "--sup"), cor(m[2], "--txt")];
+    assert.ok(trilho && cartao && txt, m[1]);
+    assert.ok(medirContraste(trilho!, cartao!) >= 3, `${m[1].slice(0, 60)}: trilho ${medirContraste(trilho!, cartao!).toFixed(2)}:1`);
+    assert.ok(medirContraste(txt!, trilho!) >= 3, `${m[1].slice(0, 60)}: preenchimento ${medirContraste(txt!, trilho!).toFixed(2)}:1`);
+    n++;
+  }
+  assert.equal(n, 10);
+  assert.match(ler("lib/aparencia/aparencia.css"), /\.tm-prev \.pp-bar\{background:var\(--borda-ctrl\)\}\n\.tm-prev \.pp-bar i\{background:var\(--txt\)\}/);
+});
+
+test("passo do tema: flag por conta e o Google abre em Reishi sem herdar o cache (leitura do código)", () => {
+  const t = ler("screens/entrar/tema.tsx");
+  assert.match(t, /ciclo:tema-passo:\$\{conta/); assert.match(t, /if \(!ja\) voltarAoPadrao\(\)/);
 });

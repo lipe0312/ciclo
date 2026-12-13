@@ -71,6 +71,9 @@ html.tema-troca,html.tema-troca *{transition:background-color .2s,color .2s,bord
 .tm-seg button[aria-pressed="true"]{background:var(--acc-bg);color:var(--acc-txt)}
 .tm-auto{grid-column:1/-1;margin:calc(var(--sp-0) * -1) var(--sp-0) 0}
 .tm-prev{display:grid;gap:var(--sp-3)}
+/* trilho da prévia: --borda-ctrl (≥ 3:1 contra o cartão) e preenchimento --txt (≥ 3:1 contra o trilho), nos 5 temas e 2 modos (teste aparencia-398) */
+.tm-prev .pp-bar{background:var(--borda-ctrl)}
+.tm-prev .pp-bar i{background:var(--txt)}
 .tm-prev h2{font-size:17px;margin:0}
 .tm-prev .lin{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
 .tm-sel .tm-tit{margin:0}

@@ -35,6 +35,7 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
         const code = (e.data as { code?: string } | null)?.code;
         if (code === "sessao_renovada") continue; // #322 o servidor não executou: fica para a próxima drenagem
         if (code === "conta_mudou") continue; // #360 o cookie é de outra conta: não gravou; fica preso à conta de origem
+        if (item.path === "/api/preferencias" && (e.status === 429 || e.status >= 500)) continue; // #398 servidor ocupado ou fora: o item espera na fila (só 4xx definitivo descarta)
         if (item.path === "/api/preferencias" && code === "reauth") { item.precisaFaceId = true; mudou(); continue; } // #398 a administração pede o Face ID: o item fica e a Conta pede a confirmação
         if (perfil && e.status === 401) continue;
       }

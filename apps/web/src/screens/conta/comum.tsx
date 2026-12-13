@@ -6,6 +6,7 @@ import { S } from "../../lib/store/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 
 export interface Account {
+  id?: string; // o servidor manda; a conta de administração não carrega o state, então é daqui que as telas dela sabem de quem é a preferência
   name: string | null; sobrenome: string | null; email: string | null; role: "owner" | "user"; via: string | null;
   sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null;
 }

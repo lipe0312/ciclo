@@ -1,7 +1,7 @@
 // #398/#400 Estado da aparência no app (tema, modo, vidro, gráficos): aplica no <html>, guarda no aparelho e grava na conta por
 // /api/preferencias (#397). Baixa à parte (orçamento de JS #64): o pacote inicial só tem ./aplicar.ts. Regras no core.
 import {
-  APARENCIA_PADRAO, FPS_MINIMO, JANELA_FPS_MS, aparenciaDaLinha, atributosHtml, fpsDosQuadros, nivelDoAparelho, nivelFinal, plataformaDoUA, razaoDoAutomatico,
+  APARENCIA_PADRAO, CAMPOS_APARENCIA, FPS_MINIMO, JANELA_FPS_MS, aparenciaDaLinha, atributosHtml, fpsDosQuadros, nivelDoAparelho, nivelFinal, plataformaDoUA, razaoDoAutomatico,
 } from "@ciclo/core";
 import type { NivelGrafico, PreferenciaAparencia, SinaisAparelho } from "@ciclo/core";
 import { SERVER, api, contaNaFila, perfilDaConta, queue, send } from "../api/index.ts";
@@ -12,8 +12,8 @@ import "./aparencia.css";
 let pref: PreferenciaAparencia = { ...APARENCIA_PADRAO };
 let fps: number | undefined;
 let medindo = false;
-/** Carimbo das escolhas locais: a resposta de um GET que começou antes de uma escolha não a sobrescreve. */
-let versao = 0;
+/** Campos que a pessoa mexeu desde que o GET começou: a resposta do servidor vale nos outros, não nestes. */
+let tocados = new Set<string>();
 const ouvintes = new Set<() => void>();
 const avisar = () => ouvintes.forEach((f) => f());
 export const assinar = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f); }; };
@@ -61,13 +61,13 @@ function comMascara(origem: { x: number; y: number } | undefined, troca: () => v
 export function escolher(parcial: Partial<PreferenciaAparencia>, origem?: { x: number; y: number }) {
   const muda = ("tema" in parcial && parcial.tema !== pref.tema) || ("modo" in parcial && parcial.modo !== pref.modo);
   const grafAntes = pref.graf;
-  pref = { ...pref, ...parcial }; versao++;
+  pref = { ...pref, ...parcial }; Object.keys(parcial).forEach((k) => tocados.add(k));
   if (muda) comMascara(origem, pintar); else pintar();
   if (pref.graf !== grafAntes) medirNoAutomatico();
 }
 
 /** Volta ao padrão sem gravar nada ("Pular"). */
-export function voltarAoPadrao() { pref = { ...APARENCIA_PADRAO }; versao++; fps = undefined; pintar(); }
+export function voltarAoPadrao() { pref = { ...APARENCIA_PADRAO }; CAMPOS_APARENCIA.forEach((k) => tocados.add(k)); fps = undefined; pintar(); }
 
 /** Grava na conta (PUT parcial). `conta` = a conta de origem (o cadastro sabe a que acabou de criar; as outras telas, a que está aberta): vai no
  *  X-Ciclo-Conta e é o dono do item na fila, então sem sinal ele espera por ela e nenhuma outra conta deste aparelho o envia. Sem conta, não grava nem enfileira. */
@@ -83,11 +83,11 @@ export const aparenciaNaFila = (conta: string | null | undefined = perfilDaConta
 /** Depois de entrar: a preferência da conta vence a do aparelho. Falha (sem sinal, sem sessão) deixa o que já está pintado. */
 export async function sincronizar() {
   if (aparenciaNaFila()) return; // há escolha desta conta ainda por enviar: a do servidor é mais velha e não a desfaz
-  const v = versao;
+  tocados = new Set();
   try {
     const r = await api<{ preferencias: PreferenciaAparencia }>("GET", "/api/preferencias");
-    if (v !== versao) return; // a pessoa escolheu depois que o pedido saiu: a resposta velha não desfaz a escolha
-    pref = aparenciaDaLinha(r.preferencias); pintar(); medirNoAutomatico();
+    const srv = aparenciaDaLinha(r.preferencias); // a pessoa pode ter tocado em algo depois que o pedido saiu: o servidor vale só no que ela não tocou
+    pref = { ...srv, ...Object.fromEntries(Object.entries(pref).filter(([k]) => tocados.has(k))) } as PreferenciaAparencia; pintar(); medirNoAutomatico();
   } catch { /* fica a do aparelho */ }
 }
 
