@@ -117,7 +117,7 @@ Por que não modelo próprio: modelos multimodais genéricos erram **~55 % das k
 **Fluxo A (já funciona hoje, sem código):** a pessoa manda a foto no app da IA dela (Claude/ChatGPT) conectado ao MCP do Ciclo.
 1. A IA descreve os itens e estima a **quantidade sempre em faixa** ("arroz 120–180 g") e as **kcal em faixa mín–máx** por item e no total ("almoço 550–780 kcal"). **Nunca um valor pontual** na tela ou na mensagem.
 2. Chama `ciclo_comida_registrar` com `simular:true`, mandando o texto ("foto do almoço: arroz, feijão, frango grelhado") e, para o que o app não reconhecer, `itens` com kcal/proteína.
-3. O Ciclo devolve a prévia (itens, gramas com faixa, kcal, suposições, até 2 dúvidas); a IA mostra **quantidade e kcal em faixa mín–máx** e pergunta "Posso subir para o Ciclo?". A pessoa corrige a quantidade ("foi um prato pequeno") antes de confirmar. Para os totais do dia o Ciclo guarda o ponto médio e mostra a marca "estimado por foto" em todo lugar onde esse número aparece `[a decidir na issue de código: guardar também mín e máx]`.
+3. O Ciclo devolve a prévia (itens, gramas com faixa, kcal, suposições, até 2 dúvidas); a IA mostra **quantidade e kcal em faixa mín–máx** e pergunta "Posso subir para o Ciclo?". A pessoa corrige a quantidade ("foi um prato pequeno") antes de confirmar. Para os totais do dia o Ciclo guarda o ponto médio e mostra a marca "estimado por foto" em todo lugar onde esse número aparece ; para isso o item guarda a origem `foto` (campo obrigatório na issue de código, com teste de que todo total com item de origem `foto` mostra a marca). `[a decidir na issue de código: guardar também mín e máx]`.
 4. Só com o sim: `confirmar:<token>`. Depois, `ciclo_comida_corrigir` ("foi metade daquilo").
 5. **A foto não chega ao Ciclo**: fica no app da IA, sob a política daquele provedor (a pessoa escolheu). O Ciclo grava só o texto e os números.
 
@@ -127,9 +127,9 @@ O que vai no pedido ao Ciclo: só texto + itens estimados + data/refeição. Nun
 
 **Fluxo B (chat do app com a chave da pessoa):** exige anexar imagem no chat (`cerebro-chat`), mandar ao provedor da chave da pessoa e **não guardar** a imagem (nem em D1 nem em R2). É mudança de worker + front + texto de privacidade; só depois do A.
 
-> Texto da tela: "Fotografe só a comida. A foto passa pelo Ciclo sem ser gravada e segue para o provedor da sua chave (Anthropic, OpenAI ou Google), com servidores fora do Brasil, sob os termos dele. O Ciclo não grava a foto, nem em log; guarda só os itens e números que você confirmar."
+> Texto da tela: "Fotografe só a comida. A foto passa pelo Ciclo sem ser gravada e segue para o provedor da sua chave (Anthropic, OpenAI ou Google), com servidores fora do Brasil, sob os termos dele. O Ciclo não grava a foto, nem em log. A resposta da IA fica no histórico do chat como qualquer conversa; no seu diário entram só os itens e números que você confirmar."
 >
-> Nota: a issue de código exige teste de que a imagem não vai para D1, R2 nem log, e **aceite prévio específico para enviar foto ao provedor** (`docs/legal/privacidade.md` §5): na primeira foto, mesmo com chave já conectada para texto, a tela pede esse aceite (documento próprio, versão e hash) antes de repassar a imagem.
+> Nota: a issue de código exige teste de que a imagem não vai para D1, R2 nem log, e **aceite prévio específico para enviar foto ao provedor** (`docs/legal/privacidade.md` §5): na primeira foto **para cada provedor**, mesmo com chave já conectada para texto, a tela pede esse aceite nomeando o provedor (documento próprio por provedor, versão e hash) antes de repassar a imagem; trocar a chave ativa para outro provedor pede novo aceite.
 
 Nota: a Política precisa ser atualizada no mesmo PR de código.
 
