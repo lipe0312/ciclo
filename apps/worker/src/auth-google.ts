@@ -232,7 +232,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
   }
   const ok = await env.DB.prepare("SELECT 1 FROM invites WHERE code_hash = ?1 AND used_by = ?2 AND used_at = ?3").bind(ih, uid, now).first();
   if (!ok) return voltar(comCodigo(tela, (await contasNaoDono(env)) >= teto ? "sem_vagas" : "convite"), [LIMPA_COOKIE]);
-  return voltar("#hoje", [LIMPA_COOKIE, s.cookie]);
+  return voltar("#personalizar", [LIMPA_COOKIE, s.cookie]); // #398 conta nova pelo Google passa pelo passo 2 de 3 (Personalize o seu tema) antes do Hoje
 }
 
 /** vincular: a MESMA sessão que pediu (com Face ID recente na hora do pedido). sub de outra conta → recusa. */

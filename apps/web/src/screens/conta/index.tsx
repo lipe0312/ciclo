@@ -11,15 +11,18 @@ import { Perfil } from "./perfil.tsx";
 import { preloadNoOcio, telaLenta } from "../../lib/tela-lenta/index.tsx";
 import { Avatar, Sub, dia, nomeCompleto, sair } from "./comum.tsx";
 import type { Account } from "./comum.tsx";
+import { Esporos } from "../../lib/aparencia/esporos.tsx"; // #398 os esporos vivos da marca no lugar do ícone de paleta
 import "./conta.css";
 
 // #138 Segurança e Pessoas baixam ao abrir (fora do JS inicial); com o menu da Conta aberto, baixam no ócio para o service worker guardar.
 const Seguranca = telaLenta<object>(() => import("./seguranca.tsx").then((m) => ({ default: m.Seguranca })));
 const Pessoas = telaLenta<object>(() => import("./pessoas.tsx").then((m) => ({ default: m.Pessoas })));
+const Aparencia = telaLenta<{ conta?: string }>(() => import("./aparencia.tsx").then((m) => ({ default: m.Aparencia }))); // #398 tema, modo, vidro e gráficos
 
 // #234 dono = só a conta de administração; treino = só a conta de treino (a de administração não tem perfil de treino nem IA)
 const ITENS: { id: string; nm: string; desc: string; icon: string; dono?: boolean; treino?: boolean }[] = [
   { id: "perfil", nm: "Perfil", desc: "Nome, sexo, nascimento, altura e peso", icon: "user", treino: true },
+  { id: "aparencia", nm: "Aparência", desc: "Tema, claro ou escuro, vidro e gráficos", icon: "esporos" },
   { id: "seguranca", nm: "Segurança", desc: "Aparelhos, passkeys e códigos de recuperação", icon: "key" },
   { id: "pessoas", nm: "Pessoas e Convidar", desc: "Convites, vagas, acessos e registro", icon: "grid", dono: true },
   { id: "ia", nm: "Sua IA", desc: "Qual IA você usa, conector, chaves de API e guias", icon: "chat", treino: true },
@@ -48,6 +51,7 @@ export default function Conta({ route }: { route: Route }) {
   const faixaTroca = acc?.role === "owner" && trocadoEm != null
     ? <div class="note" role="status"><Icon id="info" /><span>E-mail da administração trocado em {dia(trocadoEm)}.</span></div> : null;
   if (sub === "seguranca") return <Sub titulo="Segurança"><Seguranca /></Sub>;
+  if (sub === "aparencia") return <Sub titulo="Aparência"><Aparencia conta={acc?.id} /></Sub>;
   if (sub === "pessoas" && acc?.role === "owner") return <Sub titulo="Pessoas e Convidar">{faixaTroca}<Pessoas /></Sub>;
   if (sub === "dados") return <Sub titulo="Privacidade e dados"><PrivacidadeDados dona={acc?.role === "owner"} /></Sub>;
 
@@ -64,7 +68,7 @@ export default function Conta({ route }: { route: Route }) {
     {acc?.role === "owner" && <div class="note" role="note"><Icon id="info" /><span>Esta conta só administra convites e pessoas. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela.</span></div>}
     <nav class="card conta-menu" aria-label="Conta">
       {ITENS.filter((i) => (!i.dono || acc?.role === "owner") && (!i.treino || acc?.role !== "owner")).map((i) => <a key={i.id} class="conta-item" href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`}>
-        <Icon id={i.icon} /><span><b>{i.nm}</b><small class="sub">{i.desc}</small></span><Icon id="arrow" /></a>)}
+        {i.icon === "esporos" ? <Esporos px={24} cls="tm-esporos-i" /> : <Icon id={i.icon} />}<span><b>{i.nm}</b><small class="sub">{i.desc}</small></span><Icon id="arrow" /></a>)}
     </nav>
     <button type="button" class="btn danger lg full" onClick={() => void sair()}>Sair</button>
   </div>;

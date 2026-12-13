@@ -1,0 +1,124 @@
+// #398/#400 Estado da aparência no app (tema, modo, vidro, gráficos): aplica no <html>, guarda no aparelho e grava na conta por
+// /api/preferencias (#397). Baixa à parte (orçamento de JS #64): o pacote inicial só tem ./aplicar.ts. Regras no core.
+import {
+  APARENCIA_PADRAO, CAMPOS_APARENCIA, FPS_MINIMO, JANELA_FPS_MS, aparenciaDaLinha, atributosHtml, fpsDosQuadros, nivelDoAparelho, nivelFinal, plataformaDoUA, razaoDoAutomatico,
+} from "@ciclo/core";
+import type { NivelGrafico, PreferenciaAparencia, SinaisAparelho } from "@ciclo/core";
+import { SERVER, api, contaNaFila, perfilDaConta, queue, send } from "../api/index.ts";
+import { lsGet, lsSet } from "../util.ts";
+import { CHAVE_APARENCIA, rotaDeConvite, sistemaEscuro } from "./aplicar.ts";
+import "./aparencia.css";
+
+let pref: PreferenciaAparencia = { ...APARENCIA_PADRAO };
+let fps: number | undefined;
+let medindo = false;
+/** Campos que a pessoa mexeu desde que o GET começou: a resposta do servidor vale nos outros, não nestes. */
+let tocados = new Set<string>();
+const ouvintes = new Set<() => void>();
+const avisar = () => ouvintes.forEach((f) => f());
+export const assinar = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f); }; };
+
+export const preferencia = (): PreferenciaAparencia => pref;
+export const nivelAtual = (): NivelGrafico => nivelDe(pref, fps);
+/** "Automático: Alto (iPhone)": a razão escrita embaixo do seletor de gráficos (D-01 §3.4h). */
+export const razaoGraficos = (): string => razaoDoAutomatico({ ...sinaisDoAparelho(), escolha: pref.graf, fps });
+
+export function sinaisDoAparelho(): SinaisAparelho {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return { plataforma: plataformaDoUA(n.userAgent, n.maxTouchPoints), nucleos: n.hardwareConcurrency, memoria: n.deviceMemory };
+}
+/** Nível pela decisão do core: a escolha manual vence; no automático vale o aparelho e, se já rodou, o teste de fps. */
+const nivelDe = (p: PreferenciaAparencia, f?: number): NivelGrafico => nivelFinal({ escolha: p.graf, aparelho: nivelDoAparelho(sinaisDoAparelho()), fps: f });
+
+/** Pinta o <html> e guarda a escolha (com o nível já decidido) para a primeira pintura da próxima abertura (./aplicar.ts). */
+function pintar() {
+  const nivel = nivelAtual(), raiz = document.documentElement;
+  for (const [k, v] of Object.entries(atributosHtml(pref, nivel, sistemaEscuro()))) raiz.setAttribute(k, v);
+  lsSet(CHAVE_APARENCIA, { ...pref, nivel });
+  avisar();
+}
+
+/** Troca de tema e de modo: máscara em círculo saindo do toque (View Transition, 240 ms); sem suporte, cor em 200 ms; reduzir movimento, troca seca. */
+function comMascara(origem: { x: number; y: number } | undefined, troca: () => void) {
+  const d = document as Document & { startViewTransition?: (f: () => void) => { ready: Promise<void> } };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { troca(); return; }
+  const raiz = document.documentElement;
+  if (!d.startViewTransition || !document.hasFocus()) { // sem suporte, ou a aba sem foco (a transição espera um quadro que não vem)
+    raiz.classList.add("tema-troca"); troca(); setTimeout(() => raiz.classList.remove("tema-troca"), 200);
+    return;
+  }
+  const x = origem?.x ?? innerWidth / 2, y = origem?.y ?? innerHeight / 2, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  // rede de segurança: se o navegador não rodar o quadro da transição (aba em segundo plano, headless), a troca acontece mesmo assim
+  let feito = false;
+  const uma = () => { if (!feito) { feito = true; troca(); } };
+  setTimeout(uma, 400);
+  d.startViewTransition(uma).ready
+    .then(() => { raiz.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 240, easing: "ease-out", pseudoElement: "::view-transition-new(root)" }); })
+    .catch(() => {});
+}
+
+/** Muda a aparência agora (o app repinta ao vivo) sem gravar na conta; `gravar` faz isso. Tema e modo repintam com máscara. */
+export function escolher(parcial: Partial<PreferenciaAparencia>, origem?: { x: number; y: number }) {
+  const muda = ("tema" in parcial && parcial.tema !== pref.tema) || ("modo" in parcial && parcial.modo !== pref.modo);
+  const grafAntes = pref.graf;
+  pref = { ...pref, ...parcial }; Object.keys(parcial).forEach((k) => tocados.add(k));
+  if (muda) comMascara(origem, pintar); else pintar();
+  if (pref.graf !== grafAntes) medirNoAutomatico();
+}
+
+/** Volta ao padrão sem gravar nada ("Pular"). */
+export function voltarAoPadrao() { pref = { ...APARENCIA_PADRAO }; CAMPOS_APARENCIA.forEach((k) => tocados.add(k)); fps = undefined; pintar(); }
+
+/** Grava na conta (PUT parcial). `conta` = a conta de origem (o cadastro sabe a que acabou de criar; as outras telas, a que está aberta): vai no
+ *  X-Ciclo-Conta e é o dono do item na fila, então sem sinal ele espera por ela e nenhuma outra conta deste aparelho o envia. Sem conta, não grava nem enfileira. */
+export async function gravar(campos: Partial<PreferenciaAparencia>, conta: string | null | undefined = perfilDaConta.atual()): Promise<"ok" | "fila"> {
+  if (!SERVER || !Object.keys(campos).length) return "ok";
+  if (!conta) throw new Error("conta desconhecida");
+  return (await send("PUT", "/api/preferencias", campos, conta)) === null ? "fila" : "ok";
+}
+
+/** Há alteração de aparência desta conta esperando na fila (sem sinal ou à espera do Face ID)? */
+export const aparenciaNaFila = (conta: string | null | undefined = perfilDaConta.atual()) => queue.some((q) => q.path === "/api/preferencias" && !!conta && contaNaFila(q) === conta);
+
+/** Depois de entrar: a preferência da conta vence a do aparelho. Falha (sem sinal, sem sessão) deixa o que já está pintado. */
+export async function sincronizar() {
+  if (aparenciaNaFila()) return; // há escolha desta conta ainda por enviar: a do servidor é mais velha e não a desfaz
+  tocados = new Set();
+  try {
+    const r = await api<{ preferencias: PreferenciaAparencia }>("GET", "/api/preferencias");
+    const srv = aparenciaDaLinha(r.preferencias); // a pessoa pode ter tocado em algo depois que o pedido saiu: o servidor vale só no que ela não tocou
+    pref = { ...srv, ...Object.fromEntries(Object.entries(pref).filter(([k]) => tocados.has(k))) } as PreferenciaAparencia; pintar(); medirNoAutomatico();
+  } catch { /* fica a do aparelho */ }
+}
+
+/** Primeira pintura já feita em ./aplicar.ts: aqui só carrega o que o aparelho guardou no estado e liga o teste de fps. */
+export function iniciar() {
+  const guardada = lsGet<Record<string, unknown> | null>(CHAVE_APARENCIA, null);
+  if (rotaDeConvite()) { pref = { ...APARENCIA_PADRAO }; } // o convite abre em Reishi escuro, qualquer que seja o cache do aparelho
+  else pref = aparenciaDaLinha(guardada ?? (lsGet<string>("ciclo:theme", "") === "light" ? { modo: "claro" } : null)); // "ciclo:theme": a escolha de antes da #398
+  pintar();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (pref.modo === "sistema") pintar(); });
+  medirNoAutomatico();
+}
+
+/** Passo 4 da detecção: 2 s de requestAnimationFrame depois de abrir; abaixo de 28 fps cai para Econômico. Só no automático, só se ainda está em Alto. */
+function medirNoAutomatico() {
+  if (medindo || pref.graf !== "auto" || fps !== undefined || nivelAtual() === "eco") return;
+  medindo = true;
+  const quadros: number[] = [];
+  let oculto = false;
+  const aba = () => { if (document.hidden) oculto = true; };
+  document.addEventListener("visibilitychange", aba);
+  const passo = (t: number) => {
+    quadros.push(t);
+    if (!oculto && t - quadros[0] < JANELA_FPS_MS) { requestAnimationFrame(passo); return; }
+    document.removeEventListener("visibilitychange", aba); medindo = false;
+    if (oculto) return; // aba em segundo plano não mede (o navegador para os quadros)
+    fps = fpsDosQuadros(quadros);
+    if (fps !== undefined && fps < FPS_MINIMO) pintar();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(passo));
+}
+
+/** Só para teste: esquece o fps medido (o app mede uma vez por abertura). */
+export function zerarMedicaoDeFps() { fps = undefined; medindo = false; }

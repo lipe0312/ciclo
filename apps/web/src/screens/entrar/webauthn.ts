@@ -18,7 +18,7 @@ export function erroPasskey(e: unknown): string {
 }
 
 /** Cria a passkey: convite, primeiro acesso (setup) ou mais uma passkey da conta logada ({}). */
-export async function criarPasskey(body: Record<string, unknown>): Promise<{ codigos?: string[]; sincronizada?: boolean }> {
+export async function criarPasskey(body: Record<string, unknown>): Promise<{ codigos?: string[]; sincronizada?: boolean; conta?: string }> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/register/options", body);
   const op = o.options;
   const cred = await navigator.credentials.create({

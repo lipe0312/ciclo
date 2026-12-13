@@ -10,7 +10,6 @@ import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
 import { Faixa, hideFaixa, setFaixaRerender, showFaixa } from "./lib/faixa/index.tsx";
 import { MiniBarra } from "./lib/mini-barra/index.tsx";
 import { Icon, Toast } from "./lib/ui/index.tsx";
-import { lsGet, lsSet } from "./lib/util.ts";
 import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
 import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
@@ -37,6 +36,7 @@ const Evolucao = telaLenta<P>(() => import("./screens/evolucao/index.tsx")); // 
 const Mais = telaLenta<P>(() => import("./screens/mais/index.tsx")); // #171 com o Sobre (versão no ar), fora do JS inicial
 const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
 const Entrar = telaLenta<P>(() => import("./screens/entrar/index.tsx")); // #245 login e termos só pesam para quem precisa deles
+const Personalizar = telaLenta<P>(() => import("./screens/entrar/tema.tsx")); // #398 passo 2 de 3 para quem criou a conta pelo Google (volta em #personalizar)
 const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"), { rodape: <><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></> });
 const LENTAS = [...TreinoLentas, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta, Entrar, Legal];
 
@@ -49,14 +49,12 @@ const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
 
 function pillText() { return !SERVER ? "Demonstração" : queue.length ? `Offline · ${queue.length} na fila` : navigator.onLine ? "Online" : "Offline"; }
 
-// D-04 #410: sem atributo = Reishi escuro; o modo vai em data-modo (a escolha de tema e "seguir o sistema" são as issues #397/#398).
-// "ciclo:theme" guarda "dark" | "light" como antes, para quem já escolheu.
+// #398/#400 A aparência (tema, modo, vidro, gráficos) vive em lib/aparencia: ./aplicar.ts pinta ao abrir (main.tsx) e o resto baixa à parte.
+// O botão da lua alterna claro/escuro na hora e grava a escolha na conta pelo mesmo caminho do seletor.
 function toggleTheme() {
-  const r = document.documentElement;
-  const claro = r.dataset.modo === "claro";
-  r.dataset.modo = claro ? "escuro" : "claro"; lsSet("ciclo:theme", claro ? "dark" : "light");
+  const claro = document.documentElement.dataset.modo === "claro";
+  void import("./lib/aparencia/index.ts").then((m) => { const modo = claro ? "escuro" : "claro"; m.escolher({ modo }); if (S.account) return m.gravar({ modo }); }).catch(() => {}); // sem conta carregada (entrar, convite) só vale no aparelho: nada de erro à toa
 }
-const th = lsGet<string | null>("ciclo:theme", null); if (th) document.documentElement.dataset.modo = th === "light" ? "claro" : "escuro";
 
 const route2Of = (route: Route, screen: string): Route =>
   screen === route.screen ? route : screen === "chat" && route.screen === "claude" ? { ...route, screen } : { screen, parts: [], query: {} };
@@ -102,9 +100,10 @@ export function App() {
     else hideFaixa("treino-desatualizado");
   }, [stale]);
   const comVoltar = !pendente && !(RAIZ.has(screen) && route.parts.length === 0) && screen !== "hoje" && !(adm && route.parts.length === 0);
-  const telaCheia = ["entrar", "convite", "termos", "privacidade", "seguranca"].includes(route.screen);
+  const telaCheia = ["entrar", "convite", "personalizar", "termos", "privacidade", "seguranca"].includes(route.screen);
   useGestosVoltar(route2Of(route, screen), !pendente && !telaCheia);
   // #54/#62: #entrar, #convite/<código>, #termos e #privacidade são tela cheia, sem navegação (abrem sem sessão).
+  if (route.screen === "personalizar" && SERVER) return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Personalizar route={route} /></div></main><Toast /></div>;
   if (route.screen === "entrar" || route.screen === "convite") return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Entrar route={route} /></div></main><Toast /></div>;
   if (route.screen === "termos" || route.screen === "privacidade" || route.screen === "seguranca") return <div class="app focus entrar-app"><main class="main"><div class="wrap">{route.screen === "seguranca" ? <Seguranca route={route} /> : <Legal route={route} />}</div></main><Toast /></div>;
   const Tela = SCREENS[screen];

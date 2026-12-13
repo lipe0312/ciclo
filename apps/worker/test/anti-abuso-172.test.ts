@@ -173,7 +173,7 @@ test("Google com muitos IPs no callback: 100 sub desconhecidos disparam o global
   const criar = await inicioG(env, { intencao: "criar", convite: inv.codigo, email: inv.email, nome: "Ana", ...CAD, turnstile: "token-bom" });
   assert.equal(criar.status, 200, JSON.stringify(criar.data));
   const ana = await voltaG(env, g, criar, { sub: "g-ana-172", email: inv.email });
-  assert.equal(ana.loc, "/#hoje"); assert.ok(ana.cookie);
+  assert.equal(ana.loc, "/#personalizar"); assert.ok(ana.cookie);
   const antes = await inicioG(env, { intencao: "entrar" }); // começou sem Turnstile, antes do ataque
   // o atacante passa pelo Google de verdade com contas que o Ciclo não conhece, um IP por volta: só isso soma no global
   for (let i = 0; i < AUTH_GLOBAL.google.max; i++) {

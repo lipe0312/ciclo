@@ -836,7 +836,8 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
       logStmt(env, uid, "passkey_adicionada", quemAdiciona.porCodigo ? "recuperacao" : null, "EXISTS (SELECT 1 FROM passkeys WHERE id = ?1 AND user_id = ?2)", [pk.id, uid])]);
     if (!(await env.DB.prepare("SELECT 1 FROM passkeys WHERE id = ?1").bind(pk.id).first())) throw new HttpError(409, `máximo de ${MAX_PASSKEYS} passkeys`);
   }
-  return json({ ok: true, ...(codes ? { codigos: codes } : {}), sincronizada: pk.synced }, 201, s ? { "Set-Cookie": s.cookie } : {});
+  return json({ ok: true, conta: uid, ...(codes ? { codigos: codes } : {}), sincronizada: pk.synced }, 201, // #398 `conta`: o dono da preferência de aparência que o cadastro grava a seguir
+     s ? { "Set-Cookie": s.cookie } : {});
 }
 
 /** #234 A troca de papel, numa transação só, valendo só se ESTE convite de administração ainda vale e quem o criou ainda é o owner:
