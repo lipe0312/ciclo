@@ -1,6 +1,6 @@
 {
   "name": "Myko Health",
-  "short_name": "myko",
+  "short_name": "Myko",
   "description": "Treino com semana flexível, check-in, mapa de dor e dieta leve — administrados pelo Chat.",
   "lang": "pt-BR",
   "start_url": "/#hoje",
@@ -13,7 +13,6 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
-    { "src": "/favicon-32.png", "sizes": "32x32", "type": "image/png", "purpose": "any" }
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
   ]
 }

@@ -12,7 +12,7 @@
 .sem-data span{font-size:20px;font-weight:800;line-height:1.1}
 .sem-st{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--sup-2);color:var(--sub);border:1.5px solid transparent}
 /* status: cor + texto (a cor nunca é o único sinal) */
-.st-feito.sem-st,.st-extra.sem-st{color:var(--ok);border-color:var(--ok)}
+.st-feito.sem-st,.st-extra.sem-st{color:var(--st-feito);border-color:var(--ok)} /* texto em --st-feito: --ok sobre --sup-2 ficava em 4,48:1 no Reishi claro */
 .st-hoje.sem-st{background:var(--acc-bg);color:var(--acc-txt)}
 .st-planejado.sem-st{border-color:var(--borda-ctrl);border-style:dashed;color:var(--txt)}
 .st-faltou.sem-st{color:var(--bad);border-color:var(--bad)}

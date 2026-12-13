@@ -44,6 +44,11 @@ test("tokens de fonte e uso: títulos em Jakarta, texto e números em Inter com 
   assert.match(css, /body\{[^}]*font-family:var\(--f-corpo\);font-size:16px;line-height:1\.45/);
 });
 
+test("licença OFL 1.1 completa ao lado das fontes", () => {
+  const t = readFileSync(join(WEB, "public/fonts/OFL.txt"), "utf8");
+  for (const trecho of ["SIL OPEN FONT LICENSE Version 1.1", "PERMISSION & CONDITIONS", "DISCLAIMER", "The Inter Project Authors", "Plus Jakarta Sans Project Authors"]) assert.ok(t.includes(trecho), trecho);
+});
+
 test("CSP permite fonte do mesmo domínio (sem font-src aberto) e o cache offline guarda as fontes", () => {
   const h = readFileSync(join(WEB, "public/_headers"), "utf8");
   const csp = h.match(/Content-Security-Policy: ([^\n]+)/)?.[1] ?? "";

@@ -54,7 +54,7 @@ test("vidro padrão: tom a 82% (escuro) e 84% (claro), borda, brilho, sombra, bl
   const e = tokens(TEMAS[0], "escuro"), c = tokens(TEMAS[0], "claro");
   assert.equal(e["glass-borda"], "rgba(255,255,255,.10)"); assert.equal(c["glass-borda"], "rgba(255,255,255,.7)");
   assert.equal(e["glass-brilho"], "rgba(255,255,255,.10)"); assert.equal(c["glass-brilho"], "rgba(255,255,255,.6)");
-  assert.equal(e["glass-sombra"], "0 8px 28px rgba(0,0,0,.45)"); assert.equal(c["glass-sombra"], "0 8px 28px rgba(20,20,40,.12)");
+  assert.equal(e["glass-sombra"], "0 8px 28px rgba(0,0,0,.45)"); assert.equal(c["glass-sombra"], "0 8px 28px rgba(20,24,40,.12)");
   assert.match(css, /--glass-bg:var\(--glass-tom\); --glass-blur:24px; --glass-sat:160%;/);
   assert.match(css, /:root\[data-vidro="solido"\]\{--glass-bg:var\(--glass-solido-bg\)/);
 });
@@ -87,4 +87,45 @@ test("contraste dos tokens novos: controle ≥ 3:1, texto sobre cor de estado �
       assert.ok(medirContraste(v.sub, fundo) >= 4.5, `secundário (${v.sub}) sobre a luz de fundo ${fundo} em ${onde}`);
     }
   }
+});
+
+test("pares de texto e contorno que o app usa: estado sobre --sup-2, silhueta do mapa, mapa de músculos", () => {
+  for (const t of TEMAS) for (const modo of MODOS) {
+    const v = t[modo], k = tokens(t, modo), onde = `${t.id} ${modo}`;
+    const sup3 = k["sup-3"];
+    // rótulos de estado sobre a pílula (--sup-2) e sobre o cartão: o texto "feito" usa --st-feito (o --ok do Reishi claro dá 4,48:1 sobre --sup-2)
+    for (const nome of ["st-feito", "st-atencao", "st-falta", "warn", "bad", "info", "acc", "sub", "txt"])
+      for (const [fn, f] of [["sup", v.sup], ["sup-2", v.sup2], ["bg", v.bg]] as const)
+        assert.ok(medirContraste(k[nome], f) >= 4.5, `--${nome} sobre --${fn} em ${onde}: ${medirContraste(k[nome], f).toFixed(2)}`);
+    assert.ok(medirContraste(k["ok"], v.sup) >= 4.5, `--ok sobre o cartão em ${onde}`);
+    // contorno da silhueta e dos músculos (.sil, .mus path, .hot, .ck, .opt): peça ≥ 3:1 contra tudo em que encosta
+    for (const f of [v.bg, v.sup, v.sup2, sup3]) assert.ok(medirContraste(k["borda-ctrl"], f) >= 3, `--borda-ctrl sobre ${f} em ${onde}: ${medirContraste(k["borda-ctrl"], f).toFixed(2)}`);
+    assert.ok(medirContraste(k["acc-txt"], v.accBg) >= 3 && medirContraste(k["acc"], v.sup2) >= 3, `contorno do músculo principal e do secundário em ${onde}`);
+    assert.ok(medirContraste(k["on-cor"], v.ok) >= 4.5 && medirContraste(k["on-cor"], v.bad) >= 4.5, `--on-cor em ${onde}`);
+  }
+});
+
+// especificidade de classe: cada :root e cada [atributo] conta 1
+const espec = (sel: string): number => (sel.match(/:root|\[[^\]]+\]|:not\([^)]*\)/g) ?? []).length;
+
+test("vidro sólido e prefers-reduced-transparency vencem em qualquer tema e modo (especificidade maior que a dos blocos de tema)", () => {
+  const maiorTema = Math.max(...TEMAS.flatMap((t) => MODOS.map((m) => Math.max(...seletor(t, m).split(",").map(espec)))));
+  assert.equal(maiorTema, 3);
+  const solido = css.match(/(:root(?::root)*\[data-vidro="solido"\])\{--glass-bg/)?.[1] ?? "";
+  assert.ok(espec(solido) > maiorTema, `sólido (${solido}) precisa vencer os temas`);
+  const reduzida = css.match(/@media \(prefers-reduced-transparency:reduce\)\{((?::root)+)\{--glass-bg/)?.[1] ?? "";
+  assert.ok(espec(reduzida) > maiorTema, "reduced-transparency precisa vencer os temas");
+  const destSolido = css.match(/(:root(?::root)*\[data-vidro="solido"\]) \[data-destaque\]\{/)?.[1] ?? "";
+  const destClaro = css.match(/(:root\[data-modo="claro"\]) \[data-destaque\]\{/)?.[1] ?? "";
+  assert.ok(espec(destSolido) > espec(destClaro), "o destaque sólido vence o destaque claro");
+  const destReduzida = css.match(/prefers-reduced-transparency:reduce\)\{((?::root)+) \[data-destaque\]\{/)?.[1] ?? "";
+  assert.ok(espec(destReduzida) > espec(destClaro), "reduced-transparency vence o destaque claro");
+  // o sólido troca os 4 tokens que os temas definem
+  const bloco = css.slice(css.indexOf(solido + "{"), css.indexOf("}", css.indexOf(solido + "{")));
+  for (const n of ["--glass-bg", "--glass-blur", "--glass-sat", "--glass-borda", "--glass-brilho", "--glass-sombra"]) assert.ok(bloco.includes(n), n);
+});
+
+test("borda cromática do destaque claro a 30% (§3.4f) e nenhum :hover no app.css (só toque)", () => {
+  assert.match(css, /color-mix\(in srgb,var\(--c1\) 30%,#fff\),#fff 45%,color-mix\(in srgb,var\(--c3\) 30%,#fff\)/);
+  assert.ok(!/:hover/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "use :active / :focus-visible");
 });
