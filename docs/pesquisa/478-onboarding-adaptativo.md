@@ -9,7 +9,7 @@ O "5x de conversão" do vídeo de referência é relato do vídeo sobre outro ap
 1. **O Ciclo já pergunta objetivo, preocupação e o que evitar.** Objetivo com "o que muda no seu treino" (`screens/primeiros-passos/index.tsx:79-97`), dor como preocupação (`index.tsx:163-173`), "Evitar" exercícios no Perfil (`screens/perfil/index.tsx:111`). Nada disso é duplicado aqui.
 2. **O fluxo hoje é linear:** 12 telas fixas para todo mundo (`index.tsx:239-254`), depois de 6 telas de conta (`screens/entrar/cadastro.tsx:2-4`). Nenhuma resposta muda a tela seguinte. São 18 telas até o Hoje, e a #376 ainda acrescenta os passos do aceite.
 3. **Há fricção sem retorno, e não há tela que só mostre funcionalidade.** São três casos:
-   - "Como você se vê hoje?" promete ajustar "ritmo e alerta de cintura" (`index.tsx:247`), mas `bodyType` só vira texto do contexto do Chat (`packages/core/src/perfil.ts:338`).
+   - "Como você se vê hoje?" promete ajustar "ritmo e alerta de cintura" (`index.tsx:247`), mas `bodyType` só vira texto do contexto do Chat (`packages/core/src/perfil.ts:338`). Esse texto está no ar hoje e é bloqueante (§7): a correção sai já, pela **#485**, sem esperar o redesign.
    - As 2 telas de IA vêm antes do primeiro valor, e "Configurar agora" provavelmente volta para o próprio passo. O passo leva a `#perfil/ia` (`screens/primeiros-passos/ia.tsx:30`), e o Perfil fica bloqueado até o fim (`app.tsx:89,93`; `packages/core/src/navegacao.ts:36-39`) `[a conferir]`.
    - Quem treina só em casa recebe "halteres, elástico e barra fixa" sem ter sido perguntado (`lib/store/index.ts:25`, `index.tsx:126-133`). O seletor do que a pessoa tem só aparece quando não há lugar nenhum cadastrado (`index.tsx:149`).
 4. **Proposta:** a pessoa vê 8 a 10 telas no total, numa conta só (abertura + perguntas + resultado). Antes eram 12 perguntas. O caminho é este:
@@ -17,7 +17,8 @@ O "5x de conversão" do vídeo de referência é relato do vídeo sobre outro ap
    - **2 ramificações:** músculos, só quando o objetivo tem sugestão; "o que você tem em casa", só quando marcou Casa.
    - **4 postergáveis:** corpo opcional; "como você se vê", IA e comida saem do caminho até "Gerar".
    - **1 abertura** de acolhimento e **1 resultado** que devolve o que a pessoa disse em forma de efeito no treino, sem promessa.
-5. **Ordem de execução, 4 issues novas:**
+5. **Ordem de execução, 5 issues novas** (a #485 veio da revisão LGPD):
+   0. **#485**, troca já o texto que promete ajuste inexistente (bloqueante LGPD, no ar hoje);
    1. **#480**, core do caminho (pode rodar já);
    2. **#481**, Primeiros passos adaptativos, depois da #433;
    3. **#482**, próximos passos no Hoje, depois da #431;
@@ -44,7 +45,7 @@ CONTA (zona web-entrar, #433 partes 1-2, #376 aceite)                 PRIMEIROS 
 | 4 | rotina | dias + 45/60/75/90 min | `daysUsual`, `daysTarget`, `minutes` (`index.tsx:113-122`) | semana flexível (`perfil.ts:316`; `contexto.ts:131`); `daysLeft` no fim (`index.tsx:272`) | sim |
 | 5 | onde | Academia / Casa (os dois) | `places` + academias padrão e `dayGym` (`index.tsx:126-143`) | academia do dia (`packages/core/src/mcp.ts:125-129`), aparelhos do gerador | sim |
 | 6 | dores | "Nenhuma dor" ou articulações + leve/média/forte | linha em `/api/pains` (`index.tsx:157-161`; `apps/worker/src/api.ts:591`) | gerador (`packages/core/src/gerador.ts:132,273`), Mapa de dores (`screens/corpo/index.tsx:69`) | não |
-| 7 | corpo | sexo, idade, altura, peso | `sex age heightCm weightKg` (`perfil.ts:485`) | sexo: volume e repetições (`gerador.ts:74-90`); peso: proteína (`contexto-metodo.ts:162`); idade e altura: só texto do Chat e completude (`perfil.ts:338,385`) | não |
+| 7 | corpo | sexo, idade, altura, peso | `sex age heightCm weightKg` (`perfil.ts:485`) | sexo: volume e repetições (`gerador.ts:74-90`); peso: proteína (`contexto-metodo.ts:162`); idade e altura: só texto do Chat e completude (`perfil.ts:338,385`). O subtítulo do passo ("Calibra o ritmo de ganho e as metas", `index.tsx:246`) promete mais do que isso: a #485 troca por "Idade e altura vão para o resumo que a sua IA lê" | não |
 | 8 | comovoce | 8 tipos de corpo | `bodyType` | **só texto do Chat** (`perfil.ts:338`) | não |
 | 9 | comida | Nada / Leve / Detalhado | `diet.mode` | rótulo da Comida (`screens/comida/index.tsx:18`), texto do Chat (`perfil.ts:339`) | não |
 | 10-11 | ia, iaacesso | qual IA e como usa | `ia` (`ia.tsx:11-14`) | Perfil → Sua IA | não |
@@ -82,7 +83,7 @@ O **check-in** não lê nada dos Primeiros passos: o peso dele é próprio (`scr
 | O que você tem em casa | **adaptativa** | entra quando `places` inclui casa; nada marcado = peso corporal (`screens/perfil/equipamentos.tsx:1-3`). Corrige o halter assumido |
 | Intensidade da dor | **adaptativa, na mesma tela** | só aparece para a região marcada (já é assim, `index.tsx:170-172`) |
 | Corpo | **postergável, opcional no caminho** | sexo e peso mudam número; idade e altura não. Fica com "Pular etapa" e texto honesto |
-| Como você se vê | **sai do caminho** | não calcula nada; o texto promete o que não faz (LGPD art. 9º, §1º, ver §7). Vai para o Perfil, opcional, ou sai (decisão do dono) |
+| Como você se vê | **sai do caminho** | não calcula nada; o texto promete o que não faz (LGPD art. 9º, §1º, ver §7). A revisão LGPD prefere que **saia do app**, apagando o `bodyType` já gravado. Se ficar no Perfil, a Política precisa de versão nova (decisão do dono, #481) |
 | Comida | **sai do caminho** | só rótulo e contexto; perguntar no 1º uso, pelo cartão do Hoje (§5) |
 | Qual IA e como usa | **sai do caminho** | configuração, não valor; o "Configurar agora" não funciona antes do fim. Volta como próximo passo no Hoje |
 
@@ -100,7 +101,7 @@ Caminho A · braços e ombros, academia, sem dor (9 telas, ~1 min 40 s)
  →[5 Experiência]→[6 Dor: Nenhuma]→[7 Corpo (pular ok)]→[8 Resultado + Gerar]
 Caminho B · tem dor no ombro (9 telas; a intensidade abre na própria tela 6)
  ... [6 Dor: Ombro → leve | média | forte] ─ forte → aviso "profissional" na mesma tela (já existe, index.tsx:172)
- Resultado: "Ombro: o treino leva isso em conta ao escolher os exercícios" + link "Ver no Mapa de dores"
+ Resultado (eco neutro): "Ombro → registrado no seu Mapa de dores; dor forte pede um profissional"
 Caminho C · sem academia, constância (9 telas; sem Músculos, com Casa)
  [0]→[1 Objetivo: Constância]→(Músculos pulado: sem sugestão)→[3 Onde: Casa]→[3b O que você tem em casa: nada]
  →[4 Rotina]→[5 Experiência]→[6 Dor]→[7 Corpo]→[8 Resultado: "treino com o peso do corpo"]
@@ -152,8 +153,8 @@ Por que **não** subir para 20+ telas como no vídeo: o Ciclo não vende nada no
 │ o treino que o Ciclo organiza     │ │ │ ✓ Bíceps                      │ │ │ │   de ombro, bíceps e tríceps  │ │
 │ para você.                        │ │ │ ✓ Tríceps                     │ │ │ │ 4 dias, 60 min → séries       │ │
 │  ⓘ Dá para pausar: o que você     │ │ └───────────────────────────────┘ │ │ │   espalhadas nesses dias      │ │
-│    responder fica salvo.          │ │ ⓘ O resto do corpo fica em        │ │ │ Ombro → o treino leva a dor   │ │
-│                                   │ │   manutenção. Ajuste quando quiser│ │ │   em conta                    │ │
+│    responder fica salvo.          │ │ ⓘ O resto do corpo fica em        │ │ │ Ombro → registrado no seu     │ │
+│                                   │ │   manutenção. Ajuste quando quiser│ │ │   Mapa de dores               │ │
 │                                   │ │                                   │ │ └───────────────────────────────┘ │
 │                                   │ │ [ Ajustar no mapa ]               │ │ Primeiro treino · prévia          │
 │                                   │ │                                   │ │ Ombro e braço A · 6 exercícios    │
@@ -165,28 +166,33 @@ Por que **não** subir para 20+ telas como no vídeo: o Ciclo não vende nada no
  a sugestão aparece como sugestão e só vira resposta no toque (#71, comeco.ts).
 ```
 
-## 6. Métricas (sem dado novo de pessoa)
+## 6. Métricas (sem dado novo de pessoa; corrigido pela revisão LGPD)
 
-Só pelo nível A da #377 (contagem agregada sem `user_id`), com o coletor da #378 e o painel da #379 (grupos de 5 ou mais):
+O nível A da #377 promete só "quantas vezes cada tela foi aberta no total" (`docs/legal/medicao.md` §2). Toques em botões e "onde parou no Perfil de treino" são **nível B**, com opt-in e pseudônimo (`medicao.md` §3; docs/15 §6.5). Usa o coletor da #378 e o painel da #379.
 
-- **Conclusão:** `primeiros_passos` com o id do passo visto (já está na allowlist da #377) e `semana_gerada` com a origem `primeiros_passos`.
-- **Abandono por tela:** vistas do passo N menos vistas do passo N+1, por dia, no agregado. Por caminho: cada ramificação já é um passo com id próprio (`musculos`, `casa`); dor e respostas **nunca** viram evento.
-- **Pular e voltar:** `acao` com `pp_pular_etapa`, `pp_pular_por_agora` e `pp_voltar` (lista fechada).
-- **Tempo até o 1º valor e ativação:** sem id não há tempo por pessoa. No piloto, use a proporção diária `semana_gerada` / contas novas e o marco "1º treino" já contado pelo servidor (`home-inicio.ts:50`). Qualquer duração em faixas é extensão da #377 e passa pelo `revisor-lgpd`. Não está neste plano.
+- **Conclusão (nível A):** `primeiros_passos` só com os passos que **todo mundo** vê (`abertura`, `objetivo`, `onde`, `rotina`, `experiencia`, `dores`, `corpo`, `resumo`) e `semana_gerada` com a origem `primeiros_passos`.
+  - O total é gravado **por semana** já no servidor.
+  - `musculos` e `casa` **ficam fora**: ver esses passos já revela a resposta.
+  - Dor e respostas **nunca** viram evento.
+- **Abandono por tela:** vistas do passo N menos vistas do passo N+1, por semana. O painel esconde célula **e diferença** abaixo de 5, para não dar para achar alguém por subtração.
+- **Pular e voltar:** `acao pp_*` só no **nível B (opt-in)**, ou no nível A depois de uma versão nova de `medicao.md` e docs/15 §6.5, com novo aceite.
+- **Tempo até o 1º valor e ativação:** sem id não há tempo por pessoa. Sem "taxa diária". Use o marco "1º treino" já contado pelo servidor (`home-inicio.ts:50`). Duração em faixas é extensão da #377 e não está neste plano.
+- **Painel:** nunca diz "anônimo" nem "não identifica ninguém"; diz "contagem da turma por semana".
 - Com até 50 pessoas, o funil é indicativo. Não serve para teste A/B.
 
-## 7. Revisão LGPD do texto (cartão do `revisor-lgpd` aplicado por mim: o agente não pôde ser chamado desta sessão)
+## 7. Revisão LGPD do texto
 
-Aplicada sobre a copy proposta e sobre os passos atuais. A fonte é a `docs/agentes/revisor-lgpd-checklist.md`.
-- `index.tsx:247` (sub do "Como você se vê") — **bloqueante para manter como está** — itens 5 e 6 (art. 6º, III; art. 9º, §1º). Promete "ritmo e alerta de cintura", mas o código não usa `bodyType` para isso. Tire do caminho e corrija o texto ou remova. https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
-- Passo dor + eco "o treino leva a dor em conta" — **atenção** — item 24 (ANVISA RDC 657/2022 P&R, perguntas 10 e 11). Não use "trata", "corrige", "protege" nem "fortalecimento" como promessa; mantenha "O app não diagnostica" e o aviso de dor forte. https://www.gov.br/anvisa/pt-br/assuntos/noticias-anvisa/2022/software-como-dispositivo-medico-perguntas-e-respostas/perguntas-respostas-rdc-657-de-2022-v1-01-09-2022.pdf/@@download/file
+Primeiro apliquei o cartão do `revisor-lgpd` eu mesmo. Depois o agente de verdade revisou este doc e as issues #480 a #483, e as correções dele já estão aqui. A fonte é a `docs/agentes/revisor-lgpd-checklist.md`.
+- `index.tsx:247` (sub do "Como você se vê") — **bloqueante para manter como está** — itens 5 e 6 (art. 6º, III; art. 9º, §1º). Promete "ritmo e alerta de cintura", mas o código não usa `bodyType` para isso. Está no ar hoje: a **#485** troca o texto já, independente da #481/#433. Tirar do caminho ou apagar o dado fica na #481 (a revisão prefere apagar). https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
+- Passo dor + eco "o treino leva a dor em conta" — **atenção** — item 24 (ANVISA RDC 657/2022 P&R, perguntas 10 e 11). O eco é neutro ("Ombro → registrado no seu Mapa de dores; dor forte pede um profissional"). O subtítulo da dor perde "fortalecimento". Palavras proibidas em toda a copy (#480): `corrig|proteg|fortalec|previn|recuper|reabilit` e as do item 22. A pergunta 6 de `docs/legal/README.md` segue **[advogado]**. https://www.gov.br/anvisa/pt-br/assuntos/noticias-anvisa/2022/software-como-dispositivo-medico-perguntas-e-respostas/perguntas-respostas-rdc-657-de-2022-v1-01-09-2022.pdf/@@download/file
 - Resultado e abertura — **atenção** — item 22 (Lei 9.696/1998). Use "organiza", "sugere" e "o treino faz"; nunca "personal", "prescrição", "avaliação" nem "seu plano garante". Meta numérica (`objetivos.ts:39-50`) não aparece como promessa. https://www.planalto.gov.br/ccivil_03/leis/l9696.htm
-- Dor e corpo antes do consentimento de saúde separado — **atenção** — item 2 (art. 11, I). Os Primeiros passos só rodam depois da tela de saúde da #376; a nova issue depende dela. URL da LGPD acima.
-- Idade — **ok com ressalva** — item 15 (art. 14). O mínimo é 18 (`perfil.ts:193`) e a copy não fala com menores; contas antigas seguem na #344.
-- Rascunho `ciclo:pp` e `rascunhoPP` no aparelho — **atenção** — item 16 (Guia ANPD de cookies). É necessário ao serviço pedido, mas contém resposta de saúde; deve sumir ao sair da conta. Confira na issue web. https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia_orientativo_cookies_e_protecao_de_dados_pessoais
-- Métricas — **ok** — itens 5 e 10. Só passo e contagem, nível A, sem id. A dor nunca vira evento.
+- Dor e corpo antes do consentimento de saúde separado — **atenção** — item 2 (art. 11, I). Os Primeiros passos só rodam depois da tela de saúde da #376. Sem aceite de saúde vigente (versão e hash), dor e corpo não gravam, nem pela tela nem pelo MCP/Chat (critério da #481). URL da LGPD acima.
+- Idade — **atenção** — item 15 (art. 14). O mínimo é 18 (`perfil.ts:193,196`), mas idade menor é descartada em silêncio. A #481 mostra "O Ciclo é só para maiores de 18" e marca a conta para revisão. Contas antigas seguem na #344.
+- Rascunho `ciclo:pp` e `rascunhoPP` no aparelho — **atenção** — item 16 (Guia ANPD de cookies). É necessário ao serviço pedido, mas contém resposta de saúde; deve sumir ao sair da conta e na troca de conta (critério da #481). https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia_orientativo_cookies_e_protecao_de_dados_pessoais
+- Métricas — **bloqueante corrigido** — itens 5, 10 e 17. Toques em botão saíram do nível A; `musculos`/`casa` saíram; totais por semana; diferença < 5 escondida (§6, #483).
+- **Pré-requisito:** a Política (`privacidade.md`) e a Medição (`medicao.md`) precisam de **versão nova**, com revisão do `revisor-lgpd` em modo documento, **antes** da #481 e da #483.
 
-Revisão automatizada, não substitui advogado. Itens [advogado] de docs/15 seguem abertos. A issue web roda o `revisor-lgpd` de verdade no diff.
+Revisão automatizada, não substitui advogado. Itens [advogado] de docs/15 seguem abertos. A #481 e a #483 rodam o `revisor-lgpd` de novo no diff.
 
 ## 8. Novo layout: o que depende do quê
 
@@ -207,7 +213,7 @@ Revisão automatizada, não substitui advogado. Itens [advogado] de docs/15 segu
 
 1. **Caminho que muda no meio:** a barra anda para trás. As ramificações são decididas até a tela Onde, e o core testa que M não muda depois dela.
 2. **Manutenção das ramificações:** a regra mora só no core (uma função, testada). A tela não decide nada.
-3. **Perder resposta ao tirar telas do caminho:** os ids antigos seguem no `patchDoPasso` e no Perfil; nada é apagado do perfil.
+3. **Perder resposta ao tirar telas do caminho:** os ids antigos seguem no `patchDoPasso` e no Perfil. A exceção é `bodyType`: se o dono escolher a opção recomendada pela revisão, ele é **apagado** do perfil e do export (#481, decisão 1).
 4. **#388 (zona `onboarding`):** usa `screens/primeiros-passos/ia.tsx`. Se a IA sai do caminho, o item 5 da #388 passa a valer para o cartão do Hoje. Combinar no PR de quem rodar por último.
 5. **Copy que promete:** é o risco principal num app de saúde. Por isso as frases do resultado saem do core, com teste de palavras proibidas.
 6. **Comida com `diet.mode` vazio:** o rótulo fica "modo " sem nada (`screens/comida/index.tsx:18`). Vai como nota para a #426.
@@ -217,9 +223,10 @@ Revisão automatizada, não substitui advogado. Itens [advogado] de docs/15 segu
 
 | Ordem | # | Zona | Depende de | Modelo |
 |---|---|---|---|---|
+| 0 | #485 texto no ar: "Como você se vê" e "Seus dados básicos" (trocar já) | `web-entrar` | — (só texto) | haiku-low + `revisor-lgpd` |
 | 1 | #480 core: caminho por respostas, ids na rota e eco do resultado | `core` | — (roda já) | sonnet-medium |
-| 2 | #481 tela: abertura, ramificações, dor, resultado e gerando | `web-entrar` | #480, #433 (parte 3), #376, #452 | sonnet-high + `revisor-lgpd` |
+| 2 | #481 tela: abertura, ramificações, dor, resultado e gerando | `web-entrar` | #480, #485, #433 (parte 3), #376, #452; Política com versão nova | sonnet-high + `revisor-lgpd` |
 | 3 | #482 Hoje: "Seus próximos passos" (até 3) | `home` | #431, #481 | sonnet-medium |
-| 4 | #483 funil agregado por passo | `metricas` | #377, #378, #379, #481 | sonnet-medium + `revisor-lgpd` |
+| 4 | #483 funil agregado por passo | `metricas` | #377, #378, #379, #481; Medição e Política com versão nova | sonnet-medium + `revisor-lgpd` |
 
 Escopo da #433: a parte 3 entrega a casca e os componentes; não precisa redesenhar por tela o "Como você se vê" nem as 2 telas de IA, que saem do caminho na #481 (comentado na #433).
