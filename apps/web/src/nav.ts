@@ -24,3 +24,6 @@ export function indicePilula(screen: string): number {
   if (i >= 0) return i;
   return s === ITEM_MAIS.id || s === "chat" || MAIS.some((d) => d.id === s) ? BARRA.length : -1;
 }
+
+/** #399 Com os Primeiros passos pendentes a pílula some (tela cheia); o botão Mais no topo mantém o acesso a Mais e Conta. */
+export const acessoMaisNoTopo = (screen: string, adm: boolean): boolean => !adm && screen === "primeiros-passos";

@@ -50,7 +50,7 @@ button.ch-ia{cursor:pointer}
 .ch-fim{height:calc(var(--ch-comp,96px) + var(--sp-3));flex:none}
 
 /* composer fixo: acima da barra inferior no celular; acima do teclado quando ele abre */
-.ch-composer{position:fixed;left:0;right:0;bottom:calc(var(--nav-h) + var(--pilula-base,env(safe-area-inset-bottom)) + 8px);z-index:21;display:grid;gap:6px;padding:var(--sp-2) var(--sp-4);background:var(--bg);border-top:1px solid var(--borda)}
+.ch-composer{position:fixed;left:0;right:0;bottom:calc(var(--pilula-base,env(safe-area-inset-bottom)) + var(--pilula-h,0px) + 8px);z-index:21;display:grid;gap:6px;padding:var(--sp-2) var(--sp-4);background:var(--bg);border-top:1px solid var(--borda)}
 .ch-composer[data-teclado]{bottom:var(--teclado)}
 .ch-linha{display:flex;align-items:flex-end;gap:6px;min-width:0}
 .ch-btn{width:var(--alvo);height:var(--alvo);flex:none;display:grid;place-items:center;border-radius:50%;border:1px solid var(--borda-ctrl);background:var(--sup);color:var(--txt);cursor:pointer}

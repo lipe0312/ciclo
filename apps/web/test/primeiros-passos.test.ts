@@ -36,6 +36,8 @@ before(async () => {
     stdin: {
       contents: `export { default as PrimeirosPassos, PASSOS, mensagemErro } from "./src/screens/primeiros-passos/index.tsx";
         export { default as Mais } from "./src/screens/mais/index.tsx";
+        export { BotaoMais } from "./src/lib/pilula/index.tsx";
+        export { acessoMaisNoTopo } from "./src/nav.ts";
         export { S, C, rascunhoPP, loadServer } from "./src/lib/store/index.ts";
         export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
         export { HttpError, queue, send, flush } from "./src/lib/api/index.ts";
@@ -228,7 +230,20 @@ test("menu ⋯ com o checkup pendente: abre o Mais e mostra só o que abre (volt
   links.forEach((h) => assert.equal(M.C.telaComCheckupPendente(h!.slice(1), true), h === "#conta" ? "conta" : "primeiros-passos"));
   M.S.onboarding = "concluido"; M.render(M.h(M.Mais, {}), r);
   assert.equal(r.porClasse("sec").length, 8); // o Chat (#399, saiu da barra) + os 6 destinos + "Instalar o app" (#175); o Sobre (#171) vem depois, fora da lista
+  const hrefs = r.todos().filter((e) => e.localName === "a").map((a) => a.getAttribute("href"));
+  assert.ok(hrefs.includes("#chat"), "o Chat saiu da pílula e tem de estar em Mais");
+  for (const d of ["#evolucao", "#corpo", "#academias", "#perfil", "#conta", "#vida"]) assert.ok(hrefs.includes(d), `${d} em Mais`);
   void HOJE_FICTICIO;
+});
+
+test("#399 Primeiros passos pendentes escondem a pílula: o botão Mais no topo mantém o acesso a Mais e Conta", () => {
+  assert.equal(M.acessoMaisNoTopo("primeiros-passos", false), true);
+  assert.equal(M.acessoMaisNoTopo("hoje", false), false, "com a pílula visível não precisa do botão");
+  assert.equal(M.acessoMaisNoTopo("primeiros-passos", true), false, "conta de administração tem só a Conta");
+  const r = document.createElement("div") as unknown as No;
+  M.render(M.h(M.BotaoMais, {}), r);
+  const a = r.todos().find((e) => e.localName === "a")!;
+  assert.equal(a.getAttribute("href"), "#mais"); assert.equal(a.getAttribute("aria-label"), "Mais opções");
 });
 
 test("#185 ia e iaacesso voltam do rascunho no meio de cada passo e enviam só ia no PATCH", async () => {

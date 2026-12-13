@@ -12,8 +12,8 @@ import { MiniBarra } from "./lib/mini-barra/index.tsx";
 import { LembreteDiario } from "./lib/lembrete-diario/index.tsx";
 import { Icon, Toast } from "./lib/ui/index.tsx";
 import { lsGet, lsSet } from "./lib/util.ts";
-import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
-import { Pilula } from "./lib/pilula/index.tsx";
+import { MAIS, PRINCIPAL, acessoMaisNoTopo, indicePilula } from "./nav.ts";
+import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
 import { BotaoCenario } from "./lib/cenario/index.tsx";
 import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
@@ -125,7 +125,7 @@ export function App() {
           {comVoltar ? <Voltar route={route2} /> : <div class="brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>}
           <div class="row" style="gap:8px"><span class="status-pill">{pillText()}</span>
             <button type="button" class="iconbtn" onClick={toggleTheme} aria-label="Alternar tema"><Icon id="moon" /></button>
-</div>
+            {acessoMaisNoTopo(screen, !!adm) && <BotaoMais />}</div>
         </div>
         <Faixa />
         {!adm && <LembreteDiario hidden={esconderLembrete(screen)} />}
