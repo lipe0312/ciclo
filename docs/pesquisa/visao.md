@@ -101,10 +101,14 @@ Texto conservador para a tela (rascunho; passa pelo `revisor-lgpd` antes de vira
 > **Contador de repetições pela câmera**
 > O Ciclo usa a câmera **só para contar repetições e medir a amplitude do movimento** (em graus). É uma contagem automática, que pode errar; orientação de exercício é com um profissional de educação física.
 > A imagem é processada **só neste aparelho**: **nenhuma imagem ou vídeo é gravado nem enviado** ao Ciclo ou a terceiros. Quando a série termina, só sobem os números: quantas repetições e a amplitude em graus.
-> Imagem do corpo é dado pessoal e pode revelar informação de saúde. Por isso você liga esta função à parte, pode desligar quando quiser, e a câmera só abre quando você toca em "Contar com a câmera".
+> Imagem do corpo e amplitude do movimento podem revelar informação de saúde. Por isso esta função tem aceite próprio, e a câmera só abre quando você toca em "Contar com a câmera". Você desliga quando quiser em Conta > Privacidade: as amplitudes gravadas pela câmera são apagadas, e as repetições ficam no seu treino.
 > [ Ligar contador pela câmera ] [ Agora não ]
 
-Base: imagem do corpo é dado pessoal (LGPD, art. 5º, I) e pode ser **dado sensível** quando revela saúde ou é biométrica (art. 5º, II); tratamento de dado sensível pede consentimento "de forma específica e destacada, para finalidades específicas" (art. 11, I) ([Lei 13.709/2018](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)). Como a imagem não sai do aparelho, o que o Ciclo trata são só os números; mesmo assim o consentimento fica **por funcionalidade** (conservador). Palavras como "forma", "corrige", "avalia sua execução" ou "postura certa" **nunca** aparecem na tela, nem negadas (decisão da issue, CONFEF). Para comida e aparelho por foto o texto é outro: lá a foto **sai do aparelho** para a IA que a pessoa escolheu (ver 6 e 7).
+Nota: guardar versão e hash do texto desse aceite.
+
+Nota: "Nenhuma imagem ou vídeo é gravado nem enviado" exige, na issue de código, teste que prove (CSP `connect-src 'self'`, nenhuma rota de upload).
+
+Base: imagem do corpo é dado pessoal (LGPD, art. 5º, I) e pode ser **dado sensível** quando revela saúde ou é biométrica (art. 5º, II); tratamento de dado sensível pede consentimento "de forma específica e destacada, para finalidades específicas" (art. 11, I) ([Lei 13.709/2018](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)). Como a imagem não sai do aparelho, o que o Ciclo trata são só os números; mesmo assim o consentimento fica **por funcionalidade** (conservador). A amplitude nunca é ligada a dor, lesão ou recuperação (RDC 657, P&R perguntas 10 e 11). Palavras como "forma", "corrige", "avalia sua execução" ou "postura certa" **nunca** aparecem na tela, nem negadas (decisão da issue, CONFEF). Para comida e aparelho por foto o texto é outro: lá a foto **sai do aparelho** para a IA que a pessoa escolheu (ver 6 e 7).
 
 ## 6. Comida por foto (pela IA da pessoa)
 
@@ -113,7 +117,7 @@ Por que não modelo próprio: modelos multimodais genéricos erram **~55 % das k
 **Fluxo A (já funciona hoje, sem código):** a pessoa manda a foto no app da IA dela (Claude/ChatGPT) conectado ao MCP do Ciclo.
 1. A IA descreve os itens e estima a **quantidade sempre em faixa** ("arroz 120–180 g") e as **kcal em faixa mín–máx** por item e no total ("almoço 550–780 kcal"). **Nunca um valor pontual** na tela ou na mensagem.
 2. Chama `ciclo_comida_registrar` com `simular:true`, mandando o texto ("foto do almoço: arroz, feijão, frango grelhado") e, para o que o app não reconhecer, `itens` com kcal/proteína.
-3. O Ciclo devolve a prévia (itens, gramas com faixa, kcal, suposições, até 2 dúvidas); a IA mostra **quantidade e kcal em faixa mín–máx** e pergunta "Posso subir para o Ciclo?". A pessoa corrige a quantidade ("foi um prato pequeno") antes de confirmar. Para os totais do dia o Ciclo guarda o ponto médio, marcado como estimado por foto `[a decidir na issue de código: guardar também mín e máx]`.
+3. O Ciclo devolve a prévia (itens, gramas com faixa, kcal, suposições, até 2 dúvidas); a IA mostra **quantidade e kcal em faixa mín–máx** e pergunta "Posso subir para o Ciclo?". A pessoa corrige a quantidade ("foi um prato pequeno") antes de confirmar. Para os totais do dia o Ciclo guarda o ponto médio e mostra a marca "estimado por foto" em todo lugar onde esse número aparece `[a decidir na issue de código: guardar também mín e máx]`.
 4. Só com o sim: `confirmar:<token>`. Depois, `ciclo_comida_corrigir` ("foi metade daquilo").
 5. **A foto não chega ao Ciclo**: fica no app da IA, sob a política daquele provedor (a pessoa escolheu). O Ciclo grava só o texto e os números.
 
@@ -121,7 +125,11 @@ O que vai no pedido ao Ciclo: só texto + itens estimados + data/refeição. Nun
 
 **O que falta no MCP (pequeno):** (a) na descrição do `ciclo_comida_registrar`, uma linha "foto: descreva os itens, mande quantidade e kcal em faixa mín–máx (nunca valor pontual), diga que é estimativa por foto"; (b) campo opcional `origem: "foto"` para o Ciclo marcar o registro como "estimado por foto" e pô-lo na fila de conferência (`ciclo_comida_pendentes`) `[a decidir na issue de código]`.
 
-**Fluxo B (chat do app com a chave da pessoa):** exige anexar imagem no chat (`cerebro-chat`), mandar ao provedor da chave da pessoa e **não guardar** a imagem (nem em D1 nem em R2). É mudança de worker + front + texto de privacidade ("a foto vai para o provedor da sua chave"); só depois do A.
+**Fluxo B (chat do app com a chave da pessoa):** exige anexar imagem no chat (`cerebro-chat`), mandar ao provedor da chave da pessoa e **não guardar** a imagem (nem em D1 nem em R2). É mudança de worker + front + texto de privacidade; só depois do A.
+
+> Texto da tela: "Fotografe só a comida. A foto vai direto para o provedor da sua chave (Anthropic, OpenAI ou Google), com servidores fora do Brasil, sob os termos dele. O Ciclo não grava a foto, nem em log; guarda só os itens e números que você confirmar."
+
+Nota: a Política precisa ser atualizada no mesmo PR de código.
 
 ## 7. Aparelho por foto (#253)
 

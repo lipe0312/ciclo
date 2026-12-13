@@ -197,6 +197,7 @@ Regra de decisão sugerida: um caminho "passa" se **≥ 4 de 5** clipes ficam ap
 3. **Produção só depois do teste.** Ordem: 44 exercícios prioritários (ombro lateral, bíceps, tríceps), depois o resto dos 122. Meta de piloto: 44 clipes.
 4. **Não usar** ABaiMate/Everkinetic como imagem de referência para a IA: o clipe gerado viraria derivado CC BY-SA e o RepDB proíbe alimentar modelos generativos com as imagens dele.
 5. **Não adotar:** MuscleWiki (proíbe guardar), ExerciseDB Pro/RapidAPI (direito acaba com a assinatura), wger como base (cobertura e estilos).
+6. **Recomendação do revisor-lgpd (decisão pendente do dono):** as 260 fotos do free-exercise-db saem da produção, o `THIRD_PARTY.md` é corrigido e elas são substituídas por fonte CC BY-SA; reescrever o histórico do git só com advogado.
 
 ## 9. Custo total estimado
 
