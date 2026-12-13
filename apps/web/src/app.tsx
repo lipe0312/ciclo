@@ -9,12 +9,12 @@ import type { Route } from "./lib/roteador/index.ts";
 import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
 import { Faixa, hideFaixa, setFaixaRerender, showFaixa } from "./lib/faixa/index.tsx";
 import { MiniBarra } from "./lib/mini-barra/index.tsx";
-import { LembreteDiario } from "./lib/lembrete-diario/index.tsx";
 import { Icon, Toast } from "./lib/ui/index.tsx";
 import { lsGet, lsSet } from "./lib/util.ts";
-import { MAIS, PRINCIPAL } from "./nav.ts";
+import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
+import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
-import { BotaoCenario } from "./lib/cenario/index.tsx";
+import { ehLocalhost } from "./lib/cenario/regras.ts";
 import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
 import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
@@ -43,7 +43,7 @@ const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
   hoje: Hoje, treino: Treino, diario: Diario, comida: Comida, chat: Chat, corpo: Corpo, academias: Academias,
   perfil: Perfil, conta: Conta, vida: Vida, semana: Semana, "primeiros-passos": PrimeirosPassos, mais: Mais, evolucao: Evolucao,
 };
-/** Telas da barra inferior: na raiz, a saída é a própria barra (sem "voltar" no topo para não poluir). */
+/** Telas da pílula (e o Chat, que agora fica em Mais): na raiz, a saída é a própria barra (sem "voltar" no topo para não poluir). */
 const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
 
 function pillText() { return !SERVER ? "Demonstração" : queue.length ? `Offline · ${queue.length} na fila` : navigator.onLine ? "Online" : "Offline"; }
@@ -58,23 +58,26 @@ const th = lsGet<string | null>("ciclo:theme", null); if (th) document.documentE
 const route2Of = (route: Route, screen: string): Route =>
   screen === route.screen ? route : screen === "chat" && route.screen === "claude" ? { ...route, screen } : { screen, parts: [], query: {} };
 
+/** #27 O lembrete do Diário baixa à parte (orçamento de JS #64): já esperava o D.loaded para aparecer. */
+function LembreteLento({ hidden }: { hidden: boolean }) {
+  const [L, setL] = useState<FunctionComponent<{ hidden?: boolean }> | null>(null);
+  useEffect(() => { void import("./lib/lembrete-diario/index.tsx").then((m) => setL(() => m.LembreteDiario)); }, []);
+  return L ? <L hidden={hidden} /> : null;
+}
+/** #70 O botão "↺ cenário" é ferramenta de desenvolvimento: só baixa em localhost, fora do JS inicial. */
+function CenarioLento() {
+  const [B, setB] = useState<FunctionComponent | null>(null);
+  useEffect(() => { if (SERVER && ehLocalhost(location.hostname)) void import("./lib/cenario/index.tsx").then((m) => setB(() => m.BotaoCenario)); }, []);
+  return B ? <B /> : null;
+}
+
 export function App() {
   useStore();
   const route = useRoute();
   const [tick, setTick] = useState(0);
   useEffect(() => { const f = () => setTick((x) => x + 1); setSheetRerender(f); setFaixaRerender(f); return onQueue(f); }, []);
   // #58: staging e túnel avisam que os dados não são os de verdade (o servidor diz em /api/health).
-  useEffect(() => {
-    if (!SERVER) return;
-    fetch("/api/health", { credentials: "same-origin" }).then((r) => r.json()).then((h: { ambiente?: string | null }) => {
-      if (h.ambiente === "staging" || h.ambiente === "tunel") showFaixa({ id: "ambiente", tone: "warn", closable: false,
-        text: h.ambiente === "staging" ? "AMBIENTE DE TESTES: dados de teste, não são os de verdade." : "AMBIENTE DE TESTES: túnel temporário com dados locais fictícios." });
-      // #216 staging: de quando é a cópia semanal da conta de treino (só para a conta-espelho); atrasada (> 8 dias) vira alerta
-      if (h.ambiente === "staging") api<{ espelho: true | null; texto?: string; atrasado?: boolean }>("GET", "/api/espelho/status").then((e) => {
-        if (e.espelho && e.texto) showFaixa({ id: "espelho", tone: e.atrasado ? "bad" : "info", closable: !e.atrasado, text: e.texto });
-      }).catch(() => {});
-    }).catch(() => {});
-  }, []);
+  useEffect(() => { if (SERVER) void import("./lib/ambiente.ts").then((m) => m.avisarAmbiente()); }, []); // baixa à parte (orçamento de JS)
   useEffect(() => { closeSheet(); scrollTo(0, 0); }, [route.screen, route.parts.join("/")]);
   useEffect(() => { preloadNoOcio(LENTAS); }, []);
   useEffect(() => {
@@ -104,7 +107,7 @@ export function App() {
   const Tela = SCREENS[screen];
   const route2 = route2Of(route, screen);
   // #77 Semana é aba do Treino: a barra marca Treino
-  const cur = (id: string) => (id === screen || (id === "treino" && screen === "semana") || (id === "mais" && MAIS.some((d) => d.id === screen)) ? "page" : undefined);
+  const cur = (id: string) => (id === screen || (id === "treino" && screen === "semana") ? "page" : undefined);
   void S;
   return <div class={`app${screen === "primeiros-passos" || adm ? " focus" : ""}`}>
     <nav class="side" aria-label="Principal">
@@ -119,20 +122,20 @@ export function App() {
     </nav>
     <main class="main">
       <div class="wrap">
-        <BotaoCenario />
+        <CenarioLento />
         <div class="top">
           {comVoltar ? <Voltar route={route2} /> : <div class="brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>}
           <div class="row" style="gap:8px"><span class="status-pill">{pillText()}</span>
             <button type="button" class="iconbtn" onClick={toggleTheme} aria-label="Alternar tema"><Icon id="moon" /></button>
-            {!adm && <a class="iconbtn only-mobile" href="#mais" aria-label="Mais opções" aria-current={cur("mais")}><Icon id="more" /></a>}</div>
+            <BotaoMais screen={screen} adm={!!adm} /></div>
         </div>
         <Faixa />
-        {!adm && <LembreteDiario hidden={esconderLembrete(screen)} />}
+        {!adm && <LembreteLento hidden={esconderLembrete(screen)} />}
         <section key={screen} class="view on" aria-label={screen}><Tela route={route2} /></section>
       </div>
     </main>
     {!adm && <MiniBarra screen={screen} />}
-    {!adm && <nav class="bottom" aria-label="Principal">{PRINCIPAL.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}</nav>}
+    {!adm && <Pilula indice={indicePilula(screen)} />}
     <Folha tick={tick} />
     <Toast />
   </div>;
