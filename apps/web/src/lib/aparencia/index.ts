@@ -39,16 +39,14 @@ function pintar() {
 }
 
 /** Troca de tema e de modo: máscara em círculo saindo do toque (View Transition, 360 ms, ease-in-out, sem quique; #417); sem origem (o
- *  automático do sistema mudou), crossfade de 320 ms; sem suporte, cor em 200 ms; reduzir movimento, troca seca. Econômico: ≤ 320 ms. */
+ *  automático do sistema mudou), crossfade de 320 ms; sem suporte ou com reduzir movimento, troca seca. Econômico: ≤ 320 ms. */
 const TEMA_MS = 360, CRUZA_MS = 320;
 function comMascara(origem: { x: number; y: number } | undefined, troca: () => void) {
   const d = document as Document & { startViewTransition?: (f: () => void) => { ready: Promise<void> } };
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { troca(); return; }
   const raiz = document.documentElement;
-  if (!d.startViewTransition || !document.hasFocus()) { // sem suporte, ou a aba sem foco (a transição espera um quadro que não vem)
-    raiz.classList.add("tema-troca"); troca(); setTimeout(() => raiz.classList.remove("tema-troca"), 200);
-    return;
-  }
+  // sem suporte, ou a aba sem foco (a transição espera um quadro que não vem): troca seca (#417; cor nunca interpola)
+  if (!d.startViewTransition || !document.hasFocus()) { troca(); return; }
   const eco = raiz.getAttribute("data-graf") === "eco", ms = (n: number) => (eco ? Math.min(n, ECO_TETO_MS) : n);
   const x = origem?.x ?? innerWidth / 2, y = origem?.y ?? innerHeight / 2, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   // rede de segurança: se o navegador não rodar o quadro da transição (aba em segundo plano, headless), a troca acontece mesmo assim

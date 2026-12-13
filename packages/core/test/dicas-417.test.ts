@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ALVO, ANTECIPA, CASCATA, COM_QUIQUE, CROSSFADE, DOHERTY, DUR, ECO_TETO_MS, HICK, MASCARA, PALCO, POPOVER_DE, PULSO, VIBRA_NA_WEB,
-  arrastoFolha, atrasoCascata, curvaDe, duracao, elasticoBorda, esticaLente, podeQuicar, precisaElastico,
+  arrastoFolha, atrasoCascata, curvaDe, duracao, elasticoBorda, elasticoNativo, esticaLente, podeQuicar, precisaElastico,
 } from "../src/index.ts";
 
 const ALTO = { nivel: "alto" as const, reduzir: false }, ECO = { nivel: "eco" as const, reduzir: false }, SECO = { nivel: "alto" as const, reduzir: true };
@@ -64,6 +64,12 @@ test("dica 4: o elástico da página não duplica o nativo do iPhone/Safari e s�
   assert.equal(precisaElastico({ ua: android, toque: 5, reduzir: false }), true);
   assert.equal(precisaElastico({ ua: android, toque: 5, reduzir: true }), false);
   assert.equal(precisaElastico({ ua: android, toque: 0, reduzir: false }), false, "sem toque (mouse) não liga");
+  // onde o nativo existe, a página não pode suprimir o overscroll (senão fica sem retorno nenhum); com reduzir movimento, seco
+  assert.equal(elasticoNativo({ ua: ios, toque: 5, reduzir: false }), true);
+  assert.equal(elasticoNativo({ ua: ipad, toque: 5, reduzir: false }), true);
+  assert.equal(elasticoNativo({ ua: ios, toque: 5, reduzir: true }), false);
+  assert.equal(elasticoNativo({ ua: android, toque: 5, reduzir: false }), false);
+  assert.equal(elasticoNativo({ ua: android, toque: 0, reduzir: false }), false);
 });
 
 test("lente da pílula estica pela velocidade, com teto e volume quase constante", () => {

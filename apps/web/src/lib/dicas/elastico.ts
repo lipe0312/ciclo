@@ -19,13 +19,15 @@ function rolagemDe(t: Element | null): { rola: Element; anda: HTMLElement | null
 
 export function ligarElastico(raiz: Document = document): () => void {
   let alvo: { rola: Element; anda: HTMLElement | null } | null = null, y0 = 0, borda = 0, esticado = false;
+  let limpeza: ReturnType<typeof setTimeout> | undefined; // a volta de um gesto não pode apagar o puxão do seguinte
   const pos = (y: number) => alvo?.anda?.style.setProperty("--elastico", `${y.toFixed(1)}px`);
   const soltar = () => {
     const a = alvo?.anda; alvo = null;
     if (!a || !esticado) return;
     esticado = false;
     a.classList.add("elastico-solta"); a.classList.remove("elastico"); a.style.setProperty("--elastico", "0px");
-    setTimeout(() => { a.classList.remove("elastico-solta"); a.style.removeProperty("--elastico"); }, VOLTA_MS);
+    clearTimeout(limpeza);
+    limpeza = setTimeout(() => { limpeza = undefined; a.classList.remove("elastico-solta"); a.style.removeProperty("--elastico"); }, VOLTA_MS);
   };
   const ini = (e: Event) => {
     const t = e as TouchEvent;
@@ -38,7 +40,7 @@ export function ligarElastico(raiz: Document = document): () => void {
     const y = t.touches[0].clientY, r = alvo.rola, topo = r.scrollTop <= 0, fim = r.scrollTop + r.clientHeight >= r.scrollHeight - 1;
     const dy = y - y0;
     if ((dy > 0 && topo) || (dy < 0 && fim)) {
-      if (!esticado) { esticado = true; alvo.anda.classList.remove("elastico-solta"); alvo.anda.classList.add("elastico"); }
+      if (!esticado) { esticado = true; clearTimeout(limpeza); limpeza = undefined; alvo.anda.classList.remove("elastico-solta"); alvo.anda.classList.add("elastico"); }
       pos(elasticoBorda(dy - borda)); // conta só o que passou da borda (rolou até ela no mesmo gesto: começa do zero)
     } else {
       borda = dy;

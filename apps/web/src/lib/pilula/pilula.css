@@ -27,7 +27,7 @@
 
 /* ícones próprios da barra: 26 px, traço 1,75 (inativo) e 2,1 (ativo), crossfade com blur (dica 3, #417: tokens --dur-cross, --cross-blur, --cross-de) */
 .pilula .ic-par{display:grid;width:26px;height:26px;flex:none;transition:scale 120ms var(--ease)}
-.pilula .ic-par svg.i{grid-area:1/1;width:26px;height:26px;transition:opacity var(--dur-cross) var(--ease-out),filter var(--dur-cross) var(--ease-out),scale var(--dur-cross-escala) var(--mola-press)}
+.pilula .ic-par svg.i{grid-area:1/1;width:26px;height:26px;transition:opacity var(--dur-cross) var(--ease-out),scale var(--dur-cross-escala) var(--mola-press)} /* filter não anima: o blur é pose */
 .pilula .ic-par svg.i.ic-out{stroke-width:1.75}
 .pilula .ic-par svg.i.ic-on{stroke-width:2.1;opacity:0;filter:blur(var(--cross-blur));scale:var(--cross-de);color:var(--acc)}
 .pilula a[aria-current="page"] .ic-par svg.i.ic-out{opacity:0;filter:blur(var(--cross-blur));scale:var(--cross-de)}

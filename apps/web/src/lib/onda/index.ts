@@ -2,7 +2,7 @@
 // core: ondaLigada). Baixa depois do primeiro desenho (main.tsx) e assume o que main fazia com a aparência: iniciar e sincronizar.
 // O motor WebGL2 (./motor.ts) só baixa quando a Onda liga: no Econômico nem o arquivo vem. Redesenho em duas fases: a barra (onde o
 // dedo está) primeiro, o fundo e as cores do fundo em requestIdleCallback.
-import { ondaLigada, precisaElastico } from "@ciclo/core";
+import { elasticoNativo, ondaLigada, precisaElastico } from "@ciclo/core";
 import * as A from "../aparencia/index.ts";
 import type { Peca, TipoOnda } from "./motor.ts";
 
@@ -54,8 +54,11 @@ let elasticoSolto: (() => void) | undefined;
 let geracaoElastico = 0;
 /** #417 dica 4: elástico no topo e no fim da rolagem, só onde o navegador não tem o nativo (precisaElastico, core) e sem reduzir movimento. */
 function elastico() {
-  const minha = ++geracaoElastico;
-  if (!precisaElastico({ ua: navigator.userAgent, toque: navigator.maxTouchPoints ?? 0, reduzir: reduz() })) { elasticoSolto?.(); elasticoSolto = undefined; return; }
+  const minha = ++geracaoElastico, aparelho = { ua: navigator.userAgent, toque: navigator.maxTouchPoints ?? 0, reduzir: reduz() };
+  // no WebKit de toque o nativo devolve a página: o app.css suprime o overscroll (#64) e esta classe o libera
+  const cl = document.documentElement.classList;
+  if (elasticoNativo(aparelho)) cl.add("elastico-nativo"); else cl.remove("elastico-nativo");
+  if (!precisaElastico(aparelho)) { elasticoSolto?.(); elasticoSolto = undefined; return; }
   if (elasticoSolto) return;
   elasticoSolto = () => {};
   void import("../dicas/elastico.ts").then((p) => { if (minha === geracaoElastico) elasticoSolto = p.ligarElastico(document); });

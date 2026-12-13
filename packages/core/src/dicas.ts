@@ -51,13 +51,13 @@ export const atrasoCascata = (i: number, m?: Movimento): number => (m && (m.redu
 /** Dica 4 · Elástico de borda: anda √|d| × 3 no sentido do dedo (mesma resistência da folha para cima, #402). */
 export const elasticoBorda = (d: number): number => (d === 0 ? 0 : Math.sign(d) * Math.sqrt(Math.abs(d)) * 3);
 
+type Aparelho = { ua: string; toque: number; reduzir: boolean };
+const webkitDeToque = (a: Aparelho) => /iPhone|iPad|iPod/.test(a.ua) || (/Macintosh/.test(a.ua) && a.toque > 1)
+  || (/AppleWebKit/.test(a.ua) && !/Chrome|Chromium|CriOS|Android|Edg|Firefox|FxiOS/.test(a.ua));
 /** Dica 4 · Onde ligar o elástico da página: o WebKit de toque (iPhone, iPad, Safari) já tem o nativo e não duplica. Só com toque. */
-export function precisaElastico(a: { ua: string; toque: number; reduzir: boolean }): boolean {
-  if (a.reduzir || a.toque <= 0) return false;
-  const ios = /iPhone|iPad|iPod/.test(a.ua) || (/Macintosh/.test(a.ua) && a.toque > 1);
-  const safari = /AppleWebKit/.test(a.ua) && !/Chrome|Chromium|CriOS|Android|Edg|Firefox|FxiOS/.test(a.ua);
-  return !ios && !safari;
-}
+export const precisaElastico = (a: Aparelho): boolean => !a.reduzir && a.toque > 0 && !webkitDeToque(a);
+/** Dica 4 · Onde o nativo do WebKit de toque vale: ali a página libera o overscroll (html.elastico-nativo) em vez de suprimir. */
+export const elasticoNativo = (a: Aparelho): boolean => !a.reduzir && a.toque > 0 && webkitDeToque(a);
 
 /** Sobra da #401 · a lente da pílula estica na direção do movimento em proporção à velocidade (px/ms), com volume quase constante. */
 export const LENTE_ESTICA_MAX = 0.3;

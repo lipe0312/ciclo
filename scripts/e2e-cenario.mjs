@@ -798,7 +798,65 @@ async function navegacao(c) {
   }, c);
   await tempoEmSegundos(c);
   await salvarSuaIa(c);
-  await pumpAoTerminar(c); // por último: termina um treino, e os passos da Sua IA não dependem desse estado
+  await pumpAoTerminar(c); // termina um treino, e os passos da Sua IA não dependem desse estado
+  await elasticoNasTelas(c); // por último: troca o UA e liga o toque emulado (desfeitos no fim)
+}
+
+// #417 dica 4: o elástico em 390 px, no topo e no fim de Hoje, Treino e Comida. Chrome mobile (toque emulado + UA Android): o do app
+// liga, estica com o dedo (√dy × 3) e volta ao soltar. WebKit (UA do iPhone; o motor é o Chrome, então confere a decisão e o CSS): o do
+// app não liga e o overscroll da página fica livre para o nativo (não duplica nem some).
+async function elasticoNasTelas(c) {
+  const ua0 = (await c.send("Browser.getVersion")).result.userAgent;
+  const MAIN = "document.querySelector('.app>.main')";
+  const toque = (type, y) => c.send("Input.dispatchTouchEvent", { type, touchPoints: y == null ? [] : [{ x: 195, y }] });
+  // um ponto da página (fora de campo, folha, barra e de contêiner com rolagem própria) perto de `y`: é a página que tem de esticar.
+  // Folga de 24 px: o toque do Chrome "ajusta" o alvo para o controle mais perto
+  const livre = (y) => c.ev(`(() => { const FORA = '.sheet,.pilula,.side,input,textarea,select,button,a,[data-sem-elastico]';
+    const proprio = (e) => { for (; e && e !== document.body; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return true; return false; };
+    for (let d = 0; d < 300; d += 10) for (const yy of [${y} + d, ${y} - d]) if ([-24, 0, 24].every((k) => { const e = document.elementFromPoint(195, yy + k); return e && !e.closest(FORA) && !proprio(e); })) return yy;
+    return ${y}; })()`);
+  /** Puxa de y0 a y1 e, com o dedo parado, lê o deslocamento do .main; depois solta. */
+  const puxa = async (y0, y1) => {
+    const p = await livre(y0); y1 += p - y0; y0 = p;
+    await toque("touchStart", y0);
+    for (let i = 1; i <= 6; i++) { await toque("touchMove", y0 + ((y1 - y0) * i) / 6); await sleep(16); }
+    const r = await c.ev(`(() => { const m = ${MAIN}, e = document.elementFromPoint(195, ${y1}); return { classe: m.classList.contains('elastico'), y: parseFloat((getComputedStyle(m).translate.split(' ')[1]) ?? '0') || 0,
+      y0: ${y0}, alvo: e ? e.tagName + '.' + e.className : null, outro: document.querySelector('.elastico:not(.main)')?.className ?? null }; })()`);
+    await toque("touchEnd");
+    return r;
+  };
+  const ponta = (fim) => c.ev(`(() => { const r = document.scrollingElement; r.scrollTop = ${fim ? "r.scrollHeight" : "0"}; return r.scrollTop; })()`);
+  await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await c.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  try {
+    for (const [motor, ua] of [["Chrome mobile", UA_ANDROID], ["WebKit", UA_SAFARI]]) {
+      await c.send("Emulation.setUserAgentOverride", { userAgent: ua });
+      for (const tela of ["hoje", "treino", "comida"]) {
+        await passo(`dica 4 · ${motor} em 390 px: elástico no topo e no fim de ${tela}`, async () => {
+          await c.abrir("about:blank"); await abrirNoCenario(c, tela);
+          if (motor === "WebKit") {
+            ok(await c.esperar("document.documentElement.classList.contains('elastico-nativo')", 6000), "o nativo não foi liberado");
+            igual(await c.ev("getComputedStyle(document.documentElement).overscrollBehaviorY"), "auto", "overscroll do html no WebKit");
+            ok(!(await c.ev("document.documentElement.classList.contains('elastico-on')")), "o elástico do app ligou junto com o nativo");
+            await ponta(false); const r = await puxa(300, 460);
+            ok(!r.classe && r.y === 0, `o app esticou por cima do nativo: ${JSON.stringify(r)}`);
+            return;
+          }
+          ok(await c.esperar("document.documentElement.classList.contains('elastico-on')", 6000), "o elástico do app não ligou");
+          ok(!(await c.ev("document.documentElement.classList.contains('elastico-nativo')")), "liberou o nativo no Chrome");
+          for (const fim of [false, true]) {
+            await ponta(fim);
+            const r = await puxa(fim ? 560 : 300, fim ? 400 : 460);
+            ok(r.classe && (fim ? r.y < -10 : r.y > 10), `${fim ? "fim" : "topo"}: não esticou (${JSON.stringify(r)})`);
+            ok(await c.esperar(`(() => { const m = ${MAIN}; return !m.classList.contains('elastico') && !m.classList.contains('elastico-solta') && !m.style.getPropertyValue('--elastico'); })()`, 4000), `${fim ? "fim" : "topo"}: não voltou ao soltar`);
+          }
+        }, c);
+      }
+    }
+  } finally {
+    await c.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await c.send("Emulation.setUserAgentOverride", { userAgent: ua0 });
+  }
 }
 
 // #250 Série por tempo só em segundos: registra "90" na timeline (prancha), vê "90 s" e corrige para 120 pela tela.

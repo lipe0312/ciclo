@@ -24,7 +24,7 @@ export function podeCrescer(origem: Element | null): origem is HTMLElement {
 }
 
 /** O fundo recua a partir do meio do que está na tela (não do meio da página inteira). */
-const origemDoRecuo = () => raiz().style.setProperty("--folha-oy", `${(globalThis.scrollY ?? 0) + innerHeight / 2}px`);
+const origemDoRecuo = () => raiz().style.setProperty("--folha-oy", `${(globalThis.scrollY ?? 0) + (globalThis.innerHeight ?? 0) / 2}px`);
 
 /** Cresce `de` até `para` (ou volta) pela View Transition com o grupo `vt` (classes vt-<grupo> e vt-<grupo>-sai no <html>). #417: a
  *  folha usa o grupo "folha"; o cartão → página (lib/dicas, cresceDe) usa "met". */

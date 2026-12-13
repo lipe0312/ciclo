@@ -1,14 +1,14 @@
 // #417 As 10 dicas como peças em lib/dicas: tokens em app.css batem com o core, reduzir movimento zera e o Econômico fica ≤ 320 ms,
 // só transform/opacity/clip-path animam nos keyframes, cada peça com troca seca, o elástico da página (√dy × 3, volta com gel), o
 // helper de Doherty (dois tempos), a lente da pílula pela velocidade e nenhum `navigator.vibrate` no app (dica 10).
-import { test, before, beforeEach } from "node:test";
+import { test, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { CASCATA, CROSSFADE, DUR, ECO_TETO_MS, MASCARA, PALCO, POPOVER_DE, PULSO, ALVO, ANTECIPA, CURVAS } from "@ciclo/core";
+import { CASCATA, CROSSFADE, DUR, ECO_TETO_MS, MASCARA, PALCO, POPOVER_DE, PULSO, ALVO, ANTECIPA, CURVAS, curvaDe } from "@ciclo/core";
 
 const RAIZ = join(import.meta.dirname, ".."), SRC = join(RAIZ, "src");
 const ler = (p: string) => readFileSync(join(SRC, p), "utf8");
@@ -23,9 +23,9 @@ const ouvintesDoc: Record<string, ((e: any) => void)[]> = {};
 function elemento(extra: Record<string, unknown> = {}) {
   const props: Record<string, string> = {}, anim: { kf: any; opt: any }[] = [], ouv: Record<string, (() => void)[]> = {};
   return {
-    classList: classes(), offsetWidth: 0, isConnected: true, anim, props, children: [] as any[],
+    classList: classes(), offsetWidth: 0, isConnected: true, anim, props, ouv, children: [] as any[],
     style: { setProperty: (k: string, v: string) => { props[k] = v; }, removeProperty: (k: string) => { delete props[k]; } },
-    addEventListener: (t: string, f: () => void) => { (ouv[t] ??= []).push(f); }, removeEventListener() {},
+    addEventListener: (t: string, f: () => void) => { (ouv[t] ??= []).push(f); }, removeEventListener: (t: string, f: () => void) => { ouv[t] = (ouv[t] ?? []).filter((x) => x !== f); },
     animate(kf: any, opt: any) { anim.push({ kf, opt }); return { finished: Promise.resolve() }; },
     matches: () => true, focus() { g.document.activeElement = this; }, getAttribute: () => null, setAttribute() {}, removeAttribute() {},
     ...extra,
@@ -94,10 +94,14 @@ test("só transform, scale, translate, opacity e clip-path animam nos keyframes 
     }
   }
   assert.ok(!/transition:[^;}]*\bheight\b/.test(bloco + dicasCss), "nunca height animado");
+  for (const fonte of [bloco, dicasCss, ler("lib/pilula/pilula.css")]) { // dica 3: o blur é pose, nunca transição
+    for (const [t] of fonte.matchAll(/transition:[^;}]*/g)) assert.ok(!/\bfilter\b/.test(t), `transição de filter: ${t}`);
+  }
 });
 
 test("M4: popover nasce a 0,95 com opacidade 0 e sai com ease-in no tempo de saída", () => {
-  assert.match(bloco, /@keyframes entra-popover\{from\{opacity:0;scale:var\(--popover-de\)\}\}/);
+  assert.match(bloco, /@keyframes entra-popover\{from\{opacity:0;scale:var\(--pose-popover-ini\)\}\}/);
+  assert.match(bloco, /--pose-popover-ini:var\(--popover-de\)/);
   assert.match(bloco, /\.sai-popover\{[^}]*var\(--dur-sai\) var\(--ease-in\)/);
 });
 
@@ -110,6 +114,36 @@ test("dica 1: pulsa marca o elemento tocado; selo usa a variante; com reduzir mo
   assert.equal(D.pulsa(c), false); assert.ok(!c.classList.contains("dica-pulsa"));
   assert.match(dicasCss, /\.dica-pulsa\{animation:dica-pulsa var\(--dur-pulsa\) var\(--curva-pulsa\)\}/);
   assert.match(dicasCss, /\.dica-selo\{animation:dica-selo var\(--t-press\) var\(--mola-press\)\}/);
+});
+
+test("dica 1: um pulso novo no mesmo botão não é encurtado pelo anterior; só a animação do próprio botão encerra", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const b = elemento();
+    D.pulsa(b); mock.timers.tick(700);
+    D.pulsa(b); mock.timers.tick(300); // o timer do 1º (900 ms) teria tirado a classe aqui
+    assert.ok(b.classList.contains("dica-pulsa"), "o 2º pulso foi cortado pelo timer do 1º");
+    const fim = (e: object) => (b.ouv.animationend ?? []).forEach((f: any) => f({ target: b, pseudoElement: "", ...e }));
+    fim({ animationName: "dica-halo", pseudoElement: "::after" }); fim({ animationName: "dica-check", target: {} });
+    assert.ok(b.classList.contains("dica-pulsa"), "o halo ou o check encerraram o pulso");
+    fim({ animationName: "dica-pulsa" });
+    assert.ok(!b.classList.contains("dica-pulsa"));
+    assert.equal(b.ouv.animationend.length, 0, "nenhum ouvinte sobra");
+  } finally { mock.timers.reset(); }
+});
+
+test("M11 e M12: o check se desenha até 60 ms depois do pulso e cada animação tem poses --pose-* de início e fim", () => {
+  assert.ok(ms(token(bloco, "--check-atraso")) > 0 && ms(token(bloco, "--check-atraso")) <= 60);
+  assert.match(dicasCss, /\.dica-pulsa svg\.i:has\(>use\[href="#i-check"\]\)\{animation:dica-check [^;}]*var\(--check-atraso\) both\}/);
+  assert.match(dicasCss, /@keyframes dica-check\{from\{clip-path:var\(--pose-check-ini\)\}to\{clip-path:var\(--pose-check-fim\)\}\}/);
+  assert.match(dicasCss, /@keyframes dica-pulsa\{from,to\{scale:var\(--pose-repouso\)\}50%\{scale:var\(--pose-pulsa\)\}\}/);
+  assert.match(dicasCss, /@keyframes dica-selo\{from,to\{scale:var\(--pose-repouso\)\}40%\{scale:var\(--pose-selo\)\}\}/);
+  assert.match(dicasCss, /@keyframes dica-halo\{from\{[^}]*scale:var\(--pose-halo-ini\)\}to\{[^}]*scale:var\(--pose-halo-fim\)\}\}/);
+  assert.match(dicasCss, /@keyframes dica-cascata\{from\{opacity:0;translate:var\(--pose-cascata-ini\)\}\}/);
+  for (const [, nome] of (dicasCss + bloco).matchAll(/var\((--pose-[\w-]+)\)/g)) assert.ok(token(bloco, nome), `${nome} sem valor em app.css`);
+  for (const [, corpo] of dicasCss.matchAll(/@keyframes dica-[\w-]+\{((?:[^{}]*\{[^}]*\})+)\}/g)) { // nenhum número solto de escala: tudo é pose
+    assert.ok(!/scale:[\d.]/.test(corpo), `escala sem pose: ${corpo}`);
+  }
 });
 
 test("dica 5: revela por clip-path inset em 380 ms; Econômico 320; reduzir movimento não anima", () => {
@@ -148,15 +182,21 @@ test("M6: antecipar recua a 0,97 em 80 ms e então age; com reduzir movimento ag
   assert.equal(agiu, 2, "age sem esperar"); assert.equal(c.anim.length, 0);
 });
 
-test("dica 2: sem suporte a View Transition, cresceDe e voltaPara trocam seco", () => {
+test("dica 2: sem suporte a View Transition, cresceDe e voltaPara trocam seco; cartão → página sem quique (M10)", () => {
   let n = 0; D.cresceDe(elemento(), () => { n++; }, () => null); D.voltaPara(elemento(), () => { n++; }, () => elemento());
   assert.equal(n, 2);
-  assert.match(dicasCss, /::view-transition-group\(met\)\{animation-duration:var\(--t-abre\);animation-timing-function:var\(--mola-abre\)\}/);
+  // a curva do CSS é a que o core manda para "pagina": ease-out entrando, ease-in saindo (nunca a mola que passa do ponto)
+  const curva = (sel: string) => dicasCss.match(new RegExp(`${sel}\\{[^}]*animation-timing-function:var\\((--[\\w-]+)\\)`))?.[1];
+  const ALTO = { nivel: "alto" as const, reduzir: false };
+  assert.equal(token(bloco, curva("::view-transition-group\\(met\\)")!), curvaDe("pagina", ALTO));
+  assert.equal(token(bloco, curva("html\\.vt-met-sai::view-transition-group\\(met\\)")!), curvaDe("pagina", ALTO, true));
+  assert.ok(!/view-transition-group\(met\)\{[^}]*mola/.test(dicasCss), "o grupo met não usa mola");
 });
 
 test("dica 3: IconeTroca deixa os dois ícones no DOM e o CSS cruza com blur de 3 px e escala 0,6", () => {
   assert.match(ler("lib/dicas/icone-troca.tsx"), /<Icon id=\{de\} cls="ic-de" \/><Icon id=\{para\} cls="ic-para" \/>/);
   assert.match(bloco, /\.ic-troca \.ic-para,\.ic-troca\[data-on\] \.ic-de\{opacity:0;filter:blur\(var\(--cross-blur\)\);scale:var\(--cross-de\)\}/);
+  assert.match(bloco, /\.ic-troca svg\.i\{grid-area:1\/1;transition:opacity var\(--dur-cross\) var\(--ease-out\),scale var\(--dur-cross-escala\) var\(--mola-press\)\}/);
   assert.match(ler("lib/pilula/pilula.css"), /filter:blur\(var\(--cross-blur\)\);scale:var\(--cross-de\)/, "a barra usa os mesmos tokens");
 });
 
@@ -181,6 +221,46 @@ test("dica 4: a página estica √dy × 3 no topo, solta com gel e não mexe no 
   assert.match(ler("lib/onda/index.ts"), /precisaElastico\(/, "só liga onde o nativo falta");
 });
 
+test("dica 4: puxar de novo antes da volta terminar não perde o puxão (a limpeza do gesto anterior não apaga o seguinte)", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const rola = { scrollTop: 0, clientHeight: 800, scrollHeight: 2000 };
+    g.document.scrollingElement = rola; main.classList.s.clear(); delete main.props["--elastico"];
+    const alvo = { closest: () => null, parentElement: null }, toque = (y: number) => ({ touches: [{ clientY: y }], target: alvo });
+    const solta = E.ligarElastico(g.document);
+    disparar("touchstart", toque(100)); disparar("touchmove", toque(200)); disparar("touchend", { touches: [] });
+    mock.timers.tick(300);
+    disparar("touchstart", toque(100)); disparar("touchmove", toque(200)); // dedo parado na borda
+    mock.timers.tick(800); // passa dos 900 ms do 1º gesto
+    assert.ok(main.classList.contains("elastico")); assert.equal(main.props["--elastico"], "30.0px", "a tela saltou de volta");
+    disparar("touchend", { touches: [] }); mock.timers.tick(900);
+    assert.ok(!main.classList.contains("elastico-solta")); assert.equal(main.props["--elastico"], undefined);
+    solta();
+  } finally { mock.timers.reset(); }
+});
+
+test("dica 4: no iPhone/Safari o nativo volta (a página libera o overscroll que a #64 suprime)", () => {
+  assert.match(css, /html\{overscroll-behavior-y:none\}/, "a regra da #64 segue no resto");
+  assert.match(bloco, /html\.elastico-nativo,html\.elastico-nativo body\{overscroll-behavior-y:auto\}/);
+  assert.ok(css.indexOf("html.elastico-nativo") > css.indexOf("html{overscroll-behavior-y:none}"), "a liberação vem depois e vence");
+  assert.match(ler("lib/onda/index.ts"), /if \(elasticoNativo\(aparelho\)\) cl\.add\("elastico-nativo"\); else cl\.remove\("elastico-nativo"\)/);
+  const e2e = readFileSync(join(RAIZ, "..", "..", "scripts", "e2e-cenario.mjs"), "utf8"); // aceite em tela real: e2e:navegacao
+  assert.match(e2e, /\["Chrome mobile", UA_ANDROID\], \["WebKit", UA_SAFARI\]/); assert.match(e2e, /\["hoje", "treino", "comida"\]/);
+});
+
+test("troca de tema sem View Transition é seca: nenhuma cor interpola (critério do #417)", () => {
+  const ap = ler("lib/aparencia/index.ts");
+  assert.match(ap, /if \(!d\.startViewTransition \|\| !document\.hasFocus\(\)\) \{ troca\(\); return; \}/);
+  assert.ok(!/tema-troca/.test(ap + ler("lib/aparencia/aparencia.css")), "sobrou a transição de cor de 200 ms");
+});
+
+test("dica 1 no Treino: concluir só pulsa quando a série gravou (a validação recusando não pulsa)", () => {
+  const tl = ler("screens/treino/timeline.tsx");
+  assert.match(tl, /const antes = l\.done; toggleSet\(idx, k\); if \(!antes && l\.done\) pulsar\(/);
+  assert.match(tl, /toggleSet\(cur, k\); if \(l\.done\) pulsar\(/);
+  assert.equal((tl.match(/pulsar\(e\.currentTarget\)/g) ?? []).length, 2, "só os dois botões de concluir pulsam");
+});
+
 test("dica 9: medeToque mede o primeiro quadro e o resultado no DOM", async () => {
   let pronto = false, obsCb: (() => void) | null = null, raf: (() => void) | null = null;
   g.MutationObserver = class { constructor(f: () => void) { obsCb = f; } observe() {} disconnect() {} };
@@ -192,6 +272,9 @@ test("dica 9: medeToque mede o primeiro quadro e o resultado no DOM", async () =
     pronto = false;
     const lento = await D.medeToque(() => { raf!(); }, () => pronto, 20);
     assert.equal(lento.resultado, Infinity, "sem resultado no tempo: Infinity (o e2e reprova)");
+    pronto = true; let agiu = false;
+    await assert.rejects(D.medeToque(() => { agiu = true; }, () => pronto, 20), /já estava no DOM/, "resultado de antes do toque não conta");
+    assert.equal(agiu, false, "nem chega a tocar");
   } finally { performance.now = real; }
   assert.match(readFileSync(join(RAIZ, "..", "..", "scripts", "e2e-cenario.mjs"), "utf8"), /medeToque/, "usado num e2e existente");
 });

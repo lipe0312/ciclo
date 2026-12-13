@@ -16,19 +16,28 @@ const raiz = () => document.documentElement;
 /** O nível de movimento agora: Econômico pelo data-graf do <html>, reduzir pelo sistema. */
 export const movimento = (): Movimento => ({ nivel: raiz().getAttribute("data-graf") === "eco" ? "eco" : "alto", reduzir: matchMedia(REDUZ).matches });
 
-const reinicia = (h: HTMLElement, cls: string, ms: number) => {
+/** Reinicia a classe `cls` em `h`. A animação anterior no mesmo elemento sai de cena por inteiro (timer e ouvinte), senão o timer
+ *  velho encurta a nova. Só a animação `nome` do próprio elemento encerra (o halo ::after e os filhos da cascata não). */
+const vivas = new WeakMap<HTMLElement, () => void>();
+const reinicia = (h: HTMLElement, cls: string, ms: number, nome?: string) => {
+  vivas.get(h)?.();
   h.classList.remove(cls); void h.offsetWidth; h.classList.add(cls);
-  const fim = () => h.classList.remove(cls);
-  h.addEventListener("animationend", fim, { once: true });
-  setTimeout(fim, ms + 100); // rede de segurança (aba em segundo plano não termina a animação)
+  const acabou = (e: Event) => { const a = e as AnimationEvent; if (a.target === h && !a.pseudoElement && a.animationName === nome) fim(); };
+  const tira = () => { clearTimeout(t); h.removeEventListener("animationend", acabou); vivas.delete(h); };
+  const fim = () => { tira(); h.classList.remove(cls); };
+  const t = setTimeout(fim, ms + 100); // rede de segurança (aba em segundo plano não termina a animação)
+  if (nome) h.addEventListener("animationend", acabou);
+  vivas.set(h, () => { tira(); h.classList.remove(cls); });
 };
 
-/** Dica 1 · Pulse to confirm: o elemento que gravou algo pulsa 1 → 1,06 → 1 com halo; "selo" (recorde) vai a 1,08 com --mola-press.
+/** Dica 1 · Pulse to confirm: o elemento que gravou algo pulsa 1 → 1,06 → 1 com halo e, se tem check, o traço se desenha 40 ms
+ *  depois (M11; poses em --pose-*, M12); "selo" (recorde) vai a 1,08 com --mola-press.
  *  Devolve false quando não pulsa (reduzir movimento). */
 export function pulsa(el: Element | null | undefined, variante: "pulso" | "selo" = "pulso"): boolean {
   const h = el as HTMLElement | null | undefined;
   if (!h?.classList || movimento().reduzir) return false;
-  reinicia(h, variante === "selo" ? "dica-selo" : "dica-pulsa", 800);
+  const cls = variante === "selo" ? "dica-selo" : "dica-pulsa";
+  reinicia(h, cls, 800, cls);
   return true;
 }
 

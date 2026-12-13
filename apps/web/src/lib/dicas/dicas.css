@@ -7,18 +7,21 @@
 .dica-selo{animation:dica-selo var(--t-press) var(--mola-press)}
 .dica-pulsa::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 var(--pulsa-halo) color-mix(in srgb,var(--acc) 30%,transparent);
   opacity:0;animation:dica-halo var(--dur-pulsa) var(--ease-out)}
-@keyframes dica-pulsa{50%{scale:var(--pulsa-escala)}}
-@keyframes dica-selo{40%{scale:var(--selo-escala)}}
-@keyframes dica-halo{from{opacity:.9;scale:.86}to{opacity:0;scale:1}}
+@keyframes dica-pulsa{from,to{scale:var(--pose-repouso)}50%{scale:var(--pose-pulsa)}}
+@keyframes dica-selo{from,to{scale:var(--pose-repouso)}40%{scale:var(--pose-selo)}}
+@keyframes dica-halo{from{opacity:.9;scale:var(--pose-halo-ini)}to{opacity:0;scale:var(--pose-halo-fim)}}
+/* M11 · ação secundária: o check do botão se desenha (recorte da esquerda) 40 ms depois do pulso começar */
+.dica-pulsa svg.i:has(>use[href="#i-check"]){animation:dica-check calc(var(--dur-pulsa) - var(--check-atraso)) var(--ease-out) var(--check-atraso) both}
+@keyframes dica-check{from{clip-path:var(--pose-check-ini)}to{clip-path:var(--pose-check-fim)}}
 
 /* M1 · cascata na primeira entrada: fade e 8 px de subida, 35 ms entre linhas (do 7º em diante, juntas) */
 .dica-cascata>*{animation:dica-cascata var(--dur-entra) var(--ease-out) both;animation-delay:calc(var(--ordem,0) * var(--cascata-passo))}
-@keyframes dica-cascata{from{opacity:0;translate:0 var(--cascata-sobe)}}
+@keyframes dica-cascata{from{opacity:0;translate:var(--pose-cascata-ini)}}
 
-/* Dica 2 · cartão → página pelo grupo "met" (a folha usa "folha", lib/folha) */
+/* Dica 2 · cartão → página pelo grupo "met" (a folha usa "folha", lib/folha); sem quique (M10) */
 html.vt-met .sheet{transition:none}
-::view-transition-group(met){animation-duration:var(--t-abre);animation-timing-function:var(--mola-abre)}
-html.vt-met-sai::view-transition-group(met){animation-duration:var(--t-sai);animation-timing-function:var(--mola-sai)}
+::view-transition-group(met){animation-duration:var(--t-abre);animation-timing-function:var(--ease-out)} /* M10: página não quica (curvaDe) */
+html.vt-met-sai::view-transition-group(met){animation-duration:var(--t-sai);animation-timing-function:var(--ease-in)}
 ::view-transition-old(met),::view-transition-new(met){height:100%;object-fit:cover;animation-duration:260ms}
 
 /* Dica 6 · palco: o fundo recua (0,94), escurece como brilho 0,72 (véu preto a 28%, por opacidade) e, só no Alto, desfoca 6 px; a barra
@@ -30,7 +33,7 @@ html.palco-on .app>.main::after{content:"";position:fixed;inset:0;z-index:40;poi
 html.palco-on .app>.bottom.pilula{opacity:var(--palco-barra-op);scale:var(--palco-barra-escala);transition:opacity var(--dur-entra) var(--ease-out),scale var(--t-abre) var(--mola-abre)}
 
 @media (prefers-reduced-motion:reduce){
-  .dica-pulsa,.dica-selo,.dica-pulsa::after,.dica-cascata>*,html.palco-on .app>.main::after{animation:none}
+  .dica-pulsa,.dica-selo,.dica-pulsa::after,.dica-pulsa svg.i,.dica-cascata>*,html.palco-on .app>.main::after{animation:none}
   html.palco-on .app>.main,html.palco-on .app>.bottom.pilula{transition:none}
   ::view-transition-group(met),::view-transition-old(met),::view-transition-new(met){animation:none!important}
 }
