@@ -76,4 +76,4 @@ Trechos entre `<!-- [advogado] ... -->` dentro dos `.md` não aparecem na tela e
 
 1. Criar o e-mail do canal do titular e pô-lo em `CONTATO_EMAIL` (secret, fora do git).
 2. Baixar o PDF do DPA vigente da Cloudflare e guardá-lo **fora do git**, anotando versão e data em `operadores.md`.
-3. (Opcional) enviar o registro do programa no INPI, seguindo `inpi.md`. Nenhuma etapa pede assinatura.
+3. (Opcional) enviar o registro do programa no INPI, seguindo `inpi.md`: **só esta etapa opcional pede assinatura** (Declaração de Veracidade com certificado ICP-Brasil); as etapas 1 e 2 não pedem.

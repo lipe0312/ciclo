@@ -1,6 +1,6 @@
 # Registro do programa de computador no INPI (pacote pronto, envio opcional)
 
-> **Opcional, fica com o dono.** Nada aqui é obrigatório: o código já tem direito autoral desde que foi escrito (Lei 9.609/1998, sem registro). O registro **prova autoria e data** e reforça a licença [PolyForm Noncommercial](../adr/0021-licenca-do-codigo.md). Não protege a **ideia** (Lei 9.279/1996, art. 10) nem o **nome** (isso é registro de marca, outra etapa, depois do nome final e da D-01, fora desta issue). Não é parecer de advogado; as leis citadas **não foram conferidas** em fonte primária. **Valor da taxa, formulário e exigências atuais: conferir no site do INPI na hora** (não fixados aqui). O pedido é online, em nome de pessoa física, sem advogado e sem cartório.
+> **Opcional, fica com o dono.** Nada aqui é obrigatório: o código já tem direito autoral desde que foi escrito (Lei 9.609/1998, sem registro). O registro **prova autoria e data** e reforça a licença [PolyForm Noncommercial](../adr/0021-licenca-do-codigo.md). Não protege a **ideia** (Lei 9.279/1996, art. 10) nem o **nome** (isso é registro de marca, outra etapa, depois do nome final e da D-01, fora desta issue). **Atenção:** o INPI exige, no pedido, a **Declaração de Veracidade**, que precisa ser **assinada com certificado digital ICP-Brasil** (conferir o guia básico do INPI, serviço "Programas de computador"). O pacote abaixo **não dispensa essa assinatura**: sem ela o pedido não é protocolado. Por isso o envio é opcional e só vale a pena se o dono já tiver, ou quiser obter, o certificado. Não é parecer de advogado; as leis citadas **não foram conferidas** em fonte primária. **Valor da taxa, formulário e exigências atuais: conferir no site do INPI na hora** (não fixados aqui). O pedido é online, em nome de pessoa física, sem advogado e sem cartório.
 
 ## 1. O que o INPI pede e o que preparar
 
@@ -28,7 +28,7 @@ Anote os dois valores, o nome da tag (se criar uma, por exemplo `v0.1.0-polyform
 
 ## 3. Passo a passo para o dono (se quiser)
 1. Escolher o commit (o da `main` logo depois do merge desta issue) e rodar a seção 2.
-2. Entrar no sistema de registro de programa de computador do INPI com o cadastro do dono, preencher a tabela da seção 1 e anexar o resumo digital.
+2. Ter o **certificado digital ICP-Brasil** para assinar a Declaração de Veracidade (única assinatura de toda a papelada; **opcional**, só se o dono decidir registrar). Entrar no sistema de registro de programa de computador do INPI com o cadastro do dono, preencher a tabela da seção 1 e anexar o resumo digital.
 3. Pagar a taxa (com desconto de pessoa física, se houver; conferir) e **guardar o comprovante e o certificado fora do git**.
 4. Cada versão grande futura pode ganhar registro novo; não é preciso a cada commit.
 
