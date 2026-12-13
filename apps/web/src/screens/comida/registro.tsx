@@ -169,7 +169,7 @@ function Porcoes({ itens, nao, aj, setAj }: { itens: ItemPorcao[]; nao: string[]
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span style="flex:1 1 140px;min-width:0;overflow-wrap:anywhere"><b class="small">{i0.texto}</b><br />
             <span class="tiny sub num">≈ {fmt(i.g ?? 0)} g{i.faixa && !aj[ck] ? ` (${fmtFaixa(i.faixa)})` : ""} · ~{fmt(i.kcal)} kcal · {fmt(i.prot)} g prot</span>
-            {i.conferir && <><br /><Dica estado="atencao">conferir a quantidade</Dica></>}</span>
+            {i.conferir && <><br /><Dica estado="atencao" as="span">conferir a quantidade</Dica></>}</span>
           {sup.length > 0 && <button type="button" class="iconbtn" aria-label={`Suposições sobre ${i0.texto}`} aria-expanded={aberto === ck} onClick={() => setAberto(aberto === ck ? null : ck)}><Icon id="info" /></button>}
           <button type="button" class={`btn sm${baixa ? "" : " ghost"}`} onClick={() => abrirAjuste(i0, aj[ck], (a) => setAj(ck, a))}>Ajustar</button>
         </div>

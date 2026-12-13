@@ -35,7 +35,7 @@ function ExameCard({ e }: { e: Exame }) {
         <span class="num ex-val">{typeof m.valor === "number" ? fmt(m.valor, m.valor % 1 ? 1 : 0) : m.valor}{m.unidade ? ` ${m.unidade}` : ""}</span>
         <span class="tiny sub ex-ref">{m.referencia ? `ref. ${m.referencia} · ` : ""}<b class={`ex-st ${m.status}`}>{ST[m.status]}</b></span></li>)}</ul>
       {e.summary.mudancas.length > 0 && <><h3 style="margin-top:12px">O que muda no plano</h3><ul class="small" style="margin:6px 0 0;padding-left:18px;display:grid;gap:4px">{e.summary.mudancas.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-      <Dica estado="falta" cls="dia-aviso">{e.summary.aviso}</Dica></>}
+      <Dica estado="info" texto role="note" cls="dia-aviso">{e.summary.aviso}</Dica></>}
   </Card>;
 }
 
@@ -55,7 +55,7 @@ function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boole
   // o que fazer; a suspeita numa linha descartada também aparece (não vai, mas a pessoa fica sabendo)
   return <>
     <h2>{bloqueado ? "Ainda não dá para enviar" : "Confira antes de enviar"}</h2>
-    <Dica estado={bloqueado ? "atencao" : "falta"} alerta={bloqueado} cls="dia-aviso ex-pii" id="exBloqueio">{previaPiiExame(p.resumo, { suspeito: p.suspeito, suspeitoFora: p.suspeitoFora, semResultado })}</Dica>
+    <Dica estado={bloqueado ? "atencao" : "info"} texto role={bloqueado ? "alert" : "status"} cls="dia-aviso ex-pii" id="exBloqueio">{previaPiiExame(p.resumo, { suspeito: p.suspeito, suspeitoFora: p.suspeitoFora, semResultado })}</Dica>
     {!semResultado && <p class="small" style="margin-top:4px">{p.descartadas > 0
       ? `Vão só as linhas de resultado e a data da coleta. ${linhas(p.descartadas)} (cabeçalho, cadastro, observações).`
       : "Vão só as linhas de resultado e a data da coleta."}</p>}

@@ -1,10 +1,12 @@
 /* Dica (D-01 §3.4g opção B): ícone + texto, sem caixa, contorno ou pílula. Cores só de --st-* (fallback aos tokens atuais). */
 .dica{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:6px;align-items:start;padding:2px 0;font-size:13px;font-weight:600;line-height:1.35;color:var(--dica-cor)}
+.dica-em-linha{display:inline-grid;vertical-align:top}
 .dica>.lucide{width:16px;height:16px;margin-top:calc((1.35em - 16px) / 2)}
-.dica-feito{--dica-cor:var(--st-feito,var(--ok));--dica-fundo:var(--st-feito-f,transparent)}
-.dica-atencao{--dica-cor:var(--st-atencao,var(--warn));--dica-fundo:var(--st-atencao-f,transparent)}
-.dica-falta{--dica-cor:var(--st-falta,var(--acc));--dica-fundo:var(--st-falta-f,transparent)}
-/* Dica C: alerta em linha, só para erro ou offline. */
-.dica-linha{padding:9px 12px;border-radius:12px;background:var(--dica-fundo)}
+.dica-feito{--dica-cor:var(--st-feito,var(--ok))}
+.dica-atencao{--dica-cor:var(--st-atencao,var(--warn))}
+.dica-falta{--dica-cor:var(--st-falta,var(--acc))}
+.dica-info{--dica-cor:var(--sub)}
+.dica-texto{font-weight:400}
+.dica-texto>span{color:var(--txt)}
 .dica-bloco{margin-top:10px}
 .dica .sub{font-weight:500}

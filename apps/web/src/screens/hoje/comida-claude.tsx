@@ -44,7 +44,7 @@ export function ClaudeCard() {
   const lista = [...(S.inbox as { id: string; text: string; status: string; response?: string | null; created_at: number }[])].sort((a, b) => b.created_at - a.created_at);
   const pend = lista.find((x) => x.status === "pendente");
   const resp = lista.find((x) => x.response);
-  return <Card cls="hm-painel"><div class="row between wrapx" style="gap:8px"><h2>Chat</h2>{pend ? <Dica estado="atencao">pedido pendente</Dica> : resp ? <Dica estado="feito">respondido</Dica> : null}</div>
+  return <Card cls="hm-painel"><div class="row between wrapx" style="gap:8px"><h2>Chat</h2>{pend ? <Dica estado="atencao" as="span">pedido pendente</Dica> : resp ? <Dica estado="feito" as="span">respondido</Dica> : null}</div>
     {pend ? <><p class="small" style="margin-top:6px">Você pediu: “{curto(pend.text, 110)}”</p><p class="small sub">O Chat responde quando você abrir o chat dele e processar a caixa.</p></>
       : resp ? <><p class="small sub" style="margin-top:6px">Última resposta</p><p class="small">{curto(resp.response ?? "")}</p></>
         : <p class="small sub" style="margin-top:6px">Peça ajustes de treino, comida ou dor. Os pedidos ficam guardados até a sua IA responder.</p>}

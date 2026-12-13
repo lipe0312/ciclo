@@ -49,7 +49,7 @@ export function CheckoutCard() {
   return <Card id="checkout">
     <div class="row between wrapx"><div><p class="kicker">Checkout da noite · {d === today ? "hoje" : longDate(d)}</p><h2 style="margin-top:2px">Como foi o dia?</h2></div>
       {saved && <Dica estado="feito">feito</Dica>}</div>
-    {saved?.source === "claude" && <Dica estado="atencao" cls="dia-topo">Preenchido pelo Chat a partir do seu relato · confira</Dica>}
+    {saved?.source === "claude" && <Dica estado="atencao" texto role="note" cls="dia-topo">Preenchido pelo Chat a partir do seu relato · confira</Dica>}
     <div class="dia-campos">
       <div class="ckrow"><span class="small">Treinou?</span>{ses ? <span class="small"><b>{ses.name ?? "treino"}</b> <span class="sub">· sessão do dia</span></span>
         : <Seg opts={SIMNAO} value={c.trained} label="Treinou?" onPick={(v) => set({ trained: v })} />}</div>

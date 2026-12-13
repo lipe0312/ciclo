@@ -55,7 +55,7 @@ function Confirmar({ p }: { p: C.RecapPeriodo }) {
     <ul class="rc-linhas">{linhas.map((l) => <li key={l.date}>
       <button type="button" class="rc-linha" onClick={() => ajustar(l.date)} aria-label={`Ajustar ${l.label}: ${l.texto}`}>
         <span><b>{l.label}:</b> {l.texto}{alcoolNoDia(l.date)?.estimado && <span class="sub"> · quantidade estimada</span>}</span><span class="tiny sub rc-ajustar"><Icon id="edit" />Ajustar</span></button>
-      {l.lacunas.length > 0 && <Dica estado="atencao" cls="rc-lacuna">{l.lacunas.join(", ")}</Dica>}</li>)}</ul>
+      {l.lacunas.length > 0 && <Dica estado="atencao" texto cls="rc-lacuna">{l.lacunas.join(", ")}</Dica>}</li>)}</ul>
     {x.faltando.length > 0 && <p class="small sub" style="margin-top:8px">Repasse o que comeu no {p.kind === "fds" ? "fds" : "período"} para o painel ficar correto: <a href="#comida">Comida</a>.</p>}
     <div style="margin-top:12px"><Texto id="rcConf" label="Algo mais? (opcional)" value={txt} onChange={setTxt} /></div>
     <button type="button" class="btn pri full" style="margin-top:14px" onClick={() => concluir({ from: p.from, to: p.to, texto: txt }, "Confirmado")}><Icon id="check" />Confirmar</button>
