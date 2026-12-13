@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { TEXTO } from "../src/catalog-texto.ts";
-import { CATALOG, CARDIO, CARDIO_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, MUSCLES, SUB_MUSCLES, cardioKcal, searchCatalog, INTENSITIES } from "../src/index.ts";
+import { CATALOG, CARDIO, CARDIO_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, MUSCLES, SUB_MUSCLES, imageSrc, cardioKcal, searchCatalog, INTENSITIES } from "../src/index.ts";
 
 test("catálogo: IDs e nomes pt-BR únicos", () => {
   assert.equal(new Set(CATALOG.map((e) => e.id)).size, CATALOG.length);
@@ -22,6 +22,18 @@ test("#460 nenhuma foto de terceiros em produção: sem apps/web/public/img/ex, 
   } };
   varre(raiz);
   assert.deepEqual(achados, [], "arquivo ainda referencia img/ex");
+  // qualquer imagem em public/ ou dist/ (em qualquer pasta) com nome de imagem do catálogo legado
+  const nomes = new Set<string>();
+  for (const e of CATALOG) for (const n of e.images) nomes.add(`${imageSrc(e)}${n ? `-${n}` : ""}`.toLowerCase());
+  for (const q of EQUIPMENT) if (q.img) nomes.add(q.img.toLowerCase());
+  const legado: string[] = [];
+  const varreImg = (d: string) => { if (!existsSync(d)) return; for (const e of readdirSync(d, { withFileTypes: true })) {
+    const p = `${d}/${e.name}`;
+    if (e.isDirectory()) varreImg(p); else if (/\.(webp|jpe?g|png|gif|avif|svg)$/i.test(e.name) && nomes.has(e.name.replace(/\.[^.]+$/, "").toLowerCase())) legado.push(p);
+  } };
+  varreImg(fileURLToPath(new URL("../../../apps/web/public/", import.meta.url)));
+  varreImg(fileURLToPath(new URL("../../../apps/web/dist/", import.meta.url)));
+  assert.deepEqual(legado, [], "imagem do catálogo legado ainda em public/ ou dist/");
   for (const q of EQUIPMENT) if (q.foto) assert.ok(!q.foto.includes("/img/ex/"), q.id);
 });
 
