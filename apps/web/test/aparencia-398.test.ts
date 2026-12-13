@@ -273,6 +273,15 @@ test("sincronizar: item parado na fila (Face ID não confirmado) segura só os c
   Q.queue.length = 0; Q.perfilDaConta.atual = () => null;
 });
 
+test("sincronizar(conta): acha a fila da conta passada (admin) e aplica o valor enfileirado, não o cache", async () => {
+  limpar(); A.iniciar(); A.escolher({ tema: "musgo" }); // o cache compartilhado diz musgo
+  Q.queue.length = 0; Q.queue.push({ method: "PUT", path: "/api/preferencias", body: { tema: "enoki" }, conta: "conta-A", precisaFaceId: true }); Q.perfilDaConta.atual = () => null;
+  resposta = () => Response.json({ preferencias: { tema: "trufa", modo: "claro", vidro: "solido", graf: "eco" } });
+  await A.sincronizar("conta-A");
+  assert.deepEqual(A.preferencia(), { tema: "enoki", modo: "claro", vidro: "solido", graf: "eco" });
+  Q.queue.length = 0;
+});
+
 test("sincronizar: o toque antes do GET vale nos campos tocados; o servidor vale nos outros", async () => {
   limpar(); A.iniciar();
   let soltar!: () => void;
