@@ -537,3 +537,51 @@ Para os agentes implementadores seguirem em toda issue de tela. Todas desligam c
 
 **Conferido no preview inteiro (rodada 4):** o que faltava e foi corrigido: rubber band nas sheets do D-02 (só existia na D-01), crossfade no botão da lateral e no "limpar", máscara no selo, no painel da dor e na busca, crescer do elemento na sheet de dores e no detalhe da evolução, foco de volta ao Feito no fim do descanso e o medalhão colorido do fim (trocado pelo check solto).
 
+
+### 13.1 Peças prontas (#417)
+
+As dicas viraram peças em `apps/web/src/lib/dicas/` (valores e regras em `packages/core/src/dicas.ts`; tokens no bloco #417 de `app.css`). A tela só chama:
+
+| Dica / princípio | Peça | Observação |
+|---|---|---|
+| 1 Pulse to confirm (M5, M11) | `pulsa(el)` · `pulsa(el, "selo")` | classe `.dica-pulsa` 500 ms; selo 1,08 com `--mola-press` |
+| 2 Expandir o mesmo elemento (M8) | `cresceDe(origem, muda, alvo)` · `voltaPara(...)` | grupo `met`; a folha já cresce do toque (#402) |
+| 3 Crossfade de ícone | `<IconeTroca de para on />` | CSS `.ic-troca` em `app.css`; a pílula usa os mesmos tokens |
+| 4 Elástico | automático na página e em contêiner `overflow:auto` | só onde o nativo falta (`precisaElastico`); a folha tem o dela (#402); `[data-sem-elastico]` desliga |
+| 5 Máscara | `revela(el, "cima" \| "esquerda" \| ...)` | `clip-path: inset()` 380 ms |
+| 6 Palco | `const soltar = focoEm(el)` | `html.palco-on`; devolve o foco ao soltar |
+| 7 Fitts / 8 Hick | `ALVO`, `HICK` (core) · `--alvo`, `--alvo-pri`, `--alvo-folga` | constantes para contar e medir |
+| 9 Doherty (M13) | `medeToque(acao, pronto)` | helper de teste; usado no `e2e:navegacao` |
+| 10 Háptico | nenhuma: na web nada vibra | teste e `orcamento-js` falham com `vibrate` |
+| M1 Cascata | `cascata(lista, chave)` | 35 ms, ≤ 6, só na 1ª entrada |
+| M2/M3/M9 | `--dur-entra`, `--dur-sai`, `--ease-out`, `--ease-in`, `--ease-in-out` | sair ≈ 70% de entrar |
+| M4 Popover | classe `.entra-popover` / `.sai-popover` | de 0,95, origem em `--origem` |
+| M6 Antecipação | `antecipar(el, acao)` | 0,97 em 80 ms, depois age |
+| M10 Sem quique | `--trava`; `curvaDe(contexto)` e `podeQuicar` no core | quique só em pulso, recorde, folha solta e anel |
+| Tema e modo | `lib/aparencia` | círculo do toque em 360 ms; automático do sistema em crossfade de 320 ms; seca com reduzir |
+
+### 13.2 Dica × tela (#417)
+
+Quais dicas cada pasta de `apps/web/src/screens/` usa. É a lista da tabela do PR de cada issue de tela (#420–#435, #452–#454) e a que a #455 confere. **Já** = aplicado na #417; **✓** = se aplica e a issue da tela aplica; **—** = não se aplica. Com reduzir movimento tudo é troca seca; no Econômico, ≤ 320 ms sem quique. As dicas 7 (Fitts), 8 (Hick) e 9 (Doherty) valem em toda tela e não se repetem na tabela; a 10 não se aplica na web.
+
+| Tela (`screens/`) | 1 Pulso | 2 Cresce | 3 Crossfade | 4 Elástico | 5 Máscara | 6 Palco | M1 Cascata | M4 Popover | M6 Antecipa |
+|---|---|---|---|---|---|---|---|---|---|
+| `hoje` | ✓ marcar presença | ✓ box → detalhe | — | **Já** | ✓ título | ✓ detalhe | ✓ cartões | ✓ balão | ✓ Começar |
+| `treino` | **Já** concluir série; ✓ "Vai!", chip da série | ✓ cartão do exercício, Sair e Trocar | ✓ check do exercício | **Já** | ✓ selo do recorde (esquerda) | ✓ cartão aberto; foco no Feito no fim do descanso | ✓ exercícios | ✓ menu da série | ✓ Terminar, "Vai!", Começar série |
+| `treino-resumo` | ✓ selo do recorde | — | — | **Já** | ✓ selos | — | ✓ linhas | — | — |
+| `semana` | ✓ empurrar dia | ✓ dia → detalhe | — | **Já** | ✓ título | ✓ folha | ✓ dias | ✓ menu do dia | — |
+| `comida` | ✓ refeição salva, porção escolhida | ✓ item → folha | ✓ "limpar" da busca | **Já** | ✓ resultados da busca (cima) | ✓ folha grande | ✓ refeições | ✓ balão | — |
+| `diario` | ✓ salvar | ✓ dia → detalhe | — | **Já** | ✓ resumo | ✓ folha | ✓ entradas | — | — |
+| `corpo` (dores) | ✓ "Salvar e ajustar" (a linha pulsa) | ✓ "Ver detalhes" → folha | ✓ "limpar" | **Já** | ✓ painel da dor (cima) | ✓ folha de dores | — | ✓ seletor das vizinhas | — |
+| `evolucao` | ✓ recorde | ✓ linha do músculo → detalhe | — | **Já** | ✓ título | ✓ detalhe | ✓ linhas | — | — |
+| `vida` | ✓ salvar | — | — | **Já** | ✓ título | ✓ folha | ✓ linhas | — | — |
+| `claude` (Chat) | ✓ enviado | — | ✓ enviar ↔ parar | **Já** | ✓ resposta nova | — | — | ✓ sugestões (≤ 3) | — |
+| `perfil` | ✓ salvar | — | — | **Já** | — | ✓ folha | — | — | — |
+| `conta` | ✓ salvar | — | — | **Já** | — | ✓ folha | ✓ listas | — | ✓ apagar conta |
+| `academias` | ✓ aparelho marcado | ✓ academia → detalhe | ✓ check do aparelho | **Já** | ✓ grade nova | ✓ folha | ✓ academias | — | — |
+| `mais` | — | — | — | **Já** | — | — | ✓ itens | — | — |
+| `primeiros-passos` | ✓ passo concluído | — | — | **Já** | ✓ passo novo | — | — | — | ✓ Concluir |
+| `entrar`, `autorizar`, `seguranca` | ✓ entrou | — | ✓ mostrar ↔ ocultar senha | **Já** | ✓ erro do campo | — | — | — | — |
+| `legal` | — | — | — | **Já** | — | — | — | — | — |
+| Estrutura (pílula e lateral) | — | — | **Já** pílula (barra); ✓ botão da lateral | — | — | **Já** folha | — | — | — |
+| Tema e modo (seletor, Conta, sistema) | — | **Já** círculo do toque | — | — | — | — | — | — | — |

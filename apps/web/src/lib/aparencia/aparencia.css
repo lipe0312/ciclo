@@ -1,10 +1,9 @@
 /* #398/#400 Personalize o seu tema e níveis gráficos. Tokens de app.css; 390 px primeiro; só toque (sem hover), foco de teclado de 3 px. */
 
-/* ---- troca de tema: máscara em círculo saindo do toque (240 ms, animada em JS); sem suporte, cor em 200 ms ---- */
+/* ---- troca de tema: máscara em círculo saindo do toque (360 ms, animada em JS); sem suporte, troca seca (#417) ---- */
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 ::view-transition-old(root){z-index:1}
 ::view-transition-new(root){z-index:2}
-html.tema-troca,html.tema-troca *{transition:background-color .2s,color .2s,border-color .2s,fill .2s,stroke .2s!important}
 
 /* ---- esporos vivos da marca (D-01 §6; solto, sem caixa: D-02 §2.8). A área de 56 × 56 é só de layout ---- */
 .tm-esporos{width:56px;height:56px;display:grid;place-items:center;flex:none}

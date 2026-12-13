@@ -1,7 +1,7 @@
 // #398/#400 Estado da aparência no app (tema, modo, vidro, gráficos): aplica no <html>, guarda no aparelho e grava na conta por
 // /api/preferencias (#397). Baixa à parte (orçamento de JS #64): o pacote inicial só tem ./aplicar.ts. Regras no core.
 import {
-  APARENCIA_PADRAO, CAMPOS_APARENCIA, FPS_MINIMO, JANELA_FPS_MS, aparenciaDaLinha, atributosHtml, fpsDosQuadros, nivelDoAparelho, nivelFinal, plataformaDoUA, razaoDoAutomatico,
+  APARENCIA_PADRAO, CAMPOS_APARENCIA, CURVAS, ECO_TETO_MS, FPS_MINIMO, JANELA_FPS_MS, aparenciaDaLinha, atributosHtml, fpsDosQuadros, nivelDoAparelho, nivelFinal, plataformaDoUA, razaoDoAutomatico,
 } from "@ciclo/core";
 import type { NivelGrafico, PreferenciaAparencia, SinaisAparelho } from "@ciclo/core";
 import { SERVER, api, contaNaFila, perfilDaConta, queue, send } from "../api/index.ts";
@@ -38,22 +38,29 @@ function pintar() {
   avisar();
 }
 
-/** Troca de tema e de modo: máscara em círculo saindo do toque (View Transition, 240 ms); sem suporte, cor em 200 ms; reduzir movimento, troca seca. */
+/** Troca de tema e de modo: máscara em círculo saindo do toque (View Transition, 360 ms, ease-in-out, sem quique; #417); sem origem (o
+ *  automático do sistema mudou), crossfade de 320 ms; sem suporte ou com reduzir movimento, troca seca. Econômico: ≤ 320 ms. */
+const TEMA_MS = 360, CRUZA_MS = 320;
 function comMascara(origem: { x: number; y: number } | undefined, troca: () => void) {
   const d = document as Document & { startViewTransition?: (f: () => void) => { ready: Promise<void> } };
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { troca(); return; }
   const raiz = document.documentElement;
-  if (!d.startViewTransition || !document.hasFocus()) { // sem suporte, ou a aba sem foco (a transição espera um quadro que não vem)
-    raiz.classList.add("tema-troca"); troca(); setTimeout(() => raiz.classList.remove("tema-troca"), 200);
-    return;
-  }
+  // sem suporte, ou a aba sem foco (a transição espera um quadro que não vem): troca seca (#417; cor nunca interpola)
+  if (!d.startViewTransition || !document.hasFocus()) { troca(); return; }
+  const eco = raiz.getAttribute("data-graf") === "eco", ms = (n: number) => (eco ? Math.min(n, ECO_TETO_MS) : n);
   const x = origem?.x ?? innerWidth / 2, y = origem?.y ?? innerHeight / 2, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   // rede de segurança: se o navegador não rodar o quadro da transição (aba em segundo plano, headless), a troca acontece mesmo assim
   let feito = false;
   const uma = () => { if (!feito) { feito = true; troca(); } };
   setTimeout(uma, 400);
   d.startViewTransition(uma).ready
-    .then(() => { raiz.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 240, easing: "ease-out", pseudoElement: "::view-transition-new(root)" }); })
+    .then(() => {
+      if (!origem) { // crossfade (efeito: só opacidade, sem quique); o velho por baixo continua inteiro, nada pisca branco
+        raiz.animate({ opacity: [0, 1] }, { duration: ms(CRUZA_MS), easing: CURVAS.inOut, pseudoElement: "::view-transition-new(root)" });
+        return;
+      }
+      raiz.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: ms(TEMA_MS), easing: CURVAS.inOut, pseudoElement: "::view-transition-new(root)" });
+    })
     .catch(() => {});
 }
 
@@ -99,7 +106,7 @@ export function iniciar() {
   if (rotaDeConvite()) { pref = { ...APARENCIA_PADRAO }; } // o convite abre em Reishi escuro, qualquer que seja o cache do aparelho
   else pref = aparenciaDaLinha(guardada ?? (lsGet<string>("ciclo:theme", "") === "light" ? { modo: "claro" } : null)); // "ciclo:theme": a escolha de antes da #398
   pintar();
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (pref.modo === "sistema") pintar(); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (pref.modo === "sistema") comMascara(undefined, pintar); }); // #417: crossfade
   medirNoAutomatico();
 }
 

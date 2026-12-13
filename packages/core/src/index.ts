@@ -80,5 +80,6 @@ export * from "./temas.ts";
 export * from "./aparencia.ts";
 export * from "./graficos.ts";
 export * from "./molas.ts";
+export * from "./dicas.ts";
 export * from "./comida-proporcao.ts";
 export * from "./faixa-aneis.ts";

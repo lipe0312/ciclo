@@ -23,9 +23,10 @@ function beep() {
     [0, 0.25, 0.5].forEach((d) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.25, t0 + d); g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.2); o.start(t0 + d); o.stop(t0 + d + 0.21); });
   } catch { /* ok */ }
 }
-/** Fim do descanso no aparelho: vibra e apita; com a tela escondida e sem push, notifica pelo service worker (mesma tag do push, não duplica). */
+/** Fim do descanso no aparelho: apita (na web nada vibra: D-02 §13 dica 10, #417); com a tela escondida e sem push, notifica pelo
+ *  service worker (mesma tag do push, não duplica). */
 export function fireRest() {
-  navigator.vibrate?.([300, 150, 300, 150, 300]); beep();
+  beep();
   if (!document.hidden) cancelRestPush(); // já avisamos aqui; o servidor não precisa mandar o push
   try { if (document.hidden && Notification.permission === "granted") navigator.serviceWorker?.ready.then((r) => r.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest" })); } catch { /* ok */ }
 }
