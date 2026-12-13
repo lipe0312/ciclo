@@ -28,7 +28,7 @@ export function Tema({ onFim, conta }: { onFim: () => void; conta?: string }) {
   const pular = () => { escolher(inicial.current); seguir(); };
   const continuar = async () => {
     setErro(""); setBusy(true);
-    try { if (await gravar(p, conta ?? null) === "fila") toast("Salvo no aparelho; envia quando voltar a conexão"); seguir(); } // sem conta conhecida não grava (nem cai na conta aberta no aparelho)
+    try { if (await gravar(p, conta ?? null) === "fila") toast("Salvo no aparelho; envia quando voltar a conexão", { tom: "info" }); seguir(); } // sem conta conhecida não grava (nem cai na conta aberta no aparelho)
     catch { setErro("Não deu para salvar o tema agora. Ele vale neste aparelho; toque em Tentar de novo ou em Pular."); }
     finally { setBusy(false); }
   };

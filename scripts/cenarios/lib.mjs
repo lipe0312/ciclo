@@ -14,13 +14,19 @@ export const lit = (v) => {
 export const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 export const emailDev = (slug) => `${slug}@dev.localhost`;
 
+/** #375 `consent` é um histórico só de inserção (sem chave única por conta/item/versão): o seed só insere o aceite se o último evento do item
+ *  ainda não é esse aceite (rodar o seed duas vezes não duplica linha). */
+const aceiteIdempotente = (uid, doc, versao, t) => `INSERT INTO consent (user_id, doc, versao, aceito_em) SELECT ${lit(uid)}, ${lit(doc)}, ${lit(versao)}, ${t}
+      WHERE NOT EXISTS (SELECT 1 FROM consent c WHERE c.user_id = ${lit(uid)} AND c.doc = ${lit(doc)} AND c.acao = 'aceito' AND c.versao = ${lit(versao)}
+        AND c.id = (SELECT MAX(z.id) FROM consent z WHERE z.user_id = c.user_id AND z.doc = c.doc))`;
+
 /** Cria a conta como o cadastro cria (nome, sobrenome, sexo, termos e "maior de 18" aceitos), SEM passkey: o localhost entra pelo usuário de dev.
  *  `onboarding`: "pendente" (padrão) ou "concluido". Devolve o id. */
 export async function criarConta(ctx, { slug, email, nome, sobrenome, sexo, role = "user", onboarding = "pendente", criadaHa = 0 }) {
   const id = randomUUID(), t = ctx.agora - criadaHa * 86_400_000;
   await ctx.sql(`INSERT INTO user (id, email, created_at, last_seen_at, onboarding_done_at, role, name, sobrenome, sexo)
     VALUES (${lit(id)}, ${lit(email ?? emailDev(slug))}, ${t}, ${ctx.agora}, ${onboarding === "concluido" ? t : "NULL"}, ${lit(role)}, ${lit(nome)}, ${lit(sobrenome)}, ${lit(sexo)});
-    INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (${lit(id)}, 'termos', ${lit(CONSENT_VERSAO.termos)}, ${t}), (${lit(id)}, 'privacidade', ${lit(CONSENT_VERSAO.privacidade)}, ${t}), (${lit(id)}, 'maior18', ${lit(VERSAO_DOC.maior18)}, ${t})`);
+    ${[["termos", CONSENT_VERSAO.termos], ["privacidade", CONSENT_VERSAO.privacidade], ["maior18", VERSAO_DOC.maior18]].map(([doc, versao]) => aceiteIdempotente(id, doc, versao, t)).join(";\n    ")}`);
   return id;
 }
 

@@ -115,7 +115,7 @@ export function medirContraste(a: string, b: string): number {
 }
 
 /** Cor de cima com alfa sobre a de baixo (o vidro sobre o que passa atrás), em hex. */
-const sobre = (cima: string, alfa: number, baixo: string): string => {
+export const sobre = (cima: string, alfa: number, baixo: string): string => {
   const c = hexRgb(cima), b = hexRgb(baixo);
   return rgbHex(c.map((v, i) => Math.round(v * alfa + b[i] * (1 - alfa))) as Rgb);
 };
@@ -265,6 +265,48 @@ export function linhasLateral(t: Tema, modo: Aparencia): LinhaContraste[] {
     ["Lateral (Vidro sólido): texto do item atual", v.txt, realceSolido, T],
     ["Lateral (Vidro sólido): contorno do item atual", v.acc, v.sup, P],
     ["Lateral (Vidro sólido): ícone do item atual sobre o realce", v.acc, realceSolido, P],
+  ];
+  return linhas.map(([nome, frente, fundo, minimo]) => {
+    const razao = medirContraste(frente, fundo);
+    return { nome, frente, fundo, minimo, razao, ok: razao >= minimo };
+  });
+}
+
+/** Alfa do `--acc-suave` do app (chip em destaque e faixa de gravação), por aparência (app.css). */
+export const ACC_SUAVE_ALFA = { escuro: 0.16, claro: 0.12 } as const;
+
+/**
+ * #406 Pares de cor da conversa (Chat e Comida), medidos à parte da tabela da D-01 (que guarda as 380 linhas de fixture):
+ * minha bolha, bolha do Chat, carimbo, chips, composer de vidro e a faixa de gravação.
+ */
+/** Opacidade mínima dos pontos do "digitando…" (parado, em movimento e com reduzir movimento): o CSS não pode ficar abaixo (teste lê o CSS). */
+export const OPACIDADE_MIN_PONTOS = 0.7;
+export function paresConversa(t: Tema, modo: Aparencia): LinhaContraste[] {
+  const v = t[modo], T = MINIMOS_CONTRASTE.texto, P = MINIMOS_CONTRASTE.peca;
+  const suaveBg = sobre(v.accBg, ACC_SUAVE_ALFA[modo], v.bg), suaveSup = sobre(v.accBg, ACC_SUAVE_ALFA[modo], v.sup);
+  const vidro = sobre(tomVidro(v, modo), VIDRO_ALFA[modo], v.bg);
+  const suaveVidro = sobre(v.accBg, ACC_SUAVE_ALFA[modo], vidro);
+  const linhas: [string, string, string, number][] = [
+    ["Minha bolha: texto sobre o fundo do destaque", v.accTxt, v.accBg, T],
+    ["Bolha do Chat: texto sobre o cartão", v.txt, v.sup, T],
+    ["Bolha do Chat: texto sobre o cartão 2", v.txt, v.sup2, T],
+    ["Carimbo e horário (--sub) sobre o cartão", v.sub, v.sup, T],
+    ["Carimbo e horário (--sub) sobre o fundo", v.sub, v.bg, T],
+    ["Carimbo da minha bolha sobre o destaque", v.accTxt, v.accBg, T],
+    ["Separador de dia (--sub) sobre o fundo", v.sub, v.bg, T],
+    ["Texto do chip em destaque sobre o suave (fundo)", v.txt, suaveBg, T],
+    ["Texto do chip em destaque sobre o suave (cartão)", v.txt, suaveSup, T],
+    ["Borda do chip em destaque contra o fundo", v.acc, v.bg, P],
+    ["Chip neutro: texto sobre o cartão", v.txt, v.sup, T],
+    ["Composer: texto digitado sobre o vidro", v.txt, vidro, T],
+    ["Composer: placeholder (--sub) sobre o vidro", v.sub, vidro, T],
+    ["Composer: enviar (texto sobre o destaque)", v.accTxt, v.accBg, T],
+    ["Composer: enviar contra o vidro (peça)", v.accBg, vidro, P],
+    ["Faixa de gravação: texto sobre o suave do vidro", v.txt, suaveVidro, T],
+    ["Faixa de gravação: ondas contra o suave do vidro", v.acc, suaveVidro, P],
+    ["Cartão de ação: botão principal (texto sobre o destaque)", v.accTxt, v.accBg, T],
+    ["Digitando: pontos (--sub) contra o cartão", v.sub, v.sup, P],
+    ["Digitando: pontos na opacidade mínima contra o cartão", sobre(v.sub, OPACIDADE_MIN_PONTOS, v.sup), v.sup, P],
   ];
   return linhas.map(([nome, frente, fundo, minimo]) => {
     const razao = medirContraste(frente, fundo);

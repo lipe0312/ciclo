@@ -90,7 +90,7 @@ test("convite inexistente, malformado, usado e vencido: mesmo status e mesmo cor
     for (const r of [p, o]) { assert.equal(r.status, 410, nome); respostas.push(r.text); }
   }
   assert.equal(new Set(respostas).size, 1, "um corpo só: " + [...new Set(respostas)].join(" | "));
-  assert.deepEqual(JSON.parse(respostas[0]), { error: INVITE_MSG, code: "convite_invalido" });
+  assert.deepEqual(JSON.parse(respostas[0]), { error: INVITE_MSG, code: "convite_invalido", msg_humana: true });
 });
 
 test("espera por convite: e-mail errado com código válido dobra a espera (1, 2, 4 s… até 15 min) por convite, não por IP; acerto zera", async () => {

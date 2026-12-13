@@ -233,7 +233,7 @@ test("passkey cancelada vira texto humano e o convite vencido troca para o aviso
   await digitar(raiz, "cad-sobre", "Teste"); await marcar(raiz, "Li e aceito"); await marcar(raiz, "Tenho 18 anos");
   enviar(raiz, "Face ID / digital"); await tick(); await tick();
   assert.match(texto(raiz), /Você cancelou/);
-  respostas.set("/auth/register/options", () => Response.json({ error: "Este convite não vale mais.", code: "convite_invalido" }, { status: 410 }));
+  respostas.set("/auth/register/options", () => Response.json({ msg_humana: true, error: "Este convite não vale mais.", code: "convite_invalido" }, { status: 410 }));
   nv.credentials.create = antes;
   enviar(raiz, "Face ID / digital"); await tick(); await tick();
   assert.match(texto(raiz), /Este convite não vale mais/);
@@ -346,7 +346,7 @@ test("dono, passo do código: confere no servidor antes de avançar; ok:false fi
 });
 
 test("dono: limite (429) do conferir vira texto humano e o passo não avança", async () => {
-  respostas.set("/auth/setup/conferir", () => Response.json({ error: "muitas tentativas; espere um pouco", code: "limite" }, { status: 429 }));
+  respostas.set("/auth/setup/conferir", () => Response.json({ msg_humana: true, error: "muitas tentativas; espere um pouco", code: "limite" }, { status: 429 }));
   const { raiz, fim } = await montar({ modo: "dono", siteKey: null, onSair() {} });
   await digitar(raiz, "cad-setup", "codigo-ficticio-com-16-ou-mais");
   await digitar(raiz, "cad-email", "dono@exemplo.com");
@@ -360,7 +360,7 @@ test("dono com Turnstile exigido no código: o token também vai na criação da
   chamadas.length = 0;
   (globalThis as any).turnstile = { render: (_el: unknown, o: { callback: (t: string) => void }) => { setTimeout(() => o.callback("token-ficticio"), 0); return "w1"; }, remove() {} };
   let exigir = true;
-  respostas.set("/auth/setup/conferir", () => exigir ? Response.json({ error: "confirme que você não é um robô", code: "turnstile" }, { status: 403 }) : Response.json({ ok: true }));
+  respostas.set("/auth/setup/conferir", () => exigir ? Response.json({ msg_humana: true, error: "confirme que você não é um robô", code: "turnstile" }, { status: 403 }) : Response.json({ ok: true }));
   respostas.set("/auth/register/options", () => Response.json({ challengeId: "c1", options: OPCOES }));
   respostas.set("/auth/register", () => Response.json({ codigos: ["AAAA-BBBB-CC"] }));
   const { raiz, fim } = await montar({ modo: "dono", siteKey: "chave-ficticia", onSair() {} });

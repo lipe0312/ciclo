@@ -324,7 +324,7 @@ textarea.input{min-height:84px;resize:vertical}
 .mic svg{width:24px;height:24px}
 .mic.rec{background:var(--bad);color:var(--on-cor);animation:pulse var(--dur-pulse) infinite}
 
-/* folha / toast */
+/* folha (o toast, a faixa, o estado e o esqueleto moram em lib/aviso/aviso.css, #452) */
 .scrim{position:fixed;inset:0;background:var(--scrim);z-index:40;display:none}
 .scrim.open{display:block}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-height:88dvh;overflow:auto;background:var(--sup);border-radius:var(--r-sheet) var(--r-sheet) 0 0;z-index:41;padding:var(--sp-4) var(--sp-4) calc(var(--sp-4c) + env(safe-area-inset-bottom));transform:translateY(105%);visibility:hidden}
@@ -343,8 +343,6 @@ textarea.input{min-height:84px;resize:vertical}
 .pares-txt{margin:var(--sp-2) 0}
 .alt-falta{margin:var(--sp-1) 0 0;padding-left:var(--sp-4);display:grid;gap:var(--sp-1)}
 .alt-outra{display:inline-flex;align-items:center;min-height:var(--alvo);margin-top:var(--sp-2);padding:0 var(--sp-0);border:0;background:none;color:var(--sub);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);opacity:0;background:var(--txt);color:var(--bg);padding:var(--sp-2b) var(--sp-4);border-radius:var(--r-btn);font-weight:600;font-size:14px;z-index:60;transition:all var(--dur-2);pointer-events:none;max-width:calc(100% - 32px)}
-.toast.show{opacity:1;transform:translate(-50%,0)}
 .view{display:none} .view.on{display:block}
 .modgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2b)}
 @media (min-width:720px){.modgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -355,10 +353,6 @@ textarea.input{min-height:84px;resize:vertical}
 .iconbtn.sm{width:36px;height:36px}
 a.iconbtn{color:inherit}
 @media (min-width:960px){.only-mobile{display:none!important}}
-.faixas{display:grid;gap:var(--sp-2);margin-bottom:var(--sp-3b)}
-.faixa{display:flex;align-items:center;gap:var(--sp-2b);padding:var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);border-radius:var(--r-btn);background:var(--sup-2);border:1px solid var(--borda);border-left:4px solid var(--info)}
-.faixa.warn{border-left-color:var(--warn)} .faixa.bad{border-left-color:var(--bad)}
-.faixa>svg{color:var(--info)} .faixa.warn>svg{color:var(--warn)} .faixa.bad>svg{color:var(--bad)}
 .minibar{position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:19}
 .minibar-in{display:flex;align-items:center;gap:var(--sp-2b);min-height:52px;padding:var(--sp-1b) var(--sp-2) var(--sp-1b) var(--sp-3b);border-radius:var(--r);background:var(--txt);color:var(--bg);text-decoration:none;font-size:14px}
 .minibar-in svg{color:var(--acc-bg)}
@@ -652,20 +646,7 @@ html{overscroll-behavior-y:none}
 @media (min-width:720px){.grabber{display:none}}
 /* inputs com 16 px no celular: o iOS não dá zoom ao focar */
 @media (max-width:959px){.input,input,select,textarea{font-size:16px}}
-/* estado único: vazio, erro e offline */
-.estado{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--sp-2);padding:var(--sp-5) var(--sp-4);border:1px dashed var(--borda-ctrl);border-radius:var(--r);background:var(--sup)}
-.estado-ic{width:44px;height:44px;border-radius:var(--r-chip);display:grid;place-items:center;background:var(--sup-2);color:var(--sub)}
-.estado-erro .estado-ic,.estado-offline .estado-ic{color:var(--warn)}
-.estado-t{font-weight:700}
-.estado-x{max-width:42ch}
-.estado .btn{margin-top:var(--sp-2)}
-/* esqueleto no lugar de spinner */
-.esq{display:grid;gap:var(--sp-3)}
-.esq i{display:block;border-radius:var(--r);background:var(--sup-2);animation:pisca var(--dur-pisca) ease-in-out infinite}
-.esq-t{height:28px;width:45%}
-.esq-c{height:96px}
-@keyframes pisca{50%{opacity:.55}}
-@media (prefers-reduced-motion:reduce){.view.on,.esq i,.scrim.open{animation:none}}
+@media (prefers-reduced-motion:reduce){.view.on,.scrim.open{animation:none}}
 /* #70 botão "↺ cenário": só aparece em localhost, aberto pelo dev:cenario (lib/cenario) */
 .cenario-btn{position:fixed;z-index:30;top:calc(env(safe-area-inset-top) + 8px);left:50%;transform:translateX(-50%);min-height:var(--alvo);padding:0 var(--sp-3);border-radius:var(--r-chip);border:1px dashed var(--borda-ctrl);background:var(--sup);color:var(--sub);font-weight:600;font-size:12px;font-family:inherit;cursor:pointer;opacity:.8;transition:opacity var(--dur-1) var(--ease)}
 .cenario-btn:active,.cenario-btn:focus-visible{opacity:1;color:var(--txt)}
@@ -689,3 +670,30 @@ html{overscroll-behavior-y:none}
 .mk-sim{flex:none;overflow:visible}
 .wm{font-weight:750;letter-spacing:-.04em;line-height:1;white-space:nowrap}
 .wm-h{font-weight:450;color:var(--sub);letter-spacing:-.02em}
+
+/* #405 faixa de dias em anéis: 7 colunas, vidro, sem rolagem lateral em 390 */
+.fx{display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:8px;margin:0 -12px var(--sp-3);padding:6px 4px;border-radius:22px}
+.fx-d{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;min-width:44px;color:var(--sub);text-decoration:none;border-radius:var(--r);transition:transform var(--t-press) var(--mola-press)}
+.fx-d:active{transform:scale(.96)}
+.fx-d:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.fx-l{font-size:12px;font-weight:600;line-height:1}
+.fx-hoje .fx-l{color:var(--acc)}
+.an{width:32px;height:32px;display:block;fill:none;stroke-width:3;stroke-linecap:round;overflow:visible}
+.an-trilho{stroke:var(--borda-ctrl)}
+.an-tracejado .an-trilho{stroke:var(--sub);stroke-dasharray:3.6 4.2}
+.an-vazio .an-trilho{stroke:var(--sub)}
+.an-arco{stroke:var(--acc);stroke-dasharray:var(--circ);stroke-dashoffset:var(--off);animation:an-enche var(--t-grafico) var(--mola-grafico) both}
+.an-cheio .an-trilho{opacity:.25}
+.an-check{stroke:var(--acc);stroke-width:2.6;stroke-linejoin:round}
+.an-traco{stroke:var(--sub);stroke-width:3}
+.an-traco .an-trilho{stroke:var(--sub)}
+.fx-hoje .an{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--acc) 45%,transparent))}
+@keyframes an-enche{from{stroke-dashoffset:var(--circ)}}
+@media (prefers-reduced-motion:reduce){.an-arco{animation:none}.fx-d{transition:none}.fx-d:active{transform:none}}
+:root[data-vidro="solido"] .fx{background:var(--sup);border:1px solid var(--borda);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.fx-esq{min-height:76px}
+.fx-txt{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:6px 12px}
+:root[data-graf="eco"] .an-arco{animation:none}
+@media (min-width:1100px){.fx{margin-inline:0}}
+.fx-p{font-size:10px;font-weight:600;line-height:1;margin-top:-2px;white-space:nowrap}
+.fx-hoje .fx-p{color:var(--acc)}

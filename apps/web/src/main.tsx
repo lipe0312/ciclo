@@ -8,8 +8,7 @@ import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
 import { SERVER, ehContaAdmin, souContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
-import { showFaixa } from "./lib/faixa/index.tsx";
-import { toast } from "./lib/ui/index.tsx";
+import { showFaixa, toast } from "./lib/aviso/index.tsx";
 import { setVozAI } from "./lib/voz/index.tsx";
 import { autoClose, running } from "./screens/treino/sessao.ts";
 import { iniciarAtualizacao } from "./lib/atualizar/index.ts";
@@ -20,7 +19,8 @@ import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
 import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 
-setHttpErrorHandler(toast);
+// #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
+setHttpErrorHandler((msg, e) => toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined));
 aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
 
 async function boot() {

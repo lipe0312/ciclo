@@ -1,6 +1,5 @@
-// Componentes básicos: ícone, cartão, chip, segmento, stepper, toast.
+// Componentes básicos: ícone, cartão, chip, segmento, stepper (e o reexport do toast).
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
 import { fmt } from "../util.ts";
 
 export const Icon = ({ id, cls = "", style }: { id: string; cls?: string; style?: string | JSX.CSSProperties }) =>
@@ -26,12 +25,5 @@ export const Stepper = ({ value, step, unit = "", onStep }: { value: number | nu
     <span class="num">{value == null ? "—" : <>{fmt(value, step < 1 ? 1 : 0)}{unit}</>}</span>
     <button type="button" aria-label="mais" onClick={() => onStep(step)}>+</button></span>;
 
-// toast
-let setT: (t: string) => void = () => {};
-let timer: ReturnType<typeof setTimeout> | undefined;
-export function toast(t: string) { setT(t); clearTimeout(timer); timer = setTimeout(() => setT(""), 2400); }
-export function Toast() {
-  const [t, set] = useState("");
-  useEffect(() => { setT = set; }, []);
-  return <div class={`toast ${t ? "show" : ""}`} role="status" aria-live="polite">{t}</div>;
-}
+// toast: mora em lib/aviso (#452); este reexport mantém os imports antigos (`import { toast } from "…/ui/index.tsx"`) valendo
+export { toast, Toast } from "../aviso/toast.tsx";

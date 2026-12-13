@@ -1,9 +1,10 @@
 // #89 Card de proposta da IA do Chat: prévia antes → depois (treino do dia ou comida) com Aprovar, Corrigir (edição no card)
 // e Pedir alteração (texto que volta ao modelo). Nada grava antes do Aprovar; o servidor valida de novo ao aprovar.
 // Todo texto vem como texto (o Preact escapa); nada de HTML vindo da IA.
-import { useState } from "preact/hooks";
-import { SERVER, api } from "../../lib/api/index.ts";
+import { useEffect, useState } from "preact/hooks";
+import { HttpError, SERVER, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
+import { agendar, editarCartao } from "../../lib/conversa/index.tsx";
 
 type PreviaTreino = { tipo: "treino"; data: string; nome?: string; antes: string[]; depois: string[]; avisos: string[] };
 type PreviaComida = { tipo: "comida"; data: string; refeicoes: { refeicao: string; resumo: string; kcal: number; proteina: number }[]; duvidas: string[]; escolha: boolean };
@@ -16,8 +17,9 @@ const diaBr = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}
 /** Nome e séries de cada item da prévia ("Elevação lateral 3×12–15" → nome). */
 const nomeDe = (linha: string) => linha.replace(/\s+\d+×[\d–-]+$/, "");
 
-export function CardProposta({ p, provedor, onMuda, onResposta }: {
+export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false }: {
   p: PropostaChat; provedor: string | null;
+  /** #406 No Chat, Aprovar aparece na hora (otimista) e vale depois de 5 s, com "Desfazer"; o prazo vence ou a aba fecha: efetiva (fila global, `lib/conversa/fila-desfazer.ts`). */ desfazer?: boolean;
   onMuda: (p: PropostaChat) => void;
   /** Pedir alteração devolve uma mensagem nova da IA (com as propostas novas) */ onResposta: (r: { mensagem: { texto: string; papel: string }; propostas: PropostaChat[] }) => void;
 }) {
@@ -28,6 +30,9 @@ export function CardProposta({ p, provedor, onMuda, onResposta }: {
   const [pedido, setPedido] = useState("");
   const pv = p.previa;
   const pendente = p.status === "pendente";
+  // um foco por vez: editando (Corrigir / Pedir alteração), composer e sugestões saem da conversa
+  useEffect(() => { editarCartao(p.id, pendente && modo !== "ver"); }, [p.id, pendente, modo]);
+  useEffect(() => () => editarCartao(p.id, false), [p.id]);
   const titulo = pv?.tipo === "treino" ? `Treino de ${diaBr(pv.data)}` : `Comida de ${diaBr(pv?.data ?? "")}`;
 
   async function acao(fn: () => Promise<void>) {
@@ -36,6 +41,24 @@ export function CardProposta({ p, provedor, onMuda, onResposta }: {
     try { await fn(); } catch (e) { toast(e instanceof Error && e.message ? e.message : "Não deu agora. Tente de novo"); } finally { setOcupado(false); }
   }
   const aprovar = (args?: Record<string, unknown>) => acao(async () => {
+    if (desfazer) {
+      // a fila global (fora da tela) segura os 5 s: trocar de conversa ou de rota não efetiva; o prazo ou o pagehide, sim
+      const antes = p, url = `/api/chat/propostas/${encodeURIComponent(p.id)}/aprovar`, corpo = args ? { args } : {};
+      onMuda({ ...p, status: "aprovada", ...(args ? { args } : {}) }); setModo("ver");
+      agendar({
+        id: p.id, texto: pv?.tipo === "treino" ? "Treino do dia atualizado" : "Comida registrada", saida: SERVER ? { url, corpo } : undefined,
+        desfazer: () => onMuda(antes),
+        efetivar: async () => {
+          try { if (SERVER) await api("POST", url, corpo); }
+          catch (e) {
+            // 404/409: a proposta já não vale (outra aba, já respondida): só avisa. Rede ou 500: volta ao que era.
+            if (e instanceof HttpError && (e.status === 404 || e.status === 409)) { toast("Esta proposta já não estava valendo."); return; }
+            onMuda(antes); toast("Não deu para registrar agora. Sua proposta voltou, tente de novo.");
+          }
+        },
+      });
+      return;
+    }
     if (SERVER) await api("POST", `/api/chat/propostas/${encodeURIComponent(p.id)}/aprovar`, args ? { args } : {});
     onMuda({ ...p, status: "aprovada", ...(args ? { args } : {}) }); setModo("ver");
     toast(pv?.tipo === "treino" ? "Treino do dia atualizado" : "Comida registrada");
@@ -59,11 +82,11 @@ export function CardProposta({ p, provedor, onMuda, onResposta }: {
   const [rot, cls] = STATUS[p.status] ?? ["", ""];
   return <section class="ch-prop" aria-label={`Proposta: ${titulo}`}>
     <div class="row between start ch-prop-topo">
-      <p class="small"><b>Proposta</b> · {titulo}</p>
+      <p class="cv-titulo"><b>Proposta</b> · {titulo}</p>
       {!pendente && rot && <span class={`badge ${cls}`}>{rot}</span>}
     </div>
     {pv?.tipo === "treino" && <>
-      {pv.nome && <p class="tiny sub">{pv.nome}</p>}
+      {pv.nome && <p class="small sub">{pv.nome}</p>}
       <div class="diff ch-prop-diff">
         {pv.antes.length ? pv.antes.map((l, i) => <div key={`a${i}`} class="minus">− {l}</div>) : <div class="minus">− sem treino salvo neste dia</div>}
         {pv.depois.map((l, i) => <div key={`d${i}`} class="plus">+ {l}</div>)}
@@ -84,27 +107,31 @@ export function CardProposta({ p, provedor, onMuda, onResposta }: {
         </select></li>)}</ul>
         : <><label class="f" for={`t-${p.id}`}>O que você comeu</label>
           <textarea id={`t-${p.id}`} class="input" maxLength={2000} value={texto} onInput={(ev) => setTexto((ev.target as HTMLTextAreaElement).value)} /></>}
-      <div class="row wrapx ch-acoes">
-        <button type="button" class="btn sm pri" disabled={ocupado || (pv?.tipo === "comida" && texto.trim().length < 2)} onClick={() => aprovar(corrigido())}><Icon id="check" />Aprovar corrigido</button>
-        <button type="button" class="btn sm ghost" onClick={() => setModo("ver")}>Voltar</button>
+      <div class="cv-acoes">
+        <button type="button" class="btn pri" disabled={ocupado || (pv?.tipo === "comida" && texto.trim().length < 2)} onClick={() => aprovar(corrigido())}><Icon id="check" />Aprovar corrigido</button>
+        <button type="button" class="btn" onClick={() => setModo("ver")}>Voltar</button>
       </div>
     </div>}
 
     {pendente && modo === "alterar" && <div class="ch-prop-form">
       <label class="f" for={`a-${p.id}`}>O que a IA deve mudar</label>
       <textarea id={`a-${p.id}`} class="input" maxLength={1000} value={pedido} placeholder="ex.: troca o tríceps por outro sem polia" onInput={(ev) => setPedido((ev.target as HTMLTextAreaElement).value)} />
-      <div class="row wrapx ch-acoes">
-        <button type="button" class="btn sm pri" disabled={ocupado || !pedido.trim()} onClick={alterar}><Icon id="send" />Pedir alteração</button>
-        <button type="button" class="btn sm ghost" onClick={() => setModo("ver")}>Voltar</button>
+      <div class="cv-acoes">
+        <button type="button" class="btn pri" disabled={ocupado || !pedido.trim()} onClick={alterar}><Icon id="send" />Pedir alteração</button>
+        <button type="button" class="btn" onClick={() => setModo("ver")}>Voltar</button>
       </div>
     </div>}
 
-    {pendente && modo === "ver" && <div class="row wrapx ch-acoes">
-      <button type="button" class="btn sm pri" disabled={ocupado} onClick={() => aprovar()}><Icon id="check" />Aprovar</button>
-      <button type="button" class="btn sm" disabled={ocupado} onClick={() => setModo("corrigir")}><Icon id="edit" />Corrigir</button>
-      <button type="button" class="btn sm" disabled={ocupado || !provedor} onClick={() => setModo("alterar")}><Icon id="chat" />Pedir alteração</button>
-      <button type="button" class="btn sm ghost" disabled={ocupado} onClick={descartar} aria-label="Descartar a proposta"><Icon id="x" />Descartar</button>
-    </div>}
+    {pendente && modo === "ver" && <>
+      <div class="cv-acoes">
+        <button type="button" class="btn pri" disabled={ocupado} onClick={() => aprovar()}><Icon id="check" />Aprovar</button>
+        <button type="button" class="btn" disabled={ocupado} onClick={() => setModo("corrigir")}><Icon id="edit" />Corrigir</button>
+      </div>
+      <div class="cv-acoes-2">
+        <button type="button" class="btn ghost" disabled={ocupado || !provedor} onClick={() => setModo("alterar")}><Icon id="chat" />Pedir alteração</button>
+        <button type="button" class="btn ghost danger" disabled={ocupado} onClick={descartar} aria-label="Descartar a proposta"><Icon id="x" />Descartar</button>
+      </div>
+    </>}
     {pendente && <p class="tiny sub">Nada é gravado antes de você aprovar.</p>}
   </section>;
 }

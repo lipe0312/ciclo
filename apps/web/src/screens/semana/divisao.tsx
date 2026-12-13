@@ -10,6 +10,7 @@ import { Card, Icon, toast } from "../../lib/ui/index.tsx";
 import { garantirSemana, regenerar } from "./estado.ts";
 import type { Semana } from "./estado.ts";
 import { diaCurto } from "./folhas.tsx";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 /** A escolha muda o desenho da semana (passa a seguir ou deixa de seguir a divisão)? Só aí os dias abertos são refeitos. */
 const mudaSemana = (d: C.DivisaoSemana, escolha: C.EscolhaDivisao) => d.seguindo !== (d.compativel || escolha === "manter");
@@ -21,7 +22,7 @@ async function escolher(d: C.DivisaoSemana, escolha: C.EscolhaDivisao): Promise<
   perfil.divisaoEscolha = divisaoEscolha;
   commit();
   try { await send("PATCH", "/api/profile", { data: { divisaoEscolha } }); }
-  catch { perfil.divisaoEscolha = antes; commit(); toast("Não deu para salvar a escolha. Tente de novo."); return false; }
+  catch { perfil.divisaoEscolha = antes; commit(); toast("Não deu para salvar a escolha. Tente de novo.", "erro"); return false; }
   if (mudaSemana(d, escolha)) return regenerar(false);
   await garantirSemana(true);
   return true;
@@ -34,7 +35,7 @@ async function previaDivisao(divisaoEscolha: C.DivisaoEscolha): Promise<C.DayDif
   try {
     return SERVER ? (await api<{ diff: C.DayDiff[] }>("POST", "/api/week/regenerate", { date: today, reset: false, divisaoEscolha })).diff
       : (await import("./demo.ts")).demo.regenerar(false, false, divisaoEscolha).diff;
-  } catch (e: any) { toast(e?.status ? e.message : "Sem conexão"); return null; }
+  } catch (e) { toast(textoDoErro(e, "Sem conexão"), "erro"); return null; }
 }
 function ListaDiff({ carregando, diff, vazio }: { carregando: boolean; diff: C.DayDiff[] | null; vazio: string }) {
   return <div class="sem-diff" aria-live="polite">{carregando ? <p class="small sub">Calculando…</p>

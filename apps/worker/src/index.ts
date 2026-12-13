@@ -3,6 +3,7 @@ import type { Env } from "./env.ts";
 import { DEV_USER_RE, authenticateApi, authenticateMcp, isLocalDev } from "./auth.ts";
 import { handleApi, reconciliarOrfaos, uploadMedia } from "./api.ts";
 import { HttpError, json } from "./http.ts";
+import { erroInterno, logarErro } from "./erro-log.ts";
 import { handleAuth, purgeAuth } from "./auth-conta.ts";
 import { handleMcp } from "./mcp.ts";
 import { purgePrevias } from "./mcp-previa.ts";
@@ -20,7 +21,7 @@ import { rodarRotinas } from "./cerebro-chat.ts";
 import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 
-const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "POST /api/account/consent", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
+const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "GET /api/account/consents", "POST /api/account/consent", "POST /api/account/consent/revogar", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
 // #287 o cliente MCP/conector mostra o `error`: texto fixo e claro (só administra; conecte com a conta de treino), sem dado da conta
 const contaAdmin = () => json({ error: MSG_IA_CONTA_ADMIN, code: "conta_admin" }, 403);
@@ -66,7 +67,7 @@ export default {
         const up = await uploadMedia(req, env, u.id);
         if (up.status < 400) await subirVersaoDepois(env, u.id, ctx); // #114 mídia enviada pelo Claude Code também atualiza o app aberto
         return up;
-      } catch (e) { return e instanceof HttpError ? e.resposta() : json({ error: "erro interno" }, 500); }
+      } catch (e) { return e instanceof HttpError ? e.resposta() : erroInterno(logarErro("upload", "/mcp/media", e)); }
     }
 
     // Só em dev local: troca o usuário de dev pelo navegador (/api/dev/user?u=b) gravando o cookie ciclo_dev_user.
@@ -100,7 +101,7 @@ export default {
         if (origin && origin !== url.origin) return json({ error: "origem inválida" }, 403);
       }
       let a;
-      try { a = await authenticateApi(req, env); } catch { return json({ error: "erro interno" }, 500); }
+      try { a = await authenticateApi(req, env); } catch (e) { return erroInterno(logarErro("api", "/api/(sessão)", e)); } // #452 rota fixa: o pathname bruto pode trazer e-mail ou id
       if (!a) return json({ error: "não autorizado", code: "entrar" }, 401);
       // #62: app fechado há mais de 7 dias → Face ID de novo, sem deslogar (a sessão continua; /auth/reauth destrava)
       if (a.trava) return json({ error: "confirme que é você com o Face ID", code: "faceid" }, 401);

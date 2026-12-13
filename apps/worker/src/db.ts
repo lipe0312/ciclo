@@ -537,8 +537,8 @@ export async function exportAccount(env: Env, uid: string) {
     // #55: o e-mail de um convite que eu criei é de outra pessoa: não sai no meu export
     // #234: convites só saem no export da conta de administração (owner); a conta de treino não leva nenhum (nem o reset que é para ela)
     q("SELECT id, CASE WHEN user_id = ?1 THEN email END AS email, created_at, expires_at, used_at, CASE WHEN user_id = ?1 THEN 'para_mim' ELSE 'criado_por_mim' END AS tipo FROM invites WHERE (created_by = ?1 OR user_id = ?1) AND (SELECT role FROM user WHERE id = ?1) = 'owner' ORDER BY created_at"),
-    // #62: aceites dos termos e da privacidade (versão e data; o HMAC do IP não sai)
-    q("SELECT doc, versao, aceito_em FROM consent WHERE user_id = ?1 ORDER BY aceito_em"),
+    // #62 + #375: histórico dos consentimentos (item, aceito/revogado, versão, hash do texto, controle e data em UTC); o HMAC do IP não sai
+    q("SELECT doc AS item, acao, versao, hash, controle, aceito_em, strftime('%Y-%m-%dT%H:%M:%SZ', aceito_em / 1000, 'unixepoch') AS aceito_em_utc FROM consent WHERE user_id = ?1 ORDER BY id"),
     // #73 preferências de interface (datas de "dispensar" e "lembrar depois")
     // #397 + aparência (tema, modo, vidro, graf; NULL = padrão)
     q("SELECT boas_vindas_dispensado_em, perfil_adiado_em, comida_aprovacao, comida_medias, tema, modo, vidro, graf, updated_at FROM ui_pref WHERE user_id = ?1"),

@@ -6,6 +6,7 @@ import type { ComponentChildren } from "preact";
 import { S, commit } from "../store/index.ts";
 import { profileChanged } from "../store/regras.ts";
 import { Icon, toast } from "../ui/index.tsx";
+import { textoDoErro } from "../aviso/texto.ts";
 
 export interface PassoMini {
   id: string; title: string; sub?: string;
@@ -41,7 +42,7 @@ export function MiniAssistente({ tela, passos, concluir = "Concluir", onFim, onM
   const fim = async () => {
     setBusy(true);
     try { await onFim(); marcarAssistente(tela); }
-    catch (e: any) { toast(e?.message || "Não deu para salvar agora. Tente de novo."); }
+    catch (e: any) { toast(textoDoErro(e, "Não deu para salvar agora. Tente de novo."), "erro"); }
     finally { setBusy(false); }
   };
   return <div class="pp mini-ass" data-assistente={tela}>
