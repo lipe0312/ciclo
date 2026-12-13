@@ -1,0 +1,39 @@
+# Relatório de impacto à proteção de dados (RIPD), versão curta
+
+> **Documento interno, rascunho v1.** Não é parecer de advogado. Feito por precaução: o piloto talvez esteja dispensado (pequeno porte), mas trata **dado de saúde**, que é sensível (LGPD, art. 5º, II e art. 11). O RIPD descreve o tratamento, os riscos e as medidas (art. 38, parágrafo único). **Não contém dado de ninguém.** Base: [registro das operações](registro-das-operacoes.md). Data: 2026-12-12. Revisar a cada marco do piloto e a cada dado, operador ou país novo.
+
+## 1. O que é tratado e por quê
+Myko Health, app de treino, comida e acompanhamento, **só por convite, 18+**, até **51 pessoas**. Trata cadastro, treino, comida, medidas, dores, humor e sono, resumo de exame, fotos de exercício, conversa com a IA e dados de acesso, **só** para montar e acompanhar o treino da própria pessoa. Sem venda, anúncio, perfil comercial nem decisão automatizada com efeito sobre a pessoa. Base: consentimento específico e destacado (art. 11, I). Detalhe por dado, operador, país e prazo: registro das operações.
+
+## 2. Riscos e medidas
+
+| # | Risco para a pessoa | Medida que já existe | Onde |
+|---|---|---|---|
+| 1 | Pessoa ver dado de outra | **Isolamento por `user_id`** em toda consulta (SQL só com `bind`), tabelas com `ON DELETE CASCADE`, teste que cobre exportar e apagar | `docs/03-seguranca.md`, ADR-0007 |
+| 2 | Vazar a chave de API da pessoa | **Cifra em envelope** (AES-256-GCM, DEK por chave, KEK em secret versionado); a chave nunca volta inteira ao navegador | ADR-0015 |
+| 3 | Identificador sobrar em texto livre (exame, nota, pedido, memória da IA) | **Filtro de PII** (CPF, CNS, RG, nome, telefone, e-mail, endereço…), lista de permitidos no exame, recusa 422 se sobrar nome; **não garante**, e a Política diz isso | core `pii.ts` |
+| 4 | Roubo de conta | **Passkey** (sem senha para vazar), códigos de recuperação em hash, sessão com teto, **Face ID de novo** em ato sensível (apagar, chaves, admin), Turnstile no login | ADR-0011, ADR-0012 |
+| 5 | Abuso, raspagem e custo fora de controle | **Cotas** por conta e globais, limite na borda, teto de bytes e de POST | ADR-0018, ADR-0020 |
+| 6 | Dado real vazar por ambiente de teste | **Staging pseudonimizado**: o espelho leva só números, sem nome nem e-mail, por allowlist, e só com a marca explícita da conta | ADR-0020 |
+| 7 | Exame guardado além do necessário | PDF lido **no aparelho**, só linhas de resultado vão ao servidor, texto apagado na análise ou em 7 dias | ADR-0009 |
+| 8 | Dado ir a terceiro sem a pessoa saber | Política nomeia operadores e países; **transferência internacional por consentimento específico** (art. 33, VIII); IA do usuário é relação direta dele; nada de anúncio nem medição de terceiros | Política seções 4 e 5 |
+| 9 | Não conseguir exercer direitos | Exportar em JSON, corrigir na tela, apagar com carência de 7 dias e "desfazer", canal do titular, resposta em 15 dias | `docs/18-direitos-do-titular.md` (parte ainda a implementar na #218) |
+| 10 | Incidente sem resposta | Plano com papéis, meta de **3 dias úteis**, registro por 5 anos, runbook de segredo | [plano-de-incidente.md](plano-de-incidente.md), `docs/runbook-segredo-vazou.md` |
+| 11 | Menor de idade entrar | Convite pessoal, 18+ declarado com data de nascimento, suspensão e eliminação se descoberto | Política seção 12 |
+| 12 | Tratamento de IA induzir decisão de saúde | Sugestão **organiza e propõe**, não diagnostica; Aviso de saúde próprio, aceito à parte; o resumo de exame é informativo | `saude.md` |
+
+## 3. Risco residual (o que sobra, dito sem enfeite)
+- **Dado de saúde é sensível por natureza:** um vazamento causaria dano de privacidade e constrangimento. As medidas reduzem a chance e o tamanho, **não zeram**.
+- **Cloudflare e provedores de IA ficam fora do Brasil.** O consentimento cobre a lei, mas a pessoa não controla o que o operador faz; DeepSeek trata na China. A premissa de que o DPA da Cloudflare não traz cláusulas-padrão **não foi conferida**.
+- **O filtro de PII falha às vezes**; texto livre pode carregar um nome ou número.
+- **Uma pessoa só** opera, desenvolve e responde pelo app: sem segregação de funções, sem plantão. A meta de 3 dias úteis depende de o dono ver o aviso.
+- **Backup do D1** guarda os últimos 7 dias (a confirmar no plano real), então "apagar" leva até 15 dias.
+- **Enquadramento incerto:** se o piloto crescer ou o impacto for tido como significativo, o regime de pequeno porte cai (Res. 2/2022, art. 4º, II, d; inciso a conferir) e valem as regras gerais.
+- **Avaliação do dono do projeto, não parecer jurídico e não conclui conformidade:** risco **moderado**, tolerado para um piloto fechado de até 51 convidados com o que está medido acima. **Não** é base para abrir ao público sem refazer este relatório e ouvir um advogado.
+- **Leis citadas fora da checklist** (LGPD arts. 5º, 38; art. 7º): **não conferidas** em fonte primária neste rascunho.
+
+## 4. Pendências que mudam este relatório
+Carência de apagar de 7 dias (#218), medição detalhada (L-06), aceites separados e hash do texto (L-05), prazo do log do Worker, plano real do D1, DPA da Cloudflare arquivado.
+
+## Histórico
+- 2026-12-12: primeira versão (#374).

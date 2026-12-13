@@ -1,0 +1,49 @@
+# Operadores e provedores
+
+> **Documento interno, rascunho v1.** Não é parecer de advogado. Quem trata dado em nome do controlador (LGPD, art. 5º, VII) ou recebe dado por escolha da pessoa. **Sem dado de ninguém.** O que a pessoa lê está na [Política](privacidade.md) (seções 4 e 5); este arquivo guarda o que **o dono precisa ter em mãos**. Operador novo = este arquivo, o [registro](registro-das-operacoes.md) e a Política atualizados **antes** de ir ao ar (checklist item 13).
+
+## 1. Cloudflare (operador do controlador, sempre)
+- **O que faz:** Workers (o app e a API), D1 (banco), R2 (fotos e vídeos), Turnstile (verificação contra robôs no login). Passa por ela todo dado do app.
+- **Dados:** todos os do registro, na conta Cloudflare do dono.
+- **País:** fora do Brasil, inclusive EUA, e onde a Cloudflare mantém centros de dados (a lista muda; não se afirma "dados no Brasil"). Base da transferência: **consentimento específico e destacado** (art. 33, VIII).
+- **Contrato (DPA):** aceito **online, pela conta**, não há assinatura nem papel. A premissa do projeto é que esse DPA **não traz as cláusulas-padrão da ANPD** (não conferida); por isso a base é o consentimento e não as cláusulas.
+- **Anotar quando o dono conferir** (preencher aqui, fora de qualquer dado pessoal):
+
+  | Campo | Valor |
+  |---|---|
+  | Versão ou data do DPA vigente | _a preencher pelo dono_ |
+  | Data em que a conta o aceitou | _a preencher pelo dono_ |
+  | Plano do D1 e dias do Time Travel (a Política diz 7) | _a preencher pelo dono_ |
+  | Onde está o PDF | **fora do git**, na pasta de papéis do dono |
+
+- **Aviso de incidente do lado deles:** o dono acompanha o e-mail da conta Cloudflare e a página de status; incidente do operador entra no [plano de incidente](plano-de-incidente.md).
+
+## 2. Google (só login)
+- **O que faz:** confirma quem é a pessoa que escolhe "Continuar com Google" (OIDC no servidor, sem script do Google na página: ADR-0017).
+- **Dados:** recebemos e guardamos só o identificador (`sub`) e o e-mail do vínculo; nada de foto nem perfil.
+- **País:** EUA e outros onde o Google opera. O aceite de transferência nomeia o Google; se a transferência é do controlador ou do Google fica como **[advogado]** (pergunta 10 do README).
+- **Papel:** o Google é controlador do próprio login; para o app é um provedor de identidade. Termos e política do Google valem para essa parte.
+- **Contrato:** termos de uso da API do Google na conta Cloudflare/Google Cloud do dono (cliente OAuth). Anotar a data do aceite quando conferir: _a preencher pelo dono_.
+
+## 3. Provedores de IA
+Dois casos, que **não** se misturam:
+
+| Caso | Quem escolhe | Relação | País | Observação |
+|---|---|---|---|---|
+| **IA da pessoa** (conecta o assistente dela pelo MCP, ou cadastra a própria chave de API) | a pessoa | **direta entre a pessoa e o provedor**, com os termos dele; o app só repassa (se o servidor do app repassa o dado, a transferência pode ser do controlador, art. 33, VIII: **[advogado]**, pergunta 10) | Anthropic, OpenAI, Google, OpenRouter: EUA (OpenRouter repassa ao modelo escolhido); **DeepSeek: China** | aviso e aceite próprios **na hora de conectar**; a chave fica cifrada (ADR-0015) |
+| **Chat do app com chave do controlador** (se for ligado) | o dono | provedor é **operador do controlador**, que responde por ele perante a pessoa | o do provedor escolhido | só entra com o provedor listado aqui e na Política; o dono confere os termos de uso de dado do provedor (treino de modelo desligado, retenção) **antes** de ligar |
+
+**Pré-requisito do aceite:** nomear cada operador e país (Anthropic, OpenAI, Google, OpenRouter, DeepSeek/China, Open Food Facts, OpenStreetMap) no aceite de transferência (L-05).
+
+Regra: só vai ao provedor o trecho necessário (a comida, o pedido), depois do filtro de identificadores; texto de saúde pode ir, e por isso o aceite específico.
+
+## 4. Outros terceiros, só quando a pessoa usa a função
+- **OpenStreetMap** (Nominatim pelo servidor; tiles pelo navegador): veem o texto da busca (servidor) e o IP e a área do mapa (navegador). Fora do Brasil. Uso conforme a política deles (`THIRD_PARTY.md`).
+- **Serviço de push do navegador** (lembretes opcionais): do fabricante do navegador da pessoa. O app guarda só o endereço de notificação.
+- **Open Food Facts** (ADR-0014, `apps/worker/src/porcao-ia.ts`): se a TACO local não achar o alimento, o **servidor** consulta a API pública deles com o **nome do alimento** digitado (sem conta, sem identificar a pessoa; o IP visto é o do Worker). **Lacuna encontrada na #374:** a Política v1 (seção 4) não cita o Open Food Facts. Como não vai dado identificável, o risco é baixo, mas pela regra do checklist item 13 a próxima versão da Política deve citá-lo ao lado do OpenStreetMap (sugestão ao dono/L-05; os textos v1 não foram tocados aqui).
+
+## 5. O que não existe (e não pode entrar sem passar por aqui)
+Provedor de e-mail, analytics ou medição de terceiros, anúncio, rede social, SDK de terceiros no navegador. Se um deles for preciso: este arquivo, registro, Política (versão nova e novo aceite) e `revisor-lgpd`.
+
+## Histórico
+- 2026-12-12: primeira versão (#374).
