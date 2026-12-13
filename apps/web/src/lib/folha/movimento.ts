@@ -26,7 +26,7 @@ function podeCrescer(origem: Element | null): origem is HTMLElement {
 /** O fundo recua a partir do meio do que está na tela (não do meio da página inteira). */
 const origemDoRecuo = () => raiz().style.setProperty("--folha-oy", `${scrollY + innerHeight / 2}px`);
 
-function transicao(sai: boolean, de: HTMLElement, para: () => HTMLElement | null, muda: Muda, pintado: () => Promise<void>) {
+function transicao(sai: boolean, de: HTMLElement, para: () => HTMLElement | null, muda: Muda) {
   let feito = false;
   const r = raiz();
   r.classList.add("vt-folha"); r.classList.toggle("vt-folha-sai", sai);
@@ -35,19 +35,31 @@ function transicao(sai: boolean, de: HTMLElement, para: () => HTMLElement | null
   const uma = () => { if (!feito) { feito = true; nome(de, ""); muda(); } };
   const limpar = () => { uma(); nome(de, ""); nome(para(), ""); r.classList.remove("vt-folha", "vt-folha-sai"); };
   setTimeout(() => { if (!feito) limpar(); }, 500);
-  (document as Doc).startViewTransition!(async () => { uma(); await pintado(); nome(para(), "folha"); }).finished.then(limpar, limpar);
+  (document as Doc).startViewTransition!(async () => { uma(); await new Promise((r) => setTimeout(r, 0)); nome(para(), "folha"); }) // o Preact desenha num microtask: depois do setTimeout 0 a folha nova já está no DOM.finished.then(limpar, limpar);
 }
 
-export function abrir(origem: Element | null, muda: Muda, pintado: () => Promise<void>, folha: () => HTMLElement | null) {
+export function abrir(origem: Element | null, muda: Muda, folha: () => HTMLElement | null) {
   origemDoRecuo();
   if (!podeCrescer(origem)) { muda(); return; }
-  transicao(false, origem, folha, muda, pintado);
+  transicao(false, origem, folha, muda);
 }
 
-export function fechar(origem: Element | null, muda: Muda, pintado: () => Promise<void>, folha: () => HTMLElement | null) {
+export function fechar(origem: Element | null, muda: Muda, folha: () => HTMLElement | null) {
   const f = folha();
   if (!f || !podeCrescer(origem)) { muda(); return; }
-  transicao(true, f, () => (origem as HTMLElement).isConnected ? origem as HTMLElement : null, muda, pintado);
+  transicao(true, f, () => (origem as HTMLElement).isConnected ? origem as HTMLElement : null, muda);
+}
+
+/** Devolve o foco ao elemento que abriu a folha. Se ele não é focável (um cartão), fica com tabindex -1 só até perder o foco. */
+export function focar(el: Element | null): boolean {
+  const h = el as HTMLElement | null;
+  if (!h?.isConnected || !h.focus) return false;
+  if (!h.matches("a[href],button,input,select,textarea,summary,[tabindex]")) {
+    h.setAttribute("tabindex", "-1");
+    h.addEventListener("blur", () => h.removeAttribute("tabindex"), { once: true });
+  }
+  h.focus({ preventScroll: true });
+  return true;
 }
 
 /** Arrasto com o dedo na folha. Pela alça e pelo cabeçalho, sempre; pelo corpo, só para baixo e com a rolagem no topo. */

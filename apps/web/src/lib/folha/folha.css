@@ -21,7 +21,7 @@
 
 /* Fundo recua enquanto a folha está aberta (dica 6, só no celular): conteúdo a 0,94 com cantos de 28 px, pílula a 50% e 0,96 */
 @media (max-width:959px){
-  .app>.main{transform-origin:50% var(--folha-oy,40vh);transition:scale var(--t-sai) var(--mola-sai),border-radius var(--t-sai)}
+  .app>.main{transform-origin:50% var(--folha-oy,40vh);transition:scale var(--t-sai) var(--mola-sai)} /* o raio de 28 px entra seco: só transform e opacity animam */
   .app>.bottom.pilula{transition:opacity var(--t-sai) ease-in,scale var(--t-sai) var(--mola-sai)}
   html.folha-on .app>.main{scale:.94;border-radius:28px;overflow:clip;transition:scale var(--t-abre) var(--mola-abre)}
   html.folha-on .app>.bottom.pilula{opacity:.5;scale:.96;transition:opacity var(--dur-3) ease-out,scale var(--t-abre) var(--mola-abre)}

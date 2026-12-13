@@ -8,12 +8,12 @@
 .onda-barra{inset:0;width:100%;height:100%;border-radius:inherit;z-index:-1}
 /* sem WebGL2: gradiente parado nas cores do tema (sem animar background, que não é transform nem opacity) */
 .onda-fb.onda-fundo{background:linear-gradient(120deg,color-mix(in srgb,var(--c1) 14%,transparent),color-mix(in srgb,var(--c2) 14%,transparent),color-mix(in srgb,var(--c3) 14%,transparent))}
-.onda-fb.onda-barra{display:none}
+.onda-fb.onda-barra{background:linear-gradient(90deg,color-mix(in srgb,var(--c1) 12%,transparent),color-mix(in srgb,var(--c2) 6%,transparent),color-mix(in srgb,var(--c3) 12%,transparent))} /* sem WebGL2 no Alto: a pílula fica com o gradiente parado */
 :root[data-vidro="solido"] .onda,:root[data-graf="eco"] .onda{display:none}
 
 /* Apertar: botão, chip e stepper encolhem para 0,94 (vence o 0,96 da D-01); o box de métrica para 0,965. Puxar: translate/scale do PULL. */
 :root :is(.btn,.chip,.stepper button,.iconbtn,.met){translate:var(--px,0) var(--py,0);scale:var(--sx,1) var(--sy,1);
-  transition:transform var(--t-press) var(--mola-press),translate var(--t-gel) var(--mola-gel),scale var(--t-gel) var(--mola-gel),background-color var(--dur-2),border-color var(--dur-2),color var(--dur-2)}
+  transition:transform var(--t-press) var(--mola-press),translate var(--t-gel) var(--mola-gel),scale var(--t-gel) var(--mola-gel)} /* cor, fundo e borda trocam seco: só transform e opacity animam */
 :root :is(.btn,.chip,.stepper button,.iconbtn):not(:disabled):active{transform:scale(.94)}
 :root .met:active{transform:scale(.965)}
 :root :is(.btn,.chip,.stepper button,.iconbtn,.met).puxando{transition:transform var(--t-press) var(--mola-press),translate .18s ease-out,scale .18s ease-out}
@@ -28,7 +28,7 @@
 @media (prefers-reduced-motion:reduce){
   .onda{display:none}
   :root :is(.btn,.chip,.stepper button,.iconbtn,.met){translate:none;scale:none;transition:none}
-  :root :is(.btn,.chip,.stepper button,.iconbtn,.met):active{transform:none}
+  :root :is(.btn,.chip,.stepper button,.iconbtn):not(:disabled):active,:root .met:active{transform:none} /* mesma especificidade e depois: vence o 0,94 */
   :root .bar i.d,:root .bar i.t{animation:none}
 }
 @media (prefers-reduced-transparency:reduce){.onda{display:none}}

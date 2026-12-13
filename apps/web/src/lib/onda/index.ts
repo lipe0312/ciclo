@@ -12,10 +12,10 @@ let motor: Promise<Motor> | null = null;
 let fundo: Peca | null = null, barra: Peca | null = null;
 let rodada = 0;
 
-const REDUZ = "(prefers-reduced-motion: reduce)";
+const REDUZ = "(prefers-reduced-motion: reduce)", TRANSP = "(prefers-reduced-transparency: reduce)";
 const reduz = () => matchMedia(REDUZ).matches;
 const ocioso = (f: () => void) => ("requestIdleCallback" in globalThis ? requestIdleCallback(f, { timeout: 600 }) : setTimeout(f, 60));
-const ligada = () => ondaLigada({ nivel: A.nivelAtual(), reduzirMovimento: reduz(), vidro: document.documentElement.getAttribute("data-vidro") ?? "padrao", oculta: !!document.hidden });
+const ligada = () => ondaLigada({ nivel: A.nivelAtual(), reduzirMovimento: reduz(), reduzirTransparencia: matchMedia(TRANSP).matches, vidro: document.documentElement.getAttribute("data-vidro") ?? "padrao", oculta: !!document.hidden });
 
 /** O que está montado agora (para o teste e para a depuração). */
 export const montada = () => ({ fundo: !!fundo, barra: !!barra });
@@ -40,17 +40,26 @@ export async function avaliar(): Promise<void> {
 }
 
 let puxarSolto: (() => void) | undefined;
+let geracaoPuxar = 0;
+/** Liga o puxão uma vez só: cada troca de "reduzir movimento" abre uma geração nova e o import que volta de uma geração velha é descartado. */
 function puxar() {
+  const minha = ++geracaoPuxar;
   if (reduz()) { puxarSolto?.(); puxarSolto = undefined; return; }
-  if (!puxarSolto) { puxarSolto = () => {}; void import("./puxar.ts").then((p) => { if (!reduz()) puxarSolto = p.ligarPuxar(document); }); }
+  if (puxarSolto) return;
+  puxarSolto = () => {};
+  void import("./puxar.ts").then((p) => { if (minha === geracaoPuxar && !reduz()) puxarSolto = p.ligarPuxar(document); });
 }
 
 /** Chamado uma vez depois do primeiro desenho. `sincronizar` = há sessão: a preferência da conta vence a do aparelho. */
+let iniciado = false;
 export function iniciar(sincronizar: boolean) {
+  if (iniciado) return; // os ouvintes entram uma vez só
+  iniciado = true;
   A.iniciar();
   if (sincronizar) void A.sincronizar();
   A.assinar(() => { void avaliar(); });
   matchMedia(REDUZ).addEventListener("change", () => { puxar(); void avaliar(); });
+  matchMedia(TRANSP).addEventListener("change", () => { void avaliar(); });
   document.addEventListener("visibilitychange", () => { void avaliar(); });
   addEventListener("hashchange", () => { setTimeout(() => void avaliar(), 0); }); // a pílula some no modo foco e volta depois
   puxar();
@@ -58,4 +67,4 @@ export function iniciar(sincronizar: boolean) {
 }
 
 /** Só para teste: troca o motor por um falso (sem WebGL) e esquece o que montou. */
-export function _motorDeTeste(f: () => Promise<Motor>) { carregar = f; motor = null; desmontar(); puxarSolto = undefined; }
+export function _motorDeTeste(f: () => Promise<Motor>) { carregar = f; motor = null; desmontar(); }

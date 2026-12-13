@@ -21,7 +21,7 @@ export interface Peca { el: Element; parar(): void; cores(): void; fb?: boolean 
 interface Viva { tipo: TipoOnda; desenhar(t: number): void }
 
 const vivas = new Set<Viva>();
-let laco = 0, quadro = 0;
+let laco = 0, quadro = 0, ultimo = -1e9;
 /** Alto: o fundo a 60 fps e 1/2 da resolução; senão 30 fps e 1/3 (a barra sempre a 60 fps). */
 let alto = true;
 export const definirAlto = (v: boolean) => { alto = v; };
@@ -32,9 +32,10 @@ const escuro = () => document.documentElement.getAttribute("data-modo") !== "cla
 function rodar(t: number) {
   laco = 0;
   if (!vivas.size) return;
-  quadro++;
-  if (!document.hidden) for (const v of vivas) if (v.tipo === "barra" || alto || quadro % 2 === 0) v.desenhar(t);
   laco = requestAnimationFrame(rodar);
+  if (t - ultimo < 15) return; // no máximo 60 fps também em telas de 120 Hz (pula um quadro sim, outro não)
+  ultimo = t; quadro++;
+  if (!document.hidden) for (const v of vivas) if (v.tipo === "barra" || alto || quadro % 2 === 0) v.desenhar(t);
 }
 
 /** Cria a peça dentro de `host` (a pílula ou o body). `lente` = onde ler a posição da lente (--i) para o brilho da barra. */

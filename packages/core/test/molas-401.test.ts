@@ -65,6 +65,7 @@ test("a Onda só liga no Alto, sem reduzir movimento, sem Vidro sólido e com a 
   assert.equal(ondaLigada({ ...base, reduzirMovimento: true }), false);
   assert.equal(ondaLigada({ ...base, vidro: "solido" }), false);
   assert.equal(ondaLigada({ ...base, oculta: true }), false);
+  assert.equal(ondaLigada({ ...base, reduzirTransparencia: true }), false, "reduzir transparência desliga como o Vidro sólido");
 });
 
 test("puxão: elástico até 10 px nos grandes, menor nos pequenos, sinal do dedo, estica e afina", () => {

@@ -108,16 +108,16 @@ test("cresce do elemento tocado com View Transition só no Alto; sem suporte ou 
   const origem = { isConnected: true, closest: () => null, getBoundingClientRect: () => ({ width: 100, top: 300, bottom: 344 }), style: { setProperty(k: string, v: string | null) { (this as any)[k] = v; } } } as any;
   const folha = { style: { setProperty(k: string, v: string | null) { (this as any)[k] = v; } } } as any;
   let mudou = 0; const muda = () => { mudou++; };
-  M.V.abrir(origem, muda, async () => {}, () => folha);
+  M.V.abrir(origem, muda, () => folha);
   assert.equal(mudou, 1, "sem startViewTransition: troca direto (sobe em 240 ms pelo CSS)");
   let vt = 0, nomeNaOrigem: string | null = null;
   doc.startViewTransition = (f: () => Promise<void>) => { vt++; nomeNaOrigem = origem.style["view-transition-name"]; return { finished: f() }; };
   doc.documentElement.setAttribute("data-graf", "alto");
-  M.V.abrir(origem, muda, async () => {}, () => folha); await tick();
+  M.V.abrir(origem, muda, () => folha); await tick();
   assert.equal(vt, 1); assert.equal(nomeNaOrigem, "folha", "a foto de antes é o elemento tocado");
   assert.equal(mudou, 2);
   doc.documentElement.setAttribute("data-graf", "eco");
-  M.V.abrir(origem, muda, async () => {}, () => folha);
+  M.V.abrir(origem, muda, () => folha);
   assert.equal(vt, 1, "Econômico: sem crescer do elemento"); assert.equal(mudou, 3);
   delete doc.startViewTransition;
 });
@@ -129,4 +129,26 @@ test("o movimento fica fora do pacote inicial e o CSS respeita M3 e reduzir movi
   assert.match(css, /vt-folha-sai::view-transition-group\(folha\)\{animation-duration:var\(--t-sai\)/, "fecha mais curto (M3)");
   assert.match(css, /prefers-reduced-motion:reduce\)\{[^@]*transition:none[^@]*animation:none!important/);
   assert.doesNotMatch(css, /:hover/);
+  for (const t of css.matchAll(/transition:([^;}]*)/g)) for (const parte of t[1].split(/,(?![^(]*\))/)) assert.match(parte.trim(), /^(none|(transform|translate|scale|opacity|visibility)\b)/, `só transform e opacity animam: ${t[0]}`);
+});
+
+test("fechar é idempotente (2º Esc e toque no fundo durante a transição) e o foco volta ao elemento tocado, mesmo não focável", async () => {
+  const r = doc.createElement("div");
+  let n = 0;
+  M.setSheetRerender(() => M.render(M.h(M.Folha, { tick: n++ }), r)); M.render(M.h(M.Folha, { tick: n++ }), r);
+  await new Promise((ok) => setTimeout(ok, 350)); // o movimento baixa 300 ms depois do 1º desenho
+  doc.querySelector = () => r.porClasse("sheet")[0];
+  const cartao = Object.assign(doc.createElement("div"), { isConnected: true, closest: () => null, getBoundingClientRect: () => ({ width: 200, top: 100, bottom: 200 }) });
+  doc.activeElement = doc.body;
+  let fechou = 0;
+  M.openSheet(() => M.h(M.SheetHead, { kicker: "Teste", title: "Cartão fictício" }), () => { fechou++; }, { de: cartao }); await tick();
+  doc.documentElement.setAttribute("data-graf", "alto");
+  doc.startViewTransition = (f: () => Promise<void>) => ({ finished: new Promise<void>((ok) => setTimeout(() => { void f().then(ok); }, 30)) });
+  M.closeSheet(); tecla("Escape"); M.closeSheet();
+  await new Promise((ok) => setTimeout(ok, 80));
+  assert.equal(M.isSheetOpen(), false);
+  assert.equal(fechou, 1, "onClose uma vez só");
+  assert.equal(doc.activeElement, cartao, "o foco volta ao cartão tocado, não ao body");
+  assert.equal(cartao.getAttribute("tabindex"), "-1", "focável só enquanto tem o foco");
+  delete doc.startViewTransition;
 });

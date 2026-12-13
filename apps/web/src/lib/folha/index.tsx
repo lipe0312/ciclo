@@ -17,9 +17,7 @@ let grande = false;
 let rerender: () => void = () => {};
 let aoFechar: (() => void) | undefined;
 let mov: Mov | null = null;
-let aoPintar: (() => void) | null = null;
-/** Resolve depois que a folha nova está no DOM (a View Transition fotografa o estado novo só então). */
-const pintado = () => new Promise<void>((r) => { aoPintar = r; setTimeout(r, 150); });
+let fechando = false;
 const sheetEl = () => document.querySelector<HTMLElement>(".sheet");
 
 export function openSheet(c: Content, onClose?: () => void, o: OpcoesFolha = {}) {
@@ -28,13 +26,15 @@ export function openSheet(c: Content, onClose?: () => void, o: OpcoesFolha = {})
   if (!abrindo) { muda(); return; }
   lastFocus = document.activeElement;
   origem = o.de ?? mov?.tocado() ?? lastFocus;
-  if (mov) mov.abrir(origem, muda, pintado, sheetEl); else muda();
+  if (mov) mov.abrir(origem, muda, sheetEl); else muda();
 }
 export function closeSheet() {
-  if (!content) return;
-  const fechar = aoFechar, volta = (lastFocus as HTMLElement | null)?.isConnected ? lastFocus : origem;
-  const muda = () => { content = null; aoFechar = undefined; rerender(); (volta as HTMLElement | null)?.focus?.({ preventScroll: true }); fechar?.(); };
-  if (mov) mov.fechar(origem, muda, pintado, sheetEl); else muda();
+  if (!content || fechando) return; // 2º Esc ou toque no fundo durante o fechamento: nada de novo
+  fechando = true;
+  const fechar = aoFechar, de = origem, antes = lastFocus;
+  // o foco volta ao elemento tocado (tornado focável se preciso); sem ele, a quem tinha o foco
+  const muda = () => { fechando = false; content = null; aoFechar = undefined; rerender(); if (!mov?.focar(de)) (antes as HTMLElement | null)?.focus?.({ preventScroll: true }); fechar?.(); };
+  if (mov) mov.fechar(de, muda, sheetEl); else muda();
 }
 export const isSheetOpen = () => !!content;
 
@@ -51,7 +51,6 @@ export function Folha({ tick }: { tick: number }) {
     const el = ref.current;
     document.documentElement.classList.toggle("folha-on", open);
     if (open && el && !el.contains(document.activeElement)) (focaveis(el)[0] ?? el).focus({ preventScroll: true });
-    aoPintar?.(); aoPintar = null;
   });
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {

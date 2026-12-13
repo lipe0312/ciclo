@@ -48,9 +48,10 @@ export function cssMolas(): string {
   return css + "}\n";
 }
 
-/** A Onda (dois canvas WebGL2) roda só no Alto, sem reduzir movimento, sem Vidro sólido e com a aba visível (D-01 §3.4c). */
-export const ondaLigada = (a: { nivel: NivelGrafico; reduzirMovimento: boolean; vidro: string; oculta: boolean }): boolean =>
-  ondaPermitida(a.nivel, a.reduzirMovimento) && a.vidro !== "solido" && !a.oculta;
+/** A Onda (dois canvas WebGL2) roda só no Alto, sem reduzir movimento, sem reduzir transparência, sem Vidro sólido e com a aba
+ *  visível (D-01 §3.4c). Fora disso o motor nem baixa e nenhum contexto WebGL é criado. */
+export const ondaLigada = (a: { nivel: NivelGrafico; reduzirMovimento: boolean; reduzirTransparencia?: boolean; vidro: string; oculta: boolean }): boolean =>
+  ondaPermitida(a.nivel, a.reduzirMovimento) && !a.reduzirTransparencia && a.vidro !== "solido" && !a.oculta;
 
 /** PULL: o vidro apertado segue o dedo por um elástico de até 10 px. */
 export const PUXAO_MAX = 10;
