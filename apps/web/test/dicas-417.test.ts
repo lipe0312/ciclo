@@ -87,10 +87,10 @@ test("Econômico: nenhuma duração passa de 320 ms e o pulso não quica; reduzi
   for (const [, nome] of durBase) assert.match(reduz, new RegExp(`${nome}:0ms`), `${nome} não zera com reduzir movimento`);
 });
 
-test("só transform, scale, translate, opacity e clip-path animam nos keyframes das peças", () => {
+test("só transform, scale, translate, opacity, clip-path e stroke-dashoffset (anel, §11) animam nos keyframes das peças", () => {
   for (const fonte of [bloco, dicasCss, ler("lib/pilula/pilula.css")]) {
     for (const [, corpo] of fonte.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^}]*\})+)\}/g)) {
-      for (const [, prop] of corpo.matchAll(/[{;]\s*([a-z-]+):/g)) assert.ok(["transform", "scale", "translate", "opacity", "clip-path", "filter"].includes(prop) && (prop !== "filter" || /pilula-entra/.test(fonte)), `anima ${prop}`);
+      for (const [, prop] of corpo.matchAll(/[{;]\s*([a-z-]+):/g)) assert.ok(["transform", "scale", "translate", "opacity", "clip-path", "filter", "stroke-dashoffset"].includes(prop) && (prop !== "filter" || /pilula-entra/.test(fonte)), `anima ${prop}`);
     }
   }
   assert.ok(!/transition:[^;}]*\bheight\b/.test(bloco + dicasCss), "nunca height animado");
