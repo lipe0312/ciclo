@@ -13,7 +13,8 @@ import type { Route } from "../../lib/roteador/index.ts";
 import { fmt } from "../../lib/util.ts";
 import { OUTCOME_TXT, REASON_TXT, curIdx, running, startSession } from "./sessao.ts";
 import { BotaoMenu, abrirCorrigir, openEdit, openPares, openSwap } from "./folhas.tsx";
-import { Biblioteca, ExImgs } from "./biblioteca.tsx";
+import { SemFoto } from "../../lib/sem-foto/index.tsx";
+import { Biblioteca } from "./biblioteca.tsx";
 import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";
 import { Cardio } from "./cardio.tsx"; // fluxo de escrita offline: fica no pacote inicial
 import { abrirGerarOutro } from "./gerar.tsx";
@@ -118,7 +119,7 @@ function Hoje() {
     {plan.leve && <Dica estado="atencao" cls="dica-bloco">mais leve hoje <span class="sub">· sobrando 3 repetições em cada série.</span></Dica>}
     {!run && <Dica estado="info" texto role="note" cls="dica-bloco">O treino abre em tela cheia: dá para sair, ver a comida ou falar com o Chat e voltar ao mesmo ponto. O dia conta como <b>feito</b> quando você toca em <b>Terminar</b>; começou sem querer? Cancele no <b>⋯</b>. Esqueceu de terminar? Fecha sozinho em <b>2 h</b> com o que foi registrado.</Dica>}
     <div class="grid dash"><div class="stack">
-      {plan.prehab.length > 0 && <Card><p class="kicker">Aquecimento · fortalecimento pela dor marcada</p>{plan.prehab.map((p) => <div class="row" key={p.exerciseId} style="margin-top:8px"><img class="thumb" style="width:48px;height:48px" src={`/img/ex/${encodeURIComponent(p.exerciseId)}.webp`} alt="" loading="lazy" /><div><b>{p.nm}</b><p class="small sub">2 × {p.reps[0]}–{p.reps[1]}, leve</p></div></div>)}</Card>}
+      {plan.prehab.length > 0 && <Card><p class="kicker">Aquecimento · fortalecimento pela dor marcada</p>{plan.prehab.map((p) => <div class="row" key={p.exerciseId} style="margin-top:8px"><SemFoto size={48} /><div><b>{p.nm}</b><p class="small sub">2 × {p.reps[0]}–{p.reps[1]}, leve</p></div></div>)}</Card>}
       {plan.items.length ? plan.items.map((it, i) => <CardDia key={it.exerciseId + i} it={it} idx={i} run={run} />) : <Card><p class="sub">Nada para hoje com esses aparelhos.</p></Card>}</div>
       <div class="stack"><CardioHoje /><MeuTreinoAtual /><Card><h2>Como foi montado</h2><ul class="small" style="padding-left:18px;margin:10px 0 0;display:grid;gap:6px">{plan.why.map((w, i) => <li key={i}>{w}</li>)}
         <li>Só aparelhos de {lugar}; trocas já vêm calculadas (sem gastar o Chat).</li></ul></Card>
@@ -148,7 +149,7 @@ function CardDia({ it, idx, run }: { it: C.PlanItem; idx: number; run: boolean }
   const cat = C.CATALOG_BY_ID[it.exerciseId], sg = suggestFor(it), skipped = S.session?.skipped?.[it.exerciseId];
   const logs = S.session?.logs?.[it.exerciseId] ?? [], d = logs.filter((l: { done: boolean }) => l.done).length;
   return <Card cls={skipped ? "skipped" : ""}>
-    {cat && <a href={href("treino", ["exercicio", it.exerciseId])} aria-label={`Como fazer: ${it.nm}`}><ExImgs it={cat} /></a>}
+    {cat && <a class="small" style="display:inline-flex;align-items:center;min-height:44px" href={href("treino", ["exercicio", it.exerciseId])} aria-label={`Como fazer: ${it.nm}`}>Como fazer</a>}
     <div class="row between start" style="margin-top:10px"><h3 style="font-size:17px">{it.nm}</h3>{it.par && <span class="badge acc num" title="supersérie">{it.par}</span>}{it.manual && <span class="badge warn">seu · em revisão</span>}{it.personalizado && <SeloPersonalizado />}</div>
     <p class="meta num small" style="margin-top:2px"><b style="color:var(--txt)">{it.sets} × {it.reps[0]}–{it.reps[1]}</b> · {mName(it.muscle)}{sg.kg ? <> · sugestão <b style="color:var(--txt)">{fmt(sg.kg, 1)} kg × {sg.reps}</b></> : null}</p>
     {sg.note && <p class="tiny sub" style="margin-top:2px">{sg.note}</p>}

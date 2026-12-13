@@ -2,7 +2,8 @@
 
 | Item | Uso | Licença |
 |---|---|---|
-| [free-exercise-db](https://github.com/yuhonas/free-exercise-db) | 260 imagens de referência (início e fim, WebP 360 px, geradas por `scripts/catalogo-imagens.mjs`) em `apps/web/public/img/ex/` e os IDs do catálogo | Unlicense só para código e JSON; origem e licença das 260 imagens não comprovadas (issues #2 e #13 do repo; ver `docs/pesquisa/animacao-exercicio.md` §1 e §8) |
+| [free-exercise-db](https://github.com/yuhonas/free-exercise-db) | só os IDs e o JSON do catálogo (Unlicense). **As 260 imagens foram removidas da produção em 2026-12-13 (#460)**: origem e licença não comprovadas (issues #2 e #13 do repo; ver `docs/pesquisa/animacao-exercicio.md` §1 e §8); pasta `apps/web/public/img/ex/` e `scripts/catalogo-imagens.mjs` apagados. Seguem no histórico do git (reescrita só com advogado) | Unlicense só para código e JSON |
+| _Pendente (#460, caminho 2)_: Everkinetic (Greg Priday) e open-exercise-muscles (ABaiMate) | ilustrações de exercício, **ainda não incluídas**; quando entrarem, as duas atribuições ficam aqui e no app | CC BY-SA 4.0 (imagens), MIT (código do ABaiMate) |
 | TACO — Tabela Brasileira de Composição de Alimentos (NEPA/UNICAMP) | subconjunto compacto (49 alimentos, por 100 g) em `apps/worker/data/taco.min.json`; o Claude confere as estimativas de comida com ele (`ciclo_comida_dia`) | uso livre com citação |
 | [Leaflet](https://leafletjs.com) 1.9.4 | mapa dos lugares (academias, casa, hotel), carregado só na tela com mapa (ADR-0010) | BSD-2-Clause |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) (tiles `tile.openstreetmap.org`) | imagens do mapa; atribuição "© OpenStreetMap" visível no mapa | ODbL (dados) · uso conforme a [política de tiles](https://operations.osmfoundation.org/policies/tiles/) |
