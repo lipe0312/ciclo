@@ -128,7 +128,7 @@ test("aceite LGPD: gravado no cadastro com versão e data (IP só em hash); vers
   const sem = await registrar(env, cadastro(inv, "Sem Aceite", { aceite: undefined }));
   assert.equal(sem.status, 400); assert.equal(sem.data.code, "aceite");
   // a versão dos termos mudou (simulado): a API pede o aceite; conta, exportar e aceitar continuam
-  env.DB.raw.prepare("UPDATE consent SET versao = 'velha' WHERE user_id = ?1 AND doc = 'termos'").run(uid);
+  env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, 'termos', 'velha', ?2)").run(uid, Date.now()); // #375: histórico só de inserção; vale o último evento
   const bloq = await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14");
   assert.equal(bloq.status, 403); assert.equal(bloq.data.code, "aceite");
   const acc = await as(env, ana.cookie, "GET", "/api/account");
@@ -236,7 +236,7 @@ test("convite sem e-mail (anterior à #62) é recusado; MCP espera o aceite de v
   const rpc = () => call(env, "POST", "/mcp", { bearer: tok, body: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
   assert.equal((await rpc()).status, 200);
   const uid = await uidDe(env, ana.cookie);
-  env.DB.raw.prepare("UPDATE consent SET versao = 'velha' WHERE user_id = ?1 AND doc = 'privacidade'").run(uid);
+  env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, 'privacidade', 'velha', ?2)").run(uid, Date.now());
   const r = await rpc(); assert.equal(r.status, 403); assert.equal(r.data.code, "aceite");
   assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { ...CONSENT_VERSAO })).status, 200);
   assert.equal((await rpc()).status, 200);
