@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Versão:** 2026-12-12 · **Em vigor desde:** 2026-12-12
+**Versão:** 2026-12-12 · **Situação:** Rascunho v1 — entra em vigor com L-05, L-06 e #218
 
 ## Resumo
 
@@ -12,7 +12,7 @@
 
 ## 1. Quem é o controlador e como falar com ele
 
-O **controlador** (quem decide como seus dados são usados) é {{CONTROLADOR}}, pessoa física, responsável pelo Ciclo.
+O **controlador** (quem decide como seus dados são usados) é {{CONTROLADOR}}, pessoa física, responsável pelo Myko Health.
 
 **Canal do titular** (para exercer seus direitos): {{CONTATO}}. Atendemos sem custo, em até **15 dias**.
 
@@ -51,28 +51,32 @@ Não usamos seus dados para **anúncio**, **venda**, **perfil comercial** nem **
 
 - **Cloudflare** (sempre): hospedagem do app, do banco de dados e dos arquivos, e a verificação contra robôs (Turnstile) quando o app a pede no login. É por ela que seus dados trafegam e ficam guardados.
 - **Google** (só se você entrar com a sua conta Google): para confirmar quem você é. Recebemos só o necessário para o login (e-mail e identificador).
-- **Provedor de IA** (só se você conectar): Anthropic, OpenAI, Google, OpenRouter ou DeepSeek, o que você escolher. **O que você envia a eles passa a ser tratado por eles**, com os termos deles, e não temos controle sobre isso.
+- **Provedor de IA, com a sua chave** (só se você cadastrar uma): Anthropic, OpenAI, Google, OpenRouter ou DeepSeek, o que você escolher. A relação é **direta entre você e ele**: o que você envia passa a ser tratado por ele, com os termos dele. O mesmo vale se você ligar o **seu próprio assistente de IA** ao app.
+- **Provedor de IA, no Chat do app** (quando ele usa uma chave do controlador): o provedor é **operador do controlador**, que o escolhe e responde por ele perante você. Os provedores possíveis e seus países estão na seção 5.
+- **OpenStreetMap** (só se você usar a busca de academia ou o mapa): o servidor do app consulta o serviço de busca de endereços (Nominatim) com o texto que você digitou, e o seu navegador baixa os blocos do mapa dos servidores do OpenStreetMap, que **veem o seu IP e a área mostrada**.
 - **Serviço de notificação do seu aparelho** (só se você ligar lembretes).
 
 Não há outro serviço de terceiros no app (nem anúncio, nem medição de terceiros). Se um operador novo for incluído, esta Política muda **antes**, com versão nova e novo aceite.
 
 ## 5. Para quais países os dados vão
 
-- **Cloudflare:** os servidores ficam **fora do Brasil**. Consideramos que seus dados podem ser tratados nos **Estados Unidos e nos outros países onde a Cloudflare mantém centros de dados**. Não afirmamos que os dados ficam no Brasil.
-- **Provedores de IA (só se você conectar):** **Anthropic, OpenAI, Google e OpenRouter** tratam dados principalmente nos **Estados Unidos** (o OpenRouter repassa o pedido ao modelo que você escolheu, que pode ser de outra empresa); a **DeepSeek** trata dados na **China**. O local exato pode mudar: consulte a política do provedor.
+- **Cloudflare:** seus dados **podem ser tratados fora do Brasil, inclusive nos Estados Unidos**, e em outros países onde a Cloudflare mantém centros de dados (a lista fica no [site da Cloudflare](https://www.cloudflare.com/network/) e muda com o tempo). Não afirmamos que os dados ficam no Brasil.
+- **Provedores de IA (só se você conectar ou usar o Chat do app):** **Anthropic, OpenAI, Google e OpenRouter** tratam dados principalmente nos **Estados Unidos** (o OpenRouter repassa o pedido ao modelo que você escolheu, que pode ser de outra empresa); a **DeepSeek** trata dados na **China**. O local exato pode mudar: consulte a política do provedor.
 - **Google (login):** Estados Unidos e outros países onde ele opera.
+- **OpenStreetMap (busca de academia e mapa):** servidores fora do Brasil.
 
-**Transferência internacional por consentimento (LGPD, art. 33, VIII).** Para usar o Ciclo, você precisa **autorizar de forma específica e destacada** a transferência dos seus dados para a **Cloudflare** (e para o **Google**, se você entrar com ele), nos países acima. O cadastro pede essa autorização **separada** dos Termos. Sem ela, **o app não consegue funcionar**, porque ele é hospedado fora do Brasil. A transferência para um **provedor de IA** é outra: ela só acontece se você conectar uma IA, com aviso e aceite próprios **na hora de conectar**. Você pode retirar a autorização apagando a conta (seção 8).
+**Transferência internacional por consentimento (LGPD, art. 33, VIII).** Para usar o Myko Health, você precisa **autorizar de forma específica e destacada** a transferência dos seus dados para a **Cloudflare** (e para o **Google**, se você entrar com ele), nos países acima. O cadastro pede essa autorização **separada** dos Termos. Sem ela, **o app não consegue funcionar**, porque ele é hospedado fora do Brasil. A transferência para um **provedor de IA** é outra: ela só acontece se você conectar uma IA ou usar o Chat do app, com aviso e aceite próprios **na hora de conectar**. Você pode retirar a autorização apagando a conta (seção 8).
 
 ## 6. Por quanto tempo guardamos
 
 - **Enquanto a conta existir:** o cadastro, os dados de saúde e treino, as sessões, os aparelhos, o hash do IP e o histórico da conversa com o Chat. Depois, eliminamos tudo como descrito na seção 8.
 - **Conta sem uso por 12 meses:** pode ser apagada, **depois de um aviso com 30 dias de antecedência**, se o projeto continuar sem novidades (Termos, item 9).
-- **Registros técnicos da Cloudflare:** como operadora, ela pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. O Ciclo não grava dado pessoal nos próprios registros de funcionamento.
+- **Registros técnicos da Cloudflare:** como operadora, ela pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. **A regra do projeto** é não gravar dado pessoal nos registros de funcionamento do app (o log do Worker, na Cloudflare). O prazo de guarda desses registros é **a definir**.
 - **Medição detalhada:** 90 dias por pessoa. Depois, ficam só totais da turma, que não identificam ninguém.
 - **Registro do pedido de apagar** (sem nome, e-mail ou conteúdo): 90 dias, para provar que cumprimos o pedido. Isso é uma **prática do projeto**, não uma exigência de lei.
 - **Registro de incidentes de segurança:** guardamos o registro de todo incidente por **5 anos**.
 
+<!-- [advogado] Transferência internacional: confirmar a lista de regiões da Cloudflare e se só o consentimento (art. 33, VIII) basta. Prazo do log do Worker: a definir. -->
 <!-- [advogado] Prazo de 90 dias do registro do pedido: confirmar. Retenção da prova do aceite depois que a conta é apagada: ver README.md ("Perguntas para um advogado no futuro"). -->
 
 ## 7. Seus direitos
@@ -110,11 +114,11 @@ Se houver um incidente de segurança que possa causar **risco ou dano relevante*
 
 ## 11. Medição e cookies
 
-O único cookie é o de **sessão**, necessário para você continuar logado. A medição padrão é uma contagem que não identifica ninguém, e a detalhada é opcional. Tudo está em [Medição e cookies](#termos/medicao). **Recusar não tira nenhuma função.**
+Os cookies são **só necessários**: o de **sessão**, para você continuar logado, e, apenas no login com Google, um temporário de 10 minutos. A medição padrão é uma contagem que não identifica ninguém, e a detalhada é opcional. Tudo está em [Medição e cookies](#termos/medicao). **Recusar não tira nenhuma função.**
 
 ## 12. Menores de idade
 
-O Ciclo é **só para maiores de 18 anos** e **só por convite pessoal**. Não é feito para crianças nem adolescentes (ECA Digital, Lei 15.211/2025), não tem rede social nem perfil público, e **não coletamos de propósito** dado de menor. Se soubermos que uma conta é de menor de 18 anos, **suspendemos a conta e apagamos os dados**.
+O Myko Health é **só para maiores de 18 anos** e **só por convite pessoal**. Não é feito para crianças nem adolescentes (ECA Digital, Lei 15.211/2025), não tem rede social nem perfil público, e **não coletamos de propósito** dado de menor. Se soubermos que uma conta é de menor de 18 anos, **suspendemos a conta e apagamos os dados**.
 
 ## 13. Mudanças nesta Política
 

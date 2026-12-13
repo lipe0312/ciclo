@@ -1,4 +1,6 @@
-# Textos legais do piloto (v1)
+# Textos legais do piloto (v1, RASCUNHO)
+
+> **Situação: rascunho, não publicado** (decisão do dono). O app continua exibindo os textos antigos (`apps/web/src/screens/legal/`, `CONSENT_VERSAO` em `packages/core/src/cadastro.ts`, ambos sem mudança). Estes textos **entram em vigor com a L-05, a L-06 e a #218**, quando o app passar a cumprir o que eles dizem.
 
 > **Não é parecer de advogado.** Nesta fase (piloto de até 50 convidados) **não há advogado**: os textos saem daqui, revisados pelo agente `revisor-lgpd` (checklist em `docs/agentes/revisor-lgpd-checklist.md`), com redação **conservadora** (na dúvida, a opção que mais protege o titular). Plano das cláusulas: `docs/15-piloto-reuniao-e-decisoes.md` §6. Direitos do titular e prazos: `docs/18-direitos-do-titular.md`.
 
@@ -7,31 +9,38 @@
 <!-- hashes:inicio -->
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
-| [Termos do piloto](termos.md) | `#termos` | 2026-12-12 | `7745bdcb8d20bdfd953aa9470a3b158a73e95a0cd974a640031a2ca26a1e11f7` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-12 | `127df23f4e2af3acbda5bc5dced739862bf588abffa5e0f56dceeb0d4549daf0` |
-| [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-12 | `e8e61f7772bda39c0bef771d1510ee3093cb713112184b187008d9b67bfd5f18` |
-| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-12 | `27c0428588658500b91b9241e4ff1d3e7e0f4a479869ac2926f1361d462809f2` |
+| [Termos do piloto](termos.md) | `#termos` | 2026-12-12 | `2951a7ef091f25712f9c6fc1df0874e3e3c3440a1bc2086de65160d13934ce33` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-12 | `2d305d66ee167e44432d02a3cf05d937a9dadf5ba7cbe58059a26cf4b5a5d059` |
+| [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-12 | `cae3e7380bcbed6c7a495bbf60dca2a96b58941df195ee227b0e878d31109799` |
+| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-12 | `34c0f3fad97beebd8f64694f8880beb224bc2b366c356b73cf5040ff08c27a5d` |
 <!-- hashes:fim -->
 
-O hash da tabela é **conferência**: quem manda é `apps/web/src/screens/legal/textos.gerado.ts` (`node docs/legal/gerar.ts` regera os dois; o teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos). A tela (`apps/web/src/screens/legal/`) mostra os 4 com índice e voltar. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}`, preenchidos pela tela com `/auth/legal` (e-mail em `CONTATO_EMAIL`, fora do git).
+O hash da tabela é **conferência**: o módulo `docs/legal/gerado/textos.gerado.ts` (versão, situação, resumo, blocos e hash de cada texto; **a tela ainda não o importa**) é gerado por `node docs/legal/gerar.ts`, que também atualiza a tabela acima. O teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}` (preenchidos pela tela com `/auth/legal`; e-mail em `CONTATO_EMAIL`, fora do git). O nome do serviço nos textos é um só: **Myko Health**.
 
 ## Como versionar (uma regra só)
 
-1. **Mudou uma letra de um texto = versão nova.** A linha do topo do arquivo é `**Versão:** AAAA-MM-DD · **Em vigor desde:** AAAA-MM-DD` e a seção "Histórico de versões" ganha uma linha.
+1. **Mudou uma letra de um texto = versão nova.** A linha do topo do arquivo é `**Versão:** AAAA-MM-DD · **Situação:** …` (hoje: Rascunho v1) e a seção "Histórico de versões" ganha uma linha.
 2. Rode `node docs/legal/gerar.ts`: ele lê os 4 `.md`, calcula o **SHA-256** e regera `textos.gerado.ts` (resumo de exatamente 5 itens; só o subconjunto de Markdown que o gerador entende; link só `#rota` ou `https://`).
-3. Termos e Política: troque a mesma data em `CONSENT_VERSAO` (`packages/core/src/cadastro.ts`). Isso faz **todo mundo aceitar de novo** (aceite antigo não vale para texto novo). O teste confere que as duas datas andam juntas.
+3. **Ao publicar** (L-05): troque as datas em `CONSENT_VERSAO` (`packages/core/src/cadastro.ts`) para as dos textos. Isso faz **todo mundo aceitar de novo** (aceite antigo não vale para texto novo). Hoje a constante **não** muda.
 4. O mesmo comando já atualiza a tabela acima. Rode `npm run check`.
 5. Mudou operador, país, dado coletado ou prazo? Atualize **Política e registro das operações no mesmo PR** (checklist item 13) e peça nova revisão do `revisor-lgpd` em modo documento.
 
-O aceite deve guardar `user_id`, documento, **versão**, **hash do texto**, data e hora (LGPD art. 8º, § 2º). A gravação do hash é a **L-05**; este diretório entrega a versão e o hash de cada texto.
+O aceite deve guardar `user_id`, documento, **versão**, **hash do texto**, data e hora (LGPD art. 8º, § 2º).
 
-## Antes de publicar para os convidados (manual do dono)
+## Pendências da L-05 (e L-06, #218) antes de publicar
 
-- Confirmar o **plano real do D1** e o número de dias do Time Travel (a Política diz **7 dias** e **15 dias no total** da eliminação: 7 de espera + 1 hora + 7 de cópia). Se mudar, mudar a Política (versão nova).
-- Definir `CONTATO_EMAIL` (canal do titular) no ambiente; sem ele a tela diz "quem te convidou".
-- Os 90 dias de retenção do registro do pedido de apagar e da medição detalhada são **prática do projeto**, não exigência de lei.
-- O fluxo do cadastro precisa pedir **separadamente**: termos, Aviso de saúde, tratamento dos dados de saúde, transferência internacional (art. 33, VIII), 18 anos; e a medição detalhada como opt-in (docs/15 §6.4). Isso é L-05 e L-06. **Os textos já descrevem esse fluxo**: não colocar a versão nova no ar antes dele.
-- A **medição** e o **apagar em 7 dias** descritos nos textos são os planejados (L-06 e #218). Os textos só valem quando o app os cumprir.
+- **Hash do aceite:** gravar na `consent` o SHA-256 do texto aceito (o módulo gerado já o traz). Mover **versão + hash para o core** (hoje estão em `docs/legal/gerado/`, fora do alcance do worker).
+- **Aceites separados** (docs/15 §6.4): Termos; **Aviso de saúde** (documento **próprio**, aceito à parte, "li e entendi"); tratamento dos dados de saúde; transferência internacional (art. 33, VIII); 18 anos; e a medição detalhada como opt-in. A futura `CONSENT_DOCS` deve **amarrar os 4 documentos** (termos, privacidade, saúde, medição), cada um com versão e hash.
+- **Controlador e contato no texto embutido do cadastro:** a etapa de aceite renderiza os textos dentro do cadastro, sem `/auth/legal`. Sem nome e contato o texto fica incompleto: **desabilitar "Aceitar" enquanto faltarem**.
+- Ligar a tela legal (`#termos`, `#privacidade`, `#termos/saude`, `#termos/medicao`) ao módulo gerado: abas, índice com âncoras, "Em 5 linhas", código do texto e Voltar (versão anterior desta tela foi revisada e descartada nesta PR; o gerador já produz os blocos que ela precisa).
+- Os textos descrevem a **medição** (L-06), o **apagar em 7 dias** (#218) e os **aceites separados**: só valem quando o app os cumprir.
+
+## Antes de publicar (manual do dono)
+
+- Confirmar o **plano real do D1** e o número de dias do Time Travel (a Política diz **7 dias** e **15 dias no total** da eliminação). Se mudar, mudar a Política (versão nova).
+- Definir `CONTATO_EMAIL` (canal do titular) no ambiente.
+- Os 90 dias de retenção do registro do pedido de apagar e da medição detalhada são **prática do projeto**, não exigência de lei. O prazo do log do Worker está **a definir**.
+- Conferir a lista de regiões da Cloudflare citada na Política e o provedor de IA usado no Chat do app (a Política diz que o provedor é operador do controlador).
 
 ## Perguntas para um advogado no futuro
 
@@ -42,7 +51,7 @@ Não travam nada. Servem de roteiro para quando houver advogado.
 3. O enquadramento de pequeno porte vale com dado de saúde? Precisa de encarregado ou RIPD?
 4. O consentimento de saúde e de transferência internacional está bem desenhado? E as cláusulas-padrão da ANPD?
 5. Sugerir e ajustar treino individual esbarra na Lei 9.696 e no CONFEF?
-6. O resumo de exame foge do "bem-estar" da RDC 657/2022?
+6. O resumo de exame foge do "bem-estar" da RDC 657/2022? E o **ajuste de treino a partir de dor informada** (P&R perguntas 10 e 11)? O Aviso de saúde já diz que o app ajusta o treino.
 7. A cláusula de encerramento (aviso, exportação, prazo dos backups) está boa?
 8. Que logs guardar e por quanto tempo?
 9. Vale um seguro de responsabilidade civil?
@@ -57,4 +66,4 @@ Não travam nada. Servem de roteiro para quando houver advogado.
 
 ## Pontos que os textos deixam marcados
 
-Trechos entre `<!-- [advogado] ... -->` dentro dos `.md` não aparecem na tela e ficam no hash: são os pontos de decisão jurídica (prazo de 90 dias e prova do aceite na Política; lista das perguntas nos Termos).
+Trechos entre `<!-- [advogado] ... -->` dentro dos `.md` não aparecem na tela e ficam no hash: são os pontos de decisão jurídica (transferência e log na Política, 90 dias e prova do aceite, MP 2.200-2/2001 art. 10, § 2º nos Termos (citação **não conferida**, por isso fora do texto visível), dor no Aviso de saúde, contagem por pessoa na Medição).

@@ -1,4 +1,5 @@
-// #373 L-03 Gera apps/web/src/screens/legal/textos.gerado.ts a partir dos 4 Markdown desta pasta.
+// #373 L-03 Gera docs/legal/gerado/textos.gerado.ts a partir dos 4 Markdown desta pasta (RASCUNHO: a tela ainda não importa este módulo;
+// a L-05 liga a tela, o aceite e o core a ele).
 // Uso: `node docs/legal/gerar.ts` (Node >= 22.18 roda TypeScript direto; sem dependência). O teste apps/web/test/legal-373.test.ts
 // regera na memória e falha se o arquivo commitado estiver velho, então o `npm run check` pega texto editado sem regerar.
 // Subconjunto de Markdown aceito (o resto é erro, para não virar HTML solto): # título, ## seção, parágrafo, lista (- ou 1.),
@@ -51,7 +52,7 @@ const celulas = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((
 export function analisar(md: string) {
   const linhas = md.replace(/\r\n/g, "\n").split("\n");
   const blocos: Bloco[] = [];
-  let titulo = "", versao = "", vigor = "";
+  let titulo = "", versao = "", situacao = "";
   let resumo: Inline[][] = [];
   let naResumo = false;
   let i = 0;
@@ -61,8 +62,8 @@ export function analisar(md: string) {
     if (!l.trim()) { i++; continue; }
     if (l.startsWith("<!--")) { while (i < linhas.length && !linhas[i].includes("-->")) i++; i++; continue; }
     if (l.startsWith("# ")) { titulo = l.slice(2).trim(); i++; continue; }
-    const cab = l.match(/^\*\*Versão:\*\* (\d{4}-\d\d-\d\d) · \*\*Em vigor desde:\*\* (\d{4}-\d\d-\d\d)$/);
-    if (cab) { versao = cab[1]; vigor = cab[2]; i++; continue; }
+    const cab = l.match(/^\*\*Versão:\*\* (\d{4}-\d\d-\d\d) · \*\*Situação:\*\* (.+)$/);
+    if (cab) { versao = cab[1]; situacao = cab[2]; i++; continue; }
     if (l.startsWith("## ")) {
       const t = l.slice(3).trim();
       naResumo = t === "Resumo";
@@ -87,8 +88,8 @@ export function analisar(md: string) {
     if (!p.length) throw new Error(`linha não entendida: ${l.slice(0, 60)}`);
     blocos.push({ k: "p", c: inline(p.join(" ")) });
   }
-  if (!titulo || !versao || !vigor || resumo.length !== 5) throw new Error(`cabeçalho ou resumo de 5 itens faltando (${titulo || "?"}: ${resumo.length} itens)`);
-  return { titulo, versao, vigor, resumo, blocos };
+  if (!titulo || !versao || !situacao || resumo.length !== 5) throw new Error(`cabeçalho ou resumo de 5 itens faltando (${titulo || "?"}: ${resumo.length} itens)`);
+  return { titulo, versao, situacao, resumo, blocos };
 }
 
 export const sha256 = (md: string) => createHash("sha256").update(md.replace(/\r\n/g, "\n"), "utf8").digest("hex");
@@ -101,7 +102,7 @@ export function gerar(dir = dirname(fileURLToPath(import.meta.url))): string {
   });
   return `// GERADO por \`node docs/legal/gerar.ts\` a partir de docs/legal/*.md. NÃO edite à mão: o teste legal-373 falha se estiver velho.\n` +
     `// Cada documento: versão, data, resumo (5 itens), blocos e o SHA-256 do Markdown (insumo da prova do aceite, L-05).\n` +
-    `import type { DocTexto } from "./tipos.ts";\n\nexport const LEGAIS: readonly DocTexto[] = ${JSON.stringify(docs)};\n`;
+    `import type { DocTexto } from "../tipos.ts";\n\nexport const LEGAIS: readonly DocTexto[] = ${JSON.stringify(docs)};\n`;
 }
 
 /** Tabela de versões e hashes do README (entre os marcadores hashes:inicio e hashes:fim). */
@@ -116,7 +117,7 @@ export function tabelaReadme(dir = dirname(fileURLToPath(import.meta.url))): str
 export const comTabela = (readme: string, tabela: string) => readme.replace(/(<!-- hashes:inicio -->\n)[\s\S]*?(\n<!-- hashes:fim -->)/, `$1${tabela}$2`);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const alvo = join(dirname(fileURLToPath(import.meta.url)), "../../apps/web/src/screens/legal/textos.gerado.ts");
+  const alvo = join(dirname(fileURLToPath(import.meta.url)), "gerado/textos.gerado.ts");
   writeFileSync(alvo, gerar());
   const readme = join(dirname(fileURLToPath(import.meta.url)), "README.md");
   writeFileSync(readme, comTabela(readFileSync(readme, "utf8"), tabelaReadme()));

@@ -127,9 +127,8 @@ export function perfilAlterado<T extends Record<string, unknown>>(salvo: T, atua
 // ---- aceite LGPD (consent versionado) ----
 export const CONSENT_DOCS = ["termos", "privacidade"] as const;
 export type DocLegal = (typeof CONSENT_DOCS)[number];
-/** Versão vigente de cada documento. Mudou o texto de forma relevante = nova data aqui → todos aceitam de novo antes de usar.
- *  #373 L-03: as datas são as dos textos v1 em docs/legal/*.md (o teste legal-373 confere que a constante e o Markdown andam juntos). */
-export const CONSENT_VERSAO: Record<DocLegal, string> = { termos: "2026-12-12", privacidade: "2026-12-12" };
+/** Versão vigente de cada documento. Mudou o texto de forma relevante = nova data aqui → todos aceitam de novo antes de usar. */
+export const CONSENT_VERSAO: Record<DocLegal, string> = { termos: "2026-11-14", privacidade: "2026-11-14" };
 /** Documentos cuja versão vigente a pessoa ainda não aceitou. */
 export function consentPendente(aceitos: { doc: string; versao: string }[], atual: Record<DocLegal, string> = CONSENT_VERSAO): DocLegal[] {
   return CONSENT_DOCS.filter((d) => !aceitos.some((a) => a.doc === d && a.versao === atual[d]));
