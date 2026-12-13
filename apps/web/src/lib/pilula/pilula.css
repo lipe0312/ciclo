@@ -1,0 +1,61 @@
+/* #399 Pílula flutuante (celular). Medidas da D-01 §3.3: 66 px, 12 px das bordas, 24 px + área segura de baixo, padding 5 px.
+   Vidro vem dos tokens --glass-* (app.css); Vidro sólido e "reduzir transparência" já os trocam por superfície opaca.
+   Só toque: nenhum :hover; o estado de toque é :active e o de teclado é o anel de foco global. */
+.app{--pilula-h:66px;--pilula-base:calc(24px + env(safe-area-inset-bottom));--pilula-topo:calc(var(--pilula-base) + var(--pilula-h));--lente-a:12%}
+:root[data-theme="dark"] .app{--lente-a:16%}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .app{--lente-a:16%}}
+
+.bottom.pilula{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:var(--pilula-base);height:var(--pilula-h);padding:5px;
+  border-radius:999px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));touch-action:pan-y;user-select:none;-webkit-user-select:none;
+  background:var(--glass-bg);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border:1px solid var(--glass-borda);box-shadow:inset 0 1px 0 var(--glass-brilho),var(--sombra-1)}
+
+.pilula .lente{position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 10px)/5);border-radius:999px;pointer-events:none;z-index:0;
+  transform:translateX(calc(var(--i,0)*100%));background:color-mix(in srgb,var(--acc) var(--lente-a),transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 35%,transparent);
+  transition:transform var(--t-slide,620ms) var(--mola-slide,cubic-bezier(.34,1.45,.55,1))}
+.pilula .lente.estica{animation:pilula-estica var(--t-slide,620ms) var(--mola-slide,cubic-bezier(.3,.9,.3,1))}
+.pilula .lente.arrasta{transition:none}
+.pilula .lente[data-off]{opacity:0}
+@keyframes pilula-estica{30%{scale:1.22 .9}}
+
+.pilula a{position:relative;z-index:1;margin-inline:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:44px;min-height:48px;padding:4px 0;
+  border-radius:999px;color:var(--sub);text-decoration:none;font-size:11px;font-weight:600;-webkit-touch-callout:none}
+.pilula a[aria-current="page"]{color:var(--txt)}
+.pilula .pil-nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pilula a:active .ic-par{scale:.9}
+
+/* ícones próprios da barra: 26 px, traço 1,75 (inativo) e 2,1 (ativo), crossfade com blur */
+.pilula .ic-par{display:grid;width:26px;height:26px;flex:none;transition:scale 120ms var(--ease)}
+.pilula .ic-par svg.i{grid-area:1/1;width:26px;height:26px;transition:opacity .2s ease-out,filter .2s ease-out,scale .32s cubic-bezier(.3,1.5,.5,1)}
+.pilula .ic-out{stroke-width:1.75}
+.pilula .ic-on{stroke-width:2.1;opacity:0;filter:blur(4px);scale:.82;color:var(--acc)}
+.pilula a[aria-current="page"] .ic-out{opacity:0;filter:blur(4px);scale:1.12}
+.pilula a[aria-current="page"] .ic-on{opacity:1;filter:none;scale:1}
+
+/* Econômico: curto e sem quique (≤ 320 ms), sem estica */
+:root[data-graf="eco"] .pilula .lente{--t-slide:200ms;--mola-slide:cubic-bezier(.2,.8,.2,1)}
+:root[data-graf="eco"] .pilula .lente.estica{animation:none}
+:root[data-graf="eco"] .pilula .ic-par svg.i{transition-duration:.2s;transition-timing-function:ease-out}
+@media (prefers-reduced-motion:reduce){
+  .pilula .lente,.pilula .lente.estica{transition:none;animation:none}
+  .pilula .ic-par,.pilula .ic-par svg.i{transition:none}
+}
+
+/* celular: o conteúdo termina 24 px acima da pílula e o que flutua (mini-barra, toast, barras fixas das telas) sobe para o espaço livre */
+@media (max-width:959px){
+  .app:not(.focus) .main{padding-bottom:calc(var(--pilula-topo) + 24px)}
+  .app .minibar{bottom:calc(var(--pilula-topo) + 12px)}
+  :root:not(.modo-on) .app .toast{bottom:calc(var(--pilula-topo) + 12px)}
+  .app .sia-salvar{bottom:calc(var(--pilula-topo) + 8px)}
+  .app:has(.minibar) .sia-salvar{bottom:calc(var(--pilula-topo) + 72px)}
+  .app .lug-pp .pp-cta{bottom:calc(var(--pilula-topo) + 4px)}
+}
+
+/* troca de tela: entrada com blur curto (a lente já desliza no mesmo tempo) */
+@keyframes pilula-entra{from{opacity:0;filter:blur(6px);transform:translateY(4px)}to{opacity:1;filter:none;transform:none}}
+@media (prefers-reduced-motion:no-preference){.view.on{animation:pilula-entra var(--dur-2) var(--ease)}}
+
+/* tablet em pé (600 a 959 px): a pílula não estica pela tela toda; no computador a lateral assume e a pílula some */
+@media (min-width:600px){.bottom.pilula{left:50%;right:auto;width:min(480px,calc(100% - 24px));translate:-50% 0}}
+@media (min-width:960px){.bottom.pilula{display:none}}

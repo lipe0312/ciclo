@@ -12,7 +12,8 @@ import { MiniBarra } from "./lib/mini-barra/index.tsx";
 import { LembreteDiario } from "./lib/lembrete-diario/index.tsx";
 import { Icon, Toast } from "./lib/ui/index.tsx";
 import { lsGet, lsSet } from "./lib/util.ts";
-import { MAIS, PRINCIPAL } from "./nav.ts";
+import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
+import { Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
 import { BotaoCenario } from "./lib/cenario/index.tsx";
 import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
@@ -43,7 +44,7 @@ const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
   hoje: Hoje, treino: Treino, diario: Diario, comida: Comida, chat: Chat, corpo: Corpo, academias: Academias,
   perfil: Perfil, conta: Conta, vida: Vida, semana: Semana, "primeiros-passos": PrimeirosPassos, mais: Mais, evolucao: Evolucao,
 };
-/** Telas da barra inferior: na raiz, a saída é a própria barra (sem "voltar" no topo para não poluir). */
+/** Telas da pílula (e o Chat, que agora fica em Mais): na raiz, a saída é a própria barra (sem "voltar" no topo para não poluir). */
 const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
 
 function pillText() { return !SERVER ? "Demonstração" : queue.length ? `Offline · ${queue.length} na fila` : navigator.onLine ? "Online" : "Offline"; }
@@ -104,7 +105,7 @@ export function App() {
   const Tela = SCREENS[screen];
   const route2 = route2Of(route, screen);
   // #77 Semana é aba do Treino: a barra marca Treino
-  const cur = (id: string) => (id === screen || (id === "treino" && screen === "semana") || (id === "mais" && MAIS.some((d) => d.id === screen)) ? "page" : undefined);
+  const cur = (id: string) => (id === screen || (id === "treino" && screen === "semana") ? "page" : undefined);
   void S;
   return <div class={`app${screen === "primeiros-passos" || adm ? " focus" : ""}`}>
     <nav class="side" aria-label="Principal">
@@ -124,7 +125,7 @@ export function App() {
           {comVoltar ? <Voltar route={route2} /> : <div class="brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>}
           <div class="row" style="gap:8px"><span class="status-pill">{pillText()}</span>
             <button type="button" class="iconbtn" onClick={toggleTheme} aria-label="Alternar tema"><Icon id="moon" /></button>
-            {!adm && <a class="iconbtn only-mobile" href="#mais" aria-label="Mais opções" aria-current={cur("mais")}><Icon id="more" /></a>}</div>
+</div>
         </div>
         <Faixa />
         {!adm && <LembreteDiario hidden={esconderLembrete(screen)} />}
@@ -132,7 +133,7 @@ export function App() {
       </div>
     </main>
     {!adm && <MiniBarra screen={screen} />}
-    {!adm && <nav class="bottom" aria-label="Principal">{PRINCIPAL.map((d) => <a key={d.id} href={`#${d.id}`} aria-current={cur(d.id)}><Icon id={d.icon} />{d.nm}</a>)}</nav>}
+    {!adm && <Pilula indice={indicePilula(screen)} />}
     <Folha tick={tick} />
     <Toast />
   </div>;
