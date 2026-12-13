@@ -1,0 +1,36 @@
+/* #417 Peças das dicas (D-02 §13) que dependem do JS de lib/dicas. Os tokens (--dur-pulsa, --curva-mascara, --palco-*...) estão em
+   app.css (bloco #417): o Econômico e o "reduzir movimento" trocam os tokens lá. Só transform/scale/translate, opacity e clip-path animam. */
+
+/* Dica 1 · pulso de confirmar (halo de 0 a 16 px sumindo, por escala e opacidade de um ::after) */
+:where(.dica-pulsa,.dica-selo){position:relative}
+.dica-pulsa{animation:dica-pulsa var(--dur-pulsa) var(--curva-pulsa)}
+.dica-selo{animation:dica-selo var(--t-press) var(--mola-press)}
+.dica-pulsa::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 var(--pulsa-halo) color-mix(in srgb,var(--acc) 30%,transparent);
+  opacity:0;animation:dica-halo var(--dur-pulsa) var(--ease-out)}
+@keyframes dica-pulsa{50%{scale:var(--pulsa-escala)}}
+@keyframes dica-selo{40%{scale:var(--selo-escala)}}
+@keyframes dica-halo{from{opacity:.9;scale:.86}to{opacity:0;scale:1}}
+
+/* M1 · cascata na primeira entrada: fade e 8 px de subida, 35 ms entre linhas (do 7º em diante, juntas) */
+.dica-cascata>*{animation:dica-cascata var(--dur-entra) var(--ease-out) both;animation-delay:calc(var(--ordem,0) * var(--cascata-passo))}
+@keyframes dica-cascata{from{opacity:0;translate:0 var(--cascata-sobe)}}
+
+/* Dica 2 · cartão → página pelo grupo "met" (a folha usa "folha", lib/folha) */
+html.vt-met .sheet{transition:none}
+::view-transition-group(met){animation-duration:var(--t-abre);animation-timing-function:var(--mola-abre)}
+html.vt-met-sai::view-transition-group(met){animation-duration:var(--t-sai);animation-timing-function:var(--mola-sai)}
+::view-transition-old(met),::view-transition-new(met){height:100%;object-fit:cover;animation-duration:260ms}
+
+/* Dica 6 · palco: o fundo recua (0,94), escurece como brilho 0,72 (véu preto a 28%, por opacidade) e, só no Alto, desfoca 6 px; a barra
+   vai a 50% e 0,96. O que está em foco fica fora do .main (cartão aberto, folha), por cima do véu. */
+html.palco-on .app>.main{transform-origin:50% calc(var(--folha-oy,40vh))}
+html.palco-on .app>.main{scale:var(--palco-escala);transition:scale var(--t-abre) var(--mola-abre)}
+html.palco-on .app>.main::after{content:"";position:fixed;inset:0;z-index:40;pointer-events:none;background:#000;opacity:var(--palco-veu);-webkit-backdrop-filter:blur(var(--palco-desfoque));backdrop-filter:blur(var(--palco-desfoque));animation:dica-veu var(--dur-entra) var(--ease-out)}
+@keyframes dica-veu{from{opacity:0}}
+html.palco-on .app>.bottom.pilula{opacity:var(--palco-barra-op);scale:var(--palco-barra-escala);transition:opacity var(--dur-entra) var(--ease-out),scale var(--t-abre) var(--mola-abre)}
+
+@media (prefers-reduced-motion:reduce){
+  .dica-pulsa,.dica-selo,.dica-pulsa::after,.dica-cascata>*,html.palco-on .app>.main::after{animation:none}
+  html.palco-on .app>.main,html.palco-on .app>.bottom.pilula{transition:none}
+  ::view-transition-group(met),::view-transition-old(met),::view-transition-new(met){animation:none!important}
+}

@@ -22,6 +22,8 @@ for (const f of readdirSync(join(DIST, "assets")).filter((n) => n.endsWith(".js"
   if (f.startsWith("pdf.worker")) continue; // worker do pdf.js roda fora da thread principal
   if (t > teto) erros.push(`${f}: ${(t / KB).toFixed(1)} KB gzip > ${teto / KB} KB (${nome})`);
 }
+// #417 dica 10: na web nada vibra (D-02 §13); o teste dicas-417 olha o código-fonte, aqui o bundle de verdade
+for (const f of readdirSync(join(DIST, "assets")).filter((n) => /\.m?js$/.test(n))) if (/\.vibrate\b|\bvibrate:/.test(readFileSync(join(DIST, "assets", f), "utf8"))) erros.push(`${f}: vibrate no bundle (na web nada vibra, #417)`);
 if (inicial > TETO.inicial) erros.push(`JS inicial: ${(inicial / KB).toFixed(1)} KB gzip > ${TETO.inicial / KB} KB`);
 if (erros.length) { console.error("Orçamento de JS estourado:\n" + erros.join("\n")); process.exit(1); }
 console.log(`Orçamento de JS ok · inicial ${(inicial / KB).toFixed(1)} KB gzip (teto ${TETO.inicial / KB} KB)`);

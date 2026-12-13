@@ -9,6 +9,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { abrirChrome, sleep } from "./cenarios/cdp.mjs";
 import { subirCenarioFilho } from "./cenarios/processo.mjs";
 import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
+import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
 const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
@@ -821,8 +822,16 @@ async function tempoEmSegundos(c) {
   await passo("o tempo sugerido vem como número puro e é aceito ao concluir sem editar", async () => {
     const sug = await c.ev("document.querySelector('.tl-seg input').value");
     ok(/^\d{1,4}$/.test(sug), `sugestão não é número puro: ${JSON.stringify(sug)}`);
-    await c.ev("document.querySelectorAll('.tl-set .ck')[0]?.click()");
-    ok(await c.esperar("document.querySelectorAll('.tl-set .ck')[0]?.getAttribute('aria-pressed') === 'true'"), "série 1 não concluiu com o tempo sugerido");
+    // #417 dica 9 (Doherty): do toque ao quadro seguinte < 100 ms e do toque à série marcada no DOM < 400 ms (ação otimista)
+    // até 3 medidas (máquina carregada atrasa um quadro): entre elas, desfaz a série sem medir
+    const ck1 = "document.querySelectorAll('.tl-set .ck')[0]", feita = `${ck1}?.getAttribute('aria-pressed') === 'true'`;
+    let t;
+    for (let i = 0; i < 3 && !(t && t.primeiro < 100 && t.resultado < 400); i++) {
+      if (await c.ev(feita)) { await c.ev(`${ck1}?.click()`); await c.esperar(`!(${feita})`); }
+      t = await c.ev(`(${String(medeToque)})(() => ${ck1}?.click(), () => ${feita})`);
+      ok(await c.esperar(feita), "série 1 não concluiu com o tempo sugerido");
+    }
+    ok(t && t.primeiro < 100 && t.resultado < 400, `Doherty: primeiro retorno e resultado (ms) ${JSON.stringify(t)}`);
     semAudio();
     await ate((v) => v.includes(Number(sug)), "o servidor não tem o tempo sugerido");
   }, c);

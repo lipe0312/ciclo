@@ -16,7 +16,7 @@ document.addEventListener("pointerdown", (e) => { toque = { el: (e.target as Ele
 export const tocado = (): Element | null => (Date.now() - toque.t < 1000 ? toque.el : null);
 
 /** Dá para crescer do elemento? Precisa do navegador, do nível Alto, sem reduzir movimento, com a aba em foco e a origem na tela. */
-function podeCrescer(origem: Element | null): origem is HTMLElement {
+export function podeCrescer(origem: Element | null): origem is HTMLElement {
   if (!(document as Doc).startViewTransition || matchMedia(REDUZ).matches || raiz().getAttribute("data-graf") === "eco" || !document.hasFocus()) return false;
   if (!origem?.isConnected || origem.closest(".sheet")) return false;
   const r = origem.getBoundingClientRect();
@@ -24,30 +24,32 @@ function podeCrescer(origem: Element | null): origem is HTMLElement {
 }
 
 /** O fundo recua a partir do meio do que está na tela (não do meio da página inteira). */
-const origemDoRecuo = () => raiz().style.setProperty("--folha-oy", `${scrollY + innerHeight / 2}px`);
+const origemDoRecuo = () => raiz().style.setProperty("--folha-oy", `${(globalThis.scrollY ?? 0) + innerHeight / 2}px`);
 
-function transicao(sai: boolean, de: HTMLElement, para: () => HTMLElement | null, muda: Muda) {
+/** Cresce `de` até `para` (ou volta) pela View Transition com o grupo `vt` (classes vt-<grupo> e vt-<grupo>-sai no <html>). #417: a
+ *  folha usa o grupo "folha"; o cartão → página (lib/dicas, cresceDe) usa "met". */
+export function crescer(vt: string, sai: boolean, de: HTMLElement, para: () => HTMLElement | null, muda: Muda) {
   let feito = false;
   const r = raiz();
-  r.classList.add("vt-folha"); r.classList.toggle("vt-folha-sai", sai);
-  nome(de, "folha");
+  r.classList.add(`vt-${vt}`); r.classList.toggle(`vt-${vt}-sai`, sai);
+  nome(de, vt);
   // rede de segurança: se o navegador não rodar a transição (aba em segundo plano, headless), a troca acontece mesmo assim
   const uma = () => { if (!feito) { feito = true; nome(de, ""); muda(); } };
-  const limpar = () => { uma(); nome(de, ""); nome(para(), ""); r.classList.remove("vt-folha", "vt-folha-sai"); };
+  const limpar = () => { uma(); nome(de, ""); nome(para(), ""); r.classList.remove(`vt-${vt}`, `vt-${vt}-sai`); };
   setTimeout(() => { if (!feito) limpar(); }, 500);
-  (document as Doc).startViewTransition!(async () => { uma(); await new Promise((r) => setTimeout(r, 0)); nome(para(), "folha"); }) // o Preact desenha num microtask: depois do setTimeout 0 a folha nova já está no DOM.finished.then(limpar, limpar);
+  (document as Doc).startViewTransition!(async () => { uma(); await new Promise((r) => setTimeout(r, 0)); nome(para(), vt); }) // o Preact desenha num microtask: depois do setTimeout 0 a folha nova já está no DOM.finished.then(limpar, limpar);
 }
 
 export function abrir(origem: Element | null, muda: Muda, folha: () => HTMLElement | null) {
   origemDoRecuo();
   if (!podeCrescer(origem)) { muda(); return; }
-  transicao(false, origem, folha, muda);
+  crescer("folha", false, origem, folha, muda);
 }
 
 export function fechar(origem: Element | null, muda: Muda, folha: () => HTMLElement | null) {
   const f = folha();
   if (!f || !podeCrescer(origem)) { muda(); return; }
-  transicao(true, f, () => (origem as HTMLElement).isConnected ? origem as HTMLElement : null, muda);
+  crescer("folha", true, f, () => (origem as HTMLElement).isConnected ? origem as HTMLElement : null, muda);
 }
 
 /** Devolve o foco ao elemento que abriu a folha. Se ele não é focável (um cartão), fica com tabindex -1 só até perder o foco. */

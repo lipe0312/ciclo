@@ -4,6 +4,7 @@
 // (gel), no cartão que abre (abre), nos anéis e barras (gráfico) e no apertar (press). M3: a saída (sai) dura ≤ 70% da entrada.
 import type { NivelGrafico } from "./graficos.ts";
 import { ondaPermitida } from "./graficos.ts";
+import { elasticoBorda } from "./dicas.ts";
 
 export interface Mola { omega: number; zeta: number; ms: number; nota: string }
 
@@ -69,6 +70,6 @@ export function esticaDoPuxao(dx: number, dy: number, w: number, h: number): { s
 /** #402 dica 4: arrastar a folha. Para baixo acompanha o dedo e fecha a partir de 110 px (ou num puxão rápido); para cima resiste: √dy × 3. */
 export const FOLHA_FECHA_PX = 110;
 export function arrastoFolha(dy: number, velocidade = 0): { y: number; fecha: boolean } {
-  if (dy < 0) return { y: -Math.sqrt(-dy) * 3, fecha: false };
+  if (dy < 0) return { y: elasticoBorda(dy), fecha: false };
   return { y: dy, fecha: dy >= FOLHA_FECHA_PX || (dy > 40 && velocidade > 0.6) };
 }

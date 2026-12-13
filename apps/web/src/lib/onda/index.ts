@@ -2,7 +2,7 @@
 // core: ondaLigada). Baixa depois do primeiro desenho (main.tsx) e assume o que main fazia com a aparência: iniciar e sincronizar.
 // O motor WebGL2 (./motor.ts) só baixa quando a Onda liga: no Econômico nem o arquivo vem. Redesenho em duas fases: a barra (onde o
 // dedo está) primeiro, o fundo e as cores do fundo em requestIdleCallback.
-import { ondaLigada } from "@ciclo/core";
+import { ondaLigada, precisaElastico } from "@ciclo/core";
 import * as A from "../aparencia/index.ts";
 import type { Peca, TipoOnda } from "./motor.ts";
 
@@ -50,6 +50,17 @@ function puxar() {
   void import("./puxar.ts").then((p) => { if (minha === geracaoPuxar && !reduz()) puxarSolto = p.ligarPuxar(document); });
 }
 
+let elasticoSolto: (() => void) | undefined;
+let geracaoElastico = 0;
+/** #417 dica 4: elástico no topo e no fim da rolagem, só onde o navegador não tem o nativo (precisaElastico, core) e sem reduzir movimento. */
+function elastico() {
+  const minha = ++geracaoElastico;
+  if (!precisaElastico({ ua: navigator.userAgent, toque: navigator.maxTouchPoints ?? 0, reduzir: reduz() })) { elasticoSolto?.(); elasticoSolto = undefined; return; }
+  if (elasticoSolto) return;
+  elasticoSolto = () => {};
+  void import("../dicas/elastico.ts").then((p) => { if (minha === geracaoElastico) elasticoSolto = p.ligarElastico(document); });
+}
+
 /** Chamado uma vez depois do primeiro desenho. `sincronizar` = há sessão: a preferência da conta vence a do aparelho. */
 let iniciado = false;
 export function iniciar(sincronizar: boolean) {
@@ -58,11 +69,12 @@ export function iniciar(sincronizar: boolean) {
   A.iniciar();
   if (sincronizar) void A.sincronizar();
   A.assinar(() => { void avaliar(); });
-  matchMedia(REDUZ).addEventListener("change", () => { puxar(); void avaliar(); });
+  matchMedia(REDUZ).addEventListener("change", () => { puxar(); elastico(); void avaliar(); });
   matchMedia(TRANSP).addEventListener("change", () => { void avaliar(); });
   document.addEventListener("visibilitychange", () => { void avaliar(); });
   addEventListener("hashchange", () => { setTimeout(() => void avaliar(), 0); }); // a pílula some no modo foco e volta depois
   puxar();
+  elastico();
   void avaliar();
 }
 

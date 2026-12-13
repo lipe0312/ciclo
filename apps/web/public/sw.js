@@ -32,5 +32,5 @@ const qualAviso = () => !/^ciclo-staging\./.test(location.hostname) ? Promise.re
 ]);
 self.addEventListener("push", (e) => e.waitUntil(qualAviso().then((a) => a
   ? self.registration.showNotification(a[0], { body: a[1], tag: a[2], icon: "/icon.svg", data: { url: a[3] } })
-  : self.registration.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest", renotify: true, vibrate: [300, 150, 300, 150, 300], icon: "/icon.svg", data: { url: "/#treino/ativo" } }))));
+  : self.registration.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest", renotify: true, icon: "/icon.svg", data: { url: "/#treino/ativo" } }))));
 self.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: "window" }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow((e.notification.data && e.notification.data.url) || "/#treino")))); });

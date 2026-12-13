@@ -8,6 +8,8 @@ import { Icon, Seg } from "../../lib/ui/index.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { fmt } from "../../lib/util.ts";
 import { Relogio, useTick } from "./relogio.tsx";
+/** #417 dica 1: concluir a série pulsa o botão tocado (lib/dicas baixa à parte: o Treino está no pacote inicial). */
+const pulsar = (el: Element) => { void import("../../lib/dicas/index.ts").then((d) => d.pulsa(el)); };
 import { BotaoMenu, openEdit, openComoFazer, openFinish, openSkip, openSwap } from "./folhas.tsx";
 import { MediaBox } from "./midia.tsx";
 import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";
@@ -90,7 +92,7 @@ export function SetRows({ idx, it }: { idx: number; it: C.PlanItem }) {
       {tempo(k) ? <span class="tl-seg"><input class="input" inputMode="numeric" aria-label={`tempo série ${k + 1} (segundos)`} placeholder="30" value={C.lerSegundos(l.seg ?? "") != null ? String(C.lerSegundos(l.seg ?? "")) : l.seg} onFocus={() => { const v = C.lerSegundos(l.seg ?? ""); if (v != null) l.segOk = String(v); }} onInput={(e) => { l.seg = e.currentTarget.value; }} onBlur={() => editedSet(idx, k)} /><span class="tl-suf small sub" aria-hidden="true">s</span></span>
         : <><input class="input" inputMode="decimal" aria-label={`kg série ${k + 1}`} value={l.kg} onInput={(e) => { l.kg = e.currentTarget.value; }} onBlur={() => editedSet(idx, k)} />
       <input class="input" inputMode="numeric" aria-label={`reps série ${k + 1}`} value={l.reps} onInput={(e) => { l.reps = e.currentTarget.value; }} onBlur={() => editedSet(idx, k)} /></>}
-      <button type="button" class="ck" aria-pressed={l.done} onClick={() => toggleSet(idx, k)} aria-label={l.done ? `Desfazer série ${k + 1}` : `Concluir série ${k + 1}`}><Icon id="check" /></button></div>)}
+      <button type="button" class="ck" aria-pressed={l.done} onClick={(e) => { const grava = !l.done; toggleSet(idx, k); if (grava) pulsar(e.currentTarget); }} aria-label={l.done ? `Desfazer série ${k + 1}` : `Concluir série ${k + 1}`}><Icon id="check" /></button></div>)}
     {algumTempo && <p class="tiny sub tl-dica">Tempo em segundos (ex.: 45 ou 90).</p>}
     <div class="row wrapx" style="gap:8px"><button type="button" class="btn" onClick={() => addSet(idx)}><Icon id="plus" />série</button>
       {logs.length > 1 && !logs[logs.length - 1].done && <button type="button" class="btn ghost" onClick={() => dropSet(idx)}>− série</button>}</div></div>;
@@ -136,7 +138,7 @@ function Rodape({ cur }: { cur: number }) {
   const logs = items[cur] ? ensureLogs(items[cur]) : [];
   const pend = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), s.logs, s.skipped, cur);
   let main;
-  if (k >= 0) { const l = logs[k]; main = <button type="button" class="btn pri lg full" onClick={() => toggleSet(cur, k)}><Icon id="check" />Concluir série {k + 1}{l.modo === "tempo" ? ` · ${C.lerSegundos(l.seg ?? "") ?? l.seg ?? ""}` : String(l.kg) ? ` · ${l.kg} kg × ${l.reps}` : ` · ${l.reps} reps`}</button>; }
+  if (k >= 0) { const l = logs[k]; main = <button type="button" class="btn pri lg full" onClick={(e) => { toggleSet(cur, k); pulsar(e.currentTarget); }}><Icon id="check" />Concluir série {k + 1}{l.modo === "tempo" ? ` · ${C.lerSegundos(l.seg ?? "") ?? l.seg ?? ""}` : String(l.kg) ? ` · ${l.kg} kg × ${l.reps}` : ` · ${l.reps} reps`}</button>; }
   else if (pend >= 0) main = <button type="button" class="btn pri lg full" onClick={() => goEx(pend)}>Próximo exercício <Icon id="arrow" /></button>;
   else main = <button type="button" class="btn pri lg full" onClick={openFinish}><Icon id="check" />Terminar treino ({p.setsDone} séries)</button>;
   return <footer class="modo-foot" ref={foot}><Descanso />{main}</footer>;

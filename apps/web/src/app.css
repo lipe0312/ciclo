@@ -660,3 +660,36 @@ html{overscroll-behavior-y:none}
 .mk-sim{flex:none;overflow:visible}
 .wm{font-weight:750;letter-spacing:-.04em;line-height:1;white-space:nowrap}
 .wm-h{font-weight:450;color:var(--sub);letter-spacing:-.02em}
+
+/* #417 Tokens das 10 dicas (D-02 §13) e dos princípios de motion (principios-ui.md M1–M13), no primeiro quadro. Valores do core
+   (packages/core/src/dicas.ts; o teste dicas-417 confere). M2/M3: entrar 250 ms, sair 170 ms (~70%). M9: ease-out entra, ease-in sai,
+   ease-in-out move. M10: o padrão (--trava) não passa do ponto; o quique fica no pulso, no recorde, na folha solta e no anel. */
+:root{--dur-entra:250ms;--dur-sai:170ms;--ease-out:cubic-bezier(.2,.8,.2,1);--ease-in:cubic-bezier(.4,0,1,1);--ease-in-out:cubic-bezier(.4,0,.2,1);--trava:var(--ease-out);
+  --alvo-pri:56px;--alvo-folga:8px;
+  --dur-pulsa:500ms;--curva-pulsa:cubic-bezier(.3,1.4,.5,1);--pulsa-escala:1.06;--pulsa-halo:16px;--selo-escala:1.08;
+  --dur-cross:200ms;--dur-cross-escala:350ms;--cross-blur:3px;--cross-de:.6;
+  --dur-mascara:380ms;--curva-mascara:cubic-bezier(.3,.9,.2,1);
+  --palco-escala:.94;--palco-veu:.28;--palco-barra-op:.5;--palco-barra-escala:.96;--palco-desfoque:0px;
+  --popover-de:.95;--cascata-passo:35ms;--cascata-sobe:8px;--antecipa:.97;--dur-antecipa:80ms}
+:root[data-graf="alto"]{--palco-desfoque:6px}
+/* Econômico: ≤ 320 ms e sem quique (a curva do pulso passa do ponto: vira ease-out) */
+:root[data-graf="eco"]{--dur-pulsa:320ms;--curva-pulsa:var(--ease-out);--dur-cross-escala:200ms;--dur-mascara:320ms;--cascata-passo:0ms}
+/* Reduzir movimento: troca seca */
+@media (prefers-reduced-motion:reduce){:root{--dur-entra:0ms;--dur-sai:0ms;--dur-pulsa:0ms;--dur-cross:0ms;--dur-cross-escala:0ms;--dur-mascara:0ms;--cascata-passo:0ms;--dur-antecipa:0ms}}
+
+/* M4 · popover, menu e balão nascem a 0,95 com opacidade 0 (nunca de 0), da origem que a tela der em --origem; saem com ease-in em 170 ms */
+.entra-popover{transform-origin:var(--origem,top center);animation:entra-popover var(--dur-entra) var(--ease-out) both}
+.sai-popover{transform-origin:var(--origem,top center);animation:entra-popover var(--dur-sai) var(--ease-in) reverse both}
+@keyframes entra-popover{from{opacity:0;scale:var(--popover-de)}}
+
+/* Dica 3 · crossfade de ícone (lib/dicas IconeTroca): os dois no DOM, 200 ms de opacidade e blur de 3 px, escala 0,6 → 1 com --mola-press */
+.ic-troca{display:inline-grid;flex:none}
+.ic-troca svg.i{grid-area:1/1;transition:opacity var(--dur-cross) var(--ease-out),filter var(--dur-cross) var(--ease-out),scale var(--dur-cross-escala) var(--mola-press)}
+.ic-troca .ic-para,.ic-troca[data-on] .ic-de{opacity:0;filter:blur(var(--cross-blur));scale:var(--cross-de)}
+.ic-troca[data-on] .ic-para{opacity:1;filter:none;scale:1}
+:root[data-graf="eco"] .ic-troca svg.i{transition-timing-function:var(--ease-out)}
+
+/* Dica 4 · elástico no topo e no fim da rolagem (lib/dicas/elastico.ts; só onde o navegador não tem o nativo) */
+html.elastico-on,html.elastico-on body{overscroll-behavior-y:none}
+.elastico{translate:0 var(--elastico,0px)}
+.elastico-solta{translate:0 var(--elastico,0px);transition:translate var(--t-gel) var(--mola-gel),scale var(--t-sai) var(--mola-sai)}
