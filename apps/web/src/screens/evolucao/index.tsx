@@ -9,7 +9,7 @@ import type { Aba, Balde, Cob, EvolucaoView, Grupo, JanelaEvo, PeriodoEvo, Serie
 import { C, S, calc, today } from "../../lib/store/index.ts";
 import { mName } from "../../lib/store/regras.ts";
 import { Card, Chip, Icon, Seg } from "../../lib/ui/index.tsx";
-import { Esqueleto, Estado } from "../../lib/estado/index.tsx";
+import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { fmt } from "../../lib/util.ts";

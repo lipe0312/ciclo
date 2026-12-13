@@ -35,7 +35,7 @@ export function TokenEspelho() {
     try { await api("DELETE", `/api/account/espelho-token/${encodeURIComponent(ativo.id)}`); setNovo(""); await load(); toast("Token revogado"); } catch (e) { falhou(e); }
     setBusy(false);
   };
-  const copiar = async () => { try { await navigator.clipboard.writeText(novo); toast("Token copiado"); } catch { toast("Copie o token acima"); } };
+  const copiar = async () => { try { await navigator.clipboard.writeText(novo); toast("Token copiado"); } catch { toast("Copie o token acima", { tom: "info" }); } };
 
   return <>
     <h3 style="margin-top:8px">Cópia semanal para o staging</h3>

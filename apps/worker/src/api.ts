@@ -6,6 +6,7 @@ import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mo
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
+import { erroInterno, logarErro } from "./erro-log.ts";
 import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
@@ -789,9 +790,8 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
       return res;
     } catch (e) {
-      if (e instanceof HttpError) return e.resposta();
-      console.error("api", r.path, e instanceof Error ? e.name : "erro");
-      return json({ error: "erro interno" }, 500);
+      if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("api", r.path, e) : undefined); // #452 5xx também leva o id de correlação
+      return erroInterno(logarErro("api", r.path, e)); // #452 rota + nome do erro + id de correlação (o id vai na resposta, "código ABC123")
     }
   }
   return json({ error: "rota não encontrada" }, 404);

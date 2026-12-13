@@ -5,6 +5,7 @@ import { S } from "../../lib/store/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import "./academias.css";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 export interface Ponto { lat: number; lng: number }
 /** Posição inicial: o ponto do lugar; senão o de algum lugar já marcado; senão o Brasil inteiro. */
@@ -68,16 +69,16 @@ export function SeletorDeLocal({ ponto, endereco, onChange }: { ponto: Ponto | n
     if (!SERVER) return toast("A busca de endereço precisa do app conectado. Toque no mapa para marcar.");
     setOcupado(true);
     try { setAchados((await api<{ results: { label: string; lat: number; lng: number }[] }>("GET", `/api/geocode?q=${encodeURIComponent(t)}`)).results); }
-    catch (err: any) { toast(err?.message || "Busca indisponível; toque no mapa para marcar"); setAchados(null); }
+    catch (err: any) { toast(textoDoErro(err, "Busca indisponível; toque no mapa para marcar"), "erro"); setAchados(null); }
     finally { setOcupado(false); }
   };
   const minhaLocalizacao = () => {
-    if (!navigator.geolocation) return toast("Este aparelho não informa a localização. Busque o endereço ou toque no mapa.");
+    if (!navigator.geolocation) return toast("Este aparelho não informa a localização. Busque o endereço ou toque no mapa.", "erro");
     setOcupado(true);
     // só aqui, no toque, o navegador pede a permissão
     navigator.geolocation.getCurrentPosition(
       (pos) => { setOcupado(false); ir({ lat: pos.coords.latitude, lng: pos.coords.longitude }); toast("Ponto marcado onde você está. Ajuste tocando no mapa."); },
-      (err) => { setOcupado(false); toast(err.code === 1 ? "Sem permissão de localização. Busque o endereço ou toque no mapa." : "Não consegui pegar sua localização. Busque o endereço ou toque no mapa."); },
+      (err) => { setOcupado(false); toast(err.code === 1 ? "Sem permissão de localização. Busque o endereço ou toque no mapa." : "Não consegui pegar sua localização. Busque o endereço ou toque no mapa.", "erro"); },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   };
 

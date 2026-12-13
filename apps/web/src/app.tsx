@@ -7,9 +7,9 @@ import { SERVER, api, onQueue, queue, souContaAdmin } from "./lib/api/index.ts";
 import { useRoute } from "./lib/roteador/index.ts";
 import type { Route } from "./lib/roteador/index.ts";
 import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
-import { Faixa, hideFaixa, setFaixaRerender, showFaixa } from "./lib/faixa/index.tsx";
+import { Faixa, Toast, hideFaixa, setFaixaRerender, showFaixa } from "./lib/aviso/index.tsx";
 import { MiniBarra } from "./lib/mini-barra/index.tsx";
-import { Icon, Toast } from "./lib/ui/index.tsx";
+import { Icon } from "./lib/ui/index.tsx";
 import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
 import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
@@ -84,7 +84,7 @@ export function App() {
   useEffect(() => { preloadNoOcio(LENTAS); }, []);
   useEffect(() => {
     if (SERVER && (queue.length || !navigator.onLine)) showFaixa({ id: "offline", tone: "warn", text: `Sem conexão: usando o que está no aparelho${queue.length ? ` · ${queue.length} alteração(ões) na fila` : ""}.`, closable: false });
-    else hideFaixa("offline");
+    else { hideFaixa("offline"); if (navigator.onLine) hideFaixa("boot"); } // #452 a faixa do arranque também some sozinha quando o sinal volta
   }, [tick]);
   // Conta nova: tudo cai nos Primeiros passos até terminar (Conta e o menu ⋯ continuam acessíveis; #71: antes o ⋯ caía de volta aqui).
   const pendente = SERVER && S.onboarding === "pendente";

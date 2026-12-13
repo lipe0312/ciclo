@@ -74,13 +74,15 @@ test("isolamento: conta de treino sem rede segue no Hoje com 'Não deu para carr
   const r = montar(M.Hoje);
   await ate(() => M.H.erro);
   assert.equal(nav.loc.hash, "#hoje");
-  assert.match(texto(r.redesenhar()), /Não deu para carregar/);
+  r.redesenhar(); await ate(() => /Não deu para carregar/.test(texto(r))); // #452 o Estado de erro baixa à parte (lazy)
+  assert.match(texto(r), /Não deu para carregar/);
   M.H.view = null; M.H.erro = false;
   resposta = (p) => (p.startsWith("/api/") ? Response.json({ error: "só a conta de administração", code: "so_admin" }, { status: 403 }) : Response.json({ ok: true }));
   const r2 = montar(M.Hoje);
   await ate(() => M.H.erro);
   assert.equal(nav.loc.hash, "#hoje", "só conta_admin leva a Pessoas");
-  assert.match(texto(r2.redesenhar()), /Não deu para carregar/);
+  r2.redesenhar(); await ate(() => /Não deu para carregar/.test(texto(r2)));
+  assert.match(texto(r2), /Não deu para carregar/);
 });
 
 test("telas da Conta e as que abrem sem sessão ficam onde estão com 403 conta_admin", async () => {

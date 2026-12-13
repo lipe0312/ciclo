@@ -8,6 +8,7 @@ import { C, S, today } from "../../lib/store/index.ts";
 import { mName } from "../../lib/store/regras.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
+import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
 import { longDate } from "../../lib/util.ts";
 import { href } from "../../lib/roteador/index.ts";
 import { FaixaCheckup, estadoDoCheckup } from "../../lib/faixa-checkup/index.tsx";
@@ -92,7 +93,7 @@ export default function Hoje() {
   // #63 sem treino (o servidor não gerou a semana; demonstração `?demo&vazio`): só o começo guiado, sem treino aleatório
   if (hojeVazio()) return <>{cab}<AvisoFalta /><ComecoVazio falta={C.faltaParaGerar(S.profile)} /></>;
   if (!v) return <>{cab}{topo}{H.erro
-    ? <Card><h2>Não deu para carregar</h2><p class="small sub" style="margin-top:4px">Sem conexão ou o servidor não respondeu. Seus registros estão salvos.</p><button type="button" class="btn pri" style="margin-top:10px" onClick={() => void carregarHome(true)}>Tentar de novo</button></Card>
+    ? <EstadoLento tipo="erro" titulo="Não deu para carregar" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.{H.ref && ` Código ${H.ref}.`}</EstadoLento>
     : <Esqueleto />}</>;
   const sem = <><FaixaAneis /><Descanso /><SemanaCarrossel /></>, obj = <Objetivo view={v} />, lac = <Lacunas gaps={v.gaps} />, com = <ComidaPainel c={v.comida} />, cla = <ClaudeCard />;
   const boas = checkup === "feito" && boasVindasVisivel(v) ? <BoasVindas /> : perfil ? <CompletePerfil falta={falta} /> : null;

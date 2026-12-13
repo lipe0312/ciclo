@@ -8,6 +8,7 @@ import { bootDiario } from "../../lib/diario/estado.ts";
 import { EXB, diasAlcool } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { TZ, lsGet, lsSet } from "../../lib/util.ts";
+import { refDoErro } from "../../lib/aviso/mapa.ts";
 
 type Faixa = { de: string; ate: string };
 /** Uma consulta fica guardada por 2 min: trocar de aba ou de período e voltar não pede de novo. */
@@ -58,8 +59,9 @@ export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: strin
       objetivo: { bracoCm: ctx.meta.bracoCm, cinturaCm: ctx.meta.cinturaCm, pesoKg: ctx.meta.pesoKg }, metaProteina: ctx.dieta.protein, metaKcal: ctx.dieta.kcal,
       nome: nomeExercicio,
     }) };
-  } catch {
-    return { ok: false, erro: "Sem conexão ou o servidor não respondeu. Seus registros estão salvos.", rede: true };
+  } catch (e) {
+    const ref = refDoErro(e); // #452 "código ABC123" (5xx) para achar no log
+    return { ok: false, erro: "Sem conexão ou o servidor não respondeu. Seus registros estão salvos." + (ref ? ` Código ${ref}.` : ""), rede: true };
   }
 }
 

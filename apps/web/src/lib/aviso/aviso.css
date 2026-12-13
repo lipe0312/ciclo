@@ -1,0 +1,54 @@
+/* #452 lib/aviso: toast, faixa, estado e esqueleto no vocabulário novo (decisao-componentes §11 e §13, principios-ui M3/M9/M10).
+   Vidro só na camada de controle (toast e faixa); o estado e o esqueleto são conteúdo, sólidos. Tempos: entrar 380 ms, sair 180 ms (≈ 47%, M3). */
+:root{--av-in:380ms; --av-out:180ms; --av-pulso:500ms}
+:root[data-graf="eco"]{--av-in:240ms; --av-out:160ms; --av-pulso:300ms} /* Econômico: ≤ 320 ms e sem quique */
+
+/* ---- toast: vidro no terço de baixo; entra por máscara (dica 5), o conteúdo pulsa ao confirmar (dica 1), sai rápido e sem quique ---- */
+.toast-raiz{display:contents}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;min-height:var(--alvo);max-width:min(calc(100% - 32px),440px);padding:var(--sp-1) var(--sp-4);border-radius:var(--r-btn);color:var(--txt);font-size:14px;font-weight:600;line-height:1.35;
+  opacity:0;visibility:hidden;pointer-events:none;clip-path:inset(0 50% 0 50% round var(--r-btn));
+  transition:opacity var(--av-out) cubic-bezier(.4,0,1,1),clip-path var(--av-out) cubic-bezier(.4,0,1,1),visibility 0s linear var(--av-out)}
+.toast.show{opacity:1;visibility:visible;clip-path:inset(-24px round var(--r-btn));
+  transition:opacity calc(var(--av-in) * .5) var(--ease),clip-path var(--av-in) cubic-bezier(.3,.9,.2,1),visibility 0s}
+.toast-in{display:flex;align-items:center;gap:var(--sp-2b);padding:var(--sp-2b) 0}
+.toast.show .toast-acao{pointer-events:auto}
+.toast-ic{flex:none}
+.toast-ok .toast-ic{color:var(--st-feito,var(--ok))}
+.toast-erro .toast-ic{color:var(--st-atencao,var(--warn))}
+.toast-info .toast-ic{color:var(--sub)}
+.toast-t{min-width:0;overflow-wrap:anywhere}
+.toast-acao{flex:none;min-width:var(--alvo);min-height:var(--alvo);margin:calc(var(--sp-1) * -1) calc(var(--sp-3) * -1) calc(var(--sp-1) * -1) 0;padding:0 var(--sp-3);border:0;background:none;color:var(--acc);font:inherit;font-weight:700}
+.toast-ok.show .toast-in{animation:av-pulsa var(--av-pulso) cubic-bezier(.3,1.4,.5,1) calc(var(--av-in) * .6) both}
+.toast-ok.show .toast-ic{border-radius:50%;animation:av-halo var(--av-pulso) var(--ease) calc(var(--av-in) * .6) both}
+:root[data-graf="eco"] .toast-ok.show .toast-in{animation-timing-function:var(--ease)}
+@keyframes av-pulsa{0%,100%{scale:1}50%{scale:1.06}}
+@keyframes av-halo{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--st-feito,var(--ok)) 45%,transparent)}to{box-shadow:0 0 0 16px transparent}}
+
+/* ---- faixa (sem rede, perfil mudou, ambiente): vidro no topo, entra de cima; some sozinha quando a condição acaba ---- */
+.faixas{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--sp-2));z-index:30;display:grid;gap:var(--sp-2);margin-bottom:var(--sp-3b)}
+.faixa{display:flex;align-items:center;gap:var(--sp-2b);min-height:var(--alvo);padding:var(--sp-1b) var(--sp-2) var(--sp-1b) var(--sp-3);border-radius:var(--r-btn);color:var(--txt);animation:av-desce var(--av-in) var(--ease) both}
+.faixa>svg{flex:none;color:var(--sub)}
+.faixa.warn>svg{color:var(--st-atencao,var(--warn))}
+.faixa.bad>svg{color:var(--bad)}
+@keyframes av-desce{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+
+/* ---- estado: vazio ensina, erro explica o conserto, offline diz que o aparelho vale (Dica + texto + 1 ação, sem caixa nem círculo) ---- */
+.estado{display:grid;justify-items:start;gap:var(--sp-2);max-width:56ch;padding:var(--sp-4) 0}
+.estado .dica{font-size:15px;line-height:1.35}
+.estado .dica>.lucide{margin-top:calc((1.35em - 16px) / 2)}
+.estado-x{max-width:46ch;margin-left:22px} /* alinha com o texto da Dica: ícone 16 px + 6 px */
+.estado .btn{margin:var(--sp-1) 0 0 22px}
+
+/* ---- carregando: esqueleto com um brilho curto (3 passadas, depois estático); sem spinner solto ---- */
+.esq{display:grid;gap:var(--sp-3)}
+.esq i{position:relative;display:block;overflow:hidden;border-radius:var(--r);background:var(--sup-2)}
+.esq i::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--txt) 9%,transparent),transparent);animation:av-brilho 1.1s var(--ease) 3}
+.esq-t{height:28px;width:45%}
+.esq-c{height:96px}
+@keyframes av-brilho{to{transform:translateX(100%)}}
+
+/* reduzir movimento: tudo vira troca seca (sem máscara, sem pulso, sem brilho) */
+@media (prefers-reduced-motion:reduce){
+  .toast,.toast.show{transition:none}
+  .toast-ok.show .toast-in,.toast-ok.show .toast-ic,.faixa,.esq i::after{animation:none}
+}

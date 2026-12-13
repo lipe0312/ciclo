@@ -1,6 +1,7 @@
 // API + fila offline (a academia nem sempre tem sinal). Erro HTTP (com status) não vai para a fila.
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet } from "../util.ts";
+import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
@@ -25,6 +26,7 @@ const changed = () => { lsSet(QK, queue); listeners.forEach((f) => f()); };
 let ouveEscrita: () => void = () => {};
 export const onEscrita = (f: () => void) => { ouveEscrita = f; };
 
+/** Erro HTTP do servidor. `message` já é a frase para a pessoa (mapa único em lib/aviso/mapa.ts, #452); em 5xx ela traz o "código ABC123" do log do Worker. */
 export class HttpError extends Error {
   status: number; data: unknown;
   constructor(msg: string, status: number, data: unknown) { super(msg); this.status = status; this.data = data; }
@@ -71,7 +73,7 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
     const fim: Promise<void> = pedido.then((x) => { if (x.ok) giros++; }, () => {}).finally(() => girando.delete(fim));
     girando.add(fim);
   }
-  const r = await pedido;
+  const r = await pedido.catch(() => { throw erroHumano(new TypeError(SEM_REDE)); }); // #452 sem rede: frase pronta (não o "Failed to fetch" do navegador); não é HttpError, então vai para a fila
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
   // 409 sessao_girada: outro Face ID desta sessão ganhou a corrida. Vale como feito só se ele foi DESTA aba (a resposta dele, com o
   // cookie novo, já chegou ou é esperada aqui) E o cookie atual é da mesma conta aberta no app; senão, "tente de novo".
@@ -88,7 +90,11 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   // #360 a tela ainda mostra a conta que saiu (login em outra aba): o servidor não gravou; recarrega na conta do cookie. Item da fila
   // de outra conta (ou com a tela sem conta carregada) não recarrega: ele só fica preso à conta de origem, sem laço de recargas.
   if (r.status === 409 && data?.code === "conta_mudou" && conta && conta === perfilDaConta.atual()) recarga.app();
-  if (!r.ok) throw new HttpError(data?.error || `HTTP ${r.status}`, r.status, data);
+  if (!r.ok) {
+    // #452 o mapa baixa só quando um pedido falha; se nem ele baixar, é falta de sinal
+    const m = await import("../aviso/mapa.ts").catch(() => null);
+    throw new HttpError(m ? m.mensagem(r.status, data) : SEM_REDE, r.status, data);
+  }
   // #166 o servidor tirou dado pessoal do texto livre (só total e tipos): aviso curto pelo mesmo canal do toast.
   // O filtro (core/pii) baixa só aqui ou na tela de exames, fora do JS inicial.
   const pii = (data as { pii?: ResumoPii } | null)?.pii;
@@ -115,8 +121,8 @@ export function paraAdministracao() {
   location.hash = "#conta/pessoas";
 }
 
-let onHttpError: (msg: string) => void = () => {}; // mensagem curta na tela (toast): erro HTTP e aviso de dado pessoal removido
-export const setHttpErrorHandler = (f: (msg: string) => void) => { onHttpError = f; };
+let onHttpError: (msg: string, e?: HttpError) => void = () => {}; // mensagem curta na tela (toast): erro HTTP (com `e`) e aviso de dado pessoal removido
+export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => { onHttpError = f; };
 
 /** Grava no servidor; sem rede, entra na fila e sai quando voltar. No demo, não faz nada. */
 export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual()): Promise<T | null> {
@@ -129,7 +135,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
   } catch (e) {
     if (e instanceof HttpError) {
       // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
-      if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message);
+      if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
       throw e;
     }
     const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho

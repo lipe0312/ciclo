@@ -6,7 +6,8 @@ import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
 import type { Meal } from "@ciclo/core";
 import { TETO, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
 import { S, calc, commit, today } from "../../lib/store/index.ts";
-import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, editarBebida, deleteFood, deleteTemplate, editFood, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
+import { apagarTemplateComDesfazer } from "../../lib/store/template-adiado.ts";
+import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, editarBebida, deleteFood, editFood, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
 import { diaMedias, faltandoDoDia, naoComi } from "./medias.ts";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import type { FoodRow } from "../../lib/store/regras.ts";
@@ -238,7 +239,7 @@ export function Registro({ dia }: { dia: string }) {
       {DIET.templates.length > 0 && <button type="button" class="btn ghost sm" aria-pressed={gerenciar} onClick={() => setGerenciar(!gerenciar)}>{gerenciar ? "Concluir" : "Gerenciar"}</button>}</div>
     {DIET.templates.length === 0 ? <p class="small sub" style="margin-top:6px">Escreva uma refeição que você repete e toque em “Salvar como refeição”: depois é um toque só.</p>
       : <div class="chips" style="margin-top:8px">{DIET.templates.map((t) => gerenciar
-        ? <button type="button" key={t.id} class="chip tpl-chip manage" aria-label={`Apagar a refeição salva ${t.name}`} onClick={() => { deleteTemplate(t.id); commit(); toast("Refeição apagada"); }}><Icon id="x" />{t.name}</button>
+        ? <button type="button" key={t.id} class="chip tpl-chip manage" aria-label={`Apagar a refeição salva ${t.name}`} onClick={() => { const volta = apagarTemplateComDesfazer(t.id); commit(); toast("Refeição apagada", volta ? { acao: { rotulo: "Desfazer", fn: () => { volta(); commit(); } } } : undefined); }}><Icon id="x" />{t.name}</button>
         : <button type="button" key={t.id} class="chip" aria-label={`Registrar ${t.name}: ${t.text}`} onClick={() => { addFood(t.text, t.meal ?? guessMeal(t.text, hourNow()), { kcal: t.kcal, prot: t.prot }, dia); commit(); toast(`${t.name} registrada`); }}>{t.name}{t.kcal ? <span class="sub num"> {fmt(t.kcal)}</span> : null}</button>)}</div>}
   </Card>;
 }
