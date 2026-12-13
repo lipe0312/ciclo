@@ -7,7 +7,8 @@ import { S, commit } from "../../lib/store/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Card, Icon, toast } from "../../lib/ui/index.tsx";
 import { go, href } from "../../lib/roteador/index.ts";
-import { Estado } from "../../lib/estado/index.tsx";
+import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 export const SeloPersonalizado = () => <span class="badge info">personalizado</span>;
 
@@ -33,7 +34,7 @@ export function DetalhePersonalizado({ id }: { id: string }) {
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmando, setConfirmando] = useState(false); // apagar pede um 2º toque (nunca confirm() do navegador)
-  if (!p) return <Estado tipo="vazio" titulo="Exercício não encontrado" acao={{ label: "Ver exercícios", href: "#treino/exercicios" }} />;
+  if (!p) return <EstadoLento tipo="vazio" titulo="Exercício não encontrado" acao={{ label: "Ver exercícios", href: "#treino/exercicios" }} />;
   const ap = p.aparelho ? C.EQUIPMENT_BY_ID[p.aparelho]?.nm ?? p.aparelho : "peso do corpo";
   const salvar = async (e: Event) => {
     e.preventDefault();
@@ -43,7 +44,7 @@ export function DetalhePersonalizado({ id }: { id: string }) {
     try {
       const r = SERVER ? (await api<{ exercicio: C.ExercicioPersonalizado }>("PATCH", `/api/exercicios-personalizados/${encodeURIComponent(id)}`, f)).exercicio : { ...p, ...v.value };
       S.personalizados[id] = r; commit(); toast("Exercício salvo");
-    } catch (x) { setErro(x instanceof Error ? x.message : "Não deu para salvar"); } finally { setBusy(false); }
+    } catch (x) { setErro(textoDoErro(x, "Não deu para salvar")); } finally { setBusy(false); }
   };
   const apagar = async () => {
     if (!confirmando) return setConfirmando(true);
@@ -51,7 +52,7 @@ export function DetalhePersonalizado({ id }: { id: string }) {
     try {
       if (SERVER) await api("DELETE", `/api/exercicios-personalizados/${encodeURIComponent(id)}`);
       delete S.personalizados[id]; commit(); toast("Exercício apagado"); go("#treino");
-    } catch (x) { setErro(x instanceof Error ? x.message : "Não deu para apagar"); setBusy(false); }
+    } catch (x) { setErro(textoDoErro(x, "Não deu para apagar")); setBusy(false); }
   };
   return <>
     <p class="kicker">{C.MUSCLES[p.musculo]?.nm ?? p.musculo} · {ap}</p>

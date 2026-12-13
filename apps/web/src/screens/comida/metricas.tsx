@@ -9,7 +9,7 @@ import { Card, Chip, Seg, toast } from "../../lib/ui/index.tsx";
 
 export function Metricas() {
   const r = regras();
-  const salvar = (patch: Parameters<typeof salvarMedias>[0]) => salvarMedias(patch).then((ok) => toast(ok ? "Ajuste salvo" : "Não deu para salvar agora. Tente de novo."));
+  const salvar = (patch: Parameters<typeof salvarMedias>[0]) => salvarMedias(patch).then((ok) => toast(ok ? "Ajuste salvo" : "Não deu para salvar agora. Tente de novo.", ok ? undefined : { tom: "erro" }));
   return <Card>
     <p class="kicker">Configurações de métricas</p>
     <h2 style="margin-top:6px">O que entra na média</h2>

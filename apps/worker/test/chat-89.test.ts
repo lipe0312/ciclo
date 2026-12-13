@@ -334,6 +334,40 @@ test("Pedir alteração: sem proposta nova a anterior continua pendente; resolvi
   assert.equal((await c("POST", `/api/chat/propostas/${p.id}/alterar`, { texto: "x", provedor: "openai" })).status, 409);
 });
 
+test("rotina no cron (#375): com saúde e transferência em vigor, sem o aceite o dado não vai ao provedor; com o aceite roda; desligado, roda como antes", async () => {
+  const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
+  const ligado = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: ["saude_dados", "transferencia_internacional", "transferencia_ia"].includes(i) || CATALOGO[i].vigente }])) as any;
+  const worker = (await import("../src/index.ts")).default as any;
+  const cron = async (env: any) => { const ps: Promise<unknown>[] = []; await worker.scheduled({ scheduledTime: Date.parse("2026-11-24T12:00:00Z"), cron: "* * * * *" }, env, { waitUntil: (p: Promise<unknown>) => ps.push(p) }); await Promise.all(ps); };
+  const env = makeEnv({ KEK_V1: KEK });
+  const chats = provedores();
+  const { c } = await conta(env, "ana");
+  const ped = await c("POST", "/api/inbox", { text: "troca o supino por outro" });
+  await c("PUT", "/api/chat/rotinas/pedidos", { ligada: true, hora: 9, provedor: "openai" });
+  const uid = env.DB.raw.prepare("SELECT id FROM user LIMIT 1").get().id;
+  env.catalogoConsent = ligado; // o dono publicou: ninguém aceitou ainda
+  const k0 = chats.length; // (a validação da chave já chamou o provedor)
+  await cron(env);
+  assert.equal(chats.length, k0, "sem aceite: nada vai ao provedor");
+  assert.equal(env.DB.raw.prepare("SELECT status FROM inbox WHERE id = ?1").get(ped.data.id).status, "pendente");
+  assert.equal(env.DB.raw.prepare("SELECT ultima_dia FROM rotina_chat").get().ultima_dia, null, "o dia não foi gasto: roda quando a pessoa aceitar");
+  // aceitou saúde e transferência (a de base e a da IA): a rotina roda
+  const aceita = (item: string) => env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, ?2, ?3, ?4)").run(uid, item, ligado[item].versao, Date.now());
+  for (const i of ["saude_dados", "transferencia_internacional", "transferencia_ia"]) aceita(i);
+  await cron(env);
+  assert.ok(chats.length > k0, "com o aceite a rotina chama o provedor");
+  assert.equal(env.DB.raw.prepare("SELECT status FROM inbox WHERE id = ?1").get(ped.data.id).status, "respondido");
+  // desligado (catálogo de hoje): roda sem aceite nenhum, como antes
+  const env2 = makeEnv({ KEK_V1: KEK });
+  const chats2 = provedores();
+  const b = await conta(env2, "bia");
+  await b.c("POST", "/api/inbox", { text: "troca o supino por outro" });
+  await b.c("PUT", "/api/chat/rotinas/pedidos", { ligada: true, hora: 9, provedor: "openai" });
+  const k2 = chats2.length;
+  await cron(env2);
+  assert.ok(chats2.length > k2, "interruptor desligado: comportamento de hoje");
+});
+
 test("rotina 'pedidos': sem chave, teto ou limite o pedido real da pessoa continua pendente (não vira 'respondido')", async () => {
   const worker = (await import("../src/index.ts")).default as any;
   const env = makeEnv({ KEK_V1: KEK });
@@ -367,4 +401,37 @@ test("chave pausada pelo freio automático (#138): o Chat mostra a mensagem fixa
   assert.equal(chats.length, 0, "pausada: nem chama o provedor");
   const row = env.DB.raw.prepare("SELECT status, response FROM inbox WHERE id = ?1").get(ped.data.id);
   assert.equal(row.status, "pendente"); assert.equal(row.response, null);
+});
+
+// #406 "Tentar de novo": a IA falhou (200 com papel "aviso"); refazer a resposta DAQUELA mensagem, só da própria conta
+test("#406 falha da IA vira aviso; reenviar pelo mensagemId responde a mensagem que falhou; outra conta e outra mensagem não", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  provedores(() => ({ texto: "Segunda tentativa fictícia." }));
+  const boa = globalThis.fetch;
+  let falhar = true;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) =>
+    falhar && /chat\/completions/.test(String(url)) ? Response.json({ error: { message: "indisponível" } }, { status: 500 }) : boa(url, init)) as typeof fetch;
+  const a = await conta(env, "ana");
+  const b = await conta(env, "bia");
+  const r = await falar(a.c, "primeira pergunta fictícia");
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.data.mensagem.papel, "aviso", "a falha do provedor vem como aviso");
+  const cid = r.conversaId;
+  const msgs = (await a.c("GET", `/api/conversas/${cid}`)).data.mensagens as { id: string; papel: string }[];
+  const minha = msgs.find((m) => m.papel === "usuario")!.id;
+  // sem o id, a última é o aviso: continua recusando
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai" })).status, 409);
+  // outra conta não refaz a mensagem de ana
+  assert.equal((await b.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha })).status, 404);
+  // id de outra conversa da mesma conta, ou de aviso, não vale
+  const outra = await falar(a.c, "outra conversa fictícia");
+  const outraMinha = ((await a.c("GET", `/api/conversas/${outra.conversaId}`)).data.mensagens as { id: string; papel: string }[]).find((m) => m.papel === "usuario")!.id;
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: outraMinha })).status, 404);
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: msgs.find((m) => m.papel === "aviso")!.id })).status, 404);
+  falhar = false;
+  const ok = await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.data.mensagem.papel, "ia"); assert.equal(ok.data.mensagem.texto, "Segunda tentativa fictícia.");
+  // respondida: não responde de novo
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha })).status, 409);
 });

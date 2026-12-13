@@ -23,6 +23,7 @@ import { lerTreinoDoDia } from "./semana.ts";
 import { mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { chamarProvedor, comChaveDoUsuario } from "./chaves.ts";
 import { subirVersao } from "./versao.ts";
+import { consentiuEnvioIa } from "./consent.ts";
 
 // ---------- ferramentas (as do MCP, pelo papel no Chat) ----------
 // preguiçoso: mcp.ts importa (via mcp-chat.ts) este arquivo, então TOOLS só existe depois de carregar tudo
@@ -200,11 +201,24 @@ export function registerChatIa(on: (m: string, p: string, h: Handler) => void) {
     const b = await readJson<Record<string, unknown>>(req, 4 * 1024);
     const cid = idOk(b.conversaId, "conversa");
     const provedor = oneOf(b.provedor, "provedor", PROVEDORES_IA);
-    const { results } = await env.DB.prepare("SELECT papel, texto FROM conversa_msg WHERE user_id = ?1 AND conversa_id = ?2 ORDER BY created_at DESC, id DESC LIMIT ?3")
-      .bind(u.id, cid, CHAT_IA.historicoMax + 1).all<{ papel: string; texto: string }>();
-    if (!results.length) throw new HttpError(404, "conversa não encontrada");
-    const [ultima, ...antes] = results;
-    if (ultima.papel !== "usuario") throw new HttpError(409, "a última mensagem já foi respondida");
+    // #406 `mensagemId`: refazer a resposta DAQUELA mensagem da pessoa (a IA falhou e ficou um aviso depois dela). Sem ele, vale a última.
+    const mid0 = b.mensagemId == null ? null : idOk(b.mensagemId, "mensagem");
+    let ultima: { papel: string; texto: string }, antes: { papel: string; texto: string }[];
+    if (mid0) {
+      const alvo = await env.DB.prepare("SELECT papel, texto, created_at, id FROM conversa_msg WHERE user_id = ?1 AND conversa_id = ?2 AND id = ?3").bind(u.id, cid, mid0).first<{ papel: string; texto: string; created_at: number; id: string }>();
+      if (!alvo || alvo.papel !== "usuario") throw new HttpError(404, "mensagem não encontrada");
+      const depois = "(created_at > ?3 OR (created_at = ?3 AND id > ?4))";
+      if (await env.DB.prepare(`SELECT 1 AS x FROM conversa_msg WHERE user_id = ?1 AND conversa_id = ?2 AND papel = 'ia' AND ${depois} LIMIT 1`).bind(u.id, cid, alvo.created_at, alvo.id).first()) throw new HttpError(409, "essa mensagem já foi respondida");
+      const { results } = await env.DB.prepare("SELECT papel, texto FROM conversa_msg WHERE user_id = ?1 AND conversa_id = ?2 AND (created_at < ?3 OR (created_at = ?3 AND id < ?4)) ORDER BY created_at DESC, id DESC LIMIT ?5")
+        .bind(u.id, cid, alvo.created_at, alvo.id, CHAT_IA.historicoMax).all<{ papel: string; texto: string }>();
+      ultima = alvo; antes = results;
+    } else {
+      const { results } = await env.DB.prepare("SELECT papel, texto FROM conversa_msg WHERE user_id = ?1 AND conversa_id = ?2 ORDER BY created_at DESC, id DESC LIMIT ?3")
+        .bind(u.id, cid, CHAT_IA.historicoMax + 1).all<{ papel: string; texto: string }>();
+      if (!results.length) throw new HttpError(404, "conversa não encontrada");
+      [ultima, ...antes] = results;
+      if (ultima.papel !== "usuario") throw new HttpError(409, "a última mensagem já foi respondida");
+    }
     const r = await responderComChave(env, u.id, provedor, ultima.texto, today(), { conversaId: cid }, antes.reverse().filter((m) => m.papel !== "aviso"));
     r.texto = (await limpador(env, u.id)).ia(r.texto); // #231 a IA pode repetir um nome
     const mid = id(), now = Date.now();
@@ -336,6 +350,9 @@ export async function rodarRotinas(env: Env, agora = Date.now(), max = 25): Prom
   for (const r of results) {
     const dia = rotinaDevida({ rotina: r.rotina, hora: r.hora, ultimaDia: r.ultima_dia }, agora);
     if (!dia) continue;
+    // #375 sem o consentimento de saúde e de transferência (na versão vigente) o dado não vai ao provedor: a rotina nem marca o dia
+    // (o pedido real fica pendente; quando a pessoa aceitar, roda). Atrás do mesmo interruptor do catálogo: desligado, nada muda.
+    if (!(await consentiuEnvioIa(env, r.user_id))) continue;
     // marca antes (atômico): duas passadas juntas não rodam a mesma rotina duas vezes
     const marca = await env.DB.prepare("UPDATE rotina_chat SET ultima_dia = ?3 WHERE user_id = ?1 AND rotina = ?2 AND ligada = 1 AND (ultima_dia IS NULL OR ultima_dia < ?3) RETURNING rotina").bind(r.user_id, r.rotina, dia).first();
     if (!marca) continue;

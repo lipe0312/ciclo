@@ -17,7 +17,7 @@ globalThis.fetch = async (path, init = {}) => {
   const method = init.method ?? "GET";
   chamadas.push({ method, path: String(path) });
   if (String(path).startsWith("/api/food?")) return Response.json(comida);
-  if (method === "PUT" && String(path).startsWith("/api/food/")) return Response.json({ error: "O registro mudou em outro aparelho." }, { status: 409 });
+  if (method === "PUT" && String(path).startsWith("/api/food/")) return Response.json({ error: "O registro mudou em outro aparelho.", msg_humana: true }, { status: 409 });
   return Response.json({ ok: true });
 };
 

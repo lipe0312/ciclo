@@ -68,7 +68,7 @@ function CartaoFase({ fase, vagas, onSalvo }: { fase: Fase; vagas: C.VagasFase; 
 async function compartilhar(c: Gerado) {
   const texto = `${c.para ? `${c.para}, você` : "Você"} foi convidado para o Ciclo. Abra o link no iPhone (vale 7 dias, uma vez):`;
   if (navigator.share) { try { await navigator.share({ title: "Convite para o Ciclo", text: texto, url: c.link }); return; } catch (e) { if ((e as { name?: string })?.name === "AbortError") return; } }
-  try { await navigator.clipboard.writeText(c.link); toast("Link copiado"); } catch { toast("Copie o link acima"); }
+  try { await navigator.clipboard.writeText(c.link); toast("Link copiado"); } catch { toast("Copie o link acima", { tom: "info" }); }
 }
 
 /** #287 Aviso fixo do topo: esta conta só administra. null = ainda sem a lista (antes do Face ID); a frase final depende da separação. */
@@ -166,7 +166,7 @@ export function Pessoas() {
         <p class="mono tiny">{gerado.link}</p>
         <div class="row wrapx" style="gap:8px;margin-top:6px">
           <button type="button" class="btn pri sm" onClick={() => void compartilhar(gerado)}>Compartilhar</button>
-          <button type="button" class="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(gerado.link); toast("Link copiado"); } catch { toast("Copie o link acima"); } }}>Copiar link</button>
+          <button type="button" class="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(gerado.link); toast("Link copiado"); } catch { toast("Copie o link acima", { tom: "info" }); } }}>Copiar link</button>
         </div>
       </div></div>}
     </section>

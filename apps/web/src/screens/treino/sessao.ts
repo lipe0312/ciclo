@@ -62,7 +62,7 @@ export async function startSession() {
 }
 async function retomar(id: string) {
   if (S.session?.id !== id) await restoreSession(id);
-  if (!running()) return toast("Sem internet");
+  if (!running()) return toast("Sem internet", "erro");
   replace(href("treino", ["ativo", String(curIdx())])); commit(); void loadRefs();
 }
 

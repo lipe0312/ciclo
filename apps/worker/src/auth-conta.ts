@@ -5,18 +5,21 @@
 // de 7 dias e ações sensíveis) e aviso de login em aparelho novo. O caminho do Cloudflare Access saiu.
 // Regras puras no core (conta.ts e cadastro.ts). Aqui: SQL (sempre com bind e user_id), cookie e criptografia.
 import {
-  AUTH_TENTATIVAS, cadastroAindaValido, hojeCadastro, CONSENT_CADASTRO, CONSENT_DOCS, CONSENT_VERSAO, VERSAO_DOC, INVITE_LEN, INVITE_MS, INVITE_MSG, RECOVERY_COUNT, RECOVERY_LEN, SESSION_MAX_MS, aparelhoDe,
-  b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, consentPendente, coseToJwk, counterOk, derToRawEcdsa,
+  AUTH_TENTATIVAS, cadastroAindaValido, hojeCadastro, CONSENT_VERSAO, INVITE_LEN, INVITE_MS, INVITE_MSG, RECOVERY_COUNT, RECOVERY_LEN, SESSION_MAX_MS, aparelhoDe,
+  b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, coseToJwk, counterOk, derToRawEcdsa,
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail,
 } from "@ciclo/core";
+import { aceiteDoCadastro, aceiteLegado, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
-import type { AcaoAdmin, Cadastro, DocConsent, Jwk, ReauthVia } from "@ciclo/core";
+import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
+import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str } from "./http.ts";
+import { erroInterno, logarErro } from "./erro-log.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
 import type { UserRow } from "./auth.ts";
 import type { Handler } from "./comida.ts";
@@ -26,6 +29,7 @@ import {
 } from "./limites.ts";
 import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere } from "./ambiente.ts";
 import { googleGet, googleInicio } from "./auth-google.ts";
+import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
@@ -109,19 +113,21 @@ export async function avisoDeAparelho(env: Env, uid: string, req: Request, now: 
 }
 
 type SessaoRow = UserRow & { sid: string; s_created: number; expires_at: number; s_seen: number | null; s_via: Via; reauth_at: number | null; reauth_via: ReauthVia | null; trava: number; aceites: number };
-const SESSAO_SQL = `SELECT s.id AS sid, s.created_at AS s_created, s.expires_at, s.last_seen_at AS s_seen, s.via AS s_via, s.reauth_at, s.reauth_via, s.trava,
+/** #375 `aceites` = quantos itens de re-aceite estão aceitos AGORA (último evento do item = aceito, na versão vigente; revogado não vale). */
+const sessaoSql = (aceites: string) => `SELECT s.id AS sid, s.created_at AS s_created, s.expires_at, s.last_seen_at AS s_seen, s.via AS s_via, s.reauth_at, s.reauth_via, s.trava,
     u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, u.onboarding_done_at, u.deleted_at,
-    (SELECT COUNT(*) FROM consent c WHERE c.user_id = u.id AND ((c.doc = 'termos' AND c.versao = ?2) OR (c.doc = 'privacidade' AND c.versao = ?3))) AS aceites
+    ${aceites} AS aceites
   FROM sessions s JOIN user u ON u.id = s.user_id WHERE s.id_hash = ?1`;
 
 /** Sessão do cookie, viva (30 dias sem uso e 180 desde o login), sem renovar nem olhar a trava. null = sem sessão.
  *  #288 a da administração vence antes: 12 h desde o login e 30 min sem uso (core/papeis.ts sessaoAdminViva). */
-export async function sessaoDoCookie(req: Request, env: Env, now: number): Promise<{ row: SessaoRow; token: string } | null> {
+export async function sessaoDoCookie(req: Request, env: Env, now: number): Promise<{ row: SessaoRow; token: string; exigidos: number } | null> {
   const token = cookie(req, SESSION_COOKIE);
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
-  const row = await env.DB.prepare(SESSAO_SQL).bind(await sha256Hex(token), CONSENT_VERSAO.termos, CONSENT_VERSAO.privacidade).first<SessaoRow>();
+  const ac = aceitesVigentesSql(catalogoDe(env), "u.id", 2);
+  const row = await env.DB.prepare(sessaoSql(ac.sql)).bind(await sha256Hex(token), ...ac.args).first<SessaoRow>();
   if (!row || !sessaoViva(row, now)) return null;
-  return { row, token };
+  return { row, token, exigidos: ac.exigidos };
 }
 /** #322 A regra de sessão viva (cookie e sucessora do giro): conta ativa, 30 dias sem uso e 180 desde o login; administração, 12 h e 30 min. */
 type Viva = { s_created: number; expires_at: number; s_seen: number | null; role: string; deleted_at: number | null };
@@ -141,8 +147,8 @@ export function exigirMesmaConta(esperada: string | null | undefined, uid: strin
 export async function authenticateSession(req: Request, env: Env, now = Date.now()): Promise<{ user: AuthUser; setCookie?: string; trava?: boolean } | null> {
   const s = await sessaoDoCookie(req, env, now);
   if (!s) return null;
-  const { row, token } = s;
-  const user: AuthUser = { ...userRowToAuth(row), via: "sessao", sessionId: row.sid, reauthAt: row.reauth_at, reauthVia: row.reauth_via, loginVia: row.s_via, aceitePendente: row.aceites < CONSENT_DOCS.length,
+  const { row, token, exigidos } = s;
+  const user: AuthUser = { ...userRowToAuth(row), via: "sessao", sessionId: row.sid, reauthAt: row.reauth_at, reauthVia: row.reauth_via, loginVia: row.s_via, aceitePendente: row.aceites < exigidos,
     contaEsperada: req.headers.get(CONTA_HEADER) };
   if (row.trava || precisaFaceId({ lastSeenAt: row.s_seen, createdAt: row.s_created }, now)) {
     if (!row.trava) await env.DB.prepare("UPDATE sessions SET trava = 1 WHERE id = ?1 AND user_id = ?2").bind(row.sid, row.id).run();
@@ -354,13 +360,11 @@ export async function conferirEmailDoConvite(env: Env, req: Request, ih: string,
   }
   await zerarAlvo(env, alvo);
 }
-/** #62 aceite gravado (termos e privacidade, versão vigente, data e HMAC do IP), amarrado a uma condição SQL do batch.
- *  #204 `docs`: o cadastro passa CONSENT_CADASTRO (+ a confirmação 18+); o aceite de versão nova fica só nos dois documentos. */
-export async function consentStmts(env: Env, req: Request, uid: string, now: number, cond = "1", condArgs: unknown[] = [], docs: readonly DocConsent[] = CONSENT_DOCS) {
+/** #62 aceite gravado, amarrado a uma condição SQL do batch. #375 Uma linha por item (só inserção): versão e hash do texto, UTC do servidor,
+ *  controle acionado e HMAC do IP. O cadastro passa os itens que a pessoa marcou (`cad.aceites`); sem eles, todos os obrigatórios vigentes. */
+export async function consentStmts(env: Env, req: Request, uid: string, now: number, cond = "1", condArgs: unknown[] = [], itens?: readonly ItemConsent[], controle: ControleAceite = "cadastro") {
   const ipHash = await chaveIp(env, req).catch(() => null);
-  return docs.map((doc) => env.DB.prepare(
-    `INSERT OR IGNORE INTO consent (user_id, doc, versao, aceito_em, ip_hash) SELECT ?1, ?2, ?3, ?4, ?5 WHERE ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 5}`)}`)
-    .bind(uid, doc, VERSAO_DOC[doc], now, ipHash, ...condArgs));
+  return aceiteStmts(env, ipHash, uid, now, itens ?? itensExigidosNoCadastro(catalogoDe(env)), controle, cond, condArgs);
 }
 
 /** Usuário já autenticado (cookie ou dev local) — para adicionar passkey. */
@@ -410,9 +414,8 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
     return await tentativa(req, env, path, b, now, (ts) => rotaAuth(req, env, quem, url, path, b, now, ts));
   } catch (e) {
     if (e instanceof EsperaAlvo) return json({ error: e.message, code: e.code }, 429, { "Retry-After": String(e.espera) });
-    if (e instanceof HttpError) return json(e.code ? { error: e.message, code: e.code } : { error: e.message }, e.status);
-    console.error("auth", path, e instanceof Error ? e.name : "erro");
-    return json({ error: "erro interno" }, 500);
+    if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("auth", path, e) : undefined);
+    return erroInterno(logarErro("auth", path, e)); // #452 sem corpo nem e-mail: só rota, nome do erro e o id de correlação
   }
 }
 
@@ -490,8 +493,7 @@ async function logout(req: Request, env: Env) {
     if (token && /^[0-9a-f]{64}$/.test(token)) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(token)).run();
   } catch (e) {
     // banco fora: o cookie sai do navegador do mesmo jeito (a sessão vence sozinha); log só com o nome do erro
-    console.error("auth", "/auth/logout", e instanceof Error ? e.name : "erro");
-    return json({ error: "erro interno" }, 500, { "Set-Cookie": CLEAR_SESSION });
+    return erroInterno(logarErro("auth", "/auth/logout", e), { "Set-Cookie": CLEAR_SESSION });
   }
   return json({ ok: true }, 200, { "Set-Cookie": CLEAR_SESSION });
 }
@@ -646,14 +648,14 @@ function bootstrapOpen(env: Env, c: { o: number; p: number } | null) {
   return !!env.OWNER_SETUP_CODE && env.OWNER_SETUP_CODE.length >= 16 && !!emailValido(env.OWNER_EMAIL) && (c?.o ?? 0) === 0 && (c?.p ?? 0) === 0;
 }
 
-/** #62 cadastro (#173: nome, sobrenome e 18+; sexo e nascimento opcionais) + aceite dos termos e da privacidade na versão vigente. */
-export function cadastroDe(b: Record<string, unknown>, now: number): Cadastro {
+/** #62 cadastro (#173: nome, sobrenome e 18+; sexo e nascimento opcionais) + #375 todos os itens de consentimento obrigatórios (true explícito):
+ *  faltou um, a conta não nasce (400, nada gravado). Os itens marcados vão em `aceites`, gravados na mesma batch da conta. */
+export function cadastroDe(b: Record<string, unknown>, now: number, env?: Env): Cadastro {
   const r = validarCadastro(b, hojeCadastro(now)); // #204 dia de São Paulo
   if (!r.ok) throw new HttpError(400, r.erros.join("; "), "cadastro");
-  const a = b.aceite as Record<string, unknown> | boolean | null | undefined;
-  const aceitou = a === true || (!!a && typeof a === "object" && consentPendente(CONSENT_DOCS.map((d) => ({ doc: d, versao: String(a[d] ?? "") }))).length === 0);
-  if (!aceitou) throw new HttpError(400, "aceite os termos e a privacidade para criar a conta", "aceite");
-  return r.valor!;
+  const a = aceiteDoCadastro(b, env ? catalogoDe(env) : undefined);
+  if (!a.ok) throw new HttpError(400, `aceite o que é obrigatório para criar a conta: ${a.faltam.join(", ")}`, "aceite");
+  return { ...r.valor!, aceites: a.itens };
 }
 
 /** #204 No fim da cerimônia, a idade do cadastro guardado no início é conferida de novo (regra e dia de agora). */
@@ -697,7 +699,7 @@ async function registerOptions(req: Request, env: Env, b: Record<string, unknown
     // O código é exigido sempre antes do Face ID (vazio = errado). Fecha para sempre quando já existe owner ou qualquer passkey.
     await exigirPrimeiroAcessoAberto(env, now);
     await exigirSetupCerto(env, b.setup, b.email, now); // a resposta é a mesma para os dois
-    const cad = cadastroDe(b, now); // #165: o dono fica fora da conta de vagas
+    const cad = cadastroDe(b, now, env); // #165: o dono fica fora da conta de vagas
     targetUid = crypto.randomUUID(); userName = cad.nome;
     data = { mode: "bootstrap", uid: targetUid, nome: cad.nome, email: emailValido(env.OWNER_EMAIL), nova: true, cadastro: cad };
   } else if (b.convite != null) {
@@ -709,7 +711,7 @@ async function registerOptions(req: Request, env: Env, b: Record<string, unknown
       // #234 convite da conta de administração: e-mail do convite, cadastro e quem convidou ainda é o owner. Não ocupa vaga.
       if (inv!.por_role !== "owner") throw conviteInvalido();
       await conferirEmailDoConvite(env, req, ih, b.email, inv!.email!, now);
-      const cad: Cadastro = { ...cadastroDe(b, now), sexo: null, nascimento: null }; // a administração guarda só nome e sobrenome
+      const cad: Cadastro = { ...cadastroDe(b, now, env), sexo: null, nascimento: null }; // a administração guarda só nome e sobrenome
       targetUid = crypto.randomUUID(); userName = cad.nome;
       data = { mode: "convite", uid: targetUid, invite: ih, nome: cad.nome, email: inv!.email, nova: true, cadastro: cad, admin: true, antigo: inv!.created_by };
     } else if (inv!.user_id) {
@@ -719,7 +721,7 @@ async function registerOptions(req: Request, env: Env, b: Record<string, unknown
     } else {
       // #62: o convite é amarrado ao e-mail; outro e-mail = recusado (#172: com espera que dobra por convite)
       await conferirEmailDoConvite(env, req, ih, b.email, inv!.email!, now);
-      const cad = cadastroDe(b, now);
+      const cad = cadastroDe(b, now, env);
       // #165: este convite já reservou a vaga; aqui só confere se as contas não passaram do teto da fase dele (o teto pode ter baixado)
       const fase = await faseDoConvite(env, ih);
       if ((await contasNaoDono(env)) >= tetoVigente(fase, env.MAX_USERS)) throw semVagas(fase);
@@ -785,7 +787,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
           .bind(uid, d.email ?? syntheticEmail(uid), d.nome!, now, teto, ih, cad!.sobrenome, cad!.sexo, cad!.nascimento),
         env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3 AND EXISTS (SELECT 1 FROM user WHERE id = ?2)")
           .bind(ih, uid, now),
-        ...await consentStmts(env, req, uid, now, used, usedArgs, CONSENT_CADASTRO),
+        ...await consentStmts(env, req, uid, now, used, usedArgs, cad!.aceites),
       ]
       : [
         env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id = ?2 AND expires_at > ?3").bind(ih, uid, now),
@@ -817,7 +819,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
         WHERE NOT EXISTS (SELECT 1 FROM user WHERE role = 'owner') AND NOT EXISTS (SELECT 1 FROM passkeys)`)
       .bind(uid, d.email, d.nome!, now, cad.sobrenome, cad.sexo, cad.nascimento);
     try {
-      await env.DB.batch([first, pkInsert(cond, [uid]), ...rc.stmts, ...await consentStmts(env, req, uid, now, cond, [uid], CONSENT_CADASTRO), s.stmt]);
+      await env.DB.batch([first, pkInsert(cond, [uid]), ...rc.stmts, ...await consentStmts(env, req, uid, now, cond, [uid], cad.aceites), s.stmt]);
     } catch (e) {
       if (e instanceof Error && /UNIQUE/i.test(e.message)) throw new HttpError(409, "já existe uma conta com este e-mail; apague-a antes (scripts/limpar-legado.mjs)");
       throw e;
@@ -861,7 +863,7 @@ async function stmtsContaAdmin(env: Env, req: Request, ih: string, uid: string, 
     env.DB.prepare(`UPDATE invites SET created_by = ?4 WHERE created_by = ?5 AND ${used}`).bind(...usedArgs, uid, d.antigo!),
     env.DB.prepare(`UPDATE admin_log SET user_id = ?4 WHERE user_id = ?5 AND ${used}`).bind(...usedArgs, uid, d.antigo!),
     env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at) SELECT ?2, 'conta_admin_criada', NULL, ?3 WHERE ${used}`).bind(...usedArgs),
-    ...await consentStmts(env, req, uid, now, used, usedArgs, CONSENT_CADASTRO),
+    ...await consentStmts(env, req, uid, now, used, usedArgs, cad.aceites),
   ];
 }
 
@@ -1236,13 +1238,45 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     return json({ ok: true, perfil: await perfilConta(env, u.id) });
   });
 
-  // #62 aceite (de novo) da versão vigente dos termos e da privacidade
+  // #375 estado dos consentimentos: versão, data e situação de cada item, os pendentes e o "o que mudou" (livre mesmo com aceite pendente)
+  on("GET", "/api/account/consents", async (_req, env, _p, u) => json(await estadoDosConsentimentos(env, u.id)));
+
+  // #62 aceite (de novo) da versão vigente. #375 `{ itens: { item: true } }` (cada item true explícito; `controle`: reaceite ou privacidade);
+  // o corpo antigo { termos: versão, privacidade: versão } continua valendo e aceita os dois. Só inserção.
   on("POST", "/api/account/consent", async (req, env, _p, u) => {
-    const b = await readJson<Record<string, unknown>>(req, 1024);
-    if (consentPendente(CONSENT_DOCS.map((d) => ({ doc: d, versao: String(b[d] ?? "") }))).length) throw new HttpError(400, "aceite a versão vigente dos termos e da privacidade", "aceite");
-    await env.DB.batch(await consentStmts(env, req, u.id, Date.now()));
-    return json({ ok: true, versoes: CONSENT_VERSAO });
+    const b = await readJson<Record<string, unknown>>(req, 4096);
+    const cat = catalogoDe(env);
+    const novo = typeof b.itens === "object" && b.itens !== null;
+    const entrada = novo ? b.itens : aceiteLegado(b, cat); // #375 o corpo antigo só vale enquanto só termos, privacidade e 18+ são exigidos
+    const v = validarAceite(entrada, cat);
+    if (!v.ok) throw new HttpError(400, `aceite a versão vigente dos itens: ${v.erros.join("; ")}`, "aceite");
+    if (!novo && !(v.itens.includes("termos") && v.itens.includes("privacidade"))) throw new HttpError(400, "aceite a versão vigente dos termos e da privacidade", "aceite");
+    const itens = novo ? v.itens : (["termos", "privacidade"] as ItemConsent[]);
+    const controle = controleDe(b.controle);
+    await env.DB.batch(await consentStmts(env, req, u.id, Date.now(), "1", [], itens, controle));
+    return json({ ok: true, versoes: CONSENT_VERSAO, pendentes: (await estadoDosConsentimentos(env, u.id)).pendentes });
   });
+
+  // #375 revogar (linha nova 'revogado'; nada é apagado). Só o revogável e só o que está aceito. Basta a sessão viva (como no aceite; sessão
+  // travada já volta 401 `faceid` no index.ts). Revogar saúde ou transferência deixa a conta só lendo, exportando e
+  // apagando: esses pedem `confirmar: true` e, sem ele, a resposta (409) traz a consequência (efeito, prazo e como apagar a conta).
+  on("POST", "/api/account/consent/revogar", async (req, env, _p, u) => {
+    const b = await readJson<Record<string, unknown>>(req, 4096);
+    const cat = catalogoDe(env);
+    const v = validarRevogacao(b.itens, estadoConsent(await eventosDe(env, u.id), cat), cat, b.confirmar === true);
+    if (v.precisaConfirmar) return json({ error: "revogar isso deixa a conta só lendo, exportando e apagando: confirme com confirmar: true", code: "confirmar", bloqueia: v.bloqueia, consequencias: v.consequencias }, 409);
+    if (!v.ok) throw new HttpError(400, `não dá para revogar: ${v.erros.join("; ")}`, "revogar");
+    const ipHash = await chaveIp(env, req).catch(() => null);
+    await env.DB.batch(revogarStmts(env, ipHash, u.id, Date.now(), v.itens, controleDe(b.controle, "privacidade")));
+    return json({ ok: true, revogados: v.itens, consequencias: v.consequencias, ...(await estadoDosConsentimentos(env, u.id)) });
+  });
+}
+
+/** Controle acionado do aceite avulso: reaceite (tela de re-aceite) ou privacidade (Conta → Privacidade). O cadastro é fixado pelo servidor. */
+function controleDe(v: unknown, padrao: ControleAceite = "reaceite"): ControleAceite {
+  if (v == null) return padrao;
+  if (v === "reaceite" || v === "privacidade") return v;
+  throw new HttpError(400, "controle: reaceite ou privacidade", "aceite");
 }
 
 // ---- #288 apoio da administração ----

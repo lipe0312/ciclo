@@ -8,7 +8,7 @@ import { DEFAULT_SUB, MapaMusculos } from "../../lib/mapa-musculos/index.tsx";
 import { href } from "../../lib/roteador/index.ts";
 import { MediaBox } from "./midia.tsx";
 import { useTexto } from "../../lib/texto/index.ts";
-import { Estado } from "../../lib/estado/index.tsx";
+import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
 import { DetalhePersonalizado } from "./personalizado.tsx";
 import { CargaExercicio } from "./carga-exercicio.tsx";
 
@@ -18,7 +18,7 @@ const List = ({ title, items, empty }: { title: string; items?: string[]; empty:
 export function Detalhe({ id }: { id: string }) {
   if (C.ehIdPersonalizado(id)) return <DetalhePersonalizado id={id} />; // #107
   const it = C.CATALOG_BY_ID[id], tx = useTexto(id);
-  if (!it) return <Estado tipo="vazio" titulo="Exercício não encontrado" acao={{ label: "Ver exercícios", href: "#treino/exercicios" }} />;
+  if (!it) return <EstadoLento tipo="vazio" titulo="Exercício não encontrado" acao={{ label: "Ver exercícios", href: "#treino/exercicios" }} />;
   const primary = it.subMuscles?.length ? it.subMuscles : it.type === "forca" ? DEFAULT_SUB[it.m] : [];
   const alts = it.type === "cardio" ? C.CARDIO.filter((c) => c.id !== it.id).slice(0, 4) : [];
   return <>

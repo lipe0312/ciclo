@@ -1,6 +1,7 @@
 // Tela Chat (#30 → #134): layout de app de IA. Topo com "Chat" + a IA da chave (seletor só desta conversa) e o menu ⋯
 // (Conversas, Nova conversa, Memória do Chat, Como mudar seu treino). Faixa recolhida com os pedidos da rotina, balões e o
 // composer fixo. O caminho de cada envio vem do estadoIA (#133): nenhum, só conector, chave ou ambos, para qualquer IA.
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import * as CH from "@ciclo/core/chat";
@@ -8,12 +9,17 @@ import type { Route } from "../../lib/roteador/index.ts";
 import { replace } from "../../lib/roteador/index.ts";
 import { S, commit, useStore } from "../../lib/store/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
+import { Simbolo } from "../../lib/marca/index.tsx";
+import { Esqueleto } from "../../lib/aviso/index.tsx";
+import { RodapeConversa, Sugestoes, foiLida, novoDia, primeiraLinha, rotuloDia, useEditando } from "../../lib/conversa/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { useEstadoIa } from "../../lib/sua-ia/estado.ts";
 import { ClaudeLigado, MemoriaCard, loadClaude, useClaude } from "./memoria.tsx";
 import { FaixaPedidos, MiniPrompt } from "./faixa.tsx";
+import { hhmm } from "./caixa.tsx";
 import { Composer } from "./composer.tsx";
-import { abrirConversa, apagarConversa, carregarConversas, chat, iaDoDemo, mudou, novaConversa, novaResposta, propostaMudou, useChat } from "./conversa.ts";
+import { abrirConversa, apagarConversa, carregarConversas, chat, iaDoDemo, mudou, novaConversa, novaResposta, propostaMudou, tentarDeNovo, useChat } from "./conversa.ts";
 import { CardProposta } from "./proposta.tsx";
 import { RotinasCard } from "./rotinas.tsx";
 import type { Envio, MsgChat } from "./conversa.ts";
@@ -30,20 +36,41 @@ function useEnvio(): Envio | null {
   return { modo: estado.estado, caminho: CH.caminhoChat(ia, estado, conta.chaves, chat.chaveEscolhida), ia, aviso: estado.aviso };
 }
 
-function Balao({ m, e }: { m: MsgChat; e: Envio }) {
-  if (m.papel === "usuario") return <div class="ch-msg eu"><p class="ch-txt">{m.texto}</p>{m.anexo && <p class="tiny ch-anexo-nm"><Icon id="cam" />{m.anexo}</p>}</div>;
+/** Texto da IA com hierarquia: a 1ª linha (ou frase curta) em negrito. Tudo por JSX: o texto nunca vira HTML. */
+function TextoIa({ texto }: { texto: string }) {
+  const { titulo, resto } = primeiraLinha(texto);
+  return <>{titulo && <p class="ch-txt ch-tit">{titulo}</p>}{resto && <p class="ch-txt">{resto}</p>}</>;
+}
+
+/** Bolha da IA: avatar Esporos de 24 px (só na 1ª do grupo) + bolha + horário. */
+function LinhaIa({ m, avatar, larga = false, cls = "", children }: { m: MsgChat; avatar: boolean; larga?: boolean; cls?: string; children?: ComponentChildren }) {
+  return <div class={`ch-ia-linha${larga ? " ch-larga" : ""}`}>
+    <span class="ch-av" aria-hidden="true">{avatar && <Simbolo px={24} />}</span>
+    <div class={`ch-msg ia ${cls}`.trim()}>{children}<p class="ch-carimbo">{hhmm(m.criadaEm)}</p></div>
+  </div>;
+}
+
+function Balao({ m, e, i, lida, avatar }: { m: MsgChat; e: Envio; i: number; lida: boolean; avatar: boolean }) {
+  const atraso = { "--ch-i": String(Math.min(i, 5)) };
+  if (m.papel === "usuario") return <div class="ch-msg eu" style={atraso}><p class="ch-txt">{m.texto}</p>{m.anexo && <p class="tiny ch-anexo-nm"><Icon id="cam" />{m.anexo}</p>}
+    <p class="ch-carimbo">{hhmm(m.criadaEm)}{lida && <> · <span class="ch-lida"><Icon id="check" />Lida</span></>}</p></div>;
   if (m.papel === "sem_ia") {
     const s = CH.mensagemSemIa(e.ia, e.aviso);
-    return <div class="ch-msg ia"><p>{s.texto}</p><a class="btn sm pri" href={s.href}><Icon id="key" />{s.botao}</a></div>;
+    return <LinhaIa m={m} avatar={avatar}><p class="ch-txt">{s.texto}</p><a class="btn pri" href={s.href}><Icon id="key" />{s.botao}</a></LinhaIa>;
   }
-  if (m.papel === "pedido") return <div class="ch-msg ia">
-    <p>Virou um pedido na rotina{e.caminho.conector ? ` do ${e.caminho.conector.nome}` : ""}. A resposta aparece na faixa “pedidos na rotina”, lá em cima.</p>
+  if (m.papel === "pedido") return <LinhaIa m={m} avatar={avatar}>
+    <p class="ch-txt">Virou um pedido na rotina{e.caminho.conector ? ` do ${e.caminho.conector.nome}` : ""}. A resposta aparece na faixa “pedidos na rotina”, lá em cima.</p>
     {e.caminho.conector && <MiniPrompt ia={e.caminho.conector} texto={m.texto} />}
-  </div>;
-  if (m.papel === "chave") return <div class="ch-msg ia"><p>Guardei na conversa.</p></div>;
-  return <div class={`ch-msg ia${m.propostas?.length ? " ch-larga" : ""}`}><p class="ch-txt">{m.texto}</p>
-    {m.propostas?.map((p) => <CardProposta key={p.id} p={p} provedor={e.caminho.chave?.provedor ?? null} onMuda={propostaMudou} onResposta={novaResposta} />)}
-  </div>;
+  </LinhaIa>;
+  if (m.papel === "chave") return <LinhaIa m={m} avatar={avatar}><p class="ch-txt">Guardei na conversa.</p></LinhaIa>;
+  if (m.papel === "aviso") return <LinhaIa m={m} avatar={avatar}>
+    <Dica estado="atencao" role="status" texto>{m.texto}</Dica>
+    {m.tentar && <button type="button" class="btn" disabled={chat.pensando} onClick={() => void tentarDeNovo(m.id, e)}><Icon id="cycle" />Tentar de novo</button>}
+  </LinhaIa>;
+  return <LinhaIa m={m} avatar={avatar} larga={!!m.propostas?.length}>
+    <TextoIa texto={m.texto} />
+    {m.propostas?.map((p) => <CardProposta key={p.id} p={p} provedor={e.caminho.chave?.provedor ?? null} onMuda={propostaMudou} onResposta={novaResposta} desfazer />)}
+  </LinhaIa>;
 }
 
 function abrirMenu(e: Envio) {
@@ -102,42 +129,63 @@ const SAUDACAO: Record<CH.ModoChat, string> = {
 export default function Chat({ route }: { route: Route }) {
   useStore(); useChat();
   const e = useEnvio();
+  const editando = useEditando();
   const [foco, setFoco] = useState(0);
+  const draft = (S.ui.inboxDraft ?? "").trim().length > 0;
+  const [tem, setTem] = useState(draft);
+  useEffect(() => { if (tem !== draft) setTem(draft); }); // digitar só vira desenho quando passa a ter (ou deixa de ter) texto
   const fim = useRef<HTMLDivElement>(null);
+  const inicial = useRef(chat.msgs.length); // a cascata é só da 1ª entrada da conversa (M1); mensagem nova entra sem espera
   useEffect(() => { const t = setInterval(loadClaude, 60_000); return () => clearInterval(t); }, []);
   // "Fale com a IA": o pedido chega escrito no composer (não enviado) e sai da URL
   const pre = route.query.texto;
   useEffect(() => {
     if (pre == null) return;
     const v = CH.validarMensagem(pre);
-    if (v.ok) { S.ui.inboxDraft = v.texto; commit(); setFoco((n) => n + 1); }
+    if (v.ok) { S.ui.inboxDraft = v.texto; setTem(true); commit(); setFoco((n) => n + 1); }
     replace("#chat");
   }, [pre]);
   useEffect(() => { fim.current?.scrollIntoView?.({ block: "end" }); }, [chat.msgs.length, chat.pensando]);
-  if (!e) return <div class="ch"><h1>Chat</h1><p class="small sub" role="status">Carregando…</p></div>;
+  if (!e) return <div class="ch"><h1>Chat</h1><Esqueleto linhas={3} /></div>;
   const topo = CH.rotuloTopo(e.caminho);
+  const online = e.modo !== "nenhum";
+  const escolher = (t: string) => { S.ui.inboxDraft = t; setTem(true); commit(); setFoco((n) => n + 1); };
+  const papeis = chat.msgs.map((m) => m.papel);
+  const agora = Date.now();
   return <div class="ch" data-modo={e.modo}>
     <header class="ch-topo">
-      <h1>Chat</h1>
-      {topo && (e.caminho.chaves.length > 1
-        ? <button type="button" class="ch-ia" onClick={() => abrirSeletor(e)} aria-label={`IA desta conversa: ${topo}. Trocar`}>{topo}<Icon id="arrow" cls="ch-seta" /></button>
-        : <span class="ch-ia">{topo}</span>)}
+      <Simbolo px={28} />
+      <div class="ch-titulo">
+        <h1>Chat</h1>
+        <p class="ch-status tiny" data-online={online}><i aria-hidden="true" />{online ? "Online" : "Sem assistente conectado"}{topo && e.caminho.chaves.length <= 1 && <> · <span class="ch-ia">{topo}</span></>}</p>
+      </div>
       <button type="button" class="btn ghost sm ch-mais" aria-label="Conversas e opções do Chat" onClick={() => abrirMenu(e)}><Icon id="chat" />Conversas</button>
     </header>
+    {topo && e.caminho.chaves.length > 1 && <button type="button" class="ch-ia ch-ia-troca" onClick={() => abrirSeletor(e)} aria-label={`IA desta conversa: ${topo}. Trocar`}>{topo}<Icon id="arrow" cls="ch-seta" /></button>}
     <FaixaPedidos ia={e.caminho.conector} />
     <div class="ch-thread" aria-live="polite">
       {!chat.msgs.length && <div class="ch-vazio">
         <h2>Como posso ajudar?</h2>
-        {!(e.modo === "nenhum" && e.aviso?.id.startsWith("testar:")) && <p class="small sub">{SAUDACAO[e.modo]}</p>}
+        {!(e.modo === "nenhum" && e.aviso?.id.startsWith("testar:")) && <Dica estado="info" texto>{SAUDACAO[e.modo]}</Dica>}
         {e.aviso?.id.startsWith("testar:") && e.modo !== "conector"
           ? <p class="small">{e.aviso.texto} <a class="link44" href={e.aviso.href}>Ver o passo a passo</a></p>
-          : e.modo === "nenhum" && (() => { const s = CH.mensagemSemIa(e.ia); return <a class="btn sm pri ch-config" href={s.href}><Icon id="key" />{s.botao}</a>; })()}
-        <div class="chips ch-sugestoes">{CH.SUGESTOES_CHAT.map((t) => <button key={t} type="button" class="chip" onClick={() => { S.ui.inboxDraft = t; commit(); setFoco((n) => n + 1); }}>{t}</button>)}</div>
+          : e.modo === "nenhum" && (() => { const s = CH.mensagemSemIa(e.ia); return <a class="btn pri ch-config" href={s.href}><Icon id="key" />{s.botao}</a>; })()}
       </div>}
-      {chat.msgs.map((m) => <Balao key={m.id} m={m} e={e} />)}
-      {chat.pensando && <div class="ch-msg ia ch-pensando" role="status"><span class="ch-pontos" aria-hidden="true"><i /><i /><i /></span>pensando…</div>}
+      {chat.msgs.map((m, i) => {
+        const ant = chat.msgs[i - 1];
+        return <div key={m.id} class="ch-item" data-cascata={i < inicial.current ? "" : undefined}>
+          {novoDia(ant?.criadaEm ?? null, m.criadaEm) && <p class="ch-dia">{rotuloDia(m.criadaEm, agora)}</p>}
+          <Balao m={m} e={e} i={i} lida={m.papel === "usuario" && foiLida(papeis, i)} avatar={!ant || ant.papel === "usuario" || ant.papel === "aviso"} />
+        </div>;
+      })}
+      {chat.pensando && <div class="ch-ia-linha ch-pensando" role="status">
+        <span class="ch-av" aria-hidden="true"><Simbolo px={24} /></span>
+        <div class="ch-msg ia"><span class="ch-pontos" aria-hidden="true"><i /><i /><i /></span><span class="ch-digitando">digitando…</span></div>
+      </div>}
       <div ref={fim} class="ch-fim" />
     </div>
-    <Composer envio={e} foco={foco} />
+    <RodapeConversa editando={editando} temTexto={draft} sugestoes={!chat.msgs.length ? <Sugestoes itens={CH.SUGESTOES_CHAT} onEscolher={escolher} rotulo="Sugestões para começar" /> : null}>
+      <Composer envio={e} foco={foco} onTexto={setTem} />
+    </RodapeConversa>
   </div>;
 }

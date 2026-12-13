@@ -23,7 +23,7 @@ test("cadastro por convite e do dono gravam o 18+ na consent (versão, data e IP
   const linha = env.DB.raw.prepare("SELECT versao, aceito_em, ip_hash FROM consent WHERE user_id = ?1 AND doc = 'maior18'").get(uid);
   assert.equal(linha.versao, MAIOR18_VERSAO); assert.ok(linha.aceito_em > 0); assert.ok(linha.ip_hash && !String(linha.ip_hash).includes("10.0."), "IP nunca puro");
   const exp = (await as(env, ana.cookie, "GET", "/api/account/export")).data;
-  assert.deepEqual(exp.consent.map((c: any) => c.doc).sort(), ["maior18", "privacidade", "termos"]);
+  assert.deepEqual(exp.consent.map((c: any) => c.item).sort(), ["maior18", "privacidade", "termos"]);
   assert.ok(exp.consent.every((c: any) => !("ip_hash" in c)), "o HMAC do IP não sai no export");
   // o dono (primeiro acesso) também tem o registro
   const donoUid = env.DB.raw.prepare("SELECT id FROM user WHERE role = 'owner'").get().id;
@@ -37,10 +37,11 @@ test("o export leva só os aceites da própria conta (isolamento por user_id): c
   const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
   const contas = [["ana", ana.cookie], ["bia", bia.cookie]] as const;
   // cada conta com versões só dela, nos três documentos: o export de uma não pode trazer nada da outra nem do dono
-  for (const [nome, cookie] of contas) env.DB.raw.prepare("UPDATE consent SET versao = ?2 || '-' || substr(doc, 1, 4) WHERE user_id = ?1").run(await uidDe(env, cookie), nome);
+  // #375 histórico só de inserção: a marca de cada conta entra como linha NOVA (vale o último evento)
+  for (const [nome, cookie] of contas) for (const doc of ["maior18", "privacidade", "termos"]) env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, ?2, ?3, ?4)").run(await uidDe(env, cookie), doc, `${nome}-${doc.slice(0, 4)}`, Date.now());
   for (const [nome, cookie] of contas) {
     const exp = (await as(env, cookie, "GET", "/api/account/export")).data.consent;
-    assert.deepEqual(exp.map((c: any) => [c.doc, c.versao]).sort(), [["maior18", `${nome}-maio`], ["privacidade", `${nome}-priv`], ["termos", `${nome}-term`]], `${nome}: ${JSON.stringify(exp)}`);
+    assert.deepEqual(exp.filter((c: any) => c.versao.startsWith(`${nome}-`)).map((c: any) => [c.item, c.versao]).sort(), [["maior18", `${nome}-maio`], ["privacidade", `${nome}-priv`], ["termos", `${nome}-term`]], `${nome}: ${JSON.stringify(exp)}`);
   }
   // apagar a conta leva o registro junto (FK com ON DELETE CASCADE preservada pela migration)
   const b = await uidDe(env, bia.cookie);

@@ -32,7 +32,7 @@ export default function Avancado() {
   const gravar = (t: TipoPedidoIa, nova: PrefPedidoIa | null) => {
     if (nova) {
       const r = validarPrefPedidoIa(nova, SERVER ? modelos : undefined);
-      if (!r.ok) { toast("Essa escolha não vale mais para as suas chaves."); return; }
+      if (!r.ok) { toast("Essa escolha não vale mais para as suas chaves.", "erro"); return; }
       nova = r.valor;
     }
     const p = S.profile as { iaPedidos?: Record<string, PrefPedidoIa> };

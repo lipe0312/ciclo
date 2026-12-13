@@ -2,7 +2,8 @@
 // logo depois da 1ª tela, para o service worker guardar e a tela abrir sem sinal na academia).
 import type { ComponentChildren, FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { Esqueleto, Estado } from "../estado/index.tsx";
+import { Esqueleto } from "../aviso/esqueleto.tsx";
+import { EstadoLento } from "../aviso/estado-lento.tsx";
 
 type Mod<P> = Promise<{ default: FunctionComponent<P> }>;
 export type TelaLenta<P> = FunctionComponent<P> & { preload: () => Promise<unknown> };
@@ -27,8 +28,8 @@ export function telaLenta<P extends object>(load: () => Mod<P>, opts: { rodape?:
       return () => removeEventListener("hashchange", volta);
     }, [falhou]);
     if (Comp) return <Comp {...props} />;
-    if (falhou) return <><Estado tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setFalhou(false) }}>
-      {navigator.onLine ? "Não deu para abrir esta tela." : "Esta tela ainda não foi guardada no aparelho. Abra de novo com sinal."}</Estado>
+    if (falhou) return <><EstadoLento tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setFalhou(false) }}>
+      {navigator.onLine ? "Não deu para abrir esta tela." : "Esta tela ainda não foi guardada no aparelho. Abra de novo com sinal."}</EstadoLento>
       {opts.rodape && <p class="tiny sub" style="text-align:center">{opts.rodape}</p>}</>;
     return <Esqueleto />;
   }) as TelaLenta<P>;

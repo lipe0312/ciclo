@@ -18,7 +18,7 @@ export function Ajustes() {
     const antes = DIET.aprovacao;
     DIET.aprovacao = x; commit();
     if (!SERVER) return;
-    send("PATCH", "/api/home/preferencias", { comidaAprovacao: x }).then(() => toast("Ajuste salvo")).catch(() => { DIET.aprovacao = antes; commit(); toast("Não deu para salvar agora. Tente de novo."); });
+    send("PATCH", "/api/home/preferencias", { comidaAprovacao: x }).then(() => toast("Ajuste salvo")).catch((e) => { DIET.aprovacao = antes; commit(); if (!e?.status) toast("Não deu para salvar agora. Tente de novo.", "erro"); }); // com status, o send() já avisou (frase do mapa, e "Recarregar" no 409)
   };
   return <Card>
     <p class="kicker">Ajustes</p>

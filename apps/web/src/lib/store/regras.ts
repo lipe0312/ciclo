@@ -349,6 +349,7 @@ export function deleteTemplate(id: string) {
   send("DELETE", `/api/meal-templates/${encodeURIComponent(id)}`).catch(() => {});
 }
 
+
 // ---------- demonstração (?demo): 3 semanas fictícias, só no aparelho ----------
 const DEMO_HIST = "ciclo:v1:demo:dietHist";
 const DEMO_DAYS: [string, number, number][][] = [
