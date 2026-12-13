@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Treino, dieta e vida administrados pelo Claude (MCP) — semana flexível, uso no celular, R$ 0.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "workspaces": [
     "packages/*",

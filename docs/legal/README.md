@@ -17,6 +17,10 @@
 
 O hash da tabela é **conferência**: o módulo `docs/legal/gerado/textos.gerado.ts` (versão, situação, resumo, blocos e hash de cada texto; **a tela ainda não o importa**) é gerado por `node docs/legal/gerar.ts`, que também atualiza a tabela acima. O teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}` (preenchidos pela tela com `/auth/legal`; e-mail em `CONTATO_EMAIL`, fora do git). O nome do serviço nos textos é um só: **Myko Health**.
 
+## Papelada interna da LGPD e da licença (#374, rascunho v1)
+
+Documentos **do dono**, sem dado de ninguém e **fora do hash e do aceite** (não são texto ao titular): [registro das operações](registro-das-operacoes.md) (modelo simplificado da ANPD; é de onde a tela "O que o app guarda de mim" deve ler), [RIPD](ripd.md), [plano de incidente](plano-de-incidente.md), [operadores](operadores.md) e [registro do programa no INPI](inpi.md) (opcional). A licença do código e a troca da MIT: [ADR-0021](../adr/0021-licenca-do-codigo.md). O endereço do canal do titular **nunca** é fixo: vem de `CONTATO_EMAIL`.
+
 ## Como versionar (uma regra só)
 
 1. **Mudou uma letra de um texto = versão nova.** A linha do topo do arquivo é `**Versão:** AAAA-MM-DD · **Situação:** …` (hoje: Rascunho v1) e a seção "Histórico de versões" ganha uma linha.
@@ -67,3 +71,9 @@ Não travam nada. Servem de roteiro para quando houver advogado.
 ## Pontos que os textos deixam marcados
 
 Trechos entre `<!-- [advogado] ... -->` dentro dos `.md` não aparecem na tela e ficam no hash: são os pontos de decisão jurídica (transferência e log na Política, 90 dias e prova do aceite, MP 2.200-2/2001 art. 10, § 2º nos Termos (citação **não conferida**, por isso fora do texto visível), dor no Aviso de saúde, contagem por pessoa na Medição).
+
+## O que o dono faz depois do merge
+
+1. Criar o e-mail do canal do titular e pô-lo em `CONTATO_EMAIL` (secret, fora do git).
+2. Baixar o PDF do DPA vigente da Cloudflare e guardá-lo **fora do git**, anotando versão e data em `operadores.md`.
+3. (Opcional) enviar o registro do programa no INPI, seguindo `inpi.md`: **só esta etapa opcional pede assinatura** (Declaração de Veracidade com certificado ICP-Brasil); as etapas 1 e 2 não pedem.
