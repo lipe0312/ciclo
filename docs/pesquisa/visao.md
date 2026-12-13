@@ -106,7 +106,7 @@ Texto conservador para a tela (rascunho; passa pelo `revisor-lgpd` antes de vira
 
 Nota: guardar versão e hash do texto desse aceite.
 
-Nota: "Nenhuma imagem ou vídeo é gravado nem enviado" exige, na issue de código, teste que prove (CSP `connect-src 'self'`, nenhuma rota de upload).
+Nota: "Nenhuma imagem ou vídeo é gravado nem enviado" exige, na issue de código, testes que provem: CSP `connect-src 'self'`; nenhuma rota de upload; e2e que conta com a câmera e depois confere que IndexedDB, localStorage, Cache Storage e a fila offline não têm quadro nem blob de imagem, e que nenhuma requisição levou corpo binário.
 
 Base: imagem do corpo é dado pessoal (LGPD, art. 5º, I) e pode ser **dado sensível** quando revela saúde ou é biométrica (art. 5º, II); tratamento de dado sensível pede consentimento "de forma específica e destacada, para finalidades específicas" (art. 11, I) ([Lei 13.709/2018](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)). Como a imagem não sai do aparelho, o que o Ciclo trata são só os números; mesmo assim o consentimento fica **por funcionalidade** (conservador). A amplitude nunca é ligada a dor, lesão ou recuperação (RDC 657, P&R perguntas 10 e 11). Palavras como "forma", "corrige", "avalia sua execução" ou "postura certa" **nunca** aparecem na tela, nem negadas (decisão da issue, CONFEF). Para comida e aparelho por foto o texto é outro: lá a foto **sai do aparelho** para a IA que a pessoa escolheu (ver 6 e 7).
 
@@ -127,7 +127,9 @@ O que vai no pedido ao Ciclo: só texto + itens estimados + data/refeição. Nun
 
 **Fluxo B (chat do app com a chave da pessoa):** exige anexar imagem no chat (`cerebro-chat`), mandar ao provedor da chave da pessoa e **não guardar** a imagem (nem em D1 nem em R2). É mudança de worker + front + texto de privacidade; só depois do A.
 
-> Texto da tela: "Fotografe só a comida. A foto vai direto para o provedor da sua chave (Anthropic, OpenAI ou Google), com servidores fora do Brasil, sob os termos dele. O Ciclo não grava a foto, nem em log; guarda só os itens e números que você confirmar."
+> Texto da tela: "Fotografe só a comida. A foto passa pelo Ciclo sem ser gravada e segue para o provedor da sua chave (Anthropic, OpenAI ou Google), com servidores fora do Brasil, sob os termos dele. O Ciclo não grava a foto, nem em log; guarda só os itens e números que você confirmar."
+>
+> Nota: a issue de código exige teste de que a imagem não vai para D1, R2 nem log.
 
 Nota: a Política precisa ser atualizada no mesmo PR de código.
 
