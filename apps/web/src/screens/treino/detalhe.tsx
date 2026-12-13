@@ -4,11 +4,8 @@ import * as C from "@ciclo/core";
 import { useEffect, useState } from "preact/hooks";
 import { S, calc } from "../../lib/store/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
-import { Carrossel } from "../../lib/carrossel/index.tsx";
 import { DEFAULT_SUB, MapaMusculos } from "../../lib/mapa-musculos/index.tsx";
 import { href } from "../../lib/roteador/index.ts";
-import { img } from "../../lib/util.ts";
-import { ExImgs } from "./biblioteca.tsx";
 import { MediaBox } from "./midia.tsx";
 import { useTexto } from "../../lib/texto/index.ts";
 import { Estado } from "../../lib/estado/index.tsx";
@@ -22,14 +19,12 @@ export function Detalhe({ id }: { id: string }) {
   if (C.ehIdPersonalizado(id)) return <DetalhePersonalizado id={id} />; // #107
   const it = C.CATALOG_BY_ID[id], tx = useTexto(id);
   if (!it) return <Estado tipo="vazio" titulo="Exercício não encontrado" acao={{ label: "Ver exercícios", href: "#treino/exercicios" }} />;
-  const src = C.imageSrc(it);
   const primary = it.subMuscles?.length ? it.subMuscles : it.type === "forca" ? DEFAULT_SUB[it.m] : [];
   const alts = it.type === "cardio" ? C.CARDIO.filter((c) => c.id !== it.id).slice(0, 4) : [];
   return <>
     <p class="kicker">{it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${it.kind}` : "Cardio"}</p><h1 style="margin:2px 0 14px">{it.nm}</h1>
     <div class="grid dash"><div class="stack">
-      <Card>{it.images.length ? <Carrossel label="Imagens do exercício" items={it.images.map((n) => <img src={img(src, n)} alt={`${it.nm} · ${n ? "fim" : "início"} do movimento`} width={360} height={240} />)} /> : <ExImgs it={it} size="big" />}
-        <div class="facts num">
+      <Card><div class="facts num" style="margin-top:0">
           {it.type === "forca" ? <><span><b>{it.r[0]}–{it.r[1]}</b> {it.medida === "tempo" ? "s" : "reps"}</span>{it.medida === "ambos" && <span>por tempo ou reps</span>}<span>descanso <b>{it.rest}s</b></span>{it.stretch && <span class="badge">alongado</span>}</>
             : <><span>registro em <b>{it.units.join(" / ")}</b></span><span class="tiny sub">kcal é estimada (MET × peso × tempo)</span></>}
           <span>{it.eq.length ? it.eq.map((e) => C.EQUIPMENT_BY_ID[e]?.nm ?? e).join(" + ") : "sem aparelho"}</span></div></Card>
@@ -43,7 +38,7 @@ export function Detalhe({ id }: { id: string }) {
       {it.type === "forca" && <CargaExercicio id={it.id} />}
       {it.type === "forca" && <AlternativasLazy id={it.id} />}
       {alts.length > 0 && <Card><h2>Alternativas</h2>{alts.map((a) => <a key={a.id} class="alt altlink" href={href("treino", ["exercicio", a.id])}>
-        {a.images.length ? <img src={img(C.imageSrc(a))} alt="" loading="lazy" width={56} height={56} /> : <span class="mbox"><Icon id="dumb" /></span>}<div><h3>{a.nm}</h3></div><Icon id="arrow" /></a>)}</Card>}
+        <span class="mbox"><Icon id="dumb" /></span><div><h3>{a.nm}</h3></div><Icon id="arrow" /></a>)}</Card>}
     </div></div></>;
 }
 

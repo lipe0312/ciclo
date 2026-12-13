@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit } from "../../lib/store/index.ts";
 import { EXB, mName, nomeLugar, suggestFor } from "../../lib/store/regras.ts";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
-import { fmt, img } from "../../lib/util.ts";
-import { ExImgs } from "./biblioteca.tsx";
+import { SemFoto } from "../../lib/sem-foto/index.tsx";
+import { fmt } from "../../lib/util.ts";
 import { Relogio, useTick } from "./relogio.tsx";
 import { BotaoMenu, openEdit, openComoFazer, openFinish, openSkip, openSwap } from "./folhas.tsx";
 import { MediaBox } from "./midia.tsx";
@@ -101,8 +101,7 @@ function Atual({ it, idx }: { it: ItemSessao; idx: number }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => { ref.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, [idx]);
   return <article class={`tl-cur ${skipped ? "skipped" : ""}`} ref={ref} aria-current="step" aria-label={`Exercício atual: ${it.nm}`}>
-    {cat ? <ExImgs it={cat} size="big" /> : <div class="exim big vazio"><Icon id="edit" /></div>}
-    <div class="row between start" style="margin-top:10px"><h2 style="font-size:20px">{it.nm}</h2>
+        <div class="row between start" style="margin-top:10px"><h2 style="font-size:20px">{it.nm}</h2>
       <div class="row" style="gap:4px">{it.trocado && <span class="badge">trocado</span>}{ex?.stretch && <span class="badge">alongado</span>}{it.manual && <span class="badge warn">seu · em revisão</span>}{it.personalizado && <SeloPersonalizado />}</div></div>
     <p class="meta num"><b style="color:var(--txt)">{alvoTxt(it)}</b> · {mName(it.muscle)} · descanso {restFor(S.session.plan, idx)}s{sg.kg && modoDe(it.exerciseId) !== "tempo" ? <> · sugestão <b style="color:var(--txt)">{fmt(sg.kg, 1)} kg × {sg.reps}</b></> : null}</p>
     {sg.note && modoDe(it.exerciseId) !== "tempo" && <p class="tiny sub" style="margin-top:2px">{sg.note}</p>}
@@ -121,7 +120,7 @@ function Mini({ it, idx, cur }: { it: ItemSessao; idx: number; cur: number }) {
   const logs = S.session.logs[it.exerciseId] ?? [], d = logs.filter((l: { done: boolean }) => l.done).length, n = Math.max(it.sets, logs.length), skipped = S.session.skipped[it.exerciseId];
   const state = it.trocado ? "trocado" : skipped ? "não fiz" : d >= n && n > 0 ? "feito" : d > 0 ? `${d}/${n}` : alvoTxt({ ...it, sets: n });
   return <button type="button" class={`tl-mini ${skipped ? "skipped" : ""} ${d >= n && n > 0 ? "feito" : ""}`} onClick={() => goEx(idx)} aria-label={`${it.nm}, ${state}. Abrir`}>
-    <img class="thumb" src={img(it.exerciseId)} alt="" loading="lazy" width={56} height={56} />
+    <SemFoto />
     <span class="tl-mini-t"><b>{it.nm}</b><span class="tiny sub num">{mName(it.muscle)} · {state}</span></span>
     {d >= n && n > 0 ? <Icon id="check" cls="ok" /> : <span class="tiny sub num">{idx < cur ? "voltar" : idx - cur === 1 ? "próximo" : ""}</span>}</button>;
 }

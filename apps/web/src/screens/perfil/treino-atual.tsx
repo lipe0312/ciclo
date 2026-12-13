@@ -8,7 +8,7 @@ import { EXB, profileChanged, salvarPerfil } from "../../lib/store/regras.ts";
 import { SERVER, send } from "../../lib/api/index.ts";
 import { go } from "../../lib/roteador/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
-import { img } from "../../lib/util.ts";
+import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { regenerar } from "../semana/estado.ts";
 import "./treino-atual.css";
 
@@ -96,7 +96,7 @@ function Grupo({ d, g, idx }: { d: C.DivisaoAtual; g: G; idx: number }) {
     <h3>{C.GRUPO_TREINO_NM[g]} <span class="tiny sub num">{n ? `${n} escolhido${n > 1 ? "s" : ""}` : "toque nos que você faz"}</span></h3>
     <div class="ta-grid">{vis.map((e) => { const on = marcado(e.id), parte = C.partePrincipal(e);
       return <button type="button" key={e.id} class="ta-ex" aria-pressed={on} onClick={() => on ? tirar(d, d.exercicios.find((x) => !C.ehLivre(x) && x.id === e.id)!) : addExercicio(d, e.id)}>
-        <img src={img(e.id)} alt="" loading="lazy" width={40} height={40} /><span><b>{e.nm}</b>{parte && <small>{C.parteCurta(parte)}</small>}</span></button>; })}</div>
+        <SemFoto size={40} /><span><b>{e.nm}</b>{parte && <small>{C.parteCurta(parte)}</small>}</span></button>; })}</div>
     {!todos && lista.length > vis.length && <button type="button" class="ta-digite" onClick={() => { expandidos.add(chave); commit(); }}>Ver todos de {C.GRUPO_TREINO_NM[g]} ({lista.length})</button>}
     <DigiteVoce d={d} g={g} uid={`ta-${idx}-${g}`} />
   </section>;

@@ -7,7 +7,7 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import { go, href } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
-import { DOW_NM, img } from "../../lib/util.ts";
+import { DOW_NM } from "../../lib/util.ts";
 import { FotoAparelho } from "../../lib/grade-aparelhos/index.tsx";
 import { apagarLugar, diasDoLugar, kindNm, midiaDoAparelho } from "../../lib/lugares/index.ts";
 import { PassoAPasso } from "./passos.tsx";

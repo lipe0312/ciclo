@@ -9,7 +9,7 @@ import { gymById, mName } from "../../lib/store/regras.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { href } from "../../lib/roteador/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
-import { DOW_NM, img, longDate } from "../../lib/util.ts";
+import { DOW_NM, longDate } from "../../lib/util.ts";
 import { acaoDia, diaDe, garantirSemana, gerarTreino, getSemana, getVazio, marcavel, planoDoDia } from "./estado.ts";
 import type { Dia, Semana } from "./estado.ts";
 import { AvisoFalta } from "./aviso.tsx";
@@ -149,8 +149,7 @@ function Detalhe({ date }: { date: string }) {
 
 function Exercicio({ it }: { it: C.PlanItem }) {
   const cat = C.CATALOG_BY_ID[it.exerciseId];
-  const foto = cat && cat.images.length ? img(C.imageSrc(cat)) : null;
-  const corpo = <>{foto ? <img src={foto} alt="" loading="lazy" width={72} height={48} /> : <span class="sem-semfoto"><Icon id="dumb" /></span>}
+  const corpo = <><span class="sem-semfoto"><Icon id="dumb" /></span>
     <div style="min-width:0"><h3>{it.nm}</h3><p class="tiny sub num">{it.prehab ? "fortalecimento · " : ""}{mName(it.muscle)} · {it.sets} × {it.reps[0]}–{it.reps[1]} · descanso {it.rest}s</p></div></>;
   return cat ? <a class="sem-ex" href={href("treino", ["exercicio", it.exerciseId])}>{corpo}<Icon id="arrow" /></a> : <div class="sem-ex">{corpo}<span /></div>;
 }

@@ -6,7 +6,7 @@ import { EXB, activePlan, dayInput, gymById, mName, profileChanged } from "../..
 import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
-import { img } from "../../lib/util.ts";
+import { SemFoto } from "../../lib/sem-foto/index.tsx";
 
 /** #74 `outra`: troca para outra parte do músculo. Só vale hoje (não fixa "sempre"); a semana repõe a parte que saiu. */
 function pickSwap(idx: number, to: string, scope: "hoje" | "sempre", outra = false) {
@@ -23,7 +23,7 @@ export const Bolinhas = ({ n }: { n: number }) => <span class="ef-dots" role="im
 function AltItem({ a, idx, outra }: { a: C.Alternativa; idx: number; outra?: boolean }) {
   const e = a.ex, parte = C.partePrincipal(e);
   return <div class="alt" style={a.blockedByPain ? "opacity:.5" : ""}>
-    <img src={img(e.id)} alt="" loading="lazy" width={56} height={56} />
+    <SemFoto />
     <div><h3>{e.nm}</h3><p class="tiny sub">{a.motivo}</p>
       <p class="tiny sub alt-meta">{a.familiar && <Dica estado="feito" as="span">você já faz</Dica>}<Bolinhas n={a.nota} />{parte ? <span>{C.parteCurta(parte)}</span> : null}<span>{e.r.join("–")} reps</span>{S.media[e.id] ? <span>você tem vídeo</span> : null}{a.blockedByPain ? <span>força região com dor</span> : null}</p></div>
     {a.blockedByPain ? <Dica estado="atencao" as="span">dor</Dica> : outra

@@ -3,18 +3,9 @@ import { useRef } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { href, replace } from "../../lib/roteador/index.ts";
 import { Chip, Icon } from "../../lib/ui/index.tsx";
-import { img } from "../../lib/util.ts";
 
 const TYPES: [string, string][] = [["", "Todos"], ["forca", "Força"], ["cardio", "Cardio"], ["livre", "Peso livre"], ["maquina", "Máquina"], ["cabo", "Cabo"], ["corpo", "Peso corporal"]];
 const KIND_NM: Record<string, string> = { livre: "peso livre", maquina: "máquina", cabo: "cabo", corpo: "peso corporal" };
-
-/** Card com as 2 imagens (início/fim) alternando; sem a 2ª, fica a 1ª. */
-export function ExImgs({ it, size = "card" }: { it: C.CatalogItem; size?: "card" | "big" }) {
-  const src = C.imageSrc(it);
-  if (!it.images.length) return <div class={`exim ${size} vazio`} aria-hidden="true"><Icon id={it.type === "cardio" ? "clock" : "dumb"} /></div>;
-  const two = it.images.includes(1);
-  return <div class={`exim ${size} ${two ? "duo" : ""}`}><img src={img(src, 0)} alt="" loading="lazy" width={360} height={240} />{two && <img src={img(src, 1)} alt="" loading="lazy" width={360} height={240} />}</div>;
-}
 
 export function Biblioteca({ query }: { query: Record<string, string> }) {
   const q = query.q ?? "", m = (query.m || null) as C.MuscleId | null, eq = query.eq || null, t = query.t || "";
@@ -35,7 +26,6 @@ export function Biblioteca({ query }: { query: Record<string, string> }) {
     </div>
     <p class="small sub num" style="margin:10px 0" role="status">{list.length} exercício(s)</p>
     <div class="libgrid">{list.map((it) => <a key={it.id} class="libcard" href={href("treino", ["exercicio", it.id])}>
-      <ExImgs it={it} />
       <span class="lc-body"><b>{it.nm}</b><span class="tiny sub">{it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${KIND_NM[it.kind]}` : `cardio · ${it.units.join(" / ")}`}</span></span>
     </a>)}</div>
     {!list.length && <p class="sub">Nada encontrado. Tente outra palavra ou limpe os filtros.</p>}
