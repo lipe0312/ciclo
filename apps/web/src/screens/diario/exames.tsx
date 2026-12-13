@@ -11,6 +11,7 @@ import { ONDE_NOME_PII, PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, par
 import type { ContaPii, ResumoPii } from "@ciclo/core/pii";
 import { HttpError } from "../../lib/api/index.ts";
 import { Card, Icon, toast } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { fmt } from "../../lib/util.ts";
 import { D, addExam, removeExam } from "../../lib/diario/estado.ts";
 import type { Exame } from "../../lib/diario/estado.ts";
@@ -26,7 +27,7 @@ function ExameCard({ e }: { e: Exame }) {
     <div class="row between start"><div style="min-width:0"><p class="kicker">Enviado em {dia(e.createdAt)}{e.summary?.data ? ` · laudo de ${e.summary.data.split("-").reverse().join("/")}` : ""}</p><h3 style="margin-top:2px">{e.label}</h3></div>
       {sure ? <button type="button" class="btn sm danger" onClick={del}>Apagar?</button>
         : <button type="button" class="iconbtn" onClick={del} aria-label={`Apagar ${e.label}`}><Icon id="x" /></button>}</div>
-    {e.status === "pendente" && <p class="small" style="margin-top:8px"><span class="badge warn">aguardando o Chat</span> <span class="sub">o texto é apagado na análise ou em {left} dia(s)</span></p>}
+    {e.status === "pendente" && <Dica estado="atencao">aguardando o Chat <span class="sub">· o texto é apagado na análise ou em {left} dia(s)</span></Dica>}
     {e.status === "expirado" && <p class="small sub" style="margin-top:8px"><span class="badge">texto apagado</span> 7 dias sem análise. Envie de novo se quiser.</p>}
     {e.summary && <>
       <ul class="ex-marc">{e.summary.marcadores.map((m, i) => <li key={i} class={`st-${m.status}`}>
@@ -34,7 +35,7 @@ function ExameCard({ e }: { e: Exame }) {
         <span class="num ex-val">{typeof m.valor === "number" ? fmt(m.valor, m.valor % 1 ? 1 : 0) : m.valor}{m.unidade ? ` ${m.unidade}` : ""}</span>
         <span class="tiny sub ex-ref">{m.referencia ? `ref. ${m.referencia} · ` : ""}<b class={`ex-st ${m.status}`}>{ST[m.status]}</b></span></li>)}</ul>
       {e.summary.mudancas.length > 0 && <><h3 style="margin-top:12px">O que muda no plano</h3><ul class="small" style="margin:6px 0 0;padding-left:18px;display:grid;gap:4px">{e.summary.mudancas.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-      <p class="tiny sub dia-aviso"><Icon id="info" />{e.summary.aviso}</p></>}
+      <Dica estado="info" texto role="note" cls="dia-aviso">{e.summary.aviso}</Dica></>}
   </Card>;
 }
 
@@ -54,8 +55,7 @@ function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boole
   // o que fazer; a suspeita numa linha descartada também aparece (não vai, mas a pessoa fica sabendo)
   return <>
     <h2>{bloqueado ? "Ainda não dá para enviar" : "Confira antes de enviar"}</h2>
-    <p class="small dia-aviso ex-pii" id="exBloqueio" role={bloqueado ? "alert" : "status"}><Icon id="info" />
-      <span>{previaPiiExame(p.resumo, { suspeito: p.suspeito, suspeitoFora: p.suspeitoFora, semResultado })}</span></p>
+    <Dica estado={bloqueado ? "atencao" : "info"} texto role={bloqueado ? "alert" : "status"} cls="dia-aviso ex-pii" id="exBloqueio">{previaPiiExame(p.resumo, { suspeito: p.suspeito, suspeitoFora: p.suspeitoFora, semResultado })}</Dica>
     {!semResultado && <p class="small" style="margin-top:4px">{p.descartadas > 0
       ? `Vão só as linhas de resultado e a data da coleta. ${linhas(p.descartadas)} (cabeçalho, cadastro, observações).`
       : "Vão só as linhas de resultado e a data da coleta."}</p>}

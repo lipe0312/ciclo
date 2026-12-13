@@ -65,3 +65,7 @@ Graphify (`graphify benchmark`, 6.142 nós): "10,9× menos tokens por consulta".
 
 ## Fontes
 Subagentes e `[agents]`: developers.openai.com/codex/subagents · Skills: developers.openai.com/codex/skills · Config avançada e perfis: developers.openai.com/codex/config-advanced · AGENTS.md: developers.openai.com/codex/agent-configuration/agents-md · Subagentes do Claude Code: code.claude.com/docs/en/sub-agents.
+
+## Skills de terceiros (vendorizadas em `.claude/skills/`)
+- `security-audit` (Cloudflare, MIT, commit `b76cf16`): auditoria geral e caça a bugs de segurança do repositório inteiro, em fases com verificador independente. Complementa o `guarda-seguranca` (que olha só o diff do PR). Uso: "faça uma auditoria de segurança deste código". Relatório sai fora do repo; não testa endpoint em produção. O `deps/scan-deps.cjs` só usa rede (OSV, registries) com `--yes`.
+- `impeccable` (pbakaus, Apache-2.0, v4.13.8, commit `d5d8b75`): revisão final de design UX/UI quando a issue mexe em tela (`/impeccable audit` ou `critique`), depois do `ui-reviewer`. Instalada sem o hook de projeto do instalador. O launcher baixa o motor do GitHub Releases na 1ª vez, conferido pelo sha256 de `scripts/engine-checksums.txt`. O nosso `docs/DESIGN.md` continua sendo a fonte dos tokens.
