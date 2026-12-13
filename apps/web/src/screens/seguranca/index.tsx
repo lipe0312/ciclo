@@ -10,6 +10,7 @@ import type { Link } from "./textos.ts";
 import { Links } from "./links.tsx";
 import { VersaoLinha, useSaude } from "./versao.tsx";
 import PorQueESeguro from "./chave.tsx";
+import { Marca } from "../../lib/marca/index.tsx";
 
 const Tecnico = ({ itens, links }: { itens: string[]; links: Link[] }) =>
   <details class="cad-doc seg-tec"><summary>Para quem é técnico</summary>
@@ -42,7 +43,7 @@ export default function Seguranca({ route }: { route: Route }) {
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
   const chave = route.parts[0] === "chave";
   return <div class="entrar legal seg-pag">
-    <div class="brand entrar-brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
+    <Marca cls="entrar-brand" />
     {chave ? <PorQueESeguro /> : <Pagina />}
     <nav class="legal-nav" aria-label="Segurança">
       <a class="btn ghost" href={chave ? "#seguranca" : "#termos"}>{chave ? "Ver a página de segurança" : "Ler os termos"}</a>

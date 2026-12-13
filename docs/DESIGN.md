@@ -2,7 +2,7 @@
 
 > A fonte da verdade visual são os tokens em `apps/web/src/app.css`. Mudou aqui, muda lá. Direção feita com as skills `ui-build`, `ui-design-references` e `web-design-guidelines` (Vercel).
 >
-> **Identidade D-01 decidida (#381, `docs/design/decisao-identidade.md`).** As seções abaixo já descrevem o alvo. O `app.css` passa a segui-las pelas issues de aplicação listadas no fim daquele documento; até lá, o código ainda pode estar no visual antigo (verde-limão).
+> **Identidade D-01 decidida (#381, `docs/design/decisao-identidade.md`).** As seções abaixo já descrevem o alvo. O `app.css` já tem os 5 temas (#410, sem verde-limão); as demais issues de aplicação estão listadas no fim daquele documento.
 
 ## Atmosfera
 É uma ferramenta de academia, não um app de startup: números grandes e tabulares, uma cor de destaque por tema, usável com uma mão, suada, entre séries. O acabamento é de **vidro líquido discreto**: o vidro fica na navegação, nas sheets e nos boxes de métrica, e o conteúdo fica em superfície sólida. Cada tela tem um ponto focal. O movimento é de mola e responde ao dedo. Nada que não ajude a decidir ou registrar.
@@ -25,7 +25,8 @@ São 5 temas, todos aprovados. O usuário escolhe o tema no cadastro e em Conta,
 | **Musgo** | `#0D100C` / `#161A14` | `#EEF2E9` / `#A9B2A0` | `#A9D48C` / `#0D100C` | `#88D2A9` · `#E0C365` · `#A9C694` |
 | ↳ claro | `#F5F7F2` / `#FFFFFF` | `#12160F` / `#545C4D` | `#3B6A2A` / `#FFFFFF` | `#276A4D` · `#785911` · `#456438` |
 
-- Os outros tokens (`--sup-2`, `--borda`, `--acc` para texto, `--ok/--warn/--bad/--info`, reflexo `--c1..--c4`) ficam em `js/temas.js` do preview D-01 e vão para o `app.css` na issue de tokens.
+- Os outros tokens (`--sup-2`, `--borda`, `--acc` para texto, `--ok/--warn/--bad/--info`, reflexo `--c1..--c4`) estão no `app.css` (#410), com os mesmos valores de `packages/core/src/temas.ts`; o teste `apps/web/test/temas-410.test.ts` confere cada um.
+- **Atributos no `<html>`:** sem nenhum = **Reishi escuro** (decisão do dono, 12/12). `data-modo="claro"` troca o modo; `data-tema="trufa|lume|enoki|musgo"` troca o tema. "Seguir o sistema" é escolha explícita (script antes da pintura, #397/#398); o CSS não lê `prefers-color-scheme`.
 - **Contraste é medido, não estimado**: texto ≥ 4,5:1 e peça de interface ≥ 3:1. Isso vale também no pior caso do vidro (um bloco branco ou preto passando atrás) e para as cores de dica sobre o cartão e sobre o próprio tom. Hoje são 380 linhas e todas passam.
 - O reflexo `--c1..--c4` é **só realce**: borda do vidro a no máximo 20–30%, luz de fundo fraca e marca. Nunca é fundo de texto.
 
@@ -34,15 +35,15 @@ Os valores abaixo são os do código (D-03, #383). As tabelas de Cor e Movimento
 
 | Grupo | Tokens (valor de hoje) |
 |---|---|
-| Cor (claro e escuro) | `--bg` `--sup` `--sup-2` `--sup-3` `--txt` `--sub` `--borda` `--borda-ctrl` `--acc` `--acc-bg` `--acc-txt` `--foco` `--ok` `--warn` `--bad` `--info` `--hatch` `--scrim` |
-| Cor fixa (igual nos dois temas) | `--on-cor` e `--papel` (branco), `--mask-on`, `--card-dark-bg` / `-txt` / `-sub` (cartão escuro), `--dor-1` `--dor-2` `--dor-2-bg` `--dor-3` (mapa de dor), `--diff-menos` `--diff-mais` |
+| Cor (por tema e modo) | `--bg` `--sup` `--sup-2` `--sup-3` `--txt` `--sub` `--borda` `--borda-ctrl` `--acc` `--acc-bg` `--acc-txt` `--acc-suave` `--foco` `--on-cor` `--ok` `--warn` `--bad` `--info` `--c1`…`--c4` `--st-feito` `--st-atencao` `--st-falta` (+ `-f`) `--hatch`; `--scrim` e `--lavagem` (luz de fundo) são comuns |
+| Cor fixa (igual em todos os temas) | `--papel` (branco), `--mask-on`, `--card-dark-bg` / `-txt` / `-sub` (cartão escuro), `--dor-1` `--dor-2` `--dor-2-bg` `--dor-3` (mapa de dor), `--diff-menos` `--diff-mais` |
 | Espaço | `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 24 px (escala de 4), mais os meios-degraus que o app já usa: `--sp-px` 1, `--sp-0` 2, `--sp-0b` 3, `--sp-1b` 6, `--sp-2b` 10, `--sp-2c` 9, `--sp-3b` 14, `--sp-4b` 18, `--sp-4c` 20, `--sp-5b` 22, `--sp-6` 28, `--sp-7` 32, `--sp-8` 40, `--sp-9` 48, `--sp-nav` 104 (reserva da barra inferior), `--sp-rodape` 120 |
 | Raio | `--r` 12 (cartão, estado), `--r-btn` 10 (botão, input, segmento), `--r-chip` 999, `--r-sheet` 16 (topo da sheet), `--r-circ` 50%, `--r-3` `--r-4` `--r-6` `--r-8` `--r-9` |
 | Alvo | `--alvo` 44 px: menor área de toque |
 | Movimento | `--dur-0` 80, `--dur-1` 150, `--dur-2` 200, `--dur-3` 250 ms; `--dur-pulse` 1 s, `--dur-pisca` 1,2 s, `--dur-pulso` 2,4 s, `--dur-alterna` 3 s (ciclos de animação); `--ease` `cubic-bezier(.2,.8,.2,1)` |
-| Profundidade e layout | `--sombra-1` (cartões) e `--sombra-2` (cartão aberto), hoje sem sombra; `--raio-cartao` 12 px; `--gap-cartao` 12 px; `--margem` 16 px (32 px a partir de 960 px); `--sheet-largura` 600 px. Os valores novos (raio 22–38, gap 10–12, margem de 40 px no computador, sombras) entram na #410 e na #418 trocando só estes tokens |
-| Vidro | `--glass-bg`, `--glass-blur`, `--glass-sat`, `--glass-borda`, `--glass-brilho`: hoje reproduzem a superfície sólida (receita `.vidro`, ainda sem uso). `data-vidro="solido"` no `html`, ou `prefers-reduced-transparency: reduce`, força opaco, sem blur e sem brilho |
-| Fonte | `--font` |
+| Profundidade e layout | `--sombra-1` (cartões) e `--sombra-2` (cartão aberto) por aparência, `--borda-luz` (brilho de 1 px no topo do cartão); `--raio-cartao` 12 px; `--gap-cartao` 12 px; `--margem` 16 px (32 px a partir de 960 px); `--sheet-largura` 600 px. Os valores novos de raio 22–38, gap 10–12 e margem de 40 px no computador entram na #418 trocando só estes tokens |
+| Vidro | `--glass-tom` (fundo do tema a 82% no escuro, superfície a 84% no claro), `--glass-bg`, `--glass-blur` 24 px, `--glass-sat` 160%, `--glass-borda`, `--glass-brilho`, `--glass-sombra`: receita `.vidro` e `[data-destaque]` (as peças a aplicam nas issues de aplicação). `data-vidro="solido"` no `html`, ou `prefers-reduced-transparency: reduce`, força opaco, sem blur e sem brilho |
+| Fonte | `--f-tit` `--f-corpo` `--f-num` (e `--font`, alias de `--f-corpo`) |
 
 ### Espaço, raio, alvo (alvo da identidade)
 | Token | Valor | Uso |
@@ -55,7 +56,10 @@ Os valores abaixo são os do código (D-03, #383). As tabelas de Cor e Movimento
 | `--alvo` | 44 px | menor área de toque |
 
 ### Tipografia
-**Hoje o app usa a pilha do sistema** (`--font`: `system-ui`, `-apple-system`, `Segoe UI`, `Roboto`); nenhuma fonte é baixada (o nome "Inter" na pilha só vale se já estiver instalada no aparelho). **O alvo** é Plus Jakarta Sans nos títulos (26,6 KB) e Inter no texto e nos números tabulares (47,1 KB), self-host em woff2 variável, subset latin, `font-display: swap`, OFL 1.1; só entra pela issue de aplicação da fonte. Corpo 15 px; `.small` 13; `.tiny` 12; `h2` 17; `h1` 22–28 (clamp); `.big` 34 (um por cartão). **Inputs com 16 px no celular** (o iOS não dá zoom). Números com `tabular-nums` (`.num`).
+**Fontes (#407):** Plus Jakarta Sans nos títulos (26,6 KB) e Inter no texto e nos números (47,1 KB), self-host em `public/fonts/` (woff2 variável 400–800, subset latin, `font-display: swap`, OFL 1.1; total 73,7 KB, teto 80 KB). Tokens `--f-tit` (Jakarta), `--f-corpo` e `--f-num` (Inter), reserva `system-ui,-apple-system,sans-serif`; `--font` é alias de `--f-corpo`. CSP `default-src 'self'` cobre a fonte; nada de CDN. Corpo 16 px, linha 1,45; `.small` 13; `.tiny` 12; títulos com `letter-spacing:-.022em` e linha 1,12: `h1` 28–32 px (clamp) peso 700, `h2` 20 px peso 700, `h3` 16 px peso 650; `.big` 34 (um por cartão). **Inputs com 16 px no celular** (o iOS não dá zoom). Números com `tabular-nums` (`.num`).
+
+### Marca (#408)
+Nome final **Myko Health** (curto "myko"). Marca **B · Esporos**: três discos que se sobrepõem (treino, comida, descanso), cores do tema; abaixo de 24 px o glifo sólido (3 discos separados, uma cor). Ícones em `public/`: `icon-512`/`icon-192` (cantos arredondados), `icon-maskable-512` (glifo na zona segura de 80%), `apple-touch-icon` 180 (quadrado cheio), `favicon-32`/`16` e `icon.svg` (glifo sólido). Cor: destaque do Reishi escuro `#E4E6EB` sobre `#111113`. Componente: `lib/marca`.
 
 ### Movimento
 Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) convertidas em curvas CSS `linear()` (`molas.css`), mais dois canvas WebGL2 pequenos (fundo e barra) carregados sob demanda (3,7 KB gzip).

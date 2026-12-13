@@ -4,5 +4,5 @@ import "../../app.css";
 import "./autorizar.css";
 import { Autorizar } from "./index.tsx";
 
-try { const t = localStorage.getItem("ciclo:theme"); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch { /* sem storage */ }
+try { const t = localStorage.getItem("ciclo:theme"); if (t) document.documentElement.dataset.modo = JSON.parse(t) === "light" ? "claro" : "escuro"; } catch { /* sem storage */ }
 render(<Autorizar req={new URLSearchParams(location.search).get("req") ?? ""} />, document.getElementById("app")!);

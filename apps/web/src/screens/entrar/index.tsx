@@ -15,6 +15,7 @@ import { Turnstile } from "./turnstile.tsx";
 import { appInstalado } from "./instalar-evento.ts"; // #175 também guarda o beforeinstallprompt desde o pacote inicial
 import { SeusDados } from "../conta/dados.tsx";
 import "./entrar.css";
+import { Marca } from "../../lib/marca/index.tsx";
 
 /** #173 o cadastro (e o que vem com ele: termos, aviso de app, 2º jeito) só baixa ao abrir um convite ou o primeiro acesso do dono. */
 const carregarCadastro = () => import("./cadastro.tsx").then((m) => m.Cadastro);
@@ -107,7 +108,7 @@ export default function Entrar({ route }: { route: Route }) {
   const rodape = <p class="entrar-rodape tiny sub"><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></p>;
 
   return <div class="entrar">
-    <div class="brand entrar-brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
+    <Marca cls="entrar-brand" />
 
     {modo === "inicio" && <>
       {bemVindo ? <><h1>Bem-vindo de volta</h1><p class="sub">Toque para entrar.</p></> : <>
