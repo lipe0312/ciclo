@@ -15,6 +15,6 @@ export function seguir(plan: C.DayPlan): boolean {
   S.session = r.sessao; S.ui.treinoVisto = r.sessao.plan.doDia ?? null; S.ui.avisoSessao = r.aviso;
   // sem rede o `send` põe na fila e reenvia; recusado pelo servidor: avisa (a mudança vale neste aparelho)
   void send("PUT", `/api/sessions/${encodeURIComponent(s.id)}/plan`, { plan: r.sessao.plan })
-    .catch(() => toast("A mudança do treino não foi salva no servidor: vale só neste aparelho"));
+    .catch(() => toast("A mudança do treino não foi salva no servidor: vale só neste aparelho", { tom: "erro" }));
   return true;
 }

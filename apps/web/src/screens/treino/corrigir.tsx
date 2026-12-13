@@ -7,6 +7,7 @@ import { SERVER, api } from "../../lib/api/index.ts";
 import { SheetHead, openSheet } from "../../lib/folha/index.tsx";
 import "./corrigir.css";
 import { Icon, toast } from "../../lib/ui/index.tsx";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 interface Serie { exerciseId: string; setNo: number; kg: number | null; reps: number | null; segundos: number | null }
 interface Item { exerciseId: string; nm?: string; muscle?: string }
@@ -43,7 +44,7 @@ function Corrigir({ id }: { id: string }) {
   const rodar = async (f: () => Promise<void>, ok: string) => {
     setBusy(true);
     try { await f(); await carregar(); semanaDeNovo(); commit(); toast(ok); }
-    catch (e: any) { toast(e?.status ? e.message : "Sem conexão: tente de novo com sinal"); }
+    catch (e) { toast(textoDoErro(e, "Sem conexão: tente de novo com sinal"), { tom: "erro" }); }
     setBusy(false);
   };
   if (erro) return <><SheetHead kicker="Corrigir treino" title="Sem conexão" /><p class="small sub" style="margin-top:8px">Abra de novo com sinal para corrigir.</p></>;

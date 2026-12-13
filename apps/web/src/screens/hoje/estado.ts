@@ -4,6 +4,7 @@ import * as C from "@ciclo/core";
 import { S, commit, today } from "../../lib/store/index.ts";
 import { SERVER, api, ehContaAdmin } from "../../lib/api/index.ts";
 import { lsGet, lsSet } from "../../lib/util.ts";
+import { logDev } from "../../lib/aviso/log.ts";
 
 const CACHE = `ciclo:v1:${SERVER ? "srv" : "demo"}:home:${today}`;
 export interface Carga { view: C.HomeView | null; carregando: boolean; erro: boolean }
@@ -37,7 +38,7 @@ export function carregarHome(force = false): Promise<void> {
     } catch (e) {
       // #287 403 conta_admin não é falta de rede: o api() já levou a conta de administração para Pessoas
       if (!H.view && !ehContaAdmin(e)) H.erro = true;
-      if (!SERVER) console.error("home (demo)", e instanceof Error ? e.message : e);
+      if (!SERVER) logDev("home (demo)", e);
     } finally { H.carregando = false; commit(); }
   })();
   return pedido;

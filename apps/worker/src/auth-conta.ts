@@ -17,6 +17,7 @@ import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
 import type { AcaoAdmin, Cadastro, DocConsent, Jwk, ReauthVia } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str } from "./http.ts";
+import { erroInterno, logarErro } from "./erro-log.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
 import type { UserRow } from "./auth.ts";
 import type { Handler } from "./comida.ts";
@@ -411,8 +412,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
   } catch (e) {
     if (e instanceof EsperaAlvo) return json({ error: e.message, code: e.code }, 429, { "Retry-After": String(e.espera) });
     if (e instanceof HttpError) return json(e.code ? { error: e.message, code: e.code } : { error: e.message }, e.status);
-    console.error("auth", path, e instanceof Error ? e.name : "erro");
-    return json({ error: "erro interno" }, 500);
+    return erroInterno(logarErro("auth", path, e)); // #452 sem corpo nem e-mail: só rota, nome do erro e o id de correlação
   }
 }
 
@@ -490,8 +490,7 @@ async function logout(req: Request, env: Env) {
     if (token && /^[0-9a-f]{64}$/.test(token)) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(token)).run();
   } catch (e) {
     // banco fora: o cookie sai do navegador do mesmo jeito (a sessão vence sozinha); log só com o nome do erro
-    console.error("auth", "/auth/logout", e instanceof Error ? e.name : "erro");
-    return json({ error: "erro interno" }, 500, { "Set-Cookie": CLEAR_SESSION });
+    return erroInterno(logarErro("auth", "/auth/logout", e), { "Set-Cookie": CLEAR_SESSION });
   }
   return json({ ok: true }, 200, { "Set-Cookie": CLEAR_SESSION });
 }

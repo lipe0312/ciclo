@@ -20,7 +20,7 @@ import { AvisoSemAcademia } from "./aviso-sem-academia.tsx";
 import { abrirEmpurrar, abrirMover, abrirRegenerar, abrirTrocar, aberto, diaCurto } from "./folhas.tsx";
 import { abrirGerarOutro } from "../treino/gerar.tsx";
 import "./semana.css";
-import { Estado } from "../../lib/estado/index.tsx";
+import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
 import { AbasTreino } from "../../lib/abas-treino/index.tsx";
 
 const SEM_PLANO: Record<C.DayStatus, string> = {
@@ -122,7 +122,7 @@ function Lista({ s }: { s: Semana }) {
 
 function Detalhe({ date }: { date: string }) {
   const s = getSemana(), d = diaDe(date);
-  if (!s || !d) return <Estado tipo="vazio" titulo="Dia fora desta semana" acao={{ label: "Ver a semana", href: "#semana" }} />;
+  if (!s || !d) return <EstadoLento tipo="vazio" titulo="Dia fora desta semana" acao={{ label: "Ver a semana", href: "#semana" }} />;
   const p = planoDoDia(d); // #108 o treino salvo do dia, nunca um extra calculado na hora
   const pode = aberto(d);
   return <>

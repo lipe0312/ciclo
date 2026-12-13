@@ -7,9 +7,9 @@ import { SERVER, api, onQueue, queue, souContaAdmin } from "./lib/api/index.ts";
 import { useRoute } from "./lib/roteador/index.ts";
 import type { Route } from "./lib/roteador/index.ts";
 import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
-import { Faixa, hideFaixa, setFaixaRerender, showFaixa } from "./lib/faixa/index.tsx";
+import { Faixa, Toast, hideFaixa, setFaixaRerender, showFaixa } from "./lib/aviso/index.tsx";
 import { MiniBarra } from "./lib/mini-barra/index.tsx";
-import { Icon, Toast } from "./lib/ui/index.tsx";
+import { Icon } from "./lib/ui/index.tsx";
 import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
 import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)

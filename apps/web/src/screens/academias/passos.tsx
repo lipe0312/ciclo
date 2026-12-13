@@ -12,6 +12,7 @@ import type { LugarRascunho } from "../../lib/lugares/index.ts";
 import { SeletorDeLocal } from "./mapa.tsx";
 import { classePulso, pararPulso } from "../../lib/pulso/index.ts";
 import "./academias.css";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 /** #63 Nenhum aparelho vem marcado de fábrica (a pessoa marca o que tem; "Academia completa" marca tudo de uma vez). */
 const PRESET: Record<C.PlaceKind, string[]> = { academia: [], casa: [], hotel: [] };
@@ -70,7 +71,7 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
   const salvar = async () => {
     setBusy(true);
     try { const g = await salvarLugar(id, d); toast(editar ? "Lugar atualizado" : "Lugar criado"); onDone(g); }
-    catch (e: any) { toast(e?.message || "Não consegui salvar"); }
+    catch (e: any) { toast(textoDoErro(e, "Não consegui salvar"), { tom: "erro" }); }
     finally { setBusy(false); }
   };
   return <div class="pp lug-pp">

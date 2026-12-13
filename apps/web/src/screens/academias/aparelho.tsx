@@ -9,7 +9,8 @@ import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { FotoAparelho } from "../../lib/grade-aparelhos/index.tsx";
 import { enviarMidia, midiaDoAparelho } from "../../lib/lugares/index.ts";
 import "./academias.css";
-import { Estado } from "../../lib/estado/index.tsx";
+import { Estado } from "../../lib/aviso/index.tsx";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 function Item({ m }: { m: GymMedia }) {
   return <li class="lug-midia">
@@ -34,7 +35,7 @@ export function PaginaAparelho({ gym, eqId }: { gym: Gym; eqId: string }) {
     try {
       const r = await enviarMidia(f, gym.id, eqId, nota, setStatus);
       setNota(""); setStatus(r.aviso ? `Salvo. ${r.aviso}` : "Salvo."); toast("Mídia salva");
-    } catch (err: any) { setStatus(""); toast(err?.message || "Não consegui enviar; tente no Wi-Fi"); setStatus(err?.message || "Falhou o envio."); }
+    } catch (err) { setStatus(""); toast(textoDoErro(err, "Não consegui enviar; tente no Wi-Fi"), { tom: "erro" }); setStatus(textoDoErro(err, "Falhou o envio.")); }
     finally { setBusy(false); }
   };
 

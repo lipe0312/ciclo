@@ -6,6 +6,7 @@ import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mo
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
+import { erroInterno, logarErro } from "./erro-log.ts";
 import { responderNaCaixa } from "./cerebro.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
@@ -790,8 +791,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       return res;
     } catch (e) {
       if (e instanceof HttpError) return e.resposta();
-      console.error("api", r.path, e instanceof Error ? e.name : "erro");
-      return json({ error: "erro interno" }, 500);
+      return erroInterno(logarErro("api", r.path, e)); // #452 rota + nome do erro + id de correlação (o id vai na resposta, "código ABC123")
     }
   }
   return json({ error: "rota não encontrada" }, 404);

@@ -37,7 +37,7 @@ function addExercicio(d: C.DivisaoAtual, id: string) {
 }
 function addLivre(d: C.DivisaoAtual, texto: string, g: G): boolean {
   const nome = C.textoLivreValido(texto, C.TREINO_ATUAL_LIM.livre);
-  if (!nome) { toast(`Use de 2 a ${C.TREINO_ATUAL_LIM.livre} letras, sem < >`); return false; }
+  if (!nome) { toast(`Use de 2 a ${C.TREINO_ATUAL_LIM.livre} letras, sem < >`, { tom: "erro" }); return false; }
   if (d.exercicios.some((x) => C.ehLivre(x) && C.norm(x.nome) === C.norm(nome))) return true;
   if (d.exercicios.length >= C.TREINO_ATUAL_LIM.exercicios) { toast(`Até ${C.TREINO_ATUAL_LIM.exercicios} exercícios por treino`); return false; }
   d.exercicios.push({ nome, grupo: g }); salvar(); return true;

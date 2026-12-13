@@ -3,8 +3,9 @@
 import * as C from "@ciclo/core";
 import { S, adotarTreinoDeHoje, commit, monday, today } from "../../lib/store/index.ts";
 import { SERVER, api, ehContaAdmin } from "../../lib/api/index.ts";
-import { toast } from "../../lib/ui/index.tsx";
+import { logDev, toast } from "../../lib/aviso/index.tsx";
 import { lsGet, lsSet } from "../../lib/util.ts";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 // #82 a demonstração (planWeek, weekView… no navegador) só baixa no ?demo: fora do JS inicial do servidor
 const carregarDemo = () => import("./demo.ts").then((m) => m.demo);
 
@@ -43,8 +44,8 @@ export function garantirSemana(force = false): Promise<void> {
       vazio = r.week ? null : VAZIO[r.empty ?? ""] ?? VAZIO.sem_perfil;
       set(r.week);
     } catch (e) {
-      if (!SERVER) { console.error("semana (demo)", e instanceof Error ? e.message : e); return; }
-      if (!semana && !ehContaAdmin(e)) toast("Sem conexão: a semana aparece quando voltar o sinal"); // #287 conta_admin não é rede: vai para Pessoas
+      if (!SERVER) { logDev("semana (demo)", e); return; }
+      if (!semana && !ehContaAdmin(e)) toast("Sem conexão: a semana aparece quando voltar o sinal", { tom: "erro" }); // #287 conta_admin não é rede: vai para Pessoas
     }
   })();
   return carregando;
@@ -52,7 +53,7 @@ export function garantirSemana(force = false): Promise<void> {
 
 async function rodar(f: () => Promise<{ week: Semana | null }>, ok: string) {
   try { const r = await f(); if (r.week) set(r.week); toast(ok); return true; }
-  catch (e: any) { toast(e?.status ? e.message : "Sem conexão: tente de novo com sinal"); return false; }
+  catch (e) { toast(textoDoErro(e, "Sem conexão: tente de novo com sinal"), { tom: "erro" }); return false; }
 }
 
 /** Ação num dia: gerar (trocar geração), mover, trocar, folga, treino, extra, manter (sem compensatório) ou falta. */
@@ -85,14 +86,14 @@ export async function desmarcar(d: Dia) {
 export interface Empurrao { moves: { de: string; para: string | null; nome: string }[]; diff: C.DayDiff[] }
 export async function previaEmpurrar(): Promise<Empurrao | null> {
   try { return SERVER ? await api<Empurrao>("POST", "/api/week/empurrar", { today }) : (await carregarDemo()).empurrar(false); }
-  catch (e: any) { toast(e?.status ? e.message : "Sem conexão"); return null; }
+  catch (e) { toast(textoDoErro(e, "Sem conexão"), { tom: "erro" }); return null; }
 }
 export const empurrar = () =>
   rodar(() => (SERVER ? api("POST", "/api/week/empurrar", { today, apply: true }) : carregarDemo().then((d) => d.empurrar(true))), "Treinos empurrados · hoje é folga");
 
 export async function previaRegenerar(reset: boolean): Promise<C.DayDiff[] | null> {
   try { return SERVER ? (await api<{ diff: C.DayDiff[] }>("POST", "/api/week/regenerate", { date: today, reset })).diff : (await carregarDemo()).regenerar(reset, false).diff; }
-  catch (e: any) { toast(e?.status ? e.message : "Sem conexão"); return null; }
+  catch (e) { toast(textoDoErro(e, "Sem conexão"), { tom: "erro" }); return null; }
 }
 /** Regenerar substitui o treino dos dias que ainda não passaram (#121: não há "voltar versão"; voltar atrás é pedir à IA). */
 export const regenerar = (reset: boolean) =>

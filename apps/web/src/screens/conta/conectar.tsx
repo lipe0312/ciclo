@@ -8,6 +8,7 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import { copiar, urlConector } from "../../lib/sua-ia/guia.tsx";
 import { recarregarContaIa } from "../../lib/sua-ia/estado.ts";
 import { comFaceId } from "../entrar/webauthn.ts";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 export interface Chave extends C.TokenInfo, C.EstadoToken { id: string; label: string; kind?: string }
 interface Lista { tokens: Chave[]; max: number; ativos: number }
@@ -30,7 +31,7 @@ export function Conexoes({ naoPrincipal = false }: { naoPrincipal?: boolean }) {
   useEffect(() => { load().catch(() => setErro("Não deu para carregar as conexões.")); }, []);
   const act = async (id: string, f: () => Promise<void>) => {
     setErro(""); setBusy(id);
-    try { await f(); } catch (e) { setErro(e instanceof Error ? e.message : "Algo deu errado."); } finally { setBusy(""); }
+    try { await f(); } catch (e) { setErro(textoDoErro(e, "Algo deu errado.")); } finally { setBusy(""); }
   };
   const gerar = () => act("gerar", async () => {
     const r = await comFaceId(() => api<{ id: string; token: string }>("POST", "/api/account/tokens", { label: "Chave manual" })); // #62: Face ID

@@ -17,7 +17,8 @@ import { Mapa, linkMapa } from "./mapa.tsx";
 import { PaginaAparelho } from "./aparelho.tsx";
 import { OfertaRefazer, antesDoPrimeiro } from "./refazer.tsx";
 import "./academias.css";
-import { Estado } from "../../lib/estado/index.tsx";
+import { Estado } from "../../lib/aviso/index.tsx";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 export { PassoAPasso } from "./passos.tsx";
 
@@ -39,7 +40,7 @@ function Apagar({ g }: { g: Gym }) {
       <button type="button" class="btn danger" disabled={falta || apagando} onClick={async () => {
         apagando = true; commit();
         try { await apagarLugar(g.id, dd.length ? destino : null); closeSheet(); toast("Lugar apagado"); go(href("academias")); }
-        catch (e: any) { toast(e?.message || "Não consegui apagar"); }
+        catch (e: any) { toast(textoDoErro(e, "Não consegui apagar"), { tom: "erro" }); }
         finally { apagando = false; commit(); }
       }}><Icon id="x" />{apagando ? "Apagando…" : "Apagar"}</button>
       <button type="button" class="btn" onClick={closeSheet}>Cancelar</button></div>
