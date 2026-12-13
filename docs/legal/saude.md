@@ -8,7 +8,7 @@
 - **Antes de começar**, converse com um médico e com um profissional de Educação Física.
 - Seu formulário de aptidão (PAR-Q) é uma **declaração sua**, não uma avaliação do app.
 - **Pare o exercício** se sentir dor forte ou que não passa, tontura ou dor no peito, e procure atendimento.
-- Gestantes, quem tem doença crônica e quem usa medicação precisam de **orientação profissional**.
+- Gestantes, quem tem doença crônica e quem usa medicação devem **falar antes com um médico**.
 
 ## 1. O que o app é e o que ele não é
 
@@ -36,7 +36,7 @@ Em emergência, procure o serviço de urgência da sua região (no Brasil, o **S
 - Quem usa **medicação** de forma contínua.
 - Quem tem **lesão ou dor** que se repete: mostre a um profissional.
 
-**Dor no app.** Quando você registra uma dor, o app **ajusta o treino** (por exemplo, evitando ou trocando exercícios que a envolvem). É uma **sugestão de organização**, não tratamento nem diagnóstico, e **não substitui** a avaliação de um profissional.
+**Dor no app.** Quando você registra uma dor, o app guarda o registro e pode deixar de sugerir exercícios que você marcou como incômodos; dor forte ou persistente: procure médico ou profissional de Educação Física.
 
 ## 5. Exames e dados de saúde no app
 

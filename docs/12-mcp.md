@@ -128,6 +128,7 @@ O checkout devolve a resposta explícita em `alcoholReported` (sim, não ou `nul
 10. "Fiz 3×10 com 20 kg no supino" → séries registradas; "como evoluí no supino?" → `ciclo_historico`.
 
 ## CHANGELOG
+- **Sem mudança de versão (#380):** só texto. As `instructions` e a descrição de `ciclo_exame_concluir` dizem o posicionamento (organiza e sugere; não prescreve, não avalia, não diagnostica, sem normal/anormal, sem tratamento, sem promessa de resultado). Schemas e respostas iguais.
 - **1.7.0 (#197)** substitui as doses do diário por dias com álcool, volume da bebida e energia estimada. O relato aceita a entrada numérica antiga durante a transição.
 - **1.6.0 (#115):** a prévia de `ciclo_comida_registrar` (um dia) traz `faltando` (refeição completável sem registro no dia, com a média dela) e `naoComeuOuEsqueceu`; a entrada aceita `naoComi` (refeições que a pessoa não comeu: contam 0 e não são completadas). Sem resposta, a refeição faltando entra nas médias com a média dela (regras em Comida > Configurações de métricas).
 - **1.5.0 (#124):** `ciclo_marcar_presenca` aceita `motivo` (≤ 280) em `nao_fui`: é a justificativa opcional do dia (a mesma do "Treinou? → Não" no check-in do app) e também responde o "Treinou?" do dia. `ciclo_estado` e `ciclo_contexto` (`revisao`) trazem `faltas` da semana com o motivo marcado `{tipo:"dado_do_usuario"}`, para a IA apontar padrões; `ciclo_diario` devolve `motivoFalta` também como dado.

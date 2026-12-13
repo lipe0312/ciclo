@@ -703,7 +703,8 @@ async function treinoAtual(c) {
   await passo("monta 'A: Ombro': nome A e o grupo Ombro, com a lista por popularidade e foto", async () => {
     ok(await escrever(c, "#ta-nome-0", "A"), "sem o campo do nome");
     await c.clicar("Ombro", ".ta-grupos");
-    ok(await c.esperar("document.querySelectorAll('#ta-g-ombro .ta-ex img').length >= 4"), "sem a lista do grupo com foto");
+    ok(await c.esperar("document.querySelectorAll('#ta-g-ombro .ta-ex .sem-foto').length >= 4"), "sem a lista do grupo com o ícone sem-foto");
+    ok(await c.ev("document.querySelectorAll('img[src*=\"/img/ex/\"]').length === 0"), "ainda há img de /img/ex");
   }, c);
   await passo("'Digite você mesmo' acha o crucifixo inverso apoiado (busca em tudo) e Enter adiciona", async () => {
     await c.clicar("Não achou? Digite você mesmo", "#ta-g-ombro");

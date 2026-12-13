@@ -5,7 +5,7 @@ import { C } from "../../lib/store/index.ts";
 import type { Gym, GymMedia } from "../../lib/store/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { href } from "../../lib/roteador/index.ts";
-import { img } from "../../lib/util.ts";
+import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { FotoAparelho } from "../../lib/grade-aparelhos/index.tsx";
 import { enviarMidia, midiaDoAparelho } from "../../lib/lugares/index.ts";
 import "./academias.css";
@@ -58,7 +58,7 @@ export function PaginaAparelho({ gym, eqId }: { gym: Gym; eqId: string }) {
         <a class="btn pri full" href="#treino/cardio"><Icon id="plus" />Registrar cardio</a></div>}
       <div class="card"><h2>Exercícios que usam</h2>
         {usa.length ? <ul class="lug-usa">{usa.slice(0, 14).map((e) => <li key={e.id}><a class="alt altlink" href={href("treino", ["exercicio", e.id])}>
-          <img src={img(C.imageSrc(e))} alt="" loading="lazy" width={56} height={56} /><div><h3>{e.nm}</h3><p class="tiny sub">{C.MUSCLES[e.m].nm}</p></div><Icon id="arrow" /></a></li>)}</ul>
+          <SemFoto /><div><h3>{e.nm}</h3><p class="tiny sub">{C.MUSCLES[e.m].nm}</p></div><Icon id="arrow" /></a></li>)}</ul>
           : <p class="small sub" style="margin-top:6px">Nenhum exercício do catálogo usa este aparelho.</p>}
         {usa.length > 14 && <a class="btn full" style="margin-top:10px" href={href("treino", ["exercicios"], { eq: eqId })}>Ver os {usa.length} exercícios</a>}</div>
     </div></div></>;

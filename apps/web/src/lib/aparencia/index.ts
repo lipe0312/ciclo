@@ -81,13 +81,15 @@ export async function gravar(campos: Partial<PreferenciaAparencia>, conta: strin
 export const aparenciaNaFila = (conta: string | null | undefined = perfilDaConta.atual()) => queue.some((q) => q.path === "/api/preferencias" && !!conta && contaNaFila(q) === conta);
 
 /** Depois de entrar: a preferência da conta vence a do aparelho. Falha (sem sinal, sem sessão) deixa o que já está pintado. */
-export async function sincronizar() {
-  if (aparenciaNaFila()) return; // há escolha desta conta ainda por enviar: a do servidor é mais velha e não a desfaz
+export async function sincronizar(conta: string | null | undefined = perfilDaConta.atual()) {
+  // campos desta conta ainda por enviar (sem sinal ou à espera do Face ID): a do servidor é mais velha e não os desfaz, mas vale nos outros
+  const naFila: Record<string, unknown> = {}; // o valor ENFILEIRADO (o mais novo vence), não o cache compartilhado do aparelho
+  for (const q of queue) if (q.path === "/api/preferencias" && !!conta && contaNaFila(q) === conta) Object.assign(naFila, q.body ?? {});
   tocados = new Set();
   try {
     const r = await api<{ preferencias: PreferenciaAparencia }>("GET", "/api/preferencias");
     const srv = aparenciaDaLinha(r.preferencias); // a pessoa pode ter tocado em algo depois que o pedido saiu: o servidor vale só no que ela não tocou
-    pref = { ...srv, ...Object.fromEntries(Object.entries(pref).filter(([k]) => tocados.has(k))) } as PreferenciaAparencia; pintar(); medirNoAutomatico();
+    pref = { ...srv, ...Object.fromEntries(Object.entries(pref).filter(([k]) => tocados.has(k))), ...naFila } as PreferenciaAparencia; pintar(); medirNoAutomatico();
   } catch { /* fica a do aparelho */ }
 }
 

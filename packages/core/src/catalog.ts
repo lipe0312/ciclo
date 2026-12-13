@@ -1,5 +1,5 @@
-// Catálogo base. Imagens: free-exercise-db (Unlicense / domínio público) → apps/web/public/img/ex/<src>.webp (0)
-// e <src>-1.webp (1), geradas por scripts/catalogo-imagens.mjs. Regra: o Claude só escolhe IDs que existem aqui. O código valida e
+// Catálogo base. Os IDs e o JSON vêm do free-exercise-db (Unlicense). As 260 imagens saíram da produção (#460): `images`/`src` ficam só
+// como metadado, nada as carrega. Regra: o Claude só escolhe IDs que existem aqui. O código valida e
 // "hidrata" (nome, imagem, mídia). Os IDs são os do free-exercise-db e NÃO mudam (o Worker, o MCP e o D1 usam).
 
 
@@ -168,7 +168,7 @@ export interface ExerciseInfo {
   subMuscles?: SubMuscleId[]; secondary?: SubMuscleId[];
   aliases?: string[];
 }
-/** Imagens: 0 = img/ex/<src>.webp (início, existe para todos os de força do M0); 1 = img/ex/<src>-1.webp (fim, quando houver). */
+/** Metadado legado (#460): as imagens não são mais servidas; fonte nova CC BY-SA em docs/pesquisa/animacao-exercicio.md §8. */
 export type ImageIdx = 0 | 1;
 
 export interface Exercise extends ExerciseInfo {
@@ -368,7 +368,7 @@ export interface Cardio {
   subMuscles?: SubMuscleId[]; secondary?: SubMuscleId[]; aliases?: string[];
   /** modalidade do registro de cardio (#44): ícone, grupo e se é esporte. Só as de `CARDIO` entram na biblioteca de exercícios. */
   modo?: CardioModo; icon?: string; fonte?: string;
-  /** imagens do free-exercise-db (início e fim), geradas por scripts/catalogo-imagens.mjs */
+  /** metadado legado (#460): imagens não são mais servidas */
   images: ImageIdx[];
   /** ID do free-exercise-db de onde vêm as imagens (padrão: o próprio id). */
   src?: string;

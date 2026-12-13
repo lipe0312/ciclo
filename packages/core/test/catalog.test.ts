@@ -1,12 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { TEXTO } from "../src/catalog-texto.ts";
 import { CATALOG, CARDIO, CARDIO_BY_ID, EQUIPMENT, EQUIPMENT_BY_ID, MUSCLES, SUB_MUSCLES, imageSrc, cardioKcal, searchCatalog, INTENSITIES } from "../src/index.ts";
-
-const IMG = new URL("../../../apps/web/public/img/ex/", import.meta.url);
-const imgPath = (src: string, n: number) => new URL(`${src}${n ? `-${n}` : ""}.webp`, IMG);
 
 test("catálogo: IDs e nomes pt-BR únicos", () => {
   assert.equal(new Set(CATALOG.map((e) => e.id)).size, CATALOG.length);
@@ -15,10 +12,29 @@ test("catálogo: IDs e nomes pt-BR únicos", () => {
   for (const e of CATALOG) assert.ok(e.nm.trim().length > 2, e.id);
 });
 
-test("catálogo: toda imagem declarada existe; aparelho aponta para imagem existente", () => {
-  for (const e of CATALOG) for (const n of e.images) assert.ok(existsSync(imgPath(imageSrc(e), n)), `${e.id} imagem ${n}`);
-  for (const q of EQUIPMENT) if (q.img) assert.ok(existsSync(imgPath(q.img, 0)), `aparelho ${q.id}`);
-  for (const e of CATALOG) if (e.type === "forca") assert.ok(e.images.includes(0), `${e.id} sem imagem 0`);
+test("#460 nenhuma foto de terceiros em produção: sem apps/web/public/img/ex, sem referência a img/ex no código do app", () => {
+  assert.ok(!existsSync(new URL("../../../apps/web/public/img/ex/", import.meta.url)), "a pasta img/ex voltou");
+  const raiz = fileURLToPath(new URL("../../../apps/", import.meta.url)), achados: string[] = [];
+  const varre = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) {
+    if (["node_modules", "dist", ".wrangler", "test"].includes(e.name)) continue;
+    const p = `${d}/${e.name}`;
+    if (e.isDirectory()) varre(p); else if (/\.(tsx?|css|html|json|toml|js|mjs)$|_headers$/.test(e.name) && readFileSync(p, "utf8").includes("img/ex")) achados.push(p);
+  } };
+  varre(raiz);
+  assert.deepEqual(achados, [], "arquivo ainda referencia img/ex");
+  // qualquer imagem em public/ ou dist/ (em qualquer pasta) com nome de imagem do catálogo legado
+  const nomes = new Set<string>();
+  for (const e of CATALOG) for (const n of e.images) nomes.add(`${imageSrc(e)}${n ? `-${n}` : ""}`.toLowerCase());
+  for (const q of EQUIPMENT) if (q.img) nomes.add(q.img.toLowerCase());
+  const legado: string[] = [];
+  const varreImg = (d: string) => { if (!existsSync(d)) return; for (const e of readdirSync(d, { withFileTypes: true })) {
+    const p = `${d}/${e.name}`;
+    if (e.isDirectory()) varreImg(p); else if (/\.(webp|jpe?g|png|gif|avif|svg)$/i.test(e.name) && nomes.has(e.name.replace(/\.[^.]+$/, "").toLowerCase())) legado.push(p);
+  } };
+  varreImg(fileURLToPath(new URL("../../../apps/web/public/", import.meta.url)));
+  varreImg(fileURLToPath(new URL("../../../apps/web/dist/", import.meta.url)));
+  assert.deepEqual(legado, [], "imagem do catálogo legado ainda em public/ ou dist/");
+  for (const q of EQUIPMENT) if (q.foto) assert.ok(!q.foto.includes("/img/ex/"), q.id);
 });
 
 test("catálogo: músculo e subdivisões válidos (a 1ª subdivisão conta no músculo principal)", () => {
@@ -60,12 +76,6 @@ test("catálogo: ≥ 120 exercícios de força + cardio completo, com as 2 image
     assert.ok(e.nm.trim().length > 2 && !e.nm.includes("_"), `${e.id} nome com cara de ID`);
   }
   for (const e of forca) assert.ok(e.eq.every((q) => EQUIPMENT.some((x) => x.id === q)), `${e.id} aparelho`);
-});
-
-test("catálogo: imagens somam < 2,5 MB", () => {
-  const dir = fileURLToPath(IMG);
-  const total = readdirSync(dir).filter((f) => f.endsWith(".webp")).reduce((s, f) => s + statSync(dir + f).size, 0);
-  assert.ok(total < 2.5 * 1024 * 1024, `${total} bytes`);
 });
 
 test("busca: nomes pt-BR da academia, sem acento e por apelido", () => {

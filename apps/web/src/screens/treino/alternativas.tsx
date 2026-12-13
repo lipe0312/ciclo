@@ -5,7 +5,7 @@ import { dayInput, gymById } from "../../lib/store/regras.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { href } from "../../lib/roteador/index.ts";
-import { img } from "../../lib/util.ts";
+import { SemFoto } from "../../lib/sem-foto/index.tsx";
 
 export function AlternativasDetalhe({ id }: { id: string }) {
   const inp = dayInput(), tem = new Set(inp.equipment);
@@ -16,7 +16,7 @@ export function AlternativasDetalhe({ id }: { id: string }) {
   return <Card><h2>Alternativas</h2>
     {parte && <p class="small sub" style="margin-top:4px">Mesma parte ({parte}), na ordem da melhor troca{gym ? ` em ${gym.name}` : ""}.</p>}
     {alt.mesmaParte.map((a) => <a key={a.ex.id} class="alt altlink" href={href("treino", ["exercicio", a.ex.id])}>
-      <img src={img(C.imageSrc(a.ex))} alt="" loading="lazy" width={56} height={56} />
+      <SemFoto />
       <div><h3>{a.ex.nm}</h3><p class="tiny sub">{a.motivo}</p>
         {(a.familiar || a.blockedByPain) && <p class="tiny sub alt-meta">{a.familiar && <Dica estado="feito" as="span">você já faz</Dica>}{a.blockedByPain && <Dica estado="atencao" as="span">força região com dor</Dica>}</p>}</div>
       <Icon id="arrow" /></a>)}

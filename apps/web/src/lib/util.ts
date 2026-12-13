@@ -10,8 +10,6 @@ export const DOW_NM = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 export const dowIdx = (iso: string) => (new Date(iso + "T12:00:00Z").getUTCDay() + 6) % 7;
 export const longDate = (iso: string) => new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" })
   .format(new Date(iso + "T12:00:00Z")).replace(/^./, (c) => c.toUpperCase()).replace(".", "");
-/** Imagem do catálogo: n=0 início (img/ex/<id>.webp), n=1 fim (img/ex/<id>-1.webp). */
-export const img = (id: string, n = 0) => `/img/ex/${encodeURIComponent(id)}${n ? `-${n}` : ""}.webp`;
 export const lsGet = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 export const lsSet = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem storage */ } };
 export const getPath = (o: any, path: string) => path.split(".").reduce((a, k) => a?.[k], o);

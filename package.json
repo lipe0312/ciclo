@@ -15,7 +15,6 @@
   "scripts": {
     "build": "npm run build -w @ciclo/web && node scripts/orcamento-js.mjs",
     "setup": "node scripts/setup-local.mjs",
-    "catalogo:imagens": "node scripts/catalogo-imagens.mjs",
     "dev": "node scripts/dev.mjs",
     "dev:tunnel": "node scripts/dev-tunnel.mjs",
     "dev:cenario": "node scripts/dev-cenario.mjs",
