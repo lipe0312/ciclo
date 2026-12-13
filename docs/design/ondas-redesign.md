@@ -29,3 +29,9 @@ LGPD em paralelo, 1 frente leve por onda quando houver vaga: #218 → #373 → #
 | 1 | #383 tokens + #413 DESIGN.md | sonnet high + haiku low | #439 | bd57932 | 2026-12-12 | visual idêntico (48 prints); #383 puxada da onda 2 |
 | 1 | #218 direitos do titular (LGPD) | sonnet high (revisor-lgpd opus) | #442 | 121c610 | 2026-12-12 | manuais: plano D1/Time Travel, identidade no canal |
 | 1 | follow-up da onda | — | #443 | — | 2026-12-12 | não bloqueantes |
+| 2 | #397 preferência por conta (migration 0253) | opus high | #445 | eccb77f | 2026-12-12 | manual: aplicar 0253 local/remoto |
+| 2 | #403 Dica + Lucide | sonnet medium | #446 | 1b7f708 | 2026-12-12 | |
+| 2 | #399 pílula de navegação | sonnet high | #447 | 0d679c7 | 2026-12-12 | arrasto/gestos carregam à parte (orçamento de JS) |
+| 2 | #410 → #407 → #408 temas, fontes, marca | sonnet high | #448 | 3a2433e | 2026-12-12 | Reishi escuro padrão mesmo com SO claro |
+| 2 | #373 textos legais v1 (LGPD) | sonnet high (revisor-lgpd opus) | #449 | 0703c98 | 2026-12-12 | rascunho, sem publicar (decisão do dono) |
+| 2 | follow-up da onda | — | #450 | — | 2026-12-12 | não bloqueantes; JS 129,4/130 KB |
