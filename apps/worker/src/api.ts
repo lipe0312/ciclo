@@ -19,6 +19,7 @@ import { registerComida } from "./comida.ts";
 import { lerPersonalizado, listarPersonalizados, registerPersonalizados } from "./exercicio-personalizado.ts";
 import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
+import { registerAparencia } from "./aparencia.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
 import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
@@ -626,6 +627,8 @@ registerPersonalizados(on);
 registerHome(on);
 // #147 Evolução por período (até 12 meses por consulta): ver evolucao.ts
 registerEvolucao(on);
+// #397 Preferência de aparência por conta (tema, modo, vidro, gráficos): ver aparencia.ts
+registerAparencia(on);
 // Claude no app (#30): status da fila e memória do Claude: ver mcp-chat.ts
 registerClaude(on);
 // Conta própria (#54): aparelhos, sair de todos, passkeys, códigos de recuperação, pessoas e convites: ver auth-conta.ts

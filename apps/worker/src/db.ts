@@ -540,7 +540,8 @@ export async function exportAccount(env: Env, uid: string) {
     // #62: aceites dos termos e da privacidade (versão e data; o HMAC do IP não sai)
     q("SELECT doc, versao, aceito_em FROM consent WHERE user_id = ?1 ORDER BY aceito_em"),
     // #73 preferências de interface (datas de "dispensar" e "lembrar depois")
-    q("SELECT boas_vindas_dispensado_em, perfil_adiado_em, comida_aprovacao, comida_medias, updated_at FROM ui_pref WHERE user_id = ?1"),
+    // #397 + aparência (tema, modo, vidro, graf; NULL = padrão)
+    q("SELECT boas_vindas_dispensado_em, perfil_adiado_em, comida_aprovacao, comida_medias, tema, modo, vidro, graf, updated_at FROM ui_pref WHERE user_id = ?1"),
     // #81 prévias do MCP (o token só existe como hash e não sai)
     q("SELECT kind, payload, created_at, expires_at, used_at FROM mcp_previa WHERE user_id = ?1 ORDER BY created_at"),
     // #80 porções: as pessoais, a comparação do modo sombra (sem texto) e o cache da IA (só o hash do texto)
