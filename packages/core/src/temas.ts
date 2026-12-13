@@ -264,6 +264,7 @@ export function linhasLateral(t: Tema, modo: Aparencia): LinhaContraste[] {
     ["Lateral (Vidro sólido): nome do item", v.sub, v.sup, T],
     ["Lateral (Vidro sólido): texto do item atual", v.txt, realceSolido, T],
     ["Lateral (Vidro sólido): contorno do item atual", v.acc, v.sup, P],
+    ["Lateral (Vidro sólido): ícone do item atual sobre o realce", v.acc, realceSolido, P],
   ];
   return linhas.map(([nome, frente, fundo, minimo]) => {
     const razao = medirContraste(frente, fundo);

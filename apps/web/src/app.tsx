@@ -73,12 +73,13 @@ function LembreteLento({ hidden }: { hidden: boolean }) {
 type PropsLateral = { screen: string; adm: boolean };
 function LateralLenta(p: PropsLateral) {
   const [L, setL] = useState<FunctionComponent<PropsLateral> | null>(null);
-  useEffect(() => {
-    const mq = matchMedia("(min-width:960px)");
-    const f = () => { if (mq.matches) void import("./lib/lateral/index.tsx").then((m) => setL(() => m.Lateral)); };
-    f(); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f);
-  }, []);
-  return L ? <L {...p} /> : null;
+  const [falhou, setFalhou] = useState(false);
+  const mq = matchMedia("(min-width:960px)");
+  const f = () => { if (mq.matches) void import("./lib/lateral/index.tsx").then((m) => { setL(() => m.Lateral); setFalhou(false); }, () => setFalhou(true)); };
+  useEffect(() => { f(); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f); }, []);
+  // falhou: a pílula volta como reserva (CSS .sem-lateral) e aqui fica só o "Tentar de novo"
+  useEffect(() => { document.documentElement.classList.toggle("sem-lateral", falhou && !L); }, [falhou, L]);
+  return L ? <L {...p} /> : falhou ? <button type="button" class="btn ghost side-tentar" onClick={f}>Tentar de novo</button> : null;
 }
 /** #70 O botão "↺ cenário" é ferramenta de desenvolvimento: só baixa em localhost, fora do JS inicial. */
 function CenarioLento() {

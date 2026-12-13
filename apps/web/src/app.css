@@ -126,12 +126,19 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .mestre-detalhe{display:grid;gap:var(--gap-cartao);grid-template-columns:minmax(0,1fr)}
 .mestre-detalhe>*{min-width:0}
 @container casca (min-width:820px){
-  .mestre-detalhe{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);height:calc(100dvh - var(--casca-topo,180px));min-height:480px;align-items:stretch}
+  .mestre-detalhe{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);height:calc(100dvh - var(--casca-topo,180px));min-height:min(480px,calc(100dvh - var(--casca-topo,180px)));align-items:stretch}
   .mestre-detalhe>*{min-height:0;overflow-y:auto;overscroll-behavior:contain}
   .mestre-detalhe .lista-estica{display:grid;grid-auto-rows:minmax(84px,1fr)}
 }
 /* modo treino (D-02 §12.1): tela cheia, sem lateral */
 .modo-on .side{display:none}
+/* a lateral não baixou (rede caiu): a pílula volta como reserva e a lateral só mostra "Tentar de novo"; nunca uma nav vazia */
+@media (min-width:960px){
+  :root.sem-lateral .bottom.pilula{display:grid}
+  :root.sem-lateral .app:not(.focus) .main{padding-bottom:calc(var(--pilula-topo) + 24px)}
+  :root.sem-lateral .side{width:98px}
+}
+.side-tentar{position:relative;margin:14px 0 0 26px;width:60px;min-height:var(--alvo);font-size:12px;line-height:1.2}
 
 /* peças */
 .card{background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao);padding:var(--sp-4);box-shadow:var(--borda-luz),var(--sombra-1)}

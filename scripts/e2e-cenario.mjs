@@ -805,12 +805,19 @@ async function navegacao(c) {
 async function lateralRetratil(c) {
   const tam = (w) => c.send("Emulation.setDeviceMetricsOverride", { width: w, height: 844, deviceScaleFactor: 1, mobile: w < 700 });
   const lat = () => c.ev("JSON.stringify([document.documentElement.dataset.lateral, Math.round(document.querySelector('.side')?.getBoundingClientRect().width ?? 0), document.querySelector('.side-btn')?.getAttribute('aria-expanded'), document.documentElement.scrollWidth <= innerWidth])");
+  // sonda da grade nova (§12.1): 3 cartões numa .grade-cartoes[data-col="3"] dentro da casca; conta as colunas e vê se o último estica
+  const grade = () => c.ev(`(() => { let g = document.getElementById('sonda-grade'); if (!g) { g = document.createElement('div'); g.id = 'sonda-grade'; g.className = 'grade-cartoes'; g.dataset.col = '3';
+    for (let i = 0; i < 3; i++) { const d = document.createElement('div'); d.className = 'card'; d.textContent = 'Cartão ' + (i + 1); g.append(d); } document.querySelector('.main > .wrap').append(g); }
+    const n = getComputedStyle(g).gridTemplateColumns.split(' ').length, u = g.lastElementChild.getBoundingClientRect().width, t = g.getBoundingClientRect().width;
+    return n + '|' + (Math.abs(u - t) < 1); })()`);
   await passo("1280: recolhe e abre a lateral pelo botão de 44 px", async () => {
     await tam(1280); await c.ev("localStorage.removeItem('ciclo:lateral')"); await c.abrir(`${BASE}/#hoje`);
     ok(await c.esperar("!!document.querySelector('.side-btn')", 10000), "o botão da lateral não apareceu");
     igual(await lat(), JSON.stringify(["aberta", 274, "true", true]), "aberta");
+    igual(await grade(), "2|true", "aberta: 2 colunas e o 3º cartão (órfão) estica pela linha");
     await c.clicar("Menu lateral", ".side"); ok(await c.esperar("document.documentElement.dataset.lateral === 'recolhida'"), "não recolheu");
     await sleep(900); igual(await lat(), JSON.stringify(["recolhida", 98, "false", true]), "recolhida");
+    igual(await grade(), "3|false", "recolhida: a .grade-cartoes[data-col=3] ganha a 3ª coluna (contêiner ≥ 1100 px), sem órfão");
     igual(await c.ev("localStorage.getItem('ciclo:lateral')"), "recolhida", "escolha guardada");
     await c.recarregar(); ok(await c.esperar("!!document.querySelector('.side-btn')", 10000), "recarregou sem o botão");
     igual(await lat(), JSON.stringify(["recolhida", 98, "false", true]), "a escolha vale depois de recarregar");

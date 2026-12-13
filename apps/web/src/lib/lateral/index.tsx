@@ -19,24 +19,27 @@ export function BotaoLateral() {
   const [estado, setEstado] = useState<EstadoLateral>(() => { const e = lateralInicial(ler(), globalThis.innerWidth ?? 1280); marcar(e); return e; });
   const btn = useRef<HTMLButtonElement>(null);
   const flip = useRef<Promise<Flip> | null>(null);
-  const antes = useRef<{ de: EstadoLateral; x: number; f: Flip } | null>(null);
+  const antes = useRef<{ r: import("./flip.ts").Retrato; f: Flip } | null>(null);
+  // alvo do último toque: dois toques seguidos (durante a espera do import ou dos nomes) alternam sobre ele, não sobre o estado de antes
+  const alvo = useRef(estado);
 
   useLayoutEffect(() => {
     const a = antes.current; antes.current = null;
     const side = a && btn.current?.closest<HTMLElement>(".side");
     if (!a || !side) return;
-    const c = conteudo();
-    a.f.animar(side, c, a.de, estado, c ? a.x - c.getBoundingClientRect().left : 0);
+    a.f.animar(side, conteudo(), a.r, estado === "aberta");
   }, [estado]);
 
   const tocar = async () => {
-    const para = alternar(estado);
+    const para = alternar(alvo.current); alvo.current = para;
     try { localStorage.setItem(CHAVE_LATERAL, para); } catch { /* sem armazenamento: vale até recarregar */ }
     // reduzir movimento: troca seca (nem baixa a animação)
     const side = reduz() ? null : btn.current?.closest<HTMLElement>(".side");
     const f = side ? await (flip.current ??= import("./flip.ts")).catch(() => null) : null;
+    if (alvo.current !== para) return; // outro toque já pediu o contrário: ele decide
     if (f && side && para === "recolhida") await f.apagarNomes(side);
-    if (f) antes.current = { de: estado, x: conteudo()?.getBoundingClientRect().left ?? 0, f };
+    if (alvo.current !== para) return;
+    if (f && side) antes.current = { r: f.retratar(side, conteudo()), f };
     marcar(para); setEstado(para);
   };
 
