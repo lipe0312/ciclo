@@ -141,18 +141,43 @@ test("registrar comida vira proposta: nada grava antes; Corrigir (texto editado 
   assert.equal(r.data.propostas.length, 1, r.text);
   const p = r.data.propostas[0];
   assert.equal(p.previa.tipo, "comida"); assert.ok(p.previa.refeicoes.length >= 1);
+  assert.ok(p.previa.refeicoes[0].itens.some((i: { texto: string }) => /2 ovos/.test(i.texto)));
   assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 0, "nada gravou antes do Aprovar");
   const ap = await c("POST", `/api/chat/propostas/${p.id}/aprovar`, { args: { texto: "3 ovos e 1 pão francês", refeicao: "cafe", confirmar: "prv_" + "1".repeat(32) } });
   assert.equal(ap.status, 200, ap.text);
   const rows = env.DB.raw.prepare("SELECT raw_text FROM food_log").all() as { raw_text: string }[];
   assert.ok(rows.length >= 1 && rows.some((x) => x.raw_text.includes("3 ovos")), "gravou a correção");
   assert.equal(ap.data.proposta.args.confirmar, undefined);
+  assert.ok(ap.data.proposta.previa.refeicoes[0].itens.some((i: { texto: string }) => /3 ovos/.test(i.texto)));
   // outra proposta, descartada: nada grava
   const r2 = await falar(c, "comi 1 banana", "openai", r.conversaId);
   const antes = n(env, "SELECT COUNT(*) AS n FROM food_log");
   assert.equal((await c("POST", `/api/chat/propostas/${r2.data.propostas[0].id}/descartar`, {})).status, 200);
   assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), antes);
   assert.equal((await c("POST", `/api/chat/propostas/${r2.data.propostas[0].id}/aprovar`, {})).status, 409);
+});
+
+test("#428 registro direto lê a preferência da conta no envio e revalida ao efetivar", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const chats = provedores((i) => i % 2 === 1
+    ? { chamada: { nome: "ciclo_comida_registrar", args: { texto: "2 ovos", refeicao: "cafe" } } }
+    : { texto: "Café com dois ovos." });
+  const { c } = await conta(env, "ana");
+  await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "so_duvidas" });
+  const r = await falar(c, "registra 2 ovos no café");
+  const p = r.data.propostas[0];
+  assert.equal(p.registroDireto, true);
+  assert.ok(!chats[1].raw.includes('"faixa"'), "os itens detalhados são do cartão");
+  assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 0);
+  const historico = await c("GET", `/api/chat/propostas?conversaId=${r.conversaId}`);
+  assert.equal(historico.data.propostas[0].registroDireto, undefined);
+  const url = `/api/chat/propostas/${p.id}/aprovar`;
+  await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "sempre" });
+  assert.equal((await c("POST", url, { automatico: true })).status, 422);
+  assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 0);
+  await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "nunca" });
+  assert.equal((await c("POST", url, { automatico: true })).status, 200);
+  assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 1);
 });
 
 test("Pedir alteração: o texto volta ao modelo com a proposta anterior como dado; a anterior sai e vem uma nova", async () => {

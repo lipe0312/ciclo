@@ -4,12 +4,14 @@
 // proteína à mão, salvar como refeição, Apagar com 2º toque em 3 s). A prévia (porção vaga) é o mesmo cartão com Registrar e Ajustar.
 // Todo texto vai por JSX (escapado); nada vira HTML. O dicionário de porções carrega só quando a Comida abre (fora do bundle inicial).
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
 import { ALIMENTO_BY_KEY, MEALS, MEAL_NM, propProt } from "@ciclo/core";
 import type { Meal } from "@ciclo/core";
 import { TETO, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica, type EstadoDica } from "../../lib/ui/dica.tsx";
+import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { editarCartao } from "../../lib/conversa/index.tsx";
 import { fmt } from "../../lib/util.ts";
 import "./comida.css";
@@ -99,9 +101,17 @@ export interface PropsCartao {
   /** ainda no prazo do Desfazer: o servidor não conhece o registro, então não edita */ travado?: boolean;
 }
 
+/** Uma proposta usa a apresentação do cartão, com edição e ações do seu próprio fluxo. */
+export type PropsCartaoProposta = Omit<PropsCartao, "onSalvar" | "onApagar" | "onSalvarRefeicao"> & {
+  onSalvar?: never; onApagar?: never; onSalvarRefeicao?: never;
+  dicas?: ComponentChildren; acoes: ComponentChildren;
+  editor?: { fechar: () => void; campos: ComponentChildren };
+};
+
 const MEAL_OPTS: [Meal | null, string][] = [[null, "Automático"], ...MEALS.map((m): [Meal, string] => [m, MEAL_NM[m]])];
 
-export function CartaoRefeicao(p: PropsCartao) {
+export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
+  const proposta = "acoes" in p ? p : null;
   const previa = p.modo === "previa";
   const [ed, setEd] = useState(false);
   const [aj, setAj] = useState<Record<string, Ajuste>>(p.ajSalvo ?? {});
@@ -157,22 +167,24 @@ export function CartaoRefeicao(p: PropsCartao) {
     // prévia com o texto igual: o que a pessoa não informou vem da soma dos itens (já com os ajustes); com o texto novo, quem chama estima o texto novo
     if (previa && !mudouTexto && p.itens.length) { const s = somaItens(finais); outK ??= s.kcal; outP ??= s.prot; }
     setEd(false); setConf(false);
-    await p.onSalvar({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
+    await p.onSalvar?.({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
     if (msg && !previa) toast(msg);
     if (!previa) { const novo = mudouTexto ? {} : aj; p.onAjustes?.(novo); setAj(novo); setGtxt({}); }
   };
   const apagar = () => {
-    if (previa) return p.onApagar();
+    if (previa) return p.onApagar?.();
     if (!conf) { setConf(true); timer.current = setTimeout(() => setConf(false), 3000); return; }
-    clearTimeout(timer.current); p.onApagar();
+    clearTimeout(timer.current); p.onApagar?.();
   };
 
   const kicker = `${MEAL_NM[p.meal ?? "sem"]}${p.hora ? ` · ${p.hora}` : ""}`;
   const rotuloAnel = pp.rotulo;
 
-  if (ed) return <article class="card cm-ref cm-editando" data-meal={p.meal ?? ""} aria-label={`Editando: ${titulo}`}>
-    <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">{previa ? "Ajustar" : "Editar"} · {kicker}</p><h3>{titulo}</h3></div>
-      <button type="button" class="iconbtn" aria-label="Fechar a edição" onClick={fechar}><Icon id="x" /></button></header>
+  const editor = proposta?.editor;
+  if (ed || editor) return <article class="card cm-ref cm-editando" data-meal={p.meal ?? ""} aria-label={`Editando: ${titulo}`}>
+    <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">{editor ? "Corrigir" : previa ? "Ajustar" : "Editar"} · {kicker}</p><h3>{titulo}</h3></div>
+      <button type="button" class="iconbtn" aria-label="Fechar a edição" onClick={editor?.fechar ?? fechar}>{editor ? <Lucide nome="x" tam={20} /> : <Icon id="x" />}</button></header>
+    {editor ? editor.campos : <>
     <div><label class="f" for={`ed-text-${p.id}`}>O que foi</label>
       <textarea id={`ed-text-${p.id}`} class="input" rows={2} value={d.text} onInput={(e) => setD({ ...d, text: e.currentTarget.value })} />
       <p class="tiny sub cm-nota">Mudar o texto refaz a estimativa; mudar a porção ou os números vale como ajuste seu.</p></div>
@@ -199,9 +211,9 @@ export function CartaoRefeicao(p: PropsCartao) {
     </div>
     <div class="cm-acoes cm-acoes-ed">
       <button type="button" class="btn pri" onClick={() => void salvar()}><Icon id="check" />{previa ? "Registrar" : "Salvar"}</button>
-      <button type="button" class="btn" onClick={() => p.onSalvarRefeicao(d.text.trim(), d.meal)}>Salvar como refeição</button>
+      <button type="button" class="btn" onClick={() => p.onSalvarRefeicao?.(d.text.trim(), d.meal)}>Salvar como refeição</button>
       <button type="button" class="btn danger" onClick={apagar}>{previa ? "Descartar" : conf ? "Confirmar: apagar" : "Apagar"}</button>
-    </div>
+    </div></>}
   </article>;
 
   return <article class={`card cm-ref${previa ? " pendente" : ""}${p.novo ? " cm-novo" : ""}`} data-meal={p.meal ?? ""}>
@@ -213,7 +225,7 @@ export function CartaoRefeicao(p: PropsCartao) {
         <p class="cm-ref-tot num"><b>{fmt(tot.kcal)}</b> kcal · <b>{g1(tot.prot)}</b> g proteína{p.manual && <span class="sub"> · ajuste seu</span>}</p>
         <p class="cm-prop small num">{pp.pct == null ? pp.rotulo : <><b>{pp.pct}%</b> das kcal vêm da proteína</>}</p>
       </div>
-      <button type="button" class="iconbtn cm-ed" aria-label={`Editar: ${p.texto}`} disabled={p.travado} onClick={p.onEditarBebida ?? abrir}><Icon id="edit" /></button>
+      {!proposta && <button type="button" class="iconbtn cm-ed" aria-label={`Editar: ${p.texto}`} disabled={p.travado} onClick={p.onEditarBebida ?? abrir}><Icon id="edit" /></button>}
     </div>
     {(p.itens.length > 0 || p.bebida) && <ul class="cm-itens">
       {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">· {qtdDe(i)}{f.g && !dif ? ` ${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
@@ -221,6 +233,8 @@ export function CartaoRefeicao(p: PropsCartao) {
     </ul>}
     {previa && p.fora && p.fora.length > 0 && <Dica estado="atencao">Não reconheci: {p.fora.join(", ")}. Fica fora da conta; o Chat estima na conferência.</Dica>}
     <Dica estado={estado}>{dica}</Dica>
+    {proposta?.dicas}
+    {proposta?.acoes}
     {p.travado && <p class="tiny sub">Registrando… dá para desfazer por 5 s.</p>}
     {previa && <div class="cm-acoes">
       <button type="button" class="btn pri" onClick={() => void salvar()}><Icon id="check" />Registrar</button>
