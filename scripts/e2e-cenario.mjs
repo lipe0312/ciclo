@@ -906,6 +906,8 @@ async function tempoEmSegundos(c) {
     await abrirNoCenario(c, "treino");
     ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), `sem botão: ${JSON.stringify(c.consola).slice(0, 400)} ${(await c.ev("location.hash + ' | ' + document.body.innerText")).replace(/\s+/g, " ").slice(0, 500)}`);
     await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
+    // #420 o modo treino abre na lista de cartões: o exercício abre do próprio cartão
+    if (await c.esperar("!!document.querySelector('.mt-barra .btn.pri')", 6000)) await c.ev("document.querySelector('.mt-barra .btn.pri')?.click()");
     ok(await c.esperar("!!document.querySelector('.tl-seg input[inputmode=numeric]')", 12000), "sem o campo de tempo na timeline");
     igual(await c.ev("document.querySelector('.tl-seg .tl-suf')?.textContent"), "s", "sufixo");
   }, c);

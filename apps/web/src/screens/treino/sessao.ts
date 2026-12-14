@@ -36,7 +36,8 @@ export const OUTCOME_TXT: Record<string, string> = { feito: "feito", parcial: "p
 export const REASON_TXT: Record<string, string> = { ocupado: "aparelho ocupado", dor: "dor", sem_tempo: "sem tempo", nao_quis: "não quis", outro: "outro" };
 export const running = () => !!(S.session && !S.session.finishedAt);
 /** `modo` (#106): "tempo" grava `seg` (segundos); ausente = reps. */
-type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C.ModoSerie; seg?: string; segOk?: string };
+type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C.ModoSerie; seg?: string; segOk?: string;
+  /** #420 a pessoa mexeu na carga / nas reps desta série (senão o valor é o fantasma do último treino) */ mk?: boolean; mr?: boolean };
 
 // ---------- começar ----------
 // #122 Começar = cópia do treino do dia (com a assinatura de onde veio). Já há sessão aberta (aqui ou em outro aparelho)?
@@ -55,7 +56,7 @@ export async function startSession() {
   unlockAudio(); keepAwake();
   void syncPush(); // se o aviso já foi permitido, garante a assinatura; o pedido de permissão é um botão na própria tela (gesto do usuário)
   toast("Começou · conta ao terminar");
-  replace(href("treino", ["ativo", "0"])); commit();
+  replace(href("treino", ["ativo"])); commit(); // #420 abre na lista de cartões; o exercício abre do próprio cartão
   void loadRefs();
   const r = await send("POST", "/api/sessions", { id: S.session.id, date: today, gymId: S.ui.gymId, plan, startedAt: S.session.startedAt }).catch(() => null);
   if (r?.retomada) { S.session = null; await retomar(r.id); } // outro aparelho começou antes: segue a aberta
@@ -90,6 +91,36 @@ export const pastOf = (exId: string): C.SetLog[][] => { // #248 da academia do t
 export const outraAcademiaDe = (exId: string): { gymId: string | null; sets: C.SetLog[] } | null =>
   pastOf(exId).length ? null : S.pastOutra[exId] ?? historicoNaAcademia(exId, S.session?.gymId ?? null).outra;
 export const refsOf = (exId: string) => C.exerciseRefs(pastOf(exId));
+
+/** #420 O último treino que vale aqui (mesmo recorte do core): as séries, o dia (YYYY-MM-DD, se a lista por academia o tem) e a
+ *  academia. `sets` null = 1ª vez neste exercício (aqui). */
+export function ultimoTreino(exId: string): { sets: C.SetLog[] | null; dia?: string; gymId: string | null } {
+  const gymId = S.session?.gymId ?? null, sets = pastOf(exId).find((x) => x.length) ?? null;
+  const lista = (C.historicoPorLocal(exId, S.personalizados) ? S.historyGym : S.historyRecent)[exId];
+  const e = lista ? C.escolherHistorico(exId, lista, gymId, S.personalizados).ultima : null;
+  return { sets, dia: (sets && e?.dia) || undefined, gymId: e?.gymId ?? gymId };
+}
+/** #420 O que a pessoa mexeu em cada série hoje (entrada do `fantasmaSerie` do core). */
+const mexidasDe = (logs: Log[]): C.SerieMexida[] => logs.map((l) => ({ kg: l.mk && Number.isFinite(num(l.kg)) ? num(l.kg) : null, reps: l.mr && Number.isFinite(parseInt(String(l.reps), 10)) ? parseInt(String(l.reps), 10) : null }));
+/** #420 Valor que os campos da série k mostram: feita ou mexida = sólido (o que está no log); senão o fantasma da série k do último
+ *  treino (carga nova segue nas não mexidas); sem histórico, o que o log tem (a sugestão), também sólido. */
+export function valoresSerie(it: C.PlanItem, k: number): { kg: number; reps: number; kgFantasma: boolean; repsFantasma: boolean } {
+  const logs = ensureLogs(it), l = logs[k];
+  const f = l.done || l.modo === "tempo" ? null : C.fantasmaSerie(ultimoTreino(it.exerciseId).sets, k, mexidasDe(logs));
+  const kg = f && f.kgFantasma ? f.kg : num(l.kg), reps = f && f.repsFantasma ? f.reps : parseInt(String(l.reps), 10);
+  return { kg: Number.isFinite(kg) ? kg : 0, reps: Number.isFinite(reps) ? reps : 0, kgFantasma: !!f?.kgFantasma, repsFantasma: !!f?.repsFantasma };
+}
+/** #420 Mexeu (−, +, arrastar ou digitou): o valor vira sólido; numa série já feita, grava a correção; a carga nova segue nas
+ *  séries seguintes que ninguém mexeu (a regra do fantasma já faz isso na tela; sem histórico, copia aqui). */
+export function mexerSerie(i: number, k: number, campo: "kg" | "reps", valor: number) {
+  const it: C.PlanItem = S.session.plan.items[i], logs = ensureLogs(it), l = logs[k];
+  const v = campo === "kg" ? Math.max(0, Math.min(1000, Math.round(valor * 100) / 100)) : Math.max(0, Math.min(999, Math.round(valor)));
+  if (campo === "kg") {
+    if (!ultimoTreino(it.exerciseId).sets) for (let j = k + 1; j < logs.length; j++) if (!logs[j].done && !logs[j].mk) logs[j].kg = String(v);
+    l.kg = String(v); l.mk = true;
+  } else { l.reps = String(v); l.mr = true; }
+  editedSet(i, k);
+}
 
 const num = (v: string | number) => parseFloat(String(v).replace(",", "."));
 export const doneSets = (exId: string): C.SetLog[] =>
@@ -146,6 +177,7 @@ export function toggleSet(i: number, k: number) {
     toast(`Série ${k + 1} desfeita`);
     return commit();
   }
+  if (l.modo !== "tempo") { const v = valoresSerie(it, k); if (v.kgFantasma) l.kg = String(v.kg); if (v.repsFantasma) l.reps = String(v.reps); } // #420 "Feito" registra o que está na tela (o fantasma, se não mexeu)
   if (l.modo === "tempo") { if (C.lerSegundos(l.seg ?? "") == null) return toast("Tempo em segundos, de 1 a 3600"); }
   else if (!Number.isFinite(parseInt(String(l.reps), 10))) return toast("Preencha as repetições");
   if (l.modo === "tempo") l.seg = l.segOk = String(C.lerSegundos(l.seg ?? ""));
@@ -153,9 +185,7 @@ export function toggleSet(i: number, k: number) {
   startRest(restFor(s.plan, i));
   unlockAudio();
   void syncSet(it, k, l);
-  const next = C.nextPending(s.plan.items.map((x: C.PlanItem) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), s.logs, s.skipped, i);
-  if (next !== i && next >= 0) goEx(next); // o exercício acabou: a timeline anda sozinha
-  commit();
+  commit(); // #420 o cartão fica aberto: o botão principal vira "Próximo exercício" (nada anda sozinho)
 }
 /** Alterou kg/reps: se a série já está concluída, o servidor recebe a correção. */
 export function editedSet(i: number, k: number) {
