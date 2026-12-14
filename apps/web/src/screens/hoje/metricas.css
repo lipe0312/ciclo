@@ -1,10 +1,13 @@
 /* #404 Boxes de métrica da Hoje (D-01 §3.4e/§3.4f, D-02 §2.8/§7.2/§12.1). Medidas do preview: raio 24, padding 14, min-height 150, gap 10,
    vidro de 20 px/170%, borda cromática a 45%, lente de 64 px sob o dedo. Nada de :hover (só toque). Só transform, translate, scale e opacity
    animam (o anel anima o dashoffset, como a faixa de anéis da #405). Mola do preenchimento = --mola-grafico; entrada em cascata de 45 ms. */
-:root{--met-blur:20px;--met-passo:45ms;--nivel-agua:color-mix(in srgb,var(--info) 70%,transparent)}
+:root{--met-blur:20px;--met-passo:45ms;--met-passo-b:40ms;--met-d-x:100ms;--met-d-a:120ms;--met-d-y:150ms;--nivel-agua:color-mix(in srgb,var(--info) 70%,transparent)}
 :root[data-modo="claro"]{--nivel-agua:color-mix(in srgb,var(--info) 85%,transparent)} /* ≥ 3:1 contra o tubo no claro (teste #404) */
 :root[data-graf="alto"]{--met-blur:30px}
-:root[data-graf="eco"]{--met-blur:12px;--met-passo:0ms}
+/* vão entre o preenchimento e o trilho: o destaque nem sempre chega a 3:1 do trilho (Lume claro 1,32:1), então os dois nunca se tocam; cada um passa 3:1 contra o box */
+:root{--met-sep:color-mix(in srgb,var(--sup-2) 92%,var(--bg))}
+:root[data-modo="claro"]{--met-sep:color-mix(in srgb,#fff 90%,var(--bg))}
+:root[data-graf="eco"]{--met-blur:12px;--met-passo:0ms;--met-passo-b:0ms;--met-d-x:0ms;--met-d-a:0ms;--met-d-y:0ms} /* Econômico: nada escalonado, tudo em ≤ 320 ms no total (teste #404) */
 
 /* grade: 2 colunas (o último, se ficar sozinho, ocupa a linha: sem buraco, §12.1); com espaço, os três lado a lado */
 .hm-medias-s{container:medias/inline-size}
@@ -21,6 +24,7 @@
 :root[data-modo="claro"] :is(.met,.met-vazio){background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.78));border-color:#fff;
   box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(16,20,40,.06),0 16px 34px -18px rgba(16,20,40,.28)}
 .met{appearance:none;-webkit-appearance:none;cursor:pointer;-webkit-user-select:none;user-select:none}
+:root:root .met{touch-action:pan-y} /* vence o `manipulation` de lib/onda/onda.css; a rolagem vertical segue do navegador; o arrasto na horizontal chega ao puxão (lib/onda/puxar.ts) sem pointercancel */
 .met:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 .met-vazio{cursor:default}
 .met::before,.met-vazio::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,var(--c1),var(--c2),var(--c3),var(--c4));
@@ -42,6 +46,7 @@
   box-shadow:inset 0 1px 1px rgba(255,255,255,.35),inset 0 -2px 6px rgba(0,0,0,.12),0 6px 16px -8px rgba(0,0,0,.35)}
 
 /* Econômico: sem borda cromática, sem lente e sem luz (D-01 §3.4h); Vidro sólido e "reduzir transparência": superfície opaca, sem vidro */
+:root[data-graf="eco"] .met{translate:none;scale:none} /* Econômico: sem o elástico do puxão (§3.4f); o apertar (.965) fica */
 :root[data-graf="eco"] :is(.met,.met-vazio)::before,:root[data-graf="eco"] .met::after,:root[data-graf="eco"] .met-luz{display:none}
 :root:root:root[data-vidro="solido"] :is(.met,.met-vazio){background:var(--sup);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--borda);box-shadow:var(--sombra-1)}
 :root:root:root[data-vidro="solido"] :is(.met,.met-vazio)::before,:root:root:root[data-vidro="solido"] .met::after,:root:root:root[data-vidro="solido"] .met-luz{display:none}
@@ -60,9 +65,9 @@
 
 /* preenchimento: barra, anel e tubo de água */
 .met-barra{display:block;height:8px;border-radius:999px;background:var(--borda-ctrl);overflow:hidden}
-.met-barra>span{display:block;height:100%;width:calc(var(--p) * 1%);border-radius:inherit;background:var(--acc);transform-origin:left}
+.met-barra>span{display:block;height:100%;width:calc(var(--p) * 1%);border-radius:inherit;background:var(--acc);transform-origin:left;box-shadow:3px 0 0 var(--met-sep)}
 .met-anel{position:absolute;right:12px;top:12px;width:46px;height:46px;transform:rotate(-90deg);fill:none;stroke-width:12;flex:none}
-.met-anel-t{stroke:var(--borda-ctrl)}
+.met-anel-t{stroke:var(--borda-ctrl);stroke-dasharray:var(--tl) 100;stroke-dashoffset:calc(-1 * var(--t0))}
 .met-anel-v{stroke:var(--acc);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--p))}
 .met-agua{position:absolute;right:12px;top:12px;width:30px;height:46px;border-radius:9px 9px 12px 12px;background:var(--sup-2);overflow:hidden;border:1px solid var(--borda);flex:none}
 .met-nivel{position:absolute;inset:0;background:var(--nivel-agua);translate:0 calc(100% - var(--p) * 1%)}
@@ -77,9 +82,9 @@
 .mets:not(.vis) .met-barra>span{transform:scaleX(0)}
 .mets:not(.vis) .met-anel-v{stroke-dashoffset:100}
 .mets:not(.vis) .met-nivel{translate:0 100%}
-.mets.vis .met-barra>span,.met-det .met-barra>span{animation:met-enche-x var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(.1s + var(--k,0) * var(--met-passo))}
-.mets.vis .met-anel-v,.met-det .met-anel-v{animation:met-enche-a var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(.12s + var(--k,0) * var(--met-passo))}
-.mets.vis .met-nivel,.met-det .met-nivel{animation:met-enche-y var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(.15s + var(--k,0) * var(--met-passo))}
+.mets.vis .met-barra>span,.met-det .met-barra>span{animation:met-enche-x var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--met-d-x) + var(--k,0) * var(--met-passo))}
+.mets.vis .met-anel-v,.met-det .met-anel-v{animation:met-enche-a var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--met-d-a) + var(--k,0) * var(--met-passo))}
+.mets.vis .met-nivel,.met-det .met-nivel{animation:met-enche-y var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--met-d-y) + var(--k,0) * var(--met-passo))}
 @keyframes met-enche-x{from{transform:scaleX(0)}}
 @keyframes met-enche-a{from{stroke-dashoffset:100}}
 @keyframes met-enche-y{from{translate:0 100%}}
@@ -97,7 +102,7 @@
 .met-sem-area{position:relative;display:flex;align-items:flex-end;gap:6px;height:128px;border-bottom:1px solid var(--borda-ctrl)}
 .met-sem-col{position:relative;flex:1;min-width:0;height:100%;display:flex;align-items:flex-end}
 .met-sem-b{display:block;width:100%;height:calc(var(--h) * 1%);background:var(--sub);border-radius:8px 8px 0 0;transform-origin:bottom;
-  animation:met-enche-b var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--i) * 40ms)}
+  animation:met-enche-b var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--i) * var(--met-passo-b))}
 .met-sem-b.hoje{background:var(--acc)} /* preview: hoje em destaque cheio, os outros dias mais apagados (--sub, ≥ 3:1) */
 .met-sem-b.nada{background:var(--borda-ctrl)}
 @keyframes met-enche-b{from{transform:scaleY(0)}}

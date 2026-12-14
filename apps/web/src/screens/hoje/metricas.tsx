@@ -10,6 +10,7 @@ import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
 import { Agua, Anel, Barra, BarrasSemana } from "./met-grafico.tsx";
 import { lenteAoToque } from "./met-lente.ts";
+import { rotuloDoBox } from "./met-texto.ts";
 import "./metricas.css";
 
 const ICONE: Record<C.MediaId, NomeLucide> = { prot: "egg", agua: "droplet", sono: "moon" };
@@ -32,8 +33,8 @@ function useVisivel<T extends HTMLElement>() {
   return [ref, vis] as const;
 }
 
-const Enche = ({ m, pct, grande }: { m: C.MediaCard; pct: number; grande?: boolean }) => {
-  const rotulo = `${m.nome}: ${pct}%`, f = FILL[m.id];
+const Enche = ({ m, b, grande }: { m: C.MediaCard; b: C.BoxMedia; grande?: boolean }) => {
+  const pct = b.pct, rotulo = `${m.nome}: ${pct}% ${b.escala === "meta" ? "da meta" : "do melhor dia dos 7"}`, f = FILL[m.id];
   return f === "anel" ? <Anel pct={pct} rotulo={rotulo} grande={grande} /> : f === "agua" ? <Agua pct={pct} rotulo={rotulo} grande={grande} /> : <Barra pct={pct} rotulo={rotulo} />;
 };
 
@@ -57,9 +58,9 @@ function Detalhe({ m }: { m: C.MediaCard }) {
     <div class="met-det-topo">
       <span class="met-v"><span class="met-top"><Lucide nome={ICONE[m.id]} tam={20} cls="met-ic" /><span class="kicker">{m.unidade}</span></span>
         <b class="num">{val(m, m.media!)}</b>{metaTxt(m) && <span class="sub small num">{metaTxt(m)}</span>}</span>
-      {FILL[m.id] !== "barra" && <Enche m={m} pct={b.pct} grande />}
+      {FILL[m.id] !== "barra" && <Enche m={m} b={b} grande />}
     </div>
-    {FILL[m.id] === "barra" && <Enche m={m} pct={b.pct} />}
+    {FILL[m.id] === "barra" && <Enche m={m} b={b} />}
     <Dica estado={b.dica.estado} texto role="note">{b.dica.texto}</Dica>
     <BarrasSemana dias={dias} metaPct={m.meta != null ? Math.round((m.meta / teto) * 100) : null} rotulo={`${m.nome} nos últimos 7 dias. ${desc}`} />
     <Variacao m={m} />
@@ -74,13 +75,13 @@ function Box({ m, k }: { m: C.MediaCard; k: number }) {
     <p class="small sub">{m.vazio.texto}</p>
     <a class="btn sm" href={m.vazio.href}>{m.vazio.cta}</a></div>;
   const meta = metaTxt(m), v = val(m, m.media);
-  const aria = `${m.nome}: média de ${v} ${m.unidade}${meta ? `, ${meta}` : ""}. ${b.dica.texto}. Abrir detalhe`;
+  const aria = rotuloDoBox(m.nome, v, m.unidade, meta, b.dica.texto);
   return <button type="button" class="met" style={`--k:${k}`} aria-label={aria} aria-haspopup="dialog" onPointerDown={lenteAoToque}
     onClick={(e) => openSheet(() => <Detalhe m={m} />, undefined, { de: e.currentTarget })}>
     <span class="met-luz" aria-hidden="true" />
     <span class="met-top"><Lucide nome={ICONE[m.id]} tam={20} cls="met-ic" /><span class="kicker">{m.nome}</span></span>
     <span class="met-v"><b class="num">{v}</b><span class="sub small num">{m.unidade}{meta ? ` · ${meta}` : ""}</span></span>
-    <Enche m={m} pct={b.pct} />
+    <Enche m={m} b={b} />
     <Dica as="span" estado={b.dica.estado}>{b.dica.texto}</Dica>
   </button>;
 }

@@ -4,9 +4,11 @@
 // O preenchimento anima por transform (barra e água) e por dashoffset (anel, como a faixa de anéis da #405); o CSS está em metricas.css.
 export interface PecaProps { pct: number; rotulo: string; grande?: boolean }
 
-/** Anel de progresso (0 a 100). `rotulo` descreve para o leitor de tela; o desenho é decorativo. */
+/** Anel de progresso (0 a 100). `rotulo` descreve para o leitor de tela; o desenho é decorativo. O trilho é um arco que deixa um vão
+ *  (≈ 6% do círculo) dos dois lados do preenchimento: cada um só precisa de 3:1 contra o box, nunca um contra o outro (Lume claro: 1,32:1). */
 export function Anel({ pct, rotulo, grande }: PecaProps) {
-  return <svg class={`met-anel${grande ? " grande" : ""}`} viewBox="0 0 100 100" role="img" aria-label={rotulo} style={`--p:${pct}`}>
+  const inicio = pct + 7, fim = 93, comp = Math.max(0, fim - inicio), cheio = pct <= 0;
+  return <svg class={`met-anel${grande ? " grande" : ""}`} viewBox="0 0 100 100" role="img" aria-label={rotulo} style={`--p:${pct};--t0:${cheio ? 0 : inicio};--tl:${cheio ? 100 : comp}`}>
     <circle class="met-anel-t" cx="50" cy="50" r="40" pathLength={100} />
     {pct > 0 && <circle class="met-anel-v" cx="50" cy="50" r="40" pathLength={100} />}
   </svg>;
