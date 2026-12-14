@@ -1,11 +1,13 @@
 // #73 Hoje como home: o cartão de boas-vindas com prazo de validade, o "Complete o perfil" adiável, o caminho de evolução
-// (marcos), as médias de 7 dias (proteína, água, sono), o próximo treino e os atalhos. Tudo puro: o Worker manda datas e
+// (marcos), as médias de 7 dias (proteína, água, sono), o próximo treino e (#431) a saudação, o "% do dia", as séries da semana e
+// as 4 métricas do dia. Tudo puro: o Worker manda datas e
 // números já agregados, o app só desenha.
 
 import { mondayOf } from "./checkin.ts";
 import { foodAverages } from "./comida.ts";
 import type { FoodEntry } from "./comida.ts";
 import { healthWeek, lastDays } from "./diario.ts";
+import { MUSCLES } from "./catalog.ts";
 
 const DAY = 864e5;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -89,7 +91,7 @@ export function marcosEvolucao(r: MarcosRaw, hoje?: string): Marco[] {
 }
 
 // ---------- médias da semana ----------
-export type MediaId = "prot" | "agua" | "sono";
+export type MediaId = "prot" | "agua" | "sono" | "kcal";
 export interface MediaCard {
   id: MediaId; nome: string; unidade: string; media: number | null; meta: number | null; anterior: number | null;
   variacao: "sobe" | "desce" | "igual" | null;
@@ -144,7 +146,7 @@ export interface BoxMedia {
   /** estado do box: sempre ícone + palavra (a dica); nunca só a cor */
   dica: { estado: EstadoDicaBox; texto: string };
 }
-const UNID_BOX: Record<MediaId, string> = { prot: "g", agua: "L", sono: "h" };
+const UNID_BOX: Record<MediaId, string> = { prot: "g", agua: "L", sono: "h", kcal: "kcal" };
 const numBox = (n: number, casas: number) => String(Math.round(n * 10 ** casas) / 10 ** casas).replace(".", ",");
 
 /** O que o box de métrica da Hoje mostra além do número: o quanto encher e a dica de estado. `null` quando não há média (o box é o vazio). */
@@ -175,6 +177,115 @@ export function proximoTreino(dias: readonly DiaLite[], hoje: string): { hojeTre
   return { hojeTreino: false, proximo: prox?.date ?? null };
 }
 
+// ---------- #431 Hoje do preview d01: saudação, "% do dia", séries da semana e as 4 métricas do dia ----------
+const NOME_MAX = 20;
+/** "Bom dia/Boa tarde/Boa noite, <primeiro nome>" pela hora (0 a 23) de São Paulo. Sem nome, só a saudação. */
+export function saudacao(hora: number, nome: string | null | undefined): string {
+  const h = finite(hora) ? hora : 9;
+  const oi = h >= 5 && h < 12 ? "Bom dia" : h >= 12 && h < 18 ? "Boa tarde" : "Boa noite";
+  const primeiro = (nome ?? "").trim().split(/\s+/)[0] ?? "";
+  if (!primeiro) return oi;
+  return `${oi}, ${primeiro.length > NOME_MAX ? primeiro.slice(0, NOME_MAX) + "…" : primeiro}`;
+}
+
+const clamp100 = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+/** "% do dia" do anel do topo: média do andamento do treino de hoje (0 a 100; null = sem treino hoje) e das partes com meta
+ *  (proteína e calorias: hoje ÷ meta, teto 100; sem registro conta 0). Nada com meta e sem treino: null (o anel não inventa). */
+export function progressoDoDia(i: { treino: number | null; partes: readonly { hoje: number | null; meta: number | null }[] }): number | null {
+  const vs: number[] = [];
+  if (finite(i.treino)) vs.push(clamp100(i.treino));
+  for (const p of i.partes) if (finite(p.meta) && p.meta > 0) vs.push(Math.min(100, ((finite(p.hoje) ? Math.max(0, p.hoje) : 0) / p.meta) * 100));
+  return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length) : null;
+}
+
+export interface SeriesSemana { feitas: number; meta: number; pct: number; dica: { estado: EstadoDicaBox; texto: string } }
+const nomeMusculo = (m: string) => ((MUSCLES as Record<string, { nm: string } | undefined>)[m]?.nm ?? m).toLowerCase();
+/** "Séries da semana N/M": cada músculo conta até a meta dele (passar do alvo não cobre outro). A dica diz o que falta e quem já
+ *  passou do mínimo. Sem meta nenhuma: null (o cartão não aparece). */
+export function seriesDaSemana(feitas: Readonly<Record<string, number>> | null | undefined, metas: Readonly<Record<string, number>> | null | undefined): SeriesSemana | null {
+  let soma = 0, meta = 0;
+  const passou: { m: string; r: number }[] = [];
+  for (const [m, alvo] of Object.entries(metas ?? {})) {
+    if (!finite(alvo) || alvo <= 0) continue;
+    const f = finite(feitas?.[m]) ? Math.max(0, feitas![m]) : 0;
+    meta += alvo; soma += Math.min(alvo, f);
+    if (f >= alvo) passou.push({ m, r: f / alvo });
+  }
+  if (meta <= 0) return null;
+  const falta = meta - soma;
+  if (falta <= 0) return { feitas: soma, meta, pct: 100, dica: { estado: "feito", texto: "Semana fechada" } };
+  passou.sort((a, b) => b.r - a.r || (a.m < b.m ? -1 : 1));
+  const nomes = passou.map((p) => nomeMusculo(p.m)).sort();
+  const quem = passou.length === 1 ? ` · ${nomeMusculo(passou[0].m)} já passou do mínimo` : passou.length === 2 ? ` · ${nomes[0]} e ${nomes[1]} já passaram do mínimo`
+    : passou.length > 2 ? ` · ${passou.length} músculos já passaram do mínimo` : "";
+  return { feitas: soma, meta, pct: clamp100((soma / meta) * 100), dica: { estado: "falta", texto: `${falta === 1 ? "Falta 1 série" : `Faltam ${falta} séries`}${quem}` } };
+}
+
+export type MetricaId = "sono" | "prot" | "agua" | "kcal";
+export interface MetricaDia {
+  id: MetricaId; nome: string; /** unidade curta do número (h, g, L, kcal) */ un: string;
+  /** o valor de hoje (null = sem registro hoje) e a meta da pessoa (null = não há meta: compara com a média da semana) */
+  hoje: number | null; meta: number | null;
+  /** 0 a 100: hoje ÷ meta; sem meta, hoje ÷ melhor dia dos 7 */
+  pct: number; dica: { estado: EstadoDicaBox; texto: string };
+  /** os 7 dias e a média, para a folha */
+  semana: MediaCard;
+}
+export interface MetricasInput {
+  hoje: string; medias: readonly MediaCard[] | null | undefined;
+  comida: { hoje: { kcal: number; prot: number; logged: boolean }; media: { days: readonly { date: string; kcal: number; logged: boolean; conta?: boolean }[] };
+    avgKcal: number | null; metaKcal: number; metaProt: number };
+}
+const NOME_MET: Record<MetricaId, string> = { sono: "Sono", prot: "Proteína", agua: "Água", kcal: "Kcal" };
+const UN_MET: Record<MetricaId, string> = { sono: "h", prot: "g", agua: "L", kcal: "kcal" };
+const EPS_MET: Record<MetricaId, number> = { sono: 0.2, prot: 3, agua: 0.1, kcal: 50 };
+const numPt = (n: number, casas: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: casas }).format(n);
+const VAZIO_MET: Record<MetricaId, MediaCard["vazio"]> = {
+  sono: { texto: "Registre o sono no check-in da manhã.", cta: "Fazer o check-in", href: "#diario" },
+  prot: { texto: "Registre o que você come e a média de proteína aparece aqui.", cta: "Registrar comida", href: "#comida" },
+  agua: { texto: "Registre a água no checkout da noite.", cta: "Fazer o checkout", href: "#diario/checkout" },
+  kcal: { texto: "Registre o que você come e as calorias aparecem aqui.", cta: "Registrar comida", href: "#comida" },
+};
+const UNIDADE_MET: Record<MetricaId, string> = { sono: "h/noite", prot: "g/dia", agua: "L/dia", kcal: "kcal/dia" };
+
+/** As 4 caixas da Hoje (preview d01): sono, proteína, água e kcal com o valor de HOJE. Toda caixa abre a folha (com ou sem dado);
+ *  a folha mostra os 7 dias (`semana`). Proteína e kcal têm meta; água e sono comparam com a média da semana. */
+export function metricasDoDia(i: MetricasInput): MetricaDia[] {
+  const semDado = (id: MetricaId): MediaCard => ({ id, nome: NOME_MET[id], unidade: UNIDADE_MET[id], media: null, meta: null, anterior: null, variacao: null,
+    dias: lastDays(i.hoje, 7).map((date) => ({ date, v: null })), vazio: VAZIO_MET[id] });
+  const da = (id: MediaId) => i.medias?.find((m) => m.id === id) ?? semDado(id);
+  const c = i.comida, metaKcal = finite(c.metaKcal) && c.metaKcal > 0 ? c.metaKcal : null;
+  const kcal: MediaCard = { ...semDado("kcal"), media: finite(c.avgKcal) ? c.avgKcal : null, meta: metaKcal,
+    dias: c.media.days.map((d) => ({ date: d.date, v: (d.conta ?? d.logged) && finite(d.kcal) ? Math.round(d.kcal) : null })) };
+  const doDia = (m: MediaCard) => m.dias.find((d) => d.date === i.hoje)?.v ?? null;
+  const logged = c.hoje.logged;
+  const linhas: [MetricaId, MediaCard, number | null][] = [
+    ["sono", da("sono"), doDia(da("sono"))],
+    ["prot", da("prot"), logged && finite(c.hoje.prot) ? Math.round(c.hoje.prot) : null],
+    ["agua", da("agua"), doDia(da("agua"))],
+    ["kcal", kcal, logged && finite(c.hoje.kcal) ? Math.round(c.hoje.kcal) : null],
+  ];
+  return linhas.map(([id, semana, hoje]) => {
+    const un = UN_MET[id], casas = id === "sono" || id === "agua" ? 1 : 0, meta = semana.meta;
+    const base = { id, nome: NOME_MET[id], un, hoje, meta, semana };
+    if (hoje == null) return { ...base, pct: 0, dica: { estado: "info" as const, texto: "Sem registro hoje" } };
+    if (meta != null && meta > 0) {
+      const pct = clamp100((hoje / meta) * 100);
+      if (id === "kcal") {
+        const dica = hoje > meta * 1.1 ? { estado: "atencao" as const, texto: `${numPt(hoje - meta, 0)} kcal acima da meta` }
+          : hoje >= meta * 0.9 ? { estado: "feito" as const, texto: "Na meta" } : { estado: "falta" as const, texto: `Faltam ${numPt(meta - hoje, 0)} kcal` };
+        return { ...base, pct, dica };
+      }
+      return { ...base, pct, dica: hoje >= meta ? { estado: "feito" as const, texto: "Meta batida" } : { estado: "falta" as const, texto: `Faltam ${numPt(meta - hoje, casas)} ${un}` } };
+    }
+    const teto = Math.max(hoje, semana.media ?? 0, ...semana.dias.map((d) => d.v ?? 0));
+    const pct = teto > 0 ? clamp100((hoje / teto) * 100) : 0, med = semana.media;
+    const dica = med == null ? { estado: "info" as const, texto: "Primeiro registro da semana" }
+      : Math.abs(hoje - med) < EPS_MET[id] ? { estado: "feito" as const, texto: "Na média da semana" }
+      : hoje > med ? { estado: "feito" as const, texto: "Acima da média da semana" } : { estado: "falta" as const, texto: `Média da semana: ${numPt(med, casas)} ${un}` };
+    return { ...base, pct, dica };
+  });
+}
 // ---------- atalhos ----------
 export type AtalhoId = "semana" | "corpo" | "comida" | "diario" | "chat" | "academias";
 export interface Atalho { id: AtalhoId; nome: string; href: string; icone: string; status: string }

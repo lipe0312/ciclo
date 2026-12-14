@@ -15,10 +15,10 @@ import { rotuloDoBox } from "./met-texto.ts";
 import "./metricas.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
-const ICONE: Record<C.MediaId, NomeLucide> = { prot: "egg", agua: "droplet", sono: "moon" };
-const FILL: Record<C.MediaId, "barra" | "agua" | "anel"> = { prot: "barra", agua: "agua", sono: "anel" };
-const CASAS: Record<C.MediaId, number> = { prot: 0, agua: 1, sono: 1 };
-const UN: Record<C.MediaId, string> = { prot: "g", agua: "L", sono: "h" };
+const ICONE: Record<C.MediaId, NomeLucide> = { prot: "egg", agua: "droplet", sono: "moon", kcal: "info" };
+const FILL: Record<C.MediaId, "barra" | "agua" | "anel"> = { prot: "barra", agua: "agua", sono: "anel", kcal: "anel" };
+const CASAS: Record<C.MediaId, number> = { prot: 0, agua: 1, sono: 1, kcal: 0 };
+const UN: Record<C.MediaId, string> = { prot: "g", agua: "L", sono: "h", kcal: "kcal" };
 const val = (m: C.MediaCard, n: number) => fmt(n, CASAS[m.id]);
 const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 10))}`;
 
