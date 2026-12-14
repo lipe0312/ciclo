@@ -32,14 +32,14 @@ export function Treinar() {
       : sug ? <Cartao marcado>
         <p class="kicker">O que mais ajuda a semana</p><h2 style="margin-top:2px">{sug.name}</h2>
         <p class="small" style="margin-top:6px">Cobre <b>{lista(sug.cobre)}</b>, que ainda {sug.cobre.length > 1 ? "estão" : "está"} abaixo de 2× na semana. Era de {longDate(sug.date)}: vem para hoje e a semana se reorganiza.</p>
-        <Botao v="pri" cheio style="margin-top:14px" onClick={comecar}>Começar<Icon id="arrow" /></Botao>
-        <Botao cheio style="margin-top:8px" onClick={nao}>Hoje não · registrar comida</Botao></Cartao>
+        <Botao v="pri" cheio cls="dia-acao" onClick={comecar}>Começar<Icon id="arrow" /></Botao>
+        <Botao cheio cls="dia-acao-2" onClick={nao}>Hoje não · registrar comida</Botao></Cartao>
       : extra ? <Cartao marcado>
         <p class="kicker">Treino extra de hoje</p><h2 style="margin-top:2px">{extra.name}</h2>
         <p class="small sub" style="margin-top:6px">{extra.why[0]}</p>
-        <Botao v="pri" cheio style="margin-top:14px" onClick={comecar}>Começar<Icon id="arrow" /></Botao>
-        <Botao cheio style="margin-top:8px" onClick={nao}>Hoje não · registrar comida</Botao></Cartao>
+        <Botao v="pri" cheio cls="dia-acao" onClick={comecar}>Começar<Icon id="arrow" /></Botao>
+        <Botao cheio cls="dia-acao-2" onClick={nao}>Hoje não · registrar comida</Botao></Cartao>
       : <Cartao><h2>A semana já está coberta</h2><p class="small sub" style="margin-top:6px">Nenhum treino que falta cobre um músculo abaixo de 2×. Descanso também é treino.</p>
-        <Botao v="pri" cheio style="margin-top:14px" onClick={nao}>Registrar comida<Icon id="arrow" /></Botao></Cartao>}
+        <Botao v="pri" cheio cls="dia-acao" onClick={nao}>Registrar comida<Icon id="arrow" /></Botao></Cartao>}
   </>;
 }

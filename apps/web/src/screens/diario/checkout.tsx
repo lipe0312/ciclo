@@ -49,34 +49,36 @@ export function CheckoutCard() {
   const medida = alcool && detalheBebida(alcool);
   const bebidaNaComida = alcool?.alcohol && (medida || saved?.alcoholReported !== true);
   return <Cartao id="checkout">
-    <div class="row between wrapx"><div><p class="kicker">Checkout da noite · {d === today ? "hoje" : longDate(d)}</p><h2 style="margin-top:2px">Como foi o dia?</h2></div>
+    <div class="row between wrapx"><div><p class="kicker">Checkout da noite · {d === today ? "hoje" : longDate(d)}</p><h2 class="dia-tit">Como foi o dia?</h2></div>
       {saved && <Dica estado="feito">feito</Dica>}</div>
     {saved?.source === "claude" && <Dica estado="atencao" texto role="note" cls="dia-topo">Preenchido pelo Chat a partir do seu relato · confira</Dica>}
     <div class="dia-campos">
+      <p class="dia-gr">Corpo</p>
       <div class="ckrow"><span class="small">Treinou?</span>{ses ? <span class="small"><b>{ses.name ?? "treino"}</b> <span class="sub">· sessão do dia</span></span>
         : <Seg opts={SIMNAO} value={c.trained} label="Treinou?" onPick={(v) => set({ trained: v })} />}</div>
       {trained === false && <div class="dia-motivo"><label class="f" for="coMotivo">Por que não deu? <span class="sub">(opcional)</span></label>
-        <div class="row start" style="gap:8px"><textarea class="input" id="coMotivo" key={`mf-${d}`} rows={2} maxLength={C.MOTIVO_FALTA_MAX} aria-describedby="coMotivoAjuda"
+        <div class="row start dia-nota"><textarea class="input" id="coMotivo" key={`mf-${d}`} rows={2} maxLength={C.MOTIVO_FALTA_MAX} aria-describedby="coMotivoAjuda"
           placeholder="ex.: stress, afazeres, reunião até tarde" value={c.motivoFalta ?? ""} onInput={(e) => set({ motivoFalta: e.currentTarget.value || null })} />
           <Mic value={c.motivoFalta ?? ""} onChange={(v) => set({ motivoFalta: v.slice(0, C.MOTIVO_FALTA_MAX) || null })} label="Ditar o motivo" /></div>
-        <p class="tiny sub" id="coMotivoAjuda" style="margin-top:4px">Fica só na sua conta. O Chat usa para achar padrões na revisão da semana.
+        <p class="tiny sub ex-mt4" id="coMotivoAjuda">Fica só na sua conta. O Chat usa para achar padrões na revisão da semana.
           {" "}<span class="num" aria-live="polite">{(c.motivoFalta ?? "").length}/{C.MOTIVO_FALTA_MAX}</span></p></div>}
       <div><span class="f">Cardio ou atividade</span>
-        <div class="row wrapx" style="gap:8px">
+        <div class="row wrapx dia-nota">
           <select class="input dia-sel" aria-label="Tipo de cardio" value={c.cardio?.type ?? ""} onChange={(e) => setCardio({ type: e.currentTarget.value || undefined })}>
             <option value="">nenhum</option>{C.CARDIO.map((x) => <option key={x.id} value={x.id}>{x.nm}</option>)}</select>
           {c.cardio?.type && <Stepper value={c.cardio.minutes ?? 20} step={5} unit=" min" onStep={(s) => setCardio({ minutes: clamp((c.cardio?.minutes ?? 20) + s, 5, 300) })} />}</div>
-        <label class="f" for="coSteps" style="margin-top:8px">Passos (opcional)</label>
-        <input class="input num" id="coSteps" key={`st-${d}`} inputMode="numeric" placeholder="ex.: 8000" style="max-width:160px" defaultValue={c.cardio?.steps ?? ""}
+        <label class="f ex-mt8" for="coSteps">Passos (opcional)</label>
+        <input class="input num dia-peso" id="coSteps" key={`st-${d}`} inputMode="numeric" placeholder="ex.: 8000" defaultValue={c.cardio?.steps ?? ""}
           onChange={(e) => { const n = parseInt(e.currentTarget.value.replace(/\D/g, ""), 10); setCardio({ steps: Number.isFinite(n) ? clamp(n, 0, 100000) : undefined }); }} /></div>
-      <div class="ckrow"><span class="small">Água</span><span class="row agua-bloco" style="gap:8px"><StepperDigitar key={`ag-${d}`} value={water} step={0.25} sugerido={sugerida} semValor={c.waterMl == null} onStep={(s) => setWater(water + s)}
+      <div class="ckrow"><span class="small">Água</span><span class="row agua-bloco dia-nota"><StepperDigitar key={`ag-${d}`} value={water} step={0.25} sugerido={sugerida} semValor={c.waterMl == null} onStep={(s) => setWater(water + s)}
           digitar={{ label: "Água em litros", min: 0, max: C.CHECKOUT_LIMITS.waterMl / 1000, onSet: setWater, onInvalido: (b) => { aguaInvalida.current = b; } }} />
         {sugerida ? <span class="tiny sub agua-sug">{fmtLitros(water)} L · média da semana <Botao v="texto" cls="agua-usar" onClick={() => setWater(water)}>Usar média</Botao></span>
           : <span class="tiny sub num">{fmt(Math.round(water / 0.25))} copos</span>}</span></div>
+      <p class="dia-gr">Hábitos</p>
       <div>
         <div class="ckrow"><span class="small">Álcool</span><Seg opts={SIMNAO} value={bebeu} label="Bebeu álcool?" onPick={v => set({ alcohol: v, alcoholReported: v })} /></div>
         {escolheu && bebeu === false && bebidaNaComida && <p class="tiny sub">Bebidas registradas na Comida também contam neste dia.</p>}
-        {bebeu === true && <div class="row wrapx" style="gap:var(--sp-2)">
+        {bebeu === true && <div class="row wrapx dia-nota">
           <Botao v="texto" onClick={() => abrirBebida({ dia: d, onSave: (text, m) => {
             if (m) { adicionarBebida(d, text, m); toast("Bebida registrada na Comida"); commit(); }
           } })}>Registrar quantidade (opcional)</Botao>
@@ -86,11 +88,12 @@ export function CheckoutCard() {
       <div class="ckrow"><span class="small">Fumo / vape</span><Seg opts={SIMNAO} value={c.smoke} label="Fumo ou vape" onPick={(v) => set({ smoke: v, smokeQty: v ? c.smokeQty ?? 1 : null })} /></div>
       {c.smoke && <div class="ckrow"><span class="small">Quantos?</span><Stepper value={c.smokeQty ?? 1} step={1} onStep={(s) => set({ smokeQty: clamp((c.smokeQty ?? 1) + s, 1, 100) })} /></div>}
       <div class="ckrow"><span class="small">Cafeína após 16h</span><Seg opts={SIMNAO} value={c.caffeineLate} label="Cafeína depois das 16h" onPick={(v) => set({ caffeineLate: v })} /></div>
+      <p class="dia-gr">Como foi</p>
       <div><span class="f" id="coHumor">Humor</span><Seg cls="dia-humor" opts={HUMOR} value={c.mood} label="Humor" onPick={(v) => set({ mood: v })} /></div>
       <div><label class="f" for="coNote">Nota livre</label>
-        <div class="row start" style="gap:8px"><textarea class="input" id="coNote" maxLength={1000} placeholder="Algo diferente hoje? (texto ou voz)" value={c.note ?? ""} onInput={(e) => set({ note: e.currentTarget.value || null })} />
+        <div class="row start dia-nota"><textarea class="input" id="coNote" maxLength={1000} placeholder="Algo diferente hoje? (texto ou voz)" value={c.note ?? ""} onInput={(e) => set({ note: e.currentTarget.value || null })} />
           <Mic value={c.note ?? ""} onChange={(v) => set({ note: v.slice(0, 1000) || null })} label="Ditar nota" /></div></div>
     </div>
-    <Botao v="pri" cheio style="margin-top:14px" onClick={save}><Icon id="check" />{saved ? "Atualizar checkout" : "Salvar checkout"}</Botao>
+    <Botao v="pri" grande cheio cls="dia-acao" onClick={save}><Icon id="check" />{saved ? "Atualizar checkout" : "Salvar checkout"}</Botao>
   </Cartao>;
 }
