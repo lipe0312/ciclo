@@ -351,6 +351,8 @@ Critérios: curto, fácil de falar em pt-BR, registrável no INPI (classes 9, 41
 
 **Recomendação:** manter **Ciclo** no piloto (o convite é pessoal; marca não é o gargalo agora) e decidir o nome definitivo depois, com busca no INPI e o resultado do piloto.
 
+> **Atualização (07/12/2026):** nome provisório **Myko Health** (curto: `myko`), a revisar. O "Ciclo" colide com apps de calendário menstrual e tem todos os domínios registrados. Pesquisa completa, rodadas e domínios: `18-pesquisa-mercado-e-inovacao.md` §8.
+
 ### 6.3 Paleta: 3 direções (D10)
 
 Base comum: os mesmos nomes de token de hoje e do sistema do dono na Tentativa01 (`--bg`, `--sup*`, `--txt`, `--sub`, `--borda`, `--borda-ctrl`, `--foco`), que já foram herdados de lá. Muda o valor, não o nome.
