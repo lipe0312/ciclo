@@ -10,20 +10,27 @@ import {
 
 const MODOS = ["escuro", "claro"] as const;
 
-test("subida: Alto escalona 25 ms por barra e 40 ms por cartão e termina em até 900 ms", () => {
+const ETAPAS = ["barra", "ponto", "traco", "anel", "rotulo"] as const;
+test("subida: Alto escalona 25 ms por barra e 40 ms por cartão", () => {
   const a = subida({ nivel: "alto", reduzir: false, indice: 3, cartao: 2 });
   assert.equal(a.atrasoMs, 3 * PASSO_ESCALONA_MS + 2 * PASSO_CARTAO_MS);
-  for (let c = 0; c < 4; c++) for (let i = 0; i < 40; i++) {
-    const s = subida({ nivel: "alto", reduzir: false, indice: i, cartao: c });
-    assert.ok(s.atrasoMs + s.duracaoMs <= ALTO_TETO_MS, `cartão ${c} barra ${i}: ${s.atrasoMs + s.duracaoMs} ms`);
+});
+
+test("subida: no Alto toda etapa (barra, ponto, traço, anel, rótulo) termina em até 900 ms, qualquer barra e cartão", () => {
+  for (const etapa of ETAPAS) for (let c = 0; c < 6; c++) for (let i = 0; i < 80; i++) {
+    const s = subida({ nivel: "alto", reduzir: false, indice: i, cartao: c, etapa });
+    assert.ok(s.atrasoMs + s.duracaoMs <= ALTO_TETO_MS, `${etapa} cartão ${c} barra ${i}: ${s.atrasoMs + s.duracaoMs} ms`);
   }
 });
 
-test("subida: Econômico = 320 ms, sem escalonar e sem quique; reduzir movimento = parado", () => {
-  const e = subida({ nivel: "eco", reduzir: false, indice: 5, cartao: 3 });
-  assert.deepEqual(e, { atrasoMs: 0, duracaoMs: ECO_SUBIDA_MS, mola: false });
+test("subida: Econômico = no máximo 320 ms no total, sem atraso e sem quique, em toda etapa; reduzir movimento = parado", () => {
+  for (const etapa of ETAPAS) {
+    const e = subida({ nivel: "eco", reduzir: false, indice: 5, cartao: 3, etapa });
+    assert.equal(e.atrasoMs, 0, etapa); assert.ok(e.duracaoMs <= 320, etapa); assert.equal(e.mola, false, etapa);
+    assert.deepEqual(subida({ nivel: "alto", reduzir: true, indice: 2, cartao: 1, etapa }), { atrasoMs: 0, duracaoMs: 0, mola: false });
+  }
+  assert.equal(subida({ nivel: "eco", reduzir: false, indice: 0, cartao: 0 }).duracaoMs, ECO_SUBIDA_MS);
   assert.equal(ECO_SUBIDA_MS, 320);
-  assert.deepEqual(subida({ nivel: "alto", reduzir: true, indice: 2, cartao: 1 }), { atrasoMs: 0, duracaoMs: 0, mola: false });
   assert.equal(subida({ nivel: "alto", reduzir: false, indice: 0, cartao: 0 }).mola, true);
 });
 
@@ -41,6 +48,15 @@ test("caminhoLinha: pula buracos (null) sem ligar os lados, devolve pontos e ár
   assert.ok(g.d.startsWith("M0 50"));
   assert.ok(g.d.includes("L") && !g.d.includes("NaN"));
   assert.ok(g.area.endsWith("Z"));
+});
+
+test("caminhoLinha: a área não cobre o buraco (semana sem registro): um polígono por trecho contínuo, nada para ponto solto", () => {
+  const m = { w: 100, h: 50, l: 0, r: 0, t: 0, b: 0, min: 80, max: 82 };
+  const g = caminhoLinha([80, null, 82], m);
+  assert.equal(g.area, "", "dois pontos separados pelo buraco não formam área");
+  const h = caminhoLinha([80, 81, null, 82, 81], m);
+  assert.equal((h.area.match(/Z/g) ?? []).length, 2, "dois trechos, duas áreas");
+  assert.equal((h.area.match(/M/g) ?? []).length, 2);
 });
 
 test("caminhoLinha: série constante não divide por zero e fica no meio", () => {
@@ -125,14 +141,14 @@ test("mixHex: t é quanto do segundo", () => {
 });
 
 // ---------- contraste (§7.2): peça 3:1; 2ª vez 2:1; trilho 1,3:1; texto do balão 4,5:1 ----------
-test("contraste: série principal ≥ 3:1, 2ª vez ≥ 2:1 e distinta da 1ª, trilho ≥ 1,3:1, nos 5 temas × claro/escuro", () => {
+test("contraste: série principal ≥ 3:1, 2ª vez ≥ 2:1 e distinta da 1ª, trilho ≥ 3:1, nos 5 temas × claro/escuro", () => {
   for (const t of TEMAS) for (const modo of MODOS) {
     const v = t[modo], n = `${t.id}-${modo}`;
     const g1 = v.acc, g2 = mixHex(g1, v.sup, G2_MISTURA[modo]), trilho = mixHex(v.sub, v.sup, G_TRILHO_MISTURA);
     for (const fundo of [v.sup, v.sup2]) assert.ok(medirContraste(g1, fundo) >= MINIMOS_CONTRASTE.peca, `${n}: série principal sobre ${fundo}`);
     assert.ok(medirContraste(g2, v.sup) >= 2, `${n}: 2ª vez ${g2} sobre o cartão = ${medirContraste(g2, v.sup)}`);
     assert.ok(medirContraste(g1, g2) >= 1.5, `${n}: 1ª × 2ª vez ${medirContraste(g1, g2)}`);
-    assert.ok(medirContraste(trilho, v.sup) >= 1.3, `${n}: trilho do anel ${trilho} = ${medirContraste(trilho, v.sup)}`);
+    assert.ok(medirContraste(trilho, v.sup) >= MINIMOS_CONTRASTE.peca, `${n}: trilho do anel ${trilho} = ${medirContraste(trilho, v.sup)}`);
     assert.ok(medirContraste(v.sub, v.sup) >= MINIMOS_CONTRASTE.texto, `${n}: rótulo de eixo`);
     assert.ok(medirContraste(v.txt, v.sup) >= MINIMOS_CONTRASTE.texto, `${n}: valor`);
     assert.ok(medirContraste(v.sub, v.sup) >= MINIMOS_CONTRASTE.peca, `${n}: linha de meta`);

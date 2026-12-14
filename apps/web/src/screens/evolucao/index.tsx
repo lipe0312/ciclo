@@ -95,7 +95,7 @@ function Conquistas({ v, aba, rota }: { v: EvolucaoView; aba: Aba; rota: (a: Aba
   const [todas, setTodas] = useState(false);
   if (!v.conquistas.length) return null;
   const resto = v.conquistas.length - CONQ_VISIVEIS;
-  return <Card cls="hl evo-conq" aria-label="Conquistas do período"><p class="kicker">Conquistas do período · {v.conquistas.length}</p>
+  return <Card cls="evo-conq" data-destaque="" aria-label="Conquistas do período"><p class="kicker">Conquistas do período · {v.conquistas.length}</p>
     <ul class="evo-conq-l" id="evoConq">{(todas ? v.conquistas : v.conquistas.slice(0, CONQ_VISIVEIS)).map((c) => <li key={c.id}><Icon id="check" style="color:var(--acc);flex:none;margin-top:2px" />
       <span class="small" style="flex:1">{c.texto}</span>
       {c.aba !== aba && <a class="link44 small evo-ir" href={rota(c.aba)} aria-label={`Ver ${ABA_NM[c.aba]}`}>{ABA_NM[c.aba]}<Icon id="arrow" /></a>}</li>)}</ul>
@@ -124,8 +124,8 @@ function Metrica(m: MetricaP) {
   const ordem = useRef(-1); if (ordem.current < 0) ordem.current = ordemCartao++;
   const longos = v.baldes.map((b) => rotLongo(b, j.grupo)), cobs = naBarra ? s.cobertura.map(m.cob) : undefined;
   const desenha = !!m.grafico && n >= 2 && s.baldes.some((x) => x != null);
-  return <CartaoGrafico cls="evo-bloco" titulo={m.titulo} valor={m.valor} sub={m.sub} nome={m.titulo} ordem={ordem.current}
-    tabela={n > 0 && desenha ? { legenda: `${m.titulo} ${GRUPO_NM[j.grupo]}`, colunas: [j.grupo === "dia" ? "Dia" : j.grupo === "semana" ? "Semana" : "Mês", "Valor", "Registro"],
+  return <CartaoGrafico cls="evo-bloco" titulo={m.titulo} valor={m.valor} sub={m.sub} nome={m.titulo} ordem={ordem.current} soTabela={!desenha}
+    tabela={n > 0 ? { legenda: `${m.titulo} ${GRUPO_NM[j.grupo]}`, colunas: [j.grupo === "dia" ? "Dia" : j.grupo === "semana" ? "Semana" : "Mês", "Valor", "Registro"],
       linhas: v.baldes.map((b, i) => [rotLongo(b, j.grupo), s.baldes[i] == null ? "sem registro" : val(s.baldes[i], casas, m.unit), m.cob(s.cobertura[i])]) } : undefined}
     antes={<><Comparacao s={s} un={m.un} casas={casas} unit={m.unit} j={j} />{m.extra}</>}
     depois={<p class="tiny sub evo-cob">{m.resumo}</p>}>
@@ -189,6 +189,7 @@ function AbaSaude({ v, estimado }: { v: EvolucaoView; estimado: boolean }) {
     <Metrica v={v} titulo="Água" sub="média dos dias registrados" valor={val(s.agua.valor, 1, " L")} s={s.agua} un={["L", "L"]} casas={1} unit=" L" grafico="colunas"
       cob={diasR} cobLeg="dias registrados / dias" resumo={resumoDias(s.agua, "(checkout do Diário)")} />
     <Metrica v={v} titulo="Sono" sub="média das noites registradas" valor={val(s.sono.valor, 1, " h")} s={s.sono} un={["h", "h"]} casas={1} unit=" h" grafico="colunas"
+      meta={v.janela.grupo === "dia" || v.janela.grupo === "semana" || v.janela.grupo === "mes" ? 8 : undefined} metaTxt="meta de 8 h por noite"
       cob={diasR} cobLeg="noites registradas / dias" resumo={resumoDias(s.sono, "(check-in do Diário)")} />
     <Metrica v={v} titulo="Dias com álcool" valor={s.alcoolDias.valor == null ? "—" : `${s.alcoolDias.valor} ${pl(s.alcoolDias.valor, "dia", "dias")}`} s={s.alcoolDias}
       un={["dia", "dias"]} unit="" grafico="colunas" cob={diasR} cobLeg="dias informados / dias" resumo={resumoDias(s.alcoolDias, "(Diário e Comida)")} />

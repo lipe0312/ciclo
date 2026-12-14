@@ -4,6 +4,7 @@
 import { createContext } from "preact";
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { EtapaSubida } from "@ciclo/core/grafico";
 import { caminhoColuna, caminhoLinha, eixoNice, indiceDoToque, moveIndice, posicaoBalao, rotuloVisivel, subida, xDoIndice } from "@ciclo/core/grafico";
 import { fmt } from "../util.ts";
 import { Chip } from "../ui/index.tsx";
@@ -16,7 +17,10 @@ const useUid = () => { const r = useRef(0); if (!r.current) r.current = ++contad
 const nivel = () => (document.documentElement.getAttribute("data-graf") === "eco" ? "eco" : "alto") as "eco" | "alto";
 const Ordem = createContext(0);
 /** Atraso da subida da barra `i` do cartão atual (o core cala o escalonamento no Econômico e limita o Alto a 900 ms no total). */
-const useAtraso = () => { const ordem = useContext(Ordem); return (i: number) => `--d:${subida({ nivel: nivel(), reduzir: false, indice: i, cartao: ordem }).atrasoMs}ms`; };
+const useAtraso = () => {
+  const ordem = useContext(Ordem);
+  return (i: number, etapa: EtapaSubida = "barra") => { const s = subida({ nivel: nivel(), reduzir: false, indice: i, cartao: ordem, etapa }); return `--d:${s.atrasoMs}ms;--t:${s.duracaoMs}ms`; };
+};
 const fmtTick = (t: number) => fmt(t, Number.isInteger(t) ? 0 : 1);
 
 // ---------- balão ao toque ----------
@@ -77,20 +81,20 @@ const partirValor = (v: string): [string, string] => { const m = /^(\S+)\s+(.+)$
 const Icone = ({ children }: { children: ComponentChildren }) =>
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
 
-export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, antes, depois, cls = "", children }: {
-  titulo: string; valor?: string; sub?: ComponentChildren; nome: string; ordem?: number; tabela?: TabelaGrafico;
+export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soTabela = false, antes, depois, cls = "", children }: {
+  titulo: string; valor?: string; sub?: ComponentChildren; nome: string; ordem?: number; tabela?: TabelaGrafico; /** sem gráfico para este período: só a tabela, sem os botões */ soTabela?: boolean;
   /** entre o cabeçalho e o gráfico */ antes?: ComponentChildren; /** abaixo do gráfico ou da tabela */ depois?: ComponentChildren; cls?: string; children: ComponentChildren;
 }) {
   const pref = useTabelasNoLugar();
   const [local, setLocal] = useState<boolean | null>(null), [ciclo, setCiclo] = useState(0);
   const prefAnt = useRef(pref);
   useEffect(() => { if (prefAnt.current !== pref) { prefAnt.current = pref; setLocal(null); } }, [pref]);
-  const emTabela = local ?? pref, [num, un] = valor ? partirValor(valor) : ["", ""];
+  const emTabela = soTabela || (local ?? pref), [num, un] = valor ? partirValor(valor) : ["", ""];
   return <article class={`card gr-card ${cls}`.trim()}>
     <header class="gr-cab"><div class="gr-tit"><p class="kicker">{titulo}</p>
       {valor && <p class="gr-val"><b class="num">{num}</b>{un && <> <span>{un}</span></>}</p>}
       {sub && <p class="sub small">{sub}</p>}</div>
-      {tabela && <div class="gr-bts">
+      {tabela && !soTabela && <div class="gr-bts">
         <button type="button" class="iconbtn" aria-label={`Repetir a animação: ${nome}`} onClick={() => { setLocal(false); setCiclo((c) => c + 1); }}>
           <Icone><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></Icone></button>
         <button type="button" class="iconbtn" aria-pressed={emTabela} aria-label={`Ver ${nome} como tabela`} onClick={() => setLocal(!emTabela)}>
@@ -99,7 +103,7 @@ export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, ant
     {antes}
     {emTabela && tabela
       ? <table class="gr-tab"><caption class="sr">{tabela.legenda}</caption>
-        <thead><tr>{tabela.colunas.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
+        <thead><tr>{tabela.colunas.map((c, k) => <th key={k} scope="col">{c}</th>)}</tr></thead>
         <tbody>{tabela.linhas.map((l, k) => <tr key={k}>{l.map((c, j) => j ? <td key={j}>{c}</td> : <th key={j} scope="row">{c}</th>)}</tr>)}</tbody></table>
       : <Ordem.Provider value={ordem}><div key={ciclo} style="display:contents">{children}</div></Ordem.Provider>}
     {depois}
@@ -148,7 +152,7 @@ function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }
           const ult = i === n - 1 && hachura;
           let baixo = base; const segs = series.map((s, k) => ({ k, v: s.values[i] ?? 0 })).filter((s) => s.v > 0);
           return <g key={i} class={`gr-y${ativo === i ? " gr-ativo" : ""}`} style={atraso(i)}>
-            {v === 0 && <line class="gr-nulo" x1={cx(i)} x2={cx(i)} y1={base - 1} y2={base - 1} />}
+            {v === 0 && <path class="gr-col" d={caminhoColuna(cx(i) - w / 2, base - 2, w, 2, 1)} />}
             {segs.map((s, q) => {
               const h = Math.max(q === segs.length - 1 && segs.length === 1 ? 3 : 2, (s.v / eixo.hi) * (base - T) - (q ? 2 : 0));
               const topo = baixo - h, d = caminhoColuna(cx(i) - w / 2, topo, w, h, q === segs.length - 1 ? 4 : 0);
@@ -157,7 +161,7 @@ function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }
             })}</g>;
         })}
         {meta != null && <><line class="gr-metal" x1={L} x2={W - R + 4} y1={y(meta)} y2={y(meta)} /><text class="gr-eixo" x={W - R + 8} y={y(meta) + 4}>meta</text></>}
-        {iMax >= 0 && <text class="gr-rot gr-fade" style={atraso(n)} x={cx(iMax)} y={y(totais[iMax]!) - 6} text-anchor="middle">{f(totais[iMax]!)}</text>}
+        {iMax >= 0 && <text class="gr-rot gr-fade" style={atraso(0, "rotulo")} x={cx(iMax)} y={y(totais[iMax]!) - 6} text-anchor="middle">{f(totais[iMax]!)}</text>}
         {ativo != null && <line class="gr-mira" x1={cx(ativo)} x2={cx(ativo)} y1={T - 6} y2={base} />}
         {rotulos.map((s, i) => rotuloVisivel(i, n) && <text key={i} class="gr-eixo" x={cx(i)} y={cobOk ? H - 20 : H - 6} text-anchor="middle">{s}</text>)}
         {cobOk && p.cobertura!.map((s, i) => rotuloVisivel(i, n) && <text key={i} class="gr-eixo" x={cx(i)} y={H - 6} text-anchor="middle">{s}</text>)}
@@ -196,27 +200,27 @@ export function Linha({ values, rotulos, rotulosLongos, nome, unit = "", casas =
       <defs><linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--g1);stop-opacity:.10" /><stop offset="1" style="stop-color:var(--g1);stop-opacity:0" /></linearGradient></defs>
       {eixo.ticks.map((t) => <g key={t}><line class="gr-grade" x1={L} x2={W - 8} y1={y(t)} y2={y(t)} /><text class="gr-eixo" x={L - 6} y={y(t) + 4} text-anchor="end">{fmtTick(t)}</text></g>)}
       {marcas.map((i, k) => <text key={i} class="gr-eixo" x={cx(i)} y={H - 6} text-anchor={k === 0 ? "start" : k === marcas.length - 1 ? "end" : "middle"}>{rotulos[i]}</text>)}
-      {g.area && <path class="gr-fade" d={g.area} style={`fill:url(#${id}a)`} />}
-      <path class="gr-linha gr-tr" d={g.d} pathLength={1} />
-      {g.pontos.map((p) => (p.i === ult.i || !vizinho(p.i) || p.i === ativo) && <circle key={p.i} class="gr-ponto gr-pop" style={atraso(p.i)} cx={p.x} cy={p.y} r={p.i === ativo ? 5 : 4} />)}
-      <text class="gr-rot gr-fade" x={ult.x + 8} y={ult.y + 4}>{fmt(ult.v, casas)}</text>
+      {g.area && <path class="gr-fade" style={`${atraso(0, "rotulo")};fill:url(#${id}a)`} d={g.area} />}
+      <path class="gr-linha gr-tr" style={atraso(0, "traco")} d={g.d} pathLength={1} />
+      {g.pontos.map((p) => (p.i === ult.i || !vizinho(p.i) || p.i === ativo) && <circle key={p.i} class="gr-ponto gr-pop" style={atraso(p.i, "ponto")} cx={p.x} cy={p.y} r={p.i === ativo ? 5 : 4} />)}
+      <text class="gr-rot gr-fade" style={atraso(0, "rotulo")} x={ult.x + 8} y={ult.y + 4}>{fmt(ult.v, casas)}</text>
       {ativo != null && <line class="gr-mira" x1={cx(ativo)} x2={cx(ativo)} y1={T - 6} y2={H - B} />}
     </svg>}</Regua>;
 }
 
 // ---------- barras horizontais: 1ª e 2ª vez ----------
-export interface LinhaVez { nome: string; primeira: number; segunda: number }
+export interface LinhaVez { nome: string; primeira: number; segunda: number; /** meta deste músculo (se não vier, vale a `meta` do gráfico) */ meta?: number }
 /** Barras de 1ª e 2ª vez na semana (separadas por 2 px de fundo), meta como marca e o total na ponta. Cada linha é um botão de 44 px. */
 export function BarrasDuasVezes({ linhas, meta, nome, unit = "séries" }: { linhas: LinhaVez[]; meta: number; nome: string; unit?: string }) {
   const atraso = useAtraso(), b = useBalao();
-  const topo = Math.max(1, meta, ...linhas.map((l) => l.primeira + l.segunda)), pc = (v: number) => Math.round((v / topo) * 1000) / 10;
+  const topo = Math.max(1, meta, ...linhas.map((l) => Math.max(l.meta ?? 0, l.primeira + l.segunda))), pc = (v: number) => Math.round((v / topo) * 1000) / 10;
   const nm = Math.min(112, Math.max(60, Math.max(...linhas.map((l) => l.nome.length)) * 8 + 4));
   return <div ref={b.fig} class="gr-fig" role="group" aria-label={nome}>
-    <p class="gr-leg tiny" style="margin-bottom:6px"><span><i class="gr-lg s1" aria-hidden="true" />1ª vez</span><span><i class="gr-lg s2" aria-hidden="true" />2ª vez</span><span><i class="gr-lg meta" aria-hidden="true" />meta {meta}</span></p>
+    <p class="gr-leg tiny" style="margin-bottom:6px"><span><i class="gr-lg s1" aria-hidden="true" />1ª vez</span><span><i class="gr-lg s2" aria-hidden="true" />2ª vez</span><span><i class="gr-lg meta" aria-hidden="true" />{linhas.some((l) => l.meta != null) ? "meta de cada músculo" : `meta ${meta}`}</span></p>
     <ul class="gr-v-lista" style={`--meta:${pc(meta)}%;--nm:${nm}px`}>{linhas.map((l, i) => {
       const t = l.primeira + l.segunda, falta = l.segunda === 0 && l.primeira > 0;
-      return <li key={l.nome}><button type="button" class={`gr-v-lin${b.tip?.i === i ? " gr-ativo" : ""}`}
-        aria-label={`${l.nome}: ${t} ${unit}, ${l.primeira} na 1ª vez e ${l.segunda} na 2ª`}
+      return <li key={l.nome} style={`--meta:${pc(l.meta ?? meta)}%`}><button type="button" class={`gr-v-lin${b.tip?.i === i ? " gr-ativo" : ""}`}
+        aria-label={`${l.nome}: ${t} ${unit}, ${l.primeira} na 1ª vez e ${l.segunda} na 2ª${l.meta != null ? `, meta ${l.meta}` : ""}`}
         onClick={(e) => { const a = ancora(b.fig.current!, e.currentTarget); b.mostrar({ txt: `${t} ${unit}`, sub: `${l.nome}: ${l.primeira} na 1ª vez + ${l.segunda} na 2ª${falta ? " (falta a 2ª vez)" : ""}`, ...a, i }); }}>
         <span class="gr-v-nm">{l.nome}</span>
         <span class="gr-v-tri"><span class={`gr-v-s gr-x${l.segunda ? "" : " so"}`} style={`--p:${pc(l.primeira)}%;${atraso(i)}`} />
@@ -229,16 +233,16 @@ export function BarrasDuasVezes({ linhas, meta, nome, unit = "séries" }: { linh
 // ---------- anel + partes ----------
 /** Anel do que foi feito contra a meta, com as partes (refeições) em barras ao lado. O anel é um botão de 132 px. */
 export function Anel({ valor, meta, unit = "g", nome, partes = [], parteMax }: { valor: number; meta: number; unit?: string; nome: string; partes?: [string, number][]; parteMax?: number }) {
-  const b = useBalao(), pct = meta > 0 ? Math.round((valor / meta) * 100) : 0, topo = parteMax ?? Math.max(1, ...partes.map(([, v]) => v));
+  const atraso = useAtraso(), b = useBalao(), pct = meta > 0 ? Math.round((valor / meta) * 100) : 0, topo = parteMax ?? Math.max(1, ...partes.map(([, v]) => v));
   const sw = 12, r = 50 - sw / 2 - 2, falta = Math.max(0, meta - valor), sub = `${fmt(valor)} de ${fmt(meta)} ${unit}${falta ? ` · faltam ${fmt(falta)} ${unit}` : " · meta batida"}`;
   return <div ref={b.fig} class="gr-fig gr-p-fig">
     <button type="button" class={`gr-p-anel${b.tip ? " gr-ativo" : ""}`} aria-label={`${nome}: ${fmt(valor)} de ${fmt(meta)} ${unit}, ${pct}% da meta`}
       onClick={(e) => b.mostrar({ txt: `${pct}% da meta`, sub, ...ancora(b.fig.current!, e.currentTarget), i: 0 })}>
       <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="gr-trilho" cx="50" cy="50" r={r} stroke-width={sw} />
-        <circle class="gr-anel gr-an" cx="50" cy="50" r={r} stroke-width={sw} pathLength={100} stroke-dasharray={`${Math.min(100, Math.max(0, pct))} 100`} transform="rotate(-90 50 50)" /></svg>
+        <circle class="gr-anel gr-an" style={atraso(0, "anel")} cx="50" cy="50" r={r} stroke-width={sw} pathLength={100} stroke-dasharray={`${Math.min(100, Math.max(0, pct))} 100`} transform="rotate(-90 50 50)" /></svg>
       <span class="gr-p-n"><b class="num">{pct}%</b><span class="sub small">da meta</span></span></button>
     {partes.length > 0 && <ul class="gr-p-partes">{partes.map(([nm, v], i) => <li key={nm}><span class="sub">{nm}</span><b class="num">{fmt(v)} {unit}</b>
-      <span class="gr-p-tri"><span class="gr-v-s gr-x" style={`--p:${Math.round((v / topo) * 100)}%;--d:${120 + i * 40}ms`} /></span></li>)}</ul>}
+      <span class="gr-p-tri"><span class="gr-v-s gr-x" style={`--p:${Math.round((v / topo) * 100)}%;${atraso(i + 3)}`} /></span></li>)}</ul>}
     {b.vista}
   </div>;
 }

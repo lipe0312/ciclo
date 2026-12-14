@@ -1,7 +1,7 @@
 /* Gráficos "Sólido arredondado" (D-02 §3.1, preview d02-treino-graficos). Só tokens do tema; só toque; 390 px primeiro.
    Cores: --g1 = destaque; --g2 = 2ª vez (destaque puxado ao cartão); --g-trilho = trilho do anel. As misturas vêm do core
    (packages/core/src/grafico.ts) e o teste confere os contrastes nos 5 temas x claro/escuro. */
-:root{--g1:var(--acc);--g2:color-mix(in srgb,var(--acc) 50%,var(--sup));--g-trilho:color-mix(in srgb,var(--sub) 28%,var(--sup));--t-gx:620ms}
+:root{--g1:var(--acc);--g2:color-mix(in srgb,var(--acc) 50%,var(--sup));--g-trilho:color-mix(in srgb,var(--sub) 65%,var(--sup));--t-gx:620ms}
 :root[data-modo="claro"]{--g2:color-mix(in srgb,var(--acc) 55%,var(--sup))}
 :root[data-graf="eco"]{--t-gx:320ms}
 
@@ -85,13 +85,17 @@
 .gr-tab td:last-child,.gr-tab th:last-child{color:var(--sub)}
 .gr-pref{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);align-items:center}
 
-/* sobem do zero com a mola do gráfico; escalonados (atraso em --d, calculado pelo core); parados com reduzir movimento */
-.gr-x{transform-origin:left;animation:grX var(--t-gx) var(--mola-grafico) both;animation-delay:var(--d,0ms)}
-.gr-y{transform-box:fill-box;transform-origin:50% 100%;animation:grY var(--t-gx) var(--mola-grafico) both;animation-delay:var(--d,0ms)}
-.gr-tr{stroke-dasharray:1 1;animation:grTraco calc(var(--t-gx) + 80ms) var(--ease-out,ease-out) both}
-.gr-fade{animation:grFade var(--t-gx) ease-out both;animation-delay:calc(var(--d,0ms) + 200ms)}
-.gr-pop{transform-box:fill-box;transform-origin:center;animation:grPop calc(var(--t-gx) * .6) var(--mola-press) both;animation-delay:var(--d,0ms)}
-.gr-an{animation:grAnel var(--t-gx) var(--mola-grafico) both;animation-delay:80ms}
+/* sobem do zero com a mola do gráfico. Atraso (--d) e duração (--t) de cada peça vêm do core (subida por etapa): no Alto tudo termina
+   em até 900 ms; no Econômico 320 ms sem escalonar. Parados com reduzir movimento. */
+.gr-x,.gr-y,.gr-tr,.gr-fade,.gr-pop,.gr-an{animation-duration:var(--t,var(--t-gx));animation-delay:var(--d,0ms);animation-fill-mode:both}
+.gr-x{transform-origin:left;animation-name:grX;animation-timing-function:var(--mola-grafico)}
+.gr-y{transform-box:fill-box;transform-origin:50% 100%;animation-name:grY;animation-timing-function:var(--mola-grafico)}
+.gr-tr{stroke-dasharray:1 1;animation-name:grTraco;animation-timing-function:var(--mola-sai)}
+.gr-fade{animation-name:grFade;animation-timing-function:ease-out}
+.gr-pop{transform-box:fill-box;transform-origin:center;animation-name:grPop;animation-timing-function:var(--mola-press)}
+.gr-an{animation-name:grAnel;animation-timing-function:var(--mola-grafico)}
+/* Econômico: 320 ms no total, sem escalonar (vale na hora, também se o nível mudar com a tela aberta) */
+:root[data-graf="eco"] :is(.gr-x,.gr-y,.gr-tr,.gr-fade,.gr-pop,.gr-an){animation-delay:0ms!important;animation-duration:320ms!important}
 @keyframes grX{from{transform:scaleX(0)}}
 @keyframes grY{from{transform:scaleY(0)}}
 @keyframes grTraco{from{stroke-dashoffset:1}}

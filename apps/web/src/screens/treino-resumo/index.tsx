@@ -65,16 +65,16 @@ function VolumeBloco({ view, ini, semanas }: { view: C.HomeView; ini: number; se
   if (!tem) return <CartaoGrafico titulo="Volume por músculo" sub="séries por semana" nome="o volume por músculo" depois={<><p class="small sub" role="status">Precisa de mais registros para mostrar este gráfico.</p><Ctas ctas={ctas} /></>}>{null}</CartaoGrafico>;
   const meta = (m: C.MuscleId) => t[m] ?? 0;
   // a semana atual em duas vezes: 1ª vez = o que veio no 1º dia do músculo; 2ª vez = o resto (volume − volume2 = 1ª)
-  const linhas = ms.map((m) => { const x = view.series.volume[m]!, y = view.series.volume2?.[m] ?? [], tot = x[x.length - 1] ?? 0, seg = Math.min(tot, y[y.length - 1] ?? 0); return { nome: mName(m), primeira: tot - seg, segunda: seg }; });
-  const metaMedia = Math.max(1, Math.round(ms.reduce((a, m) => a + meta(m), 0) / ms.length));
+  const linhas = ms.map((m) => { const x = view.series.volume[m]!, y = view.series.volume2?.[m] ?? [], tot = x[x.length - 1] ?? 0, seg = Math.min(tot, y[y.length - 1] ?? 0); return { nome: mName(m), primeira: tot - seg, segunda: seg, meta: meta(m) }; });
+  const temDuasVezes = !!view.series.volume2; // cache antigo (sem volume2): não dá para separar 1ª e 2ª vez, então não afirma nada
   const totalSem = linhas.reduce((a, l) => a + l.primeira + l.segunda, 0), com2 = linhas.filter((l) => l.segunda > 0).length;
   const falta = linhas.filter((l) => l.segunda === 0 && l.primeira > 0);
   return <>
-    <CartaoGrafico titulo="Volume da semana" valor={`${totalSem} séries`} sub={`${com2} de ${linhas.length} ${pl(linhas.length, "músculo", "músculos")} 2 vezes na semana`} nome="o volume da semana" ordem={0}
+    {temDuasVezes && <CartaoGrafico titulo="Volume da semana" valor={`${totalSem} séries`} sub={`${com2} de ${linhas.length} ${pl(linhas.length, "músculo", "músculos")} 2 vezes na semana`} nome="o volume da semana" ordem={0}
       tabela={{ legenda: "Séries por músculo na semana", colunas: ["Músculo", "1ª vez", "2ª vez", "Total"], linhas: linhas.map((l) => [l.nome, String(l.primeira), String(l.segunda), String(l.primeira + l.segunda)]) }}
       depois={falta.length ? <Dica estado="atencao" role="status">{falta.map((l) => l.nome).join(", ")}: só 1 vez nesta semana; o plano pede 2</Dica> : null}>
-      <BarrasDuasVezes linhas={linhas} meta={metaMedia} nome="Volume da semana por músculo" />
-    </CartaoGrafico>
+      <BarrasDuasVezes linhas={linhas} meta={0} nome="Volume da semana por músculo" />
+    </CartaoGrafico>}
     {ms.map((m, k) => {
       const vs = view.series.volume[m]!.slice(ini), atual = vs[vs.length - 1];
       return <CartaoGrafico key={m} titulo={mName(m)} valor={`${atual} séries`} sub={<>esta semana de {meta(m)} · média {fmt(media(vs), 1)}</>} nome={`as séries de ${mName(m)}`} ordem={k + 1}

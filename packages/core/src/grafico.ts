@@ -14,12 +14,18 @@ export const PASSO_CARTAO_MS = 40;
 export const ALTO_TETO_MS = 900;
 
 export interface Subida { atrasoMs: number; duracaoMs: number; mola: boolean }
-/** Atraso e duração da barra `indice` do cartão `cartao`. Reduzir movimento = parado (0 ms); Econômico = 320 ms sem escalonar. */
-export function subida(a: { nivel: NivelGrafico; reduzir: boolean; indice: number; cartao: number }): Subida {
+/** Cada peça do gráfico sobe numa etapa: a barra/coluna, o ponto da linha, o traço da linha, o anel e os rótulos/área (fade). */
+export type EtapaSubida = "barra" | "ponto" | "traco" | "anel" | "rotulo";
+const ALTO_DUR: Record<EtapaSubida, number> = { barra: ALTO_SUBIDA_MS, ponto: 372, traco: ALTO_SUBIDA_MS + 80, anel: ALTO_SUBIDA_MS, rotulo: 300 };
+/** Atraso e duração da peça `indice` do cartão `cartao`. Alto: atraso + duração <= 900 ms em toda etapa. Econômico: 320 ms no total,
+ *  sem escalonar e sem quique. Reduzir movimento = parado (0 ms). */
+export function subida(a: { nivel: NivelGrafico; reduzir: boolean; indice: number; cartao: number; etapa?: EtapaSubida }): Subida {
   if (a.reduzir) return { atrasoMs: 0, duracaoMs: 0, mola: false };
   if (a.nivel === "eco") return { atrasoMs: 0, duracaoMs: ECO_SUBIDA_MS, mola: false };
-  const atraso = Math.min(Math.max(0, a.indice) * PASSO_ESCALONA_MS + Math.max(0, a.cartao) * PASSO_CARTAO_MS, ALTO_TETO_MS - ALTO_SUBIDA_MS);
-  return { atrasoMs: atraso, duracaoMs: ALTO_SUBIDA_MS, mola: true };
+  const etapa = a.etapa ?? "barra", dur = ALTO_DUR[etapa];
+  const base = Math.max(0, a.indice) * PASSO_ESCALONA_MS + Math.max(0, a.cartao) * PASSO_CARTAO_MS;
+  const atraso = etapa === "traco" ? 0 : etapa === "anel" ? 80 : etapa === "rotulo" ? base + 200 : base;
+  return { atrasoMs: Math.min(atraso, ALTO_TETO_MS - dur), duracaoMs: dur, mola: true };
 }
 
 // ---------- geometria ----------
@@ -51,7 +57,11 @@ export function caminhoLinha(values: readonly (number | null)[], m: MoldeLinha):
     anterior = i;
     pontos.push(p);
   });
-  const area = pontos.length < 2 ? "" : `${pontos.map((p, k) => `${k ? "L" : "M"}${p.x} ${p.y}`).join("")}L${pontos[pontos.length - 1].x} ${r1(base)}L${pontos[0].x} ${r1(base)}Z`;
+  // área só por trecho contínuo: período sem registro não vira subida inventada
+  const trechos: PontoLinha[][] = [];
+  for (const p of pontos) { const t = trechos[trechos.length - 1]; if (t && t[t.length - 1].i === p.i - 1) t.push(p); else trechos.push([p]); }
+  const area = trechos.filter((t) => t.length >= 2)
+    .map((t) => `${t.map((p, k) => `${k ? "L" : "M"}${p.x} ${p.y}`).join("")}L${t[t.length - 1].x} ${r1(base)}L${t[0].x} ${r1(base)}Z`).join("");
   return { pontos, d, area };
 }
 
@@ -116,5 +126,5 @@ export function mixHex(a: string, b: string, t: number): string {
 }
 /** 2ª vez = o destaque puxado para o cartão (escala ordinal): quanto de cartão entra na mistura. */
 export const G2_MISTURA = { escuro: 0.5, claro: 0.45 } as const;
-/** Trilho do anel = o secundário puxado para o cartão. */
-export const G_TRILHO_MISTURA = 0.72;
+/** Trilho do anel = o secundário puxado para o cartão (peça de interface: >= 3:1 no cartão nos 5 temas x 2 modos). */
+export const G_TRILHO_MISTURA = 0.35;
