@@ -18,6 +18,7 @@ import { carregarEvolucao, marcarVistas, nomeExercicio } from "./estado.ts";
 import type { Resultado } from "./estado.ts";
 import "./evolucao.css";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { LimiteErro } from "./limite.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const ABAS: [Aba, string][] = [["treino", "Treino"], ["comida", "Comida"], ["saude", "Saúde"], ["corpo", "Corpo"]];
@@ -40,7 +41,7 @@ const pl = (n: number | null, s: string, p: string) => (n === 1 ? s : p);
 const val = (v: number | null, casas = 0, unit = "") => (v == null ? "—" : `${fmt(v, casas)}${unit}`);
 const rotLongo = (b: Balde, g: Grupo) => `${g === "semana" ? faixa(b.inicio, b.fim) : g === "dia" ? dm(b.inicio) : b.rotulo}${b.andamento ? " (em andamento)" : ""}`;
 
-export default function Evolucao({ route }: { route: Route }) {
+function EvolucaoTela({ route }: { route: Route }) {
   const aba = (ABAS.some(([a]) => a === route.parts[0]) ? route.parts[0] : "treino") as Aba;
   const q = route.query, p = ((PERIODOS_EVO as readonly string[]).includes(q.p) ? q.p : PADRAO) as PeriodoEvo;
   const mesHoje = mesDe(today), de = q.de ?? somaMeses(mesHoje, -2), ate = q.ate ?? mesHoje;
@@ -79,6 +80,11 @@ export default function Evolucao({ route }: { route: Route }) {
     <Conquistas v={v!} aba={aba} rota={(a) => rota({ aba: a })} />
     {vazio ? <Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: cta, href: h }}>{txt}</Estado>
       : <><PreferenciaTabelas /><div class="grade-cartoes evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} estimado={r.alcoolEstimado} /> : <AbaCorpo v={v!} />}</div></>}</>;
+}
+
+/** #506 Erro ao desenhar a tela (formatação, dado fora do formato) não passa pelo catch do carregamento: o limite mostra o erro interno. */
+export default function Evolucao({ route }: { route: Route }) {
+  return <LimiteErro key={`${route.parts.join("/")}|${JSON.stringify(route.query)}`}><EvolucaoTela route={route} /></LimiteErro>;
 }
 
 function Personalizado({ de, ate, onPick, erro }: { de: string; ate: string; onPick: (de: string, ate: string) => void; erro: string | null }) {

@@ -6,10 +6,10 @@ import { textoDoErro } from "../../lib/aviso/texto.ts";
 /** Foi o pedido que falhou? (sem rede, ou o servidor respondeu com erro). */
 export const ehFalhaDeConexao = (e: unknown): boolean => textoDoErro(e, "") !== "";
 
-/** "TypeError · evolucao-ab12.js:1:2345": só a classe e o 1º ponto do código; nada que a pessoa digitou. */
+/** "TypeError · evolucao-ab12.js:1:2345": só a classe e o 1º ponto do bundle (/assets/<nome>.js); qualquer outro nome de arquivo vira "?". */
 export function detalheDoErro(e: unknown): string {
   const nome = e instanceof Error && /^[A-Za-z]{3,30}$/.test(e.name) ? e.name : "Erro";
   const pilha = e instanceof Error && typeof e.stack === "string" ? e.stack : "";
-  const ponto = /([\w.-]+\.m?js):(\d{1,6}):(\d{1,6})/.exec(pilha);
-  return ponto ? `${nome} · ${ponto[1]}:${ponto[2]}:${ponto[3]}` : nome;
+  const ponto = /\/assets\/([\w-]{1,80}\.js):(\d{1,6}):(\d{1,6})/.exec(pilha);
+  return `${nome} · ${ponto ? `${ponto[1]}:${ponto[2]}:${ponto[3]}` : "?"}`;
 }
