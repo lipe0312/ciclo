@@ -243,8 +243,8 @@ export const PASSOS: Passo[] = [
   { id: "rotina", title: "Como é a sua semana?", sub: "Muda como as séries se distribuem nos dias que você realmente vai.", Tela: Rotina },
   { id: "onde", title: "Academia, casa ou os dois?", sub: "Pode marcar os dois. Os aparelhos você cadastra depois, em Academias.", Tela: Onde },
   { id: "dores", title: "Algo dói ou incomoda hoje?", sub: "Muda quais exercícios saem e o aquecimento de fortalecimento.", Tela: Dores },
-  { id: "corpo", title: "Seus dados básicos", sub: "Sexo ajusta séries e repetições; peso calcula a proteína. Idade e altura vão para o resumo que a sua IA lê.", Tela: Corpo },
-  { id: "comovoce", title: "Como você se vê hoje?", sub: "Vai para o resumo que a sua IA lê.", Tela: ComoVoce },
+  { id: "corpo", title: "Seus dados básicos", sub: "Sexo ajusta séries e repetições; o peso calcula a proteína. Sexo, idade, altura e peso vão para o resumo que a sua IA lê, se você usar uma.", Tela: Corpo },
+  { id: "comovoce", title: "Como você se vê hoje?", sub: "Se você usa IA, vai para o resumo que ela lê.", Tela: ComoVoce },
   { id: "comida", title: "E a comida, como quer registrar?", sub: "Dá para mudar quando quiser.", Tela: Comida },
   // #133 Sua IA: as 2 telas no fim
   { id: "ia", title: "Qual IA você usa?", sub: "Pode marcar mais de uma. Sem IA, o app funciona com o algoritmo.", Tela: () => <TelaIa onMudou={() => mudou("ia")} /> },
