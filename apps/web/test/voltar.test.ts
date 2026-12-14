@@ -60,3 +60,11 @@ test("tutorial de instalar aberto pelos Primeiros passos: o voltar vai para lá 
   const b = acaoVoltar({ screen: "mais", parts: ["instalar"] }, PILHA_VAZIA);
   assert.deepEqual(b && b.tipo === "ir" && b.screen, "mais");
 });
+
+test("#424 Evolução volta para a tela de origem; o detalhe do músculo volta para a lista; sem origem, Treino", () => {
+  assert.deepEqual(acaoVoltar(r("evolucao", "treino"), pilhaDe("#comida", "#evolucao/treino")), { tipo: "historico", nm: "Comida" });
+  assert.deepEqual(acaoVoltar(r("evolucao", "musculo"), pilhaDe("#treino", "#evolucao/musculo")), { tipo: "historico", nm: "Treino" });
+  assert.deepEqual(acaoVoltar(r("evolucao", "musculo", "peito"), pilhaDe("#treino", "#evolucao/musculo", "#evolucao/musculo/peito")), { tipo: "ir", screen: "evolucao", parts: ["musculo"], nm: "Evolução" });
+  assert.deepEqual(acaoVoltar(r("evolucao", "musculo"), pilhaDe("#evolucao/musculo/peito", "#evolucao/musculo")), { tipo: "ir", screen: "treino", parts: [], nm: "Treino" }, "veio do detalhe: não volta em círculo");
+  assert.deepEqual(acaoVoltar(r("evolucao", "treino"), pilhaDe("#evolucao/treino")), { tipo: "ir", screen: "treino", parts: [], nm: "Treino" });
+});

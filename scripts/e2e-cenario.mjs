@@ -1394,6 +1394,34 @@ async function evolucao(c) {
     const t = await c.ev("(() => { const c = document.querySelectorAll('.gr-card')[0]; return { tab: !!c.querySelector('table.gr-tab tbody tr'), tit: c.querySelector('.kicker')?.textContent }; })()");
     ok(t.tab, `Presença/Dias treinados por dia sem tabela (${t.tit})`);
   }, c);
+  // #424 cabeçalho, abas e períodos num só padrão; Por músculo: lista → detalhe → "‹ Evolução"; Ver no mapa ↔ Ver em lista; tabela
+  await passo("cabeçalho: voltar diz Treino (não Hoje), a pílula marca Treino (não Mais) e abas e períodos são o mesmo chip", async () => {
+    await abrirNoCenario(c, "evolucao/treino");
+    ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card')", 12000), "Evolução sem cartões");
+    const m = await c.ev("(() => ({ voltar: document.querySelector('.voltar span')?.textContent, pil: [...document.querySelectorAll('nav.pilula a')].findIndex((a) => a.getAttribute('aria-current') === 'page'), abas: document.querySelectorAll('.evo-abas .chip').length, pers: document.querySelectorAll('.evo-pers .chip').length, segmento: !!document.querySelector('.evo-top .seg') }))()");
+    igual(m.voltar, "Treino", "texto do voltar");
+    igual(m.pil, 1, "item marcado da pílula (1 = Treino)");
+    ok(m.abas === 5 && m.pers === 7 && !m.segmento, `abas ${m.abas}, períodos ${m.pers}, segmento antigo ${m.segmento}`);
+  }, c);
+  await passo("Por músculo: lista com 1ª e 2ª vez, Ver no mapa ↔ Ver em lista, detalhe com cartões e tabela, e voltar para Evolução", async () => {
+    await c.clicar("Músculos", ".evo-abas");
+    ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), `sem linhas de músculo: ${(await c.texto()).replace(/\s+/g, " ").slice(150, 600)}`);
+    const l = await c.ev("(() => { const r = document.querySelector('.mu-lin').getBoundingClientRect(); return { h: Math.round(r.height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, t: document.querySelector('.mu-lin').innerText.replace(/\\s+/g, ' ') }; })()");
+    ok(l.h >= 44 && l.sw <= l.cw, `linha ${l.h}px, rolagem lateral ${l.sw} > ${l.cw}`);
+    ok(/\d+ de \d+ séries/.test(l.t), `linha sem total e meta: ${l.t}`);
+    await c.clicar("Ver no mapa");
+    ok(await c.esperar("!!document.querySelector('svg.mu-mapa') && !document.querySelector('.mu-lin')", 4000), "o mapa não trocou a lista");
+    ok((await c.ev("document.querySelectorAll('.mu-leg li').length")) === 4, "a legenda do mapa não tem 4 degraus");
+    await c.clicar("Ver em lista");
+    ok(await c.esperar("!!document.querySelector('.mu-lin')", 4000), "a lista não voltou");
+    await c.ev("document.querySelector('.mu-lin').click()");
+    ok(await c.esperar("/^#evolucao\\/musculo\\/[a-z]+$/.test(location.hash) && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), `o detalhe não abriu: ${await c.hash()}`);
+    igual(await c.ev("document.querySelector('.voltar span')?.textContent"), "Evolução", "texto do voltar no detalhe");
+    await c.ev("document.querySelector('.mu-detalhe .gr-card [aria-label^=\"Ver\"][aria-pressed]').click()");
+    ok(await c.esperar("!!document.querySelector('.mu-detalhe .gr-card table.gr-tab tbody tr')", 3000), "o botão tabela não mostrou a tabela do cartão de séries");
+    await c.ev("document.querySelector('.voltar').click()");
+    ok(await c.esperar("location.hash === '#evolucao/musculo' && !!document.querySelector('.mu-lin')", 5000), `o voltar não levou à lista: ${await c.hash()}`);
+  }, c);
 }
 
 // #420 Modo treino B: o cartão abre do da lista, "Feito" registra o fantasma do último treino sem digitar, mexer deixa o valor sólido,

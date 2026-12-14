@@ -38,6 +38,11 @@ export function acaoVoltar(r: { screen: string; parts: readonly string[] }, p: P
     const tela = ant.replace(/^#/, "").split(/[/?]/)[0] || "hoje";
     return { tipo: "historico", nm: C.nomeDaTela(tela) };
   }
+  // #424 Evolução (lista e abas) volta para a tela de onde a pessoa veio (Treino, Comida, Diário, Corpo...); o detalhe do músculo volta para a lista
+  if (r.screen === "evolucao" && !(r.parts[0] === "musculo" && r.parts[1]) && ant) {
+    const tela = ant.replace(/^#/, "").split(/[/?]/)[0] || "hoje";
+    if (tela !== "evolucao") return { tipo: "historico", nm: C.nomeDaTela(tela) };
+  }
   // #320 tutorial de instalar aberto pelos Primeiros passos: o voltar do cabeçalho volta para lá, não para Mais
   if (r.screen === "mais" && r.parts[0] === "instalar" && r.parts[1] === "primeiros-passos") return { tipo: "ir", screen: "primeiros-passos", parts: [], nm: C.nomeDaTela("primeiros-passos") };
   const d = C.voltarDe(r.screen, r.parts);

@@ -73,12 +73,12 @@ export function ticksDe(min: number, max: number, n: number): number[] {
 
 const PASSOS = [1, 2, 2.5, 3, 4, 5, 6, 8, 10];
 /** Eixo y com 2 a 4 marcas de números redondos. `zero` (colunas) parte de 0; sem ele (linha) parte do inteiro abaixo do menor valor.
- *  `passoMin` evita marcas de 0,3 em 0,3 quando a série mal varia. */
-export function eixoNice(min: number, max: number, o: { zero?: boolean; passoMin?: number } = {}): { lo: number; hi: number; ticks: number[] } {
+ *  `passoMin` evita marcas de 0,3 em 0,3 quando a série mal varia. `inteiro` (contagem de séries, dias) nunca usa o passo de 2,5 (marcas 0 · 2,5 · 5). */
+export function eixoNice(min: number, max: number, o: { zero?: boolean; passoMin?: number; inteiro?: boolean } = {}): { lo: number; hi: number; ticks: number[] } {
   const passoMin = o.passoMin ?? 1;
   const lo0 = o.zero ? 0 : Math.floor(min), topo = Math.max(max, lo0);
   const span = topo - lo0 || 1, raw = span / 2, pot = 10 ** Math.floor(Math.log10(raw));
-  const passo = Math.max(passoMin, (PASSOS.find((m) => m * pot >= raw - 1e-9) ?? 10) * pot);
+  const passo = Math.max(passoMin, ((o.inteiro ? PASSOS.filter((m) => m !== 2.5) : PASSOS).find((m) => m * pot >= raw - 1e-9) ?? 10) * pot);
   const k = Math.max(2, Math.ceil((topo - lo0) / passo - 1e-9));
   const ticks = Array.from({ length: k + 1 }, (_, i) => r1(lo0 + i * passo));
   return { lo: lo0, hi: ticks[ticks.length - 1], ticks };

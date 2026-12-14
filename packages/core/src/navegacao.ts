@@ -6,11 +6,11 @@ export interface Destino { screen: string; parts: string[]; nm: string }
 export const TELAS_ABA = ["hoje", "treino", "diario", "comida", "chat"] as const;
 export const TELAS_MAIS = ["corpo", "academias", "perfil", "conta", "vida"] as const;
 /** Todas as telas do app (rota #tela/...). "claude" é apelido antigo de "chat". */
-export const TELAS: readonly string[] = [...TELAS_ABA, ...TELAS_MAIS, "semana", "mais", "primeiros-passos", "entrar"];
+export const TELAS: readonly string[] = [...TELAS_ABA, ...TELAS_MAIS, "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
 
 const NOME: Record<string, string> = {
   hoje: "Hoje", treino: "Treino", diario: "Diário", comida: "Comida", chat: "Chat", corpo: "Corpo", academias: "Academias",
-  perfil: "Perfil", conta: "Conta", vida: "Vida", semana: "Semana", mais: "Mais",
+  perfil: "Perfil", conta: "Conta", vida: "Vida", semana: "Semana", evolucao: "Evolução", mais: "Mais",
 };
 const para = (screen: string, parts: string[] = [], nm = NOME[screen] ?? "Voltar"): Destino => ({ screen, parts, nm });
 const HOJE = () => para("hoje");
@@ -26,6 +26,7 @@ export function voltarDe(screen: string, parts: readonly string[]): Destino | nu
   if (s === "primeiros-passos" || s === "entrar" || s === "mais") return HOJE();
   if (!TELAS.includes(s)) return HOJE();
   if (s === "semana" && !a) return para("treino"); // #77 Semana é aba do Treino
+  if (s === "evolucao") return a === "musculo" && b ? para("evolucao", ["musculo"]) : para("treino"); // #424 Evolução é do Treino; o detalhe do músculo volta para a lista
   if (!a) return (TELAS_MAIS as readonly string[]).includes(s) ? para("mais") : HOJE();
   if (s === "treino" && a === "exercicio") return para("treino", ["exercicios"], "Exercícios");
   if (s === "academias" && a !== "novo" && b) return para("academias", [a], "Lugar");
