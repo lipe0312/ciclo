@@ -154,3 +154,10 @@ test("série desfeita no meio: o histórico guarda o número real das séries", 
   M.toggleSet(0, 0); await tick(); // desfaz a 1ª: sobram a 2 e a 3
   assert.deepEqual(M.doneSets(SUPINO).map((x: any) => x.n), [2, 3]);
 });
+
+test("o último treino veio do servidor com lacuna (séries 1 e 3, número real em `n`): a série 2 não herda a carga da 3", async () => {
+  const it = await sessao([[{ n: 1, kg: 60, reps: 8 }, { n: 3, kg: 70, reps: 5 }] as any]);
+  const v2 = M.valoresSerie(it, 1);
+  assert.ok(!v2.kgFantasma && !v2.repsFantasma && v2.kg !== 70 && v2.reps !== 5, "sem fantasma na série pulada");
+  assert.deepEqual(M.valoresSerie(it, 2), { kg: 70, reps: 5, kgFantasma: true, repsFantasma: true });
+});

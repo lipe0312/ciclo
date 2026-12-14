@@ -40,7 +40,7 @@ test("a constante do core é a que o Worker usa para contar as sessões do boot"
   assert.equal(st.historyRecent[HALT].length, SESSOES_PARA_SUBIR, "halter: as últimas N, não só a última");
   assert.deepEqual(st.historyRecent[HALT].map((s: any) => s.startedAt), [T0 + 3 * DIA, T0 + 2 * DIA], "da mais recente para trás");
   assert.deepEqual(st.history[HALT].map((x: any) => x.kg), [12, 12, 12], "history segue sendo a última (compatível)");
-  assert.deepEqual(st.historyRecent[HALT][0].sets[0], { kg: 12, reps: 12, rir: 1 }, "o RIR vai junto");
+  assert.deepEqual(st.historyRecent[HALT][0].sets[0], { n: 1, kg: 12, reps: 12, rir: 1 }, "o RIR vai junto");
   assert.equal(st.historyGym[HALT], undefined, "halter não entra no histórico por academia");
 });
 

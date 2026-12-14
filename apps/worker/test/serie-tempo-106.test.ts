@@ -33,8 +33,8 @@ test("app: prancha 45 s e polichinelo em tempo e em reps; histórico e resumo ce
     [[SUPINO, 1, 8, null], ["Plank", 1, null, 45], ["Star_Jump", 1, null, 60], ["Star_Jump", 2, 30, null]]);
 
   const h = (await call(env, "GET", `/api/history/last?ids=Plank,Star_Jump&n=5`, { user: "ana" })).data.history;
-  assert.deepEqual(h.Plank, [[{ kg: 0, reps: 0, segundos: 45 }], [{ kg: 0, reps: 0, segundos: 50 }]]);
-  assert.deepEqual(h.Star_Jump[0], [{ kg: 0, reps: 0, segundos: 60 }, { kg: 0, reps: 30 }]);
+  assert.deepEqual(h.Plank, [[{ n: 1, kg: 0, reps: 0, segundos: 45 }], [{ n: 1, kg: 0, reps: 0, segundos: 50 }]]);
+  assert.deepEqual(h.Star_Jump[0], [{ n: 1, kg: 0, reps: 0, segundos: 60 }, { n: 2, kg: 0, reps: 30 }]);
 
   const fim = (await call(env, "POST", `/api/sessions/${U2}/finish`, { user: "ana", body: { feedback: {} } })).data.summary;
   assert.equal(fim.sets, 4, "série por tempo conta como série");
@@ -72,7 +72,7 @@ test("isolamento: outra conta não grava série por tempo na sessão alheia nem 
   assert.equal((await serie(env, "bia", U1, { exerciseId: "Plank", setNo: 1, segundos: 30 })).data.saved, true);
   assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.sets.map((s: any) => s.segundos), [45]);
   assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "bia" })).data.sets.map((s: any) => s.segundos), [30]);
-  assert.deepEqual((await call(env, "GET", "/api/history/last?ids=Plank", { user: "bia" })).data.history.Plank, [[{ kg: 0, reps: 0, segundos: 30 }]]);
+  assert.deepEqual((await call(env, "GET", "/api/history/last?ids=Plank", { user: "bia" })).data.history.Plank, [[{ n: 1, kg: 0, reps: 0, segundos: 30 }]]);
   // desfazer da B não apaga a série da A
   await call(env, "DELETE", `/api/sessions/${U1}/sets/Plank/1`, { user: "bia" });
   assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.sets.map((s: any) => s.segundos), [45]);
