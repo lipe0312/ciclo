@@ -6,7 +6,7 @@ import * as C from "@ciclo/core";
 import { S, today } from "../../lib/store/index.ts";
 import { Card, Icon } from "../../lib/ui/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
-import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
+import { DOW_NM, dowIdx } from "../../lib/util.ts";
 import { getSemana } from "../semana/estado.ts";
 import { dispensarBoasVindas } from "./estado.ts";
 
@@ -68,56 +68,8 @@ export function Caminho({ marcos }: { marcos: C.Marco[] }) {
   </Card>;
 }
 
-/** Adiciona `.vis` quando o elemento entra na tela (as barras crescem por CSS; sem observador, já entra visível). */
-function useVisivel<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [vis, set] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver !== "function") { set(true); return; }
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { set(true); io.disconnect(); } }, { threshold: 0.3 });
-    io.observe(el); return () => io.disconnect();
-  }, []);
-  return [ref, vis] as const;
-}
-
-const VALOR: Record<C.MediaId, (n: number) => string> = { prot: (n) => fmt(n, 0), agua: (n) => fmt(n, 1), sono: (n) => fmt(n, 1) };
-const UN: Record<C.MediaId, string> = { prot: "g", agua: "L", sono: "h" };
-
-function Media({ m }: { m: C.MediaCard }) {
-  if (m.media == null) return <div class="hm-media vazio">
-    <p class="kicker">{m.nome}</p><p class="small sub" style="margin-top:6px">{m.vazio.texto}</p>
-    <a class="btn sm" style="margin-top:auto" href={m.vazio.href}>{m.vazio.cta}</a></div>;
-  const v = VALOR[m.id], vals = m.dias.map((d) => d.v ?? 0), teto = Math.max(m.meta ?? 0, ...vals) || 1;
-  const dif = m.anterior == null ? null : m.media - m.anterior;
-  const desc = m.dias.map((d) => `${diaCurto(d.date)}: ${d.v == null ? "sem registro" : `${v(d.v)} ${UN[m.id]}`}`).join(", ");
-  return <div class="hm-media">
-    <p class="kicker">{m.nome}</p>
-    <p class="hm-media-v num"><span class="hm-media-n">{v(m.media)}</span> <span class="small sub">{m.unidade}</span></p>
-    {m.meta != null && <p class="tiny sub num">meta {v(m.meta)} {UN[m.id]}</p>}
-    <div class="hm-barras" role="img" aria-label={`${m.nome} nos últimos 7 dias. ${desc}`}>
-      {m.meta != null && <span class="hm-meta-l" style={`bottom:${Math.round((m.meta / teto) * 100)}%`} />}
-      {m.dias.map((d, i) => <span key={d.date} class={`hm-b${d.v == null ? " nada" : ""}${d.date === today ? " hoje" : ""}`}
-        style={`--h:${d.v == null ? 4 : Math.max(6, Math.round((d.v / teto) * 100))};--i:${i}`} />)}
-    </div>
-    <p class="tiny sub num hm-vs">{m.variacao == null || dif == null ? "sem dado da semana passada"
-      : m.variacao === "igual" ? "= igual à semana passada" : `${m.variacao === "sobe" ? "↑" : "↓"} ${v(Math.abs(dif))} ${UN[m.id]} vs. semana passada`}</p>
-  </div>;
-}
-
-/** Proteína, água e sono: média de 7 dias com barras animadas (scroll com snap no celular, 3 lado a lado no largo). */
-export function Medias({ medias }: { medias: C.MediaCard[] }) {
-  const [ref, vis] = useVisivel<HTMLDivElement>();
-  if (medias.every((m) => m.media == null)) return <section class="hm-medias-s" aria-labelledby="hm-medias-t">
-    <Card cls="hm-medias-vazia"><h2 id="hm-medias-t">Médias da semana</h2>
-      <p class="small sub" style="margin-top:4px">Registre comida, água e sono para ver suas médias.</p>
-      <div class="hm-medias-links">{medias.map((m) => <a key={m.id} class="btn" href={m.vazio.href}>{m.vazio.cta}</a>)}</div></Card></section>;
-  return <section class="hm-medias-s" aria-labelledby="hm-medias-t">
-    <div class="row between wrapx" style="gap:8px;margin-bottom:8px"><h2 id="hm-medias-t">Médias da semana</h2><span class="small sub">últimos 7 dias</span></div>
-    <div ref={ref} class={`hm-medias${vis ? " vis" : ""}`} tabIndex={0} role="group" aria-label="Proteína, água e sono">
-      {medias.map((m) => <Media key={m.id} m={m} />)}</div>
-  </section>;
-}
+/** #404 Médias de 7 dias: agora boxes de vidro (./metricas.tsx). */
+export { Medias } from "./metricas.tsx";
 
 /** "Um pouco de tudo": 6 atalhos (2×3), cada um com um micro-status. */
 export function Atalhos({ view }: { view: C.HomeView }) {
