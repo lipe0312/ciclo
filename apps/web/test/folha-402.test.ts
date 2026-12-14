@@ -80,11 +80,11 @@ test("variante grande: classe .grande do topo a 52 px", async () => {
 function folhaFalsa() {
   const vars: Record<string, string> = {}, cls = new Set<string>(), ouv: Record<string, (e: any) => void> = {};
   return {
-    vars, cls, scrollTop: 0,
+    vars, cls, scrollTop: 0, clientHeight: 400, scrollHeight: 800,
     style: { setProperty: (k: string, v: string) => { vars[k] = v; } },
-    classList: { add: (c: string) => cls.add(c), remove: (...c: string[]) => c.forEach((x) => cls.delete(x)) },
+    classList: { add: (c: string) => cls.add(c), remove: (...c: string[]) => c.forEach((x) => cls.delete(x)), toggle: (c: string, on: boolean) => on ? cls.add(c) : cls.delete(c) },
     addEventListener: (t: string, f: (e: any) => void) => { ouv[t] = f; }, removeEventListener() {},
-    toque(t: string, y: number, ms: number, alca = true) { ouv[t]({ touches: [{ clientY: y }], timeStamp: ms, cancelable: true, preventDefault() {}, target: { closest: (s: string) => (alca && /alca/.test(s) ? {} : null) } }); },
+    toque(t: string, y: number, ms: number, alca = true, bordas = false) { ouv[t]({ type: t, touches: [{ clientY: y }], timeStamp: ms, cancelable: true, preventDefault() {}, target: { closest: (s: string) => (alca && /alca/.test(s)) || (bordas && s === "[data-elastico-folha]") ? {} : null } }); },
   };
 }
 
@@ -102,6 +102,31 @@ test("arrasto (dica 4): para baixo acompanha e fecha a partir de 110 px; para ci
   assert.equal(fechou, 1, "passou de 110 px: fecha");
   f.toque("touchstart", 300, 3000, false); f.scrollTop = 0; f.toque("touchmove", 250, 3100, false);
   assert.notEqual(f.vars["--arr"], "-15.0px", "para cima pelo corpo é rolagem, não elástico");
+});
+
+test("a folha de Comida resiste no topo e no fim ao rolar no Alto, sem fechar", () => {
+  const f = folhaFalsa(); let fechou = false;
+  M.V.ligarArrasto(f, () => { fechou = true; });
+  doc.documentElement.setAttribute("data-graf", "alto");
+  f.scrollTop = 400;
+  f.toque("touchstart", 300, 0, false, true); f.toque("touchmove", 200, 200, false, true);
+  assert.equal(f.vars["--arr"], "-30.0px");
+  f.toque("touchend", 200, 300, false, true);
+  assert.equal(f.vars["--arr"], "0.0px");
+  f.scrollTop = 100;
+  f.toque("touchstart", 200, 400, false, true);
+  f.toque("touchmove", 270, 500, false, true);
+  f.scrollTop = 0;
+  f.toque("touchmove", 414, 700, false, true);
+  assert.equal(f.vars["--arr"], "36.0px");
+  f.toque("touchend", 414, 900, false, true);
+  assert.equal(fechou, false);
+  assert.equal(f.vars["--arr"], "0.0px");
+  doc.documentElement.setAttribute("data-graf", "eco");
+  f.scrollTop = 400;
+  f.toque("touchstart", 300, 1000, false, true); f.toque("touchmove", 200, 1200, false, true);
+  assert.equal(f.vars["--arr"], "0.0px");
+  doc.documentElement.removeAttribute("data-graf");
 });
 
 test("cresce do elemento tocado com View Transition só no Alto; sem suporte ou no Econômico, troca direto", async () => {

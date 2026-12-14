@@ -1,42 +1,75 @@
-// Metas: proteína fixa (g/kg), calorias adaptativas (faixa + por que mudou), ritmo de ganho e água.
-import { PACES, PACE_KG_WEEK, PACE_NM } from "@ciclo/core";
+import { useId, useRef } from "preact/hooks";
+import { PACES, PACE_NM } from "@ciclo/core";
 import type { Pace } from "@ciclo/core";
+import { passoMetaComida } from "@ciclo/core/comida-medias";
+import type { ComponentChildren } from "preact";
 import { S, calc, commit } from "../../lib/store/index.ts";
-import { DIET } from "../../lib/store/regras.ts";
-import { profileChanged } from "../../lib/store/regras.ts";
-import { Card, Icon, Seg, Stepper } from "../../lib/ui/index.tsx";
+import { DIET, profileChanged } from "../../lib/store/regras.ts";
+import { Estado, toast } from "../../lib/aviso/index.tsx";
+import { Seg } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
+import { Lucide } from "../../lib/ui/lucide/index.tsx";
+import { cascata, pulsa, revela } from "../../lib/dicas/index.ts";
 import { fmt, longDate } from "../../lib/util.ts";
 
-const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
-const PACE_TXT: Record<Pace, string> = { lento: "lento · ~0,15 kg/sem", moderado: "moderado · ~0,25 kg/sem", rapido: "rápido · ~0,4 kg/sem" };
+const RITMO: Record<Pace, string> = { lento: "Cerca de 150 g por semana", moderado: "Cerca de 250 g por semana", rapido: "Cerca de 400 g por semana" };
+
+function Passo({ rotulo, detalhe, valor, unidade, ajustar }: {
+  rotulo: string; detalhe: ComponentChildren; valor: string; unidade: string; ajustar: (direcao: -1 | 1) => boolean;
+}) {
+  const id = useId();
+  return <div class="cm-meta-linha">
+    <div><p id={id}>{rotulo}</p><p class="small sub num">{detalhe}</p></div>
+    <div class="cm-meta-passo" role="group" aria-labelledby={id}>
+      <button type="button" class="iconbtn" aria-label={`Diminuir ${rotulo.toLowerCase()}`} onClick={(e) => { if (ajustar(-1)) pulsa(e.currentTarget); }}><Lucide nome="minus" /></button>
+      <output class="num">{valor}{unidade && <span class="sub"> {unidade}</span>}</output>
+      <button type="button" class="iconbtn" aria-label={`Aumentar ${rotulo.toLowerCase()}`} onClick={(e) => { if (ajustar(1)) pulsa(e.currentTarget); }}><Lucide nome="plus" /></button>
+    </div>
+  </div>;
+}
+
+function HistoricoCalorias() {
+  const lista = useRef<HTMLOListElement>(null);
+  const recente = DIET.history[0];
+  const motivo = DIET.note || "A meta se ajusta pela tendência do peso, no máximo 150 kcal por semana.";
+  return <details class="cm-meta-historico" onToggle={(e) => {
+    if (e.currentTarget.open && !cascata(lista.current, "comida-historico")) revela(lista.current);
+  }}>
+    <summary><Lucide nome="info" /><span>Por que mudou?</span><Lucide nome="chevron-down" /></summary>
+    {recente ? <ol ref={lista}>{DIET.history.map((h, i) => <li key={`${h.date}-${i}`}>
+      <p class="small"><b>{h.adjust === 0 ? "Meta mantida" : `${fmt(h.before)} → ${fmt(h.after)} kcal`}</b> <span class="sub">· {longDate(h.date)}</span></p>
+      <p class="small sub">{h.reason}</p>
+    </li>)}</ol> : <Estado tipo="vazio" titulo="Nenhuma revisão ainda">
+      {motivo} Registre refeições e anote o peso 2 a 3 vezes por semana no check-in.
+    </Estado>}
+  </details>;
+}
 
 export function Metas() {
-  // #71 o que a pessoa não definiu mostra o valor técnico (calc); mexer grava no perfil de verdade
-  const d = calc().diet, kg = calc().weightKg || 70, real = S.profile.diet;
-  const gkg = Math.round((d.protein / kg) * 10) / 10;
-  const h = DIET.history[0];
-  const change = (f: () => void) => { f(); profileChanged(); commit(); };
-  return <Card>
-    <p class="kicker">Metas</p>
-    <div class="row between" style="margin-top:10px;align-items:flex-start;gap:12px">
-      <div><p class="small sub">Proteína (meta fixa)</p><p class="big num" style="margin-top:4px">{d.protein} g</p><p class="small sub num">{fmt(gkg, 1)} g por kg · peso {fmt(kg, 1)} kg</p></div>
-      <Stepper value={gkg} step={0.1} unit=" g/kg" onStep={(x) => change(() => { real.protein = clamp(Math.round(kg * clamp(Math.round((gkg + x) * 10) / 10, 1, 3)), 20, 500); })} />
+  const c = calc(), d = c.diet, kg = c.weightKg || 70;
+  const gkg = Math.round(d.protein / kg * 10) / 10;
+  const mudar = <K extends "protein" | "kcal" | "pace" | "waterMl",>(campo: K, valor: typeof d[K]) => {
+    if (d[campo] === valor) { if (campo !== "pace") toast("A meta já está no limite.", { tom: "info" }); return false; }
+    S.profile.diet[campo] = valor;
+    profileChanged();
+    commit();
+    return true;
+  };
+  return <section class="cm-meta-secao" aria-labelledby="cm-metas-titulo">
+    <h3 id="cm-metas-titulo">Metas</h3>
+    <Passo rotulo="Proteína" detalhe={`${fmt(d.protein)} g por dia · peso ${fmt(kg, 1)} kg`} valor={fmt(gkg, 1)} unidade="g/kg"
+      ajustar={(dir) => mudar("protein", passoMetaComida("proteina", gkg, dir, kg))} />
+    <Passo rotulo="Calorias" detalhe={`Faixa adaptativa de ${fmt(d.kcal - 100)} a ${fmt(d.kcal + 100)} kcal`} valor={fmt(d.kcal)} unidade="kcal"
+      ajustar={(dir) => mudar("kcal", passoMetaComida("kcal", d.kcal, dir))} />
+    <HistoricoCalorias />
+    <div class="cm-meta-campo">
+      <p>Ritmo de ganho</p>
+      <Seg label="Ritmo de ganho" opts={PACES.map((p): [Pace, string] => [p, PACE_NM[p]])} value={d.pace} onPick={(p) => mudar("pace", p)} />
+      {S.profile.goal?.statement && <p class="small sub">Objetivo · {S.profile.goal.statement}</p>}
+      <p class="small sub">{RITMO[d.pace]}. Quanto mais rápido, maior o risco de ganhar cintura junto. O Ciclo avisa se isso acontecer.</p>
+      {DIET.history[0]?.code === "cintura" && <Dica estado="atencao" texto>Alerta de cintura. Ela subiu mais de 1 cm em 4 semanas com o peso subindo rápido. A meta caiu 150 kcal.</Dica>}
     </div>
-    <hr />
-    <div class="row between" style="align-items:flex-start;gap:12px">
-      <div><p class="small sub">Calorias (faixa adaptativa)</p><p class="big num" style="margin-top:4px">{fmt(d.kcal)}</p><p class="small sub num">faixa {fmt(d.kcal - 100)} a {fmt(d.kcal + 100)} kcal/dia</p></div>
-      <Stepper value={d.kcal} step={50} onStep={(x) => change(() => { real.kcal = clamp(d.kcal + x, 1200, 6000); })} />
-    </div>
-    <Dica estado="info" texto role="note" cls="dica-bloco"><b>Por que {h ? (h.adjust === 0 ? "não mudou" : "mudou") : "ainda não mudou"}?</b>{" "}
-        {h ? <>{h.reason} <span class="sub">({longDate(h.date)})</span></> : (DIET.note || "A meta se ajusta sozinha pela tendência do peso, no máximo ±150 kcal por semana. Pese 2 a 3 vezes por semana no check-in e registre a comida: com 3 semanas de dados ela começa a se mexer.")}</Dica>
-    {h?.code === "cintura" && <Dica estado="atencao" texto role="note" cls="dica-bloco">Alerta de cintura: ela subiu mais de 1 cm em 4 semanas com o peso subindo rápido. Antes de mexer no treino, a meta desceu 150 kcal.</Dica>}
-    <hr />
-    <p class="small sub" style="margin-bottom:6px">Ritmo de ganho (ligado ao objetivo “{S.profile.goal?.statement ?? "braços e ombros maiores"}”)</p>
-    <Seg label="Ritmo de ganho" opts={PACES.map((p): [Pace, string] => [p, PACE_NM[p]])} value={d.pace} onPick={(p) => change(() => { real.pace = p; })} />
-    <p class="tiny sub" style="margin-top:6px">{PACE_TXT[d.pace]}. Quanto mais rápido, maior o risco de ganhar cintura junto: o app avisa se isso acontecer. ({fmt(PACE_KG_WEEK[d.pace] * 1000)} g por semana)</p>
-    <hr />
-    <div class="row between"><div><p class="small sub">Água</p><p class="num" style="font-weight:800;font-size:20px">{fmt(d.waterMl / 1000, 2)} L/dia</p></div>
-      <Stepper value={d.waterMl} step={250} unit=" ml" onStep={(x) => change(() => { real.waterMl = clamp(d.waterMl + x, 500, 8000); })} /></div>
-  </Card>;
+    <Passo rotulo="Água" detalhe="Por dia" valor={fmt(d.waterMl / 1000, 2)} unidade="L"
+      ajustar={(dir) => mudar("waterMl", passoMetaComida("agua", d.waterMl, dir))} />
+  </section>;
 }
