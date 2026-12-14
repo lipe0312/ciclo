@@ -115,6 +115,8 @@ export interface HomeSeries {
   /** índice da 1ª semana com algum registro de treino (`semanas.length` = nenhum); as anteriores são "sem dados", nunca 0 */
   inicio: number;
   volume: Partial<Record<MuscleId, number[]>>;
+  /** #419 séries da "2ª vez" na semana (de volume, o que veio em dias depois do 1º dia em que o músculo foi treinado); 1ª vez = volume − volume2 */
+  volume2: Partial<Record<MuscleId, number[]>>;
   e1rm: ExercicioChave[];
   peso: { serie: (number | null)[]; trend: Tendencia; ultimo: number | null; primeiro: number | null };
   braco: Ponto[]; cintura: Ponto[];
@@ -136,16 +138,25 @@ export function homeSeries(raw: HomeRaw, o: HomeOpts): HomeSeries {
   const n = o.semanas ?? HOME_SEMANAS, semanas = semanasAte(o.hoje, n);
   const zeros = () => Array.from({ length: n }, () => 0);
 
-  const volume: HomeSeries["volume"] = {};
+  const volume: HomeSeries["volume"] = {}, volume2: HomeSeries["volume"] = {};
   const pri = MUSCLE_IDS.filter((m) => o.prioridades.includes(m));
-  for (const m of pri) volume[m] = zeros();
+  for (const m of pri) { volume[m] = zeros(); volume2[m] = zeros(); }
+  const primeiroDia: Map<string, string>[] = Array.from({ length: n }, () => new Map());
   const diasPorMusculo: Map<string, Set<string>>[] = Array.from({ length: n }, () => new Map());
   for (const r of raw.sets) {
     const i = semanaIdx(semanas, r.date);
     if (i < 0 || !finite(r.n) || r.n <= 0) continue;
     if (volume[r.muscle as MuscleId]) volume[r.muscle as MuscleId]![i] += r.n;
+    const antes = primeiroDia[i].get(r.muscle);
+    if (antes == null || r.date < antes) primeiroDia[i].set(r.muscle, r.date);
     const set = diasPorMusculo[i].get(r.muscle) ?? new Set<string>();
     set.add(r.date); diasPorMusculo[i].set(r.muscle, set);
+  }
+  // 2ª vez: séries de dias depois do 1º dia do músculo na semana (2ª passada pelo músculo, não importa quantas depois)
+  for (const r of raw.sets) {
+    const i = semanaIdx(semanas, r.date), m = r.muscle as MuscleId;
+    if (i < 0 || !finite(r.n) || r.n <= 0 || !volume2[m]) continue;
+    if (r.date > (primeiroDia[i].get(r.muscle) ?? r.date)) volume2[m]![i] += r.n;
   }
   const freq2 = diasPorMusculo.map((mp) => Math.round(([...mp.values()].filter((s) => s.size >= 2).length / MUSCLE_IDS.length) * 100));
 
@@ -189,7 +200,7 @@ export function homeSeries(raw: HomeRaw, o: HomeOpts): HomeSeries {
   const inicio = primeiro == null ? n : primeiro < semanas[0] ? 0 : Math.max(0, semanaIdx(semanas, primeiro));
 
   return {
-    semanas, inicio, volume, e1rm: chaves.slice(0, o.chave ?? 3), freq2,
+    semanas, inicio, volume, volume2, e1rm: chaves.slice(0, o.chave ?? 3), freq2,
     peso: {
       serie: pesoSem.map((x) => (x.c ? r2(x.s / x.c) : null)),
       trend: trend(pesosOrd.map((p) => ({ date: p.date, value: p.kg }))),
