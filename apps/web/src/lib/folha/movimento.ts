@@ -2,7 +2,7 @@
 // (View Transition, grupo "folha", --mola-abre 800 ms; fecha com --mola-sai 300 ms, M3). Sem suporte, no Econômico, com reduzir
 // movimento ou sem elemento de origem visível, troca direto (o CSS faz a subida de 240 ms). Arrastar: para baixo acompanha o dedo e
 // fecha a partir de 110 px (ou num puxão rápido); para cima resiste (√dy × 3); solta com --mola-gel. Regras no core (arrastoFolha).
-import { arrastoFolha } from "@ciclo/core";
+import { arrastoFolha, elasticoBorda } from "@ciclo/core";
 
 type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { finished: Promise<void> } };
 type Muda = () => void;
@@ -64,28 +64,41 @@ export function focar(el: Element | null): boolean {
   return true;
 }
 
-/** Arrasto com o dedo na folha. Pela alça e pelo cabeçalho, sempre; pelo corpo, só para baixo e com a rolagem no topo. */
+/** Pela alça e pelo cabeçalho, sempre. Pelo corpo, só fecha se o puxão começou no topo. */
 export function ligarArrasto(folha: HTMLElement, fecharFolha: () => void): () => void {
-  let y0 = -1, t0 = 0, dy = 0, alca = false;
+  let y0 = -1, t0 = 0, dy = 0, alca = false, borda = 0, esticaBordas = false;
   const pos = (y: number) => folha.style.setProperty("--arr", `${y.toFixed(1)}px`);
   const ini = (e: TouchEvent) => {
     alca = !!(e.target as Element | null)?.closest?.(".alca,.sheet-cab") && !(e.target as Element).closest("button,a,input,select,textarea");
+    esticaBordas = !alca && !!(e.target as Element | null)?.closest?.("[data-elastico-folha]") && !matchMedia(REDUZ).matches && raiz().getAttribute("data-graf") !== "eco";
+    borda = e.touches[0].clientY;
     y0 = alca || folha.scrollTop <= 0 ? e.touches[0].clientY : -1; t0 = e.timeStamp; dy = 0;
   };
   const move = (e: TouchEvent) => {
+    const y = e.touches[0].clientY;
+    if (esticaBordas && y0 < 0) {
+      const fim = folha.scrollHeight > folha.clientHeight && folha.scrollTop + folha.clientHeight >= folha.scrollHeight - 1;
+      dy = y > borda && folha.scrollTop <= 0 ? y - borda : fim ? Math.min(0, y - borda) : 0;
+      if (!dy) borda = y;
+      folha.classList.toggle("arrasta", !!dy);
+      pos(elasticoBorda(dy));
+      return;
+    }
     if (y0 < 0) return;
-    dy = e.touches[0].clientY - y0;
-    if (dy < 0 && !alca) { y0 = -1; folha.classList.remove("arrasta"); pos(0); return; } // para cima pelo corpo é rolagem
+    dy = y - y0;
+    if (dy < 0 && !alca) { y0 = -1; borda = y; dy = 0; folha.classList.remove("arrasta"); pos(0); return; } // para cima pelo corpo é rolagem
     if (alca && e.cancelable) e.preventDefault();
     folha.classList.add("arrasta"); folha.classList.remove("solta");
     pos(arrastoFolha(dy).y);
   };
   const fim = (e: TouchEvent) => {
-    if (y0 < 0) return;
+    if (y0 < 0 && !esticaBordas) return;
+    esticaBordas = false;
+    const arrastoParaFechar = y0 >= 0 && e.type !== "touchcancel";
     y0 = -1;
     const v = dy / Math.max(1, e.timeStamp - t0);
     folha.classList.remove("arrasta");
-    if (dy > 0 && arrastoFolha(dy, v).fecha) { fecharFolha(); setTimeout(() => pos(0), 400); return; }
+    if (arrastoParaFechar && dy > 0 && arrastoFolha(dy, v).fecha) { fecharFolha(); setTimeout(() => pos(0), 400); return; }
     if (!dy) return;
     folha.classList.add("solta"); pos(0); // volta como gel
     setTimeout(() => folha.classList.remove("solta"), 900);

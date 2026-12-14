@@ -138,6 +138,8 @@ export interface DietHist { date: string; before: number; after: number; adjust:
 /** Estado da tela Comida que não é do perfil: refeições salvas, histórico das metas e pesos (tendência). */
 export const DIET = { templates: [] as Template[], history: [] as DietHist[], weights: [] as C.WeightPoint[], loaded: false, /** por que a meta não mudou (sem dados, revisão recente) */ note: "", /** #81 Comida → Ajustes: aprovação da comida dita na conversa */ aprovacao: "sempre" as C.ComidaAprovacao,
   /** #115 Configurações de métricas como vieram do servidor (a tela Comida normaliza com o core: screens/comida/medias.ts) */ medias: null as unknown };
+export const DEMO_PREF_COMIDA = { medias: "ciclo:demo:comida-medias", aprovacao: "ciclo:demo:comida-aprovacao" };
+export const cargaDiet = { falhou: false };
 /** #115 "não comi" (dia e refeição): conta 0 de verdade e não é completado pela média. */
 export const NAOCOMI = { list: [] as { date: string; meal: C.Meal }[] };
 
@@ -246,6 +248,7 @@ export async function loadFood() {
 let adaptTried = false;
 export async function loadDiet() {
   if (!SERVER) return demoDiet();
+  cargaDiet.falhou = false; commit();
   try {
     const r = await api<{ templates: any[]; history: DietHist[]; weights: C.WeightPoint[]; aprovacao?: C.ComidaAprovacao; medias?: unknown }>("GET", `/api/diet?date=${today}`);
     DIET.templates = r.templates; DIET.history = r.history; DIET.weights = r.weights; DIET.loaded = true; DIET.aprovacao = r.aprovacao ?? "sempre"; DIET.medias = r.medias ?? null;
@@ -255,7 +258,7 @@ export async function loadDiet() {
       DIET.note = a.code === "sem_dados" || a.code === "sem_perfil" ? a.reason : "";
       if (a.changed) { S.profile.diet.kcal = a.kcal; const h = await api<{ history: DietHist[] }>("GET", `/api/diet?date=${today}`); DIET.history = h.history; }
     }
-  } catch { /* offline */ }
+  } catch { cargaDiet.falhou = true; }
   commit();
 }
 
@@ -392,6 +395,8 @@ function seedDemoComida() {
 }
 function demoDiet() {
   DIET.note = "";
+  DIET.medias = lsGet(DEMO_PREF_COMIDA.medias, null);
+  DIET.aprovacao = lsGet(DEMO_PREF_COMIDA.aprovacao, "sempre");
   DIET.weights = Array.from({ length: 21 }, (_, i) => ({ date: addDays(today, -20 + i), kg: Math.round((71.8 + i * 0.035 + (i % 3 === 0 ? 0.3 : -0.1)) * 10) / 10 }));
   if (!DIET.templates.length) DIET.templates = [{ id: "t1", name: "Marmita", meal: "almoco", text: "arroz, feijão e frango", kcal: 590, prot: 58 }, { id: "t2", name: "Café padrão", meal: "cafe", text: "3 ovos, 2 pães e 1 whey", kcal: 610, prot: 51 }];
   DIET.history = lsGet<DietHist[]>(DEMO_HIST, []);

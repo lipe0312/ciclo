@@ -2,6 +2,7 @@
 // Comida e o Worker importam `@ciclo/core/comida-medias`. Puro, sem dependências.
 import { MEALS, dayTotals, foodAverages, registrosQueContam } from "./comida.ts";
 import type { DayTotals, DiaConta, FoodAverages, FoodEntry, Meal } from "./comida.ts";
+export { passoMetaComida } from "./comida-metas.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
@@ -11,7 +12,12 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 export const DIA_VAZIO = ["fora", "zero"] as const;
 export type DiaVazio = (typeof DIA_VAZIO)[number];
 export const DIA_VAZIO_NM: Record<DiaVazio, string> = { fora: "Fica fora da média", zero: "Conta como 0" };
-export interface RegrasMedias { completar: Record<Meal, boolean>; diaVazio: DiaVazio }
+const RESUMO_PADRAO = { kcal: true, porRef: true, agua: false };
+export type MostrarResumo = Record<keyof typeof RESUMO_PADRAO, boolean>;
+export interface RegrasMedias { completar: Record<Meal, boolean>; diaVazio: DiaVazio; mostrar?: Partial<MostrarResumo> }
+export type AjusteMetricas = { completar?: Partial<Record<Meal, boolean>>; diaVazio?: DiaVazio; mostrar?: Partial<MostrarResumo> };
+export const mostrarNoResumo = (regras: RegrasMedias): MostrarResumo => ({ ...RESUMO_PADRAO, ...regras.mostrar });
+const campoResumo = (k: string): k is keyof MostrarResumo => Object.hasOwn(RESUMO_PADRAO, k);
 export const REGRAS_MEDIAS_PADRAO: Readonly<RegrasMedias> = Object.freeze({ completar: Object.freeze({ cafe: true, almoco: true, lanche: false, jantar: true, ceia: false }), diaVazio: "fora" }) as RegrasMedias;
 /** Hora (0-24) a partir da qual a refeição de HOJE já passou: antes disso ela não falta (ainda pode acontecer). */
 export const MEAL_FIM: Record<Meal, number> = { cafe: 10, almoco: 14, lanche: 18, jantar: 22, ceia: 24 };
@@ -75,9 +81,9 @@ export function diaComMedias(entries: readonly FoodEntry[], date: string, ctx: C
 export function lerRegrasMedias(v: unknown, base: RegrasMedias = REGRAS_MEDIAS_PADRAO): { ok: true; regras: RegrasMedias } | { ok: false; erro: string } {
   if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, erro: "preferências: objeto { completar, diaVazio }" };
   const o = v as Record<string, unknown>;
-  const extra = Object.keys(o).find((k) => k !== "completar" && k !== "diaVazio");
+  const extra = Object.keys(o).find((k) => k !== "completar" && k !== "diaVazio" && k !== "mostrar");
   if (extra) return { ok: false, erro: `campo desconhecido: ${extra}` };
-  if (o.completar === undefined && o.diaVazio === undefined) return { ok: false, erro: "diga completar e/ou diaVazio" };
+  if (o.completar === undefined && o.diaVazio === undefined && o.mostrar === undefined) return { ok: false, erro: "diga completar, diaVazio ou mostrar" };
   const completar = { ...base.completar };
   if (o.completar !== undefined) {
     if (!o.completar || typeof o.completar !== "object" || Array.isArray(o.completar)) return { ok: false, erro: "completar: objeto { refeição: true|false }" };
@@ -92,17 +98,29 @@ export function lerRegrasMedias(v: unknown, base: RegrasMedias = REGRAS_MEDIAS_P
     if (typeof o.diaVazio !== "string" || !(DIA_VAZIO as readonly string[]).includes(o.diaVazio)) return { ok: false, erro: `diaVazio deve ser ${DIA_VAZIO.join("|")}` };
     diaVazio = o.diaVazio as DiaVazio;
   }
-  return { ok: true, regras: { completar, diaVazio } };
+  const mostrar = { ...base.mostrar };
+  if (o.mostrar !== undefined) {
+    if (!o.mostrar || typeof o.mostrar !== "object" || Array.isArray(o.mostrar)) return { ok: false, erro: "mostrar: use os interruptores do resumo" };
+    for (const [k, x] of Object.entries(o.mostrar)) {
+      if (!campoResumo(k) || typeof x !== "boolean") return { ok: false, erro: "mostrar: use os interruptores de calorias, refeições e água" };
+      mostrar[k] = x;
+    }
+  }
+  return { ok: true, regras: { completar, diaVazio, ...(Object.keys(mostrar).length ? { mostrar } : {}) } };
 }
 
 /** Leitura tolerante (banco, cache do aparelho): 0/1 ou booleano por refeição; o que não fizer sentido vira o padrão. */
 export function regrasMediasDe(v: unknown): RegrasMedias {
-  const o = (v && typeof v === "object" ? v : {}) as { completar?: Record<string, unknown>; diaVazio?: unknown };
+  const o = (v && typeof v === "object" ? v : {}) as { completar?: Record<string, unknown>; diaVazio?: unknown; mostrar?: unknown };
   const c = o.completar && typeof o.completar === "object" ? o.completar : {};
   const completar = { ...REGRAS_MEDIAS_PADRAO.completar };
   for (const m of MEALS) { const x = c[m]; if (x === true || x === 1) completar[m] = true; else if (x === false || x === 0) completar[m] = false; }
   const diaVazio = (DIA_VAZIO as readonly unknown[]).includes(o.diaVazio) ? (o.diaVazio as DiaVazio) : REGRAS_MEDIAS_PADRAO.diaVazio;
-  return { completar, diaVazio };
+  const mostrar: Partial<MostrarResumo> = {};
+  if (o.mostrar && typeof o.mostrar === "object") {
+    for (const [k, x] of Object.entries(o.mostrar)) if (campoResumo(k) && typeof x === "boolean") mostrar[k] = x;
+  }
+  return { completar, diaVazio, ...(Object.keys(mostrar).length ? { mostrar } : {}) };
 }
 
 /** A média da semana (ou do mês, com `days`) com as regras da pessoa. */

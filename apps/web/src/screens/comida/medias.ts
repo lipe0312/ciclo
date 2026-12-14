@@ -2,13 +2,15 @@
 // painel da semana com as refeições completadas pela média. A conta é do core; fica fora do JS inicial (só a tela Comida usa).
 import * as C from "@ciclo/core";
 import * as M from "@ciclo/core/comida-medias";
-import { calc, commit, today } from "../../lib/store/index.ts";
-import { DIET, NAOCOMI, diasAlcool, entries, foodRows, hourNow } from "../../lib/store/regras.ts";
+import { S, calc, commit, today } from "../../lib/store/index.ts";
+import { DEMO_PREF_COMIDA, DIET, NAOCOMI, diasAlcool, entries, foodRows, hourNow } from "../../lib/store/regras.ts";
 import { SERVER, send } from "../../lib/api/index.ts";
-import { addDays } from "../../lib/util.ts";
+import { addDays, lsSet } from "../../lib/util.ts";
 
 /** As regras em vigor (o servidor manda o JSON; o core normaliza e cai no padrão). */
 export const regras = (): M.RegrasMedias => M.regrasMediasDe(DIET.medias);
+/** Opções do resumo do dia. A proteína fica sempre visível. */
+export const preferenciasResumo = (): M.MostrarResumo => M.mostrarNoResumo(regras());
 /** O que o core precisa para completar as refeições: regras, "não comi" e a média de cada refeição. */
 export const ctxMedias = (): M.ContextoMedias => ({ regras: regras(), naoComi: NAOCOMI.list, medias: M.mediasPorRefeicao(entries(), today), agora: { date: today, hora: hourNow() } });
 /** O dia com as regras: registrado + refeições completadas pela média, e o que ainda falta. */
@@ -39,13 +41,21 @@ export function naoComi(date: string, meal: C.Meal, on: boolean) {
 }
 
 /** Muda uma regra das médias (otimista; volta se o servidor recusar). */
-export function salvarMedias(patch: { completar?: Partial<Record<C.Meal, boolean>>; diaVazio?: M.DiaVazio }): Promise<boolean> {
-  const antes = DIET.medias, cur = regras();
-  DIET.medias = { completar: { ...cur.completar, ...patch.completar }, diaVazio: patch.diaVazio ?? cur.diaVazio };
+export async function salvarMedias(patch: M.AjusteMetricas): Promise<"salvo" | "pendente" | "erro"> {
+  const antes = DIET.medias, conta = S.account?.id;
+  const proximo = M.lerRegrasMedias(patch, regras());
+  if (!proximo.ok) return "erro";
+  DIET.medias = proximo.regras;
   commit();
-  if (!SERVER) return Promise.resolve(true);
-  return send<{ regras: M.RegrasMedias }>("PUT", "/api/food-metricas", patch).then((r) => { if (r?.regras) DIET.medias = r.regras; commit(); return true; })
-    .catch(() => { DIET.medias = antes; commit(); return false; });
+  if (!SERVER) { lsSet(DEMO_PREF_COMIDA.medias, DIET.medias); return "salvo"; }
+  try {
+    const r = await send<{ regras: M.RegrasMedias }>("PUT", "/api/food-metricas", patch);
+    if (r?.regras && S.account?.id === conta && DIET.medias === proximo.regras) { DIET.medias = r.regras; commit(); }
+    return r ? "salvo" : "pendente";
+  } catch {
+    if (S.account?.id === conta && DIET.medias === proximo.regras) { DIET.medias = antes; commit(); }
+    return "erro";
+  }
 }
 
 /** "O que entra na conta": as regras em vigor, em uma frase. */
