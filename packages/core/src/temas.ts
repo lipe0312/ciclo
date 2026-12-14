@@ -340,6 +340,31 @@ export function paresConversa(t: Tema, modo: Aparencia): LinhaContraste[] {
   });
 }
 
+/**
+ * #425 Pares de cor da Comida (conversa do dia): anel da proporção da proteína (arco, trilho, número e rótulo), cartão da
+ * refeição (texto, itens e dica) e minha bolha. O trilho do anel é `--sup-2`/`--sup-3`: o arco é medido contra o `--sup-2`
+ * (o par mais próximo do arco em tom) e contra o cartão.
+ */
+export function paresComida(t: Tema, modo: Aparencia): LinhaContraste[] {
+  const v = t[modo], T = MINIMOS_CONTRASTE.texto, P = MINIMOS_CONTRASTE.peca, atencao = dicaCores(v, modo).atencao; // o --st-atencao que o CSS usa
+  const linhas: [string, string, string, number][] = [
+    ["Anel da proporção: arco contra o trilho", v.acc, v.sup2, P],
+    ["Anel da proporção: arco contra o cartão", v.acc, v.sup, P],
+    ["Anel da proporção: número no centro sobre o centro (cartão)", v.txt, v.sup, T],
+    ["Rótulo \"34% das kcal vêm da proteína\" sobre o cartão", v.txt, v.sup, T],
+    ["Cartão da refeição: itens (--sub) sobre o cartão", v.sub, v.sup, T],
+    ["Cartão da refeição: título sobre o cartão", v.txt, v.sup, T],
+    ["Cartão em prévia: contorno (--st-atencao, cor cheia) contra o fundo", atencao, v.bg, P],
+    ["Cartão em prévia: contorno (--st-atencao, cor cheia) contra o cartão", atencao, v.sup, P],
+    ["Editor: texto da linha de item sobre o cartão 2", v.txt, v.sup2, T],
+    ["Editor: item em atenção (contorno) contra o cartão 2", atencao, v.sup2, P],
+  ];
+  return linhas.map(([nome, frente, fundo, minimo]) => {
+    const razao = medirContraste(frente, fundo);
+    return { nome, frente, fundo, minimo, razao, ok: razao >= minimo };
+  });
+}
+
 /** ΔE do destaque a cada estado (< 20 = parecidos demais para quem não lê o rótulo). */
 export function distanciasDestaque(v: CoresTema): Record<"ok" | "warn" | "bad" | "info", number> {
   const d = (k: "ok" | "warn" | "bad" | "info") => Math.round(distanciaCor(v.acc, v[k]));

@@ -12,7 +12,7 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario, dores, conta };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -1291,6 +1291,7 @@ async function chat(c) {
     ok(await c.esperar("!!document.querySelector('.cv-composer')", 2000), "o composer não voltou");
     await c.clicar("Aprovar", ".ch-prop");
     ok(await c.esperar("(document.querySelector('.cv-desfazer')?.innerText ?? '').includes('Desfazer')", 4000), "sem o Desfazer no toast do app");
+    ok(await c.esperar("!!document.querySelector('.cv-desfazer button')", 4000), "sem o Desfazer");
     await c.clicar("Desfazer", ".cv-desfazer");
     ok(await c.esperar("[...document.querySelectorAll('.ch-prop button')].some((b) => b.innerText.trim() === 'Aprovar')", 2000), "o desfazer não devolveu o cartão");
     await c.clicar("Aprovar", ".ch-prop");
@@ -1327,6 +1328,59 @@ async function diario(c) {
     ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
+  }, c);
+}
+
+// #425 Comida como conversa do dia: escrever → cartão → Desfazer; porção vaga → prévia → Ajustar → Registrar; editar no cartão; Apagar com 2º toque.
+async function comida(c) {
+  const escrever = async (texto) => {
+    await c.ev(`(() => { const t = document.querySelector('.cv-campo'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(texto)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await c.ev("document.querySelector('.cv-composer').requestSubmit()");
+  };
+  const cartoes = () => c.ev("document.querySelectorAll('.cm-thread .cm-ref').length");
+  await passo("pula os Primeiros passos e abre a Comida com o composer", async () => {
+    await abrirNoCenario(c, "primeiros-passos/0");
+    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), "sem o Pular por agora");
+    await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
+    // a conversa segue o ajuste "Pedir aprovação" da pessoa: aqui "Só nas dúvidas" (o claro entra com Desfazer, o vago vira prévia)
+    igual(await c.ev("fetch('/api/home/preferencias', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ comidaAprovacao: 'so_duvidas' }) }).then((r) => r.status)"), 200, "ajuste de aprovação");
+    await c.abrir(`${BASE}/#comida`);
+    ok(await c.esperar("!!document.querySelector('.cm-conv .cv-campo')", 10000), "sem o composer da conversa");
+  }, c);
+  await passo("escrever o que está claro vira cartão com anel e rótulo, e o Desfazer tira", async () => {
+    await escrever("3 ovos e 2 pães");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 1", 8000), "o cartão não apareceu");
+    const t = await c.ev("document.querySelector('.cm-ref').innerText");
+    ok(/das kcal vêm da proteína/.test(t), `sem o rótulo da proporção: ${t.slice(0, 120)}`);
+    ok(await c.ev("!!document.querySelector('.cm-ref svg.cm-anel')"), "sem o anel");
+    ok(await c.esperar("!!document.querySelector('.cv-desfazer button')", 4000), "sem o Desfazer");
+    await c.clicar("Desfazer", ".cv-desfazer");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "o Desfazer não tirou o cartão");
+  }, c);
+  await passo("porção vaga vira prévia: Ajustar → Registrar", async () => {
+    await escrever("um pouco de arroz com frango");
+    ok(await c.esperar("!!document.querySelector('.cm-ref.pendente')", 8000), "sem a prévia");
+    igual(await cartoes(), 1);
+    await c.clicar("Ajustar", ".cm-ref.pendente");
+    ok(await c.esperar("!!document.querySelector('.cm-editando') && !document.querySelector('.cv-composer')", 4000), "um foco por vez: o composer devia sair");
+    await c.clicar("Registrar", ".cm-editando");
+    ok(await c.esperar("!!document.querySelector('.cm-ref:not(.pendente):not(.cm-editando)') && !document.querySelector('.cm-ref.pendente')", 8000), "a prévia não virou registro");
+  }, c);
+  await passo("editar a porção dentro do cartão e apagar só no 2º toque", async () => {
+    ok(await c.esperar("!!document.querySelector('.cm-ref .cm-ed') && !document.querySelector('.cm-ref .cm-ed:disabled')", 12000), "o registro não saiu do prazo do Desfazer");
+    const antes = await c.ev("document.querySelector('.cm-ref .cm-itens li').innerText");
+    await c.ev("document.querySelector('.cm-ref .cm-ed').click()");
+    ok(await c.esperar("!!document.querySelector('.cm-editando .cm-seg')", 4000), "o editor não abriu");
+    await c.ev("[...document.querySelectorAll('.cm-editando .cm-seg button')].find((b) => b.textContent === '2').click()");
+    await c.clicar("Salvar", ".cm-editando");
+    ok(await c.esperar("!document.querySelector('.cm-editando')", 6000), "o editor não fechou");
+    const depois = await c.ev("document.querySelector('.cm-ref .cm-itens li').innerText");
+    ok(depois !== antes, `o cartão não refletiu o salvo: antes "${antes}" · depois "${depois}"`);
+    await c.ev("document.querySelector('.cm-ref .cm-ed').click()");
+    await c.clicar("Apagar", ".cm-editando");
+    igual(await cartoes(), 1, "o 1º toque não pode apagar");
+    await c.clicar("Confirmar: apagar", ".cm-editando");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "o 2º toque não apagou");
   }, c);
 }
 
