@@ -9,6 +9,7 @@ import { copiar, urlConector } from "../../lib/sua-ia/guia.tsx";
 import { recarregarContaIa } from "../../lib/sua-ia/estado.ts";
 import { comFaceId } from "../entrar/webauthn.ts";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { Dica } from "../../lib/ui/dica.tsx";
 
 export interface Chave extends C.TokenInfo, C.EstadoToken { id: string; label: string; kind?: string }
 interface Lista { tokens: Chave[]; max: number; ativos: number }
@@ -51,9 +52,9 @@ export function Conexoes({ naoPrincipal = false }: { naoPrincipal?: boolean }) {
     {lista && !visiveis.length && <p class="small sub">Nenhuma conexão ainda.</p>}
     <ul class="conta-list">{visiveis.map((k) => <li key={k.id}>
       <div><strong class="cn-rotulo">{k.label}</strong>
-        {naoPrincipal && <span class="badge" style="margin-left:6px">não é a principal</span>}
-        {k.estado === "expirando" && <span class="badge warn" style="margin-left:6px">expira em <span class="num">{k.diasRestantes}</span> d</span>}
-        {k.estado === "expirado" && <span class="badge bad" style="margin-left:6px">expirou: reconecte</span>}
+        {naoPrincipal && <Dica as="span" estado="info" cls="dica-ml">não é a principal</Dica>}
+        {k.estado === "expirando" && <Dica as="span" estado="atencao" cls="dica-ml">expira em <span class="num">{k.diasRestantes}</span> d</Dica>}
+        {k.estado === "expirado" && <Dica as="span" estado="atencao" cls="dica-ml">expirou: reconecte</Dica>}
         <p class="tiny sub">{k.kind === "oauth" ? "Login pelo Face ID" : "Chave manual"} · criada em {dia(k.createdAt)} · último uso {dia(k.lastUsedAt)}</p></div>
       <button type="button" class="btn sm" disabled={!!busy} aria-label={`${k.estado === "expirado" ? "Remover" : "Revogar"} ${k.label}`} onClick={() => revogar(k)}>{k.estado === "expirado" ? "Remover" : "Revogar"}</button>
     </li>)}</ul>
