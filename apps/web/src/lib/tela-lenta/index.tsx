@@ -4,6 +4,7 @@ import type { ComponentChildren, FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Esqueleto } from "../aviso/esqueleto.tsx";
 import { EstadoLento } from "../aviso/estado-lento.tsx";
+import { recarregarPorChunk } from "./recarga.ts";
 
 type Mod<P> = Promise<{ default: FunctionComponent<P> }>;
 export type TelaLenta<P> = FunctionComponent<P> & { preload: () => Promise<unknown> };
@@ -12,7 +13,7 @@ export type TelaLenta<P> = FunctionComponent<P> & { preload: () => Promise<unkno
 export function telaLenta<P extends object>(load: () => Mod<P>, opts: { rodape?: ComponentChildren } = {}): TelaLenta<P> {
   let Comp: FunctionComponent<P> | null = null;
   let p: Promise<unknown> | null = null;
-  const preload = () => (p ??= load().then((m) => { Comp = m.default; }).catch((e) => { p = null; throw e; }));
+  const preload = () => (p ??= load().then((m) => { Comp = m.default; }).catch((e) => { p = null; recarregarPorChunk(); throw e; })); // #506 chunk sumiu num deploy: 1 recarga; se repetir, o erro com "Tentar de novo"
   const Lenta = ((props: P) => {
     const [falhou, setFalhou] = useState(false);
     const [, setOk] = useState(0);

@@ -9,6 +9,8 @@ import { EXB, diasAlcool } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { TZ, lsGet, lsSet } from "../../lib/util.ts";
 import { refDoErro } from "../../lib/aviso/mapa.ts";
+import { logDev } from "../../lib/aviso/log.ts";
+import { detalheDoErro, ehFalhaDeConexao } from "./falha.ts";
 
 type Faixa = { de: string; ate: string };
 /** Uma consulta fica guardada por 2 min: trocar de aba ou de período e voltar não pede de novo. */
@@ -27,7 +29,7 @@ function buscar(f: Faixa): Promise<EvolucaoRaw> {
 const coberta = (c: Faixa, bs: Faixa[]) => bs.some((b) => b.de <= c.de && c.ate <= b.ate);
 const hora = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
 
-export type Resultado = { ok: true; view: EvolucaoView; alcoolEstimado: boolean } | { ok: false; erro: string; rede?: boolean };
+export type Resultado = { ok: true; view: EvolucaoView; alcoolEstimado: boolean } | { ok: false; erro: string; rede?: boolean; interno?: boolean };
 
 export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: string; ate?: string } = {}): Promise<Resultado> {
   const r0 = janelaEvolucao(periodo, today, custom);
@@ -60,6 +62,10 @@ export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: strin
       nome: nomeExercicio,
     }) };
   } catch (e) {
+    if (!ehFalhaDeConexao(e)) { // #506 exceção do app: não é falta de sinal. Só a classe e o ponto no código aparecem (nunca a mensagem).
+      logDev("evolucao:codigo", e);
+      return { ok: false, interno: true, erro: `Não consegui montar a Evolução. Seus registros estão salvos. Tente de novo; se repetir, avise: ${detalheDoErro(e)}.` };
+    }
     const ref = refDoErro(e); // #452 "código ABC123" (5xx) para achar no log
     return { ok: false, erro: "Sem conexão ou o servidor não respondeu. Seus registros estão salvos." + (ref ? ` Código ${ref}.` : ""), rede: true };
   }
@@ -69,7 +75,7 @@ export const nomeExercicio = (id: string) => EXB[id]?.nm ?? S.personalizados[id]
 
 // ---------- conquistas já vistas (só uma comodidade do aparelho: a Home não repete o destaque) ----------
 const KEY_VISTAS = "ciclo:v1:evolucao:vistas";
-export const vistas = (): string[] => lsGet<string[]>(KEY_VISTAS, []);
+export const vistas = (): string[] => { const v = lsGet<unknown>(KEY_VISTAS, []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; }; // #506 formato antigo no aparelho não derruba a tela
 export function marcarVistas(ids: string[]) {
   const v = vistas(), novas = ids.filter((id) => !v.includes(id));
   if (novas.length) lsSet(KEY_VISTAS, [...v, ...novas].slice(-100));
