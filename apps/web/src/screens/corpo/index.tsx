@@ -8,14 +8,15 @@ import { EXB } from "../../lib/store/regras.ts";
 import { send } from "../../lib/api/index.ts";
 import { Card, Icon, toast } from "../../lib/ui/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
-import { Estado, comDesfazer } from "../../lib/aviso/index.tsx";
+import { Estado, avisarErro, comDesfazer } from "../../lib/aviso/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { cascata } from "../../lib/dicas/index.ts";
 import { Linha } from "../../lib/grafico/index.tsx";
 import { CorpoEsporo } from "../../lib/mapa-corpo/esporo.tsx";
 import { NIVEL_DOR, vistaDe } from "../../lib/mapa-corpo/esporo-geo.ts";
-import { href, go } from "../../lib/roteador/index.ts";
+import { go } from "../../lib/roteador/index.ts";
 import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
-import { D, Marcar, abrirMarcar, addPainDe, dataCurta, escolher, nomeLocal } from "./marcar.tsx";
+import { AVISO, D, Marcar, abrirMarcar, daConta, dataCurta, escolher, gravarDor, idServidor, nomeLocal, passadas, tipoSeguro } from "./marcar.tsx";
 import "./corpo.css";
 
 function painEffects(p: C.Pain) {
@@ -24,32 +25,35 @@ function painEffects(p: C.Pain) {
   return { blocked, pre };
 }
 
-/** As que passaram nesta visita (a lista do servidor traz só as ativas). */
-const passadas: { region: string; quando: number }[] = [];
-
+// Desfazer vale 5 s (o toast): "Passou" só vai ao servidor depois disso, com o id que o servidor deu; desfazer devolve a mesma
+// linha (o "desde" fica). "Melhorou" grava na mesma linha com o contexto de antes; desfazer restaura nível e contexto.
+const JANELA_DESFAZER = 5000;
 function melhorou(p: any) {
-  const antes = p.intensity;
-  p.intensity -= 1; S.ui.locked = false; commit();
-  send("POST", "/api/pains", { region: p.region, intensity: p.intensity, kind: p.kind, context: "melhorou" }).catch(() => {});
-  comDesfazer(`${nomeLocal(p.region)}: agora ${NIVEL_DOR[p.intensity]}`, () => {
-    p.intensity = antes; S.ui.locked = false; commit();
-    send("POST", "/api/pains", { region: p.region, intensity: antes, kind: p.kind }).catch(() => {});
-  });
+  const antes = { intensity: p.intensity, kind: p.kind, context: p.context };
+  gravarDor({ region: p.region, intensity: p.intensity - 1, kind: p.kind, context: p.context }); commit();
+  comDesfazer(`${nomeLocal(p.region)}: agora ${NIVEL_DOR[p.intensity]}`, () => { gravarDor({ region: p.region, ...antes }); commit(); });
 }
 function passou(p: any) {
-  S.pains = S.pains.filter((x) => x.id !== p.id); S.ui.locked = false;
+  S.pains = S.pains.filter((x) => x !== p); S.ui.locked = false;
   const marca = { region: p.region, quando: Date.now() }; passadas.unshift(marca); commit();
-  send("POST", `/api/pains/${encodeURIComponent(p.id)}/resolve`).catch(() => {});
-  comDesfazer(`${nomeLocal(p.region)} passou`, () => {
+  const volta = () => {
     const i = passadas.indexOf(marca); if (i >= 0) passadas.splice(i, 1);
-    addPainDe(p); commit();
-  });
+    if (!S.pains.some((x) => x.region === p.region)) S.pains = S.pains.concat(p);
+    S.ui.locked = false; commit();
+  };
+  const t = setTimeout(() => {
+    idServidor(p).then((id) => send("POST", `/api/pains/${encodeURIComponent(id)}/resolve`))
+      .catch(() => { volta(); avisarErro("Não deu para marcar que passou. Confira a conexão e tente de novo."); });
+  }, JANELA_DESFAZER);
+  comDesfazer(`${nomeLocal(p.region)} passou`, () => { clearTimeout(t); volta(); });
 }
 
 function textoChat(): string {
-  const ds = S.pains.map((p) => `${nomeLocal(p.region)} (${NIVEL_DOR[p.intensity]}${p.kind ? `, ${p.kind}` : ""})`);
+  const ds = S.pains.map((p) => { const k = tipoSeguro(p.kind); return `${nomeLocal(p.region)} (${NIVEL_DOR[p.intensity] ?? ""}${k ? `, ${k}` : ""})`; });
   return ds.length ? `Estou com dor: ${ds.join("; ")}. Ajuste o treino para não forçar e sugira fortalecimento.` : "Quero ajustar o treino por causa de uma dor.";
 }
+/** A dor vai ao composer em memória, nunca pela URL (o hash entra no histórico e no "voltar" do login). */
+function abrirChat() { S.ui.inboxDraft = textoChat(); commit(); go("#chat"); }
 
 const LARGO = "(min-width: 960px)";
 function useLargo() {
@@ -67,10 +71,10 @@ function Linhas({ largo }: { largo: boolean }) {
     const ef = painEffects(p), nv = NIVEL_DOR[p.intensity];
     return <li key={p.id} class="dor-li">
       <button type="button" class="dor-row" data-dk={p.region} onClick={(e) => abrir(e, p.region)}
-        aria-label={`${nomeLocal(p.region)}: dor ${nv}${p.kind ? `, ${p.kind}` : ""}. Abrir os detalhes`}>
+        aria-label={`${nomeLocal(p.region)}: dor ${nv}${tipoSeguro(p.kind) ? `, ${tipoSeguro(p.kind)}` : ""}. Abrir os detalhes`}>
         <i class={`dl dl${p.intensity}`} aria-hidden="true" />
         <span class="b-txt"><b>{nomeLocal(p.region)}</b>
-          <span class="sub small">{[nv, p.kind, p.created_at ? `desde ${dataCurta(p.created_at)}` : ""].filter(Boolean).join(" · ")}</span>
+          <span class="sub small">{[nv, tipoSeguro(p.kind), p.created_at ? `desde ${dataCurta(p.created_at)}` : ""].filter(Boolean).join(" · ")}</span>
           {ef.pre.length > 0 && <span class="small dor-fort"><Lucide nome="circle-check" tam={14} /><span>{ef.pre.slice(0, 2).join(" · ")}</span></span>}
           {ef.blocked.length > 0 && <span class="small sub dor-evita">Evitando: {ef.blocked.slice(0, 4).join(", ")}{ef.blocked.length > 4 ? ` +${ef.blocked.length - 4}` : ""}</span>}
         </span></button>
@@ -92,17 +96,21 @@ function Resumo({ largo }: { largo: boolean }) {
       {n > 0 && <p class="dor-leg sub small" aria-hidden="true"><span><i class="dl dl1" />leve</span><span><i class="dl dl2" />média</span><span><i class="dl dl3" />forte</span></p>}</header>
     {n > 0
       ? <><div class="dor-res-corpo"><CorpoEsporo vistas={["frente", "costas"]} dor={dor} legenda cls="so-marcadas" rotulo={`Corpo: ${n} ${n === 1 ? "dor marcada" : "dores marcadas"}, escritas na lista abaixo`} /></div>
-        <Linhas largo={largo} /></>
+        <Linhas largo={largo} />
+        <Dica estado="atencao" texto role="note" cls="dor-aviso">{AVISO}</Dica></>
       : <Estado tipo="vazio" titulo="Nenhuma dor marcada">Bom sinal. Se algo doer, marque onde: o treino tira na hora o que força a região e põe fortalecimento no aquecimento.</Estado>}
-    <button type="button" class="btn pri dor-abrir" onClick={ver}>{n ? "Ver detalhes" : "Marcar dor"}</button>
+    {/* no computador o seletor já está aberto ao lado: com 0 dores, o "Marcar dor" seria um 2º caminho para a mesma coisa */}
+    {(n > 0 || !largo) && <button type="button" class="btn pri dor-abrir" onClick={ver}>{n ? "Ver detalhes" : "Marcar dor"}</button>}
   </article>;
 }
 
 function saveMeasure() {
   const n = (id: string) => parseFloat(((document.getElementById(id) as HTMLInputElement).value || "").replace(",", "."));
   const braco = n("mBraco"), cintura = n("mCintura"); if (!Number.isFinite(braco) || !Number.isFinite(cintura)) return toast("Preencha braço e cintura");
+  const antes = S.measures;
   S.measures = S.measures.filter((m) => m.date !== today).concat({ date: today, braco, cintura }); commit(); toast("Medidas salvas");
-  send("PUT", `/api/measurements/${today}`, { armCm: braco, waistCm: cintura }).catch(() => {});
+  send("PUT", `/api/measurements/${today}`, { armCm: braco, waistCm: cintura })
+    .catch(() => { S.measures = antes; commit(); avisarErro("Não deu para salvar as medidas. Confira a conexão e tente de novo."); });
 }
 function Medidas() {
   const ms = S.measures, last = ms[ms.length - 1];
@@ -119,6 +127,7 @@ function Medidas() {
 }
 
 export default function Corpo() {
+  daConta(); // trocou de conta na mesma aba: nada do seletor nem das "Passaram" da conta anterior
   const largo = useLargo();
   return <div class="dor-tela esp-cores">
     <header class="dor-cab"><div><p class="dor-cab-sub">Corpo</p><h1>Dores</h1></div>
@@ -126,7 +135,7 @@ export default function Corpo() {
     <div class="dor-grade">
       <div class="dor-col-a">
         <Resumo largo={largo} />
-        <div class="dor-acoes"><button type="button" class="btn" onClick={() => go(href("chat", [], { texto: textoChat() }))}><Icon id="chat" /><span>Ajustar o treino com o Chat</span></button></div>
+        <div class="dor-acoes"><button type="button" class="btn" onClick={abrirChat}><Icon id="chat" /><span>Ajustar o treino com o Chat</span></button></div>
         {passadas.length > 0 && <p class="sub small dor-pass">Passaram: {passadas.map((x) => `${nomeLocal(x.region)} (${dataCurta(x.quando)})`).join(" · ")}</p>}
         <Medidas />
       </div>

@@ -12,7 +12,7 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario, dores };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -1346,3 +1346,37 @@ try { await umaVezMais(tentativa, { ativo: emCI(), nome }); }
 catch (e) { falhou = true; if (!e?.impresso) console.log(`✖ ${e?.message ?? e}`); } // falha fora dos passos (subida do cenário, Chrome)
 console.log(falhou ? `\n✖ ${nome}: falhou no passo ${n}` : `\n✔ ${nome}: ${n} passos ok`);
 process.exit(falhou ? 1 : 0);
+
+// #423 Mapa de dores (390 px): marcar ombro direito forte na folha grande, salvar (a linha aparece e o servidor grava), buscar "batata"
+// → Panturrilha, e o Esc fecha a folha devolvendo o foco ao "Ver detalhes". Dado fictício de um cenário vazio.
+async function dores(c) {
+  await passo("pula os Primeiros passos e abre Corpo → Dores (vazio ensina, com 'Marcar dor')", async () => {
+    await abrirNoCenario(c, "primeiros-passos/0");
+    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), "sem o 'Pular por agora'");
+    await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
+    await c.abrir(`${BASE}/#corpo`);
+    ok(await c.esperar("!!document.querySelector('.dor-res') && (document.querySelector('#app')?.innerText ?? '').includes('Nenhuma dor marcada')", 10000), "sem o cartão vazio");
+  }, c);
+  await passo("Marcar dor → busca 'ombro' → Dir. → forte → Salvar e ajustar o treino", async () => {
+    await c.clicar("Marcar dor");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .dsh')", 5000), "a folha grande não abriu");
+    await digitarLetraALetra(c, ".sheet .dbusca input", "ombro");
+    await c.clicar("Ombro, lado direito", ".sheet");
+    ok(await c.esperar("(document.querySelector('.sheet .dor-p')?.innerText ?? '').includes('Isto não é diagnóstico')", 5000), "painel sem o aviso de profissional");
+    await c.clicar("forte", ".sheet"); await c.clicar("Salvar e ajustar o treino", ".sheet");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && !!document.querySelector('.dor-row[data-dk=\"ombro_d\"]')", 6000), "a linha do ombro direito não apareceu");
+    ok((await c.ev("document.querySelector('.dor-row[data-dk=\"ombro_d\"]').innerText")).includes("forte"), "a linha não diz 'forte'");
+    const hoje = await c.ev(HOJE_JS);
+    ok(await c.esperar(`fetch('/api/state?date=${hoje}').then((r) => r.json()).then((j) => (j.week?.pains ?? []).some((p) => p.region === 'ombro_d' && p.intensity === 3))`, 6000), "o servidor não gravou ombro_d forte");
+  }, c);
+  await passo("Ver detalhes → busca 'batata' acha Panturrilha; Esc fecha e o foco volta ao 'Ver detalhes'", async () => {
+    await c.ev("document.querySelector('.dor-abrir').focus()"); await c.clicar("Ver detalhes");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .dsh')", 5000), "a folha não abriu");
+    await digitarLetraALetra(c, ".sheet .dbusca input", "batata");
+    ok(await c.esperar("(document.querySelector('.sheet .dsh-res')?.innerText ?? '').includes('Panturrilha')", 4000), "a busca não achou Panturrilha");
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    ok(await c.esperar("!document.querySelector('.sheet.open') && document.activeElement?.classList.contains('dor-abrir')", 4000), `foco depois do Esc: ${await c.ev("document.activeElement?.outerHTML.slice(0, 80)")}`);
+    igual(c.consola.filter((x) => x.nivel !== "warning"), [], "console com erro");
+  }, c);
+}

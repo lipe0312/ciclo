@@ -43,7 +43,7 @@
 .dbusca input::placeholder{color:var(--sub)}
 .dbusca input::-webkit-search-cancel-button{display:none}
 .dbusca:focus-within{outline:3px solid var(--foco);outline-offset:1px}
-.db-x{all:unset;width:44px;height:44px;display:grid;place-items:center;color:var(--sub);cursor:pointer;opacity:0;scale:.6;filter:blur(3px);pointer-events:none;transition:opacity var(--dur-2),scale var(--dur-3) var(--ease),filter var(--dur-2)}
+.dbusca .db-x{all:unset;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;display:grid;place-items:center;color:var(--sub);cursor:pointer;opacity:0;scale:.6;filter:blur(3px);pointer-events:none;transition:opacity var(--dur-2),scale var(--dur-3) var(--ease),filter var(--dur-2)}
 .dbusca.tem .db-x{opacity:1;scale:1;filter:none;pointer-events:auto}
 .dr-ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .dseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:999px;background:color-mix(in srgb,var(--txt) 5%,transparent);border:1px solid var(--borda)}
@@ -52,6 +52,8 @@
 .dseg button[aria-pressed="true"]{background:var(--sup-2);color:var(--txt);box-shadow:var(--borda-luz),0 2px 6px -3px rgba(0,0,0,.4)}
 .dsh-corpo{position:relative;display:grid;place-items:center;padding:var(--sp-1) 0}
 .dsh-corpo .corpo-g{width:auto;height:470px;max-width:100%}
+/* na folha, o corpo cresce até encher a altura que sobra (sem rolagem lateral: a largura segue a proporção e nunca passa de 100%) */
+.dsh-folha .dsh-corpo .corpo-g{height:clamp(470px,calc(100dvh - 300px),680px)}
 .dviz{position:absolute;left:12px;right:12px;top:var(--vy,40px);z-index:5;display:grid;gap:6px;padding:10px;border-radius:22px;
   background:var(--glass-bg);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
   border:1px solid var(--glass-borda);box-shadow:var(--sombra-2);transform-origin:50% 0;animation:dvizEntra var(--dur-3) var(--ease) both}

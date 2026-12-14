@@ -90,6 +90,8 @@ test("Contraste nos 5 temas × claro e escuro: dor forte e média ≥ 3:1 (peça
       ["dor média sobre o cartão 2", v.warn, v.sup2, MINIMOS_CONTRASTE.peca],
       ["dor média sobre a folha de vidro", v.warn, vidro, MINIMOS_CONTRASTE.peca],
       ["dor leve sobre o cartão", cLeve, v.sup, MINIMOS_CONTRASTE.degrau],
+      ["ponto leve no botão de nível (--sup-2)", cLeve, v.sup2, MINIMOS_CONTRASTE.degrau],
+      ["ponto leve na linha da dor (txt 5% sobre o cartão)", cLeve, sobre(v.txt, 0.05, v.sup), MINIMOS_CONTRASTE.degrau],
       ["dor leve sobre a folha de vidro", cLeve, vidro, MINIMOS_CONTRASTE.degrau],
       ["porção sobre o cartão 2", cBase, v.sup2, MINIMOS_CONTRASTE.neutra],
       ["porção sobre a folha de vidro", cBase, vidro, MINIMOS_CONTRASTE.neutra],
@@ -112,6 +114,12 @@ test("Tela: aviso literal no painel, botões e legenda escritos, sem :hover, sem
   assert.ok(!/:hover/.test(css), "sem :hover (só toque)");
   assert.ok(!/dangerouslySetInnerHTML|innerHTML/.test(tela));
   assert.ok(!/console\.|logDev\(/.test(tela), "nada de dor em log");
+  const inicio = ler("screens/corpo/index.tsx");
+  assert.match(inicio, /n > 0[\s\S]*<Dica estado="atencao"[^>]*>\{AVISO\}/, "aviso de profissional no resumo quando há dor");
+  assert.match(ler("screens/corpo/marcar.tsx"), /<\/header>\s*\{\/\*[^*]*\*\/\}\s*<Dica estado="atencao"[^>]*>\{AVISO\}/, "aviso no painel, acima dos campos");
+  assert.ok(!/texto:\s*textoChat|href\("chat"/.test(inicio), "a dor não vai para a URL do Chat");
+  assert.match(inicio, /S\.ui\.inboxDraft = textoChat\(\)/);
+  assert.ok(!/\.catch\(\(\) => \{\}\)/.test(tela), "nada de falha silenciosa");
   assert.match(css, /prefers-reduced-motion/);
   assert.match(tela, /buscarDor\(/);
   assert.match(tela, /grande: true/);

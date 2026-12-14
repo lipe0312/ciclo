@@ -1,10 +1,13 @@
 // #423 Marcar dor com toque preciso (decisao-componentes.md §4.1 passos 2–7): busca, Frente | Costas | Lista, corpo ampliado com o
 // seletor das vizinhas (um toque a mais, até 4) e o painel revelado por máscara. No iPhone vive na folha grande (#402); no computador,
-// sempre aberto à direita. Dado de saúde: nada vai a log; o que sai é só o POST de sempre (addPain).
+// sempre aberto à direita. Dado de saúde: nada vai a log; o que sai é só o POST de sempre (gravarDor).
 import { useEffect, useRef } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { S, commit } from "../../lib/store/index.ts";
-import { activePlan, addPain } from "../../lib/store/regras.ts";
+import { activePlan } from "../../lib/store/regras.ts";
+import { send } from "../../lib/api/index.ts";
+import { avisarErro } from "../../lib/aviso/index.tsx";
+import { uid } from "../../lib/util.ts";
 import { closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
@@ -23,23 +26,62 @@ export const D = {
   niv: null as number | null, tipo: null as string | null, quando: "durante exercício", ex: "", nota: "",
   viz: null as null | { ids: string[]; y: number },
 };
+/** As que passaram nesta visita (a lista do servidor traz só as ativas). */
+export const passadas: { region: string; quando: number }[] = [];
+// O estado acima é de módulo: trocou a conta na mesma aba (ou saiu), começa do zero, sem nada da conta anterior.
+let dono: string | null | undefined;
+export function daConta() {
+  const id = S.account?.id ?? null;
+  if (id === dono) return;
+  dono = id; passadas.length = 0;
+  Object.assign(D, { vista: "frente", busca: "", sel: null }); limparPainel();
+}
+// "quando · exercício · nota" (o contexto gravado): editar uma dor já marcada começa com o que estava salvo.
+function preencher(id: string) {
+  const at = S.pains.find((p) => p.region === id);
+  if (!at?.context) return;
+  const partes = String(at.context).split(" · ");
+  if (QUANDO.includes(partes[0])) D.quando = partes.shift()!;
+  else D.quando = "";
+  if (partes[0] && activePlan().items.some((i) => i.nm === partes[0])) D.ex = partes.shift()!;
+  D.nota = partes.join(" · ");
+}
 const limparPainel = () => Object.assign(D, { niv: null, tipo: null, quando: "durante exercício", ex: "", nota: "", viz: null });
 export function escolher(id: string, vista?: Vista) {
-  if (D.sel !== id) limparPainel();
+  if (D.sel !== id) { limparPainel(); preencher(id); }
   D.sel = id; D.viz = null;
   if (vista) D.vista = vista;
   commit();
 }
 export const dataCurta = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 export const nomeLocal = (id: string) => C.nomeDor(id) ?? id;
-/** Volta uma dor (o "Desfazer" do "Passou"). */
-export const addPainDe = (p: { region: string; intensity: number; kind?: string; context?: string }) =>
-  addPain({ region: p.region, intensity: p.intensity, kind: p.kind, context: p.context });
+/** Só os tipos da lista entram em texto (o que veio do servidor ou do MCP é dado, não vai para o Chat cru). */
+export const tipoSeguro = (k: unknown) => (typeof k === "string" && TIPOS.includes(k) ? k : "");
+
+// ---------- gravar (o mesmo POST de sempre), sabendo quando o id do servidor chegou ----------
+const idDoServidor = new WeakMap<object, Promise<string>>();
+/** Marca ou edita a dor da região. Edição mexe na mesma linha (o "desde" fica); falhou → volta o que era e avisa. */
+export function gravarDor(p: { region: string; intensity: number; kind?: string; context?: string }) {
+  const at = S.pains.find((x) => x.region === p.region), antes = at ? { ...at } : null;
+  const row = at ? Object.assign(at, p) : { id: uid(), created_at: Date.now(), ...p };
+  if (!at) S.pains = S.pains.concat(row);
+  S.ui.locked = false;
+  const pr = send<{ id: string }>("POST", "/api/pains", { region: p.region, intensity: p.intensity, kind: p.kind, context: p.context })
+    .then((r) => { if (r?.id) row.id = r.id; return row.id as string; });
+  idDoServidor.set(row, pr);
+  pr.catch(() => {
+    if (antes) Object.assign(row, antes); else S.pains = S.pains.filter((x) => x !== row);
+    S.ui.locked = false; commit(); avisarErro("Não deu para salvar a dor. Confira a conexão e tente de novo.");
+  });
+  return row;
+}
+/** O id do servidor da linha (espera o POST que a criou, se ainda está a caminho). */
+export const idServidor = (row: any): Promise<string> => idDoServidor.get(row) ?? Promise.resolve(row.id);
 
 /** Abre a folha grande a partir de `de` ("Ver detalhes" ou a linha da dor); com `id`, já escolhida e na vista certa. */
 export function abrirMarcar(de: Element | null, id?: string) {
   D.busca = ""; D.viz = null;
-  if (id) { limparPainel(); D.sel = id; D.vista = vistaDe(id); } else { D.sel = null; limparPainel(); }
+  if (id) { limparPainel(); preencher(id); D.sel = id; D.vista = vistaDe(id); } else { D.sel = null; limparPainel(); }
   openSheet(() => <Marcar folha />, () => { if (pulsarDepois) { const k = pulsarDepois; pulsarDepois = null; requestAnimationFrame(() => pulsa(linhaDe(k))); } }, { de, grande: true });
 }
 let pulsarDepois: string | null = null;
@@ -81,11 +123,11 @@ function Painel({ folha }: { folha: boolean }) {
   const k = D.sel!;
   useEffect(() => { const el = ref.current; if (!el) return; el.scrollIntoView?.({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); revela(el, "cima"); }, [k]);
   const at = S.pains.find((p) => p.region === k);
-  const nv: number = D.niv ?? at?.intensity ?? 2, tp: string = D.tipo ?? at?.kind ?? "muscular";
+  const nv: number = D.niv ?? at?.intensity ?? 2, tp: string = D.tipo ?? (tipoSeguro(at?.kind) || "muscular");
   const plan = activePlan();
   const set = (c: Partial<typeof D>) => { Object.assign(D, c); commit(); };
   const salvar = () => {
-    addPain({ region: k, intensity: nv, kind: tp, context: [D.quando, D.ex, D.nota.trim()].filter(Boolean).join(" · ").slice(0, 300) });
+    gravarDor({ region: k, intensity: nv, kind: tp, context: [D.quando, D.ex, D.nota.trim()].filter(Boolean).join(" · ").slice(0, 300) });
     D.sel = null; limparPainel(); D.busca = "";
     toast("Dor registrada · treino ajustado", { tom: "ok" });
     if (folha) { pulsarDepois = k; closeSheet(); commit(); } else { commit(); requestAnimationFrame(() => pulsa(linhaDe(k))); }
@@ -93,6 +135,8 @@ function Painel({ folha }: { folha: boolean }) {
   return <article ref={ref} class="dor-p" aria-labelledby="dorPainelNm">
     <header class="dor-p-cab"><div><p class="dor-k">{at ? `Dor ativa desde ${dataCurta(at.created_at)}` : "Nova dor"}</p><h3 id="dorPainelNm">{nomeLocal(k)}</h3></div>
       <button type="button" class="iconbtn" aria-label="Desmarcar" onClick={() => { D.sel = null; limparPainel(); commit(); }}><Icon id="x" /></button></header>
+    {/* acima dos campos: com o teclado aberto, o aviso continua à vista */}
+    <Dica estado="atencao" texto role="note" cls="dor-aviso">{AVISO}</Dica>
     <div class="dor-niv" role="group" aria-label="Intensidade">{[1, 2, 3].map((v) =>
       <button type="button" key={v} class={`dn dn${v}`} aria-pressed={nv === v} onClick={() => set({ niv: v })}><i aria-hidden="true" />{NIVEL_DOR[v]}</button>)}</div>
     <div><p class="f">Tipo</p><div class="chips-l">{TIPOS.map((t) => <button type="button" key={t} class="chip-b" aria-pressed={tp === t} onClick={() => set({ tipo: t })}>{t}</button>)}</div></div>
@@ -101,9 +145,8 @@ function Painel({ folha }: { folha: boolean }) {
       <select class="input" id="dorEx" value={D.ex} onChange={(e) => { D.ex = e.currentTarget.value; }}><option value="">—</option>{plan.items.map((i) => <option key={i.exerciseId}>{i.nm}</option>)}</select></div>
     <div><label class="f" for="dorNota">Nota (opcional)</label>
       <input class="input" id="dorNota" maxLength={200} value={D.nota} placeholder="ex.: pontada ao puxar no remo" onInput={(e) => { D.nota = e.currentTarget.value; }} /></div>
-    {at && <p class="sub small num">Histórico: desde {dataCurta(at.created_at)} · agora {NIVEL_DOR[at.intensity]}{at.kind ? ` · ${at.kind}` : ""}</p>}
+    {at && <p class="sub small num">Histórico: desde {dataCurta(at.created_at)} · agora {NIVEL_DOR[at.intensity]}{tipoSeguro(at.kind) ? ` · ${tipoSeguro(at.kind)}` : ""}</p>}
     <button type="button" class="btn pri" onClick={salvar}>Salvar e ajustar o treino</button>
-    <Dica estado="atencao" texto role="note" cls="dor-aviso">{AVISO}</Dica>
   </article>;
 }
 
