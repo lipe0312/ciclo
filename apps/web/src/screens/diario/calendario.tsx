@@ -3,6 +3,7 @@
 import { C, commit, today } from "../../lib/store/index.ts";
 import { DOW_NM, dowIdx } from "../../lib/util.ts";
 import { D, checkinOf } from "../../lib/diario/estado.ts";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 import { closeSheet, SheetHead } from "../../lib/folha/index.tsx";
 
 const cobertura = (n: number) => {
@@ -32,17 +33,24 @@ export function Faixa() {
   return <div class="cal-faixa" role="group" aria-label="Últimos 7 dias">{cov.days.map((x) => <DiaBotao key={x.date} x={x} semana aoTocar={pick} />)}</div>;
 }
 
-/** Conteúdo da folha de 30 dias (função: re-renderiza com o estado). */
-export function Folha30() {
+/** Corpo do calendário de 30 dias: na folha (celular) e fixo na coluna da direita (computador). */
+export function Cal30({ aoTocar }: { aoTocar: (d: string) => void }) {
   const { days, cov } = cobertura(30);
   return <div class="dia-cal30">
-    <SheetHead kicker="" title="Calendário · 30 dias" />
     <p class="small sub num">{cov.checkins}/{cov.due} check-ins · {cov.checkouts}/{cov.due} checkouts{cov.empty.length ? ` · ${cov.empty.length} dia(s) em branco` : ""}</p>
     <div class="cal-grid">
       {DOW_NM.map((w) => <span key={w} class="cal-dow tiny sub" aria-hidden="true">{w}</span>)}
       {Array.from({ length: dowIdx(days[0]) }, (_, i) => <span key={`v${i}`} />)}
-      {cov.days.map((x) => <DiaBotao key={x.date} x={x} aoTocar={(d) => { closeSheet(); pick(d); }} />)}
+      {cov.days.map((x) => <DiaBotao key={x.date} x={x} aoTocar={aoTocar} />)}
     </div>
     <p class="tiny sub">1ª marca = check-in, 2ª = checkout. Tracejado = dia em branco; “C” = preenchido pelo Chat, confira. Toque num dia para preencher depois.</p>
   </div>;
 }
+
+/** Conteúdo da folha de 30 dias (função: re-renderiza com o estado). */
+export function Folha30() {
+  return <div class="dia-cal30-folha"><SheetHead kicker="" title="Calendário · 30 dias" /><Cal30 aoTocar={(d) => { closeSheet(); pick(d); }} /></div>;
+}
+
+/** Computador: o calendário de 30 dias fica sempre aberto (preview D-04 §1.9). */
+export const CalendarioFixo = () => <Cartao cls="dia-cal-fixo"><h2>Calendário</h2><Cal30 aoTocar={pick} /></Cartao>;

@@ -8,7 +8,7 @@ import { StepperDigitar } from "../../lib/ui/stepper-digitar.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { fmtLitros } from "../../lib/ui/litros.ts";
-import { D, emptyCheckout, saveCheckout } from "../../lib/diario/estado.ts";
+import { D, checkinOf, emptyCheckout, saveCheckout } from "../../lib/diario/estado.ts";
 import { adicionarBebida, alcoolNoDia } from "../../lib/store/regras.ts";
 import { abrirBebida, detalheBebida } from "../comida/bebida.tsx";
 import type { Checkout } from "../../lib/diario/estado.ts";
@@ -94,6 +94,6 @@ export function CheckoutCard() {
         <div class="row start dia-nota"><textarea class="input" id="coNote" maxLength={1000} placeholder="Algo diferente hoje? (texto ou voz)" value={c.note ?? ""} onInput={(e) => set({ note: e.currentTarget.value || null })} />
           <Mic value={c.note ?? ""} onChange={(v) => set({ note: v.slice(0, 1000) || null })} label="Ditar nota" /></div></div>
     </div>
-    <Botao v="pri" grande cheio cls="dia-acao" onClick={save}><Icon id="check" />{saved ? "Atualizar checkout" : "Salvar checkout"}</Botao>
+    <Botao v={checkinOf(d) || d !== today ? "pri" : undefined} grande cheio cls="dia-acao" onClick={save}><Icon id="check" />{saved ? "Atualizar checkout" : "Salvar checkout"}</Botao>
   </Cartao>;
 }

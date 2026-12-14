@@ -12,7 +12,7 @@
 @media (max-width:360px){.dia-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .dia-topo-cab{margin-bottom:12px;gap:12px;align-items:flex-end}.dia-topo-acoes{gap:8px}
-.cal-faixa{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.cal-faixa{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .cal-faixa .cal-dia{min-height:64px;gap:2px;border-radius:var(--r-btn,14px)}
 .dia-cal30{display:grid;gap:12px}
 .dia-acao{margin-top:14px}.dia-acao-2{margin-top:8px}
@@ -20,7 +20,7 @@
 .dia-tit{margin:2px 0 4px}.dia-perg{display:grid;gap:6px}.dia-rot{font-weight:700;font-size:14px}.dia-rot .sub{font-weight:400}
 .dia-peso{max-width:160px}.dia-nota{gap:8px}.dia-conversa{justify-self:start}
 .dia-nota-rodape{margin-top:10px}.dia-exames{margin-top:8px}
-.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 .cal-dow{text-align:center;font-weight:700}
 .cal-dia{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;border-radius:10px;border:1.5px solid var(--borda);background:var(--sup);font-weight:700;cursor:pointer;padding:4px 0;color:var(--txt)}
 .cal-dia.st-vazio{border-style:dashed;border-color:var(--warn)}
@@ -82,3 +82,13 @@
 .rc-cab{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;margin-bottom:14px}.rc-cab-tit{min-width:0}.rc-cab-acoes{grid-column:1/-1;gap:8px}
 .rc-prog{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-bottom:10px}
 .rc-faixa{display:grid;gap:0;margin-bottom:12px}.rc-faixa .linha{padding:0}.rc-faixa-depois{justify-self:end}
+.dia-perg .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%}
+.dia-perg .seg button{text-align:center;padding:0 4px}
+.dia-ck-cab{align-items:flex-start;gap:8px}.dia-cont{display:inline-flex;align-items:center;gap:6px;color:var(--sub);font-size:13px;font-weight:700;white-space:nowrap}
+.dia-data{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dia-cal-fixo{display:none}
+@media (min-width:1100px){
+  .dia-so-celular{display:none}
+  .dia-cal-fixo{display:block}
+  .dia-dir{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain}
+}

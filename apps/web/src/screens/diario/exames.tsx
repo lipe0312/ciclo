@@ -6,7 +6,7 @@
 // #231 Lista de permitidos: vão SÓ as linhas de resultado (analito, valor, unidade, referência) + a data da coleta, sem os
 // dados da própria conta; a prévia diz quantas linhas ficaram de fora. Sobrou nome (#355 ONDE_NOME_PII: Dr., Sra., Dona,
 // paciente, rótulo "Nome:", sobrenome solto) → pede edição e diz onde procurar.
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
 import { ONDE_NOME_PII, PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
 import type { ContaPii, ResumoPii } from "@ciclo/core/pii";
@@ -20,7 +20,7 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
-import { Estado } from "../../lib/aviso/index.tsx";
+import { Estado, avisarErro, textoDoErro } from "../../lib/aviso/index.tsx";
 import { classeBotao } from "../../lib/ui/botao.tsx";
 
 const dia = (ms: number) => new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" }).format(new Date(ms)).replace(".", "");
@@ -30,9 +30,17 @@ const ST: Record<string, string> = { dentro: "dentro da referência", fora: "for
 function DetalheExame({ id }: { id: string }) {
   const e = D.exams.find((x) => x.id === id);
   const [sure, setSure] = useState(false); // apagar em 2 toques, sem diálogo
-  if (!e) return null;
+  const [erro, setErro] = useState(false);
+  const tempo = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(tempo.current), []); // desmontou: o prazo de 3 s não fica solto
+  const del = () => {
+    if (!e) return;
+    if (!sure) { setSure(true); clearTimeout(tempo.current); tempo.current = window.setTimeout(() => setSure(false), 3000); return; }
+    clearTimeout(tempo.current);
+    removeExam(e.id).then(closeSheet, (x) => { setSure(false); setErro(true); avisarErro(textoDoErro(x, "Não deu para apagar o exame. Ele continua na lista.")); });
+  };
+  if (!e) return <div class="ex-detalhe"><SheetHead kicker="" title="Exame" /><p class="small sub">Este exame não está mais na lista.</p></div>;
   const left = Math.max(0, Math.ceil((e.expiresAt - Date.now()) / 864e5));
-  const del = () => { if (!sure) { setSure(true); setTimeout(() => setSure(false), 3000); return; } removeExam(e.id).then(closeSheet, () => {}); };
   return <div class="ex-detalhe">
     <SheetHead kicker={`Enviado em ${dia(e.createdAt)}${e.summary?.data ? ` · laudo de ${e.summary.data.split("-").reverse().join("/")}` : ""}`} title={e.label} />
     {e.status === "pendente" && <Dica estado="atencao">aguardando o Chat <span class="sub">· o texto é apagado na análise ou em {left} dia(s)</span></Dica>}
@@ -44,6 +52,8 @@ function DetalheExame({ id }: { id: string }) {
         <span class="tiny sub ex-ref">{m.referencia ? `ref. ${m.referencia} · ` : ""}<b class={`ex-st ${m.status}`}>{ST[m.status]}</b></span></li>)}</ul>
       {e.summary.mudancas.length > 0 && <><h3 class="ex-h3">Pontos para conversar com o médico</h3><ul class="small ex-pontos">{e.summary.mudancas.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
       <Dica estado="info" texto role="note" cls="dia-aviso">{C.EXAM_AVISO}</Dica></>}
+    {erro && <Dica estado="atencao" texto role="alert">Não apagou. O exame continua na lista.</Dica>}
+    {e.status === "expirado" && <Botao v="pri" cheio onClick={(ev) => { closeSheet(); setTimeout(() => openSheet(() => <FormExame inicial={e.label} />, undefined, { de: ev.currentTarget, grande: true }), 0); }}><Icon id="send" />Enviar de novo</Botao>}
     {sure ? <Botao v="perigo" cheio onClick={del}>Apagar? Toque de novo</Botao> : <Botao cheio onClick={del}><Icon id="x" />Apagar este exame</Botao>}
   </div>;
 }
@@ -84,8 +94,8 @@ function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boole
   </>;
 }
 
-export function Exames() {
-  const [label, setLabel] = useState(""), [text, setText] = useState(""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+export function FormExame({ inicial }: { inicial: string }) {
+  const [label, setLabel] = useState(inicial), [text, setText] = useState(""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
   const [previa, setPrevia] = useState<Previa | null>(null);
   /** Roda o filtro no aparelho (texto e nome do exame) e abre a prévia. */
   function conferir(t = text, l = label) {
@@ -116,17 +126,14 @@ export function Exames() {
   async function enviar() {
     if (!previa) return;
     setBusy(true);
-    try { await addExam(previa.label, previa.texto); setText(""); setLabel(""); setMsg(""); setPrevia(null); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
+    try { await addExam(previa.label, previa.texto); setText(""); setLabel(""); setMsg(""); setPrevia(null); closeSheet(); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
     catch (e) { // erro já avisado (toast); 422 = sobrou nome: volta para o texto para editar
       if (e instanceof HttpError && e.status === 422) { setPrevia(null); setMsg(`Parece haver o nome de uma pessoa no texto (${ONDE_NOME_PII}). Tire o nome e confira de novo.`); }
     } finally { setBusy(false); }
   }
   const cancelar = () => { setPrevia(null); setMsg("Nada foi enviado. Edite o texto, se quiser, e confira de novo."); };
-  return <>
-    <p class="kicker">Diário · Saúde</p><h1 class="dia-h1">Exames</h1>
-    <div class="grid dash"><div class="stack">
-      <Cartao>{previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><h2>Novo exame</h2>
-        <p class="small sub ex-mt4">O PDF é lido aqui no aparelho e não é guardado. Só o texto vai para o Chat e é apagado depois da análise (no máximo 7 dias). Fica o resumo.</p>
+  return <div class="ex-form"><SheetHead kicker="Diário · Saúde" title="Novo exame" />
+    {previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><p class="small sub ex-mt4">O PDF é lido aqui no aparelho e não é guardado. Só o texto vai para o Chat e é apagado depois da análise (no máximo 7 dias). Fica o resumo.</p>
         <label class="f ex-mt12" for="exLabel">Nome</label>
         <input class="input" id="exLabel" maxLength={80} placeholder="ex.: Exame de sangue de outubro" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
         <label class={classeBotao({ cheio: true, cls: "ex-file ex-mt12" })}><Icon id="plus" />Escolher PDF (até 5 MB)
@@ -136,8 +143,17 @@ export function Exames() {
         <textarea class="input" id="exText" rows={6} maxLength={C.EXAM_MAX_TEXT} placeholder="ou cole aqui o texto do laudo" value={text} onInput={(e) => setText(e.currentTarget.value)} />
         <p class="tiny sub num ex-mt4">{fmt(text.length)} / {fmt(C.EXAM_MAX_TEXT)} caracteres</p>
         <Botao v="pri" cheio cls="dia-acao" disabled={busy || !text.trim()} onClick={() => conferir()} aria-describedby="exHint">Conferir antes de enviar</Botao>
-        <p class="tiny sub ex-mt6" id="exHint">{busy ? "Aguarde: lendo o PDF…" : !text.trim() ? "Falta o texto: escolha um PDF ou cole o laudo acima." : "Antes de enviar, deixamos só as linhas de resultado, tiramos nome, documento e contato, e você confere."}</p></>}</Cartao></div>
-      <div class="stack">{D.exams.length ? <Cartao tag="nav" cls="linhas" aria-label="Exames enviados">{D.exams.map((e) => <ExameLinha key={e.id} e={e} />)}</Cartao>
-        : <Cartao><Estado tipo="vazio" titulo="Nenhum exame ainda">O resumo mostra vitamina D, ferritina, glicemia, perfil lipídico, testosterona, TSH etc., com “dentro/fora da referência” do próprio laudo.</Estado></Cartao>}</div></div>
+        <p class="tiny sub ex-mt6" id="exHint">{busy ? "Aguarde: lendo o PDF…" : !text.trim() ? "Falta o texto: escolha um PDF ou cole o laudo acima." : "Antes de enviar, deixamos só as linhas de resultado, tiramos nome, documento e contato, e você confere."}</p></>}</div>;
+}
+
+export function Exames() {
+  const novo = (e: { currentTarget: Element }, inicial = "") => openSheet(() => <FormExame inicial={inicial} />, undefined, { de: e.currentTarget, grande: true });
+  return <>
+    <p class="kicker">Diário · Saúde</p><h1 class="dia-h1">Exames</h1>
+    <div class="stack ex-lista">
+      {D.exams.length ? <Cartao tag="nav" cls="linhas" aria-label="Exames enviados">{D.exams.map((e) => <ExameLinha key={e.id} e={e} />)}</Cartao>
+        : <Cartao><Estado tipo="vazio" titulo="Nenhum exame ainda">O resumo mostra vitamina D, ferritina, glicemia, perfil lipídico, testosterona, TSH etc., com “dentro/fora da referência” do próprio laudo.</Estado></Cartao>}
+      <Botao v="pri" grande cheio onClick={(e) => novo(e)}><Icon id="plus" />Novo exame</Botao>
+    </div>
   </>;
 }

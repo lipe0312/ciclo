@@ -9,7 +9,7 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate, uid } from "../../lib/util.ts";
 import { go } from "../../lib/roteador/index.ts";
-import { D, checkinOf, dismissAbsence, recapPendente, saveRecap, snooze } from "../../lib/diario/estado.ts";
+import { D, checkinOf, dismissAbsence, hojeDiario, recapPendente, saveRecap, snooze } from "../../lib/diario/estado.ts";
 import { abrirBebida, detalheBebida } from "../comida/bebida.tsx";
 import type { RecapBody, RecapDia } from "../../lib/diario/estado.ts";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
@@ -21,6 +21,8 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 const SIMNAO: [boolean, string][] = [[true, "sim"], [false, "não"]];
 const TITULO: Record<C.RecapKind, string> = { fds: "Como foi o fim de semana?", semana: "Como foi a semana?", mes: "Resumo do mês" };
 const curto = (iso: string) => new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z")).replace(".", "");
+/** Rascunho do recap só em memória (nunca no localStorage: tem dado de saúde): sobrevive à ida à Comida e volta no passo onde parou. */
+let rascunho: { k: string; i: number; dias: Record<string, RecapDia>; refs: Record<string, { text: string; naoLembro: boolean }>; txt: string } | null = null;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 function dadosDo(p: C.RecapPeriodo) {
@@ -45,11 +47,11 @@ function Cabeca({ p }: { p: C.RecapPeriodo }) {
 /** Faixa no topo do Diário: período pendente, dias em branco e o caminho para o recap (preview D-04 §1.5). */
 export function FaixaRecap() {
   const p = recapPendente();
-  if (!p) return null;
+  if (!p || D.reminder.snoozedOn === hojeDiario()) return null;
   const branco = C.recapDias(p).filter((d) => !checkinOf(d) || !D.checkouts[d]).length;
   const nome = p.kind === "fds" ? "do fim de semana" : p.kind === "semana" ? "da semana" : "do mês";
   return <Cartao cls="rc-faixa"><Linha icone="clock" alta titulo={`Recap ${nome}`} sub={`${branco} ${branco === 1 ? "dia" : "dias"} em branco · cerca de 1 minuto`}
-      valor={<Botao v="pri" href="#diario/resumo">Fazer</Botao>} />
+      valor={<Botao href="#diario/resumo">Fazer</Botao>} />
     <Botao v="texto" cls="rc-faixa-depois" onClick={() => { snooze(); toast("Eu lembro mais tarde"); }}>Mais tarde</Botao></Cartao>;
 }
 
@@ -60,7 +62,7 @@ function Texto({ value, onChange, id, label }: { value: string; onChange: (v: st
 }
 
 async function concluir(b: RecapBody, msg: string) {
-  try { await saveRecap(b); toast(msg); go("#diario"); } catch { /* erro já avisado */ }
+  try { await saveRecap(b); rascunho = null; toast(msg); go("#diario"); } catch { /* erro já avisado */ }
 }
 
 /** Tudo registrado: uma tela, "Confirmar" conclui com 1 toque; tocar num dia abre aquele dia para ajustar. */
@@ -100,10 +102,12 @@ type Ref = { text: string; naoLembro: boolean };
 function Completo({ p }: { p: C.RecapPeriodo }) {
   const x = dadosDo(p);
   const passos = ["sono", "alcool", ...(x.faltando.length ? ["comida"] : []), "treino"] as const;
-  const [i, setI] = useState(0);
-  const [dias, setDias] = useState<Record<string, RecapDia>>({});
-  const [refs, setRefs] = useState<Record<string, Ref>>({});
-  const [txt, setTxt] = useState("");
+  const chave = `${p.from}-${p.to}`, r0 = rascunho?.k === chave ? rascunho : null;
+  const [i, setI] = useState(Math.min(r0?.i ?? 0, passos.length - 1));
+  const [dias, setDias] = useState<Record<string, RecapDia>>(r0?.dias ?? {});
+  const [refs, setRefs] = useState<Record<string, Ref>>(r0?.refs ?? {});
+  const [txt, setTxt] = useState(r0?.txt ?? "");
+  useEffect(() => { rascunho = { k: chave, i, dias, refs, txt }; }, [chave, i, dias, refs, txt]);
   const up = (d: string, v: Partial<RecapDia>) => setDias(atuais => ({ ...atuais, [d]: { ...(atuais[d] ?? { date: d }), ...v } }));
   const passo = passos[i], ultimo = i === passos.length - 1;
   const fim = () => concluir({

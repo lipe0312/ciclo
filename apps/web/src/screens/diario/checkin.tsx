@@ -2,6 +2,7 @@
 import { useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { longDate } from "../../lib/util.ts";
@@ -42,8 +43,9 @@ export function Checkin() {
     <Botao v="texto" cls="dia-acao-2" onClick={() => setEditando(true)}><Icon id="edit" />Editar</Botao>
   </Cartao>;
   return <Cartao cls={!saved && d === today ? "hl" : ""} id="checkin">
-    <p class="kicker">Check-in da manhã · {d === today ? "hoje" : longDate(d)}</p>
-    <h2 class="dia-tit">{r ? `Prontidão: ${r.label}` : "Como você está? (10 s)"}</h2>
+    <div class="row between dia-ck-cab"><div><p class="kicker">Check-in da manhã · {d === today ? "hoje" : longDate(d)}</p>
+      <h2 class="dia-tit">{r ? `Prontidão: ${r.label}` : "Como você está? (10 s)"}</h2></div>
+      <span class="dia-cont num"><Lucide nome="circle-dashed" tam={20} />{Object.keys(CK).filter((k) => draft[k] != null).length} de {Object.keys(CK).length}</span></div>
     <p class="small sub">{r ? r.advice : "É o dado mais importante da revisão de domingo. Toque e pronto."}</p>
     <div class="dia-campos">{Object.entries(CK).map(([k, c]) => <div class="dia-perg" key={k}><span class="dia-rot">{c.nm}</span>
       <Seg opts={c.opts} value={draft[k]} label={c.nm} onPick={(v) => { S.ui.ckDraft = { ...draftOf(d), [k]: v }; commit(); }} />
