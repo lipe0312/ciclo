@@ -9,6 +9,7 @@ import { go } from "../roteador/index.ts";
 import { Icon } from "../ui/index.tsx";
 import { hourNow } from "../store/regras.ts";
 import "./lembrete.css";
+import { Botao } from "../ui/botao.tsx";
 
 let booted = false;
 
@@ -25,12 +26,12 @@ export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
   if (r.kind === "treinar") return <div class="lembrete-diario" role="status">
     <Icon id="dumb" />
     <span class="ld-link">{r.text}</span>
-    <button type="button" class="btn sm ld-sim" onClick={() => { responderTreino("sim", hoje); go(r.href); }}>Sim</button>
-    <button type="button" class="btn sm ghost ld-later" onClick={() => { responderTreino("nao", hoje); go("#comida"); }}>Não</button>
+    <Botao cls="ld-sim" onClick={() => { responderTreino("sim", hoje); go(r.href); }}>Sim</Botao>
+    <Botao v="texto" cls="ld-later" onClick={() => { responderTreino("nao", hoje); go("#comida"); }}>Não</Botao>
   </div>;
   return <div class="lembrete-diario" role="status">
     <Icon id={r.kind === "recap" ? "cal" : "book"} />
     <a href={r.href} class="ld-link">{r.text}<Icon id="arrow" /></a>
-    <button type="button" class="btn sm ghost ld-later" onClick={snooze}>Mais tarde</button>
+    <Botao v="texto" cls="ld-later" onClick={snooze}>Mais tarde</Botao>
   </div>;
 }

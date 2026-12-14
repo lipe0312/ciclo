@@ -7,6 +7,7 @@ import { Icon, Seg, Chip, toast } from "../../lib/ui/index.tsx";
 import { acaoDia, diaDe, getSemana, garantirSemana } from "../semana/estado.ts";
 import { diaCurto } from "../semana/folhas.tsx";
 import "../semana/semana.css";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 interface Rasc { date: string; livres: string[]; estilo: "livre" | "maquina" | null; leve: boolean; adiantar: C.MuscleId | null }
 let rasc: Rasc | null = null;
@@ -74,5 +75,5 @@ function Gerar() {
         <select class="input" id="gAdi" value={r.adiantar ?? ""} onChange={(e) => up({ adiantar: (e.currentTarget.value || null) as C.MuscleId | null })}>
           <option value="">Nenhum</option>{doDia.map((m) => <option key={m} value={m}>{mName(m)}{m === sugerido ? " · atrás na semana (sugerido)" : ""}</option>)}</select></div>
     </div>
-    <button type="button" class="btn pri full ger-go" onClick={() => gerar(ids)}><Icon id="cycle" />Gerar outro treino</button></>;
+    <Botao v="pri" cheio cls="ger-go" onClick={() => gerar(ids)}><Icon id="cycle" />Gerar outro treino</Botao></>;
 }

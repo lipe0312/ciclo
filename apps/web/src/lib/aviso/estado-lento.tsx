@@ -3,10 +3,11 @@
 import type { ComponentProps, FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { SEM_REDE } from "./texto.ts";
+import { Botao } from "../ui/botao.tsx";
 
 export function EstadoLento(p: ComponentProps<typeof import("./estado.tsx").Estado>) {
   const [E, setE] = useState<FunctionComponent<typeof p> | null>(null), [falhou, setFalhou] = useState(false);
   const baixar = () => { setFalhou(false); void import("./estado.tsx").then((m) => setE(() => m.Estado), () => setFalhou(true)); };
   useEffect(baixar, []);
-  return E ? <E {...p} /> : falhou ? <p class="small" role="alert">{SEM_REDE} <button type="button" class="btn" onClick={baixar}>Tentar de novo</button></p> : null;
+  return E ? <E {...p} /> : falhou ? <p class="small" role="alert">{SEM_REDE} <Botao onClick={baixar}>Tentar de novo</Botao></p> : null;
 }

@@ -3,6 +3,7 @@
 import type { FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { getSemana } from "../../screens/semana/estado.ts";
+import { Botao } from "../ui/botao.tsx";
 
 let carregada: FunctionComponent | null = null;
 export function FaixaAneis() {
@@ -12,6 +13,6 @@ export function FaixaAneis() {
   useEffect(() => { if (!carregada) baixar(); }, []);
   if (!getSemana()) return null;
   if (F) return <F />;
-  return erro ? <div class="fx fx-txt" role="status"><span class="small">Não deu para mostrar os dias da semana.</span><button type="button" class="btn sm" onClick={baixar}>Tentar de novo</button></div>
+  return erro ? <div class="fx fx-txt" role="status"><span class="small">Não deu para mostrar os dias da semana.</span><Botao onClick={baixar}>Tentar de novo</Botao></div>
     : <div class="fx fx-esq" aria-hidden="true" />;
 }

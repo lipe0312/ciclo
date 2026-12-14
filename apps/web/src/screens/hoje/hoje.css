@@ -1,7 +1,7 @@
 /* Home de evolução (#29). Só tokens do app.css; toques ≥ 44 px; 390 px primeiro. */
 .hm-col>div:empty{display:none}
 .hm-ctas{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.hm-ctas .btn{flex:0 1 auto}
+.hm-ctas .botao{flex:0 1 auto}
 .hm-painel .spark{height:44px;margin-top:6px;color:var(--txt)}
 .hm-linha{margin-top:12px}
 .hm-linha .bar{margin-top:6px}
@@ -17,7 +17,7 @@
 .hm-gaps li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--borda);min-height:56px}
 .hm-gaps li:first-child{border-top:0}
 .hm-gap-t{font-weight:600;font-size:14px;min-width:0;overflow-wrap:anywhere}
-.hm-gaps .btn{flex:none}
+.hm-gaps .botao{flex:none}
 
 /* carrossel da semana: itens parciais, hoje no centro */
 .carrossel.sem .carr-track{align-items:flex-start;background:transparent;border-radius:0;padding:0 8%;gap:0;scroll-snap-type:x mandatory}
@@ -28,7 +28,7 @@
 .hm-dia-nome{font-size:18px;font-weight:800}
 .hm-dia .small .i,.hm-dia .tiny .i{width:14px;height:14px;vertical-align:-2px}
 .hm-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:8px}
-.hm-acts .btn{flex:1 1 auto}
+.hm-acts .botao{flex:1 1 auto}
 .hm-sem .carr-dots{margin:2px 0 4px}
 @media (min-width:1100px){.carrossel.sem .carr-item{flex-basis:76%}.carrossel.sem .carr-track{padding:0 12%}}
 

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
 import { alcoolNoDia, diasAlcool, loadFood, somarBebidas } from "../../lib/store/regras.ts";
-import { Card, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate, uid } from "../../lib/util.ts";
@@ -12,6 +12,8 @@ import { go } from "../../lib/roteador/index.ts";
 import { D, checkinOf, dismissAbsence, recapPendente, saveRecap, snooze } from "../../lib/diario/estado.ts";
 import { abrirBebida, detalheBebida } from "../comida/bebida.tsx";
 import type { RecapBody, RecapDia } from "../../lib/diario/estado.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const SIMNAO: [boolean, string][] = [[true, "sim"], [false, "não"]];
 const TITULO: Record<C.RecapKind, string> = { fds: "Como foi o fim de semana?", semana: "Como foi a semana?", mes: "Resumo do mês" };
@@ -32,8 +34,8 @@ function Cabeca({ p }: { p: C.RecapPeriodo }) {
   return <div style="margin-bottom:14px"><p class="kicker">Diário · recap</p><h1>{TITULO[p.kind]}</h1>
     <p class="small sub" style="margin-top:4px">{a} a {b}. Pule o que não lembrar.</p>
     <div class="row wrapx" style="gap:8px;margin-top:10px">
-      <button type="button" class="btn sm" onClick={() => { snooze(); go("#diario"); }}><Icon id="clock" />Mais tarde</button>
-      <button type="button" class="btn sm ghost" onClick={() => { dismissAbsence(); toast("Período pulado"); go("#diario"); }}><Icon id="skip" />Pular este período</button></div></div>;
+      <Botao onClick={() => { snooze(); go("#diario"); }}><Icon id="clock" />Mais tarde</Botao>
+      <Botao v="texto" onClick={() => { dismissAbsence(); toast("Período pulado"); go("#diario"); }}><Icon id="skip" />Pular este período</Botao></div></div>;
 }
 
 function Texto({ value, onChange, id, label }: { value: string; onChange: (v: string) => void; id: string; label: string }) {
@@ -50,7 +52,7 @@ async function concluir(b: RecapBody, msg: string) {
 function Confirmar({ p }: { p: C.RecapPeriodo }) {
   const x = dadosDo(p), linhas = C.recapLinhas(p, x), [txt, setTxt] = useState("");
   const ajustar = (d: string) => { D.sel = d; go(`#diario/checkout/${d}`); };
-  return <Card cls="hl">
+  return <Cartao marcado>
     <h2>Confirma?</h2>
     <ul class="rc-linhas">{linhas.map((l) => <li key={l.date}>
       <button type="button" class="rc-linha" onClick={() => ajustar(l.date)} aria-label={`Ajustar ${l.label}: ${l.texto}`}>
@@ -58,8 +60,8 @@ function Confirmar({ p }: { p: C.RecapPeriodo }) {
       {l.lacunas.length > 0 && <Dica estado="atencao" texto cls="rc-lacuna">{l.lacunas.join(", ")}</Dica>}</li>)}</ul>
     {x.faltando.length > 0 && <p class="small sub" style="margin-top:8px">Repasse o que comeu no {p.kind === "fds" ? "fds" : "período"} para o painel ficar correto: <a href="#comida">Comida</a>.</p>}
     <div style="margin-top:12px"><Texto id="rcConf" label="Algo mais? (opcional)" value={txt} onChange={setTxt} /></div>
-    <button type="button" class="btn pri full" style="margin-top:14px" onClick={() => concluir({ from: p.from, to: p.to, texto: txt }, "Confirmado")}><Icon id="check" />Confirmar</button>
-  </Card>;
+    <Botao v="pri" cheio style="margin-top:14px" onClick={() => concluir({ from: p.from, to: p.to, texto: txt }, "Confirmado")}><Icon id="check" />Confirmar</Botao>
+  </Cartao>;
 }
 
 /** Mês: curto, só médias + texto livre. */
@@ -70,12 +72,12 @@ function Mes({ p }: { p: C.RecapPeriodo }) {
     ["Sono médio", m.sonoMedio == null ? "—" : `${fmt(m.sonoMedio, 1)} h`], ["Álcool", `${fmt(m.alcoolDiasSemana, 1)} dias/sem`],
     ["Treinos", `${fmt(m.treinosSemana, 1)}/sem`], ["Dias com registro", `${m.diasRegistrados} de ${m.dias}`],
   ];
-  return <Card cls="hl">
+  return <Cartao marcado>
     <h2>Médias do período</h2>
     <div class="dia-stats rc-stats">{st.map(([k, v]) => <div key={k}><p class="tiny sub">{k}</p><p class="num dia-stat">{v}</p></div>)}</div>
     <div style="margin-top:12px"><Texto id="rcMes" label="Algo mais?" value={txt} onChange={setTxt} /></div>
-    <button type="button" class="btn pri full" style="margin-top:14px" onClick={() => concluir({ from: p.from, to: p.to, texto: txt }, "Resumo do mês salvo")}><Icon id="check" />Confirmar</button>
-  </Card>;
+    <Botao v="pri" cheio style="margin-top:14px" onClick={() => concluir({ from: p.from, to: p.to, texto: txt }, "Resumo do mês salvo")}><Icon id="check" />Confirmar</Botao>
+  </Cartao>;
 }
 
 type Ref = { text: string; naoLembro: boolean };
@@ -97,7 +99,7 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
   const sono = x.checkins.length ? x.checkins.reduce((s, c) => s + c.sleepH, 0) / x.checkins.length : null;
   const label = (d: string) => (p.kind === "fds" && d === p.from ? "Sexta à noite" : longDate(d));
 
-  return <Card cls="hl">
+  return <Cartao marcado>
     <p class="kicker num">{i + 1} de {passos.length}</p>
     {passo === "sono" && <>
       <h2 style="margin-top:2px">Sono</h2>
@@ -116,9 +118,9 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
           <div class="ckrow"><span class="small">Álcool</span>
             <Seg opts={SIMNAO} value={bebeu} label={`Bebeu álcool em ${label(d)}?`} onPick={v => up(d, { alcohol: v, ...(!v ? { bebidasAdicionar: undefined } : {}) })} /></div>
           {bebeu === true && <div class="row wrapx" style="gap:var(--sp-2)">
-            <button type="button" class="btn ghost" disabled={(medidas?.length ?? 0) >= 30} onClick={() => abrirBebida({ dia: d, apenasSugestao: true, onSave: (_text, m) => {
+            <Botao v="texto" disabled={(medidas?.length ?? 0) >= 30} onClick={() => abrirBebida({ dia: d, apenasSugestao: true, onSave: (_text, m) => {
               if (m) up(d, { alcohol: true, bebidasAdicionar: [...(medidas ?? []), { ...m, id: uid() }] });
-            } })}>{medidas?.length ? "Adicionar outra bebida" : "Registrar quantidade (opcional)"}</button>
+            } })}>{medidas?.length ? "Adicionar outra bebida" : "Registrar quantidade (opcional)"}</Botao>
             {detalhe && <span class="small sub num">{detalhe}</span>}
           </div>}
           <div class="ckrow"><span class="small">Fumo / vape</span><Seg opts={SIMNAO} value={dias[d]?.smoke ?? D.checkouts[d]?.smoke ?? null} label={`Fumo em ${label(d)}`} onPick={(v) => up(d, { smoke: v, smokeQty: v ? 1 : null })} /></div>
@@ -133,7 +135,7 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
         return <div class="rc-ref" key={k}><label class="f" for={id}>{curto(f.date)} · {C.MEAL_NM[m]}</label>
           <div class="row start" style="gap:8px"><input class="input" id={id} maxLength={500} placeholder="o que comeu" disabled={r.naoLembro} value={r.text} onInput={(e) => set({ text: e.currentTarget.value })} />
             <Mic value={r.text} onChange={(v) => set({ text: v.slice(0, 500), naoLembro: false })} label={`Ditar ${C.MEAL_NM[m]} de ${label(f.date)}`} /></div>
-          <button type="button" class="btn sm" aria-pressed={r.naoLembro} onClick={() => set({ naoLembro: !r.naoLembro, text: "" })}><Icon id={r.naoLembro ? "check" : "skip"} />Não lembro</button></div>;
+          <Botao aria-pressed={r.naoLembro} onClick={() => set({ naoLembro: !r.naoLembro, text: "" })}><Icon id={r.naoLembro ? "check" : "skip"} />Não lembro</Botao></div>;
       }))}</div></>}
     {passo === "treino" && <>
       <h2 style="margin-top:2px">Treinos e cardio</h2>
@@ -149,19 +151,19 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
       })}</div>
       <div style="margin-top:12px"><Texto id="rcTxt" label="Algo mais?" value={txt} onChange={setTxt} /></div></>}
     <div class="row" style="gap:8px;margin-top:14px">
-      {i > 0 && <button type="button" class="btn" onClick={() => setI(i - 1)} aria-label="Voltar"><Icon id="back" /></button>}
-      {!ultimo && <button type="button" class="btn ghost" onClick={() => setI(i + 1)}>Pular</button>}
-      <button type="button" class="btn pri rc-next" onClick={() => (ultimo ? fim() : setI(i + 1))}>{ultimo ? <><Icon id="check" />Concluir</> : <>Próximo<Icon id="arrow" /></>}</button>
+      {i > 0 && <Botao onClick={() => setI(i - 1)} aria-label="Voltar"><Icon id="back" /></Botao>}
+      {!ultimo && <Botao v="texto" onClick={() => setI(i + 1)}>Pular</Botao>}
+      <Botao v="pri" cls="rc-next" onClick={() => (ultimo ? fim() : setI(i + 1))}>{ultimo ? <><Icon id="check" />Concluir</> : <>Próximo<Icon id="arrow" /></>}</Botao>
     </div>
-  </Card>;
+  </Cartao>;
 }
 
 export function Recap() {
   useEffect(() => { loadFood(); }, []); // lacunas de comida precisam dos registros do período
   const p = recapPendente();
   if (!p) return <><p class="kicker">Diário</p><h1 style="margin-bottom:14px">Recap</h1>
-    <Card><h2>Nada para recapitular</h2><p class="small sub" style="margin-top:6px">Nenhum período pendente. Para preencher um dia antigo, toque nele no calendário.</p>
-      <a class="btn full" style="margin-top:12px" href="#diario"><Icon id="back" />Voltar ao Diário</a></Card></>;
+    <Cartao><h2>Nada para recapitular</h2><p class="small sub" style="margin-top:6px">Nenhum período pendente. Para preencher um dia antigo, toque nele no calendário.</p>
+      <Botao cheio style="margin-top:12px" href="#diario"><Icon id="back" />Voltar ao Diário</Botao></Cartao></>;
   const x = dadosDo(p);
   const modo = C.recapModo(p, x.dias.map((d) => ({ date: d, checkin: !!checkinOf(d), checkout: !!D.checkouts[d] })));
   return <><Cabeca p={p} />

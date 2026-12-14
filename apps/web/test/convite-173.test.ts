@@ -393,7 +393,7 @@ test("app instalado (#320): Bem-vindo de volta traz Tenho um convite como botão
     assert.match(texto(raiz), /Bem-vindo de volta/);
     const b = botao(raiz, "Tenho um convite")!;
     assert.ok(b, "sem o botão de convite no bem-vindo de volta");
-    assert.ok(b.className.split(/\s+/).includes("ghost"), "secundário, não o primário");
+    assert.ok(b.className.split(/\s+/).includes("texto"), "secundário, não o primário");
     assert.ok(!/vagas|Acesso só por convite/.test(texto(raiz)), "sem o bloco de vagas");
     b.click(); await tick();
     assert.ok(campos(raiz).some((c) => c.getAttribute("id") === "en-conv"), "o formulário do convite abriu");

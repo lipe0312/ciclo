@@ -11,6 +11,7 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { cascata, pulsa, revela } from "../../lib/dicas/index.ts";
 import { fmt, longDate } from "../../lib/util.ts";
+import { BotaoIcone } from "../../lib/ui/botao.tsx";
 
 const RITMO: Record<Pace, string> = { lento: "Cerca de 150 g por semana", moderado: "Cerca de 250 g por semana", rapido: "Cerca de 400 g por semana" };
 
@@ -21,9 +22,9 @@ function Passo({ rotulo, detalhe, valor, unidade, ajustar }: {
   return <div class="cm-meta-linha">
     <div><p id={id}>{rotulo}</p><p class="small sub num">{detalhe}</p></div>
     <div class="cm-meta-passo" role="group" aria-labelledby={id}>
-      <button type="button" class="iconbtn" aria-label={`Diminuir ${rotulo.toLowerCase()}`} onClick={(e) => { if (ajustar(-1)) pulsa(e.currentTarget); }}><Lucide nome="minus" /></button>
+      <BotaoIcone rotulo={`Diminuir ${rotulo.toLowerCase()}`} onClick={(e) => { if (ajustar(-1)) pulsa(e.currentTarget); }}><Lucide nome="minus" /></BotaoIcone>
       <output class="num">{valor}{unidade && <span class="sub"> {unidade}</span>}</output>
-      <button type="button" class="iconbtn" aria-label={`Aumentar ${rotulo.toLowerCase()}`} onClick={(e) => { if (ajustar(1)) pulsa(e.currentTarget); }}><Lucide nome="plus" /></button>
+      <BotaoIcone rotulo={`Aumentar ${rotulo.toLowerCase()}`} onClick={(e) => { if (ajustar(1)) pulsa(e.currentTarget); }}><Lucide nome="plus" /></BotaoIcone>
     </div>
   </div>;
 }

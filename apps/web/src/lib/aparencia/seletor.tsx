@@ -8,6 +8,7 @@ import { Dica } from "../ui/dica.tsx";
 import { Lucide } from "../ui/lucide/index.tsx";
 import { Icon } from "../ui/index.tsx";
 import { assinar, escolher, preferencia, razaoGraficos } from "./index.ts";
+import { Cartao } from "../ui/cartao.tsx";
 
 export function useAparencia(): PreferenciaAparencia {
   const [, set] = useState(0);
@@ -51,11 +52,11 @@ export function SeletorAparencia({ aoMudar, travado = false }: { aoMudar?: (c: P
         <div class="tm-seg" role="group" aria-label="Gráficos">{GRAF_OP.map(([v, nome, cheio]) => <button type="button" key={v} disabled={travado} aria-pressed={p.graf === v} aria-label={cheio} onClick={() => muda({ graf: v })}>{nome}</button>)}</div></div>
       <p class="sub small tm-auto" role="status">{razaoGraficos()}</p>
     </div>
-    <article class="card tm-prev" data-destaque aria-label="Prévia do tema">
+    <Cartao tag="article" cls="tm-prev" data-destaque aria-label="Prévia do tema">
       <div class="lin"><div><p class="kicker">Prévia</p><h2>Treino A · Peito e costas</h2></div></div>
       <div class="pp-bar" role="progressbar" aria-label="Prévia: 62% do dia feito" aria-valuemin={0} aria-valuemax={100} aria-valuenow={62}><i style="width:62%" /></div>
       <Dica estado="feito">3 de 5 exercícios feitos</Dica>
-    </article>
+    </Cartao>
     </div>
   </div>;
 }

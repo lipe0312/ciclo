@@ -7,6 +7,7 @@ import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 /** #74 `outra`: troca para outra parte do músculo. Só vale hoje (não fixa "sempre"); a semana repõe a parte que saiu. */
 function pickSwap(idx: number, to: string, scope: "hoje" | "sempre", outra = false) {
@@ -27,8 +28,8 @@ function AltItem({ a, idx, outra }: { a: C.Alternativa; idx: number; outra?: boo
     <div><h3>{e.nm}</h3><p class="tiny sub">{a.motivo}</p>
       <p class="tiny sub alt-meta">{a.familiar && <Dica estado="feito" as="span">você já faz</Dica>}<Bolinhas n={a.nota} />{parte ? <span>{C.parteCurta(parte)}</span> : null}<span>{e.r.join("–")} reps</span>{S.media[e.id] ? <span>você tem vídeo</span> : null}{a.blockedByPain ? <span>força região com dor</span> : null}</p></div>
     {a.blockedByPain ? <Dica estado="atencao" as="span">dor</Dica> : outra
-      ? <button type="button" class="btn sm" onClick={() => pickSwap(idx, e.id, "hoje", true)}>Só hoje</button>
-      : <div class="row" style="gap:6px"><button type="button" class="btn sm" onClick={() => pickSwap(idx, e.id, "hoje")}>Hoje</button><button type="button" class="btn sm pri" onClick={() => pickSwap(idx, e.id, "sempre")}>Sempre</button></div>}
+      ? <Botao onClick={() => pickSwap(idx, e.id, "hoje", true)}>Só hoje</Botao>
+      : <div class="row" style="gap:6px"><Botao onClick={() => pickSwap(idx, e.id, "hoje")}>Hoje</Botao><Botao v="pri" onClick={() => pickSwap(idx, e.id, "sempre")}>Sempre</Botao></div>}
   </div>;
 }
 export function Swap({ idx }: { idx: number }) {

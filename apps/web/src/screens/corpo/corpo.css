@@ -26,7 +26,7 @@
 .dor-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2);padding:0 12px 10px 34px}
 .dor-abrir{width:100%}
 .dor-acoes{display:grid}
-.dor-acoes .btn{display:flex;gap:var(--sp-2);justify-content:center}
+.dor-acoes .botao{display:flex;gap:var(--sp-2);justify-content:center}
 .dor-pass{margin:0 4px}
 .dor-mt{margin-top:var(--sp-2)}
 .dor-med-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3);margin-top:10px}
@@ -69,9 +69,8 @@
 .dr-l.on{background:var(--acc-bg);color:var(--acc-txt);border-color:var(--acc-bg)}
 .dr-reg{display:grid;gap:6px}.dr-reg+.dr-reg{margin-top:8px}
 .dr-g{margin:4px 4px 0;font-size:13px;font-weight:600;color:var(--sub);font-family:var(--f-tit)}
-.dor-p{display:grid;gap:var(--sp-3);padding:14px;border-radius:24px;background:color-mix(in srgb,var(--txt) 5%,transparent);border:1px solid var(--borda);scroll-margin:16px}
-.dor-p-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.dor-p-cab h3{font-size:18px;margin-top:2px}
+.dor-p{display:grid;gap:var(--sp-3);scroll-margin:16px}
+.dor-p>.painel-cab{margin:0}
 .dor-niv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .dn{all:unset;box-sizing:border-box;min-height:48px;border-radius:16px;border:1px solid var(--borda);background:var(--sup-2);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:650;cursor:pointer}
 .dn i{width:12px;height:12px;border-radius:50%}

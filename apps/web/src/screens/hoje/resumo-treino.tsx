@@ -2,8 +2,10 @@
 // anterior em palavras. Os gráficos estão em #treino/resumo. A conta toda vem do core (resumoTreino).
 import { useState } from "preact/hooks";
 import { C } from "../../lib/store/index.ts";
-import { Card, Icon, Seg } from "../../lib/ui/index.tsx";
+import { Icon, Seg } from "../../lib/ui/index.tsx";
 import { fmt, lsGet, lsSet } from "../../lib/util.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const KEY = "ciclo:v1:home:resumo-periodo";
 const dm = (iso: string) => new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z")).replace(".", "");
@@ -22,7 +24,7 @@ export function ResumoTreino({ view }: { view: C.HomeView }) {
     { k: "Cardio", v: `${fmt(a.cardioMin)} min`, sub: a.cardioMediaSemana != null ? `média ${fmt(a.cardioMediaSemana)} min por semana` : undefined, dif: C.difTexto(r.dif.cardioMin, ["min", "min"], per) },
     { k: "Tempo por treino", v: a.duracaoMin != null ? `${fmt(a.duracaoMin)} min` : "—", sub: a.duracaoMin == null ? "sem treino encerrado com horário" : undefined, dif: a.duracaoMin == null ? "" : C.difTexto(r.dif.duracaoMin, ["min", "min"], per) },
   ];
-  return <Card cls="hm-painel rt" aria-label="Resumo do treino">
+  return <Cartao cls="hm-painel rt" aria-label="Resumo do treino">
     <div class="row between wrapx" style="gap:8px"><h2>Treino</h2>
       <Seg<C.PeriodoResumo> label="Período do resumo" value={per} onPick={troca} opts={[["semana", "Semana"], ["mes", "Mês"]]} /></div>
     <p class="small sub" style="margin-top:6px">{per === "semana" ? "Semana" : mesNome(r.inicio).replace(/^./, (c) => c.toUpperCase())} em andamento · {faixa(r.inicio, r.fim)}</p>
@@ -31,7 +33,7 @@ export function ResumoTreino({ view }: { view: C.HomeView }) {
         <p class="num rt-v">{s.v}</p>{s.sub && <p class="tiny sub">{s.sub}</p>}{s.dif && <p class="tiny">{s.dif}</p>}</div>)}</div>
       <p class="tiny sub" style="margin-top:10px">Comparado com {faixa(r.antInicio, r.antFim)} ({per === "semana" ? "semana passada" : "mês passado"}, os mesmos {r.decorridos} {r.decorridos === 1 ? "dia" : "dias"}).</p></>
       : <p class="small sub" role="status" style="margin-top:10px">Precisa de mais registros: os números aparecem depois dos primeiros treinos.</p>}
-    <a class="btn pri full" style="margin-top:12px" href="#treino/resumo">Ver detalhes do treino<Icon id="arrow" /></a>
-    <a class="btn full ghost" style="margin-top:8px" href="#evolucao/treino"><Icon id="spark" />Ver evolução</a>
-  </Card>;
+    <Botao v="pri" cheio style="margin-top:12px" href="#treino/resumo">Ver detalhes do treino<Icon id="arrow" /></Botao>
+    <Botao v="texto" cheio style="margin-top:8px" href="#evolucao/treino"><Icon id="spark" />Ver evolução</Botao>
+  </Cartao>;
 }

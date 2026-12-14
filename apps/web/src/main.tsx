@@ -8,7 +8,7 @@ import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
 import { SERVER, ehContaAdmin, souContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
-import { showFaixa, toast } from "./lib/aviso/index.tsx";
+import { toast } from "./lib/aviso/index.tsx";
 import { setVozAI } from "./lib/voz/index.tsx";
 import { autoClose, running } from "./screens/treino/sessao.ts";
 import { iniciarAtualizacao } from "./lib/atualizar/index.ts";
@@ -33,7 +33,7 @@ async function boot() {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
       // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"
       else if (ehContaAdmin(e)) { comSessao = true; /* não é falta de rede; a aparência vale também para a administração */ }
-      else showFaixa({ id: "boot", tone: "warn", text: "Sem conexão: usando o que está no aparelho." });
+      // sem rede: a peça Conexao da casca (lib/faixa/conexao.tsx, #504) diz "Sem conexão · salvando no aparelho"
     }
     if ("serviceWorker" in navigator) {
       // #62: bundle antigo em cache no PWA. O sw.js muda a cada build (versão no nome do cache); o app procura atualização ao abrir e ao

@@ -14,6 +14,8 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { pulsa, revela } from "../../lib/dicas/index.ts";
 import { CorpoEsporo, type Escolha } from "../../lib/mapa-corpo/esporo.tsx";
 import { NIVEL_DOR, vistaDe } from "../../lib/mapa-corpo/esporo-geo.ts";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Painel as PainelBase } from "../../lib/ui/painel.tsx";
 
 export const AVISO = "Isto não é diagnóstico. Dor forte, que piora, que acorda você ou vem com formigamento: procure um médico ou fisioterapeuta.";
 export const TIPOS = ["articular", "muscular", "pontada", "formigamento", "cansaço"];
@@ -135,9 +137,8 @@ function Painel({ folha }: { folha: boolean }) {
     toast("Dor registrada · treino ajustado", { tom: "ok" });
     if (folha) { pulsarDepois = k; closeSheet(); commit(); } else { commit(); requestAnimationFrame(() => pulsa(linhaDe(k))); }
   };
-  return <article ref={ref} class="dor-p" aria-labelledby="dorPainelNm">
-    <header class="dor-p-cab"><div><p class="dor-k">{at ? `Dor ativa desde ${dataCurta(at.created_at)}` : "Nova dor"}</p><h3 id="dorPainelNm">{nomeLocal(k)}</h3></div>
-      <button type="button" class="iconbtn" aria-label="Desmarcar" onClick={() => { D.sel = null; limparPainel(); commit(); }}><Icon id="x" /></button></header>
+  return <PainelBase tag="article" refEl={ref} cls="dor-p" idTitulo="dorPainelNm" kicker={at ? `Dor ativa desde ${dataCurta(at.created_at)}` : "Nova dor"} titulo={nomeLocal(k)}
+    fechar={["Desmarcar", () => { D.sel = null; limparPainel(); commit(); }]}>
     {/* acima dos campos: com o teclado aberto, o aviso continua à vista */}
     <Dica estado="atencao" texto role="note" cls="dor-aviso">{AVISO}</Dica>
     <div class="dor-niv" role="group" aria-label="Intensidade">{[1, 2, 3].map((v) =>
@@ -149,8 +150,8 @@ function Painel({ folha }: { folha: boolean }) {
     <div><label class="f" for="dorNota">Nota (opcional)</label>
       <input class="input" id="dorNota" maxLength={200} value={D.nota} placeholder="ex.: pontada ao puxar no remo" onInput={(e) => { D.nota = e.currentTarget.value; }} /></div>
     {at && <p class="sub small num">Histórico: desde {dataCurta(at.created_at)} · agora {NIVEL_DOR[at.intensity]}{tipoSeguro(at.kind) ? ` · ${tipoSeguro(at.kind)}` : ""}</p>}
-    <button type="button" class="btn pri" onClick={salvar}>Salvar e ajustar o treino</button>
-  </article>;
+    <Botao v="pri" onClick={salvar}>Salvar e ajustar o treino</Botao>
+  </PainelBase>;
 }
 
 // ---------- o seletor ----------
@@ -178,7 +179,7 @@ export function Marcar({ folha = false }: { folha?: boolean }) {
       </div>;
   return <div class={`dsh esp-cores${folha ? " dsh-folha" : ""}`}>
     {folha && <div class="row between sheet-cab dsh-cab"><h2 id="sheetTitle">Onde dói?</h2>
-      <button type="button" class="iconbtn dsh-x" onClick={closeSheet} aria-label="Fechar"><Icon id="x" /></button></div>}
+      <BotaoIcone rotulo="Fechar" icone="x" cls="dsh-x" onClick={closeSheet} /></div>}
     {!folha && <h2 class="dsh-t">Onde dói?</h2>}
     <label class={`dbusca${q ? " tem" : ""}`}><Icon id="search" cls="db-ic" />
       <input type="search" id={folha ? "dorBusca" : "dorBuscaLado"} value={q} placeholder="Buscar: ombro, posterior…" autocomplete="off" enterKeyHint="search"

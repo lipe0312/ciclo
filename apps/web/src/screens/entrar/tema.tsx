@@ -10,6 +10,7 @@ import { escolher, gravar, preferencia, voltarAoPadrao } from "../../lib/aparenc
 import { lsGet, lsSet } from "../../lib/util.ts";
 import { perfilDaConta } from "../../lib/api/index.ts";
 import "./entrar.css";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 const PASSOU = (conta?: string | null) => `ciclo:tema-passo:${conta ?? ""}`; // um flag por conta: outra conta no mesmo aparelho refaz o passo
 /** Já passou por este passo (Continuar ou Pular) neste aparelho: voltar a ele (botão Voltar do navegador) não o refaz. Some com a saída da conta (localStorage limpo). */
@@ -39,7 +40,7 @@ export function Tema({ onFim, conta }: { onFim: () => void; conta?: string }) {
         <p class="kicker">Passo 2 de 3</p>
         <div class="pp-bar" role="progressbar" aria-label="Cadastro: passo 2 de 3" aria-valuemin={0} aria-valuemax={100} aria-valuenow={66}><i style="width:66%" /></div>
       </div>
-      <button type="button" class="btn ghost" onClick={pular} disabled={busy}>Pular</button>
+      <Botao v="texto" onClick={pular} disabled={busy}>Pular</Botao>
     </header>
     <div class="tm-intro">
       <span class="tm-esporos" aria-hidden="true"><Esporos /></span>
@@ -49,7 +50,7 @@ export function Tema({ onFim, conta }: { onFim: () => void; conta?: string }) {
     <SeletorAparencia travado={busy} />
     <div class="tm-rodape vidro">
       {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-      <button type="button" class="btn pri lg full" disabled={busy} onClick={continuar}>{busy ? "Salvando…" : erro ? "Tentar de novo" : `Continuar com ${nome}`}<Icon id="arrow" /></button>
+      <Botao v="pri" grande cheio disabled={busy} onClick={continuar}>{busy ? "Salvando…" : erro ? "Tentar de novo" : `Continuar com ${nome}`}<Icon id="arrow" /></Botao>
     </div>
   </div>;
 }

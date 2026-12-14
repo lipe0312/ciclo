@@ -2,6 +2,7 @@
 // offline (os dados do aparelho valem) e carregando (esqueleto com brilho curto). Dica (ícone + texto), sem caixa nem círculo.
 import type { ComponentChildren } from "preact";
 import { Dica } from "../ui/dica.tsx";
+import { Botao } from "../ui/botao.tsx";
 
 export type TipoEstado = "vazio" | "erro" | "offline";
 const TITULO: Record<TipoEstado, string> = { vazio: "Nada por aqui ainda", erro: "Algo deu errado", offline: "Sem conexão" };
@@ -13,7 +14,7 @@ export function Estado({ tipo, titulo, children, acao }: { tipo: TipoEstado; tit
   return <div class={`estado estado-${tipo}`}>
     <Dica estado={tipo === "vazio" ? "info" : "atencao"} role={tipo === "vazio" ? undefined : tipo === "erro" ? "alert" : "status"}>{titulo ?? TITULO[tipo]}</Dica>
     {children && <p class="small sub estado-x">{children}</p>}
-    {acao && (acao.href ? <a class="btn pri" href={acao.href}>{acao.label}</a>
-      : <button type="button" class="btn pri" onClick={acao.onClick}>{acao.label}</button>)}
+    {acao && (acao.href ? <Botao v="pri" href={acao.href}>{acao.label}</Botao>
+      : <Botao v="pri" onClick={acao.onClick}>{acao.label}</Botao>)}
   </div>;
 }

@@ -8,8 +8,7 @@
 .conta-aviso h2 svg{color:var(--warn)}
 .avatar{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;background:var(--txt);color:var(--bg);font-weight:800;font-size:15px;letter-spacing:.02em;flex:none}
 .avatar.lg{width:56px;height:56px;font-size:20px}
-.avatar-btn{width:44px;height:44px;border:0;padding:0;border-radius:999px;background:none;display:grid;place-items:center;cursor:pointer}
-.avatar-btn:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+.botao-icone.avatar-btn{background:none;border:0} /* a bolinha de iniciais é o próprio ícone */
 .avatar-menu{display:flex;flex-direction:column;gap:10px}
 .view[aria-label="conta"] .conta{max-width:720px}
 /* #432 celular: ou a lista ou o detalhe; computador (casca ≥ 820 px): lista | detalhe, sem buraco (mestre-detalhe do app.css) */
@@ -40,14 +39,13 @@
 .chv-grade{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .chv-grade select.input{min-height:44px}
 .chv-acoes{display:flex;flex-wrap:wrap;gap:8px}
-.chv-acoes .btn{flex:1 1 auto}
+.chv-acoes .botao{flex:1 1 auto}
 .chv-seg button{min-height:44px}
-@media (min-width:720px){.chv-grade{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.chv-acoes .btn{flex:0 0 auto}}
+@media (min-width:720px){.chv-grade{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.chv-acoes .botao{flex:0 0 auto}}
 /* botão parado legível (o motivo vem escrito ao lado; a cor não é o único sinal) */
-.btn.pri.chv-salvar:disabled{opacity:1;background:var(--sup-2);color:var(--sub);border-color:var(--borda-ctrl);box-shadow:none}
 /* #138 tetos da chave, subida pendente e histórico */
 .chv-tetos{display:flex;flex-direction:column;gap:8px}
-.chv-tetos .btn{align-self:flex-start;min-height:var(--alvo)}
+.chv-tetos .botao{align-self:flex-start}
 .chv-pend{flex-wrap:wrap;align-items:center;gap:8px}
 .chv-pend-txt{flex:1 1 220px}
 .chv-hist summary{min-height:var(--alvo);line-height:var(--alvo);cursor:pointer;font-size:13px;font-weight:600}
@@ -58,6 +56,5 @@
 .troca-email button[type=submit]{margin-top:var(--sp-2)}
 .dica-ml{margin-left:var(--sp-2)}
 @container casca (min-width:820px){.conta-detalhe .conta-voltar{display:none}}
-.perigo{display:contents}
+.dois-toques{display:contents}
 /* botão de perigo parado: legível (≥ 3:1) e o motivo vai escrito no rótulo */
-.btn.danger:disabled{opacity:1;color:var(--sub);border-color:var(--borda-ctrl)}

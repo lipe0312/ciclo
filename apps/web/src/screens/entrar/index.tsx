@@ -16,6 +16,7 @@ import { appInstalado } from "./instalar-evento.ts"; // #175 também guarda o be
 import { SeusDados } from "../conta/dados.tsx";
 import "./entrar.css";
 import { Marca } from "../../lib/marca/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 /** #173 o cadastro (e o que vem com ele: termos, aviso de app, 2º jeito) só baixa ao abrir um convite ou o primeiro acesso do dono. */
 const carregarCadastro = () => import("./cadastro.tsx").then((m) => m.Cadastro);
@@ -102,7 +103,7 @@ export default function Entrar({ route }: { route: Route }) {
   if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde key={codigoConvite} carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
-  const voltar = <button type="button" class="btn ghost" onClick={inicio}><Icon id="back" />Voltar</button>;
+  const voltar = <Botao v="texto" onClick={inicio}><Icon id="back" />Voltar</Botao>;
   const aviso = erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>;
   const vagas = st?.vagas ? `${Math.min(st.vagas.usadas, st.vagas.max)} de ${st.vagas.max} vagas usadas` : null;
   const rodape = <p class="entrar-rodape tiny sub"><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></p>;
@@ -117,17 +118,17 @@ export default function Entrar({ route }: { route: Route }) {
       {sem && <div class="note"><Icon id="info" />{sem}</div>}
       {aviso}
       {verificacao}
-      <button type="button" class="btn pri lg full" disabled={busy || !!sem || faltaRobo} onClick={() => run(async () => { await entrarComPasskey(ts()); irPara(volta); })}>
-        <Icon id="key" />{acao === "padrao" ? "Aguardando o Face ID…" : bemVindo ? "Face ID / digital" : "Entrar com Face ID"}</button>
-      {st?.google && <button type="button" class="btn lg full" disabled={busy || faltaRobo} onClick={entrarComGoogle}>
-        {acao === "google" ? "Abrindo o Google…" : "Continuar com Google"}</button>}
-      {!bemVindo && <button type="button" class="btn lg full" onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</button>}
+      <Botao v="pri" grande cheio disabled={busy || !!sem || faltaRobo} onClick={() => run(async () => { await entrarComPasskey(ts()); irPara(volta); })}>
+        <Icon id="key" />{acao === "padrao" ? "Aguardando o Face ID…" : bemVindo ? "Face ID / digital" : "Entrar com Face ID"}</Botao>
+      {st?.google && <Botao grande cheio disabled={busy || faltaRobo} onClick={entrarComGoogle}>
+        {acao === "google" ? "Abrindo o Google…" : "Continuar com Google"}</Botao>}
+      {!bemVindo && <Botao grande cheio onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</Botao>}
       {!bemVindo && <div class="entrar-vagas" role="note"><Icon id="info" /><div><b>Acesso só por convite{vagas ? ` · ${vagas}` : ""}</b>
         <p class="tiny sub">Sem convite? Peça um convite a quem administra o app.</p></div></div>}
       <div class="entrar-links">
-        {bemVindo && <button type="button" class="btn ghost full" onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</button>}
-        <button type="button" class="btn ghost full" onClick={() => { setErro(""); setModo("recuperar"); }}>Perdi o aparelho: usar código de recuperação</button>
-        {st?.bootstrap && <button type="button" class="btn ghost full" onClick={() => { setErro(""); setModo("dono"); }}>Primeiro acesso (dono do app)</button>}
+        {bemVindo && <Botao v="texto" cheio onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</Botao>}
+        <Botao v="texto" cheio onClick={() => { setErro(""); setModo("recuperar"); }}>Perdi o aparelho: usar código de recuperação</Botao>
+        {st?.bootstrap && <Botao v="texto" cheio onClick={() => { setErro(""); setModo("dono"); }}>Primeiro acesso (dono do app)</Botao>}
       </div>
       {rodape}
     </>}
@@ -138,7 +139,7 @@ export default function Entrar({ route }: { route: Route }) {
       <label class="f" for="en-conv">Código do convite</label>
       <input id="en-conv" ref={campoConvite} class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go" />
       {aviso}
-      <button type="submit" class="btn pri lg full" disabled={!digitado.trim()}>Continuar<Icon id="arrow" /></button>
+      <Botao v="pri" grande cheio type="submit" disabled={!digitado.trim()}>Continuar<Icon id="arrow" /></Botao>
       {voltar}
     </form>}
 
@@ -149,7 +150,7 @@ export default function Entrar({ route }: { route: Route }) {
       <input id="en-rec" class="input mono" value={codigo} onInput={(e) => setCodigo(e.currentTarget.value)} autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} required maxLength={16} placeholder="XXXX-XXXX-XX" enterkeyhint="go" />
       {verificacao}
       {aviso}
-      <button type="submit" class="btn pri lg full" disabled={busy || !SERVER || faltaRobo}>{busy ? "Entrando…" : "Entrar com o código"}</button>
+      <Botao v="pri" grande cheio type="submit" disabled={busy || !SERVER || faltaRobo}>{busy ? "Entrando…" : "Entrar com o código"}</Botao>
       {voltar}
     </form>}
 
@@ -158,11 +159,11 @@ export default function Entrar({ route }: { route: Route }) {
       <p class="sub">O app ficou mais de 7 dias fechado. Você continua conectado: só falta o Face ID.</p>
       {sem && <div class="note"><Icon id="info" />{sem}</div>}
       {aviso}
-      <button type="button" class="btn pri lg full" disabled={busy || !!sem} onClick={() => run(async () => {
+      <Botao v="pri" grande cheio disabled={busy || !!sem} onClick={() => run(async () => {
         try { await faceIdDeNovo(); } catch (e) { if (e instanceof HttpError && e.status === 401) { setModo("inicio"); throw new Error("Sua sessão terminou: entre de novo."); } throw e; }
         irPara(volta);
-      })}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Continuar com Face ID"}</button>
-      <button type="button" class="btn ghost full" onClick={() => run(async () => { await api("POST", "/auth/logout", {}); irPara("#entrar"); })}>Sair desta conta</button>
+      })}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Continuar com Face ID"}</Botao>
+      <Botao v="texto" cheio onClick={() => run(async () => { await api("POST", "/auth/logout", {}); irPara("#entrar"); })}>Sair desta conta</Botao>
     </>}
 
     {modo === "aceite" && <form onSubmit={(e) => { e.preventDefault(); run(async () => { await api("POST", "/api/account/consent", { ...C.CONSENT_VERSAO }); irPara(volta); }); }}>
@@ -173,7 +174,7 @@ export default function Entrar({ route }: { route: Route }) {
         <span>Li e aceito os <a class="link44" href="#termos" target="_blank" rel="noopener">termos</a> e a <a class="link44" href="#privacidade" target="_blank" rel="noopener">privacidade</a>, e consinto com o uso dos meus dados de saúde para montar o meu treino.</span>
       </label>
       {aviso}
-      <button type="submit" class="btn pri lg full" disabled={busy || !aceite}>{busy ? "Salvando…" : "Aceitar e continuar"}</button>
+      <Botao v="pri" grande cheio type="submit" disabled={busy || !aceite}>{busy ? "Salvando…" : "Aceitar e continuar"}</Botao>
     </form>}
     {modo === "aceite" && <details class="cad-doc"><summary>Não quero aceitar</summary>
       <p class="small sub">Revogar o consentimento leva a exportar e apagar a conta.</p><SeusDados donaComOutras={false} /></details>}

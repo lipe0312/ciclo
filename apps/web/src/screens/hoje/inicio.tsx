@@ -4,11 +4,13 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { S, today } from "../../lib/store/index.ts";
-import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Icon } from "../../lib/ui/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { DOW_NM, dowIdx } from "../../lib/util.ts";
 import { getSemana } from "../semana/estado.ts";
 import { dispensarBoasVindas } from "./estado.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const semMovimento = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 10))}`;
@@ -23,11 +25,11 @@ function Saida({ children, sair }: { children: (fechar: () => void) => Component
 
 /** #71/#73 Checkup feito: a semana já existe. Some no 1º treino, em 3 dias ou no ✕ (regra: cartaoBoasVindas). */
 export const BoasVindas = () => <Saida sair={dispensarBoasVindas}>{(fechar) =>
-  <Card cls="hm-vazia hm-bv"><div class="row between start" style="gap:8px">
+  <Cartao cls="hm-vazia hm-bv"><div class="row between start" style="gap:8px">
     <div style="min-width:0"><p class="kicker">Perfil de treino respondido</p><h2 style="margin-top:4px">Sua semana está pronta</h2></div>
-    <button type="button" class="btn ghost hm-x" aria-label="Dispensar o cartão de boas-vindas" onClick={fechar}><Icon id="x" /></button></div>
+    <Botao v="texto" cls="hm-x" aria-label="Dispensar o cartão de boas-vindas" onClick={fechar}><Icon id="x" /></Botao></div>
     <p class="small sub" style="margin-top:6px">Os gráficos da sua evolução aparecem aqui depois do 1º treino.</p>
-    <a class="btn full" style="margin-top:12px" href="#treino">Ver o treino de hoje<Icon id="arrow" /></a></Card>}</Saida>;
+    <Botao cheio style="margin-top:12px" href="#treino">Ver o treino de hoje<Icon id="arrow" /></Botao></Cartao>}</Saida>;
 
 /** Sem treino hoje: uma linha com o próximo dia de treino (a regra é do core). */
 export function Descanso() {
@@ -49,7 +51,7 @@ export function Caminho({ marcos }: { marcos: C.Marco[] }) {
     const ol = trilho.current, li = ol?.querySelector<HTMLElement>(".prox");
     if (ol && li) ol.scrollLeft = Math.max(0, li.offsetLeft - ol.clientWidth / 2 + li.clientWidth / 2);
   }, [prox?.id]);
-  return <Card cls="hm-caminho">
+  return <Cartao cls="hm-caminho">
     <div class="row between wrapx" style="gap:8px"><h2>O caminho até aqui</h2><span class="small sub num">{feitos} de {marcos.length}</span></div>
     <ol class="hm-marcos" ref={trilho} tabIndex={0} aria-label="Marcos da sua evolução">
       {marcos.map((m) => {
@@ -63,9 +65,9 @@ export function Caminho({ marcos }: { marcos: C.Marco[] }) {
             : <a class="hm-marco" href={m.href}>{corpo}</a>}</li>;
       })}
     </ol>
-    {prox ? <a class="btn full" style="margin-top:12px" href={prox.href}>{prox.cta}<Icon id="arrow" /></a>
+    {prox ? <Botao cheio style="margin-top:12px" href={prox.href}>{prox.cta}<Icon id="arrow" /></Botao>
       : <p class="small sub" style="margin-top:10px">Todos os marcos feitos. Agora é manter o ritmo.</p>}
-  </Card>;
+  </Cartao>;
 }
 
 /** #404 Médias de 7 dias: agora boxes de vidro (./metricas.tsx). */

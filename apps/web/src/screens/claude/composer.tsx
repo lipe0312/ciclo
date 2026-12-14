@@ -8,6 +8,7 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Composer as ComposerConversa } from "../../lib/conversa/index.tsx";
 import { chat, enviar, mudou, novaConversa } from "./conversa.ts";
 import type { Envio } from "./conversa.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 export function Composer({ envio, foco, onTexto }: { envio: Envio; foco: number; /** o texto passou a ter (ou deixou de ter) conteúdo */ onTexto: (tem: boolean) => void }) {
   const arquivo = useRef<HTMLInputElement>(null);
@@ -21,7 +22,7 @@ export function Composer({ envio, foco, onTexto }: { envio: Envio; foco: number;
   };
   const acima = <>
     {chat.anexo && <div class="row ch-anexo"><span class="chip sug"><Icon id={chat.anexo.tipo === "pdf" ? "book" : "cam"} />{chat.anexo.nome}</span>
-      <button type="button" class="btn ghost sm" aria-label="Tirar o anexo" onClick={() => { chat.anexo = null; mudar(); }}><Icon id="x" /></button></div>}
+      <Botao v="texto" aria-label="Tirar o anexo" onClick={() => { chat.anexo = null; mudar(); }}><Icon id="x" /></Botao></div>}
     {c.modo === "ambos" && c.conector && <label class="ch-rotina tiny">
       <input type="checkbox" checked={chat.paraRotina} onChange={(e) => { chat.paraRotina = e.currentTarget.checked; mudar(); }} />
       Mandar para a rotina do {c.conector.nome}</label>}

@@ -12,13 +12,13 @@
 .cm-ia{display:grid;grid-template-columns:24px minmax(0,1fr);gap:var(--sp-2);align-items:start;max-width:min(100%,560px)}
 .cm-av{width:24px;height:24px;margin-top:6px;display:block}
 .cm-av .mk-sim{display:block}
-.cm-ia>.card,.cm-ia>.cm-balao{min-width:0;margin:0}
+.cm-ia>.cartao,.cm-ia>.cm-balao{min-width:0;margin:0}
 .cm-balao{display:grid;gap:var(--sp-2);justify-items:start;padding:10px 14px;border:1px solid var(--borda);border-radius:20px 20px 20px 6px;background:var(--sup);font-size:16px;line-height:1.4}
 .cm-balao p{margin:0;overflow-wrap:anywhere}
 .cm-balao .cm-tit{font-weight:700}
 .cm-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;width:100%}
 .cm-lista li{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
-.cm-balao .btn{justify-self:start}
+.cm-balao .botao{justify-self:start}
 .cm-sis{display:grid;gap:var(--sp-2);padding:6px 2px}
 .cm-vazio{padding:var(--sp-2) 0}
 @media (prefers-reduced-motion:no-preference){
@@ -48,9 +48,9 @@
 .cm-itens li>span:last-child{white-space:nowrap}
 .cm-ref.pendente{border-color:var(--st-atencao)}
 .cm-acoes{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:var(--sp-2)}
-.cm-acoes .btn{min-height:48px;font-size:15px;padding:0 12px}
+.cm-acoes .botao{padding:0 12px}
 .cm-acoes-ed{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.cm-acoes-ed .btn.pri{grid-column:1/-1;min-height:56px;font-size:17px}
+.cm-acoes-ed .botao.pri{grid-column:1/-1}
 .cm-nota{margin:6px 0 0}
 
 /* anel da proporção: fundo, trilho, arco e centro por tokens (pares medidos em paresComida, #396) */
@@ -78,7 +78,6 @@
 .cm-ei-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2);align-items:center}
 .cm-ei-t{display:grid;gap:2px;min-width:0;font-size:14px}
 .cm-ei-t .sub{font-size:12px}
-.cm-ei .iconbtn{background:transparent;border-color:transparent;color:var(--sub)}
 .cm-sups{margin:0;padding-left:18px;font-size:12px}
 .cm-ei-aj{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:var(--sp-2);align-items:center}
 .cm-ei-aj .cm-seg{gap:var(--sp-2)}
@@ -92,7 +91,7 @@
 .cm-g input::placeholder{color:var(--sub)}
 .cm-g:focus-within{outline:3px solid var(--foco);outline-offset:1px}
 .cm-tot2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
-.cm-ed-cab .iconbtn{flex:none}
+.cm-ed-cab .botao-icone{flex:none}
 
 /* ---------- resumo do dia (barras e o que falta; o redesenho é da #426) ---------- */
 .cm-resumo-vazio{margin-top:var(--sp-2)}

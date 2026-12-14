@@ -15,6 +15,8 @@ import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { editarCartao } from "../../lib/conversa/index.tsx";
 import { fmt } from "../../lib/util.ts";
 import "./comida.css";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 // ---------- porções (#80): dicionário sob demanda, porção pessoal e ajuste ----------
 type Porc = typeof import("@ciclo/core/porcoes");
@@ -191,7 +193,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
         <p class="cm-ref-tot num"><b>{fmt(tot.kcal)}</b> kcal · <b>{g1(tot.prot)}</b> g proteína{p.manual && <span class="sub"> · ajuste seu</span>}</p>
         <p class="cm-prop small num">{pp.pct == null ? pp.rotulo : <><b>{pp.pct}%</b> das kcal vêm da proteína</>}</p>
       </div>
-      {!proposta && <button type="button" class="iconbtn cm-ed" aria-label={`Editar: ${p.texto}`} disabled={p.travado} onClick={p.onEditarBebida ?? abrir}><Icon id="edit" /></button>}
+      {!proposta && <BotaoIcone rotulo={`Editar: ${p.texto}`} icone="edit" cls="cm-ed" disabled={p.travado} onClick={p.onEditarBebida ?? abrir} />}
     </div>
     {(p.itens.length > 0 || p.bebida) && <ul class="cm-itens">
       {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">· {qtdDe(i)}{f.g && !dif ? ` ${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
@@ -199,11 +201,11 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     </ul>}
   </>;
   const editor = proposta?.editor;
-  if (ed || editor) return <article class="card cm-ref cm-editando" data-meal={p.meal ?? ""} aria-label={`Editando: ${titulo}`}>
+  if (ed || editor) return <Cartao tag="article" cls="cm-ref cm-editando" data-meal={p.meal ?? ""} aria-label={`Editando: ${titulo}`}>
     {editor ? <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">Corrigir · {kicker}</p></div>
-      <button type="button" class="btn ghost cm-ed-cancelar" onClick={editor.fechar}>Cancelar</button></header>
+      <Botao v="texto" cls="cm-ed-cancelar" onClick={editor.fechar}>Cancelar</Botao></header>
       : <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">{previa ? "Ajustar" : "Editar"} · {kicker}</p><h3>{titulo}</h3></div>
-      <button type="button" class="iconbtn" aria-label="Fechar a edição" onClick={fechar}><Icon id="x" /></button></header>}
+      <BotaoIcone rotulo="Fechar a edição" icone="x" onClick={fechar} /></header>}
     {editor ? <>{resumoCartao}{editor.campos}</> : <>
     <div><label class="f" for={`ed-text-${p.id}`}>O que foi</label>
       <textarea id={`ed-text-${p.id}`} class="input" rows={2} value={d.text} onInput={(e) => setD({ ...d, text: e.currentTarget.value })} />
@@ -213,7 +215,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
       return <li key={c} class={`cm-ei${baixa ? " baixa" : ""}`}>
         <div class="cm-ei-cab">
           <span class="cm-ei-t"><b>{curto(i)}</b><span class="sub num">{qtdDe(i)} · {i.faixa && !aj[c] ? `≈ ${fmt(i.g ?? 0)} g (${fmtFaixa(i.faixa)})` : `${fmt(f.g ?? 0)} g`} · {fmt(f.kcal)} kcal · {g1(f.prot)} g</span></span>
-          {sups.length > 0 && <button type="button" class="iconbtn" aria-label={`Suposições sobre ${i.nome}`} aria-expanded={sup === c} onClick={() => setSup(sup === c ? null : c)}><Icon id="info" /></button>}
+          {sups.length > 0 && <BotaoIcone rotulo={`Suposições sobre ${i.nome}`} icone="info" aria-expanded={sup === c} onClick={() => setSup(sup === c ? null : c)} />}
         </div>
         {sup === c && <ul class="cm-sups sub">{sups.map((x) => <li key={x}>{x}</li>)}</ul>}
         {baixa && <Dica estado="atencao">Conferir a quantidade</Dica>}
@@ -230,13 +232,13 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
       <div><label class="f" for={`ed-prot-${p.id}`}>Proteína (g)</label><input id={`ed-prot-${p.id}`} class="input num" inputMode="decimal" placeholder={String(tot.prot || "")} value={d.prot} onInput={(e) => setD({ ...d, prot: e.currentTarget.value })} /></div>
     </div>
     <div class="cm-acoes cm-acoes-ed">
-      <button type="button" class="btn pri" onClick={() => void salvar()}><Icon id="check" />{previa ? "Registrar" : "Salvar"}</button>
-      <button type="button" class="btn" onClick={() => p.onSalvarRefeicao?.(d.text.trim(), d.meal)}>Salvar como refeição</button>
-      <button type="button" class="btn danger" onClick={apagar}>{previa ? "Descartar" : conf ? "Confirmar: apagar" : "Apagar"}</button>
+      <Botao v="pri" grande onClick={() => void salvar()}><Icon id="check" />{previa ? "Registrar" : "Salvar"}</Botao>
+      <Botao onClick={() => p.onSalvarRefeicao?.(d.text.trim(), d.meal)}>Salvar como refeição</Botao>
+      <Botao v="perigo" onClick={apagar}>{previa ? "Descartar" : conf ? "Confirmar: apagar" : "Apagar"}</Botao>
     </div></>}
-  </article>;
+  </Cartao>;
 
-  return <article class={`card cm-ref${previa ? " pendente" : ""}${p.novo ? " cm-novo" : ""}`} data-meal={p.meal ?? ""}>
+  return <Cartao tag="article" cls={`cm-ref${previa ? " pendente" : ""}${p.novo ? " cm-novo" : ""}`} data-meal={p.meal ?? ""}>
     {resumoCartao}
     {previa && p.fora && p.fora.length > 0 && <Dica estado="atencao">Não reconheci: {p.fora.join(", ")}. Fica fora da conta; o Chat estima na conferência.</Dica>}
     <Dica estado={estado}>{dica}</Dica>
@@ -244,8 +246,8 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     {proposta?.acoes}
     {p.travado && <p class="tiny sub">Registrando… dá para desfazer por 5 s.</p>}
     {previa && <div class="cm-acoes">
-      <button type="button" class="btn pri" onClick={() => void salvar()}><Icon id="check" />Registrar</button>
-      <button type="button" class="btn" onClick={abrir}>Ajustar</button>
+      <Botao v="pri" onClick={() => void salvar()}><Icon id="check" />Registrar</Botao>
+      <Botao onClick={abrir}>Ajustar</Botao>
     </div>}
-  </article>;
+  </Cartao>;
 }

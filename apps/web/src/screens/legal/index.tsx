@@ -7,6 +7,7 @@ import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import "../entrar/entrar.css";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 interface Legal { controlador: { nome: string | null; email: string | null }; versoes: Record<C.DocLegal, string> }
 const dataBR = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
@@ -61,7 +62,7 @@ export default function Legal({ route }: { route: Route }) {
     {doc === "termos" ? <Termos /> : <Privacidade controlador={legal?.controlador} />}
     <nav class="legal-nav" aria-label="Documentos">
       <a class="link44" href={doc === "termos" ? "#privacidade" : "#termos"}>{doc === "termos" ? "Ler a privacidade" : "Ler os termos"}</a>
-      <button type="button" class="btn" onClick={voltar}><Icon id="back" />Voltar</button>
+      <Botao onClick={voltar}><Icon id="back" />Voltar</Botao>
     </nav>
   </div>;
 }

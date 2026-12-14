@@ -66,7 +66,7 @@ test("sombras por aparência e brilho de 1 px no topo dos cartões", () => {
     assert.match(k["borda-luz"], /^inset 0 1px 0 rgba\(255,255,255,/);
   }
   assert.notEqual(tokens(TEMAS[0], "escuro")["sombra-1"], tokens(TEMAS[0], "claro")["sombra-1"]);
-  assert.match(css, /\.card\{[^}]*box-shadow:var\(--borda-luz\),var\(--sombra-1\)/);
+  assert.match(readFileSync(new URL("../src/lib/ui/ui.css", import.meta.url), "utf8"), /\.cartao:not\(\.vidro\)\{[^}]*box-shadow:var\(--borda-luz\),var\(--sombra-1\)/);
 });
 
 test("sem verde-limão (#C6F432) no app.css", () => {

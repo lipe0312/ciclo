@@ -23,6 +23,8 @@ import { TelaIa, TelaIaAcesso } from "./ia.tsx";
 import { mostrarTutorialInstalar } from "@ciclo/core";
 import { appInstalado } from "../entrar/instalar-evento.ts";
 import { SeletorEquipamentos } from "../perfil/equipamentos.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const KEY = "ciclo:pp";
 /** `semDor`: tocou em "Nenhuma dor" (sem isso, nada aparece marcado nesse passo). */
@@ -103,7 +105,7 @@ function Sugestao() {
   return <div class="pp-sug" role="group" aria-label="Sugestão para o seu objetivo">
     <span class="small sub">Sugestão para o seu objetivo:</span>
     <div class="chips" style="margin-top:6px">{grupos.map((gr) => <span key={gr} class="chip sug">{C.priorityGroups[gr].nm}</span>)}</div>
-    <button type="button" class="btn sm" style="margin-top:8px" onClick={() => setSubPriorities(preset, () => mudou("musculos"))}><Icon id="check" />Usar sugestão</button>
+    <Botao style="margin-top:8px" onClick={() => setSubPriorities(preset, () => mudou("musculos"))}><Icon id="check" />Usar sugestão</Botao>
   </div>;
 }
 const Prioridades = () => <><Sugestao /><SeletorGrupos onChange={() => mudou("musculos")} /></>;
@@ -202,7 +204,7 @@ function Corpo() {
   const resumo = [cad.sex && SEXO_NM[cad.sex], cad.age && `${cad.age} anos`, cad.heightCm && `${cad.heightCm} cm`, cad.weightKg && `${cad.weightKg} kg`].filter(Boolean).join(" · ");
   return <>{falta.length > 0 && <div class="pp-sug" role="group" aria-label="Dados do seu cadastro">
       <span class="small sub">Do seu cadastro: {resumo}</span>
-      <button type="button" class="btn sm" style="margin-top:8px" onClick={usar}><Icon id="check" />Usar do cadastro</button></div>}
+      <Botao style="margin-top:8px" onClick={usar}><Icon id="check" />Usar do cadastro</Botao></div>}
     <span class="f">Sexo</span><Seg opts={[["m", "masculino"], ["f", "feminino"]]} value={S.profile.sex} onPick={(v) => { S.profile.sex = v; completarConta(v); mudou("corpo"); }} label="Sexo" />
     <div class="pp-nums"><Numero k="age" rotulo="Idade" unidade="anos" /><Numero k="heightCm" rotulo="Altura" unidade="cm" /><Numero k="weightKg" rotulo="Peso" unidade="kg" decimal /></div></>;
 }
@@ -223,14 +225,14 @@ function Faltando({ itens }: { itens: C.Falta[] }) {
 function Resumo() {
   garantirLugares();
   const plan = computePlan(true), g = C.GOAL_INFO[S.profile.goal?.id as C.GoalId];
-  return <><div class="card dark"><p class="kicker" style="color:var(--card-dark-sub)">Seu plano em uma frase</p>
-      {g && <p class="small" style="margin-top:6px;color:var(--card-dark-sub)">Objetivo: {g.nm}</p>}
-      <p class="goal" style="margin-top:6px">{C.planSentence(S.profile)}</p></div>
-    <div class="card" style="margin-top:12px"><p class="kicker">Primeiro treino · prévia</p><h2 style="margin-top:4px">{plan.name}</h2>
+  return <><Cartao><p class="kicker" style="color:var(--sub)">Seu plano em uma frase</p>
+      {g && <p class="small" style="margin-top:6px;color:var(--sub)">Objetivo: {g.nm}</p>}
+      <p class="goal" style="margin-top:6px">{C.planSentence(S.profile)}</p></Cartao>
+    <Cartao style="margin-top:12px"><p class="kicker">Primeiro treino · prévia</p><h2 style="margin-top:4px">{plan.name}</h2>
       <p class="small sub num" style="margin-top:2px">{plan.items.length} exercícios · {plan.setsTotal} séries · ~{plan.estMinutes} min</p>
       <ul class="pp-prev">{plan.items.slice(0, 6).map((i) => <li key={i.exerciseId}><span>{i.nm}</span><span class="sub num">{i.sets}×{i.reps.join("–")}</span></li>)}</ul>
       {plan.items.length > 6 && <p class="tiny sub">+ {plan.items.length - 6} no treino completo</p>}
-      <p class="tiny sub" style="margin-top:10px">Prioridades: {C.groupsOfSubs(S.profile.subPriorities ?? []).map((gr) => C.priorityGroups[gr].nm).join(" › ") || "nenhuma"}. Você pode mudar tudo depois em Perfil.</p></div>
+      <p class="tiny sub" style="margin-top:10px">Prioridades: {C.groupsOfSubs(S.profile.subPriorities ?? []).map((gr) => C.priorityGroups[gr].nm).join(" › ") || "nenhuma"}. Você pode mudar tudo depois em Perfil.</p></Cartao>
     {/* #79 sem academia o botão "Gerar" funciona; a tela de pronto repete o aviso uma vez */}
     {SERVER && <div style="margin-top:12px"><AvisoSemAcademia fixa /></div>}</>;
 }
@@ -314,20 +316,20 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   // Continuar pede uma resposta só onde o resto depende dela; "Pular etapa" sempre avança sem responder.
   const blocked = (P.id === "objetivo" && !S.profile.goal?.id) || (P.id === "onde" && !(S.profile.places ?? []).length) || (P.id === "rotina" && !S.profile.daysUsual.length);
   return <div class="pp">
-    <div class="pp-top"><button type="button" class="btn" disabled={step === 0} onClick={() => goto(step - 1)} aria-label="Voltar uma pergunta"><Icon id="back" />Voltar</button>
+    <div class="pp-top"><Botao disabled={step === 0} onClick={() => goto(step - 1)} aria-label="Voltar uma pergunta"><Icon id="back" />Voltar</Botao>
       <span class="small sub num" aria-hidden="true">{step + 1} de {PASSOS.length}</span>
-      {feito ? <a class="btn ghost" href="#perfil">Sair</a> : <button type="button" class="btn ghost" disabled={busy} onClick={() => pular(P.id, setBusy)}>Pular por agora</button>}</div>
+      {feito ? <Botao v="texto" href="#perfil">Sair</Botao> : <Botao v="texto" disabled={busy} onClick={() => pular(P.id, setBusy)}>Pular por agora</Botao>}</div>
     <div class="pp-bar" role="progressbar" aria-label="Progresso do Perfil de treino" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
     <Salvo />
     {porClaude && step === 0 && <div class="note pp-nota"><Icon id="chat" /><span>Preenchido pelo Chat. Confira as respostas e siga até o fim para confirmar.</span></div>}
-    {step === 0 && SERVER && mostrarTutorialInstalar(appInstalado()) && <div class="note pp-instalar" data-instalar><span class="pp-instalar-t"><Icon id="info" /><span>Quer o Ciclo na tela de início?</span></span><a class="btn ghost" href="#mais/instalar/primeiros-passos">Veja como instalar o app</a></div>}
+    {step === 0 && SERVER && mostrarTutorialInstalar(appInstalado()) && <div class="note pp-instalar" data-instalar><span class="pp-instalar-t"><Icon id="info" /><span>Quer o Ciclo na tela de início?</span></span><Botao v="texto" href="#mais/instalar/primeiros-passos">Veja como instalar o app</Botao></div>}
     <h1 class="pp-q">{P.title}</h1><p class="sub pp-sub">{P.sub}</p>
     <div class={`pp-body ${classePulso()}`}><Tela /></div>
     {step === LAST && falta.length > 0 && <Faltando itens={falta} />}
     <div class="pp-cta">{step < LAST
-      ? <><button type="button" class="btn pri lg full" disabled={blocked} onClick={() => goto(step + 1)}>Continuar<Icon id="arrow" /></button>
-        {(blocked || !respondido(P.id)) && <button type="button" class="btn ghost full pp-pular" onClick={() => goto(step + 1)}>Pular etapa</button>}</>
-      : <button type="button" class="btn pri lg full" disabled={busy} onClick={() => concluir(setBusy, setFalta)}><Icon id="check" />{busy ? "Gerando…" : "Gerar minha semana e abrir o Hoje"}</button>}
+      ? <><Botao v="pri" grande cheio disabled={blocked} onClick={() => goto(step + 1)}>Continuar<Icon id="arrow" /></Botao>
+        {(blocked || !respondido(P.id)) && <Botao v="texto" cheio cls="pp-pular" onClick={() => goto(step + 1)}>Pular etapa</Botao>}</>
+      : <Botao v="pri" grande cheio disabled={busy} onClick={() => concluir(setBusy, setFalta)}><Icon id="check" />{busy ? "Gerando…" : "Gerar minha semana e abrir o Hoje"}</Botao>}
       {blocked && <p class="tiny sub" style="text-align:center;margin-top:6px">{P.id === "rotina" ? "Marque ao menos um dia." : P.id === "objetivo" ? "Escolha um objetivo." : "Escolha onde você treina."}</p>}</div>
   </div>;
 }

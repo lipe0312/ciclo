@@ -3,9 +3,11 @@
 import { useState } from "preact/hooks";
 import { C, S, calc, commit, dates, today } from "../../lib/store/index.ts";
 import { send } from "../../lib/api/index.ts";
-import { Card, Chip, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Chip, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { fmt, longDate, uid } from "../../lib/util.ts";
 import "../semana/semana.css";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 export const cardioName = (id: string) => C.CARDIO_BY_ID[id]?.nm ?? id;
 /** "30 min · 4,2 km · Zona 2" */
@@ -32,7 +34,7 @@ export function Cardio() {
   return <>
     <h1 style="margin:4px 0 12px">Cardio</h1>
     <div class="grid dash"><div class="stack">
-      <Card cls="cardio-form"><h2>Registrar sessão</h2>
+      <Cartao cls="cardio-form"><h2>Registrar sessão</h2>
         <span class="f" id="cTipo" style="margin-top:12px;display:block">Modalidade</span>
         <div class="cd-mods" role="group" aria-labelledby="cTipo">{C.MODALIDADES.map((x) => <button type="button" key={x.id} class="cd-mod" aria-pressed={mod === x.id} onClick={() => pick(x.id)}><Icon id={x.icon} />{x.nm}</button>)}</div>
         {esporte && <><span class="f" id="cEsp" style="margin-top:12px;display:block">Qual esporte?</span>
@@ -44,12 +46,12 @@ export function Cardio() {
         <p class="tiny sub" style="margin-top:6px">{C.INTENSITIES[intensity].desc}</p>
         <p class="small num" style="margin-top:10px">≈ {fmt(C.cardioKcalOf({ type, intensity, minutes }, calc().weightKg))} kcal <span class="sub">(estimativa: MET × peso × tempo, Compendium of Physical Activities)</span></p>
         {err && <p class="small" role="alert" style="color:var(--bad);margin-top:6px">{err}</p>}
-        <button type="button" class="btn pri lg full" style="margin-top:12px" onClick={save} disabled={!!err}><Icon id="check" />Registrar</button></Card></div>
-      <div class="stack"><Card><p class="kicker">Cardio da semana</p>
+        <Botao v="pri" grande cheio style="margin-top:12px" onClick={save} disabled={!!err}><Icon id="check" />Registrar</Botao></Cartao></div>
+      <div class="stack"><Cartao><p class="kicker">Cardio da semana</p>
         <p class="big num" style="margin-top:6px">{w.minutes}<span class="small sub"> min</span></p>
         <p class="small sub num" style="margin-top:4px">{w.sessions} {w.sessions === 1 ? "sessão" : "sessões"}{w.km ? ` · ${fmt(w.km, 1)} km` : ""} · ≈ {fmt(w.kcal)} kcal</p>
-        {(() => { const k = C.cardioDayKcal(S.week.cardio, today, calc().weightKg); return k > 0 ? <p class="small num" style="margin-top:8px"><b>Gasto do cardio hoje: ≈ {fmt(k)} kcal</b> <span class="sub">(soma no gasto do dia)</span></p> : <p class="small sub" style="margin-top:8px">Nenhum cardio hoje.</p>; })()}</Card>
-        <Card><h2 style="margin-bottom:8px">Registros da semana</h2>{S.week.cardio.length ? [...S.week.cardio].sort((a, b) => (a.date < b.date ? 1 : -1)).map((e) => <div class="row between" key={e.id} style="padding:8px 0;border-top:1px solid var(--borda)">
+        {(() => { const k = C.cardioDayKcal(S.week.cardio, today, calc().weightKg); return k > 0 ? <p class="small num" style="margin-top:8px"><b>Gasto do cardio hoje: ≈ {fmt(k)} kcal</b> <span class="sub">(soma no gasto do dia)</span></p> : <p class="small sub" style="margin-top:8px">Nenhum cardio hoje.</p>; })()}</Cartao>
+        <Cartao><h2 style="margin-bottom:8px">Registros da semana</h2>{S.week.cardio.length ? [...S.week.cardio].sort((a, b) => (a.date < b.date ? 1 : -1)).map((e) => <div class="row between" key={e.id} style="padding:8px 0;border-top:1px solid var(--borda)">
           <div><b>{cardioName(e.type)}</b><p class="small sub num">{longDate(e.date)} · {cardioLine(e)} · ≈ {fmt(C.cardioKcalOf(e, calc().weightKg))} kcal</p></div>
-          <button type="button" class="iconbtn" onClick={() => del(e)} aria-label={`Apagar ${cardioName(e.type)} de ${longDate(e.date)}`}><Icon id="x" /></button></div>) : <p class="small sub" style="margin-top:6px">Nenhum cardio registrado nesta semana.</p>}</Card></div></div></>;
+          <BotaoIcone rotulo={`Apagar ${cardioName(e.type)} de ${longDate(e.date)}`} icone="x" onClick={() => del(e)} /></div>) : <p class="small sub" style="margin-top:6px">Nenhum cardio registrado nesta semana.</p>}</Cartao></div></div></>;
 }

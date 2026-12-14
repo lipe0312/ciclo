@@ -4,7 +4,7 @@ import { today } from "../../lib/store/index.ts";
 import { cargaDiet, DIET, loadDiet, loadFood } from "../../lib/store/regras.ts";
 import { S } from "../../lib/store/index.ts";
 import { Conversa, DiaCard } from "./registro.tsx";
-import { Painel } from "./painel.tsx";
+import { PainelSemana } from "./painel.tsx";
 import { Metas } from "./metas.tsx";
 import { BaseAlimentos } from "./base.tsx";
 import { Ajustes } from "./ajustes.tsx";
@@ -17,6 +17,7 @@ import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { DIET as MODOS } from "../../lib/perfil-dados.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import "./metas.css";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 
 function FolhaMetas() {
   const [modo, nome, descricao] = MODOS.find(([id]) => id === S.profile.diet.mode) ?? MODOS[1];
@@ -38,15 +39,15 @@ export default function Comida() {
   useEffect(() => { loadFood().then(loadDiet); }, []);
   return <><div class="row between wrapx cm-metas-topo"><h1>Comida</h1>
       <div class="row cm-metas-acoes">
-        <a class="btn" href="#evolucao/comida"><Icon id="spark" />Evolução</a>
-        <button type="button" class="iconbtn" aria-label="Metas e métricas" aria-haspopup="dialog" onClick={(e) => {
+        <Botao href="#evolucao/comida"><Icon id="spark" />Evolução</Botao>
+        <BotaoIcone rotulo="Metas e métricas" aria-haspopup="dialog" onClick={(e) => {
           const de = e.currentTarget;
           de.focus({ preventScroll: true });
           openSheet(() => <FolhaMetas />, undefined, { de });
-        }}><Lucide nome="sliders-horizontal" tam={20} /></button>
+        }}><Lucide nome="sliders-horizontal" tam={20} /></BotaoIcone>
       </div></div>
     <div class="grid g2" style="align-items:start">
       <div class="grid"><SeletorDia dia={dia} setDia={setDia} /><DiaCard dia={dia} /><Conversa dia={dia} /><BaseAlimentos /><div class="cm-fim-tela" aria-hidden="true" /></div>
-      <div class="grid"><Painel /></div>
+      <div class="grid"><PainelSemana /></div>
     </div></>;
 }

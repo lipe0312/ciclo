@@ -3,7 +3,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { C } from "../../lib/store/index.ts";
 import { SERVER, api, send } from "../../lib/api/index.ts";
-import { Card, Icon, toast } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 export interface Fato { id: string; fato: string; fonte: string; criadoEm: number; expiraEm: number | null }
 export interface ClaudeInfo { status: { modo: C.ModoClaude; texto: string; checklist: { connector: boolean; rotina: boolean; vigia: boolean } }; pendentes: number; memoria: Fato[]; limite: number; openai?: boolean; /** #81 última passada da rotina (ms) */ rotinaEm?: number | null }
@@ -42,28 +44,28 @@ export function ClaudeLigado({ info }: { info: ClaudeInfo | null }) {
     <Icon id={on ? "check" : "warn"} style={`width:16px;height:16px;flex:none;color:var(${on ? "--ok" : "--warn"})`} />
     <div><b class="small">{nm}: {on ? "ok" : "não"}</b><div class="tiny sub">{dica}</div></div></li>;
   // #66/#133: conexão pela URL + Face ID (guia em Perfil → Sua IA); a rotina na nuvem responde sem computador; o vigia é opcional.
-  return <Card><h2>Chat ligado</h2>
+  return <Cartao><h2>Chat ligado</h2>
     <ul style="list-style:none;padding:0;margin:8px 0 0">
       {linha(c?.connector, "Conexão responde", "URL do Ciclo + Face ID: o guia está em Perfil → Sua IA (a chave manual é o plano B)")}
       {linha(c?.rotina, "Rotina rodou nas últimas 3 h", "rotina na nuvem: responde os pedidos com o celular e o computador desligados")}
       {linha(c?.vigia, "Vigia no computador (opcional)", "responde em segundos, só se você quiser deixar um computador ligado")}
     </ul>
     {info?.openai && <p class="small" role="note" style="margin-top:8px;color:var(--warn)"><Icon id="warn" style="width:14px;height:14px;vertical-align:-2px" /> IA de reserva ligada pelo dono do app: pedidos para gerar ou ajustar treino enviam dados de treino e saúde ao fornecedor dela ({C.NOME_PROVEDOR.openai}).</p>}
-    <a class="btn full" style="margin-top:8px" href="#perfil/ia"><Icon id="key" />Sua IA: guia e conexões</a></Card>;
+    <Botao cheio style="margin-top:8px" href="#perfil/ia"><Icon id="key" />Sua IA: guia e conexões</Botao></Cartao>;
 }
 
 function FatoItem({ f, onSave, onDel }: { f: Fato; onSave: (t: string) => void; onDel: () => void }) {
   const [edit, setEdit] = useState<string | null>(null);
   if (edit != null) return <li style="padding:8px 0;border-top:1px solid var(--borda)">
     <input class="input" value={edit} maxLength={C.MEMORIA.fatoMax} aria-label="Editar fato" onInput={(e) => setEdit(e.currentTarget.value)} />
-    <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn pri sm" onClick={() => { onSave(edit); setEdit(null); }}><Icon id="check" />Salvar</button>
-      <button type="button" class="btn sm" onClick={() => setEdit(null)}>Cancelar</button></div></li>;
+    <div class="row" style="gap:6px;margin-top:6px"><Botao v="pri" onClick={() => { onSave(edit); setEdit(null); }}><Icon id="check" />Salvar</Botao>
+      <Botao onClick={() => setEdit(null)}>Cancelar</Botao></div></li>;
   return <li class="row between" style="gap:8px;padding:4px 0;border-top:1px solid var(--borda)">
     <div style="min-width:0;overflow-wrap:anywhere"><span class="small">{f.fato}</span>
       <div class="tiny sub">{f.fonte === "claude" ? "anotado pelo Chat" : "anotado por você"}{f.expiraEm ? ` · vale até ${new Date(f.expiraEm).toLocaleDateString("pt-BR")}` : ""}</div></div>
     <div class="row" style="gap:0;flex:none">
-      <button type="button" class="btn ghost sm" aria-label={`Editar: ${f.fato}`} onClick={() => setEdit(f.fato)}><Icon id="edit" /></button>
-      <button type="button" class="btn ghost sm" aria-label={`Apagar: ${f.fato}`} onClick={onDel}><Icon id="x" /></button></div></li>;
+      <Botao v="texto" aria-label={`Editar: ${f.fato}`} onClick={() => setEdit(f.fato)}><Icon id="edit" /></Botao>
+      <Botao v="texto" aria-label={`Apagar: ${f.fato}`} onClick={onDel}><Icon id="x" /></Botao></div></li>;
 }
 
 export function MemoriaCard({ info }: { info: ClaudeInfo | null }) {
@@ -86,11 +88,11 @@ export function MemoriaCard({ info }: { info: ClaudeInfo | null }) {
     if (SERVER && !(await send("DELETE", `/api/claude/memoria/${encodeURIComponent(f.id)}`).catch(() => null))) return;
     if (info) info.memoria = fatos.filter((x) => x.id !== f.id); changed(); toast("Fato apagado");
   };
-  return <Card><div class="row between wrapx"><h2>Memória do Chat</h2><span class="badge">{fatos.length}/{info?.limite ?? C.MEMORIA.max}</span></div>
+  return <Cartao><div class="row between wrapx"><h2>Memória do Chat</h2><span class="badge">{fatos.length}/{info?.limite ?? C.MEMORIA.max}</span></div>
     <p class="small sub" style="margin:4px 0 8px">O que o Chat aprendeu sobre você e usa para decidir. Corrija ou apague o que não vale mais.</p>
     <ul style="list-style:none;padding:0;margin:0">{fatos.map((f) => <FatoItem key={f.id} f={f} onSave={(t) => save(f, t)} onDel={() => del(f)} />)}</ul>
     {!fatos.length && <p class="small sub">Nada anotado ainda.</p>}
     <div class="row" style="gap:8px;margin-top:10px"><input class="input" value={novo} maxLength={C.MEMORIA.fatoMax} placeholder="ex.: prefiro treinar de manhã" aria-label="Novo fato para o Chat"
       onInput={(e) => setNovo(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
-      <button type="button" class="btn sm" style="flex:none" onClick={add} aria-label="Adicionar fato"><Icon id="plus" /></button></div></Card>;
+      <Botao style="flex:none" onClick={add} aria-label="Adicionar fato"><Icon id="plus" /></Botao></div></Cartao>;
 }

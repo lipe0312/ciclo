@@ -3,7 +3,7 @@
 // do primeiro desenho, e não liga com "reduzir movimento". Escreve só as variáveis --px/--py/--sx/--sy: o CSS anima translate e scale.
 import { borracha, esticaDoPuxao, limiteDoPuxao } from "@ciclo/core";
 
-export const ALVOS_PUXAR = ".btn,.chip,.stepper button,.iconbtn,.met";
+export const ALVOS_PUXAR = ".botao,.chip,.stepper button,.botao-icone,.met";
 const VARS = ["--px", "--py", "--sx", "--sy"];
 
 export function ligarPuxar(raiz: Document | HTMLElement = document): () => void {

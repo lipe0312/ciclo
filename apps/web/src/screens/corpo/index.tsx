@@ -6,7 +6,7 @@ import { useEffect, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { EXB } from "../../lib/store/regras.ts";
 import { send } from "../../lib/api/index.ts";
-import { Card, Icon, toast } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { Estado, avisarErro, comDesfazer } from "../../lib/aviso/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
@@ -18,6 +18,8 @@ import { go } from "../../lib/roteador/index.ts";
 import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
 import { AVISO, D, Marcar, abrirMarcar, daConta, dataCurta, escolher, gravarDor, idServidor, passandoPorRegiao, nomeLocal, passadas, tipoSeguro } from "./marcar.tsx";
 import "./corpo.css";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 function painEffects(p: C.Pain) {
   const blocked = C.EXERCISES.filter((e) => C.painBlocks(e, [p])).map((e) => e.nm);
@@ -82,8 +84,8 @@ function Linhas({ largo }: { largo: boolean }) {
           {ef.blocked.length > 0 && <span class="small sub dor-evita">Evitando: {ef.blocked.slice(0, 4).join(", ")}{ef.blocked.length > 4 ? ` +${ef.blocked.length - 4}` : ""}</span>}
         </span></button>
       <div class="dor-acts">
-        {p.intensity > 1 && <button type="button" class="btn sm" onClick={() => melhorou(p)}>Melhorou</button>}
-        <button type="button" class="btn sm" onClick={() => passou(p)}><Icon id="check" />Passou</button></div>
+        {p.intensity > 1 && <Botao onClick={() => melhorou(p)}>Melhorou</Botao>}
+        <Botao onClick={() => passou(p)}><Icon id="check" />Passou</Botao></div>
     </li>;
   })}</ul>;
 }
@@ -94,7 +96,7 @@ function Resumo({ largo }: { largo: boolean }) {
   const ver = (e: MouseEvent) => {
     if (largo) { D.busca = ""; commit(); document.getElementById("dorBuscaLado")?.focus(); } else abrirMarcar(e.currentTarget as Element);
   };
-  return <article class="card dor-res">
+  return <Cartao tag="article" cls="dor-res">
     <header class="dor-res-cab"><div><p class="dor-k">Marcadas agora</p><h2 class="dor-n num">{n} {n === 1 ? "dor" : "dores"}</h2></div>
       {n > 0 && <p class="dor-leg sub small" aria-hidden="true"><span><i class="dl dl1" />leve</span><span><i class="dl dl2" />média</span><span><i class="dl dl3" />forte</span></p>}</header>
     {n > 0
@@ -103,8 +105,8 @@ function Resumo({ largo }: { largo: boolean }) {
         <Dica estado="atencao" texto role="note" cls="dor-aviso">{AVISO}</Dica></>
       : <Estado tipo="vazio" titulo="Nenhuma dor marcada">Bom sinal. Se algo doer, marque onde: o treino tira na hora o que força a região e põe fortalecimento no aquecimento.</Estado>}
     {/* no computador o seletor já está aberto ao lado: com 0 dores, o "Marcar dor" seria um 2º caminho para a mesma coisa */}
-    {(n > 0 || !largo) && <button type="button" class="btn pri dor-abrir" onClick={ver}>{n ? "Ver detalhes" : "Marcar dor"}</button>}
-  </article>;
+    {(n > 0 || !largo) && <Botao v="pri" cls="dor-abrir" onClick={ver}>{n ? "Ver detalhes" : "Marcar dor"}</Botao>}
+  </Cartao>;
 }
 
 function saveMeasure() {
@@ -119,13 +121,13 @@ function Medidas() {
   const ms = S.measures, last = ms[ms.length - 1];
   const ws = Object.entries(S.week.checkins).filter(([, c]: any) => c.weightKg).map(([d, c]: any) => [d, c.weightKg] as [string, number]);
   return <>
-    <Card><h2>Medidas (a cada 15 dias)</h2><p class="small sub dor-mt">O gráfico que importa para o objetivo: braço sobe, cintura parada.</p>
+    <Cartao><h2>Medidas (a cada 15 dias)</h2><p class="small sub dor-mt">O gráfico que importa para o objetivo: braço sobe, cintura parada.</p>
       <div class="dor-med-g"><div><label class="f" for="mBraco">Braço contraído (cm)</label><input class="input num" id="mBraco" inputMode="decimal" placeholder={last ? fmt(last.braco, 1) : "ex.: 33,5"} /></div>
         <div><label class="f" for="mCintura">Cintura no umbigo (cm)</label><input class="input num" id="mCintura" inputMode="decimal" placeholder={last ? fmt(last.cintura, 1) : "ex.: 79"} /></div></div>
-      <button type="button" class="btn sm dor-mt" onClick={saveMeasure}>Salvar medidas</button>
+      <Botao cls="dor-mt" onClick={saveMeasure}>Salvar medidas</Botao>
       {ms.length > 0 && <><hr /><div class="grid g2"><div><p class="tiny sub">Braço (cm)</p><Linha values={ms.map((m) => m.braco)} label="Braço" unit=" cm" /></div><div><p class="tiny sub">Cintura (cm)</p><Linha values={ms.map((m) => m.cintura)} label="Cintura" unit=" cm" /></div></div>
-        {ms.slice(-4).map((m) => <div key={m.date} class="row between small num dor-med-l"><span class="sub">{m.date.split("-").reverse().slice(0, 2).join("/")}</span><span>braço {fmt(m.braco, 1)} · cintura {fmt(m.cintura, 1)}</span></div>)}</>}</Card>
-    <Card><h2>Peso da semana</h2>{ws.length ? <p class="small num dor-mt">{ws.map(([d, w]) => `${DOW_NM[dowIdx(d)]} ${fmt(w, 1)}`).join(" · ")}</p> : <p class="small sub dor-mt">Pese no check-in (opcional).</p>}</Card>
+        {ms.slice(-4).map((m) => <div key={m.date} class="row between small num dor-med-l"><span class="sub">{m.date.split("-").reverse().slice(0, 2).join("/")}</span><span>braço {fmt(m.braco, 1)} · cintura {fmt(m.cintura, 1)}</span></div>)}</>}</Cartao>
+    <Cartao><h2>Peso da semana</h2>{ws.length ? <p class="small num dor-mt">{ws.map(([d, w]) => `${DOW_NM[dowIdx(d)]} ${fmt(w, 1)}`).join(" · ")}</p> : <p class="small sub dor-mt">Pese no check-in (opcional).</p>}</Cartao>
   </>;
 }
 
@@ -134,15 +136,15 @@ export default function Corpo() {
   const largo = useLargo();
   return <div class="dor-tela esp-cores">
     <header class="dor-cab"><div><p class="dor-cab-sub">Corpo</p><h1>Dores</h1></div>
-      <a class="btn sm" href="#evolucao/corpo"><Icon id="spark" />Evolução</a></header>{/* #147 atalho para a aba Corpo da Evolução */}
+      <Botao href="#evolucao/corpo"><Icon id="spark" />Evolução</Botao></header>{/* #147 atalho para a aba Corpo da Evolução */}
     <div class="dor-grade">
       <div class="dor-col-a">
         <Resumo largo={largo} />
-        <div class="dor-acoes"><button type="button" class="btn" onClick={abrirChat}><Icon id="chat" /><span>Ajustar o treino com o Chat</span></button></div>
+        <div class="dor-acoes"><Botao onClick={abrirChat}><Icon id="chat" /><span>Ajustar o treino com o Chat</span></Botao></div>
         {passadas.length > 0 && <p class="sub small dor-pass">Passaram: {passadas.map((x) => `${nomeLocal(x.region)} (${dataCurta(x.quando)})`).join(" · ")}</p>}
         <Medidas />
       </div>
-      {largo && <section class="card dor-col-b" aria-label="Marcar dor"><Marcar /></section>}
+      {largo && <Cartao tag="section" cls="dor-col-b" aria-label="Marcar dor"><Marcar /></Cartao>}
     </div>
   </div>;
 }

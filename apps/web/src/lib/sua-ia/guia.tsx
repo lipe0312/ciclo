@@ -9,6 +9,7 @@ import { closeSheet, openSheet, SheetHead } from "../folha/index.tsx";
 import { Chip, Icon, toast } from "../ui/index.tsx";
 import { Checklist } from "./checklist.tsx";
 import { useEstadoIa } from "./estado.ts";
+import { Botao } from "../ui/botao.tsx";
 
 export const urlConector = () => (SERVER ? C.mcpUrl(location.origin) : C.EXEMPLO_CONEXAO.url);
 export const PEDIDO_TESTE = "Use o Ciclo: qual é o meu treino de hoje?";
@@ -20,14 +21,14 @@ export async function copiar(texto: string, ok: string) {
 
 function Copiavel({ valor, rotulo, ok }: { valor: string; rotulo: string; ok: string }) {
   return <><code class="cx-url">{valor}</code>
-    <button type="button" class="btn sm full cx-copiar" onClick={() => copiar(valor, ok)}><Icon id="plus" />{rotulo}</button></>;
+    <Botao cheio cls="cx-copiar" onClick={() => copiar(valor, ok)}><Icon id="plus" />{rotulo}</Botao></>;
 }
 
 /** Um passo do caminho (vem de C.caminhos): título, passos, conector/chave, teste e links oficiais. */
 function Guia({ passo, onChave, conectado }: { passo: C.PassoIa; onChave?: (p: C.ProvedorIa) => void; conectado: boolean }) {
   const [alt, setAlt] = useState(false);
   if (alt) return <><Guia passo={{ ...C.ALTERNATIVA_GRATIS, ia: "alternativa", nomeIa: C.PROVEDORES_IA_APP.claude.nome, acesso: null, principal: false }} onChave={onChave} conectado={conectado} />
-    <button type="button" class="btn ghost full" onClick={() => setAlt(false)}>Voltar ao guia anterior</button></>;
+    <Botao v="texto" cheio onClick={() => setAlt(false)}>Voltar ao guia anterior</Botao></>;
   const g = GUIAS_IA[passo.guia];
   const abrir = g.teste ? C.linkAbrirIa(passo.ia, PEDIDO_TESTE) : null;
   const app = g.teste && !abrir ? C.linkAbrirApp(passo.ia) : null; // #140 sem pedido na URL: abre o app limpo
@@ -38,12 +39,12 @@ function Guia({ passo, onChave, conectado }: { passo: C.PassoIa; onChave?: (p: C
     {g.urlConector && <div class="sia-bloco"><span class="tiny sub">URL do conector</span><Copiavel valor={urlConector()} rotulo="Copiar a URL" ok="URL copiada" />
       {!SERVER && <p class="tiny sub">Na demonstração a URL é de exemplo e não conecta.</p>}</div>}
     {g.teste && <div class="sia-bloco"><span class="tiny sub">Pedido de teste</span><Copiavel valor={PEDIDO_TESTE} rotulo="Copiar o pedido" ok="Pedido copiado" />
-      {abrir && <a class="btn sm full" href={abrir} target="_blank" rel="noopener noreferrer"><Icon id="chat" />Abrir no {passo.nomeIa} com o pedido</a>}
-      {app && <a class="btn sm full" href={app} target="_blank" rel="noopener noreferrer"><Icon id="chat" />Abrir no app do {passo.nomeIa}</a>}
+      {abrir && <Botao cheio href={abrir} target="_blank" rel="noopener noreferrer"><Icon id="chat" />Abrir no {passo.nomeIa} com o pedido</Botao>}
+      {app && <Botao cheio href={app} target="_blank" rel="noopener noreferrer"><Icon id="chat" />Abrir no app do {passo.nomeIa}</Botao>}
       {passo.caminho === "conector" && !conectado && <p class="small sub" role="status">Assim que a sua IA chamar o Ciclo, aparece conectado aqui.</p>}</div>}
     {aviso && <p class="note warn small"><Icon id="warn" /><span>{aviso}</span></p>}
-    {g.cofre && onChave && <button type="button" class="btn pri full" onClick={() => onChave(g.cofre!)}><Icon id="key" />Cadastrar a chave</button>}
-    {passo.beta && <button type="button" class="btn ghost full" onClick={() => setAlt(true)}>Não apareceu a opção?</button>}
+    {g.cofre && onChave && <Botao v="pri" cheio onClick={() => onChave(g.cofre!)}><Icon id="key" />Cadastrar a chave</Botao>}
+    {passo.beta && <Botao v="texto" cheio onClick={() => setAlt(true)}>Não apareceu a opção?</Botao>}
     {passo.rotina && <details class="cx-mais"><summary>Pedidos da rotina (opcional)</summary>
       <p class="small sub">Com a assinatura, uma rotina agendada na nuvem responde os pedidos deixados no app a cada 3 horas, com o celular desligado. Crie a rotina com o pedido abaixo:</p>
       <Copiavel valor={PEDIDO_ROTINA} rotulo="Copiar o pedido da rotina" ok="Pedido da rotina copiado" /></details>}

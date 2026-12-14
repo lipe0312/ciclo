@@ -10,7 +10,7 @@ Resumo de `docs/DESIGN.md`. Os tokens vivem em `apps/web/src/app.css` (nunca hex
 - Movimento de mola conforme `docs/DESIGN.md` (até 800 ms, interrompível); `prefers-reduced-motion` desliga.
 - JS inicial ≤ 130 KB gzip; o `npm run build` falha se passar (`scripts/orcamento-js.mjs`). Tela fora de Hoje/Treino é `telaLenta`.
 
-**Componentes que já existem** (reuse, não recrie): `.btn` (`.pri` só **um por cartão**, `.ghost`, `.danger`), `Chip`, `Seg`, `Card`, `openSheet` + `SheetHead` (`lib/folha`), `Estado` (vazio, erro, offline), `Esqueleto`, `Voltar`, `toast()`, `showFaixa`. Toda tela fora das 5 raízes tem `‹ Destino`.
+**Componentes que já existem** (reuse, não recrie; tela não cria botão, cartão, linha, painel ou barra próprios, #504): `Botao` (`v="pri"` só **um por cartão**, `texto`, `perigo`; `grande`, `cheio`), `BotaoIcone` (redondo), `Cartao`, `Linha`, `Painel`, `Barra` (`lib/ui`, catálogo em `?demo#catalogo`), `Chip`, `Seg`, `openSheet` + `SheetHead` (`lib/folha`), `Estado` (vazio, erro, offline), `Esqueleto`, `Voltar`, `toast()`, `showFaixa`. Toda tela fora das 5 raízes tem `‹ Destino`.
 
 **Texto**
 - pt-BR, frase curta, verbo no começo do botão. Vazio diz o próximo passo; erro diz o que houve e como tentar de novo; offline diz que os dados do aparelho valem.

@@ -13,6 +13,8 @@ import { TrocaEmail } from "./troca-email.tsx";
 import type { InfoAdmin } from "./troca-email.tsx";
 import { BotaoPerigo } from "./dois-toques.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 interface Sessao { id: string; aparelho: string; createdAt: number; lastSeenAt: number | null; via: string; atual: boolean; aviso: boolean }
 interface Passkey { id: string; createdAt: number; lastUsedAt: number | null; sincronizada: boolean }
@@ -57,36 +59,36 @@ export function Seguranca() {
     {codigos.length > 0 && <Codigos codigos={codigos} onOk={() => setCodigos([])} />}
     {soPasskey && <div class="note" role="alert"><Icon id="info" /><span>Você entrou com um código de recuperação. A administração entra só com passkey: crie a passkey deste aparelho abaixo e confirme com o Face ID. Por 24 h depois disso, trocar o e-mail, apagar passkey e gerar códigos ficam travados.</span></div>}
 
-    {avisos.map((s) => <section key={s.id} class="card conta-sec conta-aviso" role="alert" aria-labelledby={`av-${s.id}`}>
+    {avisos.map((s) => <Cartao tag="section" cls="conta-sec conta-aviso" key={s.id} role="alert" aria-labelledby={`av-${s.id}`}>
       <h2 id={`av-${s.id}`}><Icon id="warn" />Login em aparelho novo</h2>
       <p class="small">{s.aparelho} entrou em {dia(s.createdAt)}{s.via === "recuperacao" ? " com um código de recuperação" : ""}.</p>
       <div class="conta-duas">
-        <button type="button" class="btn" disabled={!!busy} onClick={() => act("ok" + s.id, async () => { await comFaceId(() => api("POST", `/api/account/sessions/${encodeURIComponent(s.id)}/ok`, {})); await load(); })}>Fui eu</button>
+        <Botao disabled={!!busy} onClick={() => act("ok" + s.id, async () => { await comFaceId(() => api("POST", `/api/account/sessions/${encodeURIComponent(s.id)}/ok`, {})); await load(); })}>Fui eu</Botao>
         <BotaoPerigo rotulo="Não fui eu" aviso="Encerra todas as sessões, inclusive esta; você entra de novo com o Face ID. Toque de novo em 3 s." armado="Toque de novo: encerra tudo" disabled={!!busy} onConfirmar={sairDeTodos} />
       </div>
-    </section>)}
+    </Cartao>)}
 
-    <section class="card conta-sec" aria-labelledby="ct-ap">
+    <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-ap">
       <h2 id="ct-ap">Aparelhos</h2>
       <p class="small sub">Cada aparelho fica conectado enquanto você usa o app: 30 dias sem abrir encerram a sessão, e a cada 180 dias o Face ID é pedido de novo.</p>
       {!dev && <p class="small sub">{erro ? "Lista indisponível agora." : "Carregando…"}</p>}
       <ul class="conta-list">{dev?.sessions.map((s) => <li key={s.id}>
         <div><strong>{s.aparelho}</strong>{s.atual && <Dica as="span" estado="info" cls="dica-ml">este aparelho</Dica>}
           <p class="tiny sub">Entrou em {dia(s.createdAt)}{VIA[s.via] ?? ""} · último acesso {dia(s.lastSeenAt)}</p></div>
-        <button type="button" class="btn sm" disabled={!!busy} onClick={() => act("s" + s.id, async () => {
+        <Botao disabled={!!busy} onClick={() => act("s" + s.id, async () => {
           try { await api("DELETE", `/api/account/sessions/${encodeURIComponent(s.id)}`); } catch (e) {
             // #237 o Face ID de lá gira o id da sessão: 404 = lista velha; recarrega em vez de só mostrar o erro
             if (!(e instanceof HttpError && e.status === 404)) throw e;
             toast("A lista de aparelhos mudou. Confira e tente de novo."); await load(); return;
           }
           if (s.atual) paraLogin(); else { toast("Aparelho desconectado"); await load(); }
-        })}>{s.atual ? "Sair deste aparelho" : "Encerrar"}</button>
+        })}>{s.atual ? "Sair deste aparelho" : "Encerrar"}</Botao>
       </li>)}</ul>
       <BotaoPerigo cls="full" rotulo={busy === "todos" ? "Aguardando o Face ID…" : dev && !dev.sessions.length ? "Sem sessões para encerrar" : "Sair de todos"} armado="Toque de novo: sai de todos, inclusive deste"
         aviso="Quem estiver com uma sessão sua perde o acesso na hora. Você entra de novo com o Face ID." disabled={!!busy || !dev?.sessions.length} onConfirmar={sairDeTodos} />
-    </section>
+    </Cartao>
 
-    <section class="card conta-sec" aria-labelledby="ct-pk">
+    <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-pk">
       <h2 id="ct-pk">Passkeys</h2>
       <p class="small sub">Com o iCloud Keychain, a passkey do iPhone já vale no Mac e no iPad. Adicione outra se usar um aparelho fora dele.</p>
       {dev?.passkeys.length === 1 && <p class="small sub">Mantenha ao menos uma: para apagar esta, adicione outra antes.</p>}
@@ -97,14 +99,14 @@ export function Seguranca() {
         <BotaoPerigo cls="sm" nome={`Apagar passkey ${i + 1}`} rotulo="Apagar" armado="Toque de novo: o aparelho não entra mais" aviso="O aparelho desta passkey não entra mais. Toque de novo em 3 s." disabled={!!busy || (dev?.passkeys.length ?? 0) < 2} onConfirmar={() =>
           act("p" + p.id, async () => { await comFaceId(() => api("DELETE", `/api/account/passkeys/${encodeURIComponent(p.id)}`)); toast("Passkey apagada"); await load(); })} />
       </li>)}</ul>
-      <button type="button" class="btn pri full" disabled={!!busy || !temPasskey()} onClick={() => act("nova", async () => {
+      <Botao v="pri" cheio disabled={!!busy || !temPasskey()} onClick={() => act("nova", async () => {
         await comFaceId(() => criarPasskey({})); // #62: pede Face ID recente
         if (soPasskey) await faceIdDeNovo(); // #288 a passkey nova confirma a administração nesta sessão
         toast("Passkey criada neste aparelho"); await load();
-      })}><Icon id="plus" />{busy === "nova" ? "Aguardando o Face ID…" : "Adicionar passkey neste aparelho"}</button>
-    </section>
+      })}><Icon id="plus" />{busy === "nova" ? "Aguardando o Face ID…" : "Adicionar passkey neste aparelho"}</Botao>
+    </Cartao>
 
-    {dev?.google?.disponivel && <section class="card conta-sec" aria-labelledby="ct-gg">
+    {dev?.google?.disponivel && <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-gg">
       <h2 id="ct-gg">Google</h2>
       {dev.google.conectado ? <>
         <p class="small sub">Conectado com <b class="conta-quebra">{dev.google.email}</b> desde {dia(dev.google.desde)}. Você também entra com ele, em qualquer aparelho.</p>
@@ -113,23 +115,23 @@ export function Seguranca() {
           act("g", async () => { await comFaceId(() => api("DELETE", "/api/account/google")); toast("Google desconectado"); await load(); })} />
       </> : <>
         <p class="small sub">Entre também com a sua conta Google, em aparelhos sem Face ID (Android, PC). O Google fica sabendo quando você entra no Ciclo.</p>
-        <button type="button" class="btn full" disabled={!!busy} onClick={() => act("g", async () => {
+        <Botao cheio disabled={!!busy} onClick={() => act("g", async () => {
           const r = await comFaceId(() => api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "vincular" }));
           if (!r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
           location.assign(r.url);
-        })}>{busy === "g" ? "Abrindo o Google…" : "Conectar Google"}</button>
+        })}>{busy === "g" ? "Abrindo o Google…" : "Conectar Google"}</Botao>
       </>}
-    </section>}
+    </Cartao>}
 
     {dev?.admin && <TrocaEmail info={dev.admin} />}
 
     {Outro && <Outro />}
 
-    <section class="card conta-sec" aria-labelledby="ct-rc">
+    <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-rc">
       <h2 id="ct-rc">Códigos de recuperação</h2>
       <p class="small sub">{dev ? <><span class="num">{dev.codigosRestantes}</span> de 8 ainda valem. Ver códigos novos pede o Face ID e invalida os antigos.</> : "Ver códigos novos pede o Face ID e invalida os antigos."}</p>
       <BotaoPerigo cls="full" direto={!dev?.codigosRestantes} aviso="Gera 8 códigos novos e os antigos deixam de valer. Toque de novo em 3 s." rotulo={busy === "rc" ? "Aguardando o Face ID…" : "Ver códigos novos"} armado="Toque de novo: os antigos deixam de valer" disabled={!!busy} onConfirmar={() =>
         act("rc", async () => { setCodigos((await comFaceId(() => api<{ codigos: string[] }>("POST", "/api/account/recovery-codes", {}))).codigos); await load(); })} />
-    </section>
+    </Cartao>
   </>;
 }

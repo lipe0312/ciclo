@@ -11,11 +11,14 @@ import { C, S } from "../../lib/store/index.ts";
 import { ONDE_NOME_PII, PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
 import type { ContaPii, ResumoPii } from "@ciclo/core/pii";
 import { HttpError } from "../../lib/api/index.ts";
-import { Card, Icon, toast } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { fmt } from "../../lib/util.ts";
 import { D, addExam, removeExam } from "../../lib/diario/estado.ts";
 import type { Exame } from "../../lib/diario/estado.ts";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { classeBotao } from "../../lib/ui/botao.tsx";
 
 const dia = (ms: number) => new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" }).format(new Date(ms)).replace(".", "");
 const ST: Record<string, string> = { dentro: "dentro da referência", fora: "fora da referência", sem_referencia: "sem referência no laudo" };
@@ -24,10 +27,10 @@ function ExameCard({ e }: { e: Exame }) {
   const left = Math.max(0, Math.ceil((e.expiresAt - Date.now()) / 864e5));
   const [sure, setSure] = useState(false); // apagar em 2 toques, sem diálogo
   const del = () => { if (!sure) { setSure(true); return; } removeExam(e.id).catch(() => {}); };
-  return <Card>
+  return <Cartao>
     <div class="row between start"><div style="min-width:0"><p class="kicker">Enviado em {dia(e.createdAt)}{e.summary?.data ? ` · laudo de ${e.summary.data.split("-").reverse().join("/")}` : ""}</p><h3 style="margin-top:2px">{e.label}</h3></div>
-      {sure ? <button type="button" class="btn sm danger" onClick={del}>Apagar?</button>
-        : <button type="button" class="iconbtn" onClick={del} aria-label={`Apagar ${e.label}`}><Icon id="x" /></button>}</div>
+      {sure ? <Botao v="perigo" onClick={del}>Apagar?</Botao>
+        : <BotaoIcone rotulo={`Apagar ${e.label}`} icone="x" onClick={del} />}</div>
     {e.status === "pendente" && <Dica estado="atencao">aguardando o Chat <span class="sub">· o texto é apagado na análise ou em {left} dia(s)</span></Dica>}
     {e.status === "expirado" && <p class="small sub" style="margin-top:8px"><span class="badge">texto apagado</span> 7 dias sem análise. Envie de novo se quiser.</p>}
     {e.summary && <>
@@ -37,7 +40,7 @@ function ExameCard({ e }: { e: Exame }) {
         <span class="tiny sub ex-ref">{m.referencia ? `ref. ${m.referencia} · ` : ""}<b class={`ex-st ${m.status}`}>{ST[m.status]}</b></span></li>)}</ul>
       {e.summary.mudancas.length > 0 && <><h3 style="margin-top:12px">Pontos para conversar com o médico</h3><ul class="small" style="margin:6px 0 0;padding-left:18px;display:grid;gap:4px">{e.summary.mudancas.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
       <Dica estado="info" texto role="note" cls="dia-aviso">{C.EXAM_AVISO}</Dica></>}
-  </Card>;
+  </Cartao>;
 }
 
 interface Previa { texto: string; label: string; resumo: ResumoPii; descartadas: number; suspeito: boolean; /** linhas de resultado (sem a data da coleta) */ resultados: number;
@@ -65,8 +68,8 @@ function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boole
     {p.texto && <div class="ex-previa" tabIndex={0} role="region" aria-label="Texto que será enviado">
       {partesPii(p.texto).map((x, i) => (x.marca ? <mark key={i}>{x.t}</mark> : x.t))}</div>}
     <div class="ex-acoes">
-      <button type="button" class="btn" disabled={busy} onClick={onCancelar}>Cancelar</button>
-      <button type="button" class="btn pri" disabled={busy || bloqueado} aria-describedby={bloqueado ? "exBloqueio" : undefined} onClick={onEnviar}><Icon id="send" />{busy ? "Enviando…" : "Enviar"}</button></div>
+      <Botao disabled={busy} onClick={onCancelar}>Cancelar</Botao>
+      <Botao v="pri" disabled={busy || bloqueado} aria-describedby={bloqueado ? "exBloqueio" : undefined} onClick={onEnviar}><Icon id="send" />{busy ? "Enviando…" : "Enviar"}</Botao></div>
   </>;
 }
 
@@ -111,19 +114,19 @@ export function Exames() {
   return <>
     <p class="kicker">Diário · Saúde</p><h1 style="margin-bottom:14px">Exames</h1>
     <div class="grid dash"><div class="stack">
-      <Card>{previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><h2>Novo exame</h2>
+      <Cartao>{previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><h2>Novo exame</h2>
         <p class="small sub" style="margin-top:4px">O PDF é lido aqui no aparelho e não é guardado. Só o texto vai para o Chat e é apagado depois da análise (no máximo 7 dias). Fica o resumo.</p>
         <label class="f" for="exLabel" style="margin-top:12px">Nome</label>
         <input class="input" id="exLabel" maxLength={80} placeholder="ex.: Exame de sangue de outubro" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
-        <label class="btn full ex-file" style="margin-top:12px"><Icon id="plus" />Escolher PDF (até 5 MB)
+        <label class={classeBotao({ cheio: true, cls: "ex-file" })} style="margin-top:12px"><Icon id="plus" />Escolher PDF (até 5 MB)
           <input type="file" accept="application/pdf" class="ex-file-in" disabled={busy} onChange={(e) => { pickPdf(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} /></label>
         {msg && <p class="small" role="status" style="margin-top:8px">{msg}</p>}
         <label class="f" for="exText" style="margin-top:12px">Texto do laudo</label>
         <textarea class="input" id="exText" rows={6} maxLength={C.EXAM_MAX_TEXT} placeholder="ou cole aqui o texto do laudo" value={text} onInput={(e) => setText(e.currentTarget.value)} />
         <p class="tiny sub num" style="margin-top:4px">{fmt(text.length)} / {fmt(C.EXAM_MAX_TEXT)} caracteres</p>
-        <button type="button" class="btn pri full" style="margin-top:12px" disabled={busy || !text.trim()} onClick={() => conferir()} aria-describedby="exHint">Conferir antes de enviar</button>
-        <p class="tiny sub" id="exHint" style="margin-top:6px">{busy ? "Aguarde: lendo o PDF…" : !text.trim() ? "Falta o texto: escolha um PDF ou cole o laudo acima." : "Antes de enviar, deixamos só as linhas de resultado, tiramos nome, documento e contato, e você confere."}</p></>}</Card></div>
+        <Botao v="pri" cheio style="margin-top:12px" disabled={busy || !text.trim()} onClick={() => conferir()} aria-describedby="exHint">Conferir antes de enviar</Botao>
+        <p class="tiny sub" id="exHint" style="margin-top:6px">{busy ? "Aguarde: lendo o PDF…" : !text.trim() ? "Falta o texto: escolha um PDF ou cole o laudo acima." : "Antes de enviar, deixamos só as linhas de resultado, tiramos nome, documento e contato, e você confere."}</p></>}</Cartao></div>
       <div class="stack">{D.exams.length ? D.exams.map((e) => <ExameCard key={e.id} e={e} />)
-        : <Card><p class="small sub">Nenhum exame ainda. O resumo mostra vitamina D, ferritina, glicemia, perfil lipídico, testosterona, TSH etc., com “dentro/fora da referência” do próprio laudo.</p></Card>}</div></div>
+        : <Cartao><p class="small sub">Nenhum exame ainda. O resumo mostra vitamina D, ferritina, glicemia, perfil lipídico, testosterona, TSH etc., com “dentro/fora da referência” do próprio laudo.</p></Cartao>}</div></div>
   </>;
 }

@@ -3,6 +3,7 @@
 // (exigirFaceId da #62), mesmo com sessão, e o aceite dos termos em dia. Depois, o navegador volta para o destino com um código de uso único.
 import { useEffect, useState } from "preact/hooks";
 import { CONTA_MUDOU_MSG, ErroApi, api, confirmarFaceId, contaDaTela, entrarComPasskey, erroTexto, temPasskey } from "./passkey.ts";
+import { classeBotao, classeCartao } from "../../lib/ui/classes.ts"; // página própria do build: só as classes, sem o JS do app (#504)
 
 interface Info { destino: string; verificado: boolean; conta: { id?: string; nome: string | null } | null; escopos?: string[] }
 type Fase = "carregando" | "pronto" | "voltando" | "vencido";
@@ -55,13 +56,13 @@ export function Autorizar({ req }: { req: string }) {
   return <main class="aut">
     <div class="aut-marca"><span class="aut-logo" aria-hidden="true">C</span>Ciclo</div>
     {fase === "carregando" && <p class="sub" role="status">Carregando…</p>}
-    {fase === "vencido" && <section class="card aut-card">
+    {fase === "vencido" && <section class={classeCartao({ cls: "aut-card" })}>
       <h1>Não deu para continuar</h1>
       <p class="sub aut-p" role="alert">{erro}</p>
       <p class="small sub aut-p">Volte ao app que pediu a conexão, abra Conectores e tente de novo. O pedido vale por 10 minutos.</p>
     </section>}
-    {fase === "voltando" && <section class="card aut-card"><h1>Pronto</h1><p class="sub aut-p" role="status">Voltando para {info?.destino ?? "o app"}…</p></section>}
-    {fase === "pronto" && info && <section class="card aut-card" aria-labelledby="autTitulo">
+    {fase === "voltando" && <section class={classeCartao({ cls: "aut-card" })}><h1>Pronto</h1><p class="sub aut-p" role="status">Voltando para {info?.destino ?? "o app"}…</p></section>}
+    {fase === "pronto" && info && <section class={classeCartao({ cls: "aut-card" })} aria-labelledby="autTitulo">
       <p class="kicker">Conectar ao Ciclo</p>
       <h1 id="autTitulo">Permitir acesso ao seu Ciclo?</h1>
       <div class={`aut-destino${info.verificado ? "" : " nao"}`}>
@@ -76,8 +77,8 @@ export function Autorizar({ req }: { req: string }) {
       <p class="tiny sub aut-p">Nada é apagado pela conexão: apagar dados é só no app. Você desliga quando quiser em Perfil → Sua IA.</p>
       {info.conta && <p class="small aut-p">Conta: <b>{info.conta.nome ?? "sua conta"}</b></p>}
       {!temPasskey() && <p class="small aut-erro" role="alert">Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado.</p>}
-      <button type="button" class="btn pri lg full aut-btn" disabled={busy} onClick={() => decidir(true)}>Permitir com Face ID</button>
-      <button type="button" class="btn full aut-btn" disabled={busy} onClick={() => decidir(false)}>Agora não</button>
+      <button type="button" class={classeBotao({ v: "pri", grande: true, cheio: true, cls: "aut-btn" })} disabled={busy} onClick={() => decidir(true)}>Permitir com Face ID</button>
+      <button type="button" class={classeBotao({ cheio: true, cls: "aut-btn" })} disabled={busy} onClick={() => decidir(false)}>Agora não</button>
       {!info.conta && <p class="tiny sub aut-p">Ainda não tem conta no Ciclo? Peça um convite a quem administra o seu app.</p>}
       {erro && <p class="small aut-erro" role="alert">{erro}</p>}
     </section>}

@@ -10,6 +10,8 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { lsGet, lsSet } from "../../lib/util.ts";
 import { regenerar } from "./estado.ts";
 import "./semana.css";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const KEY = () => `ciclo:sem-academia-dispensada:${SERVER ? S.account?.email ?? "?" : "demo"}`;
 const dispensadaEm = (): string | null => {
@@ -26,21 +28,21 @@ export function AvisoSemAcademia({ fixa, semana }: { fixa?: boolean; semana?: bo
     S.profile.meta = { ...S.profile.meta, avisos: { ...S.profile.meta?.avisos, semAcademia: today } };
     profileChanged(); commit();
   };
-  if (semana) return <div class="card sem-nota sem-nota-academia">
+  if (semana) return <Cartao cls="sem-nota sem-nota-academia">
     <Dica estado="info">Sem academia cadastrada</Dica>
     <p class="small sub">Treino montado com peso corporal{S.profile.equipamentos?.length ? " e o que você marcou" : ""}.</p>
     <div class="sem-acts">
-      <a class="btn" href={href("academias", ["novo"])}>Cadastrar academia</a>
-      <button type="button" class="btn" onClick={() => void regenerar(false)}>Refazer a semana</button>
-      <button type="button" class="btn ghost" onClick={dispensar}>Dispensar por 7 dias</button>
+      <Botao href={href("academias", ["novo"])}>Cadastrar academia</Botao>
+      <Botao onClick={() => void regenerar(false)}>Refazer a semana</Botao>
+      <Botao v="texto" onClick={dispensar}>Dispensar por 7 dias</Botao>
     </div>
-  </div>;
+  </Cartao>;
   return <div class="note sem-academia" role="status">
     <Icon id="gym" /><div class="sem-academia-t">
       <p class="small">Treino montado com peso corporal{S.profile.equipamentos?.length ? " e o que você marcou" : ""}. Falta algum aparelho? <b>Cadastre sua academia</b> e <b>refaça o treino</b>.</p>
       {!fixa && <div class="sem-academia-a">
-        <a class="btn sm" href={href("academias", ["novo"])}><Icon id="plus" />Cadastrar academia</a>
-        <button type="button" class="btn sm ghost" onClick={() => void regenerar(false)}><Icon id="cycle" />Refazer a semana</button></div>}</div>
-    {!fixa && <button type="button" class="iconbtn" aria-label="Dispensar o aviso por 7 dias" onClick={dispensar}><Icon id="x" /></button>}
+        <Botao href={href("academias", ["novo"])}><Icon id="plus" />Cadastrar academia</Botao>
+        <Botao v="texto" onClick={() => void regenerar(false)}><Icon id="cycle" />Refazer a semana</Botao></div>}</div>
+    {!fixa && <BotaoIcone rotulo="Dispensar o aviso por 7 dias" icone="x" onClick={dispensar} />}
   </div>;
 }

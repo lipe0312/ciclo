@@ -3,6 +3,7 @@
 import { C, S, today } from "../store/index.ts";
 import { Icon, toast } from "../ui/index.tsx";
 import { MapaMusculos } from "../mapa-musculos/index.tsx";
+import { BotaoIcone } from "../ui/botao.tsx";
 
 const REGIONS: [C.Region, string][] = [["ombro", "Ombro"], ["bracos", "Braços"], ["peito", "Peito"], ["costas", "Costas"], ["pernas", "Pernas"], ["core", "Core"]];
 
@@ -34,9 +35,9 @@ export function SeletorPrioridades({ onChange, size = "sm" }: { onChange: () => 
     <MapaMusculos selected={subs} onToggle={toggle} size={size} />
     <ol class="prio-list" aria-label="Suas prioridades, em ordem">
       {subs.map((s, i) => <li key={s}><b class="num prio-n">{i + 1}</b><span class="prio-nm">{C.SUB_MUSCLES[s].nm}</span>
-        <button type="button" class="iconbtn" aria-label={`Subir ${C.SUB_MUSCLES[s].nm}`} disabled={i === 0} onClick={() => move(i, -1)}><Icon id="arrow" style="transform:rotate(-90deg)" /></button>
-        <button type="button" class="iconbtn" aria-label={`Descer ${C.SUB_MUSCLES[s].nm}`} disabled={i === subs.length - 1} onClick={() => move(i, 1)}><Icon id="arrow" style="transform:rotate(90deg)" /></button>
-        <button type="button" class="iconbtn" aria-label={`Tirar ${C.SUB_MUSCLES[s].nm}`} onClick={() => toggle(s)}><Icon id="x" /></button></li>)}
+        <BotaoIcone rotulo={`Subir ${C.SUB_MUSCLES[s].nm}`} disabled={i === 0} onClick={() => move(i, -1)}><Icon id="arrow" style="transform:rotate(-90deg)" /></BotaoIcone>
+        <BotaoIcone rotulo={`Descer ${C.SUB_MUSCLES[s].nm}`} disabled={i === subs.length - 1} onClick={() => move(i, 1)}><Icon id="arrow" style="transform:rotate(90deg)" /></BotaoIcone>
+        <BotaoIcone rotulo={`Tirar ${C.SUB_MUSCLES[s].nm}`} icone="x" onClick={() => toggle(s)} /></li>)}
       {!subs.length && <li class="small sub prio-empty">Toque no desenho. A ordem do toque é a ordem de importância. Ex.: ombro lateral, bíceps, tríceps.</li>}
     </ol>
     <details class="prio-lista"><summary>Prefiro escolher pela lista</summary>

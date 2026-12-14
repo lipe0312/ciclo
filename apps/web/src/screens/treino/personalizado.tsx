@@ -5,16 +5,18 @@ import { useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { S, commit } from "../../lib/store/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
-import { Card, Icon, toast } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
 import { go, href } from "../../lib/roteador/index.ts";
 import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 export const SeloPersonalizado = () => <span class="badge info">personalizado</span>;
 
-function LinkVideo({ url, cls = "btn sm" }: { url: string | null; cls?: string }) {
+function LinkVideo({ url }: { url: string | null }) {
   const v = C.normalizarYoutube(url);
-  return v ? <a class={cls} href={v} target="_blank" rel="noopener noreferrer"><Icon id="play" />Ver demonstração</a> : null;
+  return v ? <Botao href={v} target="_blank" rel="noopener noreferrer"><Icon id="play" />Ver demonstração</Botao> : null;
 }
 
 /** No card do treino: a descrição, o vídeo (se houver) e o atalho para editar. */
@@ -24,7 +26,7 @@ export function InfoPersonalizado({ id }: { id: string }) {
   return <div class="pers">
     <p class="small pers-desc">{p.descricao}</p>
     <div class="row wrapx" style="gap:8px;margin-top:8px"><LinkVideo url={p.videoUrl} />
-      <a class="btn sm ghost" href={href("treino", ["exercicio", id])}><Icon id="edit" />Editar exercício</a></div></div>;
+      <Botao v="texto" href={href("treino", ["exercicio", id])}><Icon id="edit" />Editar exercício</Botao></div></div>;
 }
 
 /** #treino/exercicio/cus_…: ver, editar (nome, descrição, vídeo) e apagar. */
@@ -58,11 +60,11 @@ export function DetalhePersonalizado({ id }: { id: string }) {
     <p class="kicker">{C.MUSCLES[p.musculo]?.nm ?? p.musculo} · {ap}</p>
     <div class="row wrapx" style="gap:8px;margin:2px 0 14px"><h1>{p.nome}</h1><SeloPersonalizado /></div>
     <div class="grid dash"><div class="stack">
-      <Card><h2>Como fazer</h2><p class="small pers-desc">{p.descricao}</p>
-        <div class="row wrapx" style="gap:8px;margin-top:10px"><LinkVideo url={p.videoUrl} cls="btn" /></div>
-        <p class="tiny sub" style="margin-top:10px">{p.criadoPor === "ia" ? "Criado pela IA porque o catálogo não tinha este movimento." : "Criado por você."}</p></Card>
+      <Cartao><h2>Como fazer</h2><p class="small pers-desc">{p.descricao}</p>
+        <div class="row wrapx" style="gap:8px;margin-top:10px"><LinkVideo url={p.videoUrl} /></div>
+        <p class="tiny sub" style="margin-top:10px">{p.criadoPor === "ia" ? "Criado pela IA porque o catálogo não tinha este movimento." : "Criado por você."}</p></Cartao>
     </div><div class="stack">
-      <Card><h2>Editar</h2>
+      <Cartao><h2>Editar</h2>
         <form class="stack" style="gap:12px;margin-top:8px" onSubmit={salvar}>
           <div><label class="f" for="pers-nome">Nome</label>
             <input id="pers-nome" class="input" maxLength={C.NOME_PERSONALIZADO_MAX} value={f.nome} onInput={(e) => setF({ ...f, nome: e.currentTarget.value })} /></div>
@@ -71,12 +73,12 @@ export function DetalhePersonalizado({ id }: { id: string }) {
           <div><label class="f" for="pers-video">Vídeo do YouTube (opcional)</label>
             <input id="pers-video" class="input" type="url" inputMode="url" placeholder="https://youtu.be/…" value={f.videoUrl} onInput={(e) => setF({ ...f, videoUrl: e.currentTarget.value })} /></div>
           {erro && <p class="small" role="alert" style="color:var(--bad)">{erro}</p>}
-          <div><button type="submit" class="btn pri" disabled={busy}>Salvar</button></div>
+          <div><Botao v="pri" type="submit" disabled={busy}>Salvar</Botao></div>
         </form>
         <div class="pers-perigo">
           {confirmando && <p class="small" role="alert" style="margin-bottom:8px">Apagar de vez? O que você já registrou dele continua no histórico.</p>}
-          <div class="row wrapx" style="gap:8px"><button type="button" class="btn danger" disabled={busy} onClick={apagar}>{confirmando ? "Confirmar apagar" : "Apagar exercício"}</button>
-            {confirmando && <button type="button" class="btn ghost" disabled={busy} onClick={() => setConfirmando(false)}>Cancelar</button>}</div>
-        </div></Card>
+          <div class="row wrapx" style="gap:8px"><Botao v="perigo" disabled={busy} onClick={apagar}>{confirmando ? "Confirmar apagar" : "Apagar exercício"}</Botao>
+            {confirmando && <Botao v="texto" disabled={busy} onClick={() => setConfirmando(false)}>Cancelar</Botao>}</div>
+        </div></Cartao>
     </div></div></>;
 }

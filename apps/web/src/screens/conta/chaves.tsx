@@ -13,6 +13,8 @@ import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
 import { BotaoPerigo } from "./dois-toques.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 type Provedor = C.ProvedorIa;
 type Esforco = "baixo" | "medio" | "alto";
@@ -94,11 +96,11 @@ function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: s
           <input id={`tm-${k.id}`} class="input num" inputMode="decimal" value={mes0} maxLength={6} onInput={(e) => setMes0((e.currentTarget as HTMLInputElement).value)} /></div>
       </div>
       <p class="tiny sub">Baixar vale na hora. Subir pede o Face ID e só vale 24 h depois.</p>
-      <button type="submit" class="btn sm" disabled={!!busy}>{busy === `l${k.id}` ? "Salvando…" : "Salvar tetos"}</button>
+      <Botao type="submit" disabled={!!busy}>{busy === `l${k.id}` ? "Salvando…" : "Salvar tetos"}</Botao>
     </form>
     {k.pendente && <div class="note chv-pend" role="status"><Icon id="info" />
       <span class="num chv-pend-txt">Subida pendente: {usd(k.pendente.tetoDia)}/dia e {usd(k.pendente.tetoMes)}/mês, vale a partir de {quando(k.pendente.valeEm)}.</span>
-      <button type="button" class="btn sm" disabled={!!busy} onClick={cancelarSubida}>Cancelar subida</button></div>}
+      <Botao disabled={!!busy} onClick={cancelarSubida}>Cancelar subida</Botao></div>}
     <div class="chv-grade">
       <div><label class="f" for={`m-${k.id}`}>Modelo</label>
         <select id={`m-${k.id}`} class="input" value={k.modelo ?? ""} disabled={!!busy} onChange={(e) => patch({ modelo: (e.currentTarget as HTMLSelectElement).value }, "Modelo salvo")}>
@@ -110,15 +112,15 @@ function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: s
     {trocando && <form class="conta-form" onSubmit={(e) => { e.preventDefault(); trocar(); }} noValidate>
       <CampoChave id={`nova-${k.id}`} rotulo={`Chave nova da ${k.nomeProvedor}`} refEl={novaRef} />
       <div class="conta-duas">
-        <button type="button" class="btn" onClick={() => { tirarChave(novaRef); setTrocando(false); }}>Cancelar</button>
-        <button type="submit" class="btn pri" disabled={!!busy}>{busy === `t${k.id}` ? "Validando…" : "Validar e trocar"}</button>
+        <Botao onClick={() => { tirarChave(novaRef); setTrocando(false); }}>Cancelar</Botao>
+        <Botao v="pri" type="submit" disabled={!!busy}>{busy === `t${k.id}` ? "Validando…" : "Validar e trocar"}</Botao>
       </div>
     </form>}
     {!trocando && <div class="chv-acoes">
-      <button type="button" class="btn sm" disabled={!!busy} onClick={() => setTrocando(true)}>Trocar chave</button>
+      <Botao disabled={!!busy} onClick={() => setTrocando(true)}>Trocar chave</Botao>
       {k.ativo && k.pausada
-        ? <button type="button" class="btn sm" disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</button>
-        : <button type="button" class="btn sm" disabled={!!busy} onClick={() => patch({ ativo: !k.ativo }, k.ativo ? "Chave desativada" : "Chave ativada")}>{k.ativo ? "Desativar" : "Ativar"}</button>}
+        ? <Botao disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</Botao>
+        : <Botao disabled={!!busy} onClick={() => patch({ ativo: !k.ativo }, k.ativo ? "Chave desativada" : "Chave ativada")}>{k.ativo ? "Desativar" : "Ativar"}</Botao>}
       <BotaoPerigo cls="sm" nome={`Apagar a chave ${k.apelido}`} rotulo="Apagar" armado="Toque de novo: some agora" aviso="Some do servidor agora; o histórico de uso fica, sem a chave. Toque de novo em 3 s." disabled={!!busy} onConfirmar={() =>
         act(`d${k.id}`, async () => { await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`); toast("Chave apagada"); await onMudou(); })} />
     </div>}
@@ -173,21 +175,21 @@ export function Chaves({ demo = false, inicial }: { demo?: boolean; inicial?: Pr
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {lista?.padraoServidor.openai && <div class="note"><Icon id="info" />O app tem uma chave de reserva do dono (OpenAI). Se você cadastrar a sua, a sua tem prioridade.</div>}
 
-    <section class="card conta-sec" aria-labelledby="chv-suas">
+    <Cartao tag="section" cls="conta-sec" aria-labelledby="chv-suas">
       <h2 id="chv-suas">Suas chaves</h2>
       {!lista && <p class="small sub" aria-busy="true">{erro ? "Lista indisponível agora." : "Carregando…"}</p>}
       {lista && !lista.chaves.length && <p class="small sub">Nenhuma chave ainda. O Chat conectado já funciona sem chave; cadastre uma só se quiser usar a sua própria conta de API.</p>}
       <ul class="conta-list chv-lista">{lista?.chaves.map((k) => <Item key={k.id} k={k} busy={busy} act={act} onMudou={load} />)}</ul>
-    </section>
+    </Cartao>
 
-    <form class="card conta-sec conta-form" aria-labelledby="chv-nova" onSubmit={(e) => { e.preventDefault(); salvar(); }} noValidate autocomplete="off">
+    <Cartao tag="form" cls="conta-sec conta-form" aria-labelledby="chv-nova" onSubmit={(e) => { e.preventDefault(); salvar(); }} noValidate autocomplete="off">
       <h2 id="chv-nova">Cadastrar chave</h2>
       <label class="f" for="chv-prov">Provedor</label>
       <select id="chv-prov" class="input" value={prov} onChange={(e) => setProv((e.currentTarget as HTMLSelectElement).value as typeof prov)}>{(nomes.length ? nomes : DEMO.provedores).map((p) =>
         <option key={p.id} value={p.id}>{NOME_SELECT[p.id] ?? p.nome}</option>)}</select>
       {aviso && <div class="note warn" role="note"><Icon id="warn" /><span style="flex:1">{aviso}</span>
         {entendi[prov] ? <span class="badge ok"><Icon id="check" />entendido</span>
-          : <button type="button" class="btn sm" onClick={() => setEntendi({ ...entendi, [prov]: true })}>Entendi</button>}</div>}
+          : <Botao onClick={() => setEntendi({ ...entendi, [prov]: true })}>Entendi</Botao>}</div>}
       <label class="f" for="chv-apelido">Apelido (opcional)</label>
       <input id="chv-apelido" class="input" value={apelido} maxLength={40} autocomplete="off" onInput={(e) => setApelido((e.currentTarget as HTMLInputElement).value)} />
       <CampoChave id="chv-chave" rotulo="Chave de API" refEl={chaveRef} />
@@ -199,7 +201,7 @@ export function Chaves({ demo = false, inicial }: { demo?: boolean; inicial?: Pr
       </div>
       <p class="tiny sub">Ao salvar, o app confere a chave no provedor (lista os modelos dela) e pede o Face ID. Bateu o teto, para e avisa. Todas as chaves juntas gastam no máximo {usd(lista?.tetoConta ?? C.CHAVE_TETO_CONTA_CENT.mes / 100)} por mês.</p>
       {motivo && <p id="chv-motivo" class="note warn" role="status"><Icon id="warn" />{motivo}</p>}
-      <button type="submit" class="btn pri full chv-salvar" disabled={!!busy || !!motivo} aria-describedby={motivo ? "chv-motivo" : undefined}>{busy === "nova" ? "Validando…" : "Validar e salvar"}</button>
-    </form>
+      <Botao v="pri" cheio cls="chv-salvar" type="submit" disabled={!!busy || !!motivo} aria-describedby={motivo ? "chv-motivo" : undefined}>{busy === "nova" ? "Validando…" : "Validar e salvar"}</Botao>
+    </Cartao>
   </>;
 }

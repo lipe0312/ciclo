@@ -1,11 +1,12 @@
 // Painel da semana: média de 7 dias de kcal e proteína contra a meta, aderência à proteína, distribuição por refeição e top proteínas.
 // #115 Os dias entram com as regras de Configurações de métricas; valor com refeição completada pela média vem com "≈".
 import { MEAL_NM } from "@ciclo/core";
-import { Card } from "../../lib/ui/index.tsx";
+
 import { BarraSimples } from "../../lib/grafico/index.tsx";
 import { detalheBebida } from "./bebida.tsx";
 import { foodPanel, oQueEntra } from "./medias.ts";
 import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
+import { Painel } from "../../lib/ui/painel.tsx";
 
 /** Sete colunas (uma por dia) com a marca da meta. O valor sempre vem escrito embaixo; a cor nunca é o único sinal. */
 function Colunas({ dias, meta, unit, bate }: { dias: { date: string; v: number; logged: boolean; est?: boolean }[]; meta: number; unit: string; bate: (v: number) => boolean }) {
@@ -24,7 +25,7 @@ function Colunas({ dias, meta, unit, bate }: { dias: { date: string; v: number; 
 
 const sign = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
 
-export function Painel() {
+export function PainelSemana() {
   const { cur, prev, top, targets, semana, estimado } = foodPanel();
   const bebida = semana.bebida, detalhe = detalheBebida({ ...bebida, estimado });
   const resumoBebida = bebida.dias > 0 && <p class="small num" style="margin-top:var(--sp-2)">Bebida alcoólica em <b>{bebida.dias} {bebida.dias === 1 ? "dia" : "dias"}</b>{detalhe && <span class="sub"> · {detalhe}</span>}</p>;
@@ -32,9 +33,8 @@ export function Painel() {
   const est = (d: { estimadas: unknown[] }) => d.estimadas.length > 0;
   const dk = cur.avgKcal != null && prev.avgKcal != null ? cur.avgKcal - prev.avgKcal : null;
   const dp = cur.avgProt != null && prev.avgProt != null ? cur.avgProt - prev.avgProt : null;
-  return <Card>
-    <p class="kicker">Painel · últimos 7 dias</p>
-    {semDados ? <><p class="small sub" style="margin-top:8px">Nenhuma refeição nos últimos 7 dias. Registre o que comeu e a média aparece aqui. {oQueEntra()}</p>{resumoBebida}</> : <>
+  return <Painel kicker="Painel · últimos 7 dias">
+    {semDados ? <><p class="small sub">Nenhuma refeição nos últimos 7 dias. Registre o que comeu e a média aparece aqui. {oQueEntra()}</p>{resumoBebida}</> : <>
       <div class="grid g2" style="margin-top:10px;gap:14px">
         <div><p class="small sub">Calorias (média)</p><p class="big num" style="margin-top:4px">{fmt(cur.avgKcal!)}</p>
           <p class="small sub num">meta {fmt(targets.kcal)} · {cur.kcalPct}%{dk != null && <> · {sign(dk)} vs. semana anterior</>}</p></div>
@@ -60,5 +60,5 @@ export function Painel() {
       {top.length > 0 && <><hr /><h3 class="small" style="margin-bottom:8px">O que mais te dá proteína</h3>
         {top.map((t) => <div key={t.label} class="row between small" style="padding:3px 0"><span>{t.label}</span><span class="sub num">{fmt(t.prot)} g · {t.times}×</span></div>)}</>}
     </>}
-  </Card>;
+  </Painel>;
 }

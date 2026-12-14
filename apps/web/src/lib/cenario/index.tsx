@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import { SERVER } from "../api/index.ts";
 import { chavesDoCiclo, ehLocalhost } from "./regras.ts";
 import { toast } from "../ui/index.tsx";
+import { Botao } from "../ui/botao.tsx";
 
 async function resetar(setBusy: (b: boolean) => void) {
   setBusy(true);
@@ -23,5 +24,5 @@ export function BotaoCenario() {
     fetch("/api/dev/cenario", { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((j: { nome?: string } | null) => setNome(j?.nome ?? null)).catch(() => {});
   }, []);
   if (!nome) return null;
-  return <button type="button" class="cenario-btn" disabled={busy} onClick={() => resetar(setBusy)} title={`Volta o cenário ${nome} ao início`} aria-label={`Resetar o cenário ${nome}`}>{busy ? "…" : "↺ cenário"}</button>;
+  return <Botao v="texto" cls="cenario-btn" carregando={busy} onClick={() => resetar(setBusy)} title={`Volta o cenário ${nome} ao início`} aria-label={`Resetar o cenário ${nome}`}>↺ cenário</Botao>;
 }

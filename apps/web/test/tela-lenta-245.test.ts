@@ -59,7 +59,7 @@ test("import rejeitado: mostra o erro, o rodapé e abre ao tentar de novo", asyn
   assert.ok(texto(raiz).includes("Não deu para abrir esta tela"), texto(raiz));
   assert.ok(texto(raiz).includes("Termos") && texto(raiz).includes("Privacidade"), "o rodapé com os links aparece");
   falhar = false;
-  raiz.porClasse("btn")[0].click();
+  raiz.porClasse("botao")[0].click();
   await espera(250);
   assert.ok(texto(raiz).includes("Tela aberta"), texto(raiz));
 });

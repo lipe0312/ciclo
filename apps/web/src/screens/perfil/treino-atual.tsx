@@ -12,6 +12,7 @@ import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { regenerar } from "../semana/estado.ts";
 import "./treino-atual.css";
 import { BotaoPerigo, useDoisToques } from "../conta/dois-toques.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 type G = C.GrupoTreino;
 const TOPO = 8; // exercícios por grupo antes do "Ver todos"
@@ -131,10 +132,9 @@ function Divisao({ d, idx, onRemover }: { d: C.DivisaoAtual; idx: number; onRemo
         <div class="ta-item-nm"><b>{nomeEx(it)}</b>
           <span class="tiny sub">{C.ehLivre(it) ? <><span class="badge">personalizado</span> {C.GRUPO_TREINO_NM[it.grupo]}</> : (() => { const p = C.partePrincipal(EXB[it.id] ?? {}); return p ? C.parteCurta(p) : ""; })()}</span></div>
         {!C.ehLivre(it) && <ComoFaz it={it} />}
-        <button type="button" class="btn ghost sm ta-x" aria-label={`Tirar ${nomeEx(it)}`} onClick={() => tirar(d, it)}><Icon id="x" /></button>
+        <Botao v="texto" cls="ta-x" aria-label={`Tirar ${nomeEx(it)}`} onClick={() => tirar(d, it)}><Icon id="x" /></Botao>
       </div>)}</div>}
-    <button type="button" class="btn full" style="margin-top:14px" disabled={gravando || !d.exercicios.length}
-      onClick={async () => { setGravando(true); try { if (await salvarTreino(d.nome)) { setSalvo(d.nome); setTimeout(() => setSalvo(null), 3000); } } finally { setGravando(false); } }}><Icon id="check" />{gravando ? "Salvando…" : salvo === d.nome ? `${d.nome} salvo` : `Concluir ${d.nome}`}</button>
+    <Botao cheio style="margin-top:14px" disabled={gravando || !d.exercicios.length} onClick={async () => { setGravando(true); try { if (await salvarTreino(d.nome)) { setSalvo(d.nome); setTimeout(() => setSalvo(null), 3000); } } finally { setGravando(false); } }}><Icon id="check" />{gravando ? "Salvando…" : salvo === d.nome ? `${d.nome} salvo` : `Concluir ${d.nome}`}</Botao>
     <BotaoPerigo cls="ghost sm" rotulo="Remover este treino" armado="Toque de novo para remover" aviso={d.exercicios.length ? "Os exercícios deste treino saem junto." : undefined} onConfirmar={onRemover} />
   </div>;
 }
@@ -199,7 +199,7 @@ export default function TreinoAtual() {
     </>}
     <div class="ta-cta">
       <p class="tiny sub" role="status">{resposta === "sim" ? `${divs.length} treino${divs.length > 1 ? "s" : ""} · ${total} exercício${total === 1 ? "" : "s"} · salva sozinho a cada toque` : "Salva sozinho a cada toque."}</p>
-      {resposta && <button type="button" class="btn pri full" disabled={busy} onClick={refazer}><Icon id="cycle" />{busy ? "Refazendo…" : "Salvar e refazer a semana"}</button>}
+      {resposta && <Botao v="pri" cheio disabled={busy} onClick={refazer}><Icon id="cycle" />{busy ? "Refazendo…" : "Salvar e refazer a semana"}</Botao>}
     </div>
   </div>;
 }

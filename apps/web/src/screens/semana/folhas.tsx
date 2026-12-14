@@ -10,6 +10,7 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { DOW_NM, dowIdx } from "../../lib/util.ts";
 import { acaoDia, desmarcar, diaDe, empurrar, getSemana, marcar, podeDesmarcar, podeNaoTreinei, previaEmpurrar, previaRegenerar, regenerar } from "./estado.ts";
 import type { Dia, Empurrao } from "./estado.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 export const diaCurto = (date: string) => `${DOW_NM[dowIdx(date)]} ${Number(date.slice(8, 10))}`;
 export const aberto = (d: Dia) => ["hoje", "planejado", "folga", "livre"].includes(d.status) && d.date >= today;
@@ -66,8 +67,8 @@ function Trocar() {
         </select></label> : <Dica estado="info">Cadastre uma academia para escolher onde treinar neste dia.</Dica>}
       <div><span class="f">Formato</span><Seg opts={[["tradicional", "Normal"], ["superserie", "Superséries"], ["circuito", "Circuito"]]} value={r.format ?? "tradicional"} onPick={(v) => up({ format: v as C.Format })} label="Formato" /></div>
     </div>
-    <div class="sem-rodape"><button type="button" class="btn pri lg full" disabled={gravando} onClick={() => gerar(limpo())}>Gerar este dia</button></div>
-    {d.source === "voce" && <button type="button" class="btn ghost full" style="margin-top:8px" disabled={gravando} onClick={() => gerar({})}>Voltar ao automático</button>}
+    <div class="sem-rodape"><Botao v="pri" grande cheio disabled={gravando} onClick={() => gerar(limpo())}>Gerar este dia</Botao></div>
+    {d.source === "voce" && <Botao v="texto" cheio style="margin-top:8px" disabled={gravando} onClick={() => gerar({})}>Voltar ao automático</Botao>}
     {gravando && <Salvando />}</>;
 }
 
@@ -106,9 +107,9 @@ function Mover({ date }: { date: string }) {
         <span class="small">{treino && livre ? "Mover para cá" : "Trocar"}</span></button>;
     })}</div>
     <hr />
-    {treino && <button type="button" class="btn full" style="margin-bottom:8px" disabled={gravando} onClick={() => abrirTrocar(d)}>Trocar geração do treino</button>}
-    {treino ? <button type="button" class="btn danger full" disabled={gravando} onClick={folga}>{confirmaFolga ? "Confirmar folga" : "Marcar folga neste dia"}</button>
-      : <button type="button" class="btn pri lg full" disabled={gravando} onClick={() => go({ action: date === today ? "extra" : "treino" }, date === today ? "Treino extra montado" : "Treino planejado")}>{date === today ? "Treinar hoje (extra)" : "Planejar treino neste dia"}</button>}
+    {treino && <Botao cheio style="margin-bottom:8px" disabled={gravando} onClick={() => abrirTrocar(d)}>Trocar geração do treino</Botao>}
+    {treino ? <Botao v="perigo" cheio disabled={gravando} onClick={folga}>{confirmaFolga ? "Confirmar folga" : "Marcar folga neste dia"}</Botao>
+      : <Botao v="pri" grande cheio disabled={gravando} onClick={() => go({ action: date === today ? "extra" : "treino" }, date === today ? "Treino extra montado" : "Treino planejado")}>{date === today ? "Treinar hoje (extra)" : "Planejar treino neste dia"}</Botao>}
     {confirmaFolga && <Dica estado="atencao" role="status">O treino deste dia será retirado. Toque de novo em até 3 segundos.</Dica>}
     {gravando && <Salvando />}</>;
 }
@@ -122,11 +123,9 @@ function Falta({ d, aviso }: { d: Dia; aviso: boolean }) {
   return <><SheetHead kicker={diaCurto(d.date)} title={corrigir ? "Corrigir presença" : "Treinou neste dia?"} />
     <p class="small sub sem-folha-texto">A resposta reorganiza os próximos treinos.</p>
     <div class="sem-opcoes">
-      {!corrigir && <button type="button" class="btn pri lg full" disabled={gravando} onClick={() => void salvar(() => marcar(d, true))}>Treinei</button>}
-      {(corrigir || aviso || podeNaoTreinei(d)) && <button type="button" class="btn full" disabled={gravando}
-        onClick={() => void salvar(() => corrigir ? desmarcar(d) : marcar(d, false))}>{corrigir ? "Mudar para não treinei" : "Não treinei"}</button>}
-      {aviso && <button type="button" class="btn full" disabled={gravando}
-        onClick={() => void salvar(() => acaoDia(d.date, { action: "falta", resposta: "folga" }, "Folga registrada"))}>Folga planejada</button>}
+      {!corrigir && <Botao v="pri" grande cheio disabled={gravando} onClick={() => void salvar(() => marcar(d, true))}>Treinei</Botao>}
+      {(corrigir || aviso || podeNaoTreinei(d)) && <Botao cheio disabled={gravando} onClick={() => void salvar(() => corrigir ? desmarcar(d) : marcar(d, false))}>{corrigir ? "Mudar para não treinei" : "Não treinei"}</Botao>}
+      {aviso && <Botao cheio disabled={gravando} onClick={() => void salvar(() => acaoDia(d.date, { action: "falta", resposta: "folga" }, "Folga registrada"))}>Folga planejada</Botao>}
       {gravando && <Salvando />}
     </div></>;
 }
@@ -155,8 +154,8 @@ function Regenerar() {
       : reg.diff.map((x) => <div key={x.date} class="sem-diff-dia"><p class="small"><b>{diaCurto(x.date)}</b> · <span class="sub">{x.before}</span> → <b>{x.after}</b></p>
         {x.lines.length > 0 && <ul>{x.lines.map((l, i) => <li key={i} class={l.startsWith("+") ? "mais" : l.startsWith("−") ? "menos" : ""}>{l}</li>)}</ul>}</div>)}</div>
     <div class="sem-rodape">
-      <button type="button" class="btn" style="flex:1" onClick={closeSheet}>Cancelar</button>
-      {!!reg.diff?.length && <button type="button" class="btn pri lg" disabled={gravando} onClick={() => salvar(() => regenerar(reg.reset))}>Aplicar</button>}</div>
+      <Botao style="flex:1" onClick={closeSheet}>Cancelar</Botao>
+      {!!reg.diff?.length && <Botao v="pri" grande disabled={gravando} onClick={() => salvar(() => regenerar(reg.reset))}>Aplicar</Botao>}</div>
     {gravando && <Salvando />}</>;
 }
 
@@ -183,7 +182,7 @@ function Empurrar() {
       : p.moves.map((m) => <div key={m.de} class="sem-diff-dia"><p class="small"><b>{m.nome}</b></p>
         <p class="small sub">{diaCurto(m.de)} → {m.para ? <b>{diaCurto(m.para)}</b> : "sai da semana · volta para o orçamento"}</p></div>)}</div>
     <div class="sem-rodape">
-      <button type="button" class="btn" style="flex:1" onClick={closeSheet}>Cancelar</button>
-      {!!p?.moves.length && <button type="button" class="btn pri lg" disabled={gravando} onClick={() => salvar(empurrar)}>Empurrar</button>}</div>
+      <Botao style="flex:1" onClick={closeSheet}>Cancelar</Botao>
+      {!!p?.moves.length && <Botao v="pri" grande disabled={gravando} onClick={() => salvar(empurrar)}>Empurrar</Botao>}</div>
     {gravando && <Salvando />}</>;
 }

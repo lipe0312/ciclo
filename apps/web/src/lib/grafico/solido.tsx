@@ -10,6 +10,8 @@ import { fmt } from "../util.ts";
 import { Chip } from "../ui/index.tsx";
 import { definirTabelasNoLugar, useTabelasNoLugar } from "./preferencia.ts";
 import "./grafico.css";
+import { BotaoIcone } from "../ui/botao.tsx";
+import { Cartao } from "../ui/cartao.tsx";
 
 const W = 326;
 let contador = 0;
@@ -90,15 +92,15 @@ export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soT
   const prefAnt = useRef(pref);
   useEffect(() => { if (prefAnt.current !== pref) { prefAnt.current = pref; setLocal(null); } }, [pref]);
   const emTabela = soTabela || (local ?? pref), [num, un] = valor ? partirValor(valor) : ["", ""];
-  return <article class={`card gr-card ${cls}`.trim()}>
+  return <Cartao tag="article" cls={`gr-card ${cls}`.trim()}>
     <header class="gr-cab"><div class="gr-tit"><p class="kicker">{titulo}</p>
       {valor && <p class="gr-val"><b class="num">{num}</b>{un && <> <span>{un}</span></>}</p>}
       {sub && <p class="sub small">{sub}</p>}</div>
       {tabela && !soTabela && <div class="gr-bts">
-        <button type="button" class="iconbtn" aria-label={`Repetir a animação: ${nome}`} onClick={() => { setLocal(false); setCiclo((c) => c + 1); }}>
-          <Icone><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></Icone></button>
-        <button type="button" class="iconbtn" aria-pressed={emTabela} aria-label={`Ver ${nome} como tabela`} onClick={() => setLocal(!emTabela)}>
-          <Icone><path d="M12 3v18" /><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M3 9h18" /><path d="M3 15h18" /></Icone></button>
+        <BotaoIcone rotulo={`Repetir a animação: ${nome}`} onClick={() => { setLocal(false); setCiclo((c) => c + 1); }}>
+          <Icone><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></Icone></BotaoIcone>
+        <BotaoIcone rotulo={`Ver ${nome} como tabela`} aria-pressed={emTabela} onClick={() => setLocal(!emTabela)}>
+          <Icone><path d="M12 3v18" /><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M3 9h18" /><path d="M3 15h18" /></Icone></BotaoIcone>
       </div>}</header>
     {antes}
     {emTabela && tabela
@@ -107,7 +109,7 @@ export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soT
         <tbody>{tabela.linhas.map((l, k) => <tr key={k}>{l.map((c, j) => j ? <td key={j}>{c}</td> : <th key={j} scope="row">{c}</th>)}</tr>)}</tbody></table>
       : <Ordem.Provider value={ordem}><div key={ciclo} style="display:contents">{children}</div></Ordem.Provider>}
     {depois}
-  </article>;
+  </Cartao>;
 }
 
 /** Chip "Tabelas no lugar dos gráficos" (preferência deste aparelho). */

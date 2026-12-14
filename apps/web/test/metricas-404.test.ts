@@ -38,7 +38,7 @@ test("puxão: o box é alvo do elástico (≤ 10 px, gel ao soltar) e o CSS deix
 test("reduzir movimento: sem lente, sem cascata, sem mola; tudo já cheio", () => {
   const r = bloco(css, "@media (prefers-reduced-motion:reduce)");
   assert.match(r, /\.mets :is\(\.met,\.met-vazio\)\{opacity:1!important;animation:none!important\}/);
-  assert.match(r, /\.met-barra>span,\.met-sem-b\{animation:none!important;transform:none!important\}/);
+  assert.match(r, /\.barra>span,\.met-sem-b\{animation:none!important;transform:none!important\}/);
   assert.match(r, /\.met-anel-v\{animation:none!important;stroke-dashoffset:calc\(100 - var\(--p\)\)!important\}/);
   assert.match(r, /\.met-nivel\{animation:none!important;translate:0 calc\(100% - var\(--p\) \* 1%\)!important\}/);
   assert.match(r, /\.met::after,\.met-luz\{display:none\}/);
@@ -58,6 +58,6 @@ test("Econômico: sem escalonar e no máximo 320 ms no total (entrada, preenchim
 });
 
 test("anel e barra: vão entre preenchimento e trilho (o destaque não chega a 3:1 do trilho em todos os temas)", () => {
-  assert.match(css, /--met-sep:/); assert.match(css, /\.met-barra>span\{[^}]*box-shadow:3px 0 0 var\(--met-sep\)/);
+  assert.match(css, /--met-sep:/); assert.match(css, /--barra-sep:var\(--met-sep\)/); assert.match(ler("lib/ui/ui.css"), /\.barra>span\{[^}]*box-shadow:3px 0 0 var\(--barra-sep/);
   assert.match(ler("screens/hoje/met-grafico.tsx"), /const inicio = pct \+ 7, fim = 93/);
 });

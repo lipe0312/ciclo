@@ -5,6 +5,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { PILULA, acessoMaisNoTopo } from "../../nav.ts";
 import { Icon } from "../ui/index.tsx";
 import "./pilula.css";
+import { BotaoIcone } from "../ui/botao.tsx";
 
 export function Pilula({ indice }: { indice: number }) {
   const nav = useRef<HTMLElement>(null);
@@ -29,4 +30,4 @@ export function Pilula({ indice }: { indice: number }) {
 }
 
 /** Primeiros passos pendentes escondem a pílula (tela cheia): o acesso a Mais e Conta fica no topo. */
-export const BotaoMais = ({ screen, adm }: { screen: string; adm: boolean }) => acessoMaisNoTopo(screen, adm) ? <a class="iconbtn only-mobile" href="#mais" aria-label="Mais opções"><Icon id="more" /></a> : null;
+export const BotaoMais = ({ screen, adm }: { screen: string; adm: boolean }) => acessoMaisNoTopo(screen, adm) ? <BotaoIcone rotulo="Mais opções" icone="more" cls="only-mobile" href="#mais" /> : null;

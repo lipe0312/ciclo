@@ -186,7 +186,7 @@ test("Estado e Esqueleto: papéis de acessibilidade e a ação única", () => {
   const raiz = (n: unknown) => { const r = document.createElement("div") as unknown as No; raizes.push(r); M.render(n, r); return r; };
   const erro = raiz(M.h(M.Estado, { tipo: "erro", acao: { label: "Tentar de novo", onClick() {} } }, "Confira o sinal."));
   assert.ok(erro.todos().some((n) => n.attrs.role === "alert"), "erro usa role=alert");
-  assert.equal(erro.porClasse("btn").length, 1);
+  assert.equal(erro.porClasse("botao").length, 1);
   const vazio = raiz(M.h(M.Estado, { tipo: "vazio", titulo: "Sem exames", acao: { label: "Enviar exame", href: "#diario" } }, "Os resultados aparecem aqui."));
   assert.match(texto(vazio), /Sem exames.*Os resultados aparecem aqui.*Enviar exame/);
   assert.ok(!vazio.todos().some((n) => n.attrs.role === "alert"));

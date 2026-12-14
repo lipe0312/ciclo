@@ -8,6 +8,7 @@ import { SheetHead, openSheet } from "../../lib/folha/index.tsx";
 import "./corrigir.css";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 
 interface Serie { exerciseId: string; setNo: number; kg: number | null; reps: number | null; segundos: number | null }
 interface Item { exerciseId: string; nm?: string; muscle?: string }
@@ -84,15 +85,15 @@ function Corrigir({ id }: { id: string }) {
     {!porEx.size && <p class="small">Nenhuma série registrada neste treino.</p>}
     {[...porEx].map(([ex, sets]) => <div class="corr-ex" key={ex}>
       <div class="row between"><b class="small" style="min-width:0">{nome(ex)}</b>
-        {tirar === ex ? <span class="row" style="gap:6px"><button type="button" class="btn sm" disabled={busy} onClick={() => setTirar(null)}>Voltar</button><button type="button" class="btn sm danger" disabled={busy} onClick={() => tirarEx(ex)}>Tirar</button></span>
-          : <button type="button" class="btn sm" disabled={busy} onClick={() => setTirar(ex)}><Icon id="x" />Tirar do treino</button>}</div>
+        {tirar === ex ? <span class="row" style="gap:6px"><Botao disabled={busy} onClick={() => setTirar(null)}>Voltar</Botao><Botao v="perigo" disabled={busy} onClick={() => tirarEx(ex)}>Tirar</Botao></span>
+          : <Botao disabled={busy} onClick={() => setTirar(ex)}><Icon id="x" />Tirar do treino</Botao>}</div>
       {sets.map((x) => <div class={`corr-serie${x.segundos != null ? " tempo" : ""}`} key={x.setNo}>
         <span class="num small sub">{x.setNo}</span>
         {x.segundos != null
           ? <span class="tl-seg"><input class="input num" inputMode="numeric" aria-label={`Tempo da série ${x.setNo} de ${nome(ex)} em segundos`} value={x.segundos} disabled={busy} onChange={(e) => { const el = e.currentTarget, v = el.value; if (C.lerSegundos(v) == null) el.value = String(x.segundos); salvar(x, "seg", v); }} /><span class="tl-suf small sub" aria-hidden="true">s</span></span>
           : <><input class="input num" inputMode="decimal" aria-label={`Carga (kg) da série ${x.setNo} de ${nome(ex)}`} value={x.kg ?? ""} disabled={busy} onChange={(e) => salvar(x, "kg", e.currentTarget.value)} /><span class="small sub">kg ×</span>
             <input class="input num" inputMode="numeric" aria-label={`Repetições da série ${x.setNo} de ${nome(ex)}`} value={x.reps ?? ""} disabled={busy} onChange={(e) => salvar(x, "reps", e.currentTarget.value)} /></>}
-        <button type="button" class="iconbtn" aria-label={`Apagar a série ${x.setNo} de ${nome(ex)}`} disabled={busy} onClick={() => apagar(x)}><Icon id="x" /></button>
+        <BotaoIcone rotulo={`Apagar a série ${x.setNo} de ${nome(ex)}`} icone="x" disabled={busy} onClick={() => apagar(x)} />
       </div>)}
     </div>)}</>;
 }

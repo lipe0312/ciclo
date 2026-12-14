@@ -11,6 +11,7 @@ import { Links } from "./links.tsx";
 import { VersaoLinha, useSaude } from "./versao.tsx";
 import PorQueESeguro from "./chave.tsx";
 import { Marca } from "../../lib/marca/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 const Tecnico = ({ itens, links }: { itens: string[]; links: Link[] }) =>
   <details class="cad-doc seg-tec"><summary>Para quem é técnico</summary>
@@ -25,7 +26,7 @@ function Pagina() {
       <h2 id={`seg-${s.id}`}>{s.titulo}</h2>
       {s.simples.map((t) => <p key={t}>{t}</p>)}
       {s.nota && <p class="seg-nota small">{s.nota}</p>}
-      {s.id === "chave" && <p><a class="btn ghost seg-acao" href="#seguranca/chave">Ler o texto completo: por que é seguro</a></p>}
+      {s.id === "chave" && <p><Botao v="texto" cls="seg-acao" href="#seguranca/chave">Ler o texto completo: por que é seguro</Botao></p>}
       <Tecnico itens={s.tecnico} links={s.links} />
     </section>)}
     <section class="seg-sec" id="versao" aria-labelledby="seg-versao">
@@ -46,8 +47,8 @@ export default function Seguranca({ route }: { route: Route }) {
     <Marca cls="entrar-brand" />
     {chave ? <PorQueESeguro /> : <Pagina />}
     <nav class="legal-nav" aria-label="Segurança">
-      <a class="btn ghost" href={chave ? "#seguranca" : "#termos"}>{chave ? "Ver a página de segurança" : "Ler os termos"}</a>
-      <button type="button" class="btn" onClick={voltar}><Icon id="back" />Voltar</button>
+      <Botao v="texto" href={chave ? "#seguranca" : "#termos"}>{chave ? "Ver a página de segurança" : "Ler os termos"}</Botao>
+      <Botao onClick={voltar}><Icon id="back" />Voltar</Botao>
     </nav>
   </div>;
 }

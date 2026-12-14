@@ -50,7 +50,7 @@
 .rc-dias>.ckrow+.ckrow{margin-top:0}
 .rc-ref{display:grid;gap:6px}
 .rc-ref .input{flex:1;min-width:0}
-.rc-ref .btn{justify-self:start}
+.rc-ref .botao{justify-self:start}
 .rc-next{flex:1}
 .rc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .rs-dia h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -61,6 +61,5 @@
 .ex-previa:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 .ex-previa mark{background:transparent;color:var(--warn);font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .ex-acoes{display:flex;gap:8px;margin-top:12px}
-.ex-acoes .btn{flex:1 1 0;min-width:0}
+.ex-acoes .botao{flex:1 1 0;min-width:0}
 /* #313 Enviar bloqueado não pode parecer habilitado (no escuro a opacidade sozinha quase não muda o verde) */
-.ex-acoes .btn.pri:disabled{background:var(--sup-3);border-color:var(--borda-ctrl);color:var(--sub);opacity:1}

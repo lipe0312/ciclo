@@ -6,6 +6,7 @@ import type { NavegadorDeApp } from "@ciclo/core";
 import { Icon } from "../../lib/ui/index.tsx";
 import "./entrar.css";
 import { Marca } from "../../lib/marca/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 export function AvisoApp({ info, link }: { info: Extract<NavegadorDeApp, { app: true }>; link: string }) {
   const [copia, setCopia] = useState<"" | "ok" | "manual">("");
@@ -19,7 +20,7 @@ export function AvisoApp({ info, link }: { info: Extract<NavegadorDeApp, { app: 
     <Marca cls="entrar-brand" />
     <h1>Abra este link no navegador</h1>
     <p class="sub">Você abriu o convite dentro {app}. Para criar sua conta com segurança, abra este link {ipad ? "no Safari ou no Chrome do iPad" : "no Safari (iPhone) ou no Chrome (Android)"}.</p>
-    <button type="button" class="btn pri lg full" onClick={copiar}><Icon id={copia === "ok" ? "check" : "copy"} />{copia === "ok" ? "Link copiado" : "Copiar link"}</button>
+    <Botao v="pri" grande cheio onClick={copiar}><Icon id={copia === "ok" ? "check" : "copy"} />{copia === "ok" ? "Link copiado" : "Copiar link"}</Botao>
     {copia === "ok" && <p class="small sub" role="status">Agora abra o Safari ou o Chrome, cole na barra de endereço e entre.</p>}
     {copia === "manual" && <div class="cad-form" role="status">
       <p class="small sub">Não deu para copiar sozinho. Toque no campo e copie o link.</p>

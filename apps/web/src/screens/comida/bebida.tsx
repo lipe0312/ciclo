@@ -7,6 +7,7 @@ import { Chip, Icon, Stepper } from "../../lib/ui/index.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { PRESETS, medidaBebida, sugerirBebida } from "./bebida-regras.ts";
 import type { Preset } from "./bebida-regras.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 type RegistroBebida = { text: string; ml?: number | null; teor?: number | null; estimado?: boolean };
 type Opcoes = { dia: string; onSave: (text: string, medida?: MedidaBebida) => void; editando?: RegistroBebida; texto?: string; apenasSugestao?: boolean; onComum?: () => void; /** só na edição: apagar o registro (2 toques) */ onApagar?: () => void };
@@ -72,9 +73,9 @@ function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum, onA
       {medida && <p class="small sub num" aria-live="polite">{detalheBebida({ ...medida, kcal: kcalBebida(medida.ml, medida.teor), estimado: !!editando?.estimado && !mudouMedida })}</p>}
       {erro && <p class="small" role="alert">{erro}</p>}
       <div class="row wrapx" style="gap:var(--sp-2)">
-        <button type="submit" class="btn pri"><Icon id="check" />{editando ? "Salvar bebida" : "Registrar bebida"}</button>
-        {onComum && <button type="button" class="btn" onClick={() => { closeSheet(); onComum(); }}>Registrar como comida</button>}
-        <button type="button" class="btn" onClick={closeSheet}>Cancelar</button>
+        <Botao v="pri" type="submit"><Icon id="check" />{editando ? "Salvar bebida" : "Registrar bebida"}</Botao>
+        {onComum && <Botao onClick={() => { closeSheet(); onComum(); }}>Registrar como comida</Botao>}
+        <Botao onClick={closeSheet}>Cancelar</Botao>
         {editando && onApagar && <BotaoPerigo rotulo={<>Apagar</>} armado="Toque de novo para apagar" aviso="Apagar esta bebida do dia?" nome="Apagar esta bebida" onConfirmar={() => { closeSheet(); onApagar(); }} />}
       </div>
     </form>

@@ -5,6 +5,8 @@ import { C, S, commit } from "../store/index.ts";
 import { SERVER } from "../api/index.ts";
 import { Icon } from "../ui/index.tsx";
 import { lsGet, lsSet } from "../util.ts";
+import { Botao } from "../ui/botao.tsx";
+import { Cartao } from "../ui/cartao.tsx";
 
 // Por conta (e-mail), para não vazar entre contas no mesmo aparelho.
 const KEY = () => `ciclo:checkup-ate:${SERVER ? S.account?.email ?? "?" : "demo"}`;
@@ -18,11 +20,11 @@ export const limparDispensaCheckup = () => lsSet(KEY(), null);
 export function FaixaCheckup() {
   const est = estadoDoCheckup();
   if (est === "nunca" || !C.mostrarFaixaCheckup(est, lsGet<number | null>(KEY(), null), Date.now())) return null;
-  return <section class="card note-checkup" aria-labelledby="aprofundar-t">
+  return <Cartao tag="section" cls="note-checkup" aria-labelledby="aprofundar-t">
     <div class="row start" style="gap:10px"><Icon id="target" style="color:var(--acc);margin-top:2px" />
       <div style="flex:1;min-width:0"><p class="kicker">Perfil de treino</p><h2 id="aprofundar-t" style="margin-top:4px">Complete para aprofundar mais</h2>
         <p class="small sub" style="margin-top:4px">Músculos que mais importam, dores e corpo deixam o treino mais certo para você. Leva 2 min.</p></div></div>
-    <div class="row wrapx note-checkup-a"><a class="btn pri" href="#perfil">Completar Perfil de treino</a>
-      <button type="button" class="btn ghost" onClick={() => { lsSet(KEY(), C.dispensarCheckup(Date.now())); commit(); }}>Lembrar em 7 dias</button></div>
-  </section>;
+    <div class="row wrapx note-checkup-a"><Botao v="pri" href="#perfil">Completar Perfil de treino</Botao>
+      <Botao v="texto" onClick={() => { lsSet(KEY(), C.dispensarCheckup(Date.now())); commit(); }}>Lembrar em 7 dias</Botao></div>
+  </Cartao>;
 }
