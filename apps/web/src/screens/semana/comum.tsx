@@ -3,6 +3,7 @@
 import * as C from "@ciclo/core";
 import { today } from "../../lib/store/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import { desmarcar, marcar, marcavel, planoDoDia, podeDesmarcar, podeNaoTreinei } from "./estado.ts";
 import type { Dia } from "./estado.ts";
 import "./semana.css"; // o carrossel do Hoje usa as classes da Semana (status, Treinei)
@@ -11,10 +12,12 @@ export const STATUS: Record<C.DayStatus, string> = {
   feito: "feito", extra: "extra", faltou: "faltou", folga: "folga", pendente: "sem resposta", hoje: "hoje", livre: "livre", planejado: "planejado",
 };
 /** #108 Selo de quem montou o dia: revisão da IA (treino gerado pelo app), Chat ou você. */
-export function SeloOrigem({ d, p }: { d: Dia; p: C.DayPlan }) {
+export function SeloOrigem({ d, p, dica }: { d: Dia; p: C.DayPlan; dica?: boolean }) {
   const txt = p.revisao === "pendente" ? "revisão da IA pendente" : p.revisao === "revisada" ? "revisado pela IA" : p.revisao === "mantida" ? "gerado pelo app · revisado"
     : d.source === "claude" ? "montado pelo Chat" : d.source === "voce" ? "escolha sua" : null;
-  return txt ? <span class={`badge${p.revisao === "pendente" ? " warn" : ""}`}>{txt}</span> : null;
+  if (!txt) return null;
+  return dica ? <Dica as="span" estado={p.revisao === "pendente" ? "atencao" : "info"}>{txt}</Dica>
+    : <span class={`badge${p.revisao === "pendente" ? " warn" : ""}`}>{txt}</span>;
 }
 
 /** #108 Dia sem treino: o botão é Gerar treino (nada é gerado ao abrir a tela). */

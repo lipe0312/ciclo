@@ -24,6 +24,19 @@ const groupsOf = (p: DayPlan | null) => [...new Set((p?.items ?? []).map((i) => 
 /** treinou exatamente o planejado nos dias indicados */
 const did = (w: WeekPlan, idx: number[]) => Object.fromEntries(idx.map((i) => [D[i], { ...day(w, i).plan!.perMuscle }])) as Record<string, Sets>;
 
+test("volume projetado expõe as séries de cada estímulo em ordem de dia", () => {
+  const i = inp({ today: D[2], sets: { [D[0]]: { ombro: 3 } }, attendance: { [D[1]]: "fui", [D[4]]: "nao_fui" } });
+  const w = planWeek(inp());
+  for (const [idx, sets] of [[0, 9], [1, 4], [3, 5], [4, 10]]) {
+    const plan = w.days[idx].plan!;
+    w.days[idx].plan = { ...plan, perMuscle: { ombro: sets, ...(idx === 3 ? { biceps: 2 } : {}) } };
+  }
+  const { projected, estimulos } = weekView(i, w);
+  assert.deepEqual(estimulos, { ombro: [3, 4, 5], biceps: [2] });
+  assert.deepEqual(projected.done, { ombro: 12, biceps: 2 });
+  assert.deepEqual(projected.freq, { ombro: 3, biceps: 1 });
+});
+
 test("segunda de manhã: 4 dias habituais planejados inteiros, alternando superior/inferior, todo músculo 2×", () => {
   const i = inp();
   const w = planWeek(i);
