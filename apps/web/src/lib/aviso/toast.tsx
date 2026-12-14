@@ -11,6 +11,8 @@ export function toast(texto: string, o: OpcoesToast | "erro" = {}) {
   if (o === "erro") o = { tom: "erro" }; // atalho: toast("Não deu", "erro")
   void import("./toast-vista.tsx").then((m) => raiz && m.mostrar(raiz, texto, o as OpcoesToast), () => semVista(texto, o as OpcoesToast));
 }
+/** Dispensa o toast em cima da tela (se o desenho nunca baixou, não há o que tirar). */
+export const dispensarToast = () => { void import("./toast-vista.tsx").then((m) => m.dispensar(), () => {}); };
 /** O desenho não baixou (sem sinal): a faixa do topo (já no JS inicial) leva o texto e o "Tentar de novo", para a mensagem não se perder. */
 const semVista = (t: string, o: OpcoesToast) => showFaixa({ id: "toast", tone: "warn", text: t, action: { label: "Tentar de novo", onClick: () => { hideFaixa("toast"); toast(t, o); } } });
 const lugar = (el: HTMLElement | null) => { raiz = el; };

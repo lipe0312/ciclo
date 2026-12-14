@@ -65,13 +65,19 @@ export const nextSetIndex = (l?: LogLite[]) => (l ? l.findIndex((x) => !x.done) 
 
 /** `pausa` (#421): tocar no anel congela o que falta (ms); sem ela o descanso corre até `until`. */
 /** `total` (ms): o que o anel mostra cheio; +15 aumenta quando passa do total. */
-export interface Rest { until: number; fired: boolean; pausa?: number; total?: number }
+export interface Rest { until: number; fired: boolean; pausa?: number; total?: number; /** de onde veio: exercício e série (0-based) */ ex?: string; serie?: number }
+/** O anel vale só no exercício de origem; descanso sem origem (outro aparelho) ou de outro exercício fica na faixa. */
+export const restDe = (r: Rest | null | undefined, exerciseId: string) => !!r && r.ex === exerciseId;
+/** Descanso restaurado sem `total` (outro aparelho, versão antiga): fixa o denominador uma vez, no maior entre o planejado e o que resta agora. */
+export const fixarTotal = (r: Rest, now: number, plannedSec: number): Rest => (r.total != null ? r : { ...r, total: Math.max(plannedSec * 1000, restLeftMs(r, now)) });
+/** O que o anel mostra cheio: o total registrado, senão o planejado do exercício; nunca menos que o que resta. */
+export const restTotalMs = (r: Rest, now: number, plannedSec: number) => Math.max(r.total ?? plannedSec * 1000, restLeftMs(r, now));
 export const restLeftMs = (r: Rest | null | undefined, now: number) => (r ? (r.pausa != null ? r.pausa : Math.max(0, r.until - now)) : 0);
 /** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. Pausado mexe no que está congelado. */
 export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
-  if (r.pausa != null) { const pausa = r.pausa + deltaMs; return pausa <= 0 ? null : { until: now + pausa, fired: false, pausa, total: Math.max(r.total ?? 0, pausa) }; }
+  if (r.pausa != null) { const pausa = r.pausa + deltaMs; return pausa <= 0 ? null : { ...r, until: now + pausa, fired: false, pausa, total: Math.max(r.total ?? 0, pausa) }; }
   const until = Math.max(now, r.until) + deltaMs;
-  return until <= now ? null : { until, fired: false, total: Math.max(r.total ?? 0, until - now) };
+  return until <= now ? null : { ...r, until, fired: false, total: Math.max(r.total ?? 0, until - now) };
 }
 /** Pausa o descanso que ainda corre; o que já acabou não congela. */
 export function pauseRest(r: Rest, now: number): Rest {
@@ -80,7 +86,9 @@ export function pauseRest(r: Rest, now: number): Rest {
 }
 /** Continua de agora com o que sobrou. */
 export function resumeRest(r: Rest, now: number): Rest {
-  return r.pausa == null ? r : { until: now + r.pausa, fired: false, total: r.total };
+  if (r.pausa == null) return r;
+  const { pausa, ...resto } = r;
+  return { ...resto, until: now + pausa, fired: false };
 }
 /** Quanto do anel ainda está cheio (1 = recém começou, 0 = acabou). */
 export const restFraction = (leftMs: number, totalMs: number) => (totalMs > 0 ? Math.min(1, Math.max(0, leftMs / totalMs)) : 0);

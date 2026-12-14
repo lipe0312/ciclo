@@ -199,7 +199,7 @@ export function toggleSet(i: number, k: number) {
   else if (!Number.isFinite(parseInt(String(l.reps), 10))) return toast("Preencha as repetições");
   if (l.modo === "tempo") l.seg = l.segOk = String(C.lerSegundos(l.seg ?? ""));
   l.done = true;
-  startRest(restFor(s.plan, i));
+  startRest(restFor(s.plan, i), it.exerciseId, k);
   unlockAudio();
   void syncSet(it, k, l);
   commit(); // #420 o cartão fica aberto: o botão principal vira "Próximo exercício" (nada anda sozinho)
@@ -240,13 +240,17 @@ export function restFor(plan: C.DayPlan, idx: number) {
 
 // ---------- descanso ----------
 // O servidor guarda "acaba em N s" e o cron de 1 min manda o push se a tela estiver bloqueada; sem rede, o aviso fica só no aparelho.
-function scheduleRestPush(sec: number) { if (SERVER && S.session) api("PUT", `/api/sessions/${S.session.id}/rest`, { seconds: Math.min(900, Math.max(1, sec)) }).catch(() => {}); }
-export function cancelRestPush() { if (SERVER && S.session) api("DELETE", `/api/sessions/${S.session.id}/rest`).catch(() => {}); }
-export function startRest(sec: number) { S.session.rest = { until: Date.now() + sec * 1000, fired: false, total: sec * 1000 }; scheduleRestPush(sec); }
+// Fila única: PUT e DELETE saem na ordem em que a pessoa tocou (com rede lenta o DELETE de uma pausa não passa na frente do PUT da retomada).
+let filaPush: Promise<unknown> = Promise.resolve();
+const naFila = (f: () => Promise<unknown>) => { filaPush = filaPush.then(f, f).catch(() => {}); };
+function scheduleRestPush(sec: number) { if (SERVER && S.session) { const id = S.session.id; naFila(() => api("PUT", `/api/sessions/${id}/rest`, { seconds: Math.min(900, Math.max(1, sec)) })); } }
+export function cancelRestPush() { if (SERVER && S.session) { const id = S.session.id; naFila(() => api("DELETE", `/api/sessions/${id}/rest`)); } }
+export function startRest(sec: number, ex?: string, serie?: number) { S.session.rest = { until: Date.now() + sec * 1000, fired: false, total: sec * 1000, ex, serie }; scheduleRestPush(sec); }
 export function adjustRest(deltaMs: number) {
   const s = S.session; if (!s?.rest) return;
   const r = C.adjustRest(s.rest, deltaMs, Date.now());
-  s.rest = r; commit();
+  // zerar com −15 não pula o fim: fica vencido e segue o mesmo caminho (anel enche, "Vai!", foco no "Feito")
+  s.rest = r ?? { ...s.rest, until: Date.now(), fired: true, pausa: undefined }; commit();
   if (r && r.pausa == null) scheduleRestPush(Math.ceil((r.until - Date.now()) / 1000)); else if (!r) cancelRestPush();
 }
 /** #421 Tocar no anel: pausa (o servidor não avisa) e continua de onde parou. */

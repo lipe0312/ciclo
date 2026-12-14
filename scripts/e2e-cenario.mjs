@@ -1423,19 +1423,20 @@ async function treinoCartao(c) {
     ok(await c.esperar("(document.querySelector('.ult3-s')?.innerText ?? '').replace(/\\s+/g, ' ').includes('62,5×6')", 8000), "sem o último treino série a série");
     ok(await c.esperar("document.querySelectorAll('.passo.fantasma').length === 2", 5000), "os campos não vieram em fantasma");
     igual(await c.ev("document.querySelector('.passo .pv b')?.innerText.replace(/\\s+/g, ' ').trim()"), "60 kg", "carga fantasma da série 1");
+    await c.ev("window.__vib = 0; navigator.vibrate = () => { window.__vib++; return true; }"); // antes do 1º Feito
     await c.clicar("Feito", ".b-acoes");
     await ate((v) => v.includes("1:60x8"), "o Feito não registrou o fantasma 60×8", sid);
     ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "o chip 1 não ficou feito");
   }, c);
   await passo("#421 descanso: Feito → anel no palco → +15 → pausa/continua → Começar série 2 leva o foco ao Feito; nada vibra", async () => {
-    await c.ev("window.__vib = 0; navigator.vibrate = () => { window.__vib++; return true; }");
     ok(await c.esperar("!!document.querySelector('.ex-palco .desc .ad-v')", 4000), "o anel não apareceu no palco");
     ok(!(await c.ev("!!document.querySelector('.b-aberto .tl-rest')")), "a faixa antiga do descanso continua na tela do exercício");
     const larg = await c.ev("document.querySelector('.desc').offsetWidth");
     igual(larg, 170, "o anel tem 170 px");
-    const antes = await c.ev("document.querySelector('.desc .ad-n b').innerText");
+    const seg = () => c.ev("(() => { const [m, s] = document.querySelector('.desc .ad-n b').innerText.split(':').map(Number); return m * 60 + s; })()");
+    const antes = await seg();
     await c.clicar("+15", ".b-acoes");
-    ok(await c.esperar(`document.querySelector('.desc .ad-n b').innerText !== ${JSON.stringify(antes)}`, 3000), "o +15 não mexeu no anel");
+    ok(await c.esperar("(() => { const [m, s] = document.querySelector('.desc .ad-n b').innerText.split(':').map(Number); return m * 60 + s; })() >= " + (antes + 10), 3000), `o +15 não aumentou o tempo (antes ${antes} s)`);
     await c.ev("document.querySelector('.desc').click()");
     ok(await c.esperar("document.querySelector('.desc')?.getAttribute('aria-pressed') === 'true'", 3000), "tocar no anel não pausou");
     await c.ev("document.querySelector('.desc').click()");
@@ -1448,6 +1449,16 @@ async function treinoCartao(c) {
     ok(await c.esperar("!!document.querySelector('.desc.vai')", 14000), "o anel não virou Vai!");
     ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 4000), "no fim o foco não foi ao Feito");
     igual(await c.ev("window.__vib"), 0, "navigator.vibrate foi chamado");
+    await c.ev("document.querySelectorAll('.s-chip')[1].click()");
+    await c.clicar("Desfazer", ".b-acoes");
+    ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "a série 2 não voltou");
+  }, c);
+  await passo("#421 −15 até zerar segue o mesmo fim: Vai! e o foco no Feito", async () => {
+    await c.clicar("Feito", ".b-acoes");
+    ok(await c.esperar("!!document.querySelector('.ex-palco .desc')", 4000), "o anel não voltou");
+    for (let i = 0; i < 2; i++) await c.ev("document.querySelector('.b-acoes.tres .mini')?.click()");
+    ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 6000), "zerar com −15 não levou o foco ao Feito");
+    await c.ev("document.querySelectorAll('.s-chip')[2].click()");
     await c.ev("document.querySelectorAll('.s-chip')[1].click()");
     await c.clicar("Desfazer", ".b-acoes");
     ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "a série 2 não voltou");
