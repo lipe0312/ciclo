@@ -68,6 +68,10 @@ async function retomar(id: string) {
 }
 
 // ---------- médias e referências ----------
+/** #420 O S.past também vai ao localStorage, sem conta nem academia. Só vale para o fantasma o que ESTE uso do app recebeu do servidor
+ *  para a conta e a academia da sessão (exercício → "conta|academia"); sem resposta, o fantasma de máquina nem aparece. */
+const refsOk = new Map<string, string>();
+const refsChave = (gymId: string | null | undefined) => `${S.account?.id ?? ""}|${gymId ?? ""}`;
 /** Últimas sessões de cada exercício do plano (servidor) ou o que a demonstração tem. */
 export async function loadRefs() {
   const s = S.session; if (!s || !SERVER) return;
@@ -78,6 +82,7 @@ export async function loadRefs() {
     const lugar = s.gymId ? `&gymId=${encodeURIComponent(s.gymId)}` : "&semAcademia=1";
     const r = await api<{ history: Record<string, C.SetLog[][]>; outra?: Record<string, { gymId: string | null; sets: C.SetLog[] }> }>("GET", `/api/history/last?ids=${ids.join(",")}&n=5&before=${s.startedAt}${lugar}`);
     Object.assign(S.past, r.history);
+    for (const id of ids) refsOk.set(id, refsChave(s.gymId)); // #420 só agora S.past vale para o fantasma: veio do recorte desta conta e academia
     for (const id of ids) { if (r.outra?.[id]) S.pastOutra[id] = r.outra[id]; else delete S.pastOutra[id]; }
     commit();
   } catch { /* offline: usa o que está salvo no aparelho */ }
@@ -92,21 +97,30 @@ export const outraAcademiaDe = (exId: string): { gymId: string | null; sets: C.S
   pastOf(exId).length ? null : S.pastOutra[exId] ?? historicoNaAcademia(exId, S.session?.gymId ?? null).outra;
 export const refsOf = (exId: string) => C.exerciseRefs(pastOf(exId));
 
-/** #420 O último treino que vale aqui (mesmo recorte do core): as séries, o dia (YYYY-MM-DD, se a lista por academia o tem) e a
- *  academia. `sets` null = 1ª vez neste exercício (aqui). */
-export function ultimoTreino(exId: string): { sets: C.SetLog[] | null; dia?: string; gymId: string | null } {
-  const gymId = S.session?.gymId ?? null, sets = pastOf(exId).find((x) => x.length) ?? null;
-  const lista = (C.historicoPorLocal(exId, S.personalizados) ? S.historyGym : S.historyRecent)[exId];
-  const e = lista ? C.escolherHistorico(exId, lista, gymId, S.personalizados).ultima : null;
-  return { sets, dia: (sets && e?.dia) || undefined, gymId: e?.gymId ?? gymId };
+/** #420 O histórico que vale para o fantasma, no contrato do core (`escolherHistorico`): a lista por academia (máquina e polia só da
+ *  MESMA academia; o resto, qualquer uma) ou, sem ela, o `S.past` que o servidor respondeu para esta conta e academia. Sem nenhum dos
+ *  dois: nada (a carga de outra academia só avisa). No modo local (sem servidor) vale o que o aparelho tem. */
+function historicoDoFantasma(exId: string): C.HistoricoEscolhido<readonly C.SerieDoUltimo[]> {
+  const gymId = S.session?.gymId ?? null, lista = (C.historicoPorLocal(exId, S.personalizados) ? S.historyGym : S.historyRecent)[exId];
+  if (lista) return C.escolherHistorico(exId, lista, gymId, S.personalizados);
+  const fresco = !SERVER || refsOk.get(exId) === refsChave(gymId);
+  const sets = (fresco ? (S.past[exId] ?? []).find((x) => x.length) : null) ?? (!SERVER ? historicoNaAcademia(exId, gymId).ultima : null);
+  return sets?.length ? { origem: "aqui", sessoes: [], ultima: { gymId, startedAt: 0, sets }, outra: null } : { origem: "nenhuma", sessoes: [], ultima: null, outra: null };
+}
+/** #420 O último treino que vale aqui: as séries, o dia (YYYY-MM-DD, quando a fonte o tem) e a academia, da MESMA fonte do fantasma. */
+export function ultimoTreino(exId: string): { sets: C.SerieDoUltimo[] | null; dia?: string; gymId: string | null } {
+  const u = historicoDoFantasma(exId).ultima;
+  return { sets: u?.sets.length ? [...u.sets] : null, dia: u?.dia, gymId: u ? u.gymId : S.session?.gymId ?? null };
 }
 /** #420 O que a pessoa mexeu em cada série hoje (entrada do `fantasmaSerie` do core). */
 const mexidasDe = (logs: Log[]): C.SerieMexida[] => logs.map((l) => ({ kg: l.mk && Number.isFinite(num(l.kg)) ? num(l.kg) : null, reps: l.mr && Number.isFinite(parseInt(String(l.reps), 10)) ? parseInt(String(l.reps), 10) : null }));
+/** #420 Exercício por tempo (ou com o seletor Tempo | Reps): fica nas linhas de hoje, com o campo que a pessoa digita; sem fantasma. */
+export const usaLinhas = (exId: string): boolean => C.temSeletorMedida(exId) || modoDe(exId) === "tempo" || (S.session?.logs[exId] ?? []).some((l: Log) => l.modo === "tempo");
 /** #420 Valor que os campos da série k mostram: feita ou mexida = sólido (o que está no log); senão o fantasma da série k do último
  *  treino (carga nova segue nas não mexidas); sem histórico, o que o log tem (a sugestão), também sólido. */
 export function valoresSerie(it: C.PlanItem, k: number): { kg: number; reps: number; kgFantasma: boolean; repsFantasma: boolean } {
   const logs = ensureLogs(it), l = logs[k];
-  const f = l.done || l.modo === "tempo" ? null : C.fantasmaSerie(ultimoTreino(it.exerciseId).sets, k, mexidasDe(logs));
+  const f = l.done || usaLinhas(it.exerciseId) ? null : C.fantasmaDoHistorico(historicoDoFantasma(it.exerciseId), k, mexidasDe(logs));
   const kg = f && f.kgFantasma ? f.kg : num(l.kg), reps = f && f.repsFantasma ? f.reps : parseInt(String(l.reps), 10);
   return { kg: Number.isFinite(kg) ? kg : 0, reps: Number.isFinite(reps) ? reps : 0, kgFantasma: !!f?.kgFantasma, repsFantasma: !!f?.repsFantasma };
 }
@@ -114,19 +128,22 @@ export function valoresSerie(it: C.PlanItem, k: number): { kg: number; reps: num
  *  séries seguintes que ninguém mexeu (a regra do fantasma já faz isso na tela; sem histórico, copia aqui). */
 export function mexerSerie(i: number, k: number, campo: "kg" | "reps", valor: number) {
   const it: C.PlanItem = S.session.plan.items[i], logs = ensureLogs(it), l = logs[k];
-  const v = campo === "kg" ? Math.max(0, Math.min(1000, Math.round(valor * 100) / 100)) : Math.max(0, Math.min(999, Math.round(valor)));
+  const v = campo === "kg" ? Math.max(0, Math.min(600, Math.round(valor * 100) / 100)) : Math.max(0, Math.min(100, Math.round(valor))); // as faixas que o servidor aceita (kg ≤ 600, reps ≤ 100)
   if (campo === "kg") {
-    if (!ultimoTreino(it.exerciseId).sets) for (let j = k + 1; j < logs.length; j++) if (!logs[j].done && !logs[j].mk) logs[j].kg = String(v);
+    if (!historicoDoFantasma(it.exerciseId).ultima) for (let j = k + 1; j < logs.length; j++) if (!logs[j].done && !logs[j].mk) logs[j].kg = String(v);
     l.kg = String(v); l.mk = true;
   } else { l.reps = String(v); l.mr = true; }
   editedSet(i, k);
 }
 
 const num = (v: string | number) => parseFloat(String(v).replace(",", "."));
-export const doneSets = (exId: string): C.SetLog[] =>
-  (S.session?.logs[exId] ?? []).filter((l: Log) => l.done).map((l: Log) => l.modo === "tempo"
+export const doneSets = (exId: string): C.SetLog[] => {
+  const feitas = (S.session?.logs[exId] ?? []).map((l: Log, k: number) => ({ l, k })).filter((x: { l: Log }) => x.l.done);
+  const lacuna = feitas.some((x: { k: number }, i: number) => x.k !== i); // #420 série desfeita no meio: guarda o número real para o fantasma da próxima vez
+  return feitas.map(({ l, k }: { l: Log; k: number }) => ({ ...(l.modo === "tempo"
     ? { kg: 0, reps: 0, segundos: C.lerSegundos(l.seg ?? "") }
-    : { kg: Number.isFinite(num(l.kg)) ? num(l.kg) : 0, reps: parseInt(String(l.reps), 10) || 0 });
+    : { kg: Number.isFinite(num(l.kg)) ? num(l.kg) : 0, reps: parseInt(String(l.reps), 10) || 0 }), ...(lacuna ? { n: k + 1 } : {}) }));
+};
 export const currentSets = (): Record<string, C.SetLog[]> => {
   const out: Record<string, C.SetLog[]> = {};
   for (const it of S.session?.plan.items ?? []) { const d = doneSets(it.exerciseId); if (d.length) out[it.exerciseId] = d; }
@@ -201,7 +218,12 @@ export function editedSet(i: number, k: number) {
 export function addSet(i: number) {
   const it: C.PlanItem = S.session.plan.items[i], logs = ensureLogs(it), lst = logs[logs.length - 1];
   if (logs.length >= 12) return toast("Até 12 séries");
-  logs.push(novoLog(it, lst ? { ...lst, reps: lst.reps ?? it.reps[0] } : undefined)); it.sets = logs.length; commit();
+  const base = lst ? { ...lst, reps: lst.reps ?? it.reps[0] } : undefined;
+  if (base && !usaLinhas(it.exerciseId)) { // #420 a nova série nasce com a carga que a série de agora mostra (fantasma ou mexida), não com a do log
+    const cur = logs.findIndex((l) => !l.done), ref = valoresSerie(it, cur < 0 ? logs.length - 1 : cur), ult = valoresSerie(it, logs.length - 1);
+    base.kg = String(ref.kg); base.reps = String(ult.reps);
+  }
+  logs.push(novoLog(it, base)); it.sets = logs.length; commit();
 }
 export function dropSet(i: number) {
   const it: C.PlanItem = S.session.plan.items[i], logs = ensureLogs(it);

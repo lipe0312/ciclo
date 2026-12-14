@@ -62,3 +62,17 @@ test("7) halter, barra e peso do corpo valem em qualquer academia", () => {
   const h = escolherHistorico(HALTER, [sess("bairro", 400, 14)], "centro");
   assert.deepEqual(fantasmaDoHistorico(h, 0, nada), { kg: 14, reps: 12, kgFantasma: true, repsFantasma: true });
 });
+
+test("8) o número real da série vale: lacuna no último treino (só a série 2 foi feita) não desloca o fantasma", () => {
+  const lacuna = [{ kg: 62.5, reps: 6, n: 2 }, { kg: 60, reps: 7, n: 4 }]; // séries 1 e 3 ficaram sem registro
+  assert.equal(fantasmaSerie(lacuna, 0, nada), null, "a série 1 não tem o que repetir (não repete a 2)");
+  assert.deepEqual(fantasmaSerie(lacuna, 1, nada), { kg: 62.5, reps: 6, kgFantasma: true, repsFantasma: true });
+  assert.equal(fantasmaSerie(lacuna, 2, nada), null);
+  assert.deepEqual(fantasmaSerie(lacuna, 3, nada), { kg: 60, reps: 7, kgFantasma: true, repsFantasma: true });
+  // sem número (histórico do servidor, contíguo): vale a posição, como antes
+  assert.deepEqual(fantasmaSerie([{ kg: 50, reps: 10 }], 0, nada), { kg: 50, reps: 10, kgFantasma: true, repsFantasma: true });
+});
+
+test("9) peso do corpo (carga 0): sem carga para mostrar, só as reps", () => {
+  assert.deepEqual(fantasmaSerie([{ kg: 0, reps: 12 }], 0, nada), { kg: 0, reps: 12, kgFantasma: true, repsFantasma: true });
+});

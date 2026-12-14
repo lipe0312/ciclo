@@ -45,7 +45,7 @@
 .b-cab{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;gap:6px;align-items:center;flex:none}
 .b-aberto.no-lado .b-cab{grid-template-columns:minmax(0,1fr) 44px 44px}
 .b-tit{min-width:0;padding-left:4px}
-.b-tit h2{font-size:18px;font-weight:750;line-height:1.15;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.b-tit h2{font-size:18px;font-weight:750;line-height:1.15;letter-spacing:-.01em;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .b-tit p{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
 .b-tit p b{color:var(--txt);font-weight:650}
 .ex-palco{margin:0;position:relative;flex:1 0 150px;min-height:150px;border-radius:28px;overflow:hidden;display:grid;place-items:center;border:1px solid var(--linha);box-shadow:var(--borda-luz),inset 0 -24px 40px -30px rgba(0,0,0,.45);
@@ -147,3 +147,13 @@
 
 @media (prefers-reduced-motion:reduce){.b-aberto,.s-esporo{animation:none!important}.b-card,.s-chip,.pb,.s-hifa i,.mt .barra.fina span{transition:none}}
 :root[data-graf="eco"] .b-aberto{animation-duration:.2s}
+
+.passos.so-reps{grid-template-columns:minmax(0,1fr)}
+.mt-prog .tiny{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Toast no modo treino: no alto, para nunca cobrir o "Feito" nem a barra (o do app fica acima do rodapé) */
+html.modo-on .toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto}
+/* Descanso (faixa da #421 ainda por vir): discreto, não parece um 2º botão principal */
+.mt-modo .tl-rest:not(.done){background:var(--preench);color:var(--txt);border:1px solid var(--linha);box-shadow:var(--borda-luz);border-radius:22px}
+.mt-modo .tl-rest:not(.done) .btn{background:var(--preench-2);border-color:var(--linha);min-height:44px;min-width:52px}
+.mt-modo .tl-rest-t{font-size:28px}

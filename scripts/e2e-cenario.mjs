@@ -12,7 +12,7 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -1329,6 +1329,65 @@ async function diario(c) {
     ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
+  }, c);
+}
+
+// #420 Modo treino B: o cartão abre do da lista, "Feito" registra o fantasma do último treino sem digitar, mexer deixa o valor sólido,
+// corrigir e desfazer uma série feita, trocar de exercício e sair salvando.
+async function treinoCartao(c) {
+  const SUPINO = "Barbell_Bench_Press_-_Medium_Grip", REMADA = "Bent_Over_Barbell_Row";
+  const item = (exerciseId, nm, muscle) => ({ exerciseId, nm, muscle, kind: "livre", sets: 4, reps: [6, 10], rest: 60, alts: [] });
+  const plano = { name: "Cartão e2e", mode: "normal", groups: [], prehab: [], why: [], dropped: [], missing: [], cap: 8, setsTotal: 8, estMinutes: 30, weekClosePct: 0, suggestCompensatory: false, perMuscle: { peito: 1, costas: 1 }, items: [item(SUPINO, "Supino reto com barra", "peito"), item(REMADA, "Remada curvada com barra", "costas")] };
+  const seriesNoServidor = (id) => c.ev(`fetch('/api/sessions/${id}').then((r) => r.json()).then((j) => (j.sets ?? j.session?.sets ?? []).filter((x) => x.exerciseId === '${SUPINO}').map((x) => x.setNo + ':' + x.kg + 'x' + x.reps))`);
+  const ate = async (cond, msg, id, ms = 8000) => { const fim = Date.now() + ms; let v; while (Date.now() < fim) { v = await seriesNoServidor(id); if (cond(v)) return v; await sleep(150); } throw new Error(`${msg}: o servidor tem ${JSON.stringify(v)}`); };
+  let sid;
+  await passo("semeia o último treino (60×8, 60×8, 62,5×6, 60×7) e a sessão de hoje; abre o cartão do Supino", async () => {
+    sid = await c.ev(`(async () => {
+      const j = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); });
+      const ant = crypto.randomUUID(); await j('/api/sessions', { id: ant, date: '2026-01-05', startedAt: Date.now() - 7 * 86400000, plan: ${JSON.stringify(plano)} });
+      for (const [i, [kg, reps]] of [[60, 8], [60, 8], [62.5, 6], [60, 7]].entries()) await j('/api/sessions/' + ant + '/sets', { exerciseId: '${SUPINO}', muscle: 'peito', setNo: i + 1, kg, reps, rir: null });
+      await j('/api/sessions/' + ant + '/finish', { feedback: { feel: 'bom' } });
+      const id = crypto.randomUUID(); await j('/api/sessions', { id, date: ${HOJE_JS}, startedAt: Date.now(), plan: ${JSON.stringify(plano)} }); return id; })()`);
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), "sem botão para abrir o treino");
+    await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
+    ok(await c.esperar("document.querySelectorAll('.b-card').length === 2 || !!document.querySelector('.b-aberto')", 12000), "a lista de cartões não apareceu");
+    if (!(await c.ev("!!document.querySelector('.b-aberto')"))) await c.ev("document.querySelector('.b-card')?.click()");
+    ok(await c.esperar("!!document.querySelector('.b-aberto .passos')", 8000), "o cartão do exercício não abriu");
+  }, c);
+  await passo("o fantasma vem do último treino e 'Feito' registra sem digitar", async () => {
+    ok(await c.esperar("(document.querySelector('.ult3-s')?.innerText ?? '').replace(/\\s+/g, ' ').includes('62,5×6')", 8000), "sem o último treino série a série");
+    ok(await c.esperar("document.querySelectorAll('.passo.fantasma').length === 2", 5000), "os campos não vieram em fantasma");
+    igual(await c.ev("document.querySelector('.passo .pv b')?.innerText.replace(/\\s+/g, ' ').trim()"), "60 kg", "carga fantasma da série 1");
+    await c.clicar("Feito", ".b-acoes");
+    await ate((v) => v.includes("1:60x8"), "o Feito não registrou o fantasma 60×8", sid);
+    ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "o chip 1 não ficou feito");
+  }, c);
+  await passo("mexer deixa o valor sólido; corrigir a série feita grava; Desfazer devolve", async () => {
+    await c.ev("document.querySelectorAll('.s-chip')[0].click()");
+    ok(await c.esperar("(document.querySelector('.b-tit p')?.innerText ?? '').includes('Editando a série 1')", 4000), "não entrou em edição da série 1");
+    await c.ev("document.querySelector('.passo .pb[aria-label^=\"Mais\"]').click()");
+    await ate((v) => v.includes("1:62.5x8"), "a correção da carga não gravou 62,5", sid);
+    ok(!(await c.ev("document.querySelector('.passo').classList.contains('fantasma')")), "o valor mexido continua em fantasma");
+    await c.clicar("Desfazer", ".b-acoes");
+    await ate((v) => !v.some((x) => x.startsWith("1:")), "o Desfazer não apagou a série", sid);
+    ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 0", 4000), "o chip 1 continua feito");
+  }, c);
+  await passo("Trocar leva a outro exercício da sessão", async () => {
+    await c.clicar("Trocar exercício");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .tr-lista')", 4000), "a sheet Trocar não abriu");
+    await c.clicar("Remada curvada com barra", ".sheet");
+    ok(await c.esperar("(document.querySelector('.b-tit h2')?.innerText ?? '').includes('Remada')", 6000), "o cartão não mostrou a Remada");
+  }, c);
+  await passo("Sair: 'Continuar treino' é o principal; 'Salvar e sair' volta ao Treino com a sessão salva", async () => {
+    await c.clicar("Voltar à lista do treino");
+    ok(await c.esperar("document.querySelectorAll('.b-card').length === 2 && !document.querySelector('.b-aberto')", 6000), "não voltou à lista");
+    await c.clicar("Sair do treino");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .btn.pri')", 4000), "a sheet Sair não abriu");
+    igual(await c.ev("document.querySelector('.sheet.open .btn.pri').innerText.trim()"), "Continuar treino", "botão principal");
+    await c.clicar("Salvar e sair", ".sheet");
+    ok(await c.esperar("location.hash === '#treino'", 6000), "não voltou ao Treino");
+    ok(await c.esperar("!!document.querySelector('.minibar-in')", 6000), "a barra do treino em andamento não apareceu");
   }, c);
 }
 
