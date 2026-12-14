@@ -46,6 +46,17 @@ LGPD em paralelo, 1 frente leve por onda quando houver vaga: #218 → #373 → #
 | 4 | #380 linguagem que protege | sonnet (revisor-lgpd opus) | #466 | 813c282 | 2026-12-13 | |
 | 4 | #401 Onda + #402 folha (fecha #400) | opus | #467 | acace24 | 2026-12-13 | e2e sem WebGL; JS 129,8/130 KB |
 | 4 | follow-up da onda | — | #468 | — | 2026-12-13 | não bloqueantes |
+| 5 | #326 folga do JS (sideEffects:false) | sonnet | #477 | 08e8426 | 2026-12-13 | 129,8 → 121,9 KB |
+| 5 | #405 faixa de anéis | sonnet | #470 | 0cbf11a | 2026-12-13 | |
+| 5 | #375 prova forte do aceite | sonnet (guarda + revisor-lgpd opus) | #473 | 9a901b1 | 2026-12-13 | migration 0254; mecanismo desligado |
+| 5 | #406 chat clean | sonnet | #474 | 613661a | 2026-12-13 | lib/conversa |
+| 5 | #452 erro/aviso/vazio (lib/aviso) | sonnet | #476 | a6fcb43 | 2026-12-13 | |
+| 5 | correção de import pós-merge | — | #486 | 1713f79 | 2026-12-13 | lib/estado → lib/aviso |
+| 5 | #417 10 dicas em lib/dicas | opus | #472 | 8fb25ca | 2026-12-13 | |
+| 5 | #418 lateral retrátil | opus | #475 | 9777958 | 2026-12-13 | #419 fica para a onda 6 |
+| 5 | follow-up da onda | — | #487 | — | 2026-12-13 | disco cheio no meio; JS 122,6/130 KB |
 
 
 **Desde a onda 3:** issues de tela seguem também `docs/design/principios-ui.md` (M1–M13, L1–L5, P1–P10) e a "Constraint global do redesign" (layout novo em 100%, erros pela #452). Novas: #452 erros, #453 Diário, #454 telas soltas, #455 varredura, #460 fotos.
+
+**Lições da onda 5:** no máximo 2 frentes na mesma zona de base; conferir teto de JS e disco antes de disparar; depois de cada merge, atualizar os PRs restantes com a main e rodar o check; ui-reviewer em 390 só com emulação de dispositivo.
