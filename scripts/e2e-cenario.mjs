@@ -610,8 +610,8 @@ async function semAcademia(c) {
   }, c);
   await passo("Semana: a faixa 'peso corporal e o que você marcou' aparece, com os dois CTAs", async () => {
     await c.abrir(`${BASE}/#semana`);
-    ok(await c.esperar("!!document.querySelector('.sem-academia')", 10000), "sem a faixa sem academia");
-    const t = await c.ev("document.querySelector('.sem-academia').innerText");
+    ok(await c.esperar("!!document.querySelector('.sem-academia, .sem-nota-academia')", 10000), "sem a faixa sem academia");
+    const t = await c.ev("document.querySelector('.sem-academia, .sem-nota-academia').innerText");
     ok(t.includes("peso corporal e o que você marcou"), `texto da faixa: ${t}`);
     ok(t.includes("Cadastrar academia") && t.includes("Refazer a semana"), "faltam os CTAs");
   }, c);
@@ -643,7 +643,7 @@ async function semAcademia(c) {
     ok(abertos.length && abertos.every((d) => d.gymId), `dias abertos sem a academia nova: ${JSON.stringify(abertos.map((d) => [d.date, d.kind, d.gymId]))}`);
     await c.abrir(`${BASE}/#semana`); await c.esperar("location.hash === '#semana' && !!document.querySelector('.view.on h1')");
     await sleep(500);
-    ok(!(await c.ev("!!document.querySelector('.sem-academia')")), "a faixa sem academia continua");
+    ok(!(await c.ev("!!document.querySelector('.sem-academia, .sem-nota-academia')")), "a faixa sem academia continua");
   }, c);
   await passo("Mídia de exercício segue no detalhe; a antiga de aparelho não aparece na pausa", async () => {
     // #277: sem o POST (recusado com 403 na pausa), a mídia antiga de aparelho entra direto no banco local do cenário
