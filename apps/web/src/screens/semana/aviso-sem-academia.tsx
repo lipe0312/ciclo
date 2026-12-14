@@ -26,9 +26,9 @@ export function AvisoSemAcademia({ fixa, semana }: { fixa?: boolean; semana?: bo
     S.profile.meta = { ...S.profile.meta, avisos: { ...S.profile.meta?.avisos, semAcademia: today } };
     profileChanged(); commit();
   };
-  if (semana) return <div class="card sem-nota">
+  if (semana) return <div class="card sem-nota sem-nota-academia">
     <Dica estado="info">Sem academia cadastrada</Dica>
-    <p class="small sub">Treino montado com peso corporal{S.profile.equipamentos?.length ? " e o equipamento que você marcou" : ""}.</p>
+    <p class="small sub">Treino montado com peso corporal{S.profile.equipamentos?.length ? " e o que você marcou" : ""}.</p>
     <div class="sem-acts">
       <a class="btn" href={href("academias", ["novo"])}>Cadastrar academia</a>
       <button type="button" class="btn" onClick={() => void regenerar(false)}>Refazer a semana</button>
