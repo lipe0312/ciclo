@@ -1,0 +1,98 @@
+/* #425 Comida: conversa do dia, cartão da refeição e anel da proporção (D-03). Medidas do preview aprovado (d03.css); cores só por
+   tokens do tema (nada de hex). Celular primeiro (390 px); toques de 44 px (--alvo); sem :hover. */
+
+/* ---------- conversa ---------- */
+.cm-conv{display:grid;gap:var(--sp-3);min-width:0}
+.cm-thread{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+.cm-thread>li{min-width:0}
+.cm-dia{text-align:center;font-size:12px;font-weight:700;color:var(--sub)}
+.cm-eu{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.cm-eu-b{max-width:78%;padding:10px 14px;border-radius:20px 20px 6px 20px;background:var(--acc-bg);color:var(--acc-txt);font-size:16px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.cm-hora{font-size:11px;line-height:1.2;color:var(--sub);font-variant-numeric:tabular-nums}
+.cm-ia{display:grid;grid-template-columns:24px minmax(0,1fr);gap:var(--sp-2);align-items:start;max-width:min(100%,560px)}
+.cm-av{width:24px;height:24px;margin-top:6px;display:block}
+.cm-av .mk-sim{display:block}
+.cm-ia>.card,.cm-ia>.cm-balao{min-width:0;margin:0}
+.cm-balao{display:grid;gap:var(--sp-2);justify-items:start;padding:10px 14px;border:1px solid var(--borda);border-radius:20px 20px 20px 6px;background:var(--sup);font-size:16px;line-height:1.4}
+.cm-balao p{margin:0;overflow-wrap:anywhere}
+.cm-balao .cm-tit{font-weight:700}
+.cm-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;width:100%}
+.cm-lista li{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
+.cm-balao .btn{justify-self:start}
+.cm-sis{display:grid;gap:var(--sp-2);padding:6px 2px}
+.cm-vazio{padding:var(--sp-2) 0}
+@media (prefers-reduced-motion:no-preference){
+  .cm-thread>li{animation:cm-entra var(--t-slide) var(--mola-slide) both}
+}
+@keyframes cm-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* espaço para o rodapé fixo (sugestões + composer) não cobrir o último cartão */
+.cm-fim{height:calc(var(--cv-comp,0px) + var(--sp-4));flex:none}
+@media (max-width:959px){.cm-fim{height:calc(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px) + var(--sp-4))}}
+@media (min-width:960px){.cm-fim{height:var(--sp-3)}}
+
+/* ---------- cartão da refeição ---------- */
+.cm-ref{display:grid;gap:10px;padding:12px;scroll-margin:120px;min-width:0}
+.cm-ref-cab{display:grid;grid-template-columns:76px minmax(0,1fr) var(--alvo);gap:12px;align-items:center}
+.cm-ref-img{width:76px;height:76px;display:grid;place-items:center}
+.cm-ref-t{display:grid;gap:2px;min-width:0}
+.cm-ref-t h3{margin:0;font-size:16px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
+.cm-ref-t p{margin:0}
+.cm-ref-tot{font-size:14px;color:var(--sub)}
+.cm-ref-tot b{color:var(--txt);font-weight:700}
+.cm-prop{color:var(--txt)}
+.cm-prop b{font-weight:700}
+.cm-ed{background:transparent;border-color:transparent;color:var(--sub);align-self:start}
+.cm-itens{list-style:none;margin:0;padding:8px 0 0;display:grid;gap:4px;border-top:1px solid var(--borda);font-size:13px}
+.cm-itens li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2);align-items:baseline}
+.cm-itens li>span:first-child{font-weight:600;overflow-wrap:anywhere}
+.cm-itens li>span:first-child .sub{font-weight:500}
+.cm-itens li>span:last-child{white-space:nowrap}
+.cm-ref.pendente{border-color:color-mix(in srgb,var(--st-atencao) 60%,var(--borda))}
+.cm-acoes{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:var(--sp-2)}
+.cm-acoes .btn{min-height:48px;font-size:15px;padding:0 12px}
+.cm-acoes-ed{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.cm-acoes-ed .btn.pri{grid-column:1/-1;min-height:56px;font-size:17px}
+.cm-nota{margin:6px 0 0}
+
+/* anel da proporção: fundo, trilho, arco e centro por tokens (pares medidos em paresComida, #396) */
+.cm-anel{display:block;overflow:visible}
+.cm-pr-fundo{fill:var(--sup-2)}
+.cm-pr-centro{fill:var(--sup)}
+.cm-mc-trilho{fill:none;stroke:var(--sup-3);stroke-width:14}
+.cm-mc-prot{fill:none;stroke:var(--acc);stroke-width:14;stroke-linecap:round}
+.cm-mc-n{fill:var(--txt);font:700 20px var(--f-num,inherit);font-variant-numeric:tabular-nums}
+
+/* pulso ao registrar (dica 1): 320 ms, só sem "reduzir movimento" */
+@media (prefers-reduced-motion:no-preference){
+  .cm-novo{animation:cm-pulso var(--t-slide,320ms) var(--ease) both}
+}
+@keyframes cm-pulso{from{transform:scale(.97)}60%{transform:scale(1.01)}to{transform:none}}
+
+/* ---------- editar no próprio cartão ---------- */
+.cm-editando{gap:12px}
+.cm-ed-cab{display:flex;justify-content:space-between;gap:var(--sp-2);align-items:flex-start}
+.cm-ed-t{min-width:0}
+.cm-ed-cab h3{margin:0;font-size:17px;overflow-wrap:anywhere}
+.cm-eis{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.cm-ei{display:grid;gap:var(--sp-2);padding:10px;border-radius:16px;background:var(--sup-2);border:1px solid var(--borda)}
+.cm-ei.baixa{border-color:var(--st-atencao)}
+.cm-ei-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2);align-items:center}
+.cm-ei-t{display:grid;gap:2px;min-width:0;font-size:14px}
+.cm-ei-t .sub{font-size:12px}
+.cm-ei .iconbtn{background:transparent;border-color:transparent;color:var(--sub)}
+.cm-sups{margin:0;padding-left:18px;font-size:12px}
+.cm-ei-aj{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:var(--sp-2);align-items:center}
+.cm-seg{display:flex;background:var(--sup);border:1px solid var(--borda);border-radius:var(--r-chip);padding:2px;min-width:0}
+.cm-seg button{flex:1 1 0;min-width:0;min-height:var(--alvo);border:0;background:none;border-radius:var(--r-chip);font-size:15px;font-weight:600;color:var(--sub);padding:0 4px;white-space:nowrap;cursor:pointer;transition:transform var(--t-press) var(--mola-press)}
+.cm-seg button[aria-pressed="true"]{background:var(--sup-3);color:var(--txt)}
+.cm-seg button:active{transform:scale(.94)}
+.cm-seg button:focus-visible{outline:3px solid var(--foco);outline-offset:-2px}
+.cm-g{display:flex;align-items:center;gap:4px;background:var(--sup);border:1px solid var(--borda-ctrl);border-radius:14px;padding:0 10px;min-height:var(--alvo)}
+.cm-g input{all:unset;width:100%;min-width:0;font:16px var(--f-num,inherit);font-variant-numeric:tabular-nums;color:var(--txt);text-align:right}
+.cm-g input::placeholder{color:var(--sub)}
+.cm-g:focus-within{outline:3px solid var(--foco);outline-offset:1px}
+.cm-tot2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+.cm-ed-cab .iconbtn{flex:none}
+
+/* ---------- resumo do dia (barras e o que falta; o redesenho é da #426) ---------- */
+.cm-resumo-vazio{margin-top:var(--sp-2)}

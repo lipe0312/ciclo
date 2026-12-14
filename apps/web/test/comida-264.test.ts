@@ -26,7 +26,7 @@ globalThis.fetch = async (path, init = {}) => {
   return Response.json({ ok: true });
 };
 
-const EXPORTS = `export { DiaCard } from "./src/screens/comida/registro.tsx";
+const EXPORTS = `export { Conversa } from "./src/screens/comida/registro.tsx";
   export { Recap } from "./src/screens/diario/recap.tsx";
   export { D, loadDiario, bootDiario, saveRecap } from "./src/lib/diario/estado.ts";
   export { foodRows, editFood } from "./src/lib/store/regras.ts";
@@ -99,10 +99,10 @@ test("PUT 409: desfaz a edição otimista, não anuncia \"Registro atualizado\" 
   const real = linha({ id: "real", text: "peixe", meal: "jantar", kcal: 650, prot: 40 });
   M.S.food = [{ ...nl }];
   comida = { entries: [{ ...nl }] }; // a tela aberta neste aparelho ainda mostra a estimativa
-  const r = montar(M.DiaCard, { dia: d, setDia: () => {} });
+  const r = montar(M.Conversa, { dia: d, setDia: () => {} });
   for (let i = 0; i < 10; i++) await tick(); // carga da Comida que a tela dispara
   await clicar(porAtributo(r, "aria-label", "Editar: Não lembro (estimativa)"));
-  const prot = porAtributo(r, "id", "ed-prot")!; prot.value = "25"; prot.dispatch("input"); await tick();
+  const prot = porAtributo(r, "id", "ed-prot-nl")!; prot.value = "25"; prot.dispatch("input"); await tick();
   // enquanto isso, outro aparelho registrou o jantar real: o servidor recusa e já não mostra a estimativa trocada
   comida = { entries: [real] };
   put = { status: 409, body: { error: "Essa estimativa já foi trocada pelo registro da refeição.", msg_humana: true } };
@@ -124,10 +124,10 @@ test("PUT aceito segue anunciando \"Registro atualizado\"", async () => {
   M.S.food = [linha({ id: "x", text: "arroz", meal: "almoco", kcal: 300, prot: 6 })];
   comida = { entries: [...M.S.food] };
   put = { status: 200, body: { ok: true } };
-  const r = montar(M.DiaCard, { dia: d, setDia: () => {} });
+  const r = montar(M.Conversa, { dia: d, setDia: () => {} });
   for (let i = 0; i < 10; i++) await tick();
   await clicar(porAtributo(r, "aria-label", "Editar: arroz"));
-  const prot = porAtributo(r, "id", "ed-prot")!; prot.value = "8"; prot.dispatch("input"); await tick();
+  const prot = porAtributo(r, "id", "ed-prot-x")!; prot.value = "8"; prot.dispatch("input"); await tick();
   await clicar(botao(r, "Salvar"));
   for (let i = 0; i < 40 && !/Registro atualizado/.test(texto(r)); i++) await tick();
   assert.match(texto(r), /Registro atualizado/);

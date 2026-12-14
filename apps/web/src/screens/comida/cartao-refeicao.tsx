@@ -1,0 +1,223 @@
+// #425 Cartão da refeição (D-03, decisao-comida.md §1 item 2, §3 e "A proporção da proteína"): anel de 76 px com a proporção da
+// proteína (número no centro só a partir de 64 px) e o rótulo escrito embaixo do total, itens com porção e gramas, dica de
+// origem e o lápis, que abre a edição dentro do próprio cartão (porção ½ · 1 · 1½ · 2 ou gramas, ⓘ suposições, refeição, kcal e
+// proteína à mão, salvar como refeição, Apagar com 2º toque em 3 s). A prévia (porção vaga) é o mesmo cartão com Registrar e Ajustar.
+// Todo texto vai por JSX (escapado); nada vira HTML. O dicionário de porções carrega só quando a Comida abre (fora do bundle inicial).
+import { useEffect, useRef, useState } from "preact/hooks";
+import { ALIMENTO_BY_KEY, MEALS, MEAL_NM, propProt } from "@ciclo/core";
+import type { Meal } from "@ciclo/core";
+import { TETO, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
+import { SERVER, api, send } from "../../lib/api/index.ts";
+import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
+import { Dica, type EstadoDica } from "../../lib/ui/dica.tsx";
+import { editarCartao } from "../../lib/conversa/index.tsx";
+import { fmt } from "../../lib/util.ts";
+import "./comida.css";
+
+// ---------- porções (#80): dicionário sob demanda, porção pessoal e ajuste ----------
+type Porc = typeof import("@ciclo/core/porcoes");
+export let PORC: Porc | null = null;
+let carregando: Promise<void> | null = null;
+export const PESSOAIS: PorcaoPessoal[] = [];
+/** Carrega o dicionário de porções e as porções pessoais; `onPronto` redesenha a tela. Devolve a promessa para quem precisa esperar. */
+export function carregarPorcoes(onPronto?: () => void): Promise<void> {
+  if (PORC) return Promise.resolve();
+  carregando ??= Promise.all([
+    import("@ciclo/core/porcoes").then((m) => { PORC = m; }),
+    SERVER ? api<{ porcoes: PorcaoPessoal[] }>("GET", "/api/porcao-pessoal").then((r) => { PESSOAIS.splice(0, PESSOAIS.length, ...(r?.porcoes ?? [])); }).catch(() => {}) : Promise.resolve(),
+  ]).then(() => {});
+  carregando.then(() => onPronto?.()).catch(() => {});
+  return carregando;
+}
+
+/** Ajuste da pessoa num item: fator de porção (½ · 1 · 1½ · 2) ou gramas. */
+export type Ajuste = { fator?: number; g?: number };
+export const chaveItem = (i: ItemPorcao, k: number) => `${k}:${i.key ?? i.nome}`;
+export function aplicar(i: ItemPorcao, a?: Ajuste): ItemPorcao {
+  if (!a || !i.g) return i;
+  const g = a.g ?? Math.round(i.g * (a.fator ?? 1)), f = g / i.g;
+  const kcal = Math.round(i.kcal * f), prot = Math.round(i.prot * f * 10) / 10;
+  // o ajuste da pessoa vale, mas quantidade fora do plausível continua pedindo conferência (mesmo teto da prévia)
+  return { ...i, g, kcal, prot, conf: Math.max(i.conf, 0.9), origem: "pessoal", conferir: prot > TETO.protItem || kcal > TETO.kcalItem };
+}
+export const somaItens = (itens: readonly ItemPorcao[]) => ({ kcal: Math.round(itens.reduce((s, i) => s + i.kcal, 0)), prot: Math.round(itens.reduce((s, i) => s + i.prot, 0) * 10) / 10 });
+const FRACOES: [number, string][] = [[0.5, "½"], [1, "1"], [1.5, "1½"], [2, "2"]];
+const fmtFaixa = (f: [number, number]) => `${fmt(f[0])}–${fmt(f[1])} g`;
+
+/** Ensina: a porção por unidade/medida vira a porção pessoal (só o alimento e a medida saem do aparelho, nunca o texto). */
+function ensinar(i: ItemPorcao, a: Ajuste): string | null {
+  const final = aplicar(i, a).g;
+  if (!i.key || i.medida === "g" || !final || !(i.qtd > 0)) return null;
+  const p: PorcaoPessoal = { alimento: i.key, medida: i.medida, gramas: Math.round(final / i.qtd) };
+  const k = PESSOAIS.findIndex((x) => x.alimento === p.alimento && x.medida === p.medida);
+  if (k >= 0) PESSOAIS[k] = p; else PESSOAIS.unshift(p);
+  send("PUT", "/api/porcao-pessoal", p).catch(() => {});
+  return `Ajustado · a próxima vem assim`;
+}
+
+// ---------- anel da proporção da proteína ----------
+/** `pct` null = sem calorias (anel vazio). O número no centro só cabe a partir de 64 px; nos atalhos de 40 px é só o anel. */
+export function AnelProporcao({ pct, px = 76, rotulo }: { pct: number | null; px?: number; rotulo: string }) {
+  const c = 2 * Math.PI * 40, p = pct == null ? 0 : pct / 100;
+  return <svg class="cm-anel" viewBox="0 0 120 120" width={px} height={px} role="img" aria-label={rotulo}>
+    <circle class="cm-pr-fundo" cx="60" cy="60" r="52" />
+    <circle class="cm-mc-trilho" cx="60" cy="60" r="40" />
+    {p > 0 && <circle class="cm-mc-prot" cx="60" cy="60" r="40" stroke-dasharray={`${(p * c).toFixed(1)} ${c.toFixed(1)}`} transform="rotate(-90 60 60)" />}
+    <circle class="cm-pr-centro" cx="60" cy="60" r="28" />
+    {px >= 64 && <text class="cm-mc-n" x="60" y="66" text-anchor="middle">{pct == null ? "—" : `${pct}%`}</text>}
+  </svg>;
+}
+
+/** Nome curto do alimento ("Arroz", não "Arroz branco, cozido"): o nome da TACO fica só na base. */
+const curto = (i: ItemPorcao) => { const c = (i.key && ALIMENTO_BY_KEY[i.key]?.curto) || i.nome; return c.charAt(0).toUpperCase() + c.slice(1); };
+const g1 = (n: number) => fmt(n, Math.round(n * 10) % 10 ? 1 : 0);
+const nomes = (itens: readonly ItemPorcao[], texto: string) => {
+  const n = itens.map(curto);
+  if (!n.length) return texto;
+  const a = n.slice(0, 3).map((x, i) => (i ? x.toLowerCase() : x));
+  return a.length > 1 ? `${a.slice(0, -1).join(", ")} e ${a[a.length - 1]}${n.length > 3 ? ` +${n.length - 3}` : ""}` : a[0];
+};
+const qtdDe = (i: ItemPorcao) => i.texto.replace(/ (?:de|do|da|dos|das) .+$/i, "");
+const num = (s: string) => { const n = Number(s.replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };
+
+export interface SalvarCartao { text: string; meal: Meal | null; kcal?: number; prot?: number }
+export interface PropsCartao {
+  /** "registrado": linha do dia; "previa": porção vaga, ainda não registrada (Registrar e Ajustar) */ modo: "registrado" | "previa";
+  id: string; texto: string; meal: Meal | null; hora?: string;
+  /** itens estimados do texto (sem o ajuste da pessoa) */ itens: readonly ItemPorcao[];
+  /** o valor registrado (a verdade do cartão); na prévia, sai da soma dos itens */ total: { kcal: number; prot: number };
+  /** ajuste manual da pessoa (aparece "ajuste seu") */ manual?: boolean;
+  origem?: [EstadoDica, string];
+  /** bebida: a linha de detalhe (a edição é a folha da bebida) */ bebida?: string; onEditarBebida?: () => void;
+  /** entrou agora: pulso curto (dica 1) */ novo?: boolean;
+  onSalvar: (r: SalvarCartao) => void | Promise<void>;
+  /** registrado: apagar (2º toque em 3 s); prévia: descartar */ onApagar: () => void;
+  onSalvarRefeicao: (text: string, meal: Meal | null) => void;
+}
+
+const MEAL_OPTS: [Meal | null, string][] = [[null, "Automático"], ...MEALS.map((m): [Meal, string] => [m, MEAL_NM[m]])];
+
+export function CartaoRefeicao(p: PropsCartao) {
+  const previa = p.modo === "previa";
+  const [ed, setEd] = useState(false);
+  const [aj, setAj] = useState<Record<string, Ajuste>>({});
+  const [gtxt, setGtxt] = useState<Record<string, string>>({});
+  const [sup, setSup] = useState<string | null>(null);
+  const [conf, setConf] = useState(false);
+  // kcal e proteína à mão só valem se escritas (vazio = o cálculo dos itens); só um ajuste anterior vem preenchido
+  const manualIni = () => ({ kcal: p.manual && p.total.kcal ? String(p.total.kcal) : "", prot: p.manual && p.total.prot ? String(p.total.prot) : "" });
+  const [d, setD] = useState({ text: p.texto, meal: p.meal, ...manualIni() });
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => { editarCartao(p.id, ed); return () => editarCartao(p.id, false); }, [p.id, ed]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const finais = p.itens.map((i, k) => aplicar(i, aj[chaveItem(i, k)]));
+  const temAj = Object.keys(aj).length > 0;
+  const tot = previa || temAj ? somaItens(finais) : p.total;
+  const pp = propProt(tot);
+  const titulo = nomes(p.itens, p.texto);
+  const conferir = finais.filter((i) => i.conf < 0.6 || i.conferir);
+  const [estado, dica]: [EstadoDica, string] = previa
+    ? ["atencao", conferir.length ? `Confira a quantidade: ${conferir.map((i) => curto(i).toLowerCase()).join(", ")}` : "Prévia: ainda não registrado"]
+    : p.origem ?? ["falta", "≈ estimativa média · o Chat confere"];
+  // o total do cartão é o valor registrado (Chat, ajuste seu); se os itens re-estimados não batem, ficam só nome e porção, sem números que contradigam
+  const dif = !previa && p.itens.length > 0 && Math.abs(somaItens(p.itens).kcal - p.total.kcal) > Math.max(15, p.total.kcal * 0.1);
+
+  const abrir = () => { setD({ text: p.texto, meal: p.meal, ...manualIni() }); setEd(true); };
+  const fechar = () => { setEd(false); setConf(false); if (!previa) { setAj({}); setGtxt({}); } };
+  const fator = (i: ItemPorcao, k: number) => { const a = aj[chaveItem(i, k)]; return a?.g ? null : a?.fator ?? 1; };
+  const escolherFator = (i: ItemPorcao, k: number, v: number) => {
+    const c = chaveItem(i, k);
+    setAj((o) => { const n = { ...o }; if (v === 1) delete n[c]; else n[c] = { fator: v }; return n; });
+    setGtxt((o) => ({ ...o, [c]: "" }));
+  };
+  const digitarG = (i: ItemPorcao, k: number, v: string) => {
+    const c = chaveItem(i, k), g = v.trim() ? Number(v.replace(",", ".")) : null;
+    setGtxt((o) => ({ ...o, [c]: v }));
+    setAj((o) => { const n = { ...o }; if (g != null && g >= 1 && g <= 2000) n[c] = { g: Math.round(g) }; else delete n[c]; return n; });
+  };
+
+  const salvar = async () => {
+    const text = d.text.trim();
+    if (!text) return toast("Escreva o que foi");
+    const kcal = num(d.kcal), prot = num(d.prot);
+    if ((d.kcal.trim() && kcal == null) || (d.prot.trim() && prot == null)) return toast("Calorias e proteína: só números");
+    const mudouTexto = text !== p.texto.trim();
+    let outK = d.kcal.trim() ? kcal ?? undefined : undefined, outP = d.prot.trim() ? prot ?? undefined : undefined;
+    let msg = "";
+    if (!mudouTexto) {
+      // o que o dono ajustou nos itens vale como ajuste seu: sobe a soma já com os ajustes (e ensina a porção pessoal)
+      if (temAj && outK === undefined && outP === undefined) { const s = somaItens(finais); outK = s.kcal; outP = s.prot; }
+      p.itens.forEach((i, k) => { const a = aj[chaveItem(i, k)]; if (a) msg = ensinar(i, a) ?? msg; });
+    }
+    if (previa && outK === undefined && outP === undefined && !mudouTexto && p.itens.length) { const s = somaItens(finais); outK = s.kcal; outP = s.prot; }
+    setEd(false); setConf(false);
+    await p.onSalvar({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
+    if (msg && !previa) toast(msg);
+    if (!previa) { setAj({}); setGtxt({}); }
+  };
+  const apagar = () => {
+    if (previa) return p.onApagar();
+    if (!conf) { setConf(true); timer.current = setTimeout(() => setConf(false), 3000); return; }
+    clearTimeout(timer.current); p.onApagar();
+  };
+
+  const kicker = `${MEAL_NM[p.meal ?? "sem"]}${p.hora ? ` · ${p.hora}` : ""}`;
+  const rotuloAnel = pp.rotulo;
+
+  if (ed) return <article class="card cm-ref cm-editando" data-meal={p.meal ?? ""} aria-label={`Editando: ${titulo}`}>
+    <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">{previa ? "Ajustar" : "Editar"} · {kicker}</p><h3>{titulo}</h3></div>
+      <button type="button" class="iconbtn" aria-label="Fechar a edição" onClick={fechar}><Icon id="x" /></button></header>
+    <div><label class="f" for={`ed-text-${p.id}`}>O que foi</label>
+      <textarea id={`ed-text-${p.id}`} class="input" rows={2} value={d.text} onInput={(e) => setD({ ...d, text: e.currentTarget.value })} />
+      <p class="tiny sub cm-nota">Mudar o texto refaz a estimativa; mudar a porção ou os números vale como ajuste seu.</p></div>
+    {p.itens.length > 0 && <ul class="cm-eis" aria-label="Itens da refeição">{p.itens.map((i, k) => {
+      const c = chaveItem(i, k), f = finais[k], baixa = (f.conf < 0.6 || f.conferir) && !aj[c], sups = [...i.suposicoes, ...(aj[c] ? ["Ajustado por você: a próxima vem assim."] : [])];
+      return <li key={c} class={`cm-ei${baixa ? " baixa" : ""}`}>
+        <div class="cm-ei-cab">
+          <span class="cm-ei-t"><b>{curto(i)}</b><span class="sub num">{qtdDe(i)} · {i.faixa && !aj[c] ? `≈ ${fmt(i.g ?? 0)} g (${fmtFaixa(i.faixa)})` : `${fmt(f.g ?? 0)} g`} · {fmt(f.kcal)} kcal · {g1(f.prot)} g</span></span>
+          {sups.length > 0 && <button type="button" class="iconbtn" aria-label={`Suposições sobre ${i.nome}`} aria-expanded={sup === c} onClick={() => setSup(sup === c ? null : c)}><Icon id="info" /></button>}
+        </div>
+        {sup === c && <ul class="cm-sups sub">{sups.map((x) => <li key={x}>{x}</li>)}</ul>}
+        {baixa && <Dica estado="atencao">Conferir a quantidade</Dica>}
+        <div class="cm-ei-aj">
+          <div class="cm-seg" role="group" aria-label={`Porções de ${i.nome}`}>{FRACOES.map(([v, l]) => <button key={v} type="button" aria-pressed={fator(i, k) === v} onClick={() => escolherFator(i, k, v)}>{l}</button>)}</div>
+          <label class="cm-g"><span class="sr">Gramas de {i.nome}</span><input type="text" inputMode="numeric" autocomplete="off" placeholder={String(f.g ?? "")} value={gtxt[c] ?? ""} onInput={(e) => digitarG(i, k, e.currentTarget.value)} /><span class="sub">g</span></label>
+        </div>
+      </li>;
+    })}</ul>}
+    <div><span class="f">Refeição</span>
+      <div class="chips" role="group" aria-label="Refeição">{MEAL_OPTS.map(([m, l]) => <Chip key={String(m)} on={d.meal === m} onClick={() => setD({ ...d, meal: m })}>{l}</Chip>)}</div></div>
+    <div class="cm-tot2">
+      <div><label class="f" for={`ed-kcal-${p.id}`}>Calorias (kcal)</label><input id={`ed-kcal-${p.id}`} class="input num" inputMode="decimal" placeholder={String(Math.round(tot.kcal) || "")} value={d.kcal} onInput={(e) => setD({ ...d, kcal: e.currentTarget.value })} /></div>
+      <div><label class="f" for={`ed-prot-${p.id}`}>Proteína (g)</label><input id={`ed-prot-${p.id}`} class="input num" inputMode="decimal" placeholder={String(tot.prot || "")} value={d.prot} onInput={(e) => setD({ ...d, prot: e.currentTarget.value })} /></div>
+    </div>
+    <div class="cm-acoes cm-acoes-ed">
+      <button type="button" class="btn pri" onClick={() => void salvar()}><Icon id="check" />{previa ? "Registrar" : "Salvar"}</button>
+      <button type="button" class="btn" onClick={() => p.onSalvarRefeicao(d.text.trim(), d.meal)}>Salvar como refeição</button>
+      <button type="button" class="btn danger" onClick={apagar}>{previa ? "Descartar" : conf ? "Confirmar: apagar" : "Apagar"}</button>
+    </div>
+  </article>;
+
+  return <article class={`card cm-ref${previa ? " pendente" : ""}${p.novo ? " cm-novo" : ""}`} data-meal={p.meal ?? ""}>
+    <div class="cm-ref-cab">
+      <div class="cm-ref-img"><AnelProporcao pct={pp.pct} px={76} rotulo={rotuloAnel} /></div>
+      <div class="cm-ref-t">
+        <p class="kicker">{kicker}</p>
+        <h3>{titulo}</h3>
+        <p class="cm-ref-tot num"><b>{fmt(tot.kcal)}</b> kcal · <b>{g1(tot.prot)}</b> g proteína{p.manual && <span class="sub"> · ajuste seu</span>}</p>
+        <p class="cm-prop small num">{pp.pct == null ? pp.rotulo : <><b>{pp.pct}%</b> das kcal vêm da proteína</>}</p>
+      </div>
+      <button type="button" class="iconbtn cm-ed" aria-label={`Editar: ${p.texto}`} onClick={p.onEditarBebida ?? abrir}><Icon id="edit" /></button>
+    </div>
+    {(p.itens.length > 0 || p.bebida) && <ul class="cm-itens">
+      {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">· {qtdDe(i)}{f.g ? ` ${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
+      {p.bebida && <li><span>{p.texto}</span><span class="num sub">{p.bebida}</span></li>}
+    </ul>}
+    <Dica estado={estado}>{dica}</Dica>
+    {previa && <div class="cm-acoes">
+      <button type="button" class="btn pri" onClick={() => void salvar()}><Icon id="check" />Registrar</button>
+      <button type="button" class="btn" onClick={abrir}>Ajustar</button>
+    </div>}
+  </article>;
+}
