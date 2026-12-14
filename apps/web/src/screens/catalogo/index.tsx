@@ -7,7 +7,7 @@ import { Linha } from "../../lib/ui/linha.tsx";
 import { Painel } from "../../lib/ui/painel.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
-import { BotaoTema } from "../../lib/aparencia/botao-tema.tsx";
+import { IconeTema } from "../../lib/aparencia/botao-tema.tsx"; // a amostra só pinta a página: nada grava na conta
 import "./catalogo.css";
 
 const TEMAS = ["reishi", "trufa", "lume", "enoki", "musgo"] as const;
@@ -37,7 +37,7 @@ export default function Catalogo() {
       <Cartao tag="section" aria-label="Botão de ícone">
         <p class="kicker">BotaoIcone · sempre redondo, 44 px</p>
         <div class="cat-fila"><BotaoIcone icone="x" rotulo="Fechar" /><BotaoIcone icone="more" rotulo="Mais opções" /><BotaoIcone icone="back" rotulo="Voltar" />
-          <BotaoTema /><BotaoIcone icone="send" rotulo="Enviar" pri /><BotaoIcone icone="edit" rotulo="Ligado" aria-pressed={true} /><BotaoIcone icone="x" rotulo="Desabilitado" disabled /></div>
+          <BotaoIcone rotulo="Alternar tema claro ou escuro (só no catálogo)" cls="botao-tema" onClick={() => pinta("data-modo", modo === "claro" ? "escuro" : "claro")}><IconeTema /></BotaoIcone><BotaoIcone icone="send" rotulo="Enviar" pri /><BotaoIcone icone="edit" rotulo="Ligado" aria-pressed={true} /><BotaoIcone icone="x" rotulo="Desabilitado" disabled /></div>
       </Cartao>
       <Cartao tag="section" aria-label="Cartão">
         <p class="kicker">Cartao</p>
@@ -65,9 +65,12 @@ export default function Catalogo() {
       </Cartao>
       <Cartao tag="section" aria-label="Conexão">
         <p class="kicker">Conexão (casca)</p>
-        <p class="conexao fora" role="status"><i aria-hidden="true" />Sem conexão · salvando no aparelho</p>
-        <p class="conexao ok" role="status"><i aria-hidden="true" />De volta online</p>
-        <p class="conexao demo" role="status"><i aria-hidden="true" />Demonstração</p>
+        <div class="cat-fila">
+          <p class="conexao fora"><i aria-hidden="true" /><span class="cx-t"><span>Sem conexão</span><span class="cx-b"><span class="cx-sep"> · </span>salvo no aparelho</span></span></p>
+          <button type="button" class="conexao sync"><i aria-hidden="true" /><span class="cx-t"><span>Não sincronizou</span><span class="cx-b"><span class="cx-sep"> · </span>tentar de novo</span></span></button>
+          <p class="conexao ok"><i aria-hidden="true" /><span class="cx-t">De volta online</span></p>
+          <p class="conexao demo"><i aria-hidden="true" /><span class="cx-t">Demonstração</span></p>
+        </div>
       </Cartao>
     </div>
   </div>;

@@ -1,12 +1,17 @@
-// #504 As folhas do Treino (editar, pular, terminar, como fazer) baixam só no toque: aqui ficam os gatilhos leves do pacote inicial (#64).
+// #504 As folhas do Treino (editar, pular, terminar, como fazer) baixam à parte (#64): aqui ficam os gatilhos leves do pacote inicial.
+// Baixam no ócio depois do primeiro desenho; se ainda assim a rede cair antes, o toque avisa e oferece "Tentar de novo".
 import { BotaoIcone } from "../../lib/ui/botao.tsx";
+import { baixarNoToque } from "../../lib/tela-lenta/no-toque.ts";
 
-const folhas = () => import("./folhas.tsx");
-export const openSwap = (idx: number) => { void folhas().then((m) => m.openSwap(idx)); };
-export const openPares = (idx: number) => { void folhas().then((m) => m.openPares(idx)); };
-export const openEdit = (idx: number) => { void folhas().then((m) => m.openEdit(idx)); };
-export const openSkip = (idx: number) => { void folhas().then((m) => m.openSkip(idx)); };
-export const openFinish = () => { void folhas().then((m) => m.openFinish()); };
-export const openComoFazer = (exId: string) => { void folhas().then((m) => m.openComoFazer(exId)); };
-export const abrirCorrigir = (id: string) => { void import("./corrigir.tsx").then((m) => m.abrirCorrigir(id)); };
-export const BotaoMenu = () => <BotaoIcone rotulo="Mais opções do treino" icone="more" onClick={() => { void import("./menu.tsx").then((m) => m.abrirMenuTreino()); }} />;
+const folhas = baixarNoToque(() => import("./folhas.tsx"));
+export const openSwap = (idx: number) => { folhas((m) => m.openSwap(idx)); };
+export const openPares = (idx: number) => { folhas((m) => m.openPares(idx)); };
+export const openEdit = (idx: number) => { folhas((m) => m.openEdit(idx)); };
+export const openSkip = (idx: number) => { folhas((m) => m.openSkip(idx)); };
+export const openFinish = () => { folhas((m) => m.openFinish()); };
+export const openComoFazer = (exId: string) => { folhas((m) => m.openComoFazer(exId)); };
+const corrigir = baixarNoToque(() => import("./corrigir.tsx")), menu = baixarNoToque(() => import("./menu.tsx"));
+export const abrirCorrigir = (id: string) => { corrigir((m) => m.abrirCorrigir(id)); };
+export const BotaoMenu = () => <BotaoIcone rotulo="Mais opções do treino" icone="more" onClick={() => { menu((m) => m.abrirMenuTreino()); }} />;
+/** Para o ócio depois do primeiro desenho (app.tsx): as folhas ficam no cache do service worker antes de o sinal cair. */
+export const FOLHAS_TREINO = [folhas, corrigir, menu];

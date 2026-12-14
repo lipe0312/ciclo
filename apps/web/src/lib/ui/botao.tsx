@@ -27,8 +27,9 @@ type PropsBotao = Comum & (
 export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, children, ...rest }: PropsBotao) {
   const b = rest as JSX.AllHTMLAttributes<HTMLElement>, link = b.href != null, T = (link ? "a" : "button") as unknown as "div";
   const p = { ...b, type: link ? undefined : b.type ?? "button", href: hrefSeguro(b.href as string | undefined), ref: refEl, class: classeBotao({ v, grande, cheio, cls }),
-    "aria-busy": carregando || undefined, "aria-disabled": motivo ? true : b["aria-disabled"], disabled: !motivo && (carregando || b.disabled),
-    onClick: motivo ? () => toast(motivo) : carregando ? undefined : b.onClick };
+    "aria-busy": carregando || undefined, "aria-disabled": motivo || (link && (carregando || b.disabled)) ? true : b["aria-disabled"], disabled: !motivo && (carregando || b.disabled),
+    // link travado não navega: só explica o motivo (o <a> não tem disabled)
+    onClick: motivo || carregando || b.disabled ? (e: Event) => { e.preventDefault(); if (motivo) toast(motivo); } : b.onClick };
   return <T {...(p as unknown as JSX.HTMLAttributes<HTMLDivElement>)}>{children}</T>;
 }
 
