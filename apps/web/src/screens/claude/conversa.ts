@@ -8,7 +8,7 @@ import { S, commit } from "../../lib/store/index.ts";
 import { toast } from "../../lib/ui/index.tsx";
 import { uid } from "../../lib/util.ts";
 import { sendInbox } from "./caixa.tsx";
-import type { PropostaChat } from "./proposta.tsx";
+import { adiarAprovacao, propostaEmRegistro, type PropostaChat } from "./proposta.tsx";
 
 export type Papel = "usuario" | "aviso" | "ia" | "sem_ia" | "pedido" | "chave";
 export interface MsgChat { id: string; papel: Papel; texto: string; /** id da mensagem no servidor (quando difere do local) */ srvId?: string; pedidoId?: string | null; criadaEm: number; anexo?: string | null; /** #406 aviso de falha com "Tentar de novo" (a IA não respondeu): `tentar` + o id, no servidor, da mensagem que falhou */ tentar?: boolean; refazer?: string; /** #89 propostas da IA nesta resposta */ propostas?: PropostaChat[] }
@@ -83,18 +83,23 @@ export async function enviar(e: Envio): Promise<void> {
   mudou();
 }
 
-/** #89 Resposta com a chave: o servidor responde a mensagem guardada (`mensagemId` = a que falhou, no "Tentar de novo"; sem ele, a última). Nada grava antes do Aprovar. */
+/** #89 Resposta com a chave: o servidor responde a mensagem guardada (`mensagemId` = a que falhou, no "Tentar de novo"; sem ele, a última). */
 async function responder(provedor: C.ProvedorIa | null, mensagemId: string | null): Promise<void> {
+  const conversaId = chat.conversaId;
   chat.pensando = true; mudou();
   try {
     if (!SERVER) { chat.msgs.push(msg("ia", DEMO.texto, { propostas: [{ ...DEMO.proposta, id: uid(), criadoEm: Date.now() }] })); return; }
     if (!chat.conversaId || !provedor) { chat.msgs.push(msg("aviso", "Não deu para guardar a mensagem: tente de novo.")); return; }
-    const r = await api<{ mensagem: { papel: Papel; texto: string }; propostas: PropostaChat[] }>("POST", "/api/chat/responder", { conversaId: chat.conversaId, provedor, ...(mensagemId ? { mensagemId } : {}) });
+    const r = await api<{ mensagem: { papel: Papel; texto: string }; propostas: PropostaChat[] }>("POST", "/api/chat/responder", { conversaId, provedor, ...(mensagemId ? { mensagemId } : {}) });
     // o provedor falhou: o servidor devolve 200 com papel "aviso" (e guardou o aviso); vira "Tentar de novo" daquela mensagem
-    if (r.mensagem.papel === "aviso" && mensagemId) chat.msgs.push(msg("aviso", r.mensagem.texto, { tentar: true, refazer: mensagemId }));
-    else novaResposta(r);
-  } catch { chat.msgs.push(msg("aviso", "O assistente não respondeu agora. Sua mensagem está guardada.", mensagemId ? { tentar: true, refazer: mensagemId } : {})); }
-  finally { chat.pensando = false; mudou(); }
+    if (r.mensagem.papel === "aviso" && mensagemId) {
+      if (chat.conversaId === conversaId) chat.msgs.push(msg("aviso", r.mensagem.texto, { tentar: true, refazer: mensagemId }));
+    } else novaResposta(r, conversaId);
+  } catch {
+    if (chat.conversaId === conversaId) chat.msgs.push(msg("aviso", "O assistente não respondeu agora. Sua mensagem está guardada.", mensagemId ? { tentar: true, refazer: mensagemId } : {}));
+  } finally {
+    if (chat.conversaId === conversaId) { chat.pensando = false; mudou(); }
+  }
 }
 /** #406 "Tentar de novo" depois de uma falha: tira o aviso e pede outra vez a resposta DA MENSAGEM que falhou (não "a última"). */
 export async function tentarDeNovo(id: string, e: Envio): Promise<void> {
@@ -105,8 +110,14 @@ export async function tentarDeNovo(id: string, e: Envio): Promise<void> {
   await responder(e.caminho.chave?.provedor ?? null, aviso.refazer);
 }
 /** Uma resposta da IA (do Chat ou de "Pedir alteração") entra na conversa com as propostas dela. */
-export function novaResposta(r: { mensagem: { papel: string; texto: string }; propostas: PropostaChat[] }) {
-  chat.msgs.push(msg(r.mensagem.papel === "ia" ? "ia" : "aviso", r.mensagem.texto, { propostas: r.propostas?.length ? r.propostas : undefined })); mudou();
+export function novaResposta(r: { mensagem: { papel: string; texto: string }; propostas: PropostaChat[] }, conversaId = chat.conversaId) {
+  if (chat.conversaId === conversaId) {
+    chat.msgs.push(msg(r.mensagem.papel === "ia" ? "ia" : "aviso", r.mensagem.texto, { propostas: r.propostas?.length ? r.propostas : undefined }));
+  }
+  for (const p of r.propostas ?? []) {
+    if (p.status === "pendente" && p.previa?.tipo === "comida" && p.registroDireto) adiarAprovacao(p, propostaMudou, undefined, true);
+  }
+  mudou();
 }
 /** A proposta mudou de status (aprovada, descartada, alterada). */
 export function propostaMudou(p: PropostaChat) {
@@ -150,7 +161,7 @@ export async function abrirConversa(id: string): Promise<void> {
     // #89 cada proposta volta junto da resposta da IA que veio logo depois dela
     for (const p of [...ps.propostas].sort((a, b) => a.criadoEm - b.criadoEm)) {
       const m = chat.msgs.find((x) => (x.papel === "ia" || x.papel === "aviso") && x.criadaEm >= p.criadoEm);
-      if (m) (m.propostas ??= []).push(p);
+      if (m) (m.propostas ??= []).push(p.status === "pendente" ? propostaEmRegistro(p) : p);
     }
     mudou();
   } catch { toast("Não deu para abrir a conversa"); }

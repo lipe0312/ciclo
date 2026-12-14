@@ -39,6 +39,10 @@ button.ch-ia{cursor:pointer}
 .ch-ia-linha .ch-msg{background:var(--sup);color:var(--txt);border:1px solid var(--borda);border-radius:20px 20px 20px 6px;justify-self:start;max-width:100%}
 .ch-ia-linha.ch-larga{max-width:min(100%,560px)}
 .ch-ia-linha.ch-larga .ch-msg{justify-self:stretch;justify-items:stretch}
+.ch-ia-linha.ch-com-cartoes{width:100%;max-width:100%}
+.ch-com-cartoes .ch-msg{max-width:min(100%,65ch)}
+.ch-com-cartoes .ch-av{grid-row:1;align-self:start}
+.ch-cartoes{grid-column:2;display:grid;gap:var(--sp-2);min-width:0}
 .ch-av{width:24px;height:24px;display:block}
 .ch-av .mk-sim{display:block}
 .ch-tit{font-weight:700}
@@ -53,6 +57,7 @@ button.ch-ia{cursor:pointer}
   .ch-msg,.ch-ia-linha{animation:ch-entra var(--t-slide) var(--mola-slide) both}
   .ch-item[data-cascata] .ch-msg,.ch-item[data-cascata] .ch-ia-linha{animation-delay:calc(var(--ch-i,0) * 35ms)}
   .ch-ia-linha .ch-msg{animation:none}
+  :root[data-graf="eco"] .ch-item[data-cascata] :is(.ch-msg,.ch-ia-linha){animation-delay:0s}
 }
 @keyframes ch-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* digitando… : 3 pontos de 7 px, ciclo de 1,1 s */
@@ -115,6 +120,13 @@ button.ch-ia{cursor:pointer}
 .cv-acoes-2 .btn{font-size:14px;flex:1 1 auto;padding-inline:var(--sp-2);gap:6px;white-space:nowrap}
 .ch-prop p{margin:0}
 .ch-prop-topo{gap:8px}
+.ch-prop-comida{display:grid;gap:var(--sp-2);min-width:0;overflow-wrap:anywhere}
+.ch-prop-comida .cm-ref{margin:0;border-radius:22px}
+.ch-prop-comida .cm-ref-cab{grid-template-columns:76px minmax(0,1fr)}
+.ch-prop-comida .cm-acoes .btn{min-width:var(--alvo);border-radius:var(--r-chip)}
+.ch-prop-comida .cv-acoes-2 .btn{justify-content:flex-start;flex:0 1 auto}
+.ch-prop-comida .cv-acoes-2 .danger{margin-inline-start:auto}
+.ch-prop-comida .input{font-size:16px;min-width:0}
 .ch-prop-diff{margin-top:0;overflow-wrap:anywhere}
 .ch-prop-form{display:grid;gap:var(--sp-2)}
 .ch-prop-sets{list-style:none;margin:0;padding:0;display:grid;gap:6px}
