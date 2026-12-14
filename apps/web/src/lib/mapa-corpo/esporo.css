@@ -1,0 +1,28 @@
+/* #423 Figura Esporo (D-02 rodada 4, d02.css "Corpo particionado"). Cores só por tokens do tema: a porção é o secundário a 45% sobre
+   o cartão; dor forte = --bad, média = --warn, leve = --warn a 65% sobre o cartão (degrau com legenda e nível escrito). Os pares
+   estão medidos em apps/web/test/mapa-dores-423.test.ts (lê estas linhas). Nada de hover; foco de teclado com contorno de 3 px. */
+.corpo{display:block;width:100%;height:auto;overflow:visible;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+/* as cores valem na figura e em quem a usa com legenda (pontos leve/média/forte da tela de dores) */
+.corpo,.esp-cores{
+  --esp-base:color-mix(in srgb,var(--sub) 45%,var(--sup));
+  --esp-d1:color-mix(in srgb,var(--warn) 65%,var(--sup));
+  --esp-d2:var(--warn);
+  --esp-d3:var(--bad)}
+.corpo .cp-f,.corpo .cp-cab,.corpo .cp-ext{fill:var(--esp-base);stroke:var(--esp-base);stroke-width:2;stroke-linejoin:round;transition:fill var(--dur-3) var(--ease),stroke var(--dur-3) var(--ease)}
+.corpo .cp-ext{opacity:.6}
+.corpo .cp-lado{fill:var(--sub);font:600 10px var(--f-corpo)}
+.corpo .cp-dor.cp-d1 .cp-f{fill:var(--esp-d1);stroke:var(--esp-d1)}
+.corpo .cp-dor.cp-d2 .cp-f{fill:var(--esp-d2);stroke:var(--esp-d2)}
+.corpo .cp-dor.cp-d3 .cp-f{fill:var(--esp-d3);stroke:var(--esp-d3)}
+.corpo [data-k][role=button]{cursor:pointer;outline:none}
+.corpo [data-k][role=button] .cp-f{stroke-width:2.5}
+.corpo .cp-sel .cp-f,.corpo .cp[data-k]:focus-visible .cp-f{stroke:var(--txt);stroke-width:2}
+.corpo .cp-j .cp-jt{fill:transparent}
+.corpo .cp-j .cp-jf{fill:var(--sup);stroke:var(--sub);stroke-width:1.5}
+.corpo .cp-j.cp-d1 .cp-jf{fill:var(--esp-d1);stroke:var(--esp-d1)}
+.corpo .cp-j.cp-d2 .cp-jf{fill:var(--esp-d2);stroke:var(--esp-d2)}
+.corpo .cp-j.cp-d3 .cp-jf{fill:var(--esp-d3);stroke:var(--esp-d3)}
+.corpo .cp-j.cp-sel .cp-jt,.corpo .cp-j:focus-visible .cp-jt{fill:none;stroke:var(--txt);stroke-width:1.5}
+/* resumo (sem toque): só as articulações marcadas aparecem */
+.corpo.so-marcadas .cp-j:not(.cp-dor){display:none}
+@media (prefers-reduced-motion:reduce){.corpo .cp-f,.corpo .cp-cab,.corpo .cp-ext{transition:none}}
