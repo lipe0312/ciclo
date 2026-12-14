@@ -12,9 +12,9 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
-const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
+const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi", evolucao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
 const nome = process.argv[2];
 if (!ROTEIROS[nome]) { console.error(`✖ roteiro: ${Object.keys(ROTEIROS).join(" | ")}`); process.exit(2); }
@@ -1330,6 +1330,57 @@ async function diario(c) {
     ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
+  }, c);
+}
+
+
+// ---------- #419 Evolução: gráficos Sólido arredondado (mola dentro dos tetos, aria-label com frase, tabela, reduzir movimento) ----------
+async function evolucao(c) {
+  // maior "fim" (atraso + duração) entre as animações de gráfico em curso, em ms (ignora as que acabaram)
+  const MEDE = `(() => { let m = 0, n = 0; let quem = ''; for (const a of document.querySelectorAll('.evo-lista')[0].getAnimations({ subtree: true })) { const el = a.effect.target; if (!el?.closest || !el.closest('.gr-fig') || !/(^| )gr-/.test(el.getAttribute('class') ?? '')) continue; const t = a.effect.getComputedTiming(); n++; if (Number(t.endTime) > m) { m = Number(t.endTime); quem = a.animationName + ' ' + el.getAttribute('class') + ' ' + el.getAttribute('style'); } } return { fim: Math.round(m), n, quem }; })()`;
+  await passo("Evolução > Treino abre com gráficos e botões repetir e tabela de 44 px", async () => {
+    await abrirNoCenario(c, "evolucao/treino");
+    ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card .gr-fig')", 12000), "sem gráfico");
+    const m = await c.ev("(() => { const b = [...document.querySelectorAll('.gr-card')[0].querySelectorAll('.gr-bts .iconbtn')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }); return { b, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; })()");
+    ok(m.b.length === 2 && m.b.every(([w, h]) => w >= 44 && h >= 44), `botões menores que 44 px: ${JSON.stringify(m.b)}`);
+    ok(m.sw <= m.cw, `rolagem lateral em 390: ${m.sw} > ${m.cw}`);
+  }, c);
+  await passo("Alto: toda animação do gráfico termina em até 900 ms", async () => {
+    await c.ev("document.documentElement.setAttribute('data-graf', 'alto')");
+    await c.ev("(() => { const b = document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Repetir\"]'); b.click(); })()");
+    await sleep(60);
+    const r = await c.ev(MEDE);
+    ok(r.n > 0, "nenhuma animação de gráfico rodando");
+    ok(r.fim <= 900, `a subida termina em ${r.fim} ms (teto 900): ${r.quem}`);
+  }, c);
+  await passo("Econômico: até 320 ms, sem escalonar", async () => {
+    await c.ev("document.documentElement.setAttribute('data-graf', 'eco')");
+    await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Repetir\"]').click()");
+    await sleep(60);
+    const r = await c.ev(MEDE);
+    ok(r.n > 0 && r.fim <= 320, `no Econômico terminou em ${r.fim} ms (teto 320): ${r.quem}`);
+  }, c);
+  await passo("reduzir movimento deixa o gráfico parado", async () => {
+    await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Repetir\"]').click()");
+    await sleep(60);
+    igual(await c.ev("document.querySelectorAll('.evo-lista')[0].getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().endTime > 0 && a.playState === 'running').length"), 0, "animações rodando com reduzir movimento");
+    await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  }, c);
+  await passo("o gráfico tem aria-label em frase e o botão tabela troca por <table> com os mesmos números", async () => {
+    const r = await c.ev("(() => { const f = document.querySelectorAll('.gr-card')[0]; return { aria: f.querySelector('svg[role=img]')?.getAttribute('aria-label') ?? '', grupo: f.querySelector('.gr-fig')?.getAttribute('aria-label') ?? '' }; })()");
+    ok(/^Dias treinados: .+ \d/.test(r.aria), `aria-label do gráfico: ${r.aria.slice(0, 100)}`);
+    ok(/Toque ou arraste/.test(r.grupo), `aria-label da régua: ${r.grupo.slice(0, 100)}`);
+    await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
+    ok(await c.esperar("!!document.querySelectorAll('.gr-card')[0].querySelector('table.gr-tab tbody tr') && !document.querySelectorAll('.gr-card')[0].querySelector('.gr-fig')", 3000), "a tabela não substituiu o gráfico");
+    const linhas = await c.ev("document.querySelectorAll('.gr-card')[0].querySelectorAll('table.gr-tab tbody tr').length");
+    ok(linhas >= 2, `tabela com ${linhas} linhas`);
+  }, c);
+  await passo("Mês (por dia, sem gráfico) mantém a tabela por dia", async () => {
+    await c.clicar("Mês", ".evo-filtros .chips");
+    ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card')", 12000), `sem cartões na semana: ${(await c.texto()).replace(/\s+/g, " ").slice(150, 700)}`);
+    const t = await c.ev("(() => { const c = document.querySelectorAll('.gr-card')[0]; return { tab: !!c.querySelector('table.gr-tab tbody tr'), tit: c.querySelector('.kicker')?.textContent }; })()");
+    ok(t.tab, `Presença/Dias treinados por dia sem tabela (${t.tit})`);
   }, c);
 }
 

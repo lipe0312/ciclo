@@ -1,0 +1,105 @@
+/* Gráficos "Sólido arredondado" (D-02 §3.1, preview d02-treino-graficos). Só tokens do tema; só toque; 390 px primeiro.
+   Cores: --g1 = destaque; --g2 = 2ª vez (destaque puxado ao cartão); --g-trilho = trilho do anel. As misturas vêm do core
+   (packages/core/src/grafico.ts) e o teste confere os contrastes nos 5 temas x claro/escuro. */
+:root{--g1:var(--acc);--g2:color-mix(in srgb,var(--acc) 50%,var(--sup));--g-trilho:color-mix(in srgb,var(--sub) 65%,var(--sup));--t-gx:620ms}
+:root[data-modo="claro"]{--g2:color-mix(in srgb,var(--acc) 55%,var(--sup))}
+:root[data-graf="eco"]{--t-gx:320ms}
+
+.gr-card{display:grid;gap:10px;min-width:0;align-content:start}
+.gr-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.gr-tit{display:grid;gap:2px;min-width:0}
+.gr-val{font-size:15px;color:var(--sub);font-weight:600}
+.gr-val b{font-size:30px;line-height:1.15;color:var(--txt);font-weight:700;letter-spacing:-.02em}
+.gr-bts{display:flex;gap:8px;flex:none}
+.gr-bts .iconbtn svg{width:20px;height:20px}
+.gr-bts .iconbtn[aria-pressed="true"]{background:var(--acc-suave);border-color:var(--acc)}
+.gr-fig{position:relative;touch-action:pan-y;border-radius:12px;min-width:0}
+.gr-scrub{cursor:pointer}
+.gr-svg{width:100%;height:auto;display:block;overflow:visible}
+.gr-grade{stroke:var(--borda);stroke-width:1;shape-rendering:crispEdges}
+.gr-eixo{fill:var(--sub);font:600 11px var(--f-num);font-variant-numeric:tabular-nums}
+.gr-rot{fill:var(--txt);font:700 13px var(--f-num);font-variant-numeric:tabular-nums}
+.gr-linha{fill:none;stroke:var(--g1);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gr-ponto{fill:var(--g1);stroke:var(--sup);stroke-width:2}
+.gr-mira{stroke:var(--sub);stroke-width:1}
+.gr-metal{stroke:var(--sub);stroke-width:1.5;stroke-dasharray:4 3}
+.gr-col{fill:var(--g1)}
+.gr-col.s2{fill:var(--g2)}
+.gr-col.atual{stroke:var(--g1);stroke-width:1.5}
+.gr-nulo{stroke:var(--borda-ctrl);stroke-width:2;stroke-dasharray:1 4;stroke-linecap:round}
+.gr-ativo{filter:brightness(1.14)}
+.gr-trilho{fill:none;stroke:var(--g-trilho)}
+.gr-anel{fill:none;stroke:var(--g1);stroke-linecap:round}
+.gr-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;font-weight:600;color:var(--sub);margin:0}
+.gr-leg span{display:inline-flex;align-items:center;gap:6px}
+.gr-lg{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.gr-lg.s1{background:var(--g1)}
+.gr-lg.s2{background:var(--g2)}
+.gr-lg.meta{width:18px;height:0;border-radius:0;border-top:2px dashed var(--sub)}
+.gr-lg.atual{background:repeating-linear-gradient(45deg,var(--g1) 0 3px,var(--hatch) 3px 6px);box-shadow:inset 0 0 0 1px var(--g1)}
+.gr-extra{margin:0}
+
+/* barras horizontais: 1ª e 2ª vez */
+.gr-v-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.gr-v-lin{all:unset;box-sizing:border-box;width:100%;min-height:var(--alvo);display:grid;grid-template-columns:var(--nm,64px) minmax(0,1fr) 28px;gap:10px;align-items:center;cursor:pointer;border-radius:12px}
+.gr-v-lin:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.gr-v-nm{font-size:14px;font-weight:600;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gr-v-tot{font-size:15px;text-align:right;color:var(--txt)}
+.gr-v-tri{position:relative;height:12px}
+.gr-v-lista .gr-v-tri::after{content:"";position:absolute;left:var(--meta);top:-7px;bottom:-7px;width:2px;background:var(--sub);box-shadow:0 0 0 2px var(--sup)}
+.gr-v-s{position:absolute;top:0;bottom:0;left:0;width:calc(var(--p) - 1px);background:var(--g1);transform-origin:left}
+.gr-v-s.so{width:var(--p);border-radius:0 4px 4px 0}
+.gr-v-s.s2{left:calc(var(--x) + 1px);width:calc(var(--p) - 1px);background:var(--g2);border-radius:0 4px 4px 0}
+.gr-v-lin.gr-ativo .gr-v-tri{filter:brightness(1.14)}
+
+/* anel + partes */
+.gr-p-fig{display:grid;grid-template-columns:132px minmax(0,1fr);gap:18px;align-items:center}
+.gr-p-anel{all:unset;box-sizing:border-box;position:relative;width:132px;height:132px;display:grid;place-items:center;cursor:pointer;border-radius:50%}
+.gr-p-anel:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.gr-p-anel svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.gr-p-n{position:relative;display:grid;justify-items:center}
+.gr-p-n b{font-size:26px;font-weight:700;color:var(--txt)}
+.gr-p-partes{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.gr-p-partes li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;font-size:14px}
+.gr-p-partes b{color:var(--txt)}
+.gr-p-tri{grid-column:1/-1;position:relative;height:6px}
+.gr-p-tri .gr-v-s{width:var(--p);border-radius:0 3px 3px 0}
+
+/* sparkline (sem eixos nem balão) */
+.gr-spark{display:block;width:100%;height:40px;overflow:visible}
+.gr-spark .gr-linha{stroke-width:2.5}
+
+/* balão ao toque: vidro (Sólido e reduzir transparência vêm dos tokens de .vidro) */
+.gr-tip{position:absolute;left:0;top:0;translate:var(--tx,0) var(--ty,0);z-index:5;display:grid;padding:8px 12px;border-radius:14px;pointer-events:none;white-space:nowrap}
+.gr-tip[hidden]{display:none}
+.gr-tip b{font-size:17px;color:var(--txt)}
+.gr-tip span{font-size:12px;color:var(--sub);font-weight:600}
+
+/* tabela no lugar do gráfico: os mesmos números */
+.gr-tab{width:100%;border-collapse:collapse;font-size:14px}
+.gr-tab th,.gr-tab td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--borda);font-weight:400;vertical-align:top}
+.gr-tab thead th{font-size:12px;color:var(--sub);font-weight:600}
+.gr-tab tbody th{font-weight:600;color:var(--txt)}
+.gr-tab td{font-variant-numeric:tabular-nums}
+.gr-tab thead th:not(:first-child),.gr-tab td{text-align:right}
+.gr-tab td:last-child,.gr-tab th:last-child{color:var(--sub)}
+.gr-pref{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);align-items:center}
+
+/* sobem do zero com a mola do gráfico. Atraso (--d) e duração (--t) de cada peça vêm do core (subida por etapa): no Alto tudo termina
+   em até 900 ms; no Econômico 320 ms sem escalonar. Parados com reduzir movimento. */
+.gr-x,.gr-y,.gr-tr,.gr-fade,.gr-pop,.gr-an{animation-duration:var(--t,var(--t-gx));animation-delay:var(--d,0ms);animation-fill-mode:both}
+.gr-x{transform-origin:left;animation-name:grX;animation-timing-function:var(--mola-grafico)}
+.gr-y{transform-box:fill-box;transform-origin:50% 100%;animation-name:grY;animation-timing-function:var(--mola-grafico)}
+.gr-tr{stroke-dasharray:1 1;animation-name:grTraco;animation-timing-function:var(--mola-sai)}
+.gr-fade{animation-name:grFade;animation-timing-function:ease-out}
+.gr-pop{transform-box:fill-box;transform-origin:center;animation-name:grPop;animation-timing-function:var(--mola-press)}
+.gr-an{animation-name:grAnel;animation-timing-function:var(--mola-grafico)}
+/* Econômico: 320 ms no total, sem escalonar (vale na hora, também se o nível mudar com a tela aberta) */
+:root[data-graf="eco"] :is(.gr-x,.gr-y,.gr-tr,.gr-fade,.gr-pop,.gr-an){animation-delay:0ms!important;animation-duration:320ms!important}
+@keyframes grX{from{transform:scaleX(0)}}
+@keyframes grY{from{transform:scaleY(0)}}
+@keyframes grTraco{from{stroke-dashoffset:1}}
+@keyframes grFade{from{opacity:0}}
+@keyframes grPop{from{transform:scale(0)}}
+@keyframes grAnel{from{stroke-dasharray:0 100}}
+@media (prefers-reduced-motion:reduce){.gr-card *{animation:none!important}}

@@ -51,6 +51,7 @@
     "e2e:sem-academia": "node scripts/e2e-cenario.mjs sem-academia",
     "e2e:teclado": "node scripts/e2e-cenario.mjs teclado",
     "e2e:diario": "node scripts/e2e-cenario.mjs diario",
+    "e2e:evolucao": "node scripts/e2e-cenario.mjs evolucao",
     "e2e:dores": "node scripts/e2e-cenario.mjs dores",
     "e2e:conta": "node scripts/e2e-cenario.mjs conta",
     "e2e:mcp": "node scripts/e2e-mcp.mjs",

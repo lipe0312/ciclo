@@ -2,7 +2,7 @@
 // período em todas (Semana · Mês · 3 meses · 6 meses · 1 ano · Tudo · Personalizado de 2 a 12 meses). Cada número vem escrito,
 // com a diferença em palavras contra o período anterior e contra o começo, e com quantos dias foram registrados (a queda foi
 // real ou foi esquecimento?). Os gráficos são os mesmos do detalhe do treino (#159). Baixa sob demanda.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { CUSTOM_MESES, PERIODOS_EVO, PERIODO_NM, difTextoEvo, mesDe, somaMeses } from "@ciclo/core/evolucao";
 import type { Aba, Balde, Cob, EvolucaoView, Grupo, JanelaEvo, PeriodoEvo, SerieEvo } from "@ciclo/core/evolucao";
@@ -13,10 +13,9 @@ import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { fmt } from "../../lib/util.ts";
-import { ColunasValor, LinhaValor } from "../treino-resumo/graficos.tsx";
+import { CartaoGrafico, Colunas, Linha, PreferenciaTabelas } from "../../lib/grafico/solido.tsx";
 import { carregarEvolucao, marcarVistas, nomeExercicio } from "./estado.ts";
 import type { Resultado } from "./estado.ts";
-import "../treino-resumo/treino-resumo.css";
 import "./evolucao.css";
 
 const ABAS: [Aba, string][] = [["treino", "Treino"], ["comida", "Comida"], ["saude", "Saúde"], ["corpo", "Corpo"]];
@@ -71,12 +70,13 @@ export default function Evolucao({ route }: { route: Route }) {
   const j = v!.janela;
   const periodo = <p class="small sub num evo-per" role="status">{faixa(j.inicio, j.ate)} · {GRUPO_NM[j.grupo]}
     {j.anterior ? ` · comparado com ${faixa(j.anterior.inicio, j.anterior.fim)}` : j.periodo === "tudo" && j.comeco ? " · o mês atual comparado com o primeiro" : ""}</p>;
+  ordemCartao = 0;
   const [txt, cta, h] = VAZIO[aba];
   const vazio = !v!.baldes.length || !v![aba].temDados;
   return <>{cab}{periodo}
     <Conquistas v={v!} aba={aba} rota={(a) => rota({ aba: a })} />
     {vazio ? <Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: cta, href: h }}>{txt}</Estado>
-      : <div class="stack evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} estimado={r.alcoolEstimado} /> : <AbaCorpo v={v!} />}</div>}</>;
+      : <><PreferenciaTabelas /><div class="grade-cartoes evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} estimado={r.alcoolEstimado} /> : <AbaCorpo v={v!} />}</div></>}</>;
 }
 
 function Personalizado({ de, ate, onPick, erro }: { de: string; ate: string; onPick: (de: string, ate: string) => void; erro: string | null }) {
@@ -95,7 +95,7 @@ function Conquistas({ v, aba, rota }: { v: EvolucaoView; aba: Aba; rota: (a: Aba
   const [todas, setTodas] = useState(false);
   if (!v.conquistas.length) return null;
   const resto = v.conquistas.length - CONQ_VISIVEIS;
-  return <Card cls="hl evo-conq" aria-label="Conquistas do período"><p class="kicker">Conquistas do período · {v.conquistas.length}</p>
+  return <Card cls="evo-conq" data-destaque="" aria-label="Conquistas do período"><p class="kicker">Conquistas do período · {v.conquistas.length}</p>
     <ul class="evo-conq-l" id="evoConq">{(todas ? v.conquistas : v.conquistas.slice(0, CONQ_VISIVEIS)).map((c) => <li key={c.id}><Icon id="check" style="color:var(--acc);flex:none;margin-top:2px" />
       <span class="small" style="flex:1">{c.texto}</span>
       {c.aba !== aba && <a class="link44 small evo-ir" href={rota(c.aba)} aria-label={`Ver ${ABA_NM[c.aba]}`}>{ABA_NM[c.aba]}<Icon id="arrow" /></a>}</li>)}</ul>
@@ -118,28 +118,22 @@ function Comparacao({ s, un, casas = 0, unit, j }: { s: SerieEvo; un: readonly [
     {(s.comeco != null || j.comeco) && <li>{tudo && "Mês atual: "}{difTextoEvo(s.difComeco, un, "comeco", casas)}{s.comeco != null && <span class="sub"> · no começo {val(s.comeco, casas, unit)}</span>}</li>}
   </ul>;
 }
+let ordemCartao = 0;
 function Metrica(m: MetricaP) {
   const { v, s, casas = 0 } = m, j = v.janela, n = v.baldes.length, rot = v.baldes.map((b) => b.rotulo), naBarra = m.cobNaBarra !== false;
-  // largura de uma coluna: o maior texto que vai em cima (valor) ou embaixo (cobertura) dela; não cabe → tabela "Ver os números"
-  const cobs = naBarra ? s.cobertura.map(m.cob) : [];
-  // (valor: 12 px negrito ≈ 7 px por caractere; cobertura: 11 px ≈ 6 px; 3 px entre colunas; ~320 px úteis no celular)
-  const larg = Math.max(7, ...s.baldes.map((x) => (x == null ? 1 : fmt(x, casas).length) * 7), ...cobs.map((c) => c.length * 6)) + 2;
-  const compacto = larg > (320 - (n - 1) * 3) / Math.max(1, n);
-  return <Card cls="evo-bloco">
-    <div class="row between start wrapx" style="gap:8px"><h2>{m.titulo}</h2>{m.sub && <span class="small sub">{m.sub}</span>}</div>
-    <p class="num evo-v">{m.valor}</p>
-    <Comparacao s={s} un={m.un} casas={casas} unit={m.unit} j={j} />
-    {m.extra}
-    {m.grafico && n >= 2 && (m.grafico === "linha"
-      ? <LinhaValor values={s.baldes} rotulos={rot} label={m.titulo} unit={m.unit} />
-      : <ColunasValor values={s.baldes} rotulos={rot} label={m.titulo} unit={m.unit} casas={casas} meta={m.meta} metaTxt={m.metaTxt} max={m.max}
-        atual={!!v.baldes[n - 1]?.andamento} atualTxt={ANDAMENTO[j.grupo]} compacto={compacto} cobertura={naBarra ? cobs : undefined} cobTxt={m.cobLeg} />)}
-    <p class="tiny sub evo-cob">{m.resumo}</p>
-    {n > 0 && <details class="evo-num"><summary class="small">Ver os números {GRUPO_NM[j.grupo]}</summary>
-      <table class="small num"><thead><tr><th scope="col">{j.grupo === "dia" ? "Dia" : j.grupo === "semana" ? "Semana" : "Mês"}</th><th scope="col">Valor</th><th scope="col">Registro</th></tr></thead>
-        <tbody>{v.baldes.map((b, i) => <tr key={b.inicio}><th scope="row">{rotLongo(b, j.grupo)}</th>
-          <td>{s.baldes[i] == null ? "sem registro" : val(s.baldes[i], casas, m.unit)}</td><td>{m.cob(s.cobertura[i])}</td></tr>)}</tbody></table></details>}
-  </Card>;
+  const ordem = useRef(-1); if (ordem.current < 0) ordem.current = ordemCartao++;
+  const longos = v.baldes.map((b) => rotLongo(b, j.grupo)), cobs = naBarra ? s.cobertura.map(m.cob) : undefined;
+  const desenha = !!m.grafico && n >= 2 && s.baldes.some((x) => x != null);
+  return <CartaoGrafico cls="evo-bloco" titulo={m.titulo} valor={m.valor} sub={m.sub} nome={m.titulo} ordem={ordem.current} soTabela={!desenha}
+    tabela={n > 0 ? { legenda: `${m.titulo} ${GRUPO_NM[j.grupo]}`, colunas: [j.grupo === "dia" ? "Dia" : j.grupo === "semana" ? "Semana" : "Mês", "Valor", "Registro"],
+      linhas: v.baldes.map((b, i) => [rotLongo(b, j.grupo), s.baldes[i] == null ? "sem registro" : val(s.baldes[i], casas, m.unit), m.cob(s.cobertura[i])]) } : undefined}
+    antes={<><Comparacao s={s} un={m.un} casas={casas} unit={m.unit} j={j} />{m.extra}</>}
+    depois={<p class="tiny sub evo-cob">{m.resumo}</p>}>
+    {desenha && (m.grafico === "linha"
+      ? <Linha values={s.baldes} rotulos={rot} rotulosLongos={longos} nome={m.titulo} unit={m.unit} casas={casas} />
+      : <Colunas values={s.baldes} rotulos={rot} rotulosLongos={longos} nome={m.titulo} unit={m.unit} casas={casas} meta={m.meta} metaTxt={m.metaTxt} max={m.max}
+        atual={!!v.baldes[n - 1]?.andamento} atualTxt={ANDAMENTO[j.grupo]} cobertura={cobs} cobTxt={m.cobLeg} />)}
+  </CartaoGrafico>;
 }
 const diasDe = (c: Cob) => `${c.registrados}/${c.dias}`;
 const resumoDias = (s: SerieEvo, o: string) => `Registro em ${s.registrados} de ${s.dias} ${pl(s.dias, "dia", "dias")} ${o}.`;
@@ -195,6 +189,7 @@ function AbaSaude({ v, estimado }: { v: EvolucaoView; estimado: boolean }) {
     <Metrica v={v} titulo="Água" sub="média dos dias registrados" valor={val(s.agua.valor, 1, " L")} s={s.agua} un={["L", "L"]} casas={1} unit=" L" grafico="colunas"
       cob={diasR} cobLeg="dias registrados / dias" resumo={resumoDias(s.agua, "(checkout do Diário)")} />
     <Metrica v={v} titulo="Sono" sub="média das noites registradas" valor={val(s.sono.valor, 1, " h")} s={s.sono} un={["h", "h"]} casas={1} unit=" h" grafico="colunas"
+      meta={v.janela.grupo === "dia" || v.janela.grupo === "semana" || v.janela.grupo === "mes" ? 8 : undefined} metaTxt="meta de 8 h por noite"
       cob={diasR} cobLeg="noites registradas / dias" resumo={resumoDias(s.sono, "(check-in do Diário)")} />
     <Metrica v={v} titulo="Dias com álcool" valor={s.alcoolDias.valor == null ? "—" : `${s.alcoolDias.valor} ${pl(s.alcoolDias.valor, "dia", "dias")}`} s={s.alcoolDias}
       un={["dia", "dias"]} unit="" grafico="colunas" cob={diasR} cobLeg="dias informados / dias" resumo={resumoDias(s.alcoolDias, "(Diário e Comida)")} />
