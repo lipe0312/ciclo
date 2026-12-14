@@ -61,14 +61,15 @@ function ensinar(i: ItemPorcao, a: Ajuste): string | null {
 
 // ---------- anel da proporção da proteína ----------
 /** `pct` null = sem calorias (anel vazio). O número no centro só cabe a partir de 64 px; nos atalhos de 40 px é só o anel. */
-export function AnelProporcao({ pct, px = 76, rotulo }: { pct: number | null; px?: number; rotulo: string }) {
+export function AnelProporcao({ pct, px = 76, rotulo, centro }: { pct: number | null; px?: number; rotulo: string; /** resumo do dia (#426): número grande e "de 150 g" no centro, no lugar do % */ centro?: [string, string] }) {
   const c = 2 * Math.PI * 40, p = pct == null ? 0 : pct / 100;
   return <svg class="cm-anel" viewBox="0 0 120 120" width={px} height={px} role="img" aria-label={rotulo}>
     <circle class="cm-pr-fundo" cx="60" cy="60" r="52" />
     <circle class="cm-mc-trilho" cx="60" cy="60" r="40" />
     {p > 0 && <circle class="cm-mc-prot" cx="60" cy="60" r="40" stroke-dasharray={`${(p * c).toFixed(1)} ${c.toFixed(1)}`} transform="rotate(-90 60 60)" />}
     <circle class="cm-pr-centro" cx="60" cy="60" r="28" />
-    {px >= 64 && <text class="cm-mc-n" x="60" y="66" text-anchor="middle">{pct == null ? "—" : `${pct}%`}</text>}
+    {centro ? <><text class="cm-mc-n cm-mc-grande" x="60" y="62" text-anchor="middle">{centro[0]}</text><text class="cm-mc-sub" x="60" y="80" text-anchor="middle">{centro[1]}</text></>
+      : px >= 64 && <text class="cm-mc-n" x="60" y="66" text-anchor="middle">{pct == null ? "—" : `${pct}%`}</text>}
   </svg>;
 }
 

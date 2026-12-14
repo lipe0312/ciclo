@@ -18,7 +18,6 @@ import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import type { EstadoDica } from "../../lib/ui/dica.tsx";
 import { Simbolo } from "../../lib/marca/index.tsx";
-import { BarraSimples } from "../../lib/grafico/index.tsx";
 import { Composer, RodapeConversa, Sugestoes, agendar, useEditando } from "../../lib/conversa/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { addDays, fmt, longDate } from "../../lib/util.ts";
@@ -28,7 +27,6 @@ import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./ca
 import type { Ajuste } from "./cartao-refeicao.tsx";
 import "./comida.css";
 import { Botao } from "../../lib/ui/botao.tsx";
-import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const MEAL_NM_NAO: Record<Meal, string> = { cafe: "Não tomei café", almoco: "Não almocei", lanche: "Não lanchei", jantar: "Não jantei", ceia: "Sem ceia" };
 const CONF: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
@@ -105,20 +103,11 @@ function registrarComDesfazer(a: { texto: string; meal: Meal | null; dia: string
 }
 
 /** Dos registros do dia, o que sobra para a meta: "Faltam X g de proteína" e até 2 sugestões dos alimentos que a pessoa já come (core: faltaHoje). */
-function faltaDoDia(dia: string) {
+export function faltaDoDia(dia: string) {
   const d = calc().diet, t = foodTotals(dia);
   // #80 variedade: a fila de fontes gira pelo dia e o que já foi comido hoje vai para o fim
   const comidos = [...new Set(foodRows().filter((x) => x.date === dia).flatMap((x) => estimarTexto(x.text).partes.flatMap((p) => (p.key ? [p.key] : []))))];
   return { d, t, f: faltaHojeVariada({ kcal: d.kcal, protein: d.protein }, t, FOODBASE.itens, { dia, comidos }) };
-}
-
-function Falta({ dia }: { dia: string }) {
-  const { d, t, f } = faltaDoDia(dia);
-  if (!f.sugestoes.length) return <p class="small" style="margin-top:10px"><b>Proteína batida{f.kcal ? `; faltam ~${fmt(f.kcal)} kcal para a meta` : ""}.</b> O resto é livre.</p>;
-  return <div style="margin-top:10px">
-    <p class="small num"><b>Faltam {fmt(f.prot)} g de proteína{f.kcal ? <> e ~{fmt(f.kcal)} kcal</> : ""}.</b> <span class="sub">({fmt(t.prot)} de {fmt(d.protein)} g · {fmt(t.kcal)} de {fmt(d.kcal)} kcal)</span></p>
-    <ul class="small" style="margin:6px 0 0;padding-left:18px">{f.sugestoes.map((s) => <li key={s.texto} class="num">{s.texto} <span class="sub">(~{fmt(s.kcal)} kcal)</span></li>)}</ul>
-  </div>;
 }
 
 /** #115 Refeições que faltam no dia: as completadas pela média (≈, entram nas médias) e o "não comi" (conta 0 de verdade). */
@@ -148,7 +137,7 @@ const SALVOS = new WeakMap<FoodRow, Record<string, Ajuste>>();
 let seq = 0;
 const novoId = () => `m${++seq}`;
 
-export function Conversa({ dia }: { dia: string }) {
+export function Conversa({ dia, desliza }: { dia: string; desliza?: "esq" | "dir" }) {
   const [, redesenha] = useState(0);
   const [foco, setFoco] = useState(0);
   const [falas, setFalas] = useState<Fala[]>([]);
@@ -272,7 +261,7 @@ export function Conversa({ dia }: { dia: string }) {
 
   const vazio = rows.length === 0 && falas.length === 0;
   return <div class="cm-conv">
-    <ol class="cm-thread" aria-label="Conversa da comida" aria-live="polite">
+    <ol key={dia} class="cm-thread" data-desliza={desliza} aria-label="Conversa da comida" aria-live="polite">
       <li class="cm-dia">{dia === today ? "Hoje" : longDate(dia)}</li>
       {vazio && <li class="cm-vazio"><Dica estado="info" texto>Nada registrado {dia === today ? "hoje" : "neste dia"}. Escreva ou fale o que comeu, como falaria: “três ovos, dois pães e um whey”.</Dica></li>}
       {rows.map((f) => <li key={f.id}>
@@ -302,16 +291,4 @@ export function Conversa({ dia }: { dia: string }) {
         onValor={(v) => { S.ui.foodDraft = v; setTem(v.trim().length > 0); }} onBlur={() => commit()} onEnviar={() => void enviar()} />
     </RodapeConversa>
   </div>;
-}
-
-/** O dia escolhido: totais contra a meta e o que falta (o redesenho do resumo é da #426); os registros moram na conversa. */
-export function DiaCard({ dia }: { dia: string; setDia?: (d: string) => void }) {
-  const d = calc().diet, t = foodTotals(dia);
-  return <Cartao>
-    <h2>{dia === today ? "Hoje" : longDate(dia)}</h2>
-    <div class="vol num" style="margin-top:12px"><span>Calorias</span><BarraSimples pct={(t.kcal / d.kcal) * 100} /><span>{fmt(t.kcal)}</span></div>
-    <div class="vol num"><span>Proteína</span><BarraSimples pct={(t.prot / d.protein) * 100} color="var(--acc)" /><span>{fmt(t.prot)} g</span></div>
-    <Falta dia={dia} />
-    <p class="tiny sub" style="margin-top:8px">Estimativa rápida no aparelho; o Chat confere com a TACO quando processa.</p>
-  </Cartao>;
 }
