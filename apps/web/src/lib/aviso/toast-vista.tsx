@@ -11,6 +11,9 @@ let atual: Atual | null = null, aviso: (() => void) | null = null, relogio: Retu
 const emite = () => aviso?.();
 const fecha = () => { if (atual) { atual = { ...atual, aberto: false }; emite(); } };
 
+/** Tira o toast da tela já (abrir o exercício no modo treino: o aviso não cobre os botões). */
+export const dispensar = () => { clearTimeout(relogio); fecha(); };
+
 /** Mostra (ou troca) o toast; `raiz` recebe a vista na primeira vez. */
 export function mostrar(raiz: HTMLElement, texto: string, o: OpcoesToast) {
   clearTimeout(relogio);

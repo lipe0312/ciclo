@@ -144,7 +144,40 @@
 .mt-prog .tiny{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Toast no modo treino: no alto, para nunca cobrir o "Feito" nem a barra (o do app fica acima do rodapé) */
-html.modo-on .toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto}
+/* #421 o aviso ("Começou · conta ao terminar") não cobre o título do 1º exercício: fica embaixo, acima da pílula (app.css .modo-on .toast) */
+html.modo-on .toast{top:auto}
 /* Descanso (faixa da #421 ainda por vir): discreto, não parece um 2º botão principal */
 .mt-modo .tl-rest:not(.done){background:var(--preench);color:var(--txt);border:1px solid var(--linha);box-shadow:var(--borda-luz);border-radius:22px}
 .mt-modo .tl-rest-t{font-size:28px}
+
+/* ===== #421 Descanso: anel no palco, ajustes no terço de baixo (D-02 §2.7) ===== */
+.ex-palco.em-desc,.apoiado .ex-palco.em-desc,.mt-desk .ex-palco.em-desc{min-height:198px;flex-basis:198px}
+.ex-palco.em-desc .sem-foto{opacity:.16}
+.ex-desc{position:absolute;inset:0;z-index:2;display:grid;place-items:center}
+.desc{all:unset;box-sizing:border-box;position:relative;width:170px;height:170px;display:grid;place-items:center;border-radius:50%;cursor:pointer;touch-action:manipulation}
+.desc:focus-visible{outline:3px solid var(--foco);outline-offset:3px}
+.anel-d{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ad-t{fill:none;stroke:var(--borda-ctrl);stroke-width:7}
+.ad-v{fill:none;stroke:var(--acc);stroke-width:7;stroke-linecap:butt;stroke-dasharray:100;transition:stroke-dashoffset .26s linear}
+.desc.pausa .ad-v{stroke:var(--txt)}
+.ad-n{position:relative;display:grid;justify-items:center;gap:2px}
+.ad-n b{font-size:40px;font-weight:700;line-height:1.05;color:var(--txt)}
+.ad-n span{font-size:13px;font-weight:600;color:var(--sub)}
+.desc.vai .ad-v{stroke:var(--acc);stroke-dashoffset:0}
+.desc.vai .ad-n b{font-size:44px}
+.apoiado .ad-n b{font-size:48px}
+.b-acoes.tres{grid-template-columns:60px minmax(0,1fr) 60px;align-items:stretch}
+.b-acoes.tres .botao.mini{min-width:0;width:60px;height:56px;padding:0;font-size:16px;font-weight:700}
+.b-acoes.tres .botao.pri{padding:0 8px;white-space:nowrap}
+@keyframes enche-vai{from{stroke-dashoffset:100}}
+@keyframes onda-volta{from{transform:scale(.6);opacity:.85}to{transform:scale(5);opacity:0}}
+@keyframes pulsa-vai{40%{transform:scale(1.06)}}
+@media (prefers-reduced-motion:no-preference){
+  .desc.vai .ad-v{animation:enche-vai .3s cubic-bezier(.3,.9,.2,1) both;transition:none}
+  .desc.vai .ad-n b{animation:pulsa-vai .7s ease-out}
+  .b-aberto.volta::after{content:"";position:absolute;left:50%;top:34%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:3px solid var(--acc);pointer-events:none;z-index:4;animation:onda-volta .85s cubic-bezier(.2,.7,.2,1) both}
+  .b-aberto.volta .s-chip.atual,.b-aberto.volta [data-feito]{animation:pulsa-vai .5s ease-out}
+}
+/* Econômico: até 320 ms, sem quique (o pulso e a onda ficam curtos) */
+:root[data-graf="eco"] .desc.vai .ad-v,:root[data-graf="eco"] .desc.vai .ad-n b,:root[data-graf="eco"] .b-aberto.volta::after,:root[data-graf="eco"] .b-aberto.volta .s-chip.atual,:root[data-graf="eco"] .b-aberto.volta [data-feito]{animation-duration:.3s}
+@media (prefers-reduced-motion:reduce){.ad-v{transition:none}}

@@ -16,7 +16,7 @@ export async function keepAwake() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.session && !S.session.finishedAt) keepAwake(); });
 
 let audioCtx: AudioContext | null = null;
-export function unlockAudio() { try { audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)(); audioCtx!.resume?.(); } catch { /* ok */ } }
+export function unlockAudio() { if (!navigator.userActivation?.hasBeenActive) return; /* sem nenhum toque na página o navegador recusa o som e avisa no console */ try { audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)(); audioCtx!.resume?.(); } catch { /* ok */ } }
 function beep() {
   try {
     unlockAudio(); const a = audioCtx!, t0 = a.currentTime;
@@ -199,7 +199,7 @@ export function toggleSet(i: number, k: number) {
   else if (!Number.isFinite(parseInt(String(l.reps), 10))) return toast("Preencha as repetições");
   if (l.modo === "tempo") l.seg = l.segOk = String(C.lerSegundos(l.seg ?? ""));
   l.done = true;
-  startRest(restFor(s.plan, i));
+  startRest(restFor(s.plan, i), it.exerciseId, k);
   unlockAudio();
   void syncSet(it, k, l);
   commit(); // #420 o cartão fica aberto: o botão principal vira "Próximo exercício" (nada anda sozinho)
@@ -240,15 +240,28 @@ export function restFor(plan: C.DayPlan, idx: number) {
 
 // ---------- descanso ----------
 // O servidor guarda "acaba em N s" e o cron de 1 min manda o push se a tela estiver bloqueada; sem rede, o aviso fica só no aparelho.
-function scheduleRestPush(sec: number) { if (SERVER && S.session) api("PUT", `/api/sessions/${S.session.id}/rest`, { seconds: Math.min(900, Math.max(1, sec)) }).catch(() => {}); }
-export function cancelRestPush() { if (SERVER && S.session) api("DELETE", `/api/sessions/${S.session.id}/rest`).catch(() => {}); }
-export function startRest(sec: number) { S.session.rest = { until: Date.now() + sec * 1000, fired: false }; scheduleRestPush(sec); }
+// Fila única: PUT e DELETE saem na ordem em que a pessoa tocou (com rede lenta o DELETE de uma pausa não passa na frente do PUT da retomada).
+let filaPush: Promise<unknown> = Promise.resolve();
+const naFila = (f: () => Promise<unknown>) => { filaPush = filaPush.then(f, f).catch(() => {}); };
+function scheduleRestPush(sec: number) { if (SERVER && S.session) { const id = S.session.id; naFila(() => api("PUT", `/api/sessions/${id}/rest`, { seconds: Math.min(900, Math.max(1, sec)) })); } }
+export function cancelRestPush() { if (SERVER && S.session) { const id = S.session.id; naFila(() => api("DELETE", `/api/sessions/${id}/rest`)); } }
+export function startRest(sec: number, ex?: string, serie?: number) { S.session.rest = { until: Date.now() + sec * 1000, fired: false, total: sec * 1000, ex, serie }; scheduleRestPush(sec); }
 export function adjustRest(deltaMs: number) {
   const s = S.session; if (!s?.rest) return;
   const r = C.adjustRest(s.rest, deltaMs, Date.now());
-  s.rest = r; commit();
-  if (r) scheduleRestPush(Math.ceil((r.until - Date.now()) / 1000)); else cancelRestPush();
+  // zerar com −15 não pula o fim: fica vencido e segue o mesmo caminho (anel enche, "Vai!", foco no "Feito")
+  s.rest = r ?? { ...s.rest, until: Date.now(), fired: true, pausa: undefined }; commit();
+  if (r && r.pausa == null) scheduleRestPush(Math.ceil((r.until - Date.now()) / 1000)); else if (!r) cancelRestPush();
 }
+/** #421 Tocar no anel: pausa (o servidor não avisa) e continua de onde parou. */
+export function pausarRest() {
+  const r = S.session?.rest; if (!r) return;
+  if (r.pausa != null) { S.session.rest = C.resumeRest(r, Date.now()); scheduleRestPush(Math.ceil(r.pausa / 1000)); }
+  else { S.session.rest = C.pauseRest(r, Date.now()); if (S.session.rest.pausa != null) cancelRestPush(); }
+  commit();
+}
+/** #421 O "Vai!" terminou: sai do descanso sem mexer no aviso do servidor (já disparou). */
+export function fimRest() { if (!S.session?.rest) return; S.session.rest = null; commit(); }
 export function skipRest() { if (!S.session?.rest) return; S.session.rest = null; commit(); cancelRestPush(); }
 
 // ---------- fechar ----------
@@ -280,6 +293,6 @@ export const onTick = (f: () => void) => { tickers.add(f); return () => { ticker
 setInterval(() => {
   const s = S.session; if (!s || s.finishedAt) return;
   if (C.resolveSession(s, Date.now()).status === "fechado_auto") { autoClose(); return; }
-  if (s.rest && !s.rest.fired && s.rest.until <= Date.now()) { s.rest.fired = true; fireRest(); commit(); }
+  if (s.rest && s.rest.pausa == null && !s.rest.fired && s.rest.until <= Date.now()) { s.rest.fired = true; fireRest(); commit(); }
   tickers.forEach((f) => f());
 }, 1000);

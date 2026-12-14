@@ -365,6 +365,21 @@ export function paresComida(t: Tema, modo: Aparencia): LinhaContraste[] {
   });
 }
 
+/** #421 Descanso no palco (anel de 170 px sobre --sup-2 → --sup): arco e trilho (`ctrl` = --borda-ctrl) como peça (≥ 3:1), tempo e rótulo como texto. */
+export function paresDescanso(t: Tema, modo: Aparencia, ctrl: string): LinhaContraste[] {
+  const v = t[modo], T = MINIMOS_CONTRASTE.texto, P = MINIMOS_CONTRASTE.peca;
+  const linhas: [string, string, string, number][] = [
+    ["Descanso: arco contra o palco (claro)", v.acc, v.sup2, P], ["Descanso: arco contra o palco (escuro)", v.acc, v.sup, P],
+    ["Descanso: trilho contra o palco (topo)", ctrl, v.sup2, P], ["Descanso: trilho contra o palco (base)", ctrl, v.sup, P],
+    ["Descanso: tempo sobre o palco", v.txt, v.sup2, T], ["Descanso: rótulo (--sub) sobre o palco", v.sub, v.sup2, T],
+    ["Descanso: arco em pausa (--txt) contra o palco", v.txt, v.sup2, P],
+  ];
+  return linhas.map(([nome, frente, fundo, minimo]) => {
+    const razao = medirContraste(frente, fundo);
+    return { nome, frente, fundo, minimo, razao, ok: razao >= minimo };
+  });
+}
+
 /** ΔE do destaque a cada estado (< 20 = parecidos demais para quem não lê o rótulo). */
 export function distanciasDestaque(v: CoresTema): Record<"ok" | "warn" | "bad" | "info", number> {
   const d = (k: "ok" | "warn" | "bad" | "info") => Math.round(distanciaCor(v.acc, v[k]));
