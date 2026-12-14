@@ -83,7 +83,7 @@ function abrirSalvas(registrar: (t: (typeof DIET.templates)[number]) => void) {
  */
 const PEND_PREFIXO = "pend-";
 const ehPendente = (f: FoodRow) => f.id.startsWith(PEND_PREFIXO);
-function registrarComDesfazer(a: { texto: string; meal: Meal | null; dia: string; over?: { kcal: number | null; prot: number | null }; aviso: string; aposEntrar: (row: FoodRow) => void }) {
+function registrarComDesfazer(a: { texto: string; meal: Meal | null; dia: string; over?: { kcal: number | null; prot: number | null }; aviso: string; aposEntrar: (row: FoodRow) => void; aposDesfazer?: () => void }) {
   const meal = a.meal ?? guessMeal(a.texto, hourNow()), e = estimarTexto(a.texto);
   const kcal = a.over ? a.over.kcal : e.kcal || null, prot = a.over ? a.over.prot : e.prot || null;
   const id = `${PEND_PREFIXO}${Math.random().toString(36).slice(2)}`, conta = perfilDaConta.atual();
@@ -91,8 +91,8 @@ function registrarComDesfazer(a: { texto: string; meal: Meal | null; dia: string
   S.food.push(row); a.aposEntrar(row);
   const corpo = { date: a.dia, text: a.texto, meal, ...(a.over ? { kcal: a.over.kcal, protein: a.over.prot } : {}) };
   agendar({
-    id, texto: a.aviso, saida: SERVER ? { url: "/api/food", corpo } : undefined,
-    desfazer: () => { S.food = foodRows().filter((f) => f !== row); commit(); },
+    id, conta, texto: a.aviso, saida: SERVER ? { url: "/api/food", corpo } : undefined,
+    desfazer: () => { S.food = foodRows().filter((f) => f !== row); commit(); a.aposDesfazer?.(); },
     efetivar: async () => {
       S.food = foodRows().filter((f) => f !== row);
       if (perfilDaConta.atual() === conta) addFood(a.texto, meal, a.over, a.dia);
@@ -140,7 +140,7 @@ function Faltando({ dia }: { dia: string }) {
 }
 
 // ---------- a conversa ----------
-type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void }[] } | { k: "previa"; id: string; texto: string };
+type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string };
 /** ajustes de porção salvos por registro (o cartão mostra o salvo, não o texto original) */
 const SALVOS = new WeakMap<FoodRow, Record<string, Ajuste>>();
 let seq = 0;
@@ -165,11 +165,12 @@ export function Conversa({ dia }: { dia: string }) {
   const limpar = () => { S.ui.foodDraft = ""; setTem(false); commit(); };
 
   /** Entrou: o cartão aparece e vale; "Desfazer" por 5 s (fila global, lib/conversa) tira de volta antes de qualquer envio. */
-  const entrou = (texto: string, meal: Meal | null, over?: { kcal: number | null; prot: number | null }, aviso = "Registrado · o Chat confere") =>
-    registrarComDesfazer({ texto, meal, dia, over, aviso, aposEntrar: (row) => {
+  const entrou = (texto: string, meal: Meal | null, over?: { kcal: number | null; prot: number | null }, aviso = "Registrado · o Chat confere", aposDesfazer?: () => void) =>
+    registrarComDesfazer({ texto, meal, dia, over, aviso, aposDesfazer, aposEntrar: (row) => {
       novo.current = row; redesenha((x) => x + 1); setTimeout(() => { novo.current = null; redesenha((x) => x + 1); }, 1200); commit(); descer();
     } });
-  const registrar = (texto: string, meal: Meal | null, over?: { kcal: number | null; prot: number | null }) => entrou(texto, meal, over);
+  const registrar = (texto: string, meal: Meal | null, over?: { kcal: number | null; prot: number | null }, aposDesfazer?: () => void) => entrou(texto, meal, over, undefined, aposDesfazer);
+  const marcarUsada = (id: string, rotulo: string, usada: boolean) => setFalas((l) => l.map((x) => x.id === id && x.k === "txt" ? { ...x, usadas: usada ? [...(x.usadas ?? []), rotulo] : (x.usadas ?? []).filter((r) => r !== rotulo) } : x));
   const igualAoTipico = () => {
     const typical = (S.profile.diet.typical || "").trim();
     if (!typical) return toast("Conte seu dia típico no Perfil para usar este atalho");
@@ -201,10 +202,12 @@ export function Conversa({ dia }: { dia: string }) {
     if (dec.acao === "nao_reconheci") {
       dizer(texto);
       const nao = est?.naoReconhecidos.length ? est.naoReconhecidos.join(", ") : texto;
-      falar({ texto: `Não reconheci: ${nao}. Registrar assim mesmo?`, acoes: [
-        { rotulo: "Registrar assim mesmo", fn: () => registrar(texto, null) },
+      const idFala = novoId();
+      setFalas((l) => [...l, { k: "txt", id: idFala, texto: `Não reconheci: ${nao}. Registrar assim mesmo?`, acoes: [
+        // consome no 1º toque (não registra a mesma mensagem várias vezes); volta a valer se o registro for desfeito
+        { rotulo: "Registrar assim mesmo", fn: () => { marcarUsada(idFala, "Registrar assim mesmo", true); registrar(texto, null, undefined, () => marcarUsada(idFala, "Registrar assim mesmo", false)); } },
         { rotulo: "Editar o texto", fn: () => { S.ui.foodDraft = texto; setTem(true); commit(); setFoco((n) => n + 1); } },
-      ] });
+      ] }]);
       return descer();
     }
     if (dec.acao === "previa") { dizer(texto); setFalas((l) => [...l, { k: "previa", id: novoId(), texto }]); return descer(); }
@@ -244,7 +247,8 @@ export function Conversa({ dia }: { dia: string }) {
     return <CartaoRefeicao modo="registrado" id={f.id} texto={f.text} meal={f.meal} hora={f.createdAt ? hhmm(f.createdAt) : undefined}
       itens={itens} total={{ kcal: f.kcal ?? 0, prot: f.prot ?? 0 }} origem={origem(f)} novo={novo.current === f} travado={ehPendente(f)} ajSalvo={SALVOS.get(f)} onAjustes={(a) => SALVOS.set(f, a)}
       bebida={f.bebida ? metaBebida(f) : undefined}
-      onEditarBebida={f.bebida ? () => abrirBebida({ dia: f.date, editando: f, onSave: (text, medida) => { editarBebida(f, text, medida); commit(); toast("Bebida atualizada"); } }) : undefined}
+      onEditarBebida={f.bebida ? () => abrirBebida({ dia: f.date, editando: f, onSave: (text, medida) => { editarBebida(f, text, medida); commit(); toast("Bebida atualizada"); },
+        onApagar: () => { deleteFood(f.id); commit(); toast("Registro apagado"); } }) : undefined}
       onSalvar={async (r) => { const ok = await editFood(f.id, { text: r.text, meal: r.meal, kcal: r.kcal, prot: r.prot }); commit(); if (ok) toast("Registro atualizado"); }}
       onApagar={() => { deleteFood(f.id); commit(); toast("Registro apagado"); }}
       onSalvarRefeicao={abrirSalvar} />;
@@ -279,7 +283,7 @@ export function Conversa({ dia }: { dia: string }) {
           {fa.k === "previa" ? cartaoPrevia(fa) : <div class="cm-balao">
             {fa.titulo && <p class="cm-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
             {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
-            {fa.acoes?.map((a) => <button key={a.rotulo} type="button" class="btn ghost" onClick={a.fn}>{a.rotulo}</button>)}
+            {fa.acoes?.map((a) => <button key={a.rotulo} type="button" class="btn ghost" disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</button>)}
           </div>}</li>)}
       <li><Faltando dia={dia} /></li>
     </ol>

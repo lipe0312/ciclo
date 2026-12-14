@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { ALIMENTO_BY_KEY, MEALS, MEAL_NM, propProt } from "@ciclo/core";
 import type { Meal } from "@ciclo/core";
-import { TETO, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
+import { TETO, gramasFinais, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica, type EstadoDica } from "../../lib/ui/dica.tsx";
@@ -169,7 +169,9 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     setEd(false); setConf(false);
     await p.onSalvar?.({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
     if (msg && !previa) toast(msg);
-    if (!previa) { const novo = mudouTexto ? {} : aj; p.onAjustes?.(novo); setAj(novo); setGtxt({}); }
+    // guarda as gramas finais (não o fator): a porção aprendida já entra nas estimativas futuras e o fator não é reaplicado (2× duas vezes ≠ 4×)
+    const fixar = () => Object.fromEntries(p.itens.flatMap((i, k) => { const c = chaveItem(i, k), g = gramasFinais(i, aj[c]); return g ? [[c, { g }] as [string, Ajuste]] : []; }));
+    if (!previa) { const novo = mudouTexto ? {} : fixar(); p.onAjustes?.(novo); setAj(novo); setGtxt({}); }
   };
   const apagar = () => {
     if (previa) return p.onApagar?.();

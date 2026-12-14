@@ -107,7 +107,7 @@ test("histórico por exercício: paginado, mais recente primeiro, só da própri
   assert.ok(!all.sessions.some((s: any) => s.sets.some((x: any) => x.kg === 99)), "nada da conta B"); // (o texto "99" aparece em timestamps)
   const last = (await ok(call(env, "GET", `/api/history/last?ids=${EX},Leg_Press&n=2`, { user: "ana" }))).data.history;
   assert.equal(last[EX].length, 2);
-  assert.deepEqual(last[EX][0], [{ kg: 12, reps: 12 }, { kg: 12, reps: 10 }]);
+  assert.deepEqual(last[EX][0], [{ n: 1, kg: 12, reps: 12 }, { n: 2, kg: 12, reps: 10 }]);
   assert.deepEqual(last.Leg_Press, []);
   assert.equal((await call(env, "GET", "/api/history/last?ids=", { user: "ana" })).status, 400);
   assert.equal((await call(env, "GET", `/api/history/last?ids=${encodeURIComponent("a'--")}`, { user: "ana" })).status, 400);

@@ -1373,8 +1373,20 @@ async function evolucao(c) {
     ok(/Toque ou arraste/.test(r.grupo), `aria-label da régua: ${r.grupo.slice(0, 100)}`);
     await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
     ok(await c.esperar("!!document.querySelectorAll('.gr-card')[0].querySelector('table.gr-tab tbody tr') && !document.querySelectorAll('.gr-card')[0].querySelector('.gr-fig')", 3000), "a tabela não substituiu o gráfico");
-    const linhas = await c.ev("document.querySelectorAll('.gr-card')[0].querySelectorAll('table.gr-tab tbody tr').length");
-    ok(linhas >= 2, `tabela com ${linhas} linhas`);
+    const linhas = await c.ev("[...document.querySelectorAll('.gr-card')[0].querySelectorAll('table.gr-tab tbody tr')].map((tr) => [...tr.children].map((x) => x.textContent.trim().replace(/\\s+/g, ' ')))");
+    ok(linhas.length >= 2, `tabela com ${linhas.length} linhas`);
+    // "os mesmos números": cada linha (rótulo + valor) é um par do aria-label do gráfico, e o gráfico não tem par que a tabela não tenha
+    const pares = linhas.map(([rot, val]) => `${rot} ${val}`);
+    const falta = pares.filter((p) => !r.aria.includes(p));
+    ok(falta.length === 0, `a tabela tem linhas que o gráfico não diz: ${JSON.stringify(falta.slice(0, 3))} | gráfico: ${r.aria.slice(0, 160)}`);
+    const dig = (t) => (t.match(/\d+(?:,\d+)?/g) ?? []).join("|");
+    const apos = r.aria.slice(r.aria.indexOf(": ") + 2).replace(/; meta .*$/, ""); // a meta é uma linha do gráfico, não uma linha da tabela
+    ok(dig(apos) === dig(pares.join(", ")), `números do gráfico (${dig(apos)}) diferem dos da tabela (${dig(pares.join(", "))})`);
+    // voltar ao gráfico mantém o mesmo texto de leitura
+    await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
+    ok(await c.esperar("!!document.querySelectorAll('.gr-card')[0].querySelector('.gr-fig')", 3000), "o gráfico não voltou");
+    igual(await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('svg[role=img]')?.getAttribute('aria-label') ?? ''"), r.aria, "o gráfico mudou depois de ir e voltar da tabela");
+    await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
   }, c);
   await passo("Mês (por dia, sem gráfico) mantém a tabela por dia", async () => {
     await c.clicar("Mês", ".evo-filtros .chips");

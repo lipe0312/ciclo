@@ -142,6 +142,10 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono }); changed(); return null;
   }
 }
+/** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`. */
+export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()) {
+  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
+}
 export function flush(soPerfilDaConta?: string | null): Promise<void> {
   return import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed, soPerfilDaConta));
 }

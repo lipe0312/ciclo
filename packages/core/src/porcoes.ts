@@ -122,6 +122,11 @@ export interface ItemPorcao {
   g: number | null; faixa: [number, number] | null; kcal: number; prot: number;
   /** 0..1 */ conf: number; confianca: Confianca; origem: Origem; suposicoes: string[]; /** fora do plausível: pede confirmação */ conferir: boolean;
 }
+/** Gramas finais de um item depois do ajuste da pessoa (gramas ou fator de porção); null se não há ajuste ou o item não tem gramas. Guardar isto (e não o fator) evita reaplicar o fator sobre uma porção já aprendida (2× salvo duas vezes = 4×). */
+export function gramasFinais(i: Pick<ItemPorcao, "g">, a?: { fator?: number; g?: number }): number | null {
+  if (!a || !i.g) return null;
+  return Math.min(MAX_G, a.g ?? Math.round(i.g * (a.fator ?? 1))); // o mesmo teto do resto do módulo (um fator 12× não passa de MAX_G)
+}
 /** Teto de sanidade (a issue: > 80 g de proteína num item comum, > 2.000 kcal numa refeição). */
 export const TETO = { protItem: 80, kcalItem: 1500, kcalRefeicao: 2000, protRefeicao: 150 } as const;
 export const MAX_QTD = 12, MAX_G = 2000;

@@ -61,7 +61,10 @@ export const tipoSeguro = (k: unknown) => (typeof k === "string" && TIPOS.includ
 // ---------- gravar (o mesmo POST de sempre), sabendo quando o id do servidor chegou ----------
 const idDoServidor = new WeakMap<object, Promise<string>>();
 /** Marca ou edita a dor da região. Edição mexe na mesma linha (o "desde" fica); falhou → volta o que era e avisa. */
+/** "Passou" esperando os 5 s do Desfazer, por região: remarcar a região antes disso cancela o "Passou" (senão o timer encerraria a marcação nova). */
+export const passandoPorRegiao = new Map<string, () => void>();
 export function gravarDor(p: { region: string; intensity: number; kind?: string; context?: string }) {
+  passandoPorRegiao.get(p.region)?.();
   const at = S.pains.find((x) => x.region === p.region), antes = at ? { ...at } : null;
   const row = at ? Object.assign(at, p) : { id: uid(), created_at: Date.now(), ...p };
   if (!at) S.pains = S.pains.concat(row);
