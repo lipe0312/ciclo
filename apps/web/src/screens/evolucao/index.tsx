@@ -65,10 +65,10 @@ export default function Evolucao({ route }: { route: Route }) {
     <div class="evo-filtros">
       <Seg<Aba> label="Área" opts={ABAS} value={aba} onPick={(a) => ir({ aba: a })} cls="evo-abas" />
       <div class="chips" role="group" aria-label="Período">{PERIODOS_EVO.map((x) => <Chip key={x} on={x === p} onClick={() => ir({ p: x })}>{PERIODO_NM[x]}</Chip>)}</div>
-      {p === "custom" && <Personalizado de={de} ate={ate} onPick={(d, a) => ir({ p: "custom", de: d, ate: a })} erro={r && !r.ok && !r.rede ? r.erro : null} />}
+      {p === "custom" && <Personalizado de={de} ate={ate} onPick={(d, a) => ir({ p: "custom", de: d, ate: a })} erro={r && !r.ok && !r.rede && !r.interno ? r.erro : null} />}
     </div></div>;
   if (!r) return <>{cab}<Esqueleto linhas={4} /></>;
-  if (!r.ok) return <>{cab}{r.rede && <Estado tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setTick((t) => t + 1) }}>{r.erro}</Estado>}</>;
+  if (!r.ok) return <>{cab}{(r.rede || r.interno) && <Estado tipo={r.interno || navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setTick((t) => t + 1) }}>{r.erro}</Estado>}</>;
   const j = v!.janela;
   const periodo = <p class="small sub num evo-per" role="status">{faixa(j.inicio, j.ate)} · {GRUPO_NM[j.grupo]}
     {j.anterior ? ` · comparado com ${faixa(j.anterior.inicio, j.anterior.fim)}` : j.periodo === "tudo" && j.comeco ? " · o mês atual comparado com o primeiro" : ""}</p>;

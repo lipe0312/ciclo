@@ -19,6 +19,7 @@ import { recarregarDiasBuscados } from "./screens/comida/dia.tsx";
 import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
 import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
+import { recarregarPorChunk, setPodeRecarregar } from "./lib/tela-lenta/recarga.ts";
 
 // #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
 setHttpErrorHandler((msg, e) => toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined));
@@ -38,6 +39,8 @@ async function boot() {
       // servidor fora), diz "Não sincronizou" e o toque busca de novo
       else if (navigator.onLine) semSincronizar(() => loadServer().then(commit));
     }
+    setPodeRecarregar(() => !running()); // #506 chunk que sumiu num deploy: 1 recarga (lib/tela-lenta/recarga.ts), nunca com treino em andamento
+    addEventListener("vite:preloadError", () => { recarregarPorChunk(); });
     if ("serviceWorker" in navigator) {
       // #62: bundle antigo em cache no PWA. O sw.js muda a cada build (versão no nome do cache); o app procura atualização ao abrir e ao
       // voltar para a frente, e recarrega UMA vez quando o service worker novo assume (skipWaiting + clients.claim no sw.js).
