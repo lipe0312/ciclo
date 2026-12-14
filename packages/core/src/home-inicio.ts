@@ -136,6 +136,34 @@ export function mediasSemana(raw: MediasRaw, hoje: string, metaProt: number | nu
   ];
 }
 
+// ---------- #404 box de métrica da Hoje ----------
+export type EstadoDicaBox = "feito" | "atencao" | "falta" | "info";
+export interface BoxMedia {
+  /** 0 a 100: média / meta; sem meta, média / melhor dos 7 dias (o box nunca inventa uma meta que a pessoa não definiu) */
+  pct: number; escala: "meta" | "melhor-dia";
+  /** estado do box: sempre ícone + palavra (a dica); nunca só a cor */
+  dica: { estado: EstadoDicaBox; texto: string };
+}
+const UNID_BOX: Record<MediaId, string> = { prot: "g", agua: "L", sono: "h" };
+const numBox = (n: number, casas: number) => String(Math.round(n * 10 ** casas) / 10 ** casas).replace(".", ",");
+
+/** O que o box de métrica da Hoje mostra além do número: o quanto encher e a dica de estado. `null` quando não há média (o box é o vazio). */
+export function boxDaMedia(m: MediaCard): BoxMedia | null {
+  if (m.media == null || !Number.isFinite(m.media)) return null;
+  const un = UNID_BOX[m.id], casas = m.id === "prot" ? 0 : 1;
+  const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+  if (m.meta != null && m.meta > 0) {
+    const pct = clamp((m.media / m.meta) * 100);
+    return { pct, escala: "meta", dica: m.media >= m.meta ? { estado: "feito", texto: "Meta batida" }
+      : { estado: "falta", texto: `Faltam ${numBox(m.meta - m.media, casas)} ${un} por dia` } };
+  }
+  const teto = Math.max(m.media, ...m.dias.map((d) => d.v ?? 0));
+  const dif = m.anterior == null ? 0 : Math.abs(m.media - m.anterior);
+  const texto = m.variacao === "sobe" ? `Subiu ${numBox(dif, 1)} ${un} na semana` : m.variacao === "desce" ? `Caiu ${numBox(dif, 1)} ${un} na semana`
+    : m.variacao === "igual" ? "Igual à semana passada" : "Sem dado da semana passada";
+  return { pct: teto > 0 ? clamp((m.media / teto) * 100) : 0, escala: "melhor-dia", dica: { estado: "info", texto } };
+}
+
 // ---------- próximo treino ----------
 export interface DiaLite { date: string; kind: string; status: string; temPlano: boolean }
 /** Há treino hoje (com plano e ainda não feito)? Se não, o próximo dia da semana com treino (ou null). */
