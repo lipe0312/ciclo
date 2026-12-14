@@ -272,6 +272,32 @@ export function linhasLateral(t: Tema, modo: Aparencia): LinhaContraste[] {
   });
 }
 
+/** #404 Boxes de métrica da Hoje (vidro de 20 px: gradiente de --sup-2 a 92% e --sup a 80%; no claro, branco a 95% e 78%) sobre o fundo e,
+ *  no claro, sobre a lavagem do croma. Texto, destaque (barra, anel), nível da água, dicas e, com `ctrl` (o --borda-ctrl do app.css), o trilho. */
+export function linhasBoxMetrica(t: Tema, modo: Aparencia, ctrl?: string): LinhaContraste[] {
+  const v = t[modo], T = MINIMOS_CONTRASTE.texto, P = MINIMOS_CONTRASTE.peca, d = dicaCores(v, modo);
+  const bases = modo === "escuro" ? [v.bg, v.sup] : [v.bg, ...v.croma.map((c) => sobre(c, 0.45, v.bg))];
+  const topos: [string, number][] = modo === "escuro" ? [[v.sup2, 0.92], [v.sup, 0.8]] : [["#FFFFFF", 0.95], ["#FFFFFF", 0.78]];
+  const vidros = bases.flatMap((b) => topos.map(([c, a]) => sobre(c, a, b)));
+  const solido = v.sup;
+  const tubo = v.sup2, nivel = sobre(v.info, modo === "claro" ? 0.85 : 0.7, tubo); // --nivel-agua: info a 70% (claro 85%)
+  const linhas: [string, string, string, number][] = [];
+  for (const [rot, fundos] of [["no vidro", vidros], ["Vidro sólido", [solido]]] as const) {
+    linhas.push([`Box (${rot}): número e rótulo`, v.txt, pior(v.txt, [...fundos]), T], [`Box (${rot}): secundário`, v.sub, pior(v.sub, [...fundos]), T],
+      [`Box (${rot}): barra e anel (destaque)`, v.acc, pior(v.acc, [...fundos]), P], [`Box (${rot}): ícone do rótulo`, v.acc, pior(v.acc, [...fundos]), P]);
+    for (const k of ["feito", "atencao", "falta"] as const) linhas.push([`Box (${rot}): dica "${k}"`, d[k], pior(d[k], [...fundos]), T]);
+    if (ctrl) linhas.push([`Box: trilho (${rot})`, ctrl, pior(ctrl, [...fundos]), P]);
+  }
+  linhas.push(["Box: nível da água contra o tubo", nivel, tubo, P]);
+  // o detalhe (folha) tem a luz do --c2 a 14% atrás do número: o texto precisa passar sobre o pior croma
+  const luz = v.croma.flatMap((c) => vidros.map((f) => sobre(c, 0.14, f)));
+  linhas.push(["Detalhe: número e rótulo sobre a luz de 14%", v.txt, pior(v.txt, luz), T], ["Detalhe: secundário sobre a luz de 14%", v.sub, pior(v.sub, luz), T]);
+  return linhas.map(([nome, frente, fundo, minimo]) => {
+    const razao = medirContraste(frente, fundo);
+    return { nome, frente, fundo, minimo, razao, ok: razao >= minimo };
+  });
+}
+
 /** Alfa do `--acc-suave` do app (chip em destaque e faixa de gravação), por aparência (app.css). */
 export const ACC_SUAVE_ALFA = { escuro: 0.16, claro: 0.12 } as const;
 
