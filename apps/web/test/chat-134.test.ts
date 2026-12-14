@@ -23,7 +23,7 @@ before(async () => {
   await build({
     stdin: {
       contents: `export { default as Chat } from "./src/screens/claude/index.tsx";
-        export { chat, mudou, novaConversa } from "./src/screens/claude/conversa.ts";
+        export { chat, mudou, novaConversa, novaResposta } from "./src/screens/claude/conversa.ts";
         export { S } from "./src/lib/store/index.ts";
         export { perfilDaConta } from "./src/lib/api/index.ts";
         export * as C from "@ciclo/core/chat";
@@ -359,6 +359,7 @@ test("#89 proposta no Chat: Corrigir edita as séries no card e Aprovar corrigid
   await clicar("Pedir alteração");
   const enviarAlt = raiz.todos().filter((e) => e.localName === "button" && texto(e) === "Pedir alteração").pop()!;
   assert.ok(enviarAlt.hasAttribute("disabled"), "sem texto não envia");
+  M.efetivarNaSaida();
 });
 
 test("#89 faixa: pedido da rotina com proposta mostra o card (sem o Aplicar antigo); Aprovar aplica o pedido; texto da IA vira texto", async () => {
@@ -368,10 +369,48 @@ test("#89 faixa: pedido da rotina com proposta mostra o card (sem o Aplicar anti
     change: { propostas: [{ id: "p9", ferramenta: "ciclo_comida_registrar", status: "pendente", criadoEm: Date.now(), args: { texto: "1 iogurte" }, previa: { tipo: "comida", data: "2026-11-22", refeicoes: [{ refeicao: "lanche", resumo: `iogurte ${xss}`, kcal: 120, proteina: 9 }], duvidas: [], escolha: false } }] },
   }]);
   await clicar("1 pedido na rotina");
-  assert.match(tela(), /Proposta · Comida de 22\/11/);
+  assert.match(tela(), /Lanche · 22\/11/);
   assert.ok(!raiz.todos().some((e) => e.localName === "img"), "nenhum elemento criado a partir do texto");
   assert.ok(!raiz.todos().some((e) => e.localName === "button" && texto(e) === "Aplicar"));
-  await clicar("Aprovar", raiz.porClasse("ch-prop")[0]);
+  await clicar("Aprovar", raiz.porClasse("cm-ref")[0]);
   await tick(20);
   assert.equal(M.S.inbox[0].status, "aplicado");
+});
+
+const comida = (registroDireto = false) => ({
+  id: "ref-428", ferramenta: "ciclo_comida_registrar", status: "pendente", criadoEm: Date.now(), registroDireto,
+  args: { texto: "1 ovo" }, previa: { tipo: "comida", data: "2026-11-22", escolha: false, duvidas: ["Quantidade de arroz?"],
+    refeicoes: [{ refeicao: "almoco", hora: "~12:30", resumo: "ovo", kcal: 80, proteina: 6,
+      itens: [{ nome: "Ovo <img>", texto: "1 ovo", key: null, g: 50, faixa: null, kcal: 80, prot: 6 }] }] },
+});
+
+test("#428 itens, anel e dúvidas usam o cartão da refeição; Corrigir abre o editor no cartão", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  M.novaResposta({ mensagem: { papel: "ia", texto: "" }, propostas: [comida()] });
+  await tick();
+  const card = raiz.porClasse("cm-ref")[0];
+  assert.match(texto(card), /30% das kcal vêm da proteína/);
+  assert.match(texto(card), /Ovo <img>.*50 g/);
+  assert.match(texto(card), /Quantidade de arroz\?/);
+  assert.equal(els("img").length, 0);
+  await clicar("Corrigir", card);
+  await tick(120);
+  const editor = raiz.porClasse("cm-editando")[0];
+  assert.ok(editor.todos().some((el) => el.localName === "textarea" && el.value === "1 ovo"));
+  await clicar("Cancelar", editor);
+  await clicar("Aprovar", raiz.porClasse("cm-ref")[0]);
+  await clicar("Desfazer", toastRaiz!);
+  assert.ok(botao("Aprovar", raiz.porClasse("cm-ref")[0]));
+  assert.equal(M.pendentes(), 0);
+});
+
+test("#428 uma resposta nova pode registrar direto; Desfazer mantém a proposta para aprovação manual", async () => {
+  await abrir("?demo&ia=chave&chave=gemini");
+  M.novaResposta({ mensagem: { papel: "ia", texto: "" }, propostas: [comida(true)] });
+  await tick();
+  assert.match(texto(raiz.porClasse("cm-ref")[0]), /Registrando/);
+  assert.equal(M.pendentes(), 1);
+  await clicar("Desfazer", toastRaiz!);
+  assert.ok(botao("Aprovar", raiz.porClasse("cm-ref")[0]));
+  assert.equal(M.pendentes(), 0);
 });
