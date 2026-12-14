@@ -1,15 +1,7 @@
-/* Semana (#24). Só tokens do app.css; toques ≥ 44 px; 390 px primeiro. */
+/* Peças da Semana usadas também no Hoje e em folhas do Treino. */
 .sem-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .sem-acts .btn{flex:0 1 auto}
 .sem-aviso{border-left:4px solid var(--warn)}
-.sem-legenda{gap:10px}
-.sem-sw{width:12px;height:12px;border-radius:4px;display:inline-block;border:1.5px solid var(--borda-ctrl)}
-.sem-lista{margin-top:6px}
-.sem-dia{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--borda)}
-.sem-dia:first-child{border-top:0}
-.sem-data{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:10px;padding:6px 0;background:var(--sup-2);min-height:56px}
-.sem-data b{font-size:12px;color:var(--sub);font-weight:700}
-.sem-data span{font-size:20px;font-weight:800;line-height:1.1}
 .sem-st{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--sup-2);color:var(--sub);border:1.5px solid transparent}
 /* status: cor + texto (a cor nunca é o único sinal) */
 .st-feito.sem-st,.st-extra.sem-st{color:var(--st-feito);border-color:var(--ok)} /* texto em --st-feito: --ok sobre --sup-2 ficava em 4,48:1 no Reishi claro */
@@ -17,16 +9,6 @@
 .st-planejado.sem-st{border-color:var(--borda-ctrl);border-style:dashed;color:var(--txt)}
 .st-faltou.sem-st{color:var(--bad);border-color:var(--bad)}
 .st-pendente.sem-st{color:var(--warn);border-color:var(--warn)}
-.sem-sw.st-feito{background:var(--ok);border-color:var(--ok)}
-.sem-sw.st-hoje{background:var(--acc-bg);border-color:var(--acc-bg)}
-.sem-sw.st-planejado{border-style:dashed}
-.sem-sw.st-folga{background:var(--sup-2)}
-.sem-sw.st-faltou{background:var(--bad);border-color:var(--bad)}
-.sem-dia.st-hoje .sem-data{background:var(--acc-bg)}
-.sem-dia.st-hoje .sem-data b,.sem-dia.st-hoje .sem-data span{color:var(--acc-txt)}
-.sem-dia.st-folga h3,.sem-dia.st-livre h3{color:var(--sub);font-weight:600}
-.sem-dia.st-folga{padding:10px 0}
-.sem-dia.st-folga .sem-data{min-height:44px;background:transparent;border:1px dashed var(--borda)}
 .sem-num{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;color:var(--sub)}
 .sem-num b{color:var(--txt)}
 .sem-pq{margin-top:10px;border-top:1px solid var(--borda)}
@@ -35,20 +17,6 @@
 .sem-motivos{margin:8px 0;padding-left:18px;display:grid;gap:4px;font-size:14px}
 .sem-motivos li.mais::marker{color:var(--ok)}
 .sem-motivos li.menos{color:var(--warn)}
-.sem-vol{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--borda)}
-.sem-vol:first-of-type{border-top:0}
-.sem-warn{color:var(--warn);font-weight:700}
-.sem-exs{margin-top:6px}
-.sem-ex{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--borda);color:inherit;text-decoration:none;min-height:44px}
-.sem-ex:first-child{border-top:0}
-.sem-ex img,.sem-semfoto{width:72px;height:48px;border-radius:8px;object-fit:contain;background:var(--papel)}
-.sem-semfoto{display:grid;place-items:center;background:var(--sup-3);color:var(--sub)}
-.sem-ex>svg{color:var(--sub)}
-.sem-opt{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:52px;padding:6px 12px;margin-top:8px;border-radius:10px;border:1px solid var(--borda-ctrl);background:var(--sup);color:var(--txt);text-align:left;cursor:pointer;font:inherit}
-.sem-diff{margin-top:12px;display:grid;gap:10px;max-height:46vh;overflow:auto}
-.sem-diff-dia{padding:8px 10px;border-radius:10px;background:var(--sup-2)}
-.sem-diff ul{margin:6px 0 0;padding-left:16px;font-size:13px;display:grid;gap:2px}
-.sem-diff li.mais{color:var(--ok)} .sem-diff li.menos{color:var(--bad)}
 @media (max-width:420px){.sem-acts .btn{flex:1 1 calc(50% - 4px)}}
 /* linhas de ação curtas: sempre numa linha só (rótulo curto, sem quebra) */
 .sem-acts.uma{flex-wrap:nowrap}
@@ -75,9 +43,6 @@
 .sem-marcar.leve{align-items:center;flex-wrap:nowrap;margin-top:4px;gap:4px}
 .sem-marcar.leve .btn{flex:0 0 auto;padding:0 10px}
 /* #82 divisão da pessoa: "Seguindo a sua divisão" (confirmação) ou a sugestão Manter / Ajustar (usa .sem-aviso) */
-.sem-div{border-left:4px solid var(--ok)}
-.sem-div-t{font-size:17px;overflow-wrap:anywhere}
-.sem-div-risco{margin-top:8px;color:var(--warn)}
 /* #79 faixa "sem academia": discreta, não bloqueia; ações quebram linha no celular */
 .sem-academia{align-items:flex-start;border-left:4px solid var(--acc);margin-bottom:12px}
 .sem-academia>svg{flex:none;margin-top:2px}
@@ -88,5 +53,68 @@
 .sem-academia-a .btn{flex:1 1 0;min-width:0;white-space:nowrap}
 @media (max-width:520px){.sem-academia-a{flex-direction:column}.sem-academia-a .btn{flex:none;width:100%}}
 .sem-academia .iconbtn{margin:-4px -4px 0 0}
-/* #139 sugestão da divisão: Manter / Ajustar lado a lado no desktop (no celular, um embaixo do outro) */
-@media (min-width:768px){.sem-div-sug .sem-acts{flex-direction:row}.sem-div-sug .sem-acts .btn{flex:1 1 0;width:auto}}
+
+/* #435: faixa e cartão de hoje são pontos de vidro; dias, gráfico e listas ficam sólidos. */
+.sem-tela,.sem-secao,.sem-form{display:grid;gap:12px;min-width:0}
+.sem-tela{overflow-wrap:anywhere}
+.sem-tela header>p:last-child,.sem-nota>p,.sem-tela .card>h2+p{margin-top:4px}
+.sem-tela .card{border-radius:22px}
+.sem-tela .fx{margin-bottom:0}
+.sem-grade{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start}
+.sem-grade:empty,.sem-dia .sem-acts:empty{display:none}
+.sem-grade>*{min-width:0}
+@container casca (min-width:760px){
+  .sem-grade{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sem-grade>:last-child:nth-child(odd){grid-column:1/-1}
+}
+@container casca (min-width:1100px){
+  .sem-secao .sem-grade{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sem-secao .sem-grade>:last-child{grid-column:1/-1}
+}
+.sem-dia{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.sem-dia-cab{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:12px;width:100%}
+.sem-data{display:grid;gap:2px;min-width:48px;color:var(--sub);font-size:12px;line-height:1.2}
+.sem-data b{color:var(--txt);font-size:20px;font-weight:700}
+.sem-dia h3,.sem-ex h3{font-size:16px}
+.sem-dia .sem-acts{margin-top:auto;padding-top:8px}
+.sem-tela .sem-acts .btn{flex:0 1 auto;min-width:44px;max-width:100%;white-space:normal;text-align:center}
+.sem-dia .sem-acts .btn{white-space:nowrap}
+.sem-tela .btn,.sem-rodape .btn,.sem-opcoes .btn{border-radius:22px}
+.sem-tela .sem-pq{padding-top:8px}
+.sem-tela .sem-motivos{padding-left:0;list-style:none;gap:8px}
+.sem-tela :is(.small,.dica){max-width:65ch}
+.sem-nota>.dica:first-child{margin-bottom:4px}
+.sem-volume{--g2:color-mix(in srgb,var(--acc) 70%,var(--sup))}
+.sem-volume .gr-v-lista{max-width:480px}
+.sem-volume .gr-v-nm{overflow-wrap:anywhere}
+.sem-volume .gr-v-lista{padding-inline:2px}
+.sem-volume .gr-tip{max-width:100%;white-space:normal}
+.sem-volume .gr-tip:not([hidden]){transform-origin:bottom center;animation:entra-popover var(--dur-entra) var(--ease-out) both}
+.sem-volume .gr-tab{table-layout:auto}
+.sem-volume .gr-tab th,.sem-volume .gr-tab td{padding-inline:3px}
+.sem-exs{display:grid;gap:8px;margin-top:8px}
+.sem-ex{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--borda);color:inherit;text-decoration:none;min-height:44px}
+.sem-ex>svg{color:var(--sub)}
+.sem-exercicios{grid-column:1/-1}
+
+.sem-form{overflow-wrap:anywhere}
+.sem-fieldset{border:0;padding:0;margin:0;min-width:0}
+.sem-form .seg,.sem-seg{gap:8px}
+.sem-campo{display:grid;gap:4px}
+.sem-campo select{font-size:16px}
+.sem-folha-texto{margin:6px 0 12px}
+.sem-opcoes{display:grid;gap:8px;min-width:0}
+.sem-opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;min-height:56px;padding:8px 12px;border-radius:22px;border:1px solid var(--borda-ctrl);background:var(--sup);color:var(--txt);text-align:left;cursor:pointer;font:inherit;overflow-wrap:anywhere}
+.sem-opt>span:first-child{display:grid;gap:2px}
+.sem-opt:disabled{opacity:.5;cursor:not-allowed}
+.sem-rodape{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-top:12px}
+.sem-rodape>.btn{flex:1;min-height:56px}
+.sem-diff{margin-top:12px;display:grid;gap:10px;overflow-wrap:anywhere}
+.sem-diff-dia{padding:12px;border-radius:22px;background:var(--sup)}
+.sem-diff ul{margin:6px 0 0;padding-left:16px;font-size:13px;display:grid;gap:6px}
+.sem-diff li.mais{color:var(--st-feito)}
+.sem-diff li.menos{color:var(--bad)}
+/* A folha compartilhada "Gerar outro treino" mantém os mesmos controles quando aberta pela Semana. */
+body:has(.sem-tela) .sheet .ger :is(.seg,.chips){gap:8px}
+body:has(.sem-tela) .sheet .ger select{font-size:16px}
+body:has(.sem-tela) .sheet .ger-go{min-height:56px;border-radius:22px}
