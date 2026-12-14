@@ -63,13 +63,27 @@ export function nextPending(items: PlanLite[], logs: Record<string, LogLite[] | 
 /** Índice da 1ª série não concluída (-1 = todas feitas; lista inexistente = 0). */
 export const nextSetIndex = (l?: LogLite[]) => (l ? l.findIndex((x) => !x.done) : 0);
 
-export interface Rest { until: number; fired: boolean }
-export const restLeftMs = (r: Rest | null | undefined, now: number) => (r ? Math.max(0, r.until - now) : 0);
-/** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. */
+/** `pausa` (#421): tocar no anel congela o que falta (ms); sem ela o descanso corre até `until`. */
+/** `total` (ms): o que o anel mostra cheio; +15 aumenta quando passa do total. */
+export interface Rest { until: number; fired: boolean; pausa?: number; total?: number }
+export const restLeftMs = (r: Rest | null | undefined, now: number) => (r ? (r.pausa != null ? r.pausa : Math.max(0, r.until - now)) : 0);
+/** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. Pausado mexe no que está congelado. */
 export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
+  if (r.pausa != null) { const pausa = r.pausa + deltaMs; return pausa <= 0 ? null : { until: now + pausa, fired: false, pausa, total: Math.max(r.total ?? 0, pausa) }; }
   const until = Math.max(now, r.until) + deltaMs;
-  return until <= now ? null : { until, fired: false };
+  return until <= now ? null : { until, fired: false, total: Math.max(r.total ?? 0, until - now) };
 }
+/** Pausa o descanso que ainda corre; o que já acabou não congela. */
+export function pauseRest(r: Rest, now: number): Rest {
+  const left = r.until - now;
+  return left > 0 && r.pausa == null ? { ...r, fired: false, pausa: left } : r;
+}
+/** Continua de agora com o que sobrou. */
+export function resumeRest(r: Rest, now: number): Rest {
+  return r.pausa == null ? r : { until: now + r.pausa, fired: false, total: r.total };
+}
+/** Quanto do anel ainda está cheio (1 = recém começou, 0 = acabou). */
+export const restFraction = (leftMs: number, totalMs: number) => (totalMs > 0 ? Math.min(1, Math.max(0, leftMs / totalMs)) : 0);
 
 export interface ServerSet { exerciseId: string; setNo: number; kg: number | null; reps: number | null; segundos?: number | null }
 type EditableLog = { kg: string | number; reps: string | number; done: boolean; modo?: "reps" | "tempo"; seg?: string };

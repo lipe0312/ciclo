@@ -1400,7 +1400,7 @@ async function evolucao(c) {
 // corrigir e desfazer uma série feita, trocar de exercício e sair salvando.
 async function treinoCartao(c) {
   const SUPINO = "Barbell_Bench_Press_-_Medium_Grip", REMADA = "Bent_Over_Barbell_Row";
-  const item = (exerciseId, nm, muscle) => ({ exerciseId, nm, muscle, kind: "livre", sets: 4, reps: [6, 10], rest: 60, alts: [] });
+  const item = (exerciseId, nm, muscle) => ({ exerciseId, nm, muscle, kind: "livre", sets: 4, reps: [6, 10], rest: 8, alts: [] });
   const plano = { name: "Cartão e2e", mode: "normal", groups: [], prehab: [], why: [], dropped: [], missing: [], cap: 8, setsTotal: 8, estMinutes: 30, weekClosePct: 0, suggestCompensatory: false, perMuscle: { peito: 1, costas: 1 }, items: [item(SUPINO, "Supino reto com barra", "peito"), item(REMADA, "Remada curvada com barra", "costas")] };
   const seriesNoServidor = (id) => c.ev(`fetch('/api/sessions/${id}').then((r) => r.json()).then((j) => (j.sets ?? j.session?.sets ?? []).filter((x) => x.exerciseId === '${SUPINO}').map((x) => x.setNo + ':' + x.kg + 'x' + x.reps))`);
   const ate = async (cond, msg, id, ms = 8000) => { const fim = Date.now() + ms; let v; while (Date.now() < fim) { v = await seriesNoServidor(id); if (cond(v)) return v; await sleep(150); } throw new Error(`${msg}: o servidor tem ${JSON.stringify(v)}`); };
@@ -1426,6 +1426,31 @@ async function treinoCartao(c) {
     await c.clicar("Feito", ".b-acoes");
     await ate((v) => v.includes("1:60x8"), "o Feito não registrou o fantasma 60×8", sid);
     ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "o chip 1 não ficou feito");
+  }, c);
+  await passo("#421 descanso: Feito → anel no palco → +15 → pausa/continua → Começar série 2 leva o foco ao Feito; nada vibra", async () => {
+    await c.ev("window.__vib = 0; navigator.vibrate = () => { window.__vib++; return true; }");
+    ok(await c.esperar("!!document.querySelector('.ex-palco .desc .ad-v')", 4000), "o anel não apareceu no palco");
+    ok(!(await c.ev("!!document.querySelector('.b-aberto .tl-rest')")), "a faixa antiga do descanso continua na tela do exercício");
+    const larg = await c.ev("document.querySelector('.desc').offsetWidth");
+    igual(larg, 170, "o anel tem 170 px");
+    const antes = await c.ev("document.querySelector('.desc .ad-n b').innerText");
+    await c.clicar("+15", ".b-acoes");
+    ok(await c.esperar(`document.querySelector('.desc .ad-n b').innerText !== ${JSON.stringify(antes)}`, 3000), "o +15 não mexeu no anel");
+    await c.ev("document.querySelector('.desc').click()");
+    ok(await c.esperar("document.querySelector('.desc')?.getAttribute('aria-pressed') === 'true'", 3000), "tocar no anel não pausou");
+    await c.ev("document.querySelector('.desc').click()");
+    ok(await c.esperar("document.querySelector('.desc')?.getAttribute('aria-pressed') === 'false'", 3000), "tocar de novo não continuou");
+    await c.clicar("Começar série 2", ".b-acoes");
+    ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 3000), "o foco não foi ao Feito");
+  }, c);
+  await passo("#421 no fim do descanso: Vai! e o foco volta ao Feito; navigator.vibrate nunca chamado", async () => {
+    await c.clicar("Feito", ".b-acoes");
+    ok(await c.esperar("!!document.querySelector('.desc.vai')", 14000), "o anel não virou Vai!");
+    ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 4000), "no fim o foco não foi ao Feito");
+    igual(await c.ev("window.__vib"), 0, "navigator.vibrate foi chamado");
+    await c.ev("document.querySelectorAll('.s-chip')[1].click()");
+    await c.clicar("Desfazer", ".b-acoes");
+    ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "a série 2 não voltou");
   }, c);
   await passo("mexer deixa o valor sólido; corrigir a série feita grava; Desfazer devolve", async () => {
     await c.ev("document.querySelectorAll('.s-chip')[0].click()");
