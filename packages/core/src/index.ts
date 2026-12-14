@@ -3,6 +3,7 @@ export * from "./plan-day.ts";
 export * from "./session.ts";
 export * from "./loads.ts";
 export * from "./historico-local.ts";
+export * from "./fantasma.ts";
 export * from "./validate.ts";
 export * from "./checkin.ts";
 export * from "./prompts.ts";
@@ -82,4 +83,5 @@ export * from "./graficos.ts";
 export * from "./molas.ts";
 export * from "./dicas.ts";
 export * from "./comida-proporcao.ts";
+export * from "./comida-conversa-estado.ts"; // #425 estado da conversa da Comida: claro entra com Desfazer, vago vira prévia, "não comi", sugestões
 export * from "./faixa-aneis.ts";

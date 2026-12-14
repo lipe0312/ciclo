@@ -33,7 +33,7 @@ async function carregarWeb() {
     await build({
       stdin: {
         contents: `export { CheckoutCard } from "./src/screens/diario/checkout.tsx";
-          export { Registro } from "./src/screens/comida/registro.tsx";
+          export { Conversa } from "./src/screens/comida/registro.tsx";
           export { Recap } from "./src/screens/diario/recap.tsx";
           export { Saude } from "./src/screens/diario/saude.tsx";
           export { D, loadDiario, bootDiario, saveRecap } from "./src/lib/diario/estado.ts";
@@ -41,6 +41,7 @@ async function carregarWeb() {
           export { carregarEvolucao } from "./src/screens/evolucao/estado.ts";
           export { S, today } from "./src/lib/store/index.ts";
           export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
+          export { efetivarNaSaida } from "./src/lib/conversa/index.tsx";
           export { h, render } from "preact";`,
         resolveDir: join(import.meta.dirname, ".."), loader: "ts",
       },
@@ -146,12 +147,13 @@ test("recap consolida a bebida nova com as existentes, preserva o registro anter
 test("Registrar abre a sugestão de bebida e oferece salvar o texto como comida", async () => {
   chamadas.length = 0;
   M.S.ui.foodDraft = "1 taça de vinho";
-  const r = montar(M.Registro, { dia: M.today });
-  await clicar(botao(r, "Registrar"));
+  const r = montar(M.Conversa, { dia: M.today });
+  await enviarBebida(r); // o composer envia pelo submit do formulário
   assert.equal(porAtributo(r, "id", "bebida-ml").value, "150");
   assert.equal(porAtributo(r, "id", "bebida-teor").value, "12");
   assert.equal(chamadas.some(c => c.method === "POST" && c.path === "/api/food"), false);
   await clicar(botao(r, "Registrar como comida"));
+  M.efetivarNaSaida(); // o registro tem Desfazer de 5 s: o envio sai no fim do prazo (aqui, forçado como a aba fechando)
   const post = chamadas.find(c => c.method === "POST" && c.path === "/api/food")!;
   assert.equal(post.body.text, "1 taça de vinho");
   assert.equal(post.body.bebida, undefined);

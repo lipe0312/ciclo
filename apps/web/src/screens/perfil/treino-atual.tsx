@@ -11,6 +11,7 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { regenerar } from "../semana/estado.ts";
 import "./treino-atual.css";
+import { BotaoPerigo, useDoisToques } from "../conta/dois-toques.tsx";
 
 type G = C.GrupoTreino;
 const TOPO = 8; // exercícios por grupo antes do "Ver todos"
@@ -56,7 +57,7 @@ function DigiteVoce({ d, g, uid }: { d: C.DivisaoAtual; g: G; uid: string }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (mostra) ref.current?.focus(); }, [mostra]);
   if (!mostra) return <button type="button" class="ta-digite" onClick={() => setMostra(true)}>Não achou? Digite você mesmo</button>;
-  const sug = C.buscarExercicioAtual(q, 6);
+  const sug = C.buscarExercicioAtual(q, matchMedia("(max-width:480px)").matches ? 3 : 6); // #432 no celular, 3 sugestões (Hick)
   const livre = C.textoLivreValido(q, C.TREINO_ATUAL_LIM.livre);
   const exato = sug.some((e) => C.norm(e.nm) === C.norm(q));
   const opcoes: ({ tipo: "ex"; ex: C.Exercise } | { tipo: "livre"; nome: string })[] = [...sug.map((ex) => ({ tipo: "ex" as const, ex })), ...(livre && !exato ? [{ tipo: "livre" as const, nome: livre }] : [])];
@@ -134,7 +135,7 @@ function Divisao({ d, idx, onRemover }: { d: C.DivisaoAtual; idx: number; onRemo
       </div>)}</div>}
     <button type="button" class="btn full" style="margin-top:14px" disabled={gravando || !d.exercicios.length}
       onClick={async () => { setGravando(true); try { if (await salvarTreino(d.nome)) { setSalvo(d.nome); setTimeout(() => setSalvo(null), 3000); } } finally { setGravando(false); } }}><Icon id="check" />{gravando ? "Salvando…" : salvo === d.nome ? `${d.nome} salvo` : `Concluir ${d.nome}`}</button>
-    <button type="button" class="btn ghost sm" style="margin-top:14px" onClick={onRemover}>Remover este treino</button>
+    <BotaoPerigo cls="ghost sm" rotulo="Remover este treino" armado="Toque de novo para remover" aviso={d.exercicios.length ? "Os exercícios deste treino saem junto." : undefined} onConfirmar={onRemover} />
   </div>;
 }
 
@@ -166,13 +167,11 @@ export default function TreinoAtual() {
     setAba(tt.divisoes.length - 1); salvar();
   };
   const sim = () => { if (!divs.length) novaDivisao(); };
-  const nao = () => {
-    if (divs.some((x) => x.exercicios.length) && !confirm("Apagar os treinos que você cadastrou?")) return;
-    S.profile.treinoAtual = { divisoes: [] }; salvar();
-  };
+  const naoD = useDoisToques();
+  const temExercicio = divs.some((x) => x.exercicios.length);
+  const nao = () => { S.profile.treinoAtual = { divisoes: [] }; salvar(); };
   const remover = () => {
     if (!t || !d) return;
-    if (d.exercicios.length && !confirm(`Remover "${d.nome}"?`)) return;
     t.divisoes = t.divisoes.filter((x) => x !== d); setAba(Math.max(0, i - 1)); salvar();
   };
   const refazer = async () => {
@@ -187,7 +186,7 @@ export default function TreinoAtual() {
     <p class="small sub">Sem cadastro, a geração funciona igual; com ele, entram primeiro os exercícios que você já faz.</p>
     {(!jaRespondeu || (resposta === "nao" && S.profile.level !== 0)) && <><span class="f" style="margin-top:14px">Você já treina?</span>
     <div class="opts two">
-      <button type="button" class="opt big" aria-pressed={resposta === "nao"} onClick={nao}><b>Não, estou começando</b><span>o app escolhe os mais eficientes e comuns</span></button>
+      <button type="button" class="opt big" aria-pressed={resposta === "nao"} onKeyDown={naoD.semRepeticao} onClick={() => { if (!temExercicio || naoD.toque()) nao(); }}><b>{naoD.armado ? "Toque de novo: apaga os treinos cadastrados" : "Não, estou começando"}</b><span>{naoD.armado ? "Sem volta. Ou espere 3 s para cancelar." : "o app escolhe os mais eficientes e comuns"}</span></button>
       <button type="button" class="opt big" aria-pressed={resposta === "sim"} onClick={sim}><b>Sim</b><span>conte os treinos que você já faz</span></button>
     </div></>}
     {resposta === "nao" && <div class="note" style="margin-top:12px"><Icon id="info" /><span>Sem problema: o gerador escolhe os exercícios que mais trabalham cada parte do músculo e, no empate, os mais comuns na academia.</span></div>}

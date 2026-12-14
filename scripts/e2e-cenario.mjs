@@ -12,7 +12,7 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario, evolucao };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi", evolucao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -446,7 +446,7 @@ async function primeiroAcesso(c) {
   await passo("10. Mais (pílula): cada item abre a tela que diz", async () => {
     await c.clicar("Mais", ".bottom");
     igual(await c.hash(), "#mais", "menu");
-    const itens = await c.ev("[...document.querySelectorAll('a.sec')].map((a) => [a.textContent.trim(), a.getAttribute('href')])");
+    const itens = await c.ev("[...document.querySelectorAll('.view.on a.linha')].map((a) => [a.textContent.trim(), a.getAttribute('href')])");
     ok(itens.length >= 4, `só ${itens.length} itens no Mais`);
     for (const [nm, href] of itens) {
       await c.abrir(`${BASE}/${href}`); await c.esperar("document.querySelector('.view.on')");
@@ -906,6 +906,8 @@ async function tempoEmSegundos(c) {
     await abrirNoCenario(c, "treino");
     ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), `sem botão: ${JSON.stringify(c.consola).slice(0, 400)} ${(await c.ev("location.hash + ' | ' + document.body.innerText")).replace(/\s+/g, " ").slice(0, 500)}`);
     await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
+    // #420 o modo treino abre na lista de cartões: o exercício abre do próprio cartão
+    if (await c.esperar("!!document.querySelector('.mt-barra .btn.pri')", 6000)) await c.ev("document.querySelector('.mt-barra .btn.pri')?.click()");
     ok(await c.esperar("!!document.querySelector('.tl-seg input[inputmode=numeric]')", 12000), "sem o campo de tempo na timeline");
     igual(await c.ev("document.querySelector('.tl-seg .tl-suf')?.textContent"), "s", "sufixo");
   }, c);
@@ -1291,6 +1293,7 @@ async function chat(c) {
     ok(await c.esperar("!!document.querySelector('.cv-composer')", 2000), "o composer não voltou");
     await c.clicar("Aprovar", ".ch-prop");
     ok(await c.esperar("(document.querySelector('.cv-desfazer')?.innerText ?? '').includes('Desfazer')", 4000), "sem o Desfazer no toast do app");
+    ok(await c.esperar("!!document.querySelector('.cv-desfazer button')", 4000), "sem o Desfazer");
     await c.clicar("Desfazer", ".cv-desfazer");
     ok(await c.esperar("[...document.querySelectorAll('.ch-prop button')].some((b) => b.innerText.trim() === 'Aprovar')", 2000), "o desfazer não devolveu o cartão");
     await c.clicar("Aprovar", ".ch-prop");
@@ -1381,6 +1384,118 @@ async function evolucao(c) {
   }, c);
 }
 
+// #420 Modo treino B: o cartão abre do da lista, "Feito" registra o fantasma do último treino sem digitar, mexer deixa o valor sólido,
+// corrigir e desfazer uma série feita, trocar de exercício e sair salvando.
+async function treinoCartao(c) {
+  const SUPINO = "Barbell_Bench_Press_-_Medium_Grip", REMADA = "Bent_Over_Barbell_Row";
+  const item = (exerciseId, nm, muscle) => ({ exerciseId, nm, muscle, kind: "livre", sets: 4, reps: [6, 10], rest: 60, alts: [] });
+  const plano = { name: "Cartão e2e", mode: "normal", groups: [], prehab: [], why: [], dropped: [], missing: [], cap: 8, setsTotal: 8, estMinutes: 30, weekClosePct: 0, suggestCompensatory: false, perMuscle: { peito: 1, costas: 1 }, items: [item(SUPINO, "Supino reto com barra", "peito"), item(REMADA, "Remada curvada com barra", "costas")] };
+  const seriesNoServidor = (id) => c.ev(`fetch('/api/sessions/${id}').then((r) => r.json()).then((j) => (j.sets ?? j.session?.sets ?? []).filter((x) => x.exerciseId === '${SUPINO}').map((x) => x.setNo + ':' + x.kg + 'x' + x.reps))`);
+  const ate = async (cond, msg, id, ms = 8000) => { const fim = Date.now() + ms; let v; while (Date.now() < fim) { v = await seriesNoServidor(id); if (cond(v)) return v; await sleep(150); } throw new Error(`${msg}: o servidor tem ${JSON.stringify(v)}`); };
+  let sid;
+  await passo("semeia o último treino (60×8, 60×8, 62,5×6, 60×7) e a sessão de hoje; abre o cartão do Supino", async () => {
+    sid = await c.ev(`(async () => {
+      const j = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); });
+      const ant = crypto.randomUUID(); await j('/api/sessions', { id: ant, date: '2026-01-05', startedAt: Date.now() - 7 * 86400000, plan: ${JSON.stringify(plano)} });
+      for (const [i, [kg, reps]] of [[60, 8], [60, 8], [62.5, 6], [60, 7]].entries()) await j('/api/sessions/' + ant + '/sets', { exerciseId: '${SUPINO}', muscle: 'peito', setNo: i + 1, kg, reps, rir: null });
+      await j('/api/sessions/' + ant + '/finish', { feedback: { feel: 'bom' } });
+      const id = crypto.randomUUID(); await j('/api/sessions', { id, date: ${HOJE_JS}, startedAt: Date.now(), plan: ${JSON.stringify(plano)} }); return id; })()`);
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), "sem botão para abrir o treino");
+    await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
+    ok(await c.esperar("document.querySelectorAll('.b-card').length === 2 || !!document.querySelector('.b-aberto')", 12000), "a lista de cartões não apareceu");
+    if (!(await c.ev("!!document.querySelector('.b-aberto')"))) await c.ev("document.querySelector('.b-card')?.click()");
+    ok(await c.esperar("!!document.querySelector('.b-aberto .passos')", 8000), "o cartão do exercício não abriu");
+  }, c);
+  await passo("o fantasma vem do último treino e 'Feito' registra sem digitar", async () => {
+    ok(await c.esperar("(document.querySelector('.ult3-s')?.innerText ?? '').replace(/\\s+/g, ' ').includes('62,5×6')", 8000), "sem o último treino série a série");
+    ok(await c.esperar("document.querySelectorAll('.passo.fantasma').length === 2", 5000), "os campos não vieram em fantasma");
+    igual(await c.ev("document.querySelector('.passo .pv b')?.innerText.replace(/\\s+/g, ' ').trim()"), "60 kg", "carga fantasma da série 1");
+    await c.clicar("Feito", ".b-acoes");
+    await ate((v) => v.includes("1:60x8"), "o Feito não registrou o fantasma 60×8", sid);
+    ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "o chip 1 não ficou feito");
+  }, c);
+  await passo("mexer deixa o valor sólido; corrigir a série feita grava; Desfazer devolve", async () => {
+    await c.ev("document.querySelectorAll('.s-chip')[0].click()");
+    ok(await c.esperar("(document.querySelector('.b-tit p')?.innerText ?? '').includes('Editando a série 1')", 4000), "não entrou em edição da série 1");
+    await c.ev("document.querySelector('.passo .pb[aria-label^=\"Mais\"]').click()");
+    await ate((v) => v.includes("1:62.5x8"), "a correção da carga não gravou 62,5", sid);
+    ok(!(await c.ev("document.querySelector('.passo').classList.contains('fantasma')")), "o valor mexido continua em fantasma");
+    await c.clicar("Desfazer", ".b-acoes");
+    await ate((v) => !v.some((x) => x.startsWith("1:")), "o Desfazer não apagou a série", sid);
+    ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 0", 4000), "o chip 1 continua feito");
+  }, c);
+  await passo("Trocar leva a outro exercício da sessão", async () => {
+    await c.clicar("Trocar exercício");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .tr-lista')", 4000), "a sheet Trocar não abriu");
+    await c.clicar("Remada curvada com barra", ".sheet");
+    ok(await c.esperar("(document.querySelector('.b-tit h2')?.innerText ?? '').includes('Remada')", 6000), "o cartão não mostrou a Remada");
+  }, c);
+  await passo("Sair: 'Continuar treino' é o principal; 'Salvar e sair' volta ao Treino com a sessão salva", async () => {
+    await c.clicar("Voltar à lista do treino");
+    ok(await c.esperar("document.querySelectorAll('.b-card').length === 2 && !document.querySelector('.b-aberto')", 6000), "não voltou à lista");
+    await c.clicar("Sair do treino");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .btn.pri')", 4000), "a sheet Sair não abriu");
+    igual(await c.ev("document.querySelector('.sheet.open .btn.pri').innerText.trim()"), "Continuar treino", "botão principal");
+    await c.clicar("Salvar e sair", ".sheet");
+    ok(await c.esperar("location.hash === '#treino'", 6000), "não voltou ao Treino");
+    ok(await c.esperar("!!document.querySelector('.minibar-in')", 6000), "a barra do treino em andamento não apareceu");
+  }, c);
+}
+
+// #425 Comida como conversa do dia: escrever → cartão → Desfazer; porção vaga → prévia → Ajustar → Registrar; editar no cartão; Apagar com 2º toque.
+async function comida(c) {
+  const escrever = async (texto) => {
+    await c.ev(`(() => { const t = document.querySelector('.cv-campo'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(texto)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await c.ev("document.querySelector('.cv-composer').requestSubmit()");
+  };
+  const cartoes = () => c.ev("document.querySelectorAll('.cm-thread .cm-ref').length");
+  await passo("pula os Primeiros passos e abre a Comida com o composer", async () => {
+    await abrirNoCenario(c, "primeiros-passos/0");
+    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), "sem o Pular por agora");
+    await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
+    // a conversa segue o ajuste "Pedir aprovação" da pessoa: aqui "Só nas dúvidas" (o claro entra com Desfazer, o vago vira prévia)
+    igual(await c.ev("fetch('/api/home/preferencias', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ comidaAprovacao: 'so_duvidas' }) }).then((r) => r.status)"), 200, "ajuste de aprovação");
+    await c.abrir(`${BASE}/#comida`);
+    ok(await c.esperar("!!document.querySelector('.cm-conv .cv-campo')", 10000), "sem o composer da conversa");
+  }, c);
+  await passo("escrever o que está claro vira cartão com anel e rótulo, e o Desfazer tira", async () => {
+    await escrever("3 ovos e 2 pães");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 1", 8000), "o cartão não apareceu");
+    const t = await c.ev("document.querySelector('.cm-ref').innerText");
+    ok(/das kcal vêm da proteína/.test(t), `sem o rótulo da proporção: ${t.slice(0, 120)}`);
+    ok(await c.ev("!!document.querySelector('.cm-ref svg.cm-anel')"), "sem o anel");
+    ok(await c.esperar("!!document.querySelector('.cv-desfazer button')", 4000), "sem o Desfazer");
+    await c.clicar("Desfazer", ".cv-desfazer");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "o Desfazer não tirou o cartão");
+  }, c);
+  await passo("porção vaga vira prévia: Ajustar → Registrar", async () => {
+    await escrever("um pouco de arroz com frango");
+    ok(await c.esperar("!!document.querySelector('.cm-ref.pendente')", 8000), "sem a prévia");
+    igual(await cartoes(), 1);
+    await c.clicar("Ajustar", ".cm-ref.pendente");
+    ok(await c.esperar("!!document.querySelector('.cm-editando') && !document.querySelector('.cv-composer')", 4000), "um foco por vez: o composer devia sair");
+    await c.clicar("Registrar", ".cm-editando");
+    ok(await c.esperar("!!document.querySelector('.cm-ref:not(.pendente):not(.cm-editando)') && !document.querySelector('.cm-ref.pendente')", 8000), "a prévia não virou registro");
+  }, c);
+  await passo("editar a porção dentro do cartão e apagar só no 2º toque", async () => {
+    ok(await c.esperar("!!document.querySelector('.cm-ref .cm-ed') && !document.querySelector('.cm-ref .cm-ed:disabled')", 12000), "o registro não saiu do prazo do Desfazer");
+    const antes = await c.ev("document.querySelector('.cm-ref .cm-itens li').innerText");
+    await c.ev("document.querySelector('.cm-ref .cm-ed').click()");
+    ok(await c.esperar("!!document.querySelector('.cm-editando .cm-seg')", 4000), "o editor não abriu");
+    await c.ev("[...document.querySelectorAll('.cm-editando .cm-seg button')].find((b) => b.textContent === '2').click()");
+    await c.clicar("Salvar", ".cm-editando");
+    ok(await c.esperar("!document.querySelector('.cm-editando')", 6000), "o editor não fechou");
+    const depois = await c.ev("document.querySelector('.cm-ref .cm-itens li').innerText");
+    ok(depois !== antes, `o cartão não refletiu o salvo: antes "${antes}" · depois "${depois}"`);
+    await c.ev("document.querySelector('.cm-ref .cm-ed').click()");
+    await c.clicar("Apagar", ".cm-editando");
+    igual(await cartoes(), 1, "o 1º toque não pode apagar");
+    await c.clicar("Confirmar: apagar", ".cm-editando");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "o 2º toque não apagou");
+  }, c);
+}
+
 // #181 uma tentativa = cenário novo + Chrome novo (aquecido). No CI, UMA repetição por roteiro com o motivo na annotation do run.
 async function tentativa() {
   n = 0;
@@ -1397,3 +1512,70 @@ try { await umaVezMais(tentativa, { ativo: emCI(), nome }); }
 catch (e) { falhou = true; if (!e?.impresso) console.log(`✖ ${e?.message ?? e}`); } // falha fora dos passos (subida do cenário, Chrome)
 console.log(falhou ? `\n✖ ${nome}: falhou no passo ${n}` : `\n✔ ${nome}: ${n} passos ok`);
 process.exit(falhou ? 1 : 0);
+
+// #423 Mapa de dores (390 px): marcar ombro direito forte na folha grande, salvar (a linha aparece e o servidor grava), buscar "batata"
+// → Panturrilha, e o Esc fecha a folha devolvendo o foco ao "Ver detalhes". Dado fictício de um cenário vazio.
+async function dores(c) {
+  await passo("pula os Primeiros passos e abre Corpo → Dores (vazio ensina, com 'Marcar dor')", async () => {
+    await abrirNoCenario(c, "primeiros-passos/0");
+    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), "sem o 'Pular por agora'");
+    await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
+    await c.abrir(`${BASE}/#corpo`);
+    ok(await c.esperar("!!document.querySelector('.dor-res') && (document.querySelector('#app')?.innerText ?? '').includes('Nenhuma dor marcada')", 10000), "sem o cartão vazio");
+  }, c);
+  await passo("Marcar dor → busca 'ombro' → Dir. → forte → Salvar e ajustar o treino", async () => {
+    await c.clicar("Marcar dor");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .dsh')", 5000), "a folha grande não abriu");
+    await digitarLetraALetra(c, ".sheet .dbusca input", "ombro");
+    await c.clicar("Ombro, lado direito", ".sheet");
+    ok(await c.esperar("(document.querySelector('.sheet .dor-p')?.innerText ?? '').includes('Isto não é diagnóstico')", 5000), "painel sem o aviso de profissional");
+    await c.clicar("forte", ".sheet"); await c.clicar("Salvar e ajustar o treino", ".sheet");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && !!document.querySelector('.dor-row[data-dk=\"ombro_d\"]')", 6000), "a linha do ombro direito não apareceu");
+    ok((await c.ev("document.querySelector('.dor-row[data-dk=\"ombro_d\"]').innerText")).includes("forte"), "a linha não diz 'forte'");
+    const hoje = await c.ev(HOJE_JS);
+    ok(await c.esperar(`fetch('/api/state?date=${hoje}').then((r) => r.json()).then((j) => (j.week?.pains ?? []).some((p) => p.region === 'ombro_d' && p.intensity === 3))`, 6000), "o servidor não gravou ombro_d forte");
+  }, c);
+  await passo("Ver detalhes → busca 'batata' acha Panturrilha; Esc fecha e o foco volta ao 'Ver detalhes'", async () => {
+    await c.ev("document.querySelector('.dor-abrir').focus()"); await c.clicar("Ver detalhes");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .dsh')", 5000), "a folha não abriu");
+    await digitarLetraALetra(c, ".sheet .dbusca input", "batata");
+    ok(await c.esperar("(document.querySelector('.sheet .dsh-res')?.innerText ?? '').includes('Panturrilha')", 4000), "a busca não achou Panturrilha");
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    ok(await c.esperar("!document.querySelector('.sheet.open') && document.activeElement?.classList.contains('dor-abrir')", 4000), `foco depois do Esc: ${await c.ev("document.activeElement?.outerHTML.slice(0, 80)")}`);
+    igual(c.consola.filter((x) => x.nivel !== "warning"), [], "console com erro");
+  }, c);
+}
+
+// ---------- #432 Conta: tema (toca e vale), exportação (o arquivo da conta baixa) e Esc fecha a folha do menu ----------
+async function conta(c) {
+  await passo("pula os Primeiros passos e abre Conta → Aparência", async () => {
+    await abrirNoCenario(c, "primeiros-passos/0");
+    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
+    await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
+    await c.abrir(`${BASE}/#conta/aparencia`);
+    ok(await c.esperar("document.querySelectorAll('.tm-op').length > 1", 10000), `Aparência não abriu: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
+  }, c);
+  await passo("tocar outro tema repinta o app na hora (data-tema muda)", async () => {
+    const antes = await c.ev("document.documentElement.getAttribute('data-tema')");
+    await c.ev("[...document.querySelectorAll('.tm-op')].find((b) => b.getAttribute('aria-pressed') === 'false').click()");
+    ok(await c.esperar(`document.documentElement.getAttribute('data-tema') !== ${JSON.stringify(antes)}`, 5000), "o tema não mudou");
+  }, c);
+  await passo("Privacidade e dados: o export da conta baixa o arquivo (200, JSON) e o apagar pede 2 toques", async () => {
+    await c.abrir(`${BASE}/#conta/dados`);
+    ok(await c.esperar("!!document.querySelector('a[download][href^=\"/api/account/export\"]')", 10000), "sem o link de exportar");
+    igual(await c.ev("fetch(document.querySelector('a[download]').getAttribute('href')).then((r) => r.status + ' ' + r.headers.get('content-type').split(';')[0])"), "200 application/json", "o export não veio como JSON");
+    await c.clicar("Apagar minha conta");
+    ok(await c.esperar("document.body.innerText.includes('Toque de novo para apagar tudo')", 3000), "o 1º toque não armou");
+    ok(await c.ev("!!document.querySelector('.btn.danger.armado')"), "o botão não ficou armado");
+  }, c);
+  await passo("o menu da conta abre numa folha e Esc fecha", async () => {
+    await c.abrir(`${BASE}/#hoje`);
+    ok(await c.esperar("!!document.querySelector('.avatar-btn')", 10000), "sem o avatar");
+    await c.ev("document.querySelector('.avatar-btn').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')", 4000), "a folha não abriu");
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "Esc não fechou a folha");
+  }, c);
+}
