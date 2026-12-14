@@ -446,7 +446,7 @@ async function primeiroAcesso(c) {
   await passo("10. Mais (pílula): cada item abre a tela que diz", async () => {
     await c.clicar("Mais", ".bottom");
     igual(await c.hash(), "#mais", "menu");
-    const itens = await c.ev("[...document.querySelectorAll('a.sec')].map((a) => [a.textContent.trim(), a.getAttribute('href')])");
+    const itens = await c.ev("[...document.querySelectorAll('.view.on a.linha')].map((a) => [a.textContent.trim(), a.getAttribute('href')])");
     ok(itens.length >= 4, `só ${itens.length} itens no Mais`);
     for (const [nm, href] of itens) {
       await c.abrir(`${BASE}/${href}`); await c.esperar("document.querySelector('.view.on')");
