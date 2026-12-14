@@ -397,7 +397,7 @@ test("#428 itens, anel e dúvidas usam o cartão da refeição; Corrigir abre o 
   await tick(120);
   const editor = raiz.porClasse("cm-editando")[0];
   assert.ok(editor.todos().some((el) => el.localName === "textarea" && el.value === "1 ovo"));
-  await clicar("Fechar a edição", editor);
+  await clicar("Cancelar", editor);
   await clicar("Aprovar", raiz.porClasse("cm-ref")[0]);
   await clicar("Desfazer", toastRaiz!);
   assert.ok(botao("Aprovar", raiz.porClasse("cm-ref")[0]));

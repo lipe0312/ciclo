@@ -180,11 +180,29 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   const kicker = `${MEAL_NM[p.meal ?? "sem"]}${p.hora ? ` · ${p.hora}` : ""}`;
   const rotuloAnel = pp.rotulo;
 
+  const resumoCartao = <>
+    <div class="cm-ref-cab">
+      <div class="cm-ref-img"><AnelProporcao pct={pp.pct} px={76} rotulo={rotuloAnel} /></div>
+      <div class="cm-ref-t">
+        <p class="kicker">{kicker}</p>
+        <h3>{titulo}</h3>
+        <p class="cm-ref-tot num"><b>{fmt(tot.kcal)}</b> kcal · <b>{g1(tot.prot)}</b> g proteína{p.manual && <span class="sub"> · ajuste seu</span>}</p>
+        <p class="cm-prop small num">{pp.pct == null ? pp.rotulo : <><b>{pp.pct}%</b> das kcal vêm da proteína</>}</p>
+      </div>
+      {!proposta && <button type="button" class="iconbtn cm-ed" aria-label={`Editar: ${p.texto}`} disabled={p.travado} onClick={p.onEditarBebida ?? abrir}><Icon id="edit" /></button>}
+    </div>
+    {(p.itens.length > 0 || p.bebida) && <ul class="cm-itens">
+      {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">· {qtdDe(i)}{f.g && !dif ? ` ${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
+      {p.bebida && <li><span>{p.texto}</span><span class="num sub">{p.bebida}</span></li>}
+    </ul>}
+  </>;
   const editor = proposta?.editor;
   if (ed || editor) return <article class="card cm-ref cm-editando" data-meal={p.meal ?? ""} aria-label={`Editando: ${titulo}`}>
-    <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">{editor ? "Corrigir" : previa ? "Ajustar" : "Editar"} · {kicker}</p><h3>{titulo}</h3></div>
-      <button type="button" class="iconbtn" aria-label="Fechar a edição" onClick={editor?.fechar ?? fechar}>{editor ? <Lucide nome="x" tam={20} /> : <Icon id="x" />}</button></header>
-    {editor ? editor.campos : <>
+    {editor ? <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">Corrigir · {kicker}</p></div>
+      <button type="button" class="btn ghost cm-ed-cancelar" onClick={editor.fechar}>Cancelar</button></header>
+      : <header class="cm-ed-cab"><div class="cm-ed-t"><p class="kicker">{previa ? "Ajustar" : "Editar"} · {kicker}</p><h3>{titulo}</h3></div>
+      <button type="button" class="iconbtn" aria-label="Fechar a edição" onClick={fechar}><Icon id="x" /></button></header>}
+    {editor ? <>{resumoCartao}{editor.campos}</> : <>
     <div><label class="f" for={`ed-text-${p.id}`}>O que foi</label>
       <textarea id={`ed-text-${p.id}`} class="input" rows={2} value={d.text} onInput={(e) => setD({ ...d, text: e.currentTarget.value })} />
       <p class="tiny sub cm-nota">Mudar o texto refaz a estimativa; mudar a porção ou os números vale como ajuste seu.</p></div>
@@ -217,20 +235,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   </article>;
 
   return <article class={`card cm-ref${previa ? " pendente" : ""}${p.novo ? " cm-novo" : ""}`} data-meal={p.meal ?? ""}>
-    <div class="cm-ref-cab">
-      <div class="cm-ref-img"><AnelProporcao pct={pp.pct} px={76} rotulo={rotuloAnel} /></div>
-      <div class="cm-ref-t">
-        <p class="kicker">{kicker}</p>
-        <h3>{titulo}</h3>
-        <p class="cm-ref-tot num"><b>{fmt(tot.kcal)}</b> kcal · <b>{g1(tot.prot)}</b> g proteína{p.manual && <span class="sub"> · ajuste seu</span>}</p>
-        <p class="cm-prop small num">{pp.pct == null ? pp.rotulo : <><b>{pp.pct}%</b> das kcal vêm da proteína</>}</p>
-      </div>
-      {!proposta && <button type="button" class="iconbtn cm-ed" aria-label={`Editar: ${p.texto}`} disabled={p.travado} onClick={p.onEditarBebida ?? abrir}><Icon id="edit" /></button>}
-    </div>
-    {(p.itens.length > 0 || p.bebida) && <ul class="cm-itens">
-      {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">· {qtdDe(i)}{f.g && !dif ? ` ${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
-      {p.bebida && <li><span>{p.texto}</span><span class="num sub">{p.bebida}</span></li>}
-    </ul>}
+    {resumoCartao}
     {previa && p.fora && p.fora.length > 0 && <Dica estado="atencao">Não reconheci: {p.fora.join(", ")}. Fica fora da conta; o Chat estima na conferência.</Dica>}
     <Dica estado={estado}>{dica}</Dica>
     {proposta?.dicas}

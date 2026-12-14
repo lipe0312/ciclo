@@ -83,9 +83,9 @@ async function dadosPreviaComida(env: Env, uid: string, o: SimulacaoComida, toke
   const refeicoes = dias.flatMap((dia) => (dia.refeicoes ?? []).map((r): RefeicaoPropostaChat => {
     const ref = interpretados.find((i) => i.data === dia.data)?.refeicoes.find((i) => i.refeicao === r.refeicao);
     return {
-      refeicao: r.refeicao, resumo: r.resumo.slice(0, 300), kcal: r.kcal, proteina: r.proteina, data: dia.data,
-      ...(ref && { hora: `~${ref.hora}`, texto: ref.texto.slice(0, 300),
-        itens: ref.itens.map(({ nome, texto, key, g, faixa, kcal, prot }) => ({ nome, texto, key, g, faixa, kcal, prot })) }),
+      refeicao: r.refeicao, resumo: String(r.resumo ?? "").slice(0, 300), kcal: Math.round(Number(r.kcal) || 0), proteina: Math.round(Number(r.proteina) || 0), data: dia.data,
+      ...(ref && { hora: `~${ref.hora}`, texto: String(ref.texto ?? "").slice(0, 300),
+        itens: (Array.isArray(ref.itens) ? ref.itens : []).map(({ nome, texto, key, g, faixa, kcal, prot }) => ({ nome, texto, key, g, faixa, kcal, prot })) }),
     };
   }));
   const previa: PreviaComida = { tipo: "comida", data: dias[0]?.data ?? today(), nDias: dias.length, refeicoes, totalDoDiaDepois: dias[0]?.totalDoDiaDepois ?? null, duvidas: (o.duvidas ?? []).slice(0, 2), escolha: !!o.escolha };

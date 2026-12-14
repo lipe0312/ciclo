@@ -96,3 +96,4 @@
 
 /* ---------- resumo do dia (barras e o que falta; o redesenho é da #426) ---------- */
 .cm-resumo-vazio{margin-top:var(--sp-2)}
+.cm-ed-cancelar{min-height:44px;padding:0 12px;flex:none}

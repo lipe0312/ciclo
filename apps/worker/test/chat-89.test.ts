@@ -224,6 +224,60 @@ test("paridade com o MCP: mesmas ferramentas (nome, descrição e schema), nenhu
   assert.ok(new TextEncoder().encode(ctx).length <= CHAT_IA.contextoMaxBytes);
 });
 
+test("#428 simulação sem resumo/itens não derruba a resposta do Chat", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  provedores((i) => i % 2 === 1
+    ? { chamada: { nome: "ciclo_comida_registrar", args: { texto: "2 ovos", refeicao: "cafe" } } }
+    : { texto: "Café com dois ovos." });
+  const t = TOOLS.find((x) => x.name === "ciclo_comida_registrar")!;
+  const run = t.run;
+  t.run = (async (...a: Parameters<typeof run>) => {
+    const o: any = await run(...a);
+    if (o?.refeicoes) o.refeicoes = o.refeicoes.map((r: any) => ({ refeicao: r.refeicao, acao: r.acao }));
+    return o;
+  }) as typeof run;
+  try {
+    const { c } = await conta(env, "ana");
+    const r = await falar(c, "registra 2 ovos no café");
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.data.propostas.length, 1, "a proposta sai mesmo sem resumo/itens");
+  } finally { t.run = run; }
+});
+
+test("#428 automatico fora do registro direto da comida → 400 (com args, treino, rotina)", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const chats = provedores((i) => i % 3 === 1
+    ? { chamada: { nome: "ciclo_comida_registrar", args: { texto: "2 ovos", refeicao: "cafe" } } }
+    : { texto: "ok" });
+  void chats;
+  const { c } = await conta(env, "ana");
+  await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "nunca" });
+  const r = await falar(c, "registra 2 ovos no café");
+  const url = `/api/chat/propostas/${r.data.propostas[0].id}/aprovar`;
+  assert.equal((await c("POST", url, { automatico: true, args: { texto: "3 ovos", refeicao: "cafe" } })).status, 400);
+  assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 0);
+  // proposta de treino
+  const env2 = makeEnv({ KEK_V1: KEK });
+  provedores((i) => i === 1
+    ? { chamada: { nome: "ciclo_salvar_treino_do_dia", args: { date: today(), motivo: "foco fictício em ombro", itens: itensTreino(), simular: false, confirmar: "prv_" + "0".repeat(32) } } }
+    : { texto: "ok" });
+  const b = await conta(env2, "bia", "openai");
+  const rt = await falar(b.c, "monta o treino de hoje");
+  assert.equal(rt.data.propostas.length, 1, rt.text);
+  assert.equal((await b.c("POST", `/api/chat/propostas/${rt.data.propostas[0].id}/aprovar`, { automatico: true })).status, 400);
+  // proposta de comida vinda da rotina (pedido_id) também não vale como automático
+  const env3 = makeEnv({ KEK_V1: KEK });
+  provedores((i) => (i === 1 ? { chamada: { nome: "ciclo_comida_registrar", args: { texto: "1 iogurte", refeicao: "lanche" } } } : { texto: "Revisão fictícia." }));
+  const w = (await import("../src/index.ts")).default as any;
+  const k = await conta(env3, "caio");
+  await k.c("PUT", "/api/chat/rotinas/revisao", { ligada: true, hora: 9, provedor: "openai" });
+  const ps: Promise<unknown>[] = [];
+  await w.scheduled({ scheduledTime: Date.parse("2026-11-22T12:00:00Z"), cron: "* * * * *" }, env3, { waitUntil: (p: Promise<unknown>) => ps.push(p) });
+  await Promise.all(ps);
+  const ch = JSON.parse(env3.DB.raw.prepare("SELECT change FROM inbox").get().change);
+  assert.equal((await k.c("POST", `/api/chat/propostas/${ch.propostas[0].id}/aprovar`, { automatico: true })).status, 400);
+});
+
 test("rotina de revisão no cron: gera um pedido respondido com proposta; desligada não chama; no teto não chama e avisa", async () => {
   const DOM_9H = Date.parse("2026-11-22T12:00:00Z"); // domingo, 09h em Brasília (minuto 0)
   const worker = (await import("../src/index.ts")).default as any;

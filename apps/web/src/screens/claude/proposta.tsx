@@ -10,7 +10,7 @@ import { Estado, avisarErro, toast } from "../../lib/aviso/index.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
-import { agendar, editarCartao } from "../../lib/conversa/index.tsx";
+import { PRAZO_DESFAZER, agendar, desfazerItem, editarCartao } from "../../lib/conversa/index.tsx";
 import { cresceDe, pulsa, voltaPara } from "../../lib/dicas/index.ts";
 import { CartaoRefeicao } from "../comida/cartao-refeicao.tsx";
 
@@ -167,7 +167,7 @@ export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false
 
 type Modo = "ver" | "corrigir" | "alterar";
 const ESTADO_COMIDA: Record<string, ["feito" | "info" | "falta", string]> = {
-  aprovada: ["feito", "Aprovada"], registrando: ["info", "Registrando"], aplicando: ["info", "Registrando"],
+  aprovada: ["feito", "Registrado"], registrando: ["info", "Registrando"], aplicando: ["info", "Registrando"],
   descartada: ["falta", "Descartada"], alterada: ["info", "Alteração pedida"],
 };
 
@@ -194,6 +194,15 @@ function PropostaComida({ p, previa, ocupado, modo, setModo, aprovar, descartar,
   const disparadorAlterar = useRef<HTMLButtonElement>(null);
   const voltaFoco = useRef<Modo | null>(null);
   const estadoAnterior = useRef(p.status);
+  // janela do Desfazer no cartão (a mesma de 5 s do toast); depois dela só resta o registro terminar, nunca um botão morto
+  const registrando = p.status === "registrando";
+  const [janela, setJanela] = useState(registrando);
+  useEffect(() => {
+    if (!registrando) { setJanela(false); return; }
+    setJanela(true);
+    const t = setTimeout(() => setJanela(false), PRAZO_DESFAZER);
+    return () => clearTimeout(t);
+  }, [registrando]);
   useEffect(() => {
     if (!pendente) return;
     if (modo !== "ver") campo.current?.focus?.({ preventScroll: true });
@@ -224,8 +233,9 @@ function PropostaComida({ p, previa, ocupado, modo, setModo, aprovar, descartar,
     const args = dias ? { ...p.args, dias: dias.map((d, i) => ({ ...d, texto: revisados[i] })) } : { ...p.args, texto: revisados[0] };
     aprovar(comModo(args));
   };
-  const [estado, rotulo] = ESTADO_COMIDA[p.status] ?? ["info", ""];
-  const acoes = pendente && modo === "ver" ? <>
+  const [estado, rotuloBase] = ESTADO_COMIDA[p.status] ?? ["info", ""];
+  const rotulo = registrando ? (janela ? "Registrando em 5 s" : "Confirmando o registro") : rotuloBase;
+  const acoes = registrando && janela ? <button type="button" class="btn cm-desfazer" onClick={() => desfazerItem(p.id)}>Desfazer</button> : pendente && modo === "ver" ? <>
     <div class="cm-acoes">
       <button type="button" class="btn pri" disabled={ocupado} onClick={() => aprovar(previa.escolha ? comModo(p.args) : undefined)}><Lucide nome="check" tam={20} />Aprovar</button>
       <button type="button" class="btn" disabled={ocupado} ref={disparador} onClick={() => abrir("corrigir")}>Corrigir</button>
