@@ -36,9 +36,9 @@ export function Historico() {
     <Botao v="texto" cheio style="margin-bottom:12px" href="#evolucao/treino?p=6m">Evolução por período: 6 meses, 1 ano, Tudo<Icon id="arrow" /></Botao>{/* #147 */}
     {!SERVER && <p class="small sub" style="margin-bottom:10px">Demonstração: volume e recordes aparecem com o servidor.</p>}
     <Cartao>{rows.length ? rows.map((r) => r.ses ? <div key={r.k} style="padding:10px 0;border-top:1px solid var(--borda)">
-        <div class="row between start"><div><b>{r.ses.name ?? "Treino"}</b><p class="small sub num">{longDate(r.date)}{r.ses.finishedAt && r.ses.startedAt ? ` · ${C.fmtClock(r.ses.finishedAt - r.ses.startedAt)}` : ""}{r.ses.closedBy === "auto" ? " · fechou sozinho" : ""}</p></div>
-          {r.ses.sets > 0 && <div class="num" style="text-align:right"><b>{fmt(r.ses.volume)} kg</b><p class="tiny sub">{r.ses.sets} séries</p></div>}</div>
-        {r.ses.prs.length > 0 && <div class="row wrapx" style="gap:6px;margin-top:6px">{r.ses.prs.slice(0, 6).map((p, i) => <span class="badge ok num" key={i}>PR {PR_TXT[p.kind] ?? p.kind} · {EXB[p.exerciseId]?.nm ?? p.exerciseId} {C.fmtPrValor(p.kind, p.value)}</span>)}</div>}
+        <div class="row between start" style="gap:8px"><div style="min-width:0"><b>{r.ses.name ?? "Treino"}</b><p class="small sub num">{longDate(r.date)}{r.ses.finishedAt && r.ses.startedAt ? ` · ${C.fmtClock(r.ses.finishedAt - r.ses.startedAt)}` : ""}{r.ses.closedBy === "auto" ? " · fechou sozinho" : ""}</p></div>
+          {r.ses.sets > 0 && <div class="num" style="text-align:right;flex:none"><b>{fmt(r.ses.volume)} kg</b><p class="tiny sub">{r.ses.sets} séries</p></div>}</div>
+        {r.ses.prs.length > 0 && <div class="row wrapx" style="gap:6px;margin-top:6px">{r.ses.prs.slice(0, 6).map((p, i) => <span class="badge ok num" key={i} style="white-space:normal;max-width:100%;min-width:0;overflow-wrap:anywhere">PR {PR_TXT[p.kind] ?? p.kind} · {EXB[p.exerciseId]?.nm ?? p.exerciseId} {C.fmtPrValor(p.kind, p.value)}</span>)}</div>}
         {/* #123 dia feito não trava correção: séries e exercícios de um treino já feito */}
         {SERVER && r.ses.sets > 0 && <button type="button" class="link44 small" onClick={() => abrirCorrigir(r.ses!.id)}><Icon id="edit" />Corrigir séries</button>}</div>
       : <div key={r.k} class="row between" style="padding:10px 0;border-top:1px solid var(--borda)"><div><b>{cardioName(r.car!.type)}</b><p class="small sub num">{longDate(r.date)} · {cardioLine(r.car!)}</p></div><span class="badge">cardio</span></div>)
