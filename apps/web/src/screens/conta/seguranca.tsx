@@ -11,6 +11,8 @@ import { comFaceId, criarPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "
 import { dia, limparNavegador } from "./comum.tsx";
 import { TrocaEmail } from "./troca-email.tsx";
 import type { InfoAdmin } from "./troca-email.tsx";
+import { BotaoPerigo } from "./dois-toques.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 
 interface Sessao { id: string; aparelho: string; createdAt: number; lastSeenAt: number | null; via: string; atual: boolean; aviso: boolean }
 interface Passkey { id: string; createdAt: number; lastUsedAt: number | null; sincronizada: boolean }
@@ -60,9 +62,7 @@ export function Seguranca() {
       <p class="small">{s.aparelho} entrou em {dia(s.createdAt)}{s.via === "recuperacao" ? " com um código de recuperação" : ""}.</p>
       <div class="conta-duas">
         <button type="button" class="btn" disabled={!!busy} onClick={() => act("ok" + s.id, async () => { await comFaceId(() => api("POST", `/api/account/sessions/${encodeURIComponent(s.id)}/ok`, {})); await load(); })}>Fui eu</button>
-        <button type="button" class="btn danger" disabled={!!busy} onClick={() => {
-          if (confirm("Encerrar TODAS as sessões agora, inclusive esta? Você entra de novo com o Face ID.")) sairDeTodos();
-        }}>Não fui eu</button>
+        <BotaoPerigo rotulo="Não fui eu" armado="Toque de novo: encerra tudo" disabled={!!busy} onConfirmar={sairDeTodos} />
       </div>
     </section>)}
 
@@ -71,7 +71,7 @@ export function Seguranca() {
       <p class="small sub">Cada aparelho fica conectado enquanto você usa o app: 30 dias sem abrir encerram a sessão, e a cada 180 dias o Face ID é pedido de novo.</p>
       {!dev && <p class="small sub">{erro ? "Lista indisponível agora." : "Carregando…"}</p>}
       <ul class="conta-list">{dev?.sessions.map((s) => <li key={s.id}>
-        <div><strong>{s.aparelho}</strong>{s.atual && <span class="badge acc" style="margin-left:6px">este aparelho</span>}
+        <div><strong>{s.aparelho}</strong>{s.atual && <Dica as="span" estado="info" cls="dica-ml">este aparelho</Dica>}
           <p class="tiny sub">Entrou em {dia(s.createdAt)}{VIA[s.via] ?? ""} · último acesso {dia(s.lastSeenAt)}</p></div>
         <button type="button" class="btn sm" disabled={!!busy} onClick={() => act("s" + s.id, async () => {
           try { await api("DELETE", `/api/account/sessions/${encodeURIComponent(s.id)}`); } catch (e) {
@@ -82,10 +82,8 @@ export function Seguranca() {
           if (s.atual) paraLogin(); else { toast("Aparelho desconectado"); await load(); }
         })}>{s.atual ? "Sair deste aparelho" : "Encerrar"}</button>
       </li>)}</ul>
-      <button type="button" class="btn danger full" disabled={!!busy || !dev?.sessions.length} onClick={() => {
-        if (!confirm("Sair de todos os aparelhos, inclusive este? Quem estiver com uma sessão sua perde o acesso na hora.")) return;
-        sairDeTodos();
-      }}>{busy === "todos" ? "Aguardando o Face ID…" : "Sair de todos"}</button>
+      <BotaoPerigo cls="full" rotulo={busy === "todos" ? "Aguardando o Face ID…" : "Sair de todos"} armado="Toque de novo: sai de todos, inclusive deste"
+        aviso="Quem estiver com uma sessão sua perde o acesso na hora. Você entra de novo com o Face ID." disabled={!!busy || !dev?.sessions.length} onConfirmar={sairDeTodos} />
     </section>
 
     <section class="card conta-sec" aria-labelledby="ct-pk">
@@ -94,12 +92,10 @@ export function Seguranca() {
       {dev?.passkeys.length === 1 && <p class="small sub">Mantenha ao menos uma: para apagar esta, adicione outra antes.</p>}
       {dev?.admin && dev.passkeys.length < dev.admin.passkeysMin && <div class="note" role="note"><Icon id="info" /><span>A administração convida só com {dev.admin.passkeysMin} passkeys: adicione a do aparelho reserva. Perder um aparelho não tranca a conta.</span></div>}
       <ul class="conta-list">{dev?.passkeys.map((p, i) => <li key={p.id}>
-        <div><strong>Passkey {i + 1}</strong>{p.sincronizada && <span class="badge ok" style="margin-left:6px">sincronizada</span>}
+        <div><strong>Passkey {i + 1}</strong>{p.sincronizada && <Dica as="span" estado="feito" cls="dica-ml">sincronizada</Dica>}
           <p class="tiny sub">Criada em {dia(p.createdAt)} · último uso {dia(p.lastUsedAt)}</p></div>
-        <button type="button" class="btn sm" disabled={!!busy || (dev?.passkeys.length ?? 0) < 2} aria-label={`Apagar passkey ${i + 1}`} onClick={() => {
-          if (!confirm("Apagar esta passkey? O aparelho dela não entra mais.")) return;
-          act("p" + p.id, async () => { await comFaceId(() => api("DELETE", `/api/account/passkeys/${encodeURIComponent(p.id)}`)); toast("Passkey apagada"); await load(); });
-        }}>Apagar</button>
+        <BotaoPerigo cls="sm" rotulo="Apagar" armado="Toque de novo: o aparelho não entra mais" disabled={!!busy || (dev?.passkeys.length ?? 0) < 2} onConfirmar={() =>
+          act("p" + p.id, async () => { await comFaceId(() => api("DELETE", `/api/account/passkeys/${encodeURIComponent(p.id)}`)); toast("Passkey apagada"); await load(); })} />
       </li>)}</ul>
       <button type="button" class="btn pri full" disabled={!!busy || !temPasskey()} onClick={() => act("nova", async () => {
         await comFaceId(() => criarPasskey({})); // #62: pede Face ID recente
@@ -113,10 +109,8 @@ export function Seguranca() {
       {dev.google.conectado ? <>
         <p class="small sub">Conectado com <b class="conta-quebra">{dev.google.email}</b> desde {dia(dev.google.desde)}. Você também entra com ele, em qualquer aparelho.</p>
         {dev.passkeys.length === 0 && <p class="small sub">É o seu único jeito de entrar: adicione uma passkey antes de desconectar.</p>}
-        <button type="button" class="btn full" disabled={!!busy || dev.passkeys.length === 0} onClick={() => {
-          if (!confirm("Desconectar o Google? Você continua entrando com a passkey.")) return;
-          act("g", async () => { await comFaceId(() => api("DELETE", "/api/account/google")); toast("Google desconectado"); await load(); });
-        }}>{busy === "g" ? "Aguardando o Face ID…" : "Desconectar Google"}</button>
+        <BotaoPerigo cls="full" rotulo={busy === "g" ? "Aguardando o Face ID…" : "Desconectar Google"} armado="Toque de novo: você segue com a passkey" disabled={!!busy || dev.passkeys.length === 0} onConfirmar={() =>
+          act("g", async () => { await comFaceId(() => api("DELETE", "/api/account/google")); toast("Google desconectado"); await load(); })} />
       </> : <>
         <p class="small sub">Entre também com a sua conta Google, em aparelhos sem Face ID (Android, PC). O Google fica sabendo quando você entra no Ciclo.</p>
         <button type="button" class="btn full" disabled={!!busy} onClick={() => act("g", async () => {
@@ -134,10 +128,8 @@ export function Seguranca() {
     <section class="card conta-sec" aria-labelledby="ct-rc">
       <h2 id="ct-rc">Códigos de recuperação</h2>
       <p class="small sub">{dev ? <><span class="num">{dev.codigosRestantes}</span> de 8 ainda valem. Ver códigos novos pede o Face ID e invalida os antigos.</> : "Ver códigos novos pede o Face ID e invalida os antigos."}</p>
-      <button type="button" class="btn full" disabled={!!busy} onClick={() => {
-        if (dev?.codigosRestantes && !confirm("Gerar 8 códigos novos? Os antigos deixam de valer.")) return;
-        act("rc", async () => { setCodigos((await comFaceId(() => api<{ codigos: string[] }>("POST", "/api/account/recovery-codes", {}))).codigos); await load(); });
-      }}>{busy === "rc" ? "Aguardando o Face ID…" : "Ver códigos novos"}</button>
+      <BotaoPerigo cls="full" rotulo={busy === "rc" ? "Aguardando o Face ID…" : "Ver códigos novos"} armado="Toque de novo: os antigos deixam de valer" disabled={!!busy} onConfirmar={() =>
+        act("rc", async () => { setCodigos((await comFaceId(() => api<{ codigos: string[] }>("POST", "/api/account/recovery-codes", {}))).codigos); await load(); })} />
     </section>
   </>;
 }

@@ -3,6 +3,8 @@
 import { C, S, commit } from "../../lib/store/index.ts";
 import { EXB, ensureBaseline, mName, profileChanged } from "../../lib/store/regras.ts";
 import type { Route } from "../../lib/roteador/index.ts";
+import { Dica } from "../../lib/ui/dica.tsx";
+import "../conta/linhas.css";
 import { Card, Chip, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { SeletorPrioridades, escolherObjetivo } from "../../lib/prioridades/index.tsx";
 import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
@@ -143,7 +145,7 @@ function Prioridades() {
 
 const CORPO_BLOCO: Record<string, () => any> = { "treino-atual": TreinoAtual, objetivo: Objetivo, prioridades: Prioridades, voce: Corpo, experiencia: Experiencia, rotina: Rotina, preferencias: Preferencias, mobilidade: Mobilidade, claude: Chat, comida: Comida };
 
-const Selo = ({ ok }: { ok: boolean }) => <span class={`badge ${ok ? "ok" : "warn"}`}>{ok ? <><Icon id="check" />completo</> : "dá para melhorar"}</span>;
+const Selo = ({ ok }: { ok: boolean }) => <Dica as="span" estado={ok ? "feito" : "atencao"}>{ok ? "completo" : "dá para melhorar"}</Dica>; // #432 estado em dica: ícone + palavra
 
 export default function Perfil({ route }: { route: Route }) {
   ensureBaseline();
@@ -170,12 +172,12 @@ export default function Perfil({ route }: { route: Route }) {
       <p class="tiny" style="margin-top:8px;color:var(--card-dark-sub)" aria-label="Blocos completos"><span class="num">{cp.done} de {cp.total}</span> blocos completos</p></div>
     {nx && cp.next && <div class="card hl" style="margin-bottom:14px"><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">Muda o treino: {cp.next.why}.</p>
       <a class="btn pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Fazer agora<Icon id="arrow" /></a></div>}
-    <nav aria-label="Blocos do perfil" class="stack">{BLOCOS.map((b) => <a key={b.id} class="sec" href={`#perfil/${b.id}`}><span class="n"><Icon id={b.icon} /></span>
-      <span><b>{b.nm}</b> {b.key && <Selo ok={cp.blocks[b.key]} />}<br /><span class="small sub">{b.why}</span><br /><span class="small">{b.resumo()}</span></span><Icon id="arrow" /></a>)}</nav>
+    <nav aria-label="Blocos do perfil" class="card linhas">{BLOCOS.map((b) => <a key={b.id} class="linha linha-alta" href={`#perfil/${b.id}`}><Icon id={b.icon} />
+      <span class="lin-txt"><b>{b.nm}</b>{b.key && <Selo ok={cp.blocks[b.key]} />}<small class="sub">{b.why}</small><small>{b.resumo()}</small></span><Icon id="arrow" /></a>)}</nav>
     <p class="kicker" style="margin:20px 0 8px">Fora do treino</p>
-    <nav aria-label="Atalhos" class="stack"><a class="sec" href={`#perfil/${FORA.id}`}><span class="n"><Icon id={FORA.icon} /></span><span><b>{FORA.nm}</b><br /><span class="small sub">{FORA.why}</span><br /><span class="small">{FORA.resumo()}</span></span><Icon id="arrow" /></a>
-      <a class="sec" href="#academias"><span class="n"><Icon id="gym" /></span><span><b>Academias</b><br /><span class="small sub">{S.gyms.map((g) => g.name).join(" · ")}</span></span><Icon id="arrow" /></a>
-      <a class="sec" href="#corpo"><span class="n"><Icon id="body" /></span><span><b>Corpo e dores</b><br /><span class="small sub">{S.pains.length} dor(es) ativa(s)</span></span><Icon id="arrow" /></a></nav>
+    <nav aria-label="Atalhos" class="card linhas"><a class="linha linha-alta" href={`#perfil/${FORA.id}`}><Icon id={FORA.icon} /><span class="lin-txt"><b>{FORA.nm}</b><small class="sub">{FORA.why}</small><small>{FORA.resumo()}</small></span><Icon id="arrow" /></a>
+      <a class="linha" href="#academias"><Icon id="gym" /><span class="lin-txt"><b>Academias</b><small class="sub">{S.gyms.map((g) => g.name).join(" · ")}</small></span><Icon id="arrow" /></a>
+      <a class="linha" href="#corpo"><Icon id="body" /><span class="lin-txt"><b>Corpo e dores</b><small class="sub">{S.pains.length} dor(es) ativa(s)</small></span><Icon id="arrow" /></a></nav>
     <hr /><a class="btn full" href="#primeiros-passos/0"><Icon id="spark" />Responder de novo, passo a passo</a>
     <p class="small sub" style="text-align:center;margin-top:6px">Suas respostas atuais já vêm preenchidas.</p></>;
 }

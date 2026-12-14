@@ -1,0 +1,18 @@
+/* #432 Lista de linhas (D-02: ícone solto + título + descrição + seta, sem caixinha) dentro de um cartão sólido. Usada em Mais, Conta,
+   Perfil e Privacidade. Toque ≥ 44 px; o ícone herda a cor de destaque; sem :hover. */
+.linhas{padding:0 var(--sp-4);display:flex;flex-direction:column}
+.linha{display:flex;align-items:center;gap:var(--sp-3);min-height:56px;padding:var(--sp-2) 0;color:var(--txt);text-decoration:none;border-top:1px solid var(--borda);width:100%;box-sizing:border-box}
+.linha:first-child{border-top:0}
+.linha:focus-visible{outline:3px solid var(--foco);outline-offset:-3px;border-radius:var(--r-btn)}
+.linha>.lin-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.linha>.lin-txt small{font-size:12px}
+.linha>svg:first-child{color:var(--acc);flex:none;width:22px;height:22px}
+.linha>svg:last-child{color:var(--sub);flex:none}
+.linha[aria-current="page"]>.lin-txt b{color:var(--acc)}
+.linha .badge{margin-left:var(--sp-1);vertical-align:1px}
+.avatar-menu .linha:first-of-type{border-top:0}
+.conta-sec>.linha:first-of-type{border-top:0}
+.linha-alta{align-items:flex-start;padding:var(--sp-3) 0}
+.linha-alta>svg:first-child{margin-top:2px}
+.linha-alta>svg:last-child{align-self:center}
+.lin-txt>.dica-em-linha{align-self:flex-start}

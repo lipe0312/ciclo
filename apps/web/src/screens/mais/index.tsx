@@ -10,21 +10,27 @@ import { mostrarTutorialInstalar } from "@ciclo/core";
 import { Instalar } from "../entrar/instalar.tsx";
 import { appInstalado } from "../entrar/instalar-evento.ts";
 import Sobre from "./sobre.tsx";
+import "../conta/linhas.css";
 
 /** O que a tela Mais lista no celular: o Chat (saiu da pílula) e os destinos de MAIS. */
 const MAIS_CELULAR = [PRINCIPAL.find((d) => d.id === "chat")!, ...MAIS];
 
+const DESC: Record<string, string> = {
+  chat: "Peça ajuda para ajustar o treino e a semana", evolucao: "Séries por músculo, cargas e recordes", corpo: "Mapa de dores e medidas",
+  academias: "Os aparelhos de cada lugar", perfil: "O que o treino sabe sobre você", conta: "Dados, aparência e segurança", vida: "Para onde o app cresce, módulo a módulo",
+};
 const Item = ({ to, icon, nm, desc }: { to: string; icon: string; nm: string; desc?: string }) =>
-  <a class="sec" href={to}><span class="n"><Icon id={icon} /></span><span><b>{nm}</b>{desc && <span class="small sub" style="display:block">{desc}</span>}</span><Icon id="arrow" /></a>;
+  <a class="linha" href={to}><Icon id={icon} /><span class="lin-txt"><b>{nm}</b>{desc && <small class="sub">{desc}</small>}</span><Icon id="arrow" /></a>;
 
 export default function Mais({ route }: { route?: Route } = {}) {
   const tutorial = mostrarTutorialInstalar(appInstalado()); // #175 dentro do app instalado o tutorial nunca aparece
   if (tutorial && route?.parts[0] === "instalar") return <Instalar contexto="mais" onFim={() => go(route.parts[1] === "primeiros-passos" ? "#primeiros-passos" : "#mais")} />;
   if (SERVER && S.onboarding === "pendente") return <><h1 style="margin-bottom:14px">Mais</h1>
     <p class="small sub" style="margin-bottom:12px">O resto do app abre quando você terminar ou pular o Perfil de treino.</p>
-    <nav class="stack" aria-label="Mais"><Item to="#primeiros-passos" icon="target" nm="Perfil de treino" desc="continuar de onde parou" /><Item to="#conta" icon="key" nm="Conta" /></nav></>;
+    <nav class="card linhas" aria-label="Mais"><Item to="#primeiros-passos" icon="target" nm="Perfil de treino" desc="Continuar de onde parou" /><Item to="#conta" icon="key" nm="Conta" desc={DESC.conta} /></nav></>;
   return <><h1 style="margin-bottom:14px">Mais</h1>
-    <nav class="stack" aria-label="Mais">{MAIS_CELULAR.map((d) => <Item key={d.id} to={`#${d.id}`} icon={d.icon} nm={d.nm} />)}
-      {tutorial && <Item to="#mais/instalar" icon="plus" nm="Instalar o app" />}</nav>
+    <nav class="card linhas" aria-label="Chat"><Item to="#chat" icon={MAIS_CELULAR[0].icon} nm={MAIS_CELULAR[0].nm} desc={DESC.chat} /></nav>
+    <nav class="card linhas" aria-label="Mais" style="margin-top:var(--sp-3)">{MAIS_CELULAR.slice(1).map((d) => <Item key={d.id} to={`#${d.id}`} icon={d.icon} nm={d.nm} desc={DESC[d.id]} />)}
+      {tutorial && <Item to="#mais/instalar" icon="plus" nm="Instalar o app" desc="Abre direto da tela inicial" />}</nav>
     <Sobre /></>;
 }

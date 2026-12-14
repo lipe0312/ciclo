@@ -12,6 +12,7 @@ import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
 import { criarGeracao, pctDaFaixa, textoAlertaCota } from "./alerta-cota.ts";
 import { criarAgenda } from "../../lib/atualizar/regras.ts";
+import { BotaoPerigo } from "./dois-toques.tsx";
 
 interface Pessoa { id: string; nome: string; role: string; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
@@ -189,10 +190,8 @@ export function Pessoas() {
           await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));
           toast(p.espelhoAutorizado ? "Espelho desautorizado" : "Espelho autorizado"); await load();
         })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</button>}
-        {!p.eu && <button type="button" class="btn sm" disabled={!!busy} onClick={() => {
-          if (!confirm(`Resetar o acesso de ${p.nome}? Os aparelhos saem agora e um convite novo devolve o acesso. Os dados ficam.`)) return;
-          act("r" + p.id, async () => { const r = await comFaceId(() => api<Gerado>("POST", `/api/account/people/${encodeURIComponent(p.id)}/reset`, {})); setGerado({ ...r, para: p.nome }); await load(); });
-        }}>Resetar acesso</button>}
+        {!p.eu && <BotaoPerigo cls="sm" rotulo="Resetar acesso" armado="Toque de novo: os aparelhos saem" disabled={!!busy} onConfirmar={() =>
+          act("r" + p.id, async () => { const r = await comFaceId(() => api<Gerado>("POST", `/api/account/people/${encodeURIComponent(p.id)}/reset`, {})); setGerado({ ...r, para: p.nome }); await load(); })} />}
       </li>)}</ul>
     </section>
 

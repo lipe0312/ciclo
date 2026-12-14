@@ -11,6 +11,8 @@ import { recarregarContaIa } from "../../lib/sua-ia/estado.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
+import { BotaoPerigo } from "./dois-toques.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 
 type Provedor = C.ProvedorIa;
 type Esforco = "baixo" | "medio" | "alto";
@@ -77,8 +79,8 @@ function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: s
   return <li class="chv-item">
     <div class="chv-topo">
       <div class="chv-nome"><strong>{k.nomeProvedor} · {k.apelido}</strong>
-        {k.ativo && k.pausada ? <span class="badge bad">pausada</span> : <span class={`badge ${k.ativo ? "ok" : ""}`}>{k.ativo ? "ativa" : "desativada"}</span>}
-        {cheio && <span class="badge warn">teto atingido</span>}</div>
+        {k.ativo && k.pausada ? <Dica as="span" estado="atencao">pausada</Dica> : <Dica as="span" estado={k.ativo ? "feito" : "falta"}>{k.ativo ? "ativa" : "desativada"}</Dica>}
+        {cheio && <Dica as="span" estado="atencao">teto atingido</Dica>}</div>
       <p class="tiny sub"><span class="mono">{k.mascara}</span> · impressão <span class="mono">{k.impressao}</span> · criada em {dia(k.criadoEm)} · último uso {dia(k.usadoEm)}</p>
       <p class="tiny sub num">Hoje {usd(k.gastoDia)} de {usd(k.tetoDia)} · mês {usd(k.gastoMes)} de {usd(k.tetoMes)}</p>
     </div>
@@ -117,10 +119,8 @@ function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: s
       {k.ativo && k.pausada
         ? <button type="button" class="btn sm" disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</button>
         : <button type="button" class="btn sm" disabled={!!busy} onClick={() => patch({ ativo: !k.ativo }, k.ativo ? "Chave desativada" : "Chave ativada")}>{k.ativo ? "Desativar" : "Ativar"}</button>}
-      <button type="button" class="btn sm danger" disabled={!!busy} aria-label={`Apagar ${k.apelido}`} onClick={() => {
-        if (!confirm(`Apagar a chave "${k.apelido}"? Ela some do servidor agora (o histórico de uso fica, sem a chave).`)) return;
-        act(`d${k.id}`, async () => { await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`); toast("Chave apagada"); await onMudou(); });
-      }}>Apagar</button>
+      <BotaoPerigo cls="sm" rotulo="Apagar" armado="Toque de novo: some agora" disabled={!!busy} onConfirmar={() =>
+        act(`d${k.id}`, async () => { await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`); toast("Chave apagada"); await onMudou(); })} />
     </div>}
     {k.historico.length > 0 && <details class="chv-hist"><summary>Histórico</summary>
       <ul>{k.historico.map((e, i) => <li key={i} class="tiny"><span class="sub num">{quando(e.em)}</span> · {EVENTO[e.tipo] ?? e.tipo}</li>)}</ul></details>}

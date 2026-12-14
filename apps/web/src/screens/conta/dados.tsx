@@ -2,25 +2,23 @@
 // apagar) e apagar a conta (digitando "apagar" + Face ID; imediato e irreversível). Apagar leva junto chaves do Chat, sessões,
 // passkeys e arquivos (R2). Regra da #54: o dono não sai enquanto houver outras contas.
 import { useEffect, useState } from "preact/hooks";
-import * as C from "@ciclo/core";
 import { HttpError, api, perfilDaConta } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { limparNavegador } from "./comum.tsx";
+import { BotaoPerigo } from "./dois-toques.tsx";
 import { CarregarEspelho } from "./espelho.tsx";
 import { TokenEspelho } from "./espelho-token.tsx";
+import "./linhas.css";
 
 /** #360 Download do export amarrado à conta que a tela mostra (?conta=); sem conta carregada, o link de sempre. */
 export const exportHref = (conta: string | null) => "/api/account/export" + (conta ? `?conta=${encodeURIComponent(conta)}` : "");
 
 export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boolean; admin?: boolean }) {
-  const [txt, setTxt] = useState("");
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
-  const ok = C.confirmaApagar(txt);
-
   const apagar = async () => {
-    if (!ok || busy) return;
+    if (busy) return;
     setErro(""); setBusy(true);
     try {
       await comFaceId(() => api("DELETE", "/api/account", { confirm: "APAGAR" }));
@@ -51,20 +49,17 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
       ? <button type="button" class="btn full" disabled={busy} onClick={() => void exportarAdmin()}><Icon id="arrow" />Exportar meus dados (Face ID)</button>
       // #360 o link leva a conta da tela (navegação não manda o X-Ciclo-Conta): com outra conta no cookie, o servidor recusa (409)
       : <a class="btn full" href={exportHref(perfilDaConta.atual())} download><Icon id="arrow" />Exportar meus dados</a>}
-    {admin && erro && !ok && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
+    {admin && erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     <CarregarEspelho />
     {!admin && <TokenEspelho />}
 
     <h3 style="margin-top:8px">Apagar minha conta</h3>
-    <p class="small sub">Apaga agora, sem volta: todos os dados, fotos e vídeos, as chaves do Chat, os aparelhos e as passkeys. Pede o Face ID.</p>
+    <p class="small sub">Apaga agora, sem volta: todos os dados, fotos e vídeos, as chaves do Chat, os aparelhos e as passkeys. Pede dois toques e o Face ID.</p>
     {donaComOutras
       ? <div class="note warn"><Icon id="warn" /><span>Você é o dono do app: apague ou passe as outras contas antes. Enquanto houver outras pessoas, ninguém mais administraria convites e resets.</span></div>
-      : <form class="conta-form" onSubmit={(e) => { e.preventDefault(); void apagar(); }}>
-        <label class="f" for="ct-apagar">Para confirmar, digite <b>apagar</b></label>
-        <input id="ct-apagar" class="input" value={txt} autocomplete="off" autocapitalize="off" spellcheck={false} maxLength={20} onInput={(e) => setTxt(e.currentTarget.value)} />
-        {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-        <button type="submit" class="btn danger full" disabled={!ok || busy}>{busy ? "Apagando…" : "Apagar minha conta"}</button>
-      </form>}
+      : <>{erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
+        <BotaoPerigo cls="full" rotulo={busy ? "Apagando…" : "Apagar minha conta"} armado="Toque de novo para apagar tudo" disabled={busy}
+          aviso="Sem volta: apaga tudo agora. Ainda pede o Face ID. Toque de novo em 3 s para seguir." onConfirmar={() => void apagar()} /></>}
   </section>;
 }
 
@@ -75,8 +70,8 @@ export function PrivacidadeDados({ dona }: { dona: boolean }) {
     <section class="card conta-sec" aria-labelledby="ct-lg">
       <h2 id="ct-lg">Termos e privacidade</h2>
       <p class="small sub">O que o app coleta, para quê, por quanto tempo e os seus direitos (LGPD).</p>
-      <a class="conta-item" href="#privacidade"><Icon id="book" /><span>Privacidade</span><Icon id="arrow" /></a>
-      <a class="conta-item" href="#termos"><Icon id="book" /><span>Termos de uso</span><Icon id="arrow" /></a>
+      <a class="linha" href="#privacidade"><Icon id="book" /><span class="lin-txt"><b>Privacidade</b></span><Icon id="arrow" /></a>
+      <a class="linha" href="#termos"><Icon id="book" /><span class="lin-txt"><b>Termos de uso</b></span><Icon id="arrow" /></a>
       <h3 style="margin-top:8px">Revogar o consentimento</h3>
       <p class="small sub">O app só funciona com o seu consentimento para o dado de saúde. Revogar = exportar os seus dados e apagar a conta, logo abaixo.</p>
     </section>

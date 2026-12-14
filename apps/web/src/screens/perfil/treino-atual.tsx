@@ -11,6 +11,7 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { regenerar } from "../semana/estado.ts";
 import "./treino-atual.css";
+import { comDesfazer } from "../../lib/aviso/index.tsx";
 
 type G = C.GrupoTreino;
 const TOPO = 8; // exercícios por grupo antes do "Ver todos"
@@ -167,13 +168,15 @@ export default function TreinoAtual() {
   };
   const sim = () => { if (!divs.length) novaDivisao(); };
   const nao = () => {
-    if (divs.some((x) => x.exercicios.length) && !confirm("Apagar os treinos que você cadastrou?")) return;
+    const antes = S.profile.treinoAtual; // #432 sem confirm(): grava e oferece Desfazer por 5 s
     S.profile.treinoAtual = { divisoes: [] }; salvar();
+    if (divs.some((x) => x.exercicios.length)) comDesfazer("Treinos cadastrados apagados", () => { S.profile.treinoAtual = antes; salvar(); });
   };
   const remover = () => {
     if (!t || !d) return;
-    if (d.exercicios.length && !confirm(`Remover "${d.nome}"?`)) return;
-    t.divisoes = t.divisoes.filter((x) => x !== d); setAba(Math.max(0, i - 1)); salvar();
+    const lista = t.divisoes, nome = d.nome, volta = i;
+    t.divisoes = lista.filter((x) => x !== d); setAba(Math.max(0, i - 1)); salvar();
+    if (d.exercicios.length) comDesfazer(`"${nome}" removido`, () => { t.divisoes = lista; setAba(volta); salvar(); });
   };
   const refazer = async () => {
     setBusy(true);

@@ -12,6 +12,7 @@ import { preloadNoOcio, telaLenta } from "../../lib/tela-lenta/index.tsx";
 import { Avatar, Sub, dia, nomeCompleto, sair } from "./comum.tsx";
 import type { Account } from "./comum.tsx";
 import { Esporos } from "../../lib/aparencia/esporos.tsx"; // #398 os esporos vivos da marca no lugar do ícone de paleta
+import "./linhas.css";
 import "./conta.css";
 
 // #138 Segurança e Pessoas baixam ao abrir (fora do JS inicial); com o menu da Conta aberto, baixam no ócio para o service worker guardar.
@@ -20,13 +21,14 @@ const Pessoas = telaLenta<object>(() => import("./pessoas.tsx").then((m) => ({ d
 const Aparencia = telaLenta<{ conta?: string }>(() => import("./aparencia.tsx").then((m) => ({ default: m.Aparencia }))); // #398 tema, modo, vidro e gráficos
 
 // #234 dono = só a conta de administração; treino = só a conta de treino (a de administração não tem perfil de treino nem IA)
-const ITENS: { id: string; nm: string; desc: string; icon: string; dono?: boolean; treino?: boolean }[] = [
-  { id: "perfil", nm: "Perfil", desc: "Nome, sexo, nascimento, altura e peso", icon: "user", treino: true },
-  { id: "aparencia", nm: "Aparência", desc: "Tema, claro ou escuro, vidro e gráficos", icon: "esporos" },
-  { id: "seguranca", nm: "Segurança", desc: "Aparelhos, passkeys e códigos de recuperação", icon: "key" },
-  { id: "pessoas", nm: "Pessoas e Convidar", desc: "Convites, vagas, acessos e registro", icon: "grid", dono: true },
-  { id: "ia", nm: "Sua IA", desc: "Qual IA você usa, conector, chaves de API e guias", icon: "chat", treino: true },
-  { id: "dados", nm: "Privacidade e dados", desc: "Termos, privacidade, exportar e apagar", icon: "book" },
+// #432 grupo = o cartão da lista (Você, Acesso, Dados)
+const ITENS: { id: string; nm: string; desc: string; icon: string; grupo: string; dono?: boolean; treino?: boolean }[] = [
+  { id: "perfil", nm: "Perfil", desc: "Nome, sexo, nascimento, altura e peso", icon: "user", grupo: "Você", treino: true },
+  { id: "aparencia", nm: "Aparência", desc: "Tema, claro ou escuro, vidro e gráficos", icon: "esporos", grupo: "Você" },
+  { id: "ia", nm: "Sua IA", desc: "Qual IA você usa, conector, chaves de API e guias", icon: "chat", grupo: "Você", treino: true },
+  { id: "seguranca", nm: "Segurança", desc: "Aparelhos, passkeys e códigos de recuperação", icon: "key", grupo: "Acesso" },
+  { id: "pessoas", nm: "Pessoas e Convidar", desc: "Convites, vagas, acessos e registro", icon: "grid", grupo: "Acesso", dono: true },
+  { id: "dados", nm: "Privacidade e dados", desc: "Termos, privacidade, exportar e apagar", icon: "book", grupo: "Dados" },
 ];
 
 export default function Conta({ route }: { route: Route }) {
@@ -46,30 +48,45 @@ export default function Conta({ route }: { route: Route }) {
     <div class="note"><Icon id="info" />Na demonstração não há conta: os dados ficam só neste navegador.</div>
     <a class="btn full" href="#perfil/ia"><Icon id="chat" />Sua IA</a></div>;
 
-  if (sub === "perfil") return <Sub titulo="Perfil"><Perfil acc={acc} onSalvo={setAcc} /></Sub>;
   // #288 a faixa da troca do e-mail aparece também em Pessoas (a administração abre lá)
   const faixaTroca = acc?.role === "owner" && trocadoEm != null
     ? <div class="note" role="status"><Icon id="info" /><span>E-mail da administração trocado em {dia(trocadoEm)}.</span></div> : null;
-  if (sub === "seguranca") return <Sub titulo="Segurança"><Seguranca /></Sub>;
-  if (sub === "aparencia") return <Sub titulo="Aparência"><Aparencia conta={acc?.id} /></Sub>;
-  if (sub === "pessoas" && acc?.role === "owner") return <Sub titulo="Pessoas e Convidar">{faixaTroca}<Pessoas /></Sub>;
-  if (sub === "dados") return <Sub titulo="Privacidade e dados"><PrivacidadeDados dona={acc?.role === "owner"} /></Sub>;
+  const visiveis = ITENS.filter((i) => (!i.dono || acc?.role === "owner") && (!i.treino || acc?.role !== "owner"));
+  // #432 computador: lista | detalhe sem buraco (sem subtela escolhida, o detalhe mostra o 1º item que abre aqui; "Sua IA" tem tela própria)
+  const abreAqui = visiveis.filter((i) => i.id !== "ia");
+  const ativo = abreAqui.some((i) => i.id === sub) ? sub : abreAqui[0]?.id ?? "aparencia";
+  const detalhe = ativo === "perfil" ? <Sub titulo="Perfil"><Perfil acc={acc} onSalvo={setAcc} /></Sub>
+    : ativo === "seguranca" ? <Sub titulo="Segurança"><Seguranca /></Sub>
+    : ativo === "pessoas" ? <Sub titulo="Pessoas e Convidar">{faixaTroca}<Pessoas /></Sub>
+    : ativo === "dados" ? <Sub titulo="Privacidade e dados"><PrivacidadeDados dona={acc?.role === "owner"} /></Sub>
+    : <Sub titulo="Aparência"><Aparencia conta={acc?.id} /></Sub>;
+  const grupos = [...new Set(visiveis.map((i) => i.grupo))];
 
-  return <div class="conta">
-    <p class="kicker">Conta</p>
-    <div class="conta-quem" aria-busy={!acc}>
-      <Avatar nome={acc?.name} sobrenome={acc?.sobrenome} grande />
-      <div><h1>{acc ? nomeCompleto(acc) : "Conta"}</h1>
-        <p class="small sub">{!acc ? (erro ? " " : "Carregando…") : <>{acc.role === "owner" ? "Conta de administração" : "Conta pessoal"}{acc.email ? ` · ${acc.email}` : ""}</>}</p></div>
+  return <div class="conta conta-md-raiz" data-detalhe={sub ? "1" : "0"}>
+    <div class="conta-topo">
+      <p class="kicker">Conta</p>
+      <div class="conta-quem" aria-busy={!acc}>
+        <Avatar nome={acc?.name} sobrenome={acc?.sobrenome} grande />
+        <div><h1>{acc ? nomeCompleto(acc) : "Conta"}</h1>
+          <p class="small sub">{!acc ? (erro ? " " : "Carregando…") : <>{acc.role === "owner" ? "Conta de administração" : "Conta pessoal"}{acc.email ? ` · ${acc.email}` : ""}</>}</p></div>
+      </div>
+      {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
+      {setup && <div class="note warn" role="alert"><Icon id="warn" /><span>O código do primeiro acesso ainda existe no servidor. Apague agora: <code class="mono">npx wrangler secret delete OWNER_SETUP_CODE --cwd apps/worker</code>. Enquanto ele existir, apagar a sua conta reabriria o primeiro acesso.</span></div>}
+      {faixaTroca}
+      {acc?.role === "owner" && <div class="note" role="note"><Icon id="info" /><span>Esta conta só administra convites e pessoas. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela.</span></div>}
     </div>
-    {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    {setup && <div class="note warn" role="alert"><Icon id="warn" /><span>O código do primeiro acesso ainda existe no servidor. Apague agora: <code class="mono">npx wrangler secret delete OWNER_SETUP_CODE --cwd apps/worker</code>. Enquanto ele existir, apagar a sua conta reabriria o primeiro acesso.</span></div>}
-    {faixaTroca}
-    {acc?.role === "owner" && <div class="note" role="note"><Icon id="info" /><span>Esta conta só administra convites e pessoas. Treino, Chat e IA ficam na sua conta de treino: saia e entre com ela.</span></div>}
-    <nav class="card conta-menu" aria-label="Conta">
-      {ITENS.filter((i) => (!i.dono || acc?.role === "owner") && (!i.treino || acc?.role !== "owner")).map((i) => <a key={i.id} class="conta-item" href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`}>
-        {i.icon === "esporos" ? <Esporos px={24} cls="tm-esporos-i" /> : <Icon id={i.icon} />}<span><b>{i.nm}</b><small class="sub">{i.desc}</small></span><Icon id="arrow" /></a>)}
-    </nav>
-    <button type="button" class="btn danger lg full" onClick={() => void sair()}>Sair</button>
+    <div class="mestre-detalhe conta-md">
+      <div class="conta-lista">
+        {grupos.map((g) => <section key={g} class="conta-grupo" aria-label={g}>
+          <p class="kicker">{g}</p>
+          <nav class="card linhas" aria-label={g}>
+            {visiveis.filter((i) => i.grupo === g).map((i) => <a key={i.id} class="linha" href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`} aria-current={i.id === ativo ? "page" : undefined}>
+              {i.icon === "esporos" ? <Esporos px={22} cls="tm-esporos-i" /> : <Icon id={i.icon} />}<span class="lin-txt"><b>{i.nm}</b><small class="sub">{i.desc}</small></span><Icon id="arrow" /></a>)}
+          </nav>
+        </section>)}
+        <button type="button" class="btn danger lg full" onClick={() => void sair()}>Sair</button>
+      </div>
+      <div class="conta-detalhe">{detalhe}</div>
+    </div>
   </div>;
 }
