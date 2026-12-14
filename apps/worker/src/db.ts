@@ -288,7 +288,7 @@ export async function historicoUltimas(env: Env, uid: string, ids: string[], bef
   for (const r of results) {
     const m = porEx.get(r.ex) ?? porEx.set(r.ex, new Map()).get(r.ex)!;
     const s = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, sets: [] }).get(r.sid)!;
-    s.sets.push({ kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
+    s.sets.push({ n: r.set_no, kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
   }
   const history: Record<string, SetLog[][]> = {}, outra: Record<string, { gymId: string | null; sets: SetLog[] }> = {};
   for (const id of ids) {
@@ -339,7 +339,7 @@ export async function sessoesDeCarga(env: Env, uid: string, ids: readonly string
     for (const r of rows) {
       const m = dest.get(r.ex) ?? dest.set(r.ex, new Map()).get(r.ex)!;
       const x = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, dia: r.dt, sets: [], ...(r.dl ? { deload: true } : {}) }).get(r.sid)!;
-      x.sets.push({ kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.rir != null ? { rir: r.rir } : {}), ...(r.segundos ? { segundos: r.segundos } : {}) });
+      x.sets.push({ n: r.set_no, kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.rir != null ? { rir: r.rir } : {}), ...(r.segundos ? { segundos: r.segundos } : {}) });
     }
   };
   juntar(results, por);

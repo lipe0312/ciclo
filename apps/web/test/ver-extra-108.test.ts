@@ -110,3 +110,31 @@ test("regressão: o dia com treino salvo pelo Chat abre exatamente esse treino (
   for (const it of s.salvo.items) assert.ok(texto(det).includes(it.nm), `${it.nm} no detalhe`);
   assert.equal(det.porClasse("sem-ex").length, s.salvo.items.length + s.salvo.prehab.length, "só os exercícios salvos");
 });
+
+test("#435: a projeção mostra a primeira e a segunda vez, avisa quando só há uma e preserva extras na tabela", async () => {
+  const { week } = montarSemana();
+  semana = {
+    ...week,
+    projected: { done: { ombro: 12, biceps: 4 }, freq: { ombro: 3, biceps: 1 } },
+    estimulos: { ombro: [3, 4, 5], biceps: [4] },
+  };
+  await M.garantirSemana(true);
+  const lista = montar(M.Semana, { route: { screen: "semana", parts: [], query: {} } });
+  await tick();
+  assert.equal(lista.porClasse("fx-d").length, 7);
+  const volume = lista.porClasse("sem-volume")[0];
+  assert.match(texto(volume), /16 séries/);
+  const barras = volume.porClasse("gr-v-lin").map((b) => b.getAttribute("aria-label"));
+  assert.ok(barras.some((l) => l?.includes("3 na 1ª vez e 4 na 2ª")));
+  assert.match(texto(volume.porClasse("dica-atencao")[0]), /só 1 vez/);
+  volume.todos().find((n) => n.getAttribute("aria-label") === "Ver o volume da semana como tabela")!.click();
+  await tick();
+  assert.ok(volume.todos().some((n) => n.tagName === "TR" && texto(n).endsWith("3×") && n.childNodes[3].textContent === "12"));
+
+  const { estimulos: _, ...cacheAntigo } = week;
+  semana = cacheAntigo;
+  await M.garantirSemana(true);
+  const cache = montar(M.Semana, { route: { screen: "semana", parts: [], query: {} } }).porClasse("sem-volume")[0];
+  assert.equal(cache.porClasse("gr-v-lin").length, 0);
+  assert.match(texto(cache), /TotalMetaVezes/);
+});

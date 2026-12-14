@@ -105,6 +105,8 @@ export interface CompOffer {
 export interface WeekView extends WeekPlan {
   days: (WeekDay & { status: DayStatus })[];
   misses: string[]; projected: { done: Sets; freq: Sets }; closePct: number;
+  /** Séries de cada estímulo que entrou na projeção, em ordem de dia. */
+  estimulos: Partial<Record<MuscleId, number[]>>;
   offer: CompOffer | null; extraToday: DayPlan | null;
   /** #82 a divisão da pessoa: "Seguindo a sua divisão A/B/C/D" ou a sugestão Manter / Ajustar */
   divisao?: DivisaoSemana | null;
@@ -166,12 +168,18 @@ function dayInputFor(inp: WeekInput, d: WeekDay, run: Run): DayInput {
 }
 
 /** Volume real (séries registradas) + o planejado de dias marcados "fui" sem registro ("fui e esqueci de marcar"). */
+function seriesFeitasNoDia(inp: WeekInput, d: WeekDay): Sets | null | undefined {
+  if (sum(inp.sets[d.date]) > 0) return inp.sets[d.date];
+  if (inp.attendance[d.date] === "fui") return d.plan?.perMuscle;
+}
+
 function baseline(inp: WeekInput, days: WeekDay[]): Run {
   const done: Sets = {}, freq: Sets = {}, sub: SubSets = {};
   const add = (s?: Sets | null) => { for (const m of musclesOf(s)) { done[m] = n(done[m]) + n(s![m]); freq[m] = n(freq[m]) + 1; } };
   for (const d of days) {
-    if (sum(inp.sets[d.date]) > 0) { add(inp.sets[d.date]); somarSub(sub, volumeSubpartes(inp.feitos?.[d.date])); }
-    else if (inp.attendance[d.date] === "fui") { add(d.plan?.perMuscle); somarSub(sub, subDoPlano(d.plan)); }
+    add(seriesFeitasNoDia(inp, d));
+    if (sum(inp.sets[d.date]) > 0) somarSub(sub, volumeSubpartes(inp.feitos?.[d.date]));
+    else if (inp.attendance[d.date] === "fui") somarSub(sub, subDoPlano(d.plan));
   }
   return { done, freq, sub };
 }
@@ -518,8 +526,19 @@ export function weekView(inp: WeekInput, plan: WeekPlan): WeekView {
   const days = plan.days.map((d) => ({ ...d, status: dayStatus(d, inp) }));
   planCardioWeek(inp, days); // o cardio registrado depois de gerar a semana (futsal) abate sem precisar regerar
   const run = baseline(inp, plan.days);
-  for (const d of plan.days) if (!isClosed(d.date, inp) && d.kind !== "folga" && d.plan)
-    for (const m of musclesOf(d.plan.perMuscle)) { run.done[m] = n(run.done[m]) + n(d.plan.perMuscle[m]); run.freq[m] = n(run.freq[m]) + 1; }
+  const estimulos: WeekView["estimulos"] = {};
+  for (const d of plan.days) {
+    const aberto = !isClosed(d.date, inp) && d.kind !== "folga";
+    const series = aberto ? d.plan?.perMuscle : seriesFeitasNoDia(inp, d);
+    for (const m of musclesOf(series)) {
+      const quantidade = n(series?.[m]);
+      (estimulos[m] ??= []).push(quantidade);
+      if (aberto) {
+        run.done[m] = n(run.done[m]) + quantidade;
+        run.freq[m] = n(run.freq[m]) + 1;
+      }
+    }
+  }
   let tgt = 0, proj = 0;
   for (const m of MUSCLE_IDS) { tgt += n(inp.targets[m]); proj += Math.min(n(inp.targets[m]), n(run.done[m])); }
   const ti = days.findIndex((d) => d.date === inp.today);
@@ -530,7 +549,7 @@ export function weekView(inp: WeekInput, plan: WeekPlan): WeekView {
   }
   return {
     ...plan, days, misses: days.filter((d) => d.status === "pendente").map((d) => d.date),
-    projected: run, closePct: tgt ? Math.round((proj / tgt) * 100) : 0,
+    projected: run, estimulos, closePct: tgt ? Math.round((proj / tgt) * 100) : 0,
     offer: compensatoryOffer(inp, plan), extraToday,
     divisao: divisaoInfo(inp.profile),
   };

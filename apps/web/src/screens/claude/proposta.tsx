@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { MEALS } from "@ciclo/core";
 import type { RefeicaoPropostaChat } from "@ciclo/core";
 import type { ItemPorcao } from "@ciclo/core/porcoes";
-import { HttpError, SERVER, api } from "../../lib/api/index.ts";
+import { HttpError, SERVER, api, perfilDaConta } from "../../lib/api/index.ts";
 import { Estado, avisarErro, toast } from "../../lib/aviso/index.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
@@ -41,7 +41,7 @@ export function adiarAprovacao(p: PropostaChat, onMuda: (p: PropostaChat) => voi
   emRegistro.set(p.id, otimista);
   onMuda(otimista);
   agendar({
-    id: p.id, texto: comida ? "Comida registrada" : "Treino do dia atualizado", saida: SERVER ? { url, corpo } : undefined,
+    id: p.id, conta: perfilDaConta.atual(), texto: comida ? "Comida registrada" : "Treino do dia atualizado", saida: SERVER ? { url, corpo } : undefined,
     desfazer: volta,
     efetivar: async () => {
       try {

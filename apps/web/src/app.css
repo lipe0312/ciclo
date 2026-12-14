@@ -716,6 +716,7 @@ html.elastico-nativo,html.elastico-nativo body{overscroll-behavior-y:auto} /* iP
 .fx-d:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 .fx-l{font-size:12px;font-weight:600;line-height:1}
 .fx-hoje .fx-l{color:var(--acc)}
+.fx-l b{font-weight:700;color:var(--txt)}
 .an{width:32px;height:32px;display:block;fill:none;stroke-width:3;stroke-linecap:round;overflow:visible}
 .an-trilho{stroke:var(--borda-ctrl)}
 .an-tracejado .an-trilho{stroke:var(--sub);stroke-dasharray:3.6 4.2}

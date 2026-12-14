@@ -610,8 +610,8 @@ async function semAcademia(c) {
   }, c);
   await passo("Semana: a faixa 'peso corporal e o que você marcou' aparece, com os dois CTAs", async () => {
     await c.abrir(`${BASE}/#semana`);
-    ok(await c.esperar("!!document.querySelector('.sem-academia')", 10000), "sem a faixa sem academia");
-    const t = await c.ev("document.querySelector('.sem-academia').innerText");
+    ok(await c.esperar("!!document.querySelector('.sem-academia, .sem-nota-academia')", 10000), "sem a faixa sem academia");
+    const t = await c.ev("document.querySelector('.sem-academia, .sem-nota-academia').innerText");
     ok(t.includes("peso corporal e o que você marcou"), `texto da faixa: ${t}`);
     ok(t.includes("Cadastrar academia") && t.includes("Refazer a semana"), "faltam os CTAs");
   }, c);
@@ -643,7 +643,7 @@ async function semAcademia(c) {
     ok(abertos.length && abertos.every((d) => d.gymId), `dias abertos sem a academia nova: ${JSON.stringify(abertos.map((d) => [d.date, d.kind, d.gymId]))}`);
     await c.abrir(`${BASE}/#semana`); await c.esperar("location.hash === '#semana' && !!document.querySelector('.view.on h1')");
     await sleep(500);
-    ok(!(await c.ev("!!document.querySelector('.sem-academia')")), "a faixa sem academia continua");
+    ok(!(await c.ev("!!document.querySelector('.sem-academia, .sem-nota-academia')")), "a faixa sem academia continua");
   }, c);
   await passo("Mídia de exercício segue no detalhe; a antiga de aparelho não aparece na pausa", async () => {
     // #277: sem o POST (recusado com 403 na pausa), a mídia antiga de aparelho entra direto no banco local do cenário
@@ -1373,8 +1373,20 @@ async function evolucao(c) {
     ok(/Toque ou arraste/.test(r.grupo), `aria-label da régua: ${r.grupo.slice(0, 100)}`);
     await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
     ok(await c.esperar("!!document.querySelectorAll('.gr-card')[0].querySelector('table.gr-tab tbody tr') && !document.querySelectorAll('.gr-card')[0].querySelector('.gr-fig')", 3000), "a tabela não substituiu o gráfico");
-    const linhas = await c.ev("document.querySelectorAll('.gr-card')[0].querySelectorAll('table.gr-tab tbody tr').length");
-    ok(linhas >= 2, `tabela com ${linhas} linhas`);
+    const linhas = await c.ev("[...document.querySelectorAll('.gr-card')[0].querySelectorAll('table.gr-tab tbody tr')].map((tr) => [...tr.children].map((x) => x.textContent.trim().replace(/\\s+/g, ' ')))");
+    ok(linhas.length >= 2, `tabela com ${linhas.length} linhas`);
+    // "os mesmos números": cada linha (rótulo + valor) é um par do aria-label do gráfico, e o gráfico não tem par que a tabela não tenha
+    const pares = linhas.map(([rot, val]) => `${rot} ${val}`);
+    const falta = pares.filter((p) => !r.aria.includes(p));
+    ok(falta.length === 0, `a tabela tem linhas que o gráfico não diz: ${JSON.stringify(falta.slice(0, 3))} | gráfico: ${r.aria.slice(0, 160)}`);
+    const dig = (t) => (t.match(/\d+(?:,\d+)?/g) ?? []).join("|");
+    const apos = r.aria.slice(r.aria.indexOf(": ") + 2).replace(/; meta .*$/, ""); // a meta é uma linha do gráfico, não uma linha da tabela
+    ok(dig(apos) === dig(pares.join(", ")), `números do gráfico (${dig(apos)}) diferem dos da tabela (${dig(pares.join(", "))})`);
+    // voltar ao gráfico mantém o mesmo texto de leitura
+    await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
+    ok(await c.esperar("!!document.querySelectorAll('.gr-card')[0].querySelector('.gr-fig')", 3000), "o gráfico não voltou");
+    igual(await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('svg[role=img]')?.getAttribute('aria-label') ?? ''"), r.aria, "o gráfico mudou depois de ir e voltar da tabela");
+    await c.ev("document.querySelectorAll('.gr-card')[0].querySelector('[aria-label^=\"Ver\"][aria-pressed]').click()");
   }, c);
   await passo("Mês (por dia, sem gráfico) mantém a tabela por dia", async () => {
     await c.clicar("Mês", ".evo-filtros .chips");

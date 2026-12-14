@@ -76,8 +76,20 @@ export function useStore() {
 // ---------- persistência local ----------
 const LS = "ciclo:v1";
 const key = () => LS + (SERVER ? ":srv" : ":demo") + ":" + today;
+/** O que do `S.ui` pode ir para a chave diária do aparelho (ela NÃO é por conta): lista explícita, campo novo fica de fora até alguém incluí-lo aqui.
+ *  Rascunhos com dado de saúde ficam só em memória: Chat (`inboxDraft`), Comida (`foodDraft`), nota do check-in (`ckDraft.note`) e dor articular do
+ *  fim do treino (`fb.joint`). Efeito: esses rascunhos somem ao recarregar a página. */
+const UI_PERSISTE = ["daysLeft", "minutes", "gymId", "focus", "crowded", "mode", "format", "swapsToday", "locked", "planSource", "minutesSet", "treinoVisto",
+  "ckDate", "ckDraft", "cat", "gymTab", "bodyView", "promptCat", "tierOverride", "planFp", "editDraft", "fb"] as const;
+export function uiPersistivel(ui: Record<string, any>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of UI_PERSISTE) if (ui[k] !== undefined) out[k] = ui[k];
+  if (out.ckDraft) out.ckDraft = { ...(out.ckDraft as object), note: null };
+  if (out.fb) out.fb = { ...(out.fb as object), joint: false };
+  return out;
+}
 export function saveLocal() {
-  const keep: Record<string, unknown> = { ui: { ...S.ui, perfilSec: null, avisoSessao: null }, session: S.session, plan: S.ui.locked ? S.plan : null, past: S.past, pastOutra: S.pastOutra };
+  const keep: Record<string, unknown> = { ui: uiPersistivel(S.ui), session: S.session, plan: S.ui.locked ? S.plan : null, past: S.past, pastOutra: S.pastOutra };
   if (!SERVER) Object.assign(keep, { profile: S.profile, gyms: S.gyms, week: S.week, pains: S.pains, inbox: S.inbox, food: S.food, media: S.media, measures: S.measures, edits: S.edits, history: S.history, historyRecent: S.historyRecent, historyGym: S.historyGym });
   lsSet(key(), keep);
 }

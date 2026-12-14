@@ -143,3 +143,15 @@ test("isolamento: a conta A pede o gymId de uma academia que só a B tem → nad
   const ruim = await mcp(env, tok, "ciclo_historico", { tipo: "cargas", gymId: "x'; DROP TABLE session;--" });
   assert.ok(ruim.data.error || ruim.data.result?.isError, "gymId fora do padrão é recusado no MCP");
 });
+
+test("revisão onda 6: as duas respostas de histórico devolvem o número real da série (série 2 pulada não desloca a 3)", async () => {
+  const env = makeEnv(), id = uuid();
+  await ok(call(env, "POST", "/api/sessions", { user: "ana", body: { id, date: "2026-11-02", plan: PLAN, startedAt: T0 } }));
+  for (const [setNo, kg] of [[1, 40], [3, 50]]) await ok(call(env, "POST", `/api/sessions/${id}/sets`, { user: "ana", body: { exerciseId: HALT, setNo, kg, reps: 10 } }));
+  await ok(call(env, "POST", `/api/sessions/${id}/finish`, { user: "ana", body: { feedback: {} } }));
+  const ult = (await ok(call(env, "GET", `/api/history/last?ids=${HALT}&n=5`, { user: "ana" }))).data.history[HALT][0];
+  assert.deepEqual(ult.map((x: any) => [x.n, x.kg]), [[1, 40], [3, 50]]);
+  const est = (await ok(call(env, "GET", "/api/state?date=2026-11-03", { user: "ana" }))).data;
+  const sets = (est.historyRecent[HALT] ?? est.historyGym[HALT])[0].sets;
+  assert.deepEqual(sets.map((x: any) => [x.n, x.kg]), [[1, 40], [3, 50]]);
+});

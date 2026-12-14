@@ -16,7 +16,7 @@ import { CorpoEsporo } from "../../lib/mapa-corpo/esporo.tsx";
 import { NIVEL_DOR, vistaDe } from "../../lib/mapa-corpo/esporo-geo.ts";
 import { go } from "../../lib/roteador/index.ts";
 import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
-import { AVISO, D, Marcar, abrirMarcar, daConta, dataCurta, escolher, gravarDor, idServidor, nomeLocal, passadas, tipoSeguro } from "./marcar.tsx";
+import { AVISO, D, Marcar, abrirMarcar, daConta, dataCurta, escolher, gravarDor, idServidor, passandoPorRegiao, nomeLocal, passadas, tipoSeguro } from "./marcar.tsx";
 import "./corpo.css";
 
 function painEffects(p: C.Pain) {
@@ -33,7 +33,7 @@ function melhorou(p: any) {
   gravarDor({ region: p.region, intensity: p.intensity - 1, kind: p.kind, context: p.context }); commit();
   comDesfazer(`${nomeLocal(p.region)}: agora ${NIVEL_DOR[p.intensity]}`, () => { gravarDor({ region: p.region, ...antes }); commit(); });
 }
-function passou(p: any) {
+export function passou(p: any) {
   S.pains = S.pains.filter((x) => x !== p); S.ui.locked = false;
   const marca = { region: p.region, quando: Date.now() }; passadas.unshift(marca); commit();
   const volta = () => {
@@ -42,10 +42,13 @@ function passou(p: any) {
     S.ui.locked = false; commit();
   };
   const t = setTimeout(() => {
+    passandoPorRegiao.delete(p.region);
     idServidor(p).then((id) => send("POST", `/api/pains/${encodeURIComponent(id)}/resolve`))
       .catch(() => { volta(); avisarErro("Não deu para marcar que passou. Confira a conexão e tente de novo."); });
   }, JANELA_DESFAZER);
-  comDesfazer(`${nomeLocal(p.region)} passou`, () => { clearTimeout(t); volta(); });
+  // remarcou a região antes dos 5 s: a marcação nova vale; o "Passou" pendente não vai mais ao servidor e a região sai de "Passaram"
+  passandoPorRegiao.set(p.region, () => { clearTimeout(t); passandoPorRegiao.delete(p.region); const i = passadas.indexOf(marca); if (i >= 0) passadas.splice(i, 1); });
+  comDesfazer(`${nomeLocal(p.region)} passou`, () => { clearTimeout(t); passandoPorRegiao.delete(p.region); volta(); });
 }
 
 function textoChat(): string {

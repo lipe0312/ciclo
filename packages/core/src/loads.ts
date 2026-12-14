@@ -58,7 +58,8 @@ export function startLoad(exerciseId: string, remembered: Remembered[], targetRe
 }
 
 /** #106 série por tempo: `segundos` (1–3600) com reps 0; não entra no kg × reps nem no e1RM. */
-export interface SetLog { kg: number; reps: number; rir?: number; segundos?: number | null }
+/** `n`: número real da série (de 1) quando vem do servidor; o fantasma usa para não deslocar séries após uma lacuna. */
+export interface SetLog { n?: number; kg: number; reps: number; rir?: number; segundos?: number | null }
 /** #249 Treinos seguidos no topo da faixa, na mesma carga e no mesmo local, para sugerir mais carga. Trocar o número é trocar esta linha.
  *  Por quê: uma sessão boa pode ser sorte ou RIR mal julgado (a autoavaliação erra 1–2 reps mesmo em quem treina, Steele 2017);
  *  N=2 confirma em ~1 semana com cada músculo 2×/semana. docs/09-base-cientifica.md#sugerir-mais-carga-só-com-o-topo-confirmado */

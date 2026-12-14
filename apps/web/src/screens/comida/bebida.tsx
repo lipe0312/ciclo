@@ -2,13 +2,14 @@ import { useState } from "preact/hooks";
 import { kcalBebida } from "@ciclo/core";
 import type { AlcoolDia, MedidaBebida } from "@ciclo/core";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
+import { BotaoPerigo } from "../conta/dois-toques.tsx";
 import { Chip, Icon, Stepper } from "../../lib/ui/index.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { PRESETS, medidaBebida, sugerirBebida } from "./bebida-regras.ts";
 import type { Preset } from "./bebida-regras.ts";
 
 type RegistroBebida = { text: string; ml?: number | null; teor?: number | null; estimado?: boolean };
-type Opcoes = { dia: string; onSave: (text: string, medida?: MedidaBebida) => void; editando?: RegistroBebida; texto?: string; apenasSugestao?: boolean; onComum?: () => void };
+type Opcoes = { dia: string; onSave: (text: string, medida?: MedidaBebida) => void; editando?: RegistroBebida; texto?: string; apenasSugestao?: boolean; onComum?: () => void; /** só na edição: apagar o registro (2 toques) */ onApagar?: () => void };
 const PRESET_IDS = Object.keys(PRESETS) as Preset[];
 
 export function detalheBebida(b: Pick<AlcoolDia, "ml" | "kcal" | "estimado">) {
@@ -20,7 +21,7 @@ export function abrirBebida(opcoes: Opcoes) {
   openSheet(() => <BebidaForm {...opcoes} />);
 }
 
-function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum }: Opcoes) {
+function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum, onApagar }: Opcoes) {
   const inicial = editando?.text ?? texto ?? "";
   const sugestaoInicial = editando ? null : sugerirBebida(inicial);
   const [text, setText] = useState(inicial);
@@ -74,6 +75,7 @@ function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum }: O
         <button type="submit" class="btn pri"><Icon id="check" />{editando ? "Salvar bebida" : "Registrar bebida"}</button>
         {onComum && <button type="button" class="btn" onClick={() => { closeSheet(); onComum(); }}>Registrar como comida</button>}
         <button type="button" class="btn" onClick={closeSheet}>Cancelar</button>
+        {editando && onApagar && <BotaoPerigo rotulo={<>Apagar</>} armado="Toque de novo para apagar" aviso="Apagar esta bebida do dia?" nome="Apagar esta bebida" onConfirmar={() => { closeSheet(); onApagar(); }} />}
       </div>
     </form>
   </>;

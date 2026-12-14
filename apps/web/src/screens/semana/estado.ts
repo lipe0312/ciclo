@@ -2,8 +2,8 @@
 // com dados fictícios e as versões ficam no localStorage. Hoje lê daqui o treino do dia e os dias que restam.
 import * as C from "@ciclo/core";
 import { S, adotarTreinoDeHoje, commit, monday, today } from "../../lib/store/index.ts";
-import { SERVER, api, ehContaAdmin } from "../../lib/api/index.ts";
-import { logDev, toast } from "../../lib/aviso/index.tsx";
+import { SERVER, api, ehContaAdmin, HttpError } from "../../lib/api/index.ts";
+import { avisarErro, toast } from "../../lib/aviso/index.tsx";
 import { lsGet, lsSet } from "../../lib/util.ts";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
 // #82 a demonstração (planWeek, weekView… no navegador) só baixa no ?demo: fora do JS inicial do servidor
@@ -11,7 +11,8 @@ const carregarDemo = () => import("./demo.ts").then((m) => m.demo);
 
 export interface Versao { version: number; source: string; createdAt: number }
 export type Dia = C.WeekDay & { status: C.DayStatus };
-export interface Semana extends Omit<C.WeekView, "days"> {
+export interface Semana extends Omit<C.WeekView, "days" | "estimulos"> {
+  estimulos?: C.WeekView["estimulos"]; // cache gravado antes da faixa de volume por estímulo
   days: Dia[]; version: number; versions: Versao[];
   progression: { changes: C.VolumeChange[]; deload: { on: boolean; reason: string | null } };
 }
@@ -19,13 +20,16 @@ export interface Semana extends Omit<C.WeekView, "days"> {
 const CACHE = `ciclo:v1:${SERVER ? "srv" : "demo"}:semana:${monday}`;
 let semana: Semana | null = lsGet<Semana | null>(CACHE, null);
 let vazio: string | null = null;
+let falha: "offline" | "erro" | null = null;
 let carregando: Promise<void> | null = null;
+let pedidoSemana = 0;
 /** #63 Texto do "sem semana" na interface (o servidor manda só o motivo). */
 const VAZIO: Record<string, string> = {
   sem_perfil: "Complete o Perfil de treino: falta o básico (objetivo, dias e onde treina).",
 };
 export const getSemana = () => semana;
 export const getVazio = () => vazio;
+export const getFalhaSemana = () => falha;
 export const diaDe = (date: string) => semana?.days.find((d) => d.date === date) ?? null;
 
 function set(s: Semana | null) {
@@ -36,24 +40,44 @@ function set(s: Semana | null) {
 /** Carrega uma vez por abertura do app (Hoje e Semana chamam). */
 export function garantirSemana(force = false): Promise<void> {
   if (carregando && !force) return carregando;
+  const pedido = ++pedidoSemana;
+  falha = null;
+  vazio = null;
   carregando = (async () => {
     await Promise.resolve(); // o efeito da tela roda antes de a casca assinar o commit
     try {
-      if (!SERVER) { const demo = await carregarDemo(); await demo.semear(); return set(demo.ver()); }
+      if (!SERVER) {
+        const demo = await carregarDemo(); await demo.semear();
+        if (pedido === pedidoSemana) set(demo.ver());
+        return;
+      }
       const r = await api<{ week: Semana | null; empty?: string }>("GET", `/api/week?date=${today}`);
+      if (pedido !== pedidoSemana) return;
       vazio = r.week ? null : VAZIO[r.empty ?? ""] ?? VAZIO.sem_perfil;
       set(r.week);
     } catch (e) {
-      if (!SERVER) { logDev("semana (demo)", e); return; }
-      if (!semana && !ehContaAdmin(e)) toast("Sem conexão: a semana aparece quando voltar o sinal", "erro"); // #287 conta_admin não é rede: vai para Pessoas
+      if (pedido !== pedidoSemana || ehContaAdmin(e)) return; // #287 conta_admin vai para Pessoas
+      falha = !SERVER || e instanceof HttpError ? "erro" : "offline";
+      if (!semana && SERVER && !location.hash.startsWith("#semana")) {
+        toast(falha === "offline" ? "Sem conexão. A semana aparece quando voltar o sinal." : "Não deu para carregar a semana.", "erro");
+      }
+      commit();
     }
   })();
   return carregando;
 }
 
 async function rodar(f: () => Promise<{ week: Semana | null }>, ok: string) {
-  try { const r = await f(); if (r.week) set(r.week); toast(ok); return true; }
-  catch (e) { toast(textoDoErro(e, "Sem conexão: tente de novo com sinal"), "erro"); return false; }
+  try {
+    const r = await f();
+    if (r.week) { pedidoSemana++; falha = null; vazio = null; set(r.week); }
+    toast(ok); return true;
+  }
+  catch (e) {
+    const fallback = "Não deu para salvar a mudança na semana. Tente de novo.";
+    avisarErro(e instanceof HttpError && e.status >= 500 ? fallback : textoDoErro(e, fallback));
+    return false;
+  }
 }
 
 /** Ação num dia: gerar (trocar geração), mover, trocar, folga, treino, extra, manter (sem compensatório) ou falta. */
@@ -76,24 +100,25 @@ export const marcar = (d: Dia, fui: boolean) => acaoDia(d.date, { action: "falta
 export const podeDesmarcar = (d: Dia) => d.date <= today && (d.status === "feito" || d.status === "extra") && S.week.attendance[d.date] === "fui";
 export async function desmarcar(d: Dia) {
   const ok = await acaoDia(d.date, { action: "falta", resposta: "nao_fui" }, "Marcado: não treinei · o dia voltou a pendente");
-  if (!ok) return;
+  if (!ok) return false;
   delete S.week.attendance[d.date];
   const st = diaDe(d.date)?.status;
   if (st === "feito" || st === "extra") toast("Há séries registradas nesse dia: corrija ou cancele pelo treino");
+  return true;
 }
 
 /** #113 Empurrar treino: prévia (o que anda e para onde) e aplicar. Hoje vira folga; feito não se move. */
 export interface Empurrao { moves: { de: string; para: string | null; nome: string }[]; diff: C.DayDiff[] }
 export async function previaEmpurrar(): Promise<Empurrao | null> {
   try { return SERVER ? await api<Empurrao>("POST", "/api/week/empurrar", { today }) : (await carregarDemo()).empurrar(false); }
-  catch (e) { toast(textoDoErro(e, "Sem conexão"), "erro"); return null; }
+  catch { return null; }
 }
 export const empurrar = () =>
   rodar(() => (SERVER ? api("POST", "/api/week/empurrar", { today, apply: true }) : carregarDemo().then((d) => d.empurrar(true))), "Treinos empurrados · hoje é folga");
 
 export async function previaRegenerar(reset: boolean): Promise<C.DayDiff[] | null> {
   try { return SERVER ? (await api<{ diff: C.DayDiff[] }>("POST", "/api/week/regenerate", { date: today, reset })).diff : (await carregarDemo()).regenerar(reset, false).diff; }
-  catch (e) { toast(textoDoErro(e, "Sem conexão"), "erro"); return null; }
+  catch { return null; }
 }
 /** Regenerar substitui o treino dos dias que ainda não passaram (#121: não há "voltar versão"; voltar atrás é pedir à IA). */
 export const regenerar = (reset: boolean) =>

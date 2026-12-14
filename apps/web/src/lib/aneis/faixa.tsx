@@ -36,7 +36,7 @@ export function FaixaAneis() {
     {s.days.map((d) => {
       const ehHoje = d.date === today, a = C.formaDoDia(d.status, d.date, ehHoje ? andamentoDeHoje(d) : 0), i = dowIdx(d.date);
       return <a key={d.date} class={`fx-d fx-${a.forma}${ehHoje ? " fx-hoje" : ""}`} href={href("semana", ["dia", d.date])} aria-label={a.rotulo} aria-current={ehHoje ? "date" : undefined}>
-        <span class="fx-l" title={DOW_NM[i]}>{INICIAL[i]}</span><Anel forma={a.forma} pct={a.pct} />{a.curta && <span class="fx-p" aria-hidden="true">{a.curta}</span>}</a>;
+        <span class="fx-l" title={DOW_NM[i]}>{INICIAL[i]} <b class="num">{Number(d.date.slice(8))}</b></span><Anel forma={a.forma} pct={a.pct} />{a.curta && <span class="fx-p" aria-hidden="true">{a.curta}</span>}</a>;
     })}
   </nav>;
 }
