@@ -190,7 +190,7 @@ export function Pessoas() {
           await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));
           toast(p.espelhoAutorizado ? "Espelho desautorizado" : "Espelho autorizado"); await load();
         })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</button>}
-        {!p.eu && <BotaoPerigo cls="sm" rotulo="Resetar acesso" armado="Toque de novo: os aparelhos saem" disabled={!!busy} onConfirmar={() =>
+        {!p.eu && <BotaoPerigo cls="sm" nome={`Resetar o acesso de ${p.nome}`} aviso="Os aparelhos saem agora e um convite novo devolve o acesso; os dados ficam. Toque de novo em 3 s." rotulo="Resetar acesso" armado="Toque de novo: os aparelhos saem" disabled={!!busy} onConfirmar={() =>
           act("r" + p.id, async () => { const r = await comFaceId(() => api<Gerado>("POST", `/api/account/people/${encodeURIComponent(p.id)}/reset`, {})); setGerado({ ...r, para: p.nome }); await load(); })} />}
       </li>)}</ul>
     </section>

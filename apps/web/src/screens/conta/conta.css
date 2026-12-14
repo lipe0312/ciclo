@@ -58,3 +58,6 @@
 .troca-email button[type=submit]{margin-top:var(--sp-2)}
 .dica-ml{margin-left:var(--sp-2)}
 @container casca (min-width:820px){.conta-detalhe .conta-voltar{display:none}}
+.perigo{display:contents}
+/* botão de perigo parado: legível (≥ 3:1) e o motivo vai escrito no rótulo */
+.btn.danger:disabled{opacity:1;color:var(--sub);border-color:var(--borda-ctrl)}

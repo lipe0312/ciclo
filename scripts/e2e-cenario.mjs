@@ -12,7 +12,7 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, navegacao, chat, "sem-academia": semAcademia, teclado, diario, conta };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
 const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
@@ -1346,3 +1346,36 @@ try { await umaVezMais(tentativa, { ativo: emCI(), nome }); }
 catch (e) { falhou = true; if (!e?.impresso) console.log(`✖ ${e?.message ?? e}`); } // falha fora dos passos (subida do cenário, Chrome)
 console.log(falhou ? `\n✖ ${nome}: falhou no passo ${n}` : `\n✔ ${nome}: ${n} passos ok`);
 process.exit(falhou ? 1 : 0);
+
+// ---------- #432 Conta: tema (toca e vale), exportação (o arquivo da conta baixa) e Esc fecha a folha do menu ----------
+async function conta(c) {
+  await passo("pula os Primeiros passos e abre Conta → Aparência", async () => {
+    await abrirNoCenario(c, "primeiros-passos/0");
+    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
+    await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
+    await c.abrir(`${BASE}/#conta/aparencia`);
+    ok(await c.esperar("document.querySelectorAll('.tm-op').length > 1", 10000), `Aparência não abriu: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
+  }, c);
+  await passo("tocar outro tema repinta o app na hora (data-tema muda)", async () => {
+    const antes = await c.ev("document.documentElement.getAttribute('data-tema')");
+    await c.ev("[...document.querySelectorAll('.tm-op')].find((b) => b.getAttribute('aria-pressed') === 'false').click()");
+    ok(await c.esperar(`document.documentElement.getAttribute('data-tema') !== ${JSON.stringify(antes)}`, 5000), "o tema não mudou");
+  }, c);
+  await passo("Privacidade e dados: o export da conta baixa o arquivo (200, JSON) e o apagar pede 2 toques", async () => {
+    await c.abrir(`${BASE}/#conta/dados`);
+    ok(await c.esperar("!!document.querySelector('a[download][href^=\"/api/account/export\"]')", 10000), "sem o link de exportar");
+    igual(await c.ev("fetch(document.querySelector('a[download]').getAttribute('href')).then((r) => r.status + ' ' + r.headers.get('content-type').split(';')[0])"), "200 application/json", "o export não veio como JSON");
+    await c.clicar("Apagar minha conta");
+    ok(await c.esperar("document.body.innerText.includes('Toque de novo para apagar tudo')", 3000), "o 1º toque não armou");
+    ok(await c.ev("!!document.querySelector('.btn.danger.armado')"), "o botão não ficou armado");
+  }, c);
+  await passo("o menu da conta abre numa folha e Esc fecha", async () => {
+    await c.abrir(`${BASE}/#hoje`);
+    ok(await c.esperar("!!document.querySelector('.avatar-btn')", 10000), "sem o avatar");
+    await c.ev("document.querySelector('.avatar-btn').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')", 4000), "a folha não abriu");
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "Esc não fechou a folha");
+  }, c);
+}

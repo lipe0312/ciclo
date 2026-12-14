@@ -49,7 +49,7 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
       ? <button type="button" class="btn full" disabled={busy} onClick={() => void exportarAdmin()}><Icon id="arrow" />Exportar meus dados (Face ID)</button>
       // #360 o link leva a conta da tela (navegação não manda o X-Ciclo-Conta): com outra conta no cookie, o servidor recusa (409)
       : <a class="btn full" href={exportHref(perfilDaConta.atual())} download><Icon id="arrow" />Exportar meus dados</a>}
-    {admin && erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
+    {admin && donaComOutras && erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>} {/* sem o form de apagar na tela, o erro do export fica aqui; senão, um só, sob o apagar */}
     <CarregarEspelho />
     {!admin && <TokenEspelho />}
 

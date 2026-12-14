@@ -6,12 +6,14 @@ import { useEffect, useState } from "preact/hooks";
 import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
+import { S } from "../../lib/store/index.ts";
 import { PrivacidadeDados } from "./dados.tsx";
 import { Perfil } from "./perfil.tsx";
 import { preloadNoOcio, telaLenta } from "../../lib/tela-lenta/index.tsx";
 import { Avatar, Sub, dia, nomeCompleto, sair } from "./comum.tsx";
 import type { Account } from "./comum.tsx";
 import { Esporos } from "../../lib/aparencia/esporos.tsx"; // #398 os esporos vivos da marca no lugar do ícone de paleta
+import { Estado } from "../../lib/aviso/index.tsx";
 import "./linhas.css";
 import "./conta.css";
 
@@ -64,6 +66,7 @@ export default function Conta({ route }: { route: Route }) {
 
   return <div class="conta conta-md-raiz" data-detalhe={sub ? "1" : "0"}>
     <div class="conta-topo">
+      {SERVER && S.onboarding === "pendente" && <a class="btn ghost conta-voltar" href="#mais"><Icon id="back" />Mais</a>}
       <p class="kicker">Conta</p>
       <div class="conta-quem" aria-busy={!acc}>
         <Avatar nome={acc?.name} sobrenome={acc?.sobrenome} grande />
@@ -86,7 +89,7 @@ export default function Conta({ route }: { route: Route }) {
         </section>)}
         <button type="button" class="btn danger lg full" onClick={() => void sair()}>Sair</button>
       </div>
-      <div class="conta-detalhe">{detalhe}</div>
+      <div class="conta-detalhe">{erro && !acc ? <Estado tipo="erro" acao={{ label: "Tentar de novo", onClick: () => { setErro(""); load().catch(() => setErro("Não deu para carregar a conta.")); } }}>{erro} Os dados do aparelho continuam valendo.</Estado> : detalhe}</div>
     </div>
   </div>;
 }

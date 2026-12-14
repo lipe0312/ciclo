@@ -119,7 +119,7 @@ function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: s
       {k.ativo && k.pausada
         ? <button type="button" class="btn sm" disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</button>
         : <button type="button" class="btn sm" disabled={!!busy} onClick={() => patch({ ativo: !k.ativo }, k.ativo ? "Chave desativada" : "Chave ativada")}>{k.ativo ? "Desativar" : "Ativar"}</button>}
-      <BotaoPerigo cls="sm" rotulo="Apagar" armado="Toque de novo: some agora" disabled={!!busy} onConfirmar={() =>
+      <BotaoPerigo cls="sm" nome={`Apagar a chave ${k.apelido}`} rotulo="Apagar" armado="Toque de novo: some agora" aviso="Some do servidor agora; o histórico de uso fica, sem a chave. Toque de novo em 3 s." disabled={!!busy} onConfirmar={() =>
         act(`d${k.id}`, async () => { await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`); toast("Chave apagada"); await onMudou(); })} />
     </div>}
     {k.historico.length > 0 && <details class="chv-hist"><summary>Histórico</summary>

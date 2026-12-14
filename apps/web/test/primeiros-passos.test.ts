@@ -226,8 +226,8 @@ test("menu ⋯ com o checkup pendente: abre o Mais e mostra só o que abre (volt
   const r = document.createElement("div") as unknown as No;
   M.render(M.h(M.Mais, {}), r);
   const links = r.todos().filter((e) => e.localName === "a").map((a) => a.getAttribute("href"));
-  assert.deepEqual(links, ["#primeiros-passos", "#conta"]);
-  links.forEach((h) => assert.equal(M.C.telaComCheckupPendente(h!.slice(1), true), h === "#conta" ? "conta" : "primeiros-passos"));
+  assert.deepEqual(links, ["#primeiros-passos", "#primeiros-passos", "#conta"]); // #432 o 1º é a saída ‹ Perfil de treino
+  [...new Set(links)].forEach((h) => assert.equal(M.C.telaComCheckupPendente(h!.slice(1), true), h === "#conta" ? "conta" : "primeiros-passos"));
   M.S.onboarding = "concluido"; M.render(M.h(M.Mais, {}), r);
   assert.equal(r.porClasse("linha").length, 8); // (#432 linha, não .sec) o Chat (#399, saiu da barra) + os 6 destinos + "Instalar o app" (#175); o Sobre (#171) vem depois, fora da lista
   const hrefs = r.todos().filter((e) => e.localName === "a").map((a) => a.getAttribute("href"));
