@@ -41,6 +41,7 @@ async function carregarWeb() {
           export { carregarEvolucao } from "./src/screens/evolucao/estado.ts";
           export { S, today } from "./src/lib/store/index.ts";
           export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
+          export { efetivarNaSaida } from "./src/lib/conversa/index.tsx";
           export { h, render } from "preact";`,
         resolveDir: join(import.meta.dirname, ".."), loader: "ts",
       },
@@ -152,6 +153,7 @@ test("Registrar abre a sugestão de bebida e oferece salvar o texto como comida"
   assert.equal(porAtributo(r, "id", "bebida-teor").value, "12");
   assert.equal(chamadas.some(c => c.method === "POST" && c.path === "/api/food"), false);
   await clicar(botao(r, "Registrar como comida"));
+  M.efetivarNaSaida(); // o registro tem Desfazer de 5 s: o envio sai no fim do prazo (aqui, forçado como a aba fechando)
   const post = chamadas.find(c => c.method === "POST" && c.path === "/api/food")!;
   assert.equal(post.body.text, "1 taça de vinho");
   assert.equal(post.body.bebida, undefined);

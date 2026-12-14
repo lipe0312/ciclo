@@ -1342,6 +1342,8 @@ async function comida(c) {
     await abrirNoCenario(c, "primeiros-passos/0");
     ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), "sem o Pular por agora");
     await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
+    // a conversa segue o ajuste "Pedir aprovação" da pessoa: aqui "Só nas dúvidas" (o claro entra com Desfazer, o vago vira prévia)
+    igual(await c.ev("fetch('/api/home/preferencias', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ comidaAprovacao: 'so_duvidas' }) }).then((r) => r.status)"), 200, "ajuste de aprovação");
     await c.abrir(`${BASE}/#comida`);
     ok(await c.esperar("!!document.querySelector('.cm-conv .cv-campo')", 10000), "sem o composer da conversa");
   }, c);
@@ -1365,11 +1367,15 @@ async function comida(c) {
     ok(await c.esperar("!!document.querySelector('.cm-ref:not(.pendente):not(.cm-editando)') && !document.querySelector('.cm-ref.pendente')", 8000), "a prévia não virou registro");
   }, c);
   await passo("editar a porção dentro do cartão e apagar só no 2º toque", async () => {
+    ok(await c.esperar("!!document.querySelector('.cm-ref .cm-ed') && !document.querySelector('.cm-ref .cm-ed:disabled')", 12000), "o registro não saiu do prazo do Desfazer");
+    const antes = await c.ev("document.querySelector('.cm-ref .cm-itens li').innerText");
     await c.ev("document.querySelector('.cm-ref .cm-ed').click()");
     ok(await c.esperar("!!document.querySelector('.cm-editando .cm-seg')", 4000), "o editor não abriu");
     await c.ev("[...document.querySelectorAll('.cm-editando .cm-seg button')].find((b) => b.textContent === '2').click()");
     await c.clicar("Salvar", ".cm-editando");
     ok(await c.esperar("!document.querySelector('.cm-editando')", 6000), "o editor não fechou");
+    const depois = await c.ev("document.querySelector('.cm-ref .cm-itens li').innerText");
+    ok(depois !== antes, `o cartão não refletiu o salvo: antes "${antes}" · depois "${depois}"`);
     await c.ev("document.querySelector('.cm-ref .cm-ed').click()");
     await c.clicar("Apagar", ".cm-editando");
     igual(await cartoes(), 1, "o 1º toque não pode apagar");

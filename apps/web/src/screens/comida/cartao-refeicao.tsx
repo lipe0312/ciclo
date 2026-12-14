@@ -93,6 +93,10 @@ export interface PropsCartao {
   onSalvar: (r: SalvarCartao) => void | Promise<void>;
   /** registrado: apagar (2º toque em 3 s); prévia: descartar */ onApagar: () => void;
   onSalvarRefeicao: (text: string, meal: Meal | null) => void;
+  /** ajustes de porção já salvos neste registro (o cartão reflete o salvo, não o texto original) e quem guarda os novos */
+  ajSalvo?: Record<string, Ajuste>; onAjustes?: (a: Record<string, Ajuste>) => void;
+  /** prévia: partes do texto que não reconheci (ficam fora da conta) */ fora?: readonly string[];
+  /** ainda no prazo do Desfazer: o servidor não conhece o registro, então não edita */ travado?: boolean;
 }
 
 const MEAL_OPTS: [Meal | null, string][] = [[null, "Automático"], ...MEALS.map((m): [Meal, string] => [m, MEAL_NM[m]])];
@@ -100,7 +104,7 @@ const MEAL_OPTS: [Meal | null, string][] = [[null, "Automático"], ...MEALS.map(
 export function CartaoRefeicao(p: PropsCartao) {
   const previa = p.modo === "previa";
   const [ed, setEd] = useState(false);
-  const [aj, setAj] = useState<Record<string, Ajuste>>({});
+  const [aj, setAj] = useState<Record<string, Ajuste>>(p.ajSalvo ?? {});
   const [gtxt, setGtxt] = useState<Record<string, string>>({});
   const [sup, setSup] = useState<string | null>(null);
   const [conf, setConf] = useState(false);
@@ -113,7 +117,7 @@ export function CartaoRefeicao(p: PropsCartao) {
 
   const finais = p.itens.map((i, k) => aplicar(i, aj[chaveItem(i, k)]));
   const temAj = Object.keys(aj).length > 0;
-  const tot = previa || temAj ? somaItens(finais) : p.total;
+  const tot = previa || (ed && temAj) ? somaItens(finais) : p.total;
   const pp = propProt(tot);
   const titulo = nomes(p.itens, p.texto);
   const conferir = finais.filter((i) => i.conf < 0.6 || i.conferir);
@@ -121,10 +125,10 @@ export function CartaoRefeicao(p: PropsCartao) {
     ? ["atencao", conferir.length ? `Confira a quantidade: ${conferir.map((i) => curto(i).toLowerCase()).join(", ")}` : "Prévia: ainda não registrado"]
     : p.origem ?? ["falta", "≈ estimativa média · o Chat confere"];
   // o total do cartão é o valor registrado (Chat, ajuste seu); se os itens re-estimados não batem, ficam só nome e porção, sem números que contradigam
-  const dif = !previa && p.itens.length > 0 && Math.abs(somaItens(p.itens).kcal - p.total.kcal) > Math.max(15, p.total.kcal * 0.1);
+  const dif = !previa && p.itens.length > 0 && Math.abs(somaItens(finais).kcal - p.total.kcal) > Math.max(15, p.total.kcal * 0.1);
 
   const abrir = () => { setD({ text: p.texto, meal: p.meal, ...manualIni() }); setEd(true); };
-  const fechar = () => { setEd(false); setConf(false); if (!previa) { setAj({}); setGtxt({}); } };
+  const fechar = () => { setEd(false); setConf(false); setAj(previa ? aj : p.ajSalvo ?? {}); setGtxt({}); };
   const fator = (i: ItemPorcao, k: number) => { const a = aj[chaveItem(i, k)]; return a?.g ? null : a?.fator ?? 1; };
   const escolherFator = (i: ItemPorcao, k: number, v: number) => {
     const c = chaveItem(i, k);
@@ -150,11 +154,12 @@ export function CartaoRefeicao(p: PropsCartao) {
       if (temAj && outK === undefined && outP === undefined) { const s = somaItens(finais); outK = s.kcal; outP = s.prot; }
       p.itens.forEach((i, k) => { const a = aj[chaveItem(i, k)]; if (a) msg = ensinar(i, a) ?? msg; });
     }
-    if (previa && outK === undefined && outP === undefined && !mudouTexto && p.itens.length) { const s = somaItens(finais); outK = s.kcal; outP = s.prot; }
+    // prévia com o texto igual: o que a pessoa não informou vem da soma dos itens (já com os ajustes); com o texto novo, quem chama estima o texto novo
+    if (previa && !mudouTexto && p.itens.length) { const s = somaItens(finais); outK ??= s.kcal; outP ??= s.prot; }
     setEd(false); setConf(false);
     await p.onSalvar({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
     if (msg && !previa) toast(msg);
-    if (!previa) { setAj({}); setGtxt({}); }
+    if (!previa) { const novo = mudouTexto ? {} : aj; p.onAjustes?.(novo); setAj(novo); setGtxt({}); }
   };
   const apagar = () => {
     if (previa) return p.onApagar();
@@ -208,13 +213,15 @@ export function CartaoRefeicao(p: PropsCartao) {
         <p class="cm-ref-tot num"><b>{fmt(tot.kcal)}</b> kcal · <b>{g1(tot.prot)}</b> g proteína{p.manual && <span class="sub"> · ajuste seu</span>}</p>
         <p class="cm-prop small num">{pp.pct == null ? pp.rotulo : <><b>{pp.pct}%</b> das kcal vêm da proteína</>}</p>
       </div>
-      <button type="button" class="iconbtn cm-ed" aria-label={`Editar: ${p.texto}`} onClick={p.onEditarBebida ?? abrir}><Icon id="edit" /></button>
+      <button type="button" class="iconbtn cm-ed" aria-label={`Editar: ${p.texto}`} disabled={p.travado} onClick={p.onEditarBebida ?? abrir}><Icon id="edit" /></button>
     </div>
     {(p.itens.length > 0 || p.bebida) && <ul class="cm-itens">
-      {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">· {qtdDe(i)}{f.g ? ` ${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
+      {p.itens.map((i, k) => { const f = finais[k]; return <li key={chaveItem(i, k)}><span>{curto(i)} <span class="sub num">· {qtdDe(i)}{f.g && !dif ? ` ${i.faixa && !aj[chaveItem(i, k)] ? "≈ " : ""}${fmt(f.g)} g` : ""}</span></span>{!dif && <span class="num sub">{fmt(f.kcal)} kcal · {g1(f.prot)} g</span>}</li>; })}
       {p.bebida && <li><span>{p.texto}</span><span class="num sub">{p.bebida}</span></li>}
     </ul>}
+    {previa && p.fora && p.fora.length > 0 && <Dica estado="atencao">Não reconheci: {p.fora.join(", ")}. Fica fora da conta; o Chat estima na conferência.</Dica>}
     <Dica estado={estado}>{dica}</Dica>
+    {p.travado && <p class="tiny sub">Registrando… dá para desfazer por 5 s.</p>}
     {previa && <div class="cm-acoes">
       <button type="button" class="btn pri" onClick={() => void salvar()}><Icon id="check" />Registrar</button>
       <button type="button" class="btn" onClick={abrir}>Ajustar</button>

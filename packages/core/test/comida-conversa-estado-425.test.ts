@@ -2,7 +2,7 @@
 // "não reconheci" pergunta antes, e as 3 sugestões pelo contexto. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decidirConversa, naoComiDoTexto, sugestoesConversa } from "../src/index.ts";
+import { decidirConversa, naoComiDetalhe, naoComiDoTexto, sugestoesConversa } from "../src/index.ts";
 
 const claro = { conf: 0.9, conferir: false }, vago = { conf: 0.4, conferir: false }, absurdo = { conf: 0.9, conferir: true };
 
@@ -38,6 +38,13 @@ test("\"não lanchei\" marca a refeição como não comi (conta 0), sem registra
   assert.equal(naoComiDoTexto("não almocei, mas comi um lanche de whey"), null, "quem comeu outra coisa não é \"não comi\"");
   assert.equal(naoComiDoTexto("café sem açúcar"), null);
   assert.equal(naoComiDoTexto("não gosto de jantar tarde"), null);
+});
+
+test("\"não jantei ontem\" leva o dia citado (não marca o de hoje)", () => {
+  assert.deepEqual(naoComiDetalhe("Não jantei ontem"), { meal: "jantar", dia: "ontem" });
+  assert.deepEqual(naoComiDetalhe("não almocei hoje"), { meal: "almoco", dia: "hoje" });
+  assert.deepEqual(naoComiDetalhe("não lanchei"), { meal: "lanche" });
+  assert.deepEqual(decidirConversa({ texto: "não jantei ontem", itens: [], naoReconhecidos: [] }), { acao: "nao_comi", meal: "jantar", dia: "ontem" });
 });
 
 test("sugestões de hoje: refeição salva da hora, o que falta e \"Não X\" (no máximo 3)", () => {

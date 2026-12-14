@@ -320,7 +320,7 @@ export function paresConversa(t: Tema, modo: Aparencia): LinhaContraste[] {
  * (o par mais próximo do arco em tom) e contra o cartão.
  */
 export function paresComida(t: Tema, modo: Aparencia): LinhaContraste[] {
-  const v = t[modo], T = MINIMOS_CONTRASTE.texto, P = MINIMOS_CONTRASTE.peca;
+  const v = t[modo], T = MINIMOS_CONTRASTE.texto, P = MINIMOS_CONTRASTE.peca, atencao = dicaCores(v, modo).atencao; // o --st-atencao que o CSS usa
   const linhas: [string, string, string, number][] = [
     ["Anel da proporção: arco contra o trilho", v.acc, v.sup2, P],
     ["Anel da proporção: arco contra o cartão", v.acc, v.sup, P],
@@ -328,9 +328,10 @@ export function paresComida(t: Tema, modo: Aparencia): LinhaContraste[] {
     ["Rótulo \"34% das kcal vêm da proteína\" sobre o cartão", v.txt, v.sup, T],
     ["Cartão da refeição: itens (--sub) sobre o cartão", v.sub, v.sup, T],
     ["Cartão da refeição: título sobre o cartão", v.txt, v.sup, T],
-    ["Cartão em prévia: contorno de atenção contra o fundo", v.warn, v.bg, P],
+    ["Cartão em prévia: contorno (--st-atencao, cor cheia) contra o fundo", atencao, v.bg, P],
+    ["Cartão em prévia: contorno (--st-atencao, cor cheia) contra o cartão", atencao, v.sup, P],
     ["Editor: texto da linha de item sobre o cartão 2", v.txt, v.sup2, T],
-    ["Editor: item em atenção (contorno) contra o cartão", v.warn, v.sup, P],
+    ["Editor: item em atenção (contorno) contra o cartão 2", atencao, v.sup2, P],
   ];
   return linhas.map(([nome, frente, fundo, minimo]) => {
     const razao = medirContraste(frente, fundo);

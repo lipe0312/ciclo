@@ -11,7 +11,7 @@ import type { ComidaAprovacao } from "./comida-conversa.ts";
 /** Um item estimado, só o que a decisão precisa (confiança 0..1 e "fora do plausível"). */
 export interface ItemDaConversa { conf: number; conferir: boolean }
 export type AcaoConversa = "registrar" | "previa" | "nao_reconheci" | "nao_comi" | "vazio";
-export interface DecisaoConversa { acao: AcaoConversa; /** só em `nao_comi` */ meal?: Meal }
+export interface DecisaoConversa { acao: AcaoConversa; /** só em `nao_comi` */ meal?: Meal; /** só em `nao_comi`: o dia que a frase cita ("não jantei ontem"); ausente = o dia da conversa */ dia?: "hoje" | "ontem" }
 
 /** Abaixo disto a porção é "vaga" e a refeição vira prévia (o mesmo corte da tela de porções, #80). */
 export const CONFIANCA_CLARA = 0.6;
@@ -32,9 +32,11 @@ const NAO_COMI: [RegExp, Meal][] = [
 ];
 
 /** "não lanchei" → "lanche". Só vale quando a mensagem inteira é a negação: quem comeu outra coisa na frase não é "não comi". */
-export function naoComiDoTexto(texto: string): Meal | null {
+export function naoComiDoTexto(texto: string): Meal | null { return naoComiDetalhe(texto)?.meal ?? null; }
+/** Igual a `naoComiDoTexto`, mais o dia citado na frase ("não jantei ontem" → ontem): marcar o dia errado esconde o que a pessoa disse. */
+export function naoComiDetalhe(texto: string): { meal: Meal; dia?: "hoje" | "ontem" } | null {
   const t = normTexto(texto).replace(/[.!?]+$/, "").trim();
-  for (const [re, meal] of NAO_COMI) if (re.test(t)) return meal;
+  for (const [re, meal] of NAO_COMI) if (re.test(t)) { const d = /(hoje|ontem)$/.exec(t)?.[1] as "hoje" | "ontem" | undefined; return { meal, ...(d ? { dia: d } : {}) }; }
   return null;
 }
 
@@ -46,8 +48,8 @@ export function naoComiDoTexto(texto: string): Meal | null {
 export function decidirConversa(e: { texto: string; itens: readonly ItemDaConversa[]; naoReconhecidos: readonly string[]; aprovacao?: ComidaAprovacao }): DecisaoConversa {
   const texto = e.texto.trim();
   if (!texto) return { acao: "vazio" };
-  const nao = naoComiDoTexto(texto);
-  if (nao) return { acao: "nao_comi", meal: nao };
+  const nao = naoComiDetalhe(texto);
+  if (nao) return { acao: "nao_comi", meal: nao.meal, ...(nao.dia ? { dia: nao.dia } : {}) };
   if (!e.itens.length) return { acao: "nao_reconheci" };
   const pref = e.aprovacao ?? "so_duvidas";
   if (pref === "nunca") return { acao: "registrar" };

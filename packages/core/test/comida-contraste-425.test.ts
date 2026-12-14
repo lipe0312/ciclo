@@ -8,5 +8,5 @@ test("pares da Comida passam nos 5 temas, claro e escuro (texto ≥ 4,5:1, peça
   for (const t of TEMAS) for (const modo of ["escuro", "claro"] as const) {
     for (const l of paresComida(t, modo)) { n++; assert.ok(l.ok, `${t.id} ${modo}: ${l.nome} = ${l.razao.toFixed(2)} (mín. ${l.minimo})`); }
   }
-  assert.equal(n, 5 * 2 * 9);
+  assert.equal(n, 5 * 2 * 10);
 });

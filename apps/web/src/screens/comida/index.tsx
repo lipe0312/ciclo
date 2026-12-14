@@ -18,7 +18,7 @@ export default function Comida() {
   return <><div class="row between wrapx" style="margin-bottom:14px;gap:12px"><div><p class="kicker">Dieta flexível · modo {S.profile.diet.mode}</p><h1>Comida</h1></div>
       <a class="btn sm" href="#evolucao/comida"><Icon id="spark" />Evolução</a></div>{/* #147 atalho para a aba Comida da Evolução */}
     <div class="grid g2" style="align-items:start">
-      <div class="grid"><SeletorDia dia={dia} setDia={setDia} /><DiaCard dia={dia} /><Conversa dia={dia} /><BaseAlimentos /></div>
+      <div class="grid"><SeletorDia dia={dia} setDia={setDia} /><DiaCard dia={dia} /><Conversa dia={dia} /><BaseAlimentos /><div class="cm-fim-tela" aria-hidden="true" /></div>
       <div class="grid"><Painel /><Metas /><Metricas /><Ajustes /></div>
     </div></>;
 }

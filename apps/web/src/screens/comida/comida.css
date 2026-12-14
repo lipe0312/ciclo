@@ -25,10 +25,9 @@
   .cm-thread>li{animation:cm-entra var(--t-slide) var(--mola-slide) both}
 }
 @keyframes cm-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-/* espaço para o rodapé fixo (sugestões + composer) não cobrir o último cartão */
-.cm-fim{height:calc(var(--cv-comp,0px) + var(--sp-4));flex:none}
-@media (max-width:959px){.cm-fim{height:calc(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px) + var(--sp-4))}}
-@media (min-width:960px){.cm-fim{height:var(--sp-3)}}
+/* o rodapé fixo (sugestões + composer) flutua sobre a tela: só o fim da tela ganha a reserva (.cm-fim-tela); entre a conversa e a Base fica só o vão do grid */
+.cm-fim{height:0;flex:none}
+@media (max-width:959px){.cm-fim-tela{height:calc(var(--pilula-topo,0px) + 12px + 120px)}}
 
 /* ---------- cartão da refeição ---------- */
 .cm-ref{display:grid;gap:10px;padding:12px;scroll-margin:120px;min-width:0}
@@ -47,7 +46,7 @@
 .cm-itens li>span:first-child{font-weight:600;overflow-wrap:anywhere}
 .cm-itens li>span:first-child .sub{font-weight:500}
 .cm-itens li>span:last-child{white-space:nowrap}
-.cm-ref.pendente{border-color:color-mix(in srgb,var(--st-atencao) 60%,var(--borda))}
+.cm-ref.pendente{border-color:var(--st-atencao)}
 .cm-acoes{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:var(--sp-2)}
 .cm-acoes .btn{min-height:48px;font-size:15px;padding:0 12px}
 .cm-acoes-ed{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -82,8 +81,9 @@
 .cm-ei .iconbtn{background:transparent;border-color:transparent;color:var(--sub)}
 .cm-sups{margin:0;padding-left:18px;font-size:12px}
 .cm-ei-aj{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:var(--sp-2);align-items:center}
+.cm-ei-aj .cm-seg{gap:var(--sp-2)}
 .cm-seg{display:flex;background:var(--sup);border:1px solid var(--borda);border-radius:var(--r-chip);padding:2px;min-width:0}
-.cm-seg button{flex:1 1 0;min-width:0;min-height:var(--alvo);border:0;background:none;border-radius:var(--r-chip);font-size:15px;font-weight:600;color:var(--sub);padding:0 4px;white-space:nowrap;cursor:pointer;transition:transform var(--t-press) var(--mola-press)}
+.cm-seg button{flex:1 1 0;min-width:var(--alvo);min-height:var(--alvo);border:0;background:none;border-radius:var(--r-chip);font-size:15px;font-weight:600;color:var(--sub);padding:0 4px;white-space:nowrap;cursor:pointer;transition:transform var(--t-press) var(--mola-press)}
 .cm-seg button[aria-pressed="true"]{background:var(--sup-3);color:var(--txt)}
 .cm-seg button:active{transform:scale(.94)}
 .cm-seg button:focus-visible{outline:3px solid var(--foco);outline-offset:-2px}
