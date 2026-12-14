@@ -106,6 +106,7 @@ function Mover({ date }: { date: string }) {
         <span class="small">{treino && livre ? "Mover para cá" : "Trocar"}</span></button>;
     })}</div>
     <hr />
+    {treino && <button type="button" class="btn full" style="margin-bottom:8px" disabled={gravando} onClick={() => abrirTrocar(d)}>Trocar geração do treino</button>}
     {treino ? <button type="button" class="btn danger full" disabled={gravando} onClick={folga}>{confirmaFolga ? "Confirmar folga" : "Marcar folga neste dia"}</button>
       : <button type="button" class="btn pri lg full" disabled={gravando} onClick={() => go({ action: date === today ? "extra" : "treino" }, date === today ? "Treino extra montado" : "Treino planejado")}>{date === today ? "Treinar hoje (extra)" : "Planejar treino neste dia"}</button>}
     {confirmaFolga && <Dica estado="atencao" role="status">O treino deste dia será retirado. Toque de novo em até 3 segundos.</Dica>}

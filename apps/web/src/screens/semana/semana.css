@@ -60,7 +60,7 @@
 .sem-tela header>p:last-child,.sem-nota>p,.sem-tela .card>h2+p{margin-top:4px}
 .sem-tela .card{border-radius:22px}
 .sem-tela .fx{margin-bottom:0}
-.sem-grade{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:stretch}
+.sem-grade{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start}
 .sem-grade:empty,.sem-dia .sem-acts:empty{display:none}
 .sem-grade>*{min-width:0}
 @container casca (min-width:760px){
@@ -78,12 +78,14 @@
 .sem-dia h3,.sem-ex h3{font-size:16px}
 .sem-dia .sem-acts{margin-top:auto;padding-top:8px}
 .sem-tela .sem-acts .btn{flex:0 1 auto;min-width:44px;max-width:100%;white-space:normal;text-align:center}
+.sem-dia .sem-acts .btn{white-space:nowrap}
 .sem-tela .btn,.sem-rodape .btn,.sem-opcoes .btn{border-radius:22px}
 .sem-tela .sem-pq{padding-top:8px}
 .sem-tela .sem-motivos{padding-left:0;list-style:none;gap:8px}
 .sem-tela :is(.small,.dica){max-width:65ch}
 .sem-nota>.dica:first-child{margin-bottom:4px}
 .sem-volume{--g2:color-mix(in srgb,var(--acc) 70%,var(--sup))}
+.sem-volume .gr-v-lista{max-width:480px}
 .sem-volume .gr-v-nm{overflow-wrap:anywhere}
 .sem-volume .gr-v-lista{padding-inline:2px}
 .sem-volume .gr-tip{max-width:100%;white-space:normal}

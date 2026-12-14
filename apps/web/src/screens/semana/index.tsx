@@ -40,7 +40,7 @@ function EstadoDia({ d, titulo }: { d: Dia; titulo?: string }) {
 }
 
 function Presenca({ d }: { d: Dia }) {
-  return (marcavel(d) || podeDesmarcar(d)) && <button type="button" class="btn ghost" onClick={(e) => abrirFalta(d, e.currentTarget)}>
+  return (marcavel(d) || podeDesmarcar(d)) && <button type="button" class="btn" onClick={(e) => abrirFalta(d, e.currentTarget)}>
     {podeDesmarcar(d) ? "Corrigir presença" : "Marcar presença"}
   </button>;
 }
@@ -77,7 +77,6 @@ function DiaCard({ d, principal }: { d: Dia; principal: boolean }) {
     {d.cardio && <Dica estado="info">Cardio · {d.cardio.minutes} min · {C.INTENSITIES[d.cardio.intensity].nm.toLowerCase()}</Dica>}
     <div class="sem-acts">
       {p && <a class={`btn${principal ? " pri lg" : ""}`} href={href("semana", ["dia", d.date])} aria-label={`Ver treino de ${diaCurto(d.date)}`}>Ver</a>}
-      {pode && d.kind !== "folga" && <button type="button" class="btn" onClick={(e) => abrirTrocar(d, e.currentTarget)}>Trocar geração</button>}
       {pode && <button type="button" class="btn" onClick={(e) => abrirMover(d, e.currentTarget)}>{d.kind !== "folga" ? "Mover" : "Planejar"}</button>}
       {semTreino(d) && <button type="button" class={`btn${principal ? " pri lg" : ""}`} onClick={async () => {
         if (await gerarTreino(d.date)) pulsa(cartao.current);
