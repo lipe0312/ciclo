@@ -1347,7 +1347,6 @@ catch (e) { falhou = true; if (!e?.impresso) console.log(`✖ ${e?.message ?? e}
 console.log(falhou ? `\n✖ ${nome}: falhou no passo ${n}` : `\n✔ ${nome}: ${n} passos ok`);
 process.exit(falhou ? 1 : 0);
 
-<<<<<<< HEAD
 // #423 Mapa de dores (390 px): marcar ombro direito forte na folha grande, salvar (a linha aparece e o servidor grava), buscar "batata"
 // → Panturrilha, e o Esc fecha a folha devolvendo o foco ao "Ver detalhes". Dado fictício de um cenário vazio.
 async function dores(c) {
