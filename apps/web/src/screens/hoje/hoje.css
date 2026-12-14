@@ -65,27 +65,6 @@ a.hm-marco:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 .hm-marco-t{font-size:13px;font-weight:700;line-height:1.25}
 .hm-marco-cta{color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:2px}
 
-/* #73 médias da semana: 3 cards, scroll com snap no celular */
-.hm-medias{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(148px,44%);gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;padding-bottom:2px}
-.hm-medias::-webkit-scrollbar{display:none}
-.hm-medias:focus-visible{outline:3px solid var(--foco);outline-offset:2px;border-radius:var(--r)}
-@media (min-width:700px){.hm-medias{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}}
-.hm-media{scroll-snap-align:start;display:flex;flex-direction:column;gap:2px;min-width:0;min-height:196px;background:var(--sup);border:1px solid var(--borda);border-radius:var(--r);padding:12px}
-.hm-media.vazio{border-style:dashed;background:transparent}
-.hm-media.vazio .btn{width:100%}
-.hm-media-v{margin:4px 0 0;white-space:nowrap}
-.hm-media-n{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
-.hm-barras{position:relative;display:flex;align-items:flex-end;gap:4px;height:56px;margin:10px 0 6px;border-bottom:1px solid var(--borda)}
-.hm-b{flex:1;height:calc(var(--h) * 1%);background:var(--txt);border-radius:3px 3px 0 0;transform:scaleY(0);transform-origin:bottom;transition:transform 600ms var(--ease) calc(var(--i) * 40ms)}
-.hm-b.hoje{background:repeating-linear-gradient(135deg,var(--acc-bg) 0 3px,var(--hatch) 3px 6px)}
-.hm-b.nada{background:var(--borda-ctrl)} /* #77 dia sem dado: ≥ 3:1 contra o cartão (elemento gráfico) */
-.vis .hm-b{transform:scaleY(1)}
-.hm-meta-l{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--borda-ctrl);pointer-events:none}
-.hm-vs{margin-top:auto}
-/* #77 sem nenhuma média: um cartão de chamada com os 3 links */
-.hm-medias-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.hm-medias-links .btn{flex:1 1 140px}
-
 /* #73 atalhos 2×3 */
 .hm-atalhos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .hm-atalho{display:flex;align-items:center;gap:10px;min-height:64px;padding:10px 12px;background:var(--sup);border:1px solid var(--borda);border-radius:var(--r);color:inherit;text-decoration:none;transition:border-color var(--dur-1) var(--ease)}
@@ -97,7 +76,6 @@ a.hm-marco:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 
 @media (prefers-reduced-motion:reduce){
   .hm-sai,.hm-atalho{transition:none}
-  .hm-b{transform:none;transition:none}
 }
 
 /* #159 resumo de treino (Semana | Mês) e peso/medidas resumidos */
