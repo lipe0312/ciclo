@@ -54,6 +54,7 @@ export * from "./superserie.ts";
 export * from "./catalog-eficiencia.ts";
 export * from "./mcp.ts";
 export * from "./comida-conversa.ts";
+export * from "./comida-proposta.ts";
 export * from "./comida-correcao.ts";
 export * from "./gerador.ts";
 export * from "./saude-avisos.ts";

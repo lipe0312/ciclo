@@ -43,10 +43,11 @@ function TextoIa({ texto }: { texto: string }) {
 }
 
 /** Bolha da IA: avatar Esporos de 24 px (só na 1ª do grupo) + bolha + horário. */
-function LinhaIa({ m, avatar, larga = false, cls = "", children }: { m: MsgChat; avatar: boolean; larga?: boolean; cls?: string; children?: ComponentChildren }) {
-  return <div class={`ch-ia-linha${larga ? " ch-larga" : ""}`}>
+function LinhaIa({ m, avatar, larga = false, cls = "", children, cartoes }: { m: MsgChat; avatar: boolean; larga?: boolean; cls?: string; children?: ComponentChildren; cartoes?: ComponentChildren }) {
+  return <div class={`ch-ia-linha${larga ? " ch-larga" : ""}${cartoes ? " ch-com-cartoes" : ""}`}>
     <span class="ch-av" aria-hidden="true">{avatar && <Simbolo px={24} />}</span>
-    <div class={`ch-msg ia ${cls}`.trim()}>{children}<p class="ch-carimbo">{hhmm(m.criadaEm)}</p></div>
+    {children && <div class={`ch-msg ia ${cls}`.trim()}>{children}<p class="ch-carimbo">{hhmm(m.criadaEm)}</p></div>}
+    {cartoes && <div class="ch-cartoes">{cartoes}{!children && <span class="ch-carimbo">{hhmm(m.criadaEm)}</span>}</div>}
   </div>;
 }
 
@@ -67,9 +68,14 @@ function Balao({ m, e, i, lida, avatar }: { m: MsgChat; e: Envio; i: number; lid
     <Dica estado="atencao" role="status" texto>{m.texto}</Dica>
     {m.tentar && <button type="button" class="btn" disabled={chat.pensando} onClick={() => void tentarDeNovo(m.id, e)}><Icon id="cycle" />Tentar de novo</button>}
   </LinhaIa>;
-  return <LinhaIa m={m} avatar={avatar} larga={!!m.propostas?.length}>
-    <TextoIa texto={m.texto} />
-    {m.propostas?.map((p) => <CardProposta key={p.id} p={p} provedor={e.caminho.chave?.provedor ?? null} onMuda={propostaMudou} onResposta={novaResposta} desfazer />)}
+  const comida = m.propostas?.filter((p) => p.previa?.tipo === "comida") ?? [];
+  const outras = m.propostas?.filter((p) => p.previa?.tipo !== "comida") ?? [];
+  const conversaId = chat.conversaId;
+  const cartao = (p: NonNullable<MsgChat["propostas"]>[number]) =>
+    <CardProposta key={p.id} p={p} provedor={e.caminho.chave?.provedor ?? null} onMuda={propostaMudou}
+      onResposta={(r) => novaResposta(r, conversaId)} desfazer />;
+  return <LinhaIa m={m} avatar={avatar} larga={!!outras.length} cartoes={comida.length ? comida.map(cartao) : undefined}>
+    {(!comida.length || outras.length > 0) && <><TextoIa texto={m.texto} />{outras.map(cartao)}</>}
   </LinhaIa>;
 }
 

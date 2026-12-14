@@ -8,8 +8,8 @@ import {
   limparArgsProposta, montarPedido, motivoChat, pedeAChave, resultadoDeFerramenta, rotinaDevida, schemaDaProposta, textoDaRotina, turnoDoDono, validarRotina,
 } from "@ciclo/core/cerebro-chat";
 import type { Chamada, FerramentaChat, MotivoChat, RotinaChat, Turno } from "@ciclo/core/cerebro-chat";
-import { PROVEDORES_IA, aparelhosFaltando, classify, custoIaUsd, hydrate, pedidoDaAcao, validarSchema, validateItems } from "@ciclo/core";
-import type { CompactItem, ProvedorIa, Schema } from "@ciclo/core";
+import { PROVEDORES_IA, aparelhosFaltando, classify, custoIaUsd, hydrate, pedidoDaAcao, podeRegistrarPropostaComida, validarSchema, validateItems } from "@ciclo/core";
+import type { CompactItem, InterpretacaoComida, ProvedorIa, RefeicaoPropostaChat, Schema } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, id, json, oneOf, readJson, str } from "./http.ts";
@@ -18,6 +18,8 @@ import { EMPTY_MSG, buildDayInput, listGyms } from "./db.ts";
 import { TOOLS, saveCompact } from "./mcp.ts";
 import type { Tool } from "./mcp-tipos.ts";
 import { today } from "./mcp-tipos.ts";
+import { aprovacaoDe } from "./mcp-comida.ts";
+import { lerPrevia } from "./mcp-previa.ts";
 import { ciclo_contexto } from "./mcp-contexto.ts";
 import { lerTreinoDoDia } from "./semana.ts";
 import { mapaPersonalizados } from "./exercicio-personalizado.ts";
@@ -44,7 +46,17 @@ export const ferramentasChat = () => doChat().lista;
 
 // ---------- prévia de cada proposta (nada grava) ----------
 type Previa = { tipo: "treino"; data: string; nome?: string; antes: string[]; depois: string[]; avisos: string[] }
-  | { tipo: "comida"; data: string; nDias: number; refeicoes: { refeicao: string; resumo: string; kcal: number; proteina: number }[]; totalDoDiaDepois: unknown; duvidas: string[]; escolha: boolean };
+  | PreviaComida;
+type PreviaComida = { tipo: "comida"; data: string; nDias: number; refeicoes: RefeicaoPropostaChat[]; totalDoDiaDepois: unknown; duvidas: string[]; escolha: boolean };
+type SimulacaoComida = {
+  previa?: boolean; token?: string; escolha?: unknown; duvidas?: string[];
+  dias?: DiaSimulado[];
+} & DiaSimulado;
+type DiaSimulado = {
+  data?: string; totalDoDiaDepois?: unknown;
+  refeicoes?: { refeicao: string; resumo: string; kcal: number; proteina: number; acao: string }[];
+};
+type DiaInterpretado = InterpretacaoComida & Parameters<typeof podeRegistrarPropostaComida>[1]["dias"][number];
 const linhaItem = (i: { nm: string; sets: number; reps: number[] }) => `${i.nm} ${i.sets}×${i.reps.join("–")}`;
 
 /** Treino do dia: as mesmas checagens do saveCompact (academia da conta, aparelho, hidratação, validador), sem gravar. */
@@ -64,13 +76,30 @@ async function previaTreino(env: Env, uid: string, a: Record<string, unknown>): 
   return { ok: true, previa: { tipo: "treino", data: d, nome: typeof a.nome === "string" ? a.nome.slice(0, 80) : undefined, antes: (atual?.plan?.items ?? []).map(linhaItem), depois: items.map(linhaItem), avisos: todos.map((i) => i.msg).slice(0, 4) } };
 }
 
-/** Comida: a própria ferramenta do MCP com simular:true (só prévia, a preferência de aprovação não pula). */
-async function previaComida(env: Env, uid: string, t: Tool, a: Record<string, unknown>): Promise<{ ok: true; previa: Previa } | { ok: false; problemas: string[] }> {
-  const o = await t.run({ ...a, simular: true }, env, uid) as Record<string, any>;
-  if (o?.previa !== true) return { ok: false, problemas: ["não deu para montar a prévia"] };
-  const dias = Array.isArray(o.dias) ? o.dias : [o];
-  const refeicoes = dias.flatMap((x: any) => (x.refeicoes ?? []).map((r: any) => ({ refeicao: String(r.refeicao), resumo: String(r.resumo ?? "").slice(0, 300), kcal: Math.round(Number(r.kcal) || 0), proteina: Math.round(Number(r.proteina) || 0) })));
-  return { ok: true, previa: { tipo: "comida", data: String(dias[0]?.data ?? today()), nDias: dias.length, refeicoes, totalDoDiaDepois: dias[0]?.totalDoDiaDepois ?? null, duvidas: (o.duvidas ?? []).slice(0, 2).map(String), escolha: !!o.escolha } };
+async function dadosPreviaComida(env: Env, uid: string, o: SimulacaoComida, token: string) {
+  const lida = await lerPrevia<{ interp: DiaInterpretado } | { dias: DiaInterpretado[] }>(env, uid, "comida_registrar", token);
+  const interpretados = "payload" in lida ? "dias" in lida.payload ? lida.payload.dias : [lida.payload.interp] : [];
+  const dias = o.dias ?? [o];
+  const refeicoes = dias.flatMap((dia) => (dia.refeicoes ?? []).map((r): RefeicaoPropostaChat => {
+    const ref = interpretados.find((i) => i.data === dia.data)?.refeicoes.find((i) => i.refeicao === r.refeicao);
+    return {
+      refeicao: r.refeicao, resumo: String(r.resumo ?? "").slice(0, 300), kcal: Math.round(Number(r.kcal) || 0), proteina: Math.round(Number(r.proteina) || 0), data: dia.data,
+      ...(ref && { hora: `~${ref.hora}`, texto: String(ref.texto ?? "").slice(0, 300),
+        itens: (Array.isArray(ref.itens) ? ref.itens : []).map(({ nome, texto, key, g, faixa, kcal, prot }) => ({ nome, texto, key, g, faixa, kcal, prot })) }),
+    };
+  }));
+  const previa: PreviaComida = { tipo: "comida", data: dias[0]?.data ?? today(), nDias: dias.length, refeicoes, totalDoDiaDepois: dias[0]?.totalDoDiaDepois ?? null, duvidas: (o.duvidas ?? []).slice(0, 2), escolha: !!o.escolha };
+  const temRegistroNovo = dias.some((d) => d.refeicoes?.some((r) => r.acao !== "duplicado"
+    && refeicoes.some((ref) => ref.data === d.data && ref.refeicao === r.refeicao && ref.itens?.length)));
+  return { previa, interpretados, temRegistroNovo };
+}
+
+async function previaComida(env: Env, uid: string, t: Tool, a: Record<string, unknown>): Promise<{ ok: true; previa: PreviaComida; registroDireto: boolean } | { ok: false; problemas: string[] }> {
+  const o = await t.run({ ...a, simular: true }, env, uid) as SimulacaoComida;
+  if (o?.previa !== true || !o.token) return { ok: false, problemas: ["não deu para montar a prévia"] };
+  const { previa, interpretados, temRegistroNovo } = await dadosPreviaComida(env, uid, o, o.token);
+  const registroDireto = podeRegistrarPropostaComida(await aprovacaoDe(env, uid), { ...previa, dias: interpretados, temRegistroNovo });
+  return { ok: true, previa, registroDireto };
 }
 
 async function montarPrevia(env: Env, uid: string, nome: string, args: Record<string, unknown>) {
@@ -82,7 +111,7 @@ async function montarPrevia(env: Env, uid: string, nome: string, args: Record<st
   catch (e) { return { ok: false as const, problemas: [e instanceof HttpError ? e.message : "erro ao montar a prévia"] }; }
 }
 
-export interface PropostaOut { id: string; ferramenta: string; args: Record<string, unknown>; previa: Previa; status: string; resultado?: unknown; criadoEm: number }
+export interface PropostaOut { id: string; ferramenta: string; args: Record<string, unknown>; previa: Previa; status: string; resultado?: unknown; criadoEm: number; registroDireto?: boolean }
 /** O teto de args e previa na 0029 (CHECK length ≤ 16000): acima disso, recusa antes de gravar. */
 const JSON_MAX = 16_000;
 const cabe = (v: unknown) => JSON.stringify(v ?? null).length <= JSON_MAX;
@@ -139,7 +168,7 @@ export async function responderComChave(env: Env, uid: string, provedor: Provedo
 
 /** Uma chamada de ferramenta do modelo. Nunca grava no domínio: leitura devolve o resultado; escrita vira proposta. */
 /** #355 Campos de texto livre de uma proposta (e o que estiver dentro deles); IDs, datas e números ficam como estão. */
-const TEXTO_PROPOSTA = new Set(["texto", "nome", "motivo", "descricao", "quantidade", "resposta", "nota", "obs", "observacao"]);
+const TEXTO_PROPOSTA = new Set(["texto", "nome", "motivo", "descricao", "quantidade", "resposta", "nota", "obs", "observacao", "resumo", "duvidas"]);
 function limparTextoProposta<T>(v: T, ia: (t: string) => string, livre = false, prof = 0): T {
   if (typeof v === "string") return (livre ? ia(v) : v) as T;
   if (prof > 8 || v == null || typeof v !== "object") return v;
@@ -159,13 +188,23 @@ async function executar(env: Env, uid: string, c: Chamada, origem: Origem, propo
   // aprovar noutro dia grava exatamente o dia que a prévia mostrou (sem recalcular "hoje"/"ontem")
   // #355 o texto livre da proposta (texto, nome, motivo…) vem da IA: filtrado antes de ir ao D1 e à tela
   const ia = (await limpador(env, uid)).ia;
-  const args = limparTextoProposta(fixarDataProposta(t.name, pedidos, p.previa, today()), ia), previa = limparTextoProposta(p.previa, ia);
+  const args = limparTextoProposta(fixarDataProposta(t.name, pedidos, p.previa, today()), ia);
+  const previa = previaParaGuardar(limparTextoProposta(p.previa, ia));
   if (!cabe(args) || !cabe(previa)) return resultadoDeFerramenta({ proposta: false, problemas: ["proposta grande demais"], proximoPasso: "mande menos itens" });
   const pid = id(), now = Date.now();
   await env.DB.prepare("INSERT INTO chat_proposta (user_id, id, conversa_id, pedido_id, ferramenta, args, previa, status, criado_em) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pendente', ?8)")
     .bind(uid, pid, origem.conversaId ?? null, origem.pedidoId ?? null, t.name, JSON.stringify(args), JSON.stringify(previa), now).run();
-  propostas.push({ id: pid, ferramenta: t.name, args, previa, status: "pendente", criadoEm: now });
-  return resultadoDeFerramenta({ proposta: true, gravado: false, previa, proximoPasso: "o app mostra a prévia com Aprovar, Corrigir e Pedir alteração; diga em 1 frase o que muda e não diga que gravou" });
+  propostas.push({ id: pid, ferramenta: t.name, args, previa, status: "pendente", criadoEm: now,
+    ...(origem.conversaId && !origem.pedidoId && "registroDireto" in p && p.registroDireto ? { registroDireto: true } : {}) });
+  const resumo = previa.tipo === "comida" ? {
+    ...previa, refeicoes: previa.refeicoes.map(({ refeicao, resumo, kcal, proteina }) => ({ refeicao, resumo, kcal, proteina: Math.round(proteina) })),
+  } : previa;
+  return resultadoDeFerramenta({ proposta: true, gravado: false, previa: resumo, proximoPasso: "o app mostra a prévia com Aprovar, Corrigir e Pedir alteração; diga em 1 frase o que muda e não diga que gravou" });
+}
+
+function previaParaGuardar(previa: Previa): Previa {
+  if (previa.tipo !== "comida" || cabe(previa)) return previa;
+  return { ...previa, refeicoes: previa.refeicoes.map(({ itens: _itens, texto: _texto, ...r }) => r) };
 }
 
 // ---------- aprovar / corrigir / pedir alteração ----------
@@ -180,7 +219,7 @@ const lerProposta = (env: Env, uid: string, pid: string) =>
   env.DB.prepare("SELECT id, conversa_id, pedido_id, ferramenta, args, previa, status, resultado, criado_em FROM chat_proposta WHERE user_id = ?1 AND id = ?2").bind(uid, pid).first<PropostaRow>();
 
 /** Grava de verdade, pelo mesmo caminho validado do MCP. Comida: prévia nova + confirmar (uso único). */
-async function aplicar(env: Env, uid: string, ferramenta: string, args: Record<string, unknown>): Promise<unknown> {
+async function aplicar(env: Env, uid: string, ferramenta: string, args: Record<string, unknown>, automatico: boolean, corrigido: boolean, ia: (t: string) => string) {
   const t = POR_NOME.get(ferramenta);
   if (!t) throw new HttpError(400, "ferramenta indisponível");
   const erros = validarSchema(t.inputSchema as Schema, args);
@@ -188,11 +227,17 @@ async function aplicar(env: Env, uid: string, ferramenta: string, args: Record<s
   if (ferramenta === "ciclo_salvar_treino_do_dia") {
     const r = await saveCompact(env, uid, { ...args, motivo: typeof args.motivo === "string" && args.motivo ? args.motivo : "proposta do Chat aprovada" }) as { salvo?: boolean; motivo?: string; problemas?: { msg: string; severity: string }[] };
     if (!r.salvo) throw new HttpError(409, r.motivo ?? r.problemas?.filter((p) => p.severity === "erro").map((p) => p.msg).join("; ") ?? "o treino não passou na validação");
-    return r;
+    return { resultado: r };
   }
-  const prev = await t.run({ ...args, simular: true }, env, uid) as { token?: string };
+  const prev = await t.run({ ...args, simular: true }, env, uid) as SimulacaoComida;
   if (!prev?.token) throw new HttpError(409, "não deu para montar a prévia de novo");
-  return t.run({ confirmar: prev.token, ...(typeof args.modo === "string" && args.modo !== "auto" ? { modo: args.modo } : {}) }, env, uid);
+  const dados = automatico || corrigido ? await dadosPreviaComida(env, uid, prev, prev.token) : undefined;
+  if (automatico && dados && !podeRegistrarPropostaComida(await aprovacaoDe(env, uid), {
+    ...dados.previa, dias: dados.interpretados, temRegistroNovo: dados.temRegistroNovo,
+  })) throw new HttpError(422, "Confira a proposta e toque em Aprovar.");
+  const previa = corrigido && dados ? previaParaGuardar(limparTextoProposta(dados.previa, ia)) : undefined;
+  const resultado = await t.run({ confirmar: prev.token, ...(typeof args.modo === "string" && args.modo !== "auto" ? { modo: args.modo } : {}) }, env, uid);
+  return { resultado, previa };
 }
 
 export function registerChatIa(on: (m: string, p: string, h: Handler) => void) {
@@ -242,9 +287,14 @@ export function registerChatIa(on: (m: string, p: string, h: Handler) => void) {
     const pid = idOk(p.id, "proposta");
     const atual = await lerProposta(env, u.id, pid);
     if (!atual) throw new HttpError(404, "proposta não encontrada");
+    const automatico = b.automatico === true;
+    if (automatico && (atual.ferramenta !== "ciclo_comida_registrar" || !atual.conversa_id || atual.pedido_id || b.args != null)) {
+      throw new HttpError(400, "Confira a proposta e toque em Aprovar.");
+    }
     const previa = parse(atual.previa) as { data?: string } | null;
     // #355 a correção (Corrigir) também é texto livre que vai para chat_proposta.args
-    let args = b.args != null ? limparTextoProposta(limparArgsProposta(b.args), (await limpador(env, u.id)).ia) : parse(atual.args) ?? {};
+    const ia = b.args != null ? (await limpador(env, u.id)).ia : (t: string) => t;
+    let args = b.args != null ? limparTextoProposta(limparArgsProposta(b.args), ia) : parse(atual.args) ?? {};
     // Corrigir não muda o dia mostrado na prévia: treino sempre no dia da prévia; comida sem data explícita, idem
     if (b.args != null && typeof previa?.data === "string") {
       if (atual.ferramenta === "ciclo_salvar_treino_do_dia") args = { ...args, date: previa.data };
@@ -253,21 +303,23 @@ export function registerChatIa(on: (m: string, p: string, h: Handler) => void) {
     if (!cabe(args)) throw new HttpError(413, "correção grande demais");
     const trava = await env.DB.prepare("UPDATE chat_proposta SET status = 'aplicando' WHERE user_id = ?1 AND id = ?2 AND status = 'pendente' RETURNING id").bind(u.id, pid).first();
     if (!trava) throw new HttpError(409, `esta proposta já foi ${atual.status === "aprovada" ? "aprovada" : "resolvida"}`);
-    let out: unknown;
-    try { out = await aplicar(env, u.id, atual.ferramenta, args); }
+    let out: Awaited<ReturnType<typeof aplicar>>;
+    try { out = await aplicar(env, u.id, atual.ferramenta, args, automatico, b.args != null, ia); }
     catch (e) {
       await soltar(env, u.id, pid);
       throw e instanceof HttpError ? e : new HttpError(500, "não deu para aplicar agora");
     }
     const now = Date.now();
+    const previaNova = out.previa && cabe(out.previa) ? JSON.stringify(out.previa) : atual.previa;
+    const resultado = resultadoCurto(out.resultado);
     // gravou: a proposta sai de 'aplicando' mesmo se o resultado não couber (o resultado é só registro)
     await env.DB.batch([
-      env.DB.prepare("UPDATE chat_proposta SET status = 'aprovada', args = ?3, resultado = ?4, resolvido_em = ?5 WHERE user_id = ?1 AND id = ?2").bind(u.id, pid, JSON.stringify(args), resultadoCurto(out), now),
+      env.DB.prepare("UPDATE chat_proposta SET status = 'aprovada', args = ?3, resultado = ?4, resolvido_em = ?5, previa = ?6 WHERE user_id = ?1 AND id = ?2").bind(u.id, pid, JSON.stringify(args), resultado, now, previaNova),
       // a proposta de um pedido da rotina aplica o pedido (sai da faixa)
       env.DB.prepare("UPDATE inbox SET status = 'aplicado' WHERE user_id = ?1 AND id = ?2").bind(u.id, atual.pedido_id ?? ""),
     ]);
     await subirVersao(env, u.id); // #114 o app aberto atualiza
-    return json({ proposta: outP({ ...atual, args: JSON.stringify(args), status: "aprovada", resultado: JSON.stringify(out ?? null) }) });
+    return json({ proposta: outP({ ...atual, args: JSON.stringify(args), status: "aprovada", resultado, previa: previaNova }) });
   });
 
   on("POST", "/api/chat/propostas/:id/descartar", async (_req, env, p, u) => {
