@@ -8,6 +8,7 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { SeletorAparencia } from "../../lib/aparencia/seletor.tsx";
 import { aparenciaNaFila, gravar } from "../../lib/aparencia/index.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 type Estado = "" | "salvando" | "salvo" | "fila" | "erro";
 
@@ -48,8 +49,8 @@ export function Aparencia({ conta: daTela }: { conta?: string }) {
       {estado === "fila" && <Dica estado="atencao">Salvo no aparelho; envia quando voltar a conexão</Dica>}
     </div>
     {precisaFaceId && <div class="note warn" role="alert"><Icon id="warn" /><span>Confirme com o Face ID para salvar a aparência na conta. A escolha vale neste aparelho.
-      {" "}<button type="button" class="btn sm" onClick={() => void confirmar()}>Confirmar com Face ID</button></span></div>}
+      {" "}<Botao onClick={() => void confirmar()}>Confirmar com Face ID</Botao></span></div>}
     {estado === "erro" && <div class="note entrar-erro" role="alert"><Icon id="warn" /><span>Não deu para salvar agora. A escolha vale neste aparelho.
-      {" "}<button type="button" class="btn sm" onClick={() => void tentarDeNovo()}>Tentar de novo</button></span></div>}
+      {" "}<Botao onClick={() => void tentarDeNovo()}>Tentar de novo</Botao></span></div>}
   </div>;
 }

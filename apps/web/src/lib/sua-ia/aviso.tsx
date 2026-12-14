@@ -4,6 +4,7 @@ import * as C from "@ciclo/core";
 import { Icon } from "../ui/index.tsx";
 import { dispensaAviso, dispensarAviso, useEstadoIa } from "./estado.ts";
 import "./aviso.css";
+import { BotaoIcone } from "../ui/botao.tsx";
 
 export function AvisoIa() {
   const e = useEstadoIa(true);
@@ -12,7 +13,7 @@ export function AvisoIa() {
   return <div class="note aviso-ia" role="status">
     <Icon id={a.id === "expirou" ? "warn" : "chat"} />
     <a class="link44 aviso-ia-txt" href={a.href}>{a.texto}</a>
-    <button type="button" class="btn ghost sm aviso-ia-x" aria-label="Dispensar o aviso por 7 dias" onClick={() => dispensarAviso(a)}><Icon id="x" /></button>
+    <BotaoIcone icone="x" cls="aviso-ia-x" rotulo="Dispensar o aviso por 7 dias" onClick={() => dispensarAviso(a)} />
   </div>;
 }
 

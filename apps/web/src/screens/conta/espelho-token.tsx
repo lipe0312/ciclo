@@ -6,6 +6,7 @@ import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 interface Tok { id: string; createdAt: number; expiresAt: number; revokedAt: number | null; lastUsedAt: number | null; estado: "ativo" | "vencido" | "revogado" }
 interface Estado { autorizado: boolean; tokens: Tok[] }
@@ -42,12 +43,12 @@ export function TokenEspelho() {
     <p class="small sub">Todo domingo de madrugada o ambiente de testes copia esta conta sozinho: só números e estrutura, sem nome, e-mail nem texto que você escreveu. O token só lê essa cópia e vence em 90 dias.</p>
     <p class="small" role="status">{ativo ? <>Token ativo até <b>{dia(ativo.expiresAt)}</b> · último uso: {dia(ativo.lastUsedAt)}</> : "Nenhum token ativo: a cópia semanal está parada."}</p>
     {novo && <div class="note" role="status"><Icon id="key" /><span class="conta-quebra">Copie agora e guarde no staging (o passo a passo está no guia de deploy). Ele não aparece de novo e o anterior foi revogado.<br /><code class="mono conta-quebra">{novo}</code></span></div>}
-    {novo && <button type="button" class="btn full" style="min-height:44px" onClick={() => void copiar()}>Copiar token</button>}
+    {novo && <Botao cheio style="min-height:44px" onClick={() => void copiar()}>Copiar token</Botao>}
     {confirmando && <p class="small" role="alert" style="margin-top:8px">Revogar o token? A cópia de domingo para até você gerar outro.</p>}
     <div class="row wrapx" style="gap:8px">
-      <button type="button" class="btn" disabled={busy || !st.autorizado} style="min-height:44px;flex:1" onClick={() => void gerar()}><Icon id="key" />{ativo ? "Gerar outro" : "Gerar token"}</button>
-      {ativo && <button type="button" class={confirmando ? "btn danger" : "btn"} disabled={busy} style="min-height:44px;flex:1" onClick={() => void revogar()}>{confirmando ? "Confirmar revogação" : "Revogar"}</button>}
-      {confirmando && <button type="button" class="btn ghost" style="min-height:44px" onClick={() => setConfirmando(false)}>Cancelar</button>}
+      <Botao disabled={busy || !st.autorizado} style="min-height:44px;flex:1" onClick={() => void gerar()}><Icon id="key" />{ativo ? "Gerar outro" : "Gerar token"}</Botao>
+      {ativo && <Botao v={confirmando ? "perigo" : "sec"} disabled={busy} style="flex:1" onClick={() => void revogar()}>{confirmando ? "Confirmar revogação" : "Revogar"}</Botao>}
+      {confirmando && <Botao v="texto" style="min-height:44px" onClick={() => setConfirmando(false)}>Cancelar</Botao>}
     </div>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
   </>;

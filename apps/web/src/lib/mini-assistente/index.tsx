@@ -7,6 +7,7 @@ import { S, commit } from "../store/index.ts";
 import { profileChanged } from "../store/regras.ts";
 import { Icon, toast } from "../ui/index.tsx";
 import { textoDoErro } from "../aviso/texto.ts";
+import { Botao } from "../ui/botao.tsx";
 
 export interface PassoMini {
   id: string; title: string; sub?: string;
@@ -46,14 +47,14 @@ export function MiniAssistente({ tela, passos, concluir = "Concluir", onFim, onM
     finally { setBusy(false); }
   };
   return <div class="pp mini-ass" data-assistente={tela}>
-    <div class="pp-top"><button type="button" class="btn" disabled={step === 0} onClick={() => setI(step - 1)} aria-label="Voltar um passo"><Icon id="back" />Voltar</button>
+    <div class="pp-top"><Botao disabled={step === 0} onClick={() => setI(step - 1)} aria-label="Voltar um passo"><Icon id="back" />Voltar</Botao>
       <span class="small sub num" aria-hidden="true">{step + 1} de {n}</span>
-      <button type="button" class="btn ghost" disabled={busy} onClick={manual}>Fazer manual</button></div>
+      <Botao v="texto" disabled={busy} onClick={manual}>Fazer manual</Botao></div>
     <div class="pp-bar" role="progressbar" aria-label="Progresso do assistente" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
     <h1 class="pp-q">{P.title}</h1>{P.sub && <p class="sub pp-sub">{P.sub}</p>}
     <div class="pp-body">{P.tela()}</div>
     <div class="pp-cta">{ultimo
-      ? <button type="button" class="btn pri lg full" disabled={busy || P.ok === false} onClick={fim}><Icon id="check" />{busy ? "Salvando…" : concluir}</button>
-      : <button type="button" class="btn pri lg full" disabled={P.ok === false} onClick={() => setI(step + 1)}>{P.pular ? "Pular" : "Continuar"}<Icon id="arrow" /></button>}</div>
+      ? <Botao v="pri" grande cheio disabled={busy || P.ok === false} onClick={fim}><Icon id="check" />{busy ? "Salvando…" : concluir}</Botao>
+      : <Botao v="pri" grande cheio disabled={P.ok === false} onClick={() => setI(step + 1)}>{P.pular ? "Pular" : "Continuar"}<Icon id="arrow" /></Botao>}</div>
   </div>;
 }

@@ -22,6 +22,7 @@ import { conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, sel
 import { criarPasskey, temPasskey } from "./webauthn.ts";
 import { Privacidade, Termos } from "../legal/index.tsx";
 import "./entrar.css";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailMascarado: string | null; por: string; expiresAt: number; fimTestes?: string | null }
 type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
@@ -124,12 +125,12 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   if (noApp.app) return <AvisoApp info={noApp} link={`${location.origin}/${codigo ? `#convite/${codigo}` : ""}`} />;
   if (fatal) return <div class="entrar"><div class="note entrar-erro" role="alert"><Icon id="warn" />{fatal}</div>
     <p class="sub">Sem convite válido? Peça um novo a quem administra o app.</p>
-    <button type="button" class="btn" onClick={onSair}><Icon id="back" />Voltar ao início</button></div>;
+    <Botao onClick={onSair}><Icon id="back" />Voltar ao início</Botao></div>;
   if (modo === "convite" && !prev) return <div class="entrar" aria-busy="true"><p class="sub">Abrindo o convite…</p></div>;
 
   const aviso = erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>;
   const verificacao = robo && siteKey && <Turnstile key={tsVez} siteKey={siteKey} invisivel onToken={setToken} onErro={() => setErro("Não deu para carregar a verificação contra robôs. Confira a internet e tente de novo.")} />;
-  const cta = (label = "Continuar") => <button type="submit" class="btn pri lg full" disabled={busy || !pode[etapa]}>{label}<Icon id="arrow" /></button>;
+  const cta = (label = "Continuar") => <Botao v="pri" grande cheio type="submit" disabled={busy || !pode[etapa]}>{label}<Icon id="arrow" /></Botao>;
   const form = (onOk: () => void, conteudo: ComponentChildren) =>
     <form class="cad-form" onSubmit={(e) => { e.preventDefault(); if (pode[etapa] && !busy) onOk(); }} noValidate>{conteudo}</form>;
 
@@ -138,7 +139,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
   return <div class="entrar cad">
     <div class="cad-top">
-      <button type="button" class="btn ghost" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo" || etapa === "instalar"}><Icon id="back" />Voltar</button>
+      <Botao v="texto" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo" || etapa === "instalar"}><Icon id="back" />Voltar</Botao>
       <span class="small sub num" aria-hidden="true">{reset ? `${i + 1} de ${etapas.length}` : "Passo 1 de 3"}</span>
     </div>
     <div class="pp-bar" role="progressbar" aria-label={reset ? "Progresso da recuperação" : "Cadastro: passo 1 de 3"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
@@ -205,9 +206,9 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       <h2 class="cad-como">Como você quer entrar?</h2>
       {sem && <div class="note"><Icon id="info" />{sem}</div>}
       {aviso}
-      <button type="submit" class="btn pri lg full" disabled={busy || !!sem || !contaPronta}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Face ID / digital"}</button>
+      <Botao v="pri" grande cheio type="submit" disabled={busy || !!sem || !contaPronta}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Face ID / digital"}</Botao>
       <p class="tiny sub cad-ou">Sugerido: sem senha, a chave fica no seu aparelho.</p>
-      {comGoogle && <button type="button" class="btn lg full" disabled={busy || !contaPronta} onClick={criarComGoogle}>Continuar com Google</button>}
+      {comGoogle && <Botao grande cheio disabled={busy || !contaPronta} onClick={criarComGoogle}>Continuar com Google</Botao>}
       {!contaPronta && <p class="tiny sub cad-ou" role="status">{falta.length ? `Falta: ${falta.join(", ")}.` : "Esperando a verificação contra robôs…"}</p>}
     </>)}
 
@@ -217,7 +218,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       {sem && <div class="note"><Icon id="info" />{sem}</div>}
       {verificacao}
       {aviso}
-      <button type="button" class="btn pri lg full" disabled={busy || !!sem || (robo && !token)} onClick={criar}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Criar Face ID neste aparelho"}</button>
+      <Botao v="pri" grande cheio disabled={busy || !!sem || (robo && !token)} onClick={criar}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Criar Face ID neste aparelho"}</Botao>
     </div>}
 
     {etapa === "codigos" && <Codigos codigos={codigos} okLabel={reset ? "Já guardei, abrir o app" : "Já guardei, continuar"} onOk={() => (reset ? irPara("#hoje") : setEtapa("tema"))} />}

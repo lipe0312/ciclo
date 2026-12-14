@@ -6,6 +6,7 @@ import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import "./academias.css";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 export interface Ponto { lat: number; lng: number }
 /** Posição inicial: o ponto do lugar; senão o de algum lugar já marcado; senão o Brasil inteiro. */
@@ -86,13 +87,13 @@ export function SeletorDeLocal({ ponto, endereco, onChange }: { ponto: Ponto | n
     <form class="lug-busca" onSubmit={buscar} role="search">
       <label class="sr" for="lug-q">Buscar endereço</label>
       <input id="lug-q" class="input" type="search" value={q} maxLength={120} placeholder="Rua, número, cidade" autocomplete="street-address" onInput={(e) => setQ(e.currentTarget.value)} />
-      <button type="submit" class="btn" disabled={ocupado}><Icon id="search" />Buscar</button>
+      <Botao type="submit" disabled={ocupado}><Icon id="search" />Buscar</Botao>
     </form>
     {achados && <ul class="lug-achados" aria-label="Resultados da busca">
       {achados.length ? achados.map((r, i) => <li key={i}><button type="button" onClick={() => { ir({ lat: r.lat, lng: r.lng }, r.label.slice(0, 160)); setAchados(null); }}><Icon id="gym" /><span>{r.label}</span></button></li>)
         : <li class="small sub" style="padding:10px 4px">Nada encontrado. Tente com a cidade ou toque no mapa.</li>}</ul>}
-    <div class="row wrapx" style="gap:8px;margin:10px 0 0"><button type="button" class="btn" disabled={ocupado} onClick={minhaLocalizacao}><Icon id="target" />Usar minha localização</button>
-      {ponto && <button type="button" class="btn ghost" onClick={() => onChange(null, endereco)}>Tirar o ponto</button>}</div>
+    <div class="row wrapx" style="gap:8px;margin:10px 0 0"><Botao disabled={ocupado} onClick={minhaLocalizacao}><Icon id="target" />Usar minha localização</Botao>
+      {ponto && <Botao v="texto" onClick={() => onChange(null, endereco)}>Tirar o ponto</Botao>}</div>
     <div class="lug-end"><label class="f" for="lug-end">Endereço (opcional)</label>
       <input id="lug-end" class="input" value={endereco} maxLength={160} placeholder="Como aparece na lista" onInput={(e) => onChange(ponto, e.currentTarget.value)} /></div>
     <Mapa ponto={ponto} onPick={(p) => onChange(p, endereco)} foco={foco} rotulo="Mapa: toque para marcar onde fica o lugar" />

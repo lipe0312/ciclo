@@ -3,6 +3,7 @@ import { useRef } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { href, replace } from "../../lib/roteador/index.ts";
 import { Chip, Icon } from "../../lib/ui/index.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const TYPES: [string, string][] = [["", "Todos"], ["forca", "Força"], ["cardio", "Cardio"], ["livre", "Peso livre"], ["maquina", "Máquina"], ["cabo", "Cabo"], ["corpo", "Peso corporal"]];
 const KIND_NM: Record<string, string> = { livre: "peso livre", maquina: "máquina", cabo: "cabo", corpo: "peso corporal" };
@@ -25,9 +26,9 @@ export function Biblioteca({ query }: { query: Record<string, string> }) {
           <option value="">qualquer</option>{usedEq.map((e) => <option key={e.id} value={e.id}>{e.nm}</option>)}</select></label>
     </div>
     <p class="small sub num" style="margin:10px 0" role="status">{list.length} exercício(s)</p>
-    <div class="libgrid">{list.map((it) => <a key={it.id} class="libcard" href={href("treino", ["exercicio", it.id])}>
+    <div class="libgrid">{list.map((it) => <Cartao key={it.id} cls="libcard" href={href("treino", ["exercicio", it.id])}>
       <span class="lc-body"><b>{it.nm}</b><span class="tiny sub">{it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${KIND_NM[it.kind]}` : `cardio · ${it.units.join(" / ")}`}</span></span>
-    </a>)}</div>
+    </Cartao>)}</div>
     {!list.length && <p class="sub">Nada encontrado. Tente outra palavra ou limpe os filtros.</p>}
   </>;
 }

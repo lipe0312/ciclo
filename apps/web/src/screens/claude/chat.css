@@ -10,7 +10,7 @@ button.ch-ia{cursor:pointer}
 
 /* faixa dos pedidos da rotina */
 .ch-faixa{border:1px solid var(--borda);border-radius:var(--r);background:var(--sup)}
-.ch-faixa-btn{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:var(--alvo);padding:0 var(--sp-3);border:0;background:none;font-weight:600;font-size:14px;cursor:pointer;text-align:left}
+.ch-faixa-btn{justify-content:flex-start;color:var(--txt);text-align:left}
 .ch-faixa-btn span{flex:1}
 .ch-faixa-btn .i{width:16px;height:16px;color:var(--warn)}
 .ch-faixa-btn .ch-seta{color:var(--sub);transition:transform var(--dur-1) var(--ease)}
@@ -22,7 +22,6 @@ button.ch-ia{cursor:pointer}
 .ch-pedido .badge{flex:none}
 .ch-resp{margin-top:2px}
 .ch-acoes{gap:6px}
-.ch-acoes .btn.sm{min-height:var(--alvo)}
 .ch-mini{display:grid;gap:6px;justify-items:start}
 .ch-prompt{display:block;width:100%;padding:8px 10px;border-radius:8px;background:var(--sup-2);font-size:13px;overflow-wrap:anywhere;user-select:all;white-space:pre-wrap}
 
@@ -51,7 +50,7 @@ button.ch-ia{cursor:pointer}
 .ch-lida .i{width:12px;height:12px}
 .ch-anexo-nm{display:inline-flex;align-items:center;gap:4px;color:var(--sub)}
 .ch-anexo-nm .i{width:14px;height:14px}
-.ch-msg .btn{justify-self:start}
+.ch-msg .botao{justify-self:start}
 /* entram em cascata: 8 px de subida e fade, sem quique (M1, M10); só a 1ª entrada da conversa tem espera */
 @media (prefers-reduced-motion:no-preference){
   .ch-msg,.ch-ia-linha{animation:ch-entra var(--t-slide) var(--mola-slide) both}
@@ -114,17 +113,17 @@ button.ch-ia{cursor:pointer}
 .cv-titulo{font-size:15px}
 /* cartão de ação: a ação principal e um secundário em grade 1,3fr 1fr; o resto fica quieto, separado (P7) */
 .cv-acoes{display:grid;grid-template-columns:1.3fr 1fr;gap:var(--sp-2)}
-.cv-acoes .btn{min-width:0}
+.cv-acoes .botao{min-width:0}
 .cv-acoes-2{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
 /* numa linha só quando couber (390): botões repartem a linha, com folga menor; se não couberem, quebram */
-.cv-acoes-2 .btn{font-size:14px;flex:1 1 auto;padding-inline:var(--sp-2);gap:6px;white-space:nowrap}
+.cv-acoes-2 .botao{flex:1 1 auto;padding-inline:var(--sp-2);gap:6px;white-space:nowrap}
 .ch-prop p{margin:0}
 .ch-prop-topo{gap:8px}
 .ch-prop-comida{display:grid;gap:var(--sp-2);min-width:0;overflow-wrap:anywhere}
 .ch-prop-comida .cm-ref{margin:0;border-radius:22px}
 .ch-prop-comida .cm-ref-cab{grid-template-columns:76px minmax(0,1fr)}
-.ch-prop-comida .cm-acoes .btn{min-width:var(--alvo);border-radius:var(--r-chip)}
-.ch-prop-comida .cv-acoes-2 .btn{justify-content:flex-start;flex:0 1 auto}
+.ch-prop-comida .cm-acoes .botao{min-width:var(--alvo)}
+.ch-prop-comida .cv-acoes-2 .botao{justify-content:flex-start;flex:0 1 auto}
 .ch-prop-comida .cv-acoes-2 .danger{margin-inline-start:auto}
 .ch-prop-comida .input{font-size:16px;min-width:0}
 .ch-prop-diff{margin-top:0;overflow-wrap:anywhere}

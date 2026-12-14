@@ -14,7 +14,7 @@ import type { FoodRow } from "../../lib/store/regras.ts";
 import { diaMedias, faltandoDoDia, naoComi } from "./medias.ts";
 import { SERVER, perfilDaConta, send } from "../../lib/api/index.ts";
 import { Estado } from "../../lib/aviso/index.tsx";
-import { Card, Chip, Icon, toast } from "../../lib/ui/index.tsx";
+import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import type { EstadoDica } from "../../lib/ui/dica.tsx";
 import { Simbolo } from "../../lib/marca/index.tsx";
@@ -27,6 +27,8 @@ import { sugerirBebida } from "./bebida-regras.ts";
 import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
 import type { Ajuste } from "./cartao-refeicao.tsx";
 import "./comida.css";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const MEAL_NM_NAO: Record<Meal, string> = { cafe: "Não tomei café", almoco: "Não almocei", lanche: "Não lanchei", jantar: "Não jantei", ceia: "Sem ceia" };
 const CONF: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
@@ -48,12 +50,12 @@ function abrirSalvar(text: string, meal: Meal | null) {
     <label class="f" for="tpl-name">Nome (ex.: Marmita, Café padrão)</label>
     <input id="tpl-name" class="input" maxLength={40} value={d.name} onInput={(e) => { d.name = e.currentTarget.value; }} />
     <div class="row wrapx" style="margin-top:14px;gap:8px">
-      <button type="button" class="btn pri" onClick={() => {
+      <Botao v="pri" onClick={() => {
         const name = d.name.trim(); if (!name) return toast("Dê um nome");
         if (DIET.templates.length >= 20) return toast("Até 20 refeições salvas");
         saveTemplate(name, text, meal); commit(); closeSheet(); toast("Refeição salva");
-      }}><Icon id="check" />Salvar</button>
-      <button type="button" class="btn" onClick={closeSheet}>Cancelar</button>
+      }}><Icon id="check" />Salvar</Botao>
+      <Botao onClick={closeSheet}>Cancelar</Botao>
     </div>
   </>;
   openSheet(view);
@@ -67,7 +69,7 @@ function abrirSalvas(registrar: (t: (typeof DIET.templates)[number]) => void) {
     {DIET.templates.length === 0 ? <p class="small sub" style="margin-top:8px">Escreva uma refeição que você repete e toque em “Salvar como refeição” no cartão: depois é um toque só.</p>
       : <>
         <div class="row between" style="margin-top:8px"><p class="small sub">{gerenciar ? "Toque numa refeição para apagar." : "Toque numa refeição para registrar."}</p>
-          <button type="button" class="btn ghost sm" aria-pressed={gerenciar} onClick={() => { gerenciar = !gerenciar; openSheet(view); }}>{gerenciar ? "Concluir" : "Gerenciar"}</button></div>
+          <Botao v="texto" aria-pressed={gerenciar} onClick={() => { gerenciar = !gerenciar; openSheet(view); }}>{gerenciar ? "Concluir" : "Gerenciar"}</Botao></div>
         <div class="chips" style="margin-top:8px">{DIET.templates.map((t) => gerenciar
           ? <button type="button" key={t.id} class="chip tpl-chip manage" aria-label={`Apagar a refeição salva ${t.name}`} onClick={() => { const volta = apagarTemplateComDesfazer(t.id); commit(); toast("Refeição apagada", volta ? { acao: { rotulo: "Desfazer", fn: () => { volta(); commit(); } } } : undefined); openSheet(view); }}><Icon id="x" />{t.name}</button>
           : <button type="button" key={t.id} class="chip" aria-label={`Registrar ${t.name}: ${t.text}`} onClick={() => { closeSheet(); registrar(t); }}>{t.name}{t.kcal ? <span class="sub num"> {fmt(t.kcal)}</span> : null}</button>)}</div>
@@ -283,7 +285,7 @@ export function Conversa({ dia }: { dia: string }) {
           {fa.k === "previa" ? cartaoPrevia(fa) : <div class="cm-balao">
             {fa.titulo && <p class="cm-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
             {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
-            {fa.acoes?.map((a) => <button key={a.rotulo} type="button" class="btn ghost" disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</button>)}
+            {fa.acoes?.map((a) => <Botao v="texto" key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
           </div>}</li>)}
       <li><Faltando dia={dia} /></li>
     </ol>
@@ -305,11 +307,11 @@ export function Conversa({ dia }: { dia: string }) {
 /** O dia escolhido: totais contra a meta e o que falta (o redesenho do resumo é da #426); os registros moram na conversa. */
 export function DiaCard({ dia }: { dia: string; setDia?: (d: string) => void }) {
   const d = calc().diet, t = foodTotals(dia);
-  return <Card>
+  return <Cartao>
     <h2>{dia === today ? "Hoje" : longDate(dia)}</h2>
     <div class="vol num" style="margin-top:12px"><span>Calorias</span><BarraSimples pct={(t.kcal / d.kcal) * 100} /><span>{fmt(t.kcal)}</span></div>
     <div class="vol num"><span>Proteína</span><BarraSimples pct={(t.prot / d.protein) * 100} color="var(--acc)" /><span>{fmt(t.prot)} g</span></div>
     <Falta dia={dia} />
     <p class="tiny sub" style="margin-top:8px">Estimativa rápida no aparelho; o Chat confere com a TACO quando processa.</p>
-  </Card>;
+  </Cartao>;
 }

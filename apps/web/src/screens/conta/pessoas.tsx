@@ -13,6 +13,8 @@ import { dia } from "./comum.tsx";
 import { criarGeracao, pctDaFaixa, textoAlertaCota } from "./alerta-cota.ts";
 import { criarAgenda } from "../../lib/atualizar/regras.ts";
 import { BotaoPerigo } from "./dois-toques.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 interface Pessoa { id: string; nome: string; role: string; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
@@ -42,7 +44,7 @@ function CartaoFase({ fase, vagas, onSalvo }: { fase: Fase; vagas: C.VagasFase; 
       toast("Fase salva"); await onSalvo();
     } catch (x) { setErro(erroPasskey(x)); } finally { setBusy(false); }
   };
-  return <section class="card conta-sec" aria-labelledby="pp-fase">
+  return <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-fase">
     <div class="row between"><h2 id="pp-fase">Fase {fase.nome}</h2><span class={`badge${fase.aberta ? "" : " warn"}`}>{fase.aberta ? "aberta" : "fechada"}</span></div>
     <p class="num"><strong>{vagas.texto}</strong> · {vagas.pendentes} {vagas.pendentes === 1 ? "convite pendente" : "convites pendentes"}</p>
     <p class="small sub">Vaga = conta ativa ou convite que ainda não venceu. Você não entra na conta. Convite vencido ou revogado devolve a vaga sozinho.
@@ -59,11 +61,11 @@ function CartaoFase({ fase, vagas, onSalvo }: { fase: Fase; vagas: C.VagasFase; 
         <p class="f" id="pp-aberta" style="margin-top:0">Convites novos</p>
         <Seg label="Convites novos" opts={[[true, "Aberta"], [false, "Fechada"]]} value={aberta} onPick={setAberta} />
         <p class="tiny sub">Fechada não emite convite novo; os já enviados valem até vencer.</p>
-        <button type="submit" class="btn pri full" disabled={busy || !mudou} aria-describedby={!mudou && !busy ? "pp-fase-igual" : undefined}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Salvar com Face ID"}</button>
+        <Botao v="pri" cheio type="submit" disabled={busy || !mudou} aria-describedby={!mudou && !busy ? "pp-fase-igual" : undefined}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Salvar com Face ID"}</Botao>
         {!mudou && !busy && <p id="pp-fase-igual" class="tiny sub" role="note">Sem alterações: mude o teto, a data ou a abertura para salvar.</p>}
       </form>
     </details>
-  </section>;
+  </Cartao>;
 }
 
 async function compartilhar(c: Gerado) {
@@ -121,7 +123,7 @@ export function Pessoas() {
   if (!ppl) return <>
     <AvisoAdmin separada={null} />
     <p class="small sub" aria-busy={!erro}>{erro || "Confirme com o Face ID para ver as pessoas…"}</p>
-    {erro && <button type="button" class="btn full" onClick={() => { setErro(""); load().catch((e) => setErro(erroPasskey(e))); }}><Icon id="key" />Tentar com Face ID</button>}
+    {erro && <Botao cheio onClick={() => { setErro(""); load().catch((e) => setErro(erroPasskey(e))); }}><Icon id="key" />Tentar com Face ID</Botao>}
   </>;
   const nomeDe = (id: string | null) => (id ? ppl.people.find((p) => p.id === id)?.nome ?? null : null);
   const separada = ppl.log.some((l) => l.acao === "conta_admin_criada");
@@ -131,7 +133,7 @@ export function Pessoas() {
     <AvisoAdmin separada={separada} />
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {/* #287 sem a separação, esta conta não treina: a separação vem primeiro, em destaque */}
-    {!separada && <section class="card conta-sec hl" aria-labelledby="pp-adm">
+    {!separada && <Cartao tag="section" marcado cls="conta-sec" aria-labelledby="pp-adm">
       <h2 id="pp-adm">Separar a conta de administração</h2>
       <p class="small sub">Gere um convite de uso único para criar a passkey da conta de administração (use outro e-mail). Quando ele for usado, esta conta vira a sua conta de treino, com todos os dados, e só a nova administra convites e pessoas.</p>
       <form class="conta-form" onSubmit={(e) => { e.preventDefault(); if (!C.emailValido(emailAdm)) { setErro("Informe um e-mail válido para a conta de administração."); return; } act("adm", async () => {
@@ -140,14 +142,14 @@ export function Pessoas() {
       }); }} noValidate>
         <label class="f" for="pp-adm-email">E-mail da conta de administração</label>
         <input id="pp-adm-email" class="input" type="email" value={emailAdm} onInput={(e) => setEmailAdm(e.currentTarget.value)} autocomplete="off" maxLength={254} required aria-describedby={!C.emailValido(emailAdm) ? "pp-adm-falta" : undefined} />
-        <button type="submit" class="btn pri full chv-salvar" disabled={!!busy || !C.emailValido(emailAdm)} aria-describedby={!C.emailValido(emailAdm) && busy !== "adm" ? "pp-adm-falta" : undefined}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Separar a conta de administração"}</button>
+        <Botao v="pri" cheio cls="chv-salvar" type="submit" disabled={!!busy || !C.emailValido(emailAdm)} aria-describedby={!C.emailValido(emailAdm) && busy !== "adm" ? "pp-adm-falta" : undefined}><Icon id="key" />{busy === "adm" ? "Aguardando o Face ID…" : "Separar a conta de administração"}</Botao>
         {!C.emailValido(emailAdm) && busy !== "adm" && <p id="pp-adm-falta" class="tiny sub" role="note">Informe o e-mail da conta de administração para separar.</p>}
       </form>
-    </section>}
+    </Cartao>}
     {semFaceId && <p class="tiny sub" role="note">Confirme com o Face ID para atualizar a faixa de escritas.</p>}
     {alertaCota && <div class="note" role="status" style="margin-bottom:var(--sp-3)"><Icon id="warn" />{alertaCota}</div>}
     {ppl.fase && <CartaoFase fase={ppl.fase} vagas={ppl.vagas} onSalvo={load} />}
-    <section class="card conta-sec" aria-labelledby="pp-conv">
+    <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-conv">
       <div class="row between"><h2 id="pp-conv">Convidar</h2><span class={`badge num${ppl.vagas.cheio ? " warn" : ""}`}>{ppl.vagas.livres} {ppl.vagas.livres === 1 ? "vaga livre" : "vagas livres"}</span></div>
       <p class="small sub">O convite vale 7 dias, uma vez, e só para este e-mail. O link aparece uma vez: compartilhe agora.</p>
       <form class="conta-form" onSubmit={(e) => { e.preventDefault(); if (!valido) { setErro("Informe o e-mail e o nome de quem você vai convidar."); return; } act("inv", async () => {
@@ -158,7 +160,7 @@ export function Pessoas() {
         <input id="pp-nome" class="input" value={nome} onInput={(e) => setNome(e.currentTarget.value)} autocomplete="off" maxLength={40} required />
         <label class="f" for="pp-email">E-mail da pessoa</label>
         <input id="pp-email" class="input" type="email" value={email} onInput={(e) => setEmail(e.currentTarget.value)} autocomplete="off" maxLength={254} required />
-        <button type="submit" class="btn pri full chv-salvar" disabled={!!busy || !!motivo || !valido} aria-describedby={motivo ? "pp-motivo" : !valido ? "pp-falta" : undefined}><Icon id="plus" />{motivo ? "Convidar indisponível" : busy === "inv" ? "Aguardando o Face ID…" : "Gerar convite"}</button>
+        <Botao v="pri" cheio cls="chv-salvar" type="submit" disabled={!!busy || !!motivo || !valido} aria-describedby={motivo ? "pp-motivo" : !valido ? "pp-falta" : undefined}><Icon id="plus" />{motivo ? "Convidar indisponível" : busy === "inv" ? "Aguardando o Face ID…" : "Gerar convite"}</Botao>
         {motivo && <p id="pp-motivo" class="small" role="note"><Icon id="info" /> {motivo}</p>}
         {!motivo && !valido && !busy && <p id="pp-falta" class="tiny sub" role="note">Preencha o nome e um e-mail válido para gerar o convite.</p>}
       </form>
@@ -166,41 +168,41 @@ export function Pessoas() {
         <p><strong>Convite{gerado.para ? ` para ${gerado.para}` : ""}</strong></p>
         <p class="mono tiny">{gerado.link}</p>
         <div class="row wrapx" style="gap:8px;margin-top:6px">
-          <button type="button" class="btn pri sm" onClick={() => void compartilhar(gerado)}>Compartilhar</button>
-          <button type="button" class="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(gerado.link); toast("Link copiado"); } catch { toast("Copie o link acima", { tom: "info" }); } }}>Copiar link</button>
+          <Botao v="pri" onClick={() => void compartilhar(gerado)}>Compartilhar</Botao>
+          <Botao onClick={async () => { try { await navigator.clipboard.writeText(gerado.link); toast("Link copiado"); } catch { toast("Copie o link acima", { tom: "info" }); } }}>Copiar link</Botao>
         </div>
       </div></div>}
-    </section>
+    </Cartao>
 
-    {ppl.invites.length > 0 && <section class="card conta-sec" aria-labelledby="pp-pend">
+    {ppl.invites.length > 0 && <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-pend">
       <h2 id="pp-pend">Convites pendentes</h2>
       <ul class="conta-list">{ppl.invites.map((c) => <li key={c.id}>
         <div><strong>{c.admin ? "Conta de administração" : c.reset ? "Reset de acesso" : c.nome ?? c.email ?? "Convite"}</strong><p class="tiny sub">{c.email ? `${c.email} · ` : ""}vence em {dia(c.expiresAt)}</p></div>
-        <button type="button" class="btn sm" disabled={!!busy} onClick={() => act("c" + c.id, async () => { await comFaceId(() => api("DELETE", `/api/account/invites/${encodeURIComponent(c.id)}`)); toast("Convite revogado"); await load(); })}>Revogar</button>
+        <Botao disabled={!!busy} onClick={() => act("c" + c.id, async () => { await comFaceId(() => api("DELETE", `/api/account/invites/${encodeURIComponent(c.id)}`)); toast("Convite revogado"); await load(); })}>Revogar</Botao>
       </li>)}</ul>
-    </section>}
+    </Cartao>}
 
-    <section class="card conta-sec" aria-labelledby="pp-pes">
+    <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-pes">
       <h2 id="pp-pes">Pessoas</h2>
       <p class="small sub">Cada pessoa tem o próprio perfil. Aqui aparecem só nome e datas, nunca dados de treino ou saúde.</p>
       <ul class="conta-list">{ppl.people.map((p) => <li key={p.id} class="pp-pessoa">
         <div><strong>{p.nome}</strong><span class="badge" style="margin-left:6px">{p.role === "owner" ? "administração" : "treino"}</span>
           <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}{p.role === "user" ? ` · espelho ${p.espelhoAutorizado ? "autorizado" : "não autorizado"}` : ""}</p></div>
-        {p.role === "user" && <button type="button" class="btn sm" disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
+        {p.role === "user" && <Botao disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
           await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));
           toast(p.espelhoAutorizado ? "Espelho desautorizado" : "Espelho autorizado"); await load();
-        })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</button>}
+        })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</Botao>}
         {!p.eu && <BotaoPerigo cls="sm" nome={`Resetar o acesso de ${p.nome}`} aviso="Os aparelhos saem agora e um convite novo devolve o acesso; os dados ficam. Toque de novo em 3 s." rotulo="Resetar acesso" armado="Toque de novo: os aparelhos saem" disabled={!!busy} onConfirmar={() =>
           act("r" + p.id, async () => { const r = await comFaceId(() => api<Gerado>("POST", `/api/account/people/${encodeURIComponent(p.id)}/reset`, {})); setGerado({ ...r, para: p.nome }); await load(); })} />}
       </li>)}</ul>
-    </section>
+    </Cartao>
 
-    <section class="card conta-sec" aria-labelledby="pp-log">
+    <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-log">
       <h2 id="pp-log">Registro de administração</h2>
       {ppl.log.length === 0 ? <p class="small sub">Nenhuma ação ainda. Convites, resets, fases e o espelho aparecem aqui.</p>
         : <ul class="conta-list">{ppl.log.map((l, i) => <li key={i}>
           <div><strong>{C.rotuloAcaoAdmin(l.acao)}</strong><p class="tiny sub">{nomeDe(l.alvo) ? `${nomeDe(l.alvo)} · ` : ""}{dia(l.em)}</p></div>
         </li>)}</ul>}
-    </section>
+    </Cartao>
   </>;
 }

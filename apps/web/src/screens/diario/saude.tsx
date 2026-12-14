@@ -1,6 +1,6 @@
 // Saúde da semana: sono, álcool, fumo, cafeína, água e cardio (médias do core) + a regra de manutenção por saúde.
 import { C, S, calc, dates } from "../../lib/store/index.ts";
-import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { diasAlcool } from "../../lib/store/regras.ts";
 import { detalheBebida } from "../comida/bebida.tsx";
@@ -8,6 +8,8 @@ import { fmt } from "../../lib/util.ts";
 import { href } from "../../lib/roteador/index.ts";
 import { D, checkinOf } from "../../lib/diario/estado.ts";
 import type { Checkout } from "../../lib/diario/estado.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const lite = (c: Checkout): C.CheckoutLite => ({ date: c.date, alcohol: c.alcohol, smoke: c.smoke, smokeQty: c.smokeQty, caffeineLate: c.caffeineLate, waterMl: c.waterMl, cardioMin: c.cardio?.minutes ?? null, steps: c.cardio?.steps ?? null, mood: c.mood });
 
@@ -30,11 +32,11 @@ export function Saude() {
     ["Água", h.waterAvgMl == null ? "—" : `${fmt(h.waterAvgMl / 1000, 1)} L`, "por dia"],
     ["Cafeína após 16h", `${h.caffeineLateDays} dias`, "na semana"],
   ];
-  return <Card>
+  return <Cartao>
     <div class="row between wrapx"><h2>Saúde da semana</h2><span class="badge num">{h.checkouts} checkouts</span></div>
     <div class="dia-stats">{stats.map(([k, v, s]) => <div key={k}><p class="tiny sub">{k}</p><p class="num dia-stat">{v}</p><p class="tiny sub">{s}</p></div>)}</div>
     {m.suggest && <Dica estado="atencao" texto role="status" cls="dia-aviso">Semana de manutenção sugerida: {m.reasons.join(", ")}. O Chat considera isso na revisão.</Dica>}
     <p class="tiny sub" style="margin-top:10px">Essas médias entram no resumo que o Chat lê (ciclo_estado) e na revisão de domingo.</p>
-    <a class="btn full" style="margin-top:12px" href={href("diario", ["exames"])}><Icon id="info" />Exames</a>
-  </Card>;
+    <Botao cheio style="margin-top:12px" href={href("diario", ["exames"])}><Icon id="info" />Exames</Botao>
+  </Cartao>;
 }

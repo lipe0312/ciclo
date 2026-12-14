@@ -7,6 +7,8 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { erroPasskey, temPasskey, trocarEmailComPasskey } from "../entrar/webauthn.ts";
 import { dia, limparNavegador } from "./comum.tsx";
 import { useDoisToques } from "./dois-toques.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 export interface InfoAdmin { emailTrocadoEm: number | null; proximaTrocaEm: number | null; passkeysMin: number }
 
@@ -30,7 +32,7 @@ export function TrocaEmail({ info }: { info: InfoAdmin }) {
       limparNavegador(); location.hash = "#entrar"; location.reload();
     } catch (x) { setErro(erroPasskey(x)); } finally { setBusy(false); }
   };
-  return <section class="card conta-sec" aria-labelledby="ct-em">
+  return <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-em">
     <h2 id="ct-em">E-mail da administração</h2>
     <p class="small sub">Nenhum e-mail é enviado: a confirmação é a passkey deste aparelho com o Face ID, na hora. O e-mail antigo sai da conta por completo (inclusive do Google) e todas as sessões da administração caem. Uma troca a cada 7 dias.</p>
     {info.emailTrocadoEm != null && <p class="small sub">Última troca em {dia(info.emailTrocadoEm)}.</p>}
@@ -46,8 +48,8 @@ export function TrocaEmail({ info }: { info: InfoAdmin }) {
         <input id="em-conf" class="input" type="email" inputMode="email" autocomplete="off" autoCapitalize="none" spellcheck={false} maxLength={254}
           value={conf} onInput={(e) => { desarmar(); setConf(e.currentTarget.value); }} />
         {!temPasskey() && <p class="tiny sub">Este navegador não usa passkey: troque pelo aparelho com o Face ID.</p>}
-        <button type="submit" class={`btn full${armado ? " danger armado" : ""}`} disabled={busy || !temPasskey() || !email || !conf} aria-describedby={!busy && (!email || !conf) ? "em-dica" : undefined}><Icon id="key" />{busy ? "Aguardando o Face ID…" : armado ? "Toque de novo: todas as sessões caem" : "Trocar com Face ID"}</button>
+        <Botao type="submit" v={armado ? "perigo" : "sec"} cheio cls={armado ? "armado" : undefined} disabled={busy || !temPasskey() || !email || !conf} aria-describedby={!busy && (!email || !conf) ? "em-dica" : undefined}><Icon id="key" />{busy ? "Aguardando o Face ID…" : armado ? "Toque de novo: todas as sessões caem" : "Trocar com Face ID"}</Botao>
         {!busy && (!email || !conf) && <p id="em-dica" class="tiny sub">Preencha os dois e-mails iguais.</p>}
       </form>}
-  </section>;
+  </Cartao>;
 }

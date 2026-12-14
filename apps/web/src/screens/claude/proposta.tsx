@@ -13,6 +13,8 @@ import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { PRAZO_DESFAZER, agendar, desfazerItem, editarCartao } from "../../lib/conversa/index.tsx";
 import { cresceDe, pulsa, voltaPara } from "../../lib/dicas/index.ts";
 import { CartaoRefeicao } from "../comida/cartao-refeicao.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 type PreviaTreino = { tipo: "treino"; data: string; nome?: string; antes: string[]; depois: string[]; avisos: string[] };
 type PreviaComida = { tipo: "comida"; data: string; refeicoes: RefeicaoPropostaChat[]; duvidas: string[]; escolha: boolean };
@@ -137,8 +139,8 @@ export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false
         </select></li>)}</ul>
         : null}
       <div class="cv-acoes">
-        <button type="button" class="btn pri" disabled={ocupado} onClick={() => aprovar(corrigido())}><Icon id="check" />Aprovar corrigido</button>
-        <button type="button" class="btn" onClick={() => setModo("ver")}>Voltar</button>
+        <Botao v="pri" disabled={ocupado} onClick={() => aprovar(corrigido())}><Icon id="check" />Aprovar corrigido</Botao>
+        <Botao onClick={() => setModo("ver")}>Voltar</Botao>
       </div>
     </div>}
 
@@ -146,19 +148,19 @@ export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false
       <label class="f" for={`a-${p.id}`}>O que a IA deve mudar</label>
       <textarea id={`a-${p.id}`} class="input" maxLength={1000} value={pedido} placeholder="ex.: troca o tríceps por outro sem polia" onInput={(ev) => setPedido((ev.target as HTMLTextAreaElement).value)} />
       <div class="cv-acoes">
-        <button type="button" class="btn pri" disabled={ocupado || !pedido.trim()} onClick={alterar}><Icon id="send" />Pedir alteração</button>
-        <button type="button" class="btn" onClick={() => setModo("ver")}>Voltar</button>
+        <Botao v="pri" disabled={ocupado || !pedido.trim()} onClick={alterar}><Icon id="send" />Pedir alteração</Botao>
+        <Botao onClick={() => setModo("ver")}>Voltar</Botao>
       </div>
     </div>}
 
     {pendente && modo === "ver" && <>
       <div class="cv-acoes">
-        <button type="button" class="btn pri" disabled={ocupado} onClick={() => aprovar()}><Icon id="check" />Aprovar</button>
-        <button type="button" class="btn" disabled={ocupado} onClick={() => setModo("corrigir")}><Icon id="edit" />Corrigir</button>
+        <Botao v="pri" disabled={ocupado} onClick={() => aprovar()}><Icon id="check" />Aprovar</Botao>
+        <Botao disabled={ocupado} onClick={() => setModo("corrigir")}><Icon id="edit" />Corrigir</Botao>
       </div>
       <div class="cv-acoes-2">
-        <button type="button" class="btn ghost" disabled={ocupado || !provedor} onClick={() => setModo("alterar")}><Icon id="chat" />Pedir alteração</button>
-        <button type="button" class="btn ghost danger" disabled={ocupado} onClick={descartar} aria-label="Descartar a proposta"><Icon id="x" />Descartar</button>
+        <Botao v="texto" disabled={ocupado || !provedor} onClick={() => setModo("alterar")}><Icon id="chat" />Pedir alteração</Botao>
+        <Botao v="perigo" disabled={ocupado} onClick={descartar} aria-label="Descartar a proposta"><Icon id="x" />Descartar</Botao>
       </div>
     </>}
     {pendente && <p class="tiny sub">Nada é gravado antes de você aprovar.</p>}
@@ -235,14 +237,14 @@ function PropostaComida({ p, previa, ocupado, modo, setModo, aprovar, descartar,
   };
   const [estado, rotuloBase] = ESTADO_COMIDA[p.status] ?? ["info", ""];
   const rotulo = registrando ? (janela ? "Registrando em 5 s" : "Confirmando o registro") : rotuloBase;
-  const acoes = registrando && janela ? <button type="button" class="btn cm-desfazer" onClick={() => desfazerItem(p.id)}>Desfazer</button> : pendente && modo === "ver" ? <>
+  const acoes = registrando && janela ? <Botao cls="cm-desfazer" onClick={() => desfazerItem(p.id)}>Desfazer</Botao> : pendente && modo === "ver" ? <>
     <div class="cm-acoes">
-      <button type="button" class="btn pri" disabled={ocupado} onClick={() => aprovar(previa.escolha ? comModo(p.args) : undefined)}><Lucide nome="check" tam={20} />Aprovar</button>
-      <button type="button" class="btn" disabled={ocupado} ref={disparador} onClick={() => abrir("corrigir")}>Corrigir</button>
+      <Botao v="pri" disabled={ocupado} onClick={() => aprovar(previa.escolha ? comModo(p.args) : undefined)}><Lucide nome="check" tam={20} />Aprovar</Botao>
+      <Botao disabled={ocupado} refEl={disparador} onClick={() => abrir("corrigir")}>Corrigir</Botao>
     </div>
     <div class="cv-acoes-2">
-      {alterar && <button type="button" class="btn ghost" disabled={ocupado} ref={disparadorAlterar} onClick={() => abrir("alterar")}>Pedir alteração</button>}
-      <button type="button" class="btn ghost danger" disabled={ocupado} onClick={descartar}><Lucide nome="trash-2" />Descartar</button>
+      {alterar && <Botao v="texto" disabled={ocupado} refEl={disparadorAlterar} onClick={() => abrir("alterar")}>Pedir alteração</Botao>}
+      <Botao v="perigo" disabled={ocupado} onClick={descartar}><Lucide nome="trash-2" />Descartar</Botao>
     </div>
     {ocupado && <Dica estado="info" role="status">Processando a proposta</Dica>}
   </> : null;
@@ -261,21 +263,21 @@ function PropostaComida({ p, previa, ocupado, modo, setModo, aprovar, descartar,
     {modo === "corrigir" && <p class="tiny sub">O Chat recalcula os valores com o texto corrigido.</p>}
     {erro && <Estado tipo="erro" titulo={erro} />}
     <div class="cm-acoes cm-acoes-ed">
-      <button type="button" class="btn pri" disabled={ocupado} onClick={() => {
+      <Botao v="pri" grande disabled={ocupado} onClick={() => {
         if (modo === "corrigir") corrigir();
         else if (!pedido.trim()) setErro("Diga o que mudar na proposta.");
         else alterar?.();
-      }}><Lucide nome={modo === "corrigir" ? "check" : "arrow-up"} tam={20} />{modo === "corrigir" ? "Aprovar corrigido" : "Pedir alteração"}</button>
+      }}><Lucide nome={modo === "corrigir" ? "check" : "arrow-up"} tam={20} />{modo === "corrigir" ? "Aprovar corrigido" : "Pedir alteração"}</Botao>
     </div>
     {ocupado && <Dica estado="info" role="status">Processando a proposta</Dica>}
   </div> } : undefined;
 
   return <section ref={raiz} class="ch-prop-comida" aria-label={`Proposta de comida de ${diaBr(previa.data)}`}>
-    {!previa.refeicoes.length && <div class="card cm-ref">
+    {!previa.refeicoes.length && <Cartao cls="cm-ref">
       <Estado tipo="vazio" titulo="A proposta não tem refeições">Descreva o que comeu em uma nova mensagem.</Estado>
-      {editor ? <><button type="button" class="btn ghost" onClick={fechar}>Fechar a edição</button>{editor.campos}</> : acoes}
+      {editor ? <><Botao v="texto" onClick={fechar}>Fechar a edição</Botao>{editor.campos}</> : acoes}
       {rotulo && <Dica estado={estado} role="status">{rotulo}</Dica>}
-    </div>}
+    </Cartao>}
     {previa.refeicoes.map((r, i) => {
       const ultima = i === previa.refeicoes.length - 1;
       const resumo = r.hora ? null : resumoComida(r.resumo);

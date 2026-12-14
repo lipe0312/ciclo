@@ -3,13 +3,15 @@ import type { FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { C, S, commit, useStore } from "./lib/store/index.ts";
 import { planIsStale, regeneratePlan } from "./lib/store/regras.ts";
-import { SERVER, api, onQueue, queue, souContaAdmin } from "./lib/api/index.ts";
+import { SERVER, onQueue, souContaAdmin } from "./lib/api/index.ts";
 import { useRoute } from "./lib/roteador/index.ts";
 import type { Route } from "./lib/roteador/index.ts";
 import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
 import { Faixa, Toast, hideFaixa, setFaixaRerender, showFaixa } from "./lib/aviso/index.tsx";
 import { MiniBarra } from "./lib/mini-barra/index.tsx";
-import { Icon } from "./lib/ui/index.tsx";
+import { Botao } from "./lib/ui/botao.tsx";
+import { BotaoTema } from "./lib/aparencia/botao-tema.tsx";
+import { Conexao } from "./lib/faixa/conexao.tsx";
 import { MAIS, PRINCIPAL, indicePilula } from "./nav.ts";
 import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
@@ -19,6 +21,8 @@ import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
 import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
 import Treino, { TreinoLentas } from "./screens/treino/index.tsx";
+import { FOLHAS_TREINO } from "./screens/treino/abrir.tsx";
+import { menu as menuAvatar } from "./screens/conta/avatar.tsx";
 import { Marca } from "./lib/marca/index.tsx";
 import { marcarInicial } from "./lib/lateral/inicial.ts";
 import "./lib/lateral/lateral.css";
@@ -42,23 +46,19 @@ const Seguranca = telaLenta<P>(() => import("./screens/seguranca/index.tsx"));
 const Entrar = telaLenta<P>(() => import("./screens/entrar/index.tsx")); // #245 login e termos só pesam para quem precisa deles
 const Personalizar = telaLenta<P>(() => import("./screens/entrar/tema.tsx")); // #398 passo 2 de 3 para quem criou a conta pelo Google (volta em #personalizar)
 const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"), { rodape: <><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></> });
+const Catalogo = telaLenta<P>(() => import("./screens/catalogo/index.tsx")); // #504 só na demonstração e em localhost (fora do preload)
 const LENTAS = [...TreinoLentas, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta, Entrar, Legal];
 
 const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
   hoje: Hoje, treino: Treino, diario: Diario, comida: Comida, chat: Chat, corpo: Corpo, academias: Academias,
   perfil: Perfil, conta: Conta, vida: Vida, semana: Semana, "primeiros-passos": PrimeirosPassos, mais: Mais, evolucao: Evolucao,
+  ...(!SERVER || ehLocalhost(location.hostname) ? { catalogo: Catalogo } : {}),
 };
 /** Telas da pílula (e o Chat, que agora fica em Mais): na raiz, a saída é a própria barra (sem "voltar" no topo para não poluir). */
 const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
 
-function pillText() { return !SERVER ? "Demonstração" : queue.length ? `Offline · ${queue.length} na fila` : navigator.onLine ? "Online" : "Offline"; }
-
 // #398/#400 A aparência (tema, modo, vidro, gráficos) vive em lib/aparencia: ./aplicar.ts pinta ao abrir (main.tsx) e o resto baixa à parte.
-// O botão da lua alterna claro/escuro na hora e grava a escolha na conta pelo mesmo caminho do seletor.
-function toggleTheme() {
-  const claro = document.documentElement.dataset.modo === "claro";
-  void import("./lib/aparencia/index.ts").then((m) => { const modo = claro ? "escuro" : "claro"; m.escolher({ modo }); if (S.account) return m.gravar({ modo }); }).catch(() => {}); // sem conta carregada (entrar, convite) só vale no aparelho: nada de erro à toa
-}
+// #504 O botão de tema (lua no escuro, sol no claro) mora em lib/aparencia/botao-tema.tsx; a pílula de status e a faixa "Sem conexão" viraram a Conexao.
 
 const route2Of = (route: Route, screen: string): Route =>
   screen === route.screen ? route : screen === "chat" && route.screen === "claude" ? { ...route, screen } : { screen, parts: [], query: {} };
@@ -80,7 +80,7 @@ function LateralLenta(p: PropsLateral) {
   useEffect(() => { f(); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f); }, []);
   // falhou: a pílula volta como reserva (CSS .sem-lateral) e aqui fica só o "Tentar de novo"
   useEffect(() => { document.documentElement.classList.toggle("sem-lateral", falhou && !L); }, [falhou, L]);
-  return L ? <L {...p} /> : falhou ? <button type="button" class="btn ghost side-tentar" onClick={f}>Tentar de novo</button> : null;
+  return L ? <L {...p} /> : falhou ? <Botao v="texto" cls="side-tentar" onClick={f}>Tentar de novo</Botao> : null;
 }
 /** #70 O botão "↺ cenário" é ferramenta de desenvolvimento: só baixa em localhost, fora do JS inicial. */
 function CenarioLento() {
@@ -97,11 +97,7 @@ export function App() {
   // #58: staging e túnel avisam que os dados não são os de verdade (o servidor diz em /api/health).
   useEffect(() => { if (SERVER) void import("./lib/ambiente.ts").then((m) => m.avisarAmbiente()); }, []); // baixa à parte (orçamento de JS)
   useEffect(() => { closeSheet(); scrollTo(0, 0); }, [route.screen, route.parts.join("/")]);
-  useEffect(() => { preloadNoOcio(LENTAS); }, []);
-  useEffect(() => {
-    if (SERVER && (queue.length || !navigator.onLine)) showFaixa({ id: "offline", tone: "warn", text: `Sem conexão: usando o que está no aparelho${queue.length ? ` · ${queue.length} alteração(ões) na fila` : ""}.`, closable: false });
-    else { hideFaixa("offline"); if (navigator.onLine) hideFaixa("boot"); } // #452 a faixa do arranque também some sozinha quando o sinal volta
-  }, [tick]);
+  useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também
   // Conta nova: tudo cai nos Primeiros passos até terminar (Conta e o menu ⋯ continuam acessíveis; #71: antes o ⋯ caía de volta aqui).
   const pendente = SERVER && S.onboarding === "pendente";
   const pedida = route.screen === "claude" ? "chat" : route.screen; // #64: a aba virou Chat; #claude antigo continua abrindo
@@ -136,9 +132,7 @@ export function App() {
         <CenarioLento />
         <div class="top">
           {comVoltar ? <Voltar route={route2} /> : <Marca />}
-          <div class="row" style="gap:8px"><span class="status-pill">{pillText()}</span>
-            <button type="button" class="iconbtn" onClick={toggleTheme} aria-label="Alternar tema"><Icon id="moon" /></button>
-            <BotaoMais screen={screen} adm={!!adm} /></div>
+          <div class="row top-acoes"><Conexao /><BotaoTema /><BotaoMais screen={screen} adm={!!adm} /></div>
         </div>
         <Faixa />
         {!adm && <LembreteLento hidden={esconderLembrete(screen)} />}

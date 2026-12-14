@@ -15,8 +15,6 @@
   .side-topo,.side-lista{position:relative;padding-inline:12px}
   .side-topo{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding-top:12px;padding-bottom:var(--sp-3)}
   .side-topo .brand{min-width:0;padding-left:var(--sp-1)}
-  .side-btn{width:var(--alvo);height:var(--alvo);flex:none;display:grid;place-items:center;border:0;border-radius:var(--r-btn);background:transparent;color:var(--sub);cursor:pointer;padding:0}
-  .side-btn:active{background:var(--sup-2);color:var(--txt)}
   .side-ic-par{display:grid}
   /* dica 3: os dois ícones no DOM, cruzando com opacidade e blur de 3 px em 200 ms; escala 0,6 → 1 com a mola de apertar em 350 ms */
   .side-ic-par svg.i{grid-area:1/1;width:22px;height:22px;stroke-width:1.8;transition:opacity .2s ease-out,filter .2s ease-out,scale 350ms var(--mola-press)}

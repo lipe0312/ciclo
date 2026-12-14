@@ -1,10 +1,12 @@
 // #171 "Por que é seguro" da chave de API (docs/15 5.6): 7 pontos, o que isso não cobre e "Prefere não trazer chave?".
 // Cada frase confere com ADR-0015 e docs/03-seguranca.md. Os nomes de provedor vêm do core (nunca escritos aqui).
 import * as C from "@ciclo/core";
-import { Card } from "../../lib/ui/index.tsx";
+
 import { LINKS_CHAVE } from "./textos.ts";
 import { Links } from "./links.tsx";
 import { VersaoLinha, useSaude } from "./versao.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const PROVEDORES = Object.values(C.NOME_PROVEDOR).join(", ");
 
@@ -32,11 +34,11 @@ export default function PorQueESeguro() {
       <h2 id="seg-sem">Prefere não trazer chave?</h2>
       <p>Dá para usar o Ciclo sem nenhuma chave. Os três caminhos:</p>
       <div class="seg-caminhos">
-        <Card><h3>Sua chave de API</h3><p class="small">Você paga ao provedor pelo que usar. O Ciclo guarda a chave trancada e respeita os tetos que você definir.</p></Card>
-        <Card><h3>Sua assinatura de IA</h3><p class="small">Nesse caminho o Ciclo não guarda chave de API sua: a conexão usa um token de acesso do próprio Ciclo, que fica no banco só como hash. Você revoga quando quiser, em Perfil &gt; Sua IA.</p></Card>
-        <Card><h3>O algoritmo do app</h3><p class="small">O treino é montado pelas regras do próprio Ciclo, sem custo e sem chave.</p></Card>
+        <Cartao><h3>Sua chave de API</h3><p class="small">Você paga ao provedor pelo que usar. O Ciclo guarda a chave trancada e respeita os tetos que você definir.</p></Cartao>
+        <Cartao><h3>Sua assinatura de IA</h3><p class="small">Nesse caminho o Ciclo não guarda chave de API sua: a conexão usa um token de acesso do próprio Ciclo, que fica no banco só como hash. Você revoga quando quiser, em Perfil &gt; Sua IA.</p></Cartao>
+        <Cartao><h3>O algoritmo do app</h3><p class="small">O treino é montado pelas regras do próprio Ciclo, sem custo e sem chave.</p></Cartao>
       </div>
-      <p class="seg-acoes"><a class="btn ghost" href="#perfil/ia">Abrir Perfil &gt; Sua IA</a></p>
+      <p class="seg-acoes"><Botao v="texto" href="#perfil/ia">Abrir Perfil &gt; Sua IA</Botao></p>
     </section>
 
     <details class="cad-doc seg-tec"><summary>Para quem é técnico</summary>

@@ -343,7 +343,7 @@ test("aviso de instalar no passo 0 (#320): botão ghost em elemento próprio dep
   assert.ok(aviso, "sem o aviso de instalar no passo 0");
   assert.match(texto(aviso), /Quer o Ciclo na tela de início\?.*Veja como instalar o app/);
   const link = botao("Veja como instalar o app", aviso);
-  assert.ok(link.className.split(/\s+/).includes("btn") && link.className.split(/\s+/).includes("ghost"));
+  assert.ok(link.className.split(/\s+/).includes("botao") && link.className.split(/\s+/).includes("texto"));
   const filhos = aviso.childNodes.filter((c) => c.nodeType === 1);
   assert.equal(filhos.length, 2, "frase e botão são dois blocos");
   assert.ok(filhos[0].className.includes("pp-instalar-t") && /Quer o Ciclo/.test(texto(filhos[0])), "a frase vem primeiro");

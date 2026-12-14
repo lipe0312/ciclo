@@ -10,6 +10,9 @@ import { BotaoPerigo } from "./dois-toques.tsx";
 import { CarregarEspelho } from "./espelho.tsx";
 import { TokenEspelho } from "./espelho-token.tsx";
 import "./linhas.css";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
 
 /** #360 Download do export amarrado à conta que a tela mostra (?conta=); sem conta carregada, o link de sempre. */
 export const exportHref = (conta: string | null) => "/api/account/export" + (conta ? `?conta=${encodeURIComponent(conta)}` : "");
@@ -41,14 +44,14 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
     } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(false); }
   };
 
-  return <section class="card conta-sec" aria-labelledby="ct-dd">
+  return <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-dd">
     <h2 id="ct-dd">Seus dados</h2>
     <p class="small sub">Baixe tudo o que o app guarda sobre você num arquivo JSON (treinos, comida, diário, perfil; das mídias, só os dados).</p>
     {admin
       // #234 o export da administração (convites e registro) pede Face ID (passkey) recente: baixa pela API e salva o arquivo
-      ? <button type="button" class="btn full" disabled={busy} onClick={() => void exportarAdmin()}><Icon id="arrow" />Exportar meus dados (Face ID)</button>
+      ? <Botao cheio disabled={busy} onClick={() => void exportarAdmin()}><Icon id="arrow" />Exportar meus dados (Face ID)</Botao>
       // #360 o link leva a conta da tela (navegação não manda o X-Ciclo-Conta): com outra conta no cookie, o servidor recusa (409)
-      : <a class="btn full" href={exportHref(perfilDaConta.atual())} download><Icon id="arrow" />Exportar meus dados</a>}
+      : <Botao cheio href={exportHref(perfilDaConta.atual())} download><Icon id="arrow" />Exportar meus dados</Botao>}
     {admin && donaComOutras && erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>} {/* sem o form de apagar na tela, o erro do export fica aqui; senão, um só, sob o apagar */}
     <CarregarEspelho />
     {!admin && <TokenEspelho />}
@@ -60,21 +63,21 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
       : <>{erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
         <BotaoPerigo cls="full" rotulo={busy ? "Apagando…" : "Apagar minha conta"} armado="Toque de novo para apagar tudo" disabled={busy}
           aviso="Sem volta: apaga tudo agora. Ainda pede o Face ID. Toque de novo em 3 s para seguir." onConfirmar={() => void apagar()} /></>}
-  </section>;
+  </Cartao>;
 }
 
 export function PrivacidadeDados({ dona }: { dona: boolean }) {
   const [outras, setOutras] = useState<boolean | null>(null);
   useEffect(() => { if (dona) api<{ people: unknown[] }>("GET", "/api/account/people").then((p) => setOutras(p.people.length > 1)).catch(() => setOutras(true)); }, [dona]);
   return <>
-    <section class="card conta-sec" aria-labelledby="ct-lg">
+    <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-lg">
       <h2 id="ct-lg">Termos e privacidade</h2>
       <p class="small sub">O que o app coleta, para quê, por quanto tempo e os seus direitos (LGPD).</p>
-      <a class="linha" href="#privacidade"><Icon id="book" /><span class="lin-txt"><b>Privacidade</b></span><Icon id="arrow" /></a>
-      <a class="linha" href="#termos"><Icon id="book" /><span class="lin-txt"><b>Termos de uso</b></span><Icon id="arrow" /></a>
+      <Linha href="#privacidade" icone="book" titulo="Privacidade" />
+      <Linha href="#termos" icone="book" titulo="Termos de uso" />
       <h3 style="margin-top:8px">Revogar o consentimento</h3>
       <p class="small sub">O app só funciona com o seu consentimento para o dado de saúde. Revogar = exportar os seus dados e apagar a conta, logo abaixo.</p>
-    </section>
+    </Cartao>
     <SeusDados donaComOutras={dona && outras !== false} admin={dona} />
   </>;
 }

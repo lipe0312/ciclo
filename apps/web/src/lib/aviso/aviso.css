@@ -37,7 +37,7 @@
 .estado .dica{font-size:15px;line-height:1.35}
 .estado .dica>.lucide{margin-top:calc((1.35em - 16px) / 2)}
 .estado-x{max-width:46ch;margin-left:22px} /* alinha com o texto da Dica: ícone 16 px + 6 px */
-.estado .btn{margin:var(--sp-1) 0 0 22px}
+.estado .botao{margin:var(--sp-1) 0 0 22px}
 
 /* ---- carregando: esqueleto com um brilho curto (3 passadas, depois estático); sem spinner solto ---- */
 .esq{display:grid;gap:var(--sp-3)}

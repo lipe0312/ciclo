@@ -1,6 +1,6 @@
 /* Peças da Semana usadas também no Hoje e em folhas do Treino. */
 .sem-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.sem-acts .btn{flex:0 1 auto}
+.sem-acts .botao{flex:0 1 auto}
 .sem-aviso{border-left:4px solid var(--warn)}
 .sem-st{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--sup-2);color:var(--sub);border:1.5px solid transparent}
 /* status: cor + texto (a cor nunca é o único sinal) */
@@ -17,10 +17,10 @@
 .sem-motivos{margin:8px 0;padding-left:18px;display:grid;gap:4px;font-size:14px}
 .sem-motivos li.mais::marker{color:var(--ok)}
 .sem-motivos li.menos{color:var(--warn)}
-@media (max-width:420px){.sem-acts .btn{flex:1 1 calc(50% - 4px)}}
+@media (max-width:420px){.sem-acts .botao{flex:1 1 calc(50% - 4px)}}
 /* linhas de ação curtas: sempre numa linha só (rótulo curto, sem quebra) */
 .sem-acts.uma{flex-wrap:nowrap}
-.sem-acts.uma .btn{flex:1 1 auto;min-width:0;white-space:nowrap;padding:0 12px}
+.sem-acts.uma .botao{flex:1 1 auto;min-width:0;white-space:nowrap;padding:0 12px}
 /* Gerar outro treino (#44): cabe em 390 px sem a folha rolar além de uma tela */
 .ger-intro{margin:0 0 6px}
 .ger{gap:10px}
@@ -37,11 +37,11 @@
 .cd-mod[aria-pressed="true"]{background:var(--txt);color:var(--bg);border-color:var(--txt)}
 .cd-plan{display:flex;align-items:center;gap:10px}
 .sem-aviso .sem-acts{flex-direction:column;align-items:stretch}
-.sem-aviso .sem-acts .btn{flex:none;width:100%;justify-content:center}
+.sem-aviso .sem-acts .botao{flex:none;width:100%;justify-content:center}
 /* #113 Treinei / Não treinei: dois botões lado a lado, toque ≥ 44 px */
-.sem-marcar .btn{flex:1 1 0;min-width:0;white-space:nowrap}
+.sem-marcar .botao{flex:1 1 0;min-width:0;white-space:nowrap}
 .sem-marcar.leve{align-items:center;flex-wrap:nowrap;margin-top:4px;gap:4px}
-.sem-marcar.leve .btn{flex:0 0 auto;padding:0 10px}
+.sem-marcar.leve .botao{flex:0 0 auto;padding:0 10px}
 /* #82 divisão da pessoa: "Seguindo a sua divisão" (confirmação) ou a sugestão Manter / Ajustar (usa .sem-aviso) */
 /* #79 faixa "sem academia": discreta, não bloqueia; ações quebram linha no celular */
 .sem-academia{align-items:flex-start;border-left:4px solid var(--acc);margin-bottom:12px}
@@ -50,15 +50,14 @@
 .sem-academia-t{flex:1;min-width:0}
 .sem-academia-a{display:flex;gap:8px;margin-top:10px}
 /* #139 os dois CTAs com a mesma largura: lado a lado quando cabem, um embaixo do outro no celular */
-.sem-academia-a .btn{flex:1 1 0;min-width:0;white-space:nowrap}
-@media (max-width:520px){.sem-academia-a{flex-direction:column}.sem-academia-a .btn{flex:none;width:100%}}
-.sem-academia .iconbtn{margin:-4px -4px 0 0}
+.sem-academia-a .botao{flex:1 1 0;min-width:0;white-space:nowrap}
+@media (max-width:520px){.sem-academia-a{flex-direction:column}.sem-academia-a .botao{flex:none;width:100%}}
+.sem-academia .botao-icone{margin:-4px -4px 0 0}
 
 /* #435: faixa e cartão de hoje são pontos de vidro; dias, gráfico e listas ficam sólidos. */
 .sem-tela,.sem-secao,.sem-form{display:grid;gap:12px;min-width:0}
 .sem-tela{overflow-wrap:anywhere}
-.sem-tela header>p:last-child,.sem-nota>p,.sem-tela .card>h2+p{margin-top:4px}
-.sem-tela .card{border-radius:22px}
+.sem-tela header>p:last-child,.sem-nota>p,.sem-tela .cartao>h2+p{margin-top:4px}
 .sem-tela .fx{margin-bottom:0}
 .sem-grade{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start}
 .sem-grade:empty,.sem-dia .sem-acts:empty{display:none}
@@ -77,9 +76,8 @@
 .sem-data b{color:var(--txt);font-size:20px;font-weight:700}
 .sem-dia h3,.sem-ex h3{font-size:16px}
 .sem-dia .sem-acts{margin-top:auto;padding-top:8px}
-.sem-tela .sem-acts .btn{flex:0 1 auto;min-width:44px;max-width:100%;white-space:normal;text-align:center}
-.sem-dia .sem-acts .btn{white-space:nowrap}
-.sem-tela .btn,.sem-rodape .btn,.sem-opcoes .btn{border-radius:22px}
+.sem-tela .sem-acts .botao{flex:0 1 auto;min-width:44px;max-width:100%;white-space:normal;text-align:center}
+.sem-dia .sem-acts .botao{white-space:nowrap}
 .sem-tela .sem-pq{padding-top:8px}
 .sem-tela .sem-motivos{padding-left:0;list-style:none;gap:8px}
 .sem-tela :is(.small,.dica){max-width:65ch}
@@ -108,7 +106,7 @@
 .sem-opt>span:first-child{display:grid;gap:2px}
 .sem-opt:disabled{opacity:.5;cursor:not-allowed}
 .sem-rodape{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-top:12px}
-.sem-rodape>.btn{flex:1;min-height:56px}
+.sem-rodape>.botao{flex:1}
 .sem-diff{margin-top:12px;display:grid;gap:10px;overflow-wrap:anywhere}
 .sem-diff-dia{padding:12px;border-radius:22px;background:var(--sup)}
 .sem-diff ul{margin:6px 0 0;padding-left:16px;font-size:13px;display:grid;gap:6px}

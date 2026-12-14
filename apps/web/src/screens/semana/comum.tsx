@@ -6,6 +6,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { desmarcar, marcar, marcavel, planoDoDia, podeDesmarcar, podeNaoTreinei } from "./estado.ts";
 import type { Dia } from "./estado.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
 import "./semana.css"; // o carrossel do Hoje usa as classes da Semana (status, Treinei)
 
 export const STATUS: Record<C.DayStatus, string> = {
@@ -28,12 +29,12 @@ export const semTreino = (d: Dia) => d.status === "livre" || (d.status === "folg
 export function Marcar({ d }: { d: Dia }) {
   // #123 marcou "Treinei" sem querer: dá para trocar para Não (o dia volta a pendente e o check-in vira não)
   if (podeDesmarcar(d)) return <div class="sem-acts sem-marcar leve"><span class="small sub"><Icon id="check" /> Treinei</span>
-    <button type="button" class="btn ghost" onClick={() => void desmarcar(d)}>Mudar para não treinei</button></div>;
+    <Botao v="texto" onClick={() => void desmarcar(d)}>Mudar para não treinei</Botao></div>;
   if (!marcavel(d)) return null;
   const hoje = d.date === today;
   return <div class={`sem-acts sem-marcar${hoje ? "" : " leve"}`}>
     {!hoje && <span class="small sub">Treinou?</span>}
-    <button type="button" class={`btn${hoje ? " pri" : " ghost"}`} onClick={() => void marcar(d, true)}><Icon id="check" />Treinei</button>
-    {podeNaoTreinei(d) && <button type="button" class={`btn${hoje ? "" : " ghost"}`} onClick={() => void marcar(d, false)}>Não treinei</button>}
+    <Botao v={hoje ? "pri" : "texto"} onClick={() => void marcar(d, true)}><Icon id="check" />Treinei</Botao>
+    {podeNaoTreinei(d) && <Botao v={hoje ? "sec" : "texto"} onClick={() => void marcar(d, false)}>Não treinei</Botao>}
   </div>;
 }

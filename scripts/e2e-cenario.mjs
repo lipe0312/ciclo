@@ -330,7 +330,7 @@ async function primeiroAcesso(c) {
   await passo("1. escolhe um objetivo; Continuar fica habilitado", async () => {
     await c.clicar(OBJETIVO, ".pp-body");
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "o objetivo não ficou marcado");
-    ok(await c.ev("!document.querySelector('.pp-cta .btn.pri').disabled"), "Continuar continua desabilitado");
+    ok(await c.ev("!document.querySelector('.pp-cta .botao.pri').disabled"), "Continuar continua desabilitado");
   }, c);
   await passo("1. escreve o foco (campo de texto do passo Objetivo)", async () => {
     ok(await escrever(c, ".pp-body input[type=text], .pp-body textarea", FOCO), "não há campo para escrever o foco");
@@ -866,7 +866,7 @@ async function lateralRetratil(c) {
   const lat = () => c.ev("JSON.stringify([document.documentElement.dataset.lateral, Math.round(document.querySelector('.side')?.getBoundingClientRect().width ?? 0), document.querySelector('.side-btn')?.getAttribute('aria-expanded'), document.documentElement.scrollWidth <= innerWidth])");
   // sonda da grade nova (§12.1): 3 cartões numa .grade-cartoes[data-col="3"] dentro da casca; conta as colunas e vê se o último estica
   const grade = () => c.ev(`(() => { let g = document.getElementById('sonda-grade'); if (!g) { g = document.createElement('div'); g.id = 'sonda-grade'; g.className = 'grade-cartoes'; g.dataset.col = '3';
-    for (let i = 0; i < 3; i++) { const d = document.createElement('div'); d.className = 'card'; d.textContent = 'Cartão ' + (i + 1); g.append(d); } document.querySelector('.main > .wrap').append(g); }
+    for (let i = 0; i < 3; i++) { const d = document.createElement('div'); d.className = 'cartao'; d.textContent = 'Cartão ' + (i + 1); g.append(d); } document.querySelector('.main > .wrap').append(g); }
     const n = getComputedStyle(g).gridTemplateColumns.split(' ').length, u = g.lastElementChild.getBoundingClientRect().width, t = g.getBoundingClientRect().width;
     const m = document.querySelector('.main'), cs = getComputedStyle(m), w = Math.round(m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
     return JSON.stringify({ n, estica: Math.abs(u - t) < 1, w }); })()`);
@@ -907,7 +907,7 @@ async function tempoEmSegundos(c) {
     ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), `sem botão: ${JSON.stringify(c.consola).slice(0, 400)} ${(await c.ev("location.hash + ' | ' + document.body.innerText")).replace(/\s+/g, " ").slice(0, 500)}`);
     await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
     // #420 o modo treino abre na lista de cartões: o exercício abre do próprio cartão
-    if (await c.esperar("!!document.querySelector('.mt-barra .btn.pri')", 6000)) await c.ev("document.querySelector('.mt-barra .btn.pri')?.click()");
+    if (await c.esperar("!!document.querySelector('.mt-barra .botao.pri')", 6000)) await c.ev("document.querySelector('.mt-barra .botao.pri')?.click()");
     ok(await c.esperar("!!document.querySelector('.tl-seg input[inputmode=numeric]')", 12000), "sem o campo de tempo na timeline");
     igual(await c.ev("document.querySelector('.tl-seg .tl-suf')?.textContent"), "s", "sufixo");
   }, c);
@@ -1341,7 +1341,7 @@ async function evolucao(c) {
   await passo("Evolução > Treino abre com gráficos e botões repetir e tabela de 44 px", async () => {
     await abrirNoCenario(c, "evolucao/treino");
     ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card .gr-fig')", 12000), "sem gráfico");
-    const m = await c.ev("(() => { const b = [...document.querySelectorAll('.gr-card')[0].querySelectorAll('.gr-bts .iconbtn')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }); return { b, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; })()");
+    const m = await c.ev("(() => { const b = [...document.querySelectorAll('.gr-card')[0].querySelectorAll('.gr-bts .botao-icone')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }); return { b, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; })()");
     ok(m.b.length === 2 && m.b.every(([w, h]) => w >= 44 && h >= 44), `botões menores que 44 px: ${JSON.stringify(m.b)}`);
     ok(m.sw <= m.cw, `rolagem lateral em 390: ${m.sw} > ${m.cw}`);
   }, c);
@@ -1447,8 +1447,8 @@ async function treinoCartao(c) {
     await c.clicar("Voltar à lista do treino");
     ok(await c.esperar("document.querySelectorAll('.b-card').length === 2 && !document.querySelector('.b-aberto')", 6000), "não voltou à lista");
     await c.clicar("Sair do treino");
-    ok(await c.esperar("!!document.querySelector('.sheet.open .btn.pri')", 4000), "a sheet Sair não abriu");
-    igual(await c.ev("document.querySelector('.sheet.open .btn.pri').innerText.trim()"), "Continuar treino", "botão principal");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .botao.pri')", 4000), "a sheet Sair não abriu");
+    igual(await c.ev("document.querySelector('.sheet.open .botao.pri').innerText.trim()"), "Continuar treino", "botão principal");
     await c.clicar("Salvar e sair", ".sheet");
     ok(await c.esperar("location.hash === '#treino'", 6000), "não voltou ao Treino");
     ok(await c.esperar("!!document.querySelector('.minibar-in')", 6000), "a barra do treino em andamento não apareceu");
@@ -1579,7 +1579,7 @@ async function conta(c) {
     igual(await c.ev("fetch(document.querySelector('a[download]').getAttribute('href')).then((r) => r.status + ' ' + r.headers.get('content-type').split(';')[0])"), "200 application/json", "o export não veio como JSON");
     await c.clicar("Apagar minha conta");
     ok(await c.esperar("document.body.innerText.includes('Toque de novo para apagar tudo')", 3000), "o 1º toque não armou");
-    ok(await c.ev("!!document.querySelector('.btn.danger.armado')"), "o botão não ficou armado");
+    ok(await c.ev("!!document.querySelector('.botao.perigo.armado')"), "o botão não ficou armado");
   }, c);
   await passo("o menu da conta abre numa folha e Esc fecha", async () => {
     await c.abrir(`${BASE}/#hoje`);

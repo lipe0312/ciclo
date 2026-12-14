@@ -9,6 +9,7 @@ import type { FoodResponse } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { addDays } from "../../lib/util.ts";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 
 export const DIA_MIN = addDays(today, -DIAS_PARA_TRAS);
 const JANELA = addDays(today, -13); // o que loadFood já traz
@@ -43,12 +44,12 @@ const valido = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= DIA_MIN && d
 export function SeletorDia({ dia, setDia }: { dia: string; setDia: (d: string) => void }) {
   useEffect(() => { carregarDia(dia); }, [dia]);
   return <div class="row" role="group" aria-label="Dia dos registros" style="gap:var(--sp-2);flex-wrap:nowrap">
-    <button type="button" class="iconbtn" aria-label="Dia anterior" disabled={dia <= DIA_MIN} onClick={() => setDia(addDays(dia, -1))}><Icon id="back" /></button>
+    <BotaoIcone rotulo="Dia anterior" icone="back" disabled={dia <= DIA_MIN} onClick={() => setDia(addDays(dia, -1))} />
     <label class="row" style="flex:1;min-width:0">
       <input class="input num" type="date" aria-label="Escolher o dia" style="min-width:0" min={DIA_MIN} max={today} value={dia}
         onChange={(e) => { const v = e.currentTarget.value; if (valido(v)) setDia(v); else e.currentTarget.value = dia; }} />
     </label>
-    <button type="button" class="iconbtn" aria-label="Próximo dia" disabled={dia >= today} onClick={() => setDia(addDays(dia, 1))}><Icon id="arrow" /></button>
-    {dia !== today && <button type="button" class="btn" style="flex:none" onClick={() => setDia(today)}>Hoje</button>}
+    <BotaoIcone rotulo="Próximo dia" icone="arrow" disabled={dia >= today} onClick={() => setDia(addDays(dia, 1))} />
+    {dia !== today && <Botao style="flex:none" onClick={() => setDia(today)}>Hoje</Botao>}
   </div>;
 }

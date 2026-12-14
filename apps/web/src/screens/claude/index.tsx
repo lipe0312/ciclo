@@ -8,7 +8,7 @@ import * as CH from "@ciclo/core/chat";
 import type { Route } from "../../lib/roteador/index.ts";
 import { replace } from "../../lib/roteador/index.ts";
 import { S, commit, useStore } from "../../lib/store/index.ts";
-import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Simbolo } from "../../lib/marca/index.tsx";
 import { Esqueleto } from "../../lib/aviso/index.tsx";
@@ -24,6 +24,8 @@ import { CardProposta } from "./proposta.tsx";
 import { RotinasCard } from "./rotinas.tsx";
 import type { Envio, MsgChat } from "./conversa.ts";
 import "./chat.css";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 /** O estado de IA da conta (ou o simulado no demo). null enquanto carrega. */
 function useEnvio(): Envio | null {
@@ -57,7 +59,7 @@ function Balao({ m, e, i, lida, avatar }: { m: MsgChat; e: Envio; i: number; lid
     <p class="ch-carimbo">{hhmm(m.criadaEm)}{lida && <> · <span class="ch-lida"><Icon id="check" />Lida</span></>}</p></div>;
   if (m.papel === "sem_ia") {
     const s = CH.mensagemSemIa(e.ia, e.aviso);
-    return <LinhaIa m={m} avatar={avatar}><p class="ch-txt">{s.texto}</p><a class="btn pri" href={s.href}><Icon id="key" />{s.botao}</a></LinhaIa>;
+    return <LinhaIa m={m} avatar={avatar}><p class="ch-txt">{s.texto}</p><Botao v="pri" href={s.href}><Icon id="key" />{s.botao}</Botao></LinhaIa>;
   }
   if (m.papel === "pedido") return <LinhaIa m={m} avatar={avatar}>
     <p class="ch-txt">Virou um pedido na rotina{e.caminho.conector ? ` do ${e.caminho.conector.nome}` : ""}. A resposta aparece na faixa “pedidos na rotina”, lá em cima.</p>
@@ -66,7 +68,7 @@ function Balao({ m, e, i, lida, avatar }: { m: MsgChat; e: Envio; i: number; lid
   if (m.papel === "chave") return <LinhaIa m={m} avatar={avatar}><p class="ch-txt">Guardei na conversa.</p></LinhaIa>;
   if (m.papel === "aviso") return <LinhaIa m={m} avatar={avatar}>
     <Dica estado="atencao" role="status" texto>{m.texto}</Dica>
-    {m.tentar && <button type="button" class="btn" disabled={chat.pensando} onClick={() => void tentarDeNovo(m.id, e)}><Icon id="cycle" />Tentar de novo</button>}
+    {m.tentar && <Botao disabled={chat.pensando} onClick={() => void tentarDeNovo(m.id, e)}><Icon id="cycle" />Tentar de novo</Botao>}
   </LinhaIa>;
   const comida = m.propostas?.filter((p) => p.previa?.tipo === "comida") ?? [];
   const outras = m.propostas?.filter((p) => p.previa?.tipo !== "comida") ?? [];
@@ -85,24 +87,24 @@ function abrirMenu(e: Envio) {
     useChat(); const info = useClaude();
     return <>
       <SheetHead kicker="Chat" title="Mais opções" />
-      <button type="button" class="btn full ch-nova" onClick={() => { novaConversa(); closeSheet(); }}><Icon id="plus" />Nova conversa</button>
+      <Botao cheio cls="ch-nova" onClick={() => { novaConversa(); closeSheet(); }}><Icon id="plus" />Nova conversa</Botao>
       <h3 class="ch-sec">Conversas</h3>
       {chat.conversas == null ? <p class="small sub">Carregando…</p> : !chat.conversas.length ? <p class="small sub">Nenhuma conversa guardada ainda.</p>
         : <ul class="ch-conversas">{chat.conversas.map((c) => <li key={c.id} class="row between">
           <button type="button" class="ch-conv" aria-current={c.id === chat.conversaId ? "true" : undefined} onClick={() => { void abrirConversa(c.id); closeSheet(); }}>
             <span class="ch-txt">{c.titulo}</span><span class="tiny sub">{new Date(c.atualizadaEm).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</span></button>
-          <button type="button" class="btn ghost sm" aria-label={`Apagar a conversa: ${c.titulo}`} onClick={() => void apagarConversa(c.id)}><Icon id="x" /></button>
+          <Botao v="texto" aria-label={`Apagar a conversa: ${c.titulo}`} onClick={() => void apagarConversa(c.id)}><Icon id="x" /></Botao>
         </li>)}</ul>}
       <p class="tiny sub">Apagar uma conversa apaga de verdade. As conversas entram no export e no apagar da conta.</p>
       <div class="stack ch-menu-cards">
         {e.caminho.chave && <RotinasCard provedor={e.caminho.chave.provedor} nome={e.caminho.chave.nome} />}
         <MemoriaCard info={info} />
-        <Card><h2>Como mudar seu treino</h2>
+        <Cartao><h2>Como mudar seu treino</h2>
           <ol class="small ch-lista">
             <li><b>Editar à mão</b> no Treino: trocar, séries e reps (a IA só revisa).</li>
             <li><b>Gerar outro</b> no Treino, na hora e sem IA.</li>
             <li><b>Pedidos da rotina</b> aqui: a proposta volta com <i>Aplicar</i>.</li>
-          </ol></Card>
+          </ol></Cartao>
         <ClaudeLigado info={info} />
       </div>
     </>;
@@ -165,7 +167,7 @@ export default function Chat({ route }: { route: Route }) {
         <h1>Chat</h1>
         <p class="ch-status tiny" data-online={online}><i aria-hidden="true" />{online ? "Online" : "Sem assistente conectado"}{topo && e.caminho.chaves.length <= 1 && <> · <span class="ch-ia">{topo}</span></>}</p>
       </div>
-      <button type="button" class="btn ghost sm ch-mais" aria-label="Conversas e opções do Chat" onClick={() => abrirMenu(e)}><Icon id="chat" />Conversas</button>
+      <Botao v="texto" cls="ch-mais" aria-label="Conversas e opções do Chat" onClick={() => abrirMenu(e)}><Icon id="chat" />Conversas</Botao>
     </header>
     {topo && e.caminho.chaves.length > 1 && <button type="button" class="ch-ia ch-ia-troca" onClick={() => abrirSeletor(e)} aria-label={`IA desta conversa: ${topo}. Trocar`}>{topo}<Icon id="arrow" cls="ch-seta" /></button>}
     <FaixaPedidos ia={e.caminho.conector} />
@@ -175,7 +177,7 @@ export default function Chat({ route }: { route: Route }) {
         {!(e.modo === "nenhum" && e.aviso?.id.startsWith("testar:")) && <Dica estado="info" texto>{SAUDACAO[e.modo]}</Dica>}
         {e.aviso?.id.startsWith("testar:") && e.modo !== "conector"
           ? <p class="small">{e.aviso.texto} <a class="link44" href={e.aviso.href}>Ver o passo a passo</a></p>
-          : e.modo === "nenhum" && (() => { const s = CH.mensagemSemIa(e.ia); return <a class="btn pri ch-config" href={s.href}><Icon id="key" />{s.botao}</a>; })()}
+          : e.modo === "nenhum" && (() => { const s = CH.mensagemSemIa(e.ia); return <Botao v="pri" cls="ch-config" href={s.href}><Icon id="key" />{s.botao}</Botao>; })()}
       </div>}
       {chat.msgs.map((m, i) => {
         const ant = chat.msgs[i - 1];

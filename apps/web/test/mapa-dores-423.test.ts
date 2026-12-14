@@ -116,7 +116,7 @@ test("Tela: aviso literal no painel, botões e legenda escritos, sem :hover, sem
   assert.ok(!/console\.|logDev\(/.test(tela), "nada de dor em log");
   const inicio = ler("screens/corpo/index.tsx");
   assert.match(inicio, /n > 0[\s\S]*<Dica estado="atencao"[^>]*>\{AVISO\}/, "aviso de profissional no resumo quando há dor");
-  assert.match(ler("screens/corpo/marcar.tsx"), /<\/header>\s*\{\/\*[^*]*\*\/\}\s*<Dica estado="atencao"[^>]*>\{AVISO\}/, "aviso no painel, acima dos campos");
+  assert.match(ler("screens/corpo/marcar.tsx"), /fechar=\{\["Desmarcar"[^\n]*\n\s*\{\/\*[^*]*\*\/\}\s*<Dica estado="atencao"[^>]*>\{AVISO\}/, "aviso no painel, acima dos campos");
   assert.ok(!/texto:\s*textoChat|href\("chat"/.test(inicio), "a dor não vai para a URL do Chat");
   assert.match(inicio, /S\.ui\.inboxDraft = textoChat\(\)/);
   assert.ok(!/\.catch\(\(\) => \{\}\)/.test(tela), "nada de falha silenciosa");

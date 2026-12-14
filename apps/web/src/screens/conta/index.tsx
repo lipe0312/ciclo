@@ -16,6 +16,9 @@ import { Esporos } from "../../lib/aparencia/esporos.tsx"; // #398 os esporos vi
 import { Estado } from "../../lib/aviso/index.tsx";
 import "./linhas.css";
 import "./conta.css";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
 
 // #138 Segurança e Pessoas baixam ao abrir (fora do JS inicial); com o menu da Conta aberto, baixam no ócio para o service worker guardar.
 const Seguranca = telaLenta<object>(() => import("./seguranca.tsx").then((m) => ({ default: m.Seguranca })));
@@ -48,7 +51,7 @@ export default function Conta({ route }: { route: Route }) {
 
   if (!SERVER) return <div class="conta"><p class="kicker">Conta</p><h1>Conta</h1>
     <div class="note"><Icon id="info" />Na demonstração não há conta: os dados ficam só neste navegador.</div>
-    <a class="btn full" href="#perfil/ia"><Icon id="chat" />Sua IA</a></div>;
+    <Botao cheio href="#perfil/ia"><Icon id="chat" />Sua IA</Botao></div>;
 
   // #288 a faixa da troca do e-mail aparece também em Pessoas (a administração abre lá)
   const faixaTroca = acc?.role === "owner" && trocadoEm != null
@@ -66,7 +69,7 @@ export default function Conta({ route }: { route: Route }) {
 
   return <div class="conta conta-md-raiz" data-detalhe={sub ? "1" : "0"}>
     <div class="conta-topo">
-      {SERVER && S.onboarding === "pendente" && <a class="btn ghost conta-voltar" href="#mais"><Icon id="back" />Mais</a>}
+      {SERVER && S.onboarding === "pendente" && <Botao v="texto" cls="conta-voltar" href="#mais"><Icon id="back" />Mais</Botao>}
       <p class="kicker">Conta</p>
       <div class="conta-quem" aria-busy={!acc}>
         <Avatar nome={acc?.name} sobrenome={acc?.sobrenome} grande />
@@ -82,12 +85,12 @@ export default function Conta({ route }: { route: Route }) {
       <div class="conta-lista">
         {grupos.map((g) => <section key={g} class="conta-grupo" aria-label={g}>
           <p class="kicker">{g}</p>
-          <nav class="card linhas" aria-label={g}>
-            {visiveis.filter((i) => i.grupo === g).map((i) => <a key={i.id} class="linha" href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`} aria-current={i.id === ativo ? "page" : undefined}>
-              {i.icon === "esporos" ? <Esporos px={22} cls="tm-esporos-i" /> : <Icon id={i.icon} />}<span class="lin-txt"><b>{i.nm}</b><small class="sub">{i.desc}</small></span><Icon id="arrow" /></a>)}
-          </nav>
+          <Cartao tag="nav" cls="linhas" aria-label={g}>
+            {visiveis.filter((i) => i.grupo === g).map((i) => <Linha key={i.id} href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`} atual={i.id === ativo}
+              icone={i.icon === "esporos" ? <Esporos px={22} cls="tm-esporos-i lin-ic" /> : i.icon} titulo={i.nm} sub={i.desc} />)}
+          </Cartao>
         </section>)}
-        <button type="button" class="btn danger lg full" onClick={() => void sair()}>Sair</button>
+        <Botao v="perigo" grande cheio onClick={() => void sair()}>Sair</Botao>
       </div>
       <div class="conta-detalhe">{erro && !acc ? <Estado tipo="erro" acao={{ label: "Tentar de novo", onClick: () => { setErro(""); load().catch(() => setErro("Não deu para carregar a conta.")); } }}>{erro} Os dados do aparelho continuam valendo.</Estado> : detalhe}</div>
     </div>

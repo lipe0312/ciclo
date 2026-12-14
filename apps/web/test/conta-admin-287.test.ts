@@ -114,7 +114,7 @@ test("Pessoas sem a separação: aviso 'Esta conta só administra…' e 'Separar
   assert.ok(btn, "botão com o nome do passo do docs/05");
   assert.ok(btn.className.split(" ").includes("pri"), "em destaque (ação principal)");
   const sec = r.todos().find((e) => e.getAttribute("aria-labelledby") === "pp-adm")!;
-  assert.ok(sec.className.split(" ").includes("hl"), "cartão destacado");
+  assert.ok(sec.className.split(" ").includes("marcado"), "cartão destacado");
   assert.ok(t.indexOf("Separar a conta de administração") < t.indexOf("Convidar"), "vem antes de Convidar");
 });
 
@@ -134,7 +134,7 @@ test("Pessoas a 390 px: a linha da pessoa quebra, o texto ocupa a largura toda e
   assert.ok(m, "regra do celular não achada");
   assert.ok(Number(m[1]) >= 390 && Number(m[1]) < 1280, "vale em 390 e não em 1280");
   assert.match(css, /--alvo:44px/, "o alvo mínimo vale 44 px");
-  assert.match(css, /\.btn\.sm\{min-height:var\(--alvo\)/);
+  assert.match(readFileSync(new URL("../src/lib/ui/ui.css", import.meta.url), "utf8"), /\.botao\{[^}]*min-height:var\(--alvo\)/);
   resposta = (p) => (p === "/api/account/people" ? pessoas([]) : Response.json({ ok: true }));
   const r = montar(M.Pessoas);
   await ate(() => /Convidar/.test(texto(r)));

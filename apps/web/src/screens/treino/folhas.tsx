@@ -9,13 +9,14 @@ import { uid } from "../../lib/util.ts";
 import { useTexto } from "../../lib/texto/index.ts";
 import { MediaBox } from "./midia.tsx";
 import { OUTCOME_TXT, buildSummary, doneSets, pastOf } from "./sessao.ts";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 
 /** #74 A folha Trocar baixa só quando abre (fora do JS inicial). */
 export const openSwap = (idx: number) => { void import("./troca.tsx").then(({ Swap }) => openSheet(() => <Swap idx={idx} />)); };
 /** #123 Menu ⋯ (cancelar treino, retirar o de hoje, corrigir séries) e Corrigir treino: baixam só quando abrem. */
 export const abrirMenuTreino = () => { void import("./menu.tsx").then((m) => m.abrirMenuTreino()); };
 export const abrirCorrigir = (id: string) => { void import("./corrigir.tsx").then((m) => m.abrirCorrigir(id)); };
-export const BotaoMenu = () => <button type="button" class="iconbtn" aria-label="Mais opções do treino" onClick={abrirMenuTreino}><Icon id="more" /></button>;
+export const BotaoMenu = () => <BotaoIcone rotulo="Mais opções do treino" icone="more" onClick={abrirMenuTreino} />;
 /** #125 "Fazer junto com…" (supersérie à mão): baixa só quando abre. */
 export const openPares = (idx: number) => { void import("./pares.tsx").then(({ Pares }) => openSheet(() => <Pares idx={idx} />)); };
 
@@ -48,7 +49,7 @@ function Edit() {
     <div class="row wrapx" style="gap:16px;margin-top:12px"><div><span class="f">Séries</span><span class="stepper"><button type="button" aria-label="menos" onClick={() => set("sets", Math.max(1, d.sets - 1))}>−</button><span class="num">{d.sets}</span><button type="button" aria-label="mais" onClick={() => set("sets", Math.min(8, d.sets + 1))}>+</button></span></div>
       <div><span class="f">Repetições</span><Seg opts={[[6, 10], [8, 12], [10, 15], [12, 20]].map((r) => [r.join("-"), r.join("–")] as [string, string])} value={d.reps.join("-")} onPick={(v) => set("reps", v.split("-").map(Number))} label="Repetições" /></div></div>
     <div style="margin-top:12px">{res.issues.length ? res.issues.map((x, i) => <div class="list-issue" key={i}><b style={`color:var(--${x.severity === "erro" ? "bad" : x.severity === "aviso" ? "warn" : "info"})`}>{x.severity}</b><span>{x.msg}</span></div>) : <p class="small" style="color:var(--ok)">Sem problemas encontrados.</p>}</div>
-    <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="btn danger sm" onClick={() => saveEdit(true)}>Tirar do treino</button><button type="button" class="btn pri" style="flex:1" onClick={() => saveEdit(false)} disabled={res.issues.some((x) => x.severity === "erro")}>Aplicar</button></div></>;
+    <div class="row" style="gap:8px;margin-top:12px"><Botao v="perigo" onClick={() => saveEdit(true)}>Tirar do treino</Botao><Botao v="pri" style="flex:1" onClick={() => saveEdit(false)} disabled={res.issues.some((x) => x.severity === "erro")}>Aplicar</Botao></div></>;
 }
 
 export const SKIP_REASONS: [string, string][] = [["ocupado", "Aparelho ocupado"], ["dor", "Dor"], ["sem_tempo", "Sem tempo"], ["nao_quis", "Não quis"], ["outro", "Outro"]];
@@ -67,7 +68,7 @@ function Skip({ idx }: { idx: number }) {
   return <><SheetHead kicker="Não fiz" title={it.nm} />
     <p class="small sub" style="margin:8px 0 12px">Por quê? Ajuda o Chat a ajustar (ocupado sempre → trocar; dor → mapa de dor).</p>
     <div class="chips">{SKIP_REASONS.map(([v, l]) => <Chip key={v} onClick={() => doSkip(idx, v)}>{l}</Chip>)}</div>
-    {it.alts.length > 0 && <button type="button" class="btn full" style="margin-top:14px" onClick={() => openSwap(idx)}><Icon id="swap" />Prefiro trocar por outro</button>}</>;
+    {it.alts.length > 0 && <Botao cheio style="margin-top:14px" onClick={() => openSwap(idx)}><Icon id="swap" />Prefiro trocar por outro</Botao>}</>;
 }
 
 export function openFinish() { S.ui.fb = S.ui.fb ?? { pump: {}, effort: 2, joint: false }; openSheet(() => <Finish />); }
@@ -97,9 +98,9 @@ function Finish() {
     <div class="row wrapx" style="gap:16px;margin-top:12px"><div><span class="f">Esforço geral</span><Seg opts={[[1, "fácil"], [2, "certo"], [3, "pesado"]]} value={f.effort} onPick={(v) => { f.effort = v; commit(); }} label="Esforço" /></div>
       <div><span class="f">Dor articular?</span><Seg opts={[[false, "não"], [true, "sim → mapa"]]} value={f.joint} onPick={(v) => { f.joint = v; commit(); if (v) toast("Depois de salvar, marque no mapa de dor"); }} label="Dor articular" /></div></div>
     <div style="margin-top:12px"><span class="f">Exercícios</span>{out.map(({ it, o }, i) => <div class="row between small fin-ex" key={i}><span>{it.nm}</span>
-      {o === "nao_registrado" ? <span class="row"><span class="badge">sem registro</span><button type="button" class="btn sm" onClick={() => doSkip(i, "outro", true)}>não fiz</button></span>
+      {o === "nao_registrado" ? <span class="row"><span class="badge">sem registro</span><Botao onClick={() => doSkip(i, "outro", true)}>não fiz</Botao></span>
         : <span class={`badge ${o === "feito" ? "ok" : o === "parcial" ? "warn" : "bad"}`}>{OUTCOME_TXT[o] ?? o}</span>}</div>)}</div>
-    <button type="button" class="btn pri full" style="margin-top:14px" onClick={doFinish}><Icon id="check" />Salvar e encerrar</button></>;
+    <Botao v="pri" cheio style="margin-top:14px" onClick={doFinish}><Icon id="check" />Salvar e encerrar</Botao></>;
 }
 
 /** "Ver como fazer": detalhe do exercício numa folha (sem sair do modo treino): 2 imagens, passo a passo e a mídia do seu aparelho. */

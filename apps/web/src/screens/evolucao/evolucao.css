@@ -13,6 +13,6 @@
 .evo-ir{flex:none;gap:4px;font-weight:600;color:var(--txt)}
 .evo-mais{font-weight:600;margin-top:var(--sp-1);background:none;border:0;color:var(--txt);cursor:pointer;text-decoration:underline}
 
-.evo-lista>.btn{grid-column:1/-1}
+.evo-lista>.botao{grid-column:1/-1}
 
 .evo-lista,.rtd-lista{grid-auto-rows:auto}

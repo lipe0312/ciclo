@@ -8,10 +8,12 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide, type NomeLucide } from "../../lib/ui/lucide/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
-import { Agua, Anel, Barra, BarrasSemana } from "./met-grafico.tsx";
+import { Agua, Anel, BarrasSemana } from "./met-grafico.tsx";
+import { Barra } from "../../lib/ui/barra.tsx";
 import { lenteAoToque } from "./met-lente.ts";
 import { rotuloDoBox } from "./met-texto.ts";
 import "./metricas.css";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 const ICONE: Record<C.MediaId, NomeLucide> = { prot: "egg", agua: "droplet", sono: "moon" };
 const FILL: Record<C.MediaId, "barra" | "agua" | "anel"> = { prot: "barra", agua: "agua", sono: "anel" };
@@ -64,7 +66,7 @@ function Detalhe({ m }: { m: C.MediaCard }) {
     <Dica estado={b.dica.estado} texto role="note">{b.dica.texto}</Dica>
     <BarrasSemana dias={dias} metaPct={m.meta != null ? Math.round((m.meta / teto) * 100) : null} rotulo={`${m.nome} nos últimos 7 dias. ${desc}`} />
     <Variacao m={m} />
-    <a class="btn pri full" href={m.vazio.href} onClick={() => closeSheet()}>{m.vazio.cta}</a>
+    <Botao v="pri" cheio href={m.vazio.href} onClick={() => closeSheet()}>{m.vazio.cta}</Botao>
   </div>;
 }
 
@@ -73,7 +75,7 @@ function Box({ m, k }: { m: C.MediaCard; k: number }) {
   if (!b || m.media == null) return <div class="met-vazio" style={`--k:${k}`}>
     <span class="met-top"><Lucide nome={ICONE[m.id]} tam={20} cls="met-ic" /><span class="kicker">{m.nome}</span></span>
     <p class="small sub">{m.vazio.texto}</p>
-    <a class="btn sm" href={m.vazio.href}>{m.vazio.cta}</a></div>;
+    <Botao href={m.vazio.href}>{m.vazio.cta}</Botao></div>;
   const meta = metaTxt(m), v = val(m, m.media);
   const aria = rotuloDoBox(m.nome, v, m.unidade, meta, b.dica.texto);
   return <button type="button" class="met" style={`--k:${k}`} aria-label={aria} aria-haspopup="dialog" onPointerDown={lenteAoToque}

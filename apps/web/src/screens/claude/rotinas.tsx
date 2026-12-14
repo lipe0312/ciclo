@@ -3,8 +3,9 @@
 // "pedidos na rotina" como proposta, nunca como escrita direta.
 import { useEffect, useState } from "preact/hooks";
 import { SERVER, api } from "../../lib/api/index.ts";
-import { Card } from "../../lib/ui/index.tsx";
+
 import { toast } from "../../lib/ui/index.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 type Rotina = { rotina: "revisao" | "pedidos" | "comida"; nome: string; ligada: boolean; hora: number; provedor: string | null };
 const DEMO: Rotina[] = [
@@ -27,7 +28,7 @@ export function RotinasCard({ provedor, nome }: { provedor: string; nome: string
     try { await api("PUT", `/api/chat/rotinas/${r.rotina}`, { ligada: nova.ligada, hora: nova.hora, provedor }); }
     catch { setLista((l) => (l ?? []).map((x) => (x.rotina === r.rotina ? r : x))); toast("Não deu para salvar a rotina"); }
   }
-  return <Card cls="ch-rotinas"><h2>Rotinas com a sua chave</h2>
+  return <Cartao cls="ch-rotinas"><h2>Rotinas com a sua chave</h2>
     <p class="small sub">Rodam sozinhas com a chave do {nome} e o teto dela. O resultado chega em “pedidos na rotina”, para você aprovar.</p>
     {lista == null ? <p class="small sub">Carregando…</p> : !lista.length ? <p class="small sub">Não deu para carregar as rotinas.</p>
       : <ul class="ch-rot-lista">{lista.map((r) => <li key={r.rotina} class="row between">
@@ -37,5 +38,5 @@ export function RotinasCard({ provedor, nome }: { provedor: string; nome: string
         </select>
       </li>)}</ul>}
     <p class="tiny sub">A revisão roda só no domingo. Desligue quando quiser.</p>
-  </Card>;
+  </Cartao>;
 }

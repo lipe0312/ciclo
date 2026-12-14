@@ -45,4 +45,4 @@ h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
 .ins-ic{flex:none;width:36px;height:36px;border-radius:var(--r-btn);background:var(--sup-2);color:var(--acc);display:inline-flex;align-items:center;justify-content:center}
 .ins-ico{width:24px;height:24px;flex:none}
 .ins-txt{min-width:0;overflow-wrap:anywhere}
-.ins .btn svg{flex:none}
+.ins .botao svg{flex:none}

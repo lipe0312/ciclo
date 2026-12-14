@@ -1,12 +1,9 @@
-// Componentes básicos: ícone, cartão, chip, segmento, stepper (e o reexport do toast).
+// Componentes básicos: ícone, chip, segmento, stepper (e o reexport do toast). Botão, cartão, linha, painel e barra: ./botao.tsx, ./cartao.tsx, ./linha.tsx, ./painel.tsx, ./barra.tsx (#504).
 import type { ComponentChildren, JSX } from "preact";
 import { fmt } from "../util.ts";
 
 export const Icon = ({ id, cls = "", style }: { id: string; cls?: string; style?: string | JSX.CSSProperties }) =>
   <svg class={`i ${cls}`} style={style} aria-hidden="true"><use href={`#i-${id}`} /></svg>;
-
-export const Card = ({ children, cls = "", ...rest }: { children?: ComponentChildren; cls?: string } & JSX.HTMLAttributes<HTMLDivElement>) =>
-  <div class={`card ${cls}`} {...rest}>{children}</div>;
 
 export const Chip = ({ on, onClick, children, label }: { on?: boolean; onClick?: () => void; children: ComponentChildren; label?: string }) =>
   <button type="button" class="chip" aria-pressed={on == null ? undefined : on} onClick={onClick} aria-label={label}>{children}</button>;

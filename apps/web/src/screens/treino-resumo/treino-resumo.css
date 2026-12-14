@@ -1,4 +1,4 @@
 /* #159/#419 Detalhe do treino. Só tokens do app.css; 390 px primeiro. Os gráficos vêm de lib/grafico (um cartão por gráfico, na grade de cartões). */
 .hm-ctas{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
-.hm-ctas .btn{flex:0 1 auto}
+.hm-ctas .botao{flex:0 1 auto}
 .rtd-lista{grid-auto-rows:auto}

@@ -14,10 +14,6 @@
 .cv-composer{display:grid;gap:6px;padding:6px;border-radius:var(--r-chip)}
 .cv-composer:has(.cv-campo:focus-visible){outline:3px solid var(--foco);outline-offset:2px}
 .cv-linha{display:flex;align-items:flex-end;gap:var(--sp-1);min-width:0}
-.cv-btn{width:var(--alvo);height:var(--alvo);flex:none;display:grid;place-items:center;border-radius:var(--r-circ);border:0;background:transparent;color:var(--txt);cursor:pointer;transition:transform var(--t-press) var(--mola-press)}
-.cv-btn:active{transform:scale(.94)}
-.cv-btn .i{width:20px;height:20px}
-.cv-enviar{background:var(--acc-bg);color:var(--acc-txt)}
 .cv-campo{flex:1;min-width:0;height:var(--alvo);min-height:var(--alvo);max-height:142px;resize:none;border:0;border-radius:0;background:transparent;color:var(--txt);font-family:inherit;font-size:16px;line-height:22px;padding:11px var(--sp-1);overflow-y:auto;outline:none}
 .cv-campo::placeholder{color:var(--sub)}
 .cv-mic{flex:none}

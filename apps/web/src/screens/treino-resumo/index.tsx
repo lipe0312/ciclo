@@ -14,6 +14,7 @@ import { fmt } from "../../lib/util.ts";
 import { H, carregarHome } from "../hoje/estado.ts";
 import { BarrasDuasVezes, CartaoGrafico, Colunas, Linha, PreferenciaTabelas } from "../../lib/grafico/solido.tsx";
 import "./treino-resumo.css";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 const JANELAS: [number, string][] = [[C.DETALHE_SEMANAS.curta, "4 semanas"], [C.DETALHE_SEMANAS.longa, "3 meses"]];
 /** #147 a aba Treino da Evolução estende esta tela (mesmos gráficos) */
@@ -24,7 +25,7 @@ const media = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.leng
 const ddmm = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 const pl = (n: number, a: string, b: string) => (n === 1 ? a : b);
 /** Atalhos do grupo (Mudar prioridades, Ver a semana...): no pé do último cartão do grupo. */
-const Ctas = ({ ctas }: { ctas: [string, string][] }) => <div class="hm-ctas">{ctas.map(([t, h], i) => <a key={h} class={`btn sm${i ? " ghost" : ""}`} href={h}>{t}{i > 0 && <Icon id="arrow" />}</a>)}</div>;
+const Ctas = ({ ctas }: { ctas: [string, string][] }) => <div class="hm-ctas">{ctas.map(([t, h], i) => <Botao key={h} v={i ? "texto" : "sec"} href={h}>{t}{i > 0 && <Icon id="arrow" />}</Botao>)}</div>;
 
 export default function TreinoResumo({ route }: { route: Route }) {
   useEffect(() => { void carregarHome(true); }, []);

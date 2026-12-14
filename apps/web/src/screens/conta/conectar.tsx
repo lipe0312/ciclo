@@ -10,6 +10,8 @@ import { recarregarContaIa } from "../../lib/sua-ia/estado.ts";
 import { comFaceId } from "../entrar/webauthn.ts";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 export interface Chave extends C.TokenInfo, C.EstadoToken { id: string; label: string; kind?: string }
 interface Lista { tokens: Chave[]; max: number; ativos: number }
@@ -19,7 +21,7 @@ const dia = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString("pt-BR"
 function Campo({ rotulo, valor, oque }: { rotulo: string; valor: string; oque: string }) {
   return <div class="cn-campo"><span class="tiny sub">{rotulo}</span>
     <div class="cn-valor"><code class="mono">{valor}</code>
-      <button type="button" class="btn sm" onClick={() => copiar(valor, `${oque} copiado`)} aria-label={`Copiar ${oque}`}>Copiar</button></div></div>;
+      <Botao onClick={() => copiar(valor, `${oque} copiado`)} aria-label={`Copiar ${oque}`}>Copiar</Botao></div></div>;
 }
 
 /** Conexões da conta. `naoPrincipal`: a principal da pessoa usa chave de API (a conexão continua, com Revogar). */
@@ -45,7 +47,7 @@ export function Conexoes({ naoPrincipal = false }: { naoPrincipal?: boolean }) {
   });
   const visiveis = (lista?.tokens ?? []).filter((k) => k.estado !== "revogado");
   const cheio = !!lista && lista.ativos >= lista.max;
-  return <section class="card conta-sec" aria-labelledby="sia-cx">
+  return <Cartao tag="section" cls="conta-sec" aria-labelledby="sia-cx">
     <h2 id="sia-cx">Conexões do conector</h2>
     <p class="tiny sub">Conexão sem uso há {C.TOKEN_IDLE_DAYS} dias expira sozinha. Revogar corta na hora.{naoPrincipal ? " Não é a sua IA principal, mas continua funcionando." : ""}</p>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
@@ -56,14 +58,14 @@ export function Conexoes({ naoPrincipal = false }: { naoPrincipal?: boolean }) {
         {k.estado === "expirando" && <Dica as="span" estado="atencao" cls="dica-ml">expira em <span class="num">{k.diasRestantes}</span> d</Dica>}
         {k.estado === "expirado" && <Dica as="span" estado="atencao" cls="dica-ml">expirou: reconecte</Dica>}
         <p class="tiny sub">{k.kind === "oauth" ? "Login pelo Face ID" : "Chave manual"} · criada em {dia(k.createdAt)} · último uso {dia(k.lastUsedAt)}</p></div>
-      <button type="button" class="btn sm" disabled={!!busy} aria-label={`${k.estado === "expirado" ? "Remover" : "Revogar"} ${k.label}`} onClick={() => revogar(k)}>{k.estado === "expirado" ? "Remover" : "Revogar"}</button>
+      <Botao disabled={!!busy} aria-label={`${k.estado === "expirado" ? "Remover" : "Revogar"} ${k.label}`} onClick={() => revogar(k)}>{k.estado === "expirado" ? "Remover" : "Revogar"}</Botao>
     </li>)}</ul>
     <details class="cx-mais"><summary>Plano B: chave manual</summary>
       <p class="small sub">Para a IA que não abre a tela do Ciclo: gere uma chave e preencha a URL e o cabeçalho no conector dela.</p>
       {nova ? <><Campo rotulo="URL do conector" valor={urlConector()} oque="URL" />
         <Campo rotulo="Cabeçalho" valor={C.cabecalhoAuth(nova.token)} oque="Cabeçalho" />
         <p class="tiny sub"><Icon id="warn" style="width:12px;height:12px;color:var(--warn)" /> Aparece só agora: no banco fica só uma impressão dela.</p></>
-        : <button type="button" class="btn full" disabled={!!busy || cheio} onClick={gerar}><Icon id="key" />{cheio ? `Máximo de ${lista?.max} chaves: revogue uma` : busy === "gerar" ? "Gerando…" : "Gerar chave manual"}</button>}
+        : <Botao cheio disabled={!!busy || cheio} onClick={gerar}><Icon id="key" />{cheio ? `Máximo de ${lista?.max} chaves: revogue uma` : busy === "gerar" ? "Gerando…" : "Gerar chave manual"}</Botao>}
     </details>
-  </section>;
+  </Cartao>;
 }

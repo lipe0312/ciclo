@@ -12,7 +12,7 @@ import { Relogio, useTick } from "./relogio.tsx";
 /** #417 dica 1: concluir a série pulsa o botão tocado (lib/dicas baixa à parte: o Treino está no pacote inicial). Só pulsa se a série
  *  gravou de fato (`l.done` virou true): com a validação recusando ("Preencha as repetições"), nada pulsa. */
 const pulsar = (el: Element) => { void import("../../lib/dicas/index.ts").then((d) => d.pulsa(el)); };
-import { BotaoMenu, openEdit, openComoFazer, openFinish, openSkip, openSwap } from "./folhas.tsx";
+import { BotaoMenu, openEdit, openComoFazer, openFinish, openSkip, openSwap } from "./abrir.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { toast } from "../../lib/ui/index.tsx";
@@ -21,6 +21,9 @@ import "./treino.css";
 import { MediaBox } from "./midia.tsx";
 import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";
 import { REASON_TXT, addSet, adjustRest, cancelarTreino, curIdx, currentSets, doneSets, dropSet, editedSet, ensureLogs, goEx, keepAwake, mexerSerie, modoDe, onTick, outraAcademiaDe, pastAll, pastOf, progress, refsOf, running, setCur, setModo, skipRest, toggleSet, ultimoTreino, usaLinhas, valoresSerie } from "./sessao.ts";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Cartao as CartaoBase } from "../../lib/ui/cartao.tsx";
+import { Barra } from "../../lib/ui/barra.tsx";
 
 const kgReps = (kg: number, reps: number) => `${fmt(kg, kg % 1 ? 1 : 0)} kg × ${fmt(reps, reps % 1 ? 1 : 0)}`;
 
@@ -32,9 +35,9 @@ function Descanso() {
   if (!r) return null;
   return <div class={`tl-rest ${left <= 0 ? "done" : ""}`} role="group" aria-label="Descanso">
     <span class="tl-rest-t num" role="timer" aria-live="off">{left > 0 ? C.fmtClock(left * 1000) : "Vai!"}</span>
-    <button type="button" class="btn" onClick={() => adjustRest(-15000)} aria-label="Menos 15 segundos">−15</button>
-    <button type="button" class="btn" onClick={() => adjustRest(15000)} aria-label="Mais 15 segundos">+15</button>
-    <button type="button" class="btn" onClick={skipRest}>Pular</button></div>;
+    <Botao onClick={() => adjustRest(-15000)} aria-label="Menos 15 segundos">−15</Botao>
+    <Botao onClick={() => adjustRest(15000)} aria-label="Mais 15 segundos">+15</Botao>
+    <Botao onClick={skipRest}>Pular</Botao></div>;
 }
 
 /** #106 alvo do item: "3 × 30–60 s" nos de tempo; "3 × 8–12" nos de reps. */
@@ -101,8 +104,8 @@ export function SetRows({ idx, it }: { idx: number; it: C.PlanItem }) {
       <input class="input" inputMode="numeric" aria-label={`reps série ${k + 1}`} value={l.reps} onInput={(e) => { l.reps = e.currentTarget.value; }} onBlur={() => editedSet(idx, k)} /></>}
       <button type="button" class="ck" aria-pressed={l.done} onClick={(e) => { const antes = l.done; toggleSet(idx, k); if (!antes && l.done) pulsar(e.currentTarget); }} aria-label={l.done ? `Desfazer série ${k + 1}` : `Concluir série ${k + 1}`}><Icon id="check" /></button></div>)}
     {algumTempo && <p class="tiny sub tl-dica">Tempo em segundos (ex.: 45 ou 90).</p>}
-    <div class="row wrapx" style="gap:8px"><button type="button" class="btn" onClick={() => addSet(idx)}><Icon id="plus" />série</button>
-      {logs.length > 1 && !logs[logs.length - 1].done && <button type="button" class="btn ghost" onClick={() => dropSet(idx)}>− série</button>}</div></div>;
+    <div class="row wrapx" style="gap:8px"><Botao onClick={() => addSet(idx)}><Icon id="plus" />série</Botao>
+      {logs.length > 1 && !logs[logs.length - 1].done && <Botao v="texto" onClick={() => dropSet(idx)}>− série</Botao>}</div></div>;
 }
 
 // ---------- #420 ícones Lucide locais (traço 1,8, soltos ou dentro de botão de verdade; D-02 §2.8) ----------
@@ -146,20 +149,20 @@ function Trocar({ idx }: { idx: number }) {
   return <><SheetHead kicker="Trocar" title="Ir para outro exercício" />
     <ul class="tr-lista">{items.map((x, i) => { const st = stat(x); return <li key={x.exerciseId + i}><button type="button" class={`tr-b${i === idx ? " atual" : ""}`} aria-current={i === idx ? "true" : undefined}
       onClick={() => { closeSheet(); goEx(i); }}><b>{x.nm}</b><span class="sub small num">{st.d} de {st.n} séries{i === idx ? " · agora" : ""}</span></button></li>; })}</ul>
-    {items[idx]?.alts.length > 0 && <button type="button" class="btn full" style="margin-top:12px" onClick={() => openSwap(idx)}><Ic n="trocar" />Substituir {items[idx].nm}</button>}</>;
+    {items[idx]?.alts.length > 0 && <Botao cheio style="margin-top:12px" onClick={() => openSwap(idx)}><Ic n="trocar" />Substituir {items[idx].nm}</Botao>}</>;
 }
 function Sair() {
   const [conf, setConf] = useState(false);
   const p = progress();
   if (conf) return <><SheetHead kicker="Sair do treino" title="Descartar este treino?" />
     <p class="small sub" style="margin:6px 0 14px">{p.setsDone ? `As ${p.setsDone} séries registradas saem do histórico e do volume da semana.` : "Nada foi registrado ainda."} O dia volta a pendente.</p>
-    <div class="row" style="gap:8px"><button type="button" class="btn" style="flex:1" onClick={() => setConf(false)}>Voltar</button>
-      <button type="button" class="btn danger" style="flex:1" onClick={() => { closeSheet(); void cancelarTreino(); }}>Sim, descartar</button></div></>;
+    <div class="row" style="gap:8px"><Botao style="flex:1" onClick={() => setConf(false)}>Voltar</Botao>
+      <Botao v="perigo" style="flex:1" onClick={() => { closeSheet(); void cancelarTreino(); }}>Sim, descartar</Botao></div></>;
   return <><SheetHead kicker="Sair do treino" title="Sair do treino?" />
     <p class="small sub" style="margin:6px 0 14px">Você fez {p.setsDone} de {p.setsTotal} séries. O que já fez fica salvo.</p>
-    <div class="stack" style="gap:8px"><button type="button" class="btn pri full" onClick={closeSheet}>Continuar treino</button>
-      <button type="button" class="btn full" onClick={() => { closeSheet(); go("#treino"); toast("Salvo no aparelho · volte pela barra do treino"); }}>Salvar e sair</button>
-      <button type="button" class="btn danger full" onClick={() => setConf(true)}>Descartar este treino</button></div></>;
+    <div class="stack" style="gap:8px"><Botao v="pri" cheio onClick={closeSheet}>Continuar treino</Botao>
+      <Botao cheio onClick={() => { closeSheet(); go("#treino"); toast("Salvo no aparelho · volte pela barra do treino"); }}>Salvar e sair</Botao>
+      <Botao v="perigo" cheio onClick={() => setConf(true)}>Descartar este treino</Botao></div></>;
 }
 const sair = () => openSheet(() => <Sair />);
 const trocar = (idx: number) => openSheet(() => <Trocar idx={idx} />);
@@ -223,17 +226,17 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
   const linha = skipped ? <>Não feito</> : editando ? <><b>Editando a série {k + 1}</b> · feita</> : <><b>Série {k + 1} de {logs.length}</b> · meta {it.reps[0]}–{it.reps[1]}</>;
   let acoes;
   if (skipped || tempo) acoes = null;
-  else if (editando) acoes = <div class="b-acoes dois"><button type="button" class="btn danger" onClick={() => { toggleSet(idx, k); setSel(null); }}><Ic n="repetir" /><span>Desfazer</span></button>
-    <button type="button" class="btn pri" onClick={() => setSel(cur < 0 ? null : cur)}>{cur < 0 ? "Pronto" : `Ir à série ${cur + 1}`}</button></div>;
-  else if (cur < 0 && pend >= 0) acoes = <div class="b-acoes"><button type="button" class="btn pri" onClick={(e) => abrir(pend, e.currentTarget)}>Próximo exercício<Ic n="voltar" /></button></div>;
-  else if (cur < 0) acoes = <div class="b-acoes"><button type="button" class="btn pri" onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></button></div>;
-  else acoes = <div class="b-acoes"><button type="button" class="btn pri" onClick={(e) => { const antes = logs[k].done; toggleSet(idx, k); setSel(null); if (!antes && logs[k].done) pulsar(e.currentTarget); }}><Ic n="check" /><span>Feito</span></button></div>;
+  else if (editando) acoes = <div class="b-acoes dois"><Botao v="perigo" grande cheio onClick={() => { toggleSet(idx, k); setSel(null); }}><Ic n="repetir" /><span>Desfazer</span></Botao>
+    <Botao v="pri" grande cheio onClick={() => setSel(cur < 0 ? null : cur)}>{cur < 0 ? "Pronto" : `Ir à série ${cur + 1}`}</Botao></div>;
+  else if (cur < 0 && pend >= 0) acoes = <div class="b-acoes"><Botao v="pri" grande cheio onClick={(e) => abrir(pend, e.currentTarget)}>Próximo exercício<Ic n="voltar" /></Botao></div>;
+  else if (cur < 0) acoes = <div class="b-acoes"><Botao v="pri" grande cheio onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></Botao></div>;
+  else acoes = <div class="b-acoes"><Botao v="pri" grande cheio onClick={(e) => { const antes = logs[k].done; toggleSet(idx, k); setSel(null); if (!antes && logs[k].done) pulsar(e.currentTarget); }}><Ic n="check" /><span>Feito</span></Botao></div>;
   return <article class={`b-aberto vidro${desk ? " no-lado" : ""}`} role="dialog" aria-label={it.nm}>
-    <header class="b-cab">{!desk && <button type="button" class="iconbtn" aria-label="Voltar à lista do treino" onClick={() => fechar(idx)}><Ic n="voltar" /></button>}
+    <header class="b-cab">{!desk && <BotaoIcone rotulo="Voltar à lista do treino" onClick={() => fechar(idx)}><Ic n="voltar" /></BotaoIcone>}
       <div class="b-tit"><h2>{it.nm}</h2><p class="num">{linha}</p></div>
-      <button type="button" class="iconbtn" aria-label="Trocar exercício" onClick={() => trocar(idx)}><Ic n="trocar" /></button>
-      <button type="button" class={`iconbtn${apoiado ? " on" : ""}`} aria-pressed={apoiado} aria-label="Celular apoiado: fonte grande e tela acesa" onClick={alternarApoiado}><Ic n="apoiado" /></button></header>
-    {skipped ? <p class="small" style="color:var(--warn)">Não {REASON_TXT[skipped] ?? skipped} <button type="button" class="btn sm ghost" onClick={() => { delete S.session.skipped[it.exerciseId]; commit(); }}>desfazer</button></p> : <>
+      <BotaoIcone rotulo="Trocar exercício" onClick={() => trocar(idx)}><Ic n="trocar" /></BotaoIcone>
+      <BotaoIcone aria-pressed={apoiado} rotulo="Celular apoiado: fonte grande e tela acesa" onClick={alternarApoiado}><Ic n="apoiado" /></BotaoIcone></header>
+    {skipped ? <p class="small" style="color:var(--warn)">Não {REASON_TXT[skipped] ?? skipped} <Botao v="texto" onClick={() => { delete S.session.skipped[it.exerciseId]; commit(); }}>desfazer</Botao></p> : <>
       <figure class="ex-palco"><SemFoto size={96} /><figcaption class="ex-leg"><span class="mus"><i aria-hidden="true" />{mName(it.muscle)}</span>{it.trocado && <span class="mus aj">trocado</span>}{it.manual && <span class="mus aj">seu · em revisão</span>}{it.personalizado && <SeloPersonalizado />}</figcaption></figure>
       {tempo ? <div class="mt-tempo"><Refs exId={it.exerciseId} /><SetRows idx={idx} it={it} /></div>
         : <><Trilha it={it} idx={idx} k={k} set={setSel} /><UltimoTreino it={it} k={k} /><Passos it={it} idx={idx} k={k} /></>}</>}
@@ -243,10 +246,10 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
       {!tempo && !skipped && ultimoTreino(it.exerciseId).sets && <Refs exId={it.exerciseId} />}
       {it.personalizado && <InfoPersonalizado id={it.exerciseId} />}
       {sg0(it)}
-      <div class="mt-sec">{cat && !it.personalizado && <button type="button" class="btn sm" onClick={() => openComoFazer(it.exerciseId)}><Ic n="historico" />Ver como fazer</button>}
-        {!it.trocado && <button type="button" class="btn sm" onClick={() => openEdit(idx)}>Editar</button>}
-        {!skipped && <button type="button" class="btn sm" onClick={() => openSkip(idx)}>Não fiz</button>}
-        {!tempo && logs.length > 1 && !logs[logs.length - 1].done && <button type="button" class="btn sm" onClick={() => dropSet(idx)}>Tirar última série</button>}</div>
+      <div class="mt-sec">{cat && !it.personalizado && <Botao onClick={() => openComoFazer(it.exerciseId)}><Ic n="historico" />Ver como fazer</Botao>}
+        {!it.trocado && <Botao onClick={() => openEdit(idx)}>Editar</Botao>}
+        {!skipped && <Botao onClick={() => openSkip(idx)}>Não fiz</Botao>}
+        {!tempo && logs.length > 1 && !logs[logs.length - 1].done && <Botao onClick={() => dropSet(idx)}>Tirar última série</Botao>}</div>
       <MediaBox exId={it.exerciseId} /></div>
   </article>;
 }
@@ -261,17 +264,17 @@ function alternarApoiado() {
 function Cartao({ it, idx, cur }: { it: ItemSessao; idx: number; cur: number }) {
   const { d, n, skipped } = stat(it), feito = d >= n && n > 0, logs = ensureLogs(it), k = Math.min(Math.max(logs.findIndex((l) => !l.done), 0), logs.length - 1), v = valoresSerie(it, k);
   const est = feito ? <Dica estado="feito" as="span">feito</Dica> : skipped ? <Dica estado="atencao" as="span">não fiz</Dica> : idx === cur ? <Dica estado="falta" as="span">agora</Dica> : null;
-  return <li><button type="button" class={`card b-card${idx === cur ? " atual" : ""}${feito ? " feito" : ""}${skipped ? " skipped" : ""}`} data-i={idx} onClick={(e) => abrir(idx, e.currentTarget)} aria-label={`${it.nm}: ${d} de ${n} séries. Abrir`}>
+  return <li><CartaoBase cls={`b-card${idx === cur ? " atual" : ""}${feito ? " feito" : ""}${skipped ? " skipped" : ""}`} data-i={idx} onClick={(e) => abrir(idx, e.currentTarget as HTMLElement)} aria-label={`${it.nm}: ${d} de ${n} séries. Abrir`}>
     <span class="b-mini"><SemFoto size={40} /></span>
-    <span class="b-txt"><b>{it.nm}</b><span class="sub small num">{d} de {n} séries{!skipped && v.kg ? ` · ${kgReps(v.kg, v.reps)}` : ""}</span>{est}</span></button></li>;
+    <span class="b-txt"><b>{it.nm}</b><span class="sub small num">{d} de {n} séries{!skipped && v.kg ? ` · ${kgReps(v.kg, v.reps)}` : ""}</span>{est}</span></CartaoBase></li>;
 }
 
 function Fim({ revendo, desk }: { revendo: () => void; desk: boolean }) {
   const p = progress(), vol = Object.values(currentSets()).flat().reduce((a, x) => a + x.kg * x.reps, 0);
   return <div class="mt-fim"><div class="fim-ok"><Ic n="check" /></div><h1>Treino feito</h1><p class="sub">{S.session.plan.name}</p>
     <dl class="fim-n"><div><dt>Séries</dt><dd class="num">{p.setsDone}</dd></div><div><dt>Volume</dt><dd class="num">{fmt(vol)} kg</dd></div><div><dt>Tempo</dt><dd class="num"><Relogio /></dd></div></dl>
-    {desk && <button type="button" class="btn pri" onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></button>}
-    <button type="button" class="btn ghost" onClick={revendo}>Rever os exercícios</button></div>;
+    {desk && <Botao v="pri" onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></Botao>}
+    <Botao v="texto" onClick={revendo}>Rever os exercícios</Botao></div>;
 }
 
 export function Timeline({ idx }: { idx: number | null }) {
@@ -281,24 +284,24 @@ export function Timeline({ idx }: { idx: number | null }) {
   const cur = idx != null && S.session ? Math.min(Math.max(idx, 0), S.session.plan.items.length - 1) : curIdx();
   useEffect(() => { if (running()) setCur(cur); }, [cur]);
   useEffect(() => { document.documentElement.style.setProperty("--modo-foot", "112px"); return () => { document.documentElement.style.removeProperty("--modo-foot"); }; }, []);
-  if (!running()) return <div class="card" style="margin-top:12px"><h1>Treino encerrado</h1><p class="small sub" style="margin:6px 0 12px">Não há treino em andamento.</p><a class="btn pri" href="#treino">Ver o treino de hoje</a></div>;
+  if (!running()) return <CartaoBase style="margin-top:12px"><h1>Treino encerrado</h1><p class="small sub" style="margin:6px 0 12px">Não há treino em andamento.</p><Botao v="pri" href="#treino">Ver o treino de hoje</Botao></CartaoBase>;
   const s = S.session, items: ItemSessao[] = s.plan.items, p = progress();
   const tudo = p.setsDone > 0 && C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), s.logs, s.skipped, 0) < 0;
   const fim = tudo && idx == null && !revendo;
   const aberto = idx != null ? cur : desk && !fim ? cur : null;
   const vs = C.sessionVolumeVsAvg(currentSets(), pastAll()), vol = Object.values(currentSets()).flat().reduce((a, x) => a + x.kg * x.reps, 0);
   const pct = p.setsTotal ? Math.round((p.setsDone / p.setsTotal) * 100) : 0;
-  const topo = <><header class="mt-topo"><button type="button" class="iconbtn" aria-label="Sair do treino" onClick={sair}><Ic n="fechar" /></button>
+  const topo = <><header class="mt-topo"><BotaoIcone rotulo="Sair do treino" onClick={sair}><Ic n="fechar" /></BotaoIcone>
       <div class="mt-prog"><h1 class="b-sess">{s.plan.name}</h1><p class="sub small num"><span>{p.setsDone} de {p.setsTotal} séries</span> · <Relogio /></p>
         {vol > 0 && <p class="tiny sub num">{fmt(vol)} kg{vs.pct != null && <> ({vs.pct >= 0 ? "+" : ""}{vs.pct}% vs média)</>}</p>}</div>
-      <button type="button" class="btn sm" onClick={openFinish}>Terminar</button><BotaoMenu /></header>
-    <div class="barra fina" role="progressbar" aria-label="Séries feitas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={`width:${pct}%`} /></div>
-    {S.ui.avisoSessao && <div class="note tl-aviso" role="status"><Icon id="info" /><span>{S.ui.avisoSessao}</span><button type="button" class="btn sm" onClick={() => { S.ui.avisoSessao = null; commit(); }}>Ok</button></div>}</>;
+      <Botao onClick={openFinish}>Terminar</Botao><BotaoMenu /></header>
+    <Barra pct={pct} rotulo="Séries feitas" fina />
+    {S.ui.avisoSessao && <div class="note tl-aviso" role="status"><Icon id="info" /><span>{S.ui.avisoSessao}</span><Botao onClick={() => { S.ui.avisoSessao = null; commit(); }}>Ok</Botao></div>}</>;
   const lista = <ol class="b-lista">{items.map((it, i) => <Cartao key={it.exerciseId + i} it={it} idx={i} cur={cur} />)}</ol>;
   const proximo = items[cur];
   const barra = <div class="mt-barra vidro um">{tudo
-    ? <button type="button" class="btn pri" onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></button>
-    : <button type="button" class="btn pri" onClick={(e) => abrir(cur, e.currentTarget)}>Abrir {proximo?.nm}</button>}</div>;
+    ? <Botao v="pri" grande cheio onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></Botao>
+    : <Botao v="pri" grande cheio onClick={(e) => abrir(cur, e.currentTarget)}>Abrir {proximo?.nm}</Botao>}</div>;
   return <div class={`modo mt-modo${desk ? " desk" : ""}${apoiado ? " apoiado" : ""}`} role="region" aria-label="Modo treino">
     {desk ? <div class="mt-desk"><aside class="mt-side vidro">{topo}{lista}</aside>
       <div class="mt-col">{aberto != null ? <Aberto key={items[aberto].exerciseId + aberto} it={items[aberto]} idx={aberto} desk /> : <Fim desk={desk} revendo={() => setRevendo(true)} />}</div></div>

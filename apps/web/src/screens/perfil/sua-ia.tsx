@@ -9,7 +9,7 @@ import { S, commit, perfilSync, rascunhoPP } from "../../lib/store/index.ts";
 import { profileChanged } from "../../lib/store/regras.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import { patchPerfilConfirmado } from "../../lib/api/perfil.ts";
-import { Card, Icon, toast } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
 import { SheetHead, closeSheet, isSheetOpen, openSheet } from "../../lib/folha/index.tsx";
 import { antesDeSair, parse, replace } from "../../lib/roteador/index.ts";
 import { ComoUsa, EscolhaIa } from "../../lib/sua-ia/escolha.tsx";
@@ -18,6 +18,8 @@ import { recarregarContaIa, useEstadoIa } from "../../lib/sua-ia/estado.ts";
 import type { ContaIa } from "../../lib/sua-ia/estado.ts";
 import { Conexoes } from "../conta/conectar.tsx";
 import "../../lib/sua-ia/sua-ia.css";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const ESTADO_TXT: Record<C.EstadoIa["estado"], string> = { nenhum: "Nada configurado ainda", conector: "Conector ligado", chave: "Chave de API ligada", ambos: "Conector e chave de API ligados" };
 
@@ -57,8 +59,8 @@ function SalvarAoSair({ salvar, descartar }: { salvar: () => Promise<void>; desc
     await salvar();
   }
   return <><SheetHead kicker="Sua IA" title="Salvar as mudanças da Sua IA?" />
-    <div class="sia-acoes"><button type="button" class="btn pri" disabled={salvando} onClick={confirmar}>{salvando ? "Salvando…" : "Salvar"}</button>
-      <button type="button" class="btn ghost" disabled={salvando} onClick={descartar}>Descartar</button></div></>;
+    <div class="sia-acoes"><Botao v="pri" disabled={salvando} onClick={confirmar}>{salvando ? "Salvando…" : "Salvar"}</Botao>
+      <Botao v="texto" disabled={salvando} onClick={descartar}>Descartar</Botao></div></>;
 }
 
 export default function SuaIa() {
@@ -155,18 +157,18 @@ export default function SuaIa() {
     <p class="sub sia-resumo">{C.resumoCaminho(ia)}</p>
     {e && <p class="small" role="status"><span class={`badge ${e.estado.estado === "nenhum" ? "" : "ok"}`}>{ESTADO_TXT[e.estado.estado]}</span></p>}
 
-    <Card><h2>Qual IA você usa?</h2><p class="small sub">Pode marcar mais de uma.</p><fieldset class="sia-campo" disabled={salvando}><EscolhaIa valor={ia} onChange={mudar} /></fieldset></Card>
-    {ia && <Card><h2>Como você usa?</h2><fieldset class="sia-campo" disabled={salvando}><ComoUsa valor={ia} onChange={mudar} /></fieldset></Card>}
+    <Cartao><h2>Qual IA você usa?</h2><p class="small sub">Pode marcar mais de uma.</p><fieldset class="sia-campo" disabled={salvando}><EscolhaIa valor={ia} onChange={mudar} /></fieldset></Cartao>
+    {ia && <Cartao><h2>Como você usa?</h2><fieldset class="sia-campo" disabled={salvando}><ComoUsa valor={ia} onChange={mudar} /></fieldset></Cartao>}
 
     {cs.length > 0 && <section class="stack" aria-labelledby="sia-guias"><h2 id="sia-guias">Guia</h2>
       {agruparGuias(cs).map((guias) => {
         const p = guias[0];
         const titulo = `Como configurar o ${p.nomeIa}`;
-        return <Card key={p.ia} cls="sia-cartao">
+        return <Cartao key={p.ia} cls="sia-cartao">
           <div class="sia-topo"><b>{p.nomeIa}</b>{p.principal && <span class="small sub"> · principal</span>}</div>
           <div class="sia-status">{guias.map((g) => <StatusGuia key={g.guia} caminho={g} conta={e?.conta} />)}</div>
-          <button type="button" class="btn" onClick={() => abrirGuiaIa(guias, titulo, irParaChave)}>Ver como configurar o {p.nomeIa}</button>
-        </Card>;
+          <Botao onClick={() => abrirGuiaIa(guias, titulo, irParaChave)}>Ver como configurar o {p.nomeIa}</Botao>
+        </Cartao>;
       })}</section>}
 
     {SERVER && usaConector && <Conexoes naoPrincipal={!!e?.estado.conectorNaoPrincipal && conector !== "nenhum"} />}
@@ -184,8 +186,8 @@ export default function SuaIa() {
     <p class="tiny sub sia-rodape"><Icon id="info" style="width:12px;height:12px" /> Dá para trocar a qualquer hora. Trocar a IA não apaga conexões nem chaves.</p>
     {alterado && <div class="sia-salvar" role="region" aria-label="Mudanças da Sua IA">
       {erro && <p role="alert" class="small sia-erro">{erro}</p>}
-      <div class="sia-acoes"><button type="button" class="btn pri" disabled={salvando} onClick={salvar}>{salvando ? "Salvando…" : "Salvar mudanças"}</button>
-        <button type="button" class="btn ghost" disabled={salvando} onClick={descartar}>Descartar</button></div>
+      <div class="sia-acoes"><Botao v="pri" disabled={salvando} onClick={salvar}>{salvando ? "Salvando…" : "Salvar mudanças"}</Botao>
+        <Botao v="texto" disabled={salvando} onClick={descartar}>Descartar</Botao></div>
     </div>}
   </div>;
 }

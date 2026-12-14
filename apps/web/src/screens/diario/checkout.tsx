@@ -2,7 +2,7 @@
 // #124 "Treinou? → Não" abre a justificativa opcional (stress, afazeres…), que a IA lê como dado na revisão da semana.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
-import { Card, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { StepperDigitar } from "../../lib/ui/stepper-digitar.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
@@ -12,6 +12,8 @@ import { D, emptyCheckout, saveCheckout } from "../../lib/diario/estado.ts";
 import { adicionarBebida, alcoolNoDia } from "../../lib/store/regras.ts";
 import { abrirBebida, detalheBebida } from "../comida/bebida.tsx";
 import type { Checkout } from "../../lib/diario/estado.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const SIMNAO: [boolean, string][] = [[false, "não"], [true, "sim"]];
 const HUMOR: [number, string][] = [[1, "ruim"], [2, "baixo"], [3, "ok"], [4, "bom"], [5, "ótimo"]];
@@ -46,7 +48,7 @@ export function CheckoutCard() {
   const bebeu = escolheu || !alcool ? c.alcohol : alcool.alcohol;
   const medida = alcool && detalheBebida(alcool);
   const bebidaNaComida = alcool?.alcohol && (medida || saved?.alcoholReported !== true);
-  return <Card id="checkout">
+  return <Cartao id="checkout">
     <div class="row between wrapx"><div><p class="kicker">Checkout da noite · {d === today ? "hoje" : longDate(d)}</p><h2 style="margin-top:2px">Como foi o dia?</h2></div>
       {saved && <Dica estado="feito">feito</Dica>}</div>
     {saved?.source === "claude" && <Dica estado="atencao" texto role="note" cls="dia-topo">Preenchido pelo Chat a partir do seu relato · confira</Dica>}
@@ -69,15 +71,15 @@ export function CheckoutCard() {
           onChange={(e) => { const n = parseInt(e.currentTarget.value.replace(/\D/g, ""), 10); setCardio({ steps: Number.isFinite(n) ? clamp(n, 0, 100000) : undefined }); }} /></div>
       <div class="ckrow"><span class="small">Água</span><span class="row agua-bloco" style="gap:8px"><StepperDigitar key={`ag-${d}`} value={water} step={0.25} sugerido={sugerida} semValor={c.waterMl == null} onStep={(s) => setWater(water + s)}
           digitar={{ label: "Água em litros", min: 0, max: C.CHECKOUT_LIMITS.waterMl / 1000, onSet: setWater, onInvalido: (b) => { aguaInvalida.current = b; } }} />
-        {sugerida ? <span class="tiny sub agua-sug">{fmtLitros(water)} L · média da semana <button type="button" class="btn ghost agua-usar" onClick={() => setWater(water)}>Usar média</button></span>
+        {sugerida ? <span class="tiny sub agua-sug">{fmtLitros(water)} L · média da semana <Botao v="texto" cls="agua-usar" onClick={() => setWater(water)}>Usar média</Botao></span>
           : <span class="tiny sub num">{fmt(Math.round(water / 0.25))} copos</span>}</span></div>
       <div>
         <div class="ckrow"><span class="small">Álcool</span><Seg opts={SIMNAO} value={bebeu} label="Bebeu álcool?" onPick={v => set({ alcohol: v, alcoholReported: v })} /></div>
         {escolheu && bebeu === false && bebidaNaComida && <p class="tiny sub">Bebidas registradas na Comida também contam neste dia.</p>}
         {bebeu === true && <div class="row wrapx" style="gap:var(--sp-2)">
-          <button type="button" class="btn ghost" onClick={() => abrirBebida({ dia: d, onSave: (text, m) => {
+          <Botao v="texto" onClick={() => abrirBebida({ dia: d, onSave: (text, m) => {
             if (m) { adicionarBebida(d, text, m); toast("Bebida registrada na Comida"); commit(); }
-          } })}>Registrar quantidade (opcional)</button>
+          } })}>Registrar quantidade (opcional)</Botao>
           {medida && <span class="small sub num">{medida}</span>}
         </div>}
       </div>
@@ -89,6 +91,6 @@ export function CheckoutCard() {
         <div class="row start" style="gap:8px"><textarea class="input" id="coNote" maxLength={1000} placeholder="Algo diferente hoje? (texto ou voz)" value={c.note ?? ""} onInput={(e) => set({ note: e.currentTarget.value || null })} />
           <Mic value={c.note ?? ""} onChange={(v) => set({ note: v.slice(0, 1000) || null })} label="Ditar nota" /></div></div>
     </div>
-    <button type="button" class="btn pri full" style="margin-top:14px" onClick={save}><Icon id="check" />{saved ? "Atualizar checkout" : "Salvar checkout"}</button>
-  </Card>;
+    <Botao v="pri" cheio style="margin-top:14px" onClick={save}><Icon id="check" />{saved ? "Atualizar checkout" : "Salvar checkout"}</Botao>
+  </Cartao>;
 }

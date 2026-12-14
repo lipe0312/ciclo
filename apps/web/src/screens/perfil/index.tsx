@@ -5,7 +5,7 @@ import { EXB, ensureBaseline, mName, profileChanged } from "../../lib/store/regr
 import type { Route } from "../../lib/roteador/index.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import "../conta/linhas.css";
-import { Card, Chip, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Chip, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { SeletorPrioridades, escolherObjetivo } from "../../lib/prioridades/index.tsx";
 import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
 import { IlustCorpo, IlustObjetivo } from "../../lib/ilustracoes/index.tsx";
@@ -17,6 +17,9 @@ import TreinoAtual from "./treino-atual.tsx";
 import { SeletorEquipamentos } from "./equipamentos.tsx";
 import { classePulso, pararPulso } from "../../lib/pulso/index.ts";
 import { telaLenta } from "../../lib/tela-lenta/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha as LinhaUI } from "../../lib/ui/linha.tsx";
 
 // #133 Perfil → Sua IA em chunk à parte (orçamento de JS por tela)
 const SuaIa = telaLenta<object>(() => import("./sua-ia.tsx"));
@@ -86,7 +89,7 @@ function Experiencia() {
       <div class="chips" style="margin-top:8px">{ANCHORS.map((x) => <button type="button" key={x} class="chip tall" aria-pressed={p.remembered.some((r) => r.exerciseId === x)} onClick={() => anchor(x)}>{EXB[x].nm}</button>)}</div>
       {p.remembered.map((r, i) => <div key={r.exerciseId} class="row wrapx" style="margin-top:10px;gap:10px"><b style="min-width:150px">{EXB[r.exerciseId].nm}</b><Stepper value={r.kg} step={EXB[r.exerciseId].inc || 2.5} unit=" kg" onStep={(d) => step(`remembered.${i}.kg`, d)} /><span class="sub">×</span><Stepper value={r.reps} step={1} unit=" reps" onStep={(d) => step(`remembered.${i}.reps`, d)} />
         <PSeg k={`remembered.${i}.confidence`} label="Certeza" opts={[["certeza", "certeza"], ["aproximado", "aprox."]]} /></div>)}
-      <div class="card" style="margin-top:12px;background:var(--sup-2)"><p class="kicker">Carga inicial estimada</p>{est.map(({ id: x, s }) => <div key={x} class="row between small" style="padding:4px 0"><span>{EXB[x].nm}</span><span class="num">{s.kg ? <><b>{fmt(s.kg, 1)} kg</b> × {EXB[x].r[1]}</> : "calibrar (sobrar 3 reps)"}</span></div>)}</div></div></>;
+      <Cartao style="margin-top:12px;background:var(--sup-2)"><p class="kicker">Carga inicial estimada</p>{est.map(({ id: x, s }) => <div key={x} class="row between small" style="padding:4px 0"><span>{EXB[x].nm}</span><span class="num">{s.kg ? <><b>{fmt(s.kg, 1)} kg</b> × {EXB[x].r[1]}</> : "calibrar (sobrar 3 reps)"}</span></div>)}</Cartao></div></>;
 }
 
 function Rotina() {
@@ -157,27 +160,27 @@ export default function Perfil({ route }: { route: Route }) {
   if (bloco && Tela) {
     const nx = cp.next && cp.next.block !== bloco.id ? BLOCOS.find((b) => b.id === cp.next!.block) : null;
     return <>{bloco.key && <div class="row" style="margin-bottom:12px;justify-content:flex-end"><Selo ok={cp.blocks[bloco.key]} /></div>}
-      <h1>{bloco.nm}</h1><p class="sub" style="margin:4px 0 14px">{bloco.why}</p><Card cls={classePulso()}><Tela /></Card>
+      <h1>{bloco.nm}</h1><p class="sub" style="margin:4px 0 14px">{bloco.why}</p><Cartao cls={classePulso()}><Tela /></Cartao>
       <div class="stack" style="margin-top:14px">
-        {nx && cp.next && <div class="card hl"><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">{cp.next.why}</p><a class="btn pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Ir agora<Icon id="arrow" /></a></div>}
-        <a class="btn full" href="#perfil"><Icon id="check" />Concluir</a></div></>;
+        {nx && cp.next && <Cartao marcado><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">{cp.next.why}</p><Botao v="pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Ir agora<Icon id="arrow" /></Botao></Cartao>}
+        <Botao cheio href="#perfil"><Icon id="check" />Concluir</Botao></div></>;
   }
   const nx = cp.next ? BLOCOS.find((b) => b.id === cp.next!.block) : null;
   return <><p class="kicker">Perfil de treino · edite quando quiser</p><h1>O que o treino sabe sobre você</h1>
     {porClaude && <div class="note" style="margin-top:14px"><Icon id="chat" /><span style="flex:1">Preenchido pelo Chat. Confira os blocos abaixo.</span>
-      <button type="button" class="btn sm" onClick={() => { S.profile.meta = { ...S.profile.meta, filledBy: "claude", confirmed: true }; profileChanged(); commit(); toast("Perfil confirmado"); }}>Está certo</button></div>}
-    <div class="card dark" style="margin:14px 0"><div class="row between wrapx"><p class="kicker" style="color:var(--card-dark-sub)">Objetivo</p><Selo ok={cp.badge === "completo"} /></div>
+      <Botao onClick={() => { S.profile.meta = { ...S.profile.meta, filledBy: "claude", confirmed: true }; profileChanged(); commit(); toast("Perfil confirmado"); }}>Está certo</Botao></div>}
+    <Cartao style="margin:14px 0"><div class="row between wrapx"><p class="kicker" style="color:var(--sub)">Objetivo</p><Selo ok={cp.badge === "completo"} /></div>
       <p class="goal" style="margin-top:4px">{S.profile.goal.statement}</p>
       <p class="small sub" style="margin-top:6px">{C.planSentence(S.profile)}</p>
-      <p class="tiny" style="margin-top:8px;color:var(--card-dark-sub)" aria-label="Blocos completos"><span class="num">{cp.done} de {cp.total}</span> blocos completos</p></div>
-    {nx && cp.next && <div class="card hl" style="margin-bottom:14px"><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">Muda o treino: {cp.next.why}.</p>
-      <a class="btn pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Fazer agora<Icon id="arrow" /></a></div>}
-    <nav aria-label="Blocos do perfil" class="card linhas">{BLOCOS.map((b) => <a key={b.id} class="linha linha-alta" href={`#perfil/${b.id}`}><Icon id={b.icon} />
-      <span class="lin-txt"><b>{b.nm}</b>{b.key && <Selo ok={cp.blocks[b.key]} />}<small class="sub">{b.why}</small><small>{b.resumo()}</small></span><Icon id="arrow" /></a>)}</nav>
+      <p class="tiny" style="margin-top:8px;color:var(--sub)" aria-label="Blocos completos"><span class="num">{cp.done} de {cp.total}</span> blocos completos</p></Cartao>
+    {nx && cp.next && <Cartao marcado style="margin-bottom:14px"><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">Muda o treino: {cp.next.why}.</p>
+      <Botao v="pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Fazer agora<Icon id="arrow" /></Botao></Cartao>}
+    <Cartao tag="nav" cls="linhas" aria-label="Blocos do perfil">{BLOCOS.map((b) => <LinhaUI key={b.id} alta href={`#perfil/${b.id}`} icone={b.icon} titulo={b.nm}>
+      {b.key && <Selo ok={cp.blocks[b.key]} />}<small class="sub">{b.why}</small><small>{b.resumo()}</small></LinhaUI>)}</Cartao>
     <p class="kicker" style="margin:20px 0 8px">Fora do treino</p>
-    <nav aria-label="Atalhos" class="card linhas"><a class="linha linha-alta" href={`#perfil/${FORA.id}`}><Icon id={FORA.icon} /><span class="lin-txt"><b>{FORA.nm}</b><small class="sub">{FORA.why}</small><small>{FORA.resumo()}</small></span><Icon id="arrow" /></a>
-      <a class="linha" href="#academias"><Icon id="gym" /><span class="lin-txt"><b>Academias</b><small class="sub">{S.gyms.map((g) => g.name).join(" · ")}</small></span><Icon id="arrow" /></a>
-      <a class="linha" href="#corpo"><Icon id="body" /><span class="lin-txt"><b>Corpo e dores</b><small class="sub">{S.pains.length} dor(es) ativa(s)</small></span><Icon id="arrow" /></a></nav>
-    <hr /><a class="btn full" href="#primeiros-passos/0"><Icon id="spark" />Responder de novo, passo a passo</a>
+    <Cartao tag="nav" cls="linhas" aria-label="Atalhos"><LinhaUI alta href={`#perfil/${FORA.id}`} icone={FORA.icon} titulo={FORA.nm} sub={FORA.why}><small>{FORA.resumo()}</small></LinhaUI>
+      <LinhaUI href="#academias" icone="gym" titulo="Academias" sub={S.gyms.map((g) => g.name).join(" · ")} />
+      <LinhaUI href="#corpo" icone="body" titulo="Corpo e dores" sub={`${S.pains.length} dor(es) ativa(s)`} /></Cartao>
+    <hr /><Botao cheio href="#primeiros-passos/0"><Icon id="spark" />Responder de novo, passo a passo</Botao>
     <p class="small sub" style="text-align:center;margin-top:6px">Suas respostas atuais já vêm preenchidas.</p></>;
 }

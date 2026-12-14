@@ -6,6 +6,7 @@ import { activePlan, dayInput, mName } from "../../lib/store/regras.ts";
 import { SERVER, send } from "../../lib/api/index.ts";
 import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
 import { toast } from "../../lib/ui/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 function aplicar(items: C.PlanItem[], msg: string) {
   const plan = C.resumirDia({ ...activePlan(), items });
@@ -24,10 +25,10 @@ export function Pares({ idx }: { idx: number }) {
   return <><SheetHead kicker="Supersérie" title={it.nm} />
     <p class="small sub pares-txt">"Fazer junto" vira uma supersérie: este é o A1, o escolhido é o A2, e você faz uma série de cada, alternando. Só aparecem exercícios que não disputam o mesmo músculo: antagonistas, superior com inferior ou ombro lateral com braço.</p>
     {parceiro && <div class="alt"><span class="badge acc num">{it.par}</span><div><h3>Junto com {parceiro.nm}</h3><p class="tiny sub">{mName(parceiro.muscle)}</p></div>
-      <button type="button" class="btn sm" onClick={() => aplicar(C.desparear(items, idx), "Par desfeito")}>Desfazer par</button></div>}
+      <Botao onClick={() => aplicar(C.desparear(items, idx), "Par desfeito")}>Desfazer par</Botao></div>}
     {opcoes.filter(({ x }) => x !== parceiro).map(({ x, k }) => <div key={x.exerciseId + k} class="alt">
       <span class="badge num">{x.par ?? "—"}</span>
       <div><h3>{x.nm}</h3><p class="tiny sub">{mName(x.muscle)} · {x.sets} séries{x.par ? " · sai do par atual" : ""}</p></div>
-      <button type="button" class="btn sm" onClick={() => aplicar(C.parear(items, idx, k), `Supersérie ${x.nm}`)}>Fazer junto</button></div>)}
+      <Botao onClick={() => aplicar(C.parear(items, idx, k), `Supersérie ${x.nm}`)}>Fazer junto</Botao></div>)}
     {!opcoes.length && !parceiro && <p class="small pares-txt">Nenhum exercício de hoje combina com este sem disputar o mesmo músculo.</p>}</>;
 }

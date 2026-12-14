@@ -4,6 +4,8 @@ import * as C from "@ciclo/core";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import type { Account } from "./comum.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const hoje = () => C.hojeCadastro(Date.now()); // #204 o dia de São Paulo, o mesmo do servidor
 /** #316 Recusa do nascimento em frase para a pessoa, pelo motivo do core (não pelo texto do erro). Data pela metade no campo
@@ -55,7 +57,7 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     } finally { setBusy(false); }
   };
 
-  return <form class="card conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); void salvar(); }} noValidate>
+  return <Cartao tag="form" cls="conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); void salvar(); }} noValidate>
     <label class="f" for="pf-nome">Nome</label>
     <input id="pf-nome" class="input" value={f.nome} onInput={set("nome")} autocomplete="given-name" maxLength={40} required />
     <label class="f" for="pf-sobre">Sobrenome</label>
@@ -78,6 +80,6 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     </div>
     {acc.email && <p class="tiny sub">E-mail: {acc.email} (é o do convite; não muda aqui).</p>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    <button type="submit" class="btn pri full" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button>
-  </form>;
+    <Botao v="pri" cheio type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</Botao>
+  </Cartao>;
 }

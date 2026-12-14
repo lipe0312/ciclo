@@ -4,6 +4,7 @@ import * as C from "@ciclo/core";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { S } from "../../lib/store/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 export interface Account {
   id?: string; // o servidor manda; a conta de administração não carrega o state, então é daqui que as telas dela sabem de quem é a preferência
@@ -37,7 +38,7 @@ export function Sub({ titulo, children }: { titulo: string; children?: Component
   // com Primeiros passos pendentes a barra do topo não mostra o Voltar: o "‹ Conta" fica aqui
   const semVoltarNoTopo = SERVER && S.onboarding === "pendente";
   return <div class="conta">
-    {semVoltarNoTopo && <a class="btn ghost conta-voltar" href="#conta"><Icon id="back" />Conta</a>}
+    {semVoltarNoTopo && <Botao v="texto" cls="conta-voltar" href="#conta"><Icon id="back" />Conta</Botao>}
     <h1>{titulo}</h1>
     {children}
   </div>;

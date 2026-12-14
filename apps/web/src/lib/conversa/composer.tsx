@@ -8,6 +8,7 @@ import { Icon } from "../ui/index.tsx";
 import { Mic } from "../voz/index.tsx";
 import { acaoPrimaria, criarGeracao, focoDaConversa, formatarTempo } from "./regras.ts";
 import "./conversa.css";
+import { BotaoIcone } from "../ui/botao.tsx";
 
 const LINHAS = 5;
 
@@ -121,7 +122,7 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
     {voz && !gravando && voz !== "Pronto. Revise e registre." && <p class="tiny sub cv-voz" role="status" aria-live="polite">{voz}</p>}
     <div class="cv-linha">
       {atalhos.length > 0 && <div class="cv-mais">
-        <button type="button" class="cv-btn" aria-label={rotuloAtalhos} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon id="plus" /></button>
+        <BotaoIcone icone="plus" rotulo={rotuloAtalhos} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />
         {menu && <div class="cv-menu" role="menu" aria-label={rotuloAtalhos}>
           {atalhos.map((a) => <button key={a.id} type="button" role="menuitem" class="cv-item" onClick={() => { setMenu(false); a.onEscolher(); }}><Icon id={a.icone} />{a.rotulo}</button>)}
         </div>}
@@ -139,7 +140,7 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
       <span ref={micRef} class={`cv-mic${acao === "enviar" || ouvindo ? " off" : ""}`}>
         <Mic value={txt} onChange={doMic} label="Falar a mensagem" onStatus={status} />
       </span>
-      {acao === "enviar" && <button type="submit" class="cv-btn cv-enviar" aria-label="Enviar" aria-busy={ocupado}><Icon id="send" /></button>}
+      {acao === "enviar" && <BotaoIcone pri icone="send" rotulo="Enviar" type="submit" aria-busy={ocupado} />}
     </div>
   </form>;
 }

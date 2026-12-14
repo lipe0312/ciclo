@@ -23,7 +23,7 @@
 .entrar-app .main:has(.tm-tela){max-width:1040px}
 .tm-tela{display:flex;flex-direction:column;gap:var(--sp-4)}
 .tm-cab{display:flex;align-items:center;gap:var(--sp-3)}
-.tm-cab>.btn{margin-left:auto;flex:none}
+.tm-cab>.botao{margin-left:auto;flex:none}
 .tm-passo{flex:1;display:grid;gap:var(--sp-1b);max-width:160px}
 .tm-intro{display:grid;gap:var(--sp-2);justify-items:start}
 .tm-intro h1{margin:0;font-size:clamp(24px,6vw,30px);outline:none}
@@ -32,7 +32,6 @@
 .tm-rodape{position:sticky;bottom:0;z-index:5;display:grid;gap:var(--sp-2);padding:var(--sp-3);margin:0 calc(var(--sp-3) * -1);padding-bottom:calc(var(--sp-3) + env(safe-area-inset-bottom));border-radius:var(--raio-cartao) var(--raio-cartao) 0 0}
 /* computador: a largura da grade, sem sangrar para as margens */
 @media (min-width:900px){.tm-rodape{margin:0;border-radius:var(--raio-cartao)}}
-.tm-rodape .btn.pri{min-height:52px;font-size:17px}
 .tm-rodape .note{margin:0}
 
 /* ---- seletor (cadastro e Conta) ---- */

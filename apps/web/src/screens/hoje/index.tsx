@@ -7,7 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 import { C, S, today } from "../../lib/store/index.ts";
 import { mName } from "../../lib/store/regras.ts";
 import { SERVER } from "../../lib/api/index.ts";
-import { Card, Icon } from "../../lib/ui/index.tsx";
+import { Icon } from "../../lib/ui/index.tsx";
 import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
 import { longDate } from "../../lib/util.ts";
 import { href } from "../../lib/roteador/index.ts";
@@ -25,15 +25,17 @@ import { MedidasResumo, Objetivo } from "./paineis.tsx";
 import { ResumoTreino } from "./resumo-treino.tsx";
 import { AvatarMenu } from "../conta/avatar.tsx";
 import "./hoje.css";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 /** Sobrou só hoje? Quem decide é a regra da semana (core). A oferta é um aviso com CTA, não um formulário. */
 function Compensa() {
   const sw = getSemana();
   if (sw) {
     const o = sw.offer; if (!o || o.date !== today) return null;
-    return <Card cls="hl"><div class="row start"><Icon id="info" style="color:var(--acc);margin-top:2px" /><div style="flex:1">
+    return <Cartao marcado><div class="row start"><Icon id="info" style="color:var(--acc);margin-top:2px" /><div style="flex:1">
       <h3>Só sobrou hoje?</h3><p class="small sub" style="margin-top:4px">{o.muscles.map(mName).slice(0, 4).join(", ")} ficam sem o 2º estímulo. Sem compensatório, {o.outWithout} séries ficam de fora; com ele, {o.outWith}.</p>
-      <a class="btn pri" style="margin-top:10px" href="#semana">Ver as opções</a></div></div></Card>;
+      <Botao v="pri" style="margin-top:10px" href="#semana">Ver as opções</Botao></div></div></Cartao>;
   }
   return null;
 }
@@ -41,22 +43,22 @@ function Compensa() {
 /** #63 Conta sem treino: o Hoje fica vazio (nada é montado sozinho). "Montar" abre o 1º passo que falta do Perfil de treino
  *  (o mínimo para gerar a semana); "Completar" leva ao Perfil de treino inteiro. */
 function ComecoVazio({ falta }: { falta: C.Falta[] }) {
-  return <Card cls="hm-vazia hm-comeco"><p class="kicker">Comece por aqui</p><h2 style="margin-top:4px">Seu Hoje está vazio</h2>
+  return <Cartao cls="hm-vazia hm-comeco"><p class="kicker">Comece por aqui</p><h2 style="margin-top:4px">Seu Hoje está vazio</h2>
     <p class="small sub" style="margin-top:6px">Nenhum treino é montado sem você. Responda o básico e o app monta a sua semana; o resto do Perfil de treino aprofunda depois.</p>
     {falta.length > 0 && <ul class="hm-passos" aria-label="O que falta para o primeiro treino">{falta.map((f) => <li key={f.rotulo}><Icon id="target" /><span class="small">{f.rotulo}</span></li>)}</ul>}
-    <a class="btn pri full" href={href("primeiros-passos", [String(C.passoParaMontarTreino(falta))])}>Montar meu primeiro treino<Icon id="arrow" /></a>
-    <a class="btn ghost full" style="margin-top:6px" href="#perfil">Completar Perfil de treino</a></Card>;
+    <Botao v="pri" cheio href={href("primeiros-passos", [String(C.passoParaMontarTreino(falta))])}>Montar meu primeiro treino<Icon id="arrow" /></Botao>
+    <Botao v="texto" cheio style="margin-top:6px" href="#perfil">Completar Perfil de treino</Botao></Cartao>;
 }
 
 /** #71 Pulou o Perfil de treino: o que falta para o app montar a semana e o caminho de volta. #73: aparece enquanto faltar
  *  algo; "Lembrar depois" esconde por 7 dias (no servidor). */
 function CompletePerfil({ falta }: { falta: C.Falta[] }) {
   const primeiro = falta[0]?.passo ? C.PASSOS_PP.indexOf(falta[0].passo) : 0;
-  return <Card cls="hm-vazia"><p class="kicker">Perfil de treino</p><h2 style="margin-top:4px">Complete o Perfil de treino</h2>
+  return <Cartao cls="hm-vazia"><p class="kicker">Perfil de treino</p><h2 style="margin-top:4px">Complete o Perfil de treino</h2>
     <p class="small sub" style="margin-top:6px">Você pulou algumas perguntas. O que já respondeu está salvo; falta pouco para o app montar a sua semana.</p>
     {falta.length > 0 && <ul class="hm-passos">{falta.map((f) => <li key={f.rotulo}><Icon id="target" /><span class="small">{f.rotulo}</span></li>)}</ul>}
-    <a class="btn pri full" href={`#primeiros-passos/${Math.max(0, primeiro)}`}>Continuar de onde parei<Icon id="arrow" /></a>
-    <button type="button" class="btn ghost full" style="margin-top:6px" onClick={adiarPerfil}>Lembrar depois</button></Card>;
+    <Botao v="pri" cheio href={`#primeiros-passos/${Math.max(0, primeiro)}`}>Continuar de onde parei<Icon id="arrow" /></Botao>
+    <Botao v="texto" cheio style="margin-top:6px" onClick={adiarPerfil}>Lembrar depois</Botao></Cartao>;
 }
 
 /** #63 O Hoje está no começo guiado (sem treino)? A casca esconde a faixa do Diário para não disputar com o CTA. */

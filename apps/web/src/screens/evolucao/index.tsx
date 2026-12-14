@@ -8,7 +8,7 @@ import { CUSTOM_MESES, PERIODOS_EVO, PERIODO_NM, difTextoEvo, mesDe, somaMeses }
 import type { Aba, Balde, Cob, EvolucaoView, Grupo, JanelaEvo, PeriodoEvo, SerieEvo } from "@ciclo/core/evolucao";
 import { C, S, calc, today } from "../../lib/store/index.ts";
 import { mName } from "../../lib/store/regras.ts";
-import { Card, Chip, Icon, Seg } from "../../lib/ui/index.tsx";
+import { Chip, Icon, Seg } from "../../lib/ui/index.tsx";
 import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
@@ -17,6 +17,8 @@ import { CartaoGrafico, Colunas, Linha, PreferenciaTabelas } from "../../lib/gra
 import { carregarEvolucao, marcarVistas, nomeExercicio } from "./estado.ts";
 import type { Resultado } from "./estado.ts";
 import "./evolucao.css";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const ABAS: [Aba, string][] = [["treino", "Treino"], ["comida", "Comida"], ["saude", "Saúde"], ["corpo", "Corpo"]];
 const ABA_NM = Object.fromEntries(ABAS) as Record<Aba, string>;
@@ -95,12 +97,12 @@ function Conquistas({ v, aba, rota }: { v: EvolucaoView; aba: Aba; rota: (a: Aba
   const [todas, setTodas] = useState(false);
   if (!v.conquistas.length) return null;
   const resto = v.conquistas.length - CONQ_VISIVEIS;
-  return <Card cls="evo-conq" data-destaque="" aria-label="Conquistas do período"><p class="kicker">Conquistas do período · {v.conquistas.length}</p>
+  return <Cartao cls="evo-conq" data-destaque="" aria-label="Conquistas do período"><p class="kicker">Conquistas do período · {v.conquistas.length}</p>
     <ul class="evo-conq-l" id="evoConq">{(todas ? v.conquistas : v.conquistas.slice(0, CONQ_VISIVEIS)).map((c) => <li key={c.id}><Icon id="check" style="color:var(--acc);flex:none;margin-top:2px" />
       <span class="small" style="flex:1">{c.texto}</span>
       {c.aba !== aba && <a class="link44 small evo-ir" href={rota(c.aba)} aria-label={`Ver ${ABA_NM[c.aba]}`}>{ABA_NM[c.aba]}<Icon id="arrow" /></a>}</li>)}</ul>
     {resto > 0 && <button type="button" class="link44 small evo-mais" aria-expanded={todas} aria-controls="evoConq" onClick={() => setTodas((x) => !x)}>
-      {todas ? "Ver menos" : `Ver mais ${resto} ${pl(resto, "conquista", "conquistas")}`}</button>}</Card>;
+      {todas ? "Ver menos" : `Ver mais ${resto} ${pl(resto, "conquista", "conquistas")}`}</button>}</Cartao>;
 }
 
 // ---------- um número com comparação, cobertura e (se couber) gráfico ----------
@@ -158,10 +160,10 @@ function AbaTreino({ v }: { v: EvolucaoView }) {
       s={e.s} un={["kg", "kg"]} casas={1} unit=" kg" grafico="linha" cob={(c) => `${c.registrados} ${pl(c.registrados, "treino", "treinos")}`}
       resumo={`O número grande é o melhor do período; cada ponto da linha, o melhor ${j.grupo === "mes" ? "do mês" : j.grupo === "semana" ? "da semana" : "do dia"}. Medido em ${e.s.registrados} ${pl(e.s.registrados, "treino", "treinos")}. e1RM = carga máxima estimada para 1 repetição (Epley).`}
       extra={e.recorde ? <p style="margin-top:6px"><span class="badge ok"><Icon id="check" />recorde de todos os tempos</span></p> : null} />)
-      : <Card><h2>Força (e1RM)</h2><p class="small sub" role="status" style="margin-top:6px">Precisa de mais registros: um exercício feito em 2 {porDia ? "dias" : GRUPO_NM[j.grupo].replace("por ", "") + "s"} diferentes mostra a evolução.</p></Card>}
+      : <Cartao><h2>Força (e1RM)</h2><p class="small sub" role="status" style="margin-top:6px">Precisa de mais registros: um exercício feito em 2 {porDia ? "dias" : GRUPO_NM[j.grupo].replace("por ", "") + "s"} diferentes mostra a evolução.</p></Cartao>}
     <Metrica v={v} titulo="Cardio" sub="minutos" valor={`${fmt(t.cardio.valor ?? 0)} min`} s={t.cardio} un={["min", "min"]} unit=" min" grafico="colunas"
       cob={diasDe} cobLeg="dias com registro / dias" resumo={resumoDias(t.cardio, "(cardio, treino ou presença marcada)")} />
-    <a class="btn full" href="#treino/resumo">Ver o detalhe semana a semana<Icon id="arrow" /></a>
+    <Botao cheio href="#treino/resumo">Ver o detalhe semana a semana<Icon id="arrow" /></Botao>
   </>;
 }
 
@@ -178,8 +180,8 @@ function AbaComida({ v }: { v: EvolucaoView }) {
       grafico={v.janela.grupo === "dia" ? null : "colunas"} max={100} cob={media} cobLeg="dias na média / dias" resumo={resumo} />
     <Metrica v={v} titulo="Bebida" sub="kcal de bebida alcoólica" valor={val(c.bebida.valor, 0, " kcal")} s={c.bebida} un={["kcal", "kcal"]} unit=" kcal" grafico="colunas"
       cob={(x) => `${x.registrados} ${pl(x.registrados, "dia", "dias")}`} resumo={`Bebida registrada em ${c.bebida.registrados} ${pl(c.bebida.registrados, "dia", "dias")} (do Diário e da Comida).`} />
-    <Card><h2>Como a média é feita</h2><p class="small sub" style="margin-top:6px">Dia sem nenhum registro fica fora da média (ou conta 0, se você escolheu). Café, almoço e jantar que faltaram num dia com registro entram pela média de cada um; "não comi" conta 0.</p>
-      <a class="btn sm ghost" style="margin-top:10px" href="#comida">Mudar na Comida<Icon id="arrow" /></a></Card>
+    <Cartao><h2>Como a média é feita</h2><p class="small sub" style="margin-top:6px">Dia sem nenhum registro fica fora da média (ou conta 0, se você escolheu). Café, almoço e jantar que faltaram num dia com registro entram pela média de cada um; "não comi" conta 0.</p>
+      <Botao v="texto" style="margin-top:10px" href="#comida">Mudar na Comida<Icon id="arrow" /></Botao></Cartao>
   </>;
 }
 
@@ -210,7 +212,7 @@ function AbaCorpo({ v }: { v: EvolucaoView }) {
   return <>
     {com.map(([nm, s, u, oque, oques]) => <Metrica key={nm} v={v} titulo={nm} sub="último valor do período" valor={val(s.valor, 1, u)} s={s} un={[u.trim(), u.trim()]} casas={1} unit={u} grafico="linha"
       cob={(x) => `${x.registrados} ${pl(x.registrados, oque, oques)}`} resumo={`${s.registrados} ${pl(s.registrados, oque, oques)} no período. O começo é a sua 1ª ${oque}.`} />)}
-    {com.length < itens.length && <Card><p class="small sub">Sem registro no período: {itens.filter((x) => !com.includes(x)).map(([nm]) => nm.toLowerCase()).join(", ")}.</p>
-      <a class="btn sm ghost" style="margin-top:10px" href="#corpo">Registrar medidas<Icon id="arrow" /></a></Card>}
+    {com.length < itens.length && <Cartao><p class="small sub">Sem registro no período: {itens.filter((x) => !com.includes(x)).map(([nm]) => nm.toLowerCase()).join(", ")}.</p>
+      <Botao v="texto" style="margin-top:10px" href="#corpo">Registrar medidas<Icon id="arrow" /></Botao></Cartao>}
   </>;
 }

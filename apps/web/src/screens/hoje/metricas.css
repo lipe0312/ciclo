@@ -61,11 +61,10 @@
 .met-v{display:grid;gap:0}
 .met-v b{font-size:28px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
 .met :is(.dica){margin-top:auto;display:grid}
-.met-vazio .btn{margin-top:auto;align-self:flex-start}
+.met-vazio .botao{margin-top:auto;align-self:flex-start}
 
 /* preenchimento: barra, anel e tubo de água */
-.met-barra{display:block;height:8px;border-radius:999px;background:var(--borda-ctrl);overflow:hidden}
-.met-barra>span{display:block;height:100%;width:calc(var(--p) * 1%);border-radius:inherit;background:var(--acc);transform-origin:left;box-shadow:3px 0 0 var(--met-sep)}
+.met .barra,.met-det .barra{--barra-sep:var(--met-sep)} /* a Barra de lib/ui (#504): o vão de 3 px pega a cor do box */
 .met-anel{position:absolute;right:12px;top:12px;width:46px;height:46px;transform:rotate(-90deg);fill:none;stroke-width:12;flex:none}
 .met-anel-t{stroke:var(--borda-ctrl);stroke-dasharray:var(--tl) 100;stroke-dashoffset:calc(-1 * var(--t0))}
 .met-anel-v{stroke:var(--acc);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--p))}
@@ -79,10 +78,10 @@
 .mets:not(.vis) :is(.met,.met-vazio){opacity:0}
 .mets.vis :is(.met,.met-vazio){animation:met-sobe var(--dur-entra) var(--ease-out) backwards;animation-delay:calc(var(--k,0) * var(--met-passo))}
 @keyframes met-sobe{from{opacity:0;transform:translateY(8px)}}
-.mets:not(.vis) .met-barra>span{transform:scaleX(0)}
+.mets:not(.vis) .barra>span{transform:scaleX(0)}
 .mets:not(.vis) .met-anel-v{stroke-dashoffset:100}
 .mets:not(.vis) .met-nivel{translate:0 100%}
-.mets.vis .met-barra>span,.met-det .met-barra>span{animation:met-enche-x var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--met-d-x) + var(--k,0) * var(--met-passo))}
+.mets.vis .barra>span,.met-det .barra>span{animation:met-enche-x var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--met-d-x) + var(--k,0) * var(--met-passo))}
 .mets.vis .met-anel-v,.met-det .met-anel-v{animation:met-enche-a var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--met-d-a) + var(--k,0) * var(--met-passo))}
 .mets.vis .met-nivel,.met-det .met-nivel{animation:met-enche-y var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--met-d-y) + var(--k,0) * var(--met-passo))}
 @keyframes met-enche-x{from{transform:scaleX(0)}}
@@ -97,7 +96,7 @@
 .met-det .met-v b{font-size:44px}
 .met-det .met-anel{position:static;width:84px;height:84px}
 .met-det .met-agua{position:static;width:46px;height:74px}
-.met-det .met-barra{height:10px}
+.met-det .barra{height:10px}
 .met-sem{display:grid;gap:6px;margin-top:20px}
 .met-sem-area{position:relative;display:flex;align-items:flex-end;gap:6px;height:128px;border-bottom:1px solid var(--borda-ctrl)}
 .met-sem-col{position:relative;flex:1;min-width:0;height:100%;display:flex;align-items:flex-end}
@@ -115,7 +114,7 @@
 /* reduzir movimento: tudo parado e já cheio (sem lente, sem mola, sem cascata) */
 @media (prefers-reduced-motion:reduce){
   .mets :is(.met,.met-vazio){opacity:1!important;animation:none!important}
-  .met-barra>span,.met-sem-b{animation:none!important;transform:none!important}
+  .barra>span,.met-sem-b{animation:none!important;transform:none!important}
   .met-anel-v{animation:none!important;stroke-dashoffset:calc(100 - var(--p))!important}
   .met-nivel{animation:none!important;translate:0 calc(100% - var(--p) * 1%)!important}
   .met-nivel svg{animation:none!important}

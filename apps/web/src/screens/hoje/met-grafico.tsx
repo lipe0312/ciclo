@@ -14,9 +14,7 @@ export function Anel({ pct, rotulo, grande }: PecaProps) {
   </svg>;
 }
 
-/** Barra horizontal de progresso (0 a 100). */
-export const Barra = ({ pct, rotulo }: PecaProps) =>
-  <span class="met-barra" role="img" aria-label={rotulo}><span style={`--p:${pct}`} /></span>;
+// A barra horizontal virou a Barra de lib/ui (#504).
 
 /** Tubo de água: o nível sobe por translate (0 a 100) e, no Alto, a ondinha da borda anda (só translate). */
 export const Agua = ({ pct, rotulo, grande }: PecaProps) =>

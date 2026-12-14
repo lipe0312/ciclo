@@ -38,7 +38,7 @@ Os valores abaixo são os do código (D-03, #383). As tabelas de Cor e Movimento
 | Cor (por tema e modo) | `--bg` `--sup` `--sup-2` `--sup-3` `--txt` `--sub` `--borda` `--borda-ctrl` `--acc` `--acc-bg` `--acc-txt` `--acc-suave` `--foco` `--on-cor` `--ok` `--warn` `--bad` `--info` `--c1`…`--c4` `--st-feito` `--st-atencao` `--st-falta` (+ `-f`) `--hatch`; `--scrim` e `--lavagem` (luz de fundo) são comuns |
 | Cor fixa (igual em todos os temas) | `--papel` (branco), `--mask-on`, `--card-dark-bg` / `-txt` / `-sub` (cartão escuro), `--dor-1` `--dor-2` `--dor-2-bg` `--dor-3` (mapa de dor), `--diff-menos` `--diff-mais` |
 | Espaço | `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 24 px (escala de 4), mais os meios-degraus que o app já usa: `--sp-px` 1, `--sp-0` 2, `--sp-0b` 3, `--sp-1b` 6, `--sp-2b` 10, `--sp-2c` 9, `--sp-3b` 14, `--sp-4b` 18, `--sp-4c` 20, `--sp-5b` 22, `--sp-6` 28, `--sp-7` 32, `--sp-8` 40, `--sp-9` 48, `--sp-nav` 104 (reserva da barra inferior), `--sp-rodape` 120 |
-| Raio | `--r` 12 (cartão, estado), `--r-btn` 10 (botão, input, segmento), `--r-chip` 999, `--r-sheet` 16 (topo da sheet), `--r-circ` 50%, `--r-3` `--r-4` `--r-6` `--r-8` `--r-9` |
+| Raio | `--raio-cartao` 22 (cartão, #504), `--r` 12 (estado), `--r-botao` 999 (botão), `--r-btn` 10 (input, segmento), `--r-chip` 999, `--r-sheet` 16 (topo da sheet), `--r-circ` 50%, `--r-3` `--r-4` `--r-6` `--r-8` `--r-9` |
 | Alvo | `--alvo` 44 px: menor área de toque |
 | Movimento | `--dur-0` 80, `--dur-1` 150, `--dur-2` 200, `--dur-3` 250 ms; `--dur-pulse` 1 s, `--dur-pisca` 1,2 s, `--dur-pulso` 2,4 s, `--dur-alterna` 3 s (ciclos de animação); `--ease` `cubic-bezier(.2,.8,.2,1)` |
 | Profundidade e layout | `--sombra-1` (cartões) e `--sombra-2` (cartão aberto) por aparência, `--borda-luz` (brilho de 1 px no topo do cartão); `--raio-cartao` 12 px; `--gap-cartao` 12 px; `--margem` 16 px (32 px a partir de 960 px); `--sheet-largura` 600 px. Os valores novos de raio 22–38, gap 10–12 e margem de 40 px no computador entram na #418 trocando só estes tokens |
@@ -49,8 +49,10 @@ Os valores abaixo são os do código (D-03, #383). As tabelas de Cor e Movimento
 | Token | Valor | Uso |
 |---|---|---|
 | `--sp-1` … `--sp-5` | 4 / 8 / 12 / 16 / 24 px | espaçamento (múltiplos de 4) |
-| `--r` | 12 px | cartão, estado, sheet (16 px no topo) |
-| `--r-btn` | 10 px | botão, input, segmento |
+| `--r` | 12 px | estado, sheet (16 px no topo); o cartão usa `--raio-cartao` (22 px) |
+| `--r-btn` | 10 px | input, segmento |
+| `--r-botao` | 999 px | botão (pílula); o botão de ícone é círculo |
+| `--botao-g` | 56 px | botão grande (ação principal na zona do polegar) |
 | `--r-chip` | 999 px | chip de escolha (não é usado em dica de estado) |
 | `--r-vidro` | 22–30 px | cartão de vidro, box de métrica, sheet (ainda não existe no `app.css`; entra na #410) |
 | `--alvo` | 44 px | menor área de toque |
@@ -144,12 +146,21 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 - `apple-touch-icon` PNG 180 px, `apple-mobile-web-app-*` e status bar translúcida.
 
 ## Componentes
+**Regra (#504): tela nova não cria botão, cartão, linha, painel ou barra próprios; usa `lib/ui`.** O CSS da tela só posiciona (flex, grid, margem); altura, raio, cor e sombra vêm das peças. A varredura #455 confere (`grep` por `class="btn`, `iconbtn`, `class="card` e por `border-radius`/`background` em cartão de tela).
+
 | Componente | Onde | Regra |
 |---|---|---|
-| **Botão** `.btn` | `app.css` | 44 px (52–56 px na ação principal, na zona do polegar); `.pri` (`--acc-bg` do tema) só **um por cartão**; `.ghost` para ação secundária; `.danger` para apagar; afunda e volta com mola |
+| **Botão** `Botao` | `lib/ui/botao.tsx` | `v`: `pri` (a ação principal, **uma por cartão**), padrão (secundário), `texto` (leve, sem fundo), `perigo` (apagar, sair; `cls="armado"` no 2º toque); `grande` = 56 px na zona do polegar, `cheio` = largura toda; `carregando` (aria-busy, não toca de novo), `disabled`, `motivo="…"` (apagado e, ao tocar, diz por quê); `href` vira link. Sempre em pílula, 44 px, afunda com a mola. Ex.: `<Botao v="pri" grande cheio onClick={f}>Começar</Botao>`. Sem componente (label de arquivo, span dentro de link, /autorizar): `classeBotao({ v, grande, cheio })` de `lib/ui/classes.ts` |
+| **Botão de ícone** `BotaoIcone` | `lib/ui/botao.tsx` | ×, ⋯, voltar, tema, enviar: **sempre redondo**, 44 px; `rotulo` vira o `aria-label`; `icone="x"` ou um filho; `pri` (enviar); `aria-pressed` = ligado. Ex.: `<BotaoIcone icone="x" rotulo="Fechar" onClick={f} />` |
 | **Chip** `Chip` / `.chip` | `lib/ui` | 44 px, raio 999; `aria-pressed` quando liga/desliga |
 | **Segmento** `Seg` | `lib/ui` | opções curtas (2–5) |
-| **Cartão** `Card` / `.card` | `lib/ui` | raio 12, borda 1 px, padding 16; `.hl` destaca |
+| **Cartão** `Cartao` | `lib/ui/cartao.tsx` | raio 22 (`--raio-cartao`), borda 1 px, padding 16, sombra `--sombra-1`; `vidro` só na camada de controle (D-02 §11); `marcado` = o escolhido ou o de agora; `href` ou `onClick` = cartão de toque (link ou botão, com a mola); `tag` para section/article/nav/li. Ex.: `<Cartao tag="section" marcado>…</Cartao>` |
+| **Linha** `Linha` | `lib/ui/linha.tsx` | linha de lista dentro de `<Cartao tag="nav" cls="linhas">`: `icone`, `titulo`, `sub`, `valor`, chevron quando tem `href`/`onClick`; `alta` para texto de várias linhas; `atual` = página aberta. Ex.: `<Linha icone="key" titulo="Conta" sub="Senha e sessões" href="#conta" />` |
+| **Painel** `Painel` | `lib/ui/painel.tsx` | o cartão com cabeçalho (`kicker`, `titulo`, `resumo` ou `fechar={["Desmarcar", f]}`), conteúdo e `acoes` no pé. Um só para Hoje, Comida e Corpo. Ex.: `<Painel titulo="Peso" acoes={<Botao href="#corpo">Ver</Botao>}>…</Painel>` |
+| **Barra** `Barra` | `lib/ui/barra.tsx` | progresso 0–100 (`role=progressbar`), trilho com 3:1 e vão de 3 px (`--barra-sep`); `fina` = 5 px; o número vai escrito ao lado. Ex.: `<Barra pct={62} rotulo="Proteína" />` |
+| **Conexão** `Conexao` | `lib/faixa/conexao.tsx` (casca) | a pílula de status e a faixa "Sem conexão" viraram uma peça: mora no cabeçalho, ao lado do tema, e só aparece com algo a dizer ("Sem conexão · salvando no aparelho", "De volta online" por 3 s, "Demonstração"; no celular em duas linhas curtas; a fila só no leitor de tela; "Não sincronizou · tentar de novo" quando o servidor não respondeu com a rede de pé, e o toque busca de novo); sem vidro, brilho nem emoji |
+| **Botão de tema** `BotaoTema` | `lib/aparencia/botao-tema.tsx` (casca) | céu (arco de horizonte) com o sol no claro e a lua no escuro, 22 px, traço 1,8, dentro do `BotaoIcone`; na troca o astro desce por um lado do arco e o outro sobe, junto da transição de sempre; parado com "reduzir movimento" |
+| **Catálogo** | `?demo#catalogo` (e em localhost) | cada peça e variante; troca os 5 temas e claro/escuro na hora. Copie daqui |
 | **Sheet** `openSheet` + `SheetHead` | `lib/folha` | **cresce do próprio elemento tocado** e volta para ele ao fechar (View Transition, `--mola-abre`; sem suporte, sobe direto). Fecha no `×`, no scrim, no Esc e **arrastando para baixo** (para cima resiste com rubber band). O fundo recua (escala 0,94) |
 | **Dica de estado** `Dica` | `lib/ui` | **Ícone + texto**, sem caixa nem contorno. Cor de `--st-feito/atencao/falta` do tema (regra de alinhamento em Regras) |
 | **Box de métrica** | Hoje | vidro, lente de vidro sob o dedo, preenchimento com mola; toca e expande até o detalhe |

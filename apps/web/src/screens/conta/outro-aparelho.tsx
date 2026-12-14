@@ -1,6 +1,7 @@
 // #83 Conta → Segurança: "Entrar em outro aparelho". Texto estático, por situação. A plataforma detectada só decide qual abre primeiro.
 import { detectarPlataforma, ordenarSituacoes, type Plataforma, type SituacaoId } from "@ciclo/core";
 import { Icon } from "../../lib/ui/index.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const TEXTOS: Record<SituacaoId, { titulo: string; corpo: string }> = {
   android: { titulo: "Android", corpo: "A passkey fica no Gerenciador de Senhas do Google e sincroniza com o Chrome dos outros aparelhos na mesma conta Google. Entre em Entrar e escolha a passkey salva." },
@@ -25,7 +26,7 @@ export function plataformaAtual(): Plataforma {
 
 export function OutroAparelho({ plataforma = plataformaAtual() }: { plataforma?: Plataforma }) {
   const ordem = ordenarSituacoes(plataforma);
-  return <section class="card conta-sec" aria-labelledby="ct-oa">
+  return <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-oa">
     <h2 id="ct-oa">Entrar em outro aparelho</h2>
     <p class="small sub">Sem senha, sem link por e-mail e sem SMS: só passkey ou código de recuperação. Abrimos primeiro o caminho mais provável para este aparelho.</p>
     {ordem.map((id, i) => <details key={id} class="oa-sit" open={i === 0}>
@@ -36,5 +37,5 @@ export function OutroAparelho({ plataforma = plataformaAtual() }: { plataforma?:
       <h3><Icon id="warn" />Cuidados</h3>
       <ul class="small">{CUIDADOS.map((c) => <li key={c}>{c}</li>)}</ul>
     </div>
-  </section>;
+  </Cartao>;
 }

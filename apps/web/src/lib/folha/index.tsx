@@ -5,6 +5,7 @@ import type { VNode } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "../ui/index.tsx";
 import "./folha.css";
+import { BotaoIcone } from "../ui/botao.tsx";
 
 type Content = () => VNode | null;
 /** `de`: o elemento de onde a folha nasce (padrão: o último toque ou o foco). `grande`: do topo a 52 px até o fim da tela. */
@@ -87,4 +88,4 @@ export const setSheetRerender = (f: () => void) => { rerender = f; };
 /** Cabeçalho padrão de folha: kicker + título + fechar (× sempre visível, 44 px). Arrastar por ele também fecha. */
 export const SheetHead = ({ kicker, title }: { kicker: string; title: string }) =>
   <div class="row between start sheet-cab"><div><p class="kicker">{kicker}</p><h2 id="sheetTitle" style="margin-top:4px">{title}</h2></div>
-    <button type="button" class="iconbtn" onClick={closeSheet} aria-label="Fechar"><Icon id="x" /></button></div>;
+    <BotaoIcone rotulo="Fechar" icone="x" onClick={closeSheet} /></div>;

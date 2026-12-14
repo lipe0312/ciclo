@@ -1,7 +1,5 @@
 .cm-metas-topo{gap:var(--sp-3);margin-bottom:var(--sp-3b)}
 .cm-metas-acoes{gap:var(--sp-2)}
-.cm-metas-acoes .iconbtn,.cm-metas-folha .sheet-cab .iconbtn{color:var(--txt);background:transparent;border-color:transparent}
-.cm-metas-acoes .btn{min-height:var(--alvo)}
 
 .sheet:has(>.cm-metas-folha){max-height:86dvh}
 .cm-metas-folha{display:grid;align-content:start;gap:var(--sp-3);min-width:0}
@@ -19,7 +17,6 @@
 .cm-meta-passo{display:flex;align-items:center;gap:var(--sp-2);flex:none}
 .cm-meta-passo output{width:96px;text-align:center;font-variant-numeric:tabular-nums;font-size:16px;font-weight:700}
 .cm-meta-passo output span{font-size:12px}
-.cm-meta-passo .iconbtn{border-color:var(--borda-ctrl);color:var(--txt)}
 
 .cm-meta-historico summary{display:grid;grid-template-columns:16px minmax(0,1fr) 16px;align-items:center;gap:var(--sp-2);min-height:var(--alvo);cursor:pointer;color:var(--sub);font-size:13px;font-weight:600;list-style:none}
 .cm-meta-historico summary::-webkit-details-marker{display:none}

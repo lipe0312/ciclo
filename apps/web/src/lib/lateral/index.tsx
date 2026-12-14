@@ -9,6 +9,7 @@ import { MAIS, PRINCIPAL } from "../../nav.ts";
 import type { Dest } from "../../nav.ts";
 import { CHAVE_LATERAL, alternar, lateralInicial, marcar } from "./regras.ts";
 import type { EstadoLateral } from "./regras.ts";
+import { BotaoIcone } from "../ui/botao.tsx";
 
 type Flip = typeof import("./flip.ts");
 const ler = () => { try { return localStorage.getItem(CHAVE_LATERAL); } catch { return null; } };
@@ -44,10 +45,10 @@ export function BotaoLateral() {
   };
 
   const aberta = estado === "aberta";
-  return <button type="button" class="side-btn" ref={btn} aria-expanded={aberta} aria-controls="side-lista" aria-label="Menu lateral"
+  return <BotaoIcone cls="side-btn" refEl={btn} aria-expanded={aberta} aria-controls="side-lista" rotulo="Menu lateral"
     onPointerDown={() => { if (!reduz()) flip.current ??= import("./flip.ts"); }} onClick={() => { void tocar(); }}>
     <span class="side-ic-par"><Icon id="panel-left-close" cls="ic-fecha" /><Icon id="panel-left-open" cls="ic-abre" /></span>
-  </button>;
+  </BotaoIcone>;
 }
 
 /** Item da lateral: o nome também vai no aria-label (recolhida, só o ícone aparece). */

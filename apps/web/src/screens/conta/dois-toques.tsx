@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { JANELA_MS, tocar } from "./dois-toques.ts";
 import type { Pedido } from "./dois-toques.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 export function useDoisToques() {
   const [armado, setArmado] = useState(false);
@@ -26,9 +27,9 @@ export function useDoisToques() {
 export function BotaoPerigo({ rotulo, armado, aviso, onConfirmar, disabled, cls = "", nome, direto }:
   { rotulo: ComponentChildren; armado: string; aviso?: string; onConfirmar: () => void; disabled?: boolean; cls?: string; nome?: string; direto?: boolean }) {
   const d = useDoisToques();
-  return <span class="perigo" aria-live="polite">
+  return <span class="dois-toques" aria-live="polite">
     {d.armado && aviso && <p class="small" role="alert">{aviso}</p>}
-    <button type="button" class={`btn danger ${d.armado ? "armado" : ""} ${cls}`.trim()} disabled={disabled} aria-label={nome && !d.armado ? nome : undefined}
-      onKeyDown={d.semRepeticao} onClick={() => { if (direto || d.toque()) onConfirmar(); }}>{d.armado ? armado : rotulo}</button>
+    <Botao v="perigo" cls={`${d.armado ? "armado" : ""} ${cls}`.trim() || undefined} disabled={disabled} aria-label={nome && !d.armado ? nome : undefined}
+      onKeyDown={d.semRepeticao} onClick={() => { if (direto || d.toque()) onConfirmar(); }}>{d.armado ? armado : rotulo}</Botao>
   </span>;
 }

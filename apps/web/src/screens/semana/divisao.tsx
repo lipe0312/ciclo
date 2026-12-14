@@ -6,12 +6,14 @@ import * as C from "@ciclo/core";
 import { S, commit, today } from "../../lib/store/index.ts";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
-import { Card } from "../../lib/ui/index.tsx";
+
 import { Esqueleto, Estado, toast } from "../../lib/aviso/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { garantirSemana, regenerar } from "./estado.ts";
 import type { Semana } from "./estado.ts";
 import { diaCurto, useGravarNaFolha } from "./folhas.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 /** A escolha muda o desenho da semana (passa a seguir ou deixa de seguir a divisão)? Só aí os dias abertos são refeitos. */
 const mudaSemana = (d: C.DivisaoSemana, escolha: C.EscolhaDivisao) => d.seguindo !== (d.compativel || escolha === "manter");
@@ -72,31 +74,31 @@ function Previa() {
       {" "}Muda só os dias que ainda não passaram e substitui os treinos desses dias, inclusive os da IA.</p>
     <ListaDiff carregando={pv.carregando} diff={pv.diff} tentar={() => calcularPrevia(d, pv.escolha)} />
     <div class="sem-rodape">
-      <button type="button" class="btn" onClick={closeSheet}>Cancelar</button>
-      {pv.diff && <button type="button" class="btn pri lg" disabled={gravando} onClick={() => salvar(() => escolher(d, pv.escolha))}>
-        {gravando ? "Salvando escolha…" : "Confirmar"}</button>}</div></>;
+      <Botao onClick={closeSheet}>Cancelar</Botao>
+      {pv.diff && <Botao v="pri" grande disabled={gravando} onClick={() => salvar(() => escolher(d, pv.escolha))}>
+        {gravando ? "Salvando escolha…" : "Confirmar"}</Botao>}</div></>;
 }
 
 export function DivisaoCard({ s }: { s: Semana }) {
   const d = s.divisao;
   if (!d) return null;
   const frase = `Seguindo a sua divisão ${d.letras}`;
-  if (d.seguindo) return <Card cls="sem-nota">
+  if (d.seguindo) return <Cartao cls="sem-nota">
       <h2><Dica as="span" estado="feito">{frase}</Dica></h2>
       <p class="small sub">{d.tipo === "outra" ? "A sua divisão" : `Divisão ${d.nome}`}, na ordem do seu treino atual. O app só ajusta volume e exercícios.</p>
         {d.escolha === "manter" && d.avisos.length > 0 && <>
           <Dica estado="atencao">{d.avisos.join(" ")} Você escolheu manter assim.</Dica>
-          <div class="sem-acts"><button type="button" class="btn" onClick={(e) => abrirPrevia(d, "ajustar", e.currentTarget)}>Ajustar para 2×</button></div>
+          <div class="sem-acts"><Botao onClick={(e) => abrirPrevia(d, "ajustar", e.currentTarget)}>Ajustar para 2×</Botao></div>
         </>}
-    </Card>;
+    </Cartao>;
   if (d.escolha === "ajustar") return null;
-  return <Card cls="sem-nota">
+  return <Cartao cls="sem-nota">
     <h2>Sua divisão · {d.letras}</h2>
     {d.avisos.map((a) => <Dica key={a} estado="atencao">{a}</Dica>)}
     <p class="small sub">Ajustar monta a semana para 2× por músculo com os exercícios que você já faz. Veja a prévia antes de escolher.</p>
     <div class="sem-acts">
-      <button type="button" class="btn" onClick={(e) => abrirPrevia(d, "manter", e.currentTarget)}>Manter minha divisão</button>
-      <button type="button" class="btn" onClick={(e) => abrirPrevia(d, "ajustar", e.currentTarget)}>Ajustar para 2×</button>
+      <Botao onClick={(e) => abrirPrevia(d, "manter", e.currentTarget)}>Manter minha divisão</Botao>
+      <Botao onClick={(e) => abrirPrevia(d, "ajustar", e.currentTarget)}>Ajustar para 2×</Botao>
     </div>
-  </Card>;
+  </Cartao>;
 }

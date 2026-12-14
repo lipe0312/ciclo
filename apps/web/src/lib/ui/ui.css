@@ -1,0 +1,91 @@
+/* #504 lib/ui: botão, botão de ícone, cartão, linha, painel e barra, tirados do preview d01 (myko.css). Raio, altura, sombra e fonte só
+   pelos tokens do app.css (--r-botao, --alvo, --botao-g, --raio-cartao, --sombra-1, --borda-luz). Tela nenhuma redesenha estas peças:
+   o CSS da tela só posiciona (flex, grid, margem). Toque: a mola da Onda (lib/onda/onda.css) vale para .botao, .botao-icone e .cartao.toque. */
+
+/* ---- botão: secundário é o padrão; pri, texto e perigo são as variantes; grande = 56 px na zona do polegar ---- */
+.botao{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);min-height:var(--alvo);padding:0 var(--sp-4);border-radius:var(--r-botao);border:1px solid var(--borda);background:var(--sup-2);color:var(--txt);font-family:var(--f-corpo);font-size:15px;font-weight:650;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer;-webkit-user-select:none;user-select:none}
+.botao.pri{background:var(--acc-bg);border-color:var(--acc-bg);color:var(--acc-txt)}
+.botao.texto{background:transparent;border-color:transparent;color:var(--acc);padding:0 var(--sp-3)}
+.botao.perigo{background:transparent;color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.botao.perigo.armado{background:var(--bad);border-color:var(--bad);color:var(--on-cor)}
+.botao.grande{min-height:var(--botao-g);padding:0 var(--sp-5b);font-size:17px}
+.botao.cheio{display:flex;width:100%}
+.botao svg.i{width:20px;height:20px}
+:root[data-modo="claro"] .botao:not(.pri,.texto,.perigo){background:color-mix(in srgb,var(--sup) 70%,transparent)}
+:root[data-modo="claro"] .botao.pri{background:linear-gradient(180deg,color-mix(in srgb,var(--acc-bg) 88%,var(--sup)),var(--acc-bg));box-shadow:inset 0 1px 0 color-mix(in srgb,var(--sup) 35%,transparent)}
+.botao:disabled,.botao[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+.botao.perigo:disabled{opacity:1;color:var(--sub);border-color:var(--borda-ctrl)} /* parado e legível (≥ 3:1): o motivo vai escrito no rótulo */
+.botao[aria-busy="true"]{cursor:progress}
+.botao[aria-busy="true"]::after{content:"";flex:none;width:6px;height:6px;border-radius:var(--r-circ);background:currentColor;animation:bt-pulsa var(--dur-pisca) var(--ease) infinite}
+@keyframes bt-pulsa{50%{opacity:.25;transform:scale(.6)}}
+
+/* ---- botão de ícone: sempre redondo, 44 px; pri = enviar; aria-pressed = ligado ---- */
+.botao-icone{flex:none;display:inline-grid;place-items:center;width:var(--alvo);height:var(--alvo);padding:0;border-radius:var(--r-circ);border:1px solid var(--borda);background:var(--sup-2);color:var(--txt);cursor:pointer;text-decoration:none}
+.botao-icone.pri{background:var(--acc-bg);border-color:var(--acc-bg);color:var(--acc-txt)}
+.botao-icone[aria-pressed="true"]{background:var(--acc-suave);border-color:var(--acc)}
+.botao-icone:disabled{opacity:.4;cursor:default}
+:root[data-modo="claro"] .botao-icone:not(.pri){background:color-mix(in srgb,var(--sup) 70%,transparent)}
+.botao:focus-visible{border-radius:var(--r-botao)} .botao-icone:focus-visible{border-radius:var(--r-circ)} /* o foco global (raio 6) não muda a forma */
+
+/* ícone do tema (#504): céu (arco de horizonte) com o sol no claro e a lua no escuro; na troca o astro desce por um lado do arco e o
+   outro sobe pelo outro, girando em volta do centro do horizonte, junto da transição de sempre; "reduzir movimento" = troca seca */
+.ic-tema{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic-tema .sol,.ic-tema .lua{transform-origin:12px 22px;transition:transform var(--t-tema,360ms) var(--mola-abre,var(--ease))}
+.ic-tema .sol{transform:rotate(120deg)}
+:root[data-modo="claro"] .ic-tema .sol{transform:none}
+:root[data-modo="claro"] .ic-tema .lua{transform:rotate(-120deg)}
+
+/* ---- cartão: superfície sólida; .vidro (receita do app.css) só na camada de controle; .toque = link ou botão ---- */
+.cartao{display:block;border-radius:var(--raio-cartao);padding:var(--sp-4);color:inherit}
+.cartao:not(.vidro){background:var(--sup);border:1px solid var(--borda);box-shadow:var(--borda-luz),var(--sombra-1)}
+.cartao.marcado{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc),var(--sombra-1)}
+.cartao.toque{width:100%;text-align:left;font:inherit;cursor:pointer;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--t-press) var(--mola-press)}
+.cartao.toque:active{transform:scale(.98)}
+.cartao.toque:focus-visible{border-radius:var(--raio-cartao)}
+
+/* ---- linha de lista: ícone, título e apoio, valor e chevron (mora dentro de um cartão .linhas) ---- */
+.linha{display:flex;align-items:center;gap:var(--sp-3);min-height:56px;width:100%;padding:var(--sp-2) 0;border:0;border-top:1px solid var(--borda);background:none;color:var(--txt);font:inherit;text-align:left;text-decoration:none}
+a.linha,button.linha{cursor:pointer}
+.linha+.linha{margin-top:var(--sp-2)}
+.linha:first-child,.linhas>.linha:first-of-type{border-top:0}
+.linha:focus-visible{outline:3px solid var(--foco);outline-offset:-3px;border-radius:var(--r-btn)}
+.lin-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--sp-0);overflow-wrap:anywhere}
+.lin-txt small{font-size:12px}
+.lin-txt>.dica-em-linha{align-self:flex-start}
+.linha>.lin-ic{flex:none;width:22px;height:22px;color:var(--acc)}
+.linha>.lin-chv{flex:none;color:var(--sub)}
+.lin-valor{flex:none;font-weight:650}
+.linha[aria-current="page"] .lin-txt b{color:var(--acc)}
+.linha .badge{margin-left:var(--sp-1);vertical-align:1px}
+.linha-alta{align-items:flex-start;padding:var(--sp-3) 0}
+.linha-alta>.lin-ic{margin-top:var(--sp-0)}
+.linha-alta>.lin-chv{align-self:center}
+
+/* ---- painel: cabeçalho (kicker, título, resumo ou ×), conteúdo e ações no pé ---- */
+.painel-cab{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.painel-tit{flex:1;min-width:0}
+.painel-tit>.kicker+h2{margin-top:var(--sp-1)}
+.painel-acoes{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
+.painel-acoes>.botao{flex:0 1 auto}
+
+/* ---- barra de progresso: trilho com 3:1 e vão de 3 px antes do trilho (--barra-sep = a cor do cartão por baixo) ---- */
+.barra{display:block;height:8px;border-radius:var(--r-chip);background:var(--borda-ctrl);overflow:hidden}
+.barra.fina{height:5px}
+.barra>span{display:block;height:100%;width:calc(var(--p) * 1%);border-radius:inherit;background:var(--acc);transform-origin:left;box-shadow:3px 0 0 var(--barra-sep,var(--sup))}
+
+/* ---- conexão (casca): uma peça só para sem rede, sem sincronizar, fila e "De volta online"; mesmo toque do botão, sem vidro nem brilho ---- */
+.conexao{display:flex;align-items:center;gap:var(--sp-2);min-width:0;min-height:32px;margin:0;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-botao);border:1px solid var(--borda);background:var(--sup-2);color:var(--txt);font:inherit;font-size:13px;font-weight:600;line-height:1.25;text-align:left}
+button.conexao{min-height:var(--alvo);cursor:pointer}
+.conexao>.cx-t{min-width:0}
+@media (max-width:559px){.conexao{font-size:12px;padding:var(--sp-1) var(--sp-2b)}.conexao .cx-b{display:block;font-weight:500;color:var(--sub)}.conexao .cx-sep{display:none}} /* duas linhas curtas no celular: nada é cortado */
+.top-acoes{gap:var(--sp-2);min-width:0;margin-left:auto;justify-content:flex-end}
+.top>:first-child{flex:none} /* a marca ou o "‹ Voltar" nunca encolhem */
+.conexao>i{flex:none;width:8px;height:8px;border-radius:var(--r-circ);background:var(--st-atencao,var(--warn))}
+.conexao.ok>i{background:var(--st-feito,var(--ok))}
+.conexao.demo>i{background:var(--sub)}
+
+@media (prefers-reduced-motion:reduce){
+  .ic-tema .sol,.ic-tema .lua,.cartao.toque{transition:none}
+  .cartao.toque:active{transform:none}
+  .botao[aria-busy="true"]::after{animation:none}
+}

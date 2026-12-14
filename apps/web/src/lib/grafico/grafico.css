@@ -11,8 +11,6 @@
 .gr-val{font-size:15px;color:var(--sub);font-weight:600}
 .gr-val b{font-size:30px;line-height:1.15;color:var(--txt);font-weight:700;letter-spacing:-.02em}
 .gr-bts{display:flex;gap:8px;flex:none}
-.gr-bts .iconbtn svg{width:20px;height:20px}
-.gr-bts .iconbtn[aria-pressed="true"]{background:var(--acc-suave);border-color:var(--acc)}
 .gr-fig{position:relative;touch-action:pan-y;border-radius:12px;min-width:0}
 .gr-scrub{cursor:pointer}
 .gr-svg{width:100%;height:auto;display:block;overflow:visible}

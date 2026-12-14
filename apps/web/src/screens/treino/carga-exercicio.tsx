@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { S } from "../../lib/store/index.ts";
 import { nomeLugar } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
-import { Card, Chip } from "../../lib/ui/index.tsx";
+import { Chip } from "../../lib/ui/index.tsx";
 import { longDate } from "../../lib/util.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 interface Ses { sessionId: string; date: string; startedAt: number; gymId: string | null; sets: C.SetLog[] }
 type Filtro = "todas" | "sem" | string;
@@ -30,7 +32,7 @@ export function CargaExercicio({ id }: { id: string }) {
   useEffect(() => { if (SERVER) void carregar(filtro, null); else setBusy(false); }, [id, filtro]);
   if (!SERVER) return null;
   const opcoes: [Filtro, string][] = [["todas", "Todas"], ...S.gyms.map((g) => [g.id, g.name] as [Filtro, string]), ...(temSem || filtro === "sem" ? [["sem", "Sem academia"] as [Filtro, string]] : [])];
-  return <Card><h2>Suas cargas</h2>
+  return <Cartao><h2>Suas cargas</h2>
     {porLocal
       ? <p class="small sub" style="margin-top:6px">Máquina e polia pesam diferente em cada academia: cada sessão mostra onde foi feita.</p>
       : <p class="small sub" style="margin-top:6px">O peso é o mesmo em qualquer academia: o histórico é um só.</p>}
@@ -39,7 +41,7 @@ export function CargaExercicio({ id }: { id: string }) {
         <div class="row between start carga-cab"><b class="num">{longDate(s.date)}</b>{porLocal && <span class="badge">{nomeLugar(s.gymId)}</span>}</div>
         <p class="small sub num">{s.sets.map((x) => C.fmtSerie(x)).join(" · ")}</p></div>)
       : <p class="sub" style="margin-top:8px">{busy ? "Carregando…" : filtro === "todas" ? "Ainda sem séries registradas neste exercício." : "Nenhuma sessão nesta academia ainda."}</p>}
-    {fail && <p class="small" role="alert" style="color:var(--warn)">Sem conexão para carregar. <button type="button" class="btn sm" onClick={() => carregar(filtro, null)}>Tentar de novo</button></p>}
-    {next != null && !fail && <button type="button" class="btn full" style="margin-top:10px" disabled={busy} onClick={() => carregar(filtro, next)}>{busy ? "Carregando…" : "Carregar mais"}</button>}
-  </Card>;
+    {fail && <p class="small" role="alert" style="color:var(--warn)">Sem conexão para carregar. <Botao onClick={() => carregar(filtro, null)}>Tentar de novo</Botao></p>}
+    {next != null && !fail && <Botao cheio style="margin-top:10px" disabled={busy} onClick={() => carregar(filtro, next)}>{busy ? "Carregando…" : "Carregar mais"}</Botao>}
+  </Cartao>;
 }
