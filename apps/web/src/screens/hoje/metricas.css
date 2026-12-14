@@ -75,7 +75,7 @@
 @keyframes met-mare{to{translate:-50% 0}}
 
 /* entrada: os boxes sobem em cascata (45 ms entre eles) e o preenchimento enche com a mola (800 ms); só depois de entrar na tela */
-.mets:not(.vis) :is(.met,.met-vazio){opacity:0}
+/* #505 as caixas nascem visíveis; só a entrada animada espera o observador */
 .mets.vis :is(.met,.met-vazio){animation:met-sobe var(--dur-entra) var(--ease-out) backwards;animation-delay:calc(var(--k,0) * var(--met-passo))}
 @keyframes met-sobe{from{opacity:0;transform:translateY(8px)}}
 .mets:not(.vis) .barra>span{transform:scaleX(0)}
