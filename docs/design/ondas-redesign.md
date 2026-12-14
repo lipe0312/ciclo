@@ -55,8 +55,20 @@ LGPD em paralelo, 1 frente leve por onda quando houver vaga: #218 → #373 → #
 | 5 | #417 10 dicas em lib/dicas | opus | #472 | 8fb25ca | 2026-12-13 | |
 | 5 | #418 lateral retrátil | opus | #475 | 9777958 | 2026-12-13 | #419 fica para a onda 6 |
 | 5 | follow-up da onda | — | #487 | — | 2026-12-13 | disco cheio no meio; JS 122,6/130 KB |
+| 6 | #485 texto no ar (LGPD) | haiku (revisor-lgpd sonnet) | #489 | 35fc48e | 2026-12-14 | follow-up #490: bodyType + peso + altura pode ser dado de saúde |
+| 6 | #404 boxes de métrica de vidro na Hoje | sonnet high | #491 | 7527493 | 2026-12-14 | anel e barras locais (`met-grafico.tsx`) até trocar por lib/grafico |
+| 6 | #432 Conta, Perfil e Mais | sonnet medium | #492 | 0f37060 | 2026-12-14 | perigo em 2 toques; export segue link; ícones no sprite, não Lucide |
+| 6 | #423 mapa de dores | opus medium (guarda opus) | #493 | b36bd34 | 2026-12-14 | dado de saúde; `e2e:dores`; histórico por local depende do Worker |
+| 6 | #425 Comida como conversa do dia | sonnet high (guarda opus) | #494 | d61cfc5 | 2026-12-14 | `e2e:comida`; resumo, colunas e abas ficam para #426/#427 |
+| 6 | #420 modo treino em cartão | sonnet high | #495 | 23636e8 | 2026-12-14 | `e2e:treino-cartao`; sem figura do exercício (P-01) |
+| 6 | #419 gráficos Sólido em lib/grafico | sonnet high | #496 | fb35d9c | 2026-12-14 | `e2e:evolucao`; JS 124,1/130 KB |
+| 6 | follow-up da onda | — | #497 | — | 2026-12-14 | trocar `met-grafico.tsx` por lib/grafico; pendências por tela |
 
 
 **Desde a onda 3:** issues de tela seguem também `docs/design/principios-ui.md` (M1–M13, L1–L5, P1–P10) e a "Constraint global do redesign" (layout novo em 100%, erros pela #452). Novas: #452 erros, #453 Diário, #454 telas soltas, #455 varredura, #460 fotos.
+
+**Lições da onda 6:** 7 frentes na mesma onda deu certo porque as zonas não se tocavam, mas todas editaram `scripts/e2e-cenario.mjs` e `package.json` (um roteiro `e2e:<nome>` por frente) e conflitaram a cada merge: reservar o `ROTEIROS` e a linha do script antes de disparar, ou deixar o orquestrador adicioná-los no fim. Rode `node --check scripts/e2e-cenario.mjs` depois de resolver conflito nele (o `check` não o cobre). Implementer e revisores batem 80 e 15–20 turnos sem relatório: peça "entregue agora via SubagentHandback" ao reenviar. O `ui-reviewer` mediu o DOM e quase não abriu os PNGs nem comparou com o preview: o brief dele deve mandar abrir com `Read` e comparar com `myko-design-preview/*/shots`. `e2e:navegacao` passo 30 (elástico na Comida) falhou sem causa no diff e passou ao repetir: instável. Rodar e2e local com outro worktree no ar dá "Address already in use" (use `CENARIO_PORTA`). Frente que depende de outra ainda não mergeada (#404 sobre #419) monta peças locais atrás de uma interface pequena e a troca vira acompanhamento.
+
+**Onda 7 (restante):** #426 · #427 (Comida), #428 (proposta do Chat), #424 (Evolução por músculo), #421 · #422 (treino: descanso no anel e e1RM ao vivo), #429 · #430 (treino), #431 (Hoje), #434 (Diário), #435 (Semana), #454 (telas soltas), #455 (varredura final), #433 (depende da #376) e a troca de imports da #404 por lib/grafico (#497).
 
 **Lições da onda 5:** no máximo 2 frentes na mesma zona de base; conferir teto de JS e disco antes de disparar; depois de cada merge, atualizar os PRs restantes com a main e rodar o check; ui-reviewer em 390 só com emulação de dispositivo.
