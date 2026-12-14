@@ -12,7 +12,7 @@ import { Relogio, useTick } from "./relogio.tsx";
 /** #417 dica 1: concluir a série pulsa o botão tocado (lib/dicas baixa à parte: o Treino está no pacote inicial). Só pulsa se a série
  *  gravou de fato (`l.done` virou true): com a validação recusando ("Preencha as repetições"), nada pulsa. */
 const pulsar = (el: Element) => { void import("../../lib/dicas/index.ts").then((d) => d.pulsa(el)); };
-import { BotaoMenu, openEdit, openComoFazer, openFinish, openSkip, openSwap } from "./folhas.tsx";
+import { BotaoMenu, openEdit, openComoFazer, openFinish, openSkip, openSwap } from "./abrir.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { toast } from "../../lib/ui/index.tsx";

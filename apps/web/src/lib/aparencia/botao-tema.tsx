@@ -1,6 +1,6 @@
-// #504 Botão de tema da casca: céu com sol e lua (sol em cima no claro, lua no escuro). Fica no JS inicial e é mínimo: o seletor
-// completo (./index.ts) baixa só no toque. A troca usa o mesmo crossfade de sempre (escolher sem origem, #417); a órbita do ícone gira
-// meia volta junto (CSS em lib/ui/ui.css, parada com "reduzir movimento").
+// #504 Botão de tema da casca: lua no escuro, sol no claro, dentro do BotaoIcone redondo. Fica no JS inicial e é mínimo: o seletor
+// completo (./index.ts) baixa só no toque. A troca usa o mesmo crossfade de sempre (escolher sem origem, #417); o ícone gira junto
+// (CSS em lib/ui/ui.css, parado com "reduzir movimento").
 import { S } from "../store/index.ts";
 import { BotaoIcone } from "../ui/botao.tsx";
 
@@ -10,14 +10,11 @@ export function alternarTema() {
   void import("./index.ts").then((m) => { const modo = claro ? "escuro" : "claro"; m.escolher({ modo }); if (S.account) return m.gravar({ modo }); }).catch(() => {}); // sem conta carregada (entrar, convite) só vale no aparelho: nada de erro à toa
 }
 
-/** Céu: horizonte embaixo; sol e lua em lados opostos de uma órbita com centro no horizonte (o que fica abaixo sai do desenho). A lua é
- *  desenhada de cabeça para baixo porque chega ao topo depois de meia volta. Raios = um círculo tracejado. Estrelas só no escuro. */
+/** Lua (escuro) e sol (claro), os dois do Lucide; o CSS mostra um e gira o outro para fora (lib/ui/ui.css). */
 export const IconeTema = () =>
   <svg class="ic-tema" viewBox="0 0 24 24" aria-hidden="true">
-    <path class="estrelas" d="M4.5 6h0M19.5 4.5h0M18.5 14h0" />
-    <g class="orbita"><circle class="sol" cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="6" pathLength={16} stroke-dasharray="1 1" />
-      <path class="lua" transform="rotate(180 12 22)translate(6 6)scale(.5)" d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></g>
-    <path d="M2 22h20" />
+    <g class="lua"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></g>
+    <g class="sol"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" /></g>
   </svg>;
 
 export const BotaoTema = () => <BotaoIcone rotulo="Alternar tema claro ou escuro" cls="botao-tema" onClick={alternarTema}><IconeTema /></BotaoIcone>;

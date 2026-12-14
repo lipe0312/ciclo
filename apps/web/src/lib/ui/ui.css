@@ -27,14 +27,13 @@
 :root[data-modo="claro"] .botao-icone:not(.pri){background:color-mix(in srgb,var(--sup) 70%,transparent)}
 .botao:focus-visible{border-radius:var(--r-botao)} .botao-icone:focus-visible{border-radius:var(--r-circ)} /* o foco global (raio 6) não muda a forma */
 
-/* ícone do tema (#504): céu com sol e lua; a órbita gira meia volta junto da troca de modo (sol em cima no claro, lua no escuro) */
-.ic-tema{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.ic-tema .orbita{transform-origin:12px 22px;transform:rotate(180deg);transition:transform var(--t-tema,360ms) var(--mola-abre,var(--ease))}
-.ic-tema .estrelas{transition:opacity var(--dur-3) var(--ease)}
-.ic-tema .sol,.ic-tema .lua{fill:currentColor;stroke:none}
-.ic-tema .estrelas{stroke-width:2.2}
-:root[data-modo="claro"] .ic-tema .orbita{transform:rotate(0deg)}
-:root[data-modo="claro"] .ic-tema .estrelas{opacity:0}
+/* ícone do tema (#504): lua no escuro, sol no claro (Lucide, traço 1,8, 22 px). Na troca, um gira para fora e o outro entra girando,
+   como se passasse pela órbita; com "reduzir movimento" a troca é seca */
+.ic-tema{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic-tema>g{transform-origin:12px 12px;transition:transform var(--t-tema,360ms) var(--mola-abre,var(--ease)),opacity var(--dur-2) var(--ease)}
+.ic-tema .sol{opacity:0;transform:rotate(-90deg) scale(.6)}
+:root[data-modo="claro"] .ic-tema .sol{opacity:1;transform:none}
+:root[data-modo="claro"] .ic-tema .lua{opacity:0;transform:rotate(90deg) scale(.6)}
 
 /* ---- cartão: superfície sólida; .vidro (receita do app.css) só na camada de controle; .toque = link ou botão ---- */
 .cartao{display:block;border-radius:var(--raio-cartao);padding:var(--sp-4);color:inherit}
@@ -75,13 +74,17 @@ a.linha,button.linha{cursor:pointer}
 .barra>span{display:block;height:100%;width:calc(var(--p) * 1%);border-radius:inherit;background:var(--acc);transform-origin:left;box-shadow:3px 0 0 var(--barra-sep,var(--sup))}
 
 /* ---- conexão (casca): uma peça só para sem rede, fila e "De volta online"; mesmo toque do botão, sem vidro nem brilho ---- */
-.conexao{display:flex;align-items:center;gap:var(--sp-2);width:fit-content;max-width:100%;min-height:32px;margin:0 0 var(--sp-3b);padding:var(--sp-1) var(--sp-3);border-radius:var(--r-botao);border:1px solid var(--borda);background:var(--sup-2);color:var(--txt);font-size:13px;font-weight:600;line-height:1.3}
+.conexao{display:flex;align-items:center;gap:var(--sp-2);min-width:0;min-height:32px;margin:0;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-botao);border:1px solid var(--borda);background:var(--sup-2);color:var(--txt);font-size:13px;font-weight:600;line-height:1.3}
+.conexao>.cx-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:559px){.conexao .cx-mais{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}} /* some da vista, não do leitor */
+.top-acoes{gap:var(--sp-2);min-width:0;margin-left:auto;justify-content:flex-end}
+.top>:first-child{flex:none} /* a marca ou o "‹ Voltar" nunca encolhem; quem encolhe é o texto da conexão */
 .conexao>i{flex:none;width:8px;height:8px;border-radius:var(--r-circ);background:var(--st-atencao,var(--warn))}
 .conexao.ok>i{background:var(--st-feito,var(--ok))}
 .conexao.demo>i{background:var(--sub)}
 
 @media (prefers-reduced-motion:reduce){
-  .ic-tema .orbita,.ic-tema .estrelas,.cartao.toque{transition:none}
+  .ic-tema>g,.cartao.toque{transition:none}
   .cartao.toque:active{transform:none}
   .botao[aria-busy="true"]::after{animation:none}
 }

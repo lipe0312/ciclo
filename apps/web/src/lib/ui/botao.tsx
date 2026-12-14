@@ -7,6 +7,7 @@ import { toast } from "../aviso/toast.tsx";
 import "./ui.css";
 
 import { classeBotao, type BaseBotao } from "./classes.ts";
+import { hrefSeguro } from "./href.ts";
 export { classeBotao, type BaseBotao, type VarBotao } from "./classes.ts";
 
 type Comum = BaseBotao & {
@@ -19,24 +20,25 @@ type Comum = BaseBotao & {
   motivo?: string | false | null;
 };
 type PropsBotao = Comum & (
-  | ({ href: string } & Omit<JSX.AllHTMLAttributes<HTMLAnchorElement>, "href">)
-  | ({ href?: undefined } & JSX.AllHTMLAttributes<HTMLButtonElement>)
-);
+  | ({ href: string } & Omit<JSX.AllHTMLAttributes<HTMLAnchorElement>, "href" | "class" | "className">)
+  | ({ href?: undefined } & Omit<JSX.AllHTMLAttributes<HTMLButtonElement>, "class" | "className">)
+); // a classe extra vai em `cls` (class/className não existem aqui: nada some em silêncio)
 
 export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, children, ...rest }: PropsBotao) {
-  const b = rest as JSX.AllHTMLAttributes<HTMLButtonElement>, T = (b.href != null ? "a" : "button") as "button";
-  return <T type={b.href != null ? undefined : "button"} {...(b as unknown as JSX.HTMLAttributes<HTMLButtonElement>)} ref={refEl as Ref<HTMLButtonElement>}
-    class={classeBotao({ v, grande, cheio, cls })} aria-busy={carregando || undefined} aria-disabled={motivo ? true : b["aria-disabled"]}
-    disabled={!motivo && (carregando || b.disabled)} onClick={motivo ? () => toast(motivo) : carregando ? undefined : b.onClick}>{children}</T>;
+  const b = rest as JSX.AllHTMLAttributes<HTMLElement>, link = b.href != null, T = (link ? "a" : "button") as unknown as "div";
+  const p = { ...b, type: link ? undefined : b.type ?? "button", href: hrefSeguro(b.href as string | undefined), ref: refEl, class: classeBotao({ v, grande, cheio, cls }),
+    "aria-busy": carregando || undefined, "aria-disabled": motivo ? true : b["aria-disabled"], disabled: !motivo && (carregando || b.disabled),
+    onClick: motivo ? () => toast(motivo) : carregando ? undefined : b.onClick };
+  return <T {...(p as unknown as JSX.HTMLAttributes<HTMLDivElement>)}>{children}</T>;
 }
 
 type PropsIcone = { rotulo: string; icone?: string; pri?: boolean; cls?: string; children?: ComponentChildren; refEl?: Ref<HTMLElement> } & (
-  | ({ href: string } & Omit<JSX.AllHTMLAttributes<HTMLAnchorElement>, "href" | "aria-label">)
-  | ({ href?: undefined } & Omit<JSX.AllHTMLAttributes<HTMLButtonElement>, "aria-label">)
+  | ({ href: string } & Omit<JSX.AllHTMLAttributes<HTMLAnchorElement>, "href" | "aria-label" | "class" | "className">)
+  | ({ href?: undefined } & Omit<JSX.AllHTMLAttributes<HTMLButtonElement>, "aria-label" | "class" | "className">)
 );
 /** Botão só de ícone: ×, ⋯, voltar, tema, enviar (`pri`). Sempre redondo e com 44 px de alvo; o rótulo vira o nome para o leitor de tela. */
 export function BotaoIcone({ rotulo, icone, pri, cls, children, refEl, ...rest }: PropsIcone) {
-  const b = rest as JSX.AllHTMLAttributes<HTMLButtonElement>, T = (b.href != null ? "a" : "button") as "button";
-  return <T type={b.href != null ? undefined : "button"} {...(b as unknown as JSX.HTMLAttributes<HTMLButtonElement>)} ref={refEl as Ref<HTMLButtonElement>}
-    class={`botao-icone${pri ? " pri" : ""}${cls ? ` ${cls}` : ""}`} aria-label={rotulo}>{children ?? (icone && <Icon id={icone} />)}</T>;
+  const b = rest as JSX.AllHTMLAttributes<HTMLElement>, link = b.href != null, T = (link ? "a" : "button") as unknown as "div";
+  const p = { ...b, type: link ? undefined : b.type ?? "button", href: hrefSeguro(b.href as string | undefined), ref: refEl, class: `botao-icone${pri ? " pri" : ""}${cls ? ` ${cls}` : ""}`, "aria-label": rotulo };
+  return <T {...(p as unknown as JSX.HTMLAttributes<HTMLDivElement>)}>{children ?? (icone && <Icon id={icone} />)}</T>;
 }

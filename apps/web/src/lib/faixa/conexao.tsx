@@ -13,5 +13,7 @@ export function Conexao() {
   useEffect(() => { const f = () => setT((x) => x + 1); addEventListener("online", f); addEventListener("offline", f); return () => { removeEventListener("online", f); removeEventListener("offline", f); }; }, []);
   useEffect(() => { const era = antes.current; antes.current = fora; if (!era || fora) return; setVoltou(true); const t = setTimeout(() => setVoltou(false), 3000); return () => clearTimeout(t); }, [fora]);
   const c = textoConexao(!!SERVER, navigator.onLine, queue.length, voltou && !fora);
-  return c && <p class={`conexao ${c[0]}`} role="status"><i aria-hidden="true" />{c[1]}</p>;
+  if (!c) return null;
+  const [curto, ...resto] = c[1].split(" · "); // no celular fica a 1ª parte à vista; o resto continua para o leitor de tela
+  return <p class={`conexao ${c[0]}`} role="status"><i aria-hidden="true" /><span class="cx-t">{curto}{resto.length > 0 && <span class="cx-mais"> · {resto.join(" · ")}</span>}</span></p>;
 }

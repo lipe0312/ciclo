@@ -6,7 +6,7 @@ import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { cardioLine, cardioName } from "./cardio.tsx";
-import { abrirCorrigir } from "./folhas.tsx";
+import { abrirCorrigir } from "./abrir.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 

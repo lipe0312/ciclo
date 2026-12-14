@@ -3,6 +3,7 @@
 //   <Cartao>…</Cartao>   <Cartao tag="section" cls="conta-sec">…</Cartao>   <Cartao onClick={abrir} aria-label="…">…</Cartao>
 import type { ComponentChildren, JSX, Ref } from "preact";
 import { classeCartao } from "./classes.ts";
+import { hrefSeguro } from "./href.ts";
 
 type Tag = "div" | "section" | "article" | "nav" | "form" | "li" | "aside";
 export type PropsCartao = {
@@ -16,10 +17,10 @@ export type PropsCartao = {
   href?: string;
   onClick?: (e: JSX.TargetedMouseEvent<HTMLElement>) => void;
   refEl?: Ref<HTMLElement>;
-} & Omit<JSX.AllHTMLAttributes<HTMLElement>, "onClick" | "class" | "ref">;
+} & Omit<JSX.AllHTMLAttributes<HTMLElement>, "onClick" | "class" | "className" | "ref">;
 
 export function Cartao({ children, cls, vidro, marcado, tag = "div", href, onClick, refEl, ...rest }: PropsCartao) {
   const T = (href != null ? "a" : onClick ? "button" : tag) as "a", botao = (T as string) === "button";
-  return <T type={botao ? "button" : undefined} {...(rest as unknown as JSX.HTMLAttributes<HTMLAnchorElement>)} href={href} onClick={onClick as JSX.MouseEventHandler<HTMLAnchorElement>} ref={refEl as Ref<HTMLAnchorElement>}
+  return <T type={botao ? "button" : undefined} {...(rest as unknown as JSX.HTMLAttributes<HTMLAnchorElement>)} href={hrefSeguro(href)} onClick={onClick as JSX.MouseEventHandler<HTMLAnchorElement>} ref={refEl as Ref<HTMLAnchorElement>}
     class={classeCartao({ vidro, marcado, toque: href != null || !!onClick, cls })}>{children}</T>;
 }

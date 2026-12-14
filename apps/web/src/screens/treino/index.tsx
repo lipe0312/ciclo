@@ -13,7 +13,7 @@ import { href, parse } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { fmt } from "../../lib/util.ts";
 import { OUTCOME_TXT, REASON_TXT, curIdx, running, startSession } from "./sessao.ts";
-import { BotaoMenu, abrirCorrigir, openEdit, openPares, openSwap } from "./folhas.tsx";
+import { BotaoMenu, abrirCorrigir, openEdit, openPares, openSwap } from "./abrir.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { Biblioteca } from "./biblioteca.tsx";
 import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";

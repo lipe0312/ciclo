@@ -56,7 +56,7 @@ const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
 const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
 
 // #398/#400 A aparência (tema, modo, vidro, gráficos) vive em lib/aparencia: ./aplicar.ts pinta ao abrir (main.tsx) e o resto baixa à parte.
-// #504 O botão de tema (céu com sol e lua) mora em lib/aparencia/botao-tema.tsx; a pílula de status e a faixa "Sem conexão" viraram a Conexao.
+// #504 O botão de tema (lua no escuro, sol no claro) mora em lib/aparencia/botao-tema.tsx; a pílula de status e a faixa "Sem conexão" viraram a Conexao.
 
 const route2Of = (route: Route, screen: string): Route =>
   screen === route.screen ? route : screen === "chat" && route.screen === "claude" ? { ...route, screen } : { screen, parts: [], query: {} };
@@ -130,9 +130,8 @@ export function App() {
         <CenarioLento />
         <div class="top">
           {comVoltar ? <Voltar route={route2} /> : <Marca />}
-          <div class="row" style="gap:8px"><BotaoTema /><BotaoMais screen={screen} adm={!!adm} /></div>
+          <div class="row top-acoes"><Conexao /><BotaoTema /><BotaoMais screen={screen} adm={!!adm} /></div>
         </div>
-        <Conexao />
         <Faixa />
         {!adm && <LembreteLento hidden={esconderLembrete(screen)} />}
         <section key={screen} class="view on" aria-label={screen}><Tela route={route2} /></section>
