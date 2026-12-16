@@ -18,7 +18,7 @@ P.querySelector ??= () => null;
 // o Carrossel mede os filhos do trilho num timer de scroll (onScroll do Hoje): sem layout, lista vazia basta
 if (!("children" in P)) Object.defineProperty(P, "children", { configurable: true, get: () => [] });
 P.addEventListener ??= () => {}; P.removeEventListener ??= () => {};
-// o carrossel centra o dia de hoje pelo layout (children/offsetLeft): sem layout, tudo 0 (antes quebrava de terça a domingo)
+// a lista mede os filhos pelo layout (children/offsetLeft): sem layout, tudo 0 (antes quebrava de terça a domingo)
 if (!("children" in P)) Object.defineProperty(P, "children", { configurable: true, get(this: No) { return this.childNodes.filter((c) => c.nodeType === 1); } });
 const chamadas: string[] = [];
 let semana: unknown = null;
@@ -36,7 +36,7 @@ before(async () => {
   await build({
     stdin: {
       contents: `export { default as Semana } from "./src/screens/semana/index.tsx";
-        export { SemanaCarrossel } from "./src/screens/hoje/carrossel-semana.tsx";
+        export { Hero } from "./src/screens/hoje/topo.tsx";
         export { garantirSemana } from "./src/screens/semana/estado.ts";
         export { S, C, today, monday } from "./src/lib/store/index.ts";
         export { h, render } from "preact";`,
@@ -78,8 +78,9 @@ test("dia sem treino mostra Gerar treino (nunca Ver extra) e abrir a Semana e o 
   semana = s.week; chamadas.length = 0;
   await M.garantirSemana(true); await tick();
   const lista = montar(M.Semana, { route: { screen: "semana", parts: [], query: {} } }); await tick();
-  const carrossel = montar(M.SemanaCarrossel); await tick();
-  for (const r of [lista, carrossel]) {
+  // #431 o cartão do topo da Hoje (no lugar do carrossel): hoje livre oferece Gerar treino, nunca um extra
+  const hero = montar(M.Hero, { view: { comida: { hoje: { kcal: 0, prot: 0, logged: false }, metaKcal: 2200, metaProt: 140 } } }); await tick();
+  for (const r of [lista, hero]) {
     assert.ok(botoes(r).some((b) => /Gerar treino/.test(b)), "botão Gerar treino no dia livre");
     assert.ok(!botoes(r).some((b) => /Ver extra/.test(b)), "sem Ver extra");
   }

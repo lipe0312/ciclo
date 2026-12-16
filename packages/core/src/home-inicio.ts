@@ -286,23 +286,3 @@ export function metricasDoDia(i: MetricasInput): MetricaDia[] {
     return { ...base, pct, dica };
   });
 }
-// ---------- atalhos ----------
-export type AtalhoId = "semana" | "corpo" | "comida" | "diario" | "chat" | "academias";
-export interface Atalho { id: AtalhoId; nome: string; href: string; icone: string; status: string }
-export interface AtalhosInput {
-  hoje: string; semana: { feitos: number; treinos: number } | null; ultimaMedida: string | null;
-  /** dias com comida nos últimos 7 */
-  diasComida: number; checkinHoje: boolean; academias: number;
-}
-/** Os 6 atalhos "um pouco de tudo", cada um com um micro-status de uma linha. */
-export function atalhosHome(i: AtalhosInput): Atalho[] {
-  const dm = isIso(i.ultimaMedida) ? diffDays(i.ultimaMedida, i.hoje) : null;
-  return [
-    { id: "semana", nome: "Semana", href: "#semana", icone: "cal", status: i.semana ? `${i.semana.feitos} de ${i.semana.treinos} treinos` : "sem plano ainda" },
-    { id: "corpo", nome: "Corpo", href: "#corpo", icone: "body", status: dm == null ? "nenhuma medida ainda" : dm <= 0 ? "medido hoje" : `última medida há ${dm} ${dm === 1 ? "dia" : "dias"}` },
-    { id: "comida", nome: "Comida", href: "#comida", icone: "food", status: `${Math.max(0, Math.min(7, i.diasComida))} de 7 dias registrados` },
-    { id: "diario", nome: "Diário", href: "#diario", icone: "book", status: i.checkinHoje ? "check-in feito hoje" : "check-in pendente" },
-    { id: "chat", nome: "Chat", href: "#chat", icone: "chat", status: "pergunte sobre o seu treino" },
-    { id: "academias", nome: "Academias", href: "#academias", icone: "gym", status: i.academias > 0 ? `${i.academias} ${i.academias === 1 ? "lugar" : "lugares"}` : "nenhum lugar ainda" },
-  ];
-}

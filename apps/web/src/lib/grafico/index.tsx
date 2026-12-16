@@ -13,3 +13,6 @@ export const BarraSimples = ({ pct, color }: { pct: number; color?: string }) =>
 /** Linha pequena (Hoje, Corpo): a Sparkline do Sólido arredondado, sem eixos nem balão. Os gráficos completos (Linha, Colunas, BarrasDuasVezes, Anel)
  *  moram em ./solido.tsx e só baixam nas telas lazy. */
 export const Linha = ({ values, label, unit }: { values: number[]; label: string; unit?: string }) => <Sparkline values={values} label={label} unit={unit} />;
+
+/** #431 Medidores da Hoje (tubo de água e as 7 barras do detalhe): ./medidor.tsx. */
+export { Agua, BarrasSemana, type DiaBarra } from "./medidor.tsx";

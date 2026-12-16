@@ -77,6 +77,21 @@ export function adiarPerfil() {
   void gravar({ perfil: "adiar" });
 }
 
+// ---------- #431 registro rápido da folha de métrica: a Hoje mostra na hora; o servidor confere na próxima leitura ----------
+let recarga: ReturnType<typeof setTimeout> | undefined;
+/** Soma a comida registrada e/ou troca o valor de hoje de uma média (água, sono) no que a tela mostra, e relê a Home em seguida
+ *  (na demonstração só a comida, que o core recalcula do estado local; água e sono fictícios ficam como a pessoa marcou). */
+export function ajustarHoje(p: { comida?: { kcal: number; prot: number }; media?: { id: C.MediaId; v: number } }) {
+  const v = H.view;
+  if (!v) return;
+  if (p.comida) { const h = v.comida.hoje; v.comida = { ...v.comida, hoje: { kcal: h.kcal + p.comida.kcal, prot: h.prot + p.comida.prot, logged: true } }; }
+  const md = p.media;
+  if (md) v.medias = (v.medias ?? []).map((m) => (m.id !== md.id ? m : { ...m, dias: m.dias.map((d) => (d.date === today ? { ...d, v: md.v } : d)) }));
+  lsSet(CACHE, v); commit();
+  if (!SERVER && !p.comida) return;
+  clearTimeout(recarga); recarga = setTimeout(() => void carregarHome(true), SERVER ? 1500 : 0);
+}
+
 /** O cartão aparece? (o cache da Home pode ser de antes da dispensa feita neste aparelho) */
 export const boasVindasVisivel = (v: C.HomeView) => v.boasVindas === "mostrar" && !lsGet<string | null>(KEY_BV(), null);
 export const perfilAdiadoEm = (v: C.HomeView): string | null => {
