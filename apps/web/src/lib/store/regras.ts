@@ -186,6 +186,8 @@ export function responderAlcool(date: string, resposta: boolean | null) {
   const temBebida = !!dia && (dia.ml != null || dia.kcal != null || (dia.alcohol === true && anterior !== true));
   alcool.set(date, { date, ml: null, kcal: null, estimado: false, ...dia, alcohol: temBebida ? true : resposta });
 }
+/** A resposta de álcool já dada para o dia (undefined = nunca respondida neste aparelho). Só leitura (#431: a água não pode apagá-la). */
+export const respostaAlcool = (date: string) => respostasAlcool.get(date);
 export function hidratarRespostaAlcool(date: string, resposta: boolean | null) {
   respostasAlcool.set(date, resposta);
 }

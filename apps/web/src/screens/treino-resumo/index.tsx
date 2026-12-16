@@ -13,6 +13,7 @@ import type { Route } from "../../lib/roteador/index.ts";
 import { fmt } from "../../lib/util.ts";
 import { H, carregarHome } from "../hoje/estado.ts";
 import { BarrasDuasVezes, CartaoGrafico, Colunas, Linha, PreferenciaTabelas } from "../../lib/grafico/solido.tsx";
+import { Lacunas, Objetivo, ResumoTreino } from "./resumo.tsx";
 import "./treino-resumo.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
@@ -39,14 +40,17 @@ export default function TreinoResumo({ route }: { route: Route }) {
   if (!v) return <>{cab}{H.erro
     ? <Estado tipo="erro" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.</Estado>
     : <Esqueleto />}</>;
-  if (v.vazio) return <>{cab}<Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: "Ver o Treino de hoje", href: "#treino" }}>Os gráficos aparecem depois dos primeiros treinos.</Estado></>;
+  if (v.vazio) return <>{cab}<Lacunas gaps={v.gaps} /><Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: "Ver o Treino de hoje", href: "#treino" }}>Os gráficos aparecem depois dos primeiros treinos.</Estado></>;
 
   // semanas antes do 1º registro da conta ficam de fora (não são "0 treinos"): nem barra, nem média
   const s = v.series, ini = C.inicioDaJanela(s.semanas.length, n, s.inicio ?? 0), semanas = s.semanas.slice(ini);
-  if (!semanas.length) return <>{cab}<Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: "Ver o Treino de hoje", href: "#treino" }}>Os gráficos aparecem depois dos primeiros treinos.</Estado></>;
+  // #431 o resumo Semana | Mês (com o tempo médio por treino), o Objetivo e as lacunas saíram da Hoje e moram no topo daqui
+  const topo = <div class="grade-cartoes rtd-lista rtd-topo"><ResumoTreino view={v} /><Objetivo view={v} /><Lacunas gaps={v.gaps} /></div>;
+  if (!semanas.length) return <>{cab}{topo}<Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: "Ver o Treino de hoje", href: "#treino" }}>Os gráficos aparecem depois dos primeiros treinos.</Estado></>;
   const fatia = <T,>(a: T[]) => a.slice(ini);
   return <>{cab}
     {semanas.length < n && <p class="small sub" role="status" style="margin-bottom:10px">Seus registros começam há {semanas.length} {semanas.length === 1 ? "semana" : "semanas"}: só elas aparecem, sem contar zero antes disso.</p>}
+    {topo}
     <PreferenciaTabelas />
     <div class="grade-cartoes rtd-lista">
       <VolumeBloco view={v} ini={ini} semanas={semanas} />

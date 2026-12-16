@@ -1,6 +1,7 @@
 // #431 Slot único de avisos da Hoje: mostra UM por vez, na ordem Compensa > Falta de ontem > Sem academia > Perfil/Checkup > Boas-vindas >
-// Sua IA > Conquista > 1ª lacuna de registro. Cada aviso decide sozinho se aparece (vários baixam à parte); o slot embrulha cada um e o CSS
-// (hoje.css, .hm-avisos) esconde os vazios e tudo o que vem depois do primeiro com conteúdo. As lacunas inteiras moram nas próprias telas.
+// lembrete do Diário (check-in, checkout, recap: na Hoje ele entra aqui, não na faixa da casca) > Sua IA > Conquista. Cada aviso decide sozinho se aparece (vários baixam à parte); o slot embrulha cada um e o CSS
+// (hoje.css, .hm-avisos) esconde os vazios e tudo o que vem depois do primeiro com conteúdo. Nenhum aviso usa .pri (o da Hoje é o treino).
+// As lacunas de registro e o Objetivo moram em #treino/resumo.
 import type { ComponentChildren, FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
@@ -9,7 +10,6 @@ import { mName } from "../../lib/store/regras.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
-import { Dica } from "../../lib/ui/dica.tsx";
 import { getSemana } from "../semana/estado.ts";
 import { adiarPerfil } from "./estado.ts";
 
@@ -41,16 +41,20 @@ export function AvisoIa() {
   return Aviso ? <>{Consumo && <Consumo />}<Aviso /></> : null;
 }
 
-/** #147 Conquista nova da Evolução: o cartão e a conta baixam à parte (o JS inicial está no teto). */
+/** #147 Conquista nova da Evolução: o cartão (./conquista.tsx) e a conta baixam à parte (o JS inicial está no teto). */
 export function ConquistaNova() {
   const [D, set] = useState<FunctionComponent | null>(null);
-  useEffect(() => { import("../evolucao/destaque.tsx").then((m) => set(() => m.default), () => {}); }, []);
+  useEffect(() => { import("./conquista.tsx").then((m) => set(() => m.default), () => {}); }, []);
   return D ? <D /> : null;
 }
 
-/** A 1ª lacuna de registro (a que mais pesa no objetivo), com o CTA de 1 toque. */
-export const Lacuna = ({ g }: { g: C.Gap }) =>
-  <Cartao cls="hm-lacuna"><Dica estado="falta">{g.texto}</Dica><Botao cls="hm-aviso-acao" href={g.href}>{g.cta}</Botao></Cartao>;
+/** #27 O lembrete do Diário (check-in, checkout, recap) baixa à parte como na casca; na Hoje ele é um aviso do slot. */
+let Lembrete: FunctionComponent<{ hidden?: boolean }> | null = null;
+export function LembreteNoSlot() {
+  const [, set] = useState(0);
+  useEffect(() => { if (!Lembrete) import("../../lib/lembrete-diario/index.tsx").then((m) => { Lembrete = m.LembreteDiario; set(1); }, () => {}); }, []);
+  return Lembrete ? <Lembrete /> : null;
+}
 
 /** Um aviso por vez: cada item num invólucro; o CSS mostra só o primeiro que tiver conteúdo. */
 export const Avisos = ({ itens }: { itens: ComponentChildren[] }) =>

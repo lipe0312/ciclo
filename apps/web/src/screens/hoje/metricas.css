@@ -69,6 +69,8 @@
 .met-det-reg{display:grid;gap:10px}
 .met-det-reg label{display:grid;gap:6px;font-weight:600;font-size:14px}
 .met-det-reg input{font-size:16px;min-height:var(--alvo)}
+.met-ck{gap:8px}
+.met-ck-l{display:grid;gap:4px}
 
 /* reduzir movimento: tudo parado e já cheio (sem lente, sem mola, sem cascata) */
 @media (prefers-reduced-motion:reduce){

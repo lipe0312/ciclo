@@ -1,13 +1,17 @@
 // #431 Folha de uma métrica da Hoje (baixa no 1º toque numa caixa ou numa linha das Médias). Abre SEMPRE, com ou sem dado do dia:
 // número de hoje, o mesmo preenchimento maior, a dica, o registro rápido ali mesmo e os 7 dias. A tela inteira fica como ação secundária.
-// Registro: proteína e kcal pelo texto da Comida (addFood); água +250 ml no checkout de hoje (só depois de o Diário carregar, para não
-// sobrescrever o checkout); sono pelas horas do check-in de hoje (sem check-in, leva a ele). Dados da pessoa só como texto (nunca HTML).
+// Registro: proteína e kcal pelo texto da Comida (addFood); água +250 ml no checkout do dia do Diário (relido antes, só a água muda,
+// até 10 L; regras em ./registro.ts); sono pelas horas do check-in do dia (sem check-in, o check-in de 5 toques ali mesmo). Dados da
+// pessoa só como texto (nunca HTML).
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { today } from "../../lib/store/index.ts";
 import { addFood } from "../../lib/store/regras.ts";
 import { SERVER } from "../../lib/api/index.ts";
-import { D, bootDiario, checkinOf, emptyCheckout, loadDiario, saveCheckin, saveCheckout } from "../../lib/diario/estado.ts";
+import { D, bootDiario, checkinOf, emptyCheckout, hojeDiario, loadDiario, saveCheckin, saveCheckout } from "../../lib/diario/estado.ts";
+import { alcoolNoDia, respostaAlcool } from "../../lib/store/regras.ts";
+import { CK } from "../diario/checkin.tsx";
+import { aguaNoCheckout, cabeAgua, sonoNoCheckin } from "./registro.ts";
 import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Seg } from "../../lib/ui/index.tsx";
@@ -46,29 +50,61 @@ function Comer() {
   </form>;
 }
 
-/** Água: +250 ml no checkout de hoje. Travado até o Diário carregar (o checkout salvo inteiro, sem apagar o resto). */
+/** Garante o Diário carregado (a folha pode abrir antes de a faixa ou a tela do Diário pedir). */
+function useDiario() { useEffect(() => { if (!D.loaded) void (SERVER ? loadDiario() : bootDiario()); }, []); }
+/** Relê o Diário antes de gravar (o checkout e o check-in podem ter mudado em outro aparelho): false = não deu para conferir. */
+async function releDiario() { if (!SERVER) return true; await loadDiario(); return !D.failed; }
+
+/** Água: +250 ml no checkout do dia do Diário (vira às 07:00), relido antes de gravar; só a água muda e o limite é 10 L. */
 function Agua250() {
-  useEffect(() => { if (!D.loaded) void (SERVER ? loadDiario() : bootDiario()); }, []);
-  const somar = () => {
-    const co = D.checkouts[today] ?? emptyCheckout(today), ml = (co.waterMl ?? 0) + 250;
-    saveCheckout({ ...co, waterMl: ml });
-    ajustarHoje({ media: { id: "agua", v: ml / 1000 } });
-    toast(`Água de hoje: ${fmt(ml / 1000, 2)} L`);
+  useDiario();
+  const [gravando, set] = useState(false);
+  const dia = hojeDiario();
+  const somar = async () => {
+    set(true); const ok = await releDiario(); set(false);
+    if (!ok) { toast("Não deu para conferir o Diário agora. Confira a conexão e tente de novo.", "erro"); return; }
+    const novo = aguaNoCheckout(D.checkouts[dia], emptyCheckout(dia), { resposta: respostaAlcool(dia), dia: alcoolNoDia(dia)?.alcohol });
+    if (!novo) { toast(LIMITE); return; }
+    saveCheckout(novo);
+    ajustarHoje({ media: { id: "agua", v: (novo.waterMl ?? 0) / 1000, date: dia } });
+    toast(`Água de hoje: ${fmt((novo.waterMl ?? 0) / 1000, 2)} L`);
   };
   return <div class="met-det-reg">
-    <Botao v="pri" cheio onClick={somar} carregando={!D.loaded && !D.failed}
-      motivo={D.failed && "O Diário não carregou. Abra o checkout para registrar a água."}>Registrar 250 ml</Botao>
+    <Botao v="pri" cheio onClick={() => void somar()} carregando={gravando || (!D.loaded && !D.failed)}
+      motivo={D.loaded && !cabeAgua(D.checkouts[dia]) ? LIMITE : !D.loaded && D.failed && "O Diário não carregou. Abra o checkout para registrar a água."}>Registrar 250 ml</Botao>
   </div>;
 }
+const LIMITE = "O limite é 10 L de água por dia.";
 
-/** Sono: as horas do check-in de hoje; sem check-in, o caminho é fazê-lo (as outras respostas moram lá). */
+/** Sono com check-in no dia: as horas, gravadas por cima do check-in relido do Diário (a nota e o resto ficam). */
 function Sono() {
-  const ci = checkinOf(today);
-  if (!ci) return <div class="met-det-reg"><p class="small sub">O sono entra pelo check-in da manhã, junto com energia e dor.</p>
-    <Botao v="pri" cheio href="#diario" onClick={() => closeSheet()}>Fazer o check-in</Botao></div>;
-  const pick = (h: number) => { saveCheckin(today, { ...ci, sleepH: h }); ajustarHoje({ media: { id: "sono", v: h } }); toast(`Sono de hoje: ${h} h`); };
+  useDiario();
+  const dia = hojeDiario(), ci = checkinOf(dia);
+  if (!ci) return <CheckinRapido dia={dia} />;
+  if (!D.loaded) return <p class="small sub" role="status">{D.failed ? "O check-in não carregou. Abra o Diário para trocar o sono." : "Carregando o check-in…"}</p>;
+  const pick = async (h: number) => {
+    if (!(await releDiario())) { toast("Não deu para conferir o check-in agora. Tente de novo.", "erro"); return; }
+    const novo = sonoNoCheckin(D.checkins[dia] ?? (SERVER ? undefined : checkinOf(dia)), h);
+    if (!novo) { toast("Não deu para conferir o check-in agora. Abra o Diário para trocar o sono.", "erro"); return; }
+    saveCheckin(dia, novo); ajustarHoje({ media: { id: "sono", v: h, date: dia } }); toast(`Sono de hoje: ${h} h`);
+  };
   return <div class="met-det-reg"><p class="small">Quantas horas você dormiu?</p>
-    <Seg<number> label="Horas de sono" value={ci.sleepH} onPick={pick} opts={[5, 6, 7, 8, 9].map((h) => [h, `${h} h`])} /></div>;
+    <Seg<number> label="Horas de sono" value={ci.sleepH} onPick={(h) => void pick(h)} opts={CK.sleepH.opts} /></div>;
+}
+
+/** Sono sem check-in no dia: o check-in da manhã ali mesmo (as 5 respostas de 1 toque; o banco não guarda o sono sozinho e nada é inventado). */
+function CheckinRapido({ dia }: { dia: string }) {
+  const [v, set] = useState<Record<string, number>>({});
+  const falta = Object.keys(CK).filter((k) => v[k] == null);
+  const salvar = () => {
+    saveCheckin(dia, { sleepH: v.sleepH, energy: v.energy, soreness: v.soreness, stress: v.stress, food: v.food, weightKg: null, note: null });
+    ajustarHoje({ media: { id: "sono", v: v.sleepH, date: dia } }); toast("Check-in salvo");
+  };
+  return <div class="met-det-reg met-ck"><p class="small sub">O sono entra pelo check-in da manhã: 5 toques e pronto.</p>
+    {Object.entries(CK).map(([k, c]) => <div class="met-ck-l" key={k}><span class="small">{c.nm}</span>
+      <Seg<number> label={c.nm} value={v[k] ?? null} opts={c.opts} onPick={(x) => set({ ...v, [k]: x })} /></div>)}
+    <Botao v="pri" cheio onClick={salvar} motivo={!D.loaded ? (D.failed ? "O Diário não carregou. Abra o check-in no Diário." : "Carregando o Diário…")
+      : falta.length ? `Falta: ${falta.map((k) => CK[k].nm.toLowerCase()).join(", ")}` : false}>Salvar check-in</Botao></div>;
 }
 
 export function Folha({ id }: { id: C.MetricaId }) {
@@ -80,7 +116,7 @@ export function Folha({ id }: { id: C.MetricaId }) {
   const dias = s.dias.map((d) => ({ rotulo: DOW_NM[dowIdx(d.date)], valor: d.v == null ? "" : num(id, d.v), vazio: d.v == null, hoje: d.date === today,
     pct: d.v == null ? 4 : Math.max(6, Math.round((d.v / teto) * 100)) }));
   const desc = s.dias.map((d) => `${diaCurto(d.date)}: ${d.v == null ? "sem registro" : `${num(id, d.v)} ${m.un}`}`).join(", ");
-  const semCheckin = id === "sono" && !checkinOf(today);
+  const semCheckin = id === "sono" && !checkinOf(hojeDiario());
   return <div class="met-det">
     <SheetHead kicker="Hoje" title={m.nome} />
     <div class="met-det-topo">
