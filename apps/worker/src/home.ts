@@ -3,7 +3,7 @@
 // #159: + início/fim das sessões (resumo de treino da semana e do mês).
 // #73: + água/sono (28 dias), os marcos do caminho de evolução e o estado do cartão de boas-vindas (prazo pela data do servidor).
 import { CONTA_SQL } from "./comida-estimativa.ts";
-import { MIDIA_APARELHO_ATIVA, COMIDA_APROVACAO, HOME_SEMANAS, aparelhosSemMidia, ctxDoPerfil, dataSP, estadoCheckup, faltaParaGerar, homeView, semanasAte } from "@ciclo/core";
+import { MIDIA_APARELHO_ATIVA, SERIE_RECORDE, COMIDA_APROVACAO, HOME_SEMANAS, aparelhosSemMidia, ctxDoPerfil, dataSP, estadoCheckup, faltaParaGerar, homeView, semanasAte } from "@ciclo/core";
 import type { HomeRaw } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, json, oneOf, readJson } from "./http.ts";
@@ -28,7 +28,8 @@ export async function getHome(env: Env, u: Pick<AuthUser, "id" | "createdAt" | "
       env.DB.prepare(`SELECT s.date AS date, l.muscle AS muscle, COUNT(*) AS n FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
         WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 GROUP BY s.date, l.muscle LIMIT 1500`).bind(uid, from, hoje),
       env.DB.prepare(`SELECT s.date AS date, l.exercise_id AS exerciseId, MAX(l.kg * (1 + l.reps / 30.0)) AS e1rm FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
-        WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND l.kg > 0 AND l.reps > 0 GROUP BY s.date, l.exercise_id LIMIT 2000`).bind(uid, from, hoje),
+        WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND l.kg >= ?4 AND l.reps BETWEEN ?5 AND ?6 AND l.reps = CAST(l.reps AS INTEGER) AND l.segundos IS NULL
+        GROUP BY s.date, l.exercise_id LIMIT 2000`).bind(uid, from, hoje, SERIE_RECORDE.kgMin, SERIE_RECORDE.repsMin, SERIE_RECORDE.repsMax), // #424 só série que vale recorde (#414): o e1RM da Evolução é o do treino
       env.DB.prepare("SELECT DISTINCT date FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400").bind(uid, from, hoje),
       env.DB.prepare("SELECT date FROM attendance WHERE user_id = ?1 AND status = 'fui' AND date BETWEEN ?2 AND ?3 LIMIT 400").bind(uid, from, hoje),
       consultaCardio(env, uid, from, hoje), // #199 a mesma leitura do Diário, da Evolução e do MCP

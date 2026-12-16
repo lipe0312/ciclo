@@ -177,6 +177,6 @@ export async function addExam(label: string, text: string) {
   await loadDiario();
 }
 export async function removeExam(id: string) {
+  await send("DELETE", `/api/exames/${encodeURIComponent(id)}`); // só sai da lista depois do OK: recusa (500) mantém o exame
   D.exams = D.exams.filter((e) => e.id !== id); saveDemo(); commit();
-  await send("DELETE", `/api/exames/${encodeURIComponent(id)}`);
 }

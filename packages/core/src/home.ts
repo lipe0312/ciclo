@@ -118,6 +118,10 @@ export interface HomeSeries {
   /** #419 séries da "2ª vez" na semana (de volume, o que veio em dias depois do 1º dia em que o músculo foi treinado); 1ª vez = volume − volume2 */
   volume2: Partial<Record<MuscleId, number[]>>;
   e1rm: ExercicioChave[];
+  /** #424 músculos FORA das prioridades que tiveram série na janela (a Evolução por músculo lista todo músculo treinado); vazio em cache antigo */
+  volumeExtra?: { volume: Partial<Record<MuscleId, number[]>>; volume2: Partial<Record<MuscleId, number[]>> };
+  /** #424 todos os exercícios medidos em ≥ 2 semanas (`e1rm` guarda só os 3 chaves da Home) */
+  e1rmTodos?: ExercicioChave[];
   peso: { serie: (number | null)[]; trend: Tendencia; ultimo: number | null; primeiro: number | null };
   braco: Ponto[]; cintura: Ponto[];
   presenca: { semana: number[]; aderencia: number[]; meta: number };
@@ -143,10 +147,14 @@ export function homeSeries(raw: HomeRaw, o: HomeOpts): HomeSeries {
   for (const m of pri) { volume[m] = zeros(); volume2[m] = zeros(); }
   const primeiroDia: Map<string, string>[] = Array.from({ length: n }, () => new Map());
   const diasPorMusculo: Map<string, Set<string>>[] = Array.from({ length: n }, () => new Map());
+  // #424 os demais músculos treinados (fora das prioridades) ficam à parte: Home e Detalhe do treino seguem só com os prioritários
+  const extra: HomeSeries["volume"] = {}, extra2: HomeSeries["volume"] = {};
+  for (const r of raw.sets) if (finite(r.n) && r.n > 0 && semanaIdx(semanas, r.date) >= 0 && (MUSCLE_IDS as string[]).includes(r.muscle) && !volume[r.muscle as MuscleId] && !extra[r.muscle as MuscleId]) { extra[r.muscle as MuscleId] = zeros(); extra2[r.muscle as MuscleId] = zeros(); }
   for (const r of raw.sets) {
     const i = semanaIdx(semanas, r.date);
     if (i < 0 || !finite(r.n) || r.n <= 0) continue;
     if (volume[r.muscle as MuscleId]) volume[r.muscle as MuscleId]![i] += r.n;
+    else if (extra[r.muscle as MuscleId]) extra[r.muscle as MuscleId]![i] += r.n;
     const antes = primeiroDia[i].get(r.muscle);
     if (antes == null || r.date < antes) primeiroDia[i].set(r.muscle, r.date);
     const set = diasPorMusculo[i].get(r.muscle) ?? new Set<string>();
@@ -155,8 +163,8 @@ export function homeSeries(raw: HomeRaw, o: HomeOpts): HomeSeries {
   // 2ª vez: séries de dias depois do 1º dia do músculo na semana (2ª passada pelo músculo, não importa quantas depois)
   for (const r of raw.sets) {
     const i = semanaIdx(semanas, r.date), m = r.muscle as MuscleId;
-    if (i < 0 || !finite(r.n) || r.n <= 0 || !volume2[m]) continue;
-    if (r.date > (primeiroDia[i].get(r.muscle) ?? r.date)) volume2[m]![i] += r.n;
+    if (i < 0 || !finite(r.n) || r.n <= 0 || !(volume2[m] ?? extra2[m])) continue;
+    if (r.date > (primeiroDia[i].get(r.muscle) ?? r.date)) (volume2[m] ?? extra2[m])![i] += r.n;
   }
   const freq2 = diasPorMusculo.map((mp) => Math.round(([...mp.values()].filter((s) => s.size >= 2).length / MUSCLE_IDS.length) * 100));
 
@@ -201,6 +209,7 @@ export function homeSeries(raw: HomeRaw, o: HomeOpts): HomeSeries {
 
   return {
     semanas, inicio, volume, volume2, e1rm: chaves.slice(0, o.chave ?? 3), freq2,
+    volumeExtra: { volume: extra, volume2: extra2 }, e1rmTodos: chaves,
     peso: {
       serie: pesoSem.map((x) => (x.c ? r2(x.s / x.c) : null)),
       trend: trend(pesosOrd.map((p) => ({ date: p.date, value: p.kg }))),

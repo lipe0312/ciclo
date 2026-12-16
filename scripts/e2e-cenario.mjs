@@ -1331,6 +1331,22 @@ async function diario(c) {
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
   }, c);
+  await passo("check-in completo salva no servidor, recolhe com a prontidão e o atalho abre a conversa de ontem", async () => {
+    await c.abrir(`${BASE}/#diario`);
+    ok(await c.esperar("!!document.querySelector('#checkin [aria-label=\"Sono\"]')", 10000), "sem o check-in aberto");
+    for (const [grupo, texto] of [["Sono", "8h"], ["Energia", "ok"], ["Dor muscular", "leve"], ["Estresse", "baixo"], ["Comida ontem", "normal"]]) {
+      ok(await c.ev(`(() => { const b = [...document.querySelectorAll('#checkin [aria-label="${grupo}"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(texto)}); b?.click(); return !!b; })()`), `sem a opção ${grupo} ${texto}`);
+    }
+    const ontem = await dia(-1);
+    ok(await c.ev(`!!document.querySelector('#checkin a[href="#comida/${ontem}"]')`), "o atalho 'Ver a conversa de ontem' não aponta para a data de ontem");
+    await c.clicar("Salvar check-in");
+    ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => { const k = (j.checkins ?? []).find((x) => x.date === '${hoje}'); return !!k && k.sleepH === 8 && k.energy === 2 && k.soreness === 1 && k.stress === 1 && k.food === 0; })`, 8000), "o servidor não gravou o check-in completo");
+    ok(await c.esperar("(document.querySelector('#checkin')?.innerText ?? '').includes('Prontidão')", 5000), "o check-in não recolheu com a prontidão");
+    await c.clicar("Editar");
+    ok(await c.esperar("!!document.querySelector('#checkin a[href^=\"#comida/\"]')", 5000), "sem o atalho ao editar");
+    await c.ev(`document.querySelector('#checkin a[href="#comida/${ontem}"]').click()`);
+    ok(await c.esperar(`location.hash === '#comida/${ontem}'`, 5000), `o atalho foi para ${await c.ev("location.hash")}`);
+  }, c);
 }
 
 
@@ -1393,6 +1409,52 @@ async function evolucao(c) {
     ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card')", 12000), `sem cartões na semana: ${(await c.texto()).replace(/\s+/g, " ").slice(150, 700)}`);
     const t = await c.ev("(() => { const c = document.querySelectorAll('.gr-card')[0]; return { tab: !!c.querySelector('table.gr-tab tbody tr'), tit: c.querySelector('.kicker')?.textContent }; })()");
     ok(t.tab, `Presença/Dias treinados por dia sem tabela (${t.tit})`);
+  }, c);
+  // #424 cabeçalho, abas e períodos num só padrão; Por músculo: lista → detalhe → "‹ Evolução"; Ver no mapa ↔ Ver em lista; tabela
+  await passo("cabeçalho: voltar diz Treino (não Hoje), a pílula marca Treino (não Mais) e abas e períodos são o mesmo chip", async () => {
+    await abrirNoCenario(c, "evolucao/treino");
+    ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card')", 12000), "Evolução sem cartões");
+    const m = await c.ev("(() => ({ voltar: document.querySelector('.voltar span')?.textContent, pil: [...document.querySelectorAll('nav.pilula a')].findIndex((a) => a.getAttribute('aria-current') === 'page'), abas: document.querySelectorAll('.evo-abas .chip').length, pers: document.querySelectorAll('.evo-pers .chip').length, segmento: !!document.querySelector('.evo-top .seg') }))()");
+    igual(m.voltar, "Treino", "texto do voltar");
+    igual(m.pil, 1, "item marcado da pílula (1 = Treino)");
+    ok(m.abas === 5 && m.pers === 7 && !m.segmento, `abas ${m.abas}, períodos ${m.pers}, segmento antigo ${m.segmento}`);
+  }, c);
+  await passo("Por músculo: lista com 1ª e 2ª vez, Ver no mapa ↔ Ver em lista, detalhe com cartões e tabela, e voltar para Evolução", async () => {
+    await c.clicar("Músculos", ".evo-abas");
+    ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), `sem linhas de músculo: ${(await c.texto()).replace(/\s+/g, " ").slice(150, 600)}`);
+    const l = await c.ev("(() => { const r = document.querySelector('.mu-lin').getBoundingClientRect(); return { h: Math.round(r.height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, t: document.querySelector('.mu-lin').innerText.replace(/\\s+/g, ' ') }; })()");
+    ok(l.h >= 44 && l.sw <= l.cw, `linha ${l.h}px, rolagem lateral ${l.sw} > ${l.cw}`);
+    ok(/\d+ de \d+ séries/.test(l.t), `linha sem total e meta: ${l.t}`);
+    await c.clicar("Ver no mapa");
+    ok(await c.esperar("!!document.querySelector('svg.mu-mapa') && !document.querySelector('.mu-lin')", 4000), "o mapa não trocou a lista");
+    ok((await c.ev("document.querySelectorAll('.mu-leg li').length")) === 4, "a legenda do mapa não tem 4 degraus");
+    await c.clicar("Ver em lista");
+    ok(await c.esperar("!!document.querySelector('.mu-lin')", 4000), "a lista não voltou");
+    // cada músculo da lista abre o detalhe; ao menos um traz TODOS os cartões: séries, e1RM, carga e o último treino série a série (visíveis, com números)
+    const hrefs = await c.ev("[...document.querySelectorAll('.mu-lin')].map((a) => a.getAttribute('href'))");
+    ok(hrefs.length >= 1, "sem links de detalhe");
+    let completo = null;
+    for (const h of hrefs) {
+      await c.ev(`location.hash = ${JSON.stringify(h)}`);
+      ok(await c.esperar("/^#evolucao\\/musculo\\/[a-z]+$/.test(location.hash) && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), `o detalhe não abriu: ${await c.hash()}`);
+      await sleep(400);
+      const d = await c.ev(`(() => { const raiz = document.querySelector('.mu-detalhe'), r = raiz.getBoundingClientRect(), cards = [...raiz.querySelectorAll('.gr-card')];
+        const tit = (c) => (c.querySelector('.kicker')?.textContent ?? '').toLowerCase(), txt = (c) => c.innerText.replace(/\\s+/g, ' ');
+        const por = (re) => cards.find((c) => re.test(tit(c)));
+        const ult = por(/^último treino/), carga = por(/^carga da melhor série/), e1 = por(/^(?!séries|carga|último)/), ser = por(/^séries por semana/);
+        return { visivel: r.width > 100 && r.height > 100 && getComputedStyle(raiz).display !== 'none', serie: !!ser?.querySelector('svg[role=img]') && /\\d+ de \\d+/.test(txt(ser)), e1: !!e1 && !!e1.querySelector('svg[role=img]') && /\\d+(,\\d)? kg/.test(txt(e1)) && /e1RM (desta semana|da semana de)/.test(txt(e1)),
+          carga: !!carga && /\\d+(,\\d)? kg × \\d+/.test(txt(carga)), ultimo: !!ult && ult.querySelectorAll('table.gr-tab tbody tr').length >= 1 && /\\d+(,\\d)? kg × \\d+/.test(txt(ult)), voltar: document.querySelector('.voltar span')?.textContent }; })()`);
+      ok(d.visivel, `o detalhe de ${h} não está visível`);
+      igual(d.voltar, "Evolução", "texto do voltar no detalhe");
+      if (d.serie && d.e1 && d.carga && d.ultimo) { completo = { h, d }; break; }
+    }
+    ok(completo, "nenhum músculo mostrou o detalhe completo (séries com meta, e1RM da semana com número, carga da melhor série e último treino série a série)");
+    await c.ev("document.querySelector('.mu-detalhe .gr-card [aria-label^=\"Ver\"][aria-pressed]').click()");
+    ok(await c.esperar("!!document.querySelector('.mu-detalhe .gr-card table.gr-tab tbody tr')", 3000), "o botão tabela não mostrou a tabela do cartão de séries");
+    // o último treino também tem o botão tabela (abre na tabela; o toque mostra o gráfico de carga por série)
+    ok(await c.ev("(() => { const u = [...document.querySelectorAll('.mu-detalhe .gr-card')].find((c) => /^último treino/i.test(c.querySelector('.kicker')?.textContent ?? '')); return !!u?.querySelector('[aria-label^=\"Ver\"][aria-pressed=\"true\"]'); })()"), "o cartão do último treino não tem o botão tabela");
+    await c.ev("document.querySelector('.voltar').click()");
+    ok(await c.esperar("location.hash === '#evolucao/musculo' && !!document.querySelector('.mu-lin')", 5000), `o voltar não levou à lista: ${await c.hash()}`);
   }, c);
 }
 

@@ -24,7 +24,7 @@ before(async () => {
   const out = join(dir, "m.mjs");
   await build({
     stdin: {
-      contents: `export { Exames } from "./src/screens/diario/exames.tsx";
+      contents: `export { Exames, FormExame } from "./src/screens/diario/exames.tsx";
         export { api, setHttpErrorHandler } from "./src/lib/api/index.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
@@ -50,7 +50,7 @@ function digitar(el: No, v: string) { el.value = v; el.dispatch("input"); }
 
 test("prévia: filtra no aparelho, mostra o que saiu, Cancelar não envia, Enviar manda só o texto filtrado", async () => {
   const r = document.createElement("div") as unknown as No;
-  M.render(M.h(M.Exames, {}), r);
+  M.render(M.h(M.FormExame, { inicial: "" }), r);
   const area = r.todos().find((e) => e.localName === "textarea")!;
   const nome = r.todos().find((e) => e.localName === "input" && e.getAttribute("id") === "exLabel")!;
   digitar(area, LAUDO); digitar(nome, "Sangue fulano@exemplo.com"); await tick();
@@ -85,7 +85,7 @@ test("prévia: filtra no aparelho, mostra o que saiu, Cancelar não envia, Envia
 
 test("sem dado pessoal: a prévia diz que não encontrou nada e pede para conferir", async () => {
   const r = document.createElement("div") as unknown as No;
-  M.render(M.h(M.Exames, {}), r);
+  M.render(M.h(M.FormExame, { inicial: "" }), r);
   digitar(r.todos().find((e) => e.localName === "textarea")!, "Vitamina D 32,4 ng/mL (ref. 30 a 100)"); await tick();
   botao(r, "Conferir antes de enviar")!.click(); await tick();
   assert.match(texto(r), /Não encontramos dado pessoal\. Confira antes de enviar\./);
@@ -110,7 +110,7 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
   const antes = chamadas.filter((c) => c.method === "POST").length;
   const abrir = async (laudo: string) => {
     const r = document.createElement("div") as unknown as No;
-    M.render(M.h(M.Exames, {}), r);
+    M.render(M.h(M.FormExame, { inicial: "" }), r);
     digitar(r.todos().find((e) => e.localName === "textarea")!, laudo); await tick();
     botao(r, "Conferir antes de enviar")!.click(); await tick();
     return r;
@@ -141,7 +141,7 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
 
 test("#239 prévia suspeita com algo removido: o título conta o que saiu e avisa do nome, nunca \"não encontramos\"", async () => {
   const r = document.createElement("div") as unknown as No;
-  M.render(M.h(M.Exames, {}), r);
+  M.render(M.h(M.FormExame, { inicial: "" }), r);
   digitar(r.todos().find((e) => e.localName === "textarea")!, "CPF 529.982.247-25\nGlicose 92 mg/dL Sr. joão"); await tick();
   botao(r, "Conferir antes de enviar")!.click(); await tick();
   const t = texto(r);
@@ -154,7 +154,7 @@ test("#239 prévia suspeita com algo removido: o título conta o que saiu e avis
 test("#313 prévia: CPF sozinho explica o bloqueio sem \"Confira\"; nome numa linha descartada ainda avisa", async () => {
   const abrir = async (laudo: string) => {
     const r = document.createElement("div") as unknown as No;
-    M.render(M.h(M.Exames, {}), r);
+    M.render(M.h(M.FormExame, { inicial: "" }), r);
     digitar(r.todos().find((e) => e.localName === "textarea")!, laudo); await tick();
     botao(r, "Conferir antes de enviar")!.click(); await tick();
     return r;
@@ -182,7 +182,7 @@ test("#355 a 422 do servidor diz onde procurar o nome (com o rótulo Nome: do la
     : Response.json(String(path).startsWith("/api/diario") ? { checkins: [], checkouts: [], exams: [], reminder: null } : {}));
   try {
     const r = document.createElement("div") as unknown as No;
-    M.render(M.h(M.Exames, {}), r);
+    M.render(M.h(M.FormExame, { inicial: "" }), r);
     digitar(r.todos().find((e) => e.localName === "textarea")!, "Glicose 92 mg/dL 70 a 99"); await tick();
     botao(r, "Conferir antes de enviar")!.click(); await tick();
     botao(r, "Enviar")!.click(); await tick(); await tick();
