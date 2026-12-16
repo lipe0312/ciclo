@@ -83,7 +83,8 @@ const partirValor = (v: string): [string, string] => { const m = /^(\S+)\s+(.+)$
 const Icone = ({ children }: { children: ComponentChildren }) =>
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
 
-export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soTabela = false, antes, depois, cls = "", children }: {
+export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soTabela = false, tabelaPadrao = false, antes, depois, cls = "", children }: {
+  /** #424 abre na tabela (o gráfico fica a um toque), para o cartão cujo dado é a própria tabela */ tabelaPadrao?: boolean;
   titulo: string; valor?: string; sub?: ComponentChildren; nome: string; ordem?: number; tabela?: TabelaGrafico; /** sem gráfico para este período: só a tabela, sem os botões */ soTabela?: boolean;
   /** entre o cabeçalho e o gráfico */ antes?: ComponentChildren; /** abaixo do gráfico ou da tabela */ depois?: ComponentChildren; cls?: string; children: ComponentChildren;
 }) {
@@ -91,7 +92,7 @@ export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soT
   const [local, setLocal] = useState<boolean | null>(null), [ciclo, setCiclo] = useState(0);
   const prefAnt = useRef(pref);
   useEffect(() => { if (prefAnt.current !== pref) { prefAnt.current = pref; setLocal(null); } }, [pref]);
-  const emTabela = soTabela || (local ?? pref), [num, un] = valor ? partirValor(valor) : ["", ""];
+  const emTabela = soTabela || (local ?? (pref || tabelaPadrao)), [num, un] = valor ? partirValor(valor) : ["", ""];
   return <Cartao tag="article" cls={`gr-card ${cls}`.trim()}>
     <header class="gr-cab"><div class="gr-tit"><p class="kicker">{titulo}</p>
       {valor && <p class="gr-val"><b class="num">{num}</b>{un && <> <span>{un}</span></>}</p>}
@@ -131,7 +132,7 @@ function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }
   const f = p.formato ?? ((v: number) => `${fmt(v, casas)}${unit}`);
   const tot = (i: number): number | null => { const vs = series.map((s) => s.values[i]).filter((v): v is number => v != null); return vs.length ? vs.reduce((a, b) => a + b, 0) : null; };
   const totais = Array.from({ length: n }, (_, i) => tot(i)), nums = totais.filter((v): v is number => v != null);
-  const eixo = eixoNice(0, Math.max(1, max ?? 0, meta ?? 0, ...nums), { zero: true, passoMin: casas > 0 ? 0.5 : 1 });
+  const eixo = eixoNice(0, Math.max(1, max ?? 0, meta ?? 0, ...nums), { zero: true, passoMin: casas > 0 ? 0.5 : 1, inteiro: casas === 0 });
   const L = 10 + Math.max(...eixo.ticks.map((t) => fmtTick(t).length)) * 6.6, R = meta != null ? 38 : 8, T = 16;
   const cobOk = !!p.cobertura && Math.max(...p.cobertura.map((c) => c.length)) * 5.6 <= (W - L - R) / Math.max(1, n);
   const H = 140, B = cobOk ? 36 : 22, base = H - B, band = (W - L - R) / Math.max(1, n), w = Math.max(3, Math.min(24, band * 0.56));
@@ -184,7 +185,8 @@ export const ColunasEmpilhadas = (p: PropsColunas & { series: [SerieColunas, Ser
 
 // ---------- linha ----------
 /** Linha de uma série com buracos (null): área a 10%, o último valor escrito no fim, balão e régua ao toque. */
-export function Linha({ values, rotulos, rotulosLongos, nome, unit = "", casas = 1 }: { values: (number | null)[]; rotulos: string[]; rotulosLongos?: string[]; nome: string; unit?: string; casas?: number }) {
+export function Linha({ values, rotulos, rotulosLongos, nome, unit = "", casas = 1, recordes }: { values: (number | null)[]; rotulos: string[]; rotulosLongos?: string[]; nome: string; unit?: string; casas?: number;
+  /** #424 pontos que passaram o recorde: anel vazado em volta (a legenda diz "recorde") */ recordes?: boolean[] }) {
   const id = useUid(), atraso = useAtraso(), n = values.length, longos = rotulosLongos ?? rotulos;
   const nums = values.filter((v): v is number => v != null);
   if (!nums.length) return null;
@@ -205,9 +207,18 @@ export function Linha({ values, rotulos, rotulosLongos, nome, unit = "", casas =
       {g.area && <path class="gr-fade" style={`${atraso(0, "rotulo")};fill:url(#${id}a)`} d={g.area} />}
       <path class="gr-linha gr-tr" style={atraso(0, "traco")} d={g.d} pathLength={1} />
       {g.pontos.map((p) => (p.i === ult.i || !vizinho(p.i) || p.i === ativo) && <circle key={p.i} class="gr-ponto gr-pop" style={atraso(p.i, "ponto")} cx={p.x} cy={p.y} r={p.i === ativo ? 5 : 4} />)}
+      {recordes && g.pontos.map((p) => recordes[p.i] && <circle key={`r${p.i}`} class="gr-rec gr-pop" style={atraso(p.i, "ponto")} cx={p.x} cy={p.y} r="8" />)}
       <text class="gr-rot gr-fade" style={atraso(0, "rotulo")} x={ult.x + 8} y={ult.y + 4}>{fmt(ult.v, casas)}</text>
       {ativo != null && <line class="gr-mira" x1={cx(ativo)} x2={cx(ativo)} y1={T - 6} y2={H - B} />}
     </svg>}</Regua>;
+}
+
+/** #424 Barra de 1ª e 2ª vez de UM músculo (separadas por 2 px de fundo), com a meta como marca. Vai dentro de um cartão; o total vem escrito por quem chama. */
+export function BarraDuasVezes({ primeira, segunda, meta, topo }: { primeira: number; segunda: number; meta: number; topo?: number }) {
+  const atraso = useAtraso(), t = Math.max(1, meta, topo ?? 0, primeira + segunda), pc = (v: number) => Math.round((v / t) * 1000) / 10;
+  return <span class="gr-v-tri gr-v-um" style={`--meta:${pc(meta)}%`} aria-hidden="true">
+    <span class={`gr-v-s gr-x${segunda ? "" : " so"}`} style={`--p:${pc(primeira)}%;${atraso(0)}`} />
+    {segunda > 0 && <span class="gr-v-s s2 gr-x" style={`--p:${pc(segunda)}%;--x:${pc(primeira)}%;${atraso(1)}`} />}</span>;
 }
 
 // ---------- barras horizontais: 1ª e 2ª vez ----------

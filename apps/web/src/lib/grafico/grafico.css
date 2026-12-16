@@ -44,7 +44,9 @@
 .gr-v-nm{font-size:14px;font-weight:600;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gr-v-tot{font-size:15px;text-align:right;color:var(--txt)}
 .gr-v-tri{position:relative;height:12px}
-.gr-v-lista .gr-v-tri::after{content:"";position:absolute;left:var(--meta);top:-7px;bottom:-7px;width:2px;background:var(--sub);box-shadow:0 0 0 2px var(--sup)}
+.gr-v-um{display:block}
+.gr-rec{fill:none;stroke:var(--g1);stroke-width:2}
+.gr-v-lista .gr-v-tri::after,.gr-v-um::after{content:"";position:absolute;left:var(--meta);top:-7px;bottom:-7px;width:2px;background:var(--sub);box-shadow:0 0 0 2px var(--sup)}
 .gr-v-s{position:absolute;top:0;bottom:0;left:0;width:calc(var(--p) - 1px);background:var(--g1);transform-origin:left}
 .gr-v-s.so{width:var(--p);border-radius:0 4px 4px 0}
 .gr-v-s.s2{left:calc(var(--x) + 1px);width:calc(var(--p) - 1px);background:var(--g2);border-radius:0 4px 4px 0}

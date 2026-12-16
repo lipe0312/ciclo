@@ -1,14 +1,14 @@
 // #87 Comida em dias anteriores: seta e calendário escolhem o dia (até 30 dias atrás, o mesmo limite do Chat). Registrar,
 // editar e apagar valem para o dia escolhido; os totais do dia e o painel da semana se recalculam. Dia fora da janela que
 // o app já carregou (14 dias) é buscado do servidor só quando escolhido.
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { DIAS_PARA_TRAS } from "@ciclo/core";
 import { commit, today } from "../../lib/store/index.ts";
 import { receberComida } from "../../lib/store/regras.ts";
 import type { FoodResponse } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
-import { Icon } from "../../lib/ui/index.tsx";
 import { addDays } from "../../lib/util.ts";
+import { diaValido, sentidoDoArrasto } from "./dia-regras.ts";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 
 export const DIA_MIN = addDays(today, -DIAS_PARA_TRAS);
@@ -38,18 +38,46 @@ export async function recarregarDiasBuscados() {
   commit();
 }
 
-const valido = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= DIA_MIN && d <= today;
+const fmtDia = (o: Intl.DateTimeFormatOptions, d: string) => new Intl.DateTimeFormat("pt-BR", { ...o, timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`)).replace(".", "");
+/** "Hoje · 17 de dez", "Ontem · 16 de dez" ou "Sex · 12 de dez": nome do dia e data, separados para o nome ficar em negrito. */
+export const rotuloDia = (d: string) => ({
+  nome: d === today ? "Hoje" : d === addDays(today, -1) ? "Ontem" : fmtDia({ weekday: "short" }, d).replace(/^./, (c) => c.toUpperCase()),
+  data: `${Number(d.slice(8))} de ${fmtDia({ month: "short" }, d)}`,
+});
 
-/** Seta para o dia anterior/próximo, calendário nativo e "Hoje". Toques de 44 px; a data escolhida vem escrita. */
+/** Seta para o dia anterior/próximo e o dia no meio (tocar nele abre o calendário nativo, até 30 dias atrás). Toques de 44 px; a data vem escrita. */
 export function SeletorDia({ dia, setDia }: { dia: string; setDia: (d: string) => void }) {
   useEffect(() => { carregarDia(dia); }, [dia]);
-  return <div class="row" role="group" aria-label="Dia dos registros" style="gap:var(--sp-2);flex-wrap:nowrap">
+  const { nome, data } = rotuloDia(dia);
+  return <div class="cm-sel" role="group" aria-label="Dia dos registros">
     <BotaoIcone rotulo="Dia anterior" icone="back" disabled={dia <= DIA_MIN} onClick={() => setDia(addDays(dia, -1))} />
-    <label class="row" style="flex:1;min-width:0">
-      <input class="input num" type="date" aria-label="Escolher o dia" style="min-width:0" min={DIA_MIN} max={today} value={dia}
-        onChange={(e) => { const v = e.currentTarget.value; if (valido(v)) setDia(v); else e.currentTarget.value = dia; }} />
-    </label>
+    <label class="cm-sel-dia"><span class="num"><b>{nome}</b> <span class="sub">· {data}</span></span>
+      <input class="cm-sel-data" type="date" aria-label="Escolher o dia" min={DIA_MIN} max={today} value={dia}
+        onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* sem showPicker: o toque nativo abre */ } }}
+        onChange={(e) => { const v = e.currentTarget.value; if (diaValido(v, today, DIA_MIN)) setDia(v); else e.currentTarget.value = dia; }} /></label>
     <BotaoIcone rotulo="Próximo dia" icone="arrow" disabled={dia >= today} onClick={() => setDia(addDays(dia, 1))} />
-    {dia !== today && <Botao style="flex:none" onClick={() => setDia(today)}>Hoje</Botao>}
+    {dia !== today && <Botao v="texto" cls="cm-sel-hoje" onClick={() => setDia(today)}>Hoje</Botao>}
   </div>;
+}
+
+/** Arrastar para os lados na conversa troca o dia (só toque; o mouse seleciona texto). A rolagem vertical segue do navegador (touch-action: pan-y no CSS);
+ *  o rodapé (composer e sugestões, que rolam de lado) e o editor aberto não contam. */
+export function useArrastarDia(ref: { current: HTMLElement | null }, dia: string, setDia: (d: string) => void) {
+  const atual = useRef({ dia, setDia }); atual.current = { dia, setDia }; // o gesto sempre parte do dia que está na tela (sem esperar o efeito religar)
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    let id = -1, x0 = 0, y0 = 0;
+    const ini = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" || (e.target as HTMLElement | null)?.closest?.(".cv-rodape, .cm-editando, input, textarea, select")) return;
+      id = e.pointerId; x0 = e.clientX; y0 = e.clientY;
+    };
+    const fim = (e: PointerEvent) => {
+      if (e.pointerId !== id) return; id = -1;
+      const s = sentidoDoArrasto(e.clientX - x0, e.clientY - y0), alvo = addDays(atual.current.dia, s);
+      if (s && diaValido(alvo, today, DIA_MIN)) atual.current.setDia(alvo);
+    };
+    const cancela = () => { id = -1; };
+    el.addEventListener("pointerdown", ini); el.addEventListener("pointerup", fim); el.addEventListener("pointercancel", cancela);
+    return () => { el.removeEventListener("pointerdown", ini); el.removeEventListener("pointerup", fim); el.removeEventListener("pointercancel", cancela); };
+  }, [ref]);
 }
