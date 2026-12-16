@@ -16,6 +16,8 @@ export const ctxMedias = (): M.ContextoMedias => ({ regras: regras(), naoComi: N
 /** O dia com as regras: registrado + refeições completadas pela média, e o que ainda falta. */
 export const diaMedias = (d: string) => M.diaComMedias(entries(), d, ctxMedias());
 export const faltandoDoDia = (d: string) => M.refeicoesACompletar(entries(), d, ctxMedias());
+/** #426 As 5 colunas do resumo do dia (valor, parte da meta do dia, ≈ e "não comi"). */
+export const colunasDoDia = (d: string, metrica: "prot" | "kcal", metaDia: number) => M.colunasPorRefeicao(entries(), d, ctxMedias(), metrica, metaDia);
 
 /** Painel: média dos últimos 7 dias contra a meta, e a semana anterior para a tendência. */
 export function foodPanel() {

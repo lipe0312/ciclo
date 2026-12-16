@@ -1,5 +1,4 @@
 // Base de alimentos (#43): os seus (mais usados primeiro) e os 30 comuns, com unidade caseira. Ajustar vale para os próximos registros.
-import { useState } from "preact/hooks";
 import { ALIMENTOS_COMUNS, dePorUnidade, porUnidade } from "@ciclo/core";
 import type { Alimento } from "@ciclo/core";
 import { commit } from "../../lib/store/index.ts";
@@ -7,8 +6,9 @@ import { FOODBASE, salvarAlimento, voltarAlimento } from "../../lib/store/regras
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { fmt } from "../../lib/util.ts";
-import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
 
 const num = (s: string) => { const n = Number(s.replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };
 const f1 = (n: number) => fmt(n, Number.isInteger(n) ? 0 : 1);
@@ -56,28 +56,29 @@ function abrirAjuste(a: Alimento, pessoal: boolean) {
   openSheet(view);
 }
 
-function Linha({ a, pessoal }: { a: Alimento & { usos?: number }; pessoal: boolean }) {
+function LinhaAlimento({ a, pessoal }: { a: Alimento & { usos?: number }; pessoal: boolean }) {
   const v = porUnidade(a, a.unidades[0]);
-  return <div class="food-row">
-    <span class="tx"><b>{a.nome}</b>{a.fonte === "usuario" && <span class="sub"> · ajustado por você</span>}</span>
-    <span class="tiny sub num">1 {a.unidades[0].nome}: {fmt(v.kcal)} kcal · {f1(v.prot)} g prot · {f1(v.carb)} g carbo · {f1(v.gord)} g gord{pessoal && a.usos ? ` · ${a.usos}×` : ""}<br />{unTxt(a)}</span>
-    <span class="acts"><BotaoIcone rotulo={`Ajustar ${a.nome}`} icone="edit" onClick={() => abrirAjuste(a, pessoal)} /></span>
-  </div>;
+  return <Linha alta cls="cm-ali-l" onClick={() => abrirAjuste(a, pessoal)}
+    titulo={<><span class="sr">Ajustar </span>{a.nome}{a.fonte === "usuario" && <span class="sub"> · ajustado por você</span>}</>}
+    sub={<span class="num">1 {a.unidades[0].nome}: {fmt(v.kcal)} kcal · {f1(v.prot)} g prot · {f1(v.carb)} g carbo · {f1(v.gord)} g gord{pessoal && a.usos ? ` · ${a.usos}×` : ""}<br />{unTxt(a)}</span>} />;
 }
 
 export function BaseAlimentos() {
-  const [comuns, setComuns] = useState(false);
-  const meus = FOODBASE.itens, tem = new Set(meus.map((a) => a.key));
-  const resto = ALIMENTOS_COMUNS.filter((a) => !tem.has(a.key));
-  return <Cartao>
-    <p class="kicker">Base de alimentos</p>
-    <h2 style="margin-top:4px">Seus alimentos</h2>
-    <p class="small sub" style="margin:4px 0 8px">O que você registra entra aqui e é reconhecido primeiro (“3 ovos e 2 pães”). Ajuste a porção ou os valores: vale para os próximos registros.</p>
-    {meus.length === 0 ? <p class="small sub">Nada ainda. Registre uma refeição e os alimentos aparecem aqui.</p>
-      : meus.map((a) => <Linha key={a.key} a={a} pessoal />)}
-    <hr />
-    <Botao v="texto" aria-expanded={comuns} onClick={() => setComuns(!comuns)}>{comuns ? "Esconder os comuns" : `Ver os ${resto.length} alimentos comuns`}</Botao>
-    {comuns && <div style="margin-top:6px">{resto.map((a) => <Linha key={a.key} a={a} pessoal={false} />)}</div>}
-    <p class="tiny sub" style="margin-top:8px">Valores por unidade caseira, da TACO (NEPA/UNICAMP); whey pela média de rótulos.</p>
-  </Cartao>;
+  const meus = FOODBASE.itens, tem = new Set(meus.map((x) => x.key));
+  const resto = ALIMENTOS_COMUNS.filter((x) => !tem.has(x.key));
+  return <div class="grade-cartoes cm-ali">
+    <Cartao tag="section" aria-labelledby="ali-meus">
+      <p class="kicker">Base de alimentos</p>
+      <h2 id="ali-meus">Seus alimentos</h2>
+      <p class="small sub">O que você registra entra aqui e é reconhecido primeiro (“3 ovos e 2 pães”). Ajuste a porção ou os valores: vale para os próximos registros.</p>
+      {meus.length === 0 ? <p class="small sub">Nada ainda. Registre uma refeição e os alimentos aparecem aqui.</p>
+        : <div class="cm-ali-lista">{meus.map((x) => <LinhaAlimento key={x.key} a={x} pessoal />)}</div>}
+    </Cartao>
+    {resto.length > 0 && <Cartao tag="section" aria-labelledby="ali-comuns">
+      <p class="kicker">Comuns</p>
+      <h2 id="ali-comuns">Outros {resto.length} alimentos</h2>
+      <div class="cm-ali-lista">{resto.map((x) => <LinhaAlimento key={x.key} a={x} pessoal={false} />)}</div>
+      <p class="tiny sub">Valores por unidade caseira, da TACO (NEPA/UNICAMP); whey pela média de rótulos.</p>
+    </Cartao>}
+  </div>;
 }

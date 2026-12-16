@@ -77,6 +77,20 @@ export function diaComMedias(entries: readonly FoodEntry[], date: string, ctx: C
   return { date, kcal: Math.round(kcal), prot: Math.round(prot), logged, conta: true, estimadas, naoComi, real };
 }
 
+/** #426 Uma coluna do resumo: o valor da refeição (registrado, ou a média quando completada = `estimada`), a parte da meta do dia (%, pode passar de 100) e o estado. */
+export interface ColunaRefeicao { meal: Meal; valor: number; pct: number; estimada: boolean; naoComi: boolean; vazia: boolean }
+
+/** As 5 colunas do resumo do dia, na ordem das refeições. Sem meta por refeição: cada coluna é a parte da meta do dia (decisao-comida §2.4). */
+export function colunasPorRefeicao(entries: readonly FoodEntry[], date: string, ctx: ContextoMedias, metrica: "prot" | "kcal", metaDia: number): ColunaRefeicao[] {
+  const dia = diaComMedias(entries, date, ctx), doDia = registrosQueContam(entries.filter((e) => e.date === date));
+  return MEALS.map((meal) => {
+    const regs = doDia.filter((e) => e.meal === meal), est = dia.estimadas.find((e) => e.meal === meal);
+    const naoComi = dia.naoComi.includes(meal), estimada = !!est && !regs.length;
+    const valor = estimada ? est![metrica === "prot" ? "prot" : "kcal"] : regs.reduce((s, e) => s + (e[metrica === "prot" ? "prot" : "kcal"] ?? 0), 0);
+    return { meal, valor: Math.round(valor), pct: metaDia > 0 ? Math.round((valor / metaDia) * 100) : 0, estimada, naoComi, vazia: !regs.length && !estimada && !naoComi };
+  });
+}
+
 /** Preferências vindas do app/MCP: tipos estritos (booleano por refeição, diaVazio fora|zero). Só o que veio muda; o resto fica o padrão. */
 export function lerRegrasMedias(v: unknown, base: RegrasMedias = REGRAS_MEDIAS_PADRAO): { ok: true; regras: RegrasMedias } | { ok: false; erro: string } {
   if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, erro: "preferências: objeto { completar, diaVazio }" };

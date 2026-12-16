@@ -1604,6 +1604,86 @@ async function comida(c) {
     await c.clicar("Confirmar: apagar", ".cm-editando");
     ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 0", 6000), "o 2º toque não apagou");
   }, c);
+  // #426 resumo do dia: coluna rola até o cartão, faixa compacta aparece e volta ao resumo, troca de dia (seta e arrastar), abas
+  await passo("resumo: a coluna da refeição rola até o cartão e a faixa compacta aparece e volta", async () => {
+    await escrever("3 ovos e 2 pães");
+    ok(await c.esperar("document.querySelectorAll('.cm-thread .cm-ref').length === 1", 8000), "o cartão não apareceu");
+    ok(await c.ev("!!document.querySelector('.cm-resumo .gr-p-anel svg') && document.querySelectorAll('.cm-resumo .cm-col').length === 5"), "o resumo não tem o anel e as 5 colunas");
+    await c.ev("document.querySelector('.cm-resumo .gr-p-anel').click()");
+    ok(await c.esperar("/da meta/.test(document.querySelector('.cm-resumo .gr-tip, .cm-resumo [role=status]')?.innerText ?? '')", 3000), "tocar o anel devia abrir o balão com o percentual da meta");
+    ok(await c.ev("[...document.querySelectorAll('.cm-resumo .cm-col')].every((b) => b.getBoundingClientRect().height >= 44 && b.getBoundingClientRect().width >= 44)"), "coluna com alvo menor que 44 px");
+    const meal = await c.ev("document.querySelector('.cm-thread .cm-ref').dataset.meal");
+    await new Promise((r) => setTimeout(r, 1200)); // o registro agenda a própria rolagem ao fim da conversa: espera ela passar
+    // empurra a conversa para longe: o cartão começa FORA da tela, e só o toque na coluna pode trazê-lo
+    await c.ev("document.querySelector('.cm-thread').style.marginTop = '1600px'; document.querySelector('.cm-fim-tela').style.height = '2400px'; window.scrollTo(0, 0)");
+    const topoCartao = () => c.ev(`document.querySelector('.cm-thread [data-meal="${meal}"]').getBoundingClientRect().top`);
+    ok((await topoCartao()) > (await c.ev("innerHeight")), "o cartão devia começar fora da tela");
+    await c.ev(`document.querySelector('.cm-resumo .cm-col:not(.vazio)').click()`);
+    ok(await c.esperar(`(() => { const r = document.querySelector('.cm-thread [data-meal="${meal}"]').getBoundingClientRect(); return scrollY > 600 && r.top >= 0 && r.bottom <= innerHeight + 4; })()`, 5000), "a coluna não rolou até o cartão");
+    await c.ev("window.scrollTo(0, 1800)");
+    ok(await c.esperar("!!document.querySelector('.cm-fixo')", 4000), "a faixa compacta não apareceu com o resumo fora da tela");
+    ok(/\d+\/\d+ g/.test(await c.ev("document.querySelector('.cm-fixo').innerText")), "a faixa não mostra proteína/meta");
+    await c.ev("document.querySelector('.cm-fixo').click()");
+    ok(await c.esperar("!document.querySelector('.cm-fixo')", 4000), "a faixa não sumiu ao voltar ao resumo");
+    await c.ev("document.querySelector('.cm-fim-tela').style.height = ''; document.querySelector('.cm-thread').style.marginTop = ''");
+    // 5 colunas de até 110 px de altura (D-03 §2.2); a altura da coluna é a parte da meta do dia (D-03 §2.4)
+    ok(await c.ev("[...document.querySelectorAll('.cm-resumo .cm-col')].every((b) => b.getBoundingClientRect().height <= 110)"), "colunas acima de 110 px");
+    ok(await c.ev("(() => { const i = document.querySelector('.cm-resumo .cm-col:not(.vazio) .cm-col-tri i'); return !!i && parseFloat(i.style.height) < 100; })()"), "a coluna devia ser a parte da meta do dia, não relativa à maior refeição");
+  }, c);
+  await passo("trocar de dia: seta e arrastar desliza para o lado do dia; hoje não tem próximo", async () => {
+    const rotulo = () => c.ev("document.querySelector('.cm-sel-dia b').textContent");
+    igual(await rotulo(), "Hoje");
+    ok(await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').disabled"), "Próximo dia devia estar travado em hoje");
+    await c.ev("document.querySelector('[aria-label=\"Dia anterior\"]').click()");
+    ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Ontem'", 4000), "a seta não foi para ontem");
+    ok(await c.ev("document.querySelector('.cm-thread').dataset.desliza === 'esq' && document.querySelector('.cm-resumo').dataset.desliza === 'esq'"), "ontem devia entrar pela esquerda");
+    ok(await c.esperar("!document.querySelector('.cm-thread').dataset.desliza", 3000), "a marca do deslize devia sair depois da troca");
+    await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').click()");
+    ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Hoje'", 4000), "a seta não voltou para hoje");
+    ok(await c.ev("document.querySelector('.cm-thread').dataset.desliza === 'dir'"), "o dia seguinte devia entrar pela direita");
+    // arrastar para a direita volta um dia (gesto de toque na conversa)
+    await c.ev(`(() => { const t = document.querySelector('.cm-thread'), p = (tipo, x) => t.dispatchEvent(new PointerEvent(tipo, { pointerType: 'touch', pointerId: 7, clientX: x, clientY: 300, bubbles: true }));
+      p('pointerdown', 80); p('pointerup', 260); })()`);
+    ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Ontem'", 4000), "arrastar para a direita não voltou um dia");
+    // um toque curto ou o mouse não trocam o dia
+    await c.ev(`(() => { const t = document.querySelector('.cm-thread'), p = (tipo, x, ptr) => t.dispatchEvent(new PointerEvent(tipo, { pointerType: ptr, pointerId: 8, clientX: x, clientY: 300, bubbles: true }));
+      p('pointerdown', 300, 'mouse'); p('pointerup', 50, 'mouse'); p('pointerdown', 200, 'touch'); p('pointerup', 230, 'touch'); })()`);
+    igual(await rotulo(), "Ontem", "o gesto de mouse ou curto trocou o dia");
+  }, c);
+  await passo("trocar de aba não perde a conversa; Semana tem balão e tabela; Alimentos em coluna só", async () => {
+    await escrever("um pouco de arroz com frango");
+    ok(await c.esperar("!!document.querySelector('.cm-ref.pendente')", 8000), "sem a prévia");
+    await c.clicar("Semana", ".cm-abas");
+    ok(await c.esperar("!!document.querySelector('.cm-sem .gr-card') && document.querySelectorAll('.cm-sem .gr-card svg.gr-svg').length >= 1", 8000), "a aba Semana não mostrou os gráficos de colunas");
+    ok(await c.ev("!!document.querySelector('.cm-sem [aria-label^=\"Ver \"][aria-label$=\"como tabela\"]')"), "sem o controle de tabela");
+    await c.ev("document.querySelector('.cm-sem [aria-label^=\"Ver \"][aria-label$=\"como tabela\"]').click()");
+    ok(await c.esperar("!!document.querySelector('.cm-sem table.gr-tab')", 4000), "a tabela não apareceu");
+    await c.clicar("Alimentos", ".cm-abas");
+    ok(await c.esperar("document.querySelectorAll('.cm-ali .linha').length >= 10", 6000), "a aba Alimentos não listou a base");
+    ok(await c.ev("document.querySelectorAll('.cm-ali > .cartao').length >= 1 && new Set([...document.querySelectorAll('.cm-ali > .cartao')].map((e) => Math.round(e.getBoundingClientRect().left))).size === 1"), "Alimentos devia ser uma coluna só");
+    await c.clicar("Dia", ".cm-abas");
+    ok(await c.esperar("!!document.querySelector('.cm-dia-grade .cm-ref.pendente')", 4000), "a prévia sumiu na troca de aba");
+    await c.clicar("Registrar", ".cm-ref.pendente");
+    ok(await c.esperar("!document.querySelector('.cm-ref.pendente')", 8000), "a prévia não virou registro");
+  }, c);
+  await passo("seta atualiza a URL sem rolar nem mostrar o Voltar; link com data abre o dia e o resumo; datas ruins caem em hoje", async () => {
+    const dia = (n) => c.ev(`(() => { const d = new Date(Date.now() - 864e5 * ${n}); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d); })()`);
+    const hoje = await dia(0), ontemIso = await dia(1);
+    await c.abrir(`${BASE}/#comida`);
+    ok(await c.esperar("document.querySelector('.cm-sel-dia b')?.textContent === 'Hoje'", 8000), "não abriu em hoje");
+    await c.ev("document.querySelector('[aria-label=\"Dia anterior\"]').click()");
+    ok(await c.esperar(`location.hash === '#comida/${ontemIso}'`, 3000), `a URL devia acompanhar o dia: ${await c.ev("location.hash")}`);
+    ok(await c.ev("!document.querySelector('.voltar, [aria-label=\"Voltar\"]')"), "o Voltar apareceu na troca de dia");
+    await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').click()");
+    ok(await c.esperar("location.hash === '#comida'", 3000), `em hoje a URL devia ser #comida (${hoje})`);
+    const ontem = await c.ev("(() => { const d = new Date(Date.now() - 864e5 * 2); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d); })()");
+    await c.abrir(`${BASE}/#comida/${ontem}`);
+    ok(await c.esperar("!!document.querySelector('.cm-sel-dia b') && document.querySelector('.cm-sel-dia b').textContent !== 'Hoje' && document.querySelector('.cm-sel-dia b').textContent !== 'Ontem' && !!document.querySelector('.cm-resumo svg')", 8000), "o link com data não abriu o dia com o resumo");
+    for (const ruim of ["2099-01-01", "2026-13-01", "ontem"]) {
+      await c.abrir(`${BASE}/#comida/${ruim}`);
+      ok(await c.esperar("!!document.querySelector('.cm-sel-dia b') && document.querySelector('.cm-sel-dia b').textContent === 'Hoje' && !!document.querySelector('.cm-resumo svg')", 8000), `data ${ruim} devia cair em hoje com o resumo`);
+    }
+  }, c);
 }
 
 // #181 uma tentativa = cenário novo + Chrome novo (aquecido). No CI, UMA repetição por roteiro com o motivo na annotation do run.

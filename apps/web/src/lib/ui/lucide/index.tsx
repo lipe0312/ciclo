@@ -18,6 +18,8 @@ export const LUCIDE: Record<string, JSX.Element> = {
   droplet: <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" />,
   info: <><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></>,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
+  "chevron-up": <path d="m18 15-6-6-6 6" />,
+  "chart-column": <><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></>,
   minus: <path d="M5 12h14" />,
   plus: <path d="M5 12h14m-7-7v14" />,
   "sliders-horizontal": <><path d="M10 5H3m9 14H3m11-7H3m18-7h-7m7 14h-5m5-7h-3M10 3v4m2 10v4m2-11v4" /></>,
