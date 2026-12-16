@@ -83,7 +83,8 @@ const partirValor = (v: string): [string, string] => { const m = /^(\S+)\s+(.+)$
 const Icone = ({ children }: { children: ComponentChildren }) =>
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
 
-export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soTabela = false, antes, depois, cls = "", children }: {
+export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soTabela = false, tabelaPadrao = false, antes, depois, cls = "", children }: {
+  /** #424 abre na tabela (o gráfico fica a um toque), para o cartão cujo dado é a própria tabela */ tabelaPadrao?: boolean;
   titulo: string; valor?: string; sub?: ComponentChildren; nome: string; ordem?: number; tabela?: TabelaGrafico; /** sem gráfico para este período: só a tabela, sem os botões */ soTabela?: boolean;
   /** entre o cabeçalho e o gráfico */ antes?: ComponentChildren; /** abaixo do gráfico ou da tabela */ depois?: ComponentChildren; cls?: string; children: ComponentChildren;
 }) {
@@ -91,7 +92,7 @@ export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soT
   const [local, setLocal] = useState<boolean | null>(null), [ciclo, setCiclo] = useState(0);
   const prefAnt = useRef(pref);
   useEffect(() => { if (prefAnt.current !== pref) { prefAnt.current = pref; setLocal(null); } }, [pref]);
-  const emTabela = soTabela || (local ?? pref), [num, un] = valor ? partirValor(valor) : ["", ""];
+  const emTabela = soTabela || (local ?? (pref || tabelaPadrao)), [num, un] = valor ? partirValor(valor) : ["", ""];
   return <Cartao tag="article" cls={`gr-card ${cls}`.trim()}>
     <header class="gr-cab"><div class="gr-tit"><p class="kicker">{titulo}</p>
       {valor && <p class="gr-val"><b class="num">{num}</b>{un && <> <span>{un}</span></>}</p>}

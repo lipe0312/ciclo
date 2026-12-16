@@ -164,11 +164,11 @@ function AbaTreino({ v }: { v: EvolucaoView }) {
   return <>
     <Metrica v={v} titulo="Dias treinados" valor={`${t.dias.valor ?? 0} ${pl(t.dias.valor, "dia", "dias")}`} s={t.dias} un={["dia", "dias"]} unit=" dias"
       grafico={porDia ? null : "colunas"} meta={semanal ? meta : undefined} metaTxt={`meta de ${meta} ${pl(meta, "dia", "dias")} por semana`}
-      cob={diasDe} cobLeg="dias com registro / dias" resumo={resumoT}
+      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoT}
       extra={t.semanasSeguidas >= 2 ? <p class="small evo-mt"><b class="num">{t.semanasSeguidas}</b> semanas seguidas na meta de {meta} {pl(meta, "dia", "dias")}</p> : null} />
     {t.series.map(({ muscle, s }) => <Metrica key={muscle} v={v} titulo={`Séries de ${mName(muscle)}`} sub="músculo prioritário" valor={`${fmt(s.valor ?? 0)} séries`} s={s}
       un={["série", "séries"]} unit=" séries" grafico="colunas" meta={semanal ? alvo[muscle] : undefined} metaTxt={`meta de ${alvo[muscle] ?? 0} séries por semana`}
-      cob={diasDe} cobLeg="dias com registro / dias" resumo={resumoT} />)}
+      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoT} />)}
     <Metrica v={v} titulo="Músculos com 2× na semana" sub="% dos músculos" valor={val(t.freq2.valor, 0, "%")} s={t.freq2} un={["ponto", "pontos"]} unit="%"
       grafico={porDia ? null : "colunas"} max={100} cob={(c) => `${c.registrados} ${pl(c.registrados, "semana", "semanas")}`} cobNaBarra={false}
       resumo={`Média de ${t.freq2.registrados} ${pl(t.freq2.registrados, "semana", "semanas")} (a semana em andamento só conta quando é a única).`} />
@@ -178,7 +178,7 @@ function AbaTreino({ v }: { v: EvolucaoView }) {
       extra={e.recorde ? <p class="evo-mt"><span class="badge ok"><Icon id="check" />recorde de todos os tempos</span></p> : null} />)
       : <Cartao><h2>Força (e1RM)</h2><p class="small sub evo-mt" role="status">Precisa de mais registros: um exercício feito em 2 {porDia ? "dias" : GRUPO_NM[j.grupo].replace("por ", "") + "s"} diferentes mostra a evolução.</p></Cartao>}
     <Metrica v={v} titulo="Cardio" sub="minutos" valor={`${fmt(t.cardio.valor ?? 0)} min`} s={t.cardio} un={["min", "min"]} unit=" min" grafico="colunas"
-      cob={diasDe} cobLeg="dias com registro / dias" resumo={resumoDias(t.cardio, "(cardio, treino ou presença marcada)")} />
+      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoDias(t.cardio, "(cardio, treino ou presença marcada)")} />
     <Botao cheio href="#treino/resumo">Ver o detalhe semana a semana<Icon id="arrow" /></Botao>
   </>;
 }

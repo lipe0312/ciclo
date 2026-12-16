@@ -1414,11 +1414,29 @@ async function evolucao(c) {
     ok((await c.ev("document.querySelectorAll('.mu-leg li').length")) === 4, "a legenda do mapa não tem 4 degraus");
     await c.clicar("Ver em lista");
     ok(await c.esperar("!!document.querySelector('.mu-lin')", 4000), "a lista não voltou");
-    await c.ev("document.querySelector('.mu-lin').click()");
-    ok(await c.esperar("/^#evolucao\\/musculo\\/[a-z]+$/.test(location.hash) && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), `o detalhe não abriu: ${await c.hash()}`);
-    igual(await c.ev("document.querySelector('.voltar span')?.textContent"), "Evolução", "texto do voltar no detalhe");
+    // cada músculo da lista abre o detalhe; ao menos um traz TODOS os cartões: séries, e1RM, carga e o último treino série a série (visíveis, com números)
+    const hrefs = await c.ev("[...document.querySelectorAll('.mu-lin')].map((a) => a.getAttribute('href'))");
+    ok(hrefs.length >= 1, "sem links de detalhe");
+    let completo = null;
+    for (const h of hrefs) {
+      await c.ev(`location.hash = ${JSON.stringify(h)}`);
+      ok(await c.esperar("/^#evolucao\\/musculo\\/[a-z]+$/.test(location.hash) && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), `o detalhe não abriu: ${await c.hash()}`);
+      await sleep(400);
+      const d = await c.ev(`(() => { const raiz = document.querySelector('.mu-detalhe'), r = raiz.getBoundingClientRect(), cards = [...raiz.querySelectorAll('.gr-card')];
+        const tit = (c) => (c.querySelector('.kicker')?.textContent ?? '').toLowerCase(), txt = (c) => c.innerText.replace(/\\s+/g, ' ');
+        const por = (re) => cards.find((c) => re.test(tit(c)));
+        const ult = por(/^último treino/), carga = por(/^carga da melhor série/), e1 = por(/^(?!séries|carga|último)/), ser = por(/^séries por semana/);
+        return { visivel: r.width > 100 && r.height > 100 && getComputedStyle(raiz).display !== 'none', serie: !!ser?.querySelector('svg[role=img]') && /\\d+ de \\d+/.test(txt(ser)), e1: !!e1 && !!e1.querySelector('svg[role=img]') && /\\d+(,\\d)? kg/.test(txt(e1)) && /e1RM (desta semana|da semana de)/.test(txt(e1)),
+          carga: !!carga && /\\d+(,\\d)? kg × \\d+/.test(txt(carga)), ultimo: !!ult && ult.querySelectorAll('table.gr-tab tbody tr').length >= 1 && /\\d+(,\\d)? kg × \\d+/.test(txt(ult)), voltar: document.querySelector('.voltar span')?.textContent }; })()`);
+      ok(d.visivel, `o detalhe de ${h} não está visível`);
+      igual(d.voltar, "Evolução", "texto do voltar no detalhe");
+      if (d.serie && d.e1 && d.carga && d.ultimo) { completo = { h, d }; break; }
+    }
+    ok(completo, "nenhum músculo mostrou o detalhe completo (séries com meta, e1RM da semana com número, carga da melhor série e último treino série a série)");
     await c.ev("document.querySelector('.mu-detalhe .gr-card [aria-label^=\"Ver\"][aria-pressed]').click()");
     ok(await c.esperar("!!document.querySelector('.mu-detalhe .gr-card table.gr-tab tbody tr')", 3000), "o botão tabela não mostrou a tabela do cartão de séries");
+    // o último treino também tem o botão tabela (abre na tabela; o toque mostra o gráfico de carga por série)
+    ok(await c.ev("(() => { const u = [...document.querySelectorAll('.mu-detalhe .gr-card')].find((c) => /^último treino/i.test(c.querySelector('.kicker')?.textContent ?? '')); return !!u?.querySelector('[aria-label^=\"Ver\"][aria-pressed=\"true\"]'); })()"), "o cartão do último treino não tem o botão tabela");
     await c.ev("document.querySelector('.voltar').click()");
     ok(await c.esperar("location.hash === '#evolucao/musculo' && !!document.querySelector('.mu-lin')", 5000), `o voltar não levou à lista: ${await c.hash()}`);
   }, c);

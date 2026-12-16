@@ -80,8 +80,8 @@ export interface SerieTreino { kg: number; reps: number; e1rm: number | null; /*
 export interface TreinoMusculo { dia: string | null; gymId: string | null; sets: SerieTreino[]; melhor: { kg: number; reps: number; e1rm: number | null } | null }
 export interface UltimosTreinos { origem: "aqui" | "outra" | "nenhuma"; ultimo: TreinoMusculo | null; anterior: TreinoMusculo | null }
 
-function treino(s: SessaoLugar<readonly SetLog[]>, antes: readonly SessaoLugar<readonly SetLog[]>[]): TreinoMusculo {
-  const base = maiorE1rmValido(antes.flatMap((x) => x.sets));
+function treino(s: SessaoLugar<readonly SetLog[]>, antes: readonly SessaoLugar<readonly SetLog[]>[], completo: boolean): TreinoMusculo {
+  const base = completo ? maiorE1rmValido(antes.flatMap((x) => x.sets)) : null; // sem o histórico todo, o recorde é desconhecido: não marca
   const e1rms = s.sets.map((x) => (serieValeRecorde(x) ? round1(epley(x.kg, x.reps)) : null));
   const validas = e1rms.reduce<number>((m, e, i) => (e != null && (m < 0 || e > (e1rms[m] ?? -1)) ? i : m), -1);
   // sem série que vale recorde (ex.: 16 reps), a melhor é a mais pesada: aparece escrita, mas não tem e1RM nem recorde
@@ -92,11 +92,13 @@ function treino(s: SessaoLugar<readonly SetLog[]>, antes: readonly SessaoLugar<r
 
 /** O último treino do exercício e o anterior, série a série, na academia do recorte (máquina e polia: só a daqui; halter e barra: qualquer uma).
  *  Só o que vale aqui: a carga de outra academia nunca vira "último treino" (a tela avisa pela `origem`). */
-export function ultimosTreinos(exerciseId: string, sessoes: readonly SessaoLugar<readonly SetLog[]>[], gymId: string | null | undefined, personalizados?: PersonalizadoAparelho): UltimosTreinos {
+export function ultimosTreinos(exerciseId: string, sessoes: readonly SessaoLugar<readonly SetLog[]>[], gymId: string | null | undefined, personalizados?: PersonalizadoAparelho,
+  /** `sessoes` traz TODAS as sessões do exercício neste recorte? O boot guarda só as 2 últimas dos halteres e barras: com a lista cortada o recorde não é decidido aqui. */
+  historicoCompleto = false): UltimosTreinos {
   const h = escolherHistorico(exerciseId, sessoes, gymId, personalizados), vale = h.sessoes.filter((x) => x.sets.length);
   return {
     origem: h.origem,
-    ultimo: vale[0] ? treino(vale[0], vale.slice(1)) : null,
-    anterior: vale[1] ? treino(vale[1], vale.slice(2)) : null,
+    ultimo: vale[0] ? treino(vale[0], vale.slice(1), historicoCompleto) : null,
+    anterior: vale[1] ? treino(vale[1], vale.slice(2), historicoCompleto) : null,
   };
 }

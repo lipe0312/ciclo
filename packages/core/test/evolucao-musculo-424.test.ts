@@ -81,11 +81,11 @@ test("último treino: halter e barra valem em qualquer academia; a ordem é pelo
 
 test("último treino: marca a série que bateu o recorde (e1RM contra as anteriores) e a melhor série", () => {
   const sessoes = [sess("A", 2, "2026-12-09", [60, 8], [62.5, 8], [60, 6]), sess("A", 1, "2026-12-02", [60, 8], [60, 8])];
-  const r = ultimosTreinos(BARRA, sessoes, "A");
+  const r = ultimosTreinos(BARRA, sessoes, "A", undefined, true);
   assert.deepEqual(r.ultimo?.sets.map((s) => s.recorde), [false, true, false]);
   assert.deepEqual(r.ultimo?.sets.map((s) => s.melhor), [false, true, false]);
   assert.equal(r.ultimo?.melhor?.kg, 62.5);
-  const primeira = ultimosTreinos(BARRA, [sessoes[1]], "A");
+  const primeira = ultimosTreinos(BARRA, [sessoes[1]], "A", undefined, true);
   assert.deepEqual(primeira.ultimo?.sets.map((s) => s.recorde), [false, false], "1ª vez só cria base");
   assert.equal(primeira.anterior, null);
 });
@@ -112,4 +112,13 @@ test("último treino: sem série que vale recorde (16 reps), a melhor é a mais 
   assert.deepEqual(r.ultimo?.melhor, { kg: 7.5, reps: 14, e1rm: null });
   assert.deepEqual(r.ultimo?.sets.map((s) => [s.melhor, s.recorde]), [[false, false], [true, false], [false, false]]);
   assert.equal(ultimosTreinos(BARRA, [{ gymId: "A", startedAt: 1, sets: [] }], "A").ultimo, null, "sessão sem série não é treino");
+});
+
+test("recorde do último treino só quando o histórico está completo (o boot guarda só as 2 últimas sessões dos halteres e barras)", () => {
+  // melhores e1RM: 80, 60 e 70: com as 3 sessões, 70 não é recorde; com só as 2 últimas, parece (e não pode marcar)
+  const tres = [sess("A", 3, "2026-12-09", [52.5, 8]), sess("A", 2, "2026-12-02", [47.4, 8]), sess("A", 1, "2026-11-25", [63, 8])];
+  const cortado = ultimosTreinos(BARRA, tres.slice(0, 2), "A");
+  assert.ok(cortado.ultimo!.sets.every((s) => !s.recorde), "histórico cortado: sem recorde");
+  const completo = ultimosTreinos(BARRA, tres, "A", undefined, true);
+  assert.ok(completo.ultimo!.sets.every((s) => !s.recorde), "52,5×8 (66,5) não passa 63×8 (79,8)");
 });

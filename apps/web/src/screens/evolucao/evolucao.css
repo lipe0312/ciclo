@@ -47,16 +47,13 @@
 .mu-cartoes{display:grid;gap:var(--sp-3);margin-top:var(--sp-3);min-width:0}
 .mu-cartoes>*{min-width:0}
 .mu-detalhe .gr-pref{margin-top:var(--sp-2)}
-.mu-ult{display:grid;gap:var(--sp-2)}
-.mu-tab td,.mu-tab th{vertical-align:middle}
-.mu-ultimo{font-weight:700;color:var(--txt)}
-.mu-antes{color:var(--sub)}
-.mu-rec{margin-left:var(--sp-2)}
+.mu-ult .gr-tab td:nth-child(2){font-weight:700;color:var(--txt)} /* o último treino em destaque, o anterior em degrau */
+.mu-ult .gr-tab td:nth-child(3){color:var(--sub)}
 .gr-lg-rec{width:12px;height:12px;flex:none}
 .gr-lg-rec circle{fill:none;stroke:var(--g1);stroke-width:2}
 
 /* mapa: o corpo Esporo pintado em 4 degraus do neutro ao destaque (a cor nunca é o único sinal: a lista ao lado escreve o valor) */
-.mu-mapa-c{display:grid;gap:var(--sp-4);--mu-d0:color-mix(in srgb,var(--sub) 28%,var(--sup));--mu-d1:color-mix(in srgb,var(--acc) 38%,var(--sup));--mu-d2:color-mix(in srgb,var(--acc) 68%,var(--sup));--mu-d3:var(--acc)}
+.mu-mapa-c{display:grid;gap:var(--sp-4);--mu-d0:color-mix(in srgb,var(--sub) 30%,var(--sup));--mu-d1:color-mix(in srgb,var(--acc) 70%,var(--sup));--mu-d2:color-mix(in srgb,var(--acc) 85%,var(--sup));--mu-d3:var(--acc)}
 .mu-mapa-fig{display:grid;justify-items:center;gap:var(--sp-3)}
 .mu-mapa{max-width:200px}
 .corpo.mu-mapa .cp-j{display:none}
