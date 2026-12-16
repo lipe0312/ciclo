@@ -2,6 +2,7 @@
 // #115 Os dias entram com as regras de Configurações de métricas; valor com refeição completada pela média vem com "≈".
 import { MEAL_NM } from "@ciclo/core";
 
+import { CartaoGrafico, Colunas } from "../../lib/grafico/solido.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { abrirMetas } from "./folha-metas.tsx";
@@ -11,19 +12,17 @@ import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
 import { Painel } from "../../lib/ui/painel.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 
-/** Sete colunas (uma por dia) com a marca da meta. O valor sempre vem escrito embaixo; a cor nunca é o único sinal. */
-export function Colunas({ dias, meta, unit, bate }: { dias: { date: string; v: number; logged: boolean; est?: boolean }[]; meta: number; unit: string; bate: (v: number) => boolean }) {
-  const max = Math.max(meta * 1.15, ...dias.map((d) => d.v)) || 1;
-  return <div class="dias" role="group" aria-label={`Últimos 7 dias em ${unit}, meta ${fmt(meta)}`}>
-    {dias.map((d) => <div key={d.date} class="dia-col" role="img" aria-label={`${DOW_NM[dowIdx(d.date)]}: ${d.logged ? `${d.est ? "cerca de " : ""}${fmt(d.v)} ${unit}${d.est ? ", com refeição estimada pela média" : ""}${bate(d.v) ? ", bateu a meta" : ""}` : "sem registro, fora da média"}`}>
-      <div class="dia-bar">
-        <i class={`${bate(d.v) ? "hit" : ""}${d.est ? " est" : ""}`} style={{ height: `${Math.min(100, (d.v / max) * 100)}%` }} />
-        <span class="mk" style={{ bottom: `${(meta / max) * 100}%` }} />
-      </div>
-      <span class="num">{d.logged ? fmt(d.v) : "–"}</span>
-      <span class="lbl">{d.est ? "≈" : ""}{DOW_NM[dowIdx(d.date)]}</span>
-    </div>)}
-  </div>;
+/** Colunas dos 7 dias (lib/grafico #419): toque abre o balão do dia, setas movem, "tabela" troca o gráfico pela tabela. Dia completado pela média vem com "≈" no rótulo. */
+export function GraficoDias({ titulo, nome, unit, dias, meta, valor, sub, ordem = 0, cls }: {
+  titulo: string; nome: string; unit: string; dias: { date: string; v: number; logged: boolean; est: boolean }[]; meta: number; valor?: string; sub?: string; ordem?: number; cls?: string;
+}) {
+  const longo = (d: { date: string }) => `${DOW_NM[dowIdx(d.date)]} ${d.date.slice(8)}/${d.date.slice(5, 7)}`;
+  return <CartaoGrafico cls={cls} titulo={titulo} valor={valor} sub={sub} nome={nome} ordem={ordem}
+    tabela={{ legenda: `${nome}, últimos 7 dias`, colunas: ["Dia", "Valor", "Registro"],
+      linhas: dias.map((d) => [longo(d), d.logged ? `${d.est ? "≈ " : ""}${fmt(d.v)}${unit}` : "fora da média", d.logged ? (d.est ? "inclui refeição estimada pela média" : "registrado") : "sem registro"]) }}>
+    <Colunas values={dias.map((d) => (d.logged ? d.v : null))} rotulos={dias.map((d) => `${d.est ? "≈" : ""}${DOW_NM[dowIdx(d.date)]}`)} rotulosLongos={dias.map((d) => `${longo(d)}${d.est ? " (≈ com refeição estimada pela média)" : ""}`)}
+      nome={nome} unit={unit} meta={meta} metaTxt={`meta de ${fmt(meta)}${unit}`} semRegistroTxt="fora da média" />
+  </CartaoGrafico>;
 }
 
 const sign = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
@@ -56,14 +55,10 @@ export function PainelSemana() {
       <p class="small"><b class="num">{cur.adherence.hit} de {cur.adherence.of}</b> dias bateu a proteína <span class="sub">({cur.adherence.rate}%)</span></p>
     </Painel>
     {conta}
-    <Painel kicker="Proteína por dia (g)">
-      <Colunas dias={cur.days.map((d) => ({ date: d.date, v: d.prot, logged: d.conta, est: est(d) }))} meta={targets.protein} unit="g de proteína" bate={(v) => v >= targets.protein * 0.95} />
-      <p class="tiny sub">A linha é a meta. Barra verde: bateu (proteína a partir de 95%). Barra listrada e “≈” no dia: inclui refeição estimada pela média.</p>
-    </Painel>
-    <Painel kicker="Calorias por dia">
-      <Colunas dias={cur.days.map((d) => ({ date: d.date, v: d.kcal, logged: d.conta, est: est(d) }))} meta={targets.kcal} unit="kcal" bate={(v) => v >= targets.kcal * 0.9 && v <= targets.kcal * 1.1} />
-      <p class="tiny sub">Barra verde: calorias dentro de ±10% da meta.</p>
-    </Painel>
+    <GraficoDias titulo="Proteína por dia" nome="Proteína por dia" unit=" g" meta={targets.protein} ordem={0} dias={cur.days.map((d) => ({ date: d.date, v: d.prot, logged: d.conta, est: est(d) }))}
+      valor={`${fmt(cur.avgProt!)} g`} sub={`média · meta ${fmt(targets.protein)} g`} />
+    <GraficoDias titulo="Calorias por dia" nome="Calorias por dia" unit=" kcal" meta={targets.kcal} ordem={1} dias={cur.days.map((d) => ({ date: d.date, v: d.kcal, logged: d.conta, est: est(d) }))}
+      valor={`${fmt(cur.avgKcal!)} kcal`} sub={`média · meta ${fmt(targets.kcal)} kcal`} />
     <Painel kicker="Por refeição">
       {cur.byMeal.map((m) => <div key={m.meal} class="cm-sem-ref num"><span>{MEAL_NM[m.meal]}</span><Barra pct={Math.min(100, m.share)} rotulo={`${MEAL_NM[m.meal]}: ${m.share}% das calorias`} /><span>{m.share}%</span></div>)}
     </Painel>

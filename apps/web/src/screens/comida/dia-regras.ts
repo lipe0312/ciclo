@@ -1,7 +1,11 @@
 // #426 Regras puras do dia da Comida: a data vinda do link, a janela de 30 dias e o gesto de arrastar. Sem DOM nem store (testável).
 
 /** AAAA-MM-DD que existe no calendário (2026-02-30 não passa). */
-export const ehDataISO = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T12:00:00Z`).toISOString().slice(0, 10) === s;
+export const ehDataISO = (s: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const t = new Date(`${s}T12:00:00Z`).getTime(); // mês 13 dá Invalid Date: sem toISOString, que lançaria RangeError
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+};
 
 /** Dia que a Comida aceita: data real, não mais antiga que `minimo` e nunca depois de `hoje`. */
 export const diaValido = (d: string, hoje: string, minimo: string) => ehDataISO(d) && d >= minimo && d <= hoje;

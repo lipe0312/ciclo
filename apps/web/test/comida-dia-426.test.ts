@@ -12,6 +12,9 @@ test("diaValido: data real, dentro da janela e nunca no futuro", () => {
   assert.equal(diaValido("2026-11-13", HOJE, MIN), false, "mais antigo que a janela");
   assert.equal(diaValido("2026-12-15", HOJE, MIN), false, "futuro");
   assert.equal(diaValido("2026-02-30", HOJE, "2026-01-01"), false, "dia que não existe");
+  assert.equal(diaValido("2026-13-01", HOJE, MIN), false, "mês 13 não lança");
+  assert.equal(diaValido("2026-00-10", HOJE, MIN), false);
+  assert.equal(diaValido("2026-12-00", HOJE, MIN), false);
   assert.equal(diaValido("13/12/2026", HOJE, MIN), false);
   assert.equal(diaValido("2026-12-1", HOJE, MIN), false);
   assert.equal(diaValido("", HOJE, MIN), false);
@@ -22,6 +25,7 @@ test("diaInicial: a data do link vale; sem data ou inválida volta para hoje", (
   assert.equal(diaInicial(undefined, HOJE, MIN), HOJE);
   assert.equal(diaInicial("ontem", HOJE, MIN), HOJE);
   assert.equal(diaInicial("2027-01-01", HOJE, MIN), HOJE, "futuro");
+  assert.equal(diaInicial("2026-13-01", HOJE, MIN), HOJE, "mês inexistente");
   assert.equal(diaInicial("2020-01-01", HOJE, MIN), HOJE, "fora da janela");
   assert.equal(diaInicial("2026-12-10'; DROP", HOJE, MIN), HOJE, "texto estranho nunca passa");
 });

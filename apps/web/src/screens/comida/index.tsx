@@ -14,6 +14,7 @@ import { abrirMetas } from "./folha-metas.tsx";
 import { Seg } from "../../lib/ui/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { BotaoIcone } from "../../lib/ui/botao.tsx";
+import { parse } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import "./comida.css";
 
@@ -21,7 +22,7 @@ type Aba = "dia" | "semana" | "alimentos";
 type Sentido = "esq" | "dir";
 
 /** A aba Dia: resumo e mini semana de um lado, conversa do outro; arrastar para os lados na conversa troca o dia. */
-function AbaDia({ dia, setDia, desliza }: { dia: string; setDia: (d: string) => void; desliza?: Sentido }) {
+function AbaDia({ dia, setDia, desliza, ativa }: { dia: string; setDia: (d: string) => void; desliza?: Sentido; ativa: boolean }) {
   const resumo = useRef<HTMLElement>(null), area = useRef<HTMLDivElement>(null);
   useArrastarDia(area, dia, setDia);
   return <>
@@ -29,7 +30,7 @@ function AbaDia({ dia, setDia, desliza }: { dia: string; setDia: (d: string) => 
       <div class="cm-lado"><ResumoDia key={dia} dia={dia} refEl={resumo} desliza={desliza} /><MiniSemana /></div>
       <div class="cm-col-conv"><Conversa dia={dia} desliza={desliza} /></div>
     </div>
-    <FaixaResumo dia={dia} alvo={resumo} />
+    <FaixaResumo dia={dia} alvo={resumo} ativa={ativa} />
     <div class="cm-fim-tela" aria-hidden="true" />
   </>;
 }
@@ -44,9 +45,15 @@ export default function Comida({ route }: { route?: Route }) {
     if (d === atual.current) return;
     setDesliza(d < atual.current ? "esq" : "dir"); // ontem entra pela esquerda, amanhã pela direita
     atual.current = d; setDia(d);
+    // a URL acompanha o dia sem criar entrada no histórico nem avisar o roteador (nada rola ao topo e o "Voltar" não aparece)
+    history.replaceState(null, "", `${location.pathname}${location.search}#comida${d === today ? "" : `/${d}`}`);
   };
   useEffect(() => { loadFood().then(loadDiet); }, []);
-  useEffect(() => { if (parte == null) return; setAba("dia"); mudar(diaInicial(parte, today, DIA_MIN)); }, [parte]); // link novo (recap do Diário) com a tela aberta
+  // link novo com a tela aberta (recap do Diário, menu): o roteador não vê a troca de dia que fazemos com replaceState, então lemos a URL aqui
+  useEffect(() => {
+    const f = () => { const r = parse(); if (r.screen !== "comida") return; setAba("dia"); mudar(diaInicial(r.parts[0], today, DIA_MIN)); };
+    addEventListener("hashchange", f); return () => removeEventListener("hashchange", f);
+  }, []);
   useEffect(() => { if (!desliza) return; const t = setTimeout(() => setDesliza(undefined), 400); return () => clearTimeout(t); }, [desliza, dia]);
   return <>
     <header class="cm-cab">
@@ -58,6 +65,9 @@ export default function Comida({ route }: { route?: Route }) {
       </div>
     </header>
     <Seg<Aba> opts={[["dia", "Dia"], ["semana", "Semana"], ["alimentos", "Alimentos"]]} value={aba} onPick={setAba} label="Seções da Comida" cls="cm-abas" />
-    {aba === "dia" ? <AbaDia dia={dia} setDia={mudar} desliza={desliza} /> : aba === "semana" ? <PainelSemana /> : <BaseAlimentos />}
+    {/* a aba Dia só se esconde (hidden): a conversa, a prévia e o texto enviado sobrevivem à troca de aba */}
+    <div hidden={aba !== "dia"}><AbaDia dia={dia} setDia={mudar} desliza={desliza} ativa={aba === "dia"} /></div>
+    {aba === "semana" && <PainelSemana />}
+    {aba === "alimentos" && <BaseAlimentos />}
   </>;
 }
