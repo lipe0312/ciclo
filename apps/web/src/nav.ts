@@ -16,7 +16,7 @@ export const ITEM_MAIS: Dest = { id: "mais", nm: "Mais", icon: "more" };
 export const PILULA: Dest[] = [...BARRA, ITEM_MAIS];
 /** Posição (0 a 4) do item marcado na pílula para a tela atual; -1 quando nenhum item vale (ex.: Primeiros passos). */
 export function indicePilula(screen: string): number {
-  const s = screen === "claude" ? "chat" : screen === "semana" ? "treino" : screen; // #77 Semana é aba do Treino; "claude" é apelido de Chat
+  const s = screen === "claude" ? "chat" : screen === "semana" || screen === "evolucao" ? "treino" : screen; // #77 Semana e #424 Evolução são do Treino; "claude" é apelido de Chat
   const i = BARRA.findIndex((d) => d.id === s);
   if (i >= 0) return i;
   return s === ITEM_MAIS.id || s === "chat" || MAIS.some((d) => d.id === s) ? BARRA.length : -1;

@@ -17,11 +17,11 @@ export default function Destaque() {
   }, []);
   if (!cs.length) return null;
   const dispensar = () => { marcarVistas(cs.map((c) => c.id)); setCs([]); };
-  return <Cartao marcado cls="evo-dest" aria-label="Conquista nova"><div class="row start"><Icon id="spark" style="color:var(--acc);margin-top:2px;flex:none" /><div style="flex:1;min-width:0">
+  return <Cartao marcado cls="evo-dest" aria-label="Conquista nova"><div class="row start"><Icon id="spark" cls="evo-dest-ic" /><div class="evo-dest-txt">
     <p class="kicker">{cs.length === 1 ? "Conquista nova" : `${cs.length} conquistas novas`} · este mês</p>
     <ul>{cs.slice(0, 2).map((c) => <li class="small" key={c.id}>{c.texto}</li>)}</ul>
-    {cs.length > 2 && <p class="tiny sub" style="margin-top:2px">e mais {cs.length - 2} na Evolução</p>}
-    <div class="row wrapx" style="gap:8px;margin-top:10px"><Botao v="pri" href={`#evolucao/${cs[0].aba}?p=mes`}>Ver na Evolução<Icon id="arrow" /></Botao>
+    {cs.length > 2 && <p class="tiny sub evo-dest-mais">e mais {cs.length - 2} na Evolução</p>}
+    <div class="row wrapx evo-dest-acoes"><Botao v="pri" href={`#evolucao/${cs[0].aba}?p=mes`}>Ver na Evolução<Icon id="arrow" /></Botao>
       <Botao v="texto" onClick={dispensar}>Dispensar</Botao></div>
   </div></div></Cartao>;
 }
