@@ -12,6 +12,8 @@ import "./lembrete.css";
 import { Botao } from "../ui/botao.tsx";
 
 let booted = false;
+/** Rota do Diário (`#diario`, `#diario/…`): lá o recap tem cartão próprio e a faixa global não repete. */
+export const naTelaDoDiario = (hash: string) => /^#diario(?:[/?]|$)/.test(hash);
 
 export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
   useEffect(() => { if (!booted) { booted = true; bootDiario(); garantirSemana().catch(() => {}); } }, []);
@@ -23,6 +25,7 @@ export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
     checkinHoje: !!(S.week.checkins[hoje] ?? D.checkins[hoje]), checkoutOntem: !!D.checkouts[C.lastDays(hoje, 2)[0]], checkoutHoje: !!D.checkouts[hoje],
   });
   if (!r || location.hash.split("?")[0] === r.href) return null; // já está na tela que a faixa abriria
+  if (r.kind === "recap" && naTelaDoDiario(location.hash)) return null; // no Diário o cartão do recap já aparece no topo
   if (r.kind === "treinar") return <div class="lembrete-diario" role="status">
     <Icon id="dumb" />
     <span class="ld-link">{r.text}</span>

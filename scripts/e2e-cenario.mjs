@@ -1331,6 +1331,22 @@ async function diario(c) {
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
   }, c);
+  await passo("check-in completo salva no servidor, recolhe com a prontidão e o atalho abre a conversa de ontem", async () => {
+    await c.abrir(`${BASE}/#diario`);
+    ok(await c.esperar("!!document.querySelector('#checkin [aria-label=\"Sono\"]')", 10000), "sem o check-in aberto");
+    for (const [grupo, texto] of [["Sono", "8h"], ["Energia", "ok"], ["Dor muscular", "leve"], ["Estresse", "baixo"], ["Comida ontem", "normal"]]) {
+      ok(await c.ev(`(() => { const b = [...document.querySelectorAll('#checkin [aria-label="${grupo}"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(texto)}); b?.click(); return !!b; })()`), `sem a opção ${grupo} ${texto}`);
+    }
+    const ontem = await dia(-1);
+    ok(await c.ev(`!!document.querySelector('#checkin a[href="#comida/${ontem}"]')`), "o atalho 'Ver a conversa de ontem' não aponta para a data de ontem");
+    await c.clicar("Salvar check-in");
+    ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => { const k = (j.checkins ?? []).find((x) => x.date === '${hoje}'); return !!k && k.sleepH === 8 && k.energy === 2 && k.soreness === 1 && k.stress === 1 && k.food === 0; })`, 8000), "o servidor não gravou o check-in completo");
+    ok(await c.esperar("(document.querySelector('#checkin')?.innerText ?? '').includes('Prontidão')", 5000), "o check-in não recolheu com a prontidão");
+    await c.clicar("Editar");
+    ok(await c.esperar("!!document.querySelector('#checkin a[href^=\"#comida/\"]')", 5000), "sem o atalho ao editar");
+    await c.ev(`document.querySelector('#checkin a[href="#comida/${ontem}"]').click()`);
+    ok(await c.esperar(`location.hash === '#comida/${ontem}'`, 5000), `o atalho foi para ${await c.ev("location.hash")}`);
+  }, c);
 }
 
 
