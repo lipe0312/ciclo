@@ -4,3 +4,10 @@
 .corr-serie{display:grid;grid-template-columns:20px minmax(0,1fr) auto minmax(0,1fr) 44px;align-items:center;gap:6px;margin-top:6px}
 .corr-serie .input{min-height:44px;padding:6px 8px;text-align:center}
 .corr-serie.tempo{grid-template-columns:20px minmax(0,1fr) 44px}
+/* #429 Corrigir numa folha: os chips das séries e o stepper do modo treino */
+.corr-chips{margin-top:var(--sp-2b)}
+.corr-chips .s-chip{min-width:48px}
+.corr-passos{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2b) var(--sp-4);margin-top:var(--sp-2b)}
+.corr-campo{display:grid;gap:var(--sp-1)}
+.corr-num{width:76px;min-height:44px;border:0;background:transparent;text-align:center;font:inherit;font-weight:700;color:var(--txt)}
+.corr-num:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}

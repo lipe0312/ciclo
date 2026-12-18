@@ -8,6 +8,7 @@ export const openSwap = (idx: number) => { folhas((m) => m.openSwap(idx)); };
 export const openPares = (idx: number) => { folhas((m) => m.openPares(idx)); };
 export const openEdit = (idx: number) => { folhas((m) => m.openEdit(idx)); };
 export const openSkip = (idx: number) => { folhas((m) => m.openSkip(idx)); };
+export const maisDoExercicio = (idx: number) => { folhas((m) => m.openMaisExercicio(idx)); };
 export const openFinish = () => { folhas((m) => m.openFinish()); };
 export const openOpcoesDia = (idx: number) => { folhas((m) => m.openOpcoesDia(idx)); };
 export const openComoFazer = (exId: string) => { folhas((m) => m.openComoFazer(exId)); };

@@ -10,12 +10,9 @@ import { defaultGymFor } from "./lib/store/regras.ts";
 import { SERVER, ehContaAdmin, souContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
 import { toast } from "./lib/aviso/index.tsx";
 import { semSincronizar } from "./lib/faixa/conexao.tsx";
-import { setVozAI } from "./lib/voz/index.tsx";
 import { autoClose, running } from "./screens/treino/sessao.ts";
 import { iniciarAtualizacao } from "./lib/atualizar/index.ts";
-import { D, loadDiario } from "./lib/diario/estado.ts";
 import { loadFood } from "./lib/store/regras.ts";
-import { recarregarDiasBuscados } from "./screens/comida/dia.tsx";
 import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
 import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
@@ -60,10 +57,12 @@ async function boot() {
     iniciarAtualizacao(async () => {
       if (souContaAdmin()) return; // #268 a administração não tem treino para recarregar
       await loadServer(); commit();
-      await Promise.allSettled([carregarHome(true), garantirSemana(true), loadFood().then(recarregarDiasBuscados), D.loaded ? loadDiario() : Promise.resolve()]);
+      // #543 Diário e Comida baixam à parte (só pesam quando a versão da conta muda); o import() é só dentro da busca.
+      await Promise.allSettled([carregarHome(true), garantirSemana(true),
+        loadFood().then(async () => (await import("./screens/comida/dia.tsx")).recarregarDiasBuscados()),
+        import("./lib/diario/estado.ts").then((m) => (m.D.loaded ? m.loadDiario() : undefined))]);
     }, running);
   }
-  setVozAI(!!S.features.ai);
   S.ui.gymId = S.ui.gymId && S.gyms.some((g) => g.id === S.ui.gymId) ? S.ui.gymId : defaultGymFor(today);
   if (!S.ui.minutesSet) { S.ui.minutes = calc().minutes; S.ui.minutesSet = true; S.ui.format = calc().dynamics; }
   if (S.session && !S.session.finishedAt && C.resolveSession(S.session, Date.now()).status === "fechado_auto") autoClose();
