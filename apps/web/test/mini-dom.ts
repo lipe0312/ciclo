@@ -45,7 +45,7 @@ export class No {
   removeEventListener(t: string, f: Ouvinte) { this.ouvintes[t] = (this.ouvintes[t] ?? []).filter((x) => x !== f); }
   /** `extra` entra no evento (ex.: `{ key: "Enter", shiftKey: false, isComposing: false }` num keydown). Devolve o evento. */
   dispatch(type: string, extra: Record<string, unknown> = {}) {
-    const e = { type, target: this as No, currentTarget: this as No, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra };
+    const e = { type, target: this as No, currentTarget: this as No, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...extra };
     for (const f of this.ouvintes[type] ?? []) f.call(this, e);
     return e;
   }

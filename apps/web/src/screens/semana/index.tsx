@@ -4,12 +4,12 @@
 // Rotas: #semana · #semana/dia/<YYYY-MM-DD>
 import { useEffect, useRef } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { S, commit, today } from "../../lib/store/index.ts";
+import { commit, today } from "../../lib/store/index.ts";
 import { gymById, mName } from "../../lib/store/regras.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { href } from "../../lib/roteador/index.ts";
 
-import { DOW_NM, longDate } from "../../lib/util.ts";
+import { longDate } from "../../lib/util.ts";
 import { acaoDia, diaDe, garantirSemana, gerarTreino, getFalhaSemana, getSemana, getVazio, marcavel, planoDoDia, podeDesmarcar } from "./estado.ts";
 import type { Dia, Semana } from "./estado.ts";
 import { AvisoFalta } from "./aviso.tsx";
@@ -18,7 +18,7 @@ import { STATUS, SeloOrigem, semTreino } from "./comum.tsx";
 export { Marcar, STATUS, SeloOrigem, semTreino } from "./comum.tsx";
 import { AvisoSemAcademia } from "./aviso-sem-academia.tsx";
 import { abrirEmpurrar, abrirFalta, abrirMover, abrirRegenerar, abrirTrocar, abrirTrocarDia, aberto, diaCurto } from "./folhas.tsx";
-import { LinhaDia } from "./dia.tsx";
+import { LinhaDia, abrirDia, esquecerRetorno, retorno } from "./dia.tsx";
 import { Recolhe } from "./opcoes.tsx";
 import { abrirGerarOutro } from "../treino/gerar.tsx";
 import "./semana.css";
@@ -27,7 +27,7 @@ import { FaixaAneis } from "../../lib/aneis/index.tsx";
 import { Anel } from "../../lib/aneis/faixa.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
-import { cascata, pulsa } from "../../lib/dicas/index.ts";
+import { cascata } from "../../lib/dicas/index.ts";
 import { Volume } from "./volume.tsx";
 import { AbasTreino } from "../../lib/abas-treino/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
@@ -84,10 +84,8 @@ function Motivos({ s }: { s: Semana }) {
     <p class="tiny sub">Pelo pump, dor residual e desempenho da semana passada. Limites: 4–20 séries por músculo.</p></Recolhe>;
 }
 
-let retornoDia: { rota: string; y: number } | null = null;
-
 /** Legenda da faixa: a forma do anel de cada estado (a cor nunca é o único sinal). */
-const LEGENDA: [C.DayStatus, string][] = [["feito", "feito"], ["hoje", "hoje"], ["folga", "descanso"], ["pendente", "pendente"], ["livre", "livre"]];
+const LEGENDA: [C.DayStatus, string][] = [["feito", "feito"], ["hoje", "hoje"], ["folga", "descanso"], ["planejado", "planejado"], ["faltou", "faltou"], ["livre", "livre"]];
 function Legenda() {
   return <p class="sem-leg small sub" aria-hidden="true">{LEGENDA.map(([st, nome]) =>
     <span key={nome}><Anel forma={C.formaDoDia(st, today, 0).forma} pct={st === "feito" ? 100 : 0} />{nome}</span>)}</p>;
@@ -98,22 +96,25 @@ function Lista({ s }: { s: Semana }) {
   const dias = useRef<HTMLElement>(null);
   const falha = getFalhaSemana();
   useEffect(() => {
-    if (retornoDia) {
-      const y = retornoDia.y;
-      retornoDia = null;
+    if (retorno.rota) {
+      const y = retorno.y;
+      esquecerRetorno();
       const quadro = requestAnimationFrame(() => scrollTo(0, y));
       return () => cancelAnimationFrame(quadro);
     }
     cascata(dias.current, "semana-dias");
   }, []);
+  // tocar num anel da faixa abre a folha do dia (não a página); "Ver o treino" dentro da folha é que abre o detalhe
   return <div class="sem-tela" onClickCapture={(e) => {
-    const alvo = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#semana/dia/"]');
-    if (alvo && !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-      retornoDia = { rota: alvo.hash, y: scrollY };
-    }
+    const alvo = (e.target as Element).closest<HTMLAnchorElement>('.fx a[href^="#semana/dia/"]');
+    if (!alvo || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const dia = diaDe((alvo.getAttribute("href") ?? "").slice("#semana/dia/".length));
+    if (!dia) return;
+    e.preventDefault(); e.stopPropagation();
+    abrirDia(dia, alvo);
   }}>
     <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p><h1>Semana</h1>
-      <p class="small sub num">{treinos} treinos planejados · fecha em {s.closePct}% do orçamento</p></header>
+      <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p></header>
     <Cartao cls="sem-topo"><div class="row between"><h2>Dias da semana</h2><Botao v="texto" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
       <FaixaAneis /><Legenda /></Cartao>
     {falha && <FalhaSemana tipo={falha} cache />}
@@ -193,7 +194,7 @@ export default function Tela({ route }: { route: Route }) {
       : <Esqueleto linhas={3} />}
   </div></>;
   if (route.parts[0] === "dia" && route.parts[1]) {
-    if (retornoDia?.rota !== location.hash) retornoDia = null;
+    if (retorno.rota !== location.hash) esquecerRetorno();
     return <Detalhe date={route.parts[1]} />;
   }
   return <>{abas}<Lista s={s} /></>;

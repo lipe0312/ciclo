@@ -14,7 +14,7 @@ import { abrirGerarOutro } from "../treino/gerar.tsx";
 import { acaoDia, diaDe, gerarTreino, marcavel, planoDoDia, podeDesmarcar } from "./estado.ts";
 import type { Dia } from "./estado.ts";
 import { SeloOrigem, semTreino } from "./comum.tsx";
-import { abrirFalta, abrirMover, abrirTrocar, aberto, diaCurto, useGravarNaFolha } from "./folhas.tsx";
+import { abrirFalta, abrirMover, abrirTrocar, aberto, destinosDe, diaCurto, useGravarNaFolha } from "./folhas.tsx";
 import { Opcoes } from "./opcoes.tsx";
 import type { Opcao } from "./opcoes.tsx";
 
@@ -43,16 +43,22 @@ export function LinhaDia({ d }: { d: Dia }) {
 
 export function abrirDia(d: Dia, de?: Element) { openSheet(() => <DiaFolha date={d.date} />, undefined, { de }); }
 
+/** Para onde voltar na lista (a rolagem) quando "Ver o treino" abre a página do dia. */
+export const retorno = { rota: null as string | null, y: 0 };
+export const lembrarRetorno = (rota: string) => Object.assign(retorno, { rota, y: globalThis.scrollY ?? 0 });
+export const esquecerRetorno = () => Object.assign(retorno, { rota: null, y: 0 });
+
 interface Acao extends Opcao { vai: () => void | Promise<unknown>; fecha?: boolean; aviso?: string }
 
 /** As ações do dia, na ordem em que a pessoa mais precisa. `fecha`: a folha fecha quando a gravação dá certo. */
 export function acoesDoDia(d: Dia): Acao[] {
   const p = planoDoDia(d), pode = aberto(d), treino = d.kind !== "folga", a: Acao[] = [];
-  if (p) a.push({ id: "ver", titulo: "Ver o treino", sub: "Exercícios, séries e o porquê do dia", vai: () => { closeSheet(); location.hash = href("semana", ["dia", d.date]); } });
+  if (p) a.push({ id: "ver", titulo: "Ver o treino", sub: "Exercícios, séries e o porquê do dia", vai: () => { const rota = href("semana", ["dia", d.date]); lembrarRetorno(rota); closeSheet(); location.hash = rota; } });
   if (marcavel(d) || podeDesmarcar(d)) a.push({ id: "presenca", titulo: podeDesmarcar(d) ? "Corrigir presença" : "Marcar presença", sub: "O registro reorganiza o resto da semana", vai: () => abrirFalta(d) });
   if (pode && semTreino(d)) a.push({ id: "gerar", titulo: "Gerar treino", sub: "Com o volume que falta nesta semana", fecha: true, vai: () => gerarTreino(d.date) });
+  const outros = destinosDe(d).length > 0;
   if (pode && treino) {
-    a.push({ id: "mover", titulo: "Mover ou trocar de dia", sub: "Para um dia livre ou trocando com outro treino", vai: () => abrirMover(d) });
+    if (outros) a.push({ id: "mover", titulo: "Mover ou trocar de dia", sub: "Para um dia livre ou trocando com outro treino", vai: () => abrirMover(d) });
     a.push({ id: "geracao", titulo: "Trocar a geração do treino", sub: "Divisão, foco, duração, academia e formato", vai: () => abrirTrocar(d) });
     a.push({ id: "outro", titulo: "Gerar outro treino", sub: "Um treino novo só para este dia", vai: () => abrirGerarOutro(d.date) });
     a.push({ id: "folga", titulo: "Marcar folga neste dia", sub: "O treino sai e a semana se reorganiza", fecha: true, aviso: "O treino deste dia será retirado.",
@@ -62,7 +68,7 @@ export function acoesDoDia(d: Dia): Acao[] {
     const extra = d.date === today;
     a.push({ id: "planejar", titulo: extra ? "Treinar hoje (extra)" : "Planejar treino neste dia", sub: "Monta um treino com o que falta na semana", fecha: true,
       vai: () => acaoDia(d.date, { action: extra ? "extra" : "treino" }, extra ? "Treino extra montado" : "Treino planejado") });
-    a.push({ id: "trazer", titulo: "Trazer um treino para cá", sub: "Troca com um dia de treino que ainda não passou", vai: () => abrirMover(d) });
+    if (outros) a.push({ id: "trazer", titulo: "Trazer um treino para cá", sub: "Troca com um dia de treino que ainda não passou", vai: () => abrirMover(d) });
   }
   return a;
 }
@@ -90,6 +96,8 @@ function DiaFolha({ date }: { date: string }) {
     {acoes.length ? <>
       <Opcoes nome={`dia-${date}`} legenda="O que fazer neste dia" itens={acoes} valor={atual?.id ?? null} onPick={setId} travado={gravando} />
       {atual?.aviso && <Dica estado="atencao" role="status">{atual.aviso}</Dica>}
-      <div class="sem-rodape"><Botao v="pri" grande cheio carregando={gravando} onClick={continuar}>Continuar</Botao></div>
+      <div class="sem-rodape">{atual?.id === "folga"
+        ? <Botao v="perigo" grande cheio carregando={gravando} onClick={continuar}>Confirmar folga</Botao>
+        : <Botao v="pri" grande cheio carregando={gravando} onClick={continuar}>Continuar</Botao>}</div>
     </> : <Dica estado="info">Este dia já passou e não tem o que mudar.</Dica>}</>;
 }

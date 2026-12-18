@@ -75,6 +75,11 @@ function Trocar() {
 }
 
 // ---------- mover / trocar (rádios com divisória e um .pri) ----------
+/** Dias abertos para onde este dia pode ir (treino: qualquer outro dia aberto; dia livre: só os que têm treino). */
+export function destinosDe(d: Dia): Dia[] {
+  const treino = d.kind !== "folga";
+  return (getSemana()?.days ?? []).filter((x) => x.date !== d.date && aberto(x) && (treino || x.kind !== "folga"));
+}
 export function abrirMover(d: Dia, de?: Element) { openSheet(() => <Mover date={d.date} />, undefined, { de }); }
 function Mover({ date }: { date: string }) {
   const { gravando, salvar } = useGravarNaFolha();
@@ -82,7 +87,7 @@ function Mover({ date }: { date: string }) {
   const s = getSemana(), d = diaDe(date);
   if (!s || !d) return null;
   const treino = d.kind !== "folga";
-  const destinos = s.days.filter((x) => x.date !== date && aberto(x) && (treino || x.kind !== "folga"));
+  const destinos = destinosDe(d);
   const itens: Opcao[] = destinos.map((x) => ({ id: x.date, titulo: diaCurto(x.date), sub: x.kind === "folga" ? "Livre" : x.plan?.name ?? "Treino" }));
   const alvo = destinos.find((x) => x.date === (id ?? destinos[0]?.date));
   const livre = alvo?.kind === "folga";
@@ -101,16 +106,20 @@ function Mover({ date }: { date: string }) {
 
 // ---------- "Trocar dia" (o cartão da Semana): o que fazer com o treino de hoje ou do próximo dia aberto ----------
 export function abrirTrocarDia(de?: Element) { openSheet(() => <TrocarDia />, undefined, { de }); }
+const minusculo = (date: string) => diaCurto(date).toLowerCase();
 function TrocarDia() {
   const { gravando, salvar } = useGravarNaFolha();
   const [id, setId] = useState<string | null>(null);
   const s = getSemana();
   if (!s) return null;
-  const abertos = s.days.filter(aberto), d = abertos.find((x) => x.date === today) ?? abertos.find((x) => x.kind !== "folga") ?? abertos[0];
+  const abertos = s.days.filter(aberto), hojeDia = s.days.find((x) => x.date === today);
+  const d = abertos.find((x) => x.date === today) ?? abertos.find((x) => x.kind !== "folga") ?? abertos[0];
   if (!d) return <><SheetHead kicker="Semana" title="Trocar dia" /><Dica estado="info">Não há dia aberto para trocar nesta semana.</Dica></>;
-  const treino = d.kind !== "folga", extra = d.date === today;
+  const treino = d.kind !== "folga", extra = d.date === today, outros = destinosDe(d).length > 0;
+  // o título diz sobre qual dia a troca age; se hoje já foi concluído, a troca vai para o dia futuro e isso aparece escrito
+  const titulo = `${treino ? "Trocar o treino de" : "Trocar o dia de"} ${extra ? "hoje" : minusculo(d.date)}`;
   const acoes: (Opcao & { vai?: () => void; grava?: () => Promise<boolean>; aviso?: string })[] = treino ? [
-    { id: "mover", titulo: "Mover para outro dia", sub: "Para um dia livre ou trocando com outro treino", vai: () => abrirMover(d) },
+    ...(outros ? [{ id: "mover", titulo: "Mover para outro dia", sub: "Para um dia livre ou trocando com outro treino", vai: () => abrirMover(d) }] : []),
     { id: "geracao", titulo: "Trocar a geração do treino", sub: "Divisão, foco, duração, academia e formato", vai: () => abrirTrocar(d) },
     ...(d.status === "hoje" ? [{ id: "empurrar", titulo: "Empurrar os treinos um dia", sub: "Hoje vira folga e cada treino anda um dia", vai: () => abrirEmpurrar() }] : []),
     { id: "folga", titulo: "Folga neste dia", sub: "O treino sai e a semana se reorganiza", aviso: "O treino deste dia será retirado.",
@@ -118,15 +127,18 @@ function TrocarDia() {
   ] : [
     { id: "planejar", titulo: extra ? "Treinar hoje (extra)" : "Planejar treino neste dia", sub: "Monta um treino com o que falta na semana",
       grava: () => acaoDia(d.date, { action: extra ? "extra" : "treino" }, extra ? "Treino extra montado" : "Treino planejado") },
-    { id: "trazer", titulo: "Trazer um treino para cá", sub: "Troca com um dia de treino que ainda não passou", vai: () => abrirMover(d) },
+    ...(outros ? [{ id: "trazer", titulo: "Trazer um treino para cá", sub: "Troca com um dia de treino que ainda não passou", vai: () => abrirMover(d) }] : []),
   ];
   const atual = acoes.find((x) => x.id === (id ?? acoes[0].id)) ?? acoes[0];
   const ir = () => { const g = atual.grava; if (g) void salvar(g); else atual.vai?.(); };
-  return <><SheetHead kicker="Semana" title="Trocar dia" />
-    <p class="small sub sem-folha-texto">{treino ? `${diaCurto(d.date)} · ${d.plan?.name ?? "Treino"}. O resto da semana se ajusta.` : `${diaCurto(d.date)} está livre. O resto da semana se ajusta.`}</p>
+  const concluido = !extra && !!hojeDia && ["feito", "extra"].includes(hojeDia.status);
+  return <><SheetHead kicker="Semana" title={titulo} />
+    <p class="small sub sem-folha-texto">{concluido ? "O treino de hoje já foi feito, então a troca vale para " + minusculo(d.date) + ". " : ""}{treino ? `${diaCurto(d.date)} · ${d.plan?.name ?? "Treino"}. O resto da semana se ajusta.` : `${diaCurto(d.date)} está livre. O resto da semana se ajusta.`}</p>
     <Opcoes nome="trocar-dia" legenda="O que fazer com este dia" itens={acoes} valor={atual.id} onPick={setId} travado={gravando} />
     {atual.aviso && <Dica estado="atencao" role="status">{atual.aviso}</Dica>}
-    <div class="sem-rodape"><Botao v="pri" grande cheio carregando={gravando} onClick={ir}>Continuar</Botao></div></>;
+    <div class="sem-rodape">{atual.id === "folga"
+      ? <Botao v="perigo" grande cheio carregando={gravando} onClick={ir}>Confirmar folga</Botao>
+      : <Botao v="pri" grande cheio carregando={gravando} onClick={ir}>Confirmar troca</Botao>}</div></>;
 }
 
 export function abrirFalta(d: Dia, de?: Element, aviso = false) {
