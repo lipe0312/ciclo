@@ -1,7 +1,7 @@
 // Home "Hoje" (#29), desde a #431 igual ao preview d01. Primeira dobra: saudação com o primeiro nome + data + avatar; o cartão de destaque
 // (anel "% do dia", treino de hoje e "Começar treino"); "Séries da semana"; as 4 métricas do dia (sono, proteína, água, kcal; o toque
-// SEMPRE abre a folha); e o cartão Semana com a faixa dos dias. Abaixo, resumido: UM aviso por vez (./avisos.tsx), Médias da semana e
-// "O caminho até aqui" em vidro. Atalhos, Objetivo, lacunas, painel de comida, medidas, resumo do treino e o cartão do Chat saíram daqui
+// SEMPRE abre a folha); e o cartão Semana com a faixa dos dias. Abaixo, resumido (#525): UM aviso por vez (./avisos.tsx), Médias da semana (3 lado a lado) e
+// "O caminho até aqui" (barra, próximo marco e os marcos num "Ver") em vidro. Atalhos, Objetivo, lacunas, painel de comida, medidas, resumo do treino e o cartão do Chat saíram daqui
 // e moram nas próprias telas (pílula, Mais, #comida, #corpo, #treino/resumo, #chat). O lembrete do Diário entra no slot de avisos. Em tela larga, duas colunas sem buraco.
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -69,8 +69,12 @@ export default function Hoje() {
   const avisos = <Avisos itens={[<Compensa />, <AvisoFalta secundario />, getSemana() && <AvisoSemAcademia />,
     perfil ? <CompletePerfil falta={falta} /> : !falta.length && <FaixaCheckup secundario />,
     checkup === "feito" && boasVindasVisivel(v) && <BoasVindas />, <LembreteNoSlot />, <AvisoIa />, !v.vazio && <ConquistaNova />]} />;
-  const topo = [<Hero view={v} />, <SeriesSemana />, <Metricas view={v} />, <SemanaCartao />];
-  const resto = [avisos, v.medias?.length ? <Medias medias={v.medias} /> : null, v.marcos?.length ? <Caminho marcos={v.marcos} /> : null];
+  const medias = v.medias?.length ? <Medias medias={v.medias} /> : null, caminho = v.marcos?.length ? <Caminho marcos={v.marcos} /> : null;
   const col = (xs: ComponentChildren[]) => <div class="stack hm-col">{xs.map((x, i) => <div key={i}>{x}</div>)}</div>;
-  return <>{cab}{larga ? <div class="grid dash">{col(topo)}{col(resto)}</div> : col([...topo, ...resto])}</>;
+  // celular: uma coluna na ordem do preview (destaque, séries, 2×2, semana) e, abaixo, o resumido. Largo (#525): esquerda com destaque e séries,
+  // direita com o 2×2 e a Semana (como o preview); o resumido (avisos, médias, caminho) corre embaixo, em 2 colunas.
+  return <>{cab}{larga
+    ? <><div class="grid dash">{col([<Hero view={v} />, <SeriesSemana />])}{col([<Metricas view={v} />, <SemanaCartao />])}</div>
+      <div class="hm-resto">{col([avisos])}{(medias || caminho) && <div class="grid g2">{medias}{caminho}</div>}</div></>
+    : col([<Hero view={v} />, <SeriesSemana />, <Metricas view={v} />, <SemanaCartao />, avisos, medias, caminho])}</>;
 }

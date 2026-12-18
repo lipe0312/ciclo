@@ -59,3 +59,24 @@ a.hm-marco:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 .hm-medias .linha .dica{margin-top:2px}
 
 .hm-col>div:has(>.hm-avisos:only-child):not(:has(.hm-avisos>div:not(:empty))){display:none}
+
+/* #525 cartão Semana: o link "Ver semana inteira" fecha o cartão, à esquerda, sem competir com "Trocar dia" */
+.hm-semana-ver{justify-self:start;margin-left:-12px}
+/* #525 Médias da semana: as 3 lado a lado, sem lista (cada uma abre a folha) */
+.hm-med-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:2px}
+.hm-med{display:grid;gap:2px;align-content:start;justify-items:start;min-height:var(--alvo);padding:8px 10px;border-radius:var(--r-btn);background:color-mix(in srgb,var(--txt) 5%,transparent);color:inherit;font:inherit;text-align:left;border:0}
+.hm-med b{font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.hm-med:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+/* #525 O caminho até aqui: barra, próximo marco, ação e os marcos num "Ver" fechado */
+.hm-caminho{display:grid;gap:10px}
+.hm-caminho .hm-aviso-acao{margin-top:0}
+.hm-prox{display:grid;gap:1px;margin:0}
+.hm-prox b{font-size:15px;font-weight:700}
+.hm-todos summary{display:flex;align-items:center;min-height:var(--alvo);cursor:pointer;font-size:14px;font-weight:600;color:var(--acc)}
+.hm-todos summary:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.hm-todos[open] .hm-marcos{margin-top:4px}
+/* #525 desktop: o resumido corre embaixo, em 2 colunas */
+.hm-resto{margin-top:var(--gap-cartao)}
+.hm-resto>.hm-col>div:empty{display:none}
+.hm-resto>.stack>*+*,.hm-resto>.hm-col+.grid{margin-top:var(--gap-cartao)}
+.hm-resto .grid{align-items:start}

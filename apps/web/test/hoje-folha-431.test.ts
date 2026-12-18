@@ -57,7 +57,8 @@ test("Proteína sem registro: o toque abre a folha com o registro rápido; regis
   const folha = raiz.porClasse("met-det")[0];
   assert.ok(folha, "a folha abriu");
   assert.match(texto(folha), /Proteína/); assert.match(texto(folha), /O que você comeu\?/);
-  assert.ok(folha.todos().some((e) => e.tagName.toLowerCase() === "a" && texto(e) === "Abrir a Comida"), "a tela inteira fica como ação secundária");
+  assert.equal(folha.todos().filter((e) => e.tagName.toLowerCase() === "a").length, 0, "#525 a folha é curta: sem link para outra tela");
+  assert.equal(raiz.porClasse("met-ic").length >= 2, true, "#525 o ícone vai na pastilha (no box e na folha)");
   const campo = folha.todos().find((e) => e.tagName.toLowerCase() === "input")!;
   campo.value = "2 ovos"; campo.dispatch("input"); await tick();
   const antes = M.S.food.length;

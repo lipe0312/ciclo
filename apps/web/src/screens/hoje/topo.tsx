@@ -9,6 +9,8 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { AnelMedidor, FaixaAneis } from "../../lib/aneis/index.tsx";
+import { openSheet } from "../../lib/folha/index.tsx";
+import { toast } from "../../lib/aviso/toast.tsx";
 import { DOW_NM, dowIdx } from "../../lib/util.ts";
 import { gerarTreino, getSemana, planoDoDia } from "../semana/estado.ts";
 
@@ -56,9 +58,19 @@ export function SeriesSemana() {
     <Dica estado={s.dica.estado}>{s.dica.texto}</Dica></Cartao>;
 }
 
-/** Cartão Semana: a faixa de anéis (cada dia abre o seu detalhe) e o caminho para a semana inteira. */
+/** #525 "Trocar dia": a folha (./troca-dia.tsx) baixa no toque, fora do JS inicial, e nasce do botão. */
+export function abrirTrocaDia(de: Element | null) {
+  import("./troca-dia.tsx").then((m) => openSheet(() => <m.TrocaDia />, undefined, { de }),
+    () => toast("Não deu para abrir agora. Confira a conexão e toque de novo.", "erro"));
+}
+
+/** Cartão Semana (preview d01): "Trocar dia" no cabeçalho (só quando hoje tem treino a trocar), a faixa de anéis (cada dia abre o seu detalhe) e o caminho para a semana inteira. */
 export function SemanaCartao() {
-  if (!getSemana()) return null;
-  return <Cartao cls="hm-semana"><div class="row between"><h3>Semana</h3><Botao v="texto" href="#semana">Ver semana inteira<Icon id="arrow" /></Botao></div>
-    <FaixaAneis /></Cartao>;
+  const s = getSemana();
+  if (!s) return null;
+  const troca = s.days.find((x) => x.date === today)?.status === "hoje";
+  return <Cartao cls="hm-semana"><div class="row between"><h3>Semana</h3>
+    {troca && <Botao v="texto" aria-haspopup="dialog" onClick={(e) => abrirTrocaDia(e.currentTarget)}>Trocar dia</Botao>}</div>
+    <FaixaAneis />
+    <Botao v="texto" cls="hm-semana-ver" href="#semana">Ver semana inteira<Icon id="arrow" /></Botao></Cartao>;
 }
