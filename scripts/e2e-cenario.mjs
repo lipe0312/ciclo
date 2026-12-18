@@ -1830,13 +1830,34 @@ async function transicao(c) {
       igual(falhas, [], `transição abortada no ciclo ${i + 1}`);
     }, c);
   }
+  await passo("Esc durante a abertura do menu e o fechamento logo em seguida: a limpeza da 1ª não apaga a 2ª e nada fica preso", async () => {
+    await c.ev("window.__vt = []");
+    await c.ev("(() => { const b = document.querySelector('.avatar-btn'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); })()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')", 5000), "o menu não abriu");
+    // Esc no meio da abertura; 2 quadros depois o fechamento ainda tem que estar marcado (antes, a limpeza da abertura apagava na hora)
+    const meio = await c.ev("new Promise((ok) => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); requestAnimationFrame(() => requestAnimationFrame(() => ok({ cls: document.documentElement.className, nome: document.querySelector('.sheet')?.style.viewTransitionName ?? '' }))); })");
+    ok(/vt-folha-sai/.test(meio.cls), `o fechamento perdeu as classes logo depois do Esc no meio: ${JSON.stringify(meio)}`);
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "Esc não fechou durante a abertura");
+    ok(await c.esperar(PRESO, 3000), `nome de transição preso depois do Esc no meio: ${await c.ev("document.documentElement.className")}`);
+    await sleep(300);
+    await c.ev("(() => { const b = document.querySelector('.avatar-btn'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); })()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')", 5000), "o menu não reabriu");
+    ok(await c.esperar(PRESO, 3000), "nome preso na reabertura");
+    ok(await c.esperar("window.__vt.length > 0 && window.__vt.at(-1).ok !== null", 3000), "a reabertura não teve transição");
+    igual(await c.ev("window.__vt.at(-1).ok"), true, "a reabertura depois do Esc no meio abortou");
+    await ESC(); ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "Esc não fechou");
+    ok(await c.esperar(PRESO, 3000), "nome preso no fim");
+  }, c);
   await semBarraFantasma(c); // #521
 }
 // #521 a barra vazia abaixo da pílula no PWA: a folha fechada (vazia, ~38 px) ficava a 8 px + safe-area do fundo e não saía inteira da
 // tela. Com safe-area de 34 px emulada (iPhone), abrir e fechar o login 5 vezes: uma barra fixa só e nenhuma folha fechada dentro da tela.
 async function semBarraFantasma(c) {
   await passo("safe-area de 34 px: abre e fecha o login 5 vezes (pelo link e pelo voltar) sem barra extra abaixo da pílula", async () => {
-    await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } }).catch(() => null);
+    const r = await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+    ok(!r?.error, `o Chrome não emulou a safe-area: ${JSON.stringify(r?.error ?? r)}`);
+    const medir = "(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom)'; document.body.append(d); const h = d.getBoundingClientRect().height; d.remove(); return h; })()";
+    igual(await c.ev(medir), 34, "env(safe-area-inset-bottom) emulado");
     for (let i = 0; i < 5; i++) {
       await c.abrir(`${BASE}/#entrar`);
       ok(await c.esperar("location.hash === '#entrar'", 5000), "o login não abriu");

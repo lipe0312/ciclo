@@ -4,7 +4,7 @@
 
 /* ---- botão: secundário é o padrão; pri, texto e perigo são as variantes; grande = 56 px na zona do polegar ---- */
 .botao{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);min-height:var(--alvo);padding:0 var(--sp-4);border-radius:var(--r-botao);border:1px solid var(--borda);background:var(--sup-2);color:var(--txt);font-family:var(--f-corpo);font-size:15px;font-weight:650;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer;-webkit-user-select:none;user-select:none}
-.botao.pri{background:var(--acc-bg);border-color:var(--acc-bg);color:var(--acc-txt)}
+.botao.pri{background:var(--acc-bg);border-color:var(--acc-bg);color:var(--acc-txt);font-weight:500} /* D-09: texto do primário em 500, como no preview */
 .botao.texto{background:transparent;border-color:transparent;color:var(--acc);padding:0 var(--sp-3)}
 .botao.perigo{background:transparent;color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 .botao.perigo.armado{background:var(--bad);border-color:var(--bad);color:var(--on-cor)}

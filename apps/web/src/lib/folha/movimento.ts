@@ -28,18 +28,28 @@ const origemDoRecuo = () => raiz().style.setProperty("--folha-oy", `${(globalThi
 
 /** Cresce `de` até `para` (ou volta) pela View Transition com o grupo `vt` (classes vt-<grupo> e vt-<grupo>-sai no <html>). #417: a
  *  folha usa o grupo "folha"; o cartão → página (lib/dicas, cresceDe) usa "met". */
+// #524 cada transição tem um id: a limpeza de uma antiga (Esc no meio da abertura) não pode apagar o nome nem as classes da seguinte.
+let idAtual = 0;
+let desfazAnterior: (() => void) | null = null;
+
 export function crescer(vt: string, sai: boolean, de: HTMLElement, para: () => HTMLElement | null, muda: Muda) {
-  let feito = false;
-  const r = raiz();
+  let feito = false, alvo: HTMLElement | null = null;
+  const id = ++idAtual, r = raiz();
+  desfazAnterior?.(); // a anterior é pulada pelo navegador ao começar esta: tira já o que ela marcou
+  const desfaz = () => { nome(de, ""); nome(alvo, ""); r.classList.remove(`vt-${vt}`, `vt-${vt}-sai`); };
+  desfazAnterior = desfaz;
   r.classList.add(`vt-${vt}`); r.classList.toggle(`vt-${vt}-sai`, sai);
   nome(de, vt);
   // rede de segurança: se o navegador não rodar a transição (aba em segundo plano, headless), a troca acontece mesmo assim
   const uma = () => { if (!feito) { feito = true; nome(de, ""); muda(); } };
-  const limpar = () => { uma(); nome(de, ""); nome(para(), ""); r.classList.remove(`vt-${vt}`, `vt-${vt}-sai`); };
+  const limpar = () => { uma(); if (id !== idAtual) return; desfaz(); desfazAnterior = null; };
   setTimeout(() => { if (!feito) limpar(); }, 500);
   // o Preact desenha num microtask: depois do setTimeout 0 a folha nova já está no DOM.
   // #524 o `.finished.then(limpar)` ficava dentro do comentário: o view-transition-name não saía e a 2ª transição abortava.
-  const t = (document as Doc).startViewTransition!(async () => { uma(); await new Promise((r) => setTimeout(r, 0)); nome(para(), vt); });
+  const t = (document as Doc).startViewTransition!(async () => {
+    uma(); await new Promise((r) => setTimeout(r, 0));
+    if (id === idAtual) { alvo = para(); nome(alvo, vt); }
+  });
   t.finished.then(limpar, limpar);
 }
 
