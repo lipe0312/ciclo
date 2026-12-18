@@ -200,6 +200,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["POST /api/week/day/:date/gerar-treino", () => a("POST", `/api/week/day/${B.livre}/gerar-treino`, { today: D })],
     ["POST /api/sessions/:id/sets", () => a("POST", `/api/sessions/${B.sid}/sets`, { exerciseId: B.ex, muscle: "ombro", setNo: 1, kg: 1, reps: 1 })],
     ["POST /api/sessions/:id/skip", () => a("POST", `/api/sessions/${B.sid}/skip`, { exerciseId: B.ex, reason: "dor" })],
+    ["DELETE /api/sessions/:id/skip/:exerciseId", () => a("DELETE", `/api/sessions/${B.sid}/skip/${B.ex}`)], // #429 desfazer o "não fiz" da B: nada muda
     ["GET /api/sessions/:id", () => a("GET", `/api/sessions/${B.sid}`), 404],
     ["GET /api/sessions", () => a("GET", "/api/sessions")],
     ["DELETE /api/sessions/:id/sets/:exerciseId/:setNo", () => a("DELETE", `/api/sessions/${B.sid}/sets/${B.ex}/1`)],

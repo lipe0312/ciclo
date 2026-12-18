@@ -1,12 +1,14 @@
 // #123 Corrigir um treino registrado, mesmo terminado (dia feito não trava): editar carga/reps (ou tempo), apagar série e
 // tirar o exercício. Servidor: grava e refaz o resumo; o volume da semana recalcula. Demonstração: só a sessão do aparelho.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit } from "../../lib/store/index.ts";
 import { EXB } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { SheetHead, openSheet } from "../../lib/folha/index.tsx";
 import "./corrigir.css";
-import { Icon, toast } from "../../lib/ui/index.tsx";
+import { Icon, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
+import "./treino.css";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 
@@ -36,7 +38,7 @@ function espelhar(id: string, f: (logs: Record<string, any[]>, plan: { items: It
 const semanaDeNovo = () => { if (SERVER) void import("../semana/estado.ts").then((m) => m.garantirSemana(true)).catch(() => {}); };
 
 function Corrigir({ id }: { id: string }) {
-  const [ses, setSes] = useState<Sessao | null>(null), [erro, setErro] = useState(false), [busy, setBusy] = useState(false), [tirar, setTirar] = useState<string | null>(null);
+  const [ses, setSes] = useState<Sessao | null>(null), [escolhida, setEscolhida] = useState<Record<string, number>>({}), [, setVer] = useState(0), rasc = useRef<Record<string, Serie>>({}), timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({}), [erro, setErro] = useState(false), [busy, setBusy] = useState(false), [tirar, setTirar] = useState<string | null>(null);
   const carregar = async () => {
     if (!SERVER) return setSes(local(id));
     try { setSes(await api<Sessao>("GET", `/api/sessions/${encodeURIComponent(id)}`)); setErro(false); } catch { setErro(true); }
@@ -55,24 +57,36 @@ function Corrigir({ id }: { id: string }) {
   const porEx = new Map<string, Serie[]>();
   for (const x of [...ses.sets].sort((a, b) => a.setNo - b.setNo)) porEx.set(x.exerciseId, [...(porEx.get(x.exerciseId) ?? []), x]);
 
-  const salvar = (x: Serie, campo: "kg" | "reps" | "seg", v: string) => {
-    const novo = { ...x };
-    if (campo === "kg") novo.kg = numero(v);
-    else if (campo === "reps") { const r = parseInt(v, 10); if (!Number.isFinite(r) || r < 0 || r > 100) return toast("Repetições de 0 a 100"); novo.reps = r; }
-    else { const sg = C.lerSegundos(v); if (sg == null) return toast("Tempo em segundos, de 1 a 3600"); novo.segundos = sg; }
-    if (novo.kg != null && (novo.kg < 0 || novo.kg > 600)) return toast("Carga de 0 a 600 kg");
-    void rodar(async () => {
+  /** #429 Os mesmos chips das séries e o stepper do modo treino: mexer grava depois de 0,6 s sem toque (uma ida ao servidor por correção). */
+  const grava = (x: Serie, novo: Serie) =>
+    rodar(async () => {
       let summary: unknown;
       if (SERVER) summary = (await api<{ summary?: unknown }>("POST", `/api/sessions/${encodeURIComponent(id)}/sets`, { corrigir: true, exerciseId: x.exerciseId, muscle: musculo(x.exerciseId), setNo: x.setNo, kg: novo.kg,
         ...(novo.segundos != null ? { segundos: novo.segundos } : { reps: novo.reps }) })).summary;
       espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) { l.kg = novo.kg ?? ""; if (novo.segundos != null) l.seg = String(novo.segundos); else l.reps = novo.reps; } }, summary);
     }, "Série corrigida");
+  const mexe = (x: Serie, campo: "kg" | "reps" | "seg", d: number) => {
+    const chave = `${x.exerciseId}:${x.setNo}`, atual = rasc.current[chave] ?? x, inc = EXB[x.exerciseId]?.inc ?? 2.5;
+    const novo = { ...atual };
+    if (campo === "kg") novo.kg = Math.min(600, Math.max(0, Math.round(((atual.kg ?? 0) + d * inc) * 100) / 100));
+    else if (campo === "reps") novo.reps = Math.min(100, Math.max(0, (atual.reps ?? 0) + d));
+    else novo.segundos = Math.min(3600, Math.max(1, (atual.segundos ?? 0) + d * 5));
+    rasc.current[chave] = novo; setVer((v) => v + 1);
+    clearTimeout(timers.current[chave]);
+    timers.current[chave] = setTimeout(() => { void grava(x, novo).then(() => { if (rasc.current[chave] === novo) { delete rasc.current[chave]; setVer((v) => v + 1); } }); }, 600);
   };
-  const apagar = (x: Serie) => rodar(async () => {
-    let summary: unknown;
-    if (SERVER) summary = (await api<{ summary?: unknown }>("DELETE", `/api/sessions/${encodeURIComponent(id)}/sets/${encodeURIComponent(x.exerciseId)}/${x.setNo}`)).summary;
-    espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) l.done = false; }, summary);
-  }, `Série ${x.setNo} apagada`);
+  const apagar = (x: Serie) => {
+    void rodar(async () => {
+      let summary: unknown;
+      if (SERVER) summary = (await api<{ summary?: unknown }>("DELETE", `/api/sessions/${encodeURIComponent(id)}/sets/${encodeURIComponent(x.exerciseId)}/${x.setNo}`)).summary;
+      espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) l.done = false; }, summary);
+    }, `Série ${x.setNo} apagada`).then(() => toast(`Série ${x.setNo} apagada`, { acao: { rotulo: "Desfazer", fn: () => void rodar(async () => {
+      let summary: unknown;
+      if (SERVER) summary = (await api<{ summary?: unknown }>("POST", `/api/sessions/${encodeURIComponent(id)}/sets`, { exerciseId: x.exerciseId, muscle: musculo(x.exerciseId), setNo: x.setNo, kg: x.kg,
+        ...(x.segundos != null ? { segundos: x.segundos } : { reps: x.reps }) })).summary;
+      espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) l.done = true; }, summary);
+    }, `Série ${x.setNo} de volta`) } }));
+  };
   const tirarEx = (ex: string) => rodar(async () => {
     let summary: unknown;
     if (SERVER) summary = (await api<{ summary?: unknown }>("DELETE", `/api/sessions/${encodeURIComponent(id)}/exercises/${encodeURIComponent(ex)}`)).summary;
@@ -81,19 +95,22 @@ function Corrigir({ id }: { id: string }) {
   }, `${nome(ex)} saiu do treino`);
 
   return <><SheetHead kicker="Corrigir treino" title={ses.plan.name ?? "Treino"} />
-    <p class="small sub" style="margin:6px 0 10px">Corrija carga e repetições, apague séries ou tire um exercício. Vale mesmo com o dia feito; o volume da semana recalcula.</p>
+    <Dica estado="info" texto cls="dica-bloco">Toque na série, ajuste carga e repetições e pronto. Vale mesmo com o dia feito; o volume da semana recalcula.</Dica>
     {!porEx.size && <p class="small">Nenhuma série registrada neste treino.</p>}
-    {[...porEx].map(([ex, sets]) => <div class="corr-ex" key={ex}>
-      <div class="row between"><b class="small" style="min-width:0">{nome(ex)}</b>
-        {tirar === ex ? <span class="row" style="gap:6px"><Botao disabled={busy} onClick={() => setTirar(null)}>Voltar</Botao><Botao v="perigo" disabled={busy} onClick={() => tirarEx(ex)}>Tirar</Botao></span>
-          : <Botao disabled={busy} onClick={() => setTirar(ex)}><Icon id="x" />Tirar do treino</Botao>}</div>
-      {sets.map((x) => <div class={`corr-serie${x.segundos != null ? " tempo" : ""}`} key={x.setNo}>
-        <span class="num small sub">{x.setNo}</span>
-        {x.segundos != null
-          ? <span class="tl-seg"><input class="input num" inputMode="numeric" aria-label={`Tempo da série ${x.setNo} de ${nome(ex)} em segundos`} value={x.segundos} disabled={busy} onChange={(e) => { const el = e.currentTarget, v = el.value; if (C.lerSegundos(v) == null) el.value = String(x.segundos); salvar(x, "seg", v); }} /><span class="tl-suf small sub" aria-hidden="true">s</span></span>
-          : <><input class="input num" inputMode="decimal" aria-label={`Carga (kg) da série ${x.setNo} de ${nome(ex)}`} value={x.kg ?? ""} disabled={busy} onChange={(e) => salvar(x, "kg", e.currentTarget.value)} /><span class="small sub">kg ×</span>
-            <input class="input num" inputMode="numeric" aria-label={`Repetições da série ${x.setNo} de ${nome(ex)}`} value={x.reps ?? ""} disabled={busy} onChange={(e) => salvar(x, "reps", e.currentTarget.value)} /></>}
-        <BotaoIcone rotulo={`Apagar a série ${x.setNo} de ${nome(ex)}`} icone="x" disabled={busy} onClick={() => apagar(x)} />
-      </div>)}
-    </div>)}</>;
+    {[...porEx].map(([ex, sets]) => {
+      const x0 = sets.find((s) => s.setNo === escolhida[ex]) ?? sets[0], chave = `${ex}:${x0.setNo}`, x = rasc.current[chave] ?? x0;
+      return <section class="corr-ex" key={ex} aria-label={nome(ex)}>
+        <div class="row between"><b class="small" style="min-width:0">{nome(ex)}</b>
+          {tirar === ex ? <span class="row" style="gap:6px"><Botao disabled={busy} onClick={() => setTirar(null)}>Voltar</Botao><Botao v="perigo" disabled={busy} onClick={() => tirarEx(ex)}>Tirar</Botao></span>
+            : <Botao disabled={busy} onClick={() => setTirar(ex)}><Icon id="x" />Tirar do treino</Botao>}</div>
+        <div class="s-trilha corr-chips" role="group" aria-label={`Séries de ${nome(ex)}`}>{sets.map((s) =>
+          <button type="button" key={s.setNo} class="s-chip feita" aria-pressed={s.setNo === x0.setNo} aria-label={`Série ${s.setNo} de ${nome(ex)}`} onClick={() => setEscolhida({ ...escolhida, [ex]: s.setNo })}><b class="num">{s.setNo}</b></button>)}</div>
+        <div class="corr-passos" aria-live="polite">
+          {x.segundos != null
+            ? <label class="corr-campo"><span class="small sub">Tempo</span><Stepper value={x.segundos} step={5} unit=" s" onStep={(d) => mexe(x0, "seg", d > 0 ? 1 : -1)} /></label>
+            : <><div class="corr-campo"><span class="small sub">Carga</span><Stepper value={x.kg ?? 0} step={EXB[ex]?.inc ?? 2.5} unit=" kg" onStep={(d) => mexe(x0, "kg", d > 0 ? 1 : -1)} /></div>
+              <div class="corr-campo"><span class="small sub">Reps</span><Stepper value={x.reps ?? 0} step={1} onStep={(d) => mexe(x0, "reps", d > 0 ? 1 : -1)} /></div></>}
+          <Botao v="texto" disabled={busy} onClick={() => apagar(x0)}><Icon id="x" />Apagar série {x0.setNo}</Botao></div>
+      </section>;
+    })}</>;
 }

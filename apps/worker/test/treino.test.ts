@@ -69,6 +69,19 @@ test("sessão restaurável: plano, séries, 'não fiz' e descanso voltam do serv
   assert.equal((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.rest, null);
 });
 
+test("#429 desfazer o 'não fiz': tira o motivo só da própria conta e refaz o resumo; o 2º DELETE é inofensivo", async () => {
+  const env = makeEnv();
+  await startSession(env, "ana", U1); await startSession(env, "bia", U1);
+  for (const u of ["ana", "bia"]) await ok(call(env, "POST", `/api/sessions/${U1}/skip`, { user: u, body: { exerciseId: "Leg_Press", reason: "dor" } }));
+  const r = await ok(call(env, "DELETE", `/api/sessions/${U1}/skip/Leg_Press`, { user: "ana" }));
+  assert.equal(r.data.removed, true);
+  assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.skips, []);
+  assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "bia" })).data.skips, [{ exerciseId: "Leg_Press", reason: "dor" }], "a outra conta segue com o dela");
+  assert.equal((await ok(call(env, "DELETE", `/api/sessions/${U1}/skip/Leg_Press`, { user: "ana" }))).data.removed, false);
+  await ok(call(env, "POST", `/api/sessions/${U1}/skip`, { user: "ana", body: { exerciseId: "Leg_Press", reason: "ocupado" } })); // pular de novo depois de desfazer funciona
+  assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.skips, [{ exerciseId: "Leg_Press", reason: "ocupado" }]);
+});
+
 test("desfazer série: apaga só a da própria conta; editar (reenviar) atualiza", async () => {
   const env = makeEnv();
   await startSession(env, "ana", U1); await startSession(env, "bia", U1); // mesmo id, contas diferentes

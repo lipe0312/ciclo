@@ -1721,6 +1721,53 @@ async function treinoCartao(c) {
     await c.ev("document.querySelector('.minibar-in').click()");
     ok(await c.esperar("(document.querySelector('.b-tit p')?.innerText ?? '').includes('Editando a série 1')", 6000), "a volta pela mini-barra perdeu a série escolhida");
   }, c);
+  // #429 remover a série pelo chip pendente, "não fiz" com Desfazer, Terminar segmentado e Corrigir numa folha
+  const chips = "document.querySelectorAll('.b-aberto .s-trilha .s-chip:not(.s-mais)').length";
+  const skipsNoServidor = () => c.ev(`fetch('/api/sessions/${sid}').then((r) => r.json()).then((j) => (j.skips ?? []).map((x) => x.exerciseId + ':' + x.reason).join(','))`);
+  await passo("#429 chip da última série pendente: menu → Remover tira a série; Desfazer devolve", async () => {
+    await c.ev("document.querySelector('.b-acoes .botao.pri:last-child')?.click()"); // sai da correção da série 1 ("Ir à série N")
+    const n = await c.ev(chips);
+    ok(await c.esperar("!!document.querySelector('.b-aberto .s-rem')", 8000), "a última série pendente não ganhou o chip com menu");
+    await c.ev("document.querySelector('.b-aberto .s-rem').click()");
+    ok(await c.esperar("!!document.querySelector('.menu [role=menuitem]')", 4000), "o chip não abriu o menu");
+    ok((await c.ev("[...document.querySelectorAll('.menu [role=menuitem]')].map((b) => b.innerText).join('|')")).includes("Remover série"), "o menu do chip não tem Remover série");
+    await c.ev("[...document.querySelectorAll('.menu [role=menuitem]')].find((b) => b.innerText.startsWith('Remover'))?.click()");
+    ok(await c.esperar(`${chips} === ${n - 1}`, 4000), "Remover não tirou a série");
+    ok(await c.esperar("(document.querySelector('.toast')?.innerText ?? '').includes('removida')", 4000), "sem o aviso com Desfazer");
+    await c.ev("document.querySelector('.toast .toast-acao')?.click()");
+    ok(await c.esperar(`${chips} === ${n}`, 4000), "o Desfazer não devolveu a série");
+  }, c);
+  await passo("#429 Não fiz: motivo em chips, aviso com Desfazer (também no servidor)", async () => {
+    await c.ev("document.querySelector('[aria-label^=\"Mais opções de\"]').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet .menu-item, .sheet .linha')", 4000), "o ⋯ do exercício não abriu");
+    await c.ev("[...document.querySelectorAll('.sheet .linha')].find((b) => b.innerText.startsWith('Não fiz'))?.click()");
+    ok(await c.esperar("!!document.querySelector('.sheet .chips')", 4000), "sem os motivos em chips");
+    await c.clicar("Sem tempo", ".sheet");
+    ok(await c.esperar("!!document.querySelector('.b-naofiz')", 4000), "o cartão não mostra o não fiz");
+    ok((await c.ev("document.querySelector('.toast')?.innerText ?? ''")).includes("Desfazer"), "o aviso não traz o Desfazer");
+    ok((await skipsNoServidor()).includes("sem_tempo"), "o servidor não recebeu o não fiz");
+    await c.ev("document.querySelector('.toast .toast-acao')?.click()");
+    ok(await c.esperar("!document.querySelector('.b-naofiz')", 4000), "o Desfazer não devolveu o exercício");
+    igual(await skipsNoServidor(), "", "o Desfazer não limpou o servidor");
+  }, c);
+  await passo("#429 Terminar: tudo segmentado (pump por músculo, esforço, dor); salva e o Corrigir é uma folha com chips e stepper", async () => {
+    await c.ev("[...document.querySelectorAll('.mt-topo .botao')].find((b) => b.innerText.trim() === 'Terminar')?.click()");
+    ok(await c.esperar("document.querySelectorAll('.sheet .seg.fin-seg').length >= 3", 4000), "o Terminar não usa o segmentado");
+    ok(await c.ev("document.querySelectorAll('.sheet .seg.pump button').length >= 5"), "o pump não tem os 5 níveis");
+    await c.ev("document.querySelector('.sheet .seg.pump button:nth-child(4)').click()");
+    ok(await c.esperar("document.querySelector('.sheet .seg.pump button:nth-child(4)').getAttribute('aria-pressed') === 'true'", 3000), "o nível do pump não marcou");
+    await c.ev("[...document.querySelectorAll('.sheet .seg.n3 button')].find((b) => b.innerText === 'pesado').click()");
+    await c.clicar("Salvar e encerrar", ".sheet");
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 6000), "a folha não fechou ao salvar");
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("!!document.querySelector('[aria-label=\"Mais opções do treino\"]')", 8000), "sem o ⋯ do treino encerrado");
+    await c.clicar("Mais opções do treino");
+    await c.clicar("Corrigir séries", ".sheet");
+    ok(await c.esperar("!!document.querySelector('.sheet .corr-chips .s-chip') && !!document.querySelector('.sheet .corr-passos .stepper')", 6000), "o Corrigir não tem chips e stepper");
+    const antes = await seriesNoServidor(sid);
+    await c.ev("document.querySelector('.sheet .corr-passos .corr-campo:last-of-type .stepper button[aria-label=mais]').click()");
+    await ate((v) => v.join() !== antes.join(), "o stepper do Corrigir não gravou a correção", sid);
+  }, c);
 }
 
 // #425 Comida como conversa do dia: escrever → cartão → Desfazer; porção vaga → prévia → Ajustar → Registrar; editar no cartão; Apagar com 2º toque.

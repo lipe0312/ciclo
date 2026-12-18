@@ -1,0 +1,16 @@
+/* #429 Folhas do treino (baixam à parte, com folhas.tsx). Só o que as peças comuns não cobrem: o segmentado de largura inteira do Terminar,
+   a lista de exercícios com a situação em dica e o botão principal preso embaixo da folha. Tokens do app; nada de cor solta. */
+.fin-sec{margin:var(--sp-4) 0 var(--sp-2)}
+.fin-linha{display:grid;gap:var(--sp-1b);margin-top:var(--sp-2b)}
+.fin-linha .fin-rot{font-weight:700}
+.seg.fin-seg{display:grid;width:100%;grid-template-columns:repeat(5,minmax(0,1fr))}
+.seg.fin-seg.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg.fin-seg.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.seg.fin-seg button{min-width:0;min-height:48px;padding:0 var(--sp-0);line-height:1.15}
+.seg.troca-escopo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;margin-top:var(--sp-2)}
+.fin-lista{list-style:none;margin:0;padding:0;display:grid}
+.fin-ex{display:flex;align-items:center;gap:var(--sp-2);min-height:48px;border-top:1px solid var(--borda);font-size:14px}
+.fin-ex:first-child{border-top:0}
+.fin-ex .botao{padding:0 var(--sp-3);font-size:14px}
+.fin-nm{flex:1;min-width:0;font-weight:600}
+.fin-acao{position:sticky;bottom:0;z-index:2;margin:var(--sp-4) -18px -28px;padding:var(--sp-5) 18px 28px;background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--sup) 96%,transparent) 40%)}
