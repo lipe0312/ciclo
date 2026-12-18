@@ -17,11 +17,14 @@ import { DivisaoCard } from "./divisao.tsx";
 import { STATUS, SeloOrigem, semTreino } from "./comum.tsx";
 export { Marcar, STATUS, SeloOrigem, semTreino } from "./comum.tsx";
 import { AvisoSemAcademia } from "./aviso-sem-academia.tsx";
-import { abrirEmpurrar, abrirFalta, abrirMover, abrirRegenerar, abrirTrocar, aberto, diaCurto } from "./folhas.tsx";
+import { abrirEmpurrar, abrirFalta, abrirMover, abrirRegenerar, abrirTrocar, abrirTrocarDia, aberto, diaCurto } from "./folhas.tsx";
+import { LinhaDia } from "./dia.tsx";
+import { Recolhe } from "./opcoes.tsx";
 import { abrirGerarOutro } from "../treino/gerar.tsx";
 import "./semana.css";
 import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
-import { FaixaAneis } from "../../lib/aneis/faixa.tsx";
+import { FaixaAneis } from "../../lib/aneis/index.tsx";
+import { Anel } from "../../lib/aneis/faixa.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { cascata, pulsa } from "../../lib/dicas/index.ts";
@@ -48,77 +51,51 @@ function Presenca({ d }: { d: Dia }) {
 }
 
 /** #113 Hoje tem treino e não dá: empurra os treinos um dia (prévia antes de confirmar). */
+const hojeComTreino = (s: Semana) => s.days.find((d) => d.date === today)?.status === "hoje"; // já treinou, folga ou livre não têm o que empurrar
 function HojeNaoDa({ s }: { s: Semana }) {
-  // só com treino hoje ainda não feito: já treinou (feito), folga ou livre não têm o que empurrar
-  if (s.days.find((d) => d.date === today)?.status !== "hoje") return null;
-  return <Cartao><div class="row between wrapx" style="gap:8px"><div style="min-width:0"><h2>Hoje não dá?</h2>
-    <p class="small sub" style="margin-top:4px">Empurre os treinos: hoje vira folga e cada um anda um dia.</p></div>
-    <Botao onClick={(e) => abrirEmpurrar(e.currentTarget)}>Empurrar treinos</Botao></div></Cartao>;
+  if (!hojeComTreino(s)) return null;
+  return <Recolhe id="sem-empurrar" titulo="Hoje não dá? Empurrar treinos" resumo="Hoje vira folga e cada treino anda um dia">
+    <p class="small sub">Empurre os treinos: hoje vira folga e cada um anda um dia. Você vê o que muda antes de confirmar.</p>
+    <div class="sem-acts"><Botao onClick={(e) => abrirEmpurrar(e.currentTarget)}>Empurrar treinos</Botao></div></Recolhe>;
 }
 
-function DiaCard({ d, principal }: { d: Dia; principal: boolean }) {
-  const p = planoDoDia(d), pode = aberto(d), hoje = d.date === today;
-  const cartao = useRef<HTMLElement>(null);
-  const gym = gymById(d.gymId)?.name;
-  return <Cartao tag="article" cls="sem-dia" refEl={cartao} data-destaque={hoje ? "" : undefined}>
-    <div class="sem-dia-cab">
-      <time dateTime={d.date} class="sem-data"><span>{DOW_NM[C.DOWS.indexOf(d.dow)]}</span><b class="num">{curto(d.date)}</b></time>
-      <div class="sem-dia-txt">
-        {p ? <><h3>{p.name}</h3><EstadoDia d={d} /></>
-          : <h3><EstadoDia d={d} titulo={SEM_PLANO[d.status]} /></h3>}
-      </div>
-    </div>
-    {p && <>
-      <p class="small sub num">{C.cabecalhoDia(p)}</p>
-      <Dica estado="info">{gym ?? "Sem academia definida"}</Dica>
-      <p class="small sub">{Object.entries(p.perMuscle).map(([m, n]) => `${mName(m)} ${n}`).join(" · ")}</p>
-      {(d.source !== "auto" || p.revisao) && <SeloOrigem d={d} p={p} dica />}
-      {d.warn.map((w, i) => <Dica key={i} estado="atencao">{w}</Dica>)}
-    </>}
-    {!p && d.status === "livre" && <Dica estado="info">Se for treinar, gere um treino com o volume que falta nesta semana.</Dica>}
-    {d.cardio && <Dica estado="info">Cardio · {d.cardio.minutes} min · {C.INTENSITIES[d.cardio.intensity].nm.toLowerCase()}</Dica>}
-    <div class="sem-acts">
-      {p && <Botao v={principal ? "pri" : "sec"} grande={principal} href={href("semana", ["dia", d.date])} aria-label={`Ver treino de ${diaCurto(d.date)}`}>Ver</Botao>}
-      {pode && <Botao onClick={(e) => abrirMover(d, e.currentTarget)}>{d.kind !== "folga" ? "Mover" : "Planejar"}</Botao>}
-      {semTreino(d) && <Botao v={principal ? "pri" : "sec"} grande={principal} onClick={async () => {
-        if (await gerarTreino(d.date)) pulsa(cartao.current);
-      }}>Gerar treino</Botao>}
-      <Presenca d={d} />
-    </div>
-  </Cartao>;
-}
-
-function Oferta({ s, principal }: { s: Semana; principal: boolean }) {
+function Oferta({ s }: { s: Semana }) {
   const o = s.offer; if (!o) return null;
   const d = diaDe(o.date)!;
   const gerar = (mode: C.Mode, ok: string) => acaoDia(o.date, { action: "gerar", opts: { ...d.opts, mode, keep: false } }, ok);
-  return <Cartao cls="sem-oferta"><p class="kicker">Compensatório · {diaCurto(o.date)}</p>
-    <h2 style="margin-top:4px">Só sobrou {o.date === today ? "hoje" : "1 treino"}</h2>
+  return <Recolhe id="sem-compensatorio" cls="sem-oferta" titulo="Compensatório" resumo={`${diaCurto(o.date)} · só sobrou ${o.date === today ? "hoje" : "1 treino"}`}>
     <Dica estado="atencao">{o.muscles.map(mName).join(", ")} {o.muscles.length > 1 ? "ficam" : "fica"} com menos de 2 estímulos e nenhum dia cobre.</Dica>
     <div class="sem-num small num"><span>Sem compensatório: <b>{o.outWithout}</b> séries de fora</span><span>Completo: <b>{o.outWith}</b></span><span>Só prioridades: <b>{o.outExpress}</b></span></div>
     <div class="sem-acts">
-      <Botao v={principal ? "pri" : "sec"} grande={principal} onClick={() => gerar("compensatorio", "Compensatório gerado")}>Compensatório completo</Botao>
+      <Botao onClick={() => gerar("compensatorio", "Compensatório gerado")}>Compensatório completo</Botao>
       <Botao onClick={() => gerar("expresso", "Expresso gerado")}>Só prioridades (expresso)</Botao>
       <Botao onClick={() => acaoDia(o.date, { action: "manter" }, "A semana fecha assim. A próxima não dobra.")}>Deixar a semana fechar assim</Botao>
     </div>
     <details class="sem-pq"><summary>Por que estou vendo isso?</summary><p class="small sub">{o.why} Regra: o compensatório só aparece quando sobra 1 treino e algum músculo fica com menos de 2 estímulos sem outro dia que cubra. Nada muda sem o seu toque.</p></details>
-  </Cartao>;
+  </Recolhe>;
 }
 
 function Motivos({ s }: { s: Semana }) {
   const { changes, deload } = s.progression;
   if (!changes.length && !deload.on) return null;
-  return <Cartao><p class="kicker">Ajustes desta semana</p>
+  return <Recolhe id="sem-ajustes" titulo="Ajustes desta semana" resumo={deload.on ? "Semana de deload" : `${changes.length} ${changes.length === 1 ? "músculo ajustado" : "músculos ajustados"}`}>
     {deload.on && <Dica estado="atencao">Deload · {deload.reason} Volume ×0,6, cargas mantidas.</Dica>}
     {!!changes.length && <ul class="sem-motivos">{changes.map((c) => <li key={c.muscle}><Dica estado={c.delta > 0 ? "info" : "atencao"}>{c.text}</Dica></li>)}</ul>}
-    <p class="tiny sub">Pelo pump, dor residual e desempenho da semana passada. Limites: 4–20 séries por músculo.</p></Cartao>;
+    <p class="tiny sub">Pelo pump, dor residual e desempenho da semana passada. Limites: 4–20 séries por músculo.</p></Recolhe>;
 }
 
 let retornoDia: { rota: string; y: number } | null = null;
 
+/** Legenda da faixa: a forma do anel de cada estado (a cor nunca é o único sinal). */
+const LEGENDA: [C.DayStatus, string][] = [["feito", "feito"], ["hoje", "hoje"], ["folga", "descanso"], ["pendente", "pendente"], ["livre", "livre"]];
+function Legenda() {
+  return <p class="sem-leg small sub" aria-hidden="true">{LEGENDA.map(([st, nome]) =>
+    <span key={nome}><Anel forma={C.formaDoDia(st, today, 0).forma} pct={st === "feito" ? 100 : 0} />{nome}</span>)}</p>;
+}
+
 function Lista({ s }: { s: Semana }) {
   const treinos = s.days.filter((d) => d.kind !== "folga").length;
-  const dias = useRef<HTMLDivElement>(null);
+  const dias = useRef<HTMLElement>(null);
   const falha = getFalhaSemana();
   useEffect(() => {
     if (retornoDia) {
@@ -137,25 +114,25 @@ function Lista({ s }: { s: Semana }) {
   }}>
     <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p><h1>Semana</h1>
       <p class="small sub num">{treinos} treinos planejados · fecha em {s.closePct}% do orçamento</p></header>
-    <FaixaAneis />
+    <Cartao cls="sem-topo"><div class="row between"><h2>Dias da semana</h2><Botao v="texto" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
+      <FaixaAneis /><Legenda /></Cartao>
     {falha && <FalhaSemana tipo={falha} cache />}
     <div class="sem-grade">
       <AvisoFalta semana />
       <AvisoSemAcademia semana />
-      <HojeNaoDa s={s} />
-      <Oferta s={s} principal={!falha} />
       <DivisaoCard s={s} />
     </div>
-    <section class="sem-secao" aria-labelledby="sem-dias">
-      <h2 id="sem-dias">Dias</h2>
-      <div class="sem-grade" ref={dias}>{s.days.map((d) => <DiaCard key={d.date} d={d} principal={!falha && !s.offer && d.date === today} />)}</div>
-    </section>
-    <Volume s={s} />
-    <div class="sem-grade">
+    <Cartao tag="nav" cls="linhas sem-dias" aria-label="Dias da semana" refEl={dias}>{s.days.map((d) => <LinhaDia key={d.date} d={d} />)}</Cartao>
+    <section class="sem-resto" aria-label="Mais da semana">
+      <HojeNaoDa s={s} />
+      <Oferta s={s} />
+      <Recolhe id="sem-volume" titulo="Volume projetado" resumo={`${s.days.filter((d) => d.plan).length} treinos · ${C.MUSCLE_IDS.filter((m) => (s.projected.freq[m] ?? 0) >= 2).length} de ${C.MUSCLE_IDS.length} músculos com 2× ou mais`}>
+        <Volume s={s} /></Recolhe>
       <Motivos s={s} />
-      <Cartao><h2>Gerações</h2><p class="small sub">Cada dia tem um treino só. Regenerar substitui o atual. Para voltar a um treino, peça ao Chat.</p>
-        <div class="sem-acts"><Botao onClick={(e) => abrirRegenerar(e.currentTarget)}>Regenerar</Botao></div></Cartao>
-    </div>
+      <Recolhe id="sem-geracoes" titulo="Gerações" resumo="Regenerar a semana">
+        <p class="small sub">Cada dia tem um treino só. Regenerar substitui o atual. Para voltar a um treino, peça ao Chat.</p>
+        <div class="sem-acts"><Botao onClick={(e) => abrirRegenerar(e.currentTarget)}>Regenerar</Botao></div></Recolhe>
+    </section>
   </div>;
 }
 

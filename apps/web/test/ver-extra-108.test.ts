@@ -38,6 +38,8 @@ before(async () => {
       contents: `export { default as Semana } from "./src/screens/semana/index.tsx";
         export { Hero } from "./src/screens/hoje/topo.tsx";
         export { garantirSemana } from "./src/screens/semana/estado.ts";
+        export { acoesDoDia } from "./src/screens/semana/dia.tsx";
+        export { diaDe as getDia } from "./src/screens/semana/estado.ts";
         export { S, C, today, monday } from "./src/lib/store/index.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
@@ -80,13 +82,19 @@ test("dia sem treino mostra Gerar treino (nunca Ver extra) e abrir a Semana e o 
   const lista = montar(M.Semana, { route: { screen: "semana", parts: [], query: {} } }); await tick();
   // #431 o cartão do topo da Hoje (no lugar do carrossel): hoje livre oferece Gerar treino, nunca um extra
   const hero = montar(M.Hero, { view: { comida: { hoje: { kcal: 0, prot: 0, logged: false }, metaKcal: 2200, metaProt: 140 } } }); await tick();
-  for (const r of [lista, hero]) {
-    assert.ok(botoes(r).some((b) => /Gerar treino/.test(b)), "botão Gerar treino no dia livre");
-    assert.ok(!botoes(r).some((b) => /Ver extra/.test(b)), "sem Ver extra");
+  assert.ok(botoes(hero).some((b) => /Gerar treino/.test(b)), "botão Gerar treino no dia livre da Hoje");
+  assert.ok(!botoes(hero).some((b) => /Ver extra/.test(b)), "sem Ver extra");
+  // #526 a Semana lista os 7 dias como Linha (uma ação: o toque). O "Gerar treino" mora na folha do dia, nunca como botão solto na lista
+  assert.equal(lista.porClasse("linha").length, 7, "uma Linha por dia");
+  assert.ok(!botoes(lista).some((b) => /Gerar treino|Ver extra/.test(b)), "a lista não tem botão de ação por dia");
+  // dia livre e folga futura sem treino oferecem Gerar treino (na folha); dia com treino, não
+  const dias = s.week.days as any[];
+  const semTreino = dias.filter((d) => d.status === "livre" || (d.status === "folga" && d.date >= M.today && !d.plan));
+  assert.ok(semTreino.length > 0);
+  for (const d of dias) {
+    const gera = M.acoesDoDia(M.getDia(d.date)).some((a: any) => a.id === "gerar");
+    assert.equal(gera, semTreino.includes(d), `Gerar treino no dia ${d.date}`);
   }
-  // folga futura sem treino também oferece Gerar treino (secundário); dia com treino, não
-  const semTreino = s.week.days.filter((d: any) => d.status === "livre" || (d.status === "folga" && d.date >= M.today && !d.plan)).length;
-  assert.equal(botoes(lista).filter((b) => /Gerar treino/.test(b)).length, semTreino);
   const det = montar(M.Semana, { route: { screen: "semana", parts: ["dia", s.hoje], query: {} } }); await tick();
   assert.match(texto(det), /Sem treino/);
   assert.ok(botoes(det).some((b) => /Gerar treino/.test(b)));
@@ -94,7 +102,7 @@ test("dia sem treino mostra Gerar treino (nunca Ver extra) e abrir a Semana e o 
   assert.equal(M.S.ui.planSource === "semana" && M.S.plan?.name?.startsWith("Extra"), false, "o Hoje não recebe um extra calculado");
 
   // o toque é que gera: POST na rota do dia
-  lista.todos().find((e) => e.tagName === "BUTTON" && /Gerar treino/.test(texto(e)))!.click(); await tick();
+  M.acoesDoDia(M.getDia(s.hoje)).find((a: any) => a.id === "gerar").vai(); await tick();
   assert.ok(chamadas.includes(`POST /api/week/day/${s.hoje}/gerar-treino`), chamadas.join(", "));
 });
 
@@ -103,11 +111,12 @@ test("regressão: o dia com treino salvo pelo Chat abre exatamente esse treino (
   semana = s.week;
   await M.garantirSemana(true); await tick();
   const lista = montar(M.Semana, { route: { screen: "semana", parts: [], query: {} } }); await tick();
-  const ver = lista.todos().find((e) => e.tagName === "A" && texto(e) === "Ver" && (e.getAttribute("href") ?? "").includes(s.outro));
-  assert.ok(ver, "o dia salvo tem Ver para ele mesmo");
-  assert.match(texto(lista), /montado pelo Chat/);
+  const linha = lista.porClasse("linha").find((e) => /Braços do Chat/.test(texto(e)));
+  assert.ok(linha, "o dia salvo aparece como Linha com o nome do treino");
+  assert.ok(M.acoesDoDia(M.getDia(s.outro)).some((a: any) => a.id === "ver"), "a folha do dia oferece Ver o treino");
   const det = montar(M.Semana, { route: { screen: "semana", parts: ["dia", s.outro], query: {} } }); await tick();
   assert.match(texto(det), /Braços do Chat \(fictício\)/);
+  assert.match(texto(det), /montado pelo Chat/);
   for (const it of s.salvo.items) assert.ok(texto(det).includes(it.nm), `${it.nm} no detalhe`);
   assert.equal(det.porClasse("sem-ex").length, s.salvo.items.length + s.salvo.prehab.length, "só os exercícios salvos");
 });
