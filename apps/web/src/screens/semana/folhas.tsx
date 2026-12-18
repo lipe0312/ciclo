@@ -37,11 +37,13 @@ export function useGravarNaFolha() {
 }
 
 const corpo = baixarNoToque(() => import("./folhas-corpo.tsx"));
-/** Para o preload no ócio da casca (app.tsx): as folhas já estão no aparelho antes de o sinal cair. */
+/** Para o preload da casca (app.tsx): as folhas já estão no aparelho antes de o sinal cair. */
 export const folhasSemana = { preload: corpo.preload };
-export const abrirTrocar = (d: Dia, de?: Element) => corpo((m) => m.abrirTrocar(d, de));
-export const abrirMover = (d: Dia, de?: Element) => corpo((m) => m.abrirMover(d, de));
-export const abrirTrocarDia = (de?: Element) => corpo((m) => m.abrirTrocarDia(de));
-export const abrirFalta = (d: Dia, de?: Element, aviso = false) => corpo((m) => m.abrirFalta(d, de, aviso));
-export const abrirRegenerar = (de?: Element) => corpo((m) => m.abrirRegenerar(de));
-export const abrirEmpurrar = (de?: Element) => corpo((m) => m.abrirEmpurrar(de));
+/** A folha só abre se a pessoa ainda está onde tocou: o módulo pode chegar depois de ela sair da tela (nada abre por cima de outra). */
+const noToque = (abrir: (m: typeof import("./folhas-corpo.tsx")) => void) => { const rota = location.hash; corpo((m) => { if (location.hash === rota) abrir(m); }); };
+export const abrirTrocar = (d: Dia, de?: Element) => noToque((m) => m.abrirTrocar(d, de));
+export const abrirMover = (d: Dia, de?: Element) => noToque((m) => m.abrirMover(d, de));
+export const abrirTrocarDia = (de?: Element) => noToque((m) => m.abrirTrocarDia(de));
+export const abrirFalta = (d: Dia, de?: Element, aviso = false) => noToque((m) => m.abrirFalta(d, de, aviso));
+export const abrirRegenerar = (de?: Element) => noToque((m) => m.abrirRegenerar(de));
+export const abrirEmpurrar = (de?: Element) => noToque((m) => m.abrirEmpurrar(de));

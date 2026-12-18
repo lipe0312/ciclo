@@ -104,6 +104,8 @@ export function App() {
   useEffect(() => { if (SERVER) void import("./lib/ambiente.ts").then((m) => m.avisarAmbiente()); }, []); // baixa à parte (orçamento de JS)
   useEffect(() => { closeSheet(); scrollTo(0, 0); }, [route.screen, route.parts.join("/")]);
   useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
+  // #543 as folhas da Semana são as primeiras a baixar quando a Semana abre (no ócio elas vão no fim da fila)
+  useEffect(() => { if (route.screen === "semana") folhasSemana.preload().catch(() => {}); }, [route.screen]);
   // Conta nova: tudo cai nos Primeiros passos até terminar (Conta e o menu ⋯ continuam acessíveis; #71: antes o ⋯ caía de volta aqui).
   const pendente = SERVER && S.onboarding === "pendente";
   const pedida = route.screen === "claude" ? "chat" : route.screen; // #64: a aba virou Chat; #claude antigo continua abrindo

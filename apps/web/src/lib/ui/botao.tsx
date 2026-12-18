@@ -5,12 +5,11 @@
 //   <Botao v="perigo" segurar={apagar} onClick={armar}>Apagar</Botao>   segurar 800 ms confirma; o toque segue o onClick (a alternativa)
 //   <Botao progresso={p}>Escolher PDF</Botao>                             p: fração real 0–1, "pronto" (check + Pronto) ou null (parado)
 import type { ComponentChildren, JSX, Ref } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./index.tsx";
 import { toast } from "../aviso/toast.tsx";
-import { criaSegurar, type Segurador } from "./segurar.ts";
+import type { Segurador } from "./segurar.ts";
 import "./ui.css";
-import "./botao-motion.css";
 
 import { classeBotao, type BaseBotao } from "./classes.ts";
 import { hrefSeguro } from "./href.ts";
@@ -40,12 +39,26 @@ type PropsBotao = Comum & (
   | ({ href?: undefined } & Omit<JSX.AllHTMLAttributes<HTMLButtonElement>, "class" | "className">)
 ); // a classe extra vai em `cls` (class/className não existem aqui: nada some em silêncio)
 
+/** #543 O gesto de segurar (segurar.ts) e o CSS do segurar/progresso (botao-motion.css) baixam à parte, só quando um botão pede (fora do JS inicial).
+ *  Antes de chegarem, o botão já tem a classe e o markup certos e o toque comum segue o onClick (que é a alternativa de qualquer jeito). */
+type Motion = typeof import("./botao-motion.ts");
+let motion: Motion | null = null, baixando: Promise<unknown> | null = null;
+function useMotion(quer: boolean): Motion | null {
+  const [, re] = useState(0);
+  useEffect(() => {
+    if (!quer || motion) return;
+    baixando ??= import("./botao-motion.ts").then((m) => { motion = m; }, () => { baixando = null; }); // sem sinal: segue como toque comum
+    void baixando.then(() => { if (motion) re((x) => x + 1); });
+  }, [quer]);
+  return quer ? motion : null;
+}
+
 /** O preenchimento e o "Pronto" do botão que vira progresso. Para o <label> de arquivo (que usa `classeBotao`), ponha a classe
  *  `com-enche` no label e o rótulo dentro de <span class="botao-rot">. */
-export const EncheBotao = ({ p }: { p: Progresso }) => <>
+export const EncheBotao = ({ p }: { p: Progresso }) => { useMotion(true); return <>
   <span class={`botao-enche${typeof p === "number" ? " on" : ""}`} style={`--enche:${typeof p === "number" ? p : 0}`} aria-hidden="true" />
   {p === "pronto" && <span class="botao-estado"><Icon id="check" />Pronto</span>}
-</>;
+</>; };
 
 export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, segurar, segurarChave, progresso, children, ...rest }: PropsBotao) {
   const b = rest as JSX.AllHTMLAttributes<HTMLElement>, link = b.href != null, T = (link ? "a" : "button") as unknown as "div";
@@ -53,11 +66,12 @@ export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, segura
   const quer = useRef(segurar); quer.current = segurar;
   const pode = useRef(false); pode.current = !!segurar && !travado; // lido na hora de confirmar: travou no meio, não confirma
   const seg = useRef<Segurador | null>(null);
-  if (segurar && !seg.current) seg.current = criaSegurar(() => quer.current?.(), { pode: () => pode.current });
+  const m = useMotion(!!segurar || progresso !== undefined);
+  if (segurar && m && !seg.current) seg.current = m.criaSegurar(() => quer.current?.(), { pode: () => pode.current });
   useEffect(() => () => seg.current?.solta(), []);
   useEffect(() => { seg.current?.interrompe(); }, [travado, !!segurar, segurarChave]); // travou, desligou ou desarmou: o gesto em curso cai
   const s = segurar && !travado ? seg.current : null, prog = progresso !== undefined;
-  const extra = `${s ? " segura" : ""}${prog ? ` com-enche${progresso === "pronto" ? " pronto" : ""}` : ""}`;
+  const extra = `${segurar && !travado ? " segura" : ""}${prog ? ` com-enche${progresso === "pronto" ? " pronto" : ""}` : ""}`;
   const p = { ...b, type: link ? undefined : b.type ?? "button", href: hrefSeguro(b.href as string | undefined), ref: refEl, class: classeBotao({ v, grande, cheio, cls: `${cls ?? ""}${extra}`.trim() || undefined }),
     "aria-busy": carregando || undefined, "aria-disabled": motivo || (link && (carregando || b.disabled)) ? true : b["aria-disabled"], disabled: !motivo && (carregando || b.disabled),
     // link travado não navega: só explica o motivo (o <a> não tem disabled)

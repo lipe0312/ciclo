@@ -227,3 +227,21 @@ html.modo-on .app>.pilula,html.modo-on .app>.bottom{display:none}
 /* subtítulo do cartão aberto ("Série 1 de 3 · meta 8–12") quebra a linha em vez de cortar em 390 */
 .b-aberto .b-tit p{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
 .b-tit .nw{white-space:nowrap}
+/* #543 séries da timeline: saíram do app.css (CSS inicial) para cá */
+.tl-sets{display:grid;gap:var(--sp-1b);margin-top:var(--sp-3)}
+.tl-set{display:grid;grid-template-columns:24px minmax(0,1fr) 76px 64px 52px;gap:var(--sp-1b);align-items:center;font-size:13px}
+.tl-set.head{min-height:0}
+.tl-set.tempo{grid-template-columns:24px minmax(0,1fr) 146px 52px}
+.tl-medida{margin-bottom:var(--sp-1)}
+.tl-set .prev.outra{opacity:.6;font-style:italic}
+.tl-dica{margin:0}
+.tl-seg{position:relative;display:block;min-width:0}
+.tl-seg .input{width:100%;padding-right:var(--sp-5b)}
+.tl-suf{position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none}
+.tl-set .input{min-height:48px;padding:var(--sp-1b) var(--sp-1b);text-align:center;font-size:17px;font-weight:700}
+.tl-set .prev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-set .ck{width:52px;height:48px;border-radius:var(--r-btn);border:1px solid var(--borda-ctrl);background:var(--sup);display:grid;place-items:center;cursor:pointer}
+.tl-set.done .ck{background:var(--ok);border-color:var(--ok);color:var(--on-cor)}
+.tl-set.done .input{color:var(--sub)}
+.tl-set .ck{min-width:48px;min-height:48px}
+.tl-set .input{min-width:0;min-height:48px}

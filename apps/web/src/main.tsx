@@ -63,8 +63,6 @@ async function boot() {
         import("./lib/diario/estado.ts").then((m) => (m.D.loaded ? m.loadDiario() : undefined))]);
     }, running);
   }
-  const comIA = !!S.features.ai;
-  void import("./lib/voz/index.tsx").then((m) => m.setVozAI(comIA)); // #543 a voz só pesa quando um microfone aparece (Perfil, Diário)
   S.ui.gymId = S.ui.gymId && S.gyms.some((g) => g.id === S.ui.gymId) ? S.ui.gymId : defaultGymFor(today);
   if (!S.ui.minutesSet) { S.ui.minutes = calc().minutes; S.ui.minutesSet = true; S.ui.format = calc().dynamics; }
   if (S.session && !S.session.finishedAt && C.resolveSession(S.session, Date.now()).status === "fechado_auto") autoClose();
