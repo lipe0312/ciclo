@@ -52,11 +52,18 @@ function PorRefeicao({ dia }: { dia: string }) {
 }
 
 /** O cartão do resumo. `refEl` deixa a faixa compacta saber quando ele saiu da tela. */
-export function ResumoDia({ dia, refEl, desliza }: { dia: string; refEl: Ref<HTMLElement>; desliza?: "esq" | "dir" }) {
+export function ResumoDia({ dia, refEl }: { dia: string; refEl: Ref<HTMLElement> }) {
   const d = calc().diet, t = foodTotals(dia), mostrar = preferenciasResumo();
   const { f } = faltaDoDia(dia);
   const batida = !f.sugestoes.length;
-  return <Cartao tag="section" cls="cm-resumo" refEl={refEl} aria-label="Resumo do dia" data-desliza={desliza}>
+  // #529 troca seca: o resumo não remonta (o anel não enche de novo), então o balão aberto do anel/colunas fecha sozinho com o dia, também por teclado
+  // (o balão fecha com um toque fora dele: o evento é o mesmo que ele já escuta)
+  const primeiro = useRef(true);
+  useEffect(() => {
+    if (primeiro.current) { primeiro.current = false; return; }
+    if (typeof PointerEvent === "function") document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  }, [dia]);
+  return <Cartao tag="section" cls="cm-resumo" refEl={refEl} aria-label="Resumo do dia">
     <div class="cm-res-top">
       <Anel valor={t.prot} meta={d.protein} unit="g" nome={`Proteína ${dia === today ? "de hoje" : `de ${longDate(dia)}`}`} />
       <div class="cm-res-d">
@@ -92,11 +99,15 @@ export function FaixaResumo({ dia, alvo, ativa }: { dia: string; alvo: { current
   </button>;
 }
 
-/** Computador: a semana de proteína ao lado do resumo (a completa fica na aba Semana). Escondida no celular por CSS. */
+/** Computador: a semana ao lado do resumo, proteína e calorias lado a lado (a completa fica na aba Semana). Escondida no celular por CSS. */
 export function MiniSemana() {
   const { cur, targets } = foodPanel();
   if (cur.daysLogged === 0) return null;
-  return <GraficoDias cls="cm-mini" titulo="Proteína · 7 dias" nome="Proteína por dia" unit=" g" meta={targets.protein} ordem={2}
-    valor={`${fmt(cur.avgProt!)} g`} sub={`média · meta ${fmt(targets.protein)} g`}
-    dias={cur.days.map((x) => ({ date: x.date, v: x.prot, logged: x.conta, est: x.estimadas.length > 0 }))} />;
+  const dias = (k: "prot" | "kcal") => cur.days.map((x) => ({ date: x.date, v: x[k], logged: x.conta, est: x.estimadas.length > 0 }));
+  return <div class="cm-mini">
+    <GraficoDias titulo="Proteína · 7 dias" nome="Proteína por dia" unit=" g" meta={targets.protein} ordem={2}
+      valor={`${fmt(cur.avgProt!)} g`} sub={`meta ${fmt(targets.protein)} g · ${cur.protPct}%`} dias={dias("prot")} />
+    <GraficoDias titulo="Calorias · 7 dias" nome="Calorias por dia" unit=" kcal" meta={targets.kcal} ordem={3}
+      valor={`${fmt(cur.avgKcal!)} kcal`} sub={`meta ${fmt(targets.kcal)} kcal · ${cur.kcalPct}%`} dias={dias("kcal")} />
+  </div>;
 }
