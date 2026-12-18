@@ -10,14 +10,24 @@ import type { Confianca, InterpretacaoComida, RefeicaoPrevia } from "./comida-co
 import { LIMITE_ITEM, itemGravadoDePrevia, somarItens } from "./comida-correcao.ts";
 import type { ItemGravado, ItemInformado, ItemPreviaInformado } from "./comida-correcao.ts";
 import { TETO, temConferir } from "./porcoes.ts";
+import type { DadoDoUsuario } from "./motivo-falta.ts";
+import { MCP_ORCAMENTO_BYTES, tamanhoJson } from "./mcp.ts";
 
 /** De onde vêm os valores do registro: `app` (o app lê o texto; `itens` completam, #87) ou `informados` (só os itens da IA). */
 export const VALORES = ["app", "informados"] as const;
 export type Valores = (typeof VALORES)[number];
 
-export interface LadoDivergencia { kcal: number; proteina: number; itens: string[] }
+/** Texto da pessoa/IA (nome e quantidade do item) vai sempre marcado como dado; `motivo` só leva constantes do servidor. */
+const dado = (texto: string): DadoDoUsuario => ({ tipo: "dado_do_usuario", texto });
+export interface LadoDivergencia { kcal: number; proteina: number; itens: DadoDoUsuario[] }
 /** O app leu diferente do que a IA informou. `informado: null` = refeição citada no texto sem item informado. */
 export interface Divergencia { refeicao: Meal; informado: LadoDivergencia | null; lidoPeloApp: LadoDivergencia; motivo: string }
+/** Motivos da divergência: só constantes do servidor (os textos da pessoa ficam em `informado.itens`/`lidoPeloApp.itens`, como dado). */
+export const MOTIVO_DIVERGENCIA = {
+  valores: "o total que o app leu do texto difere do informado; vai o informado (o que a pessoa aprovar)",
+  semItem: "o texto cita esta refeição, mas nenhum item informado é dela: ela não sobe",
+  mesmoAlimento: "o item informado parece o mesmo alimento que o app leu com outro nome: os dois vão somar. Se é o mesmo, simule de novo com valores:\"informados\" (só os seus itens)",
+} as const;
 export type InterpretacaoFiel = InterpretacaoComida & { divergencias: Divergencia[] };
 
 type ItemTeto = ItemPreviaInformado & { conferir?: boolean };
@@ -28,7 +38,7 @@ const fmt = (n: number) => String(r1(n)).replace(".", ",");
 const rotulo = (nome: string, quantidade?: string | null) => (quantidade ? `${nome} (${quantidade})` : nome);
 const lado = (itens: readonly { texto: string; kcal: number; prot: number }[]): LadoDivergencia => {
   const t = somarItens(itens);
-  return { kcal: t.kcal, proteina: t.prot, itens: itens.slice(0, LIMITE_ITEM.itens).map((x) => x.texto) };
+  return { kcal: t.kcal, proteina: t.prot, itens: itens.slice(0, LIMITE_ITEM.itens).map((x) => dado(x.texto)) };
 };
 /** Diferença que muda o dia: mais de 15% (mínimo 50 kcal ou 5 g de proteína). */
 const difere = (a: LadoDivergencia, b: LadoDivergencia) =>
@@ -64,11 +74,11 @@ export function interpretacaoInformada(lido: InterpretacaoComida, itens: readonl
     pareadas.add(l);
     if (!l.itens.length) continue;
     const inf = lado(r.itens), app = lado(l.itens);
-    if (difere(inf, app)) divergencias.push({ refeicao: r.refeicao, informado: inf, lidoPeloApp: app, motivo: `o app leu ${app.kcal} kcal e ${fmt(app.proteina)} g; você informou ${inf.kcal} kcal e ${fmt(inf.proteina)} g. Vai o informado (o que a pessoa aprovar)` });
+    if (difere(inf, app)) divergencias.push({ refeicao: r.refeicao, informado: inf, lidoPeloApp: app, motivo: MOTIVO_DIVERGENCIA.valores });
   }
   for (const l of lido.refeicoes) {
     if (pareadas.has(l)) continue;
-    divergencias.push({ refeicao: l.refeicao, informado: null, lidoPeloApp: lado(l.itens), motivo: `o texto cita ${MEAL_NM[l.refeicao].toLowerCase()}, mas nenhum item informado é dela: ela não sobe` });
+    divergencias.push({ refeicao: l.refeicao, informado: null, lidoPeloApp: lado(l.itens), motivo: MOTIVO_DIVERGENCIA.semItem });
   }
   return {
     data: lido.data, dataRelativa: lido.dataRelativa, refeicoes, total: somarItens(refeicoes.map((r) => ({ kcal: r.kcal, prot: r.prot }))),
@@ -91,7 +101,7 @@ export function divergenciasMisto(lido: InterpretacaoComida, extras: readonly It
     if (!parecidos.length) continue;
     out.push({
       refeicao: alvo, informado: lado([itemDaPrevia(x)]), lidoPeloApp: lado(parecidos),
-      motivo: `"${x.nome}" parece o mesmo alimento que o app leu como "${parecidos.map((y) => y.texto).join("\", \"")}": os dois vão somar. Se é o mesmo, simule de novo com valores:"informados" (só os seus itens)`,
+      motivo: MOTIVO_DIVERGENCIA.mesmoAlimento,
     });
   }
   return out;
@@ -104,7 +114,7 @@ export function aplicarTeto<T extends InterpretacaoComida>(i: T): T {
   const refeicoes = (i.refeicoes as RefeicaoTeto[]).map((r) => {
     const itens = r.itens.map((x) => {
       const acima = !!x.fonte && (x.kcal > TETO.kcalItem || x.prot > TETO.protItem);
-      if (acima && !x.conferir) novas.push(`⚠ conferir: ${x.texto} = ${x.kcal} kcal e ${fmt(x.prot)} g de proteína (valor informado) — confirme com a pessoa`);
+      if (acima && !x.conferir) novas.push(`⚠ conferir: item informado com ${x.kcal} kcal e ${fmt(x.prot)} g de proteína (marcado com conferir) — confirme com a pessoa`);
       return acima ? { ...x, conferir: true, confianca: "baixa" as const } : x;
     });
     const t = somarItens(itens);
@@ -133,4 +143,35 @@ export function assinaturaGravacao(linhas: readonly LinhaGravada[]): string {
   const canon = linhas.map((l) => [l.data, l.refeicao, num(l.kcal), num(l.prot, 1), l.itens.map((x) => [x.nome, x.qtd ?? null, x.g == null ? null : num(x.g), num(x.kcal), num(x.prot, 1), x.fonte])]);
   canon.sort((a, b) => (`${a[0]}|${MEALS.indexOf(a[1] as Meal)}` < `${b[0]}|${MEALS.indexOf(b[1] as Meal)}` ? -1 : 1));
   return JSON.stringify(canon);
+}
+
+/** Retorno do confirmar dentro do orçamento do MCP: os itens das refeições ficam até caber; das últimas em diante, os itens
+ *  viram só a contagem (`nItens`), os totais ficam e entra o aviso. Nunca corta o JSON no meio. */
+export const AVISO_ITENS_RESUMIDOS = "itens resumidos para caber na resposta: lista completa no app (Comida, no dia)";
+export function caberNoOrcamento<T extends object>(out: T, limite = MCP_ORCAMENTO_BYTES): T {
+  if (tamanhoJson(out) <= limite) return out;
+  type Ref = { itens?: unknown[]; nItens?: number };
+  const o = structuredClone(out) as T & { refeicoes?: Ref[]; dias?: { refeicoes?: Ref[] }[]; itensResumidos?: string };
+  o.itensResumidos = AVISO_ITENS_RESUMIDOS;
+  const refs = [...(o.refeicoes ?? []), ...(o.dias ?? []).flatMap((d) => d.refeicoes ?? [])].filter((r) => Array.isArray(r.itens));
+  for (let k = refs.length - 1; k >= 0 && tamanhoJson(o) > limite; k--) {
+    refs[k].nItens = refs[k].itens!.length;
+    delete refs[k].itens;
+  }
+  return o;
+}
+
+/** O que o token da prévia guarda de cada item: só o que a gravação usa (o resto já foi mostrado na prévia). Cabe 7 dias cheios
+ *  no limite do token sem mudar uma linha do que vai ao banco. */
+export function paraToken<T extends InterpretacaoComida>(i: T): T {
+  return {
+    ...i, suposicoes: [], duvidas: [],
+    refeicoes: i.refeicoes.map((r) => ({
+      ...r,
+      itens: r.itens.map((x) => {
+        const y = x as ItemPreviaInformado & { conferir?: boolean };
+        return { nome: y.nome, texto: y.texto, key: y.key, g: y.g, faixa: null, kcal: y.kcal, prot: y.prot, confianca: y.confianca, ...(y.fonte ? { fonte: y.fonte } : {}), ...(y.quantidade ? { quantidade: y.quantidade } : {}), ...(y.conferir ? { conferir: true } : {}) };
+      }),
+    })),
+  };
 }

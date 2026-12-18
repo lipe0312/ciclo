@@ -4,7 +4,9 @@
 // o que mudou entre prévia e gravação → 409 sem gravar. Tudo fictício.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { MCP_ORCAMENTO_BYTES } from "@ciclo/core";
 import { call, makeEnv, mcp } from "./fakes.ts";
+import { RESULTADO_MAX, resultadoParaGuardar } from "../src/mcp-previa.ts";
 
 const SP = 3 * 3600e3;
 const dia = (n: number) => new Date(Date.now() - SP + n * 864e5).toISOString().slice(0, 10);
@@ -57,7 +59,8 @@ test("relato do dono: no modo do app, pizza/lasanha/croissant lidos de outro jei
   const p = await tool(env, a.token, "ciclo_comida_registrar", { texto: TEXTO, itens: LEV, simular: true });
   assert.equal(p.previa, true);
   assert.ok(p.divergencia?.length, JSON.stringify(p).slice(0, 400));
-  assert.ok(p.divergencia.some((d: any) => /Croissant/.test(d.informado.itens.join()) && d.lidoPeloApp.itens.length), "croissant × frango puro");
+  assert.ok(p.divergencia.some((d: any) => d.informado.itens.some((x: any) => x.tipo === "dado_do_usuario" && /Croissant/.test(x.texto)) && d.lidoPeloApp.itens.length), "croissant × frango puro");
+  assert.ok(p.divergencia.every((d: any) => !/Croissant|pizza|lasanha|frango/i.test(d.motivo)), "motivo sem texto da pessoa");
   assert.match(p.proximoPasso, /divergencia/);
   assert.match(p.proximoPasso, /cada item/);
 });
@@ -180,4 +183,45 @@ test("valores informados sem itens é recusado", async () => {
   const env = makeEnv();
   const a = await conta(env, "ana");
   assert.match((await tool(env, a.token, "ciclo_comida_registrar", { texto: "almoço: pizza", valores: "informados", simular: true })).erro, /itens/);
+});
+
+test("7 dias com muitos itens: confirmar duas vezes sem 500; o retorno cabe no orçamento (itens até o limite, depois resumo + aviso)", async () => {
+  const env: any = makeEnv();
+  const a = await conta(env, "ana");
+  const comidas = "arroz, feijão, frango grelhado, ovo, pão francês";
+  const texto = ["café", "almoço", "lanche", "jantar", "ceia"].map((m) => `${m}: ${comidas}`).join("; ");
+  const p = await tool(env, a.token, "ciclo_comida_registrar", { dias: Array.from({ length: 7 }, (_, k) => ({ data: dia(-k - 1), texto })), simular: true });
+  assert.equal(p.previa, true, JSON.stringify(p).slice(0, 200));
+  const r1 = await mcp(env, a.token, "ciclo_comida_registrar", { confirmar: p.token });
+  assert.equal(r1.status, 200); assert.ok(!r1.data.result.isError, r1.data.result.content[0].text);
+  const t1 = r1.data.result.content[0].text as string;
+  assert.ok(Buffer.byteLength(t1) <= MCP_ORCAMENTO_BYTES, `${Buffer.byteLength(t1)} bytes`);
+  const ok = JSON.parse(t1);
+  assert.equal(ok.gravado, true); assert.equal(ok.gravadoIgualAPrevia, true);
+  assert.match(ok.itensResumidos, /lista completa no app/);
+  const refs = ok.dias.flatMap((d: any) => d.refeicoes);
+  assert.equal(refs.length, 35);
+  assert.ok(refs.every((r: any) => r.kcal > 0 && (Array.isArray(r.itens) ? r.itens.length === 5 : r.nItens === 5)), "toda refeição com totais; itens ou a contagem");
+  assert.equal(linhasDoLote(env, ok.lote).length, 35);
+  const guardado = env.DB.raw.prepare("SELECT result FROM mcp_previa WHERE result IS NOT NULL").get().result as string;
+  assert.doesNotThrow(() => JSON.parse(guardado), "o guardado é JSON válido");
+  const r2 = await mcp(env, a.token, "ciclo_comida_registrar", { confirmar: p.token });
+  assert.equal(r2.status, 200); assert.ok(!r2.data.result.isError, r2.data.result.content[0].text);
+  const de2 = JSON.parse(r2.data.result.content[0].text);
+  assert.equal(de2.jaConfirmado, true); assert.equal(de2.lote, ok.lote);
+  assert.equal(linhasDoLote(env, ok.lote).length, 35, "repetir não duplica");
+  // prévia antiga com o resultado cortado no meio (antes da #498): o confirmar repetido não quebra
+  env.DB.raw.prepare("UPDATE mcp_previa SET result = ?1").run(guardado.slice(0, 200));
+  const r3 = await mcp(env, a.token, "ciclo_comida_registrar", { confirmar: p.token });
+  assert.equal(r3.status, 200); assert.ok(!r3.data.result.isError);
+  const de3 = JSON.parse(r3.data.result.content[0].text);
+  assert.equal(de3.jaConfirmado, true); assert.match(de3.aviso, /confira/);
+});
+
+test("resultado grande demais para guardar: JSON válido com os campos simples e o aviso, nunca cortado no meio", () => {
+  const grande = { gravado: true, lote: "lt_x", mensagem: "Subi", dias: Array.from({ length: 400 }, (_, k) => ({ data: "2026-11-16", n: k, texto: "x".repeat(100) })) };
+  const g = resultadoParaGuardar(grande);
+  assert.ok(g.length <= RESULTADO_MAX);
+  assert.deepEqual(JSON.parse(g), { gravado: true, lote: "lt_x", mensagem: "Subi", resumido: true, aviso: JSON.parse(g).aviso });
+  assert.equal(resultadoParaGuardar({ a: 1 }), '{"a":1}');
 });

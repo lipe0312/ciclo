@@ -6,11 +6,12 @@ import {
   interpretarComida, itemGravadoDePrevia, lerItensGravados, planejarRegistro, precisaAprovacao, resumoRefeicao, separarDias, validarItem,
 } from "@ciclo/core";
 // #498 o aprovado é a fonte da verdade: valores informados, divergência, teto e assinatura prévia = gravado
-import { VALORES, aplicarTeto, assinaturaGravacao, divergenciasMisto, interpretacaoInformada, linhasDaPrevia } from "@ciclo/core/comida-fiel";
+import { VALORES, aplicarTeto, caberNoOrcamento, paraToken, assinaturaGravacao, divergenciasMisto, interpretacaoInformada, linhasDaPrevia } from "@ciclo/core/comida-fiel";
 import type { Divergencia, InterpretacaoFiel, LinhaGravada, Valores } from "@ciclo/core/comida-fiel";
 import type { ComidaAprovacao, Existente, InterpretacaoComida, ItemInformado, Meal, ModoRegistro, Mudanca, PlanoRefeicao } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { interpretarComIA } from "./porcao-ia.ts";
+import { sha256Hex } from "./auth.ts";
 import { temConferir } from "@ciclo/core/porcoes";
 // os itens da #80 levam `conferir` (fora do plausível); o tipo da #81 não declara o campo, mas ele segue no objeto
 const conferir = (i: InterpretacaoComida) => temConferir(i as unknown as Parameters<typeof temConferir>[0]);
@@ -61,9 +62,11 @@ export const somar = (rows: { kcal: number | null; protein: number | null }[]) =
 interface PayloadRegistro { interp: InterpretacaoComida; modo: ModoRegistro; /** #115 refeições que a pessoa disse que não comeu */ naoComi?: Meal[]; assinatura?: string }
 /** #87 vários dias numa conversa: uma prévia agrupada por dia, uma aprovação, um lote (um desfazer). */
 interface PayloadDias { dias: InterpretacaoComida[]; rotulos: string[]; modo: ModoRegistro; assinatura?: string }
+/** #498 assinatura = SHA-256 da forma canônica (o token guarda 64 caracteres, não uma cópia dos itens). */
+const assinar = (linhas: LinhaGravada[]) => sha256Hex(assinaturaGravacao(linhas));
 /** #498 a assinatura do que a prévia vai gravar (refeição duplicada ou sem item não grava). */
 const assinaturaDe = (dias: { interp: InterpretacaoComida; plano: PlanoRefeicao[] }[]) =>
-  assinaturaGravacao(dias.flatMap((d) => linhasDaPrevia(d.interp, d.plano.map((p) => p.acao !== "duplicado"))));
+  assinar(dias.flatMap((d) => linhasDaPrevia(d.interp, d.plano.map((p) => p.acao !== "duplicado"))));
 const divergenciaDe = (i: InterpretacaoComida): Divergencia[] | undefined => ((i as Partial<InterpretacaoFiel>).divergencias?.length ? (i as InterpretacaoFiel).divergencias : undefined);
 const MAX_DIAS = 7;
 
@@ -156,8 +159,8 @@ function montarDia(env: Env, uid: string, interp: InterpretacaoComida, plano: Pl
 const novoLote = () => `lt_${id().replace(/-/g, "").slice(0, 24)}`;
 
 /** #498 o que vai ao banco tem que ser o que a prévia mostrou: senão nada grava (409, simule de novo), nunca um valor trocado. */
-function conferirAntes(assinatura: string | undefined, vai: LinhaGravada[]) {
-  if (assinatura != null && assinaturaGravacao(vai) !== assinatura) throw new HttpError(409, "o que seria gravado não é mais o que a prévia mostrou (o dia mudou desde a prévia): nada foi gravado. Simule de novo e mostre a prévia nova");
+async function conferirAntes(assinatura: string | undefined, vai: LinhaGravada[]) {
+  if (assinatura != null && (await assinar(vai)) !== assinatura) throw new HttpError(409, "o que seria gravado não é mais o que a prévia mostrou (o dia mudou desde a prévia): nada foi gravado. Simule de novo e mostre a prévia nova");
 }
 /** #498 relê do banco o que o lote gravou e põe nas refeições: o retorno do confirmar é o gravado, não o pedido. */
 async function relerGravado(env: Env, uid: string, lote: string, feitas: Feita[][], datas: string[], assinatura: string) {
@@ -170,7 +173,7 @@ async function relerGravado(env: Env, uid: string, lote: string, feitas: Feita[]
     f.kcal = l.kcal; f.proteina = l.prot;
     f.itens = l.itens.map((x) => ({ item: x.qtd ? `${x.nome} (${x.qtd})` : x.nome, g: x.g, kcal: x.kcal, proteina: x.prot, fonte: x.fonte }));
   }));
-  return assinaturaGravacao(linhasLidas) === assinatura;
+  return (await assinar(linhasLidas)) === assinatura;
 }
 const CONFIRA = "Confira `refeicoes[].itens` (o gravado, relido do banco) contra o que a pessoa aprovou. Não corrija nada por conta própria: se algo estiver diferente, avise a pessoa; correção só com prévia nova e o sim dela.";
 
@@ -183,20 +186,20 @@ async function gravarRegistro(env: Env, uid: string, p: PayloadRegistro, modoCon
   const stmts: D1PreparedStatement[] = [];
   const vai: LinhaGravada[] = [];
   const feitas = montarDia(env, uid, interp, plano.refeicoes, lote, now, stmts, dia, vai);
-  conferirAntes(p.assinatura, vai);
+  await conferirAntes(p.assinatura, vai);
   const naoComi = [...new Set(p.naoComi ?? [])];
   for (const meal of naoComi) stmts.push(marcarNaoComi(env, uid, { date: interp.data, meal }, "mcp", now));
   if (stmts.length) await env.DB.batch(stmts);
-  const confere = await relerGravado(env, uid, lote, [feitas], [interp.data], p.assinatura ?? assinaturaGravacao(vai));
+  const confere = await relerGravado(env, uid, lote, [feitas], [interp.data], p.assinatura ?? (await assinar(vai)));
   const total = somar(await doDia(env, uid, interp.data));
   const nomes = feitas.filter(gravou).map((f) => MEAL_NM[f.refeicao].toLowerCase() + (f.substituiuEstimativa ? ` (${f.substituiuEstimativa})` : ""));
-  return {
+  return caberNoOrcamento({ // #498 o gravado volta inteiro até o orçamento do MCP; além dele, totais + nº de itens e o aviso
     gravado: nomes.length > 0, data: interp.data, lote, refeicoes: feitas, totalDoDia: total, naoComi: naoComi.length ? naoComi : undefined,
     gravadoIgualAPrevia: nomes.length ? confere : undefined, proximoPasso: nomes.length ? CONFIRA : undefined,
     mensagem: nomes.length
       ? `Subi ${nomes.join(" e ")}: ${br(feitas.reduce((s, f) => s + f.kcal, 0))} kcal, ${virg(feitas.reduce((s, f) => s + f.proteina, 0))} g de proteína. No dia: ${br(total.kcal)} kcal e ${total.prot} g. Ajuste no app em Comida${interp.data === today() ? " → hoje" : ` → ${interp.data}`}.`
       : "Nada novo para subir (já estava registrado ou não reconheci).",
-  };
+  });
 }
 
 /** Vários dias: lê e planeja cada dia; qualquer refeição já existente sem `modo` → 409 (antes de gastar o token). */
@@ -212,17 +215,17 @@ async function gravarDias(env: Env, uid: string, p: PayloadDias, modo: ModoRegis
   const lote = novoLote(), now = Date.now(), stmts: D1PreparedStatement[] = [];
   const vai: LinhaGravada[] = [];
   const feitas = planos.map((x) => montarDia(env, uid, x.interp, x.plano.refeicoes, lote, now, stmts, x.dia, vai));
-  conferirAntes(p.assinatura, vai);
+  await conferirAntes(p.assinatura, vai);
   if (stmts.length) await env.DB.batch(stmts); // um lote do D1: tudo ou nada
-  const confere = await relerGravado(env, uid, lote, feitas, planos.map((x) => x.interp.data), p.assinatura ?? assinaturaGravacao(vai));
+  const confere = await relerGravado(env, uid, lote, feitas, planos.map((x) => x.interp.data), p.assinatura ?? (await assinar(vai)));
   const dias = await Promise.all(planos.map(async (x, n) => ({ data: x.interp.data, rotulo: p.rotulos[n], refeicoes: feitas[n], totalDoDia: somar(await doDia(env, uid, x.interp.data)) })));
   const gravados = dias.filter((d) => d.refeicoes.some(gravou));
-  return {
+  return caberNoOrcamento({
     gravado: gravados.length > 0, lote, dias, gravadoIgualAPrevia: gravados.length ? confere : undefined, proximoPasso: gravados.length ? CONFIRA : undefined,
     mensagem: gravados.length
       ? `Subi ${gravados.map((d) => `${d.rotulo} (${d.data}): ${br(d.refeicoes.reduce((s, f) => s + f.kcal, 0))} kcal`).join("; ")}. Ajuste no app em Comida, escolhendo o dia.`
       : "Nada novo para subir (já estava registrado ou não reconheci).",
-  };
+  });
 }
 
 const modoDe = (v: unknown): ModoRegistro | null => (v == null ? null : oneOf(v, "modo", ["auto", "complementar", "substituir"] as const));
@@ -310,8 +313,8 @@ async function registrar(a: Args, env: Env, uid: string) {
     const plano = planejarRegistro(interp, existentes(dia), modo);
     // #80 teto de sanidade: "⚠ conferir" nunca grava sem confirmação, qualquer que seja a preferência; #498 divergência também não
     if (a.simular === true || precisaAprovacao(pref, interp, plano.precisaEscolha) || conferir(interp) || diverge(interp)) {
-      const assinatura = assinaturaDe([{ interp, plano: plano.refeicoes }]);
-      const token = await criarPrevia(env, uid, "comida_registrar", { interp, modo, naoComi, assinatura } satisfies PayloadRegistro);
+      const assinatura = await assinaturaDe([{ interp, plano: plano.refeicoes }]);
+      const token = await criarPrevia(env, uid, "comida_registrar", { interp: paraToken(interp), modo, naoComi, assinatura } satisfies PayloadRegistro);
       const faltando = await faltandoNoDia(env, uid, interp, plano.refeicoes, dia, naoComi);
       return { ...previaRegistro(interp, plano.refeicoes, dia, token, faltando), aviso: AVISO_DADO };
     }
@@ -333,7 +336,7 @@ async function registrar(a: Args, env: Env, uid: string) {
   const pior = p.dias.some((i) => i.confianca === "baixa") ? "baixa" as const : "media" as const;
   const escolher = planos.some((x) => x.plano.precisaEscolha);
   if (a.simular === true || precisaAprovacao(pref, { duvidas, confianca: pior }, escolher) || p.dias.some(conferir) || p.dias.some(diverge)) {
-    const token = await criarPrevia(env, uid, "comida_registrar", { ...p, assinatura: assinaturaDe(planos.map((x) => ({ interp: x.interp, plano: x.plano.refeicoes }))) } satisfies PayloadDias);
+    const token = await criarPrevia(env, uid, "comida_registrar", { ...p, dias: p.dias.map(paraToken), assinatura: await assinaturaDe(planos.map((x) => ({ interp: x.interp, plano: x.plano.refeicoes }))) } satisfies PayloadDias);
     return {
       previa: true, token, expiraEmMin: 15, aviso: AVISO_DADO,
       dias: planos.map((x, n) => {
