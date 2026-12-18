@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import { call, makeEnv } from "./fakes.ts";
 import { assinar, criar, novoAutenticador } from "../../../packages/core/test/fake-autenticador.ts";
 import type { Autenticador } from "../../../packages/core/test/fake-autenticador.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
 
 export const SETUP = "setup-ficticio-0123456789";
 /** E-mail fictício do dono nos testes (o de verdade é o secret OWNER_EMAIL; nunca no repositório). */
 export const DONO_EMAIL = "dona@exemplo.com";
 /** Cadastro (#62, #173): sobrenome, 18+ e aceite; o sexo (opcional desde a #173) fica para os testes que conferem o valor salvo. */
-export const CAD = { sobrenome: "Fictícia", sexo: "feminino", aceite: true, maior18: true } as const;
+// #376 o corpo legado só vale com a versão vigente de cada item (a da caixa exibida)
+export const CAD = { sobrenome: "Fictícia", sexo: "feminino", aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao }, maior18: true } as const;
 export const ORIGEM = { origin: "http://localhost:8791", rpId: "localhost" };
 let ipN = 0;
 /** Cada cerimônia sai de um "IP" diferente para o limite de /auth/* não atrapalhar (ele tem teste próprio). */

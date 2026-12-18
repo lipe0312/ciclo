@@ -139,8 +139,8 @@ test("B1: o selo dos Termos cobre o texto EXATO da caixa exibida (com a frase de
   const CAIXA = "Li e aceito os Termos do piloto, e consinto com o uso dos meus dados de saúde para montar o meu treino";
   assert.equal(rotuloDaCaixa("termos", CATALOGO), CAIXA);
   assert.equal(SAUDE_NOS_TERMOS, "e consinto com o uso dos meus dados de saúde para montar o meu treino");
-  assert.equal(conteudoDoItem("termos", CATALOGO), `${CAIXA}\n[]\n${TERMOS_CAIXA_VERSAO}`);
-  assert.equal(SELOS_CONSENT[`termos@${TERMOS_CAIXA_VERSAO}`], sha(`${CAIXA}\n[]\n2026-12-18`));
+  assert.equal(conteudoDoItem("termos", CATALOGO), `${CAIXA}\n[]\n${TERMOS_CAIXA_VERSAO}\ntermos@2026-11-14`, "A-b: a caixa amarra a versão do texto dos Termos");
+  assert.equal(SELOS_CONSENT[`termos@${TERMOS_CAIXA_VERSAO}`], sha(`${CAIXA}\n[]\n2026-12-18\ntermos@2026-11-14`));
   assert.equal(hashDoItem("termos", CATALOGO), SELOS_CONSENT["termos@2026-12-18"], "o aceite dos Termos grava o selo da caixa");
   const outroRotulo = { ...CATALOGO, termos: { ...CATALOGO.termos, rotulo: "Termos de uso" } };
   assert.notEqual(sha(conteudoDoItem("termos", outroRotulo)), SELOS_CONSENT["termos@2026-12-18"], "rótulo novo sem versão nova não bate com o selo");
@@ -159,4 +159,53 @@ test("A2: quem aceitou a caixa antiga dos Termos cai no re-aceite só dos Termos
   assert.equal(validarAceite(b.itens, CATALOGO).ok, true);
   assert.equal(conferirVersoes(["termos"], b.versoes, CATALOGO).ok, true);
   assert.deepEqual(conferirVersoes(["termos"], { termos: CONSENT_VERSAO.termos }, CATALOGO).mudaram, ["termos"], "a caixa antiga não vale como a nova");
+});
+
+test("sha256Hex (síncrono) bate com o node:crypto, inclusive acentos e as bordas de bloco", async () => {
+  const { createHash } = await import("node:crypto");
+  const { sha256Hex } = await import("../src/sha256.ts");
+  for (const t of ["", "abc", "ação", "x".repeat(55), "x".repeat(56), "x".repeat(64), "é".repeat(200)]) assert.equal(sha256Hex(t), createHash("sha256").update(t).digest("hex"), String(t.length));
+});
+
+test("A-b: subir a versão do texto dos Termos sem subir a da caixa faz o selo não bater (sem prova e a trava acusa)", async () => {
+  const { CONSENT_VERSAO } = await import("../src/cadastro.ts");
+  const { hashDoItem, pendenciasDePublicacao, TERMOS_CAIXA_VERSAO, SELOS_CONSENT } = await import("../src/consentimento.ts");
+  const antes = CONSENT_VERSAO.termos;
+  (CONSENT_VERSAO as Record<string, string>).termos = "2027-01-01";
+  try {
+    assert.equal(hashDoItem("termos", CATALOGO), null);
+    assert.ok(pendenciasDePublicacao(CATALOGO).some((p) => p.startsWith("termos: o texto da caixa mudou")));
+  } finally { (CONSENT_VERSAO as Record<string, string>).termos = antes; }
+  assert.equal(hashDoItem("termos", CATALOGO), SELOS_CONSENT[`termos@${TERMOS_CAIXA_VERSAO}`]);
+});
+
+test("A-c: hashDoItem só devolve o selo se ele bate com a caixa de AGORA; ligar a saúde sem versão nova = null e a trava acusa", async () => {
+  const { hashDoItem, pendenciasDePublicacao, SELOS_CONSENT } = await import("../src/consentimento.ts");
+  assert.deepEqual(pendenciasDePublicacao(CATALOGO), [], "hoje: tudo bate");
+  const saudeLigada: Catalogo = { ...CATALOGO, saude_dados: { ...CATALOGO.saude_dados, vigente: true } };
+  assert.equal(hashDoItem("termos", saudeLigada), null, "a caixa dos Termos perdeu a frase de saúde e o selo antigo não vale");
+  assert.ok(pendenciasDePublicacao(saudeLigada).includes("termos: o texto da caixa mudou sem versão nova (suba a versão e o selo)"));
+  const rotuloMexido: Catalogo = { ...CATALOGO, termos: { ...CATALOGO.termos, rotulo: "Termos" } };
+  assert.equal(hashDoItem("termos", rotuloMexido), null);
+  // os outros selos seguem valendo com os textos publicados
+  const pub = (await import("../src/consentimento.ts")).TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
+  assert.equal(hashDoItem("saude_dados", PUBLICADO, pub), SELOS_CONSENT["saude_dados@2026-12-12"]);
+});
+
+test("A-d: o texto de retirar de cada item bate com validarRevogacao e consequenciaDeRevogar", async () => {
+  const { EFEITO_RETIRAR, RETIRAR_APAGANDO, consequenciaDeRevogar, estadoConsent, textoDeRetirar, validarRevogacao } = await import("../src/consentimento.ts");
+  const est = estadoConsent(ITENS_CONSENT.map((i) => ({ item: i, acao: "aceito" as const, versao: PUBLICADO[i].versao, em: 1 })), PUBLICADO);
+  for (const i of ITENS_CONSENT) {
+    const t = textoDeRetirar(i, PUBLICADO), v = validarRevogacao({ [i]: true }, est, PUBLICADO, true), c = consequenciaDeRevogar(i, PUBLICADO);
+    if (!PUBLICADO[i].revogavel) {
+      assert.equal(t, RETIRAR_APAGANDO, i);
+      assert.ok(!v.ok && v.erros.some((e) => /só se revoga apagando a conta/.test(e)), `${i}: o servidor também só retira apagando`);
+      assert.equal(c.efeito, "apagar_conta", i);
+    } else {
+      assert.ok(v.ok, `${i}: revogável no servidor`);
+      if (c.efeito === "so_le_exporta_apaga") { assert.equal(t, EFEITO_RETIRAR, i); assert.ok(c.texto.startsWith(EFEITO_RETIRAR), i); }
+      else assert.equal(t, c.texto, i);
+    }
+  }
+  assert.equal(textoDeRetirar("termos"), "Para retirar este aceite, é preciso apagar a conta.");
 });

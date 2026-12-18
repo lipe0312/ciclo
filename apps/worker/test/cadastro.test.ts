@@ -9,6 +9,7 @@ import { call } from "./fakes.ts";
 import { DONO_EMAIL, ORIGEM, cadastro, contaPorConvite, convite, cookieDe, dono, envConta, ip, registrar, treino } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import type { Autenticador } from "../../../packages/core/test/fake-autenticador.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
 
 const as = (env: any, cookie: string, m: string, p: string, body?: unknown, headers: Record<string, string> = {}) => call(env, m, p, { user: cookie, body, headers });
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -136,7 +137,7 @@ test("aceite LGPD: gravado no cadastro com versão e data (IP só em hash); vers
   assert.equal(acc.status, 200); assert.equal(acc.data.aceitePendente, true);
   assert.equal((await as(env, ana.cookie, "GET", "/api/account/export")).status, 200);
   assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { termos: "velha", privacidade: CONSENT_VERSAO.privacidade })).status, 400);
-  assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { ...CONSENT_VERSAO })).status, 200);
+  assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao })).status, 200);
   assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).status, 200);
   assert.ok((await as(env, ana.cookie, "GET", "/api/account/export")).data.consent.length >= 2, "aceites no export");
 });
@@ -239,6 +240,6 @@ test("convite sem e-mail (anterior à #62) é recusado; MCP espera o aceite de v
   const uid = await uidDe(env, ana.cookie);
   env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, 'privacidade', 'velha', ?2)").run(uid, Date.now());
   const r = await rpc(); assert.equal(r.status, 403); assert.equal(r.data.code, "aceite");
-  assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { ...CONSENT_VERSAO })).status, 200);
+  assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao })).status, 200);
   assert.equal((await rpc()).status, 200);
 });

@@ -447,7 +447,8 @@ test("#376 hoje (saúde desligada): nenhuma caixa de item desligado; a frase da 
   const rotulos = caixas(raiz).map((c) => texto(c.parentNode!));
   assert.equal(rotulos[0], "Li e aceito os Termos do piloto, e consinto com o uso dos meus dados de saúde para montar o meu treino");
   assert.equal(rotulos[1], "Li e aceito a Política de privacidade");
-  assert.match(texto(raiz), /Sem este aceite a conta não é criada/);
+  assert.match(texto(raiz), /Sem este aceite a conta não é criada\. Para retirar este aceite, é preciso apagar a conta\./, "A-d: termos não se revogam sozinhos");
+  assert.ok(!/bloqueado nesta conta/.test(texto(raiz)), "o efeito de item revogável não aparece nos Termos");
   assert.ok(!texto(raiz).includes("Seus dados fora do Brasil") && !texto(raiz).includes("Medição de uso"));
   await marcarTodas(raiz); enviar(raiz, "Continuar"); await tick();
   assert.ok(texto(raiz).includes("Sua idade"));

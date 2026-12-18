@@ -4,6 +4,7 @@
 // Os textos dos itens novos são RASCUNHO v1 (docs/legal): `vigente: false` = o mecanismo está pronto e DESLIGADO. Publicar =
 // ligar `vigente`, pôr a data em `TEXTOS_LEGAIS.publicadoEm` e subir a versão (passo a passo em docs/legal/README.md).
 import { CONSENT_VERSAO, MAIOR18_VERSAO } from "./cadastro.ts";
+import { sha256Hex } from "./sha256.ts";
 
 export const ITENS_CONSENT = ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"] as const;
 export type ItemConsent = (typeof ITENS_CONSENT)[number];
@@ -160,12 +161,16 @@ export function itensPendentes(eventos: readonly EventoAceite[], cat: Catalogo =
 export const itensDeReaceite = (cat: Catalogo = CATALOGO): ItemConsent[] => ITENS_CONSENT.filter((i) => cat[i].vigente && cat[i].obrigatorio && cat[i].reaceita);
 
 /** O que o aceite de um item mostra à pessoa, byte a byte: rótulo, operadores (JSON) e versão. É o que o selo (SHA-256) cobre. */
-export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => `${rotuloDaCaixa(item, cat)}\n${JSON.stringify(cat[item].operadores ?? [])}\n${cat[item].versao}`;
+export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => {
+  const d = cat[item], base = `${rotuloDaCaixa(item, cat)}\n${JSON.stringify(d.operadores ?? [])}\n${d.versao}`;
+  // #376 selo da caixa: amarra também a versão do TEXTO a que a caixa remete (subiu CONSENT_VERSAO.termos sem subir a caixa = selo não bate)
+  return d.seloDaCaixa && (d.doc === "termos" || d.doc === "privacidade") ? `${base}\n${d.doc}@${CONSENT_VERSAO[d.doc]}` : base;
+};
 
 /** Selo de cada item por `item@versão`: SHA-256 de `conteudoDoItem`. Tabela FIXA: mudar o rótulo ou os operadores sem subir a versão do item
  *  faz o teste (`consentimento-375.test.ts`) recalcular, divergir e falhar. Mudou o conteúdo → versão nova + selo novo aqui. */
 export const SELOS_CONSENT: Readonly<Record<string, string>> = {
-  "termos@2026-12-18": "2bcf82f68df174c93f310859b9146880159c9ca713f3236b062bcccc19b98975", // #376 a caixa dos Termos com a frase de saúde
+  "termos@2026-12-18": "06ec7f5d626574d28b37f647b599435ee35c89401789656f8d8540f57f2d5403", // #376 a caixa dos Termos com a frase de saúde
   "aviso_saude@2026-12-12": "a92f78edd6f6c8266460740ea1f0a293f9319ec0d0a4443f93c9873c9122d826",
   "saude_dados@2026-12-12": "033e77125f365039f4ecccec0734e6892c943eaa5a47956414ae3ba18e4710ec",
   "transferencia_internacional@2026-12-12": "4373c8314823ee741e578d56fa18ee9458a86c4d48052fd79374b2724d69c625",
@@ -181,7 +186,9 @@ export function hashDoItem(item: ItemConsent, cat: Catalogo = CATALOGO, textos: 
   const d = cat[item];
   // #376 selo da caixa: a prova é do texto exibido na caixa (conteudoDoItem), não depende de texto de docs/legal publicado
   const publicado = !!d.seloDaCaixa || (!!d.doc && textos.some((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null));
-  return (publicado && SELOS_CONSENT[`${item}@${d.versao}`]) || null;
+  const selo = publicado ? SELOS_CONSENT[`${item}@${d.versao}`] : undefined;
+  // #376 o selo só vale se ainda bate com o que a tela mostra AGORA (catálogo atual): mudou sem versão nova = sem prova (e a trava acusa)
+  return selo && sha256Hex(conteudoDoItem(item, cat)) === selo ? selo : null;
 }
 /** "O que mudou" (5 linhas) do texto vigente do item, para o re-aceite. Vazio se não houver texto publicado dessa versão. */
 export function resumoDoQueMudou(item: ItemConsent, cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string[] {
@@ -215,10 +222,11 @@ export function aceiteLegado(b: Record<string, unknown>, cat: Catalogo = CATALOG
   const r: Partial<Record<ItemConsent, true>> = {};
   if (!legadoPermitido(cat)) return r;
   const a = b.aceite;
-  if (a === true) { r.termos = true; r.privacidade = true; }
-  else if (objeto(a) || (!("aceite" in b) && ("termos" in b || "privacidade" in b))) {
+  // #376 só com a versão VIGENTE do item (a da caixa exibida): `aceite: true` (sem versão) e a versão antiga não aceitam nada. O app antigo
+  // cai no 400 e, recarregado, no re-aceite novo: o selo da caixa nova nunca é gravado para um texto que não foi exibido.
+  if (objeto(a) || (!("aceite" in b) && ("termos" in b || "privacidade" in b))) {
     const o = objeto(a) ? a : b;
-    for (const d of ["termos", "privacidade"] as const) if (o[d] === CONSENT_VERSAO[d]) r[d] = true;
+    for (const d of ["termos", "privacidade"] as const) if (o[d] === cat[d].versao) r[d] = true;
   }
   if (b.maior18 === true) r.maior18 = true;
   return r;
@@ -240,6 +248,14 @@ export const PRAZO_ELIMINACAO_DIAS = 15;
 /** #376 O efeito real de retirar saúde ou transferência (`so_le_exporta_apaga`): o servidor bloqueia tudo menos ler a própria conta e os
  *  aceites, baixar, apagar e aceitar. A MESMA frase vai no cadastro (o que acontece se recusar depois) e em consequenciaDeRevogar. */
 export const EFEITO_RETIRAR = "Se você retirar depois, o app fica bloqueado nesta conta: dá só para baixar os seus dados, apagar a conta ou aceitar de novo.";
+/** #376 O que a tela diz sobre retirar o aceite de um item, a partir da MESMA regra do servidor: não revogável (validarRevogacao recusa,
+ *  consequenciaDeRevogar = apagar_conta) → só apagando a conta; que bloqueia → EFEITO_RETIRAR; o resto → o texto da consequência. */
+export const RETIRAR_APAGANDO = "Para retirar este aceite, é preciso apagar a conta.";
+export function textoDeRetirar(item: ItemConsent, cat: Catalogo = CATALOGO): string {
+  if (!cat[item].revogavel) return RETIRAR_APAGANDO;
+  const c = consequenciaDeRevogar(item, cat);
+  return c.efeito === "so_le_exporta_apaga" ? EFEITO_RETIRAR : c.texto;
+}
 export interface Consequencia {
   efeito: EfeitoRevogar;
   /** O que acontece com a pessoa ao revogar, em português simples. [advogado] */
@@ -299,6 +315,10 @@ export function pendenciasDePublicacao(cat: Catalogo = CATALOGO, textos: readonl
     const d = cat[i];
     if (!d.vigente) continue;
     for (const o of d.operadores ?? []) if (/a conferir|fora do brasil/i.test(o.pais)) r.push(`${i}: o país de ${o.nome} ainda está "${o.pais}"`);
+    // #376 item com selo: o selo tem de bater com o que a caixa mostra agora (ex.: ligar a saúde muda a caixa dos Termos → versão e selo novos)
+    const selo = SELOS_CONSENT[`${i}@${d.versao}`];
+    if (d.seloDaCaixa && !selo) r.push(`${i}: sem selo para a versão ${d.versao} da caixa`);
+    if (selo && sha256Hex(conteudoDoItem(i, cat)) !== selo) r.push(`${i}: o texto da caixa mudou sem versão nova (suba a versão e o selo)`);
   }
   return r;
 }

@@ -106,19 +106,23 @@ test("recusa: o item tem de vir explicitamente true (nada de 'true', 1, objeto, 
 });
 
 test("legado: o corpo antigo (aceite: true | { termos: versão, privacidade: versão }, maior18: true) vira itens true; versão errada não vale", () => {
-  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }), { termos: true, privacidade: true, maior18: true });
-  assert.deepEqual(aceiteLegado({ aceite: { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade } }), { termos: true, privacidade: true });
-  assert.deepEqual(aceiteLegado({ termos: CONSENT_VERSAO.termos, privacidade: "velha" }), { termos: true });
+  // #376 só com a versão vigente de cada item (a da caixa exibida): `aceite: true` e a versão antiga dos Termos não aceitam nada
+  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }), { maior18: true });
+  assert.deepEqual(aceiteLegado({ aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao } }), { termos: true, privacidade: true });
+  assert.deepEqual(aceiteLegado({ aceite: { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade } }), { privacidade: true }, "caixa antiga dos Termos não vale");
+  assert.deepEqual(aceiteLegado({ termos: CATALOGO.termos.versao, privacidade: "velha" }), { termos: true });
   assert.deepEqual(aceiteLegado({ aceite: "true", maior18: "true" }), {});
   assert.deepEqual(aceiteLegado({ aceite: 1 }), {});
 });
 
 test("cadastro: todos os itens obrigatórios vigentes, ou a conta não nasce", () => {
-  assert.deepEqual(aceiteDoCadastro({ aceite: true, maior18: true }, CATALOGO), { ok: true, itens: ["termos", "privacidade", "maior18"], faltam: [] });
-  assert.deepEqual(aceiteDoCadastro({ aceite: true }, CATALOGO).faltam, ["maior18"]);
+  const LEG = { aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao } };
+  assert.deepEqual(aceiteDoCadastro({ ...LEG, maior18: true }, CATALOGO), { ok: true, itens: ["termos", "privacidade", "maior18"], faltam: [] });
+  assert.deepEqual(aceiteDoCadastro(LEG, CATALOGO).faltam, ["maior18"]);
+  assert.deepEqual(aceiteDoCadastro({ aceite: true, maior18: true }, CATALOGO).faltam, ["termos", "privacidade"], "#376 sem versão não vale");
   assert.deepEqual(aceiteDoCadastro({}, CATALOGO).faltam, ["termos", "privacidade", "maior18"]);
   // publicado: o formato novo (`itens`) com tudo true; o legado sozinho não cobre saúde nem transferência
-  assert.deepEqual(aceiteDoCadastro({ aceite: true, maior18: true }, PUBLICADO).faltam, ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "maior18"], "legado desligado: só o formato novo vale");
+  assert.deepEqual(aceiteDoCadastro({ ...LEG, maior18: true }, PUBLICADO).faltam, ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "maior18"], "legado desligado: só o formato novo vale");
   const novo = Object.fromEntries(itensExigidosNoCadastro(PUBLICADO).map((i) => [i, true]));
   assert.equal(aceiteDoCadastro({ itens: novo }, PUBLICADO).ok, true);
   assert.deepEqual(aceiteDoCadastro({ itens: { ...novo, saude_dados: "true" } }, PUBLICADO).faltam, ["saude_dados"]);
@@ -164,8 +168,9 @@ test("consequência de revogar: efeito, prazo de eliminação (15 dias, Polític
 test("legado: o corpo antigo `aceite: true` só vale enquanto só termos, privacidade e 18+ são exigidos", () => {
   assert.equal(legadoPermitido(CATALOGO), true);
   assert.equal(legadoPermitido(PUBLICADO), false, "com saúde em vigor, 'aceito tudo' não é consentimento específico");
-  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }, PUBLICADO), {});
-  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }, CATALOGO), { termos: true, privacidade: true, maior18: true });
+  const LEG = { aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao }, maior18: true };
+  assert.deepEqual(aceiteLegado(LEG, PUBLICADO), {});
+  assert.deepEqual(aceiteLegado(LEG, CATALOGO), { termos: true, privacidade: true, maior18: true });
   // um opcional ligado não tira o legado (não é exigido no cadastro)
   assert.equal(legadoPermitido({ ...CATALOGO, transferencia_osm: { ...CATALOGO.transferencia_osm, vigente: true } }), true);
 });

@@ -3,7 +3,7 @@
 // Ligados pelo dono, entram sozinhos: "Seus dados de saúde" em tela própria, a transferência internacional (quem recebe e o país), o aviso
 // de saúde e a medição opcional ("Agora não" tão fácil quanto aceitar). Cada item numa caixa própria, nenhuma marcada ao abrir; o texto da
 // caixa vem de rotuloDaCaixa (nome do catálogo, o mesmo do re-aceite e do selo). Também usado pelo re-aceite (Caixa).
-import { CATALOGO, EFEITO_RETIRAR, rotuloDaCaixa } from "@ciclo/core/consentimento";
+import { CATALOGO, rotuloDaCaixa, textoDeRetirar } from "@ciclo/core/consentimento";
 import type { Catalogo, DefPasso, Escolhas, ItemConsent } from "@ciclo/core/consentimento";
 import { Seg } from "../../lib/ui/index.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
@@ -21,8 +21,8 @@ export function Caixa({ item, esc, marcar, cat = CATALOGO }: { item: ItemConsent
 }
 
 const Lista = ({ linhas }: { linhas: string[] }) => <Cartao tag="section" cls="cad-lista"><ul>{linhas.map((l, k) => <li key={k}>{l}</li>)}</ul></Cartao>;
-/** O que acontece ao recusar e ao retirar depois: a frase de retirar é a mesma de consequenciaDeRevogar (core EFEITO_RETIRAR). */
-const RECUSA = `Sem este aceite a conta não é criada. ${EFEITO_RETIRAR}`;
+/** O que acontece ao recusar e ao retirar depois, pela regra do servidor (core textoDeRetirar: não revogável → só apagando a conta). */
+const recusa = (item: ItemConsent, cat: Catalogo) => `Sem este aceite a conta não é criada. ${textoDeRetirar(item, cat)}`;
 
 /** Título do passo (o aviso sem o item do aviso de saúde em vigor é só o 18+). */
 export const tituloPasso = (p: DefPasso): string => ({
@@ -37,7 +37,7 @@ export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO }: { p: DefPasso;
     <details class="cad-doc"><summary>Ler os {cat.termos.rotulo}</summary><Termos /></details>
     <details class="cad-doc"><summary>Ler a {cat.privacidade.rotulo}</summary><Privacidade /></details>
     {caixas(p.itens)}
-    <p class="tiny sub">{cat.saude_dados.vigente ? "Sem o aceite a conta não é criada." : RECUSA}</p>
+    <p class="tiny sub">{recusa("termos", cat)}</p>
   </>;
   if (p.passo === "saude") return <>
     <p class="sub">Peso, medidas, dores, exames, comida e treinos são dados de saúde. A lei os trata como sensíveis.</p>
@@ -45,7 +45,7 @@ export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO }: { p: DefPasso;
       "Usamos só o que você registra, para montar e ajustar o seu treino e mostrar a sua evolução.",
       "Sem venda, sem anúncio e sem repassar para outros fins.",
       "Você pode baixar, corrigir e apagar tudo no app, quando quiser.",
-      RECUSA,
+      recusa("saude_dados", cat),
     ]} />
     {caixas(p.itens)}
   </>;
@@ -58,7 +58,7 @@ export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO }: { p: DefPasso;
     <Lista linhas={[
       "Lá fora valem as leis de proteção de dados de cada país, que podem proteger menos que a lei brasileira.",
       "Autoridades desses países podem pedir acesso aos dados, pelas leis de lá.",
-      RECUSA,
+      recusa("transferencia_internacional", cat),
     ]} />
     {caixas(p.itens)}
   </>;

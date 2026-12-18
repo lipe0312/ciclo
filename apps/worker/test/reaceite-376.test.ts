@@ -82,3 +82,22 @@ test("B1/A2: cadastro grava o selo da caixa dos Termos; conta com a caixa antiga
   assert.deepEqual({ ...termos() }, { versao: TERMOS_CAIXA_VERSAO, hash: SELOS_CONSENT[`termos@${TERMOS_CAIXA_VERSAO}`], controle: "reaceite" });
   assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).status, 200);
 });
+
+test("A-a: corpo legado só com a versão vigente da caixa; a versão antiga dos Termos ou `aceite: true` = 400 e nada gravado (cai no re-aceite novo)", async () => {
+  const { CONSENT_VERSAO } = await import("@ciclo/core");
+  const env = envConta(); const d = await dono(env); const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
+  const uid = (await as(env, ana.cookie, "GET", "/api/account")).data.account.id;
+  env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, 'termos', ?2, ?3)").run(uid, CONSENT_VERSAO.termos, Date.now());
+  const antes = linhas(env);
+  for (const corpo of [{ ...CONSENT_VERSAO }, { aceite: true }, { aceite: { ...CONSENT_VERSAO } }]) {
+    const r = await as(env, ana.cookie, "POST", "/api/account/consent", corpo);
+    assert.equal(r.status, 400, JSON.stringify(corpo)); assert.equal(r.data.code, "aceite");
+  }
+  assert.equal(linhas(env), antes, "o selo novo não foi gravado para a caixa antiga");
+  assert.deepEqual((await as(env, ana.cookie, "GET", "/api/account/consents")).data.pendentes, ["termos"]);
+  // cadastro pelo app antigo (caixa antiga) também não cria conta
+  const inv = (await (await import("./conta-helpers.ts")).convite(env, d.cookie)).data;
+  const { cadastro, registrar } = await import("./conta-helpers.ts");
+  const velho = await registrar(env, cadastro(inv, "App Antigo", { aceite: { ...CONSENT_VERSAO } }));
+  assert.equal(velho.status, 400); assert.equal(velho.data.code, "aceite");
+});
