@@ -471,6 +471,16 @@ const avisoVisivel = (c) => c.ev("[...document.querySelectorAll('.hm-avisos>div'
 async function responderFaltas(c) {
   for (let i = 0; i < 7; i++) {
     const t = await avisoVisivel(c);
+    // conta criada no fim da semana (sexta a domingo): se hoje é o último dia de treino, o "Só sobrou hoje?" (compensatório) vem antes das
+    // boas-vindas. Depende da data em que o roteiro roda: responde como a pessoa faria, "Deixar a semana fechar assim", e volta à Hoje.
+    if (/Só sobrou hoje\?/.test(t)) {
+      await c.abrir(`${BASE}/#semana`);
+      ok(await c.esperar("[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Deixar a semana fechar assim')", 10000), "a Semana não mostrou a oferta do compensatório");
+      await c.clicar("Deixar a semana fechar assim");
+      ok(await c.esperar("![...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Deixar a semana fechar assim')", 8000), "a oferta do compensatório não saiu");
+      await c.abrir(`${BASE}/#hoje`); ok(await homePronta(c), "o Hoje não voltou");
+      continue;
+    }
     if (!/Não deu\?/.test(t)) return;
     await c.ev("[...document.querySelectorAll('.hm-avisos button')].find((b) => b.offsetParent && b.textContent.trim() === 'Folga planejada')?.click()");
     ok(await c.esperar(`(${JSON.stringify(t)}) !== ([...document.querySelectorAll('.hm-avisos>div')].find((d) => d.offsetParent)?.innerText ?? '')`, 8000), `a falta não saiu do slot (${t.slice(0, 80)})`);
@@ -482,7 +492,7 @@ async function boasVindas(c) {
     await c.abrir(`${BASE}/#hoje`);
     ok(await homePronta(c), `o Hoje não carregou (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
     await responderFaltas(c);
-    ok(await temCartao(c), "sem o cartão de boas-vindas");
+    ok(await temCartao(c), `sem o cartão de boas-vindas (slot: ${JSON.stringify(await c.ev("[...document.querySelectorAll('.hm-avisos>div')].map((d) => (d.offsetParent ? '*' : '') + d.innerText.slice(0, 60))"))}; servidor: ${JSON.stringify(await boasVindasServidor(c))})`);
   }, c);
   await passo("11. #431 Proteína sem registro: o toque abre a folha (não leva à Comida) com o registro rápido, e fechar volta à Hoje", async () => {
     const rot = "[...document.querySelectorAll('.met')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Proteína:'))";
