@@ -1,11 +1,13 @@
 // #89 Rotinas com a sua chave (Cron Trigger do Worker): revisão de domingo, responder os pedidos da caixa e checar a comida
 // do dia. Por rotina: liga/desliga e horário (Brasília); usa a chave desta conversa e o teto dela. O resultado entra na faixa
-// "pedidos na rotina" como proposta, nunca como escrita direta.
+// "pedidos na rotina" como proposta, nunca como escrita direta. #507: Painel, Linha e Liga da #504/#516.
 import { useEffect, useState } from "preact/hooks";
 import { SERVER, api } from "../../lib/api/index.ts";
-
 import { toast } from "../../lib/ui/index.tsx";
-import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Esqueleto } from "../../lib/aviso/index.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { Liga } from "../../lib/ui/liga.tsx";
+import { Painel } from "../../lib/ui/painel.tsx";
 
 type Rotina = { rotina: "revisao" | "pedidos" | "comida"; nome: string; ligada: boolean; hora: number; provedor: string | null };
 const DEMO: Rotina[] = [
@@ -28,15 +30,16 @@ export function RotinasCard({ provedor, nome }: { provedor: string; nome: string
     try { await api("PUT", `/api/chat/rotinas/${r.rotina}`, { ligada: nova.ligada, hora: nova.hora, provedor }); }
     catch { setLista((l) => (l ?? []).map((x) => (x.rotina === r.rotina ? r : x))); toast("Não deu para salvar a rotina"); }
   }
-  return <Cartao cls="ch-rotinas"><h2>Rotinas com a sua chave</h2>
-    <p class="small sub">Rodam sozinhas com a chave do {nome} e o teto dela. O resultado chega em “pedidos na rotina”, para você aprovar.</p>
-    {lista == null ? <p class="small sub">Carregando…</p> : !lista.length ? <p class="small sub">Não deu para carregar as rotinas.</p>
-      : <ul class="ch-rot-lista">{lista.map((r) => <li key={r.rotina} class="row between">
-        <label class="ch-rotina"><input type="checkbox" checked={r.ligada} onChange={(ev) => salvar(r, { ligada: (ev.target as HTMLInputElement).checked })} />{r.nome}</label>
-        <select class="input ch-rot-hora" aria-label={`Horário: ${r.nome}`} value={r.hora} onChange={(ev) => salvar(r, { hora: Number((ev.target as HTMLSelectElement).value) })}>
-          {HORAS.map((h) => <option key={h} value={h}>{String(h).padStart(2, "0")}h</option>)}
-        </select>
-      </li>)}</ul>}
+  return <Painel titulo="Rotinas com a sua chave" cls="ch-rotinas">
+    <p class="small sub ch-nota">Rodam sozinhas com a chave do {nome} e o teto dela. O resultado chega em “pedidos na rotina”, para você aprovar.</p>
+    {lista == null ? <Esqueleto forma="texto" linhas={3} /> : !lista.length ? <p class="small sub">Não deu para carregar as rotinas. Feche e abra de novo.</p>
+      : <div class="ch-rot-lista">{lista.map((r) => <Linha key={r.rotina} titulo={r.nome} sub={r.ligada ? `Ligada · às ${String(r.hora).padStart(2, "0")}h` : "Desligada"}
+        valor={<span class="row ch-rot-ctl">
+          <select class="input ch-rot-hora" aria-label={`Horário: ${r.nome}`} value={r.hora} onChange={(ev) => salvar(r, { hora: Number((ev.target as HTMLSelectElement).value) })}>
+            {HORAS.map((h) => <option key={h} value={h}>{String(h).padStart(2, "0")}h</option>)}
+          </select>
+          <Liga ligado={r.ligada} rotulo={`Ligar: ${r.nome}`} onMuda={(v) => salvar(r, { ligada: v })} />
+        </span>} />)}</div>}
     <p class="tiny sub">A revisão roda só no domingo. Desligue quando quiser.</p>
-  </Cartao>;
+  </Painel>;
 }

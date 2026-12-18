@@ -8,7 +8,8 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Composer as ComposerConversa } from "../../lib/conversa/index.tsx";
 import { chat, enviar, mudou, novaConversa } from "./conversa.ts";
 import type { Envio } from "./conversa.ts";
-import { Botao } from "../../lib/ui/botao.tsx";
+import { BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Liga } from "../../lib/ui/liga.tsx";
 
 export function Composer({ envio, foco, onTexto }: { envio: Envio; foco: number; /** o texto passou a ter (ou deixou de ter) conteúdo */ onTexto: (tem: boolean) => void }) {
   const arquivo = useRef<HTMLInputElement>(null);
@@ -22,10 +23,10 @@ export function Composer({ envio, foco, onTexto }: { envio: Envio; foco: number;
   };
   const acima = <>
     {chat.anexo && <div class="row ch-anexo"><span class="chip sug"><Icon id={chat.anexo.tipo === "pdf" ? "book" : "cam"} />{chat.anexo.nome}</span>
-      <Botao v="texto" aria-label="Tirar o anexo" onClick={() => { chat.anexo = null; mudar(); }}><Icon id="x" /></Botao></div>}
-    {c.modo === "ambos" && c.conector && <label class="ch-rotina tiny">
-      <input type="checkbox" checked={chat.paraRotina} onChange={(e) => { chat.paraRotina = e.currentTarget.checked; mudar(); }} />
-      Mandar para a rotina do {c.conector.nome}</label>}
+      <BotaoIcone icone="x" rotulo="Tirar o anexo" onClick={() => { chat.anexo = null; mudar(); }} /></div>}
+    {c.modo === "ambos" && c.conector && <div class="row ch-rotina">
+      <Liga ligado={chat.paraRotina} rotulo={`Mandar para a rotina do ${c.conector.nome}`} onMuda={(v) => { chat.paraRotina = v; mudar(); }} />
+      <span class="tiny" aria-hidden="true">Mandar para a rotina do {c.conector.nome}</span></div>}
     <input ref={arquivo} type="file" accept={CH.ANEXO_ACCEPT} hidden onChange={(e) => anexar(e.currentTarget.files?.[0])} />
   </>;
   function mudar() { mudou(); }

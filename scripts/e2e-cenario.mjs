@@ -1302,7 +1302,7 @@ async function chat(c) {
     await abrirChat("ia=ambos&rotina=claude&chave=gemini");
     await enviarTexto("primeira");
     ok(await c.esperar("(document.querySelector('.ch-thread')?.innerText ?? '').includes('Proposta · Treino de')", 4000), "o padrão não foi a chave (#89: o demo responde com uma proposta)");
-    await c.ev("document.querySelector('.cv-composer .ch-rotina input').click()");
+    await c.ev("document.querySelector('.cv-composer .ch-rotina [role=switch]').click()"); // #507 o toggle é o Liga
     await enviarTexto("segunda");
     ok(await c.esperar("(document.querySelector('.ch-thread')?.innerText ?? '').includes('Virou um pedido na rotina do Claude')", 4000), "o toggle não mandou para a rotina");
     ok(/\d+ pedidos? na rotina/.test(await c.ev("document.querySelector('.ch-faixa')?.innerText ?? ''")), "sem a faixa");
@@ -1311,13 +1311,13 @@ async function chat(c) {
     await abrirChat("ia=chave&chave=gemini");
     await c.ev("document.querySelector('.cv-chip').click()"); await sleep(200);
     igual(await c.ev("document.querySelector('.cv-composer textarea').value"), "O que treino hoje?", "o chip não preencheu o campo");
-    igual(await c.ev("document.querySelectorAll('.ch-msg').length"), 0, "o chip enviou sozinho");
+    igual(await c.ev("document.querySelectorAll('.cv-eu').length"), 0, "o chip enviou sozinho");
     ok(await c.ev("!!document.querySelector('[aria-label=\"Enviar\"]')"), "com texto o microfone não virou enviar");
     await c.ev("document.querySelector('.cv-composer').requestSubmit()");
     ok(await c.esperar("!!document.querySelector('.ch-prop')", 4000), "sem o cartão de ação");
-    ok(await c.ev("/\\d{2}:\\d{2}/.test(document.querySelector('.ch-msg.eu')?.innerText ?? '')"), "minha bolha sem horário");
-    ok(await c.ev("(document.querySelector('.ch-msg.eu')?.innerText ?? '').includes('Lida')"), "minha bolha sem 'Lida'");
-    ok(await c.ev("!!document.querySelector('.ch-av svg')"), "sem o avatar");
+    ok(await c.ev("/\\d{2}:\\d{2}/.test(document.querySelector('.cv-eu')?.innerText ?? '')"), "minha bolha sem horário");
+    ok(await c.ev("(document.querySelector('.cv-eu')?.innerText ?? '').includes('Lida')"), "minha bolha sem 'Lida'");
+    ok(await c.ev("!!document.querySelector('.cv-av svg')"), "sem o avatar");
     ok(await c.ev("!document.querySelector('.ch-thread img, .ch-thread script')"), "texto virou HTML");
   }, c);
   await passo("#406 aplicar o cartão vale na hora com Desfazer; desfazer devolve o cartão; um foco por vez ao corrigir", async () => {
