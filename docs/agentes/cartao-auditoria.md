@@ -11,7 +11,7 @@ Lido pelo revisor do **outro provedor** (`scripts/revisao-cruzada.mjs`). Complem
 - D. Borda não coberta: vazio, zero, limite, fuso/data, concorrência, offline.
 - E. Simplificação ou duplicação com código existente (cite onde já existe).
 - F. Acessibilidade ou pt-BR na tela (alvo ≥ 44 px, rótulo, foco, cor como único sinal).
-- G. Custo: JS inicial (orçamento 130 KB), consulta N+1, escrita extra no D1.
+- G. Custo: JS inicial (orçamento 126 KB), consulta N+1, escrita extra no D1.
 
 **Regras**
 - Cada achado precisa de um **cenário concreto** (entrada → resultado errado). Sem cenário, não é achado.

@@ -22,6 +22,7 @@ import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje from "./screens/hoje/index.tsx";
 import Treino, { TreinoLentas } from "./screens/treino/index.tsx";
 import { FOLHAS_TREINO } from "./screens/treino/abrir.tsx";
+import { folhasSemana } from "./screens/semana/folhas.tsx";
 import { menu as menuAvatar } from "./screens/conta/avatar.tsx";
 import { Marca } from "./lib/marca/index.tsx";
 import { marcarInicial } from "./lib/lateral/inicial.ts";
@@ -102,7 +103,7 @@ export function App() {
   // #58: staging e túnel avisam que os dados não são os de verdade (o servidor diz em /api/health).
   useEffect(() => { if (SERVER) void import("./lib/ambiente.ts").then((m) => m.avisarAmbiente()); }, []); // baixa à parte (orçamento de JS)
   useEffect(() => { closeSheet(); scrollTo(0, 0); }, [route.screen, route.parts.join("/")]);
-  useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também
+  useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
   // Conta nova: tudo cai nos Primeiros passos até terminar (Conta e o menu ⋯ continuam acessíveis; #71: antes o ⋯ caía de volta aqui).
   const pendente = SERVER && S.onboarding === "pendente";
   const pedida = route.screen === "claude" ? "chat" : route.screen; // #64: a aba virou Chat; #claude antigo continua abrindo

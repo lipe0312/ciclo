@@ -193,5 +193,5 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 - Marca (Esporos, três discos de vidro; abaixo de 24 px, glifo sólido próprio) **só entra depois que o nome final fechar**.
 
 ## Performance (iPhone no 4G)
-- JS inicial ≤ 130 KB gzip (Hoje + Treino); cada tela que baixa ao abrir ≤ 40 KB; pdf.js e Leaflet ≤ 180 KB e só numa ação. `scripts/orcamento-js.mjs` roda no `npm run build` e falha se passar.
+- JS inicial ≤ 126 KB gzip (Hoje + Treino); cada tela que baixa ao abrir ≤ 40 KB; pdf.js e Leaflet ≤ 180 KB e só numa ação. `scripts/orcamento-js.mjs` roda no `npm run build` e falha se passar.
 - Telas fora de Hoje/Treino são `telaLenta` (`lib/tela-lenta`): baixam ao abrir e, no ócio depois da 1ª tela, uma a uma, para o service worker guardar (abre sem sinal).

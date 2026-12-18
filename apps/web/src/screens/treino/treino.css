@@ -101,7 +101,6 @@
 .b-acoes.dois .botao{padding:0 14px;white-space:nowrap}
 .b-acoes .mt-i{width:22px;height:22px}
 .mt-mais{display:grid;gap:10px;flex:none}
-.mt-sec{display:flex;flex-wrap:wrap;gap:8px}
 .mt-tempo{flex:none}
 
 /* Celular apoiado: fonte grande, palco menor, some o texto secundário */
