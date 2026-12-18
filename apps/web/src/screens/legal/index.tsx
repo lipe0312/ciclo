@@ -5,9 +5,12 @@ import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
-import { Icon } from "../../lib/ui/index.tsx";
+import { Icon, Seg } from "../../lib/ui/index.tsx";
 import "../entrar/entrar.css";
+import "./legal.css";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Marca } from "../../lib/marca/index.tsx";
 
 interface Legal { controlador: { nome: string | null; email: string | null }; versoes: Record<C.DocLegal, string> }
 const dataBR = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
@@ -56,12 +59,13 @@ export default function Legal({ route }: { route: Route }) {
   const [legal, setLegal] = useState<Legal | null>(null);
   useEffect(() => { if (SERVER) api<Legal>("GET", "/auth/legal").then(setLegal).catch(() => setLegal(null)); }, []);
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
+  const outro = (d: C.DocLegal) => { location.hash = `#${d}`; };
   return <div class="entrar legal">
-    <div class="brand entrar-brand"><span class="logo"><Icon id="cycle" /></span>Ciclo</div>
-    <h1>{doc === "termos" ? "Termos de uso" : "Privacidade"}</h1>
-    {doc === "termos" ? <Termos /> : <Privacidade controlador={legal?.controlador} />}
-    <nav class="legal-nav" aria-label="Documentos">
-      <a class="link44" href={doc === "termos" ? "#privacidade" : "#termos"}>{doc === "termos" ? "Ler a privacidade" : "Ler os termos"}</a>
+    <Marca cls="entrar-brand" />
+    <header><p class="kicker">Documentos legais</p><h1>{doc === "termos" ? "Termos de uso" : "Privacidade"}</h1></header>
+    <Seg<C.DocLegal> label="Documentos" value={doc} onPick={outro} opts={[["termos", "Termos de uso"], ["privacidade", "Privacidade"]]} />
+    <Cartao tag="article" cls="legal-doc">{doc === "termos" ? <Termos /> : <Privacidade controlador={legal?.controlador} />}</Cartao>
+    <nav class="legal-nav" aria-label="Voltar">
       <Botao onClick={voltar}><Icon id="back" />Voltar</Botao>
     </nav>
   </div>;

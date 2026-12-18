@@ -5,6 +5,7 @@ import { SERVER } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { getSemana, regenerar } from "../semana/estado.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 let oferta: string | null = null, refazendo = false;
 /** Chame ANTES de salvar um lugar novo: devolve o "depois" que marca a oferta se era o 1º lugar da conta. */
@@ -21,11 +22,11 @@ export function OfertaRefazer({ gymId, nome }: { gymId: string; nome: string }) 
     const ok = await regenerar(false);
     refazendo = false; if (ok) oferta = null; commit();
   };
-  return <div class="note lug-refazer" role="status">
+  return <Cartao tag="aside" marcado cls="lug-refazer" role="status">
     <Icon id="cycle" /><div class="lug-refazer-t">
       <p class="small"><b>Primeiro lugar cadastrado.</b> A semana foi montada sem academia. Refazer agora usa os aparelhos de {nome} nos dias que ainda não passaram.</p>
       <div class="lug-refazer-a">
         <Botao v="pri" disabled={refazendo} onClick={() => void refazer()}><Icon id="cycle" />{refazendo ? "Refazendo…" : "Refazer a semana"}</Botao>
         <Botao v="texto" disabled={refazendo} onClick={fechar}>Agora não</Botao></div></div>
-  </div>;
+  </Cartao>;
 }

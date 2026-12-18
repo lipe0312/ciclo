@@ -1,0 +1,9 @@
+/* Vida: duas listas de módulos; no computador lado a lado, esticadas à mesma altura (sem buraco, D-02 §12.1). */
+.vida-intro{margin-bottom:var(--sp-4);max-width:640px}
+.vida-grade{display:grid;gap:var(--sp-4);align-items:stretch}
+@media (min-width:960px){.vida-grade{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vida-sec{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
+.vida-sec>.kicker{margin:0}
+.vida-lista{display:flex;flex-direction:column}
+@media (min-width:960px){.vida-lista{flex:1}.vida-lista>.linha{flex:1;align-items:center}}
+.vida-lista .lin-valor{font-weight:400}

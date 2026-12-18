@@ -4,6 +4,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { CONTA_MUDOU_MSG, ErroApi, api, confirmarFaceId, contaDaTela, entrarComPasskey, erroTexto, temPasskey } from "./passkey.ts";
 import { classeBotao, classeCartao } from "../../lib/ui/classes.ts"; // página própria do build: só as classes, sem o JS do app (#504)
+import { Marca } from "../../lib/marca/index.tsx"; // só SVG, sem estado: cabe na página própria
+import { Dica } from "../../lib/ui/dica.tsx";
 
 interface Info { destino: string; verificado: boolean; conta: { id?: string; nome: string | null } | null; escopos?: string[] }
 type Fase = "carregando" | "pronto" | "voltando" | "vencido";
@@ -54,7 +56,7 @@ export function Autorizar({ req }: { req: string }) {
   }
 
   return <main class="aut">
-    <div class="aut-marca"><span class="aut-logo" aria-hidden="true">C</span>Ciclo</div>
+    <Marca cls="aut-marca" />
     {fase === "carregando" && <p class="sub" role="status">Carregando…</p>}
     {fase === "vencido" && <section class={classeCartao({ cls: "aut-card" })}>
       <h1>Não deu para continuar</h1>
@@ -62,25 +64,25 @@ export function Autorizar({ req }: { req: string }) {
       <p class="small sub aut-p">Volte ao app que pediu a conexão, abra Conectores e tente de novo. O pedido vale por 10 minutos.</p>
     </section>}
     {fase === "voltando" && <section class={classeCartao({ cls: "aut-card" })}><h1>Pronto</h1><p class="sub aut-p" role="status">Voltando para {info?.destino ?? "o app"}…</p></section>}
-    {fase === "pronto" && info && <section class={classeCartao({ cls: "aut-card" })} aria-labelledby="autTitulo">
+    {fase === "pronto" && info && <section class={classeCartao({ vidro: true, cls: "aut-card" })} aria-labelledby="autTitulo">
       <p class="kicker">Conectar ao Ciclo</p>
       <h1 id="autTitulo">Permitir acesso ao seu Ciclo?</h1>
       <div class={`aut-destino${info.verificado ? "" : " nao"}`}>
         <span class="tiny sub">O acesso vai para</span>
         <b class="aut-host">{info.destino}</b>
         {info.verificado
-          ? <span class="badge ok">destino verificado</span>
-          : <span class="badge warn" role="alert">app não verificado: só permita se foi você que abriu isto no seu computador</span>}
+          ? <Dica estado="feito" as="span">destino verificado</Dica>
+          : <Dica estado="atencao" as="span" role="alert">app não verificado: só permita se foi você que abriu isto no seu computador</Dica>}
       </div>
       <ul class="aut-lista">{podeDe(info).map((t) => <li key={t}>{t}</li>)}</ul>
       {!(info.escopos ?? ["escrever"]).includes("escrever") && <p class="tiny sub aut-p">Só leitura: esta conexão não vai registrar nem mudar nada.</p>}
       <p class="tiny sub aut-p">Nada é apagado pela conexão: apagar dados é só no app. Você desliga quando quiser em Perfil → Sua IA.</p>
       {info.conta && <p class="small aut-p">Conta: <b>{info.conta.nome ?? "sua conta"}</b></p>}
-      {!temPasskey() && <p class="small aut-erro" role="alert">Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado.</p>}
+      {!temPasskey() && <Dica estado="atencao" texto role="alert">Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado.</Dica>}
       <button type="button" class={classeBotao({ v: "pri", grande: true, cheio: true, cls: "aut-btn" })} disabled={busy} onClick={() => decidir(true)}>Permitir com Face ID</button>
       <button type="button" class={classeBotao({ cheio: true, cls: "aut-btn" })} disabled={busy} onClick={() => decidir(false)}>Agora não</button>
       {!info.conta && <p class="tiny sub aut-p">Ainda não tem conta no Ciclo? Peça um convite a quem administra o seu app.</p>}
-      {erro && <p class="small aut-erro" role="alert">{erro}</p>}
+      {erro && <Dica estado="atencao" texto role="alert">{erro}</Dica>}
     </section>}
   </main>;
 }

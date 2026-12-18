@@ -101,8 +101,6 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .main{flex:1;min-width:0;padding:var(--sp-3) var(--margem) var(--sp-nav)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-3b)}
 .brand{display:flex;align-items:center;gap:var(--sp-2b);font-family:var(--f-tit);font-weight:800;letter-spacing:-.022em;font-size:18px}
-.logo{width:30px;height:30px;border-radius:var(--r-9);background:var(--acc-bg);display:grid;place-items:center;color:var(--acc-txt)} /* só a tela legal (outra frente) ainda usa; sai com a marca nela */
-.logo svg{width:18px;height:18px;stroke-width:2.6}
 .bottom{position:fixed;left:0;right:0;bottom:0;background:var(--sup);border-top:1px solid var(--borda);display:grid;grid-template-columns:repeat(5,1fr);padding:var(--sp-1b) var(--sp-1) calc(var(--sp-1b) + env(safe-area-inset-bottom));z-index:20}
 .bottom a{display:flex;flex-direction:column;align-items:center;gap:var(--sp-0);min-height:48px;justify-content:center;color:var(--sub);text-decoration:none;font-size:11px;font-weight:600;border-radius:var(--r-btn)}
 .bottom a[aria-current="page"]{color:var(--txt)} .bottom a[aria-current="page"] svg{color:var(--acc)}
@@ -345,10 +343,6 @@ textarea.input{min-height:84px;resize:vertical}
 .alt-falta{margin:var(--sp-1) 0 0;padding-left:var(--sp-4);display:grid;gap:var(--sp-1)}
 .alt-outra{display:inline-flex;align-items:center;min-height:var(--alvo);margin-top:var(--sp-2);padding:0 var(--sp-0);border:0;background:none;color:var(--sub);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .view{display:none} .view.on{display:block}
-.modgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2b)}
-@media (min-width:720px){.modgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.mod{border:1px solid var(--borda);border-radius:var(--r);padding:var(--sp-3b);background:var(--sup);min-height:100px;display:flex;flex-direction:column;gap:var(--sp-1b)}
-.mod.on{border-color:var(--acc)}
 
 /* F1.2 · casca nova */
 @media (min-width:960px){.only-mobile{display:none!important}}
