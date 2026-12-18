@@ -36,9 +36,12 @@
 :root:root:root[data-vidro="solido"] .met::after,:root:root:root[data-vidro="solido"] .met-luz{display:none}
 @media (prefers-reduced-transparency:reduce){:root:root:root:root .met::after,:root:root:root:root .met-luz{display:none}}
 
-/* conteúdo: ícone Lucide SOLTO ao lado do rótulo (sem caixinha, D-02 §2.8), número de 28 px, preenchimento no canto, dica no fim */
+/* conteúdo (#525, preview d01): ícone na pastilha 30×30 (raio 10, --acc-suave) ao lado do rótulo, número de 28 px, preenchimento no canto, dica no fim */
 .met-top{display:flex;align-items:center;gap:8px;min-width:0;padding-right:52px}
-.met-ic{flex:none;color:var(--acc)}
+.met-ic{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--acc-suave);color:var(--acc)}
+.met-det .met-top{padding-right:0}
+.met-det .met-top h2{margin:0}
+.met-det .met-sem-v{display:none} /* #525 as 7 barras da folha vão sem número */
 .met-v{display:grid;gap:0}
 .met-v b{font-size:28px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
 .met .dica{margin-top:auto}
@@ -81,3 +84,14 @@
   .met-nivel svg{animation:none!important}
   .met::after,.met-luz{display:none}
 }
+
+/* #525 Folha "Trocar o treino de hoje": opções em rádio com divisória (preview d01 .opcoes) e um único .pri */
+.trd{display:flex;flex-direction:column;gap:12px}
+.trd-sub{margin:0}
+.trd-ops{margin:0;padding:0;border:0;min-width:0;display:grid}
+.trd-op{display:flex;gap:12px;align-items:center;min-height:48px;padding:6px 0;font-size:16px;border-bottom:1px solid var(--borda)}
+.trd-op:last-child{border-bottom:0}
+.trd-op input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--acc-bg)}
+.trd-op>span{display:grid;gap:1px;min-width:0}
+.trd-op small{font-size:13px}
+.trd-ops:disabled{opacity:.6}

@@ -16,11 +16,13 @@ interface Props {
   onEscolha?: (e: Escolha, y: number) => void;
   rotulo: string;
   cls?: string;
+  /** #528 o que a intensidade 1..3 quer dizer para o leitor de tela quando não é dor (ex.: volume da semana). Sem isso, "dor leve/média/forte". */
+  nivel?: (d: number) => string;
   /** Escreve "Frente" e "Costas" embaixo de cada figura. */
   legenda?: boolean;
 }
 
-const nomeAria = (id: string, d?: number) => `${REGION_BY_ID[id]?.nm ?? id}${d ? `: dor ${NIVEL_DOR[d]}` : ""}`;
+const nomeAria = (id: string, d?: number, nivel?: (d: number) => string) => `${REGION_BY_ID[id]?.nm ?? id}${d ? `: ${nivel ? nivel(d) : `dor ${NIVEL_DOR[d]}`}` : ""}`;
 
 function Figura({ v, dx, p }: { v: VistaFig; dx: number; p: Props }) {
   const toque = !!p.onEscolha;
@@ -30,7 +32,7 @@ function Figura({ v, dx, p }: { v: VistaFig; dx: number; p: Props }) {
     const el = e.currentTarget as SVGGraphicsElement, svg = el.ownerSVGElement;
     p.onEscolha!({ tipo: "um", id }, svg ? el.getBoundingClientRect().bottom - svg.getBoundingClientRect().top : 0);
   };
-  const alvo = (id: string, d?: number) => (toque ? { role: "button" as const, tabIndex: 0, "aria-label": nomeAria(id, d), "aria-pressed": p.sel === id, onKeyDown: tecla(id) } : {});
+  const alvo = (id: string, d?: number) => (toque ? { role: "button" as const, tabIndex: 0, "aria-label": nomeAria(id, d, p.nivel), "aria-pressed": p.sel === id, onKeyDown: tecla(id) } : {});
   return <g transform={dx ? `translate(${dx} 0)` : undefined} data-vista={v}>
     <circle class="cp-cab" cx="60" cy="22" r="12" />
     <circle class="cp-ext" cx="29" cy="113" r="4" /><circle class="cp-ext" cx="91" cy="113" r="4" />

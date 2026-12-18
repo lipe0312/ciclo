@@ -9,6 +9,7 @@ export const openPares = (idx: number) => { folhas((m) => m.openPares(idx)); };
 export const openEdit = (idx: number) => { folhas((m) => m.openEdit(idx)); };
 export const openSkip = (idx: number) => { folhas((m) => m.openSkip(idx)); };
 export const openFinish = () => { folhas((m) => m.openFinish()); };
+export const openOpcoesDia = (idx: number) => { folhas((m) => m.openOpcoesDia(idx)); };
 export const openComoFazer = (exId: string) => { folhas((m) => m.openComoFazer(exId)); };
 const corrigir = baixarNoToque(() => import("./corrigir.tsx")), menu = baixarNoToque(() => import("./menu.tsx"));
 export const abrirCorrigir = (id: string) => { corrigir((m) => m.abrirCorrigir(id)); };

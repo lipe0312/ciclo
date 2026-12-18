@@ -30,6 +30,12 @@ export function e1rmBateRecorde(e1rm: number, recorde: number | null | undefined
 export function bateRecorde(serie: SerieRecorde, recorde: number | null | undefined): boolean {
   return serieValeRecorde(serie) && e1rmBateRecorde(epley(serie.kg, serie.reps), recorde);
 }
+/** #422 Selo ao vivo (D-02 §2.5): a série de agora (fantasma ou mexida) contra o maior e1RM antes dela, o do histórico que vale e
+ *  o das outras séries feitas hoje. Sem histórico que valha (`historico` null), a 1ª vez só cria a base: nunca bate. O e1RM sai a 0,1. */
+export function seloRecorde(serie: SerieRecorde, historico: number | null | undefined, feitasHoje: readonly SerieRecorde[]): { bate: boolean; e1rm: number; antes: number | null } {
+  const hoje = maiorE1rmValido(feitasHoje), antes = historico == null || !Number.isFinite(historico) ? null : round1(Math.max(historico, hoje ?? -Infinity));
+  return { bate: bateRecorde(serie, antes), e1rm: round1(epley(serie.kg, serie.reps)), antes };
+}
 
 export interface Remembered { exerciseId: string; kg: number; reps: number; confidence: "certeza" | "aproximado" }
 export interface StartLoad { kg: number | null; source: "mesmo_exercicio" | "familia" | "calibrar"; note: string }
