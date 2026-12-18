@@ -4,21 +4,23 @@
 import type { DayStatus } from "./semana.ts";
 
 export type FormaAnel = "cheio" | "aberto" | "traco" | "tracejado" | "vazio";
-/** `curta` = a palavra que aparece escrita sob o anel (vazia = só a letra e a forma); `palavra` vai no aria-label. */
-export interface DiaAnel { forma: FormaAnel; icone: string; palavra: string; curta: string; pct: number; rotulo: string }
+/** #524 cor do estado, além da forma: feito = --st-feito (verde), atencao = --st-atencao (âmbar), hoje = destaque, neutro = trilho. */
+export type TomAnel = "feito" | "atencao" | "hoje" | "neutro";
+/** `curta` = a palavra curta do estado (a faixa não a escreve mais sob o anel, #524); `palavra` vai no aria-label. */
+export interface DiaAnel { forma: FormaAnel; tom: TomAnel; icone: string; palavra: string; curta: string; pct: number; rotulo: string }
 
 const SEMANA = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
-const FORMA: Record<DayStatus, { forma: FormaAnel; icone: string; palavra: string; curta: string }> = {
-  feito: { forma: "cheio", icone: "circle-check", palavra: "feito", curta: "feito" },
-  extra: { forma: "cheio", icone: "circle-check", palavra: "treino extra", curta: "extra" },
-  hoje: { forma: "aberto", icone: "circle-dot", palavra: "hoje", curta: "hoje" },
-  folga: { forma: "traco", icone: "circle-minus", palavra: "descanso", curta: "descanso" },
-  pendente: { forma: "tracejado", icone: "circle-dashed", palavra: "sem resposta", curta: "?" },
-  faltou: { forma: "tracejado", icone: "circle-dashed", palavra: "falta", curta: "falta" },
-  planejado: { forma: "tracejado", icone: "circle-dashed", palavra: "a fazer", curta: "" },
-  livre: { forma: "vazio", icone: "circle", palavra: "livre", curta: "" },
+const FORMA: Record<DayStatus, { forma: FormaAnel; tom: TomAnel; icone: string; palavra: string; curta: string }> = {
+  feito: { forma: "cheio", tom: "feito", icone: "circle-check", palavra: "feito", curta: "feito" },
+  extra: { forma: "cheio", tom: "feito", icone: "circle-check", palavra: "treino extra", curta: "extra" },
+  hoje: { forma: "aberto", tom: "hoje", icone: "circle-dot", palavra: "hoje", curta: "hoje" },
+  folga: { forma: "traco", tom: "neutro", icone: "circle-minus", palavra: "descanso", curta: "descanso" },
+  pendente: { forma: "tracejado", tom: "atencao", icone: "circle-dashed", palavra: "sem resposta", curta: "?" },
+  faltou: { forma: "tracejado", tom: "atencao", icone: "circle-dashed", palavra: "falta", curta: "falta" },
+  planejado: { forma: "tracejado", tom: "atencao", icone: "circle-dashed", palavra: "a fazer", curta: "" },
+  livre: { forma: "vazio", tom: "neutro", icone: "circle", palavra: "livre", curta: "" },
 };
 
 /** "Quinta, 11 de dezembro" a partir de AAAA-MM-DD (sem fuso: conta só o calendário). */

@@ -5,7 +5,7 @@
 .dica-feito{--dica-cor:var(--st-feito,var(--ok))}
 .dica-atencao{--dica-cor:var(--st-atencao,var(--warn))}
 .dica-falta{--dica-cor:var(--st-falta,var(--acc))}
-.dica-info{--dica-cor:var(--sub)}
+.dica-info{--dica-cor:var(--sub);grid-template-columns:minmax(0,1fr)} /* D-09: sem ícone, só o texto */
 .dica-texto{font-weight:400}
 .dica-texto>span{color:var(--txt)}
 .dica-bloco{margin-top:10px}
