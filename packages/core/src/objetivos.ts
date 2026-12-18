@@ -18,7 +18,7 @@ export const GOAL_INFO: Record<GoalId, GoalInfo> = {
   massa_geral: { nm: "Ganhar massa no geral", desc: "corpo todo, sem foco", statement: "Ganhar massa no corpo todo",
     muda: "Volume bom em todos os músculos, superávit leve de calorias e foco nos movimentos básicos." },
   definir: { nm: "Perder gordura", desc: "mantendo o músculo", statement: "Perder gordura mantendo o músculo",
-    muda: "Treino de força mantido para proteger o músculo, mais cardio e proteína alta com déficit leve." },
+    muda: "Treino de força mantido para você não perder músculo, mais cardio e proteína alta com déficit leve." },
   recompor: { nm: "Recompor", desc: "trocar gordura por músculo", statement: "Recompor: menos cintura, mais braço e ombro",
     muda: "Força e volume nos prioritários com calorias de manutenção: a cintura cai devagar enquanto o músculo sobe." },
   forca: { nm: "Ficar mais forte", desc: "cargas maiores nos básicos", statement: "Ficar mais forte nos básicos",
