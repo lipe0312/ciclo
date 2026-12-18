@@ -22,6 +22,7 @@ import { Linha } from "../../lib/ui/linha.tsx";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
 import { Estado, avisarErro, textoDoErro } from "../../lib/aviso/index.tsx";
 import { EncheBotao, classeBotao } from "../../lib/ui/botao.tsx";
+import "../../lib/ui/botao-motion.css"; // #543 o CSS do progresso não vai mais no pacote inicial
 import { useProgresso } from "../../lib/ui/progresso.ts";
 import { PROGRESSO } from "@ciclo/core";
 

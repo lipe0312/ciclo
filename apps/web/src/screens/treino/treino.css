@@ -101,7 +101,6 @@
 .b-acoes.dois .botao{padding:0 14px;white-space:nowrap}
 .b-acoes .mt-i{width:22px;height:22px}
 .mt-mais{display:grid;gap:10px;flex:none}
-.mt-sec{display:flex;flex-wrap:wrap;gap:8px}
 .mt-tempo{flex:none}
 
 /* Celular apoiado: fonte grande, palco menor, some o texto secundário */
@@ -228,3 +227,16 @@ html.modo-on .app>.pilula,html.modo-on .app>.bottom{display:none}
 /* subtítulo do cartão aberto ("Série 1 de 3 · meta 8–12") quebra a linha em vez de cortar em 390 */
 .b-aberto .b-tit p{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
 .b-tit .nw{white-space:nowrap}
+/* #543 o seletor de medida do cartão (o resto das séries da timeline saiu com o #429) */
+.tl-medida{margin-bottom:var(--sp-1)}
+/* #429 Aviso do treino que mudou no meio, como dica de atenção no topo (dispensável); "não fiz" no cartão aberto, com Desfazer; selos na lista */
+.tl-dica{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-2b) auto 0;width:calc(100% - 32px);max-width:688px}
+.tl-dica .dica{flex:1;min-width:0}
+.b-naofiz{display:grid;gap:var(--sp-3);justify-items:start;padding:var(--sp-3) var(--sp-1)}
+.b-selos{display:flex;flex-wrap:wrap;gap:2px var(--sp-3)}
+.s-trilha .menu-ancora{z-index:3}
+/* #429 tocar no palco abre o "Como fazer" (parte 8); a legenda e o selo não seguram o toque */
+.ex-palco{position:relative}
+.ex-palco-bt{position:absolute;inset:0;z-index:0;border:0;padding:0;background:none;border-radius:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ex-palco-bt:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
+.ex-palco .ex-leg,.ex-palco .pr-sel{pointer-events:none}
