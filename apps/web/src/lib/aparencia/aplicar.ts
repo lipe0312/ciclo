@@ -2,6 +2,7 @@
 // por isso é mínimo e sem o core: lê a última escolha guardada neste aparelho (a da conta chega depois, em ./index.ts, que valida tudo com o
 // core) e pinta antes de a tela aparecer. Valor estranho no armazenamento vira o padrão. `data-graf` é sempre alto|eco: "auto" nunca fica no DOM.
 import { lsGet } from "../util.ts";
+import { pintarBarra } from "./barra.ts";
 
 export const CHAVE_APARENCIA = "ciclo:aparencia";
 export const sistemaEscuro = () => !matchMedia("(prefers-color-scheme: light)").matches;
@@ -20,4 +21,5 @@ export function aplicarDoAparelho() {
   r.setAttribute("data-modo", modo === "sistema" ? (sistemaEscuro() ? "escuro" : "claro") : modo);
   r.setAttribute("data-vidro", palavra(c.vidro, "padrao"));
   if (c.nivel === "eco" || c.nivel === "alto") r.setAttribute("data-graf", c.nivel);
+  pintarBarra(); // #443 a barra do navegador acompanha o fundo do tema e do modo
 }

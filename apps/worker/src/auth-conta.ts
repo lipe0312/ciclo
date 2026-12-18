@@ -18,7 +18,7 @@ import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
 import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
 import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { AuthUser, Env } from "./env.ts";
-import { HttpError, json, readJson, str } from "./http.ts";
+import { HttpError, json, readJson, str, tipoJson } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
 import type { UserRow } from "./auth.ts";
@@ -398,7 +398,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
     // #228 (ASVS V7.4.1): sair sempre funciona, mesmo com config inválida (503) ou IP no limite (429). Só apaga a sessão do próprio cookie.
     if (path === "/auth/logout") {
       // CSRF barato, sem ler o corpo: formulário de outro site não envia application/json sem preflight. Recusado = 415 sem mexer na sessão.
-      if (!(req.headers.get("Content-Type") ?? "").includes("application/json")) return json({ error: "use application/json" }, 415);
+      if (!tipoJson(req.headers.get("Content-Type"))) return json({ error: "use application/json" }, 415);
       return await logout(req, env);
     }
     exigirConfigSegura(env, req);

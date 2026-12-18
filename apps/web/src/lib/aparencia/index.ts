@@ -7,6 +7,7 @@ import type { NivelGrafico, PreferenciaAparencia, SinaisAparelho } from "@ciclo/
 import { SERVER, api, contaNaFila, perfilDaConta, queue, send } from "../api/index.ts";
 import { lsGet, lsSet } from "../util.ts";
 import { CHAVE_APARENCIA, rotaDeConvite, sistemaEscuro } from "./aplicar.ts";
+import { pintarBarra } from "./barra.ts";
 import "./aparencia.css";
 
 let pref: PreferenciaAparencia = { ...APARENCIA_PADRAO };
@@ -34,6 +35,7 @@ const nivelDe = (p: PreferenciaAparencia, f?: number): NivelGrafico => nivelFina
 function pintar() {
   const nivel = nivelAtual(), raiz = document.documentElement;
   for (const [k, v] of Object.entries(atributosHtml(pref, nivel, sistemaEscuro()))) raiz.setAttribute(k, v);
+  pintarBarra(); // #443 theme-color acompanha o fundo (modo claro inclusive)
   lsSet(CHAVE_APARENCIA, { ...pref, nivel });
   avisar();
 }

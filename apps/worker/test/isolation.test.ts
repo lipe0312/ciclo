@@ -481,3 +481,34 @@ test("#288 administração endurecida: com e-mail trocado segue 403 em todo trei
   assert.equal((await call(env, "GET", "/api/account", { user: bia.cookie })).status, 200, "a sessão da B não cai");
   assert.equal(await snap(env, bia.cookie), before, "dados da B mudaram");
 });
+
+test("#443 recorde por academia na Evolução: a conta A não vê academia, e1RM, 'antes' nem personalizado da conta B", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-11-20T15:00:00Z"));
+  const env = makeEnv(), c = (u: string, p: string, body?: unknown, m = "GET") => call(env, m, p, { user: u, body });
+  const EX = "Cable_Seated_Lateral_Raise", MAQ = EQUIPMENT.find((e) => e.cat === "maquinas")!.id;
+  const sessao = async (user: string, n: number, date: string, gym: string, kg: number) => {
+    const id = `7e3f4051-6c7d-4e8f-9081-b2c3d4e5f6${String(n).padStart(2, "0")}`;
+    const r = await c(user, "/api/sessions", { id, date, plan: { name: "t", items: [] } }, "POST");
+    assert.ok(r.status >= 200 && r.status < 300, r.text);
+    const uid = env.DB.raw.prepare("SELECT user_id FROM session WHERE id = ?").get(id).user_id;
+    env.DB.raw.prepare("INSERT OR IGNORE INTO gym (id, user_id, name, kind, created_at) VALUES (?, ?, ?, 'academia', 1)").run(gym, uid, `Academia ${gym}`);
+    env.DB.raw.prepare("UPDATE session SET gym_id = ? WHERE id = ? AND user_id = ?").run(gym, id, uid);
+    env.DB.raw.prepare("INSERT INTO set_log (user_id, session_id, exercise_id, muscle, set_no, kg, reps, created_at) VALUES (?, ?, ?, 'ombro', 1, ?, 10, 1)").run(uid, id, EX, kg);
+    return uid as string;
+  };
+  const ua = await sessao("ana", 1, "2026-10-05", "gym-ana-443", 20);
+  await sessao("ana", 2, "2026-11-10", "gym-ana-443", 30);
+  const ub = await sessao("bia", 3, "2026-10-06", "gym-bia-443", 150);
+  await sessao("bia", 4, "2026-11-11", "gym-bia-443", 160);
+  assert.notEqual(ua, ub);
+  env.DB.raw.prepare("INSERT INTO exercicio_personalizado (user_id, id, nome, musculo, aparelho, descricao, criado_por, created_at, updated_at) VALUES (?, 'cus_da_bia000000443', 'Da Bia', 'ombro', ?, 'descrição fictícia', 'usuario', 1, 1)").run(ub, MAQ);
+  const a = (await c("ana", "/api/evolucao?de=2026-11&ate=2026-11")).data.evolucao, b = (await c("bia", "/api/evolucao?de=2026-11&ate=2026-11")).data.evolucao;
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  assert.deepEqual(a.e1rm.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-ana-443", 40]]);
+  assert.deepEqual(a.recordeAntes.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-ana-443", 26.7]]);
+  assert.deepEqual(a.porLocal, []);
+  assert.ok(!JSON.stringify(a).includes("bia") && !JSON.stringify(a).includes(ub));
+  assert.deepEqual(b.recordeAntes.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-bia-443", 200]]);
+  assert.deepEqual(b.porLocal, ["cus_da_bia000000443"]);
+  assert.ok(!JSON.stringify(b).includes("gym-ana-443"));
+});

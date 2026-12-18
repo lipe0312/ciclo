@@ -428,7 +428,7 @@ export type GrupoDor = (typeof GRUPOS_DOR)[number];
 export type VistaDor = "frente" | "costas";
 export interface PainRegion {
   id: string;
-  /** Nome escrito da região (porção: "Panturrilha · lado direito"; articulação: o de sempre, "Ombro direito"). */
+  /** Nome escrito da região (sempre "Nome · lado direito" quando tem lado; #443 uma fonte só para o nome exibido, `nomeDor` devolve este). */
   nm: string;
   joint: Joint;
   /** Vista principal (a 1ª de `vistas`). */
@@ -450,21 +450,21 @@ const ARTICULACAO = (id: string, nm: string, joint: Joint, view: VistaDor, nome:
   ({ id, nm, joint, view, tipo: "articulacao", nome, base: lado ? id.slice(0, -2) : id, lado, grupo, vistas: [view], sinonimos, musculo: null });
 const ARTICULACOES: PainRegion[] = [
   ARTICULACAO("cervical", "Pescoço / cervical", "cervical", "costas", "Pescoço / cervical", "Pescoço e coluna", ["pescoço", "nuca", "cervical"]),
-  ARTICULACAO("ombro_e", "Ombro esquerdo", "ombro", "frente", "Ombro", "Ombros e escápulas", ["articulação do ombro", "glenoumeral"], "e"),
-  ARTICULACAO("ombro_d", "Ombro direito", "ombro", "frente", "Ombro", "Ombros e escápulas", ["articulação do ombro", "glenoumeral"], "d"),
-  ARTICULACAO("escapula_e", "Escápula esquerda", "escapula", "costas", "Escápula", "Ombros e escápulas", ["omoplata", "paleta"], "e"),
-  ARTICULACAO("escapula_d", "Escápula direita", "escapula", "costas", "Escápula", "Ombros e escápulas", ["omoplata", "paleta"], "d"),
-  ARTICULACAO("cotovelo_e", "Cotovelo esquerdo", "cotovelo", "frente", "Cotovelo", "Braços", ["epicondilite", "cotovelo de tenista"], "e"),
-  ARTICULACAO("cotovelo_d", "Cotovelo direito", "cotovelo", "frente", "Cotovelo", "Braços", ["epicondilite", "cotovelo de tenista"], "d"),
-  ARTICULACAO("punho_e", "Punho esquerdo", "punho", "frente", "Punho", "Braços", ["pulso"], "e"),
-  ARTICULACAO("punho_d", "Punho direito", "punho", "frente", "Punho", "Braços", ["pulso"], "d"),
+  ARTICULACAO("ombro_e", "Ombro · lado esquerdo", "ombro", "frente", "Ombro", "Ombros e escápulas", ["articulação do ombro", "glenoumeral"], "e"),
+  ARTICULACAO("ombro_d", "Ombro · lado direito", "ombro", "frente", "Ombro", "Ombros e escápulas", ["articulação do ombro", "glenoumeral"], "d"),
+  ARTICULACAO("escapula_e", "Escápula · lado esquerdo", "escapula", "costas", "Escápula", "Ombros e escápulas", ["omoplata", "paleta"], "e"),
+  ARTICULACAO("escapula_d", "Escápula · lado direito", "escapula", "costas", "Escápula", "Ombros e escápulas", ["omoplata", "paleta"], "d"),
+  ARTICULACAO("cotovelo_e", "Cotovelo · lado esquerdo", "cotovelo", "frente", "Cotovelo", "Braços", ["epicondilite", "cotovelo de tenista"], "e"),
+  ARTICULACAO("cotovelo_d", "Cotovelo · lado direito", "cotovelo", "frente", "Cotovelo", "Braços", ["epicondilite", "cotovelo de tenista"], "d"),
+  ARTICULACAO("punho_e", "Punho · lado esquerdo", "punho", "frente", "Punho", "Braços", ["pulso"], "e"),
+  ARTICULACAO("punho_d", "Punho · lado direito", "punho", "frente", "Punho", "Braços", ["pulso"], "d"),
   ARTICULACAO("lombar", "Lombar", "lombar", "costas", "Lombar", "Pescoço e coluna", ["coluna", "lombalgia", "coluna lombar"]),
-  ARTICULACAO("quadril_e", "Quadril esquerdo", "quadril", "frente", "Quadril", "Quadril e coxas", ["bacia", "articulação do quadril"], "e"),
-  ARTICULACAO("quadril_d", "Quadril direito", "quadril", "frente", "Quadril", "Quadril e coxas", ["bacia", "articulação do quadril"], "d"),
-  ARTICULACAO("joelho_e", "Joelho esquerdo", "joelho", "frente", "Joelho", "Pernas e pés", ["patela", "rótula", "menisco", "ligamento do joelho"], "e"),
-  ARTICULACAO("joelho_d", "Joelho direito", "joelho", "frente", "Joelho", "Pernas e pés", ["patela", "rótula", "menisco", "ligamento do joelho"], "d"),
-  ARTICULACAO("tornozelo_e", "Tornozelo esquerdo", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "e"),
-  ARTICULACAO("tornozelo_d", "Tornozelo direito", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "d"),
+  ARTICULACAO("quadril_e", "Quadril · lado esquerdo", "quadril", "frente", "Quadril", "Quadril e coxas", ["bacia", "articulação do quadril"], "e"),
+  ARTICULACAO("quadril_d", "Quadril · lado direito", "quadril", "frente", "Quadril", "Quadril e coxas", ["bacia", "articulação do quadril"], "d"),
+  ARTICULACAO("joelho_e", "Joelho · lado esquerdo", "joelho", "frente", "Joelho", "Pernas e pés", ["patela", "rótula", "menisco", "ligamento do joelho"], "e"),
+  ARTICULACAO("joelho_d", "Joelho · lado direito", "joelho", "frente", "Joelho", "Pernas e pés", ["patela", "rótula", "menisco", "ligamento do joelho"], "d"),
+  ARTICULACAO("tornozelo_e", "Tornozelo · lado esquerdo", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "e"),
+  ARTICULACAO("tornozelo_d", "Tornozelo · lado direito", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "d"),
 ];
 // [base, nome, grupo, vistas, articulação mais próxima, também acha por, músculo do catálogo] (§4.2, 26 linhas)
 // `musculo`: a dor a partir da intensidade 2 tira do treino os exercícios desse músculo (painBlocks), pois o `joint` não pega o músculo em si

@@ -7,9 +7,7 @@ export const DOR_BUSCA_MAX = 6;
 
 /** "Panturrilha · lado direito" (o lado vai depois do nome: evita "panturrilha direito"). Sem lado: o nome; id fora da lista: null. */
 export function nomeDor(id: string): string | null {
-  if (!Object.hasOwn(REGION_BY_ID, id)) return null;
-  const r = REGION_BY_ID[id];
-  return r.lado ? `${r.nome} · ${r.lado === "e" ? "lado esquerdo" : "lado direito"}` : r.nm;
+  return Object.hasOwn(REGION_BY_ID, id) ? REGION_BY_ID[id].nm : null; // #443 `nm` já é o nome escrito (uma fonte só)
 }
 
 export interface ResultadoDor {
