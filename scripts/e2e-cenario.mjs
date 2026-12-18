@@ -572,9 +572,12 @@ async function pular(c) {
 // ---------- #139 teclado: digitar letra a letra (teclas de verdade via CDP) não tira o foco do campo nem perde letra ----------
 async function digitarLetraALetra(c, seletor, texto) {
   ok(await c.esperar(`!!document.querySelector(${JSON.stringify(seletor)})`, 8000), `campo ${seletor} não apareceu`);
+  await sleep(300); // #527 o campo-ponte passa o foco ao real logo depois de montar: a 1ª letra não pode cair no ponte
   await c.ev(`(() => { const el = document.querySelector(${JSON.stringify(seletor)}); el.focus(); el.select?.(); })()`);
-  await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
-  await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  if (await c.ev(`!!document.querySelector(${JSON.stringify(seletor)}).value`)) { // #527 campo já vazio (água sem valor): nada a apagar
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  }
   for (const [i, ch] of [...texto].entries()) {
     await c.send("Input.insertText", { text: ch }); await sleep(60);
     const foco = await c.ev(`document.activeElement === document.querySelector(${JSON.stringify(seletor)})`);
@@ -1361,11 +1364,11 @@ async function diario(c) {
     await c.recarregar(); // o Diário só vê o histórico semeado depois de carregar de novo
     ok(await c.esperar("location.hash === '#hoje' && !!document.querySelector('.view.on > *')", 8000), "o Hoje não voltou depois de recarregar");
   }, c);
-  await passo("checkout de hoje mostra a água sugerida (2 L, 'média da semana') sem gravar", async () => {
+  await passo("checkout de hoje mostra a água vazia e o botão 'Usar a média · 2 L' (#527), sem gravar", async () => {
     await c.abrir(`${BASE}/#diario/checkout`);
     ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), `sem o stepper de água (${await c.ev("location.hash")} · ${(await c.ev("document.querySelector('#checkout')?.innerText ?? document.querySelector('#app')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 300)})`);
-    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2 L')", 5000), `sugestão: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
-    ok((await c.ev("document.querySelector('#checkout')?.innerText")).includes("média da semana"), "sem o rótulo 'média da semana'");
+    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.trim() === '—'", 5000), `visor: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
+    ok(await c.esperar("(document.querySelector('#checkout')?.innerText ?? '').includes('Usar a média · 2 L')", 5000), "sem o botão 'Usar a média · 2 L'");
     hoje = await c.ev(HOJE_JS);
     igual(await c.ev(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl ?? null)`), null, "a sugestão não pode gravar água no servidor");
   }, c);
@@ -1378,10 +1381,29 @@ async function diario(c) {
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
   }, c);
+  await passo("cardio abre a folha (sem <select>), Pronto grava tipo e minutos e o calendário traz 7 dias | 30 dias (#527)", async () => {
+    await c.abrir(`${BASE}/#diario/checkout`);
+    ok(await c.esperar("!!document.querySelector('#checkout .dia-lin-cardio')", 10000), "sem a linha de cardio");
+    igual(await c.ev("document.querySelectorAll('#checkout select').length"), 0, "ainda há <select> no checkout");
+    await c.ev("document.querySelector('#checkout .dia-lin-cardio').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .dia-chips')", 5000), "a folha do cardio não abriu");
+    await c.ev("[...document.querySelectorAll('.sheet.open .dia-chip')].find((b) => b.textContent.startsWith('Pular corda')).click()");
+    ok(await c.esperar("(document.querySelector('.sheet.open')?.innerText ?? '').includes('20 min')", 3000), "sem os minutos depois de escolher o tipo");
+    ok(await c.ev("(() => { const b = [...document.querySelectorAll('.sheet.open button')].find((x) => x.textContent.trim() === 'Pronto'); const r = b?.getBoundingClientRect(); return !!r && r.bottom <= innerHeight && r.height >= 44; })()"), "o Pronto da folha ficou cortado em 390");
+    await c.clicar("Pronto");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && (document.querySelector('#checkout .dia-lin-cardio')?.innerText ?? '').includes('Pular corda · 20 min')", 5000), "a linha não mostrou o cardio escolhido");
+    await c.clicar("Atualizar checkout");
+    ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => { const k = j.checkouts.find((x) => x.date === '${hoje}'); return k?.cardio?.type === 'Rope_Jumping' && k.cardio.minutes === 20; })`, 6000), "o servidor não gravou o cardio (Rope_Jumping, 20 min)");
+    await c.ev("document.querySelector('.dia-so-celular').click()");
+    ok(await c.esperar("[...document.querySelectorAll('.sheet.open .seg button')].some((b) => b.textContent === '7 dias')", 5000), "a folha do calendário não trouxe o segmento 7 dias | 30 dias");
+    await c.ev("[...document.querySelectorAll('.sheet.open .seg button')].find((b) => b.textContent === '7 dias').click()");
+    ok(await c.esperar("document.querySelectorAll('.sheet.open .cal-grid .cal-dia').length === 7", 3000), "em 7 dias a grade não tem 7 dias");
+    await c.ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  }, c);
   await passo("check-in completo salva no servidor, recolhe com a prontidão e o atalho abre a conversa de ontem", async () => {
     await c.abrir(`${BASE}/#diario`);
     ok(await c.esperar("!!document.querySelector('#checkin [aria-label=\"Sono\"]')", 10000), "sem o check-in aberto");
-    for (const [grupo, texto] of [["Sono", "8h"], ["Energia", "ok"], ["Dor muscular", "leve"], ["Estresse", "baixo"], ["Comida ontem", "normal"]]) {
+    for (const [grupo, texto] of [["Sono", "8h"], ["Energia", "ok"], ["Dor muscular", "1 · leve"], ["Estresse", "baixo"], ["Comida ontem", "normal"]]) {
       ok(await c.ev(`(() => { const b = [...document.querySelectorAll('#checkin [aria-label="${grupo}"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(texto)}); b?.click(); return !!b; })()`), `sem a opção ${grupo} ${texto}`);
     }
     const ontem = await dia(-1);
