@@ -1336,6 +1336,7 @@ async function chat(c) {
 }
 
 // ---------- #254 Diário: checkout com histórico sugere a água; digitar "2,5" e salvar grava 2500 ml ----------
+// #536 se o Diário não carregar (esqueleto sem texto), a mensagem do passo 2 mostra a rota e o texto da tela
 async function diario(c) {
   let hoje = ""; // a data da tela, guardada uma vez: virar a meia-noite no meio do roteiro não muda o dia verificado
   let base = null; // data base avaliada uma vez: dia(-1), dia(-2) derivam dela (sem virada de meia-noite)
@@ -1350,7 +1351,7 @@ async function diario(c) {
   }, c);
   await passo("checkout de hoje mostra a água sugerida (2 L, 'média da semana') sem gravar", async () => {
     await c.abrir(`${BASE}/#diario/checkout`);
-    ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), "sem o stepper de água");
+    ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), `sem o stepper de água (${await c.ev("location.hash")} · ${(await c.ev("document.querySelector('#checkout')?.innerText ?? document.querySelector('#app')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 300)})`);
     ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2 L')", 5000), `sugestão: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
     ok((await c.ev("document.querySelector('#checkout')?.innerText")).includes("média da semana"), "sem o rótulo 'média da semana'");
     hoje = await c.ev(HOJE_JS);

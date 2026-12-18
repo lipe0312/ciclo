@@ -97,6 +97,9 @@ export function App() {
   const pedida = route.screen === "claude" ? "chat" : route.screen; // #64: a aba virou Chat; #claude antigo continua abrindo
   // #268 a conta de administração só tem a Conta (sem barra de treino, sem lembrete e sem buscar treino, semana ou diário)
   const adm = SERVER && souContaAdmin();
+  // #536 a faixa do lembrete saiu da casca (#524), mas o Diário continua abrindo uma vez por sessão daqui (o mesmo pedaço de JS que baixava
+  // a faixa): sem isso, o Diário aberto antes de a Hoje montar o lembrete ficava no esqueleto para sempre.
+  useEffect(() => { if (!adm) void import("./lib/lembrete-diario/index.tsx").then((m) => m.garantirDiario(), () => {}); }, [adm]);
   const wanted = adm ? (pedida === "mais" ? "mais" : "conta") : SCREENS[pedida] ? pedida : "hoje";
   const screen = C.telaComCheckupPendente(wanted, !!pendente);
   // Perfil mudou depois de o treino ser gerado: avisa e oferece regenerar (nunca regenera sozinho).
