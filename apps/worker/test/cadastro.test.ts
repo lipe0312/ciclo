@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONSENT_VERSAO, MAIOR18_VERSAO, contaNovaVazia } from "@ciclo/core";
+import { TERMOS_CAIXA_VERSAO } from "@ciclo/core/consentimento";
 import { USER_TABLES } from "../src/db.ts";
 import { call } from "./fakes.ts";
 import { DONO_EMAIL, ORIGEM, cadastro, contaPorConvite, convite, cookieDe, dono, envConta, ip, registrar, treino } from "./conta-helpers.ts";
@@ -121,7 +122,7 @@ test("aceite LGPD: gravado no cadastro com versão e data (IP só em hash); vers
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
   const uid = await uidDe(env, ana.cookie);
   const rows = env.DB.raw.prepare("SELECT doc, versao, aceito_em, ip_hash FROM consent WHERE user_id = ?1 ORDER BY doc").all(uid) as any[];
-  assert.deepEqual(rows.map((r) => [r.doc, r.versao]), [["maior18", MAIOR18_VERSAO], ["privacidade", CONSENT_VERSAO.privacidade], ["termos", CONSENT_VERSAO.termos]]);
+  assert.deepEqual(rows.map((r) => [r.doc, r.versao]), [["maior18", MAIOR18_VERSAO], ["privacidade", CONSENT_VERSAO.privacidade], ["termos", TERMOS_CAIXA_VERSAO]]); // #376 a versão do item termos é a da caixa exibida
   assert.ok(rows.every((r) => r.aceito_em > 0 && r.ip_hash && !String(r.ip_hash).includes("10.0.")), "IP nunca puro");
   // sem aceite não há conta
   const inv = (await convite(env, d.cookie)).data;

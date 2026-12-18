@@ -63,3 +63,22 @@ test("isolamento: os aceites lidos e gravados são só da conta da sessão", asy
   assert.ok(!deAna.pendentes.includes("saude_dados"));
   assert.ok(deBia.pendentes.includes("saude_dados"), "o aceite de Ana não vale para Bia");
 });
+
+test("B1/A2: cadastro grava o selo da caixa dos Termos; conta com a caixa antiga cai no re-aceite com o resumo e, ao aceitar, grava o selo", async () => {
+  const { SELOS_CONSENT, TERMOS_CAIXA_VERSAO } = await import("@ciclo/core/consentimento");
+  const { CONSENT_VERSAO } = await import("@ciclo/core");
+  const env = envConta(); const d = await dono(env); const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
+  const uid = (await as(env, ana.cookie, "GET", "/api/account")).data.account.id;
+  const termos = () => env.DB.raw.prepare("SELECT versao, hash, controle FROM consent WHERE user_id = ?1 AND doc = 'termos' ORDER BY id DESC LIMIT 1").get(uid) as any;
+  assert.deepEqual({ ...termos() }, { versao: TERMOS_CAIXA_VERSAO, hash: SELOS_CONSENT[`termos@${TERMOS_CAIXA_VERSAO}`], controle: "cadastro" }, "o cadastro grava a prova do texto da caixa");
+  // conta de antes: o último aceite dos Termos é o da caixa antiga (só inserção)
+  env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, 'termos', ?2, ?3)").run(uid, CONSENT_VERSAO.termos, Date.now());
+  assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).data.code, "aceite");
+  const est = (await as(env, ana.cookie, "GET", "/api/account/consents")).data;
+  assert.deepEqual(est.pendentes, ["termos"]);
+  assert.deepEqual(est.itens.find((i: any) => i.item === "termos").mudou, ["O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos, com registro do texto exibido."]);
+  const ok = await as(env, ana.cookie, "POST", "/api/account/consent", { itens: { termos: true }, versoes: { termos: TERMOS_CAIXA_VERSAO }, controle: "reaceite" });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.deepEqual(ok.data.pendentes, []);
+  assert.deepEqual({ ...termos() }, { versao: TERMOS_CAIXA_VERSAO, hash: SELOS_CONSENT[`termos@${TERMOS_CAIXA_VERSAO}`], controle: "reaceite" });
+  assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).status, 200);
+});

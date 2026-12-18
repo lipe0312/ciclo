@@ -130,3 +130,33 @@ test("conferirVersoes: sem versões = cliente antigo; versão exibida diferente 
     assert.equal(r.ok, false, JSON.stringify(ruim)); assert.ok(r.erro, JSON.stringify(ruim));
   }
 });
+
+test("B1: o selo dos Termos cobre o texto EXATO da caixa exibida (com a frase de saúde); mudar a frase ou o rótulo sem versão nova falha", async () => {
+  const { createHash } = await import("node:crypto");
+  const { SELOS_CONSENT, TERMOS_CAIXA_VERSAO, conteudoDoItem, hashDoItem } = await import("../src/consentimento.ts");
+  const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+  // o texto literal da caixa: se SAUDE_NOS_TERMOS ou o rótulo mudarem, esta igualdade quebra (suba TERMOS_CAIXA_VERSAO e o selo)
+  const CAIXA = "Li e aceito os Termos do piloto, e consinto com o uso dos meus dados de saúde para montar o meu treino";
+  assert.equal(rotuloDaCaixa("termos", CATALOGO), CAIXA);
+  assert.equal(SAUDE_NOS_TERMOS, "e consinto com o uso dos meus dados de saúde para montar o meu treino");
+  assert.equal(conteudoDoItem("termos", CATALOGO), `${CAIXA}\n[]\n${TERMOS_CAIXA_VERSAO}`);
+  assert.equal(SELOS_CONSENT[`termos@${TERMOS_CAIXA_VERSAO}`], sha(`${CAIXA}\n[]\n2026-12-18`));
+  assert.equal(hashDoItem("termos", CATALOGO), SELOS_CONSENT["termos@2026-12-18"], "o aceite dos Termos grava o selo da caixa");
+  const outroRotulo = { ...CATALOGO, termos: { ...CATALOGO.termos, rotulo: "Termos de uso" } };
+  assert.notEqual(sha(conteudoDoItem("termos", outroRotulo)), SELOS_CONSENT["termos@2026-12-18"], "rótulo novo sem versão nova não bate com o selo");
+  // ligada a saúde, a caixa dos Termos muda (sai a frase): a publicação exige versão e selo novos
+  assert.notEqual(sha(conteudoDoItem("termos", PUBLICADO)), SELOS_CONSENT["termos@2026-12-18"]);
+});
+
+test("A2: quem aceitou a caixa antiga dos Termos cai no re-aceite só dos Termos, com o resumo do que mudou, e o corpo da tela passa", async () => {
+  const { CONSENT_VERSAO } = await import("../src/cadastro.ts");
+  const { itensPendentes, resumoDoQueMudou } = await import("../src/consentimento.ts");
+  const antigo = [{ item: "termos", acao: "aceito" as const, versao: CONSENT_VERSAO.termos, em: 1 }, { item: "privacidade", acao: "aceito" as const, versao: CONSENT_VERSAO.privacidade, em: 1 }];
+  const pend = itensPendentes(antigo, CATALOGO);
+  assert.deepEqual(pend, ["termos"]);
+  assert.deepEqual(resumoDoQueMudou("termos", CATALOGO), ["O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos, com registro do texto exibido."]);
+  const b = corpoDoReaceite(pend, { termos: true }, { termos: CATALOGO.termos.versao })!;
+  assert.equal(validarAceite(b.itens, CATALOGO).ok, true);
+  assert.equal(conferirVersoes(["termos"], b.versoes, CATALOGO).ok, true);
+  assert.deepEqual(conferirVersoes(["termos"], { termos: CONSENT_VERSAO.termos }, CATALOGO).mudaram, ["termos"], "a caixa antiga não vale como a nova");
+});

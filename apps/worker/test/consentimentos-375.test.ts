@@ -40,7 +40,8 @@ test("hoje (itens novos desligados): nada novo é pedido nem aceito; conta antig
   const est = (await as(env, ana.cookie, "GET", "/api/account/consents")).data;
   assert.deepEqual(est.pendentes, []); assert.equal(est.aceitePendente, false);
   assert.deepEqual(est.itens.filter((i: any) => i.vigente).map((i: any) => i.item), ["termos", "privacidade", "maior18"]);
-  assert.equal(est.itens.find((i: any) => i.item === "termos").versaoVigente, CONSENT_VERSAO.termos);
+  assert.equal(est.itens.find((i: any) => i.item === "termos").versaoVigente, CATALOGO.termos.versao); // #376 a versão da caixa dos Termos (selada)
+  assert.equal(est.itens.find((i: any) => i.item === "privacidade").versaoVigente, CONSENT_VERSAO.privacidade);
   const antes = linhas(env, uid).length;
   for (const itens of [{ saude_dados: true }, { relogio: true }, { medicao_detalhada: true }]) {
     const r = await as(env, ana.cookie, "POST", "/api/account/consent", { itens });

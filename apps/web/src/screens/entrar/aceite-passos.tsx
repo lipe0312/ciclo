@@ -3,7 +3,7 @@
 // Ligados pelo dono, entram sozinhos: "Seus dados de saúde" em tela própria, a transferência internacional (quem recebe e o país), o aviso
 // de saúde e a medição opcional ("Agora não" tão fácil quanto aceitar). Cada item numa caixa própria, nenhuma marcada ao abrir; o texto da
 // caixa vem de rotuloDaCaixa (nome do catálogo, o mesmo do re-aceite e do selo). Também usado pelo re-aceite (Caixa).
-import { CATALOGO, rotuloDaCaixa } from "@ciclo/core/consentimento";
+import { CATALOGO, EFEITO_RETIRAR, rotuloDaCaixa } from "@ciclo/core/consentimento";
 import type { Catalogo, DefPasso, Escolhas, ItemConsent } from "@ciclo/core/consentimento";
 import { Seg } from "../../lib/ui/index.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
@@ -21,8 +21,8 @@ export function Caixa({ item, esc, marcar, cat = CATALOGO }: { item: ItemConsent
 }
 
 const Lista = ({ linhas }: { linhas: string[] }) => <Cartao tag="section" cls="cad-lista"><ul>{linhas.map((l, k) => <li key={k}>{l}</li>)}</ul></Cartao>;
-/** O que acontece ao recusar e ao retirar depois (efeito da Política vigente: retirar leva a exportar e apagar). */
-const RECUSA = "Sem este aceite a conta não é criada. Se você retirar depois, isso leva a exportar os seus dados e apagar a conta.";
+/** O que acontece ao recusar e ao retirar depois: a frase de retirar é a mesma de consequenciaDeRevogar (core EFEITO_RETIRAR). */
+const RECUSA = `Sem este aceite a conta não é criada. ${EFEITO_RETIRAR}`;
 
 /** Título do passo (o aviso sem o item do aviso de saúde em vigor é só o 18+). */
 export const tituloPasso = (p: DefPasso): string => ({

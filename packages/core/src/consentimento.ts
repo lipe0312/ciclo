@@ -93,13 +93,22 @@ export interface DefConsent {
   operadores?: readonly Operador[];
   /** Item opcional de transferência: pedido NA HORA de ligar o recurso (não no cadastro). Diz qual recurso. */
   aoLigar?: string;
+  /** #376 o selo cobre a CAIXA exibida (rotuloDaCaixa), não um texto de docs/legal: vale como prova sem `TEXTOS_LEGAIS` publicado. */
+  seloDaCaixa?: boolean;
+  /** #376 "o que mudou" desta versão do item quando ela não tem texto em `TEXTOS_LEGAIS` (o re-aceite mostra). */
+  mudou?: readonly string[];
 }
 export type Catalogo = Record<ItemConsent, DefConsent>;
 
 const VERSAO_RASCUNHO = "2026-12-12";
+/** #376 Versão da caixa dos Termos com a frase de saúde (texto em rotuloDaCaixa). Mudou a frase ou o rótulo → versão nova + selo novo. */
+export const TERMOS_CAIXA_VERSAO = "2026-12-18";
 const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
 export const CATALOGO: Catalogo = {
-  termos: { ...base, item: "termos", rotulo: "Termos do piloto", doc: "termos", versao: CONSENT_VERSAO.termos, vigente: true, obrigatorio: true, reaceita: true },
+  // #376 a versão do ITEM termos é a da caixa exibida (o texto dos Termos continua em CONSENT_VERSAO.termos): a caixa passou a levar a frase do
+  // consentimento de saúde (SAUDE_NOS_TERMOS) e ganhou selo próprio. Quem aceitou a caixa antiga cai no re-aceite com o resumo abaixo.
+  termos: { ...base, item: "termos", rotulo: "Termos do piloto", doc: "termos", versao: TERMOS_CAIXA_VERSAO, vigente: true, obrigatorio: true, reaceita: true, seloDaCaixa: true,
+    mudou: ["O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos, com registro do texto exibido."] },
   privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true },
   aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_RASCUNHO, obrigatorio: true, reaceita: true },
   saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_RASCUNHO,
@@ -151,11 +160,12 @@ export function itensPendentes(eventos: readonly EventoAceite[], cat: Catalogo =
 export const itensDeReaceite = (cat: Catalogo = CATALOGO): ItemConsent[] => ITENS_CONSENT.filter((i) => cat[i].vigente && cat[i].obrigatorio && cat[i].reaceita);
 
 /** O que o aceite de um item mostra à pessoa, byte a byte: rótulo, operadores (JSON) e versão. É o que o selo (SHA-256) cobre. */
-export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => `${cat[item].rotulo}\n${JSON.stringify(cat[item].operadores ?? [])}\n${cat[item].versao}`;
+export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => `${rotuloDaCaixa(item, cat)}\n${JSON.stringify(cat[item].operadores ?? [])}\n${cat[item].versao}`;
 
 /** Selo de cada item por `item@versão`: SHA-256 de `conteudoDoItem`. Tabela FIXA: mudar o rótulo ou os operadores sem subir a versão do item
  *  faz o teste (`consentimento-375.test.ts`) recalcular, divergir e falhar. Mudou o conteúdo → versão nova + selo novo aqui. */
 export const SELOS_CONSENT: Readonly<Record<string, string>> = {
+  "termos@2026-12-18": "2bcf82f68df174c93f310859b9146880159c9ca713f3236b062bcccc19b98975", // #376 a caixa dos Termos com a frase de saúde
   "aviso_saude@2026-12-12": "a92f78edd6f6c8266460740ea1f0a293f9319ec0d0a4443f93c9873c9122d826",
   "saude_dados@2026-12-12": "033e77125f365039f4ecccec0734e6892c943eaa5a47956414ae3ba18e4710ec",
   "transferencia_internacional@2026-12-12": "4373c8314823ee741e578d56fa18ee9458a86c4d48052fd79374b2724d69c625",
@@ -169,13 +179,15 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
 /** Selo do item (o que vai em `consent.hash`) na versão vigente. null = sem prova (versão antiga sem hash, rascunho, sem texto, sem selo). */
 export function hashDoItem(item: ItemConsent, cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string | null {
   const d = cat[item];
-  const publicado = !!d.doc && textos.some((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null);
+  // #376 selo da caixa: a prova é do texto exibido na caixa (conteudoDoItem), não depende de texto de docs/legal publicado
+  const publicado = !!d.seloDaCaixa || (!!d.doc && textos.some((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null));
   return (publicado && SELOS_CONSENT[`${item}@${d.versao}`]) || null;
 }
 /** "O que mudou" (5 linhas) do texto vigente do item, para o re-aceite. Vazio se não houver texto publicado dessa versão. */
 export function resumoDoQueMudou(item: ItemConsent, cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string[] {
   const d = cat[item];
-  return d.doc ? [...(textos.find((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null)?.resumo ?? [])] : [];
+  const doTexto = d.doc ? textos.find((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null)?.resumo : undefined;
+  return [...(doTexto ?? d.mudou ?? [])]; // #376 sem texto publicado desta versão, o resumo do próprio item
 }
 
 export interface ResultadoAceite { ok: boolean; itens: ItemConsent[]; erros: string[] }
@@ -225,6 +237,9 @@ export function aceiteDoCadastro(b: Record<string, unknown>, cat: Catalogo = CAT
 
 /** Eliminação total da conta depois do pedido: 7 dias de espera + 1 h + até 7 dias da cópia de segurança (Política, seção 8). [advogado] */
 export const PRAZO_ELIMINACAO_DIAS = 15;
+/** #376 O efeito real de retirar saúde ou transferência (`so_le_exporta_apaga`): o servidor bloqueia tudo menos ler a própria conta e os
+ *  aceites, baixar, apagar e aceitar. A MESMA frase vai no cadastro (o que acontece se recusar depois) e em consequenciaDeRevogar. */
+export const EFEITO_RETIRAR = "Se você retirar depois, o app fica bloqueado nesta conta: dá só para baixar os seus dados, apagar a conta ou aceitar de novo.";
 export interface Consequencia {
   efeito: EfeitoRevogar;
   /** O que acontece com a pessoa ao revogar, em português simples. [advogado] */
@@ -238,7 +253,7 @@ export function consequenciaDeRevogar(item: ItemConsent, cat: Catalogo = CATALOG
   const efeito = cat[item].efeitoRevogar;
   if (efeito === "so_le_exporta_apaga") return {
     efeito, eliminacaoDias: PRAZO_ELIMINACAO_DIAS, apagarConta: { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } },
-    texto: `Sem este consentimento o app não pode tratar seus dados: a conta passa a só ler, exportar e apagar, e treino, comida e Chat deixam de gravar. Você pode aceitar de novo quando quiser, ou apagar a conta: a eliminação termina em até ${PRAZO_ELIMINACAO_DIAS} dias.`,
+    texto: `${EFEITO_RETIRAR} Apagar a conta termina a eliminação em até ${PRAZO_ELIMINACAO_DIAS} dias.`,
   };
   if (efeito === "apagar_detalhes") return { efeito, texto: "Paramos de registrar a medição detalhada e apagamos os detalhes já guardados. O app continua igual." };
   if (efeito === "apagar_conta") return { efeito, eliminacaoDias: PRAZO_ELIMINACAO_DIAS, apagarConta: { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } }, texto: `Este item não se retira sozinho: para retirar, apague a conta (eliminação em até ${PRAZO_ELIMINACAO_DIAS} dias).` };

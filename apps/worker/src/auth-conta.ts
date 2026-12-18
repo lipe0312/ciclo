@@ -1268,7 +1268,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const b = await readJson<Record<string, unknown>>(req, 4096);
     const cat = catalogoDe(env);
     const v = validarRevogacao(b.itens, estadoConsent(await eventosDe(env, u.id), cat), cat, b.confirmar === true);
-    if (v.precisaConfirmar) return json({ error: "revogar isso deixa a conta só lendo, exportando e apagando: confirme com confirmar: true", code: "confirmar", bloqueia: v.bloqueia, consequencias: v.consequencias }, 409);
+    if (v.precisaConfirmar) return json({ error: "revogar isso deixa o app bloqueado nesta conta (só baixar os dados, apagar a conta ou aceitar de novo): confirme com confirmar: true", code: "confirmar", bloqueia: v.bloqueia, consequencias: v.consequencias }, 409);
     if (!v.ok) throw new HttpError(400, `não dá para revogar: ${v.erros.join("; ")}`, "revogar");
     const ipHash = await chaveIp(env, req).catch(() => null);
     await env.DB.batch(revogarStmts(env, ipHash, u.id, Date.now(), v.itens, controleDe(b.controle, "privacidade")));

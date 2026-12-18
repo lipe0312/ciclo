@@ -243,6 +243,7 @@ async function conviteNovo(c) {
     c.consola.length = 0; // o 403 aceite da carga do Hoje é o gatilho esperado
     const t = await c.texto();
     ok(t.includes("Termos do piloto") && t.includes("Política de privacidade") && t.includes("Este texto tem uma versão nova"), "sem os itens pendentes");
+    ok(t.includes("O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos"), "#376 sem o resumo do que mudou nos Termos");
     igual(await c.ev("[...document.querySelectorAll('#app a')].filter((a) => a.textContent.trim() === 'Ler o texto completo').map((a) => a.getAttribute('href'))"), ["#termos", "#privacidade"], "link de cada item");
     igual(await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].map((i) => i.checked)"), [false, false], "caixa marcada ao abrir");
     ok(t.includes("Exportar meus dados") && t.includes("Apagar minha conta"), "sem exportar e apagar");
