@@ -1,6 +1,8 @@
 // #377 Medição de uso no servidor (L-07). Regra pura: o Worker só grava e lê.
 // Dois níveis:
-//  - A (padrão, sempre): contagem agregada por (dia, evento, chave), SEM id de pessoa nem pseudônimo. Não é dado pessoal.
+//  - A (padrão, sempre): por (dia, evento, chave), quantas PESSOAS distintas e quantos eventos. Para contar pessoas sem guardar quem,
+//    o dia corrente usa uma marca = HMAC(sal aleatório do dia, conta); ao fechar o dia (cron), as marcas viram só os dois números e
+//    somem junto com o sal. Do dia anterior em diante não sobra nada que ligue a uma conta.
 //  - B (detalhado, opt-in): só com o item `medicao_detalhada` em vigor e aceito na versão vigente. Pseudônimo (HMAC), só tela
 //    vista (contagem e segundos), 90 dias; revogar ou apagar a conta apaga na hora.
 // Allowlist fechada de eventos e propriedades; qualquer outra coisa é rejeitada. O canário de PII (CPF, e-mail, telefone) roda
@@ -8,6 +10,7 @@
 import { TELAS } from "./navegacao.ts";
 import { PASSOS_PP } from "./perfil.ts";
 import { CATALOGO } from "./consentimento.ts";
+import { LINHAS_POR_ESCRITA } from "./limites.ts";
 import type { Catalogo, EventoAceite } from "./consentimento.ts";
 
 export const EVENTOS_USO = ["tela_vista", "acao", "primeiros_passos", "ia_conectada", "semana_gerada"] as const;
@@ -15,10 +18,10 @@ export type EventoUsoNome = (typeof EVENTOS_USO)[number];
 /** Evento que só o servidor grava (cron): pessoas ativas no dia, só o número. O app não manda. */
 export const EVENTO_ATIVOS = "pessoas_ativas";
 
-/** Botões que contam (lista fechada; nome novo entra aqui com teste). */
+/** Botões que contam (lista fechada; nome novo entra aqui com teste). Sem botão que revele dado de saúde (dor, comida): esses ficam fora. */
 export const ACOES_USO = [
   "iniciar_treino", "concluir_treino", "registrar_serie", "trocar_exercicio", "pular_exercicio", "gerar_semana", "trocar_dia",
-  "registrar_comida", "registrar_dor", "marcar_presenca", "abrir_chat", "enviar_chat", "conectar_ia", "instalar_app", "exportar_dados",
+  "marcar_presenca", "abrir_chat", "enviar_chat", "conectar_ia", "instalar_app", "exportar_dados",
 ] as const;
 /** Passos dos Primeiros passos + como terminou. */
 export const PASSOS_USO: readonly string[] = [...PASSOS_PP, "concluido", "pulado"];
@@ -27,9 +30,11 @@ export const ORIGENS_SEMANA = ["primeiros_passos", "app", "chat", "mcp"] as cons
 export const IA_CONECTADA = ["sim", "nao"] as const;
 
 export const LOTE_USO_MAX = 50;
+/** Chaves distintas (evento + chave) por lote: cada uma é uma linha escrita, então o teto segura o custo de um lote. */
+export const USO_CHAVES_MAX = 15;
 /** Teto de segundos de uma tela vista num evento (uma hora). */
 export const USO_SEGUNDOS_MAX = 3600;
-/** Grupo com menos que isto não aparece em leitura nenhuma. */
+/** Grupo com menos PESSOAS que isto não aparece em leitura nenhuma. */
 export const USO_MIN_GRUPO = 5;
 export const USO_DETALHADO_DIAS = 90;
 /** Corpo máximo de POST /api/uso (50 eventos curtos cabem com folga). */
@@ -92,6 +97,7 @@ export function validarLoteUso(b: unknown): ResultadoLoteUso {
     if (!e) return { ok: false, erro: `evento ${i + 1} fora da lista de eventos e propriedades`, pii: false };
     eventos.push(e);
   }
+  if (new Set(eventos.map((e) => `${e.evento}\u0000${e.chave}`)).size > USO_CHAVES_MAX) return { ok: false, erro: `no máximo ${USO_CHAVES_MAX} telas e botões diferentes por lote`, pii: false };
   return { ok: true, eventos };
 }
 
@@ -112,8 +118,15 @@ export function agruparLote(eventos: readonly EventoUso[]): { agregado: LinhaAgr
   return { agregado: [...ag.values()], detalhado: [...det.values()] };
 }
 
-/** Leitura de qualquer contagem: grupo com menos de USO_MIN_GRUPO some. */
-export const agregadoVisivel = <T extends { contagem: number }>(linhas: readonly T[]): T[] => linhas.filter((l) => l.contagem >= USO_MIN_GRUPO);
+/** Leitura de qualquer contagem: grupo com menos de USO_MIN_GRUPO PESSOAS some (não importa quantos eventos tenha). */
+export const agregadoVisivel = <T extends { pessoas: number }>(linhas: readonly T[]): T[] => linhas.filter((l) => l.pessoas >= USO_MIN_GRUPO);
+
+/** Linhas que o D1 escreve por comando do lote, no pior caso (a linha e até dois índices: a chave e o dia do detalhado). */
+export const LINHAS_POR_COMANDO_USO = 3;
+/** Fixos de todo lote: o limite por conta, o contador global e o sal do dia. */
+export const LINHAS_FIXAS_USO = 3;
+/** Peso do lote na cota global, em "escritas" (cada uma estimada em LINHAS_POR_ESCRITA linhas): arredonda para cima, nunca para baixo. */
+export const pesoDoLoteUso = (comandos: number): number => Math.ceil((comandos * LINHAS_POR_COMANDO_USO + LINHAS_FIXAS_USO) / LINHAS_POR_ESCRITA);
 
 /** Dia da medição: o de São Paulo (UTC−3, sem horário de verão). */
 export const diaDoUso = (ms: number): string => new Date(ms - 3 * 3600e3).toISOString().slice(0, 10);

@@ -19,17 +19,20 @@
 
 ## 2. Medição padrão: contagem agregada
 
-Para saber se o app funciona, contamos **quantas vezes cada tela foi aberta no total**, sem registrar quem abriu. É uma **contagem agregada que não identifica ninguém**, e por isso **não é dado pessoal**. Ela não depende de aceite e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
+Para saber se o app funciona, contamos, **por dia**, quantas **pessoas** e quantas **vezes** usaram cada item de uma lista fechada: a **tela aberta** (só o nome da tela, como "Treino", sem número de treino nem data), alguns **botões** (como iniciar ou concluir o treino, trocar exercício, gerar a semana, abrir o Chat ou instalar o app), o **passo dos Primeiros passos**, se há **IA conectada** (sim ou não) e de onde veio a **semana gerada**. Também guardamos **quantas pessoas abriram o app** no dia, calculado do último acesso. Botões que revelam saúde, como registrar dor ou comida, **não entram**.
+
+Para não contar a mesma pessoa duas vezes no mesmo dia, o servidor usa, **só durante aquele dia**, um código sorteado para o dia. Quando o dia fecha, sobram **só os dois números** (pessoas e vezes), e o código e o sorteio são apagados: a partir daí **nada liga a contagem a ninguém**, e por isso ela **não é dado pessoal**. Um item usado por **menos de 5 pessoas** no dia **não aparece** para o controlador, por mais vezes que tenha sido usado. A contagem não depende de aceite e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
 
 ## 3. Medição detalhada: opcional
 
-Se **você aceitar**, o app registra também: a **tela vista**, o **tempo por tela**, **toques em botões**, **onde você parou no Perfil de treino** e **contagens por pessoa**, como o último acesso, os dias ativos e o número de treinos registrados (que podem revelar dado de saúde, por isso só com o seu aceite). Regras:
+Se **você aceitar**, o app registra também, **por dia e ligado a um código da sua conta**: **quais telas você abriu** (só o nome da tela), **quantas vezes** e **quantos segundos** ficou em cada uma. Só isso: botões, passos e o resto ficam só na contagem padrão, sem código. Regras:
 
 - **Está desligada até você aceitar.** Nada vem marcado, e "Agora não" é tão fácil quanto "Aceitar".
 - É **pseudonimizada**: os registros ficam ligados a um **código** gerado a partir da sua conta, não ao seu nome. **Isso não é anonimização**: o código identifica a sua conta e, por isso, **continua sendo dado pessoal**, e os seus direitos valem para ela.
 - **Nunca** coleta peso, dor, comida, exame, mídia nem texto que você digitou. O servidor **recusa** o que não estiver numa lista fechada de eventos, e endereços de telas com número de treino ficam só como o nome da tela.
 - **Dura 90 dias** por pessoa. Depois, ficam **só totais da turma**.
-- **Retirar o aceite apaga na hora** os detalhes da sua conta (Conta, Privacidade e dados). Os grupos com menos de 5 pessoas **não aparecem** em separado para o controlador.
+- **Retirar o aceite apaga na hora** os detalhes da sua conta (Conta, Privacidade e dados). **Apagar a conta** também apaga. Se o segredo que gera o código for trocado, **todos** os detalhes são apagados.
+- Nenhum total é mostrado ao controlador para um grupo com **menos de 5 pessoas**.
 - **Não usa serviço de terceiros.** O envio é para o próprio Myko Health.
 
 ## 4. Recusar não tira função

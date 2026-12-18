@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ACOES_USO, EVENTOS_USO, LOTE_USO_MAX, ORIGENS_SEMANA, PASSOS_USO, USO_DETALHADO_DIAS, USO_MIN_GRUPO, USO_SEGUNDOS_MAX,
+  ACOES_USO, EVENTOS_USO, LOTE_USO_MAX, ORIGENS_SEMANA, PASSOS_USO, USO_CHAVES_MAX, USO_DETALHADO_DIAS, USO_MIN_GRUPO, USO_SEGUNDOS_MAX, pesoDoLoteUso,
   agregadoVisivel, agruparLote, corteDetalhado, detalhadoLigado, diaDoUso, inicioDoDiaUso, normalizarRota, validarLoteUso,
 } from "../src/uso.ts";
 import { CATALOGO, ITENS_CONSENT } from "../src/consentimento.ts";
@@ -12,6 +12,8 @@ import type { Catalogo } from "../src/consentimento.ts";
 test("allowlist: os 5 eventos da issue, nada a mais; listas fechadas de botão, passo e origem", () => {
   assert.deepEqual([...EVENTOS_USO], ["tela_vista", "acao", "primeiros_passos", "ia_conectada", "semana_gerada"]);
   assert.ok(ACOES_USO.length >= 5 && ACOES_USO.every((a) => /^[a-z_]{3,40}$/.test(a)));
+  for (const saude of ["registrar_dor", "registrar_comida"]) assert.ok(!(ACOES_USO as readonly string[]).includes(saude), `${saude} revela dado de saúde: fora do agregado sem opt-in`);
+  assert.equal(USO_CHAVES_MAX, 15);
   assert.ok(PASSOS_USO.includes("objetivo") && PASSOS_USO.includes("resumo") && PASSOS_USO.includes("pulado"));
   assert.ok(ORIGENS_SEMANA.length >= 2);
   assert.equal(LOTE_USO_MAX, 50); assert.equal(USO_MIN_GRUPO, 5); assert.equal(USO_DETALHADO_DIAS, 90);
@@ -63,6 +65,7 @@ test("rejeição: evento fora da lista, propriedade a mais ou faltando, valor fo
     { eventos: [{ evento: "ia_conectada", conectada: true }] },
     { eventos: [{ evento: "semana_gerada", origem: "hacker" }] },
     { eventos: [{ evento: "tela_vista", tela: "treino" }, { evento: "dor", regiao: "ombro" }] },
+    { eventos: [{ evento: "acao", botao: "registrar_dor" }] }, { eventos: [{ evento: "acao", botao: "registrar_comida" }] },
   ];
   for (const b of ruins) { const r = validarLoteUso(b); assert.equal(r.ok, false, JSON.stringify(b)?.slice(0, 120)); }
 });
@@ -95,9 +98,23 @@ test("agrupamento: o agregado conta por (evento, chave); o detalhado só junta t
   assert.deepEqual(g.detalhado, [{ tela: "treino", contagem: 2, segundos: 15 }, { tela: "comida", contagem: 1, segundos: 0 }]);
 });
 
-test("grupo com menos de 5 não aparece", () => {
-  const linhas = [{ chave: "a", contagem: 4 }, { chave: "b", contagem: 5 }, { chave: "c", contagem: 0 }, { chave: "d", contagem: 30 }];
+test("grupo com menos de 5 PESSOAS não aparece, por mais eventos que tenha", () => {
+  const linhas = [{ chave: "a", pessoas: 4, eventos: 900 }, { chave: "b", pessoas: 5, eventos: 5 }, { chave: "c", pessoas: 0, eventos: 0 }, { chave: "d", pessoas: 30, eventos: 31 }];
   assert.deepEqual(agregadoVisivel(linhas).map((l) => l.chave), ["b", "d"]);
+});
+
+test("teto de chaves distintas por lote (custo); repetir a mesma chave não conta", () => {
+  const telas = ["hoje", "treino", "diario", "comida", "chat", "corpo", "academias", "perfil", "conta", "vida", "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
+  assert.equal(validarLoteUso({ eventos: telas.map((tela) => ({ evento: "tela_vista", tela })) }).ok, true, "15 chaves");
+  assert.equal(validarLoteUso({ eventos: [...telas.map((tela) => ({ evento: "tela_vista", tela })), { evento: "acao", botao: ACOES_USO[0] }] }).ok, false, "16 chaves");
+  assert.equal(validarLoteUso({ eventos: Array.from({ length: LOTE_USO_MAX }, () => ({ evento: "tela_vista", tela: "treino" })) }).ok, true);
+});
+
+test("peso do lote na cota global: arredonda para cima e cobre os fixos (limite, contador, sal)", () => {
+  assert.equal(pesoDoLoteUso(1), 1);
+  assert.equal(pesoDoLoteUso(15), 5, "15 comandos × 3 linhas + 3 fixos = 48 linhas → 5 escritas de 10");
+  assert.equal(pesoDoLoteUso(30), 10);
+  for (let n = 1; n <= 40; n++) assert.ok(pesoDoLoteUso(n) * 10 >= n * 3 + 3);
 });
 
 test("dia do uso é o de São Paulo; o detalhado guarda 90 dias (hoje e os 89 anteriores)", () => {

@@ -1,47 +1,70 @@
-// #377 Medição de uso no servidor: POST /api/uso. O teste lê as tabelas: o agregado não guarda id nenhum; o detalhado só existe com o
-// item `medicao_detalhada` em vigor E aceito, pseudonimizado, 90 dias, e some ao revogar e ao apagar a conta. Canário de PII,
-// limite de 1 lote por minuto fora da cota da pessoa, nenhum cookie novo, cota grátis perto do fim = descarta. Contas e dados fictícios.
+// #377 Medição de uso no servidor: POST /api/uso. O teste lê as tabelas: o agregado conta PESSOAS distintas sem guardar id (a marca do
+// dia some com o sal no fechamento); o detalhado só existe com o item `medicao_detalhada` em vigor E aceito, pseudonimizado, 90 dias, e
+// some ao revogar, ao apagar a conta e ao trocar o salt. Canário de PII, 1 lote por minuto fora da cota da pessoa, peso real na cota
+// global, nenhum cookie novo. Contas e dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CATALOGO, ITENS_CONSENT } from "@ciclo/core/consentimento";
 import type { Catalogo } from "@ciclo/core/consentimento";
+import { agregadoVisivel } from "@ciclo/core/uso";
 import { ESCRITAS_TRAVA, diaUtc } from "@ciclo/core";
 import { call, makeEnv } from "./fakes.ts";
 import { pseudonimoDe, rodarUso, saltDe } from "../src/uso.ts";
+import { usoGlobal } from "../src/limites.ts";
 
 /** O dono publicou o texto da medição: o item opcional vira vigente (só nestes testes; em produção está desligado). */
 const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as Catalogo;
 const V = CATALOGO.medicao_detalhada.versao;
 const LOTE = { eventos: [{ evento: "tela_vista", tela: "#treino/123", segundos: 30 }, { evento: "tela_vista", tela: "comida", segundos: 5 }, { evento: "acao", botao: "iniciar_treino" }] };
+const TELAS15 = ["hoje", "treino", "diario", "comida", "chat", "corpo", "academias", "perfil", "conta", "vida", "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
+const AMANHA = () => Date.now() + 86_400_000;
 const as = (env: any, user: string, m: string, p: string, body?: unknown) => call(env, m, p, { user, body });
 const enviar = (env: any, user: string, body: unknown = LOTE) => as(env, user, "POST", "/api/uso", body);
-const agregado = (env: any) => env.DB.raw.prepare("SELECT * FROM uso_agregado ORDER BY evento, chave").all() as any[];
+const tab = (env: any, t: string) => env.DB.raw.prepare(`SELECT * FROM ${t}`).all() as any[];
+const agregado = (env: any) => env.DB.raw.prepare("SELECT * FROM uso_agregado WHERE evento != 'pessoas_ativas' ORDER BY evento, chave").all() as any[];
 const detalhado = (env: any) => env.DB.raw.prepare("SELECT * FROM uso_detalhado ORDER BY pseudonimo, tela").all() as any[];
 const uidDe = async (env: any, user: string) => (await as(env, user, "GET", "/api/account")).data.account.id as string;
 const novoMinuto = (env: any) => env.DB.raw.exec("DELETE FROM rate_limit WHERE bucket = 'uso'");
 const aceitar = (env: any, user: string) => as(env, user, "POST", "/api/account/consent", { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: V } });
 const revogar = (env: any, user: string) => as(env, user, "POST", "/api/account/consent/revogar", { itens: { medicao_detalhada: true } });
 
-test("nível A: contagem agregada por dia, evento e chave; nenhuma coluna nem valor com id, e-mail ou pseudônimo", async () => {
+test("nível A: pessoas distintas e eventos por dia, evento e chave; a marca do dia não é o id e some com o sal ao fechar o dia", async () => {
   const env = makeEnv();
   for (const u of ["ana", "bia", "caio"]) { const r = await enviar(env, u); assert.equal(r.status, 202, r.text); assert.equal(r.data.detalhado, false); }
-  const linhas = agregado(env);
-  assert.deepEqual(linhas.map((l) => [l.evento, l.chave, l.contagem]), [["acao", "iniciar_treino", 3], ["tela_vista", "comida", 3], ["tela_vista", "treino", 3]]);
-  assert.deepEqual(Object.keys(linhas[0]).sort(), ["chave", "contagem", "dia", "evento"], "nenhuma coluna de conta");
-  const cols = env.DB.raw.prepare("SELECT name FROM pragma_table_info('uso_agregado')").all().map((c: any) => c.name);
-  assert.deepEqual(cols.sort(), ["chave", "contagem", "dia", "evento"]);
+  novoMinuto(env); await enviar(env, "ana"); // a mesma pessoa de novo: +eventos, não +pessoas
+  assert.deepEqual(agregado(env), [], "antes de fechar o dia, não há número nenhum");
   const ids = await Promise.all(["ana", "bia", "caio"].map((u) => uidDe(env, u)));
-  const tudo = JSON.stringify(linhas);
+  const marcas = tab(env, "uso_marca_dia");
+  assert.equal(new Set(marcas.map((m) => m.marca)).size, 3); assert.equal(tab(env, "uso_sal_dia").length, 1);
+  for (const s of ids) assert.ok(!JSON.stringify(marcas).includes(s), "a marca não é o id");
+  await rodarUso(env, AMANHA());
+  assert.deepEqual(agregado(env).map((l) => [l.evento, l.chave, l.pessoas, l.eventos]),
+    [["acao", "iniciar_treino", 3, 4], ["tela_vista", "comida", 3, 4], ["tela_vista", "treino", 3, 4]]);
+  assert.deepEqual([tab(env, "uso_marca_dia"), tab(env, "uso_sal_dia")], [[], []], "fechado o dia, marcas e sal somem juntos");
+  const cols = env.DB.raw.prepare("SELECT name FROM pragma_table_info('uso_agregado')").all().map((c: any) => c.name);
+  assert.deepEqual(cols.sort(), ["chave", "dia", "evento", "eventos", "pessoas"]);
+  const tudo = JSON.stringify(tab(env, "uso_agregado"));
   for (const s of [...ids, "@", "dev.localhost"]) assert.ok(!tudo.includes(s), `agregado guardou ${s}`);
+  assert.deepEqual(agregadoVisivel(agregado(env)), [], "3 pessoas (com 4 eventos): menos de 5, não aparece");
   assert.deepEqual(detalhado(env), [], "opt-in desligado: nada no detalhado");
 });
 
-test("rejeição: evento fora da lista, propriedade a mais e canário de PII (CPF, e-mail) → 400 sem ecoar o valor e nada gravado", async () => {
+test("limite de 5 é por pessoas: 5 contas aparecem; 1 conta com muitos eventos não", async () => {
+  const env = makeEnv();
+  for (let i = 0; i < 20; i++) { novoMinuto(env); await enviar(env, "ana", { eventos: [{ evento: "acao", botao: "abrir_chat" }] }); }
+  for (const u of ["u1", "u2", "u3", "u4", "u5"]) await enviar(env, u, { eventos: [{ evento: "tela_vista", tela: "treino" }] });
+  await rodarUso(env, AMANHA());
+  assert.deepEqual(agregadoVisivel(agregado(env)).map((l) => [l.chave, l.pessoas]), [["treino", 5]], "abrir_chat (1 pessoa, 20 eventos) some");
+});
+
+test("rejeição: evento fora da lista, botão de saúde, chaves demais, propriedade a mais e canário de PII → 400 sem ecoar e nada gravado", async () => {
   const env = makeEnv();
   for (const [body, code] of [
     [{ eventos: [{ evento: "compra", valor: 10 }] }, "uso_invalido"],
     [{ eventos: [{ evento: "tela_vista", tela: "treino", pesoKg: 80 }] }, "uso_invalido"],
-    [{ eventos: [{ evento: "acao", botao: "botao_inventado" }] }, "uso_invalido"],
+    [{ eventos: [{ evento: "acao", botao: "registrar_dor" }] }, "uso_invalido"],
+    [{ eventos: [{ evento: "acao", botao: "registrar_comida" }] }, "uso_invalido"],
+    [{ eventos: [...TELAS15.map((tela) => ({ evento: "tela_vista", tela })), { evento: "acao", botao: "abrir_chat" }] }, "uso_invalido"],
     [{ eventos: [] }, "uso_invalido"],
     [{ eventos: [{ evento: "tela_vista", tela: "#treino/529.982.247-25" }] }, "uso_pii"],
     [{ eventos: [{ evento: "acao", botao: "ana.ficticia@exemplo.com" }] }, "uso_pii"],
@@ -53,21 +76,39 @@ test("rejeição: evento fora da lista, propriedade a mais e canário de PII (CP
   }
   novoMinuto(env);
   assert.equal((await call(env, "POST", "/api/uso", { user: "ana", raw: new TextEncoder().encode("x"), ct: "text/plain" })).status, 415);
-  assert.deepEqual([agregado(env), detalhado(env)], [[], []]);
+  assert.deepEqual([tab(env, "uso_marca_dia"), detalhado(env)], [[], []]);
 });
 
-test("custo: 1 lote por minuto por conta (429 com Retry-After), fora da cota diária de escritas da pessoa; não sobe a versão da conta; sem cookie novo", async () => {
+test("custo: 1 lote por minuto por conta (429), fora da cota diária da pessoa, peso real na cota global; não sobe a versão; sem cookie novo", async () => {
   const env = makeEnv();
   const v0 = (await as(env, "ana", "GET", "/api/version")).data.version;
-  const r = await enviar(env, "ana");
+  const esc = () => env.DB.raw.prepare("SELECT COALESCE(SUM(escritas), 0) AS n FROM uso_dia WHERE dia = ?").get(diaUtc(Date.now())).n;
+  const e0 = esc();
+  const r = await enviar(env, "ana", { eventos: TELAS15.map((tela) => ({ evento: "tela_vista", tela })) });
   assert.equal(r.status, 202); assert.equal(r.headers.get("set-cookie"), null, "nenhum cookie novo");
+  assert.equal(esc() - e0, 5, "15 linhas de marca pesam 5 escritas (não 1)");
   const r2 = await enviar(env, "ana");
   assert.equal(r2.status, 429); assert.ok(Number(r2.headers.get("retry-after")) >= 1);
   assert.equal((await enviar(env, "bia")).status, 202, "o limite é por conta");
-  const dia = env.DB.raw.prepare("SELECT COUNT(*) AS n FROM rate_limit WHERE bucket = 'dia'").get().n;
-  assert.equal(dia, 0, "a medição não gasta a cota diária de escritas da pessoa");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM rate_limit WHERE bucket = 'dia'").get().n, 0, "não gasta a cota diária de escritas da pessoa");
   assert.equal((await as(env, "ana", "GET", "/api/version")).data.version, v0, "nada para o app recarregar");
-  assert.equal(agregado(env).find((l) => l.chave === "treino").contagem, 2);
+});
+
+test("conta abusiva (lote cheio, com detalhado, sem respeitar o minuto): a cota global chega ao aviso antes de 100 mil linhas escritas", async () => {
+  const env = makeEnv({ catalogoConsent: LIGADO });
+  assert.equal((await aceitar(env, "ana")).status, 200);
+  const lote = { eventos: TELAS15.map((tela) => ({ evento: "tela_vista", tela, segundos: 1 })) };
+  const mudancas = () => env.DB.raw.prepare("SELECT total_changes() AS n").get().n as number;
+  let linhas = 0, n = 0;
+  while ((await usoGlobal(env)).nivel === "ok") {
+    const a = mudancas(); novoMinuto(env); const b = mudancas(); // a limpeza do limite é do teste: não conta
+    assert.equal((await enviar(env, "ana", lote)).status, 202);
+    linhas += mudancas() - b; n++;
+    assert.ok(a <= b && n < 5000, "não chegou ao aviso");
+  }
+  // pior caso do D1: cada linha mudada também escreve até 2 índices
+  assert.ok(linhas * 3 < 100_000, `aviso depois de ${linhas} linhas (×3 = ${linhas * 3})`);
+  assert.equal((await (novoMinuto(env), enviar(env, "ana", lote))).data.gravado, false, "no aviso, a medição para de gravar");
 });
 
 test("cota grátis perto do fim: o lote é aceito e descartado (a medição nunca disputa com o app)", async () => {
@@ -75,7 +116,7 @@ test("cota grátis perto do fim: o lote é aceito e descartado (a medição nunc
   env.DB.raw.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?, ?)").run(diaUtc(Date.now()), ESCRITAS_TRAVA);
   const r = await enviar(env, "ana");
   assert.equal(r.status, 202); assert.equal(r.data.gravado, false);
-  assert.deepEqual(agregado(env), []);
+  assert.deepEqual(tab(env, "uso_marca_dia"), []);
 });
 
 test("nível B hoje (item desligado): nem com aceite gravado à força o servidor grava detalhe", async () => {
@@ -87,7 +128,7 @@ test("nível B hoje (item desligado): nem com aceite gravado à força o servido
   assert.deepEqual(detalhado(env), []);
 });
 
-test("nível B com opt-in: pseudônimo (HMAC, sem o id), só tela vista; revogar apaga só os detalhes da conta; sem aceite = nada", async () => {
+test("nível B com opt-in: pseudônimo (HMAC, sem o id), só tela vista; revogar apaga só os detalhes da conta; apagar a conta também", async () => {
   const env = makeEnv({ catalogoConsent: LIGADO });
   const [ana, bia] = [await uidDe(env, "ana"), await uidDe(env, "bia")];
   assert.equal((await enviar(env, "caio")).data.detalhado, false, "quem não aceitou não entra no detalhado");
@@ -99,17 +140,29 @@ test("nível B com opt-in: pseudônimo (HMAC, sem o id), só tela vista; revogar
   assert.equal(linhas.length, 4, "só tela vista: o botão não vai para o detalhado");
   assert.ok(!JSON.stringify(linhas).includes(ana) && !JSON.stringify(linhas).includes(bia), "o id puro nunca é gravado");
   assert.match(pa, /^[0-9a-f]{64}$/); assert.notEqual(pa, pb);
-  // revogar: as linhas da Ana somem no mesmo lote; as da Bia ficam; o próximo lote da Ana não grava detalhe
-  const r = await revogar(env, "ana");
-  assert.equal(r.status, 200, r.text);
+  assert.equal((await revogar(env, "ana")).status, 200);
   assert.deepEqual([...new Set(detalhado(env).map((l) => l.pseudonimo))], [pb]);
   novoMinuto(env);
   assert.equal((await enviar(env, "ana")).data.detalhado, false);
   assert.deepEqual([...new Set(detalhado(env).map((l) => l.pseudonimo))], [pb]);
-  // apagar a conta leva o detalhado da Bia (DELETE pelo pseudônimo)
   assert.equal((await as(env, "bia", "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
   assert.deepEqual(detalhado(env), []);
-  assert.ok(agregado(env).length > 0, "o agregado não é de ninguém: fica");
+});
+
+test("troca do ANALYTICS_SALT apaga todo o detalhado (no próximo lote ou no cron); o novo salt passa a valer", async () => {
+  const env = makeEnv({ catalogoConsent: LIGADO });
+  for (const u of ["ana", "bia"]) assert.equal((await aceitar(env, u)).status, 200);
+  await enviar(env, "ana");
+  assert.equal(detalhado(env).length, 2);
+  env.ANALYTICS_SALT = "s".repeat(43); // trocou
+  await enviar(env, "bia");
+  const pb = await pseudonimoDe("s".repeat(43), await uidDe(env, "bia"));
+  assert.deepEqual([...new Set(detalhado(env).map((l) => l.pseudonimo))], [pb], "o da Ana (salt velho) sumiu; o da Bia já é do salt novo");
+  env.ANALYTICS_SALT = "t".repeat(43); // trocou de novo, sem lote: o cron apaga
+  await rodarUso(env, Date.now());
+  assert.deepEqual(detalhado(env), []);
+  assert.equal(tab(env, "uso_config").length, 1, "só a impressão do salt (nunca o salt)");
+  assert.ok(!JSON.stringify(tab(env, "uso_config")).includes("tttt"));
 });
 
 test("salt: produção sem ANALYTICS_SALT (ou com valor de dev) = detalhado desligado (falha fechada); o agregado segue", async () => {
@@ -129,10 +182,9 @@ test("cron: detalhado com mais de 90 dias some; pessoas ativas do dia = só o n�
   for (const dia of ["2026-09-19", "2026-09-20", "2026-12-18"]) env.DB.raw.prepare("INSERT INTO uso_detalhado VALUES (?, ?, 'treino', 1, 0)").run(p, dia);
   await rodarUso(env, agora);
   assert.deepEqual(detalhado(env).map((l) => l.dia), ["2026-09-20", "2026-12-18"], "90 dias: hoje e os 89 anteriores");
-  const ativos = env.DB.raw.prepare("SELECT dia, chave, contagem FROM uso_agregado WHERE evento = 'pessoas_ativas' ORDER BY dia").all();
-  assert.deepEqual(ativos.map((a: any) => [a.dia, a.chave, a.contagem]), [["2026-12-17", "total", 0], ["2026-12-18", "total", 2]]);
-  // a contagem de um dia não cai quando a pessoa volta no dia seguinte (o último acesso anda)
+  const ativos = () => env.DB.raw.prepare("SELECT dia, chave, pessoas FROM uso_agregado WHERE evento = 'pessoas_ativas' ORDER BY dia").all().map((a: any) => [a.dia, a.chave, a.pessoas]);
+  assert.deepEqual(ativos(), [["2026-12-17", "total", 0], ["2026-12-18", "total", 2]]);
   env.DB.raw.prepare("UPDATE user SET last_seen_at = ?").run(Date.parse("2026-12-19T12:00:00Z"));
   await rodarUso(env, Date.parse("2026-12-19T15:00:00Z"));
-  assert.equal(env.DB.raw.prepare("SELECT contagem FROM uso_agregado WHERE evento = 'pessoas_ativas' AND dia = '2026-12-18'").get().contagem, 2);
+  assert.equal(ativos().find((a: any) => a[0] === "2026-12-18")[2], 2, "a contagem de um dia não cai quando a pessoa volta no dia seguinte");
 });

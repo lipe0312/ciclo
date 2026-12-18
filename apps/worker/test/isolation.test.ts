@@ -504,6 +504,22 @@ test("#377 medição detalhada: a A não grava nem apaga detalhe da B", async ()
   assert.deepEqual(donos(), [`${pb}:1`], "revogar na A não apaga o da B");
 });
 
+// #377 apagar a conta A (com detalhado) não leva o detalhado da B: o DELETE é pelo pseudônimo da conta da SESSÃO.
+test("#377 medição detalhada: apagar a conta A deixa o detalhado da B", async () => {
+  const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
+  const { pseudonimoDe, saltDe } = await import("../src/uso.ts");
+  const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as any;
+  const env = makeEnv({ catalogoConsent: LIGADO });
+  const aceitar = (u: string) => call(env, "POST", "/api/account/consent", { user: u, body: { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: CATALOGO.medicao_detalhada.versao } } });
+  for (const u of ["ana", "bia"]) assert.equal((await aceitar(u)).status, 200);
+  const pb = await pseudonimoDe(saltDe(env, false)!, (await call(env, "GET", "/api/account", { user: "bia" })).data.account.id);
+  const lote = { eventos: [{ evento: "tela_vista", tela: "comida", segundos: 3 }] };
+  for (const u of ["bia", "ana"]) assert.equal((await call(env, "POST", "/api/uso", { user: u, body: lote })).status, 202);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM uso_detalhado").get().n, 2);
+  assert.equal((await call(env, "DELETE", "/api/account", { user: "ana", body: { confirm: "APAGAR" } })).status, 200);
+  assert.deepEqual(env.DB.raw.prepare("SELECT pseudonimo FROM uso_detalhado").all().map((r: any) => r.pseudonimo), [pb], "o detalhado da B fica");
+});
+
 test("#443 recorde por academia na Evolução: a conta A não vê academia, e1RM, 'antes' nem personalizado da conta B", async (t) => {
   t.mock.method(Date, "now", () => Date.parse("2026-11-20T15:00:00Z"));
   const env = makeEnv(), c = (u: string, p: string, body?: unknown, m = "GET") => call(env, m, p, { user: u, body });

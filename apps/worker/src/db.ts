@@ -474,7 +474,7 @@ const contarBalde = async (env: Env, uid: string, bucket: keyof typeof RATE_LIMI
 export async function hitRateLimit(env: Env, uid: string, bucket: RateBucket, now = Date.now(), somarGlobal = true): Promise<number> {
   const wait = await contarBalde(env, uid, bucket, now);
   if (wait || bucket === "geocode") return wait;
-  if (bucket === "uso") { await somarEscrita(env, now).run(); return 0; } // #377 entra no uso global (é escrita no D1), fora da cota da pessoa
+  if (bucket === "uso") return 0; // #377 fora da cota da pessoa; a rota soma o peso real do lote na cota global
   const cotas = await lerCotasConta(env, uid);
   if (cotas) {
     const espera = await contarBalde(env, uid, "dia", now, cotas.escritasDia);

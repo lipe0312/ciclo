@@ -63,7 +63,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-12", sha256: "34c0f3fad97beebd8f64694f8880beb224bc2b366c356b73cf5040ff08c27a5d", publicadoEm: null,
+    doc: "medicao", versao: "2026-12-12", sha256: "7d8a64de598df22fba0d814f0eb1ab70a396ac0a9da5227701e39fd0d270073e", publicadoEm: null,
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão é uma contagem agregada que não identifica ninguém (por isso não é dado pessoal).",
