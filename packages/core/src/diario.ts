@@ -172,3 +172,26 @@ export function checkExamSummary(x: unknown): { ok: true; value: ExamSummary } |
   if (errors.length) return { ok: false, errors };
   return { ok: true, value: { ...(r.data ? { data: r.data as string } : {}), marcadores, mudancas: mu as string[], aviso: EXAM_AVISO } };
 }
+
+// ---------- #527 textos do Diário (preview D-04) ----------
+/** Horas decimais como "7h02" (o minuto sempre com 2 dígitos; arredonda no minuto, então 6,999 h vira "7h00"). Negativo ou inválido vira "0h00". */
+export function horasHM(h: number): string {
+  const min = Number.isFinite(h) && h > 0 ? Math.round(h * 60) : 0;
+  return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
+}
+
+const MES_CURTO = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+/** Período de uma semana como "8 a 14 dez" (ou "28 nov a 4 dez" quando vira o mês). `datas` em ISO, da mais antiga à mais nova. */
+export function faixaDaSemana(datas: readonly string[]): string {
+  if (!datas.length) return "";
+  const parte = (iso: string) => ({ d: Number(iso.slice(8, 10)), m: MES_CURTO[Number(iso.slice(5, 7)) - 1] });
+  const a = parte(datas[0]), b = parte(datas[datas.length - 1]);
+  return a.m === b.m ? `${a.d} a ${b.d} ${b.m}` : `${a.d} ${a.m} a ${b.d} ${b.m}`;
+}
+
+/** Apoio da linha "Exames": "3 exames · 1 aguardando o Chat · 1 a reenviar". Expirado (texto apagado sem análise) = a reenviar. */
+export function resumoExames(exames: readonly { status: "pendente" | "analisado" | "expirado" }[]): string {
+  if (!exames.length) return "nenhum exame ainda";
+  const pend = exames.filter((e) => e.status === "pendente").length, exp = exames.filter((e) => e.status === "expirado").length;
+  return [`${exames.length} ${exames.length === 1 ? "exame" : "exames"}`, pend ? `${pend} aguardando o Chat` : "", exp ? `${exp} a reenviar` : ""].filter(Boolean).join(" · ");
+}

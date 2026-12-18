@@ -29,6 +29,7 @@ export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
   });
   if (!r || location.hash.split("?")[0] === r.href) return null; // já está na tela que a faixa abriria
   if (r.kind === "recap" && naTelaDoDiario(location.hash)) return null; // no Diário o cartão do recap já aparece no topo
+  if ((r.kind === "checkin" || r.kind === "checkout") && /^#diario(?:\/checkout(?:[/?]|$)|\?|$)/.test(location.hash)) return null; // #527 o check-in e o checkout já estão na tela do Diário
   if (r.kind === "treinar") return <div class="lembrete-diario" role="status">
     <Icon id="dumb" />
     <span class="ld-link">{r.text}</span>

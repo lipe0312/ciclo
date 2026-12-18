@@ -125,6 +125,10 @@ interface PropsColunas {
   rotulos: string[]; /** texto longo de cada coluna (balão, aria) */ rotulosLongos?: string[]; nome: string; unit?: string; casas?: number;
   meta?: number; metaTxt?: string; max?: number; /** a última coluna está em andamento (hachurada) */ atual?: boolean; atualTxt?: string;
   /** linha embaixo do eixo (ex.: dias registrados) */ cobertura?: string[]; cobTxt?: string; formato?: (v: number) => string; semRegistroTxt?: string;
+  /** #527 marcas do eixo escolhidas pela tela (ex.: 0h · 4h · 8h) e o texto de cada uma, no lugar do eixo automático */ eixo?: { ticks: number[]; formato?: (t: number) => string };
+  /** #527 mostra o rótulo de todas as colunas (as 7 noites em 3 letras), não só de uma sim, outra não */ rotulosTodos?: boolean;
+  /** #527 meta em linha contínua (a palavra "meta" já a nomeia) */ metaSolida?: boolean;
+  /** #527 sem a legenda embaixo do gráfico (o eixo e o rótulo "meta" já dizem) */ semLegenda?: boolean;
 }
 function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }) {
   const id = useUid(), atraso = useAtraso(), { rotulos, unit = "", casas = 0, meta, max } = p;
@@ -132,8 +136,9 @@ function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }
   const f = p.formato ?? ((v: number) => `${fmt(v, casas)}${unit}`);
   const tot = (i: number): number | null => { const vs = series.map((s) => s.values[i]).filter((v): v is number => v != null); return vs.length ? vs.reduce((a, b) => a + b, 0) : null; };
   const totais = Array.from({ length: n }, (_, i) => tot(i)), nums = totais.filter((v): v is number => v != null);
-  const eixo = eixoNice(0, Math.max(1, max ?? 0, meta ?? 0, ...nums), { zero: true, passoMin: casas > 0 ? 0.5 : 1, inteiro: casas === 0 });
-  const L = 10 + Math.max(...eixo.ticks.map((t) => fmtTick(t).length)) * 6.6, R = meta != null ? 38 : 8, T = 16;
+  const topo = Math.max(1, max ?? 0, meta ?? 0, ...nums), fmtT = p.eixo?.formato ?? fmtTick;
+  const eixo = p.eixo ? { lo: 0, hi: Math.max(topo, ...p.eixo.ticks), ticks: p.eixo.ticks } : eixoNice(0, topo, { zero: true, passoMin: casas > 0 ? 0.5 : 1, inteiro: casas === 0 });
+  const L = 10 + Math.max(...eixo.ticks.map((t) => fmtT(t).length)) * 6.6, R = meta != null ? 38 : 8, T = 16;
   const cobOk = !!p.cobertura && Math.max(...p.cobertura.map((c) => c.length)) * 5.6 <= (W - L - R) / Math.max(1, n);
   const H = 140, B = cobOk ? 36 : 22, base = H - B, band = (W - L - R) / Math.max(1, n), w = Math.max(3, Math.min(24, band * 0.56));
   const y = (v: number) => T + (1 - v / eixo.hi) * (base - T), cx = (i: number) => L + band * i + band / 2;
@@ -149,7 +154,7 @@ function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }
       <svg class="gr-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria}>
         {hachura && <defs><pattern id={`${id}h`} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)">
           <rect width="8" height="8" style="fill:var(--g1)" /><rect width="4" height="8" style="fill:var(--hatch)" /></pattern></defs>}
-        {eixo.ticks.map((t) => <g key={t}><line class="gr-grade" x1={L} x2={W - R + 4} y1={y(t)} y2={y(t)} /><text class="gr-eixo" x={L - 6} y={y(t) + 4} text-anchor="end">{fmtTick(t)}</text></g>)}
+        {eixo.ticks.map((t) => <g key={t}><line class="gr-grade" x1={L} x2={W - R + 4} y1={y(t)} y2={y(t)} /><text class="gr-eixo" x={L - 6} y={y(t) + 4} text-anchor="end">{fmtT(t)}</text></g>)}
         {totais.map((v, i) => {
           if (v == null) return <line key={i} class="gr-nulo" x1={cx(i)} x2={cx(i)} y1={base - 1} y2={base - 1} />;
           const ult = i === n - 1 && hachura;
@@ -163,19 +168,19 @@ function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }
               return <path key={s.k} class={`gr-col${s.k ? " s2" : ""}${ult ? " atual" : ""}`} d={d} style={ult ? `fill:url(#${id}h)` : undefined} />;
             })}</g>;
         })}
-        {meta != null && <><line class="gr-metal" x1={L} x2={W - R + 4} y1={y(meta)} y2={y(meta)} /><text class="gr-eixo" x={W - R + 8} y={y(meta) + 4}>meta</text></>}
+        {meta != null && <><line class={`gr-metal${p.metaSolida ? " solida" : ""}`} x1={L} x2={W - R + 4} y1={y(meta)} y2={y(meta)} /><text class="gr-eixo" x={W - R + 8} y={y(meta) + 4}>meta</text></>}
         {iMax >= 0 && <text class="gr-rot gr-fade" style={atraso(0, "rotulo")} x={cx(iMax)} y={y(totais[iMax]!) - 6} text-anchor="middle">{f(totais[iMax]!)}</text>}
         {ativo != null && <line class="gr-mira" x1={cx(ativo)} x2={cx(ativo)} y1={T - 6} y2={base} />}
-        {rotulos.map((s, i) => rotuloVisivel(i, n) && <text key={i} class="gr-eixo" x={cx(i)} y={cobOk ? H - 20 : H - 6} text-anchor="middle">{s}</text>)}
+        {rotulos.map((s, i) => (p.rotulosTodos || rotuloVisivel(i, n)) && <text key={i} class="gr-eixo" x={cx(i)} y={cobOk ? H - 20 : H - 6} text-anchor="middle">{s}</text>)}
         {cobOk && p.cobertura!.map((s, i) => rotuloVisivel(i, n) && <text key={i} class="gr-eixo" x={cx(i)} y={H - 6} text-anchor="middle">{s}</text>)}
       </svg>}</Regua>
-    <p class="gr-leg tiny">
+    {!p.semLegenda && <p class="gr-leg tiny">
       {empilha && series.map((s, k) => <span key={s.nome}><i class={`gr-lg s${k + 1}`} aria-hidden="true" />{s.nome}</span>)}
       {meta != null && <span><i class="gr-lg meta" aria-hidden="true" />tracejado: {p.metaTxt ?? `meta de ${f(meta)}`}</span>}
       {hachura && <span><i class="gr-lg atual" aria-hidden="true" />hachurado: {p.atualTxt ?? "em andamento"}</span>}
       {totais.some((v) => v == null) && <span>pontinhos = sem registro</span>}
       {cobOk && p.cobTxt && <span>embaixo: {p.cobTxt}</span>}
-    </p>
+    </p>}
   </>;
 }
 /** Colunas de uma série; meta tracejada, rótulo só no extremo, a última pode estar em andamento (hachurada). */

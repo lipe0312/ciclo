@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   aguaSugerida, diarioDesde, DIARIO_DIAS, diaryCoverage, absenceGap, diaryReminder, healthWeek, healthMaintenance, healthText, checkoutCardioEntry, cardioWeekSummary,
-  checkExamFile, checkExamSummary, examExpiresAt, EXAM_MAX_PDF_BYTES, EXAM_TTL_MS, lastDays, weekDates,
+  checkExamFile, checkExamSummary, examExpiresAt, EXAM_MAX_PDF_BYTES, EXAM_TTL_MS, lastDays, weekDates, horasHM, faixaDaSemana, resumoExames,
 } from "../src/index.ts";
 import type { CheckoutLite } from "../src/index.ts";
 
@@ -148,4 +148,29 @@ test("diarioDesde: a busca começa 7 dias antes do dia mais antigo do calendári
   const buscados = lastDays(hoje, 60).filter((x) => x >= diarioDesde(hoje)).map(ck);
   assert.equal(aguaSugerida(buscados.filter((x) => x.date < d), d), 2000);
   assert.equal(buscados.filter((x) => x.date < d).length, 7);
+});
+
+// ---------- #527 Diário fiel ao preview: textos que a tela monta ----------
+
+test("horasHM: horas decimais viram 7h02 (minutos com 2 dígitos, arredonda no minuto)", () => {
+  assert.equal(horasHM(7.0333), "7h02");
+  assert.equal(horasHM(8.4), "8h24");
+  assert.equal(horasHM(8), "8h00");
+  assert.equal(horasHM(0), "0h00");
+  assert.equal(horasHM(6.999), "7h00"); // 59,94 min arredonda para a hora cheia, nunca "6h60"
+  assert.equal(horasHM(-1), "0h00");
+  assert.equal(horasHM(Number.NaN), "0h00");
+});
+
+test("faixaDaSemana: '8 a 14 dez' no mesmo mês; '28 nov a 4 dez' quando vira o mês", () => {
+  assert.equal(faixaDaSemana(weekDates("2026-12-07")), "7 a 13 dez");
+  assert.equal(faixaDaSemana(weekDates("2026-11-30")), "30 nov a 6 dez");
+  assert.equal(faixaDaSemana([]), "");
+});
+
+test("resumoExames: total, aguardando o Chat e a reenviar; sem exame diz o próximo passo", () => {
+  assert.equal(resumoExames([]), "nenhum exame ainda");
+  assert.equal(resumoExames([{ status: "analisado" }]), "1 exame");
+  assert.equal(resumoExames([{ status: "analisado" }, { status: "pendente" }, { status: "expirado" }]), "3 exames · 1 aguardando o Chat · 1 a reenviar");
+  assert.equal(resumoExames([{ status: "pendente" }, { status: "pendente" }]), "2 exames · 2 aguardando o Chat");
 });
