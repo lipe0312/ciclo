@@ -298,7 +298,7 @@ export async function cancelarTreino() {
 // #522 De onde a pessoa veio antes do modo treino: minimizar volta para lá, com o treino seguindo em segundo plano (padrão: o Treino).
 let fora = "#treino";
 const guardaFora = () => { const h = location.hash; if (!/^#treino\/ativo/.test(h)) fora = h && h !== "#" ? h : "#treino"; };
-addEventListener("hashchange", guardaFora); guardaFora();
+addEventListener("hashchange", guardaFora); addEventListener("rota", guardaFora); guardaFora();
 export const rotaFora = () => fora;
 
 // relógio global: dispara o fim do descanso e o fechamento automático mesmo fora da tela de Treino

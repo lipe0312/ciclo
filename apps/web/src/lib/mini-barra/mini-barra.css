@@ -1,0 +1,20 @@
+/* #522 Mini-barra "Treino em andamento" (D-02 §6): pílula de vidro acima da navegação, em todas as telas. O conteúdo ganha espaço no
+   fim (pilula.css no celular; aqui no computador) e ela some enquanto uma folha ou um campo de texto está aberto (não tapa editor).
+   Só tokens do tema; "Sólido" sem desfoque; sem :hover. */
+html .app>.minibar{bottom:var(--mb-y,calc(var(--pilula-topo,72px) + 12px));transition:opacity var(--dur-2,.2s) var(--ease-out,ease),translate var(--dur-2,.2s) var(--ease-out,ease)}
+.app>.minibar .minibar-in{min-height:56px;padding:6px 8px 6px 16px;border-radius:999px;color:var(--txt);background:var(--glass-bg);font-size:14px}
+.app>.minibar .minibar-in>svg{color:var(--txt);flex:none}
+.app>.minibar .minibar-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app>.minibar .minibar-t .tiny{color:var(--sub)}
+.app>.minibar .mb-vai{color:var(--txt);font-weight:700}
+.mb-volta{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--acc-bg);color:var(--acc-txt)}
+.mb-volta svg{rotate:-90deg;color:var(--acc-txt)}
+.app>.minibar .minibar-in:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+:root[data-vidro="solido"] .app>.minibar .minibar-in{background:var(--sup);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* some com folha aberta ou com o teclado num campo (o editor do cartão da Comida, a busca, o composer) */
+html.folha-on .app>.minibar,html.campo-on .app>.minibar{opacity:0;translate:0 12px;pointer-events:none}
+@media (min-width:960px){
+  html .app>.minibar{left:auto;right:24px;bottom:24px;width:380px}
+  .app:has(>.minibar) .main{padding-bottom:104px}
+}
+@media (prefers-reduced-motion:reduce){.app>.minibar{transition:none}}

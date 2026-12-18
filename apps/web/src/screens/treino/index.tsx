@@ -1,22 +1,22 @@
 // Espaço Treino. Abas: Hoje · Semana (tela própria) · Exercícios · Histórico · Cardio; e o modo treino em tela cheia.
 // Rotas: #treino · #treino/ativo[/<i>] · #treino/exercicios?q=&m=&eq=&t= · #treino/exercicio/<id> · #treino/historico · #treino/resumo[?j=12] · #treino/cardio
 import { FaixaAneis } from "../../lib/aneis/index.tsx";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { EXB, activePlan, gymById, mName, suggestFor } from "../../lib/store/regras.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { PUSH_TEXT, enablePush, pushState } from "../../lib/notificacao/index.ts";
 import type { PushState } from "../../lib/notificacao/index.ts";
-import { registerMiniBar } from "../../lib/mini-barra/index.tsx";
+import { campoEmFoco, registerMiniBar } from "../../lib/mini-barra/index.tsx";
 import { href, parse } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { fmt } from "../../lib/util.ts";
 import { OUTCOME_TXT, REASON_TXT, curIdx, running, startSession } from "./sessao.ts";
-import { BotaoMenu, abrirCorrigir, openEdit, openPares, openSwap } from "./abrir.tsx";
+import { BotaoMenu, abrirCorrigir, openOpcoesDia } from "./abrir.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { Biblioteca } from "./biblioteca.tsx";
-import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";
+import { SeloPersonalizado } from "./personalizado.tsx";
 import { Cardio } from "./cardio.tsx"; // fluxo de escrita offline: fica no pacote inicial
 import { abrirGerarOutro } from "./gerar.tsx";
 import { diaDe, garantirSemana } from "../semana/estado.ts";
@@ -24,9 +24,9 @@ import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
 import { Relogio, useTick } from "./relogio.tsx";
 import { AbasTreino } from "../../lib/abas-treino/index.tsx";
 import { telaLenta } from "../../lib/tela-lenta/index.tsx";
-import { Botao } from "../../lib/ui/botao.tsx";
+import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import "./hoje.css";
 import { Cartao } from "../../lib/ui/cartao.tsx";
-import { classeBotao } from "../../lib/ui/botao.tsx";
 
 export { MediaBox } from "./midia.tsx";
 
@@ -48,16 +48,41 @@ function ModoTreino({ idx }: { idx: number | null }) {
   return m ? <m.Timeline idx={idx} /> : <p class="sub" style="margin-top:12px" role="status">Abrindo o treino…</p>;
 }
 
-// mini-barra global: treino em andamento visto de qualquer tela (menos do próprio modo treino)
+// #522 mini-barra global: o treino em segundo plano visto de qualquer tela (menos do próprio modo treino). Pílula de vidro acima da
+// navegação com o exercício de agora, o tempo e o descanso (tudo dos carimbos, regra do core); o descanso pulsa ao acabar (dica 1).
+// Um toque volta ao mesmo ponto e o modo treino nasce dela (dica 2).
 registerMiniBar("treino", () => {
   if (!running()) return null;
   const r = parse(); if (r.screen === "treino" && r.parts[0] === "ativo") return null;
-  return <a class="minibar-in" href={href("treino", ["ativo", String(curIdx())])} aria-label="Treino em andamento: voltar ao exercício atual"><Icon id="dumb" /><span class="minibar-t"><b>Treino em andamento</b><MiniTempo /></span><span class={classeBotao({ v: "pri" })}>Voltar</span></a>;
+  return <MiniTreino />;
 });
-function MiniTempo() {
+const volta = () => { const v = S.session?.volta; return typeof v === "string" && /^#treino\/ativo(\/\d+)?$/.test(v) ? v : href("treino", ["ativo", String(curIdx())]); };
+function MiniTreino() {
   useTick();
-  const s = S.session, left = s?.rest ? Math.ceil((s.rest.until - Date.now()) / 1000) : 0;
-  return <span class="num tiny">{C.fmtClock(Date.now() - s.startedAt)}{left > 0 ? ` · descanso ${C.fmtClock(left * 1000)}` : ""}</span>;
+  const ref = useRef<HTMLAnchorElement>(null), acabou = useRef(false);
+  const f = C.resumoFundo(S.session, Date.now());
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    campoEmFoco(); // a cada segundo também (o foco programático nem sempre avisa)
+    if (f.descansoAcabou && !acabou.current) void import("../../lib/dicas/index.ts").then((d) => d.pulsa(el)).catch(() => {});
+    acabou.current = f.descansoAcabou;
+    // a Comida e o Chat têm a caixa de escrever fixa no mesmo lugar: a mini-barra sobe para cima dela
+    const caixa = document.querySelector(".cv-rodape"), pai = el.parentElement;
+    if (!pai) return;
+    if (caixa && getComputedStyle(caixa).position === "fixed") pai.style.setProperty("--mb-y", `${Math.round(innerHeight - caixa.getBoundingClientRect().top + 8)}px`);
+    else pai.style.removeProperty("--mb-y");
+  });
+  const desc = f.descansoMs == null ? "" : f.pausado ? ` · descanso pausado ${C.fmtClock(f.descansoMs)}` : f.descansoAcabou ? " · Vai!" : ` · descanso ${C.fmtClock(Math.ceil(f.descansoMs / 1000) * 1000)}`;
+  const serie = f.serie ? ` · série ${f.serie} de ${f.series}` : "";
+  const ir = (e: Event) => {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement, destino = volta(), muda = () => { location.hash = destino; };
+    void import("../../lib/dicas/index.ts").then((d) => d.cresceDe(el, muda, () => document.querySelector<HTMLElement>(".mt-modo"))).catch(muda);
+  };
+  return <a ref={ref} class={`minibar-in vidro${f.descansoAcabou ? " vai" : ""}`} href={volta()} onClick={ir} aria-label={`Treino em andamento: ${f.exercicio}${serie}, ${C.fmtClock(f.tempoMs)}${desc}. Voltar ao treino`}>
+    <Icon id="dumb" /><span class="minibar-t"><b>{f.exercicio || "Treino em andamento"}<span class="sub num">{serie}</span></b>
+      <span class="num tiny" role="timer" aria-live="off">{C.fmtClock(f.tempoMs)}<span class={f.descansoAcabou ? "mb-vai" : ""}>{desc}</span></span></span>
+    <span class="mb-volta" aria-hidden="true"><Icon id="arrow" /></span></a>;
 }
 
 function AvisoPush() {
@@ -149,18 +174,22 @@ function MeuTreinoAtual() {
     <Botao style="margin-top:10px" href="#perfil/treino-atual"><Icon id="dumb" />Registrar meu treino atual</Botao></Cartao>;
 }
 
-/** Card grande do exercício do dia: imagem, séries × reps, carga sugerida; antes de começar dá para trocar/editar. */
+/** #429 Cartão do exercício do dia (D-02 §6): o cartão inteiro é o toque (com o treino rodando, abre o exercício no modo treino; antes,
+ *  o "Como fazer"); Trocar, Editar, Fazer junto e Como fazer ficam no ⋯ do cartão. Selos (supersérie, seu, personalizado) como dica. */
 function CardDia({ it, idx, run }: { it: C.PlanItem; idx: number; run: boolean }) {
   const cat = C.CATALOG_BY_ID[it.exerciseId], sg = suggestFor(it), skipped = S.session?.skipped?.[it.exerciseId];
   const logs = S.session?.logs?.[it.exerciseId] ?? [], d = logs.filter((l: { done: boolean }) => l.done).length;
-  return <Cartao cls={skipped ? "skipped" : ""}>
-        <div class="row between start" style="margin-top:10px"><h3 style="font-size:17px">{it.nm}</h3>{cat && <a class="small" style="display:inline-flex;align-items:center;min-height:44px;margin:-10px 0 -10px auto" href={href("treino", ["exercicio", it.exerciseId])} aria-label={`Como fazer: ${it.nm}`}>Como fazer</a>}{it.par && <span class="badge acc num" title="supersérie">{it.par}</span>}{it.manual && <span class="badge warn">seu · em revisão</span>}{it.personalizado && <SeloPersonalizado />}</div>
-    <p class="meta num small" style="margin-top:2px"><b style="color:var(--txt)">{it.sets} × {it.reps[0]}–{it.reps[1]}</b> · {mName(it.muscle)}{sg.kg ? <> · sugestão <b style="color:var(--txt)">{fmt(sg.kg, 1)} kg × {sg.reps}</b></> : null}</p>
-    {sg.note && <p class="tiny sub" style="margin-top:2px">{sg.note}</p>}
-    {it.personalizado && <InfoPersonalizado id={it.exerciseId} />}
-    {run && <p class="small num" style="margin-top:6px">{skipped ? `Não feito · ${REASON_TXT[String(skipped)] ?? skipped}` : `${d}/${Math.max(it.sets, logs.length)} séries`}</p>}
-    {!run && <div class="acts card-acts">{it.alts.length > 0 && <Botao onClick={() => openSwap(idx)}><Icon id="swap" />Trocar</Botao>}<Botao onClick={() => openEdit(idx)}><Icon id="edit" />Editar</Botao><Botao onClick={() => openPares(idx)}><Icon id="cycle" />{it.par ? "Par" : "Fazer junto"}</Botao></div>}
-  </Cartao>;
+  const alvo = run ? href("treino", ["ativo", String(idx)]) : cat ? href("treino", ["exercicio", it.exerciseId]) : undefined;
+  const estado = run ? (skipped ? `não feito · ${REASON_TXT[String(skipped)] ?? skipped}` : `${d} de ${Math.max(it.sets, logs.length)} séries`) : null;
+  return <div class="cd-dia">
+    <Cartao cls={`cd-card${skipped ? " skipped" : ""}`} href={alvo} aria-label={`${it.nm}: ${it.sets} × ${it.reps[0]}–${it.reps[1]}${estado ? `, ${estado}` : ""}. ${run ? "Abrir no treino" : "Como fazer"}`}>
+      <span class="cd-mini"><SemFoto size={36} /></span>
+      <span class="cd-txt"><b>{it.nm}</b>
+        <span class="small sub num">{it.sets} × {it.reps[0]}–{it.reps[1]} · {mName(it.muscle)}{sg.kg ? <> · <b class="cd-kg">{fmt(sg.kg, 1)} kg × {sg.reps}</b></> : null}</span>
+        {estado && <span class="small num">{estado}</span>}
+        {(it.par || it.manual || it.personalizado) && <span class="cd-selos">{it.par && <Dica estado="info" as="span">supersérie {it.par}</Dica>}{it.manual && <Dica estado="atencao" as="span">seu · em revisão</Dica>}{it.personalizado && <SeloPersonalizado />}</span>}</span>
+    </Cartao>
+    <BotaoIcone cls="cd-mais" rotulo={`Opções de ${it.nm}`} icone="more" onClick={() => openOpcoesDia(idx)} /></div>;
 }
 
 export default function Treino({ route }: { route: Route }) {

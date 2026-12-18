@@ -1,0 +1,10 @@
+/* #429 Aba Hoje do treino: cartão compacto, o cartão inteiro é o toque e o ⋯ fica no canto (D-02 §6). Só tokens; sem :hover. */
+.cd-dia{position:relative}
+.cd-card{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;min-height:76px;padding:10px 52px 10px 10px;text-decoration:none;color:inherit}
+.cd-card.skipped{opacity:.6}
+.cd-mini{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;background:var(--sup-2)}
+.cd-txt{display:grid;gap:2px;min-width:0}
+.cd-txt>b{font-size:16px;line-height:1.25}
+.cd-kg{color:var(--txt);font-weight:650}
+.cd-selos{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
+.cd-mais{position:absolute;top:50%;right:6px;translate:0 -50%}

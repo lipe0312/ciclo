@@ -1,5 +1,5 @@
 // Modo treino (#420, D-02 §2.3): lista de cartões da sessão; o exercício abre do próprio cartão numa tela só (imagem, chips das séries,
-// último treino, registro com o fantasma do último treino e o botão principal), sem alternar vistas. Sair (×) não encerra: a mini-barra leva de volta.
+// último treino, registro com o fantasma do último treino e o botão principal), sem alternar vistas. Minimizar (⌄ ou arrastar para baixo) não encerra: a mini-barra leva de volta (#522).
 // #422 O cartão aberto termina no "Feito": e1RM ao vivo e escondido; o selo de recorde só aparece quando a série bate (D-02 §2.5).
 import type { JSX } from "preact";
 import type { ItemSessao } from "@ciclo/core/sessao-dia";
@@ -20,6 +20,7 @@ import { toast } from "../../lib/ui/index.tsx";
 import { dispensarToast } from "../../lib/aviso/toast.tsx";
 import { go, href, replace } from "../../lib/roteador/index.ts";
 import "./treino.css";
+import { ligarArrastoMinimizar, minimizar } from "./fundo.ts";
 import { MediaBox } from "./midia.tsx";
 import { InfoPersonalizado, SeloPersonalizado } from "./personalizado.tsx";
 import { REASON_TXT, addSet, buildSummary, feitasMenos, recordeAntes, adjustRest, cancelarTreino, fimRest, pausarRest, curIdx, currentSets, doneSets, dropSet, editedSet, ensureLogs, goEx, keepAwake, mexerSerie, modoDe, onTick, outraAcademiaDe, pastAll, pastOf, progress, running, setCur, setModo, skipRest, toggleSet, ultimoTreino, usaLinhas, valoresSerie } from "./sessao.ts";
@@ -99,6 +100,7 @@ const P: Record<string, JSX.Element> = {
   fechar: <><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>,
   mais: <><path d="M5 12h14" /><path d="M12 5v14" /></>,
   menos: <path d="M5 12h14" />,
+  minimizar: <path d="m6 9 6 6 6-6" />,
   repetir: <><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></>,
 };
 const Ic = ({ n }: { n: string }) => <svg class="mt-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{P[n]}</svg>;
@@ -131,19 +133,6 @@ function Trocar({ idx }: { idx: number }) {
     <ul class="tr-lista">{items.map((x, i) => { const st = stat(x); return <li key={x.exerciseId + i}><button type="button" class={`tr-b${i === idx ? " atual" : ""}`} aria-current={i === idx ? "true" : undefined}
       onClick={() => { closeSheet(); goEx(i); }}><b>{x.nm}</b><span class="sub small num">{st.d} de {st.n} séries{i === idx ? " · agora" : ""}</span></button></li>; })}</ul>
     {items[idx]?.alts.length > 0 && <Botao cheio style="margin-top:12px" onClick={() => openSwap(idx)}><Ic n="trocar" />Substituir {items[idx].nm}</Botao>}</>;
-}
-function Sair() {
-  const [conf, setConf] = useState(false);
-  const p = progress();
-  if (conf) return <><SheetHead kicker="Sair do treino" title="Descartar este treino?" />
-    <p class="small sub" style="margin:6px 0 14px">{p.setsDone ? `As ${p.setsDone} séries registradas saem do histórico e do volume da semana.` : "Nada foi registrado ainda."} O dia volta a pendente.</p>
-    <div class="row" style="gap:8px"><Botao style="flex:1" onClick={() => setConf(false)}>Voltar</Botao>
-      <Botao v="perigo" style="flex:1" onClick={() => { closeSheet(); void cancelarTreino(); }}>Sim, descartar</Botao></div></>;
-  return <><SheetHead kicker="Sair do treino" title="Sair do treino?" />
-    <p class="small sub" style="margin:6px 0 14px">Você fez {p.setsDone} de {p.setsTotal} séries. O que já fez fica salvo.</p>
-    <div class="stack" style="gap:8px"><Botao v="pri" cheio onClick={closeSheet}>Continuar treino</Botao>
-      <Botao cheio onClick={() => { closeSheet(); go("#treino"); toast("Salvo no aparelho · volte pela barra do treino"); }}>Salvar e sair</Botao>
-      <Botao v="perigo" cheio onClick={() => setConf(true)}>Descartar este treino</Botao></div></>;
 }
 /** #422 O cartão termina no "Feito": o que ficava embaixo dele (como fazer, editar, não fiz, tirar série, nota da carga, mídia) vem no ⋯. */
 function MaisDoExercicio({ idx }: { idx: number }) {
@@ -190,7 +179,6 @@ function SeloRecorde({ chave, e1rm, antes }: { chave: string; e1rm: number; ante
 const TrofeuIc = () => <svg class="mt-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
   <path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /><path d="M4 22h16" /><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></svg>;
 
-const sair = () => openSheet(() => <Sair />);
 const trocar = (idx: number) => openSheet(() => <Trocar idx={idx} />);
 
 // ---------- registro: stepper com o fantasma do último treino ----------
@@ -336,6 +324,7 @@ export function Timeline({ idx }: { idx: number | null }) {
   useEffect(() => { document.documentElement.classList.add("modo-on"); return () => document.documentElement.classList.remove("modo-on"); }, []);
   const cur = idx != null && S.session ? Math.min(Math.max(idx, 0), S.session.plan.items.length - 1) : curIdx();
   useEffect(() => { if (running()) setCur(cur); }, [cur]);
+  useEffect(() => { const m = document.querySelector<HTMLElement>(".mt-modo"); return m ? ligarArrastoMinimizar(m) : undefined; }, [running()]);
   useEffect(() => { document.documentElement.style.setProperty("--modo-foot", "112px"); return () => { document.documentElement.style.removeProperty("--modo-foot"); }; }, []);
   if (!running()) return <CartaoBase style="margin-top:12px"><h1>Treino encerrado</h1><p class="small sub" style="margin:6px 0 12px">Não há treino em andamento.</p><Botao v="pri" href="#treino">Ver o treino de hoje</Botao></CartaoBase>;
   const s = S.session, items: ItemSessao[] = s.plan.items, p = progress();
@@ -344,21 +333,23 @@ export function Timeline({ idx }: { idx: number | null }) {
   const aberto = idx != null ? cur : desk && !fim ? cur : null;
   const vs = C.sessionVolumeVsAvg(currentSets(), pastAll()), vol = Object.values(currentSets()).flat().reduce((a, x) => a + x.kg * x.reps, 0);
   const pct = p.setsTotal ? Math.round((p.setsDone / p.setsTotal) * 100) : 0;
-  const topo = <><header class="mt-topo"><BotaoIcone rotulo="Sair do treino" onClick={sair}><Ic n="fechar" /></BotaoIcone>
+  const topo = <>{!desk && <span class="mt-alca" aria-hidden="true" />}<header class="mt-topo"><BotaoIcone rotulo="Minimizar treino: ele segue rodando na barra de baixo" onClick={minimizar}><Ic n="minimizar" /></BotaoIcone>
       <div class="mt-prog"><h1 class="b-sess">{s.plan.name}</h1><p class="sub small num"><span>{p.setsDone} de {p.setsTotal} séries</span> · <Relogio /></p>
         {vol > 0 && <p class="tiny sub num">{fmt(vol)} kg{vs.pct != null && <> ({vs.pct >= 0 ? "+" : ""}{vs.pct}% vs média)</>}</p>}</div>
       <Botao onClick={openFinish}>Terminar</Botao><BotaoMenu /></header>
     <Barra pct={pct} rotulo="Séries feitas" fina />
     {S.ui.avisoSessao && <div class="note tl-aviso" role="status"><Icon id="info" /><span>{S.ui.avisoSessao}</span><Botao onClick={() => { S.ui.avisoSessao = null; commit(); }}>Ok</Botao></div>}</>;
   const lista = <ol class="b-lista">{items.map((it, i) => <Cartao key={it.exerciseId + i} it={it} idx={i} cur={cur} />)}</ol>;
-  const proximo = items[cur];
-  const barra = <div class="mt-barra vidro um">{tudo
-    ? <Botao v="pri" grande cheio onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></Botao>
-    : <Botao v="pri" grande cheio onClick={(e) => abrir(cur, e.currentTarget)}>Abrir {proximo?.nm}</Botao>}</div>;
+  // #429 (decisão do dono): sem o botão fixo "Abrir <exercício>"; o cartão "agora" é o alvo. Com série em andamento, só um "Continuar ·
+  // série N" curto; tudo feito, o Terminar.
+  const logsCur = items[cur] ? ensureLogs(items[cur]) : [], feitasCur = logsCur.filter((l) => l.done).length, nCur = logsCur.findIndex((l) => !l.done) + 1;
+  const continuar = !tudo && feitasCur > 0 && nCur > 0 && !s.skipped[items[cur].exerciseId];
+  const barra = tudo ? <div class="mt-barra vidro um"><Botao v="pri" grande cheio onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></Botao></div>
+    : continuar ? <div class="mt-continuar"><Botao v="pri" grande onClick={(e) => abrir(cur, e.currentTarget)}>Continuar · série {nCur}</Botao></div> : null;
   return <div class={`modo mt-modo${desk ? " desk" : ""}${apoiado ? " apoiado" : ""}`} role="region" aria-label="Modo treino">
     {desk ? <div class="mt-desk"><aside class="mt-side vidro">{topo}{lista}</aside>
       <div class="mt-col">{aberto != null ? <Aberto key={items[aberto].exerciseId + aberto} it={items[aberto]} idx={aberto} desk /> : <Fim desk={desk} revendo={() => setRevendo(true)} />}</div></div>
-      : <><div class="mt mt-b">{topo}{fim ? <Fim desk={desk} revendo={() => setRevendo(true)} /> : <>{lista}<p class="sub small b-dica">Toque no exercício: a imagem, as séries e o registro abrem juntos.</p></>}</div>
+      : <><div class={`mt mt-b${aberto == null && barra ? " com-barra" : ""}`}>{topo}{fim ? <Fim desk={desk} revendo={() => setRevendo(true)} /> : <>{lista}<p class="sub small b-dica">Toque no exercício: a imagem, as séries e o registro abrem juntos.</p></>}</div>
         {aberto == null && barra}
         {aberto != null && <><div class="b-fundo" onClick={() => fechar(aberto)} /><Aberto key={items[aberto].exerciseId + aberto} it={items[aberto]} idx={aberto} desk={false} /></>}</>}
   </div>;
