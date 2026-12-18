@@ -18,9 +18,10 @@ export const faceIdAdminOk = (via: ReauthVia | null | undefined, reauthAt: numbe
 
 /** Rotas da própria conta que a conta de administração usa (assinatura "MÉTODO /caminho" do roteador do Worker):
  *  ver a conta, versão, nome (perfilDoPapel), segurança (aparelhos, passkeys, códigos, Google), aceite, exportar e apagar.
+ *  #376 + ler os aceites (o re-aceite da administração lê o que mudou; sem isso ela ficaria presa no aceite pendente).
  *  #397 + a aparência da conta (tema, modo, vidro, gráficos): não é dado de treino; gravar pede Face ID como toda escrita dela. */
 export const ROTAS_ADMIN: readonly string[] = [
-  "GET /api/version", "GET /api/account", "PATCH /api/account/perfil", "GET /api/account/export", "DELETE /api/account", "POST /api/account/consent",
+  "GET /api/version", "GET /api/account", "PATCH /api/account/perfil", "GET /api/account/export", "DELETE /api/account", "POST /api/account/consent", "GET /api/account/consents",
   "POST /api/account/logout-all", "GET /api/account/devices", "DELETE /api/account/google", "DELETE /api/account/sessions/:id",
   "POST /api/account/sessions/:id/ok", "DELETE /api/account/passkeys/:id", "POST /api/account/recovery-codes",
   "GET /api/preferencias", "PUT /api/preferencias",

@@ -13,15 +13,15 @@ import { Painel } from "../../lib/ui/painel.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 
 /** Colunas dos 7 dias (lib/grafico #419): toque abre o balão do dia, setas movem, "tabela" troca o gráfico pela tabela. Dia completado pela média vem com "≈" no rótulo. */
-export function GraficoDias({ titulo, nome, unit, dias, meta, valor, sub, ordem = 0, cls }: {
-  titulo: string; nome: string; unit: string; dias: { date: string; v: number; logged: boolean; est: boolean }[]; meta: number; valor?: string; sub?: string; ordem?: number; cls?: string;
+export function GraficoDias({ titulo, nome, unit, dias, meta, valor, sub, ordem = 0, cls, semRepetir }: {
+  semRepetir?: boolean; titulo: string; nome: string; unit: string; dias: { date: string; v: number; logged: boolean; est: boolean }[]; meta: number; valor?: string; sub?: string; ordem?: number; cls?: string;
 }) {
   const longo = (d: { date: string }) => `${DOW_NM[dowIdx(d.date)]} ${d.date.slice(8)}/${d.date.slice(5, 7)}`;
-  return <CartaoGrafico cls={cls} titulo={titulo} valor={valor} sub={sub} nome={nome} ordem={ordem}
+  return <CartaoGrafico cls={cls} semRepetir={semRepetir} titulo={titulo} valor={valor} sub={sub} nome={nome} ordem={ordem}
     tabela={{ legenda: `${nome}, últimos 7 dias`, colunas: ["Dia", "Valor", "Registro"],
       linhas: dias.map((d) => [longo(d), d.logged ? `${d.est ? "≈ " : ""}${fmt(d.v)}${unit}` : "fora da média", d.logged ? (d.est ? "inclui refeição estimada pela média" : "registrado") : "sem registro"]) }}>
     <Colunas values={dias.map((d) => (d.logged ? d.v : null))} rotulos={dias.map((d) => `${d.est ? "≈" : ""}${DOW_NM[dowIdx(d.date)]}`)} rotulosLongos={dias.map((d) => `${longo(d)}${d.est ? " (≈ com refeição estimada pela média)" : ""}`)}
-      nome={nome} unit={unit} meta={meta} metaTxt={`meta de ${fmt(meta)}${unit}`} semRegistroTxt="fora da média" />
+      nome={nome} unit={unit} meta={meta} metaTxt={`meta de ${fmt(meta)}${unit.replace(" ", "\u00a0")}`} /* o número e a unidade não se separam na quebra da legenda (#545) */ semRegistroTxt="fora da média" />
   </CartaoGrafico>;
 }
 

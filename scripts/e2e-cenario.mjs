@@ -12,9 +12,9 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao, transicao };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, "treino-abas": treinoAbas, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao, transicao };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
-const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi", evolucao: "semi", "treino-cartao": "semi", transicao: "semi" };
+const CENARIO_DO = { "treino-atual": "semi", "treino-abas": "semi", navegacao: "semi", evolucao: "semi", "treino-cartao": "semi", transicao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
 const nome = process.argv[2];
 if (!ROTEIROS[nome]) { console.error(`✖ roteiro: ${Object.keys(ROTEIROS).join(" | ")}`); process.exit(2); }
@@ -111,7 +111,29 @@ async function abrirConvite(c) {
   await c.abrir(`${BASE}/#convite/${CONVITE}`);
   ok(await c.esperar("document.querySelector('.cad, .cad-app')", 15000), `o link do convite não abriu (${(await c.texto()).slice(0, 120)})`);
 }
-const caixa = (c, trecho) => c.ev(`(() => { const l = [...document.querySelectorAll('.cad-check')].find((x) => x.textContent.includes(${JSON.stringify(trecho)})); if (!l) return false; l.querySelector('input').click(); return true; })()`);
+/** #376 Os passos do aceite montados do catálogo: hoje (itens novos desligados) termos e privacidade + 18+. Em cada um: nenhuma caixa marcada
+ *  ao abrir, nenhuma caixa de item desligado, Continuar com algo faltando não avança e põe o foco na primeira caixa que falta. */
+const PASSOS_ACEITE = ["Termos e privacidade", "Sua idade"];
+const ITENS_EM_VIGOR = ["termos", "privacidade", "maior18"];
+async function passarAceite(c) {
+  // #376 a medição é opcional e hoje não está em vigor: o passo não aparece (se aparecer, escolhe "Agora não", tão fácil quanto aceitar)
+  ok(!PASSOS_ACEITE.includes("Medição de uso"), "a lista de hoje não pode ter a medição");
+  for (const [k, titulo] of PASSOS_ACEITE.entries()) {
+    ok(await c.esperar(`document.querySelector('#app h1')?.textContent === ${JSON.stringify(titulo)}`, 6000), `sem o passo "${titulo}" (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
+    ok((await c.texto()).includes(`Consentimento ${k + 1} de ${PASSOS_ACEITE.length}`), `${titulo}: sem a contagem do passo`);
+    const itens = await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].map((i) => [i.dataset.item, i.checked])");
+    ok(itens.length > 0 && itens.every(([i, m]) => ITENS_EM_VIGOR.includes(i) && !m), `${titulo}: caixa marcada ou de item desligado (${JSON.stringify(itens)})`);
+    igual(await c.ev("[...document.querySelectorAll('#app button')].find((b) => b.textContent.trim().startsWith('Continuar'))?.getAttribute('aria-disabled')"), "true", `${titulo}: Continuar liberado antes de marcar`);
+    await c.clicar("Continuar");
+    igual(await c.ev("document.activeElement?.dataset?.item ?? null"), itens[0][0], `${titulo}: o foco não foi para a primeira caixa que falta`);
+    ok((await c.ev("document.querySelector('#app h1')?.textContent")) === titulo, `${titulo}: avançou com caixa faltando`);
+    await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].forEach((i) => i.click())");
+    await c.clicar("Continuar");
+  }
+  if (await c.ev("document.querySelector('#app h1')?.textContent === 'Medição de uso'")) { await c.clicar("Agora não", ".cad-seg"); await c.clicar("Continuar"); }
+  ok(await c.esperar("document.body.innerText.includes('Como você quer entrar?')", 6000), "não chegou ao passo de entrar");
+  ok(!(await c.texto()).includes("Medição de uso") && !(await c.ev("!!document.querySelector('.cad-seg')")), "a medição (fora de vigor) apareceu no cadastro");
+}
 const desabilitado = (c, rotulo) => c.ev(`(() => { const b = [...document.querySelectorAll('#app button')].find((x) => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(rotulo)})); return b ? b.disabled : null; })()`);
 
 /** Do link a "conta criada" em 3 telas, no navegador de verdade; depois o cartão do 2º jeito de entrar.
@@ -138,26 +160,36 @@ async function conviteNovo(c) {
     ok(!t.includes("bia@exemplo.com"), "endereço completo na prévia");
     igual(await c.ev("document.querySelector('#app input[type=email]')?.value"), "", "e-mail inicial");
     igual(await c.ev("[...document.querySelectorAll('#app label')].filter((l) => /sexo|nascimento|cpf/i.test(l.textContent)).length"), 0, "campo que não é do cadastro enxuto");
-    ok(t.includes("Tenho 18 anos ou mais") && t.includes("Como você quer entrar?") && t.includes("Continuar com Google"), "faltam a caixa de 18 anos ou as formas de entrar");
+    igual(await c.ev("document.querySelectorAll('#app input[type=checkbox]').length"), 0, "#376 o aceite não fica junto dos dados da conta");
   }, c);
-  await passo("convite: Face ID e Google exigem e-mail, sobrenome, 18+ e aceite", async () => {
-    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado cedo");
-    igual(await desabilitado(c, "Continuar com Google"), true, "Google habilitado cedo");
+  await passo("convite: Continuar exige e-mail e sobrenome", async () => {
+    igual(await desabilitado(c, "Continuar"), true, "Continuar habilitado cedo");
     ok(await escrever(c, "#cad-sobre", "Teste"), "sem o campo Sobrenome");
-    ok(await caixa(c, "Li e aceito"), "sem o aceite");
-    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado sem o 18+");
-    ok(await caixa(c, "Tenho 18 anos"), "sem a caixa de 18 anos");
-    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado sem e-mail");
-    igual(await desabilitado(c, "Continuar com Google"), true, "Google habilitado sem e-mail");
+    igual(await desabilitado(c, "Continuar"), true, "Continuar habilitado sem e-mail");
     ok(await escrever(c, "#cad-email", "bia@exemplo.com"), "sem o campo de e-mail");
-    igual(await desabilitado(c, "Face ID / digital"), false, "Face ID continua desabilitado");
-    igual(await desabilitado(c, "Continuar com Google"), false, "Google continua desabilitado");
+    igual(await desabilitado(c, "Continuar"), false, "Continuar continua desabilitado");
+    await c.clicar("Continuar");
+  }, c);
+  await passo("convite (#376): o aceite em passos curtos, só com itens em vigor, cada um com Voltar e nada marcado; a saúde na caixa gravada", async () => {
+    await passarAceite(c);
+    igual(await estoura(c), false, "rolagem lateral");
+    await c.clicar("Voltar");
+    ok(await c.esperar("document.querySelector('#app h1')?.textContent === 'Sua idade'", 4000), "Voltar não voltou um passo");
+    igual(await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].every((i) => i.checked)"), true, "Voltar perdeu o que foi marcado");
+    await c.clicar("Voltar");
+    ok((await c.texto()).includes("Li e aceito os Termos do piloto, e consinto com o uso dos meus dados de saúde"), "a frase da saúde saiu da caixa gravada");
+    await c.clicar("Continuar"); await c.clicar("Continuar");
+    ok(await c.esperar("document.body.innerText.includes('Como você quer entrar?')", 4000), "não voltou ao passo de entrar");
+    igual(await desabilitado(c, "Face ID / digital"), false, "Face ID desabilitado com tudo marcado");
+    igual(await desabilitado(c, "Continuar com Google"), false, "Google desabilitado com tudo marcado");
   }, c);
   await passo("convite: Face ID cria a conta com maior18 e sem sexo nem nascimento; abre os códigos (3 de 3)", async () => {
     await c.clicar("Face ID / digital");
     ok(await c.esperar("document.querySelector('.codigos')", 10000), `não chegou aos códigos (${(await c.texto()).slice(0, 160)})`);
     const o = (await c.ev("window.__corpos.find((x) => x.path === '/auth/register/options')?.body")) ?? {};
     igual(o.maior18, true, "maior18");
+    igual(o.itens, { termos: true, privacidade: true, maior18: true }, "#376 um item por caixa, só os em vigor");
+    ok(!("aceite" in o), "#376 o corpo antigo (um clique para tudo) saiu");
     igual(o.convite, CONVITE, "convite");
     igual(o.email, "bia@exemplo.com", "e-mail digitado");
     ok(!("sexo" in o) && !("nascimento" in o), "sexo ou nascimento ainda vão no cadastro");
@@ -197,6 +229,38 @@ async function conviteNovo(c) {
     await c.clicar("Pular por agora");
     await c.esperar("location.hash === '#hoje'", 8000); await c.esperar("document.readyState === 'complete'", 8000);
   }, c);
+  await passo("re-aceite (#376) pela rota real: versão nova dos termos fica pendente; o que mudou, uma caixa por item; aceitar grava no servidor e libera", async () => {
+    // a conta do cenário passa a ter aceitado uma versão antiga dos dois textos (só inserção, como o histórico real): fica com aceite pendente
+    const sql = (texto) => { const cmd = comandos(CENARIO, { porta: PORTA, ctrl: CTRL }); const arq = join(ROOT, ".wrangler", `e2e-376-${process.pid}.sql`);
+      writeFileSync(arq, texto + ";\n", { mode: 0o600 });
+      try { const out = execFileSync("npx", cmd.sql(arq), { cwd: join(ROOT, "apps/worker"), encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }); return JSON.parse(out.slice(out.indexOf("[")))[0]?.results ?? []; } finally { rmSync(arq, { force: true }); } };
+    const uid = sql(`SELECT id FROM user WHERE email LIKE '${CENARIOS[CENARIO].slug}@%' LIMIT 1`)[0]?.id;
+    ok(uid && /^[\w-]+$/.test(uid), "sem a conta do cenário");
+    sql(`INSERT INTO consent (user_id, doc, versao, aceito_em, acao, controle) VALUES ('${uid}', 'termos', '2000-01-01', ${Date.now()}, 'aceito', 'cadastro'), ('${uid}', 'privacidade', '2000-01-01', ${Date.now()}, 'aceito', 'cadastro')`);
+    await c.send("Emulation.setUserAgentOverride", { userAgent: UA_SAFARI });
+    await c.abrir("about:blank"); await c.abrir(urlAbertura(CENARIO, "hoje", new URL(BASE).port));
+    await c.esperar("document.readyState === 'complete' && !!document.querySelector('#app *')", 15000);
+    // o usuário de dev do cenário não passa pela guarda da sessão (o 403 aceite é coberto no teste do Worker): aqui, o servidor vê os pendentes
+    igual((await c.ev("fetch('/api/account/consents').then((r) => r.json())")).pendentes, ["termos", "privacidade"], "o servidor não viu o aceite pendente");
+    await c.abrir(`${BASE}/#entrar?modo=aceite&volta=${encodeURIComponent("#hoje")}`); // o que o app faz ao receber o 403 aceite (paraEntrar)
+    ok(await c.esperar("document.body.innerText.includes('Antes de continuar')", 15000), `a conta pendente não caiu no re-aceite (${await c.hash()} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
+    c.consola.length = 0; // o 403 aceite da carga do Hoje é o gatilho esperado
+    const t = await c.texto();
+    ok(t.includes("Termos do piloto") && t.includes("Política de privacidade") && t.includes("Este texto tem uma versão nova"), "sem os itens pendentes");
+    ok(t.includes("Termos e Privacidade agora têm caixas separadas"), "#376 sem o resumo do que mudou nos Termos");
+    igual(await c.ev("[...document.querySelectorAll('#app a')].filter((a) => a.textContent.trim() === 'Ler o texto completo').map((a) => a.getAttribute('href'))"), ["#termos", "#privacidade"], "link de cada item");
+    igual(await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].map((i) => i.checked)"), [false, false], "caixa marcada ao abrir");
+    ok(t.includes("Exportar meus dados") && t.includes("Apagar minha conta"), "sem exportar e apagar");
+    igual(await desabilitado(c, "Aceitar e continuar"), true, "aceitar antes de marcar");
+    await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].forEach((i) => i.click())");
+    await c.clicar("Aceitar e continuar");
+    // volta ao #hoje, que manda a conta do cenário (sem onboarding) aos Primeiros passos: basta ter saído do re-aceite
+    ok(await c.esperar("!location.hash.startsWith('#entrar') && !document.body.innerText.includes('Antes de continuar')", 10000), `não saiu do re-aceite (${await c.hash()})`);
+    igual((await c.ev("fetch('/api/account/consents').then((r) => r.json())")).pendentes, [], "o servidor ainda vê pendente");
+    const ultimas = sql(`SELECT doc, versao, controle FROM consent WHERE user_id = '${uid}' AND acao = 'aceito' ORDER BY id DESC LIMIT 2`);
+    igual(ultimas.map((l) => [l.doc, l.controle]).sort(), [["privacidade", "reaceite"], ["termos", "reaceite"]], "gravado como re-aceite");
+    ok(ultimas.every((l) => l.versao !== "2000-01-01"), "gravou a versão antiga");
+  }, c);
 }
 
 /** #398 O passo 2 de 3 pelo outro lado: tocar num tema e depois "Pular" mantém Reishi escuro e não grava nada. */
@@ -207,7 +271,9 @@ async function conviteTema(c) {
   await passo("tema: até os códigos de recuperação com o convite de teste", async () => {
     await abrirConvite(c);
     await c.clicar("Criar minha conta");
-    ok(await escrever(c, "#cad-sobre", "Teste") && await caixa(c, "Li e aceito") && await caixa(c, "Tenho 18 anos") && await escrever(c, "#cad-email", "bia@exemplo.com"), "não deu para preencher o cadastro");
+    ok(await escrever(c, "#cad-sobre", "Teste") && await escrever(c, "#cad-email", "bia@exemplo.com"), "não deu para preencher o cadastro");
+    await c.clicar("Continuar");
+    await passarAceite(c);
     await c.clicar("Face ID / digital");
     ok(await c.esperar("document.querySelector('.codigos')", 10000), "não chegou aos códigos");
     await c.clicar("Já guardei, continuar");
@@ -1588,6 +1654,87 @@ async function evolucao(c) {
 
 // #420 Modo treino B: o cartão abre do da lista, "Feito" registra o fantasma do último treino sem digitar, mexer deixa o valor sólido,
 // corrigir e desfazer uma série feita, trocar de exercício e sair salvando.
+// #430 Abas do Treino sem desenho próprio: gerar (etapas reais, cancelar na leitura sem gravar, POST atrasado com as etapas na tela),
+// busca da biblioteca (≤ 6 e "Ver todos", sem rolagem lateral) e cardio (apagar com o POST ainda pendente e Desfazer, sem duplicar).
+async function treinoAbas(c) {
+  const naFolha = (cond) => `(() => { const f = document.querySelector('.sheet.open'); return !!f && (${cond}); })()`;
+  await passo("Gerar outro treino sai do ⋯ da lista do dia (não há botão solto na Hoje)", async () => {
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("!!document.querySelector('[aria-label=\"Mais opções do treino\"]')", 10000), "sem o ⋯ do treino");
+    ok(!(await c.ev("[...document.querySelectorAll('#app button')].some((b) => b.textContent.trim() === 'Gerar outro treino')")), "o botão solto 'Gerar outro treino' voltou para a Hoje");
+    await c.clicar("Mais opções do treino");
+    ok(await c.esperar(naFolha("f.innerText.includes('Gerar outro treino')"), 6000), "o ⋯ não oferece Gerar outro treino");
+    await c.clicar("Gerar outro treino", ".sheet");
+    ok(await c.esperar(naFolha("!!f.querySelector('.ger-folha') && f.innerText.includes('Quais aparelhos estão livres')"), 6000), "a folha de perguntas não abriu");
+  }, c);
+  await passo("Gerar → etapas reais (sem barra) → Cancelar na leitura: a resposta do GET é descartada e nada é gravado", async () => {
+    await c.ev(`(() => {
+      const original = window.fetch; window.postsDia = 0; window.getsSemana = 0;
+      window.fetch = async (url, init) => {
+        const u = String(url);
+        if (u.startsWith('/api/week?') && window.segurarSemana) { window.getsSemana++; const r = await original(url, init); await new Promise((ok) => { window.liberarSemana = ok; }); return r; }
+        if (u.startsWith('/api/week/day/') && init?.method === 'POST') { window.postsDia++; if (window.segurarPost) await new Promise((ok) => { window.liberarPost = ok; }); }
+        return original(url, init);
+      };
+      window.restaurarFetch = () => { window.fetch = original; };
+      window.segurarSemana = true;
+    })()`);
+    const cacheSemana = "Object.keys(localStorage).filter((k) => k.includes(':semana:')).map((k) => localStorage.getItem(k)).join('|')";
+    const versao = await c.ev(cacheSemana);
+    await c.clicar("Gerar outro treino", ".sheet .ger-folha");
+    ok(await c.esperar(naFolha("f.querySelectorAll('.ger-et').length >= 3 && f.innerText.includes('Lendo sua semana')"), 4000), "as etapas não apareceram");
+    ok(!(await c.ev("!!document.querySelector('.sheet [role=progressbar], .sheet progress')")), "o Gerando tem barra de progresso");
+    await c.clicar("Cancelar", ".sheet");
+    ok(await c.esperar(naFolha("f.innerText.includes('Quais aparelhos estão livres')"), 3000), "Cancelar não voltou às perguntas");
+    await c.ev("window.liberarSemana?.()"); await sleep(600);
+    igual(await c.ev("window.postsDia"), 0, "cancelar ainda mandou o POST de gerar");
+    ok(await c.ev(naFolha("f.innerText.includes('Quais aparelhos estão livres')")), "a resposta descartada mudou a folha");
+    ok((await c.ev(cacheSemana)) === versao, "a leitura cancelada gravou a semana no aparelho");
+  }, c);
+  await passo("POST atrasado: as etapas seguem na tela com o Cancelar travado e a nota; ao voltar, a folha fecha e avisa", async () => {
+    await c.ev("window.segurarSemana = false; window.segurarPost = true");
+    await c.clicar("Gerar outro treino", ".sheet .ger-folha");
+    ok(await c.esperar(naFolha("!!window.liberarPost && f.querySelectorAll('.ger-et.agora').length >= 2 && f.innerText.includes('não dá mais para cancelar')"), 8000), "sem as etapas do servidor ou sem a nota");
+    ok(await c.ev(naFolha("[...f.querySelectorAll('button')].some((b) => b.textContent.includes('Cancelar') && b.getAttribute('aria-disabled') === 'true')")), "o Cancelar não ficou travado com o pedido no servidor");
+    await c.ev("window.liberarPost()");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && document.body.innerText.includes('Treino gerado de novo')", 10000), "a folha não fechou com o aviso");
+    igual(await c.ev("window.postsDia"), 1, "POSTs de gerar");
+    await c.ev("window.restaurarFetch()");
+  }, c);
+  await passo("busca da biblioteca: no máximo 6 com 'Ver todos', filtros sem rolagem lateral em 390 e limpar", async () => {
+    await c.abrir(`${BASE}/#treino/exercicios?q=rosca`);
+    ok(await c.esperar("document.querySelectorAll('.bib-lista .linha').length > 0", 10000), "a busca não listou");
+    igual(await c.ev("document.querySelectorAll('.bib-lista .linha').length"), 6, "resultados visíveis");
+    ok(await c.ev("document.scrollingElement.scrollWidth <= innerWidth"), "rolagem lateral na biblioteca");
+    await c.clicar("Ver todos");
+    ok(await c.esperar("document.querySelectorAll('.bib-lista .linha').length > 6", 3000), "'Ver todos' não abriu o resto");
+    await c.clicar("Limpar busca e filtros");
+    ok(await c.esperar("location.hash === '#treino/exercicios' && document.querySelector('input[type=search]').value === ''", 3000), `limpar não zerou: ${await c.hash()}`);
+  }, c);
+  await passo("cardio: apagar com o POST pendente espera o POST e não duplica; Desfazer reposta uma vez só", async () => {
+    await c.abrir(`${BASE}/#treino/cardio`);
+    ok(await c.esperar("document.body.innerText.includes('Registrar sessão')", 10000), "o Cardio não abriu");
+    const hoje = () => c.ev(`fetch('/api/cardio?limit=200').then((r) => r.json()).then((j) => j.cardio.filter((x) => x.date === ${HOJE_JS}).length)`);
+    const antes = await hoje();
+    await c.ev(`(() => { const original = window.fetch; window.fetch = async (url, init) => {
+      if (url === '/api/cardio' && init?.method === 'POST' && !window.liberarCardio) await new Promise((ok) => { window.liberarCardio = ok; });
+      return original(url, init); }; window.restaurarFetch = () => { window.fetch = original; }; })()`);
+    await c.clicar("Registrar");
+    ok(await c.esperar("!!window.liberarCardio", 3000), "o POST do cardio não saiu");
+    await c.ev("document.querySelector('.cd-reg button[aria-label^=\"Apagar\"]').click()");
+    await sleep(300);
+    await c.ev("window.liberarCardio()");
+    await sleep(1200);
+    igual(await hoje(), antes, "o apagar com o POST pendente deixou a sessão no servidor");
+    ok(await c.esperar("!!document.querySelector('.toast-acao')", 3000), "sem o Desfazer");
+    await c.ev("document.querySelector('.toast-acao').click()");
+    const fim = Date.now() + 6000; let n; while (Date.now() < fim) { n = await hoje(); if (n === antes + 1) break; await sleep(200); }
+    igual(n, antes + 1, "o Desfazer não repostou uma vez só");
+    await sleep(800); igual(await hoje(), antes + 1, "o Desfazer duplicou");
+    await c.ev("window.restaurarFetch()");
+  }, c);
+}
+
 async function treinoCartao(c) {
   const SUPINO = "Barbell_Bench_Press_-_Medium_Grip", REMADA = "Bent_Over_Barbell_Row";
   const item = (exerciseId, nm, muscle) => ({ exerciseId, nm, muscle, kind: "livre", sets: 4, reps: [6, 10], rest: 8, alts: [] });

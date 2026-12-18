@@ -1,7 +1,6 @@
 // Prova de isolamento: a conta A tenta ler/alterar dados da B em TODAS as rotas /api/* e ferramentas MCP.
 // Falha se qualquer query perder o filtro user_id (vazamento de MARCA_B ou mudança no export da B).
 import { test } from "node:test";
-import { CONSENT_VERSAO } from "@ciclo/core";
 import assert from "node:assert/strict";
 import { EQUIPMENT } from "@ciclo/core";
 import { ORFAOS, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
@@ -12,6 +11,7 @@ import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
 import { midiaAparelho } from "../src/api.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
 midiaAparelho.ativa = true; // F-11 (#252): religada aqui; o stand-by é testado em midia-aparelho-252.test.ts
 
 const D = "2026-11-05", ALL = EQUIPMENT.map((e) => e.id), PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
@@ -154,7 +154,7 @@ async function matriz(env: any, ana: string, bia: string) {
     // #62: "Fui eu" de uma sessão da B não existe para a A; perfil e aceite só mexem na própria conta
     ["POST /api/account/sessions/:id/ok", () => a("POST", `/api/account/sessions/${B.sessao}/ok`, {}), 404],
     ["PATCH /api/account/perfil", () => a("PATCH", "/api/account/perfil", { alturaCm: 170 })],
-    ["POST /api/account/consent", () => a("POST", "/api/account/consent", { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade })],
+    ["POST /api/account/consent", () => a("POST", "/api/account/consent", { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao })],
     // #375: a lista e a revogação dos consentimentos são só da A (a matriz com o catálogo ligado e as duas contas: consentimentos-375.test.ts)
     ["GET /api/account/consents", () => a("GET", "/api/account/consents")],
     ["POST /api/account/consent/revogar", () => a("POST", "/api/account/consent/revogar", { itens: { saude_dados: true } }), 400],

@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("../src/screens/conta/dados.tsx", import.meta.url), "utf8");
 test("apagar a conta: Face ID + confirm APAGAR + BotaoPerigo, sem confirm() do navegador", () => {
-  assert.match(src, /comFaceId\(\(\) => api\("DELETE", "\/api\/account", \{ confirm: "APAGAR" \}\)\)/);
+  // #376 o re-aceite passa a conta da tela (X-Ciclo-Conta): o apagar continua com Face ID e a confirmação
+  assert.match(src, /comFaceId\(\(\) => api\("DELETE", "\/api\/account", \{ confirm: "APAGAR" \}(, undefined, daTela)?\)\)/);
   assert.match(src, /<BotaoPerigo/);
   assert.doesNotMatch(src, /[^.\w]confirm\(/);
 });
