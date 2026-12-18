@@ -33,7 +33,7 @@ export function CargaExercicio({ id }: { id: string }) {
   useEffect(() => { if (SERVER) void carregar(filtro, null); else setBusy(false); }, [id, filtro]);
   if (!SERVER) return null;
   const opcoes: [Filtro, string][] = [["todas", "Todas"], ...S.gyms.map((g) => [g.id, g.name] as [Filtro, string]), ...(temSem || filtro === "sem" ? [["sem", "Sem academia"] as [Filtro, string]] : [])];
-  return <Cartao><h2>Suas cargas</h2>
+  return <Cartao><h2>Sessões deste exercício</h2>
     {porLocal
       ? <p class="small sub" style="margin-top:6px">Máquina e polia pesam diferente em cada academia: cada sessão mostra onde foi feita.</p>
       : <p class="small sub" style="margin-top:6px">O peso é o mesmo em qualquer academia: o histórico é um só.</p>}

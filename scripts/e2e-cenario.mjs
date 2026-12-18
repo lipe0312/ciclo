@@ -12,9 +12,9 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao, transicao };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, "treino-abas": treinoAbas, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao, transicao };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
-const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi", evolucao: "semi", "treino-cartao": "semi", transicao: "semi" };
+const CENARIO_DO = { "treino-atual": "semi", "treino-abas": "semi", navegacao: "semi", evolucao: "semi", "treino-cartao": "semi", transicao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
 const nome = process.argv[2];
 if (!ROTEIROS[nome]) { console.error(`✖ roteiro: ${Object.keys(ROTEIROS).join(" | ")}`); process.exit(2); }
@@ -1654,6 +1654,87 @@ async function evolucao(c) {
 
 // #420 Modo treino B: o cartão abre do da lista, "Feito" registra o fantasma do último treino sem digitar, mexer deixa o valor sólido,
 // corrigir e desfazer uma série feita, trocar de exercício e sair salvando.
+// #430 Abas do Treino sem desenho próprio: gerar (etapas reais, cancelar na leitura sem gravar, POST atrasado com as etapas na tela),
+// busca da biblioteca (≤ 6 e "Ver todos", sem rolagem lateral) e cardio (apagar com o POST ainda pendente e Desfazer, sem duplicar).
+async function treinoAbas(c) {
+  const naFolha = (cond) => `(() => { const f = document.querySelector('.sheet.open'); return !!f && (${cond}); })()`;
+  await passo("Gerar outro treino sai do ⋯ da lista do dia (não há botão solto na Hoje)", async () => {
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("!!document.querySelector('[aria-label=\"Mais opções do treino\"]')", 10000), "sem o ⋯ do treino");
+    ok(!(await c.ev("[...document.querySelectorAll('#app button')].some((b) => b.textContent.trim() === 'Gerar outro treino')")), "o botão solto 'Gerar outro treino' voltou para a Hoje");
+    await c.clicar("Mais opções do treino");
+    ok(await c.esperar(naFolha("f.innerText.includes('Gerar outro treino')"), 6000), "o ⋯ não oferece Gerar outro treino");
+    await c.clicar("Gerar outro treino", ".sheet");
+    ok(await c.esperar(naFolha("!!f.querySelector('.ger-folha') && f.innerText.includes('Quais aparelhos estão livres')"), 6000), "a folha de perguntas não abriu");
+  }, c);
+  await passo("Gerar → etapas reais (sem barra) → Cancelar na leitura: a resposta do GET é descartada e nada é gravado", async () => {
+    await c.ev(`(() => {
+      const original = window.fetch; window.postsDia = 0; window.getsSemana = 0;
+      window.fetch = async (url, init) => {
+        const u = String(url);
+        if (u.startsWith('/api/week?') && window.segurarSemana) { window.getsSemana++; const r = await original(url, init); await new Promise((ok) => { window.liberarSemana = ok; }); return r; }
+        if (u.startsWith('/api/week/day/') && init?.method === 'POST') { window.postsDia++; if (window.segurarPost) await new Promise((ok) => { window.liberarPost = ok; }); }
+        return original(url, init);
+      };
+      window.restaurarFetch = () => { window.fetch = original; };
+      window.segurarSemana = true;
+    })()`);
+    const cacheSemana = "Object.keys(localStorage).filter((k) => k.includes(':semana:')).map((k) => localStorage.getItem(k)).join('|')";
+    const versao = await c.ev(cacheSemana);
+    await c.clicar("Gerar outro treino", ".sheet .ger-folha");
+    ok(await c.esperar(naFolha("f.querySelectorAll('.ger-et').length >= 3 && f.innerText.includes('Lendo sua semana')"), 4000), "as etapas não apareceram");
+    ok(!(await c.ev("!!document.querySelector('.sheet [role=progressbar], .sheet progress')")), "o Gerando tem barra de progresso");
+    await c.clicar("Cancelar", ".sheet");
+    ok(await c.esperar(naFolha("f.innerText.includes('Quais aparelhos estão livres')"), 3000), "Cancelar não voltou às perguntas");
+    await c.ev("window.liberarSemana?.()"); await sleep(600);
+    igual(await c.ev("window.postsDia"), 0, "cancelar ainda mandou o POST de gerar");
+    ok(await c.ev(naFolha("f.innerText.includes('Quais aparelhos estão livres')")), "a resposta descartada mudou a folha");
+    ok((await c.ev(cacheSemana)) === versao, "a leitura cancelada gravou a semana no aparelho");
+  }, c);
+  await passo("POST atrasado: as etapas seguem na tela com o Cancelar travado e a nota; ao voltar, a folha fecha e avisa", async () => {
+    await c.ev("window.segurarSemana = false; window.segurarPost = true");
+    await c.clicar("Gerar outro treino", ".sheet .ger-folha");
+    ok(await c.esperar(naFolha("!!window.liberarPost && f.querySelectorAll('.ger-et.agora').length >= 2 && f.innerText.includes('não dá mais para cancelar')"), 8000), "sem as etapas do servidor ou sem a nota");
+    ok(await c.ev(naFolha("[...f.querySelectorAll('button')].some((b) => b.textContent.includes('Cancelar') && b.getAttribute('aria-disabled') === 'true')")), "o Cancelar não ficou travado com o pedido no servidor");
+    await c.ev("window.liberarPost()");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && document.body.innerText.includes('Treino gerado de novo')", 10000), "a folha não fechou com o aviso");
+    igual(await c.ev("window.postsDia"), 1, "POSTs de gerar");
+    await c.ev("window.restaurarFetch()");
+  }, c);
+  await passo("busca da biblioteca: no máximo 6 com 'Ver todos', filtros sem rolagem lateral em 390 e limpar", async () => {
+    await c.abrir(`${BASE}/#treino/exercicios?q=rosca`);
+    ok(await c.esperar("document.querySelectorAll('.bib-lista .linha').length > 0", 10000), "a busca não listou");
+    igual(await c.ev("document.querySelectorAll('.bib-lista .linha').length"), 6, "resultados visíveis");
+    ok(await c.ev("document.scrollingElement.scrollWidth <= innerWidth"), "rolagem lateral na biblioteca");
+    await c.clicar("Ver todos");
+    ok(await c.esperar("document.querySelectorAll('.bib-lista .linha').length > 6", 3000), "'Ver todos' não abriu o resto");
+    await c.clicar("Limpar busca e filtros");
+    ok(await c.esperar("location.hash === '#treino/exercicios' && document.querySelector('input[type=search]').value === ''", 3000), `limpar não zerou: ${await c.hash()}`);
+  }, c);
+  await passo("cardio: apagar com o POST pendente espera o POST e não duplica; Desfazer reposta uma vez só", async () => {
+    await c.abrir(`${BASE}/#treino/cardio`);
+    ok(await c.esperar("document.body.innerText.includes('Registrar sessão')", 10000), "o Cardio não abriu");
+    const hoje = () => c.ev(`fetch('/api/cardio?limit=200').then((r) => r.json()).then((j) => j.cardio.filter((x) => x.date === ${HOJE_JS}).length)`);
+    const antes = await hoje();
+    await c.ev(`(() => { const original = window.fetch; window.fetch = async (url, init) => {
+      if (url === '/api/cardio' && init?.method === 'POST' && !window.liberarCardio) await new Promise((ok) => { window.liberarCardio = ok; });
+      return original(url, init); }; window.restaurarFetch = () => { window.fetch = original; }; })()`);
+    await c.clicar("Registrar");
+    ok(await c.esperar("!!window.liberarCardio", 3000), "o POST do cardio não saiu");
+    await c.ev("document.querySelector('.cd-reg button[aria-label^=\"Apagar\"]').click()");
+    await sleep(300);
+    await c.ev("window.liberarCardio()");
+    await sleep(1200);
+    igual(await hoje(), antes, "o apagar com o POST pendente deixou a sessão no servidor");
+    ok(await c.esperar("!!document.querySelector('.toast-acao')", 3000), "sem o Desfazer");
+    await c.ev("document.querySelector('.toast-acao').click()");
+    const fim = Date.now() + 6000; let n; while (Date.now() < fim) { n = await hoje(); if (n === antes + 1) break; await sleep(200); }
+    igual(n, antes + 1, "o Desfazer não repostou uma vez só");
+    await sleep(800); igual(await hoje(), antes + 1, "o Desfazer duplicou");
+    await c.ev("window.restaurarFetch()");
+  }, c);
+}
+
 async function treinoCartao(c) {
   const SUPINO = "Barbell_Bench_Press_-_Medium_Grip", REMADA = "Bent_Over_Barbell_Row";
   const item = (exerciseId, nm, muscle) => ({ exerciseId, nm, muscle, kind: "livre", sets: 4, reps: [6, 10], rest: 8, alts: [] });

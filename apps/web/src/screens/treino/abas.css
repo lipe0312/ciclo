@@ -1,0 +1,51 @@
+/* #430 Abas Exercícios, Histórico e Cardio no layout novo (só tokens; alvos de 44 px; sem :hover). */
+.ab-tit{margin:var(--sp-1) 0 var(--sp-3)}
+.ab-conta{margin:var(--sp-2b) 0}
+.ab-nota{margin:var(--sp-2b) 0}
+.ab-mais{margin-top:var(--sp-2b)}
+
+/* Exercícios: rótulo acima do aparelho (P2); a lista vira 2 ou 3 colunas no computador, sem buraco (§12.1). O clip-path esconde o fio
+   de cima da 1ª linha de cada coluna (todas as linhas têm o fio de cima). */
+.bib-eq .f{display:block;margin-bottom:var(--sp-1)}
+.bib-eq .input{max-width:320px}
+.cartao.bib-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));column-gap:var(--sp-5)}
+.bib-lista>.linha{margin:0;border-top:1px solid var(--borda)}
+.bib-lista{clip-path:inset(1px 0 0 0)}
+.bib-lista>.linha:first-child{border-top-color:transparent}
+
+/* Histórico */
+.cartao.hist-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));column-gap:var(--sp-5);margin-bottom:var(--sp-3)}
+.hist-links>.linha{margin:0;border-top:0}
+.hist-lista .lin-valor{display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.hist-lista .lin-valor small{font-weight:500;font-size:12px}
+.hist-prs{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-1)}
+.hist-corr{align-self:flex-start;margin-top:var(--sp-1);padding-left:0}
+.hist-falha{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-2)}
+
+/* Cardio */
+.cd-f{display:block;margin-top:var(--sp-3)}
+.cd-chips{margin-top:var(--sp-1)}
+.cd-chips .chip svg{width:18px;height:18px}
+.cd-campos{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-4);margin-top:var(--sp-3)}
+.cd-km{flex:1;min-width:140px}
+.cd-desc{margin-top:var(--sp-1b)}
+.cd-kcal{margin-top:var(--sp-2b)}
+.cd-erro{margin-top:var(--sp-2)}
+.cd-go{margin-top:var(--sp-3)}
+.cd-h{margin-bottom:var(--sp-1)}
+.cd-reg{display:flex;align-items:center;gap:var(--sp-2);border-top:1px solid var(--borda)}
+.cd-reg>.linha{flex:1;min-width:0;border-top:0;margin:0}
+
+/* Detalhe do exercício: o título "Suas cargas" acima do cartão da Evolução (#424) */
+.det-h{margin:var(--sp-2) 0 var(--sp-2)}
+/* Filtros da biblioteca: no celular um botão abre a folha; do tablet para cima ficam na tela, quebrando linha (sem rolagem lateral) */
+.bib-filtros{gap:var(--sp-3)}
+.bib-filtros .f{display:block;margin-bottom:var(--sp-1)}
+.bib-filtrar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-2b)}
+.bib-ativos{min-width:0}
+.bib-inline{display:none}
+.bib-ver{margin-top:var(--sp-4)}
+@media (min-width:720px){.bib-filtrar{display:none}.bib-inline{display:block}}
+.cartao.cd-regs{padding:var(--sp-4)}
+/* alternativas de força em linhas: sem o recuo herdado de nav (a linha encosta no padding do cartão, como no resto) */
+.cartao nav.alt-linhas{display:block;padding:0;margin-top:var(--sp-1)}

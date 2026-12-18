@@ -45,6 +45,7 @@
     "e2e:pular": "node scripts/e2e-cenario.mjs pular",
     "e2e:treino-atual": "node scripts/e2e-cenario.mjs treino-atual",
     "e2e:treino-cartao": "node scripts/e2e-cenario.mjs treino-cartao",
+    "e2e:treino-abas": "node scripts/e2e-cenario.mjs treino-abas",
     "e2e:navegacao": "node scripts/e2e-cenario.mjs navegacao",
     "e2e:chat": "node scripts/e2e-cenario.mjs chat",
     "e2e:comida": "node scripts/e2e-cenario.mjs comida",

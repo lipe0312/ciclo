@@ -15,10 +15,7 @@ import { fmt } from "../../lib/util.ts";
 import { OUTCOME_TXT, REASON_TXT, curIdx, running, startSession } from "./sessao.ts";
 import { BotaoMenu, abrirCorrigir, openOpcoesDia } from "./abrir.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
-import { Biblioteca } from "./biblioteca.tsx";
 import { SeloPersonalizado } from "./personalizado.tsx";
-import { Cardio } from "./cardio.tsx"; // fluxo de escrita offline: fica no pacote inicial
-import { abrirGerarOutro } from "./gerar.tsx";
 import { diaDe, garantirSemana } from "../semana/estado.ts";
 import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
 import { Relogio, useTick } from "./relogio.tsx";
@@ -35,7 +32,11 @@ export const ResumoLento = telaLenta<{ route: Route }>(() => import("../treino-r
 // #245 Detalhe do exercício e Histórico (só leitura) também baixam ao abrir (ou no ócio, via app.tsx) e saem do JS inicial
 const Detalhe = telaLenta<{ id: string }>(() => import("./detalhe.tsx").then((m) => ({ default: m.Detalhe })));
 const Historico = telaLenta<object>(() => import("./historico.tsx").then((m) => ({ default: m.Historico })));
-export const TreinoLentas = [ResumoLento, Detalhe, Historico];
+// #430 Biblioteca e Cardio também: baixam no ócio depois do primeiro desenho (app.tsx) e ficam no cache do service worker, então o
+// registro de cardio segue abrindo sem sinal; o "Gerar outro treino" baixa com o ⋯ (menu.tsx)
+const Biblioteca = telaLenta<{ query: Record<string, string> }>(() => import("./biblioteca.tsx").then((m) => ({ default: m.Biblioteca })));
+const Cardio = telaLenta<object>(() => import("./cardio.tsx").then((m) => ({ default: m.Cardio })));
+export const TreinoLentas = [ResumoLento, Detalhe, Historico, Biblioteca, Cardio];
 
 // #122 o modo treino (timeline) baixa à parte, já no boot e em segundo plano: fica no cache para abrir sem sinal na academia
 type TL = typeof import("./timeline.tsx");
@@ -163,7 +164,6 @@ function Hoje() {
       <p class="small sub num" style="margin-top:4px">{plan.setsTotal} séries · ~{plan.estMinutes} min · dupla progressão, sobrar 1–2 reps</p></div>
       <div class="row" style="gap:8px">{run && s.date === today ? <Botao v="pri" grande href={href("treino", ["ativo", String(curIdx())])}><Icon id="play" />Continuar<span class="num"> · <Relogio /></span></Botao>
         : <Botao v="pri" grande onClick={startSession} disabled={!plan.items.length}><Icon id="play" />Começar</Botao>}<BotaoMenu /></div></div>
-    <div class="row wrapx" style="gap:8px;margin-bottom:12px"><Botao onClick={() => abrirGerarOutro()}><Icon id="cycle" />Gerar outro treino</Botao></div>
     {plan.leve && <Dica estado="atencao" cls="dica-bloco">mais leve hoje <span class="sub">· sobrando 3 repetições em cada série.</span></Dica>}
     {!run && <Dica estado="info" texto role="note" cls="dica-bloco">O treino abre em tela cheia: dá para sair, ver a comida ou falar com o Chat e voltar ao mesmo ponto. O dia conta como <b>feito</b> quando você toca em <b>Terminar</b>; começou sem querer? Cancele no <b>⋯</b>. Esqueceu de terminar? Fecha sozinho em <b>2 h</b> com o que foi registrado.</Dica>}
     <div class="grid dash"><div class="stack">
