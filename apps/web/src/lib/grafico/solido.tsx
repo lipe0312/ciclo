@@ -83,7 +83,8 @@ const partirValor = (v: string): [string, string] => { const m = /^(\S+)\s+(.+)$
 const Icone = ({ children }: { children: ComponentChildren }) =>
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
 
-export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soTabela = false, tabelaPadrao = false, antes, depois, cls = "", children }: {
+export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soTabela = false, tabelaPadrao = false, semRepetir = false, antes, depois, cls = "", children }: {
+  /** #545 cartão pequeno (mini semana da Comida): um botão só no cabeçalho, o da tabela; a animação se repete ao reabrir a tela */ semRepetir?: boolean;
   /** #424 abre na tabela (o gráfico fica a um toque), para o cartão cujo dado é a própria tabela */ tabelaPadrao?: boolean;
   titulo: string; valor?: string; sub?: ComponentChildren; nome: string; ordem?: number; tabela?: TabelaGrafico; /** sem gráfico para este período: só a tabela, sem os botões */ soTabela?: boolean;
   /** entre o cabeçalho e o gráfico */ antes?: ComponentChildren; /** abaixo do gráfico ou da tabela */ depois?: ComponentChildren; cls?: string; children: ComponentChildren;
@@ -98,8 +99,8 @@ export function CartaoGrafico({ titulo, valor, sub, nome, ordem = 0, tabela, soT
       {valor && <p class="gr-val"><b class="num">{num}</b>{un && <> <span>{un}</span></>}</p>}
       {sub && <p class="sub small">{sub}</p>}</div>
       {tabela && !soTabela && <div class="gr-bts">
-        <BotaoIcone rotulo={`Repetir a animação: ${nome}`} onClick={() => { setLocal(false); setCiclo((c) => c + 1); }}>
-          <Icone><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></Icone></BotaoIcone>
+        {!semRepetir && <BotaoIcone rotulo={`Repetir a animação: ${nome}`} onClick={() => { setLocal(false); setCiclo((c) => c + 1); }}>
+          <Icone><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></Icone></BotaoIcone>}
         <BotaoIcone rotulo={`Ver ${nome} como tabela`} aria-pressed={emTabela} onClick={() => setLocal(!emTabela)}>
           <Icone><path d="M12 3v18" /><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M3 9h18" /><path d="M3 15h18" /></Icone></BotaoIcone>
       </div>}</header>

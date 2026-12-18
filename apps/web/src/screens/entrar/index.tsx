@@ -1,7 +1,7 @@
 // #54/#62 Tela inicial = login. Sem sessão, qualquer rota cai aqui (?volta=<rota>): logo, "Entrar com Face ID", "Tenho um convite"
 // e "Acesso só por convite · X de 10 vagas usadas". Não há cadastro aberto: sem convite, "Peça um convite a quem administra o app".
-// Modos extras: código de recuperação, Face ID de novo (app fechado há mais de 7 dias, sem deslogar), aceite de versão nova dos
-// termos/privacidade e o primeiro acesso do dono (que SEMPRE pede o código antes do Face ID, em cadastro.tsx).
+// Modos extras: código de recuperação, Face ID de novo (app fechado há mais de 7 dias, sem deslogar), re-aceite (#376, reaceite.tsx:
+// o que mudou em cada item pendente, uma caixa por item, exportar e apagar) e o primeiro acesso do dono (que SEMPRE pede o código antes do Face ID, em cadastro.tsx).
 // O link do convite (/#convite/<código>) abre o "Crie sua conta no Ciclo" (cadastro.tsx).
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
@@ -13,13 +13,14 @@ import { Tarde } from "./tarde.tsx";
 import { entrarComPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "./webauthn.ts";
 import { Turnstile } from "./turnstile.tsx";
 import { appInstalado } from "./instalar-evento.ts"; // #175 também guarda o beforeinstallprompt desde o pacote inicial
-import { SeusDados } from "../conta/dados.tsx";
 import "./entrar.css";
 import { Marca } from "../../lib/marca/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 
 /** #173 o cadastro (e o que vem com ele: termos, aviso de app, 2º jeito) só baixa ao abrir um convite ou o primeiro acesso do dono. */
 const carregarCadastro = () => import("./cadastro.tsx").then((m) => m.Cadastro);
+/** #376 o re-aceite (o que mudou, item por item, exportar e apagar) só baixa quando a conta tem aceite pendente. */
+const carregarReaceite = () => import("./reaceite.tsx").then((m) => m.Reaceite);
 
 type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite";
 interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
@@ -40,7 +41,6 @@ export default function Entrar({ route }: { route: Route }) {
   const [abrirCadastro, setAbrirCadastro] = useState(!!codigoUrl);
   const [digitado, setDigitado] = useState("");
   const [codigo, setCodigo] = useState("");
-  const [aceite, setAceite] = useState(false);
   const [erro, setErro] = useState("");
   const [acao, setAcao] = useState<"padrao" | "google" | null>(null);
   const busy = acao !== null;
@@ -166,17 +166,6 @@ export default function Entrar({ route }: { route: Route }) {
       <Botao v="texto" cheio onClick={() => run(async () => { await api("POST", "/auth/logout", {}); irPara("#entrar"); })}>Sair desta conta</Botao>
     </>}
 
-    {modo === "aceite" && <form onSubmit={(e) => { e.preventDefault(); run(async () => { await api("POST", "/api/account/consent", { ...C.CONSENT_VERSAO }); irPara(volta); }); }}>
-      <h1>Termos atualizados</h1>
-      <p class="sub">Os termos de uso ou a privacidade mudaram. Para continuar usando o app, leia e aceite a versão nova.</p>
-      <label class="cad-check">
-        <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.currentTarget.checked)} />
-        <span>Li e aceito os <a class="link44" href="#termos" target="_blank" rel="noopener">termos</a> e a <a class="link44" href="#privacidade" target="_blank" rel="noopener">privacidade</a>, e consinto com o uso dos meus dados de saúde para montar o meu treino.</span>
-      </label>
-      {aviso}
-      <Botao v="pri" grande cheio type="submit" disabled={busy || !aceite}>{busy ? "Salvando…" : "Aceitar e continuar"}</Botao>
-    </form>}
-    {modo === "aceite" && <details class="cad-doc"><summary>Não quero aceitar</summary>
-      <p class="small sub">Revogar o consentimento leva a exportar e apagar a conta.</p><SeusDados donaComOutras={false} /></details>}
+    {modo === "aceite" && <Tarde carregar={carregarReaceite} volta={volta} />}
   </div>;
 }

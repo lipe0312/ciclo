@@ -54,11 +54,11 @@ test("erros com texto humano: nada de texto técnico do servidor", async () => {
 
 // ---- render de verdade ----
 const CODIGO = "ABCD-EFGH-IJKL-MNOP";
-const chamadas: { path: string; method?: string; body: any }[] = [];
+const chamadas: { path: string; method?: string; body: any; headers?: Record<string, string> }[] = [];
 const respostas = new Map<string, (b: any) => Response>();
-(globalThis as any).fetch = async (path: string, init?: { method?: string; body?: string }) => {
+(globalThis as any).fetch = async (path: string, init?: { method?: string; body?: string; headers?: Record<string, string> }) => {
   const body = init?.body ? JSON.parse(init.body) : null;
-  chamadas.push({ path: String(path), method: init?.method, body });
+  chamadas.push({ path: String(path), method: init?.method, body, headers: init?.headers });
   const r = respostas.get(String(path));
   return r ? r(body) : Response.json({ error: "?" }, { status: 404 });
 };
@@ -84,7 +84,7 @@ before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-cad-"));
   const out = join(dir, "cad.mjs");
   await build({
-    stdin: { contents: `export { Cadastro } from "./src/screens/entrar/cadastro.tsx"; export { default as Entrar } from "./src/screens/entrar/index.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
+    stdin: { contents: `export { Cadastro } from "./src/screens/entrar/cadastro.tsx"; export { default as Entrar } from "./src/screens/entrar/index.tsx"; export { Reaceite } from "./src/screens/entrar/reaceite.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" },
   });
@@ -101,10 +101,31 @@ const botao = (n: No, t: string) => botoes(n).find((b) => texto(b).startsWith(t)
 const enviar = (n: No, rotulo: string) => { const b = botao(n, rotulo)!; assert.ok(!b.hasAttribute("disabled"), `${rotulo} desabilitado`); b.parentNode!.todos(); let f: No | null = b; while (f && f.localName !== "form") f = f.parentNode; f!.dispatch("Submit"); };
 const campos = (n: No) => n.todos().filter((e) => e.localName === "input");
 const digitar = async (n: No, id: string, v: string) => { const c = campos(n).find((e) => e.getAttribute("id") === id)!; c.value = v; c.dispatch("input"); await tick(); };
-const marcar = async (n: No, rotulo: string) => {
-  const l = n.todos().find((e) => e.localName === "label" && texto(e).startsWith(rotulo))!;
-  const c = l.todos().find((e) => e.localName === "input")!; (c as any).checked = true; c.dispatch("change"); await tick();
-};
+const caixas = (n: No) => campos(n).filter((c) => c.getAttribute("type") === "checkbox");
+/** No DOM mínimo, o Preact grava `checked` como atributo num nó novo e como propriedade num nó reaproveitado. */
+const marcada = (c: No) => (c as any).checked === true || ((c as any).checked === undefined && c.getAttribute("checked") === "true");
+/** #376 Hoje (itens novos desligados) o aceite tem só termos e privacidade + 18+; publicado, os 5 passos, com a saúde em tela própria. */
+const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
+const PUBLICADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"].includes(i) || CATALOGO[i].vigente }])) as typeof CATALOGO;
+const PASSOS_HOJE = ["Termos e privacidade", "Sua idade"];
+const PASSOS_PUBLICADO = ["Termos e privacidade", "Seus dados de saúde", "Seus dados fora do Brasil", "Aviso de saúde", "Medição de uso"];
+/** Em cada passo: nada marcado ao abrir; Continuar com algo faltando não avança (aria-disabled); marcar (ou escolher) e seguir. */
+async function passarAceite(raiz: No, titulos = PASSOS_HOJE, medicao: "Aceitar" | "Agora não" = "Agora não", cat = CATALOGO) {
+  for (const [k, titulo] of titulos.entries()) {
+    const t = texto(raiz);
+    assert.ok(t.includes(titulo) && t.includes(`Consentimento ${k + 1} de ${titulos.length}`), `passo ${titulo}: ${t.slice(0, 160)}`);
+    assert.ok(!caixas(raiz).some(marcada), `${titulo}: caixa marcada ao abrir`);
+    for (const c of caixas(raiz)) assert.equal(cat[c.getAttribute("data-item") as keyof typeof cat].vigente, true, `${titulo}: caixa de item desligado`);
+    assert.equal(botao(raiz, "Continuar")!.getAttribute("aria-disabled"), "true", `${titulo}: Continuar liberado antes de marcar`);
+    enviar(raiz, "Continuar"); await tick();
+    assert.ok(texto(raiz).includes(titulo), `${titulo}: avançou com caixa faltando`);
+    if (titulo === "Medição de uso") {
+      assert.ok(botoes(raiz).filter((b) => b.getAttribute("aria-pressed") === "true").length === 0, "medição pré-escolhida");
+      botao(raiz, medicao)!.click(); await tick();
+    } else for (const c of caixas(raiz)) { (c as any).checked = true; c.dispatch("change"); await tick(); }
+    enviar(raiz, "Continuar"); await tick();
+  }
+}
 const preview = { reset: false, nome: "Bia", emailMascarado: "… @exemplo.com", por: "Dona Teste", expiresAt: Date.now() + 3 * 86_400_000 + 4 * 3_600_000 + 60_000, fimTestes: "2027-01-31" };
 
 test("navegador de app (Instagram): só o aviso, sem formulário, sem chamar o servidor, e o Copiar link copia o link do convite", async () => {
@@ -188,19 +209,20 @@ test("convite no Safari: selo, validade e cadastro com dica do domínio e campo 
   assert.equal(emails.length, 1);
   assert.equal(emails[0].value, "", "e-mail começa vazio");
   assert.ok(!raiz.todos().filter((e) => e.localName === "label").some((l) => /Sexo|Nascimento|CPF/i.test(texto(l))), "nenhum campo de sexo, nascimento ou CPF");
-  assert.ok(t.includes("Tenho 18 anos ou mais") && t.includes("Como você quer entrar?"));
+  assert.equal(caixas(raiz).length, 0, "#376 o aceite não fica mais junto dos dados da conta");
+  assert.ok(botao(raiz, "Continuar")!.hasAttribute("disabled"), "Continuar antes dos dados");
+  await digitar(raiz, "cad-sobre", "Teste");
+  assert.match(texto(raiz), /Falta: o e-mail/);
+  await digitar(raiz, "cad-email", "bia@exemplo.com");
+  enviar(raiz, "Continuar"); await tick();
+
+  // #376 passo da saúde: tela própria, só a caixa da saúde; voltar não perde o que já foi marcado
+  await passarAceite(raiz);
+  t = texto(raiz);
+  assert.ok(t.includes("Como você quer entrar?"), t.slice(0, 200));
   const face = botao(raiz, "Face ID / digital")!, google = botao(raiz, "Continuar com Google")!;
   assert.ok(face && google);
-  assert.ok(face.hasAttribute("disabled") && google.hasAttribute("disabled"), "bloqueados até preencher o cadastro");
-
-  await digitar(raiz, "cad-sobre", "Teste");
-  await marcar(raiz, "Li e aceito");
-  assert.ok(botao(raiz, "Face ID / digital")!.hasAttribute("disabled"), "falta a caixa de 18 anos");
-  assert.match(texto(raiz), /Falta: o e-mail, a caixa de 18 anos/);
-  await marcar(raiz, "Tenho 18 anos");
-  assert.ok(face.hasAttribute("disabled") && google.hasAttribute("disabled"), "ainda falta digitar o e-mail");
-  await digitar(raiz, "cad-email", "bia@exemplo.com");
-  assert.ok(!botao(raiz, "Face ID / digital")!.hasAttribute("disabled"));
+  assert.ok(!face.hasAttribute("disabled") && !google.hasAttribute("disabled"));
 
   enviar(raiz, "Face ID / digital"); await tick(); await tick();
   const opcoes = chamadas.find((c) => c.path === "/auth/register/options")!.body;
@@ -208,7 +230,8 @@ test("convite no Safari: selo, validade e cadastro com dica do domínio e campo 
   assert.equal(opcoes.convite, CODIGO);
   assert.equal(opcoes.email, "bia@exemplo.com");
   for (const k of ["sexo", "nascimento"]) assert.ok(!(k in opcoes), `${k} não vai mais no cadastro`);
-  assert.deepEqual(opcoes.aceite && Object.keys(opcoes.aceite).sort(), ["privacidade", "termos"]);
+  assert.ok(!("aceite" in opcoes), "#376 o corpo antigo (um clique para tudo) saiu");
+  assert.deepEqual(opcoes.itens, { termos: true, privacidade: true, maior18: true }, "um item por caixa, só os em vigor (o servidor descarta o resto)");
   assert.ok(texto(raiz).includes("Guarde estes 8 códigos"), "conta criada: códigos");
   assert.match(texto(raiz), /Passo 1 de 3/);
 
@@ -230,7 +253,8 @@ test("passkey cancelada vira texto humano e o convite vencido troca para o aviso
   const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() {} });
   enviar(raiz, "Criar minha conta"); await tick();
   await digitar(raiz, "cad-email", "bia@exemplo.com");
-  await digitar(raiz, "cad-sobre", "Teste"); await marcar(raiz, "Li e aceito"); await marcar(raiz, "Tenho 18 anos");
+  await digitar(raiz, "cad-sobre", "Teste"); enviar(raiz, "Continuar"); await tick();
+  await passarAceite(raiz);
   enviar(raiz, "Face ID / digital"); await tick(); await tick();
   assert.match(texto(raiz), /Você cancelou/);
   respostas.set("/auth/register/options", () => Response.json({ msg_humana: true, error: "Este convite não vale mais.", code: "convite_invalido" }, { status: 410 }));
@@ -246,17 +270,20 @@ test("criar com Google usa o endereço digitado junto com o convite", async () =
   const url = "https://accounts.google.com/o/oauth2/v2/auth?state=ficticio";
   respostas.set("/auth/convite", () => Response.json(preview));
   respostas.set("/auth/google/inicio", () => Response.json({ url }));
-  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, google: true, onSair() {} });
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, google: true, onSair() {}, catalogo: PUBLICADO });
   enviar(raiz, "Criar minha conta"); await tick();
   await digitar(raiz, "cad-email", "bia@exemplo.com");
-  await digitar(raiz, "cad-sobre", "Teste");
-  await marcar(raiz, "Li e aceito"); await marcar(raiz, "Tenho 18 anos");
+  await digitar(raiz, "cad-sobre", "Teste"); enviar(raiz, "Continuar"); await tick();
+  await passarAceite(raiz, PASSOS_PUBLICADO, "Aceitar", PUBLICADO);
   botao(raiz, "Continuar com Google")!.click(); await tick();
   const pedido = chamadas.find((c) => c.path === "/auth/google/inicio")!;
   assert.equal(pedido.method, "POST");
   assert.equal(pedido.body.intencao, "criar");
   assert.equal(pedido.body.email, "bia@exemplo.com");
   assert.equal(pedido.body.convite, CODIGO);
+  assert.equal(pedido.body.maior18, true);
+  assert.equal(pedido.body.itens.medicao_detalhada, true, "#376 Aceitar a medição vai como item opcional");
+  assert.ok(!("aceite" in pedido.body));
   assert.deepEqual(navegacoes, [url]);
   fim();
 });
@@ -372,8 +399,9 @@ test("dono com Turnstile exigido no código: o token também vai na criação da
   enviar(raiz, "Continuar"); await tick(); await tick();
   assert.equal(chamadas.filter((c) => c.path === "/auth/setup/conferir")[1].body.turnstile, "token-ficticio");
   assert.ok(texto(raiz).includes("Crie sua conta"), "avançou para a conta");
-  await digitar(raiz, "cad-nome", "Dona"); await digitar(raiz, "cad-sobre", "Teste");
-  await marcar(raiz, "Li e aceito"); await marcar(raiz, "Tenho 18 anos");
+  await digitar(raiz, "cad-nome", "Dona"); await digitar(raiz, "cad-sobre", "Teste"); enviar(raiz, "Continuar"); await tick();
+  await passarAceite(raiz);
+  assert.ok(texto(raiz).includes("Como você quer entrar?"));
   enviar(raiz, "Face ID / digital"); await tick(); await tick();
   const o = chamadas.find((c) => c.path === "/auth/register/options")!.body;
   assert.equal(o.turnstile, "token-ficticio", "sem o token o servidor recusa e o dono fica travado");
@@ -400,4 +428,193 @@ test("app instalado (#320): Bem-vindo de volta traz Tenho um convite como botão
     assert.ok(focados.includes("en-conv"), "o foco não foi para o campo do código");
     fim();
   } finally { No.prototype.focus = focoOriginal; g.matchMedia = antes; }
+});
+
+// ---- #376 aceite em passos e re-aceite ----
+const ateOAceite = async (cat?: typeof CATALOGO) => {
+  respostas.set("/auth/convite", () => Response.json(preview));
+  const m = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() {}, ...(cat ? { catalogo: cat } : {}) });
+  enviar(m.raiz, "Criar minha conta"); await tick();
+  await digitar(m.raiz, "cad-email", "bia@exemplo.com"); await digitar(m.raiz, "cad-sobre", "Teste");
+  enviar(m.raiz, "Continuar"); await tick();
+  return m;
+};
+const marcarTodas = async (raiz: No) => { for (const c of caixas(raiz)) { (c as any).checked = true; c.dispatch("change"); await tick(); } };
+
+test("#376 hoje (saúde desligada): nenhuma caixa de item desligado; a frase da saúde vai na caixa dos termos, que o servidor grava", async () => {
+  const { raiz, fim } = await ateOAceite();
+  assert.deepEqual(caixas(raiz).map((c) => c.getAttribute("data-item")), ["termos", "privacidade"]);
+  const rotulos = caixas(raiz).map((c) => texto(c.parentNode!));
+  assert.equal(rotulos[0], "Li e aceito os Termos do piloto, e consinto com o uso dos meus dados de saúde para montar o meu treino");
+  assert.equal(rotulos[1], "Li e aceito a Política de privacidade");
+  assert.match(texto(raiz), /Sem este aceite a conta não é criada\. Para retirar este aceite, é preciso apagar a conta\./, "A-d: termos não se revogam sozinhos");
+  assert.ok(!/bloqueado nesta conta/.test(texto(raiz)), "o efeito de item revogável não aparece nos Termos");
+  assert.ok(!texto(raiz).includes("Seus dados fora do Brasil") && !texto(raiz).includes("Medição de uso"));
+  await marcarTodas(raiz); enviar(raiz, "Continuar"); await tick();
+  assert.ok(texto(raiz).includes("Sua idade"));
+  assert.deepEqual(caixas(raiz).map((c) => c.getAttribute("data-item")), ["maior18"]);
+  fim();
+});
+
+test("#376 publicado: a saúde ganha tela própria e sai da caixa dos termos; cada passo tem Voltar sem perder o que foi marcado", async () => {
+  const { raiz, fim } = await ateOAceite(PUBLICADO);
+  assert.equal(texto(caixas(raiz)[0].parentNode!), "Li e aceito os Termos do piloto", "ligada a saúde, a frase sai dos termos");
+  await marcarTodas(raiz); enviar(raiz, "Continuar"); await tick();
+  assert.ok(texto(raiz).includes("Seus dados de saúde") && texto(raiz).includes("Consentimento 2 de 5"));
+  assert.deepEqual(caixas(raiz).map((c) => texto(c.parentNode!)), [CATALOGO.saude_dados.rotulo], "só a caixa da saúde, com o rótulo selado");
+  assert.match(texto(raiz), /Sem este aceite a conta não é criada/);
+  botao(raiz, "Voltar")!.click(); await tick();
+  assert.ok(texto(raiz).includes("Termos e privacidade"));
+  assert.ok(caixas(raiz).every(marcada), "voltar manteve o que foi marcado");
+  enviar(raiz, "Continuar"); await tick();
+  await marcarTodas(raiz); enviar(raiz, "Continuar"); await tick();
+  const t = texto(raiz);
+  assert.ok(t.includes("Cloudflare") && t.includes("Estados Unidos"), "transferência nomeia quem recebe e o país");
+  assert.ok(/riscos/i.test(t), "riscos em linguagem simples");
+  assert.deepEqual(caixas(raiz).map((c) => texto(c.parentNode!)), [CATALOGO.transferencia_internacional.rotulo]);
+  fim();
+});
+
+test("#376 o × do cadastro pede confirmação antes de sair (o progresso se perde)", async () => {
+  respostas.set("/auth/convite", () => Response.json(preview));
+  let saiu = 0;
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() { saiu++; } });
+  const x = botoes(raiz).find((b) => b.getAttribute("aria-label") === "Sair do cadastro")!;
+  assert.ok(x, "sem o ×");
+  x.click(); await tick();
+  assert.match(texto(raiz), /O que você preencheu e marcou se perde/);
+  assert.equal(saiu, 0, "o × sozinho não sai");
+  botao(raiz, "Continuar o cadastro")!.click(); await tick();
+  assert.ok(!/se perde/.test(texto(raiz)));
+  x.click(); await tick();
+  botao(raiz, "Sair e perder o progresso")!.click(); await tick();
+  assert.equal(saiu, 1);
+  fim();
+});
+
+const CONSENTS = (pend: string[]) => Response.json({ pendentes: pend, aceitePendente: pend.length > 0, itens: [
+  { item: "termos", estado: "aceito", versaoVigente: "2026-12-12", mudou: ["Linha fictícia do que mudou 1.", "Linha fictícia do que mudou 1."] },
+  { item: "privacidade", estado: "aceito", versaoVigente: "2026-12-12", mudou: [] },
+  { item: "saude_dados", estado: "revogado", versaoVigente: "2026-12-12", mudou: [], caixa: "Caixa fictícia que veio do servidor" },
+  { item: "transferencia_internacional", estado: "nunca", versaoVigente: "2026-12-12", mudou: [], operadores: [{ nome: "Operadora Fictícia", pais: "País Fictício", para: "teste" }] },
+] });
+const CONTA = (id: string) => () => Response.json({ account: { id, role: "user" } });
+
+test("#376 re-aceite: o que mudou por item, link para cada texto, uma caixa por pendente; vão só os pendentes, com a versão exibida e a conta da tela", async () => {
+  chamadas.length = 0;
+  let pend = ["termos", "saude_dados"];
+  respostas.set("/api/account", CONTA("u-ficticia-1"));
+  respostas.set("/api/account/consents", () => CONSENTS(pend));
+  respostas.set("/api/account/consent", () => { pend = []; return Response.json({ ok: true, pendentes: [] }); });
+  const recargas: string[] = []; const reload = nav.loc.reload; nav.loc.reload = () => { recargas.push(nav.loc.hash); };
+  const { raiz, fim } = await montar({ volta: "#comida" }, M.Reaceite);
+  const t = texto(raiz);
+  assert.equal((t.match(/Linha fictícia do que mudou 1\./g) ?? []).length, 2, "linhas iguais não somem (key pelo índice)");
+  assert.ok(t.includes("Você retirou este consentimento"), "por que a saúde voltou a ser pedida");
+  assert.ok(t.includes("Termos do piloto"), "o título usa o nome do catálogo");
+  assert.ok(!t.includes("Seus dados de saúde") || t.includes("Peso, medidas"));
+  const links = raiz.todos().filter((e) => e.localName === "a" && texto(e) === "Ler o texto completo").map((a) => a.getAttribute("href"));
+  assert.deepEqual(links, ["#termos", "#privacidade?secao=dados"], "todo pendente tem link para o texto");
+  assert.equal(caixas(raiz).length, 2);
+  assert.equal(texto(caixas(raiz)[1].parentNode!), "Caixa fictícia que veio do servidor", "vale o texto da caixa que veio da API, não o do pacote");
+  assert.ok(!caixas(raiz).some(marcada), "nada pré-marcado");
+  assert.ok(botao(raiz, "Aceitar e continuar")!.hasAttribute("disabled"));
+  const exportar = raiz.todos().find((e) => e.localName === "a" && texto(e) === "Exportar meus dados");
+  assert.ok(exportar && botao(raiz, "Apagar minha conta"), "dá para exportar e apagar sem aceitar");
+  assert.equal(exportar!.getAttribute("href"), "/api/account/export?conta=u-ficticia-1", "o export vai amarrado à conta que abriu a tela");
+  assert.match(texto(raiz), /o app fica bloqueado nesta conta/);
+  (caixas(raiz)[0] as any).checked = true; caixas(raiz)[0].dispatch("change"); await tick();
+  assert.ok(botao(raiz, "Aceitar e continuar")!.hasAttribute("disabled"), "uma caixa não aceita a outra");
+  assert.match(texto(raiz), /Falta: marcar 1 item/);
+  (caixas(raiz)[1] as any).checked = true; caixas(raiz)[1].dispatch("change"); await tick();
+  enviar(raiz, "Aceitar e continuar"); await tick(); await tick();
+  const post = chamadas.find((c) => c.path === "/api/account/consent")!;
+  assert.equal(post.method, "POST");
+  assert.deepEqual(post.body, { itens: { termos: true, saude_dados: true }, versoes: { termos: "2026-12-12", saude_dados: "2026-12-12" }, controle: "reaceite" });
+  assert.equal(post.headers?.["X-Ciclo-Conta"], "u-ficticia-1", "a conta que abriu a tela");
+  assert.deepEqual(recargas, ["#comida"], "volta para a rota de origem");
+  nav.loc.reload = reload; fim();
+});
+
+test("#376 re-aceite: versão mudou (409) relê e pede de novo; outra conta no cookie (409 conta_mudou) avisa e não reenvia; sem resposta não afirma nada", async () => {
+  chamadas.length = 0;
+  respostas.set("/api/account", CONTA("u-ficticia-1"));
+  respostas.set("/api/account/consents", () => CONSENTS(["termos"]));
+  respostas.set("/api/account/consent", () => Response.json({ error: "x", code: "versao_mudou", mudaram: ["termos"] }, { status: 409 }));
+  const { raiz, fim } = await montar({ volta: "#hoje" }, M.Reaceite);
+  const marcar1 = async () => { (caixas(raiz)[0] as any).checked = true; caixas(raiz)[0].dispatch("change"); await tick(); };
+  await marcar1(); enviar(raiz, "Aceitar e continuar"); await tick(); await tick();
+  assert.match(texto(raiz), /O texto mudou enquanto você lia/);
+  assert.ok(!caixas(raiz).some(marcada), "pede de novo: caixa desmarcada");
+  assert.equal(chamadas.filter((c) => c.path === "/api/account/consents").length, 2, "releu");
+  respostas.set("/api/account/consent", () => { throw new TypeError("rede caiu"); });
+  await marcar1(); enviar(raiz, "Aceitar e continuar"); await tick(); await tick();
+  assert.match(texto(raiz), /Não deu para confirmar se o aceite foi gravado/);
+  assert.ok(!/nada foi gravado/.test(texto(raiz)));
+  respostas.set("/api/account/consent", () => Response.json({ error: "x", code: "conta_mudou" }, { status: 409 }));
+  await marcar1(); enviar(raiz, "Aceitar e continuar"); await tick(); await tick();
+  assert.match(texto(raiz), /Outra aba entrou em outra conta/);
+  const n = chamadas.filter((c) => c.path === "/api/account/consent").length;
+  assert.ok(!botao(raiz, "Aceitar e continuar"), "não dá para reenviar por esta tela");
+  assert.equal(chamadas.filter((c) => c.path === "/api/account/consent").length, n);
+  fim();
+});
+
+test("#376 re-aceite: erro ao abrir = Tentar de novo; pendente desconhecido = Atualize o app (com exportar e apagar); sem pendente = Tudo em dia", async () => {
+  respostas.set("/api/account", CONTA("u-ficticia-1"));
+  respostas.set("/api/account/consents", () => Response.json({ error: "x" }, { status: 500 }));
+  const a = await montar({ volta: "#hoje" }, M.Reaceite);
+  assert.match(texto(a.raiz), /Não deu para abrir o que mudou/);
+  respostas.set("/api/account/consents", () => Response.json({ pendentes: ["item_do_futuro"], itens: [] }));
+  botao(a.raiz, "Tentar de novo")!.click(); await tick(); await tick();
+  assert.match(texto(a.raiz), /Atualize o app/);
+  assert.ok(!/Tudo em dia/.test(texto(a.raiz)));
+  assert.ok(botao(a.raiz, "Recarregar o app") && botao(a.raiz, "Apagar minha conta"));
+  a.fim();
+  respostas.set("/api/account/consents", () => Response.json({ pendentes: [], itens: [] }));
+  const b = await montar({ volta: "#hoje" }, M.Reaceite);
+  assert.match(texto(b.raiz), /Tudo em dia/);
+  b.fim();
+});
+
+test("#376 re-aceite: operadores e país vêm da API (versão pendente no servidor); o aviso de saúde abre a seção do texto certo", async () => {
+  respostas.set("/api/account", CONTA("u-ficticia-1"));
+  respostas.set("/api/account/consents", () => CONSENTS(["transferencia_internacional", "aviso_saude"]));
+  const { raiz, fim } = await montar({ volta: "#hoje" }, M.Reaceite);
+  const t = texto(raiz);
+  assert.ok(t.includes("Operadora Fictícia: País Fictício. Para teste."), t.slice(0, 300));
+  assert.ok(!t.includes("Cloudflare"), "o operador do pacote local não aparece quando a API mandou outro");
+  const links = raiz.todos().filter((e) => e.localName === "a" && texto(e) === "Ler o texto completo").map((a) => a.getAttribute("href"));
+  assert.deepEqual(links, ["#termos?secao=saude", "#privacidade?secao=operadores"], "na ordem do catálogo");
+  fim();
+});
+
+test("#376 códigos de recuperação: o × só leva ao app depois de marcar 'Já guardei os códigos' (a conta já existe, nada é apagado)", async () => {
+  chamadas.length = 0;
+  respostas.set("/auth/convite", () => Response.json(preview));
+  respostas.set("/auth/register/options", () => Response.json({ challengeId: "c1", options: OPCOES }));
+  respostas.set("/auth/register", () => Response.json({ codigos: ["AAAA-BBBB-CC", "DDDD-EEEE-FF"] }));
+  const recargas: string[] = []; const reload = nav.loc.reload; nav.loc.reload = () => { recargas.push(nav.loc.hash); };
+  let saiu = 0;
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() { saiu++; } });
+  enviar(raiz, "Criar minha conta"); await tick();
+  await digitar(raiz, "cad-email", "bia@exemplo.com"); await digitar(raiz, "cad-sobre", "Teste"); enviar(raiz, "Continuar"); await tick();
+  await passarAceite(raiz);
+  enviar(raiz, "Face ID / digital"); await tick(); await tick();
+  assert.ok(texto(raiz).includes("Guarde estes 8 códigos"));
+  assert.ok(!botoes(raiz).some((b) => b.getAttribute("aria-label") === "Sair do cadastro"), "o × de sair do cadastro não existe depois da conta criada");
+  const x = botoes(raiz).find((b) => b.getAttribute("aria-label") === "Fechar e abrir o app")!;
+  assert.ok(x, "sem o × nos códigos");
+  x.click(); await tick();
+  assert.match(texto(raiz), /A sua conta já foi criada/);
+  const fechar = () => botoes(raiz).find((b) => texto(b) === "Fechar e abrir o app")!;
+  assert.ok(fechar().hasAttribute("disabled"), "fecha só depois de confirmar que guardou");
+  const c = caixas(raiz).find((e) => texto(e.parentNode!) === "Já guardei os códigos")!;
+  assert.ok(!marcada(c), "nada pré-marcado");
+  (c as any).checked = true; c.dispatch("change"); await tick();
+  fechar().click(); await tick();
+  assert.deepEqual(recargas, ["#hoje"], "leva ao app");
+  assert.equal(saiu, 0, "não volta ao início nem apaga nada");
+  assert.ok(!chamadas.some((x) => x.method === "DELETE"), "nada apagado");
+  nav.loc.reload = reload; fim();
 });
