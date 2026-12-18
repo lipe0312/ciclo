@@ -1863,7 +1863,51 @@ async function transicao(c) {
     await ESC(); ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "Esc não fechou");
     ok(await c.esperar(PRESO, 3000), "nome preso no fim");
   }, c);
+  await voltarSuave(c); // #523
   await semBarraFantasma(c); // #521
+}
+// #523 abrir o Perfil e voltar: a volta é o espelho da ida (entra da esquerda, sem eixo vertical, em --dur-sai); com reduzir movimento, troca seca
+async function voltarSuave(c) {
+  const amostra = (clique) => `new Promise((ok) => { const t0 = performance.now(), q = []; const f = () => { const v = document.querySelector('.view'); const m = new DOMMatrix(getComputedStyle(v).transform); q.push({ dir: v.dataset.dir, anim: getComputedStyle(v).animationName, x: m.m41, y: m.m42 }); if (performance.now() - t0 < 400) requestAnimationFrame(f); else ok(q); }; ${clique}; requestAnimationFrame(f); })`;
+  await passo("Perfil → voltar: entra da esquerda, sem translateY, e a ida entra da direita", async () => {
+    await abrirNoCenario(c, "mais");
+    ok(await c.esperar("location.hash === '#mais' && !!document.querySelector('.view')", 8000), "Mais não abriu");
+    const ida = await c.ev(amostra("location.hash = '#perfil'"));
+    ok(ida.some((q) => q.dir === "ida" && q.anim === "entra-ida"), `a ida não marcou a direção: ${JSON.stringify(ida[0])}`);
+    ok(ida.every((q) => q.x >= 0 && Math.abs(q.y) < 1), "a ida saiu do eixo (x negativo ou y)");
+    await sleep(500);
+    const volta = await c.ev(amostra("document.querySelector('.voltar').click()"));
+    ok(await c.esperar("location.hash === '#mais'", 4000), "o voltar não levou ao Mais");
+    ok(volta.some((q) => q.dir === "volta" && q.anim === "entra-volta"), `a volta não marcou a direção: ${JSON.stringify(volta[0])}`);
+    ok(volta.every((q) => q.x <= 0 && Math.abs(q.y) < 1), `a volta caiu de cima ou veio da direita: ${JSON.stringify(volta.filter((q) => q.x > 0 || Math.abs(q.y) >= 1)[0])}`);
+    igual(await c.ev("getComputedStyle(document.querySelector('.view')).transform"), "none", "a tela não assentou");
+  }, c);
+  await passo("avatar → Perfil → voltar → voltar: nenhuma tela nem grupo de transição desce mais de 16 px", async () => {
+    await abrirNoCenario(c, "hoje");
+    ok(await c.esperar("!!document.querySelector('.avatar-btn') && document.hasFocus()", 12000), "Hoje sem avatar");
+    // topo da tela e grupos ::view-transition-group a cada quadro; devolve o maior deslocamento vertical visto
+    const medir = (clique) => `new Promise((ok) => { const t0 = performance.now(), R = document.documentElement; let min = 1e9, max = -1e9, grupo = 0; const f = () => { const v = document.querySelector('.view'); if (v) { const t = v.getBoundingClientRect().top; min = Math.min(min, t); max = Math.max(max, t); } for (const n of ['folha', 'met']) { const g = getComputedStyle(R, '::view-transition-group(' + n + ')'); if (g.width && g.width !== 'auto') grupo++; } if (performance.now() - t0 < 700) requestAnimationFrame(f); else ok({ desloc: max - min, grupo }); }; ${clique}; requestAnimationFrame(f); })`;
+    await c.ev("(() => { const b = document.querySelector('.avatar-btn'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); })()");
+    ok(await c.esperar("!![...document.querySelectorAll('.sheet.open a')].find((e) => e.textContent.includes('Perfil'))", 5000), "o menu do avatar não abriu");
+    await sleep(1600); // a abertura (mola de 800 ms) já assentou
+    const ida = await c.ev(medir("[...document.querySelectorAll('.sheet.open a')].find((e) => e.textContent.includes('Perfil')).click()"));
+    ok(await c.esperar("location.hash === '#conta/perfil'", 4000), "não abriu o Perfil");
+    ok(ida.desloc <= 16, `a tela se moveu ${ida.desloc} px na ida`);
+    igual(ida.grupo, 0, "a folha animou para uma origem que saiu da tela (cai para lugar nenhum)");
+    for (const alvo of ["#conta", "#mais", "#hoje"]) {
+      await sleep(500);
+      const v = await c.ev(medir("document.querySelector('.voltar').click()"));
+      ok(await c.esperar(`location.hash === '${alvo}'`, 4000), `o voltar não levou a ${alvo}`);
+      ok(v.desloc <= 16, `na volta para ${alvo} a tela se moveu ${v.desloc} px na vertical`);
+    }
+  }, c);
+  await passo("reduzir movimento: a troca de tela é seca", async () => {
+    await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await c.ev("location.hash = '#perfil'");
+    ok(await c.esperar("location.hash === '#perfil' && !!document.querySelector('.view')", 4000), "Perfil não abriu");
+    igual(await c.ev("getComputedStyle(document.querySelector('.view')).animationName"), "none", "a tela animou com reduzir movimento");
+    await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  }, c);
 }
 // #521 a barra vazia abaixo da pílula no PWA: a folha fechada (vazia, ~38 px) ficava a 8 px + safe-area do fundo e não saía inteira da
 // tela. Com safe-area de 34 px emulada (iPhone), abrir e fechar o login 5 vezes: uma barra fixa só e nenhuma folha fechada dentro da tela.

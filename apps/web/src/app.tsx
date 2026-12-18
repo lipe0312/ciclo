@@ -83,6 +83,14 @@ function CenarioLento() {
   return B ? <B /> : null;
 }
 
+// #523 direção da última troca de tela (ida, volta ou lateral): calculada só quando a tela muda, para não reiniciar a animação em re-render
+let telaAnterior: { screen: string; parts: readonly string[] } | null = null, telaDaDirecao = "", direcaoAtual: C.DirecaoTroca = "lateral";
+function direcaoDaTela(screen: string, parts: readonly string[]): C.DirecaoTroca {
+  if (telaDaDirecao !== screen) { direcaoAtual = C.direcaoDaTroca(telaAnterior?.screen ?? null, telaAnterior?.parts ?? null, screen, parts); telaDaDirecao = screen; }
+  telaAnterior = { screen, parts };
+  return direcaoAtual;
+}
+
 export function App() {
   useStore();
   const route = useRoute();
@@ -133,7 +141,7 @@ export function App() {
         </div>
         <Faixa />
         {/* #524 o lembrete do Diário não se repete em toda tela: aparece só na Hoje, no slot de avisos (#431) */}
-        <section key={screen} class="view on" aria-label={screen}><Tela route={route2} /></section>
+        <section key={screen} class="view on" data-dir={direcaoDaTela(screen, route2.parts)} aria-label={screen}><Tela route={route2} /></section>
       </div>
     </main>
     {!adm && <MiniBarra screen={screen} />}

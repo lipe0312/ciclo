@@ -46,3 +46,13 @@ export function caminhoAteHoje(screen: string, parts: readonly string[]): Destin
   while (cur && out.length < 8) { out.push(cur); cur = voltarDe(cur.screen, cur.parts); }
   return out;
 }
+
+/** #523 Direção da troca de tela, pela profundidade na árvore (caminhoAteHoje): mais fundo = "ida", mais raso = "volta"
+ *  (botão, Esc, gesto e history.back dão o mesmo resultado); mesma profundidade (abas) ou sem tela anterior = "lateral". */
+export type DirecaoTroca = "ida" | "volta" | "lateral";
+export function direcaoDaTroca(deScreen: string | null, deParts: readonly string[] | null, paraScreen: string, paraParts: readonly string[]): DirecaoTroca {
+  if (deScreen === null) return "lateral";
+  const nivel = (s: string, p: readonly string[]) => (!p.length && ((TELAS_ABA as readonly string[]).includes(s === "claude" ? "chat" : s)) ? 0 : caminhoAteHoje(s, p).length); // abas e Hoje: raiz (0)
+  const a = nivel(deScreen, deParts ?? []), b = nivel(paraScreen, paraParts);
+  return b > a ? "ida" : b < a ? "volta" : "lateral";
+}
