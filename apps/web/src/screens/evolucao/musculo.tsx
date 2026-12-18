@@ -127,8 +127,8 @@ function Detalhe({ v, l }: { v: C.HomeView; l: Linha1 }) {
   </>;
 }
 
-/** #528 UM cartão por exercício: e1RM (com miniatura), carga da melhor série e o último treino em barras pareadas. */
-function Exercicio({ v, id, rot, longos, ordem, musculo }: { v: C.HomeView; id: string; rot: string[]; longos: string[]; ordem: number; musculo: M }) {
+/** #528 UM cartão por exercício: e1RM (com miniatura), carga da melhor série e o último treino em barras pareadas. #430 também é o "Suas cargas" do detalhe do exercício (D-02 §6). */
+export function Exercicio({ v, id, rot, longos, ordem, musculo }: { v: C.HomeView; id: string; rot: string[]; longos: string[]; ordem: number; musculo: M }) {
   const nome = nomeExercicio(id), chave = (v.series.e1rmTodos ?? v.series.e1rm).find((e) => e.exerciseId === id), n = rot.length, sem = v.series.semanas;
   const gym = lugarAtual(), t = ultimosTreinos(id, sessoesDe(id), gym, S.personalizados); // o boot guarda só as últimas sessões: o recorde do último treino não é decidido aqui
   const serie = chave?.serie.slice(-n) ?? [], rec = chave ? recordesPorSemana(chave.serie).slice(-n) : [], tend = tendenciaE1rm(serie);

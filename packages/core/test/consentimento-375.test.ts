@@ -14,6 +14,8 @@ import {
 } from "../src/consentimento.ts";
 import type { Catalogo, EventoAceite, ItemConsent } from "../src/consentimento.ts";
 import { LEGAIS } from "../../../docs/legal/gerado/textos.gerado.ts";
+/** #376 o resumo do que mudou na caixa dos Termos (2026-12-18), igual ao do catálogo */
+const MUDOU_TERMOS = ["Termos e Privacidade agora têm caixas separadas. O consentimento de uso dos dados de saúde continua na caixa dos Termos, como na caixa única de antes.", "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite."];
 
 /** Catálogo "depois de publicar": os itens novos viram vigentes (hoje estão previstos e desligados até o dono publicar os textos). */
 const PUBLICADO: Catalogo = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"].includes(i) || CATALOGO[i].vigente }])) as Catalogo;
@@ -52,13 +54,16 @@ test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com ver
 
 test("hoje nada novo é exigido: só o que o app já pede (termos, privacidade, 18+); a versão vigente não mudou", () => {
   assert.deepEqual(itensExigidosNoCadastro(CATALOGO), ["termos", "privacidade", "maior18"]);
-  assert.equal(CATALOGO.termos.versao, CONSENT_VERSAO.termos); assert.equal(CATALOGO.privacidade.versao, CONSENT_VERSAO.privacidade); assert.equal(CATALOGO.maior18.versao, MAIOR18_VERSAO);
+  // #376 o item termos tem a versão da CAIXA exibida (com a frase de saúde, selada); o texto dos Termos segue em CONSENT_VERSAO.termos
+  assert.equal(CATALOGO.termos.versao, "2026-12-18"); assert.equal(CONSENT_VERSAO.termos, "2026-11-14"); assert.equal(CATALOGO.privacidade.versao, CONSENT_VERSAO.privacidade); assert.equal(CATALOGO.maior18.versao, MAIOR18_VERSAO);
   for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
   // conta que aceitou só o de hoje não fica pendente de nada
-  const hoje = [ev("termos", "aceito", CONSENT_VERSAO.termos), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade), ev("maior18", "aceito", MAIOR18_VERSAO)];
+  const hoje = [ev("termos", "aceito", CATALOGO.termos.versao), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade), ev("maior18", "aceito", MAIOR18_VERSAO)];
   assert.deepEqual(itensPendentes(hoje, CATALOGO), []);
   assert.deepEqual(itensPendentes([], CATALOGO), ["termos", "privacidade"], "18+ nunca barra conta antiga");
-  assert.deepEqual(itensPendentes([ev("termos", "aceito", CONSENT_VERSAO.termos), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade)], CATALOGO), []);
+  assert.deepEqual(itensPendentes([ev("termos", "aceito", CATALOGO.termos.versao), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade)], CATALOGO), []);
+  // #376 quem aceitou a caixa antiga dos Termos (sem a frase de saúde) cai no re-aceite só dos Termos
+  assert.deepEqual(itensPendentes([ev("termos", "aceito", CONSENT_VERSAO.termos), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade)], CATALOGO), ["termos"]);
 });
 
 test("depois de publicar: quem aceitou só o antigo fica pendente dos itens novos (re-aceite); 18+ continua fora", () => {
@@ -103,19 +108,23 @@ test("recusa: o item tem de vir explicitamente true (nada de 'true', 1, objeto, 
 });
 
 test("legado: o corpo antigo (aceite: true | { termos: versão, privacidade: versão }, maior18: true) vira itens true; versão errada não vale", () => {
-  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }), { termos: true, privacidade: true, maior18: true });
-  assert.deepEqual(aceiteLegado({ aceite: { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade } }), { termos: true, privacidade: true });
-  assert.deepEqual(aceiteLegado({ termos: CONSENT_VERSAO.termos, privacidade: "velha" }), { termos: true });
+  // #376 só com a versão vigente de cada item (a da caixa exibida): `aceite: true` e a versão antiga dos Termos não aceitam nada
+  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }), { maior18: true });
+  assert.deepEqual(aceiteLegado({ aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao } }), { termos: true, privacidade: true });
+  assert.deepEqual(aceiteLegado({ aceite: { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade } }), { privacidade: true }, "caixa antiga dos Termos não vale");
+  assert.deepEqual(aceiteLegado({ termos: CATALOGO.termos.versao, privacidade: "velha" }), { termos: true });
   assert.deepEqual(aceiteLegado({ aceite: "true", maior18: "true" }), {});
   assert.deepEqual(aceiteLegado({ aceite: 1 }), {});
 });
 
 test("cadastro: todos os itens obrigatórios vigentes, ou a conta não nasce", () => {
-  assert.deepEqual(aceiteDoCadastro({ aceite: true, maior18: true }, CATALOGO), { ok: true, itens: ["termos", "privacidade", "maior18"], faltam: [] });
-  assert.deepEqual(aceiteDoCadastro({ aceite: true }, CATALOGO).faltam, ["maior18"]);
+  const LEG = { aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao } };
+  assert.deepEqual(aceiteDoCadastro({ ...LEG, maior18: true }, CATALOGO), { ok: true, itens: ["termos", "privacidade", "maior18"], faltam: [] });
+  assert.deepEqual(aceiteDoCadastro(LEG, CATALOGO).faltam, ["maior18"]);
+  assert.deepEqual(aceiteDoCadastro({ aceite: true, maior18: true }, CATALOGO).faltam, ["termos", "privacidade"], "#376 sem versão não vale");
   assert.deepEqual(aceiteDoCadastro({}, CATALOGO).faltam, ["termos", "privacidade", "maior18"]);
   // publicado: o formato novo (`itens`) com tudo true; o legado sozinho não cobre saúde nem transferência
-  assert.deepEqual(aceiteDoCadastro({ aceite: true, maior18: true }, PUBLICADO).faltam, ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "maior18"], "legado desligado: só o formato novo vale");
+  assert.deepEqual(aceiteDoCadastro({ ...LEG, maior18: true }, PUBLICADO).faltam, ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "maior18"], "legado desligado: só o formato novo vale");
   const novo = Object.fromEntries(itensExigidosNoCadastro(PUBLICADO).map((i) => [i, true]));
   assert.equal(aceiteDoCadastro({ itens: novo }, PUBLICADO).ok, true);
   assert.deepEqual(aceiteDoCadastro({ itens: { ...novo, saude_dados: "true" } }, PUBLICADO).faltam, ["saude_dados"]);
@@ -150,7 +159,7 @@ test("consequência de revogar: efeito, prazo de eliminação (15 dias, Polític
   const c = consequenciaDeRevogar("saude_dados", PUBLICADO);
   assert.equal(c.efeito, "so_le_exporta_apaga"); assert.equal(c.eliminacaoDias, 15);
   assert.deepEqual(c.apagarConta, { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } });
-  assert.match(c.texto, /só ler, exportar e apagar/); assert.match(c.texto, /15 dias/);
+  assert.ok(c.texto.startsWith("Se você retirar depois, o app fica bloqueado nesta conta: dá só para baixar os seus dados, apagar a conta ou aceitar de novo."), "#376 a mesma frase do cadastro"); assert.match(c.texto, /15 dias/);
   assert.equal(consequenciaDeRevogar("transferencia_internacional", PUBLICADO).eliminacaoDias, 15);
   const d = consequenciaDeRevogar("medicao_detalhada", PUBLICADO);
   assert.deepEqual([d.efeito, d.eliminacaoDias, d.apagarConta], ["apagar_detalhes", undefined, undefined]); assert.match(d.texto, /apagamos os detalhes/);
@@ -161,8 +170,9 @@ test("consequência de revogar: efeito, prazo de eliminação (15 dias, Polític
 test("legado: o corpo antigo `aceite: true` só vale enquanto só termos, privacidade e 18+ são exigidos", () => {
   assert.equal(legadoPermitido(CATALOGO), true);
   assert.equal(legadoPermitido(PUBLICADO), false, "com saúde em vigor, 'aceito tudo' não é consentimento específico");
-  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }, PUBLICADO), {});
-  assert.deepEqual(aceiteLegado({ aceite: true, maior18: true }, CATALOGO), { termos: true, privacidade: true, maior18: true });
+  const LEG = { aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao }, maior18: true };
+  assert.deepEqual(aceiteLegado(LEG, PUBLICADO), {});
+  assert.deepEqual(aceiteLegado(LEG, CATALOGO), { termos: true, privacidade: true, maior18: true });
   // um opcional ligado não tira o legado (não é exigido no cadastro)
   assert.equal(legadoPermitido({ ...CATALOGO, transferencia_osm: { ...CATALOGO.transferencia_osm, vigente: true } }), true);
 });
@@ -178,10 +188,11 @@ test("IA e cron: só manda dado de saúde ao provedor com saúde e transferênci
 });
 
 test("selos: cada item publicável tem o SHA-256 do que mostra (rótulo + operadores + versão); mudou sem versão nova, falha", () => {
-  const chaves = ITENS_CONSENT.filter((i) => CATALOGO[i].doc && !["termos", "privacidade"].includes(i)).map((i) => `${i}@${CATALOGO[i].versao}`);
+  // #376 os termos entram: a caixa deles tem selo próprio (seloDaCaixa); a privacidade segue sem selo de caixa
+  const chaves = ITENS_CONSENT.filter((i) => CATALOGO[i].doc && i !== "privacidade").map((i) => `${i}@${CATALOGO[i].versao}`);
   assert.deepEqual(Object.keys(SELOS_CONSENT).sort(), chaves.sort(), "todo item com texto tem selo, e nenhum selo sobra");
   for (const i of ITENS_CONSENT) {
-    if (!CATALOGO[i].doc || ["termos", "privacidade"].includes(i)) continue;
+    if (!CATALOGO[i].doc || i === "privacidade") continue;
     const esperado = createHash("sha256").update(conteudoDoItem(i, CATALOGO)).digest("hex");
     assert.equal(SELOS_CONSENT[`${i}@${CATALOGO[i].versao}`], esperado, `${i}: o rótulo ou os operadores mudaram — suba a versão do item e atualize SELOS_CONSENT`);
   }
@@ -235,7 +246,8 @@ test("hashes: a tabela do core é cópia fiel de docs/legal/gerado (versão, SHA
 });
 
 test("hash e resumo por item: sem texto publicado não há hash (legado e rascunho); publicado, o do documento da versão", () => {
-  assert.equal(hashDoItem("termos", CATALOGO), null, "versão 2026-11-14 não tem hash");
+  assert.equal(hashDoItem("termos", CATALOGO), SELOS_CONSENT["termos@2026-12-18"], "#376 a caixa dos Termos é selada (sem depender de texto publicado)");
+  assert.equal(hashDoItem("termos", { ...CATALOGO, termos: { ...CATALOGO.termos, versao: "2026-11-14" } }), null, "a versão antiga (2026-11-14) não tem selo");
   assert.equal(hashDoItem("maior18", CATALOGO), null);
   assert.equal(hashDoItem("aviso_saude", PUBLICADO), null, "rascunho ainda não publicado não vira prova");
   const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
@@ -244,7 +256,8 @@ test("hash e resumo por item: sem texto publicado não há hash (legado e rascun
   assert.equal(hashDoItem("relogio", PUBLICADO, pub), null, "sem texto");
   assert.equal(hashDoItem("aviso_saude", { ...PUBLICADO, aviso_saude: { ...PUBLICADO.aviso_saude, versao: "2099-01-01" } }, pub), null, "versão sem texto cadastrado");
   assert.equal(resumoDoQueMudou("aviso_saude", PUBLICADO, pub).length, 5);
-  assert.deepEqual(resumoDoQueMudou("termos", CATALOGO, pub), [], "versão sem texto cadastrado: sem resumo");
+  assert.deepEqual(resumoDoQueMudou("termos", CATALOGO, pub), MUDOU_TERMOS, "#376 versão sem texto: o resumo do próprio item");
+  assert.deepEqual(resumoDoQueMudou("privacidade", CATALOGO, pub), [], "versão sem texto cadastrado e sem resumo próprio");
 });
 
 test("conta nova: o histórico de aceites (consent) é permitido numa conta vazia, com todas as linhas do cadastro", () => {

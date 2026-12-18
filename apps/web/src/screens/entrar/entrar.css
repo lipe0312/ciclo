@@ -46,3 +46,13 @@ h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
 .ins-ico{width:24px;height:24px;flex:none}
 .ins-txt{min-width:0;overflow-wrap:anywhere}
 .ins .botao svg{flex:none}
+/* #376 aceite em passos (cadastro) e re-aceite: lista curta num cartão, subtítulo, escolha da medição em largura cheia */
+.cad-sub{font-size:16px;margin:var(--sp-1) 0 calc(var(--sp-1)*-1)}
+.cad-lista ul{margin:0;padding-left:var(--sp-4);display:grid;gap:var(--sp-2);line-height:1.4}
+.cad-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.rea-mudou{margin:0;padding-left:var(--sp-4);display:grid;gap:var(--sp-1b);line-height:1.4}
+.rea-item{display:flex;flex-direction:column;gap:var(--sp-2b)}
+.rea-item h2{font-size:17px;margin:0}
+.cad-top .cad-passo{margin-left:auto}
+.cad-sair p{margin:0}
+.cad-sair-bt{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}

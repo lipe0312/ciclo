@@ -1,4 +1,3 @@
-import { useState } from "preact/hooks";
 import { MEALS, MEAL_NM } from "@ciclo/core";
 import { DIA_VAZIO, DIA_VAZIO_NM } from "@ciclo/core/comida-medias";
 import type { AjusteMetricas, DiaVazio, MostrarResumo } from "@ciclo/core/comida-medias";
@@ -17,11 +16,9 @@ const OPCOES_RESUMO: [keyof MostrarResumo, string, string][] = [
 
 export function Metricas() {
   const r = regras(), mostrar = preferenciasResumo();
-  const [secao, setSecao] = useState<"resumo" | "medias">("resumo");
-  const { gravar, aviso, salvando } = useGravacaoComida();
+  const { gravar, salvando } = useGravacaoComida();
   const salvar = (patch: AjusteMetricas) => {
     if (salvando) return;
-    setSecao(patch.mostrar ? "resumo" : "medias");
     void gravar(() => salvarMedias(patch));
   };
   return <>
@@ -35,7 +32,6 @@ export function Metricas() {
         <div><p>{rotulo}</p><p class="small sub">{detalhe}</p></div>
         <Liga ligado={mostrar[chave]} rotulo={rotulo} ocupado={salvando} onMuda={(novo, el) => { salvar({ mostrar: { [chave]: novo } }); pulsa(el); }} />
       </div>)}
-      {secao === "resumo" && aviso}
     </section>
     <section class="cm-meta-secao" aria-labelledby="cm-medias-titulo">
       <h3 id="cm-medias-titulo">O que entra na média</h3>
@@ -51,7 +47,6 @@ export function Metricas() {
           onPick={(x) => { if (x !== r.diaVazio) salvar({ diaVazio: x }); }} />
       </div>
       <p class="small sub">{oQueEntra()} Vale para calorias e proteína no painel da semana.</p>
-      {secao === "medias" && aviso}
     </section>
   </>;
 }

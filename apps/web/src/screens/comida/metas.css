@@ -13,6 +13,9 @@
 .cm-meta-linha{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:48px}
 .cm-meta-linha>div:first-child{min-width:0}
 .cm-meta-campo{display:grid;gap:var(--sp-2)}
+/* #545 o pé da folha: uma linha de status de 44 px reservada (nada se desloca), colada ao fundo da folha enquanto ela rola */
+.cm-status{position:sticky;bottom:calc(var(--sp-4) * -1);display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-height:var(--alvo);padding-block:var(--sp-1);background:var(--sup);border-top:1px solid var(--borda);z-index:1}
+.cm-status .dica{margin:0}
 .cm-meta-passo{display:flex;align-items:center;gap:var(--sp-2);flex:none}
 .cm-meta-passo output{width:96px;text-align:center;font-variant-numeric:tabular-nums;font-size:16px;font-weight:700}
 .cm-meta-passo output span{font-size:12px}
