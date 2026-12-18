@@ -174,7 +174,11 @@ test("#526 Trocar dia: o título diz o dia, o .pri é Confirmar troca e folga vi
   assert.ok(aberta(lista));
   assert.match(texto(folha(lista)), /Trocar o (dia|treino) de hoje/, "hoje está livre: a troca age sobre hoje e diz isso");
   assert.ok(doBotao(folha(lista), /^Confirmar troca$/), "o botão primário se chama Confirmar troca");
-  assert.ok(folha(lista).porClasse("sem-radio").length >= 2, "pelo menos duas opções: o fluxo nunca termina sem ação");
+  // o fluxo nunca termina sem ação: ao menos "Planejar"; "Trazer um treino" só aparece se há outro dia de treino ainda aberto
+  // (a semana de teste depende do dia da semana de hoje: de sexta a domingo não sobra outro dia aberto)
+  const temOutroAberto = (s.week.days as any[]).some((d) => d.date > M.today && d.date !== s.hoje && d.kind !== "folga" && d.status !== "feito");
+  assert.ok(folha(lista).porClasse("sem-radio").length >= 1, "ao menos uma opção");
+  assert.equal(folha(lista).porClasse("sem-radio").some((l) => /Trazer um treino/.test(texto(l))), temOutroAberto, "Trazer um treino só com outro dia aberto");
   // dia de folga/livre: Planejar o próprio dia continua disponível
   assert.ok(folha(lista).porClasse("sem-radio").some((l) => /Planejar treino|Treinar hoje/.test(texto(l))), "planejar o próprio dia");
   await escolher(lista, /Treinar hoje|Planejar treino/);
@@ -184,6 +188,10 @@ test("#526 Trocar dia: o título diz o dia, o .pri é Confirmar troca e folga vi
   // dia de treino: a opção de folga troca o botão para Confirmar folga e só ela grava
   M.closeSheet(); chamadas.length = 0; await tick();
   linhaDoDia(lista, /Braços do Chat/).click(); await tick();
+  if (s.outro <= M.today) { // dia que já passou: a folha não oferece folga (nada a mudar além de presença e ver)
+    assert.ok(!folha(lista).porClasse("sem-radio").some((l) => /Marcar folga/.test(texto(l))), "dia passado sem folga");
+    return;
+  }
   await escolher(lista, /Marcar folga/);
   assert.ok(!doBotao(folha(lista), /^Continuar$/), "com a folga escolhida o botão deixa de ser Continuar");
   const b = doBotao(folha(lista), /^Confirmar folga$/)!;
