@@ -18,3 +18,17 @@ export function sentidoDoArrasto(dx: number, dy: number, minimo = 64): -1 | 0 | 
   if (Math.abs(dx) < minimo || Math.abs(dx) < Math.abs(dy) * 1.6) return 0;
   return dx > 0 ? -1 : 1;
 }
+
+/**
+ * #529 Chips "Não comi" do fim da conversa. A fileira de sugestões já oferece uma refeição ("Não jantei", "Esqueci o lanche"): ela não se repete aqui,
+ * e as escolhas somadas ficam em `max` (3, Hick: decisao-comida §3). O que já foi marcado fica sempre, para desfazer. Se as sugestões não oferecem
+ * nenhuma refeição (dia passado), sobra ao menos 1 chip, a mais recente. As outras aparecem uma a uma, conforme se marca (a sugestão avança sozinha).
+ */
+export function chipsNaoComi<M extends string>({ opcoes, marcado, jaOferecidas, escolhas, max = 3 }: {
+  opcoes: readonly M[]; marcado: ReadonlySet<M>; jaOferecidas: readonly M[]; escolhas: number; max?: number;
+}): M[] {
+  const livres = opcoes.filter((m) => !marcado.has(m) && !jaOferecidas.includes(m));
+  const vaga = Math.max(jaOferecidas.length ? 0 : 1, max - escolhas);
+  const entram = new Set(vaga > 0 ? livres.slice(-vaga) : []);
+  return opcoes.filter((m) => marcado.has(m) || entram.has(m));
+}

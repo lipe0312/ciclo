@@ -18,11 +18,13 @@ import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import type { EstadoDica } from "../../lib/ui/dica.tsx";
 import { Simbolo } from "../../lib/marca/index.tsx";
-import { Composer, RodapeConversa, Sugestoes, agendar, useEditando } from "../../lib/conversa/index.tsx";
+import { Composer, RodapeConversa, Sugestoes, agendar, focoDaConversa, useEditando } from "../../lib/conversa/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { addDays, fmt, longDate } from "../../lib/util.ts";
 import { abrirBebida, detalheBebida } from "./bebida.tsx";
 import { sugerirBebida } from "./bebida-regras.ts";
+import { chipsNaoComi } from "./dia-regras.ts";
+import { rolarAoFim } from "./rolagem.ts";
 import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
 import type { Ajuste } from "./cartao-refeicao.tsx";
 import "./comida.css";
@@ -110,22 +112,27 @@ export function faltaDoDia(dia: string) {
   return { d, t, f: faltaHojeVariada({ kcal: d.kcal, protein: d.protein }, t, FOODBASE.itens, { dia, comidos }) };
 }
 
-/** #115 Refeições que faltam no dia: as completadas pela média (≈, entram nas médias) e o "não comi" (conta 0 de verdade). */
-function Faltando({ dia }: { dia: string }) {
+/**
+ * #115 Refeições que faltam no dia: as completadas pela média (≈, entram nas médias) e o "não comi" (conta 0 de verdade).
+ * #529 Os chips "Não …" não repetem o que a fileira de sugestões já oferece e cabem no máximo de 3 escolhas (Hick, decisao-comida §3);
+ * o que já foi marcado fica sempre à vista para desfazer.
+ */
+function Faltando({ dia, jaOferecidas, escolhas }: { dia: string; jaOferecidas: readonly Meal[]; escolhas: number }) {
   const m = diaMedias(dia), semMedia = faltandoDoDia(dia).filter((f) => !f.media);
   const comeu = new Set(foodRows().filter((f) => f.date === dia && f.meal).map((f) => f.meal));
   const marcado = new Set(NAOCOMI.list.filter((n) => n.date === dia).map((n) => n.meal));
   // hoje, só o que já passou (às 9h não faz sentido "não jantei"); o que já foi marcado sempre aparece para desfazer
   const opcoes = MEALS.filter((x) => !comeu.has(x) && (marcado.has(x) || dia < today || hourNow() >= MEAL_FIM[x]));
-  if (!m.estimadas.length && !semMedia.length && !opcoes.length) return null;
+  const chips = chipsNaoComi({ opcoes, marcado, jaOferecidas, escolhas });
+  if (!m.estimadas.length && !semMedia.length && !chips.length) return null;
   return <div class="cm-sis">
     {m.estimadas.length > 0 && <p class="small num"><b>≈ Entra{m.estimadas.length > 1 ? "m" : ""} nas médias pela média da refeição:</b>{" "}
       {m.estimadas.map((e) => `${MEAL_NM[e.meal]} ~${fmt(e.kcal)} kcal e ${fmt(e.prot)} g`).join("; ")}.{" "}
       <span class="sub">Esqueceu? Escreva aqui. Não comeu? Marque abaixo.</span></p>}
     {semMedia.length > 0 && <p class="tiny sub">{semMedia.map((f) => MEAL_NM[f.meal]).join(", ")}: ainda sem média (registre alguns dias e ela aparece).</p>}
-    {opcoes.length > 0 && <><p class="tiny sub">Não comeu? Conta 0 de verdade e não é completado.</p>
+    {chips.length > 0 && <><p class="tiny sub">Não comeu? Conta 0 de verdade e não é completado.</p>
       <div class="nao-comi" role="group" aria-label={`Não comi em ${dia === today ? "hoje" : longDate(dia)}`}>
-        {opcoes.map((x) => <Chip key={x} on={marcado.has(x)} onClick={() => naoComi(dia, x, !marcado.has(x))}>{MEAL_NM_NAO[x]}</Chip>)}
+        {chips.map((x) => <Chip key={x} on={marcado.has(x)} onClick={() => naoComi(dia, x, !marcado.has(x))}>{MEAL_NM_NAO[x]}</Chip>)}
       </div></>}
   </div>;
 }
@@ -137,16 +144,26 @@ const SALVOS = new WeakMap<FoodRow, Record<string, Ajuste>>();
 let seq = 0;
 const novoId = () => `m${++seq}`;
 
-export function Conversa({ dia, desliza }: { dia: string; desliza?: "esq" | "dir" }) {
+export function Conversa({ dia }: { dia: string }) {
   const [, redesenha] = useState(0);
   const [foco, setFoco] = useState(0);
   const [falas, setFalas] = useState<Fala[]>([]);
   const [tem, setTem] = useState((S.ui.foodDraft ?? "").trim().length > 0);
   const novo = useRef<FoodRow | null>(null);
-  const fim = useRef<HTMLDivElement>(null);
+  const fim = useRef<HTMLDivElement>(null), rola = useRef<HTMLDivElement>(null);
   const editando = useEditando();
   useEffect(() => { void carregarPorcoes(() => redesenha((x) => x + 1)); }, []);
   useEffect(() => { setFalas([]); }, [dia]);
+  // #529 abre no fim da conversa (também ao trocar de dia), como todo chat: logo e de novo quando os dados e as fontes assentam, até a pessoa rolar
+  useEffect(() => {
+    let mexeu = false;
+    const parar = () => { mexeu = true; };
+    const ir = () => { if (!mexeu) rolarAoFim(rola.current); };
+    const eventos = ["wheel", "touchstart", "keydown"] as const;
+    eventos.forEach((e) => addEventListener(e, parar, { passive: true }));
+    ir(); const t = [120, 400, 900].map((ms) => setTimeout(ir, ms));
+    return () => { eventos.forEach((e) => removeEventListener(e, parar)); t.forEach(clearTimeout); };
+  }, [dia]);
   const draft = S.ui.foodDraft ?? "";
   const rows = foodDoDia(dia);
   const descer = () => setTimeout(() => fim.current?.scrollIntoView?.({ block: "end", behavior: "smooth" }), 50);
@@ -260,27 +277,34 @@ export function Conversa({ dia, desliza }: { dia: string; desliza?: "esq" | "dir
   };
 
   const vazio = rows.length === 0 && falas.length === 0;
+  // #529 as sugestões ficam no fim da conversa (com o espaço delas reservado), nunca soltas por cima do resumo; só o composer é fixo
+  const modo = focoDaConversa({ editando, temTexto: tem });
+  const jaOferecidas = sug.flatMap((x) => (x.meal && (x.acao === "nao_comi" || x.acao === "esqueci") ? [x.meal] : []));
   return <div class="cm-conv">
-    <ol key={dia} class="cm-thread" data-desliza={desliza} aria-label="Conversa da comida" aria-live="polite">
-      <li class="cm-dia">{dia === today ? "Hoje" : longDate(dia)}</li>
-      {vazio && <li class="cm-vazio"><Dica estado="info" texto>Nada registrado {dia === today ? "hoje" : "neste dia"}. Escreva ou fale o que comeu, como falaria: “três ovos, dois pães e um whey”.</Dica></li>}
-      {rows.map((f) => <li key={f.id}>
-        <div class="cm-eu"><p class="cm-eu-b">{f.text}</p>{f.createdAt && <span class="cm-hora">{hhmm(f.createdAt)}</span>}</div>
-        <div class="cm-ia" style="margin-top:var(--sp-2)"><span class="cm-av" aria-hidden="true"><Simbolo px={24} /></span>{cartaoRegistrado(f)}</div>
-      </li>)}
-      {falas.map((fa) => fa.k === "eu"
-        ? <li key={fa.id}><div class="cm-eu"><p class="cm-eu-b">{fa.texto}</p></div></li>
-        : <li key={fa.id} class="cm-ia"><span class="cm-av" aria-hidden="true"><Simbolo px={24} /></span>
-          {fa.k === "previa" ? cartaoPrevia(fa) : <div class="cm-balao">
-            {fa.titulo && <p class="cm-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
-            {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
-            {fa.acoes?.map((a) => <Botao v="texto" key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
-          </div>}</li>)}
-      <li><Faltando dia={dia} /></li>
-    </ol>
-    <div ref={fim} class="cm-fim" />
-    <RodapeConversa editando={editando} temTexto={tem} sugestoes={<Sugestoes itens={sug.map((s) => s.texto)} rotulo="Sugestões" onEscolher={(t) => { const s = sug.find((x) => x.texto === t); if (s) escolher(s); }} />}>
-      <Composer valor={draft} foco={foco} rotuloCampo="O que você comeu?" placeholder={dia === today ? "O que você comeu?" : `O que você comeu em ${longDate(dia)}?`} maxLength={2000}
+    <div class="cm-conv-rola" ref={rola}>
+      <ol key={dia} class="cm-thread" aria-label="Conversa da comida" aria-live="polite">
+        <li class="cm-dia">{dia === today ? "Hoje" : longDate(dia)}</li>
+        {vazio && <li class="cm-vazio"><Dica estado="info" texto>Nada registrado {dia === today ? "hoje" : "neste dia"}. Escreva ou fale o que comeu, como falaria: “três ovos, dois pães e um whey”.</Dica></li>}
+        {rows.map((f) => <li key={f.id}>
+          <div class="cm-eu"><p class="cm-eu-b">{f.text}</p>{f.createdAt && <span class="cm-hora">{hhmm(f.createdAt)}</span>}</div>
+          <div class="cm-ia" style="margin-top:var(--sp-2)"><span class="cm-av" aria-hidden="true"><Simbolo px={24} /></span>{cartaoRegistrado(f)}</div>
+        </li>)}
+        {falas.map((fa) => fa.k === "eu"
+          ? <li key={fa.id} class="cm-nova"><div class="cm-eu"><p class="cm-eu-b">{fa.texto}</p></div></li>
+          : <li key={fa.id} class="cm-ia cm-nova"><span class="cm-av" aria-hidden="true"><Simbolo px={24} /></span>
+            {fa.k === "previa" ? cartaoPrevia(fa) : <div class="cm-balao">
+              {fa.titulo && <p class="cm-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
+              {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
+              {fa.acoes?.map((a) => <Botao v="texto" key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
+            </div>}</li>)}
+        <li><Faltando dia={dia} jaOferecidas={jaOferecidas} escolhas={sug.length} /></li>
+      </ol>
+      {modo.sugestoes && sug.length > 0 && <div class="cm-sug-fim"><Sugestoes itens={sug.map((s) => s.texto)} rotulo="Sugestões" onEscolher={(t) => { const s = sug.find((x) => x.texto === t); if (s) escolher(s); }} /></div>}
+      <div ref={fim} class="cm-fim" />
+      <div class="cm-fim-tela" aria-hidden="true" />
+    </div>
+    <RodapeConversa editando={editando} temTexto={tem}>
+      <Composer valor={draft} foco={foco} rotuloCampo={dia === today ? "O que você comeu?" : `O que você comeu em ${longDate(dia)}?`} placeholder="O que você comeu?" maxLength={2000}
         rotuloAtalhos="Mais: refeições salvas, bebida, dia típico"
         atalhos={[
           { id: "salvas", rotulo: "Refeições salvas", icone: "food", onEscolher: () => abrirSalvas((t) => entrou(t.text, t.meal ?? guessMeal(t.text, hourNow()), { kcal: t.kcal, prot: t.prot }, `${t.name} registrada`)) },
