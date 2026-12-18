@@ -3,7 +3,7 @@
 //   sem rede    → showFaixa/hideFaixa (faixa de vidro no topo; some ao voltar)           sucesso/desfazer → toast(texto, { acao })
 // Texto de erro: o mapa de ./mapa.ts já vem pronto em `e.message` (HttpError e falta de rede); `textoDoErro(e, "fallback")` para o resto.
 export { Estado } from "./estado.tsx";
-export { Esqueleto } from "./esqueleto.tsx";
+export { ComEsqueleto, Esqueleto, Revela, type FormaEsqueleto } from "./esqueleto.tsx";
 export type { AcaoEstado, TipoEstado } from "./estado.tsx";
 export { Toast, toast } from "./toast.tsx";
 export type { AcaoToast, OpcoesToast } from "./toast.tsx";

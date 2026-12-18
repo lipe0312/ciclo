@@ -585,3 +585,5 @@ Quais dicas cada pasta de `apps/web/src/screens/` usa. É a lista da tabela do P
 | `legal` | — | — | — | **Já** | — | — | — | — | — |
 | Estrutura (pílula e lateral) | — | — | **Já** pílula (barra); ✓ botão da lateral | — | — | **Já** folha | — | — | — |
 | Tema e modo (seletor, Conta, sistema) | — | **Já** círculo do toque | — | — | — | — | — | — | — |
+
+**Motion do vídeo, passos 2, 3, 5, 6, 8 e 10 (#517, #518, #520):** segurar para confirmar (`<Botao segurar={fn} onClick={alternativa}>`, já ligado no `BotaoPerigo`), botão que vira progresso (`<Botao progresso={p}>` com `useProgresso()`), esqueleto por forma e passagem por máscara (`<Esqueleto forma="lista|cartao|detalhe">`, `<ComEsqueleto pronto>`); ímã, coração e busca que abre ficam como não aplicáveis. Decisão, motivo e onde foi usado: [`decisao-motion-video-feedback.md`](decisao-motion-video-feedback.md).
