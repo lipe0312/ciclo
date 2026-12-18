@@ -23,7 +23,7 @@ import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { addDays, fmt, longDate } from "../../lib/util.ts";
 import { abrirBebida, detalheBebida } from "./bebida.tsx";
 import { sugerirBebida } from "./bebida-regras.ts";
-import { chipsNaoComi } from "./dia-regras.ts";
+import { escolhasDoFim } from "./dia-regras.ts";
 import { rolarAoFim } from "./rolagem.ts";
 import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
 import type { Ajuste } from "./cartao-refeicao.tsx";
@@ -35,7 +35,8 @@ const CONF: Record<string, string> = { alta: "alta", media: "média", baixa: "ba
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 // #81 entrada vinda da IA conectada: "via Chat, 12:40 · ≈ estimativa" (editar no app vence sempre)
 const origem = (f: FoodRow): [EstadoDica, string] => f.via === "mcp" ? ["falta", `via Chat${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""} · ≈ estimativa`]
-  : f.source === "claude" ? ["feito", `Chat conferiu${f.confidence ? ` · confiança ${CONF[f.confidence] ?? f.confidence}` : ""}`] : ["falta", "≈ estimativa média · o Chat confere"];
+  : f.source === "claude" ? ["feito", `Chat conferiu${f.confidence ? ` · confiança ${CONF[f.confidence] ?? f.confidence}` : ""}`]
+  : ["falta", `no app${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""} · ≈ estimativa`]; // #529 a mesma forma do "via Chat, 12:40 · ≈ estimativa" do preview
 const metaBebida = (f: FoodRow) => {
   const detalhes = detalheBebida({ ml: f.ml ?? null, kcal: f.kcal, estimado: !!f.estimado });
   return ["Bebida alcoólica", detalhes || (f.estimado ? "estimativa" : "")].filter(Boolean).join(" · ");
@@ -114,16 +115,11 @@ export function faltaDoDia(dia: string) {
 
 /**
  * #115 Refeições que faltam no dia: as completadas pela média (≈, entram nas médias) e o "não comi" (conta 0 de verdade).
- * #529 Os chips "Não …" não repetem o que a fileira de sugestões já oferece e cabem no máximo de 3 escolhas (Hick, decisao-comida §3);
- * o que já foi marcado fica sempre à vista para desfazer.
+ * #529 Os chips vêm de `escolhasDoFim` (sugestões + chips somam no máximo 3, sem repetir a sugestão); o que já foi marcado fica para desfazer.
  */
-function Faltando({ dia, jaOferecidas, escolhas }: { dia: string; jaOferecidas: readonly Meal[]; escolhas: number }) {
+function Faltando({ dia, chips }: { dia: string; chips: readonly Meal[] }) {
   const m = diaMedias(dia), semMedia = faltandoDoDia(dia).filter((f) => !f.media);
-  const comeu = new Set(foodRows().filter((f) => f.date === dia && f.meal).map((f) => f.meal));
   const marcado = new Set(NAOCOMI.list.filter((n) => n.date === dia).map((n) => n.meal));
-  // hoje, só o que já passou (às 9h não faz sentido "não jantei"); o que já foi marcado sempre aparece para desfazer
-  const opcoes = MEALS.filter((x) => !comeu.has(x) && (marcado.has(x) || dia < today || hourNow() >= MEAL_FIM[x]));
-  const chips = chipsNaoComi({ opcoes, marcado, jaOferecidas, escolhas });
   if (!m.estimadas.length && !semMedia.length && !chips.length) return null;
   return <div class="cm-sis">
     {m.estimadas.length > 0 && <p class="small num"><b>≈ Entra{m.estimadas.length > 1 ? "m" : ""} nas médias pela média da refeição:</b>{" "}
@@ -147,22 +143,29 @@ const novoId = () => `m${++seq}`;
 export function Conversa({ dia }: { dia: string }) {
   const [, redesenha] = useState(0);
   const [foco, setFoco] = useState(0);
-  const [falas, setFalas] = useState<Fala[]>([]);
+  // #529 as falas são do dia em que foram feitas: ao trocar de dia a lista nova já nasce vazia (nada do dia anterior volta a montar como "nova")
+  const [fs, setFs] = useState<{ dia: string; l: Fala[] }>({ dia, l: [] });
+  const diaAgora = useRef(dia); diaAgora.current = dia;
+  const falas = fs.dia === dia ? fs.l : [];
+  const setFalas = (f: (l: Fala[]) => Fala[]) => setFs((o) => (dia !== diaAgora.current ? o : { dia, l: f(o.dia === dia ? o.l : []) }));
   const [tem, setTem] = useState((S.ui.foodDraft ?? "").trim().length > 0);
   const novo = useRef<FoodRow | null>(null);
   const fim = useRef<HTMLDivElement>(null), rola = useRef<HTMLDivElement>(null);
   const editando = useEditando();
   useEffect(() => { void carregarPorcoes(() => redesenha((x) => x + 1)); }, []);
-  useEffect(() => { setFalas([]); }, [dia]);
-  // #529 abre no fim da conversa (também ao trocar de dia), como todo chat: logo e de novo quando os dados e as fontes assentam, até a pessoa rolar
+  // #529 abre no fim da conversa (também ao trocar de dia), como todo chat: rola assim que o conteúdo existe e a cada vez que ele cresce (os dados do dia
+  // chegam, a reserva do composer é medida), até a pessoa tocar, rolar ou digitar. Nenhum prazo fixo.
   useEffect(() => {
     let mexeu = false;
-    const parar = () => { mexeu = true; };
-    const ir = () => { if (!mexeu) rolarAoFim(rola.current); };
-    const eventos = ["wheel", "touchstart", "keydown"] as const;
+    const raiz = rola.current;
+    const ir = () => { if (!mexeu) rolarAoFim(raiz); };
+    const eventos = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const parar = () => { mexeu = true; ro?.disconnect(); eventos.forEach((e) => removeEventListener(e, parar)); };
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(ir) : null;
     eventos.forEach((e) => addEventListener(e, parar, { passive: true }));
-    ir(); const t = [120, 400, 900].map((ms) => setTimeout(ir, ms));
-    return () => { eventos.forEach((e) => removeEventListener(e, parar)); t.forEach(clearTimeout); };
+    if (raiz && ro) { ro.observe(raiz); Array.from(raiz.children ?? []).forEach((c) => ro.observe(c)); }
+    ir();
+    return parar;
   }, [dia]);
   const draft = S.ui.foodDraft ?? "";
   const rows = foodDoDia(dia);
@@ -279,7 +282,8 @@ export function Conversa({ dia }: { dia: string }) {
   const vazio = rows.length === 0 && falas.length === 0;
   // #529 as sugestões ficam no fim da conversa (com o espaço delas reservado), nunca soltas por cima do resumo; só o composer é fixo
   const modo = focoDaConversa({ editando, temTexto: tem });
-  const jaOferecidas = sug.flatMap((x) => (x.meal && (x.acao === "nao_comi" || x.acao === "esqueci") ? [x.meal] : []));
+  const opcoes = MEALS.filter((x) => !comeu.has(x) && (marcado.has(x) || dia < today || hora >= MEAL_FIM[x]));
+  const { sugs, chips } = escolhasDoFim<Meal, (typeof sug)[number] & { meal?: Meal }>({ sug, opcoes, marcado });
   return <div class="cm-conv">
     <div class="cm-conv-rola" ref={rola}>
       <ol key={dia} class="cm-thread" aria-label="Conversa da comida" aria-live="polite">
@@ -297,9 +301,9 @@ export function Conversa({ dia }: { dia: string }) {
               {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
               {fa.acoes?.map((a) => <Botao v="texto" key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
             </div>}</li>)}
-        <li><Faltando dia={dia} jaOferecidas={jaOferecidas} escolhas={sug.length} /></li>
+        <li><Faltando dia={dia} chips={chips} /></li>
       </ol>
-      {modo.sugestoes && sug.length > 0 && <div class="cm-sug-fim"><Sugestoes itens={sug.map((s) => s.texto)} rotulo="Sugestões" onEscolher={(t) => { const s = sug.find((x) => x.texto === t); if (s) escolher(s); }} /></div>}
+      {modo.sugestoes && sugs.length > 0 && <div class="cm-sug-fim"><Sugestoes itens={sugs.map((s) => s.texto)} rotulo="Sugestões" onEscolher={(t) => { const s = sugs.find((x) => x.texto === t); if (s) escolher(s); }} /></div>}
       <div ref={fim} class="cm-fim" />
       <div class="cm-fim-tela" aria-hidden="true" />
     </div>

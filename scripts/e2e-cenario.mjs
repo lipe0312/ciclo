@@ -1658,8 +1658,14 @@ async function comida(c) {
     const rotulo = () => c.ev("document.querySelector('.cm-sel-dia b').textContent");
     igual(await rotulo(), "Hoje");
     ok(await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').disabled"), "Próximo dia devia estar travado em hoje");
+    // o anel já terminou de encher; a troca de dia não pode refazê-lo nem deixar o balão dele aberto com o número do dia anterior (troca por teclado também)
+    ok(await c.esperar("!document.getAnimations().some((x) => x.animationName === 'grAnel' && x.playState === 'running')", 6000), "o anel não terminou de encher na abertura");
+    await c.ev("window.__anel = document.querySelector('.cm-resumo .gr-anel'); document.querySelector('.cm-resumo .gr-p-anel').click()");
+    ok(await c.esperar("!document.querySelector('.cm-resumo .gr-tip').hidden", 3000), "o balão do anel não abriu");
     await c.ev("document.querySelector('[aria-label=\"Dia anterior\"]').click()");
     ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Ontem'", 4000), "a seta não foi para ontem");
+    ok(await c.esperar("document.querySelector('.cm-resumo .gr-tip').hidden", 3000), "o balão do anel devia fechar ao trocar de dia");
+    ok(await c.ev("document.querySelector('.cm-resumo .gr-anel') === window.__anel && !document.getAnimations().some((x) => x.animationName === 'grAnel' && x.playState === 'running')"), "o anel remontou ou encheu de novo na troca de dia");
     ok(await c.ev("!document.querySelector('[data-desliza]') && !document.getAnimations().some((x) => /desliza|cm-entra/.test(x.animationName || ''))"), "a troca de dia devia ser seca (sem deslize nem re-entrada dos itens)");
     await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').click()");
     ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Hoje'", 4000), "a seta não voltou para hoje");

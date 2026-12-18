@@ -56,6 +56,13 @@ export function ResumoDia({ dia, refEl }: { dia: string; refEl: Ref<HTMLElement>
   const d = calc().diet, t = foodTotals(dia), mostrar = preferenciasResumo();
   const { f } = faltaDoDia(dia);
   const batida = !f.sugestoes.length;
+  // #529 troca seca: o resumo não remonta (o anel não enche de novo), então o balão aberto do anel/colunas fecha sozinho com o dia, também por teclado
+  // (o balão fecha com um toque fora dele: o evento é o mesmo que ele já escuta)
+  const primeiro = useRef(true);
+  useEffect(() => {
+    if (primeiro.current) { primeiro.current = false; return; }
+    if (typeof PointerEvent === "function") document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  }, [dia]);
   return <Cartao tag="section" cls="cm-resumo" refEl={refEl} aria-label="Resumo do dia">
     <div class="cm-res-top">
       <Anel valor={t.prot} meta={d.protein} unit="g" nome={`Proteína ${dia === today ? "de hoje" : `de ${longDate(dia)}`}`} />

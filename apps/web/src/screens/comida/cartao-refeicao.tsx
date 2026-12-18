@@ -135,7 +135,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
   const conferir = finais.filter((i) => i.conf < 0.6 || i.conferir);
   const [estado, dica]: [EstadoDica, string] = previa
     ? ["atencao", conferir.length ? `Confira a quantidade: ${conferir.map((i) => curto(i).toLowerCase()).join(", ")}` : "Prévia: ainda não registrado"]
-    : p.origem ?? ["falta", "≈ estimativa média · o Chat confere"];
+    : p.origem ?? ["falta", "≈ estimativa"];
   // o total do cartão é o valor registrado (Chat, ajuste seu); se os itens re-estimados não batem, ficam só nome e porção, sem números que contradigam
   const dif = !previa && p.itens.length > 0 && Math.abs(somaItens(finais).kcal - p.total.kcal) > Math.max(15, p.total.kcal * 0.1);
 

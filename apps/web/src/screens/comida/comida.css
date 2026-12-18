@@ -138,7 +138,8 @@
   .cm-conv{height:100%;grid-template-rows:minmax(0,1fr) auto;gap:0;overflow:hidden;background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao,22px)}
   .cm-conv-rola{overflow:auto;overscroll-behavior:contain;padding:var(--sp-4) var(--sp-4) var(--sp-2);scrollbar-width:thin;min-height:0}
   .cm-conv .cv-rodape{position:static;padding:var(--sp-2) var(--sp-3) var(--sp-3);border-top:1px solid var(--borda)}
-  .cm-lado{grid-column:2;grid-row:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  /* o respiro no pé é da mini-barra do treino (#522 encaixa o tamanho real em --mini-barra-h): o último cartão nunca fica por baixo dela */
+  .cm-lado{grid-column:2;grid-row:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:var(--mini-barra-h,72px)}
   .cm-mini{display:grid}
 }
 .cm-thread,.cm-resumo{touch-action:pan-y}
