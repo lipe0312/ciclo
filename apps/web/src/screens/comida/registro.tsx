@@ -17,8 +17,7 @@ import { Estado } from "../../lib/aviso/index.tsx";
 import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import type { EstadoDica } from "../../lib/ui/dica.tsx";
-import { Simbolo } from "../../lib/marca/index.tsx";
-import { Composer, RodapeConversa, Sugestoes, agendar, focoDaConversa, useEditando } from "../../lib/conversa/index.tsx";
+import { BalaoEu, Composer, DiaConversa, LinhaIa, PainelConversa, RodapeConversa, Sugestoes, agendar, focoDaConversa, useEditando } from "../../lib/conversa/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { addDays, fmt, longDate } from "../../lib/util.ts";
 import { abrirBebida, detalheBebida } from "./bebida.tsx";
@@ -284,31 +283,7 @@ export function Conversa({ dia }: { dia: string }) {
   const modo = focoDaConversa({ editando, temTexto: tem });
   const opcoes = MEALS.filter((x) => !comeu.has(x) && (marcado.has(x) || dia < today || hora >= MEAL_FIM[x]));
   const { sugs, chips } = escolhasDoFim<Meal, (typeof sug)[number] & { meal?: Meal }>({ sug, opcoes, marcado });
-  return <div class="cm-conv">
-    <div class="cm-conv-rola" ref={rola}>
-      <ol key={dia} class="cm-thread" aria-label="Conversa da comida" aria-live="polite">
-        <li class="cm-dia">{dia === today ? "Hoje" : longDate(dia)}</li>
-        {vazio && <li class="cm-vazio"><Dica estado="info" texto>Nada registrado {dia === today ? "hoje" : "neste dia"}. Escreva ou fale o que comeu, como falaria: “três ovos, dois pães e um whey”.</Dica></li>}
-        {rows.map((f) => <li key={f.id}>
-          <div class="cm-eu"><p class="cm-eu-b">{f.text}</p>{f.createdAt && <span class="cm-hora">{hhmm(f.createdAt)}</span>}</div>
-          <div class="cm-ia" style="margin-top:var(--sp-2)"><span class="cm-av" aria-hidden="true"><Simbolo px={24} /></span>{cartaoRegistrado(f)}</div>
-        </li>)}
-        {falas.map((fa) => fa.k === "eu"
-          ? <li key={fa.id} class="cm-nova"><div class="cm-eu"><p class="cm-eu-b">{fa.texto}</p></div></li>
-          : <li key={fa.id} class="cm-ia cm-nova"><span class="cm-av" aria-hidden="true"><Simbolo px={24} /></span>
-            {fa.k === "previa" ? cartaoPrevia(fa) : <div class="cm-balao">
-              {fa.titulo && <p class="cm-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
-              {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
-              {fa.acoes?.map((a) => <Botao v="texto" key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
-            </div>}</li>)}
-        <li><Faltando dia={dia} chips={chips} /></li>
-      </ol>
-      {modo.sugestoes && sugs.length > 0 && <div class="cm-sug-fim"><Sugestoes itens={sugs.map((s) => s.texto)} rotulo="Sugestões" onEscolher={(t) => { const s = sugs.find((x) => x.texto === t); if (s) escolher(s); }} /></div>}
-      <div ref={fim} class="cm-fim" />
-      <div class="cm-fim-tela" aria-hidden="true" />
-    </div>
-    <RodapeConversa editando={editando} temTexto={tem}>
-      <Composer valor={draft} foco={foco} rotuloCampo={dia === today ? "O que você comeu?" : `O que você comeu em ${longDate(dia)}?`} placeholder="O que você comeu?" maxLength={2000}
+  const composer = <Composer valor={draft} foco={foco} rotuloCampo={dia === today ? "O que você comeu?" : `O que você comeu em ${longDate(dia)}?`} placeholder="O que você comeu?" maxLength={2000}
         rotuloAtalhos="Mais: refeições salvas, bebida, dia típico"
         atalhos={[
           { id: "salvas", rotulo: "Refeições salvas", icone: "food", onEscolher: () => abrirSalvas((t) => entrou(t.text, t.meal ?? guessMeal(t.text, hourNow()), { kcal: t.kcal, prot: t.prot }, `${t.name} registrada`)) },
@@ -316,7 +291,28 @@ export function Conversa({ dia }: { dia: string }) {
           { id: "tipico", rotulo: "Igual ao típico", icone: "cal", onEscolher: igualAoTipico },
           { id: "foto", rotulo: "Foto do prato (em breve)", icone: "cam", onEscolher: () => toast("Foto do prato: em breve") },
         ]}
-        onValor={(v) => { S.ui.foodDraft = v; setTem(v.trim().length > 0); }} onBlur={() => commit()} onEnviar={() => void enviar()} />
-    </RodapeConversa>
-  </div>;
+        onValor={(v) => { S.ui.foodDraft = v; setTem(v.trim().length > 0); }} onBlur={() => commit()} onEnviar={() => void enviar()} />;
+  // #507 as bolhas e o painel são as peças de lib/conversa (as mesmas do Chat): o CSS da bolha existe uma vez só
+  return <PainelConversa cls="cm-conv" refRola={rola} rodape={<RodapeConversa editando={editando} temTexto={tem}>{composer}</RodapeConversa>}>
+      <ol key={dia} class="cm-thread" aria-label="Conversa da comida" aria-live="polite">
+        <li><DiaConversa>{dia === today ? "Hoje" : longDate(dia)}</DiaConversa></li>
+        {vazio && <li class="cm-vazio"><Dica estado="info" texto>Nada registrado {dia === today ? "hoje" : "neste dia"}. Escreva ou fale o que comeu, como falaria: “três ovos, dois pães e um whey”.</Dica></li>}
+        {rows.map((f) => <li key={f.id}>
+          <BalaoEu hora={f.createdAt ? hhmm(f.createdAt) : null}>{f.text}</BalaoEu>
+          <LinhaIa cls="cm-resp" cartoes={cartaoRegistrado(f)} />
+        </li>)}
+        {falas.map((fa) => fa.k === "eu"
+          ? <li key={fa.id} class="cm-nova"><BalaoEu>{fa.texto}</BalaoEu></li>
+          : <li key={fa.id} class="cm-nova">
+            {fa.k === "previa" ? <LinhaIa cartoes={cartaoPrevia(fa)} /> : <LinhaIa>
+              {fa.titulo && <p class="cv-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
+              {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
+              {fa.acoes?.map((a) => <Botao v="texto" key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
+            </LinhaIa>}</li>)}
+        <li><Faltando dia={dia} chips={chips} /></li>
+      </ol>
+      {modo.sugestoes && sugs.length > 0 && <div class="cm-sug-fim"><Sugestoes itens={sugs.map((s) => s.texto)} rotulo="Sugestões" onEscolher={(t) => { const s = sugs.find((x) => x.texto === t); if (s) escolher(s); }} /></div>}
+      <div ref={fim} class="cm-fim" />
+      <div class="cm-fim-tela" aria-hidden="true" />
+  </PainelConversa>;
 }

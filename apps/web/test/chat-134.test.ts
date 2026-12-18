@@ -85,7 +85,7 @@ test("composer: + e microfone com rótulo, enviar só com texto; chips de sugest
   await clicar("O que treino hoje?");
   await tick(150); // os efeitos do Preact rodam depois do "quadro"
   assert.equal(M.S.ui.inboxDraft, "O que treino hoje?");
-  assert.equal(raiz.porClasse("ch-msg").length, 0, "o chip não envia");
+  assert.equal(raiz.porClasse("cv-eu").length, 0, "o chip não envia");
   assert.ok(botao("Enviar"), "com texto o microfone vira enviar");
   assert.equal(raiz.porClasse("cv-chip").length, 0, "com texto as sugestões saem da frente");
 });
@@ -100,10 +100,10 @@ test("#406 composer: o '+' abre os atalhos do Chat (anexar, nova conversa) com r
 test("#406 bolhas: minha com horário e 'Lida' depois da resposta; a do Chat com avatar e 1ª linha em negrito; digitando…", async () => {
   await abrir("?demo&ia=chave&chave=gemini");
   await enviar("como foi minha semana?");
-  const eu = raiz.porClasse("ch-msg").find((n) => n.className.includes("eu"))!;
+  const eu = raiz.porClasse("cv-eu")[0]; // #507 a bolha é a da Comida (lib/conversa)
   assert.match(texto(eu), /\d{2}:\d{2}/);
   assert.match(texto(eu), /Lida/);
-  assert.ok(raiz.porClasse("ch-av").length >= 1, "sem o avatar");
+  assert.ok(raiz.porClasse("cv-av").length >= 1, "sem o avatar");
   assert.ok(raiz.porClasse("ch-tit").length >= 1, "sem a 1ª linha em negrito");
   assert.match(tela(), /Hoje/, "sem o separador de dia");
   await abrir("?demo&ia=nenhum&rotina=claude");
@@ -272,9 +272,10 @@ test("estado ambos: o padrão é a chave; o toggle manda para a rotina da outra 
   assert.match(tela(), /Gemini · modelo padrão/);
   await enviar("primeira");
   assert.equal(M.S.inbox.length, 0, "o padrão foi para a rotina");
-  const cb = els("input").find((e) => e.getAttribute("type") === "checkbox")!;
-  assert.match(texto(cb.parentNode!), /Mandar para a rotina do Claude/);
-  cb.value = ""; (cb as any).checked = true; cb.dispatch("change"); await tick();
+  // #507 o toggle é o Liga (role="switch") da #516
+  const liga = botao("Mandar para a rotina do Claude");
+  assert.equal(liga.getAttribute("role"), "switch"); assert.equal(liga.getAttribute("aria-checked"), "false");
+  liga.click(); await tick();
   await enviar("segunda");
   assert.equal(M.S.inbox.length, 1); assert.equal(M.S.inbox[0].text, "segunda");
 });
@@ -290,7 +291,7 @@ test("rotina de uma IA + chave de outra: 2 pedidos esperando não bloqueiam a co
   await enviar("conversa com a chave");
   assert.match(tela(), /Proposta · Treino de/);
   assert.equal(M.S.inbox.length, 2, "a conversa virou pedido");
-  await clicar("2 pedidos na rotina");
+  await clicar("Ver 2 pedidos na rotina");
   assert.equal(raiz.porClasse("ch-pedido").length, 2);
   assert.match(texto(raiz.porClasse("ch-pedido")[0]), /para ChatGPT/);
   await clicar("Cancelar", raiz.porClasse("ch-pedido")[0]);
@@ -302,7 +303,7 @@ test("faixa: Aplicar aplica a proposta e o pedido sai da faixa; sem pedidos a fa
   await abrir("?demo&ia=conector&rotina=claude", {}, [
     { id: "r1", text: "corta para 30 min", status: "respondido", created_at: Date.now(), tier: "haiku", response: "Cortei para caber em 30 min.", change: { minutes: 30 } },
   ]);
-  await clicar("1 pedido na rotina");
+  await clicar("Ver 1 pedido na rotina");
   assert.match(tela(), /Cortei para caber em 30 min/);
   await clicar("Aplicar");
   assert.equal(M.S.inbox[0].status, "aplicado");
@@ -324,7 +325,7 @@ test("ataque: XSS em mensagem e em pedido vira texto (nenhum elemento criado)", 
   const xss = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
   await abrir("?demo&ia=chave&chave=gemini", {}, [{ id: "x1", text: xss, status: "pendente", created_at: Date.now(), tier: "haiku" }]);
   await enviar(xss);
-  await clicar("1 pedido na rotina");
+  await clicar("Ver 1 pedido na rotina");
   assert.ok(!els("img").length && !els("script").length, "o texto virou HTML");
   assert.ok(tela().includes(xss));
 });
@@ -368,7 +369,7 @@ test("#89 faixa: pedido da rotina com proposta mostra o card (sem o Aplicar anti
     id: "r9", text: "Revisão de domingo", status: "respondido", created_at: Date.now(), tier: "opus", response: `Revisão fictícia ${xss}`,
     change: { propostas: [{ id: "p9", ferramenta: "ciclo_comida_registrar", status: "pendente", criadoEm: Date.now(), args: { texto: "1 iogurte" }, previa: { tipo: "comida", data: "2026-11-22", refeicoes: [{ refeicao: "lanche", resumo: `iogurte ${xss}`, kcal: 120, proteina: 9 }], duvidas: [], escolha: false } }] },
   }]);
-  await clicar("1 pedido na rotina");
+  await clicar("Ver 1 pedido na rotina");
   assert.match(tela(), /Lanche · 22\/11/);
   assert.ok(!raiz.todos().some((e) => e.localName === "img"), "nenhum elemento criado a partir do texto");
   assert.ok(!raiz.todos().some((e) => e.localName === "button" && texto(e) === "Aplicar"));
@@ -413,4 +414,24 @@ test("#428 uma resposta nova pode registrar direto; Desfazer mantém a proposta 
   await clicar("Desfazer", toastRaiz!);
   assert.ok(botao("Aprovar", raiz.porClasse("cm-ref")[0]));
   assert.equal(M.pendentes(), 0);
+});
+
+test("#507 o Chat não cria botão nem cartão: <button> cru e .card/.opt só em lib/ui; o chat.css não pinta superfície de botão ou cartão", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const dir = join(WEB, "src/screens/claude");
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".tsx"))) {
+    const src = readFileSync(join(dir, f), "utf8");
+    assert.ok(!/<button\b/.test(src), `${f}: <button> próprio (use Botao, BotaoIcone, Linha ou Liga)`);
+    assert.ok(!/class="(card|opt)\b/.test(src), `${f}: cartão ou opção do estilo antigo`);
+  }
+  const css = readFileSync(join(dir, "chat.css"), "utf8");
+  for (const regra of css.match(/\.ch-[\w-]+[^{]*\{[^}]*\}/g) ?? []) {
+    const corpo = regra.slice(regra.indexOf("{"));
+    assert.ok(!(/background:var\(--sup\)/.test(corpo) && /border-radius/.test(corpo)), `superfície de cartão própria: ${regra.slice(0, 80)}`);
+  }
+  // o cartão da proposta é o Cartao da #504: o .ch-prop (sem sufixo) não pinta fundo, borda nem raio próprios
+  for (const regra of css.match(/[^{}]*\.ch-prop(?![\w-])[^{]*\{[^}]*\}/g) ?? []) {
+    const corpo = regra.slice(regra.indexOf("{"));
+    assert.ok(!/(^|[{;])\s*(background|border|border-radius)\s*:/.test(corpo), `.ch-prop com superfície própria: ${regra.trim().slice(0, 100)}`);
+  }
 });

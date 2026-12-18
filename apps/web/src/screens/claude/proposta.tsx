@@ -118,7 +118,7 @@ export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false
     aprovar={aprovar} descartar={descartar} alterar={provedor ? alterar : undefined} pedido={pedido} setPedido={setPedido} />;
 
   const [rot, cls] = STATUS[p.status] ?? ["", ""];
-  return <section class="ch-prop" aria-label={`Proposta: ${titulo}`}>
+  return <Cartao tag="section" cls="ch-prop" aria-label={`Proposta: ${titulo}`}>
     <div class="row between start ch-prop-topo">
       <p class="cv-titulo"><b>Proposta</b> · {titulo}</p>
       {!pendente && rot && <span class={`badge ${cls}`}>{rot}</span>}
@@ -164,7 +164,7 @@ export function CardProposta({ p, provedor, onMuda, onResposta, desfazer = false
       </div>
     </>}
     {pendente && <p class="tiny sub">Nada é gravado antes de você aprovar.</p>}
-  </section>;
+  </Cartao>;
 }
 
 type Modo = "ver" | "corrigir" | "alterar";

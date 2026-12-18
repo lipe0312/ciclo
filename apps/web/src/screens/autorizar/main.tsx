@@ -3,6 +3,7 @@ import { render } from "preact";
 import "../../app.css";
 import "./autorizar.css";
 import { Autorizar } from "./index.tsx";
+import { aplicarDoAparelho } from "../../lib/aparencia/aplicar.ts";
 
-try { const t = localStorage.getItem("ciclo:theme"); if (t) document.documentElement.dataset.modo = JSON.parse(t) === "light" ? "claro" : "escuro"; } catch { /* sem storage */ }
+aplicarDoAparelho(); // tema, modo, vidro (inclui "Sólido") e nível gráfico da última escolha deste aparelho, como no app
 render(<Autorizar req={new URLSearchParams(location.search).get("req") ?? ""} />, document.getElementById("app")!);

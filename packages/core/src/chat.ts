@@ -117,6 +117,18 @@ export const pedidosDaFaixa = <T extends PedidoRotina>(inbox: readonly T[]): T[]
 export const resumoFaixa = (n: number) => (n === 1 ? "1 pedido na rotina" : `${n} pedidos na rotina`);
 /** "Aplicar" só quando a resposta traz proposta. */
 export const podeAplicar = (p: PedidoRotina) => statusPedido(p) === "respondido" && p.change != null;
+/** #507 Os botões de cada pedido na faixa: Abrir (aguardando), Aplicar (respondido com mudança simples; com propostas, os
+ *  cartões têm o Aprovar) e Cancelar. Um só principal no cartão da faixa: o 1º Aplicar; os outros ficam secundários. */
+export function acoesDaFaixa(lista: readonly PedidoRotina[]): { abrir: boolean; aplicar: "pri" | "sec" | null; cancelar: true }[] {
+  let pri = false;
+  return lista.map((p) => {
+    const propostas = Array.isArray((p.change as { propostas?: unknown } | null | undefined)?.propostas);
+    const aplica = podeAplicar(p) && !propostas;
+    const aplicar = aplica ? (pri ? "sec" : "pri") : null;
+    if (aplica) pri = true;
+    return { abrir: statusPedido(p) === "aguardando", aplicar, cancelar: true };
+  });
+}
 
 // ---------- composer ----------
 /** Enter envia; Shift+Enter quebra a linha; durante a composição do teclado (acento, IME) não envia. */

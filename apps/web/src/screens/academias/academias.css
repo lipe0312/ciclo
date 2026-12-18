@@ -1,13 +1,8 @@
 /* Academias e lugares (#26). Só tokens de app.css; celular primeiro (390 px), toques de 44 px ou mais. */
-.lug-lista{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.lug-card{display:flex;align-items:center;gap:6px;padding:4px 8px 4px 4px}
-.lug-card-main{flex:1;min-width:0;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:64px;padding:6px 6px 6px 8px;color:inherit;text-decoration:none;border-radius:10px}
-.lug-card-main .n{width:44px;height:44px;border-radius:10px;background:var(--sup-2);display:grid;place-items:center}
-.lug-card-t{display:flex;flex-direction:column;min-width:0;line-height:1.3}
-.lug-card-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lug-card-t .tiny{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lug-card-a{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
-@media (max-width:560px){.lug-card{flex-wrap:wrap}.lug-card-main{flex:1 1 100%}.lug-card-a{margin:0 0 4px 60px;justify-content:flex-start}}
+.lug-lista{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
+.lug-card{padding-block:var(--sp-2)}
+.lug-card-a{display:flex;flex-wrap:wrap;gap:var(--sp-1);padding-left:22px;margin-bottom:var(--sp-1)}
+@media (min-width:1100px){.lug-lista{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}}
 
 /* mapa: contexto de empilhamento próprio, senão os painéis do Leaflet (z-index 400+) cobrem a barra e a folha */
 .lug-map{position:relative;z-index:0;isolation:isolate;height:300px;border:1px solid var(--borda);border-radius:var(--r);overflow:hidden;background:var(--sup-3)}
@@ -18,20 +13,34 @@
 .lug-pin{background:none;border:0}
 .lug-pin i{display:block;width:28px;height:28px;margin:6px 2px 0;background:var(--acc-bg);border:3px solid var(--card-dark-bg);border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 5px rgba(0,0,0,.45)}
 .lug-busca{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.lug-achados{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--borda);border-radius:var(--r);background:var(--sup);overflow:hidden}
-.lug-achados li+li{border-top:1px solid var(--borda)}
-.lug-achados button{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 12px;border:0;background:none;text-align:left;cursor:pointer;font-size:14px;line-height:1.3}
-.lug-achados button:hover{background:var(--sup-2)}
-.lug-achados button span{min-width:0;overflow-wrap:anywhere}
-
+.lug-achados{display:flex;flex-direction:column;margin-top:var(--sp-2);padding-block:0}
 /* página do lugar */
-.lug-aps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.lug-ap{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;padding:4px 12px 4px 4px;border:1px solid var(--borda);border-radius:12px;background:var(--sup);color:inherit;text-decoration:none}
-.lug-ap img{width:64px;height:48px;object-fit:cover;border-radius:8px;background:var(--sup-3)}
-.lug-ap:hover{border-color:var(--borda-ctrl)}
-.lug-usa{list-style:none;margin:6px 0 0;padding:0}
-.lug-usa .alt:first-child{border-top:0}
-.lug-usa .alt{grid-template-columns:56px minmax(0,1fr) auto}
+.lug-grade{display:grid;gap:var(--sp-3);margin-top:var(--sp-3);align-items:stretch;grid-template-areas:"mapa" "rotina" "aps"}
+.lug-a-mapa{grid-area:mapa}.lug-a-rotina{grid-area:rotina}.lug-a-aps{grid-area:aps}
+.lug-grade>.painel{margin:0}
+/* computador, sem buraco (D-02 §12.1): com mapa, mapa e rotina na esquerda e os aparelhos na direita; sem mapa, os dois cartões curtos
+   lado a lado e os aparelhos embaixo, em colunas */
+@media (min-width:960px){
+  .lug-grade{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"mapa aps" "rotina aps"}
+  .lug-a-aps{align-self:start}
+  .lug-grade.compacta{grid-template-areas:"mapa mapa" "rotina aps"}
+  .lug-grade.compacta .lug-a-aps,.lug-grade.sem-mapa .lug-a-aps{align-self:stretch}
+  .lug-grade.sem-mapa{grid-template-areas:"mapa rotina" "aps aps"}
+  .lug-grade.sem-mapa .lug-aps{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));column-gap:var(--sp-6)}
+  .lug-grade.sem-mapa .lug-aps>.linha{border-top:0;border-bottom:1px solid var(--borda);margin-top:0}
+}
+.lug-aps{display:flex;flex-direction:column}
+.lug-ap{padding-block:var(--sp-1)}
+.lug-ap.linha .ap-box{flex:none}
+.lug-usa{display:flex;flex-direction:column}
+.lug-fim{display:flex;justify-content:flex-end;margin-top:var(--sp-5)}
+.lug-apagar-a{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-4)}
+.lug-apagar-a .botao{flex:1 1 auto}
+.lug-mapa-erro{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2)}
+.lug-cab{margin-bottom:var(--sp-3);gap:var(--sp-3)}
+.lug-tit{flex:1;min-width:0}
+.lug-tit h1{margin:2px 0 4px;overflow-wrap:anywhere}
+.lug-cab>.botao{flex:none}
 .lug-midias{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 .lug-midia video,.lug-midia img{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:10px;background:var(--sup-3)}
 .lug-midia .mbox{width:100%;height:120px;border-radius:10px;background:var(--sup-3);display:grid;place-items:center}
@@ -55,7 +64,7 @@
 /* aparelho sem imagem: ícone de reserva no lugar do bloco vazio */
 .eq .eq-ph,.lug-ap .eq-ph{display:grid;place-items:center;width:100%;aspect-ratio:4/3;background:var(--sup-3);color:var(--sub)}
 .eq .eq-ph svg{width:36px;height:36px}
-.lug-ap .eq-ph{width:64px;height:48px;aspect-ratio:auto;border-radius:8px}
+.lug-ap .eq-ph{width:64px;height:48px;aspect-ratio:auto;border-radius:var(--r-btn)}
 
 /* #96: ilustrações de aparelho (SVG de traço). Em <img> o currentColor vira preto: no escuro o filtro inverte só o traço (o fundo fica no .ap-box). */
 .ap-box{display:block;position:relative;background:var(--sup-3);line-height:0}
@@ -69,10 +78,10 @@
 .lug-kind{width:160px;max-width:60%;aspect-ratio:4/3;margin:18px auto 0;border-radius:12px;overflow:hidden}
 .ap-img{filter:invert(.92)}
 :root[data-modo="claro"] .ap-img{filter:none}
-/* #139 oferta "Refazer a semana" depois do 1º lugar: os dois botões com a mesma largura (empilham no celular) */
-.lug-refazer{align-items:flex-start;margin-top:12px;border-left:4px solid var(--acc)}
-.lug-refazer>svg{flex:none;margin-top:2px}
+/* #139 oferta "Refazer a semana" depois do 1º lugar: Cartao marcado; os dois botões com a mesma largura (empilham no celular) */
+.lug-refazer{display:flex;align-items:flex-start;gap:var(--sp-3);margin-top:var(--sp-3)}
+.lug-refazer>svg{flex:none;margin-top:2px;color:var(--acc)}
 .lug-refazer-t{flex:1;min-width:0}
-.lug-refazer-a{display:flex;gap:8px;margin-top:10px}
+.lug-refazer-a{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
 .lug-refazer-a .botao{flex:1 1 0;min-width:0;white-space:nowrap}
 @media (max-width:520px){.lug-refazer-a{flex-direction:column}.lug-refazer-a .botao{flex:none;width:100%}}

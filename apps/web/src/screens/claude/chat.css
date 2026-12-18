@@ -1,66 +1,56 @@
-/* #134 Chat (estilo dos apps de IA). Só tokens de app.css; celular primeiro (390 px); toques de 44 px. */
-.ch{--nav-h:61px;display:flex;flex-direction:column;gap:var(--sp-3);min-width:0;max-width:760px;margin:0 auto}
-.ch-topo{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
-.ch-topo h1{margin:0;flex:none}
-.ch-ia{display:inline-flex;align-items:center;gap:4px;min-height:var(--alvo);padding:0 12px;border-radius:var(--r-chip);border:1px solid var(--borda);background:var(--sup);color:var(--sub);font-size:13px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button.ch-ia{cursor:pointer}
-.ch-seta{width:14px;height:14px;transform:rotate(90deg);flex:none}
-.ch-mais{margin-left:auto;flex:none}
+/* #134 → #507 Chat: a mesma conversa da Comida. Bolhas, painel e composer vêm de lib/conversa; botões, cartões, linhas e o
+   liga/desliga, de lib/ui (#504). Aqui só posição (flex, grid, margem), texto e o que é só do Chat. Celular primeiro (390 px). */
+.ch{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0;width:100%;max-width:960px;margin:0 auto}
 .ch-txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.ch-tit{font-weight:700}
+.ch-seta{width:14px;height:14px;transform:rotate(90deg);flex:none;transition:transform var(--dur-1) var(--ease)}
 
-/* faixa dos pedidos da rotina */
-.ch-faixa{border:1px solid var(--borda);border-radius:var(--r);background:var(--sup)}
-.ch-faixa-btn{justify-content:flex-start;color:var(--txt);text-align:left}
-.ch-faixa-btn span{flex:1}
-.ch-faixa-btn .i{width:16px;height:16px;color:var(--warn)}
-.ch-faixa-btn .ch-seta{color:var(--sub);transition:transform var(--dur-1) var(--ease)}
-.ch-faixa.on .ch-faixa-btn .ch-seta{transform:rotate(-90deg)}
-.ch-faixa-corpo{display:grid;gap:var(--sp-3);padding:0 var(--sp-3) var(--sp-3)}
+/* cabeçalho como o da Comida: título e status à esquerda, a ação à direita */
+.ch-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-3);min-width:0}
+.ch-cab h1{margin:0}
+.ch-titulo{display:grid;gap:2px;justify-items:start;min-width:0}
+.ch-status{display:flex;align-items:center;gap:6px;margin:0;color:var(--sub);font-weight:600;min-width:0;max-width:100%;white-space:nowrap}
+.ch-status i{width:8px;height:8px;border-radius:50%;background:var(--sub);flex:none}
+.ch-status[data-online="true"] i{background:var(--st-feito)}
+.ch-ia{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ch-ia-troca{margin-left:calc(-1 * var(--sp-3))}
+.ch-mais{flex:none;margin-left:auto}
+.ch-voltar:empty{display:none}
+.ch-voltar{flex-basis:100%}
+.ch-cab{flex-wrap:wrap}
+@media (min-width:960px){.ch-voltar{display:none}} /* no computador o Chat está na lateral */
+
+/* faixa dos pedidos da rotina (Painel): recolhida é uma linha só */
+.ch-faixa .painel-cab{align-items:center;margin-bottom:0}
+.ch-faixa .painel-cab h2{font-size:16px}
+.ch-faixa.on .painel-cab{margin-bottom:var(--sp-3)}
+.ch-faixa.on .painel-cab .ch-seta{transform:rotate(-90deg)}
+.ch-faixa-corpo{display:grid;gap:var(--sp-3)}
 .ch-faixa-corpo>.badge{justify-self:start}
-.ch-pedidos{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
-.ch-pedido{display:grid;gap:6px;padding-top:var(--sp-3);border-top:1px solid var(--borda)}
-.ch-pedido .badge{flex:none}
-.ch-resp{margin-top:2px}
-.ch-acoes{gap:6px}
+.ch-badge-ic{width:12px;height:12px}
+.ch-pedidos{list-style:none;margin:0;padding:0;display:grid}
+.ch-pedido{display:grid;gap:var(--sp-2);padding-bottom:var(--sp-3)}
+.ch-pedido+.ch-pedido{border-top:1px solid var(--borda)}
+.ch-resp{justify-self:start}
+.ch-acoes{gap:var(--sp-2)}
 .ch-mini{display:grid;gap:6px;justify-items:start}
+.ch-mini .row{gap:var(--sp-2)}
 .ch-prompt{display:block;width:100%;padding:8px 10px;border-radius:8px;background:var(--sup-2);font-size:13px;overflow-wrap:anywhere;user-select:all;white-space:pre-wrap}
 
-/* balões (#406): minha bolha no acento do tema, a do Chat no cartão com borda; avatar Esporos de 24 px; texto 16 px */
-.ch-thread{display:flex;flex-direction:column;gap:var(--sp-3);min-height:40dvh}
+/* a conversa: itens empilhados como na Comida; a cascata da 1ª entrada é 8 px de subida e fade, sem quique (M1, M10) */
+.ch-thread{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .ch-item{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
-.ch-dia{margin:var(--sp-2) 0 0;text-align:center;font-size:12px;font-weight:700;color:var(--sub)}
-.ch-msg{padding:10px 14px;font-size:16px;line-height:1.4;display:grid;gap:var(--sp-2);justify-items:start;min-width:0}
-.ch-msg p{margin:0}
-.ch-msg.eu{align-self:flex-end;max-width:78%;background:var(--acc-bg);color:var(--acc-txt);border-radius:20px 20px 6px 20px}
-.ch-msg.eu .ch-carimbo,.ch-msg.eu .ch-anexo-nm{color:var(--acc-txt)}
-.ch-msg.eu .ch-carimbo{justify-self:end}
-.ch-ia-linha{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:end;max-width:88%;min-width:0}
-.ch-ia-linha .ch-msg{background:var(--sup);color:var(--txt);border:1px solid var(--borda);border-radius:20px 20px 20px 6px;justify-self:start;max-width:100%}
-.ch-ia-linha.ch-larga{max-width:min(100%,560px)}
-.ch-ia-linha.ch-larga .ch-msg{justify-self:stretch;justify-items:stretch}
-.ch-ia-linha.ch-com-cartoes{width:100%;max-width:100%}
-.ch-com-cartoes .ch-msg{max-width:min(100%,65ch)}
-.ch-com-cartoes .ch-av{grid-row:1;align-self:start}
-.ch-cartoes{grid-column:2;display:grid;gap:var(--sp-2);min-width:0}
-.ch-av{width:24px;height:24px;display:block}
-.ch-av .mk-sim{display:block}
-.ch-tit{font-weight:700}
-.ch-carimbo{font-size:11px;line-height:1.2;color:var(--sub);font-variant-numeric:tabular-nums}
-.ch-lida{display:inline-flex;align-items:center;gap:3px}
-.ch-lida .i{width:12px;height:12px}
-.ch-anexo-nm{display:inline-flex;align-items:center;gap:4px;color:var(--sub)}
+.ch-anexo-nm{display:inline-flex;align-items:center;gap:4px}
 .ch-anexo-nm .i{width:14px;height:14px}
-.ch-msg .botao{justify-self:start}
-/* entram em cascata: 8 px de subida e fade, sem quique (M1, M10); só a 1ª entrada da conversa tem espera */
 @media (prefers-reduced-motion:no-preference){
-  .ch-msg,.ch-ia-linha{animation:ch-entra var(--t-slide) var(--mola-slide) both}
-  .ch-item[data-cascata] .ch-msg,.ch-item[data-cascata] .ch-ia-linha{animation-delay:calc(var(--ch-i,0) * 35ms)}
-  .ch-ia-linha .ch-msg{animation:none}
-  :root[data-graf="eco"] .ch-item[data-cascata] :is(.ch-msg,.ch-ia-linha){animation-delay:0s}
+  /* #523 só a 1ª montagem da sessão (cascata) e a mensagem nova entram; voltar à tela não reanima */
+  .ch-item[data-entra]>:is(.cv-eu,.cv-ia){animation:ch-entra var(--t-slide) var(--mola-slide) both}
+  .ch-item[data-entra="cascata"]>:is(.cv-eu,.cv-ia){animation-delay:calc(var(--ch-i,0) * 35ms)}
+  :root[data-graf="eco"] .ch-item[data-entra="cascata"]>:is(.cv-eu,.cv-ia){animation-delay:0s}
 }
 @keyframes ch-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* digitando… : 3 pontos de 7 px, ciclo de 1,1 s */
-.ch-pensando .ch-msg{display:inline-flex;align-items:center;gap:var(--sp-2);color:var(--sub);font-size:14px;justify-self:start}
+.ch-pensando .cv-balao{display:inline-flex;align-items:center;gap:var(--sp-2);color:var(--sub);font-size:14px}
 .ch-pontos{display:inline-flex;gap:5px}
 .ch-pontos i{width:7px;height:7px;border-radius:50%;background:var(--sub);opacity:.7}
 @media (prefers-reduced-motion:no-preference){
@@ -68,52 +58,63 @@ button.ch-ia{cursor:pointer}
   .ch-pontos i:nth-child(2){animation-delay:.15s} .ch-pontos i:nth-child(3){animation-delay:.3s}
 }
 @keyframes ch-pulsa{0%,100%{opacity:.7;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
-.ch-vazio{display:grid;gap:var(--sp-2);margin:auto 0;padding-top:var(--sp-5)}
+.ch-vazio{display:grid;gap:var(--sp-2);padding-top:var(--sp-4)}
 .ch-vazio h2{margin:0}
 .ch-config{justify-self:start}
-/* espaço para o rodapé fixo (sugestões + composer) não cobrir a última mensagem */
-.ch-fim{height:calc(var(--cv-comp,0px) + var(--sp-4));flex:none}
-/* celular: o rodapé é fixo e flutua 12 px acima da pílula; o fim da lista sobe tudo isso (o scroll para o fim para aqui e a ponta do cartão fica livre) */
-@media (max-width:959px){.ch-fim{height:calc(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px) + var(--sp-4))}}
+/* as sugestões ficam no fim da conversa, como na Comida (no computador, logo acima do composer) */
+.ch-sug{margin-top:auto;padding-top:var(--sp-3)}
+/* celular: o rodapé é fixo e flutua 12 px acima da pílula; o fim da lista sobe tudo isso (o scroll para o fim para aqui) */
+.ch-fim{flex:none;height:calc(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px) + var(--sp-4))}
+@media (min-width:960px){.ch-fim{height:calc(var(--cv-comp,0px) + var(--sp-4))}}
 
-/* cabeçalho: símbolo Esporos discreto, "Chat" com o ponto de online, IA e Conversas */
-.ch-titulo{display:grid;min-width:0;flex:1}
-.ch-status{display:flex;align-items:center;gap:6px;margin:0;color:var(--sub);font-weight:600;min-width:0;white-space:nowrap}
-.ch-status .ch-ia{display:inline;min-height:0;padding:0;border:0;background:none;border-radius:0;font-size:inherit;overflow:hidden;text-overflow:ellipsis}
-.ch-ia-troca{align-self:flex-start}
-.ch-status i{width:8px;height:8px;border-radius:50%;background:var(--sub);flex:none}
-.ch-status[data-online="true"] i{background:var(--st-feito,var(--ok))}
-.ch-anexo{gap:4px}
+/* composer: o anexo escolhido e o "Mandar para a rotina" */
+.ch-anexo{gap:4px;padding:0 var(--sp-2)}
 .ch-anexo .chip{min-height:var(--alvo);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ch-rotina{display:flex;align-items:center;gap:8px;min-height:var(--alvo);color:var(--txt);font-size:13px;padding:0 var(--sp-3)}
-.ch-rotina input{width:20px;height:20px;accent-color:var(--acc-bg)}
-.ch-anexo{padding:0 var(--sp-2)}
+.ch-rotina{gap:var(--sp-2);padding-right:var(--sp-2);color:var(--txt);cursor:pointer}
 
-/* menu de conversas e seletor */
-.ch-mais{display:inline-flex;align-items:center;gap:6px;min-height:var(--alvo)}
-.ch-nova{margin-top:var(--sp-3)}
-.ch-sec{margin:var(--sp-4) 0 var(--sp-2)}
-.ch-conversas{list-style:none;margin:0 0 var(--sp-2);padding:0;display:grid}
-.ch-conversas li{gap:4px;border-top:1px solid var(--borda)}
-.ch-conv{flex:1;min-width:0;min-height:var(--alvo);display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);border:0;background:none;text-align:left;cursor:pointer;padding:6px 0}
-.ch-conv .ch-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ch-conv[aria-current="true"] .ch-txt{font-weight:700}
-.ch-menu-cards{margin-top:var(--sp-4)}
-.ch-lista{margin:8px 0 0;padding-left:20px;display:grid;gap:4px}
+/* folha "Conversas e opções" e o seletor da IA */
+.ch-menu{margin-top:var(--sp-3)}
+.ch-conversas{list-style:none;margin:0;padding:0;display:grid}
+.ch-conv{display:flex;align-items:center;gap:var(--sp-1);min-width:0}
+.ch-conv+.ch-conv{border-top:1px solid var(--borda)}
+.ch-conv>.linha{flex:1;min-width:0}
+.ch-conv .lin-txt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-nota{margin:var(--sp-2) 0 0}
 .ch-opcoes{margin:var(--sp-3) 0}
+.ch-chk{color:var(--st-atencao)}
+.ch-chk.on{color:var(--st-feito)}
+.ch-fatos{display:grid}
+.ch-fato{font-weight:500}
+.ch-fato-acoes{gap:0}
+.ch-fato-edita{display:grid;gap:var(--sp-2);padding:var(--sp-2) 0;border-top:1px solid var(--borda)}
+.ch-novo-fato{gap:var(--sp-2);margin-top:var(--sp-3)}
+.ch-novo-fato .input{flex:1;min-width:0}
+.ch-rot-lista{display:grid;margin:var(--sp-2) 0}
+.ch-rot-ctl{gap:var(--sp-2);flex-wrap:nowrap}
+.ch-rot-hora,.ch-prop-num{width:auto;flex:none;min-width:88px}
 
-@media (min-width:960px){
-  .ch{min-height:calc(100dvh - 190px)}
-  .ch-thread{flex:1}
-  .ch-fim{height:var(--sp-3)}
+/* computador (como a Comida, D-03 §2.1): a tela ocupa a janela até o pé; a conversa é o painel que rola por dentro */
+@container casca (min-width:820px){
+  .ch{height:calc(100dvh - var(--ch-topo,var(--sp-6)) - var(--sp-9));min-height:480px}
+  :root.sem-lateral .ch{height:calc(100dvh - var(--ch-topo,var(--sp-6)) - var(--pilula-topo,0px) - 24px)}
+  .ch-fim{height:0}
+  .ch-vazio{padding-top:var(--sp-2)}
+  /* a fila aberta nunca empurra o composer para fora: tem teto e rola por dentro */
+  .ch-faixa{flex:none}
+  .ch-faixa-corpo{max-height:min(36dvh,320px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 }
+/* folha "Conversas e opções": o cabeçalho (título e ×) fica preso no topo ao rolar */
+.ch-folha>.sheet-cab{position:sticky;top:-8px;z-index:2;margin:-8px -18px 0;padding:8px 18px var(--sp-2);background:var(--glass-bg);-webkit-backdrop-filter:blur(var(--glass-blur));backdrop-filter:blur(var(--glass-blur))}
+.ch-opc-sub{font-weight:500}
 
-/* #89 propostas da IA (Aprovar / Corrigir / Pedir alteração) e rotinas com a chave */
-.ch-prop{display:grid;gap:var(--sp-3);width:100%;padding:var(--sp-3);border:1px solid var(--borda);border-radius:var(--r);background:var(--bg)}
+/* #89 propostas da IA (Aprovar / Corrigir / Pedir alteração): o cartão é o Cartao da #504; aqui só a grade de dentro */
+.ch-prop{display:grid;gap:var(--sp-3);width:100%;padding:var(--sp-3)}
 .cv-titulo{font-size:15px}
 /* cartão de ação: a ação principal e um secundário em grade 1,3fr 1fr; o resto fica quieto, separado (P7) */
-.cv-acoes{display:grid;grid-template-columns:1.3fr 1fr;gap:var(--sp-2)}
-.cv-acoes .botao{min-width:0}
+/* #507 o rótulo nunca quebra ("Corrigi / r"): colunas do tamanho do conteúdo, o resto da linha repartido; sem caber, empilha */
+.cv-acoes{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.cv-acoes .botao{flex:1 1 auto;white-space:nowrap}
+.cv-acoes .botao.pri{flex-grow:1.3}
 .cv-acoes-2{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
 /* numa linha só quando couber (390): botões repartem a linha, com folga menor; se não couberem, quebram */
 .cv-acoes-2 .botao{flex:1 1 auto;padding-inline:var(--sp-2);gap:6px;white-space:nowrap}
@@ -131,7 +132,5 @@ button.ch-ia{cursor:pointer}
 .ch-prop-sets{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .ch-prop-sets li{gap:var(--sp-2);min-width:0}
 .ch-prop-sets label{flex:1;min-width:0;overflow-wrap:anywhere}
-.ch-prop-num,.ch-rot-hora{width:auto;flex:none;min-width:104px}
-.ch-rot-lista{list-style:none;margin:var(--sp-2) 0;padding:0;display:grid;gap:4px}
-.ch-rot-lista li{gap:var(--sp-2);min-width:0}
-.ch-rot-lista .ch-rotina{flex:1;min-width:0}
+/* os cartões da conversa (proposta) não esticam além de uma leitura confortável no computador */
+.ch-thread .cv-ia.com-cartoes{max-width:min(100%,640px)}
