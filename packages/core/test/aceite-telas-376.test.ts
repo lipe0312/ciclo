@@ -85,7 +85,7 @@ test("re-aceite: só os pendentes conhecidos; cada um com caixa própria; o corp
   assert.deepEqual(pendentesValidos(["termos", "saude_dados", "xyz", 3, "maior18", "termos"]), ["termos", "saude_dados"], "desconhecido, repetido e 18+ (só vale no cadastro) saem");
   assert.deepEqual(pendentesValidos(null), []);
   const pend: ItemConsent[] = ["termos", "saude_dados"];
-  const ver = { termos: PUBLICADO.termos.versao, saude_dados: PUBLICADO.saude_dados.versao, medicao_detalhada: "2026-12-12" };
+  const ver = { termos: PUBLICADO.termos.versao, saude_dados: PUBLICADO.saude_dados.versao, medicao_detalhada: PUBLICADO.medicao_detalhada.versao };
   assert.equal(corpoDoReaceite(pend, {}, ver), null, "nada marcado");
   assert.equal(corpoDoReaceite(pend, { termos: true }, ver), null, "uma caixa não aceita a outra");
   assert.equal(corpoDoReaceite(pend, { termos: true, saude_dados: "true" as unknown as boolean }, ver), null);

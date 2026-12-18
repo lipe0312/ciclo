@@ -85,7 +85,7 @@ test("estado: vale o último evento do item; revogar é linha nova e aceitar de 
   assert.deepEqual(itensPendentes([...tudoAceito(), ev("saude_dados", "revogado", undefined, 5000), ev("saude_dados", "aceito", undefined, 6000)], PUBLICADO), []);
   // opcional revogado não barra
   assert.deepEqual(itensPendentes([...tudoAceito(), ev("medicao_detalhada", "aceito"), ev("medicao_detalhada", "revogado")], PUBLICADO), []);
-  assert.equal(estadoConsent([ev("medicao_detalhada", "aceito", "2026-12-12", 7)], PUBLICADO).medicao_detalhada.aceitoEm, 7);
+  assert.equal(estadoConsent([ev("medicao_detalhada", "aceito", CATALOGO.medicao_detalhada.versao, 7)], PUBLICADO).medicao_detalhada.aceitoEm, 7);
   // evento de item que o catálogo não conhece (linha futura) é ignorado
   assert.doesNotThrow(() => estadoConsent([{ item: "xyz", acao: "aceito", versao: "v", em: 1 }], PUBLICADO));
 });
@@ -251,7 +251,7 @@ test("hash e resumo por item: sem texto publicado não há hash (legado e rascun
   assert.equal(hashDoItem("maior18", CATALOGO), null);
   assert.equal(hashDoItem("aviso_saude", PUBLICADO), null, "rascunho ainda não publicado não vira prova");
   const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
-  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"] as const) assert.equal(hashDoItem(i, PUBLICADO, pub), SELOS_CONSENT[`${i}@2026-12-12`], "o selo do item, não o do documento");
+  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"] as const) assert.equal(hashDoItem(i, PUBLICADO, pub), SELOS_CONSENT[`${i}@${PUBLICADO[i].versao}`], "o selo do item, não o do documento");
   assert.notEqual(hashDoItem("saude_dados", PUBLICADO, pub), hashDoItem("transferencia_internacional", PUBLICADO, pub), "cada item tem o seu selo");
   assert.equal(hashDoItem("relogio", PUBLICADO, pub), null, "sem texto");
   assert.equal(hashDoItem("aviso_saude", { ...PUBLICADO, aviso_saude: { ...PUBLICADO.aviso_saude, versao: "2099-01-01" } }, pub), null, "versão sem texto cadastrado");

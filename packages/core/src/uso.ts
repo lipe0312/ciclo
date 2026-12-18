@@ -28,6 +28,9 @@ export const PASSOS_USO: readonly string[] = [...PASSOS_PP, "concluido", "pulado
 /** De onde veio a semana gerada. */
 export const ORIGENS_SEMANA = ["primeiros_passos", "app", "chat", "mcp"] as const;
 export const IA_CONECTADA = ["sim", "nao"] as const;
+/** Telas e passos que revelam saúde: não são medidos (nem no agregado nem no detalhado). O evento é aceito e descartado em silêncio,
+ *  para o lote do app não falhar por causa deles. */
+export const CHAVES_SAUDE_USO: readonly string[] = ["comida", "corpo", "dores"];
 
 export const LOTE_USO_MAX = 50;
 /** Chaves distintas (evento + chave) por lote: cada uma é uma linha escrita, então o teto segura o custo de um lote. */
@@ -95,6 +98,7 @@ export function validarLoteUso(b: unknown): ResultadoLoteUso {
   for (let i = 0; i < b.eventos.length; i++) {
     const e = umEvento(b.eventos[i]);
     if (!e) return { ok: false, erro: `evento ${i + 1} fora da lista de eventos e propriedades`, pii: false };
+    if ((e.evento === "tela_vista" || e.evento === "primeiros_passos") && CHAVES_SAUDE_USO.includes(e.chave)) continue; // saúde: não mede
     eventos.push(e);
   }
   if (new Set(eventos.map((e) => `${e.evento}\u0000${e.chave}`)).size > USO_CHAVES_MAX) return { ok: false, erro: `no máximo ${USO_CHAVES_MAX} telas e botões diferentes por lote`, pii: false };

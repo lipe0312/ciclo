@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ACOES_USO, EVENTOS_USO, LOTE_USO_MAX, ORIGENS_SEMANA, PASSOS_USO, USO_CHAVES_MAX, USO_DETALHADO_DIAS, USO_MIN_GRUPO, USO_SEGUNDOS_MAX, pesoDoLoteUso,
+  ACOES_USO, CHAVES_SAUDE_USO, EVENTOS_USO, LOTE_USO_MAX, ORIGENS_SEMANA, PASSOS_USO, USO_CHAVES_MAX, USO_DETALHADO_DIAS, USO_MIN_GRUPO, USO_SEGUNDOS_MAX, pesoDoLoteUso,
   agregadoVisivel, agruparLote, corteDetalhado, detalhadoLigado, diaDoUso, inicioDoDiaUso, normalizarRota, validarLoteUso,
 } from "../src/uso.ts";
 import { CATALOGO, ITENS_CONSENT } from "../src/consentimento.ts";
@@ -87,15 +87,15 @@ test("canário de PII: CPF ou e-mail em qualquer lugar do lote = rejeitado como 
 test("agrupamento: o agregado conta por (evento, chave); o detalhado só junta tela vista por tela (contagem e segundos)", () => {
   const r = validarLoteUso({ eventos: [
     { evento: "tela_vista", tela: "#treino/1", segundos: 10 }, { evento: "tela_vista", tela: "#treino/2", segundos: 5 },
-    { evento: "tela_vista", tela: "comida" }, { evento: "acao", botao: ACOES_USO[0] }, { evento: "acao", botao: ACOES_USO[0] },
+    { evento: "tela_vista", tela: "diario" }, { evento: "acao", botao: ACOES_USO[0] }, { evento: "acao", botao: ACOES_USO[0] },
   ] });
   assert.ok(r.ok);
   const g = agruparLote(r.ok ? r.eventos : []);
   assert.deepEqual(g.agregado, [
-    { evento: "tela_vista", chave: "treino", contagem: 2 }, { evento: "tela_vista", chave: "comida", contagem: 1 },
+    { evento: "tela_vista", chave: "treino", contagem: 2 }, { evento: "tela_vista", chave: "diario", contagem: 1 },
     { evento: "acao", chave: ACOES_USO[0], contagem: 2 },
   ]);
-  assert.deepEqual(g.detalhado, [{ tela: "treino", contagem: 2, segundos: 15 }, { tela: "comida", contagem: 1, segundos: 0 }]);
+  assert.deepEqual(g.detalhado, [{ tela: "treino", contagem: 2, segundos: 15 }, { tela: "diario", contagem: 1, segundos: 0 }]);
 });
 
 test("grupo com menos de 5 PESSOAS não aparece, por mais eventos que tenha", () => {
@@ -104,9 +104,10 @@ test("grupo com menos de 5 PESSOAS não aparece, por mais eventos que tenha", ()
 });
 
 test("teto de chaves distintas por lote (custo); repetir a mesma chave não conta", () => {
-  const telas = ["hoje", "treino", "diario", "comida", "chat", "corpo", "academias", "perfil", "conta", "vida", "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
-  assert.equal(validarLoteUso({ eventos: telas.map((tela) => ({ evento: "tela_vista", tela })) }).ok, true, "15 chaves");
-  assert.equal(validarLoteUso({ eventos: [...telas.map((tela) => ({ evento: "tela_vista", tela })), { evento: "acao", botao: ACOES_USO[0] }] }).ok, false, "16 chaves");
+  const telas = ["hoje", "treino", "diario", "chat", "academias", "perfil", "conta", "vida", "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
+  const quinze = [...telas.map((tela) => ({ evento: "tela_vista", tela })), { evento: "acao", botao: ACOES_USO[1] }, { evento: "acao", botao: ACOES_USO[2] }];
+  assert.equal(validarLoteUso({ eventos: quinze }).ok, true, "15 chaves");
+  assert.equal(validarLoteUso({ eventos: [...quinze, { evento: "acao", botao: ACOES_USO[0] }] }).ok, false, "16 chaves");
   assert.equal(validarLoteUso({ eventos: Array.from({ length: LOTE_USO_MAX }, () => ({ evento: "tela_vista", tela: "treino" })) }).ok, true);
 });
 
@@ -133,4 +134,17 @@ test("detalhado liga só com o item medicao_detalhada em vigor E aceito na vers�
   assert.equal(detalhadoLigado([ev("aceito")], LIGADO), true);
   assert.equal(detalhadoLigado([ev("aceito"), ev("revogado", undefined, 2)], LIGADO), false, "revogou");
   assert.equal(detalhadoLigado([ev("aceito", "2000-01-01")], LIGADO), false, "aceitou versão velha");
+});
+
+test("telas e passos de saúde (comida, corpo, dores) não são medidos: o evento é descartado sem derrubar o lote", () => {
+  assert.deepEqual([...CHAVES_SAUDE_USO], ["comida", "corpo", "dores"]);
+  const r = validarLoteUso({ eventos: [
+    { evento: "tela_vista", tela: "#comida/2026-12-10", segundos: 9 }, { evento: "tela_vista", tela: "corpo" },
+    { evento: "primeiros_passos", passo: "dores" }, { evento: "primeiros_passos", passo: "comida" }, { evento: "primeiros_passos", passo: "corpo" },
+    { evento: "tela_vista", tela: "treino" },
+  ] });
+  assert.ok(r.ok);
+  assert.deepEqual(r.ok && r.eventos.map((e) => e.chave), ["treino"]);
+  const so = validarLoteUso({ eventos: [{ evento: "tela_vista", tela: "comida" }] });
+  assert.ok(so.ok && so.eventos.length === 0, "só saúde: lote válido e vazio (nada a gravar)");
 });

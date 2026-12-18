@@ -63,10 +63,10 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-12", sha256: "7d8a64de598df22fba0d814f0eb1ab70a396ac0a9da5227701e39fd0d270073e", publicadoEm: null,
+    doc: "medicao", versao: "2026-12-18", sha256: "bfa3f8972dbac2cb89b35d85397441a0961f2cfa567eed136dfe5f95819fe429", publicadoEm: null,
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
-      "A medição padrão é uma contagem agregada que não identifica ninguém (por isso não é dado pessoal).",
+      "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
       "A medição detalhada é opcional, ligada só se você aceitar, e é pseudonimizada (não é anônima). Dura 90 dias, e retirar o aceite apaga os detalhes.",
       "Não usamos serviço de terceiros de medição, nem anúncio.",
       "Recusar não tira nenhuma função do app.",
@@ -129,7 +129,7 @@ export const CATALOGO: Catalogo = {
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa" },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true },
-  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "apagar_detalhes" },
+  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-18", revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
   relogio_transferencia: { ...base, item: "relogio_transferencia", rotulo: "Transferência dos dados do relógio para fora do Brasil", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
@@ -181,7 +181,7 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "transferencia_ia@2026-12-12": "07e9a0743b9847694ea1d05a78549c7103e0ff276491922970b9d1dccf015223",
   "transferencia_off@2026-12-12": "78ae8526a734617aa3e621e22e6fcf29f2321575e5a6b4f497a16b20a3003032",
   "transferencia_osm@2026-12-12": "a198f386dbf803ed01e672ca6682098876d03adbcfc60b257089880ae4a6b52b",
-  "medicao_detalhada@2026-12-12": "50d1f1f3359c460716e69c24d3670816bda5b72e3957db0551e8732e70d64b4e",
+  "medicao_detalhada@2026-12-18": "89782a83cdab427d0c491f19fae1a56bbc6dfc0d6a3aca88dff90f7b25c3aebd", // #377 texto da medição v2 (pessoas por dia, código do dia, piso de 5)
 };
 
 /** Selo do item (o que vai em `consent.hash`) na versão vigente. null = sem prova (versão antiga sem hash, rascunho, sem texto, sem selo). */

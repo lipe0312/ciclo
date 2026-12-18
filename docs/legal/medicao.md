@@ -1,11 +1,11 @@
 # Medição e cookies
 
-**Versão:** 2026-12-12 · **Situação:** Rascunho v1 — entra em vigor com L-05, L-06 e #218
+**Versão:** 2026-12-18 · **Situação:** Rascunho v1 — entra em vigor com L-05, L-06 e #218
 
 ## Resumo
 
 - Só há cookies **necessários**: o de **sessão** (continuar logado) e, no login com Google, um **temporário de 10 minutos**.
-- A medição **padrão** é uma **contagem agregada que não identifica ninguém** (por isso não é dado pessoal).
+- A medição **padrão** conta, por dia, **quantas pessoas** usaram cada tela ou botão. Durante o dia, cada conta tem um **código** que some quando o dia fecha.
 - A medição **detalhada** é **opcional**, ligada só se você aceitar, e é **pseudonimizada** (não é anônima). Dura **90 dias**, e retirar o aceite **apaga** os detalhes.
 - **Não usamos serviço de terceiros** de medição, nem anúncio.
 - **Recusar não tira nenhuma função** do app.
@@ -19,9 +19,13 @@
 
 ## 2. Medição padrão: contagem agregada
 
-Para saber se o app funciona, contamos, **por dia**, quantas **pessoas** e quantas **vezes** usaram cada item de uma lista fechada: a **tela aberta** (só o nome da tela, como "Treino", sem número de treino nem data), alguns **botões** (como iniciar ou concluir o treino, trocar exercício, gerar a semana, abrir o Chat ou instalar o app), o **passo dos Primeiros passos**, se há **IA conectada** (sim ou não) e de onde veio a **semana gerada**. Também guardamos **quantas pessoas abriram o app** no dia, calculado do último acesso. Botões que revelam saúde, como registrar dor ou comida, **não entram**.
+Para saber se o app funciona, contamos, **por dia**, quantas **pessoas** e quantas **vezes** usaram cada item de uma lista fechada: a **tela aberta** (só o nome da tela, como "Treino", sem número de treino nem data), alguns **botões** (como iniciar ou concluir o treino, trocar exercício, gerar a semana, abrir o Chat ou instalar o app), o **passo dos Primeiros passos**, se há **IA conectada** (sim ou não) e de onde veio a **semana gerada**. Também guardamos **quantas pessoas abriram o app** no dia, calculado do último acesso.
 
-Para não contar a mesma pessoa duas vezes no mesmo dia, o servidor usa, **só durante aquele dia**, um código sorteado para o dia. Quando o dia fecha, sobram **só os dois números** (pessoas e vezes), e o código e o sorteio são apagados: a partir daí **nada liga a contagem a ninguém**, e por isso ela **não é dado pessoal**. Um item usado por **menos de 5 pessoas** no dia **não aparece** para o controlador, por mais vezes que tenha sido usado. A contagem não depende de aceite e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
+- **Durante o dia**, para não contar a mesma pessoa duas vezes, cada conta tem um **código próprio**, derivado dela e de um segredo do servidor. Esse código é **dado pseudonimizado** (LGPD art. 12): não traz o seu nome, mas ainda se liga à sua conta.
+- **Quando o dia fecha** (em até cerca de **25 horas**), sobram **só os dois números** (pessoas e vezes) e os códigos são **apagados**: a partir daí a contagem **não identifica ninguém** e **não é dado pessoal**. Apagar a conta apaga também o código do dia.
+- Um item usado por **menos de 5 pessoas** no dia **nunca é gravado** com o nome dele: ou entra junto com outros itens pequenos numa linha "outros" (se juntos somarem 5 pessoas), ou é descartado.
+- **Telas e passos de saúde não são medidos**: Comida, Corpo e o passo de dores ficam de fora, assim como botões como registrar dor ou comida.
+- A contagem não depende de aceite e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
 
 ## 3. Medição detalhada: opcional
 
@@ -43,11 +47,12 @@ Se você recusar a medição detalhada, **nada deixa de funcionar**. Não há "c
 
 - Cookie de sessão, cookie do login com Google e armazenamento necessário: **necessários ao serviço** que você pediu (execução do contrato, LGPD art. 7º, V). Veja a [Política de privacidade](#privacidade).
 - Preferência de aparência: guardada só no seu aparelho, a seu pedido (execução do contrato, art. 7º, V).
-- Medição padrão: não trata dado pessoal.
+- Medição padrão: **legítimo interesse** (art. 7º, IX), **com registro** da avaliação, para saber se o app funciona. O código do dia é pseudonimizado e some quando o dia fecha. O controlador tem **acesso técnico ao banco** em que esses dados ficam.
 - Medição detalhada: **consentimento** (art. 7º, I), que você pode retirar a qualquer momento.
 
-<!-- [advogado] Base legal para contagem por pessoa (derivada de dado de saúde): docs/15 §6.5 e README, pergunta 15. -->
+<!-- [advogado] Base legal da medição padrão (legítimo interesse com registro, art. 7º, IX e art. 10) e da contagem por pessoa (derivada de dado de saúde): docs/15 §6.5 e README, pergunta 15. -->
 
 ## 6. Histórico de versões
 
+- **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia (pseudonimizado, apagado quando o dia fecha); grupos com menos de 5 pessoas nunca são gravados; telas e passos de saúde não são medidos; a base legal da medição padrão passa a ser o legítimo interesse.
 - **2026-12-12:** primeira versão deste texto para o piloto.

@@ -7,7 +7,7 @@ import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from 
 import type { Env } from "./env.ts";
 import { lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
-import { pseudonimosDaConta } from "./uso.ts";
+import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
 import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
 
 export interface Profile {
@@ -605,11 +605,13 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
     for (let i = 0; i < all.length; i += 1000) await env.MEDIA.delete(all.slice(i, i + 1000));
   }
   // #377 a medição detalhada não tem user_id (só o pseudônimo): sai pelo HMAC da conta, no mesmo lote
-  const usoDet = await pseudonimosDaConta(env, uid);
+  const usoDet = await pseudonimosDaConta(env, uid), usoMarcas = await marcasDaConta(env, uid);
   const res = await env.DB.batch([
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
     ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),
+    // #377 a marca do dia da conta (dias ainda não fechados): a pessoa sai também da contagem de pessoas do dia
+    ...usoMarcas.map((m) => env.DB.prepare(`DELETE FROM uso_marca_dia WHERE dia = ?2 AND marca = ?3 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, m.dia, m.marca)),
     env.DB.prepare(`DELETE FROM invites WHERE created_by = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid), // convites que a conta criou
     env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`DELETE FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),

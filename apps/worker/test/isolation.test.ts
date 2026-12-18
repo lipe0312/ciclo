@@ -513,7 +513,7 @@ test("#377 medição detalhada: apagar a conta A deixa o detalhado da B", async 
   const aceitar = (u: string) => call(env, "POST", "/api/account/consent", { user: u, body: { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: CATALOGO.medicao_detalhada.versao } } });
   for (const u of ["ana", "bia"]) assert.equal((await aceitar(u)).status, 200);
   const pb = await pseudonimoDe(saltDe(env, false)!, (await call(env, "GET", "/api/account", { user: "bia" })).data.account.id);
-  const lote = { eventos: [{ evento: "tela_vista", tela: "comida", segundos: 3 }] };
+  const lote = { eventos: [{ evento: "tela_vista", tela: "diario", segundos: 3 }] };
   for (const u of ["bia", "ana"]) assert.equal((await call(env, "POST", "/api/uso", { user: u, body: lote })).status, 202);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM uso_detalhado").get().n, 2);
   assert.equal((await call(env, "DELETE", "/api/account", { user: "ana", body: { confirm: "APAGAR" } })).status, 200);

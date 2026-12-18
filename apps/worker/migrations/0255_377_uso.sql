@@ -2,14 +2,14 @@
 -- * uso_agregado (nível A, sempre): por dia de São Paulo, evento e chave (tela, botão, passo, sim/não, origem), quantas PESSOAS
 --   distintas (`pessoas`) e quantos eventos (`eventos`). Só números. Escrita só pelo cron, ao fechar o dia, e `pessoas_ativas`,
 --   calculada do último acesso que já existe. Leitura: grupo com menos de 5 PESSOAS some. Não é dado pessoal (LGPD art. 5º, III e art. 12).
--- * uso_marca_dia: o dia CORRENTE, para contar pessoas sem guardar quem. `marca` = HMAC(sal aleatório do dia, conta), 64 hex. Ao fechar
---   o dia, o cron soma as marcas em uso_agregado e apaga as marcas e o sal no mesmo lote: do dia anterior em diante nada liga o número
---   a uma conta.
--- * uso_sal_dia: o sal aleatório do dia (32 bytes em hex), sorteado no primeiro lote do dia e apagado no fechamento.
+-- * uso_marca_dia: o dia CORRENTE, para contar pessoas sem guardar quem. `marca` = HMAC(sal do dia, conta), 64 hex, e o sal do dia =
+--   HMAC(ANALYTICS_SALT, "dia:" + data) fica FORA do D1 (um despejo do banco sozinho não religa marca a conta). Ao fechar o dia, o cron
+--   grava em uso_agregado só os grupos com 5 pessoas ou mais (os menores viram "outros" do evento, também com piso de 5) e apaga as
+--   marcas no mesmo lote; apagar a conta apaga as marcas dela do dia.
 -- * uso_detalhado (nível B, opt-in): só com o item `medicao_detalhada` em vigor e aceito. Pseudônimo = HMAC(ANALYTICS_SALT, conta),
 --   64 hex. Só tela vista (contagem e segundos). 90 dias (o cron apaga); revogar o item ou apagar a conta apaga as linhas na hora.
--- * uso_config: a impressão (HMAC) do ANALYTICS_SALT em uso. Se o salt muda, o Worker apaga todo o uso_detalhado (pseudônimos velhos
---   deixariam de ser apagáveis pelo revogar e pelo apagar a conta).
+-- * uso_config: `salt_detalhado` = impressão (HMAC) do ANALYTICS_SALT em uso (se muda, o Worker apaga todo o uso_detalhado: pseudônimos
+--   velhos deixariam de ser apagáveis); `fechado_ate` = último dia fechado (lote atrasado para ele é descartado).
 -- Nunca: peso, dor, comida, exame, mídia, texto digitado, IP ou user agent. As listas fechadas moram no core (uso.ts); aqui o CHECK
 -- só segura o formato (letras minúsculas, dígitos, _ e -).
 CREATE TABLE uso_agregado (
@@ -30,10 +30,6 @@ CREATE TABLE uso_marca_dia (
   PRIMARY KEY (dia, evento, chave, marca)
 ) WITHOUT ROWID;
 
-CREATE TABLE uso_sal_dia (
-  dia TEXT PRIMARY KEY CHECK (dia GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-  sal TEXT NOT NULL CHECK (length(sal) = 64 AND sal NOT GLOB '*[^0-9a-f]*')
-) WITHOUT ROWID;
 
 CREATE TABLE uso_detalhado (
   pseudonimo TEXT NOT NULL CHECK (length(pseudonimo) = 64 AND pseudonimo NOT GLOB '*[^0-9a-f]*'),
@@ -47,6 +43,7 @@ CREATE TABLE uso_detalhado (
 CREATE INDEX uso_detalhado_dia ON uso_detalhado(dia);
 
 CREATE TABLE uso_config (
-  chave TEXT PRIMARY KEY CHECK (chave IN ('salt_detalhado')),
-  valor TEXT NOT NULL CHECK (length(valor) = 64 AND valor NOT GLOB '*[^0-9a-f]*')
+  chave TEXT PRIMARY KEY CHECK (chave IN ('salt_detalhado', 'fechado_ate')),
+  valor TEXT NOT NULL CHECK ((chave = 'salt_detalhado' AND length(valor) = 64 AND valor NOT GLOB '*[^0-9a-f]*')
+    OR (chave = 'fechado_ate' AND valor GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'))
 ) WITHOUT ROWID;

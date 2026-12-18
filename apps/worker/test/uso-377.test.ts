@@ -15,8 +15,10 @@ import { usoGlobal } from "../src/limites.ts";
 /** O dono publicou o texto da medição: o item opcional vira vigente (só nestes testes; em produção está desligado). */
 const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as Catalogo;
 const V = CATALOGO.medicao_detalhada.versao;
-const LOTE = { eventos: [{ evento: "tela_vista", tela: "#treino/123", segundos: 30 }, { evento: "tela_vista", tela: "comida", segundos: 5 }, { evento: "acao", botao: "iniciar_treino" }] };
-const TELAS15 = ["hoje", "treino", "diario", "comida", "chat", "corpo", "academias", "perfil", "conta", "vida", "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
+const LOTE = { eventos: [{ evento: "tela_vista", tela: "#treino/123", segundos: 30 }, { evento: "tela_vista", tela: "diario", segundos: 5 }, { evento: "acao", botao: "iniciar_treino" }] };
+const TELAS13 = ["hoje", "treino", "diario", "chat", "academias", "perfil", "conta", "vida", "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
+/** 15 chaves distintas (o teto): 13 telas e 2 botões. */
+const QUINZE = (seg?: number) => [...TELAS13.map((tela) => ({ evento: "tela_vista", tela, ...(seg ? { segundos: seg } : {}) })), { evento: "acao", botao: "abrir_chat" }, { evento: "acao", botao: "gerar_semana" }];
 const AMANHA = () => Date.now() + 86_400_000;
 const as = (env: any, user: string, m: string, p: string, body?: unknown) => call(env, m, p, { user, body });
 const enviar = (env: any, user: string, body: unknown = LOTE) => as(env, user, "POST", "/api/uso", body);
@@ -28,33 +30,63 @@ const novoMinuto = (env: any) => env.DB.raw.exec("DELETE FROM rate_limit WHERE b
 const aceitar = (env: any, user: string) => as(env, user, "POST", "/api/account/consent", { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: V } });
 const revogar = (env: any, user: string) => as(env, user, "POST", "/api/account/consent/revogar", { itens: { medicao_detalhada: true } });
 
-test("nível A: pessoas distintas e eventos por dia, evento e chave; a marca do dia não é o id e some com o sal ao fechar o dia", async () => {
+test("nível A: pessoas distintas e eventos por dia, evento e chave; a marca do dia não é o id, o sal do dia não vai para o banco e as marcas somem ao fechar", async () => {
   const env = makeEnv();
-  for (const u of ["ana", "bia", "caio"]) { const r = await enviar(env, u); assert.equal(r.status, 202, r.text); assert.equal(r.data.detalhado, false); }
+  for (const u of ["ana", "bia", "caio", "davi", "eva"]) { const r = await enviar(env, u); assert.equal(r.status, 202, r.text); assert.equal(r.data.detalhado, false); }
   novoMinuto(env); await enviar(env, "ana"); // a mesma pessoa de novo: +eventos, não +pessoas
   assert.deepEqual(agregado(env), [], "antes de fechar o dia, não há número nenhum");
-  const ids = await Promise.all(["ana", "bia", "caio"].map((u) => uidDe(env, u)));
+  const ids = await Promise.all(["ana", "bia", "caio", "davi", "eva"].map((u) => uidDe(env, u)));
   const marcas = tab(env, "uso_marca_dia");
-  assert.equal(new Set(marcas.map((m) => m.marca)).size, 3); assert.equal(tab(env, "uso_sal_dia").length, 1);
+  assert.equal(new Set(marcas.map((m) => m.marca)).size, 5);
+  const tabelas = env.DB.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'uso%'").all().map((t: any) => t.name);
+  assert.ok(!tabelas.includes("uso_sal_dia"), "o sal do dia não é guardado");
+  assert.deepEqual(tab(env, "uso_config"), [], "nada além das marcas antes de fechar");
   for (const s of ids) assert.ok(!JSON.stringify(marcas).includes(s), "a marca não é o id");
   await rodarUso(env, AMANHA());
   assert.deepEqual(agregado(env).map((l) => [l.evento, l.chave, l.pessoas, l.eventos]),
-    [["acao", "iniciar_treino", 3, 4], ["tela_vista", "comida", 3, 4], ["tela_vista", "treino", 3, 4]]);
-  assert.deepEqual([tab(env, "uso_marca_dia"), tab(env, "uso_sal_dia")], [[], []], "fechado o dia, marcas e sal somem juntos");
+    [["acao", "iniciar_treino", 5, 6], ["tela_vista", "diario", 5, 6], ["tela_vista", "treino", 5, 6]]);
+  assert.deepEqual(tab(env, "uso_marca_dia"), [], "fechado o dia, as marcas somem");
   const cols = env.DB.raw.prepare("SELECT name FROM pragma_table_info('uso_agregado')").all().map((c: any) => c.name);
   assert.deepEqual(cols.sort(), ["chave", "dia", "evento", "eventos", "pessoas"]);
   const tudo = JSON.stringify(tab(env, "uso_agregado"));
   for (const s of [...ids, "@", "dev.localhost"]) assert.ok(!tudo.includes(s), `agregado guardou ${s}`);
-  assert.deepEqual(agregadoVisivel(agregado(env)), [], "3 pessoas (com 4 eventos): menos de 5, não aparece");
   assert.deepEqual(detalhado(env), [], "opt-in desligado: nada no detalhado");
 });
 
-test("limite de 5 é por pessoas: 5 contas aparecem; 1 conta com muitos eventos não", async () => {
+test("piso de 5 pessoas na ESCRITA: grupo menor não é gravado; os pequenos viram 'outros' do evento só se juntos somam 5 pessoas", async () => {
   const env = makeEnv();
   for (let i = 0; i < 20; i++) { novoMinuto(env); await enviar(env, "ana", { eventos: [{ evento: "acao", botao: "abrir_chat" }] }); }
   for (const u of ["u1", "u2", "u3", "u4", "u5"]) await enviar(env, u, { eventos: [{ evento: "tela_vista", tela: "treino" }] });
+  // 4 telas raras, uma pessoa cada (+ a do treino): juntas somam 5 pessoas em "outros" da tela vista
+  for (const [u, tela] of [["r1", "vida"], ["r2", "conta"], ["r3", "mais"], ["r4", "perfil"], ["u1", "semana"]]) { novoMinuto(env); await enviar(env, u, { eventos: [{ evento: "tela_vista", tela }] }); }
   await rodarUso(env, AMANHA());
-  assert.deepEqual(agregadoVisivel(agregado(env)).map((l) => [l.chave, l.pessoas]), [["treino", 5]], "abrir_chat (1 pessoa, 20 eventos) some");
+  assert.deepEqual(agregado(env).map((l) => [l.evento, l.chave, l.pessoas, l.eventos]), [["tela_vista", "outros", 5, 5], ["tela_vista", "treino", 5, 5]],
+    "abrir_chat (1 pessoa, 20 eventos) nem é gravado; os raros só como 'outros'");
+  assert.deepEqual(agregadoVisivel(agregado(env)).length, 2);
+});
+
+test("lote atrasado para um dia já fechado é descartado (não reabre a contagem de pessoas)", async () => {
+  const env = makeEnv();
+  await rodarUso(env, AMANHA()); // fecha hoje (o relógio da requisição ficou para trás, como um lote que chega depois da virada)
+  const r = await enviar(env, "ana");
+  assert.equal(r.status, 202);
+  assert.deepEqual(tab(env, "uso_marca_dia"), [], "o dia já fechou: nada entra");
+});
+
+test("telas de saúde (comida, corpo) não são medidas: aceitas e descartadas, nem marca nem detalhe", async () => {
+  const env = makeEnv({ catalogoConsent: LIGADO });
+  assert.equal((await aceitar(env, "ana")).status, 200);
+  const r = await enviar(env, "ana", { eventos: [{ evento: "tela_vista", tela: "#comida/2026-12-10", segundos: 30 }, { evento: "tela_vista", tela: "corpo" }, { evento: "primeiros_passos", passo: "dores" }] });
+  assert.equal(r.status, 202); assert.equal(r.data.gravado, false);
+  assert.deepEqual([tab(env, "uso_marca_dia"), detalhado(env)], [[], []]);
+});
+
+test("apagar a conta remove a marca do dia dela (sai da contagem de pessoas) e deixa a das outras", async () => {
+  const env = makeEnv();
+  for (const u of ["ana", "bia"]) await enviar(env, u);
+  assert.equal(new Set(tab(env, "uso_marca_dia").map((m) => m.marca)).size, 2);
+  assert.equal((await as(env, "ana", "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  assert.equal(new Set(tab(env, "uso_marca_dia").map((m) => m.marca)).size, 1, "só a marca da Bia fica");
 });
 
 test("rejeição: evento fora da lista, botão de saúde, chaves demais, propriedade a mais e canário de PII → 400 sem ecoar e nada gravado", async () => {
@@ -64,7 +96,7 @@ test("rejeição: evento fora da lista, botão de saúde, chaves demais, proprie
     [{ eventos: [{ evento: "tela_vista", tela: "treino", pesoKg: 80 }] }, "uso_invalido"],
     [{ eventos: [{ evento: "acao", botao: "registrar_dor" }] }, "uso_invalido"],
     [{ eventos: [{ evento: "acao", botao: "registrar_comida" }] }, "uso_invalido"],
-    [{ eventos: [...TELAS15.map((tela) => ({ evento: "tela_vista", tela })), { evento: "acao", botao: "abrir_chat" }] }, "uso_invalido"],
+    [{ eventos: [...QUINZE(), { evento: "acao", botao: "iniciar_treino" }] }, "uso_invalido"],
     [{ eventos: [] }, "uso_invalido"],
     [{ eventos: [{ evento: "tela_vista", tela: "#treino/529.982.247-25" }] }, "uso_pii"],
     [{ eventos: [{ evento: "acao", botao: "ana.ficticia@exemplo.com" }] }, "uso_pii"],
@@ -84,7 +116,7 @@ test("custo: 1 lote por minuto por conta (429), fora da cota diária da pessoa, 
   const v0 = (await as(env, "ana", "GET", "/api/version")).data.version;
   const esc = () => env.DB.raw.prepare("SELECT COALESCE(SUM(escritas), 0) AS n FROM uso_dia WHERE dia = ?").get(diaUtc(Date.now())).n;
   const e0 = esc();
-  const r = await enviar(env, "ana", { eventos: TELAS15.map((tela) => ({ evento: "tela_vista", tela })) });
+  const r = await enviar(env, "ana", { eventos: QUINZE() });
   assert.equal(r.status, 202); assert.equal(r.headers.get("set-cookie"), null, "nenhum cookie novo");
   assert.equal(esc() - e0, 5, "15 linhas de marca pesam 5 escritas (não 1)");
   const r2 = await enviar(env, "ana");
@@ -97,7 +129,7 @@ test("custo: 1 lote por minuto por conta (429), fora da cota diária da pessoa, 
 test("conta abusiva (lote cheio, com detalhado, sem respeitar o minuto): a cota global chega ao aviso antes de 100 mil linhas escritas", async () => {
   const env = makeEnv({ catalogoConsent: LIGADO });
   assert.equal((await aceitar(env, "ana")).status, 200);
-  const lote = { eventos: TELAS15.map((tela) => ({ evento: "tela_vista", tela, segundos: 1 })) };
+  const lote = { eventos: QUINZE(1) };
   const mudancas = () => env.DB.raw.prepare("SELECT total_changes() AS n").get().n as number;
   let linhas = 0, n = 0;
   while ((await usoGlobal(env)).nivel === "ok") {
@@ -136,7 +168,7 @@ test("nível B com opt-in: pseudônimo (HMAC, sem o id), só tela vista; revogar
   assert.equal((await enviar(env, "ana")).data.detalhado, true); assert.equal((await enviar(env, "bia")).data.detalhado, true);
   const pa = await pseudonimoDe(saltDe(env, false)!, ana), pb = await pseudonimoDe(saltDe(env, false)!, bia);
   const linhas = detalhado(env);
-  assert.deepEqual(linhas.filter((l) => l.pseudonimo === pa).map((l) => [l.tela, l.contagem, l.segundos]), [["comida", 1, 5], ["treino", 1, 30]]);
+  assert.deepEqual(linhas.filter((l) => l.pseudonimo === pa).map((l) => [l.tela, l.contagem, l.segundos]), [["diario", 1, 5], ["treino", 1, 30]]);
   assert.equal(linhas.length, 4, "só tela vista: o botão não vai para o detalhado");
   assert.ok(!JSON.stringify(linhas).includes(ana) && !JSON.stringify(linhas).includes(bia), "o id puro nunca é gravado");
   assert.match(pa, /^[0-9a-f]{64}$/); assert.notEqual(pa, pb);
@@ -161,7 +193,7 @@ test("troca do ANALYTICS_SALT apaga todo o detalhado (no próximo lote ou no cro
   env.ANALYTICS_SALT = "t".repeat(43); // trocou de novo, sem lote: o cron apaga
   await rodarUso(env, Date.now());
   assert.deepEqual(detalhado(env), []);
-  assert.equal(tab(env, "uso_config").length, 1, "só a impressão do salt (nunca o salt)");
+  assert.deepEqual(tab(env, "uso_config").map((c) => c.chave).sort(), ["fechado_ate", "salt_detalhado"], "só a impressão do salt (nunca o salt) e o último dia fechado");
   assert.ok(!JSON.stringify(tab(env, "uso_config")).includes("tttt"));
 });
 
