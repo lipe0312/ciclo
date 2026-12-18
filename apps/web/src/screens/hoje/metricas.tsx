@@ -93,7 +93,7 @@ let cascataFeita = false;
 export function Metricas({ view }: { view: C.HomeView }) {
   const [ref, vis] = useVisivel<HTMLDivElement>();
   const [volta] = useState(cascataFeita); // lido uma vez por montagem: a 1ª não pode virar "volta" no meio da própria cascata
-  useEffect(() => { if (vis) cascataFeita = true; }, [vis]);
+  useEffect(() => { cascataFeita = true; }, []); // "já animou" vale desde a 1ª montagem da Hoje (mesmo com os boxes fora da tela), não pela interseção
   const ms = C.metricasDoDia({ hoje: today, medias: view.medias, comida: view.comida });
   return <section class="hm-mets-s" aria-label="Métricas de hoje">
     <div ref={ref} class={`mets${vis ? " vis" : ""}${volta ? " volta" : ""}`} role="group" aria-label="Sono, proteína, água e kcal de hoje">

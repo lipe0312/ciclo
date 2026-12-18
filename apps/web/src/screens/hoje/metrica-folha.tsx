@@ -1,13 +1,13 @@
 // #431/#544 Cartão de uma métrica da Hoje (baixa no 1º toque numa caixa ou numa linha das Médias). Abre SEMPRE, com ou sem dado do dia.
 // #544 Como no preview d01: o box CRESCE até um cartão de vidro no topo (a folha de lib/folha, vestida em ./metricas.css), com a pastilha e
 // "Proteína · hoje", o número, o preenchimento, UMA frase-resumo (as refeições de hoje, o que dormiu, os copos), as 7 barras com a inicial
-// do dia e UM botão: proteína registra 30 g na Comida; água soma 250 ml no checkout do dia do Diário (relido antes, só a água muda, até
+// do dia e UM botão: proteína abre a Comida de hoje (Registrar comida, não grava nada aqui); água soma 250 ml no checkout do dia do Diário (relido antes, só a água muda, até
 // 10 L; regras em ./registro.ts); sono leva ao Diário e kcal à Comida (lá moram o check-in e as refeições). Dados da pessoa só como texto.
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { today } from "../../lib/store/index.ts";
-import { addFood, foodDoDia, recarregarDiaComida } from "../../lib/store/regras.ts";
-import { SERVER } from "../../lib/api/index.ts";
+import { S, commit, today } from "../../lib/store/index.ts";
+import { foodDoDia } from "../../lib/store/regras.ts";
+import { SERVER, api } from "../../lib/api/index.ts";
 import { D, bootDiario, checkinOf, emptyCheckout, hojeDiario, loadDiario, saveCheckout } from "../../lib/diario/estado.ts";
 import { alcoolNoDia, respostaAlcool } from "../../lib/store/regras.ts";
 import { aguaNoCheckout, cabeAgua } from "./registro.ts";
@@ -25,17 +25,8 @@ import { H, ajustarHoje } from "./estado.ts";
 
 const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 10))}`;
 
-/** Proteína: UM toque registra 30 g (um shake) na Comida; a estimativa entra na hora e o servidor confere. Dá para ajustar na Comida. */
-const PROT_PASSO = { g: 30, kcal: 120 }; // 30 g de proteína × 4 kcal
-function Proteina30() {
-  const feito = useProgresso();
-  const registrar = () => {
-    const r = addFood(`Shake de proteína (${PROT_PASSO.g} g)`, undefined, { kcal: PROT_PASSO.kcal, prot: PROT_PASSO.g });
-    ajustarHoje({ comida: { kcal: r.kcal ?? 0, prot: r.prot ?? 0 } });
-    void feito.pronto();
-  };
-  return <div class="met-det-reg"><Botao v="pri" cheio onClick={registrar} progresso={feito.valor}>Registrar {PROT_PASSO.g} g de proteína</Botao></div>;
-}
+/** Proteína: não grava nada aqui (decisão do dono): leva ao composer da Comida, no dia de hoje (`#comida` sem data). */
+const Proteina = () => <div class="met-det-reg"><Botao v="pri" cheio href="#comida" onClick={() => closeSheet()}>Registrar comida</Botao></div>;
 
 /** Garante o Diário carregado (a folha pode abrir antes de a faixa ou a tela do Diário pedir). */
 function useDiario() { useEffect(() => { if (!D.loaded) void (SERVER ? loadDiario() : bootDiario()); }, []); }
@@ -71,18 +62,32 @@ const LIMITE = "O limite é 10 L de água por dia.";
 /** Sono e kcal não se registram aqui (o check-in mora no Diário, a comida na Comida): o botão leva ao lugar. */
 function Sono() {
   useDiario();
-  const tem = !!checkinOf(hojeDiario());
-  return <div class="met-det-reg"><Botao v="pri" cheio href="#diario" onClick={() => closeSheet()}>{tem ? "Ver o Diário" : "Fazer check-in"}</Botao></div>;
+  const dia = hojeDiario(), tem = !!checkinOf(dia);
+  // o Diário lembra o dia que ficou selecionado: o botão fala do check-in de HOJE, então seleciona hoje antes de ir
+  const ir = () => { if (D.sel !== dia) { D.sel = dia; commit(); } closeSheet(); };
+  return <div class="met-det-reg"><Botao v="pri" cheio href="#diario" onClick={ir}>{tem ? "Ver o Diário" : "Fazer check-in"}</Botao></div>;
 }
 const Kcal = () => <div class="met-det-reg"><Botao v="pri" cheio href="#comida" onClick={() => closeSheet()}>Abrir a Comida</Botao></div>;
 
 /** O número que cada caixa mostra, na forma da frase (valorDia dá "96 g", "1,6 L", "7h12"). */
 const mediaTexto = (id: C.MetricaId, m: number | null) => (m == null ? null : id === "agua" ? `${fmt(m, 1)} L` : valorDia(id, m));
 
+/** Lê só a comida de hoje e ACRESCENTA ao que o aparelho já tem (nunca troca nem apaga): uma linha local que ainda está na fila de escrita
+ *  não existe no servidor e não pode sumir. Linha do servidor que já está aqui (mesmo id, ou mesma refeição e texto de uma linha local
+ *  que acabou de subir) não entra duas vezes. */
+export async function lerComidaDeHoje() {
+  try {
+    const r = await api<{ entries: typeof S.food }>("GET", `/api/food?from=${today}&to=${today}`);
+    const tem = S.food as { id: string; date: string; meal?: string | null; text?: string }[];
+    const novas = (r.entries as typeof tem).filter((e) => !tem.some((l) => l.id === e.id || (l.date === e.date && l.meal === e.meal && l.text === e.text)));
+    if (novas.length) { S.food = [...S.food, ...novas]; commit(); }
+  } catch { /* offline: fica o que há */ }
+}
+
 export function Folha({ id }: { id: C.MetricaId }) {
   const v = H.view;
   // #544 a frase lista as refeições de hoje: na Hoje o aparelho ainda não tem a comida do dia (só a Comida a carrega), então lê só hoje
-  useEffect(() => { if ((id === "prot" || id === "kcal") && SERVER) void recarregarDiaComida(today); }, [id]);
+  useEffect(() => { if ((id === "prot" || id === "kcal") && SERVER) void lerComidaDeHoje(); }, [id]);
   if (!v) return null;
   const m = C.metricasDoDia({ hoje: today, medias: v.medias, comida: v.comida }).find((x) => x.id === id);
   if (!m) return null;
@@ -104,6 +109,6 @@ export function Folha({ id }: { id: C.MetricaId }) {
     {FILL[id] === "barra" && <Enche m={m} />}
     <Dica estado={m.dica.estado} texto role="note">{frase}</Dica>
     <BarrasSemana dias={dias} metaPct={s.meta != null ? Math.round((s.meta / teto) * 100) : null} rotulo={`${m.nome} nos últimos 7 dias. ${desc}`} />
-    {id === "prot" ? <Proteina30 /> : id === "agua" ? <Agua250 /> : id === "kcal" ? <Kcal /> : <Sono />}
+    {id === "prot" ? <Proteina /> : id === "agua" ? <Agua250 /> : id === "kcal" ? <Kcal /> : <Sono />}
   </div>;
 }

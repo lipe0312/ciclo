@@ -68,9 +68,10 @@ export default function Hoje() {
   const perfil = v && C.cartaoCompletePerfil({ falta: falta.length, adiadoEm: perfilAdiadoEm(v), hoje: today }) === "mostrar";
   // #63 sem treino (o servidor não gerou a semana; demonstração `?demo&vazio`): só o começo guiado, sem treino aleatório
   if (hojeVazio()) return <>{cab}<AvisoFalta secundario /><ComecoVazio falta={C.faltaParaGerar(S.profile)} /></>;
-  if (!v) return <>{cab}<Avisos itens={[<AvisoFalta secundario />, !falta.length && <FaixaCheckup secundario />, <LembreteNoSlot />, <AvisoIa />]} />{H.erro
+  // #544 os avisos (lembrete do Diário) vêm DEPOIS da grade, em qualquer estado (carregando, erro ou pronto): nunca no topo da coluna
+  if (!v) return <>{cab}{H.erro
     ? <EstadoLento tipo="erro" titulo="Não deu para carregar" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.{H.ref && ` Código ${H.ref}.`}</EstadoLento>
-    : <Esqueleto />}</>;
+    : <Esqueleto />}<div class="hm-resto"><Avisos itens={[<AvisoFalta secundario />, !falta.length && <FaixaCheckup secundario />, <LembreteNoSlot />, <AvisoIa />]} /></div></>;
   // um aviso por vez, nesta ordem (o 1º com conteúdo vence)
   const avisos = <Avisos itens={[<Compensa />, <AvisoFalta secundario />, getSemana() && <AvisoSemAcademia />,
     perfil ? <CompletePerfil falta={falta} /> : !falta.length && <FaixaCheckup secundario />,

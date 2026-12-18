@@ -14,6 +14,14 @@ test("refeições do dia: soma por refeição, na ordem do dia, sem refeição v
   assert.deepEqual(refeicoesDoDia([]), []);
 });
 
+test("dado ausente (null) não vira 0: a refeição sem proteína sai da frase de proteína, mas fica na de kcal", () => {
+  const r = refeicoesDoDia([{ meal: "cafe", kcal: 300, prot: null }, { meal: "almoco", kcal: 700, prot: 40 }]);
+  assert.deepEqual(r, [{ nome: "Café", kcal: 300, prot: null }, { nome: "Almoço", kcal: 700, prot: 40 }]);
+  assert.equal(fraseDoBox({ id: "prot", valor: "40 g", dica: "Faltam 100 g", media: null, refeicoes: r }), "Almoço 40 g. Faltam 100 g.");
+  assert.equal(fraseDoBox({ id: "kcal", valor: "1.000", dica: "Faltam 1.200 kcal", media: null, refeicoes: r }), "Café 300 · almoço 700 kcal. Faltam 1.200 kcal.");
+  assert.equal(fraseDoBox({ id: "prot", valor: "0 g", dica: "Faltam 140 g", media: null, refeicoes: refeicoesDoDia([{ meal: "cafe", kcal: 300, prot: null }]) }), "Faltam 140 g.");
+});
+
 test("frase de proteína: as refeições com gramas e o que falta", () => {
   const r = refeicoesDoDia(rows);
   assert.equal(fraseDoBox({ id: "prot", valor: "96 g", dica: "Faltam 44 g", media: null, refeicoes: r }), "Café 28 g · almoço 42 g · lanche 26 g. Faltam 44 g.");
@@ -26,14 +34,15 @@ test("frase de kcal: as refeições com kcal (milhar com ponto) e a dica", () =>
     "Café 520 · almoço 680 · lanche 1.210 kcal. Faltam 890 kcal.");
 });
 
-test("frase de água: copos de 250 ml e a média; sem registro, só a média", () => {
-  assert.equal(fraseDoBox({ id: "agua", valor: "1,5 L", litros: 1.5, dica: "Média da semana: 2 L", media: "2 L", refeicoes: [] }), "6 copos de 250 ml hoje. Média da semana: 2 L.");
-  assert.equal(fraseDoBox({ id: "agua", valor: "0,25 L", litros: 0.25, dica: "", media: null, refeicoes: [] }), "1 copo de 250 ml hoje.");
+test("frase de água: o volume registrado em L (nunca copos arredondados) e a média; sem registro, só a média", () => {
+  assert.equal(fraseDoBox({ id: "agua", valor: "1,5 L", litros: 1.5, dica: "Média da semana: 2 L", media: "2 L", refeicoes: [] }), "1,5 L registrados hoje. Média da semana: 2 L.");
+  assert.equal(fraseDoBox({ id: "agua", valor: "0,4 L", litros: 0.4, dica: "", media: null, refeicoes: [] }), "0,4 L registrados hoje.");
+  assert.equal(fraseDoBox({ id: "agua", valor: "0,3 L", litros: 0.25, dica: "", media: null, refeicoes: [] }), "0,25 L registrados hoje.");
   assert.equal(fraseDoBox({ id: "agua", valor: null, dica: "Sem registro hoje", media: "2 L", refeicoes: [] }), "Nada registrado hoje. Média da semana: 2 L.");
 });
 
 test("frase de sono: o que dormiu, a meta e a média; sem check-in, diz isso", () => {
-  assert.equal(fraseDoBox({ id: "sono", valor: "7h12", dica: "Ok", media: "7h05", refeicoes: [] }), "Dormiu 7h12, meta 8h. Média da semana: 7h05.");
+  assert.equal(fraseDoBox({ id: "sono", valor: "7h12", dica: "Ok", media: "7h05", refeicoes: [] }), "Dormiu 7h12, meta 8h. Ok. Média da semana: 7h05.");
   assert.equal(fraseDoBox({ id: "sono", valor: "6h00", dica: "Faltam 2 h", media: "7h05", refeicoes: [] }), "Dormiu 6h00, meta 8h. Faltam 2 h. Média da semana: 7h05.");
   assert.equal(fraseDoBox({ id: "sono", valor: null, dica: "Sem registro hoje", media: "6h48", refeicoes: [] }), "Sem check-in hoje. Média da semana: 6h48.");
   assert.equal(fraseDoBox({ id: "sono", valor: null, dica: "Sem registro hoje", media: null, refeicoes: [] }), "Sem check-in hoje.");

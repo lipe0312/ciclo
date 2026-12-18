@@ -30,6 +30,7 @@ before(async () => {
     stdin: { contents: `export { Metricas } from "./src/screens/hoje/metricas.tsx";
       export { H } from "./src/screens/hoje/estado.ts";
       export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
+      export { lerComidaDeHoje } from "./src/screens/hoje/metrica-folha.tsx";
       export { S, today, useStore } from "./src/lib/store/index.ts";
       export { alcoolNoDia, respostaAlcool, responderAlcool } from "./src/lib/store/regras.ts";
       export { emptyCheckout, saveCheckout } from "./src/lib/diario/estado.ts";
@@ -43,7 +44,7 @@ before(async () => {
 });
 const tick = () => new Promise((r) => setTimeout(r, 15));
 
-test("Proteína sem registro: o toque abre a folha com o registro rápido; registrar muda a caixa na hora", async () => {
+test("Proteína sem registro: o toque abre o cartão com UM botão Registrar comida que só leva à Comida (não grava)", async () => {
   const raiz = doc.createElement("div") as No;
   doc.querySelector = (s: string) => (s === ".sheet" ? raiz.porClasse("sheet")[0] : null);
   M.H.view = { medias: [], comida: { hoje: { kcal: 0, prot: 0, logged: false }, media: { days: [] }, avgKcal: null, avgProt: null, kcalPct: null, protPct: null, daysLogged: 0, metaKcal: 2200, metaProt: 140 } };
@@ -60,19 +61,16 @@ test("Proteína sem registro: o toque abre a folha com o registro rápido; regis
   const folha = raiz.porClasse("met-det")[0];
   assert.ok(folha, "a folha abriu");
   assert.match(texto(folha), /Proteína/); assert.match(texto(folha), /Nada registrado hoje\./);
-  assert.equal(folha.todos().filter((e) => e.tagName.toLowerCase() === "a").length, 0, "#525 a folha é curta: sem link para outra tela");
   assert.ok(folha.porClasse("met-ic").length >= 1, "#525 o ícone da folha vai na pastilha");
-  // #544 UM botão, sem campo: "Registrar 30 g de proteína"
+  // #544 UM botão, sem campo, e ele NÃO grava: "Registrar comida" abre a Comida de hoje (#comida, sem data)
   assert.equal(folha.todos().filter((e) => e.tagName.toLowerCase() === "input").length, 0, "#544 sem campo de texto na folha");
-  const botoes = folha.todos().filter((e) => e.tagName.toLowerCase() === "button" && e.getAttribute("aria-label") !== "Fechar");
-  assert.equal(botoes.length, 1, "#544 um botão só");
-  assert.match(texto(botoes[0]), /Registrar 30 g de proteína/);
+  const acoes = folha.todos().filter((e) => ["a", "button"].includes(e.tagName.toLowerCase()) && e.getAttribute("aria-label") !== "Fechar");
+  assert.equal(acoes.length, 1, "#544 um botão só");
+  assert.match(texto(acoes[0]), /Registrar comida/);
+  assert.equal(acoes[0].getAttribute("href"), "#comida", "#544 o dia de hoje (sem data na rota)");
   const antes = M.S.food.length;
-  botoes[0].click(); await tick();
-  assert.equal(M.S.food.length, antes + 1, "entrou na Comida");
-  assert.equal(M.S.food.at(-1).prot, 30);
-  assert.equal(M.H.view.comida.hoje.logged, true);
-  assert.match(caixa().getAttribute("aria-label")!, /^Proteína: \d+ g hoje\./);
+  acoes[0].click(); await tick();
+  assert.equal(M.S.food.length, antes, "#544 o botão não grava nada");
   M.render(null, raiz);
 });
 
@@ -85,4 +83,18 @@ test("#544 a cascata dos boxes roda só na 1ª montagem da sessão; voltar à Ho
     M.render(null, raiz);
     assert.ok(cls.includes("volta"), `montagem ${i + 2}: sem cascata (${cls})`);
   }
+});
+
+test("#544 reler a comida de hoje só ACRESCENTA: a linha local ainda na fila não some, a do servidor não entra em dobro", async () => {
+  const hoje = M.today;
+  const fila = { id: "local-na-fila", date: hoje, text: "2 ovos", kcal: 150, prot: 12, meal: "cafe", source: "local", confidence: null };
+  const subiu = { id: "srv-1", date: hoje, text: "arroz e frango", kcal: 600, prot: 40, meal: "almoco", source: "local", confidence: null };
+  M.S.food = [fila, subiu];
+  const resposta = [{ ...subiu }, { id: "srv-2", date: hoje, text: "iogurte", kcal: 120, prot: 8, meal: "lanche", source: "web", confidence: null },
+    { id: "srv-3", date: hoje, text: "2 ovos", kcal: 150, prot: 12, meal: "cafe", source: "web", confidence: null }]; // a fila acabou de subir com outro id
+  const f0 = g.fetch;
+  g.fetch = async (path: string) => (path.startsWith("/api/food?") ? Response.json({ entries: resposta }) : f0(path));
+  await M.lerComidaDeHoje();
+  g.fetch = f0;
+  assert.deepEqual(M.S.food.map((e: any) => e.id).sort(), ["local-na-fila", "srv-1", "srv-2"]);
 });
