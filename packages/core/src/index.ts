@@ -89,3 +89,4 @@ export * from "./comida-conversa-estado.ts"; // #425 estado da conversa da Comid
 export * from "./faixa-aneis.ts";
 export * from "./treino-folhas.ts";
 export * from "./selecao.ts"; // #516/#519 motion de seleção: aba que desliza, bolinha do Liga, menu que nasce do botão
+export * from "./corpo-saude.ts";

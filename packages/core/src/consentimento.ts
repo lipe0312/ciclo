@@ -43,7 +43,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-12", sha256: "2d305d66ee167e44432d02a3cf05d937a9dadf5ba7cbe58059a26cf4b5a5d059", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-12", sha256: "d65c35e7ccb63c7a98c110f982a79ef52e37c4f0115a8b65803e4ef1ae2735d0", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) só para montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhar com terceiros para outros fins.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
