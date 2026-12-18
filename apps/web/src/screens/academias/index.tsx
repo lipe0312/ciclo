@@ -87,12 +87,12 @@ function Lugar({ g }: { g: Gym }) {
   const ponto = g.lat != null && g.lng != null ? { lat: g.lat, lng: g.lng } : null, d = dias(g.id);
   const eqs = C.EQUIPMENT.filter((e) => g.equipment.includes(e.id));
   return <>
-    <div class="row between start" style="margin-bottom:10px;gap:12px">
-      <div style="min-width:0"><p class="kicker">{kindNm(g.kind)}</p><h1 style="margin:2px 0 4px">{g.name}</h1>
+    <div class="row between start lug-cab">
+      <div class="lug-tit"><p class="kicker">{kindNm(g.kind)}</p><h1>{g.name}</h1>
         <p class="sub">{g.address || "Sem endereço"}</p></div>
       <Botao href={href("academias", [g.id, "editar"])}><Icon id="edit" />Editar</Botao></div>
     <OfertaRefazer gymId={g.id} nome={g.name} />
-    <div class={`lug-grade${ponto ? "" : " sem-mapa"}`}>
+    <div class={`lug-grade${ponto ? (eqs.length >= 5 ? "" : " compacta") : " sem-mapa"}`}>
       <Painel cls="lug-a-mapa" titulo="No mapa" acoes={ponto ? <><Botao href={linkMapa(ponto)} target="_blank" rel="noopener noreferrer"><Icon id="target" />Abrir no OpenStreetMap</Botao><BotaoLocal g={g} temPonto /></> : <BotaoLocal g={g} temPonto={false} />}>
         {ponto ? <Mapa ponto={ponto} rotulo={`Mapa com a localização de ${g.name}`} /> : <p class="small sub">Sem ponto marcado no mapa.</p>}</Painel>
       <Painel cls="lug-a-rotina" titulo="Rotina">

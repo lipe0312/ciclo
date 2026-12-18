@@ -22,6 +22,9 @@
    lado a lado e os aparelhos embaixo, em colunas */
 @media (min-width:960px){
   .lug-grade{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"mapa aps" "rotina aps"}
+  .lug-a-aps{align-self:start}
+  .lug-grade.compacta{grid-template-areas:"mapa mapa" "rotina aps"}
+  .lug-grade.compacta .lug-a-aps,.lug-grade.sem-mapa .lug-a-aps{align-self:stretch}
   .lug-grade.sem-mapa{grid-template-areas:"mapa rotina" "aps aps"}
   .lug-grade.sem-mapa .lug-aps{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));column-gap:var(--sp-6)}
   .lug-grade.sem-mapa .lug-aps>.linha{border-top:0;border-bottom:1px solid var(--borda);margin-top:0}
@@ -33,7 +36,11 @@
 .lug-fim{display:flex;justify-content:flex-end;margin-top:var(--sp-5)}
 .lug-apagar-a{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-4)}
 .lug-apagar-a .botao{flex:1 1 auto}
-.lug-pp .barra{--barra-sep:var(--bg)}
+.lug-mapa-erro{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2)}
+.lug-cab{margin-bottom:var(--sp-3);gap:var(--sp-3)}
+.lug-tit{flex:1;min-width:0}
+.lug-tit h1{margin:2px 0 4px;overflow-wrap:anywhere}
+.lug-cab>.botao{flex:none}
 .lug-midias{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 .lug-midia video,.lug-midia img{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:10px;background:var(--sup-3)}
 .lug-midia .mbox{width:100%;height:120px;border-radius:10px;background:var(--sup-3);display:grid;place-items:center}

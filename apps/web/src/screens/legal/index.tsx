@@ -5,12 +5,12 @@ import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
-import { Icon, Seg } from "../../lib/ui/index.tsx";
+import { Icon } from "../../lib/ui/index.tsx";
 import "../entrar/entrar.css";
 import "./legal.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
-import { Marca } from "../../lib/marca/index.tsx";
+import { Simbolo } from "../../lib/marca/index.tsx";
 
 interface Legal { controlador: { nome: string | null; email: string | null }; versoes: Record<C.DocLegal, string> }
 const dataBR = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
@@ -59,11 +59,15 @@ export default function Legal({ route }: { route: Route }) {
   const [legal, setLegal] = useState<Legal | null>(null);
   useEffect(() => { if (SERVER) api<Legal>("GET", "/auth/legal").then(setLegal).catch(() => setLegal(null)); }, []);
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
-  const outro = (d: C.DocLegal) => { location.hash = `#${d}`; };
   return <div class="entrar legal">
-    <Marca cls="entrar-brand" />
+    {/* o nome na marca é o mesmo do texto jurídico ("o Ciclo"): trocar para Myko Health junto com o texto fica pendente (#274, marca provisória) */}
+    <div class="brand entrar-brand"><Simbolo px={28} /><span class="wm">Ciclo</span></div>
     <header><p class="kicker">Documentos legais</p><h1>{doc === "termos" ? "Termos de uso" : "Privacidade"}</h1></header>
-    <Seg<C.DocLegal> label="Documentos" value={doc} onPick={outro} opts={[["termos", "Termos de uso"], ["privacidade", "Privacidade"]]} />
+    {/* links de verdade (abrem em outra aba), com o visual do Seg */}
+    <nav class="seg legal-abas" aria-label="Documentos">
+      <a href="#termos" aria-current={doc === "termos" ? "page" : undefined}>Termos de uso</a>
+      <a href="#privacidade" aria-current={doc === "privacidade" ? "page" : undefined}>Privacidade</a>
+    </nav>
     <Cartao tag="article" cls="legal-doc">{doc === "termos" ? <Termos /> : <Privacidade controlador={legal?.controlador} />}</Cartao>
     <nav class="legal-nav" aria-label="Voltar">
       <Botao onClick={voltar}><Icon id="back" />Voltar</Botao>

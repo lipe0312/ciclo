@@ -5,6 +5,8 @@
 .legal .entrar-brand{margin-bottom:0}
 .legal header h1{margin-top:var(--sp-1)}
 .legal .seg{align-self:flex-start}
+.legal-abas a{display:inline-flex;align-items:center;min-height:var(--alvo);min-width:var(--alvo);padding:0 var(--sp-3);border-radius:var(--r-8);font-weight:700;color:var(--sub);text-decoration:none}
+.legal-abas a[aria-current="page"]{background:var(--sup);color:var(--txt);box-shadow:0 0 0 1px var(--borda)}
 .legal-doc{padding:var(--sp-5)}
 .legal-doc .legal-txt{font-size:16px;line-height:1.6;max-width:68ch}
 .legal-doc .legal-txt>p:first-child{margin:0 0 var(--sp-2);font-size:13px;color:var(--sub)}

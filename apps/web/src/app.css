@@ -480,6 +480,7 @@ a.altlink{color:inherit;text-decoration:none}
 .pp-top{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-bottom:var(--sp-3)}
 .pp-bar{height:8px;border-radius:var(--r-chip);background:var(--sup-3);overflow:hidden}
 .pp-bar i{display:block;height:100%;background:var(--acc-bg);border-radius:var(--r-chip);transition:width var(--dur-2)}
+.pp>.barra{--barra-sep:var(--bg)} /* a barra (lib/ui) do Perfil de treino e dos assistentes: o vão de 3 px é da cor da página */
 .pp-q{margin-top:var(--sp-4c);font-size:clamp(24px,6vw,30px)}
 .pp-sub{margin:var(--sp-1b) 0 var(--sp-4b)}
 .pp-body{min-height:160px}

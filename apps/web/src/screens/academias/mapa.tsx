@@ -25,7 +25,7 @@ export function Mapa({ ponto, onPick, foco, rotulo }: { ponto: Ponto | null; onP
   const el = useRef<HTMLDivElement>(null);
   const st = useRef<{ map: any; pin: any; L: any } | null>(null);
   const pick = useRef(onPick); pick.current = onPick;
-  const [erro, setErro] = useState(false);
+  const [erro, setErro] = useState(false), [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let morto = false;
@@ -47,7 +47,7 @@ export function Mapa({ ponto, onPick, foco, rotulo }: { ponto: Ponto | null; onP
       } catch { setErro(true); }
     })();
     return () => { morto = true; st.current?.map.remove(); st.current = null; };
-  }, []);
+  }, [tentativa]);
 
   // o ponto mudou por fora (busca, localização, "usar o centro"): move o pino; o mapa só viaja quando `foco` muda
   useEffect(() => {
@@ -56,7 +56,9 @@ export function Mapa({ ponto, onPick, foco, rotulo }: { ponto: Ponto | null; onP
   }, [ponto?.lat, ponto?.lng]);
   useEffect(() => { const s = st.current; if (s && foco && ponto) s.map.setView([ponto.lat, ponto.lng], 17); }, [foco?.n]);
 
-  if (erro) return <Dica estado="atencao" texto role="alert">Não consegui carregar o mapa (sem internet?). Dá para continuar e marcar o ponto depois.</Dica>;
+  if (erro) return <div class="lug-mapa-erro">
+    <Dica estado="atencao" texto role="alert">Não consegui carregar o mapa (sem internet?). Dá para continuar e marcar o ponto depois.</Dica>
+    <Botao onClick={() => { setErro(false); setTentativa((n) => n + 1); }}><Icon id="cycle" />Tentar de novo</Botao></div>;
   return <div class="lug-map" ref={el} role="application" aria-label={rotulo} />;
 }
 

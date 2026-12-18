@@ -8,7 +8,7 @@ import { Marca } from "../../lib/marca/index.tsx"; // só SVG, sem estado: cabe 
 import { Dica } from "../../lib/ui/dica.tsx";
 
 interface Info { destino: string; verificado: boolean; conta: { id?: string; nome: string | null } | null; escopos?: string[] }
-type Fase = "carregando" | "pronto" | "voltando" | "vencido";
+type Fase = "carregando" | "pronto" | "voltando" | "vencido" | "erro";
 
 // #81 escopos: ler sempre; escrever só quando o app pediu (o servidor manda os escopos do pedido)
 const PODE_LER = ["Ler: seu perfil, treinos, comida, check-ins e o histórico do Ciclo"];
@@ -25,9 +25,14 @@ export function Autorizar({ req }: { req: string }) {
   const [busy, setBusy] = useState(false);
 
   // #322 a conta mostrada é a que o Face ID e o decidir amarram (contaDaTela); recarregar troca as duas juntas
+  // "vencido" só quando o servidor disser (404 code "vencido"); falha de rede ou 5xx é erro temporário, com "Tentar de novo"
   const carregar = () => api<Info>("GET", `/oauth/pedido/${encodeURIComponent(req)}`)
     .then((i) => { contaDaTela.id = i.conta?.id ?? null; setInfo(i); setFase("pronto"); return true; })
-    .catch((e) => { setFase("vencido"); setErro(e instanceof ErroApi ? e.message : "Sem conexão. Tente de novo."); return false; });
+    .catch((e) => {
+      const venceu = e instanceof ErroApi && e.code === "vencido";
+      setFase(venceu ? "vencido" : "erro"); setErro(e instanceof ErroApi ? e.message : "Sem conexão. Tente de novo."); return false;
+    });
+  const tentarDeNovo = () => { setErro(""); setFase("carregando"); void carregar(); };
   useEffect(() => { if (/^[0-9a-f]{32}$/.test(req)) carregar(); else { setFase("vencido"); setErro("Link incompleto: volte ao app que pediu a conexão e tente de novo."); } }, []);
 
   async function decidir(permitir: boolean, jaFezFaceId = false): Promise<void> {
@@ -58,6 +63,12 @@ export function Autorizar({ req }: { req: string }) {
   return <main class="aut">
     <Marca cls="aut-marca" />
     {fase === "carregando" && <p class="sub" role="status">Carregando…</p>}
+    {fase === "erro" && <section class={classeCartao({ cls: "aut-card" })}>
+      <h1>Não deu para carregar</h1>
+      <Dica estado="atencao" texto role="alert">{erro}</Dica>
+      <p class="small sub aut-p">Nada foi permitido. Tente de novo; se continuar, volte ao app que pediu a conexão.</p>
+      <button type="button" class={classeBotao({ v: "pri", cheio: true, cls: "aut-btn" })} onClick={tentarDeNovo}>Tentar de novo</button>
+    </section>}
     {fase === "vencido" && <section class={classeCartao({ cls: "aut-card" })}>
       <h1>Não deu para continuar</h1>
       <p class="sub aut-p" role="alert">{erro}</p>
@@ -65,23 +76,28 @@ export function Autorizar({ req }: { req: string }) {
     </section>}
     {fase === "voltando" && <section class={classeCartao({ cls: "aut-card" })}><h1>Pronto</h1><p class="sub aut-p" role="status">Voltando para {info?.destino ?? "o app"}…</p></section>}
     {fase === "pronto" && info && <section class={classeCartao({ vidro: true, cls: "aut-card" })} aria-labelledby="autTitulo">
-      <p class="kicker">Conectar ao Ciclo</p>
-      <h1 id="autTitulo">Permitir acesso ao seu Ciclo?</h1>
-      <div class={`aut-destino${info.verificado ? "" : " nao"}`}>
-        <span class="tiny sub">O acesso vai para</span>
-        <b class="aut-host">{info.destino}</b>
-        {info.verificado
-          ? <Dica estado="feito" as="span">destino verificado</Dica>
-          : <Dica estado="atencao" as="span" role="alert">app não verificado: só permita se foi você que abriu isto no seu computador</Dica>}
+      <header class="aut-cab">
+        <p class="kicker">Conectar ao Ciclo</p>
+        <h1 id="autTitulo">Permitir acesso ao seu Ciclo?</h1>
+      </header>
+      {/* o vidro é só a moldura (camada de controle); o que a pessoa precisa conferir fica numa superfície sólida */}
+      <div class={classeCartao({ cls: "aut-corpo" })}>
+        <div class={`aut-destino${info.verificado ? "" : " nao"}`}>
+          <span class="tiny sub">O acesso vai para</span>
+          <b class="aut-host">{info.destino}</b>
+          {info.verificado
+            ? <Dica estado="feito" as="span">destino verificado</Dica>
+            : <Dica estado="atencao" as="span" role="alert">app não verificado: só permita se foi você que abriu isto no seu computador</Dica>}
+        </div>
+        <ul class="aut-lista">{podeDe(info).map((t) => <li key={t}>{t}</li>)}</ul>
+        {!(info.escopos ?? ["escrever"]).includes("escrever") && <p class="tiny sub aut-p">Só leitura: esta conexão não vai registrar nem mudar nada.</p>}
+        <p class="tiny sub aut-p">Nada é apagado pela conexão: apagar dados é só no app. Você desliga quando quiser em Perfil → Sua IA.</p>
+        {info.conta && <p class="small aut-p">Conta: <b>{info.conta.nome ?? "sua conta"}</b></p>}
+        {!info.conta && <p class="tiny sub aut-p">Ainda não tem conta no Ciclo? Peça um convite a quem administra o seu app.</p>}
       </div>
-      <ul class="aut-lista">{podeDe(info).map((t) => <li key={t}>{t}</li>)}</ul>
-      {!(info.escopos ?? ["escrever"]).includes("escrever") && <p class="tiny sub aut-p">Só leitura: esta conexão não vai registrar nem mudar nada.</p>}
-      <p class="tiny sub aut-p">Nada é apagado pela conexão: apagar dados é só no app. Você desliga quando quiser em Perfil → Sua IA.</p>
-      {info.conta && <p class="small aut-p">Conta: <b>{info.conta.nome ?? "sua conta"}</b></p>}
       {!temPasskey() && <Dica estado="atencao" texto role="alert">Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado.</Dica>}
       <button type="button" class={classeBotao({ v: "pri", grande: true, cheio: true, cls: "aut-btn" })} disabled={busy} onClick={() => decidir(true)}>Permitir com Face ID</button>
       <button type="button" class={classeBotao({ cheio: true, cls: "aut-btn" })} disabled={busy} onClick={() => decidir(false)}>Agora não</button>
-      {!info.conta && <p class="tiny sub aut-p">Ainda não tem conta no Ciclo? Peça um convite a quem administra o seu app.</p>}
       {erro && <Dica estado="atencao" texto role="alert">{erro}</Dica>}
     </section>}
   </main>;
