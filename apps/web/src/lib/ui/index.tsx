@@ -15,7 +15,7 @@ export const Chip = ({ on, onClick, children, label }: { on?: boolean; onClick?:
  *  período, métrica); resposta de formulário fica sem (é só estado). */
 export function Seg<T>({ opts, value, onPick, label, cls = "", desliza = false }: { opts: [T, string][]; value: T | null; onPick: (v: T) => void; label?: string; cls?: string; desliza?: boolean }) {
   const ref = useRef<HTMLDivElement>(null), chave = JSON.stringify(value) ?? "";
-  useDesliza(ref, desliza, chave);
+  useDesliza(ref, desliza, chave, desliza ? opts.map(([, l]) => l).join("|") : "");
   return <div class={`seg ${desliza ? "desliza " : ""}${cls}`} role="group" aria-label={label} ref={ref}>
     {desliza && <span class="seg-ind" aria-hidden="true" />}
     {opts.map(([v, l]) => <button type="button" key={String(v)} aria-pressed={JSON.stringify(v) === chave} onClick={() => onPick(v)}>{l}</button>)}

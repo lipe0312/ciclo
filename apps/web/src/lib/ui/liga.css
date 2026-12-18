@@ -15,5 +15,5 @@
 .liga[aria-checked="true"]:disabled .liga-bola{background:var(--sub)}
 .liga[aria-disabled="true"]{cursor:progress}
 /* Econômico: só corre (a mola vira 200 ms sem quique pelos tokens), sem esticar */
-:root[data-graf="eco"] .liga .liga-bola{animation:none}
-@media (prefers-reduced-motion:reduce){.liga .liga-bola,:root .liga[data-mexeu] .liga-bola{transition:none;animation:none}}
+:root[data-graf="eco"] .liga[data-mexeu] .liga-bola,:root[data-graf="eco"] .liga .liga-bola{animation:none} /* mais específico que o estique (data-mexeu + aria-checked) e depois dele */
+@media (prefers-reduced-motion:reduce){.liga .liga-bola,:root .liga[data-mexeu][aria-checked] .liga-bola{transition:none;animation:none}}

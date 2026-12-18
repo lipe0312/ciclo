@@ -2,7 +2,7 @@
 // no caminho e o menu que nasce do botão. Números e regras puras: as peças de apps/web/src/lib/ui só aplicam.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ABA, ECO_CURVA, ECO_MS, LIGA, MOLAS, passoMenu, planoAba, posicaoMenu, quadrosAba } from "../src/index.ts";
+import { ABA, ECO_CURVA, ECO_MS, LIGA, MENU_MARGEM, MOLAS, passoMenu, planoAba, posicaoMenu, quadrosAba } from "../src/index.ts";
 
 const alto = { nivel: "alto", reduzir: false } as const;
 const eco = { nivel: "eco", reduzir: false } as const;
@@ -67,10 +67,18 @@ test("Liga: a bolinha estica no caminho (≤ 1,35) e afina pouco; no fim é redo
 
 test("menu nasce do botão: abre para o lado com mais espaço e a origem fica no meio do botão", () => {
   const tela = { w: 390, h: 844 };
-  const embaixoEsq = posicaoMenu({ x: 12, y: 760, w: 44, h: 44 }, tela);
-  assert.deepEqual(embaixoEsq, { lado: "cima", alinha: "inicio", origem: "22px bottom" });
-  const emCimaDir = posicaoMenu({ x: 334, y: 20, w: 44, h: 44 }, tela);
-  assert.deepEqual(emCimaDir, { lado: "baixo", alinha: "fim", origem: "calc(100% - 22px) top" });
+  const embaixoEsq = posicaoMenu({ x: 12, y: 760, w: 44, h: 44 }, tela, 240);
+  assert.deepEqual(embaixoEsq, { lado: "cima", x: 0, origem: "22px bottom" });
+  const emCimaDir = posicaoMenu({ x: 334, y: 20, w: 44, h: 44 }, tela, 240);
+  assert.deepEqual(emCimaDir, { lado: "baixo", x: -196, origem: "218px top" }); // borda direita do menu = do botão (378)
+});
+
+test("menu cabe na tela: 390 px, botão em x 170 e menu de 240 px ficam a ≥ 8 px das bordas, origem ainda no meio do botão", () => {
+  const b = { x: 170, y: 700, w: 44, h: 44 }, p = posicaoMenu(b, { w: 390, h: 844 }, 240), esq = b.x + p.x;
+  assert.ok(esq >= MENU_MARGEM && esq + 240 <= 390 - MENU_MARGEM, String(esq));
+  assert.equal(p.origem, `${b.x + b.w / 2 - esq}px bottom`);
+  const largo = posicaoMenu(b, { w: 390, h: 844 }, 600); // maior que a tela: encosta na margem esquerda (o CSS limita a largura)
+  assert.equal(b.x + largo.x, MENU_MARGEM);
 });
 
 test("menu pelo teclado: setas andam em volta, Home e End vão às pontas, outra tecla não mexe", () => {

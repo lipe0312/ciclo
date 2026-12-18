@@ -42,12 +42,17 @@ export function planoAba(de: Faixa, para: Faixa, m: Movimento): { quadros: Quadr
 /** Passo 1 · Liga: no meio do caminho (`meio` da duração) a bolinha estica na direção do movimento e afina na outra; chega redonda. */
 export const LIGA = { estica: 1.3, afina: 0.9, meio: 0.4 } as const;
 
-/** Passo 7 · O menu abre para o lado com mais espaço (cima/baixo) e alinhado ao lado do botão; a origem fica no meio do botão. */
-export function posicaoMenu(botao: { x: number; y: number; w: number; h: number }, tela: { w: number; h: number }):
-  { lado: "cima" | "baixo"; alinha: "inicio" | "fim"; origem: string } {
-  const lado = botao.y + botao.h / 2 > tela.h / 2 ? "cima" : "baixo", alinha = botao.x + botao.w / 2 > tela.w / 2 ? "fim" : "inicio";
-  const meio = `${r2(botao.w / 2)}px`, y = lado === "cima" ? "bottom" : "top";
-  return { lado, alinha, origem: `${alinha === "inicio" ? meio : `calc(100% - ${meio})`} ${y}` };
+/** Passo 7 · distância mínima do menu às bordas da tela (px). */
+export const MENU_MARGEM = 8;
+/** Passo 7 · O menu abre para o lado com mais espaço (cima/baixo); na horizontal, alinha com o lado do botão que dá mais espaço e é
+ *  preso a 8 px das bordas da tela. `x` é o deslocamento da borda esquerda do menu em relação à do botão; a origem do crescimento
+ *  fica no meio do botão, em coordenadas do menu. */
+export function posicaoMenu(botao: { x: number; y: number; w: number; h: number }, tela: { w: number; h: number }, largura: number):
+  { lado: "cima" | "baixo"; x: number; origem: string } {
+  const lado = botao.y + botao.h / 2 > tela.h / 2 ? "cima" : "baixo", centro = botao.x + botao.w / 2;
+  const desejada = centro > tela.w / 2 ? botao.x + botao.w - largura : botao.x;
+  const esq = Math.max(MENU_MARGEM, Math.min(desejada, tela.w - MENU_MARGEM - largura));
+  return { lado, x: r2(esq - botao.x) + 0, origem: `${r2(centro - esq)}px ${lado === "cima" ? "bottom" : "top"}` };
 }
 
 /** Teclado no menu (padrão ARIA de menu): setas andam em volta, Home/End vão às pontas. Outra tecla: null. */

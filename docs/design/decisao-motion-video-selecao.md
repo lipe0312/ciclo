@@ -47,7 +47,9 @@ ficam em `apps/web/src/lib/ui/` (teste em `apps/web/test/selecao-516.test.ts`).
 - **Como anima:** só `transform` (`translateX` e `scaleX` com origem na borda esquerda), em 21 quadros calculados no core
   (`quadrosAba`) e tocados pela Web Animations em `linear`. A posição final vai direto no estilo. No Econômico, só desliza
   (200 ms, curva curta). Com reduzir movimento, troca seca. Toques seguidos partem de onde a marca está na tela. Sem JS (ou antes de
-  medir), a opção escolhida se pinta sozinha como antes.
+  medir), a opção escolhida se pinta sozinha como antes. Se a pessoa liga reduzir movimento no meio do deslize, a marca vai direto ao
+  fim. Rótulo ou largura das opções que mudam (mesmo com o grupo do mesmo tamanho) remedem a marca sem animar (`ResizeObserver` no
+  grupo e em cada opção).
 - **Onde:** abas Dia/Semana/Alimentos e Proteína/Calorias da Comida; Frente/Costas da Evolução por músculo; Semana/Mês do resumo de
   treino.
 - **API:** `<Seg desliza … />` (o resto do `Seg` não muda; `aria-pressed` continua nos botões e a marca é `aria-hidden`). A regra
@@ -57,14 +59,17 @@ ficam em `apps/web/src/lib/ui/` (teste em `apps/web/test/selecao-516.test.ts`).
 
 - **Porquê:** o app já faz isto nas folhas (crescem do elemento tocado, dica 2) e tem o M4 (`.entra-popover` de 0,95 com
   `--origem`). Faltava o menu curto preso ao botão como peça. Adaptado ao padrão: nasce de 0,95 (nunca de 0), com a origem no meio
-  do botão, abre para o lado com mais espaço e sai com `.sai-popover` (≈ 70% da entrada, M3). Sem quique (M10). Ações com texto ou
+  do botão, abre para o lado com mais espaço, fica a 8 px ou mais das bordas da tela e sai com `.sai-popover` (≈ 70% da entrada,
+  M3), já inerte (`inert`, `aria-hidden`, toques desligados). Sem quique (M10). Ações com texto ou
   mais de 6 itens continuam na folha.
-- **Como fecha:** no toque fora, no Esc (o foco volta ao botão) e ao escolher. Pelo teclado, Enter abre com o foco no 1º item e
-  setas, Home e End andam (`passoMenu`, core). Itens de 44 px.
+- **Foco e fechar (menu-button da WAI-ARIA):** abrir, por toque ou teclado, põe o foco no 1º item; setas, Home e End andam
+  (`passoMenu`, core). Esc e escolher fecham e devolvem o foco ao botão. Tab fecha e segue para o próximo da página. Tocar fora
+  fecha. Itens de 44 px.
 - **Onde:** o "+" do composer (Chat: anexar, nova conversa; Comida: os atalhos da tela).
 - **API:** `import { Menu } from "lib/ui/menu.tsx"` ·
   `<Menu rotulo="Atalhos" itens={[{ id, rotulo, icone?, onEscolher }]} gatilho={(p) => <BotaoIcone … {...p} />} cls? />`.
-  O `gatilho` recebe `aria-haspopup`, `aria-expanded` e `onClick`. A posição vem de `posicaoMenu(botão, tela)`, no core.
+  O `gatilho` recebe `aria-haspopup`, `aria-expanded` e `onClick`. A posição vem de `posicaoMenu(botão, tela, largura)`, no core,
+  que devolve `{ lado, x, origem }`.
 
 ## Passo 9 · Balão com peso (slider) → **não aplicável**
 
