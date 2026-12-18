@@ -20,6 +20,7 @@ O **controlador** (quem decide como seus dados são usados) é {{CONTROLADOR}}, 
 
 - **Cadastro:** nome, sobrenome, e-mail, sexo e data de nascimento.
 - **Saúde e treino (dado sensível):** peso, altura, medidas, dores, resultados e resumo de exames, comida e bebida, treinos e cargas, presença, humor, sono e notas que você escrever.
+- **Seu corpo (dado sensível):** peso, altura, "como você se vê" (o tipo de corpo que você escolhe) e "onde acumula gordura". Somados, dizem algo sobre a sua saúde, por isso entram no consentimento específico de saúde (seção 3), e não só no cadastro. Peso, altura e "como você se vê" vão para o **resumo de contexto que a IA que você conectar lê** (seção 4); sem IA conectada, ficam só no app.
 - **Fotos e vídeos:** só os que você mesmo enviar, dos seus exercícios.
 - **Academias e locais de treino:** o nome e a localização que você informar.
 - **Conta e segurança:** suas passkeys (chave pública, nunca sua biometria), códigos de recuperação (guardados só em forma de hash), sessões abertas, aparelhos, e um **hash do IP** (nunca o IP puro) no registro do aceite e nos limites contra abuso. O hash do IP **continua sendo dado pessoal**.
