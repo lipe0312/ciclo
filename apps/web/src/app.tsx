@@ -1,6 +1,6 @@
 // Casca do app: navegação, faixa de avisos, mini-barra, folha e toast. Cada tela vive em screens/<tela>/.
 import type { FunctionComponent } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, useStore } from "./lib/store/index.ts";
 import { planIsStale, regeneratePlan } from "./lib/store/regras.ts";
 import { SERVER, onQueue, souContaAdmin } from "./lib/api/index.ts";
@@ -17,7 +17,7 @@ import { BotaoMais, Pilula } from "./lib/pilula/index.tsx";
 import "./screens/entrar/instalar-evento.ts"; // #175/#245 guarda o beforeinstallprompt desde o pacote inicial (o Entrar baixa à parte)
 import { ehLocalhost } from "./lib/cenario/regras.ts";
 import { ToastDesfazer } from "./lib/conversa/desfazer.tsx";
-import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
+import { Voltar, posicaoNaPilha, useGestosVoltar } from "./lib/voltar/index.tsx";
 import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
 import Hoje from "./screens/hoje/index.tsx";
 import Treino, { TreinoLentas } from "./screens/treino/index.tsx";
@@ -83,6 +83,17 @@ function CenarioLento() {
   return B ? <B /> : null;
 }
 
+// #523 Direção da troca de rota (tela + partes): pura, a partir da rota anterior e da atual guardadas num ref (não há estado de módulo).
+// `par` alterna a cada troca para a animação reiniciar também em subrotas (a tela não remonta; ver .view.on[data-par] no app.css).
+interface TrocaDe { chave: string; screen: string; parts: readonly string[]; idx: number; dir: C.DirecaoTroca; par: 0 | 1 }
+function useDirecaoDaTroca(screen: string, parts: readonly string[]): { dir: C.DirecaoTroca; par: 0 | 1 } {
+  const ref = useRef<TrocaDe | null>(null);
+  const chave = `${screen}/${parts.join("/")}`, idx = posicaoNaPilha(), ant = ref.current;
+  if (!ant) ref.current = { chave, screen, parts, idx, dir: "lateral", par: 0 };
+  else if (ant.chave !== chave) ref.current = { chave, screen, parts, idx, dir: C.direcaoDaTroca(ant.screen, ant.parts, screen, parts, idx - ant.idx), par: ant.par ? 0 : 1 };
+  return ref.current!;
+}
+
 export function App() {
   useStore();
   const route = useRoute();
@@ -111,6 +122,7 @@ export function App() {
   }, [stale]);
   const comVoltar = !pendente && !(RAIZ.has(screen) && route.parts.length === 0) && screen !== "hoje" && !(adm && route.parts.length === 0);
   const telaCheia = ["entrar", "convite", "personalizar", "termos", "privacidade", "seguranca"].includes(route.screen);
+  const troca = useDirecaoDaTroca(screen, route2Of(route, screen).parts);
   useGestosVoltar(route2Of(route, screen), !pendente && !telaCheia);
   // #54/#62: #entrar, #convite/<código>, #termos e #privacidade são tela cheia, sem navegação (abrem sem sessão).
   if (route.screen === "personalizar" && SERVER) return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Personalizar route={route} /></div></main><Toast /></div>;
@@ -133,7 +145,7 @@ export function App() {
         </div>
         <Faixa />
         {/* #524 o lembrete do Diário não se repete em toda tela: aparece só na Hoje, no slot de avisos (#431) */}
-        <section key={screen} class="view on" aria-label={screen}><Tela route={route2} /></section>
+        <section key={screen} class="view on" data-dir={troca.dir} data-par={troca.par} aria-label={screen}><Tela route={route2} /></section>
       </div>
     </main>
     {!adm && <MiniBarra screen={screen} />}
