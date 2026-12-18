@@ -141,6 +141,9 @@
   .cm-mini{display:grid}
 }
 .cm-thread,.cm-resumo{touch-action:pan-y}
+/* #545 com a mini-barra do treino, o 1º tela (cabeçalho, abas e resumo) cabe acima dela com a página no topo em 390 × 844: o respiro entre eles encolhe 8 px.
+   O fim da conversa já reserva --mini-barra-h (padding da casca em mini-barra.css + .cm-fim-tela). */
+@media (max-width:959px){.app:has(>.minibar) .cm-cab{margin-bottom:var(--sp-2)}.app:has(>.minibar) .cm-abas{margin-bottom:var(--sp-3)}}
 
 .cm-resumo{display:grid;gap:var(--sp-4)}
 .cm-res-top{display:grid;grid-template-columns:132px minmax(0,1fr);gap:var(--sp-4);align-items:center}

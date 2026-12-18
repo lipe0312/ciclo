@@ -127,13 +127,13 @@ function Faltando({ dia }: { dia: string }) {
   </div>;
 }
 
-type ItemFileira = { chave: string; texto: string; on?: boolean; fn: () => void };
+type ItemFileira = { chave: string; texto: string; /** frase inteira: leitor de tela e title (o texto curto cabe em 390 px) */ rotulo?: string; on?: boolean; fn: () => void };
 /** #545 Uma fileira só acima do composer (decisao-comida §3): as sugestões e os "Não comi" juntos, no máximo 3, sem rolagem lateral nem 2ª linha
  *  (o chip mais longo encolhe com reticências; o texto inteiro fica no rótulo). O 1º é o destaque suave; "Não comi" marcado fica pressionado (desfaz ao tocar). */
 function FileiraSugestoes({ itens }: { itens: readonly ItemFileira[] }) {
   if (!itens.length) return null;
   return <div class="cv-sug cm-fileira" role="group" aria-label="Sugestões">
-    {itens.slice(0, 3).map((x, i) => <button key={x.chave} type="button" title={x.texto} aria-pressed={x.on === undefined ? undefined : x.on}
+    {itens.slice(0, 3).map((x, i) => <button key={x.chave} type="button" title={x.rotulo ?? x.texto} aria-label={x.rotulo} aria-pressed={x.on === undefined ? undefined : x.on}
       class={`cv-chip${i === 0 ? " destaque" : ""}${x.on ? " marcado" : ""}`} onClick={x.fn}>{x.on && <Lucide nome="check" tam={14} />}<span>{x.texto}</span></button>)}
   </div>;
 }
@@ -242,7 +242,7 @@ export function Conversa({ dia }: { dia: string }) {
         ? { titulo: `Faltam ${fmt(f.prot)} g de proteína${f.kcal ? ` e ~${fmt(f.kcal)} kcal` : ""}.`, texto: "Pelo que você já come:", lista: f.sugestoes.map((x) => [x.texto, `~${fmt(x.kcal)} kcal`]) }
         : { texto: "Proteína batida. O resto é livre." });
       descer();
-    } else if (s.acao === "nao_comi" && s.meal) { dizer(s.texto); naoComiMsg(s.meal); }
+    } else if (s.acao === "nao_comi" && s.meal) { dizer(s.rotulo ?? s.texto); naoComiMsg(s.meal); }
     else if (s.acao === "texto" && s.envia) { S.ui.foodDraft = s.envia; setTem(true); commit(); setFoco((n) => n + 1); }
     else if (s.acao === "esqueci" && s.meal) { S.ui.foodDraft = `${MEAL_NM[s.meal].toLowerCase()}: `; setTem(true); commit(); setFoco((n) => n + 1); }
     else if (s.acao === "tipico") igualAoTipico();
@@ -296,9 +296,11 @@ export function Conversa({ dia }: { dia: string }) {
     if (on) toast(`Marquei: ${MEAL_NM_NAO[x].toLowerCase()}. Conta 0 de verdade e não é completado pela média.`, { tom: "info" });
   };
   const fileira: ItemFileira[] = [
-    ...sugs.map((s): ItemFileira => ({ chave: `s-${s.acao}-${s.texto}`, texto: s.texto, fn: () => escolher(s) })),
-    ...chips.map((x): ItemFileira => ({ chave: `n-${x}`, texto: MEAL_NM_NAO[x], on: marcado.has(x), fn: () => marcarNao(x) })),
+    ...sugs.map((s): ItemFileira => ({ chave: `s-${s.acao}-${s.texto}`, texto: s.texto, rotulo: s.rotulo, fn: () => escolher(s) })),
+    ...chips.map((x): ItemFileira => ({ chave: `n-${x}`, texto: x === "cafe" ? "Não tomei" : MEAL_NM_NAO[x], rotulo: x === "cafe" ? MEAL_NM_NAO[x] : undefined, on: marcado.has(x), fn: () => marcarNao(x) })),
   ];
+  // com texto no composer as sugestões saem da frente, mas o "Não comi" já marcado fica para desfazer (#545); com um cartão em edição, nada fica (um foco por vez)
+  const noFim = modo.sugestoes ? fileira : modo.composer ? fileira.filter((x) => x.on) : [];
   const composer = <Composer valor={draft} foco={foco} rotuloCampo={dia === today ? "O que você comeu?" : `O que você comeu em ${longDate(dia)}?`} placeholder="O que você comeu?" maxLength={2000}
         rotuloAtalhos="Mais: refeições salvas, bebida, dia típico"
         atalhos={[
@@ -327,7 +329,7 @@ export function Conversa({ dia }: { dia: string }) {
             </LinhaIa>}</li>)}
         <li><Faltando dia={dia} /></li>
       </ol>
-      {modo.sugestoes && fileira.length > 0 && <div class="cm-sug-fim"><FileiraSugestoes itens={fileira} /></div>}
+      {noFim.length > 0 && <div class="cm-sug-fim"><FileiraSugestoes itens={noFim} /></div>}
       <div ref={fim} class="cm-fim" />
       <div class="cm-fim-tela" aria-hidden="true" />
   </PainelConversa>;

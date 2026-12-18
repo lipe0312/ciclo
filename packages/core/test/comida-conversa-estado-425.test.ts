@@ -61,12 +61,14 @@ test("sugestões de hoje sem refeição salva, sem falta e sem refeição passad
   const s2 = sugestoesConversa({ ontem: false, refeicaoDaHora: "cafe", salvas: [{ id: "x", nome: "Marmita", meal: null }], faltaProt: 12.4, semRegistro: ["cafe", "almoco", "lanche"], tipico: true });
   assert.equal(s2.length, 3);
   assert.equal(s2[1].texto, "Faltam 12 g: o que como?");
-  assert.equal(s2[2].texto, "Não tomei café", "a refeição mais próxima da hora vem primeiro");
+  assert.equal(s2[2].texto, "Não tomei", "a refeição mais próxima da hora vem primeiro (texto curto, cabe em 390)");
+  assert.equal(s2[2].rotulo, "Não tomei café", "a frase inteira vai no rótulo");
 });
 
 test("sugestões de ontem: mesmo da refeição de hoje, \"Esqueci\" e o dia típico", () => {
   const s = sugestoesConversa({ ontem: true, refeicaoDaHora: "lanche", salvas: [], faltaProt: 0, semRegistro: ["lanche", "ceia"], tipico: true, hoje: { meal: "cafe", texto: "2 ovos mexidos e café" } });
-  assert.deepEqual(s.map((x) => x.texto), ["Mesmo café de hoje", "Esqueci o lanche", "Igual ao típico"]);
+  assert.deepEqual(s.map((x) => x.texto), ["Igual a hoje", "Esqueci", "Igual ao típico"]);
+  assert.deepEqual(s.map((x) => x.rotulo ?? x.texto), ["Mesmo café de hoje", "Esqueci o lanche", "Igual ao típico"], "a frase inteira fica no rótulo");
   assert.deepEqual(s.map((x) => x.acao), ["texto", "esqueci", "tipico"]);
   assert.equal(s[0].envia, "2 ovos mexidos e café");
   assert.equal(s[1].meal, "lanche");

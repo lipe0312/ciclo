@@ -21,7 +21,7 @@ export function GraficoDias({ titulo, nome, unit, dias, meta, valor, sub, ordem 
     tabela={{ legenda: `${nome}, últimos 7 dias`, colunas: ["Dia", "Valor", "Registro"],
       linhas: dias.map((d) => [longo(d), d.logged ? `${d.est ? "≈ " : ""}${fmt(d.v)}${unit}` : "fora da média", d.logged ? (d.est ? "inclui refeição estimada pela média" : "registrado") : "sem registro"]) }}>
     <Colunas values={dias.map((d) => (d.logged ? d.v : null))} rotulos={dias.map((d) => `${d.est ? "≈" : ""}${DOW_NM[dowIdx(d.date)]}`)} rotulosLongos={dias.map((d) => `${longo(d)}${d.est ? " (≈ com refeição estimada pela média)" : ""}`)}
-      nome={nome} unit={unit} meta={meta} metaTxt={`meta de ${fmt(meta)}${unit}`} semRegistroTxt="fora da média" />
+      nome={nome} unit={unit} meta={meta} metaTxt={`meta de ${fmt(meta)}${unit.replace(" ", "\u00a0")}`} /* o número e a unidade não se separam na quebra da legenda (#545) */ semRegistroTxt="fora da média" />
   </CartaoGrafico>;
 }
 
