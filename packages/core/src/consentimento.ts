@@ -287,3 +287,44 @@ export function pendenciasDePublicacao(cat: Catalogo = CATALOGO, textos: readonl
   }
   return r;
 }
+
+// ---- #376 Telas do aceite: cadastro em passos curtos e re-aceite ----
+/** Um passo do cadastro: os itens que ele pede, cada um numa caixa própria (nunca pré-marcada). A saúde tem passo só dela. */
+export type PassoAceite = "termos" | "saude" | "transferencia" | "aviso" | "medicao";
+export interface DefPasso { passo: PassoAceite; itens: readonly ItemConsent[]; opcional: boolean }
+/** Ordem da issue #376: (a) termos e privacidade, (b) saúde, (c) transferência internacional, (d) aviso de saúde e 18+, (e) medição opcional.
+ *  As transferências opcionais (Google, IA, Open Food Facts, OpenStreetMap) e o relógio ficam fora: são pedidos ao ligar o recurso. */
+export const PASSOS_CADASTRO: readonly DefPasso[] = [
+  { passo: "termos", itens: ["termos", "privacidade"], opcional: false },
+  { passo: "saude", itens: ["saude_dados"], opcional: false },
+  { passo: "transferencia", itens: ["transferencia_internacional"], opcional: false },
+  { passo: "aviso", itens: ["aviso_saude", "maior18"], opcional: false },
+  { passo: "medicao", itens: ["medicao_detalhada"], opcional: true },
+];
+/** O que a pessoa fez em cada caixa: true = marcou; false = desmarcou ou "Agora não"; ausente = ainda não mexeu. */
+export type Escolhas = Partial<Record<ItemConsent, boolean>>;
+
+/** Obrigatório: as caixas que ainda faltam marcar (true explícito). Opcional: falta só se a pessoa ainda não escolheu (nada vem decidido). */
+export function faltaNoPasso(p: DefPasso, e: Escolhas): ItemConsent[] {
+  return p.itens.filter((i) => (p.opcional ? e[i] !== true && e[i] !== false : e[i] !== true));
+}
+export const passoPronto = (p: DefPasso, e: Escolhas): boolean => faltaNoPasso(p, e).length === 0;
+
+/** Corpo do cadastro (formato novo da #375): `itens` só com o que a pessoa marcou, e o `maior18` que o cadastro confere à parte.
+ *  O servidor grava só o que está em vigor e recusa a conta se faltar um obrigatório. */
+export function corpoDoCadastro(e: Escolhas): { itens: Partial<Record<ItemConsent, true>>; maior18: boolean } {
+  const itens: Partial<Record<ItemConsent, true>> = {};
+  for (const p of PASSOS_CADASTRO) for (const i of p.itens) if (e[i] === true) itens[i] = true;
+  return { itens, maior18: e.maior18 === true };
+}
+
+/** Os pendentes que a tela de re-aceite mostra: itens conhecidos e de re-aceite (o 18+ só vale no cadastro), sem repetir. */
+export function pendentesValidos(v: unknown, cat: Catalogo = CATALOGO): ItemConsent[] {
+  const lista = Array.isArray(v) ? v : [];
+  return ITENS_CONSENT.filter((i) => cat[i].reaceita && lista.includes(i));
+}
+/** Corpo do re-aceite: cada pendente com a própria caixa marcada (true explícito), e só eles. null = ainda falta marcar algum. */
+export function corpoDoReaceite(pendentes: readonly ItemConsent[], e: Escolhas): { itens: Partial<Record<ItemConsent, true>>; controle: "reaceite" } | null {
+  if (!pendentes.length || pendentes.some((i) => e[i] !== true)) return null;
+  return { itens: Object.fromEntries(pendentes.map((i) => [i, true])) as Partial<Record<ItemConsent, true>>, controle: "reaceite" };
+}

@@ -1,7 +1,9 @@
-// #173 "Crie sua conta no Ciclo", enxuto: do link do convite a "conta criada" em 3 telas, sem CPF e sem dado de saúde.
-// Convite (/#convite/<código>): [1 convite: o que é, até quando vale] → [2 conta: e-mail do convite, nome, sobrenome, 18+, aceite, Turnstile,
-// "Como você quer entrar?" Face ID ou Google] → [3 códigos de recuperação] → [#398 Personalize o seu tema, passo 2 de 3, fácil de pular]
-// → cartão "2º jeito de entrar" → Primeiros passos (passo 3 de 3). As 3 telas da conta formam o "Passo 1 de 3".
+// #173 "Crie sua conta no Ciclo", enxuto: do link do convite a "conta criada", sem CPF e sem dado de saúde.
+// Convite (/#convite/<código>): [convite: o que é, até quando vale] → [conta: e-mail do convite, nome, sobrenome] → #376 aceite em passos
+// curtos, cada um com Voltar e caixas nunca marcadas (termos e privacidade · seus dados de saúde · transferência internacional · aviso de
+// saúde e 18+ · medição opcional; aceite-passos.tsx) → [entrar: Turnstile e "Como você quer entrar?" Face ID ou Google] → [códigos de
+// recuperação] → [#398 Personalize o seu tema, passo 2 de 3, fácil de pular] → cartão "2º jeito de entrar" → Primeiros passos (passo 3 de 3).
+// As telas da conta formam o "Passo 1 de 3".
 // Sexo e nascimento saíram daqui: os Primeiros passos pedem se faltarem. Reset de acesso: boas-vindas → Face ID → códigos.
 // Primeiro acesso do dono: o CÓDIGO de configuração e o e-mail vêm SEMPRE antes de tudo (conferidos no servidor antes de avançar).
 // Aberto dentro de Instagram/Facebook/TikTok…: só o aviso "abra no Safari/Chrome" (aviso-app.tsx). O botão fica logo abaixo dos campos
@@ -20,12 +22,21 @@ import { appInstalado } from "./instalar-evento.ts";
 import { Turnstile } from "./turnstile.tsx";
 import { conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, seloPiloto } from "./convite.ts";
 import { criarPasskey, temPasskey } from "./webauthn.ts";
-import { Privacidade, Termos } from "../legal/index.tsx";
+import { PASSOS_CADASTRO, corpoDoCadastro, faltaNoPasso, passoPronto } from "@ciclo/core/consentimento";
+import type { Escolhas, ItemConsent, PassoAceite } from "@ciclo/core/consentimento";
+import { ConteudoPasso, TITULO_PASSO } from "./aceite-passos.tsx";
 import "./entrar.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
 interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailMascarado: string | null; por: string; expiresAt: number; fimTestes?: string | null }
-type Etapa = "convite" | "boas" | "setup" | "conta" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
+type Etapa = "convite" | "boas" | "setup" | "conta" | PassoAceite | "entrar" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
+const PASSOS: Etapa[] = PASSOS_CADASTRO.map((p) => p.passo);
+const defPasso = (e: Etapa) => PASSOS_CADASTRO.find((p) => p.passo === e);
+/** Texto curto do que falta num passo do aceite (a caixa que ainda não foi marcada). */
+const FALTA: Partial<Record<ItemConsent, string>> = {
+  termos: "marcar os termos de uso", privacidade: "marcar a política de privacidade", saude_dados: "marcar o consentimento", transferencia_internacional: "marcar a autorização",
+  aviso_saude: "marcar o aviso de saúde", maior18: "marcar a caixa de 18 anos", medicao_detalhada: "escolher Aceitar ou Agora não",
+};
 function irPara(h: string) { location.hash = h; location.reload(); }
 
 export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void }) {
@@ -36,7 +47,8 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const [fatal, setFatal] = useState("");
   const [busy, setBusy] = useState(false);
   const [etapa, setEtapa] = useState<Etapa>(modo === "dono" ? "setup" : "convite");
-  const [f, setF] = useState({ setup: "", email: "", nome: "", sobrenome: "", maior18: false, aceite: false });
+  const [f, setF] = useState({ setup: "", email: "", nome: "", sobrenome: "" });
+  const [esc, setEsc] = useState<Escolhas>({}); // #376 cada caixa do aceite: nada marcado ao abrir
   const [codigos, setCodigos] = useState<string[]>([]);
   const [contaNova, setContaNova] = useState<string | undefined>(); // #398 a conta que acabou de ser criada: dona da preferência do passo 2
   const [token, setToken] = useState(""), [tsVez, setTsVez] = useState(0);
@@ -58,21 +70,26 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   }, []);
 
   const reset = !!prev?.reset;
-  const etapas: Etapa[] = modo === "dono" ? ["setup", "conta", "codigos"] : reset ? ["boas", "faceid", "codigos"] : ["convite", "conta", "codigos"];
+  const etapas: Etapa[] = modo === "dono" ? ["setup", "conta", ...PASSOS, "entrar", "codigos"] : reset ? ["boas", "faceid", "codigos"] : ["convite", "conta", ...PASSOS, "entrar", "codigos"];
   const i = Math.max(0, etapa === "tema" || etapa === "segundo" || etapa === "instalar" ? etapas.length - 1 : etapas.indexOf(etapa)), pct = reset ? Math.round(((i + 1) / etapas.length) * 100) : 33; // #398 criar conta = passo 1 de 3; a recuperação tem os passos dela
   const proxima = () => setEtapa(etapas[Math.min(etapas.length - 1, i + 1)]);
   const anterior = () => (i === 0 ? onSair() : setEtapa(etapas[i - 1]));
   const set = (k: "setup" | "email" | "nome" | "sobrenome") => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
-  const marcar = (k: "maior18" | "aceite") => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).checked }));
+  const marcar = (item: ItemConsent, v: boolean) => setEsc((x) => ({ ...x, [item]: v }));
 
   const robo = (modo === "convite" && !!siteKey) || (pedeRoboSetup && !!siteKey);
   const tokenBody = robo && token ? { turnstile: token } : {};
   const vencido = !!prev && prev.expiresAt - agora <= 0;
   const nomeOk = !!C.nomeValido(f.nome) && !!C.sobrenomeValido(f.sobrenome);
-  const falta = [!C.emailValido(f.email) && "o e-mail", !nomeOk && "nome e sobrenome", !f.maior18 && "a caixa de 18 anos", !f.aceite && "o aceite dos termos"].filter(Boolean) as string[];
-  const contaPronta = falta.length === 0 && (!robo || !!token);
+  const dadosOk = !!C.emailValido(f.email) && nomeOk;
+  const faltaDados = [!C.emailValido(f.email) && "o e-mail", !nomeOk && "nome e sobrenome"].filter(Boolean) as string[];
+  const aceiteOk = PASSOS_CADASTRO.every((p) => passoPronto(p, esc));
+  const contaPronta = dadosOk && aceiteOk && (!robo || !!token);
+  const passoOk = (e: Etapa) => { const d = defPasso(e); return !!d && passoPronto(d, esc); };
   const pode: Record<Etapa, boolean> = {
-    convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: contaPronta, faceid: true, codigos: true, tema: true, segundo: true, instalar: true,
+    convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: dadosOk,
+    termos: passoOk("termos"), saude: passoOk("saude"), transferencia: passoOk("transferencia"), aviso: passoOk("aviso"), medicao: passoOk("medicao"),
+    entrar: contaPronta, faceid: true, codigos: true, tema: true, segundo: true, instalar: true,
   };
   const sem = !SERVER ? "Na demonstração não há conta: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const novoToken = () => { if (robo) { setToken(""); setTsVez((n) => n + 1); } };
@@ -92,7 +109,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
   const criar = async () => {
     setErro(""); setBusy(true);
-    const base = { nome: f.nome, sobrenome: f.sobrenome, maior18: true, aceite: { ...C.CONSENT_VERSAO } };
+    const base = { nome: f.nome, sobrenome: f.sobrenome, ...corpoDoCadastro(esc) }; // #376 cada item marcado, no formato da #375
     const body = modo === "dono" ? { setup: f.setup, email: f.email, ...base, ...tokenBody }
       : reset ? { convite: codigo, ...tokenBody } : { convite: codigo, email: f.email, ...base, ...tokenBody };
     try {
@@ -104,6 +121,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       if (conviteSemSaida(e)) { setFatal(erroCadastro(e)); return; }
       setErro(erroCadastro(e));
       if (code === "setup_errado") setEtapa("setup"); // o código ou o e-mail estavam errados: volta para eles
+      else if (code === "cadastro") setEtapa("conta"); // nome ou sobrenome recusados pelo servidor: volta para eles
     } finally { setBusy(false); novoToken(); }
   };
 
@@ -112,8 +130,8 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const criarComGoogle = async () => {
     setErro(""); setBusy(true);
     try {
-      const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "criar", convite: codigo, email: f.email, nome: f.nome, sobrenome: f.sobrenome, maior18: true,
-        aceite: { ...C.CONSENT_VERSAO }, ...tokenBody });
+      const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "criar", convite: codigo, email: f.email, nome: f.nome, sobrenome: f.sobrenome,
+        ...corpoDoCadastro(esc), ...tokenBody });
       if (!r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
       location.assign(r.url);
     } catch (e) {
@@ -143,7 +161,8 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       <span class="small sub num" aria-hidden="true">{reset ? `${i + 1} de ${etapas.length}` : "Passo 1 de 3"}</span>
     </div>
     <div class="pp-bar" role="progressbar" aria-label={reset ? "Progresso da recuperação" : "Cadastro: passo 1 de 3"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
-    <p class="kicker cad-kicker">{modo === "dono" ? "Primeiro acesso" : reset ? "Recupere o acesso" : prev?.admin ? "Conta de administração" : "Crie sua conta no Ciclo"}</p>
+    <p class="kicker cad-kicker num">{defPasso(etapa) ? `Consentimento ${PASSOS.indexOf(etapa) + 1} de ${PASSOS.length}` // #376 os passos do aceite contam entre si
+      : modo === "dono" ? "Primeiro acesso" : reset ? "Recupere o acesso" : prev?.admin ? "Conta de administração" : "Crie sua conta no Ciclo"}</p>
 
     {etapa === "convite" && prev && form(proxima, <>
       <h1 ref={titulo} tabIndex={-1}>Você foi convidado para o piloto do Ciclo</h1>
@@ -181,7 +200,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       {cta(busy ? "Conferindo…" : "Continuar")}
     </>)}
 
-    {etapa === "conta" && form(criar, <>
+    {etapa === "conta" && form(proxima, <>
       <h1 ref={titulo} tabIndex={-1}>Crie sua conta</h1>
       {modo === "dono" ? <div class="cad-email"><span class="tiny sub">E-mail do dono (não muda)</span><span class="mono">{f.email}</span></div> : <>
         <label class="f" for="cad-email">Seu e-mail</label>
@@ -192,24 +211,28 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       <input id="cad-nome" class="input" value={f.nome} onInput={set("nome")} autocomplete="given-name" required maxLength={40} enterkeyhint="next" />
       <label class="f" for="cad-sobre">Sobrenome</label>
       <input id="cad-sobre" class="input" value={f.sobrenome} onInput={set("sobrenome")} autocomplete="family-name" required maxLength={60} enterkeyhint="next" />
-      <label class="cad-check">
-        <input type="checkbox" checked={f.maior18} onChange={marcar("maior18")} />
-        <span>Tenho 18 anos ou mais</span>
-      </label>
-      <details class="cad-doc"><summary>Ler os termos de uso</summary><Termos /></details>
-      <details class="cad-doc"><summary>Ler a privacidade</summary><Privacidade /></details>
-      <label class="cad-check">
-        <input type="checkbox" checked={f.aceite} onChange={marcar("aceite")} />
-        <span>Li e aceito os <a class="link44" href="#termos" target="_blank" rel="noopener">termos</a> e a <a class="link44" href="#privacidade" target="_blank" rel="noopener">privacidade</a>, e consinto com o uso dos meus dados de saúde para montar o meu treino.</span>
-      </label>
+      {aviso}
+      {cta()}
+      {faltaDados.length > 0 && <p class="tiny sub cad-ou" role="status">{`Falta: ${faltaDados.join(", ")}.`}</p>}
+    </>)}
+
+    {defPasso(etapa) && form(proxima, <>
+      <h1 ref={titulo} tabIndex={-1}>{TITULO_PASSO[etapa as PassoAceite]}</h1>
+      <ConteudoPasso passo={etapa as PassoAceite} esc={esc} marcar={marcar} />
+      {cta()}
+      {!pode[etapa] && <p class="tiny sub cad-ou" role="status">{`Falta: ${faltaNoPasso(defPasso(etapa)!, esc).map((i) => FALTA[i]).join(", ")}.`}</p>}
+    </>)}
+
+    {etapa === "entrar" && form(criar, <>
+      <h1 ref={titulo} tabIndex={-1}>Como você quer entrar?</h1>
+      <p class="sub">Falta só criar o seu jeito de entrar. Depois você guarda os códigos de recuperação.</p>
       {verificacao}
-      <h2 class="cad-como">Como você quer entrar?</h2>
       {sem && <div class="note"><Icon id="info" />{sem}</div>}
       {aviso}
       <Botao v="pri" grande cheio type="submit" disabled={busy || !!sem || !contaPronta}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Face ID / digital"}</Botao>
       <p class="tiny sub cad-ou">Sugerido: sem senha, a chave fica no seu aparelho.</p>
       {comGoogle && <Botao grande cheio disabled={busy || !contaPronta} onClick={criarComGoogle}>Continuar com Google</Botao>}
-      {!contaPronta && <p class="tiny sub cad-ou" role="status">{falta.length ? `Falta: ${falta.join(", ")}.` : "Esperando a verificação contra robôs…"}</p>}
+      {!contaPronta && <p class="tiny sub cad-ou" role="status">{!dadosOk || !aceiteOk ? "Volte e complete os passos anteriores." : "Esperando a verificação contra robôs…"}</p>}
     </>)}
 
     {etapa === "faceid" && <div class="cad-form">

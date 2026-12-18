@@ -111,7 +111,23 @@ async function abrirConvite(c) {
   await c.abrir(`${BASE}/#convite/${CONVITE}`);
   ok(await c.esperar("document.querySelector('.cad, .cad-app')", 15000), `o link do convite não abriu (${(await c.texto()).slice(0, 120)})`);
 }
-const caixa = (c, trecho) => c.ev(`(() => { const l = [...document.querySelectorAll('.cad-check')].find((x) => x.textContent.includes(${JSON.stringify(trecho)})); if (!l) return false; l.querySelector('input').click(); return true; })()`);
+/** #376 Os 5 passos do aceite: em cada um, nenhuma caixa marcada ao abrir e o Continuar só libera depois de marcar (na medição, escolher). */
+const PASSOS_ACEITE = ["Termos e privacidade", "Seus dados de saúde", "Seus dados fora do Brasil", "Aviso de saúde", "Medição de uso"];
+async function passarAceite(c, medicao = "Agora não") {
+  for (const [k, titulo] of PASSOS_ACEITE.entries()) {
+    ok(await c.esperar(`document.querySelector('#app h1')?.textContent === ${JSON.stringify(titulo)}`, 6000), `sem o passo "${titulo}" (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
+    ok((await c.texto()).includes(`Consentimento ${k + 1} de 5`), `${titulo}: sem a contagem do passo`);
+    igual(await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].filter((i) => i.checked).length"), 0, `${titulo}: caixa marcada ao abrir`);
+    igual(await desabilitado(c, "Continuar"), true, `${titulo}: Continuar liberado antes de marcar`);
+    if (titulo === "Medição de uso") {
+      igual(await c.ev("document.querySelectorAll('#app [aria-pressed=true]').length"), 0, "medição pré-escolhida");
+      await c.clicar(medicao, ".cad-seg");
+    } else await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].forEach((i) => i.click())");
+    igual(await desabilitado(c, "Continuar"), false, `${titulo}: Continuar não liberou`);
+    await c.clicar("Continuar");
+  }
+  ok(await c.esperar("document.body.innerText.includes('Como você quer entrar?')", 6000), "não chegou ao passo de entrar");
+}
 const desabilitado = (c, rotulo) => c.ev(`(() => { const b = [...document.querySelectorAll('#app button')].find((x) => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(rotulo)})); return b ? b.disabled : null; })()`);
 
 /** Do link a "conta criada" em 3 telas, no navegador de verdade; depois o cartão do 2º jeito de entrar.
@@ -138,26 +154,34 @@ async function conviteNovo(c) {
     ok(!t.includes("bia@exemplo.com"), "endereço completo na prévia");
     igual(await c.ev("document.querySelector('#app input[type=email]')?.value"), "", "e-mail inicial");
     igual(await c.ev("[...document.querySelectorAll('#app label')].filter((l) => /sexo|nascimento|cpf/i.test(l.textContent)).length"), 0, "campo que não é do cadastro enxuto");
-    ok(t.includes("Tenho 18 anos ou mais") && t.includes("Como você quer entrar?") && t.includes("Continuar com Google"), "faltam a caixa de 18 anos ou as formas de entrar");
+    igual(await c.ev("document.querySelectorAll('#app input[type=checkbox]').length"), 0, "#376 o aceite não fica junto dos dados da conta");
   }, c);
-  await passo("convite: Face ID e Google exigem e-mail, sobrenome, 18+ e aceite", async () => {
-    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado cedo");
-    igual(await desabilitado(c, "Continuar com Google"), true, "Google habilitado cedo");
+  await passo("convite: Continuar exige e-mail e sobrenome", async () => {
+    igual(await desabilitado(c, "Continuar"), true, "Continuar habilitado cedo");
     ok(await escrever(c, "#cad-sobre", "Teste"), "sem o campo Sobrenome");
-    ok(await caixa(c, "Li e aceito"), "sem o aceite");
-    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado sem o 18+");
-    ok(await caixa(c, "Tenho 18 anos"), "sem a caixa de 18 anos");
-    igual(await desabilitado(c, "Face ID / digital"), true, "Face ID habilitado sem e-mail");
-    igual(await desabilitado(c, "Continuar com Google"), true, "Google habilitado sem e-mail");
+    igual(await desabilitado(c, "Continuar"), true, "Continuar habilitado sem e-mail");
     ok(await escrever(c, "#cad-email", "bia@exemplo.com"), "sem o campo de e-mail");
-    igual(await desabilitado(c, "Face ID / digital"), false, "Face ID continua desabilitado");
-    igual(await desabilitado(c, "Continuar com Google"), false, "Google continua desabilitado");
+    igual(await desabilitado(c, "Continuar"), false, "Continuar continua desabilitado");
+    await c.clicar("Continuar");
+  }, c);
+  await passo("convite (#376): o aceite em 5 passos curtos, cada um com Voltar e nada marcado; a saúde em tela própria", async () => {
+    await passarAceite(c);
+    igual(await estoura(c), false, "rolagem lateral");
+    await c.clicar("Voltar");
+    ok(await c.esperar("document.querySelector('#app h1')?.textContent === 'Medição de uso'", 4000), "Voltar não voltou um passo");
+    igual(await c.ev("document.querySelectorAll('#app [aria-pressed=true]').length"), 1, "Voltar perdeu a escolha da medição");
+    await c.clicar("Continuar");
+    ok(await c.esperar("document.body.innerText.includes('Como você quer entrar?')", 4000), "não voltou ao passo de entrar");
+    igual(await desabilitado(c, "Face ID / digital"), false, "Face ID desabilitado com tudo marcado");
+    igual(await desabilitado(c, "Continuar com Google"), false, "Google desabilitado com tudo marcado");
   }, c);
   await passo("convite: Face ID cria a conta com maior18 e sem sexo nem nascimento; abre os códigos (3 de 3)", async () => {
     await c.clicar("Face ID / digital");
     ok(await c.esperar("document.querySelector('.codigos')", 10000), `não chegou aos códigos (${(await c.texto()).slice(0, 160)})`);
     const o = (await c.ev("window.__corpos.find((x) => x.path === '/auth/register/options')?.body")) ?? {};
     igual(o.maior18, true, "maior18");
+    igual(o.itens, { termos: true, privacidade: true, saude_dados: true, transferencia_internacional: true, aviso_saude: true, maior18: true }, "#376 um item por caixa (Agora não na medição não vai)");
+    ok(!("aceite" in o), "#376 o corpo antigo (um clique para tudo) saiu");
     igual(o.convite, CONVITE, "convite");
     igual(o.email, "bia@exemplo.com", "e-mail digitado");
     ok(!("sexo" in o) && !("nascimento" in o), "sexo ou nascimento ainda vão no cadastro");
@@ -207,7 +231,9 @@ async function conviteTema(c) {
   await passo("tema: até os códigos de recuperação com o convite de teste", async () => {
     await abrirConvite(c);
     await c.clicar("Criar minha conta");
-    ok(await escrever(c, "#cad-sobre", "Teste") && await caixa(c, "Li e aceito") && await caixa(c, "Tenho 18 anos") && await escrever(c, "#cad-email", "bia@exemplo.com"), "não deu para preencher o cadastro");
+    ok(await escrever(c, "#cad-sobre", "Teste") && await escrever(c, "#cad-email", "bia@exemplo.com"), "não deu para preencher o cadastro");
+    await c.clicar("Continuar");
+    await passarAceite(c, "Aceitar");
     await c.clicar("Face ID / digital");
     ok(await c.esperar("document.querySelector('.codigos')", 10000), "não chegou aos códigos");
     await c.clicar("Já guardei, continuar");
