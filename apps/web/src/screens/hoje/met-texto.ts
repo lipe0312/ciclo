@@ -2,3 +2,6 @@
 /** "Proteína: média de 127 g/dia, meta 139 g. Faltam 12 g por dia. Abrir detalhe". Sem meta, a parte da meta some. */
 export const rotuloDoBox = (nome: string, valor: string, unidade: string, meta: string | null, dica: string) =>
   `${nome}: média de ${valor} ${unidade}${meta ? `, ${meta}` : ""}. ${dica}. Abrir detalhe`;
+/** #431 Caixa do dia: "Proteína: 96 g hoje, de 140 g. Faltam 44 g. Abrir detalhe"; sem registro: "Sono: sem registro hoje. … Abrir detalhe". */
+export const rotuloDoDia = (nome: string, valor: string | null, un: string, meta: string | null, dica: string) =>
+  `${nome}: ${valor == null ? "sem registro hoje" : `${valor} ${un} hoje`}${valor != null && meta ? `, ${meta}` : ""}. ${dica}. Abrir detalhe`;

@@ -294,7 +294,7 @@ export interface HomeView {
   vazio: boolean; series: HomeSeries; metas: MetaCard[];
   comida: { hoje: { kcal: number; prot: number; logged: boolean }; media: FoodAverages; avgKcal: number | null; avgProt: number | null; kcalPct: number | null; protPct: number | null; daysLogged: number; metaKcal: number; metaProt: number };
   gaps: Gap[];
-  /** #73 cartão "Sua semana está pronta", caminho de evolução, médias de 7 dias e o que os atalhos mostram */
+  /** #73 cartão "Sua semana está pronta", caminho de evolução, médias de 7 dias e o que a Hoje mostra */
   boasVindas: Visibilidade; perfilAdiadoEm: string | null; marcos: Marco[]; medias: MediaCard[];
   ultimaMedida: string | null; checkinHoje: boolean;
   /** #159 resumo de treino da semana e do mês (números escritos; os gráficos ficam em #treino/resumo) */

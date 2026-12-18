@@ -16,3 +16,6 @@ export function FaixaAneis() {
   return erro ? <div class="fx fx-txt" role="status"><span class="small">Não deu para mostrar os dias da semana.</span><Botao onClick={baixar}>Tentar de novo</Botao></div>
     : <div class="fx fx-esq" aria-hidden="true" />;
 }
+
+/** #431 Anel medidor (caixas de métrica e "% do dia" da Hoje): ./medidor.tsx. */
+export { AnelMedidor, type PropsMedidor } from "./medidor.tsx";

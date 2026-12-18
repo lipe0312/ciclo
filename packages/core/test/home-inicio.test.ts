@@ -1,9 +1,9 @@
 // #73 Hoje como home: cartão de boas-vindas com prazo, "Complete o perfil" adiável, caminho de evolução, médias de 7 dias
-// (proteína, água, sono), próximo treino e atalhos. Dados fictícios.
+// (proteína, água, sono), próximo treino. (Os atalhos saíram da Hoje na #431: cada destino mora na pílula ou em Mais.) Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BOAS_VINDAS_DIAS, PERFIL_ADIA_DIAS, atalhosHome, cartaoBoasVindas, cartaoCompletePerfil, ctxDoPerfil, dataSP, homeView, marcosEvolucao,
+  BOAS_VINDAS_DIAS, PERFIL_ADIA_DIAS, cartaoBoasVindas, cartaoCompletePerfil, ctxDoPerfil, dataSP, homeView, marcosEvolucao,
   mediasSemana, proximoTreino,
 } from "../src/index.ts";
 import type { HomeRaw, MarcosRaw } from "../src/index.ts";
@@ -134,21 +134,6 @@ test("próximo treino: hoje com plano → null; senão o próximo dia com treino
   assert.deepEqual(proximoTreino([d(HOJE, "treino")], HOJE), { hojeTreino: true, proximo: null });
   assert.deepEqual(proximoTreino([d(HOJE, "treino", "feito")], HOJE), { hojeTreino: false, proximo: null });
   assert.deepEqual(proximoTreino([], HOJE), { hojeTreino: false, proximo: null });
-});
-
-// ---------- atalhos ----------
-test("atalhos: 6 destinos certos, cada um com micro-status", () => {
-  const a = atalhosHome({ hoje: HOJE, semana: { feitos: 2, treinos: 4 }, ultimaMedida: add(HOJE, -12), diasComida: 3, checkinHoje: false, academias: 1 });
-  assert.deepEqual(a.map((x) => [x.id, x.href]), [["semana", "#semana"], ["corpo", "#corpo"], ["comida", "#comida"], ["diario", "#diario"], ["chat", "#chat"], ["academias", "#academias"]]);
-  assert.equal(a[0].status, "2 de 4 treinos");
-  assert.equal(a[1].status, "última medida há 12 dias");
-  assert.equal(a[2].status, "3 de 7 dias registrados");
-  assert.equal(a[3].status, "check-in pendente");
-  assert.equal(a[5].status, "1 lugar");
-  const z = atalhosHome({ hoje: HOJE, semana: null, ultimaMedida: null, diasComida: 0, checkinHoje: true, academias: 0 });
-  assert.equal(z[0].status, "sem plano ainda"); assert.equal(z[1].status, "nenhuma medida ainda"); assert.equal(z[3].status, "check-in feito hoje");
-  assert.equal(z[5].status, "nenhum lugar ainda");
-  assert.equal(atalhosHome({ hoje: HOJE, semana: null, ultimaMedida: HOJE, diasComida: 1, checkinHoje: true, academias: 2 })[1].status, "medido hoje");
 });
 
 // ---------- homeView ----------

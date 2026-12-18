@@ -12,7 +12,8 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const quando = (d: string) => (d === addDays(today, -1) ? "Ontem" : `${DOW_NM[dowIdx(d)]} (${d.slice(8, 10)}/${d.slice(5, 7)})`);
 
-export function AvisoFalta({ semana }: { semana?: boolean } = {}) {
+/** `secundario` (#431): na Hoje o único .pri da tela é o "Começar treino"; o aviso usa o botão secundário. */
+export function AvisoFalta({ semana, secundario }: { semana?: boolean; secundario?: boolean } = {}) {
   const s = getSemana();
   if (!s?.misses.length) return null;
   const date = s.misses[s.misses.length - 1];
@@ -30,7 +31,7 @@ export function AvisoFalta({ semana }: { semana?: boolean } = {}) {
       <p class="small sub" style="margin-top:4px">{s.misses.length > 1 ? `Mais ${s.misses.length - 1} dia(s) sem resposta. ` : ""}Responder reorganiza o resto da semana.</p>
       <div class="sem-acts">
         <Botao onClick={() => resp("fui", "Marcado: fui")}><Icon id="check" />Fui e esqueci de marcar</Botao>
-        <Botao v="pri" onClick={() => resp("nao_fui", "Volume redistribuído nos próximos dias")}>Não fui · reorganizar</Botao>
+        <Botao v={secundario ? undefined : "pri"} onClick={() => resp("nao_fui", "Volume redistribuído nos próximos dias")}>Não fui · reorganizar</Botao>
         <Botao onClick={() => resp("folga", "Folga registrada")}>Folga planejada</Botao>
       </div></div></div></Cartao>;
 }

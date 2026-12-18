@@ -465,12 +465,35 @@ const temCartao = (c) => c.ev(`(document.querySelector('#app')?.innerText ?? '')
 const homePronta = (c) => c.esperar("location.hash === '#hoje' && (document.querySelector('#app')?.innerText ?? '').includes('O caminho até aqui')", 10000);
 const boasVindasServidor = (c) => c.ev(`fetch('/api/home?date=' + ${HOJE_JS}).then((r) => r.json()).then((j) => j.home.boasVindas)`);
 
+// #431 a Hoje mostra UM aviso por vez e a falta de um dia anterior vem antes das boas-vindas (conta criada no meio da semana tem os dias
+// de antes como falta): responde cada uma com "Folga planejada" até o slot liberar. Nada de ler texto escondido: o cartão tem de ficar visível.
+const avisoVisivel = (c) => c.ev("[...document.querySelectorAll('.hm-avisos>div')].find((d) => d.offsetParent)?.innerText ?? ''");
+async function responderFaltas(c) {
+  for (let i = 0; i < 7; i++) {
+    const t = await avisoVisivel(c);
+    if (!/Não deu\?/.test(t)) return;
+    await c.ev("[...document.querySelectorAll('.hm-avisos button')].find((b) => b.offsetParent && b.textContent.trim() === 'Folga planejada')?.click()");
+    ok(await c.esperar(`(${JSON.stringify(t)}) !== ([...document.querySelectorAll('.hm-avisos>div')].find((d) => d.offsetParent)?.innerText ?? '')`, 8000), `a falta não saiu do slot (${t.slice(0, 80)})`);
+  }
+}
+
 async function boasVindas(c) {
   await passo("11. Hoje: o cartão 'Sua semana está pronta' aparece depois dos Primeiros passos, abaixo do treino de hoje", async () => {
     await c.abrir(`${BASE}/#hoje`);
     ok(await homePronta(c), `o Hoje não carregou (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
+    await responderFaltas(c);
     ok(await temCartao(c), "sem o cartão de boas-vindas");
-    ok(await c.ev(`(() => { const t = document.querySelector('#app').innerText; return t.indexOf('Sua semana') < t.indexOf(${JSON.stringify(CARTAO)}); })()`), "o treino de hoje não está acima do cartão");
+  }, c);
+  await passo("11. #431 Proteína sem registro: o toque abre a folha (não leva à Comida) com o registro rápido, e fechar volta à Hoje", async () => {
+    const rot = "[...document.querySelectorAll('.met')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Proteína:'))";
+    ok(await c.esperar(`!!${rot}`, 8000), "sem a caixa de Proteína");
+    ok(/^Proteína: sem registro hoje/.test(await c.ev(`${rot}.getAttribute('aria-label')`)), `a conta nova já tem proteína hoje: ${await c.ev(`${rot}.getAttribute('aria-label')`)}`);
+    await c.ev(`${rot}.click()`);
+    ok(await c.esperar("!!document.querySelector('.sheet .met-det') && /O que você comeu\\?/.test(document.querySelector('.sheet').innerText)", 8000), "a folha não abriu com o registro rápido");
+    igual(await c.hash(), "#hoje", "o toque mudou de tela");
+    await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]').click()");
+    ok(await c.esperar("!document.querySelector('.sheet .met-det')", 5000), "a folha não fechou");
+    ok(await c.ev(`(() => { const t = document.querySelector('#app').innerText; return t.indexOf('Séries da semana') >= 0 && t.indexOf('Séries da semana') < t.indexOf(${JSON.stringify(CARTAO)}); })()`), "o treino de hoje não está acima do cartão");
   }, c);
   await passo("11. ✕ Dispensar: o cartão some, o servidor grava e ele não volta ao recarregar", async () => {
     await c.clicar("Dispensar o cartão de boas-vindas");
@@ -494,6 +517,7 @@ async function boasVindas(c) {
     ok(String(r).startsWith("cenario-vazio-serie@"), `não trocou de conta (${r})`); ok((gyms ?? []).length > 0, "a 1ª conta não tem academia para copiar");
     await c.ev("localStorage.clear()"); await c.recarregar(); ok(await homePronta(c), `o Hoje da 2ª conta não carregou (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
     igual(await boasVindasServidor(c), "mostrar", "boasVindas no servidor");
+    await responderFaltas(c);
     ok(await temCartao(c), "sem o cartão na 2ª conta");
   }, c);
   await passo("12. registra uma série: o cartão some e não volta ao recarregar", async () => {

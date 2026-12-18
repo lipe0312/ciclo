@@ -54,7 +54,7 @@ test("Lucide: traço 1,8, pontas redondas, grade 24 e LICENSE (ISC) junto", () =
 });
 
 test("telas: sem pílula de estado (badge ok/warn/bad com texto) nos trechos trocados e marco do caminho sem círculo com fundo", () => {
-  for (const f of ["diario/checkin", "diario/checkout", "diario/saude", "diario/recap", "comida/metas", "hoje/comida-claude", "hoje/paineis", "treino/alternativas", "treino/troca", "treino/index"]) {
+  for (const f of ["diario/checkin", "diario/checkout", "diario/saude", "diario/recap", "comida/metas", "hoje/topo", "hoje/metricas", "treino-resumo/resumo", "treino/alternativas", "treino/troca", "treino/index"]) {
     const t = ler(`screens/${f}.tsx`);
     assert.match(t, /<Dica /, f);
     assert.doesNotMatch(t, /class="badge (ok|warn|bad)">[a-zç ]*(feito|pendente|respondido|dor|já faz)/, f);

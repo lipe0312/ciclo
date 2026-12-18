@@ -1,36 +1,22 @@
-/* #404 Boxes de métrica da Hoje (D-01 §3.4e/§3.4f, D-02 §2.8/§7.2/§12.1). Medidas do preview: raio 24, padding 14, min-height 150, gap 10,
-   vidro de 20 px/170%, borda cromática a 45%, lente de 64 px sob o dedo. Nada de :hover (só toque). Só transform, translate, scale e opacity
-   animam (o anel anima o dashoffset, como a faixa de anéis da #405). Mola do preenchimento = --mola-grafico; entrada em cascata de 45 ms. */
-:root{--met-blur:20px;--met-passo:45ms;--met-passo-b:40ms;--met-d-x:100ms;--met-d-a:120ms;--met-d-y:150ms;--nivel-agua:color-mix(in srgb,var(--info) 70%,transparent)}
-:root[data-modo="claro"]{--nivel-agua:color-mix(in srgb,var(--info) 85%,transparent)} /* ≥ 3:1 contra o tubo no claro (teste #404) */
-:root[data-graf="alto"]{--met-blur:30px}
+/* #404/#431 Caixas de métrica da Hoje (D-01 §3.4e/§3.4f, D-02 §2.8/§7.2/§12.1): a superfície é o Cartao vidro (#504); aqui a grade,
+   a disposição interna, a lente de 64 px sob o dedo, a entrada em cascata (45 ms) e o preenchimento com --mola-grafico. Os medidores
+   (anel, tubo, 7 barras) desenham em lib/grafico/medidor.css. Nada de :hover (só toque). Só transform, translate, scale, opacity e dashoffset animam. */
+:root{--met-passo:45ms;--met-passo-b:40ms;--met-d-x:100ms;--met-d-a:120ms;--met-d-y:150ms}
 /* vão entre o preenchimento e o trilho: o destaque nem sempre chega a 3:1 do trilho (Lume claro 1,32:1), então os dois nunca se tocam; cada um passa 3:1 contra o box */
 :root{--met-sep:color-mix(in srgb,var(--sup-2) 92%,var(--bg))}
 :root[data-modo="claro"]{--met-sep:color-mix(in srgb,#fff 90%,var(--bg))}
-:root[data-graf="eco"]{--met-blur:12px;--met-passo:0ms;--met-passo-b:0ms;--met-d-x:0ms;--met-d-a:0ms;--met-d-y:0ms} /* Econômico: nada escalonado, tudo em ≤ 320 ms no total (teste #404) */
+:root[data-graf="eco"]{--met-passo:0ms;--met-passo-b:0ms;--met-d-x:0ms;--met-d-a:0ms;--met-d-y:0ms} /* Econômico: nada escalonado, tudo em ≤ 320 ms no total (teste #404) */
 
-/* grade: 2 colunas (o último, se ficar sozinho, ocupa a linha: sem buraco, §12.1); com espaço, os três lado a lado */
-.hm-medias-s{container:medias/inline-size}
+/* grade 2×2 (sono, proteína, água, kcal); com espaço, as 4 lado a lado. Sem buraco (§12.1): o último sozinho ocupa a linha */
+.hm-mets-s{container:medias/inline-size}
 .mets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .mets>:last-child:nth-child(odd){grid-column:1/-1}
-@container medias (min-width:520px){.mets{grid-template-columns:repeat(3,minmax(0,1fr))}.mets>:last-child:nth-child(odd){grid-column:auto}}
+@container medias (min-width:700px){.mets{grid-template-columns:repeat(4,minmax(0,1fr))}.mets>:last-child:nth-child(odd){grid-column:auto}}
 
-/* o box: vidro com borda cromática */
-.met,.met-vazio{box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;gap:8px;min-width:0;width:100%;
-  padding:14px;min-height:150px;border-radius:24px;color:var(--txt);text-align:left;font:inherit;margin:0;
-  background:linear-gradient(160deg,color-mix(in srgb,var(--sup-2) 92%,transparent),color-mix(in srgb,var(--sup) 80%,transparent));
-  -webkit-backdrop-filter:blur(var(--met-blur)) saturate(170%);backdrop-filter:blur(var(--met-blur)) saturate(170%);
-  border:1px solid var(--glass-borda);box-shadow:inset 0 1px 0 var(--glass-brilho),0 10px 28px -14px rgba(0,0,0,.5)}
-:root[data-modo="claro"] :is(.met,.met-vazio){background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.78));border-color:#fff;
-  box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(16,20,40,.06),0 16px 34px -18px rgba(16,20,40,.28)}
-.met{appearance:none;-webkit-appearance:none;cursor:pointer;-webkit-user-select:none;user-select:none}
+/* a caixa é o Cartao vidro de lib/ui (#504): aqui só a disposição interna, a lente e o puxão; a superfície é a do vidro */
+.met{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;gap:8px;min-width:0;min-height:150px;
+  -webkit-user-select:none;user-select:none}
 :root:root .met{touch-action:pan-y} /* vence o `manipulation` de lib/onda/onda.css; a rolagem vertical segue do navegador; o arrasto na horizontal chega ao puxão (lib/onda/puxar.ts) sem pointercancel */
-.met:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
-.met-vazio{cursor:default}
-.met::before,.met-vazio::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,var(--c1),var(--c2),var(--c3),var(--c4));
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
-  mask-composite:exclude;opacity:.45;pointer-events:none}
-:root[data-modo="claro"] :is(.met,.met-vazio)::before{opacity:.16}
 
 /* lente sob o dedo: círculo de 64 px em --mx/--my (aparece ao apertar com a mola de apertar, some com a de sair) e luz de fundo de 120 px */
 .met-luz{position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;
@@ -44,39 +30,24 @@
 :root[data-modo="claro"] .met-luz{background:radial-gradient(110px circle at var(--mx,50%) var(--my,30%),color-mix(in srgb,var(--c2) 16%,transparent),transparent 70%)}
 :root[data-modo="claro"] .met::after{-webkit-backdrop-filter:blur(1px) brightness(1.1) saturate(1.25);backdrop-filter:blur(1px) brightness(1.1) saturate(1.25);
   box-shadow:inset 0 1px 1px rgba(255,255,255,.35),inset 0 -2px 6px rgba(0,0,0,.12),0 6px 16px -8px rgba(0,0,0,.35)}
+/* Econômico: sem lente e sem luz (D-01 §3.4h); Vidro sólido e "reduzir transparência": sem lente (a superfície é a do Cartao) */
+:root[data-graf="eco"] .met{translate:none;scale:none} /* Econômico: sem o elástico do puxão (§3.4f); o apertar fica */
+:root[data-graf="eco"] .met::after,:root[data-graf="eco"] .met-luz{display:none}
+:root:root:root[data-vidro="solido"] .met::after,:root:root:root[data-vidro="solido"] .met-luz{display:none}
+@media (prefers-reduced-transparency:reduce){:root:root:root:root .met::after,:root:root:root:root .met-luz{display:none}}
 
-/* Econômico: sem borda cromática, sem lente e sem luz (D-01 §3.4h); Vidro sólido e "reduzir transparência": superfície opaca, sem vidro */
-:root[data-graf="eco"] .met{translate:none;scale:none} /* Econômico: sem o elástico do puxão (§3.4f); o apertar (.965) fica */
-:root[data-graf="eco"] :is(.met,.met-vazio)::before,:root[data-graf="eco"] .met::after,:root[data-graf="eco"] .met-luz{display:none}
-:root:root:root[data-vidro="solido"] :is(.met,.met-vazio){background:var(--sup);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--borda);box-shadow:var(--sombra-1)}
-:root:root:root[data-vidro="solido"] :is(.met,.met-vazio)::before,:root:root:root[data-vidro="solido"] .met::after,:root:root:root[data-vidro="solido"] .met-luz{display:none}
-@media (prefers-reduced-transparency:reduce){
-  :root:root:root:root :is(.met,.met-vazio){background:var(--sup);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--borda);box-shadow:var(--sombra-1)}
-  :root:root:root:root :is(.met,.met-vazio)::before,:root:root:root:root .met::after,:root:root:root:root .met-luz{display:none}
-}
-
-/* conteúdo: ícone Lucide SOLTO ao lado do rótulo (sem caixinha, D-02 §2.8), número de 28 px, preenchimento, dica no fim */
-.met-top{display:flex;align-items:center;gap:8px;min-width:0}
+/* conteúdo: ícone Lucide SOLTO ao lado do rótulo (sem caixinha, D-02 §2.8), número de 28 px, preenchimento no canto, dica no fim */
+.met-top{display:flex;align-items:center;gap:8px;min-width:0;padding-right:52px}
 .met-ic{flex:none;color:var(--acc)}
 .met-v{display:grid;gap:0}
 .met-v b{font-size:28px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
-.met :is(.dica){margin-top:auto;display:grid}
-.met-vazio .botao{margin-top:auto;align-self:flex-start}
-
-/* preenchimento: barra, anel e tubo de água */
+.met .dica{margin-top:auto}
 .met .barra,.met-det .barra{--barra-sep:var(--met-sep)} /* a Barra de lib/ui (#504): o vão de 3 px pega a cor do box */
-.met-anel{position:absolute;right:12px;top:12px;width:46px;height:46px;transform:rotate(-90deg);fill:none;stroke-width:12;flex:none}
-.met-anel-t{stroke:var(--borda-ctrl);stroke-dasharray:var(--tl) 100;stroke-dashoffset:calc(-1 * var(--t0))}
-.met-anel-v{stroke:var(--acc);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--p))}
-.met-agua{position:absolute;right:12px;top:12px;width:30px;height:46px;border-radius:9px 9px 12px 12px;background:var(--sup-2);overflow:hidden;border:1px solid var(--borda);flex:none}
-.met-nivel{position:absolute;inset:0;background:var(--nivel-agua);translate:0 calc(100% - var(--p) * 1%)}
-.met-nivel svg{position:absolute;left:0;bottom:100%;width:200%;height:6px;fill:var(--nivel-agua)}
-:root[data-graf="alto"] .met-nivel svg{animation:met-mare 2.4s linear infinite}
-@keyframes met-mare{to{translate:-50% 0}}
+.met :is(.met-anel,.met-agua){position:absolute;right:12px;top:12px}
 
 /* entrada: os boxes sobem em cascata (45 ms entre eles) e o preenchimento enche com a mola (800 ms); só depois de entrar na tela */
 /* #505 as caixas nascem visíveis; só a entrada animada espera o observador */
-.mets.vis :is(.met,.met-vazio){animation:met-sobe var(--dur-entra) var(--ease-out) backwards;animation-delay:calc(var(--k,0) * var(--met-passo))}
+.mets.vis .met{animation:met-sobe var(--dur-entra) var(--ease-out) backwards;animation-delay:calc(var(--k,0) * var(--met-passo))}
 @keyframes met-sobe{from{opacity:0;transform:translateY(8px)}}
 .mets:not(.vis) .barra>span{transform:scaleX(0)}
 .mets:not(.vis) .met-anel-v{stroke-dashoffset:100}
@@ -94,26 +65,16 @@
   background:radial-gradient(120px circle at 24% 30%,color-mix(in srgb,var(--c2) 14%,transparent),transparent 70%)}
 .met-det-topo{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .met-det .met-v b{font-size:44px}
-.met-det .met-anel{position:static;width:84px;height:84px}
-.met-det .met-agua{position:static;width:46px;height:74px}
 .met-det .barra{height:10px}
-.met-sem{display:grid;gap:6px;margin-top:20px}
-.met-sem-area{position:relative;display:flex;align-items:flex-end;gap:6px;height:128px;border-bottom:1px solid var(--borda-ctrl)}
-.met-sem-col{position:relative;flex:1;min-width:0;height:100%;display:flex;align-items:flex-end}
-.met-sem-b{display:block;width:100%;height:calc(var(--h) * 1%);background:var(--sub);border-radius:8px 8px 0 0;transform-origin:bottom;
-  animation:met-enche-b var(--t-grafico) var(--mola-grafico) backwards;animation-delay:calc(var(--i) * var(--met-passo-b))}
-.met-sem-b.hoje{background:var(--acc)} /* preview: hoje em destaque cheio, os outros dias mais apagados (--sub, ≥ 3:1) */
-.met-sem-b.nada{background:var(--borda-ctrl)}
-@keyframes met-enche-b{from{transform:scaleY(0)}}
-.met-sem-v{position:absolute;left:0;right:0;bottom:calc(var(--h) * 1% + 2px);text-align:center;color:var(--sub);font-size:12px;line-height:1.2;white-space:nowrap}
-.met-sem-meta{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--borda-ctrl);pointer-events:none}
-.met-sem-rot{display:flex;gap:6px}
-.met-sem-rot>span{flex:1;min-width:0;text-align:center;color:var(--sub);font-size:12px}
-.met-sem-rot>.hoje{color:var(--txt);font-weight:700}
+.met-det-reg{display:grid;gap:10px}
+.met-det-reg label{display:grid;gap:6px;font-weight:600;font-size:14px}
+.met-det-reg input{font-size:16px;min-height:var(--alvo)}
+.met-ck{gap:8px}
+.met-ck-l{display:grid;gap:4px}
 
 /* reduzir movimento: tudo parado e já cheio (sem lente, sem mola, sem cascata) */
 @media (prefers-reduced-motion:reduce){
-  .mets :is(.met,.met-vazio){opacity:1!important;animation:none!important}
+  .mets .met{opacity:1!important;animation:none!important}
   .barra>span,.met-sem-b{animation:none!important;transform:none!important}
   .met-anel-v{animation:none!important;stroke-dashoffset:calc(100 - var(--p))!important}
   .met-nivel{animation:none!important;translate:0 calc(100% - var(--p) * 1%)!important}

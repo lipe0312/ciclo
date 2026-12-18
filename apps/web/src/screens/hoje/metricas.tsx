@@ -1,26 +1,48 @@
-// #404 Boxes de métrica da Hoje (D-01 §3.4e/§3.4f, D-02 §2.8): proteína, água e sono em 7 dias como boxes de vidro com lente sob o dedo,
-// preenchimento com mola e, ao tocar, o detalhe cresce do mesmo box (a folha da #402 nasce do elemento tocado). Regra do que encher e da
-// dica de estado no core (boxDaMedia); aqui só desenha. Ícone Lucide solto ao lado do rótulo, sem caixinha (§2.8). Sem :hover.
+// #404/#431 Caixas de métrica da Hoje (preview d01): sono, proteína, água e kcal de HOJE numa grade 2×2 de Cartao vidro (#504), com lente
+// sob o dedo, preenchimento com mola e, ao tocar, a folha que cresce da caixa (#402) SEMPRE, com ou sem dado: o registro rápido mora
+// nela (./metrica-folha.tsx, baixa no 1º toque). As "Médias da semana" viram um cartão de vidro com uma linha por média, que abre a
+// mesma folha. Regra do que encher e da dica no core (metricasDoDia, boxDaMedia); aqui só desenha. Ícone Lucide solto, sem caixinha (§2.8).
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { today } from "../../lib/store/index.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide, type NomeLucide } from "../../lib/ui/lucide/index.tsx";
-import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
-import { DOW_NM, dowIdx, fmt } from "../../lib/util.ts";
-import { Agua, Anel, BarrasSemana } from "./met-grafico.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { openSheet } from "../../lib/folha/index.tsx";
+import { toast } from "../../lib/aviso/toast.tsx";
+import { AnelMedidor } from "../../lib/aneis/index.tsx";
+import { Agua } from "../../lib/grafico/index.tsx";
+import { fmt } from "../../lib/util.ts";
 import { lenteAoToque } from "./met-lente.ts";
-import { rotuloDoBox } from "./met-texto.ts";
+import { rotuloDoDia } from "./met-texto.ts";
 import "./metricas.css";
-import { Botao } from "../../lib/ui/botao.tsx";
 
-const ICONE: Record<C.MediaId, NomeLucide> = { prot: "egg", agua: "droplet", sono: "moon" };
-const FILL: Record<C.MediaId, "barra" | "agua" | "anel"> = { prot: "barra", agua: "agua", sono: "anel" };
-const CASAS: Record<C.MediaId, number> = { prot: 0, agua: 1, sono: 1 };
-const UN: Record<C.MediaId, string> = { prot: "g", agua: "L", sono: "h" };
-const val = (m: C.MediaCard, n: number) => fmt(n, CASAS[m.id]);
-const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 10))}`;
+export const ICONE: Record<C.MediaId, NomeLucide> = { prot: "egg", agua: "droplet", sono: "moon", kcal: "info" };
+export const FILL: Record<C.MediaId, "barra" | "agua" | "anel"> = { prot: "barra", agua: "agua", sono: "anel", kcal: "anel" };
+const CASAS: Record<C.MediaId, number> = { prot: 0, agua: 1, sono: 1, kcal: 0 };
+export const num = (id: C.MediaId, n: number) => fmt(n, CASAS[id]);
+/** "7h12" (sono), "96 g", "1,6 L", "1.310" (kcal: a unidade vai na linha de baixo, como no preview) */
+export function valorDia(id: C.MediaId, n: number | null) {
+  if (n == null) return null;
+  if (id === "sono") { const h = Math.floor(n), m = Math.round((n - h) * 60); return m === 60 ? `${h + 1}h` : `${h}h${String(m).padStart(2, "0")}`; }
+  return `${num(id, n)}${id === "prot" ? " g" : id === "agua" ? " L" : ""}`;
+}
+const metaDia = (m: C.MetricaDia) => (m.meta != null ? `de ${num(m.id, m.meta)} ${m.un}` : null);
+export const subDia = (m: C.MetricaDia) => m.hoje == null ? "toque para registrar" : metaDia(m) ?? "hoje"; // sem meta, a dica já compara com a média da semana
+
+/** O preenchimento da caixa: anel (sono, kcal), tubo (água) ou barra (proteína). O rótulo diz a porcentagem e a escala. */
+export const Enche = ({ m, grande }: { m: C.MetricaDia; grande?: boolean }) => {
+  const rotulo = `${m.nome}: ${m.pct}% ${m.meta != null ? "da meta" : "do melhor dia dos 7"}`, f = FILL[m.id];
+  return f === "anel" ? <AnelMedidor pct={m.pct} rotulo={rotulo} grande={grande} /> : f === "agua" ? <Agua pct={m.pct} rotulo={rotulo} grande={grande} /> : <Barra pct={m.pct} rotulo={rotulo} />;
+};
+
+/** Abre a folha da métrica a partir do elemento tocado; o módulo baixa no 1º toque (fora do JS inicial). */
+export function abrirMetrica(id: C.MetricaId, de: Element | null) {
+  import("./metrica-folha.tsx").then((f) => openSheet(() => <f.Folha id={id} />, undefined, { de }),
+    () => toast("Não deu para abrir agora. Confira a conexão e toque de novo.", "erro"));
+}
 
 /** Adiciona `.vis` quando o grupo entra na tela: o preenchimento e a entrada em cascata começam aí (sem observador, já entra visível). */
 function useVisivel<T extends HTMLElement>() {
@@ -35,65 +57,39 @@ function useVisivel<T extends HTMLElement>() {
   return [ref, vis] as const;
 }
 
-const Enche = ({ m, b, grande }: { m: C.MediaCard; b: C.BoxMedia; grande?: boolean }) => {
-  const pct = b.pct, rotulo = `${m.nome}: ${pct}% ${b.escala === "meta" ? "da meta" : "do melhor dia dos 7"}`, f = FILL[m.id];
-  return f === "anel" ? <Anel pct={pct} rotulo={rotulo} grande={grande} /> : f === "agua" ? <Agua pct={pct} rotulo={rotulo} grande={grande} /> : <Barra pct={pct} rotulo={rotulo} />;
-};
-
-const metaTxt = (m: C.MediaCard) => m.meta != null ? `meta ${val(m, m.meta)} ${UN[m.id]}` : null;
-
-/** O que mudou desde a semana passada, em palavras (a seta sozinha não vale: estado nunca só por símbolo). */
-function Variacao({ m }: { m: C.MediaCard }) {
-  if (m.variacao == null || m.anterior == null || m.media == null) return <p class="small sub">Sem dado da semana passada.</p>;
-  const dif = Math.abs(m.media - m.anterior);
-  return <p class="small sub num">{m.variacao === "igual" ? "Igual à semana passada." : `${m.variacao === "sobe" ? "Subiu" : "Caiu"} ${val(m, dif)} ${UN[m.id]} em relação à semana passada.`}</p>;
-}
-
-/** O detalhe que cresce do box: número grande, o mesmo preenchimento maior, as 7 barras e o atalho para registrar. */
-function Detalhe({ m }: { m: C.MediaCard }) {
-  const b = C.boxDaMedia(m)!, vals = m.dias.map((d) => d.v ?? 0), teto = Math.max(m.meta ?? 0, ...vals) || 1;
-  const dias = m.dias.map((d) => ({ rotulo: DOW_NM[dowIdx(d.date)], valor: d.v == null ? "" : val(m, d.v), vazio: d.v == null, hoje: d.date === today,
-    pct: d.v == null ? 4 : Math.max(6, Math.round((d.v / teto) * 100)) }));
-  const desc = m.dias.map((d) => `${diaCurto(d.date)}: ${d.v == null ? "sem registro" : `${val(m, d.v)} ${UN[m.id]}`}`).join(", ");
-  return <div class="met-det">
-    <SheetHead kicker="Média dos últimos 7 dias" title={m.nome} />
-    <div class="met-det-topo">
-      <span class="met-v"><span class="met-top"><Lucide nome={ICONE[m.id]} tam={20} cls="met-ic" /><span class="kicker">{m.unidade}</span></span>
-        <b class="num">{val(m, m.media!)}</b>{metaTxt(m) && <span class="sub small num">{metaTxt(m)}</span>}</span>
-      {FILL[m.id] !== "barra" && <Enche m={m} b={b} grande />}
-    </div>
-    {FILL[m.id] === "barra" && <Enche m={m} b={b} />}
-    <Dica estado={b.dica.estado} texto role="note">{b.dica.texto}</Dica>
-    <BarrasSemana dias={dias} metaPct={m.meta != null ? Math.round((m.meta / teto) * 100) : null} rotulo={`${m.nome} nos últimos 7 dias. ${desc}`} />
-    <Variacao m={m} />
-    <Botao v="pri" cheio href={m.vazio.href} onClick={() => closeSheet()}>{m.vazio.cta}</Botao>
-  </div>;
-}
-
-function Box({ m, k }: { m: C.MediaCard; k: number }) {
-  const b = C.boxDaMedia(m);
-  if (!b || m.media == null) return <div class="met-vazio" style={`--k:${k}`}>
-    <span class="met-top"><Lucide nome={ICONE[m.id]} tam={20} cls="met-ic" /><span class="kicker">{m.nome}</span></span>
-    <p class="small sub">{m.vazio.texto}</p>
-    <Botao href={m.vazio.href}>{m.vazio.cta}</Botao></div>;
-  const meta = metaTxt(m), v = val(m, m.media);
-  const aria = rotuloDoBox(m.nome, v, m.unidade, meta, b.dica.texto);
-  return <button type="button" class="met" style={`--k:${k}`} aria-label={aria} aria-haspopup="dialog" onPointerDown={lenteAoToque}
-    onClick={(e) => openSheet(() => <Detalhe m={m} />, undefined, { de: e.currentTarget })}>
+function Caixa({ m, k }: { m: C.MetricaDia; k: number }) {
+  const v = m.hoje == null ? null : num(m.id, m.hoje), meta = metaDia(m);
+  const aria = rotuloDoDia(m.nome, v, m.un, meta, m.dica.texto);
+  return <Cartao vidro cls="met" style={`--k:${k}`} aria-label={aria} aria-haspopup="dialog" onPointerDown={lenteAoToque as never}
+    onClick={(e) => abrirMetrica(m.id, e.currentTarget)}>
     <span class="met-luz" aria-hidden="true" />
     <span class="met-top"><Lucide nome={ICONE[m.id]} tam={20} cls="met-ic" /><span class="kicker">{m.nome}</span></span>
-    <span class="met-v"><b class="num">{v}</b><span class="sub small num">{m.unidade}{meta ? ` · ${meta}` : ""}</span></span>
-    <Enche m={m} b={b} />
-    <Dica as="span" estado={b.dica.estado}>{b.dica.texto}</Dica>
-  </button>;
+    <span class="met-v"><b class="num">{valorDia(m.id, m.hoje) ?? "—"}</b><span class="sub small num">{subDia(m)}</span></span>
+    <Enche m={m} />
+    <Dica as="span" estado={m.dica.estado}>{m.dica.texto}</Dica>
+  </Cartao>;
 }
 
-/** Proteína, água e sono: média de 7 dias em boxes de vidro (2 colunas no celular; no largo, os três lado a lado). */
-export function Medias({ medias }: { medias: C.MediaCard[] }) {
+/** Sono, proteína, água e kcal de hoje (2×2 no celular; com espaço, as 4 lado a lado). */
+export function Metricas({ view }: { view: C.HomeView }) {
   const [ref, vis] = useVisivel<HTMLDivElement>();
-  return <section class="hm-medias-s" aria-labelledby="hm-medias-t">
-    <div class="row between wrapx" style="gap:8px;margin-bottom:8px"><h2 id="hm-medias-t">Médias da semana</h2><span class="small sub">últimos 7 dias</span></div>
-    <div ref={ref} class={`mets${vis ? " vis" : ""}`} role="group" aria-label="Proteína, água e sono">
-      {medias.map((m, k) => <Box key={m.id} m={m} k={k} />)}</div>
+  const ms = C.metricasDoDia({ hoje: today, medias: view.medias, comida: view.comida });
+  return <section class="hm-mets-s" aria-label="Métricas de hoje">
+    <div ref={ref} class={`mets${vis ? " vis" : ""}`} role="group" aria-label="Sono, proteína, água e kcal de hoje">
+      {ms.map((m, k) => <Caixa key={m.id} m={m} k={k} />)}</div>
   </section>;
+}
+
+/** Médias de 7 dias (proteína, água, sono) num cartão de vidro: uma linha por média, com a dica de estado; o toque abre a folha. */
+export function Medias({ medias }: { medias: C.MediaCard[] }) {
+  return <Cartao vidro tag="section" cls="hm-medias" aria-labelledby="hm-medias-t">
+    <div class="row between wrapx" style="gap:8px"><h2 id="hm-medias-t">Médias da semana</h2><span class="small sub">últimos 7 dias</span></div>
+    {medias.map((m) => {
+      const b = C.boxDaMedia(m);
+      return <Linha key={m.id} icone={<Lucide nome={ICONE[m.id]} tam={20} cls="met-ic lin-ic" />} titulo={m.nome}
+        valor={m.media == null ? "—" : `${num(m.id, m.media)} ${m.unidade}`} onClick={(e) => abrirMetrica(m.id, e.currentTarget)}>
+        {b && m.media != null ? <Dica as="span" estado={b.dica.estado}>{b.dica.texto}</Dica> : <small class="sub">{m.vazio.texto}</small>}
+      </Linha>;
+    })}
+  </Cartao>;
 }
