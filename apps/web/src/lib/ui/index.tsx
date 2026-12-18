@@ -1,6 +1,8 @@
 // Componentes básicos: ícone, chip, segmento, stepper (e o reexport do toast). Botão, cartão, linha, painel e barra: ./botao.tsx, ./cartao.tsx, ./linha.tsx, ./painel.tsx, ./barra.tsx (#504).
 import type { ComponentChildren, JSX } from "preact";
+import { useRef } from "preact/hooks";
 import { fmt } from "../util.ts";
+import { useDesliza } from "./desliza.ts";
 
 export const Icon = ({ id, cls = "", style }: { id: string; cls?: string; style?: string | JSX.CSSProperties }) =>
   <svg class={`i ${cls}`} style={style} aria-hidden="true"><use href={`#i-${id}`} /></svg>;
@@ -8,10 +10,15 @@ export const Icon = ({ id, cls = "", style }: { id: string; cls?: string; style?
 export const Chip = ({ on, onClick, children, label }: { on?: boolean; onClick?: () => void; children: ComponentChildren; label?: string }) =>
   <button type="button" class="chip" aria-pressed={on == null ? undefined : on} onClick={onClick} aria-label={label}>{children}</button>;
 
-/** Segmento: opções [valor, rótulo]; compara por JSON para aceitar número/booleano. */
-export function Seg<T>({ opts, value, onPick, label, cls = "" }: { opts: [T, string][]; value: T | null; onPick: (v: T) => void; label?: string; cls?: string }) {
-  return <div class={`seg ${cls}`} role="group" aria-label={label}>
-    {opts.map(([v, l]) => <button type="button" key={String(v)} aria-pressed={JSON.stringify(v) === JSON.stringify(value)} onClick={() => onPick(v)}>{l}</button>)}
+/** Segmento: opções [valor, rótulo]; compara por JSON para aceitar número/booleano.
+ *  `desliza` (#516, passo 4): a marca da opção escolhida desliza até a nova (frente primeiro). Só em troca de vista (abas,
+ *  período, métrica); resposta de formulário fica sem (é só estado). */
+export function Seg<T>({ opts, value, onPick, label, cls = "", desliza = false }: { opts: [T, string][]; value: T | null; onPick: (v: T) => void; label?: string; cls?: string; desliza?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null), chave = JSON.stringify(value) ?? "";
+  useDesliza(ref, desliza, chave);
+  return <div class={`seg ${desliza ? "desliza " : ""}${cls}`} role="group" aria-label={label} ref={ref}>
+    {desliza && <span class="seg-ind" aria-hidden="true" />}
+    {opts.map(([v, l]) => <button type="button" key={String(v)} aria-pressed={JSON.stringify(v) === chave} onClick={() => onPick(v)}>{l}</button>)}
   </div>;
 }
 
@@ -24,3 +31,4 @@ export const Stepper = ({ value, step, unit = "", onStep }: { value: number | nu
 
 // toast: mora em lib/aviso (#452); este reexport mantém os imports antigos (`import { toast } from "…/ui/index.tsx"`) valendo
 export { toast, Toast } from "../aviso/toast.tsx";
+// #516 Liga (./liga.tsx) e #519 Menu (./menu.tsx): importe direto do arquivo, fora do JS inicial (como botao.tsx)

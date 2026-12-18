@@ -1,0 +1,15 @@
+/* #519 Passo 7 · Menu que nasce do botão (lib/ui/menu.tsx). A entrada e a saída são as do M4 (.entra-popover/.sai-popover em app.css,
+   de 0,95, sem quique) com a origem no meio do botão (--origem, posicaoMenu no core). Sólido: sem vidro sobre vidro. Itens ≥ 44 px. */
+.menu-ancora{position:relative;flex:none}
+.menu{position:absolute;z-index:40;min-width:min(240px,calc(100vw - 32px));max-width:calc(100vw - 24px);display:grid;gap:2px;padding:6px;
+  border-radius:var(--r);border:1px solid var(--borda);background:var(--sup);box-shadow:var(--sombra-2)}
+.menu[data-lado="cima"]{bottom:calc(100% + 12px)}
+.menu[data-lado="baixo"]{top:calc(100% + 8px)}
+.menu[data-alinha="inicio"]{left:0}
+.menu[data-alinha="fim"]{right:0}
+.menu.sai-popover{pointer-events:none}
+.menu-item{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--alvo);padding:0 var(--sp-3);border:0;border-radius:var(--r-btn);background:none;
+  color:var(--txt);font-family:inherit;font-size:15px;font-weight:600;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.menu-item:active{background:var(--sup-2)}
+.menu-item:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
+.menu-item .i{width:20px;height:20px;flex:none}

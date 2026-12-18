@@ -9,6 +9,7 @@ import { Mic } from "../voz/index.tsx";
 import { acaoPrimaria, criarGeracao, focoDaConversa, formatarTempo } from "./regras.ts";
 import "./conversa.css";
 import { BotaoIcone } from "../ui/botao.tsx";
+import { Menu } from "../ui/menu.tsx";
 
 const LINHAS = 5;
 
@@ -88,7 +89,6 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
   const micRef = useRef<HTMLSpanElement>(null);
   const [txt, setTxt] = useState(valor);
   const [voz, setVoz] = useState("");
-  const [menu, setMenu] = useState(false);
   const [seg, setSeg] = useState(0);
   const gravando = /^(Ouvindo|Pedindo|Transcrevendo)/.test(voz);
   const ouvindo = /^(Ouvindo|Pedindo)/.test(voz);
@@ -108,25 +108,14 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
     const t0 = Date.now(), id = setInterval(() => setSeg(Math.floor((Date.now() - t0) / 1000)), 500);
     return () => clearInterval(id);
   }, [ouvindo]);
-  useEffect(() => {
-    if (!menu) return;
-    const fora = (e: Event) => { if (!(e.target as Element | null)?.closest?.(".cv-mais")) setMenu(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
-    document.addEventListener("pointerdown", fora); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };
-  }, [menu]);
   const mandar = () => { if (ocupado) return; gen.current.invalidar(); onEnviar(); };
   const pararGravacao = () => (micRef.current as unknown as { querySelector?: (s: string) => HTMLElement | null } | null)?.querySelector?.("button.mic")?.click();
   return <form class="cv-composer vidro" onSubmit={(e) => { e.preventDefault(); mandar(); }}>
     {acima}
     {voz && !gravando && voz !== "Pronto. Revise e registre." && <p class="tiny sub cv-voz" role="status" aria-live="polite">{voz}</p>}
     <div class="cv-linha">
-      {atalhos.length > 0 && <div class="cv-mais">
-        <BotaoIcone icone="plus" rotulo={rotuloAtalhos} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />
-        {menu && <div class="cv-menu" role="menu" aria-label={rotuloAtalhos}>
-          {atalhos.map((a) => <button key={a.id} type="button" role="menuitem" class="cv-item" onClick={() => { setMenu(false); a.onEscolher(); }}><Icon id={a.icone} />{a.rotulo}</button>)}
-        </div>}
-      </div>}
+      {atalhos.length > 0 && <Menu cls="cv-mais" rotulo={rotuloAtalhos} gatilho={(p) => <BotaoIcone icone="plus" rotulo={rotuloAtalhos} {...p} />}
+        itens={atalhos.map((a) => ({ id: a.id, rotulo: a.rotulo, icone: <Icon id={a.icone} />, onEscolher: a.onEscolher }))} />}
       {gravando
         ? <div class="cv-gravando">
           <span class="cv-ondas" aria-hidden="true"><i /><i /><i /><i /><i /></span>

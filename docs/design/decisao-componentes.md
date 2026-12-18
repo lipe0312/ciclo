@@ -559,6 +559,7 @@ As dicas viraram peças em `apps/web/src/lib/dicas/` (valores e regras em `packa
 | M6 Antecipação | `antecipar(el, acao)` | 0,97 em 80 ms, depois age |
 | M10 Sem quique | `--trava`; `curvaDe(contexto)` e `podeQuicar` no core | quique só em pulso, recorde, folha solta e anel |
 | Tema e modo | `lib/aparencia` | círculo do toque em 360 ms; automático do sistema em crossfade de 320 ms; seca com reduzir |
+| Seleção do vídeo (#516, #519) | `<Seg desliza>` · `<Liga>` (`lib/ui/liga.tsx`) · `<Menu>` (`lib/ui/menu.tsx`); regras em `core/selecao.ts` | aba com a frente adiantada, bolinha que estica e menu que nasce do botão; slider não se aplica. Ver `docs/design/decisao-motion-video-selecao.md` |
 
 ### 13.2 Dica × tela (#417)
 
