@@ -91,12 +91,12 @@ export function resumoFundo(s: SessaoFundo, now: number): ResumoFundo {
 /** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. Pausado mexe no que está congelado. */
 export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
   if (r.pausa != null) { const pausa = r.pausa + deltaMs; return pausa <= 0 ? null : { ...r, until: now + pausa, fired: false, pausa, total: Math.max(r.total ?? 0, pausa) }; }
-  const until = Math.max(now, r.until) + deltaMs;
+  const until = now + restLeftMs(r, now) + deltaMs; // #522 parte do que falta limitado ao total (relógio que volta não estica)
   return until <= now ? null : { ...r, until, fired: false, total: Math.max(r.total ?? 0, until - now) };
 }
 /** Pausa o descanso que ainda corre; o que já acabou não congela. */
 export function pauseRest(r: Rest, now: number): Rest {
-  const left = r.until - now;
+  const left = Math.min(r.total ?? Infinity, r.until - now); // #522 o congelado nunca passa do total (relógio que volta)
   return left > 0 && r.pausa == null ? { ...r, fired: false, pausa: left } : r;
 }
 /** Continua de agora com o que sobrou. */

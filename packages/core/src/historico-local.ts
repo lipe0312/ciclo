@@ -62,3 +62,11 @@ export function recordeE1rm(sessoes: readonly SessaoLugar<readonly SetLog[]>[], 
   const h = escolherHistorico(recorte.exerciseId, sessoes, recorte.gymId, recorte.personalizados);
   return maiorE1rmValido(h.sessoes.flatMap((x) => x.sets));
 }
+
+/** #422 Recorde do selo ao vivo: as sessões que o aparelho tem (`lista`, com a academia de cada uma) e as que o servidor mandou para a
+ *  sessão (`past`, já no recorte da academia do treino), no recorte do #414: barra, halter e peso do corpo de qualquer academia; máquina
+ *  e polia só desta. null = sem série que valha (a 1ª vez só cria a base). */
+export function recordeDoTreino(lista: readonly SessaoLugar<readonly SetLog[]>[] | undefined, past: readonly (readonly SetLog[])[], recorte: RecorteRecorde): number | null {
+  const doServidor = past.filter((x) => x.length).map((sets, i): SessaoLugar<readonly SetLog[]> => ({ gymId: recorte.gymId ?? null, startedAt: -1 - i, sets }));
+  return recordeE1rm([...(lista ?? []), ...doServidor], recorte);
+}

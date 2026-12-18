@@ -44,7 +44,8 @@ type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C
 // Retoma a mesma. Uma 2ª sessão no dia só nasce depois de terminar a 1ª ("Treinar de novo").
 export async function startSession() {
   unlockAudio(); // ainda no toque (iOS só libera o som no gesto)
-  if (running()) return retomar(S.session.id); // #522 só uma sessão em segundo plano: com uma aberta, o Começar retoma a mesma
+  // #522 só uma sessão em segundo plano: com uma aberta, o Começar pergunta se retoma ou encerra (folha baixada à parte)
+  if (running()) { const id = S.session.id; void import("./uma-sessao.tsx").then((m) => m.perguntarUmaSessao(() => void retomar(id), () => void startSession())).catch(() => retomar(id)); return; }
   // regra no core, baixada em segundo plano no loadServer (sem sinal e sem cache: começa uma nova, como antes)
   const m = await import("@ciclo/core/sessao-dia").catch(() => null);
   const a = m?.acaoComecar({ local: S.session?.date === today ? S.session : null, sessoes: S.week.sessions, date: today, now: Date.now() }) ?? { tipo: "nova" };
@@ -98,8 +99,9 @@ export const outraAcademiaDe = (exId: string): { gymId: string | null; sets: C.S
 /** #422 O recorde antes de hoje (maior e1RM que vale), no recorte do fantasma (máquina e polia só desta academia) e do que o servidor
  *  mandou para a sessão. null = sem série que valha: a 1ª vez só cria a base. */
 export function recordeAntes(exId: string): number | null {
-  const h = historicoDoFantasma(exId);
-  return C.maiorE1rmValido([...h.sessoes.flatMap((x) => [...x.sets]), ...(h.ultima?.sets ?? []), ...pastOf(exId).flat()]);
+  const gymId = S.session?.gymId ?? null, lista = (C.historicoPorLocal(exId, S.personalizados) ? S.historyGym : S.historyRecent)[exId];
+  const fresco = !SERVER || refsOk.get(exId) === refsChave(gymId); // S.past só vale se veio do recorte desta conta e academia
+  return C.recordeDoTreino(lista, fresco ? S.past[exId] ?? [] : [], { exerciseId: exId, gymId, personalizados: S.personalizados });
 }
 /** #422 As outras séries de hoje já feitas neste exercício (a k fica de fora): sobem a base do selo. */
 export const feitasMenos = (exId: string, k: number): C.SerieRecorde[] =>
@@ -297,7 +299,8 @@ export async function cancelarTreino() {
 
 // #522 De onde a pessoa veio antes do modo treino: minimizar volta para lá, com o treino seguindo em segundo plano (padrão: o Treino).
 let fora = "#treino";
-const guardaFora = () => { const h = location.hash; if (!/^#treino\/ativo/.test(h)) fora = h && h !== "#" ? h : "#treino"; };
+const ROTA_OK = /^#[\w/-]*$/; // só rota simples do app (nada de query nem texto solto) vira destino do minimizar
+const guardaFora = () => { const h = location.hash; if (!/^#treino\/ativo/.test(h)) fora = h && h !== "#" && ROTA_OK.test(h) ? h : "#treino"; };
 addEventListener("hashchange", guardaFora); addEventListener("rota", guardaFora); guardaFora();
 export const rotaFora = () => fora;
 

@@ -78,8 +78,9 @@ function Skip({ idx }: { idx: number }) {
 }
 
 export function openFinish() { S.ui.fb = S.ui.fb ?? { pump: {}, effort: 2, joint: false }; openSheet(() => <Finish />); }
-async function doFinish() {
-  const s = S.session; s.finishedAt = Date.now(); s.closedBy = "usuario"; s.feedback = S.ui.fb; s.rest = null;
+/** Fecha a sessão aberta com o que foi registrado (o Terminar e o "Encerrar" da folha de uma sessão só, #522). */
+export async function fecharSessao(feedback: unknown) {
+  const s = S.session; s.finishedAt = Date.now(); s.closedBy = "usuario"; s.feedback = feedback; s.rest = null;
   S.week.attendance[s.date] = "fui"; // #123 só o Terminar marca o dia como feito
   // #122 terminada não volta a contar: a lista do dia sabe disso já (o "Treinar de novo" abre a 2ª, não retoma esta)
   for (const w of S.week.sessions) if (w.id === s.id) w.finished_at = s.finishedAt;
@@ -88,10 +89,14 @@ async function doFinish() {
     const done = doneSets(it.exerciseId); // #249 a mesma conta do resumo: série por tempo guarda os segundos, sem as reps pré-preenchidas
     if (done.length) { const antes = pastOf(it.exerciseId); registrarHistorico(it.exerciseId, s.gymId ?? null, s.startedAt, done, s.date); S.past[it.exerciseId] = [done, ...antes].slice(0, 5); }
   }
-  const joint = S.ui.fb.joint; S.ui.fb = null; closeSheet();
-  go(joint ? "#corpo" : "#treino"); commit(); toast("Treino salvo");
+  commit();
   await send("POST", `/api/sessions/${s.id}/finish`, { feedback: s.feedback }).catch(() => {});
   if (SERVER) void import("../semana/estado.ts").then((m) => m.garantirSemana(true)).catch(() => {}); // o dia vira "feito" na semana
+}
+async function doFinish() {
+  const joint = S.ui.fb.joint, fb = S.ui.fb; S.ui.fb = null; closeSheet();
+  go(joint ? "#corpo" : "#treino"); toast("Treino salvo");
+  await fecharSessao(fb);
 }
 function Finish() {
   const s = S.session; if (!s || !S.ui.fb) return null;

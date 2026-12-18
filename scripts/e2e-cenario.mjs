@@ -1622,6 +1622,24 @@ async function treinoCartao(c) {
     ok(await c.esperar("document.querySelectorAll('.b-aberto .s-chip.feita').length === 1", 6000), "a série feita do Supino se perdeu");
     await c.clicar("Voltar à lista do treino");
   }, c);
+  await passo("#522 descanso de outro exercício: faixa compacta com o contador, −15/+15 e Pular, na lista e no cartão da Remada", async () => {
+    await c.ev("document.querySelector('.b-card[data-i=\"0\"]').click()");
+    ok(await c.esperar("!!document.querySelector('.b-aberto .passos') && [...document.querySelectorAll('.b-acoes button')].some((b) => b.textContent.trim() === 'Feito')", 8000), "o Supino não abriu no Feito");
+    await c.clicar("Feito", ".b-acoes");
+    ok(await c.esperar("!!document.querySelector('.ex-palco .desc')", 4000), "sem o anel depois do Feito");
+    for (let i = 0; i < 3; i++) await c.clicar("+15", ".b-acoes");
+    await c.clicar("Voltar à lista do treino");
+    ok(await c.esperar("!!document.querySelector('.mt .desc-faixa')", 4000), "a lista não mostra o descanso que corre");
+    await c.ev("document.querySelector('.b-card[data-i=\"1\"]').click()");
+    ok(await c.esperar("(document.querySelector('.b-aberto .desc-faixa')?.innerText ?? '').includes('Supino')", 6000), "o cartão da Remada não mostra o descanso do Supino");
+    const t = () => c.ev("seg(document.querySelector('.desc-faixa .df-t b').innerText)".replace("seg(", "((x) => { const [m, s] = x.split(':').map(Number); return m * 60 + s; })("));
+    const antes = await t();
+    await c.clicar("Mais 15 segundos", ".b-aberto .desc-faixa");
+    ok(await c.esperar(`(${"((x) => { const [m, s] = x.split(':').map(Number); return m * 60 + s; })"})(document.querySelector('.desc-faixa .df-t b').innerText) >= ${antes + 10}`, 3000), "o +15 da faixa não aumentou o descanso");
+    await c.clicar("Pular", ".b-aberto .desc-faixa");
+    ok(await c.esperar("!document.querySelector('.desc-faixa')", 3000), "o Pular não encerrou o descanso");
+    await c.clicar("Voltar à lista do treino");
+  }, c);
   await passo("#522 arrastar o modo treino para baixo minimiza; recarregar: a mini-barra volta com o tempo de antes", async () => {
     await c.ev(`(() => { const h = document.querySelector('.mt-topo .mt-prog'), r = h.getBoundingClientRect(), x = r.left + 10, y = r.top + 10;
       const ev = (t, yy, alvo) => alvo.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY: yy }));
@@ -1631,6 +1649,27 @@ async function treinoCartao(c) {
     ok(await c.esperar("!!document.querySelector('.minibar-in')", 12000), "a mini-barra não voltou depois de recarregar");
     const t = seg(await c.ev("document.querySelector('.minibar-in .tiny').innerText.split(' ')[0]"));
     ok(t >= tempoAntes + 2, `depois de recarregar o tempo zerou (${t} s)`);
+  }, c);
+  await passo("#522 a série escolhida (feita, em correção) e o que está sendo digitado sobrevivem ao recarregar e à volta pela mini-barra", async () => {
+    await c.ev("document.querySelector('.minibar-in').click()");
+    ok(await c.esperar("!!document.querySelector('.mt-modo')", 6000), "a mini-barra não voltou ao treino");
+    await c.ev("document.querySelector('.b-card[data-i=\"0\"]').click()");
+    ok(await c.esperar("!!document.querySelector('.b-aberto .s-chip.feita')", 6000), "o Supino não abriu com a série feita");
+    await c.ev("document.querySelectorAll('.s-chip')[0].click()");
+    ok(await c.esperar("(document.querySelector('.b-tit p')?.innerText ?? '').includes('Editando a série 1')", 4000), "não entrou na correção da série 1");
+    // toque sem arrastar no valor das reps abre o campo de digitar (a captura do ponteiro sintético não existe: fica de fora)
+    await c.ev("(() => { const b = document.querySelectorAll('.passo .pv')[1]; b.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 })); })()");
+    ok(await c.esperar("!!document.querySelector('.pv-in')", 3000), "o campo de reps não abriu para digitar");
+    await c.ev("(() => { const i = document.querySelector('.pv-in'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '9'); i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    await sleep(700);
+    await c.recarregar();
+    ok(await c.esperar("(document.querySelector('.b-tit p')?.innerText ?? '').includes('Editando a série 1')", 12000), "recarregar perdeu a série escolhida");
+    igual(await c.ev("document.querySelector('.pv-in')?.value"), "9", "recarregar perdeu o que estava sendo digitado");
+    await c.ev("document.querySelector('.pv-in').blur()");
+    await c.clicar("Minimizar treino: ele segue rodando na barra de baixo");
+    ok(await c.esperar("!!document.querySelector('.minibar-in')", 6000), "sem mini-barra depois de minimizar");
+    await c.ev("document.querySelector('.minibar-in').click()");
+    ok(await c.esperar("(document.querySelector('.b-tit p')?.innerText ?? '').includes('Editando a série 1')", 6000), "a volta pela mini-barra perdeu a série escolhida");
   }, c);
 }
 

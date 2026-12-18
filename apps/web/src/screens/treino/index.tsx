@@ -143,7 +143,7 @@ function Hoje() {
     <FaixaAneis />
     <div class="row between wrapx start" style="margin-bottom:12px"><div><p class="kicker">Treino de hoje · {lugar}</p><h1>{plan.name}</h1>
       <p class="small sub num" style="margin-top:4px">{plan.setsTotal} séries · ~{plan.estMinutes} min · dupla progressão, sobrar 1–2 reps</p></div>
-      <div class="row" style="gap:8px">{run ? <Botao v="pri" grande href={href("treino", ["ativo", String(curIdx())])}><Icon id="play" />Continuar<span class="num"> · <Relogio /></span></Botao>
+      <div class="row" style="gap:8px">{run && s.date === today ? <Botao v="pri" grande href={href("treino", ["ativo", String(curIdx())])}><Icon id="play" />Continuar<span class="num"> · <Relogio /></span></Botao>
         : <Botao v="pri" grande onClick={startSession} disabled={!plan.items.length}><Icon id="play" />Começar</Botao>}<BotaoMenu /></div></div>
     <div class="row wrapx" style="gap:8px;margin-bottom:12px"><Botao onClick={() => abrirGerarOutro()}><Icon id="cycle" />Gerar outro treino</Botao></div>
     {plan.leve && <Dica estado="atencao" cls="dica-bloco">mais leve hoje <span class="sub">· sobrando 3 repetições em cada série.</span></Dica>}

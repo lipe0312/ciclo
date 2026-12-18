@@ -30,3 +30,19 @@ test("a série feita hoje que bateu sobe a base: a seguinte igual não repete o 
   // série de hoje que não vale (1 kg × 1) não mexe na base
   assert.equal(seloRecorde({ kg: 62.5, reps: 8 }, HIST, [{ kg: 1, reps: 1 }]).bate, true);
 });
+
+// Correção do review: o recorde do selo vem de TODAS as fontes do aparelho no recorte do #414 (barra e halter: qualquer academia;
+// máquina e polia: só a do treino), não só da última sessão desta academia.
+import { recordeDoTreino } from "../src/index.ts";
+test("halter: a marca feita em outra academia conta para o selo; máquina de outra academia não", () => {
+  const halter = "Dumbbell_Bench_Press", maquina = "Leverage_Chest_Press";
+  const lista = [
+    { gymId: "B", startedAt: 2, sets: [{ kg: 30, reps: 10 }] }, // 40,0 em outra academia
+    { gymId: "A", startedAt: 1, sets: [{ kg: 28, reps: 8 }] },  // 35,5 aqui
+  ];
+  assert.equal(recordeDoTreino(lista, [], { exerciseId: halter, gymId: "A" }), 40);
+  assert.equal(recordeDoTreino(lista, [], { exerciseId: maquina, gymId: "A" }), 35.5);
+  // o que o servidor mandou para a sessão (já no recorte) entra junto; sem nenhuma série que valha: null
+  assert.equal(recordeDoTreino(undefined, [[{ kg: 60, reps: 8 }]], { exerciseId: maquina, gymId: "A" }), 76);
+  assert.equal(recordeDoTreino(undefined, [[{ kg: 1, reps: 1 }]], { exerciseId: halter, gymId: "A" }), null);
+});

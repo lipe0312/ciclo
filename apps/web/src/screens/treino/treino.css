@@ -207,3 +207,20 @@ html.modo-on .app>.pilula,html.modo-on .app>.bottom{display:none}
 .mt-topo,.b-cab,.mt-alca{touch-action:none}
 .mt-alca{display:block;flex:none;width:44px;height:5px;margin:-4px auto -6px;border-radius:999px;background:var(--borda-ctrl);opacity:.7}
 @media (prefers-reduced-motion:reduce){.mt-modo.solta{transition:none}}
+
+/* ===== #522 uma sessão só: rádios da folha ===== */
+.us-opcoes{border:0;margin:0;padding:0;display:grid;gap:8px}
+.us-radio{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start;min-height:56px;padding:10px 14px;border-radius:16px;background:var(--sup-2);cursor:pointer}
+.us-radio input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--acc-bg)}
+.us-radio>span{display:grid;gap:2px}
+.us-radio:has(input:checked){box-shadow:inset 0 0 0 2px var(--acc)}
+.us-radio:has(input:focus-visible){outline:3px solid var(--foco);outline-offset:2px}
+
+/* ===== #522 descanso fora do anel (outro exercício, ou na lista): faixa compacta, sem vidro sobre vidro ===== */
+.desc-faixa{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 56px 56px auto;gap:8px;align-items:center;padding:6px;border-radius:22px;background:var(--preench,var(--sup-2));border:1px solid var(--linha,var(--borda));box-shadow:var(--borda-luz)}
+.df-t{all:unset;box-sizing:border-box;display:grid;gap:0;min-height:44px;padding:0 10px;border-radius:16px;cursor:pointer;min-width:0}
+.df-t b{font-size:22px;font-weight:700;line-height:1.1}
+.df-t span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.df-t[aria-pressed="true"] b{color:var(--sub)}
+.df-t:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.desc-faixa .botao.mini{min-width:0;padding:0 12px;font-weight:700}

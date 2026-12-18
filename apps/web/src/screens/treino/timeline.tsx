@@ -4,7 +4,7 @@
 import type { JSX } from "preact";
 import type { ItemSessao } from "@ciclo/core/sessao-dia";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { C, S, commit } from "../../lib/store/index.ts";
+import { C, S, commit, saveLocal } from "../../lib/store/index.ts";
 import { EXB, mName, nomeLugar, suggestFor } from "../../lib/store/regras.ts";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
@@ -134,6 +134,22 @@ function Trocar({ idx }: { idx: number }) {
       onClick={() => { closeSheet(); goEx(i); }}><b>{x.nm}</b><span class="sub small num">{st.d} de {st.n} séries{i === idx ? " · agora" : ""}</span></button></li>; })}</ul>
     {items[idx]?.alts.length > 0 && <Botao cheio style="margin-top:12px" onClick={() => openSwap(idx)}><Ic n="trocar" />Substituir {items[idx].nm}</Botao>}</>;
 }
+/** #522 Descanso que corre fora do anel (de outro exercício, ou visto da lista): faixa compacta do padrão novo, com o contador, −15,
+ *  +15 e Pular. Tocar no tempo pausa e continua, como no anel. */
+function DescansoCompacto() {
+  const r = S.session?.rest;
+  if (!r) return null;
+  const left = C.restLeftMs(r, Date.now()), pausado = r.pausa != null;
+  if (left <= 0 && !pausado) return null;
+  const nm = S.session.plan.items.find((x: ItemSessao) => x.exerciseId === r.ex)?.nm, hora = C.fmtClock(Math.ceil(left / 1000) * 1000);
+  return <div class="desc-faixa" role="group" aria-label={`Descanso${nm ? ` de ${nm}` : ""}`}>
+    <button type="button" class="df-t" aria-pressed={pausado} onClick={pausarRest} aria-label={`Descanso: ${hora}${pausado ? ", pausado" : ""}. Toque para ${pausado ? "continuar" : "pausar"}`}>
+      <b class="num" role="timer" aria-live="off">{hora}</b><span class="tiny sub">{pausado ? "pausado" : "descanso"}{nm ? ` · ${nm}` : ""}</span></button>
+    <Botao cls="mini" onClick={() => adjustRest(-15000)} aria-label="Menos 15 segundos">−15</Botao>
+    <Botao cls="mini" onClick={() => adjustRest(15000)} aria-label="Mais 15 segundos">+15</Botao>
+    <Botao cls="mini" onClick={skipRest}>Pular</Botao></div>;
+}
+
 /** #422 O cartão termina no "Feito": o que ficava embaixo dele (como fazer, editar, não fiz, tirar série, nota da carga, mídia) vem no ⋯. */
 function MaisDoExercicio({ idx }: { idx: number }) {
   const it: ItemSessao | undefined = S.session?.plan.items[idx];
@@ -182,8 +198,17 @@ const TrofeuIc = () => <svg class="mt-i" viewBox="0 0 24 24" fill="none" stroke=
 const trocar = (idx: number) => openSheet(() => <Trocar idx={idx} />);
 
 // ---------- registro: stepper com o fantasma do último treino ----------
-function Campo({ rot, val, un, fant, passo, rotPasso, aoMudar }: { rot: string; val: number; un: string; fant: boolean; passo: number; rotPasso: string; aoMudar: (v: number) => void }) {
-  const [txt, setTxt] = useState<string | null>(null);
+/** #522 O que está sendo digitado na carga ou nas reps vai para a sessão (com 300 ms de espera) e volta ao recarregar ou ao voltar pela
+ *  mini-barra; confirmar ou cancelar apaga o rascunho. */
+let rascunhoT: ReturnType<typeof setTimeout> | undefined;
+const guardarDigitado = (chave: string, txt: string | null) => {
+  clearTimeout(rascunhoT);
+  const grava = () => { if (!S.session) return; S.session.digitando = txt == null ? null : { chave, txt }; saveLocal(); };
+  if (txt == null) grava(); else rascunhoT = setTimeout(grava, 300);
+};
+function Campo({ chave, rot, val, un, fant, passo, rotPasso, aoMudar }: { chave: string; rot: string; val: number; un: string; fant: boolean; passo: number; rotPasso: string; aoMudar: (v: number) => void }) {
+  const [txt, setTxtL] = useState<string | null>(() => (S.session?.digitando?.chave === chave ? String(S.session.digitando.txt) : null));
+  const setTxt = (v: string | null) => { setTxtL(v); guardarDigitado(chave, v); };
   const arr = useRef<{ x: number; v: number; moveu: boolean } | null>(null);
   const mostra = dtxt(val);
   const ok = () => { const n = parseFloat(String(txt).replace(",", ".")); setTxt(null); if (Number.isFinite(n) && n >= 0 && n !== val) aoMudar(n); };
@@ -204,8 +229,8 @@ function Passos({ it, idx, k }: { it: ItemSessao; idx: number; k: number }) {
   const v = valoresSerie(it, k), inc = EXB[it.exerciseId]?.inc ?? 2.5, feita = ensureLogs(it)[k].done;
   const grava = (c: "kg" | "reps") => (x: number) => { mexerSerie(idx, k, c, x); if (feita) toast(`Série ${k + 1} corrigida`); };
   const semCarga = v.kg === 0 && v.kgFantasma; // peso do corpo no último treino: não mostra "0 kg, como no último"
-  return <div class={`passos${semCarga ? " so-reps" : ""}`}>{!semCarga && <Campo rot="Carga" val={v.kg} un=" kg" fant={v.kgFantasma} passo={inc} rotPasso={`${dtxt(inc)} kg`} aoMudar={grava("kg")} />}
-    <Campo rot="Reps · sobrar 1–2" val={v.reps} un="" fant={v.repsFantasma} passo={1} rotPasso="1 repetição" aoMudar={grava("reps")} /></div>;
+  return <div class={`passos${semCarga ? " so-reps" : ""}`}>{!semCarga && <Campo chave={`${it.exerciseId}:${k}:kg`} rot="Carga" val={v.kg} un=" kg" fant={v.kgFantasma} passo={inc} rotPasso={`${dtxt(inc)} kg`} aoMudar={grava("kg")} />}
+    <Campo chave={`${it.exerciseId}:${k}:reps`} rot="Reps · sobrar 1–2" val={v.reps} un="" fant={v.repsFantasma} passo={1} rotPasso="1 repetição" aoMudar={grava("reps")} /></div>;
 }
 
 function UltimoTreino({ it, k }: { it: ItemSessao; k: number }) {
@@ -234,7 +259,10 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
   const logs = ensureLogs(it), skipped = S.session.skipped[it.exerciseId], items: ItemSessao[] = S.session.plan.items;
   const tempo = usaLinhas(it.exerciseId);
   useEffect(() => { dispensarToast(); }, []); // abrir o exercício tira o aviso "Começou…" de cima dos botões
-  const [sel, setSel] = useState<number | null>(null), [vai, setVai] = useState(false), [volta, setVolta] = useState(false);
+  // #522 a série escolhida (inclusive uma já feita aberta para corrigir) fica na sessão: a volta pela mini-barra e o recarregar caem nela
+  const [sel, setSelL] = useState<number | null>(() => (S.session.sel?.ex === it.exerciseId && S.session.sel.k < logs.length ? S.session.sel.k : null));
+  const setSel = (v: number | null) => { setSelL(v); S.session.sel = v == null ? null : { ex: it.exerciseId, k: v }; commit(); };
+  const [vai, setVai] = useState(false), [volta, setVolta] = useState(false);
   const cur = logs.findIndex((l) => !l.done), k = Math.min(sel ?? (cur < 0 ? logs.length - 1 : cur), logs.length - 1), editando = sel != null && !!logs[k]?.done; // sem série escolhida não há edição ("Pronto" sai dela)
   const pend = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), S.session.logs, S.session.skipped, idx, true);
   const p = progress(), ex = EXB[it.exerciseId], cat = C.CATALOG_BY_ID[it.exerciseId];
@@ -282,6 +310,7 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
         {selo?.bate && <SeloRecorde chave={`${it.exerciseId}:${k}`} e1rm={selo.e1rm} antes={selo.antes} />}<figcaption class="ex-leg"><span class="mus"><i aria-hidden="true" />{mName(it.muscle)}</span>{it.trocado && <span class="mus aj">trocado</span>}{it.manual && <span class="mus aj">seu · em revisão</span>}{it.personalizado && <SeloPersonalizado />}</figcaption></figure>
       {tempo ? <div class="mt-tempo"><RefsTempo exId={it.exerciseId} /><SetRows idx={idx} it={it} /></div>
         : <><Trilha it={it} idx={idx} k={k} set={setSel} /><UltimoTreino it={it} k={k} /><Passos it={it} idx={idx} k={k} /></>}</>}
+    {!skipped && !descanso && <DescansoCompacto />}
     {acoes}
   </article>;
 }
@@ -349,7 +378,7 @@ export function Timeline({ idx }: { idx: number | null }) {
   return <div class={`modo mt-modo${desk ? " desk" : ""}${apoiado ? " apoiado" : ""}`} role="region" aria-label="Modo treino">
     {desk ? <div class="mt-desk"><aside class="mt-side vidro">{topo}{lista}</aside>
       <div class="mt-col">{aberto != null ? <Aberto key={items[aberto].exerciseId + aberto} it={items[aberto]} idx={aberto} desk /> : <Fim desk={desk} revendo={() => setRevendo(true)} />}</div></div>
-      : <><div class={`mt mt-b${aberto == null && barra ? " com-barra" : ""}`}>{topo}{fim ? <Fim desk={desk} revendo={() => setRevendo(true)} /> : <>{lista}<p class="sub small b-dica">Toque no exercício: a imagem, as séries e o registro abrem juntos.</p></>}</div>
+      : <><div class={`mt mt-b${aberto == null && barra ? " com-barra" : ""}`}>{topo}{fim ? <Fim desk={desk} revendo={() => setRevendo(true)} /> : <><DescansoCompacto />{lista}<p class="sub small b-dica">Toque no exercício: a imagem, as séries e o registro abrem juntos.</p></>}</div>
         {aberto == null && barra}
         {aberto != null && <><div class="b-fundo" onClick={() => fechar(aberto)} /><Aberto key={items[aberto].exerciseId + aberto} it={items[aberto]} idx={aberto} desk={false} /></>}</>}
   </div>;

@@ -63,3 +63,12 @@ test("mini-barra: exercício atual, série, tempo e descanso; descanso acabado a
   const p = resumoFundo({ ...s, rest: pauseRest(s.rest, T0 + 9 * MIN + 10_000) }, T0 + 30 * MIN);
   assert.deepEqual([p.descansoMs, p.pausado, p.descansoAcabou], [50_000, true, false]);
 });
+
+test("relógio que volta: pausar não ganha tempo (o congelado nunca passa do total)", () => {
+  const r = rest(T0, 90);
+  const p = pauseRest(r, T0 - 60 * MIN); // pausou com o relógio 1 h atrás: até − agora daria 1 h 1 min 30 s
+  assert.equal(restLeftMs(p, T0 + 5 * MIN), 90_000);
+  // e o +15 num descanso com o relógio voltado também parte do limite
+  const mais = adjustRest(r, 15_000, T0 - 60 * MIN)!;
+  assert.equal(restLeftMs(mais, T0 - 60 * MIN), 105_000);
+});
