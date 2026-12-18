@@ -54,6 +54,7 @@
     "e2e:evolucao": "node scripts/e2e-cenario.mjs evolucao",
     "e2e:dores": "node scripts/e2e-cenario.mjs dores",
     "e2e:conta": "node scripts/e2e-cenario.mjs conta",
+    "e2e:transicao": "node scripts/e2e-cenario.mjs transicao",
     "e2e:mcp": "node scripts/e2e-mcp.mjs",
     "mcp:local": "node scripts/mcp-local.mjs",
     "demo": "npm run dev -w @ciclo/web -- --open /?demo"

@@ -116,7 +116,9 @@ export function saveCheckin(date: string, v: CheckinVals) {
   send("PUT", `/api/checkin/${date}`, { sleepH: v.sleepH, energy: v.energy, soreness: v.soreness, stress: v.stress, food: v.food, weightKg: v.weightKg ?? null, note: v.note?.trim().slice(0, 500) || null }).catch(() => {});
 }
 
-export function saveCheckout(co: Checkout) {
+/** Grava o checkout (local na hora, servidor em seguida). #517 devolve como o servidor respondeu: "ok" (PUT confirmado; no demo, sempre),
+ *  "fila" (sem rede: sai quando voltar) ou "erro" (o servidor recusou; o aviso já saiu pelo toast de erro HTTP). */
+export function saveCheckout(co: Checkout): Promise<"ok" | "fila" | "erro"> {
   const c = { ...co, motivoFalta: C.motivoAoSalvar(co.trained, co.motivoFalta) }; // #124 só no "não treinou"
   const alcohol = c.alcoholReported === undefined ? c.alcohol : c.alcoholReported;
   responderAlcool(c.date, alcohol);
@@ -127,7 +129,8 @@ export function saveCheckout(co: Checkout) {
   S.week.cardio = S.week.cardio.filter((x) => x.id !== `ck-${c.date}`).concat(e && dates.includes(c.date) ? [e] : []);
   saveDemo(); commit();
   const { date, alcoholReported: _relato, source: _s, ...body } = c;
-  send("PUT", `/api/checkout/${date}`, { ...body, alcohol }).catch(() => {});
+  if (!SERVER) return Promise.resolve("ok");
+  return send("PUT", `/api/checkout/${date}`, { ...body, alcohol }).then((r) => (r === null ? "fila" : "ok"), () => "erro" as const);
 }
 
 /** "Mais tarde": some até o próximo dia do diário (amanhã 07:00). */

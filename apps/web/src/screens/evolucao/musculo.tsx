@@ -83,7 +83,7 @@ function Mapa({ linhas, vista, setVista }: { linhas: Linha1[]; vista: VistaFig; 
   const abrir = (ids: string[]) => { const m = ids.map(musculoDaRegiao).find((x): x is M => !!x && linhas.some((l) => l.m === x)); if (m) go(rotaMusculo(m)); };
   return <Cartao cls="mu-mapa-c">
     <div class="mu-mapa-fig">
-      <Seg<VistaFig> label="Lado do corpo" value={vista} onPick={setVista} opts={[["frente", "Frente"], ["costas", "Costas"]]} />
+      <Seg<VistaFig> label="Lado do corpo" value={vista} onPick={setVista} opts={[["frente", "Frente"], ["costas", "Costas"]]} desliza />
       <CorpoEsporo vistas={[vista]} dor={dor} cls="mu-mapa" rotulo="Corpo pintado pelo volume de séries da semana contra a meta; toque num músculo para abrir" onEscolha={(e) => abrir(e.tipo === "um" ? [e.id] : e.tipo === "seletor" ? e.ids : [])} />
     </div>
     <div class="mu-mapa-lis">

@@ -4,6 +4,7 @@ import { DIA_VAZIO, DIA_VAZIO_NM } from "@ciclo/core/comida-medias";
 import type { AjusteMetricas, DiaVazio, MostrarResumo } from "@ciclo/core/comida-medias";
 import { oQueEntra, preferenciasResumo, regras, salvarMedias } from "./medias.ts";
 import { Seg } from "../../lib/ui/index.tsx";
+import { Liga } from "../../lib/ui/liga.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { pulsa } from "../../lib/dicas/index.ts";
 import { useGravacaoComida } from "./gravar-preferencia.tsx";
@@ -28,12 +29,11 @@ export function Metricas() {
       <h3 id="cm-resumo-titulo">Mostrar no resumo do dia</h3>
       <div class="cm-meta-linha">
         <div><p>Proteína</p><p class="small sub">Sempre visível. É a meta principal.</p></div>
-        <button type="button" class="cm-meta-switch" role="switch" aria-checked="true" aria-label="Proteína" disabled><span /></button>
+        <Liga ligado rotulo="Proteína" desabilitado />
       </div>
       {OPCOES_RESUMO.map(([chave, rotulo, detalhe]) => <div class="cm-meta-linha" key={chave}>
         <div><p>{rotulo}</p><p class="small sub">{detalhe}</p></div>
-        <button type="button" class="cm-meta-switch" role="switch" aria-checked={mostrar[chave]} aria-label={rotulo} aria-disabled={salvando}
-          onClick={(e) => { if (!salvando) { salvar({ mostrar: { [chave]: !mostrar[chave] } }); pulsa(e.currentTarget); } }}><span /></button>
+        <Liga ligado={mostrar[chave]} rotulo={rotulo} ocupado={salvando} onMuda={(novo, el) => { salvar({ mostrar: { [chave]: novo } }); pulsa(el); }} />
       </div>)}
       {secao === "resumo" && aviso}
     </section>

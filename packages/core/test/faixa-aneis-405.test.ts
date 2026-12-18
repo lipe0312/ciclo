@@ -36,3 +36,13 @@ test("dia passado sem resposta não é falta; falta só quando marcou não trein
   assert.deepEqual([f.palavra, f.curta], ["falta", "falta"]);
   assert.equal(formaDoDia("folga", "2026-12-13").icone, "circle-minus");
 });
+
+// #524 a cor do estado: feito em verde (--st-feito), pendente/falta em âmbar (--st-atencao), hoje no destaque; o resto neutro.
+test("tom do anel por estado (feito verde, pendente âmbar, hoje destaque)", () => {
+  const tom: Record<DayStatus, string> = { feito: "feito", extra: "feito", hoje: "hoje", folga: "neutro", pendente: "atencao", faltou: "atencao", planejado: "atencao", livre: "neutro" };
+  for (const [s, t] of Object.entries(tom)) assert.equal(formaDoDia(s as DayStatus, "2026-12-09").tom, t, s);
+});
+test("a palavra curta não vai mais escrita sob o anel: fica só no aria-label", () => {
+  assert.equal(formaDoDia("folga", "2026-12-13").rotulo, "Domingo, 13 de dezembro: descanso");
+  assert.equal(formaDoDia("planejado", "2026-12-12").rotulo, "Sábado, 12 de dezembro: a fazer");
+});
