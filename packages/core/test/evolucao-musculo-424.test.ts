@@ -2,7 +2,7 @@
 // treino série a série com o recorte por academia. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REGIOES_MUSCULO, SEMANAS_MUSCULO, degrauMapa, musculoDaRegiao, regioesDoMusculo, recordesPorSemana, resumoMusculo, tendenciaE1rm, ultimosTreinos } from "../src/evolucao-musculo.ts";
+import { REGIOES_MUSCULO, SEMANAS_MUSCULO, degrauMapa, musculoDaRegiao, regioesDoMusculo, recordesPorSemana, resumoMusculo, tendenciaE1rm, ultimosTreinos, parearSeries } from "../src/evolucao-musculo.ts";
 import { MUSCLE_IDS, REGION_BY_ID } from "../src/index.ts";
 import { eixoNice } from "../src/grafico.ts";
 import type { SessaoLugar, SetLog } from "../src/index.ts";
@@ -121,4 +121,29 @@ test("recorde do último treino só quando o histórico está completo (o boot g
   assert.ok(cortado.ultimo!.sets.every((s) => !s.recorde), "histórico cortado: sem recorde");
   const completo = ultimosTreinos(BARRA, tres, "A", undefined, true);
   assert.ok(completo.ultimo!.sets.every((s) => !s.recorde), "52,5×8 (66,5) não passa 63×8 (79,8)");
+});
+
+// #528 Último treino em barras pareadas: a barra de cada série é carga × reps, o último contra o anterior, na mesma escala.
+test("parear: barra = carga × reps, escala única (a maior vale 100%) e tendência do volume total", () => {
+  const ult = ultimosTreinos(BARRA, [sess("g1", 2, "2026-12-08", [60, 8], [60, 8], [57.5, 8]), sess("g1", 1, "2026-12-01", [57.5, 8], [57.5, 8], [55, 8])], "g1");
+  const p = parearSeries(ult.ultimo!, ult.anterior);
+  assert.equal(p.linhas.length, 3);
+  assert.deepEqual(p.linhas[0], { n: 1, atual: { kg: 60, reps: 8, volume: 480, pc: 100 }, anterior: { kg: 57.5, reps: 8, volume: 460, pc: 95.8 } });
+  assert.equal(p.linhas[2].atual!.pc, 95.8); assert.equal(p.linhas[2].anterior!.pc, 91.7);
+  assert.equal(p.totalAtual, 1420); assert.equal(p.totalAnterior, 1360);
+  assert.equal(p.tendencia.tipo, "subiu"); assert.equal(p.tendencia.texto, "subiu 4%");
+});
+
+test("parear: sem treino anterior só tem o último e a tendência diz 'sem comparação'", () => {
+  const ult = ultimosTreinos(BARRA, [sess("g1", 1, "2026-12-08", [20, 10], [20, 8])], "g1");
+  const p = parearSeries(ult.ultimo!, ult.anterior);
+  assert.equal(p.totalAnterior, null); assert.equal(p.linhas[0].anterior, null); assert.equal(p.tendencia.tipo, "sem");
+  assert.equal(p.linhas[1].atual!.pc, 80);
+});
+
+test("parear: o anterior com mais séries mantém as linhas dele (sem o último); peso do corpo usa as repetições", () => {
+  const ult = ultimosTreinos(BARRA, [sess("g1", 2, "2026-12-08", [0, 12], [0, 10]), sess("g1", 1, "2026-12-01", [0, 10], [0, 10], [0, 8])], "g1");
+  const p = parearSeries(ult.ultimo!, ult.anterior);
+  assert.equal(p.linhas.length, 3); assert.equal(p.linhas[2].atual, null);
+  assert.equal(p.linhas[0].atual!.volume, 12); assert.equal(p.linhas[0].atual!.pc, 100); assert.equal(p.linhas[2].anterior!.pc, 66.7);
 });

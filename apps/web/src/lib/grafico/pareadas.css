@@ -1,0 +1,13 @@
+/* #528 Barras pareadas (preview d02 .acomp). Só tokens; a subida usa .gr-x do grafico.css (mola do gráfico, Econômico e reduzir movimento já tratados lá). */
+.gr-pa{display:grid;gap:var(--sp-2);border-top:1px solid var(--borda);padding-top:var(--sp-3);margin-top:var(--sp-1)}
+.gr-pa-tit{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);margin:0}
+.gr-pa-l{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.gr-pa-l li{display:grid;grid-template-columns:18px minmax(0,1fr) 74px;gap:var(--sp-3);align-items:center;min-height:36px}
+.gr-pa-n{font-size:13px;font-weight:700;color:var(--sub)}
+.gr-pa-b{display:grid;gap:2px}
+.gr-pa-s{display:block;height:9px;width:var(--p);border-radius:0 4px 4px 0}
+.gr-pa-s.ult{background:var(--g1)}
+.gr-pa-s.ant{background:var(--g2)}
+.gr-pa-v{display:grid;justify-items:end;line-height:1.15}
+.gr-pa-v b{font-size:14px;color:var(--txt)}
+.gr-pa-v small{font-size:12px;color:var(--sub);font-weight:600}

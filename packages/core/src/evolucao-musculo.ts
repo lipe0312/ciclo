@@ -102,3 +102,22 @@ export function ultimosTreinos(exerciseId: string, sessoes: readonly SessaoLugar
     anterior: vale[1] ? treino(vale[1], vale.slice(2), historicoCompleto) : null,
   };
 }
+
+// ---------- #528 último treino em barras pareadas ----------
+export interface BarraSerie { kg: number; reps: number; /** carga × reps (sem carga, as repetições) */ volume: number; /** % da maior barra dos dois treinos */ pc: number }
+export interface ParSerie { n: number; atual: BarraSerie | null; anterior: BarraSerie | null }
+export interface SeriesPareadas { linhas: ParSerie[]; totalAtual: number; totalAnterior: number | null; /** do volume total do anterior para o último */ tendencia: TendenciaE1rm }
+
+/** Série a série: o último treino contra o anterior na mesma escala (barra = carga × reps; peso do corpo usa as repetições). A tendência é a do volume total. */
+export function parearSeries(ultimo: TreinoMusculo, anterior: TreinoMusculo | null): SeriesPareadas {
+  const treinos = [ultimo, anterior].filter((t): t is TreinoMusculo => !!t), semCarga = !treinos.some((t) => t.sets.some((x) => x.kg > 0));
+  const vol = (x: { kg: number; reps: number }) => (semCarga ? x.reps : x.kg * x.reps);
+  const topo = Math.max(1, ...treinos.flatMap((t) => t.sets.map(vol))), pc = (v: number) => Math.round((v / topo) * 1000) / 10;
+  const barra = (x?: { kg: number; reps: number }): BarraSerie | null => (x ? { kg: x.kg, reps: x.reps, volume: vol(x), pc: pc(vol(x)) } : null);
+  const n = Math.max(ultimo.sets.length, anterior?.sets.length ?? 0), soma = (t: TreinoMusculo) => t.sets.reduce((a, x) => a + vol(x), 0);
+  const totalAtual = soma(ultimo), totalAnterior = anterior ? soma(anterior) : null;
+  return {
+    linhas: Array.from({ length: n }, (_, i) => ({ n: i + 1, atual: barra(ultimo.sets[i]), anterior: barra(anterior?.sets[i]) })),
+    totalAtual, totalAnterior, tendencia: tendenciaE1rm(totalAnterior != null ? [totalAnterior, totalAtual] : []),
+  };
+}
