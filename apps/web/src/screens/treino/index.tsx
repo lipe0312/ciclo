@@ -57,6 +57,19 @@ registerMiniBar("treino", () => {
   return <MiniTreino />;
 });
 const volta = () => { const v = S.session?.volta; return typeof v === "string" && /^#treino\/ativo(\/\d+)?$/.test(v) ? v : href("treino", ["ativo", String(curIdx())]); };
+/** #522 O modo treino nasce da mini-barra: entra do retângulo dela, na proporção (sem View Transition, que esticava o snapshot), com a
+ *  mola de abrir e sem quique. Reduzir movimento ou Econômico: troca seca. */
+function crescerDaBarra(de: DOMRect) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.getAttribute("data-graf") === "eco") return;
+  const ini = performance.now();
+  const tenta = () => {
+    const m = document.querySelector<HTMLElement>(".mt-modo");
+    if (!m) { if (performance.now() - ini < 600) requestAnimationFrame(tenta); return; }
+    const dy = de.top + de.height / 2 - innerHeight / 2;
+    try { m.animate([{ transform: `translateY(${dy}px) scale(.86)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, easing: "cubic-bezier(.2,.8,.2,1)" }); } catch { /* troca seca */ }
+  };
+  requestAnimationFrame(tenta);
+}
 function MiniTreino() {
   useTick();
   const ref = useRef<HTMLAnchorElement>(null), acabou = useRef(false);
@@ -71,13 +84,18 @@ function MiniTreino() {
     if (!pai) return;
     if (caixa && getComputedStyle(caixa).position === "fixed") pai.style.setProperty("--mb-y", `${Math.round(innerHeight - caixa.getBoundingClientRect().top + 8)}px`);
     else pai.style.removeProperty("--mb-y");
+    // #522 o que a mini-barra ocupa do pé da tela (ela + o que fica embaixo dela): o conteúdo reserva esse espaço no fim (a Comida também)
+    const topo = pai.getBoundingClientRect().top;
+    if (topo > 0) document.documentElement.style.setProperty("--mini-barra-h", `${Math.round(innerHeight - topo + 12)}px`);
   });
+  useEffect(() => () => { document.documentElement.style.setProperty("--mini-barra-h", "0px"); }, []); // sem mini-barra: nada reservado
   const desc = f.descansoMs == null ? "" : f.pausado ? ` · descanso pausado ${C.fmtClock(f.descansoMs)}` : f.descansoAcabou ? " · Vai!" : ` · descanso ${C.fmtClock(Math.ceil(f.descansoMs / 1000) * 1000)}`;
   const serie = f.serie ? ` · série ${f.serie} de ${f.series}` : "";
   const ir = (e: Event) => {
     e.preventDefault();
-    const el = e.currentTarget as HTMLElement, destino = volta(), muda = () => { location.hash = destino; };
-    void import("../../lib/dicas/index.ts").then((d) => d.cresceDe(el, muda, () => document.querySelector<HTMLElement>(".mt-modo"))).catch(muda);
+    const el = e.currentTarget as HTMLElement, de = el.getBoundingClientRect();
+    location.hash = volta();
+    crescerDaBarra(de);
   };
   return <a ref={ref} class={`minibar-in vidro${f.descansoAcabou ? " vai" : ""}`} href={volta()} onClick={ir} aria-label={`Treino em andamento: ${f.exercicio}${serie}, ${C.fmtClock(f.tempoMs)}${desc}. Voltar ao treino`}>
     <Icon id="dumb" /><span class="minibar-t"><b>{f.exercicio || "Treino em andamento"}<span class="sub num">{serie}</span></b>

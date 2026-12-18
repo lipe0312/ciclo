@@ -10,11 +10,16 @@ export function minimizar() {
   commit();
   const destino = rotaFora(), muda = () => { location.hash = destino; };
   const modo = document.querySelector<HTMLElement>(".mt-modo");
-  void import("../../lib/folha/movimento.ts").then((m) => {
-    if (!modo || !m.podeCrescer(modo)) return muda();
-    m.crescer("met", true, modo, () => document.querySelector<HTMLElement>(".minibar-in"), muda);
-  }).catch(muda);
+  if (!modo?.animate || semMola()) return muda();
+  // sem View Transition (o snapshot da mini-barra esticava até a folha): a tela encolhe por inteiro, na proporção, para o pé da tela,
+  // onde a mini-barra nasce, e some (saída curta, M3); qualquer falha troca seco
+  const alvoY = innerHeight - 96, escala = 0.86, dy = alvoY - innerHeight / 2;
+  try {
+    const a = modo.animate([{ transform: "none", opacity: 1 }, { transform: `translateY(${dy}px) scale(${escala})`, opacity: 0 }], { duration: 260, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+    a.finished.then(muda, muda).catch(muda);
+  } catch { muda(); }
 }
+const semMola = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.getAttribute("data-graf") === "eco";
 
 /** Arrastar para baixo pela alça ou pelo cabeçalho (lista e cartão aberto) acompanha o dedo; passou de 110 px (ou puxão rápido):
  *  minimiza. Para cima resiste. Solto antes: volta como gel. Pointer Events (toque e caneta; o mouse também, para o e2e). */

@@ -101,6 +101,7 @@ const P: Record<string, JSX.Element> = {
   mais: <><path d="M5 12h14" /><path d="M12 5v14" /></>,
   menos: <path d="M5 12h14" />,
   minimizar: <path d="m6 9 6 6 6-6" />,
+  avancar: <path d="m9 18 6-6-6-6" />,
   repetir: <><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></>,
 };
 const Ic = ({ n }: { n: string }) => <svg class="mt-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{P[n]}</svg>;
@@ -266,7 +267,7 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
   const cur = logs.findIndex((l) => !l.done), k = Math.min(sel ?? (cur < 0 ? logs.length - 1 : cur), logs.length - 1), editando = sel != null && !!logs[k]?.done; // sem série escolhida não há edição ("Pronto" sai dela)
   const pend = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), S.session.logs, S.session.skipped, idx, true);
   const p = progress(), ex = EXB[it.exerciseId], cat = C.CATALOG_BY_ID[it.exerciseId];
-  const linha = skipped ? <>Não feito</> : editando ? <><b>Editando a série {k + 1}</b> · feita</> : <><b>Série {k + 1} de {logs.length}</b> · meta {it.reps[0]}–{it.reps[1]}</>;
+  const linha = skipped ? <>Não feito</> : editando ? <><b>Editando a série {k + 1}</b> · feita</> : <><b>Série {k + 1} de {logs.length}</b> <span class="nw">· meta {it.reps[0]}–{it.reps[1]}</span></>;
   // #421/#429 descanso só no anel do palco, também depois da última série (a faixa antiga saiu)
   const rest = S.session.rest, descanso = C.restDe(rest, it.exerciseId) && !skipped && !editando;
   const acabou = descanso && rest!.pausa == null && C.restLeftMs(rest, Date.now()) <= 0;
@@ -289,13 +290,13 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
   if (skipped) acoes = null;
   else if (descanso) acoes = <div class="b-acoes tres"><Botao cls="mini" disabled={acabou} onClick={() => adjustRest(-15000)} aria-label="Menos 15 segundos">−15</Botao>
     {cur >= 0 ? <Botao v="pri" grande cheio onClick={() => { skipRest(); focarFeito(); }}>Começar série {nSerie}</Botao>
-      : pend >= 0 ? <Botao v="pri" grande cheio data-feito onClick={(e) => { skipRest(); abrir(pend, e.currentTarget); }}>Próximo exercício</Botao>
+      : pend >= 0 ? <Botao v="pri" grande cheio data-feito onClick={(e) => { skipRest(); abrir(pend, e.currentTarget); }}>Próximo exercício<Ic n="avancar" /></Botao>
       : <Botao v="pri" grande cheio data-feito onClick={() => { skipRest(); openFinish(); }}>Terminar treino</Botao>}
     <Botao cls="mini" disabled={acabou} onClick={() => adjustRest(15000)} aria-label="Mais 15 segundos">+15</Botao></div>;
   else if (tempo) acoes = null;
   else if (editando) acoes = <div class="b-acoes dois"><Botao v="perigo" grande cheio onClick={() => { toggleSet(idx, k); setSel(null); }}><Ic n="repetir" /><span>Desfazer</span></Botao>
     <Botao v="pri" grande cheio onClick={() => setSel(cur < 0 ? null : cur)}>{cur < 0 ? "Pronto" : `Ir à série ${cur + 1}`}</Botao></div>;
-  else if (cur < 0 && pend >= 0) acoes = <div class="b-acoes"><Botao v="pri" grande cheio data-feito onClick={(e) => abrir(pend, e.currentTarget)}>Próximo exercício<Ic n="voltar" /></Botao></div>;
+  else if (cur < 0 && pend >= 0) acoes = <div class="b-acoes"><Botao v="pri" grande cheio data-feito onClick={(e) => abrir(pend, e.currentTarget)}>Próximo exercício<Ic n="avancar" /></Botao></div>;
   else if (cur < 0) acoes = <div class="b-acoes"><Botao v="pri" grande cheio data-feito onClick={openFinish}><Ic n="check" /><span>Terminar treino ({p.setsDone} séries)</span></Botao></div>;
   else acoes = <div class="b-acoes"><Botao v="pri" grande cheio data-feito onClick={(e) => { const antes = logs[k].done; toggleSet(idx, k); setSel(null); if (!antes && logs[k].done) pulsar(e.currentTarget);
     if (!antes && logs[k].done && selo?.bate) toast(`Novo recorde · e1RM ${fmt(selo.e1rm, 1)} kg`); }}><Ic n="check" /><span>Feito</span></Botao></div>;
