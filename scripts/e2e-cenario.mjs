@@ -494,15 +494,33 @@ async function boasVindas(c) {
     await responderFaltas(c);
     ok(await temCartao(c), `sem o cartão de boas-vindas (slot: ${JSON.stringify(await c.ev("[...document.querySelectorAll('.hm-avisos>div')].map((d) => (d.offsetParent ? '*' : '') + d.innerText.slice(0, 60))"))}; servidor: ${JSON.stringify(await boasVindasServidor(c))})`);
   }, c);
-  await passo("11. #431 Proteína sem registro: o toque abre a folha (não leva à Comida) com o registro rápido, e fechar volta à Hoje", async () => {
+  await passo("11. #431/#544 Proteína sem registro: o toque abre o cartão (não leva à Comida) com UM botão de registro, no topo, e fechar volta à Hoje", async () => {
     const rot = "[...document.querySelectorAll('.met')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Proteína:'))";
     ok(await c.esperar(`!!${rot}`, 8000), "sem a caixa de Proteína");
     ok(/^Proteína: sem registro hoje/.test(await c.ev(`${rot}.getAttribute('aria-label')`)), `a conta nova já tem proteína hoje: ${await c.ev(`${rot}.getAttribute('aria-label')`)}`);
+    // #544 o cartão NASCE do box: o gancho registra quem tinha o view-transition-name "folha" quando a transição começou
+    await c.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem foco o navegador pula a transição
+    ok(await c.ev("(() => { const o = document.startViewTransition?.bind(document); if (!o) return false; window.__vts = []; document.startViewTransition = (f) => { window.__vts.push([...document.querySelectorAll('.met')].find((e) => e.style.viewTransitionName === 'folha')?.getAttribute('aria-label') ?? null); return o(f); }; return true; })()"), "o navegador não tem View Transition");
     await c.ev(`${rot}.click()`);
-    ok(await c.esperar("!!document.querySelector('.sheet .met-det') && /O que você comeu\\?/.test(document.querySelector('.sheet').innerText)", 8000), "a folha não abriu com o registro rápido");
+    ok(await c.esperar("!!document.querySelector('.sheet .met-det') && /Registrar comida/.test(document.querySelector('.sheet').innerText) && !/Registrar 30 g/.test(document.querySelector('.sheet').innerText)", 8000), "a folha não abriu com o botão Registrar comida");
+    ok(/^Proteína:/.test((await c.ev("window.__vts?.[0] ?? ''")) ?? ""), `#544 o cartão não nasceu do box de Proteína (origem da transição: ${await c.ev("JSON.stringify(window.__vts ?? null)")})`);
+    ok(await c.esperar("document.querySelector('.sheet').getBoundingClientRect().top < 120", 4000), "#544 o cartão não está no topo (virou folha de baixo)");
     igual(await c.hash(), "#hoje", "o toque mudou de tela");
     await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]').click()");
     ok(await c.esperar("!document.querySelector('.sheet .met-det')", 5000), "a folha não fechou");
+    // #544 em 1280 o cartão não vira modal no meio: fica na coluna do 2×2 (mesmo x e largura da grade)
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    ok(await c.esperar("matchMedia('(min-width:1100px)').matches && !!document.querySelector('.dash .hm-mets-s')", 5000), "a Hoje não ficou em 2 colunas no 1280");
+    await c.ev(`${rot}.click()`);
+    ok(await c.esperar("!!document.querySelector('.sheet .met-det')", 8000), "o cartão não abriu no 1280");
+    await sleep(900); // a folha termina de crescer
+    const geo = JSON.parse(await c.ev("(() => { const s = document.querySelector('.sheet').getBoundingClientRect(), g = document.querySelector('.hm-mets-s').getBoundingClientRect(); return JSON.stringify({ sx: s.left, sw: s.width, gx: g.left, gw: g.width, cx: s.left + s.width / 2, vw: innerWidth }); })()"));
+    ok(Math.abs(geo.sx - geo.gx) <= 2 && Math.abs(geo.sw - geo.gw) <= 2, `#544 no 1280 o cartão não está na coluna da grade: ${JSON.stringify(geo)}`);
+    ok(Math.abs(geo.cx - geo.vw / 2) > 100, `#544 no 1280 o cartão ficou centralizado como modal: ${JSON.stringify(geo)}`);
+    await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]').click()");
+    ok(await c.esperar("!document.querySelector('.sheet .met-det')", 5000), "o cartão não fechou no 1280");
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    ok(await c.esperar("!matchMedia('(min-width:1100px)').matches", 5000), "o 390 não voltou");
     ok(await c.ev(`(() => { const t = document.querySelector('#app').innerText; return t.indexOf('Séries da semana') >= 0 && t.indexOf('Séries da semana') < t.indexOf(${JSON.stringify(CARTAO)}); })()`), "o treino de hoje não está acima do cartão");
   }, c);
   await passo("11. ✕ Dispensar: o cartão some, o servidor grava e ele não volta ao recarregar", async () => {

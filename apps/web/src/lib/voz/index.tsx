@@ -8,9 +8,10 @@ import { pickVoiceEngine, voiceHelp } from "@ciclo/core";
 import type { VoiceEngine, VoicePick } from "@ciclo/core";
 import { Icon } from "../ui/index.tsx";
 import { HttpError, SERVER, api } from "../api/index.ts";
+import { S } from "../store/index.ts";
 
-let ai = false;
-export const setVozAI = (on: boolean) => { ai = on; };
+// #543 o módulo baixa com a tela que tem microfone (fora do JS inicial) e lê da conta se há IA no servidor na hora de usar (antes, main.tsx empurrava o flag no boot).
+const ai = () => !!S.features.ai;
 let whisperFalhou = false;
 
 const MAX_MS = 120_000, MAX_BYTES = 4 * 1024 * 1024;
@@ -20,7 +21,7 @@ const SR = (): any => (window as any).SpeechRecognition || (window as any).webki
 export function motorAtual(): VoicePick {
   return pickVoiceEngine({
     secure: window.isSecureContext, recorder: !!navigator.mediaDevices?.getUserMedia && "MediaRecorder" in window,
-    recognition: !!SR(), server: SERVER, serverAi: ai, whisperFalhou,
+    recognition: !!SR(), server: SERVER, serverAi: ai(), whisperFalhou,
   });
 }
 

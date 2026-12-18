@@ -2,7 +2,7 @@
 // (sono, proteína, água, kcal), que sempre abrem a folha. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mediasSemana, metricasDoDia, progressoDoDia, saudacao, seriesDaSemana } from "../src/index.ts";
+import { META_SONO_H, mediasSemana, metricasDoDia, progressoDoDia, saudacao, seriesDaSemana } from "../src/index.ts";
 import type { MediaCard } from "../src/index.ts";
 
 const HOJE = "2026-11-12";
@@ -76,7 +76,7 @@ test("métricas do dia: sono, proteína, água e kcal, nesta ordem, com o valor 
   const m = metricasDoDia({ hoje: HOJE, medias: medias(), comida: comida(1310) });
   assert.deepEqual(m.map((x) => x.id), ["sono", "prot", "agua", "kcal"]);
   assert.deepEqual(m.map((x) => x.hoje), [null, 96, 1.6, 1310]);
-  assert.deepEqual(m.map((x) => x.meta), [null, 140, null, 2200]);
+  assert.deepEqual(m.map((x) => x.meta), [META_SONO_H, 140, null, 2200]); // #544 o sono tem meta (8 h)
   const [sono, prot, agua, kcal] = m;
   assert.deepEqual(prot.dica, { estado: "falta", texto: "Faltam 44 g" });
   assert.equal(prot.pct, 69);
@@ -112,4 +112,19 @@ test("métricas do dia: conta nova (nada registrado) e cache antigo sem médias 
   assert.deepEqual(m.map((x) => x.hoje), [null, null, null, null]);
   assert.ok(m.every((x) => x.pct === 0 && x.dica.texto === "Sem registro hoje"));
   assert.deepEqual(m.map((x) => x.semana.vazio.href), ["#diario", "#comida", "#diario/checkout", "#comida"]);
+});
+
+test("#544 sono: meta de 8 h como no preview (7h12 = ok), faltam X h abaixo de 90%, meta batida a partir de 8 h", () => {
+  const com = (horas: number | null) => metricasDoDia({ hoje: HOJE, medias: mediasSemana({ comida: [], agua: [],
+    sono: horas == null ? [{ date: add(HOJE, -1), horas: 7 }] : [{ date: HOJE, horas }] }, HOJE, 140), comida: comida(null) })[0];
+  assert.equal(META_SONO_H, 8);
+  const ok = com(7.2);
+  assert.deepEqual([ok.meta, ok.pct, ok.dica], [8, 90, { estado: "feito", texto: "Ok" }]);
+  assert.equal(ok.semana.meta, 8, "a folha desenha a linha da meta nas 7 barras");
+  assert.deepEqual(com(8.5).dica, { estado: "feito", texto: "Meta batida" });
+  assert.deepEqual(com(6).dica, { estado: "falta", texto: "Faltam 2 h" });
+  assert.equal(com(6).pct, 75);
+  assert.deepEqual(com(null).dica, { estado: "info", texto: "Sem registro hoje" });
+  // a média da semana (cartão "Médias") continua sem meta inventada
+  assert.equal(mediasSemana({ comida: [], agua: [], sono: [{ date: HOJE, horas: 7 }] }, HOJE, 140).find((x) => x.id === "sono")!.meta, null);
 });

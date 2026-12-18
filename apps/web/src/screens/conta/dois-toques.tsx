@@ -5,6 +5,7 @@ import type { ComponentChildren } from "preact";
 import { JANELA_MS, consequencia, tocar } from "./dois-toques.ts";
 import type { Pedido } from "./dois-toques.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
+import "../../lib/ui/botao-motion.css"; // #543 o CSS do segurar não vai mais no pacote inicial
 
 export function useDoisToques() {
   const [armado, setArmado] = useState(false);
