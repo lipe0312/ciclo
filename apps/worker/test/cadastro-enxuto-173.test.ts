@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { AUTH_TENTATIVAS, AUTH_GLOBAL } from "@ciclo/core";
 import { call } from "./fakes.ts";
 import { CAD, DONO_EMAIL, SETUP, cadastro, convite, dono, envConta, ip, registrar, reserva } from "./conta-helpers.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
 
 const CONFERIR = "/auth/setup/conferir";
 const conferir = (env: any, body: Record<string, unknown>, headers: Record<string, string> = ip()) => call(env, "POST", CONFERIR, { body, headers });
@@ -109,14 +110,14 @@ test("conferir: corpo que não é JSON ou campo de tipo errado é recusado sem e
 
 test("cadastro enxuto: conta por convite sem sexo e sem nascimento funciona; sem 18+ é recusada; e-mail ≠ convite, recusado", async () => {
   const env = envConta();
-  const d = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", sobrenome: "Fictícia", aceite: true, maior18: true });
+  const d = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", sobrenome: "Fictícia", aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao }, maior18: true });
   assert.equal(d.status, 201, JSON.stringify(d.data));
   await reserva(env, d.cookie); // #288 a administração convida com duas passkeys
-  const semIdade = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona", sobrenome: "Fictícia", aceite: true });
+  const semIdade = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona", sobrenome: "Fictícia", aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao } });
   assert.equal(semIdade.status, 403, "dono já existe: fechado antes de validar");
 
   const inv = (await convite(env, d.cookie, { nome: "Ana" })).data;
-  const base = { convite: inv.codigo, email: inv.email, nome: "Ana", sobrenome: "Fictícia", aceite: true };
+  const base = { convite: inv.codigo, email: inv.email, nome: "Ana", sobrenome: "Fictícia", aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao } };
   const sem18 = await registrar(env, base);
   assert.equal(sem18.status, 400); assert.equal(sem18.data.code, "cadastro"); assert.match(sem18.data.error, /18 anos/);
   const falso = await registrar(env, { ...base, maior18: false });

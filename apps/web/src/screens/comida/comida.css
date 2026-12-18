@@ -21,9 +21,18 @@
 /* #529 as sugestões moram no fim da conversa, em fluxo, logo acima do composer (nunca soltas por cima do resumo); só o composer é fixo.
    A reserva (.cm-fim-tela) é exatamente a altura do composer + pílula: a última coisa da conversa para de rolar logo acima dele, sem vazio. */
 .cm-sug-fim{margin-top:auto;padding-top:var(--sp-3)}
+/* #545 uma fileira só, como no preview (sugestões + "Não comi"): nunca 2 linhas nem rolagem lateral (decisao-comida §3). Cada chip tem a largura do texto
+   (13 px); só se a soma passar da largura o mais longo encolhe com reticências, e o texto inteiro fica no rótulo (title). */
+.cm-fileira{flex-wrap:nowrap;gap:var(--sp-2)}
+.cm-fileira .cv-chip{flex:0 1 auto;gap:var(--sp-1);padding:0 12px;font-size:13px}
+.cm-fileira .cv-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-fileira .cv-chip.marcado{background:var(--sup-3);border-color:var(--acc)}
+.cm-fileira .cv-chip:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 .cm-fim{height:0;flex:none;scroll-margin-bottom:calc(var(--cv-comp,0px) + var(--sp-4))}
 .cm-fim-tela{flex:none;height:0}
-@media (max-width:959px){.cm-fim{scroll-margin-bottom:calc(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px) + var(--sp-4))}.cm-fim-tela{height:calc(12px + var(--cv-comp,58px))}}
+/* #545 com o treino em andamento, a mini-barra fica entre o fim da conversa e o composer: o que ela e o composer ocupam (--mini-barra-h, medido em
+   screens/treino) vale no mínimo como reserva, para "descer ao fim" nunca deixar o último cartão ou a fileira de sugestões por baixo dela */
+@media (max-width:959px){.cm-fim{scroll-margin-bottom:calc(max(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px),var(--mini-barra-h,0px)) + var(--sp-4))}.cm-fim-tela{height:calc(12px + var(--cv-comp,58px))}}
 
 /* ---------- cartão da refeição ---------- */
 .cm-ref{display:grid;gap:10px;padding:12px;scroll-margin:120px;min-width:0}
@@ -132,6 +141,9 @@
   .cm-mini{display:grid}
 }
 .cm-thread,.cm-resumo{touch-action:pan-y}
+/* #545 com a mini-barra do treino, o 1º tela (cabeçalho, abas e resumo) cabe acima dela com a página no topo em 390 × 844: o respiro entre eles encolhe 8 px.
+   O fim da conversa já reserva --mini-barra-h (padding da casca em mini-barra.css + .cm-fim-tela). */
+@media (max-width:959px){.app:has(>.minibar) .cm-cab{margin-bottom:var(--sp-2)}.app:has(>.minibar) .cm-abas{margin-bottom:var(--sp-3)}}
 
 .cm-resumo{display:grid;gap:var(--sp-4)}
 .cm-res-top{display:grid;grid-template-columns:132px minmax(0,1fr);gap:var(--sp-4);align-items:center}
@@ -161,6 +173,13 @@
 .cm-col.est .cm-col-tri i{background:repeating-linear-gradient(135deg,var(--acc) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1.5px var(--acc)}
 .cm-col-n{font-size:13px;line-height:16px;font-weight:600;color:var(--sub);white-space:nowrap}
 .cm-mini .dias{margin-top:var(--sp-2)}
+/* #545 mini-cartões de 7 dias: o título e o botão da tabela na 1ª linha, o valor e a meta ocupam a largura toda (nada de título em 3 linhas) */
+.cm-mini .gr-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--sp-2);row-gap:2px;align-items:center}
+.cm-mini .gr-tit{display:contents}
+.cm-mini .gr-tit .kicker{grid-column:1;grid-row:1;margin:0;overflow-wrap:anywhere}
+.cm-mini .gr-bts{grid-column:2;grid-row:1}
+.cm-mini .gr-val,.cm-mini .gr-tit .sub{grid-column:1/-1;margin:0}
+.cm-mini .gr-val b{font-size:26px}
 .cm-mini-cab{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
 
 /* faixa compacta: vidro da camada de controle, aparece quando o resumo sai da tela */
