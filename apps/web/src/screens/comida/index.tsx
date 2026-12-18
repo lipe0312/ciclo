@@ -64,7 +64,7 @@ export default function Comida({ route }: { route?: Route }) {
         <BotaoIcone rotulo="Metas e métricas" aria-haspopup="dialog" onClick={(e) => abrirMetas(e.currentTarget)}><Lucide nome="sliders-horizontal" tam={22} /></BotaoIcone>
       </div>
     </header>
-    <Seg<Aba> opts={[["dia", "Dia"], ["semana", "Semana"], ["alimentos", "Alimentos"]]} value={aba} onPick={setAba} label="Seções da Comida" cls="cm-abas" />
+    <Seg<Aba> opts={[["dia", "Dia"], ["semana", "Semana"], ["alimentos", "Alimentos"]]} value={aba} onPick={setAba} label="Seções da Comida" cls="cm-abas" desliza />
     {/* a aba Dia só se esconde (hidden): a conversa, a prévia e o texto enviado sobrevivem à troca de aba */}
     <div hidden={aba !== "dia"}><AbaDia dia={dia} setDia={mudar} desliza={desliza} ativa={aba === "dia"} /></div>
     {aba === "semana" && <PainelSemana />}

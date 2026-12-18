@@ -39,7 +39,7 @@ function PorRefeicao({ dia }: { dia: string }) {
   const cols = colunasDoDia(dia, metrica, meta);
   return <div class="cm-pref">
     <div class="cm-pref-cab"><h3 class="cm-h">Por refeição</h3>
-      <Seg<Metrica> opts={[["prot", "Proteína"], ["kcal", "Calorias"]]} value={metrica} onPick={setMetrica} label="Métrica por refeição" cls="cm-pref-seg" /></div>
+      <Seg<Metrica> opts={[["prot", "Proteína"], ["kcal", "Calorias"]]} value={metrica} onPick={setMetrica} label="Métrica por refeição" cls="cm-pref-seg" desliza /></div>
     <ul class="cm-cols">{cols.map((c) => {
       const rot = c.naoComi ? `${MEAL_NM[c.meal]}: não comi, conta 0` : c.vazia ? `${MEAL_NM[c.meal]}: sem registro`
         : `${MEAL_NM[c.meal]}: ${c.estimada ? "cerca de " : ""}${fmt(c.valor)} ${un}, ${c.pct}% da meta do dia${c.estimada ? ", completado pela média da refeição" : ""}`;
