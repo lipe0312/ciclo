@@ -76,6 +76,10 @@ export function useStore() {
 // ---------- persistência local ----------
 const LS = "ciclo:v1";
 const key = () => LS + (SERVER ? ":srv" : ":demo") + ":" + today;
+/** #522 A sessão aberta não mora na chave diária: começada antes da meia-noite, ela (com a mini-barra e o descanso) sobrevive à troca de
+ *  data até terminar ou fechar sozinha (2 h). Uma por aparelho, como a chave diária. */
+const keySessao = () => LS + (SERVER ? ":srv" : ":demo") + ":sessao";
+const sessaoViva = (s: any) => !!s && !s.finishedAt && C.resolveSession(s, Date.now()).status !== "fechado_auto";
 /** O que do `S.ui` pode ir para a chave diária do aparelho (ela NÃO é por conta): lista explícita, campo novo fica de fora até alguém incluí-lo aqui.
  *  Rascunhos com dado de saúde ficam só em memória: Chat (`inboxDraft`), Comida (`foodDraft`), nota do check-in (`ckDraft.note`) e dor articular do
  *  fim do treino (`fb.joint`). Efeito: esses rascunhos somem ao recarregar a página. */
@@ -92,12 +96,19 @@ export function saveLocal() {
   const keep: Record<string, unknown> = { ui: uiPersistivel(S.ui), session: S.session, plan: S.ui.locked ? S.plan : null, past: S.past, pastOutra: S.pastOutra };
   if (!SERVER) Object.assign(keep, { profile: S.profile, gyms: S.gyms, week: S.week, pains: S.pains, inbox: S.inbox, food: S.food, media: S.media, measures: S.measures, edits: S.edits, history: S.history, historyRecent: S.historyRecent, historyGym: S.historyGym });
   lsSet(key(), keep);
+  lsSet(keySessao(), sessaoViva(S.session) ? S.session : null);
+}
+/** #522 Virou o dia com o treino aberto: a chave nova não tem a sessão; ela vem da chave própria (se ainda vale). */
+function adotarSessaoViva() {
+  const s = lsGet<any>(keySessao(), null);
+  if (sessaoViva(s) && (!S.session || S.session.id === s.id || S.session.finishedAt)) S.session = s;
 }
 export function loadLocal() {
   const v = lsGet<Record<string, any> | null>(key(), null);
-  if (!v) return false;
+  if (!v) { adotarSessaoViva(); return false; }
   for (const k of Object.keys(v)) if (v[k] != null) (S as any)[k] = k === "ui" ? { ...S.ui, ...v.ui } : k === "profile" ? { ...clone(DEFAULT_PROFILE), ...v.profile } : v[k];
   S.week.cardio ??= []; // cópias salvas antes do cardio não têm o campo
+  adotarSessaoViva();
   return true;
 }
 
@@ -173,7 +184,7 @@ export async function loadServer() {
   // #121 o treino de hoje é o da semana (fonte única, o mesmo do Hoje e da Semana): mudou lá (IA, regerar, outro aparelho) → troca aqui
   // #122 recarregar/outro aparelho retomam a sessão aberta (a deste aparelho ou a do servidor); nunca abrem outra.
   // Antes de adotar o treino de hoje: com sessão aberta ele não troca o do aparelho, e sim entra na sessão (abaixo).
-  const local = S.session && S.session.date === today ? S.session : null;
+  const local = S.session && (S.session.date === today || sessaoViva(S.session)) ? S.session : null; // #522 a aberta de ontem segue
   const id = local && !local.finishedAt ? local.id : S.week.sessions.some((x: any) => x.date === today && !x.finished_at)
     ? (await import("@ciclo/core/sessao-dia")).sessaoAberta(S.week.sessions, today, Date.now())?.id : null;
   if (id) await restoreSession(id);
