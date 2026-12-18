@@ -9,6 +9,7 @@ import { Chip } from "../../lib/ui/index.tsx";
 import { longDate } from "../../lib/util.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { ComEsqueleto } from "../../lib/aviso/esqueleto.tsx";
 
 interface Ses { sessionId: string; date: string; startedAt: number; gymId: string | null; sets: C.SetLog[] }
 type Filtro = "todas" | "sem" | string;
@@ -37,10 +38,10 @@ export function CargaExercicio({ id }: { id: string }) {
       ? <p class="small sub" style="margin-top:6px">Máquina e polia pesam diferente em cada academia: cada sessão mostra onde foi feita.</p>
       : <p class="small sub" style="margin-top:6px">O peso é o mesmo em qualquer academia: o histórico é um só.</p>}
     {porLocal && opcoes.length > 2 && <div class="chips" role="group" aria-label="Filtrar por academia" style="margin-top:8px">{opcoes.map(([v, l]) => <Chip key={v} on={filtro === v} onClick={() => setFiltro(v)}>{l}</Chip>)}</div>}
-    {sess.length ? sess.map((s) => <div key={s.sessionId} style="padding:10px 0;border-top:1px solid var(--borda)">
+    <ComEsqueleto pronto={sess.length > 0 || !busy} forma="lista" linhas={3}>{() => sess.length ? sess.map((s) => <div key={s.sessionId} style="padding:10px 0;border-top:1px solid var(--borda)">
         <div class="row between start carga-cab"><b class="num">{longDate(s.date)}</b>{porLocal && <span class="badge">{nomeLugar(s.gymId)}</span>}</div>
         <p class="small sub num">{s.sets.map((x) => C.fmtSerie(x)).join(" · ")}</p></div>)
-      : <p class="sub" style="margin-top:8px">{busy ? "Carregando…" : filtro === "todas" ? "Ainda sem séries registradas neste exercício." : "Nenhuma sessão nesta academia ainda."}</p>}
+      : <p class="sub" style="margin-top:8px">{filtro === "todas" ? "Ainda sem séries registradas neste exercício." : "Nenhuma sessão nesta academia ainda."}</p>}</ComEsqueleto>
     {fail && <p class="small" role="alert" style="color:var(--warn)">Sem conexão para carregar. <Botao onClick={() => carregar(filtro, null)}>Tentar de novo</Botao></p>}
     {next != null && !fail && <Botao cheio style="margin-top:10px" disabled={busy} onClick={() => carregar(filtro, next)}>{busy ? "Carregando…" : "Carregar mais"}</Botao>}
   </Cartao>;

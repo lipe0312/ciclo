@@ -164,6 +164,13 @@ hr{border:0;border-top:1px solid var(--borda);margin:var(--sp-3b) 0}
 .seg{display:inline-flex;background:var(--sup-2);border-radius:var(--r-btn);padding:var(--sp-0b);gap:var(--sp-0);flex-wrap:wrap}
 .seg button{min-height:var(--alvo);min-width:var(--alvo);padding:0 var(--sp-3);border:0;border-radius:var(--r-8);background:transparent;font-weight:700;cursor:pointer;color:var(--sub)}
 .seg button[aria-pressed="true"],.seg button[aria-selected="true"]{background:var(--sup);color:var(--txt);box-shadow:0 0 0 1px var(--borda)}
+/* #516 passo 4 · <Seg desliza>: a marca é uma peça só (.seg-ind) que desliza até a opção (lib/ui/desliza.ts); até o JS medir
+   (data-ind), a opção escolhida se pinta sozinha como antes. Só transform anima. */
+.seg.desliza{position:relative}
+.seg.desliza button{position:relative;z-index:1}
+.seg-ind{position:absolute;left:0;top:0;z-index:0;border-radius:var(--r-8);background:var(--sup);box-shadow:0 0 0 1px var(--borda);pointer-events:none;transform-origin:0 0;opacity:0}
+.seg.desliza[data-ind] .seg-ind{opacity:1}
+.seg.desliza[data-ind] button[aria-pressed="true"]{background:transparent;box-shadow:none}
 label.f,.f{display:block;font-size:13px;font-weight:600;margin-bottom:var(--sp-1b)}
 .input{width:100%;min-height:var(--alvo);border-radius:var(--r-btn);border:1px solid var(--borda-ctrl);background:var(--sup);padding:var(--sp-2b) var(--sp-3)}
 textarea.input{min-height:84px;resize:vertical}

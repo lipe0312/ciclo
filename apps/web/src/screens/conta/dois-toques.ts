@@ -8,3 +8,5 @@ export function tocar(pedido: Pedido | null, agora: number): { pedido: Pedido | 
   if (agora - pedido.desde < GUARDA_MS) return { pedido, confirmou: false };
   return { pedido: null, confirmou: true };
 }
+/** #517 O aviso enquanto segura: a consequência, sem a instrução dos 2 toques ("Toque de novo em 3 s…"), que ali não vale. */
+export const consequencia = (aviso: string) => aviso.replace(/\s*Toque de novo[^.]*\.?\s*$/i, "").trim();

@@ -559,6 +559,7 @@ As dicas viraram peças em `apps/web/src/lib/dicas/` (valores e regras em `packa
 | M6 Antecipação | `antecipar(el, acao)` | 0,97 em 80 ms, depois age |
 | M10 Sem quique | `--trava`; `curvaDe(contexto)` e `podeQuicar` no core | quique só em pulso, recorde, folha solta e anel |
 | Tema e modo | `lib/aparencia` | círculo do toque em 360 ms; automático do sistema em crossfade de 320 ms; seca com reduzir |
+| Seleção do vídeo (#516, #519) | `<Seg desliza>` · `<Liga>` (`lib/ui/liga.tsx`) · `<Menu>` (`lib/ui/menu.tsx`); regras em `core/selecao.ts` | aba com a frente adiantada, bolinha que estica e menu que nasce do botão; slider não se aplica. Ver `docs/design/decisao-motion-video-selecao.md` |
 
 ### 13.2 Dica × tela (#417)
 
@@ -585,3 +586,5 @@ Quais dicas cada pasta de `apps/web/src/screens/` usa. É a lista da tabela do P
 | `legal` | — | — | — | **Já** | — | — | — | — | — |
 | Estrutura (pílula e lateral) | — | — | **Já** pílula (barra); ✓ botão da lateral | — | — | **Já** folha | — | — | — |
 | Tema e modo (seletor, Conta, sistema) | — | **Já** círculo do toque | — | — | — | — | — | — | — |
+
+**Motion do vídeo, passos 2, 3, 5, 6, 8 e 10 (#517, #518, #520):** segurar para confirmar (`<Botao segurar={fn} onClick={alternativa}>`, já ligado no `BotaoPerigo`), botão que vira progresso (`<Botao progresso={p}>` com `useProgresso()`), esqueleto por forma e passagem por máscara (`<Esqueleto forma="lista|cartao|detalhe">`, `<ComEsqueleto pronto>`); ímã, coração e busca que abre ficam como não aplicáveis. Decisão, motivo e onde foi usado: [`decisao-motion-video-feedback.md`](decisao-motion-video-feedback.md).

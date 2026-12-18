@@ -21,13 +21,18 @@
 .cm-balao .botao{justify-self:start}
 .cm-sis{display:grid;gap:var(--sp-2);padding:6px 2px}
 .cm-vazio{padding:var(--sp-2) 0}
+/* #529 só a fala que acabou de chegar entra animada; o que já estava lá (e a troca de dia) aparece seco, sem re-entrada */
 @media (prefers-reduced-motion:no-preference){
-  .cm-thread>li{animation:cm-entra var(--t-slide) var(--mola-slide) both}
+  .cm-thread>li.cm-nova{animation:cm-entra var(--t-slide) var(--mola-slide) both}
 }
 @keyframes cm-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-/* o rodapé fixo (sugestões + composer) flutua sobre a tela: só o fim da tela ganha a reserva (.cm-fim-tela); entre a conversa e a Base fica só o vão do grid */
+/* #529 as sugestões moram no fim da conversa, em fluxo, logo acima do composer (nunca soltas por cima do resumo); só o composer é fixo.
+   A reserva (.cm-fim-tela) é exatamente a altura do composer + pílula: a última coisa da conversa para de rolar logo acima dele, sem vazio. */
+.cm-conv-rola{display:flex;flex-direction:column;min-width:0}
+.cm-sug-fim{margin-top:auto;padding-top:var(--sp-3)}
 .cm-fim{height:0;flex:none;scroll-margin-bottom:calc(var(--cv-comp,0px) + var(--sp-4))}
-@media (max-width:959px){.cm-fim{scroll-margin-bottom:calc(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px) + var(--sp-4))}.cm-fim-tela{height:calc(var(--pilula-topo,0px) + 12px + 120px)}}
+.cm-fim-tela{flex:none;height:0}
+@media (max-width:959px){.cm-fim{scroll-margin-bottom:calc(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px) + var(--sp-4))}.cm-fim-tela{height:calc(12px + var(--cv-comp,58px))}}
 
 /* ---------- cartão da refeição ---------- */
 .cm-ref{display:grid;gap:10px;padding:12px;scroll-margin:120px;min-width:0}
@@ -40,7 +45,9 @@
 .cm-ref-tot b{color:var(--txt);font-weight:700}
 .cm-prop{color:var(--txt)}
 .cm-prop b{font-weight:700}
-.cm-ed{background:transparent;border-color:transparent;color:var(--sub);align-self:start}
+.cm-ed{color:var(--sub);align-self:start}
+/* #529 rótulo da refeição em caixa normal ("Almoço · 12:40"), como no preview */
+.cm-ref .kicker,.cm-ed-t .kicker{margin:0;text-transform:none;letter-spacing:0}
 .cm-itens{list-style:none;margin:0;padding:8px 0 0;display:grid;gap:4px;border-top:1px solid var(--borda);font-size:13px}
 .cm-itens li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2);align-items:baseline}
 .cm-itens li>span:first-child{font-weight:600;overflow-wrap:anywhere}
@@ -118,12 +125,22 @@
 
 .cm-dia-grade{display:grid;gap:var(--gap-cartao,var(--sp-4));grid-template-columns:minmax(0,1fr)}
 .cm-lado,.cm-col-conv{display:grid;gap:var(--gap-cartao,var(--sp-4));align-content:start;min-width:0}
-.cm-mini{display:none}
+.cm-mini{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap-cartao,var(--sp-4));align-items:stretch}
+/* computador (D-03 §2.1, preview d03): o cabeçalho e as abas ficam fixos; a conversa é um painel próprio que rola por dentro (sugestões e composer
+   dentro dele); à direita, o resumo e dois cartões de 7 dias (proteína e calorias). A altura é a da janela menos o respiro da casca. */
 @container casca (min-width:820px){
-  .cm-dia-grade{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
-  .cm-col-conv{grid-column:1;grid-row:1}
-  .cm-lado{grid-column:2;grid-row:1;position:sticky;top:var(--sp-4)}
-  .cm-mini{display:block}
+  .cm-tela{display:flex;flex-direction:column;height:calc(100dvh - var(--cm-topo,var(--sp-6)) - var(--sp-9));min-height:480px}
+  :root.sem-lateral .cm-tela{height:calc(100dvh - var(--cm-topo,var(--sp-6)) - var(--pilula-topo,0px) - 24px)}
+  .cm-corpo{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+  .cm-aba-dia:not([hidden]){height:100%}
+  .cm-dia-grade{height:100%;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch}
+  .cm-col-conv{display:block;grid-column:1;grid-row:1;min-height:0}
+  .cm-conv{height:100%;grid-template-rows:minmax(0,1fr) auto;gap:0;overflow:hidden;background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao,22px)}
+  .cm-conv-rola{overflow:auto;overscroll-behavior:contain;padding:var(--sp-4) var(--sp-4) var(--sp-2);scrollbar-width:thin;min-height:0}
+  .cm-conv .cv-rodape{position:static;padding:var(--sp-2) var(--sp-3) var(--sp-3);border-top:1px solid var(--borda)}
+  /* o respiro no pé é da mini-barra do treino (#522 encaixa o tamanho real em --mini-barra-h): o último cartão nunca fica por baixo dela */
+  .cm-lado{grid-column:2;grid-row:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:var(--mini-barra-h,72px)}
+  .cm-mini{display:grid}
 }
 .cm-thread,.cm-resumo{touch-action:pan-y}
 
@@ -165,16 +182,10 @@
 .cm-fixo .cm-anel{flex:none}
 .cm-fixo .cm-mc-trilho{stroke:var(--g-trilho)}
 
-/* troca de dia: o conteúdo desliza no sentido do dia (ontem entra pela esquerda). Sem quique; reduzir movimento = troca simples; Econômico 200 ms */
+/* #529 troca de dia seca (como no preview): nada desliza, nada re-entra, o anel não enche de novo. Só a faixa compacta entra (200 ms) */
 @media (prefers-reduced-motion:no-preference){
-  .cm-thread[data-desliza],.cm-resumo[data-desliza]{animation:cm-desliza-dir 260ms cubic-bezier(.2,.8,.2,1) both}
-  .cm-thread[data-desliza="esq"],.cm-resumo[data-desliza="esq"]{animation-name:cm-desliza-esq}
-  .cm-thread[data-desliza]>li{animation:none}
-  :root[data-graf="eco"] .cm-thread[data-desliza],:root[data-graf="eco"] .cm-resumo[data-desliza]{animation-duration:200ms}
   .cm-fixo{animation:cm-fixo-entra 200ms cubic-bezier(.2,.8,.2,1) both}
 }
-@keyframes cm-desliza-dir{from{opacity:0;transform:translateX(32px)}to{opacity:1;transform:none}}
-@keyframes cm-desliza-esq{from{opacity:0;transform:translateX(-32px)}to{opacity:1;transform:none}}
 @keyframes cm-fixo-entra{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
 
 /* aba Semana e aba Alimentos: cartões do tamanho do conteúdo (sem esticar para a altura da linha) */

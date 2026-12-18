@@ -16,6 +16,7 @@ import { aguaNoCheckout, cabeAgua, sonoNoCheckin } from "./registro.ts";
 import { closeSheet } from "../../lib/folha/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { useProgresso } from "../../lib/ui/progresso.ts";
 import { Seg } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { BarrasSemana } from "../../lib/grafico/index.tsx";
@@ -52,19 +53,24 @@ async function releDiario() { if (!SERVER) return true; await loadDiario(); retu
 /** Água: +250 ml no checkout do dia do Diário (vira às 07:00), relido antes de gravar; só a água muda e o limite é 10 L. */
 function Agua250() {
   useDiario();
-  const [gravando, set] = useState(false);
+  const [gravando, set] = useState(false), feito = useProgresso(); // #517 gravou: "Pronto" no botão por 1,2 s, sem mudar de tamanho
   const dia = hojeDiario();
   const somar = async () => {
-    set(true); const ok = await releDiario(); set(false);
-    if (!ok) { toast("Não deu para conferir o Diário agora. Confira a conexão e tente de novo.", "erro"); return; }
-    const novo = aguaNoCheckout(D.checkouts[dia], emptyCheckout(dia), { resposta: respostaAlcool(dia), dia: alcoolNoDia(dia)?.alcohol });
-    if (!novo) { toast(LIMITE); return; }
-    saveCheckout(novo);
-    ajustarHoje({ media: { id: "agua", v: (novo.waterMl ?? 0) / 1000, date: dia } });
-    toast(`Água de hoje: ${fmt((novo.waterMl ?? 0) / 1000, 2)} L`);
+    set(true); const ok = await releDiario();
+    if (!ok) { set(false); toast("Não deu para conferir o Diário agora. Confira a conexão e tente de novo.", "erro"); return; }
+    const antes = D.checkouts[dia];
+    const novo = aguaNoCheckout(antes, emptyCheckout(dia), { resposta: respostaAlcool(dia), dia: alcoolNoDia(dia)?.alcohol });
+    if (!novo) { set(false); toast(LIMITE); return; }
+    const gravou = saveCheckout(novo);
+    ajustarHoje({ media: { id: "agua", v: (novo.waterMl ?? 0) / 1000, date: dia } }); // o tubo sobe na hora (o servidor confirma em seguida)
+    const r = await gravou; set(false);
+    // #517 o "Pronto" no botão é a confirmação (sem toast por cima do gráfico), e só depois do PUT ok
+    if (r === "ok") void feito.pronto();
+    else if (r === "fila") toast(`Água de hoje: ${fmt((novo.waterMl ?? 0) / 1000, 2)} L, salva no aparelho. Sobe quando a conexão voltar.`);
+    else { await loadDiario(); ajustarHoje({ media: { id: "agua", v: (D.checkouts[dia]?.waterMl ?? antes?.waterMl ?? 0) / 1000, date: dia } }); } // recusou: o erro já saiu no toast; volta ao que o servidor tem
   };
   return <div class="met-det-reg">
-    <Botao v="pri" cheio onClick={() => void somar()} carregando={gravando || (!D.loaded && !D.failed)}
+    <Botao v="pri" cheio onClick={() => void somar()} carregando={gravando || (!D.loaded && !D.failed)} progresso={feito.valor}
       motivo={D.loaded && !cabeAgua(D.checkouts[dia]) ? LIMITE : !D.loaded && D.failed && "O Diário não carregou. Abra o checkout para registrar a água."}>Registrar 250 ml</Botao>
   </div>;
 }
