@@ -25,6 +25,8 @@ if (typeof addEventListener === "function") {
   addEventListener("rota", () => anotar("substituir"));
 }
 
+/** #523 Posição da entrada atual na pilha do app (a direção da troca de tela compara com a anterior: menor = voltou pelo histórico). */
+export const posicaoNaPilha = () => pilha.idx;
 export const acaoDe = (r: Route) => acaoVoltar(r, pilha);
 const hrefDe = (d: C.Destino) => href(d.screen, d.parts);
 const executar = (a: AcaoVoltar) => { if (a.tipo === "historico") history.back(); else go(hrefDe(a)); };

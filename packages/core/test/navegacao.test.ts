@@ -75,3 +75,26 @@ test("#77 nome de cada tela para o rótulo do voltar (apelido claude = Chat; des
   assert.equal(nomeDaTela("claude"), "Chat");
   assert.equal(nomeDaTela("x-qualquer"), "Voltar");
 });
+
+// #523 Direção da troca de tela: voltar é o espelho da ida; abas irmãs são lateral (só esmaece).
+test("direcaoDaTroca: ida, volta e lateral", async () => {
+  const { direcaoDaTroca } = await import("../src/index.ts");
+  assert.equal(direcaoDaTroca("mais", [], "perfil", []), "ida");
+  assert.equal(direcaoDaTroca("perfil", [], "mais", []), "volta"); // abrir o Perfil e voltar
+  assert.equal(direcaoDaTroca("mais", [], "hoje", []), "volta");
+  assert.equal(direcaoDaTroca("hoje", [], "treino", []), "lateral");
+  assert.equal(direcaoDaTroca("treino", [], "diario", []), "lateral");
+  assert.equal(direcaoDaTroca("treino", [], "treino", ["exercicios"]), "ida");
+  assert.equal(direcaoDaTroca("treino", ["exercicios"], "treino", []), "volta");
+  assert.equal(direcaoDaTroca("claude", [], "hoje", []), "lateral"); // apelido de chat
+  assert.equal(direcaoDaTroca(null, null, "hoje", []), "lateral"); // 1ª tela
+  // subrotas: a direção vem da rota inteira
+  assert.equal(direcaoDaTroca("conta", [], "conta", ["perfil"]), "ida");
+  assert.equal(direcaoDaTroca("conta", ["perfil"], "conta", []), "volta");
+  assert.equal(direcaoDaTroca("treino", ["exercicio", "Face_Pull"], "treino", ["exercicios"]), "volta");
+  // histórico: voltar pelo navegador é sempre "volta", mesmo para uma tela de mesma profundidade; entrada trocada no lugar é lateral
+  assert.equal(direcaoDaTroca("treino", [], "hoje", [], -1), "volta");
+  assert.equal(direcaoDaTroca("hoje", [], "mais", [], -2), "volta");
+  assert.equal(direcaoDaTroca("treino", [], "treino", ["exercicios"], 0), "lateral");
+  assert.equal(direcaoDaTroca("mais", [], "perfil", [], 1), "ida");
+});

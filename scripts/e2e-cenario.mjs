@@ -572,9 +572,12 @@ async function pular(c) {
 // ---------- #139 teclado: digitar letra a letra (teclas de verdade via CDP) não tira o foco do campo nem perde letra ----------
 async function digitarLetraALetra(c, seletor, texto) {
   ok(await c.esperar(`!!document.querySelector(${JSON.stringify(seletor)})`, 8000), `campo ${seletor} não apareceu`);
+  await sleep(300); // #527 o campo-ponte passa o foco ao real logo depois de montar: a 1ª letra não pode cair no ponte
   await c.ev(`(() => { const el = document.querySelector(${JSON.stringify(seletor)}); el.focus(); el.select?.(); })()`);
-  await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
-  await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  if (await c.ev(`!!document.querySelector(${JSON.stringify(seletor)}).value`)) { // #527 campo já vazio (água sem valor): nada a apagar
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  }
   for (const [i, ch] of [...texto].entries()) {
     await c.send("Input.insertText", { text: ch }); await sleep(60);
     const foco = await c.ev(`document.activeElement === document.querySelector(${JSON.stringify(seletor)})`);
@@ -846,6 +849,7 @@ async function navegacao(c) {
   await tempoEmSegundos(c);
   await salvarSuaIa(c);
   await pumpAoTerminar(c); // termina um treino, e os passos da Sua IA não dependem desse estado
+  await voltarSuave(c); // #523 a volta é o espelho da ida (antes do elástico, que troca o UA)
   await elasticoNasTelas(c); // por último: troca o UA e liga o toque emulado (desfeitos no fim)
 }
 
@@ -1361,11 +1365,11 @@ async function diario(c) {
     await c.recarregar(); // o Diário só vê o histórico semeado depois de carregar de novo
     ok(await c.esperar("location.hash === '#hoje' && !!document.querySelector('.view.on > *')", 8000), "o Hoje não voltou depois de recarregar");
   }, c);
-  await passo("checkout de hoje mostra a água sugerida (2 L, 'média da semana') sem gravar", async () => {
+  await passo("checkout de hoje mostra a água vazia e o botão 'Usar a média · 2 L' (#527), sem gravar", async () => {
     await c.abrir(`${BASE}/#diario/checkout`);
     ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), `sem o stepper de água (${await c.ev("location.hash")} · ${(await c.ev("document.querySelector('#checkout')?.innerText ?? document.querySelector('#app')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 300)})`);
-    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2 L')", 5000), `sugestão: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
-    ok((await c.ev("document.querySelector('#checkout')?.innerText")).includes("média da semana"), "sem o rótulo 'média da semana'");
+    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.trim() === '—'", 5000), `visor: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
+    ok(await c.esperar("(document.querySelector('#checkout')?.innerText ?? '').includes('Usar a média · 2 L')", 5000), "sem o botão 'Usar a média · 2 L'");
     hoje = await c.ev(HOJE_JS);
     igual(await c.ev(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl ?? null)`), null, "a sugestão não pode gravar água no servidor");
   }, c);
@@ -1378,10 +1382,29 @@ async function diario(c) {
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
   }, c);
+  await passo("cardio abre a folha (sem <select>), Pronto grava tipo e minutos e o calendário traz 7 dias | 30 dias (#527)", async () => {
+    await c.abrir(`${BASE}/#diario/checkout`);
+    ok(await c.esperar("!!document.querySelector('#checkout .dia-lin-cardio')", 10000), "sem a linha de cardio");
+    igual(await c.ev("document.querySelectorAll('#checkout select').length"), 0, "ainda há <select> no checkout");
+    await c.ev("document.querySelector('#checkout .dia-lin-cardio').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open .dia-chips')", 5000), "a folha do cardio não abriu");
+    await c.ev("[...document.querySelectorAll('.sheet.open .dia-chip')].find((b) => b.textContent.startsWith('Pular corda')).click()");
+    ok(await c.esperar("(document.querySelector('.sheet.open')?.innerText ?? '').includes('20 min')", 3000), "sem os minutos depois de escolher o tipo");
+    ok(await c.ev("(() => { const b = [...document.querySelectorAll('.sheet.open button')].find((x) => x.textContent.trim() === 'Pronto'); const r = b?.getBoundingClientRect(); return !!r && r.bottom <= innerHeight && r.height >= 44; })()"), "o Pronto da folha ficou cortado em 390");
+    await c.clicar("Pronto");
+    ok(await c.esperar("!document.querySelector('.sheet.open') && (document.querySelector('#checkout .dia-lin-cardio')?.innerText ?? '').includes('Pular corda · 20 min')", 5000), "a linha não mostrou o cardio escolhido");
+    await c.clicar("Atualizar checkout");
+    ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => { const k = j.checkouts.find((x) => x.date === '${hoje}'); return k?.cardio?.type === 'Rope_Jumping' && k.cardio.minutes === 20; })`, 6000), "o servidor não gravou o cardio (Rope_Jumping, 20 min)");
+    await c.ev("document.querySelector('.dia-so-celular').click()");
+    ok(await c.esperar("[...document.querySelectorAll('.sheet.open .seg button')].some((b) => b.textContent === '7 dias')", 5000), "a folha do calendário não trouxe o segmento 7 dias | 30 dias");
+    await c.ev("[...document.querySelectorAll('.sheet.open .seg button')].find((b) => b.textContent === '7 dias').click()");
+    ok(await c.esperar("document.querySelectorAll('.sheet.open .cal-grid .cal-dia').length === 7", 3000), "em 7 dias a grade não tem 7 dias");
+    await c.ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  }, c);
   await passo("check-in completo salva no servidor, recolhe com a prontidão e o atalho abre a conversa de ontem", async () => {
     await c.abrir(`${BASE}/#diario`);
     ok(await c.esperar("!!document.querySelector('#checkin [aria-label=\"Sono\"]')", 10000), "sem o check-in aberto");
-    for (const [grupo, texto] of [["Sono", "8h"], ["Energia", "ok"], ["Dor muscular", "leve"], ["Estresse", "baixo"], ["Comida ontem", "normal"]]) {
+    for (const [grupo, texto] of [["Sono", "8h"], ["Energia", "ok"], ["Dor muscular", "1 · leve"], ["Estresse", "baixo"], ["Comida ontem", "normal"]]) {
       ok(await c.ev(`(() => { const b = [...document.querySelectorAll('#checkin [aria-label="${grupo}"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(texto)}); b?.click(); return !!b; })()`), `sem a opção ${grupo} ${texto}`);
     }
     const ontem = await dia(-1);
@@ -2045,7 +2068,82 @@ async function transicao(c) {
     await ESC(); ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "Esc não fechou");
     ok(await c.esperar(PRESO, 3000), "nome preso no fim");
   }, c);
+  await voltarSuave(c); // #523
   await semBarraFantasma(c); // #521
+}
+// #523 abrir uma tela e voltar: a volta é o espelho da ida (entra da esquerda, só no eixo horizontal, em --dur-sai), também em subrotas e
+// no voltar do histórico; com reduzir movimento, troca seca. Roda nos roteiros `transicao` e `navegacao`.
+async function voltarSuave(c) {
+  await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // amostra o .view a cada quadro por 450 ms: direção, nome da animação, deslocamento x/y e o instante do 1º quadro com x ≠ 0
+  const amostra = (clique) => `new Promise((ok) => { const t0 = performance.now(), q = []; const f = () => { const v = document.querySelector('.view'); const m = new DOMMatrix(getComputedStyle(v).transform); q.push({ t: performance.now() - t0, dir: v.dataset.dir, anim: getComputedStyle(v).animationName, x: m.m41, y: m.m42 }); if (performance.now() - t0 < 450) requestAnimationFrame(f); else ok(q); }; ${clique}; requestAnimationFrame(f); })`;
+  const lado = (q, sinal) => q.some((f) => f.t < 400 && f.x * sinal > 0.5);
+  const semY = (q) => q.every((f) => Math.abs(f.y) < 1);
+  const um = async (nome, de, clique, para, dir, sinal) => {
+    await c.abrir(`${BASE}/${de}`);
+    ok(await c.esperar(`location.hash === '${de}' && !!document.querySelector('.view')`, 8000), `${nome}: ${de} não abriu`);
+    await sleep(500);
+    const q = await c.ev(amostra(clique));
+    ok(await c.esperar(`location.hash === '${para}'`, 4000), `${nome}: foi para ${await c.hash()}, não para ${para}`);
+    ok(q.some((f) => f.dir === dir), `${nome}: a direção não foi "${dir}": ${JSON.stringify(q[0])}`);
+    ok(lado(q, sinal), `${nome}: sem deslocamento lateral ${sinal > 0 ? "da direita" : "da esquerda"} nos primeiros 400 ms`);
+    ok(q.every((f) => f.x * sinal >= -0.01) && semY(q), `${nome}: saiu do eixo (lado errado ou y): ${JSON.stringify(q.find((f) => f.x * sinal < -0.01 || Math.abs(f.y) >= 1))}`);
+    igual(await c.ev("getComputedStyle(document.querySelector('.view')).transform"), "none", `${nome}: a tela não assentou`);
+  };
+  await passo("Perfil, subrotas e histórico: a ida entra da direita e a volta é o espelho (esquerda), sem eixo vertical", async () => {
+    await abrirNoCenario(c, "mais");
+    const ir = (h) => `location.hash = '${h}'`, voltar = "document.querySelector('.voltar').click()";
+    await um("Mais → Perfil", "#mais", ir("#perfil"), "#perfil", "ida", 1);
+    await um("Perfil → voltar", "#perfil", voltar, "#mais", "volta", -1);
+    await um("Conta → Conta/perfil (subrota)", "#conta", ir("#conta/perfil"), "#conta/perfil", "ida", 1);
+    await um("Conta/perfil → voltar (subrota)", "#conta/perfil", voltar, "#conta", "volta", -1);
+    await um("Treino/exercicios → detalhe", "#treino/exercicios", "location.hash = '#treino/exercicio/Face_Pull'", "#treino/exercicio/Face_Pull", "ida", 1);
+    await um("detalhe → voltar", "#treino/exercicio/Face_Pull", voltar, "#treino/exercicios", "volta", -1);
+    // histórico: abas irmãs (mesma profundidade) abertas em sequência e desfeitas pelo botão Voltar do navegador
+    await c.abrir(`${BASE}/#treino`); ok(await c.esperar("location.hash === '#treino'", 6000), "Treino não abriu");
+    await c.ev("location.hash = '#diario'"); ok(await c.esperar("location.hash === '#diario'", 4000), "Diário não abriu");
+    await sleep(500);
+    const h = await c.ev(amostra("history.back()"));
+    ok(await c.esperar("location.hash === '#treino'", 4000), "o history.back não voltou ao Treino");
+    ok(h.some((f) => f.dir === "volta") && lado(h, -1) && semY(h), `voltar pelo histórico não foi "volta" lateral: ${JSON.stringify(h[0])}`);
+  }, c);
+  await passo("avatar → Perfil → voltar → voltar: nenhuma tela nem grupo de transição desce mais de 16 px", async () => {
+    await abrirNoCenario(c, "hoje");
+    ok(await c.esperar("!!document.querySelector('.avatar-btn') && document.hasFocus() && typeof document.startViewTransition === 'function'", 12000), "Hoje sem avatar, sem foco ou sem View Transition");
+    await c.ev("(() => { window.__vtn = 0; const o = document.startViewTransition.bind(document); document.startViewTransition = (f) => { window.__vtn++; return o(f); }; })()");
+    // topo da tela e grupos ::view-transition-group a cada quadro; devolve o maior deslocamento vertical visto
+    const medir = (clique) => `new Promise((ok) => { const t0 = performance.now(), R = document.documentElement; let min = 1e9, max = -1e9, grupo = 0; const f = () => { const v = document.querySelector('.view'); if (v) { const t = v.getBoundingClientRect().top; min = Math.min(min, t); max = Math.max(max, t); } for (const n of ['folha', 'met']) { const g = getComputedStyle(R, '::view-transition-group(' + n + ')'); if (g.width && g.width !== 'auto') grupo++; } if (performance.now() - t0 < 700) requestAnimationFrame(f); else ok({ desloc: max - min, grupo }); }; ${clique}; requestAnimationFrame(f); })`;
+    await c.ev("(() => { const b = document.querySelector('.avatar-btn'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); })()");
+    ok(await c.esperar("!![...document.querySelectorAll('.sheet.open a')].find((e) => e.textContent.includes('Perfil'))", 5000), "o menu do avatar não abriu");
+    await sleep(1600); // a abertura (mola de 800 ms) já assentou
+    const antes = await c.ev("window.__vtn");
+    // (a 1ª abertura pode sair direto, antes de o movimento baixar; o fechamento já tem que tentar)
+    const ida = await c.ev(medir("[...document.querySelectorAll('.sheet.open a')].find((e) => e.textContent.includes('Perfil')).click()"));
+    ok(await c.esperar("location.hash === '#conta/perfil'", 4000), "não abriu o Perfil");
+    ok(await c.ev("window.__vtn") > antes, "o fechamento do menu não tentou View Transition (o zero de grupos não prova nada)");
+    ok(ida.desloc <= 16, `a tela se moveu ${ida.desloc} px na ida`);
+    igual(ida.grupo, 0, "a folha animou para uma origem que saiu da tela (cai para lugar nenhum)");
+    for (const alvo of ["#conta", "#mais", "#hoje"]) {
+      await sleep(500);
+      const v = await c.ev(medir("document.querySelector('.voltar').click()"));
+      ok(await c.esperar(`location.hash === '${alvo}'`, 4000), `o voltar não levou a ${alvo}`);
+      ok(v.desloc <= 16, `na volta para ${alvo} a tela se moveu ${v.desloc} px na vertical`);
+    }
+  }, c);
+  await passo("reduzir movimento: a troca de tela é seca", async () => {
+    await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await c.ev("location.hash = '#perfil'");
+    ok(await c.esperar("location.hash === '#perfil' && !!document.querySelector('.view')", 4000), "Perfil não abriu");
+    igual(await c.ev("getComputedStyle(document.querySelector('.view')).animationName"), "none", "a tela animou com reduzir movimento");
+    await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  }, c);
+  await passo("nível Econômico: a troca é só um esmaecer curto, sem deslocamento", async () => {
+    await c.ev("document.documentElement.setAttribute('data-graf', 'eco')");
+    const q = await c.ev(amostra("location.hash = '#mais'"));
+    ok(await c.esperar("location.hash === '#mais'", 4000), "Mais não abriu");
+    ok(q.every((f) => f.x === 0 && f.y === 0), `o Econômico deslocou a tela: ${JSON.stringify(q.find((f) => f.x || f.y))}`);
+    await c.ev("document.documentElement.removeAttribute('data-graf')");
+  }, c);
 }
 // #521 a barra vazia abaixo da pílula no PWA: a folha fechada (vazia, ~38 px) ficava a 8 px + safe-area do fundo e não saía inteira da
 // tela. Com safe-area de 34 px emulada (iPhone), abrir e fechar o login 5 vezes: uma barra fixa só e nenhuma folha fechada dentro da tela.
