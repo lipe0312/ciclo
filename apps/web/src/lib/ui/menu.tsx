@@ -12,6 +12,16 @@ import "./menu.css";
 export interface ItemMenu { id: string; rotulo: string; icone?: ComponentChildren; onEscolher: () => void }
 export interface GatilhoMenu { "aria-haspopup": "menu"; "aria-expanded": boolean; onClick: (e: MouseEvent) => void }
 
+/** O toque fora só fecha o menu: o clique que vem dele não chega ao que está embaixo (aba, botão). Se o dedo rolou e não houve
+ *  clique, o ouvinte sai sozinho em 600 ms. */
+function engoleClique() {
+  let t = 0;
+  const tira = () => { clearTimeout(t); document.removeEventListener("click", engole, true); };
+  const engole = (e: Event) => { e.preventDefault(); e.stopPropagation(); tira(); };
+  document.addEventListener("click", engole, true);
+  t = window.setTimeout(tira, 600);
+}
+
 export function Menu({ rotulo, itens, gatilho, cls = "" }: { rotulo: string; itens: ItemMenu[]; gatilho: (p: GatilhoMenu) => VNode; cls?: string }) {
   const [fase, setFase] = useState<"fechado" | "aberto" | "saindo">("fechado");
   const caixa = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null), timer = useRef<number>();
@@ -41,7 +51,7 @@ export function Menu({ rotulo, itens, gatilho, cls = "" }: { rotulo: string; ite
   useEffect(() => {
     if (fase !== "aberto") return;
     itensEl()[0]?.focus?.();
-    const fora = (e: Event) => { if (!caixa.current?.contains?.(e.target as Node)) fechar(false); };
+    const fora = (e: Event) => { if (!caixa.current?.contains?.(e.target as Node)) { fechar(false); engoleClique(); } };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); fechar(true); } };
     document.addEventListener("pointerdown", fora); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };

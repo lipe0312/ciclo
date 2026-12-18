@@ -15,6 +15,7 @@ const ler = (p: string) => readFileSync(join(SRC, p), "utf8");
 const g = globalThis as any;
 let reduzir = false;
 const docTeclas: ((e: any) => void)[] = [];
+const docOuv: Record<string, Set<(e: any) => void>> = {};
 const mudancas = new Set<(e: { matches: boolean }) => void>(); // ouvintes de "change" do reduzir movimento
 let M: any;
 
@@ -40,8 +41,8 @@ before(async () => {
     getAnimations: () => [],
     animate(this: any, kf: unknown, opt: unknown) { (this.anim ??= []).push({ kf, opt }); return { finished: new Promise(() => {}), finish() {}, cancel() {} }; },
   });
-  g.document.addEventListener = (t: string, f: (e: any) => void) => { if (t === "keydown") docTeclas.push(f); };
-  g.document.removeEventListener = (t: string, f: (e: any) => void) => { if (t === "keydown") docTeclas.splice(docTeclas.indexOf(f) >>> 0, 1); };
+  g.document.addEventListener = (t: string, f: (e: any) => void) => { if (t === "keydown") docTeclas.push(f); else (docOuv[t] ??= new Set()).add(f); };
+  g.document.removeEventListener = (t: string, f: (e: any) => void) => { if (t === "keydown") docTeclas.splice(docTeclas.indexOf(f) >>> 0, 1); else docOuv[t]?.delete(f); };
   const dir = mkdtempSync(join(tmpdir(), "ciclo-516-")), out = join(dir, "m.mjs");
   await build({
     stdin: { contents: `export { Liga } from "./src/lib/ui/liga.tsx"; export { Menu } from "./src/lib/ui/menu.tsx"; export { Seg } from "./src/lib/ui/index.tsx";
@@ -160,6 +161,16 @@ test("Menu: o botão abre e fecha; itens com role menuitem; escolher age e fecha
   assert.deepEqual(escolhidos, ["n"]);
   assert.equal(menu(), undefined, "fechou na hora (reduzir movimento)");
   assert.equal(g.document.activeElement, botao, "escolher devolve o foco ao botão");
+  botao.click(); await tick();
+  // toque fora: fecha e engole o clique (não ativa a aba de baixo)
+  const fora = g.document.createElement("button");
+  [...(docOuv.pointerdown ?? [])].forEach((f) => f({ target: fora }));
+  let parou = false, impediu = false;
+  [...(docOuv.click ?? [])].forEach((f) => f({ target: fora, preventDefault() { impediu = true; }, stopPropagation() { parou = true; } }));
+  await tick();
+  assert.equal(menu(), undefined, "toque fora fecha");
+  assert.ok(parou && impediu, "o clique do toque fora não chega embaixo");
+  assert.equal(docOuv.click?.size ?? 0, 0, "engoliu só um clique");
   botao.click(); await tick();
   docTeclas.forEach((f) => f({ key: "Escape", preventDefault() {} })); await tick();
   assert.equal(menu(), undefined, "Esc fecha");
