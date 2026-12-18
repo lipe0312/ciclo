@@ -83,7 +83,7 @@ Raio de explosão pequeno: cada segredo protege uma coisa só, dá para trocar e
 | Token da Cloudflare (CI) | Publicar o Worker e o D1 pelo GitHub Actions | …poderia publicar código | **Permissão mínima** (Workers Scripts e D1, só desta conta), um por ambiente, produção atrás da aprovação do dono | Revogar no painel e girar no environment do GitHub | environments `staging` e `production` | ____ | ____ |
 | Sessões e tokens MCP | Acesso das contas | …não estão em variável: só o hash no D1 | Hash não vira sessão | "Sair de todos" / revogar o token | D1 | n/a | n/a |
 
-`ANALYTICS_SALT` entra aqui quando a L-04 existir. As datas ficam em branco **de propósito**: quem cria ou troca o segredo preenche.
+`ANALYTICS_SALT` (#377): pseudônimo da medição **detalhada** (opt-in); se vazar sozinho, não lê nada (precisa também do D1 e do id da conta); sem ele em staging/produção o detalhado não grava (falha fechada) e o agregado segue; criar ou trocar com `segredos-gerar.mjs --so ANALYTICS_SALT` (trocar só "esquece" os pseudônimos antigos, que somem em 90 dias). As datas ficam em branco **de propósito**: quem cria ou troca o segredo preenche.
 
 **Regras**
 - **Um valor por ambiente.** Staging e produção nunca compartilham: gere sempre com `node scripts/segredos-gerar.mjs --env staging|production` (32 bytes aleatórios, entregues ao `wrangler secret put` pela entrada padrão; o valor não é impresso nem gravado). **Limite honesto:** o wrangler não lê o valor de um secret, então a máquina não consegue comparar os ambientes depois; a garantia vem de gerar sempre pelo script.

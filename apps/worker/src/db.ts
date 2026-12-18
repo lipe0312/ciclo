@@ -7,6 +7,7 @@ import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from 
 import type { Env } from "./env.ts";
 import { lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
+import { pseudonimosDaConta } from "./uso.ts";
 import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
 
 export interface Profile {
@@ -454,6 +455,7 @@ export async function upsertPain(env: Env, uid: string, b: Record<string, unknow
 // ---- limite de requisições por usuário (janela fixa no D1; ver ADR-0007) ----
 export const RATE_LIMITS = {
   write: { max: 120, windowMs: 60_000 }, upload: { max: 20, windowMs: 10 * 60_000 }, geocode: { max: 1, windowMs: 1000 }, // geocode: 1 req/s (política do Nominatim)
+  uso: { max: 1, windowMs: 60_000 }, // #377 medição de uso: 1 lote por minuto por conta (não gasta a cota diária de escritas da pessoa)
   dia: { max: COTA_ESCRITAS_DIA, windowMs: 86_400_000 }, // #56: escritas + uploads por pessoa por dia UTC
 } as const;
 export type RateBucket = Exclude<keyof typeof RATE_LIMITS, "dia">;
@@ -472,6 +474,7 @@ const contarBalde = async (env: Env, uid: string, bucket: keyof typeof RATE_LIMI
 export async function hitRateLimit(env: Env, uid: string, bucket: RateBucket, now = Date.now(), somarGlobal = true): Promise<number> {
   const wait = await contarBalde(env, uid, bucket, now);
   if (wait || bucket === "geocode") return wait;
+  if (bucket === "uso") { await somarEscrita(env, now).run(); return 0; } // #377 entra no uso global (é escrita no D1), fora da cota da pessoa
   const cotas = await lerCotasConta(env, uid);
   if (cotas) {
     const espera = await contarBalde(env, uid, "dia", now, cotas.escritasDia);
@@ -601,9 +604,12 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
     const all = [...keys];
     for (let i = 0; i < all.length; i += 1000) await env.MEDIA.delete(all.slice(i, i + 1000));
   }
+  // #377 a medição detalhada não tem user_id (só o pseudônimo): sai pelo HMAC da conta, no mesmo lote
+  const usoDet = await pseudonimosDaConta(env, uid);
   const res = await env.DB.batch([
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
+    ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),
     env.DB.prepare(`DELETE FROM invites WHERE created_by = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid), // convites que a conta criou
     env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`DELETE FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),

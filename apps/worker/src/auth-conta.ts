@@ -30,6 +30,7 @@ import {
 import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere } from "./ambiente.ts";
 import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
+import { apagarDetalhadoStmts } from "./uso.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
@@ -1267,7 +1268,9 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (v.precisaConfirmar) return json({ error: "revogar isso deixa a conta só lendo, exportando e apagando: confirme com confirmar: true", code: "confirmar", bloqueia: v.bloqueia, consequencias: v.consequencias }, 409);
     if (!v.ok) throw new HttpError(400, `não dá para revogar: ${v.erros.join("; ")}`, "revogar");
     const ipHash = await chaveIp(env, req).catch(() => null);
-    await env.DB.batch(revogarStmts(env, ipHash, u.id, Date.now(), v.itens, controleDe(b.controle, "privacidade")));
+    // #377 revogar a medição detalhada apaga os detalhes dela no mesmo lote (efeito "apagar_detalhes")
+    const apagarUso = v.itens.includes("medicao_detalhada") ? await apagarDetalhadoStmts(env, u.id) : [];
+    await env.DB.batch([...revogarStmts(env, ipHash, u.id, Date.now(), v.itens, controleDe(b.controle, "privacidade")), ...apagarUso]);
     return json({ ok: true, revogados: v.itens, consequencias: v.consequencias, ...(await estadoDosConsentimentos(env, u.id)) });
   });
 }

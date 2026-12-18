@@ -21,6 +21,7 @@ import { lerPersonalizado, listarPersonalizados, registerPersonalizados } from "
 import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
 import { registerAparencia } from "./aparencia.ts";
+import { registerUso } from "./uso.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
 import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
@@ -637,6 +638,8 @@ registerHome(on);
 registerEvolucao(on);
 // #397 Preferência de aparência por conta (tema, modo, vidro, gráficos): ver aparencia.ts
 registerAparencia(on);
+// #377 Medição de uso (contagem agregada sem id; detalhado só com opt-in): ver uso.ts
+registerUso(on);
 // Claude no app (#30): status da fila e memória do Claude: ver mcp-chat.ts
 registerClaude(on);
 // Conta própria (#54): aparelhos, sair de todos, passkeys, códigos de recuperação, pessoas e convites: ver auth-conta.ts
@@ -781,20 +784,21 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
     if (u.role === "owner" && u.via === "sessao" && !sessaoAdminPorPasskey(u.loginVia, u.reauthVia) && !ROTAS_ADMIN_SEM_PASSKEY.includes(`${r.method} ${r.path}`))
       return json({ error: "a conta de administração entra só com a passkey: adicione uma em Conta → Segurança e confirme com o Face ID", code: "admin_passkey" }, 403);
     const upload = r.path === "/api/media" || r.path === "/api/transcribe";
+    const uso = r.path === "/api/uso"; // #377 medição: balde próprio (1 lote/min) e não sobe a versão da conta (nada para o app recarregar)
     try {
       // #360 escrita (e o export) da sessão vale só para a conta da tela: outra no cookie (login em outra aba) = 409 conta_mudou,
       // antes do limite e da rota. Sem a conta da tela (cliente antigo, dev local) = sem amarra; o token do MCP não usa /api.
       if (u.via === "sessao" && (isWrite(req.method) || r.path === "/api/account/export")) exigirMesmaConta(contaDaTela(req, u, r.path), u.id);
       if (isWrite(req.method)) {
         // #202 upload só entra na estimativa global de escritas depois de aceito (recusa por cota/tipo/tamanho não escreve no D1 além do limite por conta)
-        const wait = await hitRateLimit(env, u.id, upload ? "upload" : "write", Date.now(), !upload);
+        const wait = await hitRateLimit(env, u.id, upload ? "upload" : uso ? "uso" : "write", Date.now(), !upload);
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
       const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u);
       // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
-      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
+      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !uso && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
       return res;
     } catch (e) {
       if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("api", r.path, e) : undefined); // #452 5xx também leva o id de correlação
