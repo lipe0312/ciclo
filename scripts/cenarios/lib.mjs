@@ -2,7 +2,8 @@
 // Um seed recebe `ctx` = { sql(texto) → linhas, api(método, caminho, corpo?) → dados, hoje, agora, dia(n) } e não sabe se roda
 // no Chrome de verdade (wrangler dev) ou num D1 falso (teste): as duas pontas implementam o mesmo ctx.
 import { createHash, randomUUID } from "node:crypto";
-import { CONSENT_VERSAO, VERSAO_DOC } from "@ciclo/core";
+import { VERSAO_DOC } from "@ciclo/core";
+import { CATALOGO } from "@ciclo/core/consentimento";
 
 /** Literal SQL: só texto que o próprio seed escreve (constantes), com aspas dobradas. */
 export const lit = (v) => {
@@ -26,7 +27,7 @@ export async function criarConta(ctx, { slug, email, nome, sobrenome, sexo, role
   const id = randomUUID(), t = ctx.agora - criadaHa * 86_400_000;
   await ctx.sql(`INSERT INTO user (id, email, created_at, last_seen_at, onboarding_done_at, role, name, sobrenome, sexo)
     VALUES (${lit(id)}, ${lit(email ?? emailDev(slug))}, ${t}, ${ctx.agora}, ${onboarding === "concluido" ? t : "NULL"}, ${lit(role)}, ${lit(nome)}, ${lit(sobrenome)}, ${lit(sexo)});
-    ${[["termos", CONSENT_VERSAO.termos], ["privacidade", CONSENT_VERSAO.privacidade], ["maior18", VERSAO_DOC.maior18]].map(([doc, versao]) => aceiteIdempotente(id, doc, versao, t)).join(";\n    ")}`);
+    ${[["termos", CATALOGO.termos.versao], ["privacidade", CATALOGO.privacidade.versao], ["maior18", VERSAO_DOC.maior18]].map(([doc, versao]) => aceiteIdempotente(id, doc, versao, t)).join(";\n    ")}`);
   return id;
 }
 

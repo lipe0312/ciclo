@@ -4,11 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CONSENT_VERSAO, MAIOR18_VERSAO } from "@ciclo/core";
+import { MAIOR18_VERSAO } from "@ciclo/core";
 import { call, fakeD1 } from "./fakes.ts";
 import { ORIGEM, cadastro, contaPorConvite, convite, dono, envConta, ip, registrar } from "./conta-helpers.ts";
 import { faseDoConvite, hashDoConvite } from "../src/auth-conta.ts";
 import { criar, novoAutenticador } from "../../../packages/core/test/fake-autenticador.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
 
 const as = (env: any, cookie: string, m: string, p: string, body?: unknown) => call(env, m, p, { user: cookie, body });
 const uidDe = async (env: any, cookie: string) => (await as(env, cookie, "GET", "/api/account/export")).data.user.id as string;
@@ -83,7 +84,7 @@ test("o aceite de versão nova (POST /api/account/consent) não cria nem muda o 
   const uid = await uidDe(env, ana.cookie);
   env.DB.raw.prepare("DELETE FROM consent WHERE user_id = ?1 AND doc = 'maior18'").run(uid); // conta de antes da #204
   assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).status, 200, "conta antiga sem o 18+ não é barrada");
-  assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { ...CONSENT_VERSAO })).status, 200);
+  assert.equal((await as(env, ana.cookie, "POST", "/api/account/consent", { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao })).status, 200);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM consent WHERE user_id = ?1 AND doc = 'maior18'").get(uid).n, 0);
 });
 
