@@ -16,9 +16,13 @@ const LINHAS = 5;
 function crescer(el: HTMLTextAreaElement | null) {
   if (!el || typeof getComputedStyle !== "function") return;
   el.style.height = "auto";
-  if (!el.value) { el.style.height = ""; return; } // vazio: a altura do CSS (44 px)
+  const form = el.closest?.(".cv-composer");
+  if (!el.value) { el.style.height = ""; form?.removeAttribute("data-alto"); return; } // vazio: a altura do CSS (44 px)
   const lh = parseFloat(getComputedStyle(el).lineHeight) || 22;
-  el.style.height = `${Math.min(el.scrollHeight + 2, lh * LINHAS + 22)}px`;
+  const h = Math.min(el.scrollHeight + 2, lh * LINHAS + 22);
+  el.style.height = `${h}px`;
+  // #507 mais de uma linha: o composer deixa de ser pílula (o raio diminui) e o texto não fica cortado nos cantos
+  if (h > lh + 24) form?.setAttribute("data-alto", ""); else form?.removeAttribute("data-alto");
 }
 
 /**
@@ -81,7 +85,7 @@ export interface PropsComposer {
   /** Enviando: o botão fica esperando (sem enviar duas vezes). */ ocupado?: boolean;
   /** Cada incremento leva o foco ao campo (ex.: tocou numa sugestão). */ foco?: number;
   /** Saiu do campo (o Chat guarda o rascunho aqui). */ onBlur?: () => void;
-  /** Linhas extras acima do campo (anexo, "mandar para a rotina"). */ acima?: ComponentChildren;
+  /** Linhas extras acima do composer, fora do campo (anexo, "mandar para a rotina"). */ acima?: ComponentChildren;
 }
 
 export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = "Mensagem", maxLength, atalhos = [], rotuloAtalhos = "Atalhos", ocupado = false, foco = 0, acima, onBlur }: PropsComposer) {
@@ -110,8 +114,8 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
   }, [ouvindo]);
   const mandar = () => { if (ocupado) return; gen.current.invalidar(); onEnviar(); };
   const pararGravacao = () => (micRef.current as unknown as { querySelector?: (s: string) => HTMLElement | null } | null)?.querySelector?.("button.mic")?.click();
-  return <form class="cv-composer vidro" onSubmit={(e) => { e.preventDefault(); mandar(); }}>
-    {acima}
+  // #507 o que vem acima (anexo, "mandar para a rotina") fica fora do campo, numa faixa própria: o campo que cresce não passa por baixo
+  return <>{acima != null && acima !== false && <div class="cv-acima vidro">{acima}</div>}<form class="cv-composer vidro" onSubmit={(e) => { e.preventDefault(); mandar(); }}>
     {voz && !gravando && voz !== "Pronto. Revise e registre." && <p class="tiny sub cv-voz" role="status" aria-live="polite">{voz}</p>}
     <div class="cv-linha">
       {atalhos.length > 0 && <Menu cls="cv-mais" rotulo={rotuloAtalhos} gatilho={(p) => <BotaoIcone icone="plus" rotulo={rotuloAtalhos} {...p} />}
@@ -131,5 +135,5 @@ export function Composer({ valor, onValor, onEnviar, rotuloCampo, placeholder = 
       </span>
       {acao === "enviar" && <BotaoIcone pri icone="send" rotulo="Enviar" type="submit" aria-busy={ocupado} />}
     </div>
-  </form>;
+  </form></>;
 }

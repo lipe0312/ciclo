@@ -1,4 +1,4 @@
-// #529 A conversa abre no fim (decisao-comida §8). No celular quem rola é a página; no computador, o painel da conversa (.cm-conv-rola).
+// #529 A conversa abre no fim (decisao-comida §8). No celular quem rola é a página; no computador, o painel da conversa (.cv-painel-rola de lib/conversa).
 // Sem DOM (testes), não faz nada.
 
 /** Leva a rolagem ao fim: o painel, se ele é quem rola (overflow próprio), senão a página. */

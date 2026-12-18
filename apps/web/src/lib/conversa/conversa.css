@@ -10,8 +10,44 @@
 .cv-chip.destaque{background:var(--acc-suave);border-color:var(--acc)}
 .cv-chip:active{transform:scale(.94)}
 
+/* #507 bolhas (balao.tsx), nas medidas da Comida: minha no acento do tema com a hora embaixo; a do assistente no cartão com
+   borda, avatar Esporos de 24 px no topo; texto 16 px */
+.cv-dia{margin:var(--sp-2) 0 0;text-align:center;font-size:12px;font-weight:700;color:var(--sub)}
+.cv-eu{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0}
+.cv-eu-b{max-width:78%;padding:10px 14px;border-radius:20px 20px 6px 20px;background:var(--acc-bg);color:var(--acc-txt);font-size:16px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap;display:grid;gap:var(--sp-1)}
+.cv-eu-b p{margin:0}
+.cv-hora{display:inline-flex;align-items:center;gap:3px;font-size:11px;line-height:1.2;color:var(--sub);font-variant-numeric:tabular-nums}
+.cv-hora .i{width:12px;height:12px}
+.cv-ia{display:grid;grid-template-columns:24px minmax(0,1fr);gap:var(--sp-2);align-items:start;max-width:min(100%,560px);min-width:0}
+.cv-ia.com-cartoes{max-width:100%}
+.cv-av{width:24px;height:24px;margin-top:6px;display:block}
+.cv-av .mk-sim{display:block}
+.cv-ia-col{display:grid;gap:var(--sp-2);justify-items:start;min-width:0}
+.cv-ia-col>.cv-hora{margin-top:-4px}
+.cv-ia.com-cartoes .cv-ia-col,.cv-ia.larga .cv-ia-col{justify-items:stretch}
+.cv-ia.com-cartoes .cv-ia-col>.cv-hora,.cv-ia.larga .cv-ia-col>.cv-hora{justify-self:start}
+.cv-balao{display:grid;gap:var(--sp-2);justify-items:start;min-width:0;max-width:100%;padding:10px 14px;border:1px solid var(--borda);border-radius:20px 20px 20px 6px;background:var(--sup);color:var(--txt);font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+.cv-balao p{margin:0}
+.cv-balao .botao{justify-self:start}
+.cv-tit{font-weight:700}
+.cv-ia.larga .cv-balao{justify-items:stretch}
+
+/* painel da conversa: no celular só empilha (o composer é fixo); no computador vira o cartão que rola por dentro (D-03 §2.1) */
+.cv-painel{display:flex;flex-direction:column;min-width:0}
+.cv-painel-rola{display:flex;flex-direction:column;min-width:0}
+@container casca (min-width:820px){
+  .cv-painel{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao,22px)}
+  .cv-painel-rola{overflow:auto;overscroll-behavior:contain;padding:var(--sp-4) var(--sp-4) var(--sp-2);scrollbar-width:thin;min-height:0}
+  .cv-painel .cv-rodape{position:static;padding:var(--sp-2) var(--sp-3) var(--sp-3);border-top:1px solid var(--borda)}
+  .cv-painel .cv-rodape>:not(.cv-acima){max-width:none} /* o composer ocupa a largura da coluna da conversa */
+}
+
 /* composer */
 .cv-composer{display:grid;gap:6px;padding:6px;border-radius:var(--r-chip)}
+/* #507 várias linhas: o raio cai para o do cartão; as linhas extras (anexo, rotina) ficam fora, numa faixa de vidro própria */
+.cv-composer[data-alto]{border-radius:var(--raio-cartao,22px)}
+.cv-rodape>.cv-acima{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);justify-self:start;width:auto;max-width:100%;min-width:0;padding:0 var(--sp-2);border-radius:var(--r-chip)}
+.cv-rodape>.cv-acima:not(:has(>:not(input[hidden]))){display:none}
 .cv-composer:has(.cv-campo:focus-visible){outline:3px solid var(--foco);outline-offset:2px}
 .cv-linha{display:flex;align-items:flex-end;gap:var(--sp-1);min-width:0}
 .cv-campo{flex:1;min-width:0;height:var(--alvo);min-height:var(--alvo);max-height:142px;resize:none;border:0;border-radius:0;background:transparent;color:var(--txt);font-family:inherit;font-size:16px;line-height:22px;padding:11px var(--sp-1);overflow-y:auto;outline:none}

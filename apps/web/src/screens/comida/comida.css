@@ -2,23 +2,15 @@
    tokens do tema (nada de hex). Celular primeiro (390 px); toques de 44 px (--alvo); sem :hover. */
 
 /* ---------- conversa ---------- */
-.cm-conv{display:grid;gap:var(--sp-3);min-width:0}
+/* #507 bolhas, avatar e painel: lib/conversa (balao.tsx, conversa.css), os mesmos do Chat. Aqui só o que é da Comida. */
 .cm-thread{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .cm-thread>li{min-width:0}
-.cm-dia{text-align:center;font-size:12px;font-weight:700;color:var(--sub)}
-.cm-eu{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.cm-eu-b{max-width:78%;padding:10px 14px;border-radius:20px 20px 6px 20px;background:var(--acc-bg);color:var(--acc-txt);font-size:16px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
-.cm-hora{font-size:11px;line-height:1.2;color:var(--sub);font-variant-numeric:tabular-nums}
-.cm-ia{display:grid;grid-template-columns:24px minmax(0,1fr);gap:var(--sp-2);align-items:start;max-width:min(100%,560px)}
-.cm-av{width:24px;height:24px;margin-top:6px;display:block}
-.cm-av .mk-sim{display:block}
-.cm-ia>.cartao,.cm-ia>.cm-balao{min-width:0;margin:0}
-.cm-balao{display:grid;gap:var(--sp-2);justify-items:start;padding:10px 14px;border:1px solid var(--borda);border-radius:20px 20px 20px 6px;background:var(--sup);font-size:16px;line-height:1.4}
-.cm-balao p{margin:0;overflow-wrap:anywhere}
-.cm-balao .cm-tit{font-weight:700}
+.cm-thread .cv-dia{margin:0}
+.cm-thread .cv-ia{max-width:min(100%,560px)}
+.cm-thread>li>.cv-eu+.cv-ia{margin-top:var(--sp-2)}
+.cm-thread .cv-ia-col>.cartao{margin:0}
 .cm-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;width:100%}
 .cm-lista li{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
-.cm-balao .botao{justify-self:start}
 .cm-sis{display:grid;gap:var(--sp-2);padding:6px 2px}
 .cm-vazio{padding:var(--sp-2) 0}
 /* #529 só a fala que acabou de chegar entra animada; o que já estava lá (e a troca de dia) aparece seco, sem re-entrada */
@@ -28,7 +20,6 @@
 @keyframes cm-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* #529 as sugestões moram no fim da conversa, em fluxo, logo acima do composer (nunca soltas por cima do resumo); só o composer é fixo.
    A reserva (.cm-fim-tela) é exatamente a altura do composer + pílula: a última coisa da conversa para de rolar logo acima dele, sem vazio. */
-.cm-conv-rola{display:flex;flex-direction:column;min-width:0}
 .cm-sug-fim{margin-top:auto;padding-top:var(--sp-3)}
 .cm-fim{height:0;flex:none;scroll-margin-bottom:calc(var(--cv-comp,0px) + var(--sp-4))}
 .cm-fim-tela{flex:none;height:0}
@@ -135,9 +126,7 @@
   .cm-aba-dia:not([hidden]){height:100%}
   .cm-dia-grade{height:100%;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch}
   .cm-col-conv{display:block;grid-column:1;grid-row:1;min-height:0}
-  .cm-conv{height:100%;grid-template-rows:minmax(0,1fr) auto;gap:0;overflow:hidden;background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao,22px)}
-  .cm-conv-rola{overflow:auto;overscroll-behavior:contain;padding:var(--sp-4) var(--sp-4) var(--sp-2);scrollbar-width:thin;min-height:0}
-  .cm-conv .cv-rodape{position:static;padding:var(--sp-2) var(--sp-3) var(--sp-3);border-top:1px solid var(--borda)}
+  .cm-conv{height:100%} /* o painel (cv-painel) rola por dentro, com o composer no pé */
   /* o respiro no pé é da mini-barra do treino (#522 encaixa o tamanho real em --mini-barra-h): o último cartão nunca fica por baixo dela */
   .cm-lado{grid-column:2;grid-row:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:var(--mini-barra-h,72px)}
   .cm-mini{display:grid}
