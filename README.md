@@ -46,4 +46,4 @@ Um Worker na Cloudflare serve o app (PWA em Preact), a API, o servidor OAuth e o
 | [DESIGN](docs/DESIGN.md) · [ADRs](docs/adr) · [Concepção v2](docs/00-concepcao-v2.md) | |
 
 ## Licença
-[PolyForm Noncommercial 1.0.0](LICENSE): o código é público para ler e auditar, e o **uso comercial exige autorização do dono**. A troca vale daqui para a frente: as versões já publicadas sob MIT continuam MIT (decisão em [ADR-0021](docs/adr/0021-licenca-do-codigo.md)). Imagens de exercícios: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (domínio público). Veja [THIRD_PARTY.md](THIRD_PARTY.md).
+[PolyForm Noncommercial 1.0.0](LICENSE): o código é público para ler e auditar, e o **uso comercial exige autorização do dono**. A troca vale daqui para a frente: as versões já publicadas sob MIT continuam MIT (decisão em [ADR-0021](docs/adr/0021-licenca-do-codigo.md)). Do [free-exercise-db](https://github.com/yuhonas/free-exercise-db) o app usa só os IDs e o JSON do catálogo (Unlicense); as fotos saíram da produção (#460) por falta de origem comprovada. Veja [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -8,7 +8,10 @@ import { go } from "../../lib/roteador/index.ts";
 import { uid } from "../../lib/util.ts";
 import { useTexto } from "../../lib/texto/index.ts";
 import { MediaBox } from "./midia.tsx";
-import { OUTCOME_TXT, buildSummary, doneSets, pastOf } from "./sessao.ts";
+import { OUTCOME_TXT, REASON_TXT, buildSummary, doneSets, ensureLogs, modoDe, pastOf } from "./sessao.ts";
+import { desfazerNaoFiz, dropSet, marcarNaoFiz } from "./sessao-tirar.ts";
+import { Dica } from "../../lib/ui/dica.tsx";
+import "./folhas.css";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
@@ -59,25 +62,28 @@ function Edit() {
 }
 
 export const SKIP_REASONS: [string, string][] = [["ocupado", "Aparelho ocupado"], ["dor", "Dor"], ["sem_tempo", "Sem tempo"], ["nao_quis", "Não quis"], ["outro", "Outro"]];
+/** #429 "Não fiz": grava o motivo e avisa com "Desfazer" por 5 s (em vez de confirmar antes). Dor leva ao mapa; dentro do Terminar, a própria linha traz o Desfazer. */
 export function doSkip(idx: number, reason: string, fromFinish = false) {
   const it = activePlan().items[idx];
   if (!S.session) return toast("Comece o treino para registrar");
   S.session.skipped[it.exerciseId] = reason;
-  send("POST", `/api/sessions/${S.session.id}/skip`, { exerciseId: it.exerciseId, reason }).catch(() => {});
+  marcarNaoFiz(it.exerciseId, reason);
   if (fromFinish) { commit(); return; }
-  closeSheet(); commit(); if (reason === "dor") { go("#corpo"); toast("Marque onde doeu"); }
+  closeSheet(); commit();
+  const acao = { rotulo: "Desfazer", fn: () => desfazerNaoFiz(it.exerciseId) };
+  if (reason === "dor") { go("#corpo"); toast("Não fiz por dor · marque onde doeu", { acao }); } else toast(`Não fiz · ${REASON_TXT[reason] ?? reason}`, { acao });
 }
 export const openSkip = (idx: number) => openSheet(() => <Skip idx={idx} />);
 function Skip({ idx }: { idx: number }) {
   const it = activePlan().items[idx];
   if (!it) return null;
   return <><SheetHead kicker="Não fiz" title={it.nm} />
-    <p class="small sub" style="margin:8px 0 12px">Por quê? Ajuda o Chat a ajustar (ocupado sempre → trocar; dor → mapa de dor).</p>
-    <div class="chips">{SKIP_REASONS.map(([v, l]) => <Chip key={v} onClick={() => doSkip(idx, v)}>{l}</Chip>)}</div>
+    <Dica estado="info" texto cls="dica-bloco">Por quê? Ajuda o Chat a ajustar (ocupado sempre → trocar; dor → mapa de dor). Dá para desfazer logo depois.</Dica>
+    <div class="chips" role="group" aria-label="Motivo">{SKIP_REASONS.map(([v, l]) => <Chip key={v} onClick={() => doSkip(idx, v)}>{l}</Chip>)}</div>
     {it.alts.length > 0 && <Botao cheio style="margin-top:14px" onClick={() => openSwap(idx)}><Icon id="swap" />Prefiro trocar por outro</Botao>}</>;
 }
 
-export function openFinish() { S.ui.fb = S.ui.fb ?? { pump: {}, effort: 2, joint: false }; openSheet(() => <Finish />); }
+export function openFinish() { S.ui.fb = S.ui.fb ?? { pump: {}, effort: 2, joint: false }; openSheet(() => <Finish />, undefined, { grande: true }); }
 /** Fecha a sessão aberta com o que foi registrado (o Terminar e o "Encerrar" da folha de uma sessão só, #522). */
 export async function fecharSessao(feedback: unknown) {
   const s = S.session; s.finishedAt = Date.now(); s.closedBy = "usuario"; s.feedback = feedback; s.rest = null;
@@ -98,27 +104,37 @@ async function doFinish() {
   go(joint ? "#corpo" : "#treino"); toast("Treino salvo");
   await fecharSessao(fb);
 }
+/** #429 Terminar: a folha cresce do botão e tudo é segmentado (pump em 5 níveis por músculo, esforço, dor articular); o "Salvar e encerrar" fica
+ *  preso embaixo, no terço do polegar. Cada exercício mostra a situação como dica (ícone + palavra); sem registro, dá para marcar "Não fiz". */
 function Finish() {
   const s = S.session; if (!s || !S.ui.fb) return null;
   const plan: C.DayPlan = s.plan, f = S.ui.fb;
   const ms = [...new Set(plan.items.map((i) => i.muscle))];
   const out = plan.items.map((it) => ({ it, o: C.exerciseOutcome(it.sets, (s.logs[it.exerciseId] ?? []).filter((l: any) => l.done).length, !!s.skipped[it.exerciseId]) }));
   return <><SheetHead kicker={`Terminar · ${C.fmtClock(Date.now() - s.startedAt)}`} title="Como foi?" />
-    <p class="small sub" style="margin:6px 0 12px">15 s. É o que decide séries e cargas da próxima semana.</p>
-    <span class="f">Pump por músculo</span>{ms.map((m) => <div class="prefrow" key={m}><span class="small">{mName(m)}</span><Seg cls="pump" opts={C.PUMP_NIVEIS.map((n) => [n.valor, n.rotulo] as [number, string])} value={f.pump[m]} onPick={(v) => { f.pump[m] = v; commit(); }} label={`Pump ${mName(m)}`} /></div>)}
-    <div class="row wrapx" style="gap:16px;margin-top:12px"><div><span class="f">Esforço geral</span><Seg opts={[[1, "fácil"], [2, "certo"], [3, "pesado"]]} value={f.effort} onPick={(v) => { f.effort = v; commit(); }} label="Esforço" /></div>
-      <div><span class="f">Dor articular?</span><Seg opts={[[false, "não"], [true, "sim → mapa"]]} value={f.joint} onPick={(v) => { f.joint = v; commit(); if (v) toast("Depois de salvar, marque no mapa de dor"); }} label="Dor articular" /></div></div>
-    <div style="margin-top:12px"><span class="f">Exercícios</span>{out.map(({ it, o }, i) => <div class="row between small fin-ex" key={i}><span>{it.nm}</span>
-      {o === "nao_registrado" ? <span class="row"><span class="badge">sem registro</span><Botao onClick={() => doSkip(i, "outro", true)}>não fiz</Botao></span>
-        : <span class={`badge ${o === "feito" ? "ok" : o === "parcial" ? "warn" : "bad"}`}>{OUTCOME_TXT[o] ?? o}</span>}</div>)}</div>
-    <Botao v="pri" cheio style="margin-top:14px" onClick={doFinish}><Icon id="check" />Salvar e encerrar</Botao></>;
+    <Dica estado="info" texto cls="dica-bloco">15 s. É o que decide séries e cargas da próxima semana.</Dica>
+    <h3 class="kicker fin-sec">Pump por músculo</h3>
+    {ms.map((m) => <div class="fin-linha" key={m}><span class="small fin-rot">{mName(m)}</span><Seg cls="pump fin-seg" opts={C.PUMP_NIVEIS.map((n) => [n.valor, n.rotulo] as [number, string])} value={f.pump[m]} onPick={(v) => { f.pump[m] = v; commit(); }} label={`Pump ${mName(m)}`} /></div>)}
+    <h3 class="kicker fin-sec">Esforço geral</h3>
+    <Seg cls="fin-seg n3" opts={[[1, "fácil"], [2, "certo"], [3, "pesado"]]} value={f.effort} onPick={(v) => { f.effort = v; commit(); }} label="Esforço geral" />
+    <h3 class="kicker fin-sec">Dor articular?</h3>
+    <Seg cls="fin-seg n2" opts={[[false, "não"], [true, "sim → mapa"]]} value={f.joint} onPick={(v) => { f.joint = v; commit(); }} label="Dor articular" />
+    {f.joint && <Dica estado="atencao" texto role="status" cls="dica-bloco">Depois de salvar, o mapa de dores abre para marcar onde doeu.</Dica>}
+    <h3 class="kicker fin-sec">Exercícios</h3>
+    <ul class="fin-lista">{out.map(({ it, o }, i) => <li class="fin-ex" key={it.exerciseId + i}><span class="fin-nm">{it.nm}</span>
+      {o === "nao_registrado" ? <><Dica estado="falta" as="span">sem registro</Dica><Botao cls="mini" onClick={() => doSkip(i, "outro", true)}>Não fiz</Botao></>
+        : o === "nao_fiz" ? <><Dica estado="atencao" as="span">não fiz</Dica><Botao v="texto" cls="mini" onClick={() => desfazerNaoFiz(it.exerciseId)}>Desfazer</Botao></>
+        : <Dica estado={o === "feito" ? "feito" : "atencao"} as="span">{OUTCOME_TXT[o] ?? o}</Dica>}</li>)}</ul>
+    <div class="fin-acao"><Botao v="pri" grande cheio onClick={doFinish}><Icon id="check" />Salvar e encerrar</Botao></div></>;
 }
 
 /** "Ver como fazer": detalhe do exercício numa folha (sem sair do modo treino): 2 imagens, passo a passo e a mídia do seu aparelho. */
 export const openComoFazer = (exId: string) => openSheet(() => <ComoFazer exId={exId} />);
 function ComoFazer({ exId }: { exId: string }) {
   const it = C.CATALOG_BY_ID[exId], tx = useTexto(exId);
-  if (!it) return <><SheetHead kicker="Como fazer" title="Exercício seu" /><p class="small sub" style="margin:10px 0">Exercício fora do catálogo: sem passo a passo. Mantenha o movimento controlado e sobre 1–2 repetições.</p><MediaBox exId={exId} /></>;
+  if (!it) return <><SheetHead kicker="Como fazer" title={S.personalizados?.[exId]?.nome ?? "Exercício seu"} />
+    {exId.startsWith("cus_") && <InfoPersonalizado id={exId} />}
+    <p class="small sub" style="margin:10px 0">Exercício fora do catálogo: sem passo a passo. Mantenha o movimento controlado e sobre 1–2 repetições.</p><MediaBox exId={exId} /></>;
   return <><SheetHead kicker={it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${it.kind}` : "Cardio"} title={it.nm} />
         <h3 style="margin:14px 0 4px">Passo a passo</h3>
     {tx?.howTo.length ? <ol class="steps">{tx.howTo.map((t, i) => <li key={i}>{t}</li>)}</ol> : tx === undefined ? null : <p class="small sub">Movimento controlado, amplitude completa e sobrar 1–2 repetições.</p>}
@@ -143,4 +159,24 @@ function OpcoesDia({ idx }: { idx: number }) {
       {!run && <Linha icone="cycle" titulo={it.par ? `Par ${it.par}` : "Fazer junto"} sub="Supersérie com outro exercício" onClick={() => openPares(idx)} />}
     </Cartao>
     {run && <p class="tiny sub" style="margin-top:8px">Com o treino rodando, troque ou edite pelo próprio exercício no modo treino.</p>}</>;
+}
+
+/** #422/#429 O que ficava embaixo do cartão aberto (como fazer, editar, par, não fiz, tirar série, mídia) mora no ⋯ do exercício, como linhas do padrão. */
+export const openMaisExercicio = (idx: number) => openSheet(() => <MaisDoExercicio idx={idx} />);
+function MaisDoExercicio({ idx }: { idx: number }) {
+  const it = S.session?.plan.items[idx] as (C.PlanItem & { trocado?: boolean }) | undefined;
+  if (!it) return null;
+  const logs = ensureLogs(it), skipped = S.session.skipped[it.exerciseId], cat = C.CATALOG_BY_ID[it.exerciseId], sg = suggestFor(it);
+  const tiraSerie = C.serieRemovivel(logs.map((l) => l.done)) >= 0;
+  return <><SheetHead kicker="Exercício" title={it.nm} />
+    {it.personalizado && <InfoPersonalizado id={it.exerciseId} />}
+    {sg.note && modoDe(it.exerciseId) !== "tempo" && <p class="tiny sub">{sg.note}</p>}
+    <Cartao tag="nav" cls="linhas" style="margin-top:12px" aria-label={`Opções de ${it.nm}`}>
+      {(cat || it.personalizado) && <Linha icone="book" titulo="Ver como fazer" sub="Passo a passo e a mídia do seu aparelho" onClick={() => openComoFazer(it.exerciseId)} />}
+      {!it.trocado && <Linha icone="edit" titulo="Editar séries e reps" sub="Ou tirar do treino" onClick={() => openEdit(idx)} />}
+      {!it.trocado && <Linha icone="cycle" titulo={it.par ? `Par ${it.par}` : "Fazer junto"} sub="Supersérie com outro exercício" onClick={() => openPares(idx)} />}
+      {!skipped && <Linha icone="skip" titulo="Não fiz" sub="Com o motivo; dá para desfazer" onClick={() => openSkip(idx)} />}
+      {tiraSerie && <Linha icone="x" titulo="Tirar a última série" sub="Só a que ainda não foi feita" onClick={() => { dropSet(idx); closeSheet(); }} />}
+    </Cartao>
+    <div style="margin-top:12px"><MediaBox exId={it.exerciseId} /></div></>;
 }
