@@ -1,8 +1,10 @@
-// #376 Os passos do aceite no cadastro (L-06): (a) termos e privacidade, (b) "Seus dados de saúde" em tela própria, (c) transferência
-// internacional com quem recebe e o país, (d) aviso de saúde e 18+, (e) medição detalhada opcional ("Agora não" tão fácil quanto aceitar).
-// Cada item numa caixa própria, nenhuma marcada ao abrir. O texto da caixa é o RÓTULO do catálogo (core/consentimento): é ele que o selo
-// do aceite cobre. A regra (o que cada passo pede e o corpo enviado) é do core; aqui só a tela. Também usado pelo re-aceite (Caixa).
-import { CATALOGO, type DefPasso, type Escolhas, type ItemConsent } from "@ciclo/core/consentimento";
+// #376 Os passos do aceite no cadastro (L-06), montados do catálogo: só aparece caixa de item EM VIGOR (core passosVigentes), porque o servidor
+// descarta o resto. Hoje: termos e privacidade (com a frase do consentimento de saúde na caixa dos termos, que o servidor grava) e o 18+.
+// Ligados pelo dono, entram sozinhos: "Seus dados de saúde" em tela própria, a transferência internacional (quem recebe e o país), o aviso
+// de saúde e a medição opcional ("Agora não" tão fácil quanto aceitar). Cada item numa caixa própria, nenhuma marcada ao abrir; o texto da
+// caixa vem de rotuloDaCaixa (nome do catálogo, o mesmo do re-aceite e do selo). Também usado pelo re-aceite (Caixa).
+import { CATALOGO, rotuloDaCaixa } from "@ciclo/core/consentimento";
+import type { Catalogo, DefPasso, Escolhas, ItemConsent } from "@ciclo/core/consentimento";
 import { Seg } from "../../lib/ui/index.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
@@ -10,61 +12,65 @@ import { Privacidade, Termos } from "../legal/index.tsx";
 
 export type Marcar = (item: ItemConsent, v: boolean) => void;
 
-/** Uma caixa por item, desmarcada até a pessoa tocar. `rotulo` só para termos e privacidade (sem selo de rótulo); o resto usa o do catálogo. */
-export function Caixa({ item, esc, marcar, rotulo }: { item: ItemConsent; esc: Escolhas; marcar: Marcar; rotulo?: string }) {
+/** Uma caixa por item, desmarcada até a pessoa tocar. `data-item` = alvo do foco quando falta marcar. */
+export function Caixa({ item, esc, marcar, cat = CATALOGO }: { item: ItemConsent; esc: Escolhas; marcar: Marcar; cat?: Catalogo }) {
   return <label class="cad-check">
-    <input type="checkbox" checked={esc[item] === true} onChange={(e) => marcar(item, e.currentTarget.checked)} />
-    <span>{rotulo ?? CATALOGO[item].rotulo}</span>
+    <input type="checkbox" data-item={item} checked={esc[item] === true} onChange={(e) => marcar(item, e.currentTarget.checked)} />
+    <span>{rotuloDaCaixa(item, cat)}</span>
   </label>;
 }
 
-const Lista = ({ linhas }: { linhas: string[] }) => <Cartao tag="section" cls="cad-lista"><ul>{linhas.map((l) => <li key={l}>{l}</li>)}</ul></Cartao>;
+const Lista = ({ linhas }: { linhas: string[] }) => <Cartao tag="section" cls="cad-lista"><ul>{linhas.map((l, k) => <li key={k}>{l}</li>)}</ul></Cartao>;
+/** O que acontece ao recusar e ao retirar depois (efeito da Política vigente: retirar leva a exportar e apagar). */
+const RECUSA = "Sem este aceite a conta não é criada. Se você retirar depois, isso leva a exportar os seus dados e apagar a conta.";
 
-/** Título e conteúdo de cada passo. O h1 recebe o foco ao trocar de passo (quem chama passa o ref). */
-export const TITULO_PASSO: Record<DefPasso["passo"], string> = {
-  termos: "Termos e privacidade", saude: "Seus dados de saúde", transferencia: "Seus dados fora do Brasil", aviso: "Aviso de saúde", medicao: "Medição de uso",
-};
+/** Título do passo (o aviso sem o item do aviso de saúde em vigor é só o 18+). */
+export const tituloPasso = (p: DefPasso): string => ({
+  termos: "Termos e privacidade", saude: "Seus dados de saúde", transferencia: "Seus dados fora do Brasil",
+  aviso: p.itens.includes("aviso_saude") ? "Aviso de saúde" : "Sua idade", medicao: "Medição de uso",
+})[p.passo];
 
-export function ConteudoPasso({ passo, esc, marcar }: { passo: DefPasso["passo"]; esc: Escolhas; marcar: Marcar }) {
-  if (passo === "termos") return <>
-    <p class="sub">Leia os dois e marque cada um.</p>
-    <details class="cad-doc"><summary>Ler os termos de uso</summary><Termos /></details>
-    <details class="cad-doc"><summary>Ler a privacidade</summary><Privacidade /></details>
-    <Caixa item="termos" esc={esc} marcar={marcar} rotulo="Li e aceito os termos de uso" />
-    <Caixa item="privacidade" esc={esc} marcar={marcar} rotulo="Li e aceito a política de privacidade" />
+export function ConteudoPasso({ p, esc, marcar, cat = CATALOGO }: { p: DefPasso; esc: Escolhas; marcar: Marcar; cat?: Catalogo }) {
+  const caixas = (itens: readonly ItemConsent[]) => itens.map((i) => <Caixa key={i} item={i} esc={esc} marcar={marcar} cat={cat} />);
+  if (p.passo === "termos") return <>
+    <p class="sub">Leia os dois e marque cada um.{cat.saude_dados.vigente ? "" : " O app trata dados de saúde (peso, medidas, dores, exames, comida e treinos) só para montar o seu treino, e pede o seu consentimento para isso."}</p>
+    <details class="cad-doc"><summary>Ler os {cat.termos.rotulo}</summary><Termos /></details>
+    <details class="cad-doc"><summary>Ler a {cat.privacidade.rotulo}</summary><Privacidade /></details>
+    {caixas(p.itens)}
+    <p class="tiny sub">{cat.saude_dados.vigente ? "Sem o aceite a conta não é criada." : RECUSA}</p>
   </>;
-  if (passo === "saude") return <>
+  if (p.passo === "saude") return <>
     <p class="sub">Peso, medidas, dores, exames, comida e treinos são dados de saúde. A lei os trata como sensíveis.</p>
     <Lista linhas={[
       "Usamos só o que você registra, para montar e ajustar o seu treino e mostrar a sua evolução.",
       "Sem venda, sem anúncio e sem repassar para outros fins.",
       "Você pode baixar, corrigir e apagar tudo no app, quando quiser.",
-      "Sem este consentimento o app não funciona: a conta passa a só ler, exportar e apagar.",
+      RECUSA,
     ]} />
-    <Caixa item="saude_dados" esc={esc} marcar={marcar} />
+    {caixas(p.itens)}
   </>;
-  if (passo === "transferencia") return <>
+  if (p.passo === "transferencia") return <>
     <p class="sub">O app fica hospedado fora do Brasil. Para funcionar, seus dados vão para:</p>
     <Cartao tag="section" cls="linhas" aria-label="Quem recebe os seus dados">
-      {(CATALOGO.transferencia_internacional.operadores ?? []).map((o) => <Linha key={o.nome} titulo={o.nome} sub={`${o.pais}. Para ${o.para}.`} alta />)}
+      {(cat.transferencia_internacional.operadores ?? []).map((o) => <Linha key={o.nome} titulo={o.nome} sub={`${o.pais}. Para ${o.para}.`} alta />)}
     </Cartao>
     <h2 class="cad-sub">Os riscos, em poucas palavras</h2>
     <Lista linhas={[
       "Lá fora valem as leis de proteção de dados de cada país, que podem proteger menos que a lei brasileira.",
       "Autoridades desses países podem pedir acesso aos dados, pelas leis de lá.",
-      "Se você retirar esta autorização, a conta passa a só ler, exportar e apagar.",
+      RECUSA,
     ]} />
-    <Caixa item="transferencia_internacional" esc={esc} marcar={marcar} />
+    {caixas(p.itens)}
   </>;
-  if (passo === "aviso") return <>
-    <Lista linhas={[
+  if (p.passo === "aviso") return <>
+    {p.itens.includes("aviso_saude") && <Lista linhas={[
       "O app organiza e sugere treino com base no que você informa. Ele não substitui médico nem profissional de Educação Física.",
       "Antes de começar, converse com um médico e com um profissional de Educação Física.",
       "Pare o exercício se sentir dor forte ou que não passa, tontura ou dor no peito, e procure atendimento.",
       "Gestantes, quem tem doença crônica e quem usa medicação devem falar antes com um médico.",
-    ]} />
-    <Caixa item="aviso_saude" esc={esc} marcar={marcar} />
-    <Caixa item="maior18" esc={esc} marcar={marcar} />
+    ]} />}
+    {!p.itens.includes("aviso_saude") && <p class="sub">O app é só para quem tem 18 anos ou mais.</p>}
+    {caixas(p.itens)}
   </>;
   const m = esc.medicao_detalhada;
   return <>
@@ -74,8 +80,8 @@ export function ConteudoPasso({ passo, esc, marcar }: { passo: DefPasso["passo"]
       "Nunca peso, dor, comida, exame, mídia nem o que você digita.",
       "Fica ligado a um código da sua conta, não ao seu nome, e some em 90 dias.",
     ]} />
-    <p class="f" id="cad-med">{CATALOGO.medicao_detalhada.rotulo}</p>
-    <Seg<boolean> cls="cad-seg" label={CATALOGO.medicao_detalhada.rotulo} opts={[[true, "Aceitar"], [false, "Agora não"]]} value={m === true || m === false ? m : null}
+    <p class="f" id="cad-med">{cat.medicao_detalhada.rotulo}</p>
+    <Seg<boolean> cls="cad-seg" label={cat.medicao_detalhada.rotulo} opts={[[true, "Aceitar"], [false, "Agora não"]]} value={m === true || m === false ? m : null}
       onPick={(v) => marcar("medicao_detalhada", v)} />
   </>;
 }

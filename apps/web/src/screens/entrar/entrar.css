@@ -53,3 +53,6 @@ h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
 .rea-mudou{margin:0;padding-left:var(--sp-4);display:grid;gap:var(--sp-1b);line-height:1.4}
 .rea-item{display:flex;flex-direction:column;gap:var(--sp-2b)}
 .rea-item h2{font-size:17px;margin:0}
+.cad-top .cad-passo{margin-left:auto}
+.cad-sair p{margin:0}
+.cad-sair-bt{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}

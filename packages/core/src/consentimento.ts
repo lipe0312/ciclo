@@ -310,6 +310,22 @@ export function faltaNoPasso(p: DefPasso, e: Escolhas): ItemConsent[] {
 }
 export const passoPronto = (p: DefPasso, e: Escolhas): boolean => faltaNoPasso(p, e).length === 0;
 
+/** Os passos que a tela mostra: só itens EM VIGOR (o servidor descarta o resto, e caixa que não vira prova não aparece). Passo sem item
+ *  vigente some. Hoje: termos e privacidade + o 18+; a tela própria da saúde, a transferência, o aviso e a medição aparecem sozinhos
+ *  quando o dono ligar `vigente`. */
+export const passosVigentes = (cat: Catalogo = CATALOGO): DefPasso[] =>
+  PASSOS_CADASTRO.map((p) => ({ ...p, itens: p.itens.filter((i) => cat[i].vigente) })).filter((p) => p.itens.length > 0);
+
+/** Frase do consentimento de saúde enquanto `saude_dados` não está em vigor: ela vai na caixa dos termos, que o servidor grava (o lado seguro:
+ *  dado sensível nunca sem um aceite gravado que o nomeie). Ligado o item, a saúde ganha a tela e a caixa próprias e sai daqui. */
+export const SAUDE_NOS_TERMOS = "e consinto com o uso dos meus dados de saúde para montar o meu treino";
+/** O texto da caixa de cada item, com o nome do catálogo (o mesmo do re-aceite e do selo). */
+export function rotuloDaCaixa(item: ItemConsent, cat: Catalogo = CATALOGO): string {
+  if (item === "termos") return `Li e aceito os ${cat.termos.rotulo}${cat.saude_dados.vigente ? "" : `, ${SAUDE_NOS_TERMOS}`}`;
+  if (item === "privacidade") return `Li e aceito a ${cat.privacidade.rotulo}`;
+  return cat[item].rotulo;
+}
+
 /** Corpo do cadastro (formato novo da #375): `itens` só com o que a pessoa marcou, e o `maior18` que o cadastro confere à parte.
  *  O servidor grava só o que está em vigor e recusa a conta se faltar um obrigatório. */
 export function corpoDoCadastro(e: Escolhas): { itens: Partial<Record<ItemConsent, true>>; maior18: boolean } {
@@ -323,8 +339,30 @@ export function pendentesValidos(v: unknown, cat: Catalogo = CATALOGO): ItemCons
   const lista = Array.isArray(v) ? v : [];
   return ITENS_CONSENT.filter((i) => cat[i].reaceita && lista.includes(i));
 }
-/** Corpo do re-aceite: cada pendente com a própria caixa marcada (true explícito), e só eles. null = ainda falta marcar algum. */
-export function corpoDoReaceite(pendentes: readonly ItemConsent[], e: Escolhas): { itens: Partial<Record<ItemConsent, true>>; controle: "reaceite" } | null {
-  if (!pendentes.length || pendentes.some((i) => e[i] !== true)) return null;
-  return { itens: Object.fromEntries(pendentes.map((i) => [i, true])) as Partial<Record<ItemConsent, true>>, controle: "reaceite" };
+/** Pendentes que este app não conhece (servidor mais novo que o app): a tela pede para atualizar em vez de dizer "tudo em dia". */
+export function pendentesDesconhecidos(v: unknown, cat: Catalogo = CATALOGO): string[] {
+  const conhecidos = new Set<string>(pendentesValidos(v, cat));
+  return (Array.isArray(v) ? v : []).filter((x) => !conhecidos.has(x)).map((x) => String(x).slice(0, 40));
+}
+export type Versoes = Partial<Record<ItemConsent, string>>;
+/** Corpo do re-aceite: cada pendente com a própria caixa marcada (true explícito), e só eles, com a versão que a tela MOSTROU de cada um
+ *  (o servidor recusa com 409 se a versão vigente mudou no meio). null = ainda falta marcar algum ou falta a versão de algum. */
+export function corpoDoReaceite(pendentes: readonly ItemConsent[], e: Escolhas, versoes: Versoes): { itens: Partial<Record<ItemConsent, true>>; versoes: Versoes; controle: "reaceite" } | null {
+  if (!pendentes.length || pendentes.some((i) => e[i] !== true || typeof versoes[i] !== "string")) return null;
+  return {
+    itens: Object.fromEntries(pendentes.map((i) => [i, true])) as Partial<Record<ItemConsent, true>>,
+    versoes: Object.fromEntries(pendentes.map((i) => [i, versoes[i]])) as Versoes, controle: "reaceite",
+  };
+}
+/** O aceite avulso leva a versão exibida de cada item (`versoes`). Ausente = cliente antigo (aceita a vigente, como antes). Presente: tem de ser
+ *  objeto com texto curto para CADA item aceito; `mudaram` = itens cuja versão vigente não é a exibida (409, a tela relê e pede de novo). */
+export function conferirVersoes(itens: readonly ItemConsent[], versoes: unknown, cat: Catalogo = CATALOGO): { ok: boolean; mudaram: ItemConsent[]; erro?: string } {
+  if (versoes === undefined) return { ok: true, mudaram: [] };
+  if (!objeto(versoes)) return { ok: false, mudaram: [], erro: "versoes: envie a versão exibida de cada item" };
+  for (const i of itens) {
+    const v = versoes[i];
+    if (typeof v !== "string" || !v || v.length > 20) return { ok: false, mudaram: [], erro: `versoes: falta a versão exibida de ${i}` };
+  }
+  const mudaram = itens.filter((i) => versoes[i] !== cat[i].versao);
+  return { ok: mudaram.length === 0, mudaram };
 }

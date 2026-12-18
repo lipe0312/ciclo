@@ -13,7 +13,7 @@ import {
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail,
 } from "@ciclo/core";
-import { aceiteDoCadastro, aceiteLegado, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
+import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
 import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
 import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
@@ -1253,6 +1253,10 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (!novo && !(v.itens.includes("termos") && v.itens.includes("privacidade"))) throw new HttpError(400, "aceite a versão vigente dos termos e da privacidade", "aceite");
     const itens = novo ? v.itens : (["termos", "privacidade"] as ItemConsent[]);
     const controle = controleDe(b.controle);
+    // #376 a tela manda a versão que MOSTROU de cada item: mudou no meio (publicação entre abrir e aceitar) = 409, nada gravado, a tela relê
+    const cv = conferirVersoes(itens, b.versoes, cat);
+    if (cv.erro) throw new HttpError(400, cv.erro, "aceite");
+    if (!cv.ok) return json({ error: "o texto mudou enquanto você lia: leia de novo e aceite", code: "versao_mudou", mudaram: cv.mudaram }, 409);
     await env.DB.batch(await consentStmts(env, req, u.id, Date.now(), "1", [], itens, controle));
     return json({ ok: true, versoes: CONSENT_VERSAO, pendentes: (await estadoDosConsentimentos(env, u.id)).pendentes });
   });

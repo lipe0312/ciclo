@@ -33,7 +33,7 @@ export function Privacidade({ controlador }: { controlador?: Legal["controlador"
     <p class="tiny sub">Versão de {dataBR(C.CONSENT_VERSAO.privacidade)}</p>
     <h3>Controlador</h3>
     <p>{nome}{controlador?.email ? <> · contato: <a class="link44 tx" href={`mailto:${controlador.email}`}>{controlador.email}</a></> : <> · contato: fale com quem te convidou.</>}</p>
-    <h3>Dados coletados</h3>
+    <h3 id="lg-dados">Dados coletados</h3>
     <ul>
       <li><b>Cadastro:</b> nome, sobrenome, e-mail, sexo e nascimento.</li>
       <li><b>Saúde (dado sensível):</b> peso, medidas, dores, exames, alimentação e treinos.</li>
@@ -43,7 +43,7 @@ export function Privacidade({ controlador }: { controlador?: Legal["controlador"
     <p>Montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhamento.</p>
     <h3>Base legal</h3>
     <p>Consentimento específico e destacado para o dado de saúde (LGPD, art. 11, I), dado no cadastro.</p>
-    <h3>Operadores</h3>
+    <h3 id="lg-operadores">Operadores</h3>
     <p>Cloudflare (hospedagem) e, se você conectar o Chat, a Anthropic (pela sua própria conta).</p>
     <h3>Retenção</h3>
     <p>Enquanto a conta existir. Apagar a conta remove tudo em até 30 dias, inclusive backups.</p>
@@ -58,6 +58,9 @@ export default function Legal({ route }: { route: Route }) {
   const doc: C.DocLegal = route.screen === "termos" ? "termos" : "privacidade";
   const [legal, setLegal] = useState<Legal | null>(null);
   useEffect(() => { if (SERVER) api<Legal>("GET", "/auth/legal").then(setLegal).catch(() => setLegal(null)); }, []);
+  // #376 o re-aceite abre a seção do item (#privacidade?secao=operadores): só ids conhecidos, sem montar seletor com o que veio da URL
+  const secao = route.query.secao;
+  useEffect(() => { if (secao === "dados" || secao === "operadores") document.getElementById(`lg-${secao}`)?.scrollIntoView({ block: "start" }); }, [secao, doc]);
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
   return <div class="entrar legal">
     {/* o nome na marca é o mesmo do texto jurídico ("o Ciclo"): trocar para Myko Health junto com o texto fica pendente (#274, marca provisória) */}

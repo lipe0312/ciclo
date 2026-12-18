@@ -22,24 +22,27 @@ import { appInstalado } from "./instalar-evento.ts";
 import { Turnstile } from "./turnstile.tsx";
 import { conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, seloPiloto } from "./convite.ts";
 import { criarPasskey, temPasskey } from "./webauthn.ts";
-import { PASSOS_CADASTRO, corpoDoCadastro, faltaNoPasso, passoPronto } from "@ciclo/core/consentimento";
-import type { Escolhas, ItemConsent, PassoAceite } from "@ciclo/core/consentimento";
-import { ConteudoPasso, TITULO_PASSO } from "./aceite-passos.tsx";
+import { CATALOGO, corpoDoCadastro, faltaNoPasso, passoPronto, passosVigentes } from "@ciclo/core/consentimento";
+import type { Catalogo, Escolhas, ItemConsent, PassoAceite } from "@ciclo/core/consentimento";
+import { ConteudoPasso, tituloPasso } from "./aceite-passos.tsx";
+import { BotaoIcone } from "../../lib/ui/botao.tsx";
 import "./entrar.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
 interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailMascarado: string | null; por: string; expiresAt: number; fimTestes?: string | null }
 type Etapa = "convite" | "boas" | "setup" | "conta" | PassoAceite | "entrar" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
-const PASSOS: Etapa[] = PASSOS_CADASTRO.map((p) => p.passo);
-const defPasso = (e: Etapa) => PASSOS_CADASTRO.find((p) => p.passo === e);
 /** Texto curto do que falta num passo do aceite (a caixa que ainda não foi marcada). */
 const FALTA: Partial<Record<ItemConsent, string>> = {
-  termos: "marcar os termos de uso", privacidade: "marcar a política de privacidade", saude_dados: "marcar o consentimento", transferencia_internacional: "marcar a autorização",
+  termos: "marcar os Termos do piloto", privacidade: "marcar a Política de privacidade", saude_dados: "marcar o consentimento", transferencia_internacional: "marcar a autorização",
   aviso_saude: "marcar o aviso de saúde", maior18: "marcar a caixa de 18 anos", medicao_detalhada: "escolher Aceitar ou Agora não",
 };
 function irPara(h: string) { location.hash = h; location.reload(); }
 
-export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void }) {
+/** `catalogo` só os testes trocam (o "depois de publicar"): em produção é o do core, o mesmo do servidor. */
+export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalogo = CATALOGO }: { modo: "convite" | "dono"; codigo?: string; siteKey: string | null; google?: boolean; onSair: () => void; catalogo?: Catalogo }) {
+  // #376 só os passos com item EM VIGOR (o servidor descarta o resto): hoje termos e privacidade + 18+; a saúde ganha tela própria ao ligar
+  const passos = passosVigentes(catalogo), PASSOS: Etapa[] = passos.map((p) => p.passo);
+  const defPasso = (e: Etapa) => passos.find((p) => p.passo === e);
   // #204 o Ciclo instalado (aberto pelo ícone) nunca é navegador de app: no iPhone o UA dele também vem sem `Safari/`
   const noApp = modo === "convite" ? C.navegadorDeApp(typeof navigator === "undefined" ? "" : navigator.userAgent, appInstalado(), typeof navigator === "undefined" ? 0 : navigator.maxTouchPoints) : ({ app: false } as const);
   const [prev, setPrev] = useState<Preview | null>(null);
@@ -55,13 +58,15 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const [pedeRoboSetup, setPedeRoboSetup] = useState(false); // o servidor pediu a verificação no passo do código (depois de 3 falhas)
   const [agora, setAgora] = useState(Date.now());
   const titulo = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [sair, setSair] = useState(false); // #376 o × pede confirmação: o que foi preenchido se perde
 
   useEffect(() => {
     if (modo !== "convite" || !codigo || noApp.app) return;
     api<Preview>("POST", "/auth/convite", { convite: codigo }).then((p) => { setPrev(p); setEtapa(p.reset ? "boas" : "convite"); setF((x) => ({ ...x, nome: p.reset ? "" : p.nome ?? "" })); })
       .catch((e) => setFatal(e instanceof HttpError && e.status < 500 && e.status !== 429 ? e.message : e instanceof HttpError ? erroCadastro(e) : "Sem conexão. Abra o link de novo quando tiver internet."));
   }, [codigo]);
-  useEffect(() => { titulo.current?.focus(); setErro(""); }, [etapa]);
+  useEffect(() => { titulo.current?.focus(); setErro(""); setSair(false); }, [etapa]);
   // a contagem do convite anda sozinha (a cada 30 s basta: ela mostra dias, horas e minutos)
   useEffect(() => {
     if (modo !== "convite" || noApp.app) return;
@@ -83,7 +88,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
   const nomeOk = !!C.nomeValido(f.nome) && !!C.sobrenomeValido(f.sobrenome);
   const dadosOk = !!C.emailValido(f.email) && nomeOk;
   const faltaDados = [!C.emailValido(f.email) && "o e-mail", !nomeOk && "nome e sobrenome"].filter(Boolean) as string[];
-  const aceiteOk = PASSOS_CADASTRO.every((p) => passoPronto(p, esc));
+  const aceiteOk = passos.every((p) => passoPronto(p, esc));
   const contaPronta = dadosOk && aceiteOk && (!robo || !!token);
   const passoOk = (e: Etapa) => { const d = defPasso(e); return !!d && passoPronto(d, esc); };
   const pode: Record<Etapa, boolean> = {
@@ -148,18 +153,33 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
 
   const aviso = erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>;
   const verificacao = robo && siteKey && <Turnstile key={tsVez} siteKey={siteKey} invisivel onToken={setToken} onErro={() => setErro("Não deu para carregar a verificação contra robôs. Confira a internet e tente de novo.")} />;
+  /** #376 Continuar com algo faltando no passo do aceite: rola e põe o foco na primeira caixa (ou escolha) que falta. */
+  const focarFalta = () => {
+    const d = defPasso(etapa), item = d && faltaNoPasso(d, esc)[0];
+    if (!item) return;
+    const raiz = formRef.current as (HTMLFormElement & { querySelector?: HTMLFormElement["querySelector"] }) | null;
+    const el = raiz?.querySelector?.<HTMLElement>(item === "medicao_detalhada" ? ".cad-seg button" : `input[data-item="${item}"]`);
+    el?.scrollIntoView?.({ block: "center" }); el?.focus?.();
+  };
   const cta = (label = "Continuar") => <Botao v="pri" grande cheio type="submit" disabled={busy || !pode[etapa]}>{label}<Icon id="arrow" /></Botao>;
   const form = (onOk: () => void, conteudo: ComponentChildren) =>
     <form class="cad-form" onSubmit={(e) => { e.preventDefault(); if (pode[etapa] && !busy) onOk(); }} noValidate>{conteudo}</form>;
 
   // #398 passo 2 de 3: tela própria (cabeçalho, prévia e rodapé de vidro), logo depois dos códigos; Pular e Continuar seguem para o 2º jeito
+  // #376 o × só antes de a conta existir (dos códigos em diante não há o que perder)
+  const podeSair = !["codigos", "tema", "segundo", "instalar"].includes(etapa);
   if (etapa === "tema") return <Tema conta={contaNova} onFim={() => setEtapa("segundo")} />;
 
   return <div class="entrar cad">
     <div class="cad-top">
       <Botao v="texto" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo" || etapa === "instalar"}><Icon id="back" />Voltar</Botao>
-      <span class="small sub num" aria-hidden="true">{reset ? `${i + 1} de ${etapas.length}` : "Passo 1 de 3"}</span>
+      <span class="small sub num cad-passo" aria-hidden="true">{reset ? `${i + 1} de ${etapas.length}` : "Passo 1 de 3"}</span>
+      {podeSair && <BotaoIcone icone="x" rotulo="Sair do cadastro" onClick={() => setSair(true)} disabled={busy} />}
     </div>
+    {sair && <div class="note warn cad-sair" role="alertdialog" aria-label="Sair do cadastro">
+      <Icon id="warn" /><div><p>Sair agora? O que você preencheu e marcou se perde. O convite continua valendo.</p>
+        <div class="cad-sair-bt"><Botao v="perigo" onClick={onSair}>Sair e perder o progresso</Botao><Botao v="texto" onClick={() => setSair(false)}>Continuar o cadastro</Botao></div></div>
+    </div>}
     <div class="pp-bar" role="progressbar" aria-label={reset ? "Progresso da recuperação" : "Cadastro: passo 1 de 3"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
     <p class="kicker cad-kicker num">{defPasso(etapa) ? `Consentimento ${PASSOS.indexOf(etapa) + 1} de ${PASSOS.length}` // #376 os passos do aceite contam entre si
       : modo === "dono" ? "Primeiro acesso" : reset ? "Recupere o acesso" : prev?.admin ? "Conta de administração" : "Crie sua conta no Ciclo"}</p>
@@ -216,12 +236,12 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair }: { mo
       {faltaDados.length > 0 && <p class="tiny sub cad-ou" role="status">{`Falta: ${faltaDados.join(", ")}.`}</p>}
     </>)}
 
-    {defPasso(etapa) && form(proxima, <>
-      <h1 ref={titulo} tabIndex={-1}>{TITULO_PASSO[etapa as PassoAceite]}</h1>
-      <ConteudoPasso passo={etapa as PassoAceite} esc={esc} marcar={marcar} />
-      {cta()}
+    {defPasso(etapa) && <form ref={formRef} class="cad-form" noValidate onSubmit={(e) => { e.preventDefault(); if (busy) return; if (pode[etapa]) proxima(); else focarFalta(); }}>
+      <h1 ref={titulo} tabIndex={-1}>{tituloPasso(defPasso(etapa)!)}</h1>
+      <ConteudoPasso p={defPasso(etapa)!} esc={esc} marcar={marcar} cat={catalogo} />
+      <Botao v="pri" grande cheio type="submit" disabled={busy} aria-disabled={!pode[etapa] || undefined}>Continuar<Icon id="arrow" /></Botao>
       {!pode[etapa] && <p class="tiny sub cad-ou" role="status">{`Falta: ${faltaNoPasso(defPasso(etapa)!, esc).map((i) => FALTA[i]).join(", ")}.`}</p>}
-    </>)}
+    </form>}
 
     {etapa === "entrar" && form(criar, <>
       <h1 ref={titulo} tabIndex={-1}>Como você quer entrar?</h1>

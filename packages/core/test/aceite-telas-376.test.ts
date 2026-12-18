@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CATALOGO, ITENS_CONSENT, PASSOS_CADASTRO, aceiteDoCadastro, corpoDoCadastro, corpoDoReaceite, faltaNoPasso, itensExigidosNoCadastro, passoPronto, pendentesValidos,
-  validarAceite,
+  CATALOGO, ITENS_CONSENT, PASSOS_CADASTRO, SAUDE_NOS_TERMOS, aceiteDoCadastro, conferirVersoes, corpoDoCadastro, corpoDoReaceite, faltaNoPasso, itensExigidosNoCadastro,
+  passoPronto, passosVigentes, pendentesDesconhecidos, pendentesValidos, rotuloDaCaixa, validarAceite,
 } from "../src/consentimento.ts";
 import type { Catalogo, ItemConsent } from "../src/consentimento.ts";
 
@@ -83,11 +83,50 @@ test("re-aceite: só os pendentes conhecidos; cada um com caixa própria; o corp
   assert.deepEqual(pendentesValidos(["termos", "saude_dados", "xyz", 3, "maior18", "termos"]), ["termos", "saude_dados"], "desconhecido, repetido e 18+ (só vale no cadastro) saem");
   assert.deepEqual(pendentesValidos(null), []);
   const pend: ItemConsent[] = ["termos", "saude_dados"];
-  assert.equal(corpoDoReaceite(pend, {}), null, "nada marcado");
-  assert.equal(corpoDoReaceite(pend, { termos: true }), null, "uma caixa não aceita a outra");
-  assert.equal(corpoDoReaceite(pend, { termos: true, saude_dados: "true" as unknown as boolean }), null);
-  const b = corpoDoReaceite(pend, { termos: true, saude_dados: true, medicao_detalhada: true })!;
-  assert.deepEqual(b, { itens: { termos: true, saude_dados: true }, controle: "reaceite" }, "só os pendentes vão, nada a mais");
+  const ver = { termos: PUBLICADO.termos.versao, saude_dados: PUBLICADO.saude_dados.versao, medicao_detalhada: "2026-12-12" };
+  assert.equal(corpoDoReaceite(pend, {}, ver), null, "nada marcado");
+  assert.equal(corpoDoReaceite(pend, { termos: true }, ver), null, "uma caixa não aceita a outra");
+  assert.equal(corpoDoReaceite(pend, { termos: true, saude_dados: "true" as unknown as boolean }, ver), null);
+  assert.equal(corpoDoReaceite(pend, { termos: true, saude_dados: true }, { termos: ver.termos }), null, "sem a versão exibida de um item");
+  const b = corpoDoReaceite(pend, { termos: true, saude_dados: true, medicao_detalhada: true }, ver)!;
+  assert.deepEqual(b, { itens: { termos: true, saude_dados: true }, versoes: { termos: ver.termos, saude_dados: ver.saude_dados }, controle: "reaceite" }, "só os pendentes vão, nada a mais");
   assert.equal(validarAceite(b.itens, PUBLICADO).ok, true);
-  assert.equal(corpoDoReaceite([], {}), null, "sem pendente não há o que enviar");
+  assert.equal(conferirVersoes(Object.keys(b.itens) as ItemConsent[], b.versoes, PUBLICADO).ok, true);
+  assert.equal(corpoDoReaceite([], {}, {}), null, "sem pendente não há o que enviar");
+});
+
+test("passosVigentes: hoje só termos, privacidade e 18+ (nenhuma caixa de item desligado); publicado, a saúde ganha a tela própria", () => {
+  const hoje = passosVigentes(CATALOGO);
+  assert.deepEqual(hoje.map((p) => [p.passo, [...p.itens]]), [["termos", ["termos", "privacidade"]], ["aviso", ["maior18"]]]);
+  for (const p of hoje) for (const i of p.itens) assert.equal(CATALOGO[i].vigente, true, `${i} desligado na tela`);
+  const pub = passosVigentes(PUBLICADO);
+  assert.deepEqual(pub.map((p) => p.passo), ["termos", "saude", "transferencia", "aviso", "medicao"]);
+  assert.deepEqual([...pub.find((p) => p.passo === "saude")!.itens], ["saude_dados"]);
+  // o cadastro de hoje, só com as caixas exibidas, passa no servidor de hoje
+  const e = Object.fromEntries(hoje.flatMap((p) => p.itens).map((i) => [i, true]));
+  assert.equal(aceiteDoCadastro(corpoDoCadastro(e) as unknown as Record<string, unknown>, CATALOGO).ok, true);
+});
+
+test("rotuloDaCaixa: nome do catálogo; a saúde vai na caixa gravada (termos) até ter o item próprio em vigor", () => {
+  assert.equal(rotuloDaCaixa("termos", CATALOGO), `Li e aceito os ${CATALOGO.termos.rotulo}, ${SAUDE_NOS_TERMOS}`);
+  assert.match(rotuloDaCaixa("termos", CATALOGO), /Termos do piloto.*dados de saúde/);
+  assert.equal(rotuloDaCaixa("termos", PUBLICADO), "Li e aceito os Termos do piloto", "ligada a saúde, ela sai da caixa dos termos");
+  assert.equal(rotuloDaCaixa("privacidade"), "Li e aceito a Política de privacidade");
+  for (const i of ["saude_dados", "transferencia_internacional", "aviso_saude", "maior18", "medicao_detalhada"] as ItemConsent[]) assert.equal(rotuloDaCaixa(i, PUBLICADO), CATALOGO[i].rotulo, i);
+});
+
+test("re-aceite: pendente que o app não conhece é avisado (atualizar o app), nunca vira 'tudo em dia'", () => {
+  assert.deepEqual(pendentesDesconhecidos(["termos", "item_do_futuro"]), ["item_do_futuro"]);
+  assert.deepEqual(pendentesDesconhecidos(["termos"]), []);
+  assert.deepEqual(pendentesDesconhecidos(null), []);
+});
+
+test("conferirVersoes: sem versões = cliente antigo; versão exibida diferente da vigente = mudou; formato ruim = erro", () => {
+  assert.deepEqual(conferirVersoes(["termos"], undefined), { ok: true, mudaram: [] });
+  assert.equal(conferirVersoes(["termos"], { termos: CATALOGO.termos.versao }).ok, true);
+  assert.deepEqual(conferirVersoes(["termos", "privacidade"], { termos: "2020-01-01", privacidade: CATALOGO.privacidade.versao }), { ok: false, mudaram: ["termos"] });
+  for (const ruim of [null, [], "x", { privacidade: CATALOGO.privacidade.versao }, { termos: 1 }, { termos: "x".repeat(21) }]) {
+    const r = conferirVersoes(["termos"], ruim);
+    assert.equal(r.ok, false, JSON.stringify(ruim)); assert.ok(r.erro, JSON.stringify(ruim));
+  }
 });
