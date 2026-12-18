@@ -116,6 +116,8 @@ async function abrirConvite(c) {
 const PASSOS_ACEITE = ["Termos e privacidade", "Sua idade"];
 const ITENS_EM_VIGOR = ["termos", "privacidade", "maior18"];
 async function passarAceite(c) {
+  // #376 a medição é opcional e hoje não está em vigor: o passo não aparece (se aparecer, escolhe "Agora não", tão fácil quanto aceitar)
+  ok(!PASSOS_ACEITE.includes("Medição de uso"), "a lista de hoje não pode ter a medição");
   for (const [k, titulo] of PASSOS_ACEITE.entries()) {
     ok(await c.esperar(`document.querySelector('#app h1')?.textContent === ${JSON.stringify(titulo)}`, 6000), `sem o passo "${titulo}" (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
     ok((await c.texto()).includes(`Consentimento ${k + 1} de ${PASSOS_ACEITE.length}`), `${titulo}: sem a contagem do passo`);
@@ -128,7 +130,9 @@ async function passarAceite(c) {
     await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].forEach((i) => i.click())");
     await c.clicar("Continuar");
   }
+  if (await c.ev("document.querySelector('#app h1')?.textContent === 'Medição de uso'")) { await c.clicar("Agora não", ".cad-seg"); await c.clicar("Continuar"); }
   ok(await c.esperar("document.body.innerText.includes('Como você quer entrar?')", 6000), "não chegou ao passo de entrar");
+  ok(!(await c.texto()).includes("Medição de uso") && !(await c.ev("!!document.querySelector('.cad-seg')")), "a medição (fora de vigor) apareceu no cadastro");
 }
 const desabilitado = (c, rotulo) => c.ev(`(() => { const b = [...document.querySelectorAll('#app button')].find((x) => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(rotulo)})); return b ? b.disabled : null; })()`);
 
@@ -243,7 +247,7 @@ async function conviteNovo(c) {
     c.consola.length = 0; // o 403 aceite da carga do Hoje é o gatilho esperado
     const t = await c.texto();
     ok(t.includes("Termos do piloto") && t.includes("Política de privacidade") && t.includes("Este texto tem uma versão nova"), "sem os itens pendentes");
-    ok(t.includes("O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos"), "#376 sem o resumo do que mudou nos Termos");
+    ok(t.includes("Termos e Privacidade agora têm caixas separadas"), "#376 sem o resumo do que mudou nos Termos");
     igual(await c.ev("[...document.querySelectorAll('#app a')].filter((a) => a.textContent.trim() === 'Ler o texto completo').map((a) => a.getAttribute('href'))"), ["#termos", "#privacidade"], "link de cada item");
     igual(await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].map((i) => i.checked)"), [false, false], "caixa marcada ao abrir");
     ok(t.includes("Exportar meus dados") && t.includes("Apagar minha conta"), "sem exportar e apagar");

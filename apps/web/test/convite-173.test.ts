@@ -495,7 +495,8 @@ test("#376 o × do cadastro pede confirmação antes de sair (o progresso se per
 const CONSENTS = (pend: string[]) => Response.json({ pendentes: pend, aceitePendente: pend.length > 0, itens: [
   { item: "termos", estado: "aceito", versaoVigente: "2026-12-12", mudou: ["Linha fictícia do que mudou 1.", "Linha fictícia do que mudou 1."] },
   { item: "privacidade", estado: "aceito", versaoVigente: "2026-12-12", mudou: [] },
-  { item: "saude_dados", estado: "revogado", versaoVigente: "2026-12-12", mudou: [] },
+  { item: "saude_dados", estado: "revogado", versaoVigente: "2026-12-12", mudou: [], caixa: "Caixa fictícia que veio do servidor" },
+  { item: "transferencia_internacional", estado: "nunca", versaoVigente: "2026-12-12", mudou: [], operadores: [{ nome: "Operadora Fictícia", pais: "País Fictício", para: "teste" }] },
 ] });
 const CONTA = (id: string) => () => Response.json({ account: { id, role: "user" } });
 
@@ -515,10 +516,12 @@ test("#376 re-aceite: o que mudou por item, link para cada texto, uma caixa por 
   const links = raiz.todos().filter((e) => e.localName === "a" && texto(e) === "Ler o texto completo").map((a) => a.getAttribute("href"));
   assert.deepEqual(links, ["#termos", "#privacidade?secao=dados"], "todo pendente tem link para o texto");
   assert.equal(caixas(raiz).length, 2);
+  assert.equal(texto(caixas(raiz)[1].parentNode!), "Caixa fictícia que veio do servidor", "vale o texto da caixa que veio da API, não o do pacote");
   assert.ok(!caixas(raiz).some(marcada), "nada pré-marcado");
   assert.ok(botao(raiz, "Aceitar e continuar")!.hasAttribute("disabled"));
   const exportar = raiz.todos().find((e) => e.localName === "a" && texto(e) === "Exportar meus dados");
-  assert.ok(exportar && exportar.getAttribute("href")?.startsWith("/api/account/export") && botao(raiz, "Apagar minha conta"), "dá para exportar e apagar sem aceitar");
+  assert.ok(exportar && botao(raiz, "Apagar minha conta"), "dá para exportar e apagar sem aceitar");
+  assert.equal(exportar!.getAttribute("href"), "/api/account/export?conta=u-ficticia-1", "o export vai amarrado à conta que abriu a tela");
   assert.match(texto(raiz), /o app fica bloqueado nesta conta/);
   (caixas(raiz)[0] as any).checked = true; caixas(raiz)[0].dispatch("change"); await tick();
   assert.ok(botao(raiz, "Aceitar e continuar")!.hasAttribute("disabled"), "uma caixa não aceita a outra");
@@ -572,4 +575,46 @@ test("#376 re-aceite: erro ao abrir = Tentar de novo; pendente desconhecido = At
   const b = await montar({ volta: "#hoje" }, M.Reaceite);
   assert.match(texto(b.raiz), /Tudo em dia/);
   b.fim();
+});
+
+test("#376 re-aceite: operadores e país vêm da API (versão pendente no servidor); o aviso de saúde abre a seção do texto certo", async () => {
+  respostas.set("/api/account", CONTA("u-ficticia-1"));
+  respostas.set("/api/account/consents", () => CONSENTS(["transferencia_internacional", "aviso_saude"]));
+  const { raiz, fim } = await montar({ volta: "#hoje" }, M.Reaceite);
+  const t = texto(raiz);
+  assert.ok(t.includes("Operadora Fictícia: País Fictício. Para teste."), t.slice(0, 300));
+  assert.ok(!t.includes("Cloudflare"), "o operador do pacote local não aparece quando a API mandou outro");
+  const links = raiz.todos().filter((e) => e.localName === "a" && texto(e) === "Ler o texto completo").map((a) => a.getAttribute("href"));
+  assert.deepEqual(links, ["#termos?secao=saude", "#privacidade?secao=operadores"], "na ordem do catálogo");
+  fim();
+});
+
+test("#376 códigos de recuperação: o × só leva ao app depois de marcar 'Já guardei os códigos' (a conta já existe, nada é apagado)", async () => {
+  chamadas.length = 0;
+  respostas.set("/auth/convite", () => Response.json(preview));
+  respostas.set("/auth/register/options", () => Response.json({ challengeId: "c1", options: OPCOES }));
+  respostas.set("/auth/register", () => Response.json({ codigos: ["AAAA-BBBB-CC", "DDDD-EEEE-FF"] }));
+  const recargas: string[] = []; const reload = nav.loc.reload; nav.loc.reload = () => { recargas.push(nav.loc.hash); };
+  let saiu = 0;
+  const { raiz, fim } = await montar({ modo: "convite", codigo: CODIGO, siteKey: null, onSair() { saiu++; } });
+  enviar(raiz, "Criar minha conta"); await tick();
+  await digitar(raiz, "cad-email", "bia@exemplo.com"); await digitar(raiz, "cad-sobre", "Teste"); enviar(raiz, "Continuar"); await tick();
+  await passarAceite(raiz);
+  enviar(raiz, "Face ID / digital"); await tick(); await tick();
+  assert.ok(texto(raiz).includes("Guarde estes 8 códigos"));
+  assert.ok(!botoes(raiz).some((b) => b.getAttribute("aria-label") === "Sair do cadastro"), "o × de sair do cadastro não existe depois da conta criada");
+  const x = botoes(raiz).find((b) => b.getAttribute("aria-label") === "Fechar e abrir o app")!;
+  assert.ok(x, "sem o × nos códigos");
+  x.click(); await tick();
+  assert.match(texto(raiz), /A sua conta já foi criada/);
+  const fechar = () => botoes(raiz).find((b) => texto(b) === "Fechar e abrir o app")!;
+  assert.ok(fechar().hasAttribute("disabled"), "fecha só depois de confirmar que guardou");
+  const c = caixas(raiz).find((e) => texto(e.parentNode!) === "Já guardei os códigos")!;
+  assert.ok(!marcada(c), "nada pré-marcado");
+  (c as any).checked = true; c.dispatch("change"); await tick();
+  fechar().click(); await tick();
+  assert.deepEqual(recargas, ["#hoje"], "leva ao app");
+  assert.equal(saiu, 0, "não volta ao início nem apaga nada");
+  assert.ok(!chamadas.some((x) => x.method === "DELETE"), "nada apagado");
+  nav.loc.reload = reload; fim();
 });

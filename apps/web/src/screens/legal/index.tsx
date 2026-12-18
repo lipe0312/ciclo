@@ -20,7 +20,7 @@ export function Termos() {
     <p class="tiny sub">Versão de {dataBR(C.CONSENT_VERSAO.termos)}</p>
     <ul>
       <li><b>Uso pessoal.</b> O Ciclo é um app de treino para uso pessoal, só para quem foi convidado.</li>
-      <li><b>Não é aconselhamento médico.</b> O app sugere treino e registra hábitos, mas não diagnostica nem trata. Dor forte, que não passa, ou qualquer condição de saúde: procure um profissional.</li>
+      <li id="lg-saude"><b>Não é aconselhamento médico.</b> O app sugere treino e registra hábitos, mas não diagnostica nem trata. Dor forte, que não passa, ou qualquer condição de saúde: procure um profissional.</li>
       <li><b>O acesso por convite pode ser revogado</b> por quem administra o app.</li>
       <li><b>Não há garantia de disponibilidade.</b> O app pode ficar fora do ar ou mudar. Exporte seus dados quando quiser, em Conta → Privacidade e dados.</li>
     </ul>
@@ -60,7 +60,7 @@ export default function Legal({ route }: { route: Route }) {
   useEffect(() => { if (SERVER) api<Legal>("GET", "/auth/legal").then(setLegal).catch(() => setLegal(null)); }, []);
   // #376 o re-aceite abre a seção do item (#privacidade?secao=operadores): só ids conhecidos, sem montar seletor com o que veio da URL
   const secao = route.query.secao;
-  useEffect(() => { if (secao === "dados" || secao === "operadores") document.getElementById(`lg-${secao}`)?.scrollIntoView({ block: "start" }); }, [secao, doc]);
+  useEffect(() => { if (secao === "dados" || secao === "operadores" || secao === "saude") document.getElementById(`lg-${secao}`)?.scrollIntoView({ block: "start" }); }, [secao, doc]);
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
   return <div class="entrar legal">
     {/* o nome na marca é o mesmo do texto jurídico ("o Ciclo"): trocar para Myko Health junto com o texto fica pendente (#274, marca provisória) */}

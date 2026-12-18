@@ -14,7 +14,8 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 import { SeusDados } from "../conta/dados.tsx";
 import { Caixa } from "./aceite-passos.tsx";
 
-interface ItemApi { item: string; estado?: string; mudou?: unknown; versaoVigente?: unknown }
+interface ItemApi { item: string; estado?: string; mudou?: unknown; versaoVigente?: unknown; caixa?: unknown; operadores?: unknown }
+interface OperadorApi { nome: string; pais: string; para: string }
 interface Consents { itens?: unknown; pendentes?: unknown }
 interface Conta { account?: { id?: string; role?: string } }
 interface Estado { pend: ItemConsent[]; novos: string[]; itens: ItemApi[]; versoes: Versoes; conta: string | null; dona: boolean }
@@ -23,10 +24,13 @@ const TITULO: Partial<Record<ItemConsent, string>> = {
   termos: CATALOGO.termos.rotulo, privacidade: CATALOGO.privacidade.rotulo, saude_dados: "Seus dados de saúde",
   transferencia_internacional: "Seus dados fora do Brasil", aviso_saude: "Aviso de saúde",
 };
-/** Onde ler o texto de cada item: o documento e, na Política, a seção (`?secao=`, legal/index.tsx). */
-const LINK: Partial<Record<ItemConsent, string>> = {
-  termos: "#termos", privacidade: "#privacidade", saude_dados: "#privacidade?secao=dados", transferencia_internacional: "#privacidade?secao=operadores", aviso_saude: "#termos",
-};
+/** Onde ler o texto de cada item, pelo documento do catálogo (`doc`) e, quando há, a seção (`?secao=`, legal/index.tsx). */
+const ROTA_DOC: Record<string, string> = { termos: "#termos", privacidade: "#privacidade", saude: "#termos?secao=saude", medicao: "#privacidade" };
+const SECAO: Partial<Record<ItemConsent, string>> = { saude_dados: "#privacidade?secao=dados", transferencia_internacional: "#privacidade?secao=operadores" };
+export const linkDoItem = (i: ItemConsent): string => SECAO[i] ?? ROTA_DOC[CATALOGO[i].doc ?? "privacidade"] ?? "#privacidade";
+/** Operadores que vieram da API (a versão pendente no servidor); formato errado = nenhum (cai no do pacote). */
+const operadoresDaApi = (v: unknown): OperadorApi[] | null => Array.isArray(v) && v.every((o) => o && typeof o.nome === "string" && typeof o.pais === "string" && typeof o.para === "string")
+  ? (v as OperadorApi[]).slice(0, 12) : null;
 /** O que o item é, em uma frase, para quem não tem resumo do que mudou. */
 const O_QUE: Partial<Record<ItemConsent, string>> = {
   saude_dados: "Peso, medidas, dores, exames, comida e treinos: usados só para montar e ajustar o seu treino, sem venda e sem anúncio.",
@@ -65,7 +69,7 @@ export function Reaceite({ volta }: { volta: string }) {
 
   const dados = <><h2 class="cad-sub">Não quero aceitar</h2>
     <p class="small sub">Sem o aceite, o app fica bloqueado nesta conta: dá para baixar os seus dados e apagar a conta.</p>
-    <SeusDados donaComOutras={false} admin={!!st?.dona} /></>;
+    <SeusDados donaComOutras={false} admin={!!st?.dona} conta={st?.conta} /></>;
 
   if (carga === "carregando") return <div class="rea" aria-busy="true"><p class="sub">Abrindo o que mudou…</p></div>;
   if (carga === "erro" || !st) return <div class="rea">
@@ -118,15 +122,17 @@ export function Reaceite({ volta }: { volta: string }) {
     {aviso && <div class="note warn" role="alert"><Icon id="warn" />{aviso}</div>}
     <form class="cad-form" onSubmit={(e) => { e.preventDefault(); void aceitar(); }} noValidate>
       {st.pend.map((i) => {
-        const it = st.itens.find((x) => x.item === i), mudou = linhas(it?.mudou), ops = CATALOGO[i].operadores ?? [];
+        // #376 vale o que o SERVIDOR mostra para a versão pendente (texto da caixa, operadores e país); o pacote local é só a reserva
+        const it = st.itens.find((x) => x.item === i), mudou = linhas(it?.mudou), ops = operadoresDaApi(it?.operadores) ?? CATALOGO[i].operadores ?? [];
+        const caixa = typeof it?.caixa === "string" && it.caixa ? it.caixa.slice(0, 400) : undefined;
         return <Cartao tag="section" cls="rea-item" key={i} aria-labelledby={`rea-${i}`}>
           <h2 id={`rea-${i}`}>{TITULO[i] ?? CATALOGO[i].rotulo}</h2>
           <p class="small sub">{porque(it?.estado)}</p>
           {O_QUE[i] && <p class="small">{O_QUE[i]}</p>}
           {mudou.length > 0 && <><p class="small"><b>O que mudou</b></p><ul class="rea-mudou small">{mudou.map((l, k) => <li key={k}>{l}</li>)}</ul></>}
           {ops.length > 0 && <ul class="rea-mudou small">{ops.map((o) => <li key={o.nome}><b>{o.nome}</b>: {o.pais}. Para {o.para}.</li>)}</ul>}
-          <p class="small"><a class="link44" href={LINK[i] ?? "#privacidade"} target="_blank" rel="noopener">Ler o texto completo</a></p>
-          <Caixa item={i} esc={esc} marcar={(item, v) => setEsc((x) => ({ ...x, [item]: v }))} />
+          <p class="small"><a class="link44" href={linkDoItem(i)} target="_blank" rel="noopener">Ler o texto completo</a></p>
+          <Caixa item={i} esc={esc} marcar={(item, v) => setEsc((x) => ({ ...x, [item]: v }))} texto={caixa} />
         </Cartao>;
       })}
       <Botao v="pri" grande cheio type="submit" disabled={busy || !corpo}>{busy ? "Salvando…" : "Aceitar e continuar"}</Botao>

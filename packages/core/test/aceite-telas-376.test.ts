@@ -7,6 +7,8 @@ import {
   passoPronto, passosVigentes, pendentesDesconhecidos, pendentesValidos, rotuloDaCaixa, validarAceite,
 } from "../src/consentimento.ts";
 import type { Catalogo, ItemConsent } from "../src/consentimento.ts";
+/** #376 o resumo do que mudou na caixa dos Termos (2026-12-18), igual ao do catálogo */
+const MUDOU_TERMOS = ["Termos e Privacidade agora têm caixas separadas. O consentimento de uso dos dados de saúde continua na caixa dos Termos, como na caixa única de antes.", "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite."];
 
 const PUBLICADO: Catalogo = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"].includes(i) || CATALOGO[i].vigente }])) as Catalogo;
 const passo = (p: string) => PASSOS_CADASTRO.find((x) => x.passo === p)!;
@@ -154,7 +156,7 @@ test("A2: quem aceitou a caixa antiga dos Termos cai no re-aceite só dos Termos
   const antigo = [{ item: "termos", acao: "aceito" as const, versao: CONSENT_VERSAO.termos, em: 1 }, { item: "privacidade", acao: "aceito" as const, versao: CONSENT_VERSAO.privacidade, em: 1 }];
   const pend = itensPendentes(antigo, CATALOGO);
   assert.deepEqual(pend, ["termos"]);
-  assert.deepEqual(resumoDoQueMudou("termos", CATALOGO), ["O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos, com registro do texto exibido."]);
+  assert.deepEqual(resumoDoQueMudou("termos", CATALOGO), MUDOU_TERMOS);
   const b = corpoDoReaceite(pend, { termos: true }, { termos: CATALOGO.termos.versao })!;
   assert.equal(validarAceite(b.itens, CATALOGO).ok, true);
   assert.equal(conferirVersoes(["termos"], b.versoes, CATALOGO).ok, true);

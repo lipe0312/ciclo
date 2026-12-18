@@ -109,7 +109,10 @@ export const CATALOGO: Catalogo = {
   // #376 a versão do ITEM termos é a da caixa exibida (o texto dos Termos continua em CONSENT_VERSAO.termos): a caixa passou a levar a frase do
   // consentimento de saúde (SAUDE_NOS_TERMOS) e ganhou selo próprio. Quem aceitou a caixa antiga cai no re-aceite com o resumo abaixo.
   termos: { ...base, item: "termos", rotulo: "Termos do piloto", doc: "termos", versao: TERMOS_CAIXA_VERSAO, vigente: true, obrigatorio: true, reaceita: true, seloDaCaixa: true,
-    mudou: ["O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos, com registro do texto exibido."] },
+    mudou: [
+      "Termos e Privacidade agora têm caixas separadas. O consentimento de uso dos dados de saúde continua na caixa dos Termos, como na caixa única de antes.",
+      "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite.",
+    ] },
   privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true },
   aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_RASCUNHO, obrigatorio: true, reaceita: true },
   saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_RASCUNHO,
@@ -363,10 +366,11 @@ export function rotuloDaCaixa(item: ItemConsent, cat: Catalogo = CATALOGO): stri
 
 /** Corpo do cadastro (formato novo da #375): `itens` só com o que a pessoa marcou, e o `maior18` que o cadastro confere à parte.
  *  O servidor grava só o que está em vigor e recusa a conta se faltar um obrigatório. */
-export function corpoDoCadastro(e: Escolhas): { itens: Partial<Record<ItemConsent, true>>; maior18: boolean } {
-  const itens: Partial<Record<ItemConsent, true>> = {};
-  for (const p of PASSOS_CADASTRO) for (const i of p.itens) if (e[i] === true) itens[i] = true;
-  return { itens, maior18: e.maior18 === true };
+export function corpoDoCadastro(e: Escolhas, cat: Catalogo = CATALOGO): { itens: Partial<Record<ItemConsent, true>>; versoes: Versoes; maior18: boolean } {
+  const itens: Partial<Record<ItemConsent, true>> = {}, versoes: Versoes = {};
+  // #376 com a versão EXIBIDA de cada item marcado: o servidor recusa (409) se a vigente for outra (app desatualizado)
+  for (const p of PASSOS_CADASTRO) for (const i of p.itens) if (e[i] === true) { itens[i] = true; versoes[i] = cat[i].versao; }
+  return { itens, versoes, maior18: e.maior18 === true };
 }
 
 /** Os pendentes que a tela de re-aceite mostra: itens conhecidos e de re-aceite (o 18+ só vale no cadastro), sem repetir. */
@@ -391,8 +395,9 @@ export function corpoDoReaceite(pendentes: readonly ItemConsent[], e: Escolhas, 
 }
 /** O aceite avulso leva a versão exibida de cada item (`versoes`). Ausente = cliente antigo (aceita a vigente, como antes). Presente: tem de ser
  *  objeto com texto curto para CADA item aceito; `mudaram` = itens cuja versão vigente não é a exibida (409, a tela relê e pede de novo). */
-export function conferirVersoes(itens: readonly ItemConsent[], versoes: unknown, cat: Catalogo = CATALOGO): { ok: boolean; mudaram: ItemConsent[]; erro?: string } {
-  if (versoes === undefined) return { ok: true, mudaram: [] };
+export function conferirVersoes(itens: readonly ItemConsent[], versoes: unknown, cat: Catalogo = CATALOGO, exigir = false): { ok: boolean; mudaram: ItemConsent[]; erro?: string } {
+  // #376 `exigir`: re-aceite e cadastro no formato novo sempre mandam a versão exibida; só o corpo antigo (que já traz versão) fica sem
+  if (versoes === undefined && !exigir) return { ok: true, mudaram: [] };
   if (!objeto(versoes)) return { ok: false, mudaram: [], erro: "versoes: envie a versão exibida de cada item" };
   for (const i of itens) {
     const v = versoes[i];

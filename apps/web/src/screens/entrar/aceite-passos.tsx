@@ -13,10 +13,11 @@ import { Privacidade, Termos } from "../legal/index.tsx";
 export type Marcar = (item: ItemConsent, v: boolean) => void;
 
 /** Uma caixa por item, desmarcada até a pessoa tocar. `data-item` = alvo do foco quando falta marcar. */
-export function Caixa({ item, esc, marcar, cat = CATALOGO }: { item: ItemConsent; esc: Escolhas; marcar: Marcar; cat?: Catalogo }) {
+/** `texto`: o texto da caixa que veio do servidor (re-aceite); sem ele, o do catálogo do pacote. */
+export function Caixa({ item, esc, marcar, cat = CATALOGO, texto }: { item: ItemConsent; esc: Escolhas; marcar: Marcar; cat?: Catalogo; texto?: string }) {
   return <label class="cad-check">
     <input type="checkbox" data-item={item} checked={esc[item] === true} onChange={(e) => marcar(item, e.currentTarget.checked)} />
-    <span>{rotuloDaCaixa(item, cat)}</span>
+    <span>{texto ?? rotuloDaCaixa(item, cat)}</span>
   </label>;
 }
 

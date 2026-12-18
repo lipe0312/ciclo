@@ -1,7 +1,7 @@
 // #375 Aceites como prova: SQL do histórico `consent` (só inserção: aceitar e revogar são linhas novas; nada de UPDATE/DELETE
 // aqui — só o apagar conta, em db.ts, remove linhas). Sempre com bind e `user_id` da sessão. A regra (itens, pendentes, validação)
 // é do core (consentimento.ts). Nada de dado pessoal em log: o IP só entra como HMAC (chaveIp) e nunca sai no export nem na API.
-import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, consequenciaDeRevogar, estadoConsent, hashDoItem, itensDeReaceite, itensFaltandoParaIa, itensPendentes, resumoDoQueMudou } from "@ciclo/core/consentimento";
+import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, consequenciaDeRevogar, estadoConsent, hashDoItem, itensDeReaceite, itensFaltandoParaIa, itensPendentes, resumoDoQueMudou, rotuloDaCaixa } from "@ciclo/core/consentimento";
 import type { Catalogo, ControleAceite, EventoAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { Env } from "./env.ts";
 
@@ -54,6 +54,8 @@ export async function estadoDosConsentimentos(env: Env, uid: string) {
       ...(cat[i].revogavel ? { consequencia: consequenciaDeRevogar(i, cat) } : {}),
       ...(cat[i].aoLigar ? { aoLigar: cat[i].aoLigar } : {}),
       versaoVigente: cat[i].versao, hashVigente: hashDoItem(i, cat),
+      // #376 o texto EXATO da caixa na versão vigente (o que o selo cobre): o re-aceite mostra este, não o do pacote do app
+      caixa: rotuloDaCaixa(i, cat),
       estado: est[i].estado, versaoAceita: est[i].versao, aceitoEm: AGORA_UTC(est[i].aceitoEm), revogadoEm: AGORA_UTC(est[i].revogadoEm),
       pendente: pend.includes(i), mudou: pend.includes(i) ? resumoDoQueMudou(i, cat) : [],
       ...(cat[i].operadores ? { operadores: cat[i].operadores } : {}),

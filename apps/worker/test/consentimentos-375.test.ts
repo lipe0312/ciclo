@@ -9,7 +9,11 @@ import type { Catalogo } from "@ciclo/core/consentimento";
 import { call, fakeD1 } from "./fakes.ts";
 import { cadastro, contaPorConvite, convite, dono, envConta, registrar } from "./conta-helpers.ts";
 
-const as = (env: any, cookie: string, m: string, p: string, body?: unknown) => call(env, m, p, { user: cookie, body });
+/** #376 o aceite no formato novo leva a versão exibida de cada item (o app sempre manda): aqui, a vigente do catálogo do teste. */
+const versoesDe = (env: any, itens: unknown) => Object.fromEntries(Object.keys(itens as object).filter((i) => i in CATALOGO).map((i) => [i, ((env.catalogoConsent ?? CATALOGO) as Catalogo)[i as keyof Catalogo].versao]));
+const comVersoes = (env: any, p: string, body: any) => p === "/api/account/consent" && body && typeof body.itens === "object" && body.itens && !Array.isArray(body.itens) && !("versoes" in body)
+  ? { ...body, versoes: versoesDe(env, body.itens) } : body;
+const as = (env: any, cookie: string, m: string, p: string, body?: unknown) => call(env, m, p, { user: cookie, body: comVersoes(env, p, body) });
 const uidDe = async (env: any, cookie: string) => (await as(env, cookie, "GET", "/api/account/export")).data.user.id as string;
 const NOVOS = ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"];
 /** Depois de publicar: os itens novos viram vigentes. */
@@ -64,13 +68,13 @@ test("cadastro: o servidor grava item, versão, hash, UTC, controle e HMAC do IP
     assert.equal(so.status, 400); assert.equal(so.data.code, "aceite"); assert.match(so.data.error, /saude_dados/);
     // um item que não vem true explícito derruba o cadastro
     for (const ruim of ["true", 1, "sim", null, false]) {
-      const r = await registrar(env, cadastro(inv, "Item Ruim", { itens: { ...TODOS(), transferencia_internacional: ruim } }));
+      const r = await registrar(env, cadastro(inv, "Item Ruim", { itens: { ...TODOS(), transferencia_internacional: ruim }, versoes: versoesDe(env, TODOS()) }));
       assert.equal(r.status, 400, JSON.stringify(ruim)); assert.equal(r.data.code, "aceite");
     }
     assert.deepEqual([contas(), aceites()], [u0, c0], "a conta não nasceu e nenhuma linha de aceite ficou");
     // tudo true (+ a medição opcional marcada): a conta nasce e cada item é uma linha
     const t0 = Date.now();
-    const ok = await registrar(env, cadastro(inv, "Ana Fictícia", { itens: { ...TODOS(), medicao_detalhada: true } }));
+    const ok = await registrar(env, cadastro(inv, "Ana Fictícia", { itens: { ...TODOS(), medicao_detalhada: true }, versoes: versoesDe(env, { ...TODOS(), medicao_detalhada: true }) }));
     assert.equal(ok.status, 201, JSON.stringify(ok.data));
     const uid = await uidDe(env, ok.cookie);
     const ls = linhas(env, uid);

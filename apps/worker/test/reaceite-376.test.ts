@@ -6,6 +6,8 @@ import { CATALOGO, ITENS_CONSENT } from "@ciclo/core/consentimento";
 import type { Catalogo } from "@ciclo/core/consentimento";
 import { call } from "./fakes.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
+/** #376 o resumo do que mudou na caixa dos Termos (2026-12-18), igual ao do catálogo */
+const MUDOU_TERMOS = ["Termos e Privacidade agora têm caixas separadas. O consentimento de uso dos dados de saúde continua na caixa dos Termos, como na caixa única de antes.", "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite."];
 
 const as = (env: any, cookie: string, m: string, p: string, body?: unknown, headers?: Record<string, string>) => call(env, m, p, { user: cookie, body, headers });
 const NOVOS = ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"];
@@ -48,6 +50,7 @@ test("administração com aceite pendente: lê os aceites, aceita, exporta e nã
   const est = await as(env, d.cookie, "GET", "/api/account/consents");
   assert.equal(est.status, 200, JSON.stringify(est.data)); assert.equal(est.data.aceitePendente, true);
   assert.equal((await as(env, d.cookie, "GET", "/api/account/people")).data.code, "aceite", "o resto da administração segue bloqueado");
+  assert.equal((await as(env, d.cookie, "GET", "/api/account/export")).status, 200, "#376 a administração pendente exporta (rota livre e da conta dela)");
   const pend = est.data.pendentes as string[];
   const ok = await as(env, d.cookie, "POST", "/api/account/consent", { itens: Object.fromEntries(pend.map((i) => [i, true])), versoes: Object.fromEntries(pend.map((i) => [i, PUBLICADO[i as keyof Catalogo].versao])), controle: "reaceite" });
   assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.deepEqual(ok.data.pendentes, []);
@@ -76,7 +79,7 @@ test("B1/A2: cadastro grava o selo da caixa dos Termos; conta com a caixa antiga
   assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-11-14")).data.code, "aceite");
   const est = (await as(env, ana.cookie, "GET", "/api/account/consents")).data;
   assert.deepEqual(est.pendentes, ["termos"]);
-  assert.deepEqual(est.itens.find((i: any) => i.item === "termos").mudou, ["O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos, com registro do texto exibido."]);
+  assert.deepEqual(est.itens.find((i: any) => i.item === "termos").mudou, MUDOU_TERMOS);
   const ok = await as(env, ana.cookie, "POST", "/api/account/consent", { itens: { termos: true }, versoes: { termos: TERMOS_CAIXA_VERSAO }, controle: "reaceite" });
   assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.deepEqual(ok.data.pendentes, []);
   assert.deepEqual({ ...termos() }, { versao: TERMOS_CAIXA_VERSAO, hash: SELOS_CONSENT[`termos@${TERMOS_CAIXA_VERSAO}`], controle: "reaceite" });
@@ -100,4 +103,24 @@ test("A-a: corpo legado só com a versão vigente da caixa; a versão antiga dos
   const { cadastro, registrar } = await import("./conta-helpers.ts");
   const velho = await registrar(env, cadastro(inv, "App Antigo", { aceite: { ...CONSENT_VERSAO } }));
   assert.equal(velho.status, 400); assert.equal(velho.data.code, "aceite");
+});
+
+test("#376 versões obrigatórias: re-aceite sem `versoes` = 400; cadastro no formato novo sem versões = 400 e com versão velha = 409; a API devolve o texto da caixa", async () => {
+  const { rotuloDaCaixa, TERMOS_CAIXA_VERSAO } = await import("@ciclo/core/consentimento");
+  const { MAIOR18_VERSAO, CONSENT_VERSAO } = await import("@ciclo/core");
+  const { cadastro, convite, registrar } = await import("./conta-helpers.ts");
+  const env = envConta(); const d = await dono(env); const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
+  const est = (await as(env, ana.cookie, "GET", "/api/account/consents")).data;
+  assert.equal(est.itens.find((i: any) => i.item === "termos").caixa, rotuloDaCaixa("termos"), "o texto exato da caixa vigente");
+  const sem = await as(env, ana.cookie, "POST", "/api/account/consent", { itens: { termos: true }, controle: "reaceite" });
+  assert.equal(sem.status, 400); assert.equal(sem.data.code, "aceite");
+  const itens = { termos: true, privacidade: true, maior18: true }, sem18 = { aceite: undefined };
+  const base = (o: object) => ({ ...sem18, itens, ...o });
+  const inv1 = (await convite(env, d.cookie)).data;
+  const r1 = await registrar(env, cadastro(inv1, "Sem Versões", base({})));
+  assert.equal(r1.status, 400, JSON.stringify(r1.data)); assert.equal(r1.data.code, "aceite");
+  const r2 = await registrar(env, cadastro(inv1, "Versão Velha", base({ versoes: { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade, maior18: MAIOR18_VERSAO } })));
+  assert.equal(r2.status, 409, JSON.stringify(r2.data)); assert.equal(r2.data.code, "versao_mudou");
+  const r3 = await registrar(env, cadastro(inv1, "Bia Fictícia", base({ versoes: { termos: TERMOS_CAIXA_VERSAO, privacidade: CONSENT_VERSAO.privacidade, maior18: MAIOR18_VERSAO } })));
+  assert.equal(r3.status, 201, JSON.stringify(r3.data));
 });

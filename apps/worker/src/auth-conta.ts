@@ -653,8 +653,16 @@ function bootstrapOpen(env: Env, c: { o: number; p: number } | null) {
 export function cadastroDe(b: Record<string, unknown>, now: number, env?: Env): Cadastro {
   const r = validarCadastro(b, hojeCadastro(now)); // #204 dia de São Paulo
   if (!r.ok) throw new HttpError(400, r.erros.join("; "), "cadastro");
-  const a = aceiteDoCadastro(b, env ? catalogoDe(env) : undefined);
+  const cat = env ? catalogoDe(env) : undefined;
+  const a = aceiteDoCadastro(b, cat);
   if (!a.ok) throw new HttpError(400, `aceite o que é obrigatório para criar a conta: ${a.faltam.join(", ")}`, "aceite");
+  // #376 formato novo: a versão EXIBIDA de cada item marcado vem junto; outra que não a vigente = 409 (o app relê e pede de novo)
+  if (typeof b.itens === "object" && b.itens !== null && !Array.isArray(b.itens)) {
+    const marcados = a.itens.filter((i) => (b.itens as Record<string, unknown>)[i] === true);
+    const cv = conferirVersoes(marcados, b.versoes, cat, true);
+    if (cv.erro) throw new HttpError(400, cv.erro, "aceite");
+    if (!cv.ok) throw new HttpError(409, "o texto do aceite mudou: recarregue e aceite de novo", "versao_mudou");
+  }
   return { ...r.valor!, aceites: a.itens };
 }
 
@@ -1254,7 +1262,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const itens = novo ? v.itens : (["termos", "privacidade"] as ItemConsent[]);
     const controle = controleDe(b.controle);
     // #376 a tela manda a versão que MOSTROU de cada item: mudou no meio (publicação entre abrir e aceitar) = 409, nada gravado, a tela relê
-    const cv = conferirVersoes(itens, b.versoes, cat);
+    const cv = conferirVersoes(itens, b.versoes, cat, novo && controle === "reaceite"); // #376 o re-aceite sempre manda a versão exibida
     if (cv.erro) throw new HttpError(400, cv.erro, "aceite");
     if (!cv.ok) return json({ error: "o texto mudou enquanto você lia: leia de novo e aceite", code: "versao_mudou", mudaram: cv.mudaram }, 409);
     await env.DB.batch(await consentStmts(env, req, u.id, Date.now(), "1", [], itens, controle));

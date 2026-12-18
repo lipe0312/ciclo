@@ -14,6 +14,8 @@ import {
 } from "../src/consentimento.ts";
 import type { Catalogo, EventoAceite, ItemConsent } from "../src/consentimento.ts";
 import { LEGAIS } from "../../../docs/legal/gerado/textos.gerado.ts";
+/** #376 o resumo do que mudou na caixa dos Termos (2026-12-18), igual ao do catálogo */
+const MUDOU_TERMOS = ["Termos e Privacidade agora têm caixas separadas. O consentimento de uso dos dados de saúde continua na caixa dos Termos, como na caixa única de antes.", "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite."];
 
 /** Catálogo "depois de publicar": os itens novos viram vigentes (hoje estão previstos e desligados até o dono publicar os textos). */
 const PUBLICADO: Catalogo = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"].includes(i) || CATALOGO[i].vigente }])) as Catalogo;
@@ -254,7 +256,7 @@ test("hash e resumo por item: sem texto publicado não há hash (legado e rascun
   assert.equal(hashDoItem("relogio", PUBLICADO, pub), null, "sem texto");
   assert.equal(hashDoItem("aviso_saude", { ...PUBLICADO, aviso_saude: { ...PUBLICADO.aviso_saude, versao: "2099-01-01" } }, pub), null, "versão sem texto cadastrado");
   assert.equal(resumoDoQueMudou("aviso_saude", PUBLICADO, pub).length, 5);
-  assert.deepEqual(resumoDoQueMudou("termos", CATALOGO, pub), ["O consentimento de uso dos dados de saúde passou a constar na caixa dos Termos, com registro do texto exibido."], "#376 versão sem texto: o resumo do próprio item");
+  assert.deepEqual(resumoDoQueMudou("termos", CATALOGO, pub), MUDOU_TERMOS, "#376 versão sem texto: o resumo do próprio item");
   assert.deepEqual(resumoDoQueMudou("privacidade", CATALOGO, pub), [], "versão sem texto cadastrado e sem resumo próprio");
 });
 

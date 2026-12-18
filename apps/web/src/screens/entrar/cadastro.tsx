@@ -59,7 +59,8 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   const [agora, setAgora] = useState(Date.now());
   const titulo = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const [sair, setSair] = useState(false); // #376 o × pede confirmação: o que foi preenchido se perde
+  const [sair, setSair] = useState(false);
+  const [guardou, setGuardou] = useState(false); // #376 o × dos códigos só fecha depois de "Já guardei os códigos" // #376 o × pede confirmação: o que foi preenchido se perde
 
   useEffect(() => {
     if (modo !== "convite" || !codigo || noApp.app) return;
@@ -114,7 +115,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
 
   const criar = async () => {
     setErro(""); setBusy(true);
-    const base = { nome: f.nome, sobrenome: f.sobrenome, ...corpoDoCadastro(esc) }; // #376 cada item marcado, no formato da #375
+    const base = { nome: f.nome, sobrenome: f.sobrenome, ...corpoDoCadastro(esc, catalogo) }; // #376 cada item marcado, com a versão exibida
     const body = modo === "dono" ? { setup: f.setup, email: f.email, ...base, ...tokenBody }
       : reset ? { convite: codigo, ...tokenBody } : { convite: codigo, email: f.email, ...base, ...tokenBody };
     try {
@@ -136,7 +137,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
     setErro(""); setBusy(true);
     try {
       const r = await api<{ url: string }>("POST", "/auth/google/inicio", { intencao: "criar", convite: codigo, email: f.email, nome: f.nome, sobrenome: f.sobrenome,
-        ...corpoDoCadastro(esc), ...tokenBody });
+        ...corpoDoCadastro(esc, catalogo), ...tokenBody });
       if (!r.url.startsWith("https://accounts.google.com/")) throw new Error("endereço inesperado");
       location.assign(r.url);
     } catch (e) {
@@ -175,8 +176,15 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
       <Botao v="texto" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo" || etapa === "instalar"}><Icon id="back" />Voltar</Botao>
       <span class="small sub num cad-passo" aria-hidden="true">{reset ? `${i + 1} de ${etapas.length}` : "Passo 1 de 3"}</span>
       {podeSair && <BotaoIcone icone="x" rotulo="Sair do cadastro" onClick={() => setSair(true)} disabled={busy} />}
+      {etapa === "codigos" && <BotaoIcone icone="x" rotulo="Fechar e abrir o app" onClick={() => setSair(true)} />}
     </div>
-    {sair && <div class="note warn cad-sair" role="alertdialog" aria-label="Sair do cadastro">
+    {/* #376 nos códigos a conta já existe: o × leva ao app (não apaga nada), só depois de a pessoa confirmar que guardou os códigos */}
+    {sair && etapa === "codigos" && <div class="note warn cad-sair" role="alertdialog" aria-label="Fechar e abrir o app">
+      <Icon id="warn" /><div><p>A sua conta já foi criada. Os códigos não aparecem de novo: confirme que guardou antes de fechar.</p>
+        <label class="cad-check"><input type="checkbox" checked={guardou} onChange={(e) => setGuardou(e.currentTarget.checked)} /><span>Já guardei os códigos</span></label>
+        <div class="cad-sair-bt"><Botao v="pri" disabled={!guardou} onClick={() => irPara("#hoje")}>Fechar e abrir o app</Botao><Botao v="texto" onClick={() => setSair(false)}>Voltar aos códigos</Botao></div></div>
+    </div>}
+    {sair && etapa !== "codigos" && <div class="note warn cad-sair" role="alertdialog" aria-label="Sair do cadastro">
       <Icon id="warn" /><div><p>Sair agora? O que você preencheu e marcou se perde. O convite continua valendo.</p>
         <div class="cad-sair-bt"><Botao v="perigo" onClick={onSair}>Sair e perder o progresso</Botao><Botao v="texto" onClick={() => setSair(false)}>Continuar o cadastro</Botao></div></div>
     </div>}
