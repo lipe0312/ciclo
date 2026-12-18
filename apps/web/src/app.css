@@ -328,9 +328,8 @@ textarea.input{min-height:84px;resize:vertical}
 @media (min-width:960px){.minibar{left:auto;right:24px;bottom:24px;width:380px}}
 .sw-sec{background:repeating-linear-gradient(45deg,var(--acc) 0 3px,var(--hatch) 3px 6px)}
 .micwrap{display:inline-flex;flex-direction:column;gap:var(--sp-1);flex:none}
-.subnav{margin-bottom:var(--sp-3b)}
-.subnav a.chip{text-decoration:none;color:inherit;min-height:var(--alvo)}
-.subnav a.chip[aria-current="page"]{background:var(--txt);color:var(--bg);border-color:var(--txt)}
+/* #557 o topo do Treino e da Semana é o título seletor (lib/ui/titulo-seletor.tsx) */
+.abas-treino{margin-bottom:var(--sp-3b)}
 .searchbox{position:relative}
 .searchbox svg{position:absolute;left:12px;top:12px;color:var(--sub)}
 .searchbox .input{padding-left:var(--sp-8)}
@@ -567,8 +566,6 @@ html[data-graf=eco] .view.on[data-dir][data-par="1"]{animation-name:esmaece-b}
 /* #77 no celular o chip entra no fluxo, numa faixa própria acima do cabeçalho: não cobre o pill nem o conteúdo */
 @media (max-width:959px){.cenario-btn{position:static;transform:none;display:flex;width:100%;margin:0 0 var(--sp-2)}}
 /* #77 abas do Treino: as 5 cabem em 390 px; se rolar, fade na borda direita (some no fim) */
-@media (max-width:480px){.abas-treino{gap:var(--sp-1)}.abas-treino a.chip{padding:0 var(--sp-2c);font-size:13px;flex:none}}
-.abas-treino.rola:not(.no-fim){-webkit-mask-image:linear-gradient(to right,var(--mask-on) calc(100% - 28px),transparent);mask-image:linear-gradient(to right,var(--mask-on) calc(100% - 28px),transparent)}
 
 /* marca Myko Health (D-01 §3.5): fill dos discos vem do tema; no claro puxa o destaque para não sumir no branco */
 .mk-f1{fill:var(--c1);opacity:.85}.mk-f2{fill:var(--c2);opacity:.85}.mk-f3{fill:var(--c3);opacity:.85}
