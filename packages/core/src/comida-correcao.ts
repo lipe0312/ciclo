@@ -92,7 +92,7 @@ export function aplicarItensInformados(i: InterpretacaoComida, extras: readonly 
     let r = refeicoes.find((y) => y.refeicao === alvo);
     if (!r) { r = { refeicao: alvo, hora: HORA_REFEICAO[alvo], texto: x.nome, itens: [], kcal: 0, prot: 0, confianca: "media" }; refeicoes.push(r); }
     const novo: ItemPreviaInformado = {
-      nome: x.nome, texto: x.quantidade ? `${x.nome} (${x.quantidade})` : x.nome, key: null, g: x.g ?? null, faixa: null,
+      nome: x.nome, texto: rotuloItem({ nome: x.nome, qtd: x.quantidade ?? (x.g ? `${x.g} g` : null) }), key: null, g: x.g ?? null, faixa: null, // #498 o rótulo do gravado
       kcal: x.kcal, prot: x.proteina, confianca: "media", fonte: x.fonte, quantidade: x.quantidade ?? null,
     };
     const k = r.itens.findIndex((y) => normTexto(y.nome) === normTexto(x.nome) || normTexto(y.texto) === normTexto(x.nome));

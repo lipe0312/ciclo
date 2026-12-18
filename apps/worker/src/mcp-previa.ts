@@ -12,7 +12,11 @@ const rnd = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b
 /** Prévias ficam 1 dia depois de vencer (a confirmação repetida ainda acha o resultado) e o cron apaga. */
 const GUARDA_MS = 86_400_000;
 
+/** Teto do payload e do resultado guardados (CHECK da tabela). */
+export const PREVIA_MAX = 32_000;
 export async function criarPrevia(env: Env, uid: string, kind: PreviaTipo, payload: unknown, now = Date.now()): Promise<string> {
+  // #498 grande demais para o token: erro claro (antes o CHECK do banco virava 500)
+  if (JSON.stringify(payload).length > PREVIA_MAX) throw new HttpError(400, "envio grande demais para uma prévia: divida em menos dias ou refeições");
   const token = `prv_${rnd(16)}`;
   await env.DB.prepare("INSERT INTO mcp_previa (user_id, token_hash, kind, payload, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
     .bind(uid, await sha256Hex(token), kind, JSON.stringify(payload), now, now + PREVIA_MS).run();
@@ -28,7 +32,7 @@ export async function lerPrevia<T>(env: Env, uid: string, kind: PreviaTipo, toke
     .first<{ kind: string; payload: string; expires_at: number; used_at: number | null; result: string | null }>();
   const st = estadoPrevia(row && row.kind === kind ? { expiresAt: row.expires_at, usedAt: row.used_at } : null, now);
   if (st === "inexistente") throw new HttpError(404, "prévia não encontrada (de outra ferramenta, de outra conta ou inválida): simule de novo");
-  if (st === "usada") return { repetida: { ...(row!.result ? JSON.parse(row!.result) : {}), jaConfirmado: true } };
+  if (st === "usada") return { repetida: { ...resultadoGuardado(row!.result), jaConfirmado: true } };
   if (st === "expirada") throw new HttpError(410, "a prévia expirou (vale 15 min): simule de novo e mostre o resumo atualizado");
   return { hash, payload: JSON.parse(row!.payload) as T };
 }
@@ -38,8 +42,25 @@ export async function consumirPrevia(env: Env, uid: string, hash: string, now = 
   const r = await env.DB.prepare("UPDATE mcp_previa SET used_at = ?3 WHERE user_id = ?1 AND token_hash = ?2 AND used_at IS NULL AND expires_at > ?3").bind(uid, hash, now).run();
   return r.meta.changes > 0;
 }
+/** Teto do resultado guardado (a confirmação repetida devolve ele). */
+export const RESULTADO_MAX = PREVIA_MAX;
+const AVISO_GUARDADO = "resultado grande demais para guardar inteiro: confira o que foi gravado no app";
+/** #498 sempre um JSON válido: grande demais → só os campos simples do topo (totais, lote, mensagem) e o aviso; nunca corta no meio. */
+export function resultadoParaGuardar(result: unknown): string {
+  const txt = JSON.stringify(result ?? {});
+  if (txt.length <= RESULTADO_MAX) return txt;
+  const simples = Object.fromEntries(Object.entries(result && typeof result === "object" ? result : {})
+    .filter(([, v]) => v == null || typeof v !== "object").map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 500) : v]));
+  const resumo = JSON.stringify({ ...simples, resumido: true, aviso: AVISO_GUARDADO });
+  return resumo.length <= RESULTADO_MAX ? resumo : JSON.stringify({ resumido: true, aviso: AVISO_GUARDADO });
+}
+/** Lê o resultado guardado sem quebrar: prévia antiga com o JSON cortado (antes da #498) vira só o aviso. */
+function resultadoGuardado(raw: string | null): Record<string, unknown> {
+  if (!raw) return {};
+  try { const v = JSON.parse(raw); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return { resumido: true, aviso: AVISO_GUARDADO }; }
+}
 export async function concluirPrevia(env: Env, uid: string, hash: string, result: unknown) {
-  await env.DB.prepare("UPDATE mcp_previa SET result = ?3 WHERE user_id = ?1 AND token_hash = ?2").bind(uid, hash, JSON.stringify(result).slice(0, 32000)).run();
+  await env.DB.prepare("UPDATE mcp_previa SET result = ?3 WHERE user_id = ?1 AND token_hash = ?2").bind(uid, hash, resultadoParaGuardar(result)).run();
 }
 /** A gravação falhou depois de consumir: a prévia volta a valer (a pessoa não perde o "sim"). */
 export async function liberarPrevia(env: Env, uid: string, hash: string) {
