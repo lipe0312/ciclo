@@ -74,8 +74,7 @@
 .sem-tela .sem-pq{padding-top:8px}
 .sem-tela .sem-motivos{padding-left:0;list-style:none;gap:8px}
 .sem-tela :is(.small,.dica){max-width:65ch}
-.sem-tela .sem-leg{max-width:none}
-.sem-nota>.dica:first-child{margin-bottom:4px}
+.sem-tela .sem-nota>.dica:first-child{margin-bottom:4px}
 .sem-volume{--g2:color-mix(in srgb,var(--acc) 70%,var(--sup))}
 .sem-volume .gr-v-lista{max-width:480px}
 .sem-volume .gr-v-nm{overflow-wrap:anywhere}
@@ -112,9 +111,6 @@ body:has(.sem-tela) .sheet .ger-go{min-height:56px;border-radius:22px}
 .sem-topo{display:grid;gap:12px}
 .sem-topo .fx{margin:0 -10px;gap:2px;padding:6px 0}
 .sem-topo .row>.botao{margin-right:-12px}
-.sem-leg{display:flex;flex-wrap:wrap;gap:4px 8px;margin:0;justify-content:center;max-width:none;font-size:12px}
-.sem-leg>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-.sem-leg .an{width:14px;height:14px;stroke-width:4}
 /* dias: uma Linha cada, o ícone é o anel do estado */
 .sem-dias{padding-block:var(--sp-1)}
 .sem-dias .linha{min-height:60px}

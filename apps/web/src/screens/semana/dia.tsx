@@ -37,7 +37,7 @@ export function textoDoDia(d: Dia) {
 /** Linha de um dia: o ícone é o anel do estado (a mesma forma da faixa). */
 export function LinhaDia({ d }: { d: Dia }) {
   const a = C.formaDoDia(d.status, d.date, 0), { titulo, sub } = textoDoDia(d);
-  return <Linha icone={<span class="sem-ic" aria-hidden="true"><Anel forma={a.forma} pct={a.pct} /></span>} titulo={titulo} sub={sub}
+  return <Linha icone={<span class="sem-ic" aria-hidden="true"><Anel forma={a.forma} tom={a.tom} pct={a.pct} /></span>} titulo={titulo} sub={sub}
     cls={d.date === today ? "sem-linha-hoje" : undefined} onClick={(e) => abrirDia(d, e.currentTarget)} />;
 }
 

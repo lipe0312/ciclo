@@ -24,7 +24,6 @@ import { abrirGerarOutro } from "../treino/gerar.tsx";
 import "./semana.css";
 import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { FaixaAneis } from "../../lib/aneis/index.tsx";
-import { Anel } from "../../lib/aneis/faixa.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { cascata } from "../../lib/dicas/index.ts";
@@ -84,13 +83,6 @@ function Motivos({ s }: { s: Semana }) {
     <p class="tiny sub">Pelo pump, dor residual e desempenho da semana passada. Limites: 4–20 séries por músculo.</p></Recolhe>;
 }
 
-/** Legenda da faixa: a forma do anel de cada estado (a cor nunca é o único sinal). */
-const LEGENDA: [C.DayStatus, string][] = [["feito", "feito"], ["hoje", "hoje"], ["folga", "descanso"], ["planejado", "a fazer · falta"], ["livre", "livre"]];
-function Legenda() {
-  return <p class="sem-leg small sub" aria-hidden="true">{LEGENDA.map(([st, nome]) =>
-    <span key={nome}><Anel forma={C.formaDoDia(st, today, 0).forma} pct={st === "feito" ? 100 : 0} />{nome}</span>)}</p>;
-}
-
 function Lista({ s }: { s: Semana }) {
   const treinos = s.days.filter((d) => d.kind !== "folga").length;
   const dias = useRef<HTMLElement>(null);
@@ -116,7 +108,7 @@ function Lista({ s }: { s: Semana }) {
     <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p><h1>Semana</h1>
       <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p></header>
     <Cartao cls="sem-topo"><div class="row between"><h2>Semana</h2><Botao v="texto" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
-      <FaixaAneis /><Legenda /></Cartao>
+      <FaixaAneis /></Cartao>
     {falha && <FalhaSemana tipo={falha} cache />}
     <div class="sem-grade">
       <AvisoFalta semana />
