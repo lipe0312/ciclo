@@ -4,7 +4,7 @@
 // "Tudo" = o app pede de 12 em 12 meses até o 1º registro (`primeiro`), nunca uma consulta maior que o teto.
 import { CONTA_SQL } from "./comida-estimativa.ts";
 import { MAX_MESES, fimDoMes, mesesEntre } from "@ciclo/core/evolucao";
-import { SERIE_RECORDE } from "@ciclo/core";
+import { SERIE_RECORDE, tipoPersonalizado } from "@ciclo/core";
 import type { EvolucaoRaw, PontoEvo } from "@ciclo/core/evolucao";
 import type { Meal } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -48,7 +48,7 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
       q(`SELECT date, meal, SUM(kcal) AS kcal, SUM(protein) AS prot FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date, meal LIMIT 3000`, comidaDe, ate),
       consultaAlcool(env, uid, de, ate),
       q("SELECT date, meal FROM food_nao_comi WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 2000", comidaDe, ate),
-      q(`SELECT l.exercise_id AS exerciseId, s.gym_id AS gymId, ${E1RM} AS e1rm ${SESSAO} WHERE l.user_id = ?1 AND s.date < ?2 AND ${VALE("?3", "?4", "?5")} GROUP BY l.exercise_id, s.gym_id LIMIT 1000`, de, ...LIMITES),
+      q(`SELECT l.exercise_id AS exerciseId, s.gym_id AS gymId, ${E1RM} AS e1rm ${SESSAO} WHERE l.user_id = ?1 AND s.date < ?2 AND ${VALE("?3", "?4", "?5")} GROUP BY l.exercise_id, s.gym_id`, de, ...LIMITES),
       // Sem UNION: o D1 limita os termos de um SELECT composto (7 tabelas davam 500 no wrangler dev).
       q(`SELECT NULLIF(MIN(COALESCE((SELECT MIN(date) FROM session WHERE user_id = ?1), '9999'),
         COALESCE((SELECT MIN(date) FROM attendance WHERE user_id = ?1), '9999'),
@@ -59,6 +59,8 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
         COALESCE((SELECT MIN(date) FROM measurement WHERE user_id = ?1), '9999')), '9999') AS d`),
       q("SELECT date, weight_kg AS v FROM checkin WHERE user_id = ?1 AND weight_kg IS NOT NULL ORDER BY date LIMIT 1"),
       ...Object.values(COLUNAS_CORPO).map((c) => q(`SELECT date, ${c} AS v FROM measurement WHERE user_id = ?1 AND ${c} IS NOT NULL ORDER BY date LIMIT 1`)),
+      // #443 só o aparelho dos personalizados desta conta (até 200): máquina e polia também recortam o recorde por academia
+      q("SELECT id, aparelho FROM exercicio_personalizado WHERE user_id = ?1 LIMIT 200"),
     ]),
   ]);
   const rows = <T>(i: number) => (r[i].results ?? []) as T[];
@@ -79,7 +81,9 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
     refeicoes: rows<{ date: string; meal: Meal | null; kcal: number | null; prot: number | null }>(8).map((x) => ({ date: x.date, meal: x.meal, kcal: x.kcal ?? 0, prot: x.prot ?? 0 })),
     bebida: alcool.flatMap(d => d.kcal == null ? [] : [{ date: d.date, kcal: d.kcal }]),
     naoComi: rows(10),
+    // #443 uma linha por exercício e academia (MAX, sem LIMIT: o máximo antigo nunca é cortado; o total é exercícios × academias da conta)
     recordeAntes: rows(11),
+    porLocal: rows<{ id: string; aparelho: string | null }>(17).filter((x) => { const t = tipoPersonalizado(x.aparelho); return t === "maquina" || t === "cabo"; }).map((x) => x.id),
     primeiro: rows<{ d: string | null }>(12)[0]?.d ?? null,
     comecoCorpo: { peso: ponto(13), braco: ponto(14), cintura: ponto(15), ombro: ponto(16) },
     regrasMedias: regras,

@@ -2,7 +2,7 @@
 // sem materializar tudo antes do 413. Tudo fictício.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HttpError, readJson } from "../src/http.ts";
+import { HttpError, readJson, tipoJson } from "../src/http.ts";
 
 const pedido = (ct: string | null, corpo: BodyInit, extra: Record<string, string> = {}) =>
   new Request("https://exemplo.test/x", { method: "POST", headers: { ...(ct ? { "Content-Type": ct } : {}), ...extra }, body: corpo });
@@ -41,4 +41,13 @@ test("corpo no teto exato passa; JSON inválido 400", async () => {
   const ok = '{"a":"' + "x".repeat(10) + '"}';
   assert.deepEqual(await readJson(pedido("application/json", ok), new TextEncoder().encode(ok).length), { a: "xxxxxxxxxx" });
   assert.equal(await status(readJson(pedido("application/json", "{oops"))), 400);
+});
+
+test("tipo ambíguo com vírgula dá 415 (readJson e o verificador único)", async () => {
+  for (const ct of ["application/json; charset=utf-8, text/plain", "application/json, text/plain", "text/plain, application/json", "application/json,application/json"]) {
+    assert.equal(tipoJson(ct), false, ct);
+    assert.equal(await status(readJson(pedido(ct, "{}"))), 415, ct);
+  }
+  for (const ct of ["application/json", "Application/JSON; charset=UTF-8", " application/json "]) assert.equal(tipoJson(ct), true, ct);
+  for (const ct of [null, undefined, "", "application/jsonp", "text/plain"]) assert.equal(tipoJson(ct), false, String(ct));
 });

@@ -31,6 +31,13 @@ export function json(data: unknown, status = 200, extra: Record<string, string> 
   });
 }
 
+/** #450/#443 O Content-Type é application/json? Tipo exato (sem diferenciar maiúsculas; parâmetros como charset valem); "application/jsonp"
+ *  e valor ambíguo com vírgula ("application/json, text/plain") não passam. Único verificador (readJson e /auth/logout). */
+export function tipoJson(contentType: string | null | undefined): boolean {
+  const v = contentType ?? "";
+  return !v.includes(",") && v.split(";")[0]!.trim().toLowerCase() === "application/json";
+}
+
 /** #450 Lê o corpo em blocos e para no teto (sem Content-Length, não materializa o corpo inteiro antes do 413). */
 async function lerCorpoLimitado(req: Request, maxBytes: number): Promise<string> {
   if (!req.body) return "";
@@ -53,9 +60,7 @@ async function lerCorpoLimitado(req: Request, maxBytes: number): Promise<string>
 export async function readJson<T = Record<string, unknown>>(req: Request, maxBytes = 64 * 1024): Promise<T> {
   const len = Number(req.headers.get("Content-Length") ?? "0");
   if (len > maxBytes) throw new HttpError(413, "corpo grande demais", undefined, undefined, false);
-  // Tipo exato (sem diferenciar maiúsculas, ignorando parâmetros como charset): "application/jsonp" não passa.
-  const tipo = (req.headers.get("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
-  if (tipo !== "application/json") throw new HttpError(415, "use application/json", undefined, undefined, false);
+  if (!tipoJson(req.headers.get("Content-Type"))) throw new HttpError(415, "use application/json", undefined, undefined, false);
   const text = await lerCorpoLimitado(req, maxBytes);
   try { return JSON.parse(text) as T; } catch { throw new HttpError(400, "JSON inválido", undefined, undefined, false); }
 }

@@ -32,9 +32,37 @@ test("polia sem nenhum 'antes' na academia: só cria a base, nunca bate", () => 
   assert.equal(recorde(POLIA, mes(POLIA, "gC", 60), [{ exerciseId: POLIA, e1rm: 20, gymId: "gA" }]), false);
 });
 
-test("polia: o 'antes' também vem das medições anteriores do período, por academia", () => {
-  const e1rm = [{ date: "2026-10-30", exerciseId: POLIA, muscle: "ombro", e1rm: 70, gymId: "gB" }, ...mes(POLIA, "gA", 60)];
-  assert.equal(recorde(POLIA, e1rm, [{ exerciseId: POLIA, e1rm: 50, gymId: "gA" }]), true);
+test("polia: o 'antes' também vem das medições anteriores do período, por academia (sem elas, a base não existe e não há recorde)", () => {
+  const ant = (g: string, v: number): EvolucaoRaw["e1rm"][number] => ({ date: "2026-10-30", exerciseId: POLIA, muscle: "ombro", e1rm: v, gymId: g });
+  // só a medição de outubro na mesma academia faz de 50 a base: ignorar as medições anteriores daria "sem base" (false)
+  assert.equal(recorde(POLIA, [ant("gA", 50), ant("gB", 80), ...mes(POLIA, "gA", 60)], []), true);
+  // a anterior (70) é maior que o 'antes' buscado (50): vale o maior dos dois
+  assert.equal(recorde(POLIA, [ant("gA", 70), ...mes(POLIA, "gA", 60)], [{ exerciseId: POLIA, e1rm: 50, gymId: "gA" }]), false);
+  // medição anterior de OUTRA academia não vira base
+  assert.equal(recorde(POLIA, [ant("gB", 50), ...mes(POLIA, "gA", 60)], []), false);
+});
+
+test("duas academias: o selo anuncia o valor que bateu o recorde daquela academia, não o maior do período", () => {
+  const e1rm = [...mes(POLIA, "gA", 60), { date: "2026-11-06", exerciseId: POLIA, muscle: "ombro", e1rm: 90, gymId: "gB" }];
+  const antes = [{ exerciseId: POLIA, e1rm: 50, gymId: "gA" }, { exerciseId: POLIA, e1rm: 100, gymId: "gB" }];
+  const v = evolucao(MES, [raw({ e1rm, recordeAntes: antes })], { ...OPTS, nome: () => "Elevação lateral" });
+  const x = v.treino.e1rm.find((y) => y.exerciseId === POLIA)!;
+  assert.equal(x.recorde, true);
+  assert.equal(x.s.valor, 90, "o maior do período (na B) não é o recorde");
+  assert.equal(x.valorRecorde, 60);
+  assert.equal(v.conquistas.find((c) => c.id.endsWith(`:recorde-${POLIA}`))?.texto, "Recorde de força em Elevação lateral: 60 kg (e1RM)");
+  // as duas batem: anuncia o maior dos que bateram
+  const duas = evolucao(MES, [raw({ e1rm, recordeAntes: [{ exerciseId: POLIA, e1rm: 50, gymId: "gA" }, { exerciseId: POLIA, e1rm: 80, gymId: "gB" }] })], OPTS);
+  assert.equal(duas.treino.e1rm[0].valorRecorde, 90);
+});
+
+test("polia personalizada (cus_) em `porLocal` também recorta por academia; sem a marca, qualquer academia", () => {
+  const CUS = "cus_maq00000001";
+  const antes = [{ exerciseId: CUS, e1rm: 50, gymId: "gA" }, { exerciseId: CUS, e1rm: 80, gymId: "gB" }];
+  const com = (porLocal?: string[]) => evolucao(MES, [raw({ e1rm: mes(CUS, "gA", 60), recordeAntes: antes, porLocal })], OPTS).treino.e1rm.find((x) => x.exerciseId === CUS)?.recorde;
+  assert.equal(com(["cus_maq00000001"]), true);
+  assert.equal(com([]), false, "sem a marca vale o maior de qualquer academia (80)");
+  assert.equal(com(undefined), false);
 });
 
 test("barra: o recorde vale contra o 'antes' de qualquer academia", () => {

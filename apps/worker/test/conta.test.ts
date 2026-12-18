@@ -349,3 +349,13 @@ test("logout (#228): sem Content-Type application/json (formulário de outro sit
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n, 1, "sessão intacta");
   assert.equal((await as(env, d.cookie, "GET", "/api/account")).status, 200);
 });
+
+test("logout (#443): Content-Type ambíguo ('application/json, text/plain') ou parecido (jsonp) → 415 sem mexer na sessão", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  for (const ct of ["application/json; charset=utf-8, text/plain", "application/jsonp"]) {
+    const r = await call(env, "POST", "/auth/logout", { user: d.cookie, raw: new TextEncoder().encode("{}"), ct });
+    assert.equal(r.status, 415, ct); assert.equal(r.headers.get("set-cookie"), null);
+  }
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n, 1, "sessão intacta");
+});
