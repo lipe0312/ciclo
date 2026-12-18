@@ -430,6 +430,13 @@ on("POST", "/api/sessions/:id/skip", async (req, env, p, u) => {
   return json({ ok: true, saved: r.meta.changes > 0 });
 });
 
+// #429 "Desfazer" do "não fiz": tira o motivo (e refaz o resumo se a sessão já terminou). Sem motivo gravado, não há o que tirar.
+on("DELETE", "/api/sessions/:id/skip/:exerciseId", async (_req, env, p, u) => {
+  const r = await env.DB.prepare("DELETE FROM exercise_skip WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3").bind(u.id, p.id, exId(p.exerciseId)).run();
+  const summary = r.meta.changes > 0 ? await resumirSeTerminada(env, u.id, p.id) : null;
+  return json({ ok: true, removed: r.meta.changes > 0, ...(summary ? { summary } : {}) });
+});
+
 on("POST", "/api/sessions/:id/finish", async (req, env, p, u) => {
   const b = await readJson<{ feedback: unknown }>(req, 16 * 1024);
   const pump = (b.feedback as { pump?: unknown } | null | undefined)?.pump;

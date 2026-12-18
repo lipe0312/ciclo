@@ -235,10 +235,6 @@ export function addSet(i: number) {
   }
   logs.push(novoLog(it, base)); it.sets = logs.length; commit();
 }
-export function dropSet(i: number) {
-  const it: C.PlanItem = S.session.plan.items[i], logs = ensureLogs(it);
-  if (logs.length > 1 && !logs[logs.length - 1].done) { logs.pop(); it.sets = logs.length; commit(); }
-}
 export const nextSetOf = (i: number) => C.nextSetIndex(S.session.logs[S.session.plan.items[i].exerciseId] ?? undefined);
 
 export function restFor(plan: C.DayPlan, idx: number) {

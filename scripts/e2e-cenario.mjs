@@ -951,15 +951,17 @@ async function lateralRetratil(c) {
 async function tempoEmSegundos(c) {
   const serieNoServidor = (id) => c.ev(`fetch('/api/sessions/${id}').then((r) => r.json()).then((j) => (j.sets ?? j.session?.sets ?? []).map((x) => x.segundos))`);
   let sid;
-  await passo("tempo em segundos: sessão com prancha; o campo é numérico e tem sufixo s", async () => {
+  await passo("tempo em segundos: sessão com prancha; o stepper do cartão tem o número e o sufixo s", async () => {
     sid = await c.ev(`(async () => { const id = crypto.randomUUID(); const r = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, date: ${HOJE_JS}, startedAt: Date.now(), plan: { name: 'Prancha e2e', mode: 'normal', groups: [], prehab: [], why: [], dropped: [], missing: [], cap: 4, setsTotal: 2, estMinutes: 5, weekClosePct: 0, suggestCompensatory: false, perMuscle: { core: 1 }, items: [{ exerciseId: 'Plank', nm: 'Prancha', muscle: 'core', kind: 'isolado', sets: 2, reps: [30, 45], rest: 45, alts: [] }] } }) }); if (!r.ok) throw new Error('sessão ' + r.status); return id; })()`);
     await abrirNoCenario(c, "treino");
     ok(await c.esperar("[...document.querySelectorAll('button,a')].some((b) => /Começar|Continuar|Retomar/.test(b.textContent))", 12000), `sem botão: ${JSON.stringify(c.consola).slice(0, 400)} ${(await c.ev("location.hash + ' | ' + document.body.innerText")).replace(/\s+/g, " ").slice(0, 500)}`);
     await c.ev("[...document.querySelectorAll('button,a')].find((b) => /Começar|Continuar|Retomar/.test(b.textContent))?.click()");
     // #420 o modo treino abre na lista de cartões: o exercício abre do próprio cartão
     if (await c.esperar("!!document.querySelector('.mt-barra .botao.pri')", 6000)) await c.ev("document.querySelector('.mt-barra .botao.pri')?.click()");
-    ok(await c.esperar("!!document.querySelector('.tl-seg input[inputmode=numeric]')", 12000), "sem o campo de tempo na timeline");
-    igual(await c.ev("document.querySelector('.tl-seg .tl-suf')?.textContent"), "s", "sufixo");
+    if (await c.esperar("!document.querySelector('.b-aberto') && !!document.querySelector('.b-card')", 3000)) await c.ev("document.querySelector('.b-card.atual, .b-card')?.click()");
+    ok(await c.esperar("!!document.querySelector('.b-aberto .pv[aria-label^=\"Tempo:\"]')", 12000), "sem o stepper de tempo no cartão");
+    igual(await c.ev("document.querySelector('.b-aberto .pv b small')?.textContent.trim()"), "s", "sufixo");
+    ok(!(await c.ev("!!document.querySelector('.tl-set, .tl-seg')")), "as linhas antigas de tempo continuam no cartão");
   }, c);
   const ate = async (cond, msg, ms = 8000) => { // espera o servidor pela condição (sem sleep fixo)
     const fim = Date.now() + ms; let v;
@@ -968,14 +970,17 @@ async function tempoEmSegundos(c) {
   };
   const semAudio = () => { for (let i = c.consola.length - 1; i >= 0; i--) if (/AudioContext/.test(c.consola[i].texto)) c.consola.splice(i, 1); }; // o clique do roteiro não é um gesto de verdade
   await passo("o tempo sugerido vem como número puro e é aceito ao concluir sem editar", async () => {
-    const sug = await c.ev("document.querySelector('.tl-seg input').value");
+    const sug = await c.ev("document.querySelector('.b-aberto .pv b').firstChild.textContent.trim()");
     ok(/^\d{1,4}$/.test(sug), `sugestão não é número puro: ${JSON.stringify(sug)}`);
     // #417 dica 9 (Doherty): do toque ao quadro seguinte < 100 ms e do toque à série marcada no DOM < 400 ms (ação otimista)
     // até 3 medidas (máquina carregada atrasa um quadro): entre elas, desfaz a série sem medir
-    const ck1 = "document.querySelectorAll('.tl-set .ck')[0]", feita = `${ck1}?.getAttribute('aria-pressed') === 'true'`;
+    const ck1 = "document.querySelector('.b-aberto [data-feito]')", feita = "!!document.querySelectorAll('.b-aberto .s-chip')[0]?.classList.contains('feita')";
     let t;
     for (let i = 0; i < 3 && !(t && t.primeiro < 100 && t.resultado < 400); i++) {
-      if (await c.ev(feita)) { await c.ev(`${ck1}?.click()`); await c.esperar(`!(${feita})`); }
+      if (await c.ev(feita)) { // desfaz a série sem medir: toca no chip 1 e em Desfazer
+        await c.ev("document.querySelectorAll('.b-aberto .s-chip')[0].click()"); await c.ev("document.querySelector('.b-aberto .b-acoes .botao.perigo')?.click()"); await c.esperar(`!(${feita})`);
+        await c.esperar(`!!${ck1}`, 4000);
+      }
       t = await c.ev(`(${String(medeToque)})(() => ${ck1}?.click(), () => ${feita})`);
       ok(await c.esperar(feita), "série 1 não concluiu com o tempo sugerido");
     }
@@ -984,9 +989,15 @@ async function tempoEmSegundos(c) {
     await ate((v) => v.includes(Number(sug)), "o servidor não tem o tempo sugerido");
   }, c);
   await passo("digita 90 na série 2 e conclui: o servidor guarda 90", async () => {
-    await c.ev("(() => { const i = document.querySelectorAll('.tl-seg input')[1]; i.focus(); i.value = '90'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); })()");
-    await c.ev("document.querySelectorAll('.tl-set .ck')[1]?.click()");
-    ok(await c.esperar("document.querySelectorAll('.tl-set .ck')[1]?.getAttribute('aria-pressed') === 'true'"), "série 2 não concluiu");
+    await c.ev("[...document.querySelectorAll('.b-aberto .botao')].find((b) => b.innerText.startsWith('Começar série'))?.click()"); // pula o descanso
+    ok(await c.esperar("!!document.querySelector('.b-aberto [data-feito]') && document.querySelectorAll('.b-aberto .s-chip')[1]?.classList.contains('atual')", 6000), "a série 2 não ficou na vez");
+    await c.ev("(() => { const b = document.querySelector('.b-aberto .pv[aria-label^=\"Tempo:\"]'); b.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 })); })()");
+    ok(await c.esperar("!!document.querySelector('.pv-in')", 3000), "o tempo não abriu para digitar");
+    await c.ev("(() => { const i = document.querySelector('.pv-in'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '90'); i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    await sleep(150); await c.ev("(() => { const i = document.querySelector('.pv-in'); i.dispatchEvent(new Event('blur')); })()");
+    ok(await c.esperar("document.querySelector('.b-aberto .pv b')?.firstChild.textContent.trim() === '90'", 3000), `o stepper não mostra 90: ${await c.ev("document.querySelector('.b-aberto')?.innerText.replace(/\\s+/g, ' ').slice(0, 300)")}`);
+    await c.ev("document.querySelector('.b-aberto [data-feito]')?.click()");
+    ok(await c.esperar("document.querySelectorAll('.b-aberto .s-chip')[1]?.classList.contains('feita')", 4000), "série 2 não concluiu");
     semAudio();
     await ate((v) => v.includes(90), "o servidor não tem 90 s");
   }, c);
@@ -995,9 +1006,11 @@ async function tempoEmSegundos(c) {
     await abrirNoCenario(c, "treino");
     ok(await c.esperar("[...document.querySelectorAll('button')].some((b) => /Corrigir séries/.test(b.textContent))", 12000), "sem o botão Corrigir séries");
     await c.ev("[...document.querySelectorAll('button')].find((b) => /Corrigir séries/.test(b.textContent))?.click()");
-    ok(await c.esperar("!!document.querySelector('.corr-serie.tempo .tl-seg input')", 12000), "a folha Corrigir não abriu com a série por tempo");
-    ok(await c.ev("[...document.querySelectorAll('.corr-serie.tempo .tl-seg input')].some((i) => i.value === '90')"), "a folha não mostra 90");
-    await c.ev("(() => { const i = [...document.querySelectorAll('.corr-serie.tempo .tl-seg input')].find((x) => x.value === '90'); i.focus(); i.value = '120'; i.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    ok(await c.esperar("!!document.querySelector('.sheet .corr-chips .s-chip:nth-child(2)')", 12000), "a folha Corrigir não abriu com as séries por tempo");
+    await c.ev("document.querySelector('.sheet .corr-chips .s-chip:nth-child(2)').click()");
+    ok(await c.esperar("document.querySelector('.sheet .corr-num')?.value === '90'", 3000), "a folha não mostra 90 na série 2");
+    await c.ev("(() => { const i = document.querySelector('.sheet .corr-num'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '120'); i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    await sleep(150); await c.ev("document.querySelector('.sheet .corr-num').dispatchEvent(new Event('blur'))");
     await ate((v) => v.includes(120), "o servidor não tem 120 s");
     ok(!(await c.texto()).includes("mm:ss"), "a tela pede mm:ss");
   }, c);
@@ -1743,6 +1756,60 @@ async function treinoCartao(c) {
     ok(await c.esperar("!!document.querySelector('.minibar-in')", 6000), "sem mini-barra depois de minimizar");
     await c.ev("document.querySelector('.minibar-in').click()");
     ok(await c.esperar("(document.querySelector('.b-tit p')?.innerText ?? '').includes('Editando a série 1')", 6000), "a volta pela mini-barra perdeu a série escolhida");
+  }, c);
+  // #429 remover a série pelo chip pendente, "não fiz" com Desfazer, Terminar segmentado e Corrigir numa folha
+  const chips = "document.querySelectorAll('.b-aberto .s-trilha .s-chip:not(.s-mais)').length";
+  const skipsNoServidor = () => c.ev(`fetch('/api/sessions/${sid}').then((r) => r.json()).then((j) => (j.skips ?? []).map((x) => x.exerciseId + ':' + x.reason).join(','))`);
+  await passo("#429 chip da última série pendente: menu → Remover tira a série; Desfazer devolve", async () => {
+    await c.ev("document.querySelector('.b-acoes .botao.pri:last-child')?.click()"); // sai da correção da série 1 ("Ir à série N")
+    const n = await c.ev(chips);
+    ok(await c.esperar("!!document.querySelector('.b-aberto .s-rem')", 8000), "a última série pendente não ganhou o chip com menu");
+    await c.ev("document.querySelector('.b-aberto .s-rem').click()");
+    ok(await c.esperar("!!document.querySelector('.menu [role=menuitem]')", 4000), "o chip não abriu o menu");
+    ok((await c.ev("[...document.querySelectorAll('.menu [role=menuitem]')].map((b) => b.innerText).join('|')")).includes("Remover série"), "o menu do chip não tem Remover série");
+    await c.ev("[...document.querySelectorAll('.menu [role=menuitem]')].find((b) => b.innerText.startsWith('Remover'))?.click()");
+    ok(await c.esperar(`${chips} === ${n - 1}`, 4000), "Remover não tirou a série");
+    ok(await c.esperar("(document.querySelector('.toast')?.innerText ?? '').includes('removida')", 4000), "sem o aviso com Desfazer");
+    await c.ev("document.querySelector('.toast .toast-acao')?.click()");
+    ok(await c.esperar(`${chips} === ${n}`, 4000), "o Desfazer não devolveu a série");
+  }, c);
+  await passo("#429 tocar no palco abre o Como fazer", async () => {
+    await c.ev("document.querySelector('.b-aberto .ex-palco-bt')?.click()");
+    ok(await c.esperar("(document.querySelector('.sheet')?.innerText ?? '').includes('Passo a passo')", 5000), "o palco não abriu o Como fazer");
+    await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]')?.click()");
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "a folha Como fazer não fechou");
+  }, c);
+  await passo("#429 Não fiz: motivo em chips, aviso com Desfazer (também no servidor)", async () => {
+    await c.ev("document.querySelector('[aria-label^=\"Mais opções de\"]').click()");
+    ok(await c.esperar("!!document.querySelector('.sheet .menu-item, .sheet .linha')", 4000), "o ⋯ do exercício não abriu");
+    await c.ev("[...document.querySelectorAll('.sheet .linha')].find((b) => b.innerText.startsWith('Não fiz'))?.click()");
+    ok(await c.esperar("!!document.querySelector('.sheet .chips')", 4000), "sem os motivos em chips");
+    await c.clicar("Sem tempo", ".sheet");
+    ok(await c.esperar("!!document.querySelector('.b-naofiz')", 4000), "o cartão não mostra o não fiz");
+    ok((await c.ev("document.querySelector('.toast')?.innerText ?? ''")).includes("Desfazer"), "o aviso não traz o Desfazer");
+    ok((await skipsNoServidor()).includes("sem_tempo"), "o servidor não recebeu o não fiz");
+    await c.ev("document.querySelector('.toast .toast-acao')?.click()");
+    ok(await c.esperar("!document.querySelector('.b-naofiz')", 4000), "o Desfazer não devolveu o exercício");
+    igual(await skipsNoServidor(), "", "o Desfazer não limpou o servidor");
+  }, c);
+  await passo("#429 Terminar: tudo segmentado (pump por músculo, esforço, dor); salva e o Corrigir é uma folha com chips e stepper", async () => {
+    await c.ev("[...document.querySelectorAll('.mt-topo .botao')].find((b) => b.innerText.trim() === 'Terminar')?.click()");
+    ok(await c.esperar("document.querySelectorAll('.sheet .seg.fin-seg').length >= 3", 4000), "o Terminar não usa o segmentado");
+    ok(await c.ev("document.querySelectorAll('.sheet .seg.pump button').length >= 5"), "o pump não tem os 5 níveis");
+    await c.ev("document.querySelector('.sheet .seg.pump button:nth-child(4)').click()");
+    ok(await c.esperar("document.querySelector('.sheet .seg.pump button:nth-child(4)').getAttribute('aria-pressed') === 'true'", 3000), "o nível do pump não marcou");
+    await c.ev("[...document.querySelectorAll('.sheet .seg.n3 button')].find((b) => b.innerText === 'pesado').click()");
+    await c.clicar("Salvar e encerrar", ".sheet");
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 6000), "a folha não fechou ao salvar");
+    await abrirNoCenario(c, "treino");
+    ok(await c.esperar("!!document.querySelector('[aria-label=\"Mais opções do treino\"]')", 8000), "sem o ⋯ do treino encerrado");
+    await c.clicar("Mais opções do treino");
+    await c.clicar("Corrigir séries", ".sheet");
+    ok(await c.esperar("!!document.querySelector('.sheet .corr-chips .s-chip') && !!document.querySelector('.sheet .corr-passos .stepper')", 6000), "o Corrigir não tem chips e stepper");
+    const antes = await seriesNoServidor(sid);
+    igual(await c.ev("document.querySelector('.sheet .corr-num').value"), antes[0].split(":")[1].split("x")[0].replace(".", ","), "a carga na folha Corrigir tem de ser a exata (sem arredondar)");
+    await c.ev("document.querySelector('.sheet .corr-passos .corr-campo:last-of-type .stepper button[aria-label^=Mais]').click()");
+    await ate((v) => v.join() !== antes.join(), "o stepper do Corrigir não gravou a correção", sid);
   }, c);
 }
 
