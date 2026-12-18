@@ -1,16 +1,26 @@
 // "Gerar outro treino" (#44): folha com até 4 perguntas de toque, todas opcionais. O core refaz o dia pelo orçamento da
 // semana (2× por músculo, sem compensar dobrado). #121 Substitui o treino do dia: o anterior não fica como alternativa.
+// #430 Abre do ⋯ da lista do dia (e do dia na Semana). Ao gerar, a mesma folha vira "Gerando seu treino" com as etapas reais do
+// pedido (core `etapasGeracao`), sem barra de progresso falsa: primeiro relê a semana (Cancelar ainda não gravou nada e volta às
+// perguntas); depois o pedido sai e o servidor faz tudo numa vez só (aí não dá mais para cancelar, e a folha diz isso).
 import { C, S, commit, seguirTreinoDoDiaNaSessao, today } from "../../lib/store/index.ts";
 import { gymById, mName } from "../../lib/store/regras.ts";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Icon, Seg, Chip, toast } from "../../lib/ui/index.tsx";
-import { acaoDia, diaDe, getSemana, garantirSemana } from "../semana/estado.ts";
+import { Dica } from "../../lib/ui/dica.tsx";
+import { acaoDia, diaDe, getFalhaSemana, getSemana, garantirSemana } from "../semana/estado.ts";
 import { diaCurto } from "../semana/folhas.tsx";
+import { estadoEtapas, etapasGeracao } from "@ciclo/core/treino-abas";
+import type { FaseGeracao } from "@ciclo/core/treino-abas";
 import "../semana/semana.css";
+import "./gerar.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
-interface Rasc { date: string; livres: string[]; estilo: "livre" | "maquina" | null; leve: boolean; adiantar: C.MuscleId | null }
+type Fase = "perguntas" | Exclude<FaseGeracao, "pronto">;
+interface Rasc { date: string; livres: string[]; estilo: "livre" | "maquina" | null; leve: boolean; adiantar: C.MuscleId | null; fase: Fase; erro: string | null }
 let rasc: Rasc | null = null;
+/** Cada "Gerar" ganha um número; Cancelar (ou fechar a folha) antes de o pedido sair troca o número e a leitura em curso é ignorada. */
+let pedido = 0;
 
 /** Aparelhos que o dia pode usar: os da academia do dia que algum exercício dos grupos do treino precisa. */
 export function aparelhosDoDia(groups: C.Group[], equipment: string[]): C.Equipment[] {
@@ -24,22 +34,41 @@ export function abrirGerarOutro(date: string = today) {
   const gym = gymById(d.gymId)?.equipment ?? [];
   const todos = aparelhosDoDia(d.plan?.groups ?? ["sup", "inf"], gym).map((q) => q.id);
   const o = d.opts;
-  rasc = { date, livres: todos.filter((q) => !o.ocupados?.includes(q)), estilo: o.estilo ?? null, leve: !!o.leve, adiantar: o.adiantar ?? null };
-  openSheet(() => <Gerar />);
+  rasc = { date, livres: todos.filter((q) => !o.ocupados?.includes(q)), estilo: o.estilo ?? null, leve: !!o.leve, adiantar: o.adiantar ?? null, fase: "perguntas", erro: null };
+  const meu = rasc;
+  // fechar a folha enquanto relê a semana = cancelar; com o pedido já no servidor, ele termina e o dia muda do mesmo jeito
+  openSheet(() => <Gerar />, () => { if (rasc === meu) { if (meu.fase === "ler") pedido++; rasc = null; } });
 }
 
-async function gerar(todos: string[]) {
-  const r = rasc, s = getSemana(); if (!r || !s) return;
+function opcoesDe(r: Rasc, todos: string[]): C.DayOpts {
   const opts: C.DayOpts = {};
   const ocupados = todos.filter((q) => !r.livres.includes(q));
   if (ocupados.length) opts.ocupados = ocupados;
   if (r.estilo) opts.estilo = r.estilo;
   if (r.leve) opts.leve = true;
   if (r.adiantar) opts.adiantar = r.adiantar;
-  const ok = await acaoDia(r.date, { action: "outro", opts }, "Treino gerado de novo");
-  if (!ok) return;
+  return opts;
+}
+
+async function gerar(todos: string[]) {
+  const r = rasc; if (!r || !getSemana()) return;
+  const meu = ++pedido;
+  r.fase = "ler"; r.erro = null; commit();
+  await garantirSemana(true); // etapa "lendo sua semana": nada gravado ainda
+  if (meu !== pedido || rasc !== r) return; // cancelou
+  const falha = getFalhaSemana();
+  if (falha) { r.fase = "perguntas"; r.erro = falha === "offline" ? "Sem conexão: nada mudou. Tente de novo quando o sinal voltar." : "Não deu para ler a semana: nada mudou. Tente de novo."; commit(); return; }
+  r.fase = "escolher"; commit();
+  const ok = await acaoDia(r.date, { action: "outro", opts: opcoesDe(r, todos) }, "Treino gerado de novo");
+  if (!ok) { if (rasc === r) { r.fase = "perguntas"; r.erro = "O treino não mudou. Confira a conexão e toque em Gerar de novo."; commit(); } return; }
   if (r.date === today) aplicarHoje();
-  closeSheet(); commit();
+  if (rasc === r) closeSheet();
+  commit();
+}
+
+function cancelar() {
+  const r = rasc; if (!r || r.fase !== "ler") return;
+  pedido++; r.fase = "perguntas"; commit();
 }
 
 /** O treino de hoje passa a ser o da semana nova (antes de começar) ou troca só o que ainda não foi feito (durante). */
@@ -52,6 +81,21 @@ export function aplicarHoje() {
   S.ui.swapsToday = {};
 }
 
+const PALAVRA = { feito: "feito", agora: "agora", espera: "a seguir" } as const;
+
+function Gerando({ r, todos }: { r: Rasc; todos: C.Equipment[] }) {
+  const ocupados = todos.filter((q) => !r.livres.includes(q.id)).map((q) => q.nm);
+  const etapas = estadoEtapas(etapasGeracao({ ocupados, estilo: r.estilo, leve: r.leve, adiantar: r.adiantar ? mName(r.adiantar) : null }), r.fase === "ler" ? "ler" : "escolher");
+  return <>
+    <ol class="ger-etapas" aria-label="Etapas">{etapas.map((e) =>
+      <li key={e.id} class={`ger-et ${e.estado}`}><Dica estado={e.estado === "feito" ? "feito" : "falta"}>{e.texto} <span class="sub">· {PALAVRA[e.estado]}</span></Dica></li>)}</ol>
+    <p class="sr" role="status">{r.fase === "ler" ? "Lendo sua semana" : "Escolhendo os exercícios"}</p>
+    {r.fase === "ler"
+      ? <Botao cheio cls="ger-go" onClick={cancelar}><Icon id="x" />Cancelar</Botao>
+      : <Dica estado="info" texto cls="ger-nota">O pedido já está no servidor: não dá mais para cancelar. Leva só alguns segundos.</Dica>}
+  </>;
+}
+
 function Gerar() {
   const r = rasc, d = r && diaDe(r.date), s = getSemana();
   if (!r || !d || !s) return null;
@@ -59,12 +103,14 @@ function Gerar() {
   const gym = gymById(d.gymId);
   const todos = aparelhosDoDia(plan?.groups ?? ["sup", "inf"], gym?.equipment ?? []);
   const ids = todos.map((q) => q.id);
+  const kicker = `Gerar outro treino · ${r.date === today ? "hoje" : diaCurto(r.date)}`;
+  if (r.fase !== "perguntas") return <><SheetHead kicker={kicker} title="Gerando seu treino" /><Gerando r={r} todos={todos} /></>;
   const sugerido = plan ? C.sugerirAdiantar(s, plan, S.profile.priorities) : null;
   const doDia = plan ? C.MUSCLE_IDS.filter((m) => (plan.perMuscle[m] ?? 0) > 0 || m === sugerido) : [];
-  const up = (p: Partial<Rasc>) => { Object.assign(r, p); commit(); };
+  const up = (p: Partial<Rasc>) => { Object.assign(r, p, { erro: null }); commit(); };
   const toggle = (id: string) => up({ livres: r.livres.includes(id) ? r.livres.filter((x) => x !== id) : [...r.livres, id] });
   const ocup = ids.length - ids.filter((q) => r.livres.includes(q)).length;
-  return <><SheetHead kicker={`Gerar outro treino · ${r.date === today ? "hoje" : diaCurto(r.date)}`} title={plan?.name ?? "Treino"} />
+  return <><SheetHead kicker={kicker} title={plan?.name ?? "Treino"} />
     <p class="ger-intro tiny sub">Tudo opcional · respeita o volume da semana (2× por músculo, sem dobrar).</p>
     <div class="stack ger">
       {ids.length > 0 && <div><span class="f" id="gLivres">Quais aparelhos estão livres? <span class="sub tiny">desmarque os ocupados{ocup ? ` (${ocup})` : ""}</span></span>
@@ -75,5 +121,6 @@ function Gerar() {
         <select class="input" id="gAdi" value={r.adiantar ?? ""} onChange={(e) => up({ adiantar: (e.currentTarget.value || null) as C.MuscleId | null })}>
           <option value="">Nenhum</option>{doDia.map((m) => <option key={m} value={m}>{mName(m)}{m === sugerido ? " · atrás na semana (sugerido)" : ""}</option>)}</select></div>
     </div>
+    {r.erro && <Dica estado="atencao" role="alert" cls="ger-nota">{r.erro}</Dica>}
     <Botao v="pri" cheio cls="ger-go" onClick={() => gerar(ids)}><Icon id="cycle" />Gerar outro treino</Botao></>;
 }

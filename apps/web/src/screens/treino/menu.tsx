@@ -7,6 +7,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { acaoDia, diaDe } from "../semana/estado.ts";
 import { cancelarTreino, running } from "./sessao.ts";
 import { abrirCorrigir } from "./corrigir.tsx";
+import { abrirGerarOutro } from "./gerar.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 
 const st: { confirmar: null | "cancelar" | "retirar" } = { confirmar: null };
@@ -33,9 +34,11 @@ function Menu() {
   }
   return <><SheetHead kicker="Treino" title="Mais opções" />
     <div class="menu-treino">
+      {/* #430 "Gerar outro treino" mora no ⋯ da lista do dia (D-02 §6); a folha troca de conteúdo no lugar */}
+      {!fim && d?.kind !== "folga" && <Botao cheio onClick={() => abrirGerarOutro()}><Icon id="cycle" />Gerar outro treino</Botao>}
       {fim && <Botao cheio onClick={() => abrirCorrigir(fim.id)}><Icon id="edit" />Corrigir séries</Botao>}
       {run && <Botao v="perigo" cheio onClick={() => set("cancelar")}><Icon id="x" />Cancelar treino</Botao>}
       {retiravel && <Botao cheio onClick={() => set("retirar")}><Icon id="skip" />Retirar o treino de hoje</Botao>}
-      {!fim && !run && !retiravel && <p class="small sub">Nada para mudar agora.</p>}
+      {!fim && d?.kind === "folga" && !run && !retiravel && <p class="small sub">Nada para mudar agora.</p>}
     </div></>;
 }

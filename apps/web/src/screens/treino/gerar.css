@@ -1,0 +1,17 @@
+/* #430 "Gerando seu treino": as etapas reais em lista (ícone + texto + palavra), sem barra de progresso. Entram em cascata (M1);
+   a etapa de agora gira o círculo tracejado devagar (sem quique; parado com reduzir movimento e no Econômico). */
+.ger-etapas{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:grid;gap:var(--sp-2)}
+.ger-et{animation:ger-cascata var(--dur-entra) var(--ease-out) both}
+.ger-et:nth-child(2){animation-delay:calc(1 * var(--cascata-passo))}
+.ger-et:nth-child(3){animation-delay:calc(2 * var(--cascata-passo))}
+.ger-et:nth-child(4){animation-delay:calc(3 * var(--cascata-passo))}
+.ger-et:nth-child(5){animation-delay:calc(4 * var(--cascata-passo))}
+.ger-et:nth-child(n+6){animation-delay:calc(5 * var(--cascata-passo))}
+.ger-et .dica{font-size:14px}
+.ger-et.espera .dica{--dica-cor:var(--sub)}
+.ger-et.agora .dica>.lucide{animation:ger-gira 1.6s linear infinite}
+@keyframes ger-gira{to{rotate:360deg}}
+.ger-nota{margin-top:var(--sp-2b)}
+@keyframes ger-cascata{from{opacity:0;translate:var(--pose-cascata-ini)}}
+@media (prefers-reduced-motion:reduce){.ger-et,.ger-et.agora .dica>.lucide{animation:none}}
+:root[data-graf="eco"] .ger-et.agora .dica>.lucide{animation:none}
