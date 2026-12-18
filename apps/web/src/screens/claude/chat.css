@@ -14,7 +14,11 @@
 .ch-status[data-online="true"] i{background:var(--st-feito)}
 .ch-ia{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ch-ia-troca{margin-left:calc(-1 * var(--sp-3))}
-.ch-mais{flex:none}
+.ch-mais{flex:none;margin-left:auto}
+.ch-voltar:empty{display:none}
+.ch-voltar{flex-basis:100%}
+.ch-cab{flex-wrap:wrap}
+@media (min-width:960px){.ch-voltar{display:none}} /* no computador o Chat está na lateral */
 
 /* faixa dos pedidos da rotina (Painel): recolhida é uma linha só */
 .ch-faixa .painel-cab{align-items:center;margin-bottom:0}
@@ -39,9 +43,10 @@
 .ch-anexo-nm{display:inline-flex;align-items:center;gap:4px}
 .ch-anexo-nm .i{width:14px;height:14px}
 @media (prefers-reduced-motion:no-preference){
-  .ch-item>:is(.cv-eu,.cv-ia){animation:ch-entra var(--t-slide) var(--mola-slide) both}
-  .ch-item[data-cascata]>:is(.cv-eu,.cv-ia){animation-delay:calc(var(--ch-i,0) * 35ms)}
-  :root[data-graf="eco"] .ch-item[data-cascata]>:is(.cv-eu,.cv-ia){animation-delay:0s}
+  /* #523 só a 1ª montagem da sessão (cascata) e a mensagem nova entram; voltar à tela não reanima */
+  .ch-item[data-entra]>:is(.cv-eu,.cv-ia){animation:ch-entra var(--t-slide) var(--mola-slide) both}
+  .ch-item[data-entra="cascata"]>:is(.cv-eu,.cv-ia){animation-delay:calc(var(--ch-i,0) * 35ms)}
+  :root[data-graf="eco"] .ch-item[data-entra="cascata"]>:is(.cv-eu,.cv-ia){animation-delay:0s}
 }
 @keyframes ch-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* digitando… : 3 pontos de 7 px, ciclo de 1,1 s */
@@ -65,7 +70,7 @@
 /* composer: o anexo escolhido e o "Mandar para a rotina" */
 .ch-anexo{gap:4px;padding:0 var(--sp-2)}
 .ch-anexo .chip{min-height:var(--alvo);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ch-rotina{gap:var(--sp-2);padding:0 var(--sp-3);color:var(--txt)}
+.ch-rotina{gap:var(--sp-2);padding-right:var(--sp-2);color:var(--txt);cursor:pointer}
 
 /* folha "Conversas e opções" e o seletor da IA */
 .ch-menu{margin-top:var(--sp-3)}
@@ -94,14 +99,22 @@
   :root.sem-lateral .ch{height:calc(100dvh - var(--ch-topo,var(--sp-6)) - var(--pilula-topo,0px) - 24px)}
   .ch-fim{height:0}
   .ch-vazio{padding-top:var(--sp-2)}
+  /* a fila aberta nunca empurra o composer para fora: tem teto e rola por dentro */
+  .ch-faixa{flex:none}
+  .ch-faixa-corpo{max-height:min(36dvh,320px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 }
+/* folha "Conversas e opções": o cabeçalho (título e ×) fica preso no topo ao rolar */
+.ch-folha>.sheet-cab{position:sticky;top:-8px;z-index:2;margin:-8px -18px 0;padding:8px 18px var(--sp-2);background:var(--glass-bg);-webkit-backdrop-filter:blur(var(--glass-blur));backdrop-filter:blur(var(--glass-blur))}
+.ch-opc-sub{font-weight:500}
 
 /* #89 propostas da IA (Aprovar / Corrigir / Pedir alteração): o cartão é o Cartao da #504; aqui só a grade de dentro */
 .ch-prop{display:grid;gap:var(--sp-3);width:100%;padding:var(--sp-3)}
 .cv-titulo{font-size:15px}
 /* cartão de ação: a ação principal e um secundário em grade 1,3fr 1fr; o resto fica quieto, separado (P7) */
-.cv-acoes{display:grid;grid-template-columns:1.3fr 1fr;gap:var(--sp-2)}
-.cv-acoes .botao{min-width:0}
+/* #507 o rótulo nunca quebra ("Corrigi / r"): colunas do tamanho do conteúdo, o resto da linha repartido; sem caber, empilha */
+.cv-acoes{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.cv-acoes .botao{flex:1 1 auto;white-space:nowrap}
+.cv-acoes .botao.pri{flex-grow:1.3}
 .cv-acoes-2{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
 /* numa linha só quando couber (390): botões repartem a linha, com folga menor; se não couberem, quebram */
 .cv-acoes-2 .botao{flex:1 1 auto;padding-inline:var(--sp-2);gap:6px;white-space:nowrap}
@@ -119,3 +132,5 @@
 .ch-prop-sets{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .ch-prop-sets li{gap:var(--sp-2);min-width:0}
 .ch-prop-sets label{flex:1;min-width:0;overflow-wrap:anywhere}
+/* os cartões da conversa (proposta) não esticam além de uma leitura confortável no computador */
+.ch-thread .cv-ia.com-cartoes{max-width:min(100%,640px)}

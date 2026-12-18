@@ -1302,7 +1302,7 @@ async function chat(c) {
     await abrirChat("ia=ambos&rotina=claude&chave=gemini");
     await enviarTexto("primeira");
     ok(await c.esperar("(document.querySelector('.ch-thread')?.innerText ?? '').includes('Proposta · Treino de')", 4000), "o padrão não foi a chave (#89: o demo responde com uma proposta)");
-    await c.ev("document.querySelector('.cv-composer .ch-rotina [role=switch]').click()"); // #507 o toggle é o Liga
+    await c.ev("document.querySelector('.cv-rodape .ch-rotina [role=switch]').click()"); // #507 o toggle é o Liga
     await enviarTexto("segunda");
     ok(await c.esperar("(document.querySelector('.ch-thread')?.innerText ?? '').includes('Virou um pedido na rotina do Claude')", 4000), "o toggle não mandou para a rotina");
     ok(/\d+ pedidos? na rotina/.test(await c.ev("document.querySelector('.ch-faixa')?.innerText ?? ''")), "sem a faixa");

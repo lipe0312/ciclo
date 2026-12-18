@@ -29,6 +29,7 @@
 .cv-balao{display:grid;gap:var(--sp-2);justify-items:start;min-width:0;max-width:100%;padding:10px 14px;border:1px solid var(--borda);border-radius:20px 20px 20px 6px;background:var(--sup);color:var(--txt);font-size:16px;line-height:1.4;overflow-wrap:anywhere}
 .cv-balao p{margin:0}
 .cv-balao .botao{justify-self:start}
+.cv-tit{font-weight:700}
 .cv-ia.larga .cv-balao{justify-items:stretch}
 
 /* painel da conversa: no celular só empilha (o composer é fixo); no computador vira o cartão que rola por dentro (D-03 §2.1) */
@@ -38,10 +39,15 @@
   .cv-painel{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;background:var(--sup);border:1px solid var(--borda);border-radius:var(--raio-cartao,22px)}
   .cv-painel-rola{overflow:auto;overscroll-behavior:contain;padding:var(--sp-4) var(--sp-4) var(--sp-2);scrollbar-width:thin;min-height:0}
   .cv-painel .cv-rodape{position:static;padding:var(--sp-2) var(--sp-3) var(--sp-3);border-top:1px solid var(--borda)}
+  .cv-painel .cv-rodape>:not(.cv-acima){max-width:none} /* o composer ocupa a largura da coluna da conversa */
 }
 
 /* composer */
 .cv-composer{display:grid;gap:6px;padding:6px;border-radius:var(--r-chip)}
+/* #507 várias linhas: o raio cai para o do cartão; as linhas extras (anexo, rotina) ficam fora, numa faixa de vidro própria */
+.cv-composer[data-alto]{border-radius:var(--raio-cartao,22px)}
+.cv-rodape>.cv-acima{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);justify-self:start;width:auto;max-width:100%;min-width:0;padding:0 var(--sp-2);border-radius:var(--r-chip)}
+.cv-rodape>.cv-acima:not(:has(>:not(input[hidden]))){display:none}
 .cv-composer:has(.cv-campo:focus-visible){outline:3px solid var(--foco);outline-offset:2px}
 .cv-linha{display:flex;align-items:flex-end;gap:var(--sp-1);min-width:0}
 .cv-campo{flex:1;min-width:0;height:var(--alvo);min-height:var(--alvo);max-height:142px;resize:none;border:0;border-radius:0;background:transparent;color:var(--txt);font-family:inherit;font-size:16px;line-height:22px;padding:11px var(--sp-1);overflow-y:auto;outline:none}

@@ -24,9 +24,10 @@ export function Composer({ envio, foco, onTexto }: { envio: Envio; foco: number;
   const acima = <>
     {chat.anexo && <div class="row ch-anexo"><span class="chip sug"><Icon id={chat.anexo.tipo === "pdf" ? "book" : "cam"} />{chat.anexo.nome}</span>
       <BotaoIcone icone="x" rotulo="Tirar o anexo" onClick={() => { chat.anexo = null; mudar(); }} /></div>}
-    {c.modo === "ambos" && c.conector && <div class="row ch-rotina">
+    {/* #507 o rótulo envolve o Liga: tocar no texto também alterna (como fazia o rótulo do checkbox) */}
+    {c.modo === "ambos" && c.conector && <label class="row ch-rotina">
       <Liga ligado={chat.paraRotina} rotulo={`Mandar para a rotina do ${c.conector.nome}`} onMuda={(v) => { chat.paraRotina = v; mudar(); }} />
-      <span class="tiny" aria-hidden="true">Mandar para a rotina do {c.conector.nome}</span></div>}
+      <span class="tiny" aria-hidden="true">Mandar para a rotina do {c.conector.nome}</span></label>}
     <input ref={arquivo} type="file" accept={CH.ANEXO_ACCEPT} hidden onChange={(e) => anexar(e.currentTarget.files?.[0])} />
   </>;
   function mudar() { mudou(); }

@@ -8,6 +8,7 @@ import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { Painel } from "../../lib/ui/painel.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
+import { BotaoPerigo } from "../conta/dois-toques.tsx"; // #517 apagar o fato: segurar ou 2 toques
 
 export interface Fato { id: string; fato: string; fonte: string; criadoEm: number; expiraEm: number | null }
 export interface ClaudeInfo { status: { modo: C.ModoClaude; texto: string; checklist: { connector: boolean; rotina: boolean; vigia: boolean } }; pendentes: number; memoria: Fato[]; limite: number; openai?: boolean; /** #81 última passada da rotina (ms) */ rotinaEm?: number | null }
@@ -64,7 +65,8 @@ function FatoItem({ f, onSave, onDel }: { f: Fato; onSave: (t: string) => void; 
     sub={`${f.fonte === "claude" ? "anotado pelo Chat" : "anotado por você"}${f.expiraEm ? ` · vale até ${new Date(f.expiraEm).toLocaleDateString("pt-BR")}` : ""}`}
     valor={<span class="row ch-fato-acoes">
       <BotaoIcone icone="edit" rotulo={`Editar: ${f.fato}`} onClick={() => setEdit(f.fato)} />
-      <BotaoIcone icone="x" rotulo={`Apagar: ${f.fato}`} onClick={onDel} /></span>} />;
+      <BotaoPerigo cls="sm" nome={`Apagar: ${f.fato}`} rotulo={<Icon id="x" />} armado="Apagar?" aviso="Apaga o fato da memória do Chat. Toque de novo em 3 s."
+        onConfirmar={onDel} /></span>} />;
 }
 
 export function MemoriaCard({ info }: { info: ClaudeInfo | null }) {

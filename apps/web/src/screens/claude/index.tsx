@@ -24,10 +24,13 @@ import { RotinasCard } from "./rotinas.tsx";
 import type { Envio, MsgChat } from "./conversa.ts";
 import "./chat.css";
 import { Botao } from "../../lib/ui/botao.tsx";
-import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { Painel } from "../../lib/ui/painel.tsx";
 import { BotaoPerigo } from "../conta/dois-toques.tsx"; // #517 apagar a conversa: segurar ou 2 toques
+import { Voltar } from "../../lib/voltar/index.tsx";
+
+/** A cascata de entrada roda uma vez por sessão (#523): voltar ao Chat mostra a conversa parada. */
+let entrouNaSessao = false;
 
 /** O estado de IA da conta (ou o simulado no demo). null enquanto carrega. */
 function useEnvio(): Envio | null {
@@ -43,7 +46,7 @@ function useEnvio(): Envio | null {
 /** Texto da IA com hierarquia: a 1ª linha (ou frase curta) em negrito. Tudo por JSX: o texto nunca vira HTML. */
 function TextoIa({ texto }: { texto: string }) {
   const { titulo, resto } = primeiraLinha(texto);
-  return <>{titulo && <p class="ch-txt ch-tit">{titulo}</p>}{resto && <p class="ch-txt">{resto}</p>}</>;
+  return <>{titulo && <p class="ch-txt ch-tit cv-tit">{titulo}</p>}{resto && <p class="ch-txt">{resto}</p>}</>;
 }
 
 /** #507 as bolhas são as da Comida (lib/conversa): minha com a hora e o "Lida" embaixo; a do Chat com o avatar no topo. */
@@ -71,8 +74,10 @@ function Balao({ m, e, lida, avatar }: { m: MsgChat; e: Envio; lida: boolean; av
   const cartao = (p: NonNullable<MsgChat["propostas"]>[number]) =>
     <CardProposta key={p.id} p={p} provedor={e.caminho.chave?.provedor ?? null} onMuda={propostaMudou}
       onResposta={(r) => novaResposta(r, conversaId)} desfazer />;
-  return <LinhaIa avatar={avatar} larga={!!outras.length} hora={hora} cartoes={comida.length ? comida.map(cartao) : undefined}>
-    {(!comida.length || outras.length > 0) && <><TextoIa texto={m.texto} />{outras.map(cartao)}</>}
+  // #507 os cartões ficam fora do balão (como na Comida): a coluna inteira para os botões, sem caixa dentro de caixa
+  const cartoes = [...outras, ...comida];
+  return <LinhaIa avatar={avatar} hora={hora} cartoes={cartoes.length ? cartoes.map(cartao) : undefined}>
+    {(!comida.length || outras.length > 0) && <TextoIa texto={m.texto} />}
   </LinhaIa>;
 }
 
@@ -108,7 +113,7 @@ function abrirMenu(e: Envio, de?: Element | null) {
       </div>
     </>;
   };
-  openSheet(() => <Corpo />, undefined, { de });
+  openSheet(() => <div class="ch-folha"><Corpo /></div>, undefined, { de });
 }
 
 function abrirSeletor(e: Envio, de?: Element | null) {
@@ -118,8 +123,8 @@ function abrirSeletor(e: Envio, de?: Element | null) {
     const atual = CH.caminhoChat(e.ia, { estado: e.modo }, e.caminho.chaves.map((p) => ({ provedor: p, ativo: true })), chat.chaveEscolhida).chave?.provedor;
     return <>
       <SheetHead kicker="Só nesta conversa" title="Qual IA responde" />
-      <Cartao cls="linhas ch-opcoes">{e.caminho.chaves.map((p) => <Linha key={p} titulo={nomes(p)} sub={p === atual ? "Responde nesta conversa" : undefined}
-        onClick={() => { chat.chaveEscolhida = p; mudou(); closeSheet(); }} />)}</Cartao>
+      <div class="stack ch-opcoes">{e.caminho.chaves.map((p) => <Botao key={p} cheio aria-pressed={p === atual}
+        onClick={() => { chat.chaveEscolhida = p; mudou(); closeSheet(); }}>{p === atual && <Icon id="check" />}{nomes(p)}{p === atual && <span class="sub ch-opc-sub"> · nesta conversa</span>}</Botao>)}</div>
       <p class="small sub">O padrão, o modelo e o esforço de cada chave ficam em <a class="link44" href="#perfil/ia">Perfil → Sua IA</a>.</p>
     </>;
   };
@@ -143,7 +148,10 @@ export default function Chat({ route }: { route: Route }) {
   useEffect(() => { if (tem !== draft) setTem(draft); }); // digitar só vira desenho quando passa a ter (ou deixa de ter) texto
   const fim = useRef<HTMLDivElement>(null);
   const tela = useRef<HTMLDivElement>(null);
-  const inicial = useRef(chat.msgs.length); // a cascata é só da 1ª entrada da conversa (M1); mensagem nova entra sem espera
+  // #507/#523 a cascata (M1) é só da 1ª montagem da sessão; voltar à tela não reanima nada. Depois, só a mensagem nova entra.
+  const cascata = useRef(!entrouNaSessao);
+  const vistas = useRef(new Set(chat.msgs.map((m) => m.id)));
+  useEffect(() => { entrouNaSessao = true; }, []);
   useEffect(() => { const t = setInterval(loadClaude, 60_000); return () => clearInterval(t); }, []);
   // "Fale com a IA": o pedido chega escrito no composer (não enviado) e sai da URL
   const pre = route.query.texto;
@@ -171,6 +179,8 @@ export default function Chat({ route }: { route: Route }) {
   const sugestoes = vazio && focoDaConversa({ editando, temTexto: draft }).sugestoes;
   return <div class="ch" data-modo={e.modo} ref={tela}>
     <header class="ch-cab">
+      {/* #507 o Chat abre pelo Mais no celular: o voltar fica no cabeçalho (a barra do app trata o Chat como raiz) */}
+      <div class="ch-voltar"><Voltar route={route} /></div>
       <div class="ch-titulo">
         <h1>Chat</h1>
         <p class="ch-status tiny" data-online={online}><i aria-hidden="true" />{online ? "Online" : "Sem assistente conectado"}{topo && e.caminho.chaves.length <= 1 && <> · <span class="ch-ia">{topo}</span></>}</p>
@@ -191,7 +201,8 @@ export default function Chat({ route }: { route: Route }) {
         </div>}
         {chat.msgs.map((m, i) => {
           const ant = chat.msgs[i - 1];
-          return <div key={m.id} class="ch-item" data-cascata={i < inicial.current ? "" : undefined} style={{ "--ch-i": String(Math.min(i, 5)) }}>
+          const entra = !vistas.current.has(m.id) ? "nova" : cascata.current ? "cascata" : undefined;
+          return <div key={m.id} class="ch-item" data-entra={entra} style={{ "--ch-i": String(Math.min(i, 5)) }}>
             {novoDia(ant?.criadaEm ?? null, m.criadaEm) && <DiaConversa>{rotuloDia(m.criadaEm, agora)}</DiaConversa>}
             <Balao m={m} e={e} lida={m.papel === "usuario" && foiLida(papeis, i)} avatar={!ant || ant.papel === "usuario" || ant.papel === "aviso"} />
           </div>;

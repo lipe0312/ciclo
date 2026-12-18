@@ -429,4 +429,9 @@ test("#507 o Chat não cria botão nem cartão: <button> cru e .card/.opt só em
     const corpo = regra.slice(regra.indexOf("{"));
     assert.ok(!(/background:var\(--sup\)/.test(corpo) && /border-radius/.test(corpo)), `superfície de cartão própria: ${regra.slice(0, 80)}`);
   }
+  // o cartão da proposta é o Cartao da #504: o .ch-prop (sem sufixo) não pinta fundo, borda nem raio próprios
+  for (const regra of css.match(/[^{}]*\.ch-prop(?![\w-])[^{]*\{[^}]*\}/g) ?? []) {
+    const corpo = regra.slice(regra.indexOf("{"));
+    assert.ok(!/(^|[{;])\s*(background|border|border-radius)\s*:/.test(corpo), `.ch-prop com superfície própria: ${regra.trim().slice(0, 100)}`);
+  }
 });

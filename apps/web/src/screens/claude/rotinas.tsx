@@ -23,22 +23,27 @@ export function RotinasCard({ provedor, nome }: { provedor: string; nome: string
     if (!SERVER) return;
     api<{ rotinas: Rotina[] }>("GET", "/api/chat/rotinas").then((r) => setLista(r.rotinas), () => setLista([]));
   }, []);
+  // #507 enquanto um PUT está no ar, aquela rotina fica ocupada: tocar de novo não dispara outro
+  const [salvando, setSalvando] = useState<ReadonlySet<string>>(new Set());
   async function salvar(r: Rotina, mudanca: Partial<Rotina>) {
+    if (salvando.has(r.rotina)) return;
     const nova = { ...r, ...mudanca, provedor };
     setLista((l) => (l ?? []).map((x) => (x.rotina === r.rotina ? nova : x)));
     if (!SERVER) return;
+    setSalvando((s) => new Set(s).add(r.rotina));
     try { await api("PUT", `/api/chat/rotinas/${r.rotina}`, { ligada: nova.ligada, hora: nova.hora, provedor }); }
     catch { setLista((l) => (l ?? []).map((x) => (x.rotina === r.rotina ? r : x))); toast("Não deu para salvar a rotina"); }
+    finally { setSalvando((s) => { const n = new Set(s); n.delete(r.rotina); return n; }); }
   }
   return <Painel titulo="Rotinas com a sua chave" cls="ch-rotinas">
     <p class="small sub ch-nota">Rodam sozinhas com a chave do {nome} e o teto dela. O resultado chega em “pedidos na rotina”, para você aprovar.</p>
     {lista == null ? <Esqueleto forma="texto" linhas={3} /> : !lista.length ? <p class="small sub">Não deu para carregar as rotinas. Feche e abra de novo.</p>
       : <div class="ch-rot-lista">{lista.map((r) => <Linha key={r.rotina} titulo={r.nome} sub={r.ligada ? `Ligada · às ${String(r.hora).padStart(2, "0")}h` : "Desligada"}
         valor={<span class="row ch-rot-ctl">
-          <select class="input ch-rot-hora" aria-label={`Horário: ${r.nome}`} value={r.hora} onChange={(ev) => salvar(r, { hora: Number((ev.target as HTMLSelectElement).value) })}>
+          <select class="input ch-rot-hora" aria-label={`Horário: ${r.nome}`} value={r.hora} disabled={salvando.has(r.rotina)} onChange={(ev) => salvar(r, { hora: Number((ev.target as HTMLSelectElement).value) })}>
             {HORAS.map((h) => <option key={h} value={h}>{String(h).padStart(2, "0")}h</option>)}
           </select>
-          <Liga ligado={r.ligada} rotulo={`Ligar: ${r.nome}`} onMuda={(v) => salvar(r, { ligada: v })} />
+          <Liga ligado={r.ligada} rotulo={`Ligar: ${r.nome}`} ocupado={salvando.has(r.rotina)} onMuda={(v) => salvar(r, { ligada: v })} />
         </span>} />)}</div>}
     <p class="tiny sub">A revisão roda só no domingo. Desligue quando quiser.</p>
   </Painel>;
