@@ -243,6 +243,18 @@ test("ecoRespostas: objetivo, rotina, dor e peso do corpo", () => {
   assert.ok(!ecoRespostas(tudoRespondido(perfil({ goal: "forca", places: ["academia"] })), [{ region: "xyz" }]).some((l) => l.faz.includes("Mapa de dores")));
 });
 
+test("ecoRespostas: chaves do protótipo no objetivo e na região não lançam nem viram linha", () => {
+  for (const k of ["constructor", "__proto__", "toString"]) {
+    const p = tudoRespondido(perfil({ places: ["academia"] }));
+    (p.goal as { id: string }).id = k;
+    let eco: ReturnType<typeof ecoRespostas> = [];
+    assert.doesNotThrow(() => { eco = ecoRespostas(p, [{ region: k }]); }, k);
+    assert.ok(!eco.some((l) => l.faz.includes("Mapa de dores")), `${k}: região`);
+    assert.ok(!eco.some((l) => l.disse === k), `${k}: objetivo`);
+    assert.equal(eco.length, 1, `${k}: só a rotina`);
+  }
+});
+
 // ---------- palavras proibidas ----------
 const PROIBIDAS = /garant|vai ganhar|cura|trata|personal|prescri|avalia|diagn|corrig|proteg|fortalec|previn|recuper|reabilit/;
 const limpa = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

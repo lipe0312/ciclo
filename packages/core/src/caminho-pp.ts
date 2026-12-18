@@ -104,11 +104,12 @@ const resumo = (muda: string) => minuscula(muda.split(";")[0].replace(/\.$/, "")
  */
 export function ecoRespostas(perfil: Perfil, dores: readonly { region: string; intensity?: number }[] | null | undefined): EcoPP[] {
   const p = (perfil ?? {}) as Record<string, any>, out: EcoPP[] = [];
-  const g = GOAL_INFO[String(p.goal?.id) as GoalId];
+  const gid = String(p.goal?.id);
+  const g = Object.hasOwn(GOAL_INFO, gid) ? GOAL_INFO[gid as GoalId] : undefined;
   if (g) out.push({ disse: g.nm, faz: resumo(g.muda) });
   const dias = ids(p.daysUsual).length, min = typeof p.minutes === "number" && p.minutes > 0 ? Math.round(p.minutes) : 0;
   if (dias) out.push({ disse: `${dias} ${dias === 1 ? "dia" : "dias"}${min ? `, ${min} min` : ""}`, faz: "séries espalhadas nesses dias" });
-  const nomes = [...new Set((dores ?? []).map((d) => REGION_BY_ID[d?.region]?.nome).filter((n): n is string => !!n))];
+  const nomes = [...new Set((dores ?? []).map((d) => (typeof d?.region === "string" && Object.hasOwn(REGION_BY_ID, d.region) ? REGION_BY_ID[d.region].nome : undefined)).filter((n): n is string => !!n))];
   if (nomes.length) out.push({ disse: nomes.slice(0, 3).join(", "), faz: "registrado no seu Mapa de dores; dor forte pede um profissional" });
   const lugares = ids(p.places);
   if (lugares.length && !lugares.includes("academia") && !ids(p.equipamentos).length) out.push({ disse: "Só em casa, sem equipamento", faz: "treino com o peso do corpo" });
