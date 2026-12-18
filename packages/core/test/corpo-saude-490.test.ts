@@ -16,13 +16,19 @@ test("todo campo do corpo que muda o resumo da IA está na lista de saúde (nada
   assert.deepEqual([...C.CAMPOS_CORPO_SAUDE].sort(), ["bodyType", "heightCm", "weightKg"]);
 });
 
-test("a frase do corpo nomeia os três campos como a pessoa os conhece, diz que é saúde e que vai ao resumo da IA", () => {
-  const f = C.FRASE_CORPO_SAUDE;
-  for (const k of C.CAMPOS_CORPO_SAUDE) assert.ok(f.includes(C.PERFIL_ROTULO[k]), `a frase nomeia "${C.PERFIL_ROTULO[k]}"`);
-  assert.match(f, /saúde/);
-  assert.match(f, /consentimento/);
-  assert.match(f, /resumo que a sua IA lê/);
-  assert.match(f, /se você usar uma/);
+test("onde acumula gordura é dado de saúde mas NÃO entra no resumo da IA (a frase diz a verdade de cada campo)", () => {
+  for (const k of C.CAMPOS_CORPO_SO_NO_APP) {
+    assert.ok(!C.CAMPOS_CORPO_SAUDE.includes(k as never));
+    assert.equal(texto({ ...base, [k]: ["barriga", "coxa"] }), texto({ ...base, [k]: [] }), `${k} não muda o resumo`);
+  }
+});
+
+test("a frase nomeia os quatro campos como a pessoa os conhece, o consentimento para dados de saúde e o que vai ao resumo da IA", () => {
+  const f = C.FRASE_CORPO_SAUDE.toLowerCase();
+  for (const k of [...C.CAMPOS_CORPO_SAUDE, ...C.CAMPOS_CORPO_SO_NO_APP]) assert.ok(f.includes(C.PERFIL_ROTULO[k]), `a frase nomeia "${C.PERFIL_ROTULO[k]}"`);
+  assert.match(C.FRASE_CORPO_SAUDE, /^[A-ZÁÉÍÓÚ]/, "começa com maiúscula");
+  assert.match(f, /dados de saúde, sob o seu consentimento para dados de saúde\./);
+  assert.match(f, /vão para o resumo que a sua ia lê, se você usar uma; onde acumula gordura não vai\./);
 });
 
 test("a frase não promete o que o app não faz nem usa palavra proibida", () => {

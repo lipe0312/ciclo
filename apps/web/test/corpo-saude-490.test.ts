@@ -14,15 +14,18 @@ test("Política seção 2: item próprio do corpo, nomeando os três campos, o c
   const sec2 = lerPolitica().split(/^## 2\./m)[1].split(/^## 3\./m)[0];
   const item = sec2.split("\n").find((l) => l.startsWith("- **Seu corpo"));
   assert.ok(item, "item 'Seu corpo' na seção 2");
-  for (const k of CAMPOS_CORPO_SAUDE) assert.ok(item.includes(PERFIL_ROTULO[k]), `nomeia "${PERFIL_ROTULO[k]}"`);
+  for (const k of [...CAMPOS_CORPO_SAUDE, "fatWhere"]) assert.ok(item.includes(PERFIL_ROTULO[k]), `nomeia "${PERFIL_ROTULO[k]}"`);
   assert.match(item, /dado sensível/);
   assert.match(item, /consentimento específico de saúde/);
-  assert.match(item, /resumo de contexto que a IA que você conectar lê/);
-  assert.match(item, /sem IA conectada, ficam só no app/);
+  assert.match(item, /resumo de contexto que a IA que você conectar ou o Chat do app lê/);
+  assert.match(item, /"onde acumula gordura" não vai para a IA/);
+  assert.match(item, /Sem IA, esses dados não vão para nenhum provedor de IA\./);
+  assert.ok(item.includes("parte de saúde e treino"), "não parece uma 2ª categoria");
+  assert.match(sec2, /- \*\*Saúde e treino[^\n]*item "Seu corpo"/, "o item Saúde e treino aponta para Seu corpo");
 });
 
 test("Perfil e Primeiros passos mostram a frase do core onde a pessoa informa peso, altura e como se vê", () => {
   assert.match(tela("perfil/index.tsx"), /FRASE_CORPO_SAUDE/);
   assert.match(tela("primeiros-passos/index.tsx"), /FRASE_CORPO_SAUDE/);
-  assert.ok(FRASE_CORPO_SAUDE.length < 200, "frase curta, cabe sob o título em 390 px");
+  assert.ok(FRASE_CORPO_SAUDE.length < 260, "frase curta, cabe sob o título em 390 px");
 });

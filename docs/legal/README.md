@@ -10,7 +10,7 @@
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
 | [Termos do piloto](termos.md) | `#termos` | 2026-12-12 | `c6f6a67ffb2d73853d914c8fe741c9405bd285125ba10ff21703f492de8cc10a` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-12 | `01a91ee07693174b202327a4a685d887483bd2ef1f6941a628d0d63ca5ee29ea` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-12 | `d65c35e7ccb63c7a98c110f982a79ef52e37c4f0115a8b65803e4ef1ae2735d0` |
 | [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-12 | `110e0edf64006a852bfc85f96294fad17c0378987085a2fc3a8e9ddabf2f1328` |
 | [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-12 | `34c0f3fad97beebd8f64694f8880beb224bc2b366c356b73cf5040ff08c27a5d` |
 <!-- hashes:fim -->
