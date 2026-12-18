@@ -24,13 +24,7 @@
 .cv-mic .mic:not(.rec){background:transparent;color:var(--txt)}
 .cv-voz{margin:0;padding:0 var(--sp-3)}
 
-/* "+" e os atalhos da tela: abre a partir de 0,95 (M4), sólido (sem vidro sobre vidro) */
-.cv-mais{position:relative;flex:none}
-.cv-menu{position:absolute;left:0;bottom:calc(100% + 12px);min-width:min(240px,calc(100vw - 32px));display:grid;gap:2px;padding:6px;border-radius:var(--r);border:1px solid var(--borda);background:var(--sup);box-shadow:var(--sombra-2);transform-origin:left bottom;animation:cv-abre var(--dur-3) var(--ease)}
-.cv-item{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--alvo);padding:0 var(--sp-3);border:0;border-radius:var(--r-btn);background:none;color:var(--txt);font-family:inherit;font-size:15px;font-weight:600;text-align:left;cursor:pointer}
-.cv-item:active{background:var(--sup-2)}
-.cv-item .i{width:20px;height:20px;flex:none}
-@keyframes cv-abre{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
+/* "+" e os atalhos da tela: o menu nasce do botão (lib/ui/menu.tsx, #519) */
 
 /* faixa de gravação: ondas + tempo + "Pronto", no lugar do campo */
 .cv-gravando{flex:1;min-width:0;min-height:var(--alvo);display:flex;align-items:center;gap:var(--sp-3);padding:0 var(--sp-1) 0 var(--sp-3);border-radius:var(--r-chip);background:var(--acc-suave);color:var(--txt);font-size:14px}

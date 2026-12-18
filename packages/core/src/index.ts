@@ -83,6 +83,8 @@ export * from "./aparencia.ts";
 export * from "./graficos.ts";
 export * from "./molas.ts";
 export * from "./dicas.ts";
+export * from "./botao-motion.ts"; // #517 segurar para confirmar e botão que vira progresso (só fração real)
 export * from "./comida-proporcao.ts";
 export * from "./comida-conversa-estado.ts"; // #425 estado da conversa da Comida: claro entra com Desfazer, vago vira prévia, "não comi", sugestões
 export * from "./faixa-aneis.ts";
+export * from "./selecao.ts"; // #516/#519 motion de seleção: aba que desliza, bolinha do Liga, menu que nasce do botão

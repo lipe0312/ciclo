@@ -57,7 +57,7 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
     {!admin && <TokenEspelho />}
 
     <h3 style="margin-top:8px">Apagar minha conta</h3>
-    <p class="small sub">Apaga agora, sem volta: todos os dados, fotos e vídeos, as chaves do Chat, os aparelhos e as passkeys. Pede dois toques e o Face ID.</p>
+    <p class="small sub">Apaga agora, sem volta: todos os dados, fotos e vídeos, as chaves do Chat, os aparelhos e as passkeys. Pede dois toques (ou segurar o botão) e o Face ID.</p>
     {donaComOutras
       ? <div class="note warn"><Icon id="warn" /><span>Você é o dono do app: apague ou passe as outras contas antes. Enquanto houver outras pessoas, ninguém mais administraria convites e resets.</span></div>
       : <>{erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}

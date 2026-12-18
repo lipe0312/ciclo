@@ -12,9 +12,9 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao, transicao };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
-const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi", evolucao: "semi", "treino-cartao": "semi" };
+const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi", evolucao: "semi", "treino-cartao": "semi", transicao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
 const nome = process.argv[2];
 if (!ROTEIROS[nome]) { console.error(`✖ roteiro: ${Object.keys(ROTEIROS).join(" | ")}`); process.exit(2); }
@@ -471,6 +471,16 @@ const avisoVisivel = (c) => c.ev("[...document.querySelectorAll('.hm-avisos>div'
 async function responderFaltas(c) {
   for (let i = 0; i < 7; i++) {
     const t = await avisoVisivel(c);
+    // conta criada no fim da semana (sexta a domingo): se hoje é o último dia de treino, o "Só sobrou hoje?" (compensatório) vem antes das
+    // boas-vindas. Depende da data em que o roteiro roda: responde como a pessoa faria, "Deixar a semana fechar assim", e volta à Hoje.
+    if (/Só sobrou hoje\?/.test(t)) {
+      await c.abrir(`${BASE}/#semana`);
+      ok(await c.esperar("[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Deixar a semana fechar assim')", 10000), "a Semana não mostrou a oferta do compensatório");
+      await c.clicar("Deixar a semana fechar assim");
+      ok(await c.esperar("![...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Deixar a semana fechar assim')", 8000), "a oferta do compensatório não saiu");
+      await c.abrir(`${BASE}/#hoje`); ok(await homePronta(c), "o Hoje não voltou");
+      continue;
+    }
     if (!/Não deu\?/.test(t)) return;
     await c.ev("[...document.querySelectorAll('.hm-avisos button')].find((b) => b.offsetParent && b.textContent.trim() === 'Folga planejada')?.click()");
     ok(await c.esperar(`(${JSON.stringify(t)}) !== ([...document.querySelectorAll('.hm-avisos>div')].find((d) => d.offsetParent)?.innerText ?? '')`, 8000), `a falta não saiu do slot (${t.slice(0, 80)})`);
@@ -482,7 +492,7 @@ async function boasVindas(c) {
     await c.abrir(`${BASE}/#hoje`);
     ok(await homePronta(c), `o Hoje não carregou (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
     await responderFaltas(c);
-    ok(await temCartao(c), "sem o cartão de boas-vindas");
+    ok(await temCartao(c), `sem o cartão de boas-vindas (slot: ${JSON.stringify(await c.ev("[...document.querySelectorAll('.hm-avisos>div')].map((d) => (d.offsetParent ? '*' : '') + d.innerText.slice(0, 60))"))}; servidor: ${JSON.stringify(await boasVindasServidor(c))})`);
   }, c);
   await passo("11. #431 Proteína sem registro: o toque abre a folha (não leva à Comida) com o registro rápido, e fechar volta à Hoje", async () => {
     const rot = "[...document.querySelectorAll('.met')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Proteína:'))";
@@ -1326,6 +1336,7 @@ async function chat(c) {
 }
 
 // ---------- #254 Diário: checkout com histórico sugere a água; digitar "2,5" e salvar grava 2500 ml ----------
+// #536 se o Diário não carregar (esqueleto sem texto), a mensagem do passo 2 mostra a rota e o texto da tela
 async function diario(c) {
   let hoje = ""; // a data da tela, guardada uma vez: virar a meia-noite no meio do roteiro não muda o dia verificado
   let base = null; // data base avaliada uma vez: dia(-1), dia(-2) derivam dela (sem virada de meia-noite)
@@ -1340,7 +1351,7 @@ async function diario(c) {
   }, c);
   await passo("checkout de hoje mostra a água sugerida (2 L, 'média da semana') sem gravar", async () => {
     await c.abrir(`${BASE}/#diario/checkout`);
-    ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), "sem o stepper de água");
+    ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), `sem o stepper de água (${await c.ev("location.hash")} · ${(await c.ev("document.querySelector('#checkout')?.innerText ?? document.querySelector('#app')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 300)})`);
     ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2 L')", 5000), `sugestão: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
     ok((await c.ev("document.querySelector('#checkout')?.innerText")).includes("média da semana"), "sem o rótulo 'média da semana'");
     hoje = await c.ev(HOJE_JS);
@@ -1750,17 +1761,21 @@ async function comida(c) {
     ok(await c.ev("[...document.querySelectorAll('.cm-resumo .cm-col')].every((b) => b.getBoundingClientRect().height <= 110)"), "colunas acima de 110 px");
     ok(await c.ev("(() => { const i = document.querySelector('.cm-resumo .cm-col:not(.vazio) .cm-col-tri i'); return !!i && parseFloat(i.style.height) < 100; })()"), "a coluna devia ser a parte da meta do dia, não relativa à maior refeição");
   }, c);
-  await passo("trocar de dia: seta e arrastar desliza para o lado do dia; hoje não tem próximo", async () => {
+  await passo("trocar de dia: seta e arrastar trocam seco (sem animação dupla); hoje não tem próximo", async () => {
     const rotulo = () => c.ev("document.querySelector('.cm-sel-dia b').textContent");
     igual(await rotulo(), "Hoje");
     ok(await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').disabled"), "Próximo dia devia estar travado em hoje");
+    // o anel já terminou de encher; a troca de dia não pode refazê-lo nem deixar o balão dele aberto com o número do dia anterior (troca por teclado também)
+    ok(await c.esperar("!document.getAnimations().some((x) => x.animationName === 'grAnel' && x.playState === 'running')", 6000), "o anel não terminou de encher na abertura");
+    await c.ev("window.__anel = document.querySelector('.cm-resumo .gr-anel'); document.querySelector('.cm-resumo .gr-p-anel').click()");
+    ok(await c.esperar("!document.querySelector('.cm-resumo .gr-tip').hidden", 3000), "o balão do anel não abriu");
     await c.ev("document.querySelector('[aria-label=\"Dia anterior\"]').click()");
     ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Ontem'", 4000), "a seta não foi para ontem");
-    ok(await c.ev("document.querySelector('.cm-thread').dataset.desliza === 'esq' && document.querySelector('.cm-resumo').dataset.desliza === 'esq'"), "ontem devia entrar pela esquerda");
-    ok(await c.esperar("!document.querySelector('.cm-thread').dataset.desliza", 3000), "a marca do deslize devia sair depois da troca");
+    ok(await c.esperar("document.querySelector('.cm-resumo .gr-tip').hidden", 3000), "o balão do anel devia fechar ao trocar de dia");
+    ok(await c.ev("document.querySelector('.cm-resumo .gr-anel') === window.__anel && !document.getAnimations().some((x) => x.animationName === 'grAnel' && x.playState === 'running')"), "o anel remontou ou encheu de novo na troca de dia");
+    ok(await c.ev("!document.querySelector('[data-desliza]') && !document.getAnimations().some((x) => /desliza|cm-entra/.test(x.animationName || ''))"), "a troca de dia devia ser seca (sem deslize nem re-entrada dos itens)");
     await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').click()");
     ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Hoje'", 4000), "a seta não voltou para hoje");
-    ok(await c.ev("document.querySelector('.cm-thread').dataset.desliza === 'dir'"), "o dia seguinte devia entrar pela direita");
     // arrastar para a direita volta um dia (gesto de toque na conversa)
     await c.ev(`(() => { const t = document.querySelector('.cm-thread'), p = (tipo, x) => t.dispatchEvent(new PointerEvent(tipo, { pointerType: 'touch', pointerId: 7, clientX: x, clientY: 300, bubbles: true }));
       p('pointerdown', 80); p('pointerup', 260); })()`);
@@ -1887,5 +1902,88 @@ async function conta(c) {
     await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "Esc não fechou a folha");
+  }, c);
+}
+
+// ---------- #524 transição "crescer do elemento": abrir e voltar 3 vezes, de origens diferentes, anima todas as vezes ----------
+// O bug: o `.finished.then(limpar)` ficou num comentário; o view-transition-name ficava preso na origem e a transição seguinte, de
+// outra origem, abortava ("Snapshot capture failed"). Aqui: menu da conta (avatar) e a caixa de métrica da Hoje, alternando.
+// O headless não tem foco de janela (podeCrescer exige document.hasFocus()): Emulation.setFocusEmulationEnabled liga o foco.
+async function transicao(c) {
+  const ESC = async () => {
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  };
+  const PRESO = "[...document.querySelectorAll('[style*=\"view-transition-name\"]')].filter((e) => e.style.viewTransitionName).length === 0 && !/\\bvt-/.test(document.documentElement.className)";
+  await passo("abre a Hoje com foco emulado e conta as transições (ready resolvido = animou)", async () => {
+    await abrirNoCenario(c, "hoje");
+    ok(await c.esperar("!!document.querySelector('.avatar-btn') && !!document.querySelector('.met')", 12000), `Hoje sem avatar ou caixa: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
+    await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    ok(await c.esperar("document.hasFocus() && typeof document.startViewTransition === 'function'", 3000), "sem foco emulado ou sem View Transition");
+    // aquece: a 1ª abertura pode sair antes de o movimento e o menu baixarem (sobe direto, por desenho); não conta
+    await c.ev("document.querySelector('.avatar-btn').click()"); ok(await c.esperar("!!document.querySelector('.sheet.open')", 5000), "o menu não abriu");
+    await ESC(); ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "Esc não fechou"); await sleep(1200);
+    await c.ev("(() => { window.__vt = []; const o = document.startViewTransition.bind(document); document.startViewTransition = (f) => { const t = o(f); const r = { ok: null, cls: document.documentElement.className }; window.__vt.push(r); t.ready.then(() => { r.ok = true; }, (e) => { r.ok = String(e?.message ?? e); }); return t; }; })()");
+  }, c);
+  const ORIGENS = [["menu da conta", ".avatar-btn"], ["caixa de métrica", ".met"], ["menu da conta", ".avatar-btn"]];
+  for (const [i, [nomeOrigem, sel]] of ORIGENS.entries()) {
+    await passo(`ciclo ${i + 1}: abre pela ${nomeOrigem}, fecha, e nada fica preso`, async () => {
+      const antes = await c.ev("window.__vt.length");
+      await c.ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); window.__orig = b; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); })()`);
+      ok(await c.esperar("!!document.querySelector('.sheet.open')", 5000), `a folha não abriu pela ${nomeOrigem}`);
+      ok(await c.esperar(PRESO, 3000), `nome de transição preso depois de abrir: ${await c.ev("document.documentElement.className")}`);
+      await sleep(300); // deixa a abertura assentar antes de fechar (como um toque de verdade)
+      igual(await c.ev("(() => { const b = document.querySelector('.sheet.open [aria-label=Fechar]'); if (!b) return 'sem Fechar'; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); return 'ok'; })()"), "ok", "o Fechar da folha");
+      ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "o Fechar não fechou a folha");
+      ok(await c.esperar(PRESO, 3000), `nome de transição preso depois de fechar (${await c.ev("[...document.querySelectorAll('[style*=\"view-transition-name\"]')].map((e) => e.className).join(',')")})`);
+      ok(await c.esperar(`window.__vt.length >= ${antes + 2} && window.__vt.slice(${antes}).every((r) => r.ok !== null)`, 4000), `a transição não rodou (${await c.ev("JSON.stringify({ vt: window.__vt, foco: document.hasFocus(), w: innerWidth, ativo: document.activeElement?.className, conectada: window.__orig?.isConnected, rect: JSON.stringify(window.__orig?.getBoundingClientRect()), graf: document.documentElement.dataset.graf, reduz: matchMedia('(prefers-reduced-motion: reduce)').matches })")})`);
+      const falhas = await c.ev(`window.__vt.slice(${antes}).filter((r) => r.ok !== true).map((r) => r.ok)`);
+      igual(falhas, [], `transição abortada no ciclo ${i + 1}`);
+    }, c);
+  }
+  await passo("Esc durante a abertura do menu e o fechamento logo em seguida: a limpeza da 1ª não apaga a 2ª e nada fica preso", async () => {
+    await c.ev("window.__vt = []");
+    await c.ev("(() => { const b = document.querySelector('.avatar-btn'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); })()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')", 5000), "o menu não abriu");
+    // Esc no meio da abertura; 2 quadros depois o fechamento ainda tem que estar marcado (antes, a limpeza da abertura apagava na hora)
+    const meio = await c.ev("new Promise((ok) => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); requestAnimationFrame(() => requestAnimationFrame(() => ok({ cls: document.documentElement.className, nome: document.querySelector('.sheet')?.style.viewTransitionName ?? '' }))); })");
+    ok(/vt-folha-sai/.test(meio.cls), `o fechamento perdeu as classes logo depois do Esc no meio: ${JSON.stringify(meio)}`);
+    ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "Esc não fechou durante a abertura");
+    ok(await c.esperar(PRESO, 3000), `nome de transição preso depois do Esc no meio: ${await c.ev("document.documentElement.className")}`);
+    await sleep(300);
+    await c.ev("(() => { const b = document.querySelector('.avatar-btn'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); })()");
+    ok(await c.esperar("!!document.querySelector('.sheet.open')", 5000), "o menu não reabriu");
+    ok(await c.esperar(PRESO, 3000), "nome preso na reabertura");
+    ok(await c.esperar("window.__vt.length > 0 && window.__vt.at(-1).ok !== null", 3000), "a reabertura não teve transição");
+    igual(await c.ev("window.__vt.at(-1).ok"), true, "a reabertura depois do Esc no meio abortou");
+    await ESC(); ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "Esc não fechou");
+    ok(await c.esperar(PRESO, 3000), "nome preso no fim");
+  }, c);
+  await semBarraFantasma(c); // #521
+}
+// #521 a barra vazia abaixo da pílula no PWA: a folha fechada (vazia, ~38 px) ficava a 8 px + safe-area do fundo e não saía inteira da
+// tela. Com safe-area de 34 px emulada (iPhone), abrir e fechar o login 5 vezes: uma barra fixa só e nenhuma folha fechada dentro da tela.
+async function semBarraFantasma(c) {
+  await passo("safe-area de 34 px: abre e fecha o login 5 vezes (pelo link e pelo voltar) sem barra extra abaixo da pílula", async () => {
+    const r = await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+    ok(!r?.error, `o Chrome não emulou a safe-area: ${JSON.stringify(r?.error ?? r)}`);
+    const medir = "(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom)'; document.body.append(d); const h = d.getBoundingClientRect().height; d.remove(); return h; })()";
+    igual(await c.ev(medir), 34, "env(safe-area-inset-bottom) emulado");
+    for (let i = 0; i < 5; i++) {
+      await c.abrir(`${BASE}/#entrar`);
+      ok(await c.esperar("location.hash === '#entrar'", 5000), "o login não abriu");
+      if (i % 2) await c.ev("history.back()"); else await c.abrir(`${BASE}/#hoje`);
+      ok(await c.esperar("location.hash === '#hoje' && !!document.querySelector('nav.bottom')", 10000), `não voltou ao app (${await c.hash()})`);
+      if (i === 2) { // e uma folha aberta e fechada no meio
+        await c.ev("document.querySelector('.avatar-btn')?.click()"); ok(await c.esperar("!!document.querySelector('.sheet.open')", 4000), "a folha não abriu");
+        await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "Esc não fechou a folha");
+      }
+      await sleep(400); // a folha desce em 170 ms
+      igual(await c.ev("[...document.querySelectorAll('nav.bottom')].filter((n) => getComputedStyle(n).position === 'fixed' && getComputedStyle(n).display !== 'none').length"), 1, `barras fixas no rodapé (volta ${i + 1})`);
+      igual(await c.ev("[...document.querySelectorAll('.sheet:not(.open)')].filter((s) => s.getBoundingClientRect().top < innerHeight).map((s) => Math.round(innerHeight - s.getBoundingClientRect().top))"), [], `folha fechada aparecendo no rodapé (px dentro da tela, volta ${i + 1})`);
+      ok(await c.ev("[...document.querySelectorAll('nav.bottom .pil-nm')].every((e) => e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility !== 'hidden')"), "rótulo de aba escondido");
+    }
   }, c);
 }

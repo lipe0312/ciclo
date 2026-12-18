@@ -8,9 +8,24 @@ import { Painel } from "../../lib/ui/painel.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
 import { IconeTema } from "../../lib/aparencia/botao-tema.tsx"; // a amostra só pinta a página: nada grava na conta
+import { useProgresso } from "../../lib/ui/progresso.ts";
+import { toast } from "../../lib/aviso/toast.tsx";
 import "./catalogo.css";
 
 const TEMAS = ["reishi", "trufa", "lume", "enoki", "musgo"] as const;
+
+/** #517 segurar para confirmar e botão que vira progresso (passos 2 e 6 do vídeo): a amostra só mostra, nada grava. */
+function AmostraMotion() {
+  const p = useProgresso();
+  const simula = () => { let n = 0; const passo = () => { n++; p.de(n, 4); if (n < 4) setTimeout(passo, 350); else setTimeout(() => void p.pronto(), 300); }; p.de(0, 4); setTimeout(passo, 350); };
+  return <>
+    <p class="kicker">segurar · progresso (#517)</p>
+    <div class="cat-fila">
+      <Botao v="perigo" segurar={() => toast("Confirmado segurando")} onClick={() => toast("Toque curto: a alternativa (2 toques)")}>Segure para apagar</Botao>
+      <Botao progresso={p.valor} onClick={simula}>Simular 4 páginas</Botao>
+    </div>
+  </>;
+}
 
 export default function Catalogo() {
   const raiz = document.documentElement;
@@ -31,6 +46,7 @@ export default function Catalogo() {
         <Botao v="pri" grande cheio>Começar treino<Icon id="arrow" /></Botao>
         <p class="kicker">estados</p>
         <div class="cat-fila"><Botao carregando>Salvando</Botao><Botao disabled>Desabilitado</Botao><Botao motivo="Preencha o nome antes">Com motivo</Botao><Botao v="perigo" cls="armado">Confirmar</Botao></div>
+        <AmostraMotion />
         <p class="kicker">link</p>
         <Botao href="#catalogo" v="texto">Ver tudo<Icon id="arrow" /></Botao>
       </Cartao>

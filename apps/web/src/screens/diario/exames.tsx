@@ -21,7 +21,9 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
 import { Estado, avisarErro, textoDoErro } from "../../lib/aviso/index.tsx";
-import { classeBotao } from "../../lib/ui/botao.tsx";
+import { EncheBotao, classeBotao } from "../../lib/ui/botao.tsx";
+import { useProgresso } from "../../lib/ui/progresso.ts";
+import { PROGRESSO } from "@ciclo/core";
 
 const dia = (ms: number) => new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" }).format(new Date(ms)).replace(".", "");
 const ST: Record<string, string> = { dentro: "dentro da referência", fora: "fora da referência", sem_referencia: "sem referência no laudo" };
@@ -97,6 +99,7 @@ function PreviaExame({ p, busy, onEnviar, onCancelar }: { p: Previa; busy: boole
 export function FormExame({ inicial }: { inicial: string }) {
   const [label, setLabel] = useState(inicial), [text, setText] = useState(""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
   const [previa, setPrevia] = useState<Previa | null>(null);
+  const lendo = useProgresso(); // #517 o "Escolher PDF" enche pelas páginas lidas (progresso real)
   /** Roda o filtro no aparelho (texto e nome do exame) e abre a prévia. */
   function conferir(t = text, l = label) {
     if (!t.trim()) return toast("Cole o texto ou escolha um PDF");
@@ -114,14 +117,15 @@ export function FormExame({ inicial }: { inicial: string }) {
     catch { setBusy(false); setMsg("O app foi atualizado: feche e abra o Ciclo de novo para ler o PDF (ou cole o texto)."); return; }
     try {
       const { pdfText } = mod;
-      const r = await pdfText(f, C.EXAM_MAX_TEXT);
+      const r = await pdfText(f, C.EXAM_MAX_TEXT, lendo.de);
       if (!r.text) { setMsg("Não achei texto no PDF (é foto/escaneado?). Cole o texto do laudo."); return; }
       const nome = label || f.name.replace(/\.pdf$/i, "").slice(0, 80);
       setText(r.text); setLabel(nome);
+      await lendo.pronto(PROGRESSO.seguirMs); // #517 fecha o ciclo à vista (enche → Pronto) antes de a prévia tirar o seletor da tela
       conferir(r.text, nome);
       setMsg(`${r.pages} página(s) lidas${r.truncated ? " (cortado no limite)" : ""}.`);
     } catch { setMsg("Não consegui ler este PDF. Cole o texto do laudo."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); lendo.zera(); }
   }
   async function enviar() {
     if (!previa) return;
@@ -136,8 +140,8 @@ export function FormExame({ inicial }: { inicial: string }) {
     {previa ? <PreviaExame p={previa} busy={busy} onEnviar={enviar} onCancelar={cancelar} /> : <><p class="small sub ex-mt4">O PDF é lido aqui no aparelho e não é guardado. Só o texto vai para o Chat e é apagado depois da análise (no máximo 7 dias). Fica o resumo.</p>
         <label class="f ex-mt12" for="exLabel">Nome</label>
         <input class="input" id="exLabel" maxLength={80} placeholder="ex.: Exame de sangue de outubro" value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
-        <label class={classeBotao({ cheio: true, cls: "ex-file ex-mt12" })}><Icon id="plus" />Escolher PDF (até 5 MB)
-          <input type="file" accept="application/pdf" class="ex-file-in" disabled={busy} onChange={(e) => { pickPdf(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} /></label>
+        <label class={classeBotao({ cheio: true, cls: `ex-file ex-mt12 com-enche${lendo.valor === "pronto" ? " pronto" : ""}` })}><span class="botao-rot"><Icon id="plus" />Escolher PDF (até 5 MB)</span>
+          <EncheBotao p={lendo.valor} /><input type="file" accept="application/pdf" class="ex-file-in" disabled={busy} onChange={(e) => { pickPdf(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} /></label>
         {msg && <p class="small ex-mt8" role="status">{msg}</p>}
         <label class="f ex-mt12" for="exText">Texto do laudo</label>
         <textarea class="input" id="exText" rows={6} maxLength={C.EXAM_MAX_TEXT} placeholder="ou cole aqui o texto do laudo" value={text} onInput={(e) => setText(e.currentTarget.value)} />
