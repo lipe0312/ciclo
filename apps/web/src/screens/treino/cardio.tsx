@@ -4,10 +4,10 @@
 // "Desfazer" por 5 s (decisao-comida §2.6): apaga na hora e o Desfazer registra a mesma sessão de novo.
 import { useState } from "preact/hooks";
 import { C, S, calc, commit, dates, today } from "../../lib/store/index.ts";
-import { send } from "../../lib/api/index.ts";
+import { HttpError, send } from "../../lib/api/index.ts";
 import { Chip, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
-import { comDesfazer } from "../../lib/aviso/index.tsx";
+import { avisarErro, comDesfazer } from "../../lib/aviso/index.tsx";
 import { pulsa } from "../../lib/dicas/index.ts";
 import { fmt, longDate, uid } from "../../lib/util.ts";
 import { cardioMinutosPorDia } from "@ciclo/core/treino-abas";
@@ -25,16 +25,37 @@ const LETRA = ["S", "T", "Q", "Q", "S", "S", "D"];
 const modOf = (type: string) => C.isEsporte(type) ? C.MODALIDADES.find((m) => m.esporte)!.id : C.MODALIDADES.some((m) => m.id === type) ? type : C.MODALIDADES[0].id;
 const iconeDe = (type: string) => C.MODALIDADES.find((m) => m.id === modOf(type))?.icon ?? "run";
 
-const postar = (e: C.CardioEntry) => send<{ id: string }>("POST", "/api/cardio", { date: e.date, type: e.type, minutes: e.minutes, intensity: e.intensity, distanceKm: e.distanceKm })
-  .then((r) => { if (r?.id) { e.id = r.id; commit(); } }).catch(() => {});
+// #430 Fila por sessão: o POST de cada registro fica guardado; apagar espera ele (com o id do servidor), e o Desfazer só reposta
+// se o DELETE deu certo. Erro do servidor tira o registro da tela (o toast do erro já sai pelo `send`); nada é engolido calado.
+const posts = new WeakMap<C.CardioEntry, Promise<string | null>>();
+const tirar = (e: C.CardioEntry) => { S.week.cardio = S.week.cardio.filter((x) => x !== e); commit(); };
+function postar(e: C.CardioEntry) {
+  const p = send<{ id: string }>("POST", "/api/cardio", { date: e.date, type: e.type, minutes: e.minutes, intensity: e.intensity, distanceKm: e.distanceKm })
+    .then((r) => { if (r?.id) { e.id = r.id; commit(); return r.id; } return null; }) // null: sem rede, foi para a fila e sai quando voltar
+    .catch(() => { tirar(e); avisarErro("O cardio não foi salvo. Confira os valores e registre de novo."); return null; });
+  posts.set(e, p);
+  return p;
+}
+/** Apaga no servidor depois do POST pendente. true = apagado (ou na fila com o id certo); false = ficou como estava. */
+async function apagar(e: C.CardioEntry): Promise<boolean> {
+  const pend = posts.get(e);
+  const sid = pend ? await pend : e.id;
+  if (!sid) { // o registro ainda está na fila offline: sem o id do servidor não dá para apagar agora
+    if (pend) avisarErro("Sem conexão: este cardio ainda não chegou ao servidor. Apague quando o sinal voltar.");
+    return false;
+  }
+  try { await send("DELETE", `/api/cardio/${encodeURIComponent(sid)}`); return true; }
+  catch (x) { return x instanceof HttpError && x.status === 404; } // já não existia = apagado; outro erro já avisou pelo `send`
+}
+const numeroKm = (s: string) => (/^\s*\d+(?:[.,]\d+)?\s*$/.test(s) ? parseFloat(s.replace(",", ".")) : NaN);
 
 export function Cardio() {
   const [type, setType] = useState(C.MODALIDADES[0].id), [minutes, setMinutes] = useState(30), [intensity, setIntensity] = useState<C.Intensity>("zona2"), [km, setKm] = useState("");
   const c = C.CARDIO_BY_ID[type], hasKm = c.units.includes("km"), mod = modOf(type), esporte = !!C.MODALIDADES.find((m) => m.id === mod)?.esporte;
   const pick = (id: string) => { setType(id); if (!C.CARDIO_BY_ID[id].units.includes("km")) setKm(""); if (C.isEsporte(id) && intensity === "zona2") setIntensity("moderado"); };
-  const kmNum = parseFloat(km.replace(",", "."));
+  const kmNum = numeroKm(km);
   const draft = { type, minutes, intensity, distanceKm: hasKm && km.trim() && Number.isFinite(kmNum) ? kmNum : null };
-  const err = C.checkCardio(draft) ?? (km.trim() && hasKm && !Number.isFinite(kmNum) ? "Distância inválida: use números, como 4,2." : null);
+  const err = C.checkCardio(draft) ?? (km.trim() && hasKm && !Number.isFinite(kmNum) ? "Distância só com números, como 4,2 (sem letras)." : null);
   const kg = calc().weightKg;
   const w = C.cardioWeekSummary(S.week.cardio, dates[0], dates[6], kg);
   const save = (ev: Event) => {
@@ -45,11 +66,14 @@ export function Cardio() {
     setKm(""); toast("Cardio registrado · conta na semana");
   };
   const del = (e: C.CardioEntry) => {
-    S.week.cardio = S.week.cardio.filter((x) => x.id !== e.id); commit();
-    send("DELETE", `/api/cardio/${encodeURIComponent(e.id)}`).catch(() => {});
+    tirar(e);
+    const apagou = apagar(e).then((ok) => { if (!ok && !S.week.cardio.includes(e)) { S.week.cardio = [...S.week.cardio, e]; commit(); } return ok; });
     comDesfazer(`${cardioName(e.type)} de ${longDate(e.date)} apagado`, () => {
-      const volta: C.CardioEntry = { ...e, id: uid() };
-      S.week.cardio = [...S.week.cardio, volta]; commit(); void postar(volta);
+      void apagou.then((ok) => { // só reposta o que de fato saiu do servidor: nunca duplica
+        if (!ok) return;
+        const volta: C.CardioEntry = { ...e, id: uid() };
+        S.week.cardio = [...S.week.cardio, volta]; commit(); void postar(volta);
+      });
     });
   };
   const porDia = cardioMinutosPorDia(S.week.cardio, dates, today), longos = dates.map((d) => longDate(d));
@@ -70,7 +94,7 @@ export function Cardio() {
         <p class="tiny sub cd-desc">{C.INTENSITIES[intensity].desc}</p>
         <p class="small num cd-kcal">≈ {fmt(C.cardioKcalOf({ type, intensity, minutes }, kg))} kcal <span class="sub">(estimativa: MET × peso × tempo, Compendium of Physical Activities)</span></p>
         {err && <Dica estado="atencao" role="alert" cls="cd-erro">{err}</Dica>}
-        <Botao v="pri" grande cheio cls="cd-go" onClick={save} disabled={!!err}><Icon id="check" />Registrar</Botao></Cartao></div>
+        <Botao v="pri" grande cheio cls="cd-go" onClick={save} motivo={err}><Icon id="check" />Registrar</Botao></Cartao></div>
       <div class="stack">
         <CartaoGrafico titulo="Cardio da semana" valor={`${w.minutes} min`} nome="o cardio da semana"
           sub={<span class="num">{w.sessions} {w.sessions === 1 ? "sessão" : "sessões"}{w.km ? ` · ${fmt(w.km, 1)} km` : ""} · ≈ {fmt(w.kcal)} kcal</span>}
@@ -78,7 +102,7 @@ export function Cardio() {
           depois={hojeKcal > 0 ? <p class="small num">Gasto do cardio hoje: <b>≈ {fmt(hojeKcal)} kcal</b> <span class="sub">(soma no gasto do dia)</span></p> : <p class="small sub">Nenhum cardio hoje.</p>}>
           <Colunas values={porDia} rotulos={LETRA} rotulosLongos={longos} nome="Minutos de cardio por dia" unit=" min" rotulosTodos semRegistroTxt="ainda não chegou" />
         </CartaoGrafico>
-        <Cartao cls="linhas"><h2 class="cd-h">Registros da semana</h2>{registros.length ? registros.map((e) =>
+        <Cartao cls="linhas cd-regs"><h2 class="cd-h">Registros da semana</h2>{registros.length ? registros.map((e) =>
           <div class="cd-reg" key={e.id}><Linha icone={iconeDe(e.type)} titulo={cardioName(e.type)} sub={`${longDate(e.date)} · ${cardioLine(e)} · ≈ ${fmt(C.cardioKcalOf(e, kg))} kcal`} />
             <BotaoIcone rotulo={`Apagar ${cardioName(e.type)} de ${longDate(e.date)}`} icone="x" onClick={() => del(e)} /></div>)
           : <p class="small sub">Nenhum cardio nesta semana. O que você registrar aparece aqui e soma no gasto do dia.</p>}</Cartao>

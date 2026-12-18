@@ -38,3 +38,14 @@
 
 /* Detalhe do exercício: o título "Suas cargas" acima do cartão da Evolução (#424) */
 .det-h{margin:var(--sp-2) 0 var(--sp-2)}
+/* Filtros da biblioteca: no celular um botão abre a folha; do tablet para cima ficam na tela, quebrando linha (sem rolagem lateral) */
+.bib-filtros{gap:var(--sp-3)}
+.bib-filtros .f{display:block;margin-bottom:var(--sp-1)}
+.bib-filtrar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-2b)}
+.bib-ativos{min-width:0}
+.bib-inline{display:none}
+.bib-ver{margin-top:var(--sp-4)}
+@media (min-width:720px){.bib-filtrar{display:none}.bib-inline{display:block}}
+.cartao.cd-regs{padding:var(--sp-4)}
+/* alternativas de força em linhas: sem o recuo herdado de nav (a linha encosta no padding do cartão, como no resto) */
+.cartao nav.alt-linhas{display:block;padding:0;margin-top:var(--sp-1)}

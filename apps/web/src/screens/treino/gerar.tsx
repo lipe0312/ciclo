@@ -8,7 +8,7 @@ import { gymById, mName } from "../../lib/store/regras.ts";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Icon, Seg, Chip, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
-import { acaoDia, diaDe, getFalhaSemana, getSemana, garantirSemana } from "../semana/estado.ts";
+import { acaoDia, adotarSemana, diaDe, getSemana, garantirSemana, lerSemana } from "../semana/estado.ts";
 import { diaCurto } from "../semana/folhas.tsx";
 import { estadoEtapas, etapasGeracao } from "@ciclo/core/treino-abas";
 import type { FaseGeracao } from "@ciclo/core/treino-abas";
@@ -17,7 +17,7 @@ import "./gerar.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
 type Fase = "perguntas" | Exclude<FaseGeracao, "pronto">;
-interface Rasc { date: string; livres: string[]; estilo: "livre" | "maquina" | null; leve: boolean; adiantar: C.MuscleId | null; fase: Fase; erro: string | null }
+interface Rasc { date: string; livres: string[]; estilo: "livre" | "maquina" | null; leve: boolean; adiantar: C.MuscleId | null; fase: Fase; erro: string | null; /** altura da folha nas perguntas: o "Gerando" guarda a mesma (sem salto) */ altura: number | null }
 let rasc: Rasc | null = null;
 /** Cada "Gerar" ganha um número; Cancelar (ou fechar a folha) antes de o pedido sair troca o número e a leitura em curso é ignorada. */
 let pedido = 0;
@@ -28,16 +28,16 @@ export function aparelhosDoDia(groups: C.Group[], equipment: string[]): C.Equipm
   return C.EQUIPMENT.filter((q) => equipment.includes(q.id) && usa.has(q.id));
 }
 
-export function abrirGerarOutro(date: string = today) {
+export function abrirGerarOutro(date: string = today, de?: Element | null) {
   const d = diaDe(date);
-  if (!d) { void garantirSemana().then(() => abrirGerarOutro(date)); return toast("Carregando a semana…"); }
+  if (!d) { void garantirSemana().then(() => abrirGerarOutro(date, de)); return toast("Carregando a semana…"); }
   const gym = gymById(d.gymId)?.equipment ?? [];
   const todos = aparelhosDoDia(d.plan?.groups ?? ["sup", "inf"], gym).map((q) => q.id);
   const o = d.opts;
-  rasc = { date, livres: todos.filter((q) => !o.ocupados?.includes(q)), estilo: o.estilo ?? null, leve: !!o.leve, adiantar: o.adiantar ?? null, fase: "perguntas", erro: null };
+  rasc = { date, livres: todos.filter((q) => !o.ocupados?.includes(q)), estilo: o.estilo ?? null, leve: !!o.leve, adiantar: o.adiantar ?? null, fase: "perguntas", erro: null, altura: null };
   const meu = rasc;
   // fechar a folha enquanto relê a semana = cancelar; com o pedido já no servidor, ele termina e o dia muda do mesmo jeito
-  openSheet(() => <Gerar />, () => { if (rasc === meu) { if (meu.fase === "ler") pedido++; rasc = null; } });
+  openSheet(() => <Gerar />, () => { if (rasc === meu) { if (meu.fase === "ler") pedido++; rasc = null; } }, de ? { de } : {});
 }
 
 function opcoesDe(r: Rasc, todos: string[]): C.DayOpts {
@@ -53,11 +53,13 @@ function opcoesDe(r: Rasc, todos: string[]): C.DayOpts {
 async function gerar(todos: string[]) {
   const r = rasc; if (!r || !getSemana()) return;
   const meu = ++pedido;
+  r.altura = document.querySelector(".sheet .ger-folha")?.getBoundingClientRect().height ?? null;
   r.fase = "ler"; r.erro = null; commit();
-  await garantirSemana(true); // etapa "lendo sua semana": nada gravado ainda
-  if (meu !== pedido || rasc !== r) return; // cancelou
-  const falha = getFalhaSemana();
-  if (falha) { r.fase = "perguntas"; r.erro = falha === "offline" ? "Sem conexão: nada mudou. Tente de novo quando o sinal voltar." : "Não deu para ler a semana: nada mudou. Tente de novo."; commit(); return; }
+  // etapa "lendo sua semana": lê sem gravar; cancelou no meio = a resposta é jogada fora (nem estado, nem cache, nem versão)
+  const lida = await lerSemana();
+  if (meu !== pedido || rasc !== r) return;
+  if ("falha" in lida) { r.fase = "perguntas"; r.erro = lida.falha === "offline" ? "Sem conexão: nada mudou. Tente de novo quando o sinal voltar." : "Não deu para ler a semana: nada mudou. Tente de novo."; commit(); return; }
+  adotarSemana(lida.week);
   r.fase = "escolher"; commit();
   const ok = await acaoDia(r.date, { action: "outro", opts: opcoesDe(r, todos) }, "Treino gerado de novo");
   if (!ok) { if (rasc === r) { r.fase = "perguntas"; r.erro = "O treino não mudou. Confira a conexão e toque em Gerar de novo."; commit(); } return; }
@@ -90,9 +92,10 @@ function Gerando({ r, todos }: { r: Rasc; todos: C.Equipment[] }) {
     <ol class="ger-etapas" aria-label="Etapas">{etapas.map((e) =>
       <li key={e.id} class={`ger-et ${e.estado}`}><Dica estado={e.estado === "feito" ? "feito" : "falta"}>{e.texto} <span class="sub">· {PALAVRA[e.estado]}</span></Dica></li>)}</ol>
     <p class="sr" role="status">{r.fase === "ler" ? "Lendo sua semana" : "Escolhendo os exercícios"}</p>
-    {r.fase === "ler"
-      ? <Botao cheio cls="ger-go" onClick={cancelar}><Icon id="x" />Cancelar</Botao>
-      : <Dica estado="info" texto cls="ger-nota">O pedido já está no servidor: não dá mais para cancelar. Leva só alguns segundos.</Dica>}
+    {/* o Cancelar fica no mesmo lugar nas duas fases (P1); com o pedido no servidor ele desabilita e diz por quê (P9) */}
+    <div class="ger-pe">
+      {r.fase !== "ler" && <Dica estado="info" texto cls="ger-nota" id="gNota">O pedido já está no servidor: não dá mais para cancelar. Leva só alguns segundos.</Dica>}
+      <Botao cheio cls="ger-go" onClick={cancelar} motivo={r.fase !== "ler" && "O pedido já está no servidor: não dá mais para cancelar."} aria-describedby={r.fase !== "ler" ? "gNota" : undefined}><Icon id="x" />Cancelar</Botao></div>
   </>;
 }
 
@@ -104,13 +107,14 @@ function Gerar() {
   const todos = aparelhosDoDia(plan?.groups ?? ["sup", "inf"], gym?.equipment ?? []);
   const ids = todos.map((q) => q.id);
   const kicker = `Gerar outro treino · ${r.date === today ? "hoje" : diaCurto(r.date)}`;
-  if (r.fase !== "perguntas") return <><SheetHead kicker={kicker} title="Gerando seu treino" /><Gerando r={r} todos={todos} /></>;
+  // a folha guarda a altura entre perguntas e "Gerando" (sem salto, CLS): .ger-folha tem altura mínima fixa
+  if (r.fase !== "perguntas") return <div class="ger-folha ger-gerando ger-altura" style={r.altura ? `min-height:${Math.round(r.altura)}px` : undefined}><SheetHead kicker={kicker} title="Gerando seu treino" /><Gerando r={r} todos={todos} /></div>;
   const sugerido = plan ? C.sugerirAdiantar(s, plan, S.profile.priorities) : null;
   const doDia = plan ? C.MUSCLE_IDS.filter((m) => (plan.perMuscle[m] ?? 0) > 0 || m === sugerido) : [];
   const up = (p: Partial<Rasc>) => { Object.assign(r, p, { erro: null }); commit(); };
   const toggle = (id: string) => up({ livres: r.livres.includes(id) ? r.livres.filter((x) => x !== id) : [...r.livres, id] });
   const ocup = ids.length - ids.filter((q) => r.livres.includes(q)).length;
-  return <><SheetHead kicker={kicker} title={plan?.name ?? "Treino"} />
+  return <div class="ger-folha ger-altura"><SheetHead kicker={kicker} title={plan?.name ?? "Treino"} />
     <p class="ger-intro tiny sub">Tudo opcional · respeita o volume da semana (2× por músculo, sem dobrar).</p>
     <div class="stack ger">
       {ids.length > 0 && <div><span class="f" id="gLivres">Quais aparelhos estão livres? <span class="sub tiny">desmarque os ocupados{ocup ? ` (${ocup})` : ""}</span></span>
@@ -122,5 +126,5 @@ function Gerar() {
           <option value="">Nenhum</option>{doDia.map((m) => <option key={m} value={m}>{mName(m)}{m === sugerido ? " · atrás na semana (sugerido)" : ""}</option>)}</select></div>
     </div>
     {r.erro && <Dica estado="atencao" role="alert" cls="ger-nota">{r.erro}</Dica>}
-    <Botao v="pri" cheio cls="ger-go" onClick={() => gerar(ids)}><Icon id="cycle" />Gerar outro treino</Botao></>;
+    <Botao v="pri" cheio cls="ger-go" onClick={() => gerar(ids)}><Icon id="cycle" />Gerar outro treino</Botao></div>;
 }

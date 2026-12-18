@@ -18,20 +18,27 @@ import { Estado } from "../../lib/aviso/estado.tsx";
 import "./abas.css";
 
 interface Ses { id: string; date: string; startedAt: number; finishedAt: number | null; closedBy: string | null; name: string | null; sets: number; volume: number; prs: { exerciseId: string; kind: string; value: number; prev: number }[] }
+type Falha = null | { k: "sessoes"; before: number | null } | { k: "cardio" };
 const PR_TXT: Record<string, string> = { e1rm: "e1RM", carga: "carga", reps: "reps", tempo: "tempo" };
 const iconeCardio = (type: string) => C.MODALIDADES.find((m) => m.id === type)?.icon ?? (C.isEsporte(type) ? "ball" : "run");
 
 export function Historico() {
-  const [sess, setSess] = useState<Ses[]>([]), [next, setNext] = useState<number | null>(null), [cardio, setCardio] = useState<C.CardioEntry[]>(S.week.cardio), [busy, setBusy] = useState(SERVER), [fail, setFail] = useState(false);
+  const [sess, setSess] = useState<Ses[]>([]), [next, setNext] = useState<number | null>(null), [cardio, setCardio] = useState<C.CardioEntry[]>(S.week.cardio), [busy, setBusy] = useState(SERVER), [fail, setFail] = useState<Falha>(null);
+  // #430 cada consulta guarda a própria falha: "Tentar de novo" refaz exatamente a que falhou (a página de treinos ou o cardio)
+  const loadCardio = async () => {
+    setBusy(true); setFail(null);
+    try { setCardio((await api<{ cardio: C.CardioEntry[] }>("GET", "/api/cardio?limit=100")).cardio); } catch { setFail({ k: "cardio" }); }
+    setBusy(false);
+  };
   const load = async (before: number | null) => {
-    setBusy(true); setFail(false);
+    setBusy(true); setFail(null);
     try {
       const r = await api<{ sessions: Ses[]; next: number | null }>("GET", `/api/sessions?limit=15${before ? `&before=${before}` : ""}`);
       setSess((x) => (before ? [...x, ...r.sessions] : r.sessions)); setNext(r.next);
-      if (!before) setCardio((await api<{ cardio: C.CardioEntry[] }>("GET", "/api/cardio?limit=100")).cardio);
-    } catch { setFail(true); }
-    setBusy(false);
+    } catch { setFail({ k: "sessoes", before }); setBusy(false); return; }
+    if (before) setBusy(false); else await loadCardio();
   };
+  const repetir = () => void (fail?.k === "cardio" ? loadCardio() : load(fail?.k === "sessoes" ? fail.before : null));
   useEffect(() => { if (SERVER) void load(null); else setSess(S.week.sessions.map((s: any, i: number) => ({ id: String(i), date: s.date, startedAt: 0, finishedAt: 1, closedBy: null, name: s.name, sets: 0, volume: 0, prs: [] }))); }, []);
   // com mais páginas por vir, cardio mais antigo que a última sessão carregada espera a próxima página
   const floor = next != null && sess.length ? sess[sess.length - 1].date : "";
@@ -46,11 +53,11 @@ export function Historico() {
       <Linha icone="cal" titulo="Evolução por período" sub="6 meses, 1 ano ou tudo" href="#evolucao/treino?p=6m" />{/* #147 */}
     </Cartao>
     {!SERVER && <Dica estado="info" texto cls="ab-nota">Demonstração: volume e recordes aparecem com o servidor.</Dica>}
-    {semNada && fail ? <Estado tipo="erro" titulo="Não deu para carregar o histórico" acao={{ label: "Tentar de novo", onClick: () => void load(null) }}>Sem conexão ou o servidor não respondeu. Seus treinos estão salvos.</Estado>
+    {semNada && fail ? <Estado tipo="erro" titulo="Não deu para carregar o histórico" acao={{ label: "Tentar de novo", onClick: repetir }}>Sem conexão ou o servidor não respondeu. Seus treinos estão salvos.</Estado>
       : semNada ? <Estado tipo="vazio" titulo="Nenhum treino ainda" acao={{ label: "Ver o treino de hoje", href: "#treino" }}>O primeiro aparece aqui quando você toca em Terminar.</Estado>
       : <Cartao cls="linhas hist-lista"><ComEsqueleto pronto={rows.length > 0 || !busy} forma="lista" linhas={4}>{() => rows.map((r) => r.ses ? <SessaoLinha key={r.k} s={r.ses} />
         : <Linha key={r.k} icone={iconeCardio(r.car!.type)} titulo={cardioName(r.car!.type)} sub={`${longDate(r.date)} · ${cardioLine(r.car!)}`} valor="cardio" />)}</ComEsqueleto>
-        {fail && <div class="hist-falha"><Dica estado="atencao" role="alert">Sem conexão para carregar mais.</Dica><Botao onClick={() => load(next)}>Tentar de novo</Botao></div>}
+        {fail && <div class="hist-falha"><Dica estado="atencao" role="alert">{fail.k === "cardio" ? "Sem conexão para carregar o cardio." : "Sem conexão para carregar mais."}</Dica><Botao onClick={repetir}>Tentar de novo</Botao></div>}
         {next != null && !fail && <Botao cheio cls="ab-mais" disabled={busy} onClick={() => load(next)}>{busy ? "Carregando…" : "Carregar mais"}</Botao>}</Cartao>}
   </>;
 }

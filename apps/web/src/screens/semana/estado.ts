@@ -67,6 +67,17 @@ export function garantirSemana(force = false): Promise<void> {
   return carregando;
 }
 
+/** #430 Relê a semana SEM gravar nada (nem estado, nem cache, nem a versão do pedido): quem chama decide se adota com
+ *  `adotarSemana`. O "Gerando" usa isto para o Cancelar descartar a leitura em curso. */
+export async function lerSemana(): Promise<{ week: Semana | null } | { falha: "offline" | "erro" }> {
+  try {
+    if (!SERVER) { const demo = await carregarDemo(); await demo.semear(); return { week: demo.ver() }; }
+    return { week: (await api<{ week: Semana | null }>("GET", `/api/week?date=${today}`)).week };
+  } catch (e) { return { falha: !SERVER || e instanceof HttpError ? "erro" : "offline" }; }
+}
+/** Adota a semana lida por `lerSemana` (descarta um carregamento mais antigo ainda em voo). */
+export function adotarSemana(s: Semana | null) { if (!s) return; pedidoSemana++; falha = null; vazio = null; set(s); }
+
 async function rodar(f: () => Promise<{ week: Semana | null }>, ok: string) {
   try {
     const r = await f();

@@ -15,3 +15,8 @@
 @keyframes ger-cascata{from{opacity:0;translate:var(--pose-cascata-ini)}}
 @media (prefers-reduced-motion:reduce){.ger-et,.ger-et.agora .dica>.lucide{animation:none}}
 :root[data-graf="eco"] .ger-et.agora .dica>.lucide{animation:none}
+/* a folha não salta entre perguntas e "Gerando": o Gerando herda a altura medida e o pé (Cancelar) fica embaixo, no mesmo lugar */
+.ger-gerando{display:flex;flex-direction:column}
+.ger-pe{margin-top:auto;padding-top:var(--sp-3)}
+/* menu ⋯ → perguntas → "Gerando": a mesma altura mínima nos três (a folha troca de conteúdo no lugar, sem salto; nada de animar height) */
+.ger-altura{min-height:min(var(--ger-altura,34rem),78dvh)}
