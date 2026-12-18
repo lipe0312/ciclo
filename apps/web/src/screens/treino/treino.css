@@ -37,8 +37,8 @@
 .b-aberto::-webkit-scrollbar{display:none}
 @media (prefers-reduced-motion:no-preference){.b-aberto{animation:mt-abre var(--t-abre,.3s) var(--mola-abre,ease) both}}
 @keyframes mt-abre{from{opacity:.4;transform:scale(.96)}}
-.b-cab{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;gap:6px;align-items:center;flex:none}
-.b-aberto.no-lado .b-cab{grid-template-columns:minmax(0,1fr) 44px 44px}
+.b-cab{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px 44px;gap:6px;align-items:center;flex:none}
+.b-aberto.no-lado .b-cab{grid-template-columns:minmax(0,1fr) 44px 44px 44px}
 .b-tit{min-width:0;padding-left:4px}
 .b-tit h2{font-size:18px;font-weight:750;line-height:1.15;letter-spacing:-.01em;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .b-tit p{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
@@ -181,3 +181,16 @@ html.modo-on .toast{top:auto}
 /* Econômico: até 320 ms, sem quique (o pulso e a onda ficam curtos) */
 :root[data-graf="eco"] .desc.vai .ad-v,:root[data-graf="eco"] .desc.vai .ad-n b,:root[data-graf="eco"] .b-aberto.volta::after,:root[data-graf="eco"] .b-aberto.volta .s-chip.atual,:root[data-graf="eco"] .b-aberto.volta [data-feito]{animation-duration:.3s}
 @media (prefers-reduced-motion:reduce){.ad-v{transition:none}}
+
+/* ===== #422 e1RM ao vivo, recorde oculto (D-02 §2.5): selo no canto do palco, por cima, sem empurrar nada ===== */
+.pr-sel{position:absolute;top:12px;left:12px;right:12px;z-index:3;margin:0;pointer-events:none}
+.pr-selo{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:6px 12px 6px 9px;border-radius:999px;font-size:13px;font-weight:700;
+  color:var(--st-feito);background:color-mix(in srgb,var(--st-feito-f) 88%,var(--sup-2));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:var(--borda-luz)}
+.pr-selo .mt-i{width:16px;height:16px}
+.pr-selo>span:not(.sr){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root[data-vidro="solido"] .pr-selo{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--st-feito-f)}
+/* rótulo do stepper em caixa normal, como no preview ("Carga", "Reps · sobrar 1–2") */
+.pv-rot{font-size:12.5px;font-weight:650;color:var(--sub);line-height:1.2}
+.fim-pr{width:100%;display:grid;gap:6px;text-align:left}
+.fim-pr ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.fim-pr li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:baseline;padding:10px 14px;border-radius:16px;background:var(--sup);border:1px solid var(--borda)}

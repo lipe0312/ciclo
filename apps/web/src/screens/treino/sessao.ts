@@ -44,7 +44,7 @@ type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C
 // Retoma a mesma. Uma 2ª sessão no dia só nasce depois de terminar a 1ª ("Treinar de novo").
 export async function startSession() {
   unlockAudio(); // ainda no toque (iOS só libera o som no gesto)
-  if (running()) return retomar(S.session.id);
+  if (running()) return retomar(S.session.id); // #522 só uma sessão em segundo plano: com uma aberta, o Começar retoma a mesma
   // regra no core, baixada em segundo plano no loadServer (sem sinal e sem cache: começa uma nova, como antes)
   const m = await import("@ciclo/core/sessao-dia").catch(() => null);
   const a = m?.acaoComecar({ local: S.session?.date === today ? S.session : null, sessoes: S.week.sessions, date: today, now: Date.now() }) ?? { tipo: "nova" };
@@ -95,7 +95,15 @@ export const pastOf = (exId: string): C.SetLog[][] => { // #248 da academia do t
 /** #248 Só a carga de outra academia (primeira vez no aparelho aqui): a sessão de lá, para estimar e avisar. */
 export const outraAcademiaDe = (exId: string): { gymId: string | null; sets: C.SetLog[] } | null =>
   pastOf(exId).length ? null : S.pastOutra[exId] ?? historicoNaAcademia(exId, S.session?.gymId ?? null).outra;
-export const refsOf = (exId: string) => C.exerciseRefs(pastOf(exId));
+/** #422 O recorde antes de hoje (maior e1RM que vale), no recorte do fantasma (máquina e polia só desta academia) e do que o servidor
+ *  mandou para a sessão. null = sem série que valha: a 1ª vez só cria a base. */
+export function recordeAntes(exId: string): number | null {
+  const h = historicoDoFantasma(exId);
+  return C.maiorE1rmValido([...h.sessoes.flatMap((x) => [...x.sets]), ...(h.ultima?.sets ?? []), ...pastOf(exId).flat()]);
+}
+/** #422 As outras séries de hoje já feitas neste exercício (a k fica de fora): sobem a base do selo. */
+export const feitasMenos = (exId: string, k: number): C.SerieRecorde[] =>
+  ((S.session?.logs[exId] ?? []) as Log[]).flatMap((l, i) => (i !== k && l.done && l.modo !== "tempo" ? [{ kg: num(l.kg), reps: parseInt(String(l.reps), 10) }] : []));
 
 /** #420 O histórico que vale para o fantasma, no contrato do core (`escolherHistorico`): a lista por academia (máquina e polia só da
  *  MESMA academia; o resto, qualquer uma) ou, sem ela, o `S.past` que o servidor respondeu para esta conta e academia. Sem nenhum dos
@@ -286,6 +294,12 @@ export async function cancelarTreino() {
     void import("../semana/estado.ts").then((m) => m.garantirSemana(true)).catch(() => {});
   }
 }
+
+// #522 De onde a pessoa veio antes do modo treino: minimizar volta para lá, com o treino seguindo em segundo plano (padrão: o Treino).
+let fora = "#treino";
+const guardaFora = () => { const h = location.hash; if (!/^#treino\/ativo/.test(h)) fora = h && h !== "#" ? h : "#treino"; };
+addEventListener("hashchange", guardaFora); guardaFora();
+export const rotaFora = () => fora;
 
 // relógio global: dispara o fim do descanso e o fechamento automático mesmo fora da tela de Treino
 const tickers = new Set<() => void>();

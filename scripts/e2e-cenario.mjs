@@ -1559,6 +1559,22 @@ async function treinoCartao(c) {
     await ate((v) => !v.some((x) => x.startsWith("1:")), "o Desfazer não apagou a série", sid);
     ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 0", 4000), "o chip 1 continua feito");
   }, c);
+  await passo("#422 cartão termina no Feito; e1RM oculto: 62,5 × 8 mostra o selo, mexer sem cair não repete, 60 tira", async () => {
+    ok(!(await c.ev("!!document.querySelector('.b-aberto .refs, .b-aberto .mt-mais')")), "o bloco antigo de referências continua no cartão");
+    ok(!(await c.ev("/e1RM/i.test(document.querySelector('.b-aberto')?.innerText.replace(/Novo recorde.*kg/, '') ?? '')")), "há e1RM visível fora do selo");
+    const carga = () => c.ev("parseFloat(document.querySelector('.passo .pv b').innerText.replace(',', '.'))");
+    for (let i = 0; i < 10 && (await carga()) > 60; i++) { await c.ev("document.querySelector('.passo .pb[aria-label^=\"Menos 2\"]').click()"); await sleep(120); }
+    igual(await carga(), 60, "carga de volta a 60");
+    ok(await c.esperar("!document.querySelector('.pr-selo')", 3000), "60 kg mostra o selo");
+    await c.ev("document.querySelector('.passo .pb[aria-label^=\"Mais 2\"]').click()");
+    ok(await c.esperar("(document.querySelector('.ex-palco .pr-selo')?.innerText ?? '').includes('Novo recorde · e1RM 79,2 kg')", 3000), "62,5 × 8 não mostrou o selo no palco");
+    ok(await c.esperar("document.querySelector('.pr-selo')?.dataset.animou === '1'", 2000), "o selo não animou ao bater");
+    await c.ev("document.querySelector('.passo .pb[aria-label^=\"Mais 1 rep\"]').click()"); await sleep(400);
+    igual(await c.ev("document.querySelector('.pr-selo')?.dataset.animou"), "1", "mexer sem cair abaixo repetiu a animação");
+    await c.ev("document.querySelector('.passo .pb[aria-label^=\"Menos 1 rep\"]').click()");
+    await c.ev("document.querySelector('.passo .pb[aria-label^=\"Menos 2\"]').click()");
+    ok(await c.esperar("!document.querySelector('.pr-selo')", 3000), "voltar a 60 não tirou o selo");
+  }, c);
   await passo("Trocar leva a outro exercício da sessão", async () => {
     await c.clicar("Trocar exercício");
     ok(await c.esperar("!!document.querySelector('.sheet.open .tr-lista')", 4000), "a sheet Trocar não abriu");
