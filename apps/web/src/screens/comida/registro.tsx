@@ -11,19 +11,20 @@ import { S, calc, commit, today } from "../../lib/store/index.ts";
 import { apagarTemplateComDesfazer } from "../../lib/store/template-adiado.ts";
 import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, deleteFood, editFood, editarBebida, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
 import type { FoodRow } from "../../lib/store/regras.ts";
-import { diaMedias, faltandoDoDia, naoComi } from "./medias.ts";
+import { diaMedias, naoComi } from "./medias.ts";
 import { SERVER, perfilDaConta, send } from "../../lib/api/index.ts";
 import { Estado } from "../../lib/aviso/index.tsx";
-import { Chip, Icon, toast } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
+import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import type { EstadoDica } from "../../lib/ui/dica.tsx";
-import { BalaoEu, Composer, DiaConversa, LinhaIa, PainelConversa, RodapeConversa, Sugestoes, agendar, focoDaConversa, useEditando } from "../../lib/conversa/index.tsx";
+import { BalaoEu, Composer, DiaConversa, LinhaIa, PainelConversa, RodapeConversa, agendar, focoDaConversa, useEditando } from "../../lib/conversa/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { addDays, fmt, longDate } from "../../lib/util.ts";
 import { abrirBebida, detalheBebida } from "./bebida.tsx";
 import { sugerirBebida } from "./bebida-regras.ts";
 import { escolhasDoFim } from "./dia-regras.ts";
-import { rolarAoFim } from "./rolagem.ts";
+import { aoPararRolagemAoFim, rolarAoFim } from "./rolagem.ts";
 import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
 import type { Ajuste } from "./cartao-refeicao.tsx";
 import "./comida.css";
@@ -113,22 +114,27 @@ export function faltaDoDia(dia: string) {
 }
 
 /**
- * #115 Refeições que faltam no dia: as completadas pela média (≈, entram nas médias) e o "não comi" (conta 0 de verdade).
- * #529 Os chips vêm de `escolhasDoFim` (sugestões + chips somam no máximo 3, sem repetir a sugestão); o que já foi marcado fica para desfazer.
+ * #115 Refeições completadas pela média (≈, entram nas médias). #545 O resto virou dica ao tocar: os "Não comi" moram na fileira única de
+ * sugestões (`FileiraSugestoes`), sem os textos "ainda sem média" e "Não comeu? Conta 0…" em linhas próprias.
  */
-function Faltando({ dia, chips }: { dia: string; chips: readonly Meal[] }) {
-  const m = diaMedias(dia), semMedia = faltandoDoDia(dia).filter((f) => !f.media);
-  const marcado = new Set(NAOCOMI.list.filter((n) => n.date === dia).map((n) => n.meal));
-  if (!m.estimadas.length && !semMedia.length && !chips.length) return null;
+function Faltando({ dia }: { dia: string }) {
+  const m = diaMedias(dia);
+  if (!m.estimadas.length) return null;
   return <div class="cm-sis">
-    {m.estimadas.length > 0 && <p class="small num"><b>≈ Entra{m.estimadas.length > 1 ? "m" : ""} nas médias pela média da refeição:</b>{" "}
+    <p class="small num"><b>≈ Entra{m.estimadas.length > 1 ? "m" : ""} nas médias pela média da refeição:</b>{" "}
       {m.estimadas.map((e) => `${MEAL_NM[e.meal]} ~${fmt(e.kcal)} kcal e ${fmt(e.prot)} g`).join("; ")}.{" "}
-      <span class="sub">Esqueceu? Escreva aqui. Não comeu? Marque abaixo.</span></p>}
-    {semMedia.length > 0 && <p class="tiny sub">{semMedia.map((f) => MEAL_NM[f.meal]).join(", ")}: ainda sem média (registre alguns dias e ela aparece).</p>}
-    {chips.length > 0 && <><p class="tiny sub">Não comeu? Conta 0 de verdade e não é completado.</p>
-      <div class="nao-comi" role="group" aria-label={`Não comi em ${dia === today ? "hoje" : longDate(dia)}`}>
-        {chips.map((x) => <Chip key={x} on={marcado.has(x)} onClick={() => naoComi(dia, x, !marcado.has(x))}>{MEAL_NM_NAO[x]}</Chip>)}
-      </div></>}
+      <span class="sub">Esqueceu? Escreva aqui. Não comeu? Toque em “Não …” abaixo.</span></p>
+  </div>;
+}
+
+type ItemFileira = { chave: string; texto: string; on?: boolean; fn: () => void };
+/** #545 Uma fileira só acima do composer (decisao-comida §3): as sugestões e os "Não comi" juntos, no máximo 3, sem rolagem lateral nem 2ª linha
+ *  (o chip mais longo encolhe com reticências; o texto inteiro fica no rótulo). O 1º é o destaque suave; "Não comi" marcado fica pressionado (desfaz ao tocar). */
+function FileiraSugestoes({ itens }: { itens: readonly ItemFileira[] }) {
+  if (!itens.length) return null;
+  return <div class="cv-sug cm-fileira" role="group" aria-label="Sugestões">
+    {itens.slice(0, 3).map((x, i) => <button key={x.chave} type="button" title={x.texto} aria-pressed={x.on === undefined ? undefined : x.on}
+      class={`cv-chip${i === 0 ? " destaque" : ""}${x.on ? " marcado" : ""}`} onClick={x.fn}>{x.on && <Lucide nome="check" tam={14} />}<span>{x.texto}</span></button>)}
   </div>;
 }
 
@@ -159,7 +165,8 @@ export function Conversa({ dia }: { dia: string }) {
     const raiz = rola.current;
     const ir = () => { if (!mexeu) rolarAoFim(raiz); };
     const eventos = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
-    const parar = () => { mexeu = true; ro?.disconnect(); eventos.forEach((e) => removeEventListener(e, parar)); };
+    const parar = () => { mexeu = true; ro?.disconnect(); eventos.forEach((e) => removeEventListener(e, parar)); fora(); };
+    const fora = aoPararRolagemAoFim(parar); // #545 o app rolando de propósito (coluna da refeição, faixa do resumo) também encerra o "ir ao fim"
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(ir) : null;
     eventos.forEach((e) => addEventListener(e, parar, { passive: true }));
     if (raiz && ro) { ro.observe(raiz); Array.from(raiz.children ?? []).forEach((c) => ro.observe(c)); }
@@ -283,6 +290,15 @@ export function Conversa({ dia }: { dia: string }) {
   const modo = focoDaConversa({ editando, temTexto: tem });
   const opcoes = MEALS.filter((x) => !comeu.has(x) && (marcado.has(x) || dia < today || hora >= MEAL_FIM[x]));
   const { sugs, chips } = escolhasDoFim<Meal, (typeof sug)[number] & { meal?: Meal }>({ sug, opcoes, marcado });
+  const marcarNao = (x: Meal) => {
+    const on = !marcado.has(x);
+    naoComi(dia, x, on);
+    if (on) toast(`Marquei: ${MEAL_NM_NAO[x].toLowerCase()}. Conta 0 de verdade e não é completado pela média.`, { tom: "info" });
+  };
+  const fileira: ItemFileira[] = [
+    ...sugs.map((s): ItemFileira => ({ chave: `s-${s.acao}-${s.texto}`, texto: s.texto, fn: () => escolher(s) })),
+    ...chips.map((x): ItemFileira => ({ chave: `n-${x}`, texto: MEAL_NM_NAO[x], on: marcado.has(x), fn: () => marcarNao(x) })),
+  ];
   const composer = <Composer valor={draft} foco={foco} rotuloCampo={dia === today ? "O que você comeu?" : `O que você comeu em ${longDate(dia)}?`} placeholder="O que você comeu?" maxLength={2000}
         rotuloAtalhos="Mais: refeições salvas, bebida, dia típico"
         atalhos={[
@@ -309,9 +325,9 @@ export function Conversa({ dia }: { dia: string }) {
               {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
               {fa.acoes?.map((a) => <Botao v="texto" key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
             </LinhaIa>}</li>)}
-        <li><Faltando dia={dia} chips={chips} /></li>
+        <li><Faltando dia={dia} /></li>
       </ol>
-      {modo.sugestoes && sugs.length > 0 && <div class="cm-sug-fim"><Sugestoes itens={sugs.map((s) => s.texto)} rotulo="Sugestões" onEscolher={(t) => { const s = sugs.find((x) => x.texto === t); if (s) escolher(s); }} /></div>}
+      {modo.sugestoes && fileira.length > 0 && <div class="cm-sug-fim"><FileiraSugestoes itens={fileira} /></div>}
       <div ref={fim} class="cm-fim" />
       <div class="cm-fim-tela" aria-hidden="true" />
   </PainelConversa>;

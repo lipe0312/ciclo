@@ -1,26 +1,22 @@
+// #545 O resultado de gravar um ajuste da folha Metas aparece como toast: o aviso em linha empurrava o conteúdo da folha (32 px) a cada toque.
 import { useRef, useState } from "preact/hooks";
-import { Estado } from "../../lib/aviso/index.tsx";
-import { Dica } from "../../lib/ui/dica.tsx";
+import { toast } from "../../lib/aviso/index.tsx";
 
 type Gravacao = () => Promise<"salvo" | "pendente" | "erro">;
 
 export function useGravacaoComida() {
   const ocupada = useRef(false);
-  const [estado, setEstado] = useState<"salvando" | Awaited<ReturnType<Gravacao>> | null>(null);
-  const [repetir, setRepetir] = useState<Gravacao | null>(null);
+  const [salvando, setSalvando] = useState(false);
   async function gravar(acao: Gravacao) {
     if (ocupada.current) return;
     ocupada.current = true;
-    setEstado("salvando");
+    setSalvando(true);
     const resultado = await acao();
     ocupada.current = false;
-    setRepetir(resultado === "erro" ? () => acao : null);
-    setEstado(resultado);
+    setSalvando(false);
+    if (resultado === "salvo") toast("Ajuste salvo", { tom: "ok" });
+    else if (resultado === "pendente") toast("Ajuste guardado neste aparelho. O Ciclo envia quando a conexão voltar.", { tom: "info" });
+    else toast("Não deu para salvar a preferência.", { tom: "erro", acao: { rotulo: "Tentar de novo", fn: () => void gravar(acao) } });
   }
-  const aviso = estado === "erro"
-    ? <Estado tipo="erro" titulo="Não deu para salvar a preferência" acao={repetir ? { label: "Tentar de novo", onClick: () => void gravar(repetir) } : undefined} />
-    : estado === "pendente" ? <Estado tipo="offline" titulo="Ajuste guardado neste aparelho">O Ciclo envia quando a conexão voltar.</Estado>
-    : estado === "salvando" ? <Dica estado="info" role="status">Salvando ajuste…</Dica>
-    : estado === "salvo" ? <Dica estado="feito" role="status">Ajuste salvo</Dica> : null;
-  return { gravar, aviso, salvando: estado === "salvando" };
+  return { gravar, salvando };
 }

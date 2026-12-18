@@ -28,7 +28,7 @@ async function salvarAprovacao(x: ComidaAprovacao): Promise<"salvo" | "pendente"
 }
 
 export function Ajustes() {
-  const v = DIET.aprovacao, { gravar, aviso } = useGravacaoComida();
+  const v = DIET.aprovacao, { gravar } = useGravacaoComida();
   return <section class="cm-meta-secao" aria-labelledby="cm-aprovacao-titulo">
     <h3 id="cm-aprovacao-titulo">Comida dita na conversa</h3>
     <div class="cm-meta-campo">
@@ -37,6 +37,5 @@ export function Ajustes() {
         onPick={(x) => { if (x !== v) void gravar(() => salvarAprovacao(x)); }} />
     </div>
     <p class="small sub">{AJUDA[v]} Registros do Chat aparecem como estimativa. Suas edições no Ciclo têm prioridade.</p>
-    {aviso}
   </section>;
 }
