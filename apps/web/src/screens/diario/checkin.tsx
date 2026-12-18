@@ -24,9 +24,10 @@ const draftOf = (d: string) => (S.ui.ckDraft?.date === d ? S.ui.ckDraft : { date
 
 export function Checkin() {
   const [editando, setEditando] = useState(false);
-  const [falta, setFalta] = useState("");
+  const [faltaDe, setFaltaDe] = useState<{ dia: string; msg: string } | null>(null); // o aviso é do dia em que foi dado: trocar de dia o apaga
   const d = D.sel, saved = checkinOf(d), draft = draftOf(d);
   const r = saved ? C.readiness(saved as Parameters<typeof C.readiness>[0]) : null;
+  const falta = faltaDe?.dia === d ? faltaDe.msg : "", setFalta = (msg: string) => setFaltaDe(msg ? { dia: d, msg } : null);
   const quando = d === today ? "hoje" : longDate(d);
   function save() {
     const w = parseFloat(((document.getElementById("ckWeight") as HTMLInputElement | null)?.value || "").replace(",", "."));

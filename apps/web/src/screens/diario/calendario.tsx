@@ -37,8 +37,8 @@ export function Faixa() {
 }
 
 /** Corpo do calendário: segmento 7 dias | 30 dias, cobertura e grade. Na folha (celular) e fixo na coluna da direita (computador). */
-export function Cal30({ aoTocar, titulo }: { aoTocar: (d: string) => void; titulo?: string }) {
-  const [n, setN] = useState(30);
+export function Cal30({ aoTocar, titulo, inicial = 30 }: { aoTocar: (d: string) => void; titulo?: string; inicial?: 7 | 30 }) {
+  const [n, setN] = useState<number>(inicial);
   const { days, cov } = cobertura(n);
   return <div class="dia-cal30">
     <div class="dia-cal-top">{titulo && <h2 class="dia-tit">{titulo}</h2>}

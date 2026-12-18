@@ -1377,8 +1377,11 @@ async function diario(c) {
     ok(await c.esperar("!!document.querySelector('.sheet.open .dia-chips')", 5000), "a folha do cardio não abriu");
     await c.ev("[...document.querySelectorAll('.sheet.open .dia-chip')].find((b) => b.textContent.startsWith('Pular corda')).click()");
     ok(await c.esperar("(document.querySelector('.sheet.open')?.innerText ?? '').includes('20 min')", 3000), "sem os minutos depois de escolher o tipo");
+    ok(await c.ev("(() => { const b = [...document.querySelectorAll('.sheet.open button')].find((x) => x.textContent.trim() === 'Pronto'); const r = b?.getBoundingClientRect(); return !!r && r.bottom <= innerHeight && r.height >= 44; })()"), "o Pronto da folha ficou cortado em 390");
     await c.clicar("Pronto");
     ok(await c.esperar("!document.querySelector('.sheet.open') && (document.querySelector('#checkout .dia-lin-cardio')?.innerText ?? '').includes('Pular corda · 20 min')", 5000), "a linha não mostrou o cardio escolhido");
+    await c.clicar("Atualizar checkout");
+    ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => { const k = j.checkouts.find((x) => x.date === '${hoje}'); return k?.cardio?.type === 'Rope_Jumping' && k.cardio.minutes === 20; })`, 6000), "o servidor não gravou o cardio (Rope_Jumping, 20 min)");
     await c.ev("document.querySelector('.dia-so-celular').click()");
     ok(await c.esperar("[...document.querySelectorAll('.sheet.open .seg button')].some((b) => b.textContent === '7 dias')", 5000), "a folha do calendário não trouxe o segmento 7 dias | 30 dias");
     await c.ev("[...document.querySelectorAll('.sheet.open .seg button')].find((b) => b.textContent === '7 dias').click()");

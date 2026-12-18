@@ -126,8 +126,8 @@
 .dia-linhas .linha+.linha{margin-top:0;border-top:1px solid var(--borda)}
 .dia-exames{margin-top:4px;border-top:1px solid var(--borda)}
 .dia-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
-.dia-chip{min-height:48px;padding:6px 10px;border-radius:14px;border:1px solid var(--borda-ctrl);background:var(--sup-2);color:var(--txt);font:inherit;font-weight:650;font-size:15px;line-height:1.25;cursor:pointer;text-align:center}
-.dia-chip[aria-pressed="true"]{background:var(--acc-suave);border-color:var(--acc);color:var(--acc)}
+.dia-chip{min-height:48px;padding:6px 10px;border-radius:14px;border:1px solid var(--borda-ctrl);background:var(--sup-2);color:var(--txt);font:inherit;font-weight:400;font-size:15px;line-height:1.25;white-space:nowrap;cursor:pointer;text-align:center}
+.dia-chip[aria-pressed="true"]{background:var(--acc-suave);border-color:var(--acc);color:var(--acc);font-weight:600}
 .dia-chip:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 /* o stepper do preview: botões redondos soltos e o valor no meio (sem a caixa com borda) */
 .dia-co .stepper,.dia-folha-cardio .stepper{border:0;overflow:visible;gap:6px}
@@ -145,3 +145,5 @@
   .cal-faixa .cal-dia{min-height:56px}
   .dia-dir{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain}
 }
+/* rodapé fixo da folha: o "Pronto" nunca fica cortado, mesmo com os 10 tipos e o teclado de passos */
+.dia-folha-rodape{position:sticky;bottom:calc(-1 * var(--sp-4c) - env(safe-area-inset-bottom));margin:0 calc(-1 * var(--sp-4));padding:var(--sp-3) var(--sp-4) calc(var(--sp-4c) + env(safe-area-inset-bottom));background:var(--sup);border-top:1px solid var(--borda)}

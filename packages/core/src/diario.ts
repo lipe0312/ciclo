@@ -195,3 +195,19 @@ export function resumoExames(exames: readonly { status: "pendente" | "analisado"
   const pend = exames.filter((e) => e.status === "pendente").length, exp = exames.filter((e) => e.status === "expirado").length;
   return [`${exames.length} ${exames.length === 1 ? "exame" : "exames"}`, pend ? `${pend} aguardando o Chat` : "", exp ? `${exp} a reenviar` : ""].filter(Boolean).join(" · ");
 }
+
+/** Média das noites registradas (ignora null), em horas, SEM arredondar: o "7h09" sai dos minutos reais (6 noites de 7 h e 1 de 8 h = 7,1428 h). */
+export function mediaHoras(noites: readonly (number | null)[]): number | null {
+  const v = noites.filter((n): n is number => n != null && Number.isFinite(n));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+/** A faixa de lembrete do check-in/checkout já está na tela? Só quando o Diário mostra o MESMO dia que ela abriria:
+ *  `#diario` (ou `#diario/checkout[/<data>]`) com o dia aberto (`selecionado`, ou a data da rota) igual ao do lembrete. */
+export function lembreteJaNaTela(r: { kind: string; href: string }, hash: string, selecionado: string, hoje: string): boolean {
+  if (r.kind !== "checkin" && r.kind !== "checkout") return false;
+  const m = /^#diario(?:\/checkout(?:\/(\d{4}-\d{2}-\d{2}))?)?(?:\?|$)/.exec(hash);
+  if (!m) return false;
+  const aberto = m[1] ?? selecionado, alvo = r.kind === "checkin" ? hoje : r.href.split("/")[2] ?? hoje;
+  return aberto === alvo;
+}

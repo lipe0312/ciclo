@@ -23,10 +23,14 @@ const SIMNAO: [boolean, string][] = [[false, "não"], [true, "sim"]];
 const HUMOR: [number, string][] = [[1, "ruim"], [2, "baixo"], [3, "ok"], [4, "bom"], [5, "ótimo"]];
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 type Cardio = NonNullable<Checkout["cardio"]>; // { type?, minutes?, steps?, intensity? }
+/** Rótulos curtos dos chips da folha (o nome longo da regra fica no dado e no resumo do Chat). */
+const CURTO: Record<string, string> = { Running_Treadmill: "Esteira", Walking_Treadmill: "Esteira inclinada", Bicycling_Stationary: "Bicicleta", Recumbent_Bike: "Bike horizontal", Elliptical_Trainer: "Elíptico",
+  Stairmaster: "Escada", Rowing_Stationary: "Remo", Trail_Running_Walking: "Corrida na rua", Rope_Jumping: "Pular corda", HIIT: "HIIT" };
+const nomeCardio = (id: string, nm: string) => CURTO[id] ?? nm;
 /** Apoio da linha de cardio: "nenhum" ou "Esteira · corrida · 25 min · 7.400 passos". */
 const resumoCardio = (c: Checkout["cardio"]) => {
   if (!c || (!c.type && c.steps == null)) return "nenhum";
-  const nm = c.type ? C.CARDIO.find((x) => x.id === c.type)?.nm ?? "Cardio" : "";
+  const nm = c.type ? nomeCardio(c.type, C.CARDIO.find((x) => x.id === c.type)?.nm ?? "Cardio") : "";
   return [nm, c.type ? `${c.minutes ?? 20} min` : "", c.steps != null ? `${fmt(c.steps)} passos` : ""].filter(Boolean).join(" · ");
 };
 /** Rótulo de linha do checkout: ícone solto + nome em cima; o controle vai embaixo, em largura total (preview D-04). */
@@ -46,13 +50,13 @@ function FolhaCardio({ inicial, aoSalvar }: { inicial: Checkout["cardio"]; aoSal
   }
   return <div class="dia-folha-cardio"><SheetHead kicker="Checkout" title="Cardio ou atividade" />
     <div class="dia-chips" role="group" aria-label="Tipo de cardio">
-      {[{ id: "", nm: "Nenhum" }, ...C.CARDIO].map((x) => <button type="button" key={x.id} class="dia-chip" aria-pressed={(c.type ?? "") === x.id} onClick={() => tipo(x.id)}>{x.nm}</button>)}</div>
+      {[{ id: "", nm: "Nenhum" }, ...C.CARDIO].map((x) => <button type="button" key={x.id} class="dia-chip" aria-pressed={(c.type ?? "") === x.id} onClick={() => tipo(x.id)}>{x.id ? nomeCardio(x.id, x.nm) : x.nm}</button>)}</div>
     {c.type ? <div class="dia-ckl dia-ckl-h"><Rot>Minutos</Rot>
       <Stepper value={c.minutes ?? 20} step={5} unit=" min" onStep={(s) => setC({ ...c, minutes: clamp((c.minutes ?? 20) + s, 5, 300) })} /></div>
       : <p class="small sub">Sem cardio hoje. O treino do dia já entra sozinho.</p>}
     <div class="dia-ckl dia-ckl-h"><label class="dia-rot" for="coSteps">Passos <span class="sub">(opcional)</span></label>
       <input class="input num dia-in-c" id="coSteps" inputMode="numeric" placeholder="ex.: 7400" value={passos} onInput={(e) => setPassos(e.currentTarget.value)} /></div>
-    <Botao v="pri" grande cheio cls="dia-acao" onClick={pronto}><Icon id="check" />Pronto</Botao>
+    <div class="dia-folha-rodape"><Botao v="pri" grande cheio onClick={pronto}><Icon id="check" />Pronto</Botao></div>
   </div>;
 }
 
@@ -62,7 +66,8 @@ export function CheckoutCard() {
   const [draft, setDraft] = useState<Checkout | null>(null); // null = sem edição: mostra o salvo
   const base = saved ?? emptyCheckout(d), treinouDia = D.dias[d]?.treinou; // #199 o "Treinou?" é a presença do dia (com ou sem checkout)
   const c = draft?.date === d ? draft : treinouDia != null ? { ...base, trained: treinouDia } : base; // trocou o dia no calendário → descarta o rascunho
-  const set = (p: Partial<Checkout>) => setDraft({ ...c, ...p });
+  const atual = useRef(c); atual.current = c; // a folha do cardio fica aberta com o `set` de quando abriu: sempre sobre o rascunho de agora (uma nota ditada nesse meio-tempo não se perde)
+  const set = (p: Partial<Checkout>) => setDraft({ ...atual.current, ...p });
   const ses = S.week.sessions.find((s: any) => s.date === d);
   const trained = ses ? true : c.trained;
   const aguaInvalida = useRef(false); // campo de água aberto com valor inválido: salvar não passa por cima
@@ -70,11 +75,11 @@ export function CheckoutCard() {
   function save() {
     if (aguaInvalida.current) return toast("Água: use de 0 a 10 L");
     if (c.cardio?.type && !c.cardio.minutes) return toast("Diga os minutos do cardio");
-    saveCheckout({ ...c, waterMl: c.waterMl ?? (sugMl > 0 ? sugMl : null), trained, cardio: c.cardio?.type ? { ...c.cardio, minutes: c.cardio.minutes ?? 20 } : c.cardio });
+    saveCheckout({ ...c, trained, cardio: c.cardio?.type ? { ...c.cardio, minutes: c.cardio.minutes ?? 20 } : c.cardio });
     setDraft(null);
     toast(c.cardio?.type ? "Checkout salvo · cardio somado na semana" : "Checkout salvo");
   }
-  // #198 sem água registrada no dia: mostra a média dos 7 dias como sugestão (nunca grava sozinha)
+  // #198 sem água registrada no dia: mostra a média dos 7 dias como sugestão (#527 nunca grava sozinha: só com "Usar a média" ou ao ajustar)
   const sugMl = c.waterMl == null ? C.aguaSugerida(Object.values(D.checkouts), d) : 0;
   const sugerida = c.waterMl == null && sugMl > 0;
   const water = (c.waterMl ?? sugMl) / 1000;
@@ -94,7 +99,7 @@ export function CheckoutCard() {
         <div class="dia-ckl"><Rot ic="halter">Treinou?</Rot>
           {ses ? <Dica estado="feito">Sessão do dia: {ses.name ?? "treino"}</Dica> : <Seg opts={SIMNAO} value={c.trained} label="Treinou?" onPick={(v) => set({ trained: v })} />}</div>
         {trained === false && <div class="dia-motivo">
-          <NotaVoz id="coMotivo" chave={`mf-${d}`} rotulo="Por que não deu?" placeholder="ex.: stress, afazeres, reunião até tarde" value={c.motivoFalta ?? ""} max={C.MOTIVO_FALTA_MAX} rotuloMic="Ditar o motivo"
+          <NotaVoz id="coMotivo" chave={`mf-${d}`} rotulo="Por que não deu?" placeholder="ex.: stress, afazeres, reunião até tarde" value={c.motivoFalta ?? ""} max={C.MOTIVO_FALTA_MAX} rotuloMic="Ditar o motivo" descritoPor="coMotivoAjuda"
             onChange={(v) => set({ motivoFalta: v || null })} />
           <p class="tiny sub ex-mt4" id="coMotivoAjuda">Fica só na sua conta. O Chat usa para achar padrões na revisão da semana.
             {" "}<span class="num" aria-live="polite">{(c.motivoFalta ?? "").length}/{C.MOTIVO_FALTA_MAX}</span></p></div>}

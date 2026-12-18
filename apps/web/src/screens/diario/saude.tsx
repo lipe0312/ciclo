@@ -37,8 +37,8 @@ export function Saude() {
   ];
   const noites = dates.map((d) => checkinOf(d)?.sleepH ?? null);
   const abaixo = noites.filter((v) => v != null && v < LIMITE_ABAIXO).length;
-  const subSono = `meta de 8h · ${abaixo ? `${abaixo} ${abaixo === 1 ? "noite abaixo" : "noites abaixo"} de 6h30` : "nenhuma noite abaixo de 6h30"}${h.sleepNights < 7 ? ` · ${h.sleepNights} de 7 registradas` : ""}`;
-  const sono = h.sleepNights ? <CartaoGrafico titulo="Sono · 7 noites" valor={`${C.horasHM(h.sleepAvg ?? 0)} de média`} sub={subSono} nome="Sono da semana" ordem={0}
+  const subSono = [`meta de 8h`, abaixo ? `${abaixo} ${abaixo === 1 ? "noite abaixo" : "noites abaixo"} de 6h30` : "nenhuma noite abaixo de 6h30", h.sleepNights < 7 ? `${h.sleepNights} de 7 registradas` : ""].filter(Boolean).join(" · ");
+  const sono = h.sleepNights ? <CartaoGrafico titulo="Sono · 7 noites" valor={`${C.horasHM(C.mediaHoras(noites) ?? 0)} de média`} sub={subSono} nome="Sono da semana" ordem={0}
       tabela={{ legenda: "Horas de sono por noite", colunas: ["Noite", "Sono"], linhas: dates.map((d, i) => [`${DOW_NM[dowIdx(d)]} ${d.slice(8)}`, noites[i] == null ? "sem registro" : C.horasHM(noites[i]!)]) }}>
       <Colunas values={noites} rotulos={dates.map((d) => DOW_NM[dowIdx(d)])} rotulosLongos={dates.map((d) => `${DOW_NM[dowIdx(d)]} ${d.slice(8)}`)} nome="Sono" formato={C.horasHM} meta={8} max={10}
         eixo={{ ticks: [0, 4, 8], formato: (t) => `${t}h` }} rotulosTodos metaSolida semLegenda semRegistroTxt="sem registro" />
@@ -48,7 +48,7 @@ export function Saude() {
     <div class="row between wrapx dia-cab-saude"><div><p class="kicker">Saúde da semana · {C.faixaDaSemana(dates)}</p><h2 class="dia-tit">Hábitos</h2></div><span class="small sub num">{h.checkouts} de 7 checkouts</span></div>
     <div class="dia-linhas">{stats.map(([ic, k, v, s]) => <Linha key={k} icone={<Ico nome={ic} tam={22} />} titulo={k} sub={s} valor={v} cls="dia-lin" />)}</div>
     {m.suggest && <Dica estado="atencao" texto role="status" cls="dia-aviso">Semana de manutenção sugerida: {m.reasons.join(", ")}. O Chat considera isso na revisão.</Dica>}
-    <p class="tiny sub dia-nota-rodape">Essas médias entram no resumo que o Chat lê (ciclo_estado) e na revisão de domingo.</p>
+    <p class="tiny sub dia-nota-rodape">Essas médias entram no resumo que o Chat lê e na revisão de domingo.</p>
     <Linha cls="dia-exames dia-lin" icone={<Ico nome="laudo" tam={22} />} titulo="Exames" sub={C.resumoExames(D.exams)} href={href("diario", ["exames"])} />
   </Cartao></>;
 }
