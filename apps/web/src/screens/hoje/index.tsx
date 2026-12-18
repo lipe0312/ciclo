@@ -10,7 +10,7 @@ import { hourNow } from "../../lib/store/regras.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
-import { longDate } from "../../lib/util.ts";
+
 import { href } from "../../lib/roteador/index.ts";
 import { FaixaCheckup, estadoDoCheckup } from "../../lib/faixa-checkup/index.tsx";
 import { AvisoFalta } from "../semana/aviso.tsx";
@@ -41,6 +41,12 @@ export const hojeVazio = () => getVazio() != null || (!!H.view?.vazio && (SERVER
 /** Telas em que a casca não mostra a faixa do Diário (check-in/checkout): Perfil de treino e o Hoje vazio. */
 export const esconderLembrete = (screen: string) => screen === "primeiros-passos" || screen === "hoje"; // #431 na Hoje ele é um aviso do slot
 
+/** "Quinta, 17 de dezembro" (preview d01): o dia da semana sem o "-feira", o mês por extenso. */
+const dataCurta = (iso: string) => {
+  const t = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
+  return (t.charAt(0).toUpperCase() + t.slice(1)).replace("-feira", "");
+};
+
 const Esqueleto = () => <div class="stack" aria-busy="true" aria-label="Carregando a Home"><div class="hm-esq" style="height:210px" /><div class="hm-esq" style="height:150px" /><div class="hm-esq" style="height:130px" /></div>;
 
 /** Em tela larga, duas colunas independentes (sem buracos de linha); no celular, uma só, na ordem de importância. */
@@ -55,7 +61,7 @@ export default function Hoje() {
   const larga = useLarga();
   const v = H.view;
   const nome = SERVER ? (S.account as { name?: string | null } | null)?.name : "Rafa"; // demonstração: o nome fictício do preview
-  const cab = <div class="row between start hm-cab"><div><p class="hm-data">{longDate(today)}{SERVER ? "" : " · demonstração"}</p><h1>{C.saudacao(hourNow(), nome)}</h1></div><AvatarMenu /></div>;
+  const cab = <div class="row between start hm-cab"><div><p class="hm-data">{dataCurta(today)}{SERVER ? "" : " · demonstração"}</p><h1>{C.saudacao(hourNow(), nome)}</h1></div><AvatarMenu /></div>;
   const checkup = SERVER ? estadoDoCheckup() : "nunca";
   // quem pulou o checkup vê o "Complete o perfil" (adiável) no lugar da faixa, enquanto faltar algo
   const falta = checkup === "pulado" ? C.faltaParaGerar(S.profile) : [];

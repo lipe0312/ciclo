@@ -68,7 +68,10 @@ export function abrirTrocaDia(de: Element | null) {
 export function SemanaCartao() {
   const s = getSemana();
   if (!s) return null;
-  const troca = s.days.find((x) => x.date === today)?.status === "hoje";
+  // o servidor recusa trocar o dia que já tem série registrada ou presença (isClosed): nesse caso o botão nem aparece
+  const sessaoHoje = S.session && S.session.date === today && Object.values((S.session.logs ?? {}) as Record<string, unknown[] | undefined>).some((l) => l?.length);
+  const registrado = sessaoHoje || S.week.attendance[today] != null || (S.week.sessions as { date?: string }[]).some((x) => x.date === today);
+  const troca = s.days.find((x) => x.date === today)?.status === "hoje" && !registrado;
   return <Cartao cls="hm-semana"><div class="row between"><h3>Semana</h3>
     {troca && <Botao v="texto" aria-haspopup="dialog" onClick={(e) => abrirTrocaDia(e.currentTarget)}>Trocar dia</Botao>}</div>
     <FaixaAneis />

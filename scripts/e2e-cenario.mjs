@@ -814,10 +814,13 @@ async function navegacao(c) {
     await c.clicar("Voltar para Hoje", ".top");
     ok(await c.esperar("location.hash === '#hoje'"), `voltou para ${await c.hash()}`);
   }, c);
-  await passo("#525 Hoje: 'Trocar dia' abre a folha com 4 opções em rádio e um só .pri (se hoje tem treino a trocar)", async () => {
+  await passo("#525 Hoje: 'Trocar dia' abre a folha com 4 opções em rádio e um só .pri (falha se o botão não aparecer)", async () => {
+    // garante o dia: hoje precisa ter treino aberto (no cenário semi o dia de hoje está sempre aberto); a Hoje relê a semana ao abrir
+    await c.ev(`(async () => { const d = ${hojeSP}; await fetch('/api/week/day/' + d, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'gerar', today: d, opts: {} }) }); })()`);
     await c.abrir(`${BASE}/#hoje`); ok(await c.esperar("location.hash === '#hoje' && (document.querySelector('#app')?.innerText ?? '').includes('Ver semana inteira')", 10000), "o Hoje não carregou");
-    if (!(await c.ev("[...document.querySelectorAll('.hm-semana button')].some((b) => b.textContent.trim() === 'Trocar dia')"))) return; // hoje sem treino a trocar
-    await c.ev("[...document.querySelectorAll('.hm-semana button')].find((b) => b.textContent.trim() === 'Trocar dia').click()");
+    const trocar = "[...document.querySelectorAll('.hm-semana button')].find((b) => b.textContent.trim() === 'Trocar dia')";
+    ok(await c.esperar(`!!${trocar}`, 8000), "o botão 'Trocar dia' não apareceu (o cenário deveria ter treino aberto hoje)");
+    await c.ev(`${trocar}.click()`);
     ok(await c.esperar("document.querySelectorAll('.sheet .trd-op input[type=radio]').length === 4", 8000), "a folha não abriu com as 4 opções");
     igual(await c.ev("document.querySelectorAll('.sheet .botao.pri').length"), 1, "a folha deve ter um só .pri");
     await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]').click()");

@@ -33,6 +33,7 @@ a.hm-marco:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 /* #431 primeira dobra (preview d01): saudação, cartão de destaque, séries da semana e semana */
 .hm-cab{gap:12px;margin-bottom:14px}
 .hm-data{font-size:14px;font-weight:500;color:var(--sub)}
+.hm-cab h1{font-size:32px}
 .hm-hero{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:16px;row-gap:16px}
 .hm-hero>.botao{grid-column:1/-1}
 .hm-hero-anel{position:relative;display:grid;place-items:center}
