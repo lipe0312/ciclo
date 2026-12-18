@@ -8,8 +8,8 @@ import { go } from "../../lib/roteador/index.ts";
 import { uid } from "../../lib/util.ts";
 import { useTexto } from "../../lib/texto/index.ts";
 import { MediaBox } from "./midia.tsx";
-import { OUTCOME_TXT, REASON_TXT, buildSummary, doneSets, ensureLogs, modoDe, pastOf, usaLinhas } from "./sessao.ts";
-import { desfazerNaoFiz, dropSet } from "./sessao-tirar.ts";
+import { OUTCOME_TXT, REASON_TXT, buildSummary, doneSets, ensureLogs, modoDe, pastOf } from "./sessao.ts";
+import { desfazerNaoFiz, dropSet, marcarNaoFiz } from "./sessao-tirar.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import "./folhas.css";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
@@ -67,7 +67,7 @@ export function doSkip(idx: number, reason: string, fromFinish = false) {
   const it = activePlan().items[idx];
   if (!S.session) return toast("Comece o treino para registrar");
   S.session.skipped[it.exerciseId] = reason;
-  send("POST", `/api/sessions/${S.session.id}/skip`, { exerciseId: it.exerciseId, reason }).catch(() => {});
+  marcarNaoFiz(it.exerciseId, reason);
   if (fromFinish) { commit(); return; }
   closeSheet(); commit();
   const acao = { rotulo: "Desfazer", fn: () => desfazerNaoFiz(it.exerciseId) };
@@ -132,7 +132,9 @@ function Finish() {
 export const openComoFazer = (exId: string) => openSheet(() => <ComoFazer exId={exId} />);
 function ComoFazer({ exId }: { exId: string }) {
   const it = C.CATALOG_BY_ID[exId], tx = useTexto(exId);
-  if (!it) return <><SheetHead kicker="Como fazer" title="Exercício seu" /><p class="small sub" style="margin:10px 0">Exercício fora do catálogo: sem passo a passo. Mantenha o movimento controlado e sobre 1–2 repetições.</p><MediaBox exId={exId} /></>;
+  if (!it) return <><SheetHead kicker="Como fazer" title={S.personalizados?.[exId]?.nome ?? "Exercício seu"} />
+    {exId.startsWith("cus_") && <InfoPersonalizado id={exId} />}
+    <p class="small sub" style="margin:10px 0">Exercício fora do catálogo: sem passo a passo. Mantenha o movimento controlado e sobre 1–2 repetições.</p><MediaBox exId={exId} /></>;
   return <><SheetHead kicker={it.type === "forca" ? `${C.MUSCLES[it.m].nm} · ${it.kind}` : "Cardio"} title={it.nm} />
         <h3 style="margin:14px 0 4px">Passo a passo</h3>
     {tx?.howTo.length ? <ol class="steps">{tx.howTo.map((t, i) => <li key={i}>{t}</li>)}</ol> : tx === undefined ? null : <p class="small sub">Movimento controlado, amplitude completa e sobrar 1–2 repetições.</p>}
@@ -165,12 +167,12 @@ function MaisDoExercicio({ idx }: { idx: number }) {
   const it = S.session?.plan.items[idx] as (C.PlanItem & { trocado?: boolean }) | undefined;
   if (!it) return null;
   const logs = ensureLogs(it), skipped = S.session.skipped[it.exerciseId], cat = C.CATALOG_BY_ID[it.exerciseId], sg = suggestFor(it);
-  const tiraSerie = !usaLinhas(it.exerciseId) && C.serieRemovivel(logs.map((l) => l.done)) >= 0;
+  const tiraSerie = C.serieRemovivel(logs.map((l) => l.done)) >= 0;
   return <><SheetHead kicker="Exercício" title={it.nm} />
     {it.personalizado && <InfoPersonalizado id={it.exerciseId} />}
     {sg.note && modoDe(it.exerciseId) !== "tempo" && <p class="tiny sub">{sg.note}</p>}
     <Cartao tag="nav" cls="linhas" style="margin-top:12px" aria-label={`Opções de ${it.nm}`}>
-      {cat && !it.personalizado && <Linha icone="book" titulo="Ver como fazer" sub="Passo a passo e a mídia do seu aparelho" onClick={() => openComoFazer(it.exerciseId)} />}
+      {(cat || it.personalizado) && <Linha icone="book" titulo="Ver como fazer" sub="Passo a passo e a mídia do seu aparelho" onClick={() => openComoFazer(it.exerciseId)} />}
       {!it.trocado && <Linha icone="edit" titulo="Editar séries e reps" sub="Ou tirar do treino" onClick={() => openEdit(idx)} />}
       {!it.trocado && <Linha icone="cycle" titulo={it.par ? `Par ${it.par}` : "Fazer junto"} sub="Supersérie com outro exercício" onClick={() => openPares(idx)} />}
       {!skipped && <Linha icone="skip" titulo="Não fiz" sub="Com o motivo; dá para desfazer" onClick={() => openSkip(idx)} />}

@@ -256,9 +256,8 @@ test("troca de tema sem View Transition é seca: nenhuma cor interpola (critéri
 
 test("dica 1 no Treino: concluir só pulsa quando a série gravou (a validação recusando não pulsa)", () => {
   const tl = ler("screens/treino/timeline.tsx");
-  assert.match(tl, /const antes = l\.done; toggleSet\(idx, k\); if \(!antes && l\.done\) pulsar\(/);
   assert.match(tl, /const antes = logs\[k\]\.done; toggleSet\(idx, k\); setSel\(null\); if \(!antes && logs\[k\]\.done\) pulsar\(/); // #420 o "Feito" do cartão aberto
-  assert.equal((tl.match(/pulsar\(e\.currentTarget\)/g) ?? []).length, 2, "só os dois botões de concluir pulsam");
+  assert.equal((tl.match(/pulsar\(e\.currentTarget\)/g) ?? []).length, 1, "só o botão de concluir pulsa (#429: o tempo usa o mesmo cartão, sem as linhas antigas)");
 });
 
 test("dica 9: medeToque mede o primeiro quadro e o resultado no DOM", async () => {

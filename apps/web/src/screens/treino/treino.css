@@ -236,3 +236,8 @@ html.modo-on .app>.pilula,html.modo-on .app>.bottom{display:none}
 .b-selos{display:flex;flex-wrap:wrap;gap:2px var(--sp-3)}
 .s-trilha .menu-ancora{z-index:3}
 html.modo-on .toast{width:max-content} /* #429 o toast (left:50%) encolhia para metade da tela e quebrava "Não fiz · aparelho ocupado" letra a letra */
+/* #429 tocar no palco abre o "Como fazer" (parte 8); a legenda e o selo não seguram o toque */
+.ex-palco{position:relative}
+.ex-palco-bt{position:absolute;inset:0;z-index:0;border:0;padding:0;background:none;border-radius:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ex-palco-bt:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
+.ex-palco .ex-leg,.ex-palco .pr-sel{pointer-events:none}

@@ -78,8 +78,12 @@ test("#429 desfazer o 'não fiz': tira o motivo só da própria conta e refaz o 
   assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.skips, []);
   assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "bia" })).data.skips, [{ exerciseId: "Leg_Press", reason: "dor" }], "a outra conta segue com o dela");
   assert.equal((await ok(call(env, "DELETE", `/api/sessions/${U1}/skip/Leg_Press`, { user: "ana" }))).data.removed, false);
-  await ok(call(env, "POST", `/api/sessions/${U1}/skip`, { user: "ana", body: { exerciseId: "Leg_Press", reason: "ocupado" } })); // pular de novo depois de desfazer funciona
-  assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.skips, [{ exerciseId: "Leg_Press", reason: "ocupado" }]);
+  // sessão já terminada: o Desfazer refaz o resumo dela (o exercício deixa de contar como "não fiz")
+  await ok(call(env, "POST", `/api/sessions/${U1}/skip`, { user: "ana", body: { exerciseId: "Leg_Press", reason: "dor" } }));
+  await ok(call(env, "POST", `/api/sessions/${U1}/finish`, { user: "ana", body: { feedback: { feel: "bom" } } }));
+  const fim = await ok(call(env, "DELETE", `/api/sessions/${U1}/skip/Leg_Press`, { user: "ana" }));
+  assert.equal(fim.data.removed, true); assert.ok(fim.data.summary, "o resumo da sessão terminada foi refeito");
+  assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.skips, []);
 });
 
 test("desfazer série: apaga só a da própria conta; editar (reenviar) atualiza", async () => {

@@ -6,7 +6,7 @@ import { EXB } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { SheetHead, openSheet } from "../../lib/folha/index.tsx";
 import "./corrigir.css";
-import { Icon, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import "./treino.css";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
@@ -18,6 +18,7 @@ interface Sessao { id: string; date: string; plan: { name?: string; items?: Item
 
 export const abrirCorrigir = (id: string) => openSheet(() => <Corrigir id={id} />);
 
+class NaoSalvou extends Error {}
 const numero = (v: string) => { const n = parseFloat(v.replace(",", ".")); return Number.isFinite(n) ? n : null; };
 /** A sessão do aparelho no formato do servidor (séries feitas; o nº é a posição, como no servidor). */
 function local(id: string): Sessao | null {
@@ -38,17 +39,21 @@ function espelhar(id: string, f: (logs: Record<string, any[]>, plan: { items: It
 const semanaDeNovo = () => { if (SERVER) void import("../semana/estado.ts").then((m) => m.garantirSemana(true)).catch(() => {}); };
 
 function Corrigir({ id }: { id: string }) {
-  const [ses, setSes] = useState<Sessao | null>(null), [escolhida, setEscolhida] = useState<Record<string, number>>({}), [, setVer] = useState(0), rasc = useRef<Record<string, Serie>>({}), timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({}), [erro, setErro] = useState(false), [busy, setBusy] = useState(false), [tirar, setTirar] = useState<string | null>(null);
+  const [ses, setSes] = useState<Sessao | null>(null), [escolhida, setEscolhida] = useState<Record<string, number>>({}), [, setVer] = useState(0), rasc = useRef<Record<string, Serie>>({}), apagadas = useRef(new Set<string>()), fila = useRef<Promise<unknown>>(Promise.resolve()), timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({}), [erro, setErro] = useState(false), [busy, setBusy] = useState(false), [tirar, setTirar] = useState<string | null>(null);
   const carregar = async () => {
     if (!SERVER) return setSes(local(id));
     try { setSes(await api<Sessao>("GET", `/api/sessions/${encodeURIComponent(id)}`)); setErro(false); } catch { setErro(true); }
   };
   useEffect(() => { void carregar(); }, [id]);
-  const rodar = async (f: () => Promise<void>, ok: string) => {
+  /** Uma fila só para tudo o que vai ao servidor aqui: gravação atrasada nunca passa na frente de um apagar (nem o contrário). Devolve se deu certo; o aviso reflete o resultado real. */
+  const rodar = async (f: () => Promise<void>, ok?: string): Promise<boolean> => {
     setBusy(true);
-    try { await f(); await carregar(); semanaDeNovo(); commit(); toast(ok); }
-    catch (e) { toast(textoDoErro(e, "Sem conexão: tente de novo com sinal"), "erro"); }
-    setBusy(false);
+    const vez = fila.current.catch(() => {}).then(async () => {
+      try { await f(); await carregar(); semanaDeNovo(); commit(); if (ok) toast(ok); return true; }
+      catch (e) { toast(e instanceof NaoSalvou ? e.message : textoDoErro(e, "Sem conexão: tente de novo com sinal"), "erro"); return false; }
+    });
+    fila.current = vez;
+    const r = await vez; setBusy(false); return r;
   };
   if (erro) return <><SheetHead kicker="Corrigir treino" title="Sem conexão" /><p class="small sub" style="margin-top:8px">Abra de novo com sinal para corrigir.</p></>;
   if (!ses) return <><SheetHead kicker="Corrigir treino" title="Carregando…" /></>;
@@ -60,32 +65,46 @@ function Corrigir({ id }: { id: string }) {
   /** #429 Os mesmos chips das séries e o stepper do modo treino: mexer grava depois de 0,6 s sem toque (uma ida ao servidor por correção). */
   const grava = (x: Serie, novo: Serie) =>
     rodar(async () => {
+      if (apagadas.current.has(`${x.exerciseId}:${x.setNo}`)) return; // a série foi apagada no meio: gravação atrasada nunca a traz de volta
       let summary: unknown;
-      if (SERVER) summary = (await api<{ summary?: unknown }>("POST", `/api/sessions/${encodeURIComponent(id)}/sets`, { corrigir: true, exerciseId: x.exerciseId, muscle: musculo(x.exerciseId), setNo: x.setNo, kg: novo.kg,
-        ...(novo.segundos != null ? { segundos: novo.segundos } : { reps: novo.reps }) })).summary;
+      if (SERVER) {
+        const r = await api<{ summary?: unknown; saved?: boolean }>("POST", `/api/sessions/${encodeURIComponent(id)}/sets`, { corrigir: true, exerciseId: x.exerciseId, muscle: musculo(x.exerciseId), setNo: x.setNo, kg: novo.kg,
+          ...(novo.segundos != null ? { segundos: novo.segundos } : { reps: novo.reps }) });
+        if (r.saved === false) throw new NaoSalvou("A correção não foi salva. Tente de novo.");
+        summary = r.summary;
+      }
       espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) { l.kg = novo.kg ?? ""; if (novo.segundos != null) l.seg = String(novo.segundos); else l.reps = novo.reps; } }, summary);
     }, "Série corrigida");
-  const mexe = (x: Serie, campo: "kg" | "reps" | "seg", d: number) => {
-    const chave = `${x.exerciseId}:${x.setNo}`, atual = rasc.current[chave] ?? x, inc = EXB[x.exerciseId]?.inc ?? 2.5;
-    const novo = { ...atual };
-    if (campo === "kg") novo.kg = Math.min(600, Math.max(0, Math.round(((atual.kg ?? 0) + d * inc) * 100) / 100));
-    else if (campo === "reps") novo.reps = Math.min(100, Math.max(0, (atual.reps ?? 0) + d));
-    else novo.segundos = Math.min(3600, Math.max(1, (atual.segundos ?? 0) + d * 5));
-    rasc.current[chave] = novo; setVer((v) => v + 1);
+  /** `v` é o valor novo, exato (62,5 kg não vira 63): os botões andam pelo passo a partir do valor atual e o campo aceita digitar. */
+  const muda = (x: Serie, campo: "kg" | "reps" | "seg", v: number) => {
+    const chave = `${x.exerciseId}:${x.setNo}`, atual = rasc.current[chave] ?? x, novo = { ...atual };
+    if (campo === "kg") novo.kg = Math.min(600, Math.max(0, Math.round(v * 100) / 100));
+    else if (campo === "reps") novo.reps = Math.min(100, Math.max(0, Math.round(v)));
+    else novo.segundos = Math.min(3600, Math.max(1, Math.round(v)));
+    rasc.current[chave] = novo; setVer((n) => n + 1);
     clearTimeout(timers.current[chave]);
-    timers.current[chave] = setTimeout(() => { void grava(x, novo).then(() => { if (rasc.current[chave] === novo) { delete rasc.current[chave]; setVer((v) => v + 1); } }); }, 600);
+    timers.current[chave] = setTimeout(() => { void grava(x, novo).then(() => { if (rasc.current[chave] === novo) { delete rasc.current[chave]; setVer((n) => n + 1); } }); }, 600);
   };
-  const apagar = (x: Serie) => {
-    void rodar(async () => {
+  const apagar = async (x: Serie) => {
+    const chave = `${x.exerciseId}:${x.setNo}`;
+    clearTimeout(timers.current[chave]); delete rasc.current[chave]; apagadas.current.add(chave); // a correção agendada morre aqui
+    const feito = await rodar(async () => {
       let summary: unknown;
       if (SERVER) summary = (await api<{ summary?: unknown }>("DELETE", `/api/sessions/${encodeURIComponent(id)}/sets/${encodeURIComponent(x.exerciseId)}/${x.setNo}`)).summary;
       espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) l.done = false; }, summary);
-    }, `Série ${x.setNo} apagada`).then(() => toast(`Série ${x.setNo} apagada`, { acao: { rotulo: "Desfazer", fn: () => void rodar(async () => {
+    });
+    if (!feito) { apagadas.current.delete(chave); return; } // sem conexão: a série continua aqui, sem "apagada" nem Desfazer
+    toast(`Série ${x.setNo} apagada`, { acao: { rotulo: "Desfazer", fn: () => void rodar(async () => {
       let summary: unknown;
-      if (SERVER) summary = (await api<{ summary?: unknown }>("POST", `/api/sessions/${encodeURIComponent(id)}/sets`, { exerciseId: x.exerciseId, muscle: musculo(x.exerciseId), setNo: x.setNo, kg: x.kg,
-        ...(x.segundos != null ? { segundos: x.segundos } : { reps: x.reps }) })).summary;
+      if (SERVER) {
+        const r = await api<{ summary?: unknown; saved?: boolean }>("POST", `/api/sessions/${encodeURIComponent(id)}/sets`, { corrigir: true, exerciseId: x.exerciseId, muscle: musculo(x.exerciseId), setNo: x.setNo, kg: x.kg,
+          ...(x.segundos != null ? { segundos: x.segundos } : { reps: x.reps }) });
+        if (r.saved === false) throw new NaoSalvou("A série não voltou. Tente de novo.");
+        summary = r.summary;
+      }
       espelhar(id, (logs) => { const l = logs[x.exerciseId]?.[x.setNo - 1]; if (l) l.done = true; }, summary);
-    }, `Série ${x.setNo} de volta`) } }));
+      apagadas.current.delete(chave);
+    }, `Série ${x.setNo} de volta`) } });
   };
   const tirarEx = (ex: string) => rodar(async () => {
     let summary: unknown;
@@ -107,10 +126,21 @@ function Corrigir({ id }: { id: string }) {
           <button type="button" key={s.setNo} class="s-chip feita" aria-pressed={s.setNo === x0.setNo} aria-label={`Série ${s.setNo} de ${nome(ex)}`} onClick={() => setEscolhida({ ...escolhida, [ex]: s.setNo })}><b class="num">{s.setNo}</b></button>)}</div>
         <div class="corr-passos" aria-live="polite">
           {x.segundos != null
-            ? <label class="corr-campo"><span class="small sub">Tempo</span><Stepper value={x.segundos} step={5} unit=" s" onStep={(d) => mexe(x0, "seg", d > 0 ? 1 : -1)} /></label>
-            : <><div class="corr-campo"><span class="small sub">Carga</span><Stepper value={x.kg ?? 0} step={EXB[ex]?.inc ?? 2.5} unit=" kg" onStep={(d) => mexe(x0, "kg", d > 0 ? 1 : -1)} /></div>
-              <div class="corr-campo"><span class="small sub">Reps</span><Stepper value={x.reps ?? 0} step={1} onStep={(d) => mexe(x0, "reps", d > 0 ? 1 : -1)} /></div></>}
+            ? <Num rot="Tempo" val={x.segundos} un=" s" passo={5} aoMudar={(v) => muda(x0, "seg", v)} />
+            : <><Num rot="Carga" val={x.kg ?? 0} un=" kg" passo={EXB[ex]?.inc ?? 2.5} aoMudar={(v) => muda(x0, "kg", v)} />
+              <Num rot="Reps" val={x.reps ?? 0} un="" passo={1} aoMudar={(v) => muda(x0, "reps", v)} /></>}
           <Botao v="texto" disabled={busy} onClick={() => apagar(x0)}><Icon id="x" />Apagar série {x0.setNo}</Botao></div>
       </section>;
     })}</>;
+}
+
+/** Stepper de valor exato: − e + andam pelo passo a partir do valor atual (62,5 kg segue 62,5, sem arredondar) e o número do meio aceita digitar (vírgula ok). */
+function Num({ rot, val, un, passo, aoMudar }: { rot: string; val: number; un: string; passo: number; aoMudar: (v: number) => void }) {
+  const [txt, setTxt] = useState<string | null>(null), mostra = String(val).replace(".", ",");
+  const ok = () => { const n = parseFloat(String(txt).replace(",", ".")); setTxt(null); if (Number.isFinite(n) && n !== val) aoMudar(n); };
+  return <div class="corr-campo"><span class="small sub">{rot}</span><span class="stepper">
+    <button type="button" aria-label={`Menos ${String(passo).replace(".", ",")}${un}`} onClick={() => aoMudar(val - passo)}>−</button>
+    <input class="num corr-num" inputMode="decimal" aria-label={`${rot}${un ? ` (${un.trim()})` : ""}`} value={txt ?? mostra} onFocus={(e) => { setTxt(mostra); e.currentTarget.select(); }}
+      onInput={(e) => setTxt(e.currentTarget.value)} onBlur={ok} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") setTxt(null); }} />
+    <button type="button" aria-label={`Mais ${String(passo).replace(".", ",")}${un}`} onClick={() => aoMudar(val + passo)}>+</button></span></div>;
 }

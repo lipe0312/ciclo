@@ -9,3 +9,5 @@
 .corr-chips .s-chip{min-width:48px}
 .corr-passos{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2b) var(--sp-4);margin-top:var(--sp-2b)}
 .corr-campo{display:grid;gap:var(--sp-1)}
+.corr-num{width:76px;min-height:44px;border:0;background:transparent;text-align:center;font:inherit;font-weight:700;color:var(--txt)}
+.corr-num:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}

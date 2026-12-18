@@ -13,7 +13,7 @@ import { Relogio, useTick } from "./relogio.tsx";
 /** #417 dica 1: concluir a série pulsa o botão tocado (lib/dicas baixa à parte: o Treino está no pacote inicial). Só pulsa se a série
  *  gravou de fato (`l.done` virou true): com a validação recusando ("Preencha as repetições"), nada pulsa. */
 const pulsar = (el: Element) => { void import("../../lib/dicas/index.ts").then((d) => d.pulsa(el)); };
-import { BotaoMenu, openFinish, openSwap, maisDoExercicio } from "./abrir.tsx";
+import { BotaoMenu, openComoFazer, openFinish, openSwap, maisDoExercicio } from "./abrir.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { toast } from "../../lib/ui/index.tsx";
@@ -22,7 +22,7 @@ import { href, replace } from "../../lib/roteador/index.ts";
 import "./treino.css";
 import { ligarArrastoMinimizar, minimizar } from "./fundo.ts";
 import { SeloPersonalizado } from "./personalizado.tsx";
-import { dropSet, desfazerNaoFiz } from "./sessao-tirar.ts";
+import { dropSet, desfazerNaoFiz, mexerTempo } from "./sessao-tirar.ts";
 import { REASON_TXT, addSet, buildSummary, feitasMenos, recordeAntes, adjustRest, fimRest, pausarRest, curIdx, currentSets, doneSets, editedSet, ensureLogs, goEx, keepAwake, mexerSerie, modoDe, outraAcademiaDe, pastAll, pastOf, progress, running, setCur, setModo, skipRest, toggleSet, ultimoTreino, usaLinhas, valoresSerie } from "./sessao.ts";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 import { Cartao as CartaoBase } from "../../lib/ui/cartao.tsx";
@@ -61,33 +61,6 @@ function RefsTempo({ exId }: { exId: string }) {
     <div><dt>Última vez</dt><dd>{C.fmtSegundos(r.ultimo)}</dd><dd class="tiny sub">maior de {r.series} séries</dd></div>
     <div><dt>Melhor tempo</dt><dd>{C.fmtSegundos(r.melhor)}</dd><dd class="tiny sub">de todas as sessões</dd></div>
     <div><dt>Hoje</dt><dd>{hoje ? C.fmtSegundos(hoje.ultimo) : "—"}</dd><dd class="tiny sub">{hoje && hoje.ultimo > r.melhor ? "recorde" : "maior série feita"}</dd></div></dl></>;
-}
-
-/** Séries do exercício atual. #106: medida "ambos" ganha o seletor Tempo | Reps; série por tempo tem um campo só (segundos). */
-export function SetRows({ idx, it }: { idx: number; it: C.PlanItem }) {
-  const logs = ensureLogs(it), lastSets = pastOf(it.exerciseId)[0]; // a mesma série da sessão anterior, ao lado de cada linha
-  const prevTxt = (x: C.SetLog) => C.ehSerieTempo(x) || !(x.kg > 0) ? C.fmtSerie(x) : kgReps(x.kg, x.reps);
-  /** #106 a última vez em outra unidade (ex.: reps com o campo em tempo) vem esmaecida e com a unidade na frente. */
-  const prev = (k: number) => {
-    const x = lastSets?.[k]; if (!x) return <span class="prev tiny sub">—</span>;
-    const era: C.ModoSerie = C.ehSerieTempo(x) ? "tempo" : "reps", agora: C.ModoSerie = logs[k].modo === "tempo" ? "tempo" : "reps";
-    return era === agora ? <span class="prev tiny sub">{prevTxt(x)}</span> : <span class="prev tiny sub outra">{era === "tempo" ? "tempo " : x.kg > 0 ? "reps: " : ""}{prevTxt(x)}</span>;
-  };
-  const modo = modoDe(it.exerciseId), tempo = (k: number) => logs[k].modo === "tempo";
-  const algumTempo = logs.some((l) => l.modo === "tempo"), algumReps = logs.some((l) => l.modo !== "tempo");
-  return <div class="tl-sets">
-    {C.temSeletorMedida(it.exerciseId) && <Seg cls="tl-medida" label="Registrar por" opts={[["tempo", "Tempo"], ["reps", "Reps"]] as [C.ModoSerie, string][]} value={modo} onPick={(v) => setModo(idx, v)} />}
-    {algumReps && <div class="tl-set head tiny sub" aria-hidden="true"><span>#</span><span>última</span><span>kg</span><span>reps</span><span /></div>}
-    {algumTempo && !algumReps && <div class="tl-set tempo head tiny sub" aria-hidden="true"><span>#</span><span>última</span><span>tempo (s)</span><span /></div>}
-    {logs.map((l, k) => <div key={k} class={`tl-set num ${tempo(k) ? "tempo" : ""} ${l.done ? "done" : ""}`}>
-      <span class="sub">{k + 1}</span>{prev(k)}
-      {tempo(k) ? <span class="tl-seg"><input class="input" inputMode="numeric" aria-label={`tempo série ${k + 1} (segundos)`} placeholder="30" value={C.lerSegundos(l.seg ?? "") != null ? String(C.lerSegundos(l.seg ?? "")) : l.seg} onFocus={() => { const v = C.lerSegundos(l.seg ?? ""); if (v != null) l.segOk = String(v); }} onInput={(e) => { l.seg = e.currentTarget.value; }} onBlur={() => editedSet(idx, k)} /><span class="tl-suf small sub" aria-hidden="true">s</span></span>
-        : <><input class="input" inputMode="decimal" aria-label={`kg série ${k + 1}`} value={l.kg} onInput={(e) => { l.kg = e.currentTarget.value; }} onBlur={() => editedSet(idx, k)} />
-      <input class="input" inputMode="numeric" aria-label={`reps série ${k + 1}`} value={l.reps} onInput={(e) => { l.reps = e.currentTarget.value; }} onBlur={() => editedSet(idx, k)} /></>}
-      <button type="button" class="ck" data-feito={!l.done && logs.findIndex((x) => !x.done) === k ? "" : undefined} aria-pressed={l.done} onClick={(e) => { const antes = l.done; toggleSet(idx, k); if (!antes && l.done) pulsar(e.currentTarget); }} aria-label={l.done ? `Desfazer série ${k + 1}` : `Concluir série ${k + 1}`}><Icon id="check" /></button></div>)}
-    {algumTempo && <p class="tiny sub tl-dica">Tempo em segundos (ex.: 45 ou 90).</p>}
-    <div class="row wrapx" style="gap:8px"><Botao onClick={() => addSet(idx)}><Icon id="plus" />série</Botao>
-      {logs.length > 1 && !logs[logs.length - 1].done && <Botao v="texto" onClick={() => dropSet(idx)}>− série</Botao>}</div></div>;
 }
 
 // ---------- #420 ícones Lucide locais (traço 1,8, soltos ou dentro de botão de verdade; D-02 §2.8) ----------
@@ -193,6 +166,12 @@ function Passos({ it, idx, k }: { it: ItemSessao; idx: number; k: number }) {
     <Campo chave={`${it.exerciseId}:${k}:reps`} rot="Reps · sobrar 1–2" val={v.reps} un="" fant={v.repsFantasma} passo={1} rotPasso="1 repetição" aoMudar={grava("reps")} /></div>;
 }
 
+/** #429 Série por tempo: o mesmo stepper da carga e das reps, em segundos (passo 5 s; tocar no número digita). */
+export function PassoTempo({ it, idx, k }: { it: ItemSessao; idx: number; k: number }) {
+  const l = ensureLogs(it)[k], v = C.lerSegundos(l.seg ?? "") ?? 0;
+  return <div class="passos so-reps"><Campo chave={`${it.exerciseId}:${k}:seg`} rot="Tempo" val={v} un=" s" fant={false} passo={5} rotPasso="5 segundos" aoMudar={(x) => mexerTempo(idx, k, x)} /></div>;
+}
+
 function UltimoTreino({ it, k }: { it: ItemSessao; k: number }) {
   const exId = it.exerciseId, u = ultimoTreino(exId), porLocal = !!C.historicoPorLocal(exId, S.personalizados), aqui = nomeLugar(S.session.gymId ?? null);
   if (!u.sets) {
@@ -261,7 +240,6 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
       : pend >= 0 ? <Botao v="pri" grande cheio data-feito onClick={(e) => { skipRest(); abrir(pend, e.currentTarget); }}>Próximo exercício<Ic n="avancar" /></Botao>
       : <Botao v="pri" grande cheio data-feito onClick={() => { skipRest(); openFinish(); }}>Terminar treino</Botao>}
     <Botao cls="mini" disabled={acabou} onClick={() => adjustRest(15000)} aria-label="Mais 15 segundos">+15</Botao></div>;
-  else if (tempo) acoes = null;
   else if (editando) acoes = <div class="b-acoes dois"><Botao v="perigo" grande cheio onClick={() => { toggleSet(idx, k); setSel(null); }}><Ic n="repetir" /><span>Desfazer</span></Botao>
     <Botao v="pri" grande cheio onClick={() => setSel(cur < 0 ? null : cur)}>{cur < 0 ? "Pronto" : `Ir à série ${cur + 1}`}</Botao></div>;
   else if (cur < 0 && pend >= 0) acoes = <div class="b-acoes"><Botao v="pri" grande cheio data-feito onClick={(e) => abrir(pend, e.currentTarget)}>Próximo exercício<Ic n="avancar" /></Botao></div>;
@@ -275,10 +253,11 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
       <BotaoIcone aria-pressed={apoiado} rotulo="Celular apoiado: fonte grande e tela acesa" onClick={alternarApoiado}><Ic n="apoiado" /></BotaoIcone>
       <BotaoIcone rotulo={`Mais opções de ${it.nm}`} icone="more" onClick={() => maisDoExercicio(idx)} /></header>
     {skipped ? <div class="b-naofiz"><Dica estado="atencao" texto role="status">Não fiz · {REASON_TXT[skipped] ?? skipped}</Dica><Botao onClick={() => desfazerNaoFiz(it.exerciseId)}><Ic n="repetir" />Desfazer</Botao></div> : <>
-      <figure class={`ex-palco${descanso ? " em-desc" : ""}`}>{!descanso && <SemFoto size={96} />}{descanso && <div class="ex-desc"><AnelDescanso prox={prox} vai={vai} plan={it.rest} /></div>}
+      <figure class={`ex-palco${descanso ? " em-desc" : ""}`}>{!descanso && <SemFoto size={96} />}{!descanso && <button type="button" class="ex-palco-bt" aria-label={`Como fazer ${it.nm}`} onClick={() => openComoFazer(it.exerciseId)} />}{descanso && <div class="ex-desc"><AnelDescanso prox={prox} vai={vai} plan={it.rest} /></div>}
         {selo?.bate && Selo && <Selo chave={`${it.exerciseId}:${k}`} e1rm={selo.e1rm} antes={selo.antes} />}<figcaption class="ex-leg"><span class="mus"><i aria-hidden="true" />{mName(it.muscle)}</span>{it.trocado && <span class="mus aj">trocado</span>}{it.manual && <span class="mus aj">seu · em revisão</span>}{it.personalizado && <SeloPersonalizado />}</figcaption></figure>
-      {tempo ? <div class="mt-tempo"><RefsTempo exId={it.exerciseId} /><SetRows idx={idx} it={it} /></div>
-        : <><Trilha it={it} idx={idx} k={k} set={setSel} /><UltimoTreino it={it} k={k} /><Passos it={it} idx={idx} k={k} /></>}</>}
+      {C.temSeletorMedida(it.exerciseId) && <Seg cls="tl-medida" label="Registrar por" opts={[["tempo", "Tempo"], ["reps", "Reps"]] as [C.ModoSerie, string][]} value={modoDe(it.exerciseId)} onPick={(v) => setModo(idx, v)} />}
+      {tempo && <RefsTempo exId={it.exerciseId} />}
+      <Trilha it={it} idx={idx} k={k} set={setSel} /><UltimoTreino it={it} k={k} />{logs[k]?.modo === "tempo" ? <PassoTempo it={it} idx={idx} k={k} /> : <Passos it={it} idx={idx} k={k} />}</>}
     {!skipped && !descanso && <DescansoCompacto />}
     {acoes}
   </article>;

@@ -35,7 +35,8 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
   await ok(c("POST", "/api/sessions", { id: SID, date: D, plan }));
   await ok(c("POST", `/api/sessions/${SID}/sets`, { exerciseId: plan.items[0].exerciseId, setNo: 1, kg, reps: 9 }));
   const ex = plan.items[0].exerciseId as string;
-  await ok(c("POST", `/api/sessions/${SID}/skip`, { exerciseId: plan.items[1].exerciseId, reason: "ocupado" }));
+  const exSkip = plan.items[1].exerciseId as string;
+  await ok(c("POST", `/api/sessions/${SID}/skip`, { exerciseId: exSkip, reason: "ocupado" }));
   await ok(c("PUT", `/api/sessions/${SID}/rest`, { seconds: 60 }));
   const cardio = (await ok(c("POST", "/api/cardio", { date: D, type: "Running_Treadmill", minutes: 30, intensity: "zona2", distanceKm: 4 }))).data.id;
   const endpoint = `https://fcm.googleapis.com/fcm/send/${tag}`;
@@ -96,7 +97,7 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
   env.DB.raw.prepare(`INSERT INTO chat_proposta (user_id, id, conversa_id, ferramenta, args, previa, status, criado_em) VALUES (?1, ?2, ?3, 'ciclo_comida_registrar', ?4, ?5, 'pendente', 1)`)
     .run(exp.user.id, prop, conversa, JSON.stringify({ texto: `${tag} 2 ovos` }), JSON.stringify({ tipo: "comida", data: "2026-11-04", refeicoes: [{ refeicao: "cafe", resumo: `${tag} ovos`, kcal: 140, proteina: 12 }] }));
   env.DB.raw.prepare("INSERT INTO rotina_chat (user_id, rotina, ligada, hora, provedor, atualizado_em) VALUES (?1, 'comida', 1, 20, 'openai', 1)").run(exp.user.id);
-  return { prop, chave, sessao: dev.sessions[0]?.id ?? "x1", passkey: dev.passkeys[0]?.id ?? "x1", mem, sid: SID, ex, cardio, food, tpl, endpoint, pain, inbox, media, lug, mediaLug, exam, tokenId: tok.id, token: tok.token, edit: exp.plan_edit[0].id, uid: exp.user.id, previa, livre, revisao, cus, conversa };
+  return { exSkip, prop, chave, sessao: dev.sessions[0]?.id ?? "x1", passkey: dev.passkeys[0]?.id ?? "x1", mem, sid: SID, ex, cardio, food, tpl, endpoint, pain, inbox, media, lug, mediaLug, exam, tokenId: tok.id, token: tok.token, edit: exp.plan_edit[0].id, uid: exp.user.id, previa, livre, revisao, cus, conversa };
 }
 const snap = async (env: any, user: string) => {
   const e = (await call(env, "GET", "/api/account/export", { user })).data;
@@ -200,7 +201,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["POST /api/week/day/:date/gerar-treino", () => a("POST", `/api/week/day/${B.livre}/gerar-treino`, { today: D })],
     ["POST /api/sessions/:id/sets", () => a("POST", `/api/sessions/${B.sid}/sets`, { exerciseId: B.ex, muscle: "ombro", setNo: 1, kg: 1, reps: 1 })],
     ["POST /api/sessions/:id/skip", () => a("POST", `/api/sessions/${B.sid}/skip`, { exerciseId: B.ex, reason: "dor" })],
-    ["DELETE /api/sessions/:id/skip/:exerciseId", () => a("DELETE", `/api/sessions/${B.sid}/skip/${B.ex}`)], // #429 desfazer o "não fiz" da B: nada muda
+    ["DELETE /api/sessions/:id/skip/:exerciseId", () => a("DELETE", `/api/sessions/${B.sid}/skip/${B.exSkip}`)], // #429 desfazer o "não fiz" da B: nada muda
     ["GET /api/sessions/:id", () => a("GET", `/api/sessions/${B.sid}`), 404],
     ["GET /api/sessions", () => a("GET", "/api/sessions")],
     ["DELETE /api/sessions/:id/sets/:exerciseId/:setNo", () => a("DELETE", `/api/sessions/${B.sid}/sets/${B.ex}/1`)],
