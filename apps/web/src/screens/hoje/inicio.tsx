@@ -9,6 +9,7 @@ import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { dispensarBoasVindas } from "./estado.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Barra } from "../../lib/ui/barra.tsx";
 
 const semMovimento = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -28,11 +29,17 @@ export const BoasVindas = () => <Saida sair={dispensarBoasVindas}>{(fechar) =>
     <p class="small sub" style="margin-top:6px">Os gráficos da sua evolução aparecem aqui depois do 1º treino.</p>
     <Botao cheio cls="hm-aviso-acao" href="#treino">Ver o treino de hoje<Icon id="arrow" /></Botao></Cartao>}</Saida>;
 
-/** Caminho de evolução (#431: grade que quebra em linhas, sem rolagem escondida), marcos feitos com data, o próximo destacado e cada pendente leva à tela certa. */
+/** Caminho de evolução, em versão curta (#525): o andamento em barra (N de 7), o próximo marco com a ação que leva à tela certa e, num
+ *  "Ver os marcos" fechado, a grade inteira (#431: quebra em linhas, sem rolagem escondida), marcos feitos com data e cada pendente com o seu link. */
 export function Caminho({ marcos }: { marcos: C.Marco[] }) {
   const prox = marcos.find((m) => m.proximo), feitos = marcos.filter((m) => m.feito).length;
   return <Cartao vidro cls="hm-caminho">
     <div class="row between wrapx" style="gap:8px"><h2>O caminho até aqui</h2><span class="small sub num">{feitos} de {marcos.length}</span></div>
+    <Barra pct={marcos.length ? Math.round((feitos / marcos.length) * 100) : 0} rotulo={`Marcos feitos: ${feitos} de ${marcos.length}`} />
+    {prox ? <><p class="hm-prox"><span class="small sub">Próximo</span><b>{prox.texto}</b>{prox.progresso && <span class="small sub num">{prox.progresso}</span>}</p>
+        <Botao cheio cls="hm-aviso-acao" href={prox.href}>{prox.cta}<Icon id="arrow" /></Botao></>
+      : <p class="small sub" style="margin-top:10px">Todos os marcos feitos. Agora é manter o ritmo.</p>}
+    <details class="hm-todos"><summary>Ver os {marcos.length} marcos</summary>
     <ol class="hm-marcos" aria-label="Marcos da sua evolução">
       {marcos.map((m) => {
         const corpo = <><span class="hm-ponto" aria-hidden="true"><Lucide nome={m.feito ? "circle-check" : "circle-dashed"} tam={24} /></span>
@@ -44,8 +51,6 @@ export function Caminho({ marcos }: { marcos: C.Marco[] }) {
             : m.proximo ? <div class="hm-marco"><span class="sr">Próximo marco: </span>{corpo}</div>
             : <a class="hm-marco" href={m.href}>{corpo}</a>}</li>;
       })}
-    </ol>
-    {prox ? <Botao cheio cls="hm-aviso-acao" href={prox.href}>{prox.cta}<Icon id="arrow" /></Botao>
-      : <p class="small sub" style="margin-top:10px">Todos os marcos feitos. Agora é manter o ritmo.</p>}
+    </ol></details>
   </Cartao>;
 }

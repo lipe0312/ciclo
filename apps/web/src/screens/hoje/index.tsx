@@ -1,7 +1,7 @@
 // Home "Hoje" (#29), desde a #431 igual ao preview d01. Primeira dobra: saudação com o primeiro nome + data + avatar; o cartão de destaque
 // (anel "% do dia", treino de hoje e "Começar treino"); "Séries da semana"; as 4 métricas do dia (sono, proteína, água, kcal; o toque
-// SEMPRE abre a folha); e o cartão Semana com a faixa dos dias. Abaixo, resumido: UM aviso por vez (./avisos.tsx), Médias da semana e
-// "O caminho até aqui" em vidro. Atalhos, Objetivo, lacunas, painel de comida, medidas, resumo do treino e o cartão do Chat saíram daqui
+// SEMPRE abre a folha); e o cartão Semana com a faixa dos dias. Abaixo, resumido (#525): UM aviso por vez (./avisos.tsx), Médias da semana (3 lado a lado) e
+// "O caminho até aqui" (barra, próximo marco e os marcos num "Ver") em vidro. Atalhos, Objetivo, lacunas, painel de comida, medidas, resumo do treino e o cartão do Chat saíram daqui
 // e moram nas próprias telas (pílula, Mais, #comida, #corpo, #treino/resumo, #chat). O lembrete do Diário entra no slot de avisos. Em tela larga, duas colunas sem buraco.
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -10,7 +10,7 @@ import { hourNow } from "../../lib/store/regras.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
-import { longDate } from "../../lib/util.ts";
+
 import { href } from "../../lib/roteador/index.ts";
 import { FaixaCheckup, estadoDoCheckup } from "../../lib/faixa-checkup/index.tsx";
 import { AvisoFalta } from "../semana/aviso.tsx";
@@ -41,6 +41,12 @@ export const hojeVazio = () => getVazio() != null || (!!H.view?.vazio && (SERVER
 /** Telas em que a casca não mostra a faixa do Diário (check-in/checkout): Perfil de treino e o Hoje vazio. */
 export const esconderLembrete = (screen: string) => screen === "primeiros-passos" || screen === "hoje"; // #431 na Hoje ele é um aviso do slot
 
+/** "Quinta, 17 de dezembro" (preview d01): o dia da semana sem o "-feira", o mês por extenso. */
+const dataCurta = (iso: string) => {
+  const t = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
+  return (t.charAt(0).toUpperCase() + t.slice(1)).replace("-feira", "");
+};
+
 const Esqueleto = () => <div class="stack" aria-busy="true" aria-label="Carregando a Home"><div class="hm-esq" style="height:210px" /><div class="hm-esq" style="height:150px" /><div class="hm-esq" style="height:130px" /></div>;
 
 /** Em tela larga, duas colunas independentes (sem buracos de linha); no celular, uma só, na ordem de importância. */
@@ -55,7 +61,7 @@ export default function Hoje() {
   const larga = useLarga();
   const v = H.view;
   const nome = SERVER ? (S.account as { name?: string | null } | null)?.name : "Rafa"; // demonstração: o nome fictício do preview
-  const cab = <div class="row between start hm-cab"><div><p class="hm-data">{longDate(today)}{SERVER ? "" : " · demonstração"}</p><h1>{C.saudacao(hourNow(), nome)}</h1></div><AvatarMenu /></div>;
+  const cab = <div class="row between start hm-cab"><div><p class="hm-data">{dataCurta(today)}{SERVER ? "" : " · demonstração"}</p><h1>{C.saudacao(hourNow(), nome)}</h1></div><AvatarMenu /></div>;
   const checkup = SERVER ? estadoDoCheckup() : "nunca";
   // quem pulou o checkup vê o "Complete o perfil" (adiável) no lugar da faixa, enquanto faltar algo
   const falta = checkup === "pulado" ? C.faltaParaGerar(S.profile) : [];
@@ -69,8 +75,12 @@ export default function Hoje() {
   const avisos = <Avisos itens={[<Compensa />, <AvisoFalta secundario />, getSemana() && <AvisoSemAcademia />,
     perfil ? <CompletePerfil falta={falta} /> : !falta.length && <FaixaCheckup secundario />,
     checkup === "feito" && boasVindasVisivel(v) && <BoasVindas />, <LembreteNoSlot />, <AvisoIa />, !v.vazio && <ConquistaNova />]} />;
-  const topo = [<Hero view={v} />, <SeriesSemana />, <Metricas view={v} />, <SemanaCartao />];
-  const resto = [avisos, v.medias?.length ? <Medias medias={v.medias} /> : null, v.marcos?.length ? <Caminho marcos={v.marcos} /> : null];
+  const medias = v.medias?.length ? <Medias medias={v.medias} /> : null, caminho = v.marcos?.length ? <Caminho marcos={v.marcos} /> : null;
   const col = (xs: ComponentChildren[]) => <div class="stack hm-col">{xs.map((x, i) => <div key={i}>{x}</div>)}</div>;
-  return <>{cab}{larga ? <div class="grid dash">{col(topo)}{col(resto)}</div> : col([...topo, ...resto])}</>;
+  // celular: uma coluna na ordem do preview (destaque, séries, 2×2, semana) e, abaixo, o resumido. Largo (#525): esquerda com destaque e séries,
+  // direita com o 2×2 e a Semana (como o preview); o resumido (avisos, médias, caminho) corre embaixo, em 2 colunas.
+  return <>{cab}{larga
+    ? <><div class="grid dash">{col([<Hero view={v} />, <SeriesSemana />])}{col([<Metricas view={v} />, <SemanaCartao />])}</div>
+      <div class="hm-resto">{col([avisos])}{(medias || caminho) && <div class="grid g2">{medias}{caminho}</div>}</div></>
+    : col([<Hero view={v} />, <SeriesSemana />, <Metricas view={v} />, <SemanaCartao />, avisos, medias, caminho])}</>;
 }

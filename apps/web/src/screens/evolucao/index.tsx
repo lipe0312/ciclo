@@ -1,20 +1,22 @@
-// #147 Evolução (#evolucao/<aba>?p=<período>[&de=AAAA-MM&ate=AAAA-MM]): Treino · Comida · Saúde · Corpo, o mesmo filtro de
-// período em todas (Semana · Mês · 3 meses · 6 meses · 1 ano · Tudo · Personalizado de 2 a 12 meses). #424 A 5ª aba, Por músculo
-// (#evolucao/musculo[/<músculo>]), mora em ./musculo.tsx e tem a semana como janela. Abas e períodos são o mesmo Chip. Cada número vem escrito,
-// com a diferença em palavras contra o período anterior e contra o começo, e com quantos dias foram registrados (a queda foi
-// real ou foi esquecimento?). Os gráficos são os mesmos do detalhe do treino (#159). Baixa sob demanda.
+// #147 Evolução (#evolucao/<aba>?p=<período>[&de=AAAA-MM&ate=AAAA-MM]): Músculos · Treino · Comida · Saúde · Corpo, o mesmo filtro de
+// período nas 4 últimas (Semana · Mês · 3 meses · 6 meses · 1 ano · Tudo · Personalizado de 2 a 12 meses). #424 A aba Por músculo
+// (#evolucao/musculo[/<músculo>]), mora em ./musculo.tsx, tem a semana como janela e #528 é a que abre primeiro. As visões são um Seg de
+// uma linha; o período é um botão que abre a folha. Cada número vem escrito, com a diferença em palavras contra o período anterior e
+// contra o começo, e com quantos dias foram registrados (a queda foi real ou foi esquecimento?). Os gráficos são os mesmos do detalhe
+// do treino (#159). Baixa sob demanda.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { CUSTOM_MESES, PERIODOS_EVO, PERIODO_NM, difTextoEvo, mesDe, somaMeses } from "@ciclo/core/evolucao";
 import type { Aba, Balde, Cob, EvolucaoView, Grupo, JanelaEvo, PeriodoEvo, SerieEvo } from "@ciclo/core/evolucao";
 import { C, S, calc, today } from "../../lib/store/index.ts";
 import { mName } from "../../lib/store/regras.ts";
-import { Chip, Icon } from "../../lib/ui/index.tsx";
+import { Icon, Seg } from "../../lib/ui/index.tsx";
+import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { fmt } from "../../lib/util.ts";
-import { CartaoGrafico, Colunas, Linha, PreferenciaTabelas } from "../../lib/grafico/solido.tsx";
+import { CartaoGrafico, Colunas, Linha } from "../../lib/grafico/solido.tsx";
 import { carregarEvolucao, marcarVistas, nomeExercicio } from "./estado.ts";
 import type { Resultado } from "./estado.ts";
 import "./evolucao.css";
@@ -25,7 +27,7 @@ import Musculos from "./musculo.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 
 type AbaTela = Aba | "musculo";
-const ABAS: [AbaTela, string][] = [["treino", "Treino"], ["comida", "Comida"], ["saude", "Saúde"], ["corpo", "Corpo"], ["musculo", "Músculos"]];
+const ABAS: [AbaTela, string][] = [["musculo", "Músculos"], ["treino", "Treino"], ["comida", "Comida"], ["saude", "Saúde"], ["corpo", "Corpo"]];
 const ABA_NM = Object.fromEntries(ABAS) as Record<AbaTela, string>;
 const PADRAO: PeriodoEvo = "3m";
 const GRUPO_NM: Record<Grupo, string> = { dia: "por dia", semana: "por semana", mes: "por mês" };
@@ -44,8 +46,11 @@ const pl = (n: number | null, s: string, p: string) => (n === 1 ? s : p);
 const val = (v: number | null, casas = 0, unit = "") => (v == null ? "—" : `${fmt(v, casas)}${unit}`);
 const rotLongo = (b: Balde, g: Grupo) => `${g === "semana" ? faixa(b.inicio, b.fim) : g === "dia" ? dm(b.inicio) : b.rotulo}${b.andamento ? " (em andamento)" : ""}`;
 
+/** A visão aberta; sem nada na rota (`#evolucao`) é Por músculo. */
+const abaDe = (route: Route) => (ABAS.some(([a]) => a === route.parts[0]) ? route.parts[0] : "musculo") as AbaTela;
+
 function EvolucaoTela({ route }: { route: Route }) {
-  const abaT = (ABAS.some(([a]) => a === route.parts[0]) ? route.parts[0] : "treino") as AbaTela, musculo = abaT === "musculo", aba = (musculo ? "treino" : abaT) as Aba;
+  const abaT = abaDe(route), musculo = abaT === "musculo", aba = (musculo ? "treino" : abaT) as Aba;
   const q = route.query, p = ((PERIODOS_EVO as readonly string[]).includes(q.p) ? q.p : PADRAO) as PeriodoEvo;
   const mesHoje = mesDe(today), de = q.de ?? somaMeses(mesHoje, -2), ate = q.ate ?? mesHoje;
   const key = p === "custom" ? `${p}|${de}|${ate}` : p;
@@ -64,16 +69,22 @@ function EvolucaoTela({ route }: { route: Route }) {
     return href("evolucao", [o.aba ?? aba], { p: pp === PADRAO ? null : pp, de: pp === "custom" ? o.de ?? de : null, ate: pp === "custom" ? o.ate ?? ate : null });
   };
   const ir = (o: { aba?: AbaTela; p?: PeriodoEvo; de?: string; ate?: string }) => replace(rota(o));
-  const detalhe = musculo && !!route.parts[1];
 
-  const cab = <header class="evo-top" data-det={detalhe ? "" : undefined}><p class="kicker">Evolução</p><h1>Sua evolução</h1>
-    <p class="small sub evo-sub">{musculo ? "Séries da semana em cada músculo: bateu a 1ª e a 2ª vez, e a força subiu?" : "Quanto mudou no período, contra o período anterior de mesmo tamanho e contra o começo."}</p>
+  // #528 As visões num Seg de uma linha (Músculos abre primeiro); o período é um botão que abre a folha (sem 7 chips em 2 linhas).
+  const visoes = <Seg<AbaTela> cls="evo-vis" label="Visão da evolução" value={abaT} onPick={(a) => ir({ aba: a })} opts={ABAS} />;
+  const abrirPeriodo = () => openSheet(() => <>
+    <SheetHead kicker="Evolução" title="Período" />
+    <div class="evo-per-grade" role="group" aria-label="Período">{PERIODOS_EVO.map((x) => <Botao key={x} v={x === p ? "pri" : undefined} cheio aria-pressed={x === p}
+      onClick={() => { closeSheet(); ir({ p: x }); }}>{PERIODO_NM[x]}</Botao>)}</div></>);
+  if (musculo) return <Musculos id={route.parts[1]} visoes={visoes} />;
+
+  const cab = <header class="evo-top"><p class="kicker">Evolução</p><h1>Sua evolução</h1>
+    <p class="small sub evo-sub">Quanto mudou no período, contra o período anterior de mesmo tamanho e contra o começo.</p>
+    {visoes}
     <div class="evo-filtros">
-      <div class="chips evo-abas" role="group" aria-label="Área">{ABAS.map(([a, nm]) => <Chip key={a} on={a === abaT} onClick={() => ir({ aba: a })}>{nm}</Chip>)}</div>
-      {!musculo && <div class="chips evo-pers" role="group" aria-label="Período">{PERIODOS_EVO.map((x) => <Chip key={x} on={x === p} onClick={() => ir({ p: x })}>{PERIODO_NM[x]}</Chip>)}</div>}
-      {!musculo && p === "custom" && <Personalizado de={de} ate={ate} onPick={(d, a) => ir({ p: "custom", de: d, ate: a })} erro={r && !r.ok && !r.rede && !r.interno ? r.erro : null} />}
+      <Botao cls="evo-per-bt" aria-haspopup="dialog" onClick={abrirPeriodo}><Icon id="cal" />Período: {PERIODO_NM[p]}</Botao>
+      {p === "custom" && <Personalizado de={de} ate={ate} onPick={(d, a) => ir({ p: "custom", de: d, ate: a })} erro={r && !r.ok && !r.rede && !r.interno ? r.erro : null} />}
     </div></header>;
-  if (musculo) return <>{cab}<Musculos id={route.parts[1]} /></>;
   if (!r) return <>{cab}<Esqueleto linhas={4} /></>;
   if (!r.ok) return <>{cab}{(r.rede || r.interno) && <Estado tipo={r.interno || navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setTick((t) => t + 1) }}>{r.erro}</Estado>}</>;
   const j = v!.janela;
@@ -85,12 +96,12 @@ function EvolucaoTela({ route }: { route: Route }) {
   return <>{cab}{periodo}
     <Conquistas v={v!} aba={aba} rota={(a) => rota({ aba: a })} />
     {vazio ? <Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: cta, href: h }}>{txt}</Estado>
-      : <><PreferenciaTabelas /><div class="grade-cartoes evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} estimado={r.alcoolEstimado} /> : <AbaCorpo v={v!} />}</div></>}</>;
+      : <div class="grade-cartoes evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} estimado={r.alcoolEstimado} /> : <AbaCorpo v={v!} />}</div>}</>;
 }
 
 /** #506 Erro ao desenhar a tela (formatação, dado fora do formato) não passa pelo catch do carregamento: o limite mostra o erro interno. */
 export default function Evolucao({ route }: { route: Route }) {
-  return <LimiteErro key={`${route.parts[0] ?? ""}|${JSON.stringify(route.query)}`}><EvolucaoTela route={route} /></LimiteErro>;
+  return <LimiteErro key={`${abaDe(route)}|${JSON.stringify(route.query)}`}><EvolucaoTela route={route} /></LimiteErro>;
 }
 
 function Personalizado({ de, ate, onPick, erro }: { de: string; ate: string; onPick: (de: string, ate: string) => void; erro: string | null }) {

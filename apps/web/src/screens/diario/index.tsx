@@ -4,7 +4,6 @@ import { useEffect } from "preact/hooks";
 import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import { commit, today } from "../../lib/store/index.ts";
-import { longDate } from "../../lib/util.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { D, loadDiario } from "../../lib/diario/estado.ts";
 import { Estado, Esqueleto } from "../../lib/aviso/index.tsx";
@@ -18,6 +17,7 @@ import { Treinar } from "./treinar.tsx";
 import { Exames } from "./exames.tsx";
 import "./diario.css";
 import { BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Ico } from "./icones.tsx";
 
 export default function Diario({ route }: { route: Route }) {
   const sub = route.parts[0];
@@ -31,20 +31,22 @@ export default function Diario({ route }: { route: Route }) {
   if (sub === "exames") return <Exames />;
   if (sub === "resumo") return <Recap />;
   if (sub === "treinar") return <Treinar />;
-  const dataCurta = (() => { const [y, m, d] = today.split("-").map(Number); const dt = new Date(Date.UTC(y, m - 1, d, 12));
-    const n = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("pt-BR", { ...o, timeZone: "UTC" }).format(dt).replace(".", "");
-    return `${n({ weekday: "short" })}, ${d} ${n({ month: "short" })}`; })();
-  const cab = <div class="row between dia-topo-cab"><div><p class="kicker dia-data">{dataCurta}{SERVER ? "" : " · demonstração"}</p><h1>Diário</h1></div>
-      <div class="row dia-topo-acoes"><BotaoIcone cls="dia-so-celular" rotulo="Calendário de 30 dias" aria-haspopup="dialog" onClick={(e) => { const de = e.currentTarget; de.focus({ preventScroll: true }); openSheet(() => <Folha30 />, undefined, { de }); }}><Icon id="cal" /></BotaoIcone>
-        <BotaoIcone rotulo="Evolução" href="#evolucao/saude"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 7-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg></BotaoIcone></div></div>;
+  // "sexta, 18 de dezembro": frase por extenso, sem caixa alta (preview D-04); a faixa de 7 dias mora no cabeçalho
+  // (embaixo do título no celular; à direita dele no computador, D-04 §1.9)
+  const dataLonga = (() => { const [y, m, d] = today.split("-").map(Number); const dt = new Date(Date.UTC(y, m - 1, d, 12));
+    const n = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("pt-BR", { ...o, timeZone: "UTC" }).format(dt);
+    return `${n({ weekday: "long" }).replace("-feira", "")}, ${d} de ${n({ month: "long" })}`; })();
+  const cab = (faixa: boolean) => <header class="dia-topo-cab"><div class="dia-topo-tit"><p class="kicker dia-data">{dataLonga}{SERVER ? "" : " · demonstração"}</p><h1>Diário</h1></div>
+      <div class="row dia-topo-acoes"><BotaoIcone cls="dia-so-celular dia-solto" rotulo="Calendário de 30 dias" aria-haspopup="dialog" onClick={(e) => { const de = e.currentTarget; de.focus({ preventScroll: true }); openSheet(() => <Folha30 />, undefined, { de }); }}><Icon id="cal" /></BotaoIcone>
+        <BotaoIcone cls="dia-solto" rotulo="Evolução" href="#evolucao/saude"><Ico nome="evolucao" tam={20} /></BotaoIcone></div>
+      {faixa && <Faixa />}</header>;
   // carregando substitui os cartões; erro sem dado também (nada de formulário vazio por cima de um histórico que não chegou)
-  if (!D.loaded) return <>{cab}{D.failed
+  if (!D.loaded) return <>{cab(false)}{D.failed
     ? <Estado tipo="erro" titulo="Não deu para carregar o Diário" acao={{ label: "Tentar de novo", onClick: () => void loadDiario() }}>Seus registros estão salvos.</Estado>
     : <Esqueleto />}</>;
   return <>
-    {cab}
+    {cab(true)}
     {D.failed && <Estado tipo="offline">Mostrando o que está no aparelho. Seus registros estão salvos.</Estado>}
-    <Faixa />
     <FaixaRecap />
     <div class="grid dash"><div class="stack"><Checkin /><CheckoutCard key={D.sel} /></div>
       <div class="stack dia-dir"><CalendarioFixo /><Saude /></div></div>

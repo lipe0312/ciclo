@@ -10,6 +10,12 @@ import { useTexto } from "../../lib/texto/index.ts";
 import { MediaBox } from "./midia.tsx";
 import { OUTCOME_TXT, buildSummary, doneSets, pastOf } from "./sessao.ts";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { href } from "../../lib/roteador/index.ts";
+import { suggestFor } from "../../lib/store/regras.ts";
+import { InfoPersonalizado } from "./personalizado.tsx";
+import { fmt } from "../../lib/util.ts";
 
 /** #74 A folha Trocar baixa só quando abre (fora do JS inicial). */
 export const openSwap = (idx: number) => { void import("./troca.tsx").then(({ Swap }) => openSheet(() => <Swap idx={idx} />)); };
@@ -72,8 +78,9 @@ function Skip({ idx }: { idx: number }) {
 }
 
 export function openFinish() { S.ui.fb = S.ui.fb ?? { pump: {}, effort: 2, joint: false }; openSheet(() => <Finish />); }
-async function doFinish() {
-  const s = S.session; s.finishedAt = Date.now(); s.closedBy = "usuario"; s.feedback = S.ui.fb; s.rest = null;
+/** Fecha a sessão aberta com o que foi registrado (o Terminar e o "Encerrar" da folha de uma sessão só, #522). */
+export async function fecharSessao(feedback: unknown) {
+  const s = S.session; s.finishedAt = Date.now(); s.closedBy = "usuario"; s.feedback = feedback; s.rest = null;
   S.week.attendance[s.date] = "fui"; // #123 só o Terminar marca o dia como feito
   // #122 terminada não volta a contar: a lista do dia sabe disso já (o "Treinar de novo" abre a 2ª, não retoma esta)
   for (const w of S.week.sessions) if (w.id === s.id) w.finished_at = s.finishedAt;
@@ -82,10 +89,14 @@ async function doFinish() {
     const done = doneSets(it.exerciseId); // #249 a mesma conta do resumo: série por tempo guarda os segundos, sem as reps pré-preenchidas
     if (done.length) { const antes = pastOf(it.exerciseId); registrarHistorico(it.exerciseId, s.gymId ?? null, s.startedAt, done, s.date); S.past[it.exerciseId] = [done, ...antes].slice(0, 5); }
   }
-  const joint = S.ui.fb.joint; S.ui.fb = null; closeSheet();
-  go(joint ? "#corpo" : "#treino"); commit(); toast("Treino salvo");
+  commit();
   await send("POST", `/api/sessions/${s.id}/finish`, { feedback: s.feedback }).catch(() => {});
   if (SERVER) void import("../semana/estado.ts").then((m) => m.garantirSemana(true)).catch(() => {}); // o dia vira "feito" na semana
+}
+async function doFinish() {
+  const joint = S.ui.fb.joint, fb = S.ui.fb; S.ui.fb = null; closeSheet();
+  go(joint ? "#corpo" : "#treino"); toast("Treino salvo");
+  await fecharSessao(fb);
 }
 function Finish() {
   const s = S.session; if (!s || !S.ui.fb) return null;
@@ -113,4 +124,23 @@ function ComoFazer({ exId }: { exId: string }) {
     {tx?.howTo.length ? <ol class="steps">{tx.howTo.map((t, i) => <li key={i}>{t}</li>)}</ol> : tx === undefined ? null : <p class="small sub">Movimento controlado, amplitude completa e sobrar 1–2 repetições.</p>}
     {tx?.tips.length ? <><h3 style="margin:14px 0 4px">Dicas</h3><ol class="steps">{tx.tips.map((t, i) => <li key={i}>{t}</li>)}</ol></> : null}
     <h3 style="margin:14px 0 4px">Seu aparelho</h3><MediaBox exId={exId} /></>;
+}
+
+/** #429 Aba Hoje: o cartão inteiro abre; Trocar, Editar, Fazer junto e Como fazer vêm no ⋯ do cartão (D-02 §6), como linhas do padrão. */
+export const openOpcoesDia = (idx: number) => openSheet(() => <OpcoesDia idx={idx} />);
+function OpcoesDia({ idx }: { idx: number }) {
+  const it: C.PlanItem | undefined = activePlan().items[idx];
+  if (!it) return null;
+  const run = !!(S.session && !S.session.finishedAt), sg = suggestFor(it), cat = C.CATALOG_BY_ID[it.exerciseId];
+  return <><SheetHead kicker={`${it.sets} × ${it.reps[0]}–${it.reps[1]} · ${mName(it.muscle)}`} title={it.nm} />
+    {sg.kg ? <p class="small num" style="margin-top:4px">Sugestão <b>{fmt(sg.kg, 1)} kg × {sg.reps}</b></p> : null}
+    {sg.note && <p class="tiny sub" style="margin-top:2px">{sg.note}</p>}
+    {it.personalizado && <InfoPersonalizado id={it.exerciseId} />}
+    <Cartao tag="nav" cls="linhas" style="margin-top:12px" aria-label={`Opções de ${it.nm}`}>
+      {cat && <Linha icone="book" titulo="Como fazer" sub="Passo a passo e a mídia do seu aparelho" onClick={() => { closeSheet(); go(href("treino", ["exercicio", it.exerciseId])); }} />}
+      {!run && it.alts.length > 0 && <Linha icone="swap" titulo="Trocar" sub="Outro exercício para o mesmo músculo" onClick={() => openSwap(idx)} />}
+      {!run && <Linha icone="edit" titulo="Editar" sub="Séries, faixa de reps ou tirar do treino" onClick={() => openEdit(idx)} />}
+      {!run && <Linha icone="cycle" titulo={it.par ? `Par ${it.par}` : "Fazer junto"} sub="Supersérie com outro exercício" onClick={() => openPares(idx)} />}
+    </Cartao>
+    {run && <p class="tiny sub" style="margin-top:8px">Com o treino rodando, troque ou edite pelo próprio exercício no modo treino.</p>}</>;
 }

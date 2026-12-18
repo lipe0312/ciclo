@@ -3,8 +3,9 @@
 // movimento ou sem elemento de origem visível, troca direto (o CSS faz a subida de 240 ms). Arrastar: para baixo acompanha o dedo e
 // fecha a partir de 110 px (ou num puxão rápido); para cima resiste (√dy × 3); solta com --mola-gel. Regras no core (arrastoFolha).
 import { arrastoFolha, elasticoBorda } from "@ciclo/core";
+import { logDev } from "../aviso/log.ts";
 
-type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { finished: Promise<void> } };
+type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { finished: Promise<void>; ready: Promise<void>; updateCallbackDone: Promise<void>; skipTransition: () => void } };
 type Muda = () => void;
 const REDUZ = "(prefers-reduced-motion: reduce)";
 const raiz = () => document.documentElement;
@@ -30,6 +31,8 @@ const origemDoRecuo = () => raiz().style.setProperty("--folha-oy", `${(globalThi
  *  folha usa o grupo "folha"; o cartão → página (lib/dicas, cresceDe) usa "met". */
 // #524 cada transição tem um id: a limpeza de uma antiga (Esc no meio da abertura) não pode apagar o nome nem as classes da seguinte.
 let idAtual = 0;
+/** #523 Pular uma transição rejeita `ready`/`updateCallbackDone` com AbortError (esperado: ignora); outro erro vai para o log de dev (lib/aviso/log.ts). */
+const soAborto = (e: unknown) => { if ((e as { name?: string } | null)?.name !== "AbortError") logDev("movimento", e); };
 let desfazAnterior: (() => void) | null = null;
 
 export function crescer(vt: string, sai: boolean, de: HTMLElement, para: () => HTMLElement | null, muda: Muda) {
@@ -48,8 +51,15 @@ export function crescer(vt: string, sai: boolean, de: HTMLElement, para: () => H
   // #524 o `.finished.then(limpar)` ficava dentro do comentário: o view-transition-name não saía e a 2ª transição abortava.
   const t = (document as Doc).startViewTransition!(async () => {
     uma(); await new Promise((r) => setTimeout(r, 0));
-    if (id === idAtual) { alvo = para(); nome(alvo, vt); }
+    if (id !== idAtual) return;
+    alvo = para(); nome(alvo, vt);
+    // #523 a volta para uma origem que a própria troca de tela desmontou (menu do avatar → Perfil): sem destino, a folha não "cai" para lugar nenhum; pula para o fim
+    if (sai && !alvo) t.skipTransition?.();
   });
+  t.ready?.catch(soAborto); t.updateCallbackDone?.catch(soAborto);
+  // #523 o link do menu fecha a folha e troca a rota na mesma hora: se a rota mudar durante a volta, a origem pode sumir no meio e o grupo
+  // "cai" até a tela inteira. Pula para o fim (a tela nova entra com a própria animação de ida).
+  if (sai) { const pula = () => t.skipTransition?.(); addEventListener("hashchange", pula, { once: true }); t.finished.then(() => removeEventListener("hashchange", pula), () => removeEventListener("hashchange", pula)); }
   t.finished.then(limpar, limpar);
 }
 

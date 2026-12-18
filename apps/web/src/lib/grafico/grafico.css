@@ -16,11 +16,12 @@
 .gr-svg{width:100%;height:auto;display:block;overflow:visible}
 .gr-grade{stroke:var(--borda);stroke-width:1;shape-rendering:crispEdges}
 .gr-eixo{fill:var(--sub);font:600 11px var(--f-num);font-variant-numeric:tabular-nums}
-.gr-rot{fill:var(--txt);font:700 13px var(--f-num);font-variant-numeric:tabular-nums}
+.gr-rot{fill:var(--txt);font:700 13px var(--f-num);font-variant-numeric:tabular-nums;paint-order:stroke;stroke:var(--sup);stroke-width:5px;stroke-linejoin:round}
 .gr-linha{fill:none;stroke:var(--g1);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .gr-ponto{fill:var(--g1);stroke:var(--sup);stroke-width:2}
 .gr-mira{stroke:var(--sub);stroke-width:1}
 .gr-metal{stroke:var(--sub);stroke-width:1.5;stroke-dasharray:4 3}
+.gr-metal.solida{stroke-dasharray:none}
 .gr-col{fill:var(--g1)}
 .gr-col.s2{fill:var(--g2)}
 .gr-col.atual{stroke:var(--g1);stroke-width:1.5}

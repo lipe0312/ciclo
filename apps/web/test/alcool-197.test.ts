@@ -96,7 +96,7 @@ test("checkout usa sim/não, preserva a resposta explícita e registra a quantid
   assert.equal(chamadas.find(c => c.path.startsWith("/api/checkout/"))?.body.alcohol, false);
   assert.equal(chamadas.find(c => c.path.startsWith("/api/checkout/"))?.body.waterMl, 2000);
 
-  await clicar(botao(r, "Registrar quantidade (opcional)"));
+  await clicar(botao(r, "Adicionar outra bebida")); // #527 com bebida já contada, o atalho vira "Adicionar outra bebida" (preview d04)
   await preencher(r, "bebida-texto", "Cerveja fictícia");
   assert.equal(porAtributo(r, "id", "bebida-ml").value, "350");
   assert.equal(porAtributo(r, "id", "bebida-teor").value, "5");
@@ -106,7 +106,7 @@ test("checkout usa sim/não, preserva a resposta explícita e registra a quantid
   assert.deepEqual(chamadas.find(c => c.method === "POST" && c.path === "/api/food")?.body,
     { date: d, text: "Cerveja fictícia", bebida: true, ml: 700, teor: 4.5 });
   const saude = montar(M.Saude);
-  assert.match(texto(saude), /Álcool1 dia800 ml · 395 kcal · estimativa/);
+  assert.match(texto(saude), /Álcool800 ml · 395 kcal · estimativa1 dia/);
 });
 
 test("recap consolida a bebida nova com as existentes, preserva o registro anterior e aceita ml sem teor", async () => {
