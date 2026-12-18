@@ -11,7 +11,7 @@
 @keyframes dica-selo{from,to{scale:var(--pose-repouso)}40%{scale:var(--pose-selo)}}
 @keyframes dica-halo{from{opacity:.9;scale:var(--pose-halo-ini)}to{opacity:0;scale:var(--pose-halo-fim)}}
 /* M11 · ação secundária: o check do botão se desenha (recorte da esquerda) 40 ms depois do pulso começar */
-.dica-pulsa svg.i:has(>use[href="#i-check"]){animation:dica-check calc(var(--dur-pulsa) - var(--check-atraso)) var(--ease-out) var(--check-atraso) both}
+.dica-pulsa svg.i[data-i="check"]{animation:dica-check calc(var(--dur-pulsa) - var(--check-atraso)) var(--ease-out) var(--check-atraso) both}
 @keyframes dica-check{from{clip-path:var(--pose-check-ini)}to{clip-path:var(--pose-check-fim)}}
 
 /* M1 · cascata na primeira entrada: fade e 8 px de subida, 35 ms entre linhas (do 7º em diante, juntas) */

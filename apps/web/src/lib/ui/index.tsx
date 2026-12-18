@@ -3,9 +3,17 @@ import type { ComponentChildren, JSX } from "preact";
 import { useRef } from "preact/hooks";
 import { fmt } from "../util.ts";
 import { useDesliza } from "./desliza.ts";
+import { ALIAS, LUCIDE } from "./lucide/index.tsx";
 
-export const Icon = ({ id, cls = "", style }: { id: string; cls?: string; style?: string | JSX.CSSProperties }) =>
-  <svg class={`i ${cls}`} style={style} aria-hidden="true"><use href={`#i-${id}`} /></svg>;
+/** Ícone (#559): desenho Lucide (./lucide) inline, num ponto só; o id antigo do sprite vira nome Lucide por ALIAS. `proprio` mantém o
+ *  desenho do Ciclo do sprite (index.html): só a barra e a lateral (D-02: ícones de navegação aprovados, não mudam). Id sem
+ *  equivalente cai no sprite. O CSS de `svg.i` (tamanho, traço, cor) vale igual nos dois. */
+export const Icon = ({ id, cls = "", style, proprio = false }: { id: string; cls?: string; style?: string | JSX.CSSProperties; proprio?: boolean }) => {
+  const nome = ALIAS[id] ?? id, d = !proprio && Object.hasOwn(LUCIDE, nome) ? LUCIDE[nome] : null;
+  return d
+    ? <svg class={`i ${cls}`} style={style} viewBox="0 0 24 24" data-i={id} aria-hidden="true" focusable="false">{d}</svg>
+    : <svg class={`i ${cls}`} style={style} data-i={id} aria-hidden="true"><use href={`#i-${id}`} /></svg>;
+};
 
 export const Chip = ({ on, onClick, children, label }: { on?: boolean; onClick?: () => void; children: ComponentChildren; label?: string }) =>
   <button type="button" class="chip" aria-pressed={on == null ? undefined : on} onClick={onClick} aria-label={label}>{children}</button>;

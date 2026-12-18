@@ -111,7 +111,7 @@
 /* Fim */
 .mt-fim{display:grid;justify-items:center;text-align:center;gap:12px;padding-top:24px}
 .fim-ok{color:var(--acc)}
-.fim-ok .mt-i{width:64px;height:64px;stroke-width:2.2}
+.fim-ok .mt-i{width:64px;height:64px;stroke-width:2}
 .fim-n{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin:8px 0}
 .fim-n div{background:var(--sup);border:1px solid var(--borda);border-radius:18px;padding:12px 6px;box-shadow:var(--borda-luz),var(--sombra-1)}
 .fim-n dt{font-size:12px;font-weight:700;color:var(--sub)}
