@@ -11,6 +11,8 @@ test("segurar: os valores (tempo de segurar maior que o toque, Pronto curto)", (
   assert.equal(SEGURAR.toqueMs, 250);
   assert.ok(SEGURAR.toqueMs < SEGURAR.ms);
   assert.equal(PROGRESSO.prontoMs, 1200);
+  assert.equal(PROGRESSO.seguirMs, 600);
+  assert.ok(PROGRESSO.seguirMs < PROGRESSO.prontoMs);
 });
 
 test("segurar: soltou cedo é toque (alternativa), no meio volta tudo, até o fim confirma", () => {

@@ -11,8 +11,6 @@ Regras que valem para tudo aqui:
 - Com `prefers-reduced-motion`: troca seca.
 - A tela só chama a peça; a regra pura mora no core e tem teste.
 
-Não reabra estas decisões sem um fato novo: uma tela nova, um pedido do dono ou um dado de uso.
-
 ## Resumo
 
 | Passo | Decisão | Peça |
@@ -30,7 +28,10 @@ Não reabra estas decisões sem um fato novo: uma tela nova, um pedido do dono o
 - Segurou 800 ms: confirma.
 - Soltou antes: o preenchimento volta e nada acontece.
 - Toque curto (menos de 250 ms), Enter, Espaço ou leitor de tela: segue no `onClick`, que é a alternativa acessível (os 2 toques).
-- Rolar a tela (`pointercancel`) ou o dedo sair do botão cancela.
+- Rolar a tela (`pointercancel`), o dedo sair do botão ou soltar fora cancela. O toque tem captura implícita, e o `pointerleave` não chegaria: o gesto solta a captura e ainda confere a posição no `pointermove`.
+- O botão travar no meio (`carregando`, `disabled`, `motivo`) ou a janela dos 2 toques expirar corta o gesto: o indicador some, o callback não dispara e o clique do soltar não vira toque.
+- O clique engolido é só o sintético do mesmo ponteiro. Enter, Espaço e leitor de tela (clique sem ponteiro) nunca são engolidos.
+- Enquanto segura, o `aviso` do `BotaoPerigo` (a consequência) aparece embaixo do botão, para o botão não sair do dedo.
 - O menu do toque longo não abre.
 
 Os 800 ms são tempo de segurança, como a janela de 3 s dos 2 toques, e não duração de animação. Por isso o Econômico mantém o tempo. O preenchimento é linear, preso ao dedo, sem quique. Ao soltar, ele recolhe com `--t-sai` e `--ease-in`.
@@ -43,15 +44,25 @@ Com reduzir movimento o gesto desliga: sem o preenchimento, não há como ver qu
   - Comida: apagar bebida;
   - Perfil: remover treino.
 - Onde o segurar protege: em todos esses, porque são irreversíveis e não têm "Desfazer". Recebem o atalho pelo próprio `BotaoPerigo`, sem mudar a tela. O `direto` (códigos sem nenhum restante) não segura.
+- "Apagar minha conta" (`conta/dados.tsx`), por decisão do dono: **com** o segurar. A ordem é:
+  1. segurar confirma a intenção;
+  2. seguem as mesmas medidas de hoje, sem pular nenhuma: passkey ou Face ID (`comFaceId`) e a conferência do servidor (`confirm: "APAGAR"`);
+  3. enquanto segura, a consequência aparece embaixo do botão.
+
+  O segurar chama o mesmo `onConfirmar` dos 2 toques. Ele não é um caminho mais curto.
+- A consequência mostrada enquanto segura é o `aviso` sem a instrução "Toque de novo em 3 s…" (`consequencia()` em `conta/dois-toques.ts`), que ali não vale.
+- `semSegurar` existe para um caso futuro que precise só dos 2 toques. Hoje ninguém usa.
 - Onde só atrapalha: onde já existe "Desfazer" (`comDesfazer`, `decisao-comida.md` §2.6), como apagar refeição salva e o toast da Comida, e em toda ação comum. Esses continuam com toque simples.
 - Onde falta, para o dono decidir:
-  - "Apagar a conversa" no Chat (`screens/claude/index.tsx`) apaga com um toque, sem Desfazer. Candidato ao `BotaoPerigo`.
+  - "Apagar a conversa" no Chat (`screens/claude/index.tsx`) apagava com um toque, sem Desfazer. Por decisão do dono, **agora usa o `BotaoPerigo`**: segurar confirma, e o toque ou o teclado seguem nos 2 toques ("Apagar?"), com a consequência "Apaga a conversa e as mensagens de verdade."
   - Os 2 toques feitos à mão em `diario/exames.tsx` (apagar exame), `treino/personalizado.tsx`, `comida/cartao-refeicao.tsx` e `conta/espelho*.tsx` podem migrar para o `BotaoPerigo` e ganhar o atalho junto.
 
 **API.**
 ```tsx
 <Botao v="perigo" segurar={apagar} onClick={armarDoisToques}>Apagar</Botao>   // segurar confirma; o toque é a alternativa
-<BotaoPerigo rotulo="Apagar" armado="Toque de novo para apagar" onConfirmar={apagar} />  // já vem com o segurar
+<BotaoPerigo rotulo="Apagar" armado="Toque de novo para apagar" aviso="Some agora." onConfirmar={apagar} />  // já vem com o segurar
+<BotaoPerigo semSegurar … />                                                    // só os 2 toques
+<Botao segurar={fn} segurarChave={armado} …>                                     // mudou a chave: o gesto em curso cai
 ```
 Os arquivos:
 - regra: `packages/core/src/botao-motion.ts` (`SEGURAR`, `soltouSegurar`, `podeSegurar`);
@@ -84,12 +95,12 @@ A animação só corre quando a tela passou pelo esqueleto. Dado que já estava 
 - Onde faltava e foi aplicado:
   - Treino › Histórico (`treino/historico.tsx`): lista;
   - Treino › cargas do exercício (`treino/carga-exercicio.tsx`): lista, também ao trocar o filtro de academia;
-  - Chat › Mais opções › Conversas (`claude/index.tsx`): lista.
+  - Chat › Mais opções › Conversas (`claude/index.tsx`): forma `texto`, uma linha com a altura exata do "Nenhuma conversa guardada ainda.", para não dar salto com zero conversas.
 - Onde ainda há "Carregando…" em texto, de propósito: telas de conta (perfil, segurança, chaves), Sua IA e Avançado. São telas raras, de uma linha, e ficam para a varredura #455. O "Carregar mais" mantém o texto no próprio botão.
 
 **API.**
 ```tsx
-<Esqueleto forma="lista" linhas={4} />       // padrao | lista | cartao | detalhe
+<Esqueleto forma="lista" linhas={4} />       // padrao | lista | cartao | detalhe | texto
 <ComEsqueleto pronto={!busy} forma="lista" linhas={4}>{() => <ul>…</ul>}</ComEsqueleto>
 <Revela>{conteúdo}</Revela>                   // só a máscara, para quem já controla o esqueleto
 ```
@@ -104,17 +115,18 @@ Os arquivos: `apps/web/src/lib/aviso/esqueleto.tsx` e `aviso.css` (`.esq-lista`,
 - Com reduzir movimento, o preenchimento salta de passo em passo e o "Pronto" aparece seco.
 
 **Conferência: onde há espera real no app.**
-- Ler o PDF do exame tem **progresso real**: páginas lidas de páginas a ler. **Aplicado** no "Escolher PDF" (`diario/exames.tsx`, `diario/pdf.ts` com `onPagina`).
+- Ler o PDF do exame tem **progresso real**: páginas lidas de páginas a ler. **Aplicado** no "Escolher PDF" (`diario/exames.tsx`, `diario/pdf.ts` com `onPagina`). O ciclo fecha à vista: enche, mostra o check com "Pronto" por 600 ms (`PROGRESSO.seguirMs`) e só então a prévia abre e tira o seletor da tela.
 - Comprimir o vídeo do aparelho também tem progresso real (`lib/video`), mas a mídia do aparelho está desligada (`MIDIA_APARELHO_ATIVA = false`). Aplicar quando ela voltar.
 - Gravar com espera curta e sem total:
-  - "Registrar 250 ml" de água (Hoje › métrica). **Aplicado** só o "Pronto", porque a folha fica aberta e o toque se repete.
+  - "Registrar 250 ml" de água (Hoje › métrica). **Aplicado** só o "Pronto", porque a folha fica aberta e o toque se repete. O "Pronto" aparece só depois de o servidor confirmar (PUT ok; `saveCheckout` agora devolve "ok", "fila" ou "erro") e substitui o toast, que cobria o gráfico. Sem rede, sai um toast dizendo que ficou no aparelho. Recusado, o erro sai no toast de erro e o tubo volta ao que o servidor tem.
   - Salvar, gerar a semana e o Chat são indeterminados: continuam com `carregando` e com o toast ou pulso de sempre (dica 1).
 
 **API.**
 ```tsx
-const p = useProgresso();                      // p.de(feito, total) · p.pronto() · p.zera() · p.valor
+const p = useProgresso();                      // p.de(feito, total) · p.pronto(ms?) (promessa) · p.zera() · p.valor
+await p.pronto(PROGRESSO.seguirMs);            // antes de a tela seguir adiante
 <Botao progresso={p.valor}>Escolher PDF</Botao> // fração 0–1, "pronto" ou null
-// <label> de arquivo (classeBotao): cls "com-enche", rótulo em <span class="botao-rot"> e <EncheBotao p={p.valor} />
+// <label> de arquivo (classeBotao): cls "com-enche" (+ " pronto"), rótulo em <span class="botao-rot"> e <EncheBotao p={p.valor} />
 ```
 Os arquivos:
 - regra: `packages/core/src/botao-motion.ts` (`fracaoHonesta`, `PROGRESSO.prontoMs`);
@@ -142,9 +154,9 @@ Esconder qualquer uma atrás de uma lupa custaria um toque a mais antes do tecla
 
 **Onde.** Hoje › métrica Água, no box e no detalhe. **API.** Nenhuma nova: `<Agua pct rotulo grande />`.
 
-## Pendente
+## Onde conferir
 
-- Conferência visual em 390 e 1280, antes e depois, das telas afetadas: o preenchimento do segurar, o "Escolher PDF" enchendo, o "Pronto" da água, o nível de água subindo e as listas com o esqueleto.
+O catálogo (`?demo#catalogo`, cartão "Botão") tem "Segure para apagar" e "Simular 4 páginas", que enche em 4 passos e mostra o "Pronto".
 
 ## Testes
 

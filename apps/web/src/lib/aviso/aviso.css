@@ -50,6 +50,9 @@
 .esq .esq-l{height:56px;border-radius:var(--r-btn)}
 .esq-detalhe .esq-t{height:34px;width:60%;margin-bottom:var(--sp-1)}
 .esq .esq-g{height:160px}
+/* texto: a mesma linha de um <p class="small"> (o espaço duro dá a altura da linha; a barra fica no meio dela) */
+.esq-texto .esq-x{position:relative;display:inline-block;overflow:hidden;width:min(60%,240px);height:.9em;vertical-align:middle;border-radius:var(--r-chip);background:var(--sup-2)}
+.esq-texto .esq-x::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--txt) 9%,transparent),transparent);animation:av-brilho 1.1s var(--ease) 3}
 @keyframes av-brilho{to{transform:translateX(100%)}}
 /* #517 passagem esqueleto → conteúdo: o que chega entra por máscara de cima para baixo (dica 5; tokens --dur-mascara e --curva-mascara:
    380 ms, 320 no Econômico, 0 com reduzir movimento). Só clip-path anima; o esqueleto já tinha a forma, nada salta. */
@@ -59,5 +62,5 @@
 /* reduzir movimento: tudo vira troca seca (sem máscara, sem pulso, sem brilho) */
 @media (prefers-reduced-motion:reduce){
   .toast,.toast.show{transition:none}
-  .toast-ok.show .toast-in,.toast-ok.show .toast-ic,.faixa,.esq i::after,.esq-revela{animation:none}
+  .toast-ok.show .toast-in,.toast-ok.show .toast-ic,.faixa,.esq i::after,.esq-texto .esq-x::after,.esq-revela{animation:none}
 }

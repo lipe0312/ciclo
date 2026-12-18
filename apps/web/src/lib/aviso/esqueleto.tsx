@@ -6,11 +6,15 @@ import { useRef } from "preact/hooks";
 import "./aviso.css";
 
 /** padrao: título e cartões de 96 px (a tela inteira) · lista: linhas de 56 px (a Linha) · cartao: cartões sem título (a tela já
- *  tem o dela) · detalhe: título grande, um bloco de gráfico de 160 px e linhas. */
-export type FormaEsqueleto = "padrao" | "lista" | "cartao" | "detalhe";
+ *  tem o dela) · detalhe: título grande, um bloco de gráfico de 160 px e linhas · texto: linhas de texto `.small` com a altura exata de
+ *  uma frase (o resultado provável é "nada ainda" numa linha: o esqueleto reserva essa altura e nada salta). */
+export type FormaEsqueleto = "padrao" | "lista" | "cartao" | "detalhe" | "texto";
 
 /** Esqueleto no lugar de spinner: blocos com a forma da tela que vem, com um brilho curto que passa (estático com movimento reduzido). */
 export function Esqueleto({ linhas = 3, forma = "padrao" }: { linhas?: number; forma?: FormaEsqueleto }) {
+  if (forma === "texto") return <div class="esq-texto" role="status" aria-busy="true" aria-label="Carregando">
+    {Array.from({ length: linhas }, (_, i) => <p key={i} class="small esq-p"><i class="esq-x" />{"\u00a0"}</p>)}
+  </div>;
   const bloco = forma === "lista" || forma === "detalhe" ? "esq-l" : "esq-c";
   return <div class={`esq${forma === "padrao" ? "" : ` esq-${forma}`}`} role="status" aria-busy="true" aria-label="Carregando">
     {(forma === "padrao" || forma === "detalhe") && <i class="esq-t" />}

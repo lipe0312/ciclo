@@ -24,3 +24,7 @@
   .botao.segura::before,.botao-enche{transition:none}
   .botao-estado,.botao-estado svg.i{animation:none}
 }
+
+/* ---- quem confirma segurando vê a consequência: o aviso do BotaoPerigo aparece embaixo do botão só enquanto segura ---- */
+.dt-ao-segurar{display:none;margin-top:var(--sp-2)}
+.dois-toques:has(.botao.segurando) .dt-ao-segurar{display:block}

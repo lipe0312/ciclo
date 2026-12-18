@@ -30,6 +30,8 @@ type Comum = BaseBotao & {
   /** #517 segurar para confirmar: enche enquanto segura e confirma no fim; soltou antes, volta tudo. O clique comum (toque curto,
    *  teclado, leitor de tela) segue para o onClick, que tem de ser a alternativa (ex.: os 2 toques do perigo). Desliga com reduzir movimento. */
   segurar?: () => void;
+  /** Mudou o valor: o segurar em curso é cancelado (ex.: a janela dos 2 toques expirou e o botão desarmou). */
+  segurarChave?: unknown;
   /** #517 botão que vira progresso: enche pela fração real e volta a ser botão com "Pronto", sem mudar de tamanho. */
   progresso?: Progresso;
 };
@@ -45,13 +47,15 @@ export const EncheBotao = ({ p }: { p: Progresso }) => <>
   {p === "pronto" && <span class="botao-estado"><Icon id="check" />Pronto</span>}
 </>;
 
-export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, segurar, progresso, children, ...rest }: PropsBotao) {
+export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, segurar, segurarChave, progresso, children, ...rest }: PropsBotao) {
   const b = rest as JSX.AllHTMLAttributes<HTMLElement>, link = b.href != null, T = (link ? "a" : "button") as unknown as "div";
   const travado = !!(motivo || carregando || b.disabled);
   const quer = useRef(segurar); quer.current = segurar;
+  const pode = useRef(false); pode.current = !!segurar && !travado; // lido na hora de confirmar: travou no meio, não confirma
   const seg = useRef<Segurador | null>(null);
-  if (segurar && !seg.current) seg.current = criaSegurar(() => quer.current?.());
+  if (segurar && !seg.current) seg.current = criaSegurar(() => quer.current?.(), { pode: () => pode.current });
   useEffect(() => () => seg.current?.solta(), []);
+  useEffect(() => { seg.current?.interrompe(); }, [travado, !!segurar, segurarChave]); // travou, desligou ou desarmou: o gesto em curso cai
   const s = segurar && !travado ? seg.current : null, prog = progresso !== undefined;
   const extra = `${s ? " segura" : ""}${prog ? ` com-enche${progresso === "pronto" ? " pronto" : ""}` : ""}`;
   const p = { ...b, type: link ? undefined : b.type ?? "button", href: hrefSeguro(b.href as string | undefined), ref: refEl, class: classeBotao({ v, grande, cheio, cls: `${cls ?? ""}${extra}`.trim() || undefined }),
@@ -59,8 +63,8 @@ export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, segura
     // link travado não navega: só explica o motivo (o <a> não tem disabled)
     onClick: travado ? (e: Event) => { e.preventDefault(); if (motivo) toast(motivo); }
       : s ? (e: Event) => { if (!s.clique(e)) (b.onClick as ((e: Event) => void) | undefined)?.(e); } : b.onClick,
-    ...(s && { onPointerDown: (e: PointerEvent) => s.desce(e), onPointerUp: () => s.sobe(), onPointerCancel: () => s.cancela(),
-      onPointerLeave: () => s.cancela(), onContextMenu: (e: Event) => e.preventDefault() }) };
+    ...(s && { onPointerDown: (e: PointerEvent) => s.desce(e), onPointerMove: (e: PointerEvent) => s.move(e), onPointerUp: (e: PointerEvent) => s.sobe(e),
+      onPointerCancel: () => s.cancela(), onPointerLeave: () => s.cancela(), onContextMenu: (e: Event) => e.preventDefault() }) };
   return <T {...(p as unknown as JSX.HTMLAttributes<HTMLDivElement>)}>{prog ? <><span class="botao-rot">{children}</span><EncheBotao p={progresso} /></> : children}</T>;
 }
 

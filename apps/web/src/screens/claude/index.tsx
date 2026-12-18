@@ -26,6 +26,7 @@ import type { Envio, MsgChat } from "./conversa.ts";
 import "./chat.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { BotaoPerigo } from "../conta/dois-toques.tsx"; // #517 apagar a conversa: segurar ou 2 toques
 
 /** O estado de IA da conta (ou o simulado no demo). null enquanto carrega. */
 function useEnvio(): Envio | null {
@@ -89,11 +90,12 @@ function abrirMenu(e: Envio) {
       <SheetHead kicker="Chat" title="Mais opções" />
       <Botao cheio cls="ch-nova" onClick={() => { novaConversa(); closeSheet(); }}><Icon id="plus" />Nova conversa</Botao>
       <h3 class="ch-sec">Conversas</h3>
-      <ComEsqueleto pronto={chat.conversas != null} forma="lista" linhas={3}>{() => !chat.conversas!.length ? <p class="small sub">Nenhuma conversa guardada ainda.</p>
+      <ComEsqueleto pronto={chat.conversas != null} forma="texto" linhas={1}>{() => !chat.conversas!.length ? <p class="small sub">Nenhuma conversa guardada ainda.</p>
         : <ul class="ch-conversas">{chat.conversas!.map((c) => <li key={c.id} class="row between">
           <button type="button" class="ch-conv" aria-current={c.id === chat.conversaId ? "true" : undefined} onClick={() => { void abrirConversa(c.id); closeSheet(); }}>
             <span class="ch-txt">{c.titulo}</span><span class="tiny sub">{new Date(c.atualizadaEm).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</span></button>
-          <Botao v="texto" aria-label={`Apagar a conversa: ${c.titulo}`} onClick={() => void apagarConversa(c.id)}><Icon id="x" /></Botao>
+          <BotaoPerigo cls="sm" nome={`Apagar a conversa: ${c.titulo}`} rotulo={<Icon id="x" />} armado="Apagar?" aviso="Apaga a conversa e as mensagens de verdade. Toque de novo em 3 s."
+            onConfirmar={() => void apagarConversa(c.id)} />
         </li>)}</ul>}</ComEsqueleto>
       <p class="tiny sub">Apagar uma conversa apaga de verdade. As conversas entram no export e no apagar da conta.</p>
       <div class="stack ch-menu-cards">

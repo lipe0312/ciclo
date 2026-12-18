@@ -16,8 +16,9 @@ export function soltouSegurar(decorrido: number): "toque" | "volta" | "confirma"
 /** Com "reduzir movimento" o gesto desliga (sem preenchimento não há como saber quanto falta): fica só o toque, troca seca. */
 export const podeSegurar = (m: Movimento): boolean => !m.reduzir;
 
-/** Botão que vira progresso: o "Pronto" fica 1,2 s e o botão volta a ser botão. */
-export const PROGRESSO = { prontoMs: 1200 } as const;
+/** Botão que vira progresso: o "Pronto" fica 1,2 s e o botão volta a ser botão. Quando a tela segue adiante depois (o PDF abre a
+ *  prévia), o "Pronto" fica 600 ms: dá para ler sem segurar a pessoa (o resultado continua abaixo de 1 s depois da leitura). */
+export const PROGRESSO = { prontoMs: 1200, seguirMs: 600 } as const;
 
 /** Fração real de `feito` em `total`, entre 0 e 1. Sem total conhecido (0, negativo, NaN, infinito) é null: indeterminado, nunca um
  *  número inventado (quem chama mostra o pulso de carregando). */

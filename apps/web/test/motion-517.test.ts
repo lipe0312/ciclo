@@ -32,10 +32,12 @@ before(async () => {
 // ---------- segurar para confirmar ----------
 function alvo() {
   const c = new Set<string>();
-  return { c, el: { classList: { add: (n: string) => c.add(n), remove: (n: string) => c.delete(n) } } };
+  return { c, el: { classList: { add: (n: string) => c.add(n), remove: (n: string) => c.delete(n) }, getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 44 }) } };
 }
-const desce = (el: unknown) => ({ button: 0, isPrimary: true, currentTarget: el }) as unknown as PointerEvent;
-const clique = () => { const e = { defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } }; return e as unknown as Event & { defaultPrevented: boolean }; };
+const desce = (el: unknown, pointerId = 1) => ({ button: 0, isPrimary: true, currentTarget: el, pointerId, clientX: 50, clientY: 20 }) as unknown as PointerEvent;
+const DENTRO = { clientX: 50, clientY: 20, pointerId: 1 }, FORA = { clientX: 50, clientY: 120, pointerId: 1 };
+/** Clique de ponteiro (detail 1) ou de teclado/leitor de tela (detail 0, pointerId -1). */
+const clique = (detail = 1, pointerId = 1) => { const e = { detail, pointerId, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } }; return e as unknown as Event & { defaultPrevented: boolean }; };
 
 test("segurar: 800 ms segurando confirma uma vez e engole o clique ao soltar", () => {
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -92,6 +94,59 @@ test("segurar: com reduzir movimento, botão do meio ou dedo secundário, o gest
   } finally { mock.timers.reset(); }
 });
 
+test("segurar: o dedo que sai do botão (mesmo com captura) ou solta fora cancela antes dos 800 ms", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let agora = 0, conf = 0;
+    const s = criaSegurar(() => conf++, { reduzir: () => false, agora: () => agora });
+    const { c, el } = alvo();
+    s.desce(desce(el)); agora = 300; s.move(DENTRO);
+    assert.ok(c.has("segurando"), "andar dentro do botão não cancela");
+    s.move(FORA);
+    assert.ok(!c.has("segurando"), "saiu do botão: volta");
+    agora = 1000; mock.timers.tick(1000);
+    assert.equal(conf, 0, "o timer não chega aos 800 ms");
+    agora = 2000; s.desce(desce(el)); agora = 2500; s.sobe(FORA); mock.timers.tick(1000);
+    assert.equal(conf, 0, "soltou fora: não confirma");
+    assert.equal(s.clique(clique()), false, "e não engole o próximo toque");
+  } finally { mock.timers.reset(); }
+});
+
+test("segurar: travou no meio (pode=false ou interrompe) não confirma, e o clique do soltar não vira toque", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let agora = 0, conf = 0, pode = true;
+    const s = criaSegurar(() => conf++, { reduzir: () => false, agora: () => agora, pode: () => pode });
+    const { c, el } = alvo();
+    s.desce(desce(el)); pode = false; agora = SEGURAR.ms; mock.timers.tick(SEGURAR.ms);
+    assert.equal(conf, 0, "carregando/disabled/motivo no meio: o callback não dispara");
+    assert.ok(!c.has("segurando"));
+    agora = 900; s.sobe(DENTRO);
+    assert.equal(s.clique(clique()), true, "o clique do soltar é engolido");
+    pode = true; agora = 5000; s.desce(desce(el)); agora = 5400; s.interrompe();
+    assert.ok(!c.has("segurando"), "desarmou (janela dos 2 toques expirou): o indicador some");
+    agora = 6000; mock.timers.tick(2000);
+    assert.equal(conf, 0, "e a exclusão não dispara depois");
+    s.sobe(DENTRO); assert.equal(s.clique(clique()), true);
+    agora = 9000; assert.equal(s.clique(clique()), false, "o toque seguinte volta a valer");
+  } finally { mock.timers.reset(); }
+});
+
+test("segurar: depois de um gesto incompleto, Enter/Espaço (clique sem ponteiro) e outro ponteiro não são engolidos", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let agora = 0;
+    const s = criaSegurar(() => {}, { reduzir: () => false, agora: () => agora });
+    const { el } = alvo();
+    s.desce(desce(el)); agora = 400; s.sobe(DENTRO);
+    const tecla = clique(0, -1);
+    assert.equal(s.clique(tecla), false, "Enter/Espaço segue para a alternativa");
+    assert.equal(tecla.defaultPrevented, false);
+    assert.equal(s.clique(clique(1, 7)), false, "clique de outro ponteiro segue");
+    assert.equal(s.clique(clique(1, 1)), true, "o clique sintético do mesmo ponteiro é engolido");
+  } finally { mock.timers.reset(); }
+});
+
 test("Botao segurar: marca o botão, o toque comum segue o onClick (teclado e leitor de tela) e travado não segura", () => {
   const raiz = document.createElement("div") as unknown as No;
   let tocou = 0, segurou = 0;
@@ -119,6 +174,13 @@ test("BotaoPerigo: segurar é atalho; o toque continua armando os 2 toques (#432
   assert.equal(conf, 0, "o 1º toque só arma");
   M.render(M.h(M.BotaoPerigo, { rotulo: "Ver", armado: "x", direto: true, onConfirmar: () => conf++ }), raiz);
   assert.doesNotMatch(b().getAttribute("class"), /\bsegura\b/);
+  M.render(M.h(M.BotaoPerigo, { rotulo: "Só 2 toques", armado: "x", semSegurar: true, onConfirmar: () => conf++ }), raiz);
+  assert.doesNotMatch(b().getAttribute("class"), /\bsegura\b/, "semSegurar: só os 2 toques");
+  const nova = document.createElement("div") as unknown as No; // o anterior ficou armado pelo 1º toque
+  M.render(M.h(M.BotaoPerigo, { rotulo: "Apagar", armado: "x", aviso: "Some do servidor agora. Toque de novo em 3 s.", onConfirmar: () => conf++ }), nova);
+  const aviso = nova.porClasse("dt-ao-segurar")[0] as any;
+  assert.equal(texto(aviso), "Some do servidor agora.", "enquanto segura: a consequência, sem a instrução dos 2 toques");
+  assert.match(css("lib/ui/botao-motion.css"), /\.dt-ao-segurar\{display:none[^}]*\}\s*\.dois-toques:has\(\.botao\.segurando\) \.dt-ao-segurar\{display:block\}/);
 });
 
 // ---------- botão que vira progresso ----------
@@ -137,6 +199,14 @@ test("Botao progresso: fração real enche; null fica parado; \"pronto\" mostra 
   assert.match(b.getAttribute("class"), /\bpronto\b/);
   assert.equal(texto(b.porClasse("botao-estado")[0]), "Pronto");
   assert.equal(texto(b.porClasse("botao-rot")[0]), "Escolher PDF", "o rótulo fica no DOM (a largura não muda)");
+  // o CSS: o rótulo some só do desenho (visibility, ocupa o mesmo lugar) e o "Pronto" fica por cima, fora do fluxo. Um CSS que só
+  // sobreponha o "Pronto" (sem esconder o rótulo), que tire o rótulo do fluxo ou que ponha o "Pronto" no fluxo quebra aqui.
+  const c = css("lib/ui/botao-motion.css");
+  assert.match(c, /\.botao\.pronto>\.botao-rot\{visibility:hidden\}/, "o rótulo fica oculto no Pronto");
+  assert.match(c, /\.botao-estado\{position:absolute;inset:0;/, "o Pronto não ocupa espaço: o tamanho do botão é o do rótulo");
+  assert.match(c, /\.botao-rot\{display:contents\}/, "o rótulo segue no fluxo do botão");
+  assert.doesNotMatch(c, /\.botao-rot\{[^}]*(display:none|position:absolute)/, "o rótulo nunca sai do fluxo");
+  assert.match(c, /\.botao\.com-enche\{position:relative;/, "o Pronto se apoia no próprio botão");
 });
 
 // ---------- esqueleto por forma e passagem ----------
