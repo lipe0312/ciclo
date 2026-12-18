@@ -112,8 +112,8 @@ body:has(.sem-tela) .sheet .ger-go{min-height:56px;border-radius:22px}
 .sem-topo{display:grid;gap:12px}
 .sem-topo .fx{margin:0 -10px;gap:2px;padding:6px 0}
 .sem-topo .row>.botao{margin-right:-12px}
-.sem-leg{display:flex;flex-wrap:wrap;gap:4px 10px;margin:0;justify-content:center;max-width:none;font-size:12px}
-.sem-leg>span{display:inline-flex;align-items:center;gap:4px}
+.sem-leg{display:flex;flex-wrap:wrap;gap:4px 8px;margin:0;justify-content:center;max-width:none;font-size:12px}
+.sem-leg>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .sem-leg .an{width:14px;height:14px;stroke-width:4}
 /* dias: uma Linha cada, o ícone é o anel do estado */
 .sem-dias{padding-block:var(--sp-1)}
@@ -144,3 +144,10 @@ body:has(.sem-tela) .sheet .ger-go{min-height:56px;border-radius:22px}
 .sem-radio input:disabled+.sem-radio-t{opacity:.5}
 .sem-folha-avisos{display:grid;gap:6px;margin:8px 0}
 .sem-folha-avisos:empty{display:none}
+
+/* #526 rodapé fixo da folha: as opções rolam por baixo e o botão fica sempre inteiro, com respiro e safe-area */
+.sheet .sem-rodape{position:sticky;bottom:0;z-index:1;margin:12px -18px -28px;padding:12px 18px calc(20px + env(safe-area-inset-bottom));
+  background:color-mix(in srgb,var(--sup) 94%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:0 0 36px 36px}
+/* compensatório: é a única seção que pede decisão, então vem com destaque e resumo em atenção */
+.sem-recolhe.sem-oferta{border-left:4px solid var(--warn)}
+.sem-recolhe.sem-oferta .sem-rec-t small{color:var(--warn);font-weight:650}

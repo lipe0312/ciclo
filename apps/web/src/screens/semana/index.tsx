@@ -63,7 +63,7 @@ function Oferta({ s }: { s: Semana }) {
   const o = s.offer; if (!o) return null;
   const d = diaDe(o.date)!;
   const gerar = (mode: C.Mode, ok: string) => acaoDia(o.date, { action: "gerar", opts: { ...d.opts, mode, keep: false } }, ok);
-  return <Recolhe id="sem-compensatorio" cls="sem-oferta" titulo="Compensatório" resumo={`${diaCurto(o.date)} · só sobrou ${o.date === today ? "hoje" : "1 treino"}`}>
+  return <Recolhe id="sem-compensatorio" cls="sem-oferta" aberta titulo="Compensatório" resumo={`Decisão pendente · ${diaCurto(o.date)} · só sobrou ${o.date === today ? "hoje" : "1 treino"}`}>
     <Dica estado="atencao">{o.muscles.map(mName).join(", ")} {o.muscles.length > 1 ? "ficam" : "fica"} com menos de 2 estímulos e nenhum dia cobre.</Dica>
     <div class="sem-num small num"><span>Sem compensatório: <b>{o.outWithout}</b> séries de fora</span><span>Completo: <b>{o.outWith}</b></span><span>Só prioridades: <b>{o.outExpress}</b></span></div>
     <div class="sem-acts">
@@ -85,7 +85,7 @@ function Motivos({ s }: { s: Semana }) {
 }
 
 /** Legenda da faixa: a forma do anel de cada estado (a cor nunca é o único sinal). */
-const LEGENDA: [C.DayStatus, string][] = [["feito", "feito"], ["hoje", "hoje"], ["folga", "descanso"], ["planejado", "planejado"], ["faltou", "faltou"], ["livre", "livre"]];
+const LEGENDA: [C.DayStatus, string][] = [["feito", "feito"], ["hoje", "hoje"], ["folga", "descanso"], ["planejado", "a fazer · falta"], ["livre", "livre"]];
 function Legenda() {
   return <p class="sem-leg small sub" aria-hidden="true">{LEGENDA.map(([st, nome]) =>
     <span key={nome}><Anel forma={C.formaDoDia(st, today, 0).forma} pct={st === "feito" ? 100 : 0} />{nome}</span>)}</p>;
@@ -115,7 +115,7 @@ function Lista({ s }: { s: Semana }) {
   }}>
     <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p><h1>Semana</h1>
       <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p></header>
-    <Cartao cls="sem-topo"><div class="row between"><h2>Dias da semana</h2><Botao v="texto" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
+    <Cartao cls="sem-topo"><div class="row between"><h2>Semana</h2><Botao v="texto" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
       <FaixaAneis /><Legenda /></Cartao>
     {falha && <FalhaSemana tipo={falha} cache />}
     <div class="sem-grade">
