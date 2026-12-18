@@ -1681,17 +1681,21 @@ async function comida(c) {
     ok(await c.ev("[...document.querySelectorAll('.cm-resumo .cm-col')].every((b) => b.getBoundingClientRect().height <= 110)"), "colunas acima de 110 px");
     ok(await c.ev("(() => { const i = document.querySelector('.cm-resumo .cm-col:not(.vazio) .cm-col-tri i'); return !!i && parseFloat(i.style.height) < 100; })()"), "a coluna devia ser a parte da meta do dia, não relativa à maior refeição");
   }, c);
-  await passo("trocar de dia: seta e arrastar desliza para o lado do dia; hoje não tem próximo", async () => {
+  await passo("trocar de dia: seta e arrastar trocam seco (sem animação dupla); hoje não tem próximo", async () => {
     const rotulo = () => c.ev("document.querySelector('.cm-sel-dia b').textContent");
     igual(await rotulo(), "Hoje");
     ok(await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').disabled"), "Próximo dia devia estar travado em hoje");
+    // o anel já terminou de encher; a troca de dia não pode refazê-lo nem deixar o balão dele aberto com o número do dia anterior (troca por teclado também)
+    ok(await c.esperar("!document.getAnimations().some((x) => x.animationName === 'grAnel' && x.playState === 'running')", 6000), "o anel não terminou de encher na abertura");
+    await c.ev("window.__anel = document.querySelector('.cm-resumo .gr-anel'); document.querySelector('.cm-resumo .gr-p-anel').click()");
+    ok(await c.esperar("!document.querySelector('.cm-resumo .gr-tip').hidden", 3000), "o balão do anel não abriu");
     await c.ev("document.querySelector('[aria-label=\"Dia anterior\"]').click()");
     ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Ontem'", 4000), "a seta não foi para ontem");
-    ok(await c.ev("document.querySelector('.cm-thread').dataset.desliza === 'esq' && document.querySelector('.cm-resumo').dataset.desliza === 'esq'"), "ontem devia entrar pela esquerda");
-    ok(await c.esperar("!document.querySelector('.cm-thread').dataset.desliza", 3000), "a marca do deslize devia sair depois da troca");
+    ok(await c.esperar("document.querySelector('.cm-resumo .gr-tip').hidden", 3000), "o balão do anel devia fechar ao trocar de dia");
+    ok(await c.ev("document.querySelector('.cm-resumo .gr-anel') === window.__anel && !document.getAnimations().some((x) => x.animationName === 'grAnel' && x.playState === 'running')"), "o anel remontou ou encheu de novo na troca de dia");
+    ok(await c.ev("!document.querySelector('[data-desliza]') && !document.getAnimations().some((x) => /desliza|cm-entra/.test(x.animationName || ''))"), "a troca de dia devia ser seca (sem deslize nem re-entrada dos itens)");
     await c.ev("document.querySelector('[aria-label=\"Próximo dia\"]').click()");
     ok(await c.esperar("document.querySelector('.cm-sel-dia b').textContent === 'Hoje'", 4000), "a seta não voltou para hoje");
-    ok(await c.ev("document.querySelector('.cm-thread').dataset.desliza === 'dir'"), "o dia seguinte devia entrar pela direita");
     // arrastar para a direita volta um dia (gesto de toque na conversa)
     await c.ev(`(() => { const t = document.querySelector('.cm-thread'), p = (tipo, x) => t.dispatchEvent(new PointerEvent(tipo, { pointerType: 'touch', pointerId: 7, clientX: x, clientY: 300, bubbles: true }));
       p('pointerdown', 80); p('pointerup', 260); })()`);

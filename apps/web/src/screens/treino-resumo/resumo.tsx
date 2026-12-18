@@ -28,7 +28,7 @@ export function ResumoTreino({ view }: { view: C.HomeView }) {
   ];
   return <Cartao cls="rt" aria-label="Resumo do treino">
     <div class="row between wrapx" style="gap:8px"><h2>Treino</h2>
-      <Seg<C.PeriodoResumo> label="Período do resumo" value={per} onPick={troca} opts={[["semana", "Semana"], ["mes", "Mês"]]} /></div>
+      <Seg<C.PeriodoResumo> label="Período do resumo" value={per} onPick={troca} opts={[["semana", "Semana"], ["mes", "Mês"]]} desliza /></div>
     <p class="small sub" style="margin-top:6px">{per === "semana" ? "Semana" : mesNome(r.inicio).replace(/^./, (c) => c.toUpperCase())} em andamento · {faixa(r.inicio, r.fim)}</p>
     {r.temDados ? <>
       <div class="rt-stats">{stats.map((s) => <div key={s.k} class="rt-stat"><p class="tiny sub">{s.k}</p>
