@@ -52,6 +52,8 @@
 /* #505 as caixas nascem visíveis; só a entrada animada espera o observador */
 .mets.vis .met{animation:met-sobe var(--dur-entra) var(--ease-out) backwards;animation-delay:calc(var(--k,0) * var(--met-passo))}
 @keyframes met-sobe{from{opacity:0;transform:translateY(8px)}}
+/* #544 voltar à Hoje na mesma sessão: os boxes já entram parados (só a 1ª montagem faz a cascata) */
+.mets.volta .met{animation:none}
 .mets:not(.vis) .barra>span{transform:scaleX(0)}
 .mets:not(.vis) .met-anel-v{stroke-dashoffset:100}
 .mets:not(.vis) .met-nivel{translate:0 100%}
@@ -69,6 +71,8 @@
 .met-det-topo{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .met-det .met-v b{font-size:44px}
 .met-det .barra{height:10px}
+.met-det .met-sem{margin-top:4px}
+.met-det .met-sem-area{height:96px} /* #544 as 7 barras do preview (96 px): o cartão cabe folgado no topo */
 .met-det-reg{display:grid;gap:10px}
 .met-det-reg label{display:grid;gap:6px;font-weight:600;font-size:14px}
 .met-det-reg input{font-size:16px;min-height:var(--alvo)}
@@ -95,3 +99,14 @@
 .trd-op>span{display:grid;gap:1px;min-width:0}
 .trd-op small{font-size:13px}
 .trd-ops:disabled{opacity:.6}
+
+/* #544 O box cresce até um CARTÃO de vidro no topo (preview d01: top 60 px, 12 px dos lados, raio 30), não uma folha de baixo. É a folha de
+   lib/folha (cresce do box pela View Transition "folha", Esc, foco preso, fundo recuado) vestida de cartão: só `.sheet` COM este conteúdo.
+   Em tela larga não vira modal no meio: fica sobre o 2×2, na mesma coluna e largura (--met-x/y/l que ./metricas.tsx anota ao abrir). */
+.sheet:has(.met-det){top:60px;bottom:auto;left:12px;right:12px;max-height:calc(100dvh - 72px);padding:18px;border-radius:30px}
+.sheet:has(.met-det) .alca{display:none}
+/* fechar sem a transição (Econômico, reduzir movimento): sai pelo alto, onde o cartão está, não desce para o rodapé */
+html[data-met-sai] .sheet:not(.open){top:60px;bottom:auto;left:12px;right:12px;padding:18px;border-radius:30px;transform:translateY(calc(-100% - 80px))}
+@media (min-width:720px){
+  .sheet:has(.met-det),html[data-met-sai] .sheet:not(.open){left:var(--met-x,50%);right:auto;width:var(--met-l,var(--sheet-largura));margin-left:0;top:clamp(16px,var(--met-y,60px),calc(100dvh - 480px))}
+}

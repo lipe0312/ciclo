@@ -1,23 +1,21 @@
-// #431 Folha de uma métrica da Hoje (baixa no 1º toque numa caixa ou numa linha das Médias). Abre SEMPRE, com ou sem dado do dia:
-// #525 curta, como no preview d01: pastilha e "Proteína · hoje", o número, o preenchimento, UMA frase (a dica), as 7 barras sem número e a
-// ação principal (o registro rápido ali mesmo). Sem média, variação nem link: a tela inteira está na pílula.
-// Registro: proteína e kcal pelo texto da Comida (addFood); água +250 ml no checkout do dia do Diário (relido antes, só a água muda,
-// até 10 L; regras em ./registro.ts); sono pelas horas do check-in do dia (sem check-in, o botão "Fazer check-in" leva ao Diário). Dados da
-// pessoa só como texto (nunca HTML).
+// #431/#544 Cartão de uma métrica da Hoje (baixa no 1º toque numa caixa ou numa linha das Médias). Abre SEMPRE, com ou sem dado do dia.
+// #544 Como no preview d01: o box CRESCE até um cartão de vidro no topo (a folha de lib/folha, vestida em ./metricas.css), com a pastilha e
+// "Proteína · hoje", o número, o preenchimento, UMA frase-resumo (as refeições de hoje, o que dormiu, os copos), as 7 barras com a inicial
+// do dia e UM botão: proteína registra 30 g na Comida; água soma 250 ml no checkout do dia do Diário (relido antes, só a água muda, até
+// 10 L; regras em ./registro.ts); sono leva ao Diário e kcal à Comida (lá moram o check-in e as refeições). Dados da pessoa só como texto.
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { today } from "../../lib/store/index.ts";
-import { addFood } from "../../lib/store/regras.ts";
+import { addFood, foodDoDia, recarregarDiaComida } from "../../lib/store/regras.ts";
 import { SERVER } from "../../lib/api/index.ts";
-import { D, bootDiario, checkinOf, emptyCheckout, hojeDiario, loadDiario, saveCheckin, saveCheckout } from "../../lib/diario/estado.ts";
+import { D, bootDiario, checkinOf, emptyCheckout, hojeDiario, loadDiario, saveCheckout } from "../../lib/diario/estado.ts";
 import { alcoolNoDia, respostaAlcool } from "../../lib/store/regras.ts";
-import { CK } from "../diario/checkin.tsx";
-import { aguaNoCheckout, cabeAgua, sonoNoCheckin } from "./registro.ts";
+import { aguaNoCheckout, cabeAgua } from "./registro.ts";
+import { fraseDoBox, refeicoesDoDia } from "./met-frase.ts";
 import { closeSheet } from "../../lib/folha/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 import { useProgresso } from "../../lib/ui/progresso.ts";
-import { Seg } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { BarrasSemana } from "../../lib/grafico/index.tsx";
 import { toast } from "../../lib/aviso/toast.tsx";
@@ -27,22 +25,16 @@ import { H, ajustarHoje } from "./estado.ts";
 
 const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 10))}`;
 
-/** Proteína e kcal: o mesmo texto livre da Comida ("2 ovos e uma banana"); a estimativa entra na hora e o servidor confere. */
-function Comer() {
-  const [t, set] = useState("");
-  const texto = t.trim().slice(0, 300);
-  const enviar = (e: Event) => {
-    e.preventDefault();
-    if (!texto) return;
-    const r = addFood(texto);
+/** Proteína: UM toque registra 30 g (um shake) na Comida; a estimativa entra na hora e o servidor confere. Dá para ajustar na Comida. */
+const PROT_PASSO = { g: 30, kcal: 120 }; // 30 g de proteína × 4 kcal
+function Proteina30() {
+  const feito = useProgresso();
+  const registrar = () => {
+    const r = addFood(`Shake de proteína (${PROT_PASSO.g} g)`, undefined, { kcal: PROT_PASSO.kcal, prot: PROT_PASSO.g });
     ajustarHoje({ comida: { kcal: r.kcal ?? 0, prot: r.prot ?? 0 } });
-    set(""); toast(r.kcal ? `Registrado na Comida: cerca de ${fmt(r.kcal)} kcal e ${fmt(r.prot ?? 0)} g de proteína` : "Registrado na Comida");
+    void feito.pronto();
   };
-  return <form class="met-det-reg" onSubmit={enviar}>
-    <label>O que você comeu?<input type="text" value={t} maxLength={300} placeholder="Ex.: 2 ovos e uma banana" enterKeyHint="send" autoComplete="off"
-      onInput={(e) => set((e.currentTarget as HTMLInputElement).value)} /></label>
-    <Botao v="pri" cheio type="submit" motivo={!texto && "Escreva o que você comeu para registrar."}>Registrar</Botao>
-  </form>;
+  return <div class="met-det-reg"><Botao v="pri" cheio onClick={registrar} progresso={feito.valor}>Registrar {PROT_PASSO.g} g de proteína</Botao></div>;
 }
 
 /** Garante o Diário carregado (a folha pode abrir antes de a faixa ou a tela do Diário pedir). */
@@ -76,44 +68,42 @@ function Agua250() {
 }
 const LIMITE = "O limite é 10 L de água por dia.";
 
-/** Sono com check-in no dia: as horas, gravadas por cima do check-in relido do Diário (a nota e o resto ficam). */
+/** Sono e kcal não se registram aqui (o check-in mora no Diário, a comida na Comida): o botão leva ao lugar. */
 function Sono() {
   useDiario();
-  const dia = hojeDiario(), ci = checkinOf(dia);
-  if (!ci) return <div class="met-det-reg"><Botao v="pri" cheio href="#diario" onClick={() => closeSheet()}>Fazer check-in</Botao></div>; // o check-in completo mora no Diário
-  if (!D.loaded) return <p class="small sub" role="status">{D.failed ? "O check-in não carregou. Abra o Diário para trocar o sono." : "Carregando o check-in…"}</p>;
-  const pick = async (h: number) => {
-    if (!(await releDiario())) { toast("Não deu para conferir o check-in agora. Tente de novo.", "erro"); return; }
-    const novo = sonoNoCheckin(D.checkins[dia] ?? (SERVER ? undefined : checkinOf(dia)), h);
-    if (!novo) { toast("Não deu para conferir o check-in agora. Abra o Diário para trocar o sono.", "erro"); return; }
-    saveCheckin(dia, novo); ajustarHoje({ media: { id: "sono", v: h, date: dia } }); toast(`Sono de hoje: ${h} h`);
-  };
-  return <div class="met-det-reg"><p class="small">Quantas horas você dormiu?</p>
-    <Seg<number> label="Horas de sono" value={ci.sleepH} onPick={(h) => void pick(h)} opts={CK.sleepH.opts} /></div>;
+  const tem = !!checkinOf(hojeDiario());
+  return <div class="met-det-reg"><Botao v="pri" cheio href="#diario" onClick={() => closeSheet()}>{tem ? "Ver o Diário" : "Fazer check-in"}</Botao></div>;
 }
+const Kcal = () => <div class="met-det-reg"><Botao v="pri" cheio href="#comida" onClick={() => closeSheet()}>Abrir a Comida</Botao></div>;
+
+/** O número que cada caixa mostra, na forma da frase (valorDia dá "96 g", "1,6 L", "7h12"). */
+const mediaTexto = (id: C.MetricaId, m: number | null) => (m == null ? null : id === "agua" ? `${fmt(m, 1)} L` : valorDia(id, m));
 
 export function Folha({ id }: { id: C.MetricaId }) {
   const v = H.view;
+  // #544 a frase lista as refeições de hoje: na Hoje o aparelho ainda não tem a comida do dia (só a Comida a carrega), então lê só hoje
+  useEffect(() => { if ((id === "prot" || id === "kcal") && SERVER) void recarregarDiaComida(today); }, [id]);
   if (!v) return null;
   const m = C.metricasDoDia({ hoje: today, medias: v.medias, comida: v.comida }).find((x) => x.id === id);
   if (!m) return null;
   const s = m.semana, vals = s.dias.map((d) => d.v ?? 0), teto = Math.max(s.meta ?? 0, ...vals) || 1;
-  // #525 as 7 barras sem número (a inicial do dia embaixo); o valor de cada dia fica só no nome acessível
+  // as 7 barras com a inicial do dia embaixo (sem número); o valor de cada dia fica só no nome acessível
   const dias = s.dias.map((d) => ({ rotulo: DOW_NM[dowIdx(d.date)].charAt(0), valor: "", vazio: d.v == null, hoje: d.date === today,
     pct: d.v == null ? 4 : Math.max(6, Math.round((d.v / teto) * 100)) }));
   const desc = s.dias.map((d) => `${diaCurto(d.date)}: ${d.v == null ? "sem registro" : `${num(id, d.v)} ${m.un}`}`).join(", ");
-  // #525 folha curta (preview d01): pastilha e "Proteína · hoje", o número grande, a barra, UMA frase, as 7 barras e a ação principal
-  const semCheckin = id === "sono" && !checkinOf(hojeDiario()); // folha curta: o valor, uma frase e a ação "Fazer check-in"
+  // #544 UMA frase (as refeições de hoje, o que dormiu, os copos), as 7 barras e UM botão (preview d01)
+  const frase = fraseDoBox({ id, valor: valorDia(id, m.hoje), dica: m.dica.texto, media: mediaTexto(id, s.media), litros: m.hoje ?? 0,
+    refeicoes: id === "prot" || id === "kcal" ? refeicoesDoDia(foodDoDia(today)) : [] });
   return <div class="met-det">
-    <div class="row between start sheet-cab"><span class="met-top"><span class="met-ic" aria-hidden="true"><Lucide nome={ICONE[id]} tam={18} /></span>
+    <div class="row between start met-cab"><span class="met-top"><span class="met-ic" aria-hidden="true"><Lucide nome={ICONE[id]} tam={18} /></span>
       <h2 id="sheetTitle" class="kicker">{m.nome} · hoje</h2></span><BotaoIcone rotulo="Fechar" icone="x" onClick={closeSheet} /></div>
     <div class="met-det-topo">
       <span class="met-v"><b class="num">{valorDia(id, m.hoje) ?? "—"}</b><span class="sub small num">{m.hoje == null ? "sem registro hoje" : subDia(m)}</span></span>
-      {FILL[id] !== "barra" && !semCheckin && <Enche m={m} grande />}
+      {FILL[id] !== "barra" && <Enche m={m} grande />}
     </div>
     {FILL[id] === "barra" && <Enche m={m} />}
-    <Dica estado={m.dica.estado} texto role="note">{m.dica.texto}</Dica>
-    {!semCheckin && <BarrasSemana dias={dias} metaPct={s.meta != null ? Math.round((s.meta / teto) * 100) : null} rotulo={`${m.nome} nos últimos 7 dias. ${desc}`} />}
-    {id === "prot" || id === "kcal" ? <Comer /> : id === "agua" ? <Agua250 /> : <Sono />}
+    <Dica estado={m.dica.estado} texto role="note">{frase}</Dica>
+    <BarrasSemana dias={dias} metaPct={s.meta != null ? Math.round((s.meta / teto) * 100) : null} rotulo={`${m.nome} nos últimos 7 dias. ${desc}`} />
+    {id === "prot" ? <Proteina30 /> : id === "agua" ? <Agua250 /> : id === "kcal" ? <Kcal /> : <Sono />}
   </div>;
 }

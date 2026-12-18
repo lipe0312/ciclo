@@ -28,7 +28,7 @@ export function valorDia(id: C.MediaId, n: number | null) {
   if (id === "sono") { const h = Math.floor(n), m = Math.round((n - h) * 60); return m === 60 ? `${h + 1}h` : `${h}h${String(m).padStart(2, "0")}`; }
   return `${num(id, n)}${id === "prot" ? " g" : id === "agua" ? " L" : ""}`;
 }
-const metaDia = (m: C.MetricaDia) => (m.meta != null ? `de ${num(m.id, m.meta)} ${m.un}` : null);
+const metaDia = (m: C.MetricaDia) => (m.meta != null ? (m.id === "sono" ? `meta ${fmt(m.meta, 0)}h` : `de ${num(m.id, m.meta)} ${m.un}`) : null); // #544 sono: "meta 8h" (preview)
 const mediaDia = (m: C.MetricaDia) => (m.semana.media != null ? `média ${num(m.id, m.semana.media)} ${m.un}` : null);
 /** Sob o número: a meta (proteína, kcal), a média dos 7 dias (sono, água: não têm meta) ou "hoje". */
 export const subDia = (m: C.MetricaDia) => m.hoje == null ? "toque para registrar" : metaDia(m) ?? mediaDia(m) ?? "hoje";
@@ -39,9 +39,24 @@ export const Enche = ({ m, grande }: { m: C.MetricaDia; grande?: boolean }) => {
   return f === "anel" ? <AnelMedidor pct={m.pct} rotulo={rotulo} grande={grande} /> : f === "agua" ? <Agua pct={m.pct} rotulo={rotulo} grande={grande} /> : <Barra pct={m.pct} rotulo={rotulo} />;
 };
 
+/** #544 O cartão da métrica cresce no lugar (preview d01: cartão de vidro no topo, não folha de baixo). No celular: do topo, a 12 px dos lados
+ *  (CSS em ./metricas.css, `.sheet:has(.met-det)`). Em tela larga ele NÃO vira modal no meio: fica sobre o 2×2 (mesma coluna e largura),
+ *  e aqui só se anota onde o 2×2 está agora (--met-x, --met-y, --met-l no <html>). */
+function ancorarCartao() {
+  const g = document.querySelector(".hm-mets-s")?.getBoundingClientRect(), r = document.documentElement.style;
+  if (!g?.width) return;
+  r.setProperty("--met-x", `${Math.round(g.left)}px`); r.setProperty("--met-y", `${Math.round(g.top)}px`); r.setProperty("--met-l", `${Math.round(g.width)}px`);
+}
+/** O fechamento sem a transição (Econômico, reduzir movimento) ainda sai pelo alto: a marca vale só até a folha sumir. */
+function soltarCartao() {
+  const h = document.documentElement; h.dataset.metSai = "";
+  setTimeout(() => { delete h.dataset.metSai; }, 600);
+}
+
 /** Abre a folha da métrica a partir do elemento tocado; o módulo baixa no 1º toque (fora do JS inicial). */
 export function abrirMetrica(id: C.MetricaId, de: Element | null) {
-  import("./metrica-folha.tsx").then((f) => openSheet(() => <f.Folha id={id} />, undefined, { de }),
+  ancorarCartao();
+  import("./metrica-folha.tsx").then((f) => openSheet(() => <f.Folha id={id} />, soltarCartao, { de }),
     () => toast("Não deu para abrir agora. Confira a conexão e toque de novo.", "erro"));
 }
 
@@ -71,12 +86,17 @@ function Caixa({ m, k }: { m: C.MetricaDia; k: number }) {
   </Cartao>;
 }
 
+/** #544 A cascata dos boxes (met-sobe) roda só na 1ª entrada da sessão; voltar à Hoje depois mostra os boxes parados (o preenchimento enche de novo). */
+let cascataFeita = false;
+
 /** Sono, proteína, água e kcal de hoje (2×2 no celular; com espaço, as 4 lado a lado). */
 export function Metricas({ view }: { view: C.HomeView }) {
   const [ref, vis] = useVisivel<HTMLDivElement>();
+  const [volta] = useState(cascataFeita); // lido uma vez por montagem: a 1ª não pode virar "volta" no meio da própria cascata
+  useEffect(() => { if (vis) cascataFeita = true; }, [vis]);
   const ms = C.metricasDoDia({ hoje: today, medias: view.medias, comida: view.comida });
   return <section class="hm-mets-s" aria-label="Métricas de hoje">
-    <div ref={ref} class={`mets${vis ? " vis" : ""}`} role="group" aria-label="Sono, proteína, água e kcal de hoje">
+    <div ref={ref} class={`mets${vis ? " vis" : ""}${volta ? " volta" : ""}`} role="group" aria-label="Sono, proteína, água e kcal de hoje">
       {ms.map((m, k) => <Caixa key={m.id} m={m} k={k} />)}</div>
   </section>;
 }

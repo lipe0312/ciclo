@@ -494,12 +494,13 @@ async function boasVindas(c) {
     await responderFaltas(c);
     ok(await temCartao(c), `sem o cartão de boas-vindas (slot: ${JSON.stringify(await c.ev("[...document.querySelectorAll('.hm-avisos>div')].map((d) => (d.offsetParent ? '*' : '') + d.innerText.slice(0, 60))"))}; servidor: ${JSON.stringify(await boasVindasServidor(c))})`);
   }, c);
-  await passo("11. #431 Proteína sem registro: o toque abre a folha (não leva à Comida) com o registro rápido, e fechar volta à Hoje", async () => {
+  await passo("11. #431/#544 Proteína sem registro: o toque abre o cartão (não leva à Comida) com UM botão de registro, no topo, e fechar volta à Hoje", async () => {
     const rot = "[...document.querySelectorAll('.met')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Proteína:'))";
     ok(await c.esperar(`!!${rot}`, 8000), "sem a caixa de Proteína");
     ok(/^Proteína: sem registro hoje/.test(await c.ev(`${rot}.getAttribute('aria-label')`)), `a conta nova já tem proteína hoje: ${await c.ev(`${rot}.getAttribute('aria-label')`)}`);
     await c.ev(`${rot}.click()`);
-    ok(await c.esperar("!!document.querySelector('.sheet .met-det') && /O que você comeu\\?/.test(document.querySelector('.sheet').innerText)", 8000), "a folha não abriu com o registro rápido");
+    ok(await c.esperar("!!document.querySelector('.sheet .met-det') && /Registrar 30 g de proteína/.test(document.querySelector('.sheet').innerText)", 8000), "a folha não abriu com o registro rápido");
+    ok(await c.esperar("document.querySelector('.sheet').getBoundingClientRect().top < 120", 4000), "#544 o cartão não está no topo (virou folha de baixo)");
     igual(await c.hash(), "#hoje", "o toque mudou de tela");
     await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]').click()");
     ok(await c.esperar("!document.querySelector('.sheet .met-det')", 5000), "a folha não fechou");

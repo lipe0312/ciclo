@@ -246,6 +246,8 @@ const VAZIO_MET: Record<MetricaId, MediaCard["vazio"]> = {
   agua: { texto: "Registre a água no checkout da noite.", cta: "Fazer o checkout", href: "#diario/checkout" },
   kcal: { texto: "Registre o que você come e as calorias aparecem aqui.", cta: "Registrar comida", href: "#comida" },
 };
+/** #544 Meta de sono da caixa de Hoje (preview d01: "meta 8h"). Fixa: o perfil ainda não tem meta de sono; a média da semana não usa. */
+export const META_SONO_H = 8;
 const UNIDADE_MET: Record<MetricaId, string> = { sono: "h/noite", prot: "g/dia", agua: "L/dia", kcal: "kcal/dia" };
 
 /** As 4 caixas da Hoje (preview d01): sono, proteína, água e kcal com o valor de HOJE. Toda caixa abre a folha (com ou sem dado);
@@ -265,10 +267,16 @@ export function metricasDoDia(i: MetricasInput): MetricaDia[] {
     ["agua", da("agua"), doDia(da("agua"))],
     ["kcal", kcal, logged && finite(c.hoje.kcal) ? Math.round(c.hoje.kcal) : null],
   ];
-  return linhas.map(([id, semana, hoje]) => {
-    const un = UN_MET[id], casas = id === "sono" || id === "agua" ? 1 : 0, meta = semana.meta;
+  return linhas.map(([id, semana0, hoje]) => {
+    const un = UN_MET[id], casas = id === "sono" || id === "agua" ? 1 : 0;
+    const semana = id === "sono" ? { ...semana0, meta: META_SONO_H } : semana0, meta = semana.meta; // #544 o sono tem meta de 8 h só aqui
     const base = { id, nome: NOME_MET[id], un, hoje, meta, semana };
     if (hoje == null) return { ...base, pct: 0, dica: { estado: "info" as const, texto: "Sem registro hoje" } };
+    if (id === "sono") { // preview: 7h12 de 8h é "ok" (a partir de 90% da meta); abaixo, quanto falta
+      const pct = clamp100((hoje / META_SONO_H) * 100);
+      return { ...base, pct, dica: hoje >= META_SONO_H ? { estado: "feito" as const, texto: "Meta batida" }
+        : hoje >= META_SONO_H * 0.9 ? { estado: "feito" as const, texto: "Ok" } : { estado: "falta" as const, texto: `Faltam ${numPt(META_SONO_H - hoje, 1)} h` } };
+    }
     if (meta != null && meta > 0) {
       const pct = clamp100((hoje / meta) * 100);
       if (id === "kcal") {
