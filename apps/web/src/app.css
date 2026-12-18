@@ -21,7 +21,7 @@
   /* movimento */
   --dur-0:80ms; --dur-1:150ms; --dur-2:200ms; --dur-3:250ms; /* ciclos: --dur-pulse = pulsar do descanso e do microfone (1 s); --dur-pulso = pulso leve dos chips nas primeiras visitas (2,4 s) */ --dur-pulse:1s; --dur-pisca:1.2s; --dur-pulso:2.4s; --dur-alterna:3s;
   --ease:cubic-bezier(.2,.8,.2,1);
-  --nav-desloca:12px; --nav-escala:.98; /* #523 troca de tela: deslocamento horizontal e escala inicial (ida e volta espelhadas) */
+  --nav-desloca:12px; /* #523 troca de tela: deslocamento horizontal (ida e volta espelhadas); ≤ 16 px, sem escala */
   /* layout (a #418 troca raio, gap e margem); --sombra-1/--sombra-2/--borda-luz ficam nos blocos de tema, por aparência */
   --raio-cartao:24px; /* #504 cartão do preview d01 (geometria redonda, D-02 §11) */ --gap-cartao:var(--sp-3); --margem:16px;
   /* vidro padrão (D-01 §3.4): tom do tema a 82% (escuro) e 84% (claro), blur 24 px, saturação 160%; receita em .vidro. O tom, a borda, o brilho e a sombra vêm do tema/modo */
@@ -635,14 +635,22 @@ html{overscroll-behavior-y:none}
 .voltar svg{flex:none;width:22px;height:22px}
 .voltar:active{background:var(--sup-2)}
 .view.on{animation:entra var(--dur-2) var(--ease)}
-/* #523 Voltar é o espelho da ida: a ida entra da direita (--dur-entra), a volta da esquerda em ≈70% do tempo (--dur-sai); sem quique e sem eixo vertical. Abas irmãs só esmaecem. */
-.view.on[data-dir=ida],.view.on[data-dir=volta]{transform-origin:50% 0} /* a escala parte do topo: a tela não desce nem sobe (escalar pelo meio de uma tela alta deslocava o topo em ~19 px) */
+/* #523 Voltar é o espelho da ida: a ida entra da direita (--dur-entra), a volta da esquerda em ≈70% do tempo (--dur-sai); só deslocamento
+   horizontal de 12 px (sem escala e sem eixo vertical), sem quique. Abas irmãs só esmaecem. data-par alterna o nome para reiniciar em subrotas. */
 .view.on[data-dir=ida]{animation:entra-ida var(--dur-entra) var(--ease)}
+.view.on[data-dir=ida][data-par="1"]{animation-name:entra-ida-b}
 .view.on[data-dir=volta]{animation:entra-volta var(--dur-sai) var(--ease)}
+.view.on[data-dir=volta][data-par="1"]{animation-name:entra-volta-b}
+/* Econômico: só um esmaecer curto, sem deslocamento */
+html[data-graf=eco] .view.on[data-dir]{animation:esmaece var(--dur-1) ease-out}
+html[data-graf=eco] .view.on[data-dir][data-par="1"]{animation-name:esmaece-b}
 @keyframes entra{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@keyframes entra-ida{from{opacity:0;transform:translateX(var(--nav-desloca)) scale(var(--nav-escala))}to{opacity:1;transform:none}}
-@keyframes entra-volta{from{opacity:0;transform:translateX(calc(var(--nav-desloca)*-1)) scale(var(--nav-escala))}to{opacity:1;transform:none}}
+@keyframes entra-ida{from{opacity:0;transform:translateX(var(--nav-desloca))}to{opacity:1;transform:none}}
+@keyframes entra-ida-b{from{opacity:0;transform:translateX(var(--nav-desloca))}to{opacity:1;transform:none}}
+@keyframes entra-volta{from{opacity:0;transform:translateX(calc(var(--nav-desloca)*-1))}to{opacity:1;transform:none}}
+@keyframes entra-volta-b{from{opacity:0;transform:translateX(calc(var(--nav-desloca)*-1))}to{opacity:1;transform:none}}
 @keyframes esmaece{from{opacity:0}to{opacity:1}}
+@keyframes esmaece-b{from{opacity:0}to{opacity:1}}
 .grabber{display:block;width:40px;height:5px;border-radius:var(--r-chip);background:var(--sup-3);margin:calc(var(--sp-2)*-1) auto var(--sp-2b)} /* #402 na folha a alça (.alca, lib/folha/folha.css) assume */
 @media (min-width:720px){.grabber{display:none}}
 /* inputs com 16 px no celular: o iOS não dá zoom ao focar */

@@ -88,4 +88,13 @@ test("direcaoDaTroca: ida, volta e lateral", async () => {
   assert.equal(direcaoDaTroca("treino", ["exercicios"], "treino", []), "volta");
   assert.equal(direcaoDaTroca("claude", [], "hoje", []), "lateral"); // apelido de chat
   assert.equal(direcaoDaTroca(null, null, "hoje", []), "lateral"); // 1ª tela
+  // subrotas: a direção vem da rota inteira
+  assert.equal(direcaoDaTroca("conta", [], "conta", ["perfil"]), "ida");
+  assert.equal(direcaoDaTroca("conta", ["perfil"], "conta", []), "volta");
+  assert.equal(direcaoDaTroca("treino", ["exercicio", "Face_Pull"], "treino", ["exercicios"]), "volta");
+  // histórico: voltar pelo navegador é sempre "volta", mesmo para uma tela de mesma profundidade; entrada trocada no lugar é lateral
+  assert.equal(direcaoDaTroca("treino", [], "hoje", [], -1), "volta");
+  assert.equal(direcaoDaTroca("hoje", [], "mais", [], -2), "volta");
+  assert.equal(direcaoDaTroca("treino", [], "treino", ["exercicios"], 0), "lateral");
+  assert.equal(direcaoDaTroca("mais", [], "perfil", [], 1), "ida");
 });
