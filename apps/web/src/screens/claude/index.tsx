@@ -11,7 +11,7 @@ import { S, commit, useStore } from "../../lib/store/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Simbolo } from "../../lib/marca/index.tsx";
-import { Esqueleto } from "../../lib/aviso/index.tsx";
+import { ComEsqueleto, Esqueleto } from "../../lib/aviso/index.tsx";
 import { RodapeConversa, Sugestoes, foiLida, novoDia, primeiraLinha, rotuloDia, useEditando } from "../../lib/conversa/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { useEstadoIa } from "../../lib/sua-ia/estado.ts";
@@ -89,12 +89,12 @@ function abrirMenu(e: Envio) {
       <SheetHead kicker="Chat" title="Mais opções" />
       <Botao cheio cls="ch-nova" onClick={() => { novaConversa(); closeSheet(); }}><Icon id="plus" />Nova conversa</Botao>
       <h3 class="ch-sec">Conversas</h3>
-      {chat.conversas == null ? <p class="small sub">Carregando…</p> : !chat.conversas.length ? <p class="small sub">Nenhuma conversa guardada ainda.</p>
-        : <ul class="ch-conversas">{chat.conversas.map((c) => <li key={c.id} class="row between">
+      <ComEsqueleto pronto={chat.conversas != null} forma="lista" linhas={3}>{() => !chat.conversas!.length ? <p class="small sub">Nenhuma conversa guardada ainda.</p>
+        : <ul class="ch-conversas">{chat.conversas!.map((c) => <li key={c.id} class="row between">
           <button type="button" class="ch-conv" aria-current={c.id === chat.conversaId ? "true" : undefined} onClick={() => { void abrirConversa(c.id); closeSheet(); }}>
             <span class="ch-txt">{c.titulo}</span><span class="tiny sub">{new Date(c.atualizadaEm).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</span></button>
           <Botao v="texto" aria-label={`Apagar a conversa: ${c.titulo}`} onClick={() => void apagarConversa(c.id)}><Icon id="x" /></Botao>
-        </li>)}</ul>}
+        </li>)}</ul>}</ComEsqueleto>
       <p class="tiny sub">Apagar uma conversa apaga de verdade. As conversas entram no export e no apagar da conta.</p>
       <div class="stack ch-menu-cards">
         {e.caminho.chave && <RotinasCard provedor={e.caminho.chave.provedor} nome={e.caminho.chave.nome} />}

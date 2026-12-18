@@ -1,14 +1,23 @@
 // #504 Botão e botão de ícone: a peça única de toque do app (tirada do preview d01). Tela nenhuma cria botão próprio: importa daqui.
 //   <Botao v="pri" grande cheio onClick={…}>Começar treino</Botao>      <Botao href="#comida" v="texto">Ver tudo</Botao>
 //   <BotaoIcone icone="x" rotulo="Fechar" onClick={…} />                  (sempre redondo, 44 px; aria-label = rotulo)
+// #517 (docs/design/decisao-motion-video-feedback.md):
+//   <Botao v="perigo" segurar={apagar} onClick={armar}>Apagar</Botao>   segurar 800 ms confirma; o toque segue o onClick (a alternativa)
+//   <Botao progresso={p}>Escolher PDF</Botao>                             p: fração real 0–1, "pronto" (check + Pronto) ou null (parado)
 import type { ComponentChildren, JSX, Ref } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import { Icon } from "./index.tsx";
 import { toast } from "../aviso/toast.tsx";
+import { criaSegurar, type Segurador } from "./segurar.ts";
 import "./ui.css";
+import "./botao-motion.css";
 
 import { classeBotao, type BaseBotao } from "./classes.ts";
 import { hrefSeguro } from "./href.ts";
 export { classeBotao, type BaseBotao, type VarBotao } from "./classes.ts";
+
+/** Progresso do botão: fração real (0 a 1), "pronto" ou null. Nunca um número inventado (fracaoHonesta no core). */
+export type Progresso = number | "pronto" | null;
 
 type Comum = BaseBotao & {
   children?: ComponentChildren;
@@ -18,19 +27,41 @@ type Comum = BaseBotao & {
   carregando?: boolean;
   /** desabilitado com motivo: fica apagado e, ao tocar, explica por que (o toque nunca morre calado) */
   motivo?: string | false | null;
+  /** #517 segurar para confirmar: enche enquanto segura e confirma no fim; soltou antes, volta tudo. O clique comum (toque curto,
+   *  teclado, leitor de tela) segue para o onClick, que tem de ser a alternativa (ex.: os 2 toques do perigo). Desliga com reduzir movimento. */
+  segurar?: () => void;
+  /** #517 botão que vira progresso: enche pela fração real e volta a ser botão com "Pronto", sem mudar de tamanho. */
+  progresso?: Progresso;
 };
 type PropsBotao = Comum & (
   | ({ href: string } & Omit<JSX.AllHTMLAttributes<HTMLAnchorElement>, "href" | "class" | "className">)
   | ({ href?: undefined } & Omit<JSX.AllHTMLAttributes<HTMLButtonElement>, "class" | "className">)
 ); // a classe extra vai em `cls` (class/className não existem aqui: nada some em silêncio)
 
-export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, children, ...rest }: PropsBotao) {
+/** O preenchimento e o "Pronto" do botão que vira progresso. Para o <label> de arquivo (que usa `classeBotao`), ponha a classe
+ *  `com-enche` no label e o rótulo dentro de <span class="botao-rot">. */
+export const EncheBotao = ({ p }: { p: Progresso }) => <>
+  <span class={`botao-enche${typeof p === "number" ? " on" : ""}`} style={`--enche:${typeof p === "number" ? p : 0}`} aria-hidden="true" />
+  {p === "pronto" && <span class="botao-estado"><Icon id="check" />Pronto</span>}
+</>;
+
+export function Botao({ v, grande, cheio, cls, carregando, motivo, refEl, segurar, progresso, children, ...rest }: PropsBotao) {
   const b = rest as JSX.AllHTMLAttributes<HTMLElement>, link = b.href != null, T = (link ? "a" : "button") as unknown as "div";
-  const p = { ...b, type: link ? undefined : b.type ?? "button", href: hrefSeguro(b.href as string | undefined), ref: refEl, class: classeBotao({ v, grande, cheio, cls }),
+  const travado = !!(motivo || carregando || b.disabled);
+  const quer = useRef(segurar); quer.current = segurar;
+  const seg = useRef<Segurador | null>(null);
+  if (segurar && !seg.current) seg.current = criaSegurar(() => quer.current?.());
+  useEffect(() => () => seg.current?.solta(), []);
+  const s = segurar && !travado ? seg.current : null, prog = progresso !== undefined;
+  const extra = `${s ? " segura" : ""}${prog ? ` com-enche${progresso === "pronto" ? " pronto" : ""}` : ""}`;
+  const p = { ...b, type: link ? undefined : b.type ?? "button", href: hrefSeguro(b.href as string | undefined), ref: refEl, class: classeBotao({ v, grande, cheio, cls: `${cls ?? ""}${extra}`.trim() || undefined }),
     "aria-busy": carregando || undefined, "aria-disabled": motivo || (link && (carregando || b.disabled)) ? true : b["aria-disabled"], disabled: !motivo && (carregando || b.disabled),
     // link travado não navega: só explica o motivo (o <a> não tem disabled)
-    onClick: motivo || carregando || b.disabled ? (e: Event) => { e.preventDefault(); if (motivo) toast(motivo); } : b.onClick };
-  return <T {...(p as unknown as JSX.HTMLAttributes<HTMLDivElement>)}>{children}</T>;
+    onClick: travado ? (e: Event) => { e.preventDefault(); if (motivo) toast(motivo); }
+      : s ? (e: Event) => { if (!s.clique(e)) (b.onClick as ((e: Event) => void) | undefined)?.(e); } : b.onClick,
+    ...(s && { onPointerDown: (e: PointerEvent) => s.desce(e), onPointerUp: () => s.sobe(), onPointerCancel: () => s.cancela(),
+      onPointerLeave: () => s.cancela(), onContextMenu: (e: Event) => e.preventDefault() }) };
+  return <T {...(p as unknown as JSX.HTMLAttributes<HTMLDivElement>)}>{prog ? <><span class="botao-rot">{children}</span><EncheBotao p={progresso} /></> : children}</T>;
 }
 
 type PropsIcone = { rotulo: string; icone?: string; pri?: boolean; cls?: string; children?: ComponentChildren; refEl?: Ref<HTMLElement> } & (

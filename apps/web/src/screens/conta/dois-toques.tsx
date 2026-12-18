@@ -30,6 +30,7 @@ export function BotaoPerigo({ rotulo, armado, aviso, onConfirmar, disabled, cls 
   return <span class="dois-toques" aria-live="polite">
     {d.armado && aviso && <p class="small" role="alert">{aviso}</p>}
     <Botao v="perigo" cls={`${d.armado ? "armado" : ""} ${cls}`.trim() || undefined} disabled={disabled} aria-label={nome && !d.armado ? nome : undefined}
-      onKeyDown={d.semRepeticao} onClick={() => { if (direto || d.toque()) onConfirmar(); }}>{d.armado ? armado : rotulo}</Botao>
+      onKeyDown={d.semRepeticao} segurar={direto ? undefined : () => { d.desarmar(); onConfirmar(); }} // #517 segurar 0,8 s confirma; o toque segue nos 2 toques
+      onClick={() => { if (direto || d.toque()) onConfirmar(); }}>{d.armado ? armado : rotulo}</Botao>
   </span>;
 }

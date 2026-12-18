@@ -14,6 +14,7 @@ import { CK } from "../diario/checkin.tsx";
 import { aguaNoCheckout, cabeAgua, sonoNoCheckin } from "./registro.ts";
 import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { useProgresso } from "../../lib/ui/progresso.ts";
 import { Seg } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { BarrasSemana } from "../../lib/grafico/index.tsx";
@@ -58,7 +59,7 @@ async function releDiario() { if (!SERVER) return true; await loadDiario(); retu
 /** Água: +250 ml no checkout do dia do Diário (vira às 07:00), relido antes de gravar; só a água muda e o limite é 10 L. */
 function Agua250() {
   useDiario();
-  const [gravando, set] = useState(false);
+  const [gravando, set] = useState(false), feito = useProgresso(); // #517 gravou: "Pronto" no botão por 1,2 s, sem mudar de tamanho
   const dia = hojeDiario();
   const somar = async () => {
     set(true); const ok = await releDiario(); set(false);
@@ -67,10 +68,11 @@ function Agua250() {
     if (!novo) { toast(LIMITE); return; }
     saveCheckout(novo);
     ajustarHoje({ media: { id: "agua", v: (novo.waterMl ?? 0) / 1000, date: dia } });
+    feito.pronto();
     toast(`Água de hoje: ${fmt((novo.waterMl ?? 0) / 1000, 2)} L`);
   };
   return <div class="met-det-reg">
-    <Botao v="pri" cheio onClick={() => void somar()} carregando={gravando || (!D.loaded && !D.failed)}
+    <Botao v="pri" cheio onClick={() => void somar()} carregando={gravando || (!D.loaded && !D.failed)} progresso={feito.valor}
       motivo={D.loaded && !cabeAgua(D.checkouts[dia]) ? LIMITE : !D.loaded && D.failed && "O Diário não carregou. Abra o checkout para registrar a água."}>Registrar 250 ml</Botao>
   </div>;
 }

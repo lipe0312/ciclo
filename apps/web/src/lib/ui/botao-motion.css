@@ -1,0 +1,26 @@
+/* #517 Passos 2 e 6 do vídeo de motion (docs/design/decisao-motion-video-feedback.md). Só transform, opacity e clip-path animam.
+   O preenchimento mora atrás do rótulo (z-index -1 dentro do isolate): a cor do texto não muda e a largura nunca mexe. */
+
+/* ---- passo 2 · segurar para confirmar: enche da esquerda enquanto segura (linear, preso ao dedo); soltou, recolhe rápido ---- */
+.botao.segura{--segurar-ms:800ms;position:relative;isolation:isolate;overflow:hidden;-webkit-touch-callout:none}
+.botao.segura::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:color-mix(in srgb,currentColor 24%,transparent);
+  transform-origin:left center;transform:scaleX(0);transition:transform var(--t-sai,200ms) var(--ease-in,ease-in)}
+.botao.segura.segurando::before{transform:scaleX(1);transition:transform var(--segurar-ms) linear}
+
+/* ---- passo 6 · botão que vira progresso: enche pela fração real, sem quique (progresso não passa do ponto); "Pronto" com check ---- */
+.botao.com-enche{position:relative;isolation:isolate;overflow:hidden}
+.botao-rot{display:contents}
+.botao-enche{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:color-mix(in srgb,currentColor 18%,transparent);pointer-events:none;
+  transform-origin:left center;transform:scaleX(var(--enche,0));opacity:0;transition:transform var(--dur-entra,250ms) var(--ease-out,ease-out),opacity var(--dur-sai,170ms) var(--ease-in,ease-in)}
+.botao-enche.on{opacity:1}
+.botao.pronto>.botao-rot{visibility:hidden} /* some do desenho e do leitor; a largura fica */
+.botao-estado{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:var(--sp-2);pointer-events:none;animation:bt-pronto var(--dur-entra,250ms) var(--ease-out,ease-out) both}
+.botao-estado svg.i{animation:bt-check var(--dur-entra,250ms) var(--ease-out,ease-out) 40ms both}
+@keyframes bt-pronto{from{opacity:0}}
+@keyframes bt-check{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+
+/* reduzir movimento: troca seca (o segurar nem liga no JS; o progresso salta de passo em passo) */
+@media (prefers-reduced-motion:reduce){
+  .botao.segura::before,.botao-enche{transition:none}
+  .botao-estado,.botao-estado svg.i{animation:none}
+}

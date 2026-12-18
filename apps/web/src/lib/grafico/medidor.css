@@ -9,6 +9,9 @@
 .met-agua{position:relative;display:block;width:30px;height:46px;border-radius:9px 9px 12px 12px;background:var(--sup-2);overflow:hidden;border:1px solid var(--borda);flex:none}
 .met-agua.grande{width:46px;height:74px}
 .met-nivel{position:absolute;inset:0;background:var(--nivel-agua);translate:0 calc(100% - var(--p) * 1%)}
+/* #517 passo 10 do vídeo (preenchimento líquido): registrou água, o nível sobe com a mola dos gráficos (enche, passa ~4,6% e assenta);
+   no Econômico a curva curta sem quique; com reduzir movimento, seco. */
+.met-nivel{transition:translate var(--t-grafico) var(--mola-grafico)}
 .met-nivel svg{position:absolute;left:0;bottom:100%;width:200%;height:6px;fill:var(--nivel-agua)}
 :root[data-graf="alto"] .met-nivel svg{animation:met-mare 2.4s linear infinite}
 @keyframes met-mare{to{translate:-50% 0}}
@@ -27,4 +30,4 @@
 .met-sem-rot{display:flex;gap:6px}
 .met-sem-rot>span{flex:1;min-width:0;text-align:center;color:var(--sub);font-size:12px}
 .met-sem-rot>.hoje{color:var(--txt);font-weight:700}
-@media (prefers-reduced-motion:reduce){.met-sem-b{animation:none!important;transform:none!important}.met-nivel svg{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.met-sem-b{animation:none!important;transform:none!important}.met-nivel svg{animation:none!important}.met-nivel{transition:none}}
