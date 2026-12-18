@@ -124,6 +124,7 @@ export interface SerieColunas { nome: string; values: (number | null)[] }
 interface PropsColunas {
   rotulos: string[]; /** texto longo de cada coluna (balão, aria) */ rotulosLongos?: string[]; nome: string; unit?: string; casas?: number;
   meta?: number; metaTxt?: string; max?: number; /** a última coluna está em andamento (hachurada) */ atual?: boolean; atualTxt?: string;
+  /** #528 o total escrito na última coluna (e não na mais alta), como no preview */ totalNaUltima?: boolean;
   /** linha embaixo do eixo (ex.: dias registrados) */ cobertura?: string[]; cobTxt?: string; formato?: (v: number) => string; semRegistroTxt?: string;
 }
 function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }) {
@@ -137,7 +138,7 @@ function ColunasBase({ series, ...p }: PropsColunas & { series: SerieColunas[] }
   const cobOk = !!p.cobertura && Math.max(...p.cobertura.map((c) => c.length)) * 5.6 <= (W - L - R) / Math.max(1, n);
   const H = 140, B = cobOk ? 36 : 22, base = H - B, band = (W - L - R) / Math.max(1, n), w = Math.max(3, Math.min(24, band * 0.56));
   const y = (v: number) => T + (1 - v / eixo.hi) * (base - T), cx = (i: number) => L + band * i + band / 2;
-  const iMax = nums.length ? totais.indexOf(Math.max(...nums)) : -1, hachura = !!p.atual && !empilha;
+  const iMax = !nums.length ? -1 : p.totalNaUltima ? totais.map((v) => v != null).lastIndexOf(true) : totais.indexOf(Math.max(...nums)), hachura = !!p.atual && !empilha;
   const aria = `${p.nome}: ${totais.map((v, i) => `${longos[i]} ${v == null ? (p.semRegistroTxt ?? "sem registro") : f(v)}`).join(", ")}${meta != null ? `; meta ${f(meta)}` : ""}`;
   const valorEm = (i: number): [string, string] => {
     const v = totais[i];
@@ -185,7 +186,7 @@ export const ColunasEmpilhadas = (p: PropsColunas & { series: [SerieColunas, Ser
 
 // ---------- linha ----------
 /** Linha de uma série com buracos (null): área a 10%, o último valor escrito no fim, balão e régua ao toque. */
-export function Linha({ values, rotulos, rotulosLongos, nome, unit = "", casas = 1, recordes }: { values: (number | null)[]; rotulos: string[]; rotulosLongos?: string[]; nome: string; unit?: string; casas?: number;
+export function Linha({ values, rotulos, rotulosLongos, nome, unit = "", casas = 1, recordes, semArea }: { /** #528 linha de 2 px sem o degradê embaixo (preview do detalhe do músculo) */ semArea?: boolean; values: (number | null)[]; rotulos: string[]; rotulosLongos?: string[]; nome: string; unit?: string; casas?: number;
   /** #424 pontos que passaram o recorde: anel vazado em volta (a legenda diz "recorde") */ recordes?: boolean[] }) {
   const id = useUid(), atraso = useAtraso(), n = values.length, longos = rotulosLongos ?? rotulos;
   const nums = values.filter((v): v is number => v != null);
@@ -204,7 +205,7 @@ export function Linha({ values, rotulos, rotulosLongos, nome, unit = "", casas =
       <defs><linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--g1);stop-opacity:.10" /><stop offset="1" style="stop-color:var(--g1);stop-opacity:0" /></linearGradient></defs>
       {eixo.ticks.map((t) => <g key={t}><line class="gr-grade" x1={L} x2={W - 8} y1={y(t)} y2={y(t)} /><text class="gr-eixo" x={L - 6} y={y(t) + 4} text-anchor="end">{fmtTick(t)}</text></g>)}
       {marcas.map((i, k) => <text key={i} class="gr-eixo" x={cx(i)} y={H - 6} text-anchor={k === 0 ? "start" : k === marcas.length - 1 ? "end" : "middle"}>{rotulos[i]}</text>)}
-      {g.area && <path class="gr-fade" style={`${atraso(0, "rotulo")};fill:url(#${id}a)`} d={g.area} />}
+      {g.area && !semArea && <path class="gr-fade" style={`${atraso(0, "rotulo")};fill:url(#${id}a)`} d={g.area} />}
       <path class="gr-linha gr-tr" style={atraso(0, "traco")} d={g.d} pathLength={1} />
       {g.pontos.map((p) => (p.i === ult.i || !vizinho(p.i) || p.i === ativo) && <circle key={p.i} class="gr-ponto gr-pop" style={atraso(p.i, "ponto")} cx={p.x} cy={p.y} r={p.i === ativo ? 5 : 4} />)}
       {recordes && g.pontos.map((p) => recordes[p.i] && <circle key={`r${p.i}`} class="gr-rec gr-pop" style={atraso(p.i, "ponto")} cx={p.x} cy={p.y} r="8" />)}

@@ -147,3 +147,12 @@ test("parear: o anterior com mais séries mantém as linhas dele (sem o último)
   assert.equal(p.linhas.length, 3); assert.equal(p.linhas[2].atual, null);
   assert.equal(p.linhas[0].atual!.volume, 12); assert.equal(p.linhas[0].atual!.pc, 100); assert.equal(p.linhas[2].anterior!.pc, 66.7);
 });
+
+test("parear: série sem carga (0 kg × 10) não zera nem é zerada por série com carga (5 kg × 5): volume = reps × (carga ou 1)", () => {
+  const ult = ultimosTreinos(BARRA, [sess("g1", 2, "2026-12-08", [0, 10], [5, 5]), sess("g1", 1, "2026-12-01", [5, 5], [0, 10])], "g1");
+  const p = parearSeries(ult.ultimo!, ult.anterior);
+  assert.deepEqual(p.linhas[0].atual, { kg: 0, reps: 10, volume: 10, pc: 40 });
+  assert.deepEqual(p.linhas[0].anterior, { kg: 5, reps: 5, volume: 25, pc: 100 });
+  assert.equal(p.linhas[1].atual!.pc, 100); assert.equal(p.linhas[1].anterior!.pc, 40);
+  assert.equal(p.totalAtual, 35); assert.equal(p.totalAnterior, 35); assert.equal(p.tendencia.tipo, "igual");
+});

@@ -104,14 +104,14 @@ export function ultimosTreinos(exerciseId: string, sessoes: readonly SessaoLugar
 }
 
 // ---------- #528 último treino em barras pareadas ----------
-export interface BarraSerie { kg: number; reps: number; /** carga × reps (sem carga, as repetições) */ volume: number; /** % da maior barra dos dois treinos */ pc: number }
+export interface BarraSerie { kg: number; reps: number; /** reps × (carga, ou 1 sem carga) */ volume: number; /** % da maior barra dos dois treinos */ pc: number }
 export interface ParSerie { n: number; atual: BarraSerie | null; anterior: BarraSerie | null }
 export interface SeriesPareadas { linhas: ParSerie[]; totalAtual: number; totalAnterior: number | null; /** do volume total do anterior para o último */ tendencia: TendenciaE1rm }
 
-/** Série a série: o último treino contra o anterior na mesma escala (barra = carga × reps; peso do corpo usa as repetições). A tendência é a do volume total. */
+/** Série a série: o último treino contra o anterior na mesma escala. Barra = reps × (carga, ou 1 sem carga): o peso do corpo e a série com carga convivem na mesma escala. A tendência é a do volume total. */
 export function parearSeries(ultimo: TreinoMusculo, anterior: TreinoMusculo | null): SeriesPareadas {
-  const treinos = [ultimo, anterior].filter((t): t is TreinoMusculo => !!t), semCarga = !treinos.some((t) => t.sets.some((x) => x.kg > 0));
-  const vol = (x: { kg: number; reps: number }) => (semCarga ? x.reps : x.kg * x.reps);
+  const treinos = [ultimo, anterior].filter((t): t is TreinoMusculo => !!t);
+  const vol = (x: { kg: number; reps: number }) => x.reps * (x.kg > 0 ? x.kg : 1);
   const topo = Math.max(1, ...treinos.flatMap((t) => t.sets.map(vol))), pc = (v: number) => Math.round((v / topo) * 1000) / 10;
   const barra = (x?: { kg: number; reps: number }): BarraSerie | null => (x ? { kg: x.kg, reps: x.reps, volume: vol(x), pc: pc(vol(x)) } : null);
   const n = Math.max(ultimo.sets.length, anterior?.sets.length ?? 0), soma = (t: TreinoMusculo) => t.sets.reduce((a, x) => a + vol(x), 0);

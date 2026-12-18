@@ -89,10 +89,9 @@ function Mapa({ linhas }: { linhas: Linha1[] }) {
   const rotulo = (lado: string) => `Corpo, ${lado}, pintado pelo volume de séries da semana contra a meta; toque num músculo para abrir. Ver em lista escreve cada valor`;
   return <Cartao cls="mu-mapa-c">
     <div class="mu-mapa-figs">{(["frente", "costas"] as VistaFig[]).map((lado) =>
-      <CorpoEsporo key={lado} vistas={[lado]} dor={dor} legenda cls="mu-mapa" rotulo={rotulo(lado)} onEscolha={(e) => abrir(e.tipo === "um" ? [e.id] : e.tipo === "seletor" ? e.ids : [])} />)}</div>
-    <div class="mu-leg-l"><span>séries da semana:</span><span>pouco</span>
-      <ul class="mu-leg" aria-label={`Legenda do mapa: ${DEGRAUS.join(", ")}`}>{DEGRAUS.map((t, i) => <li key={t}><i class={`mu-sw d${i}`} aria-hidden="true" /><span class="sr">{t}</span></li>)}</ul>
-      <span>na meta</span></div>
+      <CorpoEsporo key={lado} vistas={[lado]} dor={dor} legenda cls="mu-mapa" nivel={(d) => DEGRAUS[d]} rotulo={rotulo(lado)} onEscolha={(e) => abrir(e.tipo === "um" ? [e.id] : e.tipo === "seletor" ? e.ids : [])} />)}</div>
+    <div class="mu-leg-l"><span>séries da semana, de pouco a na meta:</span>
+      <ul class="mu-leg" aria-label="Legenda do mapa">{DEGRAUS.map((t, i) => <li key={t}><i class={`mu-sw d${i}`} aria-hidden="true" /><span>{t}</span></li>)}</ul></div>
     <p class="sub small mu-dica"><Icon id="info" />Toque num músculo para abrir a evolução dele.</p>
   </Cartao>;
 }
@@ -119,7 +118,7 @@ function Detalhe({ v, l }: { v: C.HomeView; l: Linha1 }) {
       <CartaoGrafico cls="mu-series" titulo="Séries por semana · 2 vezes" valor={`${l.r.total} de ${l.r.meta}`} sub="nesta semana" nome={`as séries de ${l.nome} por semana`} ordem={0}
         tabela={{ legenda: `${l.nome}: séries por semana, 1ª e 2ª vez`, colunas: ["Semana", "1ª vez", "2ª vez", "Total"], linhas: l.r.semanas.map((s, i) => [longos[i], `${s.primeira}`, `${s.segunda}`, `${s.total}`]) }}
         depois={falta2 ? <Dica estado="atencao" role="status">Só 1 vez nesta semana; o plano pede 2.</Dica> : null}>
-        <ColunasEmpilhadas rotulos={rot} rotulosLongos={longos} nome={`${l.nome}, séries por semana`} unit=" séries" meta={l.r.meta} metaTxt={`meta de ${l.r.meta} séries por semana`}
+        <ColunasEmpilhadas rotulos={rot} rotulosLongos={longos} nome={`${l.nome}, séries por semana`} unit=" séries" meta={l.r.meta} metaTxt={`meta de ${l.r.meta} séries por semana`} totalNaUltima
           series={[{ nome: "1ª vez", values: l.r.semanas.map((s) => s.primeira) }, { nome: "2ª vez", values: l.r.semanas.map((s) => s.segunda) }]} />
       </CartaoGrafico>
       {exercicios.map((ex, k) => <Exercicio key={ex} v={v} id={ex} rot={rot} longos={longos} ordem={k * 2 + 1} musculo={l.m} />)}
@@ -142,8 +141,10 @@ function Exercicio({ v, id, rot, longos, ordem, musculo }: { v: C.HomeView; id: 
   for (const tr of [t.ultimo, t.anterior]) { const i = tr ? semana(tr.dia) : -1; if (tr?.melhor && i >= 0 && i < n) carga[i] = Math.max(carga[i] ?? 0, tr.melhor.kg); }
   const comCarga = carga.filter((x) => x != null).length >= 2, melhorTxt = (tr: TreinoMusculo | null) => (tr?.melhor ? `${kg(tr.melhor.kg)} × ${tr.melhor.reps}` : "—");
   const temE1 = !!chave && iUlt >= 0, par = t.ultimo ? parearSeries(t.ultimo, t.anterior) : null;
-  const tabela = temE1 ? { legenda: `${nome}: e1RM e carga da melhor série por semana`, colunas: ["Semana", "e1RM", "Carga"],
-    linhas: serie.map((x, i) => [longos[i], x == null ? "sem registro" : `${fmt(x, 1)} kg${rec[i] ? " · recorde" : ""}`, carga[i] == null ? "—" : kg(carga[i]!)]) } : undefined;
+  // o botão de tabela existe quando há algum gráfico no cartão (e1RM e/ou carga por semana); cada gráfico tem os mesmos números na tabela
+  const colunas = ["Semana", ...(temE1 ? ["e1RM"] : []), ...(comCarga ? ["Carga"] : [])];
+  const tabela = temE1 || comCarga ? { legenda: `${nome}: ${temE1 && comCarga ? "e1RM e carga da melhor série" : temE1 ? "e1RM" : "carga da melhor série"} por semana`, colunas,
+    linhas: longos.flatMap((lg, i) => (serie[i] == null && carga[i] == null ? [] : [[lg, ...(temE1 ? [serie[i] == null ? "sem registro" : `${fmt(serie[i]!, 1)} kg${rec[i] ? " · recorde" : ""}`] : []), ...(comCarga ? [carga[i] == null ? "—" : kg(carga[i]!)] : [])]])) } : undefined;
   return <CartaoGrafico cls="mu-exc" titulo={nome} valor={temE1 ? `${fmt(chave!.serie[iUlt]!, 1)} kg` : undefined} sub={temE1 ? quando : melhorTxt(t.ultimo)} nome={`os números de ${nome}`} ordem={ordem}
     antes={temE1 ? <Dica estado={estadoTend(tend)} as="span">{tend.texto}</Dica> : null} tabela={tabela}
     depois={<>
@@ -156,8 +157,8 @@ function Exercicio({ v, id, rot, longos, ordem, musculo }: { v: C.HomeView; id: 
     <div class="mu-exfig"><SemFoto size={56} /><span class="sub small">{mName(musculo)}</span></div>
     {temE1 && <>
       <p class="sub small">e1RM em kg · <svg class="gr-lg-rec" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" /></svg> = recorde</p>
-      <Linha values={serie} rotulos={rot} rotulosLongos={longos} nome={`${nome}, e1RM`} unit=" kg" recordes={rec} /></>}
+      <Linha values={serie} rotulos={rot} rotulosLongos={longos} nome={`${nome}, e1RM`} unit=" kg" recordes={rec} semArea /></>}
     {t.ultimo?.melhor && <p class="sub small">Carga da melhor série · {melhorTxt(t.ultimo)} no último treino</p>}
-    {comCarga && <Linha values={carga} rotulos={rot} rotulosLongos={longos} nome={`${nome}, carga da melhor série`} unit=" kg" />}
+    {comCarga && <Linha values={carga} rotulos={rot} rotulosLongos={longos} nome={`${nome}, carga da melhor série`} unit=" kg" semArea />}
   </CartaoGrafico>;
 }

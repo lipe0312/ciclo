@@ -46,8 +46,11 @@ const pl = (n: number | null, s: string, p: string) => (n === 1 ? s : p);
 const val = (v: number | null, casas = 0, unit = "") => (v == null ? "—" : `${fmt(v, casas)}${unit}`);
 const rotLongo = (b: Balde, g: Grupo) => `${g === "semana" ? faixa(b.inicio, b.fim) : g === "dia" ? dm(b.inicio) : b.rotulo}${b.andamento ? " (em andamento)" : ""}`;
 
+/** A visão aberta; sem nada na rota (`#evolucao`) é Por músculo. */
+const abaDe = (route: Route) => (ABAS.some(([a]) => a === route.parts[0]) ? route.parts[0] : "musculo") as AbaTela;
+
 function EvolucaoTela({ route }: { route: Route }) {
-  const abaT = (ABAS.some(([a]) => a === route.parts[0]) ? route.parts[0] : "musculo") as AbaTela, musculo = abaT === "musculo", aba = (musculo ? "treino" : abaT) as Aba;
+  const abaT = abaDe(route), musculo = abaT === "musculo", aba = (musculo ? "treino" : abaT) as Aba;
   const q = route.query, p = ((PERIODOS_EVO as readonly string[]).includes(q.p) ? q.p : PADRAO) as PeriodoEvo;
   const mesHoje = mesDe(today), de = q.de ?? somaMeses(mesHoje, -2), ate = q.ate ?? mesHoje;
   const key = p === "custom" ? `${p}|${de}|${ate}` : p;
@@ -98,7 +101,7 @@ function EvolucaoTela({ route }: { route: Route }) {
 
 /** #506 Erro ao desenhar a tela (formatação, dado fora do formato) não passa pelo catch do carregamento: o limite mostra o erro interno. */
 export default function Evolucao({ route }: { route: Route }) {
-  return <LimiteErro key={`${route.parts[0] ?? ""}|${JSON.stringify(route.query)}`}><EvolucaoTela route={route} /></LimiteErro>;
+  return <LimiteErro key={`${abaDe(route)}|${JSON.stringify(route.query)}`}><EvolucaoTela route={route} /></LimiteErro>;
 }
 
 function Personalizado({ de, ate, onPick, erro }: { de: string; ate: string; onPick: (de: string, ate: string) => void; erro: string | null }) {

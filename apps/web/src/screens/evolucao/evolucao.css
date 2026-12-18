@@ -67,9 +67,9 @@
 .corpo.mu-mapa .cp-dor.cp-d2 .cp-f{fill:var(--mu-d2);stroke:var(--mu-d2)}
 .corpo.mu-mapa .cp-dor.cp-d3 .cp-f{fill:var(--mu-d3);stroke:var(--mu-d3)}
 .mu-leg-l{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--sp-2);font-size:13px;font-weight:600;color:var(--sub)}
-.mu-leg{list-style:none;margin:0;padding:0;display:inline-flex;gap:var(--sp-1)}
-.mu-leg li{display:inline-flex}
-.mu-sw{width:16px;height:16px;border-radius:var(--r-4);flex:none;background:var(--mu-d0)}
+.mu-leg{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:var(--sp-1) var(--sp-3);font-size:12px}
+.mu-leg li{display:inline-flex;align-items:center;gap:var(--sp-1)}
+.mu-sw{width:14px;height:14px;border-radius:var(--r-4);flex:none;background:var(--mu-d0)}
 .mu-sw.d1{background:var(--mu-d1)}
 .mu-sw.d2{background:var(--mu-d2)}
 .mu-sw.d3{background:var(--mu-d3)}

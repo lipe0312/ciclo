@@ -1469,7 +1469,7 @@ async function evolucao(c) {
     await c.clicar("Ver em lista");
     ok(await c.esperar("!!document.querySelector('.mu-lin')", 4000), "a lista não voltou");
     // cada músculo da lista abre o detalhe; ao menos um traz TODOS os cartões: séries, e1RM, carga e o último treino série a série (visíveis, com números)
-    const hrefs = await c.ev("[...document.querySelectorAll('.mu-lin')].map((a) => a.getAttribute('href'))");
+    const hrefs = await c.ev("[...document.querySelectorAll('.mu-lin a.linha')].map((a) => a.getAttribute('href'))");
     ok(hrefs.length >= 1, "sem links de detalhe");
     let completo = null;
     for (const h of hrefs) {
@@ -1492,8 +1492,20 @@ async function evolucao(c) {
     ok(await c.esperar("!!document.querySelector('.mu-detalhe .gr-card table.gr-tab tbody tr')", 3000), "o botão tabela não mostrou a tabela do cartão de séries");
     // #528 o cartão do exercício tem o botão tabela (e1RM e carga por semana), e o último treino fica em barras pareadas mesmo na tabela
     ok(await c.ev("(() => { const u = document.querySelector('.mu-detalhe .mu-exc'); return !!u?.querySelector('[aria-label^=\"Ver\"][aria-pressed]') && !!u.querySelector('.gr-pa'); })()"), "o cartão do exercício não tem o botão tabela ou as barras pareadas");
+    // #528 pareamento: cada série tem a barra do último e a do anterior (na mesma escala), e a tendência do volume no título
+    ok(await c.ev("(() => { const l = [...document.querySelectorAll('.mu-detalhe .mu-exc .gr-pa li')]; return l.length >= 1 && l.every((x) => x.querySelector('.gr-pa-s.ult')) && l.some((x) => x.querySelector('.gr-pa-s.ant')) && /barra = carga × reps/.test(document.querySelector('.mu-exc .gr-pa').innerText); })()"), "as barras pareadas (último e anterior por série) não apareceram");
+    // a troca para tabela no cartão do exercício: a tabela traz e1RM e carga por semana, e as barras continuam
+    await c.ev("document.querySelector('.mu-detalhe .mu-exc [aria-label^=\"Ver\"][aria-pressed]').click()");
+    ok(await c.esperar("!!document.querySelector('.mu-detalhe .mu-exc table.gr-tab tbody tr') && !!document.querySelector('.mu-detalhe .mu-exc .gr-pa .gr-pa-s')", 3000), "o botão tabela do cartão do exercício não trocou o gráfico pela tabela (ou as barras sumiram)");
     await c.ev("document.querySelector('.voltar').click()");
     ok(await c.esperar("location.hash === '#evolucao/musculo' && !!document.querySelector('.mu-lin')", 5000), `o voltar não levou à lista: ${await c.hash()}`);
+    // #528 abrir um músculo estando no mapa e voltar leva de volta ao mapa
+    await c.clicar("Ver no mapa");
+    ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2", 4000), "o mapa não abriu");
+    await c.ev(`location.hash = ${JSON.stringify(completo.h)}`);
+    ok(await c.esperar("document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), "o detalhe não abriu a partir do mapa");
+    await c.ev("document.querySelector('.voltar').click()");
+    ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2 && !document.querySelector('.mu-lin')", 5000), "voltar do detalhe não devolveu ao mapa");
   }, c);
 }
 
