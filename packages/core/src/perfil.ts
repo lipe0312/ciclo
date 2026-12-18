@@ -3,6 +3,7 @@
 
 import { EQUIPMENT_BY_ID, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLES, SUB_MUSCLE_IDS } from "./catalog.ts";
 import { MAX_EQUIPAMENTOS } from "./equipamentos.ts";
+import { EQUIPAMENTOS_CASA } from "./equipamentos-casa.ts";
 import type { MuscleId, SubMuscleId } from "./catalog.ts";
 import type { Remembered } from "./loads.ts";
 import { MAX_PRIORITIES, MAX_PRIORITY_SUBS, groupsOfSubs, limitSubs, priorityGroups } from "./prioridades.ts";
@@ -461,7 +462,8 @@ export function perfilVazio(): PerfilApp {
 
 /** Os passos dos Primeiros passos, na ordem da tela. */
 // #133 + "ia" (Qual IA você usa?) e "iaacesso" (Como você usa?) no fim, antes do resumo
-export const PASSOS_PP = ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo"] as const;
+// #480 + "casa" (O que você tem em casa) no FIM: o número de cada id antigo na rota não muda; a ordem de verdade é a do `caminhoPP` (caminho-pp.ts).
+export const PASSOS_PP = ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo", "casa"] as const;
 export type PassoPP = (typeof PASSOS_PP)[number];
 const temValor = (v: unknown) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
 const so = (p: Record<string, any>, ks: string[]) => Object.fromEntries(ks.filter((k) => temValor(p[k])).map((k) => [k, structuredClone(p[k])]));
@@ -482,6 +484,8 @@ export function patchDoPasso(passo: string, perfil: Partial<PerfilApp> | Record<
     case "experiencia": return so(p, ["level"]);
     case "rotina": return { ...(Array.isArray(p.daysUsual) ? { daysUsual: [...p.daysUsual] } : {}), ...so(p, ["daysTarget", "minutes"]) };
     case "onde": return { ...so(p, ["places"]), ...(Array.isArray(p.equipamentos) && { equipamentos: [...p.equipamentos] }) }; // #139
+    // #480 o passo "casa" manda só os IDs de casa; lista vazia vale e significa peso corporal
+    case "casa": return Array.isArray(p.equipamentos) ? { equipamentos: [...new Set(p.equipamentos.filter((x: unknown) => typeof x === "string" && EQUIPAMENTOS_CASA.includes(x)))] } : {};
     case "corpo": return so(p, ["sex", "age", "heightCm", "weightKg"]);
     case "comovoce": return so(p, ["bodyType"]);
     case "comida": { const m = isObj(p.diet) ? p.diet.mode : null; return temValor(m) ? { diet: { mode: m } } : {}; }
