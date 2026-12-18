@@ -1,5 +1,5 @@
 // #64 Orçamento de JS (iPhone no 4G): roda depois do `vite build` e falha se passar do teto.
-// Inicial = o que o index.html carrega (Hoje e Treino). Rota = cada tela que baixa ao abrir. pdf.js e Leaflet
+// Inicial = o que o index.html carrega (Hoje e Treino); #543 baixou o teto de 130 para 126 KB (medido 119,1 KB: folga para as próximas telas). Rota = cada tela que baixa ao abrir. pdf.js e Leaflet
 // só carregam numa ação específica (ler PDF, abrir mapa) e têm teto próprio.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 
 const DIST = join(import.meta.dirname, "..", "apps", "web", "dist");
 const KB = 1024;
-const TETO = { inicial: 130 * KB, rota: 40 * KB, vendor: 180 * KB };
+const TETO = { inicial: 126 * KB, rota: 40 * KB, vendor: 180 * KB };
 const VENDOR = /^(pdf|leaflet|pdf\.worker)/;
 
 const html = readFileSync(join(DIST, "index.html"), "utf8");

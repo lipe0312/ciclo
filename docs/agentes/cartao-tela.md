@@ -8,7 +8,7 @@ Resumo de `docs/DESIGN.md`. Os tokens vivem em `apps/web/src/app.css` (nunca hex
 - Espaço em múltiplos de 4 (`--sp-1…5`); raio `--r` 12, `--r-btn` 10, chip 999.
 - Barra ou rodapé fixo respeita `env(safe-area-inset-*)` e não cobre a barra inferior.
 - Movimento de mola conforme `docs/DESIGN.md` (até 800 ms, interrompível); `prefers-reduced-motion` desliga.
-- JS inicial ≤ 130 KB gzip; o `npm run build` falha se passar (`scripts/orcamento-js.mjs`). Tela fora de Hoje/Treino é `telaLenta`.
+- JS inicial ≤ 126 KB gzip; o `npm run build` falha se passar (`scripts/orcamento-js.mjs`). Tela fora de Hoje/Treino é `telaLenta`.
 
 **Componentes que já existem** (reuse, não recrie; tela não cria botão, cartão, linha, painel ou barra próprios, #504): `Botao` (`v="pri"` só **um por cartão**, `texto`, `perigo`; `grande`, `cheio`), `BotaoIcone` (redondo), `Cartao`, `Linha`, `Painel`, `Barra` (`lib/ui`, catálogo em `?demo#catalogo`), `Chip`, `Seg`, `openSheet` + `SheetHead` (`lib/folha`), `Estado` (vazio, erro, offline), `Esqueleto`, `Voltar`, `toast()`, `showFaixa`. Toda tela fora das 5 raízes tem `‹ Destino`.
 
