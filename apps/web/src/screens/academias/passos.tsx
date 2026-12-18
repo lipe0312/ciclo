@@ -14,6 +14,8 @@ import { classePulso, pararPulso } from "../../lib/pulso/index.ts";
 import "./academias.css";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { Barra } from "../../lib/ui/barra.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 
 /** #63 Nenhum aparelho vem marcado de fábrica (a pessoa marca o que tem; "Academia completa" marca tudo de uma vez). */
 const PRESET: Record<C.PlaceKind, string[]> = { academia: [], casa: [], hotel: [] };
@@ -62,7 +64,7 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
       const outros = DOW.map((x, k) => ({ x, k, de: d.weekdays.includes(x as C.Dow) ? lugarDoDia(x, id ?? undefined) : null })).filter((o) => o.de);
       return <>
         <div class="chips">{DOW.map((x, k) => <button type="button" key={x} class="chip tall" aria-pressed={d.weekdays.includes(x as C.Dow)} onClick={() => set({ weekdays: C.DOWS.filter((w) => (w === x ? !d.weekdays.includes(w) : d.weekdays.includes(w))) })}>{DOW_NM[k]}</button>)}</div>
-        {outros.length > 0 && <div class="note" style="margin-top:12px"><Icon id="info" /><span>{outros.map((o) => `${DOW_NM[o.k]} era de ${o.de!.name}`).join("; ")}. Ao salvar, passa a ser deste lugar.</span></div>}
+        {outros.length > 0 && <Dica estado="info" texto cls="dica-bloco">{outros.map((o) => `${DOW_NM[o.k]} era de ${o.de!.name}`).join("; ")}. Ao salvar, passa a ser deste lugar.</Dica>}
         {!d.weekdays.length && <p class="small sub" style="margin-top:10px">Nenhum dia marcado: o lugar fica disponível para escolher no dia.</p>}</>;
     } },
   ].filter((p) => (!(p as { soAcademia?: boolean }).soAcademia || d.kind === "academia") && (!so || p.id === so));
@@ -79,7 +81,7 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
     <div class="pp-top"><Botao onClick={() => (step === 0 ? onCancel?.() : setI(step - 1))}><Icon id="back" />{step === 0 ? "Cancelar" : "Voltar"}</Botao>
       <span class="small sub num" aria-hidden="true">{step + 1} de {PASSOS.length}</span>
       {editar && !so ? <Botao v="texto" disabled={busy || !PASSOS[0].ok} onClick={salvar}>Salvar agora</Botao> : <span />}</div>
-    <div class="pp-bar" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
+    <Barra pct={pct} rotulo="Progresso do cadastro" />
     <h1 class="pp-q">{P.title}</h1><p class="sub pp-sub">{P.sub}</p>
     {/* #79 a tela é chamada como função: como <Tela /> (função nova a cada render) o input remontava e o teclado fechava */}
     <div class={`pp-body ${classePulso()}`}>{P.tela()}</div>

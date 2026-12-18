@@ -21,6 +21,10 @@ import { Estado } from "../../lib/aviso/index.tsx";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
+import { Painel } from "../../lib/ui/painel.tsx";
+import { BotaoPerigo } from "../conta/dois-toques.tsx";
 
 export { PassoAPasso } from "./passos.tsx";
 
@@ -37,44 +41,42 @@ function Apagar({ g }: { g: Gym }) {
     {dd.length > 0 && (outros.length
       ? <fieldset class="lug-dest"><legend class="f">Você vai nestes dias: {dias(g.id)}. Para qual lugar mudar?</legend>
         {outros.map((o) => <label key={o.id} class="lug-radio"><input type="radio" name="destino" checked={destino === o.id} onChange={() => { destino = o.id; commit(); }} /><span>{o.name}<span class="tiny sub"> · {kindNm(o.kind)}</span></span></label>)}</fieldset>
-      : <div class="note warn"><Icon id="warn" /><span>Não há outro lugar: os dias ({dias(g.id)}) ficam sem lugar padrão.</span></div>)}
-    <div class="row wrapx" style="gap:8px;margin-top:16px">
-      <Botao v="perigo" disabled={falta || apagando} onClick={async () => {
-        apagando = true; commit();
-        try { await apagarLugar(g.id, dd.length ? destino : null); closeSheet(); toast("Lugar apagado"); go(href("academias")); }
-        catch (e: any) { toast(textoDoErro(e, "Não consegui apagar"), "erro"); }
-        finally { apagando = false; commit(); }
-      }}><Icon id="x" />{apagando ? "Apagando…" : "Apagar"}</Botao>
+      : <Dica estado="atencao" texto>Não há outro lugar: os dias ({dias(g.id)}) ficam sem lugar padrão.</Dica>)}
+    <div class="lug-apagar-a">
+      <BotaoPerigo rotulo={<><Icon id="x" />{apagando ? "Apagando…" : "Apagar"}</>} armado="Toque de novo para apagar" aviso="Apaga o lugar de vez. Toque de novo em 3 s." nome={`Apagar ${g.name}`} disabled={falta || apagando}
+        onConfirmar={async () => {
+          apagando = true; commit();
+          try { await apagarLugar(g.id, dd.length ? destino : null); closeSheet(); toast("Lugar apagado"); go(href("academias")); }
+          catch (e: any) { toast(textoDoErro(e, "Não consegui apagar"), "erro"); }
+          finally { apagando = false; commit(); }
+        }} />
       <Botao onClick={closeSheet}>Cancelar</Botao></div>
     {falta && <p class="tiny sub" style="margin-top:8px">Escolha para qual lugar os dias vão.</p>}
   </>;
 }
 const abrirApagar = (g: Gym) => { destino = null; apagando = false; openSheet(() => <Apagar g={g} />); };
 
-/** #79 Sem ponto: "Definir local no mapa" (#139: link de texto, ação secundária); com ponto: "Mudar local". Abre direto o passo do mapa. */
-function BotaoLocal({ g, temPonto, sm }: { g: Gym; temPonto: boolean; sm?: boolean }) {
+/** #79 Sem ponto: "Definir local no mapa"; com ponto: "Mudar local". Abre direto o passo do mapa. */
+function BotaoLocal({ g, temPonto }: { g: Gym; temPonto: boolean }) {
   const rotulo = temPonto ? "Mudar local" : "Definir local no mapa";
-  if (!temPonto) return <a class="link44 small" href={href("academias", [g.id, "local"])} aria-label={`${rotulo}: ${g.name}`}>{rotulo}</a>;
   return <Botao v="texto" href={href("academias", [g.id, "local"])} aria-label={`${rotulo}: ${g.name}`}><Icon id="target" />{rotulo}</Botao>;
 }
 
 // ---------- lista ----------
 function Lista() {
+  const vazia = S.gyms.length === 0;
   return <>
     <div class="row between start"><div><p class="kicker">Onde você treina</p><h1 style="margin-bottom:14px">Academias</h1></div>
-      <Botao v="pri" href={href("academias", ["novo"])}><Icon id="plus" />Novo lugar</Botao></div>
-    {S.gyms.length === 0 && <div class="note"><Icon id="gym" /><span>Nenhum lugar ainda. Cadastre onde você treina para o app montar o treino com os aparelhos certos.</span></div>}
+      {!vazia && <Botao v="pri" href={href("academias", ["novo"])}><Icon id="plus" />Novo lugar</Botao>}</div>
+    {vazia && <Estado tipo="vazio" titulo="Nenhum lugar ainda" acao={{ label: "Cadastrar um lugar", href: href("academias", ["novo"]) }}>Cadastre onde você treina para o app montar o treino com os aparelhos certos.</Estado>}
     <ul class="lug-lista" aria-label="Seus lugares">{S.gyms.map((g) => {
       const ponto = g.lat != null && g.lng != null ? { lat: g.lat, lng: g.lng } : null, d = dias(g.id);
       return <Cartao tag="li" key={g.id} cls="lug-card">
-        <a class="lug-card-main" href={href("academias", [g.id])}>
-          <span class="n"><Icon id="gym" /></span>
-          <span class="lug-card-t"><b>{g.name}</b><span class="tiny sub">{kindNm(g.kind)} · {g.equipment.length} aparelho(s){d ? ` · ${d}` : ""}</span>
-            <span class="tiny sub">{g.address || (ponto ? "Ponto marcado no mapa" : "Sem endereço")}</span></span>
-          <Icon id="arrow" /></a>
+        <Linha alta href={href("academias", [g.id])} icone="gym" titulo={g.name}
+          sub={<>{kindNm(g.kind)} · {g.equipment.length} aparelho(s){d ? ` · ${d}` : ""}<br />{g.address || (ponto ? "Ponto marcado no mapa" : "Sem endereço")}</>} />
         <div class="lug-card-a">
           {ponto && <Botao v="texto" href={linkMapa(ponto)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${g.name} no mapa (nova aba)`}><Icon id="target" />Mapa</Botao>}
-          <BotaoLocal g={g} temPonto={!!ponto} sm /></div>
+          <BotaoLocal g={g} temPonto={!!ponto} /></div>
       </Cartao>;
     })}</ul>
   </>;
@@ -85,29 +87,23 @@ function Lugar({ g }: { g: Gym }) {
   const ponto = g.lat != null && g.lng != null ? { lat: g.lat, lng: g.lng } : null, d = dias(g.id);
   const eqs = C.EQUIPMENT.filter((e) => g.equipment.includes(e.id));
   return <>
-    <div class="row" style="margin-bottom:10px;justify-content:flex-end">
-      <div class="row" style="gap:8px"><Botao href={href("academias", [g.id, "editar"])}><Icon id="edit" />Editar</Botao>
-        <Botao v="perigo" onClick={() => abrirApagar(g)}><Icon id="x" />Apagar</Botao></div></div>
-    <p class="kicker">{kindNm(g.kind)}</p><h1 style="margin:2px 0 4px">{g.name}</h1>
-    <p class="sub">{g.address || "Sem endereço"}</p>
+    <div class="row between start lug-cab">
+      <div class="lug-tit"><p class="kicker">{kindNm(g.kind)}</p><h1>{g.name}</h1>
+        <p class="sub">{g.address || "Sem endereço"}</p></div>
+      <Botao href={href("academias", [g.id, "editar"])}><Icon id="edit" />Editar</Botao></div>
     <OfertaRefazer gymId={g.id} nome={g.name} />
-    <div class="grid dash" style="margin-top:14px"><div class="stack">
-      <Cartao><h2>No mapa</h2>
-        {ponto ? <><div style="margin-top:10px"><Mapa ponto={ponto} rotulo={`Mapa com a localização de ${g.name}`} /></div>
-          <div class="row wrapx" style="gap:8px;margin-top:10px"><Botao href={linkMapa(ponto)} target="_blank" rel="noopener noreferrer"><Icon id="target" />Abrir no OpenStreetMap</Botao>
-            <BotaoLocal g={g} temPonto sm /></div></>
-          : <><p class="small sub" style="margin-top:6px">Sem ponto marcado no mapa.</p>
-            <div style="margin-top:10px"><BotaoLocal g={g} temPonto={false} /></div></>}</Cartao>
-      <Cartao><h2>Rotina</h2>
-        <dl class="refs"><div><dt>Dias</dt><dd>{d || "—"}</dd></div><div><dt>Lota</dt><dd>{g.busyHours.length ? g.busyHours.map((h) => h.replace("-", "–") + "h").join(", ") : "—"}</dd></div></dl></Cartao>
-    </div><div class="stack">
-      <Cartao><h2>Aparelhos <span class="badge num">{eqs.length}</span></h2>
-        <p class="small sub" style="margin:4px 0 10px">Toque em um aparelho para ver os exercícios que usam.</p>
-        {eqs.length ? <ul class="lug-aps">{eqs.map((e) => { const n = midiaDoAparelho(g.id, e.id).length; return <li key={e.id}>
-          <a class="lug-ap" href={href("academias", [g.id, "aparelho", e.id])}><FotoAparelho eq={e} w={64} h={48} />
-            <span><b>{e.nm}</b>{C.MIDIA_APARELHO_ATIVA && n > 0 && <span class="tiny sub"> · {n} mídia(s)</span>}</span><Icon id="arrow" /></a></li>; })}</ul>
-          : <p class="small sub">Nenhum aparelho marcado. <a class="link44" href={href("academias", [g.id, "editar"])}>Marcar aparelhos</a></p>}</Cartao>
-    </div></div></>;
+    <div class={`lug-grade${ponto ? (eqs.length >= 5 ? "" : " compacta") : " sem-mapa"}`}>
+      <Painel cls="lug-a-mapa" titulo="No mapa" acoes={ponto ? <><Botao href={linkMapa(ponto)} target="_blank" rel="noopener noreferrer"><Icon id="target" />Abrir no OpenStreetMap</Botao><BotaoLocal g={g} temPonto /></> : <BotaoLocal g={g} temPonto={false} />}>
+        {ponto ? <Mapa ponto={ponto} rotulo={`Mapa com a localização de ${g.name}`} /> : <p class="small sub">Sem ponto marcado no mapa.</p>}</Painel>
+      <Painel cls="lug-a-rotina" titulo="Rotina">
+        <dl class="refs"><div><dt>Dias</dt><dd>{d || "—"}</dd></div><div><dt>Lota</dt><dd>{g.busyHours.length ? g.busyHours.map((h) => h.replace("-", "–") + "h").join(", ") : "—"}</dd></div></dl></Painel>
+      <Painel cls="lug-a-aps" titulo={<>Aparelhos <span class="badge num">{eqs.length}</span></>}>
+        <p class="small sub" style="margin:0 0 var(--sp-2)">Toque em um aparelho para ver os exercícios que usam.</p>
+        {eqs.length ? <nav class="lug-aps" aria-label="Aparelhos">{eqs.map((e) => { const n = midiaDoAparelho(g.id, e.id).length; return <Linha key={e.id} cls="lug-ap" href={href("academias", [g.id, "aparelho", e.id])}
+          icone={<FotoAparelho eq={e} w={64} h={48} />} titulo={e.nm} sub={C.MIDIA_APARELHO_ATIVA && n > 0 ? `${n} mídia(s)` : undefined} />; })}</nav>
+          : <p class="small sub">Nenhum aparelho marcado. <Botao v="texto" href={href("academias", [g.id, "editar"])}>Marcar aparelhos</Botao></p>}</Painel>
+    </div>
+    <div class="lug-fim"><Botao v="perigo" onClick={() => abrirApagar(g)}><Icon id="x" />Apagar este lugar</Botao></div></>;
 }
 
 export default function Academias({ route }: { route?: Route }) {

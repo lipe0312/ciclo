@@ -8,6 +8,7 @@ import { profileChanged } from "../store/regras.ts";
 import { Icon, toast } from "../ui/index.tsx";
 import { textoDoErro } from "../aviso/texto.ts";
 import { Botao } from "../ui/botao.tsx";
+import { Barra } from "../ui/barra.tsx";
 
 export interface PassoMini {
   id: string; title: string; sub?: string;
@@ -50,7 +51,7 @@ export function MiniAssistente({ tela, passos, concluir = "Concluir", onFim, onM
     <div class="pp-top"><Botao disabled={step === 0} onClick={() => setI(step - 1)} aria-label="Voltar um passo"><Icon id="back" />Voltar</Botao>
       <span class="small sub num" aria-hidden="true">{step + 1} de {n}</span>
       <Botao v="texto" disabled={busy} onClick={manual}>Fazer manual</Botao></div>
-    <div class="pp-bar" role="progressbar" aria-label="Progresso do assistente" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
+    <Barra pct={pct} rotulo="Progresso do assistente" />
     <h1 class="pp-q">{P.title}</h1>{P.sub && <p class="sub pp-sub">{P.sub}</p>}
     <div class="pp-body">{P.tela()}</div>
     <div class="pp-cta">{ultimo

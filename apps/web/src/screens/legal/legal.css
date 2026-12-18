@@ -1,0 +1,17 @@
+/* Termos e Privacidade (#454): coluna de leitura (até 760 px no computador), o texto em um cartão, corpo em 16 px com entrelinha de 1,6.
+   O conteúdo jurídico não muda: só o layout. Os mesmos textos aparecem no aceite do cadastro (.cad-doc), por isso o ajuste fica no .legal. */
+.entrar-app .main:has(.legal){max-width:760px}
+.legal{gap:var(--sp-4)}
+.legal .entrar-brand{margin-bottom:0}
+.legal header h1{margin-top:var(--sp-1)}
+.legal .seg{align-self:flex-start}
+.legal-abas a{display:inline-flex;align-items:center;min-height:var(--alvo);min-width:var(--alvo);padding:0 var(--sp-3);border-radius:var(--r-8);font-weight:700;color:var(--sub);text-decoration:none}
+.legal-abas a[aria-current="page"]{background:var(--sup);color:var(--txt);box-shadow:0 0 0 1px var(--borda)}
+.legal-doc{padding:var(--sp-5)}
+.legal-doc .legal-txt{font-size:16px;line-height:1.6;max-width:68ch}
+.legal-doc .legal-txt>p:first-child{margin:0 0 var(--sp-2);font-size:13px;color:var(--sub)}
+.legal-doc .legal-txt h3{font-size:17px;margin:var(--sp-5) 0 var(--sp-1);letter-spacing:-.01em}
+.legal-doc .legal-txt p,.legal-doc .legal-txt ul{margin:var(--sp-1) 0}
+.legal-doc .legal-txt ul{gap:var(--sp-2);padding-left:20px}
+.legal .legal-nav{justify-content:flex-start;margin-top:0}
+@media (max-width:559px){.legal-doc{padding:var(--sp-4)}}
