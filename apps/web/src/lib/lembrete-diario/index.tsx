@@ -12,11 +12,14 @@ import "./lembrete.css";
 import { Botao } from "../ui/botao.tsx";
 
 let booted = false;
+/** Abre o Diário uma vez por sessão (marca a abertura e carrega 35 dias). A casca chama ao montar: o Diário, a Hoje e a Evolução
+ *  dependem disso. #536 sem a faixa global, só a Hoje montava o lembrete e o Diário aberto direto ficava no esqueleto. */
+export function garantirDiario() { if (!booted) { booted = true; void bootDiario(); garantirSemana().catch(() => {}); } }
 /** Rota do Diário (`#diario`, `#diario/…`): lá o recap tem cartão próprio e a faixa global não repete. */
 export const naTelaDoDiario = (hash: string) => /^#diario(?:[/?]|$)/.test(hash);
 
 export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
-  useEffect(() => { if (!booted) { booted = true; bootDiario(); garantirSemana().catch(() => {}); } }, []);
+  useEffect(garantirDiario, []);
   if (hidden || !D.loaded) return null;
   const hoje = hojeDiario(), dia = diaDe(today);
   const r = C.entradaDoDia({
