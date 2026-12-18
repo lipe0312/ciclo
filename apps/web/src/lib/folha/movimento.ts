@@ -37,7 +37,10 @@ export function crescer(vt: string, sai: boolean, de: HTMLElement, para: () => H
   const uma = () => { if (!feito) { feito = true; nome(de, ""); muda(); } };
   const limpar = () => { uma(); nome(de, ""); nome(para(), ""); r.classList.remove(`vt-${vt}`, `vt-${vt}-sai`); };
   setTimeout(() => { if (!feito) limpar(); }, 500);
-  (document as Doc).startViewTransition!(async () => { uma(); await new Promise((r) => setTimeout(r, 0)); nome(para(), vt); }) // o Preact desenha num microtask: depois do setTimeout 0 a folha nova já está no DOM.finished.then(limpar, limpar);
+  // o Preact desenha num microtask: depois do setTimeout 0 a folha nova já está no DOM.
+  // #524 o `.finished.then(limpar)` ficava dentro do comentário: o view-transition-name não saía e a 2ª transição abortava.
+  const t = (document as Doc).startViewTransition!(async () => { uma(); await new Promise((r) => setTimeout(r, 0)); nome(para(), vt); });
+  t.finished.then(limpar, limpar);
 }
 
 export function abrir(origem: Element | null, muda: Muda, folha: () => HTMLElement | null) {

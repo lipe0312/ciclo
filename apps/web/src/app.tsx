@@ -19,7 +19,7 @@ import { ehLocalhost } from "./lib/cenario/regras.ts";
 import { ToastDesfazer } from "./lib/conversa/desfazer.tsx";
 import { Voltar, useGestosVoltar } from "./lib/voltar/index.tsx";
 import { preloadNoOcio, telaLenta } from "./lib/tela-lenta/index.tsx";
-import Hoje, { esconderLembrete } from "./screens/hoje/index.tsx";
+import Hoje from "./screens/hoje/index.tsx";
 import Treino, { TreinoLentas } from "./screens/treino/index.tsx";
 import { FOLHAS_TREINO } from "./screens/treino/abrir.tsx";
 import { menu as menuAvatar } from "./screens/conta/avatar.tsx";
@@ -63,12 +63,6 @@ const RAIZ = new Set(PRINCIPAL.map((d) => d.id));
 const route2Of = (route: Route, screen: string): Route =>
   screen === route.screen ? route : screen === "chat" && route.screen === "claude" ? { ...route, screen } : { screen, parts: [], query: {} };
 
-/** #27 O lembrete do Diário baixa à parte (orçamento de JS #64): já esperava o D.loaded para aparecer. */
-function LembreteLento({ hidden }: { hidden: boolean }) {
-  const [L, setL] = useState<FunctionComponent<{ hidden?: boolean }> | null>(null);
-  useEffect(() => { void import("./lib/lembrete-diario/index.tsx").then((m) => setL(() => m.LembreteDiario)); }, []);
-  return L ? <L hidden={hidden} /> : null;
-}
 /** #418 A lateral do computador (links e botão de recolher) baixa à parte e só no computador (orçamento de JS #64);
  *  a largura já vem certa do CSS (<html data-lateral>), então nada pula quando ela chega. */
 type PropsLateral = { screen: string; adm: boolean };
@@ -135,7 +129,7 @@ export function App() {
           <div class="row top-acoes"><Conexao /><BotaoTema /><BotaoMais screen={screen} adm={!!adm} /></div>
         </div>
         <Faixa />
-        {!adm && <LembreteLento hidden={esconderLembrete(screen)} />}
+        {/* #524 o lembrete do Diário não se repete em toda tela: aparece só na Hoje, no slot de avisos (#431) */}
         <section key={screen} class="view on" aria-label={screen}><Tela route={route2} /></section>
       </div>
     </main>

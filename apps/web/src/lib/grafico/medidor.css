@@ -4,7 +4,7 @@
 :root[data-modo="claro"]{--nivel-agua:color-mix(in srgb,var(--info) 85%,transparent)} /* ≥ 3:1 contra o tubo no claro (teste #404) */
 .met-anel{width:46px;height:46px;transform:rotate(-90deg);fill:none;stroke-width:12;flex:none}
 .met-anel.grande{width:84px;height:84px}
-.met-anel-t{stroke:var(--borda-ctrl);stroke-dasharray:var(--tl) 100;stroke-dashoffset:calc(-1 * var(--t0))}
+.met-anel-t{stroke:var(--trilho);stroke-dasharray:var(--tl) 100;stroke-dashoffset:calc(-1 * var(--t0))}
 .met-anel-v{stroke:var(--acc);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--p))}
 .met-agua{position:relative;display:block;width:30px;height:46px;border-radius:9px 9px 12px 12px;background:var(--sup-2);overflow:hidden;border:1px solid var(--borda);flex:none}
 .met-agua.grande{width:46px;height:74px}

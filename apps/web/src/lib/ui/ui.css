@@ -69,7 +69,7 @@ a.linha,button.linha{cursor:pointer}
 .painel-acoes>.botao{flex:0 1 auto}
 
 /* ---- barra de progresso: trilho com 3:1 e vão de 3 px antes do trilho (--barra-sep = a cor do cartão por baixo) ---- */
-.barra{display:block;height:8px;border-radius:var(--r-chip);background:var(--borda-ctrl);overflow:hidden}
+.barra{display:block;height:8px;border-radius:var(--r-chip);background:var(--trilho);overflow:hidden}
 .barra.fina{height:5px}
 .barra>span{display:block;height:100%;width:calc(var(--p) * 1%);border-radius:inherit;background:var(--acc);transform-origin:left;box-shadow:3px 0 0 var(--barra-sep,var(--sup))}
 

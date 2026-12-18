@@ -12,9 +12,9 @@ import { emCI, umaVezMais } from "./cenarios/estavel.mjs";
 import { medeToque } from "../apps/web/src/lib/dicas/doherty.ts"; // #417 dica 9: roda na página por String(medeToque)
 
 const PORTA = Number(process.env.CENARIO_PORTA) || 8793;
-const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao };
+const ROTEIROS = { "primeiro-acesso": primeiroAcesso, "convite-novo": conviteNovo, "convite-tema": conviteTema, "convite-app": conviteApp, instalar, pular, "treino-atual": treinoAtual, "treino-cartao": treinoCartao, navegacao, comida, chat, "sem-academia": semAcademia, teclado, diario, dores, conta, evolucao, transicao };
 /** Cenário de cada roteiro (padrão: vazio). #74: o "Meu treino atual" roda na conta em uso (semi). */
-const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi", evolucao: "semi" };
+const CENARIO_DO = { "treino-atual": "semi", navegacao: "semi", evolucao: "semi", transicao: "semi" };
 const CENARIO = CENARIO_DO[process.argv[2]] ?? "vazio";
 const nome = process.argv[2];
 if (!ROTEIROS[nome]) { console.error(`✖ roteiro: ${Object.keys(ROTEIROS).join(" | ")}`); process.exit(2); }
@@ -1791,5 +1791,67 @@ async function conta(c) {
     await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "Esc não fechou a folha");
+  }, c);
+}
+
+// ---------- #524 transição "crescer do elemento": abrir e voltar 3 vezes, de origens diferentes, anima todas as vezes ----------
+// O bug: o `.finished.then(limpar)` ficou num comentário; o view-transition-name ficava preso na origem e a transição seguinte, de
+// outra origem, abortava ("Snapshot capture failed"). Aqui: menu da conta (avatar) e a caixa de métrica da Hoje, alternando.
+// O headless não tem foco de janela (podeCrescer exige document.hasFocus()): Emulation.setFocusEmulationEnabled liga o foco.
+async function transicao(c) {
+  const ESC = async () => {
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  };
+  const PRESO = "[...document.querySelectorAll('[style*=\"view-transition-name\"]')].filter((e) => e.style.viewTransitionName).length === 0 && !/\\bvt-/.test(document.documentElement.className)";
+  await passo("abre a Hoje com foco emulado e conta as transições (ready resolvido = animou)", async () => {
+    await abrirNoCenario(c, "hoje");
+    ok(await c.esperar("!!document.querySelector('.avatar-btn') && !!document.querySelector('.met')", 12000), `Hoje sem avatar ou caixa: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
+    await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    ok(await c.esperar("document.hasFocus() && typeof document.startViewTransition === 'function'", 3000), "sem foco emulado ou sem View Transition");
+    // aquece: a 1ª abertura pode sair antes de o movimento e o menu baixarem (sobe direto, por desenho); não conta
+    await c.ev("document.querySelector('.avatar-btn').click()"); ok(await c.esperar("!!document.querySelector('.sheet.open')", 5000), "o menu não abriu");
+    await ESC(); ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "Esc não fechou"); await sleep(1200);
+    await c.ev("(() => { window.__vt = []; const o = document.startViewTransition.bind(document); document.startViewTransition = (f) => { const t = o(f); const r = { ok: null, cls: document.documentElement.className }; window.__vt.push(r); t.ready.then(() => { r.ok = true; }, (e) => { r.ok = String(e?.message ?? e); }); return t; }; })()");
+  }, c);
+  const ORIGENS = [["menu da conta", ".avatar-btn"], ["caixa de métrica", ".met"], ["menu da conta", ".avatar-btn"]];
+  for (const [i, [nomeOrigem, sel]] of ORIGENS.entries()) {
+    await passo(`ciclo ${i + 1}: abre pela ${nomeOrigem}, fecha, e nada fica preso`, async () => {
+      const antes = await c.ev("window.__vt.length");
+      await c.ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); window.__orig = b; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); })()`);
+      ok(await c.esperar("!!document.querySelector('.sheet.open')", 5000), `a folha não abriu pela ${nomeOrigem}`);
+      ok(await c.esperar(PRESO, 3000), `nome de transição preso depois de abrir: ${await c.ev("document.documentElement.className")}`);
+      await sleep(300); // deixa a abertura assentar antes de fechar (como um toque de verdade)
+      igual(await c.ev("(() => { const b = document.querySelector('.sheet.open [aria-label=Fechar]'); if (!b) return 'sem Fechar'; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); return 'ok'; })()"), "ok", "o Fechar da folha");
+      ok(await c.esperar("!document.querySelector('.sheet.open')", 5000), "o Fechar não fechou a folha");
+      ok(await c.esperar(PRESO, 3000), `nome de transição preso depois de fechar (${await c.ev("[...document.querySelectorAll('[style*=\"view-transition-name\"]')].map((e) => e.className).join(',')")})`);
+      ok(await c.esperar(`window.__vt.length >= ${antes + 2} && window.__vt.slice(${antes}).every((r) => r.ok !== null)`, 4000), `a transição não rodou (${await c.ev("JSON.stringify({ vt: window.__vt, foco: document.hasFocus(), w: innerWidth, ativo: document.activeElement?.className, conectada: window.__orig?.isConnected, rect: JSON.stringify(window.__orig?.getBoundingClientRect()), graf: document.documentElement.dataset.graf, reduz: matchMedia('(prefers-reduced-motion: reduce)').matches })")})`);
+      const falhas = await c.ev(`window.__vt.slice(${antes}).filter((r) => r.ok !== true).map((r) => r.ok)`);
+      igual(falhas, [], `transição abortada no ciclo ${i + 1}`);
+    }, c);
+  }
+  await semBarraFantasma(c); // #521
+}
+// #521 a barra vazia abaixo da pílula no PWA: a folha fechada (vazia, ~38 px) ficava a 8 px + safe-area do fundo e não saía inteira da
+// tela. Com safe-area de 34 px emulada (iPhone), abrir e fechar o login 5 vezes: uma barra fixa só e nenhuma folha fechada dentro da tela.
+async function semBarraFantasma(c) {
+  await passo("safe-area de 34 px: abre e fecha o login 5 vezes (pelo link e pelo voltar) sem barra extra abaixo da pílula", async () => {
+    await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } }).catch(() => null);
+    for (let i = 0; i < 5; i++) {
+      await c.abrir(`${BASE}/#entrar`);
+      ok(await c.esperar("location.hash === '#entrar'", 5000), "o login não abriu");
+      if (i % 2) await c.ev("history.back()"); else await c.abrir(`${BASE}/#hoje`);
+      ok(await c.esperar("location.hash === '#hoje' && !!document.querySelector('nav.bottom')", 10000), `não voltou ao app (${await c.hash()})`);
+      if (i === 2) { // e uma folha aberta e fechada no meio
+        await c.ev("document.querySelector('.avatar-btn')?.click()"); ok(await c.esperar("!!document.querySelector('.sheet.open')", 4000), "a folha não abriu");
+        await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        ok(await c.esperar("!document.querySelector('.sheet.open')", 4000), "Esc não fechou a folha");
+      }
+      await sleep(400); // a folha desce em 170 ms
+      igual(await c.ev("[...document.querySelectorAll('nav.bottom')].filter((n) => getComputedStyle(n).position === 'fixed' && getComputedStyle(n).display !== 'none').length"), 1, `barras fixas no rodapé (volta ${i + 1})`);
+      igual(await c.ev("[...document.querySelectorAll('.sheet:not(.open)')].filter((s) => s.getBoundingClientRect().top < innerHeight).map((s) => Math.round(innerHeight - s.getBoundingClientRect().top))"), [], `folha fechada aparecendo no rodapé (px dentro da tela, volta ${i + 1})`);
+      ok(await c.ev("[...document.querySelectorAll('nav.bottom .pil-nm')].every((e) => e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility !== 'hidden')"), "rótulo de aba escondido");
+    }
   }, c);
 }
