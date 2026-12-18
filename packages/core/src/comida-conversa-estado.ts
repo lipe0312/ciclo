@@ -62,6 +62,7 @@ export function decidirConversa(e: { texto: string; itens: readonly ItemDaConver
 export interface SugestaoConversa {
   acao: "salva" | "falta" | "nao_comi" | "texto" | "esqueci" | "tipico";
   texto: string;
+  /** #545 o texto curto cabe em 390 px (3 chips numa fileira); `rotulo` é a frase inteira (leitor de tela, title e a fala do usuário). Ausente = o próprio `texto`. */ rotulo?: string;
   meal?: Meal; salvaId?: string;
   /** `texto`: o que vai para o composer (ex.: "Mesmo café de hoje" manda o texto do café de hoje) */ envia?: string;
 }
@@ -78,19 +79,19 @@ const NAO_ROTULO: Record<Meal, string> = { cafe: "Não tomei café", almoco: "N�
 const ESQUECI: Record<Meal, string> = { cafe: "Esqueci o café", almoco: "Esqueci o almoço", lanche: "Esqueci o lanche", jantar: "Esqueci o jantar", ceia: "Esqueci a ceia" };
 const MAX = 3;
 
-/** Até 3 chips: hoje = refeição salva da hora, "Faltam X g" e "Não X"; ontem = "Mesmo X de hoje", "Esqueci X" e "Igual ao típico". */
+/** Até 3 chips: hoje = refeição salva da hora, "Faltam X g" e "Não X"; ontem = "Igual a hoje", "Esqueci" e "Igual ao típico" (as frases inteiras vão em `rotulo`). */
 export function sugestoesConversa(e: EntradaSugestoes): SugestaoConversa[] {
   const out: SugestaoConversa[] = [];
   const proxima = e.semRegistro.includes(e.refeicaoDaHora) ? e.refeicaoDaHora : e.semRegistro[e.semRegistro.length - 1];
   if (e.ontem) {
-    if (e.hoje) out.push({ acao: "texto", texto: `Mesmo ${MEAL_NM[e.hoje.meal].toLowerCase()} de hoje`, meal: e.hoje.meal, envia: e.hoje.texto });
-    if (e.semRegistro.length) out.push({ acao: "esqueci", texto: ESQUECI[e.semRegistro[0]], meal: e.semRegistro[0] });
+    if (e.hoje) out.push({ acao: "texto", texto: "Igual a hoje", rotulo: `Mesmo ${MEAL_NM[e.hoje.meal].toLowerCase()} de hoje`, meal: e.hoje.meal, envia: e.hoje.texto });
+    if (e.semRegistro.length) out.push({ acao: "esqueci", texto: "Esqueci", rotulo: ESQUECI[e.semRegistro[0]], meal: e.semRegistro[0] });
     if (e.tipico) out.push({ acao: "tipico", texto: "Igual ao típico" });
     return out.slice(0, MAX);
   }
   const salva = e.salvas.find((s) => s.meal === e.refeicaoDaHora) ?? e.salvas[0];
   if (salva) out.push({ acao: "salva", texto: salva.nome, salvaId: salva.id, ...(salva.meal ? { meal: salva.meal } : {}) });
   if (e.faltaProt > 0) out.push({ acao: "falta", texto: `Faltam ${Math.round(e.faltaProt)} g: o que como?` });
-  if (proxima) out.push({ acao: "nao_comi", texto: NAO_ROTULO[proxima], meal: proxima });
+  if (proxima) out.push({ acao: "nao_comi", texto: proxima === "cafe" ? "Não tomei" : NAO_ROTULO[proxima], rotulo: NAO_ROTULO[proxima], meal: proxima });
   return out.slice(0, MAX);
 }

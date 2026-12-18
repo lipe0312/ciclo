@@ -1,7 +1,6 @@
 // Prova de isolamento: a conta A tenta ler/alterar dados da B em TODAS as rotas /api/* e ferramentas MCP.
 // Falha se qualquer query perder o filtro user_id (vazamento de MARCA_B ou mudança no export da B).
 import { test } from "node:test";
-import { CONSENT_VERSAO } from "@ciclo/core";
 import assert from "node:assert/strict";
 import { EQUIPMENT } from "@ciclo/core";
 import { ORFAOS, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
@@ -12,6 +11,7 @@ import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
 import { midiaAparelho } from "../src/api.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
 midiaAparelho.ativa = true; // F-11 (#252): religada aqui; o stand-by é testado em midia-aparelho-252.test.ts
 
 const D = "2026-11-05", ALL = EQUIPMENT.map((e) => e.id), PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
@@ -154,7 +154,7 @@ async function matriz(env: any, ana: string, bia: string) {
     // #62: "Fui eu" de uma sessão da B não existe para a A; perfil e aceite só mexem na própria conta
     ["POST /api/account/sessions/:id/ok", () => a("POST", `/api/account/sessions/${B.sessao}/ok`, {}), 404],
     ["PATCH /api/account/perfil", () => a("PATCH", "/api/account/perfil", { alturaCm: 170 })],
-    ["POST /api/account/consent", () => a("POST", "/api/account/consent", { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade })],
+    ["POST /api/account/consent", () => a("POST", "/api/account/consent", { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao })],
     // #375: a lista e a revogação dos consentimentos são só da A (a matriz com o catálogo ligado e as duas contas: consentimentos-375.test.ts)
     ["GET /api/account/consents", () => a("GET", "/api/account/consents")],
     ["POST /api/account/consent/revogar", () => a("POST", "/api/account/consent/revogar", { itens: { saude_dados: true } }), 400],
@@ -502,4 +502,35 @@ test("#377 medição detalhada: a A não grava nem apaga detalhe da B", async ()
   assert.deepEqual(donos(), [`${pa}:1`, `${pb}:1`].sort(), "cada lote só no pseudônimo da própria sessão");
   assert.equal((await call(env, "POST", "/api/account/consent/revogar", { user: "ana", body: { itens: { medicao_detalhada: true } } })).status, 200);
   assert.deepEqual(donos(), [`${pb}:1`], "revogar na A não apaga o da B");
+});
+
+test("#443 recorde por academia na Evolução: a conta A não vê academia, e1RM, 'antes' nem personalizado da conta B", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-11-20T15:00:00Z"));
+  const env = makeEnv(), c = (u: string, p: string, body?: unknown, m = "GET") => call(env, m, p, { user: u, body });
+  const EX = "Cable_Seated_Lateral_Raise", MAQ = EQUIPMENT.find((e) => e.cat === "maquinas")!.id;
+  const sessao = async (user: string, n: number, date: string, gym: string, kg: number) => {
+    const id = `7e3f4051-6c7d-4e8f-9081-b2c3d4e5f6${String(n).padStart(2, "0")}`;
+    const r = await c(user, "/api/sessions", { id, date, plan: { name: "t", items: [] } }, "POST");
+    assert.ok(r.status >= 200 && r.status < 300, r.text);
+    const uid = env.DB.raw.prepare("SELECT user_id FROM session WHERE id = ?").get(id).user_id;
+    env.DB.raw.prepare("INSERT OR IGNORE INTO gym (id, user_id, name, kind, created_at) VALUES (?, ?, ?, 'academia', 1)").run(gym, uid, `Academia ${gym}`);
+    env.DB.raw.prepare("UPDATE session SET gym_id = ? WHERE id = ? AND user_id = ?").run(gym, id, uid);
+    env.DB.raw.prepare("INSERT INTO set_log (user_id, session_id, exercise_id, muscle, set_no, kg, reps, created_at) VALUES (?, ?, ?, 'ombro', 1, ?, 10, 1)").run(uid, id, EX, kg);
+    return uid as string;
+  };
+  const ua = await sessao("ana", 1, "2026-10-05", "gym-ana-443", 20);
+  await sessao("ana", 2, "2026-11-10", "gym-ana-443", 30);
+  const ub = await sessao("bia", 3, "2026-10-06", "gym-bia-443", 150);
+  await sessao("bia", 4, "2026-11-11", "gym-bia-443", 160);
+  assert.notEqual(ua, ub);
+  env.DB.raw.prepare("INSERT INTO exercicio_personalizado (user_id, id, nome, musculo, aparelho, descricao, criado_por, created_at, updated_at) VALUES (?, 'cus_da_bia000000443', 'Da Bia', 'ombro', ?, 'descrição fictícia', 'usuario', 1, 1)").run(ub, MAQ);
+  const a = (await c("ana", "/api/evolucao?de=2026-11&ate=2026-11")).data.evolucao, b = (await c("bia", "/api/evolucao?de=2026-11&ate=2026-11")).data.evolucao;
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  assert.deepEqual(a.e1rm.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-ana-443", 40]]);
+  assert.deepEqual(a.recordeAntes.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-ana-443", 26.7]]);
+  assert.deepEqual(a.porLocal, []);
+  assert.ok(!JSON.stringify(a).includes("bia") && !JSON.stringify(a).includes(ub));
+  assert.deepEqual(b.recordeAntes.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-bia-443", 200]]);
+  assert.deepEqual(b.porLocal, ["cus_da_bia000000443"]);
+  assert.ok(!JSON.stringify(b).includes("gym-ana-443"));
 });

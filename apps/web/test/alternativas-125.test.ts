@@ -38,7 +38,9 @@ function montar(comp: unknown, props: Record<string, unknown> = {}) {
   M.render(M.h(comp, props), r);
   return r;
 }
-const nomes = (r: No) => r.todos().filter((e) => e.localName === "h3" && e.parentNode?.parentNode?.attrs.class?.split(" ").includes("alt")).map(texto);
+// Trocar: <h3> dentro de .alt; Detalhe (#430): o título <b> da Linha (.lin-txt)
+const nomes = (r: No) => r.todos().filter((e) => (e.localName === "h3" && e.parentNode?.parentNode?.attrs.class?.split(" ").includes("alt"))
+  || (e.localName === "b" && e.parentNode?.attrs.class?.split(" ").includes("lin-txt"))).map(texto);
 const item = (id: string) => { const e = M.C.EXERCISE_BY_ID[id]; return { exerciseId: id, nm: e.nm, muscle: e.m, kind: e.kind, sets: 3, reps: e.r, rest: e.rest, alts: ["x"] }; };
 
 function cenario(equipment: string[], ids: string[]) {

@@ -18,6 +18,7 @@ import { colunasDoDia, preferenciasResumo } from "./medias.ts";
 import { AnelProporcao } from "./cartao-refeicao.tsx";
 import { Anel } from "../../lib/grafico/solido.tsx";
 import { faltaDoDia } from "./registro.tsx";
+import { pararRolagemAoFim } from "./rolagem.ts";
 import { GraficoDias } from "./painel.tsx";
 import { foodPanel } from "./medias.ts";
 
@@ -30,6 +31,7 @@ const pct = (v: number, meta: number) => (meta > 0 ? Math.min(100, Math.round((v
 function irParaRefeicao(m: Meal) {
   const cartao = document.querySelector<HTMLElement>(`.cm-thread [data-meal="${m}"]`);
   if (!cartao) return toast(`${MEAL_NM[m]}: sem registro. Escreva o que comeu na conversa.`);
+  pararRolagemAoFim();
   cartao.scrollIntoView({ block: "center", behavior: reduz() ? "auto" : "smooth" });
 }
 
@@ -93,7 +95,7 @@ export function FaixaResumo({ dia, alvo, ativa }: { dia: string; alvo: { current
   if (!fora || !ativa) return null;
   const d = calc().diet, t = foodTotals(dia);
   return <button type="button" class="cm-fixo vidro" aria-label={`Voltar ao resumo: proteína ${fmt(t.prot)} de ${fmt(d.protein)} g, calorias ${fmt(t.kcal)} de ${fmt(d.kcal)}`}
-    onClick={() => alvo.current?.scrollIntoView({ block: "start", behavior: reduz() ? "auto" : "smooth" })}>
+    onClick={() => { pararRolagemAoFim(); alvo.current?.scrollIntoView({ block: "start", behavior: reduz() ? "auto" : "smooth" }); }}>
     <AnelProporcao pct={pct(t.prot, d.protein)} px={28} rotulo={`${pct(t.prot, d.protein)}% da meta de proteína`} /><span class="num"><b>{fmt(t.prot)}</b>/{fmt(d.protein)} g</span>
     <span class="num"><b>{fmt(t.kcal)}</b>/{fmt(d.kcal)} kcal</span><Lucide nome="chevron-up" tam={20} />
   </button>;
@@ -105,9 +107,9 @@ export function MiniSemana() {
   if (cur.daysLogged === 0) return null;
   const dias = (k: "prot" | "kcal") => cur.days.map((x) => ({ date: x.date, v: x[k], logged: x.conta, est: x.estimadas.length > 0 }));
   return <div class="cm-mini">
-    <GraficoDias titulo="Proteína · 7 dias" nome="Proteína por dia" unit=" g" meta={targets.protein} ordem={2}
+    <GraficoDias semRepetir titulo="Proteína · 7 dias" nome="Proteína por dia" unit=" g" meta={targets.protein} ordem={2}
       valor={`${fmt(cur.avgProt!)} g`} sub={`meta ${fmt(targets.protein)} g · ${cur.protPct}%`} dias={dias("prot")} />
-    <GraficoDias titulo="Calorias · 7 dias" nome="Calorias por dia" unit=" kcal" meta={targets.kcal} ordem={3}
+    <GraficoDias semRepetir titulo="Calorias · 7 dias" nome="Calorias por dia" unit=" kcal" meta={targets.kcal} ordem={3}
       valor={`${fmt(cur.avgKcal!)} kcal`} sub={`meta ${fmt(targets.kcal)} kcal · ${cur.kcalPct}%`} dias={dias("kcal")} />
   </div>;
 }

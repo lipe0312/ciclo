@@ -13,12 +13,12 @@ import {
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail,
 } from "@ciclo/core";
-import { aceiteDoCadastro, aceiteLegado, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
+import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
 import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
 import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { AuthUser, Env } from "./env.ts";
-import { HttpError, json, readJson, str } from "./http.ts";
+import { HttpError, json, readJson, str, tipoJson } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
 import type { UserRow } from "./auth.ts";
@@ -399,7 +399,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
     // #228 (ASVS V7.4.1): sair sempre funciona, mesmo com config inválida (503) ou IP no limite (429). Só apaga a sessão do próprio cookie.
     if (path === "/auth/logout") {
       // CSRF barato, sem ler o corpo: formulário de outro site não envia application/json sem preflight. Recusado = 415 sem mexer na sessão.
-      if (!(req.headers.get("Content-Type") ?? "").includes("application/json")) return json({ error: "use application/json" }, 415);
+      if (!tipoJson(req.headers.get("Content-Type"))) return json({ error: "use application/json" }, 415);
       return await logout(req, env);
     }
     exigirConfigSegura(env, req);
@@ -654,8 +654,16 @@ function bootstrapOpen(env: Env, c: { o: number; p: number } | null) {
 export function cadastroDe(b: Record<string, unknown>, now: number, env?: Env): Cadastro {
   const r = validarCadastro(b, hojeCadastro(now)); // #204 dia de São Paulo
   if (!r.ok) throw new HttpError(400, r.erros.join("; "), "cadastro");
-  const a = aceiteDoCadastro(b, env ? catalogoDe(env) : undefined);
+  const cat = env ? catalogoDe(env) : undefined;
+  const a = aceiteDoCadastro(b, cat);
   if (!a.ok) throw new HttpError(400, `aceite o que é obrigatório para criar a conta: ${a.faltam.join(", ")}`, "aceite");
+  // #376 formato novo: a versão EXIBIDA de cada item marcado vem junto; outra que não a vigente = 409 (o app relê e pede de novo)
+  if (typeof b.itens === "object" && b.itens !== null && !Array.isArray(b.itens)) {
+    const marcados = a.itens.filter((i) => (b.itens as Record<string, unknown>)[i] === true);
+    const cv = conferirVersoes(marcados, b.versoes, cat, true);
+    if (cv.erro) throw new HttpError(400, cv.erro, "aceite");
+    if (!cv.ok) throw new HttpError(409, "o texto do aceite mudou: recarregue e aceite de novo", "versao_mudou");
+  }
   return { ...r.valor!, aceites: a.itens };
 }
 
@@ -1254,6 +1262,10 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (!novo && !(v.itens.includes("termos") && v.itens.includes("privacidade"))) throw new HttpError(400, "aceite a versão vigente dos termos e da privacidade", "aceite");
     const itens = novo ? v.itens : (["termos", "privacidade"] as ItemConsent[]);
     const controle = controleDe(b.controle);
+    // #376 a tela manda a versão que MOSTROU de cada item: mudou no meio (publicação entre abrir e aceitar) = 409, nada gravado, a tela relê
+    const cv = conferirVersoes(itens, b.versoes, cat, novo && controle === "reaceite"); // #376 o re-aceite sempre manda a versão exibida
+    if (cv.erro) throw new HttpError(400, cv.erro, "aceite");
+    if (!cv.ok) return json({ error: "o texto mudou enquanto você lia: leia de novo e aceite", code: "versao_mudou", mudaram: cv.mudaram }, 409);
     await env.DB.batch(await consentStmts(env, req, u.id, Date.now(), "1", [], itens, controle));
     return json({ ok: true, versoes: CONSENT_VERSAO, pendentes: (await estadoDosConsentimentos(env, u.id)).pendentes });
   });
@@ -1265,7 +1277,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const b = await readJson<Record<string, unknown>>(req, 4096);
     const cat = catalogoDe(env);
     const v = validarRevogacao(b.itens, estadoConsent(await eventosDe(env, u.id), cat), cat, b.confirmar === true);
-    if (v.precisaConfirmar) return json({ error: "revogar isso deixa a conta só lendo, exportando e apagando: confirme com confirmar: true", code: "confirmar", bloqueia: v.bloqueia, consequencias: v.consequencias }, 409);
+    if (v.precisaConfirmar) return json({ error: "revogar isso deixa o app bloqueado nesta conta (só baixar os dados, apagar a conta ou aceitar de novo): confirme com confirmar: true", code: "confirmar", bloqueia: v.bloqueia, consequencias: v.consequencias }, 409);
     if (!v.ok) throw new HttpError(400, `não dá para revogar: ${v.erros.join("; ")}`, "revogar");
     const ipHash = await chaveIp(env, req).catch(() => null);
     // #377 revogar a medição detalhada apaga os detalhes dela no mesmo lote (efeito "apagar_detalhes")

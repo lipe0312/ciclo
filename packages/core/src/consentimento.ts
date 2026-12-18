@@ -4,6 +4,7 @@
 // Os textos dos itens novos são RASCUNHO v1 (docs/legal): `vigente: false` = o mecanismo está pronto e DESLIGADO. Publicar =
 // ligar `vigente`, pôr a data em `TEXTOS_LEGAIS.publicadoEm` e subir a versão (passo a passo em docs/legal/README.md).
 import { CONSENT_VERSAO, MAIOR18_VERSAO } from "./cadastro.ts";
+import { sha256Hex } from "./sha256.ts";
 
 export const ITENS_CONSENT = ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"] as const;
 export type ItemConsent = (typeof ITENS_CONSENT)[number];
@@ -42,7 +43,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-12", sha256: "2d305d66ee167e44432d02a3cf05d937a9dadf5ba7cbe58059a26cf4b5a5d059", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-12", sha256: "d65c35e7ccb63c7a98c110f982a79ef52e37c4f0115a8b65803e4ef1ae2735d0", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) só para montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhar com terceiros para outros fins.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -93,13 +94,25 @@ export interface DefConsent {
   operadores?: readonly Operador[];
   /** Item opcional de transferência: pedido NA HORA de ligar o recurso (não no cadastro). Diz qual recurso. */
   aoLigar?: string;
+  /** #376 o selo cobre a CAIXA exibida (rotuloDaCaixa), não um texto de docs/legal: vale como prova sem `TEXTOS_LEGAIS` publicado. */
+  seloDaCaixa?: boolean;
+  /** #376 "o que mudou" desta versão do item quando ela não tem texto em `TEXTOS_LEGAIS` (o re-aceite mostra). */
+  mudou?: readonly string[];
 }
 export type Catalogo = Record<ItemConsent, DefConsent>;
 
 const VERSAO_RASCUNHO = "2026-12-12";
+/** #376 Versão da caixa dos Termos com a frase de saúde (texto em rotuloDaCaixa). Mudou a frase ou o rótulo → versão nova + selo novo. */
+export const TERMOS_CAIXA_VERSAO = "2026-12-18";
 const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
 export const CATALOGO: Catalogo = {
-  termos: { ...base, item: "termos", rotulo: "Termos do piloto", doc: "termos", versao: CONSENT_VERSAO.termos, vigente: true, obrigatorio: true, reaceita: true },
+  // #376 a versão do ITEM termos é a da caixa exibida (o texto dos Termos continua em CONSENT_VERSAO.termos): a caixa passou a levar a frase do
+  // consentimento de saúde (SAUDE_NOS_TERMOS) e ganhou selo próprio. Quem aceitou a caixa antiga cai no re-aceite com o resumo abaixo.
+  termos: { ...base, item: "termos", rotulo: "Termos do piloto", doc: "termos", versao: TERMOS_CAIXA_VERSAO, vigente: true, obrigatorio: true, reaceita: true, seloDaCaixa: true,
+    mudou: [
+      "Termos e Privacidade agora têm caixas separadas. O consentimento de uso dos dados de saúde continua na caixa dos Termos, como na caixa única de antes.",
+      "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite.",
+    ] },
   privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true },
   aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_RASCUNHO, obrigatorio: true, reaceita: true },
   saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_RASCUNHO,
@@ -151,11 +164,16 @@ export function itensPendentes(eventos: readonly EventoAceite[], cat: Catalogo =
 export const itensDeReaceite = (cat: Catalogo = CATALOGO): ItemConsent[] => ITENS_CONSENT.filter((i) => cat[i].vigente && cat[i].obrigatorio && cat[i].reaceita);
 
 /** O que o aceite de um item mostra à pessoa, byte a byte: rótulo, operadores (JSON) e versão. É o que o selo (SHA-256) cobre. */
-export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => `${cat[item].rotulo}\n${JSON.stringify(cat[item].operadores ?? [])}\n${cat[item].versao}`;
+export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => {
+  const d = cat[item], base = `${rotuloDaCaixa(item, cat)}\n${JSON.stringify(d.operadores ?? [])}\n${d.versao}`;
+  // #376 selo da caixa: amarra também a versão do TEXTO a que a caixa remete (subiu CONSENT_VERSAO.termos sem subir a caixa = selo não bate)
+  return d.seloDaCaixa && (d.doc === "termos" || d.doc === "privacidade") ? `${base}\n${d.doc}@${CONSENT_VERSAO[d.doc]}` : base;
+};
 
 /** Selo de cada item por `item@versão`: SHA-256 de `conteudoDoItem`. Tabela FIXA: mudar o rótulo ou os operadores sem subir a versão do item
  *  faz o teste (`consentimento-375.test.ts`) recalcular, divergir e falhar. Mudou o conteúdo → versão nova + selo novo aqui. */
 export const SELOS_CONSENT: Readonly<Record<string, string>> = {
+  "termos@2026-12-18": "06ec7f5d626574d28b37f647b599435ee35c89401789656f8d8540f57f2d5403", // #376 a caixa dos Termos com a frase de saúde
   "aviso_saude@2026-12-12": "a92f78edd6f6c8266460740ea1f0a293f9319ec0d0a4443f93c9873c9122d826",
   "saude_dados@2026-12-12": "033e77125f365039f4ecccec0734e6892c943eaa5a47956414ae3ba18e4710ec",
   "transferencia_internacional@2026-12-12": "4373c8314823ee741e578d56fa18ee9458a86c4d48052fd79374b2724d69c625",
@@ -169,13 +187,17 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
 /** Selo do item (o que vai em `consent.hash`) na versão vigente. null = sem prova (versão antiga sem hash, rascunho, sem texto, sem selo). */
 export function hashDoItem(item: ItemConsent, cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string | null {
   const d = cat[item];
-  const publicado = !!d.doc && textos.some((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null);
-  return (publicado && SELOS_CONSENT[`${item}@${d.versao}`]) || null;
+  // #376 selo da caixa: a prova é do texto exibido na caixa (conteudoDoItem), não depende de texto de docs/legal publicado
+  const publicado = !!d.seloDaCaixa || (!!d.doc && textos.some((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null));
+  const selo = publicado ? SELOS_CONSENT[`${item}@${d.versao}`] : undefined;
+  // #376 o selo só vale se ainda bate com o que a tela mostra AGORA (catálogo atual): mudou sem versão nova = sem prova (e a trava acusa)
+  return selo && sha256Hex(conteudoDoItem(item, cat)) === selo ? selo : null;
 }
 /** "O que mudou" (5 linhas) do texto vigente do item, para o re-aceite. Vazio se não houver texto publicado dessa versão. */
 export function resumoDoQueMudou(item: ItemConsent, cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string[] {
   const d = cat[item];
-  return d.doc ? [...(textos.find((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null)?.resumo ?? [])] : [];
+  const doTexto = d.doc ? textos.find((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null)?.resumo : undefined;
+  return [...(doTexto ?? d.mudou ?? [])]; // #376 sem texto publicado desta versão, o resumo do próprio item
 }
 
 export interface ResultadoAceite { ok: boolean; itens: ItemConsent[]; erros: string[] }
@@ -203,10 +225,11 @@ export function aceiteLegado(b: Record<string, unknown>, cat: Catalogo = CATALOG
   const r: Partial<Record<ItemConsent, true>> = {};
   if (!legadoPermitido(cat)) return r;
   const a = b.aceite;
-  if (a === true) { r.termos = true; r.privacidade = true; }
-  else if (objeto(a) || (!("aceite" in b) && ("termos" in b || "privacidade" in b))) {
+  // #376 só com a versão VIGENTE do item (a da caixa exibida): `aceite: true` (sem versão) e a versão antiga não aceitam nada. O app antigo
+  // cai no 400 e, recarregado, no re-aceite novo: o selo da caixa nova nunca é gravado para um texto que não foi exibido.
+  if (objeto(a) || (!("aceite" in b) && ("termos" in b || "privacidade" in b))) {
     const o = objeto(a) ? a : b;
-    for (const d of ["termos", "privacidade"] as const) if (o[d] === CONSENT_VERSAO[d]) r[d] = true;
+    for (const d of ["termos", "privacidade"] as const) if (o[d] === cat[d].versao) r[d] = true;
   }
   if (b.maior18 === true) r.maior18 = true;
   return r;
@@ -225,6 +248,17 @@ export function aceiteDoCadastro(b: Record<string, unknown>, cat: Catalogo = CAT
 
 /** Eliminação total da conta depois do pedido: 7 dias de espera + 1 h + até 7 dias da cópia de segurança (Política, seção 8). [advogado] */
 export const PRAZO_ELIMINACAO_DIAS = 15;
+/** #376 O efeito real de retirar saúde ou transferência (`so_le_exporta_apaga`): o servidor bloqueia tudo menos ler a própria conta e os
+ *  aceites, baixar, apagar e aceitar. A MESMA frase vai no cadastro (o que acontece se recusar depois) e em consequenciaDeRevogar. */
+export const EFEITO_RETIRAR = "Se você retirar depois, o app fica bloqueado nesta conta: dá só para baixar os seus dados, apagar a conta ou aceitar de novo.";
+/** #376 O que a tela diz sobre retirar o aceite de um item, a partir da MESMA regra do servidor: não revogável (validarRevogacao recusa,
+ *  consequenciaDeRevogar = apagar_conta) → só apagando a conta; que bloqueia → EFEITO_RETIRAR; o resto → o texto da consequência. */
+export const RETIRAR_APAGANDO = "Para retirar este aceite, é preciso apagar a conta.";
+export function textoDeRetirar(item: ItemConsent, cat: Catalogo = CATALOGO): string {
+  if (!cat[item].revogavel) return RETIRAR_APAGANDO;
+  const c = consequenciaDeRevogar(item, cat);
+  return c.efeito === "so_le_exporta_apaga" ? EFEITO_RETIRAR : c.texto;
+}
 export interface Consequencia {
   efeito: EfeitoRevogar;
   /** O que acontece com a pessoa ao revogar, em português simples. [advogado] */
@@ -238,7 +272,7 @@ export function consequenciaDeRevogar(item: ItemConsent, cat: Catalogo = CATALOG
   const efeito = cat[item].efeitoRevogar;
   if (efeito === "so_le_exporta_apaga") return {
     efeito, eliminacaoDias: PRAZO_ELIMINACAO_DIAS, apagarConta: { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } },
-    texto: `Sem este consentimento o app não pode tratar seus dados: a conta passa a só ler, exportar e apagar, e treino, comida e Chat deixam de gravar. Você pode aceitar de novo quando quiser, ou apagar a conta: a eliminação termina em até ${PRAZO_ELIMINACAO_DIAS} dias.`,
+    texto: `${EFEITO_RETIRAR} Apagar a conta termina a eliminação em até ${PRAZO_ELIMINACAO_DIAS} dias.`,
   };
   if (efeito === "apagar_detalhes") return { efeito, texto: "Paramos de registrar a medição detalhada e apagamos os detalhes já guardados. O app continua igual." };
   if (efeito === "apagar_conta") return { efeito, eliminacaoDias: PRAZO_ELIMINACAO_DIAS, apagarConta: { metodo: "DELETE", rota: "/api/account", corpo: { confirm: "APAGAR" } }, texto: `Este item não se retira sozinho: para retirar, apague a conta (eliminação em até ${PRAZO_ELIMINACAO_DIAS} dias).` };
@@ -284,6 +318,91 @@ export function pendenciasDePublicacao(cat: Catalogo = CATALOGO, textos: readonl
     const d = cat[i];
     if (!d.vigente) continue;
     for (const o of d.operadores ?? []) if (/a conferir|fora do brasil/i.test(o.pais)) r.push(`${i}: o país de ${o.nome} ainda está "${o.pais}"`);
+    // #376 item com selo: o selo tem de bater com o que a caixa mostra agora (ex.: ligar a saúde muda a caixa dos Termos → versão e selo novos)
+    const selo = SELOS_CONSENT[`${i}@${d.versao}`];
+    if (d.seloDaCaixa && !selo) r.push(`${i}: sem selo para a versão ${d.versao} da caixa`);
+    if (selo && sha256Hex(conteudoDoItem(i, cat)) !== selo) r.push(`${i}: o texto da caixa mudou sem versão nova (suba a versão e o selo)`);
   }
   return r;
+}
+
+// ---- #376 Telas do aceite: cadastro em passos curtos e re-aceite ----
+/** Um passo do cadastro: os itens que ele pede, cada um numa caixa própria (nunca pré-marcada). A saúde tem passo só dela. */
+export type PassoAceite = "termos" | "saude" | "transferencia" | "aviso" | "medicao";
+export interface DefPasso { passo: PassoAceite; itens: readonly ItemConsent[]; opcional: boolean }
+/** Ordem da issue #376: (a) termos e privacidade, (b) saúde, (c) transferência internacional, (d) aviso de saúde e 18+, (e) medição opcional.
+ *  As transferências opcionais (Google, IA, Open Food Facts, OpenStreetMap) e o relógio ficam fora: são pedidos ao ligar o recurso. */
+export const PASSOS_CADASTRO: readonly DefPasso[] = [
+  { passo: "termos", itens: ["termos", "privacidade"], opcional: false },
+  { passo: "saude", itens: ["saude_dados"], opcional: false },
+  { passo: "transferencia", itens: ["transferencia_internacional"], opcional: false },
+  { passo: "aviso", itens: ["aviso_saude", "maior18"], opcional: false },
+  { passo: "medicao", itens: ["medicao_detalhada"], opcional: true },
+];
+/** O que a pessoa fez em cada caixa: true = marcou; false = desmarcou ou "Agora não"; ausente = ainda não mexeu. */
+export type Escolhas = Partial<Record<ItemConsent, boolean>>;
+
+/** Obrigatório: as caixas que ainda faltam marcar (true explícito). Opcional: falta só se a pessoa ainda não escolheu (nada vem decidido). */
+export function faltaNoPasso(p: DefPasso, e: Escolhas): ItemConsent[] {
+  return p.itens.filter((i) => (p.opcional ? e[i] !== true && e[i] !== false : e[i] !== true));
+}
+export const passoPronto = (p: DefPasso, e: Escolhas): boolean => faltaNoPasso(p, e).length === 0;
+
+/** Os passos que a tela mostra: só itens EM VIGOR (o servidor descarta o resto, e caixa que não vira prova não aparece). Passo sem item
+ *  vigente some. Hoje: termos e privacidade + o 18+; a tela própria da saúde, a transferência, o aviso e a medição aparecem sozinhos
+ *  quando o dono ligar `vigente`. */
+export const passosVigentes = (cat: Catalogo = CATALOGO): DefPasso[] =>
+  PASSOS_CADASTRO.map((p) => ({ ...p, itens: p.itens.filter((i) => cat[i].vigente) })).filter((p) => p.itens.length > 0);
+
+/** Frase do consentimento de saúde enquanto `saude_dados` não está em vigor: ela vai na caixa dos termos, que o servidor grava (o lado seguro:
+ *  dado sensível nunca sem um aceite gravado que o nomeie). Ligado o item, a saúde ganha a tela e a caixa próprias e sai daqui. */
+export const SAUDE_NOS_TERMOS = "e consinto com o uso dos meus dados de saúde para montar o meu treino";
+/** O texto da caixa de cada item, com o nome do catálogo (o mesmo do re-aceite e do selo). */
+export function rotuloDaCaixa(item: ItemConsent, cat: Catalogo = CATALOGO): string {
+  if (item === "termos") return `Li e aceito os ${cat.termos.rotulo}${cat.saude_dados.vigente ? "" : `, ${SAUDE_NOS_TERMOS}`}`;
+  if (item === "privacidade") return `Li e aceito a ${cat.privacidade.rotulo}`;
+  return cat[item].rotulo;
+}
+
+/** Corpo do cadastro (formato novo da #375): `itens` só com o que a pessoa marcou, e o `maior18` que o cadastro confere à parte.
+ *  O servidor grava só o que está em vigor e recusa a conta se faltar um obrigatório. */
+export function corpoDoCadastro(e: Escolhas, cat: Catalogo = CATALOGO): { itens: Partial<Record<ItemConsent, true>>; versoes: Versoes; maior18: boolean } {
+  const itens: Partial<Record<ItemConsent, true>> = {}, versoes: Versoes = {};
+  // #376 com a versão EXIBIDA de cada item marcado: o servidor recusa (409) se a vigente for outra (app desatualizado)
+  for (const p of PASSOS_CADASTRO) for (const i of p.itens) if (e[i] === true) { itens[i] = true; versoes[i] = cat[i].versao; }
+  return { itens, versoes, maior18: e.maior18 === true };
+}
+
+/** Os pendentes que a tela de re-aceite mostra: itens conhecidos e de re-aceite (o 18+ só vale no cadastro), sem repetir. */
+export function pendentesValidos(v: unknown, cat: Catalogo = CATALOGO): ItemConsent[] {
+  const lista = Array.isArray(v) ? v : [];
+  return ITENS_CONSENT.filter((i) => cat[i].reaceita && lista.includes(i));
+}
+/** Pendentes que este app não conhece (servidor mais novo que o app): a tela pede para atualizar em vez de dizer "tudo em dia". */
+export function pendentesDesconhecidos(v: unknown, cat: Catalogo = CATALOGO): string[] {
+  const conhecidos = new Set<string>(pendentesValidos(v, cat));
+  return (Array.isArray(v) ? v : []).filter((x) => !conhecidos.has(x)).map((x) => String(x).slice(0, 40));
+}
+export type Versoes = Partial<Record<ItemConsent, string>>;
+/** Corpo do re-aceite: cada pendente com a própria caixa marcada (true explícito), e só eles, com a versão que a tela MOSTROU de cada um
+ *  (o servidor recusa com 409 se a versão vigente mudou no meio). null = ainda falta marcar algum ou falta a versão de algum. */
+export function corpoDoReaceite(pendentes: readonly ItemConsent[], e: Escolhas, versoes: Versoes): { itens: Partial<Record<ItemConsent, true>>; versoes: Versoes; controle: "reaceite" } | null {
+  if (!pendentes.length || pendentes.some((i) => e[i] !== true || typeof versoes[i] !== "string")) return null;
+  return {
+    itens: Object.fromEntries(pendentes.map((i) => [i, true])) as Partial<Record<ItemConsent, true>>,
+    versoes: Object.fromEntries(pendentes.map((i) => [i, versoes[i]])) as Versoes, controle: "reaceite",
+  };
+}
+/** O aceite avulso leva a versão exibida de cada item (`versoes`). Ausente = cliente antigo (aceita a vigente, como antes). Presente: tem de ser
+ *  objeto com texto curto para CADA item aceito; `mudaram` = itens cuja versão vigente não é a exibida (409, a tela relê e pede de novo). */
+export function conferirVersoes(itens: readonly ItemConsent[], versoes: unknown, cat: Catalogo = CATALOGO, exigir = false): { ok: boolean; mudaram: ItemConsent[]; erro?: string } {
+  // #376 `exigir`: re-aceite e cadastro no formato novo sempre mandam a versão exibida; só o corpo antigo (que já traz versão) fica sem
+  if (versoes === undefined && !exigir) return { ok: true, mudaram: [] };
+  if (!objeto(versoes)) return { ok: false, mudaram: [], erro: "versoes: envie a versão exibida de cada item" };
+  for (const i of itens) {
+    const v = versoes[i];
+    if (typeof v !== "string" || !v || v.length > 20) return { ok: false, mudaram: [], erro: `versoes: falta a versão exibida de ${i}` };
+  }
+  const mudaram = itens.filter((i) => versoes[i] !== cat[i].versao);
+  return { ok: mudaram.length === 0, mudaram };
 }
