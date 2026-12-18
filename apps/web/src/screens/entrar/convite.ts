@@ -47,6 +47,7 @@ export function erroCadastro(e: unknown): string {
     if (c === "sem_vagas") return "Acabaram as vagas desta fase do piloto. Fale com quem te convidou.";
     if (c === "turnstile") return "Não deu para confirmar que você não é um robô. Espere a verificação terminar e tente de novo.";
     if (c === "aceite") return "Marque o aceite dos termos e da privacidade para criar a conta.";
+    if (c === "versao_mudou") return "O texto do aceite mudou enquanto você se cadastrava. Recarregue a página e marque de novo."; // #376
     if (c === "setup_errado") return "Código ou e-mail não conferem.";
     if (e.status >= 500) return "O servidor não respondeu direito. Tente de novo em instantes.";
     return erroPasskey(e);

@@ -17,14 +17,17 @@ import { Linha } from "../../lib/ui/linha.tsx";
 /** #360 Download do export amarrado à conta que a tela mostra (?conta=); sem conta carregada, o link de sempre. */
 export const exportHref = (conta: string | null) => "/api/account/export" + (conta ? `?conta=${encodeURIComponent(conta)}` : "");
 
-export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boolean; admin?: boolean }) {
+/** `conta` (#376): a conta que a tela abriu (o re-aceite fica fora da casca, sem conta carregada): export e apagar vão amarrados a ela
+ *  (`?conta=` e X-Ciclo-Conta); outra no cookie = 409 conta_mudou e nada acontece. Sem ela, a conta aberta no app. */
+export function SeusDados({ donaComOutras, admin = false, conta }: { donaComOutras: boolean; admin?: boolean; conta?: string | null }) {
+  const daTela = conta ?? perfilDaConta.atual();
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
   const apagar = async () => {
     if (busy) return;
     setErro(""); setBusy(true);
     try {
-      await comFaceId(() => api("DELETE", "/api/account", { confirm: "APAGAR" }));
+      await comFaceId(() => api("DELETE", "/api/account", { confirm: "APAGAR" }, undefined, daTela));
       limparNavegador();
       location.hash = "#entrar"; location.reload();
     } catch (e) {
@@ -36,7 +39,7 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
   const exportarAdmin = async () => {
     setErro(""); setBusy(true);
     try {
-      const dados = await comFaceId(() => api<unknown>("GET", "/api/account/export"));
+      const dados = await comFaceId(() => api<unknown>("GET", "/api/account/export", undefined, undefined, daTela));
       const url = URL.createObjectURL(new Blob([JSON.stringify(dados)], { type: "application/json" }));
       const a = document.createElement("a");
       a.href = url; a.download = `ciclo-export-${new Date().toISOString().slice(0, 10)}.json`; a.click();
@@ -51,7 +54,7 @@ export function SeusDados({ donaComOutras, admin = false }: { donaComOutras: boo
       // #234 o export da administração (convites e registro) pede Face ID (passkey) recente: baixa pela API e salva o arquivo
       ? <Botao cheio disabled={busy} onClick={() => void exportarAdmin()}><Icon id="arrow" />Exportar meus dados (Face ID)</Botao>
       // #360 o link leva a conta da tela (navegação não manda o X-Ciclo-Conta): com outra conta no cookie, o servidor recusa (409)
-      : <Botao cheio href={exportHref(perfilDaConta.atual())} download><Icon id="arrow" />Exportar meus dados</Botao>}
+      : <Botao cheio href={exportHref(daTela)} download><Icon id="arrow" />Exportar meus dados</Botao>}
     {admin && donaComOutras && erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>} {/* sem o form de apagar na tela, o erro do export fica aqui; senão, um só, sob o apagar */}
     <CarregarEspelho />
     {!admin && <TokenEspelho />}

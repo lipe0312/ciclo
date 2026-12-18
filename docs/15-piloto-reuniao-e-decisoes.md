@@ -332,6 +332,8 @@ Com a expectativa real de 10 a 15 ativos, a folga é grande. As cotas ficam na *
 
 Nada pré-marcado. "Agora não" no item 6 é tão fácil quanto "Aceitar".
 
+**Provisório (#376):** enquanto o item 3 (`saude_dados`) estiver desligado no catálogo, o consentimento de saúde vai junto na caixa dos Termos ("Li e aceito os Termos do piloto, e consinto com o uso dos meus dados de saúde para montar o meu treino"), com selo do texto exibido. Ligado o item 3, a saúde volta à tela e à caixa próprias. Pendente de confirmação do advogado.
+
 ### 6.5 Medição de uso, lapidada (D7)
 **Dois níveis:**
 - **Padrão (sempre, informado nos termos): contagem agregada que não identifica ninguém** (quantas vezes cada tela foi aberta no total, por dia). **Sem id de pessoa**, logo **não é dado pessoal** e não depende de aceite. **Não** entram aqui o último acesso, os dias ativos, o "MCP conectado", a "chave própria" nem a **contagem de treinos por pessoa**: tudo isso tem id e, no caso dos treinos, é **derivado de dado de saúde**, então **não** é "operacional por legítimo interesse". Se o dono quiser esses números por pessoa, só como medição detalhada, **com opt-in**. **[advogado: base legal para contagem por pessoa]**
