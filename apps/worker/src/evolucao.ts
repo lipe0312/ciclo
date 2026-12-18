@@ -19,6 +19,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 /** A média de cada refeição (#115) olha 28 dias para trás: a comida vem desde 27 dias antes do início. */
 const JANELA_REFEICAO = 27;
 const E1RM = "MAX(l.kg * (1 + l.reps / 30.0))";
+/** #443 O recorde de máquina e polia é por academia (§2.6): as linhas de e1RM e do "antes" levam `s.gym_id`. */
 /** #414 O filtro de série que vale para recorde é o do core (`serieValeRecorde`): limites de `SERIE_RECORDE` por bind, nunca no texto. */
 const VALE = (kg: string, rmin: string, rmax: string) => `l.kg >= ${kg} AND l.reps BETWEEN ${rmin} AND ${rmax} AND l.reps = CAST(l.reps AS INTEGER) AND l.segundos IS NULL`;
 const LIMITES = [SERIE_RECORDE.kgMin, SERIE_RECORDE.repsMin, SERIE_RECORDE.repsMax] as const;
@@ -36,8 +37,8 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
     regrasMedias(env, uid),
     env.DB.batch([
       q(`SELECT s.date AS date, l.muscle AS muscle, COUNT(*) AS n ${SESSAO} WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 GROUP BY s.date, l.muscle LIMIT 6000`, de, ate),
-      q(`SELECT s.date AS date, l.exercise_id AS exerciseId, MAX(l.muscle) AS muscle, ${E1RM} AS e1rm ${SESSAO}
-        WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND ${VALE("?4", "?5", "?6")} GROUP BY s.date, l.exercise_id LIMIT 8000`, de, ate, ...LIMITES),
+      q(`SELECT s.date AS date, l.exercise_id AS exerciseId, MAX(l.muscle) AS muscle, s.gym_id AS gymId, ${E1RM} AS e1rm ${SESSAO}
+        WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND ${VALE("?4", "?5", "?6")} GROUP BY s.date, l.exercise_id, s.gym_id LIMIT 8000`, de, ate, ...LIMITES),
       q("SELECT DISTINCT date FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
       q("SELECT date, status FROM attendance WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 400", de, ate),
       consultaCardio(env, uid, de, ate), // #199 a mesma leitura do Diário, de Hoje e do MCP
@@ -47,7 +48,7 @@ export async function getEvolucao(env: Env, uid: string, deMes: string, ateMes: 
       q(`SELECT date, meal, SUM(kcal) AS kcal, SUM(protein) AS prot FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date, meal LIMIT 3000`, comidaDe, ate),
       consultaAlcool(env, uid, de, ate),
       q("SELECT date, meal FROM food_nao_comi WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 LIMIT 2000", comidaDe, ate),
-      q(`SELECT l.exercise_id AS exerciseId, ${E1RM} AS e1rm ${SESSAO} WHERE l.user_id = ?1 AND s.date < ?2 AND ${VALE("?3", "?4", "?5")} GROUP BY l.exercise_id LIMIT 500`, de, ...LIMITES),
+      q(`SELECT l.exercise_id AS exerciseId, s.gym_id AS gymId, ${E1RM} AS e1rm ${SESSAO} WHERE l.user_id = ?1 AND s.date < ?2 AND ${VALE("?3", "?4", "?5")} GROUP BY l.exercise_id, s.gym_id LIMIT 1000`, de, ...LIMITES),
       // Sem UNION: o D1 limita os termos de um SELECT composto (7 tabelas davam 500 no wrangler dev).
       q(`SELECT NULLIF(MIN(COALESCE((SELECT MIN(date) FROM session WHERE user_id = ?1), '9999'),
         COALESCE((SELECT MIN(date) FROM attendance WHERE user_id = ?1), '9999'),

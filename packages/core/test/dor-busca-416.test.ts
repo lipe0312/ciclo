@@ -5,14 +5,14 @@ import { EXERCISES, GRUPOS_DOR, JOINTS_DOR, PAIN_ARTICULACOES, PAIN_PORCOES, PAI
 
 // Os 16 ids que já podem estar gravados em `pain.region`: continuam valendo, com a mesma articulação e o mesmo nome.
 const ANTIGOS: [string, string, string][] = [
-  ["cervical", "Pescoço / cervical", "cervical"], ["ombro_e", "Ombro esquerdo", "ombro"], ["ombro_d", "Ombro direito", "ombro"],
-  ["escapula_e", "Escápula esquerda", "escapula"], ["escapula_d", "Escápula direita", "escapula"], ["cotovelo_e", "Cotovelo esquerdo", "cotovelo"],
-  ["cotovelo_d", "Cotovelo direito", "cotovelo"], ["punho_e", "Punho esquerdo", "punho"], ["punho_d", "Punho direito", "punho"],
-  ["lombar", "Lombar", "lombar"], ["quadril_e", "Quadril esquerdo", "quadril"], ["quadril_d", "Quadril direito", "quadril"],
-  ["joelho_e", "Joelho esquerdo", "joelho"], ["joelho_d", "Joelho direito", "joelho"], ["tornozelo_e", "Tornozelo esquerdo", "tornozelo"], ["tornozelo_d", "Tornozelo direito", "tornozelo"],
+  ["cervical", "Pescoço / cervical", "cervical"], ["ombro_e", "Ombro · lado esquerdo", "ombro"], ["ombro_d", "Ombro · lado direito", "ombro"],
+  ["escapula_e", "Escápula · lado esquerdo", "escapula"], ["escapula_d", "Escápula · lado direito", "escapula"], ["cotovelo_e", "Cotovelo · lado esquerdo", "cotovelo"],
+  ["cotovelo_d", "Cotovelo · lado direito", "cotovelo"], ["punho_e", "Punho · lado esquerdo", "punho"], ["punho_d", "Punho · lado direito", "punho"],
+  ["lombar", "Lombar", "lombar"], ["quadril_e", "Quadril · lado esquerdo", "quadril"], ["quadril_d", "Quadril · lado direito", "quadril"],
+  ["joelho_e", "Joelho · lado esquerdo", "joelho"], ["joelho_d", "Joelho · lado direito", "joelho"], ["tornozelo_e", "Tornozelo · lado esquerdo", "tornozelo"], ["tornozelo_d", "Tornozelo · lado direito", "tornozelo"],
 ];
 
-test("16 ids antigos intactos: mesmo nome e mesma articulação; as 16 vêm primeiro e a lista de articulações é só elas", () => {
+test("16 ids antigos intactos: mesma articulação e o nome escrito com lado (#443); as 16 vêm primeiro e a lista de articulações é só elas", () => {
   assert.equal(PAIN_ARTICULACOES.length, 16);
   assert.deepEqual(PAIN_REGIONS.slice(0, 16).map((r) => [r.id, r.nm, r.joint]), ANTIGOS);
   assert.deepEqual(PAIN_ARTICULACOES.map((r) => r.id), ANTIGOS.map((a) => a[0]));
@@ -64,7 +64,7 @@ test("nomeDor: 'Nome · lado direito' (e esquerdo); sem lado, o nome; id desconh
   assert.equal(nomeDor("lombar"), "Lombar");
   assert.equal(nomeDor("ombro_esq"), null);
   assert.equal(nomeDor("__proto__"), null);
-  for (const r of PAIN_PORCOES) assert.equal(r.nm, nomeDor(r.id));
+  for (const r of PAIN_REGIONS) assert.equal(r.nm, nomeDor(r.id), r.id); // #443 uma fonte só: `nm` e `nomeDor` não divergem em nenhum dos 68 ids
 });
 
 const nomes = (q: string) => buscarDor(q).map((r) => r.nome);

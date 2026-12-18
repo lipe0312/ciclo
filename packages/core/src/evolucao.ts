@@ -8,6 +8,7 @@ import type { AlcoolDia } from "./alcool.ts";
 import { MUSCLE_IDS } from "./catalog.ts";
 import { mondayOf } from "./checkin.ts";
 import { e1rmBateRecorde } from "./loads.ts";
+import { historicoPorLocal } from "./historico-local.ts";
 import { diasTreinados } from "./registros-dia.ts";
 import { foodAverages } from "./comida.ts";
 import type { DiaConta, FoodEntry, Meal } from "./comida.ts";
@@ -129,7 +130,8 @@ export interface PontoEvo { date: string; value: number }
 export interface EvolucaoRaw {
   de: string; ate: string;
   sets: { date: string; muscle: string; n: number }[];
-  e1rm: { date: string; exerciseId: string; muscle: string; e1rm: number }[];
+  /** `gymId` (#443): a academia da sessão; máquina e polia só batem recorde contra o "antes" da mesma academia (§2.6). Ausente = sem academia. */
+  e1rm: { date: string; exerciseId: string; muscle: string; e1rm: number; gymId?: string | null }[];
   sessoes: string[];
   presenca: { date: string; status: string }[];
   cardio: { date: string; minutes: number }[];
@@ -142,7 +144,7 @@ export interface EvolucaoRaw {
   peso: { date: string; kg: number }[];
   medidas: { date: string; braco: number | null; cintura: number | null; ombro: number | null }[];
   /** maior e1RM de cada exercício antes de `de` (o "recorde" compara com tudo o que veio antes) */
-  recordeAntes: { exerciseId: string; e1rm: number }[];
+  recordeAntes: { exerciseId: string; e1rm: number; gymId?: string | null }[];
   /** 1º registro de qualquer tipo, de qualquer época */
   primeiro: string | null;
   /** 1ª medida de cada uma, de qualquer época (o "começo" do corpo) */
@@ -189,7 +191,7 @@ function juntar(rs: readonly EvolucaoRaw[]) {
   const cc = (k: keyof EvolucaoRaw["comecoCorpo"]) => rs.map((r) => r.comecoCorpo?.[k]).filter((p): p is PontoEvo => !!p && finite(p.value)).sort((a, b) => (a.date < b.date ? -1 : 1))[0] ?? null;
   return {
     sets: uniq(all("sets") as EvolucaoRaw["sets"], (x) => `${x.date}|${x.muscle}`),
-    e1rm: uniq(all("e1rm") as EvolucaoRaw["e1rm"], (x) => `${x.date}|${x.exerciseId}`),
+    e1rm: uniq(all("e1rm") as EvolucaoRaw["e1rm"], (x) => `${x.date}|${x.exerciseId}|${x.gymId ?? ""}`),
     sessoes: new Set(all("sessoes") as string[]),
     presenca: uniq(all("presenca") as EvolucaoRaw["presenca"], (x) => x.date),
     cardio: uniq(all("cardio") as EvolucaoRaw["cardio"], (x) => x.date),
@@ -203,10 +205,12 @@ function juntar(rs: readonly EvolucaoRaw[]) {
     medidas: uniq(all("medidas") as EvolucaoRaw["medidas"], (x) => x.date).sort((a, b) => (a.date < b.date ? -1 : 1)),
     primeiro: prim, regras: rs[0]?.regrasMedias ?? REGRAS_MEDIAS_PADRAO,
     comecoCorpo: { peso: cc("peso"), braco: cc("braco"), cintura: cc("cintura"), ombro: cc("ombro") },
-    /** maior e1RM antes de `d`: as linhas buscadas + o "antes" de cada consulta que começa até `d` */
-    recordeAntes: (ex: string, d: string) => {
-      const vs = [...rs.filter((r) => `${r.de}-01` <= d).flatMap((r) => r.recordeAntes.filter((x) => x.exerciseId === ex).map((x) => x.e1rm)),
-        ...rs.flatMap((r) => r.e1rm.filter((x) => x.exerciseId === ex && x.date < d).map((x) => x.e1rm))].filter(finite);
+    /** maior e1RM antes de `d`: as linhas buscadas + o "antes" de cada consulta que começa até `d`. `gym` indefinido = qualquer academia;
+     *  null ou id = só aquela (máquina e polia, #443). */
+    recordeAntes: (ex: string, d: string, gym?: string | null) => {
+      const daqui = (x: { gymId?: string | null }) => gym === undefined || (x.gymId ?? null) === gym;
+      const vs = [...rs.filter((r) => `${r.de}-01` <= d).flatMap((r) => r.recordeAntes.filter((x) => x.exerciseId === ex && daqui(x)).map((x) => x.e1rm)),
+        ...rs.flatMap((r) => r.e1rm.filter((x) => x.exerciseId === ex && x.date < d && daqui(x)).map((x) => x.e1rm))].filter(finite);
       return vs.length ? Math.max(...vs) : null;
     },
   };
@@ -263,10 +267,13 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const chaves = [...porEx].filter(([, e]) => e.barras.size >= 2).sort(([a, x], [b, y]) => pri(x.muscle) - pri(y.muscle) || y.barras.size - x.barras.size || (a < b ? -1 : 1)).slice(0, 3);
   const e1rm = chaves.map(([exerciseId, e]) => {
     const s = serie((iv) => { const vs = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, iv) && finite(x.e1rm)).map((x) => x.e1rm); return { v: vs.length ? r2(Math.max(...vs)) : null, reg: vs.length, media: vs.length }; });
-    const antes = R.recordeAntes(exerciseId, j.base.inicio);
     // #414 arredonda uma vez, a 0,1 (e1rmBateRecorde): o valor cru do período, não o `s.valor` já em 0,01
-    const brutos = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, j.base) && finite(x.e1rm)).map((x) => x.e1rm);
-    return { exerciseId, muscle: e.muscle, s, recorde: brutos.length > 0 && e1rmBateRecorde(Math.max(...brutos), antes) };
+    const doPeriodo = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, j.base) && finite(x.e1rm));
+    // #443 máquina e polia (§2.6): o recorde é por academia (bate em alguma contra o "antes" dela); o resto compara com qualquer uma
+    const recorde = historicoPorLocal(exerciseId)
+      ? [...new Set(doPeriodo.map((x) => x.gymId ?? null))].some((g) => e1rmBateRecorde(Math.max(...doPeriodo.filter((x) => (x.gymId ?? null) === g).map((x) => x.e1rm)), R.recordeAntes(exerciseId, j.base.inicio, g)))
+      : doPeriodo.length > 0 && e1rmBateRecorde(Math.max(...doPeriodo.map((x) => x.e1rm)), R.recordeAntes(exerciseId, j.base.inicio));
+    return { exerciseId, muscle: e.muscle, s, recorde };
   });
   // semanas seguidas na meta de dias, da semana do fim do período para trás (a em andamento só soma se já bateu)
   const meta = Math.max(1, Math.min(7, Math.round(finite(o.diasMeta) ? o.diasMeta : 1)));
