@@ -372,6 +372,13 @@ export async function consentStmts(env: Env, req: Request, uid: string, now: num
 export type Quem = (req: Request, env: Env) => Promise<AuthUser | null>;
 
 // ---- rotas /auth/* (sem sessão; limitadas por IP) ----
+/** #328 Rotas conhecidas de /auth/*: só estas vão para o log. Qualquer outro caminho (ex.: /auth/google/<lixo>, que o cliente escolhe) vira
+ *  uma rota fixa: o caminho digitado por quem chama não entra no log. Rota nova em handleAuth entra aqui (o teste auth-log-328 cobre). */
+const ROTAS_AUTH_NO_LOG = new Set([
+  "/auth/status", "/auth/legal", "/auth/logout", "/auth/login/options", "/auth/login", "/auth/reauth/options", "/auth/reauth", "/auth/register/options",
+  "/auth/register", "/auth/setup/conferir", "/auth/convite", "/auth/recover", "/auth/google/inicio", "/auth/google/callback",
+]);
+const rotaAuthNoLog = (path: string) => (ROTAS_AUTH_NO_LOG.has(path) ? path : "/auth/(outra)");
 export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.now()): Promise<Response> {
   const url = new URL(req.url), path = url.pathname;
   try {
@@ -415,8 +422,8 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
     return await tentativa(req, env, path, b, now, (ts) => rotaAuth(req, env, quem, url, path, b, now, ts));
   } catch (e) {
     if (e instanceof EsperaAlvo) return json({ error: e.message, code: e.code }, 429, { "Retry-After": String(e.espera) });
-    if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("auth", path, e) : undefined);
-    return erroInterno(logarErro("auth", path, e)); // #452 sem corpo nem e-mail: só rota, nome do erro e o id de correlação
+    if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("auth", rotaAuthNoLog(path), e) : undefined);
+    return erroInterno(logarErro("auth", rotaAuthNoLog(path), e)); // #452 sem corpo nem e-mail: só rota, nome do erro e o id de correlação
   }
 }
 

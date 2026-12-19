@@ -5,7 +5,7 @@
 // - Export da conta de treino sem convites nem dados de outras contas; espelho_autorizado só pela admin com Face ID recente.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
+import { MSG_IA_CONTA_ADMIN, ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
 import { routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { call, mcp } from "./fakes.ts";
@@ -117,7 +117,7 @@ test("conta de administração → recusada em toda rota de treino (gerado do ro
   assert.equal(up.status, 403);
   // OAuth: a conta de administração não autoriza conexão (antes de consumir o pedido)
   const o = await call(env, "POST", "/oauth/decidir", { body: { req: "a".repeat(32), permitir: true }, headers: { Cookie: d.cookie, Origin: O } });
-  assert.equal(o.status, 403, o.text); assert.equal(o.data.code, "conta_admin");
+  assert.equal(o.status, 403, o.text); assert.equal(o.data.code, "conta_admin"); assert.equal(o.data.error, MSG_IA_CONTA_ADMIN, "#309 a mesma mensagem clara do /mcp");
   // as rotas da própria conta continuam (ver a conta, aparelhos, exportar)
   for (const p of ["/api/account", "/api/account/devices", "/api/account/export", "/api/version"]) assert.equal((await call(env, "GET", p, { user: d.cookie })).status, 200, p);
 });
