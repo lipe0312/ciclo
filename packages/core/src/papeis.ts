@@ -34,6 +34,8 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   "PUT /api/account/people/:id/espelho",
   // #288 troca do e-mail da administração: desafio de passkey só para esta ação e a troca com a passkey na hora
   "POST /api/account/email/opcoes", "POST /api/account/email",
+  // #379 painel "Uso e conformidade": só números da turma (agregado do nível A e aceites), nunca dado de pessoa
+  "GET /api/admin/uso",
 ];
 
 const ADMIN = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);

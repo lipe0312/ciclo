@@ -171,6 +171,8 @@ async function matriz(env: any, ana: string, bia: string) {
     ["POST /api/account/invites/admin", () => a("POST", "/api/account/invites/admin", { email: "invasora@exemplo.com", nome: "Invasora" }), 403],
     ["PUT /api/account/people/:id/espelho", () => a("PUT", `/api/account/people/${B.uid}/espelho`, { autorizado: true }), 403],
     // #288 troca do e-mail da administração: só ela → 403 (o e-mail da B não muda, a sessão dela não cai)
+    // #379 painel "Uso e conformidade": só a administração → 403 antes de ler qualquer número
+    ["GET /api/admin/uso", () => a("GET", "/api/admin/uso?dias=7"), 403],
     ["POST /api/account/email/opcoes", () => a("POST", "/api/account/email/opcoes", {}), 403],
     ["POST /api/account/email", () => a("POST", "/api/account/email", { challengeId: "0".repeat(32), credential: {}, email: "invasora@exemplo.com", confirmacao: "invasora@exemplo.com" }), 403],
     ["PUT /api/measurements/:date", () => a("PUT", `/api/measurements/${D}`, { armCm: 40 })],

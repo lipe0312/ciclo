@@ -1,0 +1,29 @@
+/* #379 Uso e conformidade: cru no visual, rico em dado. Grade pelo contêiner (§12.1): 1 coluna abaixo de 760 px; 2 acima, com os
+   cartões largos (telas, aceites, vazio) na linha inteira, sem buraco. Só tokens de app.css. */
+.uso{container:uso / inline-size}
+.uso-topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-2)}
+.uso-nota{margin:0 0 var(--sp-3)}
+.uso-grade{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3);align-items:stretch}
+.uso-grade>.conta-sec{margin:0;min-width:0}
+@container uso (min-width:760px){
+  .uso-grade{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .uso-grade>.uso-largo{grid-column:1/-1}
+}
+.uso-h3{font-size:15px;margin:var(--sp-4) 0 var(--sp-1)}
+.uso-lista,.uso-pares,.uso-docs{list-style:none;margin:var(--sp-2) 0 0;padding:0}
+.uso-telas{display:flex;flex-direction:column}
+.uso-telas .uso-lista{flex:1;display:grid;grid-auto-rows:minmax(var(--alvo),1fr)}
+.uso-lista li{display:grid;grid-template-columns:minmax(0,9rem) minmax(0,1fr) auto;align-items:center;gap:var(--sp-3);min-height:var(--alvo);border-top:1px solid var(--borda)}
+.uso-lista li:first-child,.uso-pares li:first-child,.uso-docs li:first-child{border-top:0}
+.uso-nome{overflow-wrap:anywhere}
+.uso-val{text-align:right;white-space:nowrap}
+.uso-pares li{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);min-height:var(--alvo);border-top:1px solid var(--borda)}
+.uso-docs li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-top:1px solid var(--borda)}
+.uso-docs p{margin:0}
+.uso-doc-n{display:flex;gap:var(--sp-3);flex-wrap:wrap}
+.uso-pend{color:var(--st-atencao)}
+.uso-link{gap:var(--sp-2);margin-top:var(--sp-2)}
+@container uso (max-width:420px){
+  .uso-lista li{grid-template-columns:minmax(0,1fr) auto;row-gap:0}
+  .uso-lista li .barra{grid-column:1/-1;grid-row:2;margin-bottom:var(--sp-2)}
+}

@@ -14,6 +14,9 @@ import { HttpError, json, readJson } from "./http.ts";
 import { catalogoDe, eventosDe } from "./consent.ts";
 import { ehProducao, hmacHex, somarEscrita, usoGlobal } from "./limites.ts";
 import { valorDeDev } from "./ambiente.ts";
+import { exigirFaceIdAdmin } from "./auth-conta.ts";
+import { conformidade, painelUso, periodoUso, semanasFechadas } from "@ciclo/core/uso-painel";
+import type { AceitesPorVersao, LinhaUso } from "@ciclo/core/uso-painel";
 
 /** Salt do pseudônimo. Produção (ou staging): só o secret, e nunca valor de dev; sem ele = null (o detalhado não grava). Local e teste: fixo. */
 export function saltDe(env: Env, producao: boolean): string | null {
@@ -97,6 +100,33 @@ export function registerUso(on: (method: string, path: string, h: Handler) => vo
     // cota global: o peso real do lote (linhas escritas), não 1 por lote
     await somarEscrita(env, agora, pesoDoLoteUso(stmts.length)).run();
     return json({ ok: true, gravado: true, detalhado }, 202);
+  });
+
+  // #379 Painel "Uso e conformidade" (só a conta de administração, com Face ID recente, como Pessoas). Só números da turma: o
+  // agregado do nível A já fechado (nunca uso_marca_dia nem uso_detalhado), em semanas inteiras, e os aceites contados por versão.
+  // Nenhuma coluna de conta sai daqui; a regra do que aparece (piso de 5, "< 5", sem botões nem funil) é do core (uso-painel.ts).
+  on("GET", "/api/admin/uso", async (req, env, _p, u) => {
+    if (u.role !== "owner") throw new HttpError(403, "só a conta de administração");
+    exigirFaceIdAdmin(u);
+    const dias = periodoUso(new URL(req.url).searchParams.get("dias"));
+    if (!dias) throw new HttpError(400, "período: 7 ou 30 dias");
+    const hoje = diaDoUso(Date.now()), sem = semanasFechadas(hoje, dias);
+    const [ag, ac, ct] = await env.DB.batch([
+      env.DB.prepare(`SELECT dia, evento, chave, pessoas, eventos FROM uso_agregado
+        WHERE dia >= ?1 AND dia <= ?2 AND evento IN ('tela_vista', 'ia_conectada', 'semana_gerada', ?3) AND pessoas >= ?4`)
+        .bind(sem.at(-1)!.de, sem[0]!.ate, EVENTO_ATIVOS, USO_MIN_GRUPO),
+      // o último evento de cada (conta de treino, item) decide: aceito em qual versão
+      env.DB.prepare(`SELECT c.doc AS doc, c.versao AS versao, COUNT(*) AS n FROM consent c JOIN user u ON u.id = c.user_id
+        WHERE u.role = 'user' AND u.deleted_at IS NULL AND c.acao = 'aceito'
+          AND c.id = (SELECT MAX(z.id) FROM consent z WHERE z.user_id = c.user_id AND z.doc = c.doc)
+        GROUP BY c.doc, c.versao`),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM user WHERE role = 'user' AND deleted_at IS NULL"),
+    ]);
+    const contas = (ct!.results[0] as { n: number } | undefined)?.n ?? 0;
+    return json({
+      uso: painelUso(ag!.results as LinhaUso[], hoje, dias),
+      conformidade: conformidade(ac!.results as AceitesPorVersao[], contas, catalogoDe(env)),
+    });
   });
 }
 
