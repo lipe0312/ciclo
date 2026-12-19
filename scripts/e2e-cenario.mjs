@@ -212,7 +212,9 @@ async function conviteNovo(c) {
     ok(await c.esperar("document.body.innerText.includes('Personalize o seu tema')", 8000), `sem o passo do tema (${(await c.texto()).slice(0, 160)})`);
     const t = await c.texto();
     const minusculo = t.toLowerCase(); // o rótulo "Vidro" é caixa alta por CSS
-    ok(t.toLowerCase().includes("passo 2 de 3") && t.includes("Pular") && t.includes("Continuar com Reishi") && t.includes("Automático") && minusculo.includes("vidro") && minusculo.includes("gráficos"), `faltam peças do passo 2 (${t.replace(/\s+/g, " ").slice(0, 200)})`);
+    ok(t.toLowerCase().includes("passo 2 de 3") && t.includes("Pular") && t.includes("Continuar com Reishi") && t.includes("Claro") && t.includes("Escuro"), `faltam peças do passo 2 (${t.replace(/\s+/g, " ").slice(0, 200)})`);
+    ok(!t.includes("Automático") && !minusculo.includes("vidro") && !minusculo.includes("gráficos"), "#433 Automático, Vidro e Gráficos ficam na Conta (D-05)");
+    ok(await c.ev("(() => { const r = document.querySelector('.tm-rodape').getBoundingClientRect(), m = document.querySelector('.tm-modo').getBoundingClientRect(); return m.bottom <= r.top + 1; })()"), "#433 o rodapé cobre o seletor");
     igual(await c.ev("[...document.querySelectorAll('.tm-op')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.querySelector('b').textContent)"), ["Reishi"], "Reishi marcado ao abrir");
     igual(await c.ev("document.documentElement.getAttribute('data-tema') + '/' + document.documentElement.getAttribute('data-modo')"), "reishi/escuro", "abre em Reishi escuro");
     igual(await c.ev("document.documentElement.scrollWidth > innerWidth + 1"), false, "rolagem lateral");
@@ -221,13 +223,10 @@ async function conviteNovo(c) {
     ok((await c.texto()).includes("Continuar com Lume"), "o botão não passou a dizer Lume");
     await c.clicar("Claro", ".tm-modo");
     ok(await c.esperar("document.documentElement.getAttribute('data-modo') === 'claro'", 4000), "o modo claro não aplicou");
-    await c.clicar("Eco", ".tm-seg");
-    ok(await c.esperar("document.documentElement.getAttribute('data-graf') === 'eco'", 4000), "o nível Econômico não aplicou (#400)");
-    ok((await c.texto()).includes("Você escolheu Econômico"), "sem a razão escrita do Econômico");
     await c.clicar("Continuar com Lume");
     ok(await c.esperar("document.body.innerText.includes('Adicione um 2º jeito de entrar')", 8000), `Continuar não seguiu (${(await c.texto()).slice(0, 160)})`);
     const g = await c.ev("window.__corpos.filter((x) => x.path === '/api/preferencias').pop()?.body");
-    igual(g, { tema: "lume", modo: "claro", vidro: "padrao", graf: "eco" }, "preferência gravada");
+    igual(g, { tema: "lume", modo: "claro", vidro: "padrao", graf: "auto" }, "preferência gravada");
   }, c);
   await passo("convite: depois do 2º jeito vem 'Adicione um 2º jeito de entrar', com 'Agora não' sempre visível", async () => {
     const t = await c.texto();

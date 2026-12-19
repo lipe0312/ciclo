@@ -106,18 +106,28 @@ h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
 .en-abas button[aria-selected="true"]{font-weight:700}
 .en-abas button::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--acc-bg);transform:scaleX(0);transition:transform var(--dur-2)}
 .en-abas button[aria-selected="true"]::after{transform:scaleX(1)}
+:root:not([data-modo="claro"]) .en-abas button::after{height:3px;background:var(--txt)}
 .en-abas button:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:6px}
 .en-g{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;flex:none;font:800 14px/1 var(--f-corpo);border:1.5px solid currentColor}
 .en-g::before{content:"G"} /* a letra fica no CSS: o nome do botão é só "Continuar com o Google" */
 .gira{animation:en-gira 1s linear infinite}
 @keyframes en-gira{to{rotate:360deg}}
 .entrar-rodape{margin:0}
+/* tema (passo 2): só os 5 temas e Claro/Escuro numa coluna; o rodapé é chapado (sem vidro) e o fim do conteúdo reserva o espaço dele */
+.en-tm{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:var(--sp-3)}
+.en-tm .tm-modo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tm-rodape.en-rodape-chapado{position:static;margin:auto 0 0;padding:var(--sp-2) 0 0;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.botao.en-pular{font-weight:500}
+/* entrar: o que não é o jeito de entrar fica embaixo do .pri, numa linha só e menor */
+.entrar-mais{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:var(--sp-3)}
+.entrar-mais .botao{min-height:var(--alvo);padding-inline:var(--sp-1);font-size:14px;font-weight:500}
+.entrar-mais .entrar-rodape{display:inline-flex;align-items:center;gap:var(--sp-1);font-size:14px}
 /* convite no computador: as 3 linhas do convite num cartão */
 .en-conv-c{padding-block:var(--sp-1)}
 .en-conv-c .linha:first-child{border-top:0}
 .en-conv-c .en-ic{width:22px;height:22px;color:var(--sub)}
 /* códigos de recuperação em blocos */
-.codigos.en-cods{display:grid;grid-template-columns:none;gap:var(--sp-1b);margin:0;padding:var(--sp-3) var(--sp-3b) var(--sp-3) 44px;border-radius:18px;background:var(--sup);border:1px solid var(--borda);list-style:decimal;font:600 16px/1.5 ui-monospace,"SF Mono",Menlo,monospace}
+.codigos.en-cods{display:grid;grid-template-columns:none;gap:var(--sp-1b);margin:0;padding:var(--sp-3) var(--sp-3b) var(--sp-3) 44px;border-radius:18px;background:var(--sup);border:1px solid var(--borda);list-style:decimal;font:600 16px/1.5 var(--f-corpo);font-variant-numeric:tabular-nums;letter-spacing:.04em}
 .codigos.en-cods li{padding:0 0 0 var(--sp-1);background:none;text-align:left}
 .codigos.en-cods li::marker{color:var(--sub);font-size:13px}
 .en-cod{display:inline-flex;gap:10px}
@@ -130,8 +140,6 @@ h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
   .en-casca.com-lado{display:grid;grid-template-columns:minmax(0,1fr) minmax(460px,560px)}
   .en-casca:not(.com-lado) .en-passo{max-width:560px;margin-inline:auto}
   .en-casca.com-lado .en-passo{padding:40px 48px 36px}
-  .en-passo .tm-sel{grid-template-columns:minmax(0,1fr);gap:var(--sp-4)} /* a coluna do passo é estreita (≤ 560 px): o seletor fica numa coluna, como no iPhone */
-  .en-passo .tm-resto{position:static}
   .en-lado{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-6);padding:44px 56px;border-right:1px solid var(--borda);overflow:hidden}
   .en-lado-marca .wm{font-size:28px}
   .en-lado-marca .mk-sim{width:36px;height:36px}

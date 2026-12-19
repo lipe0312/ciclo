@@ -3,8 +3,10 @@
 // (PUT /api/preferencias) e "Pular" mantém o padrão sem gravar. Falha ao gravar: texto humano e o mesmo botão tenta de novo.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { TEMAS } from "@ciclo/core";
-import { toast } from "../../lib/ui/index.tsx";
-import { SeletorAparencia, useAparencia } from "../../lib/aparencia/seletor.tsx";
+import type { CoresTema, PreferenciaAparencia } from "@ciclo/core";
+import { Icon, toast } from "../../lib/ui/index.tsx";
+import { Lucide } from "../../lib/ui/lucide/index.tsx";
+import { useAparencia } from "../../lib/aparencia/seletor.tsx";
 import { escolher, gravar, preferencia, voltarAoPadrao } from "../../lib/aparencia/index.ts";
 import { lsGet, lsSet } from "../../lib/util.ts";
 import { perfilDaConta } from "../../lib/api/index.ts";
@@ -41,12 +43,39 @@ export function Tema({ onFim, conta, onVoltar }: { onFim: () => void; conta?: st
       <h1 ref={titulo} tabIndex={-1}>Personalize o seu tema</h1>
       <p class="sub">Toque para ver ao vivo. Dá para trocar depois em Conta.</p>
     </div>
-    <SeletorAparencia travado={busy} />
-    <div class="tm-rodape vidro">
+    <TemaCurto travado={busy} />
+    <div class="tm-rodape en-rodape-chapado">
       {erro && <ErroEn>{erro}</ErroEn>}
       <Botao v="pri" grande cheio disabled={busy} onClick={continuar}>{busy ? "Salvando…" : erro ? "Tentar de novo" : `Continuar com ${nome}`}</Botao>
     </div>
   </div></Casca>;
+}
+
+/** #433 (D-05) o passo 2 mostra só os 5 temas e Claro/Escuro (as mesmas peças e classes do SeletorAparencia da Conta, que não muda).
+ *  Automático, Vidro e Gráficos ficam em Conta → Aparência. Tocar repinta na hora (máscara a partir do toque). */
+const cores = (c: CoresTema) => `--m-bg:${c.bg};--m-sup:${c.sup};--m-borda:${c.borda};--m-acc:${c.accBg};--m-sub:${c.sub};--m-c2:${c.croma[1]}`;
+const origem = (e: MouseEvent) => {
+  if (e.detail === 0 || (!e.clientX && !e.clientY)) { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  return { x: e.clientX, y: e.clientY };
+};
+function TemaCurto({ travado }: { travado: boolean }) {
+  const p = useAparencia();
+  const muda = (c: Partial<PreferenciaAparencia>, e: MouseEvent) => escolher(c, origem(e));
+  const escuro = p.modo === "escuro" || (p.modo === "sistema" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
+  return <div class="tm-sel en-tm">
+    <div class="tm-ops" role="group" aria-label="Tema">
+      {TEMAS.map((t) => <button type="button" key={t.id} class="tm-op" disabled={travado} aria-pressed={p.tema === t.id} onClick={(e) => muda({ tema: t.id }, e)}>
+        <span class="tm-nm"><b>{t.nome}</b>{t.id === "reishi" && <em>padrão</em>}</span>
+        <span class="tm-minis" aria-hidden="true">{(["escuro", "claro"] as const).map((m) =>
+          <span key={m} class="tm-mini" style={cores(t[m])}><i class="tm-c" /><i class="tm-b" /><i class="tm-l" /></span>)}</span>
+        <span class="tm-ok" aria-hidden="true"><Icon id="check" /></span>
+      </button>)}
+    </div>
+    <div class="tm-modo" role="group" aria-label="Aparência">
+      {([["claro", "Claro", "sun"], ["escuro", "Escuro", "moon"]] as const).map(([v, nome, ic]) =>
+        <button type="button" key={v} disabled={travado} aria-pressed={v === "escuro" ? escuro : !escuro} onClick={(e) => muda({ modo: v }, e)}><Lucide nome={ic} tam={18} />{nome}</button>)}
+    </div>
+  </div>;
 }
 
 /** Rota #personalizar: o mesmo passo para quem criou a conta pelo Google (o callback do servidor volta aqui); Pular e Continuar seguem para o Hoje. */

@@ -112,7 +112,6 @@ export default function Entrar({ route }: { route: Route }) {
   if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde key={codigoConvite} carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
-  const vagas = st?.vagas ? `${Math.min(st.vagas.usadas, st.vagas.max)} de ${st.vagas.max} vagas usadas` : null;
   const rodape = <p class="entrar-rodape small sub"><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></p>;
   const marca = !largo && <Marca cls="en-marca" />;
   const errou = (tipo: "padrao" | "google") => erro && onde === tipo && <ErroEn id={`er-${tipo}`}>{erro}</ErroEn>;
@@ -187,12 +186,12 @@ export default function Entrar({ route }: { route: Route }) {
         {st?.google && <Botao grande cheio disabled={busy || faltaRobo} onClick={entrarComGoogle} aria-describedby={erro && onde === "google" ? "er-google" : undefined}>
           {acao === "google" ? <IcEn nome="carregando" cls="gira" /> : <span class="en-g" aria-hidden="true" />}{acao === "google" ? "Abrindo o Google…" : "Continuar com o Google"}</Botao>}
         {errou("google")}
-        {!bemVindo && <p class="small sub en-centro" role="note">{`O piloto é só por convite${vagas ? ` · ${vagas}` : ""}. Sem convite? Peça um a quem administra o app.`}</p>}
-        <div class="entrar-links">
-          <Botao v="texto" cheio onClick={ir("convite")}>Tenho um convite</Botao>
-          {st?.bootstrap && <Botao v="texto" cheio onClick={ir("dono")}>Primeiro acesso (dono do app)</Botao>}
+        {!bemVindo && <p class="small sub en-centro" role="note">O piloto é só por convite.</p>}
+        <div class="entrar-mais">
+          <Botao v="texto" onClick={ir("convite")}>Tenho um convite</Botao>
+          {st?.bootstrap && <Botao v="texto" onClick={ir("dono")}>Primeiro acesso (dono do app)</Botao>}
+          {rodape}
         </div>
-        {rodape}
       </div>
     </div>}
 
