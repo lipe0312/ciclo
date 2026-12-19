@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const AMBIENTES = ["staging", "production"];
-export const GERAVEIS = ["AUTH_PEPPER", "KEK_V1", "OWNER_SETUP_CODE"];
+export const GERAVEIS = ["AUTH_PEPPER", "KEK_V1", "OWNER_SETUP_CODE", "ANALYTICS_SALT"]; // #377 ANALYTICS_SALT só com --so (o detalhado é opt-in)
 const PADRAO = ["AUTH_PEPPER", "KEK_V1"];
 const ALFANUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 export const CODIGO_TAMANHO = 24;

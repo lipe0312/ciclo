@@ -20,6 +20,7 @@ import { subirVersaoDepois } from "./versao.ts";
 import { rodarRotinas } from "./cerebro-chat.ts";
 import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
+import { rodarUso } from "./uso.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "GET /api/account/consents", "POST /api/account/consent", "POST /api/account/consent/revogar", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
@@ -141,6 +142,7 @@ export default {
       ctx.waitUntil(purgeOauth(env, c.scheduledTime).catch(() => null)); // pedidos/códigos OAuth vencidos e clientes ociosos (#66)
       ctx.waitUntil(purgePrevias(env, c.scheduledTime).catch(() => null)); // prévias do MCP vencidas há mais de 1 dia (#81)
       ctx.waitUntil(rodarRotinas(env, c.scheduledTime).catch(() => 0)); // #89 rotinas com a chave da pessoa (liga/desliga, hora, teto do cofre)
+      ctx.waitUntil(rodarUso(env, c.scheduledTime).catch(() => null)); // #377 medição detalhada > 90 dias some; pessoas ativas do dia (só o número)
     }
   },
 } satisfies ExportedHandler<Env>;
