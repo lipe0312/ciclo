@@ -26,6 +26,7 @@ import { assinar, preferencia } from "../../lib/aparencia/index.ts";
 // #138 Segurança e Pessoas baixam ao abrir (fora do JS inicial); com o menu da Conta aberto, baixam no ócio para o service worker guardar.
 const Seguranca = telaLenta<object>(() => import("./seguranca.tsx").then((m) => ({ default: m.Seguranca })));
 const Pessoas = telaLenta<object>(() => import("./pessoas.tsx").then((m) => ({ default: m.Pessoas })));
+const Uso = telaLenta<object>(() => import("./uso.tsx").then((m) => ({ default: m.Uso }))); // #379 painel do dono, em arquivo próprio
 const Aparencia = telaLenta<{ conta?: string }>(() => import("./aparencia.tsx").then((m) => ({ default: m.Aparencia }))); // #398 tema, modo, vidro e gráficos
 
 // #234 dono = só a conta de administração; treino = só a conta de treino (a de administração não tem perfil de treino nem IA)
@@ -37,6 +38,7 @@ const ITENS: { id: string; nm: string; desc?: string; icon: string; grupo: strin
   { id: "ia", nm: "Sua IA", desc: "Qual IA você usa, conector, chaves e guias", icon: "chat", grupo: "IA", treino: true },
   { id: "seguranca", nm: "Segurança", desc: "Aparelhos, passkeys e códigos", icon: "key", grupo: "Acesso" },
   { id: "pessoas", nm: "Pessoas e Convidar", desc: "Convites, vagas, acessos e registro", icon: "grid", grupo: "Acesso", dono: true },
+  { id: "uso", nm: "Uso e conformidade", desc: "O que a turma usa e o estado da LGPD", icon: "gauge", grupo: "Acesso", dono: true },
   { id: "privacidade", nm: "Privacidade", desc: "Termos e o que você autorizou", icon: "book", grupo: "Dados" },
   { id: "dados", nm: "Seus dados", desc: "Exportar e apagar", icon: "copy", grupo: "Dados" },
 ];
@@ -83,6 +85,7 @@ export default function Conta({ route }: { route: Route }) {
   const detalhe = ativo === "perfil" ? <Sub titulo="Nome e dados" sub="Corrija quando quiser: o e-mail é o do convite."><Perfil acc={acc} onSalvo={setAcc} /></Sub>
     : ativo === "seguranca" ? <Sub titulo="Segurança" sub="Como você entra e de onde."><Seguranca /></Sub>
     : ativo === "pessoas" ? <Sub titulo="Pessoas e Convidar">{faixaTroca}<Pessoas /></Sub>
+    : ativo === "uso" ? <Sub titulo="Uso e conformidade" sub="Só números da turma: ninguém aparece."><Uso /></Sub>
     : ativo === "privacidade" ? <Sub titulo="Privacidade" sub="O que você autorizou e os seus direitos pela LGPD."><Privacidade /></Sub>
     : ativo === "dados" ? <Sub titulo="Seus dados" sub="Baixar ou apagar tudo o que o app guarda sobre você."><DadosDaConta dona={dona} /></Sub>
     : <Sub titulo="Aparência" sub="Vale em todos os aparelhos desta conta."><Aparencia conta={acc?.id} /></Sub>;

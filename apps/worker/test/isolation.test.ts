@@ -173,6 +173,8 @@ async function matriz(env: any, ana: string, bia: string) {
     // #288 troca do e-mail da administração: só ela → 403 (o e-mail da B não muda, a sessão dela não cai)
     ["POST /api/account/email/opcoes", () => a("POST", "/api/account/email/opcoes", {}), 403],
     ["POST /api/account/email", () => a("POST", "/api/account/email", { challengeId: "0".repeat(32), credential: {}, email: "invasora@exemplo.com", confirmacao: "invasora@exemplo.com" }), 403],
+    // #379 painel "Uso e conformidade": só a administração → 403 antes de ler qualquer número
+    ["GET /api/admin/uso", () => a("GET", "/api/admin/uso?dias=7"), 403],
     ["PUT /api/measurements/:date", () => a("PUT", `/api/measurements/${D}`, { armCm: 40 })],
     ["PUT /api/profile", () => a("PUT", "/api/profile", profile("A2"))],
     ["PATCH /api/profile", () => a("PATCH", "/api/profile", profile("A3"))], // #71 passo dos Primeiros passos

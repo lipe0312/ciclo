@@ -18,7 +18,8 @@ export type EventoUsoNome = (typeof EVENTOS_USO)[number];
 /** Evento que só o servidor grava (cron): pessoas ativas no dia, só o número. O app não manda. */
 export const EVENTO_ATIVOS = "pessoas_ativas";
 
-/** Botões que contam (lista fechada; nome novo entra aqui com teste). Sem botão que revele dado de saúde (dor, comida): esses ficam fora. */
+/** Botões que contam (lista fechada; nome novo entra aqui com teste). Botão é nível A (docs/legal/medicao.md §2). Deixar de fora
+ *  os botões que revelam dado de saúde (dor, comida) é escolha de minimização do dono, não restrição do nível. */
 export const ACOES_USO = [
   "iniciar_treino", "concluir_treino", "registrar_serie", "trocar_exercicio", "pular_exercicio", "gerar_semana", "trocar_dia",
   "marcar_presenca", "abrir_chat", "enviar_chat", "conectar_ia", "instalar_app", "exportar_dados",
