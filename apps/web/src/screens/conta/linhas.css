@@ -4,3 +4,17 @@
 .conta-sec>.linha:first-of-type{border-top:0}
 .sobre-card .link44.sobre-link{display:flex;align-items:center;min-height:var(--alvo);padding:0}
 .sobre-card .link44.sobre-link::after{inset:0}
+/* #558 (D-06) ajustes no padrão Myko: título grande + apoio, grupos (kicker + cartão de vidro com Linhas) no ritmo de 4 px */
+.aj{display:flex;flex-direction:column;gap:var(--sp-4)}
+.aj-tit{display:flex;flex-direction:column;gap:var(--sp-1)}
+.aj-tit h1,.aj-tit p{margin:0}
+.grupo-aj{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
+.grupo-aj>.kicker{margin:0 0 0 var(--sp-3)}
+.grupo-aj-nota{margin:0 var(--sp-3)}
+.grupo-aj .linhas>.linha{min-height:56px}
+.grupo-aj .linha+.linha{margin-top:0}
+.grupo-aj .lin-valor{color:var(--sub);font-weight:600;text-align:right;max-width:52%;overflow-wrap:anywhere}
+.grupo-aj .lin-valor>.dica{font-weight:600}
+/* o controle no lugar do valor (Liga, Menu ⋯, botão curto): fica à direita, sem o tom de apoio */
+.lin-ctrl{flex:none;display:flex;align-items:center;gap:var(--sp-2);margin-left:auto}
+.lin-ctrl .botao{min-height:var(--alvo)}

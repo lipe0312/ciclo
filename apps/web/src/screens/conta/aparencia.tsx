@@ -41,7 +41,7 @@ export function Aparencia({ conta: daTela }: { conta?: string }) {
     } finally { emVoo.current = false; }
   };
   return <div class="tm-sel-conta">
-    <p class="sub">Toque para ver ao vivo. A escolha fica na sua conta e vale em todos os seus aparelhos.</p>
+    {/* #558 o apoio ("Vale em todos os aparelhos desta conta.") fica no cabeçalho da subtela (Sub) */}
     <SeletorAparencia travado={!conta} aoMudar={(c) => void salvar(c)} />
     <div class="tm-salvo" role="status" aria-live="polite">
       {estado === "salvando" && <span class="small sub">Salvando…</span>}

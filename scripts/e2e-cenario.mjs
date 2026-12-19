@@ -1268,17 +1268,17 @@ async function salvarSuaIa(c) {
     await c.ev("location.hash = '#perfil/rotina'");
     ok(await c.esperar("!!document.querySelector('.sheet.open')"), "não abriu a folha de novo");
     await c.clicar("Descartar", ".sheet");
-    ok(await c.esperar("document.querySelector('.view h1')?.textContent === 'Rotina da semana'"), "não navegou após descartar");
+    ok(await c.esperar("document.querySelector('.perfil-detalhe h1')?.textContent === 'Sua semana'"), "não navegou após descartar");
   }, c);
   await passo("editar a duração em outra tela, recarregar e rever a Sua IA preserva a configuração", async () => {
-    await c.clicar("75 min", ".view");
+    await c.clicar("mais", ".perfil-detalhe .stepper"); // #558 Sua semana: Stepper de 15 em 15 (60 → 75 min)
     ok(await c.esperar(`${perfilServidor}.then((p) => p.minutes === 75)`), "o PUT da duração não terminou");
     await abrir(); await c.recarregar(); await abrir(); await marcado();
     igual(await salvo(), esperado, "o PUT de outra tela sobrescreveu a escolha de IA");
   }, c);
   await passo("Salvar ao trocar de aba espera o PUT em voo e só navega após gravar a Sua IA", async () => {
     await c.ev("location.hash = '#perfil/rotina'");
-    ok(await c.esperar("document.querySelector('.view h1')?.textContent === 'Rotina da semana'"), "Rotina não abriu");
+    ok(await c.esperar("document.querySelector('.perfil-detalhe h1')?.textContent === 'Sua semana'"), "Rotina não abriu");
     await c.ev(`(() => {
       const original = window.fetch;
       window.fetch = async (url, init) => {
@@ -1288,7 +1288,7 @@ async function salvarSuaIa(c) {
       };
       window.restaurarFetch = () => { window.fetch = original; };
     })()`);
-    await c.clicar("90 min", ".view");
+    await c.clicar("mais", ".perfil-detalhe .stepper"); // #558 75 → 90 min
     ok(await c.esperar("!!window.liberarPut"), "o PUT não iniciou");
     await abrir(); await selecionar("Gemini");
     await c.clicar("Hoje", ".bottom");

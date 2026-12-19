@@ -15,6 +15,10 @@ import { BotaoPerigo } from "./dois-toques.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { Menu } from "../../lib/ui/menu.tsx";
+import { Grupo } from "./grupo.tsx";
 
 interface Sessao { id: string; aparelho: string; createdAt: number; lastSeenAt: number | null; via: string; atual: boolean; aviso: boolean }
 interface Passkey { id: string; createdAt: number; lastUsedAt: number | null; sincronizada: boolean }
@@ -54,7 +58,8 @@ export function Seguranca() {
   const sairDeTodos = () => act("todos", async () => { await comFaceId(() => api("POST", "/api/account/logout-all", {})); paraLogin(); });
   const avisos = dev?.sessions.filter((s) => s.aviso) ?? [];
 
-  return <>
+  // #558 (D-06) grupos Aparelhos, Entrar e Se perder o aparelho (Linhas num Cartao de vidro); cada ação pede o mesmo de antes
+  return <div class="aj">
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {codigos.length > 0 && <Codigos codigos={codigos} onOk={() => setCodigos([])} />}
     {soPasskey && <div class="note" role="alert"><Icon id="info" /><span>Você entrou com um código de recuperação. A administração entra só com passkey: crie a passkey deste aparelho abaixo e confirme com o Face ID. Por 24 h depois disso, trocar o e-mail, apagar passkey e gerar códigos ficam travados.</span></div>}
@@ -68,43 +73,36 @@ export function Seguranca() {
       </div>
     </Cartao>)}
 
-    <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-ap">
-      <h2 id="ct-ap">Aparelhos</h2>
-      <p class="small sub">Cada aparelho fica conectado enquanto você usa o app: 30 dias sem abrir encerram a sessão, e a cada 180 dias o Face ID é pedido de novo.</p>
-      {!dev && <p class="small sub">{erro ? "Lista indisponível agora." : "Carregando…"}</p>}
-      <ul class="conta-list">{dev?.sessions.map((s) => <li key={s.id}>
-        <div><strong>{s.aparelho}</strong>{s.atual && <Dica as="span" estado="info" cls="dica-ml">este aparelho</Dica>}
-          <p class="tiny sub">Entrou em {dia(s.createdAt)}{VIA[s.via] ?? ""} · último acesso {dia(s.lastSeenAt)}</p></div>
-        <Botao disabled={!!busy} onClick={() => act("s" + s.id, async () => {
+    {/* #558 (D-06) Aparelhos: uma Linha por sessão; as ações do aparelho num Menu ⋯ (Encerrar / Sair deste aparelho, como antes) */}
+    <Grupo titulo="Aparelhos" nota="Cada aparelho fica conectado enquanto você usa o app: 30 dias sem abrir encerram a sessão, e a cada 180 dias o Face ID é pedido de novo.">
+      {!dev && <Linha icone="clock" titulo={erro ? "Lista indisponível agora." : "Carregando…"} />}
+      {dev?.sessions.map((s) => <Linha key={s.id} icone="clock" titulo={s.aparelho} sub={<>{s.atual ? "este aparelho · " : ""}entrou em {dia(s.createdAt)}{VIA[s.via] ?? ""} · último acesso {dia(s.lastSeenAt)}</>}
+        valor={<Menu rotulo={`Opções de ${s.aparelho}`} itens={[{ id: "encerrar", rotulo: s.atual ? "Sair deste aparelho" : "Encerrar", onEscolher: () => void act("s" + s.id, async () => {
           try { await api("DELETE", `/api/account/sessions/${encodeURIComponent(s.id)}`); } catch (e) {
             // #237 o Face ID de lá gira o id da sessão: 404 = lista velha; recarrega em vez de só mostrar o erro
             if (!(e instanceof HttpError && e.status === 404)) throw e;
             toast("A lista de aparelhos mudou. Confira e tente de novo."); await load(); return;
           }
           if (s.atual) paraLogin(); else { toast("Aparelho desconectado"); await load(); }
-        })}>{s.atual ? "Sair deste aparelho" : "Encerrar"}</Botao>
-      </li>)}</ul>
-      <BotaoPerigo cls="full" rotulo={busy === "todos" ? "Aguardando o Face ID…" : dev && !dev.sessions.length ? "Sem sessões para encerrar" : "Sair de todos"} armado="Toque de novo: sai de todos, inclusive deste"
-        aviso="Quem estiver com uma sessão sua perde o acesso na hora. Você entra de novo com o Face ID." disabled={!!busy || !dev?.sessions.length} onConfirmar={sairDeTodos} />
-    </Cartao>
+        }) }]}
+          gatilho={(g) => <BotaoIcone {...g} rotulo={`Opções de ${s.aparelho}`} icone="ellip" disabled={!!busy} />} />} />)}
+    </Grupo>
+    <BotaoPerigo cls="full" rotulo={busy === "todos" ? "Aguardando o Face ID…" : dev && !dev.sessions.length ? "Sem sessões para encerrar" : "Sair de todos"} armado="Toque de novo: sai de todos, inclusive deste"
+      aviso="Quem estiver com uma sessão sua perde o acesso na hora. Você entra de novo com o Face ID." disabled={!!busy || !dev?.sessions.length} onConfirmar={sairDeTodos} />
 
-    <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-pk">
-      <h2 id="ct-pk">Passkeys</h2>
-      <p class="small sub">Com o iCloud Keychain, a passkey do iPhone já vale no Mac e no iPad. Adicione outra se usar um aparelho fora dele.</p>
-      {dev?.passkeys.length === 1 && <p class="small sub">Mantenha ao menos uma: para apagar esta, adicione outra antes.</p>}
-      {dev?.admin && dev.passkeys.length < dev.admin.passkeysMin && <div class="note" role="note"><Icon id="info" /><span>A administração convida só com {dev.admin.passkeysMin} passkeys: adicione a do aparelho reserva. Perder um aparelho não tranca a conta.</span></div>}
-      <ul class="conta-list">{dev?.passkeys.map((p, i) => <li key={p.id}>
-        <div><strong>Passkey {i + 1}</strong>{p.sincronizada && <Dica as="span" estado="feito" cls="dica-ml">sincronizada</Dica>}
-          <p class="tiny sub">Criada em {dia(p.createdAt)} · último uso {dia(p.lastUsedAt)}</p></div>
-        <BotaoPerigo cls="sm" nome={`Apagar passkey ${i + 1}`} rotulo="Apagar" armado="Toque de novo: o aparelho não entra mais" aviso="O aparelho desta passkey não entra mais. Toque de novo em 3 s." disabled={!!busy || (dev?.passkeys.length ?? 0) < 2} onConfirmar={() =>
-          act("p" + p.id, async () => { await comFaceId(() => api("DELETE", `/api/account/passkeys/${encodeURIComponent(p.id)}`)); toast("Passkey apagada"); await load(); })} />
-      </li>)}</ul>
-      <Botao v="pri" cheio disabled={!!busy || !temPasskey()} onClick={() => act("nova", async () => {
-        await comFaceId(() => criarPasskey({})); // #62: pede Face ID recente
-        if (soPasskey) await faceIdDeNovo(); // #288 a passkey nova confirma a administração nesta sessão
-        toast("Passkey criada neste aparelho"); await load();
-      })}><Icon id="plus" />{busy === "nova" ? "Aguardando o Face ID…" : "Adicionar passkey neste aparelho"}</Botao>
-    </Cartao>
+    <Grupo titulo="Entrar com Face ID e passkeys" nota={<>Com o iCloud Keychain, a passkey do iPhone já vale no Mac e no iPad. Adicione outra se usar um aparelho fora dele.{dev?.passkeys.length === 1 && " Mantenha ao menos uma: para apagar esta, adicione outra antes."}</>}>
+      {!dev?.passkeys.length && <Linha icone="key" titulo="Nenhuma passkey ainda" />}
+      {dev?.passkeys.map((p, i) => <Linha key={p.id} icone="key" titulo={<>Passkey {i + 1}{p.sincronizada && <Dica as="span" estado="feito" cls="dica-ml">sincronizada</Dica>}</>}
+        sub={`Criada em ${dia(p.createdAt)} · último uso ${dia(p.lastUsedAt)}`}
+        valor={<BotaoPerigo cls="sm" nome={`Apagar passkey ${i + 1}`} rotulo="Apagar" armado="Toque de novo: o aparelho não entra mais" aviso="O aparelho desta passkey não entra mais. Toque de novo em 3 s." disabled={!!busy || (dev?.passkeys.length ?? 0) < 2} onConfirmar={() =>
+          act("p" + p.id, async () => { await comFaceId(() => api("DELETE", `/api/account/passkeys/${encodeURIComponent(p.id)}`)); toast("Passkey apagada"); await load(); })} />} />)}
+    </Grupo>
+    {dev?.admin && dev.passkeys.length < dev.admin.passkeysMin && <div class="note" role="note"><Icon id="info" /><span>A administração convida só com {dev.admin.passkeysMin} passkeys: adicione a do aparelho reserva. Perder um aparelho não tranca a conta.</span></div>}
+    <Botao v="pri" cheio disabled={!!busy || !temPasskey()} onClick={() => act("nova", async () => {
+      await comFaceId(() => criarPasskey({})); // #62: pede Face ID recente
+      if (soPasskey) await faceIdDeNovo(); // #288 a passkey nova confirma a administração nesta sessão
+      toast("Passkey criada neste aparelho"); await load();
+    })}><Icon id="plus" />{busy === "nova" ? "Aguardando o Face ID…" : "Adicionar passkey neste aparelho"}</Botao>
 
     {dev?.google?.disponivel && <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-gg">
       <h2 id="ct-gg">Google</h2>
@@ -127,11 +125,10 @@ export function Seguranca() {
 
     {Outro && <Outro />}
 
-    <Cartao tag="section" cls="conta-sec" aria-labelledby="ct-rc">
-      <h2 id="ct-rc">Códigos de recuperação</h2>
-      <p class="small sub">{dev ? <><span class="num">{dev.codigosRestantes}</span> de 8 ainda valem. Ver códigos novos pede o Face ID e invalida os antigos.</> : "Ver códigos novos pede o Face ID e invalida os antigos."}</p>
-      <BotaoPerigo cls="full" direto={!dev?.codigosRestantes} aviso="Gera 8 códigos novos e os antigos deixam de valer. Toque de novo em 3 s." rotulo={busy === "rc" ? "Aguardando o Face ID…" : "Ver códigos novos"} armado="Toque de novo: os antigos deixam de valer" disabled={!!busy} onConfirmar={() =>
-        act("rc", async () => { setCodigos((await comFaceId(() => api<{ codigos: string[] }>("POST", "/api/account/recovery-codes", {}))).codigos); await load(); })} />
-    </Cartao>
-  </>;
+    <Grupo titulo="Se perder o aparelho" nota="Ver códigos novos pede o Face ID e invalida os antigos.">
+      <Linha icone="key" titulo="Códigos de recuperação" valor={dev ? <span class="num">{dev.codigosRestantes} de 8</span> : undefined} />
+    </Grupo>
+    <BotaoPerigo cls="full" direto={!dev?.codigosRestantes} aviso="Gera 8 códigos novos e os antigos deixam de valer. Toque de novo em 3 s." rotulo={busy === "rc" ? "Aguardando o Face ID…" : "Ver códigos novos"} armado="Toque de novo: os antigos deixam de valer" disabled={!!busy} onConfirmar={() =>
+      act("rc", async () => { setCodigos((await comFaceId(() => api<{ codigos: string[] }>("POST", "/api/account/recovery-codes", {}))).codigos); await load(); })} />
+  </div>;
 }
