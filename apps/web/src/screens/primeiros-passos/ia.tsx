@@ -1,4 +1,4 @@
-// #133 As 2 telas de IA no fim dos Primeiros passos (padrão do quiz: salvam por passo, Pular, Voltar). Aqui só se
+// #133 As 2 telas de IA dos Primeiros passos (#480/#481: saíram do caminho; seguem abrindo no próprio link, #primeiros-passos/ia) (padrão do quiz: salvam por passo, Pular, Voltar). Aqui só se
 // declara; a chave nunca é digitada aqui (vai para o cofre, em Perfil → Sua IA).
 import * as C from "@ciclo/core";
 import { S } from "../../lib/store/index.ts";
@@ -22,7 +22,7 @@ export function TelaIaAcesso({ onMudou, onDepois }: { onMudou: () => void; onDep
   // sem IA escolhida, esta tela não tem o que perguntar: volta para a escolha (ou segue com Pular etapa)
   if (!ia) return <div class="note" role="status"><Icon id="chat" /><div>
     <p class="small">Você ainda não escolheu a sua IA (ou "Não uso IA").</p>
-    <Botao style="margin-top:8px" onClick={() => go(href("primeiros-passos", [String(C.PASSOS_PP.indexOf("ia"))]))}><Icon id="back" />Voltar e escolher</Botao></div></div>;
+    <Botao style="margin-top:8px" onClick={() => go(href("primeiros-passos", ["ia"]))}><Icon id="back" />Voltar e escolher</Botao></div></div>;
   return <>
     <ComoUsa valor={ia} onChange={(novo) => mudarIa(novo, onMudou)} />
     {ia && <div class="note sia-fim" role="status"><Icon id="chat" /><div>

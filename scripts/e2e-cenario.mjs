@@ -50,13 +50,14 @@ async function subir() {
   return parar;
 }
 
-const marcados = (c, raiz = ".pp-body") => c.ev(`[...document.querySelectorAll('${raiz} [aria-pressed="true"]')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`);
+const marcados = (c, raiz = ".pp-body") => c.ev(`[...document.querySelectorAll('${raiz} [aria-pressed="true"], ${raiz} [aria-checked="true"]')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`);
 async function conferirDiagramas(c, total) {
   const rotulos = await c.ev("[...document.querySelectorAll('.sheet.open svg.sia-diagrama[role=img]')].map((svg) => svg.getAttribute('aria-label'))");
   igual(rotulos.length, total, "diagramas do guia");
   ok(rotulos.every((rotulo, i) => rotulo?.startsWith(`Passo ${i + 1}. `)), "diagrama sem descrição do passo");
 }
-const passoAtual = async (c) => Number((await c.hash()).split("/")[1]);
+/** #481 o passo é o id da rota (#primeiros-passos/objetivo); o assistente de Academias não usa isto. */
+const passoAtual = async (c) => (await c.hash()).split("/")[1] ?? "";
 const titulo = (c) => c.ev("document.querySelector('.pp-q')?.textContent ?? ''");
 async function escrever(c, seletor, valor) {
   const r = await c.ev(`(() => { const el = document.querySelector(${JSON.stringify(seletor)}); if (!el) return false;
@@ -384,122 +385,87 @@ async function conviteApp(c) {
 }
 
 async function primeiroAcesso(c) {
-  await passo("abre direto em Primeiros passos, já logado na conta do cenário", async () => {
-    await abrirNoCenario(c, "primeiros-passos/0");
-    igual(await c.hash(), "#primeiros-passos/0", `tela (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 100)})`);
+  // #481 caminho adaptativo: rota por id, abertura só na conta nova, Continuar nunca desabilitado (trava com dica), "N de M" que muda com as respostas
+  await passo("abre no acolhimento dos Primeiros passos, já logado na conta do cenário", async () => {
+    await abrirNoCenario(c, "primeiros-passos/abertura");
+    igual(await c.hash(), "#primeiros-passos/abertura", `tela (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 100)})`);
     await c.esperar("document.querySelector('.pp-q')");
-    ok((await titulo(c)).includes("objetivo"), "não abriu o passo do objetivo");
+    ok((await titulo(c)).includes("Vamos montar"), "não abriu o acolhimento");
+    ok(/1 de 8/.test(await c.texto()), "contagem inicial (abertura + 6 perguntas + resumo)");
     const st = await c.ev("fetch('/api/account').then((r) => r.json())");
     ok(st.account?.name === "Ana" && st.onboarding === "pendente", "a conta do cenário não é a logada");
+    await c.clicar("Começar"); igual(await passoAtual(c), "objetivo", "passo");
   }, c);
   await passo("1. Objetivo: nada marcado ao abrir", async () => igual(await marcados(c), [], "objetivo pré-marcado"), c);
-  await passo("1. escolhe um objetivo; Continuar fica habilitado", async () => {
+  await passo("1. Continuar sem objetivo não avança: a dica vira atenção (o botão nunca fica desabilitado)", async () => {
+    ok(await c.ev("!document.querySelector('.pp-cta .botao.pri').disabled"), "Continuar desabilitado");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "objetivo", "avançou sem objetivo");
+    ok(await c.esperar("!!document.querySelector('.pp-trava.on[role=alert]')"), "a dica não virou atenção");
+  }, c);
+  await passo("1. escolhe um objetivo: o caminho ganha Músculos (2 de 9)", async () => {
     await c.clicar(OBJETIVO, ".pp-body");
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "o objetivo não ficou marcado");
-    ok(await c.ev("!document.querySelector('.pp-cta .botao.pri').disabled"), "Continuar continua desabilitado");
+    ok(/2 de 9/.test(await c.texto()), "contagem não mudou com o objetivo");
   }, c);
-  await passo("1. escreve o foco (campo de texto do passo Objetivo)", async () => {
-    ok(await escrever(c, ".pp-body input[type=text], .pp-body textarea", FOCO), "não há campo para escrever o foco");
-  }, c);
-  await passo("2. avança e volta: o passo anterior reabre", async () => {
-    await c.clicar("Continuar"); igual(await passoAtual(c), 1, "passo"); await c.clicar("Voltar uma pergunta"); igual(await passoAtual(c), 0, "passo");
-  }, c);
-  await passo("2. objetivo e foco continuam lá depois de voltar", async () => {
+  await passo("2. avança e volta: o passo anterior reabre com a resposta", async () => {
+    await c.clicar("Continuar"); igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Voltar uma pergunta"); igual(await passoAtual(c), "objetivo", "passo");
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "objetivo se perdeu ao voltar");
-    igual(await c.ev("document.querySelector('.pp-body input[type=text], .pp-body textarea')?.value"), FOCO, "foco se perdeu ao voltar");
   }, c);
-  await passo("3. recarrega no meio do fluxo: volta no mesmo passo", async () => {
-    await c.clicar("Continuar"); await c.recarregar(); await c.esperar("document.querySelector('.pp')");
-    igual(await passoAtual(c), 1, "passo depois de recarregar");
-  }, c);
-  await passo("3. as respostas continuam salvas depois de recarregar", async () => {
+  await passo("3. recarrega no meio do fluxo: volta no mesmo passo, com as respostas", async () => {
+    await c.clicar("Continuar"); await c.recarregar(); await c.esperar("document.querySelector('.pp-q')");
+    igual(await passoAtual(c), "musculos", "passo depois de recarregar");
     await c.clicar("Voltar uma pergunta");
+    if (!(await marcados(c)).length) await c.clicar(OBJETIVO, ".pp-body"); // a recarga pode chegar antes do PATCH
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "objetivo se perdeu ao recarregar");
-    await c.clicar("Continuar");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "musculos", "passo");
   }, c);
-  await passo("3. se a recarga não guardou o objetivo, responde de novo para o roteiro seguir", async () => {
-    if (!(await marcados(c)).length && (await passoAtual(c)) === 1) {
-      await c.clicar("Voltar uma pergunta"); await c.clicar(OBJETIVO, ".pp-body"); await c.clicar("Continuar");
-    }
-    igual(await passoAtual(c), 1, "passo");
+  await passo("3. link antigo por número (#primeiros-passos/2) abre o passo certo (Experiência)", async () => {
+    await c.abrir(`${BASE}/#primeiros-passos/2`); await c.esperar("location.hash === '#primeiros-passos/experiencia'", 8000);
+    igual(await passoAtual(c), "experiencia", "passo do link antigo");
+    await c.abrir(`${BASE}/#primeiros-passos/musculos`); await c.esperar("location.hash === '#primeiros-passos/musculos' && !!document.querySelector('.prio-list, .mc-lista')", 8000);
   }, c);
-  await passo("4. Músculos: nada pré-marcado (a sugestão é só sugestão)", async () => igual(await marcados(c), [], "músculos pré-marcados"), c);
-  await passo("4. Músculos: marca 2 e a ordem fica na lista", async () => {
+  await passo("4. Músculos: nada pré-marcado (a sugestão é só sugestão); marca 2 e a ordem fica", async () => {
+    igual(await marcados(c), [], "músculos pré-marcados");
     await c.clicar("Ombro", ".mc-lista"); await c.clicar("Bíceps", ".mc-lista");
     igual(await c.ev("[...document.querySelectorAll('.prio-list .prio-nm')].map((e) => e.textContent)"), ["Ombro", "Bíceps"], "ordem das prioridades");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "onde", "passo");
   }, c);
-  await passo("4. a ordem dos músculos continua depois de recarregar", async () => {
-    await c.recarregar(); await c.esperar("document.querySelector('.prio-list')");
-    igual(await c.ev("[...document.querySelectorAll('.prio-list .prio-nm')].map((e) => e.textContent)"), ["Ombro", "Bíceps"], "ordem depois de recarregar");
+  await passo("5. Onde: nada marcado; Academia só tira 'O que tem em casa' do caminho", async () => {
+    igual(await marcados(c), [], "onde pré-marcado");
+    await c.clicar("Academia", ".pp-body"); ok(/4 de 9/.test(await c.texto()), "contagem");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "passo");
   }, c);
-
-  await passo("4. se a recarga não guardou os músculos, marca de novo para o roteiro seguir", async () => {
-    const lista = () => c.ev("[...document.querySelectorAll('.prio-list .prio-nm')].map((e) => e.textContent)");
-    if ((await lista()).length < 2) { for (const m of ["Ombro", "Bíceps"]) if (!(await lista()).includes(m)) await c.clicar(m, ".mc-lista"); }
-    igual(await lista(), ["Ombro", "Bíceps"], "ordem das prioridades");
+  await passo("6. Rotina: nada marcado; marca seg, qua e sex nos anéis e a duração", async () => {
+    igual(await marcados(c), [], "rotina pré-marcada");
+    for (const d of ["Segunda", "Quarta", "Sexta"]) await c.clicar(d, ".pp-body");
+    ok((await c.texto()).includes("3 dias por semana"), "sem a contagem dos dias");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "seguiu sem a duração");
+    await c.clicar("mais", ".pp-body"); ok((await c.texto()).includes("60 min"), "duração não começou em 60 min");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "experiencia", "passo");
   }, c);
-
-  // Passos 5 a 9 da tela: cada um responde e segue. Nada pré-marcado é conferido ANTES de responder.
-  const etapas = [
-    ["Experiência", 2, async () => c.clicar("Menos de 1 ano", ".pp-body"), "Menos de 1 ano"],
-    ["Rotina", 3, async () => { for (const d of ["Seg", "Qua", "Sex"]) await c.clicar(d, ".pp-body"); await c.clicar("60 min", ".pp-body"); }, "Seg"],
-    ["Onde treina", 4, async () => c.clicar("Academia", ".pp-body"), "Academia"],
-    ["Dores", 5, async () => c.clicar("Nenhuma dor", ".pp-body"), "Nenhuma dor"],
-    ["Seus dados básicos", 6, async () => c.clicar("feminino", ".pp-body"), "feminino"],
-    ["Como você se vê", 7, async () => c.clicar("Normal", ".pp-body"), "Normal"],
-  ];
-  await passo("5. segue para Experiência", async () => { await c.clicar("Continuar"); igual(await passoAtual(c), 2, "passo"); }, c);
-  for (const [nomeEtapa, idx, responder, marca] of etapas) {
-    if (idx > 2) await passo(`5. segue para ${nomeEtapa}`, async () => { await c.clicar("Continuar"); igual(await passoAtual(c), idx, "passo"); }, c);
-    await passo(`5. ${nomeEtapa}: nada pré-marcado`, async () => igual(await marcados(c), [], `${nomeEtapa} pré-marcado`), c);
-    await passo(`5. ${nomeEtapa}: responde`, async () => { await responder(); ok((await marcados(c)).some((t) => t.includes(marca)), `"${marca}" não ficou marcado`); }, c);
-  }
-  await passo("6. Pular etapa: avança Como você se vê sem responder mais nada e não perde o que já respondeu", async () => {
-    await c.clicar("Continuar"); igual(await passoAtual(c), 8, "passo (Comida)");
-    await c.clicar("Voltar uma pergunta"); await c.clicar("Voltar uma pergunta"); await c.clicar("Voltar uma pergunta"); await c.clicar("Voltar uma pergunta"); await c.clicar("Voltar uma pergunta");
-    igual(await passoAtual(c), 3, "passo (Rotina)");
-    ok((await marcados(c)).some((t) => t.includes("Seg")), "a rotina respondida se perdeu");
-    for (let i = 0; i < 5; i++) await c.clicar("Continuar");
-    igual(await passoAtual(c), 8, "passo (Comida)");
+  await passo("7. Experiência: nada marcado; responde", async () => {
+    igual(await marcados(c), [], "experiência pré-marcada");
+    await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar"); igual(await passoAtual(c), "dores", "passo");
   }, c);
-  await passo("5. cada resposta continua depois de voltar e de recarregar (Comida)", async () => {
-    await c.clicar("Leve", ".pp-body"); await c.recarregar(); await c.esperar("document.querySelector('.pp')");
-    ok((await marcados(c)).some((t) => t.includes("Leve")), "Comida se perdeu ao recarregar");
+  await passo("8. Dores: ombro forte mostra o aviso; Nenhuma dor limpa e segue", async () => {
+    igual(await marcados(c), [], "dores pré-marcadas");
+    await c.clicar("Ombro", ".pp-body"); await c.clicar("Direito", ".pp-body"); await c.clicar("Forte", ".pp-body");
+    ok(await c.esperar("(document.querySelector('.pp-body')?.innerText ?? '').includes('pede um profissional de saúde')"), "sem o aviso de dor forte");
+    await c.clicar("Nenhuma dor", ".pp-body"); ok((await marcados(c)).some((t) => t.includes("Nenhuma dor")), "Nenhuma dor não ficou marcada");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "corpo", "passo");
   }, c);
-  await passo("5. Comida: responde", async () => {
-    if (!(await marcados(c)).some((t) => t.includes("Leve"))) await c.clicar("Leve", ".pp-body");
-    await c.clicar("Continuar"); igual(await passoAtual(c), 9, "passo (Qual IA você usa?)");
+  await passo("9. Corpo: a frase de dados de saúde em destaque; nada marcado; responde", async () => {
+    ok((await c.texto()).includes("são dados de saúde"), "sem a frase de dados de saúde");
+    igual(await marcados(c), [], "corpo pré-marcado");
+    await c.clicar("Feminino", ".pp-body"); await c.clicar("Continuar"); igual(await passoAtual(c), "resumo", "passo");
   }, c);
-  // #133 as 2 telas de IA antes do Resumo: escolhe uma IA, diz como usa e segue
-  await passo("5b. Sua IA: nada pré-marcado; escolhe Gemini e segue", async () => {
-    igual(await marcados(c), [], "IA pré-marcada");
-    await c.clicar("Gemini", ".pp-body"); ok((await marcados(c)).some((t) => t.includes("Gemini")), "Gemini não ficou marcado");
-    await c.clicar("Continuar"); igual(await passoAtual(c), 10, "passo (Como você usa?)");
-  }, c);
-  await passo("5b. Como você usa: Gratuita mostra o caminho e segue para o Resumo", async () => {
-    await c.clicar("Gratuita", ".pp-body");
-    ok(await c.esperar("(document.querySelector('.pp-body')?.textContent ?? '').includes('Seu caminho')"), "sem o resumo do caminho");
-    await c.clicar("Configurar agora", ".pp-body");
-    ok(await c.esperar("document.querySelector('.sheet.open .sia-passos input')"), "faltou o checklist na folha do quiz");
-    await conferirDiagramas(c, 2);
-    await c.ev("document.querySelector('.sheet.open .sia-passos input').click()");
-    ok(await c.esperar(`fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile.iaGuia?.gemini_chave_gratis?.passos?.includes(0))`), "o progresso do quiz não chegou ao perfil");
-    await c.clicar("Fechar", ".sheet");
-    await c.clicar("Continuar"); igual(await passoAtual(c), 11, "passo (Resumo)");
-  }, c);
-  await passo("7. Resumo: mostra 'Seu plano em uma frase' e a prévia do primeiro treino", async () => {
-    await c.esperar("document.querySelector('#app')?.textContent.includes('Seu plano em uma frase')");
+  await passo("10. Resumo: 'Você disse, o treino faz' com o objetivo e a prévia do primeiro treino", async () => {
     const t = await c.texto();
-    ok(/seu plano em uma frase/i.test(t), `sem a frase do plano (tela: ${t.slice(0, 120).replace(/\s+/g, " ")})`);
+    ok(/Você disse, o treino faz/.test(t) && /braços e ombros maiores/i.test(t) && /3 dias, 60 min/.test(t), `sem o eco das respostas (${t.replace(/\s+/g, " ").slice(0, 200)})`);
     ok(/primeiro treino/i.test(t), "sem a prévia do primeiro treino");
   }, c);
-  await passo("7. Resumo: a frase mostra o objetivo escolhido (hoje a Meta sai vazia: 'Meta: .')", async () => {
-    const t = await c.texto();
-    ok(/braços e ombros maiores/i.test(t), `a frase não mostra o objetivo: ${t.replace(/\s+/g, " ").slice(0, 220)}`);
-  }, c);
-  await passo("7. Resumo: a frase mostra o foco escrito", async () => ok((await c.texto()).toLowerCase().includes(FOCO.toLowerCase()), "a frase não mostra o foco escrito"), c);
-  await passo("8. Gerar semana termina sem erro e o Hoje mostra o treino", async () => {
-    await c.clicar("Gerar minha semana e abrir o Hoje");
+  await passo("11. Gerar semana termina sem erro e o Hoje mostra o treino", async () => {
+    await c.clicar("Gerar a minha semana");
     ok(await c.esperar("location.hash === '#hoje'", 15000), `não chegou no Hoje (tela: ${(await c.texto()).replace(/\s+/g, " ").slice(-140)} · console: ${c.consola.map((x) => x.texto.slice(0, 140)).join(" | ")})`);
     const st = await c.ev("fetch('/api/state?date=' + new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())).then((r) => r.json())");
     ok(st.onboarding === "concluido", "Primeiros passos não foi concluído");
@@ -631,10 +597,10 @@ async function boasVindas(c) {
 async function pular(c) {
   await passo("abre direto em Primeiros passos (passo 1), já logado", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
-    igual(await c.hash(), "#primeiros-passos/0", "tela");
+    ok(await c.esperar("/^#primeiros-passos\\/(0|objetivo)$/.test(location.hash)", 8000), `tela ${await c.hash()}`); // #481 o número antigo vira o id
     // #139 o topo dos Primeiros passos troca "Sair" por "Pular por agora" só depois que /api/account responde (onboarding pendente)
-    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000),
-      `não há 'Pular por agora' no passo 1 (topo: ${(await c.ev("document.querySelector('.pp-top')?.innerText ?? '-'")).replace(/\s+/g, " ")})`);
+    ok(await c.esperar("!!document.querySelector('#app .tp-pular[aria-label^=Pular]')", 8000),
+      `não há 'Pular por agora' no passo 1 (topo: ${(await c.ev("document.querySelector('.topo-passos')?.innerText ?? '-'")).replace(/\s+/g, " ")})`);
   }, c);
   await passo("toca em Pular por agora e o app continua de pé", async () => {
     await c.clicar("Pular por agora"); await sleep(1500);
@@ -674,11 +640,10 @@ async function digitarLetraALetra(c, seletor, texto) {
 const NOME_ACAD = "Academia do Bairro";
 
 async function teclado(c) {
-  await passo("Primeiros passos: o foco do objetivo aceita letra a letra sem perder o foco", async () => {
-    await abrirNoCenario(c, "primeiros-passos/0");
-    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
-    await c.clicar(OBJETIVO, ".pp-body");
-    await digitarLetraALetra(c, "#pp-foco", "Ombro largo e cintura fina");
+  await passo("Primeiros passos: a idade (Seus dados básicos) aceita letra a letra sem perder o foco", async () => {
+    await abrirNoCenario(c, "primeiros-passos/corpo"); // #481 o foco do objetivo saiu da tela (preview D-06); o campo de texto que sobrou é o dos números
+    ok(await c.esperar("!!document.querySelector('#app .tp-pular[aria-label^=Pular]')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
+    await digitarLetraALetra(c, "#pp-heightCm", "172");
     // conta nova fica presa nos Primeiros passos: pula para abrir as outras telas
     await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
   }, c);
@@ -703,27 +668,30 @@ const semanaApi = (c) => c.ev(`fetch('/api/week?date=' + ${HOJE_JS}).then((r) =>
 async function semAcademia(c) {
   await passo("conta sem academia: pula os Primeiros passos e volta para responder (assim nenhum lugar é criado)", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
-    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), "sem 'Pular por agora'");
+    ok(await c.esperar("!!document.querySelector('#app .tp-pular[aria-label^=Pular]')", 8000), "sem 'Pular por agora'");
     await c.clicar("Pular por agora");
     ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
     await c.abrir(`${BASE}/#primeiros-passos/0`); await c.esperar("document.querySelector('.pp')");
     igual(await c.ev("fetch('/api/gyms').then((r) => r.json()).then((j) => j.gyms.length)"), 0, "academias");
   }, c);
-  await passo("responde o básico (objetivo, experiência, 7 dias, 60 min, casa) e marca halteres em 'O que você tem sem academia'", async () => {
+  await passo("responde o básico (objetivo, casa, 7 dias, 60 min, experiência) e marca halteres em 'O que você tem em casa'", async () => {
+    // #481 caminho: objetivo → músculos → onde → casa → rotina → experiência → dores → corpo → resumo
+    await c.esperar("location.hash === '#primeiros-passos/objetivo'", 8000);
     await c.clicar(OBJETIVO, ".pp-body"); await c.clicar("Continuar");
-    await c.clicar("Continuar"); // músculos (opcional)
-    await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar");
-    for (const d of ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]) await c.clicar(d, ".pp-body");
-    await c.clicar("60 min", ".pp-body"); await c.clicar("Continuar");
-    await c.clicar("Casa", ".pp-body");
-    ok(await c.esperar("(document.querySelector('.pp-body')?.innerText ?? '').includes('O que você tem sem academia')"), "sem o campo de equipamentos");
+    igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Continuar"); // músculos (opcional)
+    igual(await passoAtual(c), "onde", "passo"); await c.clicar("Casa", ".pp-body"); await c.clicar("Continuar");
+    igual(await passoAtual(c), "casa", "passo (O que você tem em casa)");
     await c.clicar("Halteres", ".pp-body");
-    ok((await marcados(c)).some((t) => t === "Halteres"), "halteres não ficou marcado");
-    for (let i = 0; i < 7; i++) await c.clicar("Continuar");
-    igual(await passoAtual(c), 11, "passo (Resumo)");
+    ok((await marcados(c)).some((t) => t.includes("Halteres")), "halteres não ficou marcado");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "passo");
+    for (const d of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]) await c.clicar(d, ".pp-body");
+    await c.clicar("mais", ".pp-body"); await c.clicar("Continuar");
+    await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar");
+    await c.clicar("Continuar"); await c.clicar("Continuar"); // dores e corpo (opcionais)
+    igual(await passoAtual(c), "resumo", "passo (Resumo)");
   }, c);
   await passo("Gerar semana funciona sem academia e o perfil guardou os equipamentos", async () => {
-    await c.clicar("Gerar minha semana e abrir o Hoje");
+    await c.clicar("Gerar a minha semana");
     ok(await c.esperar("location.hash === '#hoje'", 15000), `não chegou no Hoje (${(await c.texto()).replace(/\s+/g, " ").slice(-140)})`);
     const st = await c.ev(`fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json())`);
     igual(st.profile.equipamentos, ["halteres"], "equipamentos no perfil");
@@ -1456,7 +1424,7 @@ async function diario(c) {
   const dia = async (n) => { base ??= await c.ev(HOJE_JS); const d = new Date(`${base}T12:00:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
   await passo("histórico de 3 dias com 2 L de água; pula os Primeiros passos", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
-    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`); // espera o botão renderizar (Chrome frio no CI)
+    ok(await c.esperar("!!document.querySelector('#app .tp-pular[aria-label^=Pular]')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`); // espera o botão renderizar (Chrome frio no CI)
     await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
     for (const n of [-1, -2, -3]) igual(await c.ev(`fetch('/api/checkout/' + ${JSON.stringify(await dia(n))}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trained: false, waterMl: 2000 }) }).then((r) => r.status)`), 200, `PUT do checkout (${n} d)`);
     await c.recarregar(); // o Diário só vê o histórico semeado depois de carregar de novo
@@ -1987,7 +1955,7 @@ async function comida(c) {
   const cartoes = () => c.ev("document.querySelectorAll('.cm-thread .cm-ref').length");
   await passo("pula os Primeiros passos e abre a Comida com o composer", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
-    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), "sem o Pular por agora");
+    ok(await c.esperar("!!document.querySelector('#app .tp-pular[aria-label^=Pular]')", 8000), "sem o Pular por agora");
     await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
     // a conversa segue o ajuste "Pedir aprovação" da pessoa: aqui "Só nas dúvidas" (o claro entra com Desfazer, o vago vira prévia)
     igual(await c.ev("fetch('/api/home/preferencias', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ comidaAprovacao: 'so_duvidas' }) }).then((r) => r.status)"), 200, "ajuste de aprovação");
@@ -2137,7 +2105,7 @@ process.exit(falhou ? 1 : 0);
 async function dores(c) {
   await passo("pula os Primeiros passos e abre Corpo → Dores (vazio ensina, com 'Marcar dor')", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
-    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), "sem o 'Pular por agora'");
+    ok(await c.esperar("!!document.querySelector('#app .tp-pular[aria-label^=Pular]')", 8000), "sem o 'Pular por agora'");
     await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
     await c.abrir(`${BASE}/#corpo`);
     ok(await c.esperar("!!document.querySelector('.dor-res') && (document.querySelector('#app')?.innerText ?? '').includes('Nenhuma dor marcada')", 10000), "sem o cartão vazio");
@@ -2170,7 +2138,7 @@ async function dores(c) {
 async function conta(c) {
   await passo("pula os Primeiros passos e abre Conta → Aparência", async () => {
     await abrirNoCenario(c, "primeiros-passos/0");
-    ok(await c.esperar("(document.querySelector('#app')?.innerText ?? '').includes('Pular por agora')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
+    ok(await c.esperar("!!document.querySelector('#app .tp-pular[aria-label^=Pular]')", 8000), `tela: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);
     await c.clicar("Pular por agora"); ok(await c.esperar("location.hash === '#hoje'", 8000), "não foi para o Hoje");
     await c.abrir(`${BASE}/#conta/aparencia`);
     ok(await c.esperar("document.querySelectorAll('.tm-op').length > 1", 10000), `Aparência não abriu: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)}`);

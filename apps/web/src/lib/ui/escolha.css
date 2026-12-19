@@ -1,0 +1,22 @@
+/* #481 Escolha (D-06): linha de 64 px com a marca à direita; escolhida = borda e halo no destaque + marca cheia. Sem :hover. */
+.escolhas{display:grid;gap:var(--sp-2)}
+.escolha{display:grid;grid-template-columns:minmax(0,1fr) 24px;gap:14px;align-items:center;width:100%;min-height:64px;padding:10px 16px;border-radius:20px;border:1px solid var(--borda);background:var(--sup);color:var(--txt);text-align:left;font:inherit;cursor:pointer;transition:transform var(--t-press,var(--dur-1)) var(--mola-press,var(--ease)),box-shadow var(--dur-1) var(--ease)}
+.escolha.com-icone{grid-template-columns:auto minmax(0,1fr) 24px}
+.escolha:active{transform:scale(.98)}
+.escolha:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.escolha[aria-checked="true"]{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+.esc-ic{display:grid;color:var(--sub)}
+.esc-ic>.i{width:22px;height:22px}
+.esc-ic>.ilu{width:36px;height:36px;margin:0;display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.escolha[aria-checked="true"] .esc-ic{color:var(--txt)}
+.esc-t{display:grid;gap:2px;min-width:0}
+.esc-t>b{font:650 17px/1.2 var(--f-tit);overflow-wrap:anywhere}
+.esc-t>.sub{font-size:14px;line-height:1.3}
+.esc-marca{width:24px;height:24px;border:2px solid var(--sub);display:grid;place-items:center;color:var(--acc-txt)}
+.esc-marca.radio{border-radius:50%}
+.esc-marca.checkbox{border-radius:7px}
+.esc-marca>.i{width:16px;height:16px;stroke-width:3}
+.escolha[aria-checked="true"] .esc-marca{border-color:var(--acc-bg);background:var(--acc-bg)}
+.escolha[aria-checked="true"] .esc-marca.radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc-txt)}
+@media (prefers-reduced-motion:no-preference){.pulsa .escolha[aria-checked="false"]{animation:pulso var(--dur-pulso) var(--ease) infinite}}
+@media (prefers-reduced-motion:reduce){.escolha{transition:none}.escolha:active{transform:none}}

@@ -1,0 +1,17 @@
+/* #481 DiasAneis (D-06 opção 2): cartão sólido (sem vidro no conteúdo), contagem + legenda em cima, 7 anéis embaixo. */
+.dias-an{border:0;margin:0;padding:0;min-width:0}
+.dias-an-rot{display:block;padding:0;margin:0 0 var(--sp-2);font-weight:650;font-size:15px;color:var(--txt)}
+.dias-an-c{display:grid;gap:10px;padding:12px 10px 10px}
+.dias-an-top{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap;padding:0 6px}
+.dias-an-conta{font-weight:700;font-size:16px}
+.dias-an .fx-leg{margin:0}
+.dias-an .fx-leg .an-check{display:none}
+.dias-an .fx.dias-an-fx{margin:0;padding:0;border-radius:0;gap:0;background:none;border:0;box-shadow:none}
+.fx-esc{font:inherit;background:none;border:0;cursor:pointer}
+.fx-esc .fx-l{font-size:13px;color:var(--sub);font-weight:600}
+.fx-esc.on .fx-l{color:var(--txt);font-weight:800}
+.dias-an .an-vazio .an-trilho{stroke:color-mix(in srgb,var(--sub) 45%,var(--sup-2))}
+.dias-an .an-cheio .an-trilho{fill:var(--acc-suave)}
+.dias-an .an-cheio .an-arco,.dias-an .an-check{stroke:var(--acc)}
+.dias-an.falta .dias-an-c{box-shadow:0 0 0 2px var(--st-atencao)}
+@media (prefers-reduced-motion:reduce){.dias-an .an-arco{animation:none}}

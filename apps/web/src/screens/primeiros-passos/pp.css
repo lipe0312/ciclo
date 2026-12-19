@@ -1,0 +1,100 @@
+/* #481 Primeiros passos adaptativos (preview D-06 Parte A). As classes .pp/.pp-q/.pp-body/.pp-cta de app.css continuam valendo
+   (o assistente de Academias usa as mesmas); aqui só o que é desta tela, sob .pp-adapt. */
+.pp.pp-adapt{max-width:640px}
+.pp-col{display:flex;flex-direction:column;min-height:calc(100dvh - 150px);min-width:0}
+.pp-adapt .pp-q{margin-top:var(--sp-4b);font-size:clamp(28px,7.4vw,34px);line-height:1.1;letter-spacing:-.02em}
+.pp-adapt .pp-sub{margin:var(--sp-2) 0 var(--sp-4);font-size:16px;line-height:1.45}
+.pp-adapt .pp-body{display:grid;gap:var(--sp-4);align-content:start;min-height:0}
+.pp-adapt .pp-body>.escolhas+.botao{justify-self:center;margin-top:calc(-1 * var(--sp-2))}
+.pp-adapt .pp-cta{margin-top:auto;display:grid;gap:10px;padding-top:var(--sp-5)}
+.pp-adapt .pp-falta{margin-top:var(--sp-4)}
+
+/* rodapé: rascunho ou trava, sempre acima do botão principal (nunca desabilitado) */
+.pp-adapt .pp-salvo{justify-content:center;min-height:20px;margin:0;font-size:14px}
+.pp-adapt .pp-salvo .i{width:16px;height:16px;color:var(--st-feito,var(--ok))}
+.pp-trava.dica{grid-template-columns:20px minmax(0,1fr);column-gap:8px;font-size:15px;line-height:1.35;--dica-cor:var(--sub)}
+.pp-trava.dica>.lucide{width:20px;height:20px;margin-top:calc((1.35em - 20px) / 2);color:var(--st-falta,var(--acc))}
+.pp-trava.dica.on{--dica-cor:var(--txt)}
+.pp-trava.dica.on>.lucide{color:var(--st-atencao,var(--warn))}
+@media (prefers-reduced-motion:no-preference){.pp-trava.on{animation:pp-trava-pulsa 520ms var(--ease) 2}}
+@keyframes pp-trava-pulsa{50%{transform:translateX(4px)}}
+:root[data-graf="eco"] .pp-trava.on{animation-duration:300ms;animation-iteration-count:1}
+
+/* textos de apoio do passo */
+.pp-muda{font-size:14px;line-height:1.45;color:var(--sub);margin:0}
+.pp-muda b{color:var(--txt);font-weight:650}
+.pp-rot{display:block;margin:0 0 var(--sp-2);font-weight:650;font-size:15px;color:var(--txt)}
+.pp-rot-sep{margin-bottom:calc(-1 * var(--sp-2))}
+.pp-campo{display:grid}
+.pp-adapt .pp-dica{font-size:14px}
+.pp-adapt .seg{width:100%}
+.pp-adapt .seg button{flex:1 1 0}
+
+/* abertura */
+.pp-dicas{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
+.pp-dicas li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:var(--sp-3);align-items:center;font-size:16px;line-height:1.35}
+.pp-dicas .i{width:22px;height:22px;color:var(--txt)}
+
+/* chips (dores, casa) */
+.pp-chips{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.pp-chips-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pp-chip{display:inline-flex;align-items:center;gap:6px;min-height:var(--alvo);text-align:left}
+.pp-chip .i{width:18px;height:18px;flex:none}
+.pp-adapt .pp-chip{padding:0 14px;border:1px solid var(--borda);background:var(--sup);color:var(--txt);font:600 15px/1.1 var(--f-corpo)}
+.pp-adapt .pp-chip[aria-pressed="true"]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:var(--acc-suave);color:var(--txt);font-weight:700}
+.pp-adapt .pp-chip[aria-pressed="true"] .i{color:var(--acc)}
+.pp-adapt .pp-chip:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+
+/* sugestão tracejada (músculos, cadastro) */
+.pp-adapt .pp-sug{display:grid;gap:4px;margin:0;border-radius:16px}
+.pp-sug-b{justify-self:start}
+
+/* duração: stepper na largura toda */
+.pp-stepper .stepper{display:flex;width:100%;border-radius:999px;padding:4px;gap:4px;background:var(--sup)}
+.pp-stepper .stepper>span{flex:1;font-size:22px}
+.pp-stepper .stepper button{border-radius:50%;width:var(--alvo-pri,48px);height:var(--alvo-pri,48px)}
+.pp-stepper.falta .stepper{box-shadow:0 0 0 2px var(--st-atencao)}
+
+/* dores */
+.pp-dor{display:grid;gap:var(--sp-3)}
+.pp-dor-t{margin:0;font-size:17px}
+
+/* corpo */
+.pp-saude{display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:var(--sp-3);align-items:start}
+.pp-saude>.i{width:22px;height:22px;margin-top:2px;color:var(--acc)}
+.pp-saude>p{margin:0;font-size:15px;line-height:1.45}
+.pp-adapt .pp-nums{display:grid;grid-template-columns:none;gap:10px;margin:0}
+.pp-num{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--sp-3)}
+.pp-num .pp-rot{margin:0}
+.pp-num-in{display:inline-flex;align-items:center;gap:var(--sp-2)}
+.pp-num-in .input{width:96px;min-height:var(--alvo);text-align:center;font-size:18px}
+.pp-num-in .sub{min-width:34px}
+.pp-num-e{grid-column:1/-1;margin:4px 0 0;color:var(--st-atencao,var(--warn));font-weight:600}
+
+/* resumo */
+.pp-eco .linhas{margin-top:var(--sp-1)}
+.pp-eco>.linhas{padding:0}
+.pp-previa h2{margin-top:4px}
+.pp-previa .pp-prev{margin:var(--sp-2b) 0 var(--sp-2)}
+.pp-previa .pp-prev li{padding:var(--sp-2) 0;border-bottom:1px solid var(--borda);font-size:15px}
+
+/* computador: o caminho à esquerda, a pergunta à direita */
+.pp-lado{display:none}
+@media (min-width:1024px){
+  .pp.pp-adapt{max-width:1160px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:var(--sp-6,48px);align-items:start}
+  .pp-lado{display:grid;gap:var(--sp-4);position:sticky;top:var(--sp-5);align-content:end;min-height:calc(100dvh - 150px);padding-bottom:var(--sp-5)}
+  .pp-lado .kicker{margin:0}
+  .pp-lado-t{margin:0;font:800 clamp(30px,3.2vw,40px)/1.08 var(--f-tit);letter-spacing:-.02em}
+  .pp-cam{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px 12px;max-width:420px}
+  .pp-cam li>*{width:100%;min-height:var(--alvo);display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 12px;border-radius:14px;border:1px solid var(--borda);background:var(--sup);color:var(--txt);text-align:left;font:600 15px/1.2 var(--f-corpo)}
+  .pp-cam li>button{cursor:pointer}
+  .pp-cam li>button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+  .pp-cam .lucide,.pp-cam .i{width:20px;height:20px;color:var(--sub)}
+  .pp-cam .cam-feito .lucide{color:var(--st-feito,var(--ok))}
+  .pp-cam .cam-agora>*{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+  .pp-cam .cam-agora .i{color:var(--acc)}
+  .pp-cam .cam-falta span{color:var(--sub)}
+  .pp-cam small{font-size:12px}
+  .pp-fora{margin:0;max-width:52ch}
+}
+@media (min-width:1440px){.pp-cam{grid-template-columns:repeat(2,minmax(0,1fr));max-width:none}}

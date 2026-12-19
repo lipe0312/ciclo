@@ -32,3 +32,4 @@ export const Stepper = ({ value, step, unit = "", onStep }: { value: number | nu
 // toast: mora em lib/aviso (#452); este reexport mantém os imports antigos (`import { toast } from "…/ui/index.tsx"`) valendo
 export { toast, Toast } from "../aviso/toast.tsx";
 // #516 Liga (./liga.tsx) e #519 Menu (./menu.tsx): importe direto do arquivo, fora do JS inicial (como botao.tsx)
+// #481 Escolha (./escolha.tsx) e TopoPassos (./topo-passos.tsx): importe direto do arquivo, fora do JS inicial
