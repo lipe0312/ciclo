@@ -2,9 +2,8 @@
 .evo-top{margin:var(--sp-1) 0 var(--sp-3)}
 .evo-sub{margin-top:var(--sp-1)}
 .evo-filtros{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2);margin-top:var(--sp-2)}
-/* #528 as visões num Seg de uma linha só; o período é um botão que abre a folha (nada de 7 chips em 2 linhas) */
-.seg.evo-vis{display:flex;flex-wrap:nowrap;width:100%;margin-top:var(--sp-3)}
-.evo-vis button{flex:1 1 0;min-width:0;padding:0 var(--sp-1);font-size:13px}
+/* #528 o período é um botão que abre a folha (nada de 7 chips em 2 linhas); #557 as visões são o título seletor (lib/ui/titulo-seletor) */
+.tit-sel.evo-vis{margin-bottom:var(--sp-2)}
 .evo-per-grade{display:grid;gap:var(--sp-2);margin-top:var(--sp-3)}
 .evo-per{margin:0 0 var(--sp-3)}
 .evo-custom{display:flex;flex-direction:column;gap:var(--sp-1);align-self:stretch}

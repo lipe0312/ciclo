@@ -11,3 +11,6 @@
 .menu-item:active{background:var(--sup-2)}
 .menu-item:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
 .menu-item .i{width:20px;height:20px;flex:none}
+/* #557 escolha única: a vista atual fica com fundo suave, texto em negrito e o visto à direita (a cor sozinha não conta) */
+.menu-item[aria-checked="true"]{background:color-mix(in srgb,var(--txt) 10%,transparent);font-weight:700}
+.menu-item .menu-ok{margin-left:auto;flex:none}
