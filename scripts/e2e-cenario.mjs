@@ -109,22 +109,24 @@ async function prepararConvite(c, ua) {
 async function abrirConvite(c) {
   await c.abrir("about:blank"); // navegação nova de verdade (só o hash mudar não recarrega o app)
   await c.abrir(`${BASE}/#convite/${CONVITE}`);
-  ok(await c.esperar("document.querySelector('.cad, .cad-app')", 15000), `o link do convite não abriu (${(await c.texto()).slice(0, 120)})`);
+  ok(await c.esperar("document.querySelector('.en-casca .cad-form, .cad-app')", 15000), `o link do convite não abriu (${(await c.texto()).slice(0, 120)})`);
 }
 /** #376 Os passos do aceite montados do catálogo: hoje (itens novos desligados) termos e privacidade + 18+. Em cada um: nenhuma caixa marcada
  *  ao abrir, nenhuma caixa de item desligado, Continuar com algo faltando não avança e põe o foco na primeira caixa que falta. */
 const PASSOS_ACEITE = ["Termos e privacidade", "Sua idade"];
+const PALAVRA_ACEITE = { "Termos e privacidade": "Termos", "Sua idade": "Idade" }; // #433 "Passo 1 de 3 · Termos" no topo
 const ITENS_EM_VIGOR = ["termos", "privacidade", "maior18"];
 async function passarAceite(c) {
   // #376 a medição é opcional e hoje não está em vigor: o passo não aparece (se aparecer, escolhe "Agora não", tão fácil quanto aceitar)
   ok(!PASSOS_ACEITE.includes("Medição de uso"), "a lista de hoje não pode ter a medição");
   for (const [k, titulo] of PASSOS_ACEITE.entries()) {
     ok(await c.esperar(`document.querySelector('#app h1')?.textContent === ${JSON.stringify(titulo)}`, 6000), `sem o passo "${titulo}" (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
-    ok((await c.texto()).includes(`Consentimento ${k + 1} de ${PASSOS_ACEITE.length}`), `${titulo}: sem a contagem do passo`);
+    ok((await c.texto()).includes(`Passo 1 de 3 · ${PALAVRA_ACEITE[titulo]}`), `${titulo}: sem a contagem do passo (${k + 1})`);
     const itens = await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].map((i) => [i.dataset.item, i.checked])");
     ok(itens.length > 0 && itens.every(([i, m]) => ITENS_EM_VIGOR.includes(i) && !m), `${titulo}: caixa marcada ou de item desligado (${JSON.stringify(itens)})`);
-    igual(await c.ev("[...document.querySelectorAll('#app button')].find((b) => b.textContent.trim().startsWith('Continuar'))?.getAttribute('aria-disabled')"), "true", `${titulo}: Continuar liberado antes de marcar`);
-    await c.clicar("Continuar");
+    ok(!(await c.texto()).includes("Marque para continuar."), `${titulo}: erro antes de tocar em Continuar`);
+    await c.clicar("Continuar"); // #433 o botão não fica apagado: mostra o que falta em linha e leva até lá
+    ok((await c.texto()).includes("Marque para continuar."), `${titulo}: sem o erro em linha`);
     igual(await c.ev("document.activeElement?.dataset?.item ?? null"), itens[0][0], `${titulo}: o foco não foi para a primeira caixa que falta`);
     ok((await c.ev("document.querySelector('#app h1')?.textContent")) === titulo, `${titulo}: avançou com caixa faltando`);
     await c.ev("[...document.querySelectorAll('#app input[type=checkbox]')].forEach((i) => i.click())");
@@ -146,15 +148,19 @@ async function conviteNovo(c) {
   await passo("convite: o link abre a tela do convite (1 de 3)", async () => {
     await abrirConvite(c);
     const t = await c.texto();
-    ok(t.includes("Você foi convidado para o piloto do Ciclo"), "sem o título do convite");
+    ok(t.includes("Seu treino, sua comida e seu descanso no mesmo lugar.") && t.includes("Convite para o piloto"), "sem o título do convite");
+    ok(t.includes("Dona Teste convidou você, Bia."), "sem quem convidou");
     ok(t.includes("Grátis · sem fins financeiros · demonstração · fase de testes até 31 de janeiro de 2027"), "sem o selo do piloto com a data");
-    ok(/Este convite vale até .+ às \d{2}:\d{2}/.test(t) && /Faltam 3 dias e 4 h/.test(t), "sem a validade e a contagem");
-    igual(await c.ev("document.querySelectorAll('.cad-frases li').length"), 3, "frases do que o app faz");
+    ok(/O convite vale até .+ às \d{2}:\d{2}/.test(t) && /Faltam 3 dias e 4 h/.test(t), "sem a validade e a contagem");
+    igual(await c.ev("document.querySelectorAll('.en-dicas li').length"), 3, "linhas do que o app faz");
+    igual(await c.ev("document.querySelectorAll('#app .botao.pri').length"), 1, "um .pri só");
+    ok(await c.ev("document.querySelector('#app .botao.pri').getBoundingClientRect().height >= 56"), "o .pri do convite tem 56 px");
     igual(await c.ev("[...document.querySelectorAll('#app a')].find((a) => a.textContent.trim() === 'Por que é seguro')?.getAttribute('href')"), "#seguranca", "link 'Por que é seguro'");
-    ok(t.includes("Passo 1 de 3"), "progresso");
+    ok(t.includes("Já tenho conta · Entrar"), "sem o Já tenho conta");
+    igual(await c.ev("document.documentElement.getAttribute('data-tema') + '/' + document.documentElement.getAttribute('data-modo')"), "reishi/escuro", "o convite abre em Reishi escuro");
   }, c);
-  await passo("convite: Criar minha conta abre o cadastro enxuto (2 de 3) com a dica do domínio", async () => {
-    await c.clicar("Criar minha conta");
+  await passo("convite: Aceitar o convite abre o cadastro enxuto com a dica do domínio", async () => {
+    await c.clicar("Aceitar o convite");
     const t = await c.texto();
     ok(t.includes("Passo 1 de 3") && t.includes("… @exemplo.com"), "sem a dica do domínio");
     ok(!t.includes("bia@exemplo.com"), "endereço completo na prévia");
@@ -162,12 +168,15 @@ async function conviteNovo(c) {
     igual(await c.ev("[...document.querySelectorAll('#app label')].filter((l) => /sexo|nascimento|cpf/i.test(l.textContent)).length"), 0, "campo que não é do cadastro enxuto");
     igual(await c.ev("document.querySelectorAll('#app input[type=checkbox]').length"), 0, "#376 o aceite não fica junto dos dados da conta");
   }, c);
-  await passo("convite: Continuar exige e-mail e sobrenome", async () => {
-    igual(await desabilitado(c, "Continuar"), true, "Continuar habilitado cedo");
+  await passo("convite (#433): Continuar sem e-mail e sobrenome mostra o erro em linha e leva ao primeiro campo", async () => {
+    igual(await desabilitado(c, "Continuar"), false, "Continuar apagado (P9: não desabilitar)");
+    igual(await c.ev("getComputedStyle(document.querySelector('#cad-email')).fontSize"), "16px", "campo de 16 px");
+    await c.clicar("Continuar");
+    const t = await c.texto();
+    ok(t.includes("Digite o e-mail que recebeu o convite.") && t.includes("Digite o seu sobrenome."), "sem o erro em linha");
+    igual(await c.ev("document.activeElement?.id"), "cad-email", "o foco não foi ao primeiro campo inválido");
     ok(await escrever(c, "#cad-sobre", "Teste"), "sem o campo Sobrenome");
-    igual(await desabilitado(c, "Continuar"), true, "Continuar habilitado sem e-mail");
     ok(await escrever(c, "#cad-email", "bia@exemplo.com"), "sem o campo de e-mail");
-    igual(await desabilitado(c, "Continuar"), false, "Continuar continua desabilitado");
     await c.clicar("Continuar");
   }, c);
   await passo("convite (#376): o aceite em passos curtos, só com itens em vigor, cada um com Voltar e nada marcado; a saúde na caixa gravada", async () => {
@@ -180,11 +189,11 @@ async function conviteNovo(c) {
     ok((await c.texto()).includes("Li e aceito os Termos do piloto, e consinto com o uso dos meus dados de saúde"), "a frase da saúde saiu da caixa gravada");
     await c.clicar("Continuar"); await c.clicar("Continuar");
     ok(await c.esperar("document.body.innerText.includes('Como você quer entrar?')", 4000), "não voltou ao passo de entrar");
-    igual(await desabilitado(c, "Face ID / digital"), false, "Face ID desabilitado com tudo marcado");
-    igual(await desabilitado(c, "Continuar com Google"), false, "Google desabilitado com tudo marcado");
+    igual(await desabilitado(c, "Criar conta com Face ID"), false, "Face ID desabilitado com tudo marcado");
+    igual(await desabilitado(c, "Continuar com o Google"), false, "Google desabilitado com tudo marcado");
   }, c);
   await passo("convite: Face ID cria a conta com maior18 e sem sexo nem nascimento; abre os códigos (3 de 3)", async () => {
-    await c.clicar("Face ID / digital");
+    await c.clicar("Criar conta com Face ID");
     ok(await c.esperar("document.querySelector('.codigos')", 10000), `não chegou aos códigos (${(await c.texto()).slice(0, 160)})`);
     const o = (await c.ev("window.__corpos.find((x) => x.path === '/auth/register/options')?.body")) ?? {};
     igual(o.maior18, true, "maior18");
@@ -193,14 +202,19 @@ async function conviteNovo(c) {
     igual(o.convite, CONVITE, "convite");
     igual(o.email, "bia@exemplo.com", "e-mail digitado");
     ok(!("sexo" in o) && !("nascimento" in o), "sexo ou nascimento ainda vão no cadastro");
-    ok((await c.texto()).includes("Passo 1 de 3"), "progresso");
+    ok((await c.texto()).includes("Conta criada"), "conta criada");
   }, c);
   await passo("convite (#398): depois dos códigos vem 'Personalize o seu tema' (passo 2 de 3) com Reishi marcado e Pular; escolher e Continuar grava", async () => {
-    await c.clicar("Já guardei, continuar");
+    await c.clicar("Continuar"); // #433 sem marcar "Já guardei os códigos", o Continuar só explica o que falta
+    ok((await c.texto()).includes("Marque para continuar.") && (await c.texto()).includes("Guarde seus códigos de recuperação"), "os códigos fecharam sem marcar");
+    await c.ev("document.querySelector('#app input[data-item=guardei]').click()");
+    await c.clicar("Continuar");
     ok(await c.esperar("document.body.innerText.includes('Personalize o seu tema')", 8000), `sem o passo do tema (${(await c.texto()).slice(0, 160)})`);
     const t = await c.texto();
     const minusculo = t.toLowerCase(); // o rótulo "Vidro" é caixa alta por CSS
-    ok(t.toLowerCase().includes("passo 2 de 3") && t.includes("Pular") && t.includes("Continuar com Reishi") && t.includes("Automático") && minusculo.includes("vidro") && minusculo.includes("gráficos"), `faltam peças do passo 2 (${t.replace(/\s+/g, " ").slice(0, 200)})`);
+    ok(t.toLowerCase().includes("passo 2 de 3") && t.includes("Pular") && t.includes("Continuar com Reishi") && t.includes("Claro") && t.includes("Escuro"), `faltam peças do passo 2 (${t.replace(/\s+/g, " ").slice(0, 200)})`);
+    ok(!t.includes("Automático") && !minusculo.includes("vidro") && !minusculo.includes("gráficos"), "#433 Automático, Vidro e Gráficos ficam na Conta (D-05)");
+    ok(await c.ev("(() => { const r = document.querySelector('.tm-rodape').getBoundingClientRect(), m = document.querySelector('.tm-modo').getBoundingClientRect(); return m.bottom <= r.top + 1; })()"), "#433 o rodapé cobre o seletor");
     igual(await c.ev("[...document.querySelectorAll('.tm-op')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.querySelector('b').textContent)"), ["Reishi"], "Reishi marcado ao abrir");
     igual(await c.ev("document.documentElement.getAttribute('data-tema') + '/' + document.documentElement.getAttribute('data-modo')"), "reishi/escuro", "abre em Reishi escuro");
     igual(await c.ev("document.documentElement.scrollWidth > innerWidth + 1"), false, "rolagem lateral");
@@ -209,13 +223,10 @@ async function conviteNovo(c) {
     ok((await c.texto()).includes("Continuar com Lume"), "o botão não passou a dizer Lume");
     await c.clicar("Claro", ".tm-modo");
     ok(await c.esperar("document.documentElement.getAttribute('data-modo') === 'claro'", 4000), "o modo claro não aplicou");
-    await c.clicar("Eco", ".tm-seg");
-    ok(await c.esperar("document.documentElement.getAttribute('data-graf') === 'eco'", 4000), "o nível Econômico não aplicou (#400)");
-    ok((await c.texto()).includes("Você escolheu Econômico"), "sem a razão escrita do Econômico");
     await c.clicar("Continuar com Lume");
     ok(await c.esperar("document.body.innerText.includes('Adicione um 2º jeito de entrar')", 8000), `Continuar não seguiu (${(await c.texto()).slice(0, 160)})`);
     const g = await c.ev("window.__corpos.filter((x) => x.path === '/api/preferencias').pop()?.body");
-    igual(g, { tema: "lume", modo: "claro", vidro: "padrao", graf: "eco" }, "preferência gravada");
+    igual(g, { tema: "lume", modo: "claro", vidro: "padrao", graf: "auto" }, "preferência gravada");
   }, c);
   await passo("convite: depois do 2º jeito vem 'Adicione um 2º jeito de entrar', com 'Agora não' sempre visível", async () => {
     const t = await c.texto();
@@ -270,13 +281,14 @@ async function conviteTema(c) {
   await prepararConvite(c, UA_SAFARI);
   await passo("tema: até os códigos de recuperação com o convite de teste", async () => {
     await abrirConvite(c);
-    await c.clicar("Criar minha conta");
+    await c.clicar("Aceitar o convite");
     ok(await escrever(c, "#cad-sobre", "Teste") && await escrever(c, "#cad-email", "bia@exemplo.com"), "não deu para preencher o cadastro");
     await c.clicar("Continuar");
     await passarAceite(c);
-    await c.clicar("Face ID / digital");
+    await c.clicar("Criar conta com Face ID");
     ok(await c.esperar("document.querySelector('.codigos')", 10000), "não chegou aos códigos");
-    await c.clicar("Já guardei, continuar");
+    await c.ev("document.querySelector('#app input[data-item=guardei]').click()");
+    await c.clicar("Continuar");
     ok(await c.esperar("document.body.innerText.includes('Personalize o seu tema')", 8000), "sem o passo do tema");
   }, c);
   await passo("tema: tocar em Musgo repinta; Pular volta ao Reishi escuro, não grava e segue para o 2º jeito", async () => {
@@ -364,7 +376,7 @@ async function conviteApp(c) {
     ok(t.includes("Para criar sua conta com segurança, abra este link no Safari (iPhone) ou no Chrome (Android)"), `sem o aviso (${t.slice(0, 120)})`);
     ok(t.includes("toque em ••• → Abrir no navegador"), "sem a dica do iPhone");
     igual(await c.ev("document.querySelectorAll('#app input, #app form').length"), 0, "campo ou formulário no aviso");
-    ok(!t.includes("Criar minha conta") && !t.includes("Você foi convidado"), "o resto da tela não ficou escondido");
+    ok(!t.includes("Aceitar o convite") && !t.includes("Convite para o piloto"), "o resto da tela não ficou escondido");
     igual(await c.ev("performance.getEntriesByType('resource').filter((r) => r.name.includes('/auth/convite')).length"), 0, "gastou uma tentativa do convite");
   }, c);
   await passo("Instagram: Copiar link copia de verdade o link do convite", async () => {
@@ -378,7 +390,7 @@ async function conviteApp(c) {
   await passo("Safari de verdade: o mesmo link abre a tela do convite, sem o aviso", async () => {
     await c.send("Emulation.setUserAgentOverride", { userAgent: UA_SAFARI });
     await abrirConvite(c);
-    ok(await c.esperar("document.body.innerText.includes('Você foi convidado para o piloto do Ciclo')", 8000), "o convite não abriu no Safari");
+    ok(await c.esperar("document.body.innerText.includes('Seu treino, sua comida e seu descanso no mesmo lugar.')", 8000), "o convite não abriu no Safari");
     ok(!(await c.texto()).includes("abra este link no Safari"), "o aviso apareceu no Safari");
   }, c);
 }
