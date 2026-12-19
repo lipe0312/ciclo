@@ -43,7 +43,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-12", sha256: "da8fac8b09adb8aab6735fc91ab00f6c9dab412d440b1cc63eb3ec27bd5e8d3e", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-18", sha256: "634cc67d6d675a2c791a72e4d6de75a60ee1c8c7d1e064ff2fd5a6f5f0cc5937", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) só para montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhar com terceiros para outros fins.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -63,7 +63,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-18", sha256: "fbb97afdbe2cd8d58acdf0aa8db2b71e6e48934a38377ba1bce5aa9e1ecd11a4", publicadoEm: null,
+    doc: "medicao", versao: "2026-12-18", sha256: "8fc8bf04c927831aefff3a1ed4c7890e4ede0c614b687914fc811189e1aea514", publicadoEm: null,
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
@@ -102,6 +102,8 @@ export interface DefConsent {
 export type Catalogo = Record<ItemConsent, DefConsent>;
 
 const VERSAO_RASCUNHO = "2026-12-12";
+/** #377 Versão do texto da Política (rascunho) a que os itens de saúde e de transferência remetem. Itens desligados: ninguém aceitou ainda. */
+const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-18";
 /** #376 Versão da caixa dos Termos com a frase de saúde (texto em rotuloDaCaixa). Mudou a frase ou o rótulo → versão nova + selo novo. */
 export const TERMOS_CAIXA_VERSAO = "2026-12-18";
 const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
@@ -115,18 +117,18 @@ export const CATALOGO: Catalogo = {
     ] },
   privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true },
   aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_RASCUNHO, obrigatorio: true, reaceita: true },
-  saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_RASCUNHO,
+  saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO,
     obrigatorio: true, revogavel: true, reaceita: true, efeitoRevogar: "so_le_exporta_apaga" },
-  transferencia_internacional: { ...base, item: "transferencia_internacional", rotulo: "Transferência dos meus dados para fora do Brasil", doc: "privacidade", versao: VERSAO_RASCUNHO,
+  transferencia_internacional: { ...base, item: "transferencia_internacional", rotulo: "Transferência dos meus dados para fora do Brasil", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO,
     obrigatorio: true, revogavel: true, reaceita: true, efeitoRevogar: "so_le_exporta_apaga", operadores: operadoresDe("Cloudflare") },
   // transferências opcionais, cada uma pedida só ao ligar o recurso (desligadas até o dono publicar os textos)
-  transferencia_google: { ...base, item: "transferencia_google", rotulo: "Enviar meus dados ao Google para entrar com a conta Google", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+  transferencia_google: { ...base, item: "transferencia_google", rotulo: "Enviar meus dados ao Google para entrar com a conta Google", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("Google"), aoLigar: "Ao escolher entrar com a conta Google" },
-  transferencia_ia: { ...base, item: "transferencia_ia", rotulo: "Enviar meus dados à IA que eu conectar ou usar no Chat", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+  transferencia_ia: { ...base, item: "transferencia_ia", rotulo: "Enviar meus dados à IA que eu conectar ou usar no Chat", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("Anthropic", "OpenAI", "OpenRouter", "DeepSeek"), aoLigar: "Ao conectar uma IA ou usar o Chat" },
-  transferencia_off: { ...base, item: "transferencia_off", rotulo: "Enviar o texto do alimento ao Open Food Facts para achá-lo", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+  transferencia_off: { ...base, item: "transferencia_off", rotulo: "Enviar o texto do alimento ao Open Food Facts para achá-lo", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem" },
-  transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
+  transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa" },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true },
   medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-18", revogavel: true, efeitoRevogar: "apagar_detalhes" },
@@ -175,12 +177,12 @@ export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): str
 export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "termos@2026-12-18": "06ec7f5d626574d28b37f647b599435ee35c89401789656f8d8540f57f2d5403", // #376 a caixa dos Termos com a frase de saúde
   "aviso_saude@2026-12-12": "a92f78edd6f6c8266460740ea1f0a293f9319ec0d0a4443f93c9873c9122d826",
-  "saude_dados@2026-12-12": "033e77125f365039f4ecccec0734e6892c943eaa5a47956414ae3ba18e4710ec",
-  "transferencia_internacional@2026-12-12": "4373c8314823ee741e578d56fa18ee9458a86c4d48052fd79374b2724d69c625",
-  "transferencia_google@2026-12-12": "df3c47e244c410139ae4e1255c2d23dbbcd0461378198b409cf6fb4143d21107",
-  "transferencia_ia@2026-12-12": "07e9a0743b9847694ea1d05a78549c7103e0ff276491922970b9d1dccf015223",
-  "transferencia_off@2026-12-12": "78ae8526a734617aa3e621e22e6fcf29f2321575e5a6b4f497a16b20a3003032",
-  "transferencia_osm@2026-12-12": "a198f386dbf803ed01e672ca6682098876d03adbcfc60b257089880ae4a6b52b",
+  "saude_dados@2026-12-18": "ada3e8acef07a23e43c412407db5ceca7ae4aab4d94938eb400c904a9ddb8fb9",
+  "transferencia_internacional@2026-12-18": "a450505f3f5403412588021ec2e0d2d8f44ab0af880199e7eb545b9d608d1c4f",
+  "transferencia_google@2026-12-18": "7bc7a1f64890bac7fce71d36ef089840d60e1a965d865afdde8ced5fa4b97a13",
+  "transferencia_ia@2026-12-18": "27260c8be393f6ab6299525277ef9495c1b5fea861f46abfd5eaba1c1a02b698",
+  "transferencia_off@2026-12-18": "5a1e034d52508e4cba049d8d69a3573801ea97138f7e8a512ecdf5e39646e14e",
+  "transferencia_osm@2026-12-18": "6751dfd984f3378c9720dc8fabc3b424b184fff0b97f2f9e73a8d3f5c622602f",
   "medicao_detalhada@2026-12-18": "89782a83cdab427d0c491f19fae1a56bbc6dfc0d6a3aca88dff90f7b25c3aebd", // #377 texto da medição v2 (pessoas por dia, código do dia, piso de 5)
 };
 

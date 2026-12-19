@@ -191,7 +191,7 @@ test("A-c: hashDoItem só devolve o selo se ele bate com a caixa de AGORA; ligar
   assert.equal(hashDoItem("termos", rotuloMexido), null);
   // os outros selos seguem valendo com os textos publicados
   const pub = (await import("../src/consentimento.ts")).TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
-  assert.equal(hashDoItem("saude_dados", PUBLICADO, pub), SELOS_CONSENT["saude_dados@2026-12-12"]);
+  assert.equal(hashDoItem("saude_dados", PUBLICADO, pub), SELOS_CONSENT[`saude_dados@${CATALOGO.saude_dados.versao}`]);
 });
 
 test("A-d: o texto de retirar de cada item bate com validarRevogacao e consequenciaDeRevogar", async () => {

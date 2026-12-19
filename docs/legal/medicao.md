@@ -24,7 +24,7 @@ Para saber se o app funciona, contamos, **por dia**, quantas **pessoas** e quant
 - **Durante o dia**, para não contar a mesma pessoa duas vezes, cada conta tem um **código próprio**, derivado dela e de um segredo do servidor. Esse código é **dado pseudonimizado** (LGPD art. 12): não traz o seu nome, mas ainda se liga à sua conta.
 - **Quando o dia fecha** (em até cerca de **25 horas**), sobram **só os dois números** (pessoas e vezes) e os códigos são **apagados**: a partir daí **não guardamos nada que ligue o número à sua conta**. As cópias de segurança do banco seguem o prazo da [Política de privacidade](#privacidade). Apagar a conta apaga também o código do dia.
 - Um item usado por **menos de 5 pessoas** no dia **nunca é gravado** com o nome dele: ou entra junto com outros itens pequenos numa linha "outros" (se juntos somarem 5 pessoas), ou é descartado.
-- **Telas e passos de saúde não são medidos**: Comida, Corpo e o passo de dores ficam de fora, assim como botões como registrar dor ou comida.
+- **Telas e passos de saúde não são medidos**: Comida, Corpo, Diário, dores e como você se vê ficam de fora, assim como botões como registrar dor ou comida.
 - A contagem não depende de aceite e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
 
 ## 3. Medição detalhada: opcional
