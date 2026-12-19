@@ -5,7 +5,8 @@
 import type { ComponentChildren, FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { today } from "../../lib/store/index.ts";
+import { S, today } from "../../lib/store/index.ts";
+import { SERVER } from "../../lib/api/index.ts";
 import { mName } from "../../lib/store/regras.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
@@ -46,6 +47,18 @@ export function ConquistaNova() {
   const [D, set] = useState<FunctionComponent | null>(null);
   useEffect(() => { import("./conquista.tsx").then((m) => set(() => m.default), () => {}); }, []);
   return D ? <D /> : null;
+}
+
+/** #482 Os próximos passos (a regra é do core; o cartão e a folha da comida baixam à parte: o JS inicial está no teto). */
+export function ProximosPassosNoSlot({ passos }: { passos: C.ProximoPasso[] }) {
+  const [D, set] = useState<FunctionComponent<{ passos: C.ProximoPasso[] }> | null>(null);
+  useEffect(() => { import("./proximos-passos.tsx").then((m) => set(() => m.default), () => {}); }, []);
+  return D ? <D passos={passos} /> : null;
+}
+
+/** Os passos de agora (vazio = o cartão não existe). Antes do 1º valor (sem semana), ou com a lista adiada, nada. */
+export function passosDeAgora(checkup: "feito" | "pulado" | "nunca", semSemana: boolean, adiadoEm: string | null): C.ProximoPasso[] {
+  return C.proximosPassos(S.profile, { primeiroValor: !semSemana && (checkup !== "nunca" || !SERVER), checkup, gyms: S.gyms, adiadoEm, hoje: today });
 }
 
 /** #27 O lembrete do Diário (check-in, checkout, recap) baixa à parte como na casca; na Hoje ele é um aviso do slot. */

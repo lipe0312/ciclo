@@ -7,7 +7,7 @@ import { mondayOf } from "./checkin.ts";
 import { foodAverages } from "./comida.ts";
 import type { FoodEntry } from "./comida.ts";
 import { healthWeek, lastDays } from "./diario.ts";
-import { MUSCLES } from "./catalog.ts";
+import { EQUIPMENT, MUSCLES } from "./catalog.ts";
 
 const DAY = 864e5;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,6 +39,39 @@ export function cartaoCompletePerfil(i: { falta: number; adiadoEm: string | null
   if (i.falta <= 0) return "oculto";
   if (isIso(i.adiadoEm) && isIso(i.hoje) && diffDays(i.adiadoEm, i.hoje) < PERFIL_ADIA_DIAS) return "oculto";
   return "mostrar";
+}
+
+// ---------- #482 Seus próximos passos ----------
+/** Os aparelhos com que a academia dos Primeiros passos nasce (a pessoa ajusta depois em Academias). */
+export const EQUIP_ACADEMIA_PADRAO: readonly string[] = EQUIPMENT.map((e) => e.id).filter((e) => !["hack", "kettle", "scott", "roscamaq", "tricmaq", "pantsent"].includes(e));
+export type PassoId = "ia" | "aparelhos" | "comida" | "perfil";
+/** `href` leva à tela; sem `href`, `acao` diz o que o app abre ali mesmo (a folha das 3 opções da comida). */
+export interface ProximoPasso { id: PassoId; icone: string; titulo: string; texto: string; cta: string; href: string | null; acao?: "folha-comida" }
+export interface ProximosPassosCtx {
+  /** a semana já existe (o 1º valor foi entregue); antes disso os Primeiros passos ainda não terminaram */
+  primeiroValor: boolean; checkup: "feito" | "pulado" | "nunca";
+  gyms: readonly { id: string; name: string; kind?: string; equipment: readonly string[] }[];
+  adiadoEm: string | null; hoje: string;
+}
+const MAX_PASSOS = 3;
+const mesmoConjunto = (a: readonly string[], b: readonly string[]) => a.length === b.length && b.every((x) => a.includes(x));
+const iaVazia = (ia: unknown) => { const o = ia as { usa?: unknown[]; principal?: unknown } | null | undefined; return !o || typeof o !== "object" || (!(o.usa?.length) && !o.principal); };
+const modoVazio = (d: unknown) => { const m = (d as { mode?: unknown } | null | undefined)?.mode; return m == null || m === ""; };
+/** Academia que nasceu do padrão dos Primeiros passos e ninguém tocou: mesmo id, nome e aparelhos de lá. */
+const academiaDoPadrao = (g: ProximosPassosCtx["gyms"][number]) => g.id === "acad1" && g.name === "Academia 1" && g.kind !== "casa" && mesmoConjunto(g.equipment, EQUIP_ACADEMIA_PADRAO);
+
+/** O que ainda falta depois do 1º valor: até 3 itens, em ordem fixa (IA, aparelhos, comida, Perfil de treino); cada um só enquanto falta a
+ *  resposta. "Lembrar depois" esconde a lista por `PERFIL_ADIA_DIAS`. Nada que a pessoa já respondeu volta. */
+export function proximosPassos(perfil: Record<string, any> | null | undefined, c: ProximosPassosCtx): ProximoPasso[] {
+  if (!c.primeiroValor) return [];
+  if (isIso(c.adiadoEm) && isIso(c.hoje) && diffDays(c.adiadoEm, c.hoje) < PERFIL_ADIA_DIAS) return [];
+  const p = perfil ?? {};
+  const out: ProximoPasso[] = [];
+  if (iaVazia(p.ia)) out.push({ id: "ia", icone: "sparkles", titulo: "Conectar a sua IA", texto: "Para o Chat responder e montar com você.", cta: "Conectar", href: "#perfil/ia" });
+  if (c.gyms.some(academiaDoPadrao)) out.push({ id: "aparelhos", icone: "building-2", titulo: "Confira os aparelhos da sua academia", texto: "Começou com os mais comuns. Tire o que não tem.", cta: "Conferir", href: "#academias" });
+  if (modoVazio(p.diet)) out.push({ id: "comida", icone: "utensils", titulo: "Como você quer registrar a comida?", texto: "Escolha uma das 3 opções.", cta: "Escolher", href: null, acao: "folha-comida" });
+  if (c.checkup === "pulado") out.push({ id: "perfil", icone: "sliders-horizontal", titulo: "Completar o Perfil de treino", texto: "Você pulou o checkup. Responda quando quiser.", cta: "Completar", href: "#perfil" });
+  return out.slice(0, MAX_PASSOS);
 }
 
 // ---------- caminho de evolução ----------
