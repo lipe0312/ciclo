@@ -20,7 +20,7 @@ import "./conta.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { Grupo } from "./grupo.tsx";
-import { TEMAS } from "@ciclo/core";
+import * as C from "@ciclo/core";
 import { assinar, preferencia } from "../../lib/aparencia/index.ts";
 
 // #138 Segurança e Pessoas baixam ao abrir (fora do JS inicial); com o menu da Conta aberto, baixam no ócio para o service worker guardar.
@@ -40,9 +40,11 @@ const ITENS: { id: string; nm: string; desc?: string; icon: string; grupo: strin
   { id: "privacidade", nm: "Privacidade", desc: "Termos e o que você autorizou", icon: "book", grupo: "Dados" },
   { id: "dados", nm: "Seus dados", desc: "Exportar e apagar", icon: "copy", grupo: "Dados" },
 ];
-const MODO: Record<string, string> = { sistema: "automático", claro: "claro", escuro: "escuro" };
+const MODO: Record<string, string> = { sistema: "do aparelho", claro: "claro", escuro: "escuro" };
 /** "Reishi · escuro": o tema e o modo que a tela já pintou (lib/aparencia), sem ir ao servidor. */
-const resumoAparencia = () => { const p = preferencia(); return `${TEMAS.find((t) => t.id === p.tema)?.nome ?? ""} · ${MODO[p.modo] ?? p.modo}`; };
+/** Sua IA: o nome da principal (ou a única que a pessoa usa); sem nenhuma, "nenhuma". */
+const resumoIa = () => { const ia = S.profile?.ia; const p = C.principalIa(ia), u = ia?.usa.find((x) => x.provedor === p) ?? ia?.usa[0]; return u ? C.nomeIa(u) : "nenhuma"; };
+const resumoAparencia = () => { const p = preferencia(); return `${C.TEMAS.find((t) => t.id === p.tema)?.nome ?? ""} · ${MODO[p.modo] ?? p.modo}`; };
 
 export default function Conta({ route }: { route: Route }) {
   const [acc, setAcc] = useState<Account | null>(null);
@@ -55,7 +57,14 @@ export default function Conta({ route }: { route: Route }) {
     const r = await api<{ account: Account; setupPendente?: boolean; emailTrocadoEm?: number | null }>("GET", "/api/account");
     setAcc(r.account); setSetup(!!r.setupPendente); setTrocadoEm(r.emailTrocadoEm ?? null);
   };
+  // #558 valores à direita das linhas: aparelhos conectados e autorizações aceitas (só leitura; sem rede, a linha fica sem valor)
+  const [resumo, setResumo] = useState<{ aparelhos?: number; autorizacoes?: number }>({});
   useEffect(() => { if (SERVER) { load().catch(() => setErro("Não deu para carregar a conta.")); preloadNoOcio([Seguranca, Pessoas]); } }, []);
+  useEffect(() => {
+    if (!SERVER) return;
+    api<{ sessions?: unknown[] }>("GET", "/api/account/devices").then((d) => setResumo((r) => ({ ...r, aparelhos: d.sessions?.length }))).catch(() => {});
+    api<{ itens?: { estado?: string }[] }>("GET", "/api/account/consents").then((c) => setResumo((r) => ({ ...r, autorizacoes: c.itens?.filter((i) => i.estado === "aceito").length }))).catch(() => {});
+  }, []);
   const sub = route.parts[0] ?? "";
   // #133 #conta/chat e #conta/chaves são redirecionadas pelo roteador (canonico) antes de chegar aqui
 
@@ -78,6 +87,12 @@ export default function Conta({ route }: { route: Route }) {
     : ativo === "dados" ? <Sub titulo="Seus dados" sub="Baixar ou apagar tudo o que o app guarda sobre você."><DadosDaConta dona={dona} /></Sub>
     : <Sub titulo="Aparência" sub="Vale em todos os aparelhos desta conta."><Aparencia conta={acc?.id} /></Sub>;
   const grupos = [...new Set(visiveis.map((i) => i.grupo))];
+  const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+  const VALOR: Record<string, (() => string | undefined) | undefined> = {
+    perfil: () => acc?.name ?? undefined, aparencia: resumoAparencia, ia: resumoIa,
+    seguranca: resumo.aparelhos == null ? undefined : () => plural(resumo.aparelhos!, "aparelho", "aparelhos"),
+    privacidade: resumo.autorizacoes == null ? undefined : () => plural(resumo.autorizacoes!, "autorização", "autorizações"),
+  };
 
   return <div class="conta conta-md-raiz" data-detalhe={sub ? "1" : "0"}>
     <div class="mestre-detalhe conta-md">
@@ -97,7 +112,7 @@ export default function Conta({ route }: { route: Route }) {
         {grupos.map((g) => <Grupo key={g} titulo={g} nav>
           {visiveis.filter((i) => i.grupo === g).map((i) => <Linha key={i.id} href={i.id === "ia" ? "#perfil/ia" : `#conta/${i.id}`} atual={i.id === ativo}
             icone={i.icon === "esporos" ? <Esporos px={22} cls="tm-esporos-i lin-ic" /> : i.icon} titulo={i.nm}
-            sub={i.id === "perfil" ? undefined : i.desc} valor={i.id === "aparencia" ? resumoAparencia() : i.id === "perfil" ? acc?.name ?? undefined : undefined} />)}
+            sub={VALOR[i.id] ? undefined : i.desc} valor={VALOR[i.id]?.()} />)}
         </Grupo>)}
         <Botao v="perigo" grande cheio onClick={() => void sair()}>Sair</Botao>
       </div>

@@ -71,7 +71,8 @@ export function SeusDados({ donaComOutras, admin = false, conta, principal = fal
         ? <div class="note warn"><Icon id="warn" /><span>Você é o dono do app: apague ou passe as outras contas antes. Enquanto houver outras pessoas, ninguém mais administraria convites e resets.</span></div>
         : <>{erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
           <BotaoPerigo cls="full" rotulo={busy ? "Apagando…" : <><Icon id="trash-2" />Apagar minha conta</>} nome="Apagar minha conta" armado="Toque de novo para apagar tudo" disabled={busy}
-            aviso="Sem volta: apaga tudo agora. Ainda pede o Face ID. Toque de novo em 3 s para seguir." onConfirmar={() => void apagar()} /></>}
+            aviso="Sem volta: apaga tudo agora. Ainda pede o Face ID. Toque de novo em 3 s para seguir." onConfirmar={() => void apagar()} />
+          <p class="small sub dd-dica">Segure 0,8 s ou toque 2 vezes em 3 s.</p></>}
     </Cartao>
   </div>;
 }

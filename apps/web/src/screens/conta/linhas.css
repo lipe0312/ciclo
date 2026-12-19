@@ -18,3 +18,22 @@
 /* o controle no lugar do valor (Liga, Menu ⋯, botão curto): fica à direita, sem o tom de apoio */
 .lin-ctrl{flex:none;display:flex;align-items:center;gap:var(--sp-2);margin-left:auto}
 .lin-ctrl .botao{min-height:var(--alvo)}
+/* #558 Seus dados (Conta e re-aceite, que importa dados.tsx → este arquivo): o cartão da cópia some quando não há nada dele; a zona de
+   perigo tem a borda do perigo; texto e botões com respiro; o botão de perigo na largura toda */
+.dd-extra:empty,.dd .conta-sec.dd-extra:empty{display:none}
+.cartao.dd-perigo:not(.vidro){border-color:color-mix(in srgb,var(--bad) 45%,var(--borda))}
+.dd .conta-sec{display:flex;flex-direction:column;gap:var(--sp-3)}
+.dd .conta-sec>h2,.dd .conta-sec>p{margin:0}
+.dd .conta-sec>.botao,.dd .conta-sec>.botao-icone{margin-top:var(--sp-1)}
+.botao.full{width:100%}
+.dd-dica{margin:0;text-align:center}
+.dois-toques:has(.armado)~.dd-dica,.dois-toques:has(.segurando)~.dd-dica{display:none}
+/* #558 campo de ajuste (rótulo em cima, controle na largura toda) e o gatilho do Menu no lugar do valor da Linha: Perfil e Conta */
+.aj-campo{display:grid;gap:var(--sp-2)}
+.aj-campo>.f{margin:0}
+.aj-campo .seg{width:100%}
+.aj-campo .seg>button{flex:1}
+.aj-menu-b{display:inline-flex;align-items:center;gap:var(--sp-1);min-height:var(--alvo);min-width:var(--alvo);padding:0 var(--sp-1);border:0;background:none;color:var(--txt);font:inherit;font-weight:600;cursor:pointer;border-radius:var(--r-btn)}
+.aj-menu-b:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.aj-menu-b svg{width:18px;height:18px;color:var(--sub)}
+.seg.ap-modo>button{white-space:nowrap;padding-inline:var(--sp-1)}

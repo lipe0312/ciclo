@@ -58,9 +58,5 @@
 @container casca (min-width:820px){.conta-detalhe .conta-voltar{display:none}}
 .dois-toques{display:contents}
 /* botão de perigo parado: legível (≥ 3:1) e o motivo vai escrito no rótulo */
-/* #558 (D-06) Seus dados: o cartão da cópia some quando não há nada dele (staging e token ficam ocultos fora do caso); a zona de perigo
-   tem a borda do perigo e o botão na largura toda */
-.dd-extra:empty{display:none}
-.cartao.dd-perigo:not(.vidro){border-color:color-mix(in srgb,var(--bad) 45%,var(--borda))}
 .conta-detalhe>.conta{display:flex;flex-direction:column;gap:var(--sp-4)}
 .conta-detalhe>.conta>h1{margin:0}
