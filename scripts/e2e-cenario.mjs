@@ -931,7 +931,12 @@ async function navegacao(c) {
   }, c);
   await passo("#525 Hoje: 'Trocar dia' abre a folha com 4 opções em rádio e um só .pri (falha se o botão não aparecer)", async () => {
     // garante o dia: hoje precisa ter treino aberto (no cenário semi o dia de hoje está sempre aberto); a Hoje relê a semana ao abrir
-    await c.ev(`(async () => { const d = ${hojeSP}; await fetch('/api/week/day/' + d, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'gerar', today: d, opts: {} }) }); })()`);
+    // gerar vira treino também o dia de folga (fim de semana); exige 200 para o passo conferir de verdade
+    const gerado = await c.ev(`(async () => { const d = ${hojeSP}; const r = await fetch('/api/week/day/' + d, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'gerar', today: d, opts: {} }) });
+      const w = (await r.json()).week; return { status: r.status, dia: w?.days?.find((x) => x.date === d)?.status }; })()`);
+    igual(gerado, { status: 200, dia: "hoje" }, "gerar o treino de hoje pela API do cenário");
+    // a página já está em #hoje (passo anterior): sem recarregar, o app segue com a semana lida antes do POST (hoje de folga no fim de semana)
+    await c.recarregar();
     await c.abrir(`${BASE}/#hoje`); ok(await c.esperar("location.hash === '#hoje' && (document.querySelector('#app')?.innerText ?? '').includes('Ver semana inteira')", 10000), "o Hoje não carregou");
     const trocar = "[...document.querySelectorAll('.hm-semana button')].find((b) => b.textContent.trim() === 'Trocar dia')";
     ok(await c.esperar(`!!${trocar}`, 8000), "o botão 'Trocar dia' não apareceu (o cenário deveria ter treino aberto hoje)");

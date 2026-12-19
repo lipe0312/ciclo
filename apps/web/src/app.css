@@ -329,7 +329,9 @@ textarea.input{min-height:84px;resize:vertical}
 .sw-sec{background:repeating-linear-gradient(45deg,var(--acc) 0 3px,var(--hatch) 3px 6px)}
 .micwrap{display:inline-flex;flex-direction:column;gap:var(--sp-1);flex:none}
 /* #557 o topo do Treino e da Semana é o título seletor (lib/ui/titulo-seletor.tsx) */
-.abas-treino{margin-bottom:var(--sp-3b)}
+.tit-sel.abas-treino{margin-bottom:var(--sp-2b)}
+/* #557 o nome do treino do dia é h2 (o h1 é o título seletor), com o tamanho de antes */
+.tr-nome{font-size:clamp(28px,7.2vw,32px);font-weight:700}
 .searchbox{position:relative}
 .searchbox svg{position:absolute;left:12px;top:12px;color:var(--sub)}
 .searchbox .input{padding-left:var(--sp-8)}

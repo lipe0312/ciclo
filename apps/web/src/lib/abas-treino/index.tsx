@@ -11,6 +11,6 @@ const ABAS: [AbaTreino, string, string][] = [
 ];
 
 export function AbasTreino({ atual }: { atual: AbaTreino }) {
-  return <TituloSeletor cls="abas-treino" titulo="Treino" rotulo="Vistas do Treino" atual={atual} vistas={ABAS.map(([id, rotulo]) => ({ id, rotulo }))}
+  return <TituloSeletor como="h1" cls="abas-treino" titulo="Treino" rotulo="Vistas do Treino" atual={atual} vistas={ABAS.map(([id, rotulo]) => ({ id, rotulo }))}
     onEscolher={(id) => go(ABAS.find(([a]) => a === id)![2])} />;
 }
