@@ -8,13 +8,14 @@
 // Primeiro acesso do dono: o CÓDIGO de configuração e o e-mail vêm SEMPRE antes de tudo (conferidos no servidor antes de avançar).
 // Aberto dentro de Instagram/Facebook/TikTok…: só o aviso "abra no Safari/Chrome" (aviso-app.tsx). O botão fica logo abaixo dos campos
 // (no fluxo da página): o teclado do iPhone não cobre.
+// #433 (D-05, só o visual): o convite com a marca, a frase e um .pri de 56 px no terço de baixo; cada passo com Voltar, "Passo N de 3 · …"
+// e ×; Continuar nunca fica apagado: com algo faltando, o erro aparece em linha embaixo do campo ou da caixa e a tela rola até o primeiro.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { HttpError, SERVER, api } from "../../lib/api/index.ts";
-import { Icon } from "../../lib/ui/index.tsx";
 import { AvisoApp } from "./aviso-app.tsx";
-import { Codigos } from "./codigos.tsx";
+import { CodigosPasso } from "./codigos.tsx";
 import { SegundoJeito } from "./segundo-jeito.tsx";
 import { Instalar } from "./instalar.tsx";
 import { Tema } from "./tema.tsx";
@@ -24,18 +25,20 @@ import { conviteSemSaida, erroCadastro, erroConferir, quandoVence, restante, sel
 import { criarPasskey, temPasskey } from "./webauthn.ts";
 import { CATALOGO, corpoDoCadastro, faltaNoPasso, passoPronto, passosVigentes } from "@ciclo/core/consentimento";
 import type { Catalogo, Escolhas, ItemConsent, PassoAceite } from "@ciclo/core/consentimento";
-import { ConteudoPasso, tituloPasso } from "./aceite-passos.tsx";
-import { BotaoIcone } from "../../lib/ui/botao.tsx";
+import { ConteudoPasso, palavraPasso, tituloPasso } from "./aceite-passos.tsx";
+import { Casca, Dicas, ErroEn, FecharEn, FRASE, O_QUE_FAZ, TopoEn, useLargo } from "./casca.tsx";
+import { IcEn } from "./en-icones.tsx";
+import { Marca } from "../../lib/marca/index.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 import "./entrar.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 
 interface Preview { reset: boolean; admin?: boolean; nome: string | null; emailMascarado: string | null; por: string; expiresAt: number; fimTestes?: string | null }
 type Etapa = "convite" | "boas" | "setup" | "conta" | PassoAceite | "entrar" | "faceid" | "codigos" | "tema" | "segundo" | "instalar";
-/** Texto curto do que falta num passo do aceite (a caixa que ainda não foi marcada). */
-const FALTA: Partial<Record<ItemConsent, string>> = {
-  termos: "marcar os Termos do piloto", privacidade: "marcar a Política de privacidade", saude_dados: "marcar o consentimento", transferencia_internacional: "marcar a autorização",
-  aviso_saude: "marcar o aviso de saúde", maior18: "marcar a caixa de 18 anos", medicao_detalhada: "escolher Aceitar ou Agora não",
-};
+/** #433 a palavra de cada etapa da conta no topo ("Passo 1 de 3 · Conta"). */
+const PALAVRA: Partial<Record<Etapa, string>> = { setup: "Código", conta: "Conta", entrar: "Acesso", boas: "Acesso novo", faceid: "Acesso novo" };
 function irPara(h: string) { location.hash = h; location.reload(); }
 
 /** `catalogo` só os testes trocam (o "depois de publicar"): em produção é o do core, o mesmo do servidor. */
@@ -59,15 +62,16 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   const [agora, setAgora] = useState(Date.now());
   const titulo = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const [sair, setSair] = useState(false);
-  const [guardou, setGuardou] = useState(false); // #376 o × dos códigos só fecha depois de "Já guardei os códigos" // #376 o × pede confirmação: o que foi preenchido se perde
+  const [sair, setSair] = useState(false); // #376 o × pede confirmação: o que foi preenchido se perde
+  const [tentou, setTentou] = useState(false); // #433 tocou em Continuar com algo faltando: o erro aparece em linha, embaixo do que falta
+  const largo = useLargo();
 
   useEffect(() => {
     if (modo !== "convite" || !codigo || noApp.app) return;
     api<Preview>("POST", "/auth/convite", { convite: codigo }).then((p) => { setPrev(p); setEtapa(p.reset ? "boas" : "convite"); setF((x) => ({ ...x, nome: p.reset ? "" : p.nome ?? "" })); })
       .catch((e) => setFatal(e instanceof HttpError && e.status < 500 && e.status !== 429 ? e.message : e instanceof HttpError ? erroCadastro(e) : "Sem conexão. Abra o link de novo quando tiver internet."));
   }, [codigo]);
-  useEffect(() => { titulo.current?.focus(); setErro(""); setSair(false); }, [etapa]);
+  useEffect(() => { titulo.current?.focus({ preventScroll: true } as FocusOptions); setErro(""); setSair(false); setTentou(false); }, [etapa]);
   // a contagem do convite anda sozinha (a cada 30 s basta: ela mostra dias, horas e minutos)
   useEffect(() => {
     if (modo !== "convite" || noApp.app) return;
@@ -88,7 +92,15 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   const vencido = !!prev && prev.expiresAt - agora <= 0;
   const nomeOk = !!C.nomeValido(f.nome) && !!C.sobrenomeValido(f.sobrenome);
   const dadosOk = !!C.emailValido(f.email) && nomeOk;
-  const faltaDados = [!C.emailValido(f.email) && "o e-mail", !nomeOk && "nome e sobrenome"].filter(Boolean) as string[];
+  /** #433 os campos que faltam na etapa, na ordem da tela: [id do campo, o que fazer]. O erro aparece em linha depois de tocar em Continuar. */
+  const invalidos: [string, string][] = etapa === "setup" ? [
+    ...(f.setup.trim().length < 16 ? [["cad-setup", "O código tem pelo menos 16 caracteres."] as [string, string]] : []),
+    ...(!C.emailValido(f.email) ? [["cad-email", "Digite o seu e-mail de dono."] as [string, string]] : []),
+  ] : etapa === "conta" ? [
+    ...(modo !== "dono" && !C.emailValido(f.email) ? [["cad-email", "Digite o e-mail que recebeu o convite."] as [string, string]] : []),
+    ...(!C.nomeValido(f.nome) ? [["cad-nome", "Digite o seu nome."] as [string, string]] : []),
+    ...(!C.sobrenomeValido(f.sobrenome) ? [["cad-sobre", "Digite o seu sobrenome."] as [string, string]] : []),
+  ] : [];
   const aceiteOk = passos.every((p) => passoPronto(p, esc));
   const contaPronta = dadosOk && aceiteOk && (!robo || !!token);
   const passoOk = (e: Etapa) => { const d = defPasso(e); return !!d && passoPronto(d, esc); };
@@ -146,134 +158,147 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
     }
   };
 
-  if (noApp.app) return <AvisoApp info={noApp} link={`${location.origin}/${codigo ? `#convite/${codigo}` : ""}`} />;
-  if (fatal) return <div class="entrar"><div class="note entrar-erro" role="alert"><Icon id="warn" />{fatal}</div>
-    <p class="sub">Sem convite válido? Peça um novo a quem administra o app.</p>
-    <Botao onClick={onSair}><Icon id="back" />Voltar ao início</Botao></div>;
-  if (modo === "convite" && !prev) return <div class="entrar" aria-busy="true"><p class="sub">Abrindo o convite…</p></div>;
 
-  const aviso = erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>;
+  if (noApp.app) return <Casca><AvisoApp info={noApp} link={`${location.origin}/${codigo ? `#convite/${codigo}` : ""}`} /></Casca>;
+  if (fatal) return <Casca><div class="en-intro"><h1>Este convite não abre</h1><ErroEn>{fatal}</ErroEn>
+    <p class="sub">Sem convite válido? Peça um novo a quem administra o app.</p></div>
+    <div class="en-pe"><Botao grande cheio onClick={onSair}><IcEn nome="voltar" />Voltar ao início</Botao></div></Casca>;
+  if (modo === "convite" && !prev) return <Casca><div class="en-intro" aria-busy="true"><p class="sub">Abrindo o convite…</p></div></Casca>;
+
+  const aviso = erro && <ErroEn>{erro}</ErroEn>;
   const verificacao = robo && siteKey && <Turnstile key={tsVez} siteKey={siteKey} invisivel onToken={setToken} onErro={() => setErro("Não deu para carregar a verificação contra robôs. Confira a internet e tente de novo.")} />;
-  /** #376 Continuar com algo faltando no passo do aceite: rola e põe o foco na primeira caixa (ou escolha) que falta. */
-  const focarFalta = () => {
+  /** #376/#433 Continuar com algo faltando: rola e põe o foco no primeiro campo ou caixa (ou escolha) que falta. Roda depois de o erro aparecer. */
+  const focarFalta = () => setTimeout(() => {
     const d = defPasso(etapa), item = d && faltaNoPasso(d, esc)[0];
-    if (!item) return;
     const raiz = formRef.current as (HTMLFormElement & { querySelector?: HTMLFormElement["querySelector"] }) | null;
-    const el = raiz?.querySelector?.<HTMLElement>(item === "medicao_detalhada" ? ".cad-seg button" : `input[data-item="${item}"]`);
+    const sel = item ? (item === "medicao_detalhada" ? ".cad-seg button" : `input[data-item="${item}"]`) : invalidos[0] ? `#${invalidos[0][0]}` : null;
+    const el = sel ? raiz?.querySelector?.<HTMLElement>(sel) : null;
     el?.scrollIntoView?.({ block: "center" }); el?.focus?.();
-  };
-  const cta = (label = "Continuar") => <Botao v="pri" grande cheio type="submit" disabled={busy || !pode[etapa]}>{label}<Icon id="arrow" /></Botao>;
+  }, 0);
+  const cta = (label = "Continuar") => <Botao v="pri" grande cheio type="submit" disabled={busy}>{label}</Botao>;
+  /** O formulário de cada etapa: Continuar nunca fica apagado (P9); com algo faltando, mostra o erro em linha e leva até ele. */
   const form = (onOk: () => void, conteudo: ComponentChildren) =>
-    <form class="cad-form" onSubmit={(e) => { e.preventDefault(); if (pode[etapa] && !busy) onOk(); }} noValidate>{conteudo}</form>;
+    <form ref={formRef} class="cad-form" noValidate onSubmit={(e) => { e.preventDefault(); if (busy) return; if (pode[etapa]) onOk(); else if (invalidos.length || defPasso(etapa)) { setTentou(true); focarFalta(); } }}>{conteudo}</form>;
+  /** Um campo de 16 px com o rótulo em cima e o erro em linha embaixo. */
+  const campo = (id: string, rotulo: string, input: (p: { id: string; class: string; "aria-invalid"?: boolean; "aria-describedby"?: string }) => ComponentChildren, dica?: ComponentChildren) => {
+    const msg = tentou ? invalidos.find(([i]) => i === id)?.[1] : undefined;
+    return <div class={`en-campo${msg ? " inv" : ""}`}>
+      <label class="f" for={id}>{rotulo}</label>
+      {input({ id, class: "input", "aria-invalid": msg ? true : undefined, "aria-describedby": msg ? `${id}-er` : dica ? `${id}-d` : undefined })}
+      {dica && !msg && <p id={`${id}-d`} class="small sub">{dica}</p>}
+      {msg && <ErroEn id={`${id}-er`}>{msg}</ErroEn>}
+    </div>;
+  };
 
   // #398 passo 2 de 3: tela própria (cabeçalho, prévia e rodapé de vidro), logo depois dos códigos; Pular e Continuar seguem para o 2º jeito
-  // #376 o × só antes de a conta existir (dos códigos em diante não há o que perder)
-  const podeSair = !["codigos", "tema", "segundo", "instalar"].includes(etapa);
-  if (etapa === "tema") return <Tema conta={contaNova} onFim={() => setEtapa("segundo")} />;
+  // #376 o × de sair do cadastro só antes de a conta existir (dos códigos em diante não há o que perder)
+  if (etapa === "tema") return <Tema conta={contaNova} onFim={() => setEtapa("segundo")} onVoltar={() => setEtapa("codigos")} />;
+  if (etapa === "segundo") return <Casca etapa={2}><SegundoJeito google={google && SERVER} onFim={() => (appInstalado() ? irPara("#hoje") : setEtapa("instalar"))} /></Casca>;
+  if (etapa === "instalar") return <Casca etapa={2}><Instalar contexto="cadastro" onFim={() => irPara("#hoje")} /></Casca>;
+  // #376 nos códigos a conta já existe: o × leva ao app (não apaga nada), só depois de a pessoa marcar que guardou os códigos
+  if (etapa === "codigos") return <Casca etapa={1}><CodigosPasso codigos={codigos} rotulo={reset ? "Acesso recuperado" : "Conta criada"} okLabel={reset ? "Abrir o app" : "Continuar"}
+    onOk={() => (reset ? irPara("#hoje") : setEtapa("tema"))} onFechar={() => irPara("#hoje")} /></Casca>;
 
-  return <div class="entrar cad">
-    <div class="cad-top">
-      <Botao v="texto" onClick={anterior} disabled={busy || etapa === "codigos" || etapa === "segundo" || etapa === "instalar"}><Icon id="back" />Voltar</Botao>
-      <span class="small sub num cad-passo" aria-hidden="true">{reset ? `${i + 1} de ${etapas.length}` : "Passo 1 de 3"}</span>
-      {podeSair && <BotaoIcone icone="x" rotulo="Sair do cadastro" onClick={() => setSair(true)} disabled={busy} />}
-      {etapa === "codigos" && <BotaoIcone icone="x" rotulo="Fechar e abrir o app" onClick={() => setSair(true)} />}
-    </div>
-    {/* #376 nos códigos a conta já existe: o × leva ao app (não apaga nada), só depois de a pessoa confirmar que guardou os códigos */}
-    {sair && etapa === "codigos" && <div class="note warn cad-sair" role="alertdialog" aria-label="Fechar e abrir o app">
-      <Icon id="warn" /><div><p>A sua conta já foi criada. Os códigos não aparecem de novo: confirme que guardou antes de fechar.</p>
-        <label class="cad-check"><input type="checkbox" checked={guardou} onChange={(e) => setGuardou(e.currentTarget.checked)} /><span>Já guardei os códigos</span></label>
-        <div class="cad-sair-bt"><Botao v="pri" disabled={!guardou} onClick={() => irPara("#hoje")}>Fechar e abrir o app</Botao><Botao v="texto" onClick={() => setSair(false)}>Voltar aos códigos</Botao></div></div>
-    </div>}
-    {sair && etapa !== "codigos" && <div class="note warn cad-sair" role="alertdialog" aria-label="Sair do cadastro">
-      <Icon id="warn" /><div><p>Sair agora? O que você preencheu e marcou se perde. O convite continua valendo.</p>
-        <div class="cad-sair-bt"><Botao v="perigo" onClick={onSair}>Sair e perder o progresso</Botao><Botao v="texto" onClick={() => setSair(false)}>Continuar o cadastro</Botao></div></div>
-    </div>}
-    <div class="pp-bar" role="progressbar" aria-label={reset ? "Progresso da recuperação" : "Cadastro: passo 1 de 3"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
-    <p class="kicker cad-kicker num">{defPasso(etapa) ? `Consentimento ${PASSOS.indexOf(etapa) + 1} de ${PASSOS.length}` // #376 os passos do aceite contam entre si
-      : modo === "dono" ? "Primeiro acesso" : reset ? "Recupere o acesso" : prev?.admin ? "Conta de administração" : "Crie sua conta no Ciclo"}</p>
-
-    {etapa === "convite" && prev && form(proxima, <>
-      <h1 ref={titulo} tabIndex={-1}>Você foi convidado para o piloto do Ciclo</h1>
-      <p class="sub"><b>{prev.por}</b> te convidou{prev.nome ? `, ${prev.nome}` : ""}. {seloPiloto(prev.fimTestes)}.</p>
-      <div class="cad-validade" role="timer" aria-label="Validade do convite">
-        <p>Este convite vale até <b>{quandoVence(prev.expiresAt)}</b></p>
-        <p class={`small num ${vencido ? "entrar-erro" : "sub"}`}>{vencido ? "O convite venceu. Peça um novo a quem te convidou." : `Faltam ${restante(prev.expiresAt, agora)}`}</p>
+  // O convite (link aberto, conta nova): marca, a frase, o que o app faz, a validade e um .pri de 56 px no terço de baixo
+  if (etapa === "convite" && prev) {
+    const comGoogleTxt = google && SERVER ? "entra com Face ID, digital ou Google" : "entra com Face ID ou digital";
+    const falta = <span class={vencido ? "entrar-erro" : undefined}>{vencido ? "O convite venceu. Peça um novo a quem te convidou." : `Faltam ${restante(prev.expiresAt, agora)}`}</span>;
+    return <Casca>{form(proxima, <>
+      {!largo && <Marca cls="en-marca-g" />}
+      <div class="en-intro en-conv">
+        <p class="kicker">{prev.admin ? "Convite para a administração" : "Convite para o piloto"}</p>
+        <h1 ref={titulo} tabIndex={-1}>{largo ? "Você recebeu um convite" : FRASE}</h1>
+        <p class="sub"><b>{prev.por}</b>{` convidou você${prev.nome ? `, ${prev.nome}` : ""}. ${largo ? "" : `O convite vale até ${quandoVence(prev.expiresAt)}.`}`}</p>
       </div>
-      <ul class="cad-frases">
-        <li>O Ciclo monta a sua semana de treino e ajusta quando a sua rotina muda.</li>
-        <li>Você registra treino, comida e dores, e acompanha a sua evolução.</li>
-        <li>Seus dados de saúde servem só para o seu treino: sem venda e sem anúncio.</li>
-      </ul>
+      {largo ? <Cartao tag="section" cls="linhas en-conv-c" role="timer" aria-label="Validade do convite">
+        <Linha icone={<IcEn nome="calendario" />} titulo={`Vale até ${quandoVence(prev.expiresAt)}`} sub={<>{falta} · um convite, uma conta</>} />
+        <Linha icone={<IcEn nome="relogio" />} titulo="Cerca de 2 minutos" sub="conta, tema e perfil de treino" />
+        <Linha icone={<IcEn nome="cadeado" />} titulo="Sem senha" sub={comGoogleTxt} />
+      </Cartao> : <>
+        <p class="small sub num en-falta" role="timer" aria-label="Validade do convite">{falta}</p>
+        <Dicas itens={O_QUE_FAZ} />
+      </>}
+      <p class="small sub">{seloPiloto(prev.fimTestes)}.</p>
       <p class="small"><a class="link44" href="#seguranca" target="_blank" rel="noopener">Por que é seguro</a></p>
-      {cta("Criar minha conta")}
-    </>)}
+      <div class="en-pe">
+        {vencido && <ErroEn>O convite venceu. Peça um novo a quem te convidou.</ErroEn>}
+        <Botao v="pri" grande cheio type="submit" disabled={busy || vencido}>Aceitar o convite</Botao>
+        <Botao v="texto" cheio cls="en-centro" onClick={onSair}>Já tenho conta · Entrar</Botao>
+      </div>
+    </>)}</Casca>;
+  }
+
+  // O resto da conta (passo 1 de 3): topo com Voltar, a contagem e a barra, e o ×
+  const passo1: Etapa[] = etapas.filter((e) => e !== "convite" && e !== "codigos" && e !== "boas" && e !== "faceid");
+  const k = passo1.indexOf(etapa), dp = defPasso(etapa);
+  const rotulo = reset ? `Passo ${i + 1} de ${etapas.length} · ${PALAVRA[etapa] ?? "Acesso novo"}` : `Passo 1 de 3 · ${dp ? palavraPasso(dp) : PALAVRA[etapa] ?? "Conta"}`;
+  const topo = <TopoEn voltar={anterior} voltarOff={busy} n={reset ? undefined : 1} frac={k < 0 ? 100 : ((k + 1) / passo1.length) * 100} rotulo={rotulo}
+    rotuloBarra={reset ? "Progresso da recuperação" : "Cadastro: passo 1 de 3"}
+    direita={<FecharEn rotulo="Sair do cadastro" onClick={() => setSair(true)} disabled={busy} />} />;
+  const confirmaSair = sair && <Cartao cls="en-sair" role="alertdialog" aria-label="Sair do cadastro">
+    <p>Sair agora? O que você preencheu e marcou se perde. O convite continua valendo.</p>
+    <div class="en-sair-bt"><Botao v="perigo" onClick={onSair}>Sair e perder o progresso</Botao><Botao v="texto" onClick={() => setSair(false)}>Continuar o cadastro</Botao></div>
+  </Cartao>;
+  const faceId = (label: string) => <>{busy ? <IcEn nome="carregando" cls="gira" /> : <IcEn nome="rosto" />}{busy ? "Aguardando o Face ID…" : label}</>;
+
+  return <Casca etapa={1}>
+    {topo}
+    {confirmaSair}
 
     {etapa === "boas" && prev && form(proxima, <>
-      <h1 ref={titulo} tabIndex={-1}>{`Oi${prev.nome ? `, ${prev.nome}` : ""}`}</h1>
-      <p class="sub">{prev.por} liberou um acesso novo para a sua conta. Seus dados continuam lá: só falta criar o Face ID neste aparelho.</p>
-      <p class="tiny sub">O convite vale uma vez, até {quandoVence(prev.expiresAt)}.</p>
-      {cta("Começar")}
+      <div class="en-intro"><h1 ref={titulo} tabIndex={-1}>{`Oi${prev.nome ? `, ${prev.nome}` : ""}`}</h1>
+        <p class="sub">{prev.por} liberou um acesso novo para a sua conta. Seus dados continuam lá: só falta criar o Face ID neste aparelho.</p></div>
+      <p class="small sub">O convite vale uma vez, até {quandoVence(prev.expiresAt)}.</p>
+      <div class="en-pe">{cta("Começar")}</div>
     </>)}
 
     {etapa === "setup" && form(conferir, <>
-      <h1 ref={titulo} tabIndex={-1}>Código de configuração</h1>
-      <p class="sub">Primeiro o código (OWNER_SETUP_CODE) e o seu e-mail de dono (OWNER_EMAIL). Sem os dois, a conta de dono não é criada.</p>
-      <label class="f" for="cad-setup">Código de configuração</label>
-      <input id="cad-setup" class="input mono" type="password" value={f.setup} onInput={set("setup")} autocomplete="off" required minLength={16} maxLength={200} enterkeyhint="next" aria-describedby="cad-setup-d" />
-      <p id="cad-setup-d" class="tiny sub">O código tem pelo menos 16 caracteres.</p>
-      <label class="f" for="cad-email">Seu e-mail</label>
-      <input id="cad-email" class="input" type="email" value={f.email} onInput={set("email")} autocomplete="email" required maxLength={254} enterkeyhint="next" />
-      {verificacao}
-      {aviso}
-      {cta(busy ? "Conferindo…" : "Continuar")}
+      <div class="en-intro"><h1 ref={titulo} tabIndex={-1}>Código de configuração</h1>
+        <p class="sub">Primeiro o código (OWNER_SETUP_CODE) e o seu e-mail de dono (OWNER_EMAIL). Sem os dois, a conta de dono não é criada.</p></div>
+      {campo("cad-setup", "Código de configuração", (p) => <input {...p} class="input mono" type="password" value={f.setup} onInput={set("setup")} autocomplete="off" required minLength={16} maxLength={200} enterkeyhint="next" />, "O código tem pelo menos 16 caracteres.")}
+      {campo("cad-email", "Seu e-mail", (p) => <input {...p} type="email" value={f.email} onInput={set("email")} autocomplete="email" required maxLength={254} enterkeyhint="next" />)}
+      <div class="en-pe">{verificacao}{cta(busy ? "Conferindo…" : "Continuar")}{aviso}</div>
     </>)}
 
     {etapa === "conta" && form(proxima, <>
-      <h1 ref={titulo} tabIndex={-1}>Crie sua conta</h1>
-      {modo === "dono" ? <div class="cad-email"><span class="tiny sub">E-mail do dono (não muda)</span><span class="mono">{f.email}</span></div> : <>
-        <label class="f" for="cad-email">Seu e-mail</label>
-        <input id="cad-email" class="input" type="email" value={f.email} onInput={set("email")} autocomplete="email" required maxLength={254} enterkeyhint="next" aria-describedby="cad-email-d" />
-        <p id="cad-email-d" class="tiny sub">Digite o e-mail usado no convite{prev?.emailMascarado ? ` (${prev.emailMascarado})` : ""}.</p>
-      </>}
-      <label class="f" for="cad-nome">Nome</label>
-      <input id="cad-nome" class="input" value={f.nome} onInput={set("nome")} autocomplete="given-name" required maxLength={40} enterkeyhint="next" />
-      <label class="f" for="cad-sobre">Sobrenome</label>
-      <input id="cad-sobre" class="input" value={f.sobrenome} onInput={set("sobrenome")} autocomplete="family-name" required maxLength={60} enterkeyhint="next" />
-      {aviso}
-      {cta()}
-      {faltaDados.length > 0 && <p class="tiny sub cad-ou" role="status">{`Falta: ${faltaDados.join(", ")}.`}</p>}
+      <div class="en-intro"><h1 ref={titulo} tabIndex={-1}>Crie sua conta</h1></div>
+      {modo === "dono" ? <div class="cad-email"><span class="small sub">E-mail do dono (não muda)</span><span class="mono">{f.email}</span></div>
+        : campo("cad-email", "Seu e-mail", (p) => <input {...p} type="email" value={f.email} onInput={set("email")} autocomplete="email" required maxLength={254} enterkeyhint="next" />,
+          `Digite o e-mail usado no convite${prev?.emailMascarado ? ` (${prev.emailMascarado})` : ""}.`)}
+      {campo("cad-nome", "Nome", (p) => <input {...p} value={f.nome} onInput={set("nome")} autocomplete="given-name" required maxLength={40} enterkeyhint="next" />)}
+      {campo("cad-sobre", "Sobrenome", (p) => <input {...p} value={f.sobrenome} onInput={set("sobrenome")} autocomplete="family-name" required maxLength={60} enterkeyhint="next" />)}
+      <div class="en-pe">{cta()}{aviso}</div>
     </>)}
 
-    {defPasso(etapa) && <form ref={formRef} class="cad-form" noValidate onSubmit={(e) => { e.preventDefault(); if (busy) return; if (pode[etapa]) proxima(); else focarFalta(); }}>
-      <h1 ref={titulo} tabIndex={-1}>{tituloPasso(defPasso(etapa)!)}</h1>
-      <ConteudoPasso p={defPasso(etapa)!} esc={esc} marcar={marcar} cat={catalogo} />
-      <Botao v="pri" grande cheio type="submit" disabled={busy} aria-disabled={!pode[etapa] || undefined}>Continuar<Icon id="arrow" /></Botao>
-      {!pode[etapa] && <p class="tiny sub cad-ou" role="status">{`Falta: ${faltaNoPasso(defPasso(etapa)!, esc).map((i) => FALTA[i]).join(", ")}.`}</p>}
-    </form>}
+    {dp && form(proxima, <>
+      <div class="en-intro"><h1 ref={titulo} tabIndex={-1}>{tituloPasso(dp)}</h1></div>
+      <ConteudoPasso p={dp} esc={esc} marcar={marcar} cat={catalogo} faltando={tentou ? faltaNoPasso(dp, esc) : []} pe={cta()} />
+    </>)}
 
     {etapa === "entrar" && form(criar, <>
-      <h1 ref={titulo} tabIndex={-1}>Como você quer entrar?</h1>
-      <p class="sub">Falta só criar o seu jeito de entrar. Depois você guarda os códigos de recuperação.</p>
-      {verificacao}
-      {sem && <div class="note"><Icon id="info" />{sem}</div>}
-      {aviso}
-      <Botao v="pri" grande cheio type="submit" disabled={busy || !!sem || !contaPronta}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Face ID / digital"}</Botao>
-      <p class="tiny sub cad-ou">Sugerido: sem senha, a chave fica no seu aparelho.</p>
-      {comGoogle && <Botao grande cheio disabled={busy || !contaPronta} onClick={criarComGoogle}>Continuar com Google</Botao>}
-      {!contaPronta && <p class="tiny sub cad-ou" role="status">{!dadosOk || !aceiteOk ? "Volte e complete os passos anteriores." : "Esperando a verificação contra robôs…"}</p>}
+      <div class="en-intro"><h1 ref={titulo} tabIndex={-1}>Como você quer entrar?</h1>
+        <p class="sub">Falta só criar o seu jeito de entrar. Depois você guarda os códigos de recuperação.</p></div>
+      <Dicas itens={[["rosto", "O Face ID fica no aparelho: o Myko nunca vê o seu rosto."], ["chave", "Sem senha: a chave fica no seu aparelho."]]} />
+      {sem && <Dica estado="info" texto>{sem}</Dica>}
+      <div class="en-pe">
+        {verificacao}
+        <Botao v="pri" grande cheio type="submit" disabled={busy || !!sem || !contaPronta}>{faceId("Criar conta com Face ID")}</Botao>
+        {aviso}
+        {comGoogle && <Botao grande cheio disabled={busy || !contaPronta} onClick={criarComGoogle}><span class="en-g" aria-hidden="true" />Continuar com o Google</Botao>}
+        {!contaPronta ? <Dica estado="falta" role="status" cls="en-centro">{!dadosOk || !aceiteOk ? "Volte e complete os passos anteriores." : "Esperando a verificação contra robôs…"}</Dica>
+          : <p class="small sub en-centro">O aparelho pede o Face ID ou a digital.</p>}
+      </div>
     </>)}
 
     {etapa === "faceid" && <div class="cad-form">
-      <h1 ref={titulo} tabIndex={-1}>Face ID</h1>
-      <p class="sub">Sem senha: a passkey fica no iCloud Keychain (ou no Gerenciador de senhas do Google) e vale no Mac e no iPad da sua conta.</p>
-      {sem && <div class="note"><Icon id="info" />{sem}</div>}
-      {verificacao}
-      {aviso}
-      <Botao v="pri" grande cheio disabled={busy || !!sem || (robo && !token)} onClick={criar}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Criar Face ID neste aparelho"}</Botao>
+      <div class="en-intro"><h1 ref={titulo} tabIndex={-1}>Face ID</h1>
+        <p class="sub">Sem senha: a passkey fica no iCloud Keychain (ou no Gerenciador de senhas do Google) e vale no Mac e no iPad da sua conta.</p></div>
+      {sem && <Dica estado="info" texto>{sem}</Dica>}
+      <div class="en-pe">
+        {verificacao}
+        <Botao v="pri" grande cheio disabled={busy || !!sem || (robo && !token)} onClick={criar}>{faceId("Criar Face ID neste aparelho")}</Botao>
+        {aviso}
+      </div>
     </div>}
-
-    {etapa === "codigos" && <Codigos codigos={codigos} okLabel={reset ? "Já guardei, abrir o app" : "Já guardei, continuar"} onOk={() => (reset ? irPara("#hoje") : setEtapa("tema"))} />}
-    {etapa === "segundo" && <SegundoJeito google={google && SERVER} onFim={() => (appInstalado() ? irPara("#hoje") : setEtapa("instalar"))} />}
-    {etapa === "instalar" && <Instalar contexto="cadastro" onFim={() => irPara("#hoje")} />}
-  </div>;
+  </Casca>;
 }

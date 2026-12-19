@@ -3,12 +3,17 @@
 // Modos extras: código de recuperação, Face ID de novo (app fechado há mais de 7 dias, sem deslogar), re-aceite (#376, reaceite.tsx:
 // o que mudou em cada item pendente, uma caixa por item, exportar e apagar) e o primeiro acesso do dono (que SEMPRE pede o código antes do Face ID, em cadastro.tsx).
 // O link do convite (/#convite/<código>) abre o "Crie sua conta no Ciclo" (cadastro.tsx).
+// #433 (D-05): "Que bom te ver de novo" com as abas Entrar | Recuperar acesso; Face ID é o .pri e o Google, secundário; o erro aparece
+// embaixo do botão (ou do campo do código) que falhou; tudo na casca (casca.tsx): uma coluna no iPhone, duas metades no computador.
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { go, href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { HttpError, SERVER, api } from "../../lib/api/index.ts";
-import { Icon } from "../../lib/ui/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
+import { Casca, Dicas, ErroEn, TopoEn, useLargo } from "./casca.tsx";
+import { IcEn } from "./en-icones.tsx";
+import { erroCodigoRecuperacao } from "./convite.ts";
 import { Tarde } from "./tarde.tsx";
 import { entrarComPasskey, erroPasskey, faceIdDeNovo, temPasskey } from "./webauthn.ts";
 import { Turnstile } from "./turnstile.tsx";
@@ -42,6 +47,10 @@ export default function Entrar({ route }: { route: Route }) {
   const [digitado, setDigitado] = useState("");
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState("");
+  const [onde, setOnde] = useState<"padrao" | "google">("google"); // #433 o erro aparece embaixo do botão que falhou
+  const [erroCampo, setErroCampo] = useState(""); // #433 formato do código (convite ou recuperação), em linha embaixo do campo
+  const largo = useLargo();
+  const campoRec = useRef<HTMLInputElement>(null);
   const [acao, setAcao] = useState<"padrao" | "google" | null>(null);
   const busy = acao !== null;
   const [st, setSt] = useState<Status | null>(null);
@@ -76,7 +85,7 @@ export default function Entrar({ route }: { route: Route }) {
   const robo = !!siteKey && pedeRobo;
   const ts = () => (robo && token ? { turnstile: token } : {});
   const run = async (f: () => Promise<void>, tipo: "padrao" | "google" = "padrao") => {
-    setErro(""); setAcao(tipo);
+    setErro(""); setErroCampo(""); setAcao(tipo); setOnde(tipo);
     try { await f(); } catch (e) {
       const pediuRobo = e instanceof HttpError && e.status === 403 && (e.data as { code?: string } | null)?.code === "turnstile";
       if (pediuRobo) setPedeRobo(true);
@@ -98,74 +107,107 @@ export default function Entrar({ route }: { route: Route }) {
   const faltaRobo = robo && !token;
   const verificacao = robo && siteKey && <Turnstile key={tsVez} siteKey={siteKey} onToken={setToken} onErro={() => setErro("Não deu para carregar a verificação contra robôs. Confira a internet e tente de novo.")} />;
   const sem = !SERVER ? "Na demonstração não há login: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
-  const inicio = () => { setErro(""); setModo("inicio"); setAbrirCadastro(false); if (route.screen === "convite") go("#entrar"); };
+  const inicio = () => { setErro(""); setErroCampo(""); setModo("inicio"); setAbrirCadastro(false); if (route.screen === "convite") go("#entrar"); };
 
   if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde key={codigoConvite} carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
-  const voltar = <Botao v="texto" onClick={inicio}><Icon id="back" />Voltar</Botao>;
-  const aviso = erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>;
-  const vagas = st?.vagas ? `${Math.min(st.vagas.usadas, st.vagas.max)} de ${st.vagas.max} vagas usadas` : null;
-  const rodape = <p class="entrar-rodape tiny sub"><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></p>;
+  const rodape = <p class="entrar-rodape small sub"><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></p>;
+  const marca = !largo && <Marca cls="en-marca" />;
+  const errou = (tipo: "padrao" | "google") => erro && onde === tipo && <ErroEn id={`er-${tipo}`}>{erro}</ErroEn>;
+  const ir = (m: Modo) => () => { setErro(""); setErroCampo(""); setModo(m); };
+  const faceId = (label: string) => <>{acao === "padrao" ? <IcEn nome="carregando" cls="gira" /> : <IcEn nome="rosto" />}{acao === "padrao" ? "Aguardando o Face ID…" : label}</>;
+  // #433 Entrar | Recuperar acesso: abas de texto com o traço embaixo da escolhida (D-05, opção 2); setas trocam de aba (padrão de tablist)
+  const abas = (modo === "inicio" || modo === "recuperar") && <div class="en-abas" role="tablist" aria-label="Como entrar"
+    onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const m = modo === "inicio" ? "recuperar" : "inicio"; ir(m)(); setTimeout(() => document.getElementById(`tab-${m}`)?.focus(), 0); } }}>
+    {([["inicio", "Entrar"], ["recuperar", "Recuperar acesso"]] as [Modo, string][]).map(([m, t]) =>
+      <button key={m} type="button" role="tab" id={`tab-${m}`} aria-selected={modo === m} aria-controls="painel-entrar" tabIndex={modo === m ? 0 : -1} onClick={ir(m)}>{t}</button>)}
+  </div>;
+  const enviarRecuperar = (e: Event) => {
+    e.preventDefault();
+    const msg = erroCodigoRecuperacao(codigo, C.RECOVERY_LEN, !!C.normalizeCode(codigo, C.RECOVERY_LEN));
+    if (msg) { setErroCampo(msg); setTimeout(() => campoRec.current?.focus(), 0); return; }
+    setErroCampo("");
+    run(async () => { await api("POST", "/auth/recover", { codigo, ...ts() }); irPara("#conta/seguranca"); });
+  };
+  const enviarConvite = (e: Event) => {
+    e.preventDefault();
+    const c = C.normalizeCode(digitado, C.INVITE_LEN);
+    if (!c) { setErroCampo("Código no formato XXXX-XXXX-XXXX-XXXX."); setTimeout(() => campoConvite.current?.focus(), 0); return; }
+    setCodigoConvite(c); setAbrirCadastro(true);
+  };
 
-  return <div class="entrar">
-    <Marca cls="entrar-brand" />
+  if (modo === "aceite") return <Casca lado={false}><Tarde carregar={carregarReaceite} volta={volta} /></Casca>;
 
-    {modo === "inicio" && <>
-      {bemVindo ? <><h1>Bem-vindo de volta</h1><p class="sub">Toque para entrar.</p></> : <>
-        <h1>Entrar</h1>
-        <p class="sub">Com o Face ID ou o Touch ID, sem senha e sem código por e&#8209;mail.</p></>}
-      {sem && <div class="note"><Icon id="info" />{sem}</div>}
-      {aviso}
-      {verificacao}
-      <Botao v="pri" grande cheio disabled={busy || !!sem || faltaRobo} onClick={() => run(async () => { await entrarComPasskey(ts()); irPara(volta); })}>
-        <Icon id="key" />{acao === "padrao" ? "Aguardando o Face ID…" : bemVindo ? "Face ID / digital" : "Entrar com Face ID"}</Botao>
-      {st?.google && <Botao grande cheio disabled={busy || faltaRobo} onClick={entrarComGoogle}>
-        {acao === "google" ? "Abrindo o Google…" : "Continuar com Google"}</Botao>}
-      {!bemVindo && <Botao grande cheio onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</Botao>}
-      {!bemVindo && <div class="entrar-vagas" role="note"><Icon id="info" /><div><b>Acesso só por convite{vagas ? ` · ${vagas}` : ""}</b>
-        <p class="tiny sub">Sem convite? Peça um convite a quem administra o app.</p></div></div>}
-      <div class="entrar-links">
-        {bemVindo && <Botao v="texto" cheio onClick={() => { setErro(""); setModo("convite"); }}>Tenho um convite</Botao>}
-        <Botao v="texto" cheio onClick={() => { setErro(""); setModo("recuperar"); }}>Perdi o aparelho: usar código de recuperação</Botao>
-        {st?.bootstrap && <Botao v="texto" cheio onClick={() => { setErro(""); setModo("dono"); }}>Primeiro acesso (dono do app)</Botao>}
+  if (modo === "convite") return <Casca>
+    <TopoEn voltar={inicio} rotulo="Convite" />
+    <form class="cad-form" noValidate onSubmit={enviarConvite}>
+      <div class="en-intro"><h1>Tenho um convite</h1>
+        <p class="sub">Abra o link que você recebeu ou cole o código. O convite vale uma vez, por 7 dias, para o e-mail de quem foi convidado.</p></div>
+      <div class={`en-campo${erroCampo ? " inv" : ""}`}>
+        <label class="f" for="en-conv">Código do convite</label>
+        <input id="en-conv" ref={campoConvite} class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go"
+          aria-invalid={erroCampo ? true : undefined} aria-describedby={erroCampo ? "en-conv-er" : undefined} />
+        {erroCampo && <ErroEn id="en-conv-er">{erroCampo}</ErroEn>}
       </div>
-      {rodape}
-    </>}
+      <div class="en-pe"><Botao v="pri" grande cheio type="submit" disabled={!digitado.trim()}>Continuar</Botao></div>
+    </form>
+  </Casca>;
 
-    {modo === "convite" && <form onSubmit={(e) => { e.preventDefault(); const c = C.normalizeCode(digitado, C.INVITE_LEN); if (!c) { setErro("Código no formato XXXX-XXXX-XXXX-XXXX."); return; } setCodigoConvite(c); setAbrirCadastro(true); }}>
-      <h1>Tenho um convite</h1>
-      <p class="sub">Abra o link que você recebeu ou cole o código. O convite vale uma vez, por 7 dias, para o e-mail de quem foi convidado.</p>
-      <label class="f" for="en-conv">Código do convite</label>
-      <input id="en-conv" ref={campoConvite} class="input mono" value={digitado} onInput={(e) => setDigitado(e.currentTarget.value)} autocomplete="off" autocapitalize="characters" spellcheck={false} required maxLength={24} placeholder="XXXX-XXXX-XXXX-XXXX" enterkeyhint="go" />
-      {aviso}
-      <Botao v="pri" grande cheio type="submit" disabled={!digitado.trim()}>Continuar<Icon id="arrow" /></Botao>
-      {voltar}
-    </form>}
-
-    {modo === "recuperar" && <form onSubmit={(e) => { e.preventDefault(); run(async () => { await api("POST", "/auth/recover", { codigo, ...ts() }); irPara("#conta/seguranca"); }); }}>
-      <h1>Código de recuperação</h1>
-      <p class="sub">Cada código entra uma vez. Depois, em Conta → Segurança, crie uma passkey nova neste aparelho.</p>
-      <label class="f" for="en-rec">Código</label>
-      <input id="en-rec" class="input mono" value={codigo} onInput={(e) => setCodigo(e.currentTarget.value)} autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} required maxLength={16} placeholder="XXXX-XXXX-XX" enterkeyhint="go" />
-      {verificacao}
-      {aviso}
-      <Botao v="pri" grande cheio type="submit" disabled={busy || !SERVER || faltaRobo}>{busy ? "Entrando…" : "Entrar com o código"}</Botao>
-      {voltar}
-    </form>}
-
-    {modo === "faceid" && <>
-      <h1>Confirme que é você</h1>
-      <p class="sub">O app ficou mais de 7 dias fechado. Você continua conectado: só falta o Face ID.</p>
-      {sem && <div class="note"><Icon id="info" />{sem}</div>}
-      {aviso}
+  if (modo === "faceid") return <Casca>
+    {marca}
+    <div class="en-intro"><h1>Confirme que é você</h1>
+      <p class="sub">O app ficou mais de 7 dias fechado. Você continua conectado: só falta o Face ID.</p></div>
+    {sem && <Dica estado="info" texto>{sem}</Dica>}
+    <div class="en-pe">
       <Botao v="pri" grande cheio disabled={busy || !!sem} onClick={() => run(async () => {
         try { await faceIdDeNovo(); } catch (e) { if (e instanceof HttpError && e.status === 401) { setModo("inicio"); throw new Error("Sua sessão terminou: entre de novo."); } throw e; }
         irPara(volta);
-      })}><Icon id="key" />{busy ? "Aguardando o Face ID…" : "Continuar com Face ID"}</Botao>
+      })}>{faceId("Continuar com Face ID")}</Botao>
+      {errou("padrao")}
       <Botao v="texto" cheio onClick={() => run(async () => { await api("POST", "/auth/logout", {}); irPara("#entrar"); })}>Sair desta conta</Botao>
-    </>}
+    </div>
+  </Casca>;
 
-    {modo === "aceite" && <Tarde carregar={carregarReaceite} volta={volta} />}
-  </div>;
+  return <Casca>
+    {marca}
+    <div class="en-intro"><h1>{bemVindo ? "Bem-vindo de volta" : "Que bom te ver de novo"}</h1></div>
+    {abas}
+
+    {modo === "inicio" && <div class="cad-form" role="tabpanel" id="painel-entrar" aria-labelledby="tab-inicio">
+      <p class="sub">{bemVindo ? "Toque para entrar." : "Use o mesmo jeito com que criou a conta."}</p>
+      <Dicas itens={[["rosto", "O Face ID fica no aparelho: o Myko nunca vê o seu rosto."], ["chave", "Perdeu o aparelho? Use um código em “Recuperar acesso”."]]} />
+      {sem && <Dica estado="info" texto>{sem}</Dica>}
+      <div class="en-pe">
+        {verificacao}
+        <Botao v="pri" grande cheio disabled={busy || !!sem || faltaRobo} aria-describedby={erro && onde === "padrao" ? "er-padrao" : undefined}
+          onClick={() => run(async () => { await entrarComPasskey(ts()); irPara(volta); })}>{faceId(bemVindo ? "Face ID / digital" : "Entrar com Face ID")}</Botao>
+        {errou("padrao")}
+        {st?.google && <Botao grande cheio disabled={busy || faltaRobo} onClick={entrarComGoogle} aria-describedby={erro && onde === "google" ? "er-google" : undefined}>
+          {acao === "google" ? <IcEn nome="carregando" cls="gira" /> : <span class="en-g" aria-hidden="true" />}{acao === "google" ? "Abrindo o Google…" : "Continuar com o Google"}</Botao>}
+        {errou("google")}
+        {!bemVindo && <p class="small sub en-centro" role="note">O piloto é só por convite.</p>}
+        <div class="entrar-mais">
+          <Botao v="texto" onClick={ir("convite")}>Tenho um convite</Botao>
+          {st?.bootstrap && <Botao v="texto" onClick={ir("dono")}>Primeiro acesso (dono do app)</Botao>}
+          {rodape}
+        </div>
+      </div>
+    </div>}
+
+    {modo === "recuperar" && <form class="cad-form" role="tabpanel" id="painel-entrar" aria-labelledby="tab-recuperar" noValidate onSubmit={enviarRecuperar}>
+      <p class="sub">Perdeu o aparelho? Use um dos códigos que você guardou no cadastro. Cada código entra uma vez. Depois, em Conta → Segurança, crie uma passkey nova neste aparelho.</p>
+      <div class={`en-campo${erroCampo || (erro && onde === "padrao") ? " inv" : ""}`}>
+        <label class="f" for="en-rec">Código de recuperação</label>
+        <input id="en-rec" ref={campoRec} class="input mono" value={codigo} onInput={(e) => setCodigo(e.currentTarget.value)} autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} required maxLength={16} placeholder="XXXX-XXXX-XX" enterkeyhint="go"
+          aria-invalid={erroCampo || (erro && onde === "padrao") ? true : undefined} aria-describedby={erroCampo ? "en-rec-er" : erro && onde === "padrao" ? "er-padrao" : undefined} />
+        {erroCampo ? <ErroEn id="en-rec-er">{erroCampo}</ErroEn> : errou("padrao")}
+      </div>
+      <div class="en-pe">
+        {verificacao}
+        <Botao v="pri" grande cheio type="submit" disabled={busy || !SERVER || faltaRobo}>{busy ? "Entrando…" : "Entrar com o código"}</Botao>
+        {rodape}
+      </div>
+    </form>}
+  </Casca>;
 }
