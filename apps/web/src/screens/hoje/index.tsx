@@ -20,7 +20,7 @@ import { H, boasVindasVisivel, carregarHome, perfilAdiadoEm } from "./estado.ts"
 import { BoasVindas, Caminho } from "./inicio.tsx";
 import { Medias, Metricas } from "./metricas.tsx";
 import { Hero, SemanaCartao, SeriesSemana } from "./topo.tsx";
-import { Avisos, AvisoIa, Compensa, CompletePerfil, ConquistaNova, LembreteNoSlot } from "./avisos.tsx";
+import { Avisos, AvisoIa, Compensa, CompletePerfil, ConquistaNova, LembreteNoSlot, ProximosPassosNoSlot, passosDeAgora } from "./avisos.tsx";
 import { AvatarMenu } from "../conta/avatar.tsx";
 import "./hoje.css";
 import { Botao } from "../../lib/ui/botao.tsx";
@@ -72,10 +72,12 @@ export default function Hoje() {
   if (!v) return <>{cab}{H.erro
     ? <EstadoLento tipo="erro" titulo="Não deu para carregar" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.{H.ref && ` Código ${H.ref}.`}</EstadoLento>
     : <Esqueleto />}<div class="hm-resto"><Avisos itens={[<AvisoFalta secundario />, !falta.length && <FaixaCheckup secundario />, <LembreteNoSlot />, <AvisoIa />]} /></div></>;
+  // #482 os próximos passos (IA, aparelhos, comida, Perfil) trocam o "Sua semana está pronta": o mesmo lugar, o mesmo slot
+  const passos = passosDeAgora(checkup, !getSemana(), perfilAdiadoEm(v));
   // um aviso por vez, nesta ordem (o 1º com conteúdo vence)
   const avisos = <Avisos itens={[<Compensa />, <AvisoFalta secundario />, getSemana() && <AvisoSemAcademia />,
     perfil ? <CompletePerfil falta={falta} /> : !falta.length && <FaixaCheckup secundario />,
-    checkup === "feito" && boasVindasVisivel(v) && <BoasVindas />, <LembreteNoSlot />, <AvisoIa />, !v.vazio && <ConquistaNova />]} />;
+    passos.length ? <ProximosPassosNoSlot passos={passos} /> : checkup === "feito" && boasVindasVisivel(v) && <BoasVindas />, <LembreteNoSlot />, <AvisoIa />, !v.vazio && <ConquistaNova />]} />;
   const medias = v.medias?.length ? <Medias medias={v.medias} /> : null, caminho = v.marcos?.length ? <Caminho marcos={v.marcos} /> : null;
   const col = (xs: ComponentChildren[]) => <div class="stack hm-col">{xs.map((x, i) => <div key={i}>{x}</div>)}</div>;
   // celular: uma coluna na ordem do preview (destaque, séries, 2×2, semana) e, abaixo, o resumido. Largo (#525): esquerda com destaque e séries,
