@@ -7,9 +7,11 @@ import type { ComponentChildren, VNode } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { DUR, passoMenu, posicaoMenu } from "@ciclo/core";
 import { movimento } from "../dicas/index.ts";
+import { Lucide } from "./lucide/index.tsx";
 import "./menu.css";
 
-export interface ItemMenu { id: string; rotulo: string; icone?: ComponentChildren; onEscolher: () => void }
+/** `marcado` (#557): lista de escolha única (vistas de uma tela); o item vira menuitemradio com aria-checked e o foco abre nele. */
+export interface ItemMenu { id: string; rotulo: string; icone?: ComponentChildren; marcado?: boolean; onEscolher: () => void }
 export interface GatilhoMenu { "aria-haspopup": "menu"; "aria-expanded": boolean; onClick: (e: MouseEvent) => void }
 
 /** O toque fora só fecha o menu: o clique que vem dele não chega ao que está embaixo (aba, botão). Se o dedo rolou e não houve
@@ -27,7 +29,7 @@ export function Menu({ rotulo, itens, gatilho, cls = "" }: { rotulo: string; ite
   const caixa = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null), timer = useRef<number>();
   const faseAgora = useRef(fase); faseAgora.current = fase;
   const botao = () => caixa.current?.querySelector?.<HTMLElement>('[aria-haspopup="menu"]') ?? null;
-  const itensEl = () => [...(menu.current?.querySelectorAll?.<HTMLElement>('[role="menuitem"]') ?? [])];
+  const itensEl = () => [...(menu.current?.querySelectorAll?.<HTMLElement>('.menu-item') ?? [])];
 
   const fechar = (devolverFoco: boolean) => {
     if (faseAgora.current !== "aberto") return;
@@ -50,7 +52,7 @@ export function Menu({ rotulo, itens, gatilho, cls = "" }: { rotulo: string; ite
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (fase !== "aberto") return;
-    itensEl()[0]?.focus?.();
+    (itensEl().find((e) => e.getAttribute("aria-checked") === "true") ?? itensEl()[0])?.focus?.();
     const fora = (e: Event) => { if (!caixa.current?.contains?.(e.target as Node)) { fechar(false); engoleClique(); } };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); fechar(true); } };
     document.addEventListener("pointerdown", fora); document.addEventListener("keydown", esc);
@@ -68,8 +70,8 @@ export function Menu({ rotulo, itens, gatilho, cls = "" }: { rotulo: string; ite
     {gatilho({ "aria-haspopup": "menu", "aria-expanded": fase === "aberto", onClick: () => (faseAgora.current === "aberto" ? fechar(false) : abrir()) })}
     {fase !== "fechado" && <div ref={menu} class={`menu ${saindo ? "sai-popover" : "entra-popover"}`} role="menu" aria-label={rotulo}
       inert={saindo || undefined} aria-hidden={saindo || undefined} onKeyDown={saindo ? undefined : teclas}>
-      {itens.map((it) => <button key={it.id} type="button" role="menuitem" class="menu-item" tabIndex={-1}
-        onClick={saindo ? undefined : () => { if (faseAgora.current !== "aberto") return; fechar(true); it.onEscolher(); }}>{it.icone}{it.rotulo}</button>)}
+      {itens.map((it) => <button key={it.id} type="button" role={it.marcado == null ? "menuitem" : "menuitemradio"} aria-checked={it.marcado ?? undefined} class="menu-item" tabIndex={-1}
+        onClick={saindo ? undefined : () => { if (faseAgora.current !== "aberto") return; fechar(true); it.onEscolher(); }}>{it.icone}{it.rotulo}{it.marcado && <Lucide nome="check" tam={20} cls="menu-ok" />}</button>)}
     </div>}
   </div>;
 }

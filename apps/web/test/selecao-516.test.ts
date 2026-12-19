@@ -214,3 +214,21 @@ test("CSS das peças: só transform/opacity/scale animam; LIGA do core no keyfra
   assert.match(liga, /min-height:var\(--alvo\)/); assert.match(menu, /\.menu-item\{[^}]*min-height:var\(--alvo\)/);
   assert.doesNotMatch(liga + menu, /:hover/, "só toque");
 });
+
+test("Menu (#557, título seletor): item marcado vira menuitemradio com aria-checked, o foco abre nele e escolher a atual não age", async () => {
+  reduzir = true;
+  const escolhidos: string[] = [];
+  const raiz = montar(M.h(M.Menu, {
+    rotulo: "Vistas", cls: "tit-sel",
+    gatilho: (p: any) => M.h("button", { type: "button", "aria-label": "Treino", ...p }),
+    itens: [{ id: "a", rotulo: "Hoje", marcado: false, onEscolher: () => escolhidos.push("a") }, { id: "b", rotulo: "Semana", marcado: true, onEscolher: () => escolhidos.push("b") }],
+  }));
+  const botao = raiz.todos().find((e) => e.getAttribute("aria-label") === "Treino")!;
+  botao.click(); await tick();
+  const itens = raiz.todos().filter((e) => e.getAttribute("role") === "menuitemradio");
+  assert.deepEqual(itens.map((e) => e.getAttribute("aria-checked")), ["false", "true"]);
+  assert.equal(g.document.activeElement, itens[1], "o foco abre na vista atual");
+  itens[0].click(); await tick();
+  assert.deepEqual(escolhidos, ["a"]);
+  assert.equal(g.document.activeElement, botao, "escolher devolve o foco ao título");
+});

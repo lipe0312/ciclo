@@ -98,3 +98,25 @@ test("login: flags, contador e clientData (tipo, desafio e origem)", async () =>
   assert.equal(checkClientData("{", { type: "webauthn.get", challenge: "", origin: "" }), "json");
   assert.ok(counterOk(0, 0)); assert.ok(counterOk(5, 6)); assert.ok(!counterOk(6, 6)); assert.ok(!counterOk(6, 2)); assert.ok(counterOk(0, 3));
 });
+
+// #328 O código que checkClientData devolve vai para a mensagem 400 (`passkey recusada (${err})`): tem de ser um dos 4 códigos
+// fechados, nunca um pedaço do clientData (que quem chama controla).
+test("checkClientData: o erro é sempre um dos 4 códigos fechados, nunca texto do clientData (#328)", () => {
+  const FECHADOS = ["tipo", "desafio", "origem", "json"];
+  const want = { type: "webauthn.get" as const, challenge: "desafio-ficticio", origin: "https://ciclo.exemplo.workers.dev" };
+  const CANARIO = "CANARIO_328";
+  const casos: string[] = [
+    JSON.stringify({ type: CANARIO, challenge: CANARIO, origin: CANARIO }),
+    JSON.stringify({ type: "webauthn.get", challenge: CANARIO, origin: want.origin }),
+    JSON.stringify({ type: "webauthn.get", challenge: want.challenge, origin: `https://${CANARIO}.exemplo` }),
+    JSON.stringify({ type: "webauthn.get", challenge: want.challenge, origin: want.origin, crossOrigin: true }),
+    JSON.stringify({ type: { x: CANARIO }, challenge: [CANARIO], origin: { o: CANARIO } }),
+    JSON.stringify([CANARIO]), JSON.stringify(CANARIO), "null", "{" + CANARIO, CANARIO, "",
+  ];
+  for (const c of casos) {
+    const r = checkClientData(c, want);
+    assert.ok(r !== null && FECHADOS.includes(r), `${c} → ${String(r)}`);
+    assert.ok(!r.includes(CANARIO));
+  }
+  assert.deepEqual(casos.map((c) => checkClientData(c, want)).slice(0, 4), ["tipo", "desafio", "origem", "origem"]);
+});

@@ -5,7 +5,7 @@
 // Todo SQL com bind; segredos só como SHA-256; nada de dado pessoal em log. Regras puras em packages/core/src/oauth.ts.
 import {
   OAUTH, escoposDe, grantsParaRevogar, listaRedirects, metadataRecurso, redirectPermitido, metadataServidor, recursoValido, redirecionar, tokenValido,
-  validarPedidoAutorizacao, validarRegistro, verifierValido, motivoRotaRecusada, podeUsarMcp,
+  validarPedidoAutorizacao, validarRegistro, verifierValido, MSG_IA_CONTA_ADMIN, podeUsarMcp,
 } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readForm, readJson, str } from "./http.ts";
@@ -148,7 +148,7 @@ async function decidir(req: Request, env: Env, quem: Quem, origin: string, now: 
       if (e instanceof HttpError && e.code === "conta_mudou") return json({ error: "a conta deste navegador mudou em outra aba", code: "conta_mudou" }, 409);
       return json({ error: "confirme com o Face ID", code: "reauth" }, 403);
     }
-    if (!podeUsarMcp(u.role)) return json({ error: motivoRotaRecusada(u.role), code: "conta_admin" }, 403); // #234 a conta de administração não conecta IA
+    if (!podeUsarMcp(u.role)) return json({ error: MSG_IA_CONTA_ADMIN, code: "conta_admin" }, 403); // #234 #309 a mesma mensagem do /mcp (#287) a conta de administração não conecta IA
     if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de conectar", code: "aceite" }, 403);
   }
   // uso único: o pedido sai na mesma leitura (não dá para permitir duas vezes)
@@ -201,6 +201,18 @@ async function emitir(env: Env, uid: string, c: ClienteRow, now: number, escopo:
   return { access_token: access, token_type: "Bearer", expires_in: OAUTH.acessoS, refresh_token: refresh, scope: escopo };
 }
 
+/** #226 reuso de código já trocado (RFC 6749 §4.1.2): revoga a conexão que ele emitiu, filtrada pelo dono do código.
+ *  #235 o token_id é lido dentro da transação (a emissão pode ter acabado de ligá-lo); vazio = troca em curso, e apagar
+ *  o registro já impede a emissão. Código sem registro de uso (nunca trocado, ou vencido): não faz nada. */
+async function tratarReuso(env: Env, codeHash: string, now: number): Promise<void> {
+  const u = await env.DB.prepare("SELECT user_id FROM oauth_code_usado WHERE code_hash = ?1 AND expires_at > ?2").bind(codeHash, now).first<{ user_id: string }>();
+  if (u) await env.DB.batch([
+    env.DB.prepare(`UPDATE mcp_token SET revoked_at = ?3 WHERE user_id = ?2 AND kind = 'oauth' AND revoked_at IS NULL
+      AND id = (SELECT token_id FROM oauth_code_usado WHERE code_hash = ?1 AND user_id = ?2)`).bind(codeHash, u.user_id, now),
+    env.DB.prepare("DELETE FROM oauth_code_usado WHERE code_hash = ?1 AND user_id = ?2").bind(codeHash, u.user_id),
+  ]);
+}
+
 async function token(req: Request, env: Env, origin: string, now: number): Promise<Response> {
   await limite(env, req, "token");
   const f = await readForm(req);
@@ -209,7 +221,11 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
 
   if (f.grant_type === "authorization_code") {
     if (typeof f.code !== "string" || !/^[0-9a-f]{64}$/.test(f.code)) return oErro("invalid_grant", "código inválido");
-    if (!verifierValido(f.code_verifier)) return oErro("invalid_grant", "code_verifier inválido");
+    if (!verifierValido(f.code_verifier)) {
+      // #309 reuso com verifier malformado também é reuso (RFC 6749 §4.1.2): revoga; código ainda não trocado segue intacto (nada a tratar)
+      await tratarReuso(env, await sha256Hex(f.code), now);
+      return oErro("invalid_grant", "code_verifier inválido");
+    }
     // uso único: o código sai na mesma leitura, mesmo que o resto falhe (código vazado não serve duas vezes).
     // #235 o consumo fica registrado (token_id vazio = ainda sem conexão) na MESMA transação: um reuso enquanto a troca
     // ainda confere PKCE e conta apaga esse registro, e emitir() então não entrega nada (sem janela entre os dois).
@@ -221,15 +237,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     ]);
     const k = (del.results?.[0] ?? null) as { user_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: number; escopo: string | null } | null;
     if (!k) {
-      // #226 reuso de código já trocado (RFC 6749 §4.1.2): revoga a conexão que ele emitiu, filtrada pelo dono do código.
-      // #235 o token_id é lido dentro da transação (a emissão pode ter acabado de ligá-lo); vazio = troca em curso, e apagar
-      // o registro já impede a emissão
-      const u = await env.DB.prepare("SELECT user_id FROM oauth_code_usado WHERE code_hash = ?1 AND expires_at > ?2").bind(codeHash, now).first<{ user_id: string }>();
-      if (u) await env.DB.batch([
-        env.DB.prepare(`UPDATE mcp_token SET revoked_at = ?3 WHERE user_id = ?2 AND kind = 'oauth' AND revoked_at IS NULL
-          AND id = (SELECT token_id FROM oauth_code_usado WHERE code_hash = ?1 AND user_id = ?2)`).bind(codeHash, u.user_id, now),
-        env.DB.prepare("DELETE FROM oauth_code_usado WHERE code_hash = ?1 AND user_id = ?2").bind(codeHash, u.user_id),
-      ]);
+      await tratarReuso(env, codeHash, now);
       return oErro("invalid_grant", "código vencido ou já usado");
     }
     if (k.expires_at <= now) return oErro("invalid_grant", "código vencido ou já usado");
