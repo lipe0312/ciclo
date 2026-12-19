@@ -1,7 +1,7 @@
 // #54/#62 Conta → Segurança: aviso de login em aparelho novo ("Fui eu" / "Não fui eu"), aparelhos com último acesso
 // (encerrar cada um), passkeys, Google (#170: conectar e desconectar), códigos de recuperação e "Sair de todos". "Fui eu", adicionar/apagar passkey, ver códigos e sair de todos pedem Face ID.
 import type { ComponentType } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core/google";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { replace } from "../../lib/roteador/index.ts";
@@ -19,7 +19,7 @@ import { Menu } from "../../lib/ui/menu.tsx";
 import { Grupo } from "./grupo.tsx";
 import { SheetHead, openSheet } from "../../lib/folha/index.tsx";
 import { FolhaGoogle, FolhaPasskeys, adicionarPasskey } from "./seguranca-folhas.tsx";
-import type { Google, Passkey } from "./seguranca-folhas.tsx";
+import type { EstadoSeguranca, Google, Passkey } from "./seguranca-folhas.tsx";
 
 interface Sessao { id: string; aparelho: string; createdAt: number; lastSeenAt: number | null; via: string; atual: boolean; aviso: boolean }
 interface Devices { sessions: Sessao[]; passkeys: Passkey[]; codigosRestantes: number; google?: Google; admin?: InfoAdmin /* #288 só a administração */ }
@@ -56,6 +56,11 @@ export function Seguranca() {
   };
   const sairDeTodos = () => act("todos", async () => { await comFaceId(() => api("POST", "/api/account/logout-all", {})); paraLogin(); });
   const avisos = dev?.sessions.filter((s) => s.aviso) ?? [];
+  // #558 as folhas leem o estado de agora (ref atualizada a cada desenho), não o de quando abriram
+  const agora = useRef<EstadoSeguranca>({ soPasskey: false, passkeys: 0 });
+  agora.current = { soPasskey, minimo: dev?.admin?.passkeysMin, google: dev?.google, passkeys: dev?.passkeys.length ?? 0 };
+  const estadoAgora = () => agora.current;
+  const recarregar = () => load().catch(() => {});
 
   // #558 (D-06) grupos Aparelhos, Entrar e Se perder o aparelho (Linhas num Cartao de vidro); cada ação pede o mesmo de antes
   return <div class="aj">
@@ -93,9 +98,9 @@ export function Seguranca() {
     {/* #558 Entrar: cada Linha abre o detalhe numa folha (./seguranca-folhas.tsx); as ações e o que elas pedem são os de antes */}
     <Grupo titulo="Entrar">
       <Linha icone="key" titulo="Face ID e passkeys" valor={dev ? <span class="num">{dev.passkeys.length}</span> : undefined}
-        onClick={() => openSheet(() => <FolhaPasskeys soPasskey={soPasskey} minimo={dev?.admin?.passkeysMin} onMudou={() => void load().catch(() => {})} />)} />
+        onClick={() => openSheet(() => <FolhaPasskeys estado={estadoAgora} onMudou={recarregar} />)} />
       {dev?.google?.disponivel && <Linha icone="user" titulo="Entrar com o Google" sub={dev.google.conectado ? dev.google.email ?? undefined : "Em aparelhos sem Face ID"} valor={dev.google.conectado ? "conectado" : "desligado"}
-        onClick={() => openSheet(() => <FolhaGoogle google={dev.google!} passkeys={dev.passkeys.length} onMudou={() => void load().catch(() => {})} />)} />}
+        onClick={() => openSheet(() => <FolhaGoogle estado={estadoAgora} onMudou={recarregar} />)} />}
       {Outro && <Linha icone="info" titulo="Entrar em outro aparelho" sub="Android, Windows, QR code e chave física"
         onClick={() => openSheet(() => <div class="aj seg-folha"><SheetHead kicker="Segurança" title="Entrar em outro aparelho" /><Outro naFolha /></div>)} />}
     </Grupo>

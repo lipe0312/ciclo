@@ -1,5 +1,5 @@
 // #55/#62 Privacidade e dados (LGPD): termos, privacidade, exportar tudo em JSON, revogar o consentimento (leva a exportar e
-// apagar) e apagar a conta (digitando "apagar" + Face ID; imediato e irreversível). Apagar leva junto chaves do Chat, sessões,
+// apagar) e apagar a conta (2 toques ou segurar + Face ID; imediato e irreversível). Apagar leva junto chaves do Chat, sessões,
 // passkeys e arquivos (R2). Regra da #54: o dono não sai enquanto houver outras contas.
 // #558 (D-06): duas subtelas. Privacidade = grupo Autorizações (Linhas para os textos) + revogar; Seus dados = Exportar, a cópia
 // para a IA (quando existe) e a zona de perigo com o BotaoPerigo (segurar ou 2 toques). Os fluxos e o que cada um pede não mudam.

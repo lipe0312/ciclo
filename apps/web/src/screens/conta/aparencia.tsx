@@ -64,7 +64,7 @@ export function Aparencia({ conta: daTela }: { conta?: string }) {
     <section class="grupo-aj" aria-label="Tema"><p class="kicker">Tema · {TEMAS.find((t) => t.id === p.tema)?.nome ?? ""}</p>
       <SeletorAparencia soTemas travado={!conta} aoMudar={(c) => void salvar(c)} /></section>
     <div class="aj-campo"><span class="f" id="ap-modo">Claro ou escuro</span>
-      <Seg cls="ap-modo" label="Claro ou escuro" opts={MODOS} value={p.modo} onPick={(v) => muda({ modo: v })} /></div>
+      <fieldset class="aj-fs" disabled={!conta}><Seg cls="ap-modo" label="Claro ou escuro" opts={MODOS} value={p.modo} onPick={(v) => muda({ modo: v })} /></fieldset></div>
     <Grupo titulo="Detalhes" nota={razaoGraficos()}>
       <LinhaMenu icone="grid" titulo="Vidro" opcoes={VIDROS} valor={p.vidro} travado={!conta} onEscolher={(v) => muda({ vidro: v })} />
       <LinhaMenu icone="chart-column" titulo="Gráficos" opcoes={GRAFICOS} valor={p.graf} travado={!conta} onEscolher={(v) => muda({ graf: v })} />

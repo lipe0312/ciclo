@@ -24,34 +24,40 @@ export async function adicionarPasskey(soPasskey: boolean) {
   toast("Passkey criada neste aparelho");
 }
 
-function useAcao(onMudou: () => void) {
+/** O botão fica ocupado (travado) até a ação E a releitura terminarem: nada é liberado com uma contagem velha. */
+function useAcao(onMudou: () => Promise<void>) {
   const [busy, setBusy] = useState("");
   const [erro, setErro] = useState("");
   const act = async (id: string, f: () => Promise<void>) => {
     setErro(""); setBusy(id);
-    try { await f(); onMudou(); } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(""); }
+    try { await f(); await onMudou().catch(() => {}); } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(""); }
   };
   return { busy, erro, act };
 }
 
+/** O que a tela de trás sabe agora (a folha lê na hora de desenhar, nunca o valor de quando abriu). */
+export interface EstadoSeguranca { soPasskey: boolean; minimo?: number; google?: Google; passkeys: number }
+
 /** Face ID e passkeys: a lista (cada uma com o Apagar embaixo, fora da linha) e Adicionar. `onMudou` relê a tela de trás. */
-export function FolhaPasskeys({ soPasskey, minimo, onMudou }: { soPasskey: boolean; minimo?: number; onMudou: () => void }) {
+export function FolhaPasskeys({ estado, onMudou }: { estado: () => EstadoSeguranca; onMudou: () => Promise<void> }) {
   const [lista, setLista] = useState<Passkey[] | null>(null);
+  const [falhou, setFalhou] = useState(false);
   const ler = async () => {
-    try { setLista((await api<{ passkeys: Passkey[] }>("GET", "/api/account/devices")).passkeys); } catch (e) {
-      if (e instanceof HttpError && (e.data as { code?: string } | null)?.code === "admin_passkey") { setLista([]); return; } // #288 só recadastra
-      setLista([]); throw e;
+    try { setLista((await api<{ passkeys: Passkey[] }>("GET", "/api/account/devices")).passkeys); setFalhou(false); } catch (e) {
+      if (e instanceof HttpError && (e.data as { code?: string } | null)?.code === "admin_passkey") { setLista([]); setFalhou(false); return; } // #288 só recadastra
+      setLista(null); setFalhou(true); // outro erro: não finge lista vazia
     }
   };
-  const { busy, erro, act } = useAcao(() => { onMudou(); void ler().catch(() => {}); });
-  useEffect(() => { void ler().catch(() => {}); }, []);
+  const { busy, erro, act } = useAcao(async () => { await onMudou(); await ler(); });
+  useEffect(() => { void ler(); }, []);
+  const { soPasskey, minimo } = estado();
   const n = lista?.length ?? 0;
   return <div class="aj seg-folha">
     <SheetHead kicker="Segurança" title="Face ID e passkeys" />
     <p class="small sub">Com o iCloud Keychain, a passkey do iPhone já vale no Mac e no iPad. Adicione outra se usar um aparelho fora dele.</p>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {minimo != null && n < minimo && <div class="note" role="note"><Icon id="info" /><span>A administração convida só com {minimo} passkeys: adicione a do aparelho reserva. Perder um aparelho não tranca a conta.</span></div>}
-    {lista === null ? <p class="small sub" aria-busy="true">Carregando…</p> : lista.map((p, i) => <section key={p.id} class="seg-pk" aria-label={`Passkey ${i + 1}`}>
+    {falhou ? <p class="small sub" role="status">Lista indisponível agora.</p> : lista === null ? <p class="small sub" aria-busy="true">Carregando…</p> : lista.map((p, i) => <section key={p.id} class="seg-pk" aria-label={`Passkey ${i + 1}`}>
       <Grupo rotulo={`Passkey ${i + 1}`}>
         <Linha icone="key" titulo={`Passkey ${i + 1}`} sub={`Criada em ${dia(p.createdAt)} · último uso ${dia(p.lastUsedAt)}`}
           valor={p.sincronizada ? <Dica as="span" estado="feito">sincronizada</Dica> : undefined} />
@@ -60,15 +66,17 @@ export function FolhaPasskeys({ soPasskey, minimo, onMudou }: { soPasskey: boole
         aviso="O aparelho desta passkey não entra mais. Toque de novo em 3 s." disabled={!!busy || n < 2} onConfirmar={() =>
           act("p" + p.id, async () => { await comFaceId(() => api("DELETE", `/api/account/passkeys/${encodeURIComponent(p.id)}`)); toast("Passkey apagada"); })} />
     </section>)}
-    {n === 1 && <p class="small sub">Mantenha ao menos uma: para apagar esta, adicione outra antes.</p>}
-    <Botao v="pri" cheio disabled={!!busy || !temPasskey()} onClick={() => act("nova", () => adicionarPasskey(soPasskey))}>
+    {!falhou && n === 1 && <p class="small sub">Mantenha ao menos uma: para apagar esta, adicione outra antes.</p>}
+    <Botao v="pri" cheio disabled={!!busy || falhou || lista === null || !temPasskey()} onClick={() => act("nova", () => adicionarPasskey(soPasskey))}>
       <Icon id="plus" />{busy === "nova" ? "Aguardando o Face ID…" : "Adicionar passkey neste aparelho"}</Botao>
   </div>;
 }
 
 /** Google (#170): conectar abre o Google; desconectar em 2 toques + Face ID, travado quando é o único jeito de entrar. */
-export function FolhaGoogle({ google, passkeys, onMudou }: { google: Google; passkeys: number; onMudou: () => void }) {
+export function FolhaGoogle({ estado, onMudou }: { estado: () => EstadoSeguranca; onMudou: () => Promise<void> }) {
   const { busy, erro, act } = useAcao(onMudou);
+  const { google, passkeys } = estado();
+  if (!google) return <div class="aj seg-folha"><SheetHead kicker="Segurança" title="Entrar com o Google" /><p class="small sub" role="status">Indisponível agora.</p></div>;
   return <div class="aj seg-folha">
     <SheetHead kicker="Segurança" title="Entrar com o Google" />
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
