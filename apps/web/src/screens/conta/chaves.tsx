@@ -9,6 +9,8 @@ import * as C from "@ciclo/core";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { recarregarContaIa } from "../../lib/sua-ia/estado.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { SheetHead, closeSheet, isSheetOpen, openSheet } from "../../lib/folha/index.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
 import { BotaoPerigo } from "./dois-toques.tsx";
@@ -78,9 +80,9 @@ function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: s
     await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}/subida`); toast("Subida cancelada"); await onMudou();
   });
   const cheio = k.gastoDia >= k.tetoDia || k.gastoMes >= k.tetoMes;
-  return <li class="chv-item">
+  return <div class="chv-item">
     <div class="chv-topo">
-      <div class="chv-nome"><strong>{k.nomeProvedor} · {k.apelido}</strong>
+      <div class="chv-nome">
         {k.ativo && k.pausada ? <Dica as="span" estado="atencao">pausada</Dica> : <Dica as="span" estado={k.ativo ? "feito" : "falta"}>{k.ativo ? "ativa" : "desativada"}</Dica>}
         {cheio && <Dica as="span" estado="atencao">teto atingido</Dica>}</div>
       <p class="tiny sub"><span class="mono">{k.mascara}</span> · impressão <span class="mono">{k.impressao}</span> · criada em {dia(k.criadoEm)} · último uso {dia(k.usadoEm)}</p>
@@ -122,11 +124,11 @@ function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: s
         ? <Botao disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</Botao>
         : <Botao disabled={!!busy} onClick={() => patch({ ativo: !k.ativo }, k.ativo ? "Chave desativada" : "Chave ativada")}>{k.ativo ? "Desativar" : "Ativar"}</Botao>}
       <BotaoPerigo cls="sm" nome={`Apagar a chave ${k.apelido}`} rotulo="Apagar" armado="Toque de novo: some agora" aviso="Some do servidor agora; o histórico de uso fica, sem a chave. Toque de novo em 3 s." disabled={!!busy} onConfirmar={() =>
-        act(`d${k.id}`, async () => { await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`); toast("Chave apagada"); await onMudou(); })} />
+        act(`d${k.id}`, async () => { await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`); toast("Chave apagada"); await onMudou(); closeSheet(); })} />
     </div>}
     {k.historico.length > 0 && <details class="chv-hist"><summary>Histórico</summary>
       <ul>{k.historico.map((e, i) => <li key={i} class="tiny"><span class="sub num">{quando(e.em)}</span> · {EVENTO[e.tipo] ?? e.tipo}</li>)}</ul></details>}
-  </li>;
+  </div>;
 }
 
 /** Na demonstração (sem servidor): lista vazia fictícia, nada é enviado. */
@@ -136,12 +138,39 @@ const DEMO: Lista = { chaves: [], max: 6, cofre: false, padraoServidor: { openai
 // Mesmos nomes de "Qual IA você usa?" (a marca que a pessoa conhece), não o nome da API.
 const NOME_SELECT: Record<string, string> = { anthropic: C.PROVEDORES_IA_APP.claude.nome, openai: C.PROVEDORES_IA_APP.chatgpt.nome, gemini: C.PROVEDORES_IA_APP.gemini.nome, deepseek: C.PROVEDORES_IA_APP.deepseek.nome, openrouter: "OpenRouter" };
 
-export function Chaves({ demo = false, inicial }: { demo?: boolean; inicial?: Provedor }) {
-  const [lista, setLista] = useState<Lista | null>(demo ? DEMO : null);
-  const [erro, setErro] = useState("");
-  const [busy, setBusy] = useState("");
+// #388 D-06: a vista Chaves de API é uma lista (Linha) com "Cadastrar uma chave"; o cadastro e os detalhes de cada chave abrem em folha.
+// O fluxo de segurança é o mesmo de antes (Face ID, máscara dos 4 últimos dígitos, validar e salvar, apagar em 2 toques): só mudou o layout.
+// O estado (lista, erro, ocupado) fica num módulo para a tela e as folhas lerem o mesmo.
+interface Est { lista: Lista | null; erro: string; busy: string; demo: boolean }
+let est: Est = { lista: null, erro: "", busy: "", demo: false };
+const subs = new Set<() => void>();
+const poe = (p: Partial<Est>) => { est = { ...est, ...p }; subs.forEach((f) => f()); };
+function useEst() {
+  const [, set] = useState(0);
+  useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []);
+  return est;
+}
+const load = async () => { poe({ lista: await api<Lista>("GET", "/api/account/chaves") }); void recarregarContaIa(); };
+const act = (id: string, f: () => Promise<void>) => {
+  poe({ erro: "", busy: id });
+  // #138 409 = a chave mudou no meio (outra aba ou aparelho): mostra o aviso e recarrega o estado verdadeiro
+  void f().catch((e) => { poe({ erro: msgErro(e) }); if (e instanceof HttpError && e.status === 409 && !est.demo) void load().catch(() => {}); }).finally(() => poe({ busy: "" }));
+};
+const Erro = () => { const { erro } = useEst(); return erro ? <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div> : null; };
+
+/** Folha de uma chave: os detalhes, os tetos, trocar, desativar e apagar (BotaoPerigo). */
+function FolhaChave({ id }: { id: string }) {
+  const e = useEst();
+  const k = e.lista?.chaves.find((x) => x.id === id);
+  if (!k) return <SheetHead kicker="Chave de API" title="Chave não encontrada" />;
+  return <><SheetHead kicker="Chave de API" title={`${k.nomeProvedor} · ${k.apelido}`} /><Erro /><Item k={k} busy={e.busy} act={act} onMudou={load} /></>;
+}
+
+/** Folha de cadastro: provedor, apelido, chave (password, nunca em estado), tetos e "Validar e salvar" (Face ID). */
+function NovaChave({ inicial }: { inicial?: Provedor }) {
+  const e = useEst();
+  const { lista, busy, demo } = e;
   const [prov, setProv] = useState<Provedor>(inicial ?? "openai");
-  useEffect(() => { if (inicial) setProv(inicial); }, [inicial]);
   // #133 nível grátis: 1 frase sobre o uso dos dados e "Entendi" antes de salvar
   const [entendi, setEntendi] = useState<Partial<Record<Provedor, boolean>>>({});
   const aviso = C.avisoChaveGratis(prov);
@@ -149,18 +178,11 @@ export function Chaves({ demo = false, inicial }: { demo?: boolean; inicial?: Pr
   const [tetoDia, setTetoDia] = useState("1");
   const [tetoMes, setTetoMes] = useState("10");
   const chaveRef = useRef<HTMLInputElement>(null);
-  const load = async () => { setLista(await api<Lista>("GET", "/api/account/chaves")); void recarregarContaIa(); };
-  useEffect(() => { if (!demo) load().catch(() => setErro("Não deu para carregar as chaves.")); }, []);
-  const act = (id: string, f: () => Promise<void>) => {
-    setErro(""); setBusy(id);
-    // #138 409 = a chave mudou no meio (outra aba ou aparelho): mostra o aviso e recarrega o estado verdadeiro
-    void f().catch((e) => { setErro(msgErro(e)); if (e instanceof HttpError && e.status === 409 && !demo) void load().catch(() => {}); }).finally(() => setBusy(""));
-  };
   const salvar = () => act("nova", async () => {
     const chave = tirarChave(chaveRef);
     // #138 o "Entendi" do aviso grátis vai ao servidor (sem ele, o servidor recusa)
     await comFaceId(() => api("POST", "/api/account/chaves", { provedor: prov, apelido: apelido.trim() || undefined, chave, tetoDia: numero(tetoDia), tetoMes: numero(tetoMes), ...(aviso ? { aceiteAvisoGratis: !!entendi[prov] } : {}) }));
-    setApelido(""); toast("Chave validada e guardada"); await load();
+    toast("Chave validada e guardada"); await load(); closeSheet();
   });
   const nomes = lista?.provedores ?? [];
   const cheia = !!lista && lista.chaves.length >= lista.max;
@@ -169,39 +191,56 @@ export function Chaves({ demo = false, inicial }: { demo?: boolean; inicial?: Pr
     : lista && !lista.cofre ? "O cofre de chaves ainda não foi ligado neste servidor. Peça ao dono do app."
     : cheia ? `Você já tem ${lista?.max} chaves: apague uma para cadastrar outra.`
     : aviso && !entendi[prov] ? "Leia o aviso acima e toque em Entendi." : "";
-
-  return <>
-    <p class="small sub">Use o Chat conectado pela sua assinatura, a sua própria chave de API, ou os dois. A chave fica cifrada no servidor e só é usada pelo app, com o teto de gasto que você definir.</p>
-    {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    {lista?.padraoServidor.openai && <div class="note"><Icon id="info" />O app tem uma chave de reserva do dono (OpenAI). Se você cadastrar a sua, a sua tem prioridade.</div>}
-
-    <Cartao tag="section" cls="conta-sec" aria-labelledby="chv-suas">
-      <h2 id="chv-suas">Suas chaves</h2>
-      {!lista && <p class="small sub" aria-busy="true">{erro ? "Lista indisponível agora." : "Carregando…"}</p>}
-      {lista && !lista.chaves.length && <p class="small sub">Nenhuma chave ainda. O Chat conectado já funciona sem chave; cadastre uma só se quiser usar a sua própria conta de API.</p>}
-      <ul class="conta-list chv-lista">{lista?.chaves.map((k) => <Item key={k.id} k={k} busy={busy} act={act} onMudou={load} />)}</ul>
-    </Cartao>
-
-    <Cartao tag="form" cls="conta-sec conta-form" aria-labelledby="chv-nova" onSubmit={(e) => { e.preventDefault(); salvar(); }} noValidate autocomplete="off">
-      <h2 id="chv-nova">Cadastrar chave</h2>
+  return <><SheetHead kicker="Chaves de API" title="Cadastrar uma chave" /><Erro />
+    <form class="conta-form" onSubmit={(ev) => { ev.preventDefault(); salvar(); }} noValidate autocomplete="off">
       <label class="f" for="chv-prov">Provedor</label>
-      <select id="chv-prov" class="input" value={prov} onChange={(e) => setProv((e.currentTarget as HTMLSelectElement).value as typeof prov)}>{(nomes.length ? nomes : DEMO.provedores).map((p) =>
+      <select id="chv-prov" class="input" value={prov} onChange={(ev) => setProv((ev.currentTarget as HTMLSelectElement).value as typeof prov)}>{(nomes.length ? nomes : DEMO.provedores).map((p) =>
         <option key={p.id} value={p.id}>{NOME_SELECT[p.id] ?? p.nome}</option>)}</select>
       {aviso && <div class="note warn" role="note"><Icon id="warn" /><span style="flex:1">{aviso}</span>
         {entendi[prov] ? <span class="badge ok"><Icon id="check" />entendido</span>
           : <Botao onClick={() => setEntendi({ ...entendi, [prov]: true })}>Entendi</Botao>}</div>}
       <label class="f" for="chv-apelido">Apelido (opcional)</label>
-      <input id="chv-apelido" class="input" value={apelido} maxLength={40} autocomplete="off" onInput={(e) => setApelido((e.currentTarget as HTMLInputElement).value)} />
+      <input id="chv-apelido" class="input" value={apelido} maxLength={40} autocomplete="off" onInput={(ev) => setApelido((ev.currentTarget as HTMLInputElement).value)} />
       <CampoChave id="chv-chave" rotulo="Chave de API" refEl={chaveRef} />
       <div class="conta-duas">
         <div><label class="f" for="chv-dia">Teto por dia (US$)</label>
-          <input id="chv-dia" class="input num" inputMode="decimal" value={tetoDia} maxLength={6} onInput={(e) => setTetoDia((e.currentTarget as HTMLInputElement).value)} /></div>
+          <input id="chv-dia" class="input num" inputMode="decimal" value={tetoDia} maxLength={6} onInput={(ev) => setTetoDia((ev.currentTarget as HTMLInputElement).value)} /></div>
         <div><label class="f" for="chv-mes">Teto por mês (US$)</label>
-          <input id="chv-mes" class="input num" inputMode="decimal" value={tetoMes} maxLength={6} onInput={(e) => setTetoMes((e.currentTarget as HTMLInputElement).value)} /></div>
+          <input id="chv-mes" class="input num" inputMode="decimal" value={tetoMes} maxLength={6} onInput={(ev) => setTetoMes((ev.currentTarget as HTMLInputElement).value)} /></div>
       </div>
       <p class="tiny sub">Ao salvar, o app confere a chave no provedor (lista os modelos dela) e pede o Face ID. Bateu o teto, para e avisa. Todas as chaves juntas gastam no máximo {usd(lista?.tetoConta ?? C.CHAVE_TETO_CONTA_CENT.mes / 100)} por mês.</p>
       {motivo && <p id="chv-motivo" class="note warn" role="status"><Icon id="warn" />{motivo}</p>}
-      <Botao v="pri" cheio cls="chv-salvar" type="submit" disabled={!!busy || !!motivo} aria-describedby={motivo ? "chv-motivo" : undefined}>{busy === "nova" ? "Validando…" : "Validar e salvar"}</Botao>
-    </Cartao>
+      <Botao v="pri" grande cheio cls="chv-salvar" type="submit" disabled={!!busy || !!motivo} aria-describedby={motivo ? "chv-motivo" : undefined}>{busy === "nova" ? "Validando…" : "Validar e salvar"}</Botao>
+    </form></>;
+}
+
+const abrirNova = (inicial?: Provedor) => { poe({ erro: "" }); openSheet(() => <NovaChave inicial={inicial} />); };
+const abrirChave = (id: string) => { poe({ erro: "" }); openSheet(() => <FolhaChave id={id} />); };
+
+export function Chaves({ demo = false, inicial }: { demo?: boolean; inicial?: Provedor }) {
+  const e = useEst();
+  useEffect(() => {
+    poe({ demo, erro: "", lista: demo ? DEMO : est.lista });
+    if (!demo) load().catch(() => poe({ erro: "Não deu para carregar as chaves." }));
+  }, [demo]);
+  useEffect(() => { if (inicial) abrirNova(inicial); }, [inicial]);
+  const { lista, erro } = e;
+  const provedores = lista?.provedores ?? DEMO.provedores;
+  const estado = (k: ChaveIa) => `${k.ativo ? (k.pausada ? "pausada" : "ativa") : "desativada"} · termina em ${k.mascara.slice(-4)}${k.gastoDia >= k.tetoDia || k.gastoMes >= k.tetoMes ? " · teto atingido" : ""}`;
+  return <>
+    {erro && !isSheetOpen() && <Erro />}
+    {lista?.padraoServidor.openai && <div class="note"><Icon id="info" />O app tem uma chave de reserva do dono (OpenAI). Se você cadastrar a sua, a sua tem prioridade.</div>}
+    <section class="sia-grupo" aria-labelledby="chv-suas"><p class="kicker" id="chv-suas">Chaves de API</p>
+      {!lista ? <Cartao><p class="small sub" aria-busy="true">{erro ? "Lista indisponível agora." : "Carregando…"}</p></Cartao>
+        : <Cartao vidro cls="linhas chv-lista">{provedores.flatMap((p) => {
+          const nome = NOME_SELECT[p.id] ?? p.nome, minhas = lista.chaves.filter((k) => k.provedor === p.id);
+          return minhas.length
+            ? minhas.map((k) => <Linha key={k.id} icone="key" titulo={`${nome} · ${k.apelido}`} sub={estado(k)} onClick={() => abrirChave(k.id)} />)
+            : [<Linha key={p.id} icone="key" titulo={nome} valor="não tem" onClick={() => abrirNova(p.id)} />];
+        })}</Cartao>}
+      <p class="tiny sub sia-nota">A chave fica cifrada no servidor e só o Chat do Ciclo usa, com o teto de gasto que você definir. Depois de salva, ninguém vê a chave inteira, nem você.</p>
+    </section>
+    <Botao v="pri" grande cheio onClick={() => abrirNova()}><Icon id="plus" />Cadastrar uma chave</Botao>
+    <Cartao vidro cls="linhas"><Linha icone="info" titulo="Por que é seguro" href="#seguranca/chave" /></Cartao>
   </>;
 }

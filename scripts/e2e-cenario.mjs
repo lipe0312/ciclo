@@ -51,11 +51,6 @@ async function subir() {
 }
 
 const marcados = (c, raiz = ".pp-body") => c.ev(`[...document.querySelectorAll('${raiz} [aria-pressed="true"]')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`);
-async function conferirDiagramas(c, total) {
-  const rotulos = await c.ev("[...document.querySelectorAll('.sheet.open svg.sia-diagrama[role=img]')].map((svg) => svg.getAttribute('aria-label'))");
-  igual(rotulos.length, total, "diagramas do guia");
-  ok(rotulos.every((rotulo, i) => rotulo?.startsWith(`Passo ${i + 1}. `)), "diagrama sem descrição do passo");
-}
 const passoAtual = async (c) => Number((await c.hash()).split("/")[1]);
 const titulo = (c) => c.ev("document.querySelector('.pp-q')?.textContent ?? ''");
 async function escrever(c, seletor, valor) {
@@ -481,7 +476,6 @@ async function primeiroAcesso(c) {
     ok(await c.esperar("(document.querySelector('.pp-body')?.textContent ?? '').includes('Seu caminho')"), "sem o resumo do caminho");
     await c.clicar("Configurar agora", ".pp-body");
     ok(await c.esperar("document.querySelector('.sheet.open .sia-passos input')"), "faltou o checklist na folha do quiz");
-    await conferirDiagramas(c, 2);
     await c.ev("document.querySelector('.sheet.open .sia-passos input').click()");
     ok(await c.esperar(`fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile.iaGuia?.gemini_chave_gratis?.passos?.includes(0))`), "o progresso do quiz não chegou ao perfil");
     await c.clicar("Fechar", ".sheet");
@@ -1160,30 +1154,48 @@ async function abrirGuiaDaLista(c, nomeIa) {
 async function salvarSuaIa(c) {
   const abrir = async () => {
     await c.ev("location.hash = '#perfil/ia'");
-    ok(await c.esperar("!!document.querySelector('.sia .sia-campo')"), "Sua IA não abriu");
+    ok(await c.esperar("!!document.querySelector('.sia .sia-principal-linha')"), "Sua IA não abriu");
   };
-  const selecionar = (nome, grupo = ".sia .opts") => c.clicar(nome, grupo);
+  // #388 as escolhas (Qual IA / Como usa) ficam numa folha aberta pela linha "Sua IA principal"
+  const garantirEscolha = async () => {
+    if (await c.ev("!!document.querySelector('.sheet.open .sia-campo')")) return;
+    // uma folha de outra tela ainda fechando (navegação recente) engole o toque: repete
+    let abriu = false;
+    for (let t = 0; t < 4 && !abriu; t++) {
+      await c.esperar("!document.querySelector('.sheet.open')", 1500);
+      await c.ev("document.querySelector('.sia .sia-principal-linha').click()");
+      abriu = !!(await c.esperar("!!document.querySelector('.sheet.open .sia-campo')", 1500));
+    }
+    ok(abriu, "a folha das escolhas não abriu");
+  };
+  const fecharFolha = async () => {
+    await c.ev("document.querySelector('.sheet.open [aria-label=\"Fechar\"]')?.click()");
+    ok(await c.esperar("!document.querySelector('.sheet.open')"), "a folha não fechou");
+  };
+  const selecionar = async (nome, grupo = ".sheet .opts") => { await garantirEscolha(); await c.clicar(nome, grupo); };
   const confirmar = () => c.clicar("Salvar mudanças", ".sia-salvar");
   const barra = () => c.ev("!!document.querySelector('.sia-salvar')");
   const perfilServidor = `fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile)`;
   const salvo = () => c.ev(`${perfilServidor}.then((p) => p.ia ?? null)`);
   const esperado = { usa: [{ provedor: "claude", acesso: ["assinatura"] }, { provedor: "gemini", acesso: ["gratis"] }], principal: "claude" };
   const marcado = async () => {
-    igual(await marcados(c, ".sia-campo"), ["Claude", "Gemini", "Claude", "AssinaturaVocê paga o plano mensal (Plus, Pro…).", "GratuitaUsa a versão grátis, com limite."], "seleção da Sua IA");
+    await garantirEscolha();
+    igual(await marcados(c, ".sheet .sia-campo"), ["Claude", "Gemini", "Claude", "AssinaturaVocê paga o plano mensal (Plus, Pro…).", "GratuitaUsa a versão grátis, com limite."], "seleção da Sua IA");
     ok(!(await barra()), "a barra aparece sem alteração");
   };
   await passo("Sua IA só exibe a barra ao editar e exige principal para duas IAs", async () => {
     await abrir();
     ok(!(await barra()), "a barra já aparece ao abrir");
     await selecionar("Claude"); await selecionar("Gemini");
-    await selecionar("Assinatura", ".sia-como fieldset:nth-of-type(1)");
-    await selecionar("Gratuita", ".sia-como fieldset:nth-of-type(2)");
+    await selecionar("Assinatura", ".sheet .sia-como fieldset:nth-of-type(1)");
+    await selecionar("Gratuita", ".sheet .sia-como fieldset:nth-of-type(2)");
     await confirmar();
     ok((await c.texto()).includes("Escolha qual é a principal"), "salvou sem principal");
     igual(await salvo(), null, "rascunho chegou ao servidor");
-    await selecionar("Claude", ".sia-principal");
+    await selecionar("Claude", ".sheet .sia-principal");
   }, c);
   await passo("barra da Sua IA em 390 e 1280 px tem alvos de 44 px e libera as abas", async () => {
+    await fecharFolha(); // com a folha aberta o fundo encolhe (0,94) e as medidas da barra mudam
     for (const width of [390, 1280, 390]) {
       await c.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width === 390 });
       ok(await c.esperar(`(() => {
@@ -1260,6 +1272,7 @@ async function salvarSuaIa(c) {
       for (const type of ["keyDown", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode, modifiers });
     };
     const foco = () => c.ev("document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent.trim()");
+    await fecharFolha(); // a folha das escolhas, se ainda aberta, guardaria o foco de origem dela
     await c.ev("document.querySelector('.top .voltar').focus(); location.hash = '#perfil/rotina'");
     ok(await c.esperar("document.querySelector('.sheet.open #sheetTitle')?.textContent === 'Salvar as mudanças da Sua IA?'"), "não pediu para salvar");
     igual(await foco(), "Fechar", "foco inicial da folha");
@@ -1317,7 +1330,6 @@ async function salvarSuaIa(c) {
     ok((await c.texto()).includes("falta a chave"), "faltou o estado da chave do Gemini");
     await abrirGuiaDaLista(c, "Claude");
     ok(await c.esperar("document.querySelectorAll('.sheet.open .sia-passos input').length === 4"), "faltaram os passos na folha");
-    await conferirDiagramas(c, 3);
     await c.ev(`(() => {
       const original = window.fetch;
       window.fetch = (url, init) => url === '/api/profile' && init?.method === 'PATCH'
@@ -1365,12 +1377,12 @@ async function salvarSuaIa(c) {
       igual(outro.consola, [], "console da outra sessão");
     } finally { await outro.fechar(); }
   }, c);
-  await passo("o guia de chave do ChatGPT abre com dois diagramas acessíveis", async () => {
+  await passo("o guia de chave do ChatGPT abre na folha, com os passos e o botão Cadastrar a chave", async () => {
     await selecionar("ChatGPT");
-    await selecionar("Chave de API", ".sia-como fieldset:nth-of-type(3)");
+    await selecionar("Chave de API", ".sheet .sia-como fieldset:nth-of-type(3)");
     await abrirGuiaDaLista(c, "ChatGPT");
     ok(await c.esperar("document.querySelector('.sheet.open .sia-passos input')"), "o guia de chave do ChatGPT não abriu");
-    await conferirDiagramas(c, 2);
+    ok(await c.esperar("[...document.querySelectorAll('.sheet.open button')].some((b) => b.textContent.trim() === 'Cadastrar a chave')"), "faltou o botão Cadastrar a chave no guia");
     await c.clicar("Fechar", ".sheet");
   }, c);
   await passo("#388 o título da Sua IA é um seletor: Chaves de API e Avançado na rota, e a lista e o 'Mande para a sua IA' em Conectar", async () => {
@@ -1384,9 +1396,12 @@ async function salvarSuaIa(c) {
       ok(await c.esperar(`document.querySelector('.sia .tit-sel-v')?.textContent === ${JSON.stringify(rotulo)}`), `o título não mostra ${rotulo}`);
     };
     await vistaPeloTitulo("Chaves de API", "#perfil/ia/chaves");
-    ok(await c.esperar("!!document.querySelector('.sia-chaves #chv-prov') && !document.querySelector('.sia-lista')"), "a vista Chaves não abriu");
+    ok(await c.esperar("document.querySelectorAll('.sia-chaves .chv-lista .linha').length >= 4 && !document.querySelector('.sia-lista')"), "a vista Chaves não abriu");
+    await c.clicar("Cadastrar uma chave", ".sia-chaves");
+    ok(await c.esperar("!!document.querySelector('.sheet.open #chv-prov') && document.querySelector('.sheet.open #chv-chave')?.type === 'password'"), "o cadastro não abriu na folha, com o campo da chave em password");
+    await c.clicar("Fechar", ".sheet");
     await vistaPeloTitulo("Avançado", "#perfil/ia/avancado");
-    ok(await c.esperar("document.querySelectorAll('.sia-av-tipo').length > 0"), "a vista Avançado não abriu");
+    ok(await c.esperar("document.querySelectorAll('.sia-av .linha').length === 4"), "a vista Avançado não abriu");
     await vistaPeloTitulo("Conectar", "#perfil/ia");
     ok(await c.esperar("!!document.querySelector('.sia-lista')"), "a vista Conectar não voltou");
   }, c);

@@ -6,7 +6,7 @@
 // Chaves de API (#perfil/ia/chaves) e Avançado (#perfil/ia/avancado). Conectar: estado, "Mande para a sua IA" (URL do MCP + Copiar)
 // e a lista das IAs com o plano mínimo de cada uma (vem de ia.ts); cada linha abre o guia numa folha.
 import type { ComponentType } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { S, commit, perfilSync, rascunhoPP } from "../../lib/store/index.ts";
 import { profileChanged } from "../../lib/store/regras.ts";
@@ -20,7 +20,6 @@ import { ComoUsa, EscolhaIa } from "../../lib/sua-ia/escolha.tsx";
 import { abrirGuiaIa, copiar, urlConector } from "../../lib/sua-ia/guia.tsx";
 import { recarregarContaIa, useEstadoIa } from "../../lib/sua-ia/estado.ts";
 import type { ContaIa } from "../../lib/sua-ia/estado.ts";
-import { Conexoes } from "../conta/conectar.tsx";
 import "../../lib/sua-ia/sua-ia.css";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
@@ -57,7 +56,7 @@ function MandeParaIa({ conectado, secundario }: { conectado: boolean; secundario
     if (abre) toast(`Abrindo o ${C.PROVEDORES_IA_APP[alvo].nome} com a mensagem pronta`);
     else void copiar(msg, `Mensagem copiada: cole no ${C.PROVEDORES_IA_APP[alvo].nome}`);
   };
-  return <Cartao tag="section" cls="sia-mandar" marcado={!conectado} aria-labelledby="sia-mande">
+  return <Cartao tag="section" cls="sia-mandar" aria-labelledby="sia-mande">
     <h2 id="sia-mande">Mande para a sua IA</h2>
     <p class="small sub">Abre a sua IA com o endereço do Ciclo e o pedido de teste já escritos. Lá, entre com o Face ID e toque em Permitir.</p>
     <div class="sia-campo-url"><span class="tiny sub" id="sia-url-rot">Endereço do conector (MCP)</span>
@@ -99,6 +98,30 @@ function SalvarAoSair({ salvar, descartar }: { salvar: () => Promise<void>; desc
       <Botao v="texto" disabled={salvando} onClick={descartar}>Descartar</Botao></div></>;
 }
 
+// #388 "Sua IA principal" abre uma folha com as duas escolhas (qual IA, como usa) e o salvar. O rascunho mora na tela (SuaIa); a folha
+// lê o contexto atual daqui e redesenha quando a tela redesenha.
+interface CtxEscolha { ia: () => C.PerfilIa | undefined; mudar: (ia: C.PerfilIa | null) => void; salvar: () => Promise<boolean>; descartar: () => void; salvando: boolean; erro: string; alterado: boolean; salvos: number }
+let ctxEscolha: CtxEscolha | null = null;
+const ouvintes = new Set<() => void>();
+function FolhaEscolha() {
+  const [, re] = useState(0);
+  // layout effect: assina logo após montar (o useEffect espera o próximo quadro, e um toque antes disso perderia o aviso)
+  useLayoutEffect(() => { const f = () => re((n) => n + 1); ouvintes.add(f); return () => { ouvintes.delete(f); }; }, []);
+  const x = ctxEscolha;
+  const inicio = useRef(x?.salvos ?? 0);
+  useEffect(() => { if (x && x.salvos !== inicio.current) closeSheet(); });
+  if (!x) return null;
+  return <><SheetHead kicker="Sua IA" title="Qual IA você usa?" />
+    <p class="small sub">Pode marcar mais de uma.</p>
+    <fieldset class="sia-campo" disabled={x.salvando}><EscolhaIa valor={x.ia()} onChange={x.mudar} /></fieldset>
+    {x.ia() && <><h3 class="sia-folha-h">Como você usa?</h3><fieldset class="sia-campo" disabled={x.salvando}><ComoUsa valor={x.ia()} onChange={x.mudar} /></fieldset></>}
+    {x.erro && <p role="alert" class="small sia-erro">{x.erro}</p>}
+    {x.alterado ? <div class="sia-acoes"><Botao v="pri" disabled={x.salvando} onClick={() => void x.salvar()}>{x.salvando ? "Salvando…" : "Salvar mudanças"}</Botao>
+      <Botao v="texto" disabled={x.salvando} onClick={x.descartar}>Descartar</Botao></div>
+      : <div class="sia-acoes"><Botao cheio onClick={() => closeSheet()}>Fechar</Botao></div>}
+  </>;
+}
+
 // a rota vem do Perfil (um só useRoute por tela: cada um chama a guarda de saída)
 export default function SuaIa({ route }: { route: Route }) {
   const e = useEstadoIa(true);
@@ -107,10 +130,13 @@ export default function SuaIa({ route }: { route: Route }) {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const envio = useRef<Promise<boolean> | null>(null);
+  const [salvos, setSalvos] = useState(0); // conta os salvamentos: a folha das escolhas fecha quando salva
   const mudar = (ia: C.PerfilIa | null) => {
     rascunho.current = diferente(ia) ? ia : null;
     setIaEditada(rascunho.current);
     setErro("");
+    // a folha das escolhas lê o rascunho (ref) na hora: não espera o efeito da tela (que num navegador sem foco demora)
+    queueMicrotask(() => ouvintes.forEach((f) => f()));
   };
   const descartar = () => mudar(null);
   const salvar = async () => {
@@ -136,6 +162,7 @@ export default function SuaIa({ route }: { route: Route }) {
         descartar();
         commit();
         toast(SERVER ? "Sua IA foi salva" : "Alterações salvas na demonstração");
+        setSalvos((n) => n + 1);
         void recarregarContaIa();
         return true;
       } catch {
@@ -176,21 +203,30 @@ export default function SuaIa({ route }: { route: Route }) {
     document.addEventListener("visibilitychange", aba);
     return () => { limpar(); document.removeEventListener("visibilitychange", aba); };
   }, []);
+  ctxEscolha = { ia: () => rascunho.current ?? S.profile.ia, mudar, salvar, descartar, salvando, erro, alterado, salvos };
+  useLayoutEffect(() => { ouvintes.forEach((f) => f()); });
+  const abrirEscolha = () => openSheet(() => <FolhaEscolha />);
   const vista: Vista = route.parts[1] === "chaves" ? "chaves" : route.parts[1] === "avancado" ? "avancado" : "conectar";
   const [Chaves, setChaves] = useState<ComponentType<{ demo?: boolean; inicial?: C.ProvedorIa }> | null>(null);
   const [inicial, setInicial] = useState<C.ProvedorIa | undefined>(undefined);
   // #140 o Avançado (modelo e esforço por tipo de pedido) e as chaves baixam só quando a pessoa abre a vista (orçamento de JS por tela)
   const [Avancado, setAvancado] = useState<ComponentType | null>(null);
+  const [Conexoes, setConexoes] = useState<ComponentType<{ naoPrincipal?: boolean }> | null>(null);
   useEffect(() => {
     if (vista === "chaves" && !Chaves) import("../conta/chaves.tsx").then((m) => setChaves(() => m.Chaves)).catch(() => {});
     if (vista === "avancado" && !Avancado) import("./avancado.tsx").then((m) => setAvancado(() => m.default)).catch(() => {});
+    if (vista === "avancado" && !Conexoes) import("../conta/conectar.tsx").then((m) => setConexoes(() => m.Conexoes)).catch(() => {});
   }, [vista]);
+  useEffect(() => { if (vista !== "chaves") setInicial(undefined); }, [vista]);
   const irParaChave = (p: C.ProvedorIa) => { setInicial(p); replace(VISTAS[1].hash); };
   const ia = alterado ? iaEditada ?? undefined : S.profile.ia;
   const cs = C.caminhos(ia);
   const conector = e?.conta.conector ?? "nenhum";
   const usaConector = cs.some((p) => p.caminho === "conector") || conector !== "nenhum";
   const principal = C.principalIa(ia);
+  // "Sua IA principal · <nome ou escolher>": a escolhida, a única marcada, "Sem IA" ou "escolher"
+  const idPrincipal = ia ? ia.principal ?? (ia.usa.length === 1 ? ia.usa[0].provedor : null) : null;
+  const nomePrincipal = idPrincipal ? C.nomeIa(ia!.usa.find((u) => u.provedor === idPrincipal)!) : ia && !ia.usa.length ? "Sem IA" : "escolher";
   // a linha de cada IA: os guias da escolha da pessoa, ou o caminho mais simples ("não sei") de quem ela ainda não marcou
   const guiasDe = (id: C.IaId): [C.PassoIa, ...C.PassoIa[]] | null => {
     const nome = ia?.usa.find((u) => u.provedor === id);
@@ -224,22 +260,18 @@ export default function SuaIa({ route }: { route: Route }) {
         <p class="tiny sub sia-nota">Plano mínimo de cada uma pela tabela do app. Cada guia leva à página oficial: confira lá no dia.</p>
       </section>
 
-      {SERVER && usaConector && <Conexoes naoPrincipal={!!e?.estado.conectorNaoPrincipal && conector !== "nenhum"} />}
-
-      <section class="sia-grupo" aria-labelledby="sia-escolha"><p class="kicker" id="sia-escolha">A sua escolha</p>
-        <p class="small sub sia-resumo-caminho">{C.resumoCaminho(ia)}</p>
-        <Cartao><h2>Qual IA você usa?</h2><p class="small sub">Pode marcar mais de uma.</p><fieldset class="sia-campo" disabled={salvando}><EscolhaIa valor={ia} onChange={mudar} /></fieldset></Cartao>
-        {ia && <Cartao><h2>Como você usa?</h2><fieldset class="sia-campo" disabled={salvando}><ComoUsa valor={ia} onChange={mudar} /></fieldset></Cartao>}
-      </section>
+      <Cartao vidro cls="linhas"><Linha icone="user" titulo="Sua IA principal" sub={C.resumoCaminho(ia)} valor={nomePrincipal} cls="sia-principal-linha" alta onClick={abrirEscolha} /></Cartao>
     </>}
 
     {vista === "chaves" && <div class="sia-chaves" id="chaves">
-      <p class="small"><a class="link44" href="#seguranca/chave">Por que é seguro</a></p>
       {e && e.estado.chavesNaoPrincipais.length > 0 && <p class="tiny sub">Chaves que não são da sua IA principal continuam valendo; desative ou apague quando quiser.</p>}
       {Chaves ? <Chaves demo={!SERVER} inicial={inicial} /> : <p class="small sub" aria-busy="true">Carregando…</p>}
     </div>}
 
-    {vista === "avancado" && (Avancado ? <Avancado /> : <p class="small sub" aria-busy="true">Carregando…</p>)}
+    {vista === "avancado" && <>
+      {SERVER && usaConector && Conexoes && <Conexoes naoPrincipal={!!e?.estado.conectorNaoPrincipal && conector !== "nenhum"} />}
+      {Avancado ? <Avancado /> : <p class="small sub" aria-busy="true">Carregando…</p>}
+    </>}
 
     <p class="tiny sub sia-rodape"><Icon id="info" style="width:12px;height:12px" /> Dá para trocar a qualquer hora. Trocar a IA não apaga conexões nem chaves.</p>
     {alterado && <div class="sia-salvar" role="region" aria-label="Mudanças da Sua IA">
