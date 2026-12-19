@@ -134,7 +134,7 @@ test("dica 1: um pulso novo no mesmo botão não é encurtado pelo anterior; só
 
 test("M11 e M12: o check se desenha até 60 ms depois do pulso e cada animação tem poses --pose-* de início e fim", () => {
   assert.ok(ms(token(bloco, "--check-atraso")) > 0 && ms(token(bloco, "--check-atraso")) <= 60);
-  assert.match(dicasCss, /\.dica-pulsa svg\.i:has\(>use\[href="#i-check"\]\)\{animation:dica-check [^;}]*var\(--check-atraso\) both\}/);
+  assert.match(dicasCss, /\.dica-pulsa svg\.i\[data-i="check"\]\{animation:dica-check [^;}]*var\(--check-atraso\) both\}/);
   assert.match(dicasCss, /@keyframes dica-check\{from\{clip-path:var\(--pose-check-ini\)\}to\{clip-path:var\(--pose-check-fim\)\}\}/);
   assert.match(dicasCss, /@keyframes dica-pulsa\{from,to\{scale:var\(--pose-repouso\)\}50%\{scale:var\(--pose-pulsa\)\}\}/);
   assert.match(dicasCss, /@keyframes dica-selo\{from,to\{scale:var\(--pose-repouso\)\}40%\{scale:var\(--pose-selo\)\}\}/);

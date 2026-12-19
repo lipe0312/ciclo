@@ -53,7 +53,7 @@ export function BotaoLateral() {
 
 /** Item da lateral: o nome também vai no aria-label (recolhida, só o ícone aparece). */
 const Item = ({ d, atual }: { d: Pick<Dest, "id" | "icon" | "nm">; atual: boolean }) =>
-  <a href={`#${d.id}`} aria-current={atual ? "page" : undefined} aria-label={d.nm}><Icon id={d.icon} /><span class="side-nm">{d.nm}</span></a>;
+  <a href={`#${d.id}`} aria-current={atual ? "page" : undefined} aria-label={d.nm}><Icon id={d.icon} proprio /><span class="side-nm">{d.nm}</span></a>;
 const Sep = () => <p class="side-sep kicker"><span class="side-nm">Mais</span></p>;
 
 /** Conteúdo da lateral (o <nav class="side"> e o vidro ficam na casca). A conta de administração só tem a Conta. */
