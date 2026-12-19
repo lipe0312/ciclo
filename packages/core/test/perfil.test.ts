@@ -228,3 +228,16 @@ test("mudou o perfil: congela o treino (não regenera sozinho); voltar ao perfil
   assert.equal(planFreezeAction(fp, { ...DEFAULT_PROFILE, tone: "tecnico" }, { frozen: false, frozenByProfile: false }), "none");
   assert.equal(planFreezeAction(null, mudou, { frozen: false, frozenByProfile: false }), "none", "sem base não alarma");
 });
+
+// #570 "Prefiro não dizer": o perfil de treino aceita sex "n"; o resumo da IA não leva o sexo nesse caso
+test("sex aceita m, f e n; outro valor é recusado", () => {
+  for (const s of ["m", "f", "n"]) assert.equal(validateProfilePatch({ sex: s }).ok, true, s);
+  assert.equal(validateProfilePatch({ sex: "x" }).ok, false);
+});
+test("resumo da IA: sex 'n' não manda o sexo (nem homem nem mulher); m e f seguem", () => {
+  const p = { ...DEFAULT_PROFILE, age: 30, heightCm: 170, weightKg: 70, bodyType: "normal" } as Record<string, unknown>;
+  const t = (sex: string) => contextSummary({ ...p, sex }, 1).texto;
+  assert.match(t("n"), /Corpo: 30 anos, 170 cm/);
+  assert.doesNotMatch(t("n"), /homem|mulher/);
+  assert.match(t("m"), /Corpo: homem, 30 anos/); assert.match(t("f"), /Corpo: mulher, 30 anos/);
+});

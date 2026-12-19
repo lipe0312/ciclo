@@ -422,3 +422,13 @@ test("#481 LGPD: o rascunho de saúde dos Primeiros passos (ciclo:pp-rascunho e 
   assert.match(fonte("comum.tsx"), /export async function sair\(\)[\s\S]*?limparNavegador\(\)/, "Sair não limpa o aparelho");
   assert.match(fonte("dados.tsx"), /api\("DELETE", "\/api\/account"[\s\S]*?limparNavegador\(\)/, "Apagar conta não limpa o aparelho");
 });
+
+test("#570 Corpo: 'Prefiro não dizer' fica marcado, grava sex 'n' no passo e o Continuar segue", async () => {
+  contaNova(); abrir("corpo");
+  assert.deepEqual(corpo().todos().filter((e) => e.localName === "button" && e.getAttribute("aria-pressed") !== null).map((e) => texto(e)).slice(0, 3), ["Masculino", "Feminino", "Prefiro não dizer"]);
+  await clicar("Prefiro não dizer", corpo());
+  assert.equal(M.S.profile.sex, "n"); assert.deepEqual(marcados(), ["Prefiro não dizer"]);
+  await clicar("Continuar"); await tick();
+  assert.deepEqual(patches().at(-1), { sex: "n" });
+  assert.equal(await esperarRota("#primeiros-passos/resumo"), "#primeiros-passos/resumo");
+});
