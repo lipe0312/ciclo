@@ -95,9 +95,10 @@ test("Hoje vazio: a faixa do checkout/check-in não aparece acima do começo gui
 
 test("nenhum chip vem marcado de fábrica: Perfil de treino, blocos do Perfil e lugar novo", async () => {
   contaNova();
-  for (let i = 0; i < M.PASSOS.length - 1; i++) {
-    const r = montar(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [String(i)], query: {} } });
-    assert.deepEqual(marcados(r.porClasse("pp-body")[0]), [], `passo ${M.PASSOS[i].id}`);
+  for (const id of Object.keys(M.PASSOS).filter((x) => x !== "resumo")) { // #481 PASSOS é um mapa por id
+    const r = montar(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [id], query: {} } });
+    assert.deepEqual(marcados(r.porClasse("pp-body")[0]), [], `passo ${id}`);
+    assert.deepEqual(r.porClasse("pp-body")[0].todos().filter((e: No) => e.getAttribute("aria-checked") === "true").map(texto), [], `passo ${id} (Escolha)`);
   }
   for (const b of ["objetivo", "prioridades", "voce", "experiencia", "rotina"]) {
     const r = montar(M.Perfil, { route: { screen: "perfil", parts: [b], query: {} } });

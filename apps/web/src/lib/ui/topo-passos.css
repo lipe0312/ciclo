@@ -1,0 +1,9 @@
+/* #481 TopoPassos (D-06): 44 px | progresso | Pular. Segmentos de 4 px, um por passo do caminho de agora. */
+.topo-passos{display:grid;grid-template-columns:var(--alvo) minmax(0,1fr) auto;align-items:center;gap:10px;min-height:var(--alvo)}
+.tp-prog{display:grid;gap:6px;justify-items:center;min-width:0}
+.tp-rot{text-align:center;margin:0}
+.tp-segs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;width:min(100%,190px)}
+.tp-segs i{height:4px;border-radius:2px;background:var(--sup-2);position:relative;overflow:hidden}
+.tp-segs i.on{background:var(--acc)}
+.tp-segs i.agora::before{content:"";position:absolute;inset:0;width:50%;background:var(--acc)}
+.topo-passos .tp-pular{min-height:var(--alvo);padding-inline:var(--sp-2)}
