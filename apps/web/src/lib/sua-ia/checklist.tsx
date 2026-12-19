@@ -6,7 +6,6 @@ import { SERVER } from "../api/index.ts";
 import { patchPerfilConfirmado } from "../api/perfil.ts";
 import { isoDate } from "../util.ts";
 import { toast } from "../ui/index.tsx";
-import { DiagramaGuia } from "./diagramas.tsx";
 import { Botao } from "../ui/botao.tsx";
 
 // Também impede reabrir a folha e editar o mesmo guia enquanto o PATCH anterior estiver em voo.
@@ -43,7 +42,7 @@ export function Checklist({ guia, passos }: { guia: GuiaId; passos: readonly str
     <ol class="sia-passos">{passos.map((p, i) => <li key={p}><label>
       <input type="checkbox" checked={atual?.passos.includes(i) ?? false} onChange={() => void marcar(i)} />
       <span><span class="sub" aria-hidden="true">{i + 1}. </span>{p}</span>
-    </label><DiagramaGuia guia={guia} passo={i} /></li>)}</ol>
+    </label></li>)}</ol>
     <Botao v="texto" cheio disabled={!!atual?.feitoEm} onClick={() => void marcar("todos")}>Já fiz tudo</Botao>
     {pendente && <p class="small sub" role="status">Salvando progresso…</p>}
     {erro && !pendente && <p class="small sia-erro">{erro}</p>}

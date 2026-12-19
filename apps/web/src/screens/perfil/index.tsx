@@ -29,7 +29,7 @@ import { Grupo } from "../conta/grupo.tsx";
 import "./perfil.css";
 
 // #133 Perfil → Sua IA em chunk à parte (orçamento de JS por tela)
-const SuaIa = telaLenta<object>(() => import("./sua-ia.tsx"));
+const SuaIa = telaLenta<{ route: Route }>(() => import("./sua-ia.tsx"));
 
 const pr = () => S.profile;
 const pset = (k: string, v: unknown) => { pararPulso(); setPath(S.profile, k, v); profileChanged(); commit(); };
@@ -203,7 +203,7 @@ function Detalhe({ bloco, cp }: { bloco: Bloco; cp: C.Completeness }) {
 export default function Perfil({ route }: { route: Route }) {
   ensureBaseline();
   const cp = C.profileCompleteness(S.profile);
-  if (route.parts[0] === "ia") return <SuaIa />;
+  if (route.parts[0] === "ia") return <SuaIa route={route} />;
   const todos = [...BLOCOS, FORA];
   const id = route.parts[0], aberto = todos.find((b) => b.id === id && CORPO_BLOCO[b.id]);
   // computador sem bloco escolhido: o detalhe mostra o próximo passo (ou Sua semana), nunca um buraco
