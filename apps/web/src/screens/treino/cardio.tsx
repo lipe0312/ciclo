@@ -80,7 +80,7 @@ export function Cardio() {
   const hojeKcal = C.cardioDayKcal(S.week.cardio, today, kg);
   const registros = [...S.week.cardio].sort((a, b) => (a.date < b.date ? 1 : -1));
   return <>
-    <h1 class="ab-tit">Cardio</h1>
+    <h2 class="ab-tit">Cardio</h2>
     <div class="grid dash"><div class="stack">
       <Cartao cls="cardio-form"><h2>Registrar sessão</h2>
         <span class="f cd-f" id="cTipo">Modalidade</span>

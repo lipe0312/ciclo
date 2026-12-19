@@ -1,4 +1,4 @@
-// Comida (#426, fiel ao preview d03): cabeçalho com o seletor ← dia →, abas Dia | Semana | Alimentos. A aba Dia é o resumo (anel, calorias, por refeição)
+// Comida (#426, fiel ao preview d03): cabeçalho com o seletor ← dia → e o título seletor (#557) Dia | Semana | Alimentos. A aba Dia é o resumo (anel, calorias, por refeição)
 // e a conversa do dia (cartões de refeição, composer, sugestões); no computador, conversa à esquerda e resumo + mini semana à direita. Semana: painel de
 // 7 dias. Alimentos: a base (#43). Metas e calorias adaptativas (#28) moram na folha "Metas e métricas". A troca de dia é seca, como no preview (#529): sem
 // deslize, sem entrada dos itens e sem o anel encher de novo. No computador (D-03 §2.1): cabeçalho fixo e a conversa num painel que rola por dentro.
@@ -12,7 +12,7 @@ import { DIA_MIN, SeletorDia, useArrastarDia } from "./dia.tsx";
 import { diaInicial } from "./dia-regras.ts";
 import { FaixaResumo, MiniSemana, ResumoDia } from "./resumo.tsx";
 import { abrirMetas } from "./folha-metas.tsx";
-import { Seg } from "../../lib/ui/index.tsx";
+import { TituloSeletor } from "../../lib/ui/titulo-seletor.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { BotaoIcone } from "../../lib/ui/botao.tsx";
 import { parse } from "../../lib/roteador/index.ts";
@@ -62,13 +62,13 @@ export default function Comida({ route }: { route?: Route }) {
   return <div class="cm-tela" ref={tela}>
     <header class="cm-cab">
       <SeletorDia dia={dia} setDia={mudar} />
-      <h1>Comida</h1>
+      <TituloSeletor como="h1" cls="cm-abas" titulo="Comida" rotulo="Seções da Comida" atual={aba} onEscolher={(a) => setAba(a as Aba)}
+        vistas={[{ id: "dia", rotulo: "Dia" }, { id: "semana", rotulo: "Semana" }, { id: "alimentos", rotulo: "Alimentos" }]} />
       <div class="row cm-metas-acoes">
         <BotaoIcone href="#evolucao/comida" rotulo="Evolução da comida"><Lucide nome="chart-column" tam={22} /></BotaoIcone>
         <BotaoIcone rotulo="Metas e métricas" aria-haspopup="dialog" onClick={(e) => abrirMetas(e.currentTarget)}><Lucide nome="sliders-horizontal" tam={22} /></BotaoIcone>
       </div>
     </header>
-    <Seg<Aba> opts={[["dia", "Dia"], ["semana", "Semana"], ["alimentos", "Alimentos"]]} value={aba} onPick={setAba} label="Seções da Comida" cls="cm-abas" desliza />
     {/* a aba Dia só se esconde (hidden): a conversa, a prévia e o texto enviado sobrevivem à troca de aba */}
     <div class="cm-corpo">
       <div class="cm-aba-dia" hidden={aba !== "dia"}><AbaDia dia={dia} setDia={mudar} ativa={aba === "dia"} /></div>

@@ -149,7 +149,7 @@ function Hoje() {
   const s = S.session, run = running();
   const plan = activePlan();
   if (s?.finishedAt && s.date === today) {
-    return <><FaixaAneis /><div class="row between start"><div><p class="kicker">Treino de hoje · encerrado {s.closedBy === "auto" ? "automaticamente (2 h)" : ""}</p><h1>{plan.name}</h1></div><BotaoMenu /></div>
+    return <><FaixaAneis /><div class="row between start"><div><p class="kicker">Treino de hoje · encerrado {s.closedBy === "auto" ? "automaticamente (2 h)" : ""}</p><h2 class="tr-nome">{plan.name}</h2></div><BotaoMenu /></div>
       <p class="small sub" style="margin-top:6px">{s.feedback ? "Feedback salvo. O Chat usa na revisão de domingo." : "Sem feedback (fechado sozinho)."}</p>
       <Resumo s={s} />
       <div class="row wrapx" style="gap:8px;margin-top:12px"><Botao onClick={() => abrirCorrigir(s.id)}><Icon id="edit" />Corrigir séries</Botao>
@@ -160,7 +160,7 @@ function Hoje() {
   return <>
     <AvisoSemAcademia />
     <FaixaAneis />
-    <div class="row between wrapx start" style="margin-bottom:12px"><div><p class="kicker">Treino de hoje · {lugar}</p><h1>{plan.name}</h1>
+    <div class="row between wrapx start" style="margin-bottom:12px"><div><p class="kicker">Treino de hoje · {lugar}</p><h2 class="tr-nome">{plan.name}</h2>
       <p class="small sub num" style="margin-top:4px">{plan.setsTotal} séries · ~{plan.estMinutes} min · dupla progressão, sobrar 1–2 reps</p></div>
       <div class="row" style="gap:8px">{run && s.date === today ? <Botao v="pri" grande href={href("treino", ["ativo", String(curIdx())])}><Icon id="play" />Continuar<span class="num"> · <Relogio /></span></Botao>
         : <Botao v="pri" grande onClick={startSession} disabled={!plan.items.length}><Icon id="play" />Começar</Botao>}<BotaoMenu /></div></div>

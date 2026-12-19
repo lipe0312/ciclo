@@ -55,12 +55,12 @@ export default function Musculos({ id, visoes }: { id: string | undefined; visoe
     ? <Estado tipo="erro" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.</Estado>
     : <Esqueleto linhas={4} />}</>;
   const linhas = v.vazio ? [] : linhasDe(v);
-  if (!linhas.length) return <><h1>Por músculo</h1>{visoes}<Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: "Ver o Treino de hoje", href: "#treino" }}>Os músculos aparecem depois dos primeiros treinos.</Estado></>;
+  if (!linhas.length) return <>{visoes}<Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: "Ver o Treino de hoje", href: "#treino" }}>Os músculos aparecem depois dos primeiros treinos.</Estado></>;
   const ini = faixaSemana(v.series.semanas[v.series.semanas.length - 1] ?? today);
   const aberto = id && linhas.some((l) => l.m === id) ? (id as M) : null, sel = linhas.find((l) => l.m === (aberto ?? linhas[0].m))!;
   return <div class="mu" data-aberto={aberto ? "" : undefined}>
     <section class="mu-mestre" aria-label="Músculos">
-      <p class="kicker mu-k">Evolução · semana de {ini}</p><h1>Por músculo</h1>
+      <p class="kicker mu-k">Semana de {ini}</p>
       {visoes}
       <div class="mu-barra">
         <Botao onClick={() => setModo(modo === "lista" ? "mapa" : "lista")} aria-pressed={modo === "mapa"}><Icon id={modo === "lista" ? "body" : "grid"} />{modo === "lista" ? "Ver no mapa" : "Ver em lista"}</Botao>

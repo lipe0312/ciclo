@@ -105,7 +105,7 @@ function Lista({ s }: { s: Semana }) {
     e.preventDefault(); e.stopPropagation();
     abrirDia(dia, alvo);
   }}>
-    <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p><h1>Semana</h1>
+    <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p>
       <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p></header>
     <Cartao cls="sem-topo"><div class="row between"><h2>Semana</h2><Botao v="texto" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
       <FaixaAneis /></Cartao>
@@ -180,7 +180,7 @@ export default function Tela({ route }: { route: Route }) {
   // #77 a mesma barra de abas do Treino, com Semana marcada (o detalhe do dia é um nível abaixo, sem abas)
   const abas = <AbasTreino atual="semana" />;
   const falha = getFalhaSemana(), vazio = getVazio();
-  if (!s) return <>{abas}<div class="sem-tela"><h1>Semana</h1>
+  if (!s) return <>{abas}<div class="sem-tela">
     {falha ? <FalhaSemana tipo={falha} /> : vazio
       ? <Estado tipo="vazio" titulo="Monte sua semana de treino" acao={{ label: "Completar perfil de treino", href: "#primeiros-passos" }}>{vazio}</Estado>
       : <Esqueleto linhas={3} />}
