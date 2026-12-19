@@ -500,6 +500,9 @@ async function primeiroAcesso(c) {
 // #73 O cartão "Sua semana está pronta" some sozinho e não volta: depois de "Dispensar" e depois de registrar uma série.
 const HOJE_JS = "new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())";
 const CARTAO = "Sua semana está pronta";
+const PASSOS = "Seus próximos passos"; // #482 o cartão que troca o de boas-vindas enquanto faltar IA, aparelhos, comida ou o Perfil
+const temPassos = (c) => c.ev(`!!document.querySelector('.hm-prox-passos') && [...document.querySelectorAll('.hm-avisos>div')].some((d) => d.offsetParent && d.querySelector('.hm-prox-passos'))`);
+const titulosPassos = (c) => c.ev("[...document.querySelectorAll('.hm-prox-passos .linha b')].map((b) => b.textContent.trim())");
 const temCartao = (c) => c.ev(`(document.querySelector('#app')?.innerText ?? '').includes(${JSON.stringify(CARTAO)})`);
 const homePronta = (c) => c.esperar("location.hash === '#hoje' && (document.querySelector('#app')?.innerText ?? '').includes('O caminho até aqui')", 10000);
 const boasVindasServidor = (c) => c.ev(`fetch('/api/home?date=' + ${HOJE_JS}).then((r) => r.json()).then((j) => j.home.boasVindas)`);
@@ -527,11 +530,17 @@ async function responderFaltas(c) {
 }
 
 async function boasVindas(c) {
-  await passo("11. Hoje: o cartão 'Sua semana está pronta' aparece depois dos Primeiros passos, abaixo do treino de hoje", async () => {
+  await passo("11. #482 Hoje: 'Seus próximos passos' (no lugar do 'Sua semana está pronta') aparece depois dos Primeiros passos, abaixo do treino de hoje", async () => {
     await c.abrir(`${BASE}/#hoje`);
     ok(await homePronta(c), `o Hoje não carregou (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
     await responderFaltas(c);
-    ok(await temCartao(c), `sem o cartão de boas-vindas (slot: ${JSON.stringify(await c.ev("[...document.querySelectorAll('.hm-avisos>div')].map((d) => (d.offsetParent ? '*' : '') + d.innerText.slice(0, 60))"))}; servidor: ${JSON.stringify(await boasVindasServidor(c))})`);
+    ok(await temPassos(c), `sem o cartão de próximos passos (slot: ${JSON.stringify(await c.ev("[...document.querySelectorAll('.hm-avisos>div')].map((d) => (d.offsetParent ? '*' : '') + d.innerText.slice(0, 60))"))}; servidor: ${JSON.stringify(await boasVindasServidor(c))})`);
+    ok(!(await temCartao(c)), "o 'Sua semana está pronta' e os próximos passos ao mesmo tempo (um aviso por vez)");
+    igual(await boasVindasServidor(c), "mostrar", "boasVindas no servidor (o cartão só fica atrás dos próximos passos)");
+    const t = await titulosPassos(c);
+    ok(t.length >= 1 && t.length <= 3, `1 a 3 itens, veio ${JSON.stringify(t)}`);
+    ok(t.includes("Conectar a sua IA"), `a IA não foi respondida nos Primeiros passos, o item tem de estar: ${JSON.stringify(t)}`);
+    ok(t.includes("Como você quer registrar a comida?"), `a comida não foi respondida, o item tem de estar: ${JSON.stringify(t)}`);
   }, c);
   await passo("11. #431/#544 Proteína sem registro: o toque abre o cartão (não leva à Comida) com UM botão de registro, no topo, e fechar volta à Hoje", async () => {
     const rot = "[...document.querySelectorAll('.met')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Proteína:'))";
@@ -563,7 +572,24 @@ async function boasVindas(c) {
     ok(await c.esperar("!document.querySelector('.sheet .met-det')", 5000), "o cartão não fechou no 1280");
     await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     ok(await c.esperar("!matchMedia('(min-width:1100px)').matches", 5000), "o 390 não voltou");
-    ok(await c.ev(`(() => { const t = document.querySelector('#app').innerText; return t.indexOf('Séries da semana') >= 0 && t.indexOf('Séries da semana') < t.indexOf(${JSON.stringify(CARTAO)}); })()`), "o treino de hoje não está acima do cartão");
+    ok(await c.ev(`(() => { const t = document.querySelector('#app').innerText; return t.indexOf('Séries da semana') >= 0 && t.indexOf('Séries da semana') < t.indexOf(${JSON.stringify(PASSOS)}); })()`), "o treino de hoje não está acima do cartão");
+  }, c);
+  await passo("11. #482 escolher a comida na folha tira o item sem recarregar e grava o modo no servidor", async () => {
+    await c.ev("[...document.querySelectorAll('.hm-prox-passos .linha')].find((e) => e.textContent.includes('registrar a comida'))?.click()");
+    ok(await c.esperar("!!document.querySelector('.sheet [role=radio]') && document.querySelectorAll('.sheet [role=radio]').length === 3", 5000), "a folha da comida não abriu com as 3 opções");
+    await c.ev("[...document.querySelectorAll('.sheet [role=radio]')].find((e) => e.textContent.includes('Leve')).click()");
+    ok(await c.esperar("!document.querySelector('.sheet [role=radio]')", 5000), "a folha não fechou depois da escolha");
+    ok(!(await titulosPassos(c)).includes("Como você quer registrar a comida?"), "o item da comida continua na lista");
+    ok(await c.esperar("fetch('/api/state?date=' + " + HOJE_JS + ").then((r) => r.json()).then((j) => j.profile?.diet?.mode === 'leve')", 8000), "o servidor não gravou diet.mode");
+    await c.recarregar(); ok(await homePronta(c), "o Hoje não recarregou");
+    ok(!(await titulosPassos(c)).includes("Como você quer registrar a comida?"), "a comida respondida voltou ao recarregar");
+  }, c);
+  await passo("11. #482 'Lembrar depois' esconde os próximos passos e o 'Sua semana está pronta' volta ao slot", async () => {
+    await c.clicar("Lembrar depois", ".hm-prox-passos");
+    ok(await c.esperar("!document.querySelector('.hm-prox-passos')", 5000), "os próximos passos continuam na tela");
+    ok(await c.esperar(`(document.querySelector('#app')?.innerText ?? '').includes(${JSON.stringify(CARTAO)})`, 5000), "o cartão de boas-vindas não voltou ao slot");
+    await c.recarregar(); ok(await homePronta(c), "o Hoje não recarregou");
+    ok(!(await temPassos(c)), "o 'Lembrar depois' não valeu depois de recarregar (7 dias)");
   }, c);
   await passo("11. ✕ Dispensar: o cartão some, o servidor grava e ele não volta ao recarregar", async () => {
     await c.clicar("Dispensar o cartão de boas-vindas");
@@ -576,7 +602,7 @@ async function boasVindas(c) {
     await c.ev("localStorage.clear()"); await c.recarregar(); ok(await homePronta(c), "o Hoje não recarregou");
     ok(!(await temCartao(c)), "o cartão voltou sem o cache do aparelho");
   }, c);
-  await passo("12. outra conta com o checkup feito: o cartão aparece e o servidor diz 'mostrar'", async () => {
+  await passo("12. outra conta com o checkup feito: os próximos passos aparecem (sem IA) e o servidor diz 'mostrar'", async () => {
     // perfil e academias da 1ª conta (sem academia o servidor responde "sem_academia" e o Hoje fica no começo vazio, que é o certo)
     const { profile: perfil, gyms } = await c.ev(`fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((j) => ({ profile: j.profile, gyms: j.gyms }))`);
     await c.send("Network.setExtraHTTPHeaders", { headers: { "x-dev-user": "cenario-vazio-serie" } });
@@ -588,7 +614,8 @@ async function boasVindas(c) {
     await c.ev("localStorage.clear()"); await c.recarregar(); ok(await homePronta(c), `o Hoje da 2ª conta não carregou (${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)})`);
     igual(await boasVindasServidor(c), "mostrar", "boasVindas no servidor");
     await responderFaltas(c);
-    ok(await temCartao(c), "sem o cartão na 2ª conta");
+    ok(await temPassos(c), "sem os próximos passos na 2ª conta (perfil copiado, sem IA)");
+    ok((await titulosPassos(c)).includes("Conectar a sua IA"), "a 2ª conta não tem IA e o item não apareceu");
   }, c);
   await passo("12. registra uma série: o cartão some e não volta ao recarregar", async () => {
     const st = await c.ev(`(async () => { const j = async (m, p, b) => { const r = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); if (!r.ok) throw new Error(m + ' ' + p + ' → ' + r.status); return r.json(); };
@@ -601,6 +628,7 @@ async function boasVindas(c) {
     await c.abrir(`${BASE}/#hoje`); await c.recarregar();
     ok(await c.esperar(`performance.timeOrigin > ${documentoAnterior}`) && await homePronta(c), "o Hoje não recarregou");
     ok(await c.esperar(`!(document.querySelector('#app')?.innerText ?? '').includes(${JSON.stringify(CARTAO)})`), "o cartão continua depois da 1ª série");
+    ok(await temPassos(c), "#482 os próximos passos não dependem do 1º treino: o que falta responder segue na Hoje");
   }, c);
 }
 
