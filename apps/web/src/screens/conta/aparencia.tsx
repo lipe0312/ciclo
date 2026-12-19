@@ -6,11 +6,28 @@ import { contaNaFila, flush, onQueue, perfilDaConta, queue } from "../../lib/api
 import type { PreferenciaAparencia } from "@ciclo/core";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Icon, toast } from "../../lib/ui/index.tsx";
-import { SeletorAparencia } from "../../lib/aparencia/seletor.tsx";
-import { aparenciaNaFila, gravar } from "../../lib/aparencia/index.ts";
+import { SeletorAparencia, useAparencia } from "../../lib/aparencia/seletor.tsx";
+import { aparenciaNaFila, escolher, gravar, razaoGraficos } from "../../lib/aparencia/index.ts";
+import { TEMAS } from "@ciclo/core";
+import type { Graficos, ModoAparencia, Vidro } from "@ciclo/core";
+import { Seg } from "../../lib/ui/index.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { Menu } from "../../lib/ui/menu.tsx";
+import { Grupo } from "./grupo.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 
 type Estado = "" | "salvando" | "salvo" | "fila" | "erro";
+// #558 (D-06) os valores salvos não mudam (sistema/claro/escuro, padrao/solido, auto/alto/eco); muda só a ordem e o nome na tela
+const MODOS: [ModoAparencia, string][] = [["claro", "Claro"], ["escuro", "Escuro"], ["sistema", "Do aparelho"]];
+const VIDROS: [Vidro, string][] = [["padrao", "Padrão"], ["solido", "Sólido"]];
+const GRAFICOS: [Graficos, string][] = [["auto", "Automático"], ["alto", "Alto"], ["eco", "Econômico"]];
+
+/** Vidro e Gráficos (D-06): Linha com o valor num Menu que nasce do botão (itens de 44 px). */
+function LinhaMenu<T extends string>({ icone, titulo, opcoes, valor, travado, onEscolher }: { icone: string; titulo: string; opcoes: [T, string][]; valor: T; travado: boolean; onEscolher: (v: T) => void }) {
+  const nome = opcoes.find(([v]) => v === valor)?.[1] ?? valor;
+  return <Linha icone={icone} titulo={titulo} valor={<Menu rotulo={titulo} itens={opcoes.map(([v, l]) => ({ id: v, rotulo: l, marcado: v === valor, onEscolher: () => onEscolher(v) }))}
+    gatilho={(g) => <button type="button" class="aj-menu-b" {...g} disabled={travado} aria-label={`${titulo}: ${nome}`}><span>{nome}</span><Icon id="chevron-down" /></button>} />} />;
+}
 
 export function Aparencia({ conta: daTela }: { conta?: string }) {
   const conta = daTela ?? perfilDaConta.atual() ?? undefined; // a administração não carrega o state: vale a conta que a tela de Conta leu em /api/account
@@ -40,9 +57,18 @@ export function Aparencia({ conta: daTela }: { conta?: string }) {
       if (rodou) { setEstado(fila ? "fila" : "salvo"); if (fila) toast("Salvo no aparelho; envia quando voltar a conexão"); }
     } finally { emVoo.current = false; }
   };
-  return <div class="tm-sel-conta">
-    <p class="sub">Toque para ver ao vivo. A escolha fica na sua conta e vale em todos os seus aparelhos.</p>
-    <SeletorAparencia travado={!conta} aoMudar={(c) => void salvar(c)} />
+  const p = useAparencia();
+  const muda = (c: Partial<PreferenciaAparencia>) => { if (!conta) return; escolher(c); void salvar(c); };
+  return <div class="tm-sel-conta aj">
+    {/* #558 o apoio ("Vale em todos os aparelhos desta conta.") fica no cabeçalho da subtela (Sub) */}
+    <section class="grupo-aj" aria-label="Tema"><p class="kicker">Tema · {TEMAS.find((t) => t.id === p.tema)?.nome ?? ""}</p>
+      <SeletorAparencia soTemas travado={!conta} aoMudar={(c) => void salvar(c)} /></section>
+    <div class="aj-campo"><span class="f" id="ap-modo">Claro ou escuro</span>
+      <fieldset class="aj-fs" disabled={!conta}><Seg cls="ap-modo" label="Claro ou escuro" opts={MODOS} value={p.modo} onPick={(v) => muda({ modo: v })} /></fieldset></div>
+    <Grupo titulo="Detalhes" nota={razaoGraficos()}>
+      <LinhaMenu icone="grid" titulo="Vidro" opcoes={VIDROS} valor={p.vidro} travado={!conta} onEscolher={(v) => muda({ vidro: v })} />
+      <LinhaMenu icone="chart-column" titulo="Gráficos" opcoes={GRAFICOS} valor={p.graf} travado={!conta} onEscolher={(v) => muda({ graf: v })} />
+    </Grupo>
     <div class="tm-salvo" role="status" aria-live="polite">
       {estado === "salvando" && <span class="small sub">Salvando…</span>}
       {estado === "salvo" && <Dica estado="feito">Salvo na sua conta</Dica>}

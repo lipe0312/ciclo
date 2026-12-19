@@ -33,13 +33,13 @@ export function Avatar({ nome, sobrenome, grande }: { nome: string | null | unde
   return <span class={`avatar${grande ? " lg" : ""}`} aria-hidden="true">{C.iniciais(nome, sobrenome)}</span>;
 }
 
-/** Cabeçalho de subtela: título (o "‹ Conta" é o Voltar da barra do topo; #268 não repete aqui). */
-export function Sub({ titulo, children }: { titulo: string; children?: ComponentChildren }) {
+/** Cabeçalho de subtela: título e, no padrão D-06 (#558), uma linha de apoio (o "‹ Conta" é o Voltar da barra do topo; #268 não repete aqui). */
+export function Sub({ titulo, sub, children }: { titulo: string; sub?: string; children?: ComponentChildren }) {
   // com Primeiros passos pendentes a barra do topo não mostra o Voltar: o "‹ Conta" fica aqui
   const semVoltarNoTopo = SERVER && S.onboarding === "pendente";
   return <div class="conta">
     {semVoltarNoTopo && <Botao v="texto" cls="conta-voltar" href="#conta"><Icon id="back" />Conta</Botao>}
-    <h1>{titulo}</h1>
+    <div class="aj-tit"><h1>{titulo}</h1>{sub && <p class="sub">{sub}</p>}</div>
     {children}
   </div>;
 }

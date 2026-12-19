@@ -58,3 +58,5 @@
 @container casca (min-width:820px){.conta-detalhe .conta-voltar{display:none}}
 .dois-toques{display:contents}
 /* botão de perigo parado: legível (≥ 3:1) e o motivo vai escrito no rótulo */
+.conta-detalhe>.conta{display:flex;flex-direction:column;gap:var(--sp-4)}
+.conta-detalhe>.conta>h1{margin:0}
