@@ -162,6 +162,24 @@ async function main() {
       ok((await comida(A)).some((x) => x.text === "Não lembro (estimativa)"), "não voltou");
       ok((await api(A, "DELETE", `/api/food/${r.data.id}`)).status === 200, "limpar");
     });
+    await passo("#498 valores informados: prévia = gravado (itens, kcal, proteína) e confirmar devolve o gravado", async () => {
+      const w = ta["ler escrever"];
+      const itens = [
+        { nome: "Pizza de calabresa", quantidade: "2 fatias", g: 220, kcal: 560, proteina: 24, fonte: "estimativa", refeicao: "almoco" },
+        { nome: "Lasanha à bolonhesa", quantidade: "300 g", g: 300, kcal: 480, proteina: 27, fonte: "estimativa", refeicao: "almoco" },
+      ];
+      const p = await tool(w, "ciclo_comida_registrar", { texto: "almoço: 2 fatias de pizza e 300 g de lasanha", itens, valores: "informados", simular: true });
+      const r = p.refeicoes?.[0];
+      ok(p.previa && r?.kcal === 1040 && r.proteina === 51 && r.itens.length === 2, JSON.stringify(p).slice(0, 300));
+      const c = await tool(w, "ciclo_comida_registrar", { confirmar: p.token });
+      ok(c.gravado && c.gravadoIgualAPrevia === true, JSON.stringify(c).slice(0, 300));
+      const g = c.refeicoes[0];
+      ok(JSON.stringify(g.itens.map((x) => [x.item, x.g, x.kcal, x.proteina])) === JSON.stringify(r.itens.map((x) => [x.item, x.g, x.kcal, x.proteina])), "itens gravados ≠ prévia");
+      const rows = (await comida(A)).filter((x) => x.meal === "almoco");
+      ok(rows.length === 1 && rows[0].kcal === 1040 && rows[0].prot === 51, JSON.stringify(rows));
+      ok((await tool(w, "ciclo_comida_registrar", { confirmar: p.token })).jaConfirmado === true && (await comida(A)).filter((x) => x.meal === "almoco").length === 1, "repetir duplicou");
+      ok((await api(A, "DELETE", `/api/food/${rows[0].id}`)).status === 200, "limpar");
+    });
     await passo("treino: semana, série registrada, trocar e semana treinada pede prévia", async () => {
       const s = await tool(ta["ler escrever"], "ciclo_semana_ver");
       const ex = s.dias.find((d) => d.itens?.length)?.itens[0].split(" ")[0];

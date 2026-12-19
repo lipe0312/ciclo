@@ -1,12 +1,15 @@
 // #63 Começo vazio e guiado: o Hoje de uma conta sem treino leva a "Montar meu primeiro treino" (o mínimo do Perfil de treino),
 // e os chips desmarcados pulsam de leve nas primeiras visitas até o 1º toque (o CSS respeita prefers-reduced-motion).
 import { PASSOS_PP } from "./perfil.ts";
-import type { Falta } from "./perfil.ts";
+import type { Falta, PassoPP } from "./perfil.ts";
 
 /** Índice do passo do Perfil de treino onde "Montar meu primeiro treino" abre: o 1º que falta; sem falta, o resumo (gera a semana). */
 export function passoParaMontarTreino(falta: readonly Falta[]): number {
-  const p = falta.find((f) => f.passo)?.passo;
-  return PASSOS_PP.indexOf(p ?? "resumo");
+  return PASSOS_PP.indexOf(idPassoParaMontarTreino(falta));
+}
+/** #480 O mesmo passo como id (a rota nova `#primeiros-passos/<id>`; o número acima segue valendo: `passoDaRota` aceita os dois). */
+export function idPassoParaMontarTreino(falta: readonly Falta[]): PassoPP {
+  return falta.find((f) => f.passo)?.passo ?? "resumo";
 }
 
 /** Quantas aberturas do Perfil de treino ainda mostram o pulso. */

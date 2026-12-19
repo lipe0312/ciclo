@@ -151,6 +151,8 @@ test("guarda: o detector pega cada jeito de vazar e deixa passar e.name", () => 
   ruim('try {} catch (e) { console.error(e.toString()); }');
   ruim('try {} catch (e) { console.error("x", e.cause); }');
   ruim('try {} catch (e) { console.error("x", e.stack); }');
+  ruim('try {} catch (e) { console.error("x", e.code); }'); // #328 decisão: só `.name` passa; `code` de erro de biblioteca não é controlado por nós
+  ruim('try {} catch (e) { console.error("x", (e as { code?: string }).code); }');
   ruim('p.catch((x) => console.error("x", x));');
   ruim('p.catch(x => console.error(x));');
   ruim('try {} catch (e) { console.error("a)", e); }'); // ")" dentro de string não fecha a chamada
