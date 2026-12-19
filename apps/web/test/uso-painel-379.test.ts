@@ -36,11 +36,12 @@ function montar() { const r = document.createElement("div") as unknown as No; ra
 
 const CONF = {
   documentos: [{ item: "termos", rotulo: "Termos de uso", versao: "2026-12-18", obrigatorio: true, aceitos: "≥ 10", pendentes: "< 5" }],
-  medicao: { vigente: false, versao: "2026-12-18", optaram: 0, naoOptaram: 12 }, pedidosTitular: { disponivel: false, issue: 218 },
+  foto: "2026-12-13", medicao: { vigente: false, versao: "2026-12-18", optaram: "< 5", naoOptaram: "—" }, pedidosTitular: { disponivel: false, issue: 218 },
 };
 const USO = {
   periodo: { dias: 7, de: "2026-12-07", ate: "2026-12-13", semanas: 1 },
   telas: [{ chave: "treino", pessoasDia: 13, vezes: 29 }, { chave: "outros", pessoasDia: 5, vezes: 6 }],
+  acoes: [{ chave: "iniciar_treino", pessoasDia: 9, vezes: 30 }, { chave: "outros", pessoasDia: 5, vezes: 7 }],
   ia: { sim: 11, nao: "< 5", pct: null }, semanasGeradas: [{ origem: "app", pessoasDia: 5 }, { origem: "chat", pessoasDia: "< 5" }],
   ativos: [{ de: "2026-12-07", ate: "2026-12-13", mediaDia: 8, dias: 2 }], vazio: false,
 };
@@ -50,7 +51,8 @@ test("normal: telas, ativos, IA, aceites com \"< 5\"; período de 7 dias; nenhum
   const r = montar();
   await ate(() => /Telas mais vistas/.test(texto(r)));
   const t = texto(r);
-  for (const s of ["Telas mais vistas", "Treino", "13", "29 vezes", "Outras telas (juntas)", "Pessoas ativas", "07/12 a 13/12", "IA conectada", "Termos de uso", "≥ 10 aceitaram", "< 5 pendentes", "Medição detalhada", "Desligada", "registro de incidentes", "Exportar CSV"])
+  for (const s of ["Telas mais vistas", "Treino", "13", "29 vezes", "Outras telas (juntas)", "Pessoas ativas", "07/12 a 13/12", "IA conectada", "Termos de uso", "≥ 10 aceitaram", "< 5 pendentes", "Foto de 13/12", "Medição detalhada", "Desligada", "Exportar CSV",
+    "Ações mais usadas", "Iniciar treino", "30 vezes", "Outras ações (juntas)", "Modelo do registro de incidentes (o registro fica fora do git, em arquivo seu)"])
     assert.ok(t.includes(s), `falta "${s}" em: ${t.slice(0, 400)}`);
   assert.ok(pedidos.some((p) => p === "/api/admin/uso?dias=7"));
   assert.doesNotMatch(t, /@|Bia|Fictíci/);
@@ -65,8 +67,20 @@ test("vazio: diz o próximo passo e a conformidade continua", async () => {
   assert.doesNotMatch(texto(r), /Telas mais vistas/);
 });
 
-test("erro: o que houve e o botão para tentar com Face ID", async () => {
-  resposta = () => Response.json({ error: "erro interno" }, { status: 500 });
+test("erro 500 ou rede: uma frase só, e não pede Face ID", async () => {
+  for (const f of [() => Response.json({ error: "erro interno" }, { status: 500 }), () => { throw new TypeError("Failed to fetch"); }]) {
+    resposta = f;
+    const r = montar();
+    await ate(() => /Não deu para carregar o painel/.test(texto(r)));
+    const t = texto(r);
+    assert.match(t, /Tentar de novo/);
+    assert.doesNotMatch(t, /Face ID/);
+    assert.equal((t.match(/tente de novo/gi) ?? []).length, 1, t);
+  }
+});
+
+test("erro 403 de Face ID vencido (sem passkey neste ambiente): pede o Face ID", async () => {
+  resposta = () => Response.json({ error: "confirme", code: "admin_passkey" }, { status: 403 });
   const r = montar();
   await ate(() => /Não deu para carregar o painel/.test(texto(r)));
   assert.match(texto(r), /Tentar com Face ID/);

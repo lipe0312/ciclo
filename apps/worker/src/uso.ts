@@ -103,7 +103,9 @@ export function registerUso(on: (method: string, path: string, h: Handler) => vo
   });
 
   // #379 Painel "Uso e conformidade" (só a conta de administração, com Face ID recente, como Pessoas). Só números da turma: o
-  // agregado do nível A já fechado (nunca uso_marca_dia nem uso_detalhado), em semanas inteiras, e os aceites contados por versão.
+  // agregado do nível A já fechado (telas e botões; nunca uso_marca_dia nem uso_detalhado), em semanas inteiras, e os aceites
+  // como FOTO do fim da mesma semana fechada (contas criadas e eventos gravados antes do corte): ler ao vivo deixaria cruzar duas
+  // leituras com as datas de Pessoas.
   // Nenhuma coluna de conta sai daqui; a regra do que aparece (piso de 5, "< 5", sem botões nem funil) é do core (uso-painel.ts).
   on("GET", "/api/admin/uso", async (req, env, _p, u) => {
     if (u.role !== "owner") throw new HttpError(403, "só a conta de administração");
@@ -111,21 +113,22 @@ export function registerUso(on: (method: string, path: string, h: Handler) => vo
     const dias = periodoUso(new URL(req.url).searchParams.get("dias"));
     if (!dias) throw new HttpError(400, "período: 7 ou 30 dias");
     const hoje = diaDoUso(Date.now()), sem = semanasFechadas(hoje, dias);
+    const foto = semanasFechadas(hoje, 7)[0]!.ate, corte = inicioDoDiaUso(foto) + 86_400_000;
     const [ag, ac, ct] = await env.DB.batch([
       env.DB.prepare(`SELECT dia, evento, chave, pessoas, eventos FROM uso_agregado
-        WHERE dia >= ?1 AND dia <= ?2 AND evento IN ('tela_vista', 'ia_conectada', 'semana_gerada', ?3) AND pessoas >= ?4`)
+        WHERE dia >= ?1 AND dia <= ?2 AND evento IN ('tela_vista', 'acao', 'ia_conectada', 'semana_gerada', ?3) AND pessoas >= ?4`)
         .bind(sem.at(-1)!.de, sem[0]!.ate, EVENTO_ATIVOS, USO_MIN_GRUPO),
-      // o último evento de cada (conta de treino, item) decide: aceito em qual versão
+      // o último evento ATÉ O CORTE de cada (conta de treino que já existia, item) decide: aceito em qual versão
       env.DB.prepare(`SELECT c.doc AS doc, c.versao AS versao, COUNT(*) AS n FROM consent c JOIN user u ON u.id = c.user_id
-        WHERE u.role = 'user' AND u.deleted_at IS NULL AND c.acao = 'aceito'
-          AND c.id = (SELECT MAX(z.id) FROM consent z WHERE z.user_id = c.user_id AND z.doc = c.doc)
-        GROUP BY c.doc, c.versao`),
-      env.DB.prepare("SELECT COUNT(*) AS n FROM user WHERE role = 'user' AND deleted_at IS NULL"),
+        WHERE u.role = 'user' AND u.deleted_at IS NULL AND u.created_at < ?1 AND c.acao = 'aceito' AND c.aceito_em < ?1
+          AND c.id = (SELECT MAX(z.id) FROM consent z WHERE z.user_id = c.user_id AND z.doc = c.doc AND z.aceito_em < ?1)
+        GROUP BY c.doc, c.versao`).bind(corte),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM user WHERE role = 'user' AND deleted_at IS NULL AND created_at < ?1").bind(corte),
     ]);
     const contas = (ct!.results[0] as { n: number } | undefined)?.n ?? 0;
     return json({
       uso: painelUso(ag!.results as LinhaUso[], hoje, dias),
-      conformidade: conformidade(ac!.results as AceitesPorVersao[], contas, catalogoDe(env)),
+      conformidade: conformidade(ac!.results as AceitesPorVersao[], contas, catalogoDe(env), foto),
     });
   });
 }
