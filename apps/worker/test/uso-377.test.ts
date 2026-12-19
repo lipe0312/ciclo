@@ -15,10 +15,10 @@ import { usoGlobal } from "../src/limites.ts";
 /** O dono publicou o texto da medição: o item opcional vira vigente (só nestes testes; em produção está desligado). */
 const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as Catalogo;
 const V = CATALOGO.medicao_detalhada.versao;
-const LOTE = { eventos: [{ evento: "tela_vista", tela: "#treino/123", segundos: 30 }, { evento: "tela_vista", tela: "diario", segundos: 5 }, { evento: "acao", botao: "iniciar_treino" }] };
-const TELAS13 = ["hoje", "treino", "diario", "chat", "academias", "perfil", "conta", "vida", "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
-/** 15 chaves distintas (o teto): 13 telas e 2 botões. */
-const QUINZE = (seg?: number) => [...TELAS13.map((tela) => ({ evento: "tela_vista", tela, ...(seg ? { segundos: seg } : {}) })), { evento: "acao", botao: "abrir_chat" }, { evento: "acao", botao: "gerar_semana" }];
+const LOTE = { eventos: [{ evento: "tela_vista", tela: "#treino/123", segundos: 30 }, { evento: "tela_vista", tela: "semana", segundos: 5 }, { evento: "acao", botao: "iniciar_treino" }] };
+const TELAS12 = ["hoje", "treino", "chat", "academias", "perfil", "conta", "vida", "semana", "evolucao", "mais", "primeiros-passos", "entrar"];
+/** 15 chaves distintas (o teto): 12 telas e 3 botões. */
+const QUINZE = (seg?: number) => [...TELAS12.map((tela) => ({ evento: "tela_vista", tela, ...(seg ? { segundos: seg } : {}) })), { evento: "acao", botao: "abrir_chat" }, { evento: "acao", botao: "gerar_semana" }, { evento: "acao", botao: "trocar_dia" }];
 const AMANHA = () => Date.now() + 86_400_000;
 const as = (env: any, user: string, m: string, p: string, body?: unknown) => call(env, m, p, { user, body });
 const enviar = (env: any, user: string, body: unknown = LOTE) => as(env, user, "POST", "/api/uso", body);
@@ -44,7 +44,7 @@ test("nível A: pessoas distintas e eventos por dia, evento e chave; a marca do 
   for (const s of ids) assert.ok(!JSON.stringify(marcas).includes(s), "a marca não é o id");
   await rodarUso(env, AMANHA());
   assert.deepEqual(agregado(env).map((l) => [l.evento, l.chave, l.pessoas, l.eventos]),
-    [["acao", "iniciar_treino", 5, 6], ["tela_vista", "diario", 5, 6], ["tela_vista", "treino", 5, 6]]);
+    [["acao", "iniciar_treino", 5, 6], ["tela_vista", "semana", 5, 6], ["tela_vista", "treino", 5, 6]]);
   assert.deepEqual(tab(env, "uso_marca_dia"), [], "fechado o dia, as marcas somem");
   const cols = env.DB.raw.prepare("SELECT name FROM pragma_table_info('uso_agregado')").all().map((c: any) => c.name);
   assert.deepEqual(cols.sort(), ["chave", "dia", "evento", "eventos", "pessoas"]);
@@ -81,12 +81,19 @@ test("telas de saúde (comida, corpo) não são medidas: aceitas e descartadas, 
   assert.deepEqual([tab(env, "uso_marca_dia"), detalhado(env)], [[], []]);
 });
 
-test("apagar a conta remove a marca do dia dela (sai da contagem de pessoas) e deixa a das outras", async () => {
+test("apagar a conta remove as marcas dela em TODO dia ainda não fechado (cron parado há dias) e deixa as das outras", async (t) => {
   const env = makeEnv();
-  for (const u of ["ana", "bia"]) await enviar(env, u);
-  assert.equal(new Set(tab(env, "uso_marca_dia").map((m) => m.marca)).size, 2);
+  // três dias seguidos sem o cron rodar: a Ana e a Bia mandam um lote por dia
+  for (const iso of ["2026-12-10T15:00:00Z", "2026-12-11T15:00:00Z", "2026-12-12T15:00:00Z"]) {
+    t.mock.method(Date, "now", () => Date.parse(iso));
+    for (const u of ["ana", "bia"]) { novoMinuto(env); assert.equal((await enviar(env, u)).status, 202); }
+    t.mock.restoreAll();
+  }
+  t.mock.method(Date, "now", () => Date.parse("2026-12-12T16:00:00Z"));
+  const porDia = () => env.DB.raw.prepare("SELECT dia, COUNT(DISTINCT marca) AS n FROM uso_marca_dia GROUP BY dia ORDER BY dia").all().map((r: any) => [r.dia, r.n]);
+  assert.deepEqual(porDia(), [["2026-12-10", 2], ["2026-12-11", 2], ["2026-12-12", 2]]);
   assert.equal((await as(env, "ana", "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
-  assert.equal(new Set(tab(env, "uso_marca_dia").map((m) => m.marca)).size, 1, "só a marca da Bia fica");
+  assert.deepEqual(porDia(), [["2026-12-10", 1], ["2026-12-11", 1], ["2026-12-12", 1]], "só as marcas da Bia ficam, nos três dias");
 });
 
 test("rejeição: evento fora da lista, botão de saúde, chaves demais, propriedade a mais e canário de PII → 400 sem ecoar e nada gravado", async () => {
@@ -168,7 +175,7 @@ test("nível B com opt-in: pseudônimo (HMAC, sem o id), só tela vista; revogar
   assert.equal((await enviar(env, "ana")).data.detalhado, true); assert.equal((await enviar(env, "bia")).data.detalhado, true);
   const pa = await pseudonimoDe(saltDe(env, false)!, ana), pb = await pseudonimoDe(saltDe(env, false)!, bia);
   const linhas = detalhado(env);
-  assert.deepEqual(linhas.filter((l) => l.pseudonimo === pa).map((l) => [l.tela, l.contagem, l.segundos]), [["diario", 1, 5], ["treino", 1, 30]]);
+  assert.deepEqual(linhas.filter((l) => l.pseudonimo === pa).map((l) => [l.tela, l.contagem, l.segundos]), [["semana", 1, 5], ["treino", 1, 30]]);
   assert.equal(linhas.length, 4, "só tela vista: o botão não vai para o detalhado");
   assert.ok(!JSON.stringify(linhas).includes(ana) && !JSON.stringify(linhas).includes(bia), "o id puro nunca é gravado");
   assert.match(pa, /^[0-9a-f]{64}$/); assert.notEqual(pa, pb);
@@ -205,18 +212,24 @@ test("salt: produção sem ANALYTICS_SALT (ou com valor de dev) = detalhado desl
   assert.notEqual(await pseudonimoDe("a".repeat(43), "u1"), await pseudonimoDe("b".repeat(43), "u1"), "salt diferente, pseudônimo diferente");
 });
 
-test("cron: detalhado com mais de 90 dias some; pessoas ativas do dia = só o número (contas de treino), sem id", async () => {
+test("cron: detalhado com mais de 90 dias some; pessoas ativas do dia = só o número, e só com 5 pessoas ou mais", async () => {
   const env = makeEnv();
-  await uidDe(env, "ana"); await uidDe(env, "bia");
+  for (const u of ["ana", "bia", "caio", "davi", "eva"]) await uidDe(env, u);
   const agora = Date.parse("2026-12-18T15:00:00Z");
-  env.DB.raw.prepare("UPDATE user SET last_seen_at = ?").run(Date.parse("2026-12-18T12:00:00Z"));
+  const ativas = (iso: string) => env.DB.raw.prepare("UPDATE user SET last_seen_at = ?").run(Date.parse(iso));
   const p = "a".repeat(64);
   for (const dia of ["2026-09-19", "2026-09-20", "2026-12-18"]) env.DB.raw.prepare("INSERT INTO uso_detalhado VALUES (?, ?, 'treino', 1, 0)").run(p, dia);
+  // 4 pessoas no dia: abaixo do piso, nada é gravado
+  ativas("2026-12-18T12:00:00Z");
+  env.DB.raw.prepare("UPDATE user SET last_seen_at = 1 WHERE id = (SELECT id FROM user ORDER BY id LIMIT 1)").run();
   await rodarUso(env, agora);
   assert.deepEqual(detalhado(env).map((l) => l.dia), ["2026-09-20", "2026-12-18"], "90 dias: hoje e os 89 anteriores");
   const ativos = () => env.DB.raw.prepare("SELECT dia, chave, pessoas FROM uso_agregado WHERE evento = 'pessoas_ativas' ORDER BY dia").all().map((a: any) => [a.dia, a.chave, a.pessoas]);
-  assert.deepEqual(ativos(), [["2026-12-17", "total", 0], ["2026-12-18", "total", 2]]);
-  env.DB.raw.prepare("UPDATE user SET last_seen_at = ?").run(Date.parse("2026-12-19T12:00:00Z"));
+  assert.deepEqual(ativos(), [], "4 pessoas: menos de 5, não grava");
+  ativas("2026-12-18T12:00:00Z");
+  await rodarUso(env, agora);
+  assert.deepEqual(ativos(), [["2026-12-18", "total", 5]]);
+  ativas("2026-12-19T12:00:00Z");
   await rodarUso(env, Date.parse("2026-12-19T15:00:00Z"));
-  assert.equal(ativos().find((a: any) => a[0] === "2026-12-18")[2], 2, "a contagem de um dia não cai quando a pessoa volta no dia seguinte");
+  assert.equal(ativos().find((a: any) => a[0] === "2026-12-18")[2], 5, "a contagem de um dia não cai quando a pessoa volta no dia seguinte");
 });

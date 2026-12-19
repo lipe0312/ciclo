@@ -43,7 +43,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-12", sha256: "d65c35e7ccb63c7a98c110f982a79ef52e37c4f0115a8b65803e4ef1ae2735d0", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-12", sha256: "da8fac8b09adb8aab6735fc91ab00f6c9dab412d440b1cc63eb3ec27bd5e8d3e", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) só para montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhar com terceiros para outros fins.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -63,7 +63,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-18", sha256: "bfa3f8972dbac2cb89b35d85397441a0961f2cfa567eed136dfe5f95819fe429", publicadoEm: null,
+    doc: "medicao", versao: "2026-12-18", sha256: "fbb97afdbe2cd8d58acdf0aa8db2b71e6e48934a38377ba1bce5aa9e1ecd11a4", publicadoEm: null,
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",

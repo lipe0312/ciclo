@@ -49,10 +49,12 @@ export async function trocaDeSaltStmts(env: Env, salt: string): Promise<D1Prepar
 export const marcaDoDia = async (salt: string, dia: string, uid: string) => hmacHex(await hmacHex(salt, `dia:${dia}`), uid);
 /** Dia já fechado pelo cron: lote que chega para ele é descartado (não reabre a contagem de pessoas). */
 const NAO_FECHADO = "?1 > COALESCE((SELECT valor FROM uso_config WHERE chave = 'fechado_ate'), '')";
-/** Marcas possíveis da conta (salt atual e o fixo do local) nos dias que o cron ainda não fechou (hoje e ontem), para o apagar a conta. */
-export async function marcasDaConta(env: Env, uid: string, now = Date.now()): Promise<{ dia: string; marca: string }[]> {
+/** Marcas possíveis da conta (salt atual e o fixo do local) em TODOS os dias ainda não fechados pelo cron (acima de `fechado_ate`; se o
+ *  cron parou, há mais de dois), para o apagar a conta. */
+export async function marcasDaConta(env: Env, uid: string): Promise<{ dia: string; marca: string }[]> {
   const salts = [...new Set([env.ANALYTICS_SALT?.trim(), "ciclo-uso-dev"].filter((s): s is string => !!s))];
-  const dias = [diaDoUso(now - 86_400_000), diaDoUso(now)];
+  const { results } = await env.DB.prepare(`SELECT DISTINCT dia FROM uso_marca_dia WHERE ${NAO_FECHADO.replace("?1", "dia")}`).all<{ dia: string }>();
+  const dias = results.map((r) => r.dia);
   return Promise.all(salts.flatMap((s) => dias.map(async (dia) => ({ dia, marca: await marcaDoDia(s, dia, uid) }))));
 }
 
@@ -108,9 +110,9 @@ export async function rodarUso(env: Env, now = Date.now()) {
   const ativos = (dia: string) => {
     const ini = inicioDoDiaUso(dia);
     return env.DB.prepare(`INSERT INTO uso_agregado (dia, evento, chave, pessoas, eventos)
-      SELECT ?1, ?2, 'total', COUNT(*), COUNT(*) FROM user WHERE role = 'user' AND last_seen_at >= ?3 AND last_seen_at < ?4
+      SELECT ?1, ?2, 'total', COUNT(*), COUNT(*) FROM user WHERE role = 'user' AND last_seen_at >= ?3 AND last_seen_at < ?4 HAVING COUNT(*) >= ?5
       ON CONFLICT(dia, evento, chave) DO UPDATE SET pessoas = max(pessoas, excluded.pessoas), eventos = max(eventos, excluded.eventos)`)
-      .bind(dia, EVENTO_ATIVOS, ini, ini + 86_400_000);
+      .bind(dia, EVENTO_ATIVOS, ini, ini + 86_400_000, USO_MIN_GRUPO);
   };
   const hoje = diaDoUso(now), salt = saltDe(env, producaoNoCron(env));
   await env.DB.batch([

@@ -41,7 +41,7 @@ O **controlador** (quem decide como seus dados são usados) é {{CONTROLADOR}}, 
 | Academias e locais | Sugerir treino com os aparelhos que você tem | Execução do contrato (art. 7º, V) |
 | Passkeys, sessões, aparelhos e hash do IP | Entrar com segurança e conter abuso | Execução do contrato (art. 7º, V) e legítimo interesse na segurança (art. 7º, IX), com registro mantido pelo controlador |
 | Prova do aceite | Mostrar qual texto você aceitou e quando | Obrigação de provar o consentimento (art. 8º, § 2º) |
-| Medição padrão (só contagens) | Saber quantas pessoas usam cada tela, sem identificar ninguém | Não é dado pessoal: veja [Medição e cookies](#termos/medicao) |
+| Medição padrão (contagens por dia) | Saber quantas pessoas usam cada tela e botão. Durante o dia, um código da conta pseudonimizado (até cerca de 25 h) evita contar a mesma pessoa duas vezes; grupos com menos de 5 pessoas nunca são gravados | Legítimo interesse (art. 7º, IX), com o registro das operações: veja [Medição e cookies](#termos/medicao) |
 | Medição detalhada (opcional) | Melhorar o app | Consentimento (art. 7º, I), que você pode retirar |
 | IA conectada e lembretes (opcionais) | Funcionar a IA que você ligou e enviar os lembretes que você pediu | Consentimento (art. 7º, I e art. 11, I) |
 | Transferência para fora do Brasil | Hospedar o app (seção 5) | Consentimento específico e destacado (art. 33, VIII) |
@@ -74,6 +74,7 @@ Não há outro serviço de terceiros no app (nem anúncio, nem medição de terc
 - **Conta sem uso por 12 meses:** pode ser apagada, **depois de um aviso com 30 dias de antecedência**, se o projeto continuar sem novidades (Termos, item 9).
 - **Registros técnicos da Cloudflare:** como operadora, ela pode manter registros de acesso (como o endereço IP) para operar a rede e a segurança, pelo prazo e nos termos dela. **A regra do projeto** é não gravar dado pessoal nos registros de funcionamento do app (o log do Worker, na Cloudflare). O prazo de guarda desses registros é **a definir**.
 - **Medição detalhada:** 90 dias por pessoa. Depois, ficam só totais da turma, que não identificam ninguém.
+- **Medição padrão:** o código do dia some quando o dia fecha (até cerca de 25 horas); ficam só os totais do dia (pessoas e vezes), sem nada que ligue o número à sua conta.
 - **Registro do pedido de apagar** (sem nome, e-mail ou conteúdo): 90 dias, para provar que cumprimos o pedido. Isso é uma **prática do projeto**, não uma exigência de lei.
 - **Registro de incidentes de segurança:** guardamos o registro de todo incidente por **5 anos**.
 
@@ -115,7 +116,7 @@ Se houver um incidente de segurança que possa causar **risco ou dano relevante*
 
 ## 11. Medição e cookies
 
-Os cookies são **só necessários**: o de **sessão**, para você continuar logado, e, apenas no login com Google, um temporário de 10 minutos. A medição padrão é uma contagem que não identifica ninguém, e a detalhada é opcional. Tudo está em [Medição e cookies](#termos/medicao). **Recusar não tira nenhuma função.**
+Os cookies são **só necessários**: o de **sessão**, para você continuar logado, e, apenas no login com Google, um temporário de 10 minutos. A medição padrão conta, por dia, quantas pessoas usam cada tela e botão, com um código do dia pseudonimizado que some em até cerca de 25 horas, e não grava grupos com menos de 5 pessoas (legítimo interesse). A detalhada é opcional. Tudo está em [Medição e cookies](#termos/medicao). **Recusar não tira nenhuma função.**
 
 ## 12. Menores de idade
 

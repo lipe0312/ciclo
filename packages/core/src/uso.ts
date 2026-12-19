@@ -1,8 +1,8 @@
 // #377 Medição de uso no servidor (L-07). Regra pura: o Worker só grava e lê.
 // Dois níveis:
 //  - A (padrão, sempre): por (dia, evento, chave), quantas PESSOAS distintas e quantos eventos. Para contar pessoas sem guardar quem,
-//    o dia corrente usa uma marca = HMAC(sal aleatório do dia, conta); ao fechar o dia (cron), as marcas viram só os dois números e
-//    somem junto com o sal. Do dia anterior em diante não sobra nada que ligue a uma conta.
+//    o dia corrente usa uma marca = HMAC(sal do dia, conta), com o sal do dia derivado do segredo do Worker (HMAC(ANALYTICS_SALT, dia)),
+//    nunca gravado. Ao fechar o dia (cron), as marcas viram só os dois números (piso de 5 pessoas) e são apagadas.
 //  - B (detalhado, opt-in): só com o item `medicao_detalhada` em vigor e aceito na versão vigente. Pseudônimo (HMAC), só tela
 //    vista (contagem e segundos), 90 dias; revogar ou apagar a conta apaga na hora.
 // Allowlist fechada de eventos e propriedades; qualquer outra coisa é rejeitada. O canário de PII (CPF, e-mail, telefone) roda
@@ -30,7 +30,7 @@ export const ORIGENS_SEMANA = ["primeiros_passos", "app", "chat", "mcp"] as cons
 export const IA_CONECTADA = ["sim", "nao"] as const;
 /** Telas e passos que revelam saúde: não são medidos (nem no agregado nem no detalhado). O evento é aceito e descartado em silêncio,
  *  para o lote do app não falhar por causa deles. */
-export const CHAVES_SAUDE_USO: readonly string[] = ["comida", "corpo", "dores"];
+export const CHAVES_SAUDE_USO: readonly string[] = ["comida", "corpo", "dores", "diario", "comovoce"]; // diário (sono, humor, álcool) e "como você está" também
 
 export const LOTE_USO_MAX = 50;
 /** Chaves distintas (evento + chave) por lote: cada uma é uma linha escrita, então o teto segura o custo de um lote. */
