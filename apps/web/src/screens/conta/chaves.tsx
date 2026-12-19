@@ -2,8 +2,8 @@
 // A chave só sai deste aparelho no POST/PUT: o campo é password, sem autocomplete, nunca vai para estado, URL, query,
 // localStorage ou IndexedDB, e é limpo do DOM logo depois de lido. Depois de salva, a tela só vê
 // provedor · apelido · ••••últimos4 · impressão · criada · último uso. Não existe "revelar" (#138: padrão de mercado).
-// #138 Limites blindados: baixar teto, desativar, cancelar subida e apagar valem sem Face ID; subir teto, ativar e
-// trocar pedem Face ID (60 s, o servidor decide). Subida fica pendente 24 h; pausa do disjuntor; aviso a 80%.
+// #138 Limites blindados: baixar teto, desativar e cancelar subida valem sem Face ID; subir teto, ativar e
+// trocar pedem Face ID (60 s, o servidor decide). #569: apagar a chave também pede Face ID (5 min), como cadastrar. Subida fica pendente 24 h; pausa do disjuntor; aviso a 80%.
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { HttpError, api } from "../../lib/api/index.ts";
@@ -33,7 +33,7 @@ const ESFORCOS: [Esforco, string][] = [["baixo", "Baixo"], ["medio", "Médio"], 
 const usd = (v: number) => `US$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const numero = (s: string) => Number(s.replace(",", ".").trim());
 /** Lê o campo da chave e já o esvazia: o valor vive só nesta chamada (nunca em estado do componente). */
-function tirarChave(ref: { current: HTMLInputElement | null }): string {
+export function tirarChave(ref: { current: HTMLInputElement | null }): string {
   const el = ref.current; const v = el?.value ?? "";
   if (el) el.value = "";
   return v;
@@ -57,7 +57,7 @@ function CampoChave({ id, rotulo, refEl }: { id: string; rotulo: string; refEl: 
   </>;
 }
 
-function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: string, f: () => Promise<void>) => void; onMudou: () => Promise<void> }) {
+export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: string, f: () => Promise<void>) => void; onMudou: () => Promise<void> }) {
   const [trocando, setTrocando] = useState(false);
   const novaRef = useRef<HTMLInputElement>(null);
   const patch = (b: Record<string, unknown>, ok: string) => act(`p${k.id}`, async () => {
@@ -123,8 +123,8 @@ function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act: (id: s
       {k.ativo && k.pausada
         ? <Botao disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</Botao>
         : <Botao disabled={!!busy} onClick={() => patch({ ativo: !k.ativo }, k.ativo ? "Chave desativada" : "Chave ativada")}>{k.ativo ? "Desativar" : "Ativar"}</Botao>}
-      <BotaoPerigo cls="sm" nome={`Apagar a chave ${k.apelido}`} rotulo="Apagar" armado="Toque de novo: some agora" aviso="Some do servidor agora; o histórico de uso fica, sem a chave. Toque de novo em 3 s." disabled={!!busy} onConfirmar={() =>
-        act(`d${k.id}`, async () => { await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`); toast("Chave apagada"); await onMudou(); closeSheet(); })} />
+      <BotaoPerigo cls="sm" nome={`Apagar a chave ${k.apelido}`} rotulo="Apagar" armado="Toque de novo: some agora" aviso="Some do servidor agora; o histórico de uso fica, sem a chave. Pede o Face ID. Toque de novo em 3 s." disabled={!!busy} onConfirmar={() =>
+        act(`d${k.id}`, async () => { await comFaceId(() => api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`)); toast("Chave apagada"); await onMudou(); closeSheet(); })} />
     </div>}
     {k.historico.length > 0 && <details class="chv-hist"><summary>Histórico</summary>
       <ul>{k.historico.map((e, i) => <li key={i} class="tiny"><span class="sub num">{quando(e.em)}</span> · {EVENTO[e.tipo] ?? e.tipo}</li>)}</ul></details>}
@@ -167,7 +167,7 @@ function FolhaChave({ id }: { id: string }) {
 }
 
 /** Folha de cadastro: provedor, apelido, chave (password, nunca em estado), tetos e "Validar e salvar" (Face ID). */
-function NovaChave({ inicial }: { inicial?: Provedor }) {
+export function NovaChave({ inicial }: { inicial?: Provedor }) {
   const e = useEst();
   const { lista, busy, demo } = e;
   const [prov, setProv] = useState<Provedor>(inicial ?? "openai");

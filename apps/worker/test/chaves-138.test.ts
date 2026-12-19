@@ -39,7 +39,7 @@ const eventos = (env: any, id: string) => (env.DB.raw.prepare("SELECT tipo, codi
 const usar = (env: any, uid: string, usd: number, now: number, provedor: "openai" | "anthropic" = "openai", real?: number) =>
   comChaveDoUsuario(env, uid, provedor, () => usd, async () => ({ valor: "ok", usdReal: real ?? usd }), now);
 
-test("assimetria: baixar teto, desativar, cancelar subida e apagar valem com a sessão normal; subir, ativar e trocar pedem Face ID de 60 s", async (t) => {
+test("assimetria: baixar teto, desativar e cancelar subida valem com a sessão normal; apagar pede Face ID de 5 min (#569); subir, ativar e trocar pedem Face ID de 60 s", async (t) => {
   let agora = T0;
   t.mock.method(Date, "now", () => agora);
   const env = envConta({ KEK_V1: KEK });
@@ -71,7 +71,13 @@ test("assimetria: baixar teto, desativar, cancelar subida e apagar valem com a s
   agora += 10 * 60_000;
   assert.equal((await call(env, "DELETE", `${p}/subida`, h)).status, 200, "cancelar a subida sem prova");
   assert.equal(linhaK(env, id).pend_vale_em, null);
-  assert.equal((await call(env, "DELETE", p, h)).status, 200, "apagar sem prova");
+  // #569 apagar pede Face ID dos últimos 5 min: sem ele 403 reauth e a chave continua inteira
+  const sem = await call(env, "DELETE", p, h);
+  assert.equal(sem.status, 403, "apagar sem Face ID recente"); assert.equal(sem.data.code, "reauth");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM chave_ia").get().n, 1, "a chave segue lá");
+  assert.notEqual(linhaK(env, id).ciphertext, "", "o envelope não foi sobrescrito");
+  faceId(); agora += 4 * 60_000; // 4 min depois: dentro dos 5 min (fora dos 60 s)
+  assert.equal((await call(env, "DELETE", p, h)).status, 200, "apagar com Face ID de 4 min atrás");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM chave_ia").get().n, 0);
 });
 

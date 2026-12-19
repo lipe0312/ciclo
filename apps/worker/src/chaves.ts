@@ -3,9 +3,9 @@
 //   `comChaveDoUsuario` durante UMA chamada ao provedor. Nunca volta ao app (só ••••últimos4 e a impressão),
 //   nunca vai para log, env, cache, KV, mensagem de erro, export nem backup em claro. Não existe "revelar" (#138,
 //   decisão do dono de 22/11: o padrão de OpenAI, Anthropic, GitHub e Stripe é mostrar o segredo só na criação).
-// - #138 Prova assimétrica (provaExigida no core): baixar teto, desativar, cancelar subida e apagar valem com a sessão
-//   normal (reduzir risco nunca pede prova); subir teto, ativar e trocar o segredo pedem Face ID dos últimos 60 s;
-//   cadastrar e ajustes (apelido, modelo, esforço) seguem com os 5 min da #88.
+// - #138 Prova assimétrica (provaExigida no core): baixar teto, desativar e cancelar subida valem com a sessão
+//   normal (desativar é o caminho de emergência de uma chave vazada); subir teto, ativar e trocar o segredo pedem Face ID
+//   dos últimos 60 s; cadastrar, apagar (#569) e ajustes (apelido, modelo, esforço) pedem Face ID dos últimos 5 min (#88).
 // - #138 Subida de teto fica pendente 24 h (banco/cartão: aumento de limite com prazo); uma baixa cancela a pendente.
 // - Saída só para os hosts da allowlist do core (#133: + openrouter.ai e api.deepseek.com), sem seguir redirect; o corpo de erro do provedor é descartado.
 // - Teto de gasto por chave (dia e mês) E da conta (soma das chaves, #138) reservados num único UPDATE atômico antes de
@@ -316,9 +316,10 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
   });
 
   // Apagar: sobrescreve o envelope e remove a linha na mesma transação; fica só o evento "apagada" (sem segredo).
-  // #138 reduz risco: vale com a sessão normal (o gasto da conta continua contando no teto global).
+  // #569 apagar pede Face ID dos últimos 5 min (docs/03-seguranca.md; sessão roubada não apaga a chave). Desativar segue sem prova.
+  // O gasto da conta continua contando no teto global.
   on("DELETE", "/api/account/chaves/:id", async (_req, env, p, u) => {
-    exigirProva(u, provaExigida({}));
+    exigirProva(u, provaExigida({ apaga: true }));
     const r = await linha(env, u.id, p.id);
     await env.DB.batch([
       env.DB.prepare("UPDATE chave_ia SET ciphertext = '', iv = '', dek_cifrada = '' WHERE id = ?1 AND user_id = ?2").bind(r.id, u.id),
