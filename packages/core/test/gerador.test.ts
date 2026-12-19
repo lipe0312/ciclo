@@ -277,3 +277,11 @@ test("IA: resposta grande demais é recusada (string > 50 KB, > 7 dias, > 30 ite
     assert.deepEqual(r.semana, det);
   }
 });
+
+// ---------- #570 "Prefiro não dizer" ("n") ----------
+test("sexo 'n' (prefere não dizer) gera o mesmo treino que sem sexo informado", () => {
+  const sem = base({ sexo: null, minutos: 90 }), n = base({ sexo: "n", minutos: 90 });
+  assert.deepEqual(gerarSemana(n), gerarSemana(sem));
+  assert.deepEqual(faixasSemana(n), faixasSemana(sem));
+  assert.deepEqual(erros(gerarSemana(n), n), []);
+});

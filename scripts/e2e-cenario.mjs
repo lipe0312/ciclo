@@ -469,7 +469,9 @@ async function primeiroAcesso(c) {
   await passo("9. Corpo: a frase de dados de saúde em destaque; nada marcado; responde", async () => {
     ok((await c.texto()).includes("são dados de saúde"), "sem a frase de dados de saúde");
     igual(await marcados(c), [], "corpo pré-marcado");
-    await c.clicar("Feminino", ".pp-body"); await c.clicar("Continuar"); igual(await passoAtual(c), "resumo", "passo");
+    ok((await c.texto()).includes("Prefiro não dizer"), "#570 sem a opção Prefiro não dizer no sexo");
+    await c.clicar("Prefiro não dizer", ".pp-body"); igual(await marcados(c), ["Prefiro não dizer"], "#570 Prefiro não dizer não ficou marcado");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "resumo", "passo");
   }, c);
   await passo("10. Resumo: 'Você disse, o treino faz' com o objetivo e a prévia do primeiro treino", async () => {
     const t = await c.texto();
