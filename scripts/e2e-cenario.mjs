@@ -889,11 +889,29 @@ async function treinoAtual(c) {
   }, c);
 }
 
-// #77 Treino ↔ Semana: as abas só trocam de tela (nunca abrem folha), a atual fica marcada e o voltar da Semana respeita a origem.
-const abaMarcada = (c) => c.ev("[...document.querySelectorAll('nav.subnav a[aria-current=\"page\"]')].map((a) => a.textContent.trim())");
+// #77 Treino ↔ Semana: as vistas só trocam de tela (nunca abrem folha), a atual fica marcada e o voltar da Semana respeita a origem.
+// #557 as abas viraram o título seletor: a vista atual está escrita ao lado do título; escolher é abrir o menu e tocar a vista.
+const abaMarcada = (c) => c.ev("[...document.querySelectorAll('.abas-treino .tit-sel-v')].map((a) => a.textContent.trim())");
+/** Abre o menu do título seletor dentro de `raiz` e escolhe a vista pelo rótulo (o menu é role=menu com itens menuitemradio). */
+async function vistasDe(c, raiz) {
+  await c.ev(`document.querySelector(${JSON.stringify(raiz + " .tit-sel-bt")}).click()`);
+  ok(await c.esperar(`!!document.querySelector(${JSON.stringify(raiz + " .menu")})`, 4000), `o menu de ${raiz} não abriu`);
+  await new Promise((r) => setTimeout(r, 450)); // a entrada do menu vai de 0,95 a 1 em 250 ms: mede depois dela
+  const r = await c.ev(`(() => { const b = document.querySelector(${JSON.stringify(raiz + " .tit-sel-bt")}), it = [...document.querySelectorAll(${JSON.stringify(raiz + " [role=menuitemradio]")})];
+    return { n: it.length, atual: it.find((e) => e.getAttribute('aria-checked') === 'true')?.textContent, expandido: b.getAttribute('aria-expanded'), popup: b.getAttribute('aria-haspopup'), alvo: Math.min(...it.map((e) => Math.round(e.getBoundingClientRect().height))), foco: document.activeElement?.textContent }; })()`);
+  ok(r.expandido === "true" && r.popup === "menu" && r.alvo >= 44 && r.foco === r.atual, `menu do título: ${JSON.stringify(r)}`);
+  await c.ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+  ok(await c.esperar(`!document.querySelector(${JSON.stringify(raiz + " .menu")}) && document.activeElement === document.querySelector(${JSON.stringify(raiz + " .tit-sel-bt")})`, 4000), "Esc não fechou o menu e devolveu o foco ao título");
+  return r;
+}
+async function vista(c, raiz, rotulo) {
+  await c.ev(`document.querySelector(${JSON.stringify(raiz + " .tit-sel-bt")}).click()`);
+  ok(await c.esperar(`!!document.querySelector(${JSON.stringify(raiz + " .menu")})`, 4000), `o menu de ${raiz} não abriu`);
+  await c.clicar(rotulo, `${raiz} .menu`);
+}
 const temFolha = (c) => c.ev("!!document.querySelector('.sheet.open, dialog[open]')");
 async function naTela(c, hash, aba) {
-  ok(await c.esperar(`location.hash === ${JSON.stringify(hash)} && !!document.querySelector('nav.subnav')`, 10000), `URL: veio ${await c.hash()}, esperado ${hash} (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)})`);
+  ok(await c.esperar(`location.hash === ${JSON.stringify(hash)} && !!document.querySelector('.abas-treino .tit-sel-bt')`, 10000), `URL: veio ${await c.hash()}, esperado ${hash} (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 120)})`);
   igual(await abaMarcada(c), [aba], `aba marcada em ${hash}`);
   ok(!(await temFolha(c)), `abriu uma folha em ${hash}`);
 }
@@ -904,17 +922,17 @@ async function navegacao(c) {
     ok(!(await c.ev("!!document.querySelector('.top .voltar')")), "o Treino (raiz) não tem voltar");
   }, c);
   await passo("toca na aba Semana: abre #semana com a mesma barra e Semana marcada", async () => {
-    await c.clicar("Semana", "nav.subnav"); await naTela(c, "#semana", "Semana");
+    await vista(c, ".abas-treino", "Semana"); await naTela(c, "#semana", "Semana");
     igual(await c.ev("document.querySelector('.top .voltar')?.getAttribute('aria-label')"), "Voltar para Treino", "voltar da Semana");
   }, c);
   await passo("da Semana, toca na aba Exercícios: #treino/exercicios com Exercícios marcada", async () => {
-    await c.clicar("Exercícios", "nav.subnav"); await naTela(c, "#treino/exercicios", "Exercícios");
+    await vista(c, ".abas-treino", "Exercícios"); await naTela(c, "#treino/exercicios", "Exercícios");
   }, c);
   await passo("voltar (topo) de Exercícios: Treino com a aba Hoje marcada", async () => {
     await c.clicar("Voltar para Treino", ".top"); await naTela(c, "#treino", "Hoje");
   }, c);
   await passo("Treino → Semana → voltar: volta para o Treino (não para a Hoje da barra inferior)", async () => {
-    await c.clicar("Semana", "nav.subnav"); await naTela(c, "#semana", "Semana");
+    await vista(c, ".abas-treino", "Semana"); await naTela(c, "#semana", "Semana");
     await c.clicar("Voltar para Treino", ".top"); await naTela(c, "#treino", "Hoje");
   }, c);
   await passo("caminho direto (Hoje → Ver semana inteira) abre a mesma Semana e o voltar leva de volta ao Hoje", async () => {
@@ -925,7 +943,12 @@ async function navegacao(c) {
   }, c);
   await passo("#525 Hoje: 'Trocar dia' abre a folha com 4 opções em rádio e um só .pri (falha se o botão não aparecer)", async () => {
     // garante o dia: hoje precisa ter treino aberto (no cenário semi o dia de hoje está sempre aberto); a Hoje relê a semana ao abrir
-    await c.ev(`(async () => { const d = ${hojeSP}; await fetch('/api/week/day/' + d, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'gerar', today: d, opts: {} }) }); })()`);
+    // gerar vira treino também o dia de folga (fim de semana); exige 200 para o passo conferir de verdade
+    const gerado = await c.ev(`(async () => { const d = ${hojeSP}; const r = await fetch('/api/week/day/' + d, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'gerar', today: d, opts: {} }) });
+      const w = (await r.json()).week; return { status: r.status, dia: w?.days?.find((x) => x.date === d)?.status }; })()`);
+    igual(gerado, { status: 200, dia: "hoje" }, "gerar o treino de hoje pela API do cenário");
+    // a página já está em #hoje (passo anterior): sem recarregar, o app segue com a semana lida antes do POST (hoje de folga no fim de semana)
+    await c.recarregar();
     await c.abrir(`${BASE}/#hoje`); ok(await c.esperar("location.hash === '#hoje' && (document.querySelector('#app')?.innerText ?? '').includes('Ver semana inteira')", 10000), "o Hoje não carregou");
     const trocar = "[...document.querySelectorAll('.hm-semana button')].find((b) => b.textContent.trim() === 'Trocar dia')";
     ok(await c.esperar(`!!${trocar}`, 8000), "o botão 'Trocar dia' não apareceu (o cenário deveria ter treino aberto hoje)");
@@ -1594,25 +1617,27 @@ async function evolucao(c) {
   await passo("cabeçalho: voltar diz Treino (não Hoje), a pílula marca Treino (não Mais) e abas e períodos são o mesmo chip", async () => {
     await abrirNoCenario(c, "evolucao/treino");
     ok(await c.esperar("!!document.querySelector('.evo-lista .gr-card')", 12000), "Evolução sem cartões");
-    const m = await c.ev("(() => ({ voltar: document.querySelector('.voltar span')?.textContent, pil: [...document.querySelectorAll('nav.pilula a')].findIndex((a) => a.getAttribute('aria-current') === 'page'), abas: document.querySelectorAll('.evo-vis button').length, pers: document.querySelectorAll('.evo-per-bt').length, chips: document.querySelectorAll('.evo-top .chip').length }))()");
+    const m = await c.ev("(() => ({ voltar: document.querySelector('.voltar span')?.textContent, pil: [...document.querySelectorAll('nav.pilula a')].findIndex((a) => a.getAttribute('aria-current') === 'page'),  pers: document.querySelectorAll('.evo-per-bt').length, chips: document.querySelectorAll('.evo-top .chip').length }))()");
     igual(m.voltar, "Treino", "texto do voltar");
     igual(m.pil, 1, "item marcado da pílula (1 = Treino)");
-    ok(m.abas === 5 && m.pers === 1 && m.chips === 0, `#528 visões ${m.abas} (Seg), botão de período ${m.pers}, chips ${m.chips}`);
+    const vs = await vistasDe(c, ".evo-vis");
+    ok(vs.n === 5 && vs.atual === "Treino" && m.pers === 1 && m.chips === 0, `#557 visões ${vs.n}/${vs.atual} (título seletor), botão de período ${m.pers}, chips ${m.chips}`);
   }, c);
   await passo("#528 a Evolução abre em Por músculo: kicker da semana e lista no alto, visões num Seg e o período numa folha", async () => {
     await abrirNoCenario(c, "evolucao");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), `sem linhas de músculo: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 400)}`);
-    const m = await c.ev("(() => ({ k: document.querySelector('.mu-k')?.textContent ?? '', h1: [...document.querySelectorAll('h1')].map((h) => h.textContent), seg: document.querySelectorAll('.evo-vis button').length, atual: document.querySelector('.evo-vis [aria-pressed=\"true\"]')?.textContent, y: Math.round(document.querySelector('.mu-lin').getBoundingClientRect().top), chv: document.querySelectorAll('.mu-lin .lin-chv').length, lin: document.querySelectorAll('.mu-lin').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))()");
-    ok(/^Evolução · semana de /.test(m.k) && m.h1.includes('Por músculo') && !m.h1.includes('Sua evolução'), `cabeçalho: ${JSON.stringify([m.k, m.h1])}`);
-    ok(m.seg === 5 && m.atual === 'Músculos' && m.chv === m.lin && m.sw <= m.cw, `Seg ${m.seg}/${m.atual}, chevrons ${m.chv}/${m.lin}, rolagem ${m.sw}>${m.cw}`);
+    const m = await c.ev("(() => ({ k: document.querySelector('.mu-k')?.textContent ?? '', h1: [...document.querySelectorAll('h1')].map((h) => h.textContent),  y: Math.round(document.querySelector('.mu-lin').getBoundingClientRect().top), chv: document.querySelectorAll('.mu-lin .lin-chv').length, lin: document.querySelectorAll('.mu-lin').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))()");
+    ok(/^Semana de /.test(m.k) && m.h1.length === 1 && m.h1[0].replace(/\s+/g, ' ').trim() === 'Evolução Músculos', `cabeçalho: ${JSON.stringify([m.k, m.h1])}`);
+    const vs = await vistasDe(c, '.evo-vis');
+    ok(vs.n === 5 && vs.atual === 'Músculos' && m.chv === m.lin && m.sw <= m.cw, `#557 visões ${vs.n}/${vs.atual}, chevrons ${m.chv}/${m.lin}, rolagem ${m.sw}>${m.cw}`);
     ok(m.y <= 420, `a lista começa em y=${m.y} (esperado ≤ 420 em 390)`);
-    await c.clicar("Treino", ".evo-vis");
+    await vista(c, ".evo-vis", "Treino");
     ok(await c.esperar("!!document.querySelector('.evo-per-bt') && location.hash.startsWith('#evolucao/treino')", 8000), "o Seg não levou ao Treino");
-    await c.clicar("Músculos", ".evo-vis");
+    await vista(c, ".evo-vis", "Músculos");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 8000), "o Seg não voltou aos Músculos");
   }, c);
   await passo("Por músculo: lista com 1ª e 2ª vez, Ver no mapa ↔ Ver em lista, detalhe com cartões e tabela, e voltar para Evolução", async () => {
-    await c.clicar("Músculos", ".evo-vis");
+    await vista(c, ".evo-vis", "Músculos");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), `sem linhas de músculo: ${(await c.texto()).replace(/\s+/g, " ").slice(150, 600)}`);
     const l = await c.ev("(() => { const r = document.querySelector('.mu-lin').getBoundingClientRect(); return { h: Math.round(r.height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, t: document.querySelector('.mu-lin').innerText.replace(/\\s+/g, ' ') }; })()");
     ok(l.h >= 44 && l.sw <= l.cw, `linha ${l.h}px, rolagem lateral ${l.sw} > ${l.cw}`);
@@ -2054,7 +2079,7 @@ async function comida(c) {
     // empurra a conversa para longe: o cartão começa FORA da tela, e só o toque na coluna pode trazê-lo
     await c.ev("document.querySelector('.cm-thread').style.marginTop = '1600px'; document.querySelector('.cm-fim-tela').style.height = '2400px'; window.scrollTo(0, 0)");
     const topoCartao = () => c.ev(`document.querySelector('.cm-thread [data-meal="${meal}"]').getBoundingClientRect().top`);
-    ok((await topoCartao()) > (await c.ev("innerHeight")), "o cartão devia começar fora da tela");
+    ok((await topoCartao()) > (await c.ev("innerHeight")), `o cartão devia começar fora da tela (top ${await topoCartao()}, innerHeight ${await c.ev("innerHeight")}, scrollY ${await c.ev("scrollY")})`);
     await c.ev(`document.querySelector('.cm-resumo .cm-col:not(.vazio)').click()`);
     ok(await c.esperar(`(() => { const r = document.querySelector('.cm-thread [data-meal="${meal}"]').getBoundingClientRect(); return scrollY > 600 && r.top >= 0 && r.bottom <= innerHeight + 4; })()`, 5000), "a coluna não rolou até o cartão");
     await c.ev("window.scrollTo(0, 1800)");
@@ -2094,15 +2119,15 @@ async function comida(c) {
   await passo("trocar de aba não perde a conversa; Semana tem balão e tabela; Alimentos em coluna só", async () => {
     await escrever("um pouco de arroz com frango");
     ok(await c.esperar("!!document.querySelector('.cm-ref.pendente')", 8000), "sem a prévia");
-    await c.clicar("Semana", ".cm-abas");
+    await vista(c, ".cm-abas", "Semana");
     ok(await c.esperar("!!document.querySelector('.cm-sem .gr-card') && document.querySelectorAll('.cm-sem .gr-card svg.gr-svg').length >= 1", 8000), "a aba Semana não mostrou os gráficos de colunas");
     ok(await c.ev("!!document.querySelector('.cm-sem [aria-label^=\"Ver \"][aria-label$=\"como tabela\"]')"), "sem o controle de tabela");
     await c.ev("document.querySelector('.cm-sem [aria-label^=\"Ver \"][aria-label$=\"como tabela\"]').click()");
     ok(await c.esperar("!!document.querySelector('.cm-sem table.gr-tab')", 4000), "a tabela não apareceu");
-    await c.clicar("Alimentos", ".cm-abas");
+    await vista(c, ".cm-abas", "Alimentos");
     ok(await c.esperar("document.querySelectorAll('.cm-ali .linha').length >= 10", 6000), "a aba Alimentos não listou a base");
     ok(await c.ev("document.querySelectorAll('.cm-ali > .cartao').length >= 1 && new Set([...document.querySelectorAll('.cm-ali > .cartao')].map((e) => Math.round(e.getBoundingClientRect().left))).size === 1"), "Alimentos devia ser uma coluna só");
-    await c.clicar("Dia", ".cm-abas");
+    await vista(c, ".cm-abas", "Dia");
     ok(await c.esperar("!!document.querySelector('.cm-dia-grade .cm-ref.pendente')", 4000), "a prévia sumiu na troca de aba");
     await c.clicar("Registrar", ".cm-ref.pendente");
     ok(await c.esperar("!document.querySelector('.cm-ref.pendente')", 8000), "a prévia não virou registro");

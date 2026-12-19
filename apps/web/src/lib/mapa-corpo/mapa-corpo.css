@@ -12,7 +12,7 @@
 .mc-zona .mc-m{pointer-events:none}
 .mc-zona .mc-m path{fill:var(--sup-2);stroke:var(--borda-ctrl);stroke-width:.8}
 .mc-zona .mc-hit{fill:transparent;stroke:none}
-.mc-zona:hover .mc-m path{stroke:var(--txt);stroke-width:1.4}
+.mc-zona:active .mc-m path,.mc-zona:focus-visible .mc-m path{stroke:var(--txt);stroke-width:1.4}
 .mc-zona.on .mc-m path{fill:var(--acc-bg);stroke:var(--acc-txt)}
 .mc-zona:focus-visible .mc-hit{stroke:var(--acc);stroke-width:3;fill:rgba(198,244,50,.12)}
 .mc-badge circle{fill:var(--bg);stroke:var(--acc-bg);stroke-width:2}

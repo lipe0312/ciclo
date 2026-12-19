@@ -125,9 +125,9 @@ export async function exigirTurnstile(env: Env, req: Request, token: unknown): P
 // ---- cotas: conta (R2) e app inteiro (plano grátis) ----
 /** #285/#350 Limites da trava (regra no core); reexportados para os testes do Worker. */
 export { ESCRITAS_TRAVA, R2_BYTES_TRAVA };
-/** Uma escrita a mais no contador do dia (cota global). Vai no mesmo batch do limite por usuário. */
-export const somarEscrita = (env: Env, now = Date.now()) =>
-  env.DB.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?1, 1) ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1").bind(diaUtc(now));
+/** `peso` escritas a mais no contador do dia (cota global; 1 por requisição comum). #377 a medição soma o peso real do lote. */
+export const somarEscrita = (env: Env, now = Date.now(), peso = 1) =>
+  env.DB.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?1, ?2) ON CONFLICT(dia) DO UPDATE SET escritas = escritas + ?2").bind(diaUtc(now), peso);
 
 /** #350 Total de bytes no R2 (todas as contas) guardado numa linha fixa de `uso_dia` (sem coluna nem tabela nova): o upload
  *  soma no próprio batch e o cron de hora em hora refaz pela soma de `media` (apagar só corrige na hora seguinte: o erro é

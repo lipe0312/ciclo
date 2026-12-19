@@ -58,3 +58,10 @@ test("CSP permite fonte do mesmo domínio (sem font-src aberto) e o cache offlin
   const sw = readFileSync(join(WEB, "public/sw.js"), "utf8");
   for (const f of FONTES) assert.ok(sw.includes(`/fonts/${f}`), `${f} fora do SHELL do sw.js`);
 });
+
+test("#559 /fonts/* tem cache de 30 dias sem immutable (o nome do arquivo não leva hash; o sw.js troca de versão a cada build)", () => {
+  const h = readFileSync(join(WEB, "public/_headers"), "utf8");
+  const bloco = h.match(/\n\/fonts\/\*\n((?:[ \t]+[^\n]*\n?)+)/)?.[1] ?? "";
+  assert.match(bloco, /Cache-Control: public, max-age=2592000/);
+  assert.ok(!/immutable/.test(bloco), bloco);
+});

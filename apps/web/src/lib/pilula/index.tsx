@@ -23,7 +23,7 @@ export function Pilula({ indice }: { indice: number }) {
   return <nav class="bottom pilula vidro" aria-label="Principal" ref={nav}>
     <span class="lente" ref={lente} aria-hidden="true" data-off={indice < 0 ? "" : undefined} style={{ "--i": Math.max(indice, 0) }} />
     {PILULA.map((d, i) => <a key={d.id} href={`#${d.id}`} aria-current={i === indice ? "page" : undefined}>
-      <span class="ic-par"><Icon id={d.icon} cls="ic-out" /><Icon id={d.icon} cls="ic-on" /></span>
+      <span class="ic-par"><Icon id={d.icon} cls="ic-out" proprio /><Icon id={d.icon} cls="ic-on" proprio /></span>
       <span class="pil-nm">{d.nm}</span>
     </a>)}
   </nav>;

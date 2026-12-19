@@ -1,5 +1,6 @@
 /* #430 Abas Exercícios, Histórico e Cardio no layout novo (só tokens; alvos de 44 px; sem :hover). */
-.ab-tit{margin:var(--sp-1) 0 var(--sp-3)}
+/* #557 o h1 da tela é o título seletor; este título da vista é h2 com o tamanho de antes */
+.ab-tit{margin:var(--sp-1) 0 var(--sp-3);font-size:clamp(28px,7.2vw,32px);font-weight:700}
 .ab-conta{margin:var(--sp-2b) 0}
 .ab-nota{margin:var(--sp-2b) 0}
 .ab-mais{margin-top:var(--sp-2b)}

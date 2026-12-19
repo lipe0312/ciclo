@@ -47,7 +47,7 @@ export function Historico() {
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const semNada = !busy && !rows.length;
   return <>
-    <h1 class="ab-tit">Histórico</h1>
+    <h2 class="ab-tit">Histórico</h2>
     <Cartao tag="nav" cls="linhas hist-links" aria-label="Evolução">
       <Linha icone="spark" titulo="Evolução do treino" sub="Volume por músculo, força e presença" href="#treino/resumo" />
       <Linha icone="cal" titulo="Evolução por período" sub="6 meses, 1 ano ou tudo" href="#evolucao/treino?p=6m" />{/* #147 */}
