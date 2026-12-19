@@ -128,7 +128,7 @@ test("Aviso de saúde e Medição e cookies cobrem o que a issue pede", () => {
   const s = md("saude.md");
   for (const f of ["médico", "Educação Física", "PAR-Q", "declaração sua", "dor forte", "tontura", "dor no peito", "Gestantes", "doença crônica", "medicação", "não diagnostica"]) assert.ok(s.includes(f), `Aviso sem: ${f}`);
   const m = md("medicao.md");
-  for (const f of ["Só há cookies **necessários**", "__Host-ciclo-g", "sessão", "não identifica ninguém", "não é dado pessoal", "opcional", "pseudonimizada", "não é anonimização", "90 dias", "apaga", "serviço de terceiros", "Recusar não tira nenhuma função"]) assert.ok(m.includes(f), `Medição sem: ${f}`);
+  for (const f of ["Só há cookies **necessários**", "__Host-ciclo-g", "sessão", "não guardamos nada que ligue o número à sua conta", "menos de 5 pessoas", "legítimo interesse", "opcional", "pseudonimizada", "não é anonimização", "90 dias", "apaga", "serviço de terceiros", "Recusar não tira nenhuma função"]) assert.ok(m.includes(f), `Medição sem: ${f}`);
 });
 
 test("todo link interno dos textos aponta para uma rota que existe; o de fora é https", () => {
