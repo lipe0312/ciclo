@@ -35,6 +35,7 @@ export interface InfoIa {
   /** nível do guia: detalhado (passos curtos) ou genérico (3 perguntas) */ guia: "detalhado" | "generico";
   /** onde abrir a conversa com o pedido pronto; aceita o pedido na URL? (conferir) */ abrir?: { url: string; promptNaUrl: boolean };
   celulas: Record<Exclude<AcessoIa, "nao_sei">, CelulaIa>;
+  /** #388 o plano mínimo para usar com o Ciclo (uma frase; confira na página oficial do guia) */ plano: string;
   /** "Não sei": a célula mais simples */ naoSei: Exclude<AcessoIa, "nao_sei">;
 }
 
@@ -47,6 +48,7 @@ export interface Guia { titulo: string; passos: string[]; links: LinkOficial[]; 
 export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   claude: {
     nome: "Claude", guia: "detalhado", abrir: { url: "https://claude.ai/new?q=", promptNaUrl: true }, naoSei: "gratis",
+    plano: "Grátis. Conector personalizado no próprio Claude.",
     celulas: {
       assinatura: { caminho: "conector", rotina: true, guia: "claude_conector", resumo: "conector no seu Claude", minutos: 1 },
       gratis: { caminho: "conector", guia: "claude_conector", resumo: "conector no Claude grátis", minutos: 1 },
@@ -56,6 +58,7 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   chatgpt: {
     // #140 o ChatGPT não aceita o pedido na URL: o app abre limpo (a página inicial), o pedido vai pelo Copiar
     nome: "ChatGPT", guia: "detalhado", abrir: { url: "https://chatgpt.com/", promptNaUrl: false }, naoSei: "gratis",
+    plano: "Pago (Plus). Conector no modo desenvolvedor, em beta; o grátis não aceita.",
     celulas: {
       assinatura: { caminho: "conector", beta: true, guia: "chatgpt_conector", resumo: "conector no ChatGPT (modo desenvolvedor, beta)", minutos: 2 },
       gratis: { caminho: "sugerir_alternativa", guia: "alternativa", resumo: "o ChatGPT grátis não aceita conector: teste com o Claude grátis", minutos: 1 },
@@ -64,6 +67,7 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   },
   gemini: {
     nome: "Gemini", guia: "detalhado", naoSei: "gratis",
+    plano: "Grátis. Chave do Google AI Studio no Chat do Ciclo; o conector ainda não chega ao Brasil.",
     celulas: {
       // no app do Gemini o conector personalizado ainda não chega ao Brasil: o caminho é a chave grátis do AI Studio
       assinatura: { caminho: "chave", provedorChave: "gemini", gratis: true, guia: "gemini_chave_gratis", resumo: "chave grátis do Gemini no Chat do Ciclo", minutos: 2 },
@@ -73,6 +77,7 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   },
   deepseek: {
     nome: "DeepSeek", guia: "detalhado", naoSei: "gratis",
+    plano: "Chave paga pelo uso, ou modelo grátis pelo OpenRouter.",
     celulas: {
       assinatura: { caminho: "chave", provedorChave: "deepseek", guia: "chave_deepseek", resumo: "chave da DeepSeek no Chat do Ciclo", minutos: 3 },
       gratis: { caminho: "chave", provedorChave: "openrouter", gratis: true, guia: "openrouter_gratis", resumo: "chave do OpenRouter com modelo grátis no Chat do Ciclo", minutos: 3 },
@@ -81,6 +86,7 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   },
   outra: {
     nome: "Outra IA", guia: "generico", naoSei: "gratis",
+    plano: "Precisa aceitar conector MCP remoto (URL + login). Se não, teste com o Claude grátis.",
     celulas: {
       assinatura: { caminho: "sugerir_alternativa", guia: "generico", resumo: "veja se a sua IA aceita conector; se não, teste com o Claude grátis", minutos: 2 },
       gratis: { caminho: "sugerir_alternativa", guia: "generico", resumo: "veja se a sua IA aceita conector; se não, teste com o Claude grátis", minutos: 2 },
@@ -89,6 +95,18 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   },
 };
 
+
+/** #388 O plano mínimo de uma IA ("Grátis. …", "Pago (Plus). …"), da tabela acima. */
+export const planoMinimoIa = (ia: IaId): string => PROVEDORES_IA_APP[ia].plano;
+
+/** #388 O pedido de teste que o guia e o "Mande para a sua IA" usam. */
+export const PEDIDO_TESTE_IA = "Use o Ciclo: qual é o meu treino de hoje?";
+
+/** #388 "Mande para a sua IA": a mensagem pronta com a URL do conector (a URL vem da origem configurada). A IA conecta e, se não puder, avisa. */
+export const mensagemMandarIa = (url: string): string =>
+  `Quero conectar o Ciclo (meu app de treino) a você. Adicione um conector MCP remoto personalizado com o nome Ciclo e esta URL: ${url}\n`
+  + "Quando abrir a tela de login do Ciclo, eu entro e toco em Permitir. Se você não conseguir adicionar o conector, me avise em vez de inventar. "
+  + `Depois de conectar, faça o teste: ${PEDIDO_TESTE_IA}`;
 
 /** A alternativa grátis recomendada: o Claude grátis (conector). Quem prefere o Chat do Ciclo: a chave grátis do Gemini. */
 export const ALTERNATIVA_GRATIS: CelulaIa = { caminho: "conector", guia: "alternativa", resumo: "Claude grátis só para testar (conector)", minutos: 2 };
@@ -301,6 +319,12 @@ export function mostrarAvisoIa(aviso: AvisoIa | null, dispensa: { id: string; ch
   if (!aviso) return false;
   if (!dispensa) return true;
   return !(dispensa.id === aviso.id && dispensa.chave === aviso.chave && now - dispensa.em < AVISO_DISPENSA_MS);
+}
+
+/** #388 Qual IA recebe a mensagem: a principal que aceita conector (assinatura ou grátis que conecta); senão o Claude (a alternativa grátis). */
+export function iaParaMandar(ia: PerfilIa | null | undefined): IaId {
+  const c = caminhos(ia).find((p) => p.caminho === "conector" && p.ia !== "alternativa");
+  return c && c.ia !== "alternativa" ? c.ia : "claude";
 }
 
 /** "Abrir no Claude" com o pedido pronto: só para a IA que aceita o pedido na URL; senão, null (a tela copia o pedido). */

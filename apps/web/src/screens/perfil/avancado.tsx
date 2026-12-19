@@ -9,6 +9,7 @@ import { SERVER, api } from "../../lib/api/index.ts";
 import { S, commit } from "../../lib/store/index.ts";
 import { profileChanged } from "../../lib/store/regras.ts";
 import { Seg, toast } from "../../lib/ui/index.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
 
 interface ChaveMin { provedor: C.ProvedorIa; ativo: boolean; modelos: { id: string; familia: string }[] }
 type Esf = C.Esforco | "";
@@ -57,14 +58,14 @@ export default function Avancado() {
   return <div class="sia-av">
     <p class="small sub">Por padrão, cada pedido usa o modelo e o esforço que você definiu na chave. Aqui você troca por tipo de pedido. Só aparecem os modelos que as suas chaves acessam.</p>
     {erro && <p class="note warn small" role="alert">{erro}</p>}
-    {chaves && !lista.length && !erro && <p class="small sub">{SERVER ? "Cadastre uma chave de API (acima) para escolher o modelo. O esforço você já pode ajustar." : "Na demonstração não há chaves: o esforço já pode ser ajustado."}</p>}
+    {chaves && !lista.length && !erro && <p class="small sub">{SERVER ? "Cadastre uma chave de API (na vista Chaves de API) para escolher o modelo. O esforço você já pode ajustar." : "Na demonstração não há chaves: o esforço já pode ser ajustado."}</p>}
     {!chaves && <p class="small sub" aria-busy="true">Carregando…</p>}
     {chaves && TIPOS_PEDIDO_IA.map((t) => {
       const pref = prefs[t] ?? {};
       const valor = pref.provedor && pref.modelo ? `${pref.provedor}|${pref.modelo}` : "";
       const naLista = !valor || lista.some((k) => k.provedor === pref.provedor && k.modelos.some((m) => m.id === pref.modelo));
       const selId = `av-m-${t}`;
-      return <section class="sia-av-tipo" key={t} aria-labelledby={`av-h-${t}`}>
+      return <Cartao tag="section" cls="sia-av-tipo" key={t} aria-labelledby={`av-h-${t}`}>
         <h3 id={`av-h-${t}`}>{ROTULO_PEDIDO_IA[t].nm}</h3>
         <p class="tiny sub">{ROTULO_PEDIDO_IA[t].desc}</p>
         {(lista.length > 0 || valor) && <><label class="f" for={selId}>Modelo</label>
@@ -77,7 +78,7 @@ export default function Avancado() {
           </select></>}
         <span class="f">Esforço</span>
         <Seg<Esf> opts={ESFORCOS} value={pref.esforco ?? ""} label={`Esforço de ${ROTULO_PEDIDO_IA[t].nm}`} onPick={(v) => escolherEsforco(t, v)} />
-      </section>;
+      </Cartao>;
     })}
   </div>;
 }

@@ -1150,6 +1150,13 @@ async function pumpAoTerminar(c) {
   }, c);
 }
 
+/** #388 Cada IA da lista da Sua IA é uma linha que abre o guia numa folha (a linha começa pelo nome da IA). */
+async function abrirGuiaDaLista(c, nomeIa) {
+  const achou = await c.ev(`(() => { const l = [...document.querySelectorAll('.sia-lista .linha')].find((x) => x.querySelector('.lin-txt b')?.textContent.trim().startsWith(${JSON.stringify(nomeIa)})); if (!l) return false; l.click(); return true; })()`);
+  ok(achou, `faltou a linha do ${nomeIa} na lista das IAs`);
+  await sleep(250);
+}
+
 async function salvarSuaIa(c) {
   const abrir = async () => {
     await c.ev("location.hash = '#perfil/ia'");
@@ -1303,12 +1310,12 @@ async function salvarSuaIa(c) {
   }, c);
   await passo("guias ficam fechados em cartões; erro no checklist restaura o progresso salvo", async () => {
     await abrir();
-    ok(await c.esperar("!!document.querySelector('.sia-cartao')"), "faltou o cartão do guia");
+    ok(await c.esperar("!!document.querySelector('.sia-lista')"), "faltou a lista das IAs");
     ok((await c.texto()).includes("Falta configurar · 1 min"), "faltou o estado inicial do conector");
     igual(await c.ev("document.querySelectorAll('.sia .sia-checklist').length"), 0, "o guia ficou aberto na página");
     await selecionar("Gemini");
     ok((await c.texto()).includes("falta a chave"), "faltou o estado da chave do Gemini");
-    await c.clicar("Ver como configurar o Claude", ".sia-cartao");
+    await abrirGuiaDaLista(c, "Claude");
     ok(await c.esperar("document.querySelectorAll('.sheet.open .sia-passos input').length === 4"), "faltaram os passos na folha");
     await conferirDiagramas(c, 3);
     await c.ev(`(() => {
@@ -1342,8 +1349,8 @@ async function salvarSuaIa(c) {
     const outro = await abrirChrome({ usuario: CENARIOS[CENARIO].slug });
     try {
       await abrirNoCenario(outro, "perfil/ia");
-      ok(await outro.esperar("!!document.querySelector('.sia-cartao')"), "Sua IA não abriu na outra sessão");
-      await outro.clicar("Ver como configurar o Claude", ".sia-cartao");
+      ok(await outro.esperar("!!document.querySelector('.sia-lista')"), "Sua IA não abriu na outra sessão");
+      await abrirGuiaDaLista(outro, "Claude");
       ok(await outro.esperar("document.querySelectorAll('.sheet.open .sia-passos input:checked').length === 4"), "os passos não chegaram à outra sessão");
       await outro.clicar("Fechar", ".sheet");
       await outro.ev(`(() => {
@@ -1352,8 +1359,8 @@ async function salvarSuaIa(c) {
           ? Promise.resolve(Response.json({ conector: 'ativo', chaves: [] })) : original(url, init);
         window.dispatchEvent(new Event('focus'));
       })()`);
-      ok(await outro.esperar("document.querySelector('.sia-cartao .badge')?.textContent === 'Conectado: o Claude já chamou o Ciclo'"), "faltou o estado conectado no cartão");
-      await outro.clicar("Ver como configurar o Claude", ".sia-cartao");
+      ok(await outro.esperar("document.querySelector('.sia-lista .sia-ia-linha .dica')?.textContent === 'Conectado: o Claude já chamou o Ciclo'"), "faltou o estado conectado na linha do Claude");
+      await abrirGuiaDaLista(outro, "Claude");
       ok(!(await outro.texto()).includes("Assim que a sua IA chamar o Ciclo"), "a folha mostrou aviso de conector pendente após a chamada");
       igual(outro.consola, [], "console da outra sessão");
     } finally { await outro.fechar(); }
@@ -1361,9 +1368,27 @@ async function salvarSuaIa(c) {
   await passo("o guia de chave do ChatGPT abre com dois diagramas acessíveis", async () => {
     await selecionar("ChatGPT");
     await selecionar("Chave de API", ".sia-como fieldset:nth-of-type(3)");
-    await c.clicar("Ver como configurar o ChatGPT", ".sia-cartao");
+    await abrirGuiaDaLista(c, "ChatGPT");
     ok(await c.esperar("document.querySelector('.sheet.open .sia-passos input')"), "o guia de chave do ChatGPT não abriu");
     await conferirDiagramas(c, 2);
+    await c.clicar("Fechar", ".sheet");
+  }, c);
+  await passo("#388 o título da Sua IA é um seletor: Chaves de API e Avançado na rota, e a lista e o 'Mande para a sua IA' em Conectar", async () => {
+    ok(await c.esperar("!!document.querySelector('.sia-mandar .cx-url') && document.querySelectorAll('.sia-lista .linha').length === 5"), "faltou o cartão Mande ou a lista das 5 IAs");
+    ok((await c.texto()).includes("Plano mínimo: Pago (Plus)"), "faltou o plano mínimo do ChatGPT");
+    const vistaPeloTitulo = async (rotulo, hash) => {
+      await c.ev("document.querySelector('.sia .tit-sel-bt').click()");
+      ok(await c.esperar("!!document.querySelector('.menu-item')"), "o menu das vistas não abriu");
+      await c.clicar(rotulo, ".menu");
+      ok(await c.esperar(`location.hash === ${JSON.stringify(hash)}`), `a rota não foi para ${hash}`);
+      ok(await c.esperar(`document.querySelector('.sia .tit-sel-v')?.textContent === ${JSON.stringify(rotulo)}`), `o título não mostra ${rotulo}`);
+    };
+    await vistaPeloTitulo("Chaves de API", "#perfil/ia/chaves");
+    ok(await c.esperar("!!document.querySelector('.sia-chaves #chv-prov') && !document.querySelector('.sia-lista')"), "a vista Chaves não abriu");
+    await vistaPeloTitulo("Avançado", "#perfil/ia/avancado");
+    ok(await c.esperar("document.querySelectorAll('.sia-av-tipo').length > 0"), "a vista Avançado não abriu");
+    await vistaPeloTitulo("Conectar", "#perfil/ia");
+    ok(await c.esperar("!!document.querySelector('.sia-lista')"), "a vista Conectar não voltou");
   }, c);
 }
 

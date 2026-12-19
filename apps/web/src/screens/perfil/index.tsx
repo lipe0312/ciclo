@@ -22,7 +22,7 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha as LinhaUI } from "../../lib/ui/linha.tsx";
 
 // #133 Perfil → Sua IA em chunk à parte (orçamento de JS por tela)
-const SuaIa = telaLenta<object>(() => import("./sua-ia.tsx"));
+const SuaIa = telaLenta<{ route: Route }>(() => import("./sua-ia.tsx"));
 
 const pr = () => S.profile;
 const pset = (k: string, v: unknown) => { pararPulso(); setPath(S.profile, k, v); profileChanged(); commit(); };
@@ -153,7 +153,7 @@ const Selo = ({ ok }: { ok: boolean }) => <Dica as="span" estado={ok ? "feito" :
 export default function Perfil({ route }: { route: Route }) {
   ensureBaseline();
   const cp = C.profileCompleteness(S.profile);
-  if (route.parts[0] === "ia") return <SuaIa />;
+  if (route.parts[0] === "ia") return <SuaIa route={route} />;
   const id = route.parts[0], bloco = [...BLOCOS, FORA].find((b) => b.id === id);
   const porClaude = S.profile.meta?.filledBy === "claude" && !S.profile.meta.confirmed;
   const Tela = bloco && CORPO_BLOCO[bloco.id];
