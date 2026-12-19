@@ -2,13 +2,20 @@
 // só GET /api/espelho/export, hash, 90 dias, revogável, uso registrado sem dado) e o export da própria conta (espelho 2 em lotes).
 // Staging: cron de domingo (só no env staging) que puxa, revalida e troca a conta-espelho num batch só; falha → rodada com
 // código, faixa e push no 2º erro seguido; o espelho manual continua. Duas contas fictícias em cada lado; nada real.
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { ESPELHO_CRON, ESPELHO_TABELAS, EXERCISES } from "@ciclo/core";
 import { call, makeEnv } from "./fakes.ts";
 import { b64u } from "../src/push.ts";
 import { contaPorConvite, convite, envConta, treino } from "./conta-helpers.ts";
 import { readWrangler, stagingProblems } from "../../../scripts/predeploy.mjs";
+
+// #307 Relógio fixo no arquivo todo. O Worker lê `Date.now()` em tudo que é janela: o Face ID recente de 5 min (autorizar, gerar token),
+// a janela fixa do limite por origem (61 pedidos têm de cair na mesma) e a validade do token. Com o relógio real, um arquivo lento (370 s
+// sob carga) fazia o Face ID de `producao()`/`staging()` vencer no meio do teste (403 de reauth) e os 61 pedidos cruzarem a virada da
+// janela (401 em vez de 429). A janela de produção não muda; o teste só para de depender de quanto tempo ele leva.
+const AGORA = Date.now();
+mock.method(Date, "now", () => AGORA);
 
 const W = (await import("../src/index.ts")).default as any;
 const ORIGEM = "https://ciclo.exemplo-ficticio.workers.dev";
