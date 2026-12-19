@@ -1,0 +1,13 @@
+/* #557 Título que vira seletor (lib/ui/titulo-seletor.tsx), fiel à opção 3 do D-05: título grande + vista atual em cinza + chevron.
+   Só tokens; alvo ≥ 44 px; o menu é o de lib/ui/menu.css. */
+.tit-sel{margin:0;font:inherit;letter-spacing:normal;line-height:normal}
+.tit-sel-bt{display:inline-flex;align-items:baseline;gap:var(--sp-2b);min-height:48px;padding:var(--sp-1) var(--sp-2b) var(--sp-1) 2px;margin-left:-2px;max-width:100%;
+  border:0;border-radius:var(--r-btn);background:none;color:var(--txt);font-family:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tit-sel-bt:active{background:var(--sup-2)}
+.tit-sel-bt:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
+.tit-sel-t{font:700 clamp(28px,7.2vw,32px)/1.1 var(--f-tit);letter-spacing:-.022em}
+.tit-sel-v{font:600 20px/1.1 var(--f-tit);color:var(--sub);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tit-sel-chv{align-self:center;flex:none;color:var(--sub);transition:rotate .25s cubic-bezier(.2,.8,.2,1)}
+.tit-sel-bt[aria-expanded="true"] .tit-sel-chv{rotate:180deg}
+@media (min-width:960px){.tit-sel-t{font-size:36px}}
+@media (prefers-reduced-motion:reduce){.tit-sel-chv{transition:none}}

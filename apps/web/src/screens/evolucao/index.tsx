@@ -1,6 +1,6 @@
 // #147 Evolução (#evolucao/<aba>?p=<período>[&de=AAAA-MM&ate=AAAA-MM]): Músculos · Treino · Comida · Saúde · Corpo, o mesmo filtro de
 // período nas 4 últimas (Semana · Mês · 3 meses · 6 meses · 1 ano · Tudo · Personalizado de 2 a 12 meses). #424 A aba Por músculo
-// (#evolucao/musculo[/<músculo>]), mora em ./musculo.tsx, tem a semana como janela e #528 é a que abre primeiro. As visões são um Seg de
+// (#evolucao/musculo[/<músculo>]), mora em ./musculo.tsx, tem a semana como janela e #528 é a que abre primeiro. As visões (#557) são o título seletor, de
 // uma linha; o período é um botão que abre a folha. Cada número vem escrito, com a diferença em palavras contra o período anterior e
 // contra o começo, e com quantos dias foram registrados (a queda foi real ou foi esquecimento?). Os gráficos são os mesmos do detalhe
 // do treino (#159). Baixa sob demanda.
@@ -10,7 +10,8 @@ import { CUSTOM_MESES, PERIODOS_EVO, PERIODO_NM, difTextoEvo, mesDe, somaMeses }
 import type { Aba, Balde, Cob, EvolucaoView, Grupo, JanelaEvo, PeriodoEvo, SerieEvo } from "@ciclo/core/evolucao";
 import { C, S, calc, today } from "../../lib/store/index.ts";
 import { mName } from "../../lib/store/regras.ts";
-import { Icon, Seg } from "../../lib/ui/index.tsx";
+import { Icon } from "../../lib/ui/index.tsx";
+import { TituloSeletor } from "../../lib/ui/titulo-seletor.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
 import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { href, replace } from "../../lib/roteador/index.ts";
@@ -70,17 +71,18 @@ function EvolucaoTela({ route }: { route: Route }) {
   };
   const ir = (o: { aba?: AbaTela; p?: PeriodoEvo; de?: string; ate?: string }) => replace(rota(o));
 
-  // #528 As visões num Seg de uma linha (Músculos abre primeiro); o período é um botão que abre a folha (sem 7 chips em 2 linhas).
-  const visoes = <Seg<AbaTela> cls="evo-vis" label="Visão da evolução" value={abaT} onPick={(a) => ir({ aba: a })} opts={ABAS} />;
+  // #528 Músculos abre primeiro; o período é um botão que abre a folha (sem 7 chips em 2 linhas). #557 as visões são o título seletor
+  // "Evolução ⌄" (no lugar do Seg de 5 botões), que também é o h1 da tela.
+  const visoes = <TituloSeletor como="h1" cls="evo-vis" titulo="Evolução" rotulo="Visões da Evolução" atual={abaT}
+    vistas={ABAS.map(([id, rotulo]) => ({ id, rotulo }))} onEscolher={(a) => ir({ aba: a as AbaTela })} />;
   const abrirPeriodo = () => openSheet(() => <>
     <SheetHead kicker="Evolução" title="Período" />
     <div class="evo-per-grade" role="group" aria-label="Período">{PERIODOS_EVO.map((x) => <Botao key={x} v={x === p ? "pri" : undefined} cheio aria-pressed={x === p}
       onClick={() => { closeSheet(); ir({ p: x }); }}>{PERIODO_NM[x]}</Botao>)}</div></>);
   if (musculo) return <Musculos id={route.parts[1]} visoes={visoes} />;
 
-  const cab = <header class="evo-top"><p class="kicker">Evolução</p><h1>Sua evolução</h1>
+  const cab = <header class="evo-top">{visoes}
     <p class="small sub evo-sub">Quanto mudou no período, contra o período anterior de mesmo tamanho e contra o começo.</p>
-    {visoes}
     <div class="evo-filtros">
       <Botao cls="evo-per-bt" aria-haspopup="dialog" onClick={abrirPeriodo}><Icon id="cal" />Período: {PERIODO_NM[p]}</Botao>
       {p === "custom" && <Personalizado de={de} ate={ate} onPick={(d, a) => ir({ p: "custom", de: d, ate: a })} erro={r && !r.ok && !r.rede && !r.interno ? r.erro : null} />}

@@ -54,7 +54,7 @@ export function Biblioteca({ query }: { query: Record<string, string> }) {
   const ativos = NOMES({ q, m, eq, t });
   const filtrado = !!(q || ativos.length);
   return <>
-    <h1 class="ab-tit">Exercícios</h1>
+    <h2 class="ab-tit">Exercícios</h2>
     <div class="searchbox"><Icon id="search" /><input class="input" type="search" aria-label="Buscar exercício" placeholder="rosca, puxada, elevação lateral, esteira…" value={q}
       onInput={(e) => { const v = e.currentTarget.value; clearTimeout(timer.current); timer.current = setTimeout(() => set("q", v), 120); }} /></div>
     <div class="bib-filtrar"><Botao onClick={() => openSheet(() => <FolhaFiltros />)}><Icon id="grid" />Filtros{ativos.length ? ` (${ativos.length})` : ""}</Botao>

@@ -15,7 +15,7 @@ export interface Modalidade { id: string; nm: string; icon: string; esporte?: bo
 export const MODALIDADES: Modalidade[] = [
   { id: "Running_Outdoor", nm: "Corrida", icon: "run" },
   { id: "Walking_Outdoor", nm: "Caminhada", icon: "walk" },
-  { id: "Running_Treadmill", nm: "Esteira", icon: "run" },
+  { id: "Running_Treadmill", nm: "Esteira", icon: "gauge" },
   { id: "Walking_Treadmill", nm: "Esteira inclinada", icon: "walk" },
   { id: "Bicycling_Stationary", nm: "Bike", icon: "bike" },
   { id: "Elliptical_Trainer", nm: "Elíptico", icon: "ellip" },
