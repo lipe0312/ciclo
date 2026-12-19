@@ -297,6 +297,8 @@ async function matriz(env: any, ana: string, bia: string) {
     ["DELETE /api/account/espelho-token/:id", () => a("DELETE", `/api/account/espelho-token/${B_ESPELHO}`), 404],
     ["GET /api/espelho/status", () => a("GET", "/api/espelho/status"), env.ENVIRONMENT === "staging" ? 200 : 404],
     ["POST /api/push/aviso", () => a("POST", "/api/push/aviso", {})],
+    // #377 medição: a A só conta tela/botão; nada vai para a conta da B (o export da B segue igual) e a A não lê nada de volta
+    ["POST /api/uso", () => a("POST", "/api/uso", { eventos: [{ evento: "tela_vista", tela: "#treino/123" }] }), 202],
   ];
   const tools: [string, Record<string, unknown>, boolean?][] = [
     ["ciclo_estado", { date: D }], ["ciclo_contexto", { pedido: "revisao", date: D }], ["ciclo_catalogo", { muscle: "ombro", gymId: "acad1" }], ["ciclo_planejar_dia", { date: D, daysLeft: 2 }],
@@ -480,6 +482,42 @@ test("#288 administração endurecida: com e-mail trocado segue 403 em todo trei
   assert.equal(env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email, emailB, "o e-mail da B não muda");
   assert.equal((await call(env, "GET", "/api/account", { user: bia.cookie })).status, 200, "a sessão da B não cai");
   assert.equal(await snap(env, bia.cookie), before, "dados da B mudaram");
+});
+
+// #377 isolamento da medição detalhada (opt-in ligado só aqui): o lote da A grava só o pseudônimo da A; revogar na A apaga só os
+// detalhes da A; os da B ficam. Falha se o pseudônimo ou o DELETE deixarem de usar a conta da SESSÃO.
+test("#377 medição detalhada: a A não grava nem apaga detalhe da B", async () => {
+  const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
+  const { pseudonimoDe, saltDe } = await import("../src/uso.ts");
+  const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as any;
+  const env = makeEnv({ catalogoConsent: LIGADO });
+  const aceitar = (u: string) => call(env, "POST", "/api/account/consent", { user: u, body: { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: CATALOGO.medicao_detalhada.versao } } });
+  for (const u of ["ana", "bia"]) assert.equal((await aceitar(u)).status, 200);
+  const uid = async (u: string) => (await call(env, "GET", "/api/account", { user: u })).data.account.id as string;
+  const pa = await pseudonimoDe(saltDe(env, false)!, await uid("ana")), pb = await pseudonimoDe(saltDe(env, false)!, await uid("bia"));
+  const lote = { eventos: [{ evento: "tela_vista", tela: "treino", segundos: 10 }] };
+  assert.equal((await call(env, "POST", "/api/uso", { user: "bia", body: lote })).status, 202);
+  assert.equal((await call(env, "POST", "/api/uso", { user: "ana", body: lote })).status, 202);
+  const donos = () => env.DB.raw.prepare("SELECT pseudonimo, contagem FROM uso_detalhado ORDER BY pseudonimo").all().map((r: any) => `${r.pseudonimo}:${r.contagem}`).sort();
+  assert.deepEqual(donos(), [`${pa}:1`, `${pb}:1`].sort(), "cada lote só no pseudônimo da própria sessão");
+  assert.equal((await call(env, "POST", "/api/account/consent/revogar", { user: "ana", body: { itens: { medicao_detalhada: true } } })).status, 200);
+  assert.deepEqual(donos(), [`${pb}:1`], "revogar na A não apaga o da B");
+});
+
+// #377 apagar a conta A (com detalhado) não leva o detalhado da B: o DELETE é pelo pseudônimo da conta da SESSÃO.
+test("#377 medição detalhada: apagar a conta A deixa o detalhado da B", async () => {
+  const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
+  const { pseudonimoDe, saltDe } = await import("../src/uso.ts");
+  const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as any;
+  const env = makeEnv({ catalogoConsent: LIGADO });
+  const aceitar = (u: string) => call(env, "POST", "/api/account/consent", { user: u, body: { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: CATALOGO.medicao_detalhada.versao } } });
+  for (const u of ["ana", "bia"]) assert.equal((await aceitar(u)).status, 200);
+  const pb = await pseudonimoDe(saltDe(env, false)!, (await call(env, "GET", "/api/account", { user: "bia" })).data.account.id);
+  const lote = { eventos: [{ evento: "tela_vista", tela: "semana", segundos: 3 }] };
+  for (const u of ["bia", "ana"]) assert.equal((await call(env, "POST", "/api/uso", { user: u, body: lote })).status, 202);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM uso_detalhado").get().n, 2);
+  assert.equal((await call(env, "DELETE", "/api/account", { user: "ana", body: { confirm: "APAGAR" } })).status, 200);
+  assert.deepEqual(env.DB.raw.prepare("SELECT pseudonimo FROM uso_detalhado").all().map((r: any) => r.pseudonimo), [pb], "o detalhado da B fica");
 });
 
 test("#443 recorde por academia na Evolução: a conta A não vê academia, e1RM, 'antes' nem personalizado da conta B", async (t) => {

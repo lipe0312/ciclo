@@ -92,7 +92,7 @@ export function passoDaRota(parte: string | number | null | undefined, perfil: P
 
 // ---------- eco: o que a pessoa disse → o que o treino faz ----------
 /** Dor forte ou que dura: sempre encaminha a um profissional, sem promessa. */
-export const AVISO_DOR_FORTE_PP = "Dor forte, ou que dura mais de 1 a 2 semanas, pede um profissional de saúde. O app adapta o treino ao que você marcou.";
+export const AVISO_DOR_FORTE_PP = "Dor forte, ou que dura mais de 1 a 2 semanas, pede um profissional de saúde. O app só organiza o treino com base no que você marcou.";
 
 const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** Resume o "o que muda no seu treino" do objetivo: a 1ª parte da frase, sem ponto final. */

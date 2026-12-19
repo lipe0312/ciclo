@@ -131,6 +131,12 @@ test("encerrar outro aparelho com o id antigo (404) recarrega a lista de aparelh
   const r = document.createElement("div") as unknown as No;
   M.render(M.h(M.Seguranca, {}), r);
   await ate(() => texto(r).includes("Outro Navegador"));
+  // #558 as ações do aparelho moram no Menu ⋯ da Linha: abre e escolhe Encerrar
+  const opcoes = r.todos().find((e) => e.localName === "button" && e.getAttribute("aria-label") === "Opções de Outro Navegador");
+  assert.ok(opcoes);
+  (globalThis as { window?: unknown }).window ??= globalThis; // o Menu fecha com window.setTimeout
+  opcoes.click();
+  await ate(() => r.todos().some((e) => e.localName === "button" && texto(e) === "Encerrar"));
   const encerrar = r.todos().find((e) => e.localName === "button" && texto(e) === "Encerrar");
   assert.ok(encerrar);
   encerrar.click();

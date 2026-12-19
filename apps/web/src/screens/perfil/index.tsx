@@ -1,4 +1,6 @@
 // Perfil de treino: blocos que dizem POR QUE importam, selo "completo / dá para melhorar" e o próximo passo recomendado.
+// #558 (D-06) padrão de ajustes: objetivo em destaque e os blocos em grupos (Treino, Você, IA) de Linhas num Cartao de vidro, com o
+// valor curto à direita e o que falta em Dica. No computador, lista e detalhe lado a lado (mestre-detalhe), sem buraco.
 // Sem numeração. Academias, Corpo (dor) e Comida têm tela própria; aqui só atalhos. Cada bloco abre em #perfil/<bloco>.
 import { C, S, commit } from "../../lib/store/index.ts";
 import { EXB, ensureBaseline, mName, profileChanged } from "../../lib/store/regras.ts";
@@ -11,7 +13,7 @@ import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
 import { IlustCorpo, IlustObjetivo } from "../../lib/ilustracoes/index.tsx";
 import { ANCHORS, ANCHOR_DEFAULT, BODY, DAYS_LONG, GOALS, INICIO, LIM } from "../../lib/perfil-dados.ts";
 import { Mic } from "../../lib/voz/index.tsx";
-import { DOW, DOW_NM, fmt, getPath, setPath } from "../../lib/util.ts";
+import { fmt, getPath, setPath } from "../../lib/util.ts";
 import { CATS } from "../claude/caixa.tsx";
 import TreinoAtual from "./treino-atual.tsx";
 import { SeletorEquipamentos } from "./equipamentos.tsx";
@@ -20,6 +22,11 @@ import { telaLenta } from "../../lib/tela-lenta/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha as LinhaUI } from "../../lib/ui/linha.tsx";
+import { Liga } from "../../lib/ui/liga.tsx";
+import { Menu } from "../../lib/ui/menu.tsx";
+import { DiasAneis } from "../../lib/aneis/dias-aneis.tsx";
+import { Grupo } from "../conta/grupo.tsx";
+import "./perfil.css";
 
 // #133 Perfil → Sua IA em chunk à parte (orçamento de JS por tela)
 const SuaIa = telaLenta<{ route: Route }>(() => import("./sua-ia.tsx"));
@@ -37,21 +44,26 @@ function PSeg<T>({ k, opts, label }: { k: string; opts: [T, string][]; label?: s
 const Opt = ({ on, onClick, title, desc, children }: { on: boolean; onClick: () => void; title: string; desc: string; children?: any }) =>
   <button type="button" class="opt big" aria-pressed={on} onClick={onClick}>{children}<b>{title}</b><span>{desc}</span></button>;
 
-interface Bloco { id: string; nm: string; icon: string; why: string; resumo: () => string; key?: C.ProfileBlock }
+/** #558 grupo da lista (Treino, Você, IA) e `valor` = o resumo curto à direita da Linha (o `resumo` longo segue no detalhe). */
+interface Bloco { id: string; nm: string; icon: string; why: string; resumo: () => string; valor: () => string; grupo: "treino" | "voce" | "ia"; key?: C.ProfileBlock }
 const LV = ["nunca treinou", "menos de 1 ano", "1–3 anos", "3+ anos"];
+const LV_CURTO = ["nunca treinou", "< 1 ano", "1 a 3 anos", "3+ anos"];
+const nGrupos = () => C.groupsOfSubs(pr().subPriorities ?? []).length || pr().priorities.length;
+const LUGAR: Record<string, string> = { academia: "Academia", casa: "Casa" };
 const BLOCOS: Bloco[] = [
-  { id: "objetivo", nm: "Objetivo e foco", icon: "target", key: "objetivo", why: "Guia o volume, as prioridades e as metas de tudo no app.", resumo: () => pr().goal.statement },
-  { id: "prioridades", nm: "Músculos prioritários", icon: "dumb", key: "prioridades", why: "Esses músculos são protegidos primeiro quando falta tempo ou dia.", resumo: () => C.groupsOfSubs(pr().subPriorities ?? []).map((g) => C.priorityGroups[g].nm).join(" › ") || pr().priorities.map(mName).join(" › ") || "nenhum escolhido" },
-  { id: "voce", nm: "Você", icon: "user", key: "voce", why: `Peso calcula a proteína. Sexo e idade também vão para o resumo que a sua IA lê. ${C.FRASE_CORPO_SAUDE}`, resumo: () => `${ou(pr().age, " anos")} · ${ou(pr().heightCm, " cm")} · ${ou(pr().weightKg, " kg")} · ${BODY.find((b) => b[0] === pr().bodyType)?.[1] ?? ""}` },
-  { id: "experiencia", nm: "Experiência e cargas", icon: "clock", key: "experiencia", why: "Muda quantas séries você faz e a carga do 1º treino.", resumo: () => `${LV[pr().level ?? -1] ?? "não respondido"} · ${pr().remembered.length ? `${pr().remembered.length} carga(s) lembrada(s)` : "calibra no 1º treino"}` },
-  { id: "rotina", nm: "Rotina da semana", icon: "cal", key: "rotina", why: "Muda como as séries se distribuem nos dias em que você realmente vai.", resumo: () => `${ou(pr().daysTarget, " dias")} · ${ou(pr().minutes, " min")} · semana começa ${DAYS_LONG.find((d) => d[0] === pr().weekStart)?.[1].toLowerCase() ?? ""}` },
-  { id: "treino-atual", nm: "Meu treino atual", icon: "dumb", why: "Opcional: o treino gerado prioriza os exercícios que você já faz.", resumo: () => { const t = pr().treinoAtual; if (!t) return "não informado"; if (!t.divisoes.length) return "estou começando"; const n = t.divisoes.reduce((a, d) => a + d.exercicios.length, 0); return `${t.divisoes.length} treino(s) · ${n} exercício(s) · ${t.divisoes.map((d) => d.nome).join(", ")}`; } },
-  { id: "preferencias", nm: "Preferências por músculo", icon: "swap", key: "preferencias", why: "Muda quais exercícios entram e em que aparelho.", resumo: () => `${Object.values(pr().prefs).filter((v) => v && v !== "tanto_faz").length} músculo(s) com preferência · formato ${ou(pr().dynamics)}` },
-  { id: "mobilidade", nm: "Mobilidade", icon: "body", key: "mobilidade", why: "Tira os exercícios que doem ao agachar fundo ou levantar o braço.", resumo: () => `agachar ${pr().mobility.squat == null ? "—" : pr().mobility.squat ? "sem dor" : "com dor"} · braço acima da cabeça ${pr().mobility.overhead == null ? "—" : pr().mobility.overhead ? "sem dor" : "com dor"}` },
-  { id: "ia", nm: "Sua IA", icon: "chat", why: "Qual IA você usa e como: conector, chave de API ou sem IA.", resumo: () => C.resumoCaminho(pr().ia).replace(/^Seu caminho: /, "") },
-  { id: "claude", nm: "Como o Chat trabalha com você", icon: "chat", key: "claude", why: "Define o que ele muda sozinho, o tom e qual modelo responde cada pedido.", resumo: () => `${({ so_sugere: "só sugere", carga_sozinho: "carga sozinho, plano com aprovação", tudo: "tudo automático" } as Record<string, string>)[pr().autonomy]} · tom ${pr().tone}` },
+  { id: "objetivo", nm: "Objetivo e foco", icon: "target", key: "objetivo", grupo: "treino", why: "Guia o volume, as prioridades e as metas de tudo no app.", resumo: () => pr().goal.statement, valor: () => GOALS.find((o) => o.id === pr().goal.id)?.nm ?? "" },
+  { id: "prioridades", nm: "Músculos prioritários", icon: "dumb", key: "prioridades", grupo: "treino", why: "Esses músculos são protegidos primeiro quando falta tempo ou dia.", resumo: () => C.groupsOfSubs(pr().subPriorities ?? []).map((g) => C.priorityGroups[g].nm).join(" › ") || pr().priorities.map(mName).join(" › ") || "nenhum escolhido", valor: () => `${nGrupos()} de 5` },
+  { id: "rotina", nm: "Sua semana", icon: "cal", key: "rotina", grupo: "treino", why: "Muda como as séries se distribuem nos dias em que você realmente vai.", resumo: () => `${ou(pr().daysTarget, " dias")} · ${ou(pr().minutes, " min")} · semana começa ${DAYS_LONG.find((d) => d[0] === pr().weekStart)?.[1].toLowerCase() ?? ""}`, valor: () => `${pr().daysUsual.length} ${pr().daysUsual.length === 1 ? "dia" : "dias"} · ${ou(pr().minutes, " min")}` },
+  { id: "experiencia", nm: "Experiência e cargas", icon: "clock", key: "experiencia", grupo: "treino", why: "Muda quantas séries você faz e a carga do 1º treino.", resumo: () => `${LV[pr().level ?? -1] ?? "não respondido"} · ${pr().remembered.length ? `${pr().remembered.length} carga(s) lembrada(s)` : "calibra no 1º treino"}`, valor: () => LV_CURTO[pr().level ?? -1] ?? "—" },
+  { id: "onde", nm: "Onde treina", icon: "gym", grupo: "treino", why: "Muda quais exercícios entram: o que tem na academia e o que tem em casa.", resumo: () => (pr().places ?? []).map((l) => LUGAR[l] ?? l).join(" e ") || "não respondido", valor: () => (pr().places ?? []).map((l) => LUGAR[l] ?? l).join(" e ") || "—" },
+  { id: "treino-atual", nm: "Meu treino atual", icon: "dumb", grupo: "treino", why: "Opcional: o treino gerado prioriza os exercícios que você já faz.", resumo: () => { const t = pr().treinoAtual; if (!t) return "não informado"; if (!t.divisoes.length) return "estou começando"; const n = t.divisoes.reduce((a, d) => a + d.exercicios.length, 0); return `${t.divisoes.length} treino(s) · ${n} exercício(s) · ${t.divisoes.map((d) => d.nome).join(", ")}`; }, valor: () => { const t = pr().treinoAtual; return !t ? "opcional" : !t.divisoes.length ? "começando" : `${t.divisoes.length} ${t.divisoes.length === 1 ? "treino" : "treinos"}`; } },
+  { id: "preferencias", nm: "Preferências por músculo", icon: "swap", key: "preferencias", grupo: "treino", why: "Muda quais exercícios entram e em que aparelho.", resumo: () => `${Object.values(pr().prefs).filter((v) => v && v !== "tanto_faz").length} músculo(s) com preferência · formato ${ou(pr().dynamics)}`, valor: () => { const n = Object.values(pr().prefs).filter((v) => v && v !== "tanto_faz").length; return n ? `${n} ${n === 1 ? "músculo" : "músculos"}` : "tanto faz"; } },
+  { id: "voce", nm: "Dados básicos", icon: "user", key: "voce", grupo: "voce", why: `Peso calcula a proteína. Sexo e idade também vão para o resumo que a sua IA lê. ${C.FRASE_CORPO_SAUDE}`, resumo: () => `${ou(pr().age, " anos")} · ${ou(pr().heightCm, " cm")} · ${ou(pr().weightKg, " kg")} · ${BODY.find((b) => b[0] === pr().bodyType)?.[1] ?? ""}`, valor: () => ou(pr().weightKg == null ? null : fmt(pr().weightKg!, 1), " kg") },
+  { id: "mobilidade", nm: "Mobilidade", icon: "body", key: "mobilidade", grupo: "voce", why: "Tira os exercícios que doem ao agachar fundo ou levantar o braço.", resumo: () => `agachar ${pr().mobility.squat == null ? "—" : pr().mobility.squat ? "sem dor" : "com dor"} · braço acima da cabeça ${pr().mobility.overhead == null ? "—" : pr().mobility.overhead ? "sem dor" : "com dor"}`, valor: () => pr().mobility.squat === false || pr().mobility.overhead === false ? "com dor" : "sem dor" },
+  { id: "ia", nm: "Sua IA", icon: "chat", grupo: "ia", why: "Qual IA você usa e como: conector, chave de API ou sem IA.", resumo: () => C.resumoCaminho(pr().ia).replace(/^Seu caminho: /, ""), valor: () => "" },
+  { id: "claude", nm: "Como o Chat trabalha com você", icon: "chat", key: "claude", grupo: "ia", why: "Define o que ele muda sozinho, o tom e qual modelo responde cada pedido.", resumo: () => `${({ so_sugere: "só sugere", carga_sozinho: "carga sozinho, plano com aprovação", tudo: "tudo automático" } as Record<string, string>)[pr().autonomy]} · tom ${pr().tone}`, valor: () => `tom ${pr().tone}` },
 ];
-const FORA: Bloco = { id: "comida", nm: "Comida e registro", icon: "food", why: "Define como você registra o que come (a tela Comida usa isto).", resumo: () => `registro ${ou(pr().diet.mode)} · ${ou(pr().diet.kcal, " kcal")} · ${ou(pr().diet.protein, " g")}` };
+const FORA: Bloco = { id: "comida", nm: "Comida e registro", icon: "food", grupo: "voce", why: "Define como você registra o que come (a tela Comida usa isto).", resumo: () => `registro ${ou(pr().diet.mode)} · ${ou(pr().diet.kcal, " kcal")} · ${ou(pr().diet.protein, " g")}`, valor: () => ({ zero: "só peso", leve: "leve", detalhado: "detalhado" } as Record<string, string>)[pr().diet.mode] ?? "—" };
 
 // #105 saúde (opcional): só avisos que encaminham a um profissional; não muda o treino e não é diagnóstico
 const SAUDE: [C.AvisoSaude, string][] = [["gestacao", "Gestação"], ["pos_parto", "Pós-parto"], ["red_s", "Baixa energia (RED-S)"]];
@@ -92,20 +104,41 @@ function Experiencia() {
       <Cartao style="margin-top:12px;background:var(--sup-2)"><p class="kicker">Carga inicial estimada</p>{est.map(({ id: x, s }) => <div key={x} class="row between small" style="padding:4px 0"><span>{EXB[x].nm}</span><span class="num">{s.kg ? <><b>{fmt(s.kg, 1)} kg</b> × {EXB[x].r[1]}</> : "calibrar (sobrar 3 reps)"}</span></div>)}</Cartao></div></>;
 }
 
-function Rotina() {
+// #558 (D-06) Onde treina: o lugar (academia, casa) e o que tem em casa. Saiu da antiga "Rotina da semana" para uma linha própria.
+function Onde() {
   const p = pr();
   return <><span class="f">Onde você treina (pode marcar os dois)</span>
     <div class="chips">{([["academia", "Academia"], ["casa", "Casa"]] as [C.PlaceChoice, string][]).map(([k, nm]) => <button type="button" key={k} class="chip tall" aria-pressed={(p.places ?? []).includes(k)}
       onClick={() => { const a = (p.places ?? []).includes(k) ? p.places.filter((x) => x !== k) : [...(p.places ?? []), k]; if (!a.length) return toast("Escolha ao menos uma opção"); pset("places", C.PLACES.filter((x) => a.includes(x))); }}>{nm}</button>)}</div>
     <p class="tiny sub" style="margin:6px 0 16px">Os aparelhos de cada lugar ficam em <a class="link44 tx" href="#academias">Academias</a>.</p>
-    <SeletorEquipamentos valor={p.equipamentos} temAcademia={S.gyms.length > 0} onMudar={(v) => pset("equipamentos", v)} />
-    <div style="margin-bottom:16px" />
-    <span class="f">Dias que normalmente dá para ir</span><div class="chips">{DOW.map((d, i) => <button type="button" key={d} class="chip tall" aria-pressed={p.daysUsual.includes(d)} onClick={() => ptoggle("daysUsual", d)}>{DOW_NM[i]}</button>)}</div>
-    <div class="row wrapx" style="gap:16px;margin-top:16px"><div><span class="f">Meta por semana</span><PSeg k="daysTarget" label="Meta por semana" opts={[[2, "2"], [3, "3"], [4, "4"], [5, "5"]]} /></div><div><span class="f">Duração típica</span><PSeg k="minutes" label="Duração" opts={[[45, "45 min"], [60, "60 min"], [75, "75 min"], [90, "90 min"]]} /></div></div>
-    <div class="row wrapx" style="gap:16px;margin-top:16px"><div><span class="f">Semana</span><PSeg k="flexWeek" label="Tipo de semana" opts={[[true, "flexível (orçamento)"], [false, "dias fixos"]]} /></div>
-      <div><label class="f" for="weekStart">A semana começa em</label><select id="weekStart" aria-label="A semana começa em" class="input" style="min-width:160px" value={p.weekStart} onChange={(e) => pset("weekStart", e.currentTarget.value)}>{DAYS_LONG.map(([v, nm]) => <option key={v} value={v}>{nm}</option>)}</select></div>
-      <div><span class="f">Horário</span><PSeg k="hour" label="Horário" opts={[["manha", "manhã"], ["almoco", "almoço"], ["tarde", "tarde"], ["noite", "noite"]]} /></div></div>
-    <div class="note" style="margin-top:16px"><Icon id="info" /><span>Semana flexível: as séries de cada músculo viram um orçamento. Faltou? O app pergunta quantos dias ainda dá e redistribui, sempre buscando 2× por músculo. Compensatório só quando você pedir.</span></div></>;
+    <SeletorEquipamentos valor={p.equipamentos} temAcademia={S.gyms.length > 0} onMudar={(v) => pset("equipamentos", v)} /></>;
+}
+
+// #558 (D-06) Sua semana: as mesmas peças dos Primeiros passos (DiasAneis e Stepper da duração, #481), o horário em Seg e o grupo
+// "Como a semana anda" com Liga (semana flexível) e Menu (começa em). Marcar os dias acerta a meta da semana, como lá.
+const DURACAO = { inicio: 60, passo: 15, min: 30, max: 180 };
+const HORAS: [string, string][] = [["manha", "Manhã"], ["almoco", "Almoço"], ["tarde", "Tarde"], ["noite", "Noite"]];
+function SuaSemana() {
+  const p = pr();
+  const alternar = (d: string) => {
+    pararPulso();
+    const a = p.daysUsual.includes(d) ? p.daysUsual.filter((x) => x !== d) : [...p.daysUsual, d];
+    p.daysUsual = C.DOWS.filter((x) => a.includes(x)); if (p.daysUsual.length) p.daysTarget = Math.min(7, p.daysUsual.length);
+    profileChanged(); commit();
+  };
+  const passo = (d: number) => pset("minutes", p.minutes == null ? DURACAO.inicio : Math.min(DURACAO.max, Math.max(DURACAO.min, p.minutes + d)));
+  const inicio = DAYS_LONG.find((d) => d[0] === p.weekStart)?.[1].toLowerCase() ?? "segunda";
+  return <div class="aj">
+    <DiasAneis dias={p.daysUsual} onAlternar={alternar} />
+    <div class="aj-campo"><span class="f" id="ss-dur">Duração do treino</span>
+      <div class="aj-stepper" role="group" aria-labelledby="ss-dur"><Stepper value={p.minutes} step={DURACAO.passo} unit=" min" onStep={passo} /></div></div>
+    <div class="aj-campo"><span class="f" id="ss-hora">Horário que costuma treinar</span><PSeg k="hour" label="Horário que costuma treinar" opts={HORAS} /></div>
+    <Grupo titulo="Como a semana anda" nota="Semana flexível: as séries de cada músculo viram um orçamento. Faltou? O app pergunta quantos dias ainda dá e redistribui, sempre buscando 2× por músculo. Compensatório só quando você pedir.">
+      <LinhaUI icone="cycle" titulo="Semana flexível" sub="Treino em outro dia também vale" valor={<Liga ligado={p.flexWeek !== false} rotulo="Semana flexível" onMuda={(v) => pset("flexWeek", v)} />} />
+      <LinhaUI icone="cal" titulo="Começa em" valor={<Menu rotulo="A semana começa em" itens={DAYS_LONG.map(([v, nm]) => ({ id: v, rotulo: nm, marcado: p.weekStart === v, onEscolher: () => pset("weekStart", v) }))}
+        gatilho={(g) => <button type="button" class="aj-menu-b" {...g} aria-label={`A semana começa em: ${inicio}`}><span>{inicio}</span><Icon id="chevron-down" /></button>} />} />
+    </Grupo>
+  </div>;
 }
 
 function Preferencias() {
@@ -146,41 +179,62 @@ function Prioridades() {
       <SeletorPrioridades onChange={onChange} /></details></>;
 }
 
-const CORPO_BLOCO: Record<string, () => any> = { "treino-atual": TreinoAtual, objetivo: Objetivo, prioridades: Prioridades, voce: Corpo, experiencia: Experiencia, rotina: Rotina, preferencias: Preferencias, mobilidade: Mobilidade, claude: Chat, comida: Comida };
+const CORPO_BLOCO: Record<string, () => any> = { "treino-atual": TreinoAtual, objetivo: Objetivo, prioridades: Prioridades, voce: Corpo, experiencia: Experiencia, rotina: SuaSemana, onde: Onde, preferencias: Preferencias, mobilidade: Mobilidade, claude: Chat, comida: Comida };
 
 const Selo = ({ ok }: { ok: boolean }) => <Dica as="span" estado={ok ? "feito" : "atencao"}>{ok ? "completo" : "dá para melhorar"}</Dica>; // #432 estado em dica: ícone + palavra
+
+/** Valor da Linha: o resumo curto; bloco incompleto mostra o que falta (ícone + palavra). */
+const valorBloco = (b: Bloco, cp: C.Completeness) => b.key && !cp.blocks[b.key] ? <Dica as="span" estado="falta">falta</Dica> : b.valor() || undefined;
+const GRUPOS: [Bloco["grupo"], string][] = [["treino", "Treino"], ["voce", "Você"], ["ia", "IA"]];
+
+function Detalhe({ bloco, cp }: { bloco: Bloco; cp: C.Completeness }) {
+  const Tela = CORPO_BLOCO[bloco.id];
+  const nx = cp.next && cp.next.block !== bloco.id ? BLOCOS.find((b) => b.id === cp.next!.block) : null;
+  const solto = bloco.id === "rotina"; // Sua semana já traz os próprios cartões (DiasAneis e o grupo): sem cartão por fora
+  return <div class="aj">
+    <div class="aj-tit">{bloco.key && <div class="row" style="justify-content:flex-end"><Selo ok={cp.blocks[bloco.key]} /></div>}
+      <h1>{bloco.nm}</h1><p class="sub">{bloco.why}</p></div>
+    {solto ? <div class={classePulso()}><Tela /></div> : <Cartao cls={classePulso()}><Tela /></Cartao>}
+    {nx && cp.next && <Cartao marcado><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">{cp.next.why}</p><Botao v="pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Ir agora<Icon id="arrow" /></Botao></Cartao>}
+    <Botao cheio href="#perfil"><Icon id="check" />Concluir</Botao>
+  </div>;
+}
 
 export default function Perfil({ route }: { route: Route }) {
   ensureBaseline();
   const cp = C.profileCompleteness(S.profile);
   if (route.parts[0] === "ia") return <SuaIa route={route} />;
-  const id = route.parts[0], bloco = [...BLOCOS, FORA].find((b) => b.id === id);
+  const todos = [...BLOCOS, FORA];
+  const id = route.parts[0], aberto = todos.find((b) => b.id === id && CORPO_BLOCO[b.id]);
+  // computador sem bloco escolhido: o detalhe mostra o próximo passo (ou Sua semana), nunca um buraco
+  const padrao = BLOCOS.find((b) => b.id === cp.next?.block) ?? BLOCOS.find((b) => b.id === "rotina")!;
+  const bloco = aberto ?? padrao;
   const porClaude = S.profile.meta?.filledBy === "claude" && !S.profile.meta.confirmed;
-  const Tela = bloco && CORPO_BLOCO[bloco.id];
-  if (bloco && Tela) {
-    const nx = cp.next && cp.next.block !== bloco.id ? BLOCOS.find((b) => b.id === cp.next!.block) : null;
-    return <>{bloco.key && <div class="row" style="margin-bottom:12px;justify-content:flex-end"><Selo ok={cp.blocks[bloco.key]} /></div>}
-      <h1>{bloco.nm}</h1><p class="sub" style="margin:4px 0 14px">{bloco.why}</p><Cartao cls={classePulso()}><Tela /></Cartao>
-      <div class="stack" style="margin-top:14px">
-        {nx && cp.next && <Cartao marcado><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">{cp.next.why}</p><Botao v="pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Ir agora<Icon id="arrow" /></Botao></Cartao>}
-        <Botao cheio href="#perfil"><Icon id="check" />Concluir</Botao></div></>;
-  }
   const nx = cp.next ? BLOCOS.find((b) => b.id === cp.next!.block) : null;
-  return <><p class="kicker">Perfil de treino · edite quando quiser</p><h1>O que o treino sabe sobre você</h1>
-    {porClaude && <div class="note" style="margin-top:14px"><Icon id="chat" /><span style="flex:1">Preenchido pelo Chat. Confira os blocos abaixo.</span>
-      <Botao onClick={() => { S.profile.meta = { ...S.profile.meta, filledBy: "claude", confirmed: true }; profileChanged(); commit(); toast("Perfil confirmado"); }}>Está certo</Botao></div>}
-    <Cartao style="margin:14px 0"><div class="row between wrapx"><p class="kicker" style="color:var(--sub)">Objetivo</p><Selo ok={cp.badge === "completo"} /></div>
-      <p class="goal" style="margin-top:4px">{S.profile.goal.statement}</p>
-      <p class="small sub" style="margin-top:6px">{C.planSentence(S.profile)}</p>
-      <p class="tiny" style="margin-top:8px;color:var(--sub)" aria-label="Blocos completos"><span class="num">{cp.done} de {cp.total}</span> blocos completos</p></Cartao>
-    {nx && cp.next && <Cartao marcado style="margin-bottom:14px"><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">Muda o treino: {cp.next.why}.</p>
-      <Botao v="pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Fazer agora<Icon id="arrow" /></Botao></Cartao>}
-    <Cartao tag="nav" cls="linhas" aria-label="Blocos do perfil">{BLOCOS.map((b) => <LinhaUI key={b.id} alta href={`#perfil/${b.id}`} icone={b.icon} titulo={b.nm}>
-      {b.key && <Selo ok={cp.blocks[b.key]} />}<small class="sub">{b.why}</small><small>{b.resumo()}</small></LinhaUI>)}</Cartao>
-    <p class="kicker" style="margin:20px 0 8px">Fora do treino</p>
-    <Cartao tag="nav" cls="linhas" aria-label="Atalhos"><LinhaUI alta href={`#perfil/${FORA.id}`} icone={FORA.icon} titulo={FORA.nm} sub={FORA.why}><small>{FORA.resumo()}</small></LinhaUI>
-      <LinhaUI href="#academias" icone="gym" titulo="Academias" sub={S.gyms.map((g) => g.name).join(" · ")} />
-      <LinhaUI href="#corpo" icone="body" titulo="Corpo e dores" sub={`${S.pains.length} dor(es) ativa(s)`} /></Cartao>
-    <hr /><Botao cheio href="#primeiros-passos/0"><Icon id="spark" />Responder de novo, passo a passo</Botao>
-    <p class="small sub" style="text-align:center;margin-top:6px">Suas respostas atuais já vêm preenchidas.</p></>;
+  const ok = cp.badge === "completo";
+  const linha = (b: Bloco) => <LinhaUI key={b.id} href={`#perfil/${b.id}`} atual={b.id === bloco.id} icone={b.icon} titulo={b.nm} valor={valorBloco(b, cp)} />;
+  return <div class="perfil-md-raiz" data-detalhe={aberto ? "1" : "0"}>
+    <div class="mestre-detalhe perfil-md">
+      <div class="perfil-lista aj">
+        <div class="aj-tit"><h1>Perfil de treino</h1><p class="sub">O que o treino sabe sobre você. Edite quando quiser.</p></div>
+        {porClaude && <div class="note"><Icon id="chat" /><span style="flex:1">Preenchido pelo Chat. Confira os blocos abaixo.</span>
+          <Botao onClick={() => { S.profile.meta = { ...S.profile.meta, filledBy: "claude", confirmed: true }; profileChanged(); commit(); toast("Perfil confirmado"); }}>Está certo</Botao></div>}
+        <Cartao tag="section" cls="perfil-obj" data-destaque aria-label="Objetivo">
+          <p class="kicker">Objetivo</p>
+          <p class="goal">{S.profile.goal.statement}</p>
+          <p class="small sub">{C.planSentence(S.profile)}</p>
+          <Dica estado={ok ? "feito" : "atencao"}><span class="num">{cp.done} de {cp.total}</span> blocos completos</Dica>
+          {nx && cp.next && <Botao v="texto" cls="perfil-prox" href={`#perfil/${nx.id}`}>{cp.next.cta}<Icon id="arrow" /></Botao>}
+        </Cartao>
+        {GRUPOS.map(([g, nm]) => <Grupo key={g} titulo={nm} nav>{BLOCOS.filter((b) => b.grupo === g).map(linha)}
+          {g === "voce" && <>{linha(FORA)}
+            <LinhaUI href="#corpo" icone="body" titulo="Corpo e dores" valor={S.pains.length ? `${S.pains.length} ${S.pains.length === 1 ? "ativa" : "ativas"}` : "nenhuma"} />
+            <LinhaUI href="#academias" icone="gym" titulo="Academias" valor={S.gyms.length ? String(S.gyms.length) : undefined} /></>}
+        </Grupo>)}
+        <Botao cheio href="#primeiros-passos/0"><Icon id="spark" />Responder de novo, passo a passo</Botao>
+        <p class="small sub" style="text-align:center;margin:-8px 0 0">Suas respostas atuais já vêm preenchidas.</p>
+      </div>
+      <div class="perfil-detalhe"><Detalhe bloco={bloco} cp={cp} /></div>
+    </div>
+  </div>;
 }

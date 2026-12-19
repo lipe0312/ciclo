@@ -85,7 +85,7 @@ test("re-aceite: só os pendentes conhecidos; cada um com caixa própria; o corp
   assert.deepEqual(pendentesValidos(["termos", "saude_dados", "xyz", 3, "maior18", "termos"]), ["termos", "saude_dados"], "desconhecido, repetido e 18+ (só vale no cadastro) saem");
   assert.deepEqual(pendentesValidos(null), []);
   const pend: ItemConsent[] = ["termos", "saude_dados"];
-  const ver = { termos: PUBLICADO.termos.versao, saude_dados: PUBLICADO.saude_dados.versao, medicao_detalhada: "2026-12-12" };
+  const ver = { termos: PUBLICADO.termos.versao, saude_dados: PUBLICADO.saude_dados.versao, medicao_detalhada: PUBLICADO.medicao_detalhada.versao };
   assert.equal(corpoDoReaceite(pend, {}, ver), null, "nada marcado");
   assert.equal(corpoDoReaceite(pend, { termos: true }, ver), null, "uma caixa não aceita a outra");
   assert.equal(corpoDoReaceite(pend, { termos: true, saude_dados: "true" as unknown as boolean }, ver), null);
@@ -191,7 +191,7 @@ test("A-c: hashDoItem só devolve o selo se ele bate com a caixa de AGORA; ligar
   assert.equal(hashDoItem("termos", rotuloMexido), null);
   // os outros selos seguem valendo com os textos publicados
   const pub = (await import("../src/consentimento.ts")).TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
-  assert.equal(hashDoItem("saude_dados", PUBLICADO, pub), SELOS_CONSENT["saude_dados@2026-12-12"]);
+  assert.equal(hashDoItem("saude_dados", PUBLICADO, pub), SELOS_CONSENT[`saude_dados@${CATALOGO.saude_dados.versao}`]);
 });
 
 test("A-d: o texto de retirar de cada item bate com validarRevogacao e consequenciaDeRevogar", async () => {

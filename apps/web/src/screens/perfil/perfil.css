@@ -1,0 +1,17 @@
+/* #558 (D-06) Perfil de treino no padrão de ajustes. O desenho das peças fica em lib/ui; aqui só posição e ritmo de 4 px. */
+/* celular: ou a lista ou o detalhe; computador (casca ≥ 820 px): lista | detalhe lado a lado, sem buraco (mestre-detalhe do app.css) */
+.perfil-md-raiz[data-detalhe="1"] .perfil-lista{display:none}
+.perfil-md-raiz[data-detalhe="0"] .perfil-detalhe{display:none}
+.perfil-lista,.perfil-detalhe{min-width:0}
+.perfil-obj{display:flex;flex-direction:column;gap:var(--sp-2)}
+.perfil-obj .kicker,.perfil-obj p{margin:0}
+.perfil-obj .botao.perfil-prox{align-self:flex-start;margin-left:calc(-1 * var(--sp-2))}
+.aj-stepper .stepper{display:flex;width:100%;border-radius:999px;padding:var(--sp-1);gap:var(--sp-1);background:var(--sup)}
+.aj-stepper .stepper>span{flex:1;font-size:22px}
+.aj-stepper .stepper button{border-radius:50%;width:var(--alvo-pri,48px);height:var(--alvo-pri,48px)}
+@container casca (min-width:820px){
+  .perfil-md-raiz[data-detalhe] .perfil-lista,.perfil-md-raiz[data-detalhe] .perfil-detalhe{display:flex}
+  .perfil-md{grid-template-columns:minmax(300px,1fr) minmax(0,1.5fr)}
+  .perfil-detalhe{flex-direction:column}
+  .perfil-lista{padding-right:var(--sp-1)}
+}

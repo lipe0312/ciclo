@@ -29,7 +29,8 @@ const origem = (e: MouseEvent) => {
   return { x: e.clientX, y: e.clientY };
 };
 
-export function SeletorAparencia({ aoMudar, travado = false }: { aoMudar?: (c: Partial<PreferenciaAparencia>) => void; travado?: boolean }) {
+/** `soTemas` (#558): a Conta → Aparência (D-06) mostra aqui só os 5 temas; o modo (Seg) e Vidro/Gráficos (Linha + Menu) ficam na tela. */
+export function SeletorAparencia({ aoMudar, travado = false, soTemas = false }: { aoMudar?: (c: Partial<PreferenciaAparencia>) => void; travado?: boolean; soTemas?: boolean }) {
   const p = useAparencia();
   const muda = (c: Partial<PreferenciaAparencia>, e?: MouseEvent) => { escolher(c, e ? origem(e) : undefined); aoMudar?.(c); };
   return <div class="tm-sel">
@@ -41,7 +42,7 @@ export function SeletorAparencia({ aoMudar, travado = false }: { aoMudar?: (c: P
         <span class="tm-ok" aria-hidden="true"><Icon id="check" /></span>
       </button>)}
     </div>
-    <div class="tm-resto">
+    {!soTemas && <div class="tm-resto">
     <div class="tm-modo" role="group" aria-label="Aparência">
       {MODOS.map(([v, nome, ic]) => <button type="button" key={v} disabled={travado} aria-pressed={p.modo === v} onClick={(e) => muda({ modo: v }, e)}><Lucide nome={ic} tam={18} />{nome}</button>)}
     </div>
@@ -57,6 +58,6 @@ export function SeletorAparencia({ aoMudar, travado = false }: { aoMudar?: (c: P
       <div class="pp-bar" role="progressbar" aria-label="Prévia: 62% do dia feito" aria-valuemin={0} aria-valuemax={100} aria-valuenow={62}><i style="width:62%" /></div>
       <Dica estado="feito">3 de 5 exercícios feitos</Dica>
     </Cartao>
-    </div>
+    </div>}
   </div>;
 }

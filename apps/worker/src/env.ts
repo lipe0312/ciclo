@@ -18,6 +18,7 @@ export interface Env {
   CONTATO_EMAIL?: string;      // #62: e-mail de contato do controlador em #privacidade (separado do OWNER_EMAIL; `wrangler secret put`, nunca no git). Sem ele: "Fale com quem te convidou".
   OWNER_EMAIL?: string;        // #62: e-mail do dono. O owner só nasce com o código E este e-mail (`wrangler secret put`; nunca no git). Contato do controlador em #privacidade.
   AUTH_PEPPER?: string;        // #54: segredo do HMAC do IP no limite de /auth/* (opcional, recomendado) — `wrangler secret put`
+  ANALYTICS_SALT?: string;     // #377: segredo do pseudônimo da medição DETALHADA (opt-in). Sem ele em staging/produção o detalhado não grava (o agregado segue). `segredos-gerar.mjs --so ANALYTICS_SALT`
   TURNSTILE_SITE_KEY?: string; // #56: chave pública do Turnstile (vars). Sem ela e sem o secret, o Turnstile fica desligado (dev e testes).
   TURNSTILE_SECRET?: string;   // #56: secret do Turnstile (`wrangler secret put`), validado no servidor (siteverify)
   MAX_USERS?: string;          // #165: trava de EMERGÊNCIA que só abaixa o teto da fase ("0" ou valor inválido fecham a entrada); sem a var, vale o teto da fase

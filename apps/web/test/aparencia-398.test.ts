@@ -151,7 +151,7 @@ test("passo 2: 'Passo 2 de 3', Pular, um .pri só (Continuar com <tema>), rodap�
   const t = ler("screens/entrar/tema.tsx");
   assert.match(t, /Passo 2 de 3/); assert.match(t, />Pular</); assert.match(t, /Continuar com \$\{nome\}/);
   assert.equal((t.match(/v="pri"/g) ?? []).length, 1, "só um botão principal");
-  assert.match(t, /tm-rodape vidro/); assert.match(t, /escolher\(inicial\.current\)/, "Pular volta ao que valia ao abrir");
+  assert.match(t, /tm-rodape en-rodape-chapado/, "#433 rodapé chapado no fim do conteúdo (D-05), nada fica por baixo"); assert.match(t, /escolher\(inicial\.current\)/, "Pular volta ao que valia ao abrir");
   assert.doesNotMatch(t, /useEffect\(\(\) => \{ voltarAoPadrao/, "remontar o passo (Tema) não regrava o padrão no cache");
   assert.match(t, /passouDoTema\(conta\)/); assert.match(t, /location\.replace\("#hoje"\)/, "já passou: redireciona para o Hoje");
   const c = ler("lib/aparencia/aparencia.css");

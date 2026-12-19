@@ -560,6 +560,9 @@ As dicas viraram peças em `apps/web/src/lib/dicas/` (valores e regras em `packa
 | M10 Sem quique | `--trava`; `curvaDe(contexto)` e `podeQuicar` no core | quique só em pulso, recorde, folha solta e anel |
 | Tema e modo | `lib/aparencia` | círculo do toque em 360 ms; automático do sistema em crossfade de 320 ms; seca com reduzir |
 | Seleção do vídeo (#516, #519) | `<Seg desliza>` · `<Liga>` (`lib/ui/liga.tsx`) · `<Menu>` (`lib/ui/menu.tsx`); regras em `core/selecao.ts` | aba com a frente adiantada, bolinha que estica e menu que nasce do botão; slider não se aplica. Ver `docs/design/decisao-motion-video-selecao.md` |
+| Escolha (#481, D-06) | `<GrupoEscolha rotulo tipo><Escolha on titulo sub icone onClick /></GrupoEscolha>` (`lib/ui/escolha.tsx`) | rádio ou caixa em linha de 64 px, marca à direita (círculo × quadrado com ✓), `role` radio/checkbox + `aria-checked`; promove o `Opt` local dos Primeiros passos (o Perfil ainda usa o dele) |
+| DiasAneis (#481, D-06 opção 2) | `<DiasAneis dias onAlternar falta />` (`lib/aneis/dias-aneis.tsx`) | o `Anel` da faixa em modo escolha, num cartão sólido com "N dias por semana" e legenda única; cada dia é botão ≥ 44 px com `aria-pressed` e o nome no `aria-label`; `falta` = contorno de atenção |
+| TopoPassos (#481, D-06) | `<TopoPassos n total onVoltar pular={{ texto, rotulo, onClick }} />` (`lib/ui/topo-passos.tsx`) | Voltar, "Rótulo · N de M" com M segmentos (M muda com as respostas) e Pular sempre à vista; serve a qualquer fluxo de passos |
 
 ### 13.2 Dica × tela (#417)
 
