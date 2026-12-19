@@ -42,6 +42,7 @@ before(async () => {
         export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
         export { HttpError, queue, send, flush } from "./src/lib/api/index.ts";
         export { garantirSemana, getVazio } from "./src/screens/semana/estado.ts";
+        export { limparNavegador } from "./src/screens/conta/comum.tsx";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
     },
@@ -136,6 +137,21 @@ test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e v
   assert.match(texto(corpo()), /O Ciclo é só para maiores de 18\./); // #481 a resposta não some em silêncio
   await clicar("Continuar"); await tick();
   assert.deepEqual(patches().at(-1), { sex: "m", weightKg: 61.5 });
+
+  // #481 já tinha idade válida e digita menos de 18: a idade antiga sai do perfil (sem PATCH), o campo esvazia ao sair e o aviso fica
+  contaNova(); abrir("corpo");
+  const idadeA = () => corpo().todos().find((e) => e.attrs.id === "pp-age")!;
+  idadeA().value = "30"; idadeA().dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.S.profile.age, 30);
+  chamadas.length = 0;
+  idadeA().value = "16"; idadeA().dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.S.profile.age, null, "a idade antiga ficou no perfil");
+  assert.equal(M.rascunhoPP.ler().age, undefined, "a idade antiga ficou no rascunho");
+  idadeA().dispatch("Blur"); await tick(); redesenhar(); // mini-dom sem `onblur`: o Preact escuta "Blur"
+  assert.equal(idadeA().value, "", "o campo não esvaziou");
+  assert.match(texto(corpo()), /O Ciclo é só para maiores de 18\./, "o aviso sumiu ao esvaziar");
+  await new Promise((r) => setTimeout(r, 800));
+  assert.ok(!patches().some((p) => "age" in p), "a idade menor (ou o vazio) foi ao servidor");
 
   contaNova(); abrir("corpo");
   const idade18 = corpo().todos().find((e) => e.attrs.id === "pp-age")!;
@@ -390,4 +406,19 @@ test("Pular por agora do tutorial volta aos Primeiros passos quando foi de lá q
     assert.equal(nav.loc.hash, esperado);
     M.render(null, r);
   }
+});
+
+test("#481 LGPD: o rascunho de saúde dos Primeiros passos (ciclo:pp-rascunho e ciclo:pp) some ao sair e ao apagar a conta", async () => {
+  contaNova(); abrir("dores");
+  M.rascunhoPP.gravar({ weightKg: 70, sex: "f" });
+  localStorage.setItem("ciclo:pp", JSON.stringify({ step: "corpo", semDor: true }));
+  assert.ok(localStorage.getItem("ciclo:pp-rascunho"), "o rascunho existe antes");
+  M.limparNavegador();
+  assert.equal(localStorage.getItem("ciclo:pp-rascunho"), null, "rascunho de saúde ficou no aparelho");
+  assert.equal(localStorage.getItem("ciclo:pp"), null, "passo e 'Nenhuma dor' ficaram no aparelho");
+  assert.deepEqual(M.rascunhoPP.ler(), {});
+  // os dois caminhos que saem da conta passam por limparNavegador
+  const fonte = (f: string) => readFileSync(join(WEB, "src/screens/conta", f), "utf8");
+  assert.match(fonte("comum.tsx"), /export async function sair\(\)[\s\S]*?limparNavegador\(\)/, "Sair não limpa o aparelho");
+  assert.match(fonte("dados.tsx"), /api\("DELETE", "\/api\/account"[\s\S]*?limparNavegador\(\)/, "Apagar conta não limpa o aparelho");
 });

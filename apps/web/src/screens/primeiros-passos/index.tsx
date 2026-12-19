@@ -91,7 +91,7 @@ const ABERTURA: [string, string][] = [["target", "Seu objetivo e os músculos qu
 function Abertura() {
   const total = C.caminhoPP(S.profile, ctxPP()).length;
   return <><ul class="pp-dicas">{ABERTURA.map(([i, t]) => <li key={i}><Icon id={i} /><span>{t}</span></li>)}</ul>
-    <Dica estado="info" cls="pp-dica">Cerca de 2 minutos · {Math.max(1, total - 2)} perguntas curtas. O rascunho fica salvo a cada toque.</Dica></>;
+    <Dica estado="info" cls="pp-dica">Cerca de 2 minutos · {Math.max(1, total - 2)} perguntas curtas. O rascunho fica salvo neste aparelho e na sua conta a cada toque.</Dica></>;
 }
 
 // ---------- objetivo ----------
@@ -120,8 +120,7 @@ function Sugestao() {
   const preset = C.goalPreset(S.profile.goal?.id ?? ""), grupos = C.groupsOfSubs(preset);
   if (!grupos.length || (S.profile.subPriorities ?? []).length) return null;
   return <div class="pp-sug" role="group" aria-label="Sugestão para o seu objetivo">
-    <span class="small sub">Sugestão para o seu objetivo:</span>
-    <div class="chips" style="margin-top:6px">{grupos.map((gr) => <span key={gr} class="chip sug">{C.priorityGroups[gr].nm}</span>)}</div>
+    <span class="small sub">Sugestão para o seu objetivo: {grupos.map((gr, i) => <span key={gr} class="sug">{i ? ", " : ""}{C.priorityGroups[gr].nm}</span>)}</span>
     <Botao v="texto" cls="pp-sug-b" onClick={() => setSubPriorities(preset, () => mudou("musculos"))}><Icon id="check" />Usar a sugestão</Botao>
   </div>;
 }
@@ -245,17 +244,22 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   const [lo, hi] = LIM[k], v = S.profile[k];
   const [txt, setTxt] = useState(v == null ? "" : String(v).replace(".", ","));
   useEffect(() => { if (v != null && Number(txt.replace(",", ".")) !== v) setTxt(String(v).replace(".", ",")); }, [v]);
-  const n = Number(txt.replace(",", ".")), fora = txt.trim() !== "" && !(Number.isFinite(n) && n >= lo && n <= hi);
-  // #481 abaixo de 18 a resposta não some em silêncio: a tela diz por quê e a idade não é gravada
-  const menor = fora && k === "age" && Number.isFinite(n) && n > 0 && n < C.IDADE_MINIMA;
+  // #481 idade abaixo de 18: a resposta não some em silêncio. A idade sai do perfil na hora (só no aparelho: nada vai ao servidor), o
+  // campo esvazia ao sair dele e o aviso fica até a pessoa digitar uma idade válida.
+  const [avisoMenor, setAvisoMenor] = useState(false);
+  const n = Number(txt.replace(",", ".")), ehMenor = (x: number) => k === "age" && Number.isFinite(x) && x > 0 && x < C.IDADE_MINIMA;
+  const menor = avisoMenor || ehMenor(n), fora = menor || (txt.trim() !== "" && !(Number.isFinite(n) && n >= lo && n <= hi));
   const onInput = (e: Event) => {
     const t = (e.currentTarget as HTMLInputElement).value; setTxt(t);
     const x = Number(t.replace(",", "."));
+    if (t.trim() !== "") setAvisoMenor(false);
     if (t.trim() === "") { S.profile[k] = null; mudou("corpo"); }
     else if (Number.isFinite(x) && x >= lo && x <= hi) { S.profile[k] = decimal ? Math.round(x * 10) / 10 : Math.round(x); mudou("corpo"); }
+    else if (ehMenor(x) && S.profile[k] != null) { S.profile[k] = null; rascunhoPP.remover(k); commit(); } // a idade antiga não fica valendo
   };
+  const onBlur = () => { if (ehMenor(n)) { setTxt(""); setAvisoMenor(true); } };
   return <div class="pp-num"><label class="pp-rot" for={`pp-${k}`}>{rotulo}</label>
-    <span class="pp-num-in"><input id={`pp-${k}`} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
+    <span class="pp-num-in"><input id={`pp-${k}`} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={onBlur} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
       <span class="sub">{unidade}</span></span>
     {fora && <p id={`pp-${k}-e`} class="small pp-num-e" role="alert">{menor ? `O Ciclo é só para maiores de ${C.IDADE_MINIMA}.` : `Use de ${lo} a ${hi} ${unidade}.`}</p>}</div>;
 }

@@ -265,6 +265,8 @@ test("copy dos Primeiros passos exportada pelo core: sem palavra que promete res
   for (const [id, t] of Object.entries(TEXTO_PASSOS_PP)) { achar(`TEXTO_PASSOS_PP.${id}.title`, t.title); achar(`TEXTO_PASSOS_PP.${id}.sub`, t.sub); }
   achar("AVISO_DOR_FORTE_PP", AVISO_DOR_FORTE_PP);
   assert.match(AVISO_DOR_FORTE_PP, /profissional/);
+  assert.match(AVISO_DOR_FORTE_PP, /O app só organiza o treino com base no que você marcou\./, "#481 LGPD: o app organiza, não adapta nem trata");
+  assert.doesNotMatch(AVISO_DOR_FORTE_PP, /adapta/);
   // travas, em todas as variantes
   const vazio = perfilVazio();
   for (const id of ["objetivo", "experiencia", "rotina", "onde"]) achar(`trava ${id}`, travaPasso(id, vazio)!);

@@ -545,7 +545,10 @@ async function boasVindas(c) {
     ok(await c.esperar("matchMedia('(min-width:1100px)').matches && !!document.querySelector('.dash .hm-mets-s')", 5000), "a Hoje não ficou em 2 colunas no 1280");
     await c.ev(`${rot}.click()`);
     ok(await c.esperar("!!document.querySelector('.sheet .met-det')", 8000), "o cartão não abriu no 1280");
-    await sleep(900); // a folha termina de crescer
+    // a folha termina de crescer: espera a largura parar de mudar (3 leituras iguais seguidas) e bater com a coluna da grade
+    await c.esperar(`(() => { const w = Math.round(document.querySelector('.sheet')?.getBoundingClientRect().width ?? -1), g = Math.round(document.querySelector('.hm-mets-s')?.getBoundingClientRect().width ?? -2);
+      const h = (window.__larguraFolha ??= []); h.push(w); if (h.length > 3) h.shift(); return h.length === 3 && h.every((x) => x === w) && Math.abs(w - g) <= 2; })()`, 5000);
+    await c.ev("delete window.__larguraFolha");
     const geo = JSON.parse(await c.ev("(() => { const s = document.querySelector('.sheet').getBoundingClientRect(), g = document.querySelector('.hm-mets-s').getBoundingClientRect(); return JSON.stringify({ sx: s.left, sw: s.width, gx: g.left, gw: g.width, cx: s.left + s.width / 2, vw: innerWidth }); })()"));
     ok(Math.abs(geo.sx - geo.gx) <= 2 && Math.abs(geo.sw - geo.gw) <= 2, `#544 no 1280 o cartão não está na coluna da grade: ${JSON.stringify(geo)}`);
     ok(Math.abs(geo.cx - geo.vw / 2) > 100, `#544 no 1280 o cartão ficou centralizado como modal: ${JSON.stringify(geo)}`);
