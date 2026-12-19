@@ -33,6 +33,17 @@ export function seloPiloto(fimTestes: unknown): string {
   return `Grátis · sem fins financeiros · demonstração · fase de testes${d ? ` até ${d}` : ""}`;
 }
 
+/** #433 O que está errado no código de recuperação digitado, em linha (antes de gastar uma tentativa no servidor). null = formato certo.
+ *  `len`: caracteres do código sem traço (RECOVERY_LEN no core); `ok`: o código já normalizado pelo core (normalizeCode). */
+export function erroCodigoRecuperacao(digitado: string, len: number, ok: boolean): string | null {
+  if (ok) return null;
+  const n = digitado.toUpperCase().replace(/[\s-]/g, "").length, falta = len - n;
+  if (n === 0) return "Digite um dos códigos que você guardou.";
+  if (falta > 0) return `Falta${falta === 1 ? "" : "m"} ${falta} caractere${falta === 1 ? "" : "s"}. O código tem ${len}.`;
+  if (falta < 0) return `Sobra${falta === -1 ? "" : "m"} ${-falta} caractere${falta === -1 ? "" : "s"}. O código tem ${len}.`;
+  return "Confira o código: só letras e números, como no que você guardou.";
+}
+
 const codigoDe = (e: HttpError) => (e.data as { code?: string } | null)?.code ?? "";
 /** O convite não tem mais conserto nesta tela (vencido, usado, inexistente ou sem vaga): a tela troca para o aviso final. */
 export const conviteSemSaida = (e: unknown): boolean => e instanceof HttpError && ["convite_invalido", "sem_vagas"].includes(codigoDe(e));

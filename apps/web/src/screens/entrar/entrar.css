@@ -4,9 +4,6 @@
 .entrar-vagas p{margin:2px 0 0}
 .entrar-rodape{text-align:center;margin-top:8px}
 .entrar-rodape a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
-.cad-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.cad-kicker{margin-top:14px}
-.cad .pp-bar{margin-top:4px}
 .cad-form{display:flex;flex-direction:column;gap:12px}
 .cad-form h1{outline:none;font-size:clamp(24px,6vw,30px);margin:0}
 .cad-form .f{margin-bottom:-6px}
@@ -16,24 +13,13 @@
 .cad-email .mono{word-break:break-all}
 #cad-email-d{overflow-wrap:anywhere}
 .cad-ou{text-align:center;margin:0}
-.cad-check{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--borda-ctrl);border-radius:var(--r);background:var(--sup);cursor:pointer;line-height:1.4}
-.cad-check input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--acc)}
 .cad-check .link44{display:inline;min-height:0}
-.cad-doc{border:1px solid var(--borda);border-radius:var(--r);background:var(--sup)}
-.cad-doc>summary{min-height:44px;display:flex;align-items:center;padding:0 14px;font-weight:700;cursor:pointer}
-.cad-doc>*:not(summary){padding:0 14px 12px}
 .legal-txt h3{font-size:15px;margin:14px 0 4px}
 .legal-txt ul{margin:6px 0;padding-left:18px;display:grid;gap:6px}
 .legal-txt p{margin:4px 0}
 .legal-nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:12px}
 /* #173 tela do convite, cadastro enxuto e aviso de navegador de app */
-.cad-validade{padding:12px 14px;border:1px solid var(--borda);border-radius:var(--r);background:var(--sup)}
-.cad-validade p{margin:0}
-.cad-frases{margin:0;padding-left:20px;display:grid;gap:8px;line-height:1.4}
 .cad-como{font-size:18px;margin:8px 0 0}
-.cad-app .note{margin-top:4px}
-.cad-app h1{font-size:clamp(24px,6vw,30px);margin:0}
-.cad-app{display:flex;flex-direction:column;gap:12px}
 /* #175 Instale o app: passos com desenho próprio (toque ≥ 44 px, 390 px primeiro) */
 .ins{display:flex;flex-direction:column;gap:12px}
 @media (min-width:768px){.ins{max-width:520px;margin-inline:auto}}
@@ -53,6 +39,110 @@ h1.ins-titulo{font-size:clamp(24px,6vw,30px)}
 .rea-mudou{margin:0;padding-left:var(--sp-4);display:grid;gap:var(--sp-1b);line-height:1.4}
 .rea-item{display:flex;flex-direction:column;gap:var(--sp-2b)}
 .rea-item h2{font-size:17px;margin:0}
-.cad-top .cad-passo{margin-left:auto}
-.cad-sair p{margin:0}
-.cad-sair-bt{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
+/* #433 D-05 · casca do convite, entrar e cadastro: uma coluna da altura da tela no iPhone (rodapé no terço de baixo); no computador,
+   a metade da marca à esquerda e o passo à direita. Campos de 16 px, caixas de 24 px em linhas de 52 px, erro em linha na cor de erro. */
+.app.entrar-app .main:has(.en-casca){max-width:none;margin:0;padding:0}
+.app.entrar-app .wrap:has(.en-casca){max-width:none}
+.en-casca{min-height:100dvh}
+.en-passo{min-height:100dvh;display:flex;flex-direction:column;gap:var(--sp-4);padding:max(var(--sp-4),env(safe-area-inset-top)) var(--sp-4c) max(var(--sp-6),env(safe-area-inset-bottom))}
+.en-passo>.cad-form:not(.cartao),.en-passo>.tm-tela,.en-passo>.cad-app,.en-passo>.rea{flex:1;display:flex;flex-direction:column;gap:var(--sp-4)}
+.en-passo h1{font:750 30px/1.12 var(--f-tit);letter-spacing:-.022em;margin:0;outline:none;max-width:18ch}
+.en-passo .en-conv h1{font-size:32px}
+.en-intro{display:grid;gap:var(--sp-2)}
+.en-intro p,.en-passo p{margin:0}
+.en-pe{margin-top:auto;display:grid;gap:var(--sp-2b);padding-top:var(--sp-2)}
+.en-centro{justify-self:center;text-align:center}
+.en-ic{width:20px;height:20px;flex:none}
+.botao .en-ic{width:22px;height:22px}
+.en-marca .wm{font-size:22px}
+.en-marca-g{padding:var(--sp-6) 0 var(--sp-2)}
+.en-marca-g .wm{font-size:34px}
+.en-marca-g .mk-sim{width:52px;height:52px}
+.en-falta{margin-top:calc(var(--sp-2)*-1)}
+/* lista de ícone + texto */
+.en-dicas{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
+.en-dicas li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:var(--sp-3);align-items:start;font-size:16px;line-height:1.4}
+.en-dicas .en-ic{width:22px;height:22px;color:var(--sub)}
+/* topo: Voltar · "Passo N de 3 · …" e a barra em 3 partes · × ou Pular */
+.en-topo{display:grid;grid-template-columns:var(--alvo) minmax(0,1fr) var(--alvo);align-items:center;gap:var(--sp-3);min-height:var(--alvo)}
+.en-topo:has(.en-pular){grid-template-columns:var(--alvo) minmax(0,1fr) auto}
+.en-topo>:last-child{justify-self:end}
+.en-prog{display:grid;gap:var(--sp-1b);justify-items:center;min-width:0}
+.en-prog .kicker{text-align:center}
+.en-seg3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-1);width:132px}
+.en-seg3 i{height:4px;border-radius:2px;background:var(--sup-3);position:relative;overflow:hidden}
+.en-seg3 i.on{background:var(--acc-bg)}
+.en-seg3 i.meio::before{content:"";position:absolute;inset:0;width:var(--f,50%);background:var(--acc-bg);border-radius:inherit;transition:width var(--dur-2)}
+.botao.en-pular{padding-inline:var(--sp-2b)}
+.botao-icone.espera{opacity:.7}
+/* campo de 16 px e erro em linha */
+.en-campo{display:grid;gap:var(--sp-1b)}
+.en-campo .f{margin:0;font-size:14px;font-weight:650;color:var(--sub)}
+.en-casca .input{font-size:16px;min-height:52px;border-radius:16px;padding:0 var(--sp-4)}
+.en-casca .input::placeholder{color:var(--sub);opacity:.85}
+.en-campo.inv .input{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.dica.en-erro{--dica-cor:var(--bad);grid-template-columns:20px minmax(0,1fr);column-gap:var(--sp-2);font-size:15px;line-height:1.35}
+.dica.en-erro>.lucide{width:20px;height:20px;margin-top:calc((1.35em - 20px) / 2)}
+/* caixa do aceite (24 px, desenho próprio) */
+.cad-check{display:grid;grid-template-columns:24px minmax(0,1fr);gap:var(--sp-3);align-items:start;min-height:52px;padding:13px 14px;border-radius:16px;border:1px solid var(--borda);background:var(--sup);font-size:16px;line-height:1.4;color:var(--txt);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cad-check input{appearance:none;-webkit-appearance:none;width:24px;height:24px;margin:0;border-radius:7px;border:2px solid var(--sub);background:transparent;display:grid;place-items:center;cursor:pointer}
+.cad-check input:checked{background:var(--acc-bg);border-color:var(--acc-bg)}
+.cad-check input:checked::after{content:"";width:6px;height:11px;border:solid var(--acc-txt);border-width:0 2.5px 2.5px 0;rotate:45deg;translate:0 -1px}
+.cad-check input:focus-visible{outline:none}
+.cad-check:has(input:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+.cad-check.inv{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.en-pulsa .cad-check{animation:en-pulsa 500ms cubic-bezier(.3,1.4,.5,1)}
+@keyframes en-pulsa{0%{scale:1;box-shadow:0 0 0 0 color-mix(in srgb,var(--bad) 40%,transparent)}40%{scale:1.03}100%{scale:1;box-shadow:0 0 0 14px transparent}}
+/* termos: frase de saúde em destaque e os links do texto completo (abrem na folha) */
+.en-saude{display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:var(--sp-3);align-items:start}
+.en-saude .en-ic{color:var(--acc);width:22px;height:22px;margin-top:2px}
+.en-saude p{font-size:16px;line-height:1.45}
+.en-links{display:grid;justify-items:start}
+.botao.en-link{padding-inline:0;font-weight:500;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.en-folha{display:grid;gap:var(--sp-3)}
+/* entrar: abas de texto com o traço embaixo (Entrar | Recuperar acesso) */
+.en-abas{display:flex;gap:var(--sp-6);border-bottom:1px solid var(--borda)}
+.en-abas button{position:relative;min-height:48px;padding:0 var(--sp-0);border:0;background:none;color:var(--txt);font:500 16px/1 var(--f-corpo);cursor:pointer}
+.en-abas button[aria-selected="true"]{font-weight:700}
+.en-abas button::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--acc-bg);transform:scaleX(0);transition:transform var(--dur-2)}
+.en-abas button[aria-selected="true"]::after{transform:scaleX(1)}
+.en-abas button:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:6px}
+.en-g{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;flex:none;font:800 14px/1 var(--f-corpo);border:1.5px solid currentColor}
+.en-g::before{content:"G"} /* a letra fica no CSS: o nome do botão é só "Continuar com o Google" */
+.gira{animation:en-gira 1s linear infinite}
+@keyframes en-gira{to{rotate:360deg}}
+.entrar-rodape{margin:0}
+/* convite no computador: as 3 linhas do convite num cartão */
+.en-conv-c{padding-block:var(--sp-1)}
+.en-conv-c .linha:first-child{border-top:0}
+.en-conv-c .en-ic{width:22px;height:22px;color:var(--sub)}
+/* códigos de recuperação em blocos */
+.codigos.en-cods{display:grid;grid-template-columns:none;gap:var(--sp-1b);margin:0;padding:var(--sp-3) var(--sp-3b) var(--sp-3) 44px;border-radius:18px;background:var(--sup);border:1px solid var(--borda);list-style:decimal;font:600 16px/1.5 ui-monospace,"SF Mono",Menlo,monospace}
+.codigos.en-cods li{padding:0 0 0 var(--sp-1);background:none;text-align:left}
+.codigos.en-cods li::marker{color:var(--sub);font-size:13px}
+.en-cod{display:inline-flex;gap:10px}
+.en-2b{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2b)}
+.en-sair p{margin:0}
+.en-sair-bt{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
+@media (prefers-reduced-motion:reduce){.en-pulsa .cad-check,.gira{animation:none}.en-seg3 i.meio::before,.en-abas button::after{transition:none}}
+:root[data-graf="eco"] .en-pulsa .cad-check{animation:none}
+@media (min-width:960px){
+  .en-casca.com-lado{display:grid;grid-template-columns:minmax(0,1fr) minmax(460px,560px)}
+  .en-casca:not(.com-lado) .en-passo{max-width:560px;margin-inline:auto}
+  .en-casca.com-lado .en-passo{padding:40px 48px 36px}
+  .en-passo .tm-sel{grid-template-columns:minmax(0,1fr);gap:var(--sp-4)} /* a coluna do passo é estreita (≤ 560 px): o seletor fica numa coluna, como no iPhone */
+  .en-passo .tm-resto{position:static}
+  .en-lado{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-6);padding:44px 56px;border-right:1px solid var(--borda);overflow:hidden}
+  .en-lado-marca .wm{font-size:28px}
+  .en-lado-marca .mk-sim{width:36px;height:36px}
+  .en-lado-meio{display:grid;gap:var(--sp-4b);max-width:560px}
+  .en-lado-t{font:750 clamp(34px,3.4vw,44px)/1.08 var(--f-tit);letter-spacing:-.025em;margin:0}
+  .en-lado .en-dicas li{font-size:17px}
+  .en-etapas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3)}
+  .en-etapas li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:var(--sp-2b);align-items:start;padding:var(--sp-3b);border-radius:18px;background:var(--sup);border:1px solid var(--borda)}
+  .en-etapas li>span{display:grid;gap:var(--sp-0)}
+  .en-etapas .en-ic{width:22px;height:22px;color:var(--sub)}
+  .en-etapas .et-feito .en-ic{color:var(--ok)}
+  .en-etapas .et-agora{border-color:var(--acc)}
+  .en-etapas .et-agora .en-ic{color:var(--acc)}
+}

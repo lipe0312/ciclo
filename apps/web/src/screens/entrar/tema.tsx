@@ -3,20 +3,21 @@
 // (PUT /api/preferencias) e "Pular" mantém o padrão sem gravar. Falha ao gravar: texto humano e o mesmo botão tenta de novo.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { TEMAS } from "@ciclo/core";
-import { Icon, toast } from "../../lib/ui/index.tsx";
-import { Esporos } from "../../lib/aparencia/esporos.tsx";
+import { toast } from "../../lib/ui/index.tsx";
 import { SeletorAparencia, useAparencia } from "../../lib/aparencia/seletor.tsx";
 import { escolher, gravar, preferencia, voltarAoPadrao } from "../../lib/aparencia/index.ts";
 import { lsGet, lsSet } from "../../lib/util.ts";
 import { perfilDaConta } from "../../lib/api/index.ts";
 import "./entrar.css";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { Casca, ErroEn, TopoEn } from "./casca.tsx";
 
 const PASSOU = (conta?: string | null) => `ciclo:tema-passo:${conta ?? ""}`; // um flag por conta: outra conta no mesmo aparelho refaz o passo
 /** Já passou por este passo (Continuar ou Pular) neste aparelho: voltar a ele (botão Voltar do navegador) não o refaz. Some com a saída da conta (localStorage limpo). */
 export const passouDoTema = (conta?: string | null) => !!conta && lsGet<boolean>(PASSOU(conta), false);
 
-export function Tema({ onFim, conta }: { onFim: () => void; conta?: string }) {
+/** #433 `onVoltar`: no cadastro, volta aos códigos (no #personalizar do Google não há passo antes). */
+export function Tema({ onFim, conta, onVoltar }: { onFim: () => void; conta?: string; onVoltar?: () => void }) {
   const p = useAparencia();
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
@@ -34,25 +35,18 @@ export function Tema({ onFim, conta }: { onFim: () => void; conta?: string }) {
     finally { setBusy(false); }
   };
 
-  return <div class="tm-tela">
-    <header class="tm-cab">
-      <div class="tm-passo">
-        <p class="kicker">Passo 2 de 3</p>
-        <div class="pp-bar" role="progressbar" aria-label="Cadastro: passo 2 de 3" aria-valuemin={0} aria-valuemax={100} aria-valuenow={66}><i style="width:66%" /></div>
-      </div>
-      <Botao v="texto" onClick={pular} disabled={busy}>Pular</Botao>
-    </header>
-    <div class="tm-intro">
-      <span class="tm-esporos" aria-hidden="true"><Esporos /></span>
+  return <Casca etapa={2}><div class="tm-tela">
+    <TopoEn voltar={onVoltar} voltarOff={busy} n={2} frac={50} rotulo="Passo 2 de 3 · Tema" direita={<Botao v="texto" cls="en-pular" onClick={pular} disabled={busy}>Pular</Botao>} />
+    <div class="en-intro">
       <h1 ref={titulo} tabIndex={-1}>Personalize o seu tema</h1>
       <p class="sub">Toque para ver ao vivo. Dá para trocar depois em Conta.</p>
     </div>
     <SeletorAparencia travado={busy} />
     <div class="tm-rodape vidro">
-      {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-      <Botao v="pri" grande cheio disabled={busy} onClick={continuar}>{busy ? "Salvando…" : erro ? "Tentar de novo" : `Continuar com ${nome}`}<Icon id="arrow" /></Botao>
+      {erro && <ErroEn>{erro}</ErroEn>}
+      <Botao v="pri" grande cheio disabled={busy} onClick={continuar}>{busy ? "Salvando…" : erro ? "Tentar de novo" : `Continuar com ${nome}`}</Botao>
     </div>
-  </div>;
+  </div></Casca>;
 }
 
 /** Rota #personalizar: o mesmo passo para quem criou a conta pelo Google (o callback do servidor volta aqui); Pular e Continuar seguem para o Hoje. */
