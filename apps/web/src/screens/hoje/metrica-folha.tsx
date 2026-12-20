@@ -102,11 +102,12 @@ export function Folha({ id }: { id: C.MetricaId }) {
   return <div class="met-det">
     <div class="row between start met-cab"><span class="met-top"><span class="met-ic" aria-hidden="true"><Lucide nome={ICONE[id]} tam={18} /></span>
       <h2 id="sheetTitle" class="kicker">{m.nome} · hoje</h2></span><BotaoIcone rotulo="Fechar" icone="x" onClick={closeSheet} /></div>
-    <div class="met-det-topo">
-      <span class="met-v"><b class="num">{valorDia(id, m.hoje) ?? "—"}</b><span class="sub small num">{m.hoje == null ? "sem registro hoje" : subDia(m)}</span></span>
-      {FILL[id] !== "barra" && <Enche m={m} grande />}
-    </div>
-    {FILL[id] === "barra" && <Enche m={m} />}
+    {m.hoje != null && <>{/* #586 vazio: só a frase (uma mensagem), sem número nem medidor vazios */}
+      <div class="met-det-topo">
+        <span class="met-v"><b class="num">{valorDia(id, m.hoje)}</b><span class="sub small num">{subDia(m)}</span></span>
+        {FILL[id] !== "barra" && <Enche m={m} grande />}
+      </div>
+      {FILL[id] === "barra" && <Enche m={m} />}</>}
     <Dica estado={m.dica.estado} texto role="note">{frase}</Dica>
     <BarrasSemana dias={dias} metaPct={s.meta != null ? Math.round((s.meta / teto) * 100) : null} rotulo={`${m.nome} nos últimos 7 dias. ${desc}`} />
     {id === "prot" ? <Proteina /> : id === "agua" ? <Agua250 /> : id === "kcal" ? <Kcal /> : <Sono />}

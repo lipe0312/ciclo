@@ -55,13 +55,17 @@ test("Proteína sem registro: o toque abre o cartão com UM botão Registrar com
   const caixa = () => raiz.todos().find((e) => (e.getAttribute("aria-label") ?? "").startsWith("Proteína:"))!;
   const grupo = raiz.porClasse("mets")[0].className.split(/\s+/);
   assert.ok(!grupo.includes("volta"), `#544 1ª montagem da sessão: com a cascata (${grupo})`);
-  assert.equal(caixa().getAttribute("aria-label"), "Proteína: sem registro hoje. Sem registro hoje. Abrir detalhe");
+  assert.equal(caixa().getAttribute("aria-label"), "Proteína: sem registro hoje. Toque para registrar.");
   assert.equal(caixa().tagName.toLowerCase(), "button", "a caixa é botão (abre a folha), não link para #comida");
   assert.equal(raiz.porClasse("met-det").length, 0, "a folha só abre no toque");
   caixa().click(); for (let i = 0; i < 5; i++) await tick();
   const folha = raiz.porClasse("met-det")[0];
   assert.ok(folha, "a folha abriu");
   assert.match(texto(folha), /Proteína/); assert.match(texto(folha), /Nada registrado hoje\./);
+  // #586 folha de métrica vazia: UMA mensagem (sem "—" nem "sem registro hoje" por cima do resumo)
+  const semBarras = texto(folha).replace(/[—]+/g, ""); // os "—" das 7 barras ficam ocultos por CSS (.met-det .met-sem-v)
+  assert.ok(!/sem registro hoje/i.test(semBarras) && !folha.porClasse("met-v").length, `#586 mensagem única: ${semBarras}`);
+  assert.equal(folha.porClasse("met-v").length, 0, "#586 sem bloco de número vazio");
   // #586 a folha é a padrão de baixo (lib/folha): sem cartão no topo, sem --met-*, sem saída pelo alto
   const html = doc.documentElement;
   for (const k of ["--met-x", "--met-y", "--met-l"]) assert.equal(html.style[k], undefined, `#586 sem ${k}`);

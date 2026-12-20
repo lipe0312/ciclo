@@ -16,7 +16,7 @@ const decl = (corpo: string, nome: string) => new RegExp(`${nome}:\\s*([^;}]+)`)
 test("aria-label da caixa: valor de hoje, unidade, meta e estado; sem registro diz isso; a média da semana segue com o rótulo dela", () => {
   assert.equal(rotuloDoDia("Proteína", "96", "g", "de 140 g", "Faltam 44 g"), "Proteína: 96 g hoje, de 140 g. Faltam 44 g. Abrir detalhe");
   assert.equal(rotuloDoDia("Kcal", "1.310", "kcal", "de 2.200 kcal", "Faltam 890 kcal"), "Kcal: 1.310 kcal hoje, de 2.200 kcal. Faltam 890 kcal. Abrir detalhe");
-  assert.equal(rotuloDoDia("Sono", null, "h", null, "Sem registro hoje"), "Sono: sem registro hoje. Sem registro hoje. Abrir detalhe");
+  assert.equal(rotuloDoDia("Sono", null, "h", null, "Sem registro hoje"), "Sono: sem registro hoje. Toque para registrar.");
   assert.equal(rotuloDoDia("Água", "1,6", "L", null, "Média da semana: 2 L"), "Água: 1,6 L hoje. Média da semana: 2 L. Abrir detalhe");
   assert.equal(rotuloDoBox("Água", "2,3", "L/dia", null, "Caiu 0,2 L na semana"), "Água: média de 2,3 L/dia. Caiu 0,2 L na semana. Abrir detalhe");
   assert.match(tsx, /aria-label=\{aria\}/, "a caixa usa o rótulo");
