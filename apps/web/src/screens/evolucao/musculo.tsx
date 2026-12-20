@@ -4,7 +4,7 @@
 // Dado: o mesmo da Home/Detalhe do treino (volume e e1RM por semana, `carregarHome`) + o histórico do aparelho (últimos treinos).
 import { useEffect, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { degrauMapa, musculoDaRegiao, parearSeries, recordesPorSemana, regioesDoMusculo, resumoMusculo, tendenciaE1rm, ultimosTreinos } from "@ciclo/core/evolucao-musculo";
+import { degrauMapa, musculoDaRegiao, parearSeries, recordesPorSemana, regioesDoMusculo, resumoMusculo, tendenciaComBase, tendenciaE1rm, ultimosTreinos } from "@ciclo/core/evolucao-musculo";
 import type { ResumoMusculo, TendenciaE1rm, TreinoMusculo } from "@ciclo/core/evolucao-musculo";
 import { C, S, calc, today } from "../../lib/store/index.ts";
 import { EXB, lugarAtual, mName, nomeLugar } from "../../lib/store/regras.ts";
@@ -25,6 +25,7 @@ import type { VistaFig } from "../../lib/mapa-corpo/esporo.tsx";
 import { H, carregarHome } from "../hoje/estado.ts";
 import { nomeExercicio } from "./estado.ts";
 import { diaMes, faixaSemana } from "./datas.ts";
+import { FaixaFantasma, VazioGrafico } from "./vazio.tsx";
 
 type M = C.MuscleId;
 interface Linha1 { m: M; nome: string; r: ResumoMusculo; chave?: C.ExercicioChave; tend: TendenciaE1rm }
@@ -45,6 +46,11 @@ function linhasDe(v: C.HomeView): Linha1[] {
 }
 const rotaMusculo = (m: M) => href("evolucao", ["musculo", m]);
 const resumoTxt = (l: Linha1) => `${l.r.total} de ${l.r.meta} ${pl(l.r.meta, "série", "séries")}${l.r.vezes ? ` · ${ROTULO_VEZES[l.r.vezes]}` : l.r.vezes === 0 ? " · sem séries" : ""}`;
+/** #587 "subiu/caiu X%" só com série na semana; sem série, o convite (e nada de %); com 1 só medida, "ainda sem base para comparar". */
+function DicaTend({ l }: { l: Linha1 }) {
+  const t = tendenciaComBase(l.tend, l.r.total);
+  return t ? <Dica estado={estadoTend(t)} as="span">{t.texto}</Dica> : <Dica estado="info" as="span">Faça a 1ª série esta semana para a curva sair do lugar</Dica>;
+}
 const estadoTend = (t: TendenciaE1rm) => (t.tipo === "subiu" ? "feito" : t.tipo === "caiu" ? "atencao" : "info") as "feito" | "atencao" | "info";
 
 export default function Musculos({ id, visoes }: { id: string | undefined; visoes: ComponentChildren }) {
@@ -55,7 +61,8 @@ export default function Musculos({ id, visoes }: { id: string | undefined; visoe
     ? <Estado tipo="erro" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.</Estado>
     : <Esqueleto linhas={4} />}</>;
   const linhas = v.vazio ? [] : linhasDe(v);
-  if (!linhas.length) return <>{visoes}<Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: "Ver o Treino de hoje", href: "#treino" }}>Os músculos aparecem depois dos primeiros treinos.</Estado></>;
+  if (!linhas.length) return <>{visoes}<Cartao cls="vz-card"><VazioGrafico titulo="Seus músculos começam aqui" convite="Faça o 1º treino: cada músculo ganha a barra de 1ª e 2ª vez e a curva da força."
+    meta="meta de séries por semana" acao={{ label: "Ver o Treino de hoje", href: "#treino" }} /></Cartao></>;
   const ini = faixaSemana(v.series.semanas[v.series.semanas.length - 1] ?? today);
   const aberto = id && linhas.some((l) => l.m === id) ? (id as M) : null, sel = linhas.find((l) => l.m === (aberto ?? linhas[0].m))!;
   return <div class="mu" data-aberto={aberto ? "" : undefined}>
@@ -69,9 +76,9 @@ export default function Musculos({ id, visoes }: { id: string | undefined; visoe
       {modo === "lista"
         ? <ul class="mu-lista">{linhas.map((l) => <li key={l.m}><Cartao cls={`mu-lin${l.m === sel.m ? " atual" : ""}`}>
           <LinhaLista alta href={rotaMusculo(l.m)} atual={l.m === aberto} titulo={l.nome} sub={<span class="num">{resumoTxt(l)}</span>}
-            valor={l.chave ? <span class="mu-spark"><Sparkline values={l.chave.serie.slice(-6)} label={`e1RM de ${nomeExercicio(l.chave.exerciseId)}`} unit=" kg" /></span> : undefined}>
-            <BarraDuasVezes primeira={l.r.primeira} segunda={l.r.segunda} meta={l.r.meta} />
-            <Dica estado={estadoTend(l.tend)} as="span">{l.tend.texto}</Dica>
+            valor={l.chave && l.r.total > 0 ? <span class="mu-spark"><Sparkline values={l.chave.serie.slice(-6)} label={`e1RM de ${nomeExercicio(l.chave.exerciseId)}`} unit=" kg" /></span> : undefined}>
+            {l.r.total > 0 ? <BarraDuasVezes primeira={l.r.primeira} segunda={l.r.segunda} meta={l.r.meta} /> : <FaixaFantasma />}
+            <DicaTend l={l} />
           </LinhaLista></Cartao></li>)}</ul>
         : <Mapa linhas={linhas} />}
     </section>
@@ -112,23 +119,26 @@ function Detalhe({ v, l }: { v: C.HomeView; l: Linha1 }) {
   const exercicios = [...(v.series.e1rmTodos ?? v.series.e1rm).filter((e) => e.muscle === l.m).map((e) => e.exerciseId),
     ...Object.keys(S.history).filter((id) => EXB[id]?.m === l.m)].filter((id, i, a) => a.indexOf(id) === i).slice(0, 2);
   const falta2 = l.r.vezes === 1;
+  const semHistorico = l.r.semanas.every((x) => x.total === 0); // #587 nenhuma série nas últimas semanas: o gráfico fantasma, não colunas de zero
   return <>
     <header class="mu-cab"><p class="kicker">Últimas {l.r.semanas.length} semanas · {nomeLugar(lugarAtual())}</p><h2 class="mu-h">{l.nome}</h2></header>
     <div class="mu-cartoes">
       <CartaoGrafico cls="mu-series" titulo="Séries por semana · 2 vezes" valor={`${l.r.total} de ${l.r.meta}`} sub="nesta semana" nome={`as séries de ${l.nome} por semana`} ordem={0}
-        tabela={{ legenda: `${l.nome}: séries por semana, 1ª e 2ª vez`, colunas: ["Semana", "1ª vez", "2ª vez", "Total"], linhas: l.r.semanas.map((s, i) => [longos[i], `${s.primeira}`, `${s.segunda}`, `${s.total}`]) }}
+        tabela={semHistorico ? undefined : { legenda: `${l.nome}: séries por semana, 1ª e 2ª vez`, colunas: ["Semana", "1ª vez", "2ª vez", "Total"], linhas: l.r.semanas.map((s, i) => [longos[i], `${s.primeira}`, `${s.segunda}`, `${s.total}`]) }}
         depois={falta2 ? <Dica estado="atencao" role="status">Só 1 vez nesta semana; o plano pede 2.</Dica> : null}>
-        <ColunasEmpilhadas rotulos={rot} rotulosLongos={longos} nome={`${l.nome}, séries por semana`} unit=" séries" meta={l.r.meta} metaTxt={`meta de ${l.r.meta} séries por semana`} totalNaUltima
-          series={[{ nome: "1ª vez", values: l.r.semanas.map((s) => s.primeira) }, { nome: "2ª vez", values: l.r.semanas.map((s) => s.segunda) }]} />
+        {semHistorico
+          ? <VazioGrafico titulo="A curva começa na 1ª série" convite={`Faça a 1ª série de ${l.nome.toLowerCase()} esta semana para ver a curva.`} meta={`meta de ${l.r.meta} séries por semana`} acao={{ label: "Ver o Treino de hoje", href: "#treino" }} />
+          : <ColunasEmpilhadas rotulos={rot} rotulosLongos={longos} nome={`${l.nome}, séries por semana`} unit=" séries" meta={l.r.meta} metaTxt={`meta de ${l.r.meta} séries por semana`} totalNaUltima
+            series={[{ nome: "1ª vez", values: l.r.semanas.map((s) => s.primeira) }, { nome: "2ª vez", values: l.r.semanas.map((s) => s.segunda) }]} />}
       </CartaoGrafico>
-      {exercicios.map((ex, k) => <Exercicio key={ex} v={v} id={ex} rot={rot} longos={longos} ordem={k * 2 + 1} musculo={l.m} />)}
+      {exercicios.map((ex, k) => <Exercicio key={ex} v={v} id={ex} rot={rot} longos={longos} ordem={k * 2 + 1} musculo={l.m} semBase={l.r.total === 0} />)}
       {!exercicios.length && <Cartao><p class="small sub" role="status">A força aparece depois de 2 semanas com o mesmo exercício de {l.nome.toLowerCase()}.</p><Botao v="texto" href="#treino">Ver o Treino de hoje</Botao></Cartao>}
     </div>
   </>;
 }
 
 /** #528 UM cartão por exercício: e1RM (com miniatura), carga da melhor série e o último treino em barras pareadas. #430 também é o "Suas cargas" do detalhe do exercício (D-02 §6). */
-export function Exercicio({ v, id, rot, longos, ordem, musculo }: { v: C.HomeView; id: string; rot: string[]; longos: string[]; ordem: number; musculo: M }) {
+export function Exercicio({ v, id, rot, longos, ordem, musculo, semBase = false }: { v: C.HomeView; id: string; rot: string[]; longos: string[]; ordem: number; musculo: M; /** #587 sem série do músculo na semana: nada de "subiu/caiu X%" */ semBase?: boolean }) {
   const nome = nomeExercicio(id), chave = (v.series.e1rmTodos ?? v.series.e1rm).find((e) => e.exerciseId === id), n = rot.length, sem = v.series.semanas;
   const gym = lugarAtual(), t = ultimosTreinos(id, sessoesDe(id), gym, S.personalizados); // o boot guarda só as últimas sessões: o recorde do último treino não é decidido aqui
   const serie = chave?.serie.slice(-n) ?? [], rec = chave ? recordesPorSemana(chave.serie).slice(-n) : [], tend = tendenciaE1rm(serie);
@@ -146,7 +156,7 @@ export function Exercicio({ v, id, rot, longos, ordem, musculo }: { v: C.HomeVie
   const tabela = temE1 || comCarga ? { legenda: `${nome}: ${temE1 && comCarga ? "e1RM e carga da melhor série" : temE1 ? "e1RM" : "carga da melhor série"} por semana`, colunas,
     linhas: longos.flatMap((lg, i) => (serie[i] == null && carga[i] == null ? [] : [[lg, ...(temE1 ? [serie[i] == null ? "sem registro" : `${fmt(serie[i]!, 1)} kg${rec[i] ? " · recorde" : ""}`] : []), ...(comCarga ? [carga[i] == null ? "—" : kg(carga[i]!)] : [])]])) } : undefined;
   return <CartaoGrafico cls="mu-exc" titulo={nome} valor={temE1 ? `${fmt(chave!.serie[iUlt]!, 1)} kg` : undefined} sub={temE1 ? quando : melhorTxt(t.ultimo)} nome={`os números de ${nome}`} ordem={ordem}
-    antes={temE1 ? <Dica estado={estadoTend(tend)} as="span">{tend.texto}</Dica> : null} tabela={tabela}
+    antes={temE1 && !semBase ? <Dica estado={estadoTend(tend)} as="span">{tend.texto}</Dica> : null} tabela={tabela}
     depois={<>
       {par && t.ultimo && <BarrasPareadas linhas={par.linhas} nome={`Último treino de ${nome}, série a série`} rotuloAtual={t.ultimo.dia ? diaMes(t.ultimo.dia) : "último"}
         rotuloAnterior={t.anterior ? (t.anterior.dia ? diaMes(t.anterior.dia) : "anterior") : undefined}

@@ -49,6 +49,7 @@ export interface JanelaEvo extends Intervalo {
   periodo: PeriodoEvo; hoje: string; grupo: Grupo; meses: number;
   /** até onde há dado: o fim do período ou hoje */ ate: string;
   /** dias de `inicio` a `ate` */ decorridos: number;
+  /** #587 o período escolhido é maior que o histórico: a janela começa no 1º registro (`primeiro`), não antes (a tela diz desde quando há dado) */ recortada: boolean;
   /** o período anterior com os MESMOS dias decorridos (Tudo não tem) */ anterior: Intervalo | null;
   /** o que se compara: o período até hoje (em Tudo, o mês atual contra o primeiro) */ base: Intervalo;
   /** a janela de mesmo tamanho a partir do 1º registro (null sem registro ou se ela cai dentro do período) */ comeco: Intervalo | null;
@@ -61,7 +62,7 @@ export function janelaEvolucao(periodo: string, hoje: string, o: { de?: string |
   const p = periodo as PeriodoEvo, mesHoje = mesDe(hoje), primeiro = o.primeiro && o.primeiro <= hoje ? o.primeiro : null;
   let inicio: string, fim: string, meses: number;
   if (p === "semana") { inicio = mondayOf(hoje); fim = addDays(inicio, 6); meses = 1; }
-  else if (p === "tudo") { inicio = `${mesDe(primeiro ?? hoje)}-01`; fim = fimDoMes(mesHoje); meses = mesesEntre(mesDe(inicio), mesHoje); }
+  else if (p === "tudo") { inicio = primeiro ?? `${somaMeses(mesHoje, -(MAX_MESES - 1))}-01`; fim = fimDoMes(mesHoje); meses = mesesEntre(mesDe(inicio), mesHoje); }
   else if (p === "custom") {
     if (!mesValido(o.de) || !mesValido(o.ate)) return { ok: false, erro: "escolha o mês de início e o de fim" };
     meses = mesesEntre(o.de, o.ate);
@@ -69,19 +70,29 @@ export function janelaEvolucao(periodo: string, hoje: string, o: { de?: string |
     if (o.ate > mesHoje) return { ok: false, erro: "o fim vai até o mês atual" };
     inicio = `${o.de}-01`; fim = fimDoMes(o.ate);
   } else { meses = MESES_DE[p]!; inicio = `${somaMeses(mesHoje, -(meses - 1))}-01`; fim = fimDoMes(mesHoje); }
-  const ate = minS(fim, hoje), decorridos = diffDays(inicio, ate) + 1;
+  const ate = minS(fim, hoje);
+  // o que se compara (o anterior, o que está em `base`) é o período do calendário; só a janela mostrada é ajustada abaixo
+  const inicioCal = inicio, decCal = diffDays(inicioCal, ate) + 1;
+  // #587 encaixados: o Mês abrange a semana corrente (nos primeiros dias do mês ela começa no mês anterior)…
+  if (p === "mes") inicio = minS(inicio, mondayOf(hoje));
+  // …e período maior que o histórico começa no 1º registro, sem dias nem meses vazios no começo (Tudo já começa nele)
+  let recortada = false;
+  if (p !== "tudo" && primeiro && primeiro <= ate && primeiro > inicio) { inicio = primeiro; recortada = true; }
+  const decorridos = diffDays(inicio, ate) + 1;
   let anterior: Intervalo | null = null;
   if (p !== "tudo") {
-    const ai = p === "semana" ? addDays(inicio, -7) : `${somaMeses(mesDe(inicio), -meses)}-01`;
-    anterior = { inicio: ai, fim: minS(addDays(ai, decorridos - 1), addDays(inicio, -1)) };
+    const ai = p === "semana" ? addDays(inicioCal, -7) : `${somaMeses(mesDe(inicioCal), -meses)}-01`;
+    anterior = { inicio: ai, fim: minS(addDays(ai, decCal - 1), addDays(inicioCal, -1)) };
+    if (primeiro && anterior.fim < primeiro) anterior = null; // #587 antes do 1º registro não há base para comparar
   }
-  const base = p === "tudo" ? { inicio: `${mesHoje}-01` > inicio ? `${mesHoje}-01` : inicio, fim: ate } : { inicio, fim: ate };
+  const base = p === "tudo" ? { inicio: `${mesHoje}-01` > inicio ? `${mesHoje}-01` : inicio, fim: ate } : { inicio: recortada ? inicio : inicioCal, fim: ate }; // recortada: o anterior já saiu (acabava antes do 1º registro), então "dias do período" são os do histórico
   let comeco: Intervalo | null = null;
   if (primeiro) {
     const c = p === "tudo" ? { inicio: primeiro, fim: fimDoMes(mesDe(primeiro)) } : { inicio: primeiro, fim: addDays(primeiro, diffDays(base.inicio, base.fim)) };
     comeco = c.fim < base.inicio ? c : null;
   }
-  return { ok: true, j: { periodo: p, hoje, grupo: p === "tudo" ? "mes" : grupoDe(diffDays(inicio, fim) + 1), meses, inicio, fim, ate, decorridos, anterior, base, comeco, primeiro } };
+  // #587 o agrupamento segue o tamanho real do que aparece (até hoje), a mesma regra em todos os períodos, Tudo inclusive
+  return { ok: true, j: { periodo: p, hoje, grupo: grupoDe(decorridos), meses, inicio, fim, ate, decorridos, recortada, anterior, base, comeco, primeiro } };
 }
 
 /** Faixas de meses a pedir ao Worker (cada uma com até 12): o período + o anterior, do fim para trás, e o começo se ficar de fora. */
@@ -221,14 +232,22 @@ function juntar(rs: readonly EvolucaoRaw[]) {
 
 export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoOpts): EvolucaoView {
   const R = juntar(rs);
-  const j: JanelaEvo = j0.primeiro || !R.primeiro ? j0 : { ...j0, primeiro: R.primeiro };
+  // #587 a janela feita sem o 1º registro (a 1ª rodada de consultas) é refeita com ele: começa nele e perde a comparação sem base
+  let j: JanelaEvo = j0;
+  if (!j0.primeiro && R.primeiro) {
+    const r = janelaEvolucao(j0.periodo, j0.hoje, { de: mesDe(j0.inicio), ate: mesDe(j0.fim), primeiro: R.primeiro });
+    j = r.ok ? r.j : { ...j0, primeiro: R.primeiro };
+  }
   const baldes = baldesDe(j);
   const serie = (medir: Medir, comecoFixo?: number | null): SerieEvo => {
-    const bs = baldes.map((b) => medir(b)), at = medir(j.base), an = j.anterior ? medir(j.anterior) : null;
-    const comeco = comecoFixo !== undefined ? comecoFixo : j.comeco ? medir(j.comeco).v : null;
+    const bs = baldes.map((b) => medir(b)), at = medir(j.base), an0 = j.anterior ? medir(j.anterior) : null;
+    // #587 comparação só com base: período atual ou o de comparação sem nenhum registro não vira "subiu/caiu"
+    const an = at.reg > 0 && an0 && an0.reg > 0 ? an0 : null;
+    const comecoMed = comecoFixo !== undefined ? comecoFixo : j.comeco ? medir(j.comeco) : null;
+    const comeco = typeof comecoMed === "object" && comecoMed ? (comecoMed.reg > 0 ? comecoMed.v : null) : (comecoMed as number | null);
     return {
       baldes: bs.map((x) => x.v), cobertura: bs.map((x, i) => ({ registrados: x.reg, naMedia: x.media, dias: baldes[i].dias })),
-      valor: at.v, anterior: an?.v ?? null, comeco, difAnterior: dif(at.v, an?.v ?? null), difComeco: dif(at.v, comeco),
+      valor: at.v, anterior: an?.v ?? null, comeco, difAnterior: dif(at.v, an?.v ?? null), difComeco: at.reg > 0 ? dif(at.v, comeco) : null,
       registrados: at.reg, naMedia: at.media, dias: diffDays(j.base.inicio, j.base.fim) + 1,
     };
   };

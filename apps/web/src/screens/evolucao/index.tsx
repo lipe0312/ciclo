@@ -26,6 +26,7 @@ import { LimiteErro } from "./limite.tsx";
 import { dataCurta } from "./datas.ts";
 import Musculos from "./musculo.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { VazioGrafico } from "./vazio.tsx";
 
 type AbaTela = Aba | "musculo";
 const ABAS: [AbaTela, string][] = [["musculo", "Músculos"], ["treino", "Treino"], ["comida", "Comida"], ["saude", "Saúde"], ["corpo", "Corpo"]];
@@ -33,11 +34,12 @@ const ABA_NM = Object.fromEntries(ABAS) as Record<AbaTela, string>;
 const PADRAO: PeriodoEvo = "3m";
 const GRUPO_NM: Record<Grupo, string> = { dia: "por dia", semana: "por semana", mes: "por mês" };
 const ANDAMENTO: Record<Grupo, string> = { dia: "hoje", semana: "semana em andamento", mes: "mês em andamento" };
-const VAZIO: Record<Aba, [string, string, string]> = {
-  treino: ["Os gráficos aparecem depois dos primeiros treinos.", "Ver o Treino de hoje", "#treino"],
-  comida: ["A média aparece depois dos primeiros dias com comida registrada.", "Registrar comida", "#comida"],
-  saude: ["Água e sono vêm do Diário. Os registros de álcool também vêm da Comida.", "Abrir o Diário", "#diario"],
-  corpo: ["O peso vem do check-in; braço, cintura e ombro, das medidas.", "Medir agora", "#corpo"],
+/** #587 A aba sem nenhum dado: título, convite, ação (e a meta que o gráfico fantasma já desenha). */
+const VAZIO: Record<Aba, [string, string, string, string]> = {
+  treino: ["Sua evolução de treino começa aqui", "Faça o 1º treino ou marque presença: os dias treinados e a curva de cada músculo aparecem aqui.", "Ver o Treino de hoje", "#treino"],
+  comida: ["A média de comida começa aqui", "Registre o 1º dia de comida e a média de calorias e proteína aparece aqui.", "Registrar comida", "#comida"],
+  saude: ["Água e sono começam aqui", "Faça o check-in e o checkout do Diário (e registre álcool, na Comida): as médias aparecem aqui.", "Abrir o Diário", "#diario"],
+  corpo: ["Sua linha de corpo começa aqui", "Registre o peso no check-in ou as medidas de braço, cintura e ombro para a linha sair do lugar.", "Medir agora", "#corpo"],
 };
 
 const ano = today.slice(0, 4);
@@ -90,15 +92,29 @@ function EvolucaoTela({ route }: { route: Route }) {
   if (!r) return <>{cab}<Esqueleto linhas={4} /></>;
   if (!r.ok) return <>{cab}{(r.rede || r.interno) && <Estado tipo={r.interno || navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setTick((t) => t + 1) }}>{r.erro}</Estado>}</>;
   const j = v!.janela;
-  const periodo = <p class="small sub num evo-per" role="status">{faixa(j.inicio, j.ate)} · {GRUPO_NM[j.grupo]}
-    {j.anterior ? ` · comparado com ${faixa(j.anterior.inicio, j.anterior.fim)}` : j.periodo === "tudo" && j.comeco ? " · o mês atual comparado com o primeiro" : ""}</p>;
+  const semHistorico = !j.primeiro && !v!.baldes.length;
+  // #587 sem registro nenhum não há "de quando a quando" a dizer; com histórico mais curto que o período, diz desde quando há dado
+  const notaDesde = j.recortada && j.primeiro ? `Há dados desde ${dm(j.primeiro)}; ${PERIODO_NM[j.periodo]} começa aí.` : "";
+  const semBase = !j.anterior && !(j.periodo === "tudo" && j.comeco) ? "Ainda sem base para comparar com um período anterior." : "";
+  const periodo = semHistorico ? null : <><p class="small sub num evo-per" role="status">{faixa(j.inicio, j.ate)} · {GRUPO_NM[j.grupo]}
+    {j.anterior ? ` · comparado com ${faixa(j.anterior.inicio, j.anterior.fim)}` : j.periodo === "tudo" && j.comeco ? " · o mês atual comparado com o primeiro" : ""}</p>
+    {(notaDesde || semBase) && <p class="small sub evo-per evo-desde">{notaDesde}{notaDesde && semBase ? " " : ""}{semBase}</p>}</>;
   ordemCartao = 0;
-  const [txt, cta, h] = VAZIO[aba];
+  const [tit, convite, cta, h] = VAZIO[aba];
   const vazio = !v!.baldes.length || !v![aba].temDados;
   return <>{cab}{periodo}
     <Conquistas v={v!} aba={aba} rota={(a) => rota({ aba: a })} />
-    {vazio ? <Estado tipo="vazio" titulo="Precisa de mais registros" acao={{ label: cta, href: h }}>{txt}</Estado>
+    {vazio ? <Cartao cls="vz-card"><VazioGrafico titulo={tit} convite={convite} meta={metaDaAba(aba)} acao={{ label: cta, href: h }} /></Cartao>
       : <div class="grade-cartoes evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} estimado={r.alcoolEstimado} /> : <AbaCorpo v={v!} />}</div>}</>;
+}
+
+/** A meta que o gráfico fantasma da aba vazia já marca. */
+function metaDaAba(aba: Aba): string | undefined {
+  const ctx = C.ctxDoPerfil(S.profile);
+  if (aba === "treino") return `meta de ${ctx.diasMeta} ${pl(ctx.diasMeta, "dia", "dias")} por semana`;
+  if (aba === "comida") return ctx.dieta.kcal ? `meta de ${fmt(ctx.dieta.kcal)} kcal` : undefined;
+  if (aba === "saude") return "meta de 8 h de sono";
+  return undefined;
 }
 
 /** #506 Erro ao desenhar a tela (formatação, dado fora do formato) não passa pelo catch do carregamento: o limite mostra o erro interno. */
@@ -137,12 +153,15 @@ interface MetricaP {
   /** como ler a cobertura de cada barra (tabela e, com `cobNaBarra`, a linha embaixo das barras) */ cob: (c: Cob) => string; cobLeg?: string; resumo: string;
   /** false = a cobertura fica só na tabela (ex.: cada semana vale 1, a linha embaixo não diz nada) */ cobNaBarra?: boolean;
   extra?: ComponentChildren;
+  /** #587 o convite do estado de poucos dados (sem gráfico para desenhar) */ convite?: string;
 }
 function Comparacao({ s, un, casas = 0, unit, j }: { s: SerieEvo; un: readonly [string, string]; casas?: number; unit: string; j: JanelaEvo }) {
-  const tudo = j.periodo === "tudo";
+  const tudo = j.periodo === "tudo", temAnt = !tudo && s.difAnterior != null, temCom = s.difComeco != null;
+  // #587 comparação só com base: sem dado no período atual ou no de comparação, nada de "subiu/caiu"
+  if (!temAnt && !temCom) return null; // a linha do topo já diz "ainda sem base para comparar" (uma vez só, não em cada cartão)
   return <ul class="evo-cmp small">
-    {!tudo && <li>{difTextoEvo(s.difAnterior, un, "anterior", casas)}{s.anterior != null && <span class="sub"> · antes {val(s.anterior, casas, unit)}</span>}</li>}
-    {(s.comeco != null || j.comeco) && <li>{tudo && "Mês atual: "}{difTextoEvo(s.difComeco, un, "comeco", casas)}{s.comeco != null && <span class="sub"> · no começo {val(s.comeco, casas, unit)}</span>}</li>}
+    {temAnt && <li>{difTextoEvo(s.difAnterior, un, "anterior", casas)}{s.anterior != null && <span class="sub"> · antes {val(s.anterior, casas, unit)}</span>}</li>}
+    {temCom && <li>{tudo && "Mês atual: "}{difTextoEvo(s.difComeco, un, "comeco", casas)}{s.comeco != null && <span class="sub"> · no começo {val(s.comeco, casas, unit)}</span>}</li>}
   </ul>;
 }
 let ordemCartao = 0;
@@ -154,12 +173,15 @@ function Metrica(m: MetricaP) {
   const uni = (x: number | null) => (x === 1 && m.unit.trim() === m.un[1] && m.un[0] !== m.un[1] ? ` ${m.un[0]}` : m.unit);
   const ordem = useRef(-1); if (ordem.current < 0) ordem.current = ordemCartao++;
   const longos = v.baldes.map((b) => rotLongo(b, j.grupo)), cobs = naBarra ? s.cobertura.map(m.cob) : undefined;
-  const desenha = !!m.grafico && n >= 2 && s.baldes.some((x) => x != null);
-  return <CartaoGrafico cls="evo-bloco" titulo={m.titulo} valor={m.valor} sub={m.sub} nome={m.titulo} ordem={ordem.current} soTabela={!desenha}
-    tabela={n > 0 ? { legenda: `${m.titulo} ${GRUPO_NM[j.grupo]}`, colunas: [j.grupo === "dia" ? "Dia" : j.grupo === "semana" ? "Semana" : "Mês", "Valor", "Registro"],
+  // #587 menos de 2 pontos com valor: o gráfico não vira tracinho; mostra o gráfico fantasma com o convite
+  const pontos = s.baldes.filter((x, i) => x != null && s.cobertura[i].registrados > 0).length, desenha = !!m.grafico && n >= 2 && pontos >= 2, fantasma = !!m.grafico && !desenha;
+  return <CartaoGrafico cls="evo-bloco" titulo={m.titulo} valor={m.valor} sub={m.sub} nome={m.titulo} ordem={ordem.current} soTabela={!desenha && !fantasma}
+    tabela={n > 0 && !fantasma ? { legenda: `${m.titulo} ${GRUPO_NM[j.grupo]}`, colunas: [j.grupo === "dia" ? "Dia" : j.grupo === "semana" ? "Semana" : "Mês", "Valor", "Registro"],
       linhas: v.baldes.map((b, i) => [rotLongo(b, j.grupo), s.baldes[i] == null ? "sem registro" : val(s.baldes[i], casas, uni(s.baldes[i])), m.cob(s.cobertura[i])]) } : undefined}
     antes={<><Comparacao s={s} un={m.un} casas={casas} unit={m.unit} j={j} />{m.extra}</>}
     depois={<p class="tiny sub evo-cob">{m.resumo}</p>}>
+    {fantasma && <VazioGrafico titulo={pontos ? "Falta mais um registro para a curva" : "A curva começa no 1º registro"} meta={m.meta != null ? m.metaTxt : undefined}
+      convite={m.convite ?? (pontos ? `Já há ${pontos} ${pl(pontos, "registro", "registros")}. Com mais um, a curva aparece aqui.` : "Faça o 1º registro e a curva aparece aqui.")} />}
     {desenha && (m.grafico === "linha"
       ? <Linha values={s.baldes} rotulos={rot} rotulosLongos={longos} nome={m.titulo} unit={m.unit} casas={casas} />
       : <Colunas values={s.baldes} rotulos={rot} rotulosLongos={longos} nome={m.titulo} unit={m.unit} casas={casas} formato={(x) => val(x, casas, uni(x))} meta={m.meta} metaTxt={m.metaTxt} max={m.max}
@@ -177,21 +199,23 @@ function AbaTreino({ v }: { v: EvolucaoView }) {
   return <>
     <Metrica v={v} titulo="Dias treinados" valor={`${t.dias.valor ?? 0} ${pl(t.dias.valor, "dia", "dias")}`} s={t.dias} un={["dia", "dias"]} unit=" dias"
       grafico={porDia ? null : "colunas"} meta={semanal ? meta : undefined} metaTxt={`meta de ${meta} ${pl(meta, "dia", "dias")} por semana`}
-      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoT}
+      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoT} convite="Treine ou marque presença e os dias treinados aparecem aqui."
       extra={t.semanasSeguidas >= 2 ? <p class="small evo-mt"><b class="num">{t.semanasSeguidas}</b> semanas seguidas na meta de {meta} {pl(meta, "dia", "dias")}</p> : null} />
     {t.series.map(({ muscle, s }) => <Metrica key={muscle} v={v} titulo={`Séries de ${mName(muscle)}`} sub="músculo prioritário" valor={`${fmt(s.valor ?? 0)} séries`} s={s}
       un={["série", "séries"]} unit=" séries" grafico="colunas" meta={semanal ? alvo[muscle] : undefined} metaTxt={`meta de ${alvo[muscle] ?? 0} séries por semana`}
-      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoT} />)}
+      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoT} convite={`Faça a 1ª série de ${mName(muscle).toLowerCase()} esta semana para ver a curva.`} />)}
     <Metrica v={v} titulo="Músculos com 2× na semana" sub="% dos músculos" valor={val(t.freq2.valor, 0, "%")} s={t.freq2} un={["ponto", "pontos"]} unit="%"
       grafico={porDia ? null : "colunas"} max={100} cob={(c) => `${c.registrados} ${pl(c.registrados, "semana", "semanas")}`} cobNaBarra={false}
-      resumo={`Média de ${t.freq2.registrados} ${pl(t.freq2.registrados, "semana", "semanas")} (a semana em andamento só conta quando é a única).`} />
+      resumo={`Média de ${t.freq2.registrados} ${pl(t.freq2.registrados, "semana", "semanas")} (a semana em andamento só conta quando é a única).`}
+      convite="Treine o mesmo músculo 2 vezes na semana e a barra aparece aqui." />
     {t.e1rm.length ? t.e1rm.map((e) => <Metrica key={e.exerciseId} v={v} titulo={`Força: ${nomeExercicio(e.exerciseId)}`} sub="e1RM · melhor do período" valor={val(e.s.valor, 1, " kg")}
       s={e.s} un={["kg", "kg"]} casas={1} unit=" kg" grafico="linha" cob={(c) => `${c.registrados} ${pl(c.registrados, "treino", "treinos")}`}
       resumo={`O número grande é o melhor do período; cada ponto da linha, o melhor ${j.grupo === "mes" ? "do mês" : j.grupo === "semana" ? "da semana" : "do dia"}. Medido em ${e.s.registrados} ${pl(e.s.registrados, "treino", "treinos")}. e1RM = carga máxima estimada para 1 repetição (Epley).`}
       extra={e.recorde ? <p class="evo-mt"><span class="badge ok"><Icon id="check" />recorde de todos os tempos</span></p> : null} />)
-      : <Cartao><h2>Força (e1RM)</h2><p class="small sub evo-mt" role="status">Precisa de mais registros: um exercício feito em 2 {porDia ? "dias" : GRUPO_NM[j.grupo].replace("por ", "") + "s"} diferentes mostra a evolução.</p></Cartao>}
+      : <Cartao cls="vz-card"><h2>Força (e1RM)</h2><VazioGrafico titulo="A linha da força começa aqui" acao={{ label: "Ver o Treino de hoje", href: "#treino" }}
+        convite={`Faça o mesmo exercício em 2 ${porDia ? "dias" : GRUPO_NM[j.grupo].replace("por ", "") + "s"} diferentes e a linha da força aparece.`} /></Cartao>}
     <Metrica v={v} titulo="Cardio" sub="minutos" valor={`${fmt(t.cardio.valor ?? 0)} min`} s={t.cardio} un={["min", "min"]} unit=" min" grafico="colunas"
-      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoDias(t.cardio, "(cardio, treino ou presença marcada)")} />
+      cob={diasDe} cobNaBarra={false} cobLeg="dias com registro / dias" resumo={resumoDias(t.cardio, "(cardio, treino ou presença marcada)")} convite="Registre um cardio e os minutos aparecem aqui." />
     <Botao cheio href="#treino/resumo">Ver o detalhe semana a semana<Icon id="arrow" /></Botao>
   </>;
 }
