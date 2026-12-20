@@ -98,20 +98,13 @@
 .vz-alvo{fill:none;stroke:var(--g1);stroke-width:2;opacity:.6}
 .vz-ponto{fill:var(--g1)}
 .vz-pulso{fill:var(--g1);opacity:0;transform-box:fill-box;transform-origin:center}
-.vz-col{fill:color-mix(in srgb,var(--g1) 9%,transparent);stroke:var(--g1);stroke-width:1.5;stroke-dasharray:3 3;opacity:.6;transform-box:fill-box;transform-origin:50% 100%}
-.vz-col.p1{opacity:.9}
 .vz-rev{transform-box:fill-box;transform-origin:left;animation:vzRev var(--t-gx) var(--mola-grafico) both}
-.vz-col{animation:grY var(--t-gx) var(--mola-grafico) both;animation-delay:calc(var(--i) * 60ms)}
-.vz-col.p1{animation:grY var(--t-gx) var(--mola-grafico) both,vzResp 2.6s ease-in-out 700ms 3}
 .vz-pulso{animation:vzPulso 2.6s ease-out 700ms 3}
 .vz-alvo{animation:grFade var(--t-gx) ease-out both;animation-delay:calc(var(--t-gx) * .6)}
 @keyframes vzRev{from{transform:scaleX(0)}}
 @keyframes vzPulso{0%{opacity:.4;transform:scale(1)}70%,100%{opacity:0;transform:scale(2.6)}}
-@keyframes vzResp{50%{opacity:.4}}
-:root[data-graf="eco"] :is(.vz-rev,.vz-col,.vz-alvo){animation-delay:0ms!important;animation-duration:320ms!important}
-:root[data-graf="eco"] :is(.vz-pulso,.vz-col.p1){animation-iteration-count:1!important}
-:root[data-graf="eco"] .vz-pulso{animation:none!important}
-:root[data-graf="eco"] .vz-col.p1{animation:grY 320ms var(--mola-grafico) both!important}
+:root[data-graf="eco"] :is(.vz-rev,.vz-alvo){animation-delay:0ms!important;animation-duration:320ms!important}
+:root[data-graf="eco"] :root[data-graf="eco"] .vz-pulso{animation:none!important}
 @media (prefers-reduced-motion:reduce){.vz *{animation:none!important}}
 /* a barra de um músculo sem séries na semana: trilho pontilhado até a marca da meta (a marca vem do .gr-v-um::after) */
 .vz-faixa::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:3px dotted var(--g1);opacity:.55;transform:translateY(-50%)}
