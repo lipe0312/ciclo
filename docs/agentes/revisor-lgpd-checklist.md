@@ -64,3 +64,4 @@ Para cada cláusula: `§ ou título — bloqueante|atenção|ok — item(ns) e *
 
 ## Fora desta checklist
 Segurança técnica (`cartao-seguranca.md`), design (`cartao-tela.md`) e licença MIT, marca e INPI (docs/15 §11.1, decisão do dono). Não cite lei que não esteja aqui: peça para acrescentar com fonte primária.
+- Confira as URLs deste checklist periodicamente (ex.: a cada revisão semestral): páginas oficiais mudam de endereço.
