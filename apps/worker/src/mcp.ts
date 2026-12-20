@@ -50,12 +50,13 @@ export const TOOLS: Tool[] = [
     run: async (a, env, uid) => {
       await closeStaleSessions(env, uid);
       const d = a.date ? date(a.date) : today();
+      const pp = periodoDoPump(d);
       const [w, profile, saude, gyms, plano, faltas, sessoes, pump] = await Promise.all([
         weekState(env, uid, d), getProfile(env, uid), healthOfWeek(env, uid, d), listGyms(env, uid),
         env.DB.prepare("SELECT gym_id FROM day_plan WHERE user_id = ?1 AND date = ?2").bind(uid, d).first<{ gym_id: string | null }>(),
         faltasDaSemana(env, uid, d, today()),
         sessoesDeCarga(env, uid, null, d, SESSOES_PARA_SUBIR, 12),
-        pumpDoPeriodo(env, uid, periodoDoPump(d).de, periodoDoPump(d).ate), // #279/#341 o mesmo período da revisão
+        pumpDoPeriodo(env, uid, pp.de, pp.ate), // #279/#341 o mesmo período da revisão
       ]);
       // #249 a próxima carga dos 12 exercícios feitos por último, pela regra do app (só sobe com o topo confirmado em SESSOES_PARA_SUBIR
       // treinos seguidos, terminados, na mesma carga e academia) e na faixa do treino do dia (a da tela; sem ele, a do catálogo).

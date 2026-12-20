@@ -126,3 +126,12 @@ test("#341 sem diferença de versão não há espera nem busca extra", async () 
   assert.equal(await a.tentar(), "igual");
   assert.deepEqual([log.esperas.length, log.buscas], [0, 1]);
 });
+
+test("#362 chamada de novo durante a espera de confirmação: não mexe em vista/proprias em paralelo (um recarregamento só)", async () => {
+  let segunda: Promise<unknown> | undefined;
+  const { a, log, est } = montarComEspera(5, (_e, at) => { segunda = at.tentar(); }); // foco/intervalo chega durante a espera de 1,5 s
+  a.marcar(5); est.versao = 6;
+  assert.equal(await a.tentar(), "mudou");
+  assert.equal(await segunda, "igual", "a chamada reentrante não confere nem recarrega");
+  assert.deepEqual([log.recargas, log.esperas.length, log.buscas, a.vista()], [1, 1, 2, 6]);
+});
