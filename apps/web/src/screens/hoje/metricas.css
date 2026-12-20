@@ -100,13 +100,7 @@
 .trd-op small{font-size:13px}
 .trd-ops:disabled{opacity:.6}
 
-/* #544 O box cresce até um CARTÃO de vidro no topo (preview d01: top 60 px, 12 px dos lados, raio 30), não uma folha de baixo. É a folha de
-   lib/folha (cresce do box pela View Transition "folha", Esc, foco preso, fundo recuado) vestida de cartão: só `.sheet` COM este conteúdo.
-   Em tela larga não vira modal no meio: fica sobre o 2×2, na mesma coluna e largura (--met-x/y/l que ./metricas.tsx anota ao abrir). */
-.sheet:has(.met-det){top:60px;bottom:auto;left:12px;right:12px;max-height:calc(100dvh - 72px);padding:18px;border-radius:30px}
-.sheet:has(.met-det) .alca{display:none}
-/* fechar sem a transição (Econômico, reduzir movimento): sai pelo alto, onde o cartão está, não desce para o rodapé */
-html[data-met-sai] .sheet:not(.open){top:60px;bottom:auto;left:12px;right:12px;padding:18px;border-radius:30px;transform:translateY(calc(-100% - 80px))}
-@media (min-width:720px){
-  .sheet:has(.met-det),html[data-met-sai] .sheet:not(.open){left:var(--met-x,50%);right:auto;width:var(--met-l,var(--sheet-largura));margin-left:0;top:clamp(16px,var(--met-y,60px),calc(100dvh - 480px))}
-}
+/* #586 Box sem registro: uma mensagem só e o medidor vazio discreto */
+.met.vazio .met-v{flex:1;align-content:center}
+.met-v b.met-msg{font-size:15px;font-weight:600;line-height:1.3;color:var(--sub)}
+.met.vazio :is(.barra,.met-anel,.met-agua){opacity:.45}

@@ -1,5 +1,5 @@
 // #431/#544 Cartão de uma métrica da Hoje (baixa no 1º toque numa caixa ou numa linha das Médias). Abre SEMPRE, com ou sem dado do dia.
-// #544 Como no preview d01: o box CRESCE até um cartão de vidro no topo (a folha de lib/folha, vestida em ./metricas.css), com a pastilha e
+// #544 Como no preview d01: o box CRESCE numa folha de baixo (lib/folha padrão, #586; volta para o box ao fechar), com a pastilha e
 // "Proteína · hoje", o número, o preenchimento, UMA frase-resumo (as refeições de hoje, o que dormiu, os copos), as 7 barras com a inicial
 // do dia e UM botão: proteína abre a Comida de hoje (Registrar comida, não grava nada aqui); água soma 250 ml no checkout do dia do Diário (relido antes, só a água muda, até
 // 10 L; regras em ./registro.ts); sono leva ao Diário e kcal à Comida (lá moram o check-in e as refeições). Dados da pessoa só como texto.
@@ -102,11 +102,12 @@ export function Folha({ id }: { id: C.MetricaId }) {
   return <div class="met-det">
     <div class="row between start met-cab"><span class="met-top"><span class="met-ic" aria-hidden="true"><Lucide nome={ICONE[id]} tam={18} /></span>
       <h2 id="sheetTitle" class="kicker">{m.nome} · hoje</h2></span><BotaoIcone rotulo="Fechar" icone="x" onClick={closeSheet} /></div>
-    <div class="met-det-topo">
-      <span class="met-v"><b class="num">{valorDia(id, m.hoje) ?? "—"}</b><span class="sub small num">{m.hoje == null ? "sem registro hoje" : subDia(m)}</span></span>
-      {FILL[id] !== "barra" && <Enche m={m} grande />}
-    </div>
-    {FILL[id] === "barra" && <Enche m={m} />}
+    {m.hoje != null && <>{/* #586 vazio: só a frase (uma mensagem), sem número nem medidor vazios */}
+      <div class="met-det-topo">
+        <span class="met-v"><b class="num">{valorDia(id, m.hoje)}</b><span class="sub small num">{subDia(m)}</span></span>
+        {FILL[id] !== "barra" && <Enche m={m} grande />}
+      </div>
+      {FILL[id] === "barra" && <Enche m={m} />}</>}
     <Dica estado={m.dica.estado} texto role="note">{frase}</Dica>
     <BarrasSemana dias={dias} metaPct={s.meta != null ? Math.round((s.meta / teto) * 100) : null} rotulo={`${m.nome} nos últimos 7 dias. ${desc}`} />
     {id === "prot" ? <Proteina /> : id === "agua" ? <Agua250 /> : id === "kcal" ? <Kcal /> : <Sono />}

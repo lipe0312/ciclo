@@ -542,7 +542,7 @@ async function boasVindas(c) {
     ok(t.includes("Conectar a sua IA"), `a IA não foi respondida nos Primeiros passos, o item tem de estar: ${JSON.stringify(t)}`);
     ok(t.includes("Como você quer registrar a comida?"), `a comida não foi respondida, o item tem de estar: ${JSON.stringify(t)}`);
   }, c);
-  await passo("11. #431/#544 Proteína sem registro: o toque abre o cartão (não leva à Comida) com UM botão de registro, no topo, e fechar volta à Hoje", async () => {
+  await passo("11. #431/#544 Proteína sem registro: o toque abre a folha de baixo (não leva à Comida) com UM botão de registro, e fechar volta à Hoje", async () => {
     const rot = "[...document.querySelectorAll('.met')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Proteína:'))";
     ok(await c.esperar(`!!${rot}`, 8000), "sem a caixa de Proteína");
     ok(/^Proteína: sem registro hoje/.test(await c.ev(`${rot}.getAttribute('aria-label')`)), `a conta nova já tem proteína hoje: ${await c.ev(`${rot}.getAttribute('aria-label')`)}`);
@@ -552,22 +552,16 @@ async function boasVindas(c) {
     await c.ev(`${rot}.click()`);
     ok(await c.esperar("!!document.querySelector('.sheet .met-det') && /Registrar comida/.test(document.querySelector('.sheet').innerText) && !/Registrar 30 g/.test(document.querySelector('.sheet').innerText)", 8000), "a folha não abriu com o botão Registrar comida");
     ok(/^Proteína:/.test((await c.ev("window.__vts?.[0] ?? ''")) ?? ""), `#544 o cartão não nasceu do box de Proteína (origem da transição: ${await c.ev("JSON.stringify(window.__vts ?? null)")})`);
-    ok(await c.esperar("document.querySelector('.sheet').getBoundingClientRect().top < 120", 4000), "#544 o cartão não está no topo (virou folha de baixo)");
+    ok(await c.esperar("(() => { const r = document.querySelector('.sheet').getBoundingClientRect(); return r.top > 120 && innerHeight - r.bottom < 40; })()", 4000), "#586 a folha não está ancorada embaixo (ficou no topo)");
     igual(await c.hash(), "#hoje", "o toque mudou de tela");
     await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]').click()");
     ok(await c.esperar("!document.querySelector('.sheet .met-det')", 5000), "a folha não fechou");
-    // #544 em 1280 o cartão não vira modal no meio: fica na coluna do 2×2 (mesmo x e largura da grade)
+    // #586 em 1280 segue a regra da lib/folha para tela larga: ancorada embaixo (a 24 px do fundo), sem cobrir o topo
     await c.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     ok(await c.esperar("matchMedia('(min-width:1100px)').matches && !!document.querySelector('.dash .hm-mets-s')", 5000), "a Hoje não ficou em 2 colunas no 1280");
     await c.ev(`${rot}.click()`);
-    ok(await c.esperar("!!document.querySelector('.sheet .met-det')", 8000), "o cartão não abriu no 1280");
-    // a folha termina de crescer: espera a largura parar de mudar (3 leituras iguais seguidas) e bater com a coluna da grade
-    await c.esperar(`(() => { const w = Math.round(document.querySelector('.sheet')?.getBoundingClientRect().width ?? -1), g = Math.round(document.querySelector('.hm-mets-s')?.getBoundingClientRect().width ?? -2);
-      const h = (window.__larguraFolha ??= []); h.push(w); if (h.length > 3) h.shift(); return h.length === 3 && h.every((x) => x === w) && Math.abs(w - g) <= 2; })()`, 5000);
-    await c.ev("delete window.__larguraFolha");
-    const geo = JSON.parse(await c.ev("(() => { const s = document.querySelector('.sheet').getBoundingClientRect(), g = document.querySelector('.hm-mets-s').getBoundingClientRect(); return JSON.stringify({ sx: s.left, sw: s.width, gx: g.left, gw: g.width, cx: s.left + s.width / 2, vw: innerWidth }); })()"));
-    ok(Math.abs(geo.sx - geo.gx) <= 2 && Math.abs(geo.sw - geo.gw) <= 2, `#544 no 1280 o cartão não está na coluna da grade: ${JSON.stringify(geo)}`);
-    ok(Math.abs(geo.cx - geo.vw / 2) > 100, `#544 no 1280 o cartão ficou centralizado como modal: ${JSON.stringify(geo)}`);
+    ok(await c.esperar("!!document.querySelector('.sheet .met-det')", 8000), "a folha não abriu no 1280");
+    ok(await c.esperar("(() => { const r = document.querySelector('.sheet').getBoundingClientRect(); return r.top > 300 && Math.abs(innerHeight - r.bottom - 24) <= 4; })()", 5000), `#586 no 1280 a folha não está embaixo: ${await c.ev("JSON.stringify(document.querySelector('.sheet').getBoundingClientRect())")}`);
     await c.ev("document.querySelector('.sheet [aria-label=\"Fechar\"]').click()");
     ok(await c.esperar("!document.querySelector('.sheet .met-det')", 5000), "o cartão não fechou no 1280");
     await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
