@@ -42,6 +42,12 @@ export function tendenciaE1rm(serie: readonly (number | null)[]): TendenciaE1rm 
   return { tipo, pct, texto: `${tipo} ${pct}%` };
 }
 
+/** #587 A tendência só vale com base: sem série na semana atual não aparece nada (o cartão convida a registrar); com menos de 2 medidas vira um rótulo neutro. */
+export function tendenciaComBase(t: TendenciaE1rm, totalSemana: number): TendenciaE1rm | null {
+  if (!(totalSemana > 0)) return null;
+  return t.tipo === "sem" ? { tipo: "sem", pct: 0, texto: "ainda sem base para comparar" } : t;
+}
+
 /** Semanas em que o e1RM passou o maior de antes (`e1rmBateRecorde`). O 1º valor só cria a base. */
 export function recordesPorSemana(serie: readonly (number | null)[]): boolean[] {
   let base: number | null = null;

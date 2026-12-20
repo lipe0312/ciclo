@@ -86,3 +86,31 @@
 @media (min-width:1150px){
   .mu-cartoes>.mu-series{grid-column:1/-1}
 }
+
+/* ---- #587 poucos dados: o gráfico fantasma (vazio.tsx). Só tokens; parado no Econômico (só sobe, 320 ms) e com reduzir movimento ---- */
+.vz{display:grid;gap:var(--sp-3);min-width:0}
+.vz-fig,.vz-lado{display:grid;gap:var(--sp-3);min-width:0;align-content:center;justify-items:start}
+.vz-svg{display:block;width:100%;height:auto;overflow:visible}
+.vz-txt{display:grid;gap:var(--sp-1)}
+.vz-t{margin:0;font-size:17px;font-weight:700;line-height:1.25;color:var(--txt)}
+.vz-x{margin:0;max-width:44ch}
+.vz-curva{fill:none;stroke:var(--g1);stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 7;opacity:.6}
+.vz-alvo{fill:none;stroke:var(--g1);stroke-width:2;opacity:.6}
+.vz-ponto{fill:var(--g1)}
+.vz-pulso{fill:var(--g1);opacity:0;transform-box:fill-box;transform-origin:center}
+.vz-rev{transform-box:fill-box;transform-origin:left;animation:vzRev var(--t-gx) var(--mola-grafico) both}
+.vz-pulso{animation:vzPulso 2.6s ease-out 700ms 3}
+.vz-alvo{animation:grFade var(--t-gx) ease-out both;animation-delay:calc(var(--t-gx) * .6)}
+@keyframes vzRev{from{transform:scaleX(0)}}
+@keyframes vzPulso{0%{opacity:.4;transform:scale(1)}70%,100%{opacity:0;transform:scale(2.6)}}
+:root[data-graf="eco"] :is(.vz-rev,.vz-alvo){animation-delay:0ms!important;animation-duration:320ms!important}
+:root[data-graf="eco"] :root[data-graf="eco"] .vz-pulso{animation:none!important}
+@media (prefers-reduced-motion:reduce){.vz *{animation:none!important}}
+/* a barra de um músculo sem séries na semana: trilho pontilhado até a marca da meta (a marca vem do .gr-v-um::after) */
+.vz-faixa::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:3px dotted var(--g1);opacity:.55;transform:translateY(-50%)}
+.vz-card{display:grid;gap:var(--sp-3)}
+/* computador: o desenho à esquerda, a frase e a ação à direita (sem metade do cartão vazia, §12.1) */
+@media (min-width:700px){.vz{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:var(--sp-5);align-items:center}.vz-lado{gap:var(--sp-4)}}
+.evo-per+.evo-desde{margin-top:calc(-1 * var(--sp-2))}
+/* o estado vazio da tela inteira ocupa a área útil no computador (sem fundo vazio embaixo, §12.1): o conteúdo fica centrado no cartão */
+@media (min-width:700px){.vz-pagina{min-height:calc(100dvh - 300px);align-content:center}}

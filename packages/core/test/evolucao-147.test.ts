@@ -45,7 +45,10 @@ test("agrupamento: até 1 mês por dia, até 3 meses por semana, acima disso por
   assert.equal(J("1a", "2026-11-12").grupo, "mes");
   assert.equal(J("custom", "2026-11-12", { de: "2026-03", ate: "2026-04" }).grupo, "semana");
   assert.equal(J("custom", "2026-11-12", { de: "2026-03", ate: "2026-06" }).grupo, "mes");
-  assert.equal(J("tudo", "2026-11-12", { primeiro: "2026-10-20" }).grupo, "mes"); // Tudo é sempre por mês
+  // #587 Tudo segue o tamanho real do intervalo (do 1º registro a hoje), a mesma regra dos outros períodos
+  assert.equal(J("tudo", "2026-11-12", { primeiro: "2026-10-20" }).grupo, "dia");
+  assert.equal(J("tudo", "2026-11-12", { primeiro: "2026-08-20" }).grupo, "semana");
+  assert.equal(J("tudo", "2026-11-12", { primeiro: "2025-08-20" }).grupo, "mes");
 });
 
 test("janela: semana e mês com o anterior de mesmo tamanho (dias decorridos), inclusive fevereiro e virada de ano", () => {
@@ -71,11 +74,10 @@ test("janela: 3 e 6 meses, 1 ano e Tudo", () => {
   const a = J("1a", "2026-11-27");
   assert.deepEqual([a.inicio, a.anterior!.inicio], ["2025-12-01", "2024-12-01"]);
   const tudo = J("tudo", "2026-11-27", { primeiro: "2025-06-10" });
-  assert.deepEqual([tudo.inicio, tudo.ate, tudo.anterior], ["2025-06-01", "2026-11-27", null]);
-  assert.deepEqual(tudo.base, { inicio: "2026-11-01", fim: "2026-11-27" }, "Tudo compara o último mês com o primeiro");
+  assert.deepEqual([tudo.inicio, tudo.ate, tudo.anterior], ["2025-06-10", "2026-11-27", null]); // #587 Tudo começa no 1º registro, { inicio: "2026-11-01", fim: "2026-11-27" }, "Tudo compara o último mês com o primeiro");
   assert.deepEqual(tudo.comeco, { inicio: "2025-06-10", fim: "2025-06-30" });
   const novo = J("tudo", "2026-11-27", { primeiro: null });
-  assert.equal(novo.inicio, "2026-11-01");
+  assert.equal(novo.inicio, "2025-12-01"); // #587 sem registro, Tudo não é menor que nenhum período (1 ano)
 });
 
 test("janela personalizada: de um mês a outro, de 2 a 12 meses; fora disso é erro", () => {
