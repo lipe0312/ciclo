@@ -366,3 +366,23 @@ test("histórico por chave: muitos eventos de uma chave não empurram a pausa da
   assert.ok(hb.some((e: any) => e.tipo === "pausada"), JSON.stringify(hb));
   assert.equal(ha.length, 8);
 });
+
+test("#582 chave pausada: desativar vale só com a sessão (sem Face ID); reativar continua pedindo Face ID", async (t) => {
+  const agora = T0;
+  t.mock.method(Date, "now", () => agora);
+  const env = envConta({ KEK_V1: KEK });
+  const d = await treino(env);
+  const h = { headers: { Cookie: d.cookie } };
+  provedorFalso();
+  const k = (await call(env, "POST", "/api/account/chaves", { ...h, body: nova({ tetoDia: 1, tetoMes: 10 }) })).data.chave;
+  const uid = uidDe(env, k.id);
+  await usar(env, uid, 0.3, agora); await usar(env, uid, 0.3, agora + 60_000); await usar(env, uid, 0.01, agora + 120_000);
+  assert.equal(linhaK(env, k.id).pausa_motivo, "gasto_10min", "pausada");
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = NULL").run();
+  const des = await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: false } });
+  assert.equal(des.status, 200, "desativar a pausada passa sem Face ID");
+  assert.equal(des.data.chave.ativo, false);
+  assert.ok(eventos(env, k.id).includes("desativada"));
+  const re = await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: true } });
+  assert.equal(re.status, 403, "reativar/ativar sem Face ID continua negado");
+});

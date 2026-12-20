@@ -88,7 +88,7 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
       <p class="tiny sub"><span class="mono">{k.mascara}</span> · impressão <span class="mono">{k.impressao}</span> · criada em {dia(k.criadoEm)} · último uso {dia(k.usadoEm)}</p>
       <p class="tiny sub num">Hoje {usd(k.gastoDia)} de {usd(k.tetoDia)} · mês {usd(k.gastoMes)} de {usd(k.tetoMes)}</p>
     </div>
-    {k.pausada && <div class="note warn" role="status"><Icon id="warn" /><span>Pausada em {quando(k.pausada.em)}: {k.pausada.texto}. Confira o uso e reative com o Face ID.</span></div>}
+    {k.ativo && k.pausada && <div class="note warn" role="status"><Icon id="warn" /><span>Pausada em {quando(k.pausada.em)}: {k.pausada.texto}. Confira o uso e reative com o Face ID.</span></div>}
     {k.alerta && !k.pausada && <div class="note warn" role="status"><Icon id="warn" /><span>{C.textoAlertaConsumo(k.apelido, k.alerta)}</span></div>}
     <form class="chv-tetos" onSubmit={(e) => { e.preventDefault(); salvarTetos(); }} noValidate>
       <div class="conta-duas">

@@ -113,6 +113,9 @@ test("#582 chave pausada oferece Reativar e Desativar; Desativar usa o mesmo PAT
   try {
     const pausada = await corposPatch({ ...chave, pausada: { em: 1, motivo: "gasto", texto: "gasto alto" } });
     assert.ok(pausada.bot("Reativar"), "pausada mantém Reativar");
+    assert.ok(texto(pausada.r).includes("reative com o Face ID"), "aviso da pausa com a chave ativa");
+    const desat = await corposPatch({ ...chave, ativo: false, pausada: { em: 1, motivo: "gasto", texto: "gasto alto" } });
+    assert.ok(!texto(desat.r).includes("reative com o Face ID"), "desativada: sem o aviso da pausa");
     const des = pausada.bot("Desativar")!;
     assert.ok(des, "pausada oferece Desativar");
     des.click(); await ate(() => pausada.mudou() === 1);
