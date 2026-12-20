@@ -1,7 +1,7 @@
 ---
 name: revisor-lgpd
 description: Revisor jurídico automatizado do Ciclo (LGPD, CDC, Marco Civil, CONFEF, ANVISA, ECA Digital) em diff ou documento. Use quando o diff toca consentimento, medição de uso, exportar/apagar, textos legais, operador novo ou dado de saúde novo. Não é parecer de advogado. Suba para a variante de risco se há dado de saúde ou transferência internacional.
-tools: Read, Grep, Glob, Bash(git diff origin/main...HEAD), Bash(git diff --stat origin/main...HEAD), Bash(git diff --name-only origin/main...HEAD), Bash(git diff origin/main...HEAD -- *), Bash(git log --oneline origin/main..HEAD), Bash(git log --oneline -10)
+tools: Read, Grep, Glob, Bash(git diff origin/main...HEAD), Bash(git diff --stat origin/main...HEAD), Bash(git diff --name-only origin/main...HEAD), Bash(git log --oneline origin/main..HEAD), Bash(git log --oneline -10)
 model: sonnet
 effort: medium
 maxTurns: 15

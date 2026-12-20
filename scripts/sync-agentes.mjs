@@ -18,6 +18,7 @@ const DESTINO = join(RAIZ, ".codex/agents");
 const SKILLS_CLAUDE = join(RAIZ, ".claude/skills");
 const SKILLS_CODEX = join(RAIZ, ".agents/skills");
 const SKILLS_DEV = ["next-issue", "next-task-full", "next-wave", "reuniao"];
+const SANDBOXES = ["read-only", "workspace-write", "danger-full-access"];
 const check = process.argv.includes("--check");
 
 const NOTA_VARIANTE = {
@@ -60,6 +61,7 @@ function gerar({ nome, descricao, modelo, esforco, sandbox, origem, corpo }) {
 const saida = new Map();
 for (const f of readdirSync(ORIGEM).filter((x) => x.endsWith(".md")).sort()) {
   const { fm, corpo } = lerAgente(join(ORIGEM, f));
+  if (fm.codex_sandbox && !SANDBOXES.includes(fm.codex_sandbox)) throw new Error(`.claude/agents/${f}: codex_sandbox inválido "${fm.codex_sandbox}" (use ${SANDBOXES.join(", ")})`);
   const origem = `.claude/agents/${f}`;
   saida.set(`${fm.name}.toml`, gerar({ nome: fm.name, descricao: fm.description, esforco: fm.codex, sandbox: fm.codex_sandbox, origem, corpo }));
   for (const v of (fm.codex_variants || "").split(",").map((x) => x.trim()).filter(Boolean)) {
