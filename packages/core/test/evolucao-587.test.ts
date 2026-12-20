@@ -124,3 +124,28 @@ test("músculo: 'subiu/caiu X%' só com série na semana e 2 medidas; sem base, 
   assert.equal(tendenciaComBase(tendenciaE1rm([]), 0), null);
   assert.equal(tendenciaComBase(tendenciaE1rm([50, 50.2]), 3)?.tipo, "igual");
 });
+
+test("o número grande de Tudo soma a janela inteira: nunca menor que o de um período menor", () => {
+  const hoje = "2026-12-17", primeiro = "2026-11-13";
+  const sessoes = ["2026-11-13", "2026-11-16", "2026-11-19", "2026-11-23", "2026-12-01", "2026-12-03", "2026-12-07", "2026-12-10", "2026-12-14"];
+  const por = (p: string) => evolucao(J(p, hoje, primeiro), [raw("2026-09", "2026-12", { primeiro, sessoes })], OPTS(hoje));
+  const dias = Object.fromEntries(CADEIA.map((p) => [p, por(p).treino.dias.valor]));
+  assert.equal(dias.tudo, 9);
+  assert.equal(dias["3m"], 9);
+  for (let i = 1; i < CADEIA.length; i++) if (CADEIA[i] !== "mes") assert.ok(dias[CADEIA[i]]! >= dias[CADEIA[i - 1]]!, `${CADEIA[i]} < ${CADEIA[i - 1]}`);
+  assert.ok(dias.tudo! >= dias.mes!);
+});
+
+test("Tudo só compara com o começo com base: menos de 3 meses de histórico, sem 'a mais/menos que no começo'", () => {
+  const hoje = "2026-12-17", primeiro = "2026-11-13";
+  const v = evolucao(J("tudo", hoje, primeiro), [raw("2026-09", "2026-12", { primeiro, sessoes: ["2026-11-13", "2026-11-16", "2026-12-01", "2026-12-03"],
+    peso: [{ date: "2026-11-13", kg: 70 }, { date: "2026-12-10", kg: 71 }], comecoCorpo: { peso: { date: "2026-11-13", value: 70 }, braco: null, cintura: null, ombro: null } })], OPTS(hoje));
+  assert.equal(v.janela.comeco, null);
+  assert.equal(v.treino.dias.difComeco, null);
+  assert.equal(v.corpo.peso.difComeco, null);
+  assert.equal(v.corpo.peso.comeco, null);
+  // com 3 meses ou mais, volta a comparar
+  const longo = evolucao(J("tudo", hoje, "2026-09-10"), [raw("2026-09", "2026-12", { primeiro: "2026-09-10", sessoes: ["2026-09-12", "2026-12-01", "2026-12-03"] })], OPTS(hoje));
+  assert.ok(longo.janela.comeco);
+  assert.equal(longo.treino.dias.difComeco, 1);
+});

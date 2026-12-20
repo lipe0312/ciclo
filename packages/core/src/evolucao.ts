@@ -89,7 +89,8 @@ export function janelaEvolucao(periodo: string, hoje: string, o: { de?: string |
   let comeco: Intervalo | null = null;
   if (primeiro) {
     const c = p === "tudo" ? { inicio: primeiro, fim: fimDoMes(mesDe(primeiro)) } : { inicio: primeiro, fim: addDays(primeiro, diffDays(base.inicio, base.fim)) };
-    comeco = c.fim < base.inicio ? c : null;
+    // #587 em Tudo, "o mês atual contra o primeiro" só vale com base: ao menos 3 meses de histórico (senão são 2 meses quase vazios lado a lado)
+    comeco = c.fim < base.inicio && (p !== "tudo" || mesesEntre(mesDe(primeiro), mesHoje) >= 3) ? c : null;
   }
   // #587 o agrupamento segue o tamanho real do que aparece (até hoje), a mesma regra em todos os períodos, Tudo inclusive
   return { ok: true, j: { periodo: p, hoje, grupo: grupoDe(decorridos), meses, inicio, fim, ate, decorridos, recortada, anterior, base, comeco, primeiro } };
@@ -240,15 +241,17 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   }
   const baldes = baldesDe(j);
   const serie = (medir: Medir, comecoFixo?: number | null): SerieEvo => {
-    const bs = baldes.map((b) => medir(b)), at = medir(j.base), an0 = j.anterior ? medir(j.anterior) : null;
+    // #587 o número grande é o da janela inteira (em Tudo, do 1º registro a hoje); a comparação com o começo usa `base` (o mês atual)
+    const bs = baldes.map((b) => medir(b)), at = medir(j.periodo === "tudo" ? { inicio: j.inicio, fim: j.ate } : j.base), cmp = j.periodo === "tudo" ? medir(j.base) : at, an0 = j.anterior ? medir(j.anterior) : null;
     // #587 comparação só com base: período atual ou o de comparação sem nenhum registro não vira "subiu/caiu"
     const an = at.reg > 0 && an0 && an0.reg > 0 ? an0 : null;
-    const comecoMed = comecoFixo !== undefined ? comecoFixo : j.comeco ? medir(j.comeco) : null;
+    const semBaseTudo = j.periodo === "tudo" && !j.comeco; // Tudo curto: nada de "no começo"
+    const comecoMed = semBaseTudo ? null : comecoFixo !== undefined ? comecoFixo : j.comeco ? medir(j.comeco) : null;
     const comeco = typeof comecoMed === "object" && comecoMed ? (comecoMed.reg > 0 ? comecoMed.v : null) : (comecoMed as number | null);
     return {
       baldes: bs.map((x) => x.v), cobertura: bs.map((x, i) => ({ registrados: x.reg, naMedia: x.media, dias: baldes[i].dias })),
-      valor: at.v, anterior: an?.v ?? null, comeco, difAnterior: dif(at.v, an?.v ?? null), difComeco: at.reg > 0 ? dif(at.v, comeco) : null,
-      registrados: at.reg, naMedia: at.media, dias: diffDays(j.base.inicio, j.base.fim) + 1,
+      valor: at.v, anterior: an?.v ?? null, comeco, difAnterior: dif(at.v, an?.v ?? null), difComeco: cmp.reg > 0 ? dif(cmp.v, comeco) : null,
+      registrados: at.reg, naMedia: at.media, dias: j.periodo === "tudo" ? diffDays(j.inicio, j.ate) + 1 : diffDays(j.base.inicio, j.base.fim) + 1,
     };
   };
   const conta = (ds: Iterable<string>, iv: Intervalo) => { let n = 0; for (const d of ds) if (dentro(d, iv)) n++; return n; };

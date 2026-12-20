@@ -61,7 +61,7 @@ export default function Musculos({ id, visoes }: { id: string | undefined; visoe
     ? <Estado tipo="erro" acao={{ label: "Tentar de novo", onClick: () => void carregarHome(true) }}>Sem conexão ou o servidor não respondeu. Seus registros estão salvos.</Estado>
     : <Esqueleto linhas={4} />}</>;
   const linhas = v.vazio ? [] : linhasDe(v);
-  if (!linhas.length) return <>{visoes}<Cartao cls="vz-card"><VazioGrafico titulo="Seus músculos começam aqui" convite="Faça o 1º treino: cada músculo ganha a barra de 1ª e 2ª vez e a curva da força."
+  if (!linhas.length) return <>{visoes}<Cartao cls="vz-card vz-pagina"><VazioGrafico titulo="Seus músculos começam aqui" convite="Faça o 1º treino: cada músculo ganha a barra de 1ª e 2ª vez e a curva da força."
     meta="meta de séries por semana" acao={{ label: "Ver o Treino de hoje", href: "#treino" }} /></Cartao></>;
   const ini = faixaSemana(v.series.semanas[v.series.semanas.length - 1] ?? today);
   const aberto = id && linhas.some((l) => l.m === id) ? (id as M) : null, sel = linhas.find((l) => l.m === (aberto ?? linhas[0].m))!;

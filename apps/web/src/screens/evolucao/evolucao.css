@@ -119,3 +119,5 @@
 /* computador: o desenho à esquerda, a frase e a ação à direita (sem metade do cartão vazia, §12.1) */
 @media (min-width:700px){.vz{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:var(--sp-5);align-items:center}.vz-lado{gap:var(--sp-4)}}
 .evo-per+.evo-desde{margin-top:calc(-1 * var(--sp-2))}
+/* o estado vazio da tela inteira ocupa a área útil no computador (sem fundo vazio embaixo, §12.1): o conteúdo fica centrado no cartão */
+@media (min-width:700px){.vz-pagina{min-height:calc(100dvh - 300px);align-content:center}}

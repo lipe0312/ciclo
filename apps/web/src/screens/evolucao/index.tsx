@@ -104,7 +104,7 @@ function EvolucaoTela({ route }: { route: Route }) {
   const vazio = !v!.baldes.length || !v![aba].temDados;
   return <>{cab}{periodo}
     <Conquistas v={v!} aba={aba} rota={(a) => rota({ aba: a })} />
-    {vazio ? <Cartao cls="vz-card"><VazioGrafico titulo={tit} convite={convite} meta={metaDaAba(aba)} acao={{ label: cta, href: h }} /></Cartao>
+    {vazio ? <Cartao cls="vz-card vz-pagina"><VazioGrafico titulo={tit} convite={convite} meta={metaDaAba(aba)} acao={{ label: cta, href: h }} /></Cartao>
       : <div class="grade-cartoes evo-lista">{aba === "treino" ? <AbaTreino v={v!} /> : aba === "comida" ? <AbaComida v={v!} /> : aba === "saude" ? <AbaSaude v={v!} estimado={r.alcoolEstimado} /> : <AbaCorpo v={v!} />}</div>}</>;
 }
 
