@@ -975,6 +975,10 @@ async function elasticoNasTelas(c) {
     return ${y}; })()`);
   /** Puxa de y0 a y1 e, com o dedo parado, lê o deslocamento do .main; depois solta. */
   const puxa = async (y0, y1) => {
+    // #591 a tela ainda assenta depois do 1º desenho (imagens, listas, fontes): se o layout anda entre achar o ponto livre e tocar, o toque
+    // cai em contêiner/controle e o app (certo) não estica. Espera a altura da página parar por 5 quadros seguidos antes de escolher o ponto
+    let ult = -1, quietos = 0;
+    for (let i = 0; i < 60 && quietos < 5; i++) { const h = await c.ev("new Promise((r) => requestAnimationFrame(() => r(document.scrollingElement.scrollHeight + ':' + document.querySelector('.app>.main').scrollHeight)))"); quietos = h === ult ? quietos + 1 : 0; ult = h; await sleep(30); }
     const p = await livre(y0); y1 += p - y0; y0 = p;
     await toque("touchStart", y0);
     for (let i = 1; i <= 6; i++) { await toque("touchMove", y0 + ((y1 - y0) * i) / 6); await sleep(16); }
@@ -1004,7 +1008,9 @@ async function elasticoNasTelas(c) {
           ok(!(await c.ev("document.documentElement.classList.contains('elastico-nativo')")), "liberou o nativo no Chrome");
           for (const fim of [false, true]) {
             await ponta(fim);
-            const r = await puxa(fim ? 560 : 300, fim ? 400 : 460);
+            let r = await puxa(fim ? 560 : 300, fim ? 400 : 460);
+            // #591 se mesmo assim o gesto não pegou, repete SÓ o gesto (uma vez), guardando o diagnóstico da 1ª na saída
+            if (!r.classe) { console.log(`  (${tela} ${fim ? "fim" : "topo"}: 1º gesto não esticou, repetindo ${JSON.stringify(r)})`); await ponta(fim); r = await puxa(fim ? 560 : 300, fim ? 400 : 460); }
             ok(r.classe && (fim ? r.y < -10 : r.y > 10), `${fim ? "fim" : "topo"}: não esticou (${JSON.stringify(r)})`);
             ok(await c.esperar(`(() => { const m = ${MAIN}; return !m.classList.contains('elastico') && !m.classList.contains('elastico-solta') && !m.style.getPropertyValue('--elastico'); })()`, 4000), `${fim ? "fim" : "topo"}: não voltou ao soltar`);
           }
