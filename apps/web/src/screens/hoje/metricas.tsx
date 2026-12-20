@@ -1,5 +1,5 @@
 // #404/#431 Caixas de métrica da Hoje (preview d01): sono, proteína, água e kcal de HOJE numa grade 2×2 de Cartao vidro (#504), com lente
-// sob o dedo, preenchimento com mola e, ao tocar, a folha que cresce da caixa (#402) SEMPRE, com ou sem dado: o registro rápido mora
+// sob o dedo, preenchimento com mola e, ao tocar, a folha de baixo (lib/folha, #586) que cresce da caixa (#402) SEMPRE, com ou sem dado: o registro rápido mora
 // nela (./metrica-folha.tsx, baixa no 1º toque). As "Médias da semana" (#525) são um cartão de vidro curto com as 3 médias lado a lado; cada uma abre a
 // mesma folha. Regra do que encher e da dica no core (metricasDoDia, boxDaMedia); aqui só desenha. O ícone do box vai numa pastilha de 30 px (preview d01).
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -31,7 +31,7 @@ export function valorDia(id: C.MediaId, n: number | null) {
 const metaDia = (m: C.MetricaDia) => (m.meta != null ? (m.id === "sono" ? `meta ${fmt(m.meta, 0)}h` : `de ${num(m.id, m.meta)} ${m.un}`) : null); // #544 sono: "meta 8h" (preview)
 const mediaDia = (m: C.MetricaDia) => (m.semana.media != null ? `média ${num(m.id, m.semana.media)} ${m.un}` : null);
 /** Sob o número: a meta (proteína, kcal), a média dos 7 dias (sono, água: não têm meta) ou "hoje". */
-export const subDia = (m: C.MetricaDia) => m.hoje == null ? "toque para registrar" : metaDia(m) ?? mediaDia(m) ?? "hoje";
+export const subDia = (m: C.MetricaDia) => metaDia(m) ?? mediaDia(m) ?? "hoje";
 
 /** O preenchimento da caixa: anel (sono, kcal), tubo (água) ou barra (proteína). O rótulo diz a porcentagem e a escala. */
 export const Enche = ({ m, grande }: { m: C.MetricaDia; grande?: boolean }) => {
@@ -39,24 +39,9 @@ export const Enche = ({ m, grande }: { m: C.MetricaDia; grande?: boolean }) => {
   return f === "anel" ? <AnelMedidor pct={m.pct} rotulo={rotulo} grande={grande} /> : f === "agua" ? <Agua pct={m.pct} rotulo={rotulo} grande={grande} /> : <Barra pct={m.pct} rotulo={rotulo} />;
 };
 
-/** #544 O cartão da métrica cresce no lugar (preview d01: cartão de vidro no topo, não folha de baixo). No celular: do topo, a 12 px dos lados
- *  (CSS em ./metricas.css, `.sheet:has(.met-det)`). Em tela larga ele NÃO vira modal no meio: fica sobre o 2×2 (mesma coluna e largura),
- *  e aqui só se anota onde o 2×2 está agora (--met-x, --met-y, --met-l no <html>). */
-function ancorarCartao() {
-  const g = document.querySelector(".hm-mets-s")?.getBoundingClientRect(), r = document.documentElement.style;
-  if (!g?.width) return;
-  r.setProperty("--met-x", `${Math.round(g.left)}px`); r.setProperty("--met-y", `${Math.round(g.top)}px`); r.setProperty("--met-l", `${Math.round(g.width)}px`);
-}
-/** O fechamento sem a transição (Econômico, reduzir movimento) ainda sai pelo alto: a marca vale só até a folha sumir. */
-function soltarCartao() {
-  const h = document.documentElement; h.dataset.metSai = "";
-  setTimeout(() => { delete h.dataset.metSai; }, 600);
-}
-
 /** Abre a folha da métrica a partir do elemento tocado; o módulo baixa no 1º toque (fora do JS inicial). */
 export function abrirMetrica(id: C.MetricaId, de: Element | null) {
-  ancorarCartao();
-  import("./metrica-folha.tsx").then((f) => openSheet(() => <f.Folha id={id} />, soltarCartao, { de }),
+  import("./metrica-folha.tsx").then((f) => openSheet(() => <f.Folha id={id} />, undefined, { de }), // #586 a folha padrão de baixo, que cresce de `de` e volta para ele
     () => toast("Não deu para abrir agora. Confira a conexão e toque de novo.", "erro"));
 }
 
@@ -76,13 +61,15 @@ function useVisivel<T extends HTMLElement>() {
 function Caixa({ m, k }: { m: C.MetricaDia; k: number }) {
   const v = m.hoje == null ? null : num(m.id, m.hoje), meta = metaDia(m);
   const aria = rotuloDoDia(m.nome, v, m.un, meta, m.dica.texto);
-  return <Cartao vidro cls="met" style={`--k:${k}`} aria-label={aria} aria-haspopup="dialog" onPointerDown={lenteAoToque as never}
+  const vazio = m.hoje == null; // #586 sem registro: UMA mensagem e o medidor vazio discreto (nada de "—", "toque para registrar" e "sem registro hoje" juntos)
+  return <Cartao vidro cls={`met${vazio ? " vazio" : ""}`} style={`--k:${k}`} aria-label={aria} aria-haspopup="dialog" onPointerDown={lenteAoToque as never}
     onClick={(e) => abrirMetrica(m.id, e.currentTarget)}>
     <span class="met-luz" aria-hidden="true" />
     <span class="met-top"><span class="met-ic" aria-hidden="true"><Lucide nome={ICONE[m.id]} tam={18} /></span><span class="kicker">{m.nome}</span></span>
-    <span class="met-v"><b class="num">{valorDia(m.id, m.hoje) ?? "—"}</b><span class="sub small num">{subDia(m)}</span></span>
+    {vazio ? <span class="met-v"><b class="met-msg">Toque para registrar</b></span>
+      : <span class="met-v"><b class="num">{valorDia(m.id, m.hoje)}</b><span class="sub small num">{subDia(m)}</span></span>}
     <Enche m={m} />
-    <Dica as="span" estado={m.id === "prot" && m.dica.estado === "falta" ? "atencao" : m.dica.estado}>{rodapeCaixa(m.dica.texto)}</Dica>
+    {!vazio && <Dica as="span" estado={m.id === "prot" && m.dica.estado === "falta" ? "atencao" : m.dica.estado}>{rodapeCaixa(m.dica.texto)}</Dica>}
   </Cartao>;
 }
 

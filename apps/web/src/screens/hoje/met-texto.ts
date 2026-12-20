@@ -9,5 +9,6 @@ export const rodapeCaixa = (texto: string) => {
   return t.charAt(0).toLowerCase() + t.slice(1);
 };
 /** #431 Caixa do dia: "Proteína: 96 g hoje, de 140 g. Faltam 44 g. Abrir detalhe"; sem registro: "Sono: sem registro hoje. … Abrir detalhe". */
-export const rotuloDoDia = (nome: string, valor: string | null, un: string, meta: string | null, dica: string) =>
-  `${nome}: ${valor == null ? "sem registro hoje" : `${valor} ${un} hoje`}${valor != null && meta ? `, ${meta}` : ""}. ${dica}. Abrir detalhe`;
+export const rotuloDoDia = (nome: string, valor: string | null, un: string, meta: string | null, dica: string) => valor == null
+  ? `${nome}: sem registro hoje. Toque para registrar.` // #586 uma frase só (a dica "Sem registro hoje" repetia)
+  : `${nome}: ${valor} ${un} hoje${meta ? `, ${meta}` : ""}. ${dica}. Abrir detalhe`;

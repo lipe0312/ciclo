@@ -16,7 +16,7 @@ const decl = (corpo: string, nome: string) => new RegExp(`${nome}:\\s*([^;}]+)`)
 test("aria-label da caixa: valor de hoje, unidade, meta e estado; sem registro diz isso; a média da semana segue com o rótulo dela", () => {
   assert.equal(rotuloDoDia("Proteína", "96", "g", "de 140 g", "Faltam 44 g"), "Proteína: 96 g hoje, de 140 g. Faltam 44 g. Abrir detalhe");
   assert.equal(rotuloDoDia("Kcal", "1.310", "kcal", "de 2.200 kcal", "Faltam 890 kcal"), "Kcal: 1.310 kcal hoje, de 2.200 kcal. Faltam 890 kcal. Abrir detalhe");
-  assert.equal(rotuloDoDia("Sono", null, "h", null, "Sem registro hoje"), "Sono: sem registro hoje. Sem registro hoje. Abrir detalhe");
+  assert.equal(rotuloDoDia("Sono", null, "h", null, "Sem registro hoje"), "Sono: sem registro hoje. Toque para registrar.");
   assert.equal(rotuloDoDia("Água", "1,6", "L", null, "Média da semana: 2 L"), "Água: 1,6 L hoje. Média da semana: 2 L. Abrir detalhe");
   assert.equal(rotuloDoBox("Água", "2,3", "L/dia", null, "Caiu 0,2 L na semana"), "Água: média de 2,3 L/dia. Caiu 0,2 L na semana. Abrir detalhe");
   assert.match(tsx, /aria-label=\{aria\}/, "a caixa usa o rótulo");
@@ -25,7 +25,7 @@ test("aria-label da caixa: valor de hoje, unidade, meta e estado; sem registro d
 });
 
 test("#431 a caixa SEMPRE abre a folha (com ou sem dado): é um Cartao vidro com onClick, sem link para outra tela no lugar", () => {
-  assert.match(tsx, /<Cartao vidro cls="met"[^>]*onClick=\{\(e\) => abrirMetrica\(m\.id, e\.currentTarget\)\}/s);
+  assert.match(tsx, /<Cartao vidro cls=\{`met[^`]*`\}[^>]*onClick=\{\(e\) => abrirMetrica\(m\.id, e\.currentTarget\)\}/s);
   assert.doesNotMatch(tsx, /met-vazio/, "não existe mais a caixa vazia que virava link");
   assert.match(tsx, /import\("\.\/metrica-folha\.tsx"\)/, "a folha baixa no toque");
   assert.doesNotMatch(css, /backdrop-filter:blur\(var\(--met-blur/, "sem superfície própria: o vidro é o do Cartao");
