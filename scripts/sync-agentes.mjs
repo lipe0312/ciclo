@@ -5,6 +5,7 @@
 //   node scripts/sync-agentes.mjs --check  só confere (usado no `npm run check`); falha se houver diferença
 // Campos lidos do frontmatter (o Claude Code ignora os que não conhece):
 //   codex: <esforço>                      esforço do agente base (minimal|low|medium|high)
+//   codex_sandbox: read-only              revisores só de leitura: emite sandbox_mode + approval_policy = "never"
 //   codex_variants: <sufixo>=<modelo>:<esforço>, …   agentes extras, ex.: deep=gpt-6.2-astra:high
 // No Codex o esforço do arquivo do agente vence o do spawn; por isso cada nível é um agente.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, lstatSync, readlinkSync, realpathSync, rmSync } from "node:fs";
@@ -17,6 +18,7 @@ const DESTINO = join(RAIZ, ".codex/agents");
 const SKILLS_CLAUDE = join(RAIZ, ".claude/skills");
 const SKILLS_CODEX = join(RAIZ, ".agents/skills");
 const SKILLS_DEV = ["next-issue", "next-task-full", "next-wave", "reuniao"];
+const SANDBOXES = ["read-only", "workspace-write", "danger-full-access"];
 const check = process.argv.includes("--check");
 
 const NOTA_VARIANTE = {
@@ -42,7 +44,7 @@ function lerAgente(arquivo) {
 }
 
 const toml = (s) => JSON.stringify(s); // string básica do TOML = string JSON
-function gerar({ nome, descricao, modelo, esforco, origem, corpo }) {
+function gerar({ nome, descricao, modelo, esforco, sandbox, origem, corpo }) {
   if (corpo.includes("'''")) throw new Error(`${origem}: o corpo não pode ter '''`);
   const linhas = [
     `# GERADO por scripts/sync-agentes.mjs a partir de ${origem}. Não edite aqui: edite a origem e rode \`npm run agentes:sync\`.`,
@@ -51,6 +53,7 @@ function gerar({ nome, descricao, modelo, esforco, origem, corpo }) {
   ];
   if (modelo) linhas.push(`model = ${toml(modelo)}`);
   // Subagente recebe tudo do brief e dos cartões: sem lista de skills, apps, plugins nem memória no prompt dele.
+  if (sandbox) linhas.push(`sandbox_mode = ${toml(sandbox)}`, `approval_policy = ${toml("never")}`);
   linhas.push(`model_reasoning_effort = ${toml(esforco)}`, "developer_instructions = '''", PREAMBULO(nome), "", corpo, "'''", "", "[features]", "apps = false", "plugins = false", "memories = false", "", "[skills]", "include_instructions = false", "");
   return linhas.join("\n");
 }
@@ -58,13 +61,14 @@ function gerar({ nome, descricao, modelo, esforco, origem, corpo }) {
 const saida = new Map();
 for (const f of readdirSync(ORIGEM).filter((x) => x.endsWith(".md")).sort()) {
   const { fm, corpo } = lerAgente(join(ORIGEM, f));
+  if (fm.codex_sandbox && !SANDBOXES.includes(fm.codex_sandbox)) throw new Error(`.claude/agents/${f}: codex_sandbox inválido "${fm.codex_sandbox}" (use ${SANDBOXES.join(", ")})`);
   const origem = `.claude/agents/${f}`;
-  saida.set(`${fm.name}.toml`, gerar({ nome: fm.name, descricao: fm.description, esforco: fm.codex, origem, corpo }));
+  saida.set(`${fm.name}.toml`, gerar({ nome: fm.name, descricao: fm.description, esforco: fm.codex, sandbox: fm.codex_sandbox, origem, corpo }));
   for (const v of (fm.codex_variants || "").split(",").map((x) => x.trim()).filter(Boolean)) {
     const m = v.match(/^([a-z0-9-]+)=([\w.-]+):(\w+)$/);
     if (!m) throw new Error(`${origem}: codex_variants inválido: "${v}" (use sufixo=modelo:esforço)`);
     const nome = `${fm.name}-${m[1]}`;
-    saida.set(`${nome}.toml`, gerar({ nome, descricao: fm.description + (NOTA_VARIANTE[m[1]] ?? ""), modelo: m[2], esforco: m[3], origem, corpo }));
+    saida.set(`${nome}.toml`, gerar({ nome, descricao: fm.description + (NOTA_VARIANTE[m[1]] ?? ""), modelo: m[2], esforco: m[3], sandbox: fm.codex_sandbox, origem, corpo }));
   }
 }
 
