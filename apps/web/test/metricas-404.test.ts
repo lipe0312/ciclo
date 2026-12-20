@@ -25,7 +25,7 @@ test("aria-label da caixa: valor de hoje, unidade, meta e estado; sem registro d
 });
 
 test("#431 a caixa SEMPRE abre a folha (com ou sem dado): é um Cartao vidro com onClick, sem link para outra tela no lugar", () => {
-  assert.match(tsx, /<Cartao vidro cls="met"[^>]*onClick=\{\(e\) => abrirMetrica\(m\.id, e\.currentTarget\)\}/s);
+  assert.match(tsx, /<Cartao vidro cls=\{`met[^`]*`\}[^>]*onClick=\{\(e\) => abrirMetrica\(m\.id, e\.currentTarget\)\}/s);
   assert.doesNotMatch(tsx, /met-vazio/, "não existe mais a caixa vazia que virava link");
   assert.match(tsx, /import\("\.\/metrica-folha\.tsx"\)/, "a folha baixa no toque");
   assert.doesNotMatch(css, /backdrop-filter:blur\(var\(--met-blur/, "sem superfície própria: o vidro é o do Cartao");

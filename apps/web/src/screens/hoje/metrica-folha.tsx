@@ -1,5 +1,5 @@
 // #431/#544 Cartão de uma métrica da Hoje (baixa no 1º toque numa caixa ou numa linha das Médias). Abre SEMPRE, com ou sem dado do dia.
-// #544 Como no preview d01: o box CRESCE até um cartão de vidro no topo (a folha de lib/folha, vestida em ./metricas.css), com a pastilha e
+// #544 Como no preview d01: o box CRESCE numa folha de baixo (lib/folha padrão, #586; volta para o box ao fechar), com a pastilha e
 // "Proteína · hoje", o número, o preenchimento, UMA frase-resumo (as refeições de hoje, o que dormiu, os copos), as 7 barras com a inicial
 // do dia e UM botão: proteína abre a Comida de hoje (Registrar comida, não grava nada aqui); água soma 250 ml no checkout do dia do Diário (relido antes, só a água muda, até
 // 10 L; regras em ./registro.ts); sono leva ao Diário e kcal à Comida (lá moram o check-in e as refeições). Dados da pessoa só como texto.

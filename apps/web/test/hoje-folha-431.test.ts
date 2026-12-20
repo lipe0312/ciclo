@@ -46,7 +46,8 @@ const tick = () => new Promise((r) => setTimeout(r, 15));
 
 test("Proteína sem registro: o toque abre o cartão com UM botão Registrar comida que só leva à Comida (não grava)", async () => {
   const raiz = doc.createElement("div") as No;
-  doc.querySelector = (s: string) => (s === ".sheet" ? raiz.porClasse("sheet")[0] : null);
+  // #586 se alguém ainda ancorar a folha no topo, o 2×2 tem retângulo e as variáveis --met-* aparecem no <html>
+  doc.querySelector = (s: string) => (s === ".sheet" ? raiz.porClasse("sheet")[0] : s === ".hm-mets-s" ? { getBoundingClientRect: () => ({ left: 5, top: 50, width: 300 }) } : null);
   M.H.view = { medias: [], comida: { hoje: { kcal: 0, prot: 0, logged: false }, media: { days: [] }, avgKcal: null, avgProt: null, kcalPct: null, protPct: null, daysLogged: 0, metaKcal: 2200, metaProt: 140 } };
   const App = () => { M.useStore(); return M.h("div", {}, M.h(M.Metricas, { view: M.H.view }), M.h(M.Folha, { tick: 0 })); };
   const desenha = () => M.render(M.h(App, {}), raiz);
@@ -61,6 +62,13 @@ test("Proteína sem registro: o toque abre o cartão com UM botão Registrar com
   const folha = raiz.porClasse("met-det")[0];
   assert.ok(folha, "a folha abriu");
   assert.match(texto(folha), /Proteína/); assert.match(texto(folha), /Nada registrado hoje\./);
+  // #586 a folha é a padrão de baixo (lib/folha): sem cartão no topo, sem --met-*, sem saída pelo alto
+  const html = doc.documentElement;
+  for (const k of ["--met-x", "--met-y", "--met-l"]) assert.equal(html.style[k], undefined, `#586 sem ${k}`);
+  assert.equal(html.dataset.metSai, undefined, "#586 sem data-met-sai");
+  const folhaEl = raiz.porClasse("sheet")[0];
+  assert.ok(!folhaEl.className.split(/\s+/).includes("grande"), "#586 folha curta de baixo, não a grande do topo");
+  assert.ok(!(folhaEl.getAttribute("style") ?? "").includes("top"), "#586 sem posição própria no topo");
   assert.ok(folha.porClasse("met-ic").length >= 1, "#525 o ícone da folha vai na pastilha");
   // #544 UM botão, sem campo, e ele NÃO grava: "Registrar comida" abre a Comida de hoje (#comida, sem data)
   assert.equal(folha.todos().filter((e) => e.tagName.toLowerCase() === "input").length, 0, "#544 sem campo de texto na folha");
@@ -71,6 +79,19 @@ test("Proteína sem registro: o toque abre o cartão com UM botão Registrar com
   const antes = M.S.food.length;
   acoes[0].click(); await tick();
   assert.equal(M.S.food.length, antes, "#544 o botão não grava nada");
+  M.render(null, raiz);
+});
+
+test("#586 box sem registro: UMA mensagem só, sem o '—' nem 'sem registro hoje' repetidos", async () => {
+  const raiz = doc.createElement("div") as No;
+  M.render(M.h(M.Metricas, { view: M.H.view }), raiz); await tick();
+  const caixas = raiz.porClasse("met");
+  assert.equal(caixas.length, 4);
+  for (const c of caixas) {
+    const t = texto(c);
+    assert.equal((t.match(/[Tt]oque para registrar/g) ?? []).length, 1, `uma mensagem só: ${t}`);
+    assert.ok(!/—|sem registro hoje/i.test(t), `sem texto repetido: ${t}`);
+  }
   M.render(null, raiz);
 });
 
