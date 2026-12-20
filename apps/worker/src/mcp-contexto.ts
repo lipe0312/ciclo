@@ -40,6 +40,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
   const monday = mondayOf(d);
   const precisa = { treino: pedido === "trocar" || pedido === "dor", semana: pedido !== "comida" && pedido !== "recap", comida: pedido === "comida" || pedido === "recap" || pedido === "revisao", revisao: pedido === "revisao", historico: pedido === "gerar" || pedido === "tempo" };
 
+  const pp = periodoDoPump(d);
   const [gyms, week, plan, food, series, medidas, hist, faltas, alcool, pump] = await Promise.all([
     precisa.treino ? listGyms(env, uid) : Promise.resolve([]),
     precisa.semana ? weekState(env, uid, d) : Promise.resolve(null),
@@ -60,7 +61,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     // #124 revisão: as faltas da semana com o motivo (dado do usuário)
     precisa.revisao ? faltasDaSemana(env, uid, d, today) : Promise.resolve(null),
     precisa.comida ? consultaAlcool(env, uid, monday, addDays(monday, 6)).all().then(diasAlcool) : Promise.resolve(null),
-    precisa.revisao ? pumpDoPeriodo(env, uid, periodoDoPump(d).de, periodoDoPump(d).ate) : Promise.resolve(null), // #279/#341 pump da semana (seg–dom) em rótulos, igual ao ciclo_estado
+    precisa.revisao ? pumpDoPeriodo(env, uid, pp.de, pp.ate) : Promise.resolve(null), // #279/#341 pump da semana (seg–dom) em rótulos, igual ao ciclo_estado
   ]);
 
   const wanted = gymId ?? plan?.gymId ?? (profile.dayGym as Record<string, string> | undefined)?.[DOW[new Date(d + "T12:00:00Z").getUTCDay()]];
