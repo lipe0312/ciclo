@@ -99,3 +99,27 @@ test("cadastrar: o campo renderiza como password sem valor controlado e é esvaz
     assert.ok(!chamadas.some((c) => c.includes(FICT)), "nem na URL");
   } finally { resposta = null; }
 });
+
+test("#582 chave pausada oferece Reativar e Desativar; Desativar usa o mesmo PATCH {ativo:false} da chave ativa", async () => {
+  const corposPatch = async (k: object) => {
+    chamadas.length = 0; corpos.length = 0; let mudou = 0;
+    resposta = () => undefined;
+    const r = document.createElement("div") as unknown as No;
+    const act = (_id: string, f: () => Promise<void>) => { void f().catch(() => {}); };
+    M.render(M.h(M.Item, { k, busy: "", act, onMudou: async () => { mudou++; } }), r);
+    const bot = (t: string) => r.todos().find((e) => e.localName === "button" && texto(e).trim() === t);
+    return { r, bot, mudou: () => mudou };
+  };
+  try {
+    const pausada = await corposPatch({ ...chave, pausada: { em: 1, motivo: "gasto", texto: "gasto alto" } });
+    assert.ok(pausada.bot("Reativar"), "pausada mantém Reativar");
+    const des = pausada.bot("Desativar")!;
+    assert.ok(des, "pausada oferece Desativar");
+    des.click(); await ate(() => pausada.mudou() === 1);
+    assert.deepEqual(chamadas.filter((c) => c.startsWith("PATCH")), ["PATCH /api/account/chaves/k1"]);
+    assert.deepEqual(corpos.map((b) => JSON.parse(b)), [{ ativo: false }]);
+    const ativa = await corposPatch(chave);
+    ativa.bot("Desativar")!.click(); await ate(() => ativa.mudou() === 1);
+    assert.deepEqual(corpos.map((b) => JSON.parse(b)), [{ ativo: false }], "mesmo corpo da chave ativa");
+  } finally { resposta = null; }
+});

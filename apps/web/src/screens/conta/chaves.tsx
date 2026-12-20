@@ -121,7 +121,10 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
     {!trocando && <div class="chv-acoes">
       <Botao disabled={!!busy} onClick={() => setTrocando(true)}>Trocar chave</Botao>
       {k.ativo && k.pausada
-        ? <Botao disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</Botao>
+        ? <>
+          <Botao disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</Botao>
+          <Botao disabled={!!busy} onClick={() => patch({ ativo: false }, "Chave desativada")}>Desativar</Botao>
+        </>
         : <Botao disabled={!!busy} onClick={() => patch({ ativo: !k.ativo }, k.ativo ? "Chave desativada" : "Chave ativada")}>{k.ativo ? "Desativar" : "Ativar"}</Botao>}
       <BotaoPerigo cls="sm" nome={`Apagar a chave ${k.apelido}`} rotulo="Apagar" armado="Toque de novo: some agora" aviso="Some do servidor agora; o histórico de uso fica, sem a chave. Pede o Face ID. Toque de novo em 3 s." disabled={!!busy} onConfirmar={() =>
         act(`d${k.id}`, async () => { await comFaceId(() => api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`)); toast("Chave apagada"); await onMudou(); closeSheet(); })} />
