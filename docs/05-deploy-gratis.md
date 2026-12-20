@@ -71,7 +71,7 @@ npm run deploy                                                   # aplica as mig
 4. Gente nova: Conta → **Pessoas e Convidar** → e-mail e nome → **Compartilhar** o link `/#convite/<código>` (uso único, 7 dias, só para aquele e-mail; teto de 10 contas no servidor). Convidar pede Face ID.
 5. Se o Access ainda estiver ligado no painel: Zero Trust → Access → Applications → apague as aplicações do `ciclo.<sua-conta>.workers.dev`. Os secrets `ACCESS_*`/`ALLOWED_EMAILS` não são mais lidos pelo Worker (pode apagá-los).
 
-Sessão: cookie `__Host-ciclo`, deslizante de 30 dias (cada uso renova), teto de 180 dias desde o login; app fechado há mais de 7 dias pede Face ID de novo sem deslogar. Ações sensíveis (chave do Chat, convidar, apagar conta, códigos de recuperação, sair de todos) pedem Face ID dos últimos 5 min.
+Sessão: cookie `__Host-ciclo`, deslizante de 30 dias (cada uso renova), teto de 180 dias desde o login; app fechado há mais de 7 dias pede Face ID de novo sem deslogar. Ações sensíveis (cadastrar e apagar chave de API, chave do Chat, convidar, apagar conta, códigos de recuperação, sair de todos) pedem Face ID dos últimos 5 min.
 Confira em aba anônima: o app abre na tela **Entrar**; `curl -i …/api/state?date=2026-01-01` → 401 `{"code":"entrar"}`; `curl …/api/health` → ok.
 
 **4. Opcionais (podem vir depois)**

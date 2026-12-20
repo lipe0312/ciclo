@@ -88,7 +88,7 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
       <p class="tiny sub"><span class="mono">{k.mascara}</span> · impressão <span class="mono">{k.impressao}</span> · criada em {dia(k.criadoEm)} · último uso {dia(k.usadoEm)}</p>
       <p class="tiny sub num">Hoje {usd(k.gastoDia)} de {usd(k.tetoDia)} · mês {usd(k.gastoMes)} de {usd(k.tetoMes)}</p>
     </div>
-    {k.pausada && <div class="note warn" role="status"><Icon id="warn" /><span>Pausada em {quando(k.pausada.em)}: {k.pausada.texto}. Confira o uso e reative com o Face ID.</span></div>}
+    {k.ativo && k.pausada && <div class="note warn" role="status"><Icon id="warn" /><span>Pausada em {quando(k.pausada.em)}: {k.pausada.texto}. Confira o uso e reative com o Face ID.</span></div>}
     {k.alerta && !k.pausada && <div class="note warn" role="status"><Icon id="warn" /><span>{C.textoAlertaConsumo(k.apelido, k.alerta)}</span></div>}
     <form class="chv-tetos" onSubmit={(e) => { e.preventDefault(); salvarTetos(); }} noValidate>
       <div class="conta-duas">
@@ -121,7 +121,10 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
     {!trocando && <div class="chv-acoes">
       <Botao disabled={!!busy} onClick={() => setTrocando(true)}>Trocar chave</Botao>
       {k.ativo && k.pausada
-        ? <Botao disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</Botao>
+        ? <>
+          <Botao disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</Botao>
+          <Botao disabled={!!busy} onClick={() => patch({ ativo: false }, "Chave desativada")}>Desativar</Botao>
+        </>
         : <Botao disabled={!!busy} onClick={() => patch({ ativo: !k.ativo }, k.ativo ? "Chave desativada" : "Chave ativada")}>{k.ativo ? "Desativar" : "Ativar"}</Botao>}
       <BotaoPerigo cls="sm" nome={`Apagar a chave ${k.apelido}`} rotulo="Apagar" armado="Toque de novo: some agora" aviso="Some do servidor agora; o histórico de uso fica, sem a chave. Pede o Face ID. Toque de novo em 3 s." disabled={!!busy} onConfirmar={() =>
         act(`d${k.id}`, async () => { await comFaceId(() => api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}`)); toast("Chave apagada"); await onMudou(); closeSheet(); })} />
