@@ -81,3 +81,17 @@ a.hm-marco:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 .hm-resto>.hm-col>div:empty{display:none}
 .hm-resto>.stack>*+*,.hm-resto>.hm-col+.grid{margin-top:var(--gap-cartao)}
 .hm-resto .grid{align-items:start}
+
+/* #589 desktop (≥ 1100 px): a grade vira 2×2 (Hero | Métricas, Séries | Semana); as linhas se igualam e não sobra vazio */
+@media (min-width:1100px){
+  .dash>.hm-col{display:contents}
+  .dash>.hm-col>div:not(:empty){display:flex;flex-direction:column;min-width:0;margin-top:0}
+  .dash .hm-hero,.dash .hm-series{align-content:center}
+  .dash>.hm-col>div>*{flex:1 1 auto}
+  .dash>.hm-col:nth-child(1)>div:nth-child(1){grid-area:1/1}
+  .dash>.hm-col:nth-child(1)>div:nth-child(2){grid-area:2/1}
+  .dash>.hm-col:nth-child(2)>div:nth-child(1){grid-area:1/2}
+  .dash>.hm-col:nth-child(2)>div:nth-child(2){grid-area:2/2}
+}
+/* #589 médias e caminho: mesma altura lado a lado, sem vazio sob o menor */
+@media (min-width:720px){.hm-resto .grid.g2{align-items:stretch}.hm-med-g{align-items:start}}
