@@ -3,7 +3,7 @@
 // sem quebrar a leitura nem entrar na média da semana (semana.ts → pumpPorMusculo). Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MCP_ORCAMENTO_BYTES, MUSCLE_IDS } from "@ciclo/core";
+import { MCP_ORCAMENTO_BYTES, MUSCLE_IDS, periodoDoPump } from "@ciclo/core";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { pumpDoPeriodo } from "../src/semana.ts";
 
@@ -102,16 +102,24 @@ test("#341 ciclo_estado de uma semana cheia (7 treinos, pump em todos os múscul
   assert.ok(Buffer.byteLength(txt) <= MCP_ORCAMENTO_BYTES, `ciclo_estado: ${Buffer.byteLength(txt)} bytes de ${MCP_ORCAMENTO_BYTES}`);
 });
 
-test("#362 isolamento A/B: pumpDoPeriodo da conta B não inclui o pump da conta A no mesmo período", async (t) => {
+test("#362 isolamento A/B: o pump da semana inteira (seg-dom, inclusive dia depois de `date`) da conta A não aparece para a B, em pumpDoPeriodo e no MCP", async (t) => {
   t.mock.method(Date, "now", () => Date.parse(`${QUA}T20:00:00Z`));
   const env = makeEnv();
   const ana = await conta(env, "ana"), bia = await conta(env, "bia");
+  const SEX = "2026-11-20";
   await treino(ana.c, "0b7c6a2e-1d2f-4a3b-8c9d-0e1f2a3b4d01", SEG, { ombro: 0 });
+  await treino(ana.c, "0b7c6a2e-1d2f-4a3b-8c9d-0e1f2a3b4d02", SEX, { triceps: 0 }); // sexta: fora de seg-qua, dentro da semana
   await treino(bia.c, "1c8d7b3f-2e30-4b4c-9d0e-1f2a3b4c5e01", SEG, { peito: 2 });
   const uid = (id: string) => (env.DB.raw.prepare("SELECT user_id FROM session WHERE id = ?").get(id) as { user_id: string }).user_id;
   const uidA = uid("0b7c6a2e-1d2f-4a3b-8c9d-0e1f2a3b4d01"), uidB = uid("1c8d7b3f-2e30-4b4c-9d0e-1f2a3b4c5e01");
   assert.notEqual(uidA, uidB);
-  const doA = JSON.stringify(await pumpDoPeriodo(env as any, uidA, SEG, QUA)), doB = JSON.stringify(await pumpDoPeriodo(env as any, uidB, SEG, QUA));
-  assert.ok(doA.includes("ombro") && !doA.includes("peito"), doA);
-  assert.ok(doB.includes("peito") && !doB.includes("ombro"), doB);
+  const { de, ate } = periodoDoPump(QUA);
+  const chaves = async (u: string) => Object.keys(((await pumpDoPeriodo(env as any, u, de, ate)) as any).porMusculo).sort();
+  assert.deepEqual(await chaves(uidA), ["ombro", "triceps"]);
+  assert.deepEqual(await chaves(uidB), ["peito"]);
+  // o caminho do MCP (estado e revisão pedida na quarta): B só vê o dela
+  const estB = await tool(env, bia.token, "ciclo_estado", { date: QUA });
+  const revB = await tool(env, bia.token, "ciclo_contexto", { pedido: "revisao", date: QUA });
+  assert.deepEqual(Object.keys(estB.pump.porMusculo), ["peito"]);
+  assert.deepEqual(Object.keys(revB.pump.porMusculo), ["peito"]);
 });
