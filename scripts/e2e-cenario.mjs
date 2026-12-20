@@ -973,12 +973,18 @@ async function elasticoNasTelas(c) {
     const proprio = (e) => { for (; e && e !== document.body; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return true; return false; };
     for (let d = 0; d < 300; d += 10) for (const yy of [${y} + d, ${y} - d]) if ([-24, 0, 24].every((k) => { const e = document.elementFromPoint(195, yy + k); return e && !e.closest(FORA) && !proprio(e); })) return yy;
     return ${y}; })()`);
+  /** #591 a tela ainda assenta depois do 1º desenho (imagens, listas, fontes): se o layout anda entre achar o ponto livre e tocar, o toque
+   *  cai em contêiner/controle e o app (certo) não estica. Espera 5 quadros seguidos iguais: alturas da página e do .main e o topo do
+   *  1º filho do .wrap (uma lista pode andar sem mudar a altura). Vem ANTES do ponta(): crescer depois tiraria a página da borda. */
+  const assentar = async () => {
+    let ult = "", quietos = 0;
+    for (let i = 0; i < 60 && quietos < 5; i++) {
+      const h = await c.ev("new Promise((r) => requestAnimationFrame(() => { const m = document.querySelector('.app>.main'); r([document.scrollingElement.scrollHeight, m.scrollHeight, Math.round((m.querySelector('.wrap > *') ?? m).getBoundingClientRect().top)].join(':')); }))");
+      quietos = h === ult ? quietos + 1 : 0; ult = h; await sleep(30);
+    }
+  };
   /** Puxa de y0 a y1 e, com o dedo parado, lê o deslocamento do .main; depois solta. */
   const puxa = async (y0, y1) => {
-    // #591 a tela ainda assenta depois do 1º desenho (imagens, listas, fontes): se o layout anda entre achar o ponto livre e tocar, o toque
-    // cai em contêiner/controle e o app (certo) não estica. Espera a altura da página parar por 5 quadros seguidos antes de escolher o ponto
-    let ult = -1, quietos = 0;
-    for (let i = 0; i < 60 && quietos < 5; i++) { const h = await c.ev("new Promise((r) => requestAnimationFrame(() => r(document.scrollingElement.scrollHeight + ':' + document.querySelector('.app>.main').scrollHeight)))"); quietos = h === ult ? quietos + 1 : 0; ult = h; await sleep(30); }
     const p = await livre(y0); y1 += p - y0; y0 = p;
     await toque("touchStart", y0);
     for (let i = 1; i <= 6; i++) { await toque("touchMove", y0 + ((y1 - y0) * i) / 6); await sleep(16); }
@@ -1007,10 +1013,14 @@ async function elasticoNasTelas(c) {
           ok(await c.esperar("document.documentElement.classList.contains('elastico-on')", 6000), "o elástico do app não ligou");
           ok(!(await c.ev("document.documentElement.classList.contains('elastico-nativo')")), "liberou o nativo no Chrome");
           for (const fim of [false, true]) {
-            await ponta(fim);
+            await assentar(); await ponta(fim);
             let r = await puxa(fim ? 560 : 300, fim ? 400 : 460);
-            // #591 se mesmo assim o gesto não pegou, repete SÓ o gesto (uma vez), guardando o diagnóstico da 1ª na saída
-            if (!r.classe) { console.log(`  (${tela} ${fim ? "fim" : "topo"}: 1º gesto não esticou, repetindo ${JSON.stringify(r)})`); await ponta(fim); r = await puxa(fim ? 560 : 300, fim ? 400 : 460); }
+            // #591 se mesmo assim o gesto não pegou, repete SÓ o gesto (uma vez) e deixa o diagnóstico da 1ª no log e na annotation do run
+            if (!r.classe) {
+              const d = `${tela} ${fim ? "fim" : "topo"}: 1º gesto não esticou, repetindo ${JSON.stringify(r)}`;
+              console.log(`  (${d})`); console.log(`::warning title=e2e instável (navegacao)::${d}`);
+              await assentar(); await ponta(fim); r = await puxa(fim ? 560 : 300, fim ? 400 : 460);
+            }
             ok(r.classe && (fim ? r.y < -10 : r.y > 10), `${fim ? "fim" : "topo"}: não esticou (${JSON.stringify(r)})`);
             ok(await c.esperar(`(() => { const m = ${MAIN}; return !m.classList.contains('elastico') && !m.classList.contains('elastico-solta') && !m.style.getPropertyValue('--elastico'); })()`, 4000), `${fim ? "fim" : "topo"}: não voltou ao soltar`);
           }
