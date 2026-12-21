@@ -19,13 +19,15 @@ export async function regrasMedias(env: Env, uid: string): Promise<RegrasMedias>
 
 /** Muda só o que veio (completar por refeição e/ou diaVazio). Tipo ou valor errado → 400 com o campo. */
 export async function salvarRegrasMedias(env: Env, uid: string, body: unknown, now = Date.now()): Promise<RegrasMedias> {
-  const r = lerRegrasMedias(body);
+  const r = lerRegrasMedias(body, await regrasMedias(env, uid)); // #576 o ajuste do jejum é conferido contra o que já está salvo
   if (!r.ok) throw new HttpError(400, r.erro);
+  // o que o banco funde é o jejum inteiro já conferido (não o pedaço do pedido): abre e fecha andam juntos, mesmo com dois aparelhos
+  const patch = body && typeof body === "object" && "jejum" in body && r.regras.jejum ? { ...(body as object), jejum: r.regras.jejum } : body;
   // Aplica só o patch validado em uma escrita: dois aparelhos podem mudar campos distintos.
   const salvo = await env.DB.prepare(`INSERT INTO ui_pref (user_id, comida_medias, updated_at) VALUES (?1, ?2, ?3)
     ON CONFLICT(user_id) DO UPDATE SET comida_medias = json_patch(
       CASE WHEN json_valid(ui_pref.comida_medias) THEN ui_pref.comida_medias ELSE '{}' END, ?4),
-      updated_at = excluded.updated_at RETURNING comida_medias`).bind(uid, JSON.stringify(r.regras), now, JSON.stringify(body))
+      updated_at = excluded.updated_at RETURNING comida_medias`).bind(uid, JSON.stringify(r.regras), now, JSON.stringify(patch))
     .first<{ comida_medias: string }>();
   return salvo ? regrasMediasDe(JSON.parse(salvo.comida_medias)) : r.regras;
 }

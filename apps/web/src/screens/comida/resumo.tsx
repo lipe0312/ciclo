@@ -14,7 +14,8 @@ import { Seg } from "../../lib/ui/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { toast } from "../../lib/aviso/toast.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
-import { colunasDoDia, preferenciasResumo } from "./medias.ts";
+import { colunasDoDia, preferenciasResumo, regras } from "./medias.ts";
+import { AguaDoDia, JejumDoDia } from "./agua-jejum.tsx";
 import { AnelProporcao } from "./cartao-refeicao.tsx";
 import { Anel } from "../../lib/grafico/solido.tsx";
 import { faltaDoDia } from "./registro.tsx";
@@ -55,7 +56,7 @@ function PorRefeicao({ dia }: { dia: string }) {
 
 /** O cartão do resumo. `refEl` deixa a faixa compacta saber quando ele saiu da tela. */
 export function ResumoDia({ dia, refEl }: { dia: string; refEl: Ref<HTMLElement> }) {
-  const d = calc().diet, t = foodTotals(dia), mostrar = preferenciasResumo();
+  const d = calc().diet, t = foodTotals(dia), mostrar = preferenciasResumo(), jejum = regras().jejum;
   const { f } = faltaDoDia(dia);
   const batida = !f.sugestoes.length;
   // #529 troca seca: o resumo não remonta (o anel não enche de novo), então o balão aberto do anel/colunas fecha sozinho com o dia, também por teclado
@@ -77,6 +78,8 @@ export function ResumoDia({ dia, refEl }: { dia: string; refEl: Ref<HTMLElement>
           {batida ? <>Proteína batida{f.kcal ? `; faltam ~${fmt(f.kcal)} kcal para a meta` : ""}. O resto é livre.</>
             : <>Faltam {fmt(f.prot)} g de proteína{f.kcal ? ` e ~${fmt(f.kcal)} kcal` : ""}.</>}
         </Dica>
+        {dia === today && mostrar.agua && <AguaDoDia />}
+        {dia === today && jejum?.ativo && <JejumDoDia jejum={jejum} />}
       </div>
     </div>
     {mostrar.porRef && <PorRefeicao dia={dia} />}

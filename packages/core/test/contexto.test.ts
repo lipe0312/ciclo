@@ -47,6 +47,7 @@ const CAMPOS: Record<Pedido, string[]> = {
   comida: ["media", "hoje", "refeicoesFaltando", "metas"],
   recap: ["media", "hoje", "refeicoesFaltando", "metas"],
   revisao: ["volume", "cargas", "proximasCargas", "aderencia", "medidas"],
+  refeicao: ["hoje", "faltam", "salvas", "frequentes", "como"], // #577
 };
 
 test("contexto: cada pedido traz o objetivo e o método primeiro, só os seus campos e cabe no teto de tokens", () => {

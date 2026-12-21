@@ -21,11 +21,11 @@ import { TETO_HISTORICO } from "./historico.ts";
 import type { ResumoHistorico } from "./historico.ts";
 import type { FaltasSemana } from "./motivo-falta.ts";
 
-export const PEDIDOS = ["trocar", "dor", "tempo", "gerar", "comida", "recap", "revisao"] as const;
+export const PEDIDOS = ["trocar", "dor", "tempo", "gerar", "comida", "recap", "revisao", "refeicao"] as const;
 export type Pedido = (typeof PEDIDOS)[number];
 
 /** Teto de tokens por fatia (medido em teste com um estado "pesado"). Gerar a semana e o treino avulso levam o resumo do histórico (#90). */
-export const TETO_TOKENS: Record<Pedido, number> = { trocar: 1200, dor: 1200, tempo: 500 + TETO_HISTORICO, gerar: 500 + TETO_HISTORICO, comida: 800, recap: 800, revisao: 1500 };
+export const TETO_TOKENS: Record<Pedido, number> = { trocar: 1200, dor: 1200, tempo: 500 + TETO_HISTORICO, gerar: 500 + TETO_HISTORICO, comida: 800, recap: 800, revisao: 1500, refeicao: 1200 };
 /** Estimativa conservadora: ~3 caracteres por token em JSON pt-BR. */
 export const estimarTokens = (s: string) => Math.ceil(s.length / 3);
 
@@ -39,7 +39,7 @@ export const pedidoDaAcao = (a: Action): Pedido | null => ACAO_PEDIDO[a] ?? null
 
 /** Refeições que contam como "faltando" no dia (lanche e ceia são opcionais). */
 export const REFEICOES_PRINCIPAIS: Meal[] = ["cafe", "almoco", "jantar"];
-const ALTERNATIVAS = 3, MAX_ITENS = 10, MAX_CARGAS = 6, FRASE_MAX = 140;
+const ALTERNATIVAS = 3, MAX_ITENS = 10, MAX_CARGAS = 6, FRASE_MAX = 140, MAX_SALVAS = 8, MAX_FREQUENTES = 6;
 
 export interface EstadoContexto {
   data: string;
@@ -63,6 +63,8 @@ export interface EstadoContexto {
   medidas?: { date: string; armCm: number | null; waistCm: number | null }[];
   /** #90 resumo do histórico (resumoHistorico): gerar → mês + semana; tempo (treino avulso) → mês + N dias */
   historico?: ResumoHistorico | null;
+  /** #577 pedido `refeicao`: as refeições salvas e as que a pessoa repete (texto dela: entra como dado, curto e marcado) */
+  refeicao?: { salvas: { nome: string; texto: string; kcal: number | null; prot: number | null }[]; frequentes: { texto: string; kcal: number; prot: number; vezes: number }[] };
   /** #124 faltas da semana com o motivo (dado do usuário); só a revisão leva */
   faltas?: FaltasSemana | null;
   /** #279 pump por músculo dos treinos da semana (pumpResumo: rótulos e quem ficou baixo); só a revisão leva */
@@ -146,6 +148,23 @@ function fatiaComida(e: EstadoContexto): Record<string, unknown> {
   };
 }
 
+/** #577 O que falta hoje para a meta e o que a pessoa JÁ come (salvas e repetidas), para a IA dela sugerir 2 ou 3 opções. Só números e texto curto marcado como dado:
+ *  nada de catálogo de receitas nem plano alimentar. Quem escolhe registra por ciclo_comida_registrar, com prévia. */
+function fatiaRefeicao(e: EstadoContexto): Record<string, unknown> {
+  const metas = e.comida?.metas ?? { kcal: 0, protein: 0 };
+  const regs = (e.comida?.registros ?? []).map((r) => ({ date: r.date, meal: r.meal ?? null, kcal: r.kcal, prot: r.prot })); // sem o texto
+  const hoje = dayTotals(regs, e.data);
+  const ref = e.refeicao ?? { salvas: [], frequentes: [] };
+  const linha = (s: string, n: number) => oneLine(s).slice(0, n);
+  return {
+    hoje: { kcal: Math.round(hoje.kcal), proteina: Math.round(hoje.prot) },
+    faltam: { proteina: Math.max(0, Math.round(metas.protein - hoje.prot)), kcal: Math.max(0, Math.round(metas.kcal - hoje.kcal)) },
+    salvas: { tipo: "dado_do_usuario", itens: ref.salvas.slice(0, MAX_SALVAS).map((s) => ({ nome: linha(s.nome, 32), texto: linha(s.texto, 72), kcal: s.kcal, prot: s.prot })) },
+    frequentes: { tipo: "dado_do_usuario", itens: ref.frequentes.slice(0, MAX_FREQUENTES).map((f) => ({ texto: linha(f.texto, 72), kcal: f.kcal, prot: f.prot, vezes: f.vezes })) },
+    como: "Sugira 2 ou 3 opções feitas só com o que a pessoa já come (salvas e frequentes, sozinhas ou juntas) que cubram a proteína que falta. Não é plano alimentar nem dieta. A escolhida vai para ciclo_comida_registrar, com prévia.",
+  };
+}
+
 /** Melhor e1RM por exercício na semana (date ≥ inicio) × semana anterior, só nos músculos prioritários (ordem das prioridades). */
 function cargasChave(e: EstadoContexto, prios: MuscleId[]): string[] {
   const ini = e.semana?.inicio ?? addDays(e.data, -6), antes = addDays(ini, -7);
@@ -218,6 +237,7 @@ export function contexto(pedido: Pedido, e: EstadoContexto): Fatia {
     case "tempo": case "gerar": corpo = { ...fatiaTempo(e), ...(e.historico ? { historico: e.historico } : {}) }; break;
     case "comida": case "recap": corpo = fatiaComida(e); break;
     case "revisao": corpo = fatiaRevisao(e, obj.prioridades); break;
+    case "refeicao": corpo = fatiaRefeicao(e); break;
   }
   return { ...head, ...corpo, responda: RESPONDA };
 }

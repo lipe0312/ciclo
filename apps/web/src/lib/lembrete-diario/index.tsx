@@ -3,7 +3,7 @@
 // Nada aqui bloqueia a tela: dá para ir direto registrar comida e o recap volta no próximo acesso até concluir ou pular.
 import { useEffect } from "preact/hooks";
 import { C, S, today } from "../store/index.ts";
-import { D, bootDiario, hojeDiario, recapPendente, respostaTreino, responderTreino, snooze } from "../diario/estado.ts";
+import { D, soAgua, bootDiario, hojeDiario, recapPendente, respostaTreino, responderTreino, snooze } from "../diario/estado.ts";
 import { diaDe, garantirSemana } from "../../screens/semana/estado.ts";
 import { go } from "../roteador/index.ts";
 import { Icon } from "../ui/index.tsx";
@@ -25,7 +25,7 @@ export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
   const r = C.entradaDoDia({
     hoje, hora: hourNow(), recap: recapPendente(), snoozedOn: D.reminder.snoozedOn,
     diaSemTreino: dia?.status === "livre", respostaTreino: respostaTreino(hoje), treinouHoje: !!(S.session || S.week.attendance[today] === "fui"),
-    checkinHoje: !!(S.week.checkins[hoje] ?? D.checkins[hoje]), checkoutOntem: !!D.checkouts[C.lastDays(hoje, 2)[0]], checkoutHoje: !!D.checkouts[hoje],
+    checkinHoje: !!(S.week.checkins[hoje] ?? D.checkins[hoje]), checkoutOntem: !!D.checkouts[C.lastDays(hoje, 2)[0]] && !soAgua(D.checkouts[C.lastDays(hoje, 2)[0]]), checkoutHoje: !!D.checkouts[hoje] && !soAgua(D.checkouts[hoje]), // #576 só água não é check-out
   });
   if (!r || location.hash.split("?")[0] === r.href) return null; // já está na tela que a faixa abriria
   if (r.kind === "recap" && naTelaDoDiario(location.hash)) return null; // no Diário o cartão do recap já aparece no topo

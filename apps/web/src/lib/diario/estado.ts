@@ -30,6 +30,8 @@ export const D = {
   sel: today,
 };
 
+/** #576 A linha criada só pelo +250 ml da Comida (origem "resumo", a água é o ÚNICO dado: "treinou", nota, humor etc. vazios): não conta como check-out feito para o lembrete. */
+export const soAgua = (c: Checkout | undefined) => !!c && c.source === "resumo" && c.waterMl != null && c.trained == null && c.cardio == null && c.alcoholReported == null && c.smoke == null && c.caffeineLate == null && c.mood == null && c.sleptWell == null && !c.note && !c.motivoFalta;
 export const emptyCheckout = (date: string): Checkout => ({ date, trained: null, cardio: null, waterMl: null, alcohol: null, smoke: null, smokeQty: null, caffeineLate: null, mood: null, sleptWell: null, note: null, motivoFalta: null });
 /** check-in do dia: a semana do /api/state manda; o resto vem do Diário. */
 export const checkinOf = (d: string): CheckinVals | undefined => S.week.checkins[d] ?? D.checkins[d];

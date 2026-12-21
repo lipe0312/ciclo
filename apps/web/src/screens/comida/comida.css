@@ -13,6 +13,15 @@
 .cm-lista li{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
 .cm-sis{display:grid;gap:var(--sp-2);padding:6px 2px}
 .cm-vazio{padding:var(--sp-2) 0}
+/* #576 água (+250 ml) e janela de jejum no resumo: só existem com o interruptor ligado */
+.cm-res-agua{display:grid;gap:var(--sp-1)}
+.cm-res-agua p,.cm-res-jejum{margin:0}
+.cm-res-agua-a{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);min-width:0}
+.cm-res-agua-a .botao{white-space:nowrap;padding-inline:var(--sp-2)}
+/* #575 linha discreta "Salvar como refeição?" depois da 3ª repetição igual */
+.cm-salvar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-1) var(--sp-3);padding:0 2px}
+.cm-salvar p{margin:0}
+.cm-salvar-a{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
 /* #529 só a fala que acabou de chegar entra animada; o que já estava lá (e a troca de dia) aparece seco, sem re-entrada */
 @media (prefers-reduced-motion:no-preference){
   .cm-thread>li.cm-nova{animation:cm-entra var(--t-slide) var(--mola-slide) both}
@@ -23,7 +32,7 @@
 .cm-sug-fim{margin-top:auto;padding-top:var(--sp-3)}
 /* #545 uma fileira só, como no preview (sugestões + "Não comi"): nunca 2 linhas nem rolagem lateral (decisao-comida §3). Cada chip tem a largura do texto
    (13 px); só se a soma passar da largura o mais longo encolhe com reticências, e o texto inteiro fica no rótulo (title). */
-.cm-fileira{flex-wrap:nowrap;gap:var(--sp-2)}
+.cm-fileira{flex-wrap:wrap;gap:var(--sp-2)} /* #575 largura natural: o chip quebra para a 2ª linha em vez de cortar o texto com reticências (só um nome maior que a tela encolhe) */
 .cm-fileira .cv-chip{flex:0 1 auto;gap:var(--sp-1);padding:0 12px;font-size:13px}
 .cm-fileira .cv-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-fileira .cv-chip.marcado{background:var(--sup-3);border-color:var(--acc)}
