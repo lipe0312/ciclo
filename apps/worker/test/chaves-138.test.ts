@@ -180,6 +180,27 @@ test("disjuntor: gasto rápido em 10 min pausa a chave, registra o motivo e só 
   assert.equal((await usar(env, uid, 0.01, agora + 1)).ok, true);
 });
 
+test("desativar uma chave pausada limpa a pausa (inativa, não 'inativa e pausada'); reativar segue pedindo Face ID", async (t) => {
+  let agora = T0;
+  t.mock.method(Date, "now", () => agora);
+  const env = envConta({ KEK_V1: KEK });
+  const d = await treino(env);
+  const h = { headers: { Cookie: d.cookie } };
+  provedorFalso();
+  const k = (await call(env, "POST", "/api/account/chaves", { ...h, body: nova({ tetoDia: 1, tetoMes: 10 }) })).data.chave;
+  const uid = uidDe(env, k.id);
+  await usar(env, uid, 0.3, agora); await usar(env, uid, 0.3, agora + 60_000);
+  await comChaveDoUsuario(env, uid, "openai", () => 0.01, async () => ({ valor: 1 }), agora + 120_000);
+  assert.ok(linhaK(env, k.id).pausada_em != null, "pré-condição: pausada");
+  const des = await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: false } });
+  assert.equal(des.status, 200, "desativar vale com a sessão normal");
+  assert.equal(des.data.chave.pausada, null);
+  const l = linhaK(env, k.id);
+  assert.equal(l.ativo, 0); assert.equal(l.pausada_em, null); assert.equal(l.pausa_motivo, null);
+  agora += 10 * 60_000; // sem Face ID recente
+  assert.equal((await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: true } })).status, 403, "reativar pede Face ID");
+});
+
 test("disjuntor: rajada de chamadas em 10 min (abaixo do rate limit por minuto) pausa a chave", async () => {
   const env = makeEnv({ KEK_V1: KEK });
   provedorFalso();

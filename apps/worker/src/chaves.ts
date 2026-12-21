@@ -276,6 +276,8 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     }
     if (has("ativo")) { if (typeof b.ativo !== "boolean") throw new HttpError(400, "ativo deve ser true|false"); ativo = b.ativo ? 1 : 0; }
     const reativa = b.ativo === true && r.pausada_em != null;
+    // #597 desativar uma chave pausada também limpa a pausa: fica "inativa", nunca "inativa e pausada"
+    const limpaPausa = reativa || (b.ativo === false && r.pausada_em != null);
     const ativa = b.ativo === true && (!r.ativo || reativa);
     exigirProva(u, provaExigida({ ativa, sobeTeto: !!plano?.sobe, ajuste: has("apelido") || has("modelo") || has("esforco") }), now);
     const tetos = plano?.agora ?? { dia: r.teto_dia, mes: r.teto_mes };
@@ -295,7 +297,7 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
           teto_dia_pend = ?9, teto_mes_pend = ?10, pend_vale_em = ?11, pausada_em = CASE WHEN ?12 THEN NULL ELSE pausada_em END, pausa_motivo = CASE WHEN ?12 THEN NULL ELSE pausa_motivo END
         WHERE id = ?1 AND user_id = ?2 AND apelido = ?13 AND modelo IS ?14 AND esforco = ?15 AND teto_dia = ?16 AND teto_mes = ?17 AND ativo = ?18
           AND teto_dia_pend IS ?19 AND teto_mes_pend IS ?20 AND pend_vale_em IS ?21 AND pausada_em IS ?22 RETURNING id`)
-        .bind(r.id, u.id, apelido, modelo, esforco, tetos.dia, tetos.mes, ativo, pend?.dia ?? null, pend?.mes ?? null, pend?.valeEm ?? null, reativa ? 1 : 0,
+        .bind(r.id, u.id, apelido, modelo, esforco, tetos.dia, tetos.mes, ativo, pend?.dia ?? null, pend?.mes ?? null, pend?.valeEm ?? null, limpaPausa ? 1 : 0,
           r.apelido, r.modelo, r.esforco, r.teto_dia, r.teto_mes, r.ativo, r.teto_dia_pend, r.teto_mes_pend, r.pend_vale_em, r.pausada_em),
       ...ev,
     ]);
