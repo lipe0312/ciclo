@@ -21,6 +21,11 @@ interface Convite { id: string; email: string | null; nome: string | null; reset
 interface Registro { acao: C.AcaoAdmin; alvo: string | null; em: number }
 interface Fase { id: string; nome: string; teto: number; inicio: string; fimTestes: string | null; aberta: boolean }
 interface People { alertaEscritasPct?: number | null; fase: Fase | null; vagas: C.VagasFase; motivo: string | null; people: Pessoa[]; invites: Convite[]; log: Registro[]; separada?: boolean }
+/** #348 Por que a releitura silenciosa parou: Face ID (403 reauth ou 401 faceid), sessão vencida (401 entrar) ou aceite pendente (403 aceite). */
+export function motivoParada(e: HttpError): "faceid" | "entrar" | "aceite" {
+  const c = (e.data as { code?: string } | null)?.code;
+  return c === "entrar" ? "entrar" : c === "aceite" ? "aceite" : "faceid";
+}
 interface Gerado { codigo: string; link: string; para?: string }
 const dataBr = (d: string | null) => (d ? d.split("-").reverse().join("/") : "sem data");
 
@@ -92,8 +97,8 @@ export function Pessoas() {
   const [emailAdm, setEmailAdm] = useState("");
   const ger = useRef(criarGeracao());
   const [pctVivo, setPctVivo] = useState<number | null | undefined>(undefined);
-  const [semFaceId, setSemFaceId] = useState(false);
-  const load = async () => { ger.current.nova(); const r = await comFaceId(() => api<People>("GET", "/api/account/people")); ger.current.nova(); setPctVivo(undefined); setSemFaceId(false); setPpl(r); };
+  const [semFaceId, setSemFaceId] = useState<"faceid" | "entrar" | "aceite" | null>(null);
+  const load = async () => { ger.current.nova(); const r = await comFaceId(() => api<People>("GET", "/api/account/people")); ger.current.nova(); setPctVivo(undefined); setSemFaceId(null); setPpl(r); };
   useEffect(() => { load().catch((e) => setErro(erroPasskey(e) || "Não deu para carregar as pessoas. Confirme com o Face ID e tente de novo.")); }, []);
   // #284 faixa de cota viva, só quando a pessoa volta à aba (visível/focus/online, janela de 1 s): sem intervalo, para não manter a sessão
   // admin "ativa" (#288). Só o percentual muda (sem trocar a lista nem os campos em edição); sem reauth/401 a agenda para.
@@ -104,8 +109,11 @@ export function Pessoas() {
     const ag = criarAgenda({
       conferir: async () => {
         const vale = ger.current.iniciar();
-        try { const r = await apiQuieto<People>("GET", "/api/account/people"); if (vivo && vale()) { setPctVivo(r.alertaEscritasPct ?? null); setSemFaceId(false); } return "igual"; }
-        catch (e) { if (e instanceof HttpError && (e.status === 401 || e.status === 403)) { if (vivo) setSemFaceId(true); return "parar"; } return "falhou"; }
+        try { const r = await apiQuieto<People>("GET", "/api/account/people"); if (vivo && vale()) { setPctVivo(r.alertaEscritasPct ?? null); setSemFaceId(null); } return "igual"; }
+        catch (e) {
+          if (e instanceof HttpError && (e.status === 401 || e.status === 403)) { if (vivo) setSemFaceId(motivoParada(e)); return "parar"; }
+          return "falhou";
+        }
       },
       oculta: () => document.hidden, agora: () => Date.now(),
       setIntervalo: () => 0, limparIntervalo: () => {},
@@ -146,7 +154,9 @@ export function Pessoas() {
         {!C.emailValido(emailAdm) && busy !== "adm" && <p id="pp-adm-falta" class="tiny sub" role="note">Informe o e-mail da conta de administração para separar.</p>}
       </form>
     </Cartao>}
-    {semFaceId && <p class="tiny sub" role="note">Confirme com o Face ID para atualizar a faixa de escritas.</p>}
+    {semFaceId === "faceid" && <p class="tiny sub" role="note">Confirme com o Face ID para atualizar a faixa de escritas.</p>}
+    {semFaceId === "entrar" && <p class="small sub" role="note">Sua sessão expirou. <a class="link44 tx" href="#entrar?volta=%23conta%2Fpessoas">Entrar de novo</a></p>}
+    {semFaceId === "aceite" && <p class="small sub" role="note">Aceite os termos e a privacidade atualizados para continuar. <a class="link44 tx" href="#entrar?modo=aceite&volta=%23conta%2Fpessoas">Ver e aceitar</a></p>}
     {alertaCota && <div class="note" role="status" style="margin-bottom:var(--sp-3)"><Icon id="warn" />{alertaCota}</div>}
     {ppl.fase && <CartaoFase fase={ppl.fase} vagas={ppl.vagas} onSalvo={load} />}
     <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-conv">

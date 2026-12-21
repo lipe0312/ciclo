@@ -320,6 +320,15 @@ test("people.separada: false antes da troca; true depois, mesmo com a linha cont
   assert.equal(r.data.log.length, 50);
   assert.ok(!r.data.log.some((l: any) => l.acao === "conta_admin_criada"), "a linha saiu do log");
   assert.equal(r.data.separada, true);
-  // a conta de treino (outro user_id) não herda
-  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM admin_log WHERE acao = 'conta_admin_criada' AND user_id <> ?").get(adminId).n, 0);
+});
+
+test("people.separada é por conta: conta_admin_criada de OUTRA conta não conta para quem chama (falha sem WHERE user_id)", async () => {
+  const env = envConta();
+  const d = await dono(env, "Dono Fictício");
+  const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const biaId = await uidDe(env, bia.cookie);
+  env.DB.raw.prepare("INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES (?, 'conta_admin_criada', NULL, ?)").run(biaId, Date.now());
+  const r = await call(env, "GET", "/api/account/people", { user: d.cookie });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.data.separada, false, "a linha da conta B não vale para a conta A");
 });

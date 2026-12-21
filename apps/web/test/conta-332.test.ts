@@ -27,13 +27,15 @@ before(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("#268 papel: 403 conta_admin liga a flag; logout/login/cadastro/recuperação desligam (sessão nova descobre o papel de novo)", async () => {
-  resposta = () => Response.json({ error: "x", code: "conta_admin" }, { status: 403 });
-  await M.api("GET", "/api/state").catch(() => {});
-  assert.equal(M.souContaAdmin(), true);
-  resposta = () => Response.json({ ok: true });
-  await M.api("POST", "/auth/logout", {});
-  assert.equal(M.souContaAdmin(), false, "logout limpa a flag");
+test("#268 papel: 403 conta_admin liga a flag; logout, login, cadastro e recuperação desligam (sessão nova descobre o papel de novo)", async () => {
+  for (const rota of ["/auth/logout", "/auth/login", "/auth/register", "/auth/recover"]) {
+    resposta = () => Response.json({ error: "x", code: "conta_admin" }, { status: 403 });
+    await M.api("GET", "/api/state").catch(() => {});
+    assert.equal(M.souContaAdmin(), true, `liga antes de ${rota}`);
+    resposta = () => Response.json({ ok: true });
+    await M.api("POST", rota, {});
+    assert.equal(M.souContaAdmin(), false, `${rota} limpa a flag`);
+  }
 });
 
 test("#268 a administração não monta a barra de treino nem o lembrete, e só enxerga Conta e Mais", () => {
@@ -55,10 +57,13 @@ test("#268 Conta: 'Mais' como Voltar só com Primeiros passos pendente; o '‹ C
   assert.match(ler("screens/conta/conta.css"), /@container casca \(min-width:820px\)\{\.conta-detalhe \.conta-voltar\{display:none\}\}/);
 });
 
-test("#332 casca larga: lista e detalhe rolam cada um na altura toda (a lateral não termina no meio da página)", () => {
-  const css = ler("app.css");
-  assert.match(css, /\.mestre-detalhe\{[^}]*height:calc\(100dvh - var\(--casca-topo,180px\)\)[^}]*align-items:stretch\}/);
-  assert.match(css, /\.mestre-detalhe>\*\{min-height:0;overflow-y:auto/);
+test("#332 a lateral (.side) é sticky no topo e com a altura da janela: não termina no meio da página", () => {
+  const css = ler("lib/lateral/lateral.css");
+  const m = css.match(/\.side\{([^}]*)\}/);
+  assert.ok(m, "regra .side não achada");
+  assert.match(m![1], /position:sticky/);
+  assert.match(m![1], /top:0/);
+  assert.match(m![1], /height:100dvh/);
 });
 
 test("#332 Sobre: os dois links têm alvo de 44 px (flex + min-height do toque)", () => {

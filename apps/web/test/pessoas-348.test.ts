@@ -22,12 +22,13 @@ const disparar = (alvo: string, t: string) => [...(ouvintes.get(chave(alvo, t)) 
 const total = () => [...ouvintes.values()].reduce((n, s) => n + s.size, 0);
 
 let chamadas = 0;
-let modo: "ok" | "401" | "403" = "ok";
+let modo: "ok" | "401" | "403" | "aceite" = "ok";
 g.fetch = async (path: string) => {
   if (path !== "/api/account/people") return Response.json({ ok: true });
   chamadas++;
   if (chamadas > 1 && modo === "401") return Response.json({ error: "entre", code: "entrar" }, { status: 401 });
   if (chamadas > 1 && modo === "403") return Response.json({ error: "faceid", code: "reauth" }, { status: 403 });
+  if (chamadas > 1 && modo === "aceite") return Response.json({ error: "aceite", code: "aceite" }, { status: 403 });
   return Response.json({ fase: null, vagas: { texto: "1 de 5 vagas", pendentes: 0, livres: 4, cheio: false }, motivo: null, alertaEscritasPct: 10, separada: true,
     people: [{ id: "p1", nome: "Dona", role: "owner", espelhoAutorizado: false, createdAt: 1, lastSeenAt: 1, eu: true }], invites: [], log: [] });
 };
@@ -93,21 +94,36 @@ test("401 na releitura vira 'parar' e NÃO leva a #entrar sem ação da pessoa; 
     disparar("win", "focus");
     await ate(() => chamadas >= 2); await tick(); await tick();
     assert.equal(nav.loc.hash, "#conta/pessoas", "continua em Pessoas");
-    assert.match(texto(r), /Face ID/, "a faixa pede o Face ID na tela");
+    assert.match(texto(r), /sessão expirou.*Entrar de novo/, "sessão vencida: mensagem com ação para entrar");
+    assert.doesNotMatch(texto(r), /Confirme com o Face ID/);
     avancar(5000); disparar("win", "focus"); await tick(); await tick();
     assert.equal(chamadas, 2, "encerrada: não repete");
     M.render(null, r);
   } finally { fim(); }
 });
 
-test("403 reauth na releitura vira 'parar' (sem repetir)", async () => {
+test("403 reauth na releitura vira 'parar' (sem repetir) e pede o Face ID", async () => {
   const { r, avancar, fim } = await abrir();
   try {
     modo = "403"; avancar(5000); g.document.hidden = false;
     disparar("win", "focus");
     await ate(() => chamadas >= 2); await tick(); await tick();
+    assert.match(texto(r), /Confirme com o Face ID/);
+    assert.equal(nav.loc.hash, "#conta/pessoas");
     avancar(5000); disparar("win", "focus"); await tick(); await tick();
     assert.equal(chamadas, 2);
+    M.render(null, r);
+  } finally { fim(); }
+});
+
+test("403 aceite na releitura: pede para aceitar os termos, sem redirecionar sozinho", async () => {
+  const { r, avancar, fim } = await abrir();
+  try {
+    modo = "aceite"; avancar(5000); g.document.hidden = false;
+    disparar("win", "focus");
+    await ate(() => chamadas >= 2); await tick(); await tick();
+    assert.match(texto(r), /Aceite os termos.*Ver e aceitar/);
+    assert.equal(nav.loc.hash, "#conta/pessoas", "não foi para #entrar");
     M.render(null, r);
   } finally { fim(); }
 });
