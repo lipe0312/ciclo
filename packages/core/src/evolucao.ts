@@ -20,6 +20,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00
 const diffDays = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / DAY);
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 const r2 = (n: number) => Math.round(n * 100) / 100;
+const r1 = (n: number) => Math.round(n * 10) / 10;
 const minS = (a: string, b: string) => (a < b ? a : b);
 const p2 = (n: number) => String(n).padStart(2, "0");
 
@@ -172,6 +173,8 @@ export interface EvolucaoOpts {
   /** metas do objetivo: o sinal diz a direção (+ ganhar, − perder, 0 manter) */
   objetivo: { bracoCm: number; cinturaCm: number; pesoKg: number };
   metaProteina: number; metaKcal: number;
+  /** #610 meta de séries por semana de cada músculo (o plano da pessoa); sem ela a linha do músculo não tem meta nem porcentagem */
+  metaSemanal?: Readonly<Record<string, number>>;
   nome?: (exerciseId: string) => string;
 }
 
@@ -181,11 +184,25 @@ export interface SerieEvo extends Cob {
   cobertura: Cob[];
   valor: number | null; anterior: number | null; comeco: number | null; difAnterior: number | null; difComeco: number | null;
 }
+/** #610 Um músculo no período: séries por barra, total, média por semana, meta proporcional e o e1RM dos exercícios dele. */
+export interface MusculoEvo {
+  muscle: string;
+  /** séries por barra (a soma da barra), o total do período em `valor` e a comparação com o período anterior e com o começo */ s: SerieEvo;
+  total: number;
+  /** semanas do período: a Semana vale 1, o resto são os dias decorridos ÷ 7 (nunca menos de 1) */ semanas: number;
+  /** séries por semana (total ÷ semanas); null sem série no período */ mediaSemanal: number | null;
+  /** a média por semana separada em 1ª vez (séries do 1º dia de treino da semana) e 2ª vez (dos outros dias) */ primeira: number; segunda: number;
+  /** séries por semana que o plano pede (0 = sem meta) */ meta: number;
+  /** a meta proporcional aos dias do período (Semana: a semana inteira) */ metaPeriodo: number;
+  /** total ÷ meta do período, em %; null sem série ou sem meta (nunca 0% inventado) */ pctMeta: number | null;
+  /** até 2 exercícios do músculo com e1RM no período */ e1rm: { exerciseId: string; s: SerieEvo; recorde: boolean; valorRecorde: number | null }[];
+}
 export type Aba = "treino" | "comida" | "saude" | "corpo";
 export interface Conquista { id: string; aba: Aba; texto: string }
 export interface EvolucaoView {
   janela: JanelaEvo; baldes: Balde[]; comeco: Intervalo | null;
-  treino: { dias: SerieEvo; series: { muscle: string; s: SerieEvo }[]; freq2: SerieEvo; e1rm: { exerciseId: string; muscle: string; s: SerieEvo; recorde: boolean; valorRecorde: number | null }[]; cardio: SerieEvo; semanasSeguidas: number; temDados: boolean };
+  treino: { dias: SerieEvo; freq2: SerieEvo; e1rm: { exerciseId: string; muscle: string; s: SerieEvo; recorde: boolean; valorRecorde: number | null }[]; cardio: SerieEvo; semanasSeguidas: number; temDados: boolean };
+  musculos: { linhas: MusculoEvo[]; temDados: boolean };
   comida: { kcal: SerieEvo; prot: SerieEvo; protDias: SerieEvo; bebida: SerieEvo; temDados: boolean };
   saude: { agua: SerieEvo; sono: SerieEvo; alcoolDias: SerieEvo; alcoolMl: SerieEvo; alcoolKcal: SerieEvo; temDados: boolean };
   corpo: { peso: SerieEvo; braco: SerieEvo; cintura: SerieEvo; ombro: SerieEvo; temDados: boolean };
@@ -261,9 +278,6 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const marcados = new Set([...R.sessoes, ...R.presenca.map((p) => p.date)]);
   const regT = (iv: Intervalo) => conta(marcados, iv);
   const dias = serie((iv) => { const r = regT(iv); return { v: conta(treinou, iv), reg: r, media: r }; });
-  const series = o.prioridades.filter((m) => (MUSCLE_IDS as readonly string[]).includes(m)).map((m) => ({
-    muscle: m, s: serie((iv) => { const r = regT(iv); return { v: R.sets.filter((x) => x.muscle === m && dentro(x.date, iv) && finite(x.n) && x.n > 0).reduce((a, x) => a + x.n, 0), reg: r, media: r }; }),
-  }));
   const pct2 = (seg: string) => {
     const fim = addDays(seg, 6), por = new Map<string, Set<string>>();
     for (const x of R.sets) if (x.date >= seg && x.date <= fim && x.n > 0) { const s = por.get(x.muscle) ?? new Set<string>(); s.add(x.date); por.set(x.muscle, s); }
@@ -290,7 +304,7 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   }
   const pri = (m: string) => { const i = o.prioridades.indexOf(m); return i < 0 ? 99 : i; };
   const chaves = [...porEx].filter(([, e]) => e.barras.size >= 2).sort(([a, x], [b, y]) => pri(x.muscle) - pri(y.muscle) || y.barras.size - x.barras.size || (a < b ? -1 : 1)).slice(0, 3);
-  const e1rm = chaves.map(([exerciseId, e]) => {
+  const e1rmDe = (exerciseId: string, muscle: string) => {
     const s = serie((iv) => { const vs = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, iv) && finite(x.e1rm)).map((x) => x.e1rm); return { v: vs.length ? r2(Math.max(...vs)) : null, reg: vs.length, media: vs.length }; });
     // #414 arredonda uma vez, a 0,1 (e1rmBateRecorde): o valor cru do período, não o `s.valor` já em 0,01
     const doPeriodo = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, j.base) && finite(x.e1rm));
@@ -304,8 +318,37 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
       const topo = Math.max(...vs);
       return e1rmBateRecorde(topo, R.recordeAntes(exerciseId, j.base.inicio, g)) ? [topo] : [];
     });
-    return { exerciseId, muscle: e.muscle, s, recorde: bateram.length > 0, valorRecorde: bateram.length ? r2(Math.max(...bateram)) : null };
+    return { exerciseId, muscle, s, recorde: bateram.length > 0, valorRecorde: bateram.length ? r2(Math.max(...bateram)) : null };
+  };
+  const e1rm = chaves.map(([exerciseId, e]) => e1rmDe(exerciseId, e.muscle));
+
+  // ---------- #610 músculos: as séries de cada um por barra, do mesmo dado (uma passada, sem consulta por músculo) ----------
+  const conhecido = (m: string) => (MUSCLE_IDS as readonly string[]).includes(m);
+  const setsValidos = R.sets.filter((x) => conhecido(x.muscle) && finite(x.n) && x.n > 0);
+  const nasJanela = setsValidos.filter((x) => dentro(x.date, atual)).map((x) => x.muscle);
+  const ordemMus = [...new Set([...o.prioridades.filter(conhecido), ...nasJanela])];
+  const musculos: MusculoEvo[] = ordemMus.map((muscle) => {
+    const meus = setsValidos.filter((x) => x.muscle === muscle);
+    const s = serie((iv) => { const r = regT(iv); return { v: meus.filter((x) => dentro(x.date, iv)).reduce((a, x) => a + x.n, 0), reg: r, media: r }; });
+    const iv = j.periodo === "tudo" ? atual : j.base, dd = diffDays(iv.inicio, iv.fim) + 1;
+    const semExato = j.periodo === "semana" ? 1 : Math.max(1, dd / 7), total = s.valor ?? 0;
+    // 1ª vez = séries do 1º dia de treino do músculo na semana; 2ª vez = dos outros dias (somadas e divididas pelas semanas do período)
+    const porSemana = new Map<string, Map<string, number>>();
+    for (const x of meus) if (dentro(x.date, iv)) { const w = mondayOf(x.date), dias = porSemana.get(w) ?? new Map<string, number>(); dias.set(x.date, (dias.get(x.date) ?? 0) + x.n); porSemana.set(w, dias); }
+    let prim = 0;
+    for (const dias of porSemana.values()) prim += dias.get([...dias.keys()].sort()[0]) ?? 0;
+    const metaSem = finite(o.metaSemanal?.[muscle]) && o.metaSemanal![muscle] > 0 ? Math.round(o.metaSemanal![muscle]) : 0;
+    const metaPeriodo = Math.round(metaSem * semExato), media = total > 0 ? r1(total / semExato) : null;
+    const segunda = total > 0 ? r1((total - prim) / semExato) : 0;
+    const porEx = new Map<string, number>();
+    for (const x of R.e1rm) if (x.muscle === muscle && dentro(x.date, atual) && finite(x.e1rm) && x.e1rm > 0) porEx.set(x.exerciseId, (porEx.get(x.exerciseId) ?? 0) + 1);
+    const exs = [...porEx].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).slice(0, 2).map(([id]) => e1rmDe(id, muscle));
+    return { muscle, s, total, semanas: r1(semExato), mediaSemanal: media, primeira: media == null ? 0 : Math.max(0, r1(media - segunda)), segunda, meta: metaSem, metaPeriodo,
+      pctMeta: total > 0 && metaPeriodo > 0 ? Math.round((total / metaPeriodo) * 100) : null, e1rm: exs };
   });
+  // os prioritários primeiro (na ordem em que a pessoa escolheu), depois os outros do maior volume para o menor
+  const pri2 = (m: string) => { const i = o.prioridades.indexOf(m); return i < 0 ? 99 : i; };
+  musculos.sort((a, b) => pri2(a.muscle) - pri2(b.muscle) || b.total - a.total || (a.muscle < b.muscle ? -1 : 1));
   // semanas seguidas na meta de dias, da semana do fim do período para trás (a em andamento só soma se já bateu)
   const meta = Math.max(1, Math.min(7, Math.round(finite(o.diasMeta) ? o.diasMeta : 1)));
   const desde = rs.map((r) => `${r.de}-01`).sort()[0] ?? j.inicio;
@@ -370,7 +413,8 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const tem = (s: SerieEvo) => s.cobertura.some((c) => c.registrados > 0);
   const v: Omit<EvolucaoView, "conquistas"> = {
     janela: j, baldes, comeco: j.comeco,
-    treino: { dias, series, freq2, e1rm, cardio, semanasSeguidas, temDados: tem(dias) || tem(cardio) || series.some((x) => tem(x.s)) },
+    treino: { dias, freq2, e1rm, cardio, semanasSeguidas, temDados: tem(dias) || tem(cardio) || musculos.some((x) => tem(x.s)) },
+    musculos: { linhas: musculos, temDados: musculos.some((x) => x.total > 0) },
     comida: { kcal, prot, protDias, bebida: alcoolKcal, temDados: tem(kcal) },
     saude: { agua, sono, alcoolDias, alcoolMl, alcoolKcal, temDados: tem(agua) || tem(sono) || tem(alcoolDias) },
     corpo: { peso, braco, cintura, ombro, temDados: tem(peso) || tem(braco) || tem(cintura) || tem(ombro) },

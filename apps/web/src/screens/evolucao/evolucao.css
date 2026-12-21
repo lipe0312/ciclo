@@ -44,6 +44,7 @@
 .mu-lin .lin-txt{gap:var(--sp-2)}
 .mu-lin .lin-txt b{font-size:17px}
 .mu-lin .lin-txt>.gr-v-um{width:100%}
+.mu-media{margin:0}
 .mu-spark{display:block;width:72px;height:26px;color:var(--g1)}
 .mu-spark .spark{width:100%;height:100%;display:block}
 .mu-cab{margin-bottom:var(--sp-2)}

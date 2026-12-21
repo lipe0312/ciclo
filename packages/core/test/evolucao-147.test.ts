@@ -204,7 +204,7 @@ test("cobertura de treino e saúde: dias com resposta (sessão ou presença marc
   const v = evolucao(j, [r], opts("2026-11-12"));
   assert.deepEqual(v.treino.dias.cobertura.map((c) => c.registrados), [1, 1, 1, 0]);
   assert.equal(v.treino.dias.valor, 2, "'não fui' é registro, não treino");
-  assert.deepEqual(v.treino.series.find((s) => s.muscle === "ombro")!.s.baldes, [4, 0, 3, 0]);
+  assert.deepEqual(v.musculos.linhas.find((s) => s.muscle === "ombro")!.s.baldes, [4, 0, 3, 0]);
   assert.deepEqual([v.saude.agua.valor, v.saude.agua.registrados, v.saude.agua.dias], [2.5, 2, 4]);
   assert.deepEqual(v.saude.agua.baldes, [2, null, null, 3]);
   assert.deepEqual([v.saude.sono.valor, v.saude.sono.registrados], [7, 1]);
