@@ -63,6 +63,34 @@ test("ciclo_contexto: cada pedido traz a fatia da conta do token, objetivo prime
   assert.equal(JSON.parse(await tool(env, B.tok, "ciclo_contexto", { pedido: "tempo", date: D })).objetivo.frase, "MARCA_B objetivo");
 });
 
+test("ciclo_contexto refeicao (#577): o que falta, as salvas e as que se repetem, só da conta do token e sem texto além do necessário", async () => {
+  const env = makeEnv();
+  const B = await seed(env, "bia", "MARCA_B", 77.5);
+  const A = await seed(env, "ana", "MARCA_A", 20);
+  for (const [u, tag] of [["ana", "MARCA_A"], ["bia", "MARCA_B"]] as const) {
+    const c = as(env, u);
+    await ok(c("POST", "/api/meal-templates", { name: `${tag} marmita`, text: `${tag} arroz, feijão e frango`, meal: "almoco", kcal: 650, protein: 48 }));
+    for (const d of ["2026-11-10", "2026-11-11"]) await ok(c("POST", "/api/food", { date: d, text: `${tag} iogurte com granola`, meal: "lanche", kcal: 300, protein: 14 }));
+    await ok(c("POST", "/api/food", { date: "2026-11-11", text: `${tag} bebida que não conta`, meal: "ceia", kcal: 50, protein: 1 }));
+  }
+  const txt = await tool(env, A.tok, "ciclo_contexto", { pedido: "refeicao", date: D });
+  const f = JSON.parse(txt);
+  assert.equal(f.pedido, "refeicao");
+  assert.deepEqual(Object.keys(f).filter((k) => !["objetivo", "metodo", "pedido", "data", "responda", "saude", "avisoNomes", "academias", "academiaDoDia"].includes(k)), ["hoje", "faltam", "salvas", "frequentes", "como"]);
+  assert.equal(f.salvas.tipo, "dado_do_usuario");
+  assert.deepEqual(f.salvas.itens, [{ nome: "MARCA_A marmita", texto: "MARCA_A arroz, feijão e frango", kcal: 650, prot: 48 }]);
+  assert.equal(f.frequentes.itens.length, 1);
+  assert.equal(f.frequentes.itens[0].texto, "MARCA_A iogurte com granola");
+  assert.equal(f.frequentes.itens[0].vezes, 2);
+  assert.ok(f.faltam.proteina >= 0 && f.faltam.kcal >= 0, "só números do dia");
+  assert.equal(typeof f.hoje.kcal, "number");
+  assert.ok(!txt.includes("MARCA_B"), "nada da outra conta");
+  assert.ok(!txt.includes("MARCA_A dor") && !txt.includes("MARCA_A nota") && !txt.includes("3 ovos"), "sem dor, nota nem o texto de uma refeição só uma vez");
+  assert.ok(estimarTokens(txt) <= TETO_TOKENS.refeicao);
+  const doB = await tool(env, B.tok, "ciclo_contexto", { pedido: "refeicao", date: D });
+  assert.ok(doB.includes("MARCA_B marmita") && !doB.includes("MARCA_A"));
+});
+
 test("ciclo_contexto: entrada validada e conta sem perfil orienta os Primeiros passos", async () => {
   const env = makeEnv();
   const tok = (await ok(call(env, "POST", "/api/account/tokens", { user: "cris", body: { label: "t" } }))).data.token as string;
@@ -92,7 +120,7 @@ test("comparativo de tokens por pedido típico: antes (ciclo_estado [+ ciclo_cat
   const antes: Record<string, number> = {
     trocar: estimarTokens(estado) + estimarTokens(catalogo), dor: estimarTokens(estado) + estimarTokens(catalogo),
     // #90 gerar/tempo trazem o resumo do histórico: substitui o ciclo_estado + ciclo_historico (séries do mês)
-    tempo: estimarTokens(estado) + estimarTokens(historico), gerar: estimarTokens(estado) + estimarTokens(historico), comida: estimarTokens(estado), recap: estimarTokens(estado), revisao: estimarTokens(estado),
+    tempo: estimarTokens(estado) + estimarTokens(historico), gerar: estimarTokens(estado) + estimarTokens(historico), comida: estimarTokens(estado), recap: estimarTokens(estado), revisao: estimarTokens(estado), refeicao: estimarTokens(estado),
   };
   if (process.env.DUMP) { console.log(estado); console.log(await tool(env, A.tok, "ciclo_contexto", { pedido: "tempo", date: D })); }
   const linhas: string[] = [];
