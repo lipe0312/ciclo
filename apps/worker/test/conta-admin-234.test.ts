@@ -303,3 +303,32 @@ test("revisão: ação de administração e o log vão juntos; se a conta deixou
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites").get().n, convites, "nenhum convite");
   assert.equal(logs(), antes, "nenhum log");
 });
+
+// #311 `separada` vem do servidor (não do log de 50 linhas) e só olha o log da própria conta.
+test("people.separada: false antes da troca; true depois, mesmo com a linha conta_admin_criada fora das 50 mais recentes", async () => {
+  const env = envConta();
+  const d = await dono(env, "Dono Fictício");
+  assert.equal((await call(env, "GET", "/api/account/people", { user: d.cookie })).data.separada, false);
+  const inv = await conviteAdmin(env, d.cookie);
+  const admin = await registrar(env, cadastro(inv.data, "Admin Fictício"));
+  assert.equal(admin.status, 201, JSON.stringify(admin.data));
+  const adminId = await uidDe(env, admin.cookie);
+  // 60 ações depois: a linha conta_admin_criada sai do LIMIT 50 do log
+  const ins = env.DB.raw.prepare("INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES (?, 'convite_criado', NULL, ?)");
+  for (let i = 0; i < 60; i++) ins.run(adminId, Date.now() + 1000 + i);
+  const r = await call(env, "GET", "/api/account/people", { user: admin.cookie });
+  assert.equal(r.data.log.length, 50);
+  assert.ok(!r.data.log.some((l: any) => l.acao === "conta_admin_criada"), "a linha saiu do log");
+  assert.equal(r.data.separada, true);
+});
+
+test("people.separada é por conta: conta_admin_criada de OUTRA conta não conta para quem chama (falha sem WHERE user_id)", async () => {
+  const env = envConta();
+  const d = await dono(env, "Dono Fictício");
+  const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const biaId = await uidDe(env, bia.cookie);
+  env.DB.raw.prepare("INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES (?, 'conta_admin_criada', NULL, ?)").run(biaId, Date.now());
+  const r = await call(env, "GET", "/api/account/people", { user: d.cookie });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.data.separada, false, "a linha da conta B não vale para a conta A");
+});

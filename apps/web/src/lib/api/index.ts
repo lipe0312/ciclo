@@ -38,6 +38,9 @@ export function api<T = any>(method: string, path: string, body?: unknown, raw?:
   return requisitar<T>(method, path, body, raw, conta);
 }
 
+/** #348 Releitura silenciosa (faixa viva de Pessoas): um 401/aceite vem como erro para a tela decidir; o app NÃO vai para #entrar sem ação da pessoa. */
+export const apiQuieto = <T = any>(method: string, path: string): Promise<T> => requisitar<T>(method, path, undefined, undefined, perfilDaConta.atual(), true);
+
 // #237 O Face ID de novo (/auth/reauth) gira o token. Nenhum pedido repete depois de um 401. Dois Face ID da mesma sessão: o perdedor
 // recebe 409 sessao_girada, que só vale como Face ID feito com prova (abaixo); sem ela, sobe como "tente de novo".
 let giros = 0;
@@ -59,7 +62,7 @@ async function mesmaConta() {
 /** #322 Texto do pedido recusado porque outra aba girou o cookie desta sessão (ele segue válido): não repete, não vai para #entrar. */
 export const SESSAO_RENOVADA_MSG = "A sessão foi renovada em outra aba. Tente de novo.";
 
-async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null): Promise<T> {
+async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, quieto = false): Promise<T> {
   const g0 = giros;
   lembrarConta(conta);
   // #322 todo pedido leva a conta aberta no app: a ação que pede Face ID (e o próprio Face ID) só vale para ela no servidor
@@ -83,8 +86,8 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   // #322 401 entrar com o cookie atual ainda valendo para a mesma conta = outra aba girou a sessão no meio (corrida entre abas). O pedido
   // NÃO repete (#237: o servidor não o executou, mas quem decide repetir é a tela ou a fila) e o app não vai para #entrar.
   if (r.status === 401 && data?.code === "entrar" && await esperaGiros().then(mesmaConta)) throw new HttpError(SESSAO_RENOVADA_MSG, 401, { code: "sessao_renovada" });
-  if (r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
-  if (r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
+  if (!quieto && r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
+  if (!quieto && r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
   if (r.status === 403 && data?.code === "conta_admin") { contaAdmin = true; paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
   if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) contaAdmin = false; // #268 sessão nova: o papel se descobre de novo
   // #360 a tela ainda mostra a conta que saiu (login em outra aba): o servidor não gravou; recarrega na conta do cookie. Item da fila
