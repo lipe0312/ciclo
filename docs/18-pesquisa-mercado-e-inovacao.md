@@ -1,7 +1,7 @@
 # Pesquisa de mercado, inovação e nome (dez/2026)
 
 > Origem: conversa de 06 e 07/12/2026 entre [o dono] e o Claude Code. Pesquisa web feita por subagentes em paralelo, mais checagem de domínio por RDAP (consulta pública dos registros) feita na hora.
-> **Estado:** o escopo do produto foi decidido. O nome provisório é **Myko Health** (curto: `myko`), escolhido em 07/12/2026 e **a revisar** no PR antes de virar definitivo. As rodadas de nomes estão registradas abaixo, com o motivo de cada descarte.
+> **Estado:** o escopo do produto foi decidido. O nome é **Myko Health** (curto: `myko`), escolhido em 07/12/2026 e **aprovado pelo dono em 21/12/2026**. As rodadas de nomes estão registradas abaixo, com o motivo de cada descarte.
 > Marcação: `[incerto]` = não confirmado em fonte primária. Os preços e as datas vêm das fontes citadas, nem sempre oficiais.
 > Relaciona-se com: `14-piloto-demo-50.md` §6 (marca e layout), `15-piloto-reuniao-e-decisoes.md` Parte 9 (design e marca), `17-ux-algoritmo-e-futuro.md` §5 (integrações e monetização).
 
@@ -38,7 +38,7 @@
 | M3 | O alvo é a **era dos agentes pessoais (2027)**: o app tem de ser **vendível para agentes**, ou seja, descoberto, escolhido e operado por eles, e se adaptar a cada novo agente. | ✅ decidido (06/12) |
 | M4 | O nome é **bilíngue (EN/PT)**, simples, **moderno e tech**: não abstrato, não latim, não palavra comum em português. | ✅ critério (07/12) |
 | M5 | **"Ciclo" sai** antes do lançamento público. Há apps de calendário menstrual com o nome idêntico e todos os domínios estão registrados. | Recomendado, falta o ok final |
-| M6 | **Nome provisório: Myko Health.** Curto: `myko` (ícone, @ e prefixo das ferramentas MCP). Revisar no PR se o nome casa com a identidade visual **Apple / Liquid Glass** que o dono está pensando | 🟡 provisório (07/12), a revisar |
+| M6 | **Nome: Myko Health (aprovado em 21/12/2026).** Curto: `myko` (ícone, @ e prefixo das ferramentas MCP). Revisar no PR se o nome casa com a identidade visual **Apple / Liquid Glass** que o dono está pensando | 🟡 provisório (07/12), a revisar |
 
 Os 4 escopos que foram comparados:
 1. app de treino com IA;
@@ -312,7 +312,7 @@ O dono escolheu o **myko** como o melhor da rodada, mas disse que "perdeu o heal
 | Fôlego Fit | folego | **livre** | ocupado | livre | livre | Nenhum |
 | Corpo Health | corpo | ocupado | livre | ocupado | livre | — |
 
-### 8.9 Decisão provisória (07/12)
+### 8.9 Decisão (provisória em 07/12, aprovada em 21/12)
 > "myko health por enquuanto, deixe registrado e abra o pr, junro com os docs e a pesquisa. esse deixe ccomo a revisar de pr aberto para decidir o nome mesmo e se vai casar com a identidade visual apple liquid glass que estou pensando..."
 
 **Myko Health**:
@@ -320,7 +320,7 @@ O dono escolheu o **myko** como o melhor da rodada, mas disse que "perdeu o heal
 - **Nome curto:** `myko`, usado no ícone, no @ e no prefixo das ferramentas MCP (`myko_*`).
 - **Domínios sugeridos:** mykohealth.app (principal) e mykohealth.com.br (Brasil), ambos livres em 07/12. Defesa: mykofit.com, livre. O mykohealth.com está registrado.
 - **Submarcas possíveis:** Myko Fit, Myko Food, Myko Pro (fase B2B2C).
-- **A revisar antes de comprar domínio ou trocar o nome no código:**
+- **Aprovado em 21/12/2026** ("o nome está aprovado"). Ainda conferir antes de comprar domínio:
   - INPI;
   - lojas;
   - redes;
