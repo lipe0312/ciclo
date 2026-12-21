@@ -165,21 +165,27 @@
 .cm-pref-cab{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
 .cm-h{margin:0;font-size:16px;font-weight:700;line-height:1.2}
 .cm-pref-seg{flex:none}
-.cm-cols{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--sp-2)}
-.cm-col{width:100%;min-height:var(--alvo);height:88px;display:grid;grid-template-rows:20px 40px 16px;gap:4px;justify-items:center;align-items:end;padding:2px 0;border:0;border-radius:var(--r-btn);background:none;color:var(--txt);cursor:pointer;touch-action:manipulation;transition:transform var(--t-press) var(--mola-press)}
-.cm-col:active{transform:scale(.96)}
-.cm-col:focus-visible{outline:3px solid var(--foco);outline-offset:-2px}
-.cm-col-v{font-size:16px;font-weight:700;line-height:20px;align-self:start}
-.cm-col-tri{width:min(70%,40px);height:40px;display:flex;align-items:flex-end;border-radius:8px;border:1.5px solid transparent}
-.cm-col-tri i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:var(--acc)}
-.cm-col.vazio .cm-col-tri{border:1.5px dashed var(--borda-ctrl)}
-.cm-col.vazio .cm-col-v,.cm-col.vazio .cm-col-n{color:var(--sub)}
-.cm-col.nao .cm-col-tri{border:1.5px solid var(--borda-ctrl)}
-.cm-col.est .cm-col-tri i{background:repeating-linear-gradient(135deg,var(--acc) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1.5px var(--acc)}
-.cm-col-n{color:var(--sub)}
-.cm-col.nao .cm-col-tri{border:1.5px solid var(--borda-ctrl)}
-.cm-col.est .cm-col-tri i{background:repeating-linear-gradient(135deg,var(--acc) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1.5px var(--acc)}
-.cm-col-n{font-size:13px;line-height:16px;font-weight:600;color:var(--sub);white-space:nowrap}
+.cm-refs{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.cm-ref{width:100%;min-height:var(--alvo);display:grid;grid-template-columns:20px minmax(52px,76px) minmax(0,1fr) minmax(56px,auto);align-items:center;gap:var(--sp-3);padding:4px var(--sp-1);border:0;border-radius:var(--r-btn);background:none;color:var(--txt);cursor:pointer;text-align:left;touch-action:manipulation;transition:transform var(--t-press) var(--mola-press)}
+.cm-ref:active{transform:scale(.98)}
+.cm-ref:focus-visible{outline:3px solid var(--foco);outline-offset:-2px}
+.cm-ref-i{color:var(--acc)}
+.cm-ref-n{font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap}
+.cm-ref-marca{height:4px;border-radius:2px;background:var(--sup-2);overflow:hidden}
+.cm-ref-marca:empty{background:none}
+.cm-ref-marca i{display:block;height:100%;border-radius:2px;background:var(--acc);transform-origin:left}
+.cm-ref-v{justify-self:end;font-size:16px;font-weight:700;line-height:20px;white-space:nowrap}
+.cm-ref-v small{margin-left:3px;font-size:12px;font-weight:500;color:var(--sub)}
+.cm-ref.vazio .cm-ref-i,.cm-ref.vazio .cm-ref-n,.cm-ref.vazio .cm-ref-v,.cm-ref.nao .cm-ref-i,.cm-ref.nao .cm-ref-n,.cm-ref.nao .cm-ref-v{color:var(--sub)}
+.cm-ref.nao .cm-ref-v{font-size:13px;font-weight:500}
+.cm-ref.est .cm-ref-marca i{background:repeating-linear-gradient(135deg,var(--acc) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1px var(--acc)}
+/* a troca Proteína/Calorias: os valores sobem em cascata (passo de --cascata-passo) e a marca enche; reduzir movimento: troca seca */
+@media (prefers-reduced-motion:no-preference){
+  .cm-refs[data-troca] li{animation:cm-ref-entra var(--t-slide) var(--mola-slide) both;animation-delay:calc(var(--i) * var(--cascata-passo))}
+  .cm-refs[data-troca] .cm-ref-marca i{animation:cm-ref-enche var(--t-slide) var(--mola-slide) both;animation-delay:calc(var(--i) * var(--cascata-passo))}
+}
+@keyframes cm-ref-entra{from{opacity:0;transform:translateY(var(--cascata-sobe))}to{opacity:1;transform:none}}
+@keyframes cm-ref-enche{from{transform:scaleX(0)}to{transform:none}}
 .cm-mini .dias{margin-top:var(--sp-2)}
 /* #545 mini-cartões de 7 dias: o título e o botão da tabela na 1ª linha, o valor e a meta ocupam a largura toda (nada de título em 3 linhas) */
 .cm-mini .gr-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--sp-2);row-gap:2px;align-items:center}

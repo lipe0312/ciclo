@@ -3,7 +3,7 @@
 // aparelho (demo.ts, baixa só na demo). A conta toda é do core (`@ciclo/core/evolucao`).
 import { consultasEvolucao, evolucao, janelaEvolucao, mesDe, somaMeses } from "@ciclo/core/evolucao";
 import type { EvolucaoRaw, EvolucaoView, PeriodoEvo } from "@ciclo/core/evolucao";
-import { C, S, today } from "../../lib/store/index.ts";
+import { C, S, calc, today } from "../../lib/store/index.ts";
 import { bootDiario } from "../../lib/diario/estado.ts";
 import { EXB, diasAlcool } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
@@ -59,7 +59,7 @@ export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: strin
     return { ok: true, alcoolEstimado, view: evolucao(r1.j, rs, {
       hoje: today, agora: { date: today, hora: SERVER ? hora() : 23 }, prioridades: ctx.prioridades, diasMeta: ctx.diasMeta,
       objetivo: { bracoCm: ctx.meta.bracoCm, cinturaCm: ctx.meta.cinturaCm, pesoKg: ctx.meta.pesoKg }, metaProteina: ctx.dieta.protein, metaKcal: ctx.dieta.kcal,
-      nome: nomeExercicio,
+      metaSemanal: C.weeklyTargets(calc().level, S.profile.priorities), nome: nomeExercicio,
     }) };
   } catch (e) {
     if (!ehFalhaDeConexao(e)) { // #506 exceção do app: não é falta de sinal. Só a classe e o ponto no código aparecem (nunca a mensagem).

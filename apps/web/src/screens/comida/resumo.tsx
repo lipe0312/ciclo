@@ -1,5 +1,5 @@
-// #426 Resumo do dia (D-03 §1.4, §2.2 A, §2.4 A): anel da proteína, linha das calorias, "Faltam X g", e "Por refeição" em 5 colunas
-// (valor em cima, nome embaixo; "Proteína | Calorias" troca a métrica; tocar numa coluna rola a conversa até o cartão; ≈ listrado).
+// #426 Resumo do dia (D-03 §1.4, §2.2 A, §2.4 A): anel da proteína, linha das calorias, "Faltam X g", e "Por refeição" (#609: 5 linhas,
+// ícone, nome, marca fina e valor; "Proteína | Calorias" troca a métrica; tocar numa coluna rola a conversa até o cartão; ≈ listrado).
 // Quando o resumo sai da tela, uma faixa compacta de vidro (70/150 g · 892/2.600 kcal) aparece no topo e leva de volta num toque.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Ref } from "preact";
@@ -12,6 +12,7 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
 import { Seg } from "../../lib/ui/index.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
+import type { NomeLucide } from "../../lib/ui/lucide/index.tsx";
 import { toast } from "../../lib/aviso/toast.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { colunasDoDia, preferenciasResumo, regras } from "./medias.ts";
@@ -36,20 +37,27 @@ function irParaRefeicao(m: Meal) {
   cartao.scrollIntoView({ block: "center", behavior: reduz() ? "auto" : "smooth" });
 }
 
-function PorRefeicao({ dia }: { dia: string }) {
+/** #609 O ícone de cada refeição (Lucide solto, sem caixinha): café, almoço, lanche, jantar e ceia. */
+export const ICONE_REFEICAO: Record<Meal, NomeLucide> = { cafe: "coffee", almoco: "utensils", lanche: "apple", jantar: "soup", ceia: "moon" };
+
+/** #609 "Por refeição": uma linha por refeição (ícone, nome, marca fina de proporção, valor). Refeição sem registro: traço discreto, sem barra. */
+export function PorRefeicao({ dia }: { dia: string }) {
   const [metrica, setMetrica] = useState<Metrica>("prot");
+  const [trocou, setTrocou] = useState(false); // a cascata dos valores é da troca do Seg, não da 1ª entrada
   const d = calc().diet, meta = metrica === "prot" ? d.protein : d.kcal, un = metrica === "prot" ? "g" : "kcal";
   const cols = colunasDoDia(dia, metrica, meta);
   return <div class="cm-pref">
     <div class="cm-pref-cab"><h3 class="cm-h">Por refeição</h3>
-      <Seg<Metrica> opts={[["prot", "Proteína"], ["kcal", "Calorias"]]} value={metrica} onPick={setMetrica} label="Métrica por refeição" cls="cm-pref-seg" desliza /></div>
-    <ul class="cm-cols">{cols.map((c) => {
+      <Seg<Metrica> opts={[["prot", "Proteína"], ["kcal", "Calorias"]]} value={metrica} onPick={(m) => { setTrocou(true); setMetrica(m); }} label="Métrica por refeição" cls="cm-pref-seg" desliza /></div>
+    <ul class="cm-refs" key={metrica} data-troca={trocou ? "1" : undefined}>{cols.map((c, i) => {
       const rot = c.naoComi ? `${MEAL_NM[c.meal]}: não comi, conta 0` : c.vazia ? `${MEAL_NM[c.meal]}: sem registro`
         : `${MEAL_NM[c.meal]}: ${c.estimada ? "cerca de " : ""}${fmt(c.valor)} ${un}, ${c.pct}% da meta do dia${c.estimada ? ", completado pela média da refeição" : ""}`;
-      return <li key={c.meal}><button type="button" class={`cm-col${c.vazia ? " vazio" : ""}${c.estimada ? " est" : ""}${c.naoComi ? " nao" : ""}`} aria-label={rot} onClick={() => irParaRefeicao(c.meal)}>
-        <b class="cm-col-v num" aria-hidden="true">{c.naoComi ? "0" : c.vazia ? "—" : `${c.estimada ? "≈" : ""}${fmt(c.valor)}`}</b>
-        <span class="cm-col-tri" aria-hidden="true"><i style={`height:${c.valor > 0 ? Math.min(100, Math.max(6, c.pct)) : 0}%`} /></span>
-        <span class="cm-col-n" aria-hidden="true">{MEAL_NM[c.meal]}</span></button></li>;
+      const marca = c.valor > 0 && !c.vazia && !c.naoComi;
+      return <li key={c.meal} style={`--i:${i}`}><button type="button" class={`cm-ref${c.vazia ? " vazio" : ""}${c.estimada ? " est" : ""}${c.naoComi ? " nao" : ""}`} aria-label={rot} onClick={() => irParaRefeicao(c.meal)}>
+        <Lucide nome={ICONE_REFEICAO[c.meal]} tam={20} cls="cm-ref-i" />
+        <span class="cm-ref-n" aria-hidden="true">{MEAL_NM[c.meal]}</span>
+        <span class="cm-ref-marca" aria-hidden="true">{marca && <i style={`width:${Math.min(100, Math.max(4, c.pct))}%`} />}</span>
+        <b class="cm-ref-v num" aria-hidden="true">{c.naoComi ? "não comi" : c.vazia ? "—" : <>{c.estimada ? "≈" : ""}{fmt(c.valor)}<small>{un}</small></>}</b></button></li>;
     })}</ul>
   </div>;
 }
