@@ -1,5 +1,5 @@
 // #73 Hoje como home: o cartão de boas-vindas com prazo de validade, o "Complete o perfil" adiável, o caminho de evolução
-// (marcos), as médias de 7 dias (proteína, água, sono), o próximo treino e (#431) a saudação, o "% do dia", as séries da semana e
+// (marcos), as médias de 7 dias (proteína, água, sono), o próximo treino e (#431) a saudação, o "foco da semana" (home-foco.ts), as séries da semana e
 // as 4 métricas do dia. Tudo puro: o Worker manda datas e
 // números já agregados, o app só desenha.
 
@@ -222,15 +222,6 @@ export function saudacao(hora: number, nome: string | null | undefined): string 
 }
 
 const clamp100 = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
-/** "% do dia" do anel do topo: média do andamento do treino de hoje (0 a 100; null = sem treino hoje) e das partes com meta
- *  (proteína e calorias: hoje ÷ meta, teto 100; sem registro conta 0). Nada com meta e sem treino: null (o anel não inventa). */
-export function progressoDoDia(i: { treino: number | null; partes: readonly { hoje: number | null; meta: number | null }[] }): number | null {
-  const vs: number[] = [];
-  if (finite(i.treino)) vs.push(clamp100(i.treino));
-  for (const p of i.partes) if (finite(p.meta) && p.meta > 0) vs.push(Math.min(100, ((finite(p.hoje) ? Math.max(0, p.hoje) : 0) / p.meta) * 100));
-  return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length) : null;
-}
-
 export interface SeriesSemana { feitas: number; meta: number; pct: number; dica: { estado: EstadoDicaBox; texto: string } }
 const nomeMusculo = (m: string) => ((MUSCLES as Record<string, { nm: string } | undefined>)[m]?.nm ?? m).toLowerCase();
 /** "Séries da semana N/M": cada músculo conta até a meta dele (passar do alvo não cobre outro). A dica diz o que falta e quem já
