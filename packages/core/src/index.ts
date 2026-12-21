@@ -32,6 +32,7 @@ export * from "./contexto-metodo.ts";
 export * from "./contexto.ts";
 export * from "./home.ts";
 export * from "./home-inicio.ts";
+export * from "./home-foco.ts";
 export * from "./home-resumo.ts";
 export * from "./claude.ts";
 export * from "./conta.ts";

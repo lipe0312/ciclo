@@ -11,6 +11,7 @@ import type { FoodAverages } from "./comida.ts";
 import { cartaoBoasVindas, marcosEvolucao, mediasSemana } from "./home-inicio.ts";
 import type { MarcosRaw, Marco, MediaCard, Visibilidade } from "./home-inicio.ts";
 import { resumoTreino } from "./home-resumo.ts";
+import { semanaPassadaDe } from "./home-foco.ts";
 import type { DuracaoRaw, ResumoTreino } from "./home-resumo.ts";
 
 const DAY = 864e5;
@@ -299,6 +300,8 @@ export interface HomeView {
   ultimaMedida: string | null; checkinHoje: boolean;
   /** #159 resumo de treino da semana e do mês (números escritos; os gráficos ficam em #treino/resumo) */
   treino: ResumoTreino;
+  /** #607 séries da semana passada por músculo (total e até o mesmo dia da semana): o anel Foco da Hoje compara com elas; null sem série; ausente em cache antigo */
+  semanaPassada?: { total: Record<string, number>; ateHoje: Record<string, number> } | null;
 }
 
 const semanaDa = (inicio: string | null, hoje: string) => (inicio ? Math.max(1, Math.floor(diffDays(inicio, hoje) / 7) + 1) : 1);
@@ -345,6 +348,7 @@ export function homeView(raw: HomeRaw, c: HomeCtx): HomeView {
     medias: mediasSemana({ comida: raw.comida, agua: raw.agua ?? [], sono: raw.sono ?? [] }, c.hoje, c.dieta.protein),
     ultimaMedida: reg.ultimaMedida, checkinHoje: raw.checkins.includes(c.hoje),
     treino: resumoTreino(raw, { hoje: c.hoje, diasMeta: c.diasMeta }),
+    semanaPassada: semanaPassadaDe(raw, c.hoje),
   };
 }
 

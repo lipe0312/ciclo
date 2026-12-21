@@ -91,7 +91,7 @@ test("comparação só com base: sem dado no período anterior ou no atual, não
   assert.equal(v.treino.dias.valor, 2);
   assert.equal(v.treino.dias.anterior, null);
   assert.equal(v.treino.dias.difAnterior, null);
-  assert.equal(v.treino.series[0].s.difAnterior, null);
+  assert.equal(v.musculos.linhas[0].s.difAnterior, null);
   // atual sem registro nenhum: também sem diferença (nem "caiu")
   const vazio = evolucao(J("mes", "2026-12-30", primeiro), [raw("2026-11", "2026-12", { primeiro: "2026-10-01", sessoes: ["2026-11-05", "2026-11-12"] })], OPTS("2026-12-30"));
   assert.equal(vazio.treino.dias.difAnterior, null);

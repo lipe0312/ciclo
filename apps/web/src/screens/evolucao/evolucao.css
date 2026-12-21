@@ -44,6 +44,7 @@
 .mu-lin .lin-txt{gap:var(--sp-2)}
 .mu-lin .lin-txt b{font-size:17px}
 .mu-lin .lin-txt>.gr-v-um{width:100%}
+.mu-media{margin:0}
 .mu-spark{display:block;width:72px;height:26px;color:var(--g1)}
 .mu-spark .spark{width:100%;height:100%;display:block}
 .mu-cab{margin-bottom:var(--sp-2)}
@@ -114,3 +115,7 @@
 .evo-per+.evo-desde{margin-top:calc(-1 * var(--sp-2))}
 /* o estado vazio da tela inteira ocupa a área útil no computador (sem fundo vazio embaixo, §12.1): o conteúdo fica centrado no cartão */
 @media (min-width:700px){.vz-pagina{min-height:calc(100dvh - 300px);align-content:center}}
+
+/* #610 o seletor de Período no detalhe do músculo: só quando a lista (e o cabeçalho com ela) some, no celular */
+.evo-filtros-det{margin:0 0 var(--sp-3)}
+@media (min-width:1024px){.evo-filtros-det{display:none}}

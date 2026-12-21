@@ -1,8 +1,8 @@
-// #431 Hoje igual ao preview d01: saudação por hora, "% do dia" do anel do topo, séries da semana e as 4 métricas do dia
+// #431 Hoje igual ao preview d01: saudação por hora, séries da semana e as 4 métricas do dia
 // (sono, proteína, água, kcal), que sempre abrem a folha. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { META_SONO_H, mediasSemana, metricasDoDia, progressoDoDia, saudacao, seriesDaSemana } from "../src/index.ts";
+import { META_SONO_H, mediasSemana, metricasDoDia, saudacao, seriesDaSemana } from "../src/index.ts";
 import type { MediaCard } from "../src/index.ts";
 
 const HOJE = "2026-11-12";
@@ -26,17 +26,6 @@ test("saudação: sem nome, só a saudação; nome comprido é cortado; hora inv
   const longo = "Maximilianoooooooooooooooooo";
   assert.equal(saudacao(9, longo), `Bom dia, ${longo.slice(0, 20)}…`);
   assert.equal(saudacao(Number.NaN, "Rafa"), "Bom dia, Rafa");
-});
-
-// ---------- % do dia ----------
-test("% do dia: média do treino de hoje e das metas de comida, cada parte no teto de 100", () => {
-  assert.equal(progressoDoDia({ treino: 0, partes: [{ hoje: 96, meta: 140 }, { hoje: 1310, meta: 2200 }] }), Math.round((0 + 96 / 140 * 100 + 1310 / 2200 * 100) / 3));
-  assert.equal(progressoDoDia({ treino: 100, partes: [{ hoje: 300, meta: 140 }, { hoje: 5000, meta: 2200 }] }), 100);
-  // sem treino hoje (descanso): só as metas contam; sem registro, a parte conta 0
-  assert.equal(progressoDoDia({ treino: null, partes: [{ hoje: null, meta: 140 }, { hoje: 1100, meta: 2200 }] }), 25);
-  // parte sem meta fica de fora; nada para contar = null (o anel não inventa)
-  assert.equal(progressoDoDia({ treino: null, partes: [{ hoje: 5, meta: null }, { hoje: 5, meta: 0 }] }), null);
-  assert.equal(progressoDoDia({ treino: 40, partes: [] }), 40);
 });
 
 // ---------- séries da semana ----------
