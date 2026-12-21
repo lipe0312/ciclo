@@ -162,6 +162,10 @@ export const somarEscritaDoUpload = (env: Env, uid: string, mid: string, now = D
   env.DB.prepare(`INSERT INTO uso_dia (dia, escritas) SELECT ?1, 1 FROM media WHERE user_id = ?2 AND id = ?3
     ON CONFLICT(dia) DO UPDATE SET escritas = escritas + 1`).bind(diaUtc(now), uid, mid);
 /** No batch do upload: só soma se a inserção coube na cota (bytes do dia e, se já existe, o total guardado do R2). */
+/** #358 Apagou a mídia de vez (lixeira de 30 dias): os bytes dela saem do total na hora (não só quando o cron recontar). Rodar ANTES do DELETE. */
+export const descontarBytesR2 = (env: Env, uid: string, mid: string) =>
+  env.DB.prepare(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT bytes FROM media WHERE user_id = ?2 AND id = ?3), 0))
+    WHERE dia = ?1 AND EXISTS (SELECT 1 FROM media WHERE user_id = ?2 AND id = ?3)`).bind(DIA_R2_TOTAL, uid, mid);
 export const somarBytesR2 = (env: Env, uid: string, mid: string, now = Date.now()) => [
   env.DB.prepare(`INSERT INTO uso_dia (dia, r2_bytes) SELECT ?1, bytes FROM media WHERE user_id = ?2 AND id = ?3
     ON CONFLICT(dia) DO UPDATE SET r2_bytes = r2_bytes + excluded.r2_bytes`).bind(diaUtc(now), uid, mid),

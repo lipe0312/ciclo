@@ -5,7 +5,7 @@ import { HttpError, int, oneOf, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
 import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { lerCotasConta, somarEscrita } from "./limites.ts";
+import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
 import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
@@ -191,7 +191,7 @@ export async function purgeTrash(env: Env, now = Date.now()): Promise<{ media: n
     const { results } = await env.DB.prepare("SELECT user_id, id, r2_key FROM media WHERE deleted_at IS NOT NULL AND deleted_at < ?1 LIMIT 200").bind(cutoff).all<{ user_id: string; id: string; r2_key: string }>();
     for (const m of results) {
       await env.MEDIA.delete(m.r2_key);
-      await env.DB.prepare("DELETE FROM media WHERE user_id = ?1 AND id = ?2").bind(m.user_id, m.id).run();
+      await env.DB.batch([descontarBytesR2(env, m.user_id, m.id), env.DB.prepare("DELETE FROM media WHERE user_id = ?1 AND id = ?2").bind(m.user_id, m.id)]); // #358 o total cai na hora
       media++;
     }
   }
@@ -607,6 +607,8 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
   // #377 a medição detalhada não tem user_id (só o pseudônimo): sai pelo HMAC da conta, no mesmo lote
   const usoDet = await pseudonimosDaConta(env, uid), usoMarcas = await marcasDaConta(env, uid);
   const res = await env.DB.batch([
+    // #358 os bytes de mídia da conta saem do total do R2 na hora (antes de as linhas irem embora)
+    env.DB.prepare(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT SUM(bytes) FROM media WHERE user_id = ?2), 0)) WHERE dia = ?1 AND NOT ${DONA_COM_OUTRAS.replaceAll("?1", "?2")}`).bind(DIA_R2_TOTAL, uid),
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
     ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),

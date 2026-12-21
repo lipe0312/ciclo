@@ -137,3 +137,31 @@ test("batch comitado e resposta perdida: a linha existe, então o arquivo fica e
 });
 
 // isolamento (reconciliação de órfãos e marcadores ao apagar a conta): test/isolation.test.ts
+
+// ---- #358 item 5: o total de bytes do R2 cai na hora ao apagar de vez (lixeira de 30 dias e apagar a conta), sem esperar o cron ----
+test("purgeTrash desconta os bytes do total na hora (e só os da mídia apagada)", async () => {
+  const c = await cenario();
+  c.setTotal(0); // a linha do total existe depois do primeiro cron
+  assert.equal((await c.upload()).status, 201);
+  assert.equal((await c.upload()).status, 201);
+  assert.equal(c.total(), 2 * png.length);
+  const m = c.sql.prepare("SELECT id FROM media ORDER BY created_at LIMIT 1").get().id as string;
+  c.sql.prepare("UPDATE media SET deleted_at = ?1 WHERE id = ?2").run(Date.now() - 40 * 864e5, m);
+  const { TRASH_MS, purgeTrash } = await import("../src/db.ts");
+  assert.equal((await purgeTrash(c.env, Date.now())).media, 1);
+  assert.equal(c.total(), png.length, "só a mídia purgada saiu do total");
+  assert.equal(c.midias(), 1);
+});
+
+test("apagar a conta desconta os bytes dela do total e não toca os das outras contas", async () => {
+  const c = await cenario();
+  c.setTotal(0);
+  const b = await contaPorConvite(c.env, c.d.cookie, "Bia Fictícia");
+  assert.equal((await c.upload()).status, 201);
+  assert.equal((await c.upload(b.cookie)).status, 201);
+  assert.equal(c.total(), 2 * png.length);
+  const uid = (await call(c.env, "GET", "/api/account", { user: c.a.cookie })).data.account.id as string;
+  const { deleteAccount } = await import("../src/db.ts");
+  assert.equal(await deleteAccount(c.env, uid), true);
+  assert.equal(c.total(), png.length, "ficam só os bytes da outra conta");
+});

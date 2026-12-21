@@ -5,6 +5,7 @@
 // A escolha é uma função pura do core (`pickVoiceEngine`); aqui só detectamos o ambiente e falamos com o navegador.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { pickVoiceEngine, voiceHelp } from "@ciclo/core";
+import { mensagemVoz, usaNavegadorDepois } from "./mensagem.ts";
 import type { VoiceEngine, VoicePick } from "@ciclo/core";
 import { Icon } from "../ui/index.tsx";
 import { HttpError, SERVER, api } from "../api/index.ts";
@@ -66,8 +67,8 @@ async function gravarWhisper({ onText, onState }: Cb): Promise<Sessao> {
       onText(r.text); onState("pronto");
     } catch (e) {
       const c = codigoDeErro(e);
-      if (c === "sem_servidor" || c === "falha_modelo") whisperFalhou = true; // próxima vez usa o navegador
-      onState("erro", voiceHelp(c) + (whisperFalhou ? " Na próxima vez uso o reconhecimento do navegador." : ""));
+      if (usaNavegadorDepois(c)) whisperFalhou = true; // próxima vez usa o navegador (#358 inclui a cota global do dia)
+      onState("erro", mensagemVoz(c) + (whisperFalhou && c !== "cota_global" ? " Na próxima vez uso o reconhecimento do navegador." : ""));
     }
   };
   mr.start();
