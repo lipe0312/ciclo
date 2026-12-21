@@ -125,7 +125,7 @@ function abrirSeletor(e: Envio, de?: Element | null) {
       <SheetHead kicker="Só nesta conversa" title="Qual IA responde" />
       <div class="stack ch-opcoes">{e.caminho.chaves.map((p) => <Botao key={p} cheio aria-pressed={p === atual}
         onClick={() => { chat.chaveEscolhida = p; mudou(); closeSheet(); }}>{p === atual && <Icon id="check" />}{nomes(p)}{p === atual && <span class="sub ch-opc-sub"> · nesta conversa</span>}</Botao>)}</div>
-      <p class="small sub">O padrão, o modelo e o esforço de cada chave ficam em <a class="link44" href="#perfil/ia">Perfil → Sua IA</a>.</p>
+      <p class="small sub">O padrão, o modelo e o esforço de cada chave ficam em <a class="link44 tx nw" href="#perfil/ia">Perfil → Sua IA</a>.</p>
     </>;
   };
   openSheet(() => <Corpo />, undefined, { de });
@@ -196,7 +196,7 @@ export default function Chat({ route }: { route: Route }) {
           <h2>Como posso ajudar?</h2>
           {!(e.modo === "nenhum" && e.aviso?.id.startsWith("testar:")) && <Dica estado="info" texto>{SAUDACAO[e.modo]}</Dica>}
           {e.aviso?.id.startsWith("testar:") && e.modo !== "conector"
-            ? <p class="small">{e.aviso.texto} <a class="link44" href={e.aviso.href}>Ver o passo a passo</a></p>
+            ? <p class="small">{e.aviso.texto} <a class="link44 tx" href={e.aviso.href}>Ver o passo a passo</a></p>
             : e.modo === "nenhum" && (() => { const s = CH.mensagemSemIa(e.ia); return <Botao v="pri" cls="ch-config" href={s.href}><Icon id="key" />{s.botao}</Botao>; })()}
         </div>}
         {chat.msgs.map((m, i) => {

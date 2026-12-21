@@ -8,10 +8,28 @@ const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
 test("#244 link44 em texto: ::after com 14 px de cada lado (≥ 44 px de alvo)", () => {
   const m = css.match(/\.sobre-card \.link44::after,\.link44\.tx::after\{[^}]*inset:-(\d+)px -\d+px/);
   assert.ok(m, "regra do ::after não achada");
-  assert.ok(Number(m[1]) >= 14, `inset -${m[1]}px deixa o alvo < 44 px`);
+  assert.ok(Number(m[1]) >= 15, `inset -${m[1]}px deixa o alvo < 44 px`);
 });
 
 test("#244 a página #seguranca não usa a classe .seg (o Seg global põe padding e fundo)", () => {
   const tsx = readFileSync(new URL("../src/screens/seguranca/index.tsx", import.meta.url), "utf8");
   assert.ok(!/class="(?:[^"]* )?seg(?: [^"]*)?"/.test(tsx), "wrapper com .seg");
+});
+
+test("#306 links soltos em frase levam .tx (sem vão de 44 px) e os curtos não quebram", () => {
+  const ler = (p: string) => readFileSync(new URL(`../src/screens/${p}`, import.meta.url), "utf8");
+  const exigeTx: Array<[string, RegExp]> = [
+    ["primeiros-passos/index.tsx", /<a class="link44 tx" href="#academias">/],
+    ["claude/index.tsx", /<a class="link44 tx nw" href="#perfil\/ia">/],
+    ["claude/index.tsx", /<a class="link44 tx" href=\{e\.aviso\.href\}>/],
+    ["entrar/index.tsx", /<a class="link44 tx" href="#termos">/],
+    ["entrar/index.tsx", /<a class="link44 tx" href="#privacidade">/],
+    ["entrar/cadastro.tsx", /<a class="link44 tx" href="#seguranca"/],
+    ["entrar/reaceite.tsx", /<a class="link44 tx" href=\{linkDoItem\(i\)\}/],
+    ["seguranca/index.tsx", /<a class="link44 tx nw" href=\{REPO\}/],
+    ["perfil/index.tsx", /<a class="link44 tx nw" href="#perfil\/ia">/],
+  ];
+  for (const [f, re] of exigeTx) assert.match(ler(f), re, `${f}: ${re}`);
+  assert.match(css, /\.link44\.tx\.nw\{white-space:nowrap\}/);
+  assert.match(css, /\.link44\.tx:focus-visible\{outline:3px/);
 });

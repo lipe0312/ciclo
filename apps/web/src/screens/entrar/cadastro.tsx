@@ -219,7 +219,7 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
         <Dicas itens={O_QUE_FAZ} />
       </>}
       <p class="small sub">{seloPiloto(prev.fimTestes)}.</p>
-      <p class="small"><a class="link44" href="#seguranca" target="_blank" rel="noopener">Por que é seguro</a></p>
+      <p class="small"><a class="link44 tx" href="#seguranca" target="_blank" rel="noopener">Por que é seguro</a></p>
       <div class="en-pe">
         {vencido && <ErroEn>O convite venceu. Peça um novo a quem te convidou.</ErroEn>}
         <Botao v="pri" grande cheio type="submit" disabled={busy || vencido}>Aceitar o convite</Botao>

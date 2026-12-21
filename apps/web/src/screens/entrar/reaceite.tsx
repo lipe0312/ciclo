@@ -131,7 +131,7 @@ export function Reaceite({ volta }: { volta: string }) {
           {O_QUE[i] && <p class="small">{O_QUE[i]}</p>}
           {mudou.length > 0 && <><p class="small"><b>O que mudou</b></p><ul class="rea-mudou small">{mudou.map((l, k) => <li key={k}>{l}</li>)}</ul></>}
           {ops.length > 0 && <ul class="rea-mudou small">{ops.map((o) => <li key={o.nome}><b>{o.nome}</b>: {o.pais}. Para {o.para}.</li>)}</ul>}
-          <p class="small"><a class="link44" href={linkDoItem(i)} target="_blank" rel="noopener">Ler o texto completo</a></p>
+          <p class="small"><a class="link44 tx" href={linkDoItem(i)} target="_blank" rel="noopener">Ler o texto completo</a></p>
           <Caixa item={i} esc={esc} marcar={(item, v) => setEsc((x) => ({ ...x, [item]: v }))} texto={caixa} />
         </Cartao>;
       })}
