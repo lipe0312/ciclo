@@ -66,5 +66,7 @@ test("a linha criada só pela água não conta como check-out feito (o lembrete 
   assert.equal(M.soAgua({ ...M.emptyCheckout(dia), waterMl: 250, source: "resumo" }), true);
   assert.equal(M.soAgua({ ...M.emptyCheckout(dia), waterMl: 250, source: "resumo", mood: 4 }), false, "com humor já é check-out");
   assert.equal(M.soAgua({ ...M.emptyCheckout(dia), waterMl: 250, source: "app" }), false, "feito pelo próprio check-out");
+  assert.equal(M.soAgua({ ...M.emptyCheckout(dia), waterMl: 250, source: "resumo", trained: true }), false, "treinou + água conta como feito");
+  assert.equal(M.soAgua({ ...M.emptyCheckout(dia), waterMl: 250, source: "resumo", trained: false }), false, "'não fui' + água também");
   assert.equal(M.soAgua(undefined), false);
 });
