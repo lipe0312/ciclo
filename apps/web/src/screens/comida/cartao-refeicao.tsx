@@ -101,6 +101,7 @@ export interface PropsCartao {
   ajSalvo?: Record<string, Ajuste>; onAjustes?: (a: Record<string, Ajuste>) => void;
   /** prévia: partes do texto que não reconheci (ficam fora da conta) */ fora?: readonly string[];
   /** ainda no prazo do Desfazer: o servidor não conhece o registro, então não edita */ travado?: boolean;
+  /** prévia: o texto do botão que registra (padrão "Registrar"; a repetição de refeição usa "Adicionar") */ rotuloRegistrar?: string;
 }
 
 /** Uma proposta usa a apresentação do cartão, com edição e ações do seu próprio fluxo. */
@@ -232,7 +233,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
       <div><label class="f" for={`ed-prot-${p.id}`}>Proteína (g)</label><input id={`ed-prot-${p.id}`} class="input num" inputMode="decimal" placeholder={String(tot.prot || "")} value={d.prot} onInput={(e) => setD({ ...d, prot: e.currentTarget.value })} /></div>
     </div>
     <div class="cm-acoes cm-acoes-ed">
-      <Botao v="pri" grande onClick={() => void salvar()}><Icon id="check" />{previa ? "Registrar" : "Salvar"}</Botao>
+      <Botao v="pri" grande onClick={() => void salvar()}><Icon id="check" />{previa ? p.rotuloRegistrar ?? "Registrar" : "Salvar"}</Botao>
       <Botao onClick={() => p.onSalvarRefeicao?.(d.text.trim(), d.meal)}>Salvar como refeição</Botao>
       <Botao v="perigo" onClick={apagar}>{previa ? "Descartar" : conf ? "Confirmar: apagar" : "Apagar"}</Botao>
     </div></>}
@@ -246,7 +247,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
     {proposta?.acoes}
     {p.travado && <p class="tiny sub">Registrando… dá para desfazer por 5 s.</p>}
     {previa && <div class="cm-acoes">
-      <Botao v="pri" onClick={() => void salvar()}><Icon id="check" />Registrar</Botao>
+      <Botao v="pri" onClick={() => void salvar()}><Icon id="check" />{p.rotuloRegistrar ?? "Registrar"}</Botao>
       <Botao onClick={abrir}>Ajustar</Botao>
     </div>}
   </Cartao>;

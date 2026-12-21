@@ -13,6 +13,14 @@
 .cm-lista li{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
 .cm-sis{display:grid;gap:var(--sp-2);padding:6px 2px}
 .cm-vazio{padding:var(--sp-2) 0}
+/* #576 água (+250 ml) e janela de jejum no resumo: só existem com o interruptor ligado */
+.cm-res-agua{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-1) var(--sp-3)}
+.cm-res-agua p,.cm-res-jejum{margin:0}
+.cm-res-agua-a{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+/* #575 linha discreta "Salvar como refeição?" depois da 3ª repetição igual */
+.cm-salvar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-1) var(--sp-3);padding:0 2px}
+.cm-salvar p{margin:0}
+.cm-salvar-a{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
 /* #529 só a fala que acabou de chegar entra animada; o que já estava lá (e a troca de dia) aparece seco, sem re-entrada */
 @media (prefers-reduced-motion:no-preference){
   .cm-thread>li.cm-nova{animation:cm-entra var(--t-slide) var(--mola-slide) both}
