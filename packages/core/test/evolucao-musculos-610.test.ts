@@ -115,3 +115,44 @@ test("Treino deixa de trazer as séries por músculo (agora são da aba Músculo
 test("sem base para comparar: um período sem o anterior não tem diferença", () => {
   assert.equal(linha(evolucao(J("3m", HOJE, PRIMEIRO), R(), OPTS(HOJE)), "ombro")!.s.difAnterior, null);
 });
+
+test("Mês: o total e as barras são da mesma janela (1/dez com séries só em 30/nov, que cai na segunda-feira do encaixe com a Semana)", () => {
+  const hoje = "2026-12-01", primeiro = "2026-11-02"; // terça; a segunda é 30/nov
+  const sets2: EvolucaoRaw["sets"] = [{ date: "2026-11-30", muscle: "ombro", n: 6 }];
+  const v = evolucao(J("mes", hoje, primeiro), [raw("2026-11", "2026-12", { primeiro, sets: sets2, sessoes: ["2026-11-30"] })], OPTS(hoje));
+  const o = linha(v, "ombro")!;
+  assert.equal(v.janela.inicio, "2026-11-30");
+  assert.equal(o.s.baldes.reduce<number>((a, x) => a + (x ?? 0), 0), 6, "a barra tem as 6 séries");
+  assert.equal(o.total, 6, "o total é o das barras");
+  assert.equal(o.s.valor, 6, "o número grande do cartão também");
+  assert.equal(v.musculos.temDados, true, "nada de 'Sem séries neste período'");
+  assert.equal(o.s.difAnterior, null, "janela diferente do mês do calendário: sem diferença inventada");
+  // janela igual (dia 15): o total segue a conta normal, com a comparação
+  const v2 = evolucao(J("mes", "2026-12-15", primeiro), [raw("2026-11", "2026-12", { primeiro, sets: sets2, sessoes: ["2026-11-30"] })], OPTS("2026-12-15"));
+  assert.equal(linha(v2, "ombro")!.total, 0, "dia 15: 30/nov já é de fora do mês");
+});
+
+test("Tudo: o recorde de um músculo olha o período inteiro, não só o mês atual", () => {
+  const hoje = "2026-12-20", primeiro = "2026-09-07";
+  const e = [{ date: "2026-09-10", exerciseId: "Lateral", muscle: "ombro", e1rm: 18 }, { date: "2026-10-15", exerciseId: "Lateral", muscle: "ombro", e1rm: 25 },
+    { date: "2026-12-10", exerciseId: "Lateral", muscle: "ombro", e1rm: 20 }];
+  const v = evolucao(J("tudo", hoje, primeiro), [raw("2025-12", "2026-12", { primeiro, sets, sessoes, e1rm: e })], OPTS(hoje));
+  const ex = linha(v, "ombro")!.e1rm[0];
+  assert.equal(ex.s.valor, 25, "o melhor do período inteiro");
+  assert.equal(ex.recorde, true, "o 25 de outubro bateu o 18 de setembro, fora do mês atual");
+  assert.equal(ex.valorRecorde, 25);
+  const sem = evolucao(J("tudo", hoje, primeiro), [raw("2025-12", "2026-12", { primeiro, sets, sessoes, e1rm: [e[2], { ...e[1], date: "2026-12-12", e1rm: 19 }], recordeAntes: [{ exerciseId: "Lateral", e1rm: 30 }] })], OPTS(hoje));
+  assert.equal(linha(sem, "ombro")!.e1rm[0].recorde, false, "com um recorde anterior maior, nada é recorde");
+});
+
+test("comBase: só há base para comparar quando existem séries no período de comparação", () => {
+  const hoje = "2026-12-20";
+  const com = evolucao(J("mes", hoje, PRIMEIRO), R(), OPTS(hoje));
+  assert.equal(com.musculos.comBase, true, "novembro tem séries");
+  // o período anterior existe (datas), mas sem nenhuma série dentro: sem base
+  const so = evolucao(J("mes", hoje, "2026-10-01"), [raw("2025-12", "2026-12", { primeiro: "2026-10-01", sessoes: ["2026-10-05"], sets: [{ date: "2026-12-10", muscle: "ombro", n: 5 }] })], OPTS(hoje));
+  assert.ok(so.janela.anterior, "o período anterior existe nas datas");
+  assert.equal(so.musculos.comBase, false);
+  const tudoCurto = evolucao(J("tudo", hoje, "2026-12-10"), [raw("2025-12", "2026-12", { primeiro: "2026-12-10", sets: [{ date: "2026-12-10", muscle: "ombro", n: 5 }], sessoes: ["2026-12-10"] })], OPTS(hoje));
+  assert.equal(tudoCurto.musculos.comBase, false, "Tudo sem 3 meses de histórico não compara");
+});

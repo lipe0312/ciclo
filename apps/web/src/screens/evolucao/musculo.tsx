@@ -9,7 +9,7 @@ import { degrauMapa, musculoDaRegiao, parearSeries, recordesPorSemana, regioesDo
 import type { TendenciaE1rm, TreinoMusculo } from "@ciclo/core/evolucao-musculo";
 import type { EvolucaoView, MusculoEvo } from "@ciclo/core/evolucao";
 import { C, S } from "../../lib/store/index.ts";
-import { lugarAtual, mName, nomeLugar } from "../../lib/store/regras.ts";
+import { EXB, lugarAtual, mName, nomeLugar } from "../../lib/store/regras.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha as LinhaLista } from "../../lib/ui/linha.tsx";
@@ -26,7 +26,7 @@ import type { VistaFig } from "../../lib/mapa-corpo/esporo.tsx";
 import { nomeExercicio } from "./estado.ts";
 import { diaMes } from "./datas.ts";
 import { FaixaFantasma, VazioGrafico } from "./vazio.tsx";
-import { GRUPO_NM, Metrica, diasDe, faixa, pl, val } from "./metrica.tsx";
+import { GRUPO_NM, Metrica, diasDe, faixa, pl, rotLongo, val } from "./metrica.tsx";
 
 type M = C.MuscleId;
 const sing = (n: number, a: string, b: string) => (n === 1 ? a : b);
@@ -41,8 +41,11 @@ function DicaTend({ l }: { l: MusculoEvo }) {
   return t ? <Dica estado={estadoTend(t)} as="span">{t.texto}</Dica> : <Dica estado="info" as="span">Sem séries no período; faça a 1ª para a curva sair do lugar</Dica>;
 }
 
-export default function Musculos({ id, v, cab, notas, periodo, rotaMusculo }: { id: string | undefined; v: EvolucaoView; cab: ComponentChildren; notas: ComponentChildren; periodo: string; rotaMusculo: (m: string) => string }) {
-  const [modo, setModo] = useState<"lista" | "mapa">("lista");
+/** Lista ou mapa: trocar o período recarrega a tela (monta de novo), então a escolha fica fora do componente e vale a sessão inteira. */
+let modoEscolhido: "lista" | "mapa" = "lista";
+export default function Musculos({ id, v, cab, notas, filtrosDetalhe, periodo, rotaMusculo }: { id: string | undefined; v: EvolucaoView; cab: ComponentChildren; notas: ComponentChildren; filtrosDetalhe: ComponentChildren; periodo: string; rotaMusculo: (m: string) => string }) {
+  const [modo, setModo0] = useState<"lista" | "mapa">(modoEscolhido);
+  const setModo = (m: "lista" | "mapa") => { modoEscolhido = m; setModo0(m); };
   const j = v.janela, linhas = v.musculos.linhas;
   const kicker = <p class="kicker mu-k num">{periodo} · {faixa(j.inicio, j.ate)} · séries {GRUPO_NM[j.grupo]}</p>;
   if (!v.baldes.length) return <>{cab}<Cartao cls="vz-card vz-pagina"><VazioGrafico titulo="Seus músculos começam aqui" convite="Faça o 1º treino: cada músculo ganha a barra de 1ª e 2ª vez e a curva da força."
@@ -68,7 +71,7 @@ export default function Musculos({ id, v, cab, notas, periodo, rotaMusculo }: { 
           </LinhaLista></Cartao></li>)}</ul>
         : <Mapa linhas={linhas} rotaMusculo={rotaMusculo} />}
     </section>
-    <section class={`mu-detalhe${aberto ? " aberto" : ""}`} aria-label={`Detalhe: ${mName(sel.muscle)}`}><Detalhe key={sel.muscle} v={v} l={sel} periodo={periodo} /></section>
+    <section class={`mu-detalhe${aberto ? " aberto" : ""}`} aria-label={`Detalhe: ${mName(sel.muscle)}`}><Detalhe key={sel.muscle} v={v} l={sel} periodo={periodo} filtros={filtrosDetalhe} /></section>
   </div>;
 }
 
@@ -101,11 +104,14 @@ function sessoesDe(exId: string): C.SessaoLugar[] {
 }
 const kg = (n: number) => `${fmt(n, Number.isInteger(n) ? 0 : 1)} kg`;
 
-function Detalhe({ v, l, periodo }: { v: EvolucaoView; l: MusculoEvo; periodo: string }) {
+function Detalhe({ v, l, periodo, filtros }: { v: EvolucaoView; l: MusculoEvo; periodo: string; filtros: ComponentChildren }) {
   const j = v.janela, nome = mName(l.muscle), semanal = j.grupo === "semana", nada = l.total === 0;
   const falta2 = j.periodo === "semana" && l.total > 0 && l.segunda === 0 && l.meta >= 8; // só 1 dia de treino na semana: o plano pede 2
   const resumo = `${l.total} ${sing(l.total, "série", "séries")} no período${l.mediaSemanal != null ? `, média de ${fmt(l.mediaSemanal, 1)} por semana` : ""}${l.meta > 0 ? `; o plano pede ${l.meta} por semana` : ""}.`;
+  // os exercícios do músculo: os com e1RM no período e os que o aparelho já tem no histórico (até 2)
+  const exercicios = [...l.e1rm.map((e) => e.exerciseId), ...Object.keys(S.history).filter((id) => EXB[id]?.m === l.muscle)].filter((id, i, a) => a.indexOf(id) === i).slice(0, 2);
   return <>
+    {filtros}
     <header class="mu-cab"><p class="kicker num">{periodo} · {faixa(j.inicio, j.ate)} · {nomeLugar(lugarAtual())}</p><h2 class="mu-h">{nome}</h2></header>
     <div class="mu-cartoes">
       <Metrica v={v} titulo="Séries" sub={nada ? undefined : l.metaPeriodo > 0 ? `meta do período: ${l.metaPeriodo}` : undefined} valor={`${l.total} ${sing(l.total, "série", "séries")}`} s={l.s} un={["série", "séries"]} unit=" séries"
@@ -117,9 +123,37 @@ function Detalhe({ v, l, periodo }: { v: EvolucaoView; l: MusculoEvo; periodo: s
         grafico="linha" cob={(c) => `${c.registrados} ${pl(c.registrados, "treino", "treinos")}`}
         resumo={`O número grande é o melhor do período; cada ponto da linha, o melhor ${j.grupo === "mes" ? "do mês" : j.grupo === "semana" ? "da semana" : "do dia"}. e1RM = carga máxima estimada para 1 repetição (Epley).`}
         extra={e.recorde ? <p class="evo-mt"><span class="badge ok"><Icon id="check" />recorde de todos os tempos</span></p> : null} />)}
-      {!l.e1rm.length && <Cartao><p class="small sub" role="status">A força aparece depois de 2 semanas com o mesmo exercício de {nome.toLowerCase()}.</p><Botao v="texto" href="#treino">Ver o Treino de hoje</Botao></Cartao>}
+      {exercicios.map((ex, k) => <UltimoTreino key={ex} v={v} id={ex} musculo={l.muscle} ordem={k + 2} />)}
+      {!l.e1rm.length && !exercicios.length && <Cartao><p class="small sub" role="status">A força aparece depois de 2 semanas com o mesmo exercício de {nome.toLowerCase()}.</p><Botao v="texto" href="#treino">Ver o Treino de hoje</Botao></Cartao>}
     </div>
   </>;
+}
+
+/** #610 A carga da melhor série (por barra do período, do aparelho) e o último treino série a série: o que o cartão de força não tem. Convive com o `Metrica` do e1RM. */
+function UltimoTreino({ v, id, musculo, ordem }: { v: EvolucaoView; id: string; musculo: string; ordem: number }) {
+  const nome = nomeExercicio(id), j = v.janela, t = ultimosTreinos(id, sessoesDe(id), lugarAtual(), S.personalizados);
+  const rot = v.baldes.map((b) => b.rotulo), longos = v.baldes.map((b) => rotLongo(b, j.grupo));
+  const carga: (number | null)[] = v.baldes.map(() => null);
+  for (const tr of [t.ultimo, t.anterior]) {
+    const i = tr?.dia ? v.baldes.findIndex((b) => tr.dia! >= b.inicio && tr.dia! <= b.fim) : -1;
+    if (tr?.melhor && i >= 0) carga[i] = Math.max(carga[i] ?? 0, tr.melhor.kg);
+  }
+  const comCarga = carga.filter((x) => x != null).length >= 2, par = t.ultimo ? parearSeries(t.ultimo, t.anterior) : null;
+  const melhor = t.ultimo?.melhor ? `${kg(t.ultimo.melhor.kg)} × ${t.ultimo.melhor.reps}` : "—";
+  const tabela = comCarga ? { legenda: `${nome}: carga da melhor série por ${j.grupo === "dia" ? "dia" : j.grupo === "semana" ? "semana" : "mês"}`, colunas: ["Período", "Carga"],
+    linhas: longos.flatMap((lg, i) => (carga[i] == null ? [] : [[lg, kg(carga[i]!)]])) } : undefined;
+  return <CartaoGrafico cls="mu-exc" titulo={`Último treino: ${nome}`} valor={t.ultimo?.melhor ? melhor : undefined} sub={t.ultimo?.melhor ? "melhor série do último treino" : undefined} nome={`o último treino de ${nome}`} ordem={ordem}
+    tabela={tabela}
+    depois={<>
+      {par && t.ultimo && <BarrasPareadas linhas={par.linhas} nome={`Último treino de ${nome}, série a série`} rotuloAtual={t.ultimo.dia ? diaMes(t.ultimo.dia) : "último"}
+        rotuloAnterior={t.anterior ? (t.anterior.dia ? diaMes(t.anterior.dia) : "anterior") : undefined}
+        cabecalho={par.tendencia.tipo !== "sem" ? <Dica estado={estadoTend(par.tendencia)} as="span">volume {par.tendencia.texto}</Dica> : undefined} />}
+      {!t.ultimo && <p class="small sub" role="status">{t.origem === "outra" ? `${C.AVISO_OUTRA_ACADEMIA}. As cargas de outra academia não entram aqui.` : "Sem treino registrado deste exercício ainda."}</p>}
+      {t.ultimo && <p class="tiny sub">{nomeLugar(t.ultimo.gymId)}{t.ultimo.melhor?.e1rm != null ? ` · melhor série e1RM ${fmt(t.ultimo.melhor.e1rm, 1)} kg` : ""}</p>}
+    </>}>
+    <div class="mu-exfig"><SemFoto size={56} /><span class="sub small">{mName(musculo)}</span></div>
+    {comCarga && <><p class="sub small">Carga da melhor série, em kg</p><Linha values={carga} rotulos={rot} rotulosLongos={longos} nome={`${nome}, carga da melhor série`} unit=" kg" semArea /></>}
+  </CartaoGrafico>;
 }
 
 /** #528 UM cartão por exercício: e1RM (com miniatura), carga da melhor série e o último treino em barras pareadas. #430 também é o "Suas cargas" do detalhe do exercício (D-02 §6). */

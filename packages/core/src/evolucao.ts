@@ -202,7 +202,8 @@ export interface Conquista { id: string; aba: Aba; texto: string }
 export interface EvolucaoView {
   janela: JanelaEvo; baldes: Balde[]; comeco: Intervalo | null;
   treino: { dias: SerieEvo; freq2: SerieEvo; e1rm: { exerciseId: string; muscle: string; s: SerieEvo; recorde: boolean; valorRecorde: number | null }[]; cardio: SerieEvo; semanasSeguidas: number; temDados: boolean };
-  musculos: { linhas: MusculoEvo[]; temDados: boolean };
+  /** `comBase`: há série registrada no período de comparação (o anterior; em Tudo, o primeiro mês). Só isso diz "subiu/caiu"; datas existirem não basta. */
+  musculos: { linhas: MusculoEvo[]; temDados: boolean; comBase: boolean };
   comida: { kcal: SerieEvo; prot: SerieEvo; protDias: SerieEvo; bebida: SerieEvo; temDados: boolean };
   saude: { agua: SerieEvo; sono: SerieEvo; alcoolDias: SerieEvo; alcoolMl: SerieEvo; alcoolKcal: SerieEvo; temDados: boolean };
   corpo: { peso: SerieEvo; braco: SerieEvo; cintura: SerieEvo; ombro: SerieEvo; temDados: boolean };
@@ -304,19 +305,26 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   }
   const pri = (m: string) => { const i = o.prioridades.indexOf(m); return i < 0 ? 99 : i; };
   const chaves = [...porEx].filter(([, e]) => e.barras.size >= 2).sort(([a, x], [b, y]) => pri(x.muscle) - pri(y.muscle) || y.barras.size - x.barras.size || (a < b ? -1 : 1)).slice(0, 3);
-  const e1rmDe = (exerciseId: string, muscle: string) => {
+  /** `jan` = a janela do recorde: Treino usa `j.base` (em Tudo, o mês atual); Músculos usa a janela inteira que aparece (#610) e `porDia`: cada dia da
+   *  janela é comparado com tudo o que veio antes dele (um recorde de outubro conta em Tudo, mesmo que dezembro não tenha batido nada). */
+  const e1rmDe = (exerciseId: string, muscle: string, jan: Intervalo = j.base, porDia = false) => {
     const s = serie((iv) => { const vs = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, iv) && finite(x.e1rm)).map((x) => x.e1rm); return { v: vs.length ? r2(Math.max(...vs)) : null, reg: vs.length, media: vs.length }; });
     // #414 arredonda uma vez, a 0,1 (e1rmBateRecorde): o valor cru do período, não o `s.valor` já em 0,01
-    const doPeriodo = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, j.base) && finite(x.e1rm));
+    const doPeriodo = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, jan) && finite(x.e1rm));
     // #443 máquina e polia (§2.6, também as personalizadas): o recorde é por academia (bate em alguma contra o "antes" dela); o resto
     // compara com qualquer uma. `valorRecorde` = o e1RM que de fato bateu (o maior entre as academias que bateram), não o maior do período.
     const porAcademia = historicoPorLocal(exerciseId) || R.porLocal.has(exerciseId);
     const grupos = porAcademia ? [...new Set(doPeriodo.map((x) => x.gymId ?? null))] : [undefined];
     const bateram = grupos.flatMap((g) => {
-      const vs = doPeriodo.filter((x) => g === undefined || (x.gymId ?? null) === g).map((x) => x.e1rm);
-      if (!vs.length) return [];
-      const topo = Math.max(...vs);
-      return e1rmBateRecorde(topo, R.recordeAntes(exerciseId, j.base.inicio, g)) ? [topo] : [];
+      const meus = doPeriodo.filter((x) => g === undefined || (x.gymId ?? null) === g);
+      if (!meus.length) return [];
+      if (porDia) {
+        const topoDoDia = new Map<string, number>();
+        for (const x of meus) topoDoDia.set(x.date, Math.max(topoDoDia.get(x.date) ?? 0, x.e1rm));
+        return [...topoDoDia].filter(([d, t]) => e1rmBateRecorde(t, R.recordeAntes(exerciseId, d, g))).map(([, t]) => t);
+      }
+      const topo = Math.max(...meus.map((x) => x.e1rm));
+      return e1rmBateRecorde(topo, R.recordeAntes(exerciseId, jan.inicio, g)) ? [topo] : [];
     });
     return { exerciseId, muscle, s, recorde: bateram.length > 0, valorRecorde: bateram.length ? r2(Math.max(...bateram)) : null };
   };
@@ -329,9 +337,16 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const ordemMus = [...new Set([...o.prioridades.filter(conhecido), ...nasJanela])];
   const musculos: MusculoEvo[] = ordemMus.map((muscle) => {
     const meus = setsValidos.filter((x) => x.muscle === muscle);
-    const s = serie((iv) => { const r = regT(iv); return { v: meus.filter((x) => dentro(x.date, iv)).reduce((a, x) => a + x.n, 0), reg: r, media: r }; });
-    const iv = j.periodo === "tudo" ? atual : j.base, dd = diffDays(iv.inicio, iv.fim) + 1;
-    const semExato = j.periodo === "semana" ? 1 : Math.max(1, dd / 7), total = s.valor ?? 0;
+    const nas = (iv: Intervalo) => meus.filter((x) => dentro(x.date, iv)).reduce((a, x) => a + x.n, 0);
+    const s0 = serie((iv) => { const r = regT(iv); return { v: nas(iv), reg: r, media: r }; });
+    // #610 UMA janela só: o total, a média, a meta e as barras são da janela que aparece (`atual`). No Mês ela pode começar na segunda-feira anterior ao dia 1
+    // (encaixe com a Semana, #587) e então `j.base` (o mês do calendário) é menor: o número seguiria outra janela que as barras. Aí o total é o da janela
+    // inteira e a diferença contra o período anterior sai (não é a mesma janela): "sem base", nunca um número de outra conta.
+    const igual = j.periodo === "tudo" || j.base.inicio === atual.inicio;
+    const total = igual ? (s0.valor ?? 0) : nas(atual);
+    const s: SerieEvo = igual ? s0 : { ...s0, valor: total, anterior: null, difAnterior: null, difComeco: null };
+    const iv = atual, dd = diffDays(iv.inicio, iv.fim) + 1;
+    const semExato = j.periodo === "semana" ? 1 : Math.max(1, dd / 7);
     // 1ª vez = séries do 1º dia de treino do músculo na semana; 2ª vez = dos outros dias (somadas e divididas pelas semanas do período)
     const porSemana = new Map<string, Map<string, number>>();
     for (const x of meus) if (dentro(x.date, iv)) { const w = mondayOf(x.date), dias = porSemana.get(w) ?? new Map<string, number>(); dias.set(x.date, (dias.get(x.date) ?? 0) + x.n); porSemana.set(w, dias); }
@@ -342,10 +357,12 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
     const segunda = total > 0 ? r1((total - prim) / semExato) : 0;
     const porEx = new Map<string, number>();
     for (const x of R.e1rm) if (x.muscle === muscle && dentro(x.date, atual) && finite(x.e1rm) && x.e1rm > 0) porEx.set(x.exerciseId, (porEx.get(x.exerciseId) ?? 0) + 1);
-    const exs = [...porEx].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).slice(0, 2).map(([id]) => e1rmDe(id, muscle));
+    const exs = [...porEx].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).slice(0, 2).map(([id]) => e1rmDe(id, muscle, atual, true));
     return { muscle, s, total, semanas: r1(semExato), mediaSemanal: media, primeira: media == null ? 0 : Math.max(0, r1(media - segunda)), segunda, meta: metaSem, metaPeriodo,
       pctMeta: total > 0 && metaPeriodo > 0 ? Math.round((total / metaPeriodo) * 100) : null, e1rm: exs };
   });
+  const cmp = j.periodo === "tudo" ? j.comeco : j.anterior;
+  const comBaseMus = !!cmp && setsValidos.some((x) => dentro(x.date, cmp));
   // os prioritários primeiro (na ordem em que a pessoa escolheu), depois os outros do maior volume para o menor
   const pri2 = (m: string) => { const i = o.prioridades.indexOf(m); return i < 0 ? 99 : i; };
   musculos.sort((a, b) => pri2(a.muscle) - pri2(b.muscle) || b.total - a.total || (a.muscle < b.muscle ? -1 : 1));
@@ -414,7 +431,7 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const v: Omit<EvolucaoView, "conquistas"> = {
     janela: j, baldes, comeco: j.comeco,
     treino: { dias, freq2, e1rm, cardio, semanasSeguidas, temDados: tem(dias) || tem(cardio) || musculos.some((x) => tem(x.s)) },
-    musculos: { linhas: musculos, temDados: musculos.some((x) => x.total > 0) },
+    musculos: { linhas: musculos, temDados: musculos.some((x) => x.total > 0), comBase: comBaseMus },
     comida: { kcal, prot, protDias, bebida: alcoolKcal, temDados: tem(kcal) },
     saude: { agua, sono, alcoolDias, alcoolMl, alcoolKcal, temDados: tem(agua) || tem(sono) || tem(alcoolDias) },
     corpo: { peso, braco, cintura, ombro, temDados: tem(peso) || tem(braco) || tem(cintura) || tem(ombro) },

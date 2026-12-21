@@ -61,7 +61,8 @@ function EvolucaoTela({ route }: { route: Route }) {
     return () => { vivo = false; };
   }, [key, tick]);
   const r = res?.key === key ? res.r : null, v = r?.ok ? r.view : null;
-  useEffect(() => { if (v?.conquistas.length) marcarVistas(v.conquistas.map((c) => c.id)); }, [v]);
+  // só vira "vista" a conquista que a aba mostra: Músculos não mostra nenhuma, então não marca (a Home continua destacando)
+  useEffect(() => { if (!musculo && v?.conquistas.length) marcarVistas(v.conquistas.map((c) => c.id)); }, [v, musculo]);
   const rota = (o: { aba?: AbaTela; p?: PeriodoEvo; de?: string; ate?: string }) => {
     const pp = o.p ?? p, ab = o.aba ?? abaT;
     // #610 trocar o período dentro do detalhe de um músculo mantém o músculo
@@ -77,24 +78,27 @@ function EvolucaoTela({ route }: { route: Route }) {
     <SheetHead kicker="Evolução" title="Período" />
     <div class="evo-per-grade" role="group" aria-label="Período">{PERIODOS_EVO.map((x) => <Botao key={x} v={x === p ? "pri" : undefined} cheio aria-pressed={x === p}
       onClick={() => { closeSheet(); ir({ p: x }); }}>{PERIODO_NM[x]}</Botao>)}</div></>);
+  // #610 o seletor de Período também vive no detalhe do músculo (em 390 a lista some e o cabeçalho com ela): `sufixo` evita id repetido
+  const filtros = (sufixo = "") => <div class={`evo-filtros${sufixo ? " evo-filtros-det" : ""}`}>
+      <Botao cls="evo-per-bt" aria-haspopup="dialog" onClick={abrirPeriodo}><Icon id="cal" />Período: {PERIODO_NM[p]}</Botao>
+      {p === "custom" && <Personalizado de={de} ate={ate} idp={`evo${sufixo}`} onPick={(d, a) => ir({ p: "custom", de: d, ate: a })} erro={r && !r.ok && !r.rede && !r.interno ? r.erro : null} />}
+    </div>;
   const cab = <header class="evo-top">{visoes}
     <p class="small sub evo-sub">{SUB[abaT]}</p>
-    <div class="evo-filtros">
-      <Botao cls="evo-per-bt" aria-haspopup="dialog" onClick={abrirPeriodo}><Icon id="cal" />Período: {PERIODO_NM[p]}</Botao>
-      {p === "custom" && <Personalizado de={de} ate={ate} onPick={(d, a) => ir({ p: "custom", de: d, ate: a })} erro={r && !r.ok && !r.rede && !r.interno ? r.erro : null} />}
-    </div></header>;
+    {filtros()}</header>;
   if (!r) return <>{cab}<Esqueleto linhas={4} /></>;
   if (!r.ok) return <>{cab}{(r.rede || r.interno) && <Estado tipo={r.interno || navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setTick((t) => t + 1) }}>{r.erro}</Estado>}</>;
   const j = v!.janela;
   const semHistorico = !j.primeiro && !v!.baldes.length;
   // #587 sem registro nenhum não há "de quando a quando" a dizer; com histórico mais curto que o período, diz desde quando há dado
   const notaDesde = j.recortada && j.primeiro ? `Há dados desde ${dm(j.primeiro)}; ${PERIODO_NM[j.periodo]} começa aí.` : "";
-  const semBase = !j.anterior && !(j.periodo === "tudo" && j.comeco) ? "Ainda sem base para comparar com um período anterior." : "";
+  // Músculos: base = há série registrada no período de comparação (datas existirem não basta)
+  const semBase = (musculo ? !v!.musculos.comBase : !j.anterior && !(j.periodo === "tudo" && j.comeco)) ? "Ainda sem base para comparar com um período anterior." : "";
   const periodo = semHistorico ? null : <>{!musculo && <p class="small sub num evo-per" role="status">{faixa(j.inicio, j.ate)} · {GRUPO_NM[j.grupo]}
     {j.anterior ? ` · comparado com ${faixa(j.anterior.inicio, j.anterior.fim)}` : j.periodo === "tudo" && j.comeco ? " · o mês atual comparado com o primeiro" : ""}</p>}
     {(notaDesde || semBase) && <p class="small sub evo-per evo-desde">{notaDesde}{notaDesde && semBase ? " " : ""}{semBase}</p>}</>;
   reiniciarOrdem();
-  if (musculo) return <Musculos id={idMusculo} v={v!} cab={cab} notas={periodo} periodo={PERIODO_NM[p]} rotaMusculo={(m) => href("evolucao", ["musculo", m], { p: p === PADRAO ? null : p, de: p === "custom" ? de : null, ate: p === "custom" ? ate : null })} />;
+  if (musculo) return <Musculos id={idMusculo} v={v!} cab={cab} notas={periodo} filtrosDetalhe={filtros("Det")} periodo={PERIODO_NM[p]} rotaMusculo={(m) => href("evolucao", ["musculo", m], { p: p === PADRAO ? null : p, de: p === "custom" ? de : null, ate: p === "custom" ? ate : null })} />;
   const [tit, convite, cta, h] = VAZIO[aba];
   const vazio = !v!.baldes.length || !v![aba].temDados;
   return <>{cab}{periodo}
@@ -117,12 +121,12 @@ export default function Evolucao({ route }: { route: Route }) {
   return <LimiteErro key={`${abaDe(route)}|${JSON.stringify(route.query)}`}><EvolucaoTela route={route} /></LimiteErro>;
 }
 
-function Personalizado({ de, ate, onPick, erro }: { de: string; ate: string; onPick: (de: string, ate: string) => void; erro: string | null }) {
+function Personalizado({ de, ate, onPick, erro, idp = "evo" }: { de: string; ate: string; idp?: string; onPick: (de: string, ate: string) => void; erro: string | null }) {
   const max = mesDe(today), min = somaMeses(max, -59);
   const muda = (campo: "de" | "ate") => (e: Event) => { const x = (e.currentTarget as HTMLInputElement).value; if (x) onPick(campo === "de" ? x : de, campo === "ate" ? x : ate); };
   return <div class="evo-custom">
-    <div class="evo-meses"><div><label class="f" for="evoDe">De (mês)</label><input class="input num" id="evoDe" type="month" min={min} max={max} value={de} onChange={muda("de")} /></div>
-      <div><label class="f" for="evoAte">Até (mês)</label><input class="input num" id="evoAte" type="month" min={min} max={max} value={ate} onChange={muda("ate")} /></div></div>
+    <div class="evo-meses"><div><label class="f" for={`${idp}De`}>De (mês)</label><input class="input num" id={`${idp}De`} type="month" min={min} max={max} value={de} onChange={muda("de")} /></div>
+      <div><label class="f" for={`${idp}Ate`}>Até (mês)</label><input class="input num" id={`${idp}Ate`} type="month" min={min} max={max} value={ate} onChange={muda("ate")} /></div></div>
     <p class="tiny sub">De {CUSTOM_MESES.min} a {CUSTOM_MESES.max} meses, de um mês a outro, até o mês atual.</p>
     {erro && <p class="small evo-erro" role="alert">Período personalizado: {erro}.</p>}
   </div>;
