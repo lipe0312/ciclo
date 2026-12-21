@@ -1,5 +1,6 @@
 import { MEALS, MEAL_NM } from "@ciclo/core";
 import { DIA_VAZIO, DIA_VAZIO_NM } from "@ciclo/core/comida-medias";
+import { JEJUM_PADRAO, passoHora } from "@ciclo/core/comida-jejum";
 import type { AjusteMetricas, DiaVazio, MostrarResumo } from "@ciclo/core/comida-medias";
 import { oQueEntra, preferenciasResumo, regras, salvarMedias } from "./medias.ts";
 import { Seg } from "../../lib/ui/index.tsx";
@@ -7,15 +8,16 @@ import { Liga } from "../../lib/ui/liga.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { pulsa } from "../../lib/dicas/index.ts";
 import { useGravacaoComida } from "./gravar-preferencia.tsx";
+import { Passo } from "./metas.tsx";
 
 const OPCOES_RESUMO: [keyof MostrarResumo, string, string][] = [
   ["kcal", "Calorias", "Linha com a meta do dia"],
   ["porRef", "Por refeição", "Proteína e calorias de cada refeição"],
-  ["agua", "Água", "Vem do Diário"],
+  ["agua", "Água", "Soma 250 ml por toque, no mesmo registro de água do Diário"],
 ];
 
 export function Metricas() {
-  const r = regras(), mostrar = preferenciasResumo();
+  const r = regras(), mostrar = preferenciasResumo(), j = r.jejum ?? JEJUM_PADRAO;
   const { gravar, salvando } = useGravacaoComida();
   const salvar = (patch: AjusteMetricas) => {
     if (salvando) return;
@@ -32,6 +34,19 @@ export function Metricas() {
         <div><p>{rotulo}</p><p class="small sub">{detalhe}</p></div>
         <Liga ligado={mostrar[chave]} rotulo={rotulo} ocupado={salvando} onMuda={(novo, el) => { salvar({ mostrar: { [chave]: novo } }); pulsa(el); }} />
       </div>)}
+    </section>
+    <section class="cm-meta-secao" aria-labelledby="cm-jejum-titulo">
+      <h3 id="cm-jejum-titulo">Janela de alimentação</h3>
+      <div class="cm-meta-linha">
+        <div><p>Jejum</p><p class="small sub">Mostra no resumo se a janela está aberta ou há quantas horas foi a última refeição registrada. É só a conta dos horários.</p></div>
+        <Liga ligado={j.ativo} rotulo="Jejum" ocupado={salvando} onMuda={(novo, el) => { salvar({ jejum: { ativo: novo, abre: j.abre, fecha: j.fecha } }); pulsa(el); }} />
+      </div>
+      {j.ativo && <>
+        <Passo rotulo="Abertura" detalhe="Hora em que a janela abre" valor={`${j.abre}h`} unidade=""
+          ajustar={(dir) => { salvar({ jejum: { ativo: true, abre: passoHora(j.abre, dir, j.fecha), fecha: j.fecha } }); return true; }} />
+        <Passo rotulo="Fechamento" detalhe="Hora em que a janela fecha" valor={`${j.fecha}h`} unidade=""
+          ajustar={(dir) => { salvar({ jejum: { ativo: true, abre: j.abre, fecha: passoHora(j.fecha, dir, j.abre) } }); return true; }} />
+      </>}
     </section>
     <section class="cm-meta-secao" aria-labelledby="cm-medias-titulo">
       <h3 id="cm-medias-titulo">O que entra na média</h3>

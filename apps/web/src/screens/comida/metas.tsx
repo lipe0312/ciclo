@@ -15,7 +15,7 @@ import { BotaoIcone } from "../../lib/ui/botao.tsx";
 
 const RITMO: Record<Pace, string> = { lento: "Cerca de 150 g por semana", moderado: "Cerca de 250 g por semana", rapido: "Cerca de 400 g por semana" };
 
-function Passo({ rotulo, detalhe, valor, unidade, ajustar }: {
+export function Passo({ rotulo, detalhe, valor, unidade, ajustar }: {
   rotulo: string; detalhe: ComponentChildren; valor: string; unidade: string; ajustar: (direcao: -1 | 1) => boolean;
 }) {
   const id = useId();

@@ -54,7 +54,7 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     origem.click(); await tick();
     assert.equal(doc.activeElement, porRotulo("Fechar"));
     const folha = raiz.porClasse("cm-metas-folha")[0];
-    assert.deepEqual(folha.todos().filter((e) => e.localName === "h3").map(texto), ["Metas", "Mostrar no resumo do dia", "O que entra na média", "Comida dita na conversa"]);
+    assert.deepEqual(folha.todos().filter((e) => e.localName === "h3").map(texto), ["Metas", "Mostrar no resumo do dia", "Janela de alimentação", "O que entra na média", "Comida dita na conversa"]);
     assert.doesNotMatch(texto(folha), /carboidrato|gordura/i);
     assert.equal(porRotulo("Proteína")!.getAttribute("aria-checked"), "true");
     assert.ok(porRotulo("Proteína")!.hasAttribute("disabled"));
@@ -75,6 +75,18 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
       alvo.click(); await tick();
       assert.equal(m.DIET.medias.mostrar[chave], !ligado);
     }
+    // #576 o jejum nasce desligado (sem janela na tela); ligar mostra a janela e o resumo diz onde ela está
+    assert.equal(m.DIET.medias.jejum, undefined);
+    assert.equal(porRotulo("Aumentar abertura"), undefined);
+    assert.doesNotMatch(texto(raiz), /Janela aberta|Em jejum|Janela abre/);
+    porRotulo("Jejum")!.click(); await tick();
+    assert.deepEqual(m.DIET.medias.jejum, { ativo: true, abre: 12, fecha: 20 });
+    porRotulo("Aumentar abertura")!.click(); await tick();
+    assert.equal(m.DIET.medias.jejum.abre, 13);
+    assert.match(texto(raiz), /Janela aberta até 20h|Em jejum há|Janela abre às 13h/);
+    porRotulo("Jejum")!.click(); await tick();
+    assert.equal(m.DIET.medias.jejum.ativo, false);
+    assert.doesNotMatch(texto(raiz), /Janela aberta|Em jejum|Janela abre/);
     botao("Lanche")!.click(); await tick();
     botao("Conta como 0")!.click(); await tick();
     botao("Só nas dúvidas")!.click(); await tick();
