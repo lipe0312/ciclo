@@ -2,32 +2,19 @@
 // A regra fica no core (treino-gerado.ts). Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 // Sem chave de API: a revisão roda pela rotina/vigia ou pelo Claude conectado. Com a chave própria (#88/#89), pode rodar na hora.
 import {
-  ACAO_REVISAR_TREINO, DOWS, LIMITE_LINHAS, JANELA_HISTORICO_DIAS, dataDoPedidoRevisao, entradaTreinoAtual, equipamentoSemAcademia, gerarTreinoDia, gerarTreinoProfundo,
+  ACAO_REVISAR_TREINO, DOWS, LIMITE_LINHAS, JANELA_HISTORICO_DIAS, MUSCLE_IDS, dataDoPedidoRevisao, entradaTreinoAtual, equipamentoSemAcademia, gerarTreinoProfundo,
   mondayOf, pedidoRevisaoTreino, planoDoDiaGerado, revisarTreinoDia, semBaseParaGerar, weekDates,
 } from "@ciclo/core";
-import type { DadosHistorico, DayPlan, Dow, EtapaProfunda, PerfilGerador, PlanoCru, PresencaCrua, PuloCru, SerieCrua, SessaoCrua, TreinoGerado } from "@ciclo/core";
+import type { DadosHistorico, DayOpts, DayPlan, Dow, EtapaProfunda, MuscleId, PerfilGerador, PlanoCru, PresencaCrua, PuloCru, SerieCrua, SessaoCrua } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { EMPTY_MSG, buildDayInput, getProfile, parse, profileFromJson } from "./db.ts";
+import { EMPTY_MSG, parse, profileFromJson } from "./db.ts";
 import { HttpError, date, id } from "./http.ts";
 import { today as hojeSP } from "./mcp-tipos.ts";
-import { aplicarNaSemana, getWeek } from "./semana.ts";
+import { aplicarNaSemana, dayAction, getWeek } from "./semana.ts";
 import { entradaGeradorSalva } from "./gerador.ts";
 import { limpador } from "./texto-livre.ts";
 
 const dowDe = (d: string) => DOWS[(new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7] as Dow;
-
-/** Entrada do gerador a partir do perfil, da academia do dia, das dores abertas e das preferências. */
-async function gerado(env: Env, uid: string, d: string): Promise<{ g: TreinoGerado | null; gymId: string | null }> {
-  const [profile, bi] = await Promise.all([getProfile(env, uid), buildDayInput(env, uid, { date: d, daysLeft: 1 })]);
-  if (!profile || bi.empty) throw new HttpError(409, EMPTY_MSG[bi.empty ?? "sem_perfil"]);
-  // #105 o que já está salvo é saneado (dor de região que saiu do catálogo, faixa antiga): nunca 400, a pessoa não trava
-  const e = entradaGeradorSalva({ sex: profile.sex, level: profile.level, minutes: bi.input.minutes, daysUsual: profile.daysUsual, daysTarget: profile.daysTarget, pains: bi.input.pains });
-  const p: PerfilGerador = {
-    sexo: e.sexo, nivel: e.nivel, prioridades: bi.input.priorities, equipamentos: bi.input.equipment, dias: e.dias, diasMeta: e.diasMeta, minutos: e.minutos,
-    dores: e.dores, evitar: bi.input.avoid, prefs: bi.input.prefs, pinned: bi.input.pinned, familiar: bi.input.familiar,
-  };
-  return { g: gerarTreinoDia(p, dowDe(d)), gymId: bi.gymId };
-}
 
 const salvar = (env: Env, uid: string, d: string, gymId: string | null, plan: DayPlan) =>
   env.DB.prepare("INSERT INTO day_plan (user_id, date, gym_id, plan, source, created_at) VALUES (?1, ?2, ?3, ?4, 'claude', ?5) ON CONFLICT(user_id, date) DO UPDATE SET gym_id = ?3, plan = ?4, source = 'claude', created_at = ?5")
@@ -62,21 +49,27 @@ async function lerDados(env: Env, uid: string, d: string, t: string) {
   return { json: rows<{ data: string }>(pf)[0]?.data ?? null, gyms: rows<GymRow>(gy), dores: rows<{ region: string; intensity: number }>(dor), dados };
 }
 
-/** Entrada do gerador profundo a partir da leitura única (as mesmas regras do `gerado` abaixo, sem novas consultas). */
-function entradaProfunda(l: Awaited<ReturnType<typeof lerDados>>, d: string): { perfil: PerfilGerador; gymId: string | null } {
+/** #605 respostas do "Gerar outro" que viram restrição extra do gerador profundo */
+type Restricoes = Pick<DayOpts, "ocupados" | "estilo" | "leve" | "adiantar">;
+
+/** Entrada do gerador profundo a partir da leitura única (sem novas consultas). `x` = respostas do "Gerar outro". */
+function entradaProfunda(l: Awaited<ReturnType<typeof lerDados>>, d: string, x: Restricoes = {}): { perfil: PerfilGerador; gymId: string | null } {
   const profile = profileFromJson(l.json);
   if (!profile || semBaseParaGerar(profile, l.gyms.length)) throw new HttpError(409, EMPTY_MSG.sem_perfil);
   const wanted = profile.dayGym?.[dowDe(d)];
   const gym = l.gyms.find((g) => g.id === wanted) ?? l.gyms[0] ?? null;
-  const e = entradaGeradorSalva({ sex: profile.sex, level: profile.level, minutes: profile.minutes, daysUsual: profile.daysUsual, daysTarget: profile.daysTarget, pains: l.dores });
+  // #105 o que já está salvo é saneado (nunca 400); #604 a saúde (gestação etc.) entra: avisos e o cuidado na etapa
+  const e = entradaGeradorSalva({ sex: profile.sex, level: profile.level, minutes: profile.minutes, daysUsual: profile.daysUsual, daysTarget: profile.daysTarget, pains: l.dores, saude: profile.saude });
+  const equip = gym ? parse<string[]>(gym.equipment, []) : equipamentoSemAcademia(profile as { equipamentos?: unknown });
   const ta = entradaTreinoAtual(profile);
   const goal = (profile as { goal?: { id?: unknown } }).goal;
   return {
     gymId: gym?.id ?? null,
     perfil: {
-      sexo: e.sexo, nivel: e.nivel, prioridades: profile.priorities, equipamentos: gym ? parse<string[]>(gym.equipment, []) : equipamentoSemAcademia(profile as { equipamentos?: unknown }),
-      dias: e.dias, diasMeta: e.diasMeta, minutos: e.minutos, dores: e.dores, evitar: profile.avoid, prefs: profile.prefs, pinned: profile.pinned, familiar: ta.familiar,
-      objetivo: typeof goal?.id === "string" ? goal.id : null,
+      sexo: e.sexo, nivel: e.nivel, prioridades: profile.priorities, equipamentos: equip.filter((q) => !x.ocupados?.includes(q)),
+      dias: e.dias, diasMeta: e.diasMeta, minutos: e.minutos, dores: e.dores, saude: e.saude, evitar: profile.avoid, pinned: profile.pinned, familiar: ta.familiar,
+      prefs: x.estilo ? (Object.fromEntries(MUSCLE_IDS.map((m) => [m, x.estilo])) as Record<MuscleId, "livre" | "maquina">) : profile.prefs,
+      objetivo: typeof goal?.id === "string" ? goal.id : null, adiantar: x.adiantar ?? null,
     },
   };
 }
@@ -84,22 +77,23 @@ function entradaProfunda(l: Awaited<ReturnType<typeof lerDados>>, d: string): { 
 /** Lê, gera e grava. "Gerar treino" é pedido explícito: substitui o plano do dia de qualquer source. Idempotente por
  *  user_id + date no que importa: o pedido de revisão só entra se a gravação aconteceu e não há outro pendente do mesmo dia.
  *  Sem gravação confirmada, erro (nunca devolve etapas de um treino que não ficou salvo). */
-async function gerarEGravar(env: Env, uid: string, d: string, t: string): Promise<EtapaProfunda[]> {
+async function gerarEGravar(env: Env, uid: string, d: string, t: string, x: Restricoes = {}, aplicar = true): Promise<{ etapas: EtapaProfunda[]; plan: DayPlan }> {
   const l = await lerDados(env, uid, d, t);
-  const { perfil, gymId } = entradaProfunda(l, d);
-  const r = gerarTreinoProfundo({ perfil, dia: d, hoje: t, usuario: uid, dados: l.dados });
+  const { perfil, gymId } = entradaProfunda(l, d, x);
+  const r = gerarTreinoProfundo({ perfil, dia: d, hoje: t, usuario: uid, dados: l.dados }, { leve: x.leve });
   if (!r.treino) throw new HttpError(409, "Não deu para montar um treino válido com o perfil e a academia de hoje");
   const pedido = pedidoRevisaoTreino(d, r.treino);
   const prefixo = `[${ACAO_REVISAR_TREINO} ${d}]`;
+  const plan: DayPlan = { ...planoDoDiaGerado(r.treino.dia, "pendente"), ...(r.leve || x.leve ? { leve: true } : {}) };
   const [gravou] = await env.DB.batch([
-    salvar(env, uid, d, gymId, planoDoDiaGerado(r.treino.dia, "pendente")),
+    salvar(env, uid, d, gymId, plan),
     env.DB.prepare(`INSERT INTO inbox (user_id, id, created_at, text, action, tier) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE changes() > 0
       AND NOT EXISTS (SELECT 1 FROM inbox WHERE user_id = ?1 AND action = ?5 AND status = 'pendente' AND substr(text, 1, ?7) = ?8)`)
       .bind(uid, id(), Date.now(), pedido.texto, ACAO_REVISAR_TREINO, pedido.tier, prefixo.length, prefixo),
   ]);
   if (!(gravou as { meta?: { changes?: number } } | undefined)?.meta?.changes) throw new Error("day_plan sem gravação");
-  await aplicarNaSemana(env, uid, t);
-  return r.etapas;
+  if (aplicar) await aplicarNaSemana(env, uid, t);
+  return { etapas: r.etapas, plan };
 }
 
 export const ERRO_GERAR = "Não deu para gerar agora. Tente de novo.";
@@ -117,14 +111,38 @@ export async function gerarTreinoDoDia(env: Env, uid: string, dia: string, hoje:
   const dw = w.week?.days.find((x) => x.date === d);
   if (!w.week) throw new HttpError(409, w.message ?? EMPTY_MSG.sem_perfil);
   if (!dw || dw.kind !== "folga" || (dw.status !== "livre" && dw.status !== "folga")) throw new HttpError(409, "Esse dia já tem treino: abra pelo Ver");
-  const trabalho = gerarEGravar(env, uid, d, t);
+  const etapas = await rodarGeracao(env, uid, d, t, {}, ctx); // antes de ler a semana: ela tem de trazer o treino gravado
+  return { ...(await getWeek(env, uid, t)), etapas };
+}
+
+/** A geração e a gravação numa promessa registrada no ctx.waitUntil (e esperada). Erro inesperado → 503 em português. */
+async function rodarGeracao(env: Env, uid: string, d: string, t: string, x: Restricoes, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<EtapaProfunda[]> {
+  return emSegundoPlano(gerarEGravar(env, uid, d, t, x).then((r) => r.etapas), ctx);
+}
+async function emSegundoPlano<T>(trabalho: Promise<T>, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<T> {
   ctx?.waitUntil(trabalho.catch(() => null));
-  let etapas: EtapaProfunda[];
-  try { etapas = await trabalho; } catch (e) {
+  try { return await trabalho; } catch (e) {
     if (e instanceof HttpError) throw e;
     throw new HttpError(503, ERRO_GERAR, "gerar_falhou", undefined, true); // o erro original não vai para o log (pode ter dado da pessoa)
   }
-  return { ...(await getWeek(env, uid, t)), etapas };
+}
+
+/** #605 "Gerar outro treino" (action "outro"): o caminho da semana valida as 4 respostas, guarda-as no dia e substitui o
+ *  treino salvo; depois o gerador profundo (mesma leitura única, waitUntil e gravação) monta o dia com elas como restrição
+ *  (aparelhos ocupados fora, estilo, mais leve, músculo a adiantar). Devolve { week, etapas }. */
+export async function outroTreinoDoDia(env: Env, uid: string, dia: string, b: Record<string, unknown>, ctx?: { waitUntil(p: Promise<unknown>): void }) {
+  const d = date(dia), t = date(b.today, "today");
+  if (d < t || !weekDates(mondayOf(t)).includes(d)) throw new HttpError(400, "Gerar outro só para dias desta semana, de hoje em diante");
+  // a semana valida as respostas (400), guarda no dia e substitui o salvo; o profundo grava o dia e a versão nova nasce com ele
+  let etapas: EtapaProfunda[] = [];
+  const r = await emSegundoPlano(dayAction(env, uid, d, b, {
+    gerarDia: async (day, today, o) => {
+      const g = await gerarEGravar(env, uid, day, today, { ocupados: o.ocupados, estilo: o.estilo, leve: o.leve, adiantar: o.adiantar }, false);
+      etapas = g.etapas;
+      return g.plan;
+    },
+  }), ctx);
+  return { ...r, etapas };
 }
 
 /** Dias com revisão pendente (o MCP lê antes de revisar). */
@@ -153,7 +171,10 @@ export async function revisarTreino(env: Env, uid: string, dia: string, itens: u
   if (!atual || atual.revisao !== "pendente" || row?.source === "manual") throw new HttpError(404, "nenhum treino gerado com revisão pendente nesse dia");
   // #364 a resposta da IA vai para a caixa: filtrada aqui, para todo chamador (ciclo_revisar_treino não filtrava)
   resposta = (await limpador(env, uid)).ia(resposta, 1200);
-  const { g } = await gerado(env, uid, d);
+  // #604 a revisão confere contra os mesmos limites do profundo (minutos do histórico, dores, desconto da semana)
+  const t = date(hoje, "today");
+  const l = await lerDados(env, uid, d, t);
+  const g = gerarTreinoProfundo({ perfil: entradaProfunda(l, d).perfil, dia: d, hoje: t, usuario: uid, dados: l.dados }).treino;
   const r = g ? revisarTreinoDia(g, itens) : { dia: null, fonte: "deterministica" as const, violacoes: [{ codigo: "perfil", msg: "o perfil mudou: não deu para conferir a revisão" }] };
   const plan = r.fonte === "ia" && r.dia ? planoDoDiaGerado(r.dia, "revisada") : { ...atual, revisao: "mantida" as const, why: [atual.why[0], "A IA revisou e ficou a versão do app."] };
   const change = { revisao: r.fonte === "ia" ? "revisada" : "mantida", date: d, violacoes: r.violacoes.map((v) => v.msg).slice(0, 10) };

@@ -13,7 +13,7 @@ import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
 import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaDoUpload } from "./limites.ts";
 import { dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
-import { gerarTreinoDoDia } from "./treino-gerado.ts";
+import { gerarTreinoDoDia, outroTreinoDoDia } from "./treino-gerado.ts";
 import { cancelarSessao, removerExercicio, resumirSeTerminada } from "./treino-corrigir.ts";
 import { validarPatchGerador } from "./gerador.ts";
 import { registerComida } from "./comida.ts";
@@ -341,7 +341,11 @@ on("GET", "/api/week", async (req, env, _p, u) => json(await getWeek(env, u.id, 
 on("POST", "/api/week/regenerate", async (req, env, _p, u) => json(await regenerate(env, u.id, await readJson(req, 2 * 1024))));
 // #113 empurrar treino: sem apply devolve a prévia; com apply grava (hoje vira folga, o resto anda um dia)
 on("POST", "/api/week/empurrar", async (req, env, _p, u) => json(await empurrar(env, u.id, await readJson(req, 1024))));
-on("POST", "/api/week/day/:date", async (req, env, p, u) => json(await dayAction(env, u.id, p.date, await readJson(req, 4 * 1024))));
+// #605 "Gerar outro" (action outro) vai pelo gerador profundo: mesma leitura única, waitUntil e gravação; a resposta traz etapas
+on("POST", "/api/week/day/:date", async (req, env, p, u, ctx) => {
+  const b = await readJson<Record<string, unknown>>(req, 4 * 1024);
+  return json(b?.action === "outro" ? await outroTreinoDoDia(env, u.id, p.date, b, ctx) : await dayAction(env, u.id, p.date, b));
+});
 // #108 "Gerar treino" num dia sem treino: só por toque; gera, valida e abre o pedido de revisão da IA
 // #605 a geração roda no ctx.waitUntil (sair do app no meio não perde o treino); a resposta traz { week, etapas }
 on("POST", "/api/week/day/:date/gerar-treino", async (req, env, p, u, ctx) => json(await gerarTreinoDoDia(env, u.id, p.date, date((await readJson<{ today?: unknown }>(req, 1024)).today, "today"), ctx)));

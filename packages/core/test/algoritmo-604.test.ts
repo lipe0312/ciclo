@@ -236,8 +236,11 @@ test("propriedade: 200 perfis e históricos aleatórios → validarSemana aprova
     };
     const g = gerarTreinoProfundo({ perfil: p, dia, hoje: dia, usuario: `u${k}`, dados });
     assert.deepEqual(g.etapas.map((e) => e.id), ["rotina", "historico", "volume", "cuidados", "escolha", "pronto"]);
+    // perfil válido = a régua monta algum treino para o dia: aí o profundo nunca pode voltar null
+    const valido = !!gerarTreinoDia(p, DOWS[(new Date(dia + "T12:00:00Z").getUTCDay() + 6) % 7]);
+    if (valido && !g.treino) { ruins.push(`#${k} → treino null num perfil válido ${JSON.stringify({ p, dia, dados })}`); continue; }
     if (!g.treino) continue;
-    const vs = validarSemana(g.treino.semana, g.treino.perfil);
+    const vs = validarSemana(g.treino.semana, g.treino.perfil).filter((v) => !SEMANAIS.has(v.codigo)); // a semana já vem descontada
     const semana = { dias: g.treino.semana.dias.map((d) => (d.dow === g.treino!.dia.dow ? g.treino!.dia : d)) };
     const vd = validarSemana(semana, g.treino.perfil).filter((v) => !SEMANAIS.has(v.codigo));
     if (vs.length || vd.length) ruins.push(`#${k} → ${[...vs, ...vd].map((x) => x.codigo + ":" + x.msg).join(" | ")}`);
@@ -279,7 +282,7 @@ test("tempo médio: com ≥ 3 sessões válidas o dia cabe em min(minutos do per
   assert.equal(duas.treino!.perfil.minutos, 90, "< 3 sessões: os minutos do perfil");
   const longas = gerarTreinoProfundo({ perfil: base({ minutos: 45 }), dia: HOJE, hoje: HOJE, usuario: "u1", dados: { sessoes: sess(4, 80) } });
   assert.equal(longas.treino!.perfil.minutos, 45, "nunca acima do perfil");
-  const curtas = gerarTreinoProfundo({ perfil: p, dia: HOJE, hoje: HOJE, usuario: "u1", dados: { sessoes: sess(3, 8) } });
+  const curtas = gerarTreinoProfundo({ perfil: p, dia: HOJE, hoje: HOJE, usuario: "u1", dados: { sessoes: sess(3, 12) } });
   assert.equal(curtas.treino!.perfil.minutos, MINUTOS_MIN, "nunca abaixo de MINUTOS_MIN");
   // sem treino nos últimos 7 dias, a rotina ainda cita a média real usada
   const antigas = sess(3, 40).map((s) => ({ ...s, date: new Date(Date.parse(s.date + "T12:00:00Z") - 7 * 864e5).toISOString().slice(0, 10) }));

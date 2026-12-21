@@ -178,3 +178,55 @@ test("dia que ganhou plano da IA no meio da geração: o pedido explícito subst
   assert.ok(JSON.parse(row.plan).items.length > 0);
   assert.equal(pendentes(env, a.uid), 1);
 });
+
+test("saúde do perfil (gestação) entra no gerador: a etapa de cuidados conta e o aviso aparece", async (t) => {
+  naQuarta(t);
+  const env = makeEnv();
+  const a = await conta(env, "ana");
+  env.DB.raw.prepare("UPDATE profile SET data = json_set(data, '$.saude', json('[\"gestacao\"]')) WHERE user_id = ?1").run(a.uid);
+  assert.deepEqual(JSON.parse(env.DB.raw.prepare("SELECT data FROM profile WHERE user_id = ?1").get(a.uid).data).saude, ["gestacao"]);
+  const g = await a.c("POST", `/api/week/day/${QUA}/gerar-treino`, { today: QUA });
+  assert.equal(g.status, 200, g.text);
+  assert.equal(g.data.etapas.find((e: any) => e.id === "cuidados").achado, "1 cuidado aplicado");
+});
+
+test("revisão da IA valida contra os limites do profundo (minutos do histórico e desconto)", async (t) => {
+  naQuarta(t);
+  const env = makeEnv();
+  const a = await conta(env, "ana");
+  historico(env, a.uid, [ombroValido()[0]]); // 8 sessões de 50 min → o dia cabe em 55 min
+  const g = await a.c("POST", `/api/week/day/${QUA}/gerar-treino`, { today: QUA });
+  assert.equal(g.status, 200, g.text);
+  const plano = g.data.week.days.find((x: any) => x.date === QUA).plan;
+  assert.ok(plano.items.reduce((s: number, i: any) => s + i.sets, 0) * 3 <= 55, "o dia já sai dentro dos 55 min");
+  const token = (await a.c("POST", "/api/account/tokens", { label: "teste" })).data.token as string;
+  const itens = plano.items.map((i: any) => ({ id: i.exerciseId, sets: Math.min(6, i.sets + 1) }));
+  const r = await mcp(env, token, "ciclo_revisar_treino", { date: QUA, itens });
+  const out = JSON.parse(r.data.result.content[0].text);
+  assert.equal(out.aplicado, false, JSON.stringify(out));
+  assert.ok(out.violacoes.some((v: string) => /min|falta na semana|passa de/.test(v)), JSON.stringify(out.violacoes));
+  // e a revisão igual ao gerado (dentro dos limites) é aceita
+  const igual = plano.items.map((i: any) => ({ id: i.exerciseId, sets: i.sets }));
+  await a.c("POST", `/api/week/day/${SAB}/gerar-treino`, { today: QUA });
+  const sab = (await a.c("GET", `/api/week?date=${QUA}`)).data.week.days.find((x: any) => x.date === SAB).plan;
+  const ok = JSON.parse((await mcp(env, token, "ciclo_revisar_treino", { date: SAB, itens: sab.items.map((i: any) => ({ id: i.exerciseId, sets: i.sets })) })).data.result.content[0].text);
+  assert.equal(ok.aplicado, true, JSON.stringify(ok));
+  void igual;
+});
+
+test("Gerar outro (action outro) usa o gerador profundo: 6 etapas, histórico respeitado e as respostas como restrição", async (t) => {
+  naQuarta(t);
+  const env = makeEnv();
+  const a = await conta(env, "ana");
+  const [, , terceiro] = ombroValido();
+  historico(env, a.uid, [terceiro]);
+  const r = await a.c("POST", `/api/week/day/${QUA}`, { action: "outro", today: QUA, opts: { ocupados: ["polia"], leve: true } });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.data.etapas.map((e: any) => e.id), IDS);
+  assert.match(r.data.etapas[1].achado, /^Mais feitos: /);
+  const d = r.data.week.days.find((x: any) => x.date === QUA);
+  assert.equal(d.plan.leve, true);
+  for (const i of d.plan.items) { assert.ok(!EXERCISES.find((e) => e.id === i.exerciseId)!.eq.includes("polia"), `${i.exerciseId} usa polia`); assert.equal(i.rir, 3); }
+  assert.ok(d.plan.items.some((i: any) => i.exerciseId === terceiro) || EXERCISES.find((e) => e.id === terceiro)!.eq.includes("polia"), "o mais feito entra");
+  assert.equal(pendentes(env, a.uid), 1);
+});

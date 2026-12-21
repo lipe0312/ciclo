@@ -9,37 +9,55 @@ treino) e continua passando no `validarSemana`. A IA só revisa por cima, depois
 
 ## Camadas
 
-Cada camada é pura e tem teste (`packages/core/test/algoritmo-604.test.ts`). A ordem é a de prioridade: uma camada de baixo
+Cada camada é pura e tem teste (`packages/core/test/algoritmo-604.test.ts` e `algoritmo-604-precisao.test.ts`). A ordem é a de prioridade: uma camada de baixo
 nunca fura uma de cima.
 
 1. **Objetivo e prioridades.** Sem `alvos` explícitos, o volume semanal sai do método do objetivo do onboarding
    (`goal.id` → `METODOS` em `contexto-metodo.ts`): prioridade dentro de `volume.prioridade`, demais músculos só em
-   `volume.manter`. Ex.: braços e ombros → prioridades entre 14 e 20 séries, o resto em até 6.
+   `volume.manter`. Ex.: braços e ombros → prioridades entre 14 e 20 séries, o resto em até 6. O método também dá as
+   **repetições** (`reps`, ex.: força 3–6), o **descanso** (`descanso`, ex.: força 150–180 s) e a **ordem** do dia depois
+   dos compostos (`ordem`: "prioridade" ou "carga", em que o mais pesado vem antes). O sexo ajusta por cima.
 2. **Cadastro.** Academia do dia e aparelhos, dias, minutos, nível e sexo. Os mesmos filtros e a mesma régua do #65
    (`faixasSemana`).
-3. **Cuidados (filtros duros).** Dor (`painBlocks`), lista de evitar e aparelho que falta tiram a opção antes de qualquer
-   preferência. O histórico nunca devolve um exercício filtrado.
+3. **Cuidados (filtros duros).** Dor de **qualquer intensidade** tira todo exercício que carrega a região (`carregaDor`:
+   carga > 0 na articulação da região no mapa `joints` do catálogo, ou o músculo da porção dolorida); fica uma variação
+   segura ou o músculo sai com o motivo "dor". Com dor leve no ombro, nem a elevação lateral entra. O validador recusa o
+   mesmo. Lista de evitar e aparelho que falta também saem antes de qualquer preferência; o histórico nunca devolve um
+   exercício filtrado. Sinais de saúde do perfil (`saude`: gestação, pós-parto, RED-S) geram o aviso de encaminhamento e
+   contam na etapa `cuidados`.
 4. **O que a pessoa já faz (base).** Exercícios dos `day_plan` das últimas 4 semanas com `source` claude ou manual. Peso
    por fonte (`PESO_BASE`): editado à mão (6) > salvo pelo Chat ou revisado pela IA (3) > gerado pelo app e ainda não
    revisado (0,5). O fixado ("sempre", `pinned`) fica na frente de todos. Sem o mesmo exercício disponível, um do mesmo
-   padrão de movimento ganha `PADRAO_BASE`.
-5. **Histórico.** Ranking dos exercícios mais feitos (séries em 4 semanas, até `RANKING_MAX`), pulos (`PULO_PESO`),
+   padrão de movimento ganha `PADRAO_BASE`. **Divisão da base:** os grupos do treino da base no mesmo dia da semana
+   (manual ganha da IA; empate → o mais recente) mandam na divisão do dia gerado. Se essa divisão não couber hoje
+   (aparelho, dor, tempo), volta a divisão da régua.
+5. **Histórico.** Ranking dos exercícios mais feitos: bônus `RANKING_MAX × s ÷ (s + RANKING_MEIO)` com `s` = séries em 4
+   semanas. Ele cresce sempre (40 > 12 > 4) e nunca alcança a base da IA. Também entram os pulos (`PULO_PESO`),
    dias por semana e volta de pausa (`PAUSA_DIAS`, `FATOR_PAUSA`). **Tempo médio real:** com pelo menos
-   `SESSOES_MIN_DURACAO` (3) sessões válidas, o dia cabe em `min(minutos do perfil, duração média + FOLGA_DURACAO (10%))`,
+   `SESSOES_MIN_DURACAO` (3) sessões válidas (terminadas, com 10 min ou mais: `SESSAO_MIN_MS`; as fechadas sozinhas no teto
+   ficam fora), o dia cabe em `min(minutos do perfil, duração média + FOLGA_DURACAO (10%))`,
    nunca abaixo de `MINUTOS_MIN`; com menos sessões, valem os minutos do perfil (`minutosDoDia`). A etapa `rotina` cita a
    média e, quando ela limitou, o tempo do treino ("· treino de 44 min").
-6. **Régua de volume e desconto.** A régua da semana é a do #65. No dia, as séries de cada músculo viram
-   `min(régua do dia, ⌈(alvo − feito na semana) ÷ sessões que ainda vêm⌉)`. **2× antes do volume:** músculo com menos de 2
-   sessões na semana fica com pelo menos `min(2, régua)` mesmo com o volume batido. **Nunca compensa dobrado:** o dia nunca
-   passa da régua, mesmo depois de faltas.
+6. **Régua de volume e desconto.** A régua é **semanal**, então o desconto usa a **semana do plano** (segunda do dia
+   gerado até antes do primeiro dia que ainda vem), nunca os "últimos 7 dias". Estes só aparecem nos números da etapa
+   `rotina`. Em cada dia que ainda vem, as séries de um músculo viram `⌈régua do dia × (alvo − feito) ÷ régua restante⌉`,
+   no máximo a régua do dia. O `gerarSemana` com `historico` aplica o mesmo desconto, e os dias que já passaram não mudam.
+   **2× antes do volume:** músculo com menos de 2 sessões na semana fica, na 1ª sessão que vem, com pelo menos
+   `min(2, régua)`. **Nunca compensa dobrado:** o dia nunca passa da régua, mesmo depois de faltas. O dia sai **só com os
+   músculos que ainda estão abaixo da meta**. Se nenhum estiver, sai uma **sessão leve**: as prioridades do dia, até 2
+   séries cada, 3 em reserva, com o achado "Volume da semana já batido · sessão leve". Nunca volta o treino inteiro.
 7. **Escolha com semente.** Entre opções válidas, a ordem é `candidates` + bônus da base e do ranking + uma variação pequena
    (`SEMENTE_JITTER`) da semente (usuário, semana ISO, dia). A semana seguinte pode trocar um empate; a mesma semana repete.
 8. **Validação.** A semana sai do `gerarSemana` (que nunca devolve semana inválida). O dia descontado passa de novo pelo
    `validarSemana`, sem os códigos que olham a semana inteira (`volume_min`, `frequencia`, `fora`), cobertos pelo que já
    foi feito. Falhou → fica o dia da régua.
 
-A **divisão** do dia continua a da régua (número de dias e 1ª prioridade). A base entra pelos exercícios e pelos padrões
-de movimento, para a semana nunca ficar inválida.
+**Revisão da IA:** a resposta passa pelos mesmos limites do profundo. Isso inclui os minutos do histórico, a dor
+(`carregaDor`) e o desconto: nenhum músculo pode ter mais séries do que o profundo deixou para o dia (código `desconto`).
+
+**Gerar outro:** `POST /api/week/day/:date` com `action: "outro"` usa o mesmo gerador, a mesma leitura única, o waitUntil
+e a mesma gravação. As 4 respostas entram como restrições extras: aparelhos ocupados saem, o estilo vira a preferência de
+todos os músculos, "mais leve" põe 3 em reserva e "adiantar" abre o grupo do músculo no dia. A resposta também traz `etapas`.
 
 ## Entradas
 
@@ -122,6 +140,10 @@ encaminhamento: `docs/09-base-cientifica.md#saúde-e-encaminhamento`.
 - histórico nunca fura dor, evitar nem aparelho;
 - desconto: volume batido com 2 sessões tira o músculo; com 1 sessão fica o mínimo de 2; faltas não dobram o dia;
 - sem histórico, o volume segue o método do objetivo; volta de pausa reduz o volume;
+- precisão (`algoritmo-604-precisao.test.ts`): dor leve tira o que carrega a região, saúde conta como cuidado, desconto pela
+  semana do plano (também no `gerarSemana`), só os músculos abaixo da meta e a sessão leve, divisão da base, método nas
+  reps/descanso/ordem, ranking crescente, sessão < 10 min fora da média e revisão da IA nos limites do profundo;
+- propriedade: perfil válido nunca devolve treino null;
 - tempo médio: com 3 ou mais sessões limita o dia (média + 10%), com menos usa o perfil, nunca acima do perfil nem abaixo de 20 min;
 - etapas: 6 ids na ordem, achado real, sem nome de dor;
 - semente: mesmo dado e semente → mesmo treino; semanas diferentes podem variar;

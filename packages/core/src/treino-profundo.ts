@@ -9,16 +9,16 @@
 //   O achado nunca nomeia dor ou região (só "1 cuidado aplicado") nem exercício personalizado; o ritmo da animação é do modal.
 import { EXERCISE_BY_ID, MUSCLES } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
-import { FREQ_MIN, MINUTOS_MIN, faixasSemana, validarSemana } from "./gerador.ts";
-import type { DiaGerado, PerfilGerador } from "./gerador.ts";
-import { FOLGA_DURACAO, SESSOES_MIN_DURACAO, historicoGeracao, sementeDe } from "./historico-geracao.ts";
+import { MINUTOS_MIN, cortarDia, faixasSemana, gerarSemana, validarSemana } from "./gerador.ts";
+import type { DiaGerado, PerfilGerador, SemanaGerada } from "./gerador.ts";
+import { CODIGOS_SEMANAIS, FOLGA_DURACAO, SESSOES_MIN_DURACAO, historicoGeracao, sementeDe } from "./historico-geracao.ts";
 import type { DadosHistorico, HistoricoGeracao } from "./historico-geracao.ts";
 import { metodoDoObjetivo } from "./contexto-metodo.ts";
-import { resumirDia } from "./plan-day.ts";
+import { LEVE_RIR, resumirDia } from "./plan-day.ts";
 import type { PlanItem } from "./plan-day.ts";
 import { DOWS } from "./semana.ts";
 import type { Dow } from "./semana.ts";
-import { gerarTreinoDia } from "./treino-gerado.ts";
+import { perfilComDia } from "./treino-gerado.ts";
 import type { TreinoGerado } from "./treino-gerado.ts";
 
 export type IdEtapaProfunda = "rotina" | "historico" | "volume" | "cuidados" | "escolha" | "pronto";
@@ -42,12 +42,12 @@ export interface EntradaProfunda {
   usuario: string;
   dados?: DadosHistorico;
 }
-export interface TreinoProfundo { treino: TreinoGerado | null; etapas: EtapaProfunda[]; historico: HistoricoGeracao; descontado: boolean }
+/** #605 respostas do "Gerar outro" que viram restrição extra (ocupados e estilo entram no perfil antes; aqui só o leve). */
+export interface RestricoesProfundas { leve?: boolean }
+export interface TreinoProfundo { treino: TreinoGerado | null; etapas: EtapaProfunda[]; historico: HistoricoGeracao; descontado: boolean; leve: boolean }
 
-/** Códigos do validador que olham a semana inteira: com a semana já em andamento, o que foi feito cobre esses. */
-const SEMANAIS = new Set(["volume_min", "frequencia", "fora"]);
+export const ACHADO_SESSAO_LEVE = "Volume da semana já batido · sessão leve";
 const dowDe = (d: string) => DOWS[(new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7] as Dow;
-const dowIdx = (d: string) => DOWS.indexOf(d as Dow);
 const setsDe = (itens: readonly PlanItem[], m?: MuscleId) => itens.filter((i) => !m || i.muscle === m).reduce((a, i) => a + i.sets, 0);
 const minusc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -59,36 +59,7 @@ export function minutosDoDia(minutosPerfil: number, h: Pick<HistoricoGeracao, "d
   return Math.max(MINUTOS_MIN, Math.min(minutosPerfil, Math.round(h.duracaoMin * (1 + FOLGA_DURACAO))));
 }
 
-/** Séries do dia por músculo depois do que a semana já fez: o que falta dividido pelas sessões que ainda vêm,
- *  2× antes do volume (sem a 2ª sessão, fica o mínimo) e nunca acima da régua do dia (não compensa dobrado). */
-export function alvoDoDia(g: TreinoGerado, h: HistoricoGeracao, hoje: string): Partial<Record<MuscleId, number>> {
-  const fx = faixasSemana(g.perfil);
-  const desde = dowIdx(dowDe(hoje));
-  const out: Partial<Record<MuscleId, number>> = {};
-  for (const m of new Set(g.dia.itens.map((i) => i.muscle))) {
-    const regua = setsDe(g.dia.itens, m), f = fx.musculos[m];
-    const restantes = Math.max(1, f.sessoes.filter((d) => dowIdx(d) >= desde).length);
-    const falta = f.series - (h.semanaFeito[m] ?? 0);
-    let alvo = falta > 0 ? Math.ceil(falta / restantes) : 0;
-    if ((h.semanaFreq[m] ?? 0) < FREQ_MIN) alvo = Math.max(alvo, Math.min(FREQ_MIN, regua));
-    out[m] = Math.min(regua, alvo);
-  }
-  return out;
-}
-
-/** Corta séries do dia até o alvo de cada músculo (tira do último exercício do músculo primeiro). */
-function cortar(dia: DiaGerado, alvo: Partial<Record<MuscleId, number>>): DiaGerado {
-  const sobra: Partial<Record<MuscleId, number>> = {};
-  for (const m of Object.keys(alvo) as MuscleId[]) sobra[m] = setsDe(dia.itens, m) - (alvo[m] ?? 0);
-  const itens = [...dia.itens].reverse().map((i) => {
-    const corta = Math.min(i.sets, Math.max(0, sobra[i.muscle] ?? 0));
-    sobra[i.muscle] = (sobra[i.muscle] ?? 0) - corta;
-    return { ...i, sets: i.sets - corta };
-  }).reverse().filter((i) => i.sets > 0);
-  return { ...dia, itens };
-}
-
-function etapas(p: PerfilGerador, h: HistoricoGeracao, treino: TreinoGerado | null, alvoDia: Partial<Record<MuscleId, number>>, minutosPerfil: number): EtapaProfunda[] {
+function etapas(p: PerfilGerador, h: HistoricoGeracao, treino: TreinoGerado | null, sessaoLeve: boolean, minutosPerfil: number): EtapaProfunda[] {
   const achado: Record<IdEtapaProfunda, string> = { rotina: "", historico: "", volume: "", cuidados: "", escolha: "", pronto: "" };
   // rotina
   const inicio = h.treinos7d ? `${plural(h.treinos7d, "treino", "treinos")} na última semana` : h.pausa ? "Voltando de uma pausa" : h.duracaoMin ? "Nenhum treino na última semana" : null;
@@ -103,13 +74,12 @@ function etapas(p: PerfilGerador, h: HistoricoGeracao, treino: TreinoGerado | nu
   // volume: a 1ª prioridade que o dia treina (ou o músculo com mais séries no dia)
   if (treino) {
     const ms = [...new Set(treino.dia.itens.map((i) => i.muscle))];
-    const m = p.prioridades.find((x) => ms.includes(x)) ?? ms.sort((a, b) => setsDe(treino.dia.itens, b) - setsDe(treino.dia.itens, a))[0]
-      ?? p.prioridades.find((x) => (alvoDia[x] ?? -1) === 0);
+    const m = p.prioridades.find((x) => ms.includes(x)) ?? ms.sort((a, b) => setsDe(treino.dia.itens, b) - setsDe(treino.dia.itens, a))[0];
     const f = m ? faixasSemana(treino.perfil).musculos[m] : null;
-    achado.volume = m && f ? `${MUSCLES[m].nm}: ${h.semanaFeito[m] ?? 0} de ${f.series} séries` : "Volume da semana conferido";
+    achado.volume = sessaoLeve ? ACHADO_SESSAO_LEVE : m && f ? `${MUSCLES[m].nm}: ${h.semanaFeito[m] ?? 0} de ${f.series} séries` : "Volume da semana conferido";
   } else achado.volume = "Volume da semana conferido";
   // cuidados: só a contagem, nunca o nome da dor
-  const nd = p.dores?.length ?? 0, ne = p.evitar?.length ?? 0;
+  const nd = (p.dores?.length ?? 0) + (p.saude?.length ?? 0), ne = p.evitar?.length ?? 0; // saúde (gestação etc.) também é cuidado
   achado.cuidados = nd ? plural(nd, "cuidado aplicado", "cuidados aplicados") : ne ? plural(ne, "exercício evitado", "exercícios evitados") : "Nenhum cuidado registrado";
   // escolha e pronto
   if (treino) {
@@ -125,21 +95,45 @@ function etapas(p: PerfilGerador, h: HistoricoGeracao, treino: TreinoGerado | nu
   return ETAPAS_PROFUNDAS.map((e) => ({ id: e.id, titulo: e.titulo, achado: achado[e.id].slice(0, 90) }));
 }
 
-/** O treino do dia com tudo o que o app sabe da pessoa, e as 6 etapas com os achados reais (contrato no topo do arquivo). */
-export function gerarTreinoProfundo(e: EntradaProfunda): TreinoProfundo {
-  const h = historicoGeracao(e.dados ?? {}, e.hoje);
-  const perfil: PerfilGerador = { ...e.perfil, minutos: minutosDoDia(e.perfil.minutos, h), historico: h, semente: sementeDe(e.usuario, e.dia) };
-  const g = gerarTreinoDia(perfil, dowDe(e.dia));
-  let treino = g, descontado = false, alvo: Partial<Record<MuscleId, number>> = {};
-  if (g) {
-    alvo = alvoDoDia(g, h, e.hoje);
-    const dia = cortar(g.dia, alvo);
-    const mudou = setsDe(dia.itens) !== setsDe(g.dia.itens);
-    if (mudou && dia.itens.length) {
-      const semana = { dias: g.semana.dias.map((d) => (d.dow === dia.dow ? dia : d)) };
-      // o dia descontado passa pelas mesmas regras (menos as da semana inteira, que o já feito cobre); senão fica a régua
-      if (!validarSemana(semana, g.perfil).some((v) => !SEMANAIS.has(v.codigo))) { treino = { ...g, dia }; descontado = true; }
-    }
+const tentar = (p: PerfilGerador) => { try { return gerarSemana(p); } catch { return null; } };
+const comDia = (semana: SemanaGerada, dia: DiaGerado) => ({ ...semana, dias: semana.dias.map((d) => (d.dow === dia.dow ? dia : d)) });
+const valido = (semana: SemanaGerada, p: PerfilGerador) => !validarSemana(semana, p).some((v) => !CODIGOS_SEMANAIS.includes(v.codigo));
+
+/** Sessão leve (semana já batida): os músculos prioritários do dia da régua (ou todos, sem prioridade no dia), até 2 séries
+ *  por músculo, sobrando 3 repetições. Passa pelas regras do dia; senão null. */
+function sessaoLeve(regua: DiaGerado, semana: SemanaGerada, p: PerfilGerador): DiaGerado | null {
+  const ms = new Set(regua.itens.map((i) => i.muscle));
+  const prio = p.prioridades.filter((m) => ms.has(m));
+  const escolhidos = new Set(prio.length ? prio : ms);
+  const alvo = Object.fromEntries([...ms].map((m) => [m, escolhidos.has(m) ? 2 : 0])) as Partial<Record<MuscleId, number>>;
+  const dia = cortarDia(regua, alvo);
+  const leve = { ...dia, itens: dia.itens.map((i) => ({ ...i, rir: LEVE_RIR })) };
+  return leve.itens.length && valido(comDia(semana, leve), p) ? leve : null;
+}
+
+/** O treino do dia com tudo o que o app sabe da pessoa, e as 6 etapas com os achados reais (contrato no topo do arquivo).
+ *  O desconto pela semana do plano vem do gerarSemana (com histórico); músculo que já bateu a meta sai do dia; se todos
+ *  bateram, sai uma sessão leve (nunca o treino inteiro de novo). `r.leve` ("Gerar outro" → mais leve) põe 3 em reserva. */
+export function gerarTreinoProfundo(e: EntradaProfunda, r: RestricoesProfundas = {}): TreinoProfundo {
+  const h = historicoGeracao(e.dados ?? {}, e.hoje, e.dia);
+  const dow = dowDe(e.dia);
+  let perfil = perfilComDia({ ...e.perfil, minutos: minutosDoDia(e.perfil.minutos, h), historico: h, semente: sementeDe(e.usuario, e.dia), diaAlvo: dow }, dow);
+  // a régua sem desconto (mesma base, ranking e semente): para saber se descontou e montar a sessão leve
+  const semDesconto = (p: PerfilGerador) => tentar({ ...p, historico: { ...p.historico!, semanaFeito: {}, semanaFreq: {} } });
+  let regua = semDesconto(perfil);
+  let diaRegua = regua?.dias.find((d) => d.dow === dow);
+  if (!diaRegua?.itens.length && h.divisaoBase[dow]) {
+    // a divisão da base não cabe hoje (aparelho, dor, tempo): volta à divisão da régua
+    perfil = { ...perfil, historico: { ...h, divisaoBase: {} } };
+    regua = semDesconto(perfil);
+    diaRegua = regua?.dias.find((d) => d.dow === dow);
   }
-  return { treino, etapas: etapas(perfil, h, treino, alvo, e.perfil.minutos), historico: h, descontado };
+  const semana = tentar(perfil);
+  let dia = semana?.dias.find((d) => d.dow === dow) ?? null;
+  let leve = false;
+  if (semana && diaRegua?.itens.length && !dia?.itens.length) { dia = sessaoLeve(diaRegua, semana, perfil); leve = !!dia; }
+  if (dia && r.leve && !leve) dia = { ...dia, itens: dia.itens.map((i) => ({ ...i, rir: LEVE_RIR })) };
+  const treino: TreinoGerado | null = semana && dia?.itens.length ? { perfil, semana: comDia(semana, dia), dia } : null;
+  const descontado = !!treino && !!diaRegua && setsDe(treino.dia.itens) !== setsDe(diaRegua.itens);
+  return { treino, etapas: etapas(perfil, h, treino, leve, e.perfil.minutos), historico: h, descontado, leve };
 }

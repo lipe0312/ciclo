@@ -5,7 +5,7 @@
 // A IA (tier haiku) só revisa: aplicarRevisaoIA passa a resposta pelo validador e, se falhar, fica a determinística.
 // Cada constante aponta para a seção de docs/09-base-cientifica.md que a justifica.
 
-import { EXERCISES, EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS } from "./catalog.ts";
+import { EXERCISES, EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, REGION_BY_ID } from "./catalog.ts";
 import type { Exercise, Group, MuscleId } from "./catalog.ts";
 import { candidates, item, painBlocks, weeklyTargets } from "./plan-day.ts";
 import type { DayInput, Pain, PlanItem } from "./plan-day.ts";
@@ -14,10 +14,10 @@ import type { Dow, Split } from "./semana.ts";
 import { MAX_PRIORITIES } from "./prioridades.ts";
 import { avisosSaude } from "./saude-avisos.ts";
 import type { AvisoSaude } from "./saude-avisos.ts";
-import { FATOR_PAUSA, bonusHistorico } from "./historico-geracao.ts";
+import { CODIGOS_SEMANAIS, FATOR_PAUSA, bonusHistorico } from "./historico-geracao.ts";
 import type { HistoricoGeracao } from "./historico-geracao.ts";
 import { METODOS } from "./contexto-metodo.ts";
-import type { GoalId } from "./contexto-metodo.ts";
+import type { GoalId, Metodo } from "./contexto-metodo.ts";
 
 type Sexo = "m" | "f";
 export type { AvisoSaude } from "./saude-avisos.ts";
@@ -46,6 +46,10 @@ export interface PerfilGerador {
   objetivo?: GoalId | string | null;
   /** #604 semente da semana (sementeDe): desempata opções quase iguais; sem ela, a ordem do catálogo */
   semente?: string;
+  /** #604 dia que está sendo gerado: a divisão da base (mesmo dia da semana) e o "adiantar" valem só para ele */
+  diaAlvo?: Dow;
+  /** #605 "Gerar outro" → adiantar: o dia-alvo passa a aceitar o grupo desse músculo */
+  adiantar?: MuscleId | null;
 }
 export type MotivoFora = "aparelho" | "dor" | "variedade" | "tempo";
 export interface DiaGerado { dow: Dow; split: Split; itens: PlanItem[] }
@@ -128,13 +132,38 @@ function normalizar(p: PerfilGerador) {
 }
 
 /** Divisão por número de dias (a mesma do app: ≤ 2 corpo inteiro; 3 sup/inf/inteiro; 4+ alterna, começando pelo grupo da 1ª prioridade). */
-function divisoes(dias: Dow[], prioridades: MuscleId[]): Split[] {
+function divisoesPadrao(dias: Dow[], prioridades: MuscleId[]): Split[] {
   if (dias.length <= 2) return dias.map(() => "full");
   if (dias.length === 3) return ["sup", "inf", "full"];
   const g0: Group = prioridades[0] ? MUSCLES[prioridades[0]].group : "sup";
   const g1: Group = g0 === "sup" ? "inf" : "sup";
   return dias.map((_, i) => (i % 2 ? g1 : g0));
 }
+/** #604 No dia-alvo, a divisão dos treinos da base no mesmo dia da semana (manual > IA) manda; "adiantar" abre o grupo do músculo. */
+function divisoes(dias: Dow[], prioridades: MuscleId[], p: PerfilGerador): Split[] {
+  const out = divisoesPadrao(dias, prioridades);
+  const i = p.diaAlvo ? dias.indexOf(p.diaAlvo) : -1;
+  if (i < 0 || dias.length <= 2) return out;
+  const b = p.historico?.divisaoBase?.[p.diaAlvo!];
+  if (b) out[i] = b.split;
+  const ad = p.adiantar && MUSCLE_IDS.includes(p.adiantar) ? MUSCLES[p.adiantar].group : null;
+  if (ad && out[i] !== "full" && out[i] !== ad) out[i] = "full";
+  return out;
+}
+
+/** #604 Dor carrega a região: com qualquer intensidade, sai todo exercício que põe carga na articulação da região
+ *  (mapa `joints` do catálogo) ou que é do músculo da porção dolorida. O painBlocks (limiar por intensidade) continua no planDay. */
+export function carregaDor(ex: Pick<Exercise, "m" | "joints">, dores: readonly Pain[] | undefined): boolean {
+  for (const d of dores ?? []) {
+    const r = REGION_BY_ID[d.region];
+    if (!r) continue;
+    if (r.musculo && ex.m === r.musculo) return true;
+    if (r.joint && (ex.joints[r.joint as keyof Exercise["joints"]] ?? 0) > 0) return true;
+  }
+  return false;
+}
+
+const metodoDe = (p: PerfilGerador): Metodo | null => (typeof p.objetivo === "string" && Object.hasOwn(METODOS, p.objetivo) ? METODOS[p.objetivo as GoalId] : null);
 
 // #604 padrões de movimento dos exercícios da base (IA ou editados à mão), uma vez por histórico
 const PADROES_BASE = new WeakMap<HistoricoGeracao, Set<string>>();
@@ -153,7 +182,7 @@ function padroesBase(h: HistoricoGeracao | undefined): Set<string> {
 function opcoes(m: MuscleId, p: PerfilGerador, equip: string[], comDor = true) {
   const cs = candidates(m, {
     equipment: equip, pains: comDor ? p.dores ?? [] : [], avoid: p.evitar, prefs: p.prefs, pinned: p.pinned, familiar: p.familiar,
-  }).filter((c) => !c.blockedByPain && !ISOMETRICOS.includes(c.ex.id) && !(c.ex.fam && DONO_FAMILIA[c.ex.fam] !== m));
+  }).filter((c) => !c.blockedByPain && !(comDor && carregaDor(c.ex, p.dores)) && !ISOMETRICOS.includes(c.ex.id) && !(c.ex.fam && DONO_FAMILIA[c.ex.fam] !== m));
   if (!p.historico && !p.semente) return cs.map((c) => c.ex);
   const pb = padroesBase(p.historico);
   return cs.map((c, i) => ({ ex: c.ex, i, s: c.score + bonusHistorico(c.ex.id, padraoDe(c.ex), p.historico, pb, p.semente) + (p.pinned?.[m] === c.ex.id ? 100 : 0) }))
@@ -164,7 +193,7 @@ function opcoes(m: MuscleId, p: PerfilGerador, equip: string[], comDor = true) {
  *  na volta de uma pausa, FATOR_PAUSA (nunca abaixo de 4). */
 function alvoBase(m: MuscleId, p: PerfilGerador, prioridades: MuscleId[]): number {
   let t = weeklyTargets(p.nivel, prioridades)[m];
-  const met = typeof p.objetivo === "string" && Object.hasOwn(METODOS, p.objetivo) ? METODOS[p.objetivo as GoalId] : null;
+  const met = metodoDe(p);
   if (met) t = prioridades.includes(m) ? Math.min(met.volume.prioridade[1], Math.max(met.volume.prioridade[0], t)) : Math.min(t, Math.max(4, met.volume.manter));
   if (p.historico?.pausa) t = Math.max(4, Math.round(t * FATOR_PAUSA));
   return t;
@@ -179,7 +208,7 @@ const alvoDe = (m: MuscleId, p: PerfilGerador, prioridades: MuscleId[], sexo: Se
 /** A régua da semana: dias, divisão, alvo, séries por sessão e faixa [min, max] de cada músculo. Só depende das entradas. */
 export function faixasSemana(p: PerfilGerador): Faixas {
   const z = normalizar(p);
-  const splits = divisoes(z.dias, z.prioridades);
+  const splits = divisoes(z.dias, z.prioridades, p);
   const cap = Math.floor(z.minutos / MIN_POR_SERIE);
   const dias = z.dias.map((dow, i) => ({ dow, split: splits[i], cap }));
   const resta: Record<string, number> = Object.fromEntries(dias.map((d) => [d.dow, cap]));
@@ -244,10 +273,18 @@ function ajustarSexo(it: PlanItem, sexo: Sexo): PlanItem {
   return { ...it, reps, rest };
 }
 
-const ordemDoDia = (prioridades: MuscleId[]) => (a: PlanItem, b: PlanItem) => {
+/** #604 Método do objetivo: faixa de repetições e descanso do método (contexto-metodo.ts); o sexo ajusta depois. */
+function ajustarMetodo(it: PlanItem, met: Metodo | null): PlanItem {
+  if (!met || ISOMETRICOS.includes(it.exerciseId)) return it;
+  return { ...it, reps: [met.reps[0], met.reps[1]], rest: Math.min(met.descanso[1], Math.max(met.descanso[0], it.rest)) };
+}
+const ajustar = (it: PlanItem, p: PerfilGerador, sexo: Sexo) => ajustarSexo(ajustarMetodo(it, metodoDe(p)), sexo);
+
+const ordemDoDia = (prioridades: MuscleId[], ordem: Metodo["ordem"] = "prioridade") => (a: PlanItem, b: PlanItem) => {
   const ea = EXERCISE_BY_ID[a.exerciseId], eb = EXERCISE_BY_ID[b.exerciseId];
   const rank = (m: MuscleId) => (prioridades.includes(m) ? prioridades.indexOf(m) : 50 + MUSCLE_IDS.indexOf(m));
-  return Number(ehComposto(eb)) - Number(ehComposto(ea)) || rank(a.muscle) - rank(b.muscle) || eb.fat - ea.fat;
+  const comp = Number(ehComposto(eb)) - Number(ehComposto(ea));
+  return ordem === "carga" ? comp || eb.fat - ea.fat || rank(a.muscle) - rank(b.muscle) : comp || rank(a.muscle) - rank(b.muscle) || eb.fat - ea.fat;
 };
 
 function avisosDe(p: PerfilGerador, sexo: Sexo, fora: SemanaGerada["fora"]): string[] {
@@ -292,13 +329,52 @@ export function gerarSemana(p: PerfilGerador): SemanaGerada {
         itens.push(item(first, s1, alts([first.id, second.id])), item(second, sets - s1, alts([first.id, second.id])));
       } else itens.push(item(first, sets, alts([first.id])));
     }
-    dias.push({ dow: d.dow, split: d.split, itens: itens.map((i) => ajustarSexo(i, z.sexo)).sort(ordemDoDia(z.prioridades)) });
+    dias.push({ dow: d.dow, split: d.split, itens: itens.map((i) => ajustar(i, p, z.sexo)).sort(ordemDoDia(z.prioridades, metodoDe(p)?.ordem)) });
   }
   const fora = ordem.filter((m) => fx.musculos[m].fora).map((m) => ({ musculo: m, motivo: fx.musculos[m].fora! }));
   const semana: SemanaGerada = { dias, fora, avisos: [...z.avisos, ...avisosDe(p, z.sexo, fora)] };
   const v = validarSemana(semana, p);
   if (v.length) throw new Error(`gerador devolveu semana inválida: ${v.map((x) => x.codigo).join(", ")}`);
-  return semana;
+  return p.historico ? descontarSemana(semana, fx, p) : semana;
+}
+
+/** #604 Desconto pela semana do plano: de `historico.inicio` em diante, cada músculo recebe a parte da régua que ainda falta
+ *  (alvo − feito na semana, na proporção da régua restante, nunca acima dela: não compensa dobrado). 2× antes do volume:
+ *  com menos de 2 sessões feitas, a 1ª sessão que vem fica com min(2, régua). Dias anteriores não mudam. Sem nada feito, igual. */
+function descontarSemana(s: SemanaGerada, fx: Faixas, p: PerfilGerador): SemanaGerada {
+  const h = p.historico!;
+  const i0 = dowIdx(DOWS[(new Date(h.inicio + "T12:00:00Z").getUTCDay() + 6) % 7]);
+  const alvo: Partial<Record<Dow, Partial<Record<MuscleId, number>>>> = {};
+  for (const m of MUSCLE_IDS) {
+    const f = fx.musculos[m];
+    const futuras = f.sessoes.filter((d) => dowIdx(d) >= i0).sort((a, b) => dowIdx(a) - dowIdx(b));
+    const regua = futuras.reduce((a, d) => a + n(f.porSessao[d]), 0);
+    if (!regua) continue;
+    const fator = Math.min(1, Math.max(0, (f.series - n(h.semanaFeito[m])) / regua));
+    futuras.forEach((d, k) => {
+      const r = n(f.porSessao[d]);
+      let x = fator > 0 ? Math.min(r, Math.ceil(r * fator)) : 0;
+      if (k === 0 && n(h.semanaFreq[m]) < FREQ_MIN) x = Math.max(x, Math.min(FREQ_MIN, r));
+      (alvo[d] ??= {})[m] = x;
+    });
+  }
+  const dias = s.dias.map((d) => (alvo[d.dow] ? cortarDia(d, alvo[d.dow]!) : d));
+  if (dias.every((d, k) => d === s.dias[k] || d.itens.length === s.dias[k].itens.length && d.itens.every((it, j) => it.sets === s.dias[k].itens[j].sets))) return s;
+  const out = { ...s, dias };
+  // o descontado passa pelas mesmas regras, menos as da semana inteira (o já feito cobre); senão fica a régua
+  return validarSemana(out, p).some((v) => !CODIGOS_SEMANAIS.includes(v.codigo)) ? s : out;
+}
+
+/** Corta séries até o alvo de cada músculo (tira do último exercício do músculo primeiro). */
+export function cortarDia(dia: DiaGerado, alvo: Partial<Record<MuscleId, number>>): DiaGerado {
+  const sobra: Partial<Record<MuscleId, number>> = {};
+  for (const m of Object.keys(alvo) as MuscleId[]) sobra[m] = dia.itens.filter((i) => i.muscle === m).reduce((a, i) => a + i.sets, 0) - n(alvo[m]);
+  const itens = [...dia.itens].reverse().map((i) => {
+    const corta = Math.min(i.sets, Math.max(0, n(sobra[i.muscle])));
+    sobra[i.muscle] = n(sobra[i.muscle]) - corta;
+    return corta ? { ...i, sets: i.sets - corta } : i;
+  }).reverse().filter((i) => i.sets > 0);
+  return { ...dia, itens };
 }
 
 /** Confere uma semana contra a régua das entradas. Lista vazia = válida. */
@@ -311,6 +387,8 @@ export function validarSemana(s: Pick<SemanaGerada, "dias">, p: PerfilGerador): 
   const diasOk = new Set(fx.dias.map((d) => d.dow));
   const vol: Partial<Record<MuscleId, number>> = {}, freq: Partial<Record<MuscleId, number>> = {};
   const vistos = new Set<string>();
+  // #604 o método do objetivo pode pedir menos repetições (força: 3–6)
+  const repsMin = Math.min(REPS_FAIXA[0], metodoDe(p)?.reps[0] ?? REPS_FAIXA[0]);
 
   for (const d of s.dias) {
     if (!diasOk.has(d.dow) || vistos.has(d.dow)) { out.push({ codigo: "dia", msg: `${d.dow} não é dia de treino da semana`, dia: d.dow }); continue; }
@@ -323,12 +401,12 @@ export function validarSemana(s: Pick<SemanaGerada, "dias">, p: PerfilGerador): 
       if (!ex || ex.planOff || ex.m !== it.muscle) { v("catalogo", `${it.exerciseId} não é do catálogo para ${it.muscle}`); continue; }
       if (!Number.isInteger(it.sets) || it.sets < 1 || it.sets > SERIES_ITEM_MAX) v("series", `${ex.nm}: ${it.sets} séries`);
       if (!ex.eq.every((q) => eq.has(q))) v("aparelho", `${ex.nm} pede aparelho não marcado`);
-      if (painBlocks(ex, dor)) v("dor", `${ex.nm} pega a dor marcada`);
+      if (painBlocks(ex, dor) || carregaDor(ex, dor)) v("dor", `${ex.nm} pega a dor marcada`);
       if (p.evitar?.includes(ex.id)) v("evitar", `${ex.nm} está na lista de evitar`);
       if (ids.has(ex.id)) v("repetido", `${ex.nm} duas vezes no dia`);
       ids.add(ex.id);
       const [r0, r1] = it.reps ?? [0, 0];
-      if (!ISOMETRICOS.includes(ex.id) && !(r0 >= REPS_FAIXA[0] && r1 <= REPS_FAIXA[1] && r0 <= r1)) v("reps", `${ex.nm}: ${r0}–${r1} repetições`);
+      if (!ISOMETRICOS.includes(ex.id) && !(r0 >= repsMin && r1 <= REPS_FAIXA[1] && r0 <= r1)) v("reps", `${ex.nm}: ${r0}–${r1} repetições`);
       if (!(it.rest >= DESCANSO_FAIXA[0] && it.rest <= DESCANSO_FAIXA[1])) v("descanso", `${ex.nm}: ${it.rest} s`);
       if (z.sexo === "f" && !ehComposto(ex) && !(it.rest >= DESCANSO_ISOLADO_F[0] && it.rest <= DESCANSO_ISOLADO_F[1])) v("descanso", `${ex.nm}: ${it.rest} s (isolado: ${DESCANSO_ISOLADO_F.join("–")} s)`);
       if (ehComposto(ex) && isolado) v("ordem", `${ex.nm} (composto) depois de um isolado`);
@@ -400,18 +478,18 @@ function hidratar(resp: unknown, p: PerfilGerador): { semana: SemanaGerada | nul
     for (const it of Array.isArray(d?.itens) ? d.itens : []) {
       const ex = exDe(it?.id);
       if (!ex) { v.push({ codigo: "catalogo", msg: `${String(it?.id)} não existe no catálogo`, dia: dow }); continue; }
-      itens.push(ajustarSexo(item(ex, Number(it?.sets), []), sexo));
+      itens.push(ajustar(item(ex, Number(it?.sets), []), p, sexo));
     }
-    out.push({ dow, split, itens: itens.sort(ordemDoDia(z.prioridades)) });
+    out.push({ dow, split, itens: itens.sort(ordemDoDia(z.prioridades, metodoDe(p)?.ordem)) });
   }
   return { semana: { dias: out, fora: [], avisos: [] }, violacoes: v };
 }
 
 /** Passa a resposta da IA pelo validador. Válida → a semana da IA (com os mesmos avisos); senão → a determinística. Sem IA (null) → a determinística. */
-export function aplicarRevisaoIA(det: SemanaGerada, resposta: unknown, p: PerfilGerador): { semana: SemanaGerada; fonte: "ia" | "deterministica"; violacoes: Violacao[] } {
+export function aplicarRevisaoIA(det: SemanaGerada, resposta: unknown, p: PerfilGerador, ignorar: readonly string[] = []): { semana: SemanaGerada; fonte: "ia" | "deterministica"; violacoes: Violacao[] } {
   if (resposta == null) return { semana: det, fonte: "deterministica", violacoes: [] };
   const h = hidratar(resposta, p);
-  const violacoes = h.semana ? [...h.violacoes, ...validarSemana(h.semana, p)] : h.violacoes;
+  const violacoes = h.semana ? [...h.violacoes, ...validarSemana(h.semana, p).filter((v) => !ignorar.includes(v.codigo))] : h.violacoes;
   if (!h.semana || violacoes.length) return { semana: det, fonte: "deterministica", violacoes };
   return { semana: { ...h.semana, fora: det.fora, avisos: det.avisos }, fonte: "ia", violacoes: [] };
 }
