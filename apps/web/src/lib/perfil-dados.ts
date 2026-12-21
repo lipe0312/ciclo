@@ -1,5 +1,5 @@
 // Textos e opções compartilhados entre Primeiros passos e Perfil (uma fonte só).
-import { GOAL_IDS, GOAL_INFO } from "@ciclo/core";
+import { GOAL_IDS, GOAL_INFO, IDADE_MINIMA } from "@ciclo/core";
 import type { GoalId } from "./perfil-tipos.ts";
 
 export const GOALS: { id: GoalId; nm: string; desc: string; statement: string; muda: string }[] = GOAL_IDS.map((id) => ({ id, ...GOAL_INFO[id] }));
@@ -16,4 +16,4 @@ export const ANCHOR_DEFAULT: Record<string, [number, number]> = { "Barbell_Bench
 /** #71 Onde o stepper começa quando o campo ainda não foi respondido (não é resposta: só o 1º toque grava). */
 export const INICIO: Record<string, number> = { age: 30, heightCm: 170, weightKg: 70 };
 /** Limites dos steppers (iguais aos do servidor; ver packages/core/src/perfil.ts). */
-export const LIM: Record<string, [number, number]> = { age: [12, 90], heightCm: [120, 230], weightKg: [30, 250], "goal.metrics.bracoCm": [-5, 10], "goal.metrics.cinturaCm": [-20, 20], "goal.metrics.pesoKg": [-30, 30] };
+export const LIM: Record<string, [number, number]> = { age: [IDADE_MINIMA, 90], heightCm: [120, 230], weightKg: [30, 250], "goal.metrics.bracoCm": [-5, 10], "goal.metrics.cinturaCm": [-20, 20], "goal.metrics.pesoKg": [-30, 30] };

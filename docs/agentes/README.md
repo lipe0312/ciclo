@@ -19,7 +19,7 @@ Objetivo: o mesmo fluxo (`next-task-full`, `next-wave`) nos dois, gastando pouco
 - Achar código: `graphify query "<símbolo>"` (grafo local, AST, sem LLM) antes de varrer pastas. `graphify update .` regenera em segundos; `graphify-out/` fica fora do git.
 
 ## Esforço e modelo
-Padrão `medium`; `high` só em migration, auth, multiusuário, saúde ou base. No Codex o esforço do **arquivo do agente vence o do spawn**, então há um agente por nível: `implementer` (medium), `implementer-deep` (`gpt-6.2-astra` high), `implementer-leve` (`gpt-6-luna` low), `guarda-seguranca` (medium), `guarda-seguranca-deep` (astra high), `ui-reviewer` (low). Tabela completa: `.claude/skills/_shared/modelo-e-esforco.md`. O `gpt-6.2-sol` nasce em `low`; subir o padrão global para `high` multiplica o raciocínio (saída) de todo turno.
+Padrão `medium`; `high` só em migration, auth, multiusuário, saúde ou base. No Codex o esforço do **arquivo do agente vence o do spawn**, então há um agente por nível: `implementer` (medium), `implementer-deep` (`gpt-6.2-astra` high), `implementer-leve` (`gpt-6-luna` low), `guarda-seguranca` (medium), `guarda-seguranca-deep` (astra high), `revisor-lgpd` (medium), `revisor-lgpd-deep` (astra high), `ui-reviewer` (low). Tabela completa: `.claude/skills/_shared/modelo-e-esforco.md`. O `gpt-6.2-sol` nasce em `low`; subir o padrão global para `high` multiplica o raciocínio (saída) de todo turno.
 
 ## Quem lê o quê
 | Papel | Lê ao começar | Esforço (Codex) | Devolve |
@@ -29,6 +29,7 @@ Padrão `medium`; `high` só em migration, auth, multiusuário, saúde ou base. 
 | `implementer-deep` | idem, em migration, auth, multiusuário ou saúde | high (astra) | idem |
 | `implementer-leve` | idem, em texto, CSS pontual, catálogo | low (luna) | idem |
 | `guarda-seguranca[-deep]` | o papel + `git diff` + `cartao-seguranca.md` | medium / high | achados `arquivo:linha`, `[bloqueante]` ou `[follow-up]` |
+| `revisor-lgpd[-deep]` | o papel + `git diff` (ou o documento) + `revisor-lgpd-checklist.md`; só nos gatilhos de `orquestrador.md` | medium / high | achados `bloqueante \| atenção \| ok` com artigo e URL; não é parecer |
 | `ui-reviewer` | o papel + `cartao-tela.md` + screenshots | low | ≤ 15 linhas |
 | revisor cruzado (`scripts/revisao-cruzada.mjs`) | `cartao-seguranca.md` + `cartao-auditoria.md` inline + `git diff` | medium (high com `--risco`) | ≤ 12 linhas, `Veredito:`; `INDISPONIVEL` não barra |
 
@@ -64,3 +65,10 @@ Graphify (`graphify benchmark`, 6.142 nós): "10,9× menos tokens por consulta".
 
 ## Fontes
 Subagentes e `[agents]`: developers.openai.com/codex/subagents · Skills: developers.openai.com/codex/skills · Config avançada e perfis: developers.openai.com/codex/config-advanced · AGENTS.md: developers.openai.com/codex/agent-configuration/agents-md · Subagentes do Claude Code: code.claude.com/docs/en/sub-agents.
+
+## Skills de terceiros (vendorizadas em `.claude/skills/`)
+- `security-audit` (Cloudflare, MIT, commit `b76cf16`): auditoria geral e caça a bugs de segurança do repositório inteiro, em fases com verificador independente. Complementa o `guarda-seguranca` (que olha só o diff do PR). Uso: "faça uma auditoria de segurança deste código". Relatório sai fora do repo; não testa endpoint em produção. O `deps/scan-deps.cjs` só usa rede (OSV, registries) com `--yes`.
+- `impeccable` (pbakaus, Apache-2.0, v4.13.8, commit `d5d8b75`): revisão final de design UX/UI quando a issue mexe em tela (`/impeccable audit` ou `critique`), depois do `ui-reviewer`. Instalada sem o hook de projeto do instalador. O launcher baixa o motor do GitHub Releases na 1ª vez, conferido pelo sha256 de `scripts/engine-checksums.txt`. O nosso `docs/DESIGN.md` continua sendo a fonte dos tokens.
+
+Limite: `sandbox_mode`/`approval_policy` nos TOML dos revisores são a intenção declarada; o Codex pode fazer o subagente herdar o sandbox da sessão pai e ignorá-los (não verificado ao vivo). A garantia real vem do `tools` do Claude Code e da sessão pai em read-only.
+- Sugestão (#597, não aplicada): o `revisor-lgpd` em modo documento tem `Read` amplo; para limitá-lo, `permissions.deny` em `.claude/settings.json` com `Read(./.dev.vars)`, `Read(./.mcp.json)`, `Read(./**/.wrangler/**)` e `Read(./.env*)`.

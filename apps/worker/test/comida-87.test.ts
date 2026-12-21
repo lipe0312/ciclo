@@ -93,6 +93,16 @@ test("prévia da edição: renomear item e mudar a quantidade aparecem como ante
   assert.ok(troca, JSON.stringify(linhas)); assert.ok(troca.mudou.includes("nome") && troca.mudou.includes("quantidade"));
 });
 
+test("#261 o id da edição não passa pelo filtro de dado pessoal (UUID com dígitos seguidos não vira [telefone removido])", async () => {
+  const env = makeEnv();
+  const a = await conta(env, "ana");
+  const fid = await a.app("Não lembro (estimativa)", dia(-1));
+  const fixo = "032b910d-0c94-4909-8519-31ca181b23c4"; // o filtro de telefone pega "0c94-4909"... de um UUID real
+  env.DB.raw.prepare("UPDATE food_log SET id = ?1 WHERE id = ?2").run(fixo, fid);
+  const p = await tool(env, a.token, "ciclo_comida_editar", { edicoes: [{ id: fixo, itens: [{ nome: "Pizza", quantidade: "1 prato", kcal: 700, proteina: 30, fonte: "estimativa" }] }], simular: true });
+  assert.equal(p.mudancas?.[0]?.id, fixo, JSON.stringify(p).slice(0, 200));
+});
+
 test("vagos em lote: uma prévia, uma aprovação, um lote; um desfazer volta todos ao que eram", async () => {
   const env = makeEnv();
   const a = await conta(env, "ana");

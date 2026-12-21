@@ -1,22 +1,116 @@
-/* #147 Evolução. Só tokens do app.css; 390 px primeiro; toques de 44 px. Os gráficos usam os estilos do detalhe do treino. */
-.evo-filtros{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-3)}
-.evo-abas{align-self:flex-start;max-width:100%}
+/* #147 Evolução · #424 Por músculo · #528 fidelidade. Só tokens do app.css; 390 px primeiro; toques de 44 px. Botão, cartão, linha e barra vêm de lib/ui; os gráficos, de lib/grafico (#419). */
+.evo-top{margin:var(--sp-1) 0 var(--sp-3)}
+.evo-sub{margin-top:var(--sp-1)}
+.evo-filtros{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2);margin-top:var(--sp-2)}
+/* #528 o período é um botão que abre a folha (nada de 7 chips em 2 linhas); #557 as visões são o título seletor (lib/ui/titulo-seletor) */
+.tit-sel.evo-vis{margin-bottom:var(--sp-2)}
+.evo-per-grade{display:grid;gap:var(--sp-2);margin-top:var(--sp-3)}
 .evo-per{margin:0 0 var(--sp-3)}
-.evo-custom{display:flex;flex-direction:column;gap:var(--sp-1)}
+.evo-custom{display:flex;flex-direction:column;gap:var(--sp-1);align-self:stretch}
 .evo-meses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2);max-width:420px}
-.evo-v{font-size:28px;font-weight:800;line-height:1.15;margin-top:var(--sp-1)}
+.evo-erro{color:var(--warn);margin-top:var(--sp-1)}
 .evo-cmp{list-style:none;margin:var(--sp-1) 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
 .evo-cob{margin-top:var(--sp-2)}
-.evo-num{margin-top:var(--sp-1)}
-.evo-num summary{min-height:var(--alvo);display:flex;align-items:center;cursor:pointer;font-weight:600}
-.evo-num table{width:100%;border-collapse:collapse;margin-top:var(--sp-1)}
-.evo-num th,.evo-num td{text-align:left;padding:6px 4px;border-top:1px solid var(--borda);font-weight:400;vertical-align:top}
-.evo-num thead th{color:var(--sub);font-weight:600;border-top:0}
-.evo-num td:last-child,.evo-num th:last-child{text-align:right;color:var(--sub)}
+.evo-mt{margin-top:var(--sp-2)}
+.evo-mt2{margin-top:var(--sp-3)}
 .evo-conq{margin-bottom:var(--sp-3)}
 .evo-conq-l{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1)}
 .evo-conq-l li{display:flex;align-items:flex-start;gap:var(--sp-2);min-height:var(--alvo);padding-top:var(--sp-1)}
+.evo-ok{color:var(--acc);flex:none;margin-top:2px}
+.evo-txt{flex:1}
 .evo-dest ul{list-style:none;margin:var(--sp-1) 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
-@media (min-width:1100px){.evo-lista{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4);align-items:start}.evo-lista>.btn{grid-column:1/-1}}
+.evo-dest-ic{color:var(--acc);margin-top:2px;flex:none}
+.evo-dest-txt{flex:1;min-width:0}
+.evo-dest-mais{margin-top:2px}
+.evo-dest-acoes{gap:var(--sp-2);margin-top:var(--sp-3)}
 .evo-ir{flex:none;gap:4px;font-weight:600;color:var(--txt)}
 .evo-mais{font-weight:600;margin-top:var(--sp-1);background:none;border:0;color:var(--txt);cursor:pointer;text-decoration:underline}
+
+.evo-lista>.botao{grid-column:1/-1}
+.evo-lista,.rtd-lista{grid-auto-rows:auto}
+
+/* ---- Por músculo ---- */
+.mu{display:grid;gap:var(--sp-4);min-width:0}
+.mu-mestre,.mu-detalhe{min-width:0}
+.mu-k{margin-bottom:var(--sp-1)}
+.mu-barra{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);margin:var(--sp-3) 0}
+.mu-barra .botao{flex:none}
+.mu-lista{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
+/* a linha é a peça Linha (lib/ui) dentro de um cartão: nome e total, barra de 1ª e 2ª vez, tendência; o traço do e1RM e o chevron à direita */
+.mu-lin{padding:var(--sp-3) var(--sp-4)}
+.mu-lin.atual{border-color:var(--acc)}
+.mu-lin .linha{padding:0;min-height:0;gap:var(--sp-3);align-items:flex-start}
+.mu-lin .linha>.lin-chv{align-self:center}
+.mu-lin .lin-txt{gap:var(--sp-2)}
+.mu-lin .lin-txt b{font-size:17px}
+.mu-lin .lin-txt>.gr-v-um{width:100%}
+.mu-spark{display:block;width:72px;height:26px;color:var(--g1)}
+.mu-spark .spark{width:100%;height:100%;display:block}
+.mu-cab{margin-bottom:var(--sp-2)}
+.mu-h{font-size:28px;line-height:1.15;margin:0}
+.mu-cartoes{display:grid;gap:var(--sp-3);margin-top:var(--sp-3);min-width:0}
+.mu-cartoes>*{min-width:0}
+.mu-exfig{display:flex;align-items:center;gap:var(--sp-3)}
+.mu-exc .gr-lg-rec{display:inline-block;vertical-align:-2px}
+.gr-lg-rec{width:12px;height:12px;flex:none}
+.gr-lg-rec circle{fill:none;stroke:var(--g1);stroke-width:2}
+
+/* mapa: Frente e Costas lado a lado, o corpo Esporo pintado em 4 degraus do neutro ao destaque (a cor nunca é o único sinal: o "Ver em lista" escreve o valor de cada músculo) */
+.mu-mapa-c{display:grid;gap:var(--sp-3);--mu-d0:color-mix(in srgb,var(--sub) 30%,var(--sup));--mu-d1:color-mix(in srgb,var(--acc) 70%,var(--sup));--mu-d2:color-mix(in srgb,var(--acc) 85%,var(--sup));--mu-d3:var(--acc)}
+.mu-mapa-figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+.mu-mapa{display:block;width:100%;height:auto;max-height:min(62vh,420px)}
+.corpo.mu-mapa .cp-lado{fill:var(--sub);font:600 9px var(--f-num)}
+.corpo.mu-mapa .cp-j{display:none}
+.corpo.mu-mapa .cp-f,.corpo.mu-mapa .cp-cab,.corpo.mu-mapa .cp-ext{fill:var(--mu-d0);stroke:var(--mu-d0)}
+.corpo.mu-mapa .cp-dor.cp-d1 .cp-f{fill:var(--mu-d1);stroke:var(--mu-d1)}
+.corpo.mu-mapa .cp-dor.cp-d2 .cp-f{fill:var(--mu-d2);stroke:var(--mu-d2)}
+.corpo.mu-mapa .cp-dor.cp-d3 .cp-f{fill:var(--mu-d3);stroke:var(--mu-d3)}
+.mu-leg-l{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--sp-2);font-size:13px;font-weight:600;color:var(--sub)}
+.mu-leg{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:var(--sp-1) var(--sp-3);font-size:12px}
+.mu-leg li{display:inline-flex;align-items:center;gap:var(--sp-1)}
+.mu-sw{width:14px;height:14px;border-radius:var(--r-4);flex:none;background:var(--mu-d0)}
+.mu-sw.d1{background:var(--mu-d1)}
+.mu-sw.d2{background:var(--mu-d2)}
+.mu-sw.d3{background:var(--mu-d3)}
+.mu-dica{display:flex;align-items:center;justify-content:center;gap:var(--sp-1);margin:0}
+
+/* celular: a lista e o detalhe são telas separadas */
+@media (max-width:1023px){
+  .mu[data-aberto] .mu-mestre,.mu:not([data-aberto]) .mu-detalhe{display:none}
+}
+/* computador: lista à esquerda e detalhe à direita; a partir de 1150 px o cartão de séries ocupa a linha inteira (§12.1) */
+@media (min-width:1024px){
+  .mu{grid-template-columns:minmax(340px,420px) minmax(0,1fr);align-items:start;gap:var(--sp-5)}
+  .mu-mestre{position:sticky;top:var(--sp-3)}
+}
+@media (min-width:1150px){
+  .mu-cartoes>.mu-series{grid-column:1/-1}
+}
+
+/* ---- #587 poucos dados: o gráfico fantasma (vazio.tsx). Só tokens; parado no Econômico (só sobe, 320 ms) e com reduzir movimento ---- */
+.vz{display:grid;gap:var(--sp-3);min-width:0}
+.vz-fig,.vz-lado{display:grid;gap:var(--sp-3);min-width:0;align-content:center;justify-items:start}
+.vz-svg{display:block;width:100%;height:auto;overflow:visible}
+.vz-txt{display:grid;gap:var(--sp-1)}
+.vz-t{margin:0;font-size:17px;font-weight:700;line-height:1.25;color:var(--txt)}
+.vz-x{margin:0;max-width:44ch}
+.vz-curva{fill:none;stroke:var(--g1);stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 7;opacity:.6}
+.vz-alvo{fill:none;stroke:var(--g1);stroke-width:2;opacity:.6}
+.vz-ponto{fill:var(--g1)}
+.vz-pulso{fill:var(--g1);opacity:0;transform-box:fill-box;transform-origin:center}
+.vz-rev{transform-box:fill-box;transform-origin:left;animation:vzRev var(--t-gx) var(--mola-grafico) both}
+.vz-pulso{animation:vzPulso 2.6s ease-out 700ms 3}
+.vz-alvo{animation:grFade var(--t-gx) ease-out both;animation-delay:calc(var(--t-gx) * .6)}
+@keyframes vzRev{from{transform:scaleX(0)}}
+@keyframes vzPulso{0%{opacity:.4;transform:scale(1)}70%,100%{opacity:0;transform:scale(2.6)}}
+:root[data-graf="eco"] :is(.vz-rev,.vz-alvo){animation-delay:0ms!important;animation-duration:320ms!important}
+:root[data-graf="eco"] :root[data-graf="eco"] .vz-pulso{animation:none!important}
+@media (prefers-reduced-motion:reduce){.vz *{animation:none!important}}
+/* a barra de um músculo sem séries na semana: trilho pontilhado até a marca da meta (a marca vem do .gr-v-um::after) */
+.vz-faixa::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:3px dotted var(--g1);opacity:.55;transform:translateY(-50%)}
+.vz-card{display:grid;gap:var(--sp-3)}
+/* computador: o desenho à esquerda, a frase e a ação à direita (sem metade do cartão vazia, §12.1) */
+@media (min-width:700px){.vz{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:var(--sp-5);align-items:center}.vz-lado{gap:var(--sp-4)}}
+.evo-per+.evo-desde{margin-top:calc(-1 * var(--sp-2))}
+/* o estado vazio da tela inteira ocupa a área útil no computador (sem fundo vazio embaixo, §12.1): o conteúdo fica centrado no cartão */
+@media (min-width:700px){.vz-pagina{min-height:calc(100dvh - 300px);align-content:center}}

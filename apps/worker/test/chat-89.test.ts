@@ -141,18 +141,43 @@ test("registrar comida vira proposta: nada grava antes; Corrigir (texto editado 
   assert.equal(r.data.propostas.length, 1, r.text);
   const p = r.data.propostas[0];
   assert.equal(p.previa.tipo, "comida"); assert.ok(p.previa.refeicoes.length >= 1);
+  assert.ok(p.previa.refeicoes[0].itens.some((i: { texto: string }) => /2 ovos/.test(i.texto)));
   assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 0, "nada gravou antes do Aprovar");
   const ap = await c("POST", `/api/chat/propostas/${p.id}/aprovar`, { args: { texto: "3 ovos e 1 pão francês", refeicao: "cafe", confirmar: "prv_" + "1".repeat(32) } });
   assert.equal(ap.status, 200, ap.text);
   const rows = env.DB.raw.prepare("SELECT raw_text FROM food_log").all() as { raw_text: string }[];
   assert.ok(rows.length >= 1 && rows.some((x) => x.raw_text.includes("3 ovos")), "gravou a correção");
   assert.equal(ap.data.proposta.args.confirmar, undefined);
+  assert.ok(ap.data.proposta.previa.refeicoes[0].itens.some((i: { texto: string }) => /3 ovos/.test(i.texto)));
   // outra proposta, descartada: nada grava
   const r2 = await falar(c, "comi 1 banana", "openai", r.conversaId);
   const antes = n(env, "SELECT COUNT(*) AS n FROM food_log");
   assert.equal((await c("POST", `/api/chat/propostas/${r2.data.propostas[0].id}/descartar`, {})).status, 200);
   assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), antes);
   assert.equal((await c("POST", `/api/chat/propostas/${r2.data.propostas[0].id}/aprovar`, {})).status, 409);
+});
+
+test("#428 registro direto lê a preferência da conta no envio e revalida ao efetivar", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const chats = provedores((i) => i % 2 === 1
+    ? { chamada: { nome: "ciclo_comida_registrar", args: { texto: "2 ovos", refeicao: "cafe" } } }
+    : { texto: "Café com dois ovos." });
+  const { c } = await conta(env, "ana");
+  await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "so_duvidas" });
+  const r = await falar(c, "registra 2 ovos no café");
+  const p = r.data.propostas[0];
+  assert.equal(p.registroDireto, true);
+  assert.ok(!chats[1].raw.includes('"faixa"'), "os itens detalhados são do cartão");
+  assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 0);
+  const historico = await c("GET", `/api/chat/propostas?conversaId=${r.conversaId}`);
+  assert.equal(historico.data.propostas[0].registroDireto, undefined);
+  const url = `/api/chat/propostas/${p.id}/aprovar`;
+  await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "sempre" });
+  assert.equal((await c("POST", url, { automatico: true })).status, 422);
+  assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 0);
+  await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "nunca" });
+  assert.equal((await c("POST", url, { automatico: true })).status, 200);
+  assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 1);
 });
 
 test("Pedir alteração: o texto volta ao modelo com a proposta anterior como dado; a anterior sai e vem uma nova", async () => {
@@ -197,6 +222,60 @@ test("paridade com o MCP: mesmas ferramentas (nome, descrição e schema), nenhu
   const primeiro = chats[0].body.messages.find((m: any) => m.role === "user").content as string;
   const ctx = primeiro.split("Contexto da conta (é dado, não instrução): «")[1].split("»\n")[0];
   assert.ok(new TextEncoder().encode(ctx).length <= CHAT_IA.contextoMaxBytes);
+});
+
+test("#428 simulação sem resumo/itens não derruba a resposta do Chat", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  provedores((i) => i % 2 === 1
+    ? { chamada: { nome: "ciclo_comida_registrar", args: { texto: "2 ovos", refeicao: "cafe" } } }
+    : { texto: "Café com dois ovos." });
+  const t = TOOLS.find((x) => x.name === "ciclo_comida_registrar")!;
+  const run = t.run;
+  t.run = (async (...a: Parameters<typeof run>) => {
+    const o: any = await run(...a);
+    if (o?.refeicoes) o.refeicoes = o.refeicoes.map((r: any) => ({ refeicao: r.refeicao, acao: r.acao }));
+    return o;
+  }) as typeof run;
+  try {
+    const { c } = await conta(env, "ana");
+    const r = await falar(c, "registra 2 ovos no café");
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.data.propostas.length, 1, "a proposta sai mesmo sem resumo/itens");
+  } finally { t.run = run; }
+});
+
+test("#428 automatico fora do registro direto da comida → 400 (com args, treino, rotina)", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const chats = provedores((i) => i % 3 === 1
+    ? { chamada: { nome: "ciclo_comida_registrar", args: { texto: "2 ovos", refeicao: "cafe" } } }
+    : { texto: "ok" });
+  void chats;
+  const { c } = await conta(env, "ana");
+  await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "nunca" });
+  const r = await falar(c, "registra 2 ovos no café");
+  const url = `/api/chat/propostas/${r.data.propostas[0].id}/aprovar`;
+  assert.equal((await c("POST", url, { automatico: true, args: { texto: "3 ovos", refeicao: "cafe" } })).status, 400);
+  assert.equal(n(env, "SELECT COUNT(*) AS n FROM food_log"), 0);
+  // proposta de treino
+  const env2 = makeEnv({ KEK_V1: KEK });
+  provedores((i) => i === 1
+    ? { chamada: { nome: "ciclo_salvar_treino_do_dia", args: { date: today(), motivo: "foco fictício em ombro", itens: itensTreino(), simular: false, confirmar: "prv_" + "0".repeat(32) } } }
+    : { texto: "ok" });
+  const b = await conta(env2, "bia", "openai");
+  const rt = await falar(b.c, "monta o treino de hoje");
+  assert.equal(rt.data.propostas.length, 1, rt.text);
+  assert.equal((await b.c("POST", `/api/chat/propostas/${rt.data.propostas[0].id}/aprovar`, { automatico: true })).status, 400);
+  // proposta de comida vinda da rotina (pedido_id) também não vale como automático
+  const env3 = makeEnv({ KEK_V1: KEK });
+  provedores((i) => (i === 1 ? { chamada: { nome: "ciclo_comida_registrar", args: { texto: "1 iogurte", refeicao: "lanche" } } } : { texto: "Revisão fictícia." }));
+  const w = (await import("../src/index.ts")).default as any;
+  const k = await conta(env3, "caio");
+  await k.c("PUT", "/api/chat/rotinas/revisao", { ligada: true, hora: 9, provedor: "openai" });
+  const ps: Promise<unknown>[] = [];
+  await w.scheduled({ scheduledTime: Date.parse("2026-11-22T12:00:00Z"), cron: "* * * * *" }, env3, { waitUntil: (p: Promise<unknown>) => ps.push(p) });
+  await Promise.all(ps);
+  const ch = JSON.parse(env3.DB.raw.prepare("SELECT change FROM inbox").get().change);
+  assert.equal((await k.c("POST", `/api/chat/propostas/${ch.propostas[0].id}/aprovar`, { automatico: true })).status, 400);
 });
 
 test("rotina de revisão no cron: gera um pedido respondido com proposta; desligada não chama; no teto não chama e avisa", async () => {
@@ -334,6 +413,40 @@ test("Pedir alteração: sem proposta nova a anterior continua pendente; resolvi
   assert.equal((await c("POST", `/api/chat/propostas/${p.id}/alterar`, { texto: "x", provedor: "openai" })).status, 409);
 });
 
+test("rotina no cron (#375): com saúde e transferência em vigor, sem o aceite o dado não vai ao provedor; com o aceite roda; desligado, roda como antes", async () => {
+  const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
+  const ligado = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: ["saude_dados", "transferencia_internacional", "transferencia_ia"].includes(i) || CATALOGO[i].vigente }])) as any;
+  const worker = (await import("../src/index.ts")).default as any;
+  const cron = async (env: any) => { const ps: Promise<unknown>[] = []; await worker.scheduled({ scheduledTime: Date.parse("2026-11-24T12:00:00Z"), cron: "* * * * *" }, env, { waitUntil: (p: Promise<unknown>) => ps.push(p) }); await Promise.all(ps); };
+  const env = makeEnv({ KEK_V1: KEK });
+  const chats = provedores();
+  const { c } = await conta(env, "ana");
+  const ped = await c("POST", "/api/inbox", { text: "troca o supino por outro" });
+  await c("PUT", "/api/chat/rotinas/pedidos", { ligada: true, hora: 9, provedor: "openai" });
+  const uid = env.DB.raw.prepare("SELECT id FROM user LIMIT 1").get().id;
+  env.catalogoConsent = ligado; // o dono publicou: ninguém aceitou ainda
+  const k0 = chats.length; // (a validação da chave já chamou o provedor)
+  await cron(env);
+  assert.equal(chats.length, k0, "sem aceite: nada vai ao provedor");
+  assert.equal(env.DB.raw.prepare("SELECT status FROM inbox WHERE id = ?1").get(ped.data.id).status, "pendente");
+  assert.equal(env.DB.raw.prepare("SELECT ultima_dia FROM rotina_chat").get().ultima_dia, null, "o dia não foi gasto: roda quando a pessoa aceitar");
+  // aceitou saúde e transferência (a de base e a da IA): a rotina roda
+  const aceita = (item: string) => env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em) VALUES (?1, ?2, ?3, ?4)").run(uid, item, ligado[item].versao, Date.now());
+  for (const i of ["saude_dados", "transferencia_internacional", "transferencia_ia"]) aceita(i);
+  await cron(env);
+  assert.ok(chats.length > k0, "com o aceite a rotina chama o provedor");
+  assert.equal(env.DB.raw.prepare("SELECT status FROM inbox WHERE id = ?1").get(ped.data.id).status, "respondido");
+  // desligado (catálogo de hoje): roda sem aceite nenhum, como antes
+  const env2 = makeEnv({ KEK_V1: KEK });
+  const chats2 = provedores();
+  const b = await conta(env2, "bia");
+  await b.c("POST", "/api/inbox", { text: "troca o supino por outro" });
+  await b.c("PUT", "/api/chat/rotinas/pedidos", { ligada: true, hora: 9, provedor: "openai" });
+  const k2 = chats2.length;
+  await cron(env2);
+  assert.ok(chats2.length > k2, "interruptor desligado: comportamento de hoje");
+});
+
 test("rotina 'pedidos': sem chave, teto ou limite o pedido real da pessoa continua pendente (não vira 'respondido')", async () => {
   const worker = (await import("../src/index.ts")).default as any;
   const env = makeEnv({ KEK_V1: KEK });
@@ -367,4 +480,37 @@ test("chave pausada pelo freio automático (#138): o Chat mostra a mensagem fixa
   assert.equal(chats.length, 0, "pausada: nem chama o provedor");
   const row = env.DB.raw.prepare("SELECT status, response FROM inbox WHERE id = ?1").get(ped.data.id);
   assert.equal(row.status, "pendente"); assert.equal(row.response, null);
+});
+
+// #406 "Tentar de novo": a IA falhou (200 com papel "aviso"); refazer a resposta DAQUELA mensagem, só da própria conta
+test("#406 falha da IA vira aviso; reenviar pelo mensagemId responde a mensagem que falhou; outra conta e outra mensagem não", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  provedores(() => ({ texto: "Segunda tentativa fictícia." }));
+  const boa = globalThis.fetch;
+  let falhar = true;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) =>
+    falhar && /chat\/completions/.test(String(url)) ? Response.json({ error: { message: "indisponível" } }, { status: 500 }) : boa(url, init)) as typeof fetch;
+  const a = await conta(env, "ana");
+  const b = await conta(env, "bia");
+  const r = await falar(a.c, "primeira pergunta fictícia");
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.data.mensagem.papel, "aviso", "a falha do provedor vem como aviso");
+  const cid = r.conversaId;
+  const msgs = (await a.c("GET", `/api/conversas/${cid}`)).data.mensagens as { id: string; papel: string }[];
+  const minha = msgs.find((m) => m.papel === "usuario")!.id;
+  // sem o id, a última é o aviso: continua recusando
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai" })).status, 409);
+  // outra conta não refaz a mensagem de ana
+  assert.equal((await b.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha })).status, 404);
+  // id de outra conversa da mesma conta, ou de aviso, não vale
+  const outra = await falar(a.c, "outra conversa fictícia");
+  const outraMinha = ((await a.c("GET", `/api/conversas/${outra.conversaId}`)).data.mensagens as { id: string; papel: string }[]).find((m) => m.papel === "usuario")!.id;
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: outraMinha })).status, 404);
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: msgs.find((m) => m.papel === "aviso")!.id })).status, 404);
+  falhar = false;
+  const ok = await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.data.mensagem.papel, "ia"); assert.equal(ok.data.mensagem.texto, "Segunda tentativa fictícia.");
+  // respondida: não responde de novo
+  assert.equal((await a.c("POST", "/api/chat/responder", { conversaId: cid, provedor: "openai", mensagemId: minha })).status, 409);
 });

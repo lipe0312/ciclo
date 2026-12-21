@@ -7,7 +7,8 @@ import { REGRAS_MEDIAS_PADRAO } from "@ciclo/core/comida-medias";
 import { addDays } from "../../lib/util.ts";
 
 const vazio = /[?&]vazio\b/.test(location.search);
-const DIAS = 183;
+/** `?demo&dias=35` encurta o histórico fictício (a conta com 5 semanas), só para conferir a tela; sem isso, 6 meses. */
+const DIAS = Math.min(183, Number(/[?&]dias=(\d+)/.exec(location.search)?.[1]) || 183);
 const LATERAL = "Cable_Seated_Lateral_Raise", ROSCA = "Incline_Dumbbell_Curl", TRICEPS = "Cable_Rope_Overhead_Triceps_Extension";
 /** 0 a 1, sempre o mesmo para a mesma data e o mesmo "sal" */
 const sorteio = (d: string, sal: string) => { let h = 2166136261; for (const ch of d + sal) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return ((h >>> 0) % 10000) / 10000; };

@@ -1,0 +1,32 @@
+// #504 Conexão: a pílula de status e a faixa "Sem conexão" viraram uma peça só, leve, no cabeçalho. Só aparece quando há o que dizer:
+// sem rede (ou com alterações na fila), o servidor não respondeu ao abrir ("Não sincronizou", toque tenta de novo), "De volta online"
+// por 3 s quando o sinal volta, e "Demonstração" no ?demo. Sem vidro, brilho nem emoji. No celular o texto quebra em duas linhas curtas.
+import { useEffect, useRef, useState } from "preact/hooks";
+import { SERVER, queue } from "../api/index.ts";
+
+export type TomConexao = "demo" | "fora" | "sync" | "ok";
+/** Texto da peça (puro): [tom, 1ª parte, 2ª parte visível, parte só para o leitor de tela] ou null = nada a dizer. */
+export function textoConexao(servidor: boolean, online: boolean, fila: number, voltou: boolean, semSync = false): [TomConexao, string, string, string] | null {
+  if (!servidor) return ["demo", "Demonstração", "", ""];
+  if (!online || fila) return ["fora", "Sem conexão", "salvo no aparelho", fila ? `${fila} ${fila === 1 ? "alteração" : "alterações"} na fila` : ""];
+  if (semSync) return ["sync", "Não sincronizou", "tentar de novo", ""];
+  return voltou ? ["ok", "De volta online", "", ""] : null;
+}
+
+// o arranque (main.tsx) marca quando /api/state falhou com a rede de pé; o toque tenta de novo pela função que ele passou
+let tentar: (() => Promise<unknown>) | null = null, avisar = () => {};
+export function semSincronizar(f: (() => Promise<unknown>) | null) { tentar = f; avisar(); }
+
+export function Conexao() {
+  const [, setT] = useState(0), [voltou, setVoltou] = useState(false), [tentando, setTentando] = useState(false);
+  const fora = !!SERVER && (!navigator.onLine || queue.length > 0), antes = useRef(fora);
+  useEffect(() => { const f = () => setT((x) => x + 1); avisar = f; addEventListener("online", f); addEventListener("offline", f); return () => { avisar = () => {}; removeEventListener("online", f); removeEventListener("offline", f); }; }, []);
+  useEffect(() => { const era = antes.current; antes.current = fora; if (!era || fora) return; setVoltou(true); const t = setTimeout(() => setVoltou(false), 3000); return () => clearTimeout(t); }, [fora]);
+  const c = textoConexao(!!SERVER, navigator.onLine, queue.length, voltou && !fora, !!tentar);
+  if (!c) return null;
+  const [tom, a, b, sr] = c;
+  const dentro = <><i aria-hidden="true" /><span class="cx-t"><span>{a}</span>{b && <span class="cx-b"><span class="cx-sep"> · </span>{b}</span>}{sr && <span class="sr"> · {sr}</span>}</span></>;
+  if (tom === "sync") return <button type="button" class="conexao sync" aria-busy={tentando || undefined} disabled={tentando}
+    onClick={() => { const f = tentar; if (!f) return; setTentando(true); void f().then(() => semSincronizar(null), () => {}).finally(() => setTentando(false)); }}>{dentro}</button>;
+  return <p class={`conexao ${tom}`} role="status">{dentro}</p>;
+}

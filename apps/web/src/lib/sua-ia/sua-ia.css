@@ -13,7 +13,6 @@
 .sia-salvar{position:fixed;inset-inline:var(--sp-4);bottom:calc(68px + env(safe-area-inset-bottom));z-index:21;max-width:420px;margin-inline:auto;padding:var(--sp-2);border:1px solid var(--borda);border-radius:var(--r);background:var(--sup)}
 .app:has(.minibar) .sia-salvar{bottom:calc(132px + env(safe-area-inset-bottom))}
 .sia-acoes{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
-.sia-acoes .btn{min-height:var(--alvo)}
 .sia-erro{color:var(--bad);margin:var(--sp-1) var(--sp-2) var(--sp-2)}
 .sheet .sia-acoes{margin-top:var(--sp-3)}
 @media(min-width:960px){
@@ -25,12 +24,11 @@
 .sia-ia{border:0;padding:0;margin:0;min-width:0}
 .sia-ia legend{padding:0;margin-bottom:var(--sp-2)}
 .sia-cartao{display:grid;justify-items:start;gap:var(--sp-2);min-width:0}
-.sia-cartao .btn{min-height:var(--alvo);text-align:left}
+.sia-cartao .botao{text-align:left}
 .sia-status{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .sia-status .badge{white-space:normal}
 .sia-guia{display:grid;gap:var(--sp-2);min-width:0}
 .sia-guia h3{margin:0}
-.sia-guia .btn,.sia-fim .btn{min-height:var(--alvo)}
 .sia-variantes{margin:var(--sp-2) 0}
 .sia-variantes .chip{min-height:var(--alvo);white-space:normal;text-align:left}
 .sia-checklist{border:0;padding:0;margin:0;min-width:0;display:grid;gap:var(--sp-2)}
@@ -39,16 +37,6 @@
 .sia-passos label:has(:checked){border-color:var(--acc);background:var(--sup-2)}
 .sia-passos label:has(:disabled){cursor:wait}
 .sia-passos input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--acc)}
-.sia-checklist .btn{min-height:var(--alvo)}
-.sia-diagrama{display:block;width:100%;max-width:432px;height:auto;margin:var(--sp-1) 0 var(--sp-2);font:600 12px var(--font);fill:var(--txt)}
-.sia-diagrama-fundo{fill:var(--sup-2)}
-.sia-diagrama-tela{fill:var(--sup);stroke:var(--borda-ctrl)}
-.sia-diagrama-traco{stroke:var(--borda-ctrl);stroke-width:2;stroke-linecap:round}
-.sia-diagrama-acao{fill:var(--sup-3)}
-.sia-diagrama-num{fill:var(--acc-bg)}
-.sia-diagrama-numero{fill:var(--acc-txt)}
-.sia-diagrama-rotulo{font-size:11px}
-.sia-diagrama-seta{fill:none;stroke:var(--acc);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sia-bloco{display:grid;gap:6px}
 .sia-links{list-style:none;margin:0;padding:0;display:grid}
 .sia-links a{overflow-wrap:anywhere}
@@ -56,11 +44,11 @@
 .sia-chaves h2{margin:0}
 .sia-rodape{text-align:center}
 /* #140 rótulos dos campos com área de toque ≥ 44 px (Apelido, Chave de API, Teto por dia/mês, Modelo…) */
-.sia label.f{display:flex;align-items:center;min-height:var(--alvo);margin-bottom:0}
+.sia label.f,.sheet .sia-campo label.f{display:flex;align-items:center;min-height:var(--alvo);margin-bottom:0}
 .sia .conta-duas{align-items:end}
 /* Avançado: um bloco por tipo de pedido */
 .sia-av{display:grid;gap:var(--sp-4);min-width:0}
-.sia-av-tipo{display:grid;gap:var(--sp-1);min-width:0;padding-top:var(--sp-3);border-top:1px solid var(--borda)}
+.sia-av-tipo{display:grid;gap:var(--sp-1);min-width:0}
 .sia-av-tipo h3{margin:0}
 .sia-av-tipo select.input{min-height:var(--alvo)}
 .sia-av-tipo .f{margin:var(--sp-2) 0 0}
@@ -69,3 +57,21 @@
 .sia-como .opt.big,.sia-sem .opt.big{padding:var(--sp-3) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);letter-spacing:0}
 .sia-como .opt b,.sia-sem .opt b{line-height:1.3;letter-spacing:0}
 .sia-como .opt span,.sia-sem .opt span{line-height:1.4;margin-top:0;letter-spacing:0}
+/* #388 Sua IA no layout do D-06 (Parte B): título seletor, estado, "Mande para a sua IA", lista das IAs com o plano mínimo */
+.sia-tit{margin:0}
+.sia-estado{display:grid;gap:var(--sp-1)}
+.sia-estado p,.sia-mandar p{margin:0}
+.sia-mandar{display:grid;gap:var(--sp-3);min-width:0}
+.sia-mandar h2{margin:0}
+.sia-campo-url{display:grid;gap:var(--sp-1);min-width:0}
+.sia-url{display:flex;align-items:center;gap:var(--sp-2);min-width:0;padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);border-radius:var(--r-btn);background:var(--sup-2)}
+.sia-url .cx-url{flex:1;min-width:0;padding:0;background:none;user-select:all}
+.sia-grupo{display:grid;gap:var(--sp-2);min-width:0}
+.sia-grupo>.kicker{margin:0}
+.sia-nota{margin:0}
+.sia-resumo-caminho{margin:0}
+.sia-lista .sia-status{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-1);margin-top:var(--sp-1)}
+@media(min-width:960px){.sia-estado{align-content:start}}
+/* #388 a chave na folha (antes era <li> da lista): mesma coluna de antes */
+.sheet .chv-item{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:var(--sp-2) 0}
+.sia-folha-h{margin:var(--sp-4) 0 var(--sp-2)}

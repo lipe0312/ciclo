@@ -69,6 +69,23 @@ test("sessão restaurável: plano, séries, 'não fiz' e descanso voltam do serv
   assert.equal((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.rest, null);
 });
 
+test("#429 desfazer o 'não fiz': tira o motivo só da própria conta e refaz o resumo; o 2º DELETE é inofensivo", async () => {
+  const env = makeEnv();
+  await startSession(env, "ana", U1); await startSession(env, "bia", U1);
+  for (const u of ["ana", "bia"]) await ok(call(env, "POST", `/api/sessions/${U1}/skip`, { user: u, body: { exerciseId: "Leg_Press", reason: "dor" } }));
+  const r = await ok(call(env, "DELETE", `/api/sessions/${U1}/skip/Leg_Press`, { user: "ana" }));
+  assert.equal(r.data.removed, true);
+  assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.skips, []);
+  assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "bia" })).data.skips, [{ exerciseId: "Leg_Press", reason: "dor" }], "a outra conta segue com o dela");
+  assert.equal((await ok(call(env, "DELETE", `/api/sessions/${U1}/skip/Leg_Press`, { user: "ana" }))).data.removed, false);
+  // sessão já terminada: o Desfazer refaz o resumo dela (o exercício deixa de contar como "não fiz")
+  await ok(call(env, "POST", `/api/sessions/${U1}/skip`, { user: "ana", body: { exerciseId: "Leg_Press", reason: "dor" } }));
+  await ok(call(env, "POST", `/api/sessions/${U1}/finish`, { user: "ana", body: { feedback: { feel: "bom" } } }));
+  const fim = await ok(call(env, "DELETE", `/api/sessions/${U1}/skip/Leg_Press`, { user: "ana" }));
+  assert.equal(fim.data.removed, true); assert.ok(fim.data.summary, "o resumo da sessão terminada foi refeito");
+  assert.deepEqual((await call(env, "GET", `/api/sessions/${U1}`, { user: "ana" })).data.skips, []);
+});
+
 test("desfazer série: apaga só a da própria conta; editar (reenviar) atualiza", async () => {
   const env = makeEnv();
   await startSession(env, "ana", U1); await startSession(env, "bia", U1); // mesmo id, contas diferentes
@@ -107,7 +124,7 @@ test("histórico por exercício: paginado, mais recente primeiro, só da própri
   assert.ok(!all.sessions.some((s: any) => s.sets.some((x: any) => x.kg === 99)), "nada da conta B"); // (o texto "99" aparece em timestamps)
   const last = (await ok(call(env, "GET", `/api/history/last?ids=${EX},Leg_Press&n=2`, { user: "ana" }))).data.history;
   assert.equal(last[EX].length, 2);
-  assert.deepEqual(last[EX][0], [{ kg: 12, reps: 12 }, { kg: 12, reps: 10 }]);
+  assert.deepEqual(last[EX][0], [{ n: 1, kg: 12, reps: 12 }, { n: 2, kg: 12, reps: 10 }]);
   assert.deepEqual(last.Leg_Press, []);
   assert.equal((await call(env, "GET", "/api/history/last?ids=", { user: "ana" })).status, 400);
   assert.equal((await call(env, "GET", `/api/history/last?ids=${encodeURIComponent("a'--")}`, { user: "ana" })).status, 400);
@@ -122,7 +139,7 @@ test("encerrar: o servidor calcula o resumo (volume, PR) e a lista de sessões m
   const fin = (await ok(call(env, "POST", `/api/sessions/${U2}/finish`, { user: "ana", body: { feedback: { effort: 2 } } }))).data;
   assert.equal(fin.summary.sets, 2);
   assert.equal(fin.summary.volume, 12 * 10 + 12 * 9);
-  assert.ok(fin.summary.prs.some((p: any) => p.exerciseId === EX && p.kind === "carga" && p.value === 12 && p.prev === 10));
+  assert.ok(fin.summary.prs.some((p: any) => p.exerciseId === EX && p.kind === "e1rm" && p.value === 16 && p.prev === 13.3));
   assert.equal(fin.summary.perExercise[0].lastAvgReps, 10);
   const list = (await ok(call(env, "GET", "/api/sessions?limit=5", { user: "ana" }))).data;
   assert.deepEqual(list.sessions.map((s: any) => s.id), [U2, U1]);

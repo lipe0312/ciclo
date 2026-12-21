@@ -2,13 +2,22 @@
 // roda no navegador sobre 6 semanas de dados fictícios (demo.ts). A última resposta fica no aparelho para abrir sem sinal.
 import * as C from "@ciclo/core";
 import { S, commit, today } from "../../lib/store/index.ts";
-import { SERVER, api } from "../../lib/api/index.ts";
+import { SERVER, api, ehContaAdmin } from "../../lib/api/index.ts";
 import { lsGet, lsSet } from "../../lib/util.ts";
+import { logDev } from "../../lib/aviso/log.ts";
 
 const CACHE = `ciclo:v1:${SERVER ? "srv" : "demo"}:home:${today}`;
-export interface Carga { view: C.HomeView | null; carregando: boolean; erro: boolean }
-export const H: Carga = { view: lsGet<C.HomeView | null>(CACHE, null), carregando: false, erro: false };
+export interface Carga { view: C.HomeView | null; carregando: boolean; erro: boolean; ref: string }
+export const H: Carga = { view: lsGet<C.HomeView | null>(CACHE, null), carregando: false, erro: false, ref: "" };
 let pedido: Promise<void> | null = null;
+
+/** #431 Demonstração: água e sono marcados na folha da métrica ("agua:2026-12-17" → litros, "sono:…" → horas), por cima dos fictícios. */
+const DEMO_HOJE = "ciclo:v1:demo:home-hoje";
+type DemoHoje = Record<string, number>;
+function comDemoHoje<T extends { date: string }>(xs: T[] | undefined, id: "agua" | "sono", campo: "litros" | "horas"): T[] {
+  const m = lsGet<DemoHoje>(DEMO_HOJE, {}), fora = new Set(Object.keys(m).filter((k) => k.startsWith(`${id}:`)).map((k) => k.slice(id.length + 1)));
+  return (xs ?? []).filter((x) => !fora.has(x.date)).concat([...fora].map((date) => ({ date, [campo]: m[`${id}:${date}`] }) as unknown as T));
+}
 
 /** Demonstração: o servidor conta no D1; aqui o mesmo core conta sobre os dados fictícios + o que a pessoa registrar. */
 async function demoView(): Promise<C.HomeView> {
@@ -21,13 +30,14 @@ async function demoView(): Promise<C.HomeView> {
     const t = C.dayTotals(S.food as C.FoodEntry[], d); return { date: d, kcal: t.kcal, prot: t.prot };
   }));
   const midias = S.gymMedia.map((m) => ({ gymId: m.gymId, equipmentId: m.equipmentId }));
-  return C.homeView({ ...raw, comida }, { ...ctx, hoje: today, diasDevidos: 7, aparelhosSemMidia: C.aparelhosSemMidia(S.gyms, midias, ctx.prioridades) });
+  const agua = comDemoHoje(raw.agua, "agua", "litros"), sono = comDemoHoje(raw.sono, "sono", "horas");
+  return C.homeView({ ...raw, comida, agua, sono }, { ...ctx, hoje: today, diasDevidos: 7, aparelhosSemMidia: C.MIDIA_APARELHO_ATIVA ? C.aparelhosSemMidia(S.gyms, midias, ctx.prioridades) : 0 });
 }
 
 /** Carrega uma vez por abertura (e de novo com `force`). Falha de rede mantém o que já estava na tela. */
 export function carregarHome(force = false): Promise<void> {
   if (pedido && !force) return pedido;
-  H.carregando = true; H.erro = false;
+  H.carregando = true; H.erro = false; H.ref = "";
   pedido = (async () => {
     await Promise.resolve(); // o efeito da tela roda antes de a casca assinar o commit
     try {
@@ -35,8 +45,9 @@ export function carregarHome(force = false): Promise<void> {
       reaplicarCache(H.view);
       lsSet(CACHE, H.view);
     } catch (e) {
-      if (!H.view) H.erro = true;
-      if (!SERVER) console.error("home (demo)", e instanceof Error ? e.message : e);
+      // #287 403 conta_admin não é falta de rede: o api() já levou a conta de administração para Pessoas
+      if (!H.view && !ehContaAdmin(e)) { H.erro = true; H.ref = (e as { data?: { ref?: string } })?.data?.ref ?? ""; } // #452 "código ABC123" para achar no log
+      if (!SERVER) logDev("home (demo)", e);
     } finally { H.carregando = false; commit(); }
   })();
   return pedido;
@@ -73,6 +84,22 @@ export function adiarPerfil() {
   if (H.view) { H.view.perfilAdiadoEm = today; lsSet(CACHE, H.view); }
   commit();
   void gravar({ perfil: "adiar" });
+}
+
+// ---------- #431 registro rápido da folha de métrica: a Hoje mostra na hora; o servidor confere na próxima leitura ----------
+let recarga: ReturnType<typeof setTimeout> | undefined;
+/** Soma a comida registrada e/ou troca o valor de hoje de uma média (água, sono) no que a tela mostra, e relê a Home em seguida
+ *  (na demonstração só a comida, que o core recalcula do estado local; água e sono fictícios ficam como a pessoa marcou). */
+export function ajustarHoje(p: { comida?: { kcal: number; prot: number }; media?: { id: C.MediaId; v: number; date?: string } }) {
+  const v = H.view;
+  if (!v) return;
+  if (p.comida) { const h = v.comida.hoje; v.comida = { ...v.comida, hoje: { kcal: h.kcal + p.comida.kcal, prot: h.prot + p.comida.prot, logged: true } }; }
+  const md = p.media;
+  const dia = md?.date ?? today;
+  if (md) v.medias = (v.medias ?? []).map((m) => (m.id !== md.id ? m : { ...m, dias: m.dias.map((d) => (d.date === dia ? { ...d, v: md.v } : d)) }));
+  if (md && !SERVER) lsSet(DEMO_HOJE, { ...lsGet<DemoHoje>(DEMO_HOJE, {}), [`${md.id}:${dia}`]: md.v }); // a demonstração lembra (demoView põe por cima)
+  lsSet(CACHE, v); commit();
+  clearTimeout(recarga); recarga = setTimeout(() => void carregarHome(true), SERVER ? 1500 : 0);
 }
 
 /** O cartão aparece? (o cache da Home pode ser de antes da dispensa feita neste aparelho) */

@@ -5,11 +5,18 @@ import { C } from "../../lib/store/index.ts";
 import type { Gym, GymMedia } from "../../lib/store/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { href } from "../../lib/roteador/index.ts";
-import { img } from "../../lib/util.ts";
+import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { FotoAparelho } from "../../lib/grade-aparelhos/index.tsx";
 import { enviarMidia, midiaDoAparelho } from "../../lib/lugares/index.ts";
 import "./academias.css";
-import { Estado } from "../../lib/estado/index.tsx";
+import { Estado } from "../../lib/aviso/index.tsx";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { Painel } from "../../lib/ui/painel.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
+import { classeBotao } from "../../lib/ui/botao.tsx";
 
 function Item({ m }: { m: GymMedia }) {
   return <li class="lug-midia">
@@ -34,32 +41,30 @@ export function PaginaAparelho({ gym, eqId }: { gym: Gym; eqId: string }) {
     try {
       const r = await enviarMidia(f, gym.id, eqId, nota, setStatus);
       setNota(""); setStatus(r.aviso ? `Salvo. ${r.aviso}` : "Salvo."); toast("Mídia salva");
-    } catch (err: any) { setStatus(""); toast(err?.message || "Não consegui enviar; tente no Wi-Fi"); setStatus(err?.message || "Falhou o envio."); }
+    } catch (err) { setStatus(""); toast(textoDoErro(err, "Não consegui enviar; tente no Wi-Fi"), "erro"); setStatus(textoDoErro(err, "Falhou o envio.")); }
     finally { setBusy(false); }
   };
 
   return <>
     <p class="kicker">{gym.name} · aparelho</p><h1 style="margin:2px 0 14px">{eq.nm}</h1>
     <div class="grid dash"><div class="stack">
-      <div class="card"><div class="exim big ap-big"><FotoAparelho eq={eq} w={480} h={320} /></div>
-        {!tem && <div class="note warn" style="margin-top:12px"><Icon id="warn" /><span>Este aparelho não está marcado em {gym.name}. Dá para guardar a mídia mesmo assim.</span></div>}</div>
-      <div class="card"><h2>Sua mídia</h2>
-        <p class="small sub" style="margin:4px 0 12px">Vídeo de 10 a 15 s ou fotos da regulagem (pino, banco, pegada). No treino aparece como “Sua academia · regulagem”.</p>
+      <Cartao><div class="exim big ap-big"><FotoAparelho eq={eq} w={480} h={320} /></div>
+        {!tem && <Dica estado="atencao" texto cls="dica-bloco">Este aparelho não está marcado em {gym.name}.{C.MIDIA_APARELHO_ATIVA ? " Dá para guardar a mídia mesmo assim." : ""}</Dica>}</Cartao>
+      {C.MIDIA_APARELHO_ATIVA && <Painel titulo="Sua mídia">
+        <p class="small sub" style="margin:0 0 12px">Vídeo de 10 a 15 s ou fotos da regulagem (pino, banco, pegada). No treino aparece como “Sua academia · regulagem”.</p>
         {midia.length ? <ul class="lug-midias">{midia.map((m) => <Item key={m.id} m={m} />)}</ul> : <p class="small sub">Ainda não tem mídia deste aparelho aqui.</p>}
         <div style="margin-top:14px"><label class="f" for="lug-nota">Nota da regulagem (opcional)</label>
           <input id="lug-nota" class="input" value={nota} maxLength={120} placeholder="Ex.: banco no furo 3, pino 4" onInput={(e) => setNota(e.currentTarget.value)} /></div>
         <div class="row wrapx" style="gap:8px;margin-top:10px">
-          <label class={`btn pri ${busy ? "off" : ""}`}><Icon id="cam" />Gravar<input type="file" accept="video/*,image/*" capture="environment" class="sr" disabled={busy} onChange={pegar} /></label>
-          <label class={`btn ${busy ? "off" : ""}`}>Da galeria<input type="file" accept="video/*,image/*" class="sr" disabled={busy} onChange={pegar} /></label></div>
-        <p class="small" role="status" aria-live="polite" style="margin-top:10px">{status}</p></div>
+          <label class={classeBotao({ v: "pri", cls: busy ? "off" : "" })}><Icon id="cam" />Gravar<input type="file" accept="video/*,image/*" capture="environment" class="sr" disabled={busy} onChange={pegar} /></label>
+          <label class={classeBotao({ cls: busy ? "off" : "" })}>Da galeria<input type="file" accept="video/*,image/*" class="sr" disabled={busy} onChange={pegar} /></label></div>
+        <p class="small" role="status" aria-live="polite" style="margin-top:10px">{status}</p></Painel>}
     </div><div class="stack">
-      {eq.cardio && C.CARDIO_BY_ID[eq.cardio] && <div class="card"><h2>Cardio</h2>
-        <p class="small sub" style="margin:4px 0 10px">Conta como “{C.CARDIO_BY_ID[eq.cardio].nm}” no registro de cardio.</p>
-        <a class="btn pri full" href="#treino/cardio"><Icon id="plus" />Registrar cardio</a></div>}
-      <div class="card"><h2>Exercícios que usam</h2>
-        {usa.length ? <ul class="lug-usa">{usa.slice(0, 14).map((e) => <li key={e.id}><a class="alt altlink" href={href("treino", ["exercicio", e.id])}>
-          <img src={img(C.imageSrc(e))} alt="" loading="lazy" width={56} height={56} /><div><h3>{e.nm}</h3><p class="tiny sub">{C.MUSCLES[e.m].nm}</p></div><Icon id="arrow" /></a></li>)}</ul>
-          : <p class="small sub" style="margin-top:6px">Nenhum exercício do catálogo usa este aparelho.</p>}
-        {usa.length > 14 && <a class="btn full" style="margin-top:10px" href={href("treino", ["exercicios"], { eq: eqId })}>Ver os {usa.length} exercícios</a>}</div>
+      {eq.cardio && C.CARDIO_BY_ID[eq.cardio] && <Painel titulo="Cardio" acoes={<Botao v="pri" cheio href="#treino/cardio"><Icon id="plus" />Registrar cardio</Botao>}>
+        <p class="small sub">Conta como “{C.CARDIO_BY_ID[eq.cardio].nm}” no registro de cardio.</p></Painel>}
+      <Painel titulo="Exercícios que usam" acoes={usa.length > 14 ? <Botao cheio href={href("treino", ["exercicios"], { eq: eqId })}>Ver os {usa.length} exercícios</Botao> : undefined}>
+        {usa.length ? <nav class="lug-usa" aria-label="Exercícios que usam este aparelho">{usa.slice(0, 14).map((e) => <Linha key={e.id} href={href("treino", ["exercicio", e.id])}
+          icone={<SemFoto />} titulo={e.nm} sub={C.MUSCLES[e.m].nm} />)}</nav>
+          : <p class="small sub">Nenhum exercício do catálogo usa este aparelho.</p>}</Painel>
     </div></div></>;
 }

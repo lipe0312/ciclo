@@ -1,25 +1,23 @@
-/* #159 Detalhe do treino. Só tokens do app.css; 390 px primeiro; um gráfico por bloco de músculo, nunca lado a lado. */
-.rtd-item{margin-top:14px}
-.rtd-item:first-of-type{margin-top:10px}
-.gv{margin:8px 0 0}
-.gv-area{position:relative}
-.gv-cols{position:absolute;inset:0;display:flex;align-items:flex-end;gap:3px;border-bottom:1px solid var(--borda-ctrl)}
-.gv-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
-.gv-v{font-size:12px;font-weight:700;line-height:16px;color:var(--txt)}
-.gv-b{display:block;width:70%;max-width:44px;border-radius:3px 3px 0 0;background:var(--txt);opacity:.85}
-.gv-b.atual{background:repeating-linear-gradient(45deg,var(--acc) 0 4px,var(--hatch) 4px 8px);opacity:1;box-shadow:inset 0 0 0 1.5px var(--acc)}
-.gv-b.nulo{height:0;border-top:2px dotted var(--borda-ctrl);background:none;opacity:1}
-.gv-cob{margin-top:2px}
-.gv-meta{position:absolute;left:0;right:0;height:0;border-top:2px dashed var(--sub);pointer-events:none;z-index:1}
-.gv-eixo{display:flex;gap:3px;margin-top:4px}
-.gv-eixo span{flex:1 1 0;min-width:0;text-align:center;font-size:11px;white-space:nowrap}
-.gv-leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
-.gv-leg span{display:inline-flex;align-items:center;gap:6px}
-.gv-sw{display:inline-block;width:18px;height:0;flex:none}
-.gv-sw.meta{border-top:2px dashed var(--sub)}
-.gv-sw.atual{height:10px;border-radius:2px;background:repeating-linear-gradient(45deg,var(--acc) 0 3px,var(--hatch) 3px 6px);box-shadow:inset 0 0 0 1px var(--acc)}
-.gv-linha{display:block;width:100%;height:auto;margin-top:6px;color:var(--txt);overflow:visible}
-.gv-t{font-size:12px;font-weight:700;fill:var(--txt);font-variant-numeric:tabular-nums}
-.gv-t.fim{font-size:13px}
-.gv-ax{font-size:11px;fill:var(--sub);font-variant-numeric:tabular-nums}
-@media (min-width:700px){.gv-area{max-width:560px}.gv-eixo,.gv-leg{max-width:560px}.gv-linha{max-width:560px}}
+/* #159/#419 Detalhe do treino. Só tokens do app.css; 390 px primeiro. Os gráficos vêm de lib/grafico (um cartão por gráfico, na grade de cartões). */
+.hm-ctas{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.hm-ctas .botao{flex:0 1 auto}
+.rtd-lista{grid-auto-rows:auto}
+
+/* #431 resumo Semana | Mês, Objetivo e lacunas (vieram da Hoje) */
+.rtd-topo{margin-bottom:var(--sp-4)}
+.rt-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;margin-top:12px}
+.rt-stat{min-width:0}
+.rt-v{font-size:20px;font-weight:800;line-height:1.2;margin:2px 0;overflow-wrap:anywhere}
+.rt-stat .tiny{overflow-wrap:anywhere}
+@media (max-width:340px){.rt-stats{grid-template-columns:minmax(0,1fr)}}
+.hm-gaps{list-style:none;margin:0;padding:0}
+.hm-gaps li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--borda);min-height:56px}
+.hm-gaps li:first-child{border-top:0}
+.hm-gap-t{font-weight:600;font-size:14px;min-width:0;overflow-wrap:anywhere}
+.hm-gaps .botao{flex:none}
+.hm-objetivo{font-weight:700;margin-top:2px}
+.hm-metas{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.hm-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;min-width:0}
+.hm-meta .small{overflow-wrap:anywhere}
+.hm-obj-acao{margin:6px 0 -6px -12px}
+

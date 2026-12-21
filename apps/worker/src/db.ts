@@ -1,13 +1,14 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
+import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
-import type { DayInput, Group, Mode, MuscleId, Pain, SetLog } from "@ciclo/core";
+import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { lerCotasConta, somarEscrita } from "./limites.ts";
-import { idsPersonalizados } from "./exercicio-personalizado.ts";
-import { COTA_ESCRITAS_DIA, COTA_MSG } from "@ciclo/core";
+import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./limites.ts";
+import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
+import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
+import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
 
 export interface Profile {
   level: 0 | 1 | 2 | 3; priorities: MuscleId[]; minutes: number; daysTarget: number;
@@ -190,7 +191,7 @@ export async function purgeTrash(env: Env, now = Date.now()): Promise<{ media: n
     const { results } = await env.DB.prepare("SELECT user_id, id, r2_key FROM media WHERE deleted_at IS NOT NULL AND deleted_at < ?1 LIMIT 200").bind(cutoff).all<{ user_id: string; id: string; r2_key: string }>();
     for (const m of results) {
       await env.MEDIA.delete(m.r2_key);
-      await env.DB.prepare("DELETE FROM media WHERE user_id = ?1 AND id = ?2").bind(m.user_id, m.id).run();
+      await env.DB.batch([descontarBytesR2(env, m.user_id, m.id), env.DB.prepare("DELETE FROM media WHERE user_id = ?1 AND id = ?2").bind(m.user_id, m.id)]); // #358 o total cai na hora
       media++;
     }
   }
@@ -236,28 +237,144 @@ export async function weekState(env: Env, uid: string, anyDate: string) {
 export interface CardioRow { id: string; date: string; type: string; minutes: number; intensity: string; distance_km: number | null }
 export const cardioOut = (r: CardioRow) => ({ id: r.id, date: r.date, type: r.type, minutes: r.minutes, intensity: r.intensity, distanceKm: r.distance_km });
 
-export interface ExerciseSession { sessionId: string; date: string; startedAt: number; sets: { setNo: number; kg: number; reps: number; segundos?: number }[] }
-/** Histórico de UM exercício, sessões da mais recente para trás (paginado por `before` = started_at da última recebida). */
-export async function exerciseHistory(env: Env, uid: string, exerciseId: string, before: number | null, limit: number): Promise<ExerciseSession[]> {
-  const { results } = await env.DB.prepare(`SELECT s.id AS session_id, s.date, s.started_at, l.set_no, l.kg, l.reps, l.segundos
+export interface ExerciseSession { sessionId: string; date: string; startedAt: number; gymId: string | null; sets: { setNo: number; kg: number; reps: number; segundos?: number }[] }
+/** #248 Lugar do histórico: gym_id da sessão atual (null = sem academia). `undefined` = sem filtro (todas as academias). */
+export type Lugar = { gymId: string | null } | undefined;
+
+/** #248 Quais destes exercícios têm histórico por academia (máquina e polia). Os `cus_` pedem o aparelho da conta (uma consulta, só se houver). */
+export async function porLocalDe(env: Env, uid: string, ids: readonly string[]): Promise<{ locais: Set<string>; meus: Record<string, { aparelho: string | null }> }> {
+  const meus = await mapaPersonalizados(env, uid, ids);
+  return { locais: new Set(ids.filter((i) => historicoPorLocal(i, meus))), meus };
+}
+
+/** Histórico de UM exercício, sessões da mais recente para trás (paginado por `before` = started_at da última recebida).
+ *  #248 `lugar`: só as sessões feitas nessa academia (o chamador só passa quando o exercício é por academia). */
+export async function exerciseHistory(env: Env, uid: string, exerciseId: string, before: number | null, limit: number, lugar?: Lugar): Promise<ExerciseSession[]> {
+  const filtra = lugar ? 1 : 0, gym = lugar?.gymId ?? null;
+  const { results } = await env.DB.prepare(`SELECT s.id AS session_id, s.date, s.started_at, s.gym_id, l.set_no, l.kg, l.reps, l.segundos
     FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
-    WHERE s.user_id = ?1 AND l.exercise_id = ?2 AND (?3 IS NULL OR s.started_at < ?3)
+    WHERE s.user_id = ?1 AND l.exercise_id = ?2 AND (?3 IS NULL OR s.started_at < ?3) AND (?5 = 0 OR s.gym_id IS ?6)
       AND s.id IN (SELECT s2.id FROM session s2 JOIN set_log l2 ON l2.user_id = s2.user_id AND l2.session_id = s2.id
-        WHERE s2.user_id = ?1 AND l2.exercise_id = ?2 AND (?3 IS NULL OR s2.started_at < ?3) GROUP BY s2.id ORDER BY s2.started_at DESC LIMIT ?4)
-    ORDER BY s.started_at DESC, l.set_no`).bind(uid, exerciseId, before, limit)
-    .all<{ session_id: string; date: string; started_at: number; set_no: number; kg: number | null; reps: number | null; segundos: number | null }>();
+        WHERE s2.user_id = ?1 AND l2.exercise_id = ?2 AND (?3 IS NULL OR s2.started_at < ?3) AND (?5 = 0 OR s2.gym_id IS ?6) GROUP BY s2.id ORDER BY s2.started_at DESC LIMIT ?4)
+    ORDER BY s.started_at DESC, l.set_no`).bind(uid, exerciseId, before, limit, filtra, gym)
+    .all<{ session_id: string; date: string; started_at: number; gym_id: string | null; set_no: number; kg: number | null; reps: number | null; segundos: number | null }>();
   const out: ExerciseSession[] = [];
   for (const r of results) {
     let cur = out[out.length - 1];
-    if (!cur || cur.sessionId !== r.session_id) { cur = { sessionId: r.session_id, date: r.date, startedAt: r.started_at, sets: [] }; out.push(cur); }
+    if (!cur || cur.sessionId !== r.session_id) { cur = { sessionId: r.session_id, date: r.date, startedAt: r.started_at, gymId: r.gym_id, sets: [] }; out.push(cur); }
     cur.sets.push({ setNo: r.set_no, kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
   }
   return out;
 }
 
+/** #314 O corte é por exercício E academia (`rn <= n` na janela), nunca por linhas: cada exercício traz as suas n sessões em cada
+ *  academia que pediu (a academia pedida nunca é excluída por outra). O LIMIT de linhas é só a conta do pior caso e não corta:
+ *  20 exercícios (teto do /api/history/last) × (MAX_PLACES + 1 grupos) × n ≤ 10 sessões × 12 séries. */
+const TETO_LINHAS_ULTIMAS = 20 * (MAX_PLACES + 1) * 10 * 12;
+
+/** #248 As últimas `n` sessões de VÁRIOS exercícios numa consulta só (sem N+1). Com `lugar`, os de máquina e polia trazem só as da
+ *  academia; sem nenhuma lá, `outra` traz a mais recente de outra academia (só para estimar a carga). */
+export async function historicoUltimas(env: Env, uid: string, ids: string[], before: number | null, n: number, lugar: Lugar): Promise<{ history: Record<string, SetLog[][]>; outra: Record<string, { gymId: string | null; sets: SetLog[] }> }> {
+  const { locais, meus } = await porLocalDe(env, uid, ids);
+  const { results } = await env.DB.prepare(`WITH ss AS (
+      SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
+      WHERE s.user_id = ?1 AND l.exercise_id IN (SELECT value FROM json_each(?2)) AND (?3 IS NULL OR s.started_at < ?3)),
+    rk AS (SELECT ex, sid, gym, st, ROW_NUMBER() OVER (PARTITION BY ex, CASE WHEN ex IN (SELECT value FROM json_each(?4)) THEN gym END ORDER BY st DESC) AS rn FROM ss)
+    SELECT rk.ex, rk.sid, rk.gym, rk.st, l.set_no, l.kg, l.reps, l.segundos FROM rk
+    JOIN set_log l ON l.user_id = ?1 AND l.session_id = rk.sid AND l.exercise_id = rk.ex
+    WHERE rk.rn <= ?5 ORDER BY rk.ex, rk.st DESC, l.set_no LIMIT ${TETO_LINHAS_ULTIMAS}`)
+    .bind(uid, JSON.stringify(ids), before, JSON.stringify(lugar ? [...locais] : []), n)
+    .all<{ ex: string; sid: string; gym: string | null; st: number; set_no: number; kg: number | null; reps: number | null; segundos: number | null }>();
+  const porEx = new Map<string, Map<string, SessaoLugarDb>>();
+  for (const r of results) {
+    const m = porEx.get(r.ex) ?? porEx.set(r.ex, new Map()).get(r.ex)!;
+    const s = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, sets: [] }).get(r.sid)!;
+    s.sets.push({ n: r.set_no, kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
+  }
+  const history: Record<string, SetLog[][]> = {}, outra: Record<string, { gymId: string | null; sets: SetLog[] }> = {};
+  for (const id of ids) {
+    const sess = [...(porEx.get(id)?.values() ?? [])];
+    if (!sess.length) { history[id] = []; continue; }
+    if (!lugar) { history[id] = sess.sort((a, b) => b.startedAt - a.startedAt).slice(0, n).map((x) => x.sets); continue; } // sem lugar pedido: todas as academias
+    const e = escolherHistorico(id, sess, lugar.gymId, meus);
+    history[id] = e.sessoes.slice(0, n).map((x) => x.sets);
+    if (e.outra) outra[id] = { gymId: e.outra.gymId, sets: e.outra.sets };
+  }
+  return { history, outra };
+}
+type SessaoLugarDb = { gymId: string | null; startedAt: number; sets: SetLog[] };
+
+/** #249 As últimas `n` sessões TERMINADAS de cada exercício, POR ACADEMIA (o core escolhe o local), numa consulta só. `ids` null = todos.
+ *  - Só conta treino terminado (`finished_at`, ou aberto há mais que MAX_SESSION_MS, que o app fecha sozinho): a sessão em andamento, com 1 série, não confirma topo.
+ *  - Ordem e corte pelo DIA do treino (`session.date`), depois `started_at`: lançamento retroativo (MCP) não vira a mais recente.
+ *  - `ate` (YYYY-MM-DD): só sessões até esse dia (revisão e histórico "como estava naquela data"). Janela de `JANELA_CARGA_DIAS`
+ *    até `ate`: limita só a CONTAGEM de estabilidade (as N sessões); a última sessão de cada exercício/academia vem sempre, mesmo
+ *    antiga, porque é a referência de "última vez" e de carga.
+ *  - #314 `maxEx` (150) vale em CADA uma das duas consultas (janela e "última antes da janela"): o teto real é 2 × maxEx = 300 exercícios,
+ *    os de treino mais recente em cada uma; os de fora aparecem como "sem histórico", SEM erro. Documentado e coberto por teste.
+ *  - Corte por sessão inteira: as N sessões por exercício/academia vêm completas (sem LIMIT em linhas) e o teto é de exercícios
+ *    (`maxEx`, os de treino mais recente), nunca de linhas. Cada exercício tem ≤ 12 séries por sessão.
+ *  - `deload`: a sessão não grava deload (nem há coluna). Vale a semana guardada: `week_plan` da segunda-feira do dia, última versão,
+ *    `progression.deload.on`. Semana sem plano guardado = sem deload (limite conhecido; se importar, follow-up: coluna na sessão). */
+export const JANELA_CARGA_DIAS = 180;
+type LinhaCarga = { ex: string; sid: string; gym: string | null; st: number; dt: string; dl: number | null; set_no: number; kg: number | null; reps: number | null; rir: number | null; segundos: number | null };
+// as séries das sessões escolhidas (`top`) com o deload da semana de cada uma; o fim é comum às duas consultas
+const SERIES_DE_TOP = `SELECT top.ex, top.sid, top.gym, top.st, top.dt, top.dl, l.set_no, l.kg, l.reps, l.rir, l.segundos FROM top
+    JOIN set_log l ON l.user_id = ?1 AND l.session_id = top.sid AND l.exercise_id = top.ex
+    ORDER BY top.ex, top.dt DESC, top.st DESC, top.sid, l.set_no`;
+const TOP_COM_DELOAD = (de: string) => `top AS (SELECT ex, sid, gym, st, dt, COALESCE((SELECT json_extract(w.plan_json, '$.progression.deload.on') FROM week_plan w WHERE w.user_id = ?1 AND w.week_start = date(dt, '-6 days', 'weekday 1')
+        ORDER BY w.version DESC LIMIT 1), 0) AS dl FROM ${de})`;
+export async function sessoesDeCarga(env: Env, uid: string, ids: readonly string[] | null, ate: string, n = SESSOES_PARA_SUBIR, maxEx = 150): Promise<Map<string, SessaoLugar[]>> {
+  const desde = new Date(Date.parse(ate + "T12:00:00Z") - JANELA_CARGA_DIAS * 864e5).toISOString().slice(0, 10);
+  const idsJson = ids ? JSON.stringify(ids) : null, fechadas = Date.now() - MAX_SESSION_MS;
+  // 1) a janela: nunca olha antes de `desde`
+  const { results } = await env.DB.prepare(`WITH ss AS (
+      SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st, s.date AS dt FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
+      WHERE s.user_id = ?1 AND (s.finished_at IS NOT NULL OR s.started_at <= ?7) AND s.date BETWEEN ?5 AND ?4 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
+    rk AS (SELECT ex, sid, gym, st, dt, ROW_NUMBER() OVER (PARTITION BY ex, gym ORDER BY dt DESC, st DESC) AS rn FROM ss),
+    exs AS (SELECT ex FROM rk GROUP BY ex ORDER BY MAX(dt) DESC, ex LIMIT ?6),
+    ${TOP_COM_DELOAD("rk WHERE rn <= ?2 AND ex IN (SELECT ex FROM exs)")}
+    ${SERIES_DE_TOP}`).bind(uid, n, idsJson, ate, desde, maxEx, fechadas).all<LinhaCarga>();
+  const por = new Map<string, Map<string, SessaoLugar>>(), daJanela = new Set<string>();
+  const juntar = (rows: LinhaCarga[], dest: Map<string, Map<string, SessaoLugar>>) => {
+    for (const r of rows) {
+      const m = dest.get(r.ex) ?? dest.set(r.ex, new Map()).get(r.ex)!;
+      const x = m.get(r.sid) ?? m.set(r.sid, { gymId: r.gym, startedAt: r.st, dia: r.dt, sets: [], ...(r.dl ? { deload: true } : {}) }).get(r.sid)!;
+      x.sets.push({ n: r.set_no, kg: r.kg ?? 0, reps: r.reps ?? 0, ...(r.rir != null ? { rir: r.rir } : {}), ...(r.segundos ? { segundos: r.segundos } : {}) });
+    }
+  };
+  juntar(results, por);
+  for (const r of results) daJanela.add(`${r.ex}|${r.gym ?? ""}`);
+  // 2) só a ÚLTIMA sessão anterior à janela, para o que não tem sessão nela (por exercício e academia): é a referência de "última vez" e de
+  //    carga, não entra na contagem de estabilidade. Mesma consulta enxuta: bind, user_id, só `top` com rn = 1.
+  const { results: antigas } = await env.DB.prepare(`WITH ss AS (
+      SELECT DISTINCT l.exercise_id AS ex, s.id AS sid, s.gym_id AS gym, s.started_at AS st, s.date AS dt FROM session s JOIN set_log l ON l.user_id = s.user_id AND l.session_id = s.id
+      WHERE s.user_id = ?1 AND (s.finished_at IS NOT NULL OR s.started_at <= ?7) AND s.date < ?5 AND (?3 IS NULL OR l.exercise_id IN (SELECT value FROM json_each(?3)))),
+    rk AS (SELECT ex, sid, gym, st, dt, ROW_NUMBER() OVER (PARTITION BY ex, gym ORDER BY dt DESC, st DESC) AS rn FROM ss
+      WHERE (ex || '|' || COALESCE(gym, '')) NOT IN (SELECT value FROM json_each(?2))),
+    exs AS (SELECT ex FROM rk GROUP BY ex ORDER BY MAX(dt) DESC, ex LIMIT ?6),
+    ${TOP_COM_DELOAD("rk WHERE rn = 1 AND ex IN (SELECT ex FROM exs)")}
+    ${SERIES_DE_TOP}`).bind(uid, JSON.stringify([...daJanela]), idsJson, ate, desde, maxEx, fechadas).all<LinhaCarga>();
+  if (antigas.length) {
+    // halter, barra e peso do corpo têm um histórico só (qualquer academia): sem sessão na janela, vale UMA antiga (a mais recente), não uma por academia
+    const velhas = new Map<string, Map<string, SessaoLugar>>();
+    juntar(antigas, velhas);
+    const cus = [...velhas.keys()].filter((x) => ehIdPersonalizado(x)), meus: Record<string, { aparelho: string | null }> = {};
+    for (let k = 0; k < cus.length; k += 20) Object.assign(meus, await mapaPersonalizados(env, uid, cus.slice(k, k + 20))); // 20 por vez
+    for (const [ex, m] of velhas) {
+      const sess = [...m.entries()].sort(([, a], [, b]) => maisRecente(a, b));
+      const mantem = historicoPorLocal(ex, meus) ? sess : sess.slice(0, 1);
+      if (!historicoPorLocal(ex, meus) && por.has(ex)) continue; // já tem sessão na janela: a referência existe
+      const dest = por.get(ex) ?? por.set(ex, new Map()).get(ex)!;
+      for (const [sid, x] of mantem) dest.set(sid, x);
+    }
+  }
+  return new Map([...por].map(([ex, m]) => [ex, [...m.values()].sort(maisRecente)]));
+}
+
 /** Resumo do treino encerrado (volume, séries, PRs, médias vs última vez) a partir do que está no banco; grava em session.summary. */
 export async function summarizeSession(env: Env, uid: string, sid: string) {
-  const ses = await env.DB.prepare("SELECT started_at, finished_at FROM session WHERE user_id = ?1 AND id = ?2").bind(uid, sid).first<{ started_at: number; finished_at: number | null }>();
+  const ses = await env.DB.prepare("SELECT started_at, finished_at, gym_id FROM session WHERE user_id = ?1 AND id = ?2").bind(uid, sid).first<{ started_at: number; finished_at: number | null; gym_id: string | null }>();
   if (!ses) return null;
   const cur = await env.DB.prepare("SELECT exercise_id, kg, reps, segundos FROM set_log WHERE user_id = ?1 AND session_id = ?2 ORDER BY exercise_id, set_no").bind(uid, sid).all<{ exercise_id: string; kg: number | null; reps: number | null; segundos: number | null }>();
   const current: Record<string, SetLog[]> = {};
@@ -265,9 +382,12 @@ export async function summarizeSession(env: Env, uid: string, sid: string) {
   const ids = Object.keys(current);
   const past: Record<string, SetLog[][]> = {};
   if (ids.length) {
+    // #248 máquina e polia: "última vez" e recordes só contra as sessões da mesma academia
+    const { locais } = await porLocalDe(env, uid, ids);
     const rows = await env.DB.prepare(`SELECT l.exercise_id, l.session_id, l.kg, l.reps, l.segundos FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND l.session_id <> ?2 AND s.started_at < ?3 AND l.exercise_id IN (SELECT value FROM json_each(?4))
-      ORDER BY s.started_at DESC, l.set_no LIMIT 3000`).bind(uid, sid, ses.started_at, JSON.stringify(ids)).all<{ exercise_id: string; session_id: string; kg: number | null; reps: number | null; segundos: number | null }>();
+        AND (l.exercise_id NOT IN (SELECT value FROM json_each(?5)) OR s.gym_id IS ?6)
+      ORDER BY s.started_at DESC, l.set_no LIMIT 3000`).bind(uid, sid, ses.started_at, JSON.stringify(ids), JSON.stringify([...locais]), ses.gym_id).all<{ exercise_id: string; session_id: string; kg: number | null; reps: number | null; segundos: number | null }>();
     const lastSid: Record<string, string> = {};
     for (const r of rows.results) {
       const list = (past[r.exercise_id] ??= []);
@@ -335,6 +455,7 @@ export async function upsertPain(env: Env, uid: string, b: Record<string, unknow
 // ---- limite de requisições por usuário (janela fixa no D1; ver ADR-0007) ----
 export const RATE_LIMITS = {
   write: { max: 120, windowMs: 60_000 }, upload: { max: 20, windowMs: 10 * 60_000 }, geocode: { max: 1, windowMs: 1000 }, // geocode: 1 req/s (política do Nominatim)
+  uso: { max: 1, windowMs: 60_000 }, // #377 medição de uso: 1 lote por minuto por conta (não gasta a cota diária de escritas da pessoa)
   dia: { max: COTA_ESCRITAS_DIA, windowMs: 86_400_000 }, // #56: escritas + uploads por pessoa por dia UTC
 } as const;
 export type RateBucket = Exclude<keyof typeof RATE_LIMITS, "dia">;
@@ -350,15 +471,17 @@ const contarBalde = async (env: Env, uid: string, bucket: keyof typeof RATE_LIMI
 
 /** Conta +1 na janela atual e devolve quantos segundos esperar se passou do limite (0 = liberado).
  *  Escrita e upload também contam na cota diária da fase (exceto o dono). O total global inclui as escritas liberadas do dono. */
-export async function hitRateLimit(env: Env, uid: string, bucket: RateBucket, now = Date.now()): Promise<number> {
+export async function hitRateLimit(env: Env, uid: string, bucket: RateBucket, now = Date.now(), somarGlobal = true): Promise<number> {
   const wait = await contarBalde(env, uid, bucket, now);
   if (wait || bucket === "geocode") return wait;
+  if (bucket === "uso") return 0; // #377 fora da cota da pessoa; a rota soma o peso real do lote na cota global
   const cotas = await lerCotasConta(env, uid);
   if (cotas) {
     const espera = await contarBalde(env, uid, "dia", now, cotas.escritasDia);
     if (espera) throw new HttpError(429, COTA_MSG.escritas, "cota_conta", espera);
   }
-  await somarEscrita(env, now).run(); // rejeitada não soma: uma conta não esgota a cota global com 429
+  // rejeitada não soma: uma conta não esgota a cota global com 429. Upload passa somarGlobal=false e soma só se for aceito (#202).
+  if (somarGlobal) await somarEscrita(env, now).run();
   return 0;
 }
 
@@ -417,10 +540,11 @@ export async function exportAccount(env: Env, uid: string) {
     // #55: o e-mail de um convite que eu criei é de outra pessoa: não sai no meu export
     // #234: convites só saem no export da conta de administração (owner); a conta de treino não leva nenhum (nem o reset que é para ela)
     q("SELECT id, CASE WHEN user_id = ?1 THEN email END AS email, created_at, expires_at, used_at, CASE WHEN user_id = ?1 THEN 'para_mim' ELSE 'criado_por_mim' END AS tipo FROM invites WHERE (created_by = ?1 OR user_id = ?1) AND (SELECT role FROM user WHERE id = ?1) = 'owner' ORDER BY created_at"),
-    // #62: aceites dos termos e da privacidade (versão e data; o HMAC do IP não sai)
-    q("SELECT doc, versao, aceito_em FROM consent WHERE user_id = ?1 ORDER BY aceito_em"),
+    // #62 + #375: histórico dos consentimentos (item, aceito/revogado, versão, hash do texto, controle e data em UTC); o HMAC do IP não sai
+    q("SELECT doc AS item, acao, versao, hash, controle, aceito_em, strftime('%Y-%m-%dT%H:%M:%SZ', aceito_em / 1000, 'unixepoch') AS aceito_em_utc FROM consent WHERE user_id = ?1 ORDER BY id"),
     // #73 preferências de interface (datas de "dispensar" e "lembrar depois")
-    q("SELECT boas_vindas_dispensado_em, perfil_adiado_em, comida_aprovacao, comida_medias, updated_at FROM ui_pref WHERE user_id = ?1"),
+    // #397 + aparência (tema, modo, vidro, graf; NULL = padrão)
+    q("SELECT boas_vindas_dispensado_em, perfil_adiado_em, comida_aprovacao, comida_medias, tema, modo, vidro, graf, updated_at FROM ui_pref WHERE user_id = ?1"),
     // #81 prévias do MCP (o token só existe como hash e não sai)
     q("SELECT kind, payload, created_at, expires_at, used_at FROM mcp_previa WHERE user_id = ?1 ORDER BY created_at"),
     // #80 porções: as pessoais, a comparação do modo sombra (sem texto) e o cache da IA (só o hash do texto)
@@ -459,7 +583,8 @@ export async function exportAccount(env: Env, uid: string) {
 
 /** A dona com outras contas não sai (#54). Avaliada em cada DELETE do lote: como a linha do user some por último,
  *  a condição é a mesma em todo o lote, e uma conta nova criada no meio faz o lote inteiro não apagar nada. */
-const DONA_COM_OUTRAS = "((SELECT role FROM user WHERE id = ?1) = 'owner' AND (SELECT COUNT(*) FROM user) > 1)";
+const donaComOutras = (p: string) => `((SELECT role FROM user WHERE id = ${p}) = 'owner' AND (SELECT COUNT(*) FROM user) > 1)`;
+const DONA_COM_OUTRAS = donaComOutras("?1");
 
 /** Apaga a conta inteira: objetos R2 (prefixo da conta + chaves registradas) e depois todas as linhas, numa transação.
  *  Devolve false (sem apagar linha nenhuma) se a conta for a dona e houver outras. A API checa antes do R2; a condição
@@ -468,18 +593,28 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
   if (env.MEDIA) {
     const { results } = await env.DB.prepare("SELECT r2_key FROM media WHERE user_id = ?1").bind(uid).all<{ r2_key: string }>();
     const keys = new Set(results.map((r) => r.r2_key));
-    let cursor: string | undefined;
-    do {
-      const page = await env.MEDIA.list({ prefix: mediaPrefix(uid), cursor, limit: 1000 });
-      for (const o of page.objects) keys.add(o.key);
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor);
+    // #350 o prefixo da conta e os marcadores de órfão dela (`orfaos/u/<conta>/…`): nada da conta fica no R2
+    for (const prefix of [mediaPrefix(uid), ORFAOS + mediaPrefix(uid)]) {
+      let cursor: string | undefined;
+      do {
+        const page = await env.MEDIA.list({ prefix, cursor, limit: 1000 });
+        for (const o of page.objects) keys.add(o.key);
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+    }
     const all = [...keys];
     for (let i = 0; i < all.length; i += 1000) await env.MEDIA.delete(all.slice(i, i + 1000));
   }
+  // #377 a medição detalhada não tem user_id (só o pseudônimo): sai pelo HMAC da conta, no mesmo lote
+  const usoDet = await pseudonimosDaConta(env, uid), usoMarcas = await marcasDaConta(env, uid);
   const res = await env.DB.batch([
+    // #358 os bytes de mídia da conta saem do total do R2 na hora (antes de as linhas irem embora)
+    env.DB.prepare(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT SUM(bytes) FROM media WHERE user_id = ?2), 0)) WHERE dia = ?1 AND NOT ${donaComOutras("?2")}`).bind(DIA_R2_TOTAL, uid),
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
+    ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),
+    // #377 a marca do dia da conta (dias ainda não fechados): a pessoa sai também da contagem de pessoas do dia
+    ...usoMarcas.map((m) => env.DB.prepare(`DELETE FROM uso_marca_dia WHERE dia = ?2 AND marca = ?3 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, m.dia, m.marca)),
     env.DB.prepare(`DELETE FROM invites WHERE created_by = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid), // convites que a conta criou
     env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`DELETE FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
@@ -488,3 +623,5 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
 }
 
 export const mediaPrefix = (uid: string) => `u/${uid}/`;
+/** #350 Prefixo dos marcadores de arquivo órfão no R2 (o nome do marcador é `orfaos/` + chave; corpo vazio, sem conteúdo). */
+export const ORFAOS = "orfaos/";

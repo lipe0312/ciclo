@@ -18,7 +18,7 @@ export function erroPasskey(e: unknown): string {
 }
 
 /** Cria a passkey: convite, primeiro acesso (setup) ou mais uma passkey da conta logada ({}). */
-export async function criarPasskey(body: Record<string, unknown>): Promise<{ codigos?: string[]; sincronizada?: boolean }> {
+export async function criarPasskey(body: Record<string, unknown>): Promise<{ codigos?: string[]; sincronizada?: boolean; conta?: string }> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/register/options", body);
   const op = o.options;
   const cred = await navigator.credentials.create({
@@ -35,7 +35,9 @@ export async function criarPasskey(body: Record<string, unknown>): Promise<{ cod
   });
 }
 
-/** #62 Face ID de novo na MESMA sessão: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. */
+/** #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: o servidor gira o
+ *  token (cookie novo). #237: perder a corrida para outro Face ID desta aba, com o cookie ainda da mesma conta, vale como feito
+ *  (lib/api confere); senão o 409 sobe como "tente de novo" e a ação sensível não segue. */
 export async function faceIdDeNovo(): Promise<void> {
   const o = await api<{ challengeId: string; options: any }>("POST", "/auth/reauth/options", {});
   const op = o.options;
@@ -44,6 +46,20 @@ export async function faceIdDeNovo(): Promise<void> {
   const r = cred.response as AuthenticatorAssertionResponse;
   await api("POST", "/auth/reauth", {
     challengeId: o.challengeId,
+    credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
+  });
+}
+
+/** #288 Trocar o e-mail da administração: desafio novo só para esta ação, a passkey deste aparelho com Face ID NA HORA e a troca.
+ *  Sem e-mail enviado. Se der certo, todas as sessões da administração caem (inclusive esta). */
+export async function trocarEmailComPasskey(email: string, confirmacao: string): Promise<void> {
+  const o = await api<{ challengeId: string; options: any }>("POST", "/api/account/email/opcoes", {});
+  const op = o.options;
+  const cred = await navigator.credentials.get({ publicKey: { ...op, challenge: buf(op.challenge), allowCredentials: (op.allowCredentials ?? []).map((c: { id: string; type: "public-key" }) => ({ ...c, id: buf(c.id) })) } }) as PublicKeyCredential | null;
+  if (!cred) throw new Error("cancelado");
+  const r = cred.response as AuthenticatorAssertionResponse;
+  await api("POST", "/api/account/email", {
+    challengeId: o.challengeId, email, confirmacao,
     credential: { id: cred.id, type: cred.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle ? enc(r.userHandle) : null } },
   });
 }

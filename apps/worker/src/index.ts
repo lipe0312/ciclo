@@ -1,8 +1,9 @@
 // Worker "ciclo": serve o app (assets estáticos), /api (JSON) e /mcp (connector do Claude) + cron.
 import type { Env } from "./env.ts";
 import { DEV_USER_RE, authenticateApi, authenticateMcp, isLocalDev } from "./auth.ts";
-import { handleApi, uploadMedia } from "./api.ts";
+import { handleApi, reconciliarOrfaos, uploadMedia } from "./api.ts";
 import { HttpError, json } from "./http.ts";
+import { erroInterno, logarErro } from "./erro-log.ts";
 import { handleAuth, purgeAuth } from "./auth-conta.ts";
 import { handleMcp } from "./mcp.ts";
 import { purgePrevias } from "./mcp-previa.ts";
@@ -11,21 +12,27 @@ import { sendDueRests } from "./push.ts";
 import { ambiente } from "./ambiente.ts";
 import { purgeExpiredExams } from "./diario.ts";
 import { purgeLimites } from "./limites.ts";
+import { limiteBorda } from "./borda.ts";
 import { handleOauth, purgeOauth } from "./oauth.ts";
-import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, motivoRotaRecusada, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
+import { ESPELHO_CRON, ESPELHO_EXPORT_PATH, MSG_IA_CONTA_ADMIN, podeEscrever, podeUsarMcp, rotaDoTokenEspelho, wwwAuthenticate } from "@ciclo/core";
 import { handleDevCenario } from "./dev-cenario.ts";
 import { subirVersaoDepois } from "./versao.ts";
 import { rodarRotinas } from "./cerebro-chat.ts";
 import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
+import { rodarUso } from "./uso.ts";
 
-const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "POST /api/account/consent", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
+const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "GET /api/account/consents", "POST /api/account/consent", "POST /api/account/consent/revogar", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
-const contaAdmin = () => json({ error: motivoRotaRecusada("owner"), code: "conta_admin" }, 403);
+// #287 o cliente MCP/conector mostra o `error`: texto fixo e claro (só administra; conecte com a conta de treino), sem dado da conta
+const contaAdmin = () => json({ error: MSG_IA_CONTA_ADMIN, code: "conta_admin" }, 403);
 const unauthorized = (req: Request) => json({ error: "não autorizado" }, 401, { "WWW-Authenticate": wwwAuthenticate(new URL(req.url).origin) });
 
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    // #230 limite na borda, antes de qualquer leitura no D1 (ADR-0018)
+    const limitado = await limiteBorda(req, env);
+    if (limitado) return limitado;
     const url = new URL(req.url);
 
     // #216 token "espelho:ler": escopo único (GET do export do espelho). Em qualquer outra rota ou método, 403 antes de tudo.
@@ -56,12 +63,12 @@ export default {
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app", code: "aceite" }, 403); // #62
       if (!podeEscrever(u.escopo)) return json({ error: "esta conexão só tem o escopo ler" }, 403, { "WWW-Authenticate": `Bearer error="insufficient_scope", scope="ler escrever"` }); // #81
       try {
-        const wait = await hitRateLimit(env, u.id, "upload");
+        const wait = await hitRateLimit(env, u.id, "upload", Date.now(), false); // #202/#285 soma na estimativa no batch do upload aceito
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
         const up = await uploadMedia(req, env, u.id);
         if (up.status < 400) await subirVersaoDepois(env, u.id, ctx); // #114 mídia enviada pelo Claude Code também atualiza o app aberto
         return up;
-      } catch (e) { return e instanceof HttpError ? e.resposta() : json({ error: "erro interno" }, 500); }
+      } catch (e) { return e instanceof HttpError ? e.resposta() : erroInterno(logarErro("upload", "/mcp/media", e)); }
     }
 
     // Só em dev local: troca o usuário de dev pelo navegador (/api/dev/user?u=b) gravando o cookie ciclo_dev_user.
@@ -95,7 +102,7 @@ export default {
         if (origin && origin !== url.origin) return json({ error: "origem inválida" }, 403);
       }
       let a;
-      try { a = await authenticateApi(req, env); } catch { return json({ error: "erro interno" }, 500); }
+      try { a = await authenticateApi(req, env); } catch (e) { return erroInterno(logarErro("api", "/api/(sessão)", e)); } // #452 rota fixa: o pathname bruto pode trazer e-mail ou id
       if (!a) return json({ error: "não autorizado", code: "entrar" }, 401);
       // #62: app fechado há mais de 7 dias → Face ID de novo, sem deslogar (a sessão continua; /auth/reauth destrava)
       if (a.trava) return json({ error: "confirme que é você com o Face ID", code: "faceid" }, 401);
@@ -129,11 +136,13 @@ export default {
     }
     if (new Date(c.scheduledTime).getUTCMinutes() === 0) {
       ctx.waitUntil(purgeTrash(env).catch(() => null)); // lixeira de 30 dias (#26)
+      ctx.waitUntil(reconciliarOrfaos(env).catch((e) => { console.error("r2_orfaos", e instanceof Error ? e.name : "erro"); return 0; })); // #350 arquivos que ficaram no R2 sem linha em media
       ctx.waitUntil(purgeAuth(env, c.scheduledTime).catch(() => null)); // sessões vencidas, desafios e convites velhos (#54)
       ctx.waitUntil(purgeLimites(env, c.scheduledTime).catch(() => null)); // falhas de login e uso diário antigos (#56)
       ctx.waitUntil(purgeOauth(env, c.scheduledTime).catch(() => null)); // pedidos/códigos OAuth vencidos e clientes ociosos (#66)
       ctx.waitUntil(purgePrevias(env, c.scheduledTime).catch(() => null)); // prévias do MCP vencidas há mais de 1 dia (#81)
       ctx.waitUntil(rodarRotinas(env, c.scheduledTime).catch(() => 0)); // #89 rotinas com a chave da pessoa (liga/desliga, hora, teto do cofre)
+      ctx.waitUntil(rodarUso(env, c.scheduledTime).catch(() => null)); // #377 medição detalhada > 90 dias some; pessoas ativas do dia (só o número)
     }
   },
 } satisfies ExportedHandler<Env>;

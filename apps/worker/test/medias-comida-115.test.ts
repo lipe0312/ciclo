@@ -68,6 +68,22 @@ test("\"não comi\": marcar, ler no /api/food, desmarcar; validação; isolament
   assert.deepEqual(exp.food_nao_comi.map((x: any) => [x.date, x.meal]), [[d, "jantar"]]);
 });
 
+test("as opções do resumo usam a preferência da conta e convivem com gravações das médias", async () => {
+  const env = makeEnv();
+  const a = await conta(env, "ana"), b = await conta(env, "bia");
+  await Promise.all([
+    a.ok("PUT", "/api/food-metricas", { mostrar: { kcal: false, agua: true } }),
+    a.ok("PUT", "/api/food-metricas", { mostrar: { porRef: false } }),
+    a.ok("PUT", "/api/food-metricas", { completar: { lanche: true }, diaVazio: "zero" }),
+  ]);
+  const { medias } = await a.ok("GET", `/api/diet?date=${dia(0)}`);
+  assert.deepEqual(medias.mostrar, { kcal: false, porRef: false, agua: true });
+  assert.equal(medias.completar.lanche, true);
+  assert.equal(medias.diaVazio, "zero");
+  assert.equal((await b.ok("GET", "/api/food-metricas")).regras.mostrar, undefined);
+  assert.equal((await a.c("PUT", "/api/food-metricas", { mostrar: { prot: false } })).status, 400);
+});
+
 test("MCP: a prévia mostra a refeição completável faltando e oferece \"não comi\"; confirmar com naoComi conta 0", async () => {
   const env = makeEnv();
   const a = await conta(env, "ana"), b = await conta(env, "bia");

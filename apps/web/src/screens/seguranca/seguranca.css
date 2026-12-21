@@ -1,7 +1,6 @@
 /* #171 #seguranca e #seguranca/chave: só tokens de app.css (docs/DESIGN.md); 390 px primeiro, toques de 44 px. */
-.seg h1{font-size:clamp(24px,6vw,30px);margin:0}
-.seg .seg-intro{margin:0;color:var(--txt)}
-.seg .btn.seg-acao{color:var(--acc);border-color:var(--acc);font-weight:700}
+.seg-pag h1{font-size:clamp(24px,6vw,30px);margin:0}
+.seg-pag .seg-intro{margin:0;color:var(--txt)}
 .seg-sec{display:flex;flex-direction:column;gap:8px;padding-top:var(--sp-3,12px);border-top:1px solid var(--borda)}
 .seg-sec h2{font-size:18px;margin:0}
 .seg-sec p,.seg-sec ul{margin:0}
@@ -16,7 +15,7 @@
 .seg-pontos b{display:block}
 .seg-pontos p{margin:2px 0 0}
 .seg-caminhos{display:grid;gap:8px}
-.seg-caminhos .card{margin:0}
+.seg-caminhos .cartao{margin:0}
 .seg-caminhos h3{font-size:16px;margin:0 0 4px}
 .seg-caminhos p{margin:0}
 .seg-acoes{display:flex;flex-wrap:wrap;gap:8px}

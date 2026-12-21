@@ -95,9 +95,10 @@ test("Hoje vazio: a faixa do checkout/check-in não aparece acima do começo gui
 
 test("nenhum chip vem marcado de fábrica: Perfil de treino, blocos do Perfil e lugar novo", async () => {
   contaNova();
-  for (let i = 0; i < M.PASSOS.length - 1; i++) {
-    const r = montar(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [String(i)], query: {} } });
-    assert.deepEqual(marcados(r.porClasse("pp-body")[0]), [], `passo ${M.PASSOS[i].id}`);
+  for (const id of Object.keys(M.PASSOS).filter((x) => x !== "resumo")) { // #481 PASSOS é um mapa por id
+    const r = montar(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [id], query: {} } });
+    assert.deepEqual(marcados(r.porClasse("pp-body")[0]), [], `passo ${id}`);
+    assert.deepEqual(r.porClasse("pp-body")[0].todos().filter((e: No) => e.getAttribute("aria-checked") === "true").map(texto), [], `passo ${id} (Escolha)`);
   }
   for (const b of ["objetivo", "prioridades", "voce", "experiencia", "rotina"]) {
     const r = montar(M.Perfil, { route: { screen: "perfil", parts: [b], query: {} } });
@@ -133,7 +134,8 @@ test("pulso: chips desmarcados pulsam nas primeiras visitas e param no 1º toque
 test("o pulso é leve (1.00→1.03, 2.4 s) e não roda com prefers-reduced-motion", () => {
   const css = readFileSync(join(WEB, "src/app.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const bloco = css.match(/@media \(prefers-reduced-motion:no-preference\)\{([^@]*?\})\s*\}/)?.[1] ?? "";
-  assert.match(bloco, /\.pulsa [^{]*\.chip\[aria-pressed="false"\][^{]*\{animation:pulso 2\.4s/);
+  assert.match(bloco, /\.pulsa [^{]*\.chip\[aria-pressed="false"\][^{]*\{animation:pulso var\(--dur-pulso\)/);
+  assert.match(css, /--dur-pulso:2\.4s/, "o token do pulso vale 2,4 s");
   assert.equal((css.match(/animation:pulso/g) ?? []).length, 1, "a animação só existe dentro do no-preference");
   assert.match(css, /@keyframes pulso\{0%,100%\{transform:scale\(1\)\}50%\{transform:scale\(1\.03\)\}\}/);
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*\{transition:none!important;animation:none!important\}\}/);

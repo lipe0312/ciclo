@@ -1,21 +1,41 @@
 // Folha (bottom sheet). O conteúdo é uma função: re-renderiza junto com o estado.
+// #402 Abre e fecha a partir do elemento tocado (View Transition, ./movimento.ts, baixa à parte depois do 1º desenho); sem suporte,
+// no Econômico ou antes de o movimento baixar, sobe direto. Variante grande (do topo a 52 px). O fundo recua enquanto aberta (dica 6).
 import type { VNode } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "../ui/index.tsx";
+import "./folha.css";
+import { BotaoIcone } from "../ui/botao.tsx";
 
 type Content = () => VNode | null;
+/** `de`: o elemento de onde a folha nasce (padrão: o último toque ou o foco). `grande`: do topo a 52 px até o fim da tela. */
+export interface OpcoesFolha { de?: Element | null; grande?: boolean }
+type Mov = typeof import("./movimento.ts");
 let content: Content | null = null;
 let lastFocus: Element | null = null;
+let origem: Element | null = null;
+let grande = false;
 let rerender: () => void = () => {};
 let aoFechar: (() => void) | undefined;
-export function openSheet(c: Content, onClose?: () => void) {
-  if (!content) lastFocus = document.activeElement;
-  content = c; aoFechar = onClose; rerender();
+let mov: Mov | null = null;
+let fechando = false;
+const sheetEl = () => document.querySelector<HTMLElement>(".sheet");
+
+export function openSheet(c: Content, onClose?: () => void, o: OpcoesFolha = {}) {
+  const abrindo = !content;
+  const muda = () => { content = c; aoFechar = onClose; grande = !!o.grande; rerender(); };
+  if (!abrindo) { muda(); return; }
+  lastFocus = document.activeElement;
+  origem = o.de ?? mov?.tocado() ?? lastFocus;
+  if (mov) mov.abrir(origem, muda, sheetEl); else muda();
 }
 export function closeSheet() {
-  if (!content) return;
-  const fechar = aoFechar;
-  content = null; aoFechar = undefined; rerender(); (lastFocus as HTMLElement | null)?.focus?.(); fechar?.();
+  if (!content || fechando) return; // 2º Esc ou toque no fundo durante o fechamento: nada de novo
+  fechando = true;
+  const fechar = aoFechar, de = origem, antes = lastFocus;
+  // o foco volta ao elemento tocado (tornado focável se preciso); sem ele, a quem tinha o foco
+  const muda = () => { fechando = false; content = null; aoFechar = undefined; rerender(); if (!mov?.focar(de)) (antes as HTMLElement | null)?.focus?.({ preventScroll: true }); fechar?.(); };
+  if (mov) mov.fechar(de, muda, sheetEl); else muda();
 }
 export const isSheetOpen = () => !!content;
 
@@ -30,7 +50,8 @@ export function Folha({ tick }: { tick: number }) {
   const open = !!content;
   useLayoutEffect(() => {
     const el = ref.current;
-    if (open && el && !el.contains(document.activeElement)) (focaveis(el)[0] ?? el).focus();
+    document.documentElement.classList.toggle("folha-on", open);
+    if (open && el && !el.contains(document.activeElement)) (focaveis(el)[0] ?? el).focus({ preventScroll: true });
   });
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -52,33 +73,19 @@ export function Folha({ tick }: { tick: number }) {
     };
     addEventListener("keydown", tecla);
     document.addEventListener("focusin", foco);
-    return () => { removeEventListener("keydown", tecla); document.removeEventListener("focusin", foco); };
+    let solta: (() => void) | undefined, vivo = true;
+    const t = setTimeout(() => { void import("./movimento.ts").then((m) => { if (!vivo || !ref.current) return; mov = m; solta = m.ligarArrasto(ref.current, () => closeSheet()); }); }, 300);
+    return () => { vivo = false; clearTimeout(t); solta?.(); removeEventListener("keydown", tecla); document.removeEventListener("focusin", foco); };
   }, []);
-  // #64 arrastar para baixo fecha (só quando a folha está no topo da rolagem, para não brigar com o scroll).
-  const drag = useRef({ y0: -1, dy: 0, t0: 0 });
-  const onStart = (e: TouchEvent) => { const el = ref.current; drag.current = { y0: el && el.scrollTop <= 0 ? e.touches[0].clientY : -1, dy: 0, t0: e.timeStamp }; };
-  const onMove = (e: TouchEvent) => {
-    const d = drag.current, el = ref.current; if (d.y0 < 0 || !el) return;
-    d.dy = Math.max(0, e.touches[0].clientY - d.y0);
-    if (d.dy > 0) { el.style.transition = "none"; el.style.transform = `translateY(${d.dy}px)`; }
-  };
-  const onEnd = (e: TouchEvent) => {
-    const d = drag.current, el = ref.current; if (d.y0 < 0 || !el) return;
-    el.style.transition = ""; el.style.transform = "";
-    const rapido = d.dy > 40 && d.dy / Math.max(1, e.timeStamp - d.t0) > 0.6;
-    if (d.dy > 96 || rapido) closeSheet();
-    drag.current.y0 = -1;
-  };
   return <>
     <div class={`scrim ${open ? "open" : ""}`} onClick={closeSheet} />
-    <div ref={ref} class={`sheet ${open ? "open" : ""}`} role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabIndex={-1}
-      onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
-      {open && <span class="grabber" aria-hidden="true" />}{content?.()}</div>
+    <div ref={ref} class={`sheet ${open ? "open" : ""} ${grande ? "grande" : ""}`} role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabIndex={-1}>
+      {open && <span class="grabber alca" aria-hidden="true" />}{content?.()}</div>
   </>;
 }
 export const setSheetRerender = (f: () => void) => { rerender = f; };
 
-/** Cabeçalho padrão de folha: kicker + título + fechar. */
+/** Cabeçalho padrão de folha: kicker + título + fechar (× sempre visível, 44 px). Arrastar por ele também fecha. */
 export const SheetHead = ({ kicker, title }: { kicker: string; title: string }) =>
-  <div class="row between start"><div><p class="kicker">{kicker}</p><h2 id="sheetTitle" style="margin-top:4px">{title}</h2></div>
-    <button type="button" class="iconbtn" onClick={closeSheet} aria-label="Fechar"><Icon id="x" /></button></div>;
+  <div class="row between start sheet-cab"><div><p class="kicker">{kicker}</p><h2 id="sheetTitle" style="margin-top:4px">{title}</h2></div>
+    <BotaoIcone rotulo="Fechar" icone="x" onClick={closeSheet} /></div>;

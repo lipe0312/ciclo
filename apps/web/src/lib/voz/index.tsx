@@ -5,13 +5,15 @@
 // A escolha é uma função pura do core (`pickVoiceEngine`); aqui só detectamos o ambiente e falamos com o navegador.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { pickVoiceEngine, voiceHelp } from "@ciclo/core";
+import { aoFalharTranscricao, memoriaDoServidor } from "./mensagem.ts";
 import type { VoiceEngine, VoicePick } from "@ciclo/core";
 import { Icon } from "../ui/index.tsx";
 import { HttpError, SERVER, api } from "../api/index.ts";
+import { S } from "../store/index.ts";
 
-let ai = false;
-export const setVozAI = (on: boolean) => { ai = on; };
-let whisperFalhou = false;
+// #543 o módulo baixa com a tela que tem microfone (fora do JS inicial) e lê da conta se há IA no servidor na hora de usar (antes, main.tsx empurrava o flag no boot).
+const ai = () => !!S.features.ai;
+const servidor = memoriaDoServidor(); // #358 a falha do servidor vale só até virar o dia UTC
 
 const MAX_MS = 120_000, MAX_BYTES = 4 * 1024 * 1024;
 const SR = (): any => (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -20,7 +22,7 @@ const SR = (): any => (window as any).SpeechRecognition || (window as any).webki
 export function motorAtual(): VoicePick {
   return pickVoiceEngine({
     secure: window.isSecureContext, recorder: !!navigator.mediaDevices?.getUserMedia && "MediaRecorder" in window,
-    recognition: !!SR(), server: SERVER, serverAi: ai, whisperFalhou,
+    recognition: !!SR(), server: SERVER, serverAi: ai(), whisperFalhou: servidor.falhou(),
   });
 }
 
@@ -65,8 +67,7 @@ async function gravarWhisper({ onText, onState }: Cb): Promise<Sessao> {
       onText(r.text); onState("pronto");
     } catch (e) {
       const c = codigoDeErro(e);
-      if (c === "sem_servidor" || c === "falha_modelo") whisperFalhou = true; // próxima vez usa o navegador
-      onState("erro", voiceHelp(c) + (whisperFalhou ? " Na próxima vez uso o reconhecimento do navegador." : ""));
+      onState("erro", aoFalharTranscricao(c, servidor));
     }
   };
   mr.start();

@@ -39,7 +39,7 @@ const eventos = (env: any, id: string) => (env.DB.raw.prepare("SELECT tipo, codi
 const usar = (env: any, uid: string, usd: number, now: number, provedor: "openai" | "anthropic" = "openai", real?: number) =>
   comChaveDoUsuario(env, uid, provedor, () => usd, async () => ({ valor: "ok", usdReal: real ?? usd }), now);
 
-test("assimetria: baixar teto, desativar, cancelar subida e apagar valem com a sessão normal; subir, ativar e trocar pedem Face ID de 60 s", async (t) => {
+test("assimetria: baixar teto, desativar e cancelar subida valem com a sessão normal; apagar pede Face ID de 5 min (#569); subir, ativar e trocar pedem Face ID de 60 s", async (t) => {
   let agora = T0;
   t.mock.method(Date, "now", () => agora);
   const env = envConta({ KEK_V1: KEK });
@@ -71,7 +71,13 @@ test("assimetria: baixar teto, desativar, cancelar subida e apagar valem com a s
   agora += 10 * 60_000;
   assert.equal((await call(env, "DELETE", `${p}/subida`, h)).status, 200, "cancelar a subida sem prova");
   assert.equal(linhaK(env, id).pend_vale_em, null);
-  assert.equal((await call(env, "DELETE", p, h)).status, 200, "apagar sem prova");
+  // #569 apagar pede Face ID dos últimos 5 min: sem ele 403 reauth e a chave continua inteira
+  const sem = await call(env, "DELETE", p, h);
+  assert.equal(sem.status, 403, "apagar sem Face ID recente"); assert.equal(sem.data.code, "reauth");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM chave_ia").get().n, 1, "a chave segue lá");
+  assert.notEqual(linhaK(env, id).ciphertext, "", "o envelope não foi sobrescrito");
+  faceId(); agora += 4 * 60_000; // 4 min depois: dentro dos 5 min (fora dos 60 s)
+  assert.equal((await call(env, "DELETE", p, h)).status, 200, "apagar com Face ID de 4 min atrás");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM chave_ia").get().n, 0);
 });
 
@@ -172,6 +178,27 @@ test("disjuntor: gasto rápido em 10 min pausa a chave, registra o motivo e só 
   assert.equal(re.status, 200); assert.equal(re.data.chave.pausada, null);
   assert.ok(eventos(env, k.id).includes("reativada:gasto_10min"));
   assert.equal((await usar(env, uid, 0.01, agora + 1)).ok, true);
+});
+
+test("desativar uma chave pausada limpa a pausa (inativa, não 'inativa e pausada'); reativar segue pedindo Face ID", async (t) => {
+  let agora = T0;
+  t.mock.method(Date, "now", () => agora);
+  const env = envConta({ KEK_V1: KEK });
+  const d = await treino(env);
+  const h = { headers: { Cookie: d.cookie } };
+  provedorFalso();
+  const k = (await call(env, "POST", "/api/account/chaves", { ...h, body: nova({ tetoDia: 1, tetoMes: 10 }) })).data.chave;
+  const uid = uidDe(env, k.id);
+  await usar(env, uid, 0.3, agora); await usar(env, uid, 0.3, agora + 60_000);
+  await comChaveDoUsuario(env, uid, "openai", () => 0.01, async () => ({ valor: 1 }), agora + 120_000);
+  assert.ok(linhaK(env, k.id).pausada_em != null, "pré-condição: pausada");
+  const des = await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: false } });
+  assert.equal(des.status, 200, "desativar vale com a sessão normal");
+  assert.equal(des.data.chave.pausada, null);
+  const l = linhaK(env, k.id);
+  assert.equal(l.ativo, 0); assert.equal(l.pausada_em, null); assert.equal(l.pausa_motivo, null);
+  agora += 10 * 60_000; // sem Face ID recente
+  assert.equal((await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: true } })).status, 403, "reativar pede Face ID");
 });
 
 test("disjuntor: rajada de chamadas em 10 min (abaixo do rate limit por minuto) pausa a chave", async () => {
@@ -359,4 +386,44 @@ test("histórico por chave: muitos eventos de uma chave não empurram a pausa da
   const hb = l.find((x: any) => x.id === kb.id).historico, ha = l.find((x: any) => x.id === ka.id).historico;
   assert.ok(hb.some((e: any) => e.tipo === "pausada"), JSON.stringify(hb));
   assert.equal(ha.length, 8);
+});
+
+test("#582 chave pausada: desativar vale só com a sessão (sem Face ID); reativar continua pedindo Face ID", async (t) => {
+  const agora = T0;
+  t.mock.method(Date, "now", () => agora);
+  const env = envConta({ KEK_V1: KEK });
+  const d = await treino(env);
+  const h = { headers: { Cookie: d.cookie } };
+  provedorFalso();
+  const k = (await call(env, "POST", "/api/account/chaves", { ...h, body: nova({ tetoDia: 1, tetoMes: 10 }) })).data.chave;
+  const uid = uidDe(env, k.id);
+  await usar(env, uid, 0.3, agora); await usar(env, uid, 0.3, agora + 60_000); await usar(env, uid, 0.01, agora + 120_000);
+  assert.equal(linhaK(env, k.id).pausa_motivo, "gasto_10min", "pausada");
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = NULL").run();
+  const des = await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: false } });
+  assert.equal(des.status, 200, "desativar a pausada passa sem Face ID");
+  assert.equal(des.data.chave.ativo, false);
+  assert.ok(eventos(env, k.id).includes("desativada"));
+  const re = await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: true } });
+  assert.equal(re.status, 403, "reativar/ativar sem Face ID continua negado");
+});
+
+test("corrida: desativar entre a leitura e o UPDATE do disjuntor não deixa a chave inativa e pausada", async (t) => {
+  let agora = T0;
+  t.mock.method(Date, "now", () => agora);
+  const env = envConta({ KEK_V1: KEK });
+  const d = await treino(env);
+  const h = { headers: { Cookie: d.cookie } };
+  provedorFalso();
+  const k = (await call(env, "POST", "/api/account/chaves", { ...h, body: nova({ tetoDia: 1, tetoMes: 10 }) })).data.chave;
+  const uid = uidDe(env, k.id);
+  await usar(env, uid, 0.3, agora); await usar(env, uid, 0.3, agora + 60_000);
+  const prep = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = ((sql: string) => {
+    if (sql.startsWith("UPDATE chave_ia SET pausada_em")) env.DB.raw.prepare("UPDATE chave_ia SET ativo = 0 WHERE id = ?1").run(k.id); // o PATCH entra aqui
+    return prep(sql);
+  }) as typeof env.DB.prepare;
+  await comChaveDoUsuario(env, uid, "openai", () => 0.01, async () => ({ valor: 1 }), agora + 120_000);
+  const l = linhaK(env, k.id);
+  assert.equal(l.ativo, 0); assert.equal(l.pausada_em, null, "o disjuntor não grava pausa em linha inativa");
 });

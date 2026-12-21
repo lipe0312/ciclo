@@ -1,36 +1,5 @@
 /* Home de evolução (#29). Só tokens do app.css; toques ≥ 44 px; 390 px primeiro. */
 .hm-col>div:empty{display:none}
-.hm-ctas{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.hm-ctas .btn{flex:0 1 auto}
-.hm-painel .spark{height:44px;margin-top:6px;color:var(--txt)}
-.hm-linha{margin-top:12px}
-.hm-linha .bar{margin-top:6px}
-.hm-objetivo{font-weight:700;margin-top:2px}
-.hm-metas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;margin-top:12px}
-.hm-meta{min-width:0}
-.hm-meta-v{font-size:14px;margin-top:2px;overflow-wrap:anywhere}
-.hm-meta .badge{padding:1px 6px;font-size:11px}
-@media (max-width:360px){.hm-metas{grid-template-columns:minmax(0,1fr)}}
-
-/* o que falta registrar */
-.hm-gaps{list-style:none;margin:0;padding:0}
-.hm-gaps li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--borda);min-height:56px}
-.hm-gaps li:first-child{border-top:0}
-.hm-gap-t{font-weight:600;font-size:14px;min-width:0;overflow-wrap:anywhere}
-.hm-gaps .btn{flex:none}
-
-/* carrossel da semana: itens parciais, hoje no centro */
-.carrossel.sem .carr-track{background:transparent;border-radius:0;padding:0 8%;gap:0;scroll-snap-type:x mandatory}
-.carrossel.sem .carr-item{flex:0 0 84%;display:block;padding:0 6px}
-.hm-dia{background:var(--sup);border:1px solid var(--borda);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:6px;min-height:236px;height:100%}
-.hm-dia.hoje{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
-.hm-dia.st-folga,.hm-dia.st-livre{background:transparent;border-style:dashed}
-.hm-dia-nome{font-size:18px;font-weight:800}
-.hm-dia .small .i,.hm-dia .tiny .i{width:14px;height:14px;vertical-align:-2px}
-.hm-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:8px}
-.hm-acts .btn{flex:1 1 auto}
-.hm-sem .carr-dots{margin:2px 0 4px}
-@media (min-width:1100px){.carrossel.sem .carr-item{flex-basis:62%}.carrossel.sem .carr-track{padding:0 19%}}
 
 /* vazio e esqueleto */
 .hm-passos{list-style:none;margin:12px 0 14px;padding:0;display:grid;gap:10px}
@@ -38,7 +7,7 @@
 .hm-passos svg{color:var(--acc);margin-top:1px}
 .hm-esq{border-radius:var(--r);background:var(--sup-2);animation:hm-pulsa 1.4s ease-in-out infinite}
 @keyframes hm-pulsa{50%{opacity:.55}}
-@media (prefers-reduced-motion:reduce){.hm-esq{animation:none}.carr-track{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){.hm-esq{animation:none}}
 
 /* #73 cartão que sai sozinho: fade + colapso de altura (≤ 250 ms) */
 .hm-sai{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows var(--dur-3) var(--ease),opacity var(--dur-2) var(--ease)}
@@ -46,66 +15,83 @@
 .hm-sai.fora{grid-template-rows:0fr;opacity:0}
 .hm-x{flex:none;width:var(--alvo);min-width:var(--alvo);min-height:var(--alvo);padding:0;margin:-10px -10px 0 0;justify-content:center;color:var(--sub)}
 
-/* #73 sem treino hoje */
-.hm-descanso{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:10px 12px;border-radius:var(--r);background:var(--sup-2);color:var(--txt)}
-.hm-descanso .i{flex:none;color:var(--acc)}
-
-/* #73 caminho de evolução: linha do tempo horizontal */
-.hm-marcos{list-style:none;margin:12px -16px 0;padding:4px 16px 4px;display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain}
-.hm-marcos::-webkit-scrollbar{display:none}
-.hm-marcos li{flex:0 0 112px;scroll-snap-align:start;position:relative}
-.hm-marcos li::before{content:"";position:absolute;top:13px;left:-50%;width:100%;height:2px;background:var(--borda)}
-.hm-marcos li:first-child::before{display:none}
-.hm-marcos li.feito::before,.hm-marcos li.prox::before{background:var(--acc)}
-.hm-marco{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:var(--alvo);padding:0 6px 4px;text-align:center;color:inherit;text-decoration:none;border-radius:var(--r-btn)}
+/* #73 caminho de evolução: grade que quebra em linhas (#431: nada corta na borda do cartão, sem rolagem escondida) */
+.hm-marcos{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px 6px}
+.hm-marcos li{min-width:0}
+.hm-marco{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:var(--alvo);padding:0 2px 4px;overflow-wrap:anywhere;text-align:center;color:inherit;text-decoration:none;border-radius:var(--r-btn)}
 a.hm-marco:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
-.hm-ponto{display:grid;place-items:center;width:28px;height:28px;border-radius:999px;border:2px solid var(--borda-ctrl);background:var(--sup);margin-bottom:4px}
-.hm-ponto .i{width:16px;height:16px}
-.feito .hm-ponto{background:var(--acc-bg);border-color:var(--acc-bg);color:var(--acc-txt)}
-.prox .hm-ponto{border-color:var(--acc);box-shadow:0 0 0 4px var(--hatch)}
+.hm-ponto{display:grid;place-items:center;width:28px;height:28px;color:var(--sub);margin-bottom:4px}
+.feito .hm-ponto{color:var(--acc)}
+.prox .hm-ponto{color:var(--acc)}
 .hm-marco-t{font-size:13px;font-weight:700;line-height:1.25}
 .hm-marco-cta{color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:2px}
 
-/* #73 médias da semana: 3 cards, scroll com snap no celular */
-.hm-medias{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(148px,44%);gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;padding-bottom:2px}
-.hm-medias::-webkit-scrollbar{display:none}
-.hm-medias:focus-visible{outline:3px solid var(--foco);outline-offset:2px;border-radius:var(--r)}
-@media (min-width:700px){.hm-medias{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}}
-.hm-media{scroll-snap-align:start;display:flex;flex-direction:column;gap:2px;min-width:0;min-height:196px;background:var(--sup);border:1px solid var(--borda);border-radius:var(--r);padding:12px}
-.hm-media.vazio{border-style:dashed;background:transparent}
-.hm-media.vazio .btn{width:100%}
-.hm-media-v{margin:4px 0 0;white-space:nowrap}
-.hm-media-n{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
-.hm-barras{position:relative;display:flex;align-items:flex-end;gap:4px;height:56px;margin:10px 0 6px;border-bottom:1px solid var(--borda)}
-.hm-b{flex:1;height:calc(var(--h) * 1%);background:var(--txt);border-radius:3px 3px 0 0;transform:scaleY(0);transform-origin:bottom;transition:transform 600ms var(--ease) calc(var(--i) * 40ms)}
-.hm-b.hoje{background:repeating-linear-gradient(135deg,var(--acc-bg) 0 3px,var(--hatch) 3px 6px)}
-.hm-b.nada{background:var(--borda-ctrl)} /* #77 dia sem dado: ≥ 3:1 contra o cartão (elemento gráfico) */
-.vis .hm-b{transform:scaleY(1)}
-.hm-meta-l{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--borda-ctrl);pointer-events:none}
-.hm-vs{margin-top:auto}
-/* #77 sem nenhuma média: um cartão de chamada com os 3 links */
-.hm-medias-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.hm-medias-links .btn{flex:1 1 140px}
-
-/* #73 atalhos 2×3 */
-.hm-atalhos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.hm-atalho{display:flex;align-items:center;gap:10px;min-height:64px;padding:10px 12px;background:var(--sup);border:1px solid var(--borda);border-radius:var(--r);color:inherit;text-decoration:none;transition:border-color var(--dur-1) var(--ease)}
-.hm-atalho:hover{border-color:var(--borda-ctrl)}
-.hm-atalho:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
-.hm-atalho .i{flex:none;color:var(--acc)}
-.hm-atalho-t{display:flex;flex-direction:column;min-width:0}
-.hm-atalho-t .tiny{overflow-wrap:anywhere}
-
 @media (prefers-reduced-motion:reduce){
-  .hm-sai,.hm-atalho{transition:none}
-  .hm-b{transform:none;transition:none}
+  .hm-sai{transition:none}
 }
 
-/* #159 resumo de treino (Semana | Mês) e peso/medidas resumidos */
-.rt-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;margin-top:12px}
-.rt-stat{min-width:0}
-.rt-v{font-size:20px;font-weight:800;line-height:1.2;margin:2px 0;overflow-wrap:anywhere}
-.rt-stat .tiny{overflow-wrap:anywhere}
-@media (max-width:340px){.rt-stats{grid-template-columns:minmax(0,1fr)}}
-.rt-medida{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;padding:10px 0;border-top:1px solid var(--borda);margin-top:6px}
-.rt-medida:first-of-type{border-top:0}
+/* #431 primeira dobra (preview d01): saudação, cartão de destaque, séries da semana e semana */
+.hm-cab{gap:12px;margin-bottom:14px}
+.hm-data{font-size:14px;font-weight:500;color:var(--sub)}
+.hm-cab h1{font-size:32px}
+.hm-hero{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:16px;row-gap:16px}
+.hm-hero>.botao{grid-column:1/-1}
+.hm-hero-anel{position:relative;display:grid;place-items:center}
+.hm-hero .hm-anel{width:112px;height:112px;stroke-width:9}
+.hm-anel-n{position:absolute;display:grid;justify-items:center;line-height:1.05}
+.hm-anel-n b{font-size:24px;font-weight:700}
+.hm-anel-n span{font-size:12px;color:var(--sub)}
+.hm-hero-t{min-width:0}
+.hm-hero-t h2{margin-top:2px;overflow-wrap:anywhere}
+.hm-hero-t .sub{margin-top:2px}
+.hm-series,.hm-semana{display:grid;gap:12px}
+.hm-semana .fx{margin:0 -10px;gap:2px;padding:6px 0}
+.hm-semana .row>.botao{margin-right:-12px}
+@media (max-width:340px){.hm-hero{grid-template-columns:minmax(0,1fr)}.hm-hero-anel{justify-self:start}}
+
+/* #431 abaixo da dobra: um aviso por vez (o 1º com conteúdo vence), médias e caminho em vidro */
+.hm-avisos>div:empty{display:none}
+.hm-avisos>div:not(:empty)~div{display:none}
+.hm-avisos:not(:has(>div:not(:empty))){display:none}
+.hm-aviso-acao{margin-top:12px}
+.hm-conq-l{margin:4px 0 0;padding-left:18px}
+.hm-avisos .lembrete-diario{margin:0}
+.hm-medias{display:grid;gap:4px}
+.hm-medias .linha .dica{margin-top:2px}
+
+.hm-col>div:has(>.hm-avisos:only-child):not(:has(.hm-avisos>div:not(:empty))){display:none}
+
+/* #525 cartão Semana: o link "Ver semana inteira" fecha o cartão, à esquerda, sem competir com "Trocar dia" */
+.hm-semana-ver{justify-self:start;margin-left:-12px}
+/* #525 Médias da semana: as 3 lado a lado, sem lista (cada uma abre a folha) */
+.hm-med-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:2px}
+.hm-med{display:grid;gap:2px;align-content:start;justify-items:start;min-height:var(--alvo);padding:8px 10px;border-radius:var(--r-btn);background:color-mix(in srgb,var(--txt) 5%,transparent);color:inherit;font:inherit;text-align:left;border:0}
+.hm-med b{font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.hm-med:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+/* #525 O caminho até aqui: barra, próximo marco, ação e os marcos num "Ver" fechado */
+.hm-caminho{display:grid;gap:10px}
+.hm-caminho .hm-aviso-acao{margin-top:0}
+.hm-prox{display:grid;gap:1px;margin:0}
+.hm-prox b{font-size:15px;font-weight:700}
+.hm-todos summary{display:flex;align-items:center;min-height:var(--alvo);cursor:pointer;font-size:14px;font-weight:600;color:var(--acc)}
+.hm-todos summary:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.hm-todos[open] .hm-marcos{margin-top:4px}
+/* #525 desktop: o resumido corre embaixo, em 2 colunas */
+.hm-resto{margin-top:var(--gap-cartao)}
+.hm-resto>.hm-col>div:empty{display:none}
+.hm-resto>.stack>*+*,.hm-resto>.hm-col+.grid{margin-top:var(--gap-cartao)}
+.hm-resto .grid{align-items:start}
+
+/* #589 desktop (≥ 1100 px): a grade vira 2×2 (Hero | Métricas, Séries | Semana); as linhas se igualam e não sobra vazio */
+@media (min-width:1100px){
+  .dash>.hm-col{display:contents}
+  .dash>.hm-col>div:not(:empty){display:flex;flex-direction:column;min-width:0;margin-top:0}
+  .dash .hm-hero,.dash .hm-series{align-content:center}
+  .dash>.hm-col>div>*{flex:1 1 auto}
+  .dash>.hm-col:nth-child(1)>div:nth-child(1){grid-area:1/1}
+  .dash>.hm-col:nth-child(1)>div:nth-child(2){grid-area:2/1}
+  .dash>.hm-col:nth-child(2)>div:nth-child(1){grid-area:1/2}
+  .dash>.hm-col:nth-child(2)>div:nth-child(2){grid-area:2/2}
+}
+/* #589 médias e caminho: mesma altura lado a lado, sem vazio sob o menor */
+@media (min-width:720px){.hm-resto .grid.g2{align-items:stretch}.hm-med-g{align-items:start}}

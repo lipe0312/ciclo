@@ -8,7 +8,7 @@ import { toolNames } from "../src/mcp.ts";
 import { USER_TABLES } from "../src/db.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
 // script JS (sem tipos): a mesma checagem roda no `npm run deploy`
-import { readMigrations, readWrangler, secretProblems, staticProblems } from "../../../scripts/predeploy.mjs";
+import { LIMITES_BORDA, limitesBordaProblems, readMigrations, readWrangler, secretProblems, staticProblems, stagingProblems } from "../../../scripts/predeploy.mjs";
 
 const PROD = "ciclo.exemplo.workers.dev";
 const sample = (p: string) => p.replace(/:(\w+)/g, (_m, k) => (k === "date" ? "2026-11-05" : k === "setNo" ? "1" : "x1"));
@@ -82,7 +82,7 @@ test("LGPD: toda tabela com user_id (lida do schema) é apagada com a conta; exp
 function insertsDeSeed(sql: string): string[] {
   const limpo = sql.replace(/--[^\n]*/g, "");
   const refazer = (i: string) => {
-    const m = /^INSERT INTO\s+(\w+)_(\d+)\s*\([^)]*\)\s*SELECT\b[^;]*?\bFROM\s+(\w+)\s*$/i.exec(i.trim());
+    const m = /^INSERT INTO\s+(\w+)_(\d+)\s*\([^)]*\)\s*SELECT\b[^;]*?\bFROM\s+(\w+)(?:\s+ORDER BY\s+[\w\s,]+)?\s*$/i.exec(i.trim()); // #375 ORDER BY só ordena a cópia (o id novo nasce na ordem do aceite)
     if (!m || m[1] !== m[3] || /\bVALUES\b/i.test(i)) return false;
     return new RegExp(`DROP TABLE\\s+${m[1]}\\s*;`, "i").test(limpo) && new RegExp(`ALTER TABLE\\s+${m[1]}_${m[2]}\\s+RENAME TO\\s+${m[1]}\\s*;`, "i").test(limpo);
   };
@@ -93,6 +93,7 @@ test("#133 refazer tabela: só INSERT INTO X_n (…) SELECT … FROM X com DROP 
   const ok = "CREATE TABLE t_9 (a);\nINSERT INTO t_9 (a) SELECT a FROM t;\nDROP TABLE t;\nALTER TABLE t_9 RENAME TO t;";
   assert.deepEqual(insertsDeSeed(ok), []);
   assert.equal(insertsDeSeed("INSERT INTO t_9 (a) SELECT a FROM t;").length, 1, "sem DROP/RENAME");
+  assert.deepEqual(insertsDeSeed(ok.replace("FROM t;", "FROM t ORDER BY b, rowid;")), [], "a cópia pode vir ordenada");
   assert.equal(insertsDeSeed("INSERT INTO user (id) SELECT 'x' FROM t;").length, 1, "destino não é cópia");
   assert.equal(insertsDeSeed(ok.replace("FROM t;", "FROM outra;")).length, 1, "copia de outra tabela");
   assert.equal(insertsDeSeed(ok.replace("RENAME TO t;", "RENAME TO u;")).length, 1, "renomeia para outro nome");
@@ -108,6 +109,11 @@ test("nada de dado real versionado: migrations não semeiam pessoas nem e-mails"
       if (name === "0197_197_alcool_por_dia.sql" && /^INSERT INTO food_log\b/i.test(i)) {
         assert.match(i, /SELECT c\.user_id, lower\(hex\(randomblob\(16\)\)\), c\.date,/i);
         assert.match(i, /FROM checkout c WHERE c\.alcohol_units > 0\s+AND NOT EXISTS/i);
+        assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
+      } else if (name === "0251_199_fonte_unica_dia.sql" && /^INSERT INTO (attendance|cardio_log)\b/i.test(i)) {
+        // #199 move a cópia do checkout para a tabela dona: conta e data vêm da própria linha do checkout
+        assert.match(i, /\bSELECT user_id,/i);
+        assert.match(i, /\bFROM checkout\b/i);
         assert.doesNotMatch(i, /\b(?:VALUES|UNION)\b/i);
       } else {
         assert.match(i.slice(0, 40), /geocode_gate|busca|^INSERT INTO fase\b/i, `${name}: seed inesperado (${i.slice(0, 40)})`);
@@ -125,4 +131,29 @@ test("#56 predeploy: AUTH_PEPPER obrigatório, Turnstile com as duas chaves, sec
   assert.match(secretProblems(["AUTH_PEPPER", "KEK_V1"], { TURNSTILE_SITE_KEY: "x" }).join(), /Turnstile pela metade/);
   const cfg = readWrangler();
   assert.ok(staticProblems({ ...cfg, vars: { ...cfg.vars, TURNSTILE_SECRET: "x" } }, []).some((x: string) => /TURNSTILE_SECRET/.test(x)));
+});
+
+test("#230 config: 4 bindings de limite na borda em produção e staging (120/20/300/600, 60 s, namespaces distintos), sem ENVIRONMENT de dev", () => {
+  const cfg = readWrangler();
+  assert.deepEqual(limitesBordaProblems(cfg, "p"), []);
+  assert.deepEqual(limitesBordaProblems(cfg.env.staging, "s"), []);
+  assert.deepEqual(Object.fromEntries(cfg.ratelimits.map((r: any) => [r.name, r.simple.limit])), LIMITES_BORDA);
+  assert.deepEqual(Object.fromEntries(cfg.env.staging.ratelimits.map((r: any) => [r.name, r.simple.limit])), LIMITES_BORDA);
+  const todos = [...cfg.ratelimits, ...cfg.env.staging.ratelimits].map((r: any) => r.namespace_id);
+  assert.equal(new Set(todos).size, 8, "namespace_id distinto entre bindings e entre produção e staging");
+  const m = (f: (c: any) => void) => { const c = structuredClone(cfg); f(c); return [...staticProblems(c, readMigrations()), ...stagingProblems(c)]; };
+  const tem = (ps: string[], t: string) => ps.some((p) => p.includes(t));
+  for (const nome of Object.keys(LIMITES_BORDA)) {
+    assert.ok(tem(m((c) => { c.ratelimits = c.ratelimits.filter((r: any) => r.name !== nome); }), `${nome} ausente`), `prod sem ${nome}`);
+    assert.ok(tem(m((c) => { c.env.staging.ratelimits = c.env.staging.ratelimits.filter((r: any) => r.name !== nome); }), `${nome} ausente`), `staging sem ${nome}`);
+  }
+  assert.ok(tem(m((c) => { delete c.env.staging.ratelimits; }), "RL_IP ausente"), "staging não herda");
+  assert.ok(tem(m((c) => { c.ratelimits[0].simple.limit = 99999; }), "RL_IP precisa ser 120/60"));
+  assert.ok(tem(m((c) => { c.env.staging.ratelimits[1].simple.period = 10; }), "RL_AUTH precisa ser 20/60"));
+  assert.ok(tem(m((c) => { c.env.staging.ratelimits[0].namespace_id = c.ratelimits[0].namespace_id; }), "igual ao da produção"));
+  assert.ok(tem(m((c) => { c.ratelimits[1].namespace_id = c.ratelimits[0].namespace_id; }), "repetido"));
+  for (const amb of ["development", "local", "test"]) {
+    assert.ok(tem(m((c) => { c.vars.ENVIRONMENT = amb; }), "desligaria o limite"), `prod ${amb}`);
+    assert.ok(tem(m((c) => { c.env.staging.vars.ENVIRONMENT = amb; }), "desligaria o limite"), `staging ${amb}`);
+  }
 });

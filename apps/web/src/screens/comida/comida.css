@@ -1,0 +1,217 @@
+/* #425 Comida: conversa do dia, cartão da refeição e anel da proporção (D-03). Medidas do preview aprovado (d03.css); cores só por
+   tokens do tema (nada de hex). Celular primeiro (390 px); toques de 44 px (--alvo); sem :hover. */
+
+/* ---------- conversa ---------- */
+/* #507 bolhas, avatar e painel: lib/conversa (balao.tsx, conversa.css), os mesmos do Chat. Aqui só o que é da Comida. */
+.cm-thread{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+.cm-thread>li{min-width:0}
+.cm-thread .cv-dia{margin:0}
+.cm-thread .cv-ia{max-width:min(100%,560px)}
+.cm-thread>li>.cv-eu+.cv-ia{margin-top:var(--sp-2)}
+.cm-thread .cv-ia-col>.cartao{margin:0}
+.cm-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;width:100%}
+.cm-lista li{display:flex;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
+.cm-sis{display:grid;gap:var(--sp-2);padding:6px 2px}
+.cm-vazio{padding:var(--sp-2) 0}
+/* #576 água (+250 ml) e janela de jejum no resumo: só existem com o interruptor ligado */
+.cm-res-agua{display:grid;gap:var(--sp-1)}
+.cm-res-agua p,.cm-res-jejum{margin:0}
+.cm-res-agua-a{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);min-width:0}
+.cm-res-agua-a .botao{white-space:nowrap;padding-inline:var(--sp-2)}
+/* #575 linha discreta "Salvar como refeição?" depois da 3ª repetição igual */
+.cm-salvar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-1) var(--sp-3);padding:0 2px}
+.cm-salvar p{margin:0}
+.cm-salvar-a{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+/* #529 só a fala que acabou de chegar entra animada; o que já estava lá (e a troca de dia) aparece seco, sem re-entrada */
+@media (prefers-reduced-motion:no-preference){
+  .cm-thread>li.cm-nova{animation:cm-entra var(--t-slide) var(--mola-slide) both}
+}
+@keyframes cm-entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* #529 as sugestões moram no fim da conversa, em fluxo, logo acima do composer (nunca soltas por cima do resumo); só o composer é fixo.
+   A reserva (.cm-fim-tela) é exatamente a altura do composer + pílula: a última coisa da conversa para de rolar logo acima dele, sem vazio. */
+.cm-sug-fim{margin-top:auto;padding-top:var(--sp-3)}
+/* #545 uma fileira só, como no preview (sugestões + "Não comi"): nunca 2 linhas nem rolagem lateral (decisao-comida §3). Cada chip tem a largura do texto
+   (13 px); só se a soma passar da largura o mais longo encolhe com reticências, e o texto inteiro fica no rótulo (title). */
+.cm-fileira{flex-wrap:wrap;gap:var(--sp-2)} /* #575 largura natural: o chip quebra para a 2ª linha em vez de cortar o texto com reticências (só um nome maior que a tela encolhe) */
+.cm-fileira .cv-chip{flex:0 1 auto;gap:var(--sp-1);padding:0 12px;font-size:13px}
+.cm-fileira .cv-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-fileira .cv-chip.marcado{background:var(--sup-3);border-color:var(--acc)}
+.cm-fileira .cv-chip:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.cm-fim{height:0;flex:none;scroll-margin-bottom:calc(var(--cv-comp,0px) + var(--sp-4))}
+.cm-fim-tela{flex:none;height:0}
+/* #545 com o treino em andamento, a mini-barra fica entre o fim da conversa e o composer: o que ela e o composer ocupam (--mini-barra-h, medido em
+   screens/treino) vale no mínimo como reserva, para "descer ao fim" nunca deixar o último cartão ou a fileira de sugestões por baixo dela */
+@media (max-width:959px){.cm-fim{scroll-margin-bottom:calc(max(var(--pilula-topo,0px) + 12px + var(--cv-comp,0px),var(--mini-barra-h,0px)) + var(--sp-4))}.cm-fim-tela{height:calc(12px + var(--cv-comp,58px))}}
+
+/* ---------- cartão da refeição ---------- */
+.cm-ref{display:grid;gap:10px;padding:12px;scroll-margin:120px;min-width:0}
+.cm-ref-cab{display:grid;grid-template-columns:76px minmax(0,1fr) var(--alvo);gap:12px;align-items:center}
+.cm-ref-img{width:76px;height:76px;display:grid;place-items:center}
+.cm-ref-t{display:grid;gap:2px;min-width:0}
+.cm-ref-t h3{margin:0;font-size:16px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
+.cm-ref-t p{margin:0}
+.cm-ref-tot{font-size:14px;color:var(--sub)}
+.cm-ref-tot b{color:var(--txt);font-weight:700}
+.cm-prop{color:var(--txt)}
+.cm-prop b{font-weight:700}
+.cm-ed{color:var(--sub);align-self:start}
+/* #529 rótulo da refeição em caixa normal ("Almoço · 12:40"), como no preview */
+.cm-ref .kicker,.cm-ed-t .kicker{margin:0;text-transform:none;letter-spacing:0}
+.cm-itens{list-style:none;margin:0;padding:8px 0 0;display:grid;gap:4px;border-top:1px solid var(--borda);font-size:13px}
+.cm-itens li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2);align-items:baseline}
+.cm-itens li>span:first-child{font-weight:600;overflow-wrap:anywhere}
+.cm-itens li>span:first-child .sub{font-weight:500}
+.cm-itens li>span:last-child{white-space:nowrap}
+.cm-ref.pendente{border-color:var(--st-atencao)}
+.cm-acoes{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:var(--sp-2)}
+.cm-acoes .botao{padding:0 12px}
+.cm-acoes-ed{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.cm-acoes-ed .botao.pri{grid-column:1/-1}
+.cm-nota{margin:6px 0 0}
+
+/* anel da proporção: fundo, trilho, arco e centro por tokens (pares medidos em paresComida, #396) */
+.cm-anel{display:block;overflow:visible}
+.cm-pr-fundo{fill:var(--sup-2)}
+.cm-pr-centro{fill:var(--sup)}
+.cm-mc-trilho{fill:none;stroke:var(--sup-3);stroke-width:14}
+.cm-mc-prot{fill:none;stroke:var(--acc);stroke-width:14;stroke-linecap:round}
+.cm-mc-n{fill:var(--txt);font:700 20px var(--f-num,inherit);font-variant-numeric:tabular-nums}
+
+/* pulso ao registrar (dica 1): 320 ms, só sem "reduzir movimento" */
+@media (prefers-reduced-motion:no-preference){
+  .cm-novo{animation:cm-pulso var(--t-slide,320ms) var(--ease) both}
+}
+@keyframes cm-pulso{from{transform:scale(.97)}60%{transform:scale(1.01)}to{transform:none}}
+
+/* ---------- editar no próprio cartão ---------- */
+.cm-editando{gap:12px}
+.cm-ed-cab{display:flex;justify-content:space-between;gap:var(--sp-2);align-items:flex-start}
+.cm-ed-t{min-width:0}
+.cm-ed-cab h3{margin:0;font-size:17px;overflow-wrap:anywhere}
+.cm-eis{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.cm-ei{display:grid;gap:var(--sp-2);padding:10px;border-radius:16px;background:var(--sup-2);border:1px solid var(--borda)}
+.cm-ei.baixa{border-color:var(--st-atencao)}
+.cm-ei-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2);align-items:center}
+.cm-ei-t{display:grid;gap:2px;min-width:0;font-size:14px}
+.cm-ei-t .sub{font-size:12px}
+.cm-sups{margin:0;padding-left:18px;font-size:12px}
+.cm-ei-aj{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:var(--sp-2);align-items:center}
+.cm-ei-aj .cm-seg{gap:var(--sp-2)}
+.cm-seg{display:flex;background:var(--sup);border:1px solid var(--borda);border-radius:var(--r-chip);padding:2px;min-width:0}
+.cm-seg button{flex:1 1 0;min-width:var(--alvo);min-height:var(--alvo);border:0;background:none;border-radius:var(--r-chip);font-size:15px;font-weight:600;color:var(--sub);padding:0 4px;white-space:nowrap;cursor:pointer;transition:transform var(--t-press) var(--mola-press)}
+.cm-seg button[aria-pressed="true"]{background:var(--sup-3);color:var(--txt)}
+.cm-seg button:active{transform:scale(.94)}
+.cm-seg button:focus-visible{outline:3px solid var(--foco);outline-offset:-2px}
+.cm-g{display:flex;align-items:center;gap:4px;background:var(--sup);border:1px solid var(--borda-ctrl);border-radius:14px;padding:0 10px;min-height:var(--alvo)}
+.cm-g input{all:unset;width:100%;min-width:0;font:16px var(--f-num,inherit);font-variant-numeric:tabular-nums;color:var(--txt);text-align:right}
+.cm-g input::placeholder{color:var(--sub)}
+.cm-g:focus-within{outline:3px solid var(--foco);outline-offset:1px}
+.cm-tot2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+.cm-ed-cab .botao-icone{flex:none}
+
+/* ---------- resumo do dia (barras e o que falta; o redesenho é da #426) ---------- */
+.cm-ed-cancelar{min-height:44px;padding:0 12px;flex:none}
+
+/* ---------- #426 cabeçalho, abas e resumo (preview d03) ---------- */
+.cm-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--sp-3);align-items:center;margin-bottom:var(--sp-3)}
+.cm-cab>.cm-sel{grid-column:1/-1;grid-row:1}
+.cm-cab>h1{margin:0;grid-column:1;grid-row:2}
+.cm-cab>.cm-metas-acoes{grid-column:2;grid-row:2}
+.cm-sel{grid-column:1}
+.cm-cab>.cm-metas-acoes{grid-column:2;grid-row:1/3;align-self:center}
+.cm-metas-acoes{gap:var(--sp-1);flex:none}
+.cm-metas-acoes .botao-icone{background:none;border-color:transparent;box-shadow:none}
+.cm-sel{display:flex;align-items:center;gap:var(--sp-1);margin-left:calc(var(--sp-2) * -1)}
+.cm-sel .botao-icone{background:none;border-color:transparent;box-shadow:none;color:var(--sub)}
+.cm-sel .botao-icone:disabled{opacity:.4}
+.cm-sel-dia{position:relative;display:inline-flex;align-items:center;min-height:var(--alvo);padding:0 var(--sp-1);border-radius:var(--r-btn);cursor:pointer;font-size:16px;white-space:nowrap}
+.cm-sel-dia:focus-within{outline:3px solid var(--foco);outline-offset:0}
+.cm-sel-dia .sub{font-size:14px}
+.cm-sel-data{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.cm-sel-hoje{margin-left:var(--sp-1)}
+/* #557 as seções são o título seletor (h1.cm-abas) no cabeçalho, no lugar do Seg de 3 botões */
+
+.cm-dia-grade{display:grid;gap:var(--gap-cartao,var(--sp-4));grid-template-columns:minmax(0,1fr)}
+.cm-lado,.cm-col-conv{display:grid;gap:var(--gap-cartao,var(--sp-4));align-content:start;min-width:0}
+.cm-mini{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap-cartao,var(--sp-4));align-items:stretch}
+/* computador (D-03 §2.1, preview d03): o cabeçalho e as abas ficam fixos; a conversa é um painel próprio que rola por dentro (sugestões e composer
+   dentro dele); à direita, o resumo e dois cartões de 7 dias (proteína e calorias). A altura é a da janela menos o respiro da casca. */
+@container casca (min-width:820px){
+  .cm-tela{display:flex;flex-direction:column;height:calc(100dvh - var(--cm-topo,var(--sp-6)) - var(--sp-9));min-height:480px}
+  :root.sem-lateral .cm-tela{height:calc(100dvh - var(--cm-topo,var(--sp-6)) - var(--pilula-topo,0px) - 24px)}
+  .cm-corpo{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+  .cm-aba-dia:not([hidden]){height:100%}
+  .cm-dia-grade{height:100%;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch}
+  .cm-col-conv{display:block;grid-column:1;grid-row:1;min-height:0}
+  .cm-conv{height:100%} /* o painel (cv-painel) rola por dentro, com o composer no pé */
+  /* o respiro no pé é da mini-barra do treino (#522 encaixa o tamanho real em --mini-barra-h): o último cartão nunca fica por baixo dela */
+  .cm-lado{grid-column:2;grid-row:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:var(--mini-barra-h,72px)}
+  .cm-mini{display:grid}
+}
+.cm-thread,.cm-resumo{touch-action:pan-y}
+/* #545 com a mini-barra do treino, o 1º tela (cabeçalho, abas e resumo) cabe acima dela com a página no topo em 390 × 844: o respiro entre eles encolhe 8 px.
+   O fim da conversa já reserva --mini-barra-h (padding da casca em mini-barra.css + .cm-fim-tela). */
+@media (max-width:959px){.app:has(>.minibar) .cm-cab{margin-bottom:var(--sp-2)}}
+
+.cm-resumo{display:grid;gap:var(--sp-4)}
+.cm-res-top{display:grid;grid-template-columns:132px minmax(0,1fr);gap:var(--sp-4);align-items:center}
+.cm-res-d{display:grid;gap:var(--sp-2);min-width:0}
+.cm-res-d .kicker{margin:0;text-transform:none;letter-spacing:0}
+.cm-res-l{margin:0;font-size:14px}
+.cm-res-l b{font-size:19px;font-weight:700}
+.cm-res-k{display:grid;gap:6px}
+.cm-res-falta{margin:0}
+.cm-pref{display:grid;gap:var(--sp-2)}
+.cm-pref-cab{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
+.cm-h{margin:0;font-size:16px;font-weight:700;line-height:1.2}
+.cm-pref-seg{flex:none}
+.cm-cols{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--sp-2)}
+.cm-col{width:100%;min-height:var(--alvo);height:88px;display:grid;grid-template-rows:20px 40px 16px;gap:4px;justify-items:center;align-items:end;padding:2px 0;border:0;border-radius:var(--r-btn);background:none;color:var(--txt);cursor:pointer;touch-action:manipulation;transition:transform var(--t-press) var(--mola-press)}
+.cm-col:active{transform:scale(.96)}
+.cm-col:focus-visible{outline:3px solid var(--foco);outline-offset:-2px}
+.cm-col-v{font-size:16px;font-weight:700;line-height:20px;align-self:start}
+.cm-col-tri{width:min(70%,40px);height:40px;display:flex;align-items:flex-end;border-radius:8px;border:1.5px solid transparent}
+.cm-col-tri i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:var(--acc)}
+.cm-col.vazio .cm-col-tri{border:1.5px dashed var(--borda-ctrl)}
+.cm-col.vazio .cm-col-v,.cm-col.vazio .cm-col-n{color:var(--sub)}
+.cm-col.nao .cm-col-tri{border:1.5px solid var(--borda-ctrl)}
+.cm-col.est .cm-col-tri i{background:repeating-linear-gradient(135deg,var(--acc) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.cm-col-n{color:var(--sub)}
+.cm-col.nao .cm-col-tri{border:1.5px solid var(--borda-ctrl)}
+.cm-col.est .cm-col-tri i{background:repeating-linear-gradient(135deg,var(--acc) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.cm-col-n{font-size:13px;line-height:16px;font-weight:600;color:var(--sub);white-space:nowrap}
+.cm-mini .dias{margin-top:var(--sp-2)}
+/* #545 mini-cartões de 7 dias: o título e o botão da tabela na 1ª linha, o valor e a meta ocupam a largura toda (nada de título em 3 linhas) */
+.cm-mini .gr-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--sp-2);row-gap:2px;align-items:center}
+.cm-mini .gr-tit{display:contents}
+.cm-mini .gr-tit .kicker{grid-column:1;grid-row:1;margin:0;overflow-wrap:anywhere}
+.cm-mini .gr-bts{grid-column:2;grid-row:1}
+.cm-mini .gr-val,.cm-mini .gr-tit .sub{grid-column:1/-1;margin:0}
+.cm-mini .gr-val b{font-size:26px}
+.cm-mini-cab{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
+
+/* faixa compacta: vidro da camada de controle, aparece quando o resumo sai da tela */
+.cm-fixo{position:fixed;z-index:20;top:calc(env(safe-area-inset-top,0px) + var(--sp-3));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:var(--sp-3);min-height:var(--alvo);max-width:calc(100% - var(--margem) * 2);padding:0 var(--sp-3);border-radius:var(--r-chip);border:1px solid var(--borda);color:var(--txt);font-size:15px;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+.cm-fixo:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.cm-fixo .num{font-weight:400}
+.cm-fixo b{font-weight:700}
+.cm-fixo .cm-anel{flex:none}
+.cm-fixo .cm-mc-trilho{stroke:var(--g-trilho)}
+
+/* #529 troca de dia seca (como no preview): nada desliza, nada re-entra, o anel não enche de novo. Só a faixa compacta entra (200 ms) */
+@media (prefers-reduced-motion:no-preference){
+  .cm-fixo{animation:cm-fixo-entra 200ms cubic-bezier(.2,.8,.2,1) both}
+}
+@keyframes cm-fixo-entra{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* aba Semana e aba Alimentos: cartões do tamanho do conteúdo (sem esticar para a altura da linha) */
+.cm-sem{align-items:start;grid-auto-rows:auto}
+.cm-ali{display:grid;gap:var(--gap-cartao,var(--sp-4));max-width:760px}
+.cm-sem .cartao,.cm-ali .cartao{display:grid;gap:var(--sp-3);align-content:start}
+.cm-sem .painel-cab,.cm-sem .painel-acoes{margin:0}
+.cm-sem .big{margin:0;font-size:28px}
+.cm-sem p,.cm-ali p,.cm-ali h2{margin:0}
+.cm-sem-ref{display:grid;grid-template-columns:72px minmax(0,1fr) 44px;gap:var(--sp-2);align-items:center;font-size:14px}
+.cm-sem-ref>span:last-child{text-align:right}
+.cm-ali-lista{display:grid}
+.cm-ali-lista .linha{padding-inline:0}

@@ -252,7 +252,7 @@ Motivos de troca são registrados (ocupado / dor / não gostei / sem aparelho) �
 - **Deload**: fim do mesociclo ou ≥ 3 exercícios estagnados ou prontidão baixa por 2 semanas → semana com metade das séries, mesma carga.
 
 ### 4.5 Ajuste de volume por feedback (estilo RP / MyFit)
-Depois de cada músculo trabalhado no treino, 2 toques: **pump** (0–2) e, na sessão seguinte, **dor muscular residual** (0–3). Mais o desempenho (bateu as reps?).
+Depois de cada músculo trabalhado no treino, 2 toques: **pump** (5 níveis: muito fraco, fraco, normal, forte, muito forte; #251) e, na sessão seguinte, **dor muscular residual** (0–3). Mais o desempenho (bateu as reps?).
 
 | Dor residual \ Desempenho | Melhorou | Manteve | Piorou |
 |---|---|---|---|
@@ -353,7 +353,7 @@ meta_kcal = gasto_novo + superavit(ritmo escolhido)         // lento +100 · mod
 | Antes do treino | Sono · energia · dor articular (1–5) | 3 toques | prontidão → reduz volume do dia se ≤ 2 |
 | Por série | kg · reps · RIR | linha pré-preenchida, só confirma | progressão |
 | Por exercício (opcional) | Dor na articulação? Gostou? | 👍/👎 + ícone de dor | troca de exercício |
-| Por músculo, fim do treino | Pump (0–2) | 1 toque | ajuste de volume |
+| Por músculo, fim do treino | Pump (5 níveis: muito fraco … muito forte; #251) | 1 toque | ajuste de volume |
 | Próximo treino do músculo | Ainda dolorido? (0–3) | 1 toque | ajuste de volume |
 | Fim do treino | Dificuldade geral (1–10) · duração real | auto + 1 toque | duração/volume |
 | Diário | Peso · fome · "comi menos/normal/mais" · proteína | 15 s | dieta adaptativa |
@@ -569,7 +569,8 @@ TREINO ATIVO
 │  3     9×14      10    __    _  ☐ │
 │  4     9×13      10    __    _  ☐ │
 │ ⏱ Descanso 1:12 ━━━━━━━━━░░       │
-│ Pump? ( 0 )( 1 )( 2 )             │
+│ Pump? muito fraco · fraco         │
+│ normal · forte · muito forte      │
 │ ‹ anterior            próximo ›   │
 └──────────────────────────────────┘
 ⇄ = Trocar → 3 cartões de substituto (só hoje / definitivo)

@@ -105,6 +105,14 @@ test("'não lembro' vira estimativa (média da refeição no histórico; sem his
   assert.ok(estimativaRefeicao("lanche", [{ meal: "lanche", kcal: null }]) > 0);
 });
 
+test("#264 bebida não é registro da refeição: não cobre o jantar no recap nem entra na média do \"Não lembro\"", () => {
+  const FDS: RecapPeriodo = { kind: "fds", from: "2026-11-20", to: "2026-11-22" };
+  const so = [{ date: "2026-11-20", meal: "jantar" as const, bebida: true }];
+  assert.deepEqual(refeicoesFaltando(FDS, so)[0], { date: "2026-11-20", meals: ["jantar"] }, "a cerveja sozinha não preenche o jantar");
+  assert.deepEqual(refeicoesFaltando(FDS, [...so, { date: "2026-11-20", meal: "jantar" as const }])[0]?.date, "2026-11-21", "com o prato, o jantar está feito");
+  assert.equal(estimativaRefeicao("jantar", [{ meal: "jantar", kcal: 800 }, { meal: "jantar", kcal: 150, bebida: true }]), 800);
+});
+
 test("fds todo registrado → 1 tela de confirmação; com dia em branco → recap completo; mês → curto", () => {
   const todos = [FRI, SAT, SUN].map((date) => ({ date, checkin: date !== FRI, checkout: true }));
   assert.equal(recapModo(FDS, todos), "confirmar");

@@ -43,9 +43,11 @@ export class No {
   hasAttribute(k: string) { return k in this.attrs; }
   addEventListener(t: string, f: Ouvinte) { (this.ouvintes[t] ??= []).push(f); }
   removeEventListener(t: string, f: Ouvinte) { this.ouvintes[t] = (this.ouvintes[t] ?? []).filter((x) => x !== f); }
-  dispatch(type: string): void {
-    const e = { type, target: this as No, currentTarget: this as No, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  /** `extra` entra no evento (ex.: `{ key: "Enter", shiftKey: false, isComposing: false }` num keydown). Devolve o evento. */
+  dispatch(type: string, extra: Record<string, unknown> = {}) {
+    const e = { type, target: this as No, currentTarget: this as No, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...extra };
     for (const f of this.ouvintes[type] ?? []) f.call(this, e);
+    return e;
   }
   click() { if (!this.hasAttribute("disabled")) this.dispatch("click"); }
   focus() { /* sem foco no teste */ }
@@ -54,6 +56,12 @@ export class No {
   porClasse(cls: string) { return this.todos().filter((e) => e.className.split(/\s+/).includes(cls)); }
 }
 
+/** #402 classList mínimo do <html> (a folha marca "folha-on" ao abrir). */
+const classesDe = (c: Set<string>) => ({
+  add: (...n: string[]) => n.forEach((x) => c.add(x)), remove: (...n: string[]) => n.forEach((x) => c.delete(x)), contains: (n: string) => c.has(n),
+  toggle: (n: string, on?: boolean) => { const liga = on ?? !c.has(n); if (liga) c.add(n); else c.delete(n); return liga; },
+});
+
 /** Instala `document`, `location`, `localStorage` e companhia. `hash` é a rota inicial. */
 export function instalarNavegador(hash = "#hoje") {
   const g = globalThis as Record<string, any>;
@@ -61,11 +69,11 @@ export function instalarNavegador(hash = "#hoje") {
     createElement: (t: string) => new No(1, t.toLowerCase()),
     createElementNS: (ns: string, t: string) => new No(1, t, ns),
     createTextNode: (d: string) => Object.assign(new No(3, "#text"), { data: String(d) }),
-    body: new No(1, "body"), documentElement: Object.assign(new No(1, "html"), { dataset: {} }),
+    body: new No(1, "body"), documentElement: Object.assign(new No(1, "html"), { dataset: {}, classList: classesDe(new Set<string>()) }),
     activeElement: null, addEventListener() {}, removeEventListener() {}, hidden: false,
   };
   const mem = new Map<string, string>();
-  const loc = { protocol: "http:", search: "", hash, pathname: "/", href: `http://localhost:8791/${hash}`, origin: "http://localhost:8791" };
+  const loc = { protocol: "http:", search: "", hash, pathname: "/", href: `http://localhost:8791/${hash}`, origin: "http://localhost:8791", reload() { /* #360 o 409 conta_mudou recarrega o app: no teste, nada */ } };
   Object.assign(g, {
     document: doc, location: loc,
     localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, String(v)), removeItem: (k: string) => void mem.delete(k), clear: () => mem.clear() },

@@ -1,10 +1,11 @@
 // #81 Ferramentas de treino, personalização e leitura do MCP. Só chamam a lógica que o app já usa (semana.ts, saveProfile,
 // alternativas da #74, planDay): nenhuma regra nova aqui. Respostas compactas (IDs + números) e paginadas.
-import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
+import { EXERCISE_BY_ID, MUSCLES, SESSOES_PARA_SUBIR, MUSCLE_IDS, SEGUNDOS_MAX, SEGUNDOS_MIN, alternativas, alternativasDoMusculo, topAlternativas, ehIdPersonalizado, erroSerie, fmtSerie, medidaDe, divisoesDe, ehLivre, paginar, pumpPorMusculo, pumpRotulo, resumoTreinoAtual, validarTreinoAtual } from "@ciclo/core";
 import type { MuscleId, WeekDay } from "@ciclo/core";
 import type { Env } from "./env.ts";
-import { HttpError, date, int, str } from "./http.ts";
-import { EMPTY_MSG, buildDayInput, getProfile, rawProfile, saveProfile, weekState } from "./db.ts";
+import { GYM_ID, HttpError, date, int, str } from "./http.ts";
+import { EMPTY_MSG, buildDayInput, getProfile, parse, porLocalDe, rawProfile, saveProfile, sessoesDeCarga, weekState } from "./db.ts";
+import { cargaSugerida, faixasDoDia } from "./carga-sugerida.ts";
 import { aplicarNaSemana, dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { confirmar, criarPrevia } from "./mcp-previa.ts";
 import { aprovacaoDe, salvarAprovacao } from "./mcp-comida.ts";
@@ -187,20 +188,22 @@ async function treinoAtual(env: Env, uid: string) {
   };
 }
 
-const TIPOS_HIST = ["series", "cargas", "medidas", "comida"] as const;
+const TIPOS_HIST = ["series", "cargas", "medidas", "comida", "pump"] as const;
 async function historico(a: Args, env: Env, uid: string) {
   const ate = a.ate ? date(a.ate, "ate") : today(), de = a.de ? date(a.de, "de") : addDays(ate, -27);
   if (de > ate || de < addDays(ate, -92)) throw new HttpError(400, "período de até 92 dias (de ≤ ate)");
   const lim = int(a.limite, "limite", 1, 50, false) ?? 30;
   const tipo = a.tipo as (typeof TIPOS_HIST)[number];
   const ex = a.exercicioId == null ? null : str(a.exercicioId, "exercicioId", 80);
+  const gym = str(a.gymId, "gymId", 40, false) ?? null; // #248 só as sessões dessa academia
+  if (gym != null && !GYM_ID.test(gym)) throw new HttpError(400, "gymId inválido");
   let linhas: unknown[];
   if (tipo === "series") {
-    linhas = (await env.DB.prepare(`SELECT s.date, l.exercise_id AS ex, l.set_no AS n, l.kg, l.reps, l.segundos AS seg, l.rir FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
-      WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND (?4 IS NULL OR l.exercise_id = ?4) ORDER BY s.date DESC, l.created_at LIMIT 600`).bind(uid, de, ate, ex).all()).results;
+    linhas = (await env.DB.prepare(`SELECT s.date, l.exercise_id AS ex, s.gym_id AS academia, l.set_no AS n, l.kg, l.reps, l.segundos AS seg, l.rir FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
+      WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND (?4 IS NULL OR l.exercise_id = ?4) AND (?5 IS NULL OR s.gym_id = ?5) ORDER BY s.date DESC, l.created_at LIMIT 600`).bind(uid, de, ate, ex, gym).all()).results;
   } else if (tipo === "cargas") {
-    linhas = (await env.DB.prepare(`SELECT s.date, l.exercise_id AS ex, MAX(l.kg) AS kgMax, MAX(l.reps) AS repsMax, MAX(l.segundos) AS segMax, COUNT(*) AS series FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
-      WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND (?4 IS NULL OR l.exercise_id = ?4) GROUP BY s.date, l.exercise_id ORDER BY s.date DESC LIMIT 600`).bind(uid, de, ate, ex).all()).results;
+    linhas = (await env.DB.prepare(`SELECT s.date, l.exercise_id AS ex, s.gym_id AS academia, MAX(l.kg) AS kgMax, MAX(l.reps) AS repsMax, MAX(l.segundos) AS segMax, COUNT(*) AS series FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
+      WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 AND (?4 IS NULL OR l.exercise_id = ?4) AND (?5 IS NULL OR s.gym_id = ?5) GROUP BY s.date, l.exercise_id, s.gym_id ORDER BY s.date DESC LIMIT 600`).bind(uid, de, ate, ex, gym).all()).results;
   } else if (tipo === "medidas") {
     const [m, p] = await env.DB.batch([
       env.DB.prepare("SELECT date, arm_cm AS braco, waist_cm AS cintura, shoulder_cm AS ombro FROM measurement WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 ORDER BY date DESC").bind(uid, de, ate),
@@ -209,11 +212,31 @@ async function historico(a: Args, env: Env, uid: string) {
     const by = new Map<string, Record<string, unknown>>();
     for (const r of [...(m.results as Record<string, unknown>[]), ...(p.results as Record<string, unknown>[])]) by.set(r.date as string, { ...(by.get(r.date as string) ?? {}), ...r });
     linhas = [...by.values()].sort((x, y) => String(y.date).localeCompare(String(x.date)));
+  } else if (tipo === "pump") {
+    // #279 por treino com pump: o rótulo de cada músculo (nunca o valor); valor fora dos 5 níveis some. O filtro do pump vem antes
+    // do limite (sessão sem pump não ocupa vaga) e a paginação é a de sempre (`proximo`).
+    const r = await env.DB.prepare(`SELECT date, feedback FROM session WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND json_valid(feedback) AND json_type(feedback, '$.pump') = 'object'
+      ORDER BY date DESC, started_at DESC LIMIT 600`).bind(uid, de, ate).all<{ date: string; feedback: string }>();
+    linhas = r.results.map((x) => {
+      const por = pumpPorMusculo([parse<unknown>(x.feedback, null)]);
+      return { date: x.date, pump: Object.fromEntries(Object.entries(por).map(([m, vs]) => [m, pumpRotulo(vs![0])])) };
+    }).filter((x) => Object.keys(x.pump).length);
   } else {
     linhas = (await env.DB.prepare(`SELECT date, COUNT(*) AS registros, ROUND(SUM(COALESCE(kcal, 0))) AS kcal, ROUND(SUM(COALESCE(protein, 0))) AS proteina FROM food_log
       WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} GROUP BY date ORDER BY date DESC`).bind(uid, de, ate).all()).results; // #247
   }
-  return { tipo, de, ate, ...paginar(linhas, a.cursor, lim) };
+  if (tipo === "series" || tipo === "cargas") linhas = await marcarPorAcademia(env, uid, linhas as { ex: string }[]);
+  // #249 com um exercício nas cargas: a próxima carga pela regra do app, só com sessões terminadas até `ate`, na faixa do treino de `ate`
+  // (a da tela; sem ele, a do catálogo), na academia pedida ou na da última sessão. `academia` diz a que local a carga vale.
+  const sugestao = tipo === "cargas" && ex
+    ? cargaSugerida(ex, (await sessoesDeCarga(env, uid, [ex], ate)).get(ex) ?? [], gym ?? undefined, await faixasDoDia(env, uid, ate)) : null;
+  return { tipo, de, ate, ...(sugestao ? { proximaCarga: sugestao } : {}), ...paginar(linhas, a.cursor, lim) };
+}
+/** #248 `porAcademia: true` nas linhas de máquina e polia: a carga só vale na academia da linha (`academia`; null = sem academia). */
+async function marcarPorAcademia(env: Env, uid: string, linhas: { ex: string }[]) {
+  const ids = [...new Set(linhas.map((l) => l.ex))], locais = new Set<string>();
+  for (let i = 0; i < ids.length; i += 20) for (const x of (await porLocalDe(env, uid, ids.slice(i, i + 20))).locais) locais.add(x); // mapaPersonalizados aceita 20 por vez
+  return linhas.map((l) => (locais.has(l.ex) ? { ...l, porAcademia: true } : l));
 }
 
 export const TOOLS_TREINO: Tool[] = [
@@ -280,8 +303,8 @@ export const TOOLS_TREINO: Tool[] = [
   },
   {
     name: "ciclo_historico", readOnly: true,
-    description: "Histórico paginado por período (padrão: últimas 4 semanas; até 92 dias): series (cada série: data, ID, kg, reps ou seg, RIR), cargas (por dia e exercício: kg, reps e seg máximos), medidas (braço, cintura, ombro e peso) ou comida (totais por dia). Filtro exercicioId em series/cargas. Use `proximo` como cursor.",
-    inputSchema: obj({ tipo: { type: "string", enum: TIPOS_HIST }, de: S.date, ate: S.date, exercicioId: { type: "string", pattern: EX_RE }, limite: { type: "integer", minimum: 1, maximum: 50 }, cursor: { type: "string", maxLength: 6 } }, ["tipo"]),
+    description: "Histórico paginado por período (padrão: últimas 4 semanas; até 92 dias): series (cada série: data, ID, kg, reps ou seg, RIR), cargas (por dia e exercício: kg, reps e seg máximos), medidas (braço, cintura, ombro e peso), comida (totais por dia) ou pump (por treino: o pump por músculo em rótulo, muito fraco…muito forte). Filtros exercicioId e gymId (academia) em series/cargas; cargas com exercicioId traz `proximaCarga` ({kg, reps, sobe, motivo, academia, porAcademia}: a regra do app, só sobe com o topo confirmado em " + SESSOES_PARA_SUBIR + " treinos seguidos terminados, na mesma carga e academia; só conta sessão até `ate`; `academia` = onde a carga vale). Cada linha traz `academia` (id; null = sem academia); `porAcademia: true` (máquina e polia) = a carga só vale naquela academia, não compare com a de outra. Halter, barra, peso do corpo e elástico valem em qualquer lugar. Use `proximo` como cursor.",
+    inputSchema: obj({ tipo: { type: "string", enum: TIPOS_HIST }, de: S.date, ate: S.date, exercicioId: { type: "string", pattern: EX_RE }, gymId: { type: "string", maxLength: 40 }, limite: { type: "integer", minimum: 1, maximum: 50 }, cursor: { type: "string", maxLength: 6 } }, ["tipo"]),
     run: historico,
   },
 ];

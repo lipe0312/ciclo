@@ -8,9 +8,11 @@ import { EXB, profileChanged, salvarPerfil } from "../../lib/store/regras.ts";
 import { SERVER, send } from "../../lib/api/index.ts";
 import { go } from "../../lib/roteador/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
-import { img } from "../../lib/util.ts";
+import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { regenerar } from "../semana/estado.ts";
 import "./treino-atual.css";
+import { BotaoPerigo, useDoisToques } from "../conta/dois-toques.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 type G = C.GrupoTreino;
 const TOPO = 8; // exercícios por grupo antes do "Ver todos"
@@ -37,7 +39,7 @@ function addExercicio(d: C.DivisaoAtual, id: string) {
 }
 function addLivre(d: C.DivisaoAtual, texto: string, g: G): boolean {
   const nome = C.textoLivreValido(texto, C.TREINO_ATUAL_LIM.livre);
-  if (!nome) { toast(`Use de 2 a ${C.TREINO_ATUAL_LIM.livre} letras, sem < >`); return false; }
+  if (!nome) { toast(`Use de 2 a ${C.TREINO_ATUAL_LIM.livre} letras, sem < >`, "erro"); return false; }
   if (d.exercicios.some((x) => C.ehLivre(x) && C.norm(x.nome) === C.norm(nome))) return true;
   if (d.exercicios.length >= C.TREINO_ATUAL_LIM.exercicios) { toast(`Até ${C.TREINO_ATUAL_LIM.exercicios} exercícios por treino`); return false; }
   d.exercicios.push({ nome, grupo: g }); salvar(); return true;
@@ -56,7 +58,7 @@ function DigiteVoce({ d, g, uid }: { d: C.DivisaoAtual; g: G; uid: string }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (mostra) ref.current?.focus(); }, [mostra]);
   if (!mostra) return <button type="button" class="ta-digite" onClick={() => setMostra(true)}>Não achou? Digite você mesmo</button>;
-  const sug = C.buscarExercicioAtual(q, 6);
+  const sug = C.buscarExercicioAtual(q, matchMedia("(max-width:480px)").matches ? 3 : 6); // #432 no celular, 3 sugestões (Hick)
   const livre = C.textoLivreValido(q, C.TREINO_ATUAL_LIM.livre);
   const exato = sug.some((e) => C.norm(e.nm) === C.norm(q));
   const opcoes: ({ tipo: "ex"; ex: C.Exercise } | { tipo: "livre"; nome: string })[] = [...sug.map((ex) => ({ tipo: "ex" as const, ex })), ...(livre && !exato ? [{ tipo: "livre" as const, nome: livre }] : [])];
@@ -96,7 +98,7 @@ function Grupo({ d, g, idx }: { d: C.DivisaoAtual; g: G; idx: number }) {
     <h3>{C.GRUPO_TREINO_NM[g]} <span class="tiny sub num">{n ? `${n} escolhido${n > 1 ? "s" : ""}` : "toque nos que você faz"}</span></h3>
     <div class="ta-grid">{vis.map((e) => { const on = marcado(e.id), parte = C.partePrincipal(e);
       return <button type="button" key={e.id} class="ta-ex" aria-pressed={on} onClick={() => on ? tirar(d, d.exercicios.find((x) => !C.ehLivre(x) && x.id === e.id)!) : addExercicio(d, e.id)}>
-        <img src={img(e.id)} alt="" loading="lazy" width={40} height={40} /><span><b>{e.nm}</b>{parte && <small>{C.parteCurta(parte)}</small>}</span></button>; })}</div>
+        <SemFoto size={40} /><span><b>{e.nm}</b>{parte && <small>{C.parteCurta(parte)}</small>}</span></button>; })}</div>
     {!todos && lista.length > vis.length && <button type="button" class="ta-digite" onClick={() => { expandidos.add(chave); commit(); }}>Ver todos de {C.GRUPO_TREINO_NM[g]} ({lista.length})</button>}
     <DigiteVoce d={d} g={g} uid={`ta-${idx}-${g}`} />
   </section>;
@@ -130,11 +132,10 @@ function Divisao({ d, idx, onRemover }: { d: C.DivisaoAtual; idx: number; onRemo
         <div class="ta-item-nm"><b>{nomeEx(it)}</b>
           <span class="tiny sub">{C.ehLivre(it) ? <><span class="badge">personalizado</span> {C.GRUPO_TREINO_NM[it.grupo]}</> : (() => { const p = C.partePrincipal(EXB[it.id] ?? {}); return p ? C.parteCurta(p) : ""; })()}</span></div>
         {!C.ehLivre(it) && <ComoFaz it={it} />}
-        <button type="button" class="btn ghost sm ta-x" aria-label={`Tirar ${nomeEx(it)}`} onClick={() => tirar(d, it)}><Icon id="x" /></button>
+        <Botao v="texto" cls="ta-x" aria-label={`Tirar ${nomeEx(it)}`} onClick={() => tirar(d, it)}><Icon id="x" /></Botao>
       </div>)}</div>}
-    <button type="button" class="btn full" style="margin-top:14px" disabled={gravando || !d.exercicios.length}
-      onClick={async () => { setGravando(true); try { if (await salvarTreino(d.nome)) { setSalvo(d.nome); setTimeout(() => setSalvo(null), 3000); } } finally { setGravando(false); } }}><Icon id="check" />{gravando ? "Salvando…" : salvo === d.nome ? `${d.nome} salvo` : `Concluir ${d.nome}`}</button>
-    <button type="button" class="btn ghost sm" style="margin-top:14px" onClick={onRemover}>Remover este treino</button>
+    <Botao cheio style="margin-top:14px" disabled={gravando || !d.exercicios.length} onClick={async () => { setGravando(true); try { if (await salvarTreino(d.nome)) { setSalvo(d.nome); setTimeout(() => setSalvo(null), 3000); } } finally { setGravando(false); } }}><Icon id="check" />{gravando ? "Salvando…" : salvo === d.nome ? `${d.nome} salvo` : `Concluir ${d.nome}`}</Botao>
+    <BotaoPerigo cls="ghost sm" rotulo="Remover este treino" armado="Toque de novo para remover" aviso={d.exercicios.length ? "Os exercícios deste treino saem junto." : undefined} onConfirmar={onRemover} />
   </div>;
 }
 
@@ -166,13 +167,11 @@ export default function TreinoAtual() {
     setAba(tt.divisoes.length - 1); salvar();
   };
   const sim = () => { if (!divs.length) novaDivisao(); };
-  const nao = () => {
-    if (divs.some((x) => x.exercicios.length) && !confirm("Apagar os treinos que você cadastrou?")) return;
-    S.profile.treinoAtual = { divisoes: [] }; salvar();
-  };
+  const naoD = useDoisToques();
+  const temExercicio = divs.some((x) => x.exercicios.length);
+  const nao = () => { S.profile.treinoAtual = { divisoes: [] }; salvar(); };
   const remover = () => {
     if (!t || !d) return;
-    if (d.exercicios.length && !confirm(`Remover "${d.nome}"?`)) return;
     t.divisoes = t.divisoes.filter((x) => x !== d); setAba(Math.max(0, i - 1)); salvar();
   };
   const refazer = async () => {
@@ -187,7 +186,7 @@ export default function TreinoAtual() {
     <p class="small sub">Sem cadastro, a geração funciona igual; com ele, entram primeiro os exercícios que você já faz.</p>
     {(!jaRespondeu || (resposta === "nao" && S.profile.level !== 0)) && <><span class="f" style="margin-top:14px">Você já treina?</span>
     <div class="opts two">
-      <button type="button" class="opt big" aria-pressed={resposta === "nao"} onClick={nao}><b>Não, estou começando</b><span>o app escolhe os mais eficientes e comuns</span></button>
+      <button type="button" class="opt big" aria-pressed={resposta === "nao"} onKeyDown={naoD.semRepeticao} onClick={() => { if (!temExercicio || naoD.toque()) nao(); }}><b>{naoD.armado ? "Toque de novo: apaga os treinos cadastrados" : "Não, estou começando"}</b><span>{naoD.armado ? "Sem volta. Ou espere 3 s para cancelar." : "o app escolhe os mais eficientes e comuns"}</span></button>
       <button type="button" class="opt big" aria-pressed={resposta === "sim"} onClick={sim}><b>Sim</b><span>conte os treinos que você já faz</span></button>
     </div></>}
     {resposta === "nao" && <div class="note" style="margin-top:12px"><Icon id="info" /><span>Sem problema: o gerador escolhe os exercícios que mais trabalham cada parte do músculo e, no empate, os mais comuns na academia.</span></div>}
@@ -200,7 +199,7 @@ export default function TreinoAtual() {
     </>}
     <div class="ta-cta">
       <p class="tiny sub" role="status">{resposta === "sim" ? `${divs.length} treino${divs.length > 1 ? "s" : ""} · ${total} exercício${total === 1 ? "" : "s"} · salva sozinho a cada toque` : "Salva sozinho a cada toque."}</p>
-      {resposta && <button type="button" class="btn pri full" disabled={busy} onClick={refazer}><Icon id="cycle" />{busy ? "Refazendo…" : "Salvar e refazer a semana"}</button>}
+      {resposta && <Botao v="pri" cheio disabled={busy} onClick={refazer}><Icon id="cycle" />{busy ? "Refazendo…" : "Salvar e refazer a semana"}</Botao>}
     </div>
   </div>;
 }

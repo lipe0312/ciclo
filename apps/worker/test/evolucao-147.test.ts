@@ -49,7 +49,8 @@ test("evolução: só a própria conta (falha se qualquer consulta perder o filt
   assert.deepEqual(e.refeicoes, [{ date: addDays(HOJE, -6), meal: null, kcal: 120, prot: 0 }, { date: addDays(HOJE, -2), meal: "almoco", kcal: 810, prot: 40 }]);
   assert.deepEqual(e.agua, [{ date: addDays(HOJE, -1), litros: 2.1 }]);
   assert.deepEqual(e.alcool.sort((x: any, y: any) => (x.date < y.date ? -1 : 1)), [{ date: addDays(HOJE, -6), alcohol: true, ml: 150, kcal: 120, estimado: false }, { date: addDays(HOJE, -1), alcohol: true, ml: null, kcal: null, estimado: false }]);
-  assert.deepEqual(e.presenca, [{ date: addDays(HOJE, -4), status: "nao_fui" }]);
+  // #199 o "Treinou? Não" do checkout é a própria presença (fonte única)
+  assert.deepEqual(e.presenca.sort((x: any, y: any) => (x.date < y.date ? -1 : 1)), [{ date: addDays(HOJE, -4), status: "nao_fui" }, { date: addDays(HOJE, -1), status: "nao_fui" }]);
   assert.deepEqual(e.cardio, [{ date: addDays(HOJE, -7), minutes: 25 }]);
   assert.deepEqual(e.sono, [{ date: addDays(HOJE, -3), horas: 7 }]);
   assert.deepEqual(e.naoComi, [{ date: addDays(HOJE, -2), meal: "cafe" }]);

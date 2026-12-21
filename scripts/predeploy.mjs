@@ -19,16 +19,33 @@ const PLACEHOLDER_RE = /^0{8}-/;
 /** #174 KEK_V1..KEK_V9 são secret: em `vars` (git) nunca contam como cumpridas. */
 const KEKS = Array.from({ length: 9 }, (_, i) => `KEK_V${i + 1}`);
 
+/** #230 (ADR-0018): os 4 bindings de limite na borda, com os valores finais, period 60 e namespace_id próprio; ENVIRONMENT local/dev/test recusado. */
+export const LIMITES_BORDA = { RL_IP: 120, RL_AUTH: 20, RL_CONTA: 300, RL_SRV: 600 };
+export function limitesBordaProblems(c, rotulo) {
+  const p = [];
+  for (const [name, limit] of Object.entries(LIMITES_BORDA)) {
+    const b = (c.ratelimits ?? []).find((r) => r.name === name);
+    if (!b) { p.push(`${rotulo}: binding de limite ${name} ausente (ratelimits não é herdado; ADR-0018)`); continue; }
+    if (b.simple?.limit !== limit || b.simple?.period !== 60) p.push(`${rotulo}: ${name} precisa ser ${limit}/60 s`);
+    if (!/^\d+$/.test(String(b.namespace_id ?? ""))) p.push(`${rotulo}: ${name} sem namespace_id numérico`);
+  }
+  const ids = (c.ratelimits ?? []).map((r) => r.namespace_id);
+  if (new Set(ids).size !== ids.length) p.push(`${rotulo}: namespace_id de limite repetido`);
+  if (["development", "local", "test"].includes(c.vars?.ENVIRONMENT)) p.push(`${rotulo}: vars.ENVIRONMENT "${c.vars.ENVIRONMENT}" desligaria o limite na borda`);
+  return p;
+}
+
 /** Problemas que valem para qualquer checkout (testados no `npm test`). */
 export function staticProblems(cfg, migrations) {
   const p = [];
   const vars = cfg.vars ?? {};
-  for (const k of ["DEV_NO_AUTH", "CENARIO_NOME", "CENARIO_CTRL", "MCP_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "DEV_TUNNEL", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", ...KEKS]) if (k in vars) p.push(`wrangler.jsonc: "${k}" não pode estar em vars (dev ou segredo; use wrangler secret put)`);
+  for (const k of ["DEV_NO_AUTH", "CENARIO_NOME", "CENARIO_CTRL", "MCP_TOKEN", "ESPELHO_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "ANALYTICS_SALT", "DEV_TUNNEL", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", ...KEKS]) if (k in vars) p.push(`wrangler.jsonc: "${k}" não pode estar em vars (dev ou segredo; use wrangler secret put)`);
   try { const o = new URL(vars.PUBLIC_ORIGIN ?? ""); if (o.protocol !== "https:" || o.pathname !== "/" || o.hostname === "localhost") throw 0; } catch { p.push('wrangler.jsonc: vars.PUBLIC_ORIGIN precisa ser a origem https de produção (ex.: "https://ciclo.<conta>.workers.dev"); é a origem do passkey'); }
   if (cfg.workers_dev !== true) p.push("wrangler.jsonc: workers_dev precisa ser true (o app mora em *.workers.dev)");
   if (cfg.preview_urls !== false) p.push("wrangler.jsonc: preview_urls precisa ser false (URL de preview ficaria fora da origem do passkey)");
   const first = cfg.assets?.run_worker_first ?? [];
   for (const r of ["/api/*", "/auth/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*"]) if (!first.includes(r)) p.push(`wrangler.jsonc: assets.run_worker_first sem "${r}"`);
+  p.push(...limitesBordaProblems(cfg, "wrangler.jsonc"));
   const db = (cfg.d1_databases ?? []).find((d) => d.binding === "DB");
   if (!db || db.database_name !== "ciclo-db" || db.migrations_dir !== "migrations") p.push("wrangler.jsonc: binding DB (ciclo-db, migrations) ausente");
   if (!(cfg.r2_buckets ?? []).some((b) => b.binding === "MEDIA")) p.push("wrangler.jsonc: binding MEDIA (R2) ausente");
@@ -62,10 +79,13 @@ export function stagingProblems(cfg) {
   if (!sr2) p.push("env.staging: binding MEDIA ausente (bindings não são herdados)");
   else if (!/-staging$/.test(sr2.bucket_name ?? "") || sr2.bucket_name === prod.r2?.bucket_name) p.push("env.staging: R2 precisa ser próprio (*-staging), nunca o da produção");
   if (st.vars?.ENVIRONMENT !== "staging") p.push('env.staging: vars.ENVIRONMENT precisa ser "staging" (faixa AMBIENTE DE TESTES)');
-  for (const k of ["DEV_NO_AUTH", "DEV_TUNNEL", "MCP_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", ...KEKS, "PUBLIC_ORIGIN"]) if (k in (st.vars ?? {})) p.push(`env.staging: "${k}" não pode estar em vars`);
+  for (const k of ["DEV_NO_AUTH", "DEV_TUNNEL", "MCP_TOKEN", "ESPELHO_TOKEN", "VAPID_PRIVATE_KEY", "OWNER_EMAIL", "OWNER_SETUP_CODE", "AUTH_PEPPER", "ANALYTICS_SALT", "TURNSTILE_SECRET", "GOOGLE_CLIENT_SECRET", ...KEKS, "PUBLIC_ORIGIN"]) if (k in (st.vars ?? {})) p.push(`env.staging: "${k}" não pode estar em vars`);
   // #164: staging e produção dividem a cota grátis; no staging, no máximo 1 disparo por hora (minuto fixo, ex.: "0 * * * *")
   for (const c of st.triggers?.crons ?? []) if (!/^\d{1,2}$/.test(String(c).trim().split(/\s+/)[0] ?? "")) p.push(`env.staging: cron "${c}" dispara mais de 1 vez por hora (use "0 * * * *" ou desligue)`);
   if (st.preview_urls !== false) p.push("env.staging: preview_urls precisa ser false");
+  p.push(...limitesBordaProblems(st, "env.staging"));
+  const idsProd = new Set((cfg.ratelimits ?? []).map((r) => r.namespace_id));
+  if ((st.ratelimits ?? []).some((r) => idsProd.has(r.namespace_id))) p.push("env.staging: namespace_id de limite igual ao da produção (os contadores se dividiriam)");
   return p;
 }
 

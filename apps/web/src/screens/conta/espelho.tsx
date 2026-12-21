@@ -6,6 +6,7 @@ import { HttpError, SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { enviarEspelho, espelhoVisivel } from "./espelho-regras.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 const MAX_ENTRADA = 64 * 1024 * 1024; // só evita ler arquivo absurdo; o teto de 2 MB vale para o corpo sanitizado
 
@@ -50,11 +51,11 @@ export function CarregarEspelho() {
     <h3 style="margin-top:8px">Espelho de testes (só no staging)</h3>
     <p class="small sub">Escolha o arquivo gerado por <b>npm run espelho</b> no Mac (.espelho/espelho.json). Ele <b>substitui</b> os dados de treino, diário, medidas e comida desta conta de testes. Pede o Face ID.</p>
     <input ref={ref} id="ct-espelho" type="file" accept="application/json,.json" hidden onChange={(e) => void enviar(e.currentTarget.files?.[0])} />
-    <button type="button" class="btn full" disabled={busy} style="min-height:44px" onClick={() => ref.current?.click()}><Icon id="arrow" />{busy ? "Enviando…" : "Carregar espelho"}</button>
+    <Botao cheio disabled={busy} style="min-height:44px" onClick={() => ref.current?.click()}><Icon id="arrow" />{busy ? "Enviando…" : "Carregar espelho"}</Botao>
     {confirmando && <p class="small" role="alert" style="margin-top:8px">Apagar do staging os dados do espelho (treino, diário, medidas, comida, metas, modelos de refeição e dor)? Isso não desfaz.</p>}
     <div class="row wrapx" style="gap:8px">
-      <button type="button" class={confirmando ? "btn danger" : "btn"} disabled={busy} style="min-height:44px;flex:1" onClick={() => void limpar()}>{confirmando ? "Confirmar limpeza" : "Limpar espelho do staging"}</button>
-      {confirmando && <button type="button" class="btn ghost" style="min-height:44px" onClick={() => setConfirmando(false)}>Cancelar</button>}
+      <Botao v={confirmando ? "perigo" : "sec"} disabled={busy} style="flex:1" onClick={() => void limpar()}>{confirmando ? "Confirmar limpeza" : "Limpar espelho do staging"}</Botao>
+      {confirmando && <Botao v="texto" style="min-height:44px" onClick={() => setConfirmando(false)}>Cancelar</Botao>}
     </div>
     {msg && <div class={msg.ok ? "note" : "note entrar-erro"} role={msg.ok ? "status" : "alert"}><Icon id={msg.ok ? "check" : "warn"} />{msg.t}</div>}
   </>;

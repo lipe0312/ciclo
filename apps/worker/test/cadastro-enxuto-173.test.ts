@@ -6,12 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AUTH_TENTATIVAS, AUTH_GLOBAL } from "@ciclo/core";
 import { call } from "./fakes.ts";
-import { CAD, DONO_EMAIL, SETUP, cadastro, convite, dono, envConta, ip, registrar } from "./conta-helpers.ts";
+import { CAD, DONO_EMAIL, SETUP, cadastro, convite, dono, envConta, ip, registrar, reserva } from "./conta-helpers.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
 
 const CONFERIR = "/auth/setup/conferir";
 const conferir = (env: any, body: Record<string, unknown>, headers: Record<string, string> = ip()) => call(env, "POST", CONFERIR, { body, headers });
 const as = (env: any, cookie: string, m: string, p: string, body?: unknown) => call(env, m, p, { user: cookie, body });
-const mediana = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 test("conferir o primeiro acesso: certo → ok:true; código ou e-mail errado → a MESMA resposta ok:false, sem eco do digitado nem do configurado", async () => {
   const env = envConta();
@@ -40,13 +40,33 @@ test("conferir o primeiro acesso: certo → ok:true; código ou e-mail errado �
   assert.equal(env.DB.raw.prepare("SELECT count FROM auth_rate_limit WHERE key = 'g:setup'").get().count, errados.length);
 });
 
-test("conferir: código errado e e-mail errado levam tempo parecido (mesmo trabalho nos dois caminhos)", async () => {
-  const env = envConta();
-  const t = async (body: Record<string, unknown>) => { const t0 = performance.now(); const r = await conferir(env, body); assert.equal(r.text, '{"ok":false}'); return performance.now() - t0; };
-  const codigo: number[] = [], email: number[] = [];
-  for (let i = 0; i < 6; i++) { codigo.push(await t({ setup: `errado-errado-errado-${i}`, email: DONO_EMAIL })); email.push(await t({ setup: SETUP, email: `x${i}@exemplo.com` })); }
-  const a = mediana(codigo), b = mediana(email);
-  assert.ok(Math.abs(a - b) < Math.max(15, 0.5 * Math.max(a, b)), `medianas parecidas: código ${a.toFixed(2)} ms, e-mail ${b.toFixed(2)} ms`);
+// #204 checagem estrutural no lugar das medianas de tempo (que falhavam à toa na CI): os dois caminhos fazem o MESMO trabalho
+// (as mesmas chamadas de hash/HMAC, as mesmas leituras e escritas no banco) e respondem igual, byte a byte.
+test("conferir: código errado e e-mail errado fazem o mesmo trabalho (mesmas chamadas de cripto e de banco, mesma resposta)", async () => {
+  const sutil = crypto.subtle as any;
+  const contar = async (body: Record<string, unknown>) => {
+    const env = envConta(); // banco novo a cada caminho: o estado de partida é o mesmo
+    const usos: string[] = [];
+    const orig = { digest: sutil.digest, sign: sutil.sign, importKey: sutil.importKey };
+    const texto = (d: unknown) => { try { return new TextDecoder().decode(d as Uint8Array); } catch { return ""; } };
+    // digest do e-mail fica marcado (sem o valor): prova que a comparação do e-mail roda nos dois caminhos
+    for (const k of Object.keys(orig) as (keyof typeof orig)[]) sutil[k] = function (...a: unknown[]) { usos.push(k === "digest" && texto(a[1]).startsWith("email:") ? "digest:email" : k); return (orig[k] as Function).apply(this, a); };
+    const sqls: string[] = [], prep = env.DB.prepare;
+    env.DB.prepare = (sql: string) => { sqls.push(sql.replace(/\s+/g, " ").trim()); return prep(sql); };
+    try {
+      const r = await conferir(env, body, { "CF-Connecting-IP": "10.7.7.7" });
+      const falhas = env.DB.raw.prepare("SELECT key, falhas FROM auth_falhas ORDER BY key").all().map((x: any) => [x.key.slice(0, 2), x.falhas]);
+      const global = env.DB.raw.prepare("SELECT key, count FROM auth_rate_limit ORDER BY key").all().map((x: any) => [x.key, x.count]);
+      return { status: r.status, text: r.text, ct: r.headers.get("content-type"), usos, sqls, falhas, global };
+    } finally { Object.assign(sutil, orig); env.DB.prepare = prep; }
+  };
+  const codigo = await contar({ setup: "errado-errado-errado-0", email: DONO_EMAIL });
+  const email = await contar({ setup: SETUP, email: "x0@exemplo.com" });
+  assert.equal(codigo.text, '{"ok":false}');
+  assert.ok(codigo.usos.filter((u) => u === "digest").length >= 2, "o código digitado e o configurado passam pelo hash");
+  // o e-mail (digitado e configurado) é comparado nos DOIS caminhos: um curto-circuito (código errado → nem olha o e-mail) reprova aqui
+  for (const [nome, c] of [["código errado", codigo], ["e-mail errado", email]] as const) assert.equal(c.usos.filter((u) => u === "digest:email").length, 2, nome);
+  assert.deepEqual(email, codigo, "caminho do e-mail errado ≠ caminho do código errado");
 });
 
 test("conferir: depois que existe dono → 403 igual ao registro, mesmo com código e e-mail certos", async () => {
@@ -90,13 +110,14 @@ test("conferir: corpo que não é JSON ou campo de tipo errado é recusado sem e
 
 test("cadastro enxuto: conta por convite sem sexo e sem nascimento funciona; sem 18+ é recusada; e-mail ≠ convite, recusado", async () => {
   const env = envConta();
-  const d = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", sobrenome: "Fictícia", aceite: true, maior18: true });
+  const d = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona Fictícia", sobrenome: "Fictícia", aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao }, maior18: true });
   assert.equal(d.status, 201, JSON.stringify(d.data));
-  const semIdade = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona", sobrenome: "Fictícia", aceite: true });
+  await reserva(env, d.cookie); // #288 a administração convida com duas passkeys
+  const semIdade = await registrar(env, { setup: SETUP, email: DONO_EMAIL, nome: "Dona", sobrenome: "Fictícia", aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao } });
   assert.equal(semIdade.status, 403, "dono já existe: fechado antes de validar");
 
   const inv = (await convite(env, d.cookie, { nome: "Ana" })).data;
-  const base = { convite: inv.codigo, email: inv.email, nome: "Ana", sobrenome: "Fictícia", aceite: true };
+  const base = { convite: inv.codigo, email: inv.email, nome: "Ana", sobrenome: "Fictícia", aceite: { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao } };
   const sem18 = await registrar(env, base);
   assert.equal(sem18.status, 400); assert.equal(sem18.data.code, "cadastro"); assert.match(sem18.data.error, /18 anos/);
   const falso = await registrar(env, { ...base, maior18: false });
@@ -139,7 +160,7 @@ test("prévia do convite traz fimTestes da fase do convite (#165): com data, sem
   const r1 = await previa(sem.codigo);
   assert.equal(r1.data.fimTestes, "2099-06-30", "a data da fase do convite");
   // só a data: nada de nome, teto, cotas ou id da fase
-  assert.deepEqual(Object.keys(r1.data).sort(), ["emailMascarado", "expiresAt", "fimTestes", "nome", "por", "reset"]);
+  assert.deepEqual(Object.keys(r1.data).sort(), ["admin", "emailMascarado", "expiresAt", "fimTestes", "nome", "por", "reset"]);
   for (const vaza of ["piloto-2027", "Piloto 2027", "teto", "cota"]) assert.ok(!r1.text.includes(vaza), `sem ${vaza}`);
   // a data é a da fase DO convite, não a da fase mais nova
   env.DB.raw.prepare("INSERT INTO fase (id, nome, teto, inicio, fim_testes, aberta, cota_escritas_dia, cota_r2_mb, created_at) VALUES ('fase-ficticia-2', 'Fase 2', 50, '2099-01-01', '2100-01-31', 1, 2000, 500, ?)").run(Date.now() + 1000);
@@ -147,4 +168,16 @@ test("prévia do convite traz fimTestes da fase do convite (#165): com data, sem
   // convite inválido: o mesmo 410 de sempre, sem data
   const ruim = await previa("ABCD-EFGH-JKMN-PQRS");
   assert.equal(ruim.status, 410); assert.ok(!("fimTestes" in ruim.data));
+});
+
+test("#268 prévia do convite diz admin: true no convite de administração e false no comum", async () => {
+  const env = envConta();
+  const d = await dono(env);
+  const previa = async (codigo: string) => call(env, "POST", "/auth/convite", { body: { convite: codigo }, headers: ip() });
+  const comum = (await convite(env, d.cookie)).data;
+  assert.equal((await previa(comum.codigo)).data.admin, false);
+  const adm = await call(env, "POST", "/api/account/invites/admin", { user: d.cookie, body: { email: "adm@exemplo.com", nome: "Admin" } });
+  assert.equal(adm.status, 201, adm.text);
+  const r = await previa(adm.data.codigo);
+  assert.equal(r.status, 200, r.text); assert.equal(r.data.admin, true);
 });

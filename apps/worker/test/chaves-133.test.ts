@@ -111,10 +111,33 @@ test("GET /api/account/ia: conexão e provedores com chave ativa, só da própri
   provedorFalso();
   assert.equal((await call(env, "POST", "/api/account/chaves", { user: "bia", body: nova("deepseek", DS_B) })).status, 201);
   const b = await call(env, "GET", "/api/account/ia", { user: "bia" });
-  assert.deepEqual(b.data, { conector: "nenhum", chaves: [{ provedor: "deepseek", ativo: true, usada: false }], consumo: [] });
+  const criadaEm = env.DB.raw.prepare("SELECT criado_em FROM chave_ia").get().criado_em as number;
+  assert.deepEqual(b.data, { conector: "nenhum", chaves: [{ provedor: "deepseek", ativo: true, usada: false, criadaEm }], consumo: [] }, "#334 criadaEm: o prazo do aviso do 1º uso");
   assert.ok(!b.text.includes(DS_B));
   const a = await call(env, "GET", "/api/account/ia", { user: "ana" });
   assert.deepEqual(a.data, { conector: "nenhum", chaves: [], consumo: [] }, "a conta A não vê a chave da B");
+});
+
+test("#334 GET /api/account/ia: conectorDesde é o cadastro do token pendente da própria conta; o da outra não vaza", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  provedorFalso();
+  assert.equal((await call(env, "POST", "/api/account/chaves", { user: "bia", body: nova("deepseek", DS_B) })).status, 201);
+  const uidB = env.DB.raw.prepare("SELECT user_id FROM chave_ia").get().user_id as string;
+  await call(env, "GET", "/api/account/ia", { user: "ana" });
+  const uidA = env.DB.raw.prepare("SELECT id FROM user WHERE id <> ?").get(uidB).id as string;
+  const cria = (uid: string, id: string, hash: string, em: number) =>
+    env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(id, uid, hash, em);
+  const emA = Date.now() - 2 * 86_400_000, emB = Date.now() - 1 * 86_400_000;
+  cria(uidA, "tok-a", "a".repeat(64), emA);
+  cria(uidB, "tok-b", "b".repeat(64), emB);
+  const a = (await call(env, "GET", "/api/account/ia", { user: "ana" })).data;
+  assert.equal(a.conector, "pendente");
+  assert.equal(a.conectorDesde, emA, "a conta A vê só o cadastro do próprio token");
+  assert.equal((await call(env, "GET", "/api/account/ia", { user: "bia" })).data.conectorDesde, emB);
+  env.DB.raw.prepare("UPDATE mcp_token SET last_used_at = ? WHERE id = 'tok-a'").run(Date.now());
+  const usado = (await call(env, "GET", "/api/account/ia", { user: "ana" })).data;
+  assert.equal(usado.conector, "ativo");
+  assert.equal(usado.conectorDesde, undefined, "usado: sem prazo");
 });
 
 test("#217 usada: só depois de uma resposta bem-sucedida; chamada que falha no provedor não conta", async () => {

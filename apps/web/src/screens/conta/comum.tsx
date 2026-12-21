@@ -2,9 +2,12 @@
 import type { ComponentChildren } from "preact";
 import * as C from "@ciclo/core";
 import { SERVER, api } from "../../lib/api/index.ts";
+import { S } from "../../lib/store/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 export interface Account {
+  id?: string; // o servidor manda; a conta de administração não carrega o state, então é daqui que as telas dela sabem de quem é a preferência
   name: string | null; sobrenome: string | null; email: string | null; role: "owner" | "user"; via: string | null;
   sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null;
 }
@@ -30,11 +33,13 @@ export function Avatar({ nome, sobrenome, grande }: { nome: string | null | unde
   return <span class={`avatar${grande ? " lg" : ""}`} aria-hidden="true">{C.iniciais(nome, sobrenome)}</span>;
 }
 
-/** Cabeçalho de subtela: voltar para Conta + título. */
-export function Sub({ titulo, children }: { titulo: string; children?: ComponentChildren }) {
+/** Cabeçalho de subtela: título e, no padrão D-06 (#558), uma linha de apoio (o "‹ Conta" é o Voltar da barra do topo; #268 não repete aqui). */
+export function Sub({ titulo, sub, children }: { titulo: string; sub?: string; children?: ComponentChildren }) {
+  // com Primeiros passos pendentes a barra do topo não mostra o Voltar: o "‹ Conta" fica aqui
+  const semVoltarNoTopo = SERVER && S.onboarding === "pendente";
   return <div class="conta">
-    <a class="btn ghost conta-voltar" href="#conta"><Icon id="back" />Conta</a>
-    <h1>{titulo}</h1>
+    {semVoltarNoTopo && <Botao v="texto" cls="conta-voltar" href="#conta"><Icon id="back" />Conta</Botao>}
+    <div class="aj-tit"><h1>{titulo}</h1>{sub && <p class="sub">{sub}</p>}</div>
     {children}
   </div>;
 }

@@ -12,6 +12,10 @@ import type { LugarRascunho } from "../../lib/lugares/index.ts";
 import { SeletorDeLocal } from "./mapa.tsx";
 import { classePulso, pararPulso } from "../../lib/pulso/index.ts";
 import "./academias.css";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Barra } from "../../lib/ui/barra.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 
 /** #63 Nenhum aparelho vem marcado de fábrica (a pessoa marca o que tem; "Academia completa" marca tudo de uma vez). */
 const PRESET: Record<C.PlaceKind, string[]> = { academia: [], casa: [], hotel: [] };
@@ -49,8 +53,8 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
         onChange={(p, end) => set({ lat: p?.lat ?? null, lng: p?.lng ?? null, address: end || null })} /> },
     { id: "aparelhos", title: "O que tem aí?", sub: d.kind === "hotel" ? "Hotel começa vazio: marque só o que você viu." : "Toque nos aparelhos que existem. “Academia completa” marca tudo.", ok: true, tela: () => <>
       <div class="row wrapx" style="gap:10px"><span class="badge num">{d.equipment.length} de {C.EQUIPMENT.length}</span>
-        <button type="button" class="btn sm" onClick={() => set({ equipment: C.EQUIPMENT.map((e) => e.id) })}>Academia completa</button>
-        <button type="button" class="btn sm" onClick={() => set({ equipment: [] })}>Limpar</button></div>
+        <Botao onClick={() => set({ equipment: C.EQUIPMENT.map((e) => e.id) })}>Academia completa</Botao>
+        <Botao onClick={() => set({ equipment: [] })}>Limpar</Botao></div>
       <div class="chips" style="margin:12px 0">{EQ_CATS.filter(([k]) => k === "todos" || C.EQUIPMENT.some((e) => e.cat === k)).map(([k, n]) => <Chip key={k} on={cat === k} onClick={() => setCat(k)}>{n}</Chip>)}</div>
       <GradeAparelhos selected={d.equipment} cat={cat} onToggle={(e) => set({ equipment: d.equipment.includes(e) ? d.equipment.filter((x) => x !== e) : [...d.equipment, e] })} /></> },
     { id: "lota", soAcademia: true, title: "Quando costuma lotar?", sub: "O app evita aparelhos disputados nesses horários. Se não sabe, pule.", ok: true, tela: () => <>
@@ -60,7 +64,7 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
       const outros = DOW.map((x, k) => ({ x, k, de: d.weekdays.includes(x as C.Dow) ? lugarDoDia(x, id ?? undefined) : null })).filter((o) => o.de);
       return <>
         <div class="chips">{DOW.map((x, k) => <button type="button" key={x} class="chip tall" aria-pressed={d.weekdays.includes(x as C.Dow)} onClick={() => set({ weekdays: C.DOWS.filter((w) => (w === x ? !d.weekdays.includes(w) : d.weekdays.includes(w))) })}>{DOW_NM[k]}</button>)}</div>
-        {outros.length > 0 && <div class="note" style="margin-top:12px"><Icon id="info" /><span>{outros.map((o) => `${DOW_NM[o.k]} era de ${o.de!.name}`).join("; ")}. Ao salvar, passa a ser deste lugar.</span></div>}
+        {outros.length > 0 && <Dica estado="info" texto cls="dica-bloco">{outros.map((o) => `${DOW_NM[o.k]} era de ${o.de!.name}`).join("; ")}. Ao salvar, passa a ser deste lugar.</Dica>}
         {!d.weekdays.length && <p class="small sub" style="margin-top:10px">Nenhum dia marcado: o lugar fica disponível para escolher no dia.</p>}</>;
     } },
   ].filter((p) => (!(p as { soAcademia?: boolean }).soAcademia || d.kind === "academia") && (!so || p.id === so));
@@ -70,20 +74,20 @@ export function PassoAPasso({ inicial, onDone, onCancel, so }: PassoProps) {
   const salvar = async () => {
     setBusy(true);
     try { const g = await salvarLugar(id, d); toast(editar ? "Lugar atualizado" : "Lugar criado"); onDone(g); }
-    catch (e: any) { toast(e?.message || "Não consegui salvar"); }
+    catch (e: any) { toast(textoDoErro(e, "Não consegui salvar"), "erro"); }
     finally { setBusy(false); }
   };
   return <div class="pp lug-pp">
-    <div class="pp-top"><button type="button" class="btn" onClick={() => (step === 0 ? onCancel?.() : setI(step - 1))}><Icon id="back" />{step === 0 ? "Cancelar" : "Voltar"}</button>
+    <div class="pp-top"><Botao onClick={() => (step === 0 ? onCancel?.() : setI(step - 1))}><Icon id="back" />{step === 0 ? "Cancelar" : "Voltar"}</Botao>
       <span class="small sub num" aria-hidden="true">{step + 1} de {PASSOS.length}</span>
-      {editar && !so ? <button type="button" class="btn ghost" disabled={busy || !PASSOS[0].ok} onClick={salvar}>Salvar agora</button> : <span />}</div>
-    <div class="pp-bar" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={`width:${pct}%`} /></div>
+      {editar && !so ? <Botao v="texto" disabled={busy || !PASSOS[0].ok} onClick={salvar}>Salvar agora</Botao> : <span />}</div>
+    <Barra pct={pct} rotulo="Progresso do cadastro" />
     <h1 class="pp-q">{P.title}</h1><p class="sub pp-sub">{P.sub}</p>
     {/* #79 a tela é chamada como função: como <Tela /> (função nova a cada render) o input remontava e o teclado fechava */}
     <div class={`pp-body ${classePulso()}`}>{P.tela()}</div>
     <div class="pp-cta">{ultimo
-      ? <button type="button" class="btn pri lg full" disabled={busy || !P.ok} onClick={salvar}><Icon id="check" />{busy ? "Salvando…" : so ? "Salvar local" : editar ? "Salvar alterações" : "Salvar lugar"}</button>
-      : <button type="button" class="btn pri lg full" disabled={!P.ok} onClick={() => setI(step + 1)}>{P.id === "mapa" && d.lat == null ? "Pular" : "Continuar"}<Icon id="arrow" /></button>}
+      ? <Botao v="pri" grande cheio disabled={busy || !P.ok} onClick={salvar}><Icon id="check" />{busy ? "Salvando…" : so ? "Salvar local" : editar ? "Salvar alterações" : "Salvar lugar"}</Botao>
+      : <Botao v="pri" grande cheio disabled={!P.ok} onClick={() => setI(step + 1)}>{P.id === "mapa" && d.lat == null ? "Pular" : "Continuar"}<Icon id="arrow" /></Botao>}
       {!P.ok && <p class="tiny sub" style="text-align:center;margin-top:6px">Dê um nome ao lugar (até {C.PLACE_NAME_MAX} letras).</p>}</div>
   </div>;
 }

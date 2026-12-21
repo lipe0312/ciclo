@@ -80,6 +80,21 @@ test("homeSeries: volume por semana só dos músculos pedidos e semana vazia = 0
   assert.deepEqual(s.volume.ombro, [0, 10, 3]);
   assert.deepEqual(s.volume.biceps, [0, 0, 0]);
   assert.equal(s.volume.peito, undefined);
+  // #424 o músculo treinado fora das prioridades vai para `volumeExtra` (a Evolução por músculo lista todos), sem mexer em `volume`
+  assert.deepEqual(s.volumeExtra?.volume.peito, [0, 5, 0]);
+  assert.deepEqual(s.volumeExtra?.volume2.peito, [0, 0, 0]);
+  assert.equal(s.volumeExtra?.volume.ombro, undefined);
+});
+
+test("homeSeries #424: 2ª vez do músculo fora das prioridades e todos os exercícios com ≥ 2 semanas", () => {
+  const r = raw({ sets: [{ date: "2026-11-03", muscle: "peito", n: 4 }, { date: "2026-11-05", muscle: "peito", n: 3 }, { date: "2026-11-05", muscle: "inexistente", n: 9 }],
+    e1rm: [{ date: "2026-11-03", exerciseId: "Barbell_Curl", e1rm: 40 }, { date: "2026-11-10", exerciseId: "Barbell_Curl", e1rm: 44 }] });
+  const s = homeSeries(r, { hoje: HOJE, prioridades: ["ombro"], diasMeta: 4, semanas: 3, chave: 0 });
+  assert.deepEqual(s.volumeExtra?.volume.peito, [0, 7, 0]);
+  assert.deepEqual(s.volumeExtra?.volume2.peito, [0, 3, 0]);
+  assert.equal((s.volumeExtra?.volume as Record<string, unknown>).inexistente, undefined);
+  assert.equal(s.e1rm.length, 0);
+  assert.equal(s.e1rmTodos?.[0]?.exerciseId, "Barbell_Curl");
 });
 
 test("homeSeries: frequência 2× = % de músculos treinados em ≥ 2 dias distintos na semana", () => {

@@ -35,6 +35,7 @@ export interface InfoIa {
   /** nível do guia: detalhado (passos curtos) ou genérico (3 perguntas) */ guia: "detalhado" | "generico";
   /** onde abrir a conversa com o pedido pronto; aceita o pedido na URL? (conferir) */ abrir?: { url: string; promptNaUrl: boolean };
   celulas: Record<Exclude<AcessoIa, "nao_sei">, CelulaIa>;
+  /** #388 o plano mínimo para usar com o Ciclo (uma frase; confira na página oficial do guia) */ plano: string;
   /** "Não sei": a célula mais simples */ naoSei: Exclude<AcessoIa, "nao_sei">;
 }
 
@@ -47,6 +48,7 @@ export interface Guia { titulo: string; passos: string[]; links: LinkOficial[]; 
 export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   claude: {
     nome: "Claude", guia: "detalhado", abrir: { url: "https://claude.ai/new?q=", promptNaUrl: true }, naoSei: "gratis",
+    plano: "Grátis. Conector personalizado no próprio Claude.",
     celulas: {
       assinatura: { caminho: "conector", rotina: true, guia: "claude_conector", resumo: "conector no seu Claude", minutos: 1 },
       gratis: { caminho: "conector", guia: "claude_conector", resumo: "conector no Claude grátis", minutos: 1 },
@@ -56,6 +58,7 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   chatgpt: {
     // #140 o ChatGPT não aceita o pedido na URL: o app abre limpo (a página inicial), o pedido vai pelo Copiar
     nome: "ChatGPT", guia: "detalhado", abrir: { url: "https://chatgpt.com/", promptNaUrl: false }, naoSei: "gratis",
+    plano: "Pago (Plus). Conector no modo desenvolvedor, em beta; o grátis não aceita.",
     celulas: {
       assinatura: { caminho: "conector", beta: true, guia: "chatgpt_conector", resumo: "conector no ChatGPT (modo desenvolvedor, beta)", minutos: 2 },
       gratis: { caminho: "sugerir_alternativa", guia: "alternativa", resumo: "o ChatGPT grátis não aceita conector: teste com o Claude grátis", minutos: 1 },
@@ -64,6 +67,7 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   },
   gemini: {
     nome: "Gemini", guia: "detalhado", naoSei: "gratis",
+    plano: "Grátis. Chave do Google AI Studio no Chat do Ciclo; o conector ainda não chega ao Brasil.",
     celulas: {
       // no app do Gemini o conector personalizado ainda não chega ao Brasil: o caminho é a chave grátis do AI Studio
       assinatura: { caminho: "chave", provedorChave: "gemini", gratis: true, guia: "gemini_chave_gratis", resumo: "chave grátis do Gemini no Chat do Ciclo", minutos: 2 },
@@ -73,6 +77,7 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   },
   deepseek: {
     nome: "DeepSeek", guia: "detalhado", naoSei: "gratis",
+    plano: "Chave paga pelo uso, ou modelo grátis pelo OpenRouter.",
     celulas: {
       assinatura: { caminho: "chave", provedorChave: "deepseek", guia: "chave_deepseek", resumo: "chave da DeepSeek no Chat do Ciclo", minutos: 3 },
       gratis: { caminho: "chave", provedorChave: "openrouter", gratis: true, guia: "openrouter_gratis", resumo: "chave do OpenRouter com modelo grátis no Chat do Ciclo", minutos: 3 },
@@ -81,6 +86,7 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   },
   outra: {
     nome: "Outra IA", guia: "generico", naoSei: "gratis",
+    plano: "Precisa aceitar conector MCP remoto (URL + login). Se não, teste com o Claude grátis.",
     celulas: {
       assinatura: { caminho: "sugerir_alternativa", guia: "generico", resumo: "veja se a sua IA aceita conector; se não, teste com o Claude grátis", minutos: 2 },
       gratis: { caminho: "sugerir_alternativa", guia: "generico", resumo: "veja se a sua IA aceita conector; se não, teste com o Claude grátis", minutos: 2 },
@@ -89,6 +95,18 @@ export const PROVEDORES_IA_APP: Record<IaId, InfoIa> = {
   },
 };
 
+
+/** #388 O plano mínimo de uma IA ("Grátis. …", "Pago (Plus). …"), da tabela acima. */
+export const planoMinimoIa = (ia: IaId): string => PROVEDORES_IA_APP[ia].plano;
+
+/** #388 O pedido de teste que o guia e o "Mande para a sua IA" usam. */
+export const PEDIDO_TESTE_IA = "Use o Ciclo: qual é o meu treino de hoje?";
+
+/** #388 "Mande para a sua IA": a mensagem pronta com a URL do conector (a URL vem da origem configurada). A IA conecta e, se não puder, avisa. */
+export const mensagemMandarIa = (url: string): string =>
+  `Quero conectar o Ciclo (meu app de treino) a você. Adicione um conector MCP remoto personalizado com o nome Ciclo e esta URL: ${url}\n`
+  + "Quando abrir a tela de login do Ciclo, eu entro e toco em Permitir. Se você não conseguir adicionar o conector, me avise em vez de inventar. "
+  + `Depois de conectar, faça o teste: ${PEDIDO_TESTE_IA}`;
 
 /** A alternativa grátis recomendada: o Claude grátis (conector). Quem prefere o Chat do Ciclo: a chave grátis do Gemini. */
 export const ALTERNATIVA_GRATIS: CelulaIa = { caminho: "conector", guia: "alternativa", resumo: "Claude grátis só para testar (conector)", minutos: 2 };
@@ -190,8 +208,16 @@ export function estadoConector(tokens: readonly TokenInfo[], now: number): Estad
   return vivos.length ? "expirado" : "nenhum";
 }
 
-/** `usada`: a chave já respondeu alguma vez (usado_em). Ausente = não se sabe: conta como usada. */
-export interface ChaveResumo { provedor: ProvedorIa; ativo: boolean; usada?: boolean }
+/** #334 Cadastro (ms) do token pendente mais recente (válido e nunca usado): de onde conta o prazo do "faça o primeiro uso". */
+export function conectorDesde(tokens: readonly TokenInfo[], now: number): number | undefined {
+  if (estadoConector(tokens, now) !== "pendente") return undefined;
+  const datas = tokens.filter((t) => t.revokedAt == null && tokenValido(t, now)).map((t) => t.createdAt);
+  return datas.length ? Math.max(...datas) : undefined;
+}
+
+/** `usada`: a chave já respondeu alguma vez (usado_em). Ausente = não se sabe: conta como usada.
+ *  `criadaEm` (ms): cadastro da chave ativa mais recente do provedor; ausente = sem prazo (avisa como antes). */
+export interface ChaveResumo { provedor: ProvedorIa; ativo: boolean; usada?: boolean; criadaEm?: number }
 export interface AvisoIa { /** #217 só em "testar:": o nome da IA a usar */ ia?: string; id: string; texto: string; href: string; /** muda quando o perfil de IA muda: a dispensa de 7 dias cai na hora */ chave: string }
 export interface EstadoIa {
   estado: "nenhum" | "conector" | "chave" | "ambos";
@@ -206,6 +232,14 @@ export interface EstadoIa {
 /** Já passaram `n` dias (no fuso de São Paulo, como o `feitoEm` é gravado) desde a data AAAA-MM-DD? Data ausente/inválida: false. */
 function diasDesde(iso: string | undefined, now: number, n: number): boolean {
   if (!iso || !Number.isFinite(Date.parse(iso))) return false;
+  return diasDesdeDia(iso, now, n);
+}
+/** Mesma conta para um instante (ms) de cadastro; ausente/inválido: false (sem prazo conhecido). */
+function diasDesdeMs(ms: number | undefined, now: number, n: number): boolean {
+  if (ms == null || !Number.isFinite(ms)) return false;
+  return diasDesdeDia(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms), now, n);
+}
+function diasDesdeDia(iso: string, now: number, n: number): boolean {
   const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   return (Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${iso}T12:00:00Z`)) / 86_400_000 >= n;
 }
@@ -224,9 +258,9 @@ const satisfeito = (p: PassoIa, conector: EstadoConector, chaves: readonly Chave
   p.caminho === "conector" ? conector === "ativo"
     : p.caminho === "chave" ? chaves.some((k) => k.ativo && k.provedor === p.provedorChave)
       : false;
-/** Para o aviso (#217): a chave só resolve de vez depois de usada. */
-const resolvido = (p: PassoIa, conector: EstadoConector, chaves: readonly ChaveResumo[]) =>
-  p.caminho === "chave" ? chaves.some((k) => k.ativo && k.provedor === p.provedorChave && k.usada !== false) : satisfeito(p, conector, chaves);
+/** Para o aviso (#217): a chave só resolve de vez depois de usada, ou do prazo de 7 dias do cadastro (#334: não insiste para sempre). */
+const resolvido = (p: PassoIa, conector: EstadoConector, chaves: readonly ChaveResumo[], now: number) =>
+  p.caminho === "chave" ? chaves.some((k) => k.ativo && k.provedor === p.provedorChave && (k.usada !== false || diasDesdeMs(k.criadaEm, now, 7))) : satisfeito(p, conector, chaves);
 
 function textoPendencia(p: PassoIa): string {
   if (p.ia === "alternativa" || p.guia === "alternativa") return `Teste grátis: conecte o Ciclo ao Claude (${p.minutos} min)`;
@@ -239,7 +273,7 @@ function textoPendencia(p: PassoIa): string {
  * Estado da IA da pessoa: o que está ligado (conector, chave, ambos), o que falta e O aviso (no máximo um) que as telas
  * com "Fale com a IA" mostram. Sem perfil → "Escolha sua IA". Sem IA (sem testar) → nenhum aviso: o algoritmo segue.
  */
-export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConector, chaves: readonly ChaveResumo[], guias?: GuiasIa, now = Date.now()): EstadoIa {
+export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConector, chaves: readonly ChaveResumo[], guias?: GuiasIa, now = Date.now(), conectorCriadoEm?: number): EstadoIa {
   const temChave = chaves.some((k) => k.ativo);
   const temConector = conector === "ativo";
   const estado = temConector && temChave ? "ambos" : temConector ? "conector" : temChave ? "chave" : "nenhum";
@@ -256,7 +290,7 @@ export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConect
   else if (conector === "expirado" && usaConector) aviso = { id: "expirou", texto: "Sua conexão expirou: reconectar", href: "#perfil/ia", chave };
   else {
     // o 1º item ainda não resolvido; "sugerir alternativa" conta como resolvido quando a alternativa (conector) já está ativa
-    const p = cs.find((x) => (x.caminho === "sugerir_alternativa" ? conector !== "ativo" : !resolvido(x, conector, chaves)));
+    const p = cs.find((x) => (x.caminho === "sugerir_alternativa" ? conector !== "ativo" : !resolvido(x, conector, chaves, now)));
     if (p) {
       // #217 configurou mas ainda não usou: pede o 1º uso. Configurou = "terminei" no guia (há menos de 7 dias) ou token/chave criado
       // sem uso. A sugestão de alternativa vale como o conector do Claude (guia "alternativa"). 7 dias sem chamada: volta a pendência.
@@ -268,7 +302,9 @@ export function estadoIA(ia: PerfilIa | null | undefined, conector: EstadoConect
       const feitoEm = guias?.[guia]?.feitoEm;
       const vencido = diasDesde(feitoEm, now, 7);
       const cadastrada = p.caminho === "chave" && chaves.some((k) => k.ativo && k.provedor === p.provedorChave);
-      const configurou = cadastrada || (!vencido && (!!feitoEm || (p.caminho !== "chave" && conector === "pendente")));
+      // #334 com "terminei" (feitoEm) ele manda; sem ele, o token pendente vale 7 dias do cadastro (sem a data: como antes)
+      const tokenNoPrazo = p.caminho !== "chave" && conector === "pendente" && !diasDesdeMs(conectorCriadoEm, now, 7);
+      const configurou = cadastrada || (feitoEm ? !vencido : tokenNoPrazo);
       const testar = configurou && !(p.caminho !== "chave" && conector === "expirado");
       aviso = testar
         ? { id: `testar:${guia}`, texto: `Você configurou o ${nome}. Faça o primeiro uso: peça "o que treino hoje?"`, href: "#perfil/ia", chave, ia: nome }
@@ -283,6 +319,12 @@ export function mostrarAvisoIa(aviso: AvisoIa | null, dispensa: { id: string; ch
   if (!aviso) return false;
   if (!dispensa) return true;
   return !(dispensa.id === aviso.id && dispensa.chave === aviso.chave && now - dispensa.em < AVISO_DISPENSA_MS);
+}
+
+/** #388 Qual IA recebe a mensagem: a principal que aceita conector (assinatura ou grátis que conecta); senão o Claude (a alternativa grátis). */
+export function iaParaMandar(ia: PerfilIa | null | undefined): IaId {
+  const c = caminhos(ia).find((p) => p.caminho === "conector" && p.ia !== "alternativa");
+  return c && c.ia !== "alternativa" ? c.ia : "claude";
 }
 
 /** "Abrir no Claude" com o pedido pronto: só para a IA que aceita o pedido na URL; senão, null (a tela copia o pedido). */

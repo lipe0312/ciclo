@@ -3,8 +3,10 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { call, makeEnv } from "./fakes.ts";
+import { midiaAparelho } from "../src/api.ts";
 import { TRASH_MS, purgeTrash } from "../src/db.ts";
 
+midiaAparelho.ativa = true; // F-11 (#252): aqui a mídia de aparelho está religada; o stand-by é testado em midia-aparelho-252.test.ts
 const PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4, 5, 6]);
 const MP4 = new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
 const NO_DAYS = Object.fromEntries(["seg", "ter", "qua", "qui", "sex", "sab", "dom"].map((d) => [d, null])); // o perfil padrão já traz dias; os testes começam limpos

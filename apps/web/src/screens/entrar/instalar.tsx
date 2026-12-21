@@ -10,6 +10,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { aoMudarInstalar, pedirInstalar, podeInstalar } from "./instalar-evento.ts";
 import { IcAdicionar, IcApp, IcBaixar, IcBarra, IcChave, IcCompartilhar, IcMenuLinhas, IcMenuPontos } from "./instalar-icones.tsx";
 import "./entrar.css";
+import { Botao } from "../../lib/ui/botao.tsx";
 
 type Passo = { ic: ComponentChildren; txt: ComponentChildren };
 interface Guia { titulo: string; intro?: string; passos: Passo[]; depois?: string }
@@ -99,7 +100,7 @@ export function Instalar({ onFim, contexto }: { onFim: () => void; contexto: "ca
   const mostrarPassos = !feito && !(android && botao);
   const H = contexto === "cadastro" ? "h2" : "h1";
 
-  return <div class={`ins cad-form${contexto === "cadastro" ? " card hl" : ""}`}>
+  return <div class={`ins cad-form${contexto === "cadastro" ? " cartao marcado" : ""}`}>
     {contexto === "cadastro" && <p class="kicker">Conta criada</p>}
     <H class="ins-titulo">{feito ? "Pronto: o Ciclo foi instalado" : g.titulo}</H>
     {feito
@@ -107,19 +108,19 @@ export function Instalar({ onFim, contexto }: { onFim: () => void; contexto: "ca
       : <>
         {g.intro && <p class="small sub">{g.intro}</p>}
         {recusou && <div class="note" role="status"><Icon id="info" /><span>Tudo bem: dá para instalar depois, em Mais → Instalar o app.</span></div>}
-        {botao && !computador && <button type="button" class="btn pri lg full" onClick={instalar}><IcBaixar />Instalar app</button>}
+        {botao && !computador && <Botao v="pri" grande cheio onClick={instalar}><IcBaixar />Instalar app</Botao>}
         {mostrarPassos && <ol class="ins-passos">
           {g.passos.map((p, i) => <li key={i} class="ins-passo">{g.passos.length > 1 && <span class="ins-n" aria-hidden="true">{i + 1}</span>}<span class="ins-ic">{p.ic}</span><span class="ins-txt">{p.txt}</span></li>)}
         </ol>}
-        {android && botao && <p class="tiny sub">Não abriu? Use o menu <b>⋮</b> do navegador e escolha <b>Instalar app</b>.</p>}
-        {botao && computador && <button type="button" class="btn full" onClick={instalar}><IcBaixar />Instalar app</button>}
+        {android && botao && <p class="small sub">Não abriu? Use o menu <b>⋮</b> do navegador e escolha <b>Instalar app</b>.</p>}
+        {botao && computador && <Botao cheio onClick={instalar}><IcBaixar />Instalar app</Botao>}
         {aparelho === "ios-outro" && <>
-          <button type="button" class="btn full" onClick={copiar}><Icon id={copia === "ok" ? "check" : "edit"} />{copia === "ok" ? "Endereço copiado" : "Copiar o endereço do app"}</button>
+          <Botao cheio onClick={copiar}><Icon id={copia === "ok" ? "check" : "copy"} />{copia === "ok" ? "Endereço copiado" : "Copiar o endereço do app"}</Botao>
           {copia === "ok" && <p class="small sub" role="status">Abra o Safari, cole na barra de endereço e siga os passos do Safari.</p>}
           {copia === "manual" && <input class="input mono" readOnly value={location.origin + "/"} aria-label="Endereço do app" onFocus={(e) => e.currentTarget.select()} />}
         </>}
         {g.depois && mostrarPassos && <div class="note"><Icon id="info" /><span>{g.depois}</span></div>}
       </>}
-    <button type="button" class={`btn full${feito ? " pri lg" : " ghost"}`} onClick={onFim}>{feito ? "Continuar" : "Pular por agora"}{feito && <Icon id="arrow" />}</button>
+    <Botao v={feito ? "pri" : "texto"} grande={feito} cheio onClick={onFim}>{feito ? "Continuar" : "Pular por agora"}{feito && <Icon id="arrow" />}</Botao>
   </div>;
 }

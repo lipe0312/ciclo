@@ -7,7 +7,8 @@ import { afterEach } from "node:test";
 import { call, makeEnv, mcp } from "./fakes.ts";
 import { EQUIPMENT } from "@ciclo/core";
 
-const DIA = "2026-11-10";
+// #275 dia relativo (2 dias atrás em SP): data fixa saía da janela de 30 dias do MCP com o tempo
+const DIA = new Date(Date.now() - 3 * 3600e3 - 2 * 864e5).toISOString().slice(0, 10);
 // conta fictícia: nome raro (fora da lista de prenomes) só sai porque é da conta; "Mariana Fictícia" sai pelo prenome
 const CONTA = { name: "Zuleica", sobrenome: "Quintanilha", nascimento: "1990-05-01" };
 const CANARIOS = ["zuleica", "quintanilha", "mariana", "teixeira", "01/05/1990"];

@@ -5,9 +5,10 @@
 //   #66: a chave manual (#55) ou o token de acesso OAuth (1 h, expires_at; oauth.ts), no mesmo formato.
 // - Local: DEV_NO_AUTH=1 só em localhost/127.0.0.1; usuário de dev pelo cabeçalho x-dev-user ou cookie ciclo_dev_user.
 //   O MCP_TOKEN global vale só aí, como bootstrap do usuário de dev "dev".
-import { CONSENT_DOCS, CONSENT_VERSAO, escoposDe, tetoVigente, tokenValido } from "@ciclo/core";
+import { escoposDe, tetoVigente, tokenValido } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { authenticateSession } from "./auth-conta.ts";
+import { aceitePendenteDe } from "./consent.ts";
 
 const hex = (buf: ArrayBuffer | Uint8Array) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -117,9 +118,7 @@ export async function authenticateMcp(req: Request, env: Env, now = Date.now()):
     // #81 escopos do token (NULL = anterior à #81: ler + escrever)
     const escopo = escoposDe(row.token_escopo).join(" ");
     if (isLocalDev(req, env)) return { ...userRowToAuth(row), via: "mcp", escopo };
-    const ac = await env.DB.prepare("SELECT COUNT(*) AS n FROM consent WHERE user_id = ?1 AND ((doc = 'termos' AND versao = ?2) OR (doc = 'privacidade' AND versao = ?3))")
-      .bind(row.id, CONSENT_VERSAO.termos, CONSENT_VERSAO.privacidade).first<{ n: number }>();
-    return { ...userRowToAuth(row), via: "mcp", escopo, aceitePendente: (ac?.n ?? 0) < CONSENT_DOCS.length };
+    return { ...userRowToAuth(row), via: "mcp", escopo, aceitePendente: await aceitePendenteDe(env, row.id) }; // #375: a mesma regra do app (saúde revogada também bloqueia)
   }
   // Bootstrap local: MCP_TOKEN global → usuário de dev padrão. Nunca fora de localhost com DEV_NO_AUTH=1.
   if (isLocalDev(req, env) && env.MCP_TOKEN && env.MCP_TOKEN.length >= 32) {

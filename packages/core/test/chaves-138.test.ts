@@ -20,8 +20,9 @@ test("faceIdRecente: janela padrão de 5 min e janela curta de 60 s parametrizad
   assert.equal(faceIdRecente(null, T0, CHAVE_REAUTH_LIMITE_MS), false);
 });
 
-test("assimetria: reduzir risco nunca pede prova; subir, ativar e trocar pedem Face ID de 60 s; o resto, Face ID de 5 min", () => {
-  assert.equal(provaExigida({}), "sessao", "baixar teto, desativar, apagar, cancelar subida");
+test("assimetria: baixar teto, desativar e cancelar subida valem com a sessão; subir, ativar e trocar pedem Face ID de 60 s; o resto, Face ID de 5 min", () => {
+  assert.equal(provaExigida({}), "sessao", "baixar teto, desativar, cancelar subida");
+  assert.equal(provaExigida({ apaga: true }), "faceid", "#569 apagar a chave pede Face ID de 5 min (docs/03-seguranca.md)");
   assert.equal(provaExigida({ sobeTeto: true }), "faceid60");
   assert.equal(provaExigida({ ativa: true }), "faceid60");
   assert.equal(provaExigida({ trocaSegredo: true }), "faceid60");

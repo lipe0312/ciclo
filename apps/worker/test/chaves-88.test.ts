@@ -235,7 +235,7 @@ test("rate limit: uso 20/min por conta; validar chave 10/h por conta (429 sem ch
   assert.equal((await call(env, "POST", "/api/account/chaves", { user: "bia", body: nova() })).status, 201, "outra conta segue");
 });
 
-test("step-up: cadastrar, trocar e ajustar pedem Face ID dos últimos 5 min (conta de verdade, cookie); desativar e apagar, não (#138)", async (t) => {
+test("step-up: cadastrar, trocar e ajustar pedem Face ID dos últimos 5 min (conta de verdade, cookie); desativar, não; apagar também pede (#569)", async (t) => {
   let agora = Date.parse(`${D}T12:00:00Z`);
   t.mock.method(Date, "now", () => agora);
   const env = envConta({ KEK_V1: KEK });
@@ -253,8 +253,12 @@ test("step-up: cadastrar, trocar e ajustar pedem Face ID dos últimos 5 min (con
   }
   assert.equal(calls.length, 0, "sem Face ID recente nem chega ao provedor");
   assert.equal((await call(env, "GET", "/api/account/chaves", h)).status, 200, "ver a lista (só metadados) não pede");
-  // #138 reduzir risco nunca pede prova (a assimetria completa está em chaves-138.test.ts)
+  // #138 desativar (o caminho de emergência de uma chave vazada) nunca pede prova (a assimetria completa está em chaves-138.test.ts)
   assert.equal((await call(env, "PATCH", `/api/account/chaves/${id}`, { ...h, body: { ativo: false } })).status, 200);
+  // #569 apagar pede Face ID dos últimos 5 min, como cadastrar e trocar (docs/03-seguranca.md)
+  const sem = await call(env, "DELETE", `/api/account/chaves/${id}`, h);
+  assert.equal(sem.status, 403); assert.equal(sem.data.code, "reauth");
+  env.DB.raw.prepare("UPDATE sessions SET reauth_at = ?1").run(agora);
   assert.equal((await call(env, "DELETE", `/api/account/chaves/${id}`, h)).status, 200);
 });
 

@@ -79,7 +79,7 @@ test("apagar fica separado do Salvar e pede um 2º toque dentro do app (sem conf
   const tick = () => new Promise((ok) => setTimeout(ok, 5));
   const botao = (t: string) => r.todos().find((e) => e.localName === "button" && texto(e) === t);
   const apagar = botao("Apagar exercício")!;
-  assert.ok(apagar && apagar.className.split(" ").includes("danger"));
+  assert.ok(apagar && apagar.className.split(" ").includes("perigo"));
   assert.ok(!r.porClasse("pers-perigo")[0].todos().some((e) => texto(e) === "Salvar"), "Salvar fora da área de perigo");
   apagar.click(); await tick();
   assert.equal(chamadas.length, 0, "1º toque não apaga"); assert.ok(M.S.personalizados[ID]);

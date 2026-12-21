@@ -5,7 +5,7 @@
 // - Export da conta de treino sem convites nem dados de outras contas; espelho_autorizado só pela admin com Face ID recente.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
+import { MSG_IA_CONTA_ADMIN, ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
 import { routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { call, mcp } from "./fakes.ts";
@@ -55,7 +55,7 @@ test("troca: convite de uso único cria a conta de administração; a atual vira
   const ppl = await call(env, "GET", "/api/account/people", { user: admin.cookie });
   assert.equal(ppl.status, 200, ppl.text);
   assert.ok(ppl.data.invites.some((i: any) => i.id === pendId), "o convite pendente agora é da administração");
-  assert.deepEqual(ppl.data.log.map((l: any) => l.acao), ["conta_admin_criada", "convite_admin_criado", "convite_criado", "convite_criado"], "o log de antes da troca também passa");
+  assert.deepEqual(ppl.data.log.map((l: any) => l.acao), ["conta_admin_criada", "convite_admin_criado", "convite_criado", "convite_criado", "passkey_adicionada"], "o log de antes da troca também passa (#288: a passkey reserva também)");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites WHERE created_by = ?").get(uid).n, 0);
   // uso único: o mesmo convite não vale de novo, e não nasce outro convite de administração
   const de_novo = await registrar(env, cadastro(inv.data, "Outro"));
@@ -117,7 +117,7 @@ test("conta de administração → recusada em toda rota de treino (gerado do ro
   assert.equal(up.status, 403);
   // OAuth: a conta de administração não autoriza conexão (antes de consumir o pedido)
   const o = await call(env, "POST", "/oauth/decidir", { body: { req: "a".repeat(32), permitir: true }, headers: { Cookie: d.cookie, Origin: O } });
-  assert.equal(o.status, 403, o.text); assert.equal(o.data.code, "conta_admin");
+  assert.equal(o.status, 403, o.text); assert.equal(o.data.code, "conta_admin"); assert.equal(o.data.error, MSG_IA_CONTA_ADMIN, "#309 a mesma mensagem clara do /mcp");
   // as rotas da própria conta continuam (ver a conta, aparelhos, exportar)
   for (const p of ["/api/account", "/api/account/devices", "/api/account/export", "/api/version"]) assert.equal((await call(env, "GET", p, { user: d.cookie })).status, 200, p);
 });
@@ -141,7 +141,7 @@ test("export da conta de treino: sem convites, log de administração nem dado d
   const ea = await call(env, "GET", "/api/account/export", { user: admin.cookie });
   assert.ok(ea.data.invites.length >= 1);
   assert.ok(!ea.text.includes("pendente@exemplo.com"));
-  assert.deepEqual(ea.data.admin_log.map((l: any) => l.acao), ["convite_criado", "convite_criado", "convite_admin_criado", "conta_admin_criada", "espelho_ligado"]);
+  assert.deepEqual(ea.data.admin_log.map((l: any) => l.acao), ["passkey_adicionada", "convite_criado", "convite_criado", "convite_admin_criado", "conta_admin_criada", "espelho_ligado"]);
 });
 
 test("espelho_autorizado: só a conta de administração liga e desliga, com Face ID recente", async (t) => {
@@ -211,7 +211,8 @@ test("revisão: sessão aberta por código de recuperação não vale como Face 
   const rec = cookieDe(r);
   for (const [m, p, b] of [["GET", "/api/account/people"], ["POST", "/api/account/invites", { email: "x@exemplo.com", nome: "X" }], ["GET", "/api/account/export"]] as const) {
     const x = await call(env, m, p, { user: rec, body: b });
-    assert.equal(x.status, 403, `${m} ${p}: ${x.text}`); assert.equal(x.data.code, "reauth");
+    // #288 a sessão aberta por código de recuperação nem chega às rotas de administração: só recadastra a passkey
+    assert.equal(x.status, 403, `${m} ${p}: ${x.text}`); assert.equal(x.data.code, "admin_passkey");
   }
   const novo = await reauth(env, rec, d.auth);
   assert.equal((await call(env, "GET", "/api/account/people", { user: novo })).status, 200, "depois da passkey, administra");
@@ -301,4 +302,33 @@ test("revisão: ação de administração e o log vão juntos; se a conta deixou
   await rotas["POST /api/account/invites"](req, env, {}, u).catch(() => null);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM invites").get().n, convites, "nenhum convite");
   assert.equal(logs(), antes, "nenhum log");
+});
+
+// #311 `separada` vem do servidor (não do log de 50 linhas) e só olha o log da própria conta.
+test("people.separada: false antes da troca; true depois, mesmo com a linha conta_admin_criada fora das 50 mais recentes", async () => {
+  const env = envConta();
+  const d = await dono(env, "Dono Fictício");
+  assert.equal((await call(env, "GET", "/api/account/people", { user: d.cookie })).data.separada, false);
+  const inv = await conviteAdmin(env, d.cookie);
+  const admin = await registrar(env, cadastro(inv.data, "Admin Fictício"));
+  assert.equal(admin.status, 201, JSON.stringify(admin.data));
+  const adminId = await uidDe(env, admin.cookie);
+  // 60 ações depois: a linha conta_admin_criada sai do LIMIT 50 do log
+  const ins = env.DB.raw.prepare("INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES (?, 'convite_criado', NULL, ?)");
+  for (let i = 0; i < 60; i++) ins.run(adminId, Date.now() + 1000 + i);
+  const r = await call(env, "GET", "/api/account/people", { user: admin.cookie });
+  assert.equal(r.data.log.length, 50);
+  assert.ok(!r.data.log.some((l: any) => l.acao === "conta_admin_criada"), "a linha saiu do log");
+  assert.equal(r.data.separada, true);
+});
+
+test("people.separada é por conta: conta_admin_criada de OUTRA conta não conta para quem chama (falha sem WHERE user_id)", async () => {
+  const env = envConta();
+  const d = await dono(env, "Dono Fictício");
+  const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const biaId = await uidDe(env, bia.cookie);
+  env.DB.raw.prepare("INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES (?, 'conta_admin_criada', NULL, ?)").run(biaId, Date.now());
+  const r = await call(env, "GET", "/api/account/people", { user: d.cookie });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.data.separada, false, "a linha da conta B não vale para a conta A");
 });

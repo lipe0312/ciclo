@@ -5,6 +5,7 @@ import type { Gym, GymMedia } from "../store/index.ts";
 import { profileChanged } from "../store/regras.ts";
 import { SERVER, api, send } from "../api/index.ts";
 import { comprimirVideo, lerVideo, podeComprimir } from "../video/index.ts";
+import { erroHumano } from "../aviso/texto.ts";
 
 export interface LugarRascunho {
   name: string; kind: C.PlaceKind; address: string | null; lat: number | null; lng: number | null;
@@ -25,7 +26,7 @@ export function rascunhoDe(g?: Gym): LugarRascunho {
 /** Cria (id=null) ou edita. Atualiza o estado já e grava no servidor (fila offline). Devolve o lugar salvo. */
 export async function salvarLugar(id: string | null, d: LugarRascunho): Promise<Gym> {
   const v = C.validatePlace({ ...d, name: d.name.trim() });
-  if (!v.ok) throw new Error(v.errors[0]);
+  if (!v.ok) throw erroHumano(new Error(v.errors[0]));
   const gid = id ?? C.placeIdFor(v.value.name!, S.gyms.map((g) => g.id));
   const g: Gym = { id: gid, name: v.value.name!, kind: v.value.kind, address: v.value.address ?? null, lat: v.value.lat ?? null, lng: v.value.lng ?? null, equipment: v.value.equipment ?? [], busyHours: v.value.busyHours ?? [] };
   const i = S.gyms.findIndex((x) => x.id === gid);
@@ -55,13 +56,14 @@ export async function apagarLugar(id: string, para: string | null): Promise<void
 }
 
 // ---------- mídia do aparelho ----------
-export const midiaDoAparelho = (gymId: string, equipmentId: string): GymMedia[] => S.gymMedia.filter((m) => m.gymId === gymId && m.equipmentId === equipmentId);
+// F-11 (#252): em stand-by (C.MIDIA_APARELHO_ATIVA = false) nada de mídia de aparelho aparece; os dados seguem em S.gymMedia para a F-12 (#253).
+export const midiaDoAparelho = (gymId: string, equipmentId: string): GymMedia[] => !C.MIDIA_APARELHO_ATIVA ? [] : S.gymMedia.filter((m) => m.gymId === gymId && m.equipmentId === equipmentId);
 /** Lugar "de agora": o do treino em andamento, o escolhido no Hoje ou o primeiro. */
 export const lugarAtual = () => S.gyms.find((g) => g.id === (S.session?.gymId ?? S.ui.gymId)) ?? S.gyms[0];
 /** Mídia dos aparelhos que o exercício usa, no lugar de agora (aparece no detalhe e na timeline do treino). */
 export function midiaDoExercicio(exId: string, gymId?: string): GymMedia[] {
   const eq = C.EXERCISE_BY_ID[exId]?.eq ?? [], g = gymId ?? lugarAtual()?.id;
-  return g ? S.gymMedia.filter((m) => m.gymId === g && eq.includes(m.equipmentId)) : [];
+  return g && C.MIDIA_APARELHO_ATIVA ? S.gymMedia.filter((m) => m.gymId === g && eq.includes(m.equipmentId)) : [];
 }
 
 const MIME_OK = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"];
@@ -69,13 +71,13 @@ export interface EnvioResultado { media: GymMedia; aviso: string | null }
 /** Escolhe o que fazer com o arquivo (comprimir vídeo, recusar, enviar como está), sobe e registra. Erros viram Error com mensagem clara. */
 export async function enviarMidia(file: File, gymId: string, equipmentId: string, note: string, status: (t: string) => void): Promise<EnvioResultado> {
   const type = file.type || (/\.(mp4|m4v)$/i.test(file.name) ? "video/mp4" : /\.mov$/i.test(file.name) ? "video/quicktime" : /\.png$/i.test(file.name) ? "image/png" : "image/jpeg");
-  if (!MIME_OK.includes(type)) throw new Error("Tipo de arquivo não aceito. Use foto (jpeg, png, webp) ou vídeo (mp4, mov, webm).");
+  if (!MIME_OK.includes(type)) throw erroHumano(new Error("Tipo de arquivo não aceito. Use foto (jpeg, png, webp) ou vídeo (mp4, mov, webm)."));
   const kind = type.startsWith("video") ? "video" : "foto";
   let blob: Blob = file, aviso: string | null = null;
   if (kind === "video") {
     const meta = await lerVideo(file);
     const plan = C.planVideo({ width: meta?.width ?? 0, height: meta?.height ?? 0, durationS: meta?.durationS ?? NaN, canEncode: podeComprimir() });
-    if (plan.action === "reject") throw new Error(plan.message);
+    if (plan.action === "reject") throw erroHumano(new Error(plan.message));
     if (plan.action === "as-is") aviso = plan.message;
     else {
       try {
@@ -86,7 +88,7 @@ export async function enviarMidia(file: File, gymId: string, equipmentId: string
     }
   }
   const d = C.decideUpload({ kind, bytes: blob.size });
-  if (!d.ok) throw new Error(d.message);
+  if (!d.ok) throw erroHumano(new Error(d.message));
   if (d.warn) aviso = d.warn;
   if (blob.size !== file.size) aviso = `${kind === "video" ? "Vídeo" : "Foto"} comprimido: ${C.formatMB(file.size)} → ${C.formatMB(blob.size)}.` + (d.warn ? " " + d.warn : "");
   const typed = blob.type === (blob === file ? type : "video/mp4") && blob.type ? blob : new Blob([blob], { type: blob === file ? type : "video/mp4" });

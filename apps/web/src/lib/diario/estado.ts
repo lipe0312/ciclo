@@ -1,6 +1,7 @@
 // Estado do Diário (#27, #42): check-ins e checkouts de 35 dias, lembrete (recap do período, "mais tarde") e exames.
 // Servidor: /api/diario + /api/diario/abrir + /api/diario/recap. Demonstração: dados fictícios guardados só neste navegador.
 import { C, S, commit, dates, today } from "../store/index.ts";
+import type { FoodRow } from "../store/regras.ts";
 import { acrescentarBebidas, alcoolNoDia, hidratarRespostaAlcool, loadFood, receberAlcool, responderAlcool } from "../store/regras.ts";
 import { SERVER, api, send } from "../api/index.ts";
 import { addDays, lsGet, lsSet, uid } from "../util.ts";
@@ -23,10 +24,14 @@ export const D = {
   checkins: {} as Record<string, CheckinVals>, checkouts: {} as Record<string, Checkout>,
   reminder: { lastOpen: null, snoozedOn: null, absenceDays: 2, absence: null, recap: null } as Lembrete,
   exams: [] as Exame[],
+  /** #199 "Treinou?" (presença ∪ sessão) e cardio total de cada dia, mesmo sem checkout: a mesma conta de Hoje e da Evolução */
+  dias: {} as Record<string, { treinou: boolean | null; cardioMin: number | null }>,
   /** dia aberto nos cartões de check-in/checkout (o calendário troca) */
   sel: today,
 };
 
+/** #576 A linha criada só pelo +250 ml da Comida (origem "resumo", a água é o ÚNICO dado: "treinou", nota, humor etc. vazios): não conta como check-out feito para o lembrete. */
+export const soAgua = (c: Checkout | undefined) => !!c && c.source === "resumo" && c.waterMl != null && c.trained == null && c.cardio == null && c.alcoholReported == null && c.smoke == null && c.caffeineLate == null && c.mood == null && c.sleptWell == null && !c.note && !c.motivoFalta;
 export const emptyCheckout = (date: string): Checkout => ({ date, trained: null, cardio: null, waterMl: null, alcohol: null, smoke: null, smokeQty: null, caffeineLate: null, mood: null, sleptWell: null, note: null, motivoFalta: null });
 /** check-in do dia: a semana do /api/state manda; o resto vem do Diário. */
 export const checkinOf = (d: string): CheckinVals | undefined => S.week.checkins[d] ?? D.checkins[d];
@@ -59,7 +64,7 @@ function seedDemo() {
       { nome: "Ferritina", valor: 140, unidade: "ng/mL", referencia: "30–400", status: "dentro" },
       { nome: "Glicemia de jejum", valor: 88, unidade: "mg/dL", referencia: "70–99", status: "dentro" },
       { nome: "TSH", valor: 2.1, unidade: "mUI/L", referencia: "0,4–4,0", status: "dentro" }],
-      mudancas: ["Vitamina D baixa: 15 min de sol por dia e conversar com o médico sobre suplementar."], aviso: C.EXAM_AVISO } }];
+      mudancas: ["Vitamina D abaixo da referência do laudo: vale conversar com o médico. O treino segue como está."], aviso: C.EXAM_AVISO } }];
 }
 
 let demoCarregando: Promise<void> | undefined;
@@ -73,11 +78,8 @@ async function carregarDemoDiario() {
     if (typeof c.alcohol === "number") {
       const legado = c.alcohol;
       c.alcohol = legado > 0;
-      if (legado > 0 && !S.food.some(f => f.date === c.date && (f.bebida || String(f.id).startsWith("bebida-")))) {
-        const { ml, teor } = C.medidaDoseLegada(legado);
-        S.food.push({ id: `bebida-legado-${c.date}`, date: c.date, text: "Bebida", ml, teor, bebida: true,
-          kcal: C.kcalBebida(ml, teor), prot: 0, meal: null, source: "local", confidence: null, estimado: true });
-      }
+      // Mesma regra da migration 0197 do Worker (core): sem duplicar a bebida do recap antigo.
+      S.food = C.migrarBebidaLegada(S.food as FoodRow[], c.date, legado, base => ({ ...base, meal: null, source: "local" as const, confidence: null }));
     }
     responderAlcool(c.date, c.alcoholReported === undefined ? c.alcohol : c.alcoholReported);
   }
@@ -95,10 +97,12 @@ export async function loadDiario() {
   if (!SERVER) return;
   try {
     const from = C.diarioDesde(today); // #254 inclui os 7 dias antes do calendário (média da água)
-    const r = await api<{ checkins: (CheckinVals & { date: string })[]; checkouts: Checkout[]; alcool: C.AlcoolDia[]; reminder: Lembrete; exams: Exame[] }>(
+    const r = await api<{ checkins: (CheckinVals & { date: string })[]; checkouts: Checkout[]; alcool: C.AlcoolDia[]; reminder: Lembrete; exams: Exame[];
+      registrosDia?: { date: string; treinou: boolean | null; cardioMin: number | null }[] }>(
       "GET", `/api/diario?from=${from}&to=${today}`);
     D.checkins = Object.fromEntries(r.checkins.map(({ date, ...c }) => [date, c]));
     D.checkouts = Object.fromEntries(r.checkouts.map((c: Checkout) => [c.date, c]));
+    D.dias = Object.fromEntries((r.registrosDia ?? []).map(({ date, ...x }) => [date, x]));
     receberAlcool(r.alcool ?? C.alcoolPorDia(r.checkouts, []), from, today);
     for (const c of r.checkouts) hidratarRespostaAlcool(c.date, c.alcoholReported === undefined ? c.alcohol : c.alcoholReported);
     D.reminder = { ...r.reminder, hoje: D.reminder.hoje }; D.exams = r.exams; D.loaded = true; D.failed = false;
@@ -114,17 +118,21 @@ export function saveCheckin(date: string, v: CheckinVals) {
   send("PUT", `/api/checkin/${date}`, { sleepH: v.sleepH, energy: v.energy, soreness: v.soreness, stress: v.stress, food: v.food, weightKg: v.weightKg ?? null, note: v.note?.trim().slice(0, 500) || null }).catch(() => {});
 }
 
-export function saveCheckout(co: Checkout) {
+/** Grava o checkout (local na hora, servidor em seguida). #517 devolve como o servidor respondeu: "ok" (PUT confirmado; no demo, sempre),
+ *  "fila" (sem rede: sai quando voltar) ou "erro" (o servidor recusou; o aviso já saiu pelo toast de erro HTTP). */
+export function saveCheckout(co: Checkout): Promise<"ok" | "fila" | "erro"> {
   const c = { ...co, motivoFalta: C.motivoAoSalvar(co.trained, co.motivoFalta) }; // #124 só no "não treinou"
   const alcohol = c.alcoholReported === undefined ? c.alcohol : c.alcoholReported;
   responderAlcool(c.date, alcohol);
   D.checkouts[c.date] = { ...c, alcohol: alcoolNoDia(c.date)?.alcohol ?? alcohol, alcoholReported: alcohol, source: "app" };
+  D.dias[c.date] = { cardioMin: D.dias[c.date]?.cardioMin ?? null, treinou: c.trained }; // #199 o servidor confere (treino gravado vence)
   // o cardio do checkout entra no resumo da semana (mesmo id do servidor: ck-<data>)
   const e = C.checkoutCardioEntry(c.date, c.cardio);
   S.week.cardio = S.week.cardio.filter((x) => x.id !== `ck-${c.date}`).concat(e && dates.includes(c.date) ? [e] : []);
   saveDemo(); commit();
   const { date, alcoholReported: _relato, source: _s, ...body } = c;
-  send("PUT", `/api/checkout/${date}`, { ...body, alcohol }).catch(() => {});
+  if (!SERVER) return Promise.resolve("ok");
+  return send("PUT", `/api/checkout/${date}`, { ...body, alcohol }).then((r) => (r === null ? "fila" : "ok"), () => "erro" as const);
 }
 
 /** "Mais tarde": some até o próximo dia do diário (amanhã 07:00). */
@@ -149,10 +157,11 @@ export async function saveRecap(b: RecapBody) {
       alcohol: alcoolNoDia(d.date)?.alcohol ?? cur.alcohol, alcoholReported: alcohol ?? cur.alcoholReported,
       cardio: d.cardio ?? cur.cardio,
     };
+    if (d.trained != null) D.dias[d.date] = { cardioMin: D.dias[d.date]?.cardioMin ?? null, treinou: d.trained };
     if (d.trained != null && dates.includes(d.date) && !S.week.attendance[d.date]) S.week.attendance[d.date] = d.trained ? "fui" : "nao_fui";
   }
   for (const r of b.refeicoes ?? []) {
-    if (S.food.some((f: any) => f.date === r.date && f.meal === r.meal)) continue;
+    if (S.food.some((f: any) => f.date === r.date && f.meal === r.meal && !f.bebida)) continue; // #264 igual ao Worker: bebida não é a refeição
     const t = r.text?.trim() ?? "", est = t ? C.estimateFood(t) : { kcal: 0, prot: 0 };
     S.food = S.food.concat({ id: `recap-${uid()}`, date: r.date, text: t || "Não lembro (estimativa)", kcal: est.kcal || C.estimativaRefeicao(r.meal, S.food as any), prot: est.prot || null, meal: r.meal, source: "local", confidence: "estimativa" });
   }
@@ -173,6 +182,6 @@ export async function addExam(label: string, text: string) {
   await loadDiario();
 }
 export async function removeExam(id: string) {
+  await send("DELETE", `/api/exames/${encodeURIComponent(id)}`); // só sai da lista depois do OK: recusa (500) mantém o exame
   D.exams = D.exams.filter((e) => e.id !== id); saveDemo(); commit();
-  await send("DELETE", `/api/exames/${encodeURIComponent(id)}`);
 }

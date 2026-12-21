@@ -1,0 +1,2762 @@
+{
+"reishi-escuro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#F4F4F6",
+"#111113",
+4.5,
+17.17
+],
+[
+"Texto secundário sobre fundo",
+"#A8AAB1",
+"#111113",
+4.5,
+8.13
+],
+[
+"Texto secundário sobre cartão",
+"#A8AAB1",
+"#1A1B1E",
+4.5,
+7.42
+],
+[
+"Texto secundário sobre cartão 2",
+"#A8AAB1",
+"#242529",
+4.5,
+6.6
+],
+[
+"Destaque como texto sobre fundo",
+"#E4E6EB",
+"#111113",
+4.5,
+15.1
+],
+[
+"Destaque como texto sobre cartão",
+"#E4E6EB",
+"#1A1B1E",
+4.5,
+13.79
+],
+[
+"Texto sobre o destaque (botão)",
+"#111113",
+"#E4E6EB",
+4.5,
+15.1
+],
+[
+"Botão de destaque contra o fundo",
+"#E4E6EB",
+"#111113",
+3,
+15.1
+],
+[
+"ok (texto) sobre cartão",
+"#5FD38D",
+"#1A1B1E",
+4.5,
+9.18
+],
+[
+"atenção (texto) sobre cartão",
+"#F5C451",
+"#1A1B1E",
+4.5,
+10.58
+],
+[
+"ruim (texto) sobre cartão",
+"#FF7A70",
+"#1A1B1E",
+4.5,
+6.78
+],
+[
+"info (texto) sobre cartão",
+"#7CC4FF",
+"#1A1B1E",
+4.5,
+9.18
+],
+[
+"Texto no vidro sobre o fundo",
+"#F4F4F6",
+"#111113",
+4.5,
+17.17
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#F4F4F6",
+"#37373A",
+4.5,
+10.8
+],
+[
+"Secundário no vidro sobre o destaque",
+"#A8AAB1",
+"#37373A",
+4.5,
+5.11
+],
+[
+"Título sobre a onda do fundo",
+"#F4F4F6",
+"#2D2D30",
+4.5,
+12.5
+],
+[
+"Secundário sobre a onda do fundo",
+"#A8AAB1",
+"#2D2D30",
+4.5,
+5.92
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#C6C8CD",
+"#424244",
+4.5,
+5.99
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#5FD38D",
+"#1A1B1E",
+3,
+9.18
+],
+[
+"Faixa: check sobre o feito",
+"#1A1B1E",
+"#5FD38D",
+3,
+9.18
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#E4E6EB",
+"#1A1B1E",
+3,
+13.79
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#F5C451",
+"#1A1B1E",
+3,
+10.58
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#A8AAB1",
+"#1A1B1E",
+3,
+7.42
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#A8AAB1",
+"#131315",
+4.5,
+8
+],
+[
+"Texto no vidro sobre branco",
+"#F4F4F6",
+"#3C3C3D",
+4.5,
+10.03
+],
+[
+"Secundário no vidro sobre branco",
+"#A8AAB1",
+"#3C3C3D",
+4.5,
+4.75
+],
+[
+"Texto no vidro sobre preto",
+"#F4F4F6",
+"#0E0E10",
+4.5,
+17.56
+],
+[
+"Secundário no vidro sobre preto",
+"#A8AAB1",
+"#0E0E10",
+4.5,
+8.31
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#8ED0AB",
+"#1A1B1E",
+4.5,
+9.64
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#8ED0AB",
+"#2A3432",
+4.5,
+7.19
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#8ED0AB",
+"#242529",
+4.5,
+8.57
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#E7C473",
+"#1A1B1E",
+4.5,
+10.28
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#E7C473",
+"#37332A",
+4.5,
+7.51
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#E7C473",
+"#242529",
+4.5,
+9.14
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#CCCED4",
+"#1A1B1E",
+4.5,
+10.94
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#CCCED4",
+"#333437",
+4.5,
+7.91
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#CCCED4",
+"#242529",
+4.5,
+9.73
+]
+],
+"dist":{
+"ok":58,
+"warn":66,
+"bad":64,
+"info":37
+}
+},
+"reishi-claro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#111113",
+"#F1F1F3",
+4.5,
+16.72
+],
+[
+"Texto secundário sobre fundo",
+"#54565E",
+"#F1F1F3",
+4.5,
+6.49
+],
+[
+"Texto secundário sobre cartão",
+"#54565E",
+"#FFFFFF",
+4.5,
+7.32
+],
+[
+"Texto secundário sobre cartão 2",
+"#54565E",
+"#E6E7EA",
+4.5,
+5.92
+],
+[
+"Destaque como texto sobre fundo",
+"#2B2D33",
+"#F1F1F3",
+4.5,
+12.2
+],
+[
+"Destaque como texto sobre cartão",
+"#2B2D33",
+"#FFFFFF",
+4.5,
+13.76
+],
+[
+"Texto sobre o destaque (botão)",
+"#F4F4F6",
+"#1C1D21",
+4.5,
+15.33
+],
+[
+"Botão de destaque contra o fundo",
+"#1C1D21",
+"#F1F1F3",
+3,
+14.93
+],
+[
+"ok (texto) sobre cartão",
+"#17783F",
+"#FFFFFF",
+4.5,
+5.53
+],
+[
+"atenção (texto) sobre cartão",
+"#8A5600",
+"#FFFFFF",
+4.5,
+6.16
+],
+[
+"ruim (texto) sobre cartão",
+"#BE3328",
+"#FFFFFF",
+4.5,
+5.69
+],
+[
+"info (texto) sobre cartão",
+"#1E5FBF",
+"#FFFFFF",
+4.5,
+6.1
+],
+[
+"Texto no vidro sobre o fundo",
+"#111113",
+"#FDFDFD",
+4.5,
+18.54
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#111113",
+"#DBDBDB",
+4.5,
+13.62
+],
+[
+"Secundário no vidro sobre o destaque",
+"#54565E",
+"#DBDBDB",
+4.5,
+5.29
+],
+[
+"Secundário no cartão de vidro (claro)",
+"#54565E",
+"#F7F7F9",
+4.5,
+6.84
+],
+[
+"Texto no botão com brilho (claro)",
+"#F4F4F6",
+"#37383C",
+4.5,
+10.66
+],
+[
+"Título sobre a onda do fundo",
+"#111113",
+"#E6E6EA",
+4.5,
+15.15
+],
+[
+"Secundário sobre a onda do fundo",
+"#54565E",
+"#E6E6EA",
+4.5,
+5.88
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#393A40",
+"#D5D5D5",
+4.5,
+7.72
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#17783F",
+"#FFFFFF",
+3,
+5.53
+],
+[
+"Faixa: check sobre o feito",
+"#FFFFFF",
+"#17783F",
+3,
+5.53
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#1C1D21",
+"#FFFFFF",
+3,
+16.84
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#8A5600",
+"#FFFFFF",
+3,
+6.16
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#54565E",
+"#FFFFFF",
+3,
+7.32
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#54565E",
+"#FFFFFF",
+4.5,
+7.32
+],
+[
+"Texto no vidro sobre branco",
+"#111113",
+"#FFFFFF",
+4.5,
+18.86
+],
+[
+"Secundário no vidro sobre branco",
+"#54565E",
+"#FFFFFF",
+4.5,
+7.32
+],
+[
+"Texto no vidro sobre preto",
+"#111113",
+"#D6D6D6",
+4.5,
+12.98
+],
+[
+"Secundário no vidro sobre preto",
+"#54565E",
+"#D6D6D6",
+4.5,
+5.03
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#286042",
+"#FFFFFF",
+4.5,
+7.39
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#286042",
+"#EAEFEC",
+4.5,
+6.35
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#286042",
+"#E6E7EA",
+4.5,
+5.98
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#765115",
+"#FFFFFF",
+4.5,
+7.1
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#765115",
+"#F1EEE8",
+4.5,
+6.13
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#765115",
+"#E6E7EA",
+4.5,
+5.74
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#3B3D44",
+"#FFFFFF",
+4.5,
+10.84
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#3B3D44",
+"#EBECEC",
+4.5,
+9.16
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#3B3D44",
+"#E6E7EA",
+4.5,
+8.77
+]
+],
+"dist":{
+"ok":56,
+"warn":61,
+"bad":74,
+"info":59
+}
+},
+"trufa-escuro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#F2F4F7",
+"#0A0B0D",
+4.5,
+17.87
+],
+[
+"Texto secundário sobre fundo",
+"#A3A9B3",
+"#0A0B0D",
+4.5,
+8.33
+],
+[
+"Texto secundário sobre cartão",
+"#A3A9B3",
+"#15171B",
+4.5,
+7.59
+],
+[
+"Texto secundário sobre cartão 2",
+"#A3A9B3",
+"#1E2126",
+4.5,
+6.83
+],
+[
+"Destaque como texto sobre fundo",
+"#8AB4FF",
+"#0A0B0D",
+4.5,
+9.43
+],
+[
+"Destaque como texto sobre cartão",
+"#8AB4FF",
+"#15171B",
+4.5,
+8.59
+],
+[
+"Texto sobre o destaque (botão)",
+"#0A0B0D",
+"#8AB4FF",
+4.5,
+9.43
+],
+[
+"Botão de destaque contra o fundo",
+"#8AB4FF",
+"#0A0B0D",
+3,
+9.43
+],
+[
+"ok (texto) sobre cartão",
+"#5FD38D",
+"#15171B",
+4.5,
+9.56
+],
+[
+"atenção (texto) sobre cartão",
+"#F5C451",
+"#15171B",
+4.5,
+11.02
+],
+[
+"ruim (texto) sobre cartão",
+"#FF7A70",
+"#15171B",
+4.5,
+7.07
+],
+[
+"info (texto) sobre cartão",
+"#6FE3E1",
+"#15171B",
+4.5,
+11.75
+],
+[
+"Texto no vidro sobre o fundo",
+"#F2F4F7",
+"#0A0B0D",
+4.5,
+17.87
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#F2F4F7",
+"#212939",
+4.5,
+13.23
+],
+[
+"Secundário no vidro sobre o destaque",
+"#A3A9B3",
+"#212939",
+4.5,
+6.17
+],
+[
+"Título sobre a onda do fundo",
+"#F2F4F7",
+"#292B2E",
+4.5,
+12.88
+],
+[
+"Secundário sobre a onda do fundo",
+"#A3A9B3",
+"#292B2E",
+4.5,
+6.01
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#C3C7CE",
+"#3D3E41",
+4.5,
+6.3
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#5FD38D",
+"#15171B",
+3,
+9.56
+],
+[
+"Faixa: check sobre o feito",
+"#15171B",
+"#5FD38D",
+3,
+9.56
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#8AB4FF",
+"#15171B",
+3,
+8.59
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#F5C451",
+"#15171B",
+3,
+11.02
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#A3A9B3",
+"#15171B",
+3,
+7.59
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#A3A9B3",
+"#0C0D10",
+4.5,
+8.22
+],
+[
+"Texto no vidro sobre branco",
+"#F2F4F7",
+"#363739",
+4.5,
+10.81
+],
+[
+"Secundário no vidro sobre branco",
+"#A3A9B3",
+"#363739",
+4.5,
+5.04
+],
+[
+"Texto no vidro sobre preto",
+"#F2F4F7",
+"#08090B",
+4.5,
+18.08
+],
+[
+"Secundário no vidro sobre preto",
+"#A3A9B3",
+"#08090B",
+4.5,
+8.43
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#77C3B0",
+"#15171B",
+4.5,
+8.73
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#77C3B0",
+"#232F30",
+4.5,
+6.72
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#77C3B0",
+"#1E2126",
+4.5,
+7.86
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#DBBE76",
+"#15171B",
+4.5,
+9.95
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#DBBE76",
+"#312E28",
+4.5,
+7.5
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#DBBE76",
+"#1E2126",
+4.5,
+8.95
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#94B0E1",
+"#15171B",
+4.5,
+8.17
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#94B0E1",
+"#272C37",
+4.5,
+6.36
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#94B0E1",
+"#1E2126",
+4.5,
+7.35
+]
+],
+"dist":{
+"ok":86,
+"warn":104,
+"bad":84,
+"info":52
+}
+},
+"trufa-claro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#0E1014",
+"#F3F4F6",
+4.5,
+17.3
+],
+[
+"Texto secundário sobre fundo",
+"#525965",
+"#F3F4F6",
+4.5,
+6.41
+],
+[
+"Texto secundário sobre cartão",
+"#525965",
+"#FFFFFF",
+4.5,
+7.06
+],
+[
+"Texto secundário sobre cartão 2",
+"#525965",
+"#E9EBEF",
+4.5,
+5.91
+],
+[
+"Destaque como texto sobre fundo",
+"#2C5BC9",
+"#F3F4F6",
+4.5,
+5.54
+],
+[
+"Destaque como texto sobre cartão",
+"#2C5BC9",
+"#FFFFFF",
+4.5,
+6.09
+],
+[
+"Texto sobre o destaque (botão)",
+"#FFFFFF",
+"#2C5BC9",
+4.5,
+6.09
+],
+[
+"Botão de destaque contra o fundo",
+"#2C5BC9",
+"#F3F4F6",
+3,
+5.54
+],
+[
+"ok (texto) sobre cartão",
+"#17783F",
+"#FFFFFF",
+4.5,
+5.53
+],
+[
+"atenção (texto) sobre cartão",
+"#8A5600",
+"#FFFFFF",
+4.5,
+6.16
+],
+[
+"ruim (texto) sobre cartão",
+"#BE3328",
+"#FFFFFF",
+4.5,
+5.69
+],
+[
+"info (texto) sobre cartão",
+"#0F6E73",
+"#FFFFFF",
+4.5,
+6
+],
+[
+"Texto no vidro sobre o fundo",
+"#0E1014",
+"#FDFDFE",
+4.5,
+18.73
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#0E1014",
+"#DDE5F6",
+4.5,
+15.06
+],
+[
+"Secundário no vidro sobre o destaque",
+"#525965",
+"#DDE5F6",
+4.5,
+5.58
+],
+[
+"Secundário no cartão de vidro (claro)",
+"#525965",
+"#F5F7FD",
+4.5,
+6.59
+],
+[
+"Texto no botão com brilho (claro)",
+"#FFFFFF",
+"#456FCF",
+4.5,
+4.74
+],
+[
+"Título sobre a onda do fundo",
+"#0E1014",
+"#E2E8F6",
+4.5,
+15.51
+],
+[
+"Secundário sobre a onda do fundo",
+"#525965",
+"#E2E8F6",
+4.5,
+5.75
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#373C45",
+"#D4D5D7",
+4.5,
+7.55
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#17783F",
+"#FFFFFF",
+3,
+5.53
+],
+[
+"Faixa: check sobre o feito",
+"#FFFFFF",
+"#17783F",
+3,
+5.53
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#2C5BC9",
+"#FFFFFF",
+3,
+6.09
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#8A5600",
+"#FFFFFF",
+3,
+6.16
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#525965",
+"#FFFFFF",
+3,
+7.06
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#525965",
+"#FFFFFF",
+4.5,
+7.06
+],
+[
+"Texto no vidro sobre branco",
+"#0E1014",
+"#FFFFFF",
+4.5,
+19.04
+],
+[
+"Secundário no vidro sobre branco",
+"#525965",
+"#FFFFFF",
+4.5,
+7.06
+],
+[
+"Texto no vidro sobre preto",
+"#0E1014",
+"#D6D6D6",
+4.5,
+13.1
+],
+[
+"Secundário no vidro sobre preto",
+"#525965",
+"#D6D6D6",
+4.5,
+4.86
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#286B67",
+"#FFFFFF",
+4.5,
+6.2
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#286B67",
+"#EAF0F0",
+4.5,
+5.38
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#286B67",
+"#E9EBEF",
+4.5,
+5.19
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#765729",
+"#FFFFFF",
+4.5,
+6.63
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#765729",
+"#F1EEEA",
+4.5,
+5.74
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#765729",
+"#E9EBEF",
+4.5,
+5.56
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#3B5AA1",
+"#FFFFFF",
+4.5,
+6.64
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#3B5AA1",
+"#EBEFF6",
+4.5,
+5.76
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#3B5AA1",
+"#E9EBEF",
+4.5,
+5.56
+]
+],
+"dist":{
+"ok":107,
+"warn":112,
+"bad":106,
+"info":70
+}
+},
+"lume-escuro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#F1F2F8",
+"#0E1220",
+4.5,
+16.69
+],
+[
+"Texto secundário sobre fundo",
+"#A6ABC3",
+"#0E1220",
+4.5,
+8.2
+],
+[
+"Texto secundário sobre cartão",
+"#A6ABC3",
+"#171C2E",
+4.5,
+7.44
+],
+[
+"Texto secundário sobre cartão 2",
+"#A6ABC3",
+"#20263B",
+4.5,
+6.59
+],
+[
+"Destaque como texto sobre fundo",
+"#8E8CFF",
+"#0E1220",
+4.5,
+6.52
+],
+[
+"Destaque como texto sobre cartão",
+"#8E8CFF",
+"#171C2E",
+4.5,
+5.91
+],
+[
+"Texto sobre o destaque (botão)",
+"#0E1220",
+"#8E8CFF",
+4.5,
+6.52
+],
+[
+"Botão de destaque contra o fundo",
+"#8E8CFF",
+"#0E1220",
+3,
+6.52
+],
+[
+"ok (texto) sobre cartão",
+"#5FD38D",
+"#171C2E",
+4.5,
+9.01
+],
+[
+"atenção (texto) sobre cartão",
+"#F5C451",
+"#171C2E",
+4.5,
+10.38
+],
+[
+"ruim (texto) sobre cartão",
+"#FF7A70",
+"#171C2E",
+4.5,
+6.66
+],
+[
+"info (texto) sobre cartão",
+"#6FD0FF",
+"#171C2E",
+4.5,
+9.78
+],
+[
+"Texto no vidro sobre o fundo",
+"#F1F2F8",
+"#0E1220",
+4.5,
+16.69
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#F1F2F8",
+"#252848",
+4.5,
+12.74
+],
+[
+"Secundário no vidro sobre o destaque",
+"#A6ABC3",
+"#252848",
+4.5,
+6.26
+],
+[
+"Título sobre a onda do fundo",
+"#F1F2F8",
+"#26293F",
+4.5,
+12.77
+],
+[
+"Secundário sobre a onda do fundo",
+"#A6ABC3",
+"#26293F",
+4.5,
+6.28
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#C4C7D8",
+"#3E424F",
+4.5,
+5.96
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#5FD38D",
+"#171C2E",
+3,
+9.01
+],
+[
+"Faixa: check sobre o feito",
+"#171C2E",
+"#5FD38D",
+3,
+9.01
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#8E8CFF",
+"#171C2E",
+3,
+5.91
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#F5C451",
+"#171C2E",
+3,
+10.38
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#A6ABC3",
+"#171C2E",
+3,
+7.44
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#A6ABC3",
+"#101423",
+4.5,
+8.06
+],
+[
+"Texto no vidro sobre branco",
+"#F1F2F8",
+"#393D48",
+4.5,
+9.71
+],
+[
+"Secundário no vidro sobre branco",
+"#A6ABC3",
+"#393D48",
+4.5,
+4.77
+],
+[
+"Texto no vidro sobre preto",
+"#F1F2F8",
+"#0B0F1A",
+4.5,
+17.13
+],
+[
+"Secundário no vidro sobre preto",
+"#A6ABC3",
+"#0B0F1A",
+4.5,
+8.41
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#78BAB3",
+"#171C2E",
+4.5,
+7.63
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#78BAB3",
+"#253241",
+4.5,
+5.88
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#78BAB3",
+"#20263B",
+4.5,
+6.76
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#DCB978",
+"#171C2E",
+4.5,
+9.06
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#DCB978",
+"#333238",
+4.5,
+6.8
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#DCB978",
+"#20263B",
+4.5,
+8.03
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#9898E7",
+"#171C2E",
+4.5,
+6.43
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#9898E7",
+"#292D48",
+4.5,
+5.11
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#9898E7",
+"#20263B",
+4.5,
+5.69
+]
+],
+"dist":{
+"ok":114,
+"warn":123,
+"bad":89,
+"info":54
+}
+},
+"lume-claro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#0F1324",
+"#F2F3F9",
+4.5,
+16.65
+],
+[
+"Texto secundário sobre fundo",
+"#525874",
+"#F2F3F9",
+4.5,
+6.31
+],
+[
+"Texto secundário sobre cartão",
+"#525874",
+"#FFFFFF",
+4.5,
+6.98
+],
+[
+"Texto secundário sobre cartão 2",
+"#525874",
+"#E7E9F3",
+4.5,
+5.77
+],
+[
+"Destaque como texto sobre fundo",
+"#4F4BD6",
+"#F2F3F9",
+4.5,
+5.73
+],
+[
+"Destaque como texto sobre cartão",
+"#4F4BD6",
+"#FFFFFF",
+4.5,
+6.34
+],
+[
+"Texto sobre o destaque (botão)",
+"#FFFFFF",
+"#4F4BD6",
+4.5,
+6.34
+],
+[
+"Botão de destaque contra o fundo",
+"#4F4BD6",
+"#F2F3F9",
+3,
+5.73
+],
+[
+"ok (texto) sobre cartão",
+"#17783F",
+"#FFFFFF",
+4.5,
+5.53
+],
+[
+"atenção (texto) sobre cartão",
+"#8A5600",
+"#FFFFFF",
+4.5,
+6.16
+],
+[
+"ruim (texto) sobre cartão",
+"#BE3328",
+"#FFFFFF",
+4.5,
+5.69
+],
+[
+"info (texto) sobre cartão",
+"#0E6A8F",
+"#FFFFFF",
+4.5,
+6.04
+],
+[
+"Texto no vidro sobre o fundo",
+"#0F1324",
+"#FDFDFE",
+4.5,
+18.14
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#0F1324",
+"#E3E2F8",
+4.5,
+14.49
+],
+[
+"Secundário no vidro sobre o destaque",
+"#525874",
+"#E3E2F8",
+4.5,
+5.49
+],
+[
+"Secundário no cartão de vidro (claro)",
+"#525874",
+"#F3F3FE",
+4.5,
+6.34
+],
+[
+"Texto no botão com brilho (claro)",
+"#FFFFFF",
+"#6461DB",
+4.5,
+4.91
+],
+[
+"Título sobre a onda do fundo",
+"#0F1324",
+"#DEDEFA",
+4.5,
+13.99
+],
+[
+"Secundário sobre a onda do fundo",
+"#525874",
+"#DEDEFA",
+4.5,
+5.3
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#373C54",
+"#D3D3D8",
+4.5,
+7.27
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#17783F",
+"#FFFFFF",
+3,
+5.53
+],
+[
+"Faixa: check sobre o feito",
+"#FFFFFF",
+"#17783F",
+3,
+5.53
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#4F4BD6",
+"#FFFFFF",
+3,
+6.34
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#8A5600",
+"#FFFFFF",
+3,
+6.16
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#525874",
+"#FFFFFF",
+3,
+6.98
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#525874",
+"#FFFFFF",
+4.5,
+6.98
+],
+[
+"Texto no vidro sobre branco",
+"#0F1324",
+"#FFFFFF",
+4.5,
+18.44
+],
+[
+"Secundário no vidro sobre branco",
+"#525874",
+"#FFFFFF",
+4.5,
+6.98
+],
+[
+"Texto no vidro sobre preto",
+"#0F1324",
+"#D6D6D6",
+4.5,
+12.69
+],
+[
+"Secundário no vidro sobre preto",
+"#525874",
+"#D6D6D6",
+4.5,
+4.81
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#30676E",
+"#FFFFFF",
+4.5,
+6.38
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#30676E",
+"#EAF0F1",
+4.5,
+5.54
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#30676E",
+"#E7E9F3",
+4.5,
+5.27
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#7A552D",
+"#FFFFFF",
+4.5,
+6.64
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#7A552D",
+"#F2EEEA",
+4.5,
+5.75
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#7A552D",
+"#E7E9F3",
+4.5,
+5.48
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#5050AF",
+"#FFFFFF",
+4.5,
+6.76
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#5050AF",
+"#EEEEF7",
+4.5,
+5.86
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#5050AF",
+"#E7E9F3",
+4.5,
+5.58
+]
+],
+"dist":{
+"ok":126,
+"warn":124,
+"bad":111,
+"info":69
+}
+},
+"enoki-escuro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#F5F1EA",
+"#121110",
+4.5,
+16.75
+],
+[
+"Texto secundário sobre fundo",
+"#C4BCB0",
+"#121110",
+4.5,
+10.03
+],
+[
+"Texto secundário sobre cartão",
+"#C4BCB0",
+"#1D1B19",
+4.5,
+9.13
+],
+[
+"Texto secundário sobre cartão 2",
+"#C4BCB0",
+"#272422",
+4.5,
+8.2
+],
+[
+"Destaque como texto sobre fundo",
+"#F5E6C8",
+"#121110",
+4.5,
+15.3
+],
+[
+"Destaque como texto sobre cartão",
+"#F5E6C8",
+"#1D1B19",
+4.5,
+13.93
+],
+[
+"Texto sobre o destaque (botão)",
+"#1A1612",
+"#F5E6C8",
+4.5,
+14.59
+],
+[
+"Botão de destaque contra o fundo",
+"#F5E6C8",
+"#121110",
+3,
+15.3
+],
+[
+"ok (texto) sobre cartão",
+"#5FD38D",
+"#1D1B19",
+4.5,
+9.15
+],
+[
+"atenção (texto) sobre cartão",
+"#F5C451",
+"#1D1B19",
+4.5,
+10.55
+],
+[
+"ruim (texto) sobre cartão",
+"#FF7A70",
+"#1D1B19",
+4.5,
+6.76
+],
+[
+"info (texto) sobre cartão",
+"#7CC4FF",
+"#1D1B19",
+4.5,
+9.15
+],
+[
+"Texto no vidro sobre o fundo",
+"#F5F1EA",
+"#121110",
+4.5,
+16.75
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#F5F1EA",
+"#3B3731",
+4.5,
+10.5
+],
+[
+"Secundário no vidro sobre o destaque",
+"#C4BCB0",
+"#3B3731",
+4.5,
+6.29
+],
+[
+"Título sobre a onda do fundo",
+"#F5F1EA",
+"#322F2A",
+4.5,
+11.84
+],
+[
+"Secundário sobre a onda do fundo",
+"#C4BCB0",
+"#322F2A",
+4.5,
+7.09
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#D8D1C7",
+"#444341",
+4.5,
+6.52
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#5FD38D",
+"#1D1B19",
+3,
+9.15
+],
+[
+"Faixa: check sobre o feito",
+"#1D1B19",
+"#5FD38D",
+3,
+9.15
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#F5E6C8",
+"#1D1B19",
+3,
+13.93
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#F5C451",
+"#1D1B19",
+3,
+10.55
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#C4BCB0",
+"#1D1B19",
+3,
+9.13
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#C4BCB0",
+"#141312",
+4.5,
+9.87
+],
+[
+"Texto no vidro sobre branco",
+"#F5F1EA",
+"#3D3C3B",
+4.5,
+9.78
+],
+[
+"Secundário no vidro sobre branco",
+"#C4BCB0",
+"#3D3C3B",
+4.5,
+5.85
+],
+[
+"Texto no vidro sobre preto",
+"#F5F1EA",
+"#0F0E0D",
+4.5,
+17.13
+],
+[
+"Secundário no vidro sobre preto",
+"#C4BCB0",
+"#0F0E0D",
+4.5,
+10.26
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#97D3A2",
+"#1D1B19",
+4.5,
+9.94
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#97D3A2",
+"#2E352C",
+4.5,
+7.31
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#97D3A2",
+"#272422",
+4.5,
+8.93
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#EEC76F",
+"#1D1B19",
+4.5,
+10.66
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#EEC76F",
+"#3A3325",
+4.5,
+7.76
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#EEC76F",
+"#272422",
+4.5,
+9.57
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#E1D5BE",
+"#1D1B19",
+4.5,
+11.83
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#E1D5BE",
+"#383530",
+4.5,
+8.41
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#E1D5BE",
+"#272422",
+4.5,
+10.62
+]
+],
+"dist":{
+"ok":52,
+"warn":47,
+"bad":57,
+"info":55
+}
+},
+"enoki-claro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#1A1714",
+"#F7F4EE",
+4.5,
+16.26
+],
+[
+"Texto secundário sobre fundo",
+"#5D564C",
+"#F7F4EE",
+4.5,
+6.59
+],
+[
+"Texto secundário sobre cartão",
+"#5D564C",
+"#FFFFFF",
+4.5,
+7.24
+],
+[
+"Texto secundário sobre cartão 2",
+"#5D564C",
+"#EEE8DE",
+4.5,
+5.94
+],
+[
+"Destaque como texto sobre fundo",
+"#6E5B36",
+"#F7F4EE",
+4.5,
+5.95
+],
+[
+"Destaque como texto sobre cartão",
+"#6E5B36",
+"#FFFFFF",
+4.5,
+6.54
+],
+[
+"Texto sobre o destaque (botão)",
+"#F5E6C8",
+"#3A3127",
+4.5,
+10.33
+],
+[
+"Botão de destaque contra o fundo",
+"#3A3127",
+"#F7F4EE",
+3,
+11.6
+],
+[
+"ok (texto) sobre cartão",
+"#17783F",
+"#FFFFFF",
+4.5,
+5.53
+],
+[
+"atenção (texto) sobre cartão",
+"#A14800",
+"#FFFFFF",
+4.5,
+6.1
+],
+[
+"ruim (texto) sobre cartão",
+"#BE3328",
+"#FFFFFF",
+4.5,
+5.69
+],
+[
+"info (texto) sobre cartão",
+"#1E5FBF",
+"#FFFFFF",
+4.5,
+6.1
+],
+[
+"Texto no vidro sobre o fundo",
+"#1A1714",
+"#FEFDFC",
+4.5,
+17.57
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#1A1714",
+"#DFDEDC",
+4.5,
+13.28
+],
+[
+"Secundário no vidro sobre o destaque",
+"#5D564C",
+"#DFDEDC",
+4.5,
+5.38
+],
+[
+"Secundário no cartão de vidro (claro)",
+"#5D564C",
+"#FBF8FB",
+4.5,
+6.87
+],
+[
+"Texto no botão com brilho (claro)",
+"#F5E6C8",
+"#524A41",
+4.5,
+7.06
+],
+[
+"Título sobre a onda do fundo",
+"#1A1714",
+"#F1EAEE",
+4.5,
+15.08
+],
+[
+"Secundário sobre a onda do fundo",
+"#5D564C",
+"#F1EAEE",
+4.5,
+6.12
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#423D36",
+"#D6D5D7",
+4.5,
+7.35
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#17783F",
+"#FFFFFF",
+3,
+5.53
+],
+[
+"Faixa: check sobre o feito",
+"#FFFFFF",
+"#17783F",
+3,
+5.53
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#3A3127",
+"#FFFFFF",
+3,
+12.74
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#A14800",
+"#FFFFFF",
+3,
+6.1
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#5D564C",
+"#FFFFFF",
+3,
+7.24
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#5D564C",
+"#FFFFFF",
+4.5,
+7.24
+],
+[
+"Texto no vidro sobre branco",
+"#1A1714",
+"#FFFFFF",
+4.5,
+17.85
+],
+[
+"Secundário no vidro sobre branco",
+"#5D564C",
+"#FFFFFF",
+4.5,
+7.24
+],
+[
+"Texto no vidro sobre preto",
+"#1A1714",
+"#D6D6D6",
+4.5,
+12.28
+],
+[
+"Secundário no vidro sobre preto",
+"#5D564C",
+"#D6D6D6",
+4.5,
+4.98
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#3A6A3F",
+"#FFFFFF",
+4.5,
+6.34
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#3A6A3F",
+"#EBF0EC",
+4.5,
+5.5
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#3A6A3F",
+"#EEE8DE",
+4.5,
+5.2
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#904D12",
+"#FFFFFF",
+4.5,
+6.45
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#904D12",
+"#F4EDE7",
+4.5,
+5.56
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#904D12",
+"#EEE8DE",
+4.5,
+5.29
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#67593F",
+"#FFFFFF",
+4.5,
+6.82
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#67593F",
+"#F0EEEC",
+4.5,
+5.9
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#67593F",
+"#EEE8DE",
+4.5,
+5.6
+]
+],
+"dist":{
+"ok":43,
+"warn":42,
+"bad":54,
+"info":81
+}
+},
+"musgo-escuro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#EEF2E9",
+"#0D100C",
+4.5,
+16.88
+],
+[
+"Texto secundário sobre fundo",
+"#A9B2A0",
+"#0D100C",
+4.5,
+8.72
+],
+[
+"Texto secundário sobre cartão",
+"#A9B2A0",
+"#161A14",
+4.5,
+8.02
+],
+[
+"Texto secundário sobre cartão 2",
+"#A9B2A0",
+"#1F241C",
+4.5,
+7.2
+],
+[
+"Destaque como texto sobre fundo",
+"#A9D48C",
+"#0D100C",
+4.5,
+11.38
+],
+[
+"Destaque como texto sobre cartão",
+"#A9D48C",
+"#161A14",
+4.5,
+10.47
+],
+[
+"Texto sobre o destaque (botão)",
+"#0D100C",
+"#A9D48C",
+4.5,
+11.38
+],
+[
+"Botão de destaque contra o fundo",
+"#A9D48C",
+"#0D100C",
+3,
+11.38
+],
+[
+"ok (texto) sobre cartão",
+"#6FDDB8",
+"#161A14",
+4.5,
+10.66
+],
+[
+"atenção (texto) sobre cartão",
+"#F5C451",
+"#161A14",
+4.5,
+10.82
+],
+[
+"ruim (texto) sobre cartão",
+"#FF7A70",
+"#161A14",
+4.5,
+6.94
+],
+[
+"info (texto) sobre cartão",
+"#7CC4FF",
+"#161A14",
+4.5,
+9.39
+],
+[
+"Texto no vidro sobre o fundo",
+"#EEF2E9",
+"#0D100C",
+4.5,
+16.88
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#EEF2E9",
+"#293323",
+4.5,
+11.63
+],
+[
+"Secundário no vidro sobre o destaque",
+"#A9B2A0",
+"#293323",
+4.5,
+6.01
+],
+[
+"Título sobre a onda do fundo",
+"#EEF2E9",
+"#2C2D25",
+4.5,
+12.27
+],
+[
+"Secundário sobre a onda do fundo",
+"#A9B2A0",
+"#2C2D25",
+4.5,
+6.34
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#C5CCBD",
+"#40423D",
+4.5,
+6.17
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#6FDDB8",
+"#161A14",
+3,
+10.66
+],
+[
+"Faixa: check sobre o feito",
+"#161A14",
+"#6FDDB8",
+3,
+10.66
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#A9D48C",
+"#161A14",
+3,
+10.47
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#F5C451",
+"#161A14",
+3,
+10.82
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#A9B2A0",
+"#161A14",
+3,
+8.02
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#A9B2A0",
+"#0F120D",
+4.5,
+8.59
+],
+[
+"Texto no vidro sobre branco",
+"#EEF2E9",
+"#393B38",
+4.5,
+9.97
+],
+[
+"Secundário no vidro sobre branco",
+"#A9B2A0",
+"#393B38",
+4.5,
+5.15
+],
+[
+"Texto no vidro sobre preto",
+"#EEF2E9",
+"#0B0D0A",
+4.5,
+17.2
+],
+[
+"Secundário no vidro sobre preto",
+"#A9B2A0",
+"#0B0D0A",
+4.5,
+8.89
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#88D2A9",
+"#161A14",
+4.5,
+9.93
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#88D2A9",
+"#263429",
+4.5,
+7.37
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#88D2A9",
+"#1F241C",
+4.5,
+8.92
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#E0C365",
+"#161A14",
+4.5,
+10.2
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#E0C365",
+"#32321F",
+4.5,
+7.55
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#E0C365",
+"#1F241C",
+4.5,
+9.16
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#A9C694",
+"#161A14",
+4.5,
+9.39
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#A9C694",
+"#2B3226",
+4.5,
+7.05
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#A9C694",
+"#1F241C",
+4.5,
+8.43
+]
+],
+"dist":{
+"ok":26,
+"warn":45,
+"bad":78,
+"info":70
+}
+},
+"musgo-claro":{
+"linhas":[
+[
+"Texto sobre fundo",
+"#12160F",
+"#F5F7F2",
+4.5,
+16.97
+],
+[
+"Texto secundário sobre fundo",
+"#545C4D",
+"#F5F7F2",
+4.5,
+6.46
+],
+[
+"Texto secundário sobre cartão",
+"#545C4D",
+"#FFFFFF",
+4.5,
+6.97
+],
+[
+"Texto secundário sobre cartão 2",
+"#545C4D",
+"#E9EDE4",
+4.5,
+5.87
+],
+[
+"Destaque como texto sobre fundo",
+"#3B6A2A",
+"#F5F7F2",
+4.5,
+5.93
+],
+[
+"Destaque como texto sobre cartão",
+"#3B6A2A",
+"#FFFFFF",
+4.5,
+6.4
+],
+[
+"Texto sobre o destaque (botão)",
+"#FFFFFF",
+"#3B6A2A",
+4.5,
+6.4
+],
+[
+"Botão de destaque contra o fundo",
+"#3B6A2A",
+"#F5F7F2",
+3,
+5.93
+],
+[
+"ok (texto) sobre cartão",
+"#0F6E5C",
+"#FFFFFF",
+4.5,
+6.17
+],
+[
+"atenção (texto) sobre cartão",
+"#8A5600",
+"#FFFFFF",
+4.5,
+6.16
+],
+[
+"ruim (texto) sobre cartão",
+"#BE3328",
+"#FFFFFF",
+4.5,
+5.69
+],
+[
+"info (texto) sobre cartão",
+"#1E5FBF",
+"#FFFFFF",
+4.5,
+6.1
+],
+[
+"Texto no vidro sobre o fundo",
+"#12160F",
+"#FDFEFD",
+4.5,
+18.1
+],
+[
+"Texto no vidro sobre o botão de destaque",
+"#12160F",
+"#E0E7DD",
+4.5,
+14.51
+],
+[
+"Secundário no vidro sobre o destaque",
+"#545C4D",
+"#E0E7DD",
+4.5,
+5.52
+],
+[
+"Secundário no cartão de vidro (claro)",
+"#545C4D",
+"#F6FAF7",
+4.5,
+6.61
+],
+[
+"Texto no botão com brilho (claro)",
+"#FFFFFF",
+"#537C44",
+4.5,
+4.85
+],
+[
+"Título sobre a onda do fundo",
+"#12160F",
+"#E6F0E6",
+4.5,
+15.66
+],
+[
+"Secundário sobre a onda do fundo",
+"#545C4D",
+"#E6F0E6",
+4.5,
+5.96
+],
+[
+"Rótulo da barra (sub 60% + txt 40%) sobre a onda",
+"#3A4034",
+"#D4D6D5",
+4.5,
+7.33
+],
+[
+"Faixa: feito (preenchido) contra o cartão",
+"#0F6E5C",
+"#FFFFFF",
+3,
+6.17
+],
+[
+"Faixa: check sobre o feito",
+"#FFFFFF",
+"#0F6E5C",
+3,
+6.17
+],
+[
+"Faixa: hoje (preenchido) contra o cartão",
+"#3B6A2A",
+"#FFFFFF",
+3,
+6.4
+],
+[
+"Faixa: pendente (contorno) contra o cartão",
+"#8A5600",
+"#FFFFFF",
+3,
+6.16
+],
+[
+"Faixa: descanso (traço) contra o cartão",
+"#545C4D",
+"#FFFFFF",
+3,
+6.97
+],
+[
+"Faixa: letra do dia na pílula de vidro",
+"#545C4D",
+"#FFFFFF",
+4.5,
+6.97
+],
+[
+"Texto no vidro sobre branco",
+"#12160F",
+"#FFFFFF",
+4.5,
+18.3
+],
+[
+"Secundário no vidro sobre branco",
+"#545C4D",
+"#FFFFFF",
+4.5,
+6.97
+],
+[
+"Texto no vidro sobre preto",
+"#12160F",
+"#D6D6D6",
+4.5,
+12.59
+],
+[
+"Secundário no vidro sobre preto",
+"#545C4D",
+"#D6D6D6",
+4.5,
+4.79
+],
+[
+"Dica \"feito\" sobre o cartão",
+"#276A4D",
+"#FFFFFF",
+4.5,
+6.45
+],
+[
+"Dica \"feito\" sobre o próprio tom",
+"#276A4D",
+"#E9F0ED",
+4.5,
+5.58
+],
+[
+"Dica \"feito\" sobre o cartão 2",
+"#276A4D",
+"#E9EDE4",
+4.5,
+5.44
+],
+[
+"Dica \"atencao\" sobre o cartão",
+"#785911",
+"#FFFFFF",
+4.5,
+6.49
+],
+[
+"Dica \"atencao\" sobre o próprio tom",
+"#785911",
+"#F2EEE7",
+4.5,
+5.61
+],
+[
+"Dica \"atencao\" sobre o cartão 2",
+"#785911",
+"#E9EDE4",
+4.5,
+5.47
+],
+[
+"Dica \"falta\" sobre o cartão",
+"#456438",
+"#FFFFFF",
+4.5,
+6.7
+],
+[
+"Dica \"falta\" sobre o próprio tom",
+"#456438",
+"#ECF0EB",
+4.5,
+5.82
+],
+[
+"Dica \"falta\" sobre o cartão 2",
+"#456438",
+"#E9EDE4",
+4.5,
+5.65
+]
+],
+"dist":{
+"ok":28,
+"warn":49,
+"bad":84,
+"info":98
+}
+}
+}

@@ -4,4 +4,4 @@ import { C, S } from "../../lib/store/index.ts";
 import { onTick } from "./sessao.ts";
 
 export function useTick() { const [, set] = useState(0); useEffect(() => onTick(() => set((x) => x + 1)), []); }
-export function Relogio() { useTick(); return <span class="clock num" role="timer" aria-label="Tempo de treino">{C.fmtClock(Date.now() - S.session.startedAt)}</span>; }
+export function Relogio() { useTick(); return <span class="clock num" role="timer" aria-label="Tempo de treino">{C.fmtClock(C.tempoDeTreino(S.session.startedAt, Date.now()))}</span>; }

@@ -9,6 +9,7 @@ const ROTAS: [string, string[]][] = [
   ["diario", []], ["diario", ["exames"]], ["diario", ["resumo"]], ["diario", ["treinar"]], ["diario", ["checkout", "2026-11-13"]],
   ["comida", []], ["chat", []], ["claude", []], ["corpo", []], ["academias", []], ["academias", ["novo"]],
   ["academias", ["lugar-1"]], ["academias", ["lugar-1", "editar"]], ["academias", ["lugar-1", "aparelho", "supino"]],
+  ["evolucao", []], ["evolucao", ["comida"]], ["evolucao", ["musculo"]], ["evolucao", ["musculo", "peito"]],
   ["perfil", []], ["perfil", ["objetivo"]], ["conta", []], ["vida", []], ["mais", []], ["primeiros-passos", []],
   ["primeiros-passos", ["3"]], ["entrar", []], ["tela-que-nao-existe", ["x"]],
 ];
@@ -37,6 +38,10 @@ test("destinos previsíveis: sobe um nível, não volta no histórico", () => {
   assert.deepEqual(voltarDe("semana", ["dia", "2026-11-12"]), { screen: "semana", parts: [], nm: "Semana" });
   // #77 Semana é uma aba do Treino: sem origem conhecida, o voltar leva ao Treino (o app usa history.back quando veio de dentro).
   assert.deepEqual(voltarDe("semana", []), { screen: "treino", parts: [], nm: "Treino" });
+  // #424 Evolução é do Treino (o "← Hoje" antigo era engano); o detalhe do músculo volta para a lista
+  assert.deepEqual(voltarDe("evolucao", []), { screen: "treino", parts: [], nm: "Treino" });
+  assert.deepEqual(voltarDe("evolucao", ["musculo"]), { screen: "treino", parts: [], nm: "Treino" });
+  assert.deepEqual(voltarDe("evolucao", ["musculo", "peito"]), { screen: "evolucao", parts: ["musculo"], nm: "Evolução" });
   assert.deepEqual(voltarDe("treino", ["exercicio", "Face_Pull"]), { screen: "treino", parts: ["exercicios"], nm: "Exercícios" });
   assert.deepEqual(voltarDe("treino", ["ativo", "0"]), { screen: "treino", parts: [], nm: "Treino" });
   assert.deepEqual(voltarDe("academias", ["lugar-1", "aparelho", "supino"]), { screen: "academias", parts: ["lugar-1"], nm: "Lugar" });
@@ -69,4 +74,27 @@ test("#77 nome de cada tela para o rótulo do voltar (apelido claude = Chat; des
   assert.equal(nomeDaTela("semana"), "Semana");
   assert.equal(nomeDaTela("claude"), "Chat");
   assert.equal(nomeDaTela("x-qualquer"), "Voltar");
+});
+
+// #523 Direção da troca de tela: voltar é o espelho da ida; abas irmãs são lateral (só esmaece).
+test("direcaoDaTroca: ida, volta e lateral", async () => {
+  const { direcaoDaTroca } = await import("../src/index.ts");
+  assert.equal(direcaoDaTroca("mais", [], "perfil", []), "ida");
+  assert.equal(direcaoDaTroca("perfil", [], "mais", []), "volta"); // abrir o Perfil e voltar
+  assert.equal(direcaoDaTroca("mais", [], "hoje", []), "volta");
+  assert.equal(direcaoDaTroca("hoje", [], "treino", []), "lateral");
+  assert.equal(direcaoDaTroca("treino", [], "diario", []), "lateral");
+  assert.equal(direcaoDaTroca("treino", [], "treino", ["exercicios"]), "ida");
+  assert.equal(direcaoDaTroca("treino", ["exercicios"], "treino", []), "volta");
+  assert.equal(direcaoDaTroca("claude", [], "hoje", []), "lateral"); // apelido de chat
+  assert.equal(direcaoDaTroca(null, null, "hoje", []), "lateral"); // 1ª tela
+  // subrotas: a direção vem da rota inteira
+  assert.equal(direcaoDaTroca("conta", [], "conta", ["perfil"]), "ida");
+  assert.equal(direcaoDaTroca("conta", ["perfil"], "conta", []), "volta");
+  assert.equal(direcaoDaTroca("treino", ["exercicio", "Face_Pull"], "treino", ["exercicios"]), "volta");
+  // histórico: voltar pelo navegador é sempre "volta", mesmo para uma tela de mesma profundidade; entrada trocada no lugar é lateral
+  assert.equal(direcaoDaTroca("treino", [], "hoje", [], -1), "volta");
+  assert.equal(direcaoDaTroca("hoje", [], "mais", [], -2), "volta");
+  assert.equal(direcaoDaTroca("treino", [], "treino", ["exercicios"], 0), "lateral");
+  assert.equal(direcaoDaTroca("mais", [], "perfil", [], 1), "ida");
 });

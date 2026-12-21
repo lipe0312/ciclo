@@ -2,23 +2,28 @@
 .conta-quem{display:flex;align-items:center;gap:14px}
 .conta-quem h1{margin:0}
 .conta-voltar{align-self:flex-start;margin-left:-8px}
-.conta-menu{padding:4px 16px}
-.conta-item{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;color:var(--txt);text-decoration:none;border-top:1px solid var(--borda)}
-.conta-menu .conta-item:first-child,.avatar-menu .conta-item:first-of-type,.conta-sec>.conta-item:first-of-type{border-top:0}
-.conta-item>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.conta-item>span small{font-size:12px}
-.conta-item>svg:first-child{color:var(--acc);flex:none}
-.conta-item>svg:last-child{color:var(--sub);flex:none}
 .conta-duas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .conta-aviso{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
 .conta-aviso h2{display:flex;align-items:center;gap:8px}
 .conta-aviso h2 svg{color:var(--warn)}
 .avatar{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;background:var(--txt);color:var(--bg);font-weight:800;font-size:15px;letter-spacing:.02em;flex:none}
 .avatar.lg{width:56px;height:56px;font-size:20px}
-.avatar-btn{width:44px;height:44px;border:0;padding:0;border-radius:999px;background:none;display:grid;place-items:center;cursor:pointer}
-.avatar-btn:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+.botao-icone.avatar-btn{background:none;border:0} /* a bolinha de iniciais é o próprio ícone */
 .avatar-menu{display:flex;flex-direction:column;gap:10px}
 .view[aria-label="conta"] .conta{max-width:720px}
+/* #432 celular: ou a lista ou o detalhe; computador (casca ≥ 820 px): lista | detalhe, sem buraco (mestre-detalhe do app.css) */
+.conta-md-raiz[data-detalhe="1"] .conta-topo,.conta-md-raiz[data-detalhe="1"] .conta-lista{display:none}
+.conta-md-raiz[data-detalhe="0"] .conta-detalhe{display:none}
+.conta-topo{display:flex;flex-direction:column;gap:var(--sp-3b)}
+.conta-lista{display:flex;flex-direction:column;gap:var(--sp-3)}
+.conta-grupo{display:flex;flex-direction:column;gap:var(--sp-2)}
+.conta-detalhe>.conta{max-width:none}
+.armado{box-shadow:inset 0 0 0 2px var(--bad)}
+@container casca (min-width:820px){
+  .view[aria-label="conta"] .conta{max-width:1100px}
+  .conta-md-raiz[data-detalhe="1"] .conta-topo,.conta-md-raiz[data-detalhe="1"] .conta-lista,.conta-md-raiz[data-detalhe="0"] .conta-detalhe{display:flex}
+  .conta-md{grid-template-columns:minmax(300px,1fr) minmax(0,1.9fr)}
+}
 /* #83 Entrar em outro aparelho */
 .oa-sit{border:1px solid var(--borda);border-radius:var(--r);padding:0 12px;margin-top:8px}
 .oa-sit summary{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
@@ -34,16 +39,26 @@
 .chv-grade{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .chv-grade select.input{min-height:44px}
 .chv-acoes{display:flex;flex-wrap:wrap;gap:8px}
-.chv-acoes .btn{flex:1 1 auto}
+.chv-acoes .botao{flex:1 1 auto}
 .chv-seg button{min-height:44px}
-@media (min-width:720px){.chv-grade{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.chv-acoes .btn{flex:0 0 auto}}
+@media (min-width:720px){.chv-grade{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.chv-acoes .botao{flex:0 0 auto}}
 /* botão parado legível (o motivo vem escrito ao lado; a cor não é o único sinal) */
-.btn.pri.chv-salvar:disabled{opacity:1;background:var(--sup-2);color:var(--sub);border-color:var(--borda-ctrl);box-shadow:none}
 /* #138 tetos da chave, subida pendente e histórico */
 .chv-tetos{display:flex;flex-direction:column;gap:8px}
-.chv-tetos .btn{align-self:flex-start;min-height:var(--alvo)}
+.chv-tetos .botao{align-self:flex-start}
 .chv-pend{flex-wrap:wrap;align-items:center;gap:8px}
 .chv-pend-txt{flex:1 1 220px}
 .chv-hist summary{min-height:var(--alvo);line-height:var(--alvo);cursor:pointer;font-size:13px;font-weight:600}
 .chv-hist ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .conta-quebra{overflow-wrap:anywhere}
+/* #288 troca do e-mail da administração: rótulos e botão no ritmo de 4 px */
+.troca-email .f{margin:var(--sp-2) 0 0}
+.troca-email button[type=submit]{margin-top:var(--sp-2)}
+.dica-ml{margin-left:var(--sp-2)}
+@container casca (min-width:820px){.conta-detalhe .conta-voltar{display:none}}
+.dois-toques{display:contents}
+/* botão de perigo parado: legível (≥ 3:1) e o motivo vai escrito no rótulo */
+.conta-detalhe>.conta{display:flex;flex-direction:column;gap:var(--sp-4)}
+.conta-detalhe>.conta>h1{margin:0}
+/* #311 primário parado no formulário (ex.: "Separar a conta de administração" sem e-mail): legível no claro; o motivo vai escrito abaixo */
+.conta-form .botao.pri:disabled{opacity:1;background:none;box-shadow:none;color:var(--sub);border-color:var(--borda-ctrl)}

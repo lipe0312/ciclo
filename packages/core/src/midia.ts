@@ -1,4 +1,10 @@
 // Mídia do aparelho (foto/vídeo da regulagem): limites e plano de compressão do vídeo. Regra pura; quem codifica é o navegador (WebCodecs).
+/** F-11 (#252): mídia de APARELHO (foto/vídeo da regulagem, media com gym_id + equipment_id) em stand-by até a F-12 (#253, reconhecimento
+ *  do aparelho por foto/vídeo). Falso: some da tela, o Worker recusa envio novo; tabela, rotas de leitura e arquivos já enviados ficam.
+ *  Religar na F-12 = trocar para true. Mídia de EXERCÍCIO (sem gym_id) não depende disto. */
+export const MIDIA_APARELHO_ATIVA = false;
+export const MIDIA_APARELHO_PAUSADA_MSG = "Mídia de aparelho está em pausa por enquanto. Volta quando o app reconhecer os aparelhos por foto.";
+
 export const MEDIA_TARGET_BYTES = 6 * 1024 * 1024;   // meta de um vídeo de 15 s
 export const MEDIA_MAX_BYTES = 20 * 1024 * 1024;     // limite do servidor
 export const VIDEO_MAX_SECONDS = 30;                 // acima disso nem tenta comprimir (leva tempo demais no aparelho)

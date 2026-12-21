@@ -3,9 +3,9 @@
 //   `comChaveDoUsuario` durante UMA chamada ao provedor. Nunca volta ao app (só ••••últimos4 e a impressão),
 //   nunca vai para log, env, cache, KV, mensagem de erro, export nem backup em claro. Não existe "revelar" (#138,
 //   decisão do dono de 22/11: o padrão de OpenAI, Anthropic, GitHub e Stripe é mostrar o segredo só na criação).
-// - #138 Prova assimétrica (provaExigida no core): baixar teto, desativar, cancelar subida e apagar valem com a sessão
-//   normal (reduzir risco nunca pede prova); subir teto, ativar e trocar o segredo pedem Face ID dos últimos 60 s;
-//   cadastrar e ajustes (apelido, modelo, esforço) seguem com os 5 min da #88.
+// - #138 Prova assimétrica (provaExigida no core): baixar teto, desativar e cancelar subida valem com a sessão
+//   normal (desativar é o caminho de emergência de uma chave vazada); subir teto, ativar e trocar o segredo pedem Face ID
+//   dos últimos 60 s; cadastrar, apagar (#569) e ajustes (apelido, modelo, esforço) pedem Face ID dos últimos 5 min (#88).
 // - #138 Subida de teto fica pendente 24 h (banco/cartão: aumento de limite com prazo); uma baixa cancela a pendente.
 // - Saída só para os hosts da allowlist do core (#133: + openrouter.ai e api.deepseek.com), sem seguir redirect; o corpo de erro do provedor é descartado.
 // - Teto de gasto por chave (dia e mês) E da conta (soma das chaves, #138) reservados num único UPDATE atômico antes de
@@ -15,7 +15,7 @@
 import {
   CHAVE_LIMITE_USO, CHAVE_LIMITE_VALIDAR, CHAVE_REAUTH_LIMITE_MS, CHAVE_TETO_CONTA_CENT, CHAVE_TIMEOUT_MS, DISJUNTOR, ESFORCOS, MAX_CHAVES_POR_CONTA, MOTIVO_PAUSA,
   NOME_PROVEDOR, PROVEDORES_IA, aadChave, alertaConsumo, aplicarPendente, cabeNoTetoConta, chaveGratis, cifrarChave, classificarModelo, configOpenai, decifrarChave,
-  diaUtc, disjuntor, estadoConector, filtrarModelos, hostPermitido, impressaoChave, importarKek, kekAtual, lerKeks, lerListaModelos, mensagemErroProvedor,
+  diaUtc, conectorDesde, disjuntor, estadoConector, filtrarModelos, hostPermitido, impressaoChave, importarKek, kekAtual, lerKeks, lerListaModelos, mensagemErroProvedor,
   modeloPadrao, pedidosValidar, planejarTetos, provaExigida, textoAlertaConsumo, ultimos4, validarApelido, validarChaveFormato, validarTetos,
 } from "@ciclo/core";
 import type { Esforco, MotivoPausa, ProvaChave, ProvedorIa, SubidaPendente } from "@ciclo/core";
@@ -179,21 +179,22 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     const [toks, ks, g] = await Promise.all([
       env.DB.prepare("SELECT created_at AS createdAt, last_used_at AS lastUsedAt, revoked_at AS revokedAt FROM mcp_token WHERE user_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 50")
         .bind(u.id).all<{ createdAt: number; lastUsedAt: number | null; revokedAt: number | null }>(),
-      env.DB.prepare("SELECT id, provedor, apelido, ativo, teto_dia, teto_mes, usado_em FROM chave_ia WHERE user_id = ?1 ORDER BY criado_em")
-        .bind(u.id).all<{ id: string; provedor: ProvedorIa; apelido: string; ativo: number; teto_dia: number; teto_mes: number; usado_em: number | null }>(),
+      env.DB.prepare("SELECT id, provedor, apelido, ativo, teto_dia, teto_mes, usado_em, criado_em FROM chave_ia WHERE user_id = ?1 ORDER BY criado_em")
+        .bind(u.id).all<{ id: string; provedor: ProvedorIa; apelido: string; ativo: number; teto_dia: number; teto_mes: number; usado_em: number | null; criado_em: number }>(),
       gastos(env, u.id, now),
     ]);
     // #217 `usada`: alguma chave ativa do provedor já respondeu (usado_em), para o aviso "faça o primeiro uso"
-    const porProvedor = new Map<ProvedorIa, { ativo: boolean; usada: boolean }>();
+    // #334 `criadaEm`: a chave ativa mais recente do provedor (de onde conta o prazo de 7 dias do aviso)
+    const porProvedor = new Map<ProvedorIa, { ativo: boolean; usada: boolean; criadaEm?: number }>();
     for (const k of ks.results) {
       const x = porProvedor.get(k.provedor) ?? { ativo: false, usada: false };
-      porProvedor.set(k.provedor, { ativo: x.ativo || !!k.ativo, usada: x.usada || (!!k.ativo && k.usado_em != null) });
+      porProvedor.set(k.provedor, { ativo: x.ativo || !!k.ativo, usada: x.usada || (!!k.ativo && k.usado_em != null), criadaEm: k.ativo ? Math.max(x.criadaEm ?? 0, k.criado_em) : x.criadaEm });
     }
     const consumo = ks.results.filter((k) => k.ativo).flatMap((k) => {
       const a = alertaConsumo({ gastoDiaMicro: g.get(k.id)?.dia ?? 0, gastoMesMicro: g.get(k.id)?.mes ?? 0, tetoDiaCent: k.teto_dia, tetoMesCent: k.teto_mes });
       return a ? [{ id: k.id, texto: textoAlertaConsumo(k.apelido, a), pct: a.pct }] : [];
     });
-    return json({ conector: estadoConector(toks.results, now), chaves: [...porProvedor].map(([provedor, x]) => ({ provedor, ativo: x.ativo, usada: x.usada })), consumo });
+    return json({ conector: estadoConector(toks.results, now), conectorDesde: conectorDesde(toks.results, now), chaves: [...porProvedor].map(([provedor, x]) => ({ provedor, ativo: x.ativo, usada: x.usada, criadaEm: x.criadaEm })), consumo });
   });
 
   on("POST", "/api/account/chaves", async (req, env, _p, u) => {
@@ -275,6 +276,8 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     }
     if (has("ativo")) { if (typeof b.ativo !== "boolean") throw new HttpError(400, "ativo deve ser true|false"); ativo = b.ativo ? 1 : 0; }
     const reativa = b.ativo === true && r.pausada_em != null;
+    // #597 desativar uma chave pausada também limpa a pausa: fica "inativa", nunca "inativa e pausada"
+    const limpaPausa = reativa || (b.ativo === false && r.pausada_em != null);
     const ativa = b.ativo === true && (!r.ativo || reativa);
     exigirProva(u, provaExigida({ ativa, sobeTeto: !!plano?.sobe, ajuste: has("apelido") || has("modelo") || has("esforco") }), now);
     const tetos = plano?.agora ?? { dia: r.teto_dia, mes: r.teto_mes };
@@ -294,7 +297,7 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
           teto_dia_pend = ?9, teto_mes_pend = ?10, pend_vale_em = ?11, pausada_em = CASE WHEN ?12 THEN NULL ELSE pausada_em END, pausa_motivo = CASE WHEN ?12 THEN NULL ELSE pausa_motivo END
         WHERE id = ?1 AND user_id = ?2 AND apelido = ?13 AND modelo IS ?14 AND esforco = ?15 AND teto_dia = ?16 AND teto_mes = ?17 AND ativo = ?18
           AND teto_dia_pend IS ?19 AND teto_mes_pend IS ?20 AND pend_vale_em IS ?21 AND pausada_em IS ?22 RETURNING id`)
-        .bind(r.id, u.id, apelido, modelo, esforco, tetos.dia, tetos.mes, ativo, pend?.dia ?? null, pend?.mes ?? null, pend?.valeEm ?? null, reativa ? 1 : 0,
+        .bind(r.id, u.id, apelido, modelo, esforco, tetos.dia, tetos.mes, ativo, pend?.dia ?? null, pend?.mes ?? null, pend?.valeEm ?? null, limpaPausa ? 1 : 0,
           r.apelido, r.modelo, r.esforco, r.teto_dia, r.teto_mes, r.ativo, r.teto_dia_pend, r.teto_mes_pend, r.pend_vale_em, r.pausada_em),
       ...ev,
     ]);
@@ -315,9 +318,10 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
   });
 
   // Apagar: sobrescreve o envelope e remove a linha na mesma transação; fica só o evento "apagada" (sem segredo).
-  // #138 reduz risco: vale com a sessão normal (o gasto da conta continua contando no teto global).
+  // #569 apagar pede Face ID dos últimos 5 min (docs/03-seguranca.md; sessão roubada não apaga a chave). Desativar segue sem prova.
+  // O gasto da conta continua contando no teto global.
   on("DELETE", "/api/account/chaves/:id", async (_req, env, p, u) => {
-    exigirProva(u, provaExigida({}));
+    exigirProva(u, provaExigida({ apaga: true }));
     const r = await linha(env, u.id, p.id);
     await env.DB.batch([
       env.DB.prepare("UPDATE chave_ia SET ciphertext = '', iv = '', dek_cifrada = '' WHERE id = ?1 AND user_id = ?2").bind(r.id, u.id),
@@ -365,8 +369,9 @@ export async function comChaveDoUsuario<T>(
     .bind(uid, r.id, desde).first<{ n: number; g: number }>();
   const pausa = disjuntor({ gastoJanelaMicro: jan?.g ?? 0, chamadasJanela: jan?.n ?? 0, tetoDiaCent: r.teto_dia });
   if (pausa) {
+    // ativo = 1: um PATCH que desativou no meio não vira "inativa e pausada"
     await env.DB.batch([
-      env.DB.prepare("UPDATE chave_ia SET pausada_em = ?3, pausa_motivo = ?4 WHERE id = ?1 AND user_id = ?2 AND pausada_em IS NULL").bind(r.id, uid, now, pausa),
+      env.DB.prepare("UPDATE chave_ia SET pausada_em = ?3, pausa_motivo = ?4 WHERE id = ?1 AND user_id = ?2 AND pausada_em IS NULL AND ativo = 1").bind(r.id, uid, now, pausa),
       eventoSeMudou(env, uid, r.id, "pausada", pausa, now),
     ]);
     return { ok: false, motivo: "pausada" };

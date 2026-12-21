@@ -7,6 +7,9 @@ import type { AlcoolDia } from "./alcool.ts";
 // com o período anterior de mesmo tamanho e com o começo, e as conquistas na direção do objetivo da pessoa.
 import { MUSCLE_IDS } from "./catalog.ts";
 import { mondayOf } from "./checkin.ts";
+import { e1rmBateRecorde } from "./loads.ts";
+import { historicoPorLocal } from "./historico-local.ts";
+import { diasTreinados } from "./registros-dia.ts";
 import { foodAverages } from "./comida.ts";
 import type { DiaConta, FoodEntry, Meal } from "./comida.ts";
 import { REGRAS_MEDIAS_PADRAO, diaComMedias, mediasPorRefeicao } from "./comida-medias.ts";
@@ -46,6 +49,7 @@ export interface JanelaEvo extends Intervalo {
   periodo: PeriodoEvo; hoje: string; grupo: Grupo; meses: number;
   /** até onde há dado: o fim do período ou hoje */ ate: string;
   /** dias de `inicio` a `ate` */ decorridos: number;
+  /** #587 o período escolhido é maior que o histórico: a janela começa no 1º registro (`primeiro`), não antes (a tela diz desde quando há dado) */ recortada: boolean;
   /** o período anterior com os MESMOS dias decorridos (Tudo não tem) */ anterior: Intervalo | null;
   /** o que se compara: o período até hoje (em Tudo, o mês atual contra o primeiro) */ base: Intervalo;
   /** a janela de mesmo tamanho a partir do 1º registro (null sem registro ou se ela cai dentro do período) */ comeco: Intervalo | null;
@@ -58,7 +62,7 @@ export function janelaEvolucao(periodo: string, hoje: string, o: { de?: string |
   const p = periodo as PeriodoEvo, mesHoje = mesDe(hoje), primeiro = o.primeiro && o.primeiro <= hoje ? o.primeiro : null;
   let inicio: string, fim: string, meses: number;
   if (p === "semana") { inicio = mondayOf(hoje); fim = addDays(inicio, 6); meses = 1; }
-  else if (p === "tudo") { inicio = `${mesDe(primeiro ?? hoje)}-01`; fim = fimDoMes(mesHoje); meses = mesesEntre(mesDe(inicio), mesHoje); }
+  else if (p === "tudo") { inicio = primeiro ?? `${somaMeses(mesHoje, -(MAX_MESES - 1))}-01`; fim = fimDoMes(mesHoje); meses = mesesEntre(mesDe(inicio), mesHoje); }
   else if (p === "custom") {
     if (!mesValido(o.de) || !mesValido(o.ate)) return { ok: false, erro: "escolha o mês de início e o de fim" };
     meses = mesesEntre(o.de, o.ate);
@@ -66,19 +70,30 @@ export function janelaEvolucao(periodo: string, hoje: string, o: { de?: string |
     if (o.ate > mesHoje) return { ok: false, erro: "o fim vai até o mês atual" };
     inicio = `${o.de}-01`; fim = fimDoMes(o.ate);
   } else { meses = MESES_DE[p]!; inicio = `${somaMeses(mesHoje, -(meses - 1))}-01`; fim = fimDoMes(mesHoje); }
-  const ate = minS(fim, hoje), decorridos = diffDays(inicio, ate) + 1;
+  const ate = minS(fim, hoje);
+  // o que se compara (o anterior, o que está em `base`) é o período do calendário; só a janela mostrada é ajustada abaixo
+  const inicioCal = inicio, decCal = diffDays(inicioCal, ate) + 1;
+  // #587 encaixados: o Mês abrange a semana corrente (nos primeiros dias do mês ela começa no mês anterior)…
+  if (p === "mes") inicio = minS(inicio, mondayOf(hoje));
+  // …e período maior que o histórico começa no 1º registro, sem dias nem meses vazios no começo (Tudo já começa nele)
+  let recortada = false;
+  if (p !== "tudo" && primeiro && primeiro <= ate && primeiro > inicio) { inicio = primeiro; recortada = true; }
+  const decorridos = diffDays(inicio, ate) + 1;
   let anterior: Intervalo | null = null;
   if (p !== "tudo") {
-    const ai = p === "semana" ? addDays(inicio, -7) : `${somaMeses(mesDe(inicio), -meses)}-01`;
-    anterior = { inicio: ai, fim: minS(addDays(ai, decorridos - 1), addDays(inicio, -1)) };
+    const ai = p === "semana" ? addDays(inicioCal, -7) : `${somaMeses(mesDe(inicioCal), -meses)}-01`;
+    anterior = { inicio: ai, fim: minS(addDays(ai, decCal - 1), addDays(inicioCal, -1)) };
+    if (primeiro && anterior.fim < primeiro) anterior = null; // #587 antes do 1º registro não há base para comparar
   }
-  const base = p === "tudo" ? { inicio: `${mesHoje}-01` > inicio ? `${mesHoje}-01` : inicio, fim: ate } : { inicio, fim: ate };
+  const base = p === "tudo" ? { inicio: `${mesHoje}-01` > inicio ? `${mesHoje}-01` : inicio, fim: ate } : { inicio: recortada ? inicio : inicioCal, fim: ate }; // recortada: o anterior já saiu (acabava antes do 1º registro), então "dias do período" são os do histórico
   let comeco: Intervalo | null = null;
   if (primeiro) {
     const c = p === "tudo" ? { inicio: primeiro, fim: fimDoMes(mesDe(primeiro)) } : { inicio: primeiro, fim: addDays(primeiro, diffDays(base.inicio, base.fim)) };
-    comeco = c.fim < base.inicio ? c : null;
+    // #587 em Tudo, "o mês atual contra o primeiro" só vale com base: ao menos 3 meses de histórico (senão são 2 meses quase vazios lado a lado)
+    comeco = c.fim < base.inicio && (p !== "tudo" || mesesEntre(mesDe(primeiro), mesHoje) >= 3) ? c : null;
   }
-  return { ok: true, j: { periodo: p, hoje, grupo: p === "tudo" ? "mes" : grupoDe(diffDays(inicio, fim) + 1), meses, inicio, fim, ate, decorridos, anterior, base, comeco, primeiro } };
+  // #587 o agrupamento segue o tamanho real do que aparece (até hoje), a mesma regra em todos os períodos, Tudo inclusive
+  return { ok: true, j: { periodo: p, hoje, grupo: grupoDe(decorridos), meses, inicio, fim, ate, decorridos, recortada, anterior, base, comeco, primeiro } };
 }
 
 /** Faixas de meses a pedir ao Worker (cada uma com até 12): o período + o anterior, do fim para trás, e o começo se ficar de fora. */
@@ -127,7 +142,8 @@ export interface PontoEvo { date: string; value: number }
 export interface EvolucaoRaw {
   de: string; ate: string;
   sets: { date: string; muscle: string; n: number }[];
-  e1rm: { date: string; exerciseId: string; muscle: string; e1rm: number }[];
+  /** `gymId` (#443): a academia da sessão; máquina e polia só batem recorde contra o "antes" da mesma academia (§2.6). Ausente = sem academia. */
+  e1rm: { date: string; exerciseId: string; muscle: string; e1rm: number; gymId?: string | null }[];
   sessoes: string[];
   presenca: { date: string; status: string }[];
   cardio: { date: string; minutes: number }[];
@@ -140,7 +156,9 @@ export interface EvolucaoRaw {
   peso: { date: string; kg: number }[];
   medidas: { date: string; braco: number | null; cintura: number | null; ombro: number | null }[];
   /** maior e1RM de cada exercício antes de `de` (o "recorde" compara com tudo o que veio antes) */
-  recordeAntes: { exerciseId: string; e1rm: number }[];
+  recordeAntes: { exerciseId: string; e1rm: number; gymId?: string | null }[];
+  /** #443 ids de exercício personalizado (cus_) que são de máquina ou polia: o recorde deles também é por academia. Só ids, nenhum texto livre. */
+  porLocal?: string[];
   /** 1º registro de qualquer tipo, de qualquer época */
   primeiro: string | null;
   /** 1ª medida de cada uma, de qualquer época (o "começo" do corpo) */
@@ -167,7 +185,7 @@ export type Aba = "treino" | "comida" | "saude" | "corpo";
 export interface Conquista { id: string; aba: Aba; texto: string }
 export interface EvolucaoView {
   janela: JanelaEvo; baldes: Balde[]; comeco: Intervalo | null;
-  treino: { dias: SerieEvo; series: { muscle: string; s: SerieEvo }[]; freq2: SerieEvo; e1rm: { exerciseId: string; muscle: string; s: SerieEvo; recorde: boolean }[]; cardio: SerieEvo; semanasSeguidas: number; temDados: boolean };
+  treino: { dias: SerieEvo; series: { muscle: string; s: SerieEvo }[]; freq2: SerieEvo; e1rm: { exerciseId: string; muscle: string; s: SerieEvo; recorde: boolean; valorRecorde: number | null }[]; cardio: SerieEvo; semanasSeguidas: number; temDados: boolean };
   comida: { kcal: SerieEvo; prot: SerieEvo; protDias: SerieEvo; bebida: SerieEvo; temDados: boolean };
   saude: { agua: SerieEvo; sono: SerieEvo; alcoolDias: SerieEvo; alcoolMl: SerieEvo; alcoolKcal: SerieEvo; temDados: boolean };
   corpo: { peso: SerieEvo; braco: SerieEvo; cintura: SerieEvo; ombro: SerieEvo; temDados: boolean };
@@ -187,7 +205,7 @@ function juntar(rs: readonly EvolucaoRaw[]) {
   const cc = (k: keyof EvolucaoRaw["comecoCorpo"]) => rs.map((r) => r.comecoCorpo?.[k]).filter((p): p is PontoEvo => !!p && finite(p.value)).sort((a, b) => (a.date < b.date ? -1 : 1))[0] ?? null;
   return {
     sets: uniq(all("sets") as EvolucaoRaw["sets"], (x) => `${x.date}|${x.muscle}`),
-    e1rm: uniq(all("e1rm") as EvolucaoRaw["e1rm"], (x) => `${x.date}|${x.exerciseId}`),
+    e1rm: uniq(all("e1rm") as EvolucaoRaw["e1rm"], (x) => `${x.date}|${x.exerciseId}|${x.gymId ?? ""}`),
     sessoes: new Set(all("sessoes") as string[]),
     presenca: uniq(all("presenca") as EvolucaoRaw["presenca"], (x) => x.date),
     cardio: uniq(all("cardio") as EvolucaoRaw["cardio"], (x) => x.date),
@@ -199,12 +217,15 @@ function juntar(rs: readonly EvolucaoRaw[]) {
     alcool: uniq(all("alcool") as EvolucaoRaw["alcool"], (x) => x.date),
     peso: uniq(all("peso") as EvolucaoRaw["peso"], (x) => x.date).sort((a, b) => (a.date < b.date ? -1 : 1)),
     medidas: uniq(all("medidas") as EvolucaoRaw["medidas"], (x) => x.date).sort((a, b) => (a.date < b.date ? -1 : 1)),
+    porLocal: new Set(rs.flatMap((r) => r.porLocal ?? [])),
     primeiro: prim, regras: rs[0]?.regrasMedias ?? REGRAS_MEDIAS_PADRAO,
     comecoCorpo: { peso: cc("peso"), braco: cc("braco"), cintura: cc("cintura"), ombro: cc("ombro") },
-    /** maior e1RM antes de `d`: as linhas buscadas + o "antes" de cada consulta que começa até `d` */
-    recordeAntes: (ex: string, d: string) => {
-      const vs = [...rs.filter((r) => `${r.de}-01` <= d).flatMap((r) => r.recordeAntes.filter((x) => x.exerciseId === ex).map((x) => x.e1rm)),
-        ...rs.flatMap((r) => r.e1rm.filter((x) => x.exerciseId === ex && x.date < d).map((x) => x.e1rm))].filter(finite);
+    /** maior e1RM antes de `d`: as linhas buscadas + o "antes" de cada consulta que começa até `d`. `gym` indefinido = qualquer academia;
+     *  null ou id = só aquela (máquina e polia, #443). */
+    recordeAntes: (ex: string, d: string, gym?: string | null) => {
+      const daqui = (x: { gymId?: string | null }) => gym === undefined || (x.gymId ?? null) === gym;
+      const vs = [...rs.filter((r) => `${r.de}-01` <= d).flatMap((r) => r.recordeAntes.filter((x) => x.exerciseId === ex && daqui(x)).map((x) => x.e1rm)),
+        ...rs.flatMap((r) => r.e1rm.filter((x) => x.exerciseId === ex && x.date < d && daqui(x)).map((x) => x.e1rm))].filter(finite);
       return vs.length ? Math.max(...vs) : null;
     },
   };
@@ -212,21 +233,31 @@ function juntar(rs: readonly EvolucaoRaw[]) {
 
 export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoOpts): EvolucaoView {
   const R = juntar(rs);
-  const j: JanelaEvo = j0.primeiro || !R.primeiro ? j0 : { ...j0, primeiro: R.primeiro };
+  // #587 a janela feita sem o 1º registro (a 1ª rodada de consultas) é refeita com ele: começa nele e perde a comparação sem base
+  let j: JanelaEvo = j0;
+  if (!j0.primeiro && R.primeiro) {
+    const r = janelaEvolucao(j0.periodo, j0.hoje, { de: mesDe(j0.inicio), ate: mesDe(j0.fim), primeiro: R.primeiro });
+    j = r.ok ? r.j : { ...j0, primeiro: R.primeiro };
+  }
   const baldes = baldesDe(j);
   const serie = (medir: Medir, comecoFixo?: number | null): SerieEvo => {
-    const bs = baldes.map((b) => medir(b)), at = medir(j.base), an = j.anterior ? medir(j.anterior) : null;
-    const comeco = comecoFixo !== undefined ? comecoFixo : j.comeco ? medir(j.comeco).v : null;
+    // #587 o número grande é o da janela inteira (em Tudo, do 1º registro a hoje); a comparação com o começo usa `base` (o mês atual)
+    const bs = baldes.map((b) => medir(b)), at = medir(j.periodo === "tudo" ? { inicio: j.inicio, fim: j.ate } : j.base), cmp = j.periodo === "tudo" ? medir(j.base) : at, an0 = j.anterior ? medir(j.anterior) : null;
+    // #587 comparação só com base: período atual ou o de comparação sem nenhum registro não vira "subiu/caiu"
+    const an = at.reg > 0 && an0 && an0.reg > 0 ? an0 : null;
+    const semBaseTudo = j.periodo === "tudo" && !j.comeco; // Tudo curto: nada de "no começo"
+    const comecoMed = semBaseTudo ? null : comecoFixo !== undefined ? comecoFixo : j.comeco ? medir(j.comeco) : null;
+    const comeco = typeof comecoMed === "object" && comecoMed ? (comecoMed.reg > 0 ? comecoMed.v : null) : (comecoMed as number | null);
     return {
       baldes: bs.map((x) => x.v), cobertura: bs.map((x, i) => ({ registrados: x.reg, naMedia: x.media, dias: baldes[i].dias })),
-      valor: at.v, anterior: an?.v ?? null, comeco, difAnterior: dif(at.v, an?.v ?? null), difComeco: dif(at.v, comeco),
-      registrados: at.reg, naMedia: at.media, dias: diffDays(j.base.inicio, j.base.fim) + 1,
+      valor: at.v, anterior: an?.v ?? null, comeco, difAnterior: dif(at.v, an?.v ?? null), difComeco: cmp.reg > 0 ? dif(cmp.v, comeco) : null,
+      registrados: at.reg, naMedia: at.media, dias: j.periodo === "tudo" ? diffDays(j.inicio, j.ate) + 1 : diffDays(j.base.inicio, j.base.fim) + 1,
     };
   };
   const conta = (ds: Iterable<string>, iv: Intervalo) => { let n = 0; for (const d of ds) if (dentro(d, iv)) n++; return n; };
 
   // ---------- treino ----------
-  const treinou = new Set([...R.sessoes, ...R.presenca.filter((p) => p.status === "fui").map((p) => p.date)]);
+  const treinou = diasTreinados(R.sessoes, R.presenca); // #199 a mesma conta de Hoje
   const marcados = new Set([...R.sessoes, ...R.presenca.map((p) => p.date)]);
   const regT = (iv: Intervalo) => conta(marcados, iv);
   const dias = serie((iv) => { const r = regT(iv); return { v: conta(treinou, iv), reg: r, media: r }; });
@@ -261,8 +292,19 @@ export function evolucao(j0: JanelaEvo, rs: readonly EvolucaoRaw[], o: EvolucaoO
   const chaves = [...porEx].filter(([, e]) => e.barras.size >= 2).sort(([a, x], [b, y]) => pri(x.muscle) - pri(y.muscle) || y.barras.size - x.barras.size || (a < b ? -1 : 1)).slice(0, 3);
   const e1rm = chaves.map(([exerciseId, e]) => {
     const s = serie((iv) => { const vs = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, iv) && finite(x.e1rm)).map((x) => x.e1rm); return { v: vs.length ? r2(Math.max(...vs)) : null, reg: vs.length, media: vs.length }; });
-    const antes = R.recordeAntes(exerciseId, j.base.inicio);
-    return { exerciseId, muscle: e.muscle, s, recorde: antes != null && s.valor != null && s.valor > antes };
+    // #414 arredonda uma vez, a 0,1 (e1rmBateRecorde): o valor cru do período, não o `s.valor` já em 0,01
+    const doPeriodo = R.e1rm.filter((x) => x.exerciseId === exerciseId && dentro(x.date, j.base) && finite(x.e1rm));
+    // #443 máquina e polia (§2.6, também as personalizadas): o recorde é por academia (bate em alguma contra o "antes" dela); o resto
+    // compara com qualquer uma. `valorRecorde` = o e1RM que de fato bateu (o maior entre as academias que bateram), não o maior do período.
+    const porAcademia = historicoPorLocal(exerciseId) || R.porLocal.has(exerciseId);
+    const grupos = porAcademia ? [...new Set(doPeriodo.map((x) => x.gymId ?? null))] : [undefined];
+    const bateram = grupos.flatMap((g) => {
+      const vs = doPeriodo.filter((x) => g === undefined || (x.gymId ?? null) === g).map((x) => x.e1rm);
+      if (!vs.length) return [];
+      const topo = Math.max(...vs);
+      return e1rmBateRecorde(topo, R.recordeAntes(exerciseId, j.base.inicio, g)) ? [topo] : [];
+    });
+    return { exerciseId, muscle: e.muscle, s, recorde: bateram.length > 0, valorRecorde: bateram.length ? r2(Math.max(...bateram)) : null };
   });
   // semanas seguidas na meta de dias, da semana do fim do período para trás (a em andamento só soma se já bateu)
   const meta = Math.max(1, Math.min(7, Math.round(finite(o.diasMeta) ? o.diasMeta : 1)));
@@ -358,7 +400,7 @@ function conquistasDe(v: Omit<EvolucaoView, "conquistas">, o: EvolucaoOpts): Con
   if (sb > 0 && dom != null && dom >= LIMIAR.cm) add("ombro", "corpo", `Ombro ${sinal(dom)} cm`);
   if (sp !== 0 && dp != null && dp * sp >= LIMIAR.kg) add("peso", "corpo", `Peso ${sinal(dp)} kg, na direção do objetivo`);
   // treino
-  for (const e of v.treino.e1rm.filter((x) => x.recorde).slice(0, 2)) add(`recorde-${e.exerciseId}`, "treino", `Recorde de força em ${o.nome?.(e.exerciseId) ?? e.exerciseId}: ${num(e.s.valor!)} kg (e1RM)`);
+  for (const e of v.treino.e1rm.filter((x) => x.recorde).slice(0, 2)) add(`recorde-${e.exerciseId}`, "treino", `Recorde de força em ${o.nome?.(e.exerciseId) ?? e.exerciseId}: ${num(e.valorRecorde ?? e.s.valor!)} kg (e1RM)`);
   if (v.treino.semanasSeguidas >= 2) add("semanas", "treino", `${v.treino.semanasSeguidas} semanas seguidas na meta de treinos`);
   const dd = d(v.treino.dias);
   if (dd != null && dd >= 1 && (v.treino.dias.valor ?? 0) >= 2) add("dias", "treino", `${dd} ${dd === 1 ? "dia" : "dias"} de treino a mais que ${j.periodo === "tudo" ? "no começo" : "o período anterior"}`);

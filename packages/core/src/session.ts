@@ -63,13 +63,50 @@ export function nextPending(items: PlanLite[], logs: Record<string, LogLite[] | 
 /** Índice da 1ª série não concluída (-1 = todas feitas; lista inexistente = 0). */
 export const nextSetIndex = (l?: LogLite[]) => (l ? l.findIndex((x) => !x.done) : 0);
 
-export interface Rest { until: number; fired: boolean }
-export const restLeftMs = (r: Rest | null | undefined, now: number) => (r ? Math.max(0, r.until - now) : 0);
-/** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. */
-export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
-  const until = Math.max(now, r.until) + deltaMs;
-  return until <= now ? null : { until, fired: false };
+/** `pausa` (#421): tocar no anel congela o que falta (ms); sem ela o descanso corre até `until`. */
+/** `total` (ms): o que o anel mostra cheio; +15 aumenta quando passa do total. */
+export interface Rest { until: number; fired: boolean; pausa?: number; total?: number; /** de onde veio: exercício e série (0-based) */ ex?: string; serie?: number }
+/** O anel vale só no exercício de origem; descanso sem origem (outro aparelho) ou de outro exercício fica na faixa. */
+export const restDe = (r: Rest | null | undefined, exerciseId: string) => !!r && r.ex === exerciseId;
+/** Descanso restaurado sem `total` (outro aparelho, versão antiga): fixa o denominador uma vez, no maior entre o planejado e o que resta agora. */
+export const fixarTotal = (r: Rest, now: number, plannedSec: number): Rest => (r.total != null ? r : { ...r, total: Math.max(plannedSec * 1000, restLeftMs(r, now)) });
+/** O que o anel mostra cheio: o total registrado, senão o planejado do exercício; nunca menos que o que resta. */
+export const restTotalMs = (r: Rest, now: number, plannedSec: number) => Math.max(r.total ?? plannedSec * 1000, restLeftMs(r, now));
+/** O que falta do descanso, só pelos carimbos (#522): pausado = congelado; correndo = `until − now`, nunca acima do `total` (relógio
+ *  do aparelho que volta não estica o descanso). Minimizar, trocar de tela ou recarregar não mudam a conta. */
+export const restLeftMs = (r: Rest | null | undefined, now: number) => (r ? (r.pausa != null ? r.pausa : Math.min(r.total ?? Infinity, Math.max(0, r.until - now))) : 0);
+/** #522 Tempo de treino pelo carimbo de início: nunca negativo (relógio que volta); a meia-noite não zera. */
+export const tempoDeTreino = (startedAt: number, now: number) => Math.max(0, now - startedAt);
+/** #522 O que a mini-barra mostra com o treino em segundo plano: exercício de agora, a série que vem (null = todas feitas), o tempo
+ *  e o descanso que falta (null = sem descanso). Tudo dos carimbos, nada de contador acumulado. */
+export interface SessaoFundo { startedAt: number; cur?: number; rest?: Rest | null; plan: { items: readonly { exerciseId: string; nm: string; sets: number }[] }; logs: Record<string, readonly { done: boolean }[] | undefined> }
+export interface ResumoFundo { exercicio: string; serie: number | null; series: number; tempoMs: number; descansoMs: number | null; descansoAcabou: boolean; pausado: boolean }
+export function resumoFundo(s: SessaoFundo, now: number): ResumoFundo {
+  const items = s.plan.items, i = Math.min(Math.max(s.cur ?? 0, 0), Math.max(0, items.length - 1)), it = items[i];
+  const logs = (it && s.logs[it.exerciseId]) || [], series = Math.max(it?.sets ?? 0, logs.length), feitas = logs.filter((l) => l.done).length;
+  const k = logs.length ? logs.findIndex((l) => !l.done) : 0, serie = k < 0 || feitas >= series ? null : (k < 0 ? feitas : k) + 1;
+  const r = s.rest ?? null, descansoMs = r ? restLeftMs(r, now) : null, pausado = !!r && r.pausa != null;
+  return { exercicio: it?.nm ?? "", serie, series, tempoMs: tempoDeTreino(s.startedAt, now), descansoMs, descansoAcabou: descansoMs === 0 && !pausado, pausado };
 }
+/** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. Pausado mexe no que está congelado. */
+export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
+  if (r.pausa != null) { const pausa = r.pausa + deltaMs; return pausa <= 0 ? null : { ...r, until: now + pausa, fired: false, pausa, total: Math.max(r.total ?? 0, pausa) }; }
+  const until = now + restLeftMs(r, now) + deltaMs; // #522 parte do que falta limitado ao total (relógio que volta não estica)
+  return until <= now ? null : { ...r, until, fired: false, total: Math.max(r.total ?? 0, until - now) };
+}
+/** Pausa o descanso que ainda corre; o que já acabou não congela. */
+export function pauseRest(r: Rest, now: number): Rest {
+  const left = Math.min(r.total ?? Infinity, r.until - now); // #522 o congelado nunca passa do total (relógio que volta)
+  return left > 0 && r.pausa == null ? { ...r, fired: false, pausa: left } : r;
+}
+/** Continua de agora com o que sobrou. */
+export function resumeRest(r: Rest, now: number): Rest {
+  if (r.pausa == null) return r;
+  const { pausa, ...resto } = r;
+  return { ...resto, until: now + pausa, fired: false };
+}
+/** Quanto do anel ainda está cheio (1 = recém começou, 0 = acabou). */
+export const restFraction = (leftMs: number, totalMs: number) => (totalMs > 0 ? Math.min(1, Math.max(0, leftMs / totalMs)) : 0);
 
 export interface ServerSet { exerciseId: string; setNo: number; kg: number | null; reps: number | null; segundos?: number | null }
 type EditableLog = { kg: string | number; reps: string | number; done: boolean; modo?: "reps" | "tempo"; seg?: string };

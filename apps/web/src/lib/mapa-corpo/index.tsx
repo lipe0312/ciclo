@@ -9,6 +9,7 @@ import { COSTAS, FRENTE, MIRROR, SIL } from "../mapa-musculos/index.tsx";
 import type { Shapes } from "../mapa-musculos/index.tsx";
 import { setSubPriorities } from "../prioridades/index.tsx";
 import "./mapa-corpo.css";
+import { BotaoIcone } from "../ui/botao.tsx";
 
 type G = C.PriorityGroupId;
 type Vista = "frente" | "costas";
@@ -85,9 +86,9 @@ export function SeletorGrupos({ onChange }: { onChange: () => void }) {
         </div>
         <ol class="prio-list" aria-label="Suas prioridades, em ordem">
           {sel.map((g, i) => <li key={g}><b class="num prio-n">{i + 1}</b><span class="prio-nm">{C.priorityGroups[g].nm}</span>
-            <button type="button" class="iconbtn" aria-label={`Subir ${C.priorityGroups[g].nm}`} disabled={i === 0} onClick={() => moverGrupo(g, -1, onChange)}><Icon id="arrow" style="transform:rotate(-90deg)" /></button>
-            <button type="button" class="iconbtn" aria-label={`Descer ${C.priorityGroups[g].nm}`} disabled={i === sel.length - 1} onClick={() => moverGrupo(g, 1, onChange)}><Icon id="arrow" style="transform:rotate(90deg)" /></button>
-            <button type="button" class="iconbtn" aria-label={`Tirar ${C.priorityGroups[g].nm}`} onClick={() => toggle(g)}><Icon id="x" /></button></li>)}
+            <BotaoIcone rotulo={`Subir ${C.priorityGroups[g].nm}`} disabled={i === 0} onClick={() => moverGrupo(g, -1, onChange)}><Icon id="arrow" style="transform:rotate(-90deg)" /></BotaoIcone>
+            <BotaoIcone rotulo={`Descer ${C.priorityGroups[g].nm}`} disabled={i === sel.length - 1} onClick={() => moverGrupo(g, 1, onChange)}><Icon id="arrow" style="transform:rotate(90deg)" /></BotaoIcone>
+            <BotaoIcone rotulo={`Tirar ${C.priorityGroups[g].nm}`} icone="x" onClick={() => toggle(g)} /></li>)}
           {!sel.length && <li class="small sub prio-empty">Toque no desenho ou na lista. A ordem do toque é a ordem de importância. Ex.: ombro, bíceps, tríceps.</li>}
         </ol>
       </div>

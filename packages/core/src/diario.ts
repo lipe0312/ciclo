@@ -131,7 +131,7 @@ export function healthText(h: HealthWeek, m: { suggest: boolean; reasons: string
 export const EXAM_MAX_PDF_BYTES = 5 * 1024 * 1024;
 export const EXAM_MAX_TEXT = 60_000;
 export const EXAM_TTL_MS = 7 * DAY;
-export const EXAM_AVISO = "Resumo do Chat a partir do seu laudo: não é diagnóstico. Converse com seu médico antes de mudar suplemento ou remédio.";
+export const EXAM_AVISO = "Resumo do Chat a partir do seu laudo: organiza e explica os valores, não é diagnóstico. Converse com seu médico sobre os resultados e antes de mudar suplemento ou remédio.";
 export const examExpiresAt = (createdAt: number) => createdAt + EXAM_TTL_MS;
 /** O PDF é lido no aparelho: só PDF e até 5 MB. Devolve a mensagem de erro ou null. */
 export function checkExamFile(f: { size: number; type: string }): string | null {
@@ -171,4 +171,43 @@ export function checkExamSummary(x: unknown): { ok: true; value: ExamSummary } |
   if (!Array.isArray(mu) || mu.length > 5 || !mu.every((s) => typeof s === "string" && s.length > 0 && s.length <= 300)) errors.push("mudancas: até 5 frases de até 300 caracteres");
   if (errors.length) return { ok: false, errors };
   return { ok: true, value: { ...(r.data ? { data: r.data as string } : {}), marcadores, mudancas: mu as string[], aviso: EXAM_AVISO } };
+}
+
+// ---------- #527 textos do Diário (preview D-04) ----------
+/** Horas decimais como "7h02" (o minuto sempre com 2 dígitos; arredonda no minuto, então 6,999 h vira "7h00"). Negativo ou inválido vira "0h00". */
+export function horasHM(h: number): string {
+  const min = Number.isFinite(h) && h > 0 ? Math.round(h * 60) : 0;
+  return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
+}
+
+const MES_CURTO = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+/** Período de uma semana como "8 a 14 dez" (ou "28 nov a 4 dez" quando vira o mês). `datas` em ISO, da mais antiga à mais nova. */
+export function faixaDaSemana(datas: readonly string[]): string {
+  if (!datas.length) return "";
+  const parte = (iso: string) => ({ d: Number(iso.slice(8, 10)), m: MES_CURTO[Number(iso.slice(5, 7)) - 1] });
+  const a = parte(datas[0]), b = parte(datas[datas.length - 1]);
+  return a.m === b.m ? `${a.d} a ${b.d} ${b.m}` : `${a.d} ${a.m} a ${b.d} ${b.m}`;
+}
+
+/** Apoio da linha "Exames": "3 exames · 1 aguardando o Chat · 1 a reenviar". Expirado (texto apagado sem análise) = a reenviar. */
+export function resumoExames(exames: readonly { status: "pendente" | "analisado" | "expirado" }[]): string {
+  if (!exames.length) return "nenhum exame ainda";
+  const pend = exames.filter((e) => e.status === "pendente").length, exp = exames.filter((e) => e.status === "expirado").length;
+  return [`${exames.length} ${exames.length === 1 ? "exame" : "exames"}`, pend ? `${pend} aguardando o Chat` : "", exp ? `${exp} a reenviar` : ""].filter(Boolean).join(" · ");
+}
+
+/** Média das noites registradas (ignora null), em horas, SEM arredondar: o "7h09" sai dos minutos reais (6 noites de 7 h e 1 de 8 h = 7,1428 h). */
+export function mediaHoras(noites: readonly (number | null)[]): number | null {
+  const v = noites.filter((n): n is number => n != null && Number.isFinite(n));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+/** A faixa de lembrete do check-in/checkout já está na tela? Só quando o Diário mostra o MESMO dia que ela abriria:
+ *  `#diario` (ou `#diario/checkout[/<data>]`) com o dia aberto (`selecionado`, ou a data da rota) igual ao do lembrete. */
+export function lembreteJaNaTela(r: { kind: string; href: string }, hash: string, selecionado: string, hoje: string): boolean {
+  if (r.kind !== "checkin" && r.kind !== "checkout") return false;
+  const m = /^#diario(?:\/checkout(?:\/(\d{4}-\d{2}-\d{2}))?)?(?:\?|$)/.exec(hash);
+  if (!m) return false;
+  const aberto = m[1] ?? selecionado, alvo = r.kind === "checkin" ? hoje : r.href.split("/")[2] ?? hoje;
+  return aberto === alvo;
 }

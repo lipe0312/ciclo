@@ -53,3 +53,22 @@ test("pilha salva no aparelho só volta se tiver o formato certo (senão descart
   for (const ruim of [null, "", "x{", "null", '{"entradas":["#a",3],"idx":0}', '{"entradas":[{"x":1}],"idx":0}', '{"entradas":"#a","idx":0}', '{"entradas":["#a"],"idx":1.5}', '{"entradas":["#a"],"idx":5}'])
     assert.equal(pilhaSalva(ruim), null, String(ruim));
 });
+
+test("tutorial de instalar aberto pelos Primeiros passos: o voltar vai para lá (#320)", () => {
+  const a = acaoVoltar({ screen: "mais", parts: ["instalar", "primeiros-passos"] }, PILHA_VAZIA);
+  assert.deepEqual(a && a.tipo === "ir" && a.screen, "primeiros-passos");
+  const b = acaoVoltar({ screen: "mais", parts: ["instalar"] }, PILHA_VAZIA);
+  assert.deepEqual(b && b.tipo === "ir" && b.screen, "mais");
+});
+
+test("#424 Evolução volta para a tela de origem; o detalhe do músculo volta para a lista; sem origem, Treino", () => {
+  assert.deepEqual(acaoVoltar(r("evolucao", "treino"), pilhaDe("#comida", "#evolucao/treino")), { tipo: "historico", nm: "Comida" });
+  assert.deepEqual(acaoVoltar(r("evolucao", "musculo"), pilhaDe("#treino", "#evolucao/musculo")), { tipo: "historico", nm: "Treino" });
+  assert.deepEqual(acaoVoltar(r("evolucao", "musculo", "peito"), pilhaDe("#treino", "#evolucao/musculo", "#evolucao/musculo/peito")), { tipo: "historico", nm: "Evolução" }, "uma entrada para trás: a lista mantém a rolagem");
+  assert.deepEqual(acaoVoltar(r("evolucao", "musculo", "peito"), pilhaDe("#evolucao/musculo/peito")), { tipo: "ir", screen: "evolucao", parts: ["musculo"], nm: "Evolução" }, "aberto direto: volta para a lista");
+  // Comida → Evolução → Músculos (troca de aba não cria entrada) → detalhe → voltar → voltar: Evolução, depois Comida
+  const p = pilhaDe("#comida", "#evolucao/musculo", "#evolucao/musculo/peito"), pLista = registrarRota(p, "#evolucao/musculo", 1);
+  assert.deepEqual(acaoVoltar(r("evolucao", "musculo"), pLista), { tipo: "historico", nm: "Comida" });
+  assert.deepEqual(acaoVoltar(r("evolucao", "musculo"), pilhaDe("#evolucao/musculo/peito", "#evolucao/musculo")), { tipo: "ir", screen: "treino", parts: [], nm: "Treino" }, "veio do detalhe: não volta em círculo");
+  assert.deepEqual(acaoVoltar(r("evolucao", "treino"), pilhaDe("#evolucao/treino")), { tipo: "ir", screen: "treino", parts: [], nm: "Treino" });
+});

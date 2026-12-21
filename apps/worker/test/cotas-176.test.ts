@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { diaUtc, inicioJanela } from "@ciclo/core";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
+import { newMcpToken } from "../src/auth.ts";
 import { call } from "./fakes.ts";
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]);
@@ -73,4 +74,30 @@ test("alerta de escritas em Pessoas é percentual agregado exclusivo do dono", a
   const negado = await pessoas(a.cookie);
   assert.equal(negado.status, 403);
   assert.ok(!("alertaEscritasPct" in negado.data));
+});
+
+test("#202 upload recusado por cota não entra na estimativa nem aciona a trava global (API e MCP)", async () => {
+  const env = envConta(), d = await dono(env);
+  const a = await contaPorConvite(env, d.cookie, "Caio Fictício");
+  const b = await contaPorConvite(env, d.cookie, "Duda Fictícia");
+  const upload = (user: string) => call(env, "POST", "/api/media", { user, raw: png, ct: "image/png" });
+  const uso = () => env.DB.raw.prepare("SELECT escritas FROM uso_dia WHERE dia = ?").get(diaUtc(Date.now()))?.escritas ?? 0;
+  const antes = uso();
+  assert.equal((await upload(a.cookie)).status, 201);
+  assert.equal(uso(), antes + 1, "upload aceito soma 1");
+  const uidA = env.DB.raw.prepare("SELECT id FROM user WHERE role = 'user' ORDER BY created_at LIMIT 1").get().id;
+  const tok = await newMcpToken();
+  env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(tok.id, uidA, tok.hash, Date.now());
+  env.DB.raw.prepare("UPDATE media SET bytes = ? WHERE user_id = ?").run(151 * mb, uidA);
+  env.DB.raw.prepare("UPDATE uso_dia SET escritas = 9400 WHERE dia = ?").run(diaUtc(Date.now()));
+  for (let i = 0; i < 5; i++) {
+    const r = await upload(a.cookie);
+    assert.equal(r.status, 429);
+    assert.equal(r.data.code, "cota_conta");
+    const m = await call(env, "POST", "/mcp/media", { bearer: tok.token, raw: png, ct: "image/png" });
+    assert.equal(m.status, 429);
+    assert.equal(m.data.code, "cota_conta");
+  }
+  assert.equal(uso(), 9400, "recusados repetidos não somam");
+  assert.equal((await upload(b.cookie)).status, 201, "trava global não disparou para outra conta");
 });

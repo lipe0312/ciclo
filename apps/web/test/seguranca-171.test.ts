@@ -121,7 +121,7 @@ test("Mais > Sobre mostra 'Versão no ar' com o commit do /api/health, o ambient
   const t = texto(raiz);
   assert.ok(t.includes("Versão no ar: a1b2c3d"), t);
   assert.ok(t.includes("Ambiente: Testes (staging)"), t);
-  assert.ok(t.includes("O código é público para auditoria"), t);
+  assert.ok(t.includes("Código público: github.com/lipe0312/ciclo"), t);
   const a = links(raiz).find((l) => l.getAttribute("href") === `https://github.com/lipe0312/ciclo/commit/${SHA}`);
   assert.ok(a && a.getAttribute("target") === "_blank" && /noopener/.test(a.getAttribute("rel") ?? ""));
   assert.ok(links(raiz).some((l) => l.getAttribute("href") === "#seguranca"), "link para a página de segurança");

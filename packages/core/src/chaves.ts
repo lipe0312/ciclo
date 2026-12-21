@@ -326,11 +326,12 @@ export const chaveGratis = (p: ProvedorIa) => avisoChaveGratis(p) != null;
 
 export type ProvaChave = "sessao" | "faceid" | "faceid60";
 /** Que prova a mudança pede. Aumentar risco numa chave que já existe (trocar o segredo, ativar, subir teto) → Face ID
- *  de 60 s; cadastrar e ajuste neutro (apelido, modelo, esforço) → Face ID de 5 min (como na #88); reduzir risco
- *  (baixar teto, desativar, apagar, cancelar subida) → sessão normal. */
-export function provaExigida(m: { cadastra?: boolean; trocaSegredo?: boolean; ativa?: boolean; sobeTeto?: boolean; ajuste?: boolean }): ProvaChave {
+ *  de 60 s; cadastrar, apagar (#569: docs/03-seguranca.md) e ajuste neutro (apelido, modelo, esforço) → Face ID de 5 min
+ *  (como na #88); reduzir risco sem perder nada (baixar teto, desativar, cancelar subida) → sessão normal. Desativar fica
+ *  sem prova de propósito: é o caminho de emergência para uma chave vazada (o Worker para de usá-la na hora). */
+export function provaExigida(m: { cadastra?: boolean; trocaSegredo?: boolean; ativa?: boolean; sobeTeto?: boolean; ajuste?: boolean; apaga?: boolean }): ProvaChave {
   if (m.trocaSegredo || m.ativa || m.sobeTeto) return "faceid60";
-  return m.cadastra || m.ajuste ? "faceid" : "sessao";
+  return m.cadastra || m.ajuste || m.apaga ? "faceid" : "sessao";
 }
 
 export interface TetosCent { dia: number; mes: number }

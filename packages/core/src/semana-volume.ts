@@ -8,6 +8,7 @@ import type { MuscleId, SubMuscleId } from "./catalog.ts";
 import { readiness } from "./checkin.ts";
 import type { Checkin } from "./checkin.ts";
 import { stalled } from "./loads.ts";
+import { PUMP_BAIXO } from "./pump.ts";
 
 /** Piso e teto de séries semanais por músculo. docs/09-base-cientifica.md#volume-semanal */
 export const VOLUME_MIN = 4;
@@ -38,7 +39,7 @@ export function volumeDelta(s: MuscleSignal): { delta: number; reasons: string[]
   if ((s.freq ?? 0) < 2) return { delta: 0, reasons: [] }; // 2× por músculo antes de bater volume
   const up: string[] = [];
   if (s.perf === "subiu" && sore < 1) up.push("pouca dor", "progrediu");
-  if (s.pump != null && s.pump < 0.75 && sore < 1.5) up.push("pump baixo");
+  if (s.pump != null && s.pump < PUMP_BAIXO && sore < 1.5) up.push("pump baixo");
   const delta = (up.includes("progrediu") ? 1 : 0) + (up.includes("pump baixo") ? 1 : 0);
   return { delta: Math.min(2, delta), reasons: delta ? up : [] };
 }
@@ -85,7 +86,7 @@ export interface ProgressionInput {
   base: Record<MuscleId, number>;                                          // weeklyTargets do perfil
   prevWeeks: { offsets?: Partial<Record<MuscleId, number>>; deload?: boolean }[]; // semanas anteriores, a mais recente primeiro
   checkinsByWeek: Ck[][];                                                  // [0] = semana passada
-  pump: Partial<Record<MuscleId, number[]>>;                               // pump no fim dos treinos da semana passada (0–2)
+  pump: Partial<Record<MuscleId, number[]>>;                               // pump no fim dos treinos da semana passada (0–2, em meios: pump.ts)
   freq: Partial<Record<MuscleId, number>>;                                 // estímulos na semana passada
   /** melhor e1RM de cada exercício por sessão, em ordem cronológica; week 0 = semana passada, 1 = retrasada */
   e1rm: { exerciseId: string; muscle: MuscleId; week: number; value: number }[];

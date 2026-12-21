@@ -3,7 +3,7 @@
 import { C, S, calc, commit, perfilSync, today } from "./index.ts";
 import { SERVER, api, flush, send } from "../api/index.ts";
 import { DOW, TZ, addDays, dowIdx, lsGet, lsSet, uid } from "../util.ts";
-import { regenerar } from "../../screens/semana/estado.ts";
+import { getSemana, regenerar } from "../../screens/semana/estado.ts";
 
 export const mName = (m: string) => (C.MUSCLES as Record<string, C.Muscle>)[m]?.nm ?? m;
 export const EXB = C.EXERCISE_BY_ID;
@@ -37,10 +37,48 @@ export function computePlan(force = false): C.DayPlan {
 }
 export const activePlan = (): C.DayPlan => (S.session && !S.session.finishedAt ? S.session.plan : computePlan());
 
+/** #248 A academia do treino: a da sessão em andamento; senão a escolhida na tela (null = sem academia). */
+export const lugarAtual = (): string | null => (S.session && !S.session.finishedAt ? S.session.gymId : S.ui.gymId) ?? null;
+/** #248 Nome do lugar nas telas. */
+export const nomeLugar = (gymId: string | null | undefined) => gymId ? S.gyms.find((g) => g.id === gymId)?.name ?? "outra academia" : "Sem academia";
+/** #248/#249 O histórico que vale na academia `gymId`: máquina e polia só enxergam as sessões dela (halter, barra e peso do corpo, todas).
+ *  `sessoes` = as últimas (da mais recente para trás) para a regra do topo seguido; `ultima` = a mais recente.
+ *  Sem a lista (demonstração) vale o que o aparelho tem: as sessões de `past` ou só o `history`. */
+export function historicoNaAcademia(exId: string, gymId: string | null | undefined): { ultima: C.SetLog[] | null; sessoes: C.SessaoCarga[]; outra: { gymId: string | null; sets: C.SetLog[] } | null } {
+  const porLocal = C.historicoPorLocal(exId, S.personalizados), lista = (porLocal ? S.historyGym : S.historyRecent)[exId];
+  if (!lista) {
+    // sem a lista por academia (demonstração, 1ª vez): `history` e `past` não dizem de que academia vieram. Nos aparelhos por academia
+    // isso vale como UMA sessão de origem incerta (nunca confirma o topo sozinha); nos demais, as sessões de `past`.
+    const u = S.history[exId]?.length ? S.history[exId] : null, mais = (S.past[exId] ?? []).filter((x) => x.length);
+    return { ultima: u, sessoes: !porLocal && mais.length ? mais.map((sets) => ({ sets })) : u ? [{ sets: u }] : [], outra: null };
+  }
+  const e = C.escolherHistorico(exId, lista, gymId, S.personalizados);
+  return { ultima: e.ultima?.sets.length ? e.ultima.sets : null, sessoes: e.sessoes, outra: e.outra ? { gymId: e.outra.gymId, sets: e.outra.sets } : null };
+}
+/** #248/#249 Terminou o treino: a sessão vira a "última vez" do aparelho na academia dela e entra na contagem do topo seguido
+ *  (guarda as últimas SESSOES_PARA_SUBIR por academia nas máquinas; as últimas SESSOES_PARA_SUBIR nos demais). */
+export function registrarHistorico(exId: string, gymId: string | null, startedAt: number, sets: C.SetLog[], dia?: string) {
+  S.history[exId] = sets;
+  const porLocal = C.historicoPorLocal(exId, S.personalizados), mapa = porLocal ? S.historyGym : S.historyRecent;
+  const deload = getSemana()?.progression.deload.on === true; // a semana de hoje é de deload: a sessão zera a contagem
+  const nova: C.SessaoLugar = { gymId, startedAt, sets, ...(dia ? { dia } : {}), ...(deload ? { deload } : {}) };
+  // sem a lista (demo): só os demais aparelhos partem do `past`; máquina e polia não, porque `past` não diz a academia (o topo de A não conta na B)
+  const antes = mapa[exId] ?? (porLocal ? [] : (S.past[exId] ?? []).filter((x) => x.length).map((s, i): C.SessaoLugar => ({ gymId: null, startedAt: startedAt - 1 - i, sets: s })));
+  const todas = [nova, ...antes.filter((x) => x.startedAt !== startedAt)];
+  const conta = new Map<string | null, number>(); // máquina: as últimas N de CADA academia; os demais: as últimas N
+  mapa[exId] = todas.filter((x) => { const k = (conta.get(porLocal ? x.gymId : null) ?? 0) + 1; conta.set(porLocal ? x.gymId : null, k); return k <= C.SESSOES_PARA_SUBIR; });
+  delete S.pastOutra[exId];
+}
+
 export function suggestFor(it: C.PlanItem): { kg: number | null; reps: number; note: string } {
-  const ex = EXB[it.exerciseId];
-  const last = S.history[it.exerciseId];
-  if (last?.length && ex) { const t = C.nextTarget(last, it.reps, ex.inc); if (t) return { kg: t.kg, reps: t.reps, note: t.reason }; }
+  const ex = EXB[it.exerciseId], h = historicoNaAcademia(it.exerciseId, lugarAtual());
+  // #249 só sobe a carga com o topo confirmado em SESSOES_PARA_SUBIR treinos seguidos; antes disso a nota diz quantos faltam
+  if (h.ultima && (C.medidaDe(it.exerciseId) === "tempo" || C.sessaoPorTempo(h.ultima))) return { kg: null, reps: it.reps[0], note: "" }; // #249 por tempo (do catálogo ou com segundos): sem progressão de reps
+  if (h.ultima && ex) { const t = C.nextTarget(h.sessoes, it.reps, ex.inc); if (t) return { kg: t.kg, reps: t.reps, note: t.reason }; }
+  // #248 primeira vez no aparelho nesta academia: a carga de outra é só estimativa (confira na 1ª série)
+  const o = h.ultima ? null : S.pastOutra[it.exerciseId] ?? h.outra;
+  const est = o ? C.sugerirDeOutraAcademia(it.exerciseId, o.sets, it.reps[1]) : null;
+  if (est) return { kg: est.kg, reps: it.reps[0], note: est.note };
   // #74 o "como faz" do Meu treino atual (kg × reps) também vale como carga lembrada
   const sl = C.startLoad(it.exerciseId, [...(S.profile.remembered ?? []), ...C.lembradasDoTreino(S.profile.treinoAtual)], it.reps[1]);
   return { kg: sl.kg, reps: it.reps[0], note: sl.note };
@@ -100,6 +138,8 @@ export interface DietHist { date: string; before: number; after: number; adjust:
 /** Estado da tela Comida que não é do perfil: refeições salvas, histórico das metas e pesos (tendência). */
 export const DIET = { templates: [] as Template[], history: [] as DietHist[], weights: [] as C.WeightPoint[], loaded: false, /** por que a meta não mudou (sem dados, revisão recente) */ note: "", /** #81 Comida → Ajustes: aprovação da comida dita na conversa */ aprovacao: "sempre" as C.ComidaAprovacao,
   /** #115 Configurações de métricas como vieram do servidor (a tela Comida normaliza com o core: screens/comida/medias.ts) */ medias: null as unknown };
+export const DEMO_PREF_COMIDA = { medias: "ciclo:demo:comida-medias", aprovacao: "ciclo:demo:comida-aprovacao" };
+export const cargaDiet = { falhou: false };
 /** #115 "não comi" (dia e refeição): conta 0 de verdade e não é completado pela média. */
 export const NAOCOMI = { list: [] as { date: string; meal: C.Meal }[] };
 
@@ -146,6 +186,8 @@ export function responderAlcool(date: string, resposta: boolean | null) {
   const temBebida = !!dia && (dia.ml != null || dia.kcal != null || (dia.alcohol === true && anterior !== true));
   alcool.set(date, { date, ml: null, kcal: null, estimado: false, ...dia, alcohol: temBebida ? true : resposta });
 }
+/** A resposta de álcool já dada para o dia (undefined = nunca respondida neste aparelho). Só leitura (#431: a água não pode apagá-la). */
+export const respostaAlcool = (date: string) => respostasAlcool.get(date);
 export function hidratarRespostaAlcool(date: string, resposta: boolean | null) {
   respostasAlcool.set(date, resposta);
 }
@@ -208,6 +250,7 @@ export async function loadFood() {
 let adaptTried = false;
 export async function loadDiet() {
   if (!SERVER) return demoDiet();
+  cargaDiet.falhou = false; commit();
   try {
     const r = await api<{ templates: any[]; history: DietHist[]; weights: C.WeightPoint[]; aprovacao?: C.ComidaAprovacao; medias?: unknown }>("GET", `/api/diet?date=${today}`);
     DIET.templates = r.templates; DIET.history = r.history; DIET.weights = r.weights; DIET.loaded = true; DIET.aprovacao = r.aprovacao ?? "sempre"; DIET.medias = r.medias ?? null;
@@ -217,7 +260,7 @@ export async function loadDiet() {
       DIET.note = a.code === "sem_dados" || a.code === "sem_perfil" ? a.reason : "";
       if (a.changed) { S.profile.diet.kcal = a.kcal; const h = await api<{ history: DietHist[] }>("GET", `/api/diet?date=${today}`); DIET.history = h.history; }
     }
-  } catch { /* offline */ }
+  } catch { cargaDiet.falhou = true; }
   commit();
 }
 
@@ -256,12 +299,16 @@ export function editarBebida(row: FoodRow, text: string, medida?: C.MedidaBebida
   recalcularAlcool(row.date);
   send<Partial<FoodRow>>("PUT", `/api/food/${encodeURIComponent(row.id)}`, { text, bebida: true, ...medida }).then(r => {
     if (r) { Object.assign(row, r); recalcularAlcool(row.date); commit(); }
-  }).catch(() => { Object.assign(row, antes); recalcularAlcool(row.date); commit(); });
+  }).catch(async () => { Object.assign(row, antes); recalcularAlcool(row.date); commit(); await recarregarDiaComida(row.date); }); // #275 recusa: vale o que o servidor tem
 }
 
-export function editFood(id: string, patch: { text?: string; meal?: C.Meal | null; kcal?: number | null; prot?: number | null }) {
-  const row = foodRows().find((f) => f.id === id); if (!row) return;
-  const body: Record<string, unknown> = {};
+/**
+ * Edição otimista; resolve true se o servidor aceitou (ou ficou na fila offline). #264 recusa (409: a estimativa já foi trocada
+ * pelo registro real em outro aparelho) desfaz a edição local e recarrega o dia.
+ */
+export function editFood(id: string, patch: { text?: string; meal?: C.Meal | null; kcal?: number | null; prot?: number | null }): Promise<boolean> {
+  const row = foodRows().find((f) => f.id === id); if (!row) return Promise.resolve(false);
+  const antes = { ...row }, body: Record<string, unknown> = {};
   if (patch.text !== undefined && patch.text !== row.text) {
     row.text = patch.text; const e = estimarTexto(patch.text); row.kcal = e.kcal || null; row.prot = e.prot || null; row.source = "local"; row.confidence = null; body.text = patch.text;
   }
@@ -271,7 +318,13 @@ export function editFood(id: string, patch: { text?: string; meal?: C.Meal | nul
     if (patch.prot != null) { row.prot = patch.prot; body.protein = patch.prot; }
     row.source = "local"; row.confidence = null;
   }
-  if (Object.keys(body).length) send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => receberDiaComida(row.date, r?.dia)).catch(() => {});
+  if (!Object.keys(body).length) return Promise.resolve(true);
+  return send<{ dia?: FoodRow[] }>("PUT", `/api/food/${encodeURIComponent(id)}`, body).then((r) => { receberDiaComida(row.date, r?.dia); return true; })
+    .catch(async () => { Object.assign(row, antes); commit(); await recarregarDiaComida(row.date); return false; });
+}
+/** #264 o dia de comida como está no servidor (troca o que o app tinha desse dia). */
+export async function recarregarDiaComida(date: string) {
+  try { receberComida(await api<FoodResponse>("GET", `/api/food?from=${date}&to=${date}`), date, date); commit(); } catch { /* offline: fica o que há */ }
 }
 /**
  * #247 o servidor devolve o dia como conta depois de apagar/editar: a estimativa que voltou (o real da refeição saiu)
@@ -301,6 +354,7 @@ export function deleteTemplate(id: string) {
   send("DELETE", `/api/meal-templates/${encodeURIComponent(id)}`).catch(() => {});
 }
 
+
 // ---------- demonstração (?demo): 3 semanas fictícias, só no aparelho ----------
 const DEMO_HIST = "ciclo:v1:demo:dietHist";
 const DEMO_DAYS: [string, number, number][][] = [
@@ -314,10 +368,8 @@ function seedDemoComida() {
   }
   if (S.food.length) {
     // Demonstrações abertas antes da migração ainda têm os registros históricos no navegador.
-    for (const f of foodRows()) {
-      if (!f.bebida && f.id.startsWith("bebida-")) {
-        Object.assign(f, { bebida: true, ml: null, teor: null, estimado: true });
-      }
+    for (const d of new Set(foodRows().filter(f => f.id.startsWith("bebida-")).map(f => f.date))) {
+      S.food = C.marcarBebidaLegada(foodRows(), d);
     }
     for (const d of new Set(foodRows().filter(f => f.bebida).map(f => f.date))) recalcularAlcool(d);
     return;
@@ -334,7 +386,7 @@ function seedDemoComida() {
   // Uma quantidade medida e um registro histórico estimado (ambos fictícios).
   for (const [i, text, ml, teor, estimado] of [[15, "Cerveja", 700, 5, false], [19, "Vinho", 150, 12, true]] as const) {
     rows.push({ id: `bebida-demo-${i}`, date: addDays(today, -20 + i), text, kcal: C.kcalBebida(ml, teor), prot: 0,
-      meal: null, source: "local", confidence: null, bebida: true, ml, teor, estimado });
+      meal: null, source: "local", confidence: null, bebida: true, ml, teor, estimado, bebidaDiario: estimado });
   }
   S.food = rows;
   for (const row of rows) if (row.bebida) recalcularAlcool(row.date);
@@ -345,6 +397,8 @@ function seedDemoComida() {
 }
 function demoDiet() {
   DIET.note = "";
+  DIET.medias = lsGet(DEMO_PREF_COMIDA.medias, null);
+  DIET.aprovacao = lsGet(DEMO_PREF_COMIDA.aprovacao, "sempre");
   DIET.weights = Array.from({ length: 21 }, (_, i) => ({ date: addDays(today, -20 + i), kg: Math.round((71.8 + i * 0.035 + (i % 3 === 0 ? 0.3 : -0.1)) * 10) / 10 }));
   if (!DIET.templates.length) DIET.templates = [{ id: "t1", name: "Marmita", meal: "almoco", text: "arroz, feijão e frango", kcal: 590, prot: 58 }, { id: "t2", name: "Café padrão", meal: "cafe", text: "3 ovos, 2 pães e 1 whey", kcal: 610, prot: 51 }];
   DIET.history = lsGet<DietHist[]>(DEMO_HIST, []);

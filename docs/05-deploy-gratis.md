@@ -11,6 +11,8 @@
 
 Sem domínio próprio: o app fica em `https://ciclo.<sua-conta>.workers.dev`.
 
+Limite na borda (#230, ADR-0018): o binding Rate Limiting do Workers já vale no workers.dev (por origem, no login e por credencial de conta). Fase 5: WAF + regra de rate limit na zona, issue manual quando o domínio existir.
+
 ## Ambientes de teste: local → (túnel) → staging opcional → produção (#58)
 Teste sempre na ordem mais barata. Tudo com dados fictícios; produção só no fim.
 
@@ -69,7 +71,7 @@ npm run deploy                                                   # aplica as mig
 4. Gente nova: Conta → **Pessoas e Convidar** → e-mail e nome → **Compartilhar** o link `/#convite/<código>` (uso único, 7 dias, só para aquele e-mail; teto de 10 contas no servidor). Convidar pede Face ID.
 5. Se o Access ainda estiver ligado no painel: Zero Trust → Access → Applications → apague as aplicações do `ciclo.<sua-conta>.workers.dev`. Os secrets `ACCESS_*`/`ALLOWED_EMAILS` não são mais lidos pelo Worker (pode apagá-los).
 
-Sessão: cookie `__Host-ciclo`, deslizante de 30 dias (cada uso renova), teto de 180 dias desde o login; app fechado há mais de 7 dias pede Face ID de novo sem deslogar. Ações sensíveis (chave do Chat, convidar, apagar conta, códigos de recuperação, sair de todos) pedem Face ID dos últimos 5 min.
+Sessão: cookie `__Host-ciclo`, deslizante de 30 dias (cada uso renova), teto de 180 dias desde o login; app fechado há mais de 7 dias pede Face ID de novo sem deslogar. Ações sensíveis (cadastrar e apagar chave de API, chave do Chat, convidar, apagar conta, códigos de recuperação, sair de todos) pedem Face ID dos últimos 5 min.
 Confira em aba anônima: o app abre na tela **Entrar**; `curl -i …/api/state?date=2026-01-01` → 401 `{"code":"entrar"}`; `curl …/api/health` → ok.
 
 **4. Opcionais (podem vir depois)**
@@ -97,7 +99,7 @@ O campo `token` (`ciclo_…`) aparece **uma vez**: guarde no gerenciador de senh
 **8b. Proteção de custo e robôs (#56, manual do dono)**
 - Painel → **Billing → Notifications**: crie alertas de uso do **R2** e do **Workers**. Confirme que a conta está no plano **Workers Free** (sem o Paid, excesso dá erro e não cobrança).
 - Turnstile (opcional): painel → **Turnstile → Add widget** (domínio `ciclo.<sua-conta>.workers.dev`, modo *Managed*) e grave as duas chaves: `npx wrangler secret put TURNSTILE_SITE_KEY --cwd apps/worker` e `npx wrangler secret put TURNSTILE_SECRET --cwd apps/worker`. Sem as duas, ele fica desligado.
-- **Obrigatório:** `npx wrangler secret put AUTH_PEPPER --cwd apps/worker` (valor aleatório, ex.: `openssl rand -hex 32`). Sem ele o login falha fechado em produção; o `predeploy` acusa.
+- **Obrigatório:** `node scripts/segredos-gerar.mjs --env production --so AUTH_PEPPER` (gera o valor aleatório e o entrega ao `wrangler secret put` sem mostrá-lo; rode da raiz do repositório). Sem ele o login falha fechado em produção; o `predeploy` acusa.
 
 **Transcrição (opcional):** descomente `"ai": { "binding": "AI" }` no `wrangler.jsonc` e rode `npm run deploy`. O app informa na tela Comida qual motor de voz está em uso (Whisper, navegador ou nenhum). Em dev local o binding é remoto: exige `wrangler login`; sem ele, deixe comentado e o app usa o reconhecimento do navegador (só em https ou localhost; não existe no Firefox nem em alguns navegadores de privacidade).
 
@@ -160,7 +162,7 @@ claude                           # /mcp → "ciclo" conectado
 
 | Recurso | Uso no piloto | Margem no plano grátis |
 |---|---|---|
-| D1 | 50 × 400 = 20.000 requisições de escrita por dia, mais as do dono. Cada requisição pode escrever várias linhas e índices. | 100.000 linhas escritas/dia. O app estima 10 linhas por requisição. Com essa estimativa, 7.000 requisições acionam o alerta do dono e 9.500 acionam a trava de uploads e convites. As cotas individuais permitem ultrapassar o orçamento se todos as usarem por inteiro. |
+| D1 | 50 × 400 = 20.000 requisições de escrita por dia, mais as do dono. Cada requisição pode escrever várias linhas e índices. | 100.000 linhas escritas/dia. O app estima 10 linhas por requisição de escrita. Entram: escritas aceitas e as recusadas por validação (400), que chegam a gravar; uploads (API e MCP) só entram depois de aceitos. Não entram: recusas por cota (429) e as linhas de `rate_limit` por conta, mesmo nas recusas. O próprio contador (1 linha em `uso_dia`) está dentro das 10. Com essa estimativa, 7.000 requisições acionam o alerta do dono e 9.500 acionam a trava de uploads e convites. As cotas individuais permitem ultrapassar o orçamento se todos as usarem por inteiro. |
 | R2 | 50 × 150 MB = 7.500 MB (cerca de 7,32 GiB), mais a mídia do dono. Arquivos antigos acima da cota e itens na lixeira também ocupam espaço. | O app compara o total guardado com 10 GiB e trava novos uploads a 95%. A cota do dono depende dessa margem global. |
 | Workers | A conferência periódica a cada 30 s corresponde a 120 requisições por hora de aba visível. Com 51 abas visíveis durante uma hora, são 6.120 conferências, além das retomadas e do uso interativo. | 100.000 requisições/dia e 10 ms de CPU por requisição. O cron de produção executa cerca de 1.440 vezes por dia. |
 

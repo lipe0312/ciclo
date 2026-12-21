@@ -5,6 +5,11 @@ import { S } from "../../lib/store/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import "./academias.css";
+import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Linha } from "../../lib/ui/linha.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
 
 export interface Ponto { lat: number; lng: number }
 /** Posição inicial: o ponto do lugar; senão o de algum lugar já marcado; senão o Brasil inteiro. */
@@ -20,7 +25,7 @@ export function Mapa({ ponto, onPick, foco, rotulo }: { ponto: Ponto | null; onP
   const el = useRef<HTMLDivElement>(null);
   const st = useRef<{ map: any; pin: any; L: any } | null>(null);
   const pick = useRef(onPick); pick.current = onPick;
-  const [erro, setErro] = useState(false);
+  const [erro, setErro] = useState(false), [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let morto = false;
@@ -42,7 +47,7 @@ export function Mapa({ ponto, onPick, foco, rotulo }: { ponto: Ponto | null; onP
       } catch { setErro(true); }
     })();
     return () => { morto = true; st.current?.map.remove(); st.current = null; };
-  }, []);
+  }, [tentativa]);
 
   // o ponto mudou por fora (busca, localização, "usar o centro"): move o pino; o mapa só viaja quando `foco` muda
   useEffect(() => {
@@ -51,7 +56,9 @@ export function Mapa({ ponto, onPick, foco, rotulo }: { ponto: Ponto | null; onP
   }, [ponto?.lat, ponto?.lng]);
   useEffect(() => { const s = st.current; if (s && foco && ponto) s.map.setView([ponto.lat, ponto.lng], 17); }, [foco?.n]);
 
-  if (erro) return <div class="note warn"><Icon id="warn" /><span>Não consegui carregar o mapa (sem internet?). Dá para continuar e marcar o ponto depois.</span></div>;
+  if (erro) return <div class="lug-mapa-erro">
+    <Dica estado="atencao" texto role="alert">Não consegui carregar o mapa (sem internet?). Dá para continuar e marcar o ponto depois.</Dica>
+    <Botao onClick={() => { setErro(false); setTentativa((n) => n + 1); }}><Icon id="cycle" />Tentar de novo</Botao></div>;
   return <div class="lug-map" ref={el} role="application" aria-label={rotulo} />;
 }
 
@@ -68,16 +75,16 @@ export function SeletorDeLocal({ ponto, endereco, onChange }: { ponto: Ponto | n
     if (!SERVER) return toast("A busca de endereço precisa do app conectado. Toque no mapa para marcar.");
     setOcupado(true);
     try { setAchados((await api<{ results: { label: string; lat: number; lng: number }[] }>("GET", `/api/geocode?q=${encodeURIComponent(t)}`)).results); }
-    catch (err: any) { toast(err?.message || "Busca indisponível; toque no mapa para marcar"); setAchados(null); }
+    catch (err: any) { toast(textoDoErro(err, "Busca indisponível; toque no mapa para marcar"), "erro"); setAchados(null); }
     finally { setOcupado(false); }
   };
   const minhaLocalizacao = () => {
-    if (!navigator.geolocation) return toast("Este aparelho não informa a localização. Busque o endereço ou toque no mapa.");
+    if (!navigator.geolocation) return toast("Este aparelho não informa a localização. Busque o endereço ou toque no mapa.", "erro");
     setOcupado(true);
     // só aqui, no toque, o navegador pede a permissão
     navigator.geolocation.getCurrentPosition(
       (pos) => { setOcupado(false); ir({ lat: pos.coords.latitude, lng: pos.coords.longitude }); toast("Ponto marcado onde você está. Ajuste tocando no mapa."); },
-      (err) => { setOcupado(false); toast(err.code === 1 ? "Sem permissão de localização. Busque o endereço ou toque no mapa." : "Não consegui pegar sua localização. Busque o endereço ou toque no mapa."); },
+      (err) => { setOcupado(false); toast(err.code === 1 ? "Sem permissão de localização. Busque o endereço ou toque no mapa." : "Não consegui pegar sua localização. Busque o endereço ou toque no mapa.", "erro"); },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   };
 
@@ -85,13 +92,13 @@ export function SeletorDeLocal({ ponto, endereco, onChange }: { ponto: Ponto | n
     <form class="lug-busca" onSubmit={buscar} role="search">
       <label class="sr" for="lug-q">Buscar endereço</label>
       <input id="lug-q" class="input" type="search" value={q} maxLength={120} placeholder="Rua, número, cidade" autocomplete="street-address" onInput={(e) => setQ(e.currentTarget.value)} />
-      <button type="submit" class="btn" disabled={ocupado}><Icon id="search" />Buscar</button>
+      <Botao type="submit" disabled={ocupado}><Icon id="search" />Buscar</Botao>
     </form>
-    {achados && <ul class="lug-achados" aria-label="Resultados da busca">
-      {achados.length ? achados.map((r, i) => <li key={i}><button type="button" onClick={() => { ir({ lat: r.lat, lng: r.lng }, r.label.slice(0, 160)); setAchados(null); }}><Icon id="gym" /><span>{r.label}</span></button></li>)
-        : <li class="small sub" style="padding:10px 4px">Nada encontrado. Tente com a cidade ou toque no mapa.</li>}</ul>}
-    <div class="row wrapx" style="gap:8px;margin:10px 0 0"><button type="button" class="btn" disabled={ocupado} onClick={minhaLocalizacao}><Icon id="target" />Usar minha localização</button>
-      {ponto && <button type="button" class="btn ghost" onClick={() => onChange(null, endereco)}>Tirar o ponto</button>}</div>
+    {achados && (achados.length
+      ? <Cartao tag="nav" cls="linhas lug-achados" aria-label="Resultados da busca">{achados.map((r, i) => <Linha key={i} icone="gym" titulo={r.label} onClick={() => { ir({ lat: r.lat, lng: r.lng }, r.label.slice(0, 160)); setAchados(null); }} />)}</Cartao>
+      : <p class="small sub lug-status">Nada encontrado. Tente com a cidade ou toque no mapa.</p>)}
+    <div class="row wrapx" style="gap:8px;margin:10px 0 0"><Botao disabled={ocupado} onClick={minhaLocalizacao}><Icon id="target" />Usar minha localização</Botao>
+      {ponto && <Botao v="texto" onClick={() => onChange(null, endereco)}>Tirar o ponto</Botao>}</div>
     <div class="lug-end"><label class="f" for="lug-end">Endereço (opcional)</label>
       <input id="lug-end" class="input" value={endereco} maxLength={160} placeholder="Como aparece na lista" onInput={(e) => onChange(ponto, e.currentTarget.value)} /></div>
     <Mapa ponto={ponto} onPick={(p) => onChange(p, endereco)} foco={foco} rotulo="Mapa: toque para marcar onde fica o lugar" />

@@ -22,7 +22,7 @@ test("canário: nenhum texto livre, nome, e-mail, id livre nem coordenada sobra 
   assert.deepEqual(espelho.user, ESPELHO_IDENTIDADE);
   assert.equal(espelho.user.email, "espelho@exemplo.invalid");
   assert.equal(espelho.formato, ESPELHO_FORMATO);
-  for (const t of ["inbox", "health_exam", "media", "claude_memory", "conversa_msg", "food_item", "sessions", "passkeys", "mcp_token"]) // #215 comida, dor, medidas e diário agora vão (só números)
+  for (const t of ["inbox", "health_exam", "media", "claude_memory", "conversa_msg", "sessions", "passkeys", "mcp_token"]) // #215 comida, dor, medidas e diário e #270 alimentos personalizados agora vão (só números)
     assert.equal((espelho as unknown as Record<string, unknown>)[t], undefined, `tabela ${t} não vai no espelho`);
 });
 

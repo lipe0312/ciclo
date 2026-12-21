@@ -56,7 +56,8 @@ export function gramasDaMedida(medida: string, cat: Categoria): number | null {
   const m = MEDIDA_G[medida];
   return m ? m[cat] ?? m.padrao : null;
 }
-const MEDIDA_NM: Record<string, [string, string]> = {
+/** Nome (singular, plural) de cada medida; o espelho (#270) usa estes nomes como a lista fechada de unidades da quantidade. */
+export const MEDIDA_NM: Record<string, [string, string]> = {
   "colher de sopa": ["colher de sopa", "colheres de sopa"], "colher de cha": ["colher de chá", "colheres de chá"], concha: ["concha", "conchas"],
   escumadeira: ["escumadeira", "escumadeiras"], "copo americano": ["copo americano", "copos americanos"], "copo de requeijao": ["copo de requeijão", "copos de requeijão"],
   copo: ["copo", "copos"], xicara: ["xícara", "xícaras"], prato: ["prato", "pratos"], "prato raso": ["prato raso", "pratos rasos"], "prato fundo": ["prato fundo", "pratos fundos"],
@@ -64,15 +65,16 @@ const MEDIDA_NM: Record<string, [string, string]> = {
   fatia: ["fatia", "fatias"], unidade: ["unidade", "unidades"], pedaco: ["pedaço", "pedaços"], file: ["filé", "filés"], bife: ["bife", "bifes"],
   lata: ["lata", "latas"], pote: ["pote", "potes"], scoop: ["scoop", "scoops"], porcao: ["porção", "porções"], g: ["g", "g"],
 };
-/** Termos (sem acento) → medida; o mais longo vence. */
-const MEDIDA_TERMOS: [RegExp, string][] = ([
+/** Termos (regex sem acento) de cada medida, na ordem de prioridade; o espelho (#270) reaproveita esta lista. */
+export const MEDIDA_TERMOS_FONTE: readonly (readonly [string, string])[] = [
   ["colheres? de sopa", "colher de sopa"], ["colheres? de cha|colherzinhas?", "colher de cha"], ["colheres?|colheradas?", "colher de sopa"],
   ["conchas?", "concha"], ["escumadeiras?", "escumadeira"], ["copos? americanos?", "copo americano"], ["copos? de requeijao", "copo de requeijao"],
   ["copos?", "copo"], ["xicaras?", "xicara"], ["pratos? rasos?", "prato raso"], ["pratos? fundos?", "prato fundo"],
   ["pratao|prato cheio|prato daqueles|pratada|pratos? bem servidos?", "pratao"], ["pratos?", "prato"], ["punhados?", "punhado"],
   ["pegador(?:es)?", "pegador"], ["tigelas?|cumbucas?|bowl", "tigela"], ["fatias?", "fatia"], ["unidades?", "unidade"], ["pedac(?:o|inho)s?", "pedaco"],
   ["files?", "file"], ["bifes?", "bife"], ["latas?|latinhas?", "lata"], ["potes?|potinhos?", "pote"], ["scoops?|dosador(?:es)?|medidas? de whey", "scoop"],
-] as [string, string][]).map(([t, m]) => [new RegExp(`(?:^|[^a-z])(?:${t})(?=[^a-z]|$)`), m]);
+];
+const MEDIDA_TERMOS: [RegExp, string][] = MEDIDA_TERMOS_FONTE.map(([t, m]) => [new RegExp(`(?:^|[^a-z])(?:${t})(?=[^a-z]|$)`), m]);
 
 // ---------- quantificadores vagos ----------
 interface Quant { re: RegExp; fator: number; faixa: [number, number]; nm: string }
@@ -119,6 +121,11 @@ export interface ItemPorcao {
   key: string | null; nome: string; /** "3 fatias de pizza" */ texto: string; qtd: number; medida: string;
   g: number | null; faixa: [number, number] | null; kcal: number; prot: number;
   /** 0..1 */ conf: number; confianca: Confianca; origem: Origem; suposicoes: string[]; /** fora do plausível: pede confirmação */ conferir: boolean;
+}
+/** Gramas finais de um item depois do ajuste da pessoa (gramas ou fator de porção); null se não há ajuste ou o item não tem gramas. Guardar isto (e não o fator) evita reaplicar o fator sobre uma porção já aprendida (2× salvo duas vezes = 4×). */
+export function gramasFinais(i: Pick<ItemPorcao, "g">, a?: { fator?: number; g?: number }): number | null {
+  if (!a || !i.g) return null;
+  return Math.min(MAX_G, a.g ?? Math.round(i.g * (a.fator ?? 1))); // o mesmo teto do resto do módulo (um fator 12× não passa de MAX_G)
 }
 /** Teto de sanidade (a issue: > 80 g de proteína num item comum, > 2.000 kcal numa refeição). */
 export const TETO = { protItem: 80, kcalItem: 1500, kcalRefeicao: 2000, protRefeicao: 150 } as const;

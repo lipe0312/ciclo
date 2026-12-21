@@ -1,0 +1,88 @@
+/* #398/#400 Personalize o seu tema e níveis gráficos. Tokens de app.css; 390 px primeiro; só toque (sem hover), foco de teclado de 3 px. */
+
+/* ---- troca de tema: máscara em círculo saindo do toque (360 ms, animada em JS); sem suporte, troca seca (#417) ---- */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-old(root){z-index:1}
+::view-transition-new(root){z-index:2}
+
+/* ---- esporos vivos da marca (D-01 §6; solto, sem caixa: D-02 §2.8). A área de 56 × 56 é só de layout ---- */
+.tm-esporos{width:56px;height:56px;display:grid;place-items:center;flex:none}
+.tm-esporos svg{width:38px;height:38px;overflow:visible}
+.tm-hifa{fill:none;stroke:var(--acc);stroke-width:3;stroke-linejoin:round;opacity:.35;stroke-dasharray:140;stroke-dashoffset:140;animation:hifa 1.4s var(--mola-grafico,var(--ease)) .2s forwards}
+.tm-e{fill:var(--acc);transform-box:fill-box;transform-origin:center;animation:respira 3.2s ease-in-out infinite}
+.tm-e.e2{fill:color-mix(in srgb,var(--acc) 70%,var(--c2));animation-delay:.4s}
+.tm-e.e3{fill:color-mix(in srgb,var(--acc) 70%,var(--c3));animation-delay:.8s}
+@keyframes hifa{to{stroke-dashoffset:0}}
+@keyframes respira{0%,100%{scale:1}50%{scale:.86}}
+/* Econômico: esporos parados e a hifa já desenhada; reduzir movimento: o mesmo */
+:root[data-graf="eco"] .tm-e,:root[data-graf="eco"] .tm-hifa{animation:none}
+:root[data-graf="eco"] .tm-hifa{stroke-dashoffset:0}
+@media (prefers-reduced-motion:reduce){.tm-e,.tm-hifa{animation:none}.tm-hifa{stroke-dashoffset:0}}
+
+/* ---- tela do passo 2 (cadastro): cabeçalho, introdução, rodapé fixo ---- */
+.entrar-app .main:has(.tm-tela){max-width:1040px}
+.tm-tela{display:flex;flex-direction:column;gap:var(--sp-4)}
+.tm-cab{display:flex;align-items:center;gap:var(--sp-3)}
+.tm-cab>.botao{margin-left:auto;flex:none}
+.tm-passo{flex:1;display:grid;gap:var(--sp-1b);max-width:160px}
+.tm-intro{display:grid;gap:var(--sp-2);justify-items:start}
+.tm-intro h1{margin:0;font-size:clamp(24px,6vw,30px);outline:none}
+.tm-intro p{margin:0}
+/* ação principal no terço de baixo (D-02 §13, dica 7): rodapé de vidro (camada de controle) colado embaixo, respeitando a área segura */
+.tm-rodape{position:sticky;bottom:0;z-index:5;display:grid;gap:var(--sp-2);padding:var(--sp-3);margin:0 calc(var(--sp-3) * -1);padding-bottom:calc(var(--sp-3) + env(safe-area-inset-bottom));border-radius:var(--raio-cartao) var(--raio-cartao) 0 0}
+/* computador: a largura da grade, sem sangrar para as margens */
+@media (min-width:900px){.tm-rodape{margin:0;border-radius:var(--raio-cartao)}}
+.tm-rodape .note{margin:0}
+
+/* ---- seletor (cadastro e Conta) ---- */
+.tm-sel{display:grid;gap:var(--sp-4);align-items:start}
+.tm-resto{display:grid;gap:var(--sp-4);min-width:0}
+/* computador: os 5 temas de um lado, o resto (aparência, vidro, gráficos, prévia) do outro: sem faixa vazia */
+@media (min-width:900px){.tm-sel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-5)}.tm-resto{position:sticky;top:var(--sp-5)}}
+/* Conta → Aparência: a subtela abre larga (§12.1, sem faixa vazia à direita); os 5 temas ficam ao lado dos controles e da prévia */
+.view[aria-label="conta"] .conta:has(.tm-sel-conta){max-width:1040px}
+.tm-ops{display:grid;gap:var(--sp-2b);margin:0}
+.tm-op{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:var(--sp-3);min-height:76px;width:100%;padding:var(--sp-2b) var(--sp-3) var(--sp-2b) var(--sp-4);border-radius:22px;border:1px solid var(--borda);background:var(--sup);color:var(--txt);text-align:left;font:inherit;cursor:pointer;transition:border-color var(--dur-2),box-shadow var(--dur-2),transform var(--dur-1)}
+.tm-op:active{transform:scale(.98)}
+.tm-op[aria-pressed="true"]{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+.tm-nm{display:grid;gap:2px;min-width:0}
+.tm-nm b{font:650 17px/1.1 var(--f-tit)}
+.tm-nm em{font-style:normal;font-size:12px;font-weight:700;color:var(--sub)}
+.tm-minis{display:flex;gap:var(--sp-1b)}
+/* mini tela do tema, pintada com as cores DAQUELE tema (vêm do core, em --m-*), não com as do tema ativo */
+.tm-mini{width:44px;height:58px;border-radius:12px;background:var(--m-bg);border:1px solid var(--m-borda);padding:6px;display:grid;gap:4px;align-content:start;position:relative;overflow:hidden}
+.tm-mini:before{content:"";position:absolute;inset:0;background:radial-gradient(80% 50% at 20% 0%,color-mix(in srgb,var(--m-c2) 40%,transparent),transparent 70%)}
+.tm-mini i{display:block;position:relative;border-radius:5px}
+.tm-c{height:18px;background:var(--m-sup);border:1px solid var(--m-borda)}
+.tm-b{height:9px;border-radius:99px!important;background:var(--m-acc)}
+.tm-l{height:4px;width:60%;background:var(--m-sub);opacity:.6}
+/* marca vazia da opção: --borda-ctrl (≥ 3:1 contra o cartão nos 5 temas, claro e escuro; teste aparencia-398) */
+.tm-ok{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--borda-ctrl);color:transparent}
+.tm-ok svg.i{width:16px;height:16px;stroke-width:3}
+.tm-op[aria-pressed="true"] .tm-ok{background:var(--acc-bg);border-color:var(--acc-bg);color:var(--acc-txt)}
+
+.tm-modo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--sp-1);gap:var(--sp-2);border-radius:var(--r-chip);background:var(--sup-2)}
+.tm-modo button{min-height:var(--alvo);border:0;border-radius:var(--r-chip);background:none;display:flex;align-items:center;justify-content:center;gap:var(--sp-1b);font:inherit;font-weight:600;font-size:14px;color:var(--sub);cursor:pointer}
+/* selecionado = destaque cheio: ≥ 3:1 contra o trilho (--sup-2) nos 5 temas, claro e escuro (teste aparencia-398); o texto usa --acc-txt */
+.tm-modo button[aria-pressed="true"]{background:var(--acc-bg);color:var(--acc-txt)}
+.tm-cfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2b)}
+.tm-cfg-l{display:grid;gap:var(--sp-1b);min-width:0}
+.tm-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--sp-2);padding:var(--sp-0b);border-radius:14px;background:var(--sup-2);border:1px solid var(--borda)}
+.tm-seg button{box-sizing:border-box;min-height:var(--alvo);display:grid;place-items:center;border:0;border-radius:11px;background:none;font:inherit;font-size:14px;font-weight:650;color:var(--sub);text-align:center;padding:0 var(--sp-1);cursor:pointer}
+.tm-seg button[aria-pressed="true"]{background:var(--acc-bg);color:var(--acc-txt)}
+.tm-auto{grid-column:1/-1;margin:calc(var(--sp-0) * -1) var(--sp-0) 0}
+.tm-prev{display:grid;gap:var(--sp-3)}
+/* trilho da prévia: --borda-ctrl (≥ 3:1 contra o cartão) e preenchimento --txt (≥ 3:1 contra o trilho), nos 5 temas e 2 modos (teste aparencia-398) */
+.tm-prev .pp-bar{background:var(--borda-ctrl)}
+.tm-prev .pp-bar i{background:var(--txt)}
+.tm-prev h2{font-size:17px;margin:0}
+.tm-prev .lin{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
+.tm-sel .tm-tit{margin:0}
+
+/* ---- Conta: item do menu com os esporos no lugar do ícone ---- */
+.conta-item>svg.tm-esporos-i{width:24px;height:24px;color:var(--acc);flex:none;overflow:visible}
+.tm-salvo{margin:0}
+.tm-sel-conta{display:grid;gap:var(--sp-4)}
+.tm-sel-conta>p{margin:0}
+.tm-sel-conta .note span{display:grid;gap:var(--sp-2);justify-items:start}
+.tm-sel button:disabled{opacity:.6;cursor:not-allowed}

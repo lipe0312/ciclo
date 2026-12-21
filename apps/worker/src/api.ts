@@ -1,16 +1,17 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { motivoRotaRecusada, rotaPermitida } from "@ciclo/core";
-import { MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
-import type { Action, DayPlan, Intensity, ManualEdit, Mode, MuscleId, Tier } from "@ciclo/core";
+import { ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
+import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
+import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
 import type { AuthUser, Env } from "./env.ts";
-import { HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
+import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
+import { erroInterno, logarErro } from "./erro-log.ts";
 import { responderNaCaixa } from "./cerebro.ts";
-import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, parse, planProfileFingerprint, saveProfile, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
+import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
-import { exigirCotaConta, exigirCotaGlobal, somarBytesR2 } from "./limites.ts";
+import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaDoUpload } from "./limites.ts";
 import { dayAction, empurrar, getWeek, lerTreinoDoDia, regenerate } from "./semana.ts";
 import { gerarTreinoDoDia } from "./treino-gerado.ts";
 import { cancelarSessao, removerExercicio, resumirSeTerminada } from "./treino-corrigir.ts";
@@ -19,13 +20,15 @@ import { registerComida } from "./comida.ts";
 import { lerPersonalizado, listarPersonalizados, registerPersonalizados } from "./exercicio-personalizado.ts";
 import { registerHome } from "./home.ts";
 import { registerEvolucao } from "./evolucao.ts";
+import { registerAparencia } from "./aparencia.ts";
+import { registerUso } from "./uso.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, exigirFaceIdAdmin, perfilConta, registerConta } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
-import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
+import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 const routes: { method: string; path: string; re: RegExp; h: Handler }[] = [];
@@ -46,6 +49,20 @@ const account = async (env: Env, u: AuthUser) => {
 };
 const onboarding = (u: AuthUser) => (u.onboardingDoneAt ? "concluido" : "pendente");
 
+/** #248/#249 Histórico do boot: `history` = a sessão mais recente de cada exercício (qualquer academia); `historyGym` = as últimas
+ *  SESSOES_PARA_SUBIR de cada academia, só nos exercícios por academia (máquina e polia), para o app escolher pela academia do
+ *  treino; `historyRecent` = as últimas SESSOES_PARA_SUBIR dos demais (halter, barra, peso do corpo: um histórico só). Cada
+ *  sessão traz o RIR das séries e se foi em semana de deload, para a regra "topo seguido" do core. */
+function historicoDoBoot(sessoes: Map<string, SessaoLugar[]>, personalizados: ExercicioPersonalizado[]) {
+  const meus = Object.fromEntries(personalizados.map((p) => [p.id, p]));
+  const history: Record<string, SetLog[]> = {}, historyGym: Record<string, SessaoLugar[]> = {}, historyRecent: Record<string, SessaoLugar[]> = {};
+  for (const [ex, todas] of sessoes) {
+    history[ex] = todas[0].sets;
+    if (historicoPorLocal(ex, meus)) historyGym[ex] = todas; else historyRecent[ex] = todas.slice(0, SESSOES_PARA_SUBIR);
+  }
+  return { history, historyGym, historyRecent };
+}
+
 on("GET", "/api/version", async (_req, env, _p, u) => json({ version: await versaoDaConta(env, u.id) })); // #114 barato: uma linha por conta
 
 on("GET", "/api/state", async (req, env, _p, u) => {
@@ -56,21 +73,19 @@ on("GET", "/api/state", async (req, env, _p, u) => {
   const [profile, gyms, week, dayPlan, hist, media, meas, personalizados] = await Promise.all([
     rawProfile(env, u.id), listGyms(env, u.id), weekState(env, u.id, today), // #71 sem DEFAULTS: o app não pode ver level/minutos do padrão como resposta
     lerTreinoDoDia(env, u.id, today, today), // #121 o treino de hoje sai da semana (fonte única): o mesmo do Hoje, da Semana e do MCP
-    // última sessão de cada exercício (para a dupla progressão sugerir a carga)
-    env.DB.prepare(`SELECT l.exercise_id, l.kg, l.reps, l.segundos FROM set_log l
-      WHERE l.user_id = ?1 AND l.session_id = (SELECT s2.session_id FROM set_log s2 WHERE s2.user_id = ?1 AND s2.exercise_id = l.exercise_id ORDER BY s2.created_at DESC LIMIT 1)
-      ORDER BY l.exercise_id, l.set_no LIMIT 400`).bind(u.id).all<{ exercise_id: string; kg: number; reps: number | null; segundos: number | null }>(),
+    // últimas sessões de cada exercício (para a dupla progressão sugerir a carga). #248 por exercício E por academia: o app escolhe
+    // pela academia do treino (máquina e polia); os demais ficam com as mais recentes de qualquer lugar. #249 as últimas N, não só a última
+    sessoesDeCarga(env, u.id, null, today),
     env.DB.prepare("SELECT id, kind, exercise_id, equipment_id, gym_id, note FROM media WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 200").bind(u.id).all(),
     env.DB.prepare("SELECT date, arm_cm AS braco, waist_cm AS cintura FROM measurement WHERE user_id = ?1 ORDER BY date DESC LIMIT 12").bind(u.id).all(),
     listarPersonalizados(env, u.id), // #107 exercícios personalizados da conta (selo, descrição e vídeo no treino)
   ]);
-  const history: Record<string, { kg: number; reps: number; segundos?: number }[]> = {};
-  for (const r of hist.results) (history[r.exercise_id] ??= []).push({ kg: r.kg, reps: r.reps ?? 0, ...(r.segundos ? { segundos: r.segundos } : {}) });
+  const { history, historyGym, historyRecent } = historicoDoBoot(hist, personalizados);
   // Treino desatualizado: impressão do perfil na hora em que o treino foi gerado (o app compara com o perfil de hoje).
   const profileFp = dayPlan?.plan ? await planProfileFingerprint(env, u.id, dayPlan.createdAt) : null;
   return json({
     contaVersao, account: await account(env, u), onboarding: onboarding(u),
-    profile: profile ?? {}, gyms, week, history, media: media.results, measures: meas.results.reverse(), personalizados,
+    profile: profile ?? {}, gyms, week, history, historyGym, historyRecent, media: media.results, measures: meas.results.reverse(), personalizados,
     features: { ai: !!env.AI, media: !!env.MEDIA },
     dayPlan: dayPlan?.plan ? { plan: dayPlan.plan, source: dayPlan.source, gym_id: dayPlan.gymId, created_at: dayPlan.createdAt, profileFp } : null, version: env.APP_VERSION,
   });
@@ -80,8 +95,10 @@ on("GET", "/api/state", async (req, env, _p, u) => {
 on("GET", "/api/account", async (_req, env, _p, u) => json({
   account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente,
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
-  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE } : {}),
+  // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
+  ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id) } : {}),
 }));
+const trocaRecente = async (env: Env, uid: string) => { const t = await ultimaTrocaEmail(env, uid); return t != null && Date.now() - t < TROCA_EMAIL_MS ? t : null; };
 
 on("PATCH", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 4 * 1024);
@@ -99,7 +116,7 @@ on("GET", "/api/account/export", async (_req, env, _p, u) => {
 on("DELETE", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 1024);
   if (b.confirm !== "APAGAR") throw new HttpError(400, 'confirme com {"confirm":"APAGAR"}');
-  exigirFaceId(u); // #62: apagar a conta pede Face ID
+  exigirFaceIdDoPapel(u); // #62: apagar a conta pede Face ID (#288: na administração, só a passkey)
   // #54: a dona não apaga a própria conta enquanto houver outras (ninguém mais administraria convites e resets)
   if (u.role === "owner" && ((await env.DB.prepare("SELECT COUNT(*) AS n FROM user").first<{ n: number }>())?.n ?? 0) > 1)
     throw new HttpError(409, "apague ou passe as outras contas antes: a dona não sai enquanto houver outras pessoas", "dona_com_contas");
@@ -167,7 +184,6 @@ on("PATCH", "/api/profile", async (req, env, _p, u) => {
 });
 
 // ---- lugares (academia, casa, hotel) ----
-const GYM_ID = /^[a-z0-9_-]{1,40}$/;
 const gymId = (v: unknown) => { const g = str(v, "id", 40)!; if (!GYM_ID.test(g)) throw new HttpError(400, "id inválido"); return g; };
 /** Corpo opcional (DELETE pode vir sem corpo). */
 async function optJson(req: Request, max = 2 * 1024): Promise<Record<string, unknown>> {
@@ -267,6 +283,7 @@ on("GET", "/api/diario", async (req, env, _p, u) => {
   return json(await getDiary(env, u.id, date(q.get("from"), "from"), date(q.get("to"), "to")));
 });
 on("PUT", "/api/checkout/:date", async (req, env, p, u) => json(await putCheckout(env, u.id, date(p.date), await readJson(req, 8 * 1024))));
+on("POST", "/api/checkout/:date/agua", async (req, env, p, u) => json(await somarAguaCheckout(env, u.id, date(p.date), await readJson(req, 1024))));
 // #42: o dia do diário vem do relógio do servidor (vira às 07:00); o corpo ({ today }) é aceito e ignorado
 on("POST", "/api/diario/abrir", async (_req, env, _p, u) => json(await openDiary(env, u.id)));
 on("PUT", "/api/diario/lembrete", async (req, env, _p, u) => json(await setReminder(env, u.id, await readJson(req, 1024))));
@@ -415,8 +432,17 @@ on("POST", "/api/sessions/:id/skip", async (req, env, p, u) => {
   return json({ ok: true, saved: r.meta.changes > 0 });
 });
 
+// #429 "Desfazer" do "não fiz": tira o motivo (e refaz o resumo se a sessão já terminou). Sem motivo gravado, não há o que tirar.
+on("DELETE", "/api/sessions/:id/skip/:exerciseId", async (_req, env, p, u) => {
+  const r = await env.DB.prepare("DELETE FROM exercise_skip WHERE user_id = ?1 AND session_id = ?2 AND exercise_id = ?3").bind(u.id, p.id, exId(p.exerciseId)).run();
+  const summary = r.meta.changes > 0 ? await resumirSeTerminada(env, u.id, p.id) : null;
+  return json({ ok: true, removed: r.meta.changes > 0, ...(summary ? { summary } : {}) });
+});
+
 on("POST", "/api/sessions/:id/finish", async (req, env, p, u) => {
   const b = await readJson<{ feedback: unknown }>(req, 16 * 1024);
+  const pump = (b.feedback as { pump?: unknown } | null | undefined)?.pump;
+  if (pump !== undefined && (pump === null || typeof pump !== "object" || Array.isArray(pump) || Object.entries(pump).some(([m, v]) => !(MUSCLE_IDS as readonly string[]).includes(m) || !pumpValido(v)))) throw new HttpError(400, "pump: use muito fraco, fraco, normal, forte ou muito forte");
   const now = Date.now();
   const r = await env.DB.prepare("UPDATE session SET finished_at = ?2, closed_by = 'usuario', feedback = ?3 WHERE user_id = ?4 AND id = ?1 AND finished_at IS NULL")
     .bind(p.id, now, JSON.stringify(b.feedback ?? {}), u.id).run();
@@ -494,13 +520,21 @@ on("DELETE", "/api/sessions/:id/rest", async (_req, env, p, u) => {
 });
 
 // Histórico de um exercício (séries por sessão, da mais recente para trás) e as últimas sessões de vários de uma vez.
+// #248 Academia: `gymId=<id>` ou `semAcademia=1` filtra por lugar (só vale em máquina e polia; halter, barra e peso do corpo
+// têm um histórico só). Sem nenhum dos dois: todas as academias, cada sessão com o seu gymId.
+const lugarDe = (q: URLSearchParams): { gymId: string | null } | undefined => {
+  const g = q.get("gymId");
+  if (g) return { gymId: gymId(g) };
+  return q.get("semAcademia") === "1" ? { gymId: null } : undefined;
+};
 on("GET", "/api/exercises/:id/history", async (req, env, p, u) => {
   const q = new URL(req.url).searchParams;
   const before = q.get("before") ? Number(q.get("before")) : null;
   if (before != null && !Number.isFinite(before)) throw new HttpError(400, "before inválido");
   const limit = Math.min(Math.max(Number(q.get("limit") ?? 10) || 10, 1), 30);
-  const sessions = await exerciseHistory(env, u.id, exId(p.id), before, limit);
-  return json({ exerciseId: p.id, sessions, next: sessions.length === limit ? sessions[sessions.length - 1].startedAt : null });
+  const ex = exId(p.id), lugar = lugarDe(q), { locais } = await porLocalDe(env, u.id, [ex]), porLocal = locais.has(ex);
+  const sessions = await exerciseHistory(env, u.id, ex, before, limit, porLocal ? lugar : undefined);
+  return json({ exerciseId: p.id, porLocal, sessions, next: sessions.length === limit ? sessions[sessions.length - 1].startedAt : null });
 });
 on("GET", "/api/history/last", async (req, env, _p, u) => {
   const q = new URL(req.url).searchParams;
@@ -509,9 +543,8 @@ on("GET", "/api/history/last", async (req, env, _p, u) => {
   const n = Math.min(Math.max(Number(q.get("n") ?? 5) || 5, 1), 10);
   const before = q.get("before") ? Number(q.get("before")) : null;
   if (before != null && !Number.isFinite(before)) throw new HttpError(400, "before inválido");
-  const out: Record<string, { kg: number; reps: number; segundos?: number }[][]> = {};
-  await Promise.all(ids.map(async (id) => { out[exId(id)] = (await exerciseHistory(env, u.id, id, before, n)).map((s) => s.sets.map(({ kg, reps, segundos }) => ({ kg, reps, ...(segundos ? { segundos } : {}) }))); }));
-  return json({ history: out });
+  const { history, outra } = await historicoUltimas(env, u.id, ids.map(exId), before, n, lugarDe(q)); // uma consulta para todos os exercícios
+  return json({ history, outra });
 });
 
 // Web Push: chave pública (null = push desligado no servidor) e assinatura do aparelho.
@@ -604,6 +637,10 @@ registerPersonalizados(on);
 registerHome(on);
 // #147 Evolução por período (até 12 meses por consulta): ver evolucao.ts
 registerEvolucao(on);
+// #397 Preferência de aparência por conta (tema, modo, vidro, gráficos): ver aparencia.ts
+registerAparencia(on);
+// #377 Medição de uso (contagem agregada sem id; detalhado só com opt-in): ver uso.ts
+registerUso(on);
 // Claude no app (#30): status da fila e memória do Claude: ver mcp-chat.ts
 registerClaude(on);
 // Conta própria (#54): aparelhos, sair de todos, passkeys, códigos de recuperação, pessoas e convites: ver auth-conta.ts
@@ -616,6 +653,8 @@ registerEspelhoSemanal(on); // #216 token do espelho (Conta), faixa e aviso do p
 
 // Mídia do SEU aparelho → R2 privado, sob o prefixo da conta. Upload passa pelo Worker (simples, valida tipo e tamanho).
 // Mídia de aparelho (equipmentId) exige o lugar (gymId) e o lugar tem que ser desta conta.
+/** F-11 (#252): interruptor da mídia de aparelho. Começa na constante do core; o objeto existe só para os testes religarem. */
+export const midiaAparelho = { ativa: MIDIA_APARELHO_ATIVA };
 export async function uploadMedia(req: Request, env: Env, uid: string): Promise<Response> {
   if (!env.MEDIA) throw new HttpError(501, "R2 não configurado");
   const url = new URL(req.url);
@@ -626,6 +665,8 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   if (!len || len > MAX_MEDIA) throw new HttpError(413, "até 20 MB (vídeo de 10–15 s)");
   const q = (k: string, max = 80) => str(url.searchParams.get(k), k, max, false);
   const equipmentId = q("equipmentId"), exerciseId = q("exerciseId"), gid = q("gymId", 40), note = (await limpador(env, uid)).texto(q("note", 300), 300); // #231
+  // Stand-by até a F-12 (#253): recusa envio NOVO de mídia de aparelho; o que já foi enviado continua guardado e legível.
+  if (equipmentId && !midiaAparelho.ativa) throw new HttpError(403, MIDIA_APARELHO_PAUSADA_MSG, "midia_aparelho_pausada");
   if (equipmentId && !Object.prototype.hasOwnProperty.call(EQUIPMENT_BY_ID, equipmentId)) throw new HttpError(400, "equipmentId inválido");
   if (equipmentId && !gid) throw new HttpError(400, "gymId obrigatório para mídia de aparelho");
   if (gid) {
@@ -643,18 +684,55 @@ export async function uploadMedia(req: Request, env: Env, uid: string): Promise<
   const obj = await env.MEDIA.put(key, body, { httpMetadata: { contentType: mime } });
   if (!obj) throw new HttpError(500, "não deu para guardar o arquivo");
   try {
-    // A condição no INSERT reserva o espaço atomicamente se dois envios couberam na leitura inicial.
-    const [inserida] = await env.DB.batch([
-      env.DB.prepare(`INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, equipment_id, exercise_id, gym_id, note, created_at)
-        SELECT ?11, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
-        WHERE ?12 IS NULL OR (SELECT COALESCE(SUM(bytes), 0) FROM media WHERE user_id = ?11) + ?5 <= ?12
-        RETURNING id`)
-        .bind(mid, kind, key, mime, body.length, equipmentId, exerciseId, gid, note, Date.now(), uid, limite),
-      somarBytesR2(env, uid, mid),
+    // A condição no INSERT reserva atomicamente o espaço da conta e a vaga antes da trava global se dois envios couberam na
+    // leitura inicial (#285: 9.499 → 9.500, nunca 9.501). Bytes e a escrita contada entram no mesmo batch: tudo ou nada.
+    const now = Date.now();
+    const [reserva, inserida] = await env.DB.batch([
+      lerReserva(env, uid, body.length, limite, now),
+      inserirMidiaReservada(env, uid, body.length, limite, now, { id: mid, kind, key, mime, equipmentId, exerciseId, gymId: gid, note }),
+      ...somarBytesR2(env, uid, mid, now),
+      somarEscritaDoUpload(env, uid, mid, now),
     ]);
-    if (limite !== null && !inserida.results.length) throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
-  } catch (e) { await env.MEDIA.delete(key); throw e; }
+    if (!inserida.results.length) {
+      const r = reserva.results[0] as { cabe_conta: number; fora_trava: number } | undefined;
+      if (!r?.fora_trava || limite === null) throw new HttpError(429, COTA_MSG.global, "cota_global");
+      throw new HttpError(429, COTA_MSG.conta(limite), "cota_conta");
+    }
+  } catch (e) {
+    // #350 batch comitado e resposta perdida: a linha existe, então o arquivo fica e o envio valeu (sem duplicar no reenvio)
+    if (await descartarEnvio(env, uid, mid, key)) return json({ id: mid, kind }, 201);
+    throw e; // o erro original segue (falhar ao apagar o arquivo não o troca)
+  }
   return json({ id: mid, kind }, 201);
+}
+export { ORFAOS }; // #350 marcadores de órfão (definido em db.ts, junto do prefixo da conta)
+/** Depois de um batch do upload que falhou: confere a linha antes de apagar o arquivo. Devolve true se a mídia está guardada.
+ *  Linha ausente → apaga do R2; se apagar falhar ou não der para conferir a linha, deixa um marcador para o cron reconciliar.
+ *  Log só com o nome do erro (nada de chave, conta ou conteúdo). */
+async function descartarEnvio(env: Env, uid: string, mid: string, key: string): Promise<boolean> {
+  let existe: boolean | null = null;
+  try { existe = !!(await env.DB.prepare("SELECT 1 AS ok FROM media WHERE user_id = ?1 AND id = ?2").bind(uid, mid).first()); }
+  catch (e) { console.error("media_conferir", e instanceof Error ? e.name : "erro"); }
+  if (existe) return true;
+  if (existe === false) {
+    try { await env.MEDIA!.delete(key); return false; } catch (e) { console.error("r2_orfao", e instanceof Error ? e.name : "erro"); }
+  }
+  try { await env.MEDIA!.put(ORFAOS + key, new Uint8Array(0)); } catch (e) { console.error("r2_orfao_marca", e instanceof Error ? e.name : "erro"); }
+  return false;
+}
+/** #350 Cron de hora em hora: para cada marcador, apaga o arquivo se a mídia não tem linha (conta tirada da própria chave
+ *  `u/<conta>/…`, consulta filtrada por ela) e então o marcador. Se a linha existe, o arquivo fica. Até 100 por rodada. */
+export async function reconciliarOrfaos(env: Env): Promise<number> {
+  if (!env.MEDIA) return 0;
+  const page = await env.MEDIA.list({ prefix: ORFAOS, limit: 100 });
+  let apagados = 0;
+  for (const o of page.objects) {
+    const key = o.key.slice(ORFAOS.length), uid = /^u\/([^/]+)\//.exec(key)?.[1];
+    // marcador fora do formato (não deveria existir): só ele sai, nenhum arquivo é apagado
+    if (uid && !(await env.DB.prepare("SELECT 1 AS ok FROM media WHERE user_id = ?1 AND r2_key = ?2").bind(uid, key).first())) { await env.MEDIA.delete(key); apagados++; }
+    await env.MEDIA.delete(o.key);
+  }
+  return apagados;
 }
 on("POST", "/api/media", (req, env, _p, u) => uploadMedia(req, env, u.id));
 on("GET", "/api/media", async (req, env, _p, u) => {
@@ -690,6 +768,9 @@ on("GET", "/api/media/:id", async (req, env, p, u) => {
 export const routeSignatures = () => routes.map((r) => `${r.method} ${r.path}`);
 
 const isWrite = (method: string) => method !== "GET" && method !== "HEAD";
+/** #360 Conta que a tela tem aberta: o X-Ciclo-Conta; no export, também o ?conta= do link de download (navegação não manda header). */
+const contaDaTela = (req: Request, u: AuthUser, path: string) =>
+  u.contaEsperada ?? (path === "/api/account/export" ? new URL(req.url).searchParams.get("conta") : null);
 
 export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
@@ -699,20 +780,30 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
     if (!m) continue;
     // #234 o papel decide a rota: a conta de administração (owner) só usa a própria conta e a administração; a de treino, nada de administração
     if (!rotaPermitida(u.role, `${r.method} ${r.path}`)) return json({ error: motivoRotaRecusada(u.role), code: u.role === "owner" ? "conta_admin" : "so_admin" }, 403);
+    // #288 a administração entra só por passkey: a sessão aberta por código de recuperação (ou Google, de antes) só vê a conta e os
+    // aparelhos, sai e recadastra a passkey; o Face ID por passkey nesta sessão libera o resto
+    if (u.role === "owner" && u.via === "sessao" && !sessaoAdminPorPasskey(u.loginVia, u.reauthVia) && !ROTAS_ADMIN_SEM_PASSKEY.includes(`${r.method} ${r.path}`))
+      return json({ error: "a conta de administração entra só com a passkey: adicione uma em Conta → Segurança e confirme com o Face ID", code: "admin_passkey" }, 403);
+    const upload = r.path === "/api/media" || r.path === "/api/transcribe";
+    const uso = r.path === "/api/uso"; // #377 medição: balde próprio (1 lote/min) e não sobe a versão da conta (nada para o app recarregar)
     try {
+      // #360 escrita (e o export) da sessão vale só para a conta da tela: outra no cookie (login em outra aba) = 409 conta_mudou,
+      // antes do limite e da rota. Sem a conta da tela (cliente antigo, dev local) = sem amarra; o token do MCP não usa /api.
+      if (u.via === "sessao" && (isWrite(req.method) || r.path === "/api/account/export")) exigirMesmaConta(contaDaTela(req, u, r.path), u.id);
       if (isWrite(req.method)) {
-        const wait = await hitRateLimit(env, u.id, r.path === "/api/media" || r.path === "/api/transcribe" ? "upload" : "write");
+        // #202 upload só entra na estimativa global de escritas depois de aceito (recusa por cota/tipo/tamanho não escreve no D1 além do limite por conta)
+        const wait = await hitRateLimit(env, u.id, upload ? "upload" : uso ? "uso" : "write", Date.now(), !upload);
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
       const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u);
+      // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
-      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
+      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !uso && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
       return res;
     } catch (e) {
-      if (e instanceof HttpError) return e.resposta();
-      console.error("api", r.path, e instanceof Error ? e.name : "erro");
-      return json({ error: "erro interno" }, 500);
+      if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("api", r.path, e) : undefined); // #452 5xx também leva o id de correlação
+      return erroInterno(logarErro("api", r.path, e)); // #452 rota + nome do erro + id de correlação (o id vai na resposta, "código ABC123")
     }
   }
   return json({ error: "rota não encontrada" }, 404);

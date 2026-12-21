@@ -1,24 +1,26 @@
 // #170 Entrar com Google (ADR-0017): OIDC authorization code no servidor com PKCE S256. Nenhum script do Google na página
 // (a CSP não muda): o app só navega para accounts.google.com e o Google volta para /auth/google/callback.
-// Regras puras no core (google.ts: PKCE, URL, corpo do token e claims). Aqui: SQL (sempre com bind), cookie, limite e a troca do código.
+// Regras puras no core (google.ts: PKCE, URL, corpo do token, assinatura RS256 e claims). Aqui: SQL (sempre com bind), cookie,
+// limite e a troca do código. #232 a assinatura do id_token é conferida (google-chaves.ts) ANTES das claims.
 // A conta é presa ao `sub`, NUNCA ao e-mail: e-mail do Google igual ao de uma conta sem Google é recusado (sem vincular sozinho).
 // Token, código e e-mail nunca vão para o log.
-import { AUTH_TENTATIVAS, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, precisaFaceId, tetoVigente } from "@ciclo/core";
+import { AUTH_TENTATIVAS, cadastroAindaValido, hojeCadastro, b64urlEncode, faceIdRecente, inviteState, mesmoEmail, precisaFaceId, tetoVigente } from "@ciclo/core";
 import type { Cadastro } from "@ciclo/core";
 import {
-  GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, googleReautenticou, intencaoGoogle, lerIdToken, pkceS256, pkceVerifierDe,
+  GOOGLE_CALLBACK, GOOGLE_COOKIE, GOOGLE_STATE_MS, GOOGLE_TOKEN_URL, corpoTokenGoogle, googleReautenticou, intencaoGoogle, pkceS256, pkceVerifierDe,
   urlAutorizacaoGoogle, validarIdToken,
 } from "@ciclo/core/google";
 import type { CodigoGoogle, IdentidadeGoogle, IntencaoGoogle } from "@ciclo/core/google";
 import type { Env } from "./env.ts";
 import { HttpError, SECURITY_HEADERS, json } from "./http.ts";
+import { verificarIdTokenGoogle } from "./google-chaves.ts";
 import { cookie, timingSafeEqualHex, userRowToAuth } from "./auth.ts";
 import {
   anotarFalha, anotarFalhaAlvo, anotarFalhaGlobal, bloqueioRestante, chaveAlvo, chaveIp, contarJanela, estadoGlobal, exigirCotaGlobal, lerFalhas, turnstileLigado,
 } from "./limites.ts";
 import { msgSegredosFaltando, segredosFaltando, webauthnWhere } from "./ambiente.ts";
 import {
-  CONTAS_VAGA, avisoDeAparelho, cadastroDe, conferirEmailDoConvite, consentStmts, contasNaoDono, conviteInvalido, exigirFaceId, faseDoConvite,
+  CONTAS_VAGA, CONTA_HEADER, avisoDeAparelho, cadastroDe, conferirEmailDoConvite, consentStmts, contasNaoDono, conviteInvalido, exigirFaceId, faseDoConvite,
   hashDoConvite, hex, hitAuthLimit, rnd, semVagas, sessaoDoCookie, sessionStmt,
 } from "./auth-conta.ts";
 
@@ -66,7 +68,7 @@ async function quemVincula(req: Request, env: Env, now: number) {
   const r = cur.row;
   if (r.role !== "user") throw new HttpError(403, "a conta de administração entra só com passkey: o Google não se conecta a ela", "conta_admin"); // #234
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
-  exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at }, now);
+  exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at, contaEsperada: req.headers.get(CONTA_HEADER) }, now); // #322
   const g = await env.DB.prepare("SELECT 1 FROM user_google WHERE user_id = ?1").bind(r.id).first();
   if (g) throw new HttpError(409, "esta conta já tem um Google conectado", "ja_tem_google");
   return { uid: r.id, sid: r.sid };
@@ -90,7 +92,7 @@ export async function googleInicio(req: Request, env: Env, b: Record<string, unk
     if (inv!.user_id) throw new HttpError(400, "para recuperar o acesso, crie a passkey neste aparelho", "convite_reset");
     if (inv!.papel === "owner") throw new HttpError(400, "a conta de administração entra só com passkey: crie a passkey neste aparelho", "convite_admin"); // #234
     await conferirEmailDoConvite(env, req, ih, b.email, inv!.email!, now);
-    const cad = cadastroDe(b, now);
+    const cad = cadastroDe(b, now, env);
     const fase = await faseDoConvite(env, ih);
     if ((await contasNaoDono(env)) >= tetoVigente(fase, env.MAX_USERS)) throw semVagas(fase);
     await exigirCotaGlobal(env, now);
@@ -147,7 +149,10 @@ export async function googleGet(req: Request, env: Env, path: string, url: URL, 
 
   const troca = await trocarCodigo(req, env, code, d.verifier);
   if (!troca.ok) return voltar(comCodigo(tela, troca.erro), [LIMPA_COOKIE]);
-  const v = validarIdToken(lerIdToken(troca.idToken), { clientId: env.GOOGLE_CLIENT_ID!.trim(), nonce: row.challenge, now });
+  // #232 assinatura RS256 primeiro (chaves do Google fora do ar → "fora", genérico); as claims só do texto verificado
+  const ass = await verificarIdTokenGoogle(troca.idToken, now);
+  if (!ass.ok) return ass.erro === "token" ? await falha(tela, "token") : voltar(comCodigo(tela, "fora"), [LIMPA_COOKIE]); // fora do ar não conta
+  const v = validarIdToken(ass.claims, { clientId: env.GOOGLE_CLIENT_ID!.trim(), nonce: row.challenge, now });
   if (!v.ok) return voltar(comCodigo(tela, v.erro === "email_verificado" ? "email_nao_verificado" : "token"), [LIMPA_COOKIE]);
   const id = v.valor;
 
@@ -201,6 +206,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
   if (!mesmoEmail(id.email, d.email)) { await anotarFalhaAlvo(env, await chaveAlvo(env, req, "convite", d.invite), now); return falha(tela, "email_convite"); }
   if (await env.DB.prepare("SELECT 1 FROM user_google WHERE sub = ?1").bind(id.sub).first()) return voltar(comCodigo(tela, "outra_conta"), [LIMPA_COOKIE]);
   if (await env.DB.prepare("SELECT 1 FROM user WHERE email = ?1").bind(d.email).first()) return voltar(comCodigo(tela, "sem_vinculo"), [LIMPA_COOKIE]);
+  if (!cadastroAindaValido(d.cadastro, hojeCadastro(now))) return voltar(comCodigo(tela, "erro"), [LIMPA_COOKIE]); // #204 idade de novo, com a regra de agora
   const uid = d.uid, ih = d.invite, cad = d.cadastro;
   const used = "EXISTS (SELECT 1 FROM invites WHERE code_hash = ?1 AND used_by = ?2 AND used_at = ?3)";
   const usedArgs = [ih, uid, now];
@@ -215,7 +221,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
         .bind(uid, d.email, d.nome ?? cad.nome, now, teto, ih, cad.sobrenome, cad.sexo, cad.nascimento),
       env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id IS NULL AND expires_at > ?3 AND EXISTS (SELECT 1 FROM user WHERE id = ?2)")
         .bind(ih, uid, now),
-      ...await consentStmts(env, req, uid, now, used, usedArgs),
+      ...await consentStmts(env, req, uid, now, used, usedArgs, cad.aceites), // #204 + #375: os itens marcados no cadastro
       env.DB.prepare(`INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at, last_used_at) SELECT ?1, ?2, ?3, ?4, ?4 WHERE EXISTS (SELECT 1 FROM invites WHERE code_hash = ?5 AND used_by = ?1 AND used_at = ?4)`)
         .bind(uid, id.sub, id.email, now, ih),
       s.stmt,
@@ -226,7 +232,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
   }
   const ok = await env.DB.prepare("SELECT 1 FROM invites WHERE code_hash = ?1 AND used_by = ?2 AND used_at = ?3").bind(ih, uid, now).first();
   if (!ok) return voltar(comCodigo(tela, (await contasNaoDono(env)) >= teto ? "sem_vagas" : "convite"), [LIMPA_COOKIE]);
-  return voltar("#hoje", [LIMPA_COOKIE, s.cookie]);
+  return voltar("#personalizar", [LIMPA_COOKIE, s.cookie]); // #398 conta nova pelo Google passa pelo passo 2 de 3 (Personalize o seu tema) antes do Hoje
 }
 
 /** vincular: a MESMA sessão que pediu (com Face ID recente na hora do pedido). sub de outra conta → recusa. */

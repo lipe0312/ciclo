@@ -5,6 +5,7 @@
 // dias já decorridos (quinta: seg a qui da semana passada; dia 12: 1 a 12 do mês passado, sem passar do fim dele), para a conta
 // não parecer "atrás" só porque o período atual ainda está no meio.
 import { mondayOf } from "./checkin.ts";
+import { diasTreinados } from "./registros-dia.ts";
 
 const DAY = 864e5;
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * DAY).toISOString().slice(0, 10);
@@ -68,7 +69,7 @@ export interface ResumoTreino { semana: ResumoPeriodo; mes: ResumoPeriodo }
 
 function medir(raw: ResumoRaw, de: string, ate: string, decorridos: number): MedidasResumo {
   const dentro = (d: string) => d >= de && d <= ate;
-  const dias = new Set([...raw.sessoes, ...raw.presenca].filter(dentro)).size;
+  const dias = [...diasTreinados(raw.sessoes, raw.presenca.map((date) => ({ date, status: "fui" })))].filter(dentro).length; // #199
   const series = raw.sets.filter((s) => dentro(s.date) && finite(s.n) && s.n > 0).reduce((a, s) => a + s.n, 0);
   const cardioMin = raw.cardio.filter((c) => dentro(c.date) && finite(c.minutes) && c.minutes > 0).reduce((a, c) => a + c.minutes, 0);
   const tempos = (raw.duracoes ?? []).filter((x) => dentro(x.date) && !x.auto && finite(x.finishedAt) && finite(x.startedAt) && x.finishedAt > x.startedAt)

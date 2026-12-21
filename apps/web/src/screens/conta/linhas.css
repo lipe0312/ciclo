@@ -1,0 +1,40 @@
+/* #432/#504 A Linha mora em lib/ui (linha.tsx + ui.css); aqui só o encaixe dela nos cartões de Mais, Conta, Perfil e Privacidade. */
+.linhas{padding:0 var(--sp-4);display:flex;flex-direction:column}
+.avatar-menu .linha:first-of-type{border-top:0}
+.conta-sec>.linha:first-of-type{border-top:0}
+.sobre-card .link44.sobre-link{display:flex;align-items:center;min-height:var(--alvo);padding:0}
+.sobre-card .link44.sobre-link::after{inset:0}
+/* #558 (D-06) ajustes no padrão Myko: título grande + apoio, grupos (kicker + cartão de vidro com Linhas) no ritmo de 4 px */
+.aj{display:flex;flex-direction:column;gap:var(--sp-4)}
+.aj-tit{display:flex;flex-direction:column;gap:var(--sp-1)}
+.aj-tit h1,.aj-tit p{margin:0}
+.grupo-aj{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
+.grupo-aj>.kicker{margin:0 0 0 var(--sp-3)}
+.grupo-aj-nota{margin:0 var(--sp-3)}
+.grupo-aj .linhas>.linha{min-height:56px}
+.grupo-aj .linha+.linha{margin-top:0}
+.grupo-aj .lin-valor{color:var(--sub);font-weight:600;text-align:right;max-width:52%;overflow-wrap:anywhere}
+.grupo-aj .lin-valor>.dica{font-weight:600}
+/* o controle no lugar do valor (Liga, Menu ⋯, botão curto): fica à direita, sem o tom de apoio */
+.lin-ctrl{flex:none;display:flex;align-items:center;gap:var(--sp-2);margin-left:auto}
+.lin-ctrl .botao{min-height:var(--alvo)}
+/* #558 Seus dados (Conta e re-aceite, que importa dados.tsx → este arquivo): o cartão da cópia some quando não há nada dele; a zona de
+   perigo tem a borda do perigo; texto e botões com respiro; o botão de perigo na largura toda */
+.dd-extra:empty,.dd .conta-sec.dd-extra:empty{display:none}
+.cartao.dd-perigo:not(.vidro){border-color:color-mix(in srgb,var(--bad) 45%,var(--borda))}
+.dd .conta-sec{display:flex;flex-direction:column;gap:var(--sp-3)}
+.dd .conta-sec>h2,.dd .conta-sec>p{margin:0}
+.dd .conta-sec>.botao,.dd .conta-sec>.botao-icone{margin-top:var(--sp-1)}
+.botao.full{width:100%}
+.dd-dica{margin:0;text-align:center}
+.dois-toques:has(.armado)~.dd-dica,.dois-toques:has(.segurando)~.dd-dica{display:none}
+/* #558 campo de ajuste (rótulo em cima, controle na largura toda) e o gatilho do Menu no lugar do valor da Linha: Perfil e Conta */
+.aj-campo{display:grid;gap:var(--sp-2)}
+.aj-campo>.f{margin:0}
+.aj-campo .seg{width:100%}
+.aj-campo .seg>button{flex:1}
+.aj-menu-b{display:inline-flex;align-items:center;gap:var(--sp-1);min-height:var(--alvo);min-width:var(--alvo);padding:0 var(--sp-1);border:0;background:none;color:var(--txt);font:inherit;font-weight:600;cursor:pointer;border-radius:var(--r-btn)}
+.aj-menu-b:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.aj-menu-b svg{width:18px;height:18px;color:var(--sub)}
+.seg.ap-modo>button{white-space:nowrap;padding-inline:var(--sp-1)}
+.aj-fs{border:0;margin:0;padding:0;min-width:0}

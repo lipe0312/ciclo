@@ -144,7 +144,9 @@ export function exportCanario(): Record<string, unknown> {
     ],
     health_exam: tudo("id", "label", "raw_text", "summary_json"),
     reminder_state: tudo("snoozed_on"),
-    food_item: tudo("key", "name", "units"),
+    // #270 alimento personalizado: nome e unidade digitados com o canário (saem); a linha com chave inventada sai inteira
+    food_item: [{ key: ALIM.key, name: C(" meu ovo"), kcal: 150, protein: 13, carb: 1.1, fat: 10, units: JSON.stringify([{ nome: C(" caneca"), g: 55, pl: C(" canecas") }]), source: "usuario", uses: 3,
+      last_used_at: T0, updated_at: T0, coluna_nova: C() }, ...tudo("key", "name", "units")],
     claude_memory: tudo("id", "fact"),
     claude_heartbeat: tudo("origem"),
     passkeys: tudo("id", "transports"),

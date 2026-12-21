@@ -1,7 +1,7 @@
 // Sessão de treino: começar, séries (concluir, editar, desfazer), descanso (vibra/apita/notifica e agenda o push),
 // posição na timeline, médias, wake lock e fechamento automático (2 h). O estado vive em S.session e é salvo a cada commit().
 import { C, S, commit, restoreSession, today } from "../../lib/store/index.ts";
-import { computePlan, suggestFor } from "../../lib/store/regras.ts";
+import { computePlan, historicoNaAcademia, suggestFor } from "../../lib/store/regras.ts";
 import type { PlanoSessao } from "@ciclo/core/sessao-dia";
 import { SERVER, api, send } from "../../lib/api/index.ts";
 import { syncPush } from "../../lib/notificacao/index.ts";
@@ -16,16 +16,17 @@ export async function keepAwake() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.session && !S.session.finishedAt) keepAwake(); });
 
 let audioCtx: AudioContext | null = null;
-export function unlockAudio() { try { audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)(); audioCtx!.resume?.(); } catch { /* ok */ } }
+export function unlockAudio() { if (!navigator.userActivation?.hasBeenActive) return; /* sem nenhum toque na página o navegador recusa o som e avisa no console */ try { audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)(); audioCtx!.resume?.(); } catch { /* ok */ } }
 function beep() {
   try {
     unlockAudio(); const a = audioCtx!, t0 = a.currentTime;
     [0, 0.25, 0.5].forEach((d) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.25, t0 + d); g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.2); o.start(t0 + d); o.stop(t0 + d + 0.21); });
   } catch { /* ok */ }
 }
-/** Fim do descanso no aparelho: vibra e apita; com a tela escondida e sem push, notifica pelo service worker (mesma tag do push, não duplica). */
+/** Fim do descanso no aparelho: apita (na web nada vibra: D-02 §13 dica 10, #417); com a tela escondida e sem push, notifica pelo
+ *  service worker (mesma tag do push, não duplica). */
 export function fireRest() {
-  navigator.vibrate?.([300, 150, 300, 150, 300]); beep();
+  beep();
   if (!document.hidden) cancelRestPush(); // já avisamos aqui; o servidor não precisa mandar o push
   try { if (document.hidden && Notification.permission === "granted") navigator.serviceWorker?.ready.then((r) => r.showNotification("Descanso acabou", { body: "Próxima série!", tag: "rest" })); } catch { /* ok */ }
 }
@@ -35,14 +36,16 @@ export const OUTCOME_TXT: Record<string, string> = { feito: "feito", parcial: "p
 export const REASON_TXT: Record<string, string> = { ocupado: "aparelho ocupado", dor: "dor", sem_tempo: "sem tempo", nao_quis: "não quis", outro: "outro" };
 export const running = () => !!(S.session && !S.session.finishedAt);
 /** `modo` (#106): "tempo" grava `seg` (segundos); ausente = reps. */
-type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C.ModoSerie; seg?: string; segOk?: string };
+type Log = { kg: string | number; reps: string | number; done: boolean; modo?: C.ModoSerie; seg?: string; segOk?: string;
+  /** #420 a pessoa mexeu na carga / nas reps desta série (senão o valor é o fantasma do último treino) */ mk?: boolean; mr?: boolean };
 
 // ---------- começar ----------
 // #122 Começar = cópia do treino do dia (com a assinatura de onde veio). Já há sessão aberta (aqui ou em outro aparelho)?
 // Retoma a mesma. Uma 2ª sessão no dia só nasce depois de terminar a 1ª ("Treinar de novo").
 export async function startSession() {
   unlockAudio(); // ainda no toque (iOS só libera o som no gesto)
-  if (running()) return retomar(S.session.id);
+  // #522 só uma sessão em segundo plano: com uma aberta, o Começar pergunta se retoma ou encerra (folha baixada à parte)
+  if (running()) { const id = S.session.id; void import("./uma-sessao.tsx").then((m) => m.perguntarUmaSessao(() => void retomar(id), () => void startSession())).catch(() => retomar(id)); return; }
   // regra no core, baixada em segundo plano no loadServer (sem sinal e sem cache: começa uma nova, como antes)
   const m = await import("@ciclo/core/sessao-dia").catch(() => null);
   const a = m?.acaoComecar({ local: S.session?.date === today ? S.session : null, sessoes: S.week.sessions, date: today, now: Date.now() }) ?? { tipo: "nova" };
@@ -54,36 +57,103 @@ export async function startSession() {
   unlockAudio(); keepAwake();
   void syncPush(); // se o aviso já foi permitido, garante a assinatura; o pedido de permissão é um botão na própria tela (gesto do usuário)
   toast("Começou · conta ao terminar");
-  replace(href("treino", ["ativo", "0"])); commit();
+  replace(href("treino", ["ativo"])); commit(); // #420 abre na lista de cartões; o exercício abre do próprio cartão
   void loadRefs();
   const r = await send("POST", "/api/sessions", { id: S.session.id, date: today, gymId: S.ui.gymId, plan, startedAt: S.session.startedAt }).catch(() => null);
   if (r?.retomada) { S.session = null; await retomar(r.id); } // outro aparelho começou antes: segue a aberta
 }
 async function retomar(id: string) {
   if (S.session?.id !== id) await restoreSession(id);
-  if (!running()) return toast("Sem internet");
+  if (!running()) return toast("Sem internet", "erro");
   replace(href("treino", ["ativo", String(curIdx())])); commit(); void loadRefs();
 }
 
 // ---------- médias e referências ----------
+/** #420 O S.past também vai ao localStorage, sem conta nem academia. Só vale para o fantasma o que ESTE uso do app recebeu do servidor
+ *  para a conta e a academia da sessão (exercício → "conta|academia"); sem resposta, o fantasma de máquina nem aparece. */
+const refsOk = new Map<string, string>();
+const refsChave = (gymId: string | null | undefined) => `${S.account?.id ?? ""}|${gymId ?? ""}`;
 /** Últimas sessões de cada exercício do plano (servidor) ou o que a demonstração tem. */
 export async function loadRefs() {
   const s = S.session; if (!s || !SERVER) return;
   const ids = [...new Set<string>(s.plan.items.map((i: C.PlanItem) => i.exerciseId))].filter((x) => /^[A-Za-z0-9_.-]{1,80}$/.test(x)).slice(0, 20);
   if (!ids.length) return;
   try {
-    const r = await api<{ history: Record<string, C.SetLog[][]> }>("GET", `/api/history/last?ids=${ids.join(",")}&n=5&before=${s.startedAt}`);
-    Object.assign(S.past, r.history); commit();
+    // #248 pela academia do treino: máquina e polia só trazem as sessões dela; sem nenhuma lá, `outra` traz a de outra academia
+    const lugar = s.gymId ? `&gymId=${encodeURIComponent(s.gymId)}` : "&semAcademia=1";
+    const r = await api<{ history: Record<string, C.SetLog[][]>; outra?: Record<string, { gymId: string | null; sets: C.SetLog[] }> }>("GET", `/api/history/last?ids=${ids.join(",")}&n=5&before=${s.startedAt}${lugar}`);
+    Object.assign(S.past, r.history);
+    for (const id of ids) refsOk.set(id, refsChave(s.gymId)); // #420 só agora S.past vale para o fantasma: veio do recorte desta conta e academia
+    for (const id of ids) { if (r.outra?.[id]) S.pastOutra[id] = r.outra[id]; else delete S.pastOutra[id]; }
+    commit();
   } catch { /* offline: usa o que está salvo no aparelho */ }
 }
-export const pastOf = (exId: string): C.SetLog[][] => S.past[exId] ?? (S.history[exId]?.length ? [S.history[exId]] : []);
-export const refsOf = (exId: string) => C.exerciseRefs(pastOf(exId));
+export const pastOf = (exId: string): C.SetLog[][] => { // #248 da academia do treino
+  if (S.past[exId]) return S.past[exId];
+  const u = historicoNaAcademia(exId, S.session?.gymId ?? null).ultima;
+  return u ? [u] : [];
+};
+/** #248 Só a carga de outra academia (primeira vez no aparelho aqui): a sessão de lá, para estimar e avisar. */
+export const outraAcademiaDe = (exId: string): { gymId: string | null; sets: C.SetLog[] } | null =>
+  pastOf(exId).length ? null : S.pastOutra[exId] ?? historicoNaAcademia(exId, S.session?.gymId ?? null).outra;
+/** #422 O recorde antes de hoje (maior e1RM que vale), no recorte do fantasma (máquina e polia só desta academia) e do que o servidor
+ *  mandou para a sessão. null = sem série que valha: a 1ª vez só cria a base. */
+export function recordeAntes(exId: string): number | null {
+  const gymId = S.session?.gymId ?? null, lista = (C.historicoPorLocal(exId, S.personalizados) ? S.historyGym : S.historyRecent)[exId];
+  const fresco = !SERVER || refsOk.get(exId) === refsChave(gymId); // S.past só vale se veio do recorte desta conta e academia
+  return C.recordeDoTreino(lista, fresco ? S.past[exId] ?? [] : [], { exerciseId: exId, gymId, personalizados: S.personalizados });
+}
+/** #422 As outras séries de hoje já feitas neste exercício (a k fica de fora): sobem a base do selo. */
+export const feitasMenos = (exId: string, k: number): C.SerieRecorde[] =>
+  ((S.session?.logs[exId] ?? []) as Log[]).flatMap((l, i) => (i !== k && l.done && l.modo !== "tempo" ? [{ kg: num(l.kg), reps: parseInt(String(l.reps), 10) }] : []));
+
+/** #420 O histórico que vale para o fantasma, no contrato do core (`escolherHistorico`): a lista por academia (máquina e polia só da
+ *  MESMA academia; o resto, qualquer uma) ou, sem ela, o `S.past` que o servidor respondeu para esta conta e academia. Sem nenhum dos
+ *  dois: nada (a carga de outra academia só avisa). No modo local (sem servidor) vale o que o aparelho tem. */
+function historicoDoFantasma(exId: string): C.HistoricoEscolhido<readonly C.SerieDoUltimo[]> {
+  const gymId = S.session?.gymId ?? null, lista = (C.historicoPorLocal(exId, S.personalizados) ? S.historyGym : S.historyRecent)[exId];
+  if (lista) return C.escolherHistorico(exId, lista, gymId, S.personalizados);
+  const fresco = !SERVER || refsOk.get(exId) === refsChave(gymId);
+  const sets = (fresco ? (S.past[exId] ?? []).find((x) => x.length) : null) ?? (!SERVER ? historicoNaAcademia(exId, gymId).ultima : null);
+  return sets?.length ? { origem: "aqui", sessoes: [], ultima: { gymId, startedAt: 0, sets }, outra: null } : { origem: "nenhuma", sessoes: [], ultima: null, outra: null };
+}
+/** #420 O último treino que vale aqui: as séries, o dia (YYYY-MM-DD, quando a fonte o tem) e a academia, da MESMA fonte do fantasma. */
+export function ultimoTreino(exId: string): { sets: C.SerieDoUltimo[] | null; dia?: string; gymId: string | null } {
+  const u = historicoDoFantasma(exId).ultima;
+  return { sets: u?.sets.length ? [...u.sets] : null, dia: u?.dia, gymId: u ? u.gymId : S.session?.gymId ?? null };
+}
+/** #420 O que a pessoa mexeu em cada série hoje (entrada do `fantasmaSerie` do core). */
+const mexidasDe = (logs: Log[]): C.SerieMexida[] => logs.map((l) => ({ kg: l.mk && Number.isFinite(num(l.kg)) ? num(l.kg) : null, reps: l.mr && Number.isFinite(parseInt(String(l.reps), 10)) ? parseInt(String(l.reps), 10) : null }));
+/** #420 Exercício por tempo (ou com o seletor Tempo | Reps): fica nas linhas de hoje, com o campo que a pessoa digita; sem fantasma. */
+export const usaLinhas = (exId: string): boolean => C.temSeletorMedida(exId) || modoDe(exId) === "tempo" || (S.session?.logs[exId] ?? []).some((l: Log) => l.modo === "tempo");
+/** #420 Valor que os campos da série k mostram: feita ou mexida = sólido (o que está no log); senão o fantasma da série k do último
+ *  treino (carga nova segue nas não mexidas); sem histórico, o que o log tem (a sugestão), também sólido. */
+export function valoresSerie(it: C.PlanItem, k: number): { kg: number; reps: number; kgFantasma: boolean; repsFantasma: boolean } {
+  const logs = ensureLogs(it), l = logs[k];
+  const f = l.done || usaLinhas(it.exerciseId) ? null : C.fantasmaDoHistorico(historicoDoFantasma(it.exerciseId), k, mexidasDe(logs));
+  const kg = f && f.kgFantasma ? f.kg : num(l.kg), reps = f && f.repsFantasma ? f.reps : parseInt(String(l.reps), 10);
+  return { kg: Number.isFinite(kg) ? kg : 0, reps: Number.isFinite(reps) ? reps : 0, kgFantasma: !!f?.kgFantasma, repsFantasma: !!f?.repsFantasma };
+}
+/** #420 Mexeu (−, +, arrastar ou digitou): o valor vira sólido; numa série já feita, grava a correção; a carga nova segue nas
+ *  séries seguintes que ninguém mexeu (a regra do fantasma já faz isso na tela; sem histórico, copia aqui). */
+export function mexerSerie(i: number, k: number, campo: "kg" | "reps", valor: number) {
+  const it: C.PlanItem = S.session.plan.items[i], logs = ensureLogs(it), l = logs[k];
+  const v = campo === "kg" ? Math.max(0, Math.min(600, Math.round(valor * 100) / 100)) : Math.max(0, Math.min(100, Math.round(valor))); // as faixas que o servidor aceita (kg ≤ 600, reps ≤ 100)
+  if (campo === "kg") {
+    if (!historicoDoFantasma(it.exerciseId).ultima) for (let j = k + 1; j < logs.length; j++) if (!logs[j].done && !logs[j].mk) logs[j].kg = String(v);
+    l.kg = String(v); l.mk = true;
+  } else { l.reps = String(v); l.mr = true; }
+  editedSet(i, k);
+}
 
 const num = (v: string | number) => parseFloat(String(v).replace(",", "."));
-export const doneSets = (exId: string): C.SetLog[] =>
-  (S.session?.logs[exId] ?? []).filter((l: Log) => l.done).map((l: Log) => l.modo === "tempo"
+export const doneSets = (exId: string): C.SetLog[] => {
+  const feitas = (S.session?.logs[exId] ?? []).map((l: Log, k: number) => ({ l, k })).filter((x: { l: Log }) => x.l.done);
+  const lacuna = feitas.some((x: { k: number }, i: number) => x.k !== i); // #420 série desfeita no meio: guarda o número real para o fantasma da próxima vez
+  return feitas.map(({ l, k }: { l: Log; k: number }) => ({ ...(l.modo === "tempo"
     ? { kg: 0, reps: 0, segundos: C.lerSegundos(l.seg ?? "") }
-    : { kg: Number.isFinite(num(l.kg)) ? num(l.kg) : 0, reps: parseInt(String(l.reps), 10) || 0 });
+    : { kg: Number.isFinite(num(l.kg)) ? num(l.kg) : 0, reps: parseInt(String(l.reps), 10) || 0 }), ...(lacuna ? { n: k + 1 } : {}) }));
+};
 export const currentSets = (): Record<string, C.SetLog[]> => {
   const out: Record<string, C.SetLog[]> = {};
   for (const it of S.session?.plan.items ?? []) { const d = doneSets(it.exerciseId); if (d.length) out[it.exerciseId] = d; }
@@ -134,16 +204,15 @@ export function toggleSet(i: number, k: number) {
     toast(`Série ${k + 1} desfeita`);
     return commit();
   }
+  if (l.modo !== "tempo") { const v = valoresSerie(it, k); if (v.kgFantasma) l.kg = String(v.kg); if (v.repsFantasma) l.reps = String(v.reps); } // #420 "Feito" registra o que está na tela (o fantasma, se não mexeu)
   if (l.modo === "tempo") { if (C.lerSegundos(l.seg ?? "") == null) return toast("Tempo em segundos, de 1 a 3600"); }
   else if (!Number.isFinite(parseInt(String(l.reps), 10))) return toast("Preencha as repetições");
   if (l.modo === "tempo") l.seg = l.segOk = String(C.lerSegundos(l.seg ?? ""));
   l.done = true;
-  startRest(restFor(s.plan, i));
+  startRest(restFor(s.plan, i), it.exerciseId, k);
   unlockAudio();
   void syncSet(it, k, l);
-  const next = C.nextPending(s.plan.items.map((x: C.PlanItem) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), s.logs, s.skipped, i);
-  if (next !== i && next >= 0) goEx(next); // o exercício acabou: a timeline anda sozinha
-  commit();
+  commit(); // #420 o cartão fica aberto: o botão principal vira "Próximo exercício" (nada anda sozinho)
 }
 /** Alterou kg/reps: se a série já está concluída, o servidor recebe a correção. */
 export function editedSet(i: number, k: number) {
@@ -159,11 +228,12 @@ export function editedSet(i: number, k: number) {
 export function addSet(i: number) {
   const it: C.PlanItem = S.session.plan.items[i], logs = ensureLogs(it), lst = logs[logs.length - 1];
   if (logs.length >= 12) return toast("Até 12 séries");
-  logs.push(novoLog(it, lst ? { ...lst, reps: lst.reps ?? it.reps[0] } : undefined)); it.sets = logs.length; commit();
-}
-export function dropSet(i: number) {
-  const it: C.PlanItem = S.session.plan.items[i], logs = ensureLogs(it);
-  if (logs.length > 1 && !logs[logs.length - 1].done) { logs.pop(); it.sets = logs.length; commit(); }
+  const base = lst ? { ...lst, reps: lst.reps ?? it.reps[0] } : undefined;
+  if (base && !usaLinhas(it.exerciseId)) { // #420 a nova série nasce com a carga que a série de agora mostra (fantasma ou mexida), não com a do log
+    const cur = logs.findIndex((l) => !l.done), ref = valoresSerie(it, cur < 0 ? logs.length - 1 : cur), ult = valoresSerie(it, logs.length - 1);
+    base.kg = String(ref.kg); base.reps = String(ult.reps);
+  }
+  logs.push(novoLog(it, base)); it.sets = logs.length; commit();
 }
 export const nextSetOf = (i: number) => C.nextSetIndex(S.session.logs[S.session.plan.items[i].exerciseId] ?? undefined);
 
@@ -176,15 +246,28 @@ export function restFor(plan: C.DayPlan, idx: number) {
 
 // ---------- descanso ----------
 // O servidor guarda "acaba em N s" e o cron de 1 min manda o push se a tela estiver bloqueada; sem rede, o aviso fica só no aparelho.
-function scheduleRestPush(sec: number) { if (SERVER && S.session) api("PUT", `/api/sessions/${S.session.id}/rest`, { seconds: Math.min(900, Math.max(1, sec)) }).catch(() => {}); }
-export function cancelRestPush() { if (SERVER && S.session) api("DELETE", `/api/sessions/${S.session.id}/rest`).catch(() => {}); }
-export function startRest(sec: number) { S.session.rest = { until: Date.now() + sec * 1000, fired: false }; scheduleRestPush(sec); }
+// Fila única: PUT e DELETE saem na ordem em que a pessoa tocou (com rede lenta o DELETE de uma pausa não passa na frente do PUT da retomada).
+let filaPush: Promise<unknown> = Promise.resolve();
+const naFila = (f: () => Promise<unknown>) => { filaPush = filaPush.then(f, f).catch(() => {}); };
+function scheduleRestPush(sec: number) { if (SERVER && S.session) { const id = S.session.id; naFila(() => api("PUT", `/api/sessions/${id}/rest`, { seconds: Math.min(900, Math.max(1, sec)) })); } }
+export function cancelRestPush() { if (SERVER && S.session) { const id = S.session.id; naFila(() => api("DELETE", `/api/sessions/${id}/rest`)); } }
+export function startRest(sec: number, ex?: string, serie?: number) { S.session.rest = { until: Date.now() + sec * 1000, fired: false, total: sec * 1000, ex, serie }; scheduleRestPush(sec); }
 export function adjustRest(deltaMs: number) {
   const s = S.session; if (!s?.rest) return;
   const r = C.adjustRest(s.rest, deltaMs, Date.now());
-  s.rest = r; commit();
-  if (r) scheduleRestPush(Math.ceil((r.until - Date.now()) / 1000)); else cancelRestPush();
+  // zerar com −15 não pula o fim: fica vencido e segue o mesmo caminho (anel enche, "Vai!", foco no "Feito")
+  s.rest = r ?? { ...s.rest, until: Date.now(), fired: true, pausa: undefined }; commit();
+  if (r && r.pausa == null) scheduleRestPush(Math.ceil((r.until - Date.now()) / 1000)); else if (!r) cancelRestPush();
 }
+/** #421 Tocar no anel: pausa (o servidor não avisa) e continua de onde parou. */
+export function pausarRest() {
+  const r = S.session?.rest; if (!r) return;
+  if (r.pausa != null) { S.session.rest = C.resumeRest(r, Date.now()); scheduleRestPush(Math.ceil(r.pausa / 1000)); }
+  else { S.session.rest = C.pauseRest(r, Date.now()); if (S.session.rest.pausa != null) cancelRestPush(); }
+  commit();
+}
+/** #421 O "Vai!" terminou: sai do descanso sem mexer no aviso do servidor (já disparou). */
+export function fimRest() { if (!S.session?.rest) return; S.session.rest = null; commit(); }
 export function skipRest() { if (!S.session?.rest) return; S.session.rest = null; commit(); cancelRestPush(); }
 
 // ---------- fechar ----------
@@ -210,12 +293,19 @@ export async function cancelarTreino() {
   }
 }
 
+// #522 De onde a pessoa veio antes do modo treino: minimizar volta para lá, com o treino seguindo em segundo plano (padrão: o Treino).
+let fora = "#treino";
+const ROTA_OK = /^#[\w/-]*$/; // só rota simples do app (nada de query nem texto solto) vira destino do minimizar
+const guardaFora = () => { const h = location.hash; if (!/^#treino\/ativo/.test(h)) fora = h && h !== "#" && ROTA_OK.test(h) ? h : "#treino"; };
+addEventListener("hashchange", guardaFora); addEventListener("rota", guardaFora); guardaFora();
+export const rotaFora = () => fora;
+
 // relógio global: dispara o fim do descanso e o fechamento automático mesmo fora da tela de Treino
 const tickers = new Set<() => void>();
 export const onTick = (f: () => void) => { tickers.add(f); return () => { tickers.delete(f); }; };
 setInterval(() => {
   const s = S.session; if (!s || s.finishedAt) return;
   if (C.resolveSession(s, Date.now()).status === "fechado_auto") { autoClose(); return; }
-  if (s.rest && !s.rest.fired && s.rest.until <= Date.now()) { s.rest.fired = true; fireRest(); commit(); }
+  if (s.rest && s.rest.pausa == null && !s.rest.fired && s.rest.until <= Date.now()) { s.rest.fired = true; fireRest(); commit(); }
   tickers.forEach((f) => f());
 }, 1000);

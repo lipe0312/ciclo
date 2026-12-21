@@ -24,7 +24,7 @@ before(async () => {
   const out = join(dir, "m.mjs");
   await build({
     stdin: {
-      contents: `export { Exames } from "./src/screens/diario/exames.tsx";
+      contents: `export { Exames, FormExame } from "./src/screens/diario/exames.tsx";
         export { api, setHttpErrorHandler } from "./src/lib/api/index.ts";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
@@ -50,7 +50,7 @@ function digitar(el: No, v: string) { el.value = v; el.dispatch("input"); }
 
 test("prévia: filtra no aparelho, mostra o que saiu, Cancelar não envia, Enviar manda só o texto filtrado", async () => {
   const r = document.createElement("div") as unknown as No;
-  M.render(M.h(M.Exames, {}), r);
+  M.render(M.h(M.FormExame, { inicial: "" }), r);
   const area = r.todos().find((e) => e.localName === "textarea")!;
   const nome = r.todos().find((e) => e.localName === "input" && e.getAttribute("id") === "exLabel")!;
   digitar(area, LAUDO); digitar(nome, "Sangue fulano@exemplo.com"); await tick();
@@ -85,7 +85,7 @@ test("prévia: filtra no aparelho, mostra o que saiu, Cancelar não envia, Envia
 
 test("sem dado pessoal: a prévia diz que não encontrou nada e pede para conferir", async () => {
   const r = document.createElement("div") as unknown as No;
-  M.render(M.h(M.Exames, {}), r);
+  M.render(M.h(M.FormExame, { inicial: "" }), r);
   digitar(r.todos().find((e) => e.localName === "textarea")!, "Vitamina D 32,4 ng/mL (ref. 30 a 100)"); await tick();
   botao(r, "Conferir antes de enviar")!.click(); await tick();
   assert.match(texto(r), /Não encontramos dado pessoal\. Confira antes de enviar\./);
@@ -110,7 +110,7 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
   const antes = chamadas.filter((c) => c.method === "POST").length;
   const abrir = async (laudo: string) => {
     const r = document.createElement("div") as unknown as No;
-    M.render(M.h(M.Exames, {}), r);
+    M.render(M.h(M.FormExame, { inicial: "" }), r);
     digitar(r.todos().find((e) => e.localName === "textarea")!, laudo); await tick();
     botao(r, "Conferir antes de enviar")!.click(); await tick();
     return r;
@@ -122,7 +122,8 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
   assert.equal(botao(r1, "Enviar")!.getAttribute("disabled"), null);
 
   const r2 = await abrir("Glicose 92 mg/dL paciente Odete");
-  assert.match(texto(r2), /Parece haver o nome de uma pessoa/);
+  assert.match(texto(r2), /Sobrou o que parece o nome de uma pessoa \(após Dr\., .*“Nome:”.*\)\. Cancele, tire o nome/); // #355 cita os formatos
+  assert.equal((texto(r2).match(/nome de uma pessoa/g) ?? []).length, 1, "#313 um aviso só, não dois repetidos");
   assert.notEqual(botao(r2, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
   assert.ok(!/Não encontramos dado pessoal/.test(texto(r2)), "suspeito: sem o título contraditório");
   assert.equal(botao(r2, "Enviar")!.getAttribute("aria-describedby"), "exBloqueio");
@@ -136,4 +137,57 @@ test("#231 prévia: diz quantas linhas ficaram de fora; nome depois de Dr/pacien
   assert.notEqual(botao(r4, "Enviar")!.getAttribute("disabled"), null, "data sozinha não libera o Enviar");
   assert.equal(botao(r4, "Enviar")!.getAttribute("aria-describedby"), "exBloqueio");
   assert.equal(chamadas.filter((c) => c.method === "POST").length, antes, "nada enviado");
+});
+
+test("#239 prévia suspeita com algo removido: o título conta o que saiu e avisa do nome, nunca \"não encontramos\"", async () => {
+  const r = document.createElement("div") as unknown as No;
+  M.render(M.h(M.FormExame, { inicial: "" }), r);
+  digitar(r.todos().find((e) => e.localName === "textarea")!, "CPF 529.982.247-25\nGlicose 92 mg/dL Sr. joão"); await tick();
+  botao(r, "Conferir antes de enviar")!.click(); await tick();
+  const t = texto(r);
+  assert.match(t, /Removemos 1 dado pessoal do seu exame \(CPF\), mas sobrou o que parece o nome de uma pessoa \(.*“Nome:”.*\)\./);
+  assert.equal((t.match(/nome de uma pessoa/g) ?? []).length, 1, "#313 um aviso só");
+  assert.ok(!/Não encontramos dado pessoal/.test(t), t);
+  assert.notEqual(botao(r, "Enviar")!.getAttribute("disabled"), null, "suspeito não envia");
+});
+
+test("#313 prévia: CPF sozinho explica o bloqueio sem \"Confira\"; nome numa linha descartada ainda avisa", async () => {
+  const abrir = async (laudo: string) => {
+    const r = document.createElement("div") as unknown as No;
+    M.render(M.h(M.FormExame, { inicial: "" }), r);
+    digitar(r.todos().find((e) => e.localName === "textarea")!, laudo); await tick();
+    botao(r, "Conferir antes de enviar")!.click(); await tick();
+    return r;
+  };
+  const r1 = await abrir("CPF 529.982.247-25");
+  const t1 = texto(r1);
+  assert.match(t1, /Removemos 1 dado pessoal do seu exame \(CPF\), mas não achamos linhas de resultado/);
+  assert.ok(!/Confira\./.test(t1), t1);
+  assert.equal((t1.match(/Não achamos linhas|não achamos linhas/g) ?? []).length, 1, "um aviso só");
+  assert.notEqual(botao(r1, "Enviar")!.getAttribute("disabled"), null);
+  assert.match(t1, /Ainda não dá para enviar/); assert.ok(!/Confira antes de enviar/.test(t1), "bloqueado: o título não manda conferir");
+  assert.ok(!/Vão só as linhas/.test(t1) && !/Nome:/.test(t1), "sem resultado: some o que não se aplica");
+  const r2 = await abrir("CPF 529.982.247-25 Sr. joão");
+  assert.match(texto(r2), /nome de uma pessoa numa linha que ficou de fora; ela não vai/);
+  const r3 = await abrir("Glicose 92 mg/dL 70 a 99\nobs: falar com Sr. joão");
+  assert.match(texto(r3), /linha que ficou de fora; ela não vai\. Confira antes de enviar\./);
+  assert.equal(botao(r3, "Enviar")!.getAttribute("disabled"), null, "o nome não vai: o envio continua liberado");
+  assert.match(texto(r3), /Confira antes de enviar/); assert.match(texto(r3), /Vão só as linhas/);
+});
+
+test("#355 a 422 do servidor diz onde procurar o nome (com o rótulo Nome: do laudo) e volta para o texto", async () => {
+  const antes = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (path: string, init: RequestInit = {}) => (init.method === "POST" && String(path).startsWith("/api/exames")
+    ? Response.json({ error: "x", code: "dado_pessoal" }, { status: 422 })
+    : Response.json(String(path).startsWith("/api/diario") ? { checkins: [], checkouts: [], exams: [], reminder: null } : {}));
+  try {
+    const r = document.createElement("div") as unknown as No;
+    M.render(M.h(M.FormExame, { inicial: "" }), r);
+    digitar(r.todos().find((e) => e.localName === "textarea")!, "Glicose 92 mg/dL 70 a 99"); await tick();
+    botao(r, "Conferir antes de enviar")!.click(); await tick();
+    botao(r, "Enviar")!.click(); await tick(); await tick();
+    const t = texto(r);
+    assert.match(t, /Parece haver o nome de uma pessoa no texto \(após Dr\., Sra\., senhora, Dona, prof\., paciente ou “Nome:”, ou um sobrenome solto\)\. Tire o nome e confira de novo\./);
+    assert.ok(botao(r, "Conferir antes de enviar"), "voltou para o texto");
+  } finally { (globalThis as any).fetch = antes; }
 });

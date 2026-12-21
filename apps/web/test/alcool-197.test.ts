@@ -33,14 +33,15 @@ async function carregarWeb() {
     await build({
       stdin: {
         contents: `export { CheckoutCard } from "./src/screens/diario/checkout.tsx";
-          export { Registro } from "./src/screens/comida/registro.tsx";
+          export { Conversa } from "./src/screens/comida/registro.tsx";
           export { Recap } from "./src/screens/diario/recap.tsx";
           export { Saude } from "./src/screens/diario/saude.tsx";
-          export { D, loadDiario } from "./src/lib/diario/estado.ts";
-          export { adicionarBebida, editarBebida, foodRows } from "./src/lib/store/regras.ts";
+          export { D, loadDiario, bootDiario, saveRecap } from "./src/lib/diario/estado.ts";
+          export { adicionarBebida, editarBebida, foodRows, alcoolNoDia } from "./src/lib/store/regras.ts";
           export { carregarEvolucao } from "./src/screens/evolucao/estado.ts";
           export { S, today } from "./src/lib/store/index.ts";
           export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx";
+          export { efetivarNaSaida } from "./src/lib/conversa/index.tsx";
           export { h, render } from "preact";`,
         resolveDir: join(import.meta.dirname, ".."), loader: "ts",
       },
@@ -95,7 +96,7 @@ test("checkout usa sim/não, preserva a resposta explícita e registra a quantid
   assert.equal(chamadas.find(c => c.path.startsWith("/api/checkout/"))?.body.alcohol, false);
   assert.equal(chamadas.find(c => c.path.startsWith("/api/checkout/"))?.body.waterMl, 2000);
 
-  await clicar(botao(r, "Registrar quantidade (opcional)"));
+  await clicar(botao(r, "Adicionar outra bebida")); // #527 com bebida já contada, o atalho vira "Adicionar outra bebida" (preview d04)
   await preencher(r, "bebida-texto", "Cerveja fictícia");
   assert.equal(porAtributo(r, "id", "bebida-ml").value, "350");
   assert.equal(porAtributo(r, "id", "bebida-teor").value, "5");
@@ -105,7 +106,7 @@ test("checkout usa sim/não, preserva a resposta explícita e registra a quantid
   assert.deepEqual(chamadas.find(c => c.method === "POST" && c.path === "/api/food")?.body,
     { date: d, text: "Cerveja fictícia", bebida: true, ml: 700, teor: 4.5 });
   const saude = montar(M.Saude);
-  assert.match(texto(saude), /Álcool1 dia800 ml · 395 kcal · estimativa/);
+  assert.match(texto(saude), /Álcool800 ml · 395 kcal · estimativa1 dia/);
 });
 
 test("recap consolida a bebida nova com as existentes, preserva o registro anterior e aceita ml sem teor", async () => {
@@ -146,12 +147,13 @@ test("recap consolida a bebida nova com as existentes, preserva o registro anter
 test("Registrar abre a sugestão de bebida e oferece salvar o texto como comida", async () => {
   chamadas.length = 0;
   M.S.ui.foodDraft = "1 taça de vinho";
-  const r = montar(M.Registro, { dia: M.today });
-  await clicar(botao(r, "Registrar"));
+  const r = montar(M.Conversa, { dia: M.today });
+  await enviarBebida(r); // o composer envia pelo submit do formulário
   assert.equal(porAtributo(r, "id", "bebida-ml").value, "150");
   assert.equal(porAtributo(r, "id", "bebida-teor").value, "12");
   assert.equal(chamadas.some(c => c.method === "POST" && c.path === "/api/food"), false);
   await clicar(botao(r, "Registrar como comida"));
+  M.efetivarNaSaida(); // o registro tem Desfazer de 5 s: o envio sai no fim do prazo (aqui, forçado como a aba fechando)
   const post = chamadas.find(c => c.method === "POST" && c.path === "/api/food")!;
   assert.equal(post.body.text, "1 taça de vinho");
   assert.equal(post.body.bebida, undefined);
@@ -173,4 +175,51 @@ test("Evolução da demo lê o mesmo dia de álcool e reflete edição mesmo com
   const editado = await demo.carregarEvolucao("semana");
   assert.equal(editado.view.saude.alcoolMl.valor, mlBase + 50);
   assert.equal(editado.view.saude.alcoolDias.valor, diasBase + 1);
+});
+
+test("#223 demo: dose legada do checkout vira bebida do diário uma vez e a regravação do recap não conta de novo", async () => {
+  const busca = location.search;
+  const dia = "2026-11-09"; // fora da janela do seed: só a dose legada existe
+  localStorage.setItem("ciclo:v2:demo:diario", JSON.stringify({ checkins: {}, exams: [], reminder: {},
+    checkouts: { [dia]: { date: dia, trained: false, cardio: null, waterMl: null, alcohol: 2, smoke: null, smokeQty: null, caffeineLate: null, mood: null, sleptWell: null, note: null } } }));
+  let demo: any;
+  try { location.search = "?demo"; demo = await carregarWeb(); } finally { location.search = busca; }
+  await demo.bootDiario();
+  const legadas = demo.foodRows().filter((f: any) => f.date === dia && f.bebida);
+  assert.equal(legadas.length, 1);
+  assert.deepEqual([legadas[0].bebidaDiario, legadas[0].estimado, legadas[0].ml, legadas[0].teor], [true, true, 100, 40]);
+  assert.equal(demo.alcoolNoDia(dia).ml, 100);
+  const id = "11111111-1111-4111-8111-111111111111";
+  const recap = { from: dia, to: dia, dias: [{ date: dia, alcohol: true, bebidasAdicionar: [{ id, ml: 50, teor: null }] }] };
+  await demo.saveRecap(recap);
+  await demo.saveRecap(recap); // reenvio do mesmo recap
+  await demo.bootDiario();
+  assert.equal(demo.foodRows().filter((f: any) => f.date === dia && f.bebida).length, 2);
+  assert.equal(demo.alcoolNoDia(dia).ml, 150, "a dose legada (100) e o recap (50) contam uma vez cada");
+});
+
+test("#304 demo: a migração reiniciada com bebida do recap já migrada não dobra a dose do checkout", async () => {
+  const busca = location.search;
+  const dia = "2026-11-08";
+  const checkout = { date: dia, trained: false, cardio: null, waterMl: null, alcohol: 2, smoke: null, smokeQty: null, caffeineLate: null, mood: null, sleptWell: null, note: null };
+  const iniciar = async (linha: Record<string, unknown>) => {
+    localStorage.setItem("ciclo:v2:demo:diario", JSON.stringify({ checkins: {}, exams: [], reminder: {}, checkouts: { [dia]: { ...checkout } } }));
+    let demo: any;
+    try { location.search = "?demo"; demo = await carregarWeb(); } finally { location.search = busca; } // módulo novo: demoCarregando zerado
+    demo.S.food = [{ id: "bebida-x", date: dia, text: "Bebida", prot: 0, meal: null, source: "local", confidence: null, ...linha }];
+    await demo.bootDiario();
+    return demo;
+  };
+  const confere = (demo: any, ml: number) => {
+    const linhas = demo.foodRows().filter((f: any) => f.date === dia && f.bebida);
+    assert.deepEqual(linhas.map((f: any) => [f.id, f.ml]), [["bebida-x", ml]], "uma só linha, com a quantidade na bebida-x");
+    assert.equal(demo.D.checkouts[dia].alcohol, true, "o checkout numérico virou booleano");
+    assert.equal(demo.alcoolNoDia(dia).ml, ml);
+  };
+  try {
+    // recap antigo ainda sem quantidade: recebe a dose uma vez
+    confere(await iniciar({ kcal: null }), 100);
+    // mesma bebida já migrada (ml 50) e checkout ainda numérico: nem soma nem sobrescreve
+    confere(await iniciar({ kcal: 221, bebida: true, bebidaDiario: true, estimado: true, ml: 50, teor: 40 }), 50);
+  } finally { localStorage.removeItem("ciclo:v2:demo:diario"); }
 });

@@ -114,10 +114,11 @@ export async function chamarProvedor(env: Env, prov: ProvedorPorcao, msgs: { rol
   try {
     if (prov === "workers-ai") {
       if (!env.AI) return null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const out = await Promise.race([
         env.AI.run(MODELO_WORKERS_AI, { messages: msgs, max_tokens: PORCAO_MAX_SAIDA, temperature: 0.2 }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error("tempo")), IA_TIMEOUT_MS)),
-      ]) as { response?: unknown };
+        new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("tempo")), IA_TIMEOUT_MS); }),
+      ]).finally(() => { if (timer !== undefined) clearTimeout(timer); }) as { response?: unknown }; // #275 o relógio não fica vivo depois da resposta
       return typeof out?.response === "string" ? out.response : out?.response && typeof out.response === "object" ? JSON.stringify(out.response) : null;
     }
     if (prov === "haiku") {

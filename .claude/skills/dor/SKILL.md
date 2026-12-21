@@ -1,6 +1,6 @@
 ---
 name: dor
-description: Registra e trata dor/desconforto no treino (ex.: escápula esquerda, ombro, lombar) no app Ciclo — ajusta o treino e propõe fortalecimento.
+description: Registra dor/desconforto no treino (ex.: escápula esquerda, ombro, lombar) no app Ciclo — ajusta o treino e sugere fortalecimento.
 model: opus
 allowed-tools: mcp__ciclo__ciclo_contexto, mcp__ciclo__ciclo_registrar_dor, mcp__ciclo__ciclo_planejar_dia, mcp__ciclo__ciclo_salvar_treino_do_dia
 ---

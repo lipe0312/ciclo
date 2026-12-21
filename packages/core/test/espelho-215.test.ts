@@ -137,14 +137,14 @@ test("metas, modelos e dor: só números, enums e datas; nome do modelo vira 'Mo
 });
 
 test("listas: as tabelas novas saíram do 'nunca vai'; identidade, exames, mídia, conversas, memória, caixa e credenciais continuam fora", () => {
-  for (const t of ["checkout", "measurement", "food_log", "diet_target_history", "meal_template", "pain"]) {
+  for (const t of ["checkout", "measurement", "food_log", "food_item", "diet_target_history", "meal_template", "pain"]) {
     assert.ok((ESPELHO_TABELAS as readonly string[]).includes(t), t);
     assert.ok(!(ESPELHO_TABELAS_FORA as readonly string[]).includes(t), t);
   }
   for (const t of ["profile_history", "health_exam", "media", "conversa", "conversa_msg", "claude_memory", "inbox", "chave_ia", "sessions", "mcp_token", "passkeys", "user_google", "admin_log"])
     assert.ok((ESPELHO_TABELAS_FORA as readonly string[]).includes(t), t);
   const e = ok(exportCanario()).espelho as unknown as L;
-  for (const t of ["health_exam", "media", "conversa_msg", "claude_memory", "inbox", "profile_history", "food_item"]) assert.equal(e[t], undefined, t);
+  for (const t of ["health_exam", "media", "conversa_msg", "claude_memory", "inbox", "profile_history"]) assert.equal(e[t], undefined, t);
 });
 
 test("6 meses de comida fictícia (5 refeições/dia com 3 itens) + treino: o espelho cabe em 2 MB", () => {

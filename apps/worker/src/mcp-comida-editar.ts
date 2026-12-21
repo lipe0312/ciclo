@@ -2,7 +2,7 @@
 // período para corrigir em lote. Uma chamada = uma prévia (antes → depois por item) = uma aprovação = um lote do D1 = um
 // desfazer (ciclo_comida_desfazer volta cada registro à foto `antes`). Segue a preferência comida_aprovacao (#81).
 // Guarda o par texto original → itens finais (raw_original + items) para a #80. SQL com bind e sempre por user_id.
-import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
+import { CONTA_SQL, MOTIVO, NAO_SUBSTITUIDA, alterou, lidos, mesmaLinha, porQue, reconciliar } from "./comida-estimativa.ts";
 import { DIAS_PARA_TRAS, LIMITE_ITEM, MEAL_NM, ehRegistroVago, lerItensGravados, planejarEdicao } from "@ciclo/core";
 import type { DiffItem, ItemInformado } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -49,15 +49,20 @@ const foto = (r: Row) => JSON.stringify({
 
 async function aplicar(env: Env, uid: string, p: PayloadEditar) {
   const calc = await calcular(env, uid, p);
-  const oks = calc.filter(ok);
+  const tentados = calc.filter(ok);
   const lote = `lt_${id().replace(/-/g, "").slice(0, 24)}`, now = Date.now();
-  const guard = p.forcar ? "" : " AND manual = 0"; // constante do código, não do usuário
+  // #264 "não substituída" no próprio UPDATE: o real gravado entre o SELECT e o lote não reativa a estimativa
+  // #339 e a trava: o PUT do app no meio não é sobrescrito, e a foto `antes` é sempre a da linha que o UPDATE trocou
+  const guard = `${p.forcar ? "" : " AND manual = 0"}${NAO_SUBSTITUIDA}${mesmaLinha(9)}`; // constantes do código, não do usuário
   // um lote do D1: todos ou nenhum. Data e refeição ficam; raw_original guarda o texto da primeira vez (par para a #80)
-  if (oks.length) await env.DB.batch([...oks.map((c) => env.DB.prepare(`UPDATE food_log SET antes = ?3, raw_original = COALESCE(raw_original, raw_text), raw_text = ?4, items = ?5,
+  const res = tentados.length ? await env.DB.batch([...tentados.map((c) => env.DB.prepare(`UPDATE food_log SET antes = ?3, raw_original = COALESCE(raw_original, raw_text), raw_text = ?4, items = ?5,
       kcal = ?6, protein = ?7, source = 'claude', via = 'mcp', confidence = 'media', manual = 0, lote = ?8, corrigido_at = ?9 WHERE user_id = ?1 AND id = ?2 AND bebida = 0${guard}`)
-    .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now)),
+    .bind(uid, c.r.id, foto(c.r), c.plano.depois.descricao, JSON.stringify(c.plano.depois.itens), c.plano.depois.kcal, c.plano.depois.prot, lote, now, ...lidos(c.r))),
     // #247 o "Não lembro" corrigido vira registro real: as outras estimativas da refeição saem da conta, no mesmo lote
-    ...[...new Set(oks.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]);
+    ...[...new Set(tentados.map((c) => c.r.date))].flatMap((d) => reconciliar(env, uid, { date: d }))]) : [];
+  const oks = tentados.filter((_, i) => alterou(res[i])), perdeu = tentados.filter((_, i) => !alterou(res[i]));
+  // #264 não achado na leitura ou perdeu a corrida no lote: trocado pelo real, apagado ou editado à mão
+  const pq = await porQue(env, uid, [...calc.filter((c) => !c.r).map((c) => c.e.id), ...perdeu.map((c) => c.e.id)]);
   const datas = [...new Set(oks.map((c) => c.r.date))].sort();
   const porDia = await Promise.all(datas.map(async (d) => {
     const { results } = await env.DB.prepare(`SELECT kcal, protein FROM food_log WHERE user_id = ?1 AND date = ?2 AND ${CONTA_SQL} LIMIT 200`).bind(uid, d).all<{ kcal: number | null; protein: number | null }>();
@@ -65,7 +70,8 @@ async function aplicar(env: Env, uid: string, p: PayloadEditar) {
   }));
   return {
     editado: oks.length, lote, totalDoDia: porDia,
-    recusados: calc.filter((c) => !ok(c)).map((c) => ({ id: c.e.id, motivo: c.r ? RECUSA[c.plano && !c.plano.ok ? c.plano.motivo : "manual"] ?? "recusado" : "não encontrado" })),
+    recusados: [...calc.filter((c) => !ok(c)).map((c) => ({ id: c.e.id, motivo: c.r ? RECUSA[c.plano && !c.plano.ok ? c.plano.motivo : "manual"] ?? "recusado" : MOTIVO[pq.get(c.e.id) ?? "apagado"] })),
+      ...perdeu.map((c) => ({ id: c.e.id, motivo: MOTIVO[pq.get(c.e.id) ?? "apagado"] }))],
     mensagem: oks.length ? `Corrigi ${oks.length} registro(s) (${porDia.map((d) => `${d.data}: ${br(d.kcal)} kcal no dia`).join("; ")}). Ajuste no app em Comida; para voltar, ciclo_comida_desfazer.` : "Nada corrigido.",
   };
 }
@@ -76,12 +82,19 @@ function edicoesDe(v: unknown): Edicao[] {
   return xs.map((x) => ({ id: x.id, descricao: x.descricao ?? null, itens: x.itens }));
 }
 
+/** #231 filtra só o texto livre (descrição e itens). O id nunca passa pelo filtro: um UUID com 8 a 11 dígitos seguidos virava "[telefone removido]" e o registro "sumia" (#261). */
+async function limparEdicoes(env: Env, uid: string, v: unknown) {
+  const lim = await limpador(env, uid);
+  if (!Array.isArray(v)) return lim.json(v);
+  return v.map((x) => (x && typeof x === "object" ? { ...x, id: (x as { id?: unknown }).id, descricao: lim.json((x as { descricao?: unknown }).descricao), itens: lim.json((x as { itens?: unknown }).itens) } : lim.json(x)));
+}
+
 async function editar(a: Args, env: Env, uid: string) {
   if (a.confirmar != null) return confirmar<PayloadEditar, unknown>(env, uid, "comida_corrigir", a.confirmar, (p) => aplicar(env, uid, p), (p) => {
     if (p.editar !== true) throw new HttpError(404, "prévia não encontrada (de outra ferramenta, de outra conta ou inválida): simule de novo");
   });
   if (a.edicoes == null) throw new HttpError(400, "edicoes: obrigatório (ou confirmar com o token da prévia)");
-  const p: PayloadEditar = { editar: true, edicoes: edicoesDe((await limpador(env, uid)).json(a.edicoes)), forcar: a.forcar === true }; // #231
+  const p: PayloadEditar = { editar: true, edicoes: edicoesDe(await limparEdicoes(env, uid, a.edicoes)), forcar: a.forcar === true }; // #231
   const calc = await calcular(env, uid, p);
   // o id não volta na mensagem (id de outra conta é igual a inexistente, sem eco): só a posição
   const sumidos = calc.flatMap((c, k) => (c.r ? [] : [`edicoes[${k}]`]));

@@ -1,12 +1,21 @@
 // API + fila offline (a academia nem sempre tem sinal). Erro HTTP (com status) não vai para a fila.
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet } from "../util.ts";
+import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
-export type Q = { method: string; path: string; body?: unknown };
+/** `conta` (#360): a conta de origem do item. Ele só sai com a tela nela e com ela no X-Ciclo-Conta; em outra conta fica preso na fila. */
+export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean };
 export const perfilDaConta = { atual: (): string | null => null };
-export const contaNaFila = (q: Q) => (q.body as { contaEsperada?: string } | null)?.contaEsperada;
+/** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
+export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
+/** #360 a última conta que este aparelho abriu: dona do item enfileirado com o app aberto sem sinal (a conta ainda não carregou). */
+const CK = "ciclo:v1:conta";
+let ultimaConta = lsGet<string | null>(CK, null);
+const lembrarConta = (c: string | null | undefined) => { if (c && c !== ultimaConta) { ultimaConta = c; lsSet(CK, c); } };
+/** #360 409 conta_mudou de um pedido da tela: recarrega o app na conta do cookie (trocável no teste). */
+export const recarga = { app: () => location.reload() };
 export const escritaDePerfil = (method: string, path: string) => path === "/api/profile" && (method === "PUT" || method === "PATCH");
 export let queue: Q[] = lsGet<Q[]>(QK, []);
 const listeners = new Set<() => void>();
@@ -17,6 +26,7 @@ const changed = () => { lsSet(QK, queue); listeners.forEach((f) => f()); };
 let ouveEscrita: () => void = () => {};
 export const onEscrita = (f: () => void) => { ouveEscrita = f; };
 
+/** Erro HTTP do servidor. `message` já é a frase para a pessoa (mapa único em lib/aviso/mapa.ts, #452); em 5xx ela traz o "código ABC123" do log do Worker. */
 export class HttpError extends Error {
   status: number; data: unknown;
   constructor(msg: string, status: number, data: unknown) { super(msg); this.status = status; this.data = data; }
@@ -25,21 +35,69 @@ export class HttpError extends Error {
 export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
   if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) =>
     serializarPerfil(conta, () => requisitar<T>(method, path, body, raw, conta)));
-  return requisitar<T>(method, path, body, raw);
+  return requisitar<T>(method, path, body, raw, conta);
 }
 
-async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null): Promise<T> {
-  const r = await fetch(path, {
+/** #348 Releitura silenciosa (faixa viva de Pessoas): um 401/aceite vem como erro para a tela decidir; o app NÃO vai para #entrar sem ação da pessoa. */
+export const apiQuieto = <T = any>(method: string, path: string): Promise<T> => requisitar<T>(method, path, undefined, undefined, perfilDaConta.atual(), true);
+
+// #237 O Face ID de novo (/auth/reauth) gira o token. Nenhum pedido repete depois de um 401. Dois Face ID da mesma sessão: o perdedor
+// recebe 409 sessao_girada, que só vale como Face ID feito com prova (abaixo); sem ela, sobe como "tente de novo".
+let giros = 0;
+const girando = new Set<Promise<void>>();
+/** Houve Face ID com sucesso nesta aba desde `g0`? Espera antes os que ainda não voltaram (o Set-Cookie chega com a resposta). */
+async function girouDesde(g0: number) { await esperaGiros(); return giros !== g0; }
+const esperaGiros = () => Promise.all([...girando]);
+/** O cookie atual é da conta aberta no app? Consulta direta (sem ir para #entrar); qualquer dúvida = não. Só decide navegação e
+ *  aviso: a ação seguinte não confia nesta resposta (#322: ela leva a conta no X-Ciclo-Conta e o servidor recusa outra, 409 conta_mudou). */
+async function mesmaConta() {
+  const id = perfilDaConta.atual();
+  if (!id) return false;
+  try {
+    const x = await fetch("/api/account", { credentials: "same-origin" });
+    return x.ok && ((await x.json()) as { account?: { id?: string } } | null)?.account?.id === id;
+  } catch { return false; }
+}
+
+/** #322 Texto do pedido recusado porque outra aba girou o cookie desta sessão (ele segue válido): não repete, não vai para #entrar. */
+export const SESSAO_RENOVADA_MSG = "A sessão foi renovada em outra aba. Tente de novo.";
+
+async function requisitar<T>(method: string, path: string, body?: unknown, raw?: Blob, conta?: string | null, quieto = false): Promise<T> {
+  const g0 = giros;
+  lembrarConta(conta);
+  // #322 todo pedido leva a conta aberta no app: a ação que pede Face ID (e o próprio Face ID) só vale para ela no servidor
+  const quem: Record<string, string> = conta ? { "X-Ciclo-Conta": conta } : {};
+  const pedido = fetch(path, {
     method, credentials: "same-origin",
-    headers: raw ? { "Content-Type": raw.type } : body ? { "Content-Type": "application/json", ...(conta && { "X-Ciclo-Conta": conta }) } : {},
+    headers: raw ? { "Content-Type": raw.type, ...quem } : body ? { "Content-Type": "application/json", ...quem } : quem,
     body: raw ?? (body ? JSON.stringify(body) : undefined),
   });
+  if (path === "/auth/reauth") {
+    const fim: Promise<void> = pedido.then((x) => { if (x.ok) giros++; }, () => {}).finally(() => girando.delete(fim));
+    girando.add(fim);
+  }
+  const r = await pedido.catch(() => { throw erroHumano(new TypeError(SEM_REDE)); }); // #452 sem rede: frase pronta (não o "Failed to fetch" do navegador); não é HttpError, então vai para a fila
   const data = r.headers.get("Content-Type")?.includes("json") ? await r.json() : null;
+  // 409 sessao_girada: outro Face ID desta sessão ganhou a corrida. Vale como feito só se ele foi DESTA aba (a resposta dele, com o
+  // cookie novo, já chegou ou é esperada aqui) E o cookie atual é da mesma conta aberta no app; senão, "tente de novo".
+  if (path === "/auth/reauth" && r.status === 409 && data?.code === "sessao_girada" && await girouDesde(g0) && await mesmaConta()) return data as T;
   // #54: sessão ausente/vencida em /api → tela #entrar (volta para a rota de origem depois do login)
   // #62: app fechado há mais de 7 dias → Face ID de novo; termos/privacidade em versão nova → aceite antes de usar
-  if (r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
-  if (r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
-  if (!r.ok) throw new HttpError(data?.error || `HTTP ${r.status}`, r.status, data);
+  // #322 401 entrar com o cookie atual ainda valendo para a mesma conta = outra aba girou a sessão no meio (corrida entre abas). O pedido
+  // NÃO repete (#237: o servidor não o executou, mas quem decide repetir é a tela ou a fila) e o app não vai para #entrar.
+  if (r.status === 401 && data?.code === "entrar" && await esperaGiros().then(mesmaConta)) throw new HttpError(SESSAO_RENOVADA_MSG, 401, { code: "sessao_renovada" });
+  if (!quieto && r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
+  if (!quieto && r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
+  if (r.status === 403 && data?.code === "conta_admin") { contaAdmin = true; paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
+  if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) contaAdmin = false; // #268 sessão nova: o papel se descobre de novo
+  // #360 a tela ainda mostra a conta que saiu (login em outra aba): o servidor não gravou; recarrega na conta do cookie. Item da fila
+  // de outra conta (ou com a tela sem conta carregada) não recarrega: ele só fica preso à conta de origem, sem laço de recargas.
+  if (r.status === 409 && data?.code === "conta_mudou" && conta && conta === perfilDaConta.atual()) recarga.app();
+  if (!r.ok) {
+    // #452 o mapa baixa só quando um pedido falha; se nem ele baixar, é falta de sinal
+    const m = await import("../aviso/mapa.ts").catch(() => null);
+    throw new HttpError(m ? m.mensagem(r.status, data) : SEM_REDE, r.status, data);
+  }
   // #166 o servidor tirou dado pessoal do texto livre (só total e tipos): aviso curto pelo mesmo canal do toast.
   // O filtro (core/pii) baixa só aqui ou na tela de exames, fora do JS inicial.
   const pii = (data as { pii?: ResumoPii } | null)?.pii;
@@ -55,8 +113,19 @@ export function paraEntrar(modo?: "faceid" | "aceite") {
   location.hash = "#entrar?" + (modo ? `modo=${modo}&` : "") + "volta=" + encodeURIComponent(volta);
 }
 
-let onHttpError: (msg: string) => void = () => {}; // mensagem curta na tela (toast): erro HTTP e aviso de dado pessoal removido
-export const setHttpErrorHandler = (f: (msg: string) => void) => { onHttpError = f; };
+/** #234/#287 Conta de administração recusada numa rota de treino (403 conta_admin): abre Conta → Pessoas. Fica onde está nas telas que
+ *  abrem sem sessão (convite, entrar, termos, privacidade, segurança) e nas da própria Conta, que ela usa. */
+let contaAdmin = false;
+/** #268 Já se viu o 403 conta_admin nesta sessão: o app só mostra a administração e não busca dado de treino. */
+export const souContaAdmin = () => contaAdmin;
+export const ehContaAdmin = (e: unknown) => e instanceof HttpError && e.status === 403 && (e.data as { code?: string } | null)?.code === "conta_admin";
+export function paraAdministracao() {
+  if (/^#(convite|entrar|termos|privacidade|seguranca|conta)\b/.test(location.hash)) return;
+  location.hash = "#conta/pessoas";
+}
+
+let onHttpError: (msg: string, e?: HttpError) => void = () => {}; // mensagem curta na tela (toast): erro HTTP (com `e`) e aviso de dado pessoal removido
+export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => { onHttpError = f; };
 
 /** Grava no servidor; sem rede, entra na fila e sai quando voltar. No demo, não faz nada. */
 export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual()): Promise<T | null> {
@@ -67,9 +136,18 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     await flush();
     return await api<T>(method, path, body, undefined, conta);
   } catch (e) {
-    if (e instanceof HttpError) { onHttpError(e.message); throw e; }
-    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body }); changed(); return null;
+    if (e instanceof HttpError) {
+      // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
+      if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
+      throw e;
+    }
+    const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
+    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono }); changed(); return null;
   }
+}
+/** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`. */
+export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()) {
+  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
 }
 export function flush(soPerfilDaConta?: string | null): Promise<void> {
   return import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed, soPerfilDaConta));

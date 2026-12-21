@@ -1,5 +1,5 @@
-// Catálogo base. Imagens: free-exercise-db (Unlicense / domínio público) → apps/web/public/img/ex/<src>.webp (0)
-// e <src>-1.webp (1), geradas por scripts/catalogo-imagens.mjs. Regra: o Claude só escolhe IDs que existem aqui. O código valida e
+// Catálogo base. Os IDs e o JSON vêm do free-exercise-db (Unlicense). As 260 imagens saíram da produção (#460): `images`/`src` ficam só
+// como metadado, nada as carrega. Regra: o Claude só escolhe IDs que existem aqui. O código valida e
 // "hidrata" (nome, imagem, mídia). Os IDs são os do free-exercise-db e NÃO mudam (o Worker, o MCP e o D1 usam).
 
 
@@ -168,7 +168,7 @@ export interface ExerciseInfo {
   subMuscles?: SubMuscleId[]; secondary?: SubMuscleId[];
   aliases?: string[];
 }
-/** Imagens: 0 = img/ex/<src>.webp (início, existe para todos os de força do M0); 1 = img/ex/<src>-1.webp (fim, quando houver). */
+/** Metadado legado (#460): as imagens não são mais servidas; fonte nova CC BY-SA em docs/pesquisa/animacao-exercicio.md §8. */
 export type ImageIdx = 0 | 1;
 
 export interface Exercise extends ExerciseInfo {
@@ -368,7 +368,7 @@ export interface Cardio {
   subMuscles?: SubMuscleId[]; secondary?: SubMuscleId[]; aliases?: string[];
   /** modalidade do registro de cardio (#44): ícone, grupo e se é esporte. Só as de `CARDIO` entram na biblioteca de exercícios. */
   modo?: CardioModo; icon?: string; fonte?: string;
-  /** imagens do free-exercise-db (início e fim), geradas por scripts/catalogo-imagens.mjs */
+  /** metadado legado (#460): imagens não são mais servidas */
   images: ImageIdx[];
   /** ID do free-exercise-db de onde vêm as imagens (padrão: o próprio id). */
   src?: string;
@@ -420,23 +420,91 @@ export const CATALOG_BY_ID: Record<string, CatalogItem> = Object.fromEntries(CAT
 /** Pasta das imagens do item (ID do free-exercise-db). */
 export const imageSrc = (it: Pick<CatalogItem, "id"> & { src?: string }) => it.src ?? it.id;
 
-// Regiões do mapa de dor (com lado) → articulação usada nas regras.
-export const PAIN_REGIONS: { id: string; nm: string; joint: Joint; view: "frente" | "costas" }[] = [
-  { id: "cervical", nm: "Pescoço / cervical", joint: "cervical", view: "costas" },
-  { id: "ombro_e", nm: "Ombro esquerdo", joint: "ombro", view: "frente" },
-  { id: "ombro_d", nm: "Ombro direito", joint: "ombro", view: "frente" },
-  { id: "escapula_e", nm: "Escápula esquerda", joint: "escapula", view: "costas" },
-  { id: "escapula_d", nm: "Escápula direita", joint: "escapula", view: "costas" },
-  { id: "cotovelo_e", nm: "Cotovelo esquerdo", joint: "cotovelo", view: "frente" },
-  { id: "cotovelo_d", nm: "Cotovelo direito", joint: "cotovelo", view: "frente" },
-  { id: "punho_e", nm: "Punho esquerdo", joint: "punho", view: "frente" },
-  { id: "punho_d", nm: "Punho direito", joint: "punho", view: "frente" },
-  { id: "lombar", nm: "Lombar", joint: "lombar", view: "costas" },
-  { id: "quadril_e", nm: "Quadril esquerdo", joint: "quadril", view: "frente" },
-  { id: "quadril_d", nm: "Quadril direito", joint: "quadril", view: "frente" },
-  { id: "joelho_e", nm: "Joelho esquerdo", joint: "joelho", view: "frente" },
-  { id: "joelho_d", nm: "Joelho direito", joint: "joelho", view: "frente" },
-  { id: "tornozelo_e", nm: "Tornozelo esquerdo", joint: "tornozelo", view: "frente" },
-  { id: "tornozelo_d", nm: "Tornozelo direito", joint: "tornozelo", view: "frente" },
+// ---------- mapa de dor (#416; docs/design/decisao-componentes.md §4.2) ----------
+// 16 articulações (ids de sempre, já gravados em `pain.region`) + 26 porções de músculo × lado (`<porção>-e`, `<porção>-d`).
+// `joint` = articulação mais próxima: é por ela que o treino evita e fortalece (painBlocks, PREHAB). Escala 1–3 e tipos não mudam.
+export const GRUPOS_DOR = ["Pescoço e coluna", "Ombros e escápulas", "Braços", "Tronco", "Quadril e coxas", "Pernas e pés"] as const;
+export type GrupoDor = (typeof GRUPOS_DOR)[number];
+export type VistaDor = "frente" | "costas";
+export interface PainRegion {
+  id: string;
+  /** Nome escrito da região (sempre "Nome · lado direito" quando tem lado; #443 uma fonte só para o nome exibido, `nomeDor` devolve este). */
+  nm: string;
+  joint: Joint;
+  /** Vista principal (a 1ª de `vistas`). */
+  view: VistaDor;
+  tipo: "articulacao" | "porcao";
+  /** Nome sem lado ("Panturrilha"). */
+  nome: string;
+  /** Prefixo do id ("panturrilha"; articulação com lado: "ombro"). */
+  base: string;
+  lado: "e" | "d" | null;
+  grupo: GrupoDor;
+  vistas: VistaDor[];
+  /** "Também acha por": nome popular e técnico. */
+  sinonimos: string[];
+  /** Músculo do catálogo que a dor tira do treino (painBlocks, intensidade 2 em diante); null nas articulações e onde não há. */
+  musculo: MuscleId | null;
+}
+const ARTICULACAO = (id: string, nm: string, joint: Joint, view: VistaDor, nome: string, grupo: GrupoDor, sinonimos: string[], lado: "e" | "d" | null = null): PainRegion =>
+  ({ id, nm, joint, view, tipo: "articulacao", nome, base: lado ? id.slice(0, -2) : id, lado, grupo, vistas: [view], sinonimos, musculo: null });
+const ARTICULACOES: PainRegion[] = [
+  ARTICULACAO("cervical", "Pescoço / cervical", "cervical", "costas", "Pescoço / cervical", "Pescoço e coluna", ["pescoço", "nuca", "cervical"]),
+  ARTICULACAO("ombro_e", "Ombro · lado esquerdo", "ombro", "frente", "Ombro", "Ombros e escápulas", ["articulação do ombro", "glenoumeral"], "e"),
+  ARTICULACAO("ombro_d", "Ombro · lado direito", "ombro", "frente", "Ombro", "Ombros e escápulas", ["articulação do ombro", "glenoumeral"], "d"),
+  ARTICULACAO("escapula_e", "Escápula · lado esquerdo", "escapula", "costas", "Escápula", "Ombros e escápulas", ["omoplata", "paleta"], "e"),
+  ARTICULACAO("escapula_d", "Escápula · lado direito", "escapula", "costas", "Escápula", "Ombros e escápulas", ["omoplata", "paleta"], "d"),
+  ARTICULACAO("cotovelo_e", "Cotovelo · lado esquerdo", "cotovelo", "frente", "Cotovelo", "Braços", ["epicondilite", "cotovelo de tenista"], "e"),
+  ARTICULACAO("cotovelo_d", "Cotovelo · lado direito", "cotovelo", "frente", "Cotovelo", "Braços", ["epicondilite", "cotovelo de tenista"], "d"),
+  ARTICULACAO("punho_e", "Punho · lado esquerdo", "punho", "frente", "Punho", "Braços", ["pulso"], "e"),
+  ARTICULACAO("punho_d", "Punho · lado direito", "punho", "frente", "Punho", "Braços", ["pulso"], "d"),
+  ARTICULACAO("lombar", "Lombar", "lombar", "costas", "Lombar", "Pescoço e coluna", ["coluna", "lombalgia", "coluna lombar"]),
+  ARTICULACAO("quadril_e", "Quadril · lado esquerdo", "quadril", "frente", "Quadril", "Quadril e coxas", ["bacia", "articulação do quadril"], "e"),
+  ARTICULACAO("quadril_d", "Quadril · lado direito", "quadril", "frente", "Quadril", "Quadril e coxas", ["bacia", "articulação do quadril"], "d"),
+  ARTICULACAO("joelho_e", "Joelho · lado esquerdo", "joelho", "frente", "Joelho", "Pernas e pés", ["patela", "rótula", "menisco", "ligamento do joelho"], "e"),
+  ARTICULACAO("joelho_d", "Joelho · lado direito", "joelho", "frente", "Joelho", "Pernas e pés", ["patela", "rótula", "menisco", "ligamento do joelho"], "d"),
+  ARTICULACAO("tornozelo_e", "Tornozelo · lado esquerdo", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "e"),
+  ARTICULACAO("tornozelo_d", "Tornozelo · lado direito", "tornozelo", "frente", "Tornozelo", "Pernas e pés", ["tendão de aquiles", "calcanhar", "entorse"], "d"),
 ];
-export const REGION_BY_ID = Object.fromEntries(PAIN_REGIONS.map((r) => [r.id, r]));
+// [base, nome, grupo, vistas, articulação mais próxima, também acha por, músculo do catálogo] (§4.2, 26 linhas)
+// `musculo`: a dor a partir da intensidade 2 tira do treino os exercícios desse músculo (painBlocks), pois o `joint` não pega o músculo em si
+// (posterior de coxa → isquio, tira o stiff). null = o catálogo não tem músculo próprio (pescoço, antebraço, canela...): vale só o `joint`.
+// lateral-coxa: trato iliotibial atrita no joelho, então `joint` joelho (agachar e avançar saem); flexor do quadril e lombar (músculo): `joint` só.
+const PORCOES: [string, string, GrupoDor, VistaDor[], Joint, string[], MuscleId | null][] = [
+  ["pescoco", "Pescoço", "Pescoço e coluna", ["frente"], "cervical", ["esternocleidomastoideo", "ECOM", "escalenos", "torcicolo"], null],
+  ["trapezio", "Trapézio", "Pescoço e coluna", ["costas"], "escapula", ["trapézio superior", "médio", "cangote"], "costas"],
+  ["lombar", "Lombar (músculos)", "Pescoço e coluna", ["costas"], "lombar", ["eretores da espinha", "paravertebrais", "parte baixa das costas"], null],
+  ["deltoide-anterior", "Deltoide anterior", "Ombros e escápulas", ["frente"], "ombro", ["frente do ombro"], "ombro"],
+  ["deltoide-lateral", "Deltoide lateral", "Ombros e escápulas", ["frente", "costas"], "ombro", ["deltoide médio", "lado do ombro"], "ombro"],
+  ["deltoide-posterior", "Deltoide posterior", "Ombros e escápulas", ["costas"], "ombro", ["parte de trás do ombro"], "post"],
+  ["manguito", "Manguito rotador", "Ombros e escápulas", ["costas"], "ombro", ["infraespinhal", "supraespinhal", "redondo menor", "subescapular"], "ombro"],
+  ["romboides", "Romboides", "Ombros e escápulas", ["costas"], "escapula", ["entre as escápulas", "meio das costas"], "costas"],
+  ["biceps", "Bíceps", "Braços", ["frente"], "cotovelo", ["bíceps braquial", "braquial", "muque"], "biceps"],
+  ["triceps", "Tríceps", "Braços", ["costas"], "cotovelo", ["tríceps braquial", "parte de trás do braço"], "triceps"],
+  ["antebraco", "Antebraço", "Braços", ["frente", "costas"], "punho", ["flexores e extensores do punho", "braquiorradial"], null],
+  ["peito-superior", "Peito superior", "Tronco", ["frente"], "ombro", ["peitoral maior clavicular"], "peito"],
+  ["peito-inferior", "Peito inferior", "Tronco", ["frente"], "ombro", ["peitoral maior esternal"], "peito"],
+  ["serratil", "Serrátil", "Tronco", ["frente"], "escapula", ["serrátil anterior", "costelas"], "peito"],
+  ["abdomen", "Abdômen", "Tronco", ["frente"], "lombar", ["reto abdominal", "barriga"], "core"],
+  ["obliquo", "Oblíquo", "Tronco", ["frente"], "lombar", ["lado da barriga", "cintura"], "core"],
+  ["dorsal", "Dorsal", "Tronco", ["costas"], "ombro", ["latíssimo do dorso", "grande dorsal"], "costas"],
+  ["gluteo", "Glúteo", "Quadril e coxas", ["costas"], "quadril", ["glúteo máximo", "bumbum"], "gluteo"],
+  ["gluteo-medio", "Glúteo médio", "Quadril e coxas", ["costas"], "quadril", ["glúteo mínimo", "lado do quadril", "abdutores"], "gluteo"],
+  ["flexor-quadril", "Flexor do quadril", "Quadril e coxas", ["frente"], "quadril", ["iliopsoas", "psoas", "ilíaco"], null],
+  ["adutores", "Adutores", "Quadril e coxas", ["frente"], "quadril", ["parte de dentro da coxa", "virilha"], "quad"],
+  ["quadriceps", "Quadríceps", "Quadril e coxas", ["frente"], "joelho", ["reto femoral", "vasto lateral e medial"], "quad"],
+  ["lateral-coxa", "Lateral da coxa", "Quadril e coxas", ["frente"], "joelho", ["trato iliotibial", "banda iliotibial", "TFL"], null],
+  ["posterior", "Posterior de coxa", "Quadril e coxas", ["costas"], "joelho", ["isquiotibiais", "isquiossurais", "bíceps femoral"], "isquio"],
+  ["canela", "Canela", "Pernas e pés", ["frente"], "tornozelo", ["tibial anterior", "canelite"], null],
+  ["panturrilha", "Panturrilha", "Pernas e pés", ["costas"], "tornozelo", ["batata da perna", "gastrocnêmio", "sóleo", "gêmeos"], "pant"],
+];
+const LADO_NM = { e: "lado esquerdo", d: "lado direito" } as const;
+// A porção "lombar" (músculo) mantém o id `lombar-e/-d`, mas a `base` é outra: `lombar` já é o id da articulação.
+const PORCOES_LADO: PainRegion[] = PORCOES.flatMap(([base, nome, grupo, vistas, joint, sinonimos, musculo], i) =>
+  (["e", "d"] as const).map((lado): PainRegion => ({ id: `${base}-${lado}`, nm: `${nome} · ${LADO_NM[lado]}`, joint, view: vistas[0], tipo: "porcao", nome, base: base === "lombar" ? "lombar-musculo" : base, musculo, lado, grupo, vistas, sinonimos })));
+export const PAIN_REGIONS: PainRegion[] = [...ARTICULACOES, ...PORCOES_LADO];
+export const PAIN_ARTICULACOES: PainRegion[] = ARTICULACOES;
+export const PAIN_PORCOES: PainRegion[] = PORCOES_LADO;
+/** Articulações que as regiões apontam (efeitos no treino). */
+export const JOINTS_DOR: readonly Joint[] = ["cervical", "ombro", "escapula", "cotovelo", "punho", "lombar", "quadril", "joelho", "tornozelo"];
+export const REGION_BY_ID: Record<string, PainRegion> = Object.fromEntries(PAIN_REGIONS.map((r) => [r.id, r]));

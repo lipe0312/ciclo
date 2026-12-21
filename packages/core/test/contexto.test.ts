@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_PROFILE, EQUIPMENT, EXERCISE_BY_ID, MUSCLE_IDS, PEDIDOS, PROMPTS, TETO_TOKENS, contexto, estimarTokens, pedidoDaAcao, resumoMetodo,
+  DEFAULT_PROFILE, EQUIPMENT, EXERCISE_BY_ID, MUSCLE_IDS, PEDIDOS, PROMPTS, TETO_TOKENS, contexto, estimarTokens, pedidoDaAcao, pumpResumo, PUMP_VALORES, resumoMetodo,
 } from "../src/index.ts";
 import type { EstadoContexto, Pedido } from "../src/index.ts";
 
@@ -32,6 +32,8 @@ function estado(extra: Partial<EstadoContexto> = {}): EstadoContexto {
     },
     comida: { registros, metas: { kcal: 2650, protein: 139 } },
     series,
+    // #249 a próxima carga (pior caso de tamanho: todos os exercícios com a frase mais longa)
+    proximas: Object.fromEntries(itens.map((it) => [it.exerciseId, { kg: 22.5, reps: 12, sobe: false, motivo: "Topo 1 de 2: repita a carga para confirmar", academia: "centro", porAcademia: true }])),
     medidas: [{ date: "2026-10-14", armCm: 33, waistCm: 80 }, { date: "2026-11-11", armCm: 33.6, waistCm: 80.4 }],
     ...extra,
   };
@@ -44,7 +46,8 @@ const CAMPOS: Record<Pedido, string[]> = {
   gerar: ["dia", "volume"],
   comida: ["media", "hoje", "refeicoesFaltando", "metas"],
   recap: ["media", "hoje", "refeicoesFaltando", "metas"],
-  revisao: ["volume", "cargas", "aderencia", "medidas"],
+  revisao: ["volume", "cargas", "proximasCargas", "aderencia", "medidas"],
+  refeicao: ["hoje", "faltam", "salvas", "frequentes", "como"], // #577
 };
 
 test("contexto: cada pedido traz o objetivo e o método primeiro, só os seus campos e cabe no teto de tokens", () => {
@@ -136,6 +139,19 @@ test("contexto revisão: séries vs alvo, cargas-chave das prioridades, aderênc
   assert.deepEqual(f.medidas, { bracoCm: 33.6, bracoDelta4sem: 0.6, cinturaCm: 80.4, cinturaDelta4sem: 0.4 });
   assert.ok(f.cargas.length >= 1 && f.cargas.length <= 6);
   assert.match(f.cargas[0], /^Side_Lateral_Raise: 26\.7→29\.3 kg e1RM \(\+10%\)$/);
+});
+
+// #279 pump por músculo na revisão: rótulo agregado (nunca o valor), quem ficou baixo, e cabe no teto mesmo com muitos treinos
+test("contexto revisão: pump por músculo agregado, quem ficou baixo, e cabe no teto com 30 treinos × todos os músculos", () => {
+  const sem = contexto("revisao", estado()) as any;
+  assert.equal("pump" in sem, false, "sem pump gravado: a chave não aparece");
+  const f = contexto("revisao", estado({ pump: pumpResumo([{ pump: { ombro: 0.5, triceps: 1 } }, { pump: { ombro: 0, triceps: 2, biceps: 1.5 } }]) })) as any;
+  assert.deepEqual(f.pump, { porMusculo: { ombro: "muito fraco ×1 · fraco ×1", biceps: "forte ×1", triceps: "normal ×1 · muito forte ×1" }, baixo: ["ombro"] });
+  for (const v of [2, 0.5]) {
+    const fbs = Array.from({ length: 30 }, (_, i) => ({ pump: Object.fromEntries(MUSCLE_IDS.map((m) => [m, i % 2 ? v : PUMP_VALORES[i % 5]])) }));
+    const tk = estimarTokens(JSON.stringify(contexto("revisao", estado({ pump: pumpResumo(fbs) }))));
+    assert.ok(tk <= TETO_TOKENS.revisao, `revisão com 30 treinos de pump: ${tk} tokens`);
+  }
 });
 
 test("contexto: perfil com texto hostil no objetivo é cortado (≤ 140, uma linha) e o aviso de dado vai na fatia", () => {

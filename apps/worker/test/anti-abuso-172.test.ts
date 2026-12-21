@@ -90,7 +90,7 @@ test("convite inexistente, malformado, usado e vencido: mesmo status e mesmo cor
     for (const r of [p, o]) { assert.equal(r.status, 410, nome); respostas.push(r.text); }
   }
   assert.equal(new Set(respostas).size, 1, "um corpo só: " + [...new Set(respostas)].join(" | "));
-  assert.deepEqual(JSON.parse(respostas[0]), { error: INVITE_MSG, code: "convite_invalido" });
+  assert.deepEqual(JSON.parse(respostas[0]), { error: INVITE_MSG, code: "convite_invalido", msg_humana: true });
 });
 
 test("espera por convite: e-mail errado com código válido dobra a espera (1, 2, 4 s… até 15 min) por convite, não por IP; acerto zera", async () => {
@@ -173,7 +173,7 @@ test("Google com muitos IPs no callback: 100 sub desconhecidos disparam o global
   const criar = await inicioG(env, { intencao: "criar", convite: inv.codigo, email: inv.email, nome: "Ana", ...CAD, turnstile: "token-bom" });
   assert.equal(criar.status, 200, JSON.stringify(criar.data));
   const ana = await voltaG(env, g, criar, { sub: "g-ana-172", email: inv.email });
-  assert.equal(ana.loc, "/#hoje"); assert.ok(ana.cookie);
+  assert.equal(ana.loc, "/#personalizar"); assert.ok(ana.cookie);
   const antes = await inicioG(env, { intencao: "entrar" }); // começou sem Turnstile, antes do ataque
   // o atacante passa pelo Google de verdade com contas que o Ciclo não conhece, um IP por volta: só isso soma no global
   for (let i = 0; i < AUTH_GLOBAL.google.max; i++) {

@@ -1,76 +1,53 @@
-// Registrar o que comeu (voz ou texto), registro rápido (igual ao típico, refeições salvas) e o histórico do dia com editar/apagar.
-import { useEffect, useState } from "preact/hooks";
-import { MEALS, MEAL_NM, guessMeal } from "@ciclo/core";
-import { MEAL_FIM } from "@ciclo/core/comida-medias";
-import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
+// #425 Comida como conversa do dia (D-03 §1 a §3): o dia vira uma conversa de cartões de refeição, com o composer (texto e microfone
+// discreto) e até 3 sugestões pelo contexto acima da pílula. O que está claro entra já, com Desfazer por 5 s; porção vaga vem como
+// prévia com Registrar e Ajustar; "não lanchei" conta 0. Editar um cartão acontece dentro dele (um foco por vez: composer e
+// sugestões saem). A regra do que fazer com cada mensagem é do core (`decidirConversa`, `sugestoesConversa`).
+import { useEffect, useRef, useState } from "preact/hooks";
+import { MEALS, MEAL_NM, decidirConversa, guessMeal, sugestoesConversa } from "@ciclo/core";
 import type { Meal } from "@ciclo/core";
-import { TETO, type ItemPorcao, type PorcaoPessoal } from "@ciclo/core/porcoes";
+import { MEAL_FIM } from "@ciclo/core/comida-medias";
+import { combinacoesFrequentes, igualAOntem, maisFrequente, sugerirSalvar } from "@ciclo/core/comida-repetir";
+import { ideiasDeProteina } from "@ciclo/core/comida-ideias";
+import type { OpcaoDeRefeicao } from "@ciclo/core/comida-ideias";
+import type { RegistroRefeicao } from "@ciclo/core/comida-repetir";
+import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
 import { S, calc, commit, today } from "../../lib/store/index.ts";
-import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, editarBebida, deleteFood, deleteTemplate, editFood, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
-import { diaMedias, faltandoDoDia, naoComi } from "./medias.ts";
-import { SERVER, api, send } from "../../lib/api/index.ts";
+import { apagarTemplateComDesfazer } from "../../lib/store/template-adiado.ts";
+import { DIET, FOODBASE, NAOCOMI, addFood, adicionarBebida, deleteFood, editFood, editarBebida, estimarTexto, foodDoDia, foodRows, foodTotals, hourNow, saveTemplate } from "../../lib/store/regras.ts";
 import type { FoodRow } from "../../lib/store/regras.ts";
-import { Card, Chip, Icon, toast } from "../../lib/ui/index.tsx";
-import { BarraSimples } from "../../lib/grafico/index.tsx";
-import { Mic } from "../../lib/voz/index.tsx";
+import { diaMedias, naoComi } from "./medias.ts";
+import { SERVER, perfilDaConta, send } from "../../lib/api/index.ts";
+import { Estado } from "../../lib/aviso/index.tsx";
+import { Icon, toast } from "../../lib/ui/index.tsx";
+import { Lucide } from "../../lib/ui/lucide/index.tsx";
+import { Dica } from "../../lib/ui/dica.tsx";
+import type { EstadoDica } from "../../lib/ui/dica.tsx";
+import { BalaoEu, Composer, DiaConversa, LinhaIa, PainelConversa, RodapeConversa, agendar, focoDaConversa, useEditando } from "../../lib/conversa/index.tsx";
 import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
-import { Seg } from "../../lib/ui/index.tsx";
-import { fmt, longDate } from "../../lib/util.ts";
+import { addDays, fmt, longDate } from "../../lib/util.ts";
 import { abrirBebida, detalheBebida } from "./bebida.tsx";
 import { sugerirBebida } from "./bebida-regras.ts";
+import { escolhasDoFim } from "./dia-regras.ts";
+import { aoPararRolagemAoFim, rolarAoFim } from "./rolagem.ts";
+import { CartaoRefeicao, PESSOAIS, PORC, carregarPorcoes, somaItens } from "./cartao-refeicao.tsx";
+import type { Ajuste } from "./cartao-refeicao.tsx";
+import "./comida.css";
+import { Botao } from "../../lib/ui/botao.tsx";
 
+const MEAL_NM_NAO: Record<Meal, string> = { cafe: "Não tomei café", almoco: "Não almocei", lanche: "Não lanchei", jantar: "Não jantei", ceia: "Sem ceia" };
 const CONF: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 // #81 entrada vinda da IA conectada: "via Chat, 12:40 · ≈ estimativa" (editar no app vence sempre)
-const origem = (f: FoodRow) => (f.via === "mcp" ? `via Chat${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""} · ≈ estimativa` : f.source === "claude" ? `Chat conferiu${f.confidence ? ` (confiança ${CONF[f.confidence] ?? f.confidence})` : ""}` : "estimativa do aparelho");
-const MEAL_OPTS: [Meal | null, string][] = [[null, "Automático"], ...MEALS.map((m): [Meal, string] => [m, MEAL_NM[m]])];
+const origem = (f: FoodRow): [EstadoDica, string] => f.via === "mcp" ? ["falta", `via Chat${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""} · ≈ estimativa`]
+  : f.source === "claude" ? ["feito", `Chat conferiu${f.confidence ? ` · confiança ${CONF[f.confidence] ?? f.confidence}` : ""}`]
+  : ["falta", `no app${f.createdAt ? `, ${hhmm(f.createdAt)}` : ""} · ≈ estimativa`]; // #529 a mesma forma do "via Chat, 12:40 · ≈ estimativa" do preview
 const metaBebida = (f: FoodRow) => {
   const detalhes = detalheBebida({ ml: f.ml ?? null, kcal: f.kcal, estimado: !!f.estimado });
   return ["Bebida alcoólica", detalhes || (f.estimado ? "estimativa" : "")].filter(Boolean).join(" · ");
 };
-const num = (s: string) => { const n = Number(s.replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };
 
-function MealChips({ value, onPick, label }: { value: Meal | null; onPick: (m: Meal | null) => void; label: string }) {
-  return <div class="chips" role="group" aria-label={label}>{MEAL_OPTS.map(([m, l]) => <Chip key={String(m)} on={value === m} onClick={() => onPick(m)}>{l}</Chip>)}</div>;
-}
-
-/** Folha de edição de um registro: texto, refeição, kcal e proteína; apagar. */
-function abrirEdicao(f: FoodRow) {
-  if (f.bebida) {
-    return abrirBebida({ dia: f.date, editando: f, onSave: (text, medida) => {
-      editarBebida(f, text, medida); commit(); toast("Bebida atualizada");
-    } });
-  }
-  const d = { text: f.text, meal: f.meal, kcal: f.kcal == null ? "" : String(f.kcal), prot: f.prot == null ? "" : String(f.prot) };
-  const orig = { kcal: d.kcal, prot: d.prot };
-  const salvar = () => {
-    const text = d.text.trim();
-    if (!text) return toast("Escreva o que foi");
-    const kcal = num(d.kcal), prot = num(d.prot);
-    if ((d.kcal.trim() && kcal == null) || (d.prot.trim() && prot == null)) return toast("Calorias e proteína: só números");
-    // só o que o dono mexeu vale como ajuste manual; mudar apenas o texto refaz a estimativa
-    editFood(f.id, { text, meal: d.meal, kcal: d.kcal !== orig.kcal ? kcal ?? undefined : undefined, prot: d.prot !== orig.prot ? prot ?? undefined : undefined });
-    commit(); closeSheet(); toast("Registro atualizado");
-  };
-  const view = () => <>
-    <SheetHead kicker={longDate(f.date)} title="Editar registro" />
-    <p class="small sub" style="margin:8px 0">Valores atuais: {origem(f)}. Mudar o texto refaz a estimativa; mudar os números vale como ajuste seu.</p>
-    <label class="f" for="ed-text">O que foi</label>
-    <textarea id="ed-text" class="input" rows={3} value={d.text} onInput={(e) => { d.text = e.currentTarget.value; }} />
-    <span class="f" style="margin-top:10px;display:block">Refeição</span>
-    <MealChips value={d.meal} onPick={(m) => { d.meal = m; openSheet(view); }} label="Refeição" />
-    <div class="grid g2" style="margin-top:10px;gap:10px">
-      <div><label class="f" for="ed-kcal">Calorias (kcal)</label><input id="ed-kcal" class="input num" inputMode="decimal" value={d.kcal} onInput={(e) => { d.kcal = e.currentTarget.value; }} /></div>
-      <div><label class="f" for="ed-prot">Proteína (g)</label><input id="ed-prot" class="input num" inputMode="decimal" value={d.prot} onInput={(e) => { d.prot = e.currentTarget.value; }} /></div>
-    </div>
-    <div class="row wrapx" style="margin-top:14px;gap:8px">
-      <button type="button" class="btn pri" onClick={salvar}><Icon id="check" />Salvar</button>
-      <button type="button" class="btn" onClick={closeSheet}>Cancelar</button>
-      <button type="button" class="btn danger" onClick={() => { deleteFood(f.id); commit(); closeSheet(); toast("Registro apagado"); }}>Apagar</button>
-    </div>
-  </>;
-  openSheet(view);
-}
+/** #575 Os registros da comida (sem bebida e sem o que ainda está no prazo do Desfazer) no formato que o core lê. */
+const regsDaComida = (): RegistroRefeicao[] => foodRows().filter((f) => !f.bebida && !ehPendente(f)).map((f) => ({ date: f.date, meal: f.meal, text: f.text, kcal: f.kcal, prot: f.prot }));
 
 /** Folha para dar nome a uma refeição salva (marmita, café padrão). */
 function abrirSalvar(text: string, meal: Meal | null) {
@@ -81,223 +58,317 @@ function abrirSalvar(text: string, meal: Meal | null) {
     <label class="f" for="tpl-name">Nome (ex.: Marmita, Café padrão)</label>
     <input id="tpl-name" class="input" maxLength={40} value={d.name} onInput={(e) => { d.name = e.currentTarget.value; }} />
     <div class="row wrapx" style="margin-top:14px;gap:8px">
-      <button type="button" class="btn pri" onClick={() => {
+      <Botao v="pri" onClick={() => {
         const name = d.name.trim(); if (!name) return toast("Dê um nome");
         if (DIET.templates.length >= 20) return toast("Até 20 refeições salvas");
         saveTemplate(name, text, meal); commit(); closeSheet(); toast("Refeição salva");
-      }}><Icon id="check" />Salvar</button>
-      <button type="button" class="btn" onClick={closeSheet}>Cancelar</button>
+      }}><Icon id="check" />Salvar</Botao>
+      <Botao onClick={closeSheet}>Cancelar</Botao>
     </div>
   </>;
   openSheet(view);
 }
 
-// ---------- #80 porções faladas: "≈ estimativa média", faixa, suposições e Ajustar ----------
-// O dicionário de porções carrega só quando a tela de Comida abre (fora do bundle inicial).
-type Porc = typeof import("@ciclo/core/porcoes");
-let PORC: Porc | null = null, carregando: Promise<void> | null = null;
-const PESSOAIS: PorcaoPessoal[] = [];
-function carregarPorcoes(onPronto: () => void) {
-  if (PORC) return;
-  carregando ??= Promise.all([
-    import("@ciclo/core/porcoes").then((m) => { PORC = m; }),
-    SERVER ? api<{ porcoes: PorcaoPessoal[] }>("GET", "/api/porcao-pessoal").then((r) => { PESSOAIS.splice(0, PESSOAIS.length, ...(r?.porcoes ?? [])); }).catch(() => {}) : Promise.resolve(),
-  ]).then(() => {});
-  carregando.then(onPronto).catch(() => {});
-}
-/** Ajuste da pessoa num item: fator de porção (½ · 1 · 1½ · 2) ou gramas. */
-type Ajuste = { fator?: number; g?: number };
-const chaveItem = (i: ItemPorcao, k: number) => `${k}:${i.key ?? i.nome}`;
-function aplicar(i: ItemPorcao, a?: Ajuste): ItemPorcao {
-  if (!a || !i.g) return i;
-  const g = a.g ?? Math.round(i.g * (a.fator ?? 1)), f = g / i.g;
-  const kcal = Math.round(i.kcal * f), prot = Math.round(i.prot * f * 10) / 10;
-  // o ajuste da pessoa vale, mas quantidade fora do plausível continua pedindo conferência (mesmo teto da prévia)
-  return { ...i, g, kcal, prot, conf: Math.max(i.conf, 0.9), origem: "pessoal", conferir: prot > TETO.protItem || kcal > TETO.kcalItem };
-}
-const FRACOES: [number, string][] = [[0.5, "½"], [1, "1"], [1.5, "1½"], [2, "2"]];
-const fmtFaixa = (f: [number, number] | null) => (f ? `${fmt(f[0])}–${fmt(f[1])} g` : "");
-
-/** Folha "Ajustar": porção (½ · 1 · 1½ · 2) ou gramas. Vira a porção pessoal: a próxima estimativa já vem assim. */
-function abrirAjuste(i: ItemPorcao, atual: Ajuste | undefined, salvar: (a: Ajuste | undefined) => void) {
-  const d = { fator: atual?.fator ?? (atual?.g ? null : 1) as number | null, g: atual?.g ? String(atual.g) : "" };
-  const curto = i.texto.replace(/^[\d,]+\s+/, "");
-  const aplicarAjuste = () => {
-    const g = d.g.trim() ? Number(d.g.replace(",", ".")) : null;
-    if (g != null && !(g >= 1 && g <= 2000)) return toast("Gramas: de 1 a 2.000");
-    const a: Ajuste | undefined = g != null ? { g: Math.round(g) } : d.fator && d.fator !== 1 ? { fator: d.fator } : undefined;
-    salvar(a);
-    // ensina: a porção por unidade/medida vira a porção pessoal (o texto não sai daqui, só o alimento e a medida)
-    const final = aplicar(i, a).g;
-    let msg = a ? "Ajustado · a próxima vem assim" : "Mantido";
-    if (a && i.key && i.medida !== "g" && final && i.qtd > 0) {
-      const p: PorcaoPessoal = { alimento: i.key, medida: i.medida, gramas: Math.round(final / i.qtd) };
-      const k = PESSOAIS.findIndex((x) => x.alimento === p.alimento && x.medida === p.medida);
-      if (k >= 0) PESSOAIS[k] = p; else PESSOAIS.unshift(p);
-      send("PUT", "/api/porcao-pessoal", p).catch(() => {});
-      msg = `Ajustado · na próxima, 1 ${i.medida} de ${curto} ≈ ${fmt(p.gramas)} g`;
-    }
-    closeSheet(); toast(msg);
-  };
+/** Folha das refeições salvas (atalho do "+"): um toque registra; Gerenciar apaga (com Desfazer). */
+function abrirSalvas(registrar: (t: (typeof DIET.templates)[number]) => void) {
+  let gerenciar = false;
   const view = () => <>
-    <SheetHead kicker="≈ estimativa média" title={`Ajustar: ${curto}`} />
-    <p class="small sub num" style="margin:8px 0">Estimei ≈ {fmt(i.g ?? 0)} g{i.faixa ? `, provavelmente entre ${fmt(i.faixa[0])} e ${fmt(i.faixa[1])} g` : ""}. Ajustar deixa as próximas mais certas.</p>
-    <span class="f" style="display:block">Porção</span>
-    <Seg opts={FRACOES} value={d.fator} onPick={(v) => { d.fator = v; d.g = ""; openSheet(view); }} label="Quantas porções" />
-    <label class="f" for="aj-g" style="margin-top:12px;display:block">Ou em gramas</label>
-    <input id="aj-g" class="input num" inputMode="numeric" placeholder={String(i.g ?? "")} value={d.g} onInput={(e) => { d.g = e.currentTarget.value; if (d.g.trim()) d.fator = null; }} />
-    <div class="row wrapx" style="margin-top:14px;gap:8px">
-      <button type="button" class="btn pri" onClick={aplicarAjuste}><Icon id="check" />Aplicar</button>
-      <button type="button" class="btn" onClick={closeSheet}>Cancelar</button>
-    </div>
+    <SheetHead kicker="Registro rápido" title="Refeições salvas" />
+    {DIET.templates.length === 0 ? <p class="small sub" style="margin-top:8px">Escreva uma refeição que você repete e toque em “Salvar como refeição” no cartão: depois é um toque só.</p>
+      : <>
+        <div class="row between" style="margin-top:8px"><p class="small sub">{gerenciar ? "Toque numa refeição para apagar." : "Toque numa refeição para registrar."}</p>
+          <Botao v="texto" aria-pressed={gerenciar} onClick={() => { gerenciar = !gerenciar; openSheet(view); }}>{gerenciar ? "Concluir" : "Gerenciar"}</Botao></div>
+        <div class="chips" style="margin-top:8px">{DIET.templates.map((t) => gerenciar
+          ? <button type="button" key={t.id} class="chip tpl-chip manage" aria-label={`Apagar a refeição salva ${t.name}`} onClick={() => { const volta = apagarTemplateComDesfazer(t.id); commit(); toast("Refeição apagada", volta ? { acao: { rotulo: "Desfazer", fn: () => { volta(); commit(); } } } : undefined); openSheet(view); }}><Icon id="x" />{t.name}</button>
+          : <button type="button" key={t.id} class="chip" aria-label={`Registrar ${t.name}: ${t.text}`} onClick={() => { closeSheet(); registrar(t); }}>{t.name}{t.kcal ? <span class="sub num"> {fmt(t.kcal)}</span> : null}</button>)}</div>
+      </>}
   </>;
   openSheet(view);
 }
 
-/** Itens estimados enquanto a pessoa fala: selo "≈ estimativa média", faixa, ⓘ suposições e Ajustar (destaque na baixa confiança). */
-function Porcoes({ itens, nao, aj, setAj }: { itens: ItemPorcao[]; nao: string[]; aj: Record<string, Ajuste>; setAj: (k: string, a: Ajuste | undefined) => void }) {
-  const [aberto, setAberto] = useState<string | null>(null);
-  const finais = itens.map((i, k) => aplicar(i, aj[chaveItem(i, k)]));
-  const kcal = finais.reduce((s, i) => s + i.kcal, 0), prot = Math.round(finais.reduce((s, i) => s + i.prot, 0));
-  return <div style="margin-top:8px" aria-live="polite">
-    <p class="small num" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">~{fmt(kcal)} kcal · {fmt(prot)} g de proteína <span class="badge">≈ estimativa média</span></p>
-    <ul style="list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px">{itens.map((i0, k) => {
-      const ck = chaveItem(i0, k), i = finais[k], baixa = i.conf < 0.6 || i.conferir, sup = [...i0.suposicoes, ...(aj[ck] ? ["ajustado por você"] : [])];
-      return <li key={ck} style={`border:1px solid ${baixa ? "var(--warn)" : "var(--borda)"};border-radius:var(--r-btn);padding:6px 8px 6px 12px`}>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span style="flex:1 1 140px;min-width:0;overflow-wrap:anywhere"><b class="small">{i0.texto}</b><br />
-            <span class="tiny sub num">≈ {fmt(i.g ?? 0)} g{i.faixa && !aj[ck] ? ` (${fmtFaixa(i.faixa)})` : ""} · ~{fmt(i.kcal)} kcal · {fmt(i.prot)} g prot</span>
-            {i.conferir && <><br /><span class="badge warn">⚠ conferir a quantidade</span></>}</span>
-          {sup.length > 0 && <button type="button" class="iconbtn" aria-label={`Suposições sobre ${i0.texto}`} aria-expanded={aberto === ck} onClick={() => setAberto(aberto === ck ? null : ck)}><Icon id="info" /></button>}
-          <button type="button" class={`btn sm${baixa ? "" : " ghost"}`} onClick={() => abrirAjuste(i0, aj[ck], (a) => setAj(ck, a))}>Ajustar</button>
-        </div>
-        {aberto === ck && <ul class="tiny sub" style="margin:4px 0 2px;padding-left:16px">{sup.map((x) => <li key={x}>{x}</li>)}</ul>}
-      </li>;
-    })}</ul>
-    {nao.length > 0 && <p class="tiny sub" style="margin-top:6px">Não reconheci: {nao.join(", ")}. O Chat estima na conferência.</p>}
-    <p class="tiny sub" style="margin-top:6px">É uma estimativa média, não uma medida. Ajustar deixa as próximas mais certas.</p>
-  </div>;
+/**
+ * Registro com Desfazer de 5 s SEM corrida com o servidor: durante o prazo o cartão é uma linha só local (id "pend-…"); nada sai pela rede.
+ * Desfazer tira a linha e pronto (não há POST nem DELETE). Vencido o prazo, vira o registro de verdade (addFood). Se a aba fecha, a fila
+ * global manda um POST keepalive. A conta é a de quando a pessoa registrou: trocar de conta no meio não manda o registro para a outra.
+ */
+const PEND_PREFIXO = "pend-";
+const ehPendente = (f: FoodRow) => f.id.startsWith(PEND_PREFIXO);
+function registrarComDesfazer(a: { texto: string; meal: Meal | null; dia: string; over?: { kcal: number | null; prot: number | null }; aviso: string; aposEntrar: (row: FoodRow) => void; aposDesfazer?: () => void }) {
+  const meal = a.meal ?? guessMeal(a.texto, hourNow()), e = estimarTexto(a.texto);
+  const kcal = a.over ? a.over.kcal : e.kcal || null, prot = a.over ? a.over.prot : e.prot || null;
+  const id = `${PEND_PREFIXO}${Math.random().toString(36).slice(2)}`, conta = perfilDaConta.atual();
+  const row: FoodRow = { id, date: a.dia, text: a.texto, kcal, prot, meal, source: "local", confidence: null };
+  S.food.push(row); a.aposEntrar(row);
+  const corpo = { date: a.dia, text: a.texto, meal, ...(a.over ? { kcal: a.over.kcal, protein: a.over.prot } : {}) };
+  agendar({
+    id, conta, texto: a.aviso, saida: SERVER ? { url: "/api/food", corpo } : undefined,
+    desfazer: () => { S.food = foodRows().filter((f) => f !== row); commit(); a.aposDesfazer?.(); },
+    efetivar: async () => {
+      S.food = foodRows().filter((f) => f !== row);
+      if (perfilDaConta.atual() === conta) addFood(a.texto, meal, a.over, a.dia);
+      else void send("POST", "/api/food", corpo, conta).catch(() => {}); // a tela já é de outra conta: o registro vai para a conta que o pediu
+      commit();
+    },
+  });
 }
 
-export function Registro({ dia }: { dia: string }) {
-  const [status, setStatus] = useState("");
-  const [meal, setMeal] = useState<Meal | null>(null);
-  const [gerenciar, setGerenciar] = useState(false);
-  const [, pronto] = useState(0);
-  const [aj, setAjs] = useState<Record<string, Ajuste>>({});
-  useEffect(() => carregarPorcoes(() => pronto((x) => x + 1)), []);
-  const draft = S.ui.foodDraft ?? "";
-  const est = estimarTexto(draft), parts = est.partes;
-  const kcal = est.kcal, prot = Math.round(est.prot);
-  const parteTxt = (p: (typeof parts)[number]) => p.texto + (p.fonte === "pessoal" ? " (sua base)" : "");
-  const porc = PORC && draft.trim() ? PORC.estimarItens(draft, FOODBASE.itens, PESSOAIS) : null;
-  const setAj = (k: string, a: Ajuste | undefined) => setAjs((o) => { const n = { ...o }; if (a) n[k] = a; else delete n[k]; return n; });
-  const registrarComida = () => {
-    const v = draft.trim(); if (!v) return toast("Fale ou escreva o que comeu");
-    // com o dicionário carregado, sobe o que a tela mostrou (já com os ajustes); sem ele, a estimativa antiga
-    const fin = porc?.itens.length ? porc.itens.map((i, k) => aplicar(i, aj[chaveItem(i, k)])) : null;
-    const over = fin ? { kcal: Math.round(fin.reduce((s, i) => s + i.kcal, 0)), prot: Math.round(fin.reduce((s, i) => s + i.prot, 0) * 10) / 10 } : undefined;
-    addFood(v, meal ?? guessMeal(v, hourNow()), over, dia); S.ui.foodDraft = ""; setMeal(null); setStatus(""); setAjs({}); commit(); toast("Registrado · o Chat confere");
-  };
-  const tipoBebida = sugerirBebida(draft);
-  const registrarBebida = () => abrirBebida({ dia, texto: tipoBebida ? draft : undefined, onComum: tipoBebida ? registrarComida : undefined, onSave: (text, medida) => {
-    if (!medida) return;
-    adicionarBebida(dia, text, medida);
-    if (tipoBebida && S.ui.foodDraft === draft) { S.ui.foodDraft = ""; setAjs({}); setStatus(""); }
-    commit(); toast("Bebida registrada");
-  } });
-  const registrar = tipoBebida ? registrarBebida : registrarComida;
-  const typical = (S.profile.diet.typical || "").trim();
-  const igualAoTipico = () => {
-    if (!typical) return toast("Conte seu dia típico no Perfil para usar este atalho");
-    addFood(typical, null, undefined, dia); commit(); toast("Dia normal registrado");
-  };
-  return <Card>
-    {dia !== today && <p class="kicker" style="margin-bottom:4px">Registrando em {longDate(dia)}</p>}
-    <h2>O que você comeu?</h2>
-    <p class="small sub" style="margin:4px 0 12px">Fale como falaria: “três ovos, dois pães e um whey”.</p>
-    <div class="row start" style="gap:12px">
-      <Mic grande value={draft} onChange={(v) => { S.ui.foodDraft = v; commit(); }} label="Gravar o que comeu" onStatus={setStatus} />
-      <textarea class="input" style="flex:1;min-width:0" rows={4} aria-label="O que você comeu" placeholder="café: 3 ovos e 2 pães · almoço: arroz, feijão e frango" value={draft}
-        onInput={(e) => { S.ui.foodDraft = e.currentTarget.value; pronto((x) => x + 1); }} onBlur={() => commit()} />
-    </div>
-    {porc && porc.itens.length ? <Porcoes itens={porc.itens} nao={porc.naoReconhecidos} aj={aj} setAj={setAj} />
-      : <p class="small est-line num" style="margin-top:8px" aria-live="polite">{draft.trim() ? (kcal ? <>~{fmt(kcal)} kcal · {fmt(prot)} g de proteína <span class="sub">({parts.map(parteTxt).join(" · ")})</span></> : <span class="sub">Não reconheci os alimentos; o Chat estima na conferência.</span>) : <span class="sub">A estimativa aparece aqui enquanto você fala.</span>}</p>}
-    <span class="f" style="margin-top:10px;display:block">Refeição</span>
-    <MealChips value={meal} onPick={setMeal} label="Refeição do registro" />
-    <div class="row wrapx" style="margin-top:12px;gap:8px">
-      <button type="button" class="btn pri" onClick={registrar}><Icon id="send" />Registrar</button>
-      <button type="button" class="btn" onClick={registrarBebida}>Registrar bebida</button>
-      <button type="button" class="btn" onClick={igualAoTipico}>Igual ao típico</button>
-      {draft.trim() && <button type="button" class="btn" onClick={() => abrirSalvar(draft.trim(), meal)}>Salvar como refeição</button>}
-    </div>
-    <hr />
-    <div class="row between"><h3 class="small">Refeições salvas</h3>
-      {DIET.templates.length > 0 && <button type="button" class="btn ghost sm" aria-pressed={gerenciar} onClick={() => setGerenciar(!gerenciar)}>{gerenciar ? "Concluir" : "Gerenciar"}</button>}</div>
-    {DIET.templates.length === 0 ? <p class="small sub" style="margin-top:6px">Escreva uma refeição que você repete e toque em “Salvar como refeição”: depois é um toque só.</p>
-      : <div class="chips" style="margin-top:8px">{DIET.templates.map((t) => gerenciar
-        ? <button type="button" key={t.id} class="chip tpl-chip manage" aria-label={`Apagar a refeição salva ${t.name}`} onClick={() => { deleteTemplate(t.id); commit(); toast("Refeição apagada"); }}><Icon id="x" />{t.name}</button>
-        : <button type="button" key={t.id} class="chip" aria-label={`Registrar ${t.name}: ${t.text}`} onClick={() => { addFood(t.text, t.meal ?? guessMeal(t.text, hourNow()), { kcal: t.kcal, prot: t.prot }, dia); commit(); toast(`${t.name} registrada`); }}>{t.name}{t.kcal ? <span class="sub num"> {fmt(t.kcal)}</span> : null}</button>)}</div>}
-  </Card>;
-}
-
-/** "Faltam X g de proteína e ~Y kcal" e até 2 sugestões dos alimentos que a pessoa já come (core: faltaHoje). */
-function Falta({ dia }: { dia: string }) {
+/** Dos registros do dia, o que sobra para a meta: "Faltam X g de proteína" e até 2 sugestões dos alimentos que a pessoa já come (core: faltaHoje). */
+export function faltaDoDia(dia: string) {
   const d = calc().diet, t = foodTotals(dia);
   // #80 variedade: a fila de fontes gira pelo dia e o que já foi comido hoje vai para o fim
   const comidos = [...new Set(foodRows().filter((x) => x.date === dia).flatMap((x) => estimarTexto(x.text).partes.flatMap((p) => (p.key ? [p.key] : []))))];
-  const f = faltaHojeVariada({ kcal: d.kcal, protein: d.protein }, t, FOODBASE.itens, { dia, comidos });
-  if (!f.sugestoes.length) return <p class="small" style="margin-top:10px"><b>Proteína batida{f.kcal ? `; faltam ~${fmt(f.kcal)} kcal para a meta` : ""}.</b> O resto é livre.</p>;
-  return <div style="margin-top:10px">
-    <p class="small num"><b>Faltam {fmt(f.prot)} g de proteína{f.kcal ? <> e ~{fmt(f.kcal)} kcal</> : ""}.</b> <span class="sub">({fmt(t.prot)} de {fmt(d.protein)} g · {fmt(t.kcal)} de {fmt(d.kcal)} kcal)</span></p>
-    <ul class="small" style="margin:6px 0 0;padding-left:18px">{f.sugestoes.map((s) => <li key={s.texto} class="num">{s.texto} <span class="sub">(~{fmt(s.kcal)} kcal)</span></li>)}</ul>
-  </div>;
+  return { d, t, f: faltaHojeVariada({ kcal: d.kcal, protein: d.protein }, t, FOODBASE.itens, { dia, comidos }) };
 }
 
-const NAO_NM: Record<Meal, string> = { cafe: "Não tomei café", almoco: "Não almocei", lanche: "Não lanchei", jantar: "Não jantei", ceia: "Sem ceia" };
-
-/** #115 Refeições que faltam no dia: as completadas pela média (≈, entram nas médias) e o "não comi" (conta 0 de verdade). */
+/**
+ * #115 Refeições completadas pela média (≈, entram nas médias). #545 O resto virou dica ao tocar: os "Não comi" moram na fileira única de
+ * sugestões (`FileiraSugestoes`), sem os textos "ainda sem média" e "Não comeu? Conta 0…" em linhas próprias.
+ */
 function Faltando({ dia }: { dia: string }) {
-  const m = diaMedias(dia), semMedia = faltandoDoDia(dia).filter((f) => !f.media);
-  const comeu = new Set(foodRows().filter((f) => f.date === dia && f.meal).map((f) => f.meal));
-  const marcado = new Set(NAOCOMI.list.filter((n) => n.date === dia).map((n) => n.meal));
-  // hoje, só o que já passou (às 9h não faz sentido "não jantei"); o que já foi marcado sempre aparece para desfazer
-  const opcoes = MEALS.filter((x) => !comeu.has(x) && (marcado.has(x) || dia < today || hourNow() >= MEAL_FIM[x]));
-  if (!m.estimadas.length && !semMedia.length && !opcoes.length) return null;
-  return <div style="margin-top:12px">
-    {m.estimadas.length > 0 && <p class="small num"><b>≈ Entra{m.estimadas.length > 1 ? "m" : ""} nas médias pela média da refeição:</b>{" "}
+  const m = diaMedias(dia);
+  if (!m.estimadas.length) return null;
+  return <div class="cm-sis">
+    <p class="small num"><b>≈ Entra{m.estimadas.length > 1 ? "m" : ""} nas médias pela média da refeição:</b>{" "}
       {m.estimadas.map((e) => `${MEAL_NM[e.meal]} ~${fmt(e.kcal)} kcal e ${fmt(e.prot)} g`).join("; ")}.{" "}
-      <span class="sub">Esqueceu? Registre acima. Não comeu? Marque abaixo.</span></p>}
-    {semMedia.length > 0 && <p class="tiny sub" style="margin-top:4px">{semMedia.map((f) => MEAL_NM[f.meal]).join(", ")}: ainda sem média (registre alguns dias e ela aparece).</p>}
-    {opcoes.length > 0 && <><p class="tiny sub" style="margin-top:8px">Não comeu? Conta 0 de verdade e não é completado.</p>
-      <div class="nao-comi" role="group" aria-label={`Não comi em ${dia === today ? "hoje" : longDate(dia)}`}>
-        {opcoes.map((x) => <Chip key={x} on={marcado.has(x)} onClick={() => naoComi(dia, x, !marcado.has(x))}>{NAO_NM[x]}</Chip>)}
-      </div></>}
+      <span class="sub">Esqueceu? Escreva aqui. Não comeu? Toque em “Não …” abaixo.</span></p>
   </div>;
 }
 
-/** O dia escolhido (hoje por padrão): totais contra a meta, registros com editar e apagar, e navegação pelos últimos dias. */
-export function DiaCard({ dia, setDia }: { dia: string; setDia: (d: string) => void }) {
-  const d = calc().diet, t = foodTotals(dia), rows = foodDoDia(dia); // #247 a lista bate com o total
-  const [apagar, setApagar] = useState<string | null>(null);
-  // #87 o seletor de dia (seta + calendário, até 30 dias) fica no topo da coluna (dia.tsx); aqui só o título
-  return <Card>
-    <h2>{dia === today ? "Hoje" : longDate(dia)}</h2>
-    <div class="vol num" style="margin-top:12px"><span>Calorias</span><BarraSimples pct={(t.kcal / d.kcal) * 100} /><span>{fmt(t.kcal)}</span></div>
-    <div class="vol num"><span>Proteína</span><BarraSimples pct={(t.prot / d.protein) * 100} color="var(--acc)" /><span>{fmt(t.prot)} g</span></div>
-    <Falta dia={dia} />
-    <Faltando dia={dia} />
-    <hr />
-    {rows.length === 0 ? <p class="small sub">Nada registrado {dia === today ? "hoje" : "neste dia"}.</p> : rows.map((f) => <div key={f.id} class="food-row">
-      <span class="tx">{f.text}</span>
-      {f.bebida ? <span class="tiny sub num">{metaBebida(f)}</span> : <span class="tiny sub num">{f.meal ? `${MEAL_NM[f.meal]} · ` : ""}~{fmt(f.kcal ?? 0)} kcal · {fmt(f.prot ?? 0)} g · {origem(f)}</span>}
-      <span class="acts">
-        <button type="button" class="iconbtn" aria-label={`Editar: ${f.text}`} onClick={() => abrirEdicao(f)}><Icon id="edit" /></button>
-        {apagar === f.id
-          ? <button type="button" class="btn danger sm" onClick={() => { deleteFood(f.id); setApagar(null); commit(); toast("Registro apagado"); }}>Confirmar</button>
-          : <button type="button" class="iconbtn" aria-label={`Apagar: ${f.text}`} onClick={() => { setApagar(f.id); setTimeout(() => setApagar((x) => (x === f.id ? null : x)), 3000); }}><Icon id="x" /></button>}
-      </span>
-    </div>)}
-    <p class="tiny sub" style="margin-top:8px">Estimativa rápida no aparelho; o Chat confere com a TACO quando processa.</p>
-  </Card>;
+type ItemFileira = { chave: string; texto: string; /** frase inteira: leitor de tela e title (o texto curto cabe em 390 px) */ rotulo?: string; on?: boolean; fn: () => void };
+/** #545 Uma fileira só acima do composer (decisao-comida §3): as sugestões e os "Não comi" juntos, no máximo 3, sem rolagem lateral nem 2ª linha
+ *  (o chip mais longo encolhe com reticências; o texto inteiro fica no rótulo). O 1º é o destaque suave; "Não comi" marcado fica pressionado (desfaz ao tocar). */
+function FileiraSugestoes({ itens }: { itens: readonly ItemFileira[] }) {
+  if (!itens.length) return null;
+  return <div class="cv-sug cm-fileira" role="group" aria-label="Sugestões">
+    {itens.slice(0, 3).map((x, i) => <button key={x.chave} type="button" title={x.rotulo ?? x.texto} aria-label={x.rotulo} aria-pressed={x.on === undefined ? undefined : x.on}
+      class={`cv-chip${i === 0 ? " destaque" : ""}${x.on ? " marcado" : ""}`} onClick={x.fn}>{x.on && <Lucide nome="check" tam={14} />}<span>{x.texto}</span></button>)}
+  </div>;
+}
+
+// ---------- a conversa ----------
+type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void; /** botão de ação inteiro (sem rótulo solto de texto) */ destaque?: boolean }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** o total já registrado (repetição, ideia): a prévia o mantém, mesmo que o estimador não reconheça o prato */ kcal?: number; prot?: number; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean };
+/** ajustes de porção salvos por registro (o cartão mostra o salvo, não o texto original) */
+const SALVOS = new WeakMap<FoodRow, Record<string, Ajuste>>();
+let seq = 0;
+const novoId = () => `m${++seq}`;
+
+export function Conversa({ dia }: { dia: string }) {
+  const [, redesenha] = useState(0);
+  const [foco, setFoco] = useState(0);
+  // #529 as falas são do dia em que foram feitas: ao trocar de dia a lista nova já nasce vazia (nada do dia anterior volta a montar como "nova")
+  const [fs, setFs] = useState<{ dia: string; l: Fala[] }>({ dia, l: [] });
+  const diaAgora = useRef(dia); diaAgora.current = dia;
+  const falas = fs.dia === dia ? fs.l : [];
+  const setFalas = (f: (l: Fala[]) => Fala[]) => setFs((o) => (dia !== diaAgora.current ? o : { dia, l: f(o.dia === dia ? o.l : []) }));
+  const [tem, setTem] = useState((S.ui.foodDraft ?? "").trim().length > 0);
+  const [dispensados, setDispensados] = useState<string[]>([]); // #575 "Salvar como refeição?" dispensado (só nesta abertura da tela)
+  const novo = useRef<FoodRow | null>(null);
+  const fim = useRef<HTMLDivElement>(null), rola = useRef<HTMLDivElement>(null);
+  const editando = useEditando();
+  useEffect(() => { void carregarPorcoes(() => redesenha((x) => x + 1)); }, []);
+  // #529 abre no fim da conversa (também ao trocar de dia), como todo chat: rola assim que o conteúdo existe e a cada vez que ele cresce (os dados do dia
+  // chegam, a reserva do composer é medida), até a pessoa tocar, rolar ou digitar. Nenhum prazo fixo.
+  useEffect(() => {
+    let mexeu = false;
+    const raiz = rola.current;
+    const ir = () => { if (!mexeu) rolarAoFim(raiz); };
+    const eventos = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const parar = () => { mexeu = true; ro?.disconnect(); eventos.forEach((e) => removeEventListener(e, parar)); fora(); };
+    const fora = aoPararRolagemAoFim(parar); // #545 o app rolando de propósito (coluna da refeição, faixa do resumo) também encerra o "ir ao fim"
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(ir) : null;
+    eventos.forEach((e) => addEventListener(e, parar, { passive: true }));
+    if (raiz && ro) { ro.observe(raiz); Array.from(raiz.children ?? []).forEach((c) => ro.observe(c)); }
+    ir();
+    return parar;
+  }, [dia]);
+  const draft = S.ui.foodDraft ?? "";
+  const rows = foodDoDia(dia);
+  const descer = () => setTimeout(() => fim.current?.scrollIntoView?.({ block: "end", behavior: "smooth" }), 50);
+  const falar = (f: Omit<Extract<Fala, { k: "txt" }>, "k" | "id">) => setFalas((l) => [...l, { k: "txt", id: novoId(), ...f }]);
+  const dizer = (texto: string) => setFalas((l) => [...l, { k: "eu", id: novoId(), texto }]);
+  const quitar = (id: string) => setFalas((l) => l.filter((x) => x.id !== id));
+  const limpar = () => { S.ui.foodDraft = ""; setTem(false); commit(); };
+
+  /** Entrou: o cartão aparece e vale; "Desfazer" por 5 s (fila global, lib/conversa) tira de volta antes de qualquer envio. */
+  const entrou = (texto: string, meal: Meal | null, over?: { kcal: number | null; prot: number | null }, aviso = "Registrado · o Chat confere", aposDesfazer?: () => void) =>
+    registrarComDesfazer({ texto, meal, dia, over, aviso, aposDesfazer, aposEntrar: (row) => {
+      novo.current = row; redesenha((x) => x + 1); setTimeout(() => { novo.current = null; redesenha((x) => x + 1); }, 1200); commit(); descer();
+    } });
+  const registrar = (texto: string, meal: Meal | null, over?: { kcal: number | null; prot: number | null }, aposDesfazer?: () => void) => entrou(texto, meal, over, undefined, aposDesfazer);
+  const marcarUsada = (id: string, rotulo: string, usada: boolean) => setFalas((l) => l.map((x) => x.id === id && x.k === "txt" ? { ...x, usadas: usada ? [...(x.usadas ?? []), rotulo] : (x.usadas ?? []).filter((r) => r !== rotulo) } : x));
+  const igualAoTipico = () => {
+    const typical = (S.profile.diet.typical || "").trim();
+    if (!typical) return toast("Conte seu dia típico no Perfil para usar este atalho");
+    entrou(typical, null, undefined, "Dia normal registrado");
+  };
+  const naoComiMsg = (meal: Meal, citado?: "hoje" | "ontem") => {
+    const alvo = citado === "ontem" ? addDays(today, -1) : citado === "hoje" ? today : dia; // grava no dia que a frase cita
+    naoComi(alvo, meal, true);
+    falar({ texto: `Marquei: ${MEAL_NM_NAO[meal].toLowerCase()}${alvo === today ? "" : ` (${alvo === addDays(today, -1) ? "ontem" : longDate(alvo)})`}. Conta 0 de verdade.`, acoes: [{ rotulo: "Desfazer", fn: () => naoComi(alvo, meal, false) }] });
+    descer();
+  };
+  const registrarBebida = (texto?: string) => abrirBebida({ dia, texto, onComum: texto ? () => { limpar(); registrar(texto, null); } : undefined, onSave: (text, medida) => {
+    if (!medida) return;
+    adicionarBebida(dia, text, medida);
+    if (texto && (S.ui.foodDraft ?? "").trim() === texto) limpar();
+    commit(); toast("Bebida registrada"); descer();
+  } });
+
+  const enviar = async () => {
+    const texto = (S.ui.foodDraft ?? "").trim();
+    if (!texto) return toast("Fale ou escreva o que comeu");
+    if (sugerirBebida(texto)) return registrarBebida(texto);
+    await carregarPorcoes(() => redesenha((x) => x + 1)).catch(() => {});
+    const est = PORC ? PORC.estimarItens(texto, FOODBASE.itens, PESSOAIS) : null;
+    const antigo = est ? null : estimarTexto(texto);
+    const dec = decidirConversa({ texto, itens: est ? est.itens : antigo?.kcal ? [{ conf: 0.9, conferir: false }] : [], naoReconhecidos: est?.naoReconhecidos ?? [], aprovacao: DIET.loaded ? DIET.aprovacao : "so_duvidas" });
+    limpar();
+    if (dec.acao === "nao_comi" && dec.meal) { dizer(texto); return naoComiMsg(dec.meal, dec.dia); }
+    if (dec.acao === "nao_reconheci") {
+      dizer(texto);
+      const nao = est?.naoReconhecidos.length ? est.naoReconhecidos.join(", ") : texto;
+      const idFala = novoId();
+      setFalas((l) => [...l, { k: "txt", id: idFala, texto: `Não reconheci: ${nao}. Registrar assim mesmo?`, acoes: [
+        // consome no 1º toque (não registra a mesma mensagem várias vezes); volta a valer se o registro for desfeito
+        { rotulo: "Registrar assim mesmo", fn: () => { marcarUsada(idFala, "Registrar assim mesmo", true); registrar(texto, null, undefined, () => marcarUsada(idFala, "Registrar assim mesmo", false)); } },
+        { rotulo: "Editar o texto", fn: () => { S.ui.foodDraft = texto; setTem(true); commit(); setFoco((n) => n + 1); } },
+      ] }]);
+      return descer();
+    }
+    if (dec.acao === "previa") { dizer(texto); setFalas((l) => [...l, { k: "previa", id: novoId(), texto }]); return descer(); }
+    registrar(texto, null, est?.itens.length ? somaItens(est.itens) : undefined);
+  };
+
+  /** #577 "Ideias com o que você costuma comer": combinações das refeições salvas e das que se repetem que cobrem a proteína que falta (core, sem IA). Escolher abre a prévia. */
+  const ideias = () => {
+    const { f } = faltaDoDia(dia);
+    const opcoes: OpcaoDeRefeicao[] = [
+      ...DIET.templates.map((t): OpcaoDeRefeicao => { const e = t.kcal == null || t.prot == null ? estimarTexto(t.text) : null; return { origem: "salva", nome: t.name, texto: t.text, kcal: t.kcal ?? e?.kcal ?? 0, prot: t.prot ?? e?.prot ?? 0, vezes: 0 }; }),
+      ...combinacoesFrequentes(regsDaComida(), today, { minimo: 2 }).map((c): OpcaoDeRefeicao => ({ origem: "frequente", nome: c.texto, texto: c.texto, kcal: c.kcal, prot: c.prot, vezes: c.vezes })),
+    ];
+    const lista = ideiasDeProteina({ faltaProt: f.prot, faltaKcal: f.kcal || null, opcoes });
+    dizer("Ideias com o que você costuma comer");
+    falar(lista.length
+      ? { titulo: `Para os ${fmt(f.prot)} g que faltam`, texto: "Do que você já come. Escolha uma, ajuste na prévia e adicione. Não é plano alimentar.", lista: lista.map((i) => [i.nome, `~${fmt(i.kcal)} kcal · ${fmt(i.prot)} g`]),
+        acoes: lista.map((i) => ({ rotulo: `Usar: ${i.nome}`, destaque: true, fn: () => { setFalas((l) => [...l, { k: "previa", id: novoId(), texto: i.texto, kcal: i.kcal, prot: i.prot, adicionar: true }]); descer(); } })) }
+      : { texto: `Não achei, entre as refeições que você salvou ou repete, uma combinação que cubra ${fmt(f.prot)} g. Salve as que você repete e elas passam a aparecer aqui.` });
+    descer();
+  };
+  const escolher = (s: ReturnType<typeof sugestoesConversa>[number]) => {
+    if (s.acao === "salva") {
+      const t = DIET.templates.find((x) => x.id === s.salvaId);
+      if (t) entrou(t.text, t.meal ?? guessMeal(t.text, hourNow()), { kcal: t.kcal, prot: t.prot }, `${t.name} registrada`);
+    } else if (s.acao === "falta") {
+      dizer(s.texto);
+      const { f } = faltaDoDia(dia);
+      falar(f.sugestoes.length
+        ? { titulo: `Faltam ${fmt(f.prot)} g de proteína${f.kcal ? ` e ~${fmt(f.kcal)} kcal` : ""}.`, texto: "Pelo que você já come:", lista: f.sugestoes.map((x) => [x.texto, `~${fmt(x.kcal)} kcal`]), acoes: [{ rotulo: "Ideias com o que você costuma comer", fn: ideias, destaque: true }] }
+        : { texto: "Proteína batida. O resto é livre." });
+      descer();
+    } else if (s.acao === "nao_comi" && s.meal) { dizer(s.rotulo ?? s.texto); naoComiMsg(s.meal); }
+    else if (s.acao === "repetir" && s.envia) { setFalas((l) => [...l, { k: "previa", id: novoId(), texto: s.envia!, ...(s.meal ? { meal: s.meal } : {}), ...(s.kcal != null ? { kcal: s.kcal } : {}), ...(s.prot != null ? { prot: s.prot } : {}), adicionar: true }]); descer(); } // #575 abre a prévia editável: nunca grava direto
+    else if (s.acao === "texto" && s.envia) { S.ui.foodDraft = s.envia; setTem(true); commit(); setFoco((n) => n + 1); }
+    else if (s.acao === "esqueci" && s.meal) { S.ui.foodDraft = `${MEAL_NM[s.meal].toLowerCase()}: `; setTem(true); commit(); setFoco((n) => n + 1); }
+    else if (s.acao === "tipico") igualAoTipico();
+  };
+
+  const hora = hourNow();
+  const comeu = new Set(rows.filter((r) => r.meal).map((r) => r.meal));
+  const marcado = new Set(NAOCOMI.list.filter((n) => n.date === dia).map((n) => n.meal));
+  const semRegistro = MEALS.filter((m) => !comeu.has(m) && !marcado.has(m) && (dia < today || hora >= MEAL_FIM[m]));
+  const hojeRows = dia === today ? [] : foodDoDia(today).filter((r) => r.meal && !r.bebida && !comeu.has(r.meal));
+  // #575 hoje: repetir o que foi comido ontem ou o que se come sempre (a refeição da hora, se hoje ainda não a tem)
+  const regs = regsDaComida(), refHora = guessMeal("", hora);
+  const repetir = dia === today && !comeu.has(refHora) ? { ont: igualAOntem(regs, today, refHora), freq: maisFrequente(regs, today, refHora) } : null;
+  const sug = sugestoesConversa({
+    ontem: dia !== today, refeicaoDaHora: guessMeal("", hora), salvas: DIET.templates.map((t) => ({ id: t.id, nome: t.name, meal: t.meal })),
+    faltaProt: dia === today ? Math.max(0, calc().diet.protein - foodTotals(dia).prot) : 0, semRegistro, tipico: !!(S.profile.diet.typical || "").trim(),
+    ...(hojeRows[0]?.meal ? { hoje: { meal: hojeRows[0].meal, texto: hojeRows[0].text } } : {}),
+    ...(repetir?.ont ? { repetirOntem: { meal: repetir.ont.meal, texto: repetir.ont.texto, kcal: repetir.ont.kcal, prot: repetir.ont.prot } } : {}),
+    ...(repetir?.freq ? { frequente: { meal: repetir.freq.meal, texto: repetir.freq.texto, vezes: repetir.freq.vezes, kcal: repetir.freq.kcal, prot: repetir.freq.prot } } : {}),
+  });
+  // #575 "Salvar como refeição?": depois da 3ª repetição igual da última refeição registrada hoje (uma linha discreta, dispensável)
+  const ultima = dia === today ? [...rows].reverse().find((r) => r.meal && !r.bebida && !ehPendente(r)) : undefined;
+  const pedeSalvar = ultima?.meal ? sugerirSalvar(regs, today, ultima.meal, DIET.templates.map((t) => t.text)) : null;
+  const chaveSalvar = ultima?.meal && pedeSalvar ? `${today}|${ultima.meal}|${pedeSalvar.texto}` : "";
+
+  const cartaoRegistrado = (f: FoodRow) => {
+    const itens = PORC && !f.bebida ? PORC.estimarItens(f.text, FOODBASE.itens, PESSOAIS).itens : [];
+    return <CartaoRefeicao modo="registrado" id={f.id} texto={f.text} meal={f.meal} hora={f.createdAt ? hhmm(f.createdAt) : undefined}
+      itens={itens} total={{ kcal: f.kcal ?? 0, prot: f.prot ?? 0 }} origem={origem(f)} novo={novo.current === f} travado={ehPendente(f)} ajSalvo={SALVOS.get(f)} onAjustes={(a) => SALVOS.set(f, a)}
+      bebida={f.bebida ? metaBebida(f) : undefined}
+      onEditarBebida={f.bebida ? () => abrirBebida({ dia: f.date, editando: f, onSave: (text, medida) => { editarBebida(f, text, medida); commit(); toast("Bebida atualizada"); },
+        onApagar: () => { deleteFood(f.id); commit(); toast("Registro apagado"); } }) : undefined}
+      onSalvar={async (r) => { const ok = await editFood(f.id, { text: r.text, meal: r.meal, kcal: r.kcal, prot: r.prot }); commit(); if (ok) toast("Registro atualizado"); }}
+      onApagar={() => { deleteFood(f.id); commit(); toast("Registro apagado"); }}
+      onSalvarRefeicao={abrirSalvar} />;
+  };
+  const baseDe = (t: string) => { const e = PORC ? PORC.estimarItens(t, FOODBASE.itens, PESSOAIS) : null; return e?.itens.length ? somaItens(e.itens) : { kcal: estimarTexto(t).kcal || null, prot: estimarTexto(t).prot || null }; };
+  const cartaoPrevia = (fa: Extract<Fala, { k: "previa" }>) => {
+    const est = PORC ? PORC.estimarItens(fa.texto, FOODBASE.itens, PESSOAIS) : null, itens = est?.itens ?? [];
+    return <CartaoRefeicao modo="previa" id={fa.id} texto={fa.texto} meal={fa.meal ?? guessMeal(fa.texto, hourNow())} rotuloRegistrar={fa.adicionar ? "Adicionar" : undefined} totalFixo={fa.kcal != null && fa.prot != null ? { kcal: fa.kcal, prot: fa.prot } : undefined} itens={itens} total={somaItens(itens)} fora={est?.naoReconhecidos}
+      onSalvar={(r) => {
+        quitar(fa.id);
+        const texto = r.text.trim(), mudou = texto !== fa.texto.trim();
+        // o que a pessoa não informou vem do texto que vai ser registrado (nunca da soma dos itens do texto antigo)
+        const b = mudou && (r.kcal !== undefined || r.prot !== undefined) ? baseDe(texto) : null;
+        registrar(texto, r.meal, r.kcal !== undefined || r.prot !== undefined ? { kcal: r.kcal ?? b?.kcal ?? null, prot: r.prot ?? b?.prot ?? null } : undefined);
+      }}
+      onApagar={() => { setFalas((l) => l.filter((x) => x.id !== fa.id && !(x.k === "eu" && x.texto === fa.texto))); }}
+      onSalvarRefeicao={abrirSalvar} />;
+  };
+
+  const vazio = rows.length === 0 && falas.length === 0;
+  // #529 as sugestões ficam no fim da conversa (com o espaço delas reservado), nunca soltas por cima do resumo; só o composer é fixo
+  const modo = focoDaConversa({ editando, temTexto: tem });
+  const opcoes = MEALS.filter((x) => !comeu.has(x) && (marcado.has(x) || dia < today || hora >= MEAL_FIM[x]));
+  const { sugs, chips } = escolhasDoFim<Meal, (typeof sug)[number] & { meal?: Meal }>({ sug, opcoes, marcado });
+  const marcarNao = (x: Meal) => {
+    const on = !marcado.has(x);
+    naoComi(dia, x, on);
+    if (on) toast(`Marquei: ${MEAL_NM_NAO[x].toLowerCase()}. Conta 0 de verdade e não é completado pela média.`, { tom: "info" });
+  };
+  const fileira: ItemFileira[] = [
+    ...sugs.map((s): ItemFileira => ({ chave: `s-${s.acao}-${s.texto}`, texto: s.texto, rotulo: s.rotulo, fn: () => escolher(s) })),
+    ...chips.map((x): ItemFileira => ({ chave: `n-${x}`, texto: x === "cafe" ? "Não tomei" : MEAL_NM_NAO[x], rotulo: x === "cafe" ? MEAL_NM_NAO[x] : undefined, on: marcado.has(x), fn: () => marcarNao(x) })),
+  ];
+  // com texto no composer as sugestões saem da frente, mas o "Não comi" já marcado fica para desfazer (#545); com um cartão em edição, nada fica (um foco por vez)
+  const noFim = modo.sugestoes ? fileira : modo.composer ? fileira.filter((x) => x.on) : [];
+  const composer = <Composer valor={draft} foco={foco} rotuloCampo={dia === today ? "O que você comeu?" : `O que você comeu em ${longDate(dia)}?`} placeholder="O que você comeu?" maxLength={2000}
+        rotuloAtalhos="Mais: refeições salvas, bebida, dia típico"
+        atalhos={[
+          { id: "salvas", rotulo: "Refeições salvas", icone: "food", onEscolher: () => abrirSalvas((t) => entrou(t.text, t.meal ?? guessMeal(t.text, hourNow()), { kcal: t.kcal, prot: t.prot }, `${t.name} registrada`)) },
+          { id: "bebida", rotulo: "Registrar bebida", icone: "plus", onEscolher: () => registrarBebida() },
+          { id: "tipico", rotulo: "Igual ao típico", icone: "cal", onEscolher: igualAoTipico },
+          { id: "foto", rotulo: "Foto do prato (em breve)", icone: "cam", onEscolher: () => toast("Foto do prato: em breve") },
+        ]}
+        onValor={(v) => { S.ui.foodDraft = v; setTem(v.trim().length > 0); }} onBlur={() => commit()} onEnviar={() => void enviar()} />;
+  // #507 as bolhas e o painel são as peças de lib/conversa (as mesmas do Chat): o CSS da bolha existe uma vez só
+  return <PainelConversa cls="cm-conv" refRola={rola} rodape={<RodapeConversa editando={editando} temTexto={tem}>{composer}</RodapeConversa>}>
+      <ol key={dia} class="cm-thread" aria-label="Conversa da comida" aria-live="polite">
+        <li><DiaConversa>{dia === today ? "Hoje" : longDate(dia)}</DiaConversa></li>
+        {vazio && <li class="cm-vazio"><Dica estado="info" texto>Nada registrado {dia === today ? "hoje" : "neste dia"}. Escreva ou fale o que comeu, como falaria: “três ovos, dois pães e um whey”.</Dica></li>}
+        {rows.map((f) => <li key={f.id}>
+          <BalaoEu hora={f.createdAt ? hhmm(f.createdAt) : null}>{f.text}</BalaoEu>
+          <LinhaIa cls="cm-resp" cartoes={cartaoRegistrado(f)} />
+        </li>)}
+        {falas.map((fa) => fa.k === "eu"
+          ? <li key={fa.id} class="cm-nova"><BalaoEu>{fa.texto}</BalaoEu></li>
+          : <li key={fa.id} class="cm-nova">
+            {fa.k === "previa" ? <LinhaIa cartoes={cartaoPrevia(fa)} /> : <LinhaIa>
+              {fa.titulo && <p class="cv-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
+              {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
+              {fa.acoes?.map((a) => <Botao v={a.destaque ? undefined : "texto"} cheio={a.destaque} key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
+            </LinhaIa>}</li>)}
+        {pedeSalvar && ultima?.meal && !dispensados.includes(chaveSalvar) && <li class="cm-salvar">
+          <p class="small sub">Você repetiu {MEAL_NM[ultima.meal].toLowerCase()} igual {pedeSalvar.vezes} vezes.</p>
+          <div class="cm-salvar-a"><Botao v="texto" onClick={() => abrirSalvar(pedeSalvar.texto, ultima.meal)}>Salvar como refeição?</Botao>
+            <Botao v="texto" onClick={() => setDispensados((l) => [...l, chaveSalvar])}>Agora não</Botao></div>
+        </li>}
+        <li><Faltando dia={dia} /></li>
+      </ol>
+      {noFim.length > 0 && <div class="cm-sug-fim"><FileiraSugestoes itens={noFim} /></div>}
+      <div ref={fim} class="cm-fim" />
+      <div class="cm-fim-tela" aria-hidden="true" />
+  </PainelConversa>;
 }

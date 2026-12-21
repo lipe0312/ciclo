@@ -38,6 +38,15 @@ export function acaoVoltar(r: { screen: string; parts: readonly string[] }, p: P
     const tela = ant.replace(/^#/, "").split(/[/?]/)[0] || "hoje";
     return { tipo: "historico", nm: C.nomeDaTela(tela) };
   }
+  // #424 Evolução: o detalhe do músculo volta UMA entrada no histórico quando veio da lista (a lista mantém a rolagem, P4); a lista e as abas
+  // voltam para a tela de onde a pessoa veio (Treino, Comida, Diário, Corpo...). Sem origem no app: o detalhe volta para a lista e o resto para o Treino (core).
+  if (r.screen === "evolucao" && ant) {
+    const detalhe = r.parts[0] === "musculo" && !!r.parts[1], tela = ant.replace(/^#/, "").split(/[/?]/)[0] || "hoje";
+    if (detalhe && /^#evolucao\/musculo(\?|$)/.test(ant)) return { tipo: "historico", nm: "Evolução" };
+    if (!detalhe && tela !== "evolucao") return { tipo: "historico", nm: C.nomeDaTela(tela) };
+  }
+  // #320 tutorial de instalar aberto pelos Primeiros passos: o voltar do cabeçalho volta para lá, não para Mais
+  if (r.screen === "mais" && r.parts[0] === "instalar" && r.parts[1] === "primeiros-passos") return { tipo: "ir", screen: "primeiros-passos", parts: [], nm: C.nomeDaTela("primeiros-passos") };
   const d = C.voltarDe(r.screen, r.parts);
   return d ? { tipo: "ir", ...d } : null;
 }

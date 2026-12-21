@@ -1,14 +1,18 @@
 // Prova de isolamento: a conta A tenta ler/alterar dados da B em TODAS as rotas /api/* e ferramentas MCP.
 // Falha se qualquer query perder o filtro user_id (vazamento de MARCA_B ou mudança no export da B).
 import { test } from "node:test";
-import { CONSENT_VERSAO } from "@ciclo/core";
 import assert from "node:assert/strict";
 import { EQUIPMENT } from "@ciclo/core";
-import { routeSignatures } from "../src/api.ts";
+import { ORFAOS, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
+import { newMcpToken } from "../src/auth.ts";
 import { toolNames } from "../src/mcp.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
-import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
+import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers.ts";
+import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
+import { midiaAparelho } from "../src/api.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
+midiaAparelho.ativa = true; // F-11 (#252): religada aqui; o stand-by é testado em midia-aparelho-252.test.ts
 
 const D = "2026-11-05", ALL = EQUIPMENT.map((e) => e.id), PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 // uma sessão por conta; a B guarda cargas marcadas (77.5 kg) que NUNCA podem aparecer em respostas da A
@@ -31,7 +35,8 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
   await ok(c("POST", "/api/sessions", { id: SID, date: D, plan }));
   await ok(c("POST", `/api/sessions/${SID}/sets`, { exerciseId: plan.items[0].exerciseId, setNo: 1, kg, reps: 9 }));
   const ex = plan.items[0].exerciseId as string;
-  await ok(c("POST", `/api/sessions/${SID}/skip`, { exerciseId: plan.items[1].exerciseId, reason: "ocupado" }));
+  const exSkip = plan.items[1].exerciseId as string;
+  await ok(c("POST", `/api/sessions/${SID}/skip`, { exerciseId: exSkip, reason: "ocupado" }));
   await ok(c("PUT", `/api/sessions/${SID}/rest`, { seconds: 60 }));
   const cardio = (await ok(c("POST", "/api/cardio", { date: D, type: "Running_Treadmill", minutes: 30, intensity: "zona2", distanceKm: 4 }))).data.id;
   const endpoint = `https://fcm.googleapis.com/fcm/send/${tag}`;
@@ -92,7 +97,7 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
   env.DB.raw.prepare(`INSERT INTO chat_proposta (user_id, id, conversa_id, ferramenta, args, previa, status, criado_em) VALUES (?1, ?2, ?3, 'ciclo_comida_registrar', ?4, ?5, 'pendente', 1)`)
     .run(exp.user.id, prop, conversa, JSON.stringify({ texto: `${tag} 2 ovos` }), JSON.stringify({ tipo: "comida", data: "2026-11-04", refeicoes: [{ refeicao: "cafe", resumo: `${tag} ovos`, kcal: 140, proteina: 12 }] }));
   env.DB.raw.prepare("INSERT INTO rotina_chat (user_id, rotina, ligada, hora, provedor, atualizado_em) VALUES (?1, 'comida', 1, 20, 'openai', 1)").run(exp.user.id);
-  return { prop, chave, sessao: dev.sessions[0]?.id ?? "x1", passkey: dev.passkeys[0]?.id ?? "x1", mem, sid: SID, ex, cardio, food, tpl, endpoint, pain, inbox, media, lug, mediaLug, exam, tokenId: tok.id, token: tok.token, edit: exp.plan_edit[0].id, uid: exp.user.id, previa, livre, revisao, cus, conversa };
+  return { exSkip, prop, chave, sessao: dev.sessions[0]?.id ?? "x1", passkey: dev.passkeys[0]?.id ?? "x1", mem, sid: SID, ex, cardio, food, tpl, endpoint, pain, inbox, media, lug, mediaLug, exam, tokenId: tok.id, token: tok.token, edit: exp.plan_edit[0].id, uid: exp.user.id, previa, livre, revisao, cus, conversa };
 }
 const snap = async (env: any, user: string) => {
   const e = (await call(env, "GET", "/api/account/export", { user })).data;
@@ -107,9 +112,16 @@ async function matriz(env: any, ana: string, bia: string) {
   env.DB.raw.prepare("INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at) VALUES (?, ?, ?, ?)").run(B.uid, "sub-MARCA_B", "bia@google.exemplo.com", 1);
   // #216 a B tem um token do espelho (fictício): a A não vê nem revoga
   env.DB.raw.prepare("INSERT INTO espelho_token (id, user_id, hash, created_at, expires_at) VALUES (?, ?, ?, 1, ?)").run(B_ESPELHO, B.uid, "e".repeat(64), Date.parse("2099-01-01"));
+  // #279 a B tem pump gravado no treino: o pump do MCP da A (estado, histórico, revisão) não pode trazer nada dele
+  env.DB.raw.prepare("UPDATE session SET feedback = ? WHERE id = ? AND user_id = ?").run(JSON.stringify({ pump: { peito: 2, quad: 0 } }), B.sid, B.uid);
+  // #397 a B escolheu Musgo com vidro sólido: o GET da A segue no padrão (Reishi, vidro padrão)
+  assert.equal((await call(env, "PUT", "/api/preferencias", { user: bia, body: { tema: "musgo", vidro: "solido" } })).status, 200);
   const A = await seed(env, ana, "MARCA_A", SID_A, 10);
   const before = await snap(env, bia);
   env.DB.raw.exec("DELETE FROM rate_limit"); // #115 a semeadura das duas contas já gasta boa parte da janela de escritas: as rotas começam do zero
+  // #350 marcadores de órfão (fictícios) das duas contas: apagar a conta A leva só o dela
+  const marcaB = `${ORFAOS}u/${B.uid}/media/2026-11/orfao-b`, marcaA = `${ORFAOS}u/${A.uid}/media/2026-11/orfao-a`;
+  await env.MEDIA.put(marcaB, new Uint8Array(0)); await env.MEDIA.put(marcaA, new Uint8Array(0));
   const r2Before = [...env.MEDIA.m.keys()].filter((k: string) => k.includes(B.uid)).length;
   const secrets = [B.prop, B.chave, B.mem, "MARCA_B", B.food, B.tpl, B.uid, B.pain, B.inbox, B.media, B.mediaLug, B.lug, "-10.123", "-20.456", B.tokenId, B.edit, B.cardio, B.exam, B.revisao, B.cus, B.conversa, String(MARK_KG), "bia@", B_ESPELHO];
   const subsB = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM push_subscription WHERE endpoint = ?1").get(B.endpoint).n;
@@ -123,6 +135,13 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/version", () => a("GET", "/api/version")],
     ["GET /api/account", () => a("GET", "/api/account")],
     ["PATCH /api/account", () => a("PATCH", "/api/account", { onboarding: "concluido" })],
+    // #397 aparência por conta: a A grava a dela; o snapshot da B (export, ui_pref) não muda
+    ["GET /api/preferencias", async () => {
+      const r = await a("GET", "/api/preferencias");
+      assert.deepEqual([r.data?.preferencias?.tema, r.data?.preferencias?.vidro], ["reishi", "padrao"], `a A leu a aparência da B: ${r.text}`);
+      return r;
+    }],
+    ["PUT /api/preferencias", () => a("PUT", "/api/preferencias", { tema: "lume", modo: "claro" })],
     ["GET /api/account/export", () => a("GET", "/api/account/export")],
     ["GET /api/account/tokens", () => a("GET", "/api/account/tokens")],
     ["POST /api/account/tokens", () => a("POST", "/api/account/tokens", { label: "x" })],
@@ -135,7 +154,10 @@ async function matriz(env: any, ana: string, bia: string) {
     // #62: "Fui eu" de uma sessão da B não existe para a A; perfil e aceite só mexem na própria conta
     ["POST /api/account/sessions/:id/ok", () => a("POST", `/api/account/sessions/${B.sessao}/ok`, {}), 404],
     ["PATCH /api/account/perfil", () => a("PATCH", "/api/account/perfil", { alturaCm: 170 })],
-    ["POST /api/account/consent", () => a("POST", "/api/account/consent", { termos: CONSENT_VERSAO.termos, privacidade: CONSENT_VERSAO.privacidade })],
+    ["POST /api/account/consent", () => a("POST", "/api/account/consent", { termos: CATALOGO.termos.versao, privacidade: CATALOGO.privacidade.versao })],
+    // #375: a lista e a revogação dos consentimentos são só da A (a matriz com o catálogo ligado e as duas contas: consentimentos-375.test.ts)
+    ["GET /api/account/consents", () => a("GET", "/api/account/consents")],
+    ["POST /api/account/consent/revogar", () => a("POST", "/api/account/consent/revogar", { itens: { saude_dados: true } }), 400],
     ["POST /api/account/recovery-codes", () => a("POST", "/api/account/recovery-codes", {}), 201],
     ["GET /api/account/people", () => a("GET", "/api/account/people"), 403],
     ["POST /api/account/invites", () => a("POST", "/api/account/invites", {}), 403],
@@ -148,6 +170,11 @@ async function matriz(env: any, ana: string, bia: string) {
     // #234 convite da conta de administração e a marca do espelho: só a administração → 403 (a B não ganha a marca)
     ["POST /api/account/invites/admin", () => a("POST", "/api/account/invites/admin", { email: "invasora@exemplo.com", nome: "Invasora" }), 403],
     ["PUT /api/account/people/:id/espelho", () => a("PUT", `/api/account/people/${B.uid}/espelho`, { autorizado: true }), 403],
+    // #288 troca do e-mail da administração: só ela → 403 (o e-mail da B não muda, a sessão dela não cai)
+    ["POST /api/account/email/opcoes", () => a("POST", "/api/account/email/opcoes", {}), 403],
+    ["POST /api/account/email", () => a("POST", "/api/account/email", { challengeId: "0".repeat(32), credential: {}, email: "invasora@exemplo.com", confirmacao: "invasora@exemplo.com" }), 403],
+    // #379 painel "Uso e conformidade": só a administração → 403 antes de ler qualquer número
+    ["GET /api/admin/uso", () => a("GET", "/api/admin/uso?dias=7"), 403],
     ["PUT /api/measurements/:date", () => a("PUT", `/api/measurements/${D}`, { armCm: 40 })],
     ["PUT /api/profile", () => a("PUT", "/api/profile", profile("A2"))],
     ["PATCH /api/profile", () => a("PATCH", "/api/profile", profile("A3"))], // #71 passo dos Primeiros passos
@@ -159,6 +186,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["PUT /api/attendance/:date", () => a("PUT", `/api/attendance/${D}`, { status: "fui" })],
     ["GET /api/diario", () => a("GET", `/api/diario?from=2026-10-20&to=${D}`)],
     ["PUT /api/checkout/:date", () => a("PUT", `/api/checkout/${D}`, { alcohol: 0, cardio: { type: "HIIT", minutes: 5 } })],
+    ["POST /api/checkout/:date/agua", () => a("POST", `/api/checkout/${D}/agua`, { deltaMl: 250 })],
     ["POST /api/diario/abrir", () => a("POST", "/api/diario/abrir", { today: "2026-11-09" })],
     ["PUT /api/diario/lembrete", () => a("PUT", "/api/diario/lembrete", { absenceDays: 3, dismissAbsence: true })],
     ["POST /api/diario/resumo", () => a("POST", "/api/diario/resumo", { dias: [{ date: "2026-11-04", trained: true, note: "A" }, { date: D, alcohol: 5 }] })],
@@ -176,6 +204,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["POST /api/week/day/:date/gerar-treino", () => a("POST", `/api/week/day/${B.livre}/gerar-treino`, { today: D })],
     ["POST /api/sessions/:id/sets", () => a("POST", `/api/sessions/${B.sid}/sets`, { exerciseId: B.ex, muscle: "ombro", setNo: 1, kg: 1, reps: 1 })],
     ["POST /api/sessions/:id/skip", () => a("POST", `/api/sessions/${B.sid}/skip`, { exerciseId: B.ex, reason: "dor" })],
+    ["DELETE /api/sessions/:id/skip/:exerciseId", () => a("DELETE", `/api/sessions/${B.sid}/skip/${B.exSkip}`)], // #429 desfazer o "não fiz" da B: nada muda
     ["GET /api/sessions/:id", () => a("GET", `/api/sessions/${B.sid}`), 404],
     ["GET /api/sessions", () => a("GET", "/api/sessions")],
     ["DELETE /api/sessions/:id/sets/:exerciseId/:setNo", () => a("DELETE", `/api/sessions/${B.sid}/sets/${B.ex}/1`)],
@@ -271,6 +300,8 @@ async function matriz(env: any, ana: string, bia: string) {
     ["DELETE /api/account/espelho-token/:id", () => a("DELETE", `/api/account/espelho-token/${B_ESPELHO}`), 404],
     ["GET /api/espelho/status", () => a("GET", "/api/espelho/status"), env.ENVIRONMENT === "staging" ? 200 : 404],
     ["POST /api/push/aviso", () => a("POST", "/api/push/aviso", {})],
+    // #377 medição: a A só conta tela/botão; nada vai para a conta da B (o export da B segue igual) e a A não lê nada de volta
+    ["POST /api/uso", () => a("POST", "/api/uso", { eventos: [{ evento: "tela_vista", tela: "#treino/123" }] }), 202],
   ];
   const tools: [string, Record<string, unknown>, boolean?][] = [
     ["ciclo_estado", { date: D }], ["ciclo_contexto", { pedido: "revisao", date: D }], ["ciclo_catalogo", { muscle: "ombro", gymId: "acad1" }], ["ciclo_planejar_dia", { date: D, daysLeft: 2 }],
@@ -290,7 +321,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["ciclo_treino_trocar", { exercicioId: B.ex, date: D }], ["ciclo_treino_atual_salvar", { treinoAtual: { divisoes: [{ nome: "A", grupos: ["biceps"], exercicios: [{ nome: "Rosca livre", grupo: "biceps" }] }] } }],
     // #95: o treino atual e as academias lidos pelo MCP são só da A; academia da B no gymId = não encontrada
     ["ciclo_treino_atual", {}], ["ciclo_planejar_dia", { date: D, daysLeft: 2, gymId: B.lug }, true], ["ciclo_salvar_treino_do_dia", { date: D, gymId: B.lug, itens: [{ id: B.ex, sets: 2 }], motivo: "t" }, true],
-    ["ciclo_preferencias", { comida_aprovacao: "so_duvidas" }], ["ciclo_historico", { tipo: "series", de: "2026-11-01", ate: D }],
+    ["ciclo_preferencias", { comida_aprovacao: "so_duvidas" }], ["ciclo_historico", { tipo: "series", de: "2026-11-01", ate: D }], ["ciclo_historico", { tipo: "pump", de: "2026-11-01", ate: D }],
     // #108 o pedido revisar_treino da B não serve para a A; a revisão da A só vê e muda o dia dela
     ["ciclo_responder_pedido", { id: B.revisao, resposta: "oi", itens: [{ id: B.ex, sets: 2 }] }, true], ["ciclo_revisar_treino", {}], ["ciclo_revisar_treino", { date: B.livre, aplicar: true }],
     // #107 a A cria o dela; o cus_ da B no treino do dia da A = id desconhecido (não salva)
@@ -313,6 +344,11 @@ async function matriz(env: any, ana: string, bia: string) {
     assert.equal(r.status, 200, `${name}: ${r.text}`); assert.equal(!!r.data.result.isError, !!isErr, `${name}: ${r.text}`);
     noLeak(name, r.text);
   }
+  // #279 a A não tem pump: nenhum dos 3 caminhos do MCP mostra o da B
+  const lerA = async (name: string, args: Record<string, unknown>) => JSON.parse((await mcp(env, A.token, name, args)).data.result.content[0].text);
+  assert.deepEqual((await lerA("ciclo_historico", { tipo: "pump", de: "2026-11-01", ate: D })).itens, [], "histórico de pump da A trouxe o da B");
+  assert.deepEqual((await lerA("ciclo_estado", { date: D })).pump, { porMusculo: {}, baixo: [] }, "ciclo_estado da A trouxe o pump da B");
+  assert.equal("pump" in (await lerA("ciclo_contexto", { pedido: "revisao", date: D })), false, "revisão da A trouxe o pump da B");
   // #113 empurrar válido da A: o day_plan dela muda de data; o da B fica intacto (linha a linha)
   const planosB = () => JSON.stringify(env.DB.raw.prepare("SELECT date, gym_id, plan, source, created_at FROM day_plan WHERE user_id = ? ORDER BY date").all(B.uid));
   const antesB = planosB();
@@ -335,8 +371,27 @@ async function matriz(env: any, ana: string, bia: string) {
   assert.equal(subsB(), 1, "assinatura de push da B apagada pela A");
   assert.equal(restB(), restBefore, "descanso da B alterado pela A");
   assert.equal([...env.MEDIA.m.keys()].filter((k: string) => k.includes(B.uid)).length, r2Before);
+  assert.ok(env.MEDIA.m.has(marcaB) && !env.MEDIA.m.has(marcaA), "#350 só o marcador de órfão da A sai com a conta dela");
   assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200);
 }
+
+test("#350 reconciliar o órfão de uma conta não apaga o arquivo com linha de outra, mesmo marcado", async () => {
+  const env = envConta(), d = await dono(env);
+  const a = await contaPorConvite(env, d.cookie, "Lia Fictícia"), b = await contaPorConvite(env, d.cookie, "Téo Fictício");
+  const ok = await call(env, "POST", "/api/media", { user: b.cookie, raw: PNG, ct: "image/png" });
+  assert.equal(ok.status, 201);
+  const daB = env.DB.raw.prepare("SELECT r2_key FROM media WHERE id = ?").get(ok.data.id).r2_key as string;
+  const uidA = env.DB.raw.prepare("SELECT id FROM user WHERE name = ?").get("Lia Fictícia").id as string;
+  assert.ok(a.cookie && !daB.includes(uidA));
+  // órfão da A (sem linha) e um marcador indevido no arquivo da B (com linha da B)
+  const orfaoA = `u/${uidA}/media/2026-12/orfao-ficticio`;
+  await env.MEDIA.put(orfaoA, PNG); await env.MEDIA.put(ORFAOS + orfaoA, new Uint8Array(0));
+  await env.MEDIA.put(ORFAOS + daB, new Uint8Array(0));
+  assert.equal(await reconciliarOrfaos(env as any), 1, "só o órfão da A");
+  assert.ok(env.MEDIA.m.has(daB), "o arquivo da B (com linha da B) fica");
+  assert.ok(!env.MEDIA.m.has(orfaoA));
+  assert.deepEqual([...env.MEDIA.m.keys()].filter((k: string) => k.startsWith(ORFAOS)), [], "todos os marcadores saem");
+});
 
 test("conta A não lê nem altera dados da conta B (usuários de dev, todas as rotas e ferramentas)", async (t) => {
   t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`)); // #108 o `today` do aparelho tem de bater com o relógio
@@ -390,4 +445,111 @@ test("#234 conta de administração: toda rota de treino → 403 sem vazar a B; 
   assert.equal(pp.status, 200); noLeak("people", pp.text);
   assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200, "o token da B segue só dela");
   assert.equal(await snap(env, bia.cookie), before, "dados da B mudaram");
+});
+
+// #288 regressão da #234 depois do endurecimento: a administração com passkey, Face ID recente e o e-mail trocado continua sem
+// treino, Chat, MCP e chaves de API; a troca do e-mail dela não toca a B (dados, e-mail e sessão).
+test("#288 administração endurecida: com e-mail trocado segue 403 em todo treino, Chat, MCP e chaves; a B fica intacta", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`));
+  t.mock.method(globalThis, "fetch", async () => new Response("[]", { status: 200 }));
+  const env = envConta();
+  const d = await dono(env);
+  const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const B = await seed(env, bia.cookie, "MARCA_B", SID_B, MARK_KG);
+  env.DB.raw.exec("DELETE FROM rate_limit");
+  const emailB = env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email;
+  const before = await snap(env, bia.cookie);
+  const noLeakB = (text: string) => { for (const x of [B.prop, B.mem, "MARCA_B", B.food, B.uid, emailB]) assert.ok(!text.includes(x), `vazou ${x}`); };
+  // troca do e-mail da administração com a passkey na hora; todas as sessões dela caem e ela entra de novo com a passkey
+  const op = await call(env, "POST", "/api/account/email/opcoes", { user: d.cookie, body: {} });
+  assert.equal(op.status, 200, op.text);
+  const credential = await assinar(d.auth, { ...ORIGEM, challenge: op.data.options.challenge });
+  const tr = await call(env, "POST", "/api/account/email", { user: d.cookie, body: { challengeId: op.data.challengeId, credential, email: "gestao@exemplo.org", confirmacao: "gestao@exemplo.org" } });
+  assert.equal(tr.status, 200, tr.text);
+  const adm = (await entrar(env, d.auth)).cookie;
+  const livres = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
+  const amostra = (p: string) => p.replace(/:(\w+)/g, (_m, k) => (k === "date" ? D : k === "setNo" ? "1" : k === "id" ? B.tokenId : k === "sid" ? SID_B : "x1"));
+  for (const sig of routeSignatures().filter((s) => !livres.has(s))) {
+    const [m, p] = sig.split(" ");
+    const r = await call(env, m, amostra(p), { user: adm, body: m === "GET" ? undefined : { date: D, text: "x", id: B.tokenId } });
+    assert.equal(r.status, 403, `${sig}: ${r.status}`); assert.equal(r.data.code, "conta_admin", sig);
+  }
+  // um token do MCP da ADMINISTRAÇÃO (criado à mão, como se viesse de antes da #234) é recusado no /mcp e no /mcp/media
+  const admId = (await call(env, "GET", "/api/account", { user: adm })).data.account.id as string;
+  const tok = await newMcpToken();
+  env.DB.raw.prepare("INSERT INTO mcp_token (id, user_id, hash, label, created_at, escopo) VALUES (?, ?, ?, 'x', ?, 'ler escrever')").run(tok.id, admId, tok.hash, Date.now());
+  const ra = await mcp(env, tok.token, "ciclo_estado");
+  assert.equal(ra.status, 403, ra.text); assert.equal(ra.data.code, "conta_admin"); noLeakB(ra.text);
+  assert.equal((await call(env, "POST", "/mcp/media", { bearer: tok.token, raw: new Uint8Array([137, 80, 78, 71, 1]), ct: "image/png" })).status, 403);
+  assert.equal((await mcp(env, B.token, "ciclo_estado")).status, 200, "o token da B segue só dela");
+  assert.equal(env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(B.uid).email, emailB, "o e-mail da B não muda");
+  assert.equal((await call(env, "GET", "/api/account", { user: bia.cookie })).status, 200, "a sessão da B não cai");
+  assert.equal(await snap(env, bia.cookie), before, "dados da B mudaram");
+});
+
+// #377 isolamento da medição detalhada (opt-in ligado só aqui): o lote da A grava só o pseudônimo da A; revogar na A apaga só os
+// detalhes da A; os da B ficam. Falha se o pseudônimo ou o DELETE deixarem de usar a conta da SESSÃO.
+test("#377 medição detalhada: a A não grava nem apaga detalhe da B", async () => {
+  const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
+  const { pseudonimoDe, saltDe } = await import("../src/uso.ts");
+  const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as any;
+  const env = makeEnv({ catalogoConsent: LIGADO });
+  const aceitar = (u: string) => call(env, "POST", "/api/account/consent", { user: u, body: { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: CATALOGO.medicao_detalhada.versao } } });
+  for (const u of ["ana", "bia"]) assert.equal((await aceitar(u)).status, 200);
+  const uid = async (u: string) => (await call(env, "GET", "/api/account", { user: u })).data.account.id as string;
+  const pa = await pseudonimoDe(saltDe(env, false)!, await uid("ana")), pb = await pseudonimoDe(saltDe(env, false)!, await uid("bia"));
+  const lote = { eventos: [{ evento: "tela_vista", tela: "treino", segundos: 10 }] };
+  assert.equal((await call(env, "POST", "/api/uso", { user: "bia", body: lote })).status, 202);
+  assert.equal((await call(env, "POST", "/api/uso", { user: "ana", body: lote })).status, 202);
+  const donos = () => env.DB.raw.prepare("SELECT pseudonimo, contagem FROM uso_detalhado ORDER BY pseudonimo").all().map((r: any) => `${r.pseudonimo}:${r.contagem}`).sort();
+  assert.deepEqual(donos(), [`${pa}:1`, `${pb}:1`].sort(), "cada lote só no pseudônimo da própria sessão");
+  assert.equal((await call(env, "POST", "/api/account/consent/revogar", { user: "ana", body: { itens: { medicao_detalhada: true } } })).status, 200);
+  assert.deepEqual(donos(), [`${pb}:1`], "revogar na A não apaga o da B");
+});
+
+// #377 apagar a conta A (com detalhado) não leva o detalhado da B: o DELETE é pelo pseudônimo da conta da SESSÃO.
+test("#377 medição detalhada: apagar a conta A deixa o detalhado da B", async () => {
+  const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
+  const { pseudonimoDe, saltDe } = await import("../src/uso.ts");
+  const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as any;
+  const env = makeEnv({ catalogoConsent: LIGADO });
+  const aceitar = (u: string) => call(env, "POST", "/api/account/consent", { user: u, body: { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: CATALOGO.medicao_detalhada.versao } } });
+  for (const u of ["ana", "bia"]) assert.equal((await aceitar(u)).status, 200);
+  const pb = await pseudonimoDe(saltDe(env, false)!, (await call(env, "GET", "/api/account", { user: "bia" })).data.account.id);
+  const lote = { eventos: [{ evento: "tela_vista", tela: "semana", segundos: 3 }] };
+  for (const u of ["bia", "ana"]) assert.equal((await call(env, "POST", "/api/uso", { user: u, body: lote })).status, 202);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM uso_detalhado").get().n, 2);
+  assert.equal((await call(env, "DELETE", "/api/account", { user: "ana", body: { confirm: "APAGAR" } })).status, 200);
+  assert.deepEqual(env.DB.raw.prepare("SELECT pseudonimo FROM uso_detalhado").all().map((r: any) => r.pseudonimo), [pb], "o detalhado da B fica");
+});
+
+test("#443 recorde por academia na Evolução: a conta A não vê academia, e1RM, 'antes' nem personalizado da conta B", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-11-20T15:00:00Z"));
+  const env = makeEnv(), c = (u: string, p: string, body?: unknown, m = "GET") => call(env, m, p, { user: u, body });
+  const EX = "Cable_Seated_Lateral_Raise", MAQ = EQUIPMENT.find((e) => e.cat === "maquinas")!.id;
+  const sessao = async (user: string, n: number, date: string, gym: string, kg: number) => {
+    const id = `7e3f4051-6c7d-4e8f-9081-b2c3d4e5f6${String(n).padStart(2, "0")}`;
+    const r = await c(user, "/api/sessions", { id, date, plan: { name: "t", items: [] } }, "POST");
+    assert.ok(r.status >= 200 && r.status < 300, r.text);
+    const uid = env.DB.raw.prepare("SELECT user_id FROM session WHERE id = ?").get(id).user_id;
+    env.DB.raw.prepare("INSERT OR IGNORE INTO gym (id, user_id, name, kind, created_at) VALUES (?, ?, ?, 'academia', 1)").run(gym, uid, `Academia ${gym}`);
+    env.DB.raw.prepare("UPDATE session SET gym_id = ? WHERE id = ? AND user_id = ?").run(gym, id, uid);
+    env.DB.raw.prepare("INSERT INTO set_log (user_id, session_id, exercise_id, muscle, set_no, kg, reps, created_at) VALUES (?, ?, ?, 'ombro', 1, ?, 10, 1)").run(uid, id, EX, kg);
+    return uid as string;
+  };
+  const ua = await sessao("ana", 1, "2026-10-05", "gym-ana-443", 20);
+  await sessao("ana", 2, "2026-11-10", "gym-ana-443", 30);
+  const ub = await sessao("bia", 3, "2026-10-06", "gym-bia-443", 150);
+  await sessao("bia", 4, "2026-11-11", "gym-bia-443", 160);
+  assert.notEqual(ua, ub);
+  env.DB.raw.prepare("INSERT INTO exercicio_personalizado (user_id, id, nome, musculo, aparelho, descricao, criado_por, created_at, updated_at) VALUES (?, 'cus_da_bia000000443', 'Da Bia', 'ombro', ?, 'descrição fictícia', 'usuario', 1, 1)").run(ub, MAQ);
+  const a = (await c("ana", "/api/evolucao?de=2026-11&ate=2026-11")).data.evolucao, b = (await c("bia", "/api/evolucao?de=2026-11&ate=2026-11")).data.evolucao;
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  assert.deepEqual(a.e1rm.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-ana-443", 40]]);
+  assert.deepEqual(a.recordeAntes.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-ana-443", 26.7]]);
+  assert.deepEqual(a.porLocal, []);
+  assert.ok(!JSON.stringify(a).includes("bia") && !JSON.stringify(a).includes(ub));
+  assert.deepEqual(b.recordeAntes.map((x: any) => [x.gymId, r1(x.e1rm)]), [["gym-bia-443", 200]]);
+  assert.deepEqual(b.porLocal, ["cus_da_bia000000443"]);
+  assert.ok(!JSON.stringify(b).includes("gym-ana-443"));
 });

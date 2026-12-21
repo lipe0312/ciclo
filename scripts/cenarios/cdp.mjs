@@ -14,7 +14,7 @@ const matarGrupo = (ch) => { try { process.kill(-ch.pid, "SIGKILL"); } catch { c
 
 export async function abrirChrome({ usuario, largura = 390, altura = 844 } = {}) {
   const port = 9500 + Math.floor(Math.random() * 400), prof = mkdtempSync(join(tmpdir(), "ciclo-e2e-"));
-  const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, "--no-first-run", "--disable-gpu", `--window-size=${largura},${altura}`, "about:blank"], { stdio: "ignore", detached: true });
+  const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, "--no-first-run", "--disable-gpu", "--disable-3d-apis", `--window-size=${largura},${altura}`, "about:blank"], { stdio: "ignore", detached: true });
   let aberto = true; chrome.on("error", () => { aberto = false; });
   let tabs; for (let i = 0; i < 60 && !tabs && aberto; i++) { try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(200); } }
   if (!tabs) { matarGrupo(chrome); throw new Error("Chrome não abriu (defina CHROME ou CHROME_PATH=/caminho/do/chrome)"); }

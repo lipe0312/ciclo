@@ -2,33 +2,44 @@
 // SERVIDOR (Worker) lê /api/state e grava pela API, com fila offline para a academia sem sinal.
 import { render } from "preact";
 import "./app.css";
+import "./lib/onda/molas.css"; // #401 molas do kit em linear() (gerado: npm run molas)
+import "./lib/onda/onda.css"; // #401 apertar, puxar, gráficos com mola e o lugar dos canvas da Onda
 import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
-import { SERVER, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
-import { showFaixa } from "./lib/faixa/index.tsx";
-import { toast } from "./lib/ui/index.tsx";
-import { setVozAI } from "./lib/voz/index.tsx";
+import { SERVER, ehContaAdmin, souContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
+import { toast } from "./lib/aviso/index.tsx";
+import { semSincronizar } from "./lib/faixa/conexao.tsx";
 import { autoClose, running } from "./screens/treino/sessao.ts";
 import { iniciarAtualizacao } from "./lib/atualizar/index.ts";
-import { D, loadDiario } from "./lib/diario/estado.ts";
 import { loadFood } from "./lib/store/regras.ts";
-import { recarregarDiasBuscados } from "./screens/comida/dia.tsx";
 import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
+import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
+import { recarregarPorChunk, setAvisoRecarga, setPodeRecarregar } from "./lib/tela-lenta/recarga.ts";
 
-setHttpErrorHandler(toast);
+// #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
+setHttpErrorHandler((msg, e) => toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined));
+aplicarDoAparelho(); // #398/#400 tema, modo, vidro e nível gráfico no <html> antes da primeira tela (a preferência da conta chega depois)
 
 async function boot() {
+  // #506 chunk que sumiu num deploy: 1 recarga (lib/tela-lenta/recarga.ts); com treino em andamento ou texto sendo digitado, só avisa.
+  // Antes de qualquer await e também na demonstração: o 1º import() pode falhar antes do servidor responder.
+  setPodeRecarregar(() => !running());
+  setAvisoRecarga(() => toast("Nova versão do app", { tom: "info", acao: { rotulo: "Recarregar", fn: () => location.reload() } }));
+  addEventListener("vite:preloadError", () => { recarregarPorChunk(); });
+  let comSessao = false; // #398 a preferência da conta só se busca com a sessão confirmada (sem ela, /api/preferencias daria 401 à toa)
   if (!SERVER) { seedDemo(); loadLocal(); }
   else {
     loadLocal();
-    try { await loadServer(); }
+    try { await loadServer(); comSessao = true; }
     catch (e: any) {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
-      // #234 a conta de administração não tem treino: abre Pessoas, menos nas telas que abrem sem sessão (convite, entrar, termos)
-      else if (e?.status === 403 && e?.data?.code === "conta_admin" && !/^#(convite|entrar|termos|privacidade|seguranca)\b/.test(location.hash)) location.hash = "#conta/pessoas";
-      else showFaixa({ id: "boot", tone: "warn", text: "Sem conexão: usando o que está no aparelho." });
+      // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"
+      else if (ehContaAdmin(e)) { comSessao = true; /* não é falta de rede; a aparência vale também para a administração */ }
+      // sem rede: a peça Conexao da casca (lib/faixa/conexao.tsx, #504) diz "Sem conexão · salvo no aparelho"; com a rede de pé (503,
+      // servidor fora), diz "Não sincronizou" e o toque busca de novo
+      else if (navigator.onLine) semSincronizar(() => loadServer().then(commit));
     }
     if ("serviceWorker" in navigator) {
       // #62: bundle antigo em cache no PWA. O sw.js muda a cada build (versão no nome do cache); o app procura atualização ao abrir e ao
@@ -44,14 +55,19 @@ async function boot() {
     // #114 versão da conta: voltar à aba, a cada poucos segundos com a aba visível e depois de cada escrita deste aparelho.
     // Mudou (o Claude pelo MCP, a caixa, outro aparelho) → busca tudo de novo no lugar (sem piscar, sem perder a rolagem) + "Atualizado".
     iniciarAtualizacao(async () => {
+      if (souContaAdmin()) return; // #268 a administração não tem treino para recarregar
       await loadServer(); commit();
-      await Promise.allSettled([carregarHome(true), garantirSemana(true), loadFood().then(recarregarDiasBuscados), D.loaded ? loadDiario() : Promise.resolve()]);
+      // #543 Diário e Comida baixam à parte (só pesam quando a versão da conta muda); o import() é só dentro da busca.
+      await Promise.allSettled([carregarHome(true), garantirSemana(true),
+        loadFood().then(async () => (await import("./screens/comida/dia.tsx")).recarregarDiasBuscados()),
+        import("./lib/diario/estado.ts").then((m) => (m.D.loaded ? m.loadDiario() : undefined))]);
     }, running);
   }
-  setVozAI(!!S.features.ai);
   S.ui.gymId = S.ui.gymId && S.gyms.some((g) => g.id === S.ui.gymId) ? S.ui.gymId : defaultGymFor(today);
   if (!S.ui.minutesSet) { S.ui.minutes = calc().minutes; S.ui.minutesSet = true; S.ui.format = calc().dynamics; }
   if (S.session && !S.session.finishedAt && C.resolveSession(S.session, Date.now()).status === "fechado_auto") autoClose();
   render(<App />, document.getElementById("app")!);
+  // #398/#400/#401 depois de pintar: a preferência da conta (só com sessão), o teste de fps do automático e a Onda, fora do JS inicial (#64)
+  void import("./lib/onda/index.ts").then((m) => m.iniciar(comSessao && !rotaDeConvite())); // no convite fica Reishi escuro até a conta nova existir
 }
 boot();

@@ -107,14 +107,14 @@ const REF_NM: Record<Meal, string> = { cafe: "sem café registrado", almoco: "se
 function refeicoesDoDia(date: string, p: RecapPeriodo): readonly Meal[] {
   return p.kind === "fds" && date === p.from ? ["jantar"] : REFEICOES_RECAP;
 }
-/** Refeições sem registro no período, por dia (registro sem refeição não cobre nenhuma). */
-export function refeicoesFaltando(p: RecapPeriodo, registros: readonly { date: string; meal?: Meal | null }[]): { date: string; meals: Meal[] }[] {
-  const tem = new Set(registros.filter((r) => r.meal).map((r) => `${r.date}|${r.meal}`));
+/** Refeições sem registro no período, por dia (registro sem refeição não cobre nenhuma; #264 bebida também não). */
+export function refeicoesFaltando(p: RecapPeriodo, registros: readonly { date: string; meal?: Meal | null; bebida?: boolean }[]): { date: string; meals: Meal[] }[] {
+  const tem = new Set(registros.filter((r) => r.meal && !r.bebida).map((r) => `${r.date}|${r.meal}`));
   return recapDias(p).map((date) => ({ date, meals: refeicoesDoDia(date, p).filter((m) => !tem.has(`${date}|${m}`)) })).filter((d) => d.meals.length);
 }
-/** "Não lembro": estimativa = média dessa refeição no histórico (ou um padrão). Nunca zero, para o painel não mentir. */
-export function estimativaRefeicao(meal: Meal, historico: readonly { meal?: Meal | null; kcal: number | null }[]): number {
-  const xs = historico.filter((h) => h.meal === meal && typeof h.kcal === "number" && h.kcal > 0).map((h) => h.kcal as number);
+/** "Não lembro": estimativa = média dessa refeição no histórico (ou um padrão), sem bebidas (#264). Nunca zero, para o painel não mentir. */
+export function estimativaRefeicao(meal: Meal, historico: readonly { meal?: Meal | null; kcal: number | null; bebida?: boolean }[]): number {
+  const xs = historico.filter((h) => h.meal === meal && !h.bebida && typeof h.kcal === "number" && h.kcal > 0).map((h) => h.kcal as number);
   return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : REF_PADRAO[meal];
 }
 

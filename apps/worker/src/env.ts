@@ -1,5 +1,14 @@
+/** #230 binding de Rate Limiting do Workers (wrangler.jsonc `ratelimits`). */
+export interface LimiteBinding { limit(o: { key: string }): Promise<{ success: boolean }> }
+
 export interface Env {
   DB: D1Database;
+  /** #375 SÓ teste: troca o catálogo de consentimentos (liga os itens novos). Em produção fica ausente = o do core. */
+  catalogoConsent?: import("@ciclo/core/consentimento").Catalogo;
+  RL_IP?: LimiteBinding;       // #230: por origem, todas as rotas (120/min)
+  RL_AUTH?: LimiteBinding;     // #230: por origem em /auth/* e /oauth/authorize|decidir|pedido (20/min)
+  RL_CONTA?: LimiteBinding;    // #230: por credencial válida (HMAC do cookie em /api/*, do Bearer em /mcp*) (300/min)
+  RL_SRV?: LimiteBinding;      // #230: por origem em /oauth/token|register|revoke e /.well-known/* (servidores dos conectores, 600/min)
   MEDIA?: R2Bucket;
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   ASSETS: Fetcher;
@@ -9,6 +18,7 @@ export interface Env {
   CONTATO_EMAIL?: string;      // #62: e-mail de contato do controlador em #privacidade (separado do OWNER_EMAIL; `wrangler secret put`, nunca no git). Sem ele: "Fale com quem te convidou".
   OWNER_EMAIL?: string;        // #62: e-mail do dono. O owner só nasce com o código E este e-mail (`wrangler secret put`; nunca no git). Contato do controlador em #privacidade.
   AUTH_PEPPER?: string;        // #54: segredo do HMAC do IP no limite de /auth/* (opcional, recomendado) — `wrangler secret put`
+  ANALYTICS_SALT?: string;     // #377: segredo do pseudônimo da medição DETALHADA (opt-in). Sem ele em staging/produção o detalhado não grava (o agregado segue). `segredos-gerar.mjs --so ANALYTICS_SALT`
   TURNSTILE_SITE_KEY?: string; // #56: chave pública do Turnstile (vars). Sem ela e sem o secret, o Turnstile fica desligado (dev e testes).
   TURNSTILE_SECRET?: string;   // #56: secret do Turnstile (`wrangler secret put`), validado no servidor (siteverify)
   MAX_USERS?: string;          // #165: trava de EMERGÊNCIA que só abaixa o teto da fase ("0" ou valor inválido fecham a entrada); sem a var, vale o teto da fase
@@ -45,8 +55,12 @@ export interface AuthUser {
   reauthAt?: number | null;
   /** #234: por onde foi a última confirmação nesta sessão ("passkey", "recuperacao" ou "google"); a administração só aceita "passkey". */
   reauthVia?: "passkey" | "recuperacao" | "google" | null;
+  /** #288: como esta sessão entrou ("passkey", "recuperacao" ou "google"); a administração sem passkey só recadastra a passkey. */
+  loginVia?: "passkey" | "recuperacao" | "google" | null;
   /** #62: falta aceitar a versão vigente dos termos ou da privacidade (app e MCP bloqueiam até aceitar). */
   aceitePendente?: boolean;
   /** #81: escopos do token do MCP ("ler" ou "ler escrever"). Ausente = sessão do app ou bootstrap local (tudo). */
   escopo?: string;
+  /** #322 conta que a tela esperava (cabeçalho X-Ciclo-Conta). Ação que pede Face ID com outra conta no cookie = 409 conta_mudou. */
+  contaEsperada?: string | null;
 }

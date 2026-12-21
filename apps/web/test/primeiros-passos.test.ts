@@ -1,9 +1,9 @@
 // #71 Primeiros passos de uma conta nova, renderizados de verdade (Preact + DOM mínimo, empacotado com o esbuild do repo):
 // nada marcado em nenhum passo, sugestão nunca marcada, resposta salva no aparelho e no PATCH do passo, recarregar não perde,
-// Pular etapa, Pular por agora, Gerar semana com o que falta em lista legível, erro com texto humano e o menu ⋯. Dados fictícios.
+// trava com dica (Continuar nunca desabilitado), rota por id, Pular por agora, Gerar semana com o que falta em lista legível, erro com texto humano e o menu ⋯. Dados fictícios.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -36,10 +36,13 @@ before(async () => {
     stdin: {
       contents: `export { default as PrimeirosPassos, PASSOS, mensagemErro } from "./src/screens/primeiros-passos/index.tsx";
         export { default as Mais } from "./src/screens/mais/index.tsx";
+        export { BotaoMais } from "./src/lib/pilula/index.tsx";
+        export { acessoMaisNoTopo } from "./src/nav.ts";
         export { S, C, rascunhoPP, loadServer } from "./src/lib/store/index.ts";
         export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
         export { HttpError, queue, send, flush } from "./src/lib/api/index.ts";
         export { garantirSemana, getVazio } from "./src/screens/semana/estado.ts";
+        export { limparNavegador } from "./src/screens/conta/comum.tsx";
         export { h, render } from "preact";`,
       resolveDir: WEB, loader: "ts",
     },
@@ -59,17 +62,18 @@ function contaNova() {
   localStorage.clear(); chamadas.length = 0; M.queue.length = 0;
 }
 let raiz: No;
-function abrir(passo: number) {
+/** Abre o passo pelo id (#481) ou pelo número antigo. */
+function abrir(passo: string | number) {
   if (raiz) M.render(null, raiz); // desmonta a tela anterior (efeitos pendentes não mexem na rota nova)
   nav.loc.hash = `#primeiros-passos/${passo}`;
   raiz = document.createElement("div") as unknown as No;
   M.render(M.h(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [String(passo)], query: {} } }), raiz);
   return raiz;
 }
-const redesenhar = () => { if (!nav.loc.hash.startsWith("#primeiros-passos/")) return; const p = Number(nav.loc.hash.split("/")[1]); M.render(M.h(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [String(p)], query: {} } }), raiz); };
+const redesenhar = () => { if (!nav.loc.hash.startsWith("#primeiros-passos/")) return; const p = nav.loc.hash.split("/")[1]; M.render(M.h(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [p], query: {} } }), raiz); };
 const corpo = () => raiz.porClasse("pp-body")[0];
-/** Rótulo (o <b>) de cada opção marcada. */
-const marcados = (n: No = corpo()) => n.todos().filter((e) => e.getAttribute("aria-pressed") === "true").map((e) => texto(e.todos().find((x) => x.localName === "b") ?? e));
+/** Rótulo (o <b>) de cada opção marcada: chip e segmento (aria-pressed) ou Escolha (aria-checked, #481). */
+const marcados = (n: No = corpo()) => n.todos().filter((e) => e.getAttribute("aria-pressed") === "true" || e.getAttribute("aria-checked") === "true").map((e) => texto(e.todos().find((x) => x.localName === "b") ?? e));
 function botao(rotulo: string, n: No = raiz) {
   const els = n.todos().filter((e) => e.localName === "button" || e.localName === "a");
   const el = els.find((e) => e.getAttribute("aria-label") === rotulo) ?? els.find((e) => texto(e) === rotulo) ?? els.find((e) => texto(e).startsWith(rotulo));
@@ -80,62 +84,93 @@ const clicar = async (rotulo: string, n?: No) => { botao(rotulo, n).click(); awa
 const patches = () => chamadas.filter((c) => c.method === "PATCH" && c.path === "/api/profile").map((c) => c.body.data);
 
 test("conta nova: nenhuma opção marcada em nenhum passo (nem o objetivo, os músculos, a comida ou o sexo do cadastro)", () => {
-  for (let i = 0; i < M.PASSOS.length - 1; i++) {
-    contaNova(); abrir(i);
-    assert.deepEqual(marcados(), [], `passo ${i} (${M.PASSOS[i].id}) com opção marcada`);
+  for (const id of Object.keys(M.PASSOS).filter((x) => x !== "resumo")) {
+    contaNova(); abrir(id);
+    assert.deepEqual(marcados(), [], `passo ${id} com opção marcada`);
   }
   // com objetivo escolhido, o preset dos músculos aparece só como sugestão
-  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros")); abrir(1);
+  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros")); abrir("musculos");
+  assert.equal(nav.loc.hash, "#primeiros-passos/musculos");
   assert.deepEqual(marcados(), [], "músculos marcados sozinhos");
   assert.ok(raiz.porClasse("sug").length >= 3, "sem os chips de sugestão");
-  assert.ok(botao("Usar sugestão"));
+  assert.ok(botao("Usar a sugestão"));
   assert.ok(raiz.porClasse("sug").every((e) => e.getAttribute("aria-pressed") === null), "sugestão não é botão marcado");
 });
 
-test("Usar sugestão e Usar do cadastro só marcam quando a pessoa toca", async () => {
-  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros")); abrir(1);
-  await clicar("Usar sugestão");
+test("Usar a sugestão e Usar do cadastro só marcam quando a pessoa toca", async () => {
+  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros")); abrir("musculos");
+  await clicar("Usar a sugestão");
   assert.deepEqual(M.S.profile.subPriorities, M.C.goalPreset("bracos_ombros"));
   assert.ok(marcados().length >= 3);
-  contaNova(); abrir(6);
+  contaNova(); abrir("corpo");
   assert.match(texto(corpo()), /Do seu cadastro: feminino · \d+ anos · 165 cm/);
   await clicar("Usar do cadastro");
   assert.equal(M.S.profile.sex, "f"); assert.equal(M.S.profile.heightCm, 165); assert.equal(M.S.profile.weightKg, null, "peso não informado continua vazio");
-  assert.deepEqual(marcados(), ["feminino"]);
+  assert.deepEqual(marcados(), ["Feminino"]);
+});
+
+test("#344 a idade sugerida do cadastro usa o dia de São Paulo de agora (hojeCadastro), não o `today` fixo do carregamento", () => {
+  const agora = Date.now;
+  try {
+    Date.now = () => Date.UTC(2030, 10, 14, 15, 0); // 14/11/2030 em SP: quem nasceu em 15/11/1996 tem 33 (com `today` de hoje seria outra idade)
+    contaNova(); abrir("corpo");
+    assert.match(texto(corpo()), /Do seu cadastro: feminino · 33 anos · 165 cm/);
+  } finally { Date.now = agora; }
 });
 
 test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e vai no PATCH do passo ao Continuar", async () => {
-  contaNova(); abrir(8);
+  contaNova(); abrir("comida"); // fora do caminho (#480), mas o link continua abrindo a tela
   await clicar("Leve", corpo());
   assert.equal(M.S.profile.diet.mode, "leve"); assert.deepEqual(marcados(), ["Leve"]);
   assert.deepEqual(M.rascunhoPP.ler(), { diet: { mode: "leve" } }, "gravado no aparelho na hora");
   await clicar("Continuar"); await tick();
   assert.deepEqual(patches().at(-1), { diet: { mode: "leve" } }, "PATCH só com o campo do passo");
-  assert.equal(nav.loc.hash, "#primeiros-passos/9");
+  assert.equal(nav.loc.hash, "#primeiros-passos/objetivo", "fora do caminho, segue para o 1º que falta");
 
-  contaNova(); abrir(6);
-  await clicar("masculino", corpo());
+  contaNova(); abrir("corpo");
+  await clicar("Masculino", corpo());
   const peso = corpo().todos().find((e) => e.attrs.id === "pp-weightKg")!;
   peso.value = "61,5"; peso.dispatch("input"); await tick(); redesenhar();
   const idade = corpo().todos().find((e) => e.attrs.id === "pp-age")!;
-  idade.value = "7"; idade.dispatch("input"); await tick(); redesenhar();
-  assert.equal(M.S.profile.weightKg, 61.5); assert.equal(M.S.profile.age, null, "fora do limite não grava");
-  assert.match(texto(corpo()), /Use de 12 a 90 anos/);
+  idade.value = "17"; idade.dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.S.profile.weightKg, 61.5); assert.equal(M.S.profile.age, null, "17 anos: abaixo de IDADE_MINIMA não grava (#316)");
+  assert.match(texto(corpo()), /O Ciclo é só para maiores de 18\./); // #481 a resposta não some em silêncio
   await clicar("Continuar"); await tick();
   assert.deepEqual(patches().at(-1), { sex: "m", weightKg: 61.5 });
+
+  // #481 já tinha idade válida e digita menos de 18: a idade antiga sai do perfil (sem PATCH), o campo esvazia ao sair e o aviso fica
+  contaNova(); abrir("corpo");
+  const idadeA = () => corpo().todos().find((e) => e.attrs.id === "pp-age")!;
+  idadeA().value = "30"; idadeA().dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.S.profile.age, 30);
+  chamadas.length = 0;
+  idadeA().value = "16"; idadeA().dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.S.profile.age, null, "a idade antiga ficou no perfil");
+  assert.equal(M.rascunhoPP.ler().age, undefined, "a idade antiga ficou no rascunho");
+  idadeA().dispatch("Blur"); await tick(); redesenhar(); // mini-dom sem `onblur`: o Preact escuta "Blur"
+  assert.equal(idadeA().value, "", "o campo não esvaziou");
+  assert.match(texto(corpo()), /O Ciclo é só para maiores de 18\./, "o aviso sumiu ao esvaziar");
+  await new Promise((r) => setTimeout(r, 800));
+  assert.ok(!patches().some((p) => "age" in p), "a idade menor (ou o vazio) foi ao servidor");
+
+  contaNova(); abrir("corpo");
+  const idade18 = corpo().todos().find((e) => e.attrs.id === "pp-age")!;
+  idade18.value = "18"; idade18.dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.S.profile.age, 18, "18 anos grava");
+  assert.doesNotMatch(texto(corpo()), /maiores de 18|Use de/);
+  await clicar("Continuar"); await tick();
+  assert.equal(patches().at(-1)?.age, 18);
 });
 
 test("recarregar no meio do passo: o rascunho do aparelho volta por cima do que o servidor tem", async () => {
-  contaNova(); abrir(0);
+  contaNova(); abrir("objetivo");
   await clicar("Braços e ombros maiores", corpo());
-  const foco = corpo().todos().find((e) => e.localName === "textarea")!;
-  foco.value = "Ombros largos para o verão (teste)"; foco.dispatch("input"); await tick();
   estado = { account: CONTA, onboarding: "pendente", profile: { level: 1 }, gyms: [], week: {} };
   M.S.profile = M.C.perfilVazio(); // o que sobra depois de recarregar a página
   await M.loadServer();
-  assert.equal(M.S.profile.goal.id, "bracos_ombros"); assert.equal(M.S.profile.goal.statement, "Ombros largos para o verão (teste)"); assert.equal(M.S.profile.level, 1);
-  abrir(0);
-  assert.equal(corpo().todos().find((e) => e.localName === "textarea")!.value, "Ombros largos para o verão (teste)");
+  assert.equal(M.S.profile.goal.id, "bracos_ombros"); assert.equal(M.S.profile.goal.statement, M.C.goalDefaults("bracos_ombros").statement); assert.equal(M.S.profile.level, 1);
+  abrir("objetivo");
+  assert.deepEqual(marcados(), ["Braços e ombros maiores"]);
   // outra conta no mesmo aparelho não herda o rascunho
   M.S.profile = M.C.perfilVazio();
   M.S.account = null; // sessão nova após a recarga
@@ -144,20 +179,44 @@ test("recarregar no meio do passo: o rascunho do aparelho volta por cima do que 
   assert.equal(M.S.profile.goal.id, "");
 });
 
-test("Pular etapa avança sem responder; Voltar mantém o que foi respondido", async () => {
-  contaNova(); abrir(0);
-  assert.ok(botao("Continuar").hasAttribute("disabled"));
-  await clicar("Pular etapa");
-  assert.equal(nav.loc.hash, "#primeiros-passos/1");
-  abrir(2); await clicar("Menos de 1 ano", corpo());
-  assert.throws(() => botao("Pular etapa"), "respondido: só Continuar");
-  await clicar("Continuar"); abrir(3); await clicar("Voltar uma pergunta");
-  assert.equal(nav.loc.hash, "#primeiros-passos/2"); abrir(2);
+test("#481 rota por id: o número antigo abre o passo certo, a conta nova abre no acolhimento e o caminho muda com as respostas", async () => {
+  contaNova(); abrir(4); await tick();
+  assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.onde.title, "link antigo #primeiros-passos/4 abre o passo onde");
+  contaNova(); abrir("abertura");
+  assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.abertura.title, "conta nova abre o acolhimento");
+  assert.match(texto(raiz), /Perfil de treino · 1 de 8/);
+  await clicar("Começar"); assert.equal(nav.loc.hash, "#primeiros-passos/objetivo");
+  await clicar("Braços e ombros maiores", corpo());
+  assert.match(texto(raiz), /2 de 9/, "o objetivo com músculos põe o passo Músculos no caminho");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/musculos");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
+  await clicar("Casa", corpo()); assert.match(texto(raiz), /4 de 10/);
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/casa");
+  await clicar("Halteres", corpo()); assert.deepEqual(M.S.profile.equipamentos, ["halteres"]);
+  assert.deepEqual(M.S.gyms.map((g: { id: string; equipment: string[] }) => [g.id, g.equipment]), [["casa", ["halteres"]]], "a Casa sai só com o que a pessoa marcou");
+  await clicar("Voltar uma pergunta"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
+});
+
+test("Continuar nunca fica desabilitado: com a trava, a dica vira atenção e não avança; Voltar mantém o que foi respondido", async () => {
+  contaNova(); abrir("objetivo");
+  assert.notEqual((botao("Continuar") as unknown as { disabled?: boolean }).disabled, true, "Continuar nunca desabilitado");
+  assert.ok(!raiz.porClasse("pp-trava")[0].className.split(" ").includes("on"), "antes do toque a dica é neutra");
+  await clicar("Continuar");
+  assert.equal(nav.loc.hash, "#primeiros-passos/objetivo", "não avança sem objetivo");
+  const trava = raiz.porClasse("pp-trava")[0];
+  assert.ok(trava.className.split(" ").includes("on"), `a dica não virou atenção (${trava.className})`);
+  assert.equal(trava.getAttribute("role"), "alert");
+  assert.match(texto(trava), /Escolha um objetivo para continuar\./);
+  abrir("experiencia"); await clicar("Menos de 1 ano", corpo());
+  assert.equal(raiz.porClasse("pp-trava").length, 0, "respondido: sem trava");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/dores");
+  abrir("dores"); await clicar("Voltar uma pergunta");
+  assert.equal(nav.loc.hash, "#primeiros-passos/experiencia"); abrir("experiencia");
   assert.deepEqual(marcados(), ["Menos de 1 ano"]);
 });
 
 test("Pular por agora: salva o respondido, marca 'pulado', conclui e vai para o Hoje (sem PUT do perfil inteiro)", async () => {
-  contaNova(); abrir(2);
+  contaNova(); abrir("experiencia");
   await clicar("Mais de 3 anos", corpo());
   await clicar("Pular por agora");
   assert.equal(await esperarRota("#hoje"), "#hoje");
@@ -168,8 +227,8 @@ test("Pular por agora: salva o respondido, marca 'pulado', conclui e vai para o 
 });
 
 test("Gerar semana: sem o mínimo, mostra a lista do que falta; com ele, gera sem corpo nem comida", async () => {
-  contaNova(); abrir(M.PASSOS.length - 1); // #133 resumo (as 2 telas de IA entraram antes)
-  await clicar("Gerar minha semana e abrir o Hoje"); await tick(); redesenhar();
+  contaNova(); abrir("resumo");
+  await clicar("Gerar a minha semana"); await tick(); redesenhar();
   const falta = raiz.porClasse("pp-falta")[0];
   assert.ok(falta, "sem a lista do que falta");
   assert.match(texto(falta), /Objetivo.*Há quanto tempo você treina.*Dias em que você treina.*Duração do treino.*Academia, casa ou os dois/);
@@ -180,10 +239,10 @@ test("Gerar semana: sem o mínimo, mostra a lista do que falta; com ele, gera se
   await M.garantirSemana(true); assert.ok(M.getVazio(), "sem semana antes de concluir"); chamadas.length = 0;
   Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros"), { statement: "Ombros largos para o verão (teste)" });
   Object.assign(M.S.profile, { level: 1, daysUsual: ["seg", "qua", "sex"], daysTarget: 3, minutes: 60, places: ["academia"] });
-  abrir(M.PASSOS.length - 1); // #133 resumo (as 2 telas de IA entraram antes)
-  assert.match(texto(raiz), /Ombros largos para o verão \(teste\)\. 3 dias por semana, cerca de 60 min por treino/);
-  assert.match(texto(raiz), /Objetivo: Braços e ombros maiores/);
-  await clicar("Gerar minha semana e abrir o Hoje");
+  abrir("resumo");
+  assert.match(texto(raiz), /Você disse, o treino faz/);
+  assert.match(texto(raiz), /Braços e ombros maiores.*3 dias, 60 min/);
+  await clicar("Gerar a minha semana");
   assert.equal(await esperarRota("#hoje"), "#hoje");
   const ordem = chamadas.map((c) => `${c.method} ${c.path.replace(/\d{4}-\d{2}-\d{2}/, "D")}`);
   assert.deepEqual(ordem, ["PATCH /api/profile", "PUT /api/gyms/acad1", "PUT /api/day-plan/D", "PATCH /api/account", "GET /api/week?date=D"]);
@@ -207,16 +266,32 @@ test("menu ⋯ com o checkup pendente: abre o Mais e mostra só o que abre (volt
   const r = document.createElement("div") as unknown as No;
   M.render(M.h(M.Mais, {}), r);
   const links = r.todos().filter((e) => e.localName === "a").map((a) => a.getAttribute("href"));
-  assert.deepEqual(links, ["#primeiros-passos", "#conta"]);
-  links.forEach((h) => assert.equal(M.C.telaComCheckupPendente(h!.slice(1), true), h === "#conta" ? "conta" : "primeiros-passos"));
+  assert.deepEqual(links, ["#primeiros-passos", "#primeiros-passos", "#conta"]); // #432 o 1º é a saída ‹ Perfil de treino
+  [...new Set(links)].forEach((h) => assert.equal(M.C.telaComCheckupPendente(h!.slice(1), true), h === "#conta" ? "conta" : "primeiros-passos"));
   M.S.onboarding = "concluido"; M.render(M.h(M.Mais, {}), r);
-  assert.equal(r.porClasse("sec").length, 7); // os 6 destinos + "Instalar o app" (#175); o Sobre (#171) vem depois, fora da lista
+  assert.equal(r.porClasse("linha").length, 8); // (#432 linha, não .sec) o Chat (#399, saiu da barra) + os 6 destinos + "Instalar o app" (#175); o Sobre (#171) vem depois, fora da lista
+  const hrefs = r.todos().filter((e) => e.localName === "a").map((a) => a.getAttribute("href"));
+  assert.ok(hrefs.includes("#chat"), "o Chat saiu da pílula e tem de estar em Mais");
+  for (const d of ["#evolucao", "#corpo", "#academias", "#perfil", "#conta", "#vida"]) assert.ok(hrefs.includes(d), `${d} em Mais`);
   void HOJE_FICTICIO;
+});
+
+test("#399 Primeiros passos pendentes escondem a pílula: o botão Mais no topo mantém o acesso a Mais e Conta", () => {
+  assert.equal(M.acessoMaisNoTopo("primeiros-passos", false), true);
+  assert.equal(M.acessoMaisNoTopo("hoje", false), false, "com a pílula visível não precisa do botão");
+  assert.equal(M.acessoMaisNoTopo("primeiros-passos", true), false, "conta de administração tem só a Conta");
+  const r = document.createElement("div") as unknown as No;
+  M.render(M.h(M.BotaoMais, { screen: "primeiros-passos", adm: false }), r);
+  const a = r.todos().find((e) => e.localName === "a")!;
+  assert.equal(a.getAttribute("href"), "#mais"); assert.equal(a.getAttribute("aria-label"), "Mais opções");
+  const r2 = document.createElement("div") as unknown as No;
+  M.render(M.h(M.BotaoMais, { screen: "hoje", adm: false }), r2);
+  assert.equal(r2.todos().filter((e) => e.localName === "a").length, 0, "com a pílula visível o botão não aparece");
 });
 
 test("#185 ia e iaacesso voltam do rascunho no meio de cada passo e enviam só ia no PATCH", async () => {
   contaNova();
-  const escolha = M.C.PASSOS_PP.indexOf("ia"), acesso = M.C.PASSOS_PP.indexOf("iaacesso");
+  const escolha = "ia", acesso = "iaacesso"; // #481 rota por id; as telas de IA saíram do caminho mas abrem no próprio link
   const iaAntiga = { usa: [], principal: null, testarGratis: true };
   estado = { account: CONTA, onboarding: "pendente", profile: { ia: iaAntiga }, gyms: [], week: {} };
   await M.loadServer();
@@ -300,4 +375,50 @@ test("#185 confirmar Sua IA esvazia apenas os PUT/PATCH do perfil da conta, na o
   await M.flush();
   assert.equal(chamadas.at(-1)?.path, outraRota.path, "o flush geral mantém o comportamento anterior");
   assert.deepEqual(M.queue, [outraConta]);
+});
+
+test("aviso de instalar no 1º passo (#320): botão ghost em elemento próprio depois da frase (coluna no CSS), sem estilo inline; só no passo 0; o tutorial devolve ao passo", async () => {
+  contaNova(); abrir("abertura");
+  const aviso = raiz.porClasse("pp-instalar")[0];
+  assert.ok(aviso, "sem o aviso de instalar no passo 0");
+  assert.match(texto(aviso), /Quer o Ciclo na tela de início\?.*Veja como instalar o app/);
+  const link = botao("Veja como instalar o app", aviso);
+  assert.ok(link.className.split(/\s+/).includes("botao") && link.className.split(/\s+/).includes("texto"));
+  const filhos = aviso.childNodes.filter((c) => c.nodeType === 1);
+  assert.equal(filhos.length, 2, "frase e botão são dois blocos");
+  assert.ok(filhos[0].className.includes("pp-instalar-t") && /Quer o Ciclo/.test(texto(filhos[0])), "a frase vem primeiro");
+  assert.equal(filhos[1], link, "o botão vem depois da frase, fora dela");
+  assert.match(readFileSync(join(WEB, "src/app.css"), "utf8"), /\.pp-instalar\{[^}]*flex-direction:column/, "o CSS empilha frase e botão");
+  assert.equal(link.getAttribute("href"), "#mais/instalar/primeiros-passos");
+  assert.ok(!aviso.todos().some((e) => e.hasAttribute("style")) && !aviso.hasAttribute("style"), "sem style inline");
+  abrir("objetivo");
+  assert.equal(raiz.porClasse("pp-instalar").length, 0, "só no 1º passo");
+});
+
+test("Pular por agora do tutorial volta aos Primeiros passos quando foi de lá que abriu, e a Mais nos outros casos (#320)", async () => {
+  for (const [parts, esperado] of [[["instalar", "primeiros-passos"], "#primeiros-passos"], [["instalar"], "#mais"]] as const) {
+    nav.loc.hash = `#mais/${parts.join("/")}`;
+    const r = document.createElement("div") as unknown as No;
+    M.render(M.h(M.Mais, { route: { screen: "mais", parts: [...parts], query: {} } }), r);
+    const pular = r.todos().find((e) => e.localName === "button" && texto(e) === "Pular por agora");
+    assert.ok(pular, "tutorial não abriu");
+    pular.click(); await tick();
+    assert.equal(nav.loc.hash, esperado);
+    M.render(null, r);
+  }
+});
+
+test("#481 LGPD: o rascunho de saúde dos Primeiros passos (ciclo:pp-rascunho e ciclo:pp) some ao sair e ao apagar a conta", async () => {
+  contaNova(); abrir("dores");
+  M.rascunhoPP.gravar({ weightKg: 70, sex: "f" });
+  localStorage.setItem("ciclo:pp", JSON.stringify({ step: "corpo", semDor: true }));
+  assert.ok(localStorage.getItem("ciclo:pp-rascunho"), "o rascunho existe antes");
+  M.limparNavegador();
+  assert.equal(localStorage.getItem("ciclo:pp-rascunho"), null, "rascunho de saúde ficou no aparelho");
+  assert.equal(localStorage.getItem("ciclo:pp"), null, "passo e 'Nenhuma dor' ficaram no aparelho");
+  assert.deepEqual(M.rascunhoPP.ler(), {});
+  // os dois caminhos que saem da conta passam por limparNavegador
+  const fonte = (f: string) => readFileSync(join(WEB, "src/screens/conta", f), "utf8");
+  assert.match(fonte("comum.tsx"), /export async function sair\(\)[\s\S]*?limparNavegador\(\)/, "Sair não limpa o aparelho");
+  assert.match(fonte("dados.tsx"), /api\("DELETE", "\/api\/account"[\s\S]*?limparNavegador\(\)/, "Apagar conta não limpa o aparelho");
 });

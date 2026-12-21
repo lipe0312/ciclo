@@ -46,6 +46,9 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
  * da conta) em todos, o espelho 2 com TODAS as tabelas em cada um, o perfil só no 1º, as mesmas contagens declaradas em todos
  * e a soma das linhas igual a elas (nenhuma linha some entre a produção e o staging). O erro é uma frase fixa.
  */
+/** #270 Tabelas que a produção antiga (ainda sem a tabela) não manda: ausente no lote e nas contagens = 0 linha. O staging é publicado
+ *  antes da produção, então a cópia semanal precisa aceitar o lote da versão anterior sem falhar. */
+const TABELAS_OPCIONAIS: readonly string[] = ["food_item"];
 export function juntarLotesEspelho(lotes: unknown[]):
   { ok: true; entrada: Record<string, unknown>; versao: number; impressao: string; contagens: Record<string, number> } | { ok: false; erro: string } {
   if (!Array.isArray(lotes) || lotes.length < 1) return { ok: false, erro: "export vazio" };
@@ -56,8 +59,9 @@ export function juntarLotesEspelho(lotes: unknown[]):
   const versao = p.versao as number, impressao = p.impressao;
   const pe = isObj(p.espelho) ? p.espelho : null;
   const contagens = pe && isObj(pe.contagens) ? pe.contagens : null;
-  if (!contagens || !ESPELHO_TABELAS.every((t) => Number.isInteger(contagens[t]) && (contagens[t] as number) >= 0)) return { ok: false, erro: "lote sem contagens" };
-  const assinatura = JSON.stringify(ESPELHO_TABELAS.map((t) => contagens[t]));
+  const cont = (c: Record<string, unknown>, t: string) => (c[t] === undefined && TABELAS_OPCIONAIS.includes(t) ? 0 : c[t]);
+  if (!contagens || !ESPELHO_TABELAS.every((t) => Number.isInteger(cont(contagens, t)) && (cont(contagens, t) as number) >= 0)) return { ok: false, erro: "lote sem contagens" };
+  const assinatura = JSON.stringify(ESPELHO_TABELAS.map((t) => cont(contagens, t)));
   const entrada: Record<string, unknown> = {};
   for (let i = 0; i < lotes.length; i++) {
     const l = lotes[i];
@@ -66,22 +70,22 @@ export function juntarLotesEspelho(lotes: unknown[]):
     if (l.versao !== versao || l.impressao !== impressao) return { ok: false, erro: "a conta mudou durante a cópia" };
     const e = l.espelho;
     if (!isObj(e) || e.formato !== ESPELHO_FORMATO) return { ok: false, erro: "lote sem espelho válido" };
-    if (!isObj(e.contagens) || JSON.stringify(ESPELHO_TABELAS.map((t) => (e.contagens as Record<string, unknown>)[t])) !== assinatura) return { ok: false, erro: "contagens diferentes entre lotes" };
+    if (!isObj(e.contagens) || JSON.stringify(ESPELHO_TABELAS.map((t) => cont(e.contagens as Record<string, unknown>, t))) !== assinatura) return { ok: false, erro: "contagens diferentes entre lotes" };
     if (i === 0) {
       for (const k of ["formato", "gerado_em", "versao_app", "user", "profile"]) entrada[k] = e[k];
     } else if (e.profile != null) return { ok: false, erro: "perfil fora do primeiro lote" };
     for (const t of ESPELHO_TABELAS) {
       if (t === "profile") continue;
-      const v = e[t];
+      const v = e[t] === undefined && TABELAS_OPCIONAIS.includes(t) ? [] : e[t];
       if (!Array.isArray(v)) return { ok: false, erro: "tabela faltando ou inválida no lote" };
       entrada[t] = [...((entrada[t] as unknown[] | undefined) ?? []), ...v];
     }
   }
   for (const t of ESPELHO_TABELAS) {
     const n = t === "profile" ? (entrada.profile != null ? 1 : 0) : (entrada[t] as unknown[]).length;
-    if (n !== contagens[t]) return { ok: false, erro: "linhas diferentes das contagens declaradas" };
+    if (n !== cont(contagens, t)) return { ok: false, erro: "linhas diferentes das contagens declaradas" };
   }
-  return { ok: true, entrada, versao, impressao, contagens: Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, contagens[t] as number])) };
+  return { ok: true, entrada, versao, impressao, contagens: Object.fromEntries(ESPELHO_TABELAS.map((t) => [t, cont(contagens, t) as number])) };
 }
 
 const MESES = ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."];
