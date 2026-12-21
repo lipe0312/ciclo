@@ -1,5 +1,5 @@
 // Home "Hoje" (#29), desde a #431 igual ao preview d01. Primeira dobra: saudação com o primeiro nome + data + avatar; o cartão de destaque
-// (anel "% do dia", treino de hoje e "Começar treino"); "Séries da semana"; as 4 métricas do dia (sono, proteína, água, kcal; o toque
+// (anel "Foco da semana", treino de hoje e "Começar treino"); "Séries da semana"; as 4 métricas do dia (sono, proteína, água, kcal; o toque
 // SEMPRE abre a folha); e o cartão Semana com a faixa dos dias. Abaixo, resumido (#525): UM aviso por vez (./avisos.tsx), Médias da semana (3 lado a lado) e
 // "O caminho até aqui" (barra, próximo marco e os marcos num "Ver") em vidro. Atalhos, Objetivo, lacunas, painel de comida, medidas, resumo do treino e o cartão do Chat saíram daqui
 // e moram nas próprias telas (pílula, Mais, #comida, #corpo, #treino/resumo, #chat). O lembrete do Diário entra no slot de avisos. Em tela larga, duas colunas sem buraco.
@@ -83,7 +83,7 @@ export default function Hoje() {
   // celular: uma coluna na ordem do preview (destaque, séries, 2×2, semana) e, abaixo, o resumido. Largo (#525): esquerda com destaque e séries,
   // direita com o 2×2 e a Semana (como o preview); o resumido (avisos, médias, caminho) corre embaixo, em 2 colunas.
   return <>{cab}{larga
-    ? <><div class="grid dash">{col([<Hero view={v} />, <SeriesSemana />])}{col([<Metricas view={v} />, <SemanaCartao />])}</div>
+    ? <><div class="grid dash">{col([<Hero view={v} />, <SeriesSemana view={v} />])}{col([<Metricas view={v} />, <SemanaCartao />])}</div>
       <div class="hm-resto">{col([avisos])}{(medias || caminho) && <div class="grid g2">{medias}{caminho}</div>}</div></>
-    : col([<Hero view={v} />, <SeriesSemana />, <Metricas view={v} />, <SemanaCartao />, avisos, medias, caminho])}</>;
+    : col([<Hero view={v} />, <SeriesSemana view={v} />, <Metricas view={v} />, <SemanaCartao />, avisos, medias, caminho])}</>;
 }

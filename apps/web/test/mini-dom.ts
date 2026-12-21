@@ -37,6 +37,12 @@ export class No {
   appendChild(n: No) { return this.insertBefore(n, null); }
   removeChild(n: No) { this.childNodes = this.childNodes.filter((c) => c !== n); n.parentNode = null; return n; }
   remove() { this.parentNode?.removeChild(this); }
+  cloneNode(deep = false): No {
+    const c = new No(this.nodeType, this.localName, this.namespaceURI);
+    c.attrs = { ...this.attrs }; c.data = this.data;
+    if (deep) for (const k of this.childNodes) c.appendChild(k.cloneNode(true));
+    return c;
+  }
   setAttribute(k: string, v: unknown) { this.attrs[k] = String(v); }
   getAttribute(k: string) { return k in this.attrs ? this.attrs[k] : null; }
   removeAttribute(k: string) { delete this.attrs[k]; }

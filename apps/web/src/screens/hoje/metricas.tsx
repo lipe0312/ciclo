@@ -94,10 +94,11 @@ export function Medias({ medias }: { medias: C.MediaCard[] }) {
   return <Cartao vidro tag="section" cls="hm-medias" aria-labelledby="hm-medias-t">
     <div class="row between wrapx" style="gap:8px"><h2 id="hm-medias-t">Médias da semana</h2><span class="small sub">últimos 7 dias</span></div>
     <div class="hm-med-g">{medias.map((m) => {
-      const b = C.boxDaMedia(m), v = m.media == null ? "—" : `${num(m.id, m.media)} ${m.unidade}`;
+      // #607 semana de calendário sem registro: mostra a média das últimas semanas que têm registro (até 4), rotulada "sua média" (nunca "—" quando já houve histórico)
+      const b = C.boxDaMedia(m), hist = m.naSemana === null && m.historico != null, val = hist ? m.historico : m.media, v = val == null ? "—" : `${num(m.id, val)} ${m.unidade}`;
       return <button type="button" key={m.id} class="hm-med" aria-haspopup="dialog" onClick={(e) => abrirMetrica(m.id, e.currentTarget)}
-        aria-label={`${m.nome}: média ${v}. ${b && m.media != null ? b.dica.texto : m.vazio.texto}. Abrir detalhe`}>
-        <span class="small sub">{m.nome}</span><b class="num">{v}</b></button>;
+        aria-label={`${m.nome}: ${hist ? "sua média das últimas semanas" : "média"} ${v}. ${hist ? "Sem registro nesta semana" : b && m.media != null ? b.dica.texto : m.vazio.texto}. Abrir detalhe`}>
+        <span class="small sub">{m.nome}</span><b class="num">{v}</b>{hist && <span class="small sub">sua média</span>}</button>;
     })}</div>
   </Cartao>;
 }
