@@ -7,6 +7,7 @@ export { ComEsqueleto, Esqueleto, Revela, type FormaEsqueleto } from "./esquelet
 export type { AcaoEstado, TipoEstado } from "./estado.tsx";
 export { Toast, toast } from "./toast.tsx";
 export type { AcaoToast, OpcoesToast } from "./toast.tsx";
+export { Faixa as FaixaAviso } from "./faixa-aviso.tsx";
 export { Faixa, showFaixa, hideFaixa, setFaixaRerender } from "../faixa/index.tsx";
 export { erroHumano, textoDoErro, SEM_REDE } from "./texto.ts";
 export { logDev } from "./log.ts";

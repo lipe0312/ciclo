@@ -6,10 +6,8 @@ import { C, S, today } from "../store/index.ts";
 import { D, soAgua, bootDiario, hojeDiario, recapPendente, respostaTreino, responderTreino, snooze } from "../diario/estado.ts";
 import { diaDe, garantirSemana } from "../../screens/semana/estado.ts";
 import { go } from "../roteador/index.ts";
-import { Icon } from "../ui/index.tsx";
 import { hourNow } from "../store/regras.ts";
-import "./lembrete.css";
-import { Botao } from "../ui/botao.tsx";
+import { Faixa } from "../aviso/faixa-aviso.tsx";
 
 let booted = false;
 /** Abre o Diário uma vez por sessão (marca a abertura e carrega 35 dias). A casca chama ao montar: o Diário, a Hoje e a Evolução
@@ -30,15 +28,9 @@ export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
   if (!r || location.hash.split("?")[0] === r.href) return null; // já está na tela que a faixa abriria
   if (r.kind === "recap" && naTelaDoDiario(location.hash)) return null; // no Diário o cartão do recap já aparece no topo
   if (C.lembreteJaNaTela(r, location.hash.split("?")[0], D.sel, hoje)) return null; // #527 o check-in/checkout daquele MESMO dia já está na tela do Diário
-  if (r.kind === "treinar") return <div class="lembrete-diario" role="status">
-    <Icon id="dumb" />
-    <span class="ld-link">{r.text}</span>
-    <Botao cls="ld-sim" onClick={() => { responderTreino("sim", hoje); go(r.href); }}>Sim</Botao>
-    <Botao v="texto" cls="ld-later" onClick={() => { responderTreino("nao", hoje); go("#comida"); }}>Não</Botao>
-  </div>;
-  return <div class="lembrete-diario" role="status">
-    <Icon id={r.kind === "recap" ? "cal" : "book"} />
-    <a href={r.href} class="ld-link">{r.text}<Icon id="arrow" /></a>
-    <Botao v="texto" cls="ld-later" onClick={snooze}>Mais tarde</Botao>
-  </div>;
+  // #608 a faixa única (lib/aviso): o mesmo texto e as mesmas regras; "Mais tarde" virou o × (o nome acessível é o mesmo)
+  if (r.kind === "treinar") return <Faixa icone="dumb" texto={r.text} acoes={[
+    { rotulo: "Sim", onClick: () => { responderTreino("sim", hoje); go(r.href); } },
+    { rotulo: "Não", onClick: () => { responderTreino("nao", hoje); go("#comida"); } }]} />;
+  return <Faixa icone={r.kind === "recap" ? "cal" : "book"} texto={r.text} href={r.href} dispensar={{ rotulo: "Mais tarde", fn: snooze }} />;
 }

@@ -462,8 +462,6 @@ a.sec{color:inherit;text-decoration:none}
 .sobre-card .link44,.link44.tx{display:inline;min-height:0;padding:0;position:relative}
 /* #244 o ::after cobre a caixa de conteúdo (~16 px): 14 px por lado fecham 44 px */
 .sobre-card .link44::after,.link44.tx::after{content:"";position:absolute;inset:-15px -2px}
-.note-checkup{margin-bottom:var(--sp-3b)}
-.note-checkup-a{gap:var(--sp-2);margin-top:var(--sp-3)}
 /* #63 chips/opções desmarcados pulsam de leve nas primeiras visitas, até o 1º toque. O @media global de reduced-motion também desliga. */
 @media (prefers-reduced-motion:no-preference){
   .pulsa .chip[aria-pressed="false"],.pulsa .opt[aria-pressed="false"],.pulsa .eq[aria-pressed="false"]{animation:pulso var(--dur-pulso) var(--ease) infinite}

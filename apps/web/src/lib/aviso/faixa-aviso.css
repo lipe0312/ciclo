@@ -1,0 +1,30 @@
+/* #608 Faixa do aviso da Hoje: cartão sólido (nada de vidro sobre vidro), ícone solto, texto, ação em texto e ×. Só tokens do app.css.
+   Entra por mola (--mola-abre, só transform/opacity), sai mais curto (--mola-sai) recolhendo a altura. Reduzir movimento: fade curto, sem mola.
+   A troca de um aviso para o próximo vem do slot da Hoje: o seguinte sai de display:none e a animação de entrada roda de novo. */
+.fav-w{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows var(--t-sai) var(--mola-sai),opacity calc(var(--t-sai) * .6) cubic-bezier(.4,0,1,1)}
+.fav-c{min-height:0;padding-bottom:var(--sp-3)}
+.fav{position:relative;display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--sp-2);min-height:var(--alvo);padding:0 var(--alvo) 0 var(--sp-3);border-radius:var(--r);background:var(--sup);border:1px solid var(--borda);box-shadow:var(--borda-luz),var(--sombra-1);color:var(--txt);
+  animation:fav-entra calc(var(--t-abre) * .7) var(--mola-abre) both}
+.fav:not(:has(.fav-x)){padding-right:var(--sp-3)}
+.fav-m{flex:1 1 220px;min-width:0;display:flex;align-items:center;gap:var(--sp-2b)}
+.fav-i{flex:none;color:var(--acc)}
+.fav-atencao .fav-i{color:var(--st-atencao,var(--warn))}
+.fav-t{min-width:0;padding:var(--sp-2) 0;font-size:14px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.fav-l{display:flex;align-items:center;min-height:var(--alvo);padding:0;color:var(--txt);text-decoration:none}
+.fav-l:focus-visible{outline:3px solid var(--foco);outline-offset:2px;border-radius:var(--r-6)}
+.fav-a{flex:none;display:flex;align-items:center;margin-left:auto}
+.fav-x{position:absolute;top:0;right:0;background:none;border-color:transparent;color:var(--sub)}
+/* 390 px: a ação desce para baixo do texto (alinhada ao texto, depois do ícone) em vez de espremê-lo */
+.fav-ac .fav-a{margin-left:calc(20px + var(--sp-2b) - var(--sp-3))}
+@media (min-width:600px){.fav-ac .fav-a{margin-left:auto}}
+@keyframes fav-entra{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+/* dispensar: recolhe a altura (mais curto que a entrada); enquanto sai, nada mais recebe toque */
+.fav-w.sai{grid-template-rows:0fr;opacity:0;pointer-events:none}
+.fav-w.sai>.fav-c{overflow:hidden}
+@media (prefers-reduced-motion:reduce){
+  /* a regra global desliga transition/animation com !important: aqui só o fade, sem mola nem transform (a especificidade maior vence) */
+  .fav{animation:fav-fade 150ms linear both!important}
+  .fav-w{transition:opacity 150ms linear!important}
+  .fav-w.sai{grid-template-rows:1fr}
+}
+@keyframes fav-fade{from{opacity:0}to{opacity:1}}
