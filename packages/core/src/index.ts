@@ -61,6 +61,8 @@ export * from "./saude-avisos.ts";
 export * from "./semana-gerador.ts";
 export * from "./comeco.ts";
 export * from "./treino-gerado.ts";
+export * from "./historico-geracao.ts"; // #604 histórico resumido para o gerador profundo
+export * from "./treino-profundo.ts"; // #604 gerar treino profundo + as 6 etapas (contrato do modal)
 export * from "./exercicio-personalizado.ts";
 export * from "./medida.ts";
 export * from "./treino-do-dia.ts";

@@ -14,6 +14,10 @@ import type { Dow, Split } from "./semana.ts";
 import { MAX_PRIORITIES } from "./prioridades.ts";
 import { avisosSaude } from "./saude-avisos.ts";
 import type { AvisoSaude } from "./saude-avisos.ts";
+import { FATOR_PAUSA, bonusHistorico } from "./historico-geracao.ts";
+import type { HistoricoGeracao } from "./historico-geracao.ts";
+import { METODOS } from "./contexto-metodo.ts";
+import type { GoalId } from "./contexto-metodo.ts";
 
 type Sexo = "m" | "f";
 export type { AvisoSaude } from "./saude-avisos.ts";
@@ -36,6 +40,12 @@ export interface PerfilGerador {
   saude?: AvisoSaude[];
   /** #105 alvo semanal por músculo já com a progressão e o deload da semana (weekProgression); sem ele, weeklyTargets */
   alvos?: Partial<Record<MuscleId, number>>;
+  /** #604 histórico resumido (historicoGeracao): base da IA e da pessoa, ranking, pulos e volta de pausa */
+  historico?: HistoricoGeracao;
+  /** #604 objetivo do onboarding (goal.id): o volume semanal sai do método do objetivo (contexto-metodo.ts) */
+  objetivo?: GoalId | string | null;
+  /** #604 semente da semana (sementeDe): desempata opções quase iguais; sem ela, a ordem do catálogo */
+  semente?: string;
 }
 export type MotivoFora = "aparelho" | "dor" | "variedade" | "tempo";
 export interface DiaGerado { dow: Dow; split: Split; itens: PlanItem[] }
@@ -126,16 +136,43 @@ function divisoes(dias: Dow[], prioridades: MuscleId[]): Split[] {
   return dias.map((_, i) => (i % 2 ? g1 : g0));
 }
 
-/** Opções do gerador para o músculo, já na ordem de preferência do app (candidates). */
+// #604 padrões de movimento dos exercícios da base (IA ou editados à mão), uma vez por histórico
+const PADROES_BASE = new WeakMap<HistoricoGeracao, Set<string>>();
+function padroesBase(h: HistoricoGeracao | undefined): Set<string> {
+  if (!h) return new Set();
+  let s = PADROES_BASE.get(h);
+  if (!s) {
+    s = new Set(Object.entries(h.base).filter(([, b]) => b.manual || b.ia).map(([id]) => exDe(id)).filter(Boolean).map((e) => padraoDe(e!)));
+    PADROES_BASE.set(h, s);
+  }
+  return s;
+}
+
+/** Opções do gerador para o músculo, já na ordem de preferência do app (candidates). #604 com histórico ou semente, a ordem
+ *  soma o bônus do histórico (base da IA/da pessoa, ranking, pulos) e a semente; o fixado ("sempre") fica na frente. */
 function opcoes(m: MuscleId, p: PerfilGerador, equip: string[], comDor = true) {
-  return candidates(m, {
+  const cs = candidates(m, {
     equipment: equip, pains: comDor ? p.dores ?? [] : [], avoid: p.evitar, prefs: p.prefs, pinned: p.pinned, familiar: p.familiar,
-  }).filter((c) => !c.blockedByPain && !ISOMETRICOS.includes(c.ex.id) && !(c.ex.fam && DONO_FAMILIA[c.ex.fam] !== m)).map((c) => c.ex);
+  }).filter((c) => !c.blockedByPain && !ISOMETRICOS.includes(c.ex.id) && !(c.ex.fam && DONO_FAMILIA[c.ex.fam] !== m));
+  if (!p.historico && !p.semente) return cs.map((c) => c.ex);
+  const pb = padroesBase(p.historico);
+  return cs.map((c, i) => ({ ex: c.ex, i, s: c.score + bonusHistorico(c.ex.id, padraoDe(c.ex), p.historico, pb, p.semente) + (p.pinned?.[m] === c.ex.id ? 100 : 0) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.ex);
+}
+
+/** Alvo semanal sem `alvos`: weeklyTargets; #604 com objetivo, dentro da faixa do método (prioridade) ou só manter (demais);
+ *  na volta de uma pausa, FATOR_PAUSA (nunca abaixo de 4). */
+function alvoBase(m: MuscleId, p: PerfilGerador, prioridades: MuscleId[]): number {
+  let t = weeklyTargets(p.nivel, prioridades)[m];
+  const met = typeof p.objetivo === "string" && Object.hasOwn(METODOS, p.objetivo) ? METODOS[p.objetivo as GoalId] : null;
+  if (met) t = prioridades.includes(m) ? Math.min(met.volume.prioridade[1], Math.max(met.volume.prioridade[0], t)) : Math.min(t, Math.max(4, met.volume.manter));
+  if (p.historico?.pausa) t = Math.max(4, Math.round(t * FATOR_PAUSA));
+  return t;
 }
 
 const alvoDe = (m: MuscleId, p: PerfilGerador, prioridades: MuscleId[], sexo: Sexo) => {
   const a = p.alvos?.[m];
-  const t = typeof a === "number" && Number.isFinite(a) ? Math.max(0, Math.round(a)) : weeklyTargets(p.nivel, prioridades)[m];
+  const t = typeof a === "number" && Number.isFinite(a) ? Math.max(0, Math.round(a)) : alvoBase(m, p, prioridades);
   return Math.min(VOLUME_TETO[sexo], sexo === "f" ? Math.round(t * FATOR_VOLUME_F) : t);
 };
 
