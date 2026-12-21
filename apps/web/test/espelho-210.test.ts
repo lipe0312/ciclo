@@ -63,6 +63,6 @@ test("#215 resumo: chave desconhecida em minúsculas não aparece", () => {
 test("#302 espelho-regras importa o subpath @ciclo/core/espelho, nunca o barrel @ciclo/core", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../src/screens/conta/espelho-regras.ts", import.meta.url), "utf8");
-  assert.ok(/from "@ciclo\/core\/espelho"/.test(src));
-  assert.ok(!/from "@ciclo\/core"/.test(src), "barrel importado");
+  assert.ok(/from\s*["']@ciclo\/core\/espelho["']/.test(src));
+  assert.ok(!/(?:from\s*|import\s*\(?\s*)["']@ciclo\/core["']/.test(src), "barrel importado");
 });

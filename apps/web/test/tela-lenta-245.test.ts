@@ -17,7 +17,7 @@ before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-245-"));
   const out = join(dir, "m.mjs");
   await build({
-    stdin: { contents: `export { telaLenta } from "./src/lib/tela-lenta/index.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
+    stdin: { contents: `export { telaLenta } from "./src/lib/tela-lenta/index.tsx"; export { setPodeRecarregar } from "./src/lib/tela-lenta/recarga.ts"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
   });
@@ -98,24 +98,28 @@ test("trocar a rota com a tela em erro reinicia a tentativa", async () => {
   } finally { g.addEventListener = add; g.removeEventListener = rem; }
 });
 
-// #326 aba com HTML antigo: o chunk não existe mais; "Tentar de novo" com sinal recarrega a página em vez de pedir o mesmo arquivo.
-test("chunk que sumiu: Tentar de novo recarrega a página (com sinal); sem sinal não recarrega", async () => {
+// #326 aba com HTML antigo: o chunk não existe mais; o toque passa pela mesma guarda da recarga automática (#506).
+test("chunk que sumiu: o toque recarrega pela guarda; com treino em andamento ou edição não recarrega e o erro volta", async () => {
   const g = globalThis as any;
-  const antes = g.location;
+  const antesLoc = g.location, antesSt = g.sessionStorage;
   let recargas = 0;
-  g.location = { ...(antes ?? {}), reload: () => { recargas++; } };
+  const mem = new Map<string, string>();
+  g.document.querySelectorAll = () => []; // sem campo editado
+  g.location = { ...(antesLoc ?? {}), reload: () => { recargas++; } };
+  g.sessionStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); } };
   try {
+    M.setPodeRecarregar(() => false); // treino em andamento / edição ativa
     const Lenta = M.telaLenta(() => Promise.reject(new Error("chunk sumiu")));
     const raiz = document.createElement("div") as unknown as No;
     M.render(M.h(Lenta, {}), raiz);
     await espera(250);
-    const r0 = recargas; // a recarga automática (#506) tem guarda própria; aqui só conta o toque
     raiz.porClasse("botao")[0].click();
-    await espera(100);
-    assert.equal(recargas, r0 + 1, "o toque recarregou a página");
-    Object.defineProperty(g.navigator, "onLine", { value: false, configurable: true });
+    await espera(250);
+    assert.equal(recargas, 0, "guarda recusou: não recarrega");
+    assert.ok(texto(raiz).includes("Não deu para abrir esta tela"), "o erro volta na tela");
+    M.setPodeRecarregar(() => true);
     raiz.porClasse("botao")[0].click();
-    await espera(100);
-    assert.equal(recargas, r0 + 1, "sem sinal não recarrega");
-  } finally { g.location = antes; Object.defineProperty(g.navigator, "onLine", { value: true, configurable: true }); }
+    await espera(250);
+    assert.equal(recargas, 1, "guarda liberou: 1 recarga só (sem duplicar)");
+  } finally { M.setPodeRecarregar(() => true); g.location = antesLoc; g.sessionStorage = antesSt; }
 });

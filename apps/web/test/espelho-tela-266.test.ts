@@ -13,12 +13,13 @@ const WEB = join(import.meta.dirname, "..");
 instalarNavegador("#conta");
 const chamadas: string[] = [];
 let exigirFaceId = false;
+let reauth: Promise<void> = Promise.resolve();
 (globalThis as any).fetch = async (path: string, init: RequestInit = {}) => {
   chamadas.push(`${init.method ?? "GET"} ${path}`);
   if (path === "/api/health") return Response.json({ ambiente: "staging" });
   if (path === "/api/dev/espelho" && init.method === "DELETE" && exigirFaceId) { exigirFaceId = false; return Response.json({ code: "reauth" }, { status: 403 }); }
   if (path === "/auth/reauth/options") return Response.json({ challengeId: "c1", options: { challenge: "AAAA", allowCredentials: [] } });
-  if (path === "/auth/reauth") return Response.json({ ok: true });
+  if (path === "/auth/reauth") { await reauth; return Response.json({ ok: true }); }
   return Response.json({ ok: true });
 };
 
@@ -99,11 +100,16 @@ test("#302 o servidor pediu Face ID: ele é feito antes de repetir o DELETE", as
   (globalThis as any).navigator.credentials = { get: async () => ({ id: "x", type: "public-key", response: { clientDataJSON: new ArrayBuffer(1), authenticatorData: new ArrayBuffer(1), signature: new ArrayBuffer(1), userHandle: null } }) };
   try {
     chamadas.length = 0; exigirFaceId = true;
+    let soltar!: () => void; reauth = new Promise<void>((r) => { soltar = r; });
     const r = await montar();
     botao(r, /Limpar espelho do staging/)!.click(); await tick();
     agora += 500;
     botao(r, /Confirmar limpeza/)!.click();
+    for (let i = 0; i < 20 && !chamadas.includes("POST /auth/reauth"); i++) await tick();
+    await tick(); await tick();
+    assert.equal(apagou(), 1, "reauth ainda não resolveu: o 2º DELETE não pode ter saído");
+    soltar();
     for (let i = 0; i < 20 && apagou() < 2; i++) await tick();
     assert.deepEqual(chamadas.filter((c) => c !== "GET /api/health"), ["DELETE /api/dev/espelho", "POST /auth/reauth/options", "POST /auth/reauth", "DELETE /api/dev/espelho"]);
-  } finally { Date.now = real; delete (globalThis as any).navigator.credentials; }
+  } finally { Date.now = real; reauth = Promise.resolve(); delete (globalThis as any).navigator.credentials; }
 });

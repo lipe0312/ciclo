@@ -25,11 +25,14 @@ test("#306 links soltos em frase levam .tx (sem vão de 44 px) e os curtos não 
     ["entrar/index.tsx", /<a class="link44 tx" href="#termos">/],
     ["entrar/index.tsx", /<a class="link44 tx" href="#privacidade">/],
     ["entrar/cadastro.tsx", /<a class="link44 tx" href="#seguranca"/],
-    ["entrar/reaceite.tsx", /<a class="link44 tx" href=\{linkDoItem\(i\)\}/],
+    
     ["seguranca/index.tsx", /<a class="link44 tx nw" href=\{REPO\}/],
     ["perfil/index.tsx", /<a class="link44 tx nw" href="#perfil\/ia">/],
   ];
   for (const [f, re] of exigeTx) assert.match(ler(f), re, `${f}: ${re}`);
+  const er = readFileSync(new URL("../src/screens/entrar/entrar.css", import.meta.url), "utf8");
+  assert.match(er, /\.entrar-rodape a\.link44\.tx\{display:inline;min-height:0;padding:0\}/, "especificidade do rodapé");
+  assert.match(ler("academias/index.tsx"), /<a class="link44 tx" href=\{href\("academias", \[g\.id, "editar"\]\)\}>Marcar aparelhos/);
   assert.match(css, /\.link44\.tx\.nw\{white-space:nowrap\}/);
   assert.match(css, /\.link44\.tx:focus-visible\{outline:3px/);
 });

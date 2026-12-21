@@ -4,6 +4,7 @@
 .entrar-vagas p{margin:2px 0 0}
 .entrar-rodape{text-align:center;margin-top:8px}
 .entrar-rodape a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
+.entrar-rodape a.link44.tx{display:inline;min-height:0;padding:0}
 .cad-form{display:flex;flex-direction:column;gap:12px}
 .cad-form h1{outline:none;font-size:clamp(24px,6vw,30px);margin:0}
 .cad-form .f{margin-bottom:-6px}
