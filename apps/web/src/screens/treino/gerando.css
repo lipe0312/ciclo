@@ -2,6 +2,8 @@
    as da Onda (molas.css: --mola-grafico enche, --mola-press bate); vidro só na folha (camada de controle), o resto é superfície sólida.
    Reduzir movimento e Econômico: sem mola nem laço, só esmaecer. */
 .gd-folha{display:flex;flex-direction:column;min-height:min(34rem,78dvh)}
+/* no computador a alça some e o cabeçalho colava na borda: o respiro que a alça dá em 390 (21 px) vem do token */
+@media (min-width:720px){.gd-folha{padding-top:var(--sp-4)}}
 .gd-etapas{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:grid;gap:var(--sp-3)}
 .gd-pe{margin-top:auto;padding-top:var(--sp-3)}
 .gd-nota{margin-bottom:var(--sp-2)}

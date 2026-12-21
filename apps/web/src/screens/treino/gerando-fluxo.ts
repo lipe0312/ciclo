@@ -6,8 +6,8 @@ import { textoDoErro } from "../../lib/aviso/texto.ts";
 
 export const MIN_ETAPA_MS = 800;
 export const MIN_PRONTO_MS = 600;
-/** Depois do check da última etapa, o tempo de ver "Tudo pronto" antes de a folha sair. */
-export const FIM_MS = 350;
+/** Depois do check da última etapa, o tempo de ver "Tudo pronto" (check final + anel completo) antes de a folha sair. */
+export const FIM_MS = 900;
 export const ERRO_GERAR = "Não deu para gerar agora. Tente de novo.";
 export interface Etapa { id: string; titulo: string; achado: string }
 export type FaseGeracao = "gerando" | "pronto" | "erro";

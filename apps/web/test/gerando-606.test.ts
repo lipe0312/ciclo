@@ -44,7 +44,7 @@ test("sem resposta a etapa de agora segue viva: nada agendado, nenhuma etapa adi
   assert.ok(t.ger.estado.etapas.every((e: any) => e.achado === ""));
 });
 
-test("as 6 etapas saem em ordem, cada uma fica o mínimo (0,8 s; 0,6 s a última) e a folha só sai depois do check final", async () => {
+test("as 6 etapas saem em ordem, cada uma fica o mínimo (0,8 s; 0,6 s a última; Tudo pronto fica 0,9 s) e a folha só sai depois do check final", async () => {
   const t = montar(() => Promise.resolve(RESPOSTA));
   t.ger.iniciar(); await tick();
   assert.deepEqual(t.ger.estado.etapas.map((e: any) => e.id), IDS);
@@ -52,7 +52,7 @@ test("as 6 etapas saem em ordem, cada uma fica o mínimo (0,8 s; 0,6 s a última
   assert.equal(t.ger.estado.etapas[2].achado, "Achado 3");
   const tempos: number[] = [], vistas: number[] = [];
   while (t.esperas.length) { tempos.push(t.dispara()); vistas.push(t.ger.estado.feitas); }
-  assert.deepEqual(tempos, [800, 800, 800, 800, 800, 600, 350]);
+  assert.deepEqual(tempos, [800, 800, 800, 800, 800, 600, 900]);
   assert.deepEqual(vistas, [1, 2, 3, 4, 5, 6, 6], "uma etapa por vez, na ordem");
   assert.ok(tempos.reduce((a, b) => a + b, 0) >= 4800, "com a resposta na hora, leva ~5 s para ler");
   assert.deepEqual(t.log, ["pendente:true", "adotar:7", "pendente:false", "fechar", "cascata"], "a semana nova só entra no fim; a folha fecha e o treino entra em cascata");
