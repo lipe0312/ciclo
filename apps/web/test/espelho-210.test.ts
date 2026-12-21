@@ -59,3 +59,10 @@ test("#215 corpo sanitizado acima de 2 MB: vai em lotes por tabela (cada um ≤ 
 test("#215 resumo: chave desconhecida em minúsculas não aparece", () => {
   assert.equal(resumoEspelho({ linhas: { fulano: 3, food_log: 2 } }), "Espelho carregado: food_log 2");
 });
+
+test("#302 espelho-regras importa o subpath @ciclo/core/espelho, nunca o barrel @ciclo/core", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/screens/conta/espelho-regras.ts", import.meta.url), "utf8");
+  assert.ok(/from\s*["']@ciclo\/core\/espelho["']/.test(src));
+  assert.ok(!/(?:from\s*|import\s*\(?\s*)["']@ciclo\/core["']/.test(src), "barrel importado");
+});

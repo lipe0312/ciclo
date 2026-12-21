@@ -101,7 +101,7 @@ function Lugar({ g }: { g: Gym }) {
         <p class="small sub" style="margin:0 0 var(--sp-2)">Toque em um aparelho para ver os exercícios que usam.</p>
         {eqs.length ? <nav class="lug-aps" aria-label="Aparelhos">{eqs.map((e) => { const n = midiaDoAparelho(g.id, e.id).length; return <Linha key={e.id} cls="lug-ap" href={href("academias", [g.id, "aparelho", e.id])}
           icone={<FotoAparelho eq={e} w={64} h={48} />} titulo={e.nm} sub={C.MIDIA_APARELHO_ATIVA && n > 0 ? `${n} mídia(s)` : undefined} />; })}</nav>
-          : <p class="small sub">Nenhum aparelho marcado. <Botao v="texto" href={href("academias", [g.id, "editar"])}>Marcar aparelhos</Botao></p>}</Painel>
+          : <p class="small sub">Nenhum aparelho marcado. <a class="link44 tx" href={href("academias", [g.id, "editar"])}>Marcar aparelhos</a></p>}</Painel>
     </div>
     <div class="lug-fim"><Botao v="perigo" onClick={() => abrirApagar(g)}><Icon id="x" />Apagar este lugar</Botao></div></>;
 }

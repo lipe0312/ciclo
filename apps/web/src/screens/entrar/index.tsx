@@ -112,7 +112,7 @@ export default function Entrar({ route }: { route: Route }) {
   if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde key={codigoConvite} carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
-  const rodape = <p class="entrar-rodape small sub"><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></p>;
+  const rodape = <p class="entrar-rodape small sub"><a class="link44 tx" href="#termos">Termos</a> · <a class="link44 tx" href="#privacidade">Privacidade</a></p>;
   const marca = !largo && <Marca cls="en-marca" />;
   const errou = (tipo: "padrao" | "google") => erro && onde === tipo && <ErroEn id={`er-${tipo}`}>{erro}</ErroEn>;
   const ir = (m: Modo) => () => { setErro(""); setErroCampo(""); setModo(m); };

@@ -28,8 +28,11 @@ export function telaLenta<P extends object>(load: () => Mod<P>, opts: { rodape?:
       addEventListener("hashchange", volta);
       return () => removeEventListener("hashchange", volta);
     }, [falhou]);
+    // #326 aba com HTML antigo: o toque pede o módulo de novo; se o chunk sumiu, o preload() chama recarregarPorChunk(), com as mesmas guardas
+    // (treino em andamento, campo editado, limites por janela e por aba). Se a guarda recusar, o erro volta na tela.
+    const tentar = () => { setFalhou(false); preload().then(() => setOk((n) => n + 1), () => setFalhou(true)); };
     if (Comp) return <Comp {...props} />;
-    if (falhou) return <><EstadoLento tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setFalhou(false) }}>
+    if (falhou) return <><EstadoLento tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: tentar }}>
       {navigator.onLine ? "Não deu para abrir esta tela." : "Esta tela ainda não foi guardada no aparelho. Abra de novo com sinal."}</EstadoLento>
       {opts.rodape && <p class="tiny sub" style="text-align:center">{opts.rodape}</p>}</>;
     return <Esqueleto />;
