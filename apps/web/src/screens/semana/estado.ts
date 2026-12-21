@@ -5,7 +5,7 @@ import { S, adotarTreinoDeHoje, commit, monday, today } from "../../lib/store/in
 import { SERVER, api, ehContaAdmin, HttpError } from "../../lib/api/index.ts";
 import { avisarErro, toast } from "../../lib/aviso/index.tsx";
 import { lsGet, lsSet } from "../../lib/util.ts";
-import { textoDoErro } from "../../lib/aviso/texto.ts";
+import { SEM_REDE, textoDoErro } from "../../lib/aviso/texto.ts";
 // #82 a demonstração (planWeek, weekView… no navegador) só baixa no ?demo: fora do JS inicial do servidor
 const carregarDemo = () => import("./demo.ts").then((m) => m.demo);
 
@@ -95,9 +95,26 @@ async function rodar(f: () => Promise<{ week: Semana | null }>, ok: string) {
 export const acaoDia = (date: string, body: { action: string; opts?: C.DayOpts; to?: string; resposta?: string }, ok = "Semana reorganizada") =>
   rodar(() => (SERVER ? api("POST", `/api/week/day/${date}`, { ...body, today }) : carregarDemo().then((d) => d.acao(date, body))), ok);
 
-/** #108 "Gerar treino" num dia sem treino: só por toque. Sai na hora (gerador validado) com "revisão da IA pendente". */
-export const gerarTreino = (date: string) =>
-  rodar(() => (SERVER ? api("POST", `/api/week/day/${date}/gerar-treino`, { today }) : carregarDemo().then((d) => d.gerarTreino(date))), "Treino gerado · revisão da IA pendente");
+/** #606 Dias com a geração em curso (modal "Gerando seu treino" aberto ou fechado com "Continuar usando o app"). As telas do dia o leem
+ *  para mostrar "gerando" no lugar do botão; a semana nova só entra quando a geração termina de ser mostrada. */
+const emGeracao = new Set<string>();
+export const gerandoEm = (date: string) => emGeracao.has(date);
+
+/** #108/#606 "Gerar treino" e "Gerar outro treino": abrem o modal com as 6 etapas reais. Todo o pedido vive no chunk do modal (./treino/gerando.tsx),
+ *  que baixa na 1ª vez; aqui ficam só o que as telas leem na hora (`gerandoEm`) e a ponte para a semana. */
+export const gerarTreino = (date: string): Promise<boolean> => comModal((m) => m.gerarTreinoDoDia(date));
+export const gerarOutroTreino = (date: string, opts: C.DayOpts, depois?: () => void): Promise<boolean> => comModal((m) => m.gerarOutroTreino(date, opts, depois));
+async function comModal(f: (m: typeof import("../treino/gerando.tsx")) => Promise<boolean>): Promise<boolean> {
+  const m = await import("../treino/gerando.tsx").catch(() => null);
+  if (!m) { avisarErro(SEM_REDE); return false; }
+  return f(m);
+}
+/** Ponte usada pelo modal: a semana nova entra, e o dia sai (ou entra) de "gerando". */
+export const pontes = {
+  adotar: (week: unknown) => { if (week) { pedidoSemana++; falha = null; vazio = null; set(week as Semana); } },
+  pendente: (date: string, on: boolean) => { if (on) emGeracao.add(date); else emGeracao.delete(date); commit(); },
+  demo: carregarDemo,
+};
 
 /** #108/#121 O treino de um dia é sempre o da semana (fonte única). Dia sem treino não tem plano (nada é gerado ao abrir). */
 export const planoDoDia = (d: Dia): C.DayPlan | null => C.treinoDoDia({ days: [d] }, d.date);

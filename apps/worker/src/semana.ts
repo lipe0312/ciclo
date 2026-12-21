@@ -329,7 +329,8 @@ function geracao(o: Record<string, unknown>): Pick<DayOpts, "ocupados" | "estilo
 
 const ACTIONS = ["gerar", "outro", "mover", "trocar", "folga", "treino", "extra", "manter", "falta"] as const;
 /** Ações num dia: trocar a geração, mover, trocar com outro, folga/treino/extra, manter (sem compensatório) e responder falta. */
-export async function dayAction(env: Env, uid: string, d: string, b: Record<string, unknown>, o: { manual?: boolean } = {}) {
+export async function dayAction(env: Env, uid: string, d: string, b: Record<string, unknown>,
+  o: { manual?: boolean; gerarDia?: (day: string, today: string, opts: DayOpts) => Promise<DayPlan> } = {}) {
   const day = date(d);
   const c = await ready(env, uid, date(b.today, "today"));
   const action = oneOf(b.action, "action", ACTIONS);
@@ -361,6 +362,12 @@ export async function dayAction(env: Env, uid: string, d: string, b: Record<stri
     overrides = r.overrides;
     // #121 gerar o dia de novo substitui o treino salvo nele (o da IA sempre; o feito à mão só pelo toque da pessoa no app)
     if (action === "gerar" || action === "outro") fora = substituir(c, salvosSubstituidos({ tipo: "dia", date: day }, c.fixed, c, { manual: o.manual !== false }));
+    // #605 "Gerar outro": o gerador profundo grava o dia (com as respostas já validadas) e a semana nova já nasce com ele
+    if (action === "outro" && o.gerarDia) {
+      const plan = await o.gerarDia(day, c.today, (overrides[day]?.opts ?? {}) as DayOpts);
+      c.fixed = { ...c.fixed, [day]: { plan, source: "claude" } };
+      fora = fora.filter((x) => x !== day);
+    }
   }
   const s = await generate(env, c, overrides, false);
   await persist(env, c, s, source, action !== "falta", apagarSalvos(env, uid, fora));

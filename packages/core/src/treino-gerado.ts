@@ -8,6 +8,7 @@ import type { DiaGerado, PerfilGerador, SemanaGerada, Violacao } from "./gerador
 import { resumirDia } from "./plan-day.ts";
 import type { DayPlan, RevisaoTreino } from "./plan-day.ts";
 import { DOWS } from "./semana.ts";
+import { CODIGOS_SEMANAIS } from "./historico-geracao.ts";
 import type { Dow, Split } from "./semana.ts";
 
 export const ACAO_REVISAR_TREINO = "revisar_treino";
@@ -70,7 +71,15 @@ export function revisarTreinoDia(g: TreinoGerado, itensIA: unknown): { dia: DiaG
   if (itensIA == null) return { dia: g.dia, fonte: "deterministica", violacoes: [] };
   if (!Array.isArray(itensIA)) return { dia: g.dia, fonte: "deterministica", violacoes: [{ codigo: "formato", msg: "itens: lista de {id, sets}" }] };
   const resposta = { dias: compactarSemana(g.semana).dias.map((d) => (d.dow === g.dia.dow ? { dow: d.dow, itens: itensIA } : d)) };
-  const r = aplicarRevisaoIA(g.semana, resposta, g.perfil);
+  // #604 gerado pelo profundo (com histórico): as regras da semana inteira já contam o feito; minutos e dor são os do profundo
+  const r = aplicarRevisaoIA(g.semana, resposta, g.perfil, g.perfil.historico ? CODIGOS_SEMANAIS : []);
   const dia = r.semana.dias.find((d) => d.dow === g.dia.dow) ?? g.dia;
-  return r.fonte === "ia" ? { dia, fonte: "ia", violacoes: [] } : { dia: g.dia, fonte: "deterministica", violacoes: r.violacoes };
+  if (r.fonte !== "ia") return { dia: g.dia, fonte: "deterministica", violacoes: r.violacoes };
+  if (g.perfil.historico) {
+    // desconto: nenhum músculo acima do que o profundo deixou para o dia
+    const sets = (d: DiaGerado, m: string) => d.itens.filter((i) => i.muscle === m).reduce((a, i) => a + i.sets, 0);
+    const acima = [...new Set(dia.itens.map((i) => i.muscle))].filter((m) => sets(dia, m) > sets(g.dia, m));
+    if (acima.length) return { dia: g.dia, fonte: "deterministica", violacoes: acima.map((m) => ({ codigo: "desconto", msg: `${MUSCLES[m].nm}: mais séries do que falta na semana`, dia: g.dia.dow, musculo: m })) };
+  }
+  return { dia, fonte: "ia", violacoes: [] };
 }

@@ -19,6 +19,10 @@ export interface Metodo {
   reps: [number, number];
   /** repetições sobrando no fim da série */
   rir: [number, number];
+  /** #604 descanso entre séries (s) que o gerador aplica (o do catálogo fica dentro desta faixa) */
+  descanso: [number, number];
+  /** #604 ordem do dia depois dos compostos: "prioridade" (prioridades primeiro) ou "carga" (mais pesado primeiro, força) */
+  ordem: "prioridade" | "carga";
   /** semanas de carga antes de 1 de deload */
   semanasDeCarga: number;
   cardio: { minSemana: [number, number]; intensidade: Intensity; horasLongeDePerna: number; esportesContam: boolean };
@@ -35,7 +39,7 @@ const SEM_RAMPA = { semanas: 0, fator: 1 };
 export const METODOS: Record<GoalId, Metodo> = {
   bracos_ombros: {
     nome: "Braços e ombros maiores mantendo a cintura",
-    volume: { manter: 6, prioridade: [14, 20] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4,
+    volume: { manter: 6, prioridade: [14, 20] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4, descanso: [60, 180], ordem: "prioridade",
     cardio: { minSemana: [90, 150], intensidade: "zona2", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 1.8, kcal: "superavit", kgSemana: 0.25, alcoolDosesSemanaMax: 4 },
     cinturaMaxSubida4semCm: 1,
@@ -44,7 +48,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   massa_geral: {
     nome: "Ganhar massa no corpo todo",
-    volume: { manter: 10, prioridade: [12, 20] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4,
+    volume: { manter: 10, prioridade: [12, 20] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4, descanso: [60, 180], ordem: "prioridade",
     cardio: { minSemana: [60, 150], intensidade: "zona2", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 1.8, kcal: "superavit", kgSemana: 0.35, alcoolDosesSemanaMax: 4 },
     cinturaMaxSubida4semCm: 2,
@@ -53,7 +57,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   definir: {
     nome: "Perder gordura mantendo músculo",
-    volume: { manter: 8, prioridade: [10, 16] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4,
+    volume: { manter: 8, prioridade: [10, 16] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4, descanso: [60, 180], ordem: "prioridade",
     cardio: { minSemana: [150, 300], intensidade: "moderado", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 2.2, kcal: "deficit", kgSemana: -0.5, alcoolDosesSemanaMax: 2 },
     cinturaMaxSubida4semCm: 0,
@@ -62,7 +66,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   recompor: {
     nome: "Recompor (ganhar músculo e perder gordura devagar)",
-    volume: { manter: 8, prioridade: [12, 18] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4,
+    volume: { manter: 8, prioridade: [12, 18] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4, descanso: [60, 180], ordem: "prioridade",
     cardio: { minSemana: [120, 200], intensidade: "zona2", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 2.0, kcal: "manutencao", kgSemana: 0, alcoolDosesSemanaMax: 2 },
     cinturaMaxSubida4semCm: 0,
@@ -71,7 +75,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   forca: {
     nome: "Ficar mais forte",
-    volume: { manter: 6, prioridade: [8, 14] }, frequenciaMin: 2, reps: [3, 6], rir: [2, 4], semanasDeCarga: 4,
+    volume: { manter: 6, prioridade: [8, 14] }, frequenciaMin: 2, reps: [3, 6], rir: [2, 4], semanasDeCarga: 4, descanso: [150, 180], ordem: "carga",
     cardio: { minSemana: [60, 120], intensidade: "zona2", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 1.6, kcal: "manutencao", kgSemana: 0.1, alcoolDosesSemanaMax: 4 },
     cinturaMaxSubida4semCm: 2,
@@ -80,7 +84,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   constancia: {
     nome: "Criar constância",
-    volume: { manter: 6, prioridade: [8, 12] }, frequenciaMin: 2, reps: [8, 15], rir: [2, 4], semanasDeCarga: 4,
+    volume: { manter: 6, prioridade: [8, 12] }, frequenciaMin: 2, reps: [8, 15], rir: [2, 4], semanasDeCarga: 4, descanso: [60, 120], ordem: "prioridade",
     cardio: { minSemana: [150, 300], intensidade: "zona2", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 1.6, kcal: "manutencao", kgSemana: 0, alcoolDosesSemanaMax: 4 },
     cinturaMaxSubida4semCm: 1,
@@ -89,7 +93,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   shape_v: {
     nome: "Shape em V: ombros e costas largos, cintura fina",
-    volume: { manter: 6, prioridade: [14, 20] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4,
+    volume: { manter: 6, prioridade: [14, 20] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4, descanso: [60, 180], ordem: "prioridade",
     cardio: { minSemana: [90, 150], intensidade: "zona2", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 1.8, kcal: "manutencao", kgSemana: 0, alcoolDosesSemanaMax: 3 },
     cinturaMaxSubida4semCm: 0,
@@ -98,7 +102,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   perder_barriga: {
     nome: "Perder barriga mantendo músculo",
-    volume: { manter: 8, prioridade: [10, 16] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4,
+    volume: { manter: 8, prioridade: [10, 16] }, frequenciaMin: 2, reps: [6, 15], rir: [1, 3], semanasDeCarga: 4, descanso: [60, 180], ordem: "prioridade",
     cardio: { minSemana: [150, 300], intensidade: "moderado", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 2.2, kcal: "deficit", kgSemana: -0.4, alcoolDosesSemanaMax: 2 },
     cinturaMaxSubida4semCm: 0,
@@ -107,7 +111,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   saude: {
     nome: "Saúde e disposição",
-    volume: { manter: 6, prioridade: [8, 12] }, frequenciaMin: 2, reps: [8, 15], rir: [2, 4], semanasDeCarga: 4,
+    volume: { manter: 6, prioridade: [8, 12] }, frequenciaMin: 2, reps: [8, 15], rir: [2, 4], semanasDeCarga: 4, descanso: [60, 120], ordem: "prioridade",
     cardio: { minSemana: [150, 300], intensidade: "zona2", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 1.6, kcal: "manutencao", kgSemana: 0, alcoolDosesSemanaMax: 2 },
     cinturaMaxSubida4semCm: 1,
@@ -116,7 +120,7 @@ export const METODOS: Record<GoalId, Metodo> = {
   },
   retorno: {
     nome: "Voltar a treinar depois de parada",
-    volume: { manter: 6, prioridade: [8, 12] }, frequenciaMin: 2, reps: [8, 15], rir: [3, 5], semanasDeCarga: 4,
+    volume: { manter: 6, prioridade: [8, 12] }, frequenciaMin: 2, reps: [8, 15], rir: [3, 5], semanasDeCarga: 4, descanso: [60, 120], ordem: "prioridade",
     cardio: { minSemana: [90, 180], intensidade: "zona2", horasLongeDePerna: 6, esportesContam: true },
     comida: { proteinaGkg: 1.6, kcal: "manutencao", kgSemana: 0, alcoolDosesSemanaMax: 3 },
     cinturaMaxSubida4semCm: 1,
