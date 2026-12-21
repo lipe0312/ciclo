@@ -5,12 +5,12 @@ import { C, S, commit, today } from "../../lib/store/index.ts";
 import { SERVER } from "../../lib/api/index.ts";
 import { profileChanged } from "../../lib/store/regras.ts";
 import { href } from "../../lib/roteador/index.ts";
-import { Icon } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { lsGet, lsSet } from "../../lib/util.ts";
 import { regenerar } from "./estado.ts";
 import "./semana.css";
-import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
+import { Botao } from "../../lib/ui/botao.tsx";
+import { Faixa } from "../../lib/aviso/faixa-aviso.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 
 const KEY = () => `ciclo:sem-academia-dispensada:${SERVER ? S.account?.email ?? "?" : "demo"}`;
@@ -37,12 +37,8 @@ export function AvisoSemAcademia({ fixa, semana }: { fixa?: boolean; semana?: bo
       <Botao v="texto" onClick={dispensar}>Dispensar por 7 dias</Botao>
     </div>
   </Cartao>;
-  return <div class="note sem-academia" role="status">
-    <Icon id="gym" /><div class="sem-academia-t">
-      <p class="small">Treino montado com peso corporal{S.profile.equipamentos?.length ? " e o que você marcou" : ""}. Falta algum aparelho? <b>Cadastre sua academia</b> e <b>refaça o treino</b>.</p>
-      {!fixa && <div class="sem-academia-a">
-        <Botao href={href("academias", ["novo"])}><Icon id="plus" />Cadastrar academia</Botao>
-        <Botao v="texto" onClick={() => void regenerar(false)}><Icon id="cycle" />Refazer a semana</Botao></div>}</div>
-    {!fixa && <BotaoIcone rotulo="Dispensar o aviso por 7 dias" icone="x" onClick={dispensar} />}
-  </div>;
+  // #608 faixa única (lib/aviso): ações em texto e o × que dispensa por 7 dias; `fixa` (Primeiros passos) só informa
+  return <Faixa icone="gym" cls="sem-academia" texto={<>Treino montado com peso corporal{S.profile.equipamentos?.length ? " e o que você marcou" : ""}. Falta algum aparelho? <b>Cadastre sua academia</b> e <b>refaça o treino</b>.</>}
+    acoes={fixa ? undefined : [{ rotulo: "Cadastrar academia", href: href("academias", ["novo"]) }, { rotulo: "Refazer a semana", onClick: () => void regenerar(false) }]}
+    dispensar={fixa ? undefined : { rotulo: "Dispensar o aviso por 7 dias", fn: dispensar }} />;
 }
