@@ -28,8 +28,10 @@ export function telaLenta<P extends object>(load: () => Mod<P>, opts: { rodape?:
       addEventListener("hashchange", volta);
       return () => removeEventListener("hashchange", volta);
     }, [falhou]);
+    // #326 aba com HTML antigo: o chunk já saiu do servidor e pedir o mesmo arquivo falha de novo; com sinal, a 2ª falha recarrega a página
+    const tentar = () => { preload().then(() => setFalhou(false), () => { if (navigator.onLine) location.reload(); }); };
     if (Comp) return <Comp {...props} />;
-    if (falhou) return <><EstadoLento tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: () => setFalhou(false) }}>
+    if (falhou) return <><EstadoLento tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: tentar }}>
       {navigator.onLine ? "Não deu para abrir esta tela." : "Esta tela ainda não foi guardada no aparelho. Abra de novo com sinal."}</EstadoLento>
       {opts.rodape && <p class="tiny sub" style="text-align:center">{opts.rodape}</p>}</>;
     return <Esqueleto />;

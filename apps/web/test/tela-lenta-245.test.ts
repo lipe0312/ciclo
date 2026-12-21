@@ -97,3 +97,25 @@ test("trocar a rota com a tela em erro reinicia a tentativa", async () => {
     assert.ok(texto(raiz).includes("Tela aberta"), texto(raiz));
   } finally { g.addEventListener = add; g.removeEventListener = rem; }
 });
+
+// #326 aba com HTML antigo: o chunk não existe mais; "Tentar de novo" com sinal recarrega a página em vez de pedir o mesmo arquivo.
+test("chunk que sumiu: Tentar de novo recarrega a página (com sinal); sem sinal não recarrega", async () => {
+  const g = globalThis as any;
+  const antes = g.location;
+  let recargas = 0;
+  g.location = { ...(antes ?? {}), reload: () => { recargas++; } };
+  try {
+    const Lenta = M.telaLenta(() => Promise.reject(new Error("chunk sumiu")));
+    const raiz = document.createElement("div") as unknown as No;
+    M.render(M.h(Lenta, {}), raiz);
+    await espera(250);
+    const r0 = recargas; // a recarga automática (#506) tem guarda própria; aqui só conta o toque
+    raiz.porClasse("botao")[0].click();
+    await espera(100);
+    assert.equal(recargas, r0 + 1, "o toque recarregou a página");
+    Object.defineProperty(g.navigator, "onLine", { value: false, configurable: true });
+    raiz.porClasse("botao")[0].click();
+    await espera(100);
+    assert.equal(recargas, r0 + 1, "sem sinal não recarrega");
+  } finally { g.location = antes; Object.defineProperty(g.navigator, "onLine", { value: true, configurable: true }); }
+});
