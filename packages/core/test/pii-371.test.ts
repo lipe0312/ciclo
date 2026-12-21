@@ -34,3 +34,35 @@ test("item 3: Rosa e Glória depois de outro nome saem; sozinhos como rótulo de
   assert.equal(f("Chá Rosa: 1 xícara"), "Chá Rosa: 1 xícara");
   assert.equal(f("Glória: 3x10"), "Glória: 3x10");
 });
+
+test("revisão: prenome em minúscula no campo de nome sai (filtro e IA)", () => {
+  tira("Paciente: ana: 34 anos", ["ana"], [": 34 anos"]);
+  tira("Cliente: marcos: 3 sessões", ["marcos"], [": 3 sessões"]);
+  assert.equal(f("Paciente: obs: dormiu mal"), "Paciente: obs: dormiu mal");
+});
+
+test("revisão: espaço duplo ou tab antes de Rosa/Glória não escondem o nome", () => {
+  tira("Dr. Fulano  Glória: 3", ["Glória"], [": 3"]);
+  tira("Paciente: Fulano  Rosa: 12", ["Rosa"], [": 12"]);
+  tira("Paciente: Fulano Rosa : 12", ["Rosa"], []);
+});
+
+test("revisão: tab (ou quebra de linha) encerra o campo de nome: o rótulo depois fica, como antes", () => {
+  assert.equal(f("Paciente: Ana\tRosa: faixa elástica").includes("Rosa: faixa elástica"), true, f("Paciente: Ana\tRosa: faixa elástica"));
+  assert.equal(f("Paciente: Ana\nRosa: faixa elástica").includes("Rosa: faixa elástica"), true);
+});
+
+test("revisão: 'Dr. Rosa: 3' não quebra e não deixa suspeita", () => {
+  const t = f("Dr. Rosa: 3");
+  assert.equal(suspeitaPii(t), false, t);
+  assert.equal(filtrarPii(t).total, 0, "idempotente");
+});
+
+test("revisão: desempenho do ramo novo é linear (campo enorme e milhares de rótulos)", () => {
+  const med = (s: string) => { const t = process.hrtime.bigint(); filtrarPii(s); return Number(process.hrtime.bigint() - t) / 1e6; };
+  const a = med("Paciente: " + "A".repeat(50_000) + ":");
+  const b = med("Paciente:Ana:".repeat(5_000));
+  const c = med("Paciente:Ana:".repeat(10_000));
+  assert.ok(a < 1500, `campo grande ${a} ms`);
+  assert.ok(b < 1500 && c < 4000 && c < b * 6 + 50, `milhares de rótulos: ${b} ms → ${c} ms`);
+});
