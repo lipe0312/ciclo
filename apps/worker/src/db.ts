@@ -28,6 +28,11 @@ export async function getProfile(env: Env, uid: string): Promise<Profile | null>
 const lerJsonPerfil = (env: Env, uid: string) =>
   env.DB.prepare("SELECT data FROM profile WHERE user_id = ?1").bind(uid).first<string>("data");
 const perfilDoJson = (json: string | null) => json === null ? null : normalizeProfile(parse<unknown>(json, {}));
+/** #605 O mesmo que getProfile, a partir do JSON já lido (a leitura entra num DB.batch de quem chama). */
+export const profileFromJson = (json: string | null | undefined): Profile | null => {
+  const perfil = perfilDoJson(json ?? null);
+  return perfil ? { ...DEFAULTS, ...(perfil as Partial<Profile>) } : null;
+};
 
 /** Perfil bruto da conta (sem preencher padrões) ou null. #71: é o que o app recebe em /api/state. */
 export async function rawProfile(env: Env, uid: string): Promise<Record<string, unknown> | null> {

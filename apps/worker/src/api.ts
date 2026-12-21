@@ -30,7 +30,7 @@ import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
 
-type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
+type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser, ctx?: ExecutionContext) => Promise<Response>;
 const routes: { method: string; path: string; re: RegExp; h: Handler }[] = [];
 const on = (method: string, path: string, h: Handler) =>
   routes.push({ method, path, re: new RegExp("^" + path.replace(/:(\w+)/g, "(?<$1>[^/]+)") + "$"), h });
@@ -343,7 +343,8 @@ on("POST", "/api/week/regenerate", async (req, env, _p, u) => json(await regener
 on("POST", "/api/week/empurrar", async (req, env, _p, u) => json(await empurrar(env, u.id, await readJson(req, 1024))));
 on("POST", "/api/week/day/:date", async (req, env, p, u) => json(await dayAction(env, u.id, p.date, await readJson(req, 4 * 1024))));
 // #108 "Gerar treino" num dia sem treino: só por toque; gera, valida e abre o pedido de revisão da IA
-on("POST", "/api/week/day/:date/gerar-treino", async (req, env, p, u) => json(await gerarTreinoDoDia(env, u.id, p.date, date((await readJson<{ today?: unknown }>(req, 1024)).today, "today"))));
+// #605 a geração roda no ctx.waitUntil (sair do app no meio não perde o treino); a resposta traz { week, etapas }
+on("POST", "/api/week/day/:date/gerar-treino", async (req, env, p, u, ctx) => json(await gerarTreinoDoDia(env, u.id, p.date, date((await readJson<{ today?: unknown }>(req, 1024)).today, "today"), ctx)));
 
 // #122 Plano da sessão (Começar e mudança no meio do treino): cada item com id conhecido (catálogo, cus_ ou o "meu" da
 // edição manual), séries e nomes com limite. Inválido → 400. Campos fora da lista não são guardados.
@@ -795,7 +796,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
         const wait = await hitRateLimit(env, u.id, upload ? "upload" : uso ? "uso" : "write", Date.now(), !upload);
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });
       }
-      const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u);
+      const res = await r.h(req, env, (m.groups ?? {}) as Record<string, string>, u, ctx);
       // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
