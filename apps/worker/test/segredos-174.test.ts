@@ -345,7 +345,7 @@ test("segredos-gerar (processo de verdade, npx falso no PATH): o valor só apare
 
 test("KEK em vars do wrangler.jsonc (vai para o git) é erro e nunca conta como secret cumprido; Google secret também", () => {
   const cfg = readWrangler();
-  for (const k of ["KEK_V1", "KEK_V9", "GOOGLE_CLIENT_SECRET"]) {
+  for (const k of ["KEK_V1", "KEK_V9", "GOOGLE_CLIENT_SECRET", "ESPELHO_TOKEN"]) {
     assert.ok(staticProblems({ ...cfg, vars: { ...cfg.vars, [k]: "x" } }, []).some((x: string) => x.includes(`"${k}"`)), k);
     const st = { ...cfg, env: { ...cfg.env, staging: { ...cfg.env.staging, vars: { ...cfg.env.staging.vars, [k]: "x" } } } };
     assert.ok(stagingProblems(st).some((x: string) => x.includes(`"${k}"`)), `staging ${k}`);
