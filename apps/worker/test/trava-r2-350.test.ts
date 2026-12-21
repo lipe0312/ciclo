@@ -147,21 +147,35 @@ test("purgeTrash desconta os bytes do total na hora (e só os da mídia apagada)
   assert.equal(c.total(), 2 * png.length);
   const m = c.sql.prepare("SELECT id FROM media ORDER BY created_at LIMIT 1").get().id as string;
   c.sql.prepare("UPDATE media SET deleted_at = ?1 WHERE id = ?2").run(Date.now() - 40 * 864e5, m);
-  const { TRASH_MS, purgeTrash } = await import("../src/db.ts");
+  const { purgeTrash } = await import("../src/db.ts");
   assert.equal((await purgeTrash(c.env, Date.now())).media, 1);
   assert.equal(c.total(), png.length, "só a mídia purgada saiu do total");
   assert.equal(c.midias(), 1);
 });
 
-test("apagar a conta desconta os bytes dela do total e não toca os das outras contas", async () => {
+test("apagar a conta desconta só os bytes dela (tamanhos diferentes nas duas contas) e mantém a mídia da outra", async () => {
   const c = await cenario();
   c.setTotal(0);
   const b = await contaPorConvite(c.env, c.d.cookie, "Bia Fictícia");
+  const grande = new Uint8Array([...png, ...new Uint8Array(24)]); // 32 bytes (A usa 8)
   assert.equal((await c.upload()).status, 201);
-  assert.equal((await c.upload(b.cookie)).status, 201);
-  assert.equal(c.total(), 2 * png.length);
+  assert.equal((await call(c.env, "POST", "/api/media", { user: b.cookie, raw: grande, ct: "image/png" })).status, 201);
+  assert.equal(c.total(), png.length + grande.length);
   const uid = (await call(c.env, "GET", "/api/account", { user: c.a.cookie })).data.account.id as string;
   const { deleteAccount } = await import("../src/db.ts");
   assert.equal(await deleteAccount(c.env, uid), true);
-  assert.equal(c.total(), png.length, "ficam só os bytes da outra conta");
+  assert.equal(c.total(), grande.length, "ficam só os bytes da outra conta (os 32 de B)");
+  assert.equal(c.midias(), 1, "a mídia da outra conta continua");
+});
+
+test("a dona com outras contas é recusada: deleteAccount devolve false e o total não muda", async () => {
+  const c = await cenario();
+  c.setTotal(0);
+  const donaId = (await call(c.env, "GET", "/api/account", { user: c.d.cookie })).data.account.id as string;
+  c.sql.prepare("INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, created_at) VALUES (?1, 'm-dona', 'foto', 'u/x/m-dona', 'image/png', 50, 1)").run(donaId);
+  c.setTotal(50);
+  const { deleteAccount } = await import("../src/db.ts");
+  assert.equal(await deleteAccount(c.env, donaId), false);
+  assert.equal(c.total(), 50, "o total não muda");
+  assert.equal(c.midias(), 1);
 });

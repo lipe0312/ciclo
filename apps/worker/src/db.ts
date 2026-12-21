@@ -583,7 +583,8 @@ export async function exportAccount(env: Env, uid: string) {
 
 /** A dona com outras contas não sai (#54). Avaliada em cada DELETE do lote: como a linha do user some por último,
  *  a condição é a mesma em todo o lote, e uma conta nova criada no meio faz o lote inteiro não apagar nada. */
-const DONA_COM_OUTRAS = "((SELECT role FROM user WHERE id = ?1) = 'owner' AND (SELECT COUNT(*) FROM user) > 1)";
+const donaComOutras = (p: string) => `((SELECT role FROM user WHERE id = ${p}) = 'owner' AND (SELECT COUNT(*) FROM user) > 1)`;
+const DONA_COM_OUTRAS = donaComOutras("?1");
 
 /** Apaga a conta inteira: objetos R2 (prefixo da conta + chaves registradas) e depois todas as linhas, numa transação.
  *  Devolve false (sem apagar linha nenhuma) se a conta for a dona e houver outras. A API checa antes do R2; a condição
@@ -608,7 +609,7 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
   const usoDet = await pseudonimosDaConta(env, uid), usoMarcas = await marcasDaConta(env, uid);
   const res = await env.DB.batch([
     // #358 os bytes de mídia da conta saem do total do R2 na hora (antes de as linhas irem embora)
-    env.DB.prepare(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT SUM(bytes) FROM media WHERE user_id = ?2), 0)) WHERE dia = ?1 AND NOT ${DONA_COM_OUTRAS.replaceAll("?1", "?2")}`).bind(DIA_R2_TOTAL, uid),
+    env.DB.prepare(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT SUM(bytes) FROM media WHERE user_id = ?2), 0)) WHERE dia = ?1 AND NOT ${donaComOutras("?2")}`).bind(DIA_R2_TOTAL, uid),
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
     ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),
