@@ -10,6 +10,9 @@ import { toast } from "../../lib/aviso/index.tsx";
 import { nivelAtual } from "../../lib/aparencia/index.ts";
 import { commit, today } from "../../lib/store/index.ts";
 import { href } from "../../lib/roteador/index.ts";
+import { SERVER, api } from "../../lib/api/index.ts";
+import { pontes } from "../semana/estado.ts";
+import type * as C from "@ciclo/core";
 import { criarGeracao, etapasDeDemo, type Deps, type EstadoGeracao, type Geracao } from "./gerando-fluxo.ts";
 import "./gerando.css";
 
@@ -71,6 +74,17 @@ const abrirFolha = () => { const meu = g; openSheet(() => meu ? <VistaGerando e=
 
 /** Marca o dia que acabou de ganhar treino: as telas do dia o mostram em cascata (CSS em gerando.css) por um instante. */
 function cascata() { const h = document.documentElement; h.setAttribute("data-gerou", "1"); setTimeout(() => h.removeAttribute("data-gerou"), 1400); }
+
+/** "Gerar treino" (dia sem treino): `etapas` vêm do servidor; na demonstração, as fictícias no mesmo formato. */
+export const gerarTreinoDoDia = (date: string) => gerarTreinoComModal(date, {
+  pedir: () => SERVER ? api("POST", `/api/week/day/${date}/gerar-treino`, { today }) : pontes.demo().then((d) => d.gerarTreino(date)).then((r) => ({ ...r, etapas: etapasDeDemo() })),
+  adotar: pontes.adotar, pendente: (on) => pontes.pendente(date, on),
+});
+/** "Gerar outro treino": esse pedido não devolve `etapas`; valem as 6 fixas do core, sem achado. `depois` roda quando a semana nova entra. */
+export const gerarOutroTreino = (date: string, opts: C.DayOpts, depois?: () => void) => gerarTreinoComModal(date, {
+  pedir: () => SERVER ? api("POST", `/api/week/day/${date}`, { action: "outro", opts, today }) : pontes.demo().then((d) => d.acao(date, { action: "outro", opts })),
+  adotar: (week) => { pontes.adotar(week); if (week) depois?.(); }, pendente: (on) => pontes.pendente(date, on),
+});
 
 /** Abre o modal e dispara a geração (uma por vez: tocar de novo enquanto roda só traz a folha de volta). */
 export function gerarTreinoComModal(date: string, deps: Pick<Deps, "pedir" | "adotar" | "pendente">): Promise<boolean> {

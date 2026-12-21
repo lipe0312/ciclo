@@ -11,8 +11,9 @@ import { EstadoLento } from "../../lib/aviso/estado-lento.tsx";
 import { textoDoErro } from "../../lib/aviso/texto.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { SeloPersonalizado } from "./selo-personalizado.tsx";
 
-export const SeloPersonalizado = () => <span class="badge info">personalizado</span>;
+export { SeloPersonalizado };
 
 function LinkVideo({ url }: { url: string | null }) {
   const v = C.normalizarYoutube(url);

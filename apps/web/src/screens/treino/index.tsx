@@ -15,7 +15,7 @@ import { fmt } from "../../lib/util.ts";
 import { OUTCOME_TXT, REASON_TXT, curIdx, running, startSession } from "./sessao.ts";
 import { BotaoMenu, abrirCorrigir, openOpcoesDia } from "./abrir.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
-import { SeloPersonalizado } from "./personalizado.tsx";
+import { SeloPersonalizado } from "./selo-personalizado.tsx";
 import { diaDe, garantirSemana } from "../semana/estado.ts";
 import { AvisoSemAcademia } from "../semana/aviso-sem-academia.tsx";
 import { Relogio, useTick } from "./relogio.tsx";
