@@ -278,10 +278,12 @@ const ALIMENTO: ReadonlySet<string> = new Set(("limao laranja abacaxi banana mac
   + "agua salada tomate alface cenoura brocolis requeijao presunto camarao salmao atum aveia granola tapioca cuscuz pipoca chocolate").split(" "));
 /** #364 A palavra em [p, q) (logo antes de um ":" em q) é parte do nome, não o próximo rótulo: inicial maiúscula, sobrenome
  *  ou prenome comum e nenhum rótulo conhecido termina ali ("Silva:" e "Maria:" sim; "Leito:", "Convênio:", "Nome:" não). */
-function nomeAntesDeDoisPontos(s: string, p: number, q: number): boolean {
+function nomeAntesDeDoisPontos(s: string, p: number, q: number, depoisDeNome = false): boolean {
   const w = s.slice(p, q), d = dobrar(w);
-  return PALAVRA_NOME.test(w) && (SOBRENOMES.has(d) || temPrenome(d)) && !rotuloAntes(s, q);
+  // #371 "Rosa"/"Glória" também são palavras comuns: só contam como nome quando vêm depois de outro nome ("Fulano Rosa: 12")
+  return PALAVRA_NOME.test(w) && (SOBRENOMES.has(d) || temPrenome(d) || (depoisDeNome && NOME_COMUM.has(d))) && !rotuloAntes(s, q);
 }
+const NOME_COMUM: ReadonlySet<string> = new Set(["rosa", "gloria"]);
 const caixaAlta = (w: string) => w === w.toUpperCase() && w !== w.toLowerCase();
 /** Analito ou sigla com hífen ("Pró-BNP", "Anti-HBs", "Raio-X", "Gama-GT"): uma parte curta que não é prenome, ou termo de exame/treino. */
 function siglaComHifen(d: string): boolean {
@@ -307,7 +309,7 @@ function fimNome(s: string, v: number, lim: number): number {
     }
     if (q < lim && s[q] === ":") { // palavra antes de ":" é o próximo rótulo; #364 menos sobrenome ou prenome comum que não
       // é rótulo conhecido ("Dr. Odalino Silva: retorno" tira o Silva; "Dr. Fulano Leito: 12" deixa o Leito)
-      if (!mole && nomeAntesDeDoisPontos(s, p, q)) fim = q;
+      if (!mole && nomeAntesDeDoisPontos(s, p, q, palavras > 0)) fim = q;
       break;
     }
     const w = s.slice(p, q);
@@ -443,7 +445,8 @@ export function filtrarPii(texto: string, opcoes: OpcoesPii = {}): ResultadoPii 
       }
       if (c === 58) { // ":" de qualquer rótulo, conhecido ou não: o campo acaba antes; #364 menos sobrenome ou prenome comum
         // num campo de nome ("Paciente: João Pedro Silva: 12 anos"; "Paciente: Fulano Quarto: 3" deixa o Quarto)
-        if (!(campoNome && esp >= v && nomeAntesDeDoisPontos(s, esp + 1, f))) f = esp >= v ? esp : v;
+        // #371 e o prenome sozinho ("Paciente: Ana: 34 anos"): sem espaço no campo, a palavra única também é o nome
+        if (!(campoNome && (esp >= v ? nomeAntesDeDoisPontos(s, esp + 1, f, true) : nomeAntesDeDoisPontos(s, v, f)))) f = esp >= v ? esp : v;
         break;
       }
       if (c === 91 && marcadorEm(s, f)) break;
