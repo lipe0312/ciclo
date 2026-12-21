@@ -86,10 +86,12 @@ const WT = resolve(wt);
 if (!existsSync(join(WT, ".git"))) uso(`${WT} não é um worktree git`);
 const base = opt("base", "origin/main");
 // --base entra no `git diff`: começar com "-" viraria opção (ex.: --output=arquivo escreveria no disco). Só nome de ref.
-if (!/^[A-Za-z0-9_][A-Za-z0-9._\/@~^-]*$/.test(base) || base.includes("..")) uso(`--base inválida: ${base}`);
+if (base.startsWith("-") || base.includes("..") || rodar("git", ["-C", WT, "rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{commit}`]).status !== 0) uso(`--base inválida: ${base}`);
 const issue = opt("issue");
+if (issue && !/^\d+$/.test(issue)) uso(`--issue deve ser só o número: ${issue}`);
 const risco = flag("risco");
 const timeoutS = Number(opt("timeout", "900"));
+if (!Number.isFinite(timeoutS) || timeoutS <= 0) uso("--timeout deve ser um número de segundos > 0");
 const outDir = resolve(opt("out", join(tmpdir(), "ciclo-revisao")));
 
 const stat = rodar("git", ["-C", WT, "diff", "--stat", `${base}...HEAD`, "--"]);

@@ -407,3 +407,23 @@ test("#582 chave pausada: desativar vale só com a sessão (sem Face ID); reativ
   const re = await call(env, "PATCH", `/api/account/chaves/${k.id}`, { ...h, body: { ativo: true } });
   assert.equal(re.status, 403, "reativar/ativar sem Face ID continua negado");
 });
+
+test("corrida: desativar entre a leitura e o UPDATE do disjuntor não deixa a chave inativa e pausada", async (t) => {
+  let agora = T0;
+  t.mock.method(Date, "now", () => agora);
+  const env = envConta({ KEK_V1: KEK });
+  const d = await treino(env);
+  const h = { headers: { Cookie: d.cookie } };
+  provedorFalso();
+  const k = (await call(env, "POST", "/api/account/chaves", { ...h, body: nova({ tetoDia: 1, tetoMes: 10 }) })).data.chave;
+  const uid = uidDe(env, k.id);
+  await usar(env, uid, 0.3, agora); await usar(env, uid, 0.3, agora + 60_000);
+  const prep = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = ((sql: string) => {
+    if (sql.startsWith("UPDATE chave_ia SET pausada_em")) env.DB.raw.prepare("UPDATE chave_ia SET ativo = 0 WHERE id = ?1").run(k.id); // o PATCH entra aqui
+    return prep(sql);
+  }) as typeof env.DB.prepare;
+  await comChaveDoUsuario(env, uid, "openai", () => 0.01, async () => ({ valor: 1 }), agora + 120_000);
+  const l = linhaK(env, k.id);
+  assert.equal(l.ativo, 0); assert.equal(l.pausada_em, null, "o disjuntor não grava pausa em linha inativa");
+});

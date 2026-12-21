@@ -369,8 +369,9 @@ export async function comChaveDoUsuario<T>(
     .bind(uid, r.id, desde).first<{ n: number; g: number }>();
   const pausa = disjuntor({ gastoJanelaMicro: jan?.g ?? 0, chamadasJanela: jan?.n ?? 0, tetoDiaCent: r.teto_dia });
   if (pausa) {
+    // ativo = 1: um PATCH que desativou no meio não vira "inativa e pausada"
     await env.DB.batch([
-      env.DB.prepare("UPDATE chave_ia SET pausada_em = ?3, pausa_motivo = ?4 WHERE id = ?1 AND user_id = ?2 AND pausada_em IS NULL").bind(r.id, uid, now, pausa),
+      env.DB.prepare("UPDATE chave_ia SET pausada_em = ?3, pausa_motivo = ?4 WHERE id = ?1 AND user_id = ?2 AND pausada_em IS NULL AND ativo = 1").bind(r.id, uid, now, pausa),
       eventoSeMudou(env, uid, r.id, "pausada", pausa, now),
     ]);
     return { ok: false, motivo: "pausada" };
