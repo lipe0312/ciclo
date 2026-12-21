@@ -45,16 +45,19 @@ test("o chip 'Igual a ontem · refeição' abre a prévia com Adicionar e não g
   const ontem = M.addDays(M.today, -1), refeicao = M.guessMeal("", M.hourNow());
   M.S.food = MEALS.map((m) => linha(`o-${m}`, ontem, m, `prato fictício de ${m}`));
   const r = await montar();
-  const chip = botao(r, "Igual a ontem · ");
+  const chip = botao(r, "Ontem · ");
   assert.ok(chip, "o chip está na fileira");
-  assert.ok(texto(chip!).includes("Igual a ontem · "), texto(chip!));
+  assert.ok(texto(chip!).includes("Ontem · "), texto(chip!));
   const antes = M.foodRows().length;
   chip!.click(); for (let i = 0; i < 12; i++) await tick();
   assert.equal(M.foodRows().length, antes, "tocar no chip não grava");
   assert.ok(botao(r, "Adicionar"), "a prévia tem Adicionar");
   assert.match(texto(r), new RegExp(`prato fictício de ${refeicao}`), "os itens de ontem vieram copiados");
+  assert.match(texto(r), /400\s*kcal/, "a prévia mostra as kcal já registradas, não 0 (o prato não é reconhecido pelo estimador)");
   botao(r, "Adicionar")!.click(); for (let i = 0; i < 6; i++) await tick();
   assert.equal(M.foodRows().length, antes + 1, "só o Adicionar registra");
+  const nova = M.foodRows().find((f: any) => f.date === M.today && f.meal === refeicao);
+  assert.deepEqual([nova.kcal, nova.prot], [400, 30], "o registro novo leva os mesmos números de ontem");
 });
 
 test("depois da 3ª repetição igual aparece 'Salvar como refeição?' (e some se a refeição já está salva)", async () => {

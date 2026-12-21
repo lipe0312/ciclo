@@ -159,8 +159,8 @@ function fatiaRefeicao(e: EstadoContexto): Record<string, unknown> {
   return {
     hoje: { kcal: Math.round(hoje.kcal), proteina: Math.round(hoje.prot) },
     faltam: { proteina: Math.max(0, Math.round(metas.protein - hoje.prot)), kcal: Math.max(0, Math.round(metas.kcal - hoje.kcal)) },
-    salvas: { tipo: "dado_do_usuario", itens: ref.salvas.slice(0, MAX_SALVAS).map((s) => ({ nome: linha(s.nome, 40), texto: linha(s.texto, 80), kcal: s.kcal, prot: s.prot })) },
-    frequentes: { tipo: "dado_do_usuario", itens: ref.frequentes.slice(0, MAX_FREQUENTES).map((f) => ({ texto: linha(f.texto, 80), kcal: f.kcal, prot: f.prot, vezes: f.vezes })) },
+    salvas: { tipo: "dado_do_usuario", itens: ref.salvas.slice(0, MAX_SALVAS).map((s) => ({ nome: linha(s.nome, 32), texto: linha(s.texto, 72), kcal: s.kcal, prot: s.prot })) },
+    frequentes: { tipo: "dado_do_usuario", itens: ref.frequentes.slice(0, MAX_FREQUENTES).map((f) => ({ texto: linha(f.texto, 72), kcal: f.kcal, prot: f.prot, vezes: f.vezes })) },
     como: "Sugira 2 ou 3 opções feitas só com o que a pessoa já come (salvas e frequentes, sozinhas ou juntas) que cubram a proteína que falta. Não é plano alimentar nem dieta. A escolhida vai para ciclo_comida_registrar, com prévia.",
   };
 }

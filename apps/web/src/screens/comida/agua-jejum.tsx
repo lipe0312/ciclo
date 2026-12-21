@@ -3,12 +3,12 @@
 //    abre com o valor somado. A conta e o texto são do core (comida-jejum); aqui só ler o Diário, gravar e desenhar.
 //  - Jejum: "Janela aberta até 20h" ou "Em jejum há 14 h", pelos horários das refeições registradas hoje e ontem. Sem cronômetro nem aviso.
 import { useEffect, useState } from "preact/hooks";
-import { desfazerAgua, estadoJejum, minutoDaRefeicao, somarAgua, textoAgua, textoJejum } from "@ciclo/core/comida-jejum";
+import { AGUA_PASSO_ML, estadoJejum, minutoDaRefeicao, somarAgua, textoAgua, textoJejum } from "@ciclo/core/comida-jejum";
 import type { Jejum, MomentoDoDia } from "@ciclo/core/comida-jejum";
 import type { Checkout } from "../../lib/diario/estado.ts";
 import { calc, commit, today } from "../../lib/store/index.ts";
 import { foodRows } from "../../lib/store/regras.ts";
-import { SERVER } from "../../lib/api/index.ts";
+import { SERVER, send } from "../../lib/api/index.ts";
 import { D, bootDiario, emptyCheckout, hojeDiario, loadDiario, saveCheckout } from "../../lib/diario/estado.ts";
 import { alcoolNoDia, respostaAlcool } from "../../lib/store/regras.ts";
 import { ajustarHoje } from "../hoje/estado.ts";
@@ -25,39 +25,38 @@ function comAgua(dia: string, co: Checkout | undefined, ml: number | null): Chec
   return { ...emptyCheckout(dia), waterMl: ml, alcohol: resp, alcoholReported: resp };
 }
 
-/** Água de hoje com +250 ml e Desfazer, no registro do Diário. */
+/** Água de hoje com +250 ml e Desfazer, no registro do Diário. No servidor a soma é feita no banco (POST /api/checkout/:data/agua: só a água muda, nada de ler e regravar o
+ *  check-out inteiro); o Desfazer só vale depois do OK e tira o que foi somado. */
 export function AguaDoDia() {
   const [, redesenha] = useState(0);
   const [gravando, setGravando] = useState(false);
-  const [volta, setVolta] = useState<{ de: number | null } | null>(null); // o valor de antes do último +250 (Desfazer)
+  const [volta, setVolta] = useState(0); // ml somados no último toque e já confirmados (0 = nada para desfazer)
   useEffect(() => { if (!D.loaded) void (SERVER ? loadDiario() : bootDiario()).then(() => redesenha((x) => x + 1)); }, []);
   const dia = hojeDiario(), co = D.checkouts[dia], ml = co?.waterMl ?? 0, meta = calc().diet.waterMl;
-  /** Relê o Diário antes de mudar (o check-out pode ter mudado em outro aparelho): só a água muda. */
-  const mudar = async (calcular: (atual: number | null) => number | null | "limite") => {
-    if (gravando) return;
+  const mudar = async (delta: number): Promise<boolean> => {
+    if (gravando) return false;
+    if (delta > 0 && somarAgua(D.checkouts[dia]?.waterMl) === null) { toast(LIMITE); return false; }
     setGravando(true);
     try {
-      if (SERVER) { await loadDiario(); if (D.failed) return void toast("Não deu para conferir o Diário agora. Confira a conexão e tente de novo.", "erro"); }
-      const antes = D.checkouts[dia], novoMl = calcular(antes?.waterMl ?? null);
-      if (novoMl === "limite") return void toast(LIMITE);
-      const r = await saveCheckout(comAgua(dia, antes, novoMl));
-      ajustarHoje({ media: { id: "agua", v: (novoMl ?? 0) / 1000, date: dia } });
-      if (r === "fila") toast("Água salva neste aparelho. Sobe quando a conexão voltar.", { tom: "info" });
-      else if (r === "erro") { await loadDiario(); redesenha((x) => x + 1); }
+      const atual = D.checkouts[dia]?.waterMl ?? 0, local = Math.min(10000, Math.max(0, atual + delta));
+      if (!SERVER) { await saveCheckout(comAgua(dia, D.checkouts[dia], local)); ajustarHoje({ media: { id: "agua", v: local / 1000, date: dia } }); return true; }
+      let novo = local;
+      try {
+        const r = await send<{ waterMl: number }>("POST", `/api/checkout/${dia}/agua`, { deltaMl: delta });
+        if (r) novo = r.waterMl; else toast("Água salva neste aparelho. Sobe quando a conexão voltar.", { tom: "info" });
+      } catch { toast("Não deu para salvar a água agora. Tente de novo.", "erro"); return false; }
+      D.checkouts[dia] = { ...(D.checkouts[dia] ?? { ...emptyCheckout(dia), source: "resumo" }), waterMl: novo };
+      ajustarHoje({ media: { id: "agua", v: novo / 1000, date: dia } });
+      return true;
     } finally { setGravando(false); commit(); }
   };
-  const somar = () => void mudar((atual) => {
-    const novo = somarAgua(atual);
-    if (novo === null) return "limite";
-    setVolta({ de: atual });
-    return novo;
-  });
-  const desfazer = () => { const alvo = volta; setVolta(null); if (alvo) void mudar((atual) => desfazerAgua(atual, alvo.de)); };
+  const somar = async () => { if (await mudar(AGUA_PASSO_ML)) setVolta(AGUA_PASSO_ML); };
+  const desfazer = async () => { const quanto = volta; if (quanto && (await mudar(-quanto))) setVolta(0); };
   return <div class="cm-res-agua">
     <p class="cm-res-l num" role="status" aria-label={textoAgua(ml, meta)}>{textoAgua(ml, meta)}</p>
     <div class="cm-res-agua-a">
-      <Botao onClick={somar} carregando={gravando} aria-label="Somar 250 mililitros de água">+250 ml</Botao>
-      {volta && <Botao v="texto" onClick={desfazer} disabled={gravando}>Desfazer</Botao>}
+      <Botao onClick={() => void somar()} carregando={gravando} aria-label="Somar 250 mililitros de água">+250 ml</Botao>
+      <Botao v="texto" onClick={() => void desfazer()} disabled={gravando || volta === 0}>Desfazer</Botao>
     </div>
   </div>;
 }

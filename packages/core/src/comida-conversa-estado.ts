@@ -7,7 +7,7 @@ import { MEAL_NM } from "./comida.ts";
 import type { Meal } from "./comida.ts";
 import { normTexto } from "./comida-conversa.ts";
 import type { ComidaAprovacao } from "./comida-conversa.ts";
-import { mesmaCombinacao } from "./comida-repetir.ts";
+import { MIN_REPETICOES, mesmaCombinacao } from "./comida-repetir.ts";
 
 /** Um item estimado, só o que a decisão precisa (confiança 0..1 e "fora do plausível"). */
 export interface ItemDaConversa { conf: number; conferir: boolean }
@@ -65,6 +65,7 @@ export interface SugestaoConversa {
   texto: string;
   /** #545 o texto curto cabe em 390 px (3 chips numa fileira); `rotulo` é a frase inteira (leitor de tela, title e a fala do usuário). Ausente = o próprio `texto`. */ rotulo?: string;
   meal?: Meal; salvaId?: string;
+  /** `repetir`: o total já registrado daquela refeição (a prévia o mantém; o estimador pode não reconhecer o prato) */ kcal?: number; prot?: number;
   /** `texto`: o que vai para o composer (ex.: "Mesmo café de hoje" manda o texto do café de hoje) */ envia?: string;
 }
 export interface EntradaSugestoes {
@@ -75,8 +76,8 @@ export interface EntradaSugestoes {
   /** refeições que já passaram sem registro e sem "não comi", da mais antiga para a mais recente */ semRegistro: readonly Meal[];
   /** há dia típico no Perfil */ tipico: boolean;
   /** ontem: uma refeição que hoje tem e ontem não */ hoje?: { meal: Meal; texto: string };
-  /** #575 hoje: a refeição da hora foi comida ontem (e hoje ainda não) */ repetirOntem?: { meal: Meal; texto: string };
-  /** #575 hoje: a combinação mais frequente dessa refeição nos últimos 14 dias (a tela só passa a partir de 3 repetições) */ frequente?: { meal: Meal; texto: string; vezes: number };
+  /** #575 hoje: a refeição da hora foi comida ontem (e hoje ainda não) */ repetirOntem?: { meal: Meal; texto: string; kcal?: number; prot?: number };
+  /** #575 hoje: a combinação mais frequente dessa refeição nos últimos 14 dias (a tela só passa a partir de 3 repetições) */ frequente?: { meal: Meal; texto: string; vezes: number; kcal?: number; prot?: number };
 }
 const NAO_ROTULO: Record<Meal, string> = { cafe: "Não tomei café", almoco: "Não almocei", lanche: "Não lanchei", jantar: "Não jantei", ceia: "Sem ceia" };
 const ESQUECI: Record<Meal, string> = { cafe: "Esqueci o café", almoco: "Esqueci o almoço", lanche: "Esqueci o lanche", jantar: "Esqueci o jantar", ceia: "Esqueci a ceia" };
@@ -92,10 +93,10 @@ export function sugestoesConversa(e: EntradaSugestoes): SugestaoConversa[] {
     if (e.tipico) out.push({ acao: "tipico", texto: "Igual ao típico" });
     return out.slice(0, MAX);
   }
-  // #575 repetir: "Igual a ontem · Almoço" e "De sempre · Almoço" (não repete a mesma combinação). Tocar abre a prévia, nunca grava direto.
-  if (e.repetirOntem) out.push({ acao: "repetir", texto: `Igual a ontem · ${MEAL_NM[e.repetirOntem.meal]}`, rotulo: `Repetir o ${MEAL_NM[e.repetirOntem.meal].toLowerCase()} de ontem: ${e.repetirOntem.texto}`, meal: e.repetirOntem.meal, envia: e.repetirOntem.texto });
-  if (e.frequente && !(e.repetirOntem && mesmaCombinacao(e.repetirOntem.texto, e.frequente.texto)))
-    out.push({ acao: "repetir", texto: `De sempre · ${MEAL_NM[e.frequente.meal]}`, rotulo: `Repetir o ${MEAL_NM[e.frequente.meal].toLowerCase()} mais frequente (${e.frequente.vezes} vezes nos últimos 14 dias): ${e.frequente.texto}`, meal: e.frequente.meal, envia: e.frequente.texto });
+  // #575 repetir: "Ontem · Almoço" (rótulo: "Igual a ontem · Almoço") e "De sempre · Almoço" (não repete a mesma combinação). Tocar abre a prévia, nunca grava direto.
+  if (e.repetirOntem) out.push({ acao: "repetir", texto: `Ontem · ${MEAL_NM[e.repetirOntem.meal]}`, rotulo: `Igual a ontem · ${MEAL_NM[e.repetirOntem.meal]}. Repetir o ${MEAL_NM[e.repetirOntem.meal].toLowerCase()} de ontem: ${e.repetirOntem.texto}`, meal: e.repetirOntem.meal, envia: e.repetirOntem.texto, ...(e.repetirOntem.kcal != null ? { kcal: e.repetirOntem.kcal } : {}), ...(e.repetirOntem.prot != null ? { prot: e.repetirOntem.prot } : {}) });
+  if (e.frequente && e.frequente.vezes >= MIN_REPETICOES && !(e.repetirOntem && mesmaCombinacao(e.repetirOntem.texto, e.frequente.texto)))
+    out.push({ acao: "repetir", texto: `De sempre · ${MEAL_NM[e.frequente.meal]}`, rotulo: `De sempre · ${MEAL_NM[e.frequente.meal]}. Repetir o ${MEAL_NM[e.frequente.meal].toLowerCase()} mais frequente (${e.frequente.vezes} vezes nos últimos 14 dias): ${e.frequente.texto}`, meal: e.frequente.meal, envia: e.frequente.texto, ...(e.frequente.kcal != null ? { kcal: e.frequente.kcal } : {}), ...(e.frequente.prot != null ? { prot: e.frequente.prot } : {}) });
   const salva = e.salvas.find((s) => s.meal === e.refeicaoDaHora) ?? e.salvas[0];
   if (salva) out.push({ acao: "salva", texto: salva.nome, salvaId: salva.id, ...(salva.meal ? { meal: salva.meal } : {}) });
   if (e.faltaProt > 0) out.push({ acao: "falta", texto: `Faltam ${Math.round(e.faltaProt)} g: o que como?` });

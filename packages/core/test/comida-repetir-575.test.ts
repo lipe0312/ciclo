@@ -63,15 +63,18 @@ test("chips de hoje: sem ontem e sem frequência, nada muda (salva, faltam, não
 test("chips de hoje: com ontem aparece 'Igual a ontem · refeição' primeiro e leva o texto; não grava (acao repetir)", () => {
   const s = sugestoesConversa(base({ repetirOntem: { meal: "almoco", texto: "arroz e frango" }, faltaProt: 40 }));
   assert.equal(s[0].acao, "repetir");
-  assert.equal(s[0].texto, "Igual a ontem · Almoço");
+  assert.equal(s[0].texto, "Ontem · Almoço");
   assert.equal(s[0].envia, "arroz e frango");
   assert.equal(s[0].meal, "almoco");
+  assert.match(s[0].rotulo!, /^Igual a ontem · Almoço/);
   assert.equal(s[1].acao, "falta");
 });
 
 test("chips de hoje: frequência abaixo de 3 não gera chip; a partir de 3 vem depois de ontem", () => {
+  const dois = sugestoesConversa(base({ repetirOntem: { meal: "almoco", texto: "arroz" }, frequente: { meal: "almoco", texto: "macarrão", vezes: 2 } }));
+  assert.deepEqual(dois.map((x) => x.texto), ["Ontem · Almoço"], "vezes: 2 não vira chip, nem que a tela o passe");
   const sem = sugestoesConversa(base({ repetirOntem: { meal: "almoco", texto: "arroz" } }));
-  assert.deepEqual(sem.map((x) => x.texto), ["Igual a ontem · Almoço"]);
+  assert.deepEqual(sem.map((x) => x.texto), ["Ontem · Almoço"]);
   const com = sugestoesConversa(base({ repetirOntem: { meal: "almoco", texto: "arroz" }, frequente: { meal: "almoco", texto: "macarrão com carne", vezes: 4 } }));
   assert.deepEqual(com.map((x) => x.acao), ["repetir", "repetir"]);
   assert.equal(com[1].texto, "De sempre · Almoço");
@@ -81,7 +84,7 @@ test("chips de hoje: frequência abaixo de 3 não gera chip; a partir de 3 vem d
 
 test("chips de hoje: a combinação frequente igual à de ontem (ou à salva) não repete o chip", () => {
   const igual = sugestoesConversa(base({ repetirOntem: { meal: "almoco", texto: "Arroz e frango" }, frequente: { meal: "almoco", texto: "arroz e frango", vezes: 5 } }));
-  assert.deepEqual(igual.map((x) => x.texto), ["Igual a ontem · Almoço"]);
+  assert.deepEqual(igual.map((x) => x.texto), ["Ontem · Almoço"]);
 });
 
 test("chips de hoje: mais de 3 disputando — ontem, frequente, salva da hora; faltam e não comi ficam de fora", () => {
@@ -96,4 +99,23 @@ test("chips de hoje: mais de 3 disputando — ontem, frequente, salva da hora; f
 test("chips de ontem não ganham os de repetição", () => {
   const s = sugestoesConversa(base({ ontem: true, repetirOntem: { meal: "almoco", texto: "arroz" }, frequente: { meal: "almoco", texto: "x", vezes: 4 }, tipico: true }));
   assert.deepEqual(s.map((x) => x.texto), ["Igual ao típico"]);
+});
+
+test("a frequência vale pelo conjunto de itens: 'arroz' + 'feijão' em linhas é o mesmo que 'arroz, feijão' (E)", () => {
+  const regs = [r("2026-12-19", "almoco", "arroz"), r("2026-12-19", "almoco", "feijão"), r("2026-12-18", "almoco", "arroz, feijão"), r("2026-12-17", "almoco", "Feijão e arroz")];
+  const x = maisFrequente(regs, HOJE, "almoco");
+  assert.equal(x?.vezes, 3);
+  assert.equal(repeticoesIguais([...regs, r(HOJE, "almoco", "arroz e feijão")], HOJE, "almoco"), 4);
+});
+
+test("'Não lembro (estimativa)' não entra em ontem nem na frequência (F)", () => {
+  const nl = "Não lembro (estimativa)";
+  assert.equal(igualAOntem([r("2026-12-19", "almoco", nl)], HOJE, "almoco"), null);
+  assert.equal(maisFrequente([r("2026-12-19", "almoco", nl), r("2026-12-18", "almoco", nl), r("2026-12-17", "almoco", nl)], HOJE, "almoco"), null);
+});
+
+test("o texto juntado nunca passa do limite da API (G)", () => {
+  const longo = "x".repeat(1100);
+  const x = igualAOntem([r("2026-12-19", "almoco", longo), r("2026-12-19", "almoco", longo)], HOJE, "almoco");
+  assert.ok(x && x.texto.length <= 2000, String(x?.texto.length));
 });

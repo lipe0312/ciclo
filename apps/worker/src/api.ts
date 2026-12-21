@@ -28,7 +28,7 @@ import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta,
 import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
-import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
+import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 const routes: { method: string; path: string; re: RegExp; h: Handler }[] = [];
@@ -283,6 +283,7 @@ on("GET", "/api/diario", async (req, env, _p, u) => {
   return json(await getDiary(env, u.id, date(q.get("from"), "from"), date(q.get("to"), "to")));
 });
 on("PUT", "/api/checkout/:date", async (req, env, p, u) => json(await putCheckout(env, u.id, date(p.date), await readJson(req, 8 * 1024))));
+on("POST", "/api/checkout/:date/agua", async (req, env, p, u) => json(await somarAguaCheckout(env, u.id, date(p.date), await readJson(req, 1024))));
 // #42: o dia do diário vem do relógio do servidor (vira às 07:00); o corpo ({ today }) é aceito e ignorado
 on("POST", "/api/diario/abrir", async (_req, env, _p, u) => json(await openDiary(env, u.id)));
 on("PUT", "/api/diario/lembrete", async (req, env, _p, u) => json(await setReminder(env, u.id, await readJson(req, 1024))));

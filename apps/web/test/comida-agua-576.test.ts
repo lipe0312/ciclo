@@ -13,7 +13,7 @@ loc.search = "?demo";
 Object.assign(globalThis, { window: globalThis });
 Object.assign(No.prototype, { contains: () => false, querySelectorAll: () => [] });
 const EXPORTS = `export { AguaDoDia } from "./src/screens/comida/agua-jejum.tsx";
-  export { D, hojeDiario, emptyCheckout } from "./src/lib/diario/estado.ts";
+  export { D, hojeDiario, emptyCheckout, soAgua } from "./src/lib/diario/estado.ts";
   export { h, render } from "preact";`;
 let M: any;
 before(async () => {
@@ -35,7 +35,7 @@ test("+250 ml soma no check-out de hoje (a mesma água do Diário), Desfazer vol
   M.D.checkouts[dia] = { ...M.emptyCheckout(dia), waterMl: 1500 };
   M.render(M.h(M.AguaDoDia, {}), r); await tick();
   assert.match(texto(r), /Água 1,5 \/ 2,5 L/);
-  assert.equal(botao(r, "Desfazer"), undefined, "sem toque, sem Desfazer");
+  assert.ok(botao(r, "Desfazer")!.hasAttribute("disabled"), "sem toque confirmado, o Desfazer fica desligado");
   botao(r, "+250 ml")!.click(); for (let i = 0; i < 8; i++) await tick();
   assert.equal(M.D.checkouts[dia].waterMl, 1750, "o check-out do Diário já tem o valor somado");
   assert.match(texto(r), /Água 1,75 \/ 2,5 L/);
@@ -59,4 +59,12 @@ test("sem check-out hoje: +250 ml cria o registro com só a água (o resto fica 
   assert.equal(co.waterMl, 250);
   assert.equal(co.trained, null);
   assert.equal(co.mood, null);
+});
+
+test("a linha criada só pela água não conta como check-out feito (o lembrete continua)", () => {
+  const dia = M.hojeDiario();
+  assert.equal(M.soAgua({ ...M.emptyCheckout(dia), waterMl: 250, source: "resumo" }), true);
+  assert.equal(M.soAgua({ ...M.emptyCheckout(dia), waterMl: 250, source: "resumo", mood: 4 }), false, "com humor já é check-out");
+  assert.equal(M.soAgua({ ...M.emptyCheckout(dia), waterMl: 250, source: "app" }), false, "feito pelo próprio check-out");
+  assert.equal(M.soAgua(undefined), false);
 });

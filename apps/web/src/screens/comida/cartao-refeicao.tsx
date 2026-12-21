@@ -101,6 +101,7 @@ export interface PropsCartao {
   ajSalvo?: Record<string, Ajuste>; onAjustes?: (a: Record<string, Ajuste>) => void;
   /** prévia: partes do texto que não reconheci (ficam fora da conta) */ fora?: readonly string[];
   /** ainda no prazo do Desfazer: o servidor não conhece o registro, então não edita */ travado?: boolean;
+  /** prévia de repetição: o total já registrado daquela refeição; vale enquanto o texto e as porções não mudam (o estimador pode não reconhecer o prato) */ totalFixo?: { kcal: number; prot: number };
   /** prévia: o texto do botão que registra (padrão "Registrar"; a repetição de refeição usa "Adicionar") */ rotuloRegistrar?: string;
 }
 
@@ -130,7 +131,8 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
 
   const finais = p.itens.map((i, k) => aplicar(i, aj[chaveItem(i, k)]));
   const temAj = Object.keys(aj).length > 0;
-  const tot = previa || (ed && temAj) ? somaItens(finais) : p.total;
+  const fixo = previa && p.totalFixo && !temAj && d.text.trim() === p.texto.trim() ? p.totalFixo : null;
+  const tot = fixo ?? (previa || (ed && temAj) ? somaItens(finais) : p.total);
   const pp = propProt(tot);
   const titulo = nomes(p.itens, p.texto);
   const conferir = finais.filter((i) => i.conf < 0.6 || i.conferir);
@@ -168,7 +170,7 @@ export function CartaoRefeicao(p: PropsCartao | PropsCartaoProposta) {
       p.itens.forEach((i, k) => { const a = aj[chaveItem(i, k)]; if (a) msg = ensinar(i, a) ?? msg; });
     }
     // prévia com o texto igual: o que a pessoa não informou vem da soma dos itens (já com os ajustes); com o texto novo, quem chama estima o texto novo
-    if (previa && !mudouTexto && p.itens.length) { const s = somaItens(finais); outK ??= s.kcal; outP ??= s.prot; }
+    if (previa && !mudouTexto && (p.itens.length || p.totalFixo)) { const s = p.totalFixo && !temAj ? p.totalFixo : somaItens(finais); outK ??= s.kcal; outP ??= s.prot; }
     setEd(false); setConf(false);
     await p.onSalvar?.({ text, meal: d.meal, ...(outK !== undefined ? { kcal: outK } : {}), ...(outP !== undefined ? { prot: outP } : {}) });
     if (msg && !previa) toast(msg);

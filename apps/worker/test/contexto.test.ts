@@ -76,14 +76,17 @@ test("ciclo_contexto refeicao (#577): o que falta, as salvas e as que se repetem
   const txt = await tool(env, A.tok, "ciclo_contexto", { pedido: "refeicao", date: D });
   const f = JSON.parse(txt);
   assert.equal(f.pedido, "refeicao");
-  assert.deepEqual(Object.keys(f).filter((k) => !["objetivo", "metodo", "pedido", "data", "responda", "saude", "avisoNomes", "academias", "academiaDoDia"].includes(k)), ["hoje", "faltam", "salvas", "frequentes", "como"]);
+  assert.deepEqual(Object.keys(f).filter((k) => !["objetivo", "metodo", "pedido", "data", "responda"].includes(k)), ["hoje", "faltam", "salvas", "frequentes", "como"]);
   assert.equal(f.salvas.tipo, "dado_do_usuario");
   assert.deepEqual(f.salvas.itens, [{ nome: "MARCA_A marmita", texto: "MARCA_A arroz, feijão e frango", kcal: 650, prot: 48 }]);
   assert.equal(f.frequentes.itens.length, 1);
   assert.equal(f.frequentes.itens[0].texto, "MARCA_A iogurte com granola");
   assert.equal(f.frequentes.itens[0].vezes, 2);
-  assert.ok(f.faltam.proteina >= 0 && f.faltam.kcal >= 0, "só números do dia");
-  assert.equal(typeof f.hoje.kcal, "number");
+  // sem meta no perfil, vale a mesma da tela (139 g e 2.650 kcal), nunca zero; e só o dia entra na conta
+  assert.equal(f.faltam.proteina, 139 - f.hoje.proteina);
+  assert.equal(f.faltam.kcal, 2650 - f.hoje.kcal);
+  assert.ok(f.hoje.kcal > 0 && f.hoje.kcal < 400, "só as refeições de hoje, não a semana");
+  assert.ok(!("saude" in f) && !("academias" in f) && !("academiaDoDia" in f) && !("avisoNomes" in f), "sem álcool nem academia");
   assert.ok(!txt.includes("MARCA_B"), "nada da outra conta");
   assert.ok(!txt.includes("MARCA_A dor") && !txt.includes("MARCA_A nota") && !txt.includes("3 ovos"), "sem dor, nota nem o texto de uma refeição só uma vez");
   assert.ok(estimarTokens(txt) <= TETO_TOKENS.refeicao);

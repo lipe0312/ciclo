@@ -3,7 +3,7 @@
 // (#121 o da semana, fonte única) é lido, mas o core só aproveita IDs do catálogo e séries (o nome, texto livre, é descartado).
 // #124 exceção na revisão: o motivo das faltas da semana, marcado {tipo:"dado_do_usuario"}.
 import { CONTA_SQL } from "./comida-estimativa.ts";
-import { JANELA_MES, MEMORIA, MUSCLE_IDS, PEDIDOS, academiaDoDia, periodoDoPump, academiasMcp, contexto, diasTreinados, foodAverages, mondayOf, resumoClaude, resumoHistorico, resumoAlcool, weeklyTargets } from "@ciclo/core";
+import { DEFAULT_PROFILE, JANELA_MES, MEMORIA, MUSCLE_IDS, PEDIDOS, academiaDoDia, periodoDoPump, academiasMcp, contexto, diasTreinados, foodAverages, mondayOf, resumoClaude, resumoHistorico, resumoAlcool, weeklyTargets } from "@ciclo/core";
 import type { EstadoContexto, EstadoResumo, FoodEntry, Meal, MuscleId, Pedido } from "@ciclo/core";
 import { combinacoesFrequentes } from "@ciclo/core/comida-repetir";
 import type { Env } from "./env.ts";
@@ -39,14 +39,14 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
   const profile = await getProfile(env, uid);
   if (!profile) return { vazio: "sem_perfil", motivo: EMPTY_MSG.sem_perfil };
   const monday = mondayOf(d);
-  const precisa = { treino: pedido === "trocar" || pedido === "dor", semana: pedido !== "comida" && pedido !== "recap", comida: pedido === "comida" || pedido === "recap" || pedido === "revisao" || pedido === "refeicao", refeicao: pedido === "refeicao", revisao: pedido === "revisao", historico: pedido === "gerar" || pedido === "tempo" };
+  const precisa = { treino: pedido === "trocar" || pedido === "dor", semana: pedido !== "comida" && pedido !== "recap" && pedido !== "refeicao", comida: pedido === "comida" || pedido === "recap" || pedido === "revisao", hoje: pedido === "refeicao", refeicao: pedido === "refeicao", revisao: pedido === "revisao", historico: pedido === "gerar" || pedido === "tempo" };
 
   const pp = periodoDoPump(d);
   const [gyms, week, plan, food, series, medidas, hist, faltas, alcool, pump, refeicao] = await Promise.all([
     precisa.treino ? listGyms(env, uid) : Promise.resolve([]),
     precisa.semana ? weekState(env, uid, d) : Promise.resolve(null),
     precisa.treino ? lerTreinoDoDia(env, uid, d, today) : Promise.resolve(null), // #121 o treino do dia da fonte única (a semana)
-    precisa.comida ? env.DB.prepare(`SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} ORDER BY date, created_at LIMIT 400`).bind(uid, addDays(d, -6), d)
+    precisa.comida || precisa.hoje ? env.DB.prepare(`SELECT date, meal, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND ${CONTA_SQL} ORDER BY date, created_at LIMIT 400`).bind(uid, precisa.hoje ? d : addDays(d, -6), d) // #577 refeicao: só o dia
       .all<{ date: string; meal: Meal | null; kcal: number | null; protein: number | null }>() : Promise.resolve(null),
     precisa.revisao ? env.DB.prepare(`SELECT s.date, l.exercise_id, l.muscle, l.kg, l.reps FROM set_log l JOIN session s ON s.user_id = l.user_id AND s.id = l.session_id
       WHERE l.user_id = ?1 AND s.date BETWEEN ?2 AND ?3 LIMIT 2000`).bind(uid, addDays(monday, -7), d)
@@ -70,6 +70,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
   const gym = gyms.find((g) => g.id === wanted) ?? gyms[0];
   const dia = plan?.plan ?? null;
   const diet = (profile.diet ?? {}) as { kcal?: number; protein?: number };
+  const metaPadrao = pedido === "refeicao" ? DEFAULT_PROFILE.diet : { kcal: 0, protein: 0 }; // #577 sem meta no perfil, a mesma da tela
   const dores = (week?.pains ?? []).map((p) => ({ region: p.region, intensity: p.intensity }));
   const nivel = ([0, 1, 2, 3].includes(profile.level) ? profile.level : 1) as 0 | 1 | 2 | 3;
   const e: EstadoContexto = {
@@ -84,7 +85,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
       presenca: { fui: diasTreinados(week.sessions.map((s) => s.date), week.attendance as { date: string; status: string }[]).size, meta: profile.daysTarget },
       checkins: week.checkins.length,
     } : undefined,
-    comida: food ? { registros: food.results.map((r): FoodEntry => ({ date: r.date, meal: r.meal, kcal: r.kcal, prot: r.protein })), metas: { kcal: diet.kcal ?? 0, protein: diet.protein ?? 0 } } : undefined,
+    comida: food ? { registros: food.results.map((r): FoodEntry => ({ date: r.date, meal: r.meal, kcal: r.kcal, prot: r.protein })), metas: { kcal: diet.kcal ?? metaPadrao.kcal, protein: diet.protein ?? metaPadrao.protein } } : undefined,
     series: series?.results.filter((r) => MUSCLE_IDS.includes(r.muscle)).map((r) => ({ date: r.date, exerciseId: r.exercise_id, muscle: r.muscle, kg: r.kg ?? 0, reps: r.reps ?? 0 })),
     medidas: medidas?.results.map((m) => ({ date: m.date, armCm: m.arm_cm, waistCm: m.waist_cm })),
     historico: hist ? resumoHistorico({
@@ -104,6 +105,8 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     const faixas = await faixasDoDia(env, uid, d);
     e.proximas = Object.fromEntries(ids.flatMap((id) => { const c = cargaSugerida(id, sessoes.get(id) ?? [], undefined, faixas); return c ? [[id, c] as const] : []; }));
   }
+  // #577 refeicao só leva o que ela precisa: nada de academias, álcool nem nomes de lugar
+  if (pedido === "refeicao") return contexto(pedido, e);
   // #95 as academias com os aparelhos (IDs) e a do dia, para montar "na academia tal" sem errar a máquina
   const [academias, planoGym] = precisa.treino ? [gyms, plan?.gymId] : await Promise.all([
     listGyms(env, uid),
@@ -117,7 +120,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
 async function refeicoesDaConta(env: Env, uid: string, d: string): Promise<NonNullable<EstadoContexto["refeicao"]>> {
   const [tpl, regs] = await Promise.all([
     env.DB.prepare("SELECT name, text, kcal, protein FROM meal_template WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 8").bind(uid).all<{ name: string; text: string; kcal: number | null; protein: number | null }>(),
-    env.DB.prepare(`SELECT date, meal, raw_text, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND bebida = 0 AND meal IS NOT NULL AND ${CONTA_SQL} ORDER BY date, created_at LIMIT 400`)
+    env.DB.prepare(`SELECT date, meal, raw_text, kcal, protein FROM food_log WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND bebida = 0 AND meal IS NOT NULL AND ${CONTA_SQL} ORDER BY date DESC, created_at LIMIT 400`)
       .bind(uid, addDays(d, -13), d).all<{ date: string; meal: Meal; raw_text: string; kcal: number | null; protein: number | null }>(),
   ]);
   const frequentes = combinacoesFrequentes(regs.results.map((r) => ({ date: r.date, meal: r.meal, text: r.raw_text, kcal: r.kcal, prot: r.protein })), d, { minimo: 2 }).slice(0, 6);

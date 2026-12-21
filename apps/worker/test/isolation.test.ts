@@ -186,6 +186,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["PUT /api/attendance/:date", () => a("PUT", `/api/attendance/${D}`, { status: "fui" })],
     ["GET /api/diario", () => a("GET", `/api/diario?from=2026-10-20&to=${D}`)],
     ["PUT /api/checkout/:date", () => a("PUT", `/api/checkout/${D}`, { alcohol: 0, cardio: { type: "HIIT", minutes: 5 } })],
+    ["POST /api/checkout/:date/agua", () => a("POST", `/api/checkout/${D}/agua`, { deltaMl: 250 })],
     ["POST /api/diario/abrir", () => a("POST", "/api/diario/abrir", { today: "2026-11-09" })],
     ["PUT /api/diario/lembrete", () => a("PUT", "/api/diario/lembrete", { absenceDays: 3, dismissAbsence: true })],
     ["POST /api/diario/resumo", () => a("POST", "/api/diario/resumo", { dias: [{ date: "2026-11-04", trained: true, note: "A" }, { date: D, alcohol: 5 }] })],

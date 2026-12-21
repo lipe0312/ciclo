@@ -146,7 +146,7 @@ function FileiraSugestoes({ itens }: { itens: readonly ItemFileira[] }) {
 }
 
 // ---------- a conversa ----------
-type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean };
+type Fala = { k: "eu"; id: string; texto: string } | { k: "txt"; id: string; texto: string; titulo?: string; lista?: [string, string][]; acoes?: { rotulo: string; fn: () => void; /** botão de ação inteiro (sem rótulo solto de texto) */ destaque?: boolean }[]; /** ações já consumidas (desativadas até o registro ser desfeito) */ usadas?: string[] } | { k: "previa"; id: string; texto: string; /** o total já registrado (repetição, ideia): a prévia o mantém, mesmo que o estimador não reconheça o prato */ kcal?: number; prot?: number; /** refeição da sugestão (senão, a do texto) */ meal?: Meal; /** repetição de refeição: o botão diz "Adicionar" */ adicionar?: boolean };
 /** ajustes de porção salvos por registro (o cartão mostra o salvo, não o texto original) */
 const SALVOS = new WeakMap<FoodRow, Record<string, Ajuste>>();
 let seq = 0;
@@ -250,7 +250,7 @@ export function Conversa({ dia }: { dia: string }) {
     dizer("Ideias com o que você costuma comer");
     falar(lista.length
       ? { titulo: `Para os ${fmt(f.prot)} g que faltam`, texto: "Do que você já come. Escolha uma, ajuste na prévia e adicione. Não é plano alimentar.", lista: lista.map((i) => [i.nome, `~${fmt(i.kcal)} kcal · ${fmt(i.prot)} g`]),
-        acoes: lista.map((i) => ({ rotulo: `Usar: ${i.nome}`, fn: () => { setFalas((l) => [...l, { k: "previa", id: novoId(), texto: i.texto, adicionar: true }]); descer(); } })) }
+        acoes: lista.map((i) => ({ rotulo: `Usar: ${i.nome}`, destaque: true, fn: () => { setFalas((l) => [...l, { k: "previa", id: novoId(), texto: i.texto, kcal: i.kcal, prot: i.prot, adicionar: true }]); descer(); } })) }
       : { texto: `Não achei, entre as refeições que você salvou ou repete, uma combinação que cubra ${fmt(f.prot)} g. Salve as que você repete e elas passam a aparecer aqui.` });
     descer();
   };
@@ -262,11 +262,11 @@ export function Conversa({ dia }: { dia: string }) {
       dizer(s.texto);
       const { f } = faltaDoDia(dia);
       falar(f.sugestoes.length
-        ? { titulo: `Faltam ${fmt(f.prot)} g de proteína${f.kcal ? ` e ~${fmt(f.kcal)} kcal` : ""}.`, texto: "Pelo que você já come:", lista: f.sugestoes.map((x) => [x.texto, `~${fmt(x.kcal)} kcal`]), acoes: [{ rotulo: "Ideias com o que você costuma comer", fn: ideias }] }
+        ? { titulo: `Faltam ${fmt(f.prot)} g de proteína${f.kcal ? ` e ~${fmt(f.kcal)} kcal` : ""}.`, texto: "Pelo que você já come:", lista: f.sugestoes.map((x) => [x.texto, `~${fmt(x.kcal)} kcal`]), acoes: [{ rotulo: "Ideias com o que você costuma comer", fn: ideias, destaque: true }] }
         : { texto: "Proteína batida. O resto é livre." });
       descer();
     } else if (s.acao === "nao_comi" && s.meal) { dizer(s.rotulo ?? s.texto); naoComiMsg(s.meal); }
-    else if (s.acao === "repetir" && s.envia) { setFalas((l) => [...l, { k: "previa", id: novoId(), texto: s.envia!, ...(s.meal ? { meal: s.meal } : {}), adicionar: true }]); descer(); } // #575 abre a prévia editável: nunca grava direto
+    else if (s.acao === "repetir" && s.envia) { setFalas((l) => [...l, { k: "previa", id: novoId(), texto: s.envia!, ...(s.meal ? { meal: s.meal } : {}), ...(s.kcal != null ? { kcal: s.kcal } : {}), ...(s.prot != null ? { prot: s.prot } : {}), adicionar: true }]); descer(); } // #575 abre a prévia editável: nunca grava direto
     else if (s.acao === "texto" && s.envia) { S.ui.foodDraft = s.envia; setTem(true); commit(); setFoco((n) => n + 1); }
     else if (s.acao === "esqueci" && s.meal) { S.ui.foodDraft = `${MEAL_NM[s.meal].toLowerCase()}: `; setTem(true); commit(); setFoco((n) => n + 1); }
     else if (s.acao === "tipico") igualAoTipico();
@@ -284,8 +284,8 @@ export function Conversa({ dia }: { dia: string }) {
     ontem: dia !== today, refeicaoDaHora: guessMeal("", hora), salvas: DIET.templates.map((t) => ({ id: t.id, nome: t.name, meal: t.meal })),
     faltaProt: dia === today ? Math.max(0, calc().diet.protein - foodTotals(dia).prot) : 0, semRegistro, tipico: !!(S.profile.diet.typical || "").trim(),
     ...(hojeRows[0]?.meal ? { hoje: { meal: hojeRows[0].meal, texto: hojeRows[0].text } } : {}),
-    ...(repetir?.ont ? { repetirOntem: { meal: repetir.ont.meal, texto: repetir.ont.texto } } : {}),
-    ...(repetir?.freq ? { frequente: { meal: repetir.freq.meal, texto: repetir.freq.texto, vezes: repetir.freq.vezes } } : {}),
+    ...(repetir?.ont ? { repetirOntem: { meal: repetir.ont.meal, texto: repetir.ont.texto, kcal: repetir.ont.kcal, prot: repetir.ont.prot } } : {}),
+    ...(repetir?.freq ? { frequente: { meal: repetir.freq.meal, texto: repetir.freq.texto, vezes: repetir.freq.vezes, kcal: repetir.freq.kcal, prot: repetir.freq.prot } } : {}),
   });
   // #575 "Salvar como refeição?": depois da 3ª repetição igual da última refeição registrada hoje (uma linha discreta, dispensável)
   const ultima = dia === today ? [...rows].reverse().find((r) => r.meal && !r.bebida && !ehPendente(r)) : undefined;
@@ -306,7 +306,7 @@ export function Conversa({ dia }: { dia: string }) {
   const baseDe = (t: string) => { const e = PORC ? PORC.estimarItens(t, FOODBASE.itens, PESSOAIS) : null; return e?.itens.length ? somaItens(e.itens) : { kcal: estimarTexto(t).kcal || null, prot: estimarTexto(t).prot || null }; };
   const cartaoPrevia = (fa: Extract<Fala, { k: "previa" }>) => {
     const est = PORC ? PORC.estimarItens(fa.texto, FOODBASE.itens, PESSOAIS) : null, itens = est?.itens ?? [];
-    return <CartaoRefeicao modo="previa" id={fa.id} texto={fa.texto} meal={fa.meal ?? guessMeal(fa.texto, hourNow())} rotuloRegistrar={fa.adicionar ? "Adicionar" : undefined} itens={itens} total={somaItens(itens)} fora={est?.naoReconhecidos}
+    return <CartaoRefeicao modo="previa" id={fa.id} texto={fa.texto} meal={fa.meal ?? guessMeal(fa.texto, hourNow())} rotuloRegistrar={fa.adicionar ? "Adicionar" : undefined} totalFixo={fa.kcal != null && fa.prot != null ? { kcal: fa.kcal, prot: fa.prot } : undefined} itens={itens} total={somaItens(itens)} fora={est?.naoReconhecidos}
       onSalvar={(r) => {
         quitar(fa.id);
         const texto = r.text.trim(), mudou = texto !== fa.texto.trim();
@@ -358,7 +358,7 @@ export function Conversa({ dia }: { dia: string }) {
             {fa.k === "previa" ? <LinhaIa cartoes={cartaoPrevia(fa)} /> : <LinhaIa>
               {fa.titulo && <p class="cv-tit">{fa.titulo}</p>}<p>{fa.texto}</p>
               {fa.lista && <ul class="cm-lista">{fa.lista.map(([a, b]) => <li key={a}><span>{a}</span><span class="num sub">{b}</span></li>)}</ul>}
-              {fa.acoes?.map((a) => <Botao v="texto" key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
+              {fa.acoes?.map((a) => <Botao v={a.destaque ? undefined : "texto"} cheio={a.destaque} key={a.rotulo} disabled={fa.usadas?.includes(a.rotulo)} onClick={a.fn}>{a.rotulo}</Botao>)}
             </LinhaIa>}</li>)}
         {pedeSalvar && ultima?.meal && !dispensados.includes(chaveSalvar) && <li class="cm-salvar">
           <p class="small sub">Você repetiu {MEAL_NM[ultima.meal].toLowerCase()} igual {pedeSalvar.vezes} vezes.</p>

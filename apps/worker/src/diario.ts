@@ -109,6 +109,19 @@ export async function putCheckout(env: Env, uid: string, d: string, b: Record<st
   return { ok: true, cardio: entry, ...(mantida.length ? { presencaMantida: mantida, aviso: AVISO_PRESENCA } : {}), ...(notaF ? campoPii(notaF) : {}) };
 }
 
+/** #576 Água do resumo da Comida: soma ou tira só a água do checkout, no banco (`water_ml` entre 0 e 10 L), sem ler e regravar a linha inteira: duas somas
+ *  ao mesmo tempo não se perdem e o "não fui", a nota e o resto ficam como estão. Sem linha do dia, o +250 cria uma só com a água (origem "resumo"); tirar não cria. */
+export async function somarAguaCheckout(env: Env, uid: string, d: string, b: Record<string, unknown>) {
+  const delta = int(b.deltaMl, "deltaMl", -10000, 10000, true);
+  if (!delta) throw new HttpError(400, "deltaMl: diferente de 0");
+  const now = Date.now();
+  const r = delta > 0
+    ? await env.DB.prepare(`INSERT INTO checkout (user_id, date, water_ml, source, updated_at) VALUES (?1, ?2, MIN(?3, 10000), 'resumo', ?4)
+        ON CONFLICT(user_id, date) DO UPDATE SET water_ml = MIN(MAX(COALESCE(water_ml, 0) + ?3, 0), 10000), updated_at = ?4 RETURNING water_ml`).bind(uid, d, delta, now).first<{ water_ml: number }>()
+    : await env.DB.prepare("UPDATE checkout SET water_ml = MIN(MAX(COALESCE(water_ml, 0) + ?3, 0), 10000), updated_at = ?4 WHERE user_id = ?1 AND date = ?2 RETURNING water_ml").bind(uid, d, delta, now).first<{ water_ml: number }>();
+  return { ok: true, waterMl: r?.water_ml ?? 0 };
+}
+
 /** Resumo dos dias sem abrir (formulário único ou relato ao Claude): completa o que faltava, sem apagar o que já existe. */
 export async function saveDaysSummary(env: Env, uid: string, input: unknown, source: "resumo" | "claude") {
   if (!Array.isArray(input) || !input.length || input.length > 14) throw new HttpError(400, "dias: de 1 a 14");
