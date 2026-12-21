@@ -8,13 +8,14 @@ import type { AvisoSaude, BaseGerador, Dow, Pain } from "@ciclo/core";
 import { HttpError, int, oneOf } from "./http.ts";
 
 const REGIOES = PAIN_REGIONS.map((r) => r.id);
-const SEXOS = ["m", "f"] as const;
+const SEXOS = ["m", "f", "n"] as const; // #570 "n" = prefiro não dizer: o gerador o trata como sem sexo informado (null)
 
 export interface EntradaGerador extends BaseGerador {
   minutos: number; dias: Dow[]; diasMeta: number; dores: Pain[]; saude: AvisoSaude[];
 }
 type Bruto = { sex?: unknown; level?: unknown; minutes?: unknown; daysUsual?: unknown; daysTarget?: unknown; pains?: unknown; saude?: unknown };
 
+const semN = (s: "m" | "f" | "n"): "m" | "f" | null => (s === "n" ? null : s);
 const lista = (v: unknown, campo: string, max: number): unknown[] => {
   if (v == null) return [];
   if (!Array.isArray(v) || v.length > max) throw new HttpError(400, `${campo} inválido`);
@@ -41,7 +42,7 @@ const CHECA: Record<keyof Bruto, (v: unknown) => unknown> = {
 /** Entrada completa e nova: nível, minutos, dias, meta, dores, sexo e saúde. Qualquer campo fora → HttpError 400. */
 export function validarEntradaGerador(v: Bruto): EntradaGerador {
   return {
-    sexo: v.sex == null ? null : (CHECA.sex(v.sex) as "m" | "f"), nivel: CHECA.level(v.level) as 0 | 1 | 2 | 3,
+    sexo: v.sex == null ? null : semN(CHECA.sex(v.sex) as "m" | "f" | "n"), nivel: CHECA.level(v.level) as 0 | 1 | 2 | 3,
     minutos: CHECA.minutes(v.minutes) as number, dias: CHECA.daysUsual(v.daysUsual) as Dow[], diasMeta: CHECA.daysTarget(v.daysTarget) as number,
     dores: CHECA.pains(v.pains) as Pain[], saude: CHECA.saude(v.saude) as AvisoSaude[],
   };

@@ -65,6 +65,21 @@ test("MCP ciclo_semana_gerar refaz a semana pelo gerador e ela passa no validarS
   assert.ok(week.avisos.some((x: string) => /Ponto de partida para mulher/.test(x)), "avisos do gerador chegam à semana");
 });
 
+test("#570 o perfil aceita sex 'n' (PUT, PATCH e Chat) e recusa valor fora da lista", async (t) => {
+  naSegunda(t);
+  const env = makeEnv();
+  const a = await conta(env, "ana");
+  for (const m of ["PUT", "PATCH"]) {
+    assert.equal((await a.c(m, "/api/profile", { data: m === "PUT" ? { ...PERFIL, sex: "n" } : { sex: "n" } })).status, 200, m);
+    assert.equal(JSON.parse(env.DB.raw.prepare("SELECT data FROM profile").get().data).sex, "n");
+    assert.equal((await a.c(m, "/api/profile", { data: m === "PUT" ? { ...PERFIL, sex: "z" } : { sex: "z" } })).status, 400, `${m} z`);
+  }
+  assert.equal((await tool(env, a.token, "ciclo_perfil_atualizar", { perfil: { sex: "n" } })).erro, undefined);
+  assert.match((await tool(env, a.token, "ciclo_perfil_atualizar", { perfil: { sex: "z" } })).erro, /sex/);
+  const r = await tool(env, a.token, "ciclo_semana_gerar", {});
+  assert.equal(r.refeita, true, JSON.stringify(r));
+});
+
 test("perfil inválido → 400 (nível, minutos, dias, meta, saúde) e nada muda; o Chat também é recusado", async (t) => {
   naSegunda(t);
   const env = makeEnv();
@@ -89,6 +104,9 @@ test("entrada do gerador validada com http.ts: cada campo fora da faixa → Http
   const ok = { sex: "f", level: 2, minutes: 45, daysUsual: ["seg", "qua"], daysTarget: 3, pains: [{ region: "ombro_d", intensity: 2 }], saude: ["red_s"] };
   assert.deepEqual(validarEntradaGerador(ok), { sexo: "f", nivel: 2, minutos: 45, dias: ["seg", "qua"], diasMeta: 3, dores: [{ region: "ombro_d", intensity: 2 }], saude: ["red_s"] });
   assert.equal(validarEntradaGerador({ ...ok, sex: null, pains: undefined, saude: undefined }).sexo, null);
+  // #570 "Prefiro não dizer" ("n") é aceito e o gerador o trata como sem sexo informado
+  assert.equal(validarEntradaGerador({ ...ok, sex: "n" }).sexo, null);
+  assert.equal(entradaGeradorSalva({ sex: "n", level: 2 }).sexo, null);
   const ruins: Record<string, unknown>[] = [
     { level: 4 }, { level: "1" }, { level: undefined }, { minutes: 19 }, { minutes: 181 }, { minutes: 60.5 },
     { daysUsual: ["seg", "xx"] }, { daysUsual: ["seg", "seg"] }, { daysUsual: "seg" }, { daysTarget: 8 },

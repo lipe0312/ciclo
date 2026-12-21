@@ -194,7 +194,7 @@ const guiasIa = shape(Object.fromEntries(Object.entries(PASSOS_POR_GUIA).map(([i
 export const IDADE_MINIMA = 18;
 
 const SCHEMA: Record<string, Rule> = {
-  sex: oneOf(["m", "f"]), age: int(IDADE_MINIMA, 90), heightCm: int(120, 230), weightKg: num(30, 250),
+  sex: oneOf(["m", "f", "n"]), age: int(IDADE_MINIMA, 90), heightCm: int(120, 230), weightKg: num(30, 250),
   bodyType: oneOf(BODY_TYPES), fatWhere: list(oneOf(FAT_WHERE), 6), level: int(0, 3),
   goal: objectKeys({
     id: oneOf(GOAL_IDS), statement: text(140), horizonWeeks: oneOf([8, 12, 16]), since: isoDay,
@@ -336,7 +336,8 @@ export function contextSummary(profile: Partial<ProfileData> | Record<string, an
   const subs = (p.subPriorities ?? []).filter((s) => SUB_MUSCLES[s]);
   const prioridades = subs.length ? subs.map((s) => SUB_MUSCLES[s].nm) : (p.priorities ?? []).map((m) => String(m));
   const rotina = `${p.daysTarget} dias/semana (${(p.daysUsual ?? []).join(", ")}), ${p.minutes} min, semana começa na ${p.weekStart}, ${p.flexWeek ? "semana flexível" : "dias fixos"}`;
-  const corpo = `${p.sex === "f" ? "mulher" : "homem"}, ${p.age} anos, ${p.heightCm} cm, ${p.weightKg} kg, ${BODIES[p.bodyType] ?? p.bodyType}`;
+  // #570 "n" (prefere não dizer): o sexo não vai para o resumo da IA
+  const corpo = `${p.sex === "n" ? "" : `${p.sex === "f" ? "mulher" : "homem"}, `}${p.age} anos, ${p.heightCm} cm, ${p.weightKg} kg, ${BODIES[p.bodyType] ?? p.bodyType}`;
   const texto = `Objetivo: ${p.goal?.statement ?? ""}. Prioridades (em ordem): ${prioridades.join(" › ") || "nenhuma"}. Nível: ${LEVELS[p.level] ?? ""}. Rotina: ${rotina}. Corpo: ${corpo}. Comida: registro ${p.diet?.mode ?? "leve"}. Claude: autonomia ${p.autonomy}, tom ${p.tone}.`;
   return { versao, preenchidoPor: p.meta?.filledBy ?? "app", confirmado: p.meta?.confirmed ?? true, texto };
 }
@@ -441,7 +442,7 @@ type Dieta = ProfileData["diet"];
 export type PerfilRascunho = Partial<ProfileData>;
 /** O perfil como o app usa: o formato completo, mas resposta não dada é `null`/`""`/lista vazia (nunca um padrão de outra pessoa). */
 export type PerfilApp = Omit<ProfileData, CampoPessoa | "diet" | "mobility" | "level" | "sex"> & { [K in CampoPessoa]: ProfileData[K] | null } & {
-  sex: "m" | "f" | string | null; level: 0 | 1 | 2 | 3 | null;
+  sex: "m" | "f" | "n" | string | null; level: 0 | 1 | 2 | 3 | null;
   diet: Omit<Dieta, "kcal" | "protein" | "pace" | "waterMl"> & { kcal: number | null; protein: number | null; pace: Dieta["pace"] | null; waterMl: number | null };
   mobility: Partial<ProfileData["mobility"]>;
 };
