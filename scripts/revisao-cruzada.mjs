@@ -85,12 +85,14 @@ if (!wt) uso("falta --wt <worktree>");
 const WT = resolve(wt);
 if (!existsSync(join(WT, ".git"))) uso(`${WT} não é um worktree git`);
 const base = opt("base", "origin/main");
+// --base entra no `git diff`: começar com "-" viraria opção (ex.: --output=arquivo escreveria no disco). Só nome de ref.
+if (!/^[A-Za-z0-9_][A-Za-z0-9._\/@~^-]*$/.test(base) || base.includes("..")) uso(`--base inválida: ${base}`);
 const issue = opt("issue");
 const risco = flag("risco");
 const timeoutS = Number(opt("timeout", "900"));
 const outDir = resolve(opt("out", join(tmpdir(), "ciclo-revisao")));
 
-const stat = rodar("git", ["-C", WT, "diff", "--stat", `${base}...HEAD`]);
+const stat = rodar("git", ["-C", WT, "diff", "--stat", `${base}...HEAD`, "--"]);
 if (stat.status !== 0) uso(`git diff ${base}...HEAD falhou no worktree`);
 if (!stat.stdout.trim()) {
   console.log(`REVISAO_CRUZADA: SEM_DIFF provedor=${outro} base=${base}`);
@@ -104,7 +106,7 @@ if (issue) {
 }
 // Diff inline: o revisor não depende de permissão de shell (hooks como o do RTK reescrevem `git diff`).
 const LIMITE_DIFF = 80_000;
-const diffR = rodar("git", ["-C", WT, "diff", "--no-color", `${base}...HEAD`]);
+const diffR = rodar("git", ["-C", WT, "diff", "--no-color", `${base}...HEAD`, "--"]);
 if (diffR.status !== 0 || diffR.error) indisponivel("diff-ilegivel");
 const diffTxt = diffR.stdout;
 const diffInline = diffTxt.length <= LIMITE_DIFF
