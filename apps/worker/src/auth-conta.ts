@@ -997,11 +997,13 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     owner(u);
     exigirFaceIdAdmin(u); // #234: ver a lista de participantes também é ação de administração
     const now = Date.now();
-    const [pp, inv, uso, lg] = await env.DB.batch([
+    const [pp, inv, uso, lg, sep] = await env.DB.batch([
       env.DB.prepare("SELECT id, name, role, espelho_autorizado, created_at, last_seen_at FROM user ORDER BY created_at LIMIT ?1").bind(TETO_LISTA),
       env.DB.prepare("SELECT id, email, nome, user_id, papel, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
       env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now)),
       env.DB.prepare("SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
+      // #311 `separada` vem do servidor: o log devolve só as 50 mais recentes e a linha conta_admin_criada pode ter saído dele
+      env.DB.prepare("SELECT 1 AS x FROM admin_log WHERE user_id = ?1 AND acao = 'conta_admin_criada' LIMIT 1").bind(u.id),
     ]);
     type R = { id: string; name: string | null; role: string; espelho_autorizado: number; created_at: number; last_seen_at: number | null };
     type I = { id: string; email: string | null; nome: string | null; user_id: string | null; papel: string | null; created_at: number; expires_at: number };
@@ -1013,6 +1015,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       alertaEscritasPct: alertaEscritasDono((uso.results as { escritas: number }[])[0]?.escritas ?? 0),
       people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
       invites: (inv.results as I[]).map((r) => ({ id: r.id, email: r.email, nome: r.nome, reset: !!r.user_id, admin: r.papel === "owner", createdAt: r.created_at, expiresAt: r.expires_at })),
+      separada: sep.results.length > 0,
       log: (lg.results as L[]).map((r) => ({ acao: r.acao, alvo: r.alvo, em: r.created_at })),
     });
   });
