@@ -81,8 +81,9 @@ function entradaProfunda(l: Awaited<ReturnType<typeof lerDados>>, d: string): { 
   };
 }
 
-/** Lê, gera e grava. Idempotente por user_id + date: só grava se o dia ainda não tem treino da IA/à mão, e o pedido de
- *  revisão só entra se a gravação aconteceu (changes() > 0) e não há outro pendente do mesmo dia. */
+/** Lê, gera e grava. "Gerar treino" é pedido explícito: substitui o plano do dia de qualquer source. Idempotente por
+ *  user_id + date no que importa: o pedido de revisão só entra se a gravação aconteceu e não há outro pendente do mesmo dia.
+ *  Sem gravação confirmada, erro (nunca devolve etapas de um treino que não ficou salvo). */
 async function gerarEGravar(env: Env, uid: string, d: string, t: string): Promise<EtapaProfunda[]> {
   const l = await lerDados(env, uid, d, t);
   const { perfil, gymId } = entradaProfunda(l, d);
@@ -90,13 +91,13 @@ async function gerarEGravar(env: Env, uid: string, d: string, t: string): Promis
   if (!r.treino) throw new HttpError(409, "Não deu para montar um treino válido com o perfil e a academia de hoje");
   const pedido = pedidoRevisaoTreino(d, r.treino);
   const prefixo = `[${ACAO_REVISAR_TREINO} ${d}]`;
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO day_plan (user_id, date, gym_id, plan, source, created_at) VALUES (?1, ?2, ?3, ?4, 'claude', ?5) ON CONFLICT(user_id, date) DO UPDATE SET gym_id = ?3, plan = ?4, source = 'claude', created_at = ?5 WHERE day_plan.source = 'core'")
-      .bind(uid, d, gymId, JSON.stringify(planoDoDiaGerado(r.treino.dia, "pendente")), Date.now()),
+  const [gravou] = await env.DB.batch([
+    salvar(env, uid, d, gymId, planoDoDiaGerado(r.treino.dia, "pendente")),
     env.DB.prepare(`INSERT INTO inbox (user_id, id, created_at, text, action, tier) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE changes() > 0
       AND NOT EXISTS (SELECT 1 FROM inbox WHERE user_id = ?1 AND action = ?5 AND status = 'pendente' AND substr(text, 1, ?7) = ?8)`)
       .bind(uid, id(), Date.now(), pedido.texto, ACAO_REVISAR_TREINO, pedido.tier, prefixo.length, prefixo),
   ]);
+  if (!(gravou as { meta?: { changes?: number } } | undefined)?.meta?.changes) throw new Error("day_plan sem gravação");
   await aplicarNaSemana(env, uid, t);
   return r.etapas;
 }

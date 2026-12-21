@@ -120,8 +120,9 @@ test("a geração roda numa promessa do ctx.waitUntil e o treino fica salvo", as
     method: "POST", headers: { "x-dev-user": "ana", "Content-Type": "application/json" }, body: JSON.stringify({ today: QUA }),
   }), env, ctx);
   assert.equal(r.status, 200, await r.clone().text());
-  assert.ok(espera.length >= 1, "a geração foi registrada no waitUntil");
-  await Promise.all(espera);
+  // a promessa da geração resolve com as etapas (a do subirVersaoDepois não): sem o waitUntil da geração, isto falha
+  const valores = await Promise.all(espera);
+  assert.ok(valores.some((v) => Array.isArray(v) && v.length === 6 && v[0]?.id === "rotina"), "a geração foi registrada no waitUntil");
   const row = env.DB.raw.prepare("SELECT source, plan FROM day_plan WHERE user_id = ?1 AND date = ?2").get(a.uid, QUA);
   assert.equal(row.source, "claude");
   assert.equal(JSON.parse(row.plan).revisao, "pendente");
@@ -156,4 +157,24 @@ test("MCP ciclo_semana_gerar continua igual (contrato sem mudança)", async (t) 
   const r = await mcp(env, token, "ciclo_semana_gerar", { dia: SAB, foco: ["ombro"] });
   assert.equal(r.status, 200, r.text);
   assert.ok(!r.data.result.isError, r.data.result.content[0].text);
+});
+
+test("dia que ganhou plano da IA no meio da geração: o pedido explícito substitui e há um pedido de revisão só", async (t) => {
+  naQuarta(t);
+  const env = makeEnv();
+  const a = await conta(env, "ana");
+  const db = env.DB;
+  // o Chat salva o dia depois da conferência e antes da gravação (corrida): a gravação substitui qualquer source
+  env.DB = { ...db, raw: db.raw, prepare: db.prepare, batch: (st: { sql: string }[]) => {
+    if (st.some((s) => /exercise_skip/.test(s.sql))) db.raw.prepare("INSERT INTO day_plan (user_id, date, plan, source, created_at) VALUES (?1, ?2, ?3, 'claude', 1)")
+      .run(a.uid, QUA, JSON.stringify({ name: "Do Chat", items: [] }));
+    return db.batch(st);
+  } };
+  const g = await a.c("POST", `/api/week/day/${QUA}/gerar-treino`, { today: QUA });
+  assert.equal(g.status, 200, g.text);
+  const row = db.raw.prepare("SELECT source, plan FROM day_plan WHERE user_id = ?1 AND date = ?2").get(a.uid, QUA);
+  assert.equal(row.source, "claude");
+  assert.equal(JSON.parse(row.plan).revisao, "pendente", "o plano novo foi gravado");
+  assert.ok(JSON.parse(row.plan).items.length > 0);
+  assert.equal(pendentes(env, a.uid), 1);
 });
