@@ -12,7 +12,10 @@
 .fav-t{min-width:0;padding:var(--sp-2) 0;font-size:14px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
 .fav-l{display:flex;align-items:center;min-height:var(--alvo);padding:0;color:var(--txt);text-decoration:none}
 .fav-l:focus-visible{outline:3px solid var(--foco);outline-offset:2px;border-radius:var(--r-6)}
-.fav-a{flex:none;display:flex;align-items:center;margin-left:auto}
+.fav-a{display:flex;flex-wrap:wrap;align-items:center;margin-left:auto}
+.fav-a .botao{color:var(--acc);font-weight:700}
+.fav-a .botao.fav-sec{color:var(--sub);font-weight:600}
+.fav-sub{display:block;font-size:13px;font-weight:400;color:var(--sub)}
 .fav-x{position:absolute;top:0;right:0;background:none;border-color:transparent;color:var(--sub)}
 /* 390 px: a ação desce para baixo do texto (alinhada ao texto, depois do ícone) em vez de espremê-lo */
 .fav-ac .fav-a{margin-left:calc(20px + var(--sp-2b) - var(--sp-3))}
@@ -28,3 +31,5 @@
   .fav-w.sai{grid-template-rows:1fr}
 }
 @keyframes fav-fade{from{opacity:0}to{opacity:1}}
+/* o fantasma da saída é uma cópia: não entra de novo, só recolhe (vale também com reduzir movimento: aí só o fade) */
+.fav-fantasma .fav{animation:none!important}

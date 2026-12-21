@@ -65,25 +65,38 @@ test("Faixa: ações em texto (Sim e Não) chamam o que recebem; link vira ânco
   assert.equal(a.attrs.href, "#perfil"); assert.equal(texto(a), "Completar Perfil de treino");
 });
 
-test("Faixa: dispensar recolhe primeiro (classe sai) e só chama no fim da saída, uma vez", async () => {
+test("Faixa: dispensar grava NA HORA do toque e recolhe num fantasma; o fantasma some sozinho (uma vez)", async () => {
   await espiar(async (timers) => {
     let n = 0;
     const r = montar({ icone: "book", texto: "Como foi o fim de semana?", href: "#diario", dispensar: { rotulo: "Mais tarde", fn: () => { n++; } } });
-    const w = r.porClasse("fav-w")[0];
-    assert.ok(!w.className.includes("sai"));
+    assert.equal(r.porClasse("fav-w").length, 1);
     r.porClasse("fav-x")[0].click();
-    await ate(() => w.className.includes("sai"));
-    assert.ok(w.className.includes("sai"), "recolhe já no toque");
-    assert.equal(n, 0, "ainda não dispensou: a animação roda antes");
+    assert.equal(n, 1, "a dispensa é gravada no toque, sem esperar a animação");
+    const fantasmas = r.porClasse("fav-fantasma");
+    assert.equal(fantasmas.length, 1, "a saída roda numa cópia no mesmo lugar");
+    assert.ok(fantasmas[0].className.split(/\s+/).includes("sai") && fantasmas[0].attrs["aria-hidden"] === "true");
     assert.deepEqual(timers.map((t) => t.ms), [300]);
-    r.porClasse("fav-x")[0].click(); // toque repetido na saída não duplica
-    assert.equal(timers.length, 1);
+    r.porClasse("fav-x")[0].click(); // toque repetido não duplica
+    assert.equal(n, 1); assert.equal(timers.length, 1);
     timers[0].f();
-    assert.equal(n, 1);
+    assert.equal(r.porClasse("fav-fantasma").length, 0, "o fantasma sai ao fim da animação");
   });
 });
 
-test("Faixa: com reduzir movimento a saída é um fade curto (150 ms), sem esperar o recolher", async () => {
+test("Faixa: se a faixa desmontar logo depois do toque, a dispensa já foi gravada e o fantasma ainda anima", async () => {
+  await espiar(async (timers) => {
+    let n = 0, r: No;
+    r = montar({ icone: "chat", texto: "Aviso", dispensar: { rotulo: "Dispensar", fn: () => { n++; M.render(null, r); } } });
+    const pai = r.porClasse("fav-w")[0].parentNode as No;
+    r.porClasse("fav-x")[0].click();
+    assert.equal(n, 1);
+    assert.equal(pai.porClasse("fav-fantasma").length, 1);
+    timers[0].f();
+    assert.equal(pai.porClasse("fav-fantasma").length, 0);
+  });
+});
+
+test("Faixa: com reduzir movimento o fantasma dura um fade curto (150 ms)", async () => {
   const mm = (globalThis as any).matchMedia;
   (globalThis as any).matchMedia = (q: string) => ({ matches: /reduce/.test(q), addEventListener() {}, removeEventListener() {} });
   try {
@@ -91,9 +104,10 @@ test("Faixa: com reduzir movimento a saída é um fade curto (150 ms), sem esper
       let n = 0;
       const r = montar({ icone: "chat", texto: "Aviso", dispensar: { rotulo: "Dispensar", fn: () => { n++; } } });
       r.porClasse("fav-x")[0].click();
-      await ate(() => r.porClasse("fav-w")[0].className.includes("sai"));
+      assert.equal(n, 1);
       assert.deepEqual(timers.map((t) => t.ms), [150]);
-      timers[0].f(); assert.equal(n, 1);
+      timers[0].f();
+      assert.equal(r.porClasse("fav-fantasma").length, 0);
     });
   } finally { (globalThis as any).matchMedia = mm; }
 });
@@ -125,4 +139,26 @@ test("migração: os três avisos usam a Faixa e o CSS antigo saiu", () => {
   assert.ok(!existsSync(join(WEB, "src/lib/lembrete-diario/lembrete.css")) && !existsSync(join(WEB, "src/lib/sua-ia/aviso.css")));
   const todo = ler("src/app.css") + ler("src/screens/hoje/hoje.css");
   assert.doesNotMatch(todo, /\.lembrete-diario|\.aviso-ia|\.note-checkup|\.ld-link/);
+});
+
+test("Faixa: da 3ª ação em diante vira texto secundário (nunca 3 botões empilhados); ação com cor e peso de ação", () => {
+  const r = montar({ icone: "warn", texto: "Ontem era Pernas A. Não deu?", acoes: [{ rotulo: "Fui e esqueci de marcar", onClick() {} }, { rotulo: "Não fui · reorganizar", onClick() {} }, { rotulo: "Folga planejada", onClick() {} }] });
+  const bs = r.porClasse("fav-a")[0].todos().filter((n) => n.localName === "button");
+  assert.deepEqual(bs.map((b) => b.className.includes("fav-sec")), [false, false, true]);
+  const css = ler("src/lib/aviso/faixa-aviso.css");
+  assert.match(css, /\.fav-a \.botao\{color:var\(--acc\);font-weight:700\}/);
+});
+
+test("migração (2): AvisoFalta, Compensa, CompletePerfil e AvisoSemAcademia usam a Faixa, com os mesmos textos e regras", () => {
+  const falta = ler("src/screens/semana/aviso.tsx"), sa = ler("src/screens/semana/aviso-sem-academia.tsx"), av = ler("src/screens/hoje/avisos.tsx");
+  for (const [nome, src] of [["AvisoFalta", falta], ["AvisoSemAcademia", sa], ["Compensa/CompletePerfil", av]] as const) {
+    assert.match(src, /lib\/aviso\/faixa-aviso\.tsx/, nome);
+  }
+  assert.doesNotMatch(falta, /cls="sem-aviso"/);
+  for (const t of ["Fui e esqueci de marcar", "Não fui · reorganizar", "Folga planejada", "Não deu?", "Responder reorganiza o resto da semana"]) assert.ok(falta.includes(t), t);
+  for (const t of ["Só sobrou hoje?", "ficam sem o 2º estímulo", "Ver as opções", "Complete o Perfil de treino", "Continuar de onde parei", "Lembrar depois"]) assert.ok(av.includes(t), t);
+  for (const t of ["Cadastrar academia", "Refazer a semana", "Dispensar o aviso por 7 dias", "Falta algum aparelho?"]) assert.ok(sa.includes(t), t);
+  assert.match(sa, /C\.faixaSemAcademia\(/); assert.match(sa, /fixa \? S\.gyms\.length > 0 : !visivel\(\)/);
+  const css = ler("src/screens/semana/semana.css");
+  assert.doesNotMatch(css, /\.sem-aviso|\.sem-academia/);
 });

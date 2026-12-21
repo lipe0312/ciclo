@@ -131,6 +131,10 @@ export interface MediaCard {
   /** 7 dias até hoje (do mais antigo ao mais novo); v = null quando não houve registro */
   dias: { date: string; v: number | null }[];
   vazio: { texto: string; cta: string; href: string };
+  /** #607 média da semana de CALENDÁRIO (segunda até hoje); null = sem registro nesta semana. Ausente em cache antigo. */
+  naSemana?: number | null;
+  /** #607 média das últimas semanas de calendário COM registro (até 4, sem a atual); null sem histórico. Ausente em cache antigo. */
+  historico?: number | null;
 }
 export interface MediasRaw { comida: readonly { date: string; kcal: number; prot: number }[]; agua: readonly { date: string; litros: number }[]; sono: readonly { date: string; horas: number }[] }
 
@@ -160,13 +164,20 @@ export function mediasSemana(raw: MediasRaw, hoje: string, metaProt: number | nu
   const serie = (m: Map<string, number>, f = (v: number) => v) => sem.map((date) => ({ date, v: m.has(date) ? f(m.get(date)!) : null }));
 
   const aguaA = litros(hA.waterAvgMl), aguaB = litros(hB.waterAvgMl);
+  // #607 semana de calendário: vazia = sem registro desde a segunda; o histórico é a média das médias das até 4 semanas anteriores que têm registro
+  const protCal = porDia(food.filter((c) => c.prot != null && c.prot > 0), (c) => c.prot ?? 0);
+  const cal = (m: Map<string, number>) => {
+    const seg = mondayOf(hoje), media = (de: string, ate: string) => { const vs = [...m].filter(([d]) => d >= de && d <= ate).map(([, v]) => v); return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null; };
+    const semanas = [1, 2, 3, 4].map((k) => media(addDays(seg, -7 * k), addDays(seg, -7 * k + 6))).filter((v): v is number => v != null), atual = media(seg, hoje);
+    return { naSemana: atual == null ? null : r1(atual), historico: semanas.length ? r1(semanas.reduce((a, b) => a + b, 0) / semanas.length) : null };
+  };
   return [
     { id: "prot", nome: "Proteína", unidade: "g/dia", media: pA.avgProt, meta: finite(metaProt) && metaProt > 0 ? metaProt : null, anterior: pB.avgProt,
-      variacao: variacao(pA.avgProt, pB.avgProt, 3), dias: serie(protDia),
+      variacao: variacao(pA.avgProt, pB.avgProt, 3), dias: serie(protDia), ...cal(protCal),
       vazio: { texto: "Registre o que você come e a média de proteína aparece aqui.", cta: "Registrar comida", href: "#comida" } },
-    { id: "agua", nome: "Água", unidade: "L/dia", media: aguaA, meta: null, anterior: aguaB, variacao: variacao(aguaA, aguaB, 0.1), dias: serie(aguaDia, r1),
+    { id: "agua", nome: "Água", unidade: "L/dia", media: aguaA, meta: null, anterior: aguaB, variacao: variacao(aguaA, aguaB, 0.1), dias: serie(aguaDia, r1), ...cal(aguaDia),
       vazio: { texto: "Registre a água no checkout da noite.", cta: "Fazer o checkout", href: "#diario/checkout" } },
-    { id: "sono", nome: "Sono", unidade: "h/noite", media: hA.sleepAvg, meta: null, anterior: hB.sleepAvg, variacao: variacao(hA.sleepAvg, hB.sleepAvg, 0.2), dias: serie(sonoDia, r1),
+    { id: "sono", nome: "Sono", unidade: "h/noite", media: hA.sleepAvg, meta: null, anterior: hB.sleepAvg, variacao: variacao(hA.sleepAvg, hB.sleepAvg, 0.2), dias: serie(sonoDia, r1), ...cal(sonoDia),
       vazio: { texto: "Registre o sono no check-in da manhã.", cta: "Fazer o check-in", href: "#diario" } },
   ];
 }
