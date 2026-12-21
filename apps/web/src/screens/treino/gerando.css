@@ -1,0 +1,68 @@
+/* #606 "Gerando seu treino": elemento central próprio (2 variações), etapas em cascata e acabamento. Só transform/opacity; as molas são
+   as da Onda (molas.css: --mola-grafico enche, --mola-press bate); vidro só na folha (camada de controle), o resto é superfície sólida.
+   Reduzir movimento e Econômico: sem mola nem laço, só esmaecer. */
+.gd-folha{display:flex;flex-direction:column;min-height:min(34rem,78dvh)}
+.gd-etapas{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:grid;gap:var(--sp-3)}
+.gd-pe{margin-top:auto;padding-top:var(--sp-3)}
+.gd-nota{margin-bottom:var(--sp-2)}
+.gd-erro{margin-top:var(--sp-3)}
+
+/* elemento central (96 px): o anel de 6 arcos (A) ou o orbe que cresce (B); --p é etapas feitas / etapas (0…1) */
+.gd-central{position:relative;width:96px;height:96px;margin:var(--sp-3) auto 0;display:grid;place-items:center;flex:none}
+.gd-miolo{position:relative;display:grid;place-items:center;width:32px;height:32px;color:var(--acc);animation:gd-bate var(--t-press) var(--mola-press) both}
+.gd-ponto{display:block;width:10px;height:10px;border-radius:50%;background:currentColor}
+.gd-central.viva .gd-ponto{animation:gd-respira 1.8s var(--ease-in-out) infinite}
+.gd-ok{width:28px;height:28px}
+@keyframes gd-bate{from{scale:.6;opacity:0}}
+@keyframes gd-respira{50%{scale:1.5;opacity:.55}}
+/* A · anel: um arco por etapa real; apaga até a etapa ser feita e então enche com a mola do gráfico */
+.gd-anel-svg{position:absolute;inset:0;width:100%;height:100%}
+.gd-central.viva .gd-anel-svg{animation:gd-anel-respira 2.8s var(--ease-in-out) infinite}
+.gd-arco{fill:none;stroke:var(--acc);stroke-width:5;stroke-linecap:round;opacity:.18;transform-origin:48px 48px;transform:rotate(calc(var(--i) * 60deg - 87deg));transition:opacity var(--t-grafico) var(--mola-grafico)}
+.gd-arco.on{opacity:1}
+.gd-arco.agora{animation:gd-arco-viva 1.4s var(--ease-in-out) infinite}
+@keyframes gd-anel-respira{50%{scale:1.035}}
+@keyframes gd-arco-viva{50%{opacity:.6}}
+/* B · orbe: o disco cresce com as etapas (mola do gráfico), respira por dentro e um halo se abre enquanto espera */
+.gd-orbe{position:absolute;inset:16px;scale:calc(.45 + .55 * var(--p));transition:scale var(--t-grafico) var(--mola-grafico)}
+.gd-orbe>i{display:block;width:100%;height:100%;border-radius:50%;background:var(--acc-bg)}
+.gd-orbe~.gd-miolo{color:var(--acc-txt)}
+.gd-central.viva .gd-orbe>i{animation:gd-orbe-respira 2.4s var(--ease-in-out) infinite}
+.gd-halo{position:absolute;inset:0;border-radius:50%;border:2px solid var(--acc);opacity:0}
+.gd-central.viva .gd-halo{animation:gd-halo 2s var(--ease-out) infinite}
+@keyframes gd-orbe-respira{50%{scale:.92}}
+@keyframes gd-halo{from{scale:.62;opacity:.5}to{scale:1;opacity:0}}
+
+/* etapas: título → achado → check; a de agora fica "viva" até o servidor responder */
+.gd-et{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:var(--sp-2);align-items:start;color:var(--sub);font-size:14px;line-height:1.35;animation:gd-cascata var(--dur-entra) var(--ease-out) both;animation-delay:calc(var(--i) * var(--cascata-passo))}
+.gd-et.agora,.gd-et.feito{color:var(--txt)}
+.gd-et.agora .gd-t{font-weight:600}
+.gd-ic{width:16px;height:16px;margin-top:calc((1.35em - 16px) / 2)}
+.gd-et.feito .gd-ic{color:var(--st-feito,var(--ok))}
+.gd-et.agora .gd-ic{color:var(--acc)}
+.gd-ic.pop{animation:gd-check var(--t-press) var(--mola-press) both}
+.gd-et.viva .gd-t,.gd-et.viva .gd-ic{animation:gd-viva 1.6s var(--ease-in-out) infinite}
+.gd-txt{display:grid;gap:2px;min-width:0}
+.gd-a{animation:gd-achado var(--dur-entra) var(--ease-out) both}
+@keyframes gd-cascata{from{opacity:0;translate:var(--pose-cascata-ini)}}
+@keyframes gd-check{from{scale:.4;opacity:0}}
+@keyframes gd-viva{50%{opacity:.55}}
+@keyframes gd-achado{from{opacity:0;translate:0 4px}}
+
+/* sem mola: reduzir movimento, Econômico e a folha marcada como simples (nada gira, respira ou quica; o que muda só esmaece) */
+@media (prefers-reduced-motion:reduce){
+  .gd-folha *,.gd-folha{animation:none!important}
+  .gd-arco{transition:opacity var(--dur-1) linear}
+  .gd-orbe{scale:1;opacity:calc(.35 + .65 * var(--p));transition:opacity var(--dur-1) linear}
+}
+:root[data-graf="eco"] .gd-folha *,.gd-simples *{animation:none!important}
+:root[data-graf="eco"] .gd-arco,.gd-simples .gd-arco{transition:opacity var(--dur-1) linear}
+:root[data-graf="eco"] .gd-orbe,.gd-simples .gd-orbe{scale:1;opacity:calc(.35 + .65 * var(--p));transition:opacity var(--dur-1) linear}
+
+/* o treino gerado entra em cascata na tela do dia (Hoje e Semana), por um instante depois de a folha sair */
+html[data-gerou] .hm-hero>*,html[data-gerou] .sem-grade>*{animation:gd-cascata var(--dur-entra) var(--ease-out) both}
+html[data-gerou] .hm-hero>:nth-child(2),html[data-gerou] .sem-grade>:nth-child(2){animation-delay:calc(1 * var(--cascata-passo))}
+html[data-gerou] .hm-hero>:nth-child(3),html[data-gerou] .sem-grade>:nth-child(3){animation-delay:calc(2 * var(--cascata-passo))}
+html[data-gerou] .hm-hero>:nth-child(4),html[data-gerou] .sem-grade>:nth-child(4){animation-delay:calc(3 * var(--cascata-passo))}
+html[data-gerou] .hm-hero>:nth-child(n+5),html[data-gerou] .sem-grade>:nth-child(n+5){animation-delay:calc(4 * var(--cascata-passo))}
+@media (prefers-reduced-motion:reduce){html[data-gerou] .hm-hero>*,html[data-gerou] .sem-grade>*{animation:none}}
