@@ -2,8 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ACOES_ADMIN, CODIGO_REVISAO, MSG_REVISAO, ROTAS_LIVRES_REVISAO, ROTAS_SO_ADMIN, declaraMenorConta, declaraMenorPerfil, idadeDeMenor,
-  livreEmRevisao, nascimentoDeMenor, rotaPermitida, rotuloAcaoAdmin, validarDecisaoRevisao,
+  ACOES_ADMIN, CODIGO_REVISAO, MSG_REVISAO, PRAZO_REVISAO_DIAS, ROTAS_LIVRES_REVISAO, ROTAS_SO_ADMIN, dataCurtaRevisao, declaraMenorConta,
+  declaraMenorPerfil, idadeDeMenor, livreEmRevisao, nascimentoDeMenor, prazoRevisao, rotaPermitida, rotuloAcaoAdmin, textoFaixaRevisao,
+  validarDecisaoRevisao,
 } from "@ciclo/core";
 
 const HOJE = "2026-12-22";
@@ -34,11 +35,30 @@ test("conta: nascimento de menor novo marca; o salvo reenviado não", () => {
   assert.equal(declaraMenorConta({ nome: "Ana" }, null, HOJE), false);
 });
 
-test("conta em revisão: passa só ver a conta, exportar, apagar e sair; o resto, inclusive rota nova, fica barrado", () => {
-  assert.deepEqual([...ROTAS_LIVRES_REVISAO], ["GET /api/account", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
+test("confirmado pela pessoa: marca mesmo que seja o valor já salvo; sem a idade de menor, o sinal não faz nada", () => {
+  assert.equal(declaraMenorPerfil({ age: 16 }, { age: 16 }, true), true);
+  assert.equal(declaraMenorConta({ nascimento: "2010-01-01" }, "2010-01-01", HOJE, true), true);
+  assert.equal(declaraMenorPerfil({ age: 30 }, { age: 16 }, true), false);
+  assert.equal(declaraMenorConta({ nascimento: "1990-01-01" }, null, HOJE, true), false);
+});
+
+test("prazo da decisão: 7 dias corridos, no dia de São Paulo, e o mais antigo manda na faixa", () => {
+  assert.equal(PRAZO_REVISAO_DIAS, 7);
+  const desde = Date.UTC(2026, 11, 26, 2, 0); // 25/12 às 23h em São Paulo
+  assert.equal(prazoRevisao(desde) - desde, 7 * 86_400_000);
+  assert.equal(dataCurtaRevisao(prazoRevisao(desde)), "01/01");
+  assert.equal(textoFaixaRevisao([{ emRevisao: false }]), null);
+  assert.equal(textoFaixaRevisao([{ emRevisao: true, revisaoAte: prazoRevisao(desde) }]), "1 conta em revisão, decidir até 01/01");
+  assert.equal(textoFaixaRevisao([{ emRevisao: true, revisaoAte: prazoRevisao(desde + 86_400_000) }, { emRevisao: true, revisaoAte: prazoRevisao(desde) }]), "2 contas em revisão, decidir até 01/01");
+  assert.equal(textoFaixaRevisao([{ emRevisao: true, revisaoAte: null }]), "1 conta em revisão");
+});
+
+test("conta em revisão: passa ver a conta, exportar, apagar, sair e ver/retirar consentimentos; o resto, inclusive rota nova, fica barrado", () => {
+  assert.deepEqual([...ROTAS_LIVRES_REVISAO], ["GET /api/account", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all",
+    "GET /api/account/consents", "POST /api/account/consent/revogar"]);
   for (const r of ROTAS_LIVRES_REVISAO) { const [m, p] = r.split(" "); assert.equal(livreEmRevisao(m, p), true, r); }
   for (const [m, p] of [["GET", "/api/state"], ["GET", "/api/version"], ["PATCH", "/api/account"], ["PATCH", "/api/profile"], ["POST", "/api/account/consent"],
-    ["GET", "/api/account/consents"], ["GET", "/api/rota-que-ainda-nao-existe"], ["HEAD", "/api/account"], ["GET", "/api/account/export/"]]) {
+    ["GET", "/api/rota-que-ainda-nao-existe"], ["HEAD", "/api/account"], ["GET", "/api/account/export/"]]) {
     assert.equal(livreEmRevisao(m, p), false, `${m} ${p}`);
   }
   assert.equal(CODIGO_REVISAO, "conta_revisao");
@@ -51,7 +71,9 @@ test("decisão da administração: rota só dela, liberar ou manter, com registr
   assert.deepEqual(validarDecisaoRevisao({ decisao: "liberar" }), { ok: true, valor: "liberar" });
   assert.deepEqual(validarDecisaoRevisao({ decisao: "manter" }), { ok: true, valor: "manter" });
   for (const b of [{}, { decisao: "apagar" }, { decisao: true }, null, "liberar", ["liberar"]]) assert.equal(validarDecisaoRevisao(b).ok, false, JSON.stringify(b));
-  for (const a of ["revisao_liberada", "revisao_mantida"] as const) {
+  assert.ok(ROTAS_SO_ADMIN.includes("DELETE /api/account/people/:id/revisao"));
+  assert.equal(rotaPermitida("user", "DELETE /api/account/people/:id/revisao"), false);
+  for (const a of ["revisao_aberta", "revisao_liberada", "revisao_mantida", "revisao_apagada"] as const) {
     assert.ok(ACOES_ADMIN.includes(a), a);
     assert.notEqual(rotuloAcaoAdmin(a), "Ação de administração", a);
   }
