@@ -14,9 +14,7 @@ const BASE = (process.env.CICLO_URL ?? `http://localhost:${PORTA}`).replace(/\/$
 if (!["localhost", "127.0.0.1"].includes(new URL(BASE).hostname)) { console.error("✖ só roda em localhost"); process.exit(2); }
 const CTRL = Number(process.env.CENARIO_CTRL_PORTA) || Number(new URL(BASE).port || 80) + 4;
 const CENARIO = process.env.CICLO_URL ? (process.env.CENARIO ?? "vazio") : "vazio";
-// #616 contas novas a cada execução: não há mais como zerar uma conta na hora (a exclusão tem carência de 7 dias)
-const RODADA = Date.now().toString(36);
-const A = `e2e-mcp-a-${RODADA}`, B = `e2e-mcp-b-${RODADA}`;
+const A = "e2e-mcp-a", B = "e2e-mcp-b";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let n = 0;
@@ -63,6 +61,14 @@ async function subir() {
   return parar;
 }
 
+// #616 a exclusão tem carência: a conta não se apaga mais pela API. O cenário subido aqui nasce com o banco vazio; num já no ar
+// (CICLO_URL), as duas contas do roteiro saem pelo SQL local antes e depois, para não acumular conta fictícia.
+async function zerar() {
+  if (!process.env.CICLO_URL) return;
+  const ctx = ctxReal(comandos(CENARIO, { porta: Number(new URL(BASE).port), ctrl: CTRL }), BASE, A);
+  await ctx.sql(`DELETE FROM user WHERE email IN ('${A}@dev.localhost', '${B}@dev.localhost')`);
+}
+
 async function conta(slug, escopos) {
   const p = await api(slug, "PUT", "/api/profile", { data: { level: 1, priorities: ["ombro"], minutes: 60, daysTarget: 4, prefs: {}, pinned: {}, avoid: [], goal: { statement: "objetivo fictício" } } });
   ok(p.status === 200, `perfil: ${p.txt}`);
@@ -79,6 +85,7 @@ async function conta(slug, escopos) {
 async function main() {
   const parar = await subir();
   try {
+    await zerar();
     let ta, tb;
     await passo("contas fictícias A e B com perfil, academia e chaves (A: ler e ler+escrever)", async () => {
       ta = await conta(A, ["ler escrever", "ler"]); tb = await conta(B, ["ler escrever"]);
@@ -220,6 +227,7 @@ async function main() {
       ok(w.setsTotal === 12 && soma === 12, `resumo fora dos itens: ${JSON.stringify(w.perMuscle)} / ${w.setsTotal}`);
     });
   } finally {
+    await zerar().catch((e) => console.log(`⚠ não limpou as contas do roteiro: ${e.message}`));
     await parar();
   }
   console.log(`\n✔ e2e:mcp: ${n} passos ok`);

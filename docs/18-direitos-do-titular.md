@@ -69,7 +69,7 @@ Dois caminhos, mesma máquina de estados (seção 4), regras diferentes:
 |---|---|---|
 | Onde | Conta > Privacidade > Apagar dados > escolhe a categoria | Conta > Privacidade > Apagar minha conta |
 | Antes | Tela mostra o que sai (contagens), oferece **Exportar antes** e avisa o efeito (ex.: "Treinos: zera cargas e gráficos") | Idem, e avisa que **a conta fica bloqueada por 7 dias** e o que será apagado (dados, mídias, chaves do Chat, aparelhos, passkeys) |
-| Confirmação | **Face ID dos últimos 60 s** + digitar **apagar** | **Face ID dos últimos 60 s** + digitar **apagar** (administração: só passkey, #288) |
+| Confirmação | **Passkey (Face ID) dos últimos 60 s** + digitar **apagar**; Google e código de recuperação **não** confirmam (4.3) | Idem (inclusive a administração, #288) |
 | Carência | **Nenhuma** (escolha 1, seção 9): o ponto sem volta é o "Apagar" final | **7 dias**, conta bloqueada, **desfazer** a qualquer hora |
 | Ponto sem volta | Ao tocar em "Apagar" depois da confirmação | Quando a carência termina e o estado vira `executando` (nada de "desfazer" depois) |
 | Prazo | Na hora | 7 dias + execução na hora seguinte (cron horário) |
@@ -165,10 +165,16 @@ Notas:
 - **Passa:** `GET /api/account`, lista e desfazer do pedido, **exportar** (acesso é direito, 3.2), sair, rotas de entrada.
 - **Barra:** escrita e leitura do app, **MCP e OAuth** (a IA conectada não lê nem escreve), rotinas do Chat, lembretes push, espelho, chaves de IA (as chaves **não** são revogadas: o desfazer as devolve).
 - A tela mostra faixa fixa **"Sua conta será apagada em dd/mm às hh:mm. Desfazer"** e a opção de exportar.
-- Ao entrar em carência **todas as sessões são revogadas**; passkeys e códigos de recuperação **não**. Entrar de novo é permitido, e **desfazer exige passkey ou código de recuperação** (quem só entra pelo Google usa o canal, 6.3; **conferir** na issue 3 se o Google basta). Sessão roubada: o ladrão precisaria da passkey para confirmar, e a pessoa real entra e desfaz.
+- Ao entrar em carência **todas as sessões são revogadas**; passkeys e códigos de recuperação **não**. Entrar de novo é permitido, e **desfazer exige passkey recente ou sessão aberta por código de recuperação** (vale também para a administração que perdeu a passkey: nessa sessão ela só lista e desfaz). Quem só entra pelo Google usa o canal (6.3; **conferir** na issue 3 se o Google basta).
+- **Confirmar um pedido que apaga (conta ou categoria) exige a passkey dos últimos 60 s, para todos**: a escolha mais protetora. Sessão do Google ou de código de recuperação recebe 403 com o que fazer (cadastrar uma passkey ou usar o canal). Sessão roubada: o ladrão precisaria da passkey para confirmar, e a pessoa real entra e desfaz.
 
 ### 4.4 Prova **sem dado pessoal**
-Tabela própria `pedido_titular`. Guarda **só**: id interno aleatório, **código público** (só no pedido de eliminação de conta; **≥ 128 bits**, aleatório), tipo, categoria, estado, datas, contagens por tabela (só números), resultado da verificação, nº de tentativas. **Nunca**: e-mail, nome, IP, user-agent, texto digitado, valores. O `user_id` fica **só enquanto o pedido está ativo** (e, no de categoria, enquanto a conta existe, para a lista "Meus pedidos"); é zerado em `comprovado` da conta. Datas com hora só enquanto ativo; depois de `comprovado`, só o dia.
+Tabela própria `pedido_titular`. Guarda **só**: id interno aleatório, **código público** (só no pedido de eliminação de conta; **≥ 128 bits**, aleatório), tipo, categoria, estado, datas, contagens por tabela (só números), resultado da verificação, nº de tentativas. **Nunca**: e-mail, nome, IP, user-agent, texto digitado, valores. O `user_id` fica **só enquanto o pedido está ativo** (e, no de categoria, enquanto a conta existe, para a lista "Meus pedidos"); é zerado em `comprovado` da conta. Datas com hora só enquanto ativo; depois de encerrado, só o dia.
+
+Encerramentos (escolhas da #616):
+- **Cancelado** (desfazer): sai da pessoa na hora (`user_id` vazio) e **não aparece** em "Meus pedidos". A resposta do desfazer devolve o estado e o código para a tela mostrar ali. Toque repetido em até 60 s recebe o mesmo sucesso (marca curta no `auth_challenge`, que não é parte do registro).
+- **Expirado** de conta: também sai da pessoa; o de categoria fica na lista. `encerrado_em` é o dia do **vencimento**, não o dia em que alguém voltou.
+- **Conta apagada** com pedido de categoria em aberto: o que não foi confirmado vira `expirado`; o confirmado vira `comprovado` (a conta inteira sai no mesmo lote), sem verificação própria.
 
 Isso é **identificador indireto** de baixo risco, não anonimização garantida (art. 12; checklist 10): dito como "registro do pedido, sem seus dados" e nunca como "anônimo".
 
@@ -178,20 +184,22 @@ Isso é **identificador indireto** de baixo risco, não anonimização garantida
 
 ## 5. Categorias para apagar (proposta)
 
-Mapeamento a partir de `USER_TABLES` (`apps/worker/src/db.ts`). **A issue 2 confirma tabela a tabela**, com teste que falha se uma tabela nova ficar sem categoria. **Cópias derivadas:** `busca`, `mcp_previa`, `inbox`, `conversa_msg`, `chat_proposta` e `claude_memory` podem repetir texto de comida, dor, exame ou medida. Apagar a categoria **limpa também as linhas ligadas** a ela nessas tabelas; o que não dá para ligar com certeza fica avisado na tela ("apague também Conversas e memória da IA"), e o teste da issue 2 cobre uma cópia de cada.
+Mapeamento a partir de `USER_TABLES` (`apps/worker/src/db.ts`). A fonte que o código usa é `packages/core/src/titular.ts` (tabelas, campos, cópias e avisos), com testes que falham se uma tabela ou um campo do perfil ficar sem decisão. **Cópias derivadas:** `busca`, `mcp_previa`, `inbox`, `conversa_msg` e `chat_proposta` saem pelas linhas **ligadas** à categoria (ação do pedido, tipo da prévia, ferramenta da proposta, fonte da busca), nessa ordem. O que não dá para ligar com certeza (`claude_memory`, mensagens livres do Chat, pedidos que misturam assuntos) é **avisado na tela antes de confirmar** ("apague também Conversas e memória da IA").
 
 | Categoria (nome na tela) | Tabelas | Observação |
 |---|---|---|
 | Treinos | `session`, `set_log`, `exercise_skip`, `week_plan`, `day_plan`, `day_override`, `plan_edit`, `attendance`, `cardio_log`, `rest_timer`, `exercicio_personalizado` | Zera cargas, gráficos e a semana. Cópias: linhas de treino em `busca` e `mcp_previa` |
 | Comida | `food_log`, `food_item`, `meal_template`, `food_nao_comi`, `porcao_pessoal`, `porcao_cache`, `porcao_sombra`, `diet_target_history` | Dado de saúde. Cópias: linhas de comida em `busca`, `mcp_previa` e `inbox` |
-| Dores | `pain` | Dado de saúde. Cópias: `inbox` e `busca` de dor |
+| Dores e condições de saúde | `pain` + no perfil, `saude` (gestação, pós-parto, RED-S) e `mobility`; motivo "dor" de exercício pulado vira "outro"; entrada antiga do gerador em `day_plan.input` | Dado de saúde. Cópias: `inbox`, `busca` de dor, `conversa_msg` ligada. **Avisa:** treinos salvos, dor muscular do check-in e notas do Diário |
 | Exames | `health_exam` + objetos do R2 de exames, se houver | Dado de saúde; é o mais sensível. Cópias: `busca`, `mcp_previa`, `inbox` |
-| Medidas | `measurement`, `profile_history` + **peso e altura** em `user` e em `profile` (zerados) | Peso e medidas |
+| Medidas | `measurement` + **campos**: peso e altura em `user`; `heightCm`, `weightKg`, `bodyType`, `fatWhere` no perfil e em cada cópia do `profile_history` (só esses campos; o resto do histórico fica); `checkin.weight_kg`; tendência de peso, gasto e frase em `diet_target_history` | Peso e medidas |
 | Diário | `checkin`, `checkout`, `reminder_state` | Humor, sono, nota livre |
 | Fotos e vídeos | `media` + objetos do R2 | Só mídia da própria pessoa |
 | Conversas e memória da IA | `conversa`, `conversa_msg`, `chat_proposta`, `rotina_chat`, `claude_memory`, `claude_heartbeat`, `inbox`, `busca`, `mcp_previa` | As chaves de IA **não** entram: têm "Desconectar" (3.9) |
 | Academias e locais | `gym`, `gym_weekday` | Tem endereço e coordenadas |
-| **Só com a conta** | `user`, `profile`, `sessions`, `passkeys`, `recovery_codes`, `consent`, `ui_pref`, `conta_versao`, `invites`, `admin_log`, `rate_limit`, `auth_challenge`, `mcp_token`, `oauth_code*`, `push_subscription`, `user_google`, `chave_ia*`, `espelho_*` | Sem eles a conta não entra; sai na eliminação da conta |
+| **Só com a conta** | `user`, `profile`, `profile_history`, `sessions`, `passkeys`, `recovery_codes`, `consent`, `ui_pref`, `conta_versao`, `invites`, `admin_log`, `rate_limit`, `auth_challenge`, `mcp_token`, `oauth_code*`, `push_subscription`, `user_google`, `chave_ia*`, `espelho_*` | Sem eles a conta não entra; sai na eliminação da conta |
+
+**Campos do perfil por categoria** (além de Medidas e Dores): Comida leva `diet`; Treinos leva `remembered`, `treinoAtual`, `prefs`, `pinned`, `avoid`, `divisaoEscolha`; Academias leva `dayGym`, `equipamentos`. O resto do perfil só sai com a conta.
 
 ## 6. Prazos, canal e backup
 
