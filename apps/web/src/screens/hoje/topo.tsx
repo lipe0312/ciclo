@@ -80,7 +80,7 @@ export function SemanaCartao() {
   const registrado = sessaoHoje || S.week.attendance[today] != null || (S.week.sessions as { date?: string }[]).some((x) => x.date === today);
   const troca = s.days.find((x) => x.date === today)?.status === "hoje" && !registrado;
   return <Cartao cls="hm-semana"><div class="row between"><h3>Semana</h3>
-    {troca && <Botao v="texto" aria-haspopup="dialog" onClick={(e) => abrirTrocaDia(e.currentTarget)}>Trocar dia</Botao>}</div>
+    {troca && <Botao v="texto" aria-haspopup="dialog" data-uso="trocar_dia" onClick={(e) => abrirTrocaDia(e.currentTarget)}>Trocar dia</Botao>}</div>
     <FaixaAneis />
     <Botao v="texto" cls="hm-semana-ver" href="#semana">Ver semana inteira<Icon id="arrow" /></Botao></Cartao>;
 }

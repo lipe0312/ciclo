@@ -1,0 +1,10 @@
+/* #378 Meus consentimentos e Medição e cookies: ações dentro da Linha e listas com respiro. */
+.priv-item .lin-txt{overflow-wrap:anywhere}
+.priv-acoes{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--sp-4)}
+.priv-acoes .link44{display:inline-flex;align-items:center;min-height:var(--alvo)}
+.priv-acoes .botao{min-height:var(--alvo)}
+.priv-confirma{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-2) 0}
+.priv-confirma .note{margin:0}
+.priv-med .conta-sec{display:flex;flex-direction:column;gap:var(--sp-3)}
+.priv-med .conta-sec>h2,.priv-med .conta-sec>p{margin:0}
+.priv-med ul{margin:0;padding-left:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-2)}

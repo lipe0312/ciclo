@@ -2278,6 +2278,17 @@ async function conta(c) {
     ok(await c.esperar("document.body.innerText.includes('Toque de novo para apagar tudo')", 3000), "o 1º toque não armou");
     ok(await c.ev("!!document.querySelector('.botao.perigo.armado')"), "o botão não ficou armado");
   }, c);
+  await passo("#378 Privacidade lista os consentimentos; com os textos em rascunho, Medição diz que não está ligada e nada é enviado", async () => {
+    // grava todo pedido de medição que a página fizer, desde o carregamento
+    await c.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__uso = []; const f = window.fetch.bind(window); window.fetch = (u, i) => { if (String(u) === '/api/uso') window.__uso.push(i && i.body); return f(u, i); };" });
+    await c.abrir(`${BASE}/#conta/privacidade`); await c.recarregar();
+    ok(await c.esperar("/Aceito em .+ · versão \\d{2}\\/\\d{2}\\/\\d{4}/.test(document.body.innerText)", 10000), `sem a lista: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)}`);
+    for (const rota of ["#treino", "#chat", "#conta/medicao"]) { await c.ev(`location.hash = '${rota}'`); await sleep(600); }
+    ok(await c.esperar("document.body.innerText.includes('ainda não está ligada')", 10000), "a tela de medição não diz que está desligada");
+    ok(!(await c.ev("!!document.querySelector('.view [role=switch]')")), "interruptor com a medição travada");
+    await c.ev("dispatchEvent(new Event('pagehide'))"); await sleep(1500);
+    igual(await c.ev("window.__uso.length"), 0, "POST /api/uso com os textos em rascunho");
+  }, c);
   await passo("o menu da conta abre numa folha e Esc fecha", async () => {
     await c.abrir(`${BASE}/#hoje`);
     ok(await c.esperar("!!document.querySelector('.avatar-btn')", 10000), "sem o avatar");
