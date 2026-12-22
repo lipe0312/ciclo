@@ -40,7 +40,7 @@ Para saber se o app funciona, contamos, **por dia**, quantas **pessoas** e quant
 - Na contagem **por dia**, um item usado por **menos de 5 pessoas** **nunca é gravado** com o nome dele: ou entra junto com outros itens pequenos numa linha "outros" (se juntos somarem 5 pessoas), ou é descartado.
 - **Telas e passos de saúde não são medidos**: Comida, Corpo, Diário, dores e como você se vê ficam de fora, assim como botões como registrar dor ou comida.
 - **Quando começa:** a contagem só é ligada depois que este texto e a Política de privacidade forem publicados e aceitos de novo.
-- A contagem não depende de aceite e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
+- A contagem **não tem um aceite só dela** (a base é o legítimo interesse) e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
 
 ## 3. Medição detalhada: opcional
 

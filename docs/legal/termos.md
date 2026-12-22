@@ -92,7 +92,7 @@ Quem participou pode receber o selo **"Fundador"**. O selo é **só um selo**: n
 
 - Dizemos o motivo, salvo se a lei ou a segurança não permitirem.
 - A revisão de idade é feita por uma pessoa; você pode perguntar como ela está pelo contato do item 16, e respondemos em até 15 dias. Se ficar claro que a conta é sua e você tem 18 anos ou mais, ela é liberada e a marca some. Se a conta for de menor, o controlador pode **apagá-la**.
-- Se o acesso for **encerrado**, você pode pedir uma cópia dos seus dados antes da eliminação, que segue o mesmo prazo de qualquer conta (Política, seção 8).
+- Se o acesso for **encerrado**, você tem 7 dias para pedir uma cópia dos seus dados. Se pedir, só eliminamos **depois de entregar a cópia**; a eliminação segue a Política, seção 8.
 - Mesmo com o acesso suspenso ou travado, você pode **receber os seus dados e apagar a conta**: pelo app, se a conta ainda abrir, ou pelo contato do item 16.
 - Foi engano (inclusive uma idade digitada errada)? **Conteste** pelo contato: analisamos e respondemos em até 15 dias.
 - Você também pode **sair quando quiser**, apagando a conta.

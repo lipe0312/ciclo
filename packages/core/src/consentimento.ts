@@ -34,7 +34,7 @@ const operadoresDe = (...nomes: string[]): readonly Operador[] => OPERADORES_TRA
 export interface TextoLegal { doc: DocTextoLegal; versao: string; sha256: string; publicadoEm: string | null; resumo: readonly string[] }
 export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
   {
-    doc: "termos", versao: "2026-12-22", sha256: "ef7bce71cc89648b64c2afdaf3bd3e43f0d41a3305d1381905526d3cabe61974", publicadoEm: null,
+    doc: "termos", versao: "2026-12-22", sha256: "3b21b7894ec55b902f7be800cc8451f74eceefda16d130d36c7429fed730dabe", publicadoEm: null,
     resumo: [
       "O Myko Health é um piloto gratuito e sem fins financeiros, em fase de teste, só para quem foi convidado e tem 18 anos ou mais.",
       "O app organiza e sugere a partir do que você informa. Ele não prescreve nem diagnostica, pode errar, e treinar tem risco: pare se não se sentir bem.",
@@ -44,7 +44,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-22", sha256: "e973f4f73b8eba1746450534983d50c37a826a663c1f11b22be36275eb1e5c36", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-22", sha256: "25f5ba71f7888ce5ed94b9ccd7905b531981c5ef7b2ee212daf01bbf4e39a160", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -64,7 +64,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-22", sha256: "660418234d07bd404951fc917ccd9da0df67f6d8df5d387e6df7a709a284da9d", publicadoEm: null,
+    doc: "medicao", versao: "2026-12-22", sha256: "717164d75d4a6bab62fe5c472aa1ac70c60d322f860203827a1a62ab9a9f89b4", publicadoEm: null,
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
