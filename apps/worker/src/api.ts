@@ -382,7 +382,8 @@ on("POST", "/api/sessions", async (req, env, _p, u) => {
   // id gerado no aparelho permite registrar séries offline antes de a sessão chegar ao servidor (chave = user_id + id)
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const d = date(b.date), sid = b.id && UUID.test(b.id) ? b.id.toLowerCase() : id(), now = Date.now();
-  const startedAt = typeof b.startedAt === "number" && Math.abs(now - b.startedAt) < 6 * 3600e3 ? b.startedAt : now; // aceita início offline recente
+  // aceita início offline recente; relógio do aparelho adiantado vale agora (data no futuro escaparia da eliminação, docs/18 §5)
+  const startedAt = typeof b.startedAt === "number" && now - b.startedAt < 6 * 3600e3 ? Math.min(b.startedAt, now) : now;
   // #122 uma sessão aberta por dia: outro aparelho, recarregar ou o "Começar" repetido retomam a que está aberta (nunca uma 2ª).
   // A 2ª sessão do dia só nasce depois que a 1ª terminou ("Treinar de novo").
   const aberta = "SELECT id, started_at FROM session WHERE user_id = ?1 AND date = ?2 AND finished_at IS NULL AND started_at > ?3 ORDER BY started_at DESC LIMIT 1";

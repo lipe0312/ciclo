@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   ANTERIOR_AO_PEDIDO, CAMPOS_DA_CATEGORIA, COPIAS_DA_CATEGORIA, ESPELHO_CODIGOS, ESPELHO_COPIA_VENCE_MS, NOVA_TENTATIVA_FALHA_MS,
   NOVA_TENTATIVA_MS, PASSKEY_NOVA_MS, PRAZO_CATEGORIA_MS, TABELAS_DA_CATEGORIA, TENTATIVAS_MAX, codigoDaResposta, esperaDaTentativa,
-  mensagemCarencia, travaDaCredencialNova,
+  SEM_CORTE, condicaoDeSobra, mensagemCarencia, travaDaCredencialNova,
 } from "../src/index.ts";
 
 const H = 3600_000, T = Date.parse("2026-12-30T15:00:00Z");
@@ -54,4 +54,16 @@ test("espelho: só 'conta apagada' e 'não autorizada' mandam apagar a cópia; t
   for (const [s, c, r] of [[410, undefined, "http_outro"], [403, undefined, "http_403"], [403, "escopo_espelho", "http_403"], [401, undefined, "http_401"],
     [423, "conta_em_carencia", "http_outro"], [429, undefined, "http_429"], [503, undefined, "http_5xx"], [404, undefined, "http_404"]] as const) assert.equal(codigoDaResposta(s, c), r, `${s} ${c}`);
   for (const c of ["conta_apagada", "nao_autorizado"]) assert.ok((ESPELHO_CODIGOS as readonly string[]).includes(c) && c.length <= 20, c);
+});
+
+test("sobra: onde a linha pulada pode ter conteúdo antigo, a verificação não confia no corte", () => {
+  // a data muda na edição (ou não há data de criação): conta tudo o que ficou
+  for (const t of ["checkin", "checkout", "reminder_state", "measurement", "day_override", "attendance", "day_plan", "exercise_skip",
+    "food_item", "porcao_pessoal", "porcao_cache", "rotina_chat", "busca", "profile", "user"]) assert.equal(condicaoDeSobra(t), null, t);
+  // o DELETE olha a edição; a sobra olha a criação
+  for (const t of ["food_log", "exercicio_personalizado", "claude_memory", "conversa"]) assert.equal(condicaoDeSobra(t), "created_at <= ?corte", t);
+  // o pai antigo com filho novo não sai no DELETE e conta como sobra
+  assert.equal(condicaoDeSobra("session"), "started_at <= ?corte");
+  assert.ok(Object.keys(ANTERIOR_AO_PEDIDO).length > 30);
+  assert.equal(new Date(SEM_CORTE).getUTCFullYear(), 9999);
 });

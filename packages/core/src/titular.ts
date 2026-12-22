@@ -112,6 +112,8 @@ export const esperaDaTentativa = (tentativas: number) => (tentativas < TENTATIVA
 export const PRAZO_CATEGORIA_MS = 2 * 3600_000;
 /** Pedido vencido há mais que isto entra no alerta da administração. */
 export const ATRASO_ALERTA_MS = 2 * 3600_000;
+/** Categoria confirmada que venceu sem apagar segue na contagem da administração por este tempo. */
+export const ALERTA_EXPIRADO_MS = 7 * 24 * 3600_000;
 /** O modo `restauracao` ligado por mais que isto vira alerta. */
 export const ALERTA_RESTAURACAO_MS = 24 * 3600_000;
 /** N do Time Travel do D1 no plano grátis. Se o plano mudar, mude aqui e na Política. */
@@ -227,8 +229,8 @@ export const COPIAS_DA_CATEGORIA: Partial<Record<Categoria, readonly CopiaDeriva
 
 // ---- data de corte (§5) ----
 /** Condição "já existia na confirmação" de cada tabela que uma categoria toca (`?corte` = ms da confirmação; `?1` = a conta).
- *  Vale em toda execução: o que veio depois do pedido fica. null = a tabela não tem data: só o 1º lote apaga; numa nova
- *  tentativa por sobra ela fica como está e o pedido segue `falhou`, à vista. Tabela nova sem linha aqui quebra o teste. */
+ *  Vale no DELETE de toda execução, menos no 1º lote logo após a confirmação (`SEM_CORTE`): o que veio depois do pedido fica. A
+ *  verificação usa `condicaoDeSobra`. null = a tabela não tem data: só o 1º lote apaga. Tabela nova sem linha aqui quebra o teste. */
 const ate = (coluna: string) => `${coluna} <= ?corte`;
 /** Nada mais novo pendurado: apagar o pai levaria o filho junto (chave estrangeira em cascata). */
 const semNovos = (filho: string, liga: string) => `NOT EXISTS (SELECT 1 FROM ${filho} f WHERE f.user_id = ?1 AND ${liga} AND f.created_at > ?corte)`;
@@ -252,6 +254,22 @@ export const ANTERIOR_AO_PEDIDO: Readonly<Record<string, string | null>> = {
   profile: ATUALIZADO, profile_history: CRIADO,
   user: null,
 };
+
+/** Corte do 1º lote, logo após a confirmação: tudo o que há é de antes, mesmo com data no futuro (ano 9999, o limite do SQLite). */
+export const SEM_CORTE = Date.UTC(9999, 0);
+
+/** Só estas linhas, quando o corte as pula, são novas com certeza: a data delas nunca muda numa edição (ou não têm texto da pessoa,
+ *  como o sinal de vida e o descanso). Nas outras tabelas a linha pulada pode guardar conteúdo de antes do pedido. */
+const DATA_DE_CRIACAO: Readonly<Record<string, string | null>> = {
+  set_log: CRIADO, week_plan: CRIADO, plan_edit: CRIADO, cardio_log: CRIADO, meal_template: CRIADO, food_nao_comi: CRIADO,
+  porcao_sombra: CRIADO, diet_target_history: CRIADO, pain: CRIADO, health_exam: CRIADO, media: CRIADO, conversa_msg: CRIADO,
+  inbox: CRIADO, mcp_previa: CRIADO, gym: CRIADO, profile_history: CRIADO, food_log: CRIADO, exercicio_personalizado: CRIADO,
+  claude_memory: CRIADO, conversa: CRIADO, chat_proposta: ate("criado_em"), session: ate("started_at"),
+  claude_heartbeat: ANTERIOR_AO_PEDIDO.claude_heartbeat!, rest_timer: ANTERIOR_AO_PEDIDO.rest_timer!, gym_weekday: ANTERIOR_AO_PEDIDO.gym_weekday!,
+};
+/** O que a verificação conta como sobra (§5): não é o que o DELETE alcança, é tudo o que pode ter conteúdo de antes. null = conta
+ *  toda linha que ficou (tabela sem data de criação: na dúvida, o pedido não vira `comprovado`). */
+export const condicaoDeSobra = (tabela: string): string | null => DATA_DE_CRIACAO[tabela] ?? null;
 
 /** O que não dá para ligar com certeza: a tela diz antes de confirmar. */
 const AVISO_IA = 'Conversas com a IA e a memória da IA podem citar isto: para tirar, apague também "Conversas e memória da IA".';

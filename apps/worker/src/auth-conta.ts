@@ -12,7 +12,7 @@ import {
   alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail,
-  CODIGO_CARENCIA, ATRASO_ALERTA_MS, travaDaCredencialNova,
+  CODIGO_CARENCIA, ALERTA_EXPIRADO_MS, ATRASO_ALERTA_MS, travaDaCredencialNova,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
@@ -21,6 +21,7 @@ import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str, tipoJson } from "./http.ts";
 import { carenciaDaLinha, colunasCarencia, erroCarencia } from "./conta-carencia.ts";
+import { diaSql } from "./db.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
 import type { UserRow } from "./auth.ts";
@@ -1021,9 +1022,12 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     type L = { acao: AcaoAdmin; alvo: string | null; created_at: number };
     const { fase, vagas, motivo } = await vagasAgora(env, now);
     // #618 alerta da administração: eliminações vencidas há mais de 2 h e não terminadas, em qualquer estado e com o executor em
-    // qualquer modo. Só o número e os dias de atraso da mais antiga, sem dizer de quem (docs/18 §4.2)
+    // qualquer modo; e, por 7 dias, a categoria confirmada que venceu sem apagar. Só o número e os dias de atraso da mais antiga,
+    // sem dizer de quem (docs/18 §4.2)
     const atraso = await env.DB.prepare(`SELECT COUNT(*) AS n, MIN(executar_em) AS t FROM pedido_titular
-      WHERE executar_em < ?1 AND estado IN ('em_carencia', 'executando', 'executado', 'falhou')`).bind(now - ATRASO_ALERTA_MS).first<{ n: number; t: number | null }>();
+      WHERE (executar_em < ?1 AND estado IN ('em_carencia', 'executando', 'executado', 'falhou'))
+        OR (estado = 'expirado' AND tipo = 'eliminar_categoria' AND confirmado_em IS NOT NULL AND encerrado_em >= ${diaSql("?2")})`)
+      .bind(now - ATRASO_ALERTA_MS, now - ALERTA_EXPIRADO_MS).first<{ n: number; t: number | null }>();
     return json({
       pedidosAtrasados: atraso?.n ?? 0, pedidosAtrasadosDias: atraso?.t == null ? 0 : Math.floor((now - atraso.t) / DIA_ATRASO_MS),
       // #165: fase vigente, vagas (contas não-dono + convites pendentes; o número vem sempre daqui) e por que não dá para convidar

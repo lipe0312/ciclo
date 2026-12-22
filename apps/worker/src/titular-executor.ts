@@ -3,8 +3,8 @@
 // O que apagar vem do core (titular.ts). Nada pessoal em log, alerta ou diário: só o id do pedido.
 import {
   ALERTA_RESTAURACAO_MS, ANTERIOR_AO_PEDIDO, CAMPOS_DA_CATEGORIA, CARENCIA_MS, COPIAS_DA_CATEGORIA, NOVA_TENTATIVA_FALHA_MS, PRAZO_CATEGORIA_MS,
-  PREFIXO_DIARIO, RESERVA_MS, RETENCAO_DIARIO_MS, RETENCAO_PEDIDO_MS, TABELAS_DA_CATEGORIA, TENTATIVAS_MAX, chaveDoDiario, chavesDoPerfil,
-  esperaDaTentativa, execucaoFalhou, hojeCadastro, lerChaveDoDiario, modoDoExecutor, type Categoria, type EntradaDiario, type EstadoPedido, type TipoPedido,
+  PREFIXO_DIARIO, RESERVA_MS, RETENCAO_DIARIO_MS, RETENCAO_PEDIDO_MS, SEM_CORTE, TABELAS_DA_CATEGORIA, TENTATIVAS_MAX, chaveDoDiario, chavesDoPerfil,
+  condicaoDeSobra, esperaDaTentativa, execucaoFalhou, hojeCadastro, lerChaveDoDiario, modoDoExecutor, type Categoria, type EntradaDiario, type EstadoPedido, type TipoPedido,
 } from "@ciclo/core";
 import {
   ORFAOS, USER_TABLES, alvosDaConta, apagarDoR2, contarAlvos, deleteAccount, diaSql, donaComOutras, listarR2, marcarOrfaos, mediaPrefix,
@@ -106,12 +106,13 @@ async function marcarEsgotados(env: Env, now: number) {
   for (const r of results) console.error("titular_falhou", r.id);
 }
 
-/** Categoria que nunca rodou e passou 2 h: expira e pede nova confirmação. Se tinha tentado, o dono é avisado. */
+/** Categoria que não apagou nada e passou 2 h: expira e pede nova confirmação. Sempre com alerta (e 7 dias na contagem da
+ *  administração): a pessoa confirmou e nada saiu. */
 async function expirarCategoriasAtrasadas(env: Env, now: number) {
   const { results } = await env.DB.prepare(`UPDATE pedido_titular SET estado = 'expirado', reservado_ate = NULL, ${DATAS}, encerrado_em = ${diaSql("?1")}
     WHERE tipo = 'eliminar_categoria' AND estado IN ('executando', 'falhou') AND contagens IS NULL AND verificacao IS NULL AND executar_em < ?2
-    RETURNING id, tentativas`).bind(now, now - PRAZO_CATEGORIA_MS).all<{ id: string; tentativas: number }>();
-  for (const r of results) if (r.tentativas) console.error("titular_falhou", r.id);
+    RETURNING id`).bind(now, now - PRAZO_CATEGORIA_MS).all<{ id: string }>();
+  for (const r of results) console.error("titular_falhou", r.id);
 }
 
 /** #54 A dona não sai enquanto houver outras contas: vencida a carência assim, e sem nada apagado ainda (`contagens` nula), o
@@ -132,30 +133,36 @@ async function apagarConta(env: Env, uid: string): Promise<string[]> {
 /** O que a categoria apaga, na ordem (§5): as cópias primeiro (elas se ligam a linhas que somem depois), as tabelas, os campos e
  *  o perfil com cada linha do histórico. Só o que já existia em `corte` (a confirmação); o que não tem data só no 1º lote
  *  (`retomada` = falso). `alvos` conta o que há em cada lugar: antes é a contagem, depois é a verificação. */
+/** `corte` vale no que se apaga; o que conta como sobra é outra regra (`condicaoDeSobra`): o que o corte pulou e pode ser antigo. */
 function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: number, retomada: boolean) {
   const apagar: D1PreparedStatement[] = [], alvos: { nome: string; stmt: D1PreparedStatement }[] = [];
   const q = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a);
   /** A condição de data da tabela (constante do core) ligada ao parâmetro `n`; null = sem data. */
   const data = (tabela: string, n: number) => ANTERIOR_AO_PEDIDO[tabela]?.replaceAll("?corte", `?${n}`) ?? null;
+  /** A contagem do que sobrou em `tabela`, dentro do escopo (que só usa `?1`). */
+  const contarSobra = (tabela: string, escopo: string) => {
+    const s = condicaoDeSobra(tabela)?.replaceAll("?corte", "?2");
+    return s ? q(`SELECT COUNT(*) AS n FROM ${tabela} WHERE ${escopo} AND ${s}`, uid, corte) : q(`SELECT COUNT(*) AS n FROM ${tabela} WHERE ${escopo}`, uid);
+  };
   // nomes de tabela, colunas e condições são constantes do core, nunca do usuário
   for (const c of COPIAS_DA_CATEGORIA[categoria] ?? []) {
-    const onde = `user_id = ?1 AND (${c.onde}) AND ${data(c.tabela, 2)}`;
-    apagar.push(q(`DELETE FROM ${c.tabela} WHERE ${onde}`, uid, corte));
-    alvos.push({ nome: c.tabela, stmt: q(`SELECT COUNT(*) AS n FROM ${c.tabela} WHERE ${onde}`, uid, corte) });
+    const escopo = `user_id = ?1 AND (${c.onde})`;
+    apagar.push(q(`DELETE FROM ${c.tabela} WHERE ${escopo} AND ${data(c.tabela, 2)}`, uid, corte));
+    alvos.push({ nome: c.tabela, stmt: contarSobra(c.tabela, escopo) });
   }
   if (categoria === "midia") apagar.push(q(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT SUM(bytes) FROM media WHERE user_id = ?2 AND ${data("media", 3)}), 0)) WHERE dia = ?1`, DIA_R2_TOTAL, uid, corte));
   const ordem = (t: string) => (USER_TABLES as readonly string[]).indexOf(t); // a ordem de USER_TABLES respeita as chaves estrangeiras
   for (const t of [...TABELAS_DA_CATEGORIA[categoria]].sort((a, b) => ordem(a) - ordem(b))) {
-    const onde = `user_id = ?1 AND ${data(t, 2)}`;
-    apagar.push(q(`DELETE FROM ${t} WHERE ${onde}`, uid, corte));
-    alvos.push({ nome: t, stmt: q(`SELECT COUNT(*) AS n FROM ${t} WHERE ${onde}`, uid, corte) });
+    apagar.push(q(`DELETE FROM ${t} WHERE user_id = ?1 AND ${data(t, 2)}`, uid, corte));
+    alvos.push({ nome: t, stmt: contarSobra(t, "user_id = ?1") });
   }
   for (const c of CAMPOS_DA_CATEGORIA[categoria] ?? []) {
     const cols = Object.keys(c.vazio), valores = cols.map((k) => c.vazio[k]), temData = data(c.tabela, 2) != null;
     const fixos = temData ? [uid, corte] : [uid], n = fixos.length + 1;
-    const onde = `${c.dono ?? "user_id"} = ?1${c.onde ? ` AND (${c.onde})` : ""}${temData ? ` AND ${data(c.tabela, 2)}` : ""}`;
-    if (temData || !retomada) apagar.push(q(`UPDATE ${c.tabela} SET ${cols.map((k, i) => `${k} = ?${i + n}`).join(", ")} WHERE ${onde}`, ...fixos, ...valores));
-    alvos.push({ nome: c.tabela, stmt: q(`SELECT COUNT(*) AS n FROM ${c.tabela} WHERE ${onde} AND NOT (${cols.map((k, i) => `${k} IS ?${i + n}`).join(" AND ")})`, ...fixos, ...valores) });
+    const escopo = `${c.dono ?? "user_id"} = ?1${c.onde ? ` AND (${c.onde})` : ""}`;
+    if (temData || !retomada) apagar.push(q(`UPDATE ${c.tabela} SET ${cols.map((k, i) => `${k} = ?${i + n}`).join(", ")} WHERE ${escopo}${temData ? ` AND ${data(c.tabela, 2)}` : ""}`, ...fixos, ...valores));
+    const sobra = condicaoDeSobra(c.tabela)?.replaceAll("?corte", "?2"), antes = sobra ? [uid, corte] : [uid], m = antes.length + 1;
+    alvos.push({ nome: c.tabela, stmt: q(`SELECT COUNT(*) AS n FROM ${c.tabela} WHERE ${escopo}${sobra ? ` AND ${sobra}` : ""} AND NOT (${cols.map((k, i) => `${k} IS ?${i + m}`).join(" AND ")})`, ...antes, ...valores) });
   }
   // o `perfilSemCategoria` do core feito no próprio banco: não há leitura antes da escrita para um salvamento passar no meio.
   // Perfil salvo depois da confirmação não é mexido, mas a verificação conta o que houver (não dá para saber se é novo)
@@ -163,8 +170,7 @@ function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: nu
   if (chaves.length) for (const t of ["profile", "profile_history"]) {
     const temChave = `(${chaves.map((k) => `json_type(data, ${k}) IS NOT NULL`).join(" OR ")})`;
     apagar.push(q(`UPDATE ${t} SET data = json_remove(data, ${chaves.join(", ")}) WHERE user_id = ?1 AND ${data(t, 2)}`, uid, corte));
-    alvos.push({ nome: t, stmt: t === "profile" ? q(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?1 AND ${temChave}`, uid)
-      : q(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?1 AND ${data(t, 2)} AND ${temChave}`, uid, corte) });
+    alvos.push({ nome: t, stmt: contarSobra(t, `user_id = ?1 AND ${temChave}`) });
   }
   return { apagar, alvos };
 }
@@ -185,8 +191,10 @@ async function limparMidia(env: Env, uid: string, ate: number): Promise<string[]
 /** `doD1` = sobrou linha no banco (a próxima tentativa refaz o lote); sem ela, a sobra é só de arquivo (refaz só a limpeza). */
 interface Sobras { lugares: string[]; doD1: boolean }
 
-async function apagarCategoria(env: Env, p: Pedido): Promise<Sobras> {
-  const uid = p.user_id, categoria = p.categoria!, corte = p.executar_em;
+async function apagarCategoria(env: Env, p: Pedido, now: number): Promise<Sobras> {
+  const uid = p.user_id, categoria = p.categoria!;
+  // o 1º lote roda no próprio pedido de confirmação (`now` = `executar_em`): sem corte, data no futuro não faz linha escapar
+  const corte = p.contagens == null && p.verificacao == null && now <= p.executar_em ? SEM_CORTE : p.executar_em;
   // lote já feito e sem sobra no D1 (falhou só o R2): não apaga de novo
   if (p.contagens == null || p.verificacao === "sobrou") {
     const chaves = categoria === "midia" && env.MEDIA
@@ -207,7 +215,7 @@ async function apagarCategoria(env: Env, p: Pedido): Promise<Sobras> {
     if (sobras.length) return { lugares: sobras, doD1: true };
     if (chaves.length) await marcarOrfaos(env, chaves); // a limpeza de órfãos pode ter tirado o marcador enquanto a linha existia
   }
-  return { lugares: categoria === "midia" ? await limparMidia(env, uid, corte) : [], doD1: false };
+  return { lugares: categoria === "midia" ? await limparMidia(env, uid, p.executar_em) : [], doD1: false };
 }
 
 /** Verificou e não sobrou nada: `comprovado`, datas só no dia. Na conta apagada o registro deixa de ser de alguém. */
@@ -217,7 +225,20 @@ async function comprovar(env: Env, p: Pedido, now: number) {
     env.DB.prepare(`UPDATE pedido_titular SET estado = 'comprovado', verificacao = 'ok', reservado_ate = NULL, ${DATAS}, encerrado_em = ${diaSql("?3")},
       user_id = CASE WHEN tipo = 'eliminar_categoria' AND EXISTS (SELECT 1 FROM user u WHERE u.id = ?2) THEN user_id END
       WHERE id = ?1 AND user_id = ?2 AND estado = 'executado'`).bind(p.id, p.user_id, now),
+    ...(p.tipo === "eliminar_categoria" ? encerrarFalhosAnteriores(env, p, now) : []),
   ]);
+}
+
+/** A categoria foi apagada e conferida: um pedido anterior dela que ficou `falhou` está cumprido e não segue aberto com a pessoa.
+ *  Os dois passos do estado (§4.4) e só se o novo virou mesmo `comprovado`. */
+function encerrarFalhosAnteriores(env: Env, p: Pedido, now: number) {
+  const q = (set: string, estado: EstadoPedido) => env.DB.prepare(`UPDATE pedido_titular SET ${set}
+    WHERE user_id = ?2 AND tipo = 'eliminar_categoria' AND categoria = ?3 AND estado = '${estado}' AND id <> ?1 AND executar_em <= ?4
+      AND EXISTS (SELECT 1 FROM pedido_titular n WHERE n.id = ?1 AND n.estado = 'comprovado')`);
+  return [
+    q("estado = 'executado'", "falhou").bind(p.id, p.user_id, p.categoria, p.executar_em),
+    q(`estado = 'comprovado', verificacao = 'ok', reservado_ate = NULL, ${DATAS}, encerrado_em = ${diaSql("?5")}`, "executado").bind(p.id, p.user_id, p.categoria, p.executar_em, now),
+  ];
 }
 
 /** Erro ou sobra. Sobra, 5 tentativas ou 24 h = `falhou`: alerta uma vez. De hora em hora nas 5 primeiras, depois 1x por dia. */
@@ -244,7 +265,7 @@ export async function executarPedido(env: Env, id: string, now = Date.now()): Pr
   if (!p) return false;
   try {
     await anotarNoDiario(env, p, "executando", now); // antes de apagar: sem diário, não apaga
-    const sobras = p.tipo === "eliminar_conta" ? { lugares: await apagarConta(env, p.user_id), doD1: true } : await apagarCategoria(env, p);
+    const sobras = p.tipo === "eliminar_conta" ? { lugares: await apagarConta(env, p.user_id), doD1: true } : await apagarCategoria(env, p, now);
     if (sobras.lugares.length) await registrarFalha(env, p, now, true, sobras.doD1);
     else await comprovar(env, p, now);
   } catch (e) {

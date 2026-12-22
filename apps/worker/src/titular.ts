@@ -87,10 +87,10 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
   const jaConfirmado = () => new HttpError(409, "este pedido já foi confirmado", "pedido_ja_confirmado");
   if (!podeTransitar(atual, destino, p.tipo)) throw jaConfirmado();
   const conta = p.tipo === "eliminar_conta";
-  // §4.3 passkey nova vinda do Google não confirma a eliminação da conta por 24 h
-  if (conta && u.via !== "dev" && u.apagarApos != null && u.apagarApos > now) {
+  // §4.3 passkey nova vinda do Google não confirma eliminação por 24 h: nem de conta nem de categoria (que não tem volta)
+  if (u.via !== "dev" && u.apagarApos != null && u.apagarApos > now) {
     const [dia, hora] = [hojeCadastro(u.apagarApos).slice(5).split("-").reverse().join("/"), new Date(u.apagarApos - 3 * 3600e3).toISOString().slice(11, 16)];
-    throw new HttpError(403, `esta passkey é nova (criada a partir do login com Google): ela poderá apagar a conta a partir de ${dia} às ${hora}. Antes disso, use uma passkey antiga ou peça pelo contato que está em Privacidade`, "passkey_nova");
+    throw new HttpError(403, `esta passkey é nova (criada a partir do login com Google): ela poderá apagar ${conta ? "a conta" : "dados"} a partir de ${dia} às ${hora}. Antes disso, use uma passkey antiga ou peça pelo contato que está em Privacidade`, "passkey_nova");
   }
   // #618 sem o executor ligado, apagar categoria não acontece na hora: recusa em vez de apagar depois o que ainda vai ser registrado
   if (!conta && modoExecutor(env) !== "ligado")

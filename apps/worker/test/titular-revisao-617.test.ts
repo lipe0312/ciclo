@@ -347,3 +347,100 @@ test("11. espelho: 14 dias sem rodada `ok` apagam a cópia (no cron horário do 
     assert.equal(contar(e.stg, "measurement", e.uidStg), 0);
   } finally { e.restaurar(); }
 });
+
+// ---- terceira revisão: o que o corte de data pula também é conferido (§5) ----
+/** 1º lote da categoria falha; devolve o pedido com o banco já normal para a retomada. */
+async function loteFalho(c: C, cat: string, tabela: string) {
+  falhaNoD1(c, tabela);
+  const { id } = await confirmar(c, categoria(cat));
+  c.env.DB.raw.exec("DROP TRIGGER falha");
+  return id;
+}
+
+for (const [nome, cat, tabela, depois] of [
+  ["check-in do dia editado", "diario", "checkin", "UPDATE checkin SET energy = 3, updated_at = ?1 WHERE user_id = ?2"],
+  ["medida do dia editada", "medidas", "measurement", "UPDATE measurement SET arm_cm = 31, updated_at = ?1 WHERE user_id = ?2"],
+  ["sessão antiga com série nova", "treinos", "session", "INSERT INTO set_log (user_id, session_id, exercise_id, muscle, set_no, kg, created_at) VALUES (?2, 'sessao-ana', 'y', 'ombro', 2, 10, ?1)"],
+  ["conversa antiga com mensagem nova", "conversas_ia", "conversa", "INSERT INTO conversa_msg (user_id, conversa_id, id, papel, texto, created_at) VALUES (?2, 'conversa-1', 'mensagem-nova', 'usuario', 'nova', ?1)"],
+  ["memória antiga editada", "conversas_ia", "claude_memory", "UPDATE claude_memory SET fact = fact || ' editado', updated_at = ?1 WHERE user_id = ?2"],
+] as const) test(`R3.1 retomada com ${nome}: o que sobrou de antes conta, nunca comprovado`, async (t) => {
+  logs(t);
+  const c = await cenario(), id = await loteFalho(c, cat, tabela);
+  run(c.env, depois, Date.now() + 60_000, c.uid);
+  await rodarTitular(c.env, Date.now() + H);
+  assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).verificacao], ["falhou", "sobrou"]);
+  assert.ok(contar(c.env, tabela, c.uid) >= 1);
+});
+
+test("R3.1 retomada só com linha nova em tabela de data fixa: comprovado", async () => {
+  const c = await cenario(), id = await loteFalho(c, "exames", "health_exam");
+  run(c.env, "INSERT INTO health_exam (user_id, id, label, created_at, expires_at) VALUES (?, 'exame-novo', 'novo', ?, ?)", c.uid, Date.now() + 60_000, Date.now() + D);
+  await rodarTitular(c.env, Date.now() + H);
+  assert.equal(pedido(c.env, id).estado, "comprovado");
+});
+
+test("R3.1 logo após a confirmação, data no futuro não faz a linha escapar", async () => {
+  const c = await cenario(), futuro = Date.now() + 5 * H;
+  run(c.env, "UPDATE session SET started_at = ? WHERE user_id = ?", futuro, c.uid);
+  run(c.env, "UPDATE set_log SET created_at = ? WHERE user_id = ?", futuro, c.uid);
+  const { id } = await confirmar(c, categoria("treinos"));
+  assert.deepEqual([pedido(c.env, id).estado, contar(c.env, "session", c.uid), contar(c.env, "set_log", c.uid)], ["comprovado", 0, 0]);
+});
+
+test("R3.1 POST /api/sessions com o relógio adiantado: aceita o treino, com o início em agora", async () => {
+  const c = await cenario(), antes = Date.now();
+  const r = await as(c.env, c.ana.cookie, "POST", "/api/sessions", { date: "2026-12-02", plan: { name: "A", items: [], exercises: [] }, startedAt: antes + 5 * 60_000 });
+  assert.equal(r.status, 201, r.text);
+  assert.ok(r.data.startedAt >= antes && r.data.startedAt <= Date.now(), String(r.data.startedAt - antes));
+});
+
+const atrasados = async (c: C) => (await as(c.env, c.d.cookie, "GET", "/api/account/people")).data.pedidosAtrasados as number;
+
+test("R3.2 categoria confirmada que nunca rodou: alerta mesmo sem tentativa e fica 7 dias na contagem", async (t) => {
+  const l = logs(t), c = await cenario(), prep = c.env.DB.prepare.bind(c.env.DB);
+  c.env.DB.prepare = (s: string) => { if (s.includes("tentativas = tentativas + 1")) throw new Error("D1 fora"); return prep(s); };
+  const { id } = await confirmar(c, categoria("exames"));
+  c.env.DB.prepare = prep;
+  await rodarTitular(c.env, Date.now() + 3 * H);
+  assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).tentativas, contar(c.env, "health_exam", c.uid)], ["expirado", 0, 1]);
+  assert.ok(l.includes(`titular_falhou ${id}`));
+  const encerrado = (dias: number) => run(c.env, "UPDATE pedido_titular SET encerrado_em = ? WHERE id = ?", Date.now() - dias * D, id);
+  assert.equal(await atrasados(c), 1);
+  encerrado(6);
+  assert.equal(await atrasados(c), 1);
+  encerrado(9);
+  assert.equal(await atrasados(c), 0);
+  await pedir(c, categoria("dores")); // um pedido que venceu sem confirmar não conta
+  run(c.env, "UPDATE pedido_titular SET expira_em = ? WHERE estado = 'aguardando_confirmacao'", Date.now() - 1);
+  await rodarTitular(c.env, Date.now() + 4 * H);
+  assert.equal(await atrasados(c), 0);
+});
+
+test("R3.3 pedido novo comprovado encerra o `falhou` antigo da mesma categoria, e só dela", async (t) => {
+  logs(t);
+  const c = await cenario();
+  const diario = await loteFalho(c, "diario", "checkin");
+  run(c.env, "UPDATE checkin SET energy = 3, updated_at = ? WHERE user_id = ?", Date.now() + 1, c.uid);
+  await rodarTitular(c.env, Date.now() + H);
+  const medidas = await loteFalho(c, "medidas", "measurement");
+  run(c.env, "UPDATE measurement SET updated_at = ? WHERE user_id = ?", Date.now() + 1, c.uid);
+  await rodarTitular(c.env, Date.now() + H);
+  assert.deepEqual([pedido(c.env, diario).estado, pedido(c.env, medidas).estado], ["falhou", "falhou"]);
+  await new Promise((r) => setTimeout(r, 5)); // a edição de cima fica antes do novo pedido
+  const { id } = await confirmar(c, categoria("diario"));
+  assert.notEqual(id, diario);
+  assert.equal(pedido(c.env, id).estado, "comprovado");
+  const velho = pedido(c.env, diario);
+  assert.deepEqual([velho.estado, velho.verificacao, velho.reservado_ate, velho.user_id], ["comprovado", "ok", null, c.uid]);
+  assert.ok(velho.encerrado_em);
+  assert.equal(pedido(c.env, medidas).estado, "falhou", "outra categoria segue aberta");
+});
+
+test("R3.4 passkey nova do Google não apaga categoria por 24 h", async () => {
+  const c = await cenario();
+  run(c.env, "UPDATE sessions SET apagar_apos = ? WHERE user_id = ?", Date.now() + D, c.uid);
+  const id = await pedir(c, categoria("exames")), r = await apagar(c, id);
+  assert.deepEqual([r.status, r.data.code], [403, "passkey_nova"], r.text);
+  assert.match(r.data.error, /a partir de \d\d\/\d\d às \d\d:\d\d.*Privacidade/);
+  assert.deepEqual([pedido(c.env, id).estado, contar(c.env, "health_exam", c.uid)], ["aguardando_confirmacao", 1]);
+});
