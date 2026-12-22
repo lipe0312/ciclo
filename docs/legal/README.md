@@ -9,8 +9,8 @@
 <!-- hashes:inicio -->
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
-| [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `3b21b7894ec55b902f7be800cc8451f74eceefda16d130d36c7429fed730dabe` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-22 | `25f5ba71f7888ce5ed94b9ccd7905b531981c5ef7b2ee212daf01bbf4e39a160` |
+| [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-22 | `9c56606420a3040bef8f10add0fd873619aab68a3ec1f92a78385886aa0a6653` |
 | [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0` |
 | [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-22 | `717164d75d4a6bab62fe5c472aa1ac70c60d322f860203827a1a62ab9a9f89b4` |
 <!-- hashes:fim -->

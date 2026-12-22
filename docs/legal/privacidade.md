@@ -30,7 +30,7 @@ O controlador opera o app sozinho e tem **acesso técnico ao banco de dados e ao
 - **IA conectada (opcional):** a chave que você cadastrar, que o app guarda protegida e **nunca mostra inteira de volta**, e o histórico da conversa com o Chat do app.
 - **Lembretes (opcional):** se você ligar, o endereço de notificação do seu aparelho.
 - **Ditado por voz (só se você tocar no microfone):** o que você fala vira texto. O app não guarda o áudio.
-- **Revisão de idade:** se você informar menos de 18 anos nos Primeiros passos, guardamos a marca de que a conta está em revisão e, no registro do administrador, a data em que a revisão abriu, **sem a idade**.
+- **Revisão de idade:** se você informar menos de 18 anos (nos Primeiros passos, em Conta, Perfil, ou pela IA conectada), guardamos a marca de que a conta está em revisão e, no registro do administrador, a abertura, a liberação, a manutenção e a exclusão, com a data e **sem a idade**.
 - **Uso e administração:** a data do seu último acesso e o registro do que o administrador fez na sua conta (a ação, nunca o conteúdo).
 - **Prova do aceite:** qual documento você aceitou, a versão, o código (hash) do texto, a data e hora e o hash do IP.
 
@@ -165,7 +165,9 @@ Os cookies são **só necessários**: o de **sessão**, para você continuar log
 
 O Myko Health é **só para maiores de 18 anos** e **só por convite pessoal**. Não é feito para crianças nem adolescentes (ECA Digital, Lei 15.211/2025), não tem rede social nem perfil público, e **não coletamos de propósito** dado de menor.
 
-Se você informar menos de 18 anos nos Primeiros passos, a conta é **marcada para revisão**, guardando a marca e a data em que a revisão abriu, **sem a idade**, e fica **travada** até a revisão: dá para exportar e apagar. Se confirmarmos que uma conta é de menor de 18 anos, **encerramos o acesso**, damos à pessoa ou ao responsável a chance de pedir uma cópia e **apagamos os dados** no mesmo prazo de qualquer conta (seção 8), e nunca antes de entregar a cópia pedida nesse prazo. A marca de revisão some quando a conta é liberada ou apagada. Pais e responsáveis podem escrever para o canal do titular.
+Se você informar menos de 18 anos (nos Primeiros passos, em Conta, Perfil, ou pela IA conectada), a conta é **marcada para revisão**, guardando a marca e a data em que a revisão abriu, **sem a idade**, e fica **travada**. Desde que a revisão abre, você vê o prazo e pode **exportar os seus dados ou pedir uma cópia**. A administração **decide em até 7 dias** e só pode **apagar a conta depois desses 7 dias**, confirmando que **não há cópia pedida e não entregue**. Se a decisão atrasar, a conta segue travada, sem uso dos dados. Você pode apagar a conta quando quiser, e **nada é apagado automaticamente**. A marca de revisão some quando a conta é liberada ou apagada.
+
+Se soubermos por outro caminho que uma conta é de menor de 18 anos, **encerramos o acesso**, e a pessoa ou o responsável tem 7 dias para pedir uma cópia, que entregamos antes de apagar os dados. Pais e responsáveis podem escrever para o canal do titular.
 
 ## 13. Mudanças nesta Política
 

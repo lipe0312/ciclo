@@ -88,13 +88,13 @@ Quem participou pode receber o selo **"Fundador"**. O selo é **só um selo**: n
 
 ## 10. Suspensão do acesso
 
-> **Em destaque.** O controlador pode **suspender ou encerrar o seu acesso** em quatro casos: **uso indevido** (item 6); **risco** à segurança do app ou de outras pessoas; sinal de que a conta é de **menor de 18 anos**; ou **ordem de autoridade**. Quem informa menos de 18 anos nos Primeiros passos tem a conta **marcada para revisão** e **travada** até ela acabar: guardamos a marca e a data em que a revisão abriu, **sem a idade**.
+> **Em destaque.** O controlador pode **suspender ou encerrar o seu acesso** em quatro casos: **uso indevido** (item 6); **risco** à segurança do app ou de outras pessoas; sinal de que a conta é de **menor de 18 anos**; ou **ordem de autoridade**. Quem informa menos de 18 anos (nos Primeiros passos, em Conta, Perfil, ou pela IA conectada) tem a conta **marcada para revisão** e **travada** até ela acabar: guardamos a marca e a data em que a revisão abriu, **sem a idade**.
 
 - Dizemos o motivo, salvo se a lei ou a segurança não permitirem.
-- A revisão de idade é feita por uma pessoa; você pode perguntar como ela está pelo contato do item 16, e respondemos em até 15 dias. Se ficar claro que a conta é sua e você tem 18 anos ou mais, ela é liberada e a marca some. Se a conta for de menor, o controlador pode **apagá-la**.
-- Se o acesso for **encerrado**, você tem 7 dias para pedir uma cópia dos seus dados. Se pedir, só eliminamos **depois de entregar a cópia**; a eliminação segue a Política, seção 8.
+- **Revisão de idade:** desde que ela abre, você vê o prazo e pode **exportar os seus dados ou pedir uma cópia**. A administração **decide em até 7 dias**. Se ficar claro que você tem 18 anos ou mais, a conta é liberada e a marca some. Se a conta for de menor, a administração só pode **apagá-la depois desses 7 dias**, confirmando que **não há cópia pedida e não entregue**. Se a decisão atrasar, a conta segue **travada**, sem uso dos dados. Você pode apagar a conta quando quiser, e **nada é apagado automaticamente**.
+- Nos outros casos, se o acesso for **encerrado**, você tem 7 dias para pedir uma cópia dos seus dados. Se pedir, só eliminamos **depois de entregar a cópia**; a eliminação segue a Política, seção 8.
 - Mesmo com o acesso suspenso ou travado, você pode **receber os seus dados e apagar a conta**: pelo app, se a conta ainda abrir, ou pelo contato do item 16.
-- Foi engano (inclusive uma idade digitada errada)? **Conteste** pelo contato: analisamos e respondemos em até 15 dias.
+- Foi engano? **Conteste** pelo contato do item 16, a qualquer momento. Na revisão de idade (inclusive idade digitada errada), vale o prazo de 7 dias acima; nos outros casos, analisamos e respondemos em até 15 dias.
 - Você também pode **sair quando quiser**, apagando a conta.
 
 ## 11. Se o piloto mudar ou acabar

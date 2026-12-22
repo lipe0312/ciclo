@@ -22,7 +22,7 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 
 | Caso | Risco | Cláusula | O app faz hoje (arquivo) | Lacuna |
 |---|---|---|---|---|
-| Menor de 18 | dado de criança ou adolescente | T2, T10; P2, P3, P12 | Cadastro pede só a caixa 18+ (`core/cadastro.ts`); idade abaixo de 18 nos Primeiros passos mostra aviso e não é gravada, **sem travar** (`web/screens/primeiros-passos/index.tsx`) | **#565**: marca, data no registro do administrador, trava, exportar e apagar. Verificar idade de verdade não dá |
+| Menor de 18 | dado de criança ou adolescente | T2, T10; P2, P3, P12 | Cadastro pede só a caixa 18+ (`core/cadastro.ts`); idade abaixo de 18 nos Primeiros passos mostra aviso e não é gravada, **sem travar** (`web/screens/primeiros-passos/index.tsx`) | **#565**: marca (Primeiros passos, Conta > Perfil ou IA conectada), trava, prazo na tela, exportar, pedir cópia e apagar; decisão em até 7 dias; a administração só apaga depois deles e sem cópia pendente; nada automático. Verificar idade de verdade não dá |
 | Conta emprestada ou convite repassado | outra pessoa vê dado de saúde; termo aceito por quem não usa | T2; P9 | Convite de uso único, passkey, sessões e conexões revogáveis em Conta | O app não detecta quem está com o aparelho |
 | Aparelho compartilhado, perdido ou roubado | dado no navegador e sessão aberta | T2, T12; P6, P9; M1 | Sair e apagar limpam o navegador (`web/screens/conta/comum.tsx` `limparNavegador`); **sem rede o Sair limpa o aparelho, mas a sessão não é encerrada no servidor** (`sair`); sessões encerráveis em Conta | Sair sem internet: **#626**. Sessão vencida ou conta apagada por outro aparelho não limpa este (**sem issue**) |
 | Perda de todos os meios de entrar | pessoa sem os dados | T2 | Códigos de recuperação; o dono gera novo link (`worker/auth-conta.ts`, `people/:id/reset`) | Prova de identidade é manual (**#623**) |
@@ -77,7 +77,7 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 1. Funções: **#378**, **#483** (sem os passos de dores e de corpo no nível agregado: a issue ainda os lista), **#565**, **#616** a **#622**, **#626**.
 2. **#625**: nenhum envio a provedor de IA (inclusive Workers AI), Open Food Facts ou mapa sem o aceite daquele operador; incluir a voz do navegador.
 3. Pôr em vigor, em telas e caixas próprias: `aviso_saude`, `saude_dados` e `transferencia_internacional`; `medicao_detalhada` como opcional. Enquanto a saúde for aceita junto dos Termos, **não publicar**.
-4. Procedimento de suspensão por abuso (os Termos, item 10, prometem) e de aviso de conta parada (**sem issue**). No runbook (**#623**): no acesso encerrado, a pessoa tem 7 dias para pedir cópia, e a cópia pedida precisa ser **entregue antes de abrir a eliminação** (o executor automático não sabe disso).
+4. Procedimento de suspensão por abuso (os Termos, item 10, prometem) e de aviso de conta parada (**sem issue**). No runbook (**#623**): na revisão de idade, decidir em até 7 dias da abertura e só apagar depois deles, sem cópia pendente. Nos outros casos de acesso encerrado, a pessoa tem 7 dias para pedir cópia, e a cópia pedida precisa ser **entregue antes de abrir a eliminação** (o executor automático não sabe disso).
 5. Medição padrão (checklist itens 1 e 2): "iniciar" e "concluir treino" ficam ligados ao código do dia por legítimo interesse, e o art. 11 não prevê essa base para dado de saúde; docs/15 §6.5 pedia aceite. Passar para a detalhada ou contar sem código, e **fazer a avaliação de legítimo interesse (LIA)** antes de publicar.
 6. Manual do dono: `CONTATO_EMAIL`, plano do D1, runbook (**#623**) e as decisões abaixo.
 
@@ -87,7 +87,7 @@ Os textos valem sem o número; o valor entra neles quando decidido.
 
 | Assunto | Recomendação |
 |---|---|
-| Prazo da revisão de idade (T10, P12) | decidir em 7 dias, concluir em no máximo 15 |
+| Prazo máximo para concluir a revisão de idade quando a decisão atrasar (T10, P12) | os textos já dizem decisão em 7 dias; recomendação: concluir em no máximo 15 |
 | Guarda dos registros de funcionamento, N dias (P6) | conferir o prazo do plano da Cloudflare e escrever esse número; não ligar exportação de log |
 | Provedor de IA com chave do controlador em produção (P4) | dizer o nome e o caminho; se nenhum, escrever que o app não usa |
 | Países do Open Food Facts, OpenStreetMap e voz (P5) | confirmar na política de cada um antes de publicar |

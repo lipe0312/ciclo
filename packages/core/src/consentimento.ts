@@ -34,7 +34,7 @@ const operadoresDe = (...nomes: string[]): readonly Operador[] => OPERADORES_TRA
 export interface TextoLegal { doc: DocTextoLegal; versao: string; sha256: string; publicadoEm: string | null; resumo: readonly string[] }
 export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
   {
-    doc: "termos", versao: "2026-12-22", sha256: "3b21b7894ec55b902f7be800cc8451f74eceefda16d130d36c7429fed730dabe", publicadoEm: null,
+    doc: "termos", versao: "2026-12-22", sha256: "32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205", publicadoEm: null,
     resumo: [
       "O Myko Health é um piloto gratuito e sem fins financeiros, em fase de teste, só para quem foi convidado e tem 18 anos ou mais.",
       "O app organiza e sugere a partir do que você informa. Ele não prescreve nem diagnostica, pode errar, e treinar tem risco: pare se não se sentir bem.",
@@ -44,7 +44,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-22", sha256: "25f5ba71f7888ce5ed94b9ccd7905b531981c5ef7b2ee212daf01bbf4e39a160", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-22", sha256: "9c56606420a3040bef8f10add0fd873619aab68a3ec1f92a78385886aa0a6653", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
