@@ -124,6 +124,8 @@ export const sessaoAdminPorPasskey = (via: string | null | undefined, reauthVia:
  *  fora de /api) e sair (`/auth/logout`). Nada de ler a conta e os aparelhos nem sair de todos; a versão (só um contador) fica
  *  para o app não acusar erro. Depois, o Face ID por passkey libera o resto. */
 export const ROTAS_ADMIN_SEM_PASSKEY: readonly string[] = ["GET /api/version"];
+/** #616 (docs/18 §4.2) Quem perdeu a passkey e entrou por código de recuperação ainda vê e desfaz o próprio pedido de exclusão. */
+export const ROTAS_ADMIN_POR_CODIGO: readonly string[] = ["GET /api/titular/pedidos", "POST /api/titular/pedidos/:id/desfazer"];
 
 /** Pedidos que o app faz sozinho (a versão a cada 30 s com a aba visível) não contam como uso: a sessão da administração
  *  vence com 30 min sem a pessoa mexer, mesmo com a aba aberta. */
