@@ -8,6 +8,12 @@ import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
 test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com Esc", async () => {
+  // Relógio fixo às 16h30 de Brasília: nessa hora a tela mostra o chip "Ontem · Lanche" antes da folha.
+  const DataReal = Date, desvio = DataReal.parse("2026-12-22T16:30:00-03:00") - DataReal.now();
+  globalThis.Date = class extends DataReal {
+    constructor(...a: any[]) { if (a.length) super(...(a as [number])); else super(DataReal.now() + desvio); }
+    static now() { return DataReal.now() + desvio; }
+  } as DateConstructor;
   const { loc } = instalarNavegador("#comida");
   loc.search = "?demo";
   const g = globalThis as any, doc = g.document;
@@ -48,7 +54,8 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     for (let i = 0; i < 10 && !m.DIET.loaded; i++) await tick();
     assert.ok(m.DIET.loaded);
     const porRotulo = (rotulo: string) => raiz.todos().find((e) => e.getAttribute("aria-label") === rotulo);
-    const botao = (rotulo: string) => raiz.todos().find((e) => e.localName === "button" && texto(e).endsWith(rotulo));
+    // só dentro da folha: a tela atrás tem botões com o mesmo final de texto
+    const botao = (rotulo: string) => raiz.porClasse("cm-metas-folha")[0].todos().find((e) => e.localName === "button" && texto(e).endsWith(rotulo));
     const origem = porRotulo("Metas e métricas")!;
     assert.doesNotMatch(texto(raiz), /O que entra na média/);
     origem.click(); await tick();
@@ -101,5 +108,5 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     assert.equal(raiz.porClasse("cm-metas-folha").length, 0);
     assert.equal(doc.activeElement, origem);
     m.render(null, raiz);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { globalThis.Date = DataReal; rmSync(dir, { recursive: true, force: true }); }
 });
