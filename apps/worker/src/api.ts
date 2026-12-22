@@ -1,6 +1,6 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
+import { ROTAS_ADMIN_SEM_PASSKEY, ROTAS_ADMIN_POR_CODIGO, TROCA_EMAIL_MS, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
 import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
@@ -26,7 +26,7 @@ import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
 import { exigirFaceId, exigirFaceIdAdmin, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
-import { eliminarConta, registerTitular } from "./titular.ts";
+import { corpo, eliminarConta, registerTitular } from "./titular.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
@@ -116,7 +116,7 @@ on("GET", "/api/account/export", async (_req, env, _p, u) => {
 
 // #616 a rota antiga não apaga mais na hora: pede e confirma a eliminação da conta (carência de 7 dias, titular.ts)
 on("DELETE", "/api/account", async (req, env, _p, u) => {
-  const b = await readJson<Record<string, unknown>>(req, 1024);
+  const b = await corpo(req);
   if (b.confirm !== "APAGAR") throw new HttpError(400, 'confirme com {"confirm":"APAGAR"}');
   return eliminarConta(env, u);
 });
@@ -785,7 +785,8 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
     if (!rotaPermitida(u.role, `${r.method} ${r.path}`)) return json({ error: motivoRotaRecusada(u.role), code: u.role === "owner" ? "conta_admin" : "so_admin" }, 403);
     // #288 a administração entra só por passkey: a sessão aberta por código de recuperação (ou Google, de antes) só vê a conta e os
     // aparelhos, sai e recadastra a passkey; o Face ID por passkey nesta sessão libera o resto
-    if (u.role === "owner" && u.via === "sessao" && !sessaoAdminPorPasskey(u.loginVia, u.reauthVia) && !ROTAS_ADMIN_SEM_PASSKEY.includes(`${r.method} ${r.path}`))
+    if (u.role === "owner" && u.via === "sessao" && !sessaoAdminPorPasskey(u.loginVia, u.reauthVia) && !ROTAS_ADMIN_SEM_PASSKEY.includes(`${r.method} ${r.path}`)
+      && !(u.loginVia === "recuperacao" && ROTAS_ADMIN_POR_CODIGO.includes(`${r.method} ${r.path}`))) // #616 ver e desfazer o próprio pedido
       return json({ error: "a conta de administração entra só com a passkey: adicione uma em Conta → Segurança e confirme com o Face ID", code: "admin_passkey" }, 403);
     const upload = r.path === "/api/media" || r.path === "/api/transcribe";
     const uso = r.path === "/api/uso"; // #377 medição: balde próprio (1 lote/min) e não sobe a versão da conta (nada para o app recarregar)

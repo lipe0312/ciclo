@@ -591,6 +591,10 @@ export async function exportAccount(env: Env, uid: string) {
 export const donaComOutras = (p: string) => `((SELECT role FROM user WHERE id = ${p}) = 'owner' AND (SELECT COUNT(*) FROM user) > 1)`;
 const DONA_COM_OUTRAS = donaComOutras("?1");
 
+/** #616 §4.4 "depois de encerrado, só o dia": o `soDia` do core em SQL (início do dia em America/Sao_Paulo). */
+export const diaSql = (x: string) => `((CAST(${x} AS INTEGER) - 10800000) / 86400000 * 86400000 + 10800000)`;
+const DATAS_NO_DIA = ["criado_em", "expira_em", "confirmado_em", "executar_em"].map((c) => `${c} = ${diaSql(c)}`).join(", ");
+
 /** Apaga a conta inteira: objetos R2 (prefixo da conta + chaves registradas) e depois todas as linhas, numa transação.
  *  Devolve false (sem apagar linha nenhuma) se a conta for a dona e houver outras. A API checa antes do R2; a condição
  *  dentro do lote fecha a corrida (o R2 só sai depois da checagem da API, então na corrida restam só as linhas). */
@@ -621,8 +625,14 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
     // #377 a marca do dia da conta (dias ainda não fechados): a pessoa sai também da contagem de pessoas do dia
     ...usoMarcas.map((m) => env.DB.prepare(`DELETE FROM uso_marca_dia WHERE dia = ?2 AND marca = ?3 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, m.dia, m.marca)),
     env.DB.prepare(`DELETE FROM invites WHERE created_by = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid), // convites que a conta criou
-    // #616 o registro do pedido fica, sem a pessoa. A eliminação de conta em execução mantém o vínculo até a verificação (#618)
-    env.DB.prepare(`UPDATE pedido_titular SET user_id = NULL WHERE user_id = ?1 AND NOT (tipo = 'eliminar_conta' AND estado IN ('executando', 'executado', 'falhou')) AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
+    // #616 o registro do pedido fica, sem a pessoa e só com o dia; nada fica em aberto: o que não foi confirmado expira, o de
+    // categoria está cumprido (a conta inteira sai neste lote)
+    env.DB.prepare(`UPDATE pedido_titular SET user_id = NULL, ${DATAS_NO_DIA},
+      encerrado_em = COALESCE(encerrado_em, ${diaSql("CASE WHEN estado = 'aguardando_confirmacao' THEN MIN(expira_em, ?2) ELSE ?2 END")}),
+      estado = CASE WHEN estado = 'aguardando_confirmacao' THEN 'expirado' WHEN estado IN ('expirado', 'cancelado') THEN estado ELSE 'comprovado' END
+      WHERE user_id = ?1 AND (tipo = 'eliminar_categoria' OR estado IN ('aguardando_confirmacao', 'expirado', 'cancelado', 'comprovado')) AND NOT ${DONA_COM_OUTRAS}`).bind(uid, Date.now()),
+    // o de conta já confirmado segue vinculado até a verificação (#618)
+    env.DB.prepare(`UPDATE pedido_titular SET estado = 'executando' WHERE user_id = ?1 AND estado = 'em_carencia' AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`DELETE FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
   ]);

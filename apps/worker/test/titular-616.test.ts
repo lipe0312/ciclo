@@ -1,7 +1,7 @@
 // #616 Direitos do titular: pedir, confirmar, expirar, desfazer e status por código (tabela 4.2 de docs/18). Contas fictícias.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CARENCIA_MS } from "@ciclo/core";
+import { CARENCIA_MS, soDia } from "@ciclo/core";
 import { deleteAccount } from "../src/db.ts";
 import { call, makeEnv } from "./fakes.ts";
 import { contaPorConvite, dono, entrar, envConta, ip } from "./conta-helpers.ts";
@@ -16,6 +16,19 @@ const sessoes = (env: any, uid: string) => um(env, "SELECT COUNT(*) AS n FROM se
 const faceIdHa = (env: any, uid: string, ms: number) => env.DB.raw.prepare("UPDATE sessions SET reauth_at = ? WHERE user_id = ?").run(Date.now() - ms, uid);
 const status = (env: any, codigo: unknown, o: { headers?: Record<string, string> } = {}) => call(env, "POST", "/api/titular/status", { body: { codigo }, headers: o.headers ?? ip() });
 const conta = { tipo: "eliminar_conta" }, treinos = { tipo: "eliminar_categoria", categoria: "treinos" };
+/** Roda `fn` uma vez, logo depois da primeira leitura ou escrita avulsa cujo SQL casa (outra requisição entrando no meio). */
+function depoisDe(env: any, re: RegExp, fn: () => void) {
+  const real = env.DB.prepare;
+  let feito = false;
+  const espiar = (s: any) => {
+    const bind = s.bind.bind(s);
+    s.bind = (...a: unknown[]) => espiar(bind(...a));
+    for (const m of ["first", "run", "all"]) { const f = s[m].bind(s); s[m] = async (...x: unknown[]) => { const r = await f(...x); if (!feito) { feito = true; fn(); } return r; }; }
+    return s;
+  };
+  env.DB.prepare = (sql: string) => (re.test(sql) ? espiar(real(sql)) : real(sql));
+}
+const via = (env: any, uid: string, v: string) => env.DB.raw.prepare("UPDATE sessions SET reauth_via = ?, reauth_at = ? WHERE user_id = ?").run(v, Date.now(), uid);
 
 async function cenario() {
   const env = envConta(), d = await dono(env);
@@ -161,11 +174,14 @@ test("desfazer: passkey recente; fica cancelado, sem user_id e com as datas só 
   faceIdHa(c.env, c.uid, 0);
   const r = await as(c.env, ck, "POST", `${P}/${c.id}/desfazer`, {});
   assert.equal(r.status, 200, r.text);
-  assert.equal(r.data.pedido.estado, "cancelado");
+  assert.deepEqual([r.data.pedido.estado, r.data.pedido.codigo], ["cancelado", c.codigo], "a tela mostra o código na hora (o registro já saiu da pessoa)");
   const p = pedido(c.env, c.id);
   assert.equal(p.user_id, null);
   for (const k of ["criado_em", "expira_em", "confirmado_em", "executar_em", "encerrado_em"]) assert.equal((p[k] - 3 * 3600e3) % 86_400_000, 0, k);
-  assert.equal((await as(c.env, ck, "POST", `${P}/${c.id}/desfazer`, {})).status, 404, "já não é de ninguém");
+  const de_novo = await as(c.env, ck, "POST", `${P}/${c.id}/desfazer`, {});
+  assert.deepEqual([de_novo.status, de_novo.data.pedido?.estado], [200, "cancelado"], "toque repetido");
+  c.env.DB.raw.prepare("UPDATE auth_challenge SET expires_at = 1 WHERE id = ?").run(`titular:${c.id}`);
+  assert.equal((await as(c.env, ck, "POST", `${P}/${c.id}/desfazer`, {})).status, 404, "passada a janela, já não é de ninguém");
   assert.equal((await as(c.env, ck, "POST", P, conta)).status, 201, "pode pedir de novo");
 });
 
@@ -257,4 +273,140 @@ test("confirmar funciona sem aceitar os termos novos (LGPD: apagar não depende 
   assert.equal((await as(env, ana.cookie, "GET", "/api/state?date=2026-12-22")).data.code, "aceite");
   const id = (await as(env, ana.cookie, "POST", P, conta)).data.pedido.id;
   assert.equal((await as(env, ana.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).status, 200);
+});
+
+// ---- revisão (segurança, LGPD e Codex) ----
+test("confirmar sem passkey (Google ou código de recuperação) → 403 com o que fazer, na conta e na categoria", async () => {
+  const { env, ana, uid } = await cenario();
+  for (const body of [conta, treinos]) {
+    const id = (await as(env, ana.cookie, "POST", P, body)).data.pedido.id;
+    for (const v of ["google", "recuperacao"]) {
+      via(env, uid, v);
+      const r = await as(env, ana.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" });
+      assert.deepEqual([r.status, r.data.code], [403, "reauth"], `${v} ${body.tipo}`);
+      assert.equal((await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 403);
+    }
+    assert.equal(pedido(env, id).estado, "aguardando_confirmacao");
+  }
+  env.DB.raw.prepare("DELETE FROM passkeys WHERE user_id = ?").run(uid);
+  via(env, uid, "google");
+  const sem = await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" });
+  assert.deepEqual([sem.status, sem.data.code], [403, "sem_passkey"]);
+  assert.match(sem.data.error, /passkey.*Segurança.*Privacidade/);
+});
+
+test("desfazer que leu 'aguardando' não cancela o pedido confirmado no meio", async () => {
+  const { env, ana } = await cenario();
+  const id = (await as(env, ana.cookie, "POST", P, conta)).data.pedido.id;
+  depoisDe(env, /FROM pedido_titular WHERE id = \?1 AND user_id = \?2/, () =>
+    env.DB.raw.prepare("UPDATE pedido_titular SET estado = 'em_carencia', confirmado_em = ?, executar_em = ? WHERE id = ?").run(Date.now(), Date.now() + CARENCIA_MS, id));
+  const r = await as(env, ana.cookie, "POST", `${P}/${id}/desfazer`, {});
+  assert.deepEqual([r.status, r.data.code], [409, "nada_a_desfazer"]);
+  assert.equal(pedido(env, id).estado, "em_carencia");
+});
+
+test("dois desfazer ao mesmo tempo: os dois têm sucesso, uma só transição; a outra conta segue no 404", async () => {
+  const c = await emCarencia();
+  const ck = (await entrar(c.env, c.ana.auth)).cookie;
+  const um_ = () => as(c.env, ck, "POST", `${P}/${c.id}/desfazer`, {});
+  const rs = await Promise.all([um_(), um_()]);
+  assert.deepEqual(rs.map((r) => r.status), [200, 200], rs.map((r) => r.text).join());
+  assert.deepEqual(rs.map((r) => r.data.pedido.codigo), [c.codigo, c.codigo]);
+  const bia = await as(c.env, c.bia.cookie, "POST", `${P}/${c.id}/desfazer`, {});
+  assert.equal(bia.status, 404);
+  assert.ok(!bia.text.includes(c.codigo));
+});
+
+test("a administração que entrou por código de recuperação vê e desfaz o próprio pedido (e mais nada)", async () => {
+  const env = envConta(), d = await dono(env), uid = await uidDe(env, d.cookie);
+  const id = (await as(env, d.cookie, "POST", P, conta)).data.pedido.id;
+  assert.equal((await as(env, d.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).status, 200);
+  env.DB.raw.prepare("DELETE FROM passkeys WHERE user_id = ?").run(uid); // perdeu a passkey
+  const rec = await call(env, "POST", "/auth/recover", { body: { codigo: d.codigos![0] }, headers: ip() });
+  assert.equal(rec.status, 200, rec.text);
+  const ck = (rec.headers.get("set-cookie") ?? "").split(";")[0];
+  assert.equal((await as(env, ck, "GET", "/api/account")).data.code, "admin_passkey", "o resto continua só com passkey");
+  assert.equal((await as(env, ck, "POST", P, conta)).data.code, "admin_passkey");
+  assert.deepEqual((await as(env, ck, "GET", P)).data.pedidos.map((p: any) => p.id), [id]);
+  env.DB.raw.prepare("UPDATE sessions SET via = 'google', reauth_via = 'google' WHERE user_id = ?").run(uid);
+  assert.equal((await as(env, ck, "POST", `${P}/${id}/desfazer`, {})).status, 403, "Google não");
+  env.DB.raw.prepare("UPDATE sessions SET via = 'recuperacao', reauth_via = 'recuperacao' WHERE user_id = ?").run(uid);
+  const r = await as(env, ck, "POST", `${P}/${id}/desfazer`, {});
+  assert.equal(r.status, 200, r.text);
+  assert.equal(pedido(env, id).estado, "cancelado");
+});
+
+test("pedir: o pedido ativo some entre o INSERT e o SELECT → cria outro, sem 500", async () => {
+  const { env, ana } = await cenario();
+  depoisDe(env, /INSERT INTO pedido_titular/, () => env.DB.raw.exec("DELETE FROM pedido_titular"));
+  const r = await as(env, ana.cookie, "POST", P, treinos);
+  assert.ok(r.status === 200 || r.status === 201, r.text);
+  assert.equal(pedido(env, r.data.pedido.id).estado, "aguardando_confirmacao");
+});
+
+test("corpo null ou que não é objeto → 400 (pedir, confirmar, desfazer, status e a rota antiga)", async () => {
+  const c = await emCarencia();
+  const ck = (await entrar(c.env, c.ana.auth)).cookie;
+  for (const body of [null, [], "x", 7]) {
+    for (const [m, path] of [["POST", P], ["POST", `${P}/${c.id}/confirmar`], ["POST", `${P}/${c.id}/desfazer`], ["DELETE", "/api/account"]] as const) {
+      const r = await as(c.env, ck, m, path, body);
+      assert.equal(r.status, 400, `${m} ${path} ${JSON.stringify(body)}: ${r.status}`);
+    }
+    assert.equal((await call(c.env, "POST", "/api/titular/status", { body, headers: ip() })).status, 400, JSON.stringify(body));
+  }
+  assert.equal(pedido(c.env, c.id).estado, "em_carencia");
+});
+
+test("conta expirada: sai da pessoa, datas só no dia e encerrado_em no dia do vencimento (não no da volta)", async () => {
+  const { env, ana, uid } = await cenario();
+  const id = (await as(env, ana.cookie, "POST", P, conta)).data.pedido.id;
+  const cat = (await as(env, ana.cookie, "POST", P, treinos)).data.pedido.id;
+  const venceu = Date.now() - 3 * 86_400_000;
+  env.DB.raw.prepare("UPDATE pedido_titular SET criado_em = ?, expira_em = ?").run(venceu - 600_000, venceu);
+  assert.equal((await as(env, ana.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).status, 410);
+  const p = pedido(env, id);
+  assert.deepEqual([p.estado, p.user_id], ["expirado", null]);
+  assert.deepEqual([p.criado_em, p.expira_em, p.encerrado_em], [soDia(venceu - 600_000), soDia(venceu), soDia(venceu)]);
+  const q = pedido(env, cat);
+  assert.deepEqual([q.estado, q.user_id, q.encerrado_em, q.expira_em], ["expirado", uid, soDia(venceu), soDia(venceu)], "categoria fica em Meus pedidos");
+});
+
+test("apagar a conta encerra os pedidos de categoria em aberto: nenhuma linha órfã sem fim", async () => {
+  const c = await cenario();
+  const aberto = (await as(c.env, c.ana.cookie, "POST", P, treinos)).data.pedido.id;
+  const rodando = (await as(c.env, c.ana.cookie, "POST", P, { tipo: "eliminar_categoria", categoria: "comida" })).data.pedido.id;
+  assert.equal((await as(c.env, c.ana.cookie, "POST", `${P}/${rodando}/confirmar`, { palavra: "apagar" })).status, 200);
+  const daConta = (await as(c.env, c.ana.cookie, "POST", P, conta)).data.pedido.id;
+  assert.equal((await as(c.env, c.ana.cookie, "POST", `${P}/${daConta}/confirmar`, { palavra: "apagar" })).status, 200);
+  assert.equal(await deleteAccount(c.env, c.uid), true);
+  const hoje = soDia(Date.now());
+  for (const [id, estado] of [[aberto, "expirado"], [rodando, "comprovado"]] as const) {
+    const p = pedido(c.env, id);
+    assert.deepEqual([p.estado, p.user_id, p.encerrado_em], [estado, null, hoje]);
+    for (const k of ["criado_em", "expira_em", "confirmado_em", "executar_em"]) if (p[k] != null) assert.equal(p[k], soDia(p[k]), k);
+  }
+  const p = pedido(c.env, daConta);
+  assert.deepEqual([p.estado, p.user_id], ["executando", c.uid], "a conta segue até a verificação (#618)");
+});
+
+test("canário: nome, e-mail, IP e a palavra digitada não vão para nenhum log das rotas", async (t) => {
+  const logs: string[] = [];
+  for (const m of ["log", "warn", "error", "info", "debug"] as const) t.mock.method(console, m, (...a: unknown[]) => { logs.push(a.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : JSON.stringify(x))).join(" ")); });
+  const env = envConta(), d = await dono(env), ana = await contaPorConvite(env, d.cookie, "Canaria Ficticia");
+  const uid = await uidDe(env, ana.cookie);
+  const email = um(env, "SELECT email FROM user WHERE id = ?", uid).email as string;
+  const h = { "CF-Connecting-IP": "203.0.113.77" }, PALAVRA = "palavra-canario";
+  const ped = (body?: unknown, path = P, cookie = ana.cookie) => call(env, "POST", path, { user: cookie, body, headers: h });
+  const id = (await ped(conta)).data.pedido.id;
+  await ped({ palavra: PALAVRA }, `${P}/${id}/confirmar`);
+  await ped(null, `${P}/${id}/confirmar`);
+  await ped({ tipo: PALAVRA });
+  await ped({ codigo: PALAVRA }, "/api/titular/status", "");
+  const real = env.DB.prepare;
+  env.DB.prepare = (sql: string) => { if (/pedido_titular/.test(sql)) throw new Error("falha fictícia do banco"); return real(sql); };
+  assert.equal((await ped(conta)).status, 500, "o caminho que loga");
+  assert.equal((await ped({ codigo: "0".repeat(32) }, "/api/titular/status", "")).status, 500);
+  env.DB.prepare = real;
+  assert.ok(logs.length > 0);
+  for (const x of ["Canaria", email, "203.0.113.77", PALAVRA, uid]) assert.ok(!logs.join("\n").includes(x), `vazou ${x}`);
 });

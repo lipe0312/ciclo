@@ -2,12 +2,12 @@
 // As regras estão em packages/core/src/titular.ts; quem apaga é o executor (#618) e quem bloqueia a conta é a #617.
 // Todo SQL leva o user_id da sessão (a exceção é a consulta pública pelo código, §4.4) e todo UPDATE exige o estado anterior.
 import {
-  CATEGORIAS, ESTADOS_ATIVOS, JANELA_APAGAR_MS, PRAZO_CONFIRMAR_MS, TIPOS_PEDIDO, confirmacaoExpirada, estadoAoConfirmar, executarEm,
-  hojeCadastro, palavraConfere, podeDesfazer, podeTransitar, registroVencido, soDia,
+  CATEGORIAS, ESTADOS_ATIVOS, PRAZO_CONFIRMAR_MS, TIPOS_PEDIDO, confirmacaoExpirada, estadoAoConfirmar, executarEm,
+  hojeCadastro, palavraConfere, podeConfirmarApagar, podeDesfazer, podeTransitar, registroVencido, soDia,
   type Categoria, type EstadoPedido, type TipoPedido,
 } from "@ciclo/core";
-import { AUTH_LIMIT, CLEAR_SESSION, exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, hex, rnd } from "./auth-conta.ts";
-import { donaComOutras } from "./db.ts";
+import { AUTH_LIMIT, CLEAR_SESSION, exigirFaceIdDoPapel, exigirMesmaConta, hex, rnd } from "./auth-conta.ts";
+import { diaSql, donaComOutras } from "./db.ts";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, oneOf, readJson } from "./http.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
@@ -19,6 +19,7 @@ interface Linha {
 }
 const COLUNAS = "id, codigo, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens";
 const ATIVOS = ESTADOS_ATIVOS.map((e) => `'${e}'`).join(", "); // constantes do core, nunca do usuário
+const MARCA_DESFEITO_MS = 60_000;
 
 /** O estado como está agora: quem passou dos 10 min sem confirmar já é `expirado`, mesmo antes de a linha ser marcada. */
 const estadoAgora = (p: Linha, now: number): EstadoPedido =>
@@ -28,13 +29,20 @@ const saida = (p: Linha, now: number) => ({
   confirmadoEm: p.confirmado_em, executarEm: p.executar_em, encerradoEm: p.encerrado_em, contagens: p.contagens ? JSON.parse(p.contagens) as Record<string, number> : null,
 });
 
-async function achar(env: Env, uid: string, id: string): Promise<Linha> {
-  const p = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE id = ?1 AND user_id = ?2`).bind(id, uid).first<Linha>();
-  if (!p) throw new HttpError(404, "pedido não encontrado");
-  return p;
+/** Corpo sempre objeto JSON: `null`, lista ou valor solto = 400. */
+export async function corpo(req: Request): Promise<Record<string, unknown>> {
+  const b = await readJson<unknown>(req, 1024);
+  if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "corpo inválido", undefined, undefined, false);
+  return b as Record<string, unknown>;
 }
-const expirarVencidos = (env: Env, uid: string, now: number) => env.DB.prepare(`UPDATE pedido_titular SET estado = 'expirado', encerrado_em = ?3
-  WHERE user_id = ?1 AND estado = 'aguardando_confirmacao' AND expira_em <= ?2`).bind(uid, now, soDia(now)).run();
+
+const naoAchado = () => new HttpError(404, "pedido não encontrado");
+const ler = (env: Env, uid: string, id: string) => env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE id = ?1 AND user_id = ?2`).bind(id, uid).first<Linha>();
+/** Marca os não confirmados em 10 min. Datas só no dia e `encerrado_em` no dia do vencimento; o de conta sai da pessoa (§4.4). */
+const expirarVencidos = (env: Env, uid: string, now: number) => env.DB.prepare(`UPDATE pedido_titular SET estado = 'expirado',
+    user_id = CASE WHEN tipo = 'eliminar_conta' THEN NULL ELSE user_id END,
+    criado_em = ${diaSql("criado_em")}, expira_em = ${diaSql("expira_em")}, encerrado_em = ${diaSql("expira_em")}
+  WHERE user_id = ?1 AND estado = 'aguardando_confirmacao' AND expira_em <= ?2`).bind(uid, now).run();
 
 /** #54 A dona não sai enquanto houver outras contas. */
 async function recusarDonaComContas(env: Env, uid: string) {
@@ -46,24 +54,32 @@ async function recusarDonaComContas(env: Env, uid: string) {
 async function pedir(env: Env, uid: string, tipo: TipoPedido, categoria: Categoria | null, now: number) {
   if (tipo === "eliminar_conta") await recusarDonaComContas(env, uid);
   await expirarVencidos(env, uid, now);
-  const r = await env.DB.prepare(`INSERT INTO pedido_titular (id, user_id, tipo, categoria, estado, criado_em, expira_em)
-    SELECT ?1, ?2, ?3, ?4, 'aguardando_confirmacao', ?5, ?6
-    WHERE NOT EXISTS (SELECT 1 FROM pedido_titular WHERE user_id = ?2 AND tipo = ?3 AND categoria IS ?4 AND estado IN (${ATIVOS}))`)
-    .bind(hex(rnd(16)), uid, tipo, categoria, now, now + PRAZO_CONFIRMAR_MS).run();
-  const p = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE user_id = ?1 AND tipo = ?2 AND categoria IS ?3 AND estado IN (${ATIVOS})`)
-    .bind(uid, tipo, categoria).first<Linha>();
-  return { pedido: p!, novo: r.meta.changes > 0 };
+  // o ativo pode deixar de ser ativo entre o INSERT e o SELECT (desfazer ou conta apagada em outra aba): aí cria de novo
+  for (let vez = 0; vez < 3; vez++) {
+    const r = await env.DB.prepare(`INSERT INTO pedido_titular (id, user_id, tipo, categoria, estado, criado_em, expira_em)
+      SELECT ?1, ?2, ?3, ?4, 'aguardando_confirmacao', ?5, ?6
+      WHERE NOT EXISTS (SELECT 1 FROM pedido_titular WHERE user_id = ?2 AND tipo = ?3 AND categoria IS ?4 AND estado IN (${ATIVOS}))`)
+      .bind(hex(rnd(16)), uid, tipo, categoria, now, now + PRAZO_CONFIRMAR_MS).run();
+    const p = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE user_id = ?1 AND tipo = ?2 AND categoria IS ?3 AND estado IN (${ATIVOS})`)
+      .bind(uid, tipo, categoria).first<Linha>();
+    if (p) return { pedido: p, novo: r.meta.changes > 0 };
+  }
+  throw new HttpError(409, "o pedido mudou agora há pouco: tente de novo", "tente_de_novo");
 }
 
-/** Face ID de até 60 s para apagar (#288: na administração, só a passkey). */
-function exigirFaceIdParaApagar(u: AuthUser, now: number) {
-  if (u.role === "owner") exigirFaceIdAdmin(u, now);
-  exigirFaceId(u, now, JANELA_APAGAR_MS);
+/** §4.3 Apagar pede a passkey dos últimos 60 s, para todos. Google e código de recuperação não confirmam. */
+async function exigirPasskeyParaApagar(env: Env, u: AuthUser, now: number) {
+  exigirMesmaConta(u.contaEsperada, u.id);
+  if (u.via === "dev" || (u.via === "sessao" && podeConfirmarApagar(u, now))) return; // dev: só localhost com DEV_NO_AUTH (não há passkey)
+  if (await env.DB.prepare("SELECT 1 AS x FROM passkeys WHERE user_id = ?1 LIMIT 1").bind(u.id).first())
+    throw new HttpError(403, "confirme com o Face ID (passkey) para continuar", "reauth");
+  throw new HttpError(403, "para apagar é preciso uma passkey: cadastre em Conta → Segurança ou peça pelo contato que está em Privacidade", "sem_passkey");
 }
 
 /** Confirma (quem chama já conferiu Face ID e palavra): conta → carência de 7 dias e sai de todo aparelho; categoria → executando. */
 async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promise<Response> {
-  const p = await achar(env, u.id, id);
+  const p = await ler(env, u.id, id);
+  if (!p) throw naoAchado();
   const destino = estadoAoConfirmar(p.tipo), atual = estadoAgora(p, now);
   if (atual === "expirado") {
     await expirarVencidos(env, u.id, now);
@@ -90,24 +106,44 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
 
 /** Desfazer na carência: perde a corrida para o executor = 409. O registro sai da pessoa e fica só com o dia (§4.4). */
 async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise<Response> {
-  const p = await achar(env, u.id, id);
+  const marca = `titular:${id}`;
+  // toque repetido: o registro já não é de ninguém; a marca de 60 s desta pessoa prova que foi ela (mesmo padrão do giro, #237)
+  const jaDesfeito = async () => {
+    const p = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE id = ?1 AND estado = 'cancelado'
+      AND EXISTS (SELECT 1 FROM auth_challenge WHERE id = ?2 AND user_id = ?3 AND expires_at > ?4)`).bind(id, marca, u.id, now).first<Linha>();
+    return p ? json({ ok: true, pedido: saida(p, now) }) : null;
+  };
+  const p = await ler(env, u.id, id);
+  if (!p) {
+    const r = await jaDesfeito();
+    if (r) return r;
+    throw naoAchado();
+  }
+  const semVolta = () => new HttpError(409, "o prazo acabou: a exclusão já começou, sem volta", "sem_volta");
+  // o estado LIDO decide antes do UPDATE: quem leu "aguardando" não cancela o pedido confirmado no meio
+  const atual = estadoAgora(p, now);
+  if (atual === "aguardando_confirmacao" || atual === "expirado") throw new HttpError(409, "não há o que desfazer neste pedido", "nada_a_desfazer");
+  if (!podeTransitar(atual, "cancelado", p.tipo)) throw semVolta();
   const dia = (ms: number | null) => (ms == null ? null : soDia(ms));
   const novo: Linha = { ...p, estado: "cancelado", criado_em: soDia(p.criado_em), expira_em: soDia(p.expira_em),
     confirmado_em: dia(p.confirmado_em), executar_em: dia(p.executar_em), encerrado_em: soDia(now) };
-  // a #618 grava o cancelamento no diário externo (§6.2) depois deste UPDATE
-  const r = await env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, criado_em = ?4, expira_em = ?5, confirmado_em = ?6,
+  // a #618 grava o cancelamento no diário externo (§6.2) depois deste lote
+  const [r] = await env.DB.batch([
+    env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, criado_em = ?4, expira_em = ?5, confirmado_em = ?6,
       executar_em = ?7, encerrado_em = ?8 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia' AND executar_em > ?3`)
-    .bind(id, u.id, now, novo.criado_em, novo.expira_em, novo.confirmado_em, novo.executar_em, novo.encerrado_em).run();
-  if (!r.meta.changes) {
-    if (p.estado === "aguardando_confirmacao" || p.estado === "expirado") throw new HttpError(409, "não há o que desfazer neste pedido", "nada_a_desfazer");
-    throw new HttpError(409, "o prazo acabou: a exclusão já começou, sem volta", "sem_volta");
-  }
-  return json({ ok: true, pedido: saida(novo, now) });
+      .bind(id, u.id, now, novo.criado_em, novo.expira_em, novo.confirmado_em, novo.executar_em, novo.encerrado_em),
+    env.DB.prepare(`INSERT OR REPLACE INTO auth_challenge (id, challenge, kind, user_id, data, expires_at)
+      SELECT ?1, '', 'login', ?2, '{"mode":"desfeito"}', ?3 WHERE changes() > 0`).bind(marca, u.id, now + MARCA_DESFEITO_MS),
+  ]);
+  if (r!.meta.changes) return json({ ok: true, pedido: saida(novo, now) });
+  const repetido = await jaDesfeito();
+  if (repetido) return repetido;
+  throw semVolta();
 }
 
 /** A rota antiga (`DELETE /api/account`): pede e confirma a eliminação da conta, com as mesmas regras das rotas novas. */
 export async function eliminarConta(env: Env, u: AuthUser, now = Date.now()): Promise<Response> {
-  exigirFaceIdParaApagar(u, now);
+  await exigirPasskeyParaApagar(env, u, now);
   const { pedido } = await pedir(env, u.id, "eliminar_conta", null, now);
   return confirmar(env, u, pedido.id, now);
 }
@@ -120,7 +156,7 @@ export function registerTitular(on: (method: string, path: string, h: Handler) =
   });
 
   on("POST", "/api/titular/pedidos", async (req, env, _p, u) => {
-    const b = await readJson<Record<string, unknown>>(req, 1024);
+    const b = await corpo(req);
     if (u.role === "owner") exigirFaceIdDoPapel(u); // #288 na administração, toda escrita pede a passkey
     const tipo = oneOf(b.tipo, "tipo", TIPOS_PEDIDO);
     const categoria = tipo === "eliminar_categoria" ? oneOf(b.categoria, "categoria", CATEGORIAS) : null;
@@ -129,18 +165,19 @@ export function registerTitular(on: (method: string, path: string, h: Handler) =
   });
 
   on("POST", "/api/titular/pedidos/:id/confirmar", async (req, env, p, u) => {
-    const b = await readJson<Record<string, unknown>>(req, 1024);
+    const b = await corpo(req);
     const now = Date.now();
-    exigirFaceIdParaApagar(u, now);
+    await exigirPasskeyParaApagar(env, u, now);
     if (!palavraConfere(b.palavra)) throw new HttpError(400, 'digite "apagar" para confirmar');
     return confirmar(env, u, p.id!, now);
   });
 
-  on("POST", "/api/titular/pedidos/:id/desfazer", async (_req, env, p, u) => {
+  on("POST", "/api/titular/pedidos/:id/desfazer", async (req, env, p, u) => {
+    await corpo(req);
     const now = Date.now();
     exigirMesmaConta(u.contaEsperada, u.id);
-    if (u.role === "owner") exigirFaceIdAdmin(u, now);
-    else if (u.via !== "dev" && !(u.via === "sessao" && podeDesfazer(u, now))) throw new HttpError(403, "confirme com o Face ID para continuar", "reauth");
+    // passkey recente ou sessão aberta por código de recuperação (§4.2), também na administração
+    if (u.via !== "dev" && !(u.via === "sessao" && podeDesfazer(u, now))) throw new HttpError(403, "confirme com o Face ID para continuar", "reauth");
     return desfazer(env, u, p.id!, now);
   });
 }
@@ -149,8 +186,8 @@ export function registerTitular(on: (method: string, path: string, h: Handler) =
 export async function statusDoPedido(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const espera = await contarJanela(env, "titular:" + (await chaveIp(env, req)), AUTH_LIMIT, now);
   if (espera) return json({ error: "muitas tentativas; tente de novo em instantes", code: "limite" }, 429, { "Retry-After": String(espera) });
-  const b = await readJson<Record<string, unknown>>(req, 1024);
-  const codigo = typeof b?.codigo === "string" ? b.codigo.toLowerCase().replace(/[\s-]/g, "") : "";
+  const b = await corpo(req);
+  const codigo = typeof b.codigo === "string" ? b.codigo.toLowerCase().replace(/[\s-]/g, "") : "";
   const p = /^[0-9a-f]{32}$/.test(codigo)
     ? await env.DB.prepare("SELECT estado, confirmado_em, executar_em, encerrado_em FROM pedido_titular WHERE codigo = ?1").bind(codigo)
       .first<Pick<Linha, "estado" | "confirmado_em" | "executar_em" | "encerrado_em">>()
