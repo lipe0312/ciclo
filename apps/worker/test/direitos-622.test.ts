@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { call, mcp } from "./fakes.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
-import { EXPORT_CONTA, EXPORT_TABELAS, USER_TABLES } from "../src/db.ts";
+import { EXPORT_CONTA, EXPORT_TABELAS, USER_TABLES, deleteAccount } from "../src/db.ts";
 import { marcaDoDia, pseudonimoDe } from "../src/uso.ts";
+import { purgePrevias } from "../src/mcp-previa.ts";
 import { diaDoUso } from "@ciclo/core/uso";
 import { hojeCadastro, idade } from "@ciclo/core";
 
@@ -121,33 +122,97 @@ test("Dados básicos (PUT e PATCH /api/profile): mesma correção, só da própr
   }
 });
 
-test("MCP: eraErro corrige histórico e cadastro na mesma conta, avisa do nascimento e nunca anuncia zero como corrigido", async () => {
-  const { env, a, uidA, uidB } = await duasContas();
-  const t = await call(env, "POST", "/api/account/tokens", { headers: { Cookie: a.cookie }, body: { label: "teste" } });
-  const tool = async (args: Record<string, unknown>) => {
+// uma conexão MCP da conta: `tool` devolve o JSON, ou { erro } quando a ferramenta recusa
+async function conexao(env: any, cookie: string, label = "teste") {
+  const t = await call(env, "POST", "/api/account/tokens", { headers: { Cookie: cookie }, body: { label } });
+  return async (args: Record<string, unknown>) => {
     const r = await mcp(env, t.data.token, "ciclo_perfil_atualizar", args);
     assert.equal(r.status, 200, r.text);
-    assert.ok(!r.data.result.isError, r.data.result.content[0].text);
-    return JSON.parse(r.data.result.content[0].text);
+    const txt = r.data.result.content[0].text;
+    return r.data.result.isError ? { erro: txt as string } : JSON.parse(txt);
   };
+}
+const confirmado = async (tool: Awaited<ReturnType<typeof conexao>>, args: Record<string, unknown>) => {
+  const pv = await tool(args);
+  assert.equal(pv.previa, true, JSON.stringify(pv));
+  return { pv, ok: await tool({ confirmar: pv.token }) };
+};
+
+test("MCP com eraErro: só prévia até confirmar; ela diz o errado, o certo, as cópias e que não dá para desfazer", async () => {
+  const { env, a, uidA, uidB } = await duasContas();
+  const tool = await conexao(env, a.cookie);
   const antesB = foto(env, uidB);
   const sem = await tool({ perfil: { weightKg: 88 } });
-  assert.equal(sem.historico, undefined);
+  assert.deepEqual([sem.salvo, sem.previa, sem.historico], [true, undefined, undefined], "atualização comum continua direta");
   assert.deepEqual(pesos(env, uidA), [68, 90, 88]);
   assert.equal(cadastroDe(env, uidA).peso_kg, 90);
   // dois passos: 90 ainda está no histórico e no cadastro
-  const dois = await tool({ perfil: {}, eraErro: ["peso"], valorErrado: { peso: 90 } });
+  const antes = foto(env, uidA);
+  const pv = await tool({ perfil: {}, eraErro: ["peso"], valorErrado: { peso: 90 } });
+  assert.equal(foto(env, uidA), antes, "sem confirmar, nada muda");
+  assert.equal(pv.previa, true);
+  assert.deepEqual(pv.correcoes, [{ campo: "peso", errado: 90, certo: 88, copias: 2 }]);
+  assert.equal(pv.copias, 2);
+  assert.match(pv.aviso, /não (pode ser desfeita|dá para desfazer)/);
+  const ok = await tool({ confirmar: pv.token });
+  assert.equal(ok.historico.copiasCorrigidas, 2, "a versão do histórico e o cadastro");
   assert.equal(cadastroDe(env, uidA).peso_kg, 88);
   assert.deepEqual(pesos(env, uidA).slice(0, 3), [68, 88, 88]);
-  assert.equal(dois.historico.copiasCorrigidas, 2, "a versão do histórico e o cadastro");
-  const h = await tool({ perfil: { heightCm: 180, age: 36 }, eraErro: ["altura", "nascimento"] });
+  const depois = foto(env, uidA);
+  assert.equal((await tool({ confirmar: pv.token })).jaConfirmado, true, "usada uma vez só");
+  assert.equal(foto(env, uidA), depois);
+  const h = await confirmado(tool, { perfil: { heightCm: 180, age: 36 }, eraErro: ["altura", "nascimento"] });
   assert.equal(cadastroDe(env, uidA).altura_cm, 180);
   assert.equal(cadastroDe(env, uidA).nascimento, "1980-01-15", "idade não deduz nascimento");
-  assert.match(h.historico.aviso, /Conta > Perfil/);
-  const zero = await tool({ perfil: {}, eraErro: ["peso"], valorErrado: { peso: 55 } });
-  assert.equal(zero.historico.copiasCorrigidas, 0);
-  assert.match(zero.historico.aviso, /Nenhuma cópia/);
+  for (const r of [h.pv, h.ok.historico]) assert.match(r.aviso, /Conta > Perfil/);
+  const zero = await confirmado(tool, { perfil: {}, eraErro: ["peso"], valorErrado: { peso: 55 } });
+  assert.equal(zero.pv.copias, 0);
+  for (const r of [zero.pv, zero.ok.historico]) assert.match(r.aviso, /Nenhuma cópia/);
+  assert.equal(zero.ok.historico.copiasCorrigidas, 0);
   assert.equal(foto(env, uidB), antesB);
+});
+
+test("MCP: prévia de outra conta, de outra conexão, vencida ou com os dados mudados é recusada sem mudar nada", async () => {
+  const { env, a, b, uidA, uidB } = await duasContas();
+  const tool = await conexao(env, a.cookie), outraConta = await conexao(env, b.cookie), outraConexao = await conexao(env, a.cookie, "outra");
+  const pedir = () => tool({ perfil: { weightKg: 72 }, eraErro: ["peso"] });
+  const nada = async (t: typeof tool, token: string, motivo: RegExp) => {
+    const antes = [foto(env, uidA), foto(env, uidB)];
+    assert.match((await t({ confirmar: token })).erro, motivo);
+    assert.deepEqual([foto(env, uidA), foto(env, uidB)], antes);
+  };
+  const p1 = await pedir();
+  await nada(outraConta, p1.token, /não encontrada/);
+  await nada(outraConexao, p1.token, /não encontrada/);
+  // a prévia de perfil não vale na outra ferramenta de correção
+  const outra = await call(env, "POST", "/api/account/tokens", { headers: { Cookie: a.cookie }, body: { label: "treino" } });
+  const cruzada = await mcp(env, outra.data.token, "ciclo_treino_corrigir", { confirmar: p1.token });
+  assert.match(cruzada.data.result.content[0].text, /não encontrada/);
+  env.DB.raw.prepare("UPDATE mcp_previa SET expires_at = 1 WHERE user_id = ?").run(uidA);
+  await nada(tool, p1.token, /expirou/);
+  const p2 = await pedir();
+  assert.equal((await basicos(env, a.cookie, { data: { weightKg: 80 } })).status, 200);
+  await nada(tool, p2.token, /mudaram desde a prévia/);
+  // nova prévia sobre os dados de agora vale
+  const p3 = await pedir();
+  assert.equal((await tool({ confirmar: p3.token })).salvo, true);
+  assert.equal(perfil(env, uidA).weightKg, 72);
+});
+
+test("MCP: a prévia (dado de saúde) sai no export, vence, é apagada pelo cron e some com a conta", async () => {
+  const { env, a, uidA } = await duasContas();
+  const tool = await conexao(env, a.cookie);
+  const pv = await tool({ perfil: { weightKg: 72 }, eraErro: ["peso"] });
+  const linha = () => env.DB.raw.prepare("SELECT created_at, expires_at FROM mcp_previa WHERE user_id = ?").get(uidA) as { created_at: number; expires_at: number } | undefined;
+  assert.equal(linha()!.expires_at - linha()!.created_at, 15 * 60_000);
+  const x = await call(env, "GET", "/api/account/export", { headers: { Cookie: a.cookie } });
+  assert.match(x.data.mcp_previa[0].payload, /"weightKg":72/);
+  assert.ok(!x.text.includes(pv.token));
+  await purgePrevias(env, linha()!.expires_at + 2 * 86_400_000);
+  assert.equal(linha(), undefined);
+  await tool({ perfil: { weightKg: 72 }, eraErro: ["peso"] });
+  assert.equal(await deleteAccount(env, uidA), true);
+  assert.equal(linha(), undefined);
 });
 
 test("apagar do cadastro: as cópias só saem se a pessoa pedir", async () => {

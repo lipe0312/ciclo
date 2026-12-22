@@ -1,7 +1,8 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
+import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
+import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
 import type { DayInput, Group, LinhaCopia, Mode, MuscleId, Pain, PedidoErro, PerfilConta, PlanoCopias, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -141,22 +142,51 @@ function espelharPerfilSalvo(env: Env, uid: string) {
   ];
 }
 
+/** O perfil depois do patch, validado (sem gravar). */
+async function perfilComPatch(env: Env, uid: string, esperado: Awaited<ReturnType<typeof lerJsonPerfil>>, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown>, humano: boolean) {
+  const atual = perfilDoJson(esperado);
+  const base = mode === "merge" ? (atual ?? {}) : {};
+  const corpo = mode === "replace" && input && typeof input === "object" && !Array.isArray(input) ? manterOpcionais(atual, input as Record<string, unknown>) : input;
+  const r = applyProfilePatch(base, corpo, { personalizados: await personalizadosDoTreino(env, uid, corpo, atual) });
+  if (!r.ok) throw new HttpError(400, humano ? mensagemPerfil(r.campos) : r.errors.join("; "), humano ? "perfil_invalido" : undefined);
+  const data = { ...completarObjetivo(r.profile), ...extra };
+  return { atual, data };
+}
+
+/** #622 Tudo o que a correção do perfil de treino lê, e a assinatura disso (a confirmação recusa se algo mudou desde a prévia). */
+async function estadoParaCorrigir(env: Env, uid: string, perfil: Awaited<ReturnType<typeof lerJsonPerfil>>) {
+  const linhas = (await copiasDoHistorico(env, uid).all<LinhaCopia>()).results;
+  const conta = (await env.DB.prepare("SELECT peso_kg, altura_cm FROM user WHERE id = ?1").bind(uid).first<{ peso_kg: number | null; altura_cm: number | null }>())!;
+  return { linhas, conta, assinatura: await sha256Hex(JSON.stringify([perfil, linhas, conta.peso_kg, conta.altura_cm])) };
+}
+
+/** #622 Prévia da correção pelo MCP (nada é gravado): por campo, o errado, o certo e quantas cópias mudam, como na gravação. */
+export async function previaDaCorrecaoDoPerfil(env: Env, uid: string, input: unknown, extra: Record<string, unknown>, pedido: PedidoErro) {
+  const esperado = await lerJsonPerfil(env, uid);
+  const { atual, data } = await perfilComPatch(env, uid, esperado, input, "merge", extra, false);
+  const { linhas, conta, assinatura } = await estadoParaCorrigir(env, uid, esperado);
+  const hoje = hojeCadastro(Date.now());
+  const correcoes = correcoesDoPerfil(atual, data as unknown as Record<string, unknown>, pedido).map((c) => {
+    const noCadastro = (c.campo === "weightKg" && conta.peso_kg === c.de) || (c.campo === "heightCm" && conta.altura_cm === c.de) ? 1 : 0;
+    const campo = pedido.erro.find((e) => CAMPO_DO_PERFIL[e] === c.campo)!;
+    return { campo, errado: c.de!, certo: c.para, copias: planoDeCorrecao(linhas, null, [c], hoje).copias + noCadastro };
+  });
+  return { correcoes, assinatura };
+}
+
 /**
  * Valida e grava. `replace`: o corpo é o perfil inteiro (app); `merge`: parcial, mescla no que já existe (passos do app e Claude).
  * #71: nada de DEFAULT_PROFILE por baixo (rascunho guarda só o que a pessoa respondeu). Erro de validação → 400: com `humano`,
  * a mensagem é a da tela (`mensagemPerfil`, nunca "goal.id deve ser …"); sem, é a lista técnica (o Chat corrige com ela).
  * #622 `pedido.erro`: o valor antigo desses campos estava errado; sai do histórico e, se for o mesmo, do cadastro.
  */
-export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, pedido?: PedidoErro) {
+export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, pedido?: PedidoErro, assinatura?: string) {
   // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const esperado = await lerJsonPerfil(env, uid);
-    const atual = perfilDoJson(esperado);
-    const base = mode === "merge" ? (atual ?? {}) : {};
-    const corpo = mode === "replace" && input && typeof input === "object" && !Array.isArray(input) ? manterOpcionais(atual, input as Record<string, unknown>) : input;
-    const r = applyProfilePatch(base, corpo, { personalizados: await personalizadosDoTreino(env, uid, corpo, atual) });
-    if (!r.ok) throw new HttpError(400, humano ? mensagemPerfil(r.campos) : r.errors.join("; "), humano ? "perfil_invalido" : undefined);
-    const data = { ...completarObjetivo(r.profile), ...extra };
+    // #622 confirmação de prévia: o que ela mostrou precisa ser o que está aí agora
+    if (assinatura !== undefined && assinatura !== (await estadoParaCorrigir(env, uid, esperado)).assinatura) throw new HttpError(409, "Os dados mudaram desde a prévia: nada foi salvo. Faça uma nova prévia.", "mudou");
+    const { atual, data } = await perfilComPatch(env, uid, esperado, input, mode, extra, humano);
     const json = JSON.stringify(data);
     let correcoes: ReturnType<typeof correcoesDoPerfil> = [], plano: PlanoCopias = { linhas: [], atual: [], copias: 0 };
     if (pedido?.erro.length) {
