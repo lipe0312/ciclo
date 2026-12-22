@@ -9,7 +9,7 @@ import {
   b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, coseToJwk, counterOk, derToRawEcdsa,
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
-  alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
+  alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail,
 } from "@ciclo/core";
@@ -31,6 +31,7 @@ import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere
 import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 import { apagarDetalhadoStmts } from "./uso.ts";
+import { erroRevisao, marcarRevisao } from "./conta-revisao.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
@@ -116,7 +117,7 @@ export async function avisoDeAparelho(env: Env, uid: string, req: Request, now: 
 type SessaoRow = UserRow & { sid: string; s_created: number; expires_at: number; s_seen: number | null; s_via: Via; reauth_at: number | null; reauth_via: ReauthVia | null; trava: number; aceites: number };
 /** #375 `aceites` = quantos itens de re-aceite estão aceitos AGORA (último evento do item = aceito, na versão vigente; revogado não vale). */
 const sessaoSql = (aceites: string) => `SELECT s.id AS sid, s.created_at AS s_created, s.expires_at, s.last_seen_at AS s_seen, s.via AS s_via, s.reauth_at, s.reauth_via, s.trava,
-    u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, u.onboarding_done_at, u.deleted_at,
+    u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, u.onboarding_done_at, u.deleted_at, u.em_revisao,
     ${aceites} AS aceites
   FROM sessions s JOIN user u ON u.id = s.user_id WHERE s.id_hash = ?1`;
 
@@ -178,6 +179,7 @@ async function contaParaAdicionar(req: Request, env: Env, quem: Quem, now: numbe
   }
   const r = cur.row;
   exigirMesmaConta(req.headers.get(CONTA_HEADER), r.id); // #322
+  if (r.em_revisao) throw erroRevisao(); // #565 em revisão: entra, confirma e sai; não acrescenta acesso
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
   if (r.role === "owner") {
     if (!podeAdicionarPasskeyAdmin({ loginVia: r.s_via, reauthVia: r.reauth_via, reauthAt: r.reauth_at }, now)) throw new HttpError(403, "confirme com o Face ID (passkey) ou um código de recuperação para adicionar a passkey", "reauth");
@@ -998,14 +1000,14 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     exigirFaceIdAdmin(u); // #234: ver a lista de participantes também é ação de administração
     const now = Date.now();
     const [pp, inv, uso, lg, sep] = await env.DB.batch([
-      env.DB.prepare("SELECT id, name, role, espelho_autorizado, created_at, last_seen_at FROM user ORDER BY created_at LIMIT ?1").bind(TETO_LISTA),
+      env.DB.prepare("SELECT id, name, role, espelho_autorizado, em_revisao, created_at, last_seen_at FROM user ORDER BY created_at LIMIT ?1").bind(TETO_LISTA),
       env.DB.prepare("SELECT id, email, nome, user_id, papel, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
       env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now)),
       env.DB.prepare("SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
       // #311 `separada` vem do servidor: o log devolve só as 50 mais recentes e a linha conta_admin_criada pode ter saído dele
       env.DB.prepare("SELECT 1 AS x FROM admin_log WHERE user_id = ?1 AND acao = 'conta_admin_criada' LIMIT 1").bind(u.id),
     ]);
-    type R = { id: string; name: string | null; role: string; espelho_autorizado: number; created_at: number; last_seen_at: number | null };
+    type R = { id: string; name: string | null; role: string; espelho_autorizado: number; em_revisao: number; created_at: number; last_seen_at: number | null };
     type I = { id: string; email: string | null; nome: string | null; user_id: string | null; papel: string | null; created_at: number; expires_at: number };
     type L = { acao: AcaoAdmin; alvo: string | null; created_at: number };
     const { fase, vagas, motivo } = await vagasAgora(env, now);
@@ -1013,7 +1015,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       // #165: fase vigente, vagas (contas não-dono + convites pendentes; o número vem sempre daqui) e por que não dá para convidar
       fase: fase ? faseDto(fase) : null, vagas, motivo,
       alertaEscritasPct: alertaEscritasDono((uso.results as { escritas: number }[])[0]?.escritas ?? 0),
-      people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
+      people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, emRevisao: !!r.em_revisao, createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
       invites: (inv.results as I[]).map((r) => ({ id: r.id, email: r.email, nome: r.nome, reset: !!r.user_id, admin: r.papel === "owner", createdAt: r.created_at, expiresAt: r.expires_at })),
       separada: sep.results.length > 0,
       log: (lg.results as L[]).map((r) => ({ acao: r.acao, alvo: r.alvo, em: r.created_at })),
@@ -1162,6 +1164,23 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     return json({ ok: true, espelhoAutorizado: v.valor });
   });
 
+  // #565 conta em revisão (idade de menor declarada): a administração libera ou mantém, com Face ID recente. O registro leva a
+  // ação e o id da conta, nunca idade. "manter" só registra; "liberar" tira a marca no mesmo lote do registro (antes dela sair).
+  on("PUT", "/api/account/people/:id/revisao", async (req, env, p, u) => {
+    owner(u);
+    exigirFaceIdAdmin(u);
+    const v = validarDecisaoRevisao(await readJson<unknown>(req, 1024));
+    if (!v.ok) throw new HttpError(400, v.erro);
+    const alvo = "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND em_revisao = 1)";
+    if (!(await env.DB.prepare(`SELECT ${alvo} AS x`).bind(p.id).first<{ x: number }>())?.x) throw new HttpError(404, "conta em revisão não encontrada");
+    const liberar = v.valor === "liberar";
+    await env.DB.batch([
+      logStmt(env, u.id, liberar ? "revisao_liberada" : "revisao_mantida", p.id, alvo, [p.id]),
+      ...(liberar ? [env.DB.prepare(`UPDATE user SET em_revisao = 0 WHERE id = ?1 AND ${OWNER_AINDA("?2")}`).bind(p.id, u.id)] : []),
+    ]);
+    return json({ ok: true, emRevisao: !liberar });
+  });
+
   // ---- #288 trocar o e-mail da administração (ADR-0019): sem e-mail enviado; a prova de posse é a passkey com Face ID NA HORA ----
   // Desafio novo só para esta ação (não vale a janela de 5 min do Face ID, nem código de recuperação, Google ou sessão antiga).
   on("POST", "/api/account/email/opcoes", async (req, env, _p, u) => {
@@ -1245,7 +1264,10 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
     const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
     if (so) throw new HttpError(400, so);
-    const r = validarPerfilConta(b, hojeCadastro(Date.now())); // #204 dia de São Paulo
+    // #565 nascimento de menor (diferente do salvo) marca a conta e nada deste corpo é gravado
+    const hoje = hojeCadastro(Date.now()); // #204 dia de São Paulo
+    if (declaraMenorConta(b, (await perfilConta(env, u.id)).nascimento, hoje)) await marcarRevisao(env, u.id);
+    const r = validarPerfilConta(b, hoje);
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
     const v = r.valor, has = (k: keyof typeof v) => Object.prototype.hasOwnProperty.call(v, k) ? 1 : 0;
     // CASE WHEN ?n THEN valor ELSE coluna: só o que veio muda; tudo com bind

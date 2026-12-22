@@ -9,6 +9,7 @@ import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./l
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
 import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
+import { barrarPerfilDeMenor } from "./conta-revisao.ts";
 
 export interface Profile {
   level: 0 | 1 | 2 | 3; priorities: MuscleId[]; minutes: number; daysTarget: number;
@@ -67,6 +68,7 @@ function espelharPerfilSalvo(env: Env, uid: string) {
  * a mensagem é a da tela (`mensagemPerfil`, nunca "goal.id deve ser …"); sem, é a lista técnica (o Chat corrige com ela).
  */
 export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false) {
+  await barrarPerfilDeMenor(env, uid, input); // #565 todo caminho que grava perfil passa aqui
   // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const esperado = await lerJsonPerfil(env, uid);
@@ -509,7 +511,7 @@ export async function exportAccount(env: Env, uid: string) {
   const q = (sql: string) => env.DB.prepare(sql).bind(uid);
   const names = ["user", "profile", "profile_history", "gym", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "media", "gym_weekday", "mcp_token", "week_plan", "day_override", "cardio_log", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log", "espelho_token", "espelho_uso", "espelho_conta"] as const;
   const res = await env.DB.batch([
-    q("SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at FROM user WHERE id = ?1"),
+    q("SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, em_revisao FROM user WHERE id = ?1"),
     q("SELECT data, updated_at FROM profile WHERE user_id = ?1"),
     q("SELECT data, created_at FROM profile_history WHERE user_id = ?1 ORDER BY created_at"),
     q("SELECT id, name, equipment, busy_hours, kind, lat, lng, address, sort, created_at, deleted_at FROM gym WHERE user_id = ?1 ORDER BY sort"),

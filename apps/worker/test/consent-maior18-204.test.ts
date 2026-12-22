@@ -50,7 +50,7 @@ test("o export leva só os aceites da própria conta (isolamento por user_id): c
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM consent WHERE user_id = ?1").get(b).n, 0);
 });
 
-test("conta antiga com nascimento de 17 anos (regra de antes) ainda troca só o nome no Conta → Perfil; trocar a data por outra de menor, não", async () => {
+test("conta antiga com nascimento de 17 anos (regra de antes) ainda troca só o nome no Conta → Perfil; trocar a data por outra de menor, não (a conta vai para revisão)", async () => {
   const env = envConta();
   const d = await dono(env);
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
@@ -58,7 +58,7 @@ test("conta antiga com nascimento de 17 anos (regra de antes) ainda troca só o 
   env.DB.raw.prepare("UPDATE user SET nascimento = ?2 WHERE id = ?1").run(uid, nasc17());
   const p = await as(env, ana.cookie, "PATCH", "/api/account/perfil", { nome: "Ana Maria" });
   assert.equal(p.status, 200, p.text); assert.equal(p.data.perfil.nome, "Ana Maria"); assert.equal(p.data.perfil.nascimento, nasc17(), "o salvo fica");
-  assert.equal((await as(env, ana.cookie, "PATCH", "/api/account/perfil", { nascimento: `${new Date().getUTCFullYear() - 16}-01-01` })).status, 400);
+  assert.equal((await as(env, ana.cookie, "PATCH", "/api/account/perfil", { nascimento: `${new Date().getUTCFullYear() - 16}-01-01` })).status, 423); // #565 data nova de menor marca a conta
 });
 
 test("cadastro por passkey: a idade guardada no início da cerimônia é conferida de novo no fim (cadastro de antes da regra de 18+)", async () => {
@@ -97,7 +97,7 @@ test("nascimento de 17 anos com maior18: true é recusado no cadastro e no Conta
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM user WHERE name = 'Menor Fictícia'").get().n, 0);
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");
   const p = await as(env, ana.cookie, "PATCH", "/api/account/perfil", { nascimento: nasc17() });
-  assert.equal(p.status, 400, p.text);
+  assert.equal(p.status, 423, p.text); // #565 marca a conta para revisão
   assert.equal(env.DB.raw.prepare("SELECT nascimento FROM user WHERE id = ?1").get(await uidDe(env, ana.cookie)).nascimento, null, "o nascimento de menor não ficou salvo");
 });
 

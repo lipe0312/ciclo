@@ -38,7 +38,7 @@ test("ciclo_salvar_perfil: entrada inválida é recusada e nada é gravado", asy
   const before = JSON.stringify(profileOf(env, "ana")), n = historyN(env, "ana");
   const bad: Record<string, unknown>[] = [
     { subPriorities: ["ombro_lat", "biceps", "triceps_longa", "peito_sup", "dorsal", "quad"] }, { subPriorities: ["ombro_inventado"] }, { priorities: ["a", "b", "c", "d"] },
-    { age: 3 }, { weekStart: "segunda" }, { minutes: "60" }, { avoid: ["Exercicio_Inventado"] }, { foo: 1 }, { prefs: { ombro: "foguete" } },
+    { age: 91 }, { weekStart: "segunda" }, { minutes: "60" }, { avoid: ["Exercicio_Inventado"] }, { foo: 1 }, { prefs: { ombro: "foguete" } },
   ];
   for (const perfil of bad) {
     const r = await mcp(env, t, "ciclo_salvar_perfil", { perfil });

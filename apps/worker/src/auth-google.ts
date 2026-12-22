@@ -23,6 +23,7 @@ import {
   CONTAS_VAGA, CONTA_HEADER, avisoDeAparelho, cadastroDe, conferirEmailDoConvite, consentStmts, contasNaoDono, conviteInvalido, exigirFaceId, faseDoConvite,
   hashDoConvite, hex, hitAuthLimit, rnd, semVagas, sessaoDoCookie, sessionStmt,
 } from "./auth-conta.ts";
+import { erroRevisao } from "./conta-revisao.ts";
 
 /** O que fica no auth_challenge (kind 'google', 10 min, uso único). Nunca o código do convite (só o hash) nem segredo do Google. */
 interface DadosGoogle {
@@ -66,6 +67,7 @@ async function quemVincula(req: Request, env: Env, now: number) {
   const cur = await sessaoDoCookie(req, env, now);
   if (!cur) throw new HttpError(401, "entre primeiro para conectar o Google", "entrar");
   const r = cur.row;
+  if (r.em_revisao) throw erroRevisao(); // #565 em revisão não conecta outro jeito de entrar
   if (r.role !== "user") throw new HttpError(403, "a conta de administração entra só com passkey: o Google não se conecta a ela", "conta_admin"); // #234
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
   exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at, contaEsperada: req.headers.get(CONTA_HEADER) }, now); // #322

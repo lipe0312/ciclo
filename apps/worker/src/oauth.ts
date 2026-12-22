@@ -12,6 +12,7 @@ import { HttpError, json, readForm, readJson, str } from "./http.ts";
 import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
 import { exigirFaceId } from "./auth-conta.ts";
+import { barreiraDaConta } from "./conta-revisao.ts";
 
 const te = new TextEncoder();
 const rnd = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -148,6 +149,8 @@ async function decidir(req: Request, env: Env, quem: Quem, origin: string, now: 
       if (e instanceof HttpError && e.code === "conta_mudou") return json({ error: "a conta deste navegador mudou em outra aba", code: "conta_mudou" }, 409);
       return json({ error: "confirme com o Face ID", code: "reauth" }, 403);
     }
+    const revisao = barreiraDaConta(u); // #565 conta em revisão não conecta IA
+    if (revisao) return revisao;
     if (!podeUsarMcp(u.role)) return json({ error: MSG_IA_CONTA_ADMIN, code: "conta_admin" }, 403); // #234 #309 a mesma mensagem do /mcp (#287) a conta de administração não conecta IA
     if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de conectar", code: "aceite" }, 403);
   }
@@ -244,7 +247,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     if (k.client_id !== c.id) return oErro("invalid_grant", "código de outro cliente");
     if (f.redirect_uri != null && f.redirect_uri !== k.redirect_uri) return oErro("invalid_grant", "redirect_uri diferente da autorização");
     if (!timingSafeEqualHex(await s256(f.code_verifier), k.code_challenge)) return oErro("invalid_grant", "PKCE não confere");
-    const u = await env.DB.prepare("SELECT id FROM user WHERE id = ?1 AND deleted_at IS NULL").bind(k.user_id).first<{ id: string }>();
+    const u = await env.DB.prepare("SELECT id FROM user WHERE id = ?1 AND deleted_at IS NULL AND em_revisao = 0").bind(k.user_id).first<{ id: string }>();
     if (!u) return oErro("invalid_grant", "conta não existe mais");
     const t = await emitir(env, u.id, c, now, escoposDe(k.escopo).join(" "), codeHash);
     return t ? json(t) : oErro("invalid_grant", "código vencido ou já usado");
@@ -253,9 +256,9 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
   if (f.grant_type === "refresh_token") {
     const m = REFRESH_RE.exec(f.refresh_token ?? "");
     if (!m) return oErro("invalid_grant", "refresh_token inválido");
-    const row = await env.DB.prepare(`SELECT t.id, t.user_id, t.client_id, t.refresh_hash, t.created_at, t.last_used_at, t.escopo, u.deleted_at FROM mcp_token t JOIN user u ON u.id = t.user_id
+    const row = await env.DB.prepare(`SELECT t.id, t.user_id, t.client_id, t.refresh_hash, t.created_at, t.last_used_at, t.escopo, u.deleted_at, u.em_revisao FROM mcp_token t JOIN user u ON u.id = t.user_id
       WHERE t.id = ?1 AND t.kind = 'oauth' AND t.revoked_at IS NULL`).bind(m[1])
-      .first<{ id: string; user_id: string; client_id: string; refresh_hash: string | null; created_at: number; last_used_at: number | null; escopo: string | null; deleted_at: number | null }>();
+      .first<{ id: string; user_id: string; client_id: string; refresh_hash: string | null; created_at: number; last_used_at: number | null; escopo: string | null; deleted_at: number | null; em_revisao: number }>();
     if (!row || row.client_id !== c.id || row.deleted_at != null) return oErro("invalid_grant", "refresh_token inválido");
     const got = await sha256Hex(f.refresh_token);
     if (!row.refresh_hash || !timingSafeEqualHex(got, row.refresh_hash)) {
@@ -263,6 +266,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
       await env.DB.prepare("UPDATE mcp_token SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL").bind(row.id, now).run();
       return oErro("invalid_grant", "refresh_token reusado: conexão revogada");
     }
+    if (row.em_revisao) return oErro("invalid_grant", "conta em revisão"); // #565 não gira nem revoga: a conexão fica para depois da liberação
     if (!tokenValido({ createdAt: row.created_at, lastUsedAt: row.last_used_at, revokedAt: null }, now)) return oErro("invalid_grant", "conexão expirou por falta de uso");
     const access = `ciclo_${row.id}_${rnd(32)}`, refresh = `ciclor_${row.id}_${rnd(32)}`;
     const up = await env.DB.prepare("UPDATE mcp_token SET hash = ?3, refresh_hash = ?4, expires_at = ?5, last_used_at = ?6 WHERE id = ?1 AND refresh_hash = ?2 AND revoked_at IS NULL")

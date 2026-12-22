@@ -26,6 +26,7 @@ import { mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { chamarProvedor, comChaveDoUsuario } from "./chaves.ts";
 import { subirVersao } from "./versao.ts";
 import { consentiuEnvioIa } from "./consent.ts";
+import { foraDeRevisao } from "./conta-revisao.ts";
 
 // ---------- ferramentas (as do MCP, pelo papel no Chat) ----------
 // preguiçoso: mcp.ts importa (via mcp-chat.ts) este arquivo, então TOOLS só existe depois de carregar tudo
@@ -396,7 +397,7 @@ async function responderPedido(env: Env, uid: string, provedor: ProvedorIa, pedi
 export async function rodarRotinas(env: Env, agora = Date.now(), max = 25): Promise<number> {
   const sp = new Date(agora - 3 * 3600e3), hora = sp.getUTCHours(), hoje = sp.toISOString().slice(0, 10);
   // só as que ainda não rodaram hoje: as já feitas não ocupam o lote (contas além de `max` não ficam sem vez)
-  const { results } = await env.DB.prepare("SELECT user_id, rotina, hora, provedor, ultima_dia FROM rotina_chat WHERE ligada = 1 AND hora = ?1 AND (ultima_dia IS NULL OR ultima_dia < ?3) ORDER BY atualizado_em LIMIT ?2")
+  const { results } = await env.DB.prepare("SELECT user_id, rotina, hora, provedor, ultima_dia FROM rotina_chat WHERE ligada = 1 AND hora = ?1 AND (ultima_dia IS NULL OR ultima_dia < ?3) AND " + foraDeRevisao("rotina_chat.user_id") + " ORDER BY atualizado_em LIMIT ?2")
     .bind(hora, max, hoje).all<{ user_id: string; rotina: RotinaChat; hora: number; provedor: ProvedorIa; ultima_dia: string | null }>();
   let n = 0;
   for (const r of results) {
