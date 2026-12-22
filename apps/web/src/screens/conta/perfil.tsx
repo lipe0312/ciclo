@@ -6,6 +6,8 @@ import { Icon, toast } from "../../lib/ui/index.tsx";
 import type { Account } from "./comum.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
+import { loadServer } from "../../lib/store/index.ts";
 
 const hoje = () => C.hojeCadastro(Date.now()); // #204 o dia de São Paulo, o mesmo do servidor
 /** #316 Recusa do nascimento em frase para a pessoa, pelo motivo do core (não pelo texto do erro). Data pela metade no campo
@@ -41,23 +43,42 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const v = C.validarPerfilConta(semNasc, hoje()); // o nascimento é conferido à parte, com a frase do avisoNasc
   const set = (k: keyof typeof f) => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
 
-  const salvar = async () => {
-    // #204 só confere o nascimento se ele mudou (um salvo com a regra antiga não trava os outros campos); data pela metade sempre para
-    const nasc = nascIncompleta ? NASC.incompleta : "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
-    if (nasc) setErroNasc(nasc);
-    if (!v.ok || nasc) { setErro(v.erros.join("; ")); return; } // a recusa do nascimento aparece só no campo
-    setErro(""); setBusy(true);
+  /** #622 LGPD art. 18, III: peso, altura ou nascimento que já existia mudou → antes de gravar, pergunta se o antigo era um erro
+   *  (aí ele sai também do perfil de treino e do histórico). Fechar a folha não grava nada. */
+  const perguntar = (campos: string[]) => {
+    const escolher = (eraErro: boolean) => { closeSheet(); void enviar(eraErro); };
+    openSheet(() => <div class="stack">
+      <SheetHead kicker="Perfil" title="Era um erro?" />
+      <p class="small">Você mudou {new Intl.ListFormat("pt-BR").format(campos)}. Se o valor antigo estava errado, ele também é trocado no histórico. Se mudou de verdade, o histórico fica como está.</p>
+      <Botao v="pri" cheio onClick={() => escolher(false)}>Mudou de verdade</Botao>
+      <Botao cheio onClick={() => escolher(true)}>Era um erro</Botao>
+    </div>);
+  };
+  const enviar = async (eraErro: boolean) => {
+    setBusy(true);
     try {
-      const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null } }>("PATCH", "/api/account/perfil", corpo);
+      const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null } }>("PATCH", "/api/account/perfil", eraErro ? { ...corpo, eraErro } : corpo);
       onSalvo({ ...acc, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
-      toast("Perfil salvo");
+      // o perfil de treino mudou no servidor: relê, para o valor errado não voltar no próximo salvamento deste aparelho
+      if (eraErro) await loadServer().catch(() => {});
+      toast(eraErro ? "Perfil e histórico corrigidos" : "Perfil salvo");
     } catch (e) {
       const nasc = e instanceof HttpError && "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
       if (nasc) setErroNasc(nasc); else setErro(e instanceof HttpError ? e.message : "Sem conexão: nada foi salvo. Tente de novo.");
     } finally { setBusy(false); }
   };
 
-  return <Cartao tag="form" cls="conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); void salvar(); }} noValidate>
+  const salvar = () => {
+    // #204 só confere o nascimento se ele mudou (um salvo com a regra antiga não trava os outros campos); data pela metade sempre para
+    const nasc = nascIncompleta ? NASC.incompleta : "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
+    if (nasc) setErroNasc(nasc);
+    if (!v.ok || nasc) { setErro(v.erros.join("; ")); return; } // a recusa do nascimento aparece só no campo
+    setErro("");
+    const campos = C.camposComValorAntigo(corpoDe(salvo), corpo);
+    if (campos.length) perguntar(campos); else void enviar(false);
+  };
+
+  return <Cartao tag="form" cls="conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); salvar(); }} noValidate>
     <label class="f" for="pf-nome">Nome</label>
     <input id="pf-nome" class="input" value={f.nome} onInput={set("nome")} autocomplete="given-name" maxLength={40} required />
     <label class="f" for="pf-sobre">Sobrenome</label>
