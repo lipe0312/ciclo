@@ -60,8 +60,10 @@ export interface AuthUser {
   loginVia?: "passkey" | "recuperacao" | "google" | null;
   /** #62: falta aceitar a versão vigente dos termos ou da privacidade (app e MCP bloqueiam até aceitar). */
   aceitePendente?: boolean;
-  /** #617 pedido de eliminação da conta em andamento: quando ela será apagada. Com valor, o uso fica barrado (conta-carencia.ts). */
-  carenciaAte?: number;
+  /** #617 pedido de eliminação da conta em andamento. Com valor, o uso fica barrado (conta-carencia.ts). */
+  carencia?: { ate: number; estado: import("@ciclo/core").EstadoPedido };
+  /** #617 a credencial que abriu ou confirmou a sessão é nova e veio do Google: não confirma a eliminação da conta até aqui. */
+  apagarApos?: number | null;
   /** #81: escopos do token do MCP ("ler" ou "ler escrever"). Ausente = sessão do app ou bootstrap local (tudo). */
   escopo?: string;
   /** #322 conta que a tela esperava (cabeçalho X-Ciclo-Conta). Ação que pede Face ID com outra conta no cookie = 409 conta_mudou. */

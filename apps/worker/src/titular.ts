@@ -12,7 +12,7 @@ import { diaSql, donaComOutras } from "./db.ts";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, oneOf, readJson } from "./http.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
-import { anotarNoDiario, expirarVencidos, tentarPedido } from "./titular-executor.ts";
+import { anotarNoDiario, expirarVencidos, modoExecutor, tentarPedido } from "./titular-executor.ts";
 
 type Handler = (req: Request, env: Env, params: Record<string, string>, u: AuthUser) => Promise<Response>;
 interface Linha {
@@ -22,6 +22,8 @@ interface Linha {
 const COLUNAS = "id, codigo, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens";
 const ATIVOS = ESTADOS_ATIVOS.map((e) => `'${e}'`).join(", "); // constantes do core, nunca do usuário
 const MARCA_DESFEITO_MS = 60_000;
+// #618 categoria que `falhou` não prende um pedido novo: é a saída para o que não dá para apagar de novo sem data
+const ATIVOS_CATEGORIA = ESTADOS_ATIVOS.filter((e) => e !== "falhou").map((e) => `'${e}'`).join(", ");
 
 /** O estado como está agora: quem passou dos 10 min sem confirmar já é `expirado`, mesmo antes de a linha ser marcada. */
 const estadoAgora = (p: Linha, now: number): EstadoPedido =>
@@ -50,13 +52,14 @@ async function recusarDonaComContas(env: Env, uid: string) {
 async function pedir(env: Env, uid: string, tipo: TipoPedido, categoria: Categoria | null, now: number) {
   if (tipo === "eliminar_conta") await recusarDonaComContas(env, uid);
   await expirarVencidos(env, uid, now);
+  const ativos = tipo === "eliminar_conta" ? ATIVOS : ATIVOS_CATEGORIA;
   // o ativo pode deixar de ser ativo entre o INSERT e o SELECT (desfazer ou conta apagada em outra aba): aí cria de novo
   for (let vez = 0; vez < 3; vez++) {
     const r = await env.DB.prepare(`INSERT INTO pedido_titular (id, user_id, tipo, categoria, estado, criado_em, expira_em)
       SELECT ?1, ?2, ?3, ?4, 'aguardando_confirmacao', ?5, ?6
-      WHERE NOT EXISTS (SELECT 1 FROM pedido_titular WHERE user_id = ?2 AND tipo = ?3 AND categoria IS ?4 AND estado IN (${ATIVOS}))`)
+      WHERE NOT EXISTS (SELECT 1 FROM pedido_titular WHERE user_id = ?2 AND tipo = ?3 AND categoria IS ?4 AND estado IN (${ativos}))`)
       .bind(hex(rnd(16)), uid, tipo, categoria, now, now + PRAZO_CONFIRMAR_MS).run();
-    const p = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE user_id = ?1 AND tipo = ?2 AND categoria IS ?3 AND estado IN (${ATIVOS})`)
+    const p = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE user_id = ?1 AND tipo = ?2 AND categoria IS ?3 AND estado IN (${ativos})`)
       .bind(uid, tipo, categoria).first<Linha>();
     if (p) return { pedido: p, novo: r.meta.changes > 0 };
   }
@@ -84,6 +87,14 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
   const jaConfirmado = () => new HttpError(409, "este pedido já foi confirmado", "pedido_ja_confirmado");
   if (!podeTransitar(atual, destino, p.tipo)) throw jaConfirmado();
   const conta = p.tipo === "eliminar_conta";
+  // §4.3 passkey nova vinda do Google não confirma a eliminação da conta por 24 h
+  if (conta && u.via !== "dev" && u.apagarApos != null && u.apagarApos > now) {
+    const [dia, hora] = [hojeCadastro(u.apagarApos).slice(5).split("-").reverse().join("/"), new Date(u.apagarApos - 3 * 3600e3).toISOString().slice(11, 16)];
+    throw new HttpError(403, `esta passkey é nova (criada a partir do login com Google): ela poderá apagar a conta a partir de ${dia} às ${hora}. Antes disso, use uma passkey antiga ou peça pelo contato que está em Privacidade`, "passkey_nova");
+  }
+  // #618 sem o executor ligado, apagar categoria não acontece na hora: recusa em vez de apagar depois o que ainda vai ser registrado
+  if (!conta && modoExecutor(env) !== "ligado")
+    throw new HttpError(503, "não dá para apagar agora: nada foi apagado. Tente mais tarde ou peça pelo contato que está em Privacidade", "exclusao_indisponivel", undefined, true); // a tela mostra a frase
   const novo: Linha = { ...p, estado: destino, codigo: conta ? hex(rnd(16)) : null, confirmado_em: now, executar_em: conta ? executarEm(now) : now };
   const res = await env.DB.batch([
     env.DB.prepare(`UPDATE pedido_titular SET estado = ?3, codigo = ?4, confirmado_em = ?5, executar_em = ?6
@@ -96,7 +107,7 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
   ]);
   if (!res[0]!.meta.changes) {
     const ate = conta ? null : await carenciaDe(env, u.id); // #617 a conta foi marcada para sair em outra aba
-    if (ate != null) throw erroCarencia(ate);
+    if (ate) throw erroCarencia(ate);
     if (conta) await recusarDonaComContas(env, u.id);
     throw jaConfirmado();
   }
@@ -120,7 +131,8 @@ async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise
     if (r) return r;
     throw naoAchado();
   }
-  const semVolta = () => new HttpError(409, "o prazo acabou: a exclusão já começou, sem volta", "sem_volta");
+  // §4.2 vale enquanto for `em_carencia`, mesmo com o prazo vencido: o UPDATE atômico decide a corrida com o executor
+  const semVolta = () => new HttpError(409, "a exclusão já começou, sem volta", "sem_volta");
   // o estado LIDO decide antes do UPDATE: quem leu "aguardando" não cancela o pedido confirmado no meio
   const atual = estadoAgora(p, now);
   if (atual === "aguardando_confirmacao" || atual === "expirado") throw new HttpError(409, "não há o que desfazer neste pedido", "nada_a_desfazer");
@@ -129,9 +141,9 @@ async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise
   const novo: Linha = { ...p, estado: "cancelado", criado_em: soDia(p.criado_em), expira_em: soDia(p.expira_em),
     confirmado_em: dia(p.confirmado_em), executar_em: dia(p.executar_em), encerrado_em: soDia(now) };
   const [r] = await env.DB.batch([
-    env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, criado_em = ?4, expira_em = ?5, confirmado_em = ?6,
-      executar_em = ?7, encerrado_em = ?8 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia' AND executar_em > ?3`)
-      .bind(id, u.id, now, novo.criado_em, novo.expira_em, novo.confirmado_em, novo.executar_em, novo.encerrado_em),
+    env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, criado_em = ?3, expira_em = ?4, confirmado_em = ?5,
+      executar_em = ?6, encerrado_em = ?7 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia'`)
+      .bind(id, u.id, novo.criado_em, novo.expira_em, novo.confirmado_em, novo.executar_em, novo.encerrado_em),
     env.DB.prepare(`INSERT OR REPLACE INTO auth_challenge (id, challenge, kind, user_id, data, expires_at)
       SELECT ?1, '', 'login', ?2, '{"mode":"desfeito"}', ?3 WHERE changes() > 0`).bind(marca, u.id, now + MARCA_DESFEITO_MS),
   ]);

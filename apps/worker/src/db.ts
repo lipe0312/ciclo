@@ -633,6 +633,10 @@ export async function apagarDoR2(env: Env, chaves: string[]) {
 }
 /** #350 marcadores de órfão (idempotente): se o processo morrer entre o D1 e o R2, a limpeza de órfãos termina o serviço. */
 export async function marcarOrfaos(env: Env, chaves: string[]) {
+  // #618 quem já tem marcador não é gravado de novo: interrompida no meio, a rodada seguinte continua de onde parou
+  const marcadas = new Set<string>();
+  for (const pasta of new Set(chaves.map((k) => k.slice(0, k.lastIndexOf("/") + 1)))) for (const o of await listarR2(env, ORFAOS + pasta)) marcadas.add(o.key);
+  chaves = chaves.filter((k) => !marcadas.has(ORFAOS + k));
   for (let i = 0; i < chaves.length; i += 50) await Promise.all(chaves.slice(i, i + 50).map((k) => env.MEDIA!.put(ORFAOS + k, "")));
 }
 
@@ -659,6 +663,8 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
     env.DB.prepare(`UPDATE admin_log SET alvo = NULL WHERE (alvo = ?1 OR alvo IN (SELECT id FROM invites WHERE used_by = ?1 OR user_id = ?1
       OR email = (SELECT email FROM user WHERE id = ?1))) AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`DELETE FROM invites WHERE (used_by = ?1 OR email = (SELECT email FROM user WHERE id = ?1)) AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
+    // #618 o hash do token do espelho fica 30 dias sem a pessoa: é como o staging fica sabendo que a conta acabou
+    env.DB.prepare(`INSERT OR IGNORE INTO espelho_token_apagado (hash, apagado_em) SELECT hash, ?2 FROM espelho_token WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, Date.now()),
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
     ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),

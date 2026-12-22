@@ -143,13 +143,14 @@ test("duplo toque: só uma transição", async () => {
   assert.equal((await ok()).status, 423, "#617 já em carência: nem repetir a confirmação");
 });
 
-test("confirmar categoria: vai a executando, sem carência, sem código e sem derrubar a sessão", async () => {
+test("confirmar categoria: apaga na hora, sem carência, sem código e sem derrubar a sessão", async () => {
   const { env, ana, uid } = await cenario();
+  env.TITULAR_EXECUTOR = "1"; // #618 sem executor ligado, a categoria é recusada (503)
   const id = (await as(env, ana.cookie, "POST", P, treinos)).data.pedido.id;
   const r = await as(env, ana.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" });
   assert.equal(r.status, 200, r.text);
   const p = pedido(env, id);
-  assert.deepEqual([p.estado, p.codigo, p.executar_em === p.confirmado_em], ["executando", null, true]);
+  assert.deepEqual([p.estado, p.codigo], ["comprovado", null]);
   assert.ok(sessoes(env, uid) > 0);
   assert.equal(r.headers.get("set-cookie"), null);
   assert.equal((await as(env, ana.cookie, "POST", `${P}/${id}/desfazer`, {})).status, 409);
@@ -197,14 +198,14 @@ test("desfazer: sessão do Google → 403; sessão aberta por código de recuper
   assert.equal((await as(c.env, cookie, "POST", `${P}/${c.id}/desfazer`, {})).status, 200);
 });
 
-test("desfazer depois do prazo, ou depois de o executor reivindicar → 409", async () => {
-  for (const mexer of ["executar_em = 1", "estado = 'executando'"]) {
+test("desfazer vale com o prazo vencido enquanto ninguém reivindicou; depois de o executor começar → 409", async () => {
+  for (const [mexer, status] of [["executar_em = 1", 200], ["estado = 'executando'", 409]] as const) {
     const c = await emCarencia();
     const ck = (await entrar(c.env, c.ana.auth)).cookie;
     c.env.DB.raw.prepare(`UPDATE pedido_titular SET ${mexer} WHERE id = ?`).run(c.id);
     const r = await as(c.env, ck, "POST", `${P}/${c.id}/desfazer`, {});
-    assert.deepEqual([r.status, r.data.code], [409, "sem_volta"], mexer);
-    assert.notEqual(pedido(c.env, c.id).estado, "cancelado");
+    assert.deepEqual([r.status, r.data.code], [status, status === 409 ? "sem_volta" : undefined], mexer);
+    assert.equal(pedido(c.env, c.id).estado, status === 200 ? "cancelado" : "executando");
   }
 });
 
@@ -382,7 +383,7 @@ test("apagar a conta encerra os pedidos de categoria em aberto: nenhuma linha ó
   const c = await cenario();
   const aberto = (await as(c.env, c.ana.cookie, "POST", P, treinos)).data.pedido.id;
   const rodando = (await as(c.env, c.ana.cookie, "POST", P, { tipo: "eliminar_categoria", categoria: "comida" })).data.pedido.id;
-  assert.equal((await as(c.env, c.ana.cookie, "POST", `${P}/${rodando}/confirmar`, { palavra: "apagar" })).status, 200);
+  c.env.DB.raw.prepare("UPDATE pedido_titular SET estado = 'executando', confirmado_em = ?, executar_em = ? WHERE id = ?").run(Date.now(), Date.now(), rodando); // na fila
   const daConta = (await as(c.env, c.ana.cookie, "POST", P, conta)).data.pedido.id;
   assert.equal((await as(c.env, c.ana.cookie, "POST", `${P}/${daConta}/confirmar`, { palavra: "apagar" })).status, 200);
   assert.equal(await deleteAccount(c.env, c.uid), true);

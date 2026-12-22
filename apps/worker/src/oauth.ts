@@ -6,11 +6,11 @@
 import {
   OAUTH, escoposDe, grantsParaRevogar, listaRedirects, metadataRecurso, redirectPermitido, metadataServidor, recursoValido, redirecionar, tokenValido,
   validarPedidoAutorizacao, validarRegistro, verifierValido, MSG_IA_CONTA_ADMIN, podeUsarMcp,
-  CODIGO_CARENCIA, mensagemCarencia,
+  CODIGO_CARENCIA,
 } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readForm, readJson, str } from "./http.ts";
-import { carenciaDe, respostaCarencia, sqlCarencia } from "./conta-carencia.ts";
+import { carenciaDaLinha, carenciaDe, colunasCarencia, respostaCarencia, textoCarencia, type Carencia, type LinhaCarencia } from "./conta-carencia.ts";
 import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
 import { exigirFaceId } from "./auth-conta.ts";
@@ -151,7 +151,7 @@ async function decidir(req: Request, env: Env, quem: Quem, origin: string, now: 
       return json({ error: "confirme com o Face ID", code: "reauth" }, 403);
     }
     if (!podeUsarMcp(u.role)) return json({ error: MSG_IA_CONTA_ADMIN, code: "conta_admin" }, 403); // #234 #309 a mesma mensagem do /mcp (#287) a conta de administração não conecta IA
-    if (u.carenciaAte != null) return respostaCarencia(u.carenciaAte); // #617 o pedido de conexão não é consumido
+    if (u.carencia) return respostaCarencia(u.carencia); // #617 o pedido de conexão não é consumido
     if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de conectar", code: "aceite" }, 403);
   }
   // uso único: o pedido sai na mesma leitura (não dá para permitir duas vezes)
@@ -258,9 +258,9 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
   if (f.grant_type === "refresh_token") {
     const m = REFRESH_RE.exec(f.refresh_token ?? "");
     if (!m) return oErro("invalid_grant", "refresh_token inválido");
-    const row = await env.DB.prepare(`SELECT t.id, t.user_id, t.client_id, t.refresh_hash, t.created_at, t.last_used_at, t.escopo, u.deleted_at, ${sqlCarencia("t.user_id")} AS carencia FROM mcp_token t JOIN user u ON u.id = t.user_id
+    const row = await env.DB.prepare(`SELECT t.id, t.user_id, t.client_id, t.refresh_hash, t.created_at, t.last_used_at, t.escopo, u.deleted_at, ${colunasCarencia("t.user_id")} FROM mcp_token t JOIN user u ON u.id = t.user_id
       WHERE t.id = ?1 AND t.kind = 'oauth' AND t.revoked_at IS NULL`).bind(m[1])
-      .first<{ id: string; user_id: string; client_id: string; refresh_hash: string | null; created_at: number; last_used_at: number | null; escopo: string | null; deleted_at: number | null; carencia: number | null }>();
+      .first<{ id: string; user_id: string; client_id: string; refresh_hash: string | null; created_at: number; last_used_at: number | null; escopo: string | null; deleted_at: number | null } & LinhaCarencia>();
     if (!row || row.client_id !== c.id || row.deleted_at != null) return oErro("invalid_grant", "refresh_token inválido");
     const got = await sha256Hex(f.refresh_token);
     if (!row.refresh_hash || !timingSafeEqualHex(got, row.refresh_hash)) {
@@ -269,7 +269,8 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
       return oErro("invalid_grant", "refresh_token reusado: conexão revogada");
     }
     if (!tokenValido({ createdAt: row.created_at, lastUsedAt: row.last_used_at, revokedAt: null }, now)) return oErro("invalid_grant", "conexão expirou por falta de uso");
-    if (row.carencia != null) return contaBloqueada(row.carencia); // #617 sem girar nem revogar: o desfazer devolve a conexão
+    const bloqueio = carenciaDaLinha(row);
+    if (bloqueio) return contaBloqueada(bloqueio); // #617 sem girar nem revogar: o desfazer devolve a conexão
     const access = `ciclo_${row.id}_${rnd(32)}`, refresh = `ciclor_${row.id}_${rnd(32)}`;
     const up = await env.DB.prepare("UPDATE mcp_token SET hash = ?3, refresh_hash = ?4, expires_at = ?5, last_used_at = ?6 WHERE id = ?1 AND refresh_hash = ?2 AND revoked_at IS NULL")
       .bind(row.id, row.refresh_hash, await sha256Hex(access), await sha256Hex(refresh), now + OAUTH.acessoS * 1000, now).run();
@@ -280,7 +281,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
 }
 
 /** #617 Conta em exclusão: 423 sem `invalid_grant`, para o conector não jogar a conexão fora (o desfazer a devolve). */
-const contaBloqueada = (executarEm: number) => json({ error: "temporarily_unavailable", error_description: mensagemCarencia(executarEm), code: CODIGO_CARENCIA }, 423);
+const contaBloqueada = (c: Carencia) => json({ error: "temporarily_unavailable", error_description: textoCarencia(c), code: CODIGO_CARENCIA }, 423);
 
 // ---- RFC 7009: revogação (sempre 200, mesmo para token desconhecido) ----
 async function revogar(req: Request, env: Env, now: number): Promise<Response> {

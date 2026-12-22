@@ -30,3 +30,16 @@ CREATE TABLE pedido_titular_total (
   total INTEGER NOT NULL,
   PRIMARY KEY (mes, tipo)
 );
+
+-- #617 §4.3 credencial criada numa sessão do Google não confirma a eliminação da conta por 24 h (NULL = confirma). A passkey nova
+-- guarda o prazo, a sessão aberta por ela o copia, e o que for criado nessa sessão o herda (inclusive código de recuperação).
+ALTER TABLE passkeys ADD COLUMN apagar_apos INTEGER;
+ALTER TABLE sessions ADD COLUMN apagar_apos INTEGER;
+ALTER TABLE recovery_codes ADD COLUMN apagar_apos INTEGER;
+
+-- #618 o token do espelho de uma conta apagada: só o hash (de um segredo aleatório, sem ligação com a pessoa), 30 dias. É como a
+-- produção diz ao staging "a conta não existe mais" sem confundir com token trocado.
+CREATE TABLE espelho_token_apagado (
+  hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+  apagado_em INTEGER NOT NULL
+);

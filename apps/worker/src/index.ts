@@ -19,7 +19,7 @@ import { handleDevCenario } from "./dev-cenario.ts";
 import { subirVersaoDepois } from "./versao.ts";
 import { rodarRotinas } from "./cerebro-chat.ts";
 import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
-import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
+import { apagarCopiasDoEspelho, bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 import { rodarUso } from "./uso.ts";
 import { statusDoPedido } from "./titular.ts";
 import { barreiraDaCarencia } from "./conta-carencia.ts";
@@ -159,6 +159,8 @@ export default {
       ctx.waitUntil(rodarUso(env, c.scheduledTime).catch(() => null)); // #377 medição detalhada > 90 dias some; pessoas ativas do dia (só o número)
       // #618 pedidos do titular: expira e purga para todas as contas; com TITULAR_EXECUTOR ligado, apaga os vencidos e refaz os que falharam
       ctx.waitUntil(rodarTitular(env, c.scheduledTime).catch((e) => { console.error("titular_cron", e instanceof Error ? e.name : "erro"); return 0; }));
+      // #618 staging: a cópia do espelho sem rodada `ok` há 14 dias sai
+      if (espelhoLigado(env)) ctx.waitUntil(apagarCopiasDoEspelho(env, c.scheduledTime).catch((e) => console.error("espelho-limpeza", e instanceof Error ? e.name : "erro")));
     }
   },
 } satisfies ExportedHandler<Env>;

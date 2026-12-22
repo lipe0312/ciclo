@@ -35,8 +35,8 @@ GET /api/claude; POST /api/claude/memoria; PUT /api/claude/memoria/:id; DELETE /
 DELETE /api/account/google; DELETE /api/account/sessions/:id; POST /api/account/sessions/:id/ok; DELETE /api/account/passkeys/:id;
 POST /api/account/recovery-codes; GET /api/account/people; POST /api/account/invites; POST /api/account/invites/admin; DELETE /api/account/invites/:id;
 GET /api/account/fases; POST /api/account/fases; PATCH /api/account/fases/:id; POST /api/account/people/:id/reset; PUT /api/account/people/:id/espelho;
-POST /api/account/email/opcoes; POST /api/account/email; PATCH /api/account/perfil; GET /api/account/consents; POST /api/account/consent;
-POST /api/account/consent/revogar; POST /api/titular/pedidos; POST /api/titular/pedidos/:id/confirmar; GET /api/account/chaves;
+POST /api/account/email/opcoes; POST /api/account/email; PATCH /api/account/perfil; POST /api/account/consent;
+POST /api/titular/pedidos; POST /api/titular/pedidos/:id/confirmar; GET /api/account/chaves;
 GET /api/account/ia; POST /api/account/chaves; PUT /api/account/chaves/:id/segredo; PATCH /api/account/chaves/:id; DELETE /api/account/chaves/:id/subida;
 DELETE /api/account/chaves/:id; GET /api/conversas; GET /api/conversas/:id; POST /api/conversas/mensagens; DELETE /api/conversas/:id;
 GET /api/account/espelho-token; POST /api/account/espelho-token; DELETE /api/account/espelho-token/:id; GET /api/espelho/status;
@@ -157,7 +157,7 @@ test("entrar continua permitido; passkey nova e Google não entram na carência 
 });
 
 test("confirmar categoria com a conta marcada no meio: 423 e o pedido não anda", async () => {
-  const c = await cenario();
+  const c = await cenario({ TITULAR_EXECUTOR: "1" });
   const cat = (await as(c.env, c.ana.cookie, "POST", P, { tipo: "eliminar_categoria", categoria: "comida" })).data.pedido.id as string;
   const real = c.env.DB.prepare.bind(c.env.DB);
   let feito = false;

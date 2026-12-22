@@ -95,7 +95,7 @@ on("GET", "/api/state", async (req, env, _p, u) => {
 // ---- conta (LGPD + token do Claude) ----
 on("GET", "/api/account", async (_req, env, _p, u) => json({
   account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente,
-  ...(u.carenciaAte != null ? { carenciaAte: u.carenciaAte } : {}), // #617 o aviso da conta em exclusão
+  ...(u.carencia ? { carenciaAte: u.carencia.ate, carenciaEstado: u.carencia.estado } : {}), // #617 o aviso da conta em exclusão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
   ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id) } : {}),

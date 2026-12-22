@@ -123,14 +123,14 @@ test("desfazer contra o cron: quem escreve primeiro vence, e o outro não faz na
     if (vencedor === "cron") {
       const batch = c.env.DB.batch.bind(c.env.DB);
       c.env.DB.batch = async (l: any[]) => {
-        if (!entrou && l.some((st) => st.sql.includes("SET estado = 'cancelado', user_id = NULL, criado_em"))) await outro();
+        if (!entrou && l.some((st) => st.sql.includes("SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, criado_em"))) await outro();
         return batch(l);
       };
     } else {
       const real = c.env.DB.prepare.bind(c.env.DB);
       c.env.DB.prepare = (sql: string) => {
         const st = real(sql);
-        if (entrou || !sql.startsWith("UPDATE pedido_titular SET reservado_ate = ?3")) return st;
+        if (entrou || !sql.startsWith("UPDATE pedido_titular SET reservado_ate = CASE")) return st;
         return { bind: (...a: unknown[]) => ({ first: async () => { await outro(); return st.bind(...a).first(); } }) };
       };
     }
@@ -149,7 +149,7 @@ test("desfazer contra o cron: quem escreve primeiro vence, e o outro não faz na
   }
 });
 
-test("sobra proposital (convite e admin_log): `falhou`, alerta uma vez só com o id; a rotina refaz 1×/dia até comprovar", async (t) => {
+test("sobra proposital (convite e admin_log): `falhou`, alerta uma vez só com o id; a rotina refaz até comprovar", async (t) => {
   const logs: string[] = [];
   t.mock.method(console, "error", (...a: unknown[]) => { logs.push(a.join(" ")); });
   const c = await cenario();
@@ -164,10 +164,10 @@ test("sobra proposital (convite e admin_log): `falhou`, alerta uma vez só com o
   assert.deepEqual([p.estado, p.verificacao, p.user_id], ["falhou", "sobrou", c.uid], "nunca comprovado com sobra");
   assert.deepEqual(logs, [`titular_falhou ${id}`]);
   const adm = (await entrar(c.env, c.d.auth)).cookie;
-  assert.equal((await as(c.env, adm, "GET", "/api/account/people")).data.pedidosFalhos, 1, "o alerta da administração é só a contagem");
-  assert.equal(await rodarTitular(c.env, quando + H), 0, "falhou tenta uma vez por dia");
+  assert.equal((await as(c.env, adm, "GET", "/api/account/people")).data.pedidosAtrasados, 0, "o relógio do teste não passou do prazo");
+  assert.equal(await rodarTitular(c.env, quando + 60_000), 0, "não insiste antes da hora");
   naTrava(c.env, "DROP TRIGGER volta");
-  await rodarTitular(c.env, quando + 24 * H);
+  assert.equal(await rodarTitular(c.env, quando + H), 1, "nas primeiras, de hora em hora");
   assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).user_id, pedido(c.env, id).verificacao], ["comprovado", null, "ok"]);
   assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM invites WHERE id = 'i-sobra'").n, 0);
   assert.deepEqual(ondeAparece(c.env, c.uid), []);
@@ -198,7 +198,9 @@ test("flag: desligada não reivindica nada; sem valor, só dev e teste ligam", a
   assert.equal(modoExecutor({ DEV_NO_AUTH: "1" } as any), "ligado");
   assert.equal(modoExecutor({ ENVIRONMENT: "test" } as any), "ligado");
   const c = await cenario({ TITULAR_EXECUTOR: "0" });
-  const cat = (await confirmar(c, c.ana, { tipo: "eliminar_categoria", categoria: "comida" })).id;
+  // categoria já na fila (o executor desligado depois da confirmação): ninguém a reivindica
+  const cat = (await as(c.env, c.ana.cookie, "POST", P, { tipo: "eliminar_categoria", categoria: "comida" })).data.pedido.id;
+  c.env.DB.raw.prepare("UPDATE pedido_titular SET estado = 'executando', confirmado_em = ?, executar_em = ? WHERE id = ?").run(Date.now() + 8 * 86_400_000, Date.now() + 8 * 86_400_000, cat);
   const { id } = await confirmar(c, c.ana);
   const antes = retrato(c.env, c.uid);
   assert.equal(await rodarTitular(c.env, vencido(c.env, id)), 0);

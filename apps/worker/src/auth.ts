@@ -9,7 +9,7 @@ import { escoposDe, tetoVigente, tokenValido } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { authenticateSession } from "./auth-conta.ts";
 import { aceitePendenteDe } from "./consent.ts";
-import { sqlCarencia } from "./conta-carencia.ts";
+import { carenciaDaLinha, colunasCarencia, type LinhaCarencia } from "./conta-carencia.ts";
 
 const hex = (buf: ArrayBuffer | Uint8Array) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -38,13 +38,13 @@ export function devUser(req: Request, env: Env): { email: string } | null {
   return DEV_USER_RE.test(slug) ? { email: devEmail(slug) } : null;
 }
 
-export type UserRow = { id: string; email: string; name: string | null; role: "owner" | "user"; created_at: number; last_seen_at: number | null; onboarding_done_at: number | null; deleted_at: number | null; carencia_ate?: number | null };
-export const userRowToAuth = (u: UserRow): AuthUser => ({ id: u.id, email: u.email, name: u.name, role: u.role, createdAt: u.created_at, onboardingDoneAt: u.onboarding_done_at, ...(u.carencia_ate != null ? { carenciaAte: u.carencia_ate } : {}) });
+export type UserRow = { id: string; email: string; name: string | null; role: "owner" | "user"; created_at: number; last_seen_at: number | null; onboarding_done_at: number | null; deleted_at: number | null } & LinhaCarencia;
+export const userRowToAuth = (u: UserRow): AuthUser => ({ id: u.id, email: u.email, name: u.name, role: u.role, createdAt: u.created_at, onboardingDoneAt: u.onboarding_done_at, ...(carenciaDaLinha(u) ? { carencia: carenciaDaLinha(u)! } : {}) });
 
 /** Só dev local: acha ou cria a conta de dev do e-mail e atualiza last_seen_at (no máx. a cada 5 min).
  *  Criar respeita o teto de contas (#54; #165: o da fase) no mesmo INSERT: com o teto cheio, a conta nova não nasce (401). */
 export async function userForEmail(env: Env, email: string, now = Date.now()): Promise<AuthUser | null> {
-  const sel = env.DB.prepare(`SELECT id, email, name, role, created_at, last_seen_at, onboarding_done_at, deleted_at, ${sqlCarencia("user.id")} AS carencia_ate FROM user WHERE email = ?1`).bind(email);
+  const sel = env.DB.prepare(`SELECT id, email, name, role, created_at, last_seen_at, onboarding_done_at, deleted_at, ${colunasCarencia("user.id")} FROM user WHERE email = ?1`).bind(email);
   let u = await sel.first<UserRow>();
   if (!u) {
     // #165: teto da fase vigente (contas não-dono; o dono fica fora), com a trava de segurança e a de emergência do core
@@ -104,7 +104,7 @@ export async function authenticateMcp(req: Request, env: Env, now = Date.now()):
   const gotHash = await sha256Hex(got);
   const m = TOKEN_RE.exec(got);
   if (m) {
-    const row = await env.DB.prepare(`SELECT t.id AS token_id, t.hash, t.created_at AS token_created_at, t.last_used_at, t.escopo AS token_escopo, u.id, u.email, u.name, u.role, u.created_at, u.onboarding_done_at, u.last_seen_at, u.deleted_at, ${sqlCarencia("u.id")} AS carencia_ate
+    const row = await env.DB.prepare(`SELECT t.id AS token_id, t.hash, t.created_at AS token_created_at, t.last_used_at, t.escopo AS token_escopo, u.id, u.email, u.name, u.role, u.created_at, u.onboarding_done_at, u.last_seen_at, u.deleted_at, ${colunasCarencia("u.id")}
       FROM mcp_token t JOIN user u ON u.id = t.user_id WHERE t.id = ?1 AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > ?2)`).bind(m[1], now)
       .first<UserRow & { token_id: string; hash: string; token_created_at: number; last_used_at: number | null; token_escopo: string | null }>();
     const ok = timingSafeEqualHex(gotHash, row?.hash ?? DUMMY_HASH);
