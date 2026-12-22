@@ -86,7 +86,7 @@ function useDesk() {
   useEffect(() => { const m = matchMedia(DESK), f = () => set(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   return d;
 }
-const stat = (it: ItemSessao) => { const logs = S.session.logs[it.exerciseId] ?? [], d = logs.filter((l: { done: boolean }) => l.done).length, n = Math.max(it.sets, logs.length); return { d, n, skipped: S.session.skipped[it.exerciseId] }; };
+const stat = (it: ItemSessao) => { const logs = S.session.logs[it.exerciseId] ?? [], d = logs.filter((l: { done: boolean }) => l.done).length, n = it.trocado ? d : Math.max(it.sets, logs.length); /* #636 a série desfeita de quem foi trocado não conta */ return { d, n, skipped: S.session.skipped[it.exerciseId] }; };
 const dtxt = (v: number) => String(v).replace(".", ",");
 
 /** O cartão cresce até virar a tela do exercício (View Transition, dica 2) e volta para ele. Sem suporte: troca seca. */
@@ -211,10 +211,10 @@ function Aberto({ it, idx, desk }: { it: ItemSessao; idx: number; desk: boolean 
   const [vai, setVai] = useState(false), [volta, setVolta] = useState(false);
   const selOk = sel != null && sel < logs.length ? sel : null; // #429 a série escolhida pode ter saído (removida pelo chip pendente)
   const cur = logs.findIndex((l) => !l.done), k = Math.min(selOk ?? (cur < 0 ? logs.length - 1 : cur), logs.length - 1), editando = selOk != null && !!logs[k]?.done; // sem série escolhida não há edição ("Pronto" sai dela)
-  const todos = items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length }));
+  const todos = items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length, trocado: x.trocado }));
   const pend = C.nextPending(todos, S.session.logs, S.session.skipped, idx, true);
   const p = progress(), ex = EXB[it.exerciseId], cat = C.CATALOG_BY_ID[it.exerciseId];
-  const linha = skipped ? <>Não feito</> : editando ? <><b>Editando a série {k + 1}</b> · feita</> : <><b>Série {k + 1} de {logs.length}</b> <span class="nw">· meta {it.reps[0]}–{it.reps[1]}</span></>;
+  const linha = skipped ? <>Não feito</> : editando ? <b>Editando a série {k + 1}</b> : <><b>Série {k + 1} de {logs.length}</b> · {it.reps[0]}–{it.reps[1]}</>; // #636 cabe numa linha em 390
   // #421/#429 descanso só no anel do palco, também depois da última série (a faixa antiga saiu)
   const rest = S.session.rest, descanso = C.restDe(rest, it.exerciseId) && !skipped && !editando && !rest!.visto;
   const acabou = descanso && C.descansoAcabou(rest, Date.now());
@@ -325,7 +325,7 @@ export function Timeline({ idx }: { idx: number | null }) {
   useEffect(() => { document.documentElement.style.setProperty("--modo-foot", "112px"); return () => { document.documentElement.style.removeProperty("--modo-foot"); }; }, []);
   if (!running()) return <CartaoBase style="margin-top:12px"><h1>Treino encerrado</h1><p class="small sub" style="margin:6px 0 12px">Não há treino em andamento.</p><Botao v="pri" href="#treino">Ver o treino de hoje</Botao></CartaoBase>;
   const s = S.session, items: ItemSessao[] = s.plan.items, p = progress();
-  const tudo = p.setsDone > 0 && C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), s.logs, s.skipped, 0) < 0;
+  const tudo = p.setsDone > 0 && C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length, trocado: x.trocado })), s.logs, s.skipped, 0) < 0;
   const fim = tudo && idx == null && !revendo;
   const aberto = idx != null ? cur : desk && !fim ? cur : null;
   const vs = C.sessionVolumeVsAvg(currentSets(), pastAll()), vol = Object.values(currentSets()).flat().reduce((a, x) => a + x.kg * x.reps, 0);
@@ -337,7 +337,7 @@ export function Timeline({ idx }: { idx: number | null }) {
     <Barra pct={pct} rotulo="Séries feitas" fina />
     {S.ui.avisoSessao && <div class="tl-dica"><Dica estado="atencao" texto role="status">{S.ui.avisoSessao}</Dica><Botao v="texto" onClick={() => { S.ui.avisoSessao = null; commit(); }}>Entendi</Botao></div>}</>;
   const parceiroDe = (it: ItemSessao) => (it.par ? items.find((x) => x !== it && x.par?.[0] === it.par![0])?.nm : undefined);
-  const vez = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length })), s.logs, s.skipped, cur);
+  const vez = C.nextPending(items.map((x) => ({ exerciseId: x.exerciseId, sets: ensureLogs(x).length, trocado: x.trocado })), s.logs, s.skipped, cur);
   const lista = <ol class="b-lista">{items.map((it, i) => <Cartao key={it.exerciseId + i} it={it} idx={i} vez={vez} parceiro={parceiroDe(it)} />)}</ol>;
   // #429 (decisão do dono): sem o botão fixo "Abrir <exercício>"; o cartão "agora" é o alvo. Com série em andamento, só um "Continuar ·
   // série N" curto; tudo feito, o Terminar.

@@ -185,7 +185,7 @@ export function setModo(i: number, modo: C.ModoSerie) {
   for (const l of ensureLogs(it)) if (!l.done) { if (modo === "tempo") { l.modo = "tempo"; l.seg ??= segInicial(it.exerciseId); } else delete l.modo; }
   commit();
 }
-export const progress = () => C.sessionProgress(S.session.plan.items.map((it: C.PlanItem) => ({ exerciseId: it.exerciseId, sets: ensureLogs(it).length })), S.session.logs, S.session.skipped);
+export const progress = () => C.sessionProgress(S.session.plan.items.map((it: C.PlanItem & { trocado?: boolean }) => ({ exerciseId: it.exerciseId, sets: ensureLogs(it).length, trocado: it.trocado })), S.session.logs, S.session.skipped);
 export const curIdx = () => { const n = S.session?.plan.items.length ?? 0; return Math.min(Math.max(S.session?.cur ?? 0, 0), Math.max(0, n - 1)); };
 export function setCur(i: number) { if (S.session && S.session.cur !== i) { S.session.cur = i; commit(); } }
 export const goEx = (i: number) => { setCur(i); replace(href("treino", ["ativo", String(i)])); };

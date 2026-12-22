@@ -2,8 +2,8 @@
 // perder séries e o avanço sozinho ao concluir o exercício. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BANCO_ALTERNATIVAS, EQUIPMENT, EXERCISE_BY_ID, descansoAcabou, opcoesDeTroca, partePrincipal, proximoAoConcluir } from "../src/index.ts";
-import { trocarNaSessao } from "../src/sessao-dia.ts";
+import { BANCO_ALTERNATIVAS, EQUIPMENT, EXERCISE_BY_ID, descansoAcabou, mergeSessionSets, nextPending, opcoesDeTroca, partePrincipal, proximoAoConcluir } from "../src/index.ts";
+import { seguirTreinoDoDia, trocarNaSessao } from "../src/sessao-dia.ts";
 
 const ALL = EQUIPMENT.map((e) => e.id);
 const LATERAL = "Side_Lateral_Raise";
@@ -68,6 +68,35 @@ test("troca na sessão com séries feitas: o antigo fica só com elas (trocado) 
   assert.equal(s.plan.items.length, 3, "a sessão de entrada não é mexida");
   assert.equal(trocarNaSessao({ ...s, cur: 2 }, 1, novo())!.sessao.cur, 3, "quem estava em outro exercício continua nele");
   assert.equal(trocarNaSessao({ ...s, cur: 0 }, 1, novo())!.sessao.cur, 0);
+});
+
+// o servidor guarda `set_no` pela posição: a série 2 feita com a 1 desfeita tem de continuar sendo a 2
+const noServidor = [{ exerciseId: LATERAL, setNo: 2, kg: 20, reps: 10 }];
+const comLacuna = () => sessao({ [LATERAL]: [pendente, feita, pendente] });
+const feitasEm = (l: { done: boolean }[]) => l.map((x) => x.done);
+
+test("troca com lacuna nas séries feitas: a posição de cada uma fica, e recarregar não duplica", () => {
+  const r = trocarNaSessao(comLacuna(), 1, novo())!;
+  assert.deepEqual(r.sessao.plan.items.slice(1, 3).map((i: { sets: number; trocado?: boolean }) => [i.sets, !!i.trocado]), [[2, true], [2, false]], "o antigo vai até a última feita; o novo leva o que falta");
+  assert.deepEqual(feitasEm(r.sessao.logs[LATERAL]), [false, true]);
+  assert.deepEqual(feitasEm(mergeSessionSets(r.sessao.logs as never, noServidor)[LATERAL]), [false, true]);
+});
+
+test("treino do dia que muda, com lacuna nas séries do que saiu: a posição fica", () => {
+  const s = comLacuna();
+  const doDia = { ...s.plan, items: [s.plan.items[0], s.plan.items[2]] };
+  const r = seguirTreinoDoDia(s, doDia)!;
+  const i = r.sessao.plan.items.findIndex((x: { exerciseId: string }) => x.exerciseId === LATERAL);
+  assert.equal(r.sessao.plan.items[i].sets, 2);
+  assert.deepEqual(feitasEm(r.sessao.logs[LATERAL]), [false, true]);
+  assert.deepEqual(feitasEm(mergeSessionSets(r.sessao.logs as never, noServidor)[LATERAL]), [false, true]);
+});
+
+test("a lacuna do trocado não é a vez: o que falta já foi para o novo", () => {
+  const r = trocarNaSessao(comLacuna(), 1, novo())!;
+  const tres = [feita, feita, feita], logs = { ...r.sessao.logs, "Barbell_Bench_Press_-_Medium_Grip": tres, [banco(LATERAL)[0]]: [feita, feita] };
+  assert.equal(nextPending(r.sessao.plan.items, logs, {}, 0), 3, "do supino pronto vai à rosca, não à série desfeita do trocado");
+  assert.equal(proximoAoConcluir(r.sessao.plan.items, { ...logs, Hammer_Curls: tres }, {}, 3), -1, "tudo resolvido: fica para o Terminar");
 });
 
 test("troca na sessão: exercício já completo, repetido no treino ou inexistente não troca", () => {

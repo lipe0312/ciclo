@@ -50,8 +50,9 @@ export function seguirTreinoDoDia<S extends SessaoViva>(s: S, doDia: DayPlan | n
     const l = s.logs[it.exerciseId], f = feitas(l);
     if (!f) { if (!it.trocado) saiu.push(it.exerciseId); return; }
     if (!it.trocado) trocados.push(it.exerciseId);
-    items.splice(Math.min(i, items.length), 0, { ...it, sets: f, trocado: true });
-    logs[it.exerciseId] = l!.filter((x) => x.done).map((x) => ({ ...x }));
+    const fica = ateAUltimaFeita(l!);
+    items.splice(Math.min(i, items.length), 0, { ...it, sets: fica.length, trocado: true });
+    logs[it.exerciseId] = fica;
   });
   const plan: PlanoSessao = { ...s.plan, ...doDia, items, doDia: ass };
   plan.setsTotal = items.reduce((a, x) => a + x.sets, 0);
@@ -61,6 +62,8 @@ export function seguirTreinoDoDia<S extends SessaoViva>(s: S, doDia: DayPlan | n
   return { sessao, entrou, saiu, trocados, aviso: avisoAjuste({ entrou, saiu, trocados }, nome) };
 }
 const lastDone = (l: LogSessao[]) => { for (let k = l.length - 1; k >= 0; k--) if (l[k].done) return k; return -1; };
+/** #636 O que fica de um exercício trocado: até a última série feita, sem compactar. O servidor guarda `set_no` pela posição. */
+const ateAUltimaFeita = (l: LogSessao[]) => l.slice(0, lastDone(l) + 1).map((x) => ({ ...x }));
 
 /** "O treino do dia mudou: entrou A; saiu B; C ficou com as séries feitas (trocado)." */
 export function avisoAjuste(a: { entrou: string[]; saiu: string[]; trocados: string[] }, nome: (id: string) => string = (id) => id): string {
@@ -85,9 +88,10 @@ export function trocarNaSessao<S extends SessaoViva>(s: S, idx: number, novo: Pl
   const entra: ItemSessao = { ...novo, sets: falta, ...(velho.par ? { par: velho.par } : {}) };
   const pos = f ? idx + 1 : idx;
   if (f) {
-    logs[velho.exerciseId] = l!.filter((x) => x.done).map((x) => ({ ...x }));
+    const fica = ateAUltimaFeita(l!);
+    logs[velho.exerciseId] = fica;
     const { par: _par, ...resto } = velho;
-    items.splice(idx, 1, { ...resto, sets: f, trocado: true }, entra);
+    items.splice(idx, 1, { ...resto, sets: fica.length, trocado: true }, entra);
   } else items[idx] = entra;
   const plan: PlanoSessao = { ...s.plan, items, setsTotal: items.reduce((a, x) => a + x.sets, 0) };
   const cur = s.cur ?? 0;

@@ -35,10 +35,12 @@ function pickSwap(idx: number, to: string, scope: "hoje" | "sempre", outra = fal
   const { personalizado: _p, manual: _m, ...base } = it;
   const novo: C.PlanItem = { ...base, exerciseId: to, nm: ex.nm, muscle: ex.m, kind: ex.kind, reps: ex.r, rest: ex.rest, alts: it.alts?.filter((x) => x !== to).concat(it.exerciseId) ?? [it.exerciseId] };
   const troca = () => { plan.items[idx] = novo; };
-  if (scope === "sempre" && !outra) { S.profile.pinned[it.muscle] = to; profileChanged(); }
-  if (running()) { if (!trocarNoTreino(idx, novo)) return toast("Este exercício já está completo"); }
-  else if (outra) { troca(); S.ui.locked = true; S.ui.planSource = "manual"; } // outro músculo: o "fixar por músculo" não serve
-  else { S.ui.swapsToday[it.muscle] = to; S.ui.locked = false; }
+  if (running() && !trocarNoTreino(idx, novo)) return toast("Este exercício já está completo");
+  if (scope === "sempre" && !outra) { S.profile.pinned[it.muscle] = to; profileChanged(); } // #636 só fixa o que valeu
+  if (!running()) {
+    if (outra) { troca(); S.ui.locked = true; S.ui.planSource = "manual"; } // outro músculo: o "fixar por músculo" não serve
+    else { S.ui.swapsToday[it.muscle] = to; S.ui.locked = false; }
+  }
   closeSheet(); commit(); toast(scope === "sempre" ? "Trocado no plano (sempre)" : outra ? "Trocado só hoje · a semana repõe a parte que saiu" : "Trocado só hoje");
 }
 /** Bolinhas de eficiência (●●○) com o número escrito para leitor de tela. */

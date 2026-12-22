@@ -155,7 +155,7 @@ function Hoje() {
       <div class="row wrapx" style="gap:8px;margin-top:12px"><Botao onClick={() => abrirCorrigir(s.id)}><Icon id="edit" />Corrigir séries</Botao>
         <Botao onClick={() => { S.session = null; commit(); }}>Treinar de novo hoje</Botao></div></>;
   }
-  const vez = run ? C.nextPending(plan.items.map((x) => ({ exerciseId: x.exerciseId, sets: x.sets })), s.logs, s.skipped, curIdx()) : -1; // #636 "vai"
+  const vez = run ? C.nextPending(plan.items, s.logs, s.skipped, curIdx()) : -1; // #636 "vai"
   const pend = S.edits.filter((e) => e.review === "pendente");
   const lugar = S.gyms.length ? gymById(s?.gymId ?? S.ui.gymId)?.name : "peso corporal";
   return <>

@@ -33,10 +33,11 @@ export function fmtClock(ms: number): string {
 }
 
 // ---------- modo treino: progresso, posição e descanso (puro; o app guarda o estado) ----------
-export interface PlanLite { exerciseId: string; sets: number }
+export interface PlanLite { exerciseId: string; sets: number; trocado?: boolean }
 type LogLite = { done: boolean };
 const doneCount = (l?: LogLite[]) => (l ?? []).filter((x) => x.done).length;
-const planned = (it: PlanLite, l?: LogLite[]) => Math.max(it.sets, l?.length ?? 0);
+/** #636 De quem foi trocado só contam as feitas: a série desfeita no meio (a posição fica) já foi para o exercício novo. */
+const planned = (it: PlanLite, l?: LogLite[]) => (it.trocado ? doneCount(l) : Math.max(it.sets, l?.length ?? 0));
 
 /** "3 de 8 exercícios · 11/24 séries". Pulado ("não fiz") conta como resolvido e sai do total de séries. */
 export function sessionProgress(items: PlanLite[], logs: Record<string, LogLite[] | undefined>, skipped: Record<string, unknown>) {

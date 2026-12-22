@@ -138,3 +138,14 @@ test("descanso acabou de outro exercício (depois do avanço): aparece no aberto
   feito(r).click(); await tick();
   assert.equal(M.S.session.rest.ex, LATERAL, "o descanso novo toma o lugar");
 });
+
+test("'Sempre' só fixa o exercício se a troca na sessão valeu", async () => {
+  sessao(); M.S.profile.pinned = {};
+  loc.hash = "#treino/ativo/1";
+  const r = montar(M.Swap, { idx: 1 });
+  botao(r, "Sempre")!.click(); await tick();
+  M.S.session.logs[LATERAL] = [{ kg: "8", reps: "12", done: true }, { kg: "8", reps: "12", done: true }]; // completou enquanto a folha estava aberta
+  r.todos().find((e) => e.localName === "button" && texto(e) === "Trocar")!.click(); await tick();
+  assert.equal(M.S.session.plan.items[1].exerciseId, LATERAL);
+  assert.deepEqual(M.S.profile.pinned, {});
+});
