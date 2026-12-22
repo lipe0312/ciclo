@@ -159,23 +159,10 @@ html.modo-on .toast{top:auto}
 .ad-n{position:relative;display:grid;justify-items:center;gap:2px}
 .ad-n b{font-size:40px;font-weight:700;line-height:1.05;color:var(--txt)}
 .ad-n span{font-size:13px;font-weight:600;color:var(--sub)}
-.desc.vai .ad-v{stroke:var(--acc);stroke-dashoffset:0}
-.desc.vai .ad-n b{font-size:44px}
 .apoiado .ad-n b{font-size:48px}
 .b-acoes.tres{grid-template-columns:60px minmax(0,1fr) 60px;align-items:stretch}
 .b-acoes.tres .botao.mini{min-width:0;width:60px;height:56px;padding:0;font-size:16px;font-weight:700}
 .b-acoes.tres .botao.pri{padding:0 8px;white-space:nowrap}
-@keyframes enche-vai{from{stroke-dashoffset:100}}
-@keyframes onda-volta{from{transform:scale(.6);opacity:.85}to{transform:scale(5);opacity:0}}
-@keyframes pulsa-vai{40%{transform:scale(1.06)}}
-@media (prefers-reduced-motion:no-preference){
-  .desc.vai .ad-v{animation:enche-vai .3s cubic-bezier(.3,.9,.2,1) both;transition:none}
-  .desc.vai .ad-n b{animation:pulsa-vai .7s ease-out}
-  .b-aberto.volta::after{content:"";position:absolute;left:50%;top:34%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:3px solid var(--acc);pointer-events:none;z-index:4;animation:onda-volta .85s cubic-bezier(.2,.7,.2,1) both}
-  .b-aberto.volta .s-chip.atual,.b-aberto.volta [data-feito]{animation:pulsa-vai .5s ease-out}
-}
-/* Econômico: até 320 ms, sem quique (o pulso e a onda ficam curtos) */
-:root[data-graf="eco"] .desc.vai .ad-v,:root[data-graf="eco"] .desc.vai .ad-n b,:root[data-graf="eco"] .b-aberto.volta::after,:root[data-graf="eco"] .b-aberto.volta .s-chip.atual,:root[data-graf="eco"] .b-aberto.volta [data-feito]{animation-duration:.3s}
 @media (prefers-reduced-motion:reduce){.ad-v{transition:none}}
 
 /* ===== #422 e1RM ao vivo, recorde oculto (D-02 §2.5): selo no canto do palco, por cima, sem empurrar nada ===== */
@@ -243,8 +230,14 @@ html.modo-on .app>.pilula,html.modo-on .app>.bottom{display:none}
   .mt-modo[data-teclado] .b-aberto>:is(.ex-palco,.s-trilha,.ult3,.desc-faixa:not(.fim),.tl-medida,.refs){display:none}
   .mt-modo[data-teclado] .b-aberto>.passos{margin-top:auto}
 }
-/* #636 descanso zerado: a faixa fica em destaque até o toque ou a próxima série (sem pulsar: só cor e texto) */
-.desc-faixa.fim{grid-template-columns:minmax(0,1fr);background:var(--acc-suave);border-color:var(--acc)}
-.df-fim{all:unset;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2b);min-height:48px;padding:0 10px;border-radius:16px;cursor:pointer}
-.df-fim b{font-size:17px;font-weight:750}
+/* #636 descanso zerado: uma linha leve, sem caixa, até o toque ou a próxima série; o ponto pulsa devagar */
+.desc-faixa.fim{display:grid;grid-template-columns:none;justify-items:center;padding:0;background:none;border:0;box-shadow:none}
+.df-fim{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2b);min-height:var(--alvo);padding:0 var(--sp-4);border-radius:999px;font-size:15px;font-weight:700;color:var(--txt);cursor:pointer}
+.df-fim i{position:relative;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.df-fim i::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--acc);opacity:0}
 .df-fim:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+@keyframes fim-pulso{0%{transform:scale(1);opacity:.45}70%,100%{transform:scale(3.2);opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+  .df-fim i::after{animation:fim-pulso var(--dur-pulso) var(--ease) infinite}
+  :root[data-graf="eco"] .df-fim i::after{animation-iteration-count:1}
+}

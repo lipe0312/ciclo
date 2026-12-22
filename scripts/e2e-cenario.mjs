@@ -1872,16 +1872,17 @@ async function treinoCartao(c) {
     await c.clicar("Começar série 2", ".b-acoes");
     ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 3000), "o foco não foi ao Feito");
   }, c);
-  await passo("#421 no fim do descanso: Vai! e o foco volta ao Feito; navigator.vibrate nunca chamado", async () => {
+  await passo("#421 no fim do descanso: 'Descanso acabou' sem 'Vai' e o foco volta ao Feito; navigator.vibrate nunca chamado", async () => {
     await c.clicar("Feito", ".b-acoes");
-    ok(await c.esperar("!!document.querySelector('.desc.vai')", 14000), "o anel não virou Vai!");
+    ok(await c.esperar("document.querySelector('.b-aberto .desc-faixa.fim')?.innerText.trim() === 'Descanso acabou'", 14000), "no fim o exercício aberto não avisou");
     ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 4000), "no fim o foco não foi ao Feito");
+    ok(!/\bVai!/.test(await c.texto()), "sobrou 'Vai!' no fim do descanso");
     igual(await c.ev("window.__vib"), 0, "navigator.vibrate foi chamado");
     await c.ev("document.querySelectorAll('.s-chip')[1].click()");
     await c.clicar("Desfazer", ".b-acoes");
     ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "a série 2 não voltou");
   }, c);
-  await passo("#421 −15 até zerar segue o mesmo fim: Vai! e o foco no Feito", async () => {
+  await passo("#421 −15 até zerar segue o mesmo fim: 'Descanso acabou' e o foco no Feito", async () => {
     await c.clicar("Feito", ".b-acoes");
     ok(await c.esperar("!!document.querySelector('.ex-palco .desc')", 4000), "o anel não voltou");
     for (let i = 0; i < 2; i++) await c.ev("document.querySelector('.b-acoes.tres .mini')?.click()");
@@ -1973,7 +1974,7 @@ async function treinoCartao(c) {
     await c.clicar("Minimizar treino: ele segue rodando na barra de baixo");
     ok(await c.esperar("location.hash === '#treino' && !document.querySelector('.mt-modo')", 6000), "minimizar não saiu do modo treino");
     ok(await c.esperar("(document.querySelector('.minibar-in')?.innerText ?? '').includes('Supino reto com barra')", 6000), "a mini-barra não mostra o exercício de agora");
-    ok(await c.ev("/descanso \\d+:\\d+|Vai!/.test(document.querySelector('.minibar-in').innerText)"), "a mini-barra não mostra o descanso");
+    ok(await c.ev("/descanso \\d+:\\d+|Descanso acabou/.test(document.querySelector('.minibar-in').innerText)"), "a mini-barra não mostra o descanso");
     ok(await c.ev("getComputedStyle(document.querySelector('.app>.pilula')).display !== 'none'"), "a pílula não voltou fora do modo treino");
     tempoAntes = seg(await c.ev("document.querySelector('.minibar-in .tiny').innerText.split(' ')[0]"));
     await c.abrir(`${BASE}/#comida`);
@@ -2079,7 +2080,7 @@ async function treinoCartao(c) {
     ok(await c.esperar("!document.querySelector('.b-naofiz')", 4000), "o Desfazer não devolveu o exercício");
     igual(await skipsNoServidor(), "", "o Desfazer não limpou o servidor");
   }, c);
-  await passo("#636 última série avança sozinha; descanso zerado fica com 'vai' (aberto e lista) até o toque", async () => {
+  await passo("#636 última série avança sozinha; 'Descanso acabou' fica (aberto e lista) até o toque", async () => {
     ok((await c.ev(titulo)).includes("Supino"), "esperava o Supino aberto: " + await c.ev(titulo));
     for (let i = 0; i < 8 && (await c.ev(titulo)).includes("Supino"); i++) {
       await c.ev("([...document.querySelectorAll('.b-acoes button')].find((b) => /^Começar série/.test(b.textContent.trim())) ?? document.querySelector('.b-aberto [data-feito]'))?.click()");
@@ -2090,10 +2091,10 @@ async function treinoCartao(c) {
     const fim = "(document.querySelector('.b-aberto .desc-faixa.fim')?.innerText ?? '').replace(/\\s+/g, ' ')";
     ok(await c.esperar(`${fim}.includes('Descanso acabou')`, 14000), "o descanso zerado não ficou avisado no exercício aberto");
     await sleep(2500);
-    ok(await c.ev(`${fim}.includes('vai')`), "o aviso de descanso acabado sumiu sozinho");
+    ok(await c.ev(`${fim}.trim() === 'Descanso acabou'`), "o aviso de descanso acabado sumiu sozinho, ou voltou o 'vai'");
     await c.clicar("Voltar à lista do treino");
     const selo = "(document.querySelector('.b-card.atual .b-vai')?.innerText ?? '').trim()";
-    ok(await c.esperar(`!!document.querySelector('.mt .desc-faixa.fim') && ${selo} === 'vai · descanso acabou'`, 4000), "a lista não avisa que o descanso acabou: " + await c.ev(selo));
+    ok(await c.esperar(`!!document.querySelector('.mt .desc-faixa.fim') && ${selo} === 'vai'`, 4000), "a lista não avisa que o descanso acabou: " + await c.ev(selo));
     await c.ev("document.querySelector('.mt .desc-faixa.fim button').click()");
     ok(await c.esperar(`!document.querySelector('.desc-faixa') && ${selo} === 'vai'`, 4000), "o toque não dispensou o aviso");
   }, c);

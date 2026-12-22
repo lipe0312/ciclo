@@ -255,7 +255,7 @@ export function startRest(sec: number, ex?: string, serie?: number) { S.session.
 export function adjustRest(deltaMs: number) {
   const s = S.session; if (!s?.rest) return;
   const r = C.adjustRest(s.rest, deltaMs, Date.now());
-  // zerar com −15 não pula o fim: fica vencido e segue o mesmo caminho (anel enche, "Vai!", foco no "Feito")
+  // zerar com −15 não pula o fim: fica vencido e segue o mesmo caminho (o anel sai, "Descanso acabou", foco no "Feito")
   s.rest = r ?? { ...s.rest, until: Date.now(), fired: true, pausa: undefined }; commit();
   if (r && r.pausa == null) scheduleRestPush(Math.ceil((r.until - Date.now()) / 1000)); else if (!r) cancelRestPush();
 }
@@ -266,7 +266,7 @@ export function pausarRest() {
   else { S.session.rest = C.pauseRest(r, Date.now()); if (S.session.rest.pausa != null) cancelRestPush(); }
   commit();
 }
-/** #421 O "Vai!" terminou: sai do descanso sem mexer no aviso do servidor (já disparou). */
+/** #421 Toque em "Descanso acabou": sai do descanso sem mexer no aviso do servidor (já disparou). */
 export function fimRest() { if (!S.session?.rest) return; S.session.rest = null; commit(); }
 export function skipRest() { if (!S.session?.rest) return; S.session.rest = null; commit(); cancelRestPush(); }
 

@@ -90,7 +90,7 @@ function MiniTreino() {
     if (topo > 0) document.documentElement.style.setProperty("--mini-barra-h", `${Math.round(innerHeight - topo + 12)}px`);
   });
   useEffect(() => () => { document.documentElement.style.setProperty("--mini-barra-h", "0px"); }, []); // sem mini-barra: nada reservado
-  const desc = f.descansoMs == null ? "" : f.pausado ? ` · descanso pausado ${C.fmtClock(f.descansoMs)}` : f.descansoAcabou ? " · Vai!" : ` · descanso ${C.fmtClock(Math.ceil(f.descansoMs / 1000) * 1000)}`;
+  const desc = f.descansoMs == null ? "" : f.pausado ? ` · descanso pausado ${C.fmtClock(f.descansoMs)}` : f.descansoAcabou ? " · Descanso acabou" : ` · descanso ${C.fmtClock(Math.ceil(f.descansoMs / 1000) * 1000)}`;
   const serie = f.serie ? ` · série ${f.serie} de ${f.series}` : "";
   const ir = (e: Event) => {
     e.preventDefault();

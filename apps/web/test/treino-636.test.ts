@@ -2,7 +2,7 @@
 // sem `alts` no plano), a última série leva sozinho ao próximo exercício e a lista marca "vai". Dados fictícios.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -110,23 +110,26 @@ test("exercício aberto: o Trocar é a troca de verdade (sem a folha de navegaç
 
 const acabar = (ex: string) => { M.S.session.rest = { until: Date.now() - 1000, fired: true, total: 60_000, ex, serie: 0 }; };
 const faixas = (r: No) => r.porClasse("desc-faixa").map(texto);
+const noAberto = (r: No) => r.porClasse("b-aberto")[0];
 
-test('descanso acabou, na lista: a faixa fica com o "vai" e o cartão da vez diz o mesmo', () => {
+test('descanso acabou, na lista: uma linha "Descanso acabou" no topo, sem "vai"; o selo do cartão da vez segue só "vai"', () => {
   sessao(); acabar(SUPINO);
   const r = montar(M.Timeline, { idx: null });
-  assert.match(faixas(r).join(), /vai.*Descanso acabou/);
-  assert.deepEqual(r.porClasse("b-card").map((c) => c.porClasse("b-vai").map(texto).join()), ["vai · descanso acabou", "", ""]);
+  assert.deepEqual(faixas(r), ["Descanso acabou"]);
+  assert.deepEqual(r.porClasse("b-card").map((c) => c.porClasse("b-vai").map(texto).join()), ["vai", "", ""]);
 });
 
-test("descanso acabou, no exercício aberto: não some sozinho; sai no toque", async () => {
+test("descanso acabou, no exercício aberto: sem anel nem 'Vai', com o Feito à mão; não some sozinho e sai no toque", async () => {
   sessao(); M.S.session.logs[SUPINO] = [{ kg: "40", reps: "8", done: true }, { kg: "40", reps: "8", done: false }];
   acabar(SUPINO);
-  let r = montar(M.Timeline, { idx: 0 });
-  await new Promise((f) => setTimeout(f, 1100)); // passa o "Vai!" do anel
+  const r = montar(M.Timeline, { idx: 0 });
+  await new Promise((f) => setTimeout(f, 1100));
   assert.ok(M.S.session.rest, "o estado continua");
-  assert.match(faixas(r).join(), /vai.*Descanso acabou/);
+  assert.deepEqual(faixas(noAberto(r)), ["Descanso acabou"]);
+  assert.equal(r.porClasse("ex-desc").length, 0, "o anel saiu do palco");
+  assert.doesNotMatch(texto(noAberto(r)), /vai/i);
   assert.ok(feito(r), "com o Feito da próxima série à mão");
-  r.porClasse("desc-faixa")[0].todos().find((e) => e.localName === "button")!.click();
+  noAberto(r).porClasse("desc-faixa")[0].todos().find((e) => e.localName === "button")!.click();
   assert.equal(M.S.session.rest, null);
 });
 
@@ -134,9 +137,17 @@ test("descanso acabou de outro exercício (depois do avanço): aparece no aberto
   sessao(); acabar(SUPINO); M.S.session.cur = 1;
   const r = montar(M.Timeline, { idx: 1 });
   await tick();
-  assert.match(faixas(r).join(), /vai.*Descanso acabou/);
+  assert.deepEqual(faixas(noAberto(r)), ["Descanso acabou"]);
   feito(r).click(); await tick();
   assert.equal(M.S.session.rest.ex, LATERAL, "o descanso novo toma o lugar");
+});
+
+test("o pulso do fim do descanso: só sem 'reduzir movimento', sem repetir no Econômico, e só transform e opacity", () => {
+  const css = readFileSync(join(WEB, "src/screens/treino/treino.css"), "utf8");
+  const bloco = css.slice(css.indexOf("@keyframes fim-pulso"));
+  assert.match(bloco, /^@keyframes fim-pulso\{(?:[\d%,]+\{(?:(?:transform|opacity):[^;}]+;?)+\})+\}/);
+  assert.match(bloco, /@media \(prefers-reduced-motion:no-preference\)\{[^@]*animation:fim-pulso var\(--dur-pulso\)[^@]*:root\[data-graf="eco"\] \.df-fim i::after\{animation-iteration-count:1\}/);
+  assert.equal((css.match(/animation:fim-pulso/g) ?? []).length, 1, "não há pulso fora do bloco");
 });
 
 test("'Sempre' só fixa o exercício se a troca na sessão valeu", async () => {

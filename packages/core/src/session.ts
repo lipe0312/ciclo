@@ -73,7 +73,7 @@ export const nextSetIndex = (l?: LogLite[]) => (l ? l.findIndex((x) => !x.done) 
 
 /** `pausa` (#421): tocar no anel congela o que falta (ms); sem ela o descanso corre até `until`. */
 /** `total` (ms): o que o anel mostra cheio; +15 aumenta quando passa do total. */
-export interface Rest { until: number; fired: boolean; pausa?: number; total?: number; /** de onde veio: exercício e série (0-based) */ ex?: string; serie?: number; /** #636 o "Vai!" do anel já passou: fica a faixa */ visto?: boolean }
+export interface Rest { until: number; fired: boolean; pausa?: number; total?: number; /** de onde veio: exercício e série (0-based) */ ex?: string; serie?: number }
 /** O anel vale só no exercício de origem; descanso sem origem (outro aparelho) ou de outro exercício fica na faixa. */
 export const restDe = (r: Rest | null | undefined, exerciseId: string) => !!r && r.ex === exerciseId;
 /** Descanso restaurado sem `total` (outro aparelho, versão antiga): fixa o denominador uma vez, no maior entre o planejado e o que resta agora. */
