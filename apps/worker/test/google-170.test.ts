@@ -455,3 +455,14 @@ test("#204 criar com Google: a idade do cadastro guardado no início é conferid
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user WHERE email = ?").get(inv.data.email).n, 0, "nenhuma conta criada");
   assert.equal(env.DB.raw.prepare("SELECT used_at FROM invites WHERE id = ?").get(inv.data.id).used_at, null, "convite não gasto");
 });
+
+// #565 a marca pode chegar entre o pedido e o retorno do Google (MCP, outro aparelho)
+test("vincular: conta que entrou em revisão antes do retorno não vincula", async () => {
+  const { env, d } = await base();
+  const v = await inicio(env, "vincular", { cookie: d.cookie });
+  assert.equal(v.status, 200, JSON.stringify(v.data));
+  env.DB.raw.prepare("UPDATE user SET em_revisao = 1 WHERE role = 'user'").run();
+  const r = await retorno(env, v, { sub: "g-dona", email: "dona.google@exemplo.com" }, { cookie: d.cookie });
+  assert.match(r.loc, /google=sessao/);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user_google").get().n, 0);
+});

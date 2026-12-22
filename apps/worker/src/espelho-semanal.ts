@@ -239,7 +239,7 @@ function origemOk(v: string | undefined): string | null {
 
 /** Contas de treino autorizadas no staging (a conta-espelho). Sem dado: só ids. */
 async function contasEspelho(env: Env): Promise<string[]> {
-  const { results } = await env.DB.prepare("SELECT id FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL ORDER BY created_at LIMIT 2").all<{ id: string }>();
+  const { results } = await env.DB.prepare("SELECT id FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL AND em_revisao = 0 ORDER BY created_at LIMIT 2").all<{ id: string }>();
   return results.map((r) => r.id);
 }
 
@@ -280,7 +280,7 @@ async function copiar(env: Env, agora: number): Promise<{ uid: string; contagens
   const contagens = r.relatorio.linhas;
   // 1º do batch: a conta ainda é a conta-espelho única? (o download leva tempo; desligada no meio → erro e nada é gravado)
   st.unshift(env.DB.prepare(`SELECT CASE WHEN (SELECT COUNT(*) FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL) = 1
-    AND EXISTS (SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL) THEN 1 ELSE json('${GUARDA_DESTINO}') END AS ok`).bind(uid));
+    AND EXISTS (SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL AND em_revisao = 0) THEN 1 ELSE json('${GUARDA_DESTINO}') END AS ok`).bind(uid));
   // no fim do batch: o banco ficou com exatamente as linhas contadas (senão, rollback); nomes de tabela são constantes do código
   for (const t of ESPELHO_TABELAS) st.push(env.DB.prepare(`SELECT CASE WHEN (SELECT COUNT(*) FROM ${t} WHERE user_id = ?1) = ?2 THEN 1 ELSE json('${GUARDA_CONTAGEM}') END AS ok`).bind(uid, contagens[t]));
   st.push(env.DB.prepare("INSERT INTO espelho_rodada (at, status, contagens, gerado_em) VALUES (?1, 'ok', ?2, ?3)").bind(agora, JSON.stringify(contagens), r.espelho.gerado_em));

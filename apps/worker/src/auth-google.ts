@@ -241,7 +241,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
 async function vincular(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogle, now: number): Promise<Response> {
   const tela = "#conta/seguranca";
   const cur = await sessaoDoCookie(req, env, now);
-  if (!cur || !d.uid || cur.row.id !== d.uid || cur.row.sid !== d.sid || cur.row.trava || cur.row.role !== "user") return voltar(comCodigo(tela, "sessao"), [LIMPA_COOKIE]); // #234 nunca na administração
+  if (!cur || !d.uid || cur.row.id !== d.uid || cur.row.sid !== d.sid || cur.row.trava || cur.row.role !== "user" || cur.row.em_revisao) return voltar(comCodigo(tela, "sessao"), [LIMPA_COOKIE]); // #234 nunca na administração; #565 nem em revisão
   // o pedido teve Face ID de até 5 min; o Google tem até 10 min para voltar
   if (!faceIdRecente(cur.row.reauth_at, now, GOOGLE_STATE_MS + 5 * 60_000)) return voltar(comCodigo(tela, "reauth"), [LIMPA_COOKIE]);
   const dono = await env.DB.prepare("SELECT user_id FROM user_google WHERE sub = ?1").bind(id.sub).first<{ user_id: string }>();

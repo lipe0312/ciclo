@@ -34,6 +34,8 @@ const REFRESH_RE = /^ciclor_([0-9a-f]{16})_[0-9a-f]{64}$/;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, MCP-Protocol-Version", "Access-Control-Max-Age": "86400" };
 const cors = (r: Response) => { for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v); return r; };
 const oErro = (error: string, descricao: string, status = 400, extra: Record<string, string> = {}) => json({ error, error_description: descricao }, status, extra);
+/** #565 erro TEMPORÁRIO (não `invalid_grant`): o cliente guarda a conexão e ela volta sozinha depois da liberação. */
+const contaEmRevisao = () => oErro("temporarily_unavailable", "conta em revisão", 503, { "Retry-After": "3600" });
 const ir = (location: string) => new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 const texto = (msg: string, status = 400) => new Response(msg, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" } });
 
@@ -248,7 +250,8 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     if (f.redirect_uri != null && f.redirect_uri !== k.redirect_uri) return oErro("invalid_grant", "redirect_uri diferente da autorização");
     if (!timingSafeEqualHex(await s256(f.code_verifier), k.code_challenge)) return oErro("invalid_grant", "PKCE não confere");
     const u = await env.DB.prepare("SELECT id FROM user WHERE id = ?1 AND deleted_at IS NULL AND em_revisao = 0").bind(k.user_id).first<{ id: string }>();
-    if (!u) return oErro("invalid_grant", "conta não existe mais");
+    if (!u) return (await env.DB.prepare("SELECT 1 AS x FROM user WHERE id = ?1 AND deleted_at IS NULL AND em_revisao = 1").bind(k.user_id).first())
+      ? contaEmRevisao() : oErro("invalid_grant", "conta não existe mais");
     const t = await emitir(env, u.id, c, now, escoposDe(k.escopo).join(" "), codeHash);
     return t ? json(t) : oErro("invalid_grant", "código vencido ou já usado");
   }
@@ -266,7 +269,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
       await env.DB.prepare("UPDATE mcp_token SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL").bind(row.id, now).run();
       return oErro("invalid_grant", "refresh_token reusado: conexão revogada");
     }
-    if (row.em_revisao) return oErro("invalid_grant", "conta em revisão"); // #565 não gira nem revoga: a conexão fica para depois da liberação
+    if (row.em_revisao) return contaEmRevisao(); // #565 não gira nem revoga
     if (!tokenValido({ createdAt: row.created_at, lastUsedAt: row.last_used_at, revokedAt: null }, now)) return oErro("invalid_grant", "conexão expirou por falta de uso");
     const access = `ciclo_${row.id}_${rnd(32)}`, refresh = `ciclor_${row.id}_${rnd(32)}`;
     const up = await env.DB.prepare("UPDATE mcp_token SET hash = ?3, refresh_hash = ?4, expires_at = ?5, last_used_at = ?6 WHERE id = ?1 AND refresh_hash = ?2 AND revoked_at IS NULL")

@@ -509,7 +509,7 @@ export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exerci
 /** Tudo da conta em JSON (mídia: só metadados; tokens: sem hash). */
 export async function exportAccount(env: Env, uid: string) {
   const q = (sql: string) => env.DB.prepare(sql).bind(uid);
-  const names = ["user", "profile", "profile_history", "gym", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "media", "gym_weekday", "mcp_token", "week_plan", "day_override", "cardio_log", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log", "espelho_token", "espelho_uso", "espelho_conta"] as const;
+  const names = ["user", "profile", "profile_history", "gym", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "media", "gym_weekday", "mcp_token", "week_plan", "day_override", "cardio_log", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log", "espelho_token", "espelho_uso", "espelho_conta", "revisao_decisoes"] as const;
   const res = await env.DB.batch([
     q("SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, em_revisao FROM user WHERE id = ?1"),
     q("SELECT data, updated_at FROM profile WHERE user_id = ?1"),
@@ -582,6 +582,8 @@ export async function exportAccount(env: Env, uid: string) {
     q("SELECT id, created_at, expires_at, revoked_at, last_used_at FROM espelho_token WHERE user_id = ?1 ORDER BY created_at"),
     q("SELECT token_id, at, lote, de, contagens FROM espelho_uso WHERE user_id = ?1 ORDER BY at, id"),
     q("SELECT ok_at, gerado_em, aviso_em FROM espelho_conta WHERE user_id = ?1"), // só existe no staging (a conta-espelho)
+    // #565 as decisões de revisão sobre o titular: só ação e data, sem quem decidiu
+    q("SELECT acao, created_at FROM admin_log WHERE alvo = ?1 AND acao LIKE 'revisao%' ORDER BY created_at, id"),
   ]);
   const out: Record<string, unknown> = { formato: "ciclo-export-1", exportadoEm: new Date().toISOString() };
   names.forEach((n, i) => { out[n] = n === "user" || n === "profile" ? res[i].results[0] ?? null : res[i].results; });
@@ -618,6 +620,8 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
     // #358 os bytes de mídia da conta saem do total do R2 na hora (antes de as linhas irem embora)
     env.DB.prepare(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT SUM(bytes) FROM media WHERE user_id = ?2), 0)) WHERE dia = ?1 AND NOT ${donaComOutras("?2")}`).bind(DIA_R2_TOTAL, uid),
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
+    // #565 os registros de revisão ficam, sem apontar para a conta apagada
+    env.DB.prepare(`UPDATE admin_log SET alvo = NULL WHERE alvo = ?1 AND acao LIKE 'revisao%' AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
     ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),
     // #377 a marca do dia da conta (dias ainda não fechados): a pessoa sai também da contagem de pessoas do dia

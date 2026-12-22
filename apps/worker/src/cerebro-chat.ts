@@ -382,6 +382,8 @@ const ACAO_ROTINA: Record<Exclude<RotinaChat, "pedidos">, { acao: string; tier: 
 
 /** Responde um pedido da caixa com a chave: vira "respondido" com as propostas (nunca escrita direta). */
 async function responderPedido(env: Env, uid: string, provedor: ProvedorIa, pedidoId: string, texto: string, hoje: string, real: boolean): Promise<MotivoChat | null> {
+  // #565 a marca pode ter chegado depois de o lote ser montado: confere de novo antes de mandar qualquer dado à IA
+  if (!(await env.DB.prepare(`SELECT ${foraDeRevisao("?1")} AS x`).bind(uid).first<{ x: number }>())?.x) return "falhou";
   const r = await responderComChave(env, uid, provedor, texto, hoje, { pedidoId });
   r.texto = (await limpador(env, uid)).ia(r.texto); // #231
   // pedido real da pessoa sem resposta (teto, limite, pausada, sem chave, cofre, falha): continua pendente para o conector/rotina do Claude.

@@ -10,7 +10,7 @@ CREATE TABLE admin_log_565 (
   acao TEXT NOT NULL CHECK (acao IN ('conta_admin_criada', 'convite_criado', 'convite_admin_criado', 'convite_revogado', 'acesso_resetado',
     'fase_criada', 'fase_editada', 'espelho_ligado', 'espelho_desligado',
     'login', 'email_trocado', 'passkey_adicionada', 'passkey_removida',
-    'revisao_liberada', 'revisao_mantida')),
+    'revisao_aberta','revisao_liberada', 'revisao_mantida','revisao_apagada')),
   alvo TEXT CHECK (alvo IS NULL OR length(alvo) BETWEEN 1 AND 64),
   created_at INTEGER NOT NULL
 );
