@@ -1,6 +1,6 @@
 // #615 Direitos do titular (LGPD, art. 18): máquina de estados do pedido que apaga, prazos e mapa de categorias.
 // Especificação: docs/18-direitos-do-titular.md §4 (estados), §5 (categorias) e §6.1 (prazos). Regra pura: o Worker só chama.
-import { faceIdRecente } from "./cadastro.ts";
+import { faceIdRecente, hojeCadastro } from "./cadastro.ts";
 import { PREVIA_TIPOS } from "./comida-conversa.ts";
 import { ACAO_REVISAR_TREINO } from "./treino-gerado.ts";
 import { faceIdAdminOk, type ReauthVia } from "./papeis.ts";
@@ -22,7 +22,8 @@ export function podeTransitar(de: EstadoPedido, para: EstadoPedido, tipo: TipoPe
     case "em_carencia": return tipo === "eliminar_conta" && (para === "cancelado" || para === "executando");
     case "executando": return para === "executado" || para === "falhou";
     case "executado": return para === "comprovado" || para === "falhou";
-    default: return false; // expirado, cancelado, comprovado e falhou (o dono refaz pelo runbook)
+    case "falhou": return para === "executado"; // #618 a rotina refaz uma vez por dia até dar certo
+    default: return false; // expirado, cancelado e comprovado
   }
 }
 
@@ -59,6 +60,48 @@ export const palavraConfere = (v: unknown) => typeof v === "string" && v.trim().
 /** Desfazer a eliminação da conta (§4.2): passkey (Face ID) recente, ou sessão aberta por código de recuperação. */
 export const podeDesfazer = (s: { loginVia?: ReauthVia | null; reauthVia?: ReauthVia | null; reauthAt?: number | null }, now: number) =>
   s.loginVia === "recuperacao" || faceIdAdminOk(s.reauthVia, s.reauthAt, now);
+
+// ---- conta bloqueada (§4.3, #617) ----
+export const CODIGO_CARENCIA = "conta_em_carencia";
+/** Estados da eliminação de CONTA em que a conta fica bloqueada: do "Apagar" até ela sumir ou ser desfeita. */
+export const ESTADOS_QUE_BLOQUEIAM = ["em_carencia", "executando", "executado", "falhou"] as const satisfies readonly EstadoPedido[];
+/** O ÚNICO caminho de /api que a conta bloqueada usa: ver o aviso, exportar, ver e desfazer o pedido e sair de todos os aparelhos.
+ *  Lista fechada: rota nova nasce barrada. Entrar, Face ID de novo e sair ficam em /auth. */
+export const ROTAS_LIVRES_CARENCIA: readonly string[] = ["GET /api/account", "GET /api/account/export", "POST /api/account/logout-all",
+  "GET /api/titular/pedidos", "POST /api/titular/pedidos/:id/desfazer"];
+const LIVRES_RE = ROTAS_LIVRES_CARENCIA.map((r) => new RegExp(`^${r.replace(/:\w+/g, "[^/]+")}$`));
+export const livreEmCarencia = (metodo: string, caminho: string) => LIVRES_RE.some((re) => re.test(`${metodo} ${caminho}`));
+/** Texto do 423 (app e MCP): só a data, sem nada da conta. */
+export const mensagemCarencia = (executarEm: number) => {
+  const dia = hojeCadastro(executarEm).slice(5).split("-").reverse().join("/");
+  return `Conta marcada para ser apagada em ${dia}: até lá o uso fica pausado. Abra o app para ver o aviso, exportar os dados, desfazer ou sair.`;
+};
+
+// ---- executor e diário externo (§6.2, #618) ----
+export type ModoExecutor = "ligado" | "desligado" | "restauracao";
+/** `valor` = TITULAR_EXECUTOR. Apagar não tem volta: fora de dev e teste, sem a variável o executor nasce desligado. */
+export function modoDoExecutor(valor: string | undefined, dev: boolean): ModoExecutor {
+  if (valor === "1") return "ligado";
+  if (valor === "restauracao") return "restauracao";
+  return !valor && dev ? "ligado" : "desligado";
+}
+/** Quanto tempo um executor segura o pedido (dois crons nunca fazem o mesmo ao mesmo tempo). */
+export const RESERVA_MS = 10 * 60_000;
+/** Espera antes de tentar de novo: menos de 1 h para o cron seguinte pegar; o que falhou tenta uma vez por dia. */
+export const NOVA_TENTATIVA_MS = 50 * 60_000;
+export const NOVA_TENTATIVA_FALHA_MS = 23 * 3600_000;
+/** N do Time Travel do D1 no plano grátis. Se o plano mudar, mude aqui e na Política. */
+export const DIAS_TIME_TRAVEL = 7;
+export const RETENCAO_DIARIO_MS = (DIAS_TIME_TRAVEL + 7) * DIA_MS;
+export const PREFIXO_DIARIO = "titular-diario/";
+/** Uma "linha" do diário é um objeto vazio do R2: tudo vai no nome, e nada identifica a pessoa. */
+export interface EntradaDiario { id: string; dia: string; estado: "executando" | "cancelado"; tipo: TipoPedido; categoria: Categoria | null }
+export const chaveDoDiario = (e: EntradaDiario) => `${PREFIXO_DIARIO}${e.dia}.${e.estado}.${e.tipo}.${e.categoria ?? "-"}.${e.id}`;
+export function lerChaveDoDiario(chave: string): EntradaDiario | null {
+  const m = /^titular-diario\/(\d{4}-\d{2}-\d{2})\.(executando|cancelado)\.(eliminar_conta|eliminar_categoria)\.([a-z_]+|-)\.([0-9a-f]+)$/.exec(chave);
+  if (!m) return null;
+  return { id: m[5]!, dia: m[1]!, estado: m[2] as EntradaDiario["estado"], tipo: m[3] as TipoPedido, categoria: m[4] === "-" ? null : (m[4] as Categoria) };
+}
 
 // ---- categorias (§5) ----
 export const CATEGORIAS = ["treinos", "comida", "dores", "exames", "medidas", "diario", "midia", "conversas_ia", "academias"] as const;

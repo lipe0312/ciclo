@@ -23,6 +23,7 @@ const TABELA: [string, string, string[]][] = [
   ["executado", "comprovado", ["eliminar_conta", "eliminar_categoria"]],
   ["executando", "falhou", ["eliminar_conta", "eliminar_categoria"]],
   ["executado", "falhou", ["eliminar_conta", "eliminar_categoria"]],
+  ["falhou", "executado", ["eliminar_conta", "eliminar_categoria"]], // #618 a rotina refaz
 ];
 
 test("§4.2 toda transição válida passa e toda outra é recusada (8 × 8 estados × 2 tipos)", () => {
