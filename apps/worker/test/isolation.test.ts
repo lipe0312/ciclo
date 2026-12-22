@@ -101,7 +101,7 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
 }
 const snap = async (env: any, user: string) => {
   const e = (await call(env, "GET", "/api/account/export", { user })).data;
-  delete e.exportadoEm; delete e.user.last_seen_at; return JSON.stringify(e);
+  delete e.exportadoEm; delete e.user.last_seen_at; delete e.rate_limit; return JSON.stringify(e); // #622 os contadores saem no export; a matriz os zera
 };
 
 const B_ESPELHO = "b16b16b16b16b16b"; // #216 id público (fictício) do token do espelho da B

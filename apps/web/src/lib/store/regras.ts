@@ -102,8 +102,16 @@ export function profileChanged(sync = true) {
     clearTimeout(profileTimer); perfilSync.pendente = true;
     const n = ++profileSeq, conta = S.account?.id ?? null;
     // só libera o sync depois que o PUT terminou e se nenhuma edição nova entrou nesse meio-tempo
-    profileTimer = setTimeout(() => { void salvarPerfil(conta).catch(() => {}).finally(() => { if (n === profileSeq) perfilSync.pendente = false; }); }, 600);
+    profileTimer = setTimeout(() => { profileTimer = undefined; void salvarPerfil(conta).catch(() => {}).finally(() => { if (n === profileSeq) perfilSync.pendente = false; }); }, 600);
   }
+}
+/** #622 Envia já a edição que está no debounce (antes de uma correção, para ela não sair depois com o valor errado). */
+export async function enviarPerfilPendente() {
+  if (profileTimer === undefined) return;
+  clearTimeout(profileTimer); profileTimer = undefined;
+  const n = profileSeq;
+  await salvarPerfil().catch(() => {});
+  if (n === profileSeq) perfilSync.pendente = false;
 }
 /** Garante a base de comparação ANTES de qualquer mudança no perfil (demo, 1º acesso direto ao Perfil, recarregar). */
 export function ensureBaseline() { if (!S.plan || !S.ui.planFp) { if (!(S.session && !S.session.finishedAt)) computePlan(); } }
