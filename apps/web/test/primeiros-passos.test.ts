@@ -138,7 +138,8 @@ test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e v
   await clicar("Continuar"); await tick();
   assert.deepEqual(patches().at(-1), { sex: "m", weightKg: 61.5 });
 
-  // #481 já tinha idade válida e digita menos de 18: a idade antiga sai do perfil (sem PATCH), o campo esvazia ao sair e o aviso fica
+  // #481 já tinha idade válida e digita menos de 18: a idade antiga sai do perfil (sem PATCH) e o aviso fica. #565 antes de enviar,
+  // a tela pede para confirmar; só o "Sim" vai ao servidor.
   contaNova(); abrir("corpo");
   const idadeA = () => corpo().todos().find((e) => e.attrs.id === "pp-age")!;
   idadeA().value = "30"; idadeA().dispatch("input"); await tick(); redesenhar();
@@ -148,10 +149,19 @@ test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e v
   assert.equal(M.S.profile.age, null, "a idade antiga ficou no perfil");
   assert.equal(M.rascunhoPP.ler().age, undefined, "a idade antiga ficou no rascunho");
   idadeA().dispatch("Blur"); await tick(); redesenhar(); // mini-dom sem `onblur`: o Preact escuta "Blur"
-  assert.equal(idadeA().value, "", "o campo não esvaziou");
-  assert.match(texto(corpo()), /O Ciclo é só para maiores de 18\./, "o aviso sumiu ao esvaziar");
+  assert.match(texto(corpo()), /O Ciclo é só para maiores de 18\./);
+  assert.match(texto(corpo()), /Confirme: você tem 16 anos\?/);
   await new Promise((r) => setTimeout(r, 800));
-  assert.ok(!patches().some((p) => "age" in p), "a idade menor (ou o vazio) foi ao servidor");
+  assert.ok(!patches().some((p) => "age" in p), "sem confirmar, a idade menor não vai ao servidor");
+  await clicar("Corrigir", corpo());
+  assert.equal(idadeA().value, "", "Corrigir esvazia o campo");
+  assert.doesNotMatch(texto(corpo()), /Confirme: você tem/);
+  idadeA().value = "2"; idadeA().dispatch("input"); await tick(); redesenhar();
+  assert.doesNotMatch(texto(corpo()), /Confirme: você tem/, "o 2 de 25 não pergunta enquanto digita");
+  idadeA().value = "16"; idadeA().dispatch("input"); await tick(); redesenhar();
+  await clicar("Sim, tenho 16", corpo());
+  assert.deepEqual(patches().filter((p) => "age" in p), [{ age: 16 }], "só a confirmação envia, e só a idade");
+  assert.equal(M.S.profile.age, null); assert.equal(M.rascunhoPP.ler().age, undefined); assert.equal(M.queue.length, 0, "nada na fila offline");
 
   contaNova(); abrir("corpo");
   const idade18 = corpo().todos().find((e) => e.attrs.id === "pp-age")!;

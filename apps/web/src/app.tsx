@@ -3,7 +3,7 @@ import type { FunctionComponent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, useStore } from "./lib/store/index.ts";
 import { planIsStale, regeneratePlan } from "./lib/store/regras.ts";
-import { SERVER, onQueue, souContaAdmin } from "./lib/api/index.ts";
+import { SERVER, onQueue, paraEntrar, souContaAdmin, souContaEmRevisao } from "./lib/api/index.ts";
 import { useRoute } from "./lib/roteador/index.ts";
 import type { Route } from "./lib/roteador/index.ts";
 import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
@@ -103,6 +103,8 @@ export function App() {
   // #58: staging e túnel avisam que os dados não são os de verdade (o servidor diz em /api/health).
   useEffect(() => { if (SERVER) void import("./lib/ambiente.ts").then((m) => m.avisarAmbiente()); }, []); // baixa à parte (orçamento de JS)
   useEffect(() => { closeSheet(); scrollTo(0, 0); }, [route.screen, route.parts.join("/")]);
+  // #565 conta em revisão: trocar de rota pela barra ou pelo endereço volta para o aviso (termos e privacidade seguem abertos)
+  useEffect(() => { if (souContaEmRevisao()) paraEntrar("revisao"); }, [route.screen]);
   useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
   // #543 as folhas da Semana são as primeiras a baixar quando a Semana abre (no ócio elas vão no fim da fila)
   useEffect(() => { if (route.screen === "semana") folhasSemana.preload().catch(() => {}); }, [route.screen]);
@@ -113,7 +115,7 @@ export function App() {
   const adm = SERVER && souContaAdmin();
   // #536 a faixa do lembrete saiu da casca (#524), mas o Diário continua abrindo uma vez por sessão daqui (o mesmo pedaço de JS que baixava
   // a faixa): sem isso, o Diário aberto antes de a Hoje montar o lembrete ficava no esqueleto para sempre.
-  useEffect(() => { if (!adm) void import("./lib/lembrete-diario/index.tsx").then((m) => m.garantirDiario(), () => {}); }, [adm]);
+  useEffect(() => { if (souContaEmRevisao()) return; if (!adm) void import("./lib/lembrete-diario/index.tsx").then((m) => m.garantirDiario(), () => {}); }, [adm]);
   const wanted = adm ? (pedida === "mais" ? "mais" : "conta") : SCREENS[pedida] ? pedida : "hoje";
   const screen = C.telaComCheckupPendente(wanted, !!pendente);
   // Perfil mudou depois de o treino ser gerado: avisa e oferece regenerar (nunca regenera sozinho).

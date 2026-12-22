@@ -88,8 +88,9 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (r.status === 401 && data?.code === "entrar" && await esperaGiros().then(mesmaConta)) throw new HttpError(SESSAO_RENOVADA_MSG, 401, { code: "sessao_renovada" });
   if (!quieto && r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
   if (!quieto && r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
+  if (r.status === 423 && data?.code === "conta_revisao") { emRevisao = true; if (!quieto) paraEntrar("revisao"); } // #565
   if (r.status === 403 && data?.code === "conta_admin") { contaAdmin = true; paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
-  if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) contaAdmin = false; // #268 sessão nova: o papel se descobre de novo
+  if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) contaAdmin = emRevisao = false; // #268 sessão nova: o papel (e a revisão) se descobrem de novo
   // #360 a tela ainda mostra a conta que saiu (login em outra aba): o servidor não gravou; recarrega na conta do cookie. Item da fila
   // de outra conta (ou com a tela sem conta carregada) não recarrega: ele só fica preso à conta de origem, sem laço de recargas.
   if (r.status === 409 && data?.code === "conta_mudou" && conta && conta === perfilDaConta.atual()) recarga.app();
@@ -107,11 +108,16 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
 }
 
 /** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem sessão. */
-export function paraEntrar(modo?: "faceid" | "aceite") {
+export function paraEntrar(modo?: "faceid" | "aceite" | "revisao") {
   if (/^#(entrar|convite|privacidade|termos|seguranca)\b/.test(location.hash)) return;
   const volta = location.hash && location.hash !== "#" ? location.hash : "#hoje";
   location.hash = "#entrar?" + (modo ? `modo=${modo}&` : "") + "volta=" + encodeURIComponent(volta);
 }
+
+/** #565 Já se viu o 423 conta_revisao nesta sessão: o app só mostra a tela da revisão (o servidor barra o resto). */
+let emRevisao = false;
+export const souContaEmRevisao = () => emRevisao;
+export const ehContaEmRevisao = (e: unknown) => e instanceof HttpError && e.status === 423 && (e.data as { code?: string } | null)?.code === "conta_revisao";
 
 /** #234/#287 Conta de administração recusada numa rota de treino (403 conta_admin): abre Conta → Pessoas. Fica onde está nas telas que
  *  abrem sem sessão (convite, entrar, termos, privacidade, segurança) e nas da própria Conta, que ela usa. */
@@ -138,7 +144,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
   } catch (e) {
     if (e instanceof HttpError) {
       // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
-      if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
+      if (!ehContaEmRevisao(e) && !(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
       throw e;
     }
     const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho

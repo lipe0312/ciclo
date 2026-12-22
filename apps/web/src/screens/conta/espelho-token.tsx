@@ -2,7 +2,7 @@
 // administração): gerar o token "espelho:ler" (Face ID; aparece uma vez), ver até quando vale e o último uso, e revogar.
 // O token só lê a cópia sanitizada desta conta (nenhum nome, e-mail nem texto livre) e vence em 90 dias.
 import { useEffect, useState } from "preact/hooks";
-import { HttpError, api } from "../../lib/api/index.ts";
+import { HttpError, api, souContaEmRevisao } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { dia } from "./comum.tsx";
@@ -18,7 +18,7 @@ export function TokenEspelho() {
   const [confirmando, setConfirmando] = useState(false); // revogar pede um 2º toque
   const [erro, setErro] = useState("");
   const load = async () => setSt(await api<Estado>("GET", "/api/account/espelho-token"));
-  useEffect(() => { load().catch(() => {}); }, []);
+  useEffect(() => { if (!souContaEmRevisao()) load().catch(() => {}); }, []); // #565 em revisão a rota é barrada: não pede
   const ativo = st?.tokens.find((t) => t.estado === "ativo") ?? null;
   if (!st || (!st.autorizado && !ativo)) return null;
 

@@ -6,7 +6,7 @@
 // Rota por id (#primeiros-passos/objetivo); o número antigo (#primeiros-passos/4) ainda abre o passo certo (passoDaRota).
 // `contaNova` (abertura no caminho) = Primeiros passos ainda pendentes na conta (S.onboarding ≠ "concluido"): quem já pulou e volta por
 // "Montar meu primeiro treino" ou pelo Perfil não vê o acolhimento de novo.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useState, useRef } from "preact/hooks";
 import { C, S, calc, commit, rascunhoPP, today } from "../../lib/store/index.ts";
 import { computePlan, profileChanged } from "../../lib/store/regras.ts";
 import { HttpError, SERVER, api, queue, send } from "../../lib/api/index.ts";
@@ -17,6 +17,7 @@ import { setSubPriorities } from "../../lib/prioridades/index.tsx";
 import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
 import { BODY, DIET, GOALS, LEVELS, LIM } from "../../lib/perfil-dados.ts";
 import { DEFAULT_GYMS } from "../../lib/store/index.ts";
+import { ConfirmaIdade } from "../../lib/ui/confirma-idade.tsx";
 import { limparDispensaCheckup } from "../../lib/faixa-checkup/index.tsx";
 import { lsGet, lsSet, setPath } from "../../lib/util.ts";
 import { garantirSemana } from "../semana/estado.ts";
@@ -244,24 +245,27 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   const [lo, hi] = LIM[k], v = S.profile[k];
   const [txt, setTxt] = useState(v == null ? "" : String(v).replace(".", ","));
   useEffect(() => { if (v != null && Number(txt.replace(",", ".")) !== v) setTxt(String(v).replace(".", ",")); }, [v]);
-  // #481 idade abaixo de 18: a resposta não some em silêncio. A idade sai do perfil na hora (só no aparelho: nada vai ao servidor), o
-  // campo esvazia ao sair dele e o aviso fica até a pessoa digitar uma idade válida.
-  const [avisoMenor, setAvisoMenor] = useState(false);
+  // #481 idade abaixo de 18: a resposta não some em silêncio. A idade antiga sai do perfil na hora (só no aparelho). #565 a idade
+  // menor fica só neste campo até a pessoa confirmar: nada vai ao rascunho nem ao servidor antes do "Sim".
+  const [saiu, setSaiu] = useState(false);
+  const campo = useRef<HTMLInputElement>(null);
   const n = Number(txt.replace(",", ".")), ehMenor = (x: number) => k === "age" && Number.isFinite(x) && x > 0 && x < C.IDADE_MINIMA;
-  const menor = avisoMenor || ehMenor(n), fora = menor || (txt.trim() !== "" && !(Number.isFinite(n) && n >= lo && n <= hi));
+  const menor = ehMenor(n), fora = menor || (txt.trim() !== "" && !(Number.isFinite(n) && n >= lo && n <= hi));
+  // com 2 dígitos já é a idade inteira; com 1 ("2" de "25"), só depois de sair do campo
+  const confirmar = SERVER && menor && n >= 1 && (saiu || txt.trim().length >= 2);
   const onInput = (e: Event) => {
-    const t = (e.currentTarget as HTMLInputElement).value; setTxt(t);
+    const t = (e.currentTarget as HTMLInputElement).value; setTxt(t); setSaiu(false);
     const x = Number(t.replace(",", "."));
-    if (t.trim() !== "") setAvisoMenor(false);
     if (t.trim() === "") { S.profile[k] = null; mudou("corpo"); }
     else if (Number.isFinite(x) && x >= lo && x <= hi) { S.profile[k] = decimal ? Math.round(x * 10) / 10 : Math.round(x); mudou("corpo"); }
     else if (ehMenor(x) && S.profile[k] != null) { S.profile[k] = null; rascunhoPP.remover(k); commit(); } // a idade antiga não fica valendo
   };
-  const onBlur = () => { if (ehMenor(n)) { setTxt(""); setAvisoMenor(true); } };
-  return <div class="pp-num"><label class="pp-rot" for={`pp-${k}`}>{rotulo}</label>
-    <span class="pp-num-in"><input id={`pp-${k}`} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={onBlur} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
+  const corrigir = () => { setTxt(""); setSaiu(false); campo.current?.focus?.(); };
+  return <><div class="pp-num"><label class="pp-rot" for={`pp-${k}`}>{rotulo}</label>
+    <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => setSaiu(true)} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
       <span class="sub">{unidade}</span></span>
-    {fora && <p id={`pp-${k}-e`} class="small pp-num-e" role="alert">{menor ? `O Ciclo é só para maiores de ${C.IDADE_MINIMA}.` : `Use de ${lo} a ${hi} ${unidade}.`}</p>}</div>;
+    {fora && <p id={`pp-${k}-e`} class="small pp-num-e" role="alert">{menor ? `O Ciclo é só para maiores de ${C.IDADE_MINIMA}.` : `Use de ${lo} a ${hi} ${unidade}.`}</p>}</div>
+    {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) } })} />}</>;
 }
 const SEXO_NM: Record<string, string> = { m: "masculino", f: "feminino", n: "prefere não dizer" };
 /** O valor da conta (C.SEXOS) de cada resposta do perfil de treino; #570 "Prefiro não dizer" completa a conta como nao_informado. */

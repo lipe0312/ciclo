@@ -16,7 +16,7 @@ import { BotaoPerigo } from "./dois-toques.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 
-interface Pessoa { id: string; nome: string; role: string; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
+interface Pessoa { id: string; nome: string; role: string; emRevisao: boolean; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
 interface Registro { acao: C.AcaoAdmin; alvo: string | null; em: number }
 interface Fase { id: string; nome: string; teto: number; inicio: string; fimTestes: string | null; aberta: boolean }
@@ -196,7 +196,7 @@ export function Pessoas() {
       <h2 id="pp-pes">Pessoas</h2>
       <p class="small sub">Cada pessoa tem o próprio perfil. Aqui aparecem só nome e datas, nunca dados de treino ou saúde.</p>
       <ul class="conta-list">{ppl.people.map((p) => <li key={p.id} class="pp-pessoa">
-        <div><strong>{p.nome}</strong><span class="badge" style="margin-left:6px">{p.role === "owner" ? "administração" : "treino"}</span>
+        <div><strong>{p.nome}</strong><span class="badge" style="margin-left:6px">{p.role === "owner" ? "administração" : "treino"}</span>{p.emRevisao && <span class="badge warn" style="margin-left:6px">em revisão</span>}
           <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}{p.role === "user" ? ` · espelho ${p.espelhoAutorizado ? "autorizado" : "não autorizado"}` : ""}</p></div>
         {p.role === "user" && <Botao disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
           await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));
@@ -204,6 +204,12 @@ export function Pessoas() {
         })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</Botao>}
         {!p.eu && <BotaoPerigo cls="sm" nome={`Resetar o acesso de ${p.nome}`} aviso="Os aparelhos saem agora e um convite novo devolve o acesso; os dados ficam. Toque de novo em 3 s." rotulo="Resetar acesso" armado="Toque de novo: os aparelhos saem" disabled={!!busy} onConfirmar={() =>
           act("r" + p.id, async () => { const r = await comFaceId(() => api<Gerado>("POST", `/api/account/people/${encodeURIComponent(p.id)}/reset`, {})); setGerado({ ...r, para: p.nome }); await load(); })} />}
+        {/* #565 idade de menor declarada: o uso está parado até a administração liberar ou manter (Face ID; as duas vão ao registro) */}
+        {p.emRevisao && <div class="pp-revisao"><p class="small" role="note">Idade abaixo de {C.IDADE_MINIMA} informada nesta conta: o uso está pausado.</p>
+          <div class="row wrapx" style="gap:8px">{(["liberar", "manter"] as const).map((d) => <Botao key={d} disabled={!!busy} aria-label={`${d === "liberar" ? "Liberar a conta de" : "Manter em revisão a conta de"} ${p.nome}`} onClick={() => act("v" + p.id, async () => {
+            await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/revisao`, { decisao: d }));
+            toast(d === "liberar" ? "Conta liberada" : "Conta mantida em revisão"); await load();
+          })}>{d === "liberar" ? "Liberar" : "Manter em revisão"}</Botao>)}</div></div>}
       </li>)}</ul>
     </Cartao>
 

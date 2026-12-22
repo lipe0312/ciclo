@@ -7,7 +7,7 @@ import "./lib/onda/onda.css"; // #401 apertar, puxar, gráficos com mola e o lug
 import { App } from "./app.tsx";
 import { C, S, calc, commit, loadLocal, loadServer, seedDemo, today } from "./lib/store/index.ts";
 import { defaultGymFor } from "./lib/store/regras.ts";
-import { SERVER, ehContaAdmin, souContaAdmin, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
+import { SERVER, ehContaAdmin, ehContaEmRevisao, souContaAdmin, souContaEmRevisao, paraEntrar, setHttpErrorHandler } from "./lib/api/index.ts";
 import { toast } from "./lib/aviso/index.tsx";
 import { semSincronizar } from "./lib/faixa/conexao.tsx";
 import { autoClose, running } from "./screens/treino/sessao.ts";
@@ -37,6 +37,7 @@ async function boot() {
       if (e?.status === 401) paraEntrar(); // #54: sem faixa; a tela #entrar faz o login e volta
       // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"
       else if (ehContaAdmin(e)) { comSessao = true; /* não é falta de rede; a aparência vale também para a administração */ }
+      else if (ehContaEmRevisao(e)) { /* #565 o api() já abriu a tela da revisão: não é falta de rede */ }
       // sem rede: a peça Conexao da casca (lib/faixa/conexao.tsx, #504) diz "Sem conexão · salvo no aparelho"; com a rede de pé (503,
       // servidor fora), diz "Não sincronizou" e o toque busca de novo
       else if (navigator.onLine) semSincronizar(() => loadServer().then(commit));
@@ -55,6 +56,7 @@ async function boot() {
     // #114 versão da conta: voltar à aba, a cada poucos segundos com a aba visível e depois de cada escrita deste aparelho.
     // Mudou (o Claude pelo MCP, a caixa, outro aparelho) → busca tudo de novo no lugar (sem piscar, sem perder a rolagem) + "Atualizado".
     iniciarAtualizacao(async () => {
+      if (souContaEmRevisao()) return; // #565 conta barrada: nada a recarregar
       if (souContaAdmin()) return; // #268 a administração não tem treino para recarregar
       await loadServer(); commit();
       // #543 Diário e Comida baixam à parte (só pesam quando a versão da conta muda); o import() é só dentro da busca.
