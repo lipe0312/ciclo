@@ -63,7 +63,13 @@ export function painelUso(linhas: readonly LinhaUso[], hoje: string, dias: Perio
     return [...m.values()].sort((a, b) => Number(a.chave === "outros") - Number(b.chave === "outros") || b.pessoasDia - a.pessoasDia || a.chave.localeCompare(b.chave));
   };
 
-  const sim = soma("ia_conectada", "sim"), nao = soma("ia_conectada", "nao");
+  // #585 "Com IA" e "Sem IA" somam só os dias em que os DOIS lados foram gravados (5 pessoas ou mais cada). Num dia com um lado só, o
+  // outro tem menos de 5 e sairia por subtração das pessoas ativas do dia: o dia inteiro fica fora das duas somas.
+  const lados = (dia: string) => ["sim", "nao"].every((c) => ok.some((l) => l.dia === dia && l.evento === "ia_conectada" && l.chave === c));
+  const somaPar = (chave: string) => ok.filter((l) => l.evento === "ia_conectada" && l.chave === chave && lados(l.dia)).reduce((s, l) => s + l.pessoas, 0);
+  const sim = somaPar("sim"), nao = somaPar("nao");
+  // sem dia completo: com algo gravado, os dois ficam escondidos ("—"); sem nada, "< 5"
+  const semPar = ok.some((l) => l.evento === "ia_conectada") ? OCULTO : MENOS_DE_5;
   const origens = [...ORIGENS_SEMANA, ...(ok.some((l) => l.evento === "semana_gerada" && l.chave === "outros") ? ["outros"] : [])];
   const semanasGeradas = origens.map((origem) => ({ origem, pessoasDia: cont(soma("semana_gerada", origem)) }))
     .sort((a, b) => (typeof b.pessoasDia === "number" ? b.pessoasDia : 0) - (typeof a.pessoasDia === "number" ? a.pessoasDia : 0));
@@ -76,7 +82,7 @@ export function painelUso(linhas: readonly LinhaUso[], hoje: string, dias: Perio
   const vazio = !ok.some((l) => l.evento === "tela_vista" || l.evento === "acao" || l.evento === "ia_conectada" || l.evento === "semana_gerada" || l.evento === EVENTO_ATIVOS);
   return {
     periodo: { dias, de, ate, semanas: semanas.length }, telas: ranking("tela_vista"), acoes: ranking("acao"),
-    ia: { sim: cont(sim), nao: cont(nao), pct: sim >= USO_MIN_GRUPO && nao >= USO_MIN_GRUPO ? Math.round((100 * sim) / (sim + nao)) : null },
+    ia: { sim: sim || semPar, nao: nao || semPar, pct: sim && nao ? Math.round((100 * sim) / (sim + nao)) : null },
     semanasGeradas, ativos, vazio,
   };
 }

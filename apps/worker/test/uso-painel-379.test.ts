@@ -48,7 +48,7 @@ test("dono: telas e ações da última semana inteira, sem funil; grupo pequeno 
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(r.data.uso.telas.map((t: any) => [t.chave, t.pessoasDia]), [["treino", 7], ["semana", 5]]);
   assert.deepEqual(r.data.uso.acoes.map((t: any) => [t.chave, t.pessoasDia]), [["iniciar_treino", 9]], "botão é nível A; o pequeno some");
-  assert.deepEqual(r.data.uso.ia, { sim: 6, nao: "< 5", pct: null });
+  assert.deepEqual(r.data.uso.ia, { sim: "—", nao: "—", pct: null }); // #585 nenhum dia com os dois lados: nada de Com/Sem IA
   assert.equal(r.data.uso.ativos[0].mediaDia, 8);
   for (const fora of ["trocar_dia", "objetivo", "perfil", "vida"]) assert.ok(!r.text.includes(fora), fora);
   // conformidade: a dona é a administração; 2 contas de treino (criadas agora, depois da foto): nada exato, nem o 0

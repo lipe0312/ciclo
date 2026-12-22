@@ -26,7 +26,7 @@ export function OfertaRefazer({ gymId, nome }: { gymId: string; nome: string }) 
     <Icon id="cycle" /><div class="lug-refazer-t">
       <p class="small"><b>Primeiro lugar cadastrado.</b> A semana foi montada sem academia. Refazer agora usa os aparelhos de {nome} nos dias que ainda não passaram.</p>
       <div class="lug-refazer-a">
-        <Botao v="pri" disabled={refazendo} onClick={() => void refazer()}><Icon id="cycle" />{refazendo ? "Refazendo…" : "Refazer a semana"}</Botao>
+        <Botao v="pri" data-uso="gerar_semana" disabled={refazendo} onClick={() => void refazer()}><Icon id="cycle" />{refazendo ? "Refazendo…" : "Refazer a semana"}</Botao>
         <Botao v="texto" disabled={refazendo} onClick={fechar}>Agora não</Botao></div></div>
   </Cartao>;
 }

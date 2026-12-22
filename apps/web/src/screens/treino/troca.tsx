@@ -29,7 +29,7 @@ function AltItem({ a, idx, escopo, outra }: { a: C.Alternativa; idx: number; esc
     <SemFoto />
     <div><h3>{e.nm}</h3><p class="tiny sub">{a.motivo}</p>
       <p class="tiny sub alt-meta">{a.familiar && <Dica estado="feito" as="span">você já faz</Dica>}{a.blockedByPain && <Dica estado="atencao" as="span">força região com dor</Dica>}<Bolinhas n={a.nota} />{parte ? <span>{C.parteCurta(parte)}</span> : null}<span>{e.r.join("–")} reps</span>{S.media[e.id] ? <span>você tem vídeo</span> : null}</p></div>
-    <Botao v="pri" motivo={a.blockedByPain && "Há dor registrada nessa região: o Chat evita este exercício por enquanto."} onClick={() => pickSwap(idx, e.id, C.escopoDaTroca(escopo, !!outra), outra)}>Trocar</Botao>
+    <Botao v="pri" motivo={a.blockedByPain && "Há dor registrada nessa região: o Chat evita este exercício por enquanto."} data-uso="trocar_exercicio" onClick={() => pickSwap(idx, e.id, C.escopoDaTroca(escopo, !!outra), outra)}>Trocar</Botao>
   </div>;
 }
 export function Swap({ idx }: { idx: number }) {

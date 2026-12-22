@@ -14,6 +14,7 @@ import { Barra } from "../../lib/ui/barra.tsx";
 import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 import { REPO } from "../seguranca/textos.ts";
+import { versaoBR } from "./comum.tsx";
 import "./uso.css";
 
 export interface RespostaUso { uso: PainelUso; conformidade: Conformidade }
@@ -74,7 +75,7 @@ function Turma({ u }: { u: PainelUso }) {
     </ul>
     <h3 class="uso-h3" id="uso-sem">Semanas geradas por origem</h3>
     <ul class="uso-pares" aria-labelledby="uso-sem">{u.semanasGeradas.map((s) => <li key={s.origem}><span>{ORIGEM[s.origem] ?? s.origem}</span><span class="num"><strong>{n(s.pessoasDia)}</strong></span></li>)}</ul>
-    <p class="tiny sub">IA e semanas em pessoas-dia, somadas no período.</p>
+    <p class="tiny sub">IA e semanas em pessoas-dia, somadas no período. A IA conta só os dias com 5 pessoas ou mais nos dois lados.</p>
   </Cartao>;
 }
 
@@ -85,7 +86,7 @@ function Aceites({ c }: { c: Conformidade }) {
     <p class="tiny sub">Contas de treino. Saúde, transferências e medição aparecem só em múltiplos de 5, e "—" é um número escondido. Quando um lado tem de 1 a 4 pessoas, ele aparece como "{"<\u00a05"}" e o outro é arredondado para baixo.</p>
     {c.documentos.length === 0 ? <p class="small sub">Nenhum documento em vigor ainda.</p>
       : <ul class="uso-docs">{c.documentos.map((d) => <li key={d.item}>
-        <div><strong>{d.rotulo}</strong><p class="tiny sub">versão {d.versao}{d.obrigatorio ? "" : " · opcional"}</p></div>
+        <div><strong>{d.rotulo}</strong><p class="tiny sub">versão {versaoBR(d.versao)}{d.obrigatorio ? "" : " · opcional"}</p></div>
         <p class="num uso-doc-n"><span><strong>{n(d.aceitos)}</strong> aceitaram</span><span class={d.pendentes === 0 || d.pendentes === "—" ? "" : "uso-pend"}><strong>{n(d.pendentes)}</strong> {d.obrigatorio ? "pendentes" : "sem aceite"}</span></p>
       </li>)}</ul>}
   </Cartao>;
@@ -94,7 +95,7 @@ function Aceites({ c }: { c: Conformidade }) {
 function Medicao({ c }: { c: Conformidade }) {
   return <Cartao tag="section" cls="conta-sec" aria-labelledby="uso-med">
     <h2 id="uso-med">Medição detalhada</h2>
-    <p class="small">{c.medicao.vigente ? `Em vigor (versão ${c.medicao.versao}).` : "Desligada: o texto ainda não está em vigor, então ninguém pode optar."}</p>
+    <p class="small">{c.medicao.vigente ? `Em vigor (versão ${versaoBR(c.medicao.versao)}).` : "Desligada: o texto ainda não está em vigor, então ninguém pode optar."}</p>
     <ul class="uso-pares">
       <li><span>Optaram</span><span class="num"><strong>{n(c.medicao.optaram)}</strong></span></li>
       <li><span>Não optaram</span><span class="num"><strong>{n(c.medicao.naoOptaram)}</strong></span></li>
@@ -106,7 +107,7 @@ function Medicao({ c }: { c: Conformidade }) {
 function Titular() {
   return <Cartao tag="section" cls="conta-sec" aria-labelledby="uso-tit">
     <h2 id="uso-tit">Pedidos e incidentes</h2>
-    <p class="small">Pedidos do titular (acesso, correção, eliminação): o contador entra aqui quando a #218 virar código.</p>
+    <p class="small">Pedidos do titular (acesso, correção, eliminação): o contador ainda não está disponível aqui.</p>
     <a class="link44 uso-link" href={INCIDENTES} target="_blank" rel="noopener noreferrer"><Icon id="book" />Modelo do registro de incidentes (o registro fica fora do git, em arquivo seu)</a>
   </Cartao>;
 }
