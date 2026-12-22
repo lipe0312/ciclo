@@ -6,7 +6,7 @@ import { EQUIPMENT } from "@ciclo/core";
 import { ORFAOS, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { toolNames } from "../src/mcp.ts";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { call, makeEnv, mcp, executarPedidos } from "./fakes.ts";
 import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
@@ -117,13 +117,17 @@ async function matriz(env: any, ana: string, bia: string) {
   // #397 a B escolheu Musgo com vidro sólido: o GET da A segue no padrão (Reishi, vidro padrão)
   assert.equal((await call(env, "PUT", "/api/preferencias", { user: bia, body: { tema: "musgo", vidro: "solido" } })).status, 200);
   const A = await seed(env, ana, "MARCA_A", SID_A, 10);
+  // #616 a B tem um pedido de eliminação aberto (ainda sem confirmar): a A não vê, não confirma nem desfaz
+  const pedB = (await call(env, "POST", "/api/titular/pedidos", { user: bia, body: { tipo: "eliminar_conta" } })).data.pedido.id as string;
+  const pedidoB = () => JSON.stringify(env.DB.raw.prepare("SELECT * FROM pedido_titular WHERE id = ?").get(pedB));
+  const pedidoBAntes = pedidoB();
   const before = await snap(env, bia);
   env.DB.raw.exec("DELETE FROM rate_limit"); // #115 a semeadura das duas contas já gasta boa parte da janela de escritas: as rotas começam do zero
   // #350 marcadores de órfão (fictícios) das duas contas: apagar a conta A leva só o dela
   const marcaB = `${ORFAOS}u/${B.uid}/media/2026-11/orfao-b`, marcaA = `${ORFAOS}u/${A.uid}/media/2026-11/orfao-a`;
   await env.MEDIA.put(marcaB, new Uint8Array(0)); await env.MEDIA.put(marcaA, new Uint8Array(0));
   const r2Before = [...env.MEDIA.m.keys()].filter((k: string) => k.includes(B.uid)).length;
-  const secrets = [B.prop, B.chave, B.mem, "MARCA_B", B.food, B.tpl, B.uid, B.pain, B.inbox, B.media, B.mediaLug, B.lug, "-10.123", "-20.456", B.tokenId, B.edit, B.cardio, B.exam, B.revisao, B.cus, B.conversa, String(MARK_KG), "bia@", B_ESPELHO];
+  const secrets = [pedB, B.prop, B.chave, B.mem, "MARCA_B", B.food, B.tpl, B.uid, B.pain, B.inbox, B.media, B.mediaLug, B.lug, "-10.123", "-20.456", B.tokenId, B.edit, B.cardio, B.exam, B.revisao, B.cus, B.conversa, String(MARK_KG), "bia@", B_ESPELHO];
   const subsB = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM push_subscription WHERE endpoint = ?1").get(B.endpoint).n;
   const restB = () => JSON.stringify(env.DB.raw.prepare("SELECT fire_at, sent_at FROM rest_timer WHERE user_id = ?1").get(B.uid));
   const restBefore = restB();
@@ -143,6 +147,10 @@ async function matriz(env: any, ana: string, bia: string) {
     }],
     ["PUT /api/preferencias", () => a("PUT", "/api/preferencias", { tema: "lume", modo: "claro" })],
     ["GET /api/account/export", () => a("GET", "/api/account/export")],
+    ["GET /api/titular/pedidos", () => a("GET", "/api/titular/pedidos")],
+    ["POST /api/titular/pedidos", () => a("POST", "/api/titular/pedidos", { tipo: "eliminar_categoria", categoria: "treinos" }), 201],
+    ["POST /api/titular/pedidos/:id/confirmar", () => a("POST", `/api/titular/pedidos/${pedB}/confirmar`, { palavra: "apagar" }), 404],
+    ["POST /api/titular/pedidos/:id/desfazer", () => a("POST", `/api/titular/pedidos/${pedB}/desfazer`, {}), 404],
     ["GET /api/account/tokens", () => a("GET", "/api/account/tokens")],
     ["POST /api/account/tokens", () => a("POST", "/api/account/tokens", { label: "x" })],
     ["DELETE /api/account/tokens/:id", () => a("DELETE", `/api/account/tokens/${B.tokenId}`), 404],
@@ -367,7 +375,9 @@ async function matriz(env: any, ana: string, bia: string) {
   noLeak("export A", (await a("GET", "/api/account/export")).text);
 
   assert.equal((await a("DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal(await snap(env, bia), before, "dados da B mudaram");
+  assert.equal(pedidoB(), pedidoBAntes, "o pedido da B mudou");
   assert.equal(subsB(), 1, "assinatura de push da B apagada pela A");
   assert.equal(restB(), restBefore, "descanso da B alterado pela A");
   assert.equal([...env.MEDIA.m.keys()].filter((k: string) => k.includes(B.uid)).length, r2Before);
@@ -520,6 +530,7 @@ test("#377 medição detalhada: apagar a conta A deixa o detalhado da B", async 
   for (const u of ["bia", "ana"]) assert.equal((await call(env, "POST", "/api/uso", { user: u, body: lote })).status, 202);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM uso_detalhado").get().n, 2);
   assert.equal((await call(env, "DELETE", "/api/account", { user: "ana", body: { confirm: "APAGAR" } })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.deepEqual(env.DB.raw.prepare("SELECT pseudonimo FROM uso_detalhado").all().map((r: any) => r.pseudonimo), [pb], "o detalhado da B fica");
 });
 

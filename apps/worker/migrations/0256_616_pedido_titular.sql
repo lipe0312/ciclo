@@ -1,0 +1,23 @@
+-- #616 Direitos do titular (docs/18 §4.4): o registro do pedido que apaga. Sem FK para user (a prova fica depois da conta) e sem
+-- dado pessoal: nunca e-mail, nome, IP, user-agent ou texto digitado. user_id é zerado quando o vínculo deixa de ser preciso.
+CREATE TABLE pedido_titular (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  codigo TEXT UNIQUE, -- público (128 bits), só na eliminação de conta já confirmada
+  tipo TEXT NOT NULL CHECK (tipo IN ('eliminar_conta', 'eliminar_categoria')),
+  categoria TEXT CHECK (categoria IN ('treinos', 'comida', 'dores', 'exames', 'medidas', 'diario', 'midia', 'conversas_ia', 'academias')),
+  estado TEXT NOT NULL CHECK (estado IN ('aguardando_confirmacao', 'expirado', 'em_carencia', 'cancelado', 'executando', 'executado', 'comprovado', 'falhou')),
+  criado_em INTEGER NOT NULL,
+  expira_em INTEGER NOT NULL,
+  confirmado_em INTEGER,
+  executar_em INTEGER,
+  encerrado_em INTEGER, -- quando terminou (expirado, cancelado ou comprovado)
+  contagens TEXT, -- JSON {tabela: número}
+  verificacao TEXT CHECK (verificacao IN ('ok', 'sobrou')),
+  tentativas INTEGER NOT NULL DEFAULT 0,
+  CHECK ((tipo = 'eliminar_categoria') = (categoria IS NOT NULL)),
+  CHECK (codigo IS NULL OR tipo = 'eliminar_conta')
+);
+CREATE INDEX pedido_titular_user ON pedido_titular (user_id);
+CREATE INDEX pedido_titular_fila ON pedido_titular (estado, executar_em);
+CREATE UNIQUE INDEX pedido_titular_conta_ativa ON pedido_titular (user_id) WHERE tipo = 'eliminar_conta' AND estado NOT IN ('expirado', 'cancelado', 'comprovado');

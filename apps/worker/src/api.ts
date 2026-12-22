@@ -8,7 +8,7 @@ import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { responderNaCaixa } from "./cerebro.ts";
-import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
+import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
 import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaDoUpload } from "./limites.ts";
@@ -24,8 +24,9 @@ import { registerAparencia } from "./aparencia.ts";
 import { registerUso } from "./uso.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
+import { eliminarConta, registerTitular } from "./titular.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
@@ -113,16 +114,11 @@ on("GET", "/api/account/export", async (_req, env, _p, u) => {
   return json(await exportAccount(env, u.id), 200, { "Content-Disposition": `attachment; filename="ciclo-export-${new Date().toISOString().slice(0, 10)}.json"` });
 });
 
+// #616 a rota antiga não apaga mais na hora: pede e confirma a eliminação da conta (carência de 7 dias, titular.ts)
 on("DELETE", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 1024);
   if (b.confirm !== "APAGAR") throw new HttpError(400, 'confirme com {"confirm":"APAGAR"}');
-  exigirFaceIdDoPapel(u); // #62: apagar a conta pede Face ID (#288: na administração, só a passkey)
-  // #54: a dona não apaga a própria conta enquanto houver outras (ninguém mais administraria convites e resets)
-  if (u.role === "owner" && ((await env.DB.prepare("SELECT COUNT(*) AS n FROM user").first<{ n: number }>())?.n ?? 0) > 1)
-    throw new HttpError(409, "apague ou passe as outras contas antes: a dona não sai enquanto houver outras pessoas", "dona_com_contas");
-  // a mesma regra vai condicionada dentro do lote (atômica): se uma conta nascer no meio, nada é apagado
-  if (!(await deleteAccount(env, u.id))) throw new HttpError(409, "apague ou passe as outras contas antes: a dona não sai enquanto houver outras pessoas", "dona_com_contas");
-  return json({ ok: true });
+  return eliminarConta(env, u);
 });
 
 on("GET", "/api/account/tokens", async (_req, env, _p, u) => {
@@ -650,6 +646,8 @@ registerUso(on);
 registerClaude(on);
 // Conta própria (#54): aparelhos, sair de todos, passkeys, códigos de recuperação, pessoas e convites: ver auth-conta.ts
 registerConta(on);
+// #616 direitos do titular: o pedido que apaga (pedir, confirmar, desfazer): ver titular.ts
+registerTitular(on);
 // #88 chaves de API próprias (cofre cifrado, step-up, teto e rate limit): ver chaves.ts
 registerChaves(on);
 // #134 histórico do Chat (conversas por conta): ver conversas.ts
@@ -804,7 +802,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
-      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !uso && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
+      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !uso && !r.path.startsWith("/api/titular/") && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
       return res;
     } catch (e) {
       if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("api", r.path, e) : undefined); // #452 5xx também leva o id de correlação

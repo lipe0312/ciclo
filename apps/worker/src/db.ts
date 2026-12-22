@@ -588,7 +588,7 @@ export async function exportAccount(env: Env, uid: string) {
 
 /** A dona com outras contas não sai (#54). Avaliada em cada DELETE do lote: como a linha do user some por último,
  *  a condição é a mesma em todo o lote, e uma conta nova criada no meio faz o lote inteiro não apagar nada. */
-const donaComOutras = (p: string) => `((SELECT role FROM user WHERE id = ${p}) = 'owner' AND (SELECT COUNT(*) FROM user) > 1)`;
+export const donaComOutras = (p: string) => `((SELECT role FROM user WHERE id = ${p}) = 'owner' AND (SELECT COUNT(*) FROM user) > 1)`;
 const DONA_COM_OUTRAS = donaComOutras("?1");
 
 /** Apaga a conta inteira: objetos R2 (prefixo da conta + chaves registradas) e depois todas as linhas, numa transação.
@@ -621,6 +621,8 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
     // #377 a marca do dia da conta (dias ainda não fechados): a pessoa sai também da contagem de pessoas do dia
     ...usoMarcas.map((m) => env.DB.prepare(`DELETE FROM uso_marca_dia WHERE dia = ?2 AND marca = ?3 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, m.dia, m.marca)),
     env.DB.prepare(`DELETE FROM invites WHERE created_by = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid), // convites que a conta criou
+    // #616 o registro do pedido fica, sem a pessoa. A eliminação de conta em execução mantém o vínculo até a verificação (#618)
+    env.DB.prepare(`UPDATE pedido_titular SET user_id = NULL WHERE user_id = ?1 AND NOT (tipo = 'eliminar_conta' AND estado IN ('executando', 'executado', 'falhou')) AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`DELETE FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
   ]);

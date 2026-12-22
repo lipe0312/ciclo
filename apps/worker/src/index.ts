@@ -21,6 +21,7 @@ import { rodarRotinas } from "./cerebro-chat.ts";
 import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 import { rodarUso } from "./uso.ts";
+import { statusDoPedido } from "./titular.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "GET /api/account/consents", "POST /api/account/consent", "POST /api/account/consent/revogar", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
@@ -101,13 +102,17 @@ export default {
         const origin = req.headers.get("Origin");
         if (origin && origin !== url.origin) return json({ error: "origem inválida" }, 403);
       }
+      // #616 consulta pública do pedido pelo código (quem apagou a conta não tem mais sessão): sem cookie, só estado e dia
+      if (req.method === "POST" && url.pathname === "/api/titular/status") {
+        try { return await statusDoPedido(req, env); } catch (e) { return e instanceof HttpError ? e.resposta() : erroInterno(logarErro("api", "/api/titular/status", e)); }
+      }
       let a;
       try { a = await authenticateApi(req, env); } catch (e) { return erroInterno(logarErro("api", "/api/(sessão)", e)); } // #452 rota fixa: o pathname bruto pode trazer e-mail ou id
       if (!a) return json({ error: "não autorizado", code: "entrar" }, 401);
       // #62: app fechado há mais de 7 dias → Face ID de novo, sem deslogar (a sessão continua; /auth/reauth destrava)
       if (a.trava) return json({ error: "confirme que é você com o Face ID", code: "faceid" }, 401);
       // #62: versão nova dos termos/privacidade → aceite antes de usar (dá para ler a conta, exportar, apagar e aceitar)
-      if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`)) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
+      if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`) && !url.pathname.startsWith("/api/titular/")) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
       // #169 espelho da conta do dono: a rota só é registrada no staging (fora dele cai no 404 do roteador, como inexistente)
       // #234 handleEspelho só aceita conta de treino com espelho_autorizado (ligado pela conta de administração)
       if (url.pathname === ESPELHO_PATH && espelhoLigado(env)) return handleEspelho(req, env, a.user);

@@ -64,7 +64,9 @@ test("produção sem sessão: TODA rota /api → 401 e TODA ferramenta MCP sem t
 
 test("LGPD: toda tabela com user_id (lida do schema) é apagada com a conta; export cobre todas, menos as técnicas", async () => {
   const env = makeEnv();
-  const comUser = env.DB.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%user_id%' AND name NOT LIKE 'busca_%'").all().map((r: any) => r.name).sort();
+  const comUser = env.DB.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%user_id%' AND name NOT LIKE 'busca_%'").all().map((r: any) => r.name)
+    .filter((t: string) => t !== "pedido_titular") // #616 fica depois da conta, sem o vínculo (titular-616.test); entra no export na #622
+    .sort();
   assert.deepEqual([...USER_TABLES].sort(), comUser, "deleteAccount (USER_TABLES) precisa cobrir toda tabela com user_id");
   // técnicas/derivadas: contador de limite, aparelho de push, descanso agendado e índice de busca (cópia de textos já exportados)
   const TECNICAS = ["auth_challenge", "busca", "conta_versao", "oauth_code", "oauth_code_usado", "push_subscription", "rate_limit", "rest_timer"]; // #54: desafio WebAuthn de 5 min · #66: código OAuth de 5 min · #226: hash do código consumido, 10 min

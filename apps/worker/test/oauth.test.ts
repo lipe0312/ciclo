@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OAUTH } from "@ciclo/core";
-import { call, mcp } from "./fakes.ts";
+import { call, mcp, executarPedidos } from "./fakes.ts";
 import { contaPorConvite, entrar, envConta, ip, treino } from "./conta-helpers.ts";
 import { purgeOauth, s256 } from "../src/oauth.ts";
 
@@ -313,6 +313,7 @@ test("apagar a conta leva as conexões e códigos OAuth junto", async () => {
   await autorizar(env, c.client_id, d.cookie); // código pendente
   await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!);
   assert.equal((await call(env, "DELETE", "/api/account", { body: { confirm: "APAGAR" }, headers: { Cookie: d.cookie, Origin: O } })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM oauth_code").get().n, 0);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM oauth_code_usado").get().n, 0, "#226 código consumido sai junto");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM mcp_token").get().n, 0);
@@ -389,6 +390,7 @@ test("conta apagada: refresh e access param de valer (deleted_at e exclusão)", 
   env.DB.raw.prepare("UPDATE user SET deleted_at = NULL").run();
   const t2 = (await trocar(env, c.client_id, (await autorizar(env, c.client_id, d.cookie)).searchParams.get("code")!)).data;
   assert.equal((await call(env, "DELETE", "/api/account", { body: { confirm: "APAGAR" }, headers: { Cookie: d.cookie, Origin: O } })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal((await post(env, "/oauth/token", { grant_type: "refresh_token", refresh_token: t2.refresh_token, client_id: c.client_id })).data.error, "invalid_grant");
   assert.equal((await mcp(env, t2.access_token, "ciclo_memoria_listar")).status, 401);
 });

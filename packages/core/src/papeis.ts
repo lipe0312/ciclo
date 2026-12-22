@@ -25,6 +25,8 @@ export const ROTAS_ADMIN: readonly string[] = [
   "POST /api/account/logout-all", "GET /api/account/devices", "DELETE /api/account/google", "DELETE /api/account/sessions/:id",
   "POST /api/account/sessions/:id/ok", "DELETE /api/account/passkeys/:id", "POST /api/account/recovery-codes",
   "GET /api/preferencias", "PUT /api/preferencias",
+  // #616 o pedido que apaga a própria conta
+  "GET /api/titular/pedidos", "POST /api/titular/pedidos", "POST /api/titular/pedidos/:id/confirmar", "POST /api/titular/pedidos/:id/desfazer",
 ];
 
 /** Rotas só da administração: a conta de treino recebe 403 em todas (e o Face ID recente é conferido em cada uma). */

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHAT } from "@ciclo/core/chat";
-import { call, makeEnv } from "./fakes.ts";
+import { call, makeEnv, executarPedidos } from "./fakes.ts";
 
 const conta = (env: any, user = "ana") => (m: string, p: string, body?: unknown) => call(env, m, p, { user, body });
 const linhas = (env: any, t: string, uid: string) => env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?1`).get(uid).n as number;
@@ -41,6 +41,7 @@ test("entra no export e sai no apagar da conta", async () => {
   const exp = (await a("GET", "/api/account/export")).data;
   assert.equal(exp.conversa.length, 1); assert.equal(exp.conversa_msg[0].texto, "fictício: minha semana");
   assert.equal((await a("DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal(linhas(env, "conversa", uid), 0); assert.equal(linhas(env, "conversa_msg", uid), 0);
 });
 
