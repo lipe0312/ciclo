@@ -20,9 +20,10 @@ export function podeTransitar(de: EstadoPedido, para: EstadoPedido, tipo: TipoPe
   switch (de) {
     case "aguardando_confirmacao": return para === "expirado" || para === estadoAoConfirmar(tipo);
     case "em_carencia": return tipo === "eliminar_conta" && (para === "cancelado" || para === "executando");
-    case "executando": return para === "executado" || para === "falhou";
+    // categoria que nunca rodou e passou do prazo: expira e a pessoa confirma de novo
+    case "executando": return para === "executado" || para === "falhou" || (para === "expirado" && tipo === "eliminar_categoria");
     case "executado": return para === "comprovado" || para === "falhou";
-    case "falhou": return para === "executado"; // #618 a rotina refaz uma vez por dia até dar certo
+    case "falhou": return para === "executado" || (para === "expirado" && tipo === "eliminar_categoria"); // #618 a rotina refaz
     default: return false; // expirado, cancelado e comprovado
   }
 }
@@ -68,14 +69,29 @@ export const ESTADOS_QUE_BLOQUEIAM = ["em_carencia", "executando", "executado", 
 /** O ÚNICO caminho de /api que a conta bloqueada usa: ver o aviso, exportar, ver e desfazer o pedido e sair de todos os aparelhos.
  *  Lista fechada: rota nova nasce barrada. Entrar, Face ID de novo e sair ficam em /auth. */
 export const ROTAS_LIVRES_CARENCIA: readonly string[] = ["GET /api/account", "GET /api/account/export", "POST /api/account/logout-all",
+  "GET /api/account/consents", "POST /api/account/consent/revogar", // ver e retirar o consentimento é direito; aceitar, não
   "GET /api/titular/pedidos", "POST /api/titular/pedidos/:id/desfazer"];
 const LIVRES_RE = ROTAS_LIVRES_CARENCIA.map((r) => new RegExp(`^${r.replace(/:\w+/g, "[^/]+")}$`));
 export const livreEmCarencia = (metodo: string, caminho: string) => LIVRES_RE.some((re) => re.test(`${metodo} ${caminho}`));
-/** Texto do 423 (app e MCP): só a data, sem nada da conta. */
-export const mensagemCarencia = (executarEm: number) => {
+const CONTATO = "o contato que está em Privacidade";
+/** Texto do 423 (app e MCP), verdadeiro em cada situação: só a data, sem nada da conta. */
+export function mensagemCarencia(executarEm: number, estado: EstadoPedido = "em_carencia", now = Date.now()) {
+  if (estado === "falhou") return `A exclusão desta conta não terminou. Ela continua bloqueada: fale por ${CONTATO.replace("o contato", "meio do contato")}.`;
+  if (estado !== "em_carencia") return "A exclusão desta conta já começou e não tem volta.";
+  if (now >= executarEm) return "O prazo da carência acabou e a exclusão ainda não começou: dá para desfazer enquanto ela não começar. Até lá o uso fica pausado.";
   const dia = hojeCadastro(executarEm).slice(5).split("-").reverse().join("/");
   return `Conta marcada para ser apagada em ${dia}: até lá o uso fica pausado. Abra o app para ver o aviso, exportar os dados, desfazer ou sair.`;
-};
+}
+
+// ---- passkey nova vinda do Google (§4.3) ----
+/** Quanto a passkey criada numa sessão do Google espera para confirmar a eliminação da conta. */
+export const PASSKEY_NOVA_MS = DIA_MS;
+/** Até quando a credencial criada AGORA nesta sessão (passkey ou código de recuperação) não confirma a eliminação: 24 h se a
+ *  prova foi o Google; se a prova foi uma credencial ainda travada, herda o prazo dela. null = confirma na hora. */
+export function travaDaCredencialNova(s: { reauthVia?: ReauthVia | null; apagarApos?: number | null }, now: number): number | null {
+  if (s.reauthVia === "google") return now + PASSKEY_NOVA_MS;
+  return s.apagarApos != null && s.apagarApos > now ? s.apagarApos : null;
+}
 
 // ---- executor e diário externo (§6.2, #618) ----
 export type ModoExecutor = "ligado" | "desligado" | "restauracao";
@@ -90,6 +106,14 @@ export const RESERVA_MS = 10 * 60_000;
 /** Espera antes de tentar de novo: menos de 1 h para o cron seguinte pegar; o que falhou tenta uma vez por dia. */
 export const NOVA_TENTATIVA_MS = 50 * 60_000;
 export const NOVA_TENTATIVA_FALHA_MS = 23 * 3600_000;
+/** De hora em hora nas 5 primeiras tentativas; da 5ª em diante, uma vez por dia. */
+export const esperaDaTentativa = (tentativas: number) => (tentativas < TENTATIVAS_MAX ? NOVA_TENTATIVA_MS : NOVA_TENTATIVA_FALHA_MS);
+/** Categoria confirmada que não rodou neste prazo expira: apagar depois levaria o que a pessoa registrou nesse meio tempo. */
+export const PRAZO_CATEGORIA_MS = 2 * 3600_000;
+/** Pedido vencido há mais que isto entra no alerta da administração. */
+export const ATRASO_ALERTA_MS = 2 * 3600_000;
+/** O modo `restauracao` ligado por mais que isto vira alerta. */
+export const ALERTA_RESTAURACAO_MS = 24 * 3600_000;
 /** N do Time Travel do D1 no plano grátis. Se o plano mudar, mude aqui e na Política. */
 export const DIAS_TIME_TRAVEL = 7;
 export const RETENCAO_DIARIO_MS = (DIAS_TIME_TRAVEL + 7) * DIA_MS;
@@ -201,6 +225,34 @@ export const COPIAS_DA_CATEGORIA: Partial<Record<Categoria, readonly CopiaDeriva
   diario: copias("diario", { fontes: ["checkin", "checkout"] }),
 };
 
+// ---- data de corte (§5) ----
+/** Condição "já existia na confirmação" de cada tabela que uma categoria toca (`?corte` = ms da confirmação; `?1` = a conta).
+ *  Vale em toda execução: o que veio depois do pedido fica. null = a tabela não tem data: só o 1º lote apaga; numa nova
+ *  tentativa por sobra ela fica como está e o pedido segue `falhou`, à vista. Tabela nova sem linha aqui quebra o teste. */
+const ate = (coluna: string) => `${coluna} <= ?corte`;
+/** Nada mais novo pendurado: apagar o pai levaria o filho junto (chave estrangeira em cascata). */
+const semNovos = (filho: string, liga: string) => `NOT EXISTS (SELECT 1 FROM ${filho} f WHERE f.user_id = ?1 AND ${liga} AND f.created_at > ?corte)`;
+const CRIADO = ate("created_at"), ATUALIZADO = ate("updated_at");
+export const ANTERIOR_AO_PEDIDO: Readonly<Record<string, string | null>> = {
+  session: `${ate("started_at")} AND ${semNovos("set_log", "f.session_id = session.id")} AND ${semNovos("exercise_skip", "f.session_id = session.id")}`,
+  set_log: CRIADO, exercise_skip: CRIADO, week_plan: CRIADO, day_plan: CRIADO, plan_edit: CRIADO, cardio_log: CRIADO,
+  day_override: ATUALIZADO, attendance: ATUALIZADO, exercicio_personalizado: ATUALIZADO,
+  rest_timer: "NOT EXISTS (SELECT 1 FROM session f WHERE f.user_id = ?1 AND f.id = rest_timer.session_id AND f.started_at > ?corte)",
+  food_log: ate("COALESCE(corrigido_at, created_at)"), food_item: ATUALIZADO, meal_template: CRIADO, food_nao_comi: CRIADO,
+  porcao_pessoal: ATUALIZADO, porcao_cache: CRIADO, porcao_sombra: CRIADO, diet_target_history: CRIADO,
+  pain: CRIADO, health_exam: CRIADO, measurement: ATUALIZADO, checkin: ATUALIZADO, checkout: ATUALIZADO, reminder_state: ATUALIZADO,
+  media: CRIADO,
+  conversa: `${ATUALIZADO} AND ${semNovos("conversa_msg", "f.conversa_id = conversa.id")}`,
+  conversa_msg: CRIADO, chat_proposta: ate("criado_em"), rotina_chat: ate("atualizado_em"), claude_memory: ATUALIZADO,
+  claude_heartbeat: ate("at"), inbox: CRIADO, mcp_previa: CRIADO,
+  // a busca é um índice derivado, só com o dia: sai o que é até o dia da confirmação
+  busca: "COALESCE(date, '') <= strftime('%Y-%m-%d', (?corte - 10800000) / 1000, 'unixepoch')",
+  gym: CRIADO,
+  gym_weekday: "NOT EXISTS (SELECT 1 FROM gym f WHERE f.user_id = ?1 AND f.id = gym_weekday.gym_id AND f.created_at > ?corte)",
+  profile: ATUALIZADO, profile_history: CRIADO,
+  user: null,
+};
+
 /** O que não dá para ligar com certeza: a tela diz antes de confirmar. */
 const AVISO_IA = 'Conversas com a IA e a memória da IA podem citar isto: para tirar, apague também "Conversas e memória da IA".';
 export const AVISOS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
@@ -209,7 +261,8 @@ export const AVISOS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
   dores: [AVISO_IA, "Treinos salvos e a semana podem citar a dor como motivo de troca: para tirar, apague Treinos.",
     "A dor muscular marcada no check-in e as notas ficam no Diário: para tirar, apague o Diário."],
   exames: [AVISO_IA],
-  medidas: [AVISO_IA, "Peso ou medida escritos em notas e pedidos ficam: para tirar, apague o Diário."],
+  medidas: [AVISO_IA, "Peso ou medida escritos em notas ficam no Diário: para tirar, apague o Diário.",
+    'Os escritos em pedidos e conversas com a IA saem em "Conversas e memória da IA".'],
   diario: [AVISO_IA],
   midia: [],
   conversas_ia: ["O provedor de IA que você conectou guarda o que já recebeu, pelas regras dele."],

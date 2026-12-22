@@ -110,8 +110,18 @@ export function falhasSeguidas(rodadas: readonly { status: "ok" | "erro" | strin
 export const avisarDonoDaFalha = (rodadas: readonly { status: string }[]) => falhasSeguidas(rodadas) >= 2;
 
 /** Códigos fixos gravados na rodada (nunca a mensagem do servidor nem do banco). */
-export const ESPELHO_CODIGOS = ["config", "destino", "rede", "http_401", "http_403", "http_404", "http_429", "http_5xx", "http_outro", "formato", "lotes", "banco"] as const;
+export const ESPELHO_CODIGOS = ["config", "destino", "rede", "http_401", "http_403", "http_404", "http_429", "http_5xx", "http_outro", "formato", "lotes", "banco", "conta_apagada", "nao_autorizado"] as const;
 export type CodigoEspelho = (typeof ESPELHO_CODIGOS)[number];
+/** #618 Os dois motivos para o staging apagar a cópia vêm com status E código no corpo: um 403 de rede, um token trocado (401) ou
+ *  um erro passageiro não apagam nada. */
+export const ESPELHO_APAGA: readonly CodigoEspelho[] = ["conta_apagada", "nao_autorizado"];
+/** Sem rodada `ok` por este tempo, a cópia sai de qualquer jeito. */
+export const ESPELHO_COPIA_VENCE_MS = 14 * 86_400_000;
+export function codigoDaResposta(status: number, code?: string): CodigoEspelho {
+  if (status === 410 && code === "espelho_conta_apagada") return "conta_apagada";
+  if (status === 403 && code === "espelho_nao_autorizado") return "nao_autorizado";
+  return codigoDoStatus(status);
+}
 export function codigoDoStatus(status: number): CodigoEspelho {
   if (status === 401 || status === 403 || status === 404 || status === 429) return `http_${status}`;
   return status >= 500 ? "http_5xx" : "http_outro";

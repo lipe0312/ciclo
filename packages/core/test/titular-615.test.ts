@@ -24,6 +24,7 @@ const TABELA: [string, string, string[]][] = [
   ["executando", "falhou", ["eliminar_conta", "eliminar_categoria"]],
   ["executado", "falhou", ["eliminar_conta", "eliminar_categoria"]],
   ["falhou", "executado", ["eliminar_conta", "eliminar_categoria"]], // #618 a rotina refaz
+    ["executando", "expirado", ["eliminar_categoria"]], ["falhou", "expirado", ["eliminar_categoria"]],
 ];
 
 test("§4.2 toda transição válida passa e toda outra é recusada (8 × 8 estados × 2 tipos)", () => {
@@ -168,4 +169,7 @@ test("§5 o que não dá para ligar com certeza é avisado antes de confirmar", 
   for (const c of ["treinos", "comida", "dores", "exames", "medidas", "diario"] as const) assert.match(AVISOS_DA_CATEGORIA[c].join(" "), /mem[oó]ria da IA/i, c);
   assert.match(AVISOS_DA_CATEGORIA.dores.join(" "), /Treinos/);
   assert.match(AVISOS_DA_CATEGORIA.dores.join(" "), /check-in/i);
+  // peso escrito em pedido da caixa ou em conversa sai em "Conversas e memória da IA", não no Diário
+  assert.match(AVISOS_DA_CATEGORIA.medidas.join(" "), /notas ficam no Diário/i);
+  assert.match(AVISOS_DA_CATEGORIA.medidas.join(" "), /pedidos[^.]*"Conversas e memória da IA"/i);
 });

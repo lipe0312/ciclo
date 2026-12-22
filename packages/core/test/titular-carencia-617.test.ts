@@ -7,15 +7,17 @@ import {
 } from "../src/index.ts";
 
 test("conta bloqueada: só ver o aviso, exportar, listar, desfazer e sair; o resto (e o que for novo) é barrado", () => {
-  assert.deepEqual([...ROTAS_LIVRES_CARENCIA].sort(), ["GET /api/account", "GET /api/account/export", "GET /api/titular/pedidos",
-    "POST /api/account/logout-all", "POST /api/titular/pedidos/:id/desfazer"]);
+  // #617 revisão LGPD: ver e revogar o consentimento é direito também na carência; aceitar não
+  assert.deepEqual([...ROTAS_LIVRES_CARENCIA].sort(), ["GET /api/account", "GET /api/account/consents", "GET /api/account/export", "GET /api/titular/pedidos",
+    "POST /api/account/consent/revogar", "POST /api/account/logout-all", "POST /api/titular/pedidos/:id/desfazer"]);
+  assert.equal(livreEmCarencia("POST", "/api/account/consent"), false);
   assert.equal(livreEmCarencia("POST", "/api/titular/pedidos/ab12/desfazer"), true);
   for (const [m, p] of [["POST", "/api/titular/pedidos"], ["POST", "/api/titular/pedidos/a/confirmar"], ["POST", "/api/titular/pedidos/a/b/desfazer"],
     ["DELETE", "/api/account"], ["PATCH", "/api/account"], ["GET", "/api/state"], ["GET", "/api/account/export/x"], ["POST", "/api/account/export"],
     ["GET", "/api/rota-nova"], ["POST", "/api/account/passkeys"]] as const) assert.equal(livreEmCarencia(m, p), false, `${m} ${p}`);
   assert.equal(CODIGO_CARENCIA, "conta_em_carencia");
   // dia de São Paulo: 02h UTC do dia 30 ainda é dia 29 lá
-  assert.match(mensagemCarencia(Date.parse("2026-12-30T02:00:00Z")), /29\/12.*desfazer/i);
+  assert.match(mensagemCarencia(Date.parse("2026-12-30T02:00:00Z"), "em_carencia", 0), /29\/12.*desfazer/i);
 });
 
 test("a conta segue bloqueada depois do ponto sem volta (executando, executado, falhou); cancelado e comprovado não bloqueiam", () => {
