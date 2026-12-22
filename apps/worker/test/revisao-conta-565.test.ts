@@ -205,6 +205,8 @@ test("a conta de administração nunca se marca: senão ninguém liberaria ningu
 });
 
 const decidirComo = (env: any, cookie: string) => (id: string, decisao: string) => as(env, cookie, "PUT", `/api/account/people/${id}/revisao`, { decisao });
+/** Como se a revisão tivesse sido aberta há 8 dias. */
+const envelhecer = (env: any, uid: string) => env.DB.raw.prepare("UPDATE admin_log SET created_at = created_at - ? WHERE acao = 'revisao_aberta' AND alvo = ?").run(8 * 86_400_000, uid);
 const registros = (env: any) => env.DB.raw.prepare("SELECT acao, alvo FROM admin_log WHERE acao LIKE 'revisao%' ORDER BY id").all().map((l: any) => ({ ...l }));
 
 test("abertura: um registro (ação, conta e data, sem idade) e o prazo para quem está em revisão e para a administração", async () => {
@@ -273,7 +275,8 @@ test("Manter e Liberar que perdem a corrida respondem conflito, sem registro", a
 test("administração apaga só conta em revisão, com Face ID recente e confirmação; a dona e as demais nunca passam", async () => {
   const { env, adm, ana, bia } = await duas();
   await assert.rejects(() => marcarRevisao(env, ana.uid));
-  const apagar = (cookie: string, id: string, corpo: unknown = { confirm: "APAGAR" }) => as(env, cookie, "DELETE", `/api/account/people/${id}/revisao`, corpo);
+  envelhecer(env, ana.uid);
+  const apagar = (cookie: string, id: string, corpo: unknown = { confirm: "APAGAR", semCopiaPendente: true }) => as(env, cookie, "DELETE", `/api/account/people/${id}/revisao`, corpo);
   const dona = env.DB.raw.prepare("SELECT id FROM user WHERE role = 'owner'").get().id as string;
   const existe = (id: string) => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user WHERE id = ?").get(id).n as number;
   assert.equal((await apagar(bia.cookie, ana.uid)).status, 403);
@@ -303,4 +306,74 @@ test("apagar pela própria pessoa anula o alvo; o export dela traz as decisões 
   assert.ok(!JSON.stringify(exp).includes(dona));
   assert.equal((await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
   assert.deepEqual(registros(env), [{ acao: "revisao_aberta", alvo: null }, { acao: "revisao_aberta", alvo: bia.uid }, { acao: "revisao_mantida", alvo: null }]);
+});
+
+const apagarComo = (env: any, cookie: string) => (id: string, extra: Record<string, unknown> = { semCopiaPendente: true }) =>
+  as(env, cookie, "DELETE", `/api/account/people/${id}/revisao`, { confirm: "APAGAR", ...extra });
+const existe = (env: any, id: string) => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user WHERE id = ?").get(id).n as number;
+
+test("apagar pela administração: recusa antes dos 7 dias (com a data), depois pede a confirmação da cópia; sem abertura, recusa", async () => {
+  const { env, adm, ana, bia } = await duas();
+  await assert.rejects(() => marcarRevisao(env, ana.uid));
+  const apagar = apagarComo(env, adm.cookie);
+  const cedo = await apagar(ana.uid);
+  assert.equal(cedo.status, 409, cedo.text); assert.match(cedo.data.error, /a partir de \d\d\/\d\d às \d\d:\d\d/);
+  assert.equal(existe(env, ana.uid), 1);
+  envelhecer(env, ana.uid);
+  assert.equal((await apagar(ana.uid, {})).status, 400);
+  assert.equal((await apagar(ana.uid, { semCopiaPendente: "sim" })).status, 400);
+  assert.equal(existe(env, ana.uid), 1);
+  // liberada e marcada de novo: vale a abertura mais recente
+  assert.equal((await decidirComo(env, adm.cookie)(ana.uid, "liberar")).status, 200);
+  await assert.rejects(() => marcarRevisao(env, ana.uid));
+  assert.equal((await apagar(ana.uid)).status, 409);
+  envelhecer(env, ana.uid);
+  assert.equal((await apagar(ana.uid)).status, 200);
+  assert.equal(existe(env, ana.uid), 0);
+  // sem registro de abertura
+  await assert.rejects(() => marcarRevisao(env, bia.uid));
+  env.DB.raw.prepare("DELETE FROM admin_log WHERE alvo = ?").run(bia.uid);
+  assert.equal((await apagar(bia.uid)).status, 409);
+  assert.equal(existe(env, bia.uid), 1);
+  assert.equal((await as(env, bia.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200, "a própria pessoa apaga quando quiser");
+});
+
+test("apagar que falha no meio não abre a vaga do convite; tentar de novo termina", async () => {
+  const { env, adm, ana } = await duas();
+  await assert.rejects(() => marcarRevisao(env, ana.uid));
+  envelhecer(env, ana.uid);
+  const vagas = async () => (await as(env, adm.cookie, "GET", "/api/account/people")).data.vagas.livres as number;
+  const antes = await vagas();
+  const lista = env.MEDIA.list.bind(env.MEDIA);
+  env.MEDIA.list = async () => { throw new Error("R2 fora (teste)"); };
+  const r = await apagarComo(env, adm.cookie)(ana.uid);
+  env.MEDIA.list = lista;
+  assert.equal(r.status, 500, r.text); assert.equal(existe(env, ana.uid), 1);
+  assert.equal(await vagas(), antes, "a conta que ainda não saiu continua ocupando a vaga");
+  assert.equal((await apagarComo(env, adm.cookie)(ana.uid)).status, 200);
+  assert.equal(await vagas(), antes + 1);
+});
+
+test("rotina do Chat: marcada entre uma rodada e outra do mesmo pedido, nada mais vai à IA", async () => {
+  const env = makeEnv({ KEK_V1: Buffer.alloc(32, 8).toString("base64") });
+  const c = (m: string, p: string, body?: unknown) => call(env, m, p, { user: "ana", body });
+  const real = globalThis.fetch;
+  let chats = 0, marcaNaRodada = 0;
+  globalThis.fetch = (async (u: string) => {
+    if (/\/models(\?|$)/.test(String(u))) return Response.json({ data: [{ id: "gpt-5-mini" }] });
+    if (++chats === marcaNaRodada) env.DB.raw.prepare("UPDATE user SET em_revisao = 1").run(); // a marca chega enquanto a IA responde
+    return Response.json({ choices: [{ message: chats === 1 ? { content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "ciclo_memoria_listar", arguments: "{}" } }] } : { content: "Resposta fictícia." } }], usage: { prompt_tokens: 900, completion_tokens: 80 } });
+  }) as typeof fetch;
+  try {
+    assert.equal((await c("PUT", "/api/profile", { data: { level: 1 } })).status, 200);
+    const chave = "sk-" + "proj-" + "FICTICIA" + "b".repeat(30);
+    assert.equal((await c("POST", "/api/account/chaves", { provedor: "openai", apelido: "Chave fictícia", chave, tetoDia: 5, tetoMes: 10 })).status, 201);
+    const uid = env.DB.raw.prepare("SELECT id FROM user WHERE email = 'ana@dev.localhost'").get().id as string;
+    const agora = Date.now(), hora = new Date(agora - 3 * 3600e3).getUTCHours();
+    env.DB.raw.prepare("INSERT INTO rotina_chat (user_id, rotina, ligada, hora, provedor, atualizado_em) VALUES (?, 'comida', 1, ?, 'openai', 1)").run(uid, hora);
+    marcaNaRodada = 1;
+    await rodarRotinas(env, agora);
+    assert.equal(chats, 1, "a 2ª rodada não sai");
+    assert.equal(env.DB.raw.prepare("SELECT status FROM inbox WHERE user_id = ?").get(uid).status, "pendente");
+  } finally { globalThis.fetch = real; }
 });

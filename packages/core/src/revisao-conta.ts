@@ -48,6 +48,24 @@ export const PRAZO_REVISAO_DIAS = 7;
 export const prazoRevisao = (desde: number) => desde + PRAZO_REVISAO_DIAS * 86_400_000;
 /** DD/MM no dia de São Paulo. */
 export const dataCurtaRevisao = (ms: number) => hojeCadastro(ms).slice(5).split("-").reverse().join("/");
+/** DD/MM às HH:MM (São Paulo), com o minuto arredondado para cima: na hora mostrada já vale. */
+export const dataHoraRevisao = (ms: number) => {
+  const t = Math.ceil(ms / 60_000) * 60_000;
+  return `${dataCurtaRevisao(t)} às ${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t)}`;
+};
+
+/** DELETE /api/account/people/:id/revisao { confirm: "APAGAR", semCopiaPendente: true }. A administração só apaga depois do prazo,
+ *  contado da abertura mais recente (`desde`; sem registro, nunca), e confirmando que não há cópia dos dados pedida e não entregue.
+ *  A própria pessoa apaga quando quiser. null = pode. */
+export function recusaApagarRevisao(corpo: unknown, desde: number | null, agora: number): { status: 400 | 409; erro: string } | null {
+  const b = obj(corpo);
+  if (b?.confirm !== "APAGAR") return { status: 400, erro: 'confirme com {"confirm":"APAGAR"}' };
+  if (!desde) return { status: 409, erro: "sem registro de abertura desta revisão: a administração não apaga esta conta" };
+  const de = prazoRevisao(desde);
+  if (agora < de) return { status: 409, erro: `a administração só pode apagar esta conta a partir de ${dataHoraRevisao(de)}` };
+  return b.semCopiaPendente === true ? null : { status: 400, erro: "confirme que não há cópia dos dados pedida e não entregue" };
+}
+
 /** A faixa do topo de Pessoas; vale o prazo mais próximo. null = nenhuma conta em revisão. */
 export function textoFaixaRevisao(pessoas: readonly { emRevisao: boolean; revisaoAte?: number | null }[]): string | null {
   const marcadas = pessoas.filter((p) => p.emRevisao);

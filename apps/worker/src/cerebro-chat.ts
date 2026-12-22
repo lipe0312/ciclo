@@ -144,6 +144,8 @@ export async function responderComChave(env: Env, uid: string, provedor: Provedo
   const propostas: PropostaOut[] = [];
   let final = "";
   for (let rodada = 0; rodada < CHAT_IA.rodadasMax; rodada++) {
+    // #565 a marca pode chegar no meio (lote da rotina já montado, ou entre rodadas do mesmo pedido): nada mais vai à IA
+    if (!(await env.DB.prepare(`SELECT ${foraDeRevisao("?1")} AS x`).bind(uid).first<{ x: number }>())?.x) return { ok: false, motivo: "falhou", texto: motivoChat("falhou") };
     const r = await comChaveDoUsuario(env, uid, provedor, (modelo) => custoEstimadoChat(provedor, modelo, turnos), async (k) => {
       const ped = montarPedido(provedor, { chave: k.chave, modelo: k.modelo, esforco: k.esforco, sistema: SISTEMA_CHAT, turnos, ferramentas: ferramentasChat() });
       const res = await chamarProvedor(ped.url, { method: "POST", headers: ped.headers, body: JSON.stringify(ped.body) });
@@ -382,8 +384,6 @@ const ACAO_ROTINA: Record<Exclude<RotinaChat, "pedidos">, { acao: string; tier: 
 
 /** Responde um pedido da caixa com a chave: vira "respondido" com as propostas (nunca escrita direta). */
 async function responderPedido(env: Env, uid: string, provedor: ProvedorIa, pedidoId: string, texto: string, hoje: string, real: boolean): Promise<MotivoChat | null> {
-  // #565 a marca pode ter chegado depois de o lote ser montado: confere de novo antes de mandar qualquer dado à IA
-  if (!(await env.DB.prepare(`SELECT ${foraDeRevisao("?1")} AS x`).bind(uid).first<{ x: number }>())?.x) return "falhou";
   const r = await responderComChave(env, uid, provedor, texto, hoje, { pedidoId });
   r.texto = (await limpador(env, uid)).ia(r.texto); // #231
   // pedido real da pessoa sem resposta (teto, limite, pausada, sem chave, cofre, falha): continua pendente para o conector/rotina do Claude.

@@ -11,7 +11,7 @@ import {
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
-  sessaoAdminViva, validarTrocaEmail, prazoRevisao,
+  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
@@ -31,7 +31,7 @@ import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere
 import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 import { apagarDetalhadoStmts } from "./uso.ts";
-import { erroRevisao, marcarRevisao, sqlAbertura } from "./conta-revisao.ts";
+import { aberturaRevisao, erroRevisao, marcarRevisao, sqlAbertura } from "./conta-revisao.ts";
 import { deleteAccount } from "./db.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
@@ -58,7 +58,7 @@ export const CLEAR_SESSION = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; Same
 
 // ---- #165 vagas por fase (regra em packages/core/src/vagas.ts; aqui o SQL que repete a contagem, sempre com bind) ----
 /** Contas que ocupam vaga (contaOcupaVaga): não-dono e ativas. Contas antigas, sem fase, também. */
-export const CONTAS_VAGA = "(SELECT COUNT(*) FROM user WHERE role != 'owner' AND deleted_at IS NULL)";
+export const CONTAS_VAGA = "(SELECT COUNT(*) FROM user WHERE role != 'owner' AND (deleted_at IS NULL OR em_revisao = 1))"; // #565 exclusão que não terminou segue ocupando
 /** Convites que reservam vaga (conviteReservaVaga): de conta nova, não usados e não vencidos em `agora` (um placeholder ?n). */
 // #234: o convite da conta de administração (papel = 'owner') não reserva vaga (a administração fica fora do teto).
 const PENDENTES_VAGA = (agora: string) => `(SELECT COUNT(*) FROM invites WHERE user_id IS NULL AND papel IS NULL AND used_at IS NULL AND expires_at > ${agora})`;
@@ -1186,11 +1186,15 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     return json({ ok: true, emRevisao: !liberar });
   });
   // Apagar a conta que está em revisão. `deleted_at` reserva a conta antes (a partir daí não há mais liberar); se apagar falhar no
-  // meio, ela segue na lista, em revisão, e o mesmo botão tenta de novo. A de administração e as demais nunca passam.
+  // meio, ela segue na lista, em revisão, ocupando a vaga (CONTAS_VAGA), e o mesmo botão tenta de novo. A de administração e as
+  // demais nunca passam.
   on("DELETE", "/api/account/people/:id/revisao", async (req, env, p, u) => {
     owner(u);
     exigirFaceIdAdmin(u);
-    if ((await readJson<{ confirm?: unknown }>(req, 1024)).confirm !== "APAGAR") throw new HttpError(400, 'confirme com {"confirm":"APAGAR"}');
+    const corpo = await readJson<unknown>(req, 1024);
+    if (!(await env.DB.prepare("SELECT 1 AS x FROM user WHERE id = ?1 AND role != 'owner' AND em_revisao = 1").bind(p.id).first())) throw new HttpError(404, "conta em revisão não encontrada");
+    const nao = recusaApagarRevisao(corpo, await aberturaRevisao(env, p.id), Date.now()); // prazo e confirmação (core)
+    if (nao) throw new HttpError(nao.status, nao.erro);
     const res = await env.DB.batch([
       env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?3")}`).bind(p.id, Date.now(), u.id),
     ]);

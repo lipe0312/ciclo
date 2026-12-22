@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   ACOES_ADMIN, CODIGO_REVISAO, MSG_REVISAO, PRAZO_REVISAO_DIAS, ROTAS_LIVRES_REVISAO, ROTAS_SO_ADMIN, dataCurtaRevisao, declaraMenorConta,
   declaraMenorPerfil, idadeDeMenor, livreEmRevisao, nascimentoDeMenor, prazoRevisao, rotaPermitida, rotuloAcaoAdmin, textoFaixaRevisao,
-  validarDecisaoRevisao,
+  validarDecisaoRevisao, dataHoraRevisao, recusaApagarRevisao,
 } from "@ciclo/core";
 
 const HOJE = "2026-12-22";
@@ -77,4 +77,15 @@ test("decisão da administração: rota só dela, liberar ou manter, com registr
     assert.ok(ACOES_ADMIN.includes(a), a);
     assert.notEqual(rotuloAcaoAdmin(a), "Ação de administração", a);
   }
+});
+
+test("apagar pela administração: só depois do prazo da abertura, com registro e confirmando que não há cópia pendente", () => {
+  const desde = Date.UTC(2026, 11, 26, 2, 0, 30), de = prazoRevisao(desde);
+  const ok = { confirm: "APAGAR", semCopiaPendente: true };
+  assert.equal(dataHoraRevisao(de), "01/01 às 23:01", "São Paulo, minuto arredondado para cima");
+  assert.equal(recusaApagarRevisao(ok, desde, de), null);
+  assert.deepEqual(recusaApagarRevisao(ok, desde, de - 1), { status: 409, erro: "a administração só pode apagar esta conta a partir de 01/01 às 23:01" });
+  assert.equal(recusaApagarRevisao(ok, null, de)?.status, 409, "sem registro de abertura");
+  for (const b of [{}, null, { semCopiaPendente: true }, { confirm: "apagar", semCopiaPendente: true }]) assert.equal(recusaApagarRevisao(b, desde, de)?.status, 400, JSON.stringify(b));
+  for (const c of [undefined, false, "true", 1]) assert.equal(recusaApagarRevisao({ confirm: "APAGAR", semCopiaPendente: c }, desde, de)?.status, 400, String(c));
 });

@@ -48,7 +48,7 @@ export async function userForEmail(env: Env, email: string, now = Date.now()): P
   if (!u) {
     // #165: teto da fase vigente (contas não-dono; o dono fica fora), com a trava de segurança e a de emergência do core
     const fase = await env.DB.prepare("SELECT teto FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ teto: number }>();
-    await env.DB.prepare("INSERT INTO user (id, email, created_at, last_seen_at) SELECT ?1, ?2, ?3, ?3 WHERE (SELECT COUNT(*) FROM user WHERE role != 'owner' AND deleted_at IS NULL) < ?4 ON CONFLICT(email) DO NOTHING")
+    await env.DB.prepare("INSERT INTO user (id, email, created_at, last_seen_at) SELECT ?1, ?2, ?3, ?3 WHERE (SELECT COUNT(*) FROM user WHERE role != 'owner' AND (deleted_at IS NULL OR em_revisao = 1)) < ?4 ON CONFLICT(email) DO NOTHING")
       .bind(crypto.randomUUID(), email, now, tetoVigente(fase, env.MAX_USERS)).run();
     u = await sel.first<UserRow>();
   }

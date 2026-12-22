@@ -30,9 +30,12 @@ export async function marcarRevisao(env: Env, uid: string): Promise<void> {
 
 /** Até quando a administração decide (abertura + prazo); null sem abertura registrada. */
 export const sqlAbertura = (col: string) => `(SELECT MAX(created_at) FROM admin_log WHERE acao = 'revisao_aberta' AND alvo = ${col})`;
+export async function aberturaRevisao(env: Env, uid: string): Promise<number | null> {
+  return (await env.DB.prepare(`SELECT ${sqlAbertura("?1")} AS t`).bind(uid).first<{ t: number | null }>())?.t ?? null;
+}
 export async function revisaoAte(env: Env, uid: string): Promise<number | null> {
-  const r = await env.DB.prepare(`SELECT ${sqlAbertura("?1")} AS t`).bind(uid).first<{ t: number | null }>();
-  return r?.t ? prazoRevisao(r.t) : null;
+  const t = await aberturaRevisao(env, uid);
+  return t ? prazoRevisao(t) : null;
 }
 
 /** Perfil que chega (app ou IA) com idade de menor: marca. Vem antes de qualquer outra validação do mesmo corpo. */
