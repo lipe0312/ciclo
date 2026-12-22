@@ -43,7 +43,7 @@ test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com ver
     assert.deepEqual([CATALOGO[i].vigente, CATALOGO[i].obrigatorio, CATALOGO[i].revogavel, CATALOGO[i].efeitoRevogar], [false, false, true, "nenhum"], i);
     assert.deepEqual(CATALOGO[i].operadores!.map((o) => o.nome), [nome]); assert.ok(CATALOGO[i].aoLigar);
   }
-  assert.deepEqual(CATALOGO.transferencia_ia.operadores!.map((o) => o.nome), ["Anthropic", "OpenAI", "OpenRouter", "DeepSeek"]);
+  assert.deepEqual(CATALOGO.transferencia_ia.operadores!.map((o) => o.nome), ["Anthropic", "OpenAI", "Google Gemini", "OpenRouter", "DeepSeek"]); // #624 a IA também pode ser o Gemini
   assert.deepEqual(CATALOGO.transferencia_internacional.operadores!.map((o) => o.nome), ["Cloudflare"], "a transferência de base nomeia só o que o app usa sempre");
   assert.equal(CATALOGO.transferencia_internacional.aoLigar, undefined, "a de base é do cadastro, não de ligar recurso");
   assert.equal(CATALOGO.medicao_detalhada.obrigatorio, false, "a medição detalhada é opt-in");

@@ -30,12 +30,12 @@ Dois casos, que **não** se misturam:
 
 | Caso | Quem escolhe | Relação | País | Observação |
 |---|---|---|---|---|
-| **IA da pessoa** (conecta o assistente dela pelo MCP, ou cadastra a própria chave de API) | a pessoa | **direta entre a pessoa e o provedor**, com os termos dele; o app só repassa (se o servidor do app repassa o dado, a transferência pode ser do controlador, art. 33, VIII: **[advogado]**, pergunta 10) | Anthropic, OpenAI, Google, OpenRouter: EUA (OpenRouter repassa ao modelo escolhido); **DeepSeek: China** | aviso e aceite próprios **na hora de conectar**; a chave fica cifrada (ADR-0015) |
+| **IA da pessoa** (conecta o assistente dela pelo MCP, ou cadastra a própria chave de API) | a pessoa | **direta entre a pessoa e o provedor**, com os termos dele; o app só repassa (se o servidor do app repassa o dado, a transferência pode ser do controlador, art. 33, VIII: **[advogado]**, pergunta 10) | Anthropic, OpenAI, Google Gemini, OpenRouter: EUA (OpenRouter repassa ao modelo escolhido); **DeepSeek: China** | aviso e aceite próprios **na hora de conectar**; a chave fica cifrada (ADR-0015) |
 | **Chat do app com chave do controlador** (se for ligado) | o dono | provedor é **operador do controlador**, que responde por ele perante a pessoa | o do provedor escolhido | só entra com o provedor listado aqui e na Política; o dono confere os termos de uso de dado do provedor (treino de modelo desligado, retenção) **antes** de ligar |
 
 **Pré-requisito do aceite:** nomear cada operador e país (Anthropic, OpenAI, Google, OpenRouter, DeepSeek/China, Open Food Facts, OpenStreetMap) no aceite de transferência (L-05).
 
-**Atenção (#624):** a estimativa de porção (`porcao-ia.ts`) e a caixa (`cerebro.ts`) usam a chave do controlador, se definida, **sem conferir o aceite de transferência para IA**; só as rotinas conferem. Antes de publicar: conferir o aceite nesses caminhos ou não definir as chaves.
+**Atenção (#624):** a estimativa de porção (`porcao-ia.ts`) e a caixa (`cerebro.ts`) usam a chave do controlador, se definida, **sem conferir o aceite de transferência para IA** (o Workers AI nem precisa de chave: basta o binding); só as rotinas conferem. Antes de publicar: conferir o aceite em todos esses caminhos (**#625**).
 
 Regra: só vai ao provedor o trecho necessário (a comida, o pedido), depois do filtro de identificadores; texto de saúde pode ir, e por isso o aceite específico.
 

@@ -1,6 +1,6 @@
 # Textos legais do piloto (v2, RASCUNHO)
 
-> **Situação: rascunho, não publicado** (decisão do dono). O app continua exibindo os textos antigos (`apps/web/src/screens/legal/`, `CONSENT_VERSAO` em `packages/core/src/cadastro.ts`, ambos sem mudança). A v2 (#624) descreve o app **como ele deve estar ao publicar**: depende de **#378, #483, #565, #616 a #622** e da tela de autorização de transferência para IA (**sem issue**). O que já é verdade hoje e o que falta, caso a caso: [matriz de casos](matriz-de-casos.md).
+> **Situação: rascunho, não publicado** (decisão do dono). O app continua exibindo os textos antigos (`apps/web/src/screens/legal/`, `CONSENT_VERSAO` em `packages/core/src/cadastro.ts`, ambos sem mudança). A v2 (#624) descreve o app **como ele deve estar ao publicar**: depende de **#378, #483, #565, #616 a #622, #625 e #626**. O que já é verdade hoje e o que falta, caso a caso: [matriz de casos](matriz-de-casos.md).
 
 **Não é parecer de advogado.** Nesta fase (piloto de até 50 convidados) **não há advogado**: os textos saem daqui, revisados pelo agente `revisor-lgpd` (checklist em `docs/agentes/revisor-lgpd-checklist.md`), com redação **conservadora** (na dúvida, a opção que mais protege o titular). Plano das cláusulas: `docs/15-piloto-reuniao-e-decisoes.md` §6. Direitos do titular e prazos: `docs/18-direitos-do-titular.md`.
 
@@ -9,10 +9,10 @@
 <!-- hashes:inicio -->
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
-| [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `65ee9b3e09d3b29b0aaabcf685c93c6a1f73836be4a81a9d2d0e8c8df171eff2` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-22 | `c478d47feb1a57bb5113625f38a1b879c4d4ac4355e8fc62725a54a30d35fe10` |
-| [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `9ee6c1d94407409a911dd00cb22397bace6e1bd79e36d29c8385478a564e4d8e` |
-| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-22 | `1d6ca3b6817aa82c8729f452648102e9c4a55b1aa3b6860bf61d852aa0c1a9aa` |
+| [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `ef7bce71cc89648b64c2afdaf3bd3e43f0d41a3305d1381905526d3cabe61974` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-22 | `e973f4f73b8eba1746450534983d50c37a826a663c1f11b22be36275eb1e5c36` |
+| [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0` |
+| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-22 | `660418234d07bd404951fc917ccd9da0df67f6d8df5d387e6df7a709a284da9d` |
 <!-- hashes:fim -->
 
 O hash da tabela é **conferência**: o módulo `docs/legal/gerado/textos.gerado.ts` (versão, situação, resumo, blocos e hash de cada texto; **a tela ainda não o importa**) é gerado por `node docs/legal/gerar.ts`, que também atualiza a tabela acima. O teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}` (preenchidos pela tela com `/auth/legal`; e-mail em `CONTATO_EMAIL`, fora do git). O nome do serviço nos textos é um só: **Myko Health**.
@@ -79,10 +79,10 @@ Não travam nada. Servem de roteiro para quando houver advogado.
 14. **CONFEF 542/2024**: o que vale para o anúncio de um app que sugere treino com IA?
 15. **Base legal para contagem por pessoa** (último acesso, dias ativos, treinos registrados): só consentimento, ou há outra base, dado que é derivada de saúde?
 16. O registro do pedido de apagar por 90 dias, sem nome, cabe em "exercício regular de direitos"?
-17. O limite de "na medida em que a lei permitir" na limitação de responsabilidade é suficiente em contrato de adesão (CDC art. 54, § 4º)?
+17. A redação do item 5 dos Termos basta em contrato de adesão (CDC, art. 54, § 4º)?
 18. O controlador pode suspender a conta em contrato de adesão (CDC, art. 51, XI)? A saída livre e a contestação bastam?
 19. O que fazer com o pedido de herdeiro, e com os dados se o controlador morrer ou ficar incapaz?
-20. A marca de conta por idade abaixo de 18 cabe em obrigação legal (art. 7º, II)? E o convite (nome e e-mail de quem ainda não tem conta)?
+20. A marca de conta por idade abaixo de 18 cabe em art. 7º, V e IX? E o convite (nome e e-mail de quem ainda não tem conta) em legítimo interesse?
 
 ## Pontos que os textos deixam marcados
 

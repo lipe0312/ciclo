@@ -12,7 +12,7 @@
 
 ## 1. O que o app é e o que ele não é
 
-O Myko Health registra o que você faz, calcula e **sugere** um treino e uma rotina a partir dos dados que **você mesmo** informa. **Não é dispositivo médico. Não prescreve, não avalia a sua condição física, não diagnostica e não trata doença.** As sugestões podem **errar** ou não servir para o seu caso, venham do app ou de uma IA que você conectou. O app não vê você treinar e não confere a sua técnica.
+O Myko Health registra o que você faz, calcula e **sugere** um treino e uma rotina a partir dos dados que **você mesmo** informa. **O app não foi avaliado nem registrado pela Anvisa e não deve ser usado para tratar ou acompanhar doença ou lesão. Ele não prescreve, não avalia a sua condição física, não diagnostica, não serve de diagnóstico e não trata doença.** As sugestões podem **errar** ou não servir para o seu caso, venham do app ou de uma IA que você conectou. O app não vê você treinar e não confere a sua técnica.
 
 ## 2. Antes de começar
 
@@ -36,6 +36,7 @@ Em emergência, procure o serviço de urgência da sua região (no Brasil, o **S
 - Quem usa **medicação** de forma contínua.
 - Quem tem **lesão ou dor** que se repete: mostre a um profissional.
 - Quem tem ou já teve **transtorno alimentar**: fale com quem acompanha você antes de usar contagem de calorias e de peso.
+- Quem está em **crise emocional** ou pensando em se machucar: ninguém acompanha em tempo real o que você escreve no app ou no Chat. Ligue **188** (CVV) ou **192**.
 
 ## 5. Dor no app
 
@@ -59,5 +60,5 @@ Este Aviso é um documento próprio: **você o aceita à parte, no cadastro** ("
 
 ## 9. Histórico de versões
 
-- **2026-12-22:** corrige a frase sobre o PAR-Q (o app não aplica questionário), descreve o que a dor muda no treino, diz que gestação não muda o treino e inclui comida, alergias e transtorno alimentar.
+- **2026-12-22:** corrige a frase sobre o PAR-Q (o app não aplica questionário), descreve o que a dor muda no treino, diz que gestação não muda o treino, inclui comida, alergias, transtorno alimentar e crise emocional, e troca a afirmação sobre ser ou não dispositivo médico pelo que se sabe (não avaliado nem registrado pela Anvisa).
 - **2026-12-12:** primeira versão deste Aviso para o piloto.

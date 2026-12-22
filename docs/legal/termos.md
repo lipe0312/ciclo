@@ -6,7 +6,7 @@
 
 - O Myko Health é um **piloto gratuito e sem fins financeiros**, em fase de teste, só para quem foi convidado e tem **18 anos ou mais**.
 - O app **organiza e sugere** a partir do que você informa. Ele **não prescreve nem diagnostica**, pode **errar**, e treinar tem risco: **pare se não se sentir bem**.
-- **Nada aqui tira os seus direitos**: a responsabilidade por **dolo, culpa grave** e os **direitos do consumidor** continuam valendo.
+- **Nada aqui tira os seus direitos**: a responsabilidade que a lei dá ao controlador, inclusive por **dolo** e **culpa**, e os seus **direitos de consumidor** continuam valendo.
 - Você pode **exportar seus dados e apagar a conta**. O acesso pode ser **suspenso** por uso indevido ou risco, e o piloto pode **mudar ou acabar**, com aviso.
 - Mudou o texto, **você aceita de novo** antes de continuar. Dúvidas: {{CONTATO}}.
 
@@ -14,7 +14,7 @@
 
 O Myko Health é um **piloto**, uma versão de teste (beta), mantido por **uma só pessoa**. Ele é **gratuito e sem fins financeiros**: não cobramos, não vendemos anúncio e não vendemos seus dados.
 
-No futuro, o projeto pode virar um produto. Isso **nunca muda as condições do piloto sem o seu aceite**: se algo mudar, você lê o texto novo e decide se continua.
+No futuro, o projeto pode virar um produto. Isso **nunca muda as condições do piloto sem o seu aceite**: se algo mudar, você lê o texto novo e decide se continua. Se o responsável mudar (por exemplo, se o projeto virar empresa), avisamos antes, e os seus dados só passam para o novo responsável **se você aceitar**.
 
 O responsável pelo Myko Health (o "controlador") é {{CONTROLADOR}}, pessoa física. Estes Termos valem entre você e o controlador.
 
@@ -22,7 +22,7 @@ O responsável pelo Myko Health (o "controlador") é {{CONTROLADOR}}, pessoa fí
 
 - Você precisa ter **18 anos ou mais** e declara isso ao criar a conta. A idade ou a data de nascimento pode ser pedida depois, nos Primeiros passos ou no seu perfil. O que acontece com quem informa menos de 18 anos está no item 10.
 - O acesso é **só por convite pessoal**. O convite e a conta **não podem ser passados** para outra pessoa, e cada pessoa tem uma conta.
-- **Cuide do seu acesso.** Não entregue o aparelho desbloqueado nem os códigos de recuperação. Em aparelho de outra pessoa, toque em **Sair** ao terminar.
+- **Cuide do seu acesso.** Não entregue o aparelho desbloqueado nem os códigos de recuperação. Em aparelho de outra pessoa, toque em **Sair com internet** ao terminar: sem sinal, a sua sessão pode continuar aberta. Se isso acontecer, encerre as sessões por outro aparelho.
 - Perdeu o aparelho ou desconfia que alguém usou a sua conta? Em Conta, encerre as sessões e revogue as conexões, e avise pelo contato do item 16.
 - Perdeu todos os jeitos de entrar? Escreva para o contato: depois de confirmar que é você, o controlador pode gerar um novo link de acesso, e os seus dados continuam lá.
 
@@ -48,7 +48,7 @@ Leia também o [Aviso de saúde](#termos/saude). Ele é um documento próprio, q
 
 ## 5. Limitação de responsabilidade
 
-> **Em destaque.** O Myko Health é um piloto gratuito: pode ter **erros**, ficar **fora do ar**, mudar e **perder registros**. Não há promessa de que ficará sempre no ar, de prazo de atendimento do suporte nem de **resultado**. Os prazos dos seus pedidos sobre dados pessoais continuam valendo. **Nada nestes Termos exclui ou reduz a responsabilidade por dolo (intenção) ou culpa grave, nem os direitos que o Código de Defesa do Consumidor ou outra lei dão a você.** Se o controlador causar um dano, ele responde nos termos da lei.
+> **Em destaque.** O Myko Health é um piloto gratuito: pode ter **erros**, ficar **fora do ar**, mudar e **perder registros**. Não há promessa de que ficará sempre no ar, de prazo de atendimento do suporte nem de **resultado**. Os prazos dos seus pedidos sobre dados pessoais continuam valendo. **Nada nestes Termos exclui ou reduz a responsabilidade que a lei dá ao controlador, inclusive por dolo (intenção), culpa grave ou qualquer outra culpa, ou falha na proteção dos seus dados, nem os direitos que o Código de Defesa do Consumidor ou outra lei dão a você.** Se o controlador causar um dano, ele responde nos termos da lei.
 
 Em outras palavras: agimos com cuidado com os seus dados e com o app, e você continua com todos os direitos que a lei dá a quem usa um serviço, mesmo gratuito.
 
@@ -66,9 +66,8 @@ Quem apareceu numa foto ou vídeo, ou teve um dado colocado no app por outra pes
 
 Usar uma **IA** com o Myko Health é **opcional**. Se você conectar uma IA (pelo Chat do app, por uma chave sua ou pelo seu próprio assistente):
 
-- os **custos** (planos, tokens, cobranças) são **seus**. O Myko Health não cobra por isso. Os limites e valores que o app mostra são **estimativas**: quem cobra é o provedor, então defina um limite de gasto lá também;
-- **com a sua chave** ou com o **seu assistente de IA**, a relação é **direta entre você e o provedor**, com os termos dele: o que você enviar passa a ser tratado por ele, em outro país (veja a [Política de privacidade](#privacidade));
-- **com o Chat do app**, quando ele usa uma chave do controlador, o provedor é **operador do controlador**, e a Política diz quem é e em que país trata os dados;
+- **com a sua chave** ou com o **seu assistente de IA**, os **custos** (planos, tokens, cobranças) são **seus**: o Myko Health não cobra por isso. Os limites e valores que o app mostra são **estimativas**; quem cobra é o provedor, então defina um limite de gasto lá também. A relação é **direta entre você e o provedor**, com os termos dele: o que você enviar passa a ser tratado por ele, em outro país (veja a [Política de privacidade](#privacidade));
+- **quando o app usa a IA por conta do controlador** (chave dele ou a IA da Cloudflare, para responder um pedido de treino ou estimar uma porção de comida), **você não paga nada**: o provedor é **operador do controlador** (empresa que trata os dados a pedido dele), e a Política diz quais podem ser e em que país tratam os dados;
 - um assistente conectado pode **ler** e, se você permitir, **registrar e alterar** dados da sua conta; a tela mostra o que ele vai poder antes de conectar. **Confira o que ele fizer** e revogue em Conta quando quiser;
 - se a sua chave vazar, cancele-a no provedor e remova-a do app;
 - as respostas da IA podem **errar**. Elas são sugestões, e valem o Aviso de saúde;
@@ -89,9 +88,11 @@ Quem participou pode receber o selo **"Fundador"**. O selo é **só um selo**: n
 
 ## 10. Suspensão do acesso
 
-> **Em destaque.** O controlador pode **suspender ou encerrar o seu acesso** em quatro casos: **uso indevido** (item 6); **risco** à segurança do app ou de outras pessoas; sinal de que a conta é de **menor de 18 anos**; ou **ordem de autoridade**. Quem informa menos de 18 anos nos Primeiros passos tem a conta **marcada para revisão** e **travada** até ela acabar: guardamos só essa marca, **sem a idade**.
+> **Em destaque.** O controlador pode **suspender ou encerrar o seu acesso** em quatro casos: **uso indevido** (item 6); **risco** à segurança do app ou de outras pessoas; sinal de que a conta é de **menor de 18 anos**; ou **ordem de autoridade**. Quem informa menos de 18 anos nos Primeiros passos tem a conta **marcada para revisão** e **travada** até ela acabar: guardamos a marca e a data em que a revisão abriu, **sem a idade**.
 
 - Dizemos o motivo, salvo se a lei ou a segurança não permitirem.
+- A revisão de idade é feita por uma pessoa; você pode perguntar como ela está pelo contato do item 16, e respondemos em até 15 dias. Se ficar claro que a conta é sua e você tem 18 anos ou mais, ela é liberada e a marca some. Se a conta for de menor, o controlador pode **apagá-la**.
+- Se o acesso for **encerrado**, você pode pedir uma cópia dos seus dados antes da eliminação, que segue o mesmo prazo de qualquer conta (Política, seção 8).
 - Mesmo com o acesso suspenso ou travado, você pode **receber os seus dados e apagar a conta**: pelo app, se a conta ainda abrir, ou pelo contato do item 16.
 - Foi engano (inclusive uma idade digitada errada)? **Conteste** pelo contato: analisamos e respondemos em até 15 dias.
 - Você também pode **sair quando quiser**, apagando a conta.
@@ -112,12 +113,12 @@ Se o projeto **continuar com novas condições**, publicamos novos Termos e voc�
 - **Guarde a sua cópia.** A cópia de segurança do app serve para recuperar o banco depois de uma falha, não para desfazer um engano seu, e **não inclui os arquivos de fotos e vídeos**: guarde os originais.
 - **Sem sinal**, parte do que você registra fica **no seu aparelho** até ser enviado. Tocar em **Sair**, limpar os dados do navegador ou perder o aparelho antes disso **perde** esses registros.
 - **Exportar:** você baixa seus dados, com os aceites e a medição detalhada, em um arquivo aberto (JSON), quando quiser, em Conta, Privacidade e dados. As **fotos e os vídeos não vêm no arquivo** (só os dados deles): peça-os pelo contato do item 16, e respondemos em até 15 dias.
-- **Apagar a conta:** você confirma com Face ID e digitando "apagar". As sessões abertas **caem** e a conta fica **bloqueada por 7 dias**: você pode entrar de novo, baixar seus dados e **desfazer**. Passados os 7 dias, apagamos tudo e **não há volta**. Os detalhes e prazos estão na [Política de privacidade](#privacidade).
+- **Apagar a conta:** você confirma com a sua passkey (Face ID ou digital), usada no último minuto, e digitando "apagar"; entrar com o Google ou com código de recuperação não basta. As sessões abertas **caem** e a conta fica **bloqueada por 7 dias**: você pode entrar de novo, baixar seus dados e **desfazer**. Passados os 7 dias, apagamos tudo, salvo o que uma obrigação legal ou ordem judicial mandar guardar, e **não há volta**. Os detalhes e prazos estão na [Política de privacidade](#privacidade).
 - Você também pode pedir escrevendo para o contato do item 16. Respondemos em até 15 dias. A Política explica o que vale para representante, morte ou incapacidade.
 
 ## 13. Aceite pelo app
 
-As partes **admitem como válido o aceite feito por clique** neste app, e que o registro dele serve como **prova** do aceite. O registro guarda **qual documento, qual versão, o código (hash) do texto e a data e hora**. Esse registro fica ligado à sua conta e é apagado quando a conta é apagada, como diz a Política.
+As partes **admitem como válido o aceite feito por clique** neste app, e que o registro dele serve como **prova** do aceite. O registro guarda **qual documento, qual versão, o código (hash) do texto e a data e hora**. Junto fica um **hash do IP** (nunca o IP puro). Isso **não impede você de contestar** o aceite. O registro fica ligado à sua conta e é apagado quando a conta é apagada, como diz a Política.
 
 ## 14. Mudanças nos Termos
 
@@ -129,7 +130,7 @@ Valem as **leis do Brasil**. Qualquer disputa pode ser levada ao foro do **seu d
 
 Se quiser, fale antes pelo contato: costuma ser o caminho mais rápido, mas **não é obrigatório**. Você também pode procurar os órgãos de defesa do consumidor e, sobre os seus dados, a ANPD.
 
-Se uma cláusula for considerada nula, **o restante continua valendo**, nos termos do Código de Defesa do Consumidor (art. 51, § 2º).
+Se uma cláusula for considerada nula, **o restante continua valendo**, nos termos do Código de Defesa do Consumidor (art. 51, § 2º), salvo se a falta dela trouxer ônus excessivo a uma das partes.
 
 ## 16. Contato
 

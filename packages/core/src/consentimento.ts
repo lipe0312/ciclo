@@ -20,6 +20,7 @@ export const OPERADORES_TRANSFERENCIA: readonly Operador[] = [
   { nome: "Google", pais: "Estados Unidos e outros países onde opera", para: "entrar com a conta Google", quando: "se_usar" },
   { nome: "Anthropic", pais: "Estados Unidos", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "OpenAI", pais: "Estados Unidos", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
+  { nome: "Google Gemini", pais: "Estados Unidos e outros países onde opera", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "OpenRouter", pais: "Estados Unidos (repassa ao modelo que você escolher)", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "DeepSeek", pais: "China", para: "a IA que você conectar ou usar no Chat", quando: "se_usar" },
   { nome: "Open Food Facts", pais: "França e Estados Unidos (a conferir)", para: "achar um alimento que a tabela local não tem (recebe só o texto do alimento)", quando: "se_usar" },
@@ -33,27 +34,27 @@ const operadoresDe = (...nomes: string[]): readonly Operador[] => OPERADORES_TRA
 export interface TextoLegal { doc: DocTextoLegal; versao: string; sha256: string; publicadoEm: string | null; resumo: readonly string[] }
 export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
   {
-    doc: "termos", versao: "2026-12-22", sha256: "65ee9b3e09d3b29b0aaabcf685c93c6a1f73836be4a81a9d2d0e8c8df171eff2", publicadoEm: null,
+    doc: "termos", versao: "2026-12-22", sha256: "ef7bce71cc89648b64c2afdaf3bd3e43f0d41a3305d1381905526d3cabe61974", publicadoEm: null,
     resumo: [
       "O Myko Health é um piloto gratuito e sem fins financeiros, em fase de teste, só para quem foi convidado e tem 18 anos ou mais.",
       "O app organiza e sugere a partir do que você informa. Ele não prescreve nem diagnostica, pode errar, e treinar tem risco: pare se não se sentir bem.",
-      "Nada aqui tira os seus direitos: a responsabilidade por dolo, culpa grave e os direitos do consumidor continuam valendo.",
+      "Nada aqui tira os seus direitos: a responsabilidade que a lei dá ao controlador, inclusive por dolo e culpa, e os seus direitos de consumidor continuam valendo.",
       "Você pode exportar seus dados e apagar a conta. O acesso pode ser suspenso por uso indevido ou risco, e o piloto pode mudar ou acabar, com aviso.",
       "Mudou o texto, você aceita de novo antes de continuar. Dúvidas: {{CONTATO}}.",
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-22", sha256: "c478d47feb1a57bb5113625f38a1b879c4d4ac4355e8fc62725a54a30d35fe10", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-22", sha256: "e973f4f73b8eba1746450534983d50c37a826a663c1f11b22be36275eb1e5c36", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
-      "Usamos a Cloudflare, que guarda dados fora do Brasil; por isso pedimos a sua autorização específica para essa transferência.",
-      "Você pode ver, baixar, corrigir e apagar seus dados no app, sem custo. Pelo contato, respondemos em até 15 dias.",
-      "Não pedimos CPF, RG, cartão do SUS nem endereço. Contato: {{CONTATO}}.",
+      "Usamos a Cloudflare, que guarda dados fora do Brasil, com a sua autorização. A IA é opcional e só recebe dados se você autorizar.",
+      "Medição: contamos, sem anúncio nem terceiros, quantas pessoas abrem o app e usam cada tela e botão; a medição detalhada só acontece se você aceitar.",
+      "Você pode ver, baixar, corrigir e apagar seus dados, sem custo, em até 15 dias pelo contato: {{CONTATO}}. Não pedimos CPF, RG, cartão do SUS nem endereço.",
     ],
   },
   {
-    doc: "saude", versao: "2026-12-22", sha256: "9ee6c1d94407409a911dd00cb22397bace6e1bd79e36d29c8385478a564e4d8e", publicadoEm: null,
+    doc: "saude", versao: "2026-12-22", sha256: "1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0", publicadoEm: null,
     resumo: [
       "O Myko Health organiza e sugere treino e hábitos com base no que você informa. Ele não substitui médico nem profissional de Educação Física, e pode errar.",
       "Antes de começar, converse com um médico e com um profissional de Educação Física.",
@@ -63,7 +64,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-22", sha256: "1d6ca3b6817aa82c8729f452648102e9c4a55b1aa3b6860bf61d852aa0c1a9aa", publicadoEm: null,
+    doc: "medicao", versao: "2026-12-22", sha256: "660418234d07bd404951fc917ccd9da0df67f6d8df5d387e6df7a709a284da9d", publicadoEm: null,
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
@@ -127,7 +128,7 @@ export const CATALOGO: Catalogo = {
   transferencia_google: { ...base, item: "transferencia_google", rotulo: "Enviar meus dados ao Google para entrar com a conta Google", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("Google"), aoLigar: "Ao escolher entrar com a conta Google" },
   transferencia_ia: { ...base, item: "transferencia_ia", rotulo: "Enviar meus dados à IA que eu conectar ou usar no Chat", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
-    operadores: operadoresDe("Anthropic", "OpenAI", "OpenRouter", "DeepSeek"), aoLigar: "Ao conectar uma IA ou usar o Chat" },
+    operadores: operadoresDe("Anthropic", "OpenAI", "Google Gemini", "OpenRouter", "DeepSeek"), aoLigar: "Ao conectar uma IA ou usar o Chat" },
   transferencia_off: { ...base, item: "transferencia_off", rotulo: "Enviar o texto do alimento ao Open Food Facts para achá-lo", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem" },
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
@@ -182,7 +183,7 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "saude_dados@2026-12-22": "5438bd8770cc134237a80cafb2b71f2b84c48f84b8879b0080f3812c8dfdd7af",
   "transferencia_internacional@2026-12-22": "b0cae4f8bffcde3c2cdb566a04b8628199d328ee4bb927e1fbc2662fc571ee0c",
   "transferencia_google@2026-12-22": "84160d5701d3da5cd7f0f996204cc39403eed21e7084b769ad506db095f7c27d",
-  "transferencia_ia@2026-12-22": "216e8d4c74f1e2b3ed33c2a937551eca81079a9597baf6e84d81f6a6bb33e437",
+  "transferencia_ia@2026-12-22": "57143163a925bdd1a4feef9f5e285396c7565ac3046d02eee40f14e80c724948",
   "transferencia_off@2026-12-22": "ac5910fad8be3d85c9ef54584230b6d76f038dc192eb141f9f652b824ed66e27",
   "transferencia_osm@2026-12-22": "e0e6e1d9683f96c70a2f3c76bd45d942659411fbdf4cb386bb332b8ff53a6206",
   "medicao_detalhada@2026-12-22": "b31d39641e0eb2823d6be629bba49a589eef2dfe7f8a5e089c32483d84225955", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)

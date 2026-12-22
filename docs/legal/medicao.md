@@ -25,7 +25,7 @@
 | Rascunho dos Primeiros passos, `ciclo:pp-rascunho` (saúde), e o passo onde você parou, `ciclo:pp` | Não perder respostas antes do envio |
 | Cópia do próprio app | Abrir mais rápido e sem sinal |
 
-Isso é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho**. Se a sessão só vencer, ou se a conta for apagada por outro aparelho, pode continuar até você sair ou limpar os dados do navegador. Em aparelho compartilhado, **toque em Sair**.
+Isso é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho**. Se a sessão só vencer, ou se a conta for apagada por outro aparelho, pode continuar até você sair ou limpar os dados do navegador. Em aparelho compartilhado, **toque em Sair com internet**.
 
 - **Cookie do login com Google (necessário, só nesse login):** chamado `__Host-ciclo-g`, guarda o estado do login por **10 minutos** e depois some. Só existe se você escolher entrar com o Google.
 - **Não há outro cookie.** Nenhum cookie de anúncio ou de terceiros.
@@ -34,16 +34,17 @@ Isso é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho*
 
 Para saber se o app funciona, contamos, **por dia**, quantas **pessoas** e quantas **vezes** usaram cada item de uma lista fechada: a **tela aberta** (só o nome da tela, como "Treino", sem número de treino nem data), alguns **botões** (como iniciar ou concluir o treino, trocar exercício, gerar a semana, abrir o Chat ou instalar o app). Também podemos contar se há **IA conectada** (sim ou não) e de onde veio a **semana gerada**. E guardamos **quantas pessoas abriram o app** no dia, calculado do último acesso.
 
-- **Primeiros passos:** contamos, **por semana** e **sem código de pessoa**, quantas vezes foi aberto cada passo que todo mundo vê, inclusive o de dores e o de corpo (só a abertura). **Nunca a resposta.** Os passos que só aparecem por causa de uma resposta ficam de fora, e o painel esconde números menores que 5. Toques em pular e voltar e o passo onde você parou só entram com a medição detalhada.
+- **Primeiros passos:** contamos, **por semana** e **sem código de pessoa**, quantas vezes foi aberto cada um destes passos: início, objetivo, onde você treina, rotina, experiência e resumo. **Nunca a resposta.** Os passos de dores e de corpo, e os que só aparecem por causa de uma resposta, **não são contados**. Este total é gravado mesmo quando é pequeno, e o painel esconde números e diferenças menores que 5.
 - **Durante o dia**, para não contar a mesma pessoa duas vezes, cada conta tem um **código próprio**, derivado dela e de um segredo do servidor. Esse código é **dado pseudonimizado** (LGPD art. 12): não traz o seu nome, mas ainda se liga à sua conta.
 - **Quando o dia fecha** (em até cerca de **25 horas**), sobram **só os dois números** (pessoas e vezes) e os códigos são **apagados**: a partir daí **não guardamos nada que ligue o número à sua conta**. As cópias de segurança do banco seguem o prazo da [Política de privacidade](#privacidade). Apagar a conta apaga também o código do dia.
-- Um item usado por **menos de 5 pessoas** no dia **nunca é gravado** com o nome dele: ou entra junto com outros itens pequenos numa linha "outros" (se juntos somarem 5 pessoas), ou é descartado.
-- **Telas de saúde não são medidas**: Comida, Corpo, Diário, dores e como você se vê ficam de fora, assim como botões como registrar dor ou comida. A única exceção é a abertura dos passos dos Primeiros passos, contada como acima.
+- Na contagem **por dia**, um item usado por **menos de 5 pessoas** **nunca é gravado** com o nome dele: ou entra junto com outros itens pequenos numa linha "outros" (se juntos somarem 5 pessoas), ou é descartado.
+- **Telas e passos de saúde não são medidos**: Comida, Corpo, Diário, dores e como você se vê ficam de fora, assim como botões como registrar dor ou comida.
+- **Quando começa:** a contagem só é ligada depois que este texto e a Política de privacidade forem publicados e aceitos de novo.
 - A contagem não depende de aceite e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
 
 ## 3. Medição detalhada: opcional
 
-Se **você aceitar**, o app registra também, **por dia e ligado a um código da sua conta**: **quais telas você abriu** (só o nome da tela), **quantas vezes** e **quantos segundos** ficou em cada uma. Nos Primeiros passos, também os toques em pular e voltar e o passo onde você parou, nunca a resposta. Os demais botões ficam só na contagem padrão. Regras:
+Se **você aceitar**, o app registra também, **por dia e ligado a um código da sua conta**: **quais telas você abriu** (só o nome da tela), **quantas vezes** e **quantos segundos** ficou em cada uma. Nos Primeiros passos, também os toques em pular e voltar e o passo onde você parou, nunca a resposta. Os demais botões ficam só na contagem padrão. Telas e passos de saúde também ficam de fora aqui: se você parou num passo de dores, de corpo ou que só aparece por causa de uma resposta, isso não é registrado. Regras:
 
 - **Está desligada até você aceitar.** Nada vem marcado, e "Agora não" é tão fácil quanto "Aceitar".
 - É **pseudonimizada**: os registros ficam ligados a um **código** gerado a partir da sua conta, não ao seu nome. **Isso não é anonimização**: o código identifica a sua conta e, por isso, **continua sendo dado pessoal**, e os seus direitos valem para ela.
@@ -61,13 +62,13 @@ Se você recusar a medição detalhada, **nada deixa de funcionar**. Não há "c
 
 - Cookie de sessão, cookie do login com Google e armazenamento necessário: **necessários ao serviço** que você pediu (execução do contrato, LGPD art. 7º, V). Veja a [Política de privacidade](#privacidade).
 - Preferência de aparência: guardada só no seu aparelho, a seu pedido (execução do contrato, art. 7º, V).
-- Medição padrão: **legítimo interesse** (art. 7º, IX), **com o registro das operações**, para saber se o app funciona. O código do dia é pseudonimizado e some quando o dia fecha. O controlador tem **acesso técnico ao banco** em que esses dados ficam.
+- Medição padrão: **legítimo interesse** (art. 7º, IX; a lei permite usar o dado sem pedir aceite, para um fim legítimo e com limites), **com o registro das operações**, para saber se o app funciona. O código do dia é pseudonimizado e some quando o dia fecha. O controlador tem **acesso técnico ao banco** em que esses dados ficam. Não concorda com a contagem padrão? Escreva para {{CONTATO}}: analisamos e respondemos em até 15 dias.
 - Medição detalhada: **consentimento** (art. 7º, I), que você pode retirar a qualquer momento.
 
 <!-- [advogado] Base legal da medição padrão (legítimo interesse, art. 7º, IX e art. 10) e a avaliação de legítimo interesse (LIA) a fazer; contagem por pessoa derivada de dado de saúde: docs/15 §6.5 e README, pergunta 15. -->
 
 ## 6. Histórico de versões
 
-- **2026-12-22:** a lista do que fica no aparelho passa a ser completa (inclusive o rascunho dos Primeiros passos, com dado de saúde) e diz quando é apagado; os Primeiros passos passam a ser contados por semana, sem código de pessoa, com botões e ponto de parada só na medição detalhada.
+- **2026-12-22:** a lista do que fica no aparelho passa a ser completa (inclusive o rascunho dos Primeiros passos, com dado de saúde) e diz quando é apagado; os passos dos Primeiros passos que não são de saúde passam a ser contados por semana, sem código de pessoa, com botões e ponto de parada só na medição detalhada; diz quando a contagem padrão começa e como reclamar dela.
 - **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia (pseudonimizado, apagado quando o dia fecha); grupos com menos de 5 pessoas nunca são gravados; telas e passos de saúde não são medidos; a base legal da medição padrão passa a ser o legítimo interesse.
 - **2026-12-12:** primeira versão deste texto para o piloto.

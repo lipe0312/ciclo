@@ -22,14 +22,20 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 
 | Caso | Risco | Cláusula | O app faz hoje (arquivo) | Lacuna |
 |---|---|---|---|---|
-| Menor de 18 | dado de criança ou adolescente | T2, T10; P2, P12 | Cadastro pede só a caixa 18+ (`core/cadastro.ts`); idade abaixo de 18 nos Primeiros passos mostra aviso e não é gravada, **sem travar** (`web/screens/primeiros-passos/index.tsx`) | **#565**: marca booleana, trava, exportar e apagar. Verificar idade de verdade não dá |
+| Menor de 18 | dado de criança ou adolescente | T2, T10; P2, P3, P12 | Cadastro pede só a caixa 18+ (`core/cadastro.ts`); idade abaixo de 18 nos Primeiros passos mostra aviso e não é gravada, **sem travar** (`web/screens/primeiros-passos/index.tsx`) | **#565**: marca, data no registro do administrador, trava, exportar e apagar. Verificar idade de verdade não dá |
 | Conta emprestada ou convite repassado | outra pessoa vê dado de saúde; termo aceito por quem não usa | T2; P9 | Convite de uso único, passkey, sessões e conexões revogáveis em Conta | O app não detecta quem está com o aparelho |
-| Aparelho compartilhado, perdido ou roubado | dado no navegador e sessão aberta | T2, T12; P6, P9; M1 | Sair e apagar limpam o navegador (`web/screens/conta/comum.tsx` `limparNavegador`); sessões encerráveis em Conta | Sessão vencida ou conta apagada por outro aparelho não limpa este. Sugestão: limpar no 401 (**sem issue**) |
+| Aparelho compartilhado, perdido ou roubado | dado no navegador e sessão aberta | T2, T12; P6, P9; M1 | Sair e apagar limpam o navegador (`web/screens/conta/comum.tsx` `limparNavegador`); **sem rede o Sair limpa o aparelho, mas a sessão não é encerrada no servidor** (`sair`); sessões encerráveis em Conta | Sair sem internet: **#626**. Sessão vencida ou conta apagada por outro aparelho não limpa este (**sem issue**) |
 | Perda de todos os meios de entrar | pessoa sem os dados | T2 | Códigos de recuperação; o dono gera novo link (`worker/auth-conta.ts`, `people/:id/reset`) | Prova de identidade é manual (**#623**) |
 | Foto ou vídeo de terceiro | imagem de quem não consentiu | T6; P2 | Só confere o tipo e o tamanho do arquivo; não reconhece pessoas | Depende de denúncia; retirada é manual |
 | Dado de terceiro em texto ou exame | dado alheio guardado | T6; P2 | Filtro de identificadores (`core/pii.ts`); falha às vezes | Filtro não garante |
-| Uso indevido ou risco | dano a outros ou ao app | T6, T10 | Limites e cotas; o reset derruba sessões e conexões, **mas as passkeys continuam** até o novo link ser usado | **Não há função de suspender conta** (**sem issue**) |
+| Uso indevido ou risco | dano a outros ou ao app | T6, T10 | Limites e cotas; o reset derruba sessões e conexões, **mas as passkeys continuam** até o novo link ser usado | **Não há função de suspender conta** (**sem issue**): bloqueia publicar (seção 6) |
 | Suspensão por engano | pessoa fica sem os dados | T10 | Não se aplica (não há suspensão) | Acesso aos dados de conta travada depende de **#617, #619, #620, #621** |
+| Convidado que nunca criou conta | nome e e-mail guardados sem ele saber | P2, P3, P6 | Limpeza 30 dias depois de vencer (`worker/auth-conta.ts`) | Sem aviso no convite (**sem issue**) |
+| Conta criada antes da v2 | dado de saúde guardado com aceite antigo, junto dos Termos | T14; P3, P13 | Com os itens novos em vigor, a escrita trava até aceitar; ler, exportar e apagar seguem (`core/consentimento.ts` `itensPendentes`). Hoje estão desligados | Ligar os itens ao publicar (seção 6) |
+| Retirar só um consentimento (saúde, IA, medição) | revogar mais difícil que aceitar | P5, P7; M3 | O servidor revoga o que é revogável (`core/consentimento.ts`); não há tela | Meus consentimentos: **#378** |
+| Projeto muda de responsável (empresa, venda) | dado de saúde passa a outro controlador | T1 | Nada | Só com aviso e novo aceite |
+| Crise emocional escrita em nota, humor ou Chat | pessoa achar que alguém lê e socorre | S4 | Nada acompanha o que é escrito em tempo real | Só aviso (CVV 188, conferido em gov.br em 2026-12-22) |
+| Dado de conta copiado para o ambiente de testes | uso fora da finalidade | registro das operações | Espelho só com a marca da conta e token (`worker/espelho-semanal.ts`); a administração pode marcar outra conta de treino | Recomendação pendente: só a conta do dono; se abrir a convidado, aceite próprio |
 
 ## 3. Dados, disponibilidade e segurança
 
@@ -47,30 +53,49 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 
 | Caso | Risco | Cláusula | O app faz hoje (arquivo) | Lacuna |
 |---|---|---|---|---|
-| IA conectada (assistente) | lê e altera dados; dado sai do país | T7; P4, P5 | OAuth mostra os escopos antes do Face ID (`worker/oauth.ts`); revogar em Conta | **Não há tela de autorização de transferência para IA** (`transferencia_ia` existe no core, desligada; **sem issue**). P5 promete essa autorização: bloqueia a publicação |
-| IA com chave do controlador | dado vai ao provedor sem a pessoa escolher | P4, P5; T7 | Porção: Workers AI, Anthropic ou OpenAI se configurados (`worker/porcao-ia.ts`), pelo Chat ou assistente (`worker/mcp-comida.ts`); caixa: `worker/cerebro.ts`. **Não conferem o aceite** (só as rotinas, `worker/consent.ts` `consentiuEnvioIa`) | Checar o aceite nesses dois caminhos ou não definir as chaves (**sem issue**) |
+| IA conectada (assistente) | lê e altera dados; dado sai do país | T7; P4, P5 | OAuth mostra os escopos antes do Face ID (`worker/oauth.ts`); revogar em Conta | **Não há tela de autorização de transferência para IA** (`transferencia_ia` existe no core, desligada): **#625**. P5 promete essa autorização |
+| IA com chave do controlador | dado vai ao provedor sem a pessoa escolher | P4, P5; T7 | Porção: **Workers AI (sem chave, basta o binding)**, Anthropic ou OpenAI (`worker/porcao-ia.ts`), pelo Chat ou assistente (`worker/mcp-comida.ts`); pedidos de treino: OpenAI (`worker/cerebro.ts`). **Não conferem o aceite** (só as rotinas, `worker/consent.ts` `consentiuEnvioIa`) | **#625**: conferir o aceite em todo caminho, inclusive Workers AI. Só tirar as chaves não basta |
 | Chave própria e custos | cobrança inesperada; chave vazada | T7 | Chave cifrada, teto e estimativa (`worker/chaves.ts`) | Estimativa pode divergir da fatura |
 | Chave grátis (Gemini, OpenRouter) | provedor usa dado de saúde | P4 | Avisa ao cadastrar (`core/chaves.ts` `avisoChaveGratis`) | Fora do controle do app |
-| Open Food Facts, mapa e voz | texto, IP ou áudio a terceiro | P4, P5 | Nome do alimento sem filtro (`worker/porcao-ia.ts` `buscarAlimento`); mapa (`web/screens/academias/mapa.tsx`); voz do navegador (`web/lib/voz/index.tsx`); Whisper desligado (`wrangler.jsonc`) | Sem aviso na hora do uso (itens `transferencia_off` e `transferencia_osm` sem tela, **sem issue**) |
+| Open Food Facts, mapa e voz | texto, IP ou áudio a terceiro | P4, P5 | Nome do alimento sem filtro (`worker/porcao-ia.ts` `buscarAlimento`); mapa (`web/screens/academias/mapa.tsx`); voz do navegador (`web/lib/voz/index.tsx`); Whisper desligado (`wrangler.jsonc`) | Sem autorização antes do uso: **#625**, que precisa **incluir a voz do navegador** (hoje a issue cita IA, Open Food Facts e mapa). Países a confirmar |
 
 ## 5. Fim da relação, representação e disputa
 
 | Caso | Risco | Cláusula | O app faz hoje (arquivo) | Lacuna |
 |---|---|---|---|---|
-| Apagar a conta | apagar sem querer ou sobrar dado | T12; P7, P8 | Na main: **imediato e sem volta** (`worker/api.ts`, `worker/db.ts` `deleteAccount`). **#616** (pronta, fora da main): vira pedido com 7 dias e as sessões caem; nada é executado até a #618 | Bloqueio na carência **#617**, execução **#618**, entrar de novo e código **#620**; por categoria e telas: **#619** |
+| Apagar a conta | apagar sem querer ou sobrar dado | T12; P7, P8 | Na main: **imediato e sem volta** (`worker/api.ts`, `worker/db.ts` `deleteAccount`). **#616** (pronta, fora da main): vira pedido com 7 dias, passkey dos últimos 60 s e as sessões caem; nada é executado até a #618 | Bloqueio na carência **#617**, execução **#618** (inclui tirar a ligação com a conta apagada do `admin_log.alvo`, que hoje fica), entrar de novo e código **#620**; por categoria e telas: **#619** |
 | Exportar e corrigir | não conseguir exercer o direito | T12; P7 | Na main: exporta em JSON, sem arquivos de mídia, e edita na tela | Aceites com versão e hash, medição detalhada e histórico errado: **#622** (em correção). Fotos e vídeos seguem pelo canal, em até 15 dias |
 | Pedido pelo canal | pessoa sem acesso | T10, T12; P7 | Só o e-mail na tela da Política | **#621** e **#623**; definir `CONTATO_EMAIL` |
 | Encerramento do piloto | perda sem aviso | T11; P6 | Sem aviso automático e sem rotina de inatividade | Aviso e apagamento de conta parada são manuais |
 | Morte ou incapacidade da pessoa | família sem caminho; dado parado | P7 | Nada automático | Análise caso a caso [advogado] |
 | Morte ou incapacidade do controlador | app para sem aviso; dado fica na Cloudflare sem responsável | T11 | Nada | **Nenhum texto resolve**: falta quem assuma (decisão do dono) |
-| Medição de uso | dado coletado sem saber | M2, M3; P3 | Na main: servidor pronto (`worker/uso.ts`), o app não envia | Coletor, Meus consentimentos e Medição e cookies: **#378** (em revisão). Com ela, `conectar_ia`, `semana_gerada` e `primeiros_passos` **ainda não** são emitidos (M2 diz "podemos"); Primeiros passos por semana: **#483** |
+| Medição de uso | dado coletado sem saber | M2, M3, M5; P3 | Na main: servidor pronto (`worker/uso.ts`), o app não envia | Coletor, Meus consentimentos e Medição e cookies: **#378** (em revisão). Com ela, `conectar_ia`, `semana_gerada` e `primeiros_passos` **ainda não** são emitidos (M2 diz "podemos"); Primeiros passos por semana: **#483** |
 | Disputa | foro, prova e cláusula abusiva | T5, T13, T15 | Aceite dos Termos selado com hash (`core/consentimento.ts`); demais textos sem `publicadoEm` | Publicar; base da MP 2.200-2/2001 [advogado] |
 
 ## 6. O que ainda impede publicar
 
-1. Funções: **#378**, **#483**, **#565**, **#616** a **#622**.
-2. Sem issue: tela de autorização de transferência para IA (e conferir o aceite nos caminhos com chave do controlador).
-3. Manual do dono: `CONTATO_EMAIL`, plano do D1, quais chaves de IA estão definidas em produção, runbook (**#623**).
+1. Funções: **#378**, **#483** (sem os passos de dores e de corpo no nível agregado: a issue ainda os lista), **#565**, **#616** a **#622**, **#626**.
+2. **#625**: nenhum envio a provedor de IA (inclusive Workers AI), Open Food Facts ou mapa sem o aceite daquele operador; incluir a voz do navegador.
+3. Pôr em vigor, em telas e caixas próprias: `aviso_saude`, `saude_dados` e `transferencia_internacional`; `medicao_detalhada` como opcional. Enquanto a saúde for aceita junto dos Termos, **não publicar**.
+4. Procedimento de suspensão por abuso (os Termos, item 10, prometem) e de aviso de conta parada (**sem issue**).
+5. Medição padrão (checklist itens 1 e 2): "iniciar" e "concluir treino" ficam ligados ao código do dia por legítimo interesse, e o art. 11 não prevê essa base para dado de saúde; docs/15 §6.5 pedia aceite. Passar para a detalhada ou contar sem código, e **fazer a avaliação de legítimo interesse (LIA)** antes de publicar.
+6. Manual do dono: `CONTATO_EMAIL`, plano do D1, runbook (**#623**) e as decisões abaixo.
+
+### Decisão do dono antes de publicar
+
+Os textos valem sem o número; o valor entra neles quando decidido.
+
+| Assunto | Recomendação |
+|---|---|
+| Prazo da revisão de idade (T10, P12) | decidir em 7 dias, concluir em no máximo 15 |
+| Prazo para pedir cópia depois de acesso encerrado | dentro dos 7 dias de carência, sem um segundo prazo de eliminação |
+| Guarda dos registros de funcionamento, N dias (P6) | conferir o prazo do plano da Cloudflare e escrever esse número; não ligar exportação de log |
+| Provedor de IA com chave do controlador em produção (P4) | dizer o nome e o caminho; se nenhum, escrever que o app não usa |
+| Países do Open Food Facts, OpenStreetMap e voz (P5) | confirmar na política de cada um antes de publicar |
+| Espelho no ambiente de testes | só a conta do próprio dono |
+| 48 h mínimas para desfazer pedido pelo canal (P7, provisório) | manter |
+| Quem assume se o dono ficar impedido (T11) | nomear alguém no runbook |
+| Questionário de aptidão (PAR-Q, docs/15 §6.2) | decidir se entra no app |
 
 ## Histórico
 - 2026-12-22: primeira versão (#624).

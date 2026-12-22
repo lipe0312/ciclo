@@ -22,7 +22,7 @@ Myko Health, app de treino, comida e acompanhamento, **só por convite, 18+**, a
 | 11 | Menor de idade entrar | Convite pessoal e caixa 18+ no cadastro (a data de nascimento é opcional); idade abaixo de 18 nos Primeiros passos hoje **só mostra aviso**; marca e trava são a **#565**; suspensão é manual (não há função) | Política seção 12, Termos item 10, [matriz](matriz-de-casos.md) |
 | 12 | Tratamento de IA induzir decisão de saúde | Sugestão **organiza e propõe**, não diagnostica; Aviso de saúde próprio, aceito à parte; o resumo de exame é informativo | `saude.md` |
 | 13 | Lesão por treino sugerido ou ajuste por dor | Aviso de saúde, risco em destaque nos Termos, exercícios da região dolorida saem do treino; **gestação e doença não mudam o treino** e não há triagem | Termos itens 4 e 5, `saude.md` |
-| 14 | Dado ir a provedor de IA sem aceite | Só as rotinas conferem o aceite; porção e caixa com chave do controlador **não conferem**, e a tela de autorização **não existe** | [matriz](matriz-de-casos.md) seção 4 |
+| 14 | Dado ir a provedor de IA sem aceite | Só as rotinas conferem o aceite; porção (inclusive Workers AI) e pedidos de treino por conta do controlador **não conferem**, e a tela de autorização **não existe** (#625) | [matriz](matriz-de-casos.md) seção 4 |
 | 15 | Saúde exposta no navegador | Sair e apagar limpam o aparelho; sessão vencida não limpa; sem cifra local | Medição seção 1 |
 
 ## 3. Risco residual (o que sobra, dito sem enfeite)
