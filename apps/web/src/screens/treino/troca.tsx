@@ -1,23 +1,46 @@
 // #74 Folha Trocar: só a mesma subparte; "outra parte do músculo" com aviso (a semana repõe).
 // #125 a lista é a do banco fixo (C.alternativas), a mesma do Detalhe e do ciclo_treino_trocar, com o motivo de cada troca.
+// #636 vale também com o treino rodando (regra no core: `trocarNaSessao`), com o que a pessoa já fez primeiro.
 import { useState } from "preact/hooks";
+import { trocarNaSessao } from "@ciclo/core/sessao-dia";
 import { C, S, commit } from "../../lib/store/index.ts";
-import { EXB, activePlan, dayInput, gymById, mName, profileChanged } from "../../lib/store/regras.ts";
+import { EXB, activePlan, dayInput, gymById, jaFeitos, mName, profileChanged } from "../../lib/store/regras.ts";
+import { send } from "../../lib/api/index.ts";
 import { SheetHead, closeSheet } from "../../lib/folha/index.tsx";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { SemFoto } from "../../lib/sem-foto/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import "./folhas.css";
+import { goEx, loadRefs, running } from "./sessao.ts";
+import { desfazerNaoFiz } from "./sessao-tirar.ts";
 
+/** #636 A troca na sessão aberta: aplica a regra do core, leva para o exercício novo e guarda o plano no servidor. */
+function trocarNoTreino(idx: number, novo: C.PlanItem): boolean {
+  const s = S.session, velho = s.plan.items[idx].exerciseId;
+  s.plan.doDia ??= S.ui.treinoVisto ?? C.assinaturaTreino(s.plan); // #122 sem isto o treino do dia desfaria a troca
+  const r = trocarNaSessao(s, idx, novo);
+  if (!r) return false;
+  if (s.skipped[velho]) desfazerNaoFiz(velho);
+  S.session = r.sessao;
+  if (location.hash.startsWith("#treino/ativo/")) goEx(r.idx);
+  void send("PUT", `/api/sessions/${encodeURIComponent(s.id)}/plan`, { plan: r.sessao.plan })
+    .catch(() => toast("A troca não foi salva no servidor: vale só neste aparelho", "erro"));
+  void loadRefs(); // o "último treino" do exercício novo
+  return true;
+}
 /** #74 `outra`: troca para outra parte do músculo. Só vale hoje (não fixa "sempre"); a semana repõe a parte que saiu. */
 function pickSwap(idx: number, to: string, scope: "hoje" | "sempre", outra = false) {
   const plan = activePlan(), it = plan.items[idx], ex = EXB[to];
-  if (scope === "sempre" && !outra) { S.profile.pinned[it.muscle] = to; profileChanged(); }
-  const troca = () => { plan.items[idx] = { ...it, exerciseId: to, nm: ex.nm, kind: ex.kind, reps: ex.r, rest: ex.rest, alts: it.alts.filter((x) => x !== to).concat(it.exerciseId) }; };
-  if (S.session && !S.session.finishedAt) troca();
-  else if (outra) { troca(); S.ui.locked = true; S.ui.planSource = "manual"; } // outro músculo: o "fixar por músculo" não serve
-  else { S.ui.swapsToday[it.muscle] = to; S.ui.locked = false; }
+  const { personalizado: _p, manual: _m, ...base } = it;
+  const novo: C.PlanItem = { ...base, exerciseId: to, nm: ex.nm, muscle: ex.m, kind: ex.kind, reps: ex.r, rest: ex.rest, alts: it.alts?.filter((x) => x !== to).concat(it.exerciseId) ?? [it.exerciseId] };
+  const troca = () => { plan.items[idx] = novo; };
+  if (running() && !trocarNoTreino(idx, novo)) return toast("Este exercício já está completo");
+  if (scope === "sempre" && !outra) { S.profile.pinned[it.muscle] = to; profileChanged(); } // #636 só fixa o que valeu
+  if (!running()) {
+    if (outra) { troca(); S.ui.locked = true; S.ui.planSource = "manual"; } // outro músculo: o "fixar por músculo" não serve
+    else { S.ui.swapsToday[it.muscle] = to; S.ui.locked = false; }
+  }
   closeSheet(); commit(); toast(scope === "sempre" ? "Trocado no plano (sempre)" : outra ? "Trocado só hoje · a semana repõe a parte que saiu" : "Trocado só hoje");
 }
 /** Bolinhas de eficiência (●●○) com o número escrito para leitor de tela. */
@@ -36,8 +59,11 @@ export function Swap({ idx }: { idx: number }) {
   const [outra, setOutra] = useState(false), [escopo, setEscopo] = useState<"hoje" | "sempre">("hoje");
   const plan = activePlan(), it = plan.items[idx];
   if (!it) return null;
+  const logs = running() ? S.session.logs[it.exerciseId] ?? [] : [];
+  if (running() && (it as C.PlanItem & { trocado?: boolean }).trocado || logs.length >= it.sets && logs.every((l: { done: boolean }) => l.done))
+    return <><SheetHead kicker="Trocar" title={it.nm} /><Dica estado="feito" texto role="status" cls="dica-bloco">Este exercício já está completo hoje.</Dica></>;
   const gym = gymById(S.session?.gymId ?? S.ui.gymId), nomeLugar = gym?.name ?? "peso corporal"; // #79 sem academia
-  const alt = C.alternativas(it.exerciseId, dayInput());
+  const alt = C.opcoesDeTroca(it, { noPlano: plan.items.map((x) => x.exerciseId), feitos: jaFeitos() }, dayInput({ ...S.ui, gymId: (running() ? S.session.gymId : null) ?? S.ui.gymId }));
   const parteNm = alt.parte ? C.SUB_MUSCLES[alt.parte].nm : mName(it.muscle);
   return <><SheetHead kicker={`Trocar · ${parteNm}`} title={it.nm} />
     {!outra && <><Seg cls="troca-escopo" label="Vale para" opts={[["hoje", "Só hoje"], ["sempre", "Sempre"]] as ["hoje" | "sempre", string][]} value={escopo} onPick={setEscopo} />

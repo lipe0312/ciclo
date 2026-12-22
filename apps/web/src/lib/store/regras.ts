@@ -29,6 +29,8 @@ export function dayInput(ui = S.ui, extraPains: any[] = []): C.DayInput {
     formato: C.formatoDe(ui.format), // #125 superséries = preferir pares
   };
 }
+/** #636 O que a pessoa já fez no app (qualquer academia): na troca vem primeiro, junto do "Meu treino atual". */
+export const jaFeitos = (): string[] => [...new Set([S.history, S.historyRecent, S.historyGym, S.past].flatMap((h) => Object.keys(h)))];
 export function computePlan(force = false): C.DayPlan {
   if (S.session && !S.session.finishedAt) return S.session.plan;
   if (S.ui.locked && S.plan && !force) return S.plan;

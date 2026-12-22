@@ -11,6 +11,9 @@ import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
 const WEB = join(import.meta.dirname, "..");
 instalarNavegador("#treino");
+// #636 a folha Trocar usa a sessão: o relógio dela (setInterval em sessao.ts) não pode segurar o processo do teste
+const si = globalThis.setInterval;
+(globalThis as any).setInterval = (f: () => void, ms: number) => { const t = si(f, ms); (t as any).unref?.(); return t; };
 (globalThis as any).fetch = async () => Response.json({ ok: true });
 
 let M: any;

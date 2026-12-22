@@ -33,10 +33,11 @@ export function fmtClock(ms: number): string {
 }
 
 // ---------- modo treino: progresso, posição e descanso (puro; o app guarda o estado) ----------
-export interface PlanLite { exerciseId: string; sets: number }
+export interface PlanLite { exerciseId: string; sets: number; trocado?: boolean }
 type LogLite = { done: boolean };
 const doneCount = (l?: LogLite[]) => (l ?? []).filter((x) => x.done).length;
-const planned = (it: PlanLite, l?: LogLite[]) => Math.max(it.sets, l?.length ?? 0);
+/** #636 De quem foi trocado só contam as feitas: a série desfeita no meio (a posição fica) já foi para o exercício novo. */
+const planned = (it: PlanLite, l?: LogLite[]) => (it.trocado ? doneCount(l) : Math.max(it.sets, l?.length ?? 0));
 
 /** "3 de 8 exercícios · 11/24 séries". Pulado ("não fiz") conta como resolvido e sai do total de séries. */
 export function sessionProgress(items: PlanLite[], logs: Record<string, LogLite[] | undefined>, skipped: Record<string, unknown>) {
@@ -59,6 +60,13 @@ export function nextPending(items: PlanLite[], logs: Record<string, LogLite[] | 
     if (doneCount(logs[it.exerciseId]) < planned(it, logs[it.exerciseId])) return i;
   }
   return -1;
+}
+/** #636 Concluiu a última série do exercício `i`? Então para onde o treino avança sozinho (o próximo pendente, dando a volta).
+ *  -1 = fica onde está: ainda falta série nele, ou não sobrou pendente (vale o Terminar). */
+export function proximoAoConcluir(items: PlanLite[], logs: Record<string, LogLite[] | undefined>, skipped: Record<string, unknown>, i: number): number {
+  const it = items[i];
+  if (!it || doneCount(logs[it.exerciseId]) < planned(it, logs[it.exerciseId])) return -1;
+  return nextPending(items, logs, skipped, i, true);
 }
 /** Índice da 1ª série não concluída (-1 = todas feitas; lista inexistente = 0). */
 export const nextSetIndex = (l?: LogLite[]) => (l ? l.findIndex((x) => !x.done) : 0);
@@ -86,8 +94,10 @@ export function resumoFundo(s: SessaoFundo, now: number): ResumoFundo {
   const logs = (it && s.logs[it.exerciseId]) || [], series = Math.max(it?.sets ?? 0, logs.length), feitas = logs.filter((l) => l.done).length;
   const k = logs.length ? logs.findIndex((l) => !l.done) : 0, serie = k < 0 || feitas >= series ? null : (k < 0 ? feitas : k) + 1;
   const r = s.rest ?? null, descansoMs = r ? restLeftMs(r, now) : null, pausado = !!r && r.pausa != null;
-  return { exercicio: it?.nm ?? "", serie, series, tempoMs: tempoDeTreino(s.startedAt, now), descansoMs, descansoAcabou: descansoMs === 0 && !pausado, pausado };
+  return { exercicio: it?.nm ?? "", serie, series, tempoMs: tempoDeTreino(s.startedAt, now), descansoMs, descansoAcabou: descansoAcabou(r, now), pausado };
 }
+/** #636 O descanso zerou. O aviso fica até a pessoa registrar a próxima série (começa outro descanso) ou tocar: não vence sozinho. */
+export const descansoAcabou = (r: Rest | null | undefined, now: number) => !!r && r.pausa == null && restLeftMs(r, now) <= 0;
 /** +15/−15 s. Zerou = null (descanso acabou). Vencido + positivo recomeça de agora. Pausado mexe no que está congelado. */
 export function adjustRest(r: Rest, deltaMs: number, now: number): Rest | null {
   if (r.pausa != null) { const pausa = r.pausa + deltaMs; return pausa <= 0 ? null : { ...r, until: now + pausa, fired: false, pausa, total: Math.max(r.total ?? 0, pausa) }; }

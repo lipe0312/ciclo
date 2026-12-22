@@ -109,7 +109,7 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 | Evolução: lista + "Ver no mapa" | Lista por músculo; tocar abre página de detalhe | `design/decisao-componentes.md` §5 |
 | Profundidade e fluidez | Vidro só na camada de controle; duas alturas de sombra | `design/decisao-componentes.md` §2.9, §11 |
 | e1RM ao vivo, recorde oculto | Só aparece ao passar o recorde; 1 kg × 1 rep não conta | `design/decisao-componentes.md` §2.5 |
-| Descanso: anel | Esvazia no palco; "Vai!" no fim; sem vibrar na web | `design/decisao-componentes.md` §2.7 |
+| Descanso: anel | Esvazia no palco; no fim sai e fica "Descanso acabou" (linha leve com ponto pulsando, na área do descanso e no topo da lista, até o toque ou a próxima série; sem pulso com reduzir movimento, sem repetir no Econômico); sem vibrar na web (#636) | `design/decisao-componentes.md` §2.7 |
 | Ícones: Lucide 1,8 | Solto ou dentro de botão; proibida caixinha colorida | `design/decisao-componentes.md` §2.8 |
 | Menu do computador retrátil | Recolhe para ícones; aberto a partir de 1100 px | `design/decisao-componentes.md` §12.2 |
 | Sem espaço vazio | Grade pela largura do contêiner; 390 a 1920 px | `design/decisao-componentes.md` §12.1 |
