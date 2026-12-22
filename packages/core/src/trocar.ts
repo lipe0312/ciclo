@@ -44,6 +44,15 @@ export function alternativas(exId: string, ctx: AltCtx): Alternativas {
   return { parte, mesmaParte, outraParte: regra.outraParte, semAparelho: [...semAparelho, ...regra.semAparelho.filter((e) => !noBanco.has(e.id))] };
 }
 
+/** #636 A folha Trocar (e o Detalhe): a lista de `alternativas` com o que a pessoa já fez no app somado ao "já faz" do cadastro,
+ *  sem o que já está no treino (dois itens iguais dividiriam as séries). Fora do catálogo (cus_, "meu"): vale o músculo do item. */
+export function opcoesDeTroca(it: { exerciseId: string; muscle: MuscleId }, o: { noPlano: readonly string[]; feitos: readonly string[] }, ctx: AltCtx): Alternativas {
+  const c = { ...ctx, familiar: [...(ctx.familiar ?? []), ...o.feitos] };
+  const alt = EXERCISE_BY_ID[it.exerciseId] ? alternativas(it.exerciseId, c) : alternativasDoMusculo(it.muscle, c);
+  const fora = new Set(o.noPlano), livre = (a: Alternativa) => !fora.has(a.ex.id);
+  return { parte: alt.parte, mesmaParte: alt.mesmaParte.filter(livre), outraParte: alt.outraParte.filter(livre), semAparelho: alt.semAparelho.filter((e) => !fora.has(e.id)) };
+}
+
 /** IDs da lista "mesma parte", na ordem: o que o Detalhe e a folha Trocar mostram. */
 export const idsAlternativas = (exId: string, ctx: AltCtx) => alternativas(exId, ctx).mesmaParte.map((a) => a.ex.id);
 

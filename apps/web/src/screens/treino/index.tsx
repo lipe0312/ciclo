@@ -155,6 +155,7 @@ function Hoje() {
       <div class="row wrapx" style="gap:8px;margin-top:12px"><Botao onClick={() => abrirCorrigir(s.id)}><Icon id="edit" />Corrigir séries</Botao>
         <Botao onClick={() => { S.session = null; commit(); }}>Treinar de novo hoje</Botao></div></>;
   }
+  const vez = run ? C.nextPending(plan.items.map((x) => ({ exerciseId: x.exerciseId, sets: x.sets })), s.logs, s.skipped, curIdx()) : -1; // #636 "vai"
   const pend = S.edits.filter((e) => e.review === "pendente");
   const lugar = S.gyms.length ? gymById(s?.gymId ?? S.ui.gymId)?.name : "peso corporal";
   return <>
@@ -168,7 +169,7 @@ function Hoje() {
     {!run && <Dica estado="info" texto role="note" cls="dica-bloco">O treino abre em tela cheia: dá para sair, ver a comida ou falar com o Chat e voltar ao mesmo ponto. O dia conta como <b>feito</b> quando você toca em <b>Terminar</b>; começou sem querer? Cancele no <b>⋯</b>. Esqueceu de terminar? Fecha sozinho em <b>2 h</b> com o que foi registrado.</Dica>}
     <div class="grid dash"><div class="stack">
       {plan.prehab.length > 0 && <Cartao><p class="kicker">Aquecimento · fortalecimento pela dor marcada</p>{plan.prehab.map((p) => <div class="row" key={p.exerciseId} style="margin-top:8px"><SemFoto size={48} /><div><b>{p.nm}</b><p class="small sub">2 × {p.reps[0]}–{p.reps[1]}, leve</p></div></div>)}</Cartao>}
-      {plan.items.length ? plan.items.map((it, i) => <CardDia key={it.exerciseId + i} it={it} idx={i} run={run} />) : <Cartao><p class="sub">Nada para hoje com esses aparelhos.</p></Cartao>}</div>
+      {plan.items.length ? plan.items.map((it, i) => <CardDia key={it.exerciseId + i} it={it} idx={i} run={run} vai={i === vez} />) : <Cartao><p class="sub">Nada para hoje com esses aparelhos.</p></Cartao>}</div>
       <div class="stack"><CardioHoje /><MeuTreinoAtual /><Cartao><h2>Como foi montado</h2><ul class="small" style="padding-left:18px;margin:10px 0 0;display:grid;gap:6px">{plan.why.map((w, i) => <li key={i}>{w}</li>)}
         <li>Só aparelhos de {lugar}; trocas já vêm calculadas (sem gastar o Chat).</li></ul></Cartao>
         {C.MIDIA_APARELHO_ATIVA && <Cartao><h2>Mídia da sua academia</h2><p class="small sub" style="margin-top:4px">Grave 10–15 s mostrando a regulagem (pino, banco, pegada). Fica ligada ao exercício e ao aparelho; aparece nas próximas vezes e nas trocas.</p></Cartao>}
@@ -194,7 +195,7 @@ function MeuTreinoAtual() {
 
 /** #429 Cartão do exercício do dia (D-02 §6): o cartão inteiro é o toque (com o treino rodando, abre o exercício no modo treino; antes,
  *  o "Como fazer"); Trocar, Editar, Fazer junto e Como fazer ficam no ⋯ do cartão. Selos (supersérie, seu, personalizado) como dica. */
-function CardDia({ it, idx, run }: { it: C.PlanItem; idx: number; run: boolean }) {
+function CardDia({ it, idx, run, vai }: { it: C.PlanItem; idx: number; run: boolean; vai: boolean }) {
   const cat = C.CATALOG_BY_ID[it.exerciseId], sg = suggestFor(it), skipped = S.session?.skipped?.[it.exerciseId];
   const logs = S.session?.logs?.[it.exerciseId] ?? [], d = logs.filter((l: { done: boolean }) => l.done).length;
   const alvo = run ? href("treino", ["ativo", String(idx)]) : cat ? href("treino", ["exercicio", it.exerciseId]) : undefined;
@@ -204,7 +205,7 @@ function CardDia({ it, idx, run }: { it: C.PlanItem; idx: number; run: boolean }
       <span class="cd-mini"><SemFoto size={36} /></span>
       <span class="cd-txt"><b>{it.nm}</b>
         <span class="small sub num">{it.sets} × {it.reps[0]}–{it.reps[1]} · {mName(it.muscle)}{sg.kg ? <> · <b class="cd-kg">{fmt(sg.kg, 1)} kg × {sg.reps}</b></> : null}</span>
-        {estado && <span class="small num">{estado}</span>}
+        {estado && <span class="small num">{estado}{vai && <> <Dica estado="falta" as="span" cls="b-vai">vai</Dica></>}</span>}
         {(it.par || it.manual || it.personalizado) && <span class="cd-selos">{it.par && <Dica estado="info" as="span">supersérie {it.par}</Dica>}{it.manual && <Dica estado="atencao" as="span">seu · em revisão</Dica>}{it.personalizado && <SeloPersonalizado />}</span>}</span>
     </Cartao>
     <BotaoIcone cls="cd-mais" rotulo={`Opções de ${it.nm}`} icone="more" onClick={() => openOpcoesDia(idx)} /></div>;

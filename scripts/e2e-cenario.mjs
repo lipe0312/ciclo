@@ -1917,11 +1917,43 @@ async function treinoCartao(c) {
     await c.ev("document.querySelector('.passo .pb[aria-label^=\"Menos 2\"]').click()");
     ok(await c.esperar("!document.querySelector('.pr-selo')", 3000), "voltar a 60 não tirou o selo");
   }, c);
-  await passo("Trocar leva a outro exercício da sessão", async () => {
+  const titulo = "(document.querySelector('.b-tit h2')?.innerText ?? '')";
+  const planoNoServidor = () => c.ev(`fetch('/api/sessions/${sid}').then((r) => r.json()).then((j) => j.plan.items.map((x) => x.exerciseId))`);
+  await passo("#636 Trocar no exercício aberto: um toque abre as alternativas; a troca entra na sessão e no servidor", async () => {
+    await c.clicar("Voltar à lista do treino");
+    ok(await c.esperar("document.querySelectorAll('.b-card').length === 2 && !document.querySelector('.b-aberto')", 6000), "não voltou à lista");
+    await c.ev("document.querySelector('.b-card[data-i=\"1\"]').click()");
+    ok(await c.esperar(`${titulo}.includes('Remada')`, 6000), "a Remada não abriu");
     await c.clicar("Trocar exercício");
-    ok(await c.esperar("!!document.querySelector('.sheet.open .tr-lista')", 4000), "a sheet Trocar não abriu");
-    await c.clicar("Remada curvada com barra", ".sheet");
-    ok(await c.esperar("(document.querySelector('.b-tit h2')?.innerText ?? '').includes('Remada')", 6000), "o cartão não mostrou a Remada");
+    ok(await c.esperar("document.querySelectorAll('.sheet.open .alt').length > 0", 6000), "a folha de troca não trouxe alternativas");
+    const escolha = await c.ev("(() => { const a = [...document.querySelectorAll('.sheet .alt')].find((x) => !x.querySelector('button').disabled && x.querySelector('button').getAttribute('aria-disabled') !== 'true'); a.setAttribute('data-e2e', ''); return a.querySelector('h3').innerText; })()");
+    await c.ev("document.querySelector('.sheet .alt[data-e2e] button').click()");
+    ok(await c.esperar(`${titulo} === ${JSON.stringify(escolha)} && !document.querySelector('.sheet.open')`, 6000), `o cartão não mostrou ${escolha}: ${await c.ev(titulo)}`);
+    const fim = Date.now() + 6000; let ids; while (Date.now() < fim) { ids = await planoNoServidor(); if (ids[1] !== REMADA) break; await sleep(200); }
+    ok(ids[0] === SUPINO && ids[1] !== REMADA, `a troca não chegou ao servidor: ${ids}`);
+  }, c);
+  await passo("#636 teclado aberto: campo decimal, −/+ alinhados e Feito à vista no espaço que sobra; o toque registra o digitado", async () => {
+    await c.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem janela em foco o headless não dispara focusin
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 460, deviceScaleFactor: 1, mobile: true });
+    await c.ev("(() => { const b = document.querySelector('.passo .pv'); b.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 })); })()");
+    ok(await c.esperar("document.activeElement?.classList.contains('pv-in') && !!document.querySelector('.mt-modo[data-teclado]')", 4000), "o campo não abriu focado, com a tela no modo teclado");
+    igual(await c.ev("document.querySelector('.pv-in').getAttribute('inputmode')"), "decimal", "teclado numérico com decimal");
+    const medidas = () => c.ev("(() => { const R = (e) => e.getBoundingClientRect(), meio = (e) => Math.round((R(e).top + R(e).bottom) / 2); const linha = document.querySelector('.passo'), i = linha.querySelector('.pv-in'), [m, p] = linha.querySelectorAll('.pb'), f = document.querySelector('.b-aberto [data-feito]'), card = document.querySelector('.b-aberto'); return { eixo: [meio(m), meio(p)], h: Math.round(R(linha).height), dentro: [m, i, p, f].every((e) => R(e).top >= 0 && R(e).bottom <= innerHeight && R(e).left >= 0 && R(e).right <= innerWidth), sobra: card.scrollHeight - card.clientHeight }; })()");
+    const v = await medidas();
+    ok(v.dentro && v.sobra <= 1 && v.eixo[0] === v.eixo[1], `registro cortado ou torto com o teclado: ${JSON.stringify(v)}`);
+    await c.ev("(() => { const i = document.querySelector('.pv-in'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '41'); i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    // toque de verdade (mousedown → click): o teclado não pode cair antes do toque valer
+    const tocar = async (sel) => { const q = await c.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, ...q, button: "left", clickCount: 1 }); };
+    await tocar(".passo .pb[aria-label^=\"Mais\"]");
+    ok(await c.esperar("document.querySelector('.pv-in') && document.querySelector('.pv-in') === document.activeElement && parseFloat(document.querySelector('.pv-in').value.replace(',', '.')) > 41", 3000), "o + com o teclado aberto não partiu do digitado, ou fechou o teclado");
+    const kg = await c.ev("parseFloat(document.querySelector('.pv-in').value.replace(',', '.'))");
+    await tocar(".b-aberto [data-feito]");
+    const q = `fetch('/api/sessions/${sid}').then((r) => r.json()).then((j) => j.sets.filter((x) => x.exerciseId !== '${SUPINO}').map((x) => x.kg))`;
+    const fim = Date.now() + 8000; let kgs; while (Date.now() < fim) { kgs = await c.ev(q); if (kgs.includes(kg)) break; await sleep(200); }
+    ok(kgs.includes(kg), `o Feito não registrou o digitado (${kg}): ${JSON.stringify(kgs)}`);
+    ok(await c.esperar("!document.querySelector('.pv-in') && !document.querySelector('.mt-modo[data-teclado]')", 4000), "a tela não voltou ao normal depois do teclado");
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   }, c);
   await passo("#429 sem 'Abrir <exercício>' fixo; com série em andamento, só 'Continuar · série N'; a pílula some na sessão", async () => {
     await c.clicar("Voltar à lista do treino");
@@ -2046,6 +2078,24 @@ async function treinoCartao(c) {
     await c.ev("document.querySelector('.toast .toast-acao')?.click()");
     ok(await c.esperar("!document.querySelector('.b-naofiz')", 4000), "o Desfazer não devolveu o exercício");
     igual(await skipsNoServidor(), "", "o Desfazer não limpou o servidor");
+  }, c);
+  await passo("#636 última série avança sozinha; descanso zerado fica com 'vai' (aberto e lista) até o toque", async () => {
+    ok((await c.ev(titulo)).includes("Supino"), "esperava o Supino aberto: " + await c.ev(titulo));
+    for (let i = 0; i < 8 && (await c.ev(titulo)).includes("Supino"); i++) {
+      await c.ev("([...document.querySelectorAll('.b-acoes button')].find((b) => /^Começar série/.test(b.textContent.trim())) ?? document.querySelector('.b-aberto [data-feito]'))?.click()");
+      await sleep(700);
+    }
+    ok(await c.esperar(`!!document.querySelector('.b-aberto') && !${titulo}.includes('Supino')`, 4000), "a última série não levou ao próximo exercício");
+    ok(await c.ev("!!document.querySelector('.b-aberto .desc-faixa:not(.fim)')"), "o descanso não segue no próximo exercício");
+    const fim = "(document.querySelector('.b-aberto .desc-faixa.fim')?.innerText ?? '').replace(/\\s+/g, ' ')";
+    ok(await c.esperar(`${fim}.includes('Descanso acabou')`, 14000), "o descanso zerado não ficou avisado no exercício aberto");
+    await sleep(2500);
+    ok(await c.ev(`${fim}.includes('vai')`), "o aviso de descanso acabado sumiu sozinho");
+    await c.clicar("Voltar à lista do treino");
+    const selo = "(document.querySelector('.b-card.atual .b-vai')?.innerText ?? '').trim()";
+    ok(await c.esperar(`!!document.querySelector('.mt .desc-faixa.fim') && ${selo} === 'vai · descanso acabou'`, 4000), "a lista não avisa que o descanso acabou: " + await c.ev(selo));
+    await c.ev("document.querySelector('.mt .desc-faixa.fim button').click()");
+    ok(await c.esperar(`!document.querySelector('.desc-faixa') && ${selo} === 'vai'`, 4000), "o toque não dispensou o aviso");
   }, c);
   await passo("#429 Terminar: tudo segmentado (pump por músculo, esforço, dor); salva e o Corrigir é uma folha com chips e stepper", async () => {
     await c.ev("[...document.querySelectorAll('.mt-topo .botao')].find((b) => b.innerText.trim() === 'Terminar')?.click()");
