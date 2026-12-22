@@ -15,6 +15,8 @@ import { hojeCadastro, nascimentoMaximo } from "../../../packages/core/src/index
 
 const WEB = join(import.meta.dirname, "..");
 instalarNavegador("#conta/perfil");
+Object.assign(No.prototype, { contains: () => false, querySelectorAll: () => [] }); // a folha do #622
+Object.assign(No.prototype, { contains: () => false, querySelectorAll: () => [] }); // a folha do #622
 const chamadas: { path: string; method?: string; body: any }[] = [];
 (globalThis as any).fetch = async (path: string, init?: { method?: string; body?: string }) => {
   const body = init?.body ? JSON.parse(init.body) : null;
@@ -32,7 +34,7 @@ before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-perfil-316-"));
   const out = join(dir, "p.mjs");
   await build({
-    stdin: { contents: `export { Perfil } from "./src/screens/conta/perfil.tsx"; export { AvisoApp } from "./src/screens/entrar/aviso-app.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
+    stdin: { contents: `export { Perfil } from "./src/screens/conta/perfil.tsx"; export { AvisoApp } from "./src/screens/entrar/aviso-app.tsx"; export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" },
   });
@@ -63,7 +65,13 @@ test("data pela metade: avisa ao sair do campo e o Salvar não envia nascimento:
   await enviar(raiz);
   assert.equal(chamadas.filter((c) => c.method === "PATCH").length, 0, "nada vai ao servidor");
   // apagar o campo todo (value "" sem badInput) é tirar o nascimento, e aí vai null
+  // #622 antes de apagar, a folha pergunta pelas cópias: aqui, só o cadastro
+  const folha = document.createElement("div") as unknown as No;
+  let n = 0;
+  M.setSheetRerender(() => M.render(M.h(M.Folha, { tick: n++ }), folha));
   await digitar(nasc, "", false); await sair(nasc); await enviar(raiz);
+  folha.todos().find((e) => e.localName === "button" && texto(e) === "Apagar só do cadastro")!.click();
+  await tick(); await tick();
   assert.deepEqual(chamadas.find((c) => c.method === "PATCH")?.body, { nascimento: null });
 });
 
