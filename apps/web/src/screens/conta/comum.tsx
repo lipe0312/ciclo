@@ -12,6 +12,8 @@ export interface Account {
   sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null;
 }
 
+/** Data de versão de texto ("2026-12-18" → "18/12/2026"): o mesmo formato em Privacidade e no painel. */
+export const versaoBR = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : v);
 export const dia = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" }) : "nunca");
 
 /** Some tudo o que o app guardou neste navegador (fila offline, caches de tela, preferências). A origem é só do app. */

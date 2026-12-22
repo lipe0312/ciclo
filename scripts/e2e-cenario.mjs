@@ -2278,20 +2278,16 @@ async function conta(c) {
     ok(await c.esperar("document.body.innerText.includes('Toque de novo para apagar tudo')", 3000), "o 1º toque não armou");
     ok(await c.ev("!!document.querySelector('.botao.perigo.armado')"), "o botão não ficou armado");
   }, c);
-  await passo("#378 Privacidade lista os consentimentos com versão e data; Medição e cookies explica, sem interruptor enquanto o texto não vale", async () => {
-    await c.abrir(`${BASE}/#conta/privacidade`);
+  await passo("#378 Privacidade lista os consentimentos; com os textos em rascunho, Medição diz que não está ligada e nada é enviado", async () => {
+    // grava todo pedido de medição que a página fizer, desde o carregamento
+    await c.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__uso = []; const f = window.fetch.bind(window); window.fetch = (u, i) => { if (String(u) === '/api/uso') window.__uso.push(i && i.body); return f(u, i); };" });
+    await c.abrir(`${BASE}/#conta/privacidade`); await c.recarregar();
     ok(await c.esperar("/Aceito em .+ · versão \\d{2}\\/\\d{2}\\/\\d{4}/.test(document.body.innerText)", 10000), `sem a lista: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 160)}`);
-    await c.abrir(`${BASE}/#conta/medicao`);
-    ok(await c.esperar("document.body.innerText.includes('O que nunca medimos')", 10000), "a tela de medição não abriu");
-    ok(!(await c.ev("!!document.querySelector('.view [role=switch]')")), "interruptor com o item fora de vigor");
-    // o coletor manda o que juntou ao sair da página, e o servidor aceita. Trocar de página mandou um lote antes: zera o balde de 1/min
-    const cmd = comandos(CENARIO, { porta: PORTA, ctrl: CTRL }), arq = join(ROOT, ".wrangler", `e2e-378-${process.pid}.sql`);
-    writeFileSync(arq, "DELETE FROM rate_limit WHERE bucket = 'uso';\n", { mode: 0o600 });
-    try { execFileSync("npx", cmd.sql(arq), { cwd: join(ROOT, "apps/worker"), stdio: ["ignore", "ignore", "inherit"] }); } finally { rmSync(arq, { force: true }); }
-    await c.ev("window.__uso = []; const f = window.fetch; window.fetch = (u, i) => { const r = f(u, i); if (String(u) === '/api/uso') r.then((x) => window.__uso.push({ status: x.status, corpo: i.body })); return r; }; dispatchEvent(new Event('pagehide'))");
-    ok(await c.esperar("window.__uso.length === 1", 8000), "o coletor não mandou o lote");
-    igual(await c.ev("window.__uso[0].status"), 202, "o servidor recusou o lote");
-    ok(await c.ev("window.__uso[0].corpo.includes('\"tela\":\"conta\"') && !window.__uso[0].corpo.includes('segundos')"), await c.ev("window.__uso[0].corpo"));
+    for (const rota of ["#treino", "#chat", "#conta/medicao"]) { await c.ev(`location.hash = '${rota}'`); await sleep(600); }
+    ok(await c.esperar("document.body.innerText.includes('ainda não está ligada')", 10000), "a tela de medição não diz que está desligada");
+    ok(!(await c.ev("!!document.querySelector('.view [role=switch]')")), "interruptor com a medição travada");
+    await c.ev("dispatchEvent(new Event('pagehide'))"); await sleep(1500);
+    igual(await c.ev("window.__uso.length"), 0, "POST /api/uso com os textos em rascunho");
   }, c);
   await passo("o menu da conta abre numa folha e Esc fecha", async () => {
     await c.abrir(`${BASE}/#hoje`);

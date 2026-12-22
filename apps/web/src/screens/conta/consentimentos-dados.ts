@@ -3,29 +3,37 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Consequencia, ItemConsent } from "@ciclo/core/consentimento";
 import { HttpError, api } from "../../lib/api/index.ts";
-import { definirDetalhado } from "../../lib/uso.ts";
+import { antesDeLigar, definirDetalhado } from "../../lib/uso.ts";
+import { dia, versaoBR } from "./comum.tsx";
 
 export interface ItemTela {
   item: ItemConsent; rotulo: string; doc: string | null; vigente: boolean; revogavel: boolean; consequencia?: Consequencia; aoLigar?: string;
-  versaoVigente: string; versaoAceita: string | null; estado: "nunca" | "aceito" | "revogado"; aceitoEm: string | null; revogadoEm: string | null;
+  caixa?: string; versaoVigente: string; versaoAceita: string | null; estado: "nunca" | "aceito" | "revogado"; aceitoEm: string | null; revogadoEm: string | null;
 }
 
 /** Aceito na versão que está valendo agora. */
 export const aceitoAgora = (i: ItemTela) => i.estado === "aceito" && i.versaoAceita === i.versaoVigente;
+const data = (iso: string | null) => (iso ? dia(Date.parse(iso)) : "");
+/** "Aceito em 12 de dez. de 2026 · versão 12/12/2026" (ou retirado, ou ainda não). */
+export function situacao(i: ItemTela): string {
+  if (i.estado === "aceito") return `Aceito em ${data(i.aceitoEm)} · versão ${versaoBR(i.versaoAceita ?? "")}`;
+  if (i.estado === "revogado") return `Retirado em ${data(i.revogadoEm)} · você tinha aceitado a versão ${versaoBR(i.versaoAceita ?? "")}`;
+  return `Ainda não aceito · versão atual ${versaoBR(i.versaoVigente)}`;
+}
 const soVigentes = (v: unknown): ItemTela[] => (Array.isArray(v) ? (v as ItemTela[]).filter((i) => i?.vigente === true) : []);
 const codigo = (e: unknown) => (e instanceof HttpError ? (e.data as { code?: string } | null)?.code : undefined);
 const falha = (e: unknown) => (e instanceof HttpError ? e.message : "Sem conexão: nada mudou. Tente de novo.");
 
 export function useConsentimentos() {
   const [itens, setItens] = useState<ItemTela[] | null>(null); // só o que está em vigor
-  const [erroCarga, setErroCarga] = useState(false);
+  const [erroCarga, setErroCarga] = useState<"offline" | "erro" | null>(null); // sem conexão não é erro do servidor
   const [aviso, setAviso] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = async () => {
-    setErroCarga(false);
+    setErroCarga(null);
     try { setItens(soVigentes((await api<{ itens?: unknown }>("GET", "/api/account/consents")).itens)); }
-    catch { setErroCarga(true); }
+    catch (e) { setErroCarga(e instanceof HttpError ? "erro" : "offline"); }
   };
   useEffect(() => { void carregar(); }, []);
 
@@ -34,6 +42,7 @@ export function useConsentimentos() {
     if (ocupado) return;
     setOcupado(true); setAviso("");
     try {
+      antesDeLigar();
       await api("POST", "/api/account/consent", { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: i.versaoVigente } });
       definirDetalhado(true);
       await carregar();

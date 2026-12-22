@@ -99,7 +99,7 @@ export default function Conta({ route }: { route: Route }) {
   const VALOR: Record<string, (() => string | undefined) | undefined> = {
     perfil: () => acc?.name ?? undefined, aparencia: resumoAparencia, ia: resumoIa,
     seguranca: resumo.aparelhos == null ? undefined : () => plural(resumo.aparelhos!, "aparelho", "aparelhos"),
-    privacidade: resumo.autorizacoes == null ? undefined : () => plural(resumo.autorizacoes!, "autorização", "autorizações"),
+    privacidade: resumo.autorizacoes == null ? undefined : () => plural(resumo.autorizacoes!, "aceite", "aceites"),
   };
 
   return <div class="conta conta-md-raiz" data-detalhe={sub ? "1" : "0"}>

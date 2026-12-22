@@ -1,17 +1,21 @@
-// #378 Conta → Medição e cookies: em linguagem simples, o que se mede, o cookie, o que nunca se mede e (só com o item em vigor) o
-// interruptor da medição detalhada. O texto segue docs/legal/medicao.md: mudou lá, muda aqui. Sem cookie wall: nada depende de aceitar.
+// #378 Conta → Medição e cookies: em linguagem simples, o que se mede (só o que o app registra hoje), o cookie, o que fica no aparelho,
+// o que nunca se mede e (só com o item em vigor) o interruptor da medição detalhada. O texto segue docs/legal/medicao.md: mudou lá,
+// muda aqui. Com os textos em rascunho, diz que a medição ainda não está ligada. Sem cookie wall: nada depende de aceitar.
+import { medicaoPublicada } from "@ciclo/core/medicao-publicada";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
-import { Estado } from "../../lib/aviso/index.tsx";
 import { Grupo } from "./grupo.tsx";
+import { FalhaCarga } from "./falha-carga.tsx";
 import { MedicaoDetalhada } from "./medicao-detalhada.tsx";
 import { useConsentimentos } from "./consentimentos-dados.ts";
 import "./privacidade.css";
 
 export function Medicao({ dona = false }: { dona?: boolean }) {
   const c = useConsentimentos();
-  const detalhada = c.itens?.find((i) => i.item === "medicao_detalhada");
+  const publicada = medicaoPublicada();
+  const detalhada = publicada && !dona ? c.itens?.find((i) => i.item === "medicao_detalhada") : undefined;
   return <div class="aj priv-med">
+    {!publicada && <div class="note" role="note"><Icon id="info" /><span>A medição de uso ainda não está ligada: o texto ainda é rascunho e o app não conta nada. Abaixo está o que será contado quando ligar.</span></div>}
     {dona && <div class="note" role="note"><Icon id="info" /><span>A conta de administração não entra na medição.</span></div>}
 
     <Cartao tag="section" cls="conta-sec" aria-labelledby="md-cookie">
@@ -21,7 +25,15 @@ export function Medicao({ dona = false }: { dona?: boolean }) {
         <li><b>Login com Google:</b> só se você entrar com o Google, um temporário de 10 minutos.</li>
         <li>Não há cookie de anúncio nem de terceiros.</li>
       </ul>
-      <p class="small">No seu aparelho também ficam a aparência que você escolheu, o caminho do botão Voltar, os rascunhos de treino e uma cópia do app para abrir mais rápido. Nada disso vai para a medição.</p>
+      <p class="small">No seu aparelho também ficam, para o app funcionar:</p>
+      <ul class="small">
+        <li>uma cópia do que a Hoje e a Semana mostram (inclusive sono, proteína, água e kcal do dia);</li>
+        <li>o treino em andamento e os rascunhos do treino e do perfil;</li>
+        <li>a fila do que você fez sem sinal, até enviar;</li>
+        <li>qual foi a última conta usada;</li>
+        <li>a aparência, o caminho do botão Voltar, os avisos que você dispensou e uma cópia do próprio app.</li>
+      </ul>
+      <p class="small">Sair da conta limpa o aparelho (a cópia do app fica). Nada disso vai para a medição.</p>
     </Cartao>
 
     <Cartao tag="section" cls="conta-sec" aria-labelledby="md-mede">
@@ -29,12 +41,12 @@ export function Medicao({ dona = false }: { dona?: boolean }) {
       <p class="small">Por dia, quantas pessoas e quantas vezes usaram cada item de uma lista fechada:</p>
       <ul class="small">
         <li>a tela aberta, só o nome (como "Treino", sem número de treino nem data);</li>
-        <li>alguns botões, como iniciar ou concluir o treino e instalar o app;</li>
-        <li>o passo do perfil de treino e de onde veio a semana gerada;</li>
+        <li>alguns botões: iniciar e concluir o treino, registrar série, trocar e pular exercício, trocar o dia, marcar presença, gerar a semana, abrir e enviar no Chat, instalar o app e exportar os dados;</li>
         <li>se há IA conectada (sim ou não);</li>
         <li>quantas pessoas abriram o app.</li>
       </ul>
-      <p class="small">Durante o dia cada conta tem um código, que não traz o seu nome. Quando o dia fecha (em até cerca de 25 horas), sobram só os números e os códigos são apagados. Item usado por menos de 5 pessoas nunca é guardado com o nome dele.</p>
+      <p class="small">Durante o dia cada conta tem um código, que não traz o seu nome. Quando o dia fecha (em até cerca de 25 horas), ficam só os números e os códigos são apagados. Item usado por menos de 5 pessoas num dia não entra no total do dia com o nome dele.</p>
+      <p class="small">As cópias de segurança do banco guardam os últimos 7 dias: o que foi apagado ainda existe nelas até vencer.</p>
       <p class="small">Serve para saber se o app funciona (legítimo interesse, LGPD art. 7º, IX). É feita pelo próprio Myko Health, sem serviço de terceiros.</p>
     </Cartao>
 
@@ -47,13 +59,10 @@ export function Medicao({ dona = false }: { dona?: boolean }) {
       <p class="small">A Cloudflare hospeda o app e vê o endereço IP de cada acesso para operar a rede. Isso não entra na nossa contagem.</p>
     </Cartao>
 
-    {c.erroCarga && <Estado tipo="erro" acao={{ label: "Tentar de novo", onClick: () => void c.carregar() }}>Não deu para ver as suas escolhas.</Estado>}
+    <FalhaCarga c={c} erro="Não deu para ver as suas escolhas." />
     {c.aviso && <div class="note entrar-erro" role="alert"><Icon id="warn" />{c.aviso}</div>}
-    {detalhada && <Cartao tag="section" cls="conta-sec" aria-labelledby="md-det">
-      <h2 id="md-det">Medição detalhada (opcional)</h2>
-      <p class="small">Se você ligar, o app também registra, por dia e ligado a um código da sua conta, quais telas você abriu, quantas vezes e quantos segundos ficou. As telas de saúde continuam de fora.</p>
-      <p class="small">O código identifica a sua conta, então continua sendo dado pessoal. Os detalhes duram 90 dias; desligar ou apagar a conta apaga.</p>
-    </Cartao>}
-    {detalhada && !dona && <Grupo rotulo="Sua escolha"><MedicaoDetalhada i={detalhada} c={c} /></Grupo>}
+    {detalhada && <Grupo titulo="Medição detalhada (opcional)" nota="Recusar não tira nenhuma função do app.">
+      <MedicaoDetalhada i={detalhada} c={c} />
+    </Grupo>}
   </div>;
 }
