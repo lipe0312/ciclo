@@ -100,6 +100,7 @@ export function Pessoas() {
   const [semFaceId, setSemFaceId] = useState<"faceid" | "entrar" | "aceite" | null>(null);
   // #565 liberar pede uma confirmação; depois de decidir, o foco volta à linha da pessoa (ou ao título, se a conta sumiu)
   const [liberando, setLiberando] = useState("");
+  const [semCopia, setSemCopia] = useState(""); // #565 a conta em que se marcou "não há cópia pendente"
   const foco = useRef(""), linhas = useRef(new Map<string, HTMLLIElement>()), titulo = useRef<HTMLHeadingElement>(null), pergunta = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!foco.current || busy) return;
@@ -238,9 +239,14 @@ export function Pessoas() {
             : <div class="row wrapx" style="gap:8px">
               <Botao disabled={!!busy} aria-label={`Liberar a conta de ${p.nome}`} onClick={() => setLiberando(p.id)}>Liberar</Botao>
               <Botao disabled={!!busy} aria-label={`Manter em revisão a conta de ${p.nome}`} onClick={() => decidir(p.id, () => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/revisao`, { decisao: "manter" }), "Conta mantida em revisão")}>Manter em revisão</Botao>
-              <BotaoPerigo cls="sm" nome={`Apagar a conta de ${p.nome}`} aviso="Sem volta: apaga a conta e todos os dados dela. Ainda pede o Face ID. Toque de novo em 3 s." rotulo="Apagar conta" armado="Toque de novo para apagar" disabled={!!busy}
-                onConfirmar={() => decidir(p.id, () => api("DELETE", `/api/account/people/${encodeURIComponent(p.id)}/revisao`, { confirm: "APAGAR" }), "Conta apagada")} />
             </div>}
+          {/* apagar só depois do prazo (o servidor confere) e confirmando que não há cópia pendente */}
+          {!p.revisaoAte ? <p class="tiny sub">Sem registro de abertura: esta conta não pode ser apagada por aqui.</p>
+            : Date.now() < p.revisaoAte ? <p class="tiny sub">Pode apagar a partir de {C.dataHoraRevisao(p.revisaoAte)}.</p>
+            : <><label class="pp-copia"><input type="checkbox" checked={semCopia === p.id} onChange={(e) => setSemCopia((e.currentTarget as HTMLInputElement).checked ? p.id : "")} />
+                <span class="small">Conferi: não há cópia dos dados pedida e não entregue.</span></label>
+              <div><BotaoPerigo cls="sm" nome={`Apagar a conta de ${p.nome}`} aviso="Sem volta: apaga a conta e todos os dados dela. Ainda pede o Face ID. Toque de novo em 3 s." rotulo="Apagar conta" armado="Toque de novo para apagar" disabled={!!busy || semCopia !== p.id}
+                onConfirmar={() => decidir(p.id, () => api("DELETE", `/api/account/people/${encodeURIComponent(p.id)}/revisao`, { confirm: "APAGAR", semCopiaPendente: true }), "Conta apagada")} /></div></>}
         </div>}
       </li>)}</ul>
     </Cartao>

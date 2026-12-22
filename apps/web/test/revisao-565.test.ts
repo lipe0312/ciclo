@@ -121,6 +121,7 @@ test("tela da revisão: a frase sobre a idade, o prazo da decisão e os consenti
   assert.match(texto(raiz!), /Não gravamos no seu perfil a idade que você acabou de informar\./);
   assert.doesNotMatch(texto(raiz!), /a idade informada não foi salva/i);
   assert.match(texto(raiz!), /A administração decide em até 7 dias \(até 01\/01\)/);
+  assert.match(texto(raiz!), /Depois desse prazo, a administração pode apagar a conta: exporte os seus dados antes ou peça uma cópia\./);
   assert.ok(achar("Exportar meus dados"));
   assert.doesNotMatch(texto(raiz!), /Medição detalhada|Aceitar/, "só o que já foi respondido, e nada de aceitar");
   assert.equal(achar("Retirar: Termos de uso"), undefined);
@@ -174,21 +175,24 @@ test("Conta → Perfil: a pergunta recebe o foco, fala sozinha e o Salvar fica p
   assert.deepEqual(pedidos.filter((x) => x.m === "PATCH").map((x) => x.body), [{ nascimento: "2012-03-07", confirmado: true }]);
 });
 
-test("Pessoas: faixa com o prazo, aviso junto do selo, confirmação antes de liberar, apagar em 2 toques e o foco volta à linha", async () => {
+test("Pessoas: faixa com o prazo, aviso junto do selo, confirmação antes de liberar, apagar só depois do prazo e o foco volta à linha", async () => {
+  const VENCIDO = Date.UTC(2026, 11, 1, 15, 0);
   let pessoas = [
     { id: "d1", nome: "Administração", role: "owner", emRevisao: false, espelhoAutorizado: false, createdAt: 1, lastSeenAt: 1, eu: true },
     { id: "u1", nome: "Ana", role: "user", emRevisao: true, revisaoAte: ATE, espelhoAutorizado: false, createdAt: 1, lastSeenAt: 1, eu: false },
-    { id: "u2", nome: "Bia", role: "user", emRevisao: true, revisaoAte: ATE + 86_400_000, espelhoAutorizado: false, createdAt: 1, lastSeenAt: 1, eu: false },
+    { id: "u2", nome: "Bia", role: "user", emRevisao: true, revisaoAte: VENCIDO, espelhoAutorizado: false, createdAt: 1, lastSeenAt: 1, eu: false },
   ];
   responder = (x) => x.p !== "/api/account/people" ? null : Response.json({ fase: null, vagas: { texto: "2 de 5 vagas", pendentes: 0, livres: 3, cheio: false }, motivo: null, separada: true, people: pessoas, invites: [], log: [] });
   nav.loc.hash = "#conta/pessoas";
   montar(M.h(M.Pessoas, {}));
   await ate(() => /2 contas em revisão/.test(texto(raiz!)));
-  assert.match(texto(raiz!), /2 contas em revisão, decidir até 01\/01/);
+  assert.match(texto(raiz!), /2 contas em revisão, decidir até 01\/12/);
   const linha = () => raiz!.porClasse("pp-pessoa").find((e) => texto(e).startsWith("Ana"))!;
   assert.match(texto(linha()), /^Anatreinoem revisãoIdade abaixo de 18 informada nesta conta: o uso está pausado\./, "o aviso logo abaixo do selo");
   assert.match(texto(linha()), /Libere só se a pessoa disser que errou e confirmar que tem 18 ou mais\. Não peça documento\./);
   assert.equal(achar("Autorizar espelho"), undefined, "conta em revisão não recebe o espelho");
+  assert.match(texto(linha()), /Pode apagar a partir de 01\/01 às 12:00\./);
+  assert.equal(achar("Apagar a conta de Ana"), undefined, "antes do prazo não há botão");
   pedidos.length = 0;
   await tocar("Liberar a conta de Ana");
   assert.equal(pedidos.length, 0, "liberar pede confirmação");
@@ -206,13 +210,17 @@ test("Pessoas: faixa com o prazo, aviso junto do selo, confirmação antes de li
   assert.ok(focado === linha(), "depois de liberar, o foco fica na linha da pessoa");
   assert.match(texto(raiz!), /1 conta em revisão/);
   pedidos.length = 0; focado = null;
+  assert.ok(achar("Apagar a conta de Bia")!.hasAttribute("disabled"), "sem marcar a confirmação, parado");
+  const caixa = raiz!.todos().find((e) => e.localName === "input" && e.attrs.type === "checkbox") as No & { checked?: boolean };
+  assert.match(texto(caixa.parentNode!), /não há cópia dos dados pedida e não entregue/);
+  caixa.checked = true; caixa.dispatch("change"); await tick(); await tick();
   await tocar("Apagar a conta de Bia");
   assert.equal(pedidos.length, 0, "o 1º toque só arma");
   await new Promise((r) => setTimeout(r, 450)); // #432 o 2º toque colado (< 400 ms) não vale
   pessoas = pessoas.filter((p) => p.id !== "u2");
   await tocar("Toque de novo para apagar");
   await ate(() => !!focado);
-  assert.deepEqual(pedidos.filter((x) => x.m === "DELETE").map((x) => [x.p, x.body]), [["/api/account/people/u2/revisao", { confirm: "APAGAR" }]]);
+  assert.deepEqual(pedidos.filter((x) => x.m === "DELETE").map((x) => [x.p, x.body]), [["/api/account/people/u2/revisao", { confirm: "APAGAR", semCopiaPendente: true }]]);
   assert.equal(texto(focado!), "Pessoas", "a linha sumiu: o foco vai para o título");
 });
 

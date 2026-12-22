@@ -57,6 +57,7 @@ export function Revisao({ volta }: { volta: string }) {
     <h1 ref={titulo} tabIndex={-1}>Sua conta está em revisão</h1>
     <p class="sub">Uma idade abaixo de {C.IDADE_MINIMA} anos foi informada nesta conta. O app é só para maiores de {C.IDADE_MINIMA}, por isso o uso está pausado até a revisão. Não gravamos no seu perfil a idade que você acabou de informar.</p>
     <p>A administração decide em até {C.PRAZO_REVISAO_DIAS} dias{st?.ate ? ` (até ${C.dataCurtaRevisao(st.ate)})` : ""}. Nada é apagado sozinho.</p>
+    <p>Depois desse prazo, a administração pode apagar a conta: exporte os seus dados antes ou peça uma cópia.</p>
     <p>Foi erro de digitação? {st?.email
       ? <>Escreva para <a class="link44 conta-quebra" href={`mailto:${st.email}?subject=${encodeURIComponent("Conta em revisão")}`}>{st.email}</a> e peça a revisão.</>
       : "Fale com quem te convidou e peça a revisão."}</p>

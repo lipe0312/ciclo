@@ -58,10 +58,15 @@ const MSG_GENERICA = "Não deu para salvar agora. Tente de novo.";
 /** Mensagem para a pessoa: a do servidor só quando ele já manda texto humano (perfil_invalido); nunca o texto técnico. */
 export const mensagemErro = (e: unknown) => (e instanceof HttpError && (e.data as { code?: string } | null)?.code === "perfil_invalido" ? e.message : MSG_GENERICA);
 
-/** Grava o passo agora (Continuar, Voltar, Pular). Não trava a navegação: o PATCH segue em segundo plano (ou na fila). */
+/** Grava o passo agora (Continuar, Voltar, Pular). Não trava a navegação: o PATCH segue em segundo plano (ou na fila).
+ *  #565 com a pergunta da idade aberta nada sai do aparelho: o passo espera (`idadePendente.passos`) e vai junto depois. */
 export function salvarPasso(passo: string): Promise<void> {
   clearTimeout(timer); pendente = null;
-  const data = C.patchDoPasso(passo, S.profile);
+  const { presa, passos } = idadePendente;
+  passos.add(passo);
+  const data = [...passos].reduce((a, p) => ({ ...a, ...C.patchDoPasso(p, S.profile) }), {} as Record<string, unknown>);
+  if (presa) { if (Object.keys(data).length) rascunhoPP.gravar(data); return Promise.resolve(); }
+  passos.clear();
   if (!Object.keys(data).length || !SERVER) return Promise.resolve();
   rascunhoPP.gravar(data);
   const enviado = JSON.stringify(rascunhoPP.ler());
@@ -208,7 +213,9 @@ const ladoDe = (ps: Dor[]): "e" | "d" | "ambos" | null => {
 const NOME_LADO = { e: " · lado esquerdo", d: " · lado direito", ambos: " · os dois lados" };
 function Dores() {
   const fim = () => { pararPulso(); commit(); };
+  const travado = () => { const t = SERVER && idadePendente.presa; if (t) toast(TRAVA_IDADE); return t; }; // #565 dor vai direto ao servidor: espera a idade
   const alternar = (b: (typeof BASES)[number]) => {
+    if (travado()) return;
     const ps = doresDa(b.base);
     if (ps.length || semLado.has(b.base)) { ps.forEach((p) => resolvePain(p.region)); semLado.delete(b.base); }
     else if (b.lados) { semLado.add(b.base); pp.semDor = false; savePP(); }
@@ -216,12 +223,13 @@ function Dores() {
     fim();
   };
   const escolherLado = (base: string, lado: "e" | "d" | "ambos") => {
+    if (travado()) return;
     const ps = doresDa(base), int = ps[0]?.intensity ?? 2, quer = lado === "ambos" ? ["e", "d"] : [lado];
     for (const s of ["e", "d"]) { const r = `${base}_${s}`, tem = ps.some((p) => p.region === r); if (tem && !quer.includes(s)) resolvePain(r); else if (!tem && quer.includes(s)) addPainQuick(r, int); }
     semLado.delete(base); fim();
   };
-  const intensidade = (base: string, v: number) => { for (const p of doresDa(base)) { p.intensity = v; send("POST", "/api/pains", { region: p.region, intensity: v }).catch(() => {}); } fim(); };
-  const nenhuma = () => { [...S.pains].forEach((p) => resolvePain(p.region)); semLado.clear(); pp.semDor = true; savePP(); fim(); };
+  const intensidade = (base: string, v: number) => { if (travado()) return; for (const p of doresDa(base)) { p.intensity = v; send("POST", "/api/pains", { region: p.region, intensity: v }).catch(() => {}); } fim(); };
+  const nenhuma = () => { if (travado()) return; [...S.pains].forEach((p) => resolvePain(p.region)); semLado.clear(); pp.semDor = true; savePP(); fim(); };
   const abertas = BASES.filter((b) => doresDa(b.base).length || semLado.has(b.base));
   return <><GrupoEscolha tipo="checkbox" rotulo="Nenhuma dor"><Escolha tipo="checkbox" on={pp.semDor && !S.pains.length && !semLado.size} titulo="Nenhuma dor" sub="dá para marcar depois em Corpo e dores" onClick={nenhuma} /></GrupoEscolha>
     <p class="pp-rot pp-rot-sep" id="pp-onde-doi">Ou toque onde dói ou incomoda</p>
@@ -242,7 +250,7 @@ function Dores() {
 // ---------- corpo ----------
 /** #565 idade de menor digitada e sem resposta. Só em memória (nada vai ao rascunho nem ao servidor): trava Continuar, Pular e
  *  Gerar até a pessoa digitar 18 ou mais ou confirmar. `txt`: o que volta ao campo se o passo for reaberto. */
-export const idadePendente = { presa: false, txt: "" };
+export const idadePendente = { presa: false, txt: "", passos: new Set<string>() };
 const TRAVA_IDADE = `Confirme a sua idade ou corrija para ${C.IDADE_MINIMA} ou mais.`;
 /** Idade, altura e peso: campo de número, vazio até a pessoa digitar. Valor fora do limite não grava (avisa embaixo). */
 function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weightKg"; rotulo: string; unidade: string; decimal?: boolean }) {
@@ -262,7 +270,7 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
     const t = (e.currentTarget as HTMLInputElement).value; setTxt(t); setSaiu(false);
     const x = Number(t.replace(",", "."));
     if (k === "age" && SERVER) {
-      if (ehMenor(x)) idadePendente.presa = true; else if (x >= lo && x <= hi) idadePendente.presa = false;
+      if (ehMenor(x)) idadePendente.presa = true; else if (x >= lo && x <= hi) { idadePendente.presa = false; completarConta(S.profile.sex ?? ""); }
       idadePendente.txt = t; commit();
     }
     if (t.trim() === "") { S.profile[k] = null; mudou("corpo"); }
@@ -281,7 +289,7 @@ const SEXO_NM: Record<string, string> = { m: "masculino", f: "feminino", n: "pre
 const SEXO_CONTA: Record<string, string> = { m: "masculino", f: "feminino", n: "nao_informado" };
 /** #173 Conta criada sem sexo (o cadastro enxuto não pede): o que a pessoa marca aqui também completa a conta (Conta → Perfil). */
 function completarConta(sex: string) {
-  if (!SERVER || !S.account || S.account.sexo || !SEXO_CONTA[sex]) return;
+  if (!SERVER || idadePendente.presa || !S.account || S.account.sexo || !SEXO_CONTA[sex]) return;
   S.account.sexo = SEXO_CONTA[sex];
   api("PATCH", "/api/account/perfil", { sexo: SEXO_CONTA[sex] }).catch(() => { if (S.account) S.account.sexo = null; });
 }

@@ -60,7 +60,7 @@ async function esperarRota(h: string) { for (let i = 0; i < 100 && nav.loc.hash 
 function contaNova() {
   M.S.profile = M.C.perfilVazio(); M.S.pains = []; M.S.gyms = []; M.S.account = { ...CONTA }; M.S.onboarding = "pendente";
   localStorage.clear(); chamadas.length = 0; M.queue.length = 0;
-  M.idadePendente.presa = false; M.idadePendente.txt = ""; // #565 só existe na memória da página
+  M.idadePendente.presa = false; M.idadePendente.txt = ""; M.idadePendente.passos?.clear(); // #565 só existe na memória da página
 }
 let raiz: No;
 /** Abre o passo pelo id (#481) ou pelo número antigo. */
@@ -202,6 +202,33 @@ test("#565 idade de menor sem resposta trava Continuar, Pular e Gerar até corri
   await clicar("Continuar"); await tick();
   assert.equal(nav.loc.hash, "#primeiros-passos/resumo");
   assert.ok(patches().some((p) => p.age === 26));
+});
+
+test("#565 com a pergunta da idade aberta nada é enviado (Voltar, altura, peso, outro passo); depois de 18+ vai o que ficou", async () => {
+  contaNova(); M.S.account.sexo = null; Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros")); abrir("corpo");
+  const campo = (id: string) => corpo().todos().find((e) => e.attrs.id === id)!;
+  const digitar = async (id: string, v: string) => { campo(id).value = v; campo(id).dispatch("input"); await tick(); redesenhar(); };
+  const escritas = () => chamadas.filter((c) => c.method !== "GET");
+  const debounce = () => new Promise((r) => setTimeout(r, 800));
+  await digitar("pp-age", "16");
+  await digitar("pp-heightCm", "170"); await digitar("pp-weightKg", "60"); await clicar("Masculino", corpo());
+  await debounce();
+  assert.deepEqual(escritas(), [], "altura, peso e sexo esperam");
+  await clicar("Voltar uma pergunta"); await tick();
+  assert.equal(nav.loc.hash, "#primeiros-passos/dores");
+  abrir("experiencia"); await clicar("Voltar uma pergunta"); await debounce();
+  M.S.profile.level = null; abrir("experiencia");
+  corpo().todos().find((e) => e.getAttribute("aria-checked") !== null)!.click(); await debounce();
+  assert.deepEqual(escritas(), [], "nada de outro passo sai");
+  abrir("dores"); await clicar("Lombar", corpo()); await clicar("Nenhuma dor", corpo()); await debounce();
+  assert.deepEqual(escritas(), [], "dor também espera: o toque não marca nem envia");
+  assert.deepEqual(M.S.pains, []);
+  abrir("corpo");
+  await digitar("pp-age", "26"); await debounce();
+  const enviados = Object.assign({}, ...patches());
+  assert.equal(enviados.age, 26); assert.equal(enviados.heightCm, 170); assert.equal(enviados.weightKg, 60);
+  assert.notEqual(enviados.level, undefined, "o que ficou esperando de outro passo vai junto");
+  assert.deepEqual(chamadas.filter((c) => c.path === "/api/account/perfil").map((c) => c.body), [{ sexo: "masculino" }], "o sexo da conta completa depois");
 });
 
 test("recarregar no meio do passo: o rascunho do aparelho volta por cima do que o servidor tem", async () => {
