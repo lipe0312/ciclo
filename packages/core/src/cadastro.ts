@@ -126,6 +126,51 @@ export function perfilAlterado<T extends Record<string, unknown>>(salvo: T, atua
   return r;
 }
 
+// ---- #622 correção de erro (LGPD art. 18, III): "era um erro" troca o valor errado também nas cópias do perfil de treino ----
+export type CampoCopiado = "weightKg" | "heightCm" | "age";
+/** `de`: o valor errado nas cópias; `para`: o certo, ou null = tirar (apagado, ou fora da faixa do perfil de treino). */
+export interface TrocaCopia { campo: CampoCopiado; de: number; para: number | null }
+type ValoresDaConta = Partial<Pick<PerfilConta, "pesoKg" | "alturaCm" | "nascimento">>;
+const COPIADOS = [["pesoKg", "o peso"], ["alturaCm", "a altura"], ["nascimento", "o nascimento"]] as const;
+const naFaixa = (v: number | null | undefined, lo: number, hi: number) => (v != null && v >= lo && v <= hi ? v : null);
+const mudouValor = (salvo: ValoresDaConta, novo: Record<string, unknown>, k: keyof ValoresDaConta) =>
+  Object.prototype.hasOwnProperty.call(novo, k) && salvo[k] != null && (novo[k] ?? null) !== salvo[k];
+
+/** Peso, altura e nascimento que já tinham valor e ganham OUTRO (o nome que a tela usa): só aí ela pergunta "era um erro?".
+ *  Apagar o campo não é correção: segue sem pergunta. */
+export function camposComValorAntigo(salvo: object, novo: object): string[] {
+  const n = novo as Record<string, unknown>;
+  return COPIADOS.filter(([k]) => mudouValor(salvo as ValoresDaConta, n, k) && n[k] != null).map(([, nome]) => nome);
+}
+
+/** Conta → Perfil. O perfil de treino guarda idade, não nascimento: a errada é a que o nascimento errado dava em cada dia de
+ *  `dias` (AAAA-MM-DD das versões do histórico e hoje). Idade digitada à mão que não bate com essa conta fica como está. */
+export function trocasDaConta(antes: ValoresDaConta, depois: PerfilConta, dias: readonly string[]): TrocaCopia[] {
+  const d = depois as Record<string, unknown>, trocas: TrocaCopia[] = [];
+  if (mudouValor(antes, d, "pesoKg")) trocas.push({ campo: "weightKg", de: antes.pesoKg!, para: naFaixa(depois.pesoKg, 30, 250) });
+  if (mudouValor(antes, d, "alturaCm")) trocas.push({ campo: "heightCm", de: antes.alturaCm!, para: naFaixa(depois.alturaCm, 120, 230) });
+  if (mudouValor(antes, d, "nascimento")) {
+    const vistas = new Set<number>();
+    for (const dia of [...new Set(dias)].sort()) {
+      const de = idade(antes.nascimento!, dia);
+      if (vistas.has(de)) continue;
+      vistas.add(de);
+      const para = depois.nascimento ? naFaixa(idade(depois.nascimento, dia), IDADE_MINIMA, 90) : null;
+      if (para !== de) trocas.push({ campo: "age", de, para });
+    }
+  }
+  return trocas;
+}
+
+/** Patch do perfil de treino (MCP): o que de fato muda de peso, altura e idade. Campo não respondido (null) não é troca. */
+export function trocasDoPerfil(atual: Record<string, unknown> | null | undefined, patch: unknown): TrocaCopia[] {
+  const p = obj(patch);
+  return (["weightKg", "heightCm", "age"] as const).flatMap((campo) => {
+    const de = atual?.[campo], para = p[campo];
+    return typeof de === "number" && typeof para === "number" && de !== para ? [{ campo, de, para }] : [];
+  });
+}
+
 // ---- aceite LGPD (consent versionado) ----
 export const CONSENT_DOCS = ["termos", "privacidade"] as const;
 export type DocLegal = (typeof CONSENT_DOCS)[number];
