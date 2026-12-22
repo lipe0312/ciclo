@@ -48,6 +48,9 @@ Legenda: **C** = consentimento específico (art. 11, I); **Ct** = execução do 
 | **Limites contra abuso:** contadores por conta, tentativas de login por chave (`rate_limit`, `auth_falhas`) | conter abuso e força bruta | LI | Cloudflare D1 | janela curta (minutos a horas) | HMAC com pepper para IP; **continua dado pessoal** |
 | **Administração:** log das ações de quem administra (`admin_log`) | prestar contas do que o admin fez | LI | Cloudflare D1 | conta de quem agiu | registra ação e alvo, nunca conteúdo |
 | **Espelho do staging (opcional, só com a marca da conta):** `espelho_conta`, `espelho_token`, `espelho_uso` | ensaiar o app com números reais **pseudonimizado** (sem nome nem e-mail; `user_id` e valores seguem sendo dado pessoal, com os mesmos direitos e prazo da conta) | Cs (marca explícita da conta) | Cloudflare D1 (ambiente de staging) | conta; cópia no staging sem nome nem e-mail | allowlist do core, texto livre fora, teto de 2 MB por POST (ADR-0020) |
+| **Ditado por voz (opcional):** áudio transformado em texto, não guardado (`/api/transcribe` ou reconhecimento do navegador) | escrever falando | **C** (pode conter saúde) | fabricante do navegador; Cloudflare (Workers AI) só se ligado | áudio não é guardado pelo app | só ao tocar no microfone |
+| **Marca de revisão de idade (#565, ainda não existe):** só um booleano, sem a idade | travar conta que pode ser de menor | cumprimento de obrigação legal (art. 7º, II) `[advogado]` | Cloudflare D1 | até a revisão ou a conta ser apagada | exportar e apagar continuam |
+| **Entrega a autoridade ou Justiça** (ordem, obrigação legal, processo) | cumprir a lei e defender direitos | obrigação legal; exercício de direitos em processo (art. 7º, II e VI; art. 11, II, "a" e "d") | quem a ordem indicar | o necessário, pelo prazo exigido | só o mínimo; avisar a pessoa quando permitido; sem rotina automática |
 | **Contadores globais, sem pessoa:** `uso_dia`, `cerebro_gasto`, `geocode_gate`, `alimento_externo` | cota do plano grátis, custo do Chat, ritmo do Nominatim, cache de alimento | não é dado pessoal | Cloudflare D1 | rotativo | sem coluna de pessoa |
 | **Registro do pedido de apagar (#218, ainda não existe):** código aleatório, tipo, datas e contagens, **sem nome, e-mail nem conteúdo** | provar que o pedido foi cumprido | exercício regular de direitos (pergunta 16 ao advogado) | Cloudflare D1 | **90 dias**; depois só total mensal | **prática do projeto**, não exigência de lei |
 | **Registro de incidentes:** ver [plano-de-incidente.md](plano-de-incidente.md) | cumprir a Res. CD/ANPD 15/2024 | obrigação legal | fora do banco do app (documento interno do dono) | **5 anos** | sem dado de saúde no registro, só descrição e contagem |
@@ -66,4 +69,5 @@ Cada direito do art. 18 tem caminho no app ou no canal, com prazo de **15 dias**
 3. Revisão a cada marco do piloto e antes de abrir para mais gente: refazer a conta do enquadramento (quantas pessoas, que escala).
 
 ## Histórico
+- 2026-12-22: ditado por voz, marca de revisão de idade e entrega a autoridade (#624).
 - 2026-12-12: primeira versão (#374).
