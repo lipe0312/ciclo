@@ -33,19 +33,19 @@ const operadoresDe = (...nomes: string[]): readonly Operador[] => OPERADORES_TRA
 export interface TextoLegal { doc: DocTextoLegal; versao: string; sha256: string; publicadoEm: string | null; resumo: readonly string[] }
 export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
   {
-    doc: "termos", versao: "2026-12-12", sha256: "c6f6a67ffb2d73853d914c8fe741c9405bd285125ba10ff21703f492de8cc10a", publicadoEm: null,
+    doc: "termos", versao: "2026-12-22", sha256: "65ee9b3e09d3b29b0aaabcf685c93c6a1f73836be4a81a9d2d0e8c8df171eff2", publicadoEm: null,
     resumo: [
       "O Myko Health é um piloto gratuito e sem fins financeiros, em fase de teste, só para quem foi convidado e tem 18 anos ou mais.",
-      "O app organiza e sugere treino e hábitos a partir do que você informa. Ele não prescreve, não diagnostica e não promete resultado.",
-      "O controlador responde pelo dano que a lei não permite excluir: dolo, culpa grave e os seus direitos de consumidor continuam valendo.",
-      "Você pode exportar seus dados e apagar a conta quando quiser. Se o piloto acabar, avisamos com 30 dias de antecedência.",
+      "O app organiza e sugere a partir do que você informa. Ele não prescreve nem diagnostica, pode errar, e treinar tem risco: pare se não se sentir bem.",
+      "Nada aqui tira os seus direitos: a responsabilidade por dolo, culpa grave e os direitos do consumidor continuam valendo.",
+      "Você pode exportar seus dados e apagar a conta. O acesso pode ser suspenso por uso indevido ou risco, e o piloto pode mudar ou acabar, com aviso.",
       "Mudou o texto, você aceita de novo antes de continuar. Dúvidas: {{CONTATO}}.",
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-18", sha256: "634cc67d6d675a2c791a72e4d6de75a60ee1c8c7d1e064ff2fd5a6f5f0cc5937", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-22", sha256: "c478d47feb1a57bb5113625f38a1b879c4d4ac4355e8fc62725a54a30d35fe10", publicadoEm: null,
     resumo: [
-      "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) só para montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhar com terceiros para outros fins.",
+      "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
       "Usamos a Cloudflare, que guarda dados fora do Brasil; por isso pedimos a sua autorização específica para essa transferência.",
       "Você pode ver, baixar, corrigir e apagar seus dados no app, sem custo. Pelo contato, respondemos em até 15 dias.",
@@ -53,17 +53,17 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "saude", versao: "2026-12-12", sha256: "110e0edf64006a852bfc85f96294fad17c0378987085a2fc3a8e9ddabf2f1328", publicadoEm: null,
+    doc: "saude", versao: "2026-12-22", sha256: "9ee6c1d94407409a911dd00cb22397bace6e1bd79e36d29c8385478a564e4d8e", publicadoEm: null,
     resumo: [
-      "O Myko Health organiza e sugere treino e hábitos com base no que você informa. Ele não substitui médico nem profissional de Educação Física.",
+      "O Myko Health organiza e sugere treino e hábitos com base no que você informa. Ele não substitui médico nem profissional de Educação Física, e pode errar.",
       "Antes de começar, converse com um médico e com um profissional de Educação Física.",
-      "Seu formulário de aptidão (PAR-Q) é uma declaração sua, não uma avaliação do app.",
-      "Pare o exercício se sentir dor forte ou que não passa, tontura ou dor no peito, e procure atendimento.",
-      "Gestantes, quem tem doença crônica e quem usa medicação devem falar antes com um médico.",
+      "O app não aplica questionário de aptidão (PAR-Q) nem faz triagem: o que você informa é declaração sua.",
+      "Pare o exercício se sentir dor forte ou que não passa, tontura ou dor no peito, e procure atendimento. Em emergência, ligue 192.",
+      "Gestantes, quem tem doença crônica e quem usa medicação devem falar antes com um médico: o app não adapta o treino a essas condições.",
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-18", sha256: "8fc8bf04c927831aefff3a1ed4c7890e4ede0c614b687914fc811189e1aea514", publicadoEm: null,
+    doc: "medicao", versao: "2026-12-22", sha256: "1d6ca3b6817aa82c8729f452648102e9c4a55b1aa3b6860bf61d852aa0c1a9aa", publicadoEm: null,
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
@@ -102,8 +102,10 @@ export interface DefConsent {
 export type Catalogo = Record<ItemConsent, DefConsent>;
 
 const VERSAO_RASCUNHO = "2026-12-12";
+/** #624 Versão do texto do Aviso de saúde (rascunho v2). Item desligado: ninguém aceitou ainda. */
+const VERSAO_SAUDE_RASCUNHO = "2026-12-22";
 /** #377 Versão do texto da Política (rascunho) a que os itens de saúde e de transferência remetem. Itens desligados: ninguém aceitou ainda. */
-const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-18";
+const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-22";
 /** #376 Versão da caixa dos Termos com a frase de saúde (texto em rotuloDaCaixa). Mudou a frase ou o rótulo → versão nova + selo novo. */
 export const TERMOS_CAIXA_VERSAO = "2026-12-18";
 const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
@@ -116,7 +118,7 @@ export const CATALOGO: Catalogo = {
       "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite.",
     ] },
   privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true },
-  aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_RASCUNHO, obrigatorio: true, reaceita: true },
+  aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_SAUDE_RASCUNHO, obrigatorio: true, reaceita: true },
   saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO,
     obrigatorio: true, revogavel: true, reaceita: true, efeitoRevogar: "so_le_exporta_apaga" },
   transferencia_internacional: { ...base, item: "transferencia_internacional", rotulo: "Transferência dos meus dados para fora do Brasil", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO,
@@ -131,7 +133,7 @@ export const CATALOGO: Catalogo = {
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa" },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true },
-  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-18", revogavel: true, efeitoRevogar: "apagar_detalhes" },
+  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-22", revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
   relogio_transferencia: { ...base, item: "relogio_transferencia", rotulo: "Transferência dos dados do relógio para fora do Brasil", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
@@ -176,14 +178,14 @@ export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): str
  *  faz o teste (`consentimento-375.test.ts`) recalcular, divergir e falhar. Mudou o conteúdo → versão nova + selo novo aqui. */
 export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "termos@2026-12-18": "06ec7f5d626574d28b37f647b599435ee35c89401789656f8d8540f57f2d5403", // #376 a caixa dos Termos com a frase de saúde
-  "aviso_saude@2026-12-12": "a92f78edd6f6c8266460740ea1f0a293f9319ec0d0a4443f93c9873c9122d826",
-  "saude_dados@2026-12-18": "ada3e8acef07a23e43c412407db5ceca7ae4aab4d94938eb400c904a9ddb8fb9",
-  "transferencia_internacional@2026-12-18": "a450505f3f5403412588021ec2e0d2d8f44ab0af880199e7eb545b9d608d1c4f",
-  "transferencia_google@2026-12-18": "7bc7a1f64890bac7fce71d36ef089840d60e1a965d865afdde8ced5fa4b97a13",
-  "transferencia_ia@2026-12-18": "27260c8be393f6ab6299525277ef9495c1b5fea861f46abfd5eaba1c1a02b698",
-  "transferencia_off@2026-12-18": "5a1e034d52508e4cba049d8d69a3573801ea97138f7e8a512ecdf5e39646e14e",
-  "transferencia_osm@2026-12-18": "6751dfd984f3378c9720dc8fabc3b424b184fff0b97f2f9e73a8d3f5c622602f",
-  "medicao_detalhada@2026-12-18": "89782a83cdab427d0c491f19fae1a56bbc6dfc0d6a3aca88dff90f7b25c3aebd", // #377 texto da medição v2 (pessoas por dia, código do dia, piso de 5)
+  "aviso_saude@2026-12-22": "09999af228eda0abe84f16634e72529453cec9a12c6044714dd6fecd3dc6d326",
+  "saude_dados@2026-12-22": "5438bd8770cc134237a80cafb2b71f2b84c48f84b8879b0080f3812c8dfdd7af",
+  "transferencia_internacional@2026-12-22": "b0cae4f8bffcde3c2cdb566a04b8628199d328ee4bb927e1fbc2662fc571ee0c",
+  "transferencia_google@2026-12-22": "84160d5701d3da5cd7f0f996204cc39403eed21e7084b769ad506db095f7c27d",
+  "transferencia_ia@2026-12-22": "216e8d4c74f1e2b3ed33c2a937551eca81079a9597baf6e84d81f6a6bb33e437",
+  "transferencia_off@2026-12-22": "ac5910fad8be3d85c9ef54584230b6d76f038dc192eb141f9f652b824ed66e27",
+  "transferencia_osm@2026-12-22": "e0e6e1d9683f96c70a2f3c76bd45d942659411fbdf4cb386bb332b8ff53a6206",
+  "medicao_detalhada@2026-12-22": "b31d39641e0eb2823d6be629bba49a589eef2dfe7f8a5e089c32483d84225955", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
 };
 
 /** Selo do item (o que vai em `consent.hash`) na versão vigente. null = sem prova (versão antiga sem hash, rascunho, sem texto, sem selo). */
