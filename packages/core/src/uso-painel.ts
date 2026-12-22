@@ -64,6 +64,9 @@ export function painelUso(linhas: readonly LinhaUso[], hoje: string, dias: Perio
   };
 
   const sim = soma("ia_conectada", "sim"), nao = soma("ia_conectada", "nao");
+  // #585 "Com IA" e "Sem IA" somam as pessoas ativas, que o painel mostra: par seguro. Lado ausente (0) conta como pequeno (grupo com
+  // menos de 5 nem é gravado), então o outro nunca sai exato.
+  const [comIa, semIa] = parSeguro(Math.max(1, sim), Math.max(1, nao));
   const origens = [...ORIGENS_SEMANA, ...(ok.some((l) => l.evento === "semana_gerada" && l.chave === "outros") ? ["outros"] : [])];
   const semanasGeradas = origens.map((origem) => ({ origem, pessoasDia: cont(soma("semana_gerada", origem)) }))
     .sort((a, b) => (typeof b.pessoasDia === "number" ? b.pessoasDia : 0) - (typeof a.pessoasDia === "number" ? a.pessoasDia : 0));
@@ -76,7 +79,7 @@ export function painelUso(linhas: readonly LinhaUso[], hoje: string, dias: Perio
   const vazio = !ok.some((l) => l.evento === "tela_vista" || l.evento === "acao" || l.evento === "ia_conectada" || l.evento === "semana_gerada" || l.evento === EVENTO_ATIVOS);
   return {
     periodo: { dias, de, ate, semanas: semanas.length }, telas: ranking("tela_vista"), acoes: ranking("acao"),
-    ia: { sim: cont(sim), nao: cont(nao), pct: sim >= USO_MIN_GRUPO && nao >= USO_MIN_GRUPO ? Math.round((100 * sim) / (sim + nao)) : null },
+    ia: { sim: comIa, nao: semIa, pct: sim >= USO_MIN_GRUPO && nao >= USO_MIN_GRUPO ? Math.round((100 * sim) / (sim + nao)) : null },
     semanasGeradas, ativos, vazio,
   };
 }
