@@ -14,7 +14,9 @@ const BASE = (process.env.CICLO_URL ?? `http://localhost:${PORTA}`).replace(/\/$
 if (!["localhost", "127.0.0.1"].includes(new URL(BASE).hostname)) { console.error("✖ só roda em localhost"); process.exit(2); }
 const CTRL = Number(process.env.CENARIO_CTRL_PORTA) || Number(new URL(BASE).port || 80) + 4;
 const CENARIO = process.env.CICLO_URL ? (process.env.CENARIO ?? "vazio") : "vazio";
-const A = "e2e-mcp-a", B = "e2e-mcp-b";
+// #616 contas novas a cada execução: não há mais como zerar uma conta na hora (a exclusão tem carência de 7 dias)
+const RODADA = Date.now().toString(36);
+const A = `e2e-mcp-a-${RODADA}`, B = `e2e-mcp-b-${RODADA}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let n = 0;
@@ -62,7 +64,6 @@ async function subir() {
 }
 
 async function conta(slug, escopos) {
-  await api(slug, "DELETE", "/api/account", { confirm: "APAGAR" }); // volta ao zero (dev local)
   const p = await api(slug, "PUT", "/api/profile", { data: { level: 1, priorities: ["ombro"], minutes: 60, daysTarget: 4, prefs: {}, pinned: {}, avoid: [], goal: { statement: "objetivo fictício" } } });
   ok(p.status === 200, `perfil: ${p.txt}`);
   ok((await api(slug, "PUT", "/api/gyms/acad1", { name: "Academia Exemplo", equipment: ["halteres", "banco", "polia", "barra"] })).status === 200, "academia");
@@ -219,8 +220,6 @@ async function main() {
       ok(w.setsTotal === 12 && soma === 12, `resumo fora dos itens: ${JSON.stringify(w.perMuscle)} / ${w.setsTotal}`);
     });
   } finally {
-    await api(A, "DELETE", "/api/account", { confirm: "APAGAR" }).catch(() => null);
-    await api(B, "DELETE", "/api/account", { confirm: "APAGAR" }).catch(() => null);
     await parar();
   }
   console.log(`\n✔ e2e:mcp: ${n} passos ok`);

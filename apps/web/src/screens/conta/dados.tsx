@@ -1,6 +1,6 @@
 // #55/#62 Privacidade e dados (LGPD): termos, privacidade, exportar tudo em JSON, revogar o consentimento (leva a exportar e
-// apagar) e apagar a conta (2 toques ou segurar + Face ID; imediato e irreversível). Apagar leva junto chaves do Chat, sessões,
-// passkeys e arquivos (R2). Regra da #54: o dono não sai enquanto houver outras contas.
+// apagar) e apagar a conta (2 toques ou segurar + Face ID). #616: o pedido tira a pessoa de todos os aparelhos e a conta é apagada
+// depois de 7 dias (chaves do Chat, sessões, passkeys e arquivos do R2). Regra da #54: o dono não sai enquanto houver outras contas.
 // #558 (D-06): duas subtelas. Privacidade = grupo Autorizações (Linhas para os textos) + revogar; Seus dados = Exportar, a cópia
 // para a IA (quando existe) e a zona de perigo com o BotaoPerigo (segurar ou 2 toques). Os fluxos e o que cada um pede não mudam.
 import { useEffect, useState } from "preact/hooks";
@@ -66,12 +66,12 @@ export function SeusDados({ donaComOutras, admin = false, conta, principal = fal
 
     <Cartao tag="section" cls="conta-sec dd-perigo" aria-labelledby="ct-ap-conta">
       <h2 id="ct-ap-conta">Apagar minha conta</h2>
-      <p class="small sub">Apaga agora, sem volta: todos os dados, fotos e vídeos, as chaves do Chat, os aparelhos e as passkeys. Pede dois toques (ou segurar o botão) e o Face ID.</p>
+      <p class="small sub">Você sai de todos os aparelhos agora e, em 7 dias, apagamos sem volta: todos os dados, fotos e vídeos, as chaves do Chat e as passkeys. Pede dois toques (ou segurar o botão) e o Face ID.</p>
       {donaComOutras
         ? <div class="note warn"><Icon id="warn" /><span>Você é o dono do app: apague ou passe as outras contas antes. Enquanto houver outras pessoas, ninguém mais administraria convites e resets.</span></div>
         : <>{erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-          <BotaoPerigo cls="full" rotulo={busy ? "Apagando…" : <><Icon id="trash-2" />Apagar minha conta</>} nome="Apagar minha conta" armado="Toque de novo para apagar tudo" disabled={busy}
-            aviso="Sem volta: apaga tudo agora. Ainda pede o Face ID. Toque de novo em 3 s para seguir." onConfirmar={() => void apagar()} />
+          <BotaoPerigo cls="full" rotulo={busy ? "Enviando…" : <><Icon id="trash-2" />Apagar minha conta</>} nome="Apagar minha conta" armado="Toque de novo para apagar tudo" disabled={busy}
+            aviso="Apaga tudo em 7 dias. Ainda pede o Face ID. Toque de novo em 3 s para seguir." onConfirmar={() => void apagar()} />
           <p class="small sub dd-dica">Segure 0,8 s ou toque 2 vezes em 3 s.</p></>}
     </Cartao>
   </div>;
