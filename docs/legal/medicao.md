@@ -23,21 +23,23 @@
 | Treino em andamento, rascunhos e últimas cargas (saúde) | Não perder o treino |
 | Fila do que foi registrado sem sinal (pode ter saúde) | Enviar quando a rede voltar |
 | Rascunho dos Primeiros passos, `ciclo:pp-rascunho` (saúde), e o passo onde você parou, `ciclo:pp` | Não perder respostas antes do envio |
-| Cópia do próprio app | Abrir mais rápido e sem sinal |
+| Cópia da tela **Hoje** (treino, peso e medidas, água, sono e comida: **saúde**), uma por dia | Abrir mais rápido e sem sinal |
+| Cópia da tela **Semana** (o treino da semana: **saúde**), uma por semana | Abrir mais rápido e sem sinal |
+| Cópia do próprio app (sem dado seu) | Abrir mais rápido e sem sinal |
 
-Isso é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho**. Se a sessão só vencer, ou se a conta for apagada por outro aparelho, pode continuar até você sair ou limpar os dados do navegador. Em aparelho compartilhado, **toque em Sair com internet**.
+O que está na tabela, menos a cópia do próprio app, é apagado quando você toca em **Sair** ou apaga a conta **neste aparelho**. Se a sessão só vencer, ou se a conta for apagada por outro aparelho, pode continuar até você sair ou limpar os dados do navegador. Em aparelho compartilhado, **toque em Sair com internet**: sem sinal, o aparelho é limpo, mas a sessão pode continuar aberta.
 
 - **Cookie do login com Google (necessário, só nesse login):** chamado `__Host-ciclo-g`, guarda o estado do login por **10 minutos** e depois some. Só existe se você escolher entrar com o Google.
 - **Não há outro cookie.** Nenhum cookie de anúncio ou de terceiros.
 
 ## 2. Medição padrão: contagem agregada
 
-Para saber se o app funciona, contamos, **por dia**, quantas **pessoas** e quantas **vezes** usaram cada item de uma lista fechada: a **tela aberta** (só o nome da tela, como "Treino", sem número de treino nem data), alguns **botões** (como iniciar ou concluir o treino, trocar exercício, gerar a semana, abrir o Chat ou instalar o app). Também podemos contar se há **IA conectada** (sim ou não) e de onde veio a **semana gerada**. E guardamos **quantas pessoas abriram o app** no dia, calculado do último acesso.
+Para saber se o app funciona, contamos, **por dia**, quantas **pessoas** e quantas **vezes** usaram cada item de uma lista fechada: a **tela aberta** (só o nome da tela, como "Treino", sem número de treino nem data), alguns **botões** (como iniciar ou concluir o treino, trocar exercício, gerar a semana, abrir o Chat ou instalar o app). Também podemos contar se há **IA conectada** (um conector ou uma chave ativa; só sim ou não) e de onde veio a **semana gerada**. E guardamos **quantas pessoas abriram o app** no dia, calculado do último acesso.
 
 - **Primeiros passos:** contamos, **por semana** e **sem código de pessoa**, quantas vezes foi aberto cada um destes passos: início, objetivo, onde você treina, rotina, experiência e resumo. **Nunca a resposta.** Os passos de dores e de corpo, e os que só aparecem por causa de uma resposta, **não são contados**. Este total é gravado mesmo quando é pequeno, e o painel esconde números e diferenças menores que 5.
 - **Durante o dia**, para não contar a mesma pessoa duas vezes, cada conta tem um **código próprio**, derivado dela e de um segredo do servidor. Esse código é **dado pseudonimizado** (LGPD art. 12): não traz o seu nome, mas ainda se liga à sua conta.
 - **Quando o dia fecha** (em até cerca de **25 horas**), sobram **só os dois números** (pessoas e vezes) e os códigos são **apagados**: a partir daí **não guardamos nada que ligue o número à sua conta**. As cópias de segurança do banco seguem o prazo da [Política de privacidade](#privacidade). Apagar a conta apaga também o código do dia.
-- Na contagem **por dia**, um item usado por **menos de 5 pessoas** **nunca é gravado** com o nome dele: ou entra junto com outros itens pequenos numa linha "outros" (se juntos somarem 5 pessoas), ou é descartado.
+- Quando o dia fecha, um item usado por **menos de 5 pessoas** não entra no total com o nome dele: ou entra junto com outros itens pequenos numa linha "outros" (se juntos somarem 5 pessoas), ou é descartado.
 - **Telas e passos de saúde não são medidos**: Comida, Corpo, Diário, dores e como você se vê ficam de fora, assim como botões como registrar dor ou comida.
 - **Quando começa:** a contagem só é ligada depois que este texto e a Política de privacidade forem publicados e aceitos de novo.
 - A contagem **não tem um aceite só dela** (a base é o legítimo interesse) e **não coleta** peso, dor, comida, exame, foto, vídeo nem texto digitado. Como a Cloudflare hospeda o app, ela vê o endereço IP de cada acesso para operar a rede: isso é da operação dela (veja a [Política de privacidade](#privacidade)) e **não entra** na nossa contagem.
@@ -70,5 +72,5 @@ Se você recusar a medição detalhada, **nada deixa de funcionar**. Não há "c
 ## 6. Histórico de versões
 
 - **2026-12-22:** a lista do que fica no aparelho passa a ser completa (inclusive o rascunho dos Primeiros passos, com dado de saúde) e diz quando é apagado; os passos dos Primeiros passos que não são de saúde passam a ser contados por semana, sem código de pessoa, com botões e ponto de parada só na medição detalhada; diz quando a contagem padrão começa e como reclamar dela.
-- **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia (pseudonimizado, apagado quando o dia fecha); grupos com menos de 5 pessoas nunca são gravados; telas e passos de saúde não são medidos; a base legal da medição padrão passa a ser o legítimo interesse.
+- **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia (pseudonimizado, apagado quando o dia fecha); grupos com menos de 5 pessoas não entram no total do dia; telas e passos de saúde não são medidos; a base legal da medição padrão passa a ser o legítimo interesse.
 - **2026-12-12:** primeira versão deste texto para o piloto.

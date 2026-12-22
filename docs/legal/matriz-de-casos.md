@@ -69,12 +69,12 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 | Encerramento do piloto | perda sem aviso | T11; P6 | Sem aviso automático e sem rotina de inatividade | Aviso e apagamento de conta parada são manuais |
 | Morte ou incapacidade da pessoa | família sem caminho; dado parado | P7 | Nada automático | Análise caso a caso [advogado] |
 | Morte ou incapacidade do controlador | app para sem aviso; dado fica na Cloudflare sem responsável | T11 | Nada | **Nenhum texto resolve**: falta quem assuma (decisão do dono) |
-| Medição de uso | dado coletado sem saber | M2, M3, M5; P3 | Na main: servidor pronto (`worker/uso.ts`), o app não envia | Coletor, Meus consentimentos e Medição e cookies: **#378** (em revisão). Com ela, `conectar_ia`, `semana_gerada` e `primeiros_passos` **ainda não** são emitidos (M2 diz "podemos"); Primeiros passos por semana: **#483** |
+| Medição de uso | dado coletado sem saber | M2, M3, M5; P3 | Na main: servidor pronto (`worker/uso.ts`), o app não envia | Coletor, Meus consentimentos e Medição e cookies: **#378** (em revisão). Com ela, a IA conectada é medida pela conexão real (conector ou chave ativa); `semana_gerada` (origem da semana) e `primeiros_passos` **ainda não** são emitidos: **#483**, antes de publicar |
 | Disputa | foro, prova e cláusula abusiva | T5, T13, T15 | Aceite dos Termos selado com hash (`core/consentimento.ts`); demais textos sem `publicadoEm` | Publicar; base da MP 2.200-2/2001 [advogado] |
 
 ## 6. O que ainda impede publicar
 
-1. Funções: **#378**, **#483** (sem os passos de dores e de corpo no nível agregado: a issue ainda os lista), **#565**, **#616** a **#622**, **#626**.
+1. Funções: **#378**, **#483** (sem os passos de dores e de corpo no nível agregado: a issue ainda os lista), **#565**, **#616** a **#622**, **#626**, **#633** (textos gerados nas telas legais e frase aceita por versão). A contagem dos Primeiros passos e a origem da semana **ainda não são emitidas** pelo app (#483): os textos já as descrevem.
 2. **#625**: nenhum envio a provedor de IA (inclusive Workers AI), Open Food Facts ou mapa sem o aceite daquele operador; incluir a voz do navegador.
 3. Pôr em vigor, em telas e caixas próprias: `aviso_saude`, `saude_dados` e `transferencia_internacional`; `medicao_detalhada` como opcional. Enquanto a saúde for aceita junto dos Termos, **não publicar**.
 4. Procedimento de suspensão por abuso (os Termos, item 10, prometem) e de aviso de conta parada (**sem issue**). No runbook (**#623**): na revisão de idade, decidir em até 7 dias da abertura e só apagar depois deles, sem cópia pendente. Nos outros casos de acesso encerrado, a pessoa tem 7 dias para pedir cópia, e a cópia pedida precisa ser **entregue antes de abrir a eliminação** (o executor automático não sabe disso).

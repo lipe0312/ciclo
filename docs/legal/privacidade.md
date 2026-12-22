@@ -56,7 +56,7 @@ Parte disso, inclusive dado de saúde, também fica guardada **no seu próprio a
 | Prova do aceite | Mostrar qual texto você aceitou e quando | Obrigação de provar o consentimento (art. 8º, § 2º) |
 | Marca e data da revisão de idade | Travar e revisar uma conta que pode ser de menor | Cumprir a regra de 18 anos dos Termos e proteger menores (art. 7º, V e IX) |
 | Último acesso e registro do administrador | Segurança, contagem de pessoas ativas e prestar contas do que foi feito | Legítimo interesse (art. 7º, IX), com registro |
-| Medição padrão (contagens) | Saber quantas pessoas abrem o app e usam cada tela e botão. Durante o dia, um código da conta pseudonimizado (até cerca de 25 h) evita contar a mesma pessoa duas vezes; na contagem por dia, grupos com menos de 5 pessoas nunca são gravados; telas e passos de saúde (Comida, Corpo, Diário, dores, como você se vê) não são medidos; nos Primeiros passos, contamos por semana, sem código de pessoa, só a abertura dos passos que não são de saúde | Legítimo interesse (art. 7º, IX), com o registro das operações: veja [Medição e cookies](#termos/medicao) |
+| Medição padrão (contagens) | Saber quantas pessoas abrem o app e usam cada tela e botão. Durante o dia, um código da conta pseudonimizado (até cerca de 25 h) evita contar a mesma pessoa duas vezes; quando o dia fecha, grupos com menos de 5 pessoas não entram no total; telas e passos de saúde (Comida, Corpo, Diário, dores, como você se vê) não são medidos; nos Primeiros passos, contamos por semana, sem código de pessoa, só a abertura dos passos que não são de saúde | Legítimo interesse (art. 7º, IX), com o registro das operações: veja [Medição e cookies](#termos/medicao) |
 | Medição detalhada (opcional) | Melhorar o app | Consentimento (art. 7º, I), que você pode retirar |
 | IA conectada e lembretes (opcionais) | Funcionar a IA que você ligou e enviar os lembretes que você pediu | Consentimento (art. 7º, I e art. 11, I) |
 | Transferência para fora do Brasil | Hospedar o app (seção 5) | Consentimento específico e destacado (art. 33, VIII) |
@@ -159,7 +159,7 @@ Se houver um incidente de segurança que possa causar **risco ou dano relevante*
 
 ## 11. Medição e cookies
 
-Os cookies são **só necessários**: o de **sessão**, para você continuar logado, e, apenas no login com Google, um temporário de 10 minutos. A medição padrão conta quantas pessoas abrem o app no dia e usam cada tela e botão, com um código do dia pseudonimizado que some em até cerca de 25 horas; na contagem por dia, não grava grupos com menos de 5 pessoas (legítimo interesse). Ela só é ligada depois que esta Política e a página de Medição forem publicadas e aceitas de novo. A detalhada é opcional. Tudo está em [Medição e cookies](#termos/medicao). **Recusar não tira nenhuma função.**
+Os cookies são **só necessários**: o de **sessão**, para você continuar logado, e, apenas no login com Google, um temporário de 10 minutos. A medição padrão conta quantas pessoas abrem o app no dia e usam cada tela e botão, com um código do dia pseudonimizado que some em até cerca de 25 horas; quando o dia fecha, não guarda no total grupos com menos de 5 pessoas (legítimo interesse). Ela só é ligada depois que esta Política e a página de Medição forem publicadas e aceitas de novo. A detalhada é opcional. Tudo está em [Medição e cookies](#termos/medicao). **Recusar não tira nenhuma função.**
 
 ## 12. Menores de idade
 
@@ -176,5 +176,5 @@ Cada mudança relevante gera uma **versão nova**, e você **aceita de novo** an
 ## 14. Histórico de versões
 
 - **2026-12-22:** entram o convite, o último acesso, o registro do administrador, o ditado por voz, o Open Food Facts, o que fica no aparelho, a revisão de idade, a lixeira de 30 dias, o acesso técnico do controlador, ordem legal, representante, morte e incapacidade. A IA por conta do controlador passa a incluir a estimativa de porção. Explica como retirar cada autorização, deixa claro que a autorização para IA é pedida ao ligar o recurso, diz quando a medição padrão é ligada e corrige os campos do cadastro.
-- **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia pseudonimizado (até cerca de 25 horas), com base no legítimo interesse; grupos com menos de 5 pessoas nunca são gravados e telas e passos de saúde não são medidos.
+- **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia pseudonimizado (até cerca de 25 horas), com base no legítimo interesse; grupos com menos de 5 pessoas não entram no total do dia e telas e passos de saúde não são medidos.
 - **2026-12-12:** primeira versão desta Política para o piloto.

@@ -1,6 +1,6 @@
 # Textos legais do piloto (v2, RASCUNHO)
 
-> **Situação: rascunho, não publicado** (decisão do dono). O app continua exibindo os textos antigos (`apps/web/src/screens/legal/`, `CONSENT_VERSAO` em `packages/core/src/cadastro.ts`, ambos sem mudança). A v2 (#624) descreve o app **como ele deve estar ao publicar**: depende de **#378, #483, #565, #616 a #622, #625 e #626**. O que já é verdade hoje e o que falta, caso a caso: [matriz de casos](matriz-de-casos.md).
+> **Situação: rascunho, não publicado** (decisão do dono). O app continua exibindo os textos antigos (`apps/web/src/screens/legal/`, `CONSENT_VERSAO` em `packages/core/src/cadastro.ts`, ambos sem mudança). A v2 (#624) descreve o app **como ele deve estar ao publicar**: depende de **#378, #483, #565, #616 a #622, #625, #626 e #633**. O que já é verdade hoje e o que falta, caso a caso: [matriz de casos](matriz-de-casos.md).
 
 **Não é parecer de advogado.** Nesta fase (piloto de até 50 convidados) **não há advogado**: os textos saem daqui, revisados pelo agente `revisor-lgpd` (checklist em `docs/agentes/revisor-lgpd-checklist.md`), com redação **conservadora** (na dúvida, a opção que mais protege o titular). Plano das cláusulas: `docs/15-piloto-reuniao-e-decisoes.md` §6. Direitos do titular e prazos: `docs/18-direitos-do-titular.md`.
 
@@ -10,9 +10,9 @@
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
 | [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-22 | `9c56606420a3040bef8f10add0fd873619aab68a3ec1f92a78385886aa0a6653` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-22 | `cdeb3bd741d99fd9476db180c66b8f7e57587366da2af0a04f0b9b14f067a500` |
 | [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0` |
-| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-22 | `717164d75d4a6bab62fe5c472aa1ac70c60d322f860203827a1a62ab9a9f89b4` |
+| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-22 | `28b233d70ee4883557c217a09a7533a82b80ef4959d41eed3c787b4c9fc42922` |
 <!-- hashes:fim -->
 
 O hash da tabela é **conferência**: o módulo `docs/legal/gerado/textos.gerado.ts` (versão, situação, resumo, blocos e hash de cada texto; **a tela ainda não o importa**) é gerado por `node docs/legal/gerar.ts`, que também atualiza a tabela acima. O teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}` (preenchidos pela tela com `/auth/legal`; e-mail em `CONTATO_EMAIL`, fora do git). O nome do serviço nos textos é um só: **Myko Health**.
