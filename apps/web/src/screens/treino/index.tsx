@@ -163,7 +163,7 @@ function Hoje() {
     <div class="row between wrapx start" style="margin-bottom:12px"><div><p class="kicker">Treino de hoje · {lugar}</p><h2 class="tr-nome">{plan.name}</h2>
       <p class="small sub num" style="margin-top:4px">{plan.setsTotal} séries · ~{plan.estMinutes} min · dupla progressão, sobrar 1–2 reps</p></div>
       <div class="row" style="gap:8px">{run && s.date === today ? <Botao v="pri" grande href={href("treino", ["ativo", String(curIdx())])}><Icon id="play" />Continuar<span class="num"> · <Relogio /></span></Botao>
-        : <Botao v="pri" grande onClick={startSession} disabled={!plan.items.length}><Icon id="play" />Começar</Botao>}<BotaoMenu /></div></div>
+        : <Botao v="pri" grande data-uso="iniciar_treino" onClick={startSession} disabled={!plan.items.length}><Icon id="play" />Começar</Botao>}<BotaoMenu /></div></div>
     {plan.leve && <Dica estado="atencao" cls="dica-bloco">mais leve hoje <span class="sub">· sobrando 3 repetições em cada série.</span></Dica>}
     {!run && <Dica estado="info" texto role="note" cls="dica-bloco">O treino abre em tela cheia: dá para sair, ver a comida ou falar com o Chat e voltar ao mesmo ponto. O dia conta como <b>feito</b> quando você toca em <b>Terminar</b>; começou sem querer? Cancele no <b>⋯</b>. Esqueceu de terminar? Fecha sozinho em <b>2 h</b> com o que foi registrado.</Dica>}
     <div class="grid dash"><div class="stack">
