@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CARENCIA_MS, soDia } from "@ciclo/core";
 import { deleteAccount } from "../src/db.ts";
+import { rodarTitular } from "../src/titular-executor.ts";
 import { call, makeEnv } from "./fakes.ts";
 import { contaPorConvite, dono, entrar, envConta, ip } from "./conta-helpers.ts";
 
@@ -139,7 +140,7 @@ test("duplo toque: só uma transição", async () => {
   const ok = () => call(env, "POST", `${P}/${id}/confirmar`, { user: "ana", body: { palavra: "apagar" } });
   const rs = await Promise.all([ok(), ok()]);
   assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
-  assert.equal((await ok()).status, 409);
+  assert.equal((await ok()).status, 423, "#617 já em carência: nem repetir a confirmação");
 });
 
 test("confirmar categoria: vai a executando, sem carência, sem código e sem derrubar a sessão", async () => {
@@ -236,7 +237,7 @@ test("status por código: limite de tentativas por origem", async () => {
 test("prova sem dado pessoal: só as colunas da §4.4 e nenhum valor da pessoa", async () => {
   const c = await emCarencia();
   assert.deepEqual(todos(c.env, "SELECT name FROM pragma_table_info('pedido_titular')").map((x: any) => x.name).sort(),
-    ["categoria", "codigo", "confirmado_em", "contagens", "criado_em", "encerrado_em", "estado", "executar_em", "expira_em", "id", "tentativas", "tipo", "user_id", "verificacao"]);
+    ["categoria", "codigo", "confirmado_em", "contagens", "criado_em", "encerrado_em", "estado", "executar_em", "expira_em", "id", "reservado_ate", "tentativas", "tipo", "user_id", "verificacao"]);
   assert.deepEqual(todos(c.env, "SELECT * FROM pragma_foreign_key_list('pedido_titular')"), [], "sem FK para user");
   const linha = JSON.stringify(pedido(c.env, c.id));
   for (const x of ["@", "Fict", "10.0."]) assert.ok(!linha.includes(x), x);
@@ -250,7 +251,7 @@ test("apagar a conta desliga o registro do pedido (e não mexe no que o executor
   c.env.DB.raw.prepare("UPDATE pedido_titular SET estado = 'executando' WHERE id = ?").run(exec);
   assert.equal(await deleteAccount(c.env, c.uid), true);
   assert.equal(pedido(c.env, cat).user_id, null);
-  assert.equal(pedido(c.env, exec).user_id, c.uid, "a #618 zera em comprovado");
+  assert.deepEqual([pedido(c.env, exec).estado, pedido(c.env, exec).user_id], ["executado", c.uid], "o executor zera em comprovado");
   assert.equal(pedido(c.env, daBia).user_id, c.uidBia);
 });
 
@@ -326,7 +327,7 @@ test("a administração que entrou por código de recuperação vê e desfaz o p
   assert.equal(rec.status, 200, rec.text);
   const ck = (rec.headers.get("set-cookie") ?? "").split(";")[0];
   assert.equal((await as(env, ck, "GET", "/api/account")).data.code, "admin_passkey", "o resto continua só com passkey");
-  assert.equal((await as(env, ck, "POST", P, conta)).data.code, "admin_passkey");
+  assert.equal((await as(env, ck, "POST", P, conta)).data.code, "conta_em_carencia"); // #617
   assert.deepEqual((await as(env, ck, "GET", P)).data.pedidos.map((p: any) => p.id), [id]);
   env.DB.raw.prepare("UPDATE sessions SET via = 'google', reauth_via = 'google' WHERE user_id = ?").run(uid);
   assert.equal((await as(env, ck, "POST", `${P}/${id}/desfazer`, {})).status, 403, "Google não");
@@ -345,16 +346,22 @@ test("pedir: o pedido ativo some entre o INSERT e o SELECT → cria outro, sem 5
 });
 
 test("corpo null ou que não é objeto → 400 (pedir, confirmar, desfazer, status e a rota antiga)", async () => {
-  const c = await emCarencia();
-  const ck = (await entrar(c.env, c.ana.auth)).cookie;
-  for (const body of [null, [], "x", 7]) {
-    for (const [m, path] of [["POST", P], ["POST", `${P}/${c.id}/confirmar`], ["POST", `${P}/${c.id}/desfazer`], ["DELETE", "/api/account"]] as const) {
-      const r = await as(c.env, ck, m, path, body);
-      assert.equal(r.status, 400, `${m} ${path} ${JSON.stringify(body)}: ${r.status}`);
+  const c = await cenario();
+  const id = (await as(c.env, c.ana.cookie, "POST", P, conta)).data.pedido.id as string;
+  const tentar = async (rotas: readonly (readonly [string, string])[], cookie: string) => {
+    for (const body of [null, [], "x", 7]) {
+      for (const [m, path] of rotas) {
+        const r = await as(c.env, cookie, m, path, body);
+        assert.equal(r.status, 400, `${m} ${path} ${JSON.stringify(body)}: ${r.status}`);
+      }
+      assert.equal((await call(c.env, "POST", "/api/titular/status", { body, headers: ip() })).status, 400, JSON.stringify(body));
     }
-    assert.equal((await call(c.env, "POST", "/api/titular/status", { body, headers: ip() })).status, 400, JSON.stringify(body));
-  }
-  assert.equal(pedido(c.env, c.id).estado, "em_carencia");
+  };
+  await tentar([["POST", P], ["POST", `${P}/${id}/confirmar`], ["DELETE", "/api/account"]], c.ana.cookie);
+  assert.equal((await as(c.env, c.ana.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).status, 200);
+  // #617 na carência, só o desfazer segue aceitando corpo
+  await tentar([["POST", `${P}/${id}/desfazer`]], (await entrar(c.env, c.ana.auth)).cookie);
+  assert.equal(pedido(c.env, id).estado, "em_carencia");
 });
 
 test("conta expirada: sai da pessoa, datas só no dia e encerrado_em no dia do vencimento (não no da volta)", async () => {
@@ -380,13 +387,15 @@ test("apagar a conta encerra os pedidos de categoria em aberto: nenhuma linha ó
   assert.equal((await as(c.env, c.ana.cookie, "POST", `${P}/${daConta}/confirmar`, { palavra: "apagar" })).status, 200);
   assert.equal(await deleteAccount(c.env, c.uid), true);
   const hoje = soDia(Date.now());
-  for (const [id, estado] of [[aberto, "expirado"], [rodando, "comprovado"]] as const) {
+  const a = pedido(c.env, aberto);
+  assert.deepEqual([a.estado, a.user_id, a.encerrado_em], ["expirado", null, hoje]);
+  for (const id of [rodando, daConta]) assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).user_id], ["executado", c.uid], "#618 sem verificação ninguém é comprovado");
+  assert.equal(await rodarTitular({ ...c.env, TITULAR_EXECUTOR: "1" }, Date.now()), 2);
+  for (const id of [rodando, daConta]) {
     const p = pedido(c.env, id);
-    assert.deepEqual([p.estado, p.user_id, p.encerrado_em], [estado, null, hoje]);
+    assert.deepEqual([p.estado, p.user_id, p.encerrado_em, p.verificacao], ["comprovado", null, hoje, "ok"]);
     for (const k of ["criado_em", "expira_em", "confirmado_em", "executar_em"]) if (p[k] != null) assert.equal(p[k], soDia(p[k]), k);
   }
-  const p = pedido(c.env, daConta);
-  assert.deepEqual([p.estado, p.user_id], ["executando", c.uid], "a conta segue até a verificação (#618)");
 });
 
 test("canário: nome, e-mail, IP e a palavra digitada não vão para nenhum log das rotas", async (t) => {

@@ -13,6 +13,7 @@ import type { CompactItem, InterpretacaoComida, ProvedorIa, RefeicaoPropostaChat
 import type { Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, id, json, oneOf, readJson, str } from "./http.ts";
+import { carenciaDe, foraDaCarencia } from "./conta-carencia.ts";
 import { limpador } from "./texto-livre.ts";
 import { EMPTY_MSG, buildDayInput, listGyms } from "./db.ts";
 import { TOOLS, saveCompact } from "./mcp.ts";
@@ -381,6 +382,8 @@ const ACAO_ROTINA: Record<Exclude<RotinaChat, "pedidos">, { acao: string; tier: 
 
 /** Responde um pedido da caixa com a chave: vira "respondido" com as propostas (nunca escrita direta). */
 async function responderPedido(env: Env, uid: string, provedor: ProvedorIa, pedidoId: string, texto: string, hoje: string, real: boolean): Promise<MotivoChat | null> {
+  // #617 a exclusão pode ter sido confirmada depois de o lote ser montado: confere de novo antes de mandar qualquer dado à IA
+  if ((await carenciaDe(env, uid)) != null) return "falhou";
   const r = await responderComChave(env, uid, provedor, texto, hoje, { pedidoId });
   r.texto = (await limpador(env, uid)).ia(r.texto); // #231
   // pedido real da pessoa sem resposta (teto, limite, pausada, sem chave, cofre, falha): continua pendente para o conector/rotina do Claude.
@@ -396,7 +399,7 @@ async function responderPedido(env: Env, uid: string, provedor: ProvedorIa, pedi
 export async function rodarRotinas(env: Env, agora = Date.now(), max = 25): Promise<number> {
   const sp = new Date(agora - 3 * 3600e3), hora = sp.getUTCHours(), hoje = sp.toISOString().slice(0, 10);
   // só as que ainda não rodaram hoje: as já feitas não ocupam o lote (contas além de `max` não ficam sem vez)
-  const { results } = await env.DB.prepare("SELECT user_id, rotina, hora, provedor, ultima_dia FROM rotina_chat WHERE ligada = 1 AND hora = ?1 AND (ultima_dia IS NULL OR ultima_dia < ?3) ORDER BY atualizado_em LIMIT ?2")
+  const { results } = await env.DB.prepare("SELECT user_id, rotina, hora, provedor, ultima_dia FROM rotina_chat WHERE ligada = 1 AND hora = ?1 AND (ultima_dia IS NULL OR ultima_dia < ?3) AND " + foraDaCarencia("rotina_chat.user_id") + " ORDER BY atualizado_em LIMIT ?2")
     .bind(hora, max, hoje).all<{ user_id: string; rotina: RotinaChat; hora: number; provedor: ProvedorIa; ultima_dia: string | null }>();
   let n = 0;
   for (const r of results) {

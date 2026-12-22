@@ -1,5 +1,5 @@
 // #616 Direitos do titular (LGPD, art. 18): pedir, confirmar, desfazer e consultar o pedido que apaga (docs/18 §4).
-// As regras estão em packages/core/src/titular.ts; quem apaga é o executor (#618) e quem bloqueia a conta é a #617.
+// As regras estão em packages/core/src/titular.ts; quem apaga é titular-executor.ts (#618) e quem bloqueia a conta é conta-carencia.ts (#617).
 // Todo SQL leva o user_id da sessão (a exceção é a consulta pública pelo código, §4.4) e todo UPDATE exige o estado anterior.
 import {
   CATEGORIAS, ESTADOS_ATIVOS, PRAZO_CONFIRMAR_MS, TIPOS_PEDIDO, confirmacaoExpirada, estadoAoConfirmar, executarEm,
@@ -7,10 +7,12 @@ import {
   type Categoria, type EstadoPedido, type TipoPedido,
 } from "@ciclo/core";
 import { AUTH_LIMIT, CLEAR_SESSION, exigirFaceIdDoPapel, exigirMesmaConta, hex, rnd } from "./auth-conta.ts";
+import { carenciaDe, erroCarencia, foraDaCarencia } from "./conta-carencia.ts";
 import { diaSql, donaComOutras } from "./db.ts";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, oneOf, readJson } from "./http.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
+import { anotarNoDiario, expirarVencidos, tentarPedido } from "./titular-executor.ts";
 
 type Handler = (req: Request, env: Env, params: Record<string, string>, u: AuthUser) => Promise<Response>;
 interface Linha {
@@ -38,12 +40,6 @@ export async function corpo(req: Request): Promise<Record<string, unknown>> {
 
 const naoAchado = () => new HttpError(404, "pedido não encontrado");
 const ler = (env: Env, uid: string, id: string) => env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE id = ?1 AND user_id = ?2`).bind(id, uid).first<Linha>();
-/** Marca os não confirmados em 10 min. Datas só no dia e `encerrado_em` no dia do vencimento; o de conta sai da pessoa (§4.4). */
-const expirarVencidos = (env: Env, uid: string, now: number) => env.DB.prepare(`UPDATE pedido_titular SET estado = 'expirado',
-    user_id = CASE WHEN tipo = 'eliminar_conta' THEN NULL ELSE user_id END,
-    criado_em = ${diaSql("criado_em")}, expira_em = ${diaSql("expira_em")}, encerrado_em = ${diaSql("expira_em")}
-  WHERE user_id = ?1 AND estado = 'aguardando_confirmacao' AND expira_em <= ?2`).bind(uid, now).run();
-
 /** #54 A dona não sai enquanto houver outras contas. */
 async function recusarDonaComContas(env: Env, uid: string) {
   if (await env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND ${donaComOutras("?1")}`).bind(uid).first())
@@ -91,16 +87,21 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
   const novo: Linha = { ...p, estado: destino, codigo: conta ? hex(rnd(16)) : null, confirmado_em: now, executar_em: conta ? executarEm(now) : now };
   const res = await env.DB.batch([
     env.DB.prepare(`UPDATE pedido_titular SET estado = ?3, codigo = ?4, confirmado_em = ?5, executar_em = ?6
-      WHERE id = ?1 AND user_id = ?2 AND estado = 'aguardando_confirmacao' AND expira_em > ?5 AND (tipo != 'eliminar_conta' OR NOT ${donaComOutras("?2")})`)
+      WHERE id = ?1 AND user_id = ?2 AND estado = 'aguardando_confirmacao' AND expira_em > ?5
+        AND CASE WHEN tipo = 'eliminar_conta' THEN NOT ${donaComOutras("?2")} ELSE ${foraDaCarencia("?2")} END`)
       .bind(id, u.id, destino, novo.codigo, now, novo.executar_em),
     // só quem ganhou a transição derruba as sessões: o código é desta chamada
     ...(conta ? [env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM pedido_titular WHERE id = ?2 AND user_id = ?1 AND codigo = ?3)")
       .bind(u.id, id, novo.codigo)] : []),
   ]);
   if (!res[0]!.meta.changes) {
+    const ate = conta ? null : await carenciaDe(env, u.id); // #617 a conta foi marcada para sair em outra aba
+    if (ate != null) throw erroCarencia(ate);
     if (conta) await recusarDonaComContas(env, u.id);
     throw jaConfirmado();
   }
+  // #618 categoria não tem carência: apaga já (se falhar no meio, o cron retoma)
+  if (!conta && await tentarPedido(env, id, now)) return json({ ok: true, pedido: saida((await ler(env, u.id, id)) ?? novo, now) });
   return json({ ok: true, pedido: saida(novo, now) }, 200, conta && u.via === "sessao" ? { "Set-Cookie": CLEAR_SESSION } : {});
 }
 
@@ -127,7 +128,6 @@ async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise
   const dia = (ms: number | null) => (ms == null ? null : soDia(ms));
   const novo: Linha = { ...p, estado: "cancelado", criado_em: soDia(p.criado_em), expira_em: soDia(p.expira_em),
     confirmado_em: dia(p.confirmado_em), executar_em: dia(p.executar_em), encerrado_em: soDia(now) };
-  // a #618 grava o cancelamento no diário externo (§6.2) depois deste lote
   const [r] = await env.DB.batch([
     env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, criado_em = ?4, expira_em = ?5, confirmado_em = ?6,
       executar_em = ?7, encerrado_em = ?8 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia' AND executar_em > ?3`)
@@ -135,7 +135,11 @@ async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise
     env.DB.prepare(`INSERT OR REPLACE INTO auth_challenge (id, challenge, kind, user_id, data, expires_at)
       SELECT ?1, '', 'login', ?2, '{"mode":"desfeito"}', ?3 WHERE changes() > 0`).bind(marca, u.id, now + MARCA_DESFEITO_MS),
   ]);
-  if (r!.meta.changes) return json({ ok: true, pedido: saida(novo, now) });
+  if (r!.meta.changes) {
+    // §6.2 o desfazer também vai para o diário externo; se falhar, o cron completa (a linha cancelada ainda está no banco)
+    await anotarNoDiario(env, novo, "cancelado", now).catch((e) => console.error("titular_diario", e instanceof Error ? e.name : "erro"));
+    return json({ ok: true, pedido: saida(novo, now) });
+  }
   const repetido = await jaDesfeito();
   if (repetido) return repetido;
   throw semVolta();

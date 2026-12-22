@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createHmac, generateKeyPairSync, sign as assinarNode } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import { zerarChavesGoogle } from "../src/google-chaves.ts";
-import { deleteAccount } from "../src/db.ts";
+import { rodarTitular } from "../src/titular-executor.ts";
 
 const MIG = new URL("../migrations/", import.meta.url);
 type V = string | number | null;
@@ -88,12 +88,11 @@ export async function call(env: unknown, method: string, path: string, o: { user
   let data: any = null; try { data = JSON.parse(text); } catch { /* binário */ }
   return { status: r.status, text, data, headers: r.headers };
 }
-/** #616 A rota só marca o pedido; quem apaga é o executor (#618). Aqui os testes apagam já, como ele fará depois da carência. */
+/** #616/#618 A rota só marca o pedido; quem apaga é o executor, depois da carência. Aqui ela vence já e o executor de verdade roda. */
 export async function executarPedidos(env: any) {
-  for (const p of env.DB.raw.prepare("SELECT user_id FROM pedido_titular WHERE tipo = 'eliminar_conta' AND estado = 'em_carencia'").all()) {
-    if (!(await deleteAccount(env, p.user_id))) continue;
-    env.DB.raw.prepare("UPDATE pedido_titular SET estado = 'comprovado', user_id = NULL WHERE user_id = ?").run(p.user_id); // a verificação do executor
-  }
+  const agora = Date.now();
+  env.DB.raw.prepare("UPDATE pedido_titular SET executar_em = ? WHERE estado = 'em_carencia'").run(agora);
+  await rodarTitular({ ...env, TITULAR_EXECUTOR: "1" }, agora);
 }
 export const mcp = (env: unknown, token: string, name: string, args: Record<string, unknown> = {}) =>
   call(env, "POST", "/mcp", { bearer: token, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } });

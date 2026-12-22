@@ -21,6 +21,7 @@ import {
 import type { CodigoEspelho, Espelho, TabelaEspelho } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json } from "./http.ts";
+import { erroCarencia, foraDaCarencia, sqlCarencia } from "./conta-carencia.ts";
 import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 import { espelhoAutorizado, exigirFaceId } from "./auth-conta.ts";
 import { hitRateLimit } from "./db.ts";
@@ -90,12 +91,13 @@ async function espelhoDaConta(env: Env, uid: string, agora: number): Promise<{ e
 async function contaDoToken(env: Env, token: string, now: number): Promise<{ uid: string; tokenId: string }> {
   const id = idDoTokenEspelho(token);
   const got = await sha256Hex(token);
-  const row = id ? await env.DB.prepare(`SELECT t.id, t.user_id, t.hash, t.expires_at, t.revoked_at, u.role, u.espelho_autorizado, u.deleted_at
+  const row = id ? await env.DB.prepare(`SELECT t.id, t.user_id, t.hash, t.expires_at, t.revoked_at, u.role, u.espelho_autorizado, u.deleted_at, ${sqlCarencia("u.id")} AS carencia_ate
     FROM espelho_token t JOIN user u ON u.id = t.user_id WHERE t.id = ?1`).bind(id)
-    .first<{ id: string; user_id: string; hash: string; expires_at: number; revoked_at: number | null; role: string; espelho_autorizado: number; deleted_at: number | null }>() : null;
+    .first<{ id: string; user_id: string; hash: string; expires_at: number; revoked_at: number | null; role: string; espelho_autorizado: number; deleted_at: number | null; carencia_ate: number | null }>() : null;
   const ok = timingSafeEqualHex(got, row?.hash ?? DUMMY_HASH); // sem linha, compara com um hash fictício (tempo igual)
   if (!row || !ok || row.deleted_at != null || estadoTokenEspelho({ expiresAt: row.expires_at, revokedAt: row.revoked_at }, now) !== "ativo")
     throw new HttpError(401, "não autorizado");
+  if (row.carencia_ate != null) throw erroCarencia(row.carencia_ate); // #617 a cópia também é uso: nada sai de conta em exclusão
   if (row.role !== "user" || row.espelho_autorizado !== 1) throw new HttpError(403, "o espelho desta conta não está autorizado", "espelho_nao_autorizado");
   return { uid: row.user_id, tokenId: row.id };
 }
@@ -237,7 +239,7 @@ function origemOk(v: string | undefined): string | null {
 
 /** Contas de treino autorizadas no staging (a conta-espelho). Sem dado: só ids. */
 async function contasEspelho(env: Env): Promise<string[]> {
-  const { results } = await env.DB.prepare("SELECT id FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL ORDER BY created_at LIMIT 2").all<{ id: string }>();
+  const { results } = await env.DB.prepare("SELECT id FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL AND " + foraDaCarencia("user.id") + " ORDER BY created_at LIMIT 2").all<{ id: string }>();
   return results.map((r) => r.id);
 }
 

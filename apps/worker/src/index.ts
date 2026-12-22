@@ -22,6 +22,8 @@ import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 import { rodarUso } from "./uso.ts";
 import { statusDoPedido } from "./titular.ts";
+import { barreiraDaCarencia } from "./conta-carencia.ts";
+import { rodarTitular } from "./titular-executor.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "GET /api/account/consents", "POST /api/account/consent", "POST /api/account/consent/revogar", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
@@ -52,6 +54,8 @@ export default {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
       if (!podeUsarMcp(u.role)) return contaAdmin(); // #234 a conta de administração não usa MCP (nem token criado antes da troca)
+      const barrada = barreiraDaCarencia(u); // #617 conta em exclusão: nenhuma ferramenta, e a chave não é revogada (desfazer devolve)
+      if (barrada) return barrada;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de usar pela sua IA", code: "aceite" }, 403); // #62
       return handleMcp(req, env, u, ctx);
     }
@@ -61,6 +65,8 @@ export default {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
       if (!podeUsarMcp(u.role)) return contaAdmin(); // #234
+      const barrada = barreiraDaCarencia(u); // #617
+      if (barrada) return barrada;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app", code: "aceite" }, 403); // #62
       if (!podeEscrever(u.escopo)) return json({ error: "esta conexão só tem o escopo ler" }, 403, { "WWW-Authenticate": `Bearer error="insufficient_scope", scope="ler escrever"` }); // #81
       try {
@@ -111,6 +117,9 @@ export default {
       if (!a) return json({ error: "não autorizado", code: "entrar" }, 401);
       // #62: app fechado há mais de 7 dias → Face ID de novo, sem deslogar (a sessão continua; /auth/reauth destrava)
       if (a.trava) return json({ error: "confirme que é você com o Face ID", code: "faceid" }, 401);
+      // #617 conta em exclusão: 423 em tudo, menos ver o aviso, exportar, desfazer e sair (vem antes do aceite e do espelho)
+      const barrada = barreiraDaCarencia(a.user, req.method, url.pathname);
+      if (barrada) return barrada;
       // #62: versão nova dos termos/privacidade → aceite antes de usar (dá para ler a conta, exportar, apagar e aceitar)
       if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`) && !url.pathname.startsWith("/api/titular/")) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
       // #169 espelho da conta do dono: a rota só é registrada no staging (fora dele cai no 404 do roteador, como inexistente)
@@ -148,6 +157,8 @@ export default {
       ctx.waitUntil(purgePrevias(env, c.scheduledTime).catch(() => null)); // prévias do MCP vencidas há mais de 1 dia (#81)
       ctx.waitUntil(rodarRotinas(env, c.scheduledTime).catch(() => 0)); // #89 rotinas com a chave da pessoa (liga/desliga, hora, teto do cofre)
       ctx.waitUntil(rodarUso(env, c.scheduledTime).catch(() => null)); // #377 medição detalhada > 90 dias some; pessoas ativas do dia (só o número)
+      // #618 pedidos do titular: expira e purga para todas as contas; com TITULAR_EXECUTOR ligado, apaga os vencidos e refaz os que falharam
+      ctx.waitUntil(rodarTitular(env, c.scheduledTime).catch((e) => { console.error("titular_cron", e instanceof Error ? e.name : "erro"); return 0; }));
     }
   },
 } satisfies ExportedHandler<Env>;

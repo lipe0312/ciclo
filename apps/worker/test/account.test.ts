@@ -57,7 +57,7 @@ test("exportar e apagar a conta: linhas e objetos R2 somem", async () => {
   assert.equal((await call(env, "DELETE", "/api/account", { user: "z", body: {} })).status, 400);
   assert.equal((await call(env, "DELETE", "/api/account", { user: "z", body: { confirm: "APAGAR" } })).status, 200);
   await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
-  assert.equal(env.MEDIA.m.size, 0);
+  assert.deepEqual([...env.MEDIA.m.keys()].filter((k: string) => !k.startsWith("titular-diario/")), []); // #618 só o diário, sem pessoa
   const tables = env.DB.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%user_id%'").all().map((r: any) => r.name);
   for (const t of tables) assert.equal(env.DB.raw.prepare(`SELECT COUNT(*) n FROM ${t} WHERE user_id = ?`).get(e.user.id).n, 0, t);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM user").get().n, 1);

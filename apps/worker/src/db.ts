@@ -2,6 +2,7 @@
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
 import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
+import { foraDaCarencia } from "./conta-carencia.ts";
 import { limpador } from "./texto-livre.ts";
 import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from "@ciclo/core";
 import type { Env } from "./env.ts";
@@ -206,7 +207,7 @@ export async function purgeTrash(env: Env, now = Date.now()): Promise<{ media: n
 
 /** Sessões abertas há mais de 2 h fecham sozinhas (iniciou = foi). Cron: todas as contas; leitura de estado: só a conta. */
 export async function closeStaleSessions(env: Env, uid: string | null = null, now = Date.now()) {
-  return env.DB.prepare("UPDATE session SET finished_at = started_at + ?1, closed_by = 'auto' WHERE finished_at IS NULL AND started_at <= ?2 AND (?3 IS NULL OR user_id = ?3)")
+  return env.DB.prepare("UPDATE session SET finished_at = started_at + ?1, closed_by = 'auto' WHERE finished_at IS NULL AND started_at <= ?2 AND (?3 IS NULL OR user_id = ?3) AND " + foraDaCarencia("session.user_id"))
     .bind(MAX_SESSION_MS, now - MAX_SESSION_MS, uid).run();
 }
 
@@ -588,55 +589,101 @@ export async function exportAccount(env: Env, uid: string) {
 
 /** A dona com outras contas não sai (#54). Avaliada em cada DELETE do lote: como a linha do user some por último,
  *  a condição é a mesma em todo o lote, e uma conta nova criada no meio faz o lote inteiro não apagar nada. */
-export const donaComOutras = (p: string) => `((SELECT role FROM user WHERE id = ${p}) = 'owner' AND (SELECT COUNT(*) FROM user) > 1)`;
+export const donaComOutras = (p: string) => `((SELECT role FROM user WHERE id = ${p}) IS 'owner' AND (SELECT COUNT(*) FROM user) > 1)`; // IS: conta já apagada = falso, não NULL
 const DONA_COM_OUTRAS = donaComOutras("?1");
 
 /** #616 §4.4 "depois de encerrado, só o dia": o `soDia` do core em SQL (início do dia em America/Sao_Paulo). */
 export const diaSql = (x: string) => `((CAST(${x} AS INTEGER) - 10800000) / 86400000 * 86400000 + 10800000)`;
 const DATAS_NO_DIA = ["criado_em", "expira_em", "confirmado_em", "executar_em"].map((c) => `${c} = ${diaSql(c)}`).join(", ");
 
-/** Apaga a conta inteira: objetos R2 (prefixo da conta + chaves registradas) e depois todas as linhas, numa transação.
- *  Devolve false (sem apagar linha nenhuma) se a conta for a dona e houver outras. A API checa antes do R2; a condição
- *  dentro do lote fecha a corrida (o R2 só sai depois da checagem da API, então na corrida restam só as linhas). */
+/** Tudo o que ainda é da conta, um SELECT COUNT por lugar. Antes de apagar vira a `contagens` do pedido; depois, a verificação
+ *  do executor (#618): qualquer número diferente de zero é sobra. */
+export async function alvosDaConta(env: Env, uid: string): Promise<{ nome: string; stmt: D1PreparedStatement }[]> {
+  const q = (nome: string, sql: string, ...a: unknown[]) => ({ nome, stmt: env.DB.prepare(sql).bind(...a) });
+  // t é constante do código, não do usuário
+  return [
+    ...USER_TABLES.map((t) => q(t, `SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?1`, uid)),
+    q("user", "SELECT COUNT(*) AS n FROM user WHERE id = ?1", uid),
+    q("invites_ligados", "SELECT COUNT(*) AS n FROM invites WHERE created_by = ?1 OR used_by = ?1", uid),
+    q("admin_log_alvo", "SELECT COUNT(*) AS n FROM admin_log WHERE alvo = ?1", uid),
+    ...(await pseudonimosDaConta(env, uid)).map((p) => q("uso_detalhado", "SELECT COUNT(*) AS n FROM uso_detalhado WHERE pseudonimo = ?1", p)),
+    ...(await marcasDaConta(env, uid)).map((m) => q("uso_marca_dia", "SELECT COUNT(*) AS n FROM uso_marca_dia WHERE dia = ?1 AND marca = ?2", m.dia, m.marca)),
+  ];
+}
+/** Roda os SELECTs num lote e devolve só os lugares com alguma coisa ({nome: quantos}). */
+export async function contarAlvos(env: Env, alvos: { nome: string; stmt: D1PreparedStatement }[], res?: D1Result[]) {
+  const r = res ?? await env.DB.batch(alvos.map((a) => a.stmt)), out: Record<string, number> = {};
+  alvos.forEach((a, i) => { const n = (r[i]!.results[0] as { n: number }).n; if (n) out[a.nome] = (out[a.nome] ?? 0) + n; });
+  return out;
+}
+
+/** Todos os objetos do R2 sob o prefixo. */
+export async function listarR2(env: Env, prefix: string) {
+  const out: { key: string; uploaded?: Date }[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await env.MEDIA!.list({ prefix, cursor, limit: 1000 });
+    out.push(...page.objects);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return out;
+}
+export async function apagarDoR2(env: Env, chaves: string[]) {
+  for (let i = 0; i < chaves.length; i += 1000) await env.MEDIA!.delete(chaves.slice(i, i + 1000));
+}
+/** #350 marcadores de órfão (idempotente): se o processo morrer entre o D1 e o R2, a limpeza de órfãos termina o serviço. */
+export async function marcarOrfaos(env: Env, chaves: string[]) {
+  for (let i = 0; i < chaves.length; i += 50) await Promise.all(chaves.slice(i, i + 50).map((k) => env.MEDIA!.put(ORFAOS + k, "")));
+}
+
+/** Apaga a conta inteira, D1 PRIMEIRO (#618, docs/18 §4.2): marcadores de órfão, um lote do D1 (tudo ou nada) e só então os
+ *  objetos do R2. Devolve false (sem apagar nada) se a conta for a dona e houver outras: a condição vai dentro do lote.
+ *  Pode rodar de novo sobre a mesma conta. O pedido do titular fica em `executado`: só o executor marca `comprovado`, depois
+ *  de verificar que não sobrou nada. */
 export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
+  let chaves: string[] = [];
   if (env.MEDIA) {
     const { results } = await env.DB.prepare("SELECT r2_key FROM media WHERE user_id = ?1").bind(uid).all<{ r2_key: string }>();
-    const keys = new Set(results.map((r) => r.r2_key));
-    // #350 o prefixo da conta e os marcadores de órfão dela (`orfaos/u/<conta>/…`): nada da conta fica no R2
-    for (const prefix of [mediaPrefix(uid), ORFAOS + mediaPrefix(uid)]) {
-      let cursor: string | undefined;
-      do {
-        const page = await env.MEDIA.list({ prefix, cursor, limit: 1000 });
-        for (const o of page.objects) keys.add(o.key);
-        cursor = page.truncated ? page.cursor : undefined;
-      } while (cursor);
-    }
-    const all = [...keys];
-    for (let i = 0; i < all.length; i += 1000) await env.MEDIA.delete(all.slice(i, i + 1000));
+    chaves = [...new Set([...results.map((r) => r.r2_key), ...(await listarR2(env, mediaPrefix(uid))).map((o) => o.key)])];
+    await marcarOrfaos(env, chaves);
   }
+  const contagens = await contarAlvos(env, await alvosDaConta(env, uid));
+  if (chaves.length) contagens.r2 = chaves.length;
   // #377 a medição detalhada não tem user_id (só o pseudônimo): sai pelo HMAC da conta, no mesmo lote
   const usoDet = await pseudonimosDaConta(env, uid), usoMarcas = await marcasDaConta(env, uid);
   const res = await env.DB.batch([
     // #358 os bytes de mídia da conta saem do total do R2 na hora (antes de as linhas irem embora)
     env.DB.prepare(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT SUM(bytes) FROM media WHERE user_id = ?2), 0)) WHERE dia = ?1 AND NOT ${donaComOutras("?2")}`).bind(DIA_R2_TOTAL, uid),
+    // #618 o que é de outra conta mas fala desta: o registro da administração perde o alvo (a conta e os convites dela) e o
+    // convite que a trouxe (e-mail e nome) sai. Antes das tabelas: os ids saem das linhas que vão ser apagadas
+    env.DB.prepare(`UPDATE admin_log SET alvo = NULL WHERE (alvo = ?1 OR alvo IN (SELECT id FROM invites WHERE used_by = ?1 OR user_id = ?1
+      OR email = (SELECT email FROM user WHERE id = ?1))) AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
+    env.DB.prepare(`DELETE FROM invites WHERE (used_by = ?1 OR email = (SELECT email FROM user WHERE id = ?1)) AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
     ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),
     // #377 a marca do dia da conta (dias ainda não fechados): a pessoa sai também da contagem de pessoas do dia
     ...usoMarcas.map((m) => env.DB.prepare(`DELETE FROM uso_marca_dia WHERE dia = ?2 AND marca = ?3 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, m.dia, m.marca)),
     env.DB.prepare(`DELETE FROM invites WHERE created_by = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid), // convites que a conta criou
-    // #616 o registro do pedido fica, sem a pessoa e só com o dia; nada fica em aberto: o que não foi confirmado expira, o de
-    // categoria está cumprido (a conta inteira sai neste lote)
-    env.DB.prepare(`UPDATE pedido_titular SET user_id = NULL, ${DATAS_NO_DIA},
+    // #616 o que já tinha terminado (ou nem foi confirmado) fica sem a pessoa e só com o dia
+    env.DB.prepare(`UPDATE pedido_titular SET user_id = NULL, reservado_ate = NULL, ${DATAS_NO_DIA},
       encerrado_em = COALESCE(encerrado_em, ${diaSql("CASE WHEN estado = 'aguardando_confirmacao' THEN MIN(expira_em, ?2) ELSE ?2 END")}),
-      estado = CASE WHEN estado = 'aguardando_confirmacao' THEN 'expirado' WHEN estado IN ('expirado', 'cancelado') THEN estado ELSE 'comprovado' END
-      WHERE user_id = ?1 AND (tipo = 'eliminar_categoria' OR estado IN ('aguardando_confirmacao', 'expirado', 'cancelado', 'comprovado')) AND NOT ${DONA_COM_OUTRAS}`).bind(uid, Date.now()),
-    // o de conta já confirmado segue vinculado até a verificação (#618)
-    env.DB.prepare(`UPDATE pedido_titular SET estado = 'executando' WHERE user_id = ?1 AND estado = 'em_carencia' AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
-    env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
+      estado = CASE WHEN estado = 'aguardando_confirmacao' THEN 'expirado' ELSE estado END
+      WHERE user_id = ?1 AND estado IN ('aguardando_confirmacao', 'expirado', 'cancelado', 'comprovado') AND NOT ${DONA_COM_OUTRAS}`).bind(uid, Date.now()),
+    // o confirmado (a conta, e a categoria que estava na fila) saiu neste lote: segue vinculado até a verificação
+    env.DB.prepare(`UPDATE pedido_titular SET estado = 'executado',
+      contagens = CASE WHEN tipo = 'eliminar_conta' THEN COALESCE(contagens, ?2) ELSE contagens END
+      WHERE user_id = ?1 AND estado IN ('em_carencia', 'executando', 'executado', 'falhou') AND NOT ${DONA_COM_OUTRAS}`).bind(uid, JSON.stringify(contagens)),
+    env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND ${DONA_COM_OUTRAS}`).bind(uid),
     env.DB.prepare(`DELETE FROM user WHERE id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
   ]);
-  return res[res.length - 2].results.length > 0;
+  if (res[res.length - 2]!.results.length) return false; // os marcadores ficam: a limpeza tira só eles, as linhas existem
+  if (env.MEDIA) {
+    // #350 o prefixo da conta e os marcadores dela (`orfaos/u/<conta>/…`): nada da conta fica no R2
+    await apagarDoR2(env, [...new Set([...chaves, ...(await listarR2(env, mediaPrefix(uid))).map((o) => o.key)])]);
+    await apagarDoR2(env, (await listarR2(env, ORFAOS + mediaPrefix(uid))).map((o) => o.key));
+  }
+  return true;
 }
 
 export const mediaPrefix = (uid: string) => `u/${uid}/`;

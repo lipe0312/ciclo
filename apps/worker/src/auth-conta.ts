@@ -12,6 +12,7 @@ import {
   alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail,
+  CODIGO_CARENCIA,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
@@ -19,6 +20,7 @@ import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
 import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str, tipoJson } from "./http.ts";
+import { erroCarencia, sqlCarencia } from "./conta-carencia.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
 import type { UserRow } from "./auth.ts";
@@ -116,7 +118,7 @@ export async function avisoDeAparelho(env: Env, uid: string, req: Request, now: 
 type SessaoRow = UserRow & { sid: string; s_created: number; expires_at: number; s_seen: number | null; s_via: Via; reauth_at: number | null; reauth_via: ReauthVia | null; trava: number; aceites: number };
 /** #375 `aceites` = quantos itens de re-aceite estão aceitos AGORA (último evento do item = aceito, na versão vigente; revogado não vale). */
 const sessaoSql = (aceites: string) => `SELECT s.id AS sid, s.created_at AS s_created, s.expires_at, s.last_seen_at AS s_seen, s.via AS s_via, s.reauth_at, s.reauth_via, s.trava,
-    u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, u.onboarding_done_at, u.deleted_at,
+    u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, u.onboarding_done_at, u.deleted_at, ${sqlCarencia("u.id")} AS carencia_ate,
     ${aceites} AS aceites
   FROM sessions s JOIN user u ON u.id = s.user_id WHERE s.id_hash = ?1`;
 
@@ -173,11 +175,13 @@ async function contaParaAdicionar(req: Request, env: Env, quem: Quem, now: numbe
   const cur = await sessaoDoCookie(req, env, now);
   if (!cur) {
     const me = await quem(req, env);
+    if (me?.carenciaAte != null) throw erroCarencia(me.carenciaAte); // #617
     if (me?.via === "dev") return { uid: me.id, porCodigo: false };
     throw new HttpError(401, "entre primeiro para adicionar uma passkey", "entrar");
   }
   const r = cur.row;
   exigirMesmaConta(req.headers.get(CONTA_HEADER), r.id); // #322
+  if (r.carencia_ate != null) throw erroCarencia(r.carencia_ate); // #617 conta bloqueada entra e confirma, mas não acrescenta acesso
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
   if (r.role === "owner") {
     if (!podeAdicionarPasskeyAdmin({ loginVia: r.s_via, reauthVia: r.reauth_via, reauthAt: r.reauth_at }, now)) throw new HttpError(403, "confirme com o Face ID (passkey) ou um código de recuperação para adicionar a passkey", "reauth");
@@ -435,7 +439,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
 /** #237 Perdedor da corrida de dois Face ID da mesma sessão: a outra confirmação já girou o token (o cookie novo está a caminho).
  *  Só com prova: a marca do giro (abaixo) do hash DESTE cookie + passkey válida. Não soma falha do IP, não ganha sessão. */
 const SESSAO_GIRADA = "sessao_girada", PASSKEY_CORRIDA = "passkey_corrida";
-const SEM_FALHA = new Set<string | undefined>([SESSAO_GIRADA, PASSKEY_CORRIDA, "conta_mudou"]);
+const SEM_FALHA = new Set<string | undefined>([SESSAO_GIRADA, PASSKEY_CORRIDA, "conta_mudou", CODIGO_CARENCIA]);
 const GIRO_MARCA_MS = 60_000;
 const passkeyCorrida = () => new HttpError(409, "a passkey foi usada em outro pedido agora; tente de novo", PASSKEY_CORRIDA);
 const sessaoGirada = () => new HttpError(409, "o Face ID já foi confirmado em outro pedido; tente de novo", SESSAO_GIRADA);
@@ -1009,7 +1013,10 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     type I = { id: string; email: string | null; nome: string | null; user_id: string | null; papel: string | null; created_at: number; expires_at: number };
     type L = { acao: AcaoAdmin; alvo: string | null; created_at: number };
     const { fase, vagas, motivo } = await vagasAgora(env, now);
+    // #618 alerta da administração: só a contagem de eliminações que falharam, sem dizer de quem (docs/18 §4.2)
+    const falhos = await env.DB.prepare("SELECT COUNT(*) AS n FROM pedido_titular WHERE estado = 'falhou'").first<{ n: number }>();
     return json({
+      pedidosFalhos: falhos?.n ?? 0,
       // #165: fase vigente, vagas (contas não-dono + convites pendentes; o número vem sempre daqui) e por que não dá para convidar
       fase: fase ? faseDto(fase) : null, vagas, motivo,
       alertaEscritasPct: alertaEscritasDono((uso.results as { escritas: number }[])[0]?.escritas ?? 0),

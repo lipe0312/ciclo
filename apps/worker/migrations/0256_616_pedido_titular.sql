@@ -15,9 +15,18 @@ CREATE TABLE pedido_titular (
   contagens TEXT, -- JSON {tabela: número}
   verificacao TEXT CHECK (verificacao IN ('ok', 'sobrou')),
   tentativas INTEGER NOT NULL DEFAULT 0,
+  reservado_ate INTEGER, -- #618 reserva do executor (dois crons não fazem o mesmo) e espera até a próxima tentativa
   CHECK ((tipo = 'eliminar_categoria') = (categoria IS NOT NULL)),
   CHECK (codigo IS NULL OR tipo = 'eliminar_conta')
 );
 CREATE INDEX pedido_titular_user ON pedido_titular (user_id);
 CREATE INDEX pedido_titular_fila ON pedido_titular (estado, executar_em);
 CREATE UNIQUE INDEX pedido_titular_conta_ativa ON pedido_titular (user_id) WHERE tipo = 'eliminar_conta' AND estado NOT IN ('expirado', 'cancelado', 'comprovado');
+
+-- #618 §4.4 depois de 90 dias o registro some e fica só o número de eliminações feitas por mês e tipo (sem código, sem pessoa).
+CREATE TABLE pedido_titular_total (
+  mes TEXT NOT NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('eliminar_conta', 'eliminar_categoria')),
+  total INTEGER NOT NULL,
+  PRIMARY KEY (mes, tipo)
+);
