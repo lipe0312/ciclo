@@ -10,6 +10,9 @@ import { CHAVES_SAUDE_USO, LOTE_USO_MAX, USO_CHAVES_MAX, USO_SEGUNDOS_MAX, diaDo
 import { SERVER, perfilDaConta, souContaAdmin } from "./api/index.ts";
 
 const INTERVALO = 60_000;
+/** Resposta do aceite mais velha que isto não serve para mandar tempo por tela: com a aba sempre visível ninguém perguntaria de novo, e
+ *  a detalhada pode ter sido retirada em outro aparelho. */
+const VALIDADE = 5 * 60_000;
 /** Teto do que fica esperando (sem sinal ou com a aba aberta por muito tempo): o excedente é descartado. */
 const FILA_MAX = 200;
 /** Subtelas que contam, por tela ("*" = um identificador, que não vai no lote). Fora da lista não conta: subtela nova nasce de fora,
@@ -35,6 +38,7 @@ let detalhado: boolean | null = null;
 /** A última resposta conhecida: de "não" para "sim" (aceito em outro aparelho), o que esperava é descartado. */
 let sabido: boolean | null = null;
 let perguntado = false, perguntando = false;
+let respondidoEm = -Infinity; // última resposta do aceite (ou do interruptor)
 let pergunta = 0; // resposta velha não vale
 let epoca = 0; // sobe quando a fila é descartada: lote devolvido de antes não volta
 let iaDia = "";
@@ -73,7 +77,7 @@ function juntar(e: Evento) {
 }
 
 function agendar(espera = INTERVALO) {
-  if (relogio === undefined && fila.length) relogio = setTimeout(enviar, espera);
+  if (relogio === undefined && fila.length) relogio = setTimeout(() => enviar(), espera);
 }
 
 /** Até LOTE_USO_MAX eventos e USO_CHAVES_MAX telas/botões diferentes; o resto fica para o minuto seguinte. */
@@ -96,15 +100,21 @@ function devolver(lote: Evento[]) {
   agendar();
 }
 
-function enviar() {
+/** `saindo` = a aba vai sumir: não dá para esperar resposta nenhuma. */
+function enviar(saindo = false) {
   clearTimeout(relogio); relogio = undefined;
   const c = sincronizar();
   if (!c || !fila.length) return;
-  // com o aceite sendo perguntado de novo, espera a resposta (o que está na fila pode ser de antes do aceite)
-  if (perguntando) return agendar(1000);
+  // com o aceite sendo perguntado, espera a resposta (o que está na fila pode ser de antes do aceite); saindo no meio de uma
+  // revalidação (já estava aceito), vai sem o tempo
+  if (perguntando && !(saindo && detalhado)) return agendar(1000);
   const falta = ultimoEnvio + INTERVALO - Date.now();
   if (falta > 0) return agendar(falta);
+  // tempo por tela só com o aceite confirmado há pouco: pergunta de novo e espera; sem resposta positiva (ou saindo), sai o tempo
+  const velho = fila.some((e) => e.segundos !== undefined) && (detalhado !== true || Date.now() - respondidoEm > VALIDADE);
+  if (velho && !saindo) { void perguntar(c); return agendar(1000); }
   const eventos = tirarLote(), e0 = epoca;
+  if (velho) for (const e of eventos) delete e.segundos;
   ultimoEnvio = Date.now();
   // fetch direto (não o api()): 401, aceite pendente ou falta de sinal não mexem na tela
   try {
@@ -122,6 +132,7 @@ function aplicar(sim: boolean, naHora: boolean) {
   }
   if (!sim) for (const e of fila) delete e.segundos;
   detalhado = sabido = sim;
+  respondidoEm = Date.now();
   if (visita && !visita.contada && !sim) contar(visita);
 }
 
@@ -202,7 +213,7 @@ function clique(e: Event) {
 function ligar() {
   if (ligado) return;
   ligado = true;
-  const sair = () => { fecharVisita(); enviar(); };
+  const sair = () => { fecharVisita(); enviar(true); };
   // de volta à aba, o aceite é perguntado de novo (pode ter mudado em outro aparelho); até a resposta, nada leva tempo
   const voltar = () => { sincronizar(); if (perguntado) { pergunta++; perguntado = perguntando = false; detalhado = null; } abrirVisita(); };
   document.addEventListener("visibilitychange", () => (document.hidden ? sair() : voltar()));

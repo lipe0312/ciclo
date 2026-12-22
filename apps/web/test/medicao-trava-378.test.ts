@@ -17,9 +17,13 @@ instalarNavegador("#privacidade");
 
 type Inline = { k: string; v?: string; c?: Inline[] };
 const plano = (c: Inline[]): string => c.map((i) => i.v ?? plano(i.c ?? [])).join("");
-/** Os parágrafos do texto gerado (sem os que têm variável a preencher). */
-const paragrafos = (id: string) => LEGAIS.find((d) => d.id === id)!.blocos.flatMap((b: any) => (b.k === "p" && !JSON.stringify(b.c).includes('"var"') ? [plano(b.c).replace(/\s+/g, " ").trim()] : [])).filter((p) => p.length > 40);
-const mostra = (tela: string, id: string) => paragrafos(id).every((p) => tela.includes(p));
+/** Os parágrafos e os itens de lista do texto gerado (sem os que têm variável a preencher). */
+const semVar = (c: Inline[]) => (JSON.stringify(c).includes('"var"') ? [] : [plano(c).replace(/\s+/g, " ").trim()]);
+const blocos = (id: string) => LEGAIS.find((d) => d.id === id)!.blocos as any[];
+const paragrafos = (id: string) => blocos(id).flatMap((b) => (b.k === "p" ? semVar(b.c) : [])).filter((p) => p.length > 40);
+const itens = (id: string) => blocos(id).flatMap((b) => (b.k === "ul" || b.k === "ol" ? (b.li as Inline[][]).flatMap(semVar) : []));
+const trechos = (id: string) => [...paragrafos(id), ...itens(id)];
+const mostra = (tela: string, id: string) => trechos(id).every((p) => tela.includes(p));
 
 let M: any;
 before(async () => {
@@ -44,8 +48,9 @@ const tela = async (screen: string, parts: string[] = []) => {
 
 test("a medição só abre se #privacidade e #termos/medicao mostrarem os textos gerados", async () => {
   for (const id of ["privacidade", "medicao"]) {
-    assert.ok(paragrafos(id).length >= 3, `sem parágrafos para conferir em ${id}`);
-    assert.ok(mostra(paragrafos(id).join(" "), id)); // a própria conferência reconhece o texto
+    assert.ok(paragrafos(id).length >= 3 && itens(id).length >= 3, `sem parágrafos ou itens para conferir em ${id}`);
+    assert.ok(mostra(trechos(id).join(" "), id)); // a própria conferência reconhece o texto
+    assert.ok(!mostra(paragrafos(id).join(" "), id), `tela sem as listas não basta (${id})`);
   }
   const ok = mostra(await tela("privacidade"), "privacidade") && mostra(await tela("termos", ["medicao"]), "medicao");
   assert.ok(!medicaoPublicada() || ok, "os textos foram publicados, mas #privacidade e #termos/medicao não os mostram: a medição não pode abrir");

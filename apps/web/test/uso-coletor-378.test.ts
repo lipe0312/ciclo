@@ -319,3 +319,51 @@ test("antes de gravar o aceite, a fila sai: um envio no meio do pedido não leva
   await passar(t, 5_000);
   assert.equal(lotes().length, 0);
 });
+
+// aba sempre visível: ninguém pergunta o aceite de novo, a não ser a validade de 5 minutos antes de mandar tempo por tela
+const comTempo = () => eventos().filter((e: any) => "segundos" in e);
+const perguntas = () => pedidos.filter((p) => p.p === "/api/account/consents").length;
+
+test("revogado em outro aparelho, aba visível por 6 minutos: pergunta de novo antes de mandar e o tempo não sai", async (t) => {
+  for (const [agora, esperado] of [
+    [() => Response.json({ itens: [] }), []], // retirado
+    [() => Response.json({ error: "x" }, { status: 500 }), []], // sem resposta positiva
+    [LIGADA, [360]], // continua valendo
+  ] as const) {
+    const M = await aba(t); consents = LIGADA;
+    M.tela("treino"); await assentar(); await passar(t, 6 * 60_000);
+    consents = agora;
+    M.tela("semana"); await assentar(); await passar(t, 60_000); await passar(t, 1_000);
+    assert.equal(perguntas(), 2);
+    assert.ok(eventos().some((e: any) => e.tela === "treino"), "a tela continua contada");
+    assert.deepEqual(comTempo().map((e: any) => e.segundos), [...esperado]);
+    t.mock.timers.reset();
+  }
+});
+
+test("saindo da aba com a resposta do aceite velha: não dá para esperar, o lote vai na hora e sem o tempo", async (t) => {
+  for (const sair of [esconder, async () => { disparar("pagehide"); await assentar(); }]) {
+    const M = await aba(t); consents = LIGADA;
+    M.tela("treino"); await assentar(); await passar(t, 60_000); await passar(t, 5 * 60_000 + 1_000);
+    consents = () => Response.json({ itens: [] });
+    await sair();
+    assert.ok(eventos().some((e: any) => e.tela === "treino"));
+    assert.deepEqual(comTempo(), []);
+    t.mock.timers.reset();
+  }
+  // resposta de menos de 5 minutos: o tempo vai
+  const M = await aba(t); consents = LIGADA;
+  M.tela("treino"); await assentar(); await passar(t, 60_000); await passar(t, 3 * 60_000); await esconder();
+  assert.deepEqual(comTempo().map((e: any) => e.segundos), [240]);
+});
+
+test("saindo no meio da pergunta de revalidação: o lote não fica para trás e vai sem o tempo", async (t) => {
+  const M = await aba(t); consents = LIGADA;
+  M.tela("treino"); await assentar(); await passar(t, 60_000); await passar(t, 5 * 60_000 + 1_000);
+  consents = (() => new Promise<Response>(() => {})) as any;
+  M.tela("semana"); await assentar(); await passar(t, 60_000);
+  const antes = lotes().length;
+  await esconder();
+  assert.ok(lotes().length > antes && eventos().some((e: any) => e.tela === "treino"));
+  assert.deepEqual(comTempo(), []);
+});
