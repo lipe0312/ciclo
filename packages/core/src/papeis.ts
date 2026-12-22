@@ -36,6 +36,8 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   "POST /api/account/email/opcoes", "POST /api/account/email",
   // #379 painel "Uso e conformidade": só números da turma (agregado do nível A e aceites), nunca dado de pessoa
   "GET /api/admin/uso",
+  // #565 conta em revisão (idade de menor declarada): liberar ou manter, com Face ID
+  "PUT /api/account/people/:id/revisao",
 ];
 
 const ADMIN = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
@@ -77,6 +79,7 @@ export const ACOES_ADMIN = [
   "conta_admin_criada", "convite_criado", "convite_admin_criado", "convite_revogado", "acesso_resetado",
   "fase_criada", "fase_editada", "espelho_ligado", "espelho_desligado",
   "login", "email_trocado", "passkey_adicionada", "passkey_removida", // #288
+  "revisao_liberada", "revisao_mantida", // #565
 ] as const;
 export type AcaoAdmin = typeof ACOES_ADMIN[number];
 
@@ -94,6 +97,8 @@ const ROTULOS: Record<AcaoAdmin, string> = {
   email_trocado: "E-mail da administração trocado",
   passkey_adicionada: "Passkey adicionada",
   passkey_removida: "Passkey removida",
+  revisao_liberada: "Conta em revisão liberada",
+  revisao_mantida: "Conta mantida em revisão",
 };
 export const rotuloAcaoAdmin = (a: AcaoAdmin) => ROTULOS[a] ?? "Ação de administração";
 
