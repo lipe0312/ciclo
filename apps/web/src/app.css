@@ -516,9 +516,10 @@ a.sec{color:inherit;text-decoration:none}
 .conta-list li>div{min-width:0}
 .conta-list li .botao{flex:none}
 /* #565 conta em revisão: o aviso e os dois botões numa linha própria, abaixo da pessoa */
-.conta-list li.pp-pessoa:has(>.pp-revisao){flex-wrap:wrap}.conta-list li>.pp-revisao{flex:1 1 100%}
+.conta-list li.pp-pessoa:has(>.pp-revisao){flex-wrap:wrap}.conta-list li>.pp-revisao{flex:1 1 100%;display:grid;gap:var(--sp-2)}.pp-revisao p{margin:0}
 /* #287 Pessoas a 390 px: o texto da pessoa ocupa a linha toda e os botões (espelho, reset) descem para uma linha própria */
 @media (max-width:480px){.conta-list li.pp-pessoa{flex-wrap:wrap}.conta-list li.pp-pessoa>div{flex:1 1 100%}.conta-list li.pp-pessoa .botao{flex:1 1 auto}}
+.conta-list li.rv-item{flex-wrap:wrap}.conta-list li>.rv-pergunta{flex:1 1 100%}
 .conta-form{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-1)}
 .conta-convite{align-items:flex-start}
 .conta-convite .mono{word-break:break-all}

@@ -240,11 +240,16 @@ function Dores() {
 }
 
 // ---------- corpo ----------
+/** #565 idade de menor digitada e sem resposta. Só em memória (nada vai ao rascunho nem ao servidor): trava Continuar, Pular e
+ *  Gerar até a pessoa digitar 18 ou mais ou confirmar. `txt`: o que volta ao campo se o passo for reaberto. */
+export const idadePendente = { presa: false, txt: "" };
+const TRAVA_IDADE = `Confirme a sua idade ou corrija para ${C.IDADE_MINIMA} ou mais.`;
 /** Idade, altura e peso: campo de número, vazio até a pessoa digitar. Valor fora do limite não grava (avisa embaixo). */
 function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weightKg"; rotulo: string; unidade: string; decimal?: boolean }) {
   const [lo, hi] = LIM[k], v = S.profile[k];
-  const [txt, setTxt] = useState(v == null ? "" : String(v).replace(".", ","));
-  useEffect(() => { if (v != null && Number(txt.replace(",", ".")) !== v) setTxt(String(v).replace(".", ",")); }, [v]);
+  const presa = () => k === "age" && idadePendente.presa;
+  const [txt, setTxt] = useState(presa() ? idadePendente.txt : v == null ? "" : String(v).replace(".", ","));
+  useEffect(() => { if (!presa() && v != null && Number(txt.replace(",", ".")) !== v) setTxt(String(v).replace(".", ",")); }, [v]);
   // #481 idade abaixo de 18: a resposta não some em silêncio. A idade antiga sai do perfil na hora (só no aparelho). #565 a idade
   // menor fica só neste campo até a pessoa confirmar: nada vai ao rascunho nem ao servidor antes do "Sim".
   const [saiu, setSaiu] = useState(false);
@@ -256,16 +261,20 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   const onInput = (e: Event) => {
     const t = (e.currentTarget as HTMLInputElement).value; setTxt(t); setSaiu(false);
     const x = Number(t.replace(",", "."));
+    if (k === "age" && SERVER) {
+      if (ehMenor(x)) idadePendente.presa = true; else if (x >= lo && x <= hi) idadePendente.presa = false;
+      idadePendente.txt = t; commit();
+    }
     if (t.trim() === "") { S.profile[k] = null; mudou("corpo"); }
     else if (Number.isFinite(x) && x >= lo && x <= hi) { S.profile[k] = decimal ? Math.round(x * 10) / 10 : Math.round(x); mudou("corpo"); }
     else if (ehMenor(x) && S.profile[k] != null) { S.profile[k] = null; rascunhoPP.remover(k); commit(); } // a idade antiga não fica valendo
   };
-  const corrigir = () => { setTxt(""); setSaiu(false); campo.current?.focus?.(); };
+  const corrigir = () => { setTxt(""); idadePendente.txt = ""; setSaiu(false); campo.current?.focus?.(); };
   return <><div class="pp-num"><label class="pp-rot" for={`pp-${k}`}>{rotulo}</label>
     <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => setSaiu(true)} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
       <span class="sub">{unidade}</span></span>
     {fora && <p id={`pp-${k}-e`} class="small pp-num-e" role="alert">{menor ? `O Ciclo é só para maiores de ${C.IDADE_MINIMA}.` : `Use de ${lo} a ${hi} ${unidade}.`}</p>}</div>
-    {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) } })} />}</>;
+    {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) }, confirmado: true })} />}</>;
 }
 const SEXO_NM: Record<string, string> = { m: "masculino", f: "feminino", n: "prefere não dizer" };
 /** O valor da conta (C.SEXOS) de cada resposta do perfil de treino; #570 "Prefiro não dizer" completa a conta como nao_informado. */
@@ -279,7 +288,7 @@ function completarConta(sex: string) {
 function Corpo() {
   const cad = C.perfilContaNova(S.account ?? {}, C.hojeCadastro(Date.now())) as Record<string, any>;
   const falta = (["sex", "age", "heightCm", "weightKg"] as const).filter((k) => cad[k] != null && S.profile[k] == null);
-  const usar = () => { for (const k of falta) (S.profile as Record<string, any>)[k] = cad[k]; mudou("corpo"); };
+  const usar = () => { for (const k of falta) (S.profile as Record<string, any>)[k] = cad[k]; if (falta.includes("age")) idadePendente.presa = false; mudou("corpo"); };
   const resumo = [cad.sex && SEXO_NM[cad.sex], cad.age && `${cad.age} anos`, cad.heightCm && `${cad.heightCm} cm`, cad.weightKg && `${cad.weightKg} kg`].filter(Boolean).join(" · ");
   return <><Cartao tag="section" cls="pp-saude" data-destaque aria-label="Seus dados de saúde"><Icon id="body" /><p>{C.FRASE_CORPO_SAUDE}</p></Cartao>
     {falta.length > 0 && <div class="pp-sug" role="group" aria-label="Dados do seu cadastro">
@@ -412,10 +421,17 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   useEffect(() => () => { if (pendente === "ia" || pendente === "iaacesso") void salvarPasso(pendente); }, []);
   const P = PASSOS[id], txt = C.TEXTO_PASSOS_PP[id], Tela = P.Tela;
   const caminho = C.caminhoPP(S.profile, ctx), { n, total } = C.progressoPP(S.profile, ctx, id);
-  const trava = C.travaPasso(id, S.profile), ultimo = id === "resumo";
+  const presa = SERVER && idadePendente.presa;
+  const trava = presa ? TRAVA_IDADE : C.travaPasso(id, S.profile), ultimo = id === "resumo";
   const ir = (p: string) => { void salvarPasso(id); go(href("primeiros-passos", [p])); };
   const anterior = C.passoAnterior(S.profile, ctx, id);
+  /** #565 sem resposta sobre a idade, nada avança: a dica fica em atenção, no passo em que se responde. */
+  const semResposta = () => {
+    setTentativa({ id: "corpo", n: tentou + 1 });
+    if (id !== "corpo") go(href("primeiros-passos", ["corpo"]));
+  };
   const continuar = () => {
+    if (presa) return semResposta();
     if (ultimo) return concluir(setBusy, setFalta);
     if (trava) return setTentativa({ id, n: tentou + 1 });
     const prox = id === "ia" ? "iaacesso" : C.passoSeguinte(S.profile, ctx, id);
@@ -428,7 +444,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     <Caminho id={id} caminho={caminho} n={n} ir={ir} />
     <div class="pp-col">
       <TopoPassos n={n} total={total} rotulo="Perfil de treino" voltarRotulo="Voltar uma pergunta" onVoltar={anterior ? () => ir(anterior) : undefined}
-        pular={feito ? { texto: "Sair", href: "#perfil" } : { texto: "Pular", rotulo: "Pular por agora", onClick: () => pular(id, setBusy), disabled: busy }} />
+        pular={feito ? { texto: "Sair", href: "#perfil" } : { texto: "Pular", rotulo: "Pular por agora", onClick: () => presa ? semResposta() : pular(id, setBusy), disabled: busy }} />
       {porClaude && primeiro && <div class="note pp-nota"><Icon id="chat" /><span>Preenchido pelo Chat. Confira as respostas e siga até o fim para confirmar.</span></div>}
       {primeiro && SERVER && mostrarTutorialInstalar(appInstalado()) && <div class="note pp-instalar" data-instalar><span class="pp-instalar-t"><Icon id="info" /><span>Quer o Ciclo na tela de início?</span></span><Botao v="texto" href="#mais/instalar/primeiros-passos">Veja como instalar o app</Botao></div>}
       <h1 class="pp-q">{txt.title}</h1><p class="sub pp-sub">{txt.sub}</p>

@@ -103,8 +103,9 @@ export function App() {
   // #58: staging e túnel avisam que os dados não são os de verdade (o servidor diz em /api/health).
   useEffect(() => { if (SERVER) void import("./lib/ambiente.ts").then((m) => m.avisarAmbiente()); }, []); // baixa à parte (orçamento de JS)
   useEffect(() => { closeSheet(); scrollTo(0, 0); }, [route.screen, route.parts.join("/")]);
-  // #565 conta em revisão: trocar de rota pela barra ou pelo endereço volta para o aviso (termos e privacidade seguem abertos)
-  useEffect(() => { if (souContaEmRevisao()) paraEntrar("revisao"); }, [route.screen]);
+  // #565 conta em revisão: trocar de rota pela barra ou pelo endereço volta para o aviso (entrar, termos e privacidade seguem abertos)
+  const presa = souContaEmRevisao() && !["entrar", "convite", "termos", "privacidade", "seguranca"].includes(route.screen);
+  useEffect(() => { if (presa) paraEntrar("revisao"); }, [route.screen]);
   useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
   // #543 as folhas da Semana são as primeiras a baixar quando a Semana abre (no ócio elas vão no fim da fila)
   useEffect(() => { if (route.screen === "semana") folhasSemana.preload().catch(() => {}); }, [route.screen]);
@@ -119,7 +120,7 @@ export function App() {
   const wanted = adm ? (pedida === "mais" ? "mais" : "conta") : SCREENS[pedida] ? pedida : "hoje";
   const screen = C.telaComCheckupPendente(wanted, !!pendente);
   // Perfil mudou depois de o treino ser gerado: avisa e oferece regenerar (nunca regenera sozinho).
-  const stale = planIsStale() && !pendente;
+  const stale = planIsStale() && !pendente && !souContaEmRevisao() && route.screen !== "entrar"; // #565 nem na revisão nem em #entrar
   useEffect(() => {
     if (stale) showFaixa({ id: "treino-desatualizado", tone: "warn", text: "Você mudou o perfil: o treino de hoje está desatualizado.", closable: false,
       action: { label: "Regenerar", onClick: () => { void regeneratePlan().then(commit); } } });
@@ -129,6 +130,7 @@ export function App() {
   const telaCheia = ["entrar", "convite", "personalizar", "termos", "privacidade", "seguranca"].includes(route.screen);
   const troca = useDirecaoDaTroca(screen, route2Of(route, screen).parts);
   useGestosVoltar(route2Of(route, screen), !pendente && !telaCheia);
+  if (presa) return null; // #565 sem um quadro sequer do treino salvo antes do aviso
   // #54/#62: #entrar, #convite/<código>, #termos e #privacidade são tela cheia, sem navegação (abrem sem sessão).
   if (route.screen === "personalizar" && SERVER) return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Personalizar route={route} /></div></main><Toast /></div>;
   if (route.screen === "entrar" || route.screen === "convite") return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Entrar route={route} /></div></main><Toast /></div>;

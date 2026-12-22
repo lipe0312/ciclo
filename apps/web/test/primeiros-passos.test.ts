@@ -34,7 +34,7 @@ before(async () => {
   const out = join(dir, "pp.mjs");
   await build({
     stdin: {
-      contents: `export { default as PrimeirosPassos, PASSOS, mensagemErro } from "./src/screens/primeiros-passos/index.tsx";
+      contents: `export { default as PrimeirosPassos, PASSOS, mensagemErro, idadePendente } from "./src/screens/primeiros-passos/index.tsx";
         export { default as Mais } from "./src/screens/mais/index.tsx";
         export { BotaoMais } from "./src/lib/pilula/index.tsx";
         export { acessoMaisNoTopo } from "./src/nav.ts";
@@ -60,6 +60,7 @@ async function esperarRota(h: string) { for (let i = 0; i < 100 && nav.loc.hash 
 function contaNova() {
   M.S.profile = M.C.perfilVazio(); M.S.pains = []; M.S.gyms = []; M.S.account = { ...CONTA }; M.S.onboarding = "pendente";
   localStorage.clear(); chamadas.length = 0; M.queue.length = 0;
+  M.idadePendente.presa = false; M.idadePendente.txt = ""; // #565 só existe na memória da página
 }
 let raiz: No;
 /** Abre o passo pelo id (#481) ou pelo número antigo. */
@@ -136,7 +137,8 @@ test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e v
   assert.equal(M.S.profile.weightKg, 61.5); assert.equal(M.S.profile.age, null, "17 anos: abaixo de IDADE_MINIMA não grava (#316)");
   assert.match(texto(corpo()), /O Ciclo é só para maiores de 18\./); // #481 a resposta não some em silêncio
   await clicar("Continuar"); await tick();
-  assert.deepEqual(patches().at(-1), { sex: "m", weightKg: 61.5 });
+  assert.deepEqual(patches(), [], "#565 sem resposta sobre a idade, o passo não avança");
+  assert.equal(nav.loc.hash, "#primeiros-passos/corpo");
 
   // #481 já tinha idade válida e digita menos de 18: a idade antiga sai do perfil (sem PATCH) e o aviso fica. #565 antes de enviar,
   // a tela pede para confirmar; só o "Sim" vai ao servidor.
@@ -160,7 +162,7 @@ test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e v
   assert.doesNotMatch(texto(corpo()), /Confirme: você tem/, "o 2 de 25 não pergunta enquanto digita");
   idadeA().value = "16"; idadeA().dispatch("input"); await tick(); redesenhar();
   await clicar("Sim, tenho 16", corpo());
-  assert.deepEqual(patches().filter((p) => "age" in p), [{ age: 16 }], "só a confirmação envia, e só a idade");
+  assert.deepEqual(chamadas.filter((c) => c.method === "PATCH" && c.path === "/api/profile" && "age" in c.body.data).map((c) => c.body), [{ data: { age: 16 }, confirmado: true }], "só a confirmação envia: a idade e o sinal de que a pessoa confirmou");
   assert.equal(M.S.profile.age, null); assert.equal(M.rascunhoPP.ler().age, undefined); assert.equal(M.queue.length, 0, "nada na fila offline");
 
   contaNova(); abrir("corpo");
@@ -170,6 +172,36 @@ test("Comida e Seus dados básicos: o que a pessoa responde fica no aparelho e v
   assert.doesNotMatch(texto(corpo()), /maiores de 18|Use de/);
   await clicar("Continuar"); await tick();
   assert.equal(patches().at(-1)?.age, 18);
+});
+
+test("#565 idade de menor sem resposta trava Continuar, Pular e Gerar até corrigir para 18+; nada é enviado", async () => {
+  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros")); abrir("corpo");
+  const idade = () => corpo().todos().find((e) => e.attrs.id === "pp-age")!;
+  const digitar = async (v: string) => { idade().value = v; idade().dispatch("input"); await tick(); redesenhar(); };
+  const nada = () => { assert.equal(M.S.onboarding, "pendente"); assert.ok(!chamadas.some((c) => c.method !== "GET" && (c.path === "/api/account" || "age" in (c.body?.data ?? {}))), JSON.stringify(chamadas)); };
+  await digitar("16");
+  await clicar("Continuar"); await tick();
+  assert.equal(nav.loc.hash, "#primeiros-passos/corpo");
+  assert.match(texto(raiz), /Confirme a sua idade ou corrija para 18 ou mais\./);
+  await clicar("Pular por agora"); await tick(); nada();
+  await clicar("Corrigir", corpo()); // apagar o campo não é resposta
+  await clicar("Continuar"); await tick();
+  assert.equal(nav.loc.hash, "#primeiros-passos/corpo"); nada();
+  // em outro passo (e no resumo) também: o toque volta para a pergunta
+  for (const passo of ["rotina", "resumo"]) {
+    abrir(passo);
+    await clicar(passo === "resumo" ? "Gerar a minha semana" : "Continuar"); await tick();
+    assert.equal(nav.loc.hash, "#primeiros-passos/corpo", passo); nada();
+  }
+  abrir("corpo");
+  await digitar("16"); abrir("corpo"); // reabrir o passo mantém o que estava no campo (só memória)
+  assert.equal(idade().value, "16");
+  assert.equal(M.rascunhoPP.ler().age, undefined);
+  assert.ok(![...nav.mem.values()].some((v) => /"age":16/.test(v)), "a idade não fica no aparelho");
+  await digitar("26");
+  await clicar("Continuar"); await tick();
+  assert.equal(nav.loc.hash, "#primeiros-passos/resumo");
+  assert.ok(patches().some((p) => p.age === 26));
 });
 
 test("recarregar no meio do passo: o rascunho do aparelho volta por cima do que o servidor tem", async () => {

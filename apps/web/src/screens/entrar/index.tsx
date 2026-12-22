@@ -46,6 +46,7 @@ export default function Entrar({ route }: { route: Route }) {
   const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" ? "revisao" : "inicio";
   const [modo, setModo] = useState<Modo>(inicial);
   const [abrirCadastro, setAbrirCadastro] = useState(!!codigoUrl);
+  useEffect(() => { if (q.modo === "revisao") setModo("revisao"); }, [q.modo]); // #565 marcada com o #entrar já aberto
   const [digitado, setDigitado] = useState("");
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState("");

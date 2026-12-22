@@ -45,11 +45,14 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const set = (k: keyof typeof f) => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
 
   const salvar = async () => {
+    if (confirmaMenor) return; // #565 com a pergunta aberta, só ela responde
+    // #565 data nova de menor de idade: pergunta antes, e só a pergunta fala (quem tem 0 anos ou menos digitou errado)
+    if ("nascimento" in corpo && !nascIncompleta && C.nascimentoDeMenor(f.nascimento, hoje()) && C.idade(f.nascimento, hoje()) > 0) {
+      setErro(""); setErroNasc(""); setConfirmaMenor(true); return;
+    }
     // #204 só confere o nascimento se ele mudou (um salvo com a regra antiga não trava os outros campos); data pela metade sempre para
     const nasc = nascIncompleta ? NASC.incompleta : "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
     if (nasc) setErroNasc(nasc);
-    // #565 data nova de menor de idade: pergunta antes (quem tem 0 anos ou menos digitou errado)
-    if ("nascimento" in corpo && C.nascimentoDeMenor(f.nascimento, hoje()) && C.idade(f.nascimento, hoje()) > 0) setConfirmaMenor(true);
     if (!v.ok || nasc) { setErro(v.erros.join("; ")); return; } // a recusa do nascimento aparece só no campo
     setErro(""); setBusy(true);
     try {
@@ -74,11 +77,11 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     {/* #316 valida ao sair do campo: a recusa aparece embaixo dele, antes do Salvar */}
     <input id="pf-nasc" ref={campoNasc} class="input" type="date" value={f.nascimento} autocomplete="bday" max={C.nascimentoMaximo(hoje())}
       onInput={(e) => { set("nascimento")(e); setNascIncompleta(e.currentTarget.validity.badInput); setErroNasc(""); setConfirmaMenor(false); }}
-      aria-invalid={!!erroNasc} aria-describedby={erroNasc ? "pf-nasc-e" : undefined}
+      aria-invalid={!!erroNasc} aria-describedby={erroNasc && !confirmaMenor ? "pf-nasc-e" : undefined}
       onBlur={(e) => { const bad = e.currentTarget.validity.badInput; setNascIncompleta(bad); setErroNasc(avisoNasc(e.currentTarget.value, bad)); }} />
-    {erroNasc && <p id="pf-nasc-e" class="small" role="alert" style="color:var(--warn);margin-top:4px">{erroNasc}</p>}
-    {confirmaMenor && <ConfirmaIdade anos={C.idade(f.nascimento, hoje())} onCorrigir={() => { setConfirmaMenor(false); campoNasc.current?.focus?.(); }}
-      enviar={() => api("PATCH", "/api/account/perfil", { nascimento: f.nascimento })} />}
+    {erroNasc && !confirmaMenor && <p id="pf-nasc-e" class="small" role="alert" style="color:var(--warn);margin-top:4px">{erroNasc}</p>}
+    {confirmaMenor && <ConfirmaIdade focar anos={C.idade(f.nascimento, hoje())} onCorrigir={() => { setConfirmaMenor(false); campoNasc.current?.focus?.(); }}
+      enviar={() => api("PATCH", "/api/account/perfil", { nascimento: f.nascimento, confirmado: true })} />}
     <div class="conta-duas">
       <div><label class="f" for="pf-alt">Altura (cm, opcional)</label>
         <input id="pf-alt" class="input num" inputMode="numeric" value={f.alturaCm} onInput={set("alturaCm")} maxLength={3} /></div>
@@ -87,6 +90,6 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     </div>
     {acc.email && <p class="tiny sub">E-mail: {acc.email} (é o do convite; não muda aqui).</p>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    <Botao v="pri" cheio type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</Botao>
+    <Botao v="pri" cheio type="submit" disabled={busy || confirmaMenor}>{busy ? "Salvando…" : "Salvar"}</Botao>
   </Cartao>;
 }

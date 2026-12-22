@@ -38,6 +38,7 @@ async function boot() {
       // #234/#287 a conta de administração não tem treino: o api() já abriu Pessoas (paraAdministracao); sem a faixa de "sem conexão"
       else if (ehContaAdmin(e)) { comSessao = true; /* não é falta de rede; a aparência vale também para a administração */ }
       else if (ehContaEmRevisao(e)) { /* #565 o api() já abriu a tela da revisão: não é falta de rede */ }
+      else if (souContaEmRevisao()) paraEntrar("revisao"); // #565 conta marcada sem rede (ou servidor fora): o aviso, nunca o treino salvo
       // sem rede: a peça Conexao da casca (lib/faixa/conexao.tsx, #504) diz "Sem conexão · salvo no aparelho"; com a rede de pé (503,
       // servidor fora), diz "Não sincronizou" e o toque busca de novo
       else if (navigator.onLine) semSincronizar(() => loadServer().then(commit));
