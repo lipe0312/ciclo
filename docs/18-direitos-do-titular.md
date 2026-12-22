@@ -137,7 +137,8 @@ Vale para os pedidos que **apagam** (`eliminar_conta` e `eliminar_categoria`). O
                           v
                       comprovado (fim)
 
-   executando/executado com falha repetida ---> falhou (alerta ao dono; refaz à mão)
+   executando/executado com sobra ou falha repetida ---> falhou (alerta; a rotina tenta 1x por dia)
+   falhou ---> executado ---> comprovado (quando a verificação passa)
 ```
 
 ### 4.2 Tabela de transições
@@ -152,7 +153,9 @@ Vale para os pedidos que **apagam** (`eliminar_conta` e `eliminar_categoria`). O
 | `em_carencia` → `executando` | Rotina horária: `executar_em ≤ agora` | **Reivindica** (`UPDATE … SET estado='executando' WHERE estado='em_carencia' AND executar_em<=agora`): quem ganhar, executa. **Ponto sem volta.** Grava no **diário externo** (6.2) antes de apagar. Com o executor desligado (6.2), não reivindica. | Duas execuções ao mesmo tempo: só uma reivindica | Dia | Reivindicação única; fora do prazo, não executa |
 | `executando` → `executado` | Executor | 1) grava os **marcadores de órfão** dos arquivos no R2 (#350, idempotente); 2) **um `batch` do D1**: apaga as linhas da conta/categoria **e** marca `executado` + contagens, na mesma transação; 3) só então apaga os objetos do R2 (lotes de 1000; se o processo morrer, a limpeza de órfãos termina o serviço). **D1 primeiro:** nunca fica linha apontando para arquivo perdido | **D1 falhou:** o batch inteiro volta, nada some; a rotina tenta de novo na hora seguinte. **R2 falhou depois do D1:** os marcadores seguem valendo e a rotina refaz (apagar de novo é seguro). Passou de **5 tentativas** ou de **24 h** depois do prazo: vai a `falhou` e avisa o dono (sem dado pessoal) | Contagem de linhas por tabela, nº de objetos, dia | Batch atômico (injetar falha no meio → nada apagado e **nenhum arquivo apagado**); R2 refeito; nunca marca `executado` sem apagar; diário externo gravado |
 | `executado` → `comprovado` | Verificação logo após | **Categoria:** zero linhas **só das tabelas daquela categoria** (e zero objetos de mídia, se for a de fotos e vídeos), nunca da conta inteira. **Conta:** zero linhas por `user_id` em **todas** as tabelas (`USER_TABLES`), mais as colunas indiretas (`invites.created_by` e `used_by`, `admin_log.alvo`), e zero objetos no prefixo da conta no R2; **zera o `alvo` no `admin_log`** e, só agora, o `user_id` do pedido. | Sobrou algo: `falhou`, alerta, refaz. Se o processo morreu entre os dois passos, o cron repete a verificação | Resultado (ok/sobrou), dia | Detecta sobra de propósito (inclusive convite e `admin_log`); categoria não reprova por dado de outra categoria; tabela nova em `USER_TABLES` sem categoria quebra o teste |
-| `executando`/`executado` → `falhou` | Falha repetida | Alerta ao dono (id do pedido, sem pessoa). **O prazo de 15 dias continua correndo** | O dono refaz pelo runbook (seção 6.4) | Dia e causa curta (sem texto livre) | Dispara o alerta e não repete para sempre |
+| `executando`/`executado` → `falhou` | Sobra na verificação, 5 tentativas ou 24 h após o prazo | Alerta **uma vez**: `titular_falhou <id>` no log do Worker e `pedidosFalhos` (só a contagem) na lista de pessoas da administração. A conta continua bloqueada. **O prazo de 15 dias continua correndo** | A rotina horária refaz **1× por dia** até a verificação passar; não há rota manual | Resultado (`sobrou`) e nº de tentativas | Alerta uma vez; volta a `comprovado` quando a causa sai |
+| `falhou` → `executado` → `comprovado` | Rotina diária e a verificação passa | Mesmos passos do executor | Continua `falhou` | Datas em dia | Sobra proposital e retomada |
+| `em_carencia`/`executando`/`falhou` → `cancelado` (dona) | No prazo, a dona passou a ter outras contas e **nada foi apagado** | Cancela o pedido e solta a conta (dona com outras contas não sai) | O pedido pode ser feito de novo | Estado e dia | Nada apagado, conta liberada |
 
 Notas:
 - **Quem executa nunca confia só no estado:** todo `DELETE` do lote leva `user_id = ?` por `bind` e a mesma condição da dona (`DONA_COM_OUTRAS`) já usada em `deleteAccount`.
@@ -162,10 +165,10 @@ Notas:
 
 ### 4.3 O que "conta bloqueada" significa (carência)
 - **Entrar continua permitido** (a pessoa precisa ver o aviso e poder desfazer). Tudo o mais responde **423 `conta_em_carencia`**, com a data da execução.
-- **Passa:** `GET /api/account`, lista e desfazer do pedido, **exportar** (acesso é direito, 3.2), sair, rotas de entrada.
-- **Barra:** escrita e leitura do app, **MCP e OAuth** (a IA conectada não lê nem escreve), rotinas do Chat, lembretes push, espelho, chaves de IA (as chaves **não** são revogadas: o desfazer as devolve).
+- **Passa (lista fechada no core, `ROTAS_LIVRES_CARENCIA`):** `GET /api/account`, lista e desfazer do pedido, **exportar** (acesso é direito, 3.2), sair de todos os aparelhos e as rotas de entrada e saída (`/auth/*`). Rota nova nasce barrada.
+- **Barra:** escrita e leitura do app, **MCP e OAuth** (a IA conectada não lê nem escreve), rotinas do Chat, lembretes push, espelho, chaves de IA (as chaves **não** são revogadas: o desfazer as devolve). Também não se cadastra passkey nova nem se vincula o Google (senão uma sessão sem passkey ganharia o poder de desfazer).
 - A tela mostra faixa fixa **"Sua conta será apagada em dd/mm às hh:mm. Desfazer"** e a opção de exportar.
-- Ao entrar em carência **todas as sessões são revogadas**; passkeys e códigos de recuperação **não**. Entrar de novo é permitido, e **desfazer exige passkey recente ou sessão aberta por código de recuperação** (vale também para a administração que perdeu a passkey: nessa sessão ela só lista e desfaz). Quem só entra pelo Google usa o canal (6.3; **conferir** na issue 3 se o Google basta).
+- Ao entrar em carência **todas as sessões são revogadas**; passkeys e códigos de recuperação **não**. Entrar de novo é permitido, e **desfazer exige passkey recente ou sessão aberta por código de recuperação** (vale também para a administração que perdeu a passkey: nessa sessão ela só lista e desfaz). **Só o Google não basta** para desfazer (conferido na #617): quem não tem passkey nem código de recuperação usa o canal (6.3).
 - **Confirmar um pedido que apaga (conta ou categoria) exige a passkey dos últimos 60 s, para todos**: a escolha mais protetora. Sessão do Google ou de código de recuperação recebe 403 com o que fazer (cadastrar uma passkey ou usar o canal). Sessão roubada: o ladrão precisaria da passkey para confirmar, e a pessoa real entra e desfaz.
 
 ### 4.4 Prova **sem dado pessoal**
@@ -217,8 +220,8 @@ Mapeamento a partir de `USER_TABLES` (`apps/worker/src/db.ts`). A fonte que o c�
 ### 6.2 Backup, Time Travel e restauração
 - O Time Travel guarda o estado do D1 por N dias (plano real). **Não dá para apagar uma linha só dele:** o dado eliminado some do backup quando a janela passa. A Política diz isso.
 - **Cópia manual proibida:** nenhum dump do banco de produção em disco, nuvem ou e-mail. Se existir (acidente), conta como cópia e entra no mesmo prazo.
-- **Restaurar o banco é último recurso** (desastre), porque restaurar **ressuscita** contas já eliminadas e **desfaz** cancelamentos. Por isso existe um **diário externo mínimo**, **fora do D1**: um objeto no R2 (prefixo próprio, sem o da conta) com uma linha por pedido que entrou em `executando` **ou** em `cancelado`: id do pedido, tipo, categoria e dia. Sem pessoa. Guardado por N dias + 7 e apagado depois. Procedimento ao restaurar:
-  1. **Desligar o executor** (flag de ambiente) antes de restaurar, e só religar ao fim.
+- **Restaurar o banco é último recurso** (desastre), porque restaurar **ressuscita** contas já eliminadas e **desfaz** cancelamentos. Por isso existe um **diário externo mínimo**, **fora do D1**: um objeto **vazio** no R2 por pedido que entrou em `executando` **ou** em `cancelado`, com tudo no nome (`titular-diario/<dia>.<estado>.<tipo>.<categoria ou ->.<id>`). Sem pessoa. Guardado por 14 dias (N = 7, mais 7) e apagado pela rotina. A flag `TITULAR_EXECUTOR` tem três valores: `1` executa; `restauracao` só reconcilia o banco com o diário (não apaga); qualquer outro desliga. Sem valor, só local e teste executam; **produção e staging ficam desligados** até o dono ligar. Procedimento ao restaurar:
+  1. **Desligar o executor** (`TITULAR_EXECUTOR=0`) antes de restaurar. Terminada a restauração, pôr `restauracao` e esperar uma rodada da rotina horária (passos 2 e 3, automáticos); depois voltar a `1`.
   2. Para cada pedido do diário: `executando` → **reexecutar já** (o pedido restaurado ainda tem o `user_id`); `cancelado` → marcar cancelado (respeita o "desfazer" feito depois do ponto restaurado).
   3. Pedidos restaurados em `em_carencia` que **não** estão no diário: `executar_em = momento da restauração + 7 dias`, para a pessoa ter a carência inteira de novo.
   4. Pedidos feitos **depois** do ponto restaurado não existem mais: o dono avisa as pessoas pelo canal e elas refazem; vale a data do pedido original para o prazo de 15 dias.
