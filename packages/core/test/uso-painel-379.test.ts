@@ -50,18 +50,25 @@ test("IA conectada e semanas geradas: lado ausente = \"< 5\"; proporção só co
     L("2026-12-08", "ia_conectada", "sim", 6), L("2026-12-09", "ia_conectada", "sim", 5), L("2026-12-09", "ia_conectada", "nao", 11),
     L("2026-12-10", "semana_gerada", "app", 5),
   ], HOJE, 7);
-  assert.deepEqual(p.ia, { sim: 11, nao: 11, pct: 50 });
+  assert.deepEqual(p.ia, { sim: 5, nao: 11, pct: 31 }); // #585 só o dia 09 tem os dois lados
   assert.deepEqual(p.semanasGeradas.map((s) => [s.origem, s.pessoasDia]), [["app", 5], ["primeiros_passos", "< 5"], ["chat", "< 5"], ["mcp", "< 5"]]);
   const so = painelUso([L("2026-12-08", "ia_conectada", "sim", 6)], HOJE, 7);
-  assert.deepEqual(so.ia, { sim: "—", nao: "< 5", pct: null });
+  assert.deepEqual(so.ia, { sim: "—", nao: "—", pct: null });
 });
 
-test("#585 \"Com IA\" e \"Sem IA\" são um par: com um lado pequeno ou ausente, o outro não sai exato (subtração pelas pessoas ativas)", () => {
-  const ia = (sim: number, nao: number) => painelUso([...(sim ? [L("2026-12-08", "ia_conectada", "sim", sim)] : []), ...(nao ? [L("2026-12-08", "ia_conectada", "nao", nao)] : [])], HOJE, 7).ia;
-  assert.deepEqual(ia(20, 0), { sim: "≥ 15", nao: "< 5", pct: null });
-  assert.deepEqual(ia(0, 23), { sim: "< 5", nao: "≥ 20", pct: null });
-  assert.deepEqual(ia(8, 0), { sim: "≥ 5", nao: "< 5", pct: null });
-  assert.deepEqual(ia(20, 7), { sim: 20, nao: 7, pct: 74 });
+test("#585 \"Com IA\" e \"Sem IA\" somam só os dias com os dois lados: o lado com menos de 5 não sai, nem pela média de ativas", () => {
+  // dia 08: 10 com IA e 7 sem; dia 09: 10 com IA e 3 sem (o 3 nunca é gravado). Ativas: 17 e 13.
+  const p = painelUso([
+    L("2026-12-08", "ia_conectada", "sim", 10), L("2026-12-08", "ia_conectada", "nao", 7), L("2026-12-09", "ia_conectada", "sim", 10),
+    L("2026-12-08", "pessoas_ativas", "total", 17), L("2026-12-09", "pessoas_ativas", "total", 13),
+  ], HOJE, 7);
+  assert.deepEqual(p.ia, { sim: 10, nao: 7, pct: 59 });
+  const totalAtivas = (p.ativos[0]!.mediaDia as number) * p.ativos[0]!.dias;
+  assert.notEqual(totalAtivas - (p.ia.sim as number) - (p.ia.nao as number), 3, "o 3 sairia por subtração");
+  // nenhum dia com os dois lados: os dois escondidos; nada gravado: "< 5"
+  const ia = (sim: number, nao: number) => painelUso([...(sim ? [L("2026-12-08", "ia_conectada", "sim", sim)] : []), ...(nao ? [L("2026-12-09", "ia_conectada", "nao", nao)] : [])], HOJE, 7).ia;
+  for (const [s, n] of [[20, 0], [0, 23], [8, 0], [20, 7]] as const) assert.deepEqual(ia(s, n), { sim: "—", nao: "—", pct: null }, `${s}/${n}`);
+  assert.deepEqual(ia(0, 0), { sim: "< 5", nao: "< 5", pct: null });
 });
 
 test("pessoas ativas: por semana (média dos dias com 5 ou mais), nunca o número de cada dia", () => {
