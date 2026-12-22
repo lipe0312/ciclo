@@ -1,11 +1,13 @@
 // #62 Conta → Perfil: nome, sobrenome, sexo, nascimento, altura e peso, todos editáveis (direito de correção, LGPD art. 18).
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import type { Account } from "./comum.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { S } from "../../lib/store/index.ts";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { esvaziarPerfil, perguntarAntesDeSalvar, valerNoAparelho, type Resposta, type Treino } from "../../lib/era-erro/index.tsx";
 
 const hoje = () => C.hojeCadastro(Date.now()); // #204 o dia de São Paulo, o mesmo do servidor
 /** #316 Recusa do nascimento em frase para a pessoa, pelo motivo do core (não pelo texto do erro). Data pela metade no campo
@@ -27,6 +29,7 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const [erroNasc, setErroNasc] = useState("");
   const [nascIncompleta, setNascIncompleta] = useState(false);
   const [busy, setBusy] = useState(false);
+  const botao = useRef<HTMLElement>(null);
   useEffect(() => {
     if (acc) setF({ nome: acc.name ?? "", sobrenome: acc.sobrenome ?? "", sexo: acc.sexo ?? "", nascimento: acc.nascimento ?? "", alturaCm: acc.alturaCm ? String(acc.alturaCm) : "", pesoKg: acc.pesoKg ? String(acc.pesoKg) : "" });
   }, [acc]);
@@ -41,23 +44,40 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const v = C.validarPerfilConta(semNasc, hoje()); // o nascimento é conferido à parte, com a frase do avisoNasc
   const set = (k: keyof typeof f) => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
 
-  const salvar = async () => {
+  /** #622 `resposta`: o que a pessoa disse sobre os registros antigos; `perguntou` = veio da folha (devolve o foco). */
+  const enviar = async ({ eraErro, apagarCopias }: Resposta, perguntou = false) => {
+    const campos = [...eraErro, ...apagarCopias];
+    setBusy(true);
+    try {
+      if (campos.length) await esvaziarPerfil();
+      const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null }; copiasCorrigidas?: number; perfilTreino?: Treino }>(
+        "PATCH", "/api/account/perfil", { ...corpo, ...(eraErro.length ? { eraErro } : {}), ...(apagarCopias.length ? { apagarCopias } : {}) });
+      onSalvo({ ...acc, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
+      // o perfil de treino mudou no servidor: o valor errado não pode voltar num salvamento deste aparelho
+      const atualizou = r.perfilTreino && S.account ? await valerNoAparelho(S.account.id, campos, r.perfilTreino) : true;
+      if (!atualizou) setErro("Salvo. A tela não atualizou: recarregue o app antes de mudar o perfil de treino.");
+      toast(!campos.length ? "Perfil salvo" : r.copiasCorrigidas ? "Perfil e histórico corrigidos" : "Perfil salvo. Não havia cópia para mudar");
+    } catch (e) {
+      const nasc = e instanceof HttpError && "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
+      if (nasc) setErroNasc(nasc); else setErro(e instanceof HttpError ? e.message : "Sem conexão: nada foi salvo. Tente de novo.");
+    } finally {
+      setBusy(false);
+      if (perguntou) setTimeout(() => botao.current?.focus({ preventScroll: true }), 350);
+    }
+  };
+
+  const salvar = () => {
     // #204 só confere o nascimento se ele mudou (um salvo com a regra antiga não trava os outros campos); data pela metade sempre para
     const nasc = nascIncompleta ? NASC.incompleta : "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
     if (nasc) setErroNasc(nasc);
     if (!v.ok || nasc) { setErro(v.erros.join("; ")); return; } // a recusa do nascimento aparece só no campo
-    setErro(""); setBusy(true);
-    try {
-      const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null } }>("PATCH", "/api/account/perfil", corpo);
-      onSalvo({ ...acc, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
-      toast("Perfil salvo");
-    } catch (e) {
-      const nasc = e instanceof HttpError && "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
-      if (nasc) setErroNasc(nasc); else setErro(e instanceof HttpError ? e.message : "Sem conexão: nada foi salvo. Tente de novo.");
-    } finally { setBusy(false); }
+    setErro("");
+    // peso, altura ou nascimento que já existia mudou ou vai ser apagado: pergunta antes de gravar (fechar não grava nada)
+    const itens = C.camposAPerguntar(corpoDe(salvo), corpo);
+    if (itens.length) perguntarAntesDeSalvar(itens, (r) => void enviar(r, true)); else void enviar({ eraErro: [], apagarCopias: [] });
   };
 
-  return <Cartao tag="form" cls="conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); void salvar(); }} noValidate>
+  return <Cartao tag="form" cls="conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); salvar(); }} noValidate>
     <label class="f" for="pf-nome">Nome</label>
     <input id="pf-nome" class="input" value={f.nome} onInput={set("nome")} autocomplete="given-name" maxLength={40} required />
     <label class="f" for="pf-sobre">Sobrenome</label>
@@ -80,6 +100,6 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     </div>
     {acc.email && <p class="tiny sub">E-mail: {acc.email} (é o do convite; não muda aqui).</p>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    <Botao v="pri" cheio type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</Botao>
+    <Botao v="pri" cheio type="submit" disabled={busy} refEl={botao}>{busy ? "Salvando…" : "Salvar"}</Botao>
   </Cartao>;
 }

@@ -126,6 +126,9 @@ export function App() {
   const comVoltar = !pendente && !(RAIZ.has(screen) && route.parts.length === 0) && screen !== "hoje" && !(adm && route.parts.length === 0);
   const telaCheia = ["entrar", "convite", "personalizar", "termos", "privacidade", "seguranca"].includes(route.screen);
   const troca = useDirecaoDaTroca(screen, route2Of(route, screen).parts);
+  // #378 medição de uso: a tela que de fato está na frente (o coletor baixa à parte e só mede o que o core aceita)
+  const medida = telaCheia ? null : screen, partes = route2Of(route, screen).parts;
+  useEffect(() => { void import("./lib/uso.ts").then((m) => m.tela(medida, partes), () => {}); }, [medida, partes.join("/")]);
   useGestosVoltar(route2Of(route, screen), !pendente && !telaCheia);
   // #54/#62: #entrar, #convite/<código>, #termos e #privacidade são tela cheia, sem navegação (abrem sem sessão).
   if (route.screen === "personalizar" && SERVER) return <div class="app focus entrar-app"><main class="main"><div class="wrap"><Faixa /><Personalizar route={route} /></div></main><Toast /></div>;

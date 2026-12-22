@@ -5,6 +5,8 @@ export interface Env {
   DB: D1Database;
   /** #375 SÓ teste: troca o catálogo de consentimentos (liga os itens novos). Em produção fica ausente = o do core. */
   catalogoConsent?: import("@ciclo/core/consentimento").Catalogo;
+  /** #378 SÓ teste: troca os textos legais (publica medição e privacidade, abrindo a trava). Em produção fica ausente = os do core. */
+  textosLegais?: readonly import("@ciclo/core/consentimento").TextoLegal[];
   RL_IP?: LimiteBinding;       // #230: por origem, todas as rotas (120/min)
   RL_AUTH?: LimiteBinding;     // #230: por origem em /auth/* e /oauth/authorize|decidir|pedido (20/min)
   RL_CONTA?: LimiteBinding;    // #230: por credencial válida (HMAC do cookie em /api/*, do Bearer em /mcp*) (300/min)
@@ -59,6 +61,8 @@ export interface AuthUser {
   loginVia?: "passkey" | "recuperacao" | "google" | null;
   /** #62: falta aceitar a versão vigente dos termos ou da privacidade (app e MCP bloqueiam até aceitar). */
   aceitePendente?: boolean;
+  /** #622 id do token do MCP (a conexão): a prévia que mexe em dado de saúde só se confirma nela. */
+  conexao?: string;
   /** #81: escopos do token do MCP ("ler" ou "ler escrever"). Ausente = sessão do app ou bootstrap local (tudo). */
   escopo?: string;
   /** #322 conta que a tela esperava (cabeçalho X-Ciclo-Conta). Ação que pede Face ID com outra conta no cookie = 409 conta_mudou. */

@@ -79,7 +79,7 @@ function Skip({ idx }: { idx: number }) {
   if (!it) return null;
   return <><SheetHead kicker="Não fiz" title={it.nm} />
     <Dica estado="info" texto cls="dica-bloco">Por quê? Ajuda o Chat a ajustar (ocupado sempre → trocar; dor → mapa de dor). Dá para desfazer logo depois.</Dica>
-    <div class="chips" role="group" aria-label="Motivo">{SKIP_REASONS.map(([v, l]) => <Chip key={v} onClick={() => doSkip(idx, v)}>{l}</Chip>)}</div>
+    <div class="chips" role="group" aria-label="Motivo" data-uso="pular_exercicio">{SKIP_REASONS.map(([v, l]) => <Chip key={v} onClick={() => doSkip(idx, v)}>{l}</Chip>)}</div>
     {it.alts.length > 0 && <Botao cheio style="margin-top:14px" onClick={() => openSwap(idx)}><Icon id="swap" />Prefiro trocar por outro</Botao>}</>;
 }
 
@@ -125,7 +125,7 @@ function Finish() {
       {o === "nao_registrado" ? <><Dica estado="falta" as="span">sem registro</Dica><Botao cls="mini" onClick={() => doSkip(i, "outro", true)}>Não fiz</Botao></>
         : o === "nao_fiz" ? <><Dica estado="atencao" as="span">não fiz</Dica><Botao v="texto" cls="mini" onClick={() => desfazerNaoFiz(it.exerciseId)}>Desfazer</Botao></>
         : <Dica estado={o === "feito" ? "feito" : "atencao"} as="span">{OUTCOME_TXT[o] ?? o}</Dica>}</li>)}</ul>
-    <div class="fin-acao"><Botao v="pri" grande cheio onClick={doFinish}><Icon id="check" />Salvar e encerrar</Botao></div></>;
+    <div class="fin-acao"><Botao v="pri" grande cheio data-uso="concluir_treino" onClick={doFinish}><Icon id="check" />Salvar e encerrar</Botao></div></>;
 }
 
 /** "Ver como fazer": detalhe do exercício numa folha (sem sair do modo treino): 2 imagens, passo a passo e a mídia do seu aparelho. */

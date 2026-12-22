@@ -12,7 +12,7 @@ export interface Tool {
   aliases?: string[];
   /** fora do tools/list (legado), mas chamável */
   oculta?: boolean;
-  run: (a: Args, env: Env, uid: string) => Promise<unknown>;
+  run: (a: Args, env: Env, uid: string, conexao?: string) => Promise<unknown>;
 }
 
 export const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });

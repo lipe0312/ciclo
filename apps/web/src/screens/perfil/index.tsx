@@ -2,6 +2,7 @@
 // #558 (D-06) padrão de ajustes: objetivo em destaque e os blocos em grupos (Treino, Você, IA) de Linhas num Cartao de vidro, com o
 // valor curto à direita e o que falta em Dica. No computador, lista e detalhe lado a lado (mestre-detalhe), sem buraco.
 // Sem numeração. Academias, Corpo (dor) e Comida têm tela própria; aqui só atalhos. Cada bloco abre em #perfil/<bloco>.
+import { useEffect, useRef } from "preact/hooks";
 import { C, S, commit } from "../../lib/store/index.ts";
 import { EXB, ensureBaseline, mName, profileChanged } from "../../lib/store/regras.ts";
 import type { Route } from "../../lib/roteador/index.ts";
@@ -71,8 +72,19 @@ const toggleSaude = (v: C.AvisoSaude) => { const cur = pr().saude ?? []; pset("s
 
 function Corpo() {
   const p = pr();
+  // #622 ao sair do bloco, uma vez: o peso, a altura ou a idade de antes estavam errados? (nunca a cada toque)
+  const passos = useRef<Record<string, number[]>>({});
+  useEffect(() => () => {
+    const x = passos.current;
+    if (Object.keys(x).length) void import("../../lib/era-erro/index.tsx").then((m) => m.perguntarAoSair(x)).catch(() => {});
+  }, []);
+  const passo = (k: string, d: number) => {
+    const antes = getPath(S.profile, k);
+    step(k, d);
+    if (typeof antes === "number" && antes !== getPath(S.profile, k)) (passos.current[k] ??= []).push(antes);
+  };
   return <><span class="f">Sexo</span><PSeg k="sex" label="Sexo" opts={[["m", "masculino"], ["f", "feminino"], ["n", "prefiro não dizer"]]} />
-    <div class="pp-steppers"><div><span class="f">Idade</span><Stepper value={p.age} step={1} onStep={(d) => step("age", d)} /></div><div><span class="f">Altura</span><Stepper value={p.heightCm} step={1} unit=" cm" onStep={(d) => step("heightCm", d)} /></div><div><span class="f">Peso</span><Stepper value={p.weightKg} step={0.5} unit=" kg" onStep={(d) => step("weightKg", d)} /></div></div>
+    <div class="pp-steppers"><div><span class="f">Idade</span><Stepper value={p.age} step={1} onStep={(d) => passo("age", d)} /></div><div><span class="f">Altura</span><Stepper value={p.heightCm} step={1} unit=" cm" onStep={(d) => passo("heightCm", d)} /></div><div><span class="f">Peso</span><Stepper value={p.weightKg} step={0.5} unit=" kg" onStep={(d) => passo("weightKg", d)} /></div></div>
     <div style="margin-top:16px"><span class="f">Como você se vê hoje</span><div class="opts two">{BODY.map(([v, l, d]) => <Opt key={v} on={p.bodyType === v} onClick={() => pset("bodyType", v)} title={l} desc={d}><IlustCorpo id={v} /></Opt>)}</div></div>
     <div style="margin-top:16px"><span class="f">Onde acumula gordura (pode marcar mais de um)</span><div class="chips">{C.FAT_WHERE.map((v) => <button type="button" key={v} class="chip tall" aria-pressed={p.fatWhere.includes(v)} onClick={() => ptoggle("fatWhere", v)}>{v}</button>)}</div></div>
     <div class="saude-perfil" role="group" aria-labelledby="saude-rotulo"><span class="f" id="saude-rotulo">Saúde (opcional, pode marcar mais de um)</span>

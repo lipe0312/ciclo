@@ -41,5 +41,5 @@ export function Composer({ envio, foco, onTexto }: { envio: Envio; foco: number;
     ]}
     onValor={(v) => { S.ui.inboxDraft = v; onTexto(v.trim().length > 0); }}
     onBlur={() => commit()}
-    onEnviar={() => { if (!chat.pensando) void enviar(envio); }} />;
+    onEnviar={() => { if (!chat.pensando) { dispatchEvent(new CustomEvent("ciclo:uso", { detail: "enviar_chat" })); void enviar(envio); } }} />;
 }

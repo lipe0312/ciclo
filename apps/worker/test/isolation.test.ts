@@ -101,7 +101,7 @@ async function seed(env: any, user: string, tag: string, SID: string, kg: number
 }
 const snap = async (env: any, user: string) => {
   const e = (await call(env, "GET", "/api/account/export", { user })).data;
-  delete e.exportadoEm; delete e.user.last_seen_at; return JSON.stringify(e);
+  delete e.exportadoEm; delete e.user.last_seen_at; delete e.rate_limit; return JSON.stringify(e); // #622 os contadores saem no export; a matriz os zera
 };
 
 const B_ESPELHO = "b16b16b16b16b16b"; // #216 id público (fictício) do token do espelho da B
@@ -493,7 +493,7 @@ test("#377 medição detalhada: a A não grava nem apaga detalhe da B", async ()
   const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
   const { pseudonimoDe, saltDe } = await import("../src/uso.ts");
   const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as any;
-  const env = makeEnv({ catalogoConsent: LIGADO });
+  const env = makeEnv({ catalogoConsent: LIGADO, textosLegais: (await import("./fakes.ts")).PUBLICADOS });
   const aceitar = (u: string) => call(env, "POST", "/api/account/consent", { user: u, body: { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: CATALOGO.medicao_detalhada.versao } } });
   for (const u of ["ana", "bia"]) assert.equal((await aceitar(u)).status, 200);
   const uid = async (u: string) => (await call(env, "GET", "/api/account", { user: u })).data.account.id as string;
@@ -512,7 +512,7 @@ test("#377 medição detalhada: apagar a conta A deixa o detalhado da B", async 
   const { CATALOGO, ITENS_CONSENT } = await import("@ciclo/core/consentimento");
   const { pseudonimoDe, saltDe } = await import("../src/uso.ts");
   const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as any;
-  const env = makeEnv({ catalogoConsent: LIGADO });
+  const env = makeEnv({ catalogoConsent: LIGADO, textosLegais: (await import("./fakes.ts")).PUBLICADOS });
   const aceitar = (u: string) => call(env, "POST", "/api/account/consent", { user: u, body: { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: CATALOGO.medicao_detalhada.versao } } });
   for (const u of ["ana", "bia"]) assert.equal((await aceitar(u)).status, 200);
   const pb = await pseudonimoDe(saltDe(env, false)!, (await call(env, "GET", "/api/account", { user: "bia" })).data.account.id);

@@ -56,6 +56,8 @@ test("normal: telas, ativos, IA, aceites com \"< 5\"; período de 7 dias; nenhum
     assert.ok(t.includes(s), `falta "${s}" em: ${t.slice(0, 400)}`);
   assert.ok(pedidos.some((p) => p === "/api/admin/uso?dias=7"));
   assert.doesNotMatch(t, /@|Bia|Fictíci/);
+  assert.ok(t.includes("versão 18/12/2026"), "#378 data de versão como na Privacidade");
+  assert.doesNotMatch(t, /virar código|2026-12-18/);
 });
 
 test("vazio: diz o próximo passo e a conformidade continua", async () => {

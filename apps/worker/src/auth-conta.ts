@@ -9,7 +9,7 @@ import {
   b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, coseToJwk, counterOk, derToRawEcdsa,
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
-  alertaEscritasDono, diaUtc, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
+  alertaEscritasDono, diaUtc, lerPedidoDeCorrecao, perfilDoPapel, validarEspelhoAutorizado, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail,
 } from "@ciclo/core";
@@ -31,6 +31,7 @@ import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere
 import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 import { apagarDetalhadoStmts } from "./uso.ts";
+import { corrigirPerfilDaConta, gravarContaStmt } from "./db.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
@@ -1242,19 +1243,19 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   // #62 Conta → Perfil: nome, sobrenome, sexo, nascimento, altura e peso (todos editáveis; os três primeiros não ficam vazios)
   on("PATCH", "/api/account/perfil", async (req, env, _p, u) => {
     if (u.role === "owner") exigirFaceIdAdmin(u); // #288 o nome da administração é o do controlador em #privacidade: Face ID por passkey
-    const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
+    // #622 `eraErro` (campos cujo valor antigo estava errado), `apagarCopias` e `valorErrado`: correção também nas cópias
+    const { eraErro, apagarCopias, valorErrado, ...b } = await readJson<Record<string, unknown>>(req, 2 * 1024);
+    const c = lerPedidoDeCorrecao({ eraErro, apagarCopias, valorErrado }, "conta");
+    if (!c.ok) throw new HttpError(400, c.erro, undefined, undefined, false);
     const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
     if (so) throw new HttpError(400, so);
-    const r = validarPerfilConta(b, hojeCadastro(Date.now())); // #204 dia de São Paulo
+    const hoje = hojeCadastro(Date.now()); // #204 dia de São Paulo
+    const r = validarPerfilConta(b, hoje);
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
-    const v = r.valor, has = (k: keyof typeof v) => Object.prototype.hasOwnProperty.call(v, k) ? 1 : 0;
-    // CASE WHEN ?n THEN valor ELSE coluna: só o que veio muda; tudo com bind
-    await env.DB.prepare(`UPDATE user SET name = CASE WHEN ?2 THEN ?3 ELSE name END, sobrenome = CASE WHEN ?4 THEN ?5 ELSE sobrenome END,
-        sexo = CASE WHEN ?6 THEN ?7 ELSE sexo END, nascimento = CASE WHEN ?8 THEN ?9 ELSE nascimento END,
-        altura_cm = CASE WHEN ?10 THEN ?11 ELSE altura_cm END, peso_kg = CASE WHEN ?12 THEN ?13 ELSE peso_kg END WHERE id = ?1`)
-      .bind(u.id, has("nome"), v.nome ?? null, has("sobrenome"), v.sobrenome ?? null, has("sexo"), v.sexo ?? null,
-        has("nascimento"), v.nascimento ?? null, has("alturaCm"), v.alturaCm ?? null, has("pesoKg"), v.pesoKg ?? null).run();
-    return json({ ok: true, perfil: await perfilConta(env, u.id) });
+    let correcao = {};
+    if (c.pedido.erro.length || c.pedido.apagar.length) correcao = await corrigirPerfilDaConta(env, u.id, r.valor, c.pedido, hoje);
+    else await gravarContaStmt(env, u.id, r.valor).run();
+    return json({ ok: true, perfil: await perfilConta(env, u.id), ...correcao });
   });
 
   // #375 estado dos consentimentos: versão, data e situação de cada item, os pendentes e o "o que mudou" (livre mesmo com aceite pendente)

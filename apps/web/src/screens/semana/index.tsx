@@ -44,7 +44,7 @@ function EstadoDia({ d, titulo }: { d: Dia; titulo?: string }) {
 }
 
 function Presenca({ d }: { d: Dia }) {
-  return (marcavel(d) || podeDesmarcar(d)) && <Botao onClick={(e) => abrirFalta(d, e.currentTarget)}>
+  return (marcavel(d) || podeDesmarcar(d)) && <Botao data-uso={podeDesmarcar(d) ? undefined : "marcar_presenca"} onClick={(e) => abrirFalta(d, e.currentTarget)}>
     {podeDesmarcar(d) ? "Corrigir presença" : "Marcar presença"}
   </Botao>;
 }
@@ -107,7 +107,7 @@ function Lista({ s }: { s: Semana }) {
   }}>
     <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p>
       <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p></header>
-    <Cartao cls="sem-topo"><div class="row between"><h2>Semana</h2><Botao v="texto" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
+    <Cartao cls="sem-topo"><div class="row between"><h2>Semana</h2><Botao v="texto" data-uso="trocar_dia" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
       <FaixaAneis /></Cartao>
     {falha && <FalhaSemana tipo={falha} cache />}
     <div class="sem-grade">
