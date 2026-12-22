@@ -377,3 +377,61 @@ test("rotina do Chat: marcada entre uma rodada e outra do mesmo pedido, nada mai
     assert.equal(env.DB.raw.prepare("SELECT status FROM inbox WHERE user_id = ?").get(uid).status, "pendente");
   } finally { globalThis.fetch = real; }
 });
+
+// ---- junção com a #622 (correção "Era um erro?" e export completo) ----
+const tokenDe = async (env: any, cookie: string) => (await call(env, "POST", "/api/account/tokens", { headers: { Cookie: cookie }, body: { label: "junção" } })).data.token as string;
+const peso = async (env: any, cookie: string, kg: number) => assert.equal((await as(env, cookie, "PATCH", "/api/profile", { data: { weightKg: kg, age: 30 } })).status, 200);
+/** Tudo o que a correção mexe: cadastro, perfil, histórico e prévias. */
+const copias = (env: any, uid: string) => JSON.stringify(["SELECT peso_kg, altura_cm, nascimento FROM user WHERE id = ?", "SELECT data FROM profile WHERE user_id = ?",
+  "SELECT data FROM profile_history WHERE user_id = ? ORDER BY id", "SELECT payload, used_at FROM mcp_previa WHERE user_id = ?"].map((q) => env.DB.raw.prepare(q).all(uid)));
+
+test("#622 + menor: idade de menor com \"era um erro\" marca a conta e não corrige nada (perfil, cadastro e prévia do MCP)", async () => {
+  for (const caso of ["perfil", "conta", "mcp"]) {
+    const { env, ana } = await duas();
+    await peso(env, ana.cookie, 80);
+    const t = await tokenDe(env, ana.cookie), antes = copias(env, ana.uid);
+    if (caso === "mcp") {
+      const r = await mcp(env, t, "ciclo_perfil_atualizar", { perfil: { age: 16, weightKg: 70 }, eraErro: ["nascimento", "peso"] });
+      assert.match(r.data.result.content[0].text, /revisão/, r.text);
+    } else {
+      const r = caso === "perfil"
+        ? await as(env, ana.cookie, "PATCH", "/api/profile", { data: { age: 16, weightKg: 70 }, eraErro: ["nascimento", "peso"] })
+        : await as(env, ana.cookie, "PATCH", "/api/account/perfil", { nascimento: NASC_MENOR, pesoKg: 70, eraErro: ["nascimento", "peso"] });
+      assert.equal(r.status, 423, `${caso}: ${r.text}`);
+    }
+    assert.equal(marcada(env, ana.uid), 1, caso);
+    assert.equal(copias(env, ana.uid), antes, caso);
+  }
+});
+
+test("#622 + menor: a idade errada informada em valorErrado não pode ser de menor (não volta na prévia nem fica gravada)", async () => {
+  const { env, ana } = await duas();
+  await peso(env, ana.cookie, 80);
+  const t = await tokenDe(env, ana.cookie), antes = copias(env, ana.uid);
+  const r = await mcp(env, t, "ciclo_perfil_atualizar", { perfil: { age: 31 }, eraErro: ["nascimento"], valorErrado: { nascimento: 16 } });
+  assert.equal(r.data.result.isError, true, r.text);
+  assert.ok(!r.data.result.content[0].text.includes("16"));
+  const web = await as(env, ana.cookie, "PATCH", "/api/profile", { data: { age: 31 }, eraErro: ["nascimento"], valorErrado: { nascimento: [30, 16] } });
+  assert.equal(web.status, 400, web.text);
+  assert.equal(copias(env, ana.uid), antes);
+  assert.equal(marcada(env, ana.uid), 0);
+});
+
+test("#622 + revisão: conta marcada não corrige (app e MCP, nem confirmando prévia antiga), mas exporta tudo com a marca e as decisões", async () => {
+  const { env, ana } = await duas();
+  await peso(env, ana.cookie, 80);
+  const t = await tokenDe(env, ana.cookie);
+  const previa = JSON.parse((await mcp(env, t, "ciclo_perfil_atualizar", { perfil: { weightKg: 70 }, eraErro: ["peso"] })).data.result.content[0].text);
+  assert.ok(previa.token, "prévia criada antes da marca");
+  await assert.rejects(() => marcarRevisao(env, ana.uid));
+  const antes = copias(env, ana.uid);
+  assert.equal((await as(env, ana.cookie, "PATCH", "/api/profile", { data: { weightKg: 70 }, eraErro: ["peso"] })).status, 423);
+  assert.equal((await as(env, ana.cookie, "PATCH", "/api/account/perfil", { pesoKg: 70, eraErro: ["peso"] })).status, 423);
+  assert.equal((await mcp(env, t, "ciclo_perfil_atualizar", { confirmar: previa.token })).status, 423);
+  assert.equal(copias(env, ana.uid), antes);
+  const exp = await as(env, ana.cookie, "GET", "/api/account/export");
+  assert.equal(exp.status, 200, exp.text);
+  assert.equal(exp.data.user.em_revisao, 1);
+  assert.deepEqual(exp.data.revisao_decisoes.map((d: any) => Object.keys(d).sort()), [["acao", "created_at"]]);
+  for (const k of ["medicao_detalhada", "medicao_do_dia", "profile_history", "mcp_previa", "admin_log", "consent"]) assert.ok(k in exp.data, k);
+});

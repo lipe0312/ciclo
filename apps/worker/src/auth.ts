@@ -117,8 +117,8 @@ export async function authenticateMcp(req: Request, env: Env, now = Date.now()):
     // #62: termos/privacidade em versão nova → o Claude também espera o aceite no app (como no /api, o dev local não tem aceite)
     // #81 escopos do token (NULL = anterior à #81: ler + escrever)
     const escopo = escoposDe(row.token_escopo).join(" ");
-    if (isLocalDev(req, env)) return { ...userRowToAuth(row), via: "mcp", escopo };
-    return { ...userRowToAuth(row), via: "mcp", escopo, aceitePendente: await aceitePendenteDe(env, row.id) }; // #375: a mesma regra do app (saúde revogada também bloqueia)
+    if (isLocalDev(req, env)) return { ...userRowToAuth(row), via: "mcp", escopo, conexao: row.token_id };
+    return { ...userRowToAuth(row), via: "mcp", escopo, conexao: row.token_id, aceitePendente: await aceitePendenteDe(env, row.id) }; // #375: a mesma regra do app (saúde revogada também bloqueia)
   }
   // Bootstrap local: MCP_TOKEN global → usuário de dev padrão. Nunca fora de localhost com DEV_NO_AUTH=1.
   if (isLocalDev(req, env) && env.MCP_TOKEN && env.MCP_TOKEN.length >= 32) {

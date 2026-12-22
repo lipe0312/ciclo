@@ -1,6 +1,6 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
+import { ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
 import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
@@ -167,24 +167,26 @@ on("PUT", "/api/measurements/:date", async (req, env, p, u) => {
 // #71: rascunho vale (campo vazio = não respondido) e o erro volta com texto humano.
 const profileBody = async (req: Request, env: Env, uid: string) => {
   const esperado = req.headers.get("X-Ciclo-Conta");
-  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown }>(req, 32 * 1024);
+  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown }>(req, 32 * 1024);
   // O item offline leva a precondição no envelope, inclusive se uma aba com JS anterior esvaziar a fila.
   if ((esperado !== null && esperado !== uid) || (b.contaEsperada !== undefined && b.contaEsperada !== uid))
     throw new HttpError(409, "A conta mudou. Reabra o perfil.", "conta_mudou");
   if (!b.data || typeof b.data !== "object" || Array.isArray(b.data)) throw new HttpError(400, "Não deu para salvar agora. Tente de novo.");
   await barrarPerfilDeMenor(env, uid, b.data, b.confirmado === true); // #565 idade de menor marca a conta antes de qualquer recusa de outro campo; `confirmado` não é gravado
   validarPatchGerador(b.data, true); // #105 campos do gerador (nível, minutos, dias, saúde) conferidos com http.ts: fora → 400
-  return b.data;
+  // #622 "era um erro" nos Dados básicos: os campos cujo valor antigo estava errado (e qual era)
+  const c = lerPedidoDeCorrecao({ eraErro: b.eraErro, valorErrado: b.valorErrado }, "perfil");
+  if (!c.ok) throw new HttpError(400, c.erro, undefined, undefined, false);
+  return { data: b.data, pedido: c.pedido };
 };
-on("PUT", "/api/profile", async (req, env, _p, u) => {
-  await saveProfile(env, u.id, await profileBody(req, env, u.id), "replace", {}, true);
-  return json({ ok: true });
-});
+const salvarPerfilDaTela = async (req: Request, env: Env, uid: string, modo: "replace" | "merge") => {
+  const { data, pedido } = await profileBody(req, env, uid);
+  const r = await saveProfile(env, uid, data, modo, {}, true, pedido);
+  return json({ ok: true, ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) });
+};
+on("PUT", "/api/profile", async (req, env, _p, u) => salvarPerfilDaTela(req, env, u.id, "replace"));
 // #71 Primeiros passos: cada Continuar manda só os campos daquele passo; mescla no que já está salvo.
-on("PATCH", "/api/profile", async (req, env, _p, u) => {
-  await saveProfile(env, u.id, await profileBody(req, env, u.id), "merge", {}, true);
-  return json({ ok: true });
-});
+on("PATCH", "/api/profile", async (req, env, _p, u) => salvarPerfilDaTela(req, env, u.id, "merge"));
 
 // ---- lugares (academia, casa, hotel) ----
 const gymId = (v: unknown) => { const g = str(v, "id", 40)!; if (!GYM_ID.test(g)) throw new HttpError(400, "id inválido"); return g; };
