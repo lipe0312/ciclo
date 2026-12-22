@@ -1,5 +1,6 @@
-// #378 Coletor de uso do app (lib/uso.ts): só o que o core aceita sai (sem id, texto, query nem tela de saúde), no máximo 1 POST por
-// minuto, nada sem evento, tempo por tela só com a medição detalhada em vigor e aceita, falha em silêncio, nada no localStorage, no
+// #378 Coletor de uso do app (lib/uso.ts): travado com os textos em rascunho; publicados, só o que o core aceita sai (sem id, texto,
+// query nem tela de saúde), no máximo 1 POST por minuto e por aba, nada sem evento, tempo por tela só com a medição detalhada em vigor e
+// aceita (nada de antes do aceite, nada de outra conta), IA conectada pela conexão real, falha em silêncio, nada no localStorage, no
 // ?demo, sem conta ou na conta de administração. Relógio falso, servidor falso, conta fictícia.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +11,8 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { validarLoteUso } from "@ciclo/core/uso";
 import { instalarNavegador } from "./mini-dom.ts";
+import { PUBLICADOS, textosDoTeste } from "./textos-medicao.ts";
+import { readFileSync } from "node:fs";
 
 const WEB = join(import.meta.dirname, "..");
 const { mem, loc } = instalarNavegador("#hoje");
@@ -17,9 +20,11 @@ type Pedido = { p: string; init: RequestInit | undefined; body: any };
 let pedidos: Pedido[] = [];
 let consents: () => Response = () => Response.json({ itens: [] });
 let envio: () => Promise<Response> = async () => Response.json({ ok: true }, { status: 202 });
+let ia: () => Response = () => Response.json({ conector: "nenhum", chaves: [] });
 (globalThis as any).fetch = async (p: string, init?: RequestInit) => {
   pedidos.push({ p, init, body: init?.body ? JSON.parse(String(init.body)) : null });
   if (p === "/api/account/consents") return consents();
+  if (p === "/api/account/ia") return ia();
   if (p === "/api/account") return Response.json({ error: "só administra", code: "conta_admin" }, { status: 403 });
   return envio();
 };
@@ -36,20 +41,21 @@ before(async () => {
   await build({
     stdin: { contents: `export * from "./src/lib/uso.ts"; export { S } from "./src/lib/store/index.ts"; export { api } from "./src/lib/api/index.ts";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: arquivo, write: true, logLevel: "silent",
-    jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
+    jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"], plugins: [textosDoTeste],
   });
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** Uma aba nova do app: módulo, relógio, ouvintes e pedidos zerados. */
-async function aba(t: any, { busca = "", conta = "conta-ana" as string | null } = {}) {
+async function aba(t: any, { busca = "", conta = "conta-ana" as string | null, textos = PUBLICADOS as unknown } = {}) {
+  (globalThis as any).__textos = textos;
+  ia = () => Response.json({ conector: "nenhum", chaves: [] });
   loc.search = busca; loc.hash = "#hoje";
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-15T15:00:00Z") });
   pedidos = []; ouvintes = {}; consents = () => Response.json({ itens: [] }); envio = async () => Response.json({ ok: true }, { status: 202 });
   (document as any).hidden = false;
   const M: any = await import(`${pathToFileURL(arquivo).href}?aba=${++n}`);
   M.S.account = conta ? { id: conta } : null;
-  M.S.profile = { ...M.S.profile, ia: undefined };
   return M;
 }
 const assentar = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
@@ -93,6 +99,7 @@ test("só o que está na lista sai: nome da tela sem id nem query, botão conhec
     { evento: "acao", botao: "enviar_chat" },
   ]);
   assert.doesNotMatch(String(l.init!.body), /Face_Pull|conta-ana|82|123/);
+  assert.ok(pedidos.filter((p) => p.p.startsWith("/api/account/")).every((p) => (p.init!.headers as any)["X-Ciclo-Conta"] === "conta-ana"), "as leituras levam a conta");
   assert.equal((l.init!.headers as any)["X-Ciclo-Conta"], "conta-ana");
   assert.equal(l.init!.keepalive, true);
 });
@@ -177,7 +184,7 @@ test("falha em silêncio: sem rede, 401 ou 429 não lançam, não redirecionam e
   const antes = JSON.stringify([...mem]);
   envio = async () => { throw new TypeError("Failed to fetch"); };
   M.tela("hoje"); await assentar(); await passar(t, 60_000);
-  envio = async () => Response.json({ error: "devagar" }, { status: 429 });
+  envio = async () => Response.json({ error: "falhou" }, { status: 500 });
   M.tela("treino"); await passar(t, 60_000);
   assert.equal(lotes().length, 2);
   assert.equal(eventos().filter((e: any) => e.tela === "hoje").length, 1, "o lote que falhou não volta");
@@ -199,10 +206,116 @@ test("?demo, sem conta e conta de administração não mandam nada", async (t) =
   assert.deepEqual(pedidos, []);
 });
 
-test("outra conta na mesma aba: o que era da anterior não sai", async (t) => {
+test("rascunho (textos de verdade): sem ouvinte, fila, GET nem POST", async (t) => {
+  const M = await aba(t, { textos: null });
+  M.tela("hoje"); await assentar(); M.tela("treino"); await assentar();
+  M.definirDetalhado(true);
+  disparar("click", toque({ "data-uso": "iniciar_treino" }));
+  await passar(t, 5 * 60_000); await esconder();
+  assert.deepEqual(pedidos, []);
+  for (const e of ["visibilitychange", "pagehide", "pageshow", "click", "ciclo:uso"]) assert.equal(ouvintes[e], undefined, e);
+});
+
+test("outra conta na mesma aba, com a detalhada ligada: a visita e o tempo da anterior não saem", async (t) => {
+  const M = await aba(t); consents = LIGADA;
+  M.tela("treino"); await assentar(); await passar(t, 5_000);
+  M.S.account = { id: "conta-bia" };
+  consents = () => Response.json({ itens: [] });
+  M.tela("semana"); await assentar();
+  await passar(t, 60_000);
+  assert.ok(lotes().length >= 1);
+  assert.ok(lotes().every((l) => (l.init!.headers as any)["X-Ciclo-Conta"] === "conta-bia"));
+  assert.ok(eventos().every((e: any) => e.tela !== "treino" && !("segundos" in e)), JSON.stringify(eventos()));
+});
+
+test("a resposta do aceite de uma conta que já saiu não vale para a que entrou", async (t) => {
+  const M = await aba(t);
+  let soltar!: (r: Response) => void;
+  consents = (() => new Promise<Response>((ok) => { soltar = ok; })) as any;
+  M.tela("treino"); await assentar();
+  assert.equal((pedidos.find((p) => p.p === "/api/account/consents")!.init!.headers as any)["X-Ciclo-Conta"], "conta-ana");
+  M.S.account = { id: "conta-bia" };
+  soltar(LIGADA()); await assentar();
+  consents = () => Response.json({ itens: [] });
+  M.tela("semana"); await assentar(); await passar(t, 9_000); M.tela("hoje"); await passar(t, 60_000);
+  assert.ok(eventos().every((e: any) => e.tela !== "treino" && !("segundos" in e)), JSON.stringify(eventos()));
+});
+
+test("ao voltar à aba, o aceite é perguntado de novo e nada leva tempo enquanto não responde", async (t) => {
+  const M = await aba(t); consents = LIGADA;
+  M.tela("treino"); await assentar(); await passar(t, 4_000); await esconder();
+  const antes = pedidos.filter((p) => p.p === "/api/account/consents").length;
+  let soltar!: (r: Response) => void;
+  consents = (() => new Promise<Response>((ok) => { soltar = ok; })) as any;
+  await voltar();
+  assert.equal(pedidos.filter((p) => p.p === "/api/account/consents").length, antes + 1);
+  await passar(t, 3_000); M.tela("semana"); // fechou antes da resposta: sem tempo
+  soltar(Response.json({ itens: [] })); await assentar(); // retirado em outro aparelho
+  await passar(t, 6_000); M.tela("hoje"); await passar(t, 60_000);
+  const telas = eventos().filter((e: any) => e.tela === "semana" || e.tela === "hoje");
+  assert.ok(telas.length >= 2 && telas.every((e: any) => !("segundos" in e)), JSON.stringify(eventos()));
+});
+
+test("ligar a detalhada descarta o que veio antes do aceite (pelo interruptor e quando o aceite chega de outro aparelho)", async (t) => {
+  let M = await aba(t);
+  M.tela("treino"); await assentar(); M.tela("conta", ["privacidade"]); await passar(t, 2_000);
+  M.definirDetalhado(true);
+  await passar(t, 8_000); M.tela("semana"); await passar(t, 5_000); M.tela("hoje"); await passar(t, 60_000);
+  assert.deepEqual(eventos().filter((e: any) => e.evento === "tela_vista"), [{ evento: "tela_vista", tela: "semana", segundos: 5 }]);
+  t.mock.timers.reset();
+
+  M = await aba(t);
+  M.tela("treino"); await assentar(); await esconder(); // 1º lote sai (antes não havia aceite)
+  M.S.account = { id: "conta-ana" };
+  await voltar(); M.tela("academias"); await passar(t, 1_000); await esconder(); // fica na fila: menos de 1 minuto
+  consents = LIGADA; await voltar(); await passar(t, 70_000); await esconder();
+  assert.ok(lotes().slice(1).every((l) => l.body.eventos.every((e: any) => e.tela !== "academias" || "segundos" in e)), JSON.stringify(eventos()));
+});
+
+test("subtelas: só as da lista; saúde, #conta/perfil e subtela nova ficam fora", async (t) => {
+  const M = await aba(t);
+  for (const [s, p] of [["hoje", []], ["treino", ["exercicio", "Face_Pull"]], ["treino", ["ativo", "2"]], ["semana", ["dia", "2026-12-15"]], ["evolucao", ["musculo", "peito"]], ["perfil", ["ia", "chaves"]], ["conta", ["dados"]], ["academias", ["lug-1", "editar"]], ["academias", ["novo"]], ["mais", ["instalar"]], ["primeiros-passos", ["objetivo"]]] as const) assert.equal(M.telaMedivel(s, p), s, `${s}/${p.join("/")}`);
+  for (const [s, p] of [["conta", ["perfil"]], ["perfil", ["voce"]], ["perfil", ["comida"]], ["evolucao", ["saude"]], ["primeiros-passos", ["dores"]], ["comida", []], ["diario", []], ["corpo", []],
+    ["conta", ["subtela-nova"]], ["perfil", ["subtela-nova"]], ["treino", ["subtela-nova"]], ["hoje", ["subtela-nova"]], ["chat", ["subtela-nova"]], ["academias", ["lug-1", "subtela-nova"]]] as const) assert.equal(M.telaMedivel(s, p), null, `${s}/${p.join("/")}`);
+});
+
+test("IA conectada é a conexão de verdade (MCP usado ou chave ativa), não o que o perfil diz; sem saber, não envia", async (t) => {
+  for (const [resposta, esperado] of [
+    [() => Response.json({ conector: "ativo", chaves: [] }), "sim"], [() => Response.json({ conector: "nenhum", chaves: [{ provedor: "openai", ativo: true }] }), "sim"],
+    [() => Response.json({ conector: "pendente", chaves: [{ provedor: "openai", ativo: false }] }), "nao"], [() => Response.json({ error: "x" }, { status: 500 }), undefined],
+  ] as const) {
+    const M = await aba(t); ia = resposta;
+    M.S.profile = { ...M.S.profile, ia: { usa: [{ provedor: "openai", acesso: ["assinatura"] }], principal: "openai" } };
+    M.tela("hoje"); await assentar(); await passar(t, 60_000);
+    assert.equal(eventos().find((e: any) => e.evento === "ia_conectada")?.conectada, esperado);
+    t.mock.timers.reset();
+  }
+});
+
+test("429 (outra aba ou recarga): o lote volta à fila uma vez só", async (t) => {
+  const M = await aba(t);
+  envio = async () => Response.json({ error: "devagar" }, { status: 429 });
+  M.tela("treino"); await assentar(); await passar(t, 60_000);
+  await passar(t, 60_000);
+  assert.equal(lotes().length, 2);
+  assert.deepEqual(lotes()[1]!.body, lotes()[0]!.body);
+  await passar(t, 5 * 60_000);
+  assert.equal(lotes().length, 2, "não repete sem fim");
+});
+
+test("botão com aria-disabled não conta; o Aplicar que regenera a semana é marcado como os outros", async (t) => {
   const M = await aba(t);
   M.tela("treino"); await assentar();
-  M.S.account = { id: "conta-bia" };
+  disparar("click", toque({ "data-uso": "trocar_exercicio", "aria-disabled": "true" }));
   await passar(t, 60_000);
+  assert.ok(eventos().every((e: any) => e.evento !== "acao"));
+  assert.match(readFileSync(join(WEB, "src/screens/semana/folhas-corpo.tsx"), "utf8"), /data-uso="gerar_semana"[^\n]*regenerar\(reg\.reset\)/);
+});
+
+test("antes de gravar o aceite, a fila sai: um envio no meio do pedido não leva o que é de antes dele", async (t) => {
+  const M = await aba(t);
+  M.tela("treino"); await assentar(); await passar(t, 59_000);
+  M.antesDeLigar();
+  await passar(t, 5_000);
   assert.equal(lotes().length, 0);
 });

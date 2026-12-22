@@ -155,7 +155,7 @@ function Regenerar() {
         {x.lines.length > 0 && <ul>{x.lines.map((l, i) => <li key={i} class={l.startsWith("+") ? "mais" : l.startsWith("−") ? "menos" : ""}>{l}</li>)}</ul>}</div>)}</div>
     <div class="sem-rodape">
       <Botao style="flex:1" onClick={closeSheet}>Cancelar</Botao>
-      {!!reg.diff?.length && <Botao v="pri" grande disabled={gravando} onClick={() => salvar(() => regenerar(reg.reset))}>Aplicar</Botao>}</div>
+      {!!reg.diff?.length && <Botao v="pri" grande disabled={gravando} data-uso="gerar_semana" onClick={() => salvar(() => regenerar(reg.reset))}>Aplicar</Botao>}</div>
     {gravando && <Salvando />}</>;
 }
 
