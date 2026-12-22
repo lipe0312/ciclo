@@ -3,7 +3,7 @@
 > **Documento interno, rascunho v1.** Não é parecer de advogado. Feito por precaução: o piloto talvez esteja dispensado (pequeno porte), mas trata **dado de saúde**, que é sensível (LGPD, art. 5º, II e art. 11). O RIPD descreve o tratamento, os riscos e as medidas (art. 38, parágrafo único). **Não contém dado de ninguém.** Base: [registro das operações](registro-das-operacoes.md). Data: 2026-12-12. Revisar a cada marco do piloto e a cada dado, operador ou país novo.
 
 ## 1. O que é tratado e por quê
-Myko Health, app de treino, comida e acompanhamento, **só por convite, 18+**, até **51 pessoas**. Trata cadastro, treino, comida, medidas, dores, humor e sono, resumo de exame, fotos de exercício, conversa com a IA e dados de acesso, **só** para montar e acompanhar o treino da própria pessoa. Sem venda, anúncio, perfil comercial nem decisão automatizada com efeito sobre a pessoa. Base: consentimento específico e destacado (art. 11, I). Detalhe por dado, operador, país e prazo: registro das operações.
+Myko Health, app de treino, comida e acompanhamento, **só por convite, 18+**, até **51 pessoas** (o dono e até 50 convidados). Trata cadastro, treino, comida, medidas, dores, humor e sono, resumo de exame, fotos de exercício, conversa com a IA e dados de acesso, **só** para montar e acompanhar o treino da própria pessoa. Sem venda, anúncio, perfil comercial nem decisão automatizada com efeito sobre a pessoa. Base: consentimento específico e destacado (art. 11, I). Detalhe por dado, operador, país e prazo: registro das operações.
 
 ## 2. Riscos e medidas
 
@@ -30,9 +30,9 @@ Myko Health, app de treino, comida e acompanhamento, **só por convite, 18+**, a
 - **Cloudflare e provedores de IA ficam fora do Brasil.** O consentimento cobre a lei, mas a pessoa não controla o que o operador faz; DeepSeek trata na China. A premissa de que o DPA da Cloudflare não traz cláusulas-padrão **não foi conferida**.
 - **O filtro de PII falha às vezes**; texto livre pode carregar um nome ou número.
 - **Uma pessoa só** opera, desenvolve e responde pelo app: sem segregação de funções, sem plantão. A meta de 3 dias úteis depende de o dono ver o aviso.
-- **Backup do D1** guarda os últimos 7 dias (a confirmar no plano real), então "apagar" leva até 15 dias.
+- **Backup do D1** guarda os últimos 7 dias (a confirmar no plano real), então "apagar" leva até 15 dias no prazo normal (mais, se a execução falhar); um pedido muito recente pode não estar numa cópia restaurada.
 - **Enquadramento incerto:** se o piloto crescer ou o impacto for tido como significativo, o regime de pequeno porte cai (Res. 2/2022, art. 4º, II, d; inciso a conferir) e valem as regras gerais.
-- **Avaliação do dono do projeto, não parecer jurídico e não conclui conformidade:** risco **moderado**, tolerado para um piloto fechado de até 51 convidados com o que está medido acima. **Não** é base para abrir ao público sem refazer este relatório e ouvir um advogado.
+- **Avaliação do dono do projeto, não parecer jurídico e não conclui conformidade:** risco **moderado**, tolerado para um piloto fechado de até 50 convidados com o que está medido acima. **Não** é base para abrir ao público sem refazer este relatório e ouvir um advogado.
 - **Leis citadas fora da checklist** (LGPD arts. 5º, 38; art. 7º): **não conferidas** em fonte primária neste rascunho.
 
 ## 4. Pendências que mudam este relatório

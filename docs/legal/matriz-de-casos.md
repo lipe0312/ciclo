@@ -80,6 +80,7 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 4. Procedimento de suspensão por abuso (os Termos, item 10, prometem) e de aviso de conta parada (**sem issue**). No runbook (**#623**): na revisão de idade, decidir em até 7 dias da abertura e só apagar depois deles, sem cópia pendente. Nos outros casos de acesso encerrado, a pessoa tem 7 dias para pedir cópia, e a cópia pedida precisa ser **entregue antes de abrir a eliminação** (o executor automático não sabe disso).
 5. Medição padrão (checklist itens 1 e 2): "iniciar" e "concluir treino" ficam ligados ao código do dia por legítimo interesse, e o art. 11 não prevê essa base para dado de saúde; docs/15 §6.5 pedia aceite. Passar para a detalhada ou contar sem código, e **fazer a avaliação de legítimo interesse (LIA)** antes de publicar.
 6. Manual do dono: `CONTATO_EMAIL`, plano do D1, runbook (**#623**) e as decisões abaixo.
+7. **Executor da eliminação ligado em produção** (**#618**, **#623**): sem ele, os prazos de eliminação da Política não se cumprem. O runbook cobre pedido que falhou (tentar de novo e avisar do atraso) e restauração do banco (refazer as exclusões registradas e avisar todas as pessoas sobre pedidos recentes).
 
 ### Decisão do dono antes de publicar
 

@@ -24,7 +24,7 @@
 
 ## 3. Uma linha por dado
 
-Legenda: **C** = consentimento específico (art. 11, I); **Ct** = execução do contrato dos Termos (art. 7º, V); **LI** = legítimo interesse na segurança (art. 7º, IX), com registro; **Cs** = consentimento comum (art. 7º, I). Operador padrão: **Cloudflare (D1)**. Retenção padrão: **enquanto a conta existir**; ao apagar, tudo sai como na Política seção 8 (carência de 7 dias, cópia de segurança de até mais 7 dias, total até 15 dias; hoje o app ainda apaga na hora, a #218 entrega a carência). Medida padrão: isolamento por `user_id` em toda consulta, `ON DELETE CASCADE`, HTTPS, CSP estrita, limite de uso por conta.
+Legenda: **C** = consentimento específico (art. 11, I); **Ct** = execução do contrato dos Termos (art. 7º, V); **LI** = legítimo interesse na segurança (art. 7º, IX), com registro; **Cs** = consentimento comum (art. 7º, I). Operador padrão: **Cloudflare (D1)**. Retenção padrão: **enquanto a conta existir**; ao apagar, tudo sai como na Política seção 8 (carência de 7 dias, cópia de segurança de até mais 7 dias, total até 15 dias no prazo normal; falha é tentada de novo e o atraso é avisado, e uma restauração do banco refaz as exclusões registradas; hoje o app ainda apaga na hora, a #218 entrega a carência). Medida padrão: isolamento por `user_id` em toda consulta, `ON DELETE CASCADE`, HTTPS, CSP estrita, limite de uso por conta.
 
 | Dado (tabelas) | Finalidade | Base | Operador / país | Retenção | Medidas específicas |
 |---|---|---|---|---|---|
