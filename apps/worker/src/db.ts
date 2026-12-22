@@ -1,9 +1,9 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets } from "@ciclo/core";
+import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, trocasDaConta, trocasDoPerfil } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
-import type { DayInput, Group, Mode, MuscleId, Pain, SessaoLugar, SetLog } from "@ciclo/core";
+import type { DayInput, Group, Mode, MuscleId, Pain, PerfilConta, SessaoLugar, SetLog, TrocaCopia } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./limites.ts";
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
@@ -51,6 +51,39 @@ function profileStmts(env: Env, uid: string, data: unknown, now = Date.now(), es
   ];
 }
 
+/** #622 "Era um erro": troca o valor errado nas cópias (perfil de treino e histórico) só da própria conta. Um UPDATE por tabela e
+ *  campo: o CASE lê o JSON original, então uma troca não encadeia na outra. `vigente`: só corrige se o perfil salvo é este JSON.
+ *  Tabela e campo são constantes do código; os valores vão por bind. */
+function corrigirCopiasStmts(env: Env, uid: string, trocas: readonly TrocaCopia[], tabelas: readonly ("profile" | "profile_history")[], vigente?: string) {
+  const campos = [...new Set(trocas.map((t) => t.campo))];
+  return tabelas.flatMap((tabela) => campos.map((campo) => {
+    const args: (string | number)[] = [uid];
+    const arg = (v: string | number) => `?${args.push(v)}`;
+    const caminho = `'$.${campo}'`, des: string[] = [];
+    const casos = trocas.filter((t) => t.campo === campo).map((t) => {
+      const de = arg(t.de);
+      des.push(de);
+      return `WHEN ${de} THEN ${t.para === null ? `json_remove(data, ${caminho})` : `json_set(data, ${caminho}, ${arg(t.para)})`}`;
+    });
+    const guarda = vigente === undefined ? "" : ` AND (SELECT data FROM profile WHERE user_id = ?1) = ${arg(vigente)}`;
+    return env.DB.prepare(`UPDATE ${tabela} SET data = CASE json_extract(data, ${caminho}) ${casos.join(" ")} ELSE data END
+      WHERE user_id = ?1 AND json_extract(data, ${caminho}) IN (${des.join(", ")})${guarda}`).bind(...args);
+  }));
+}
+
+/** #622 Conta → Perfil com "era um erro": as trocas nas cópias, a partir do que a conta tem ANTES desta gravação (entra no mesmo batch). */
+export async function correcaoDaContaStmts(env: Env, uid: string, depois: PerfilConta, hoje: string) {
+  const [conta, dias] = await env.DB.batch([
+    env.DB.prepare("SELECT nascimento, altura_cm, peso_kg FROM user WHERE id = ?1").bind(uid),
+    // o dia de São Paulo de cada versão do histórico (a idade guardada é a daquele dia)
+    env.DB.prepare("SELECT DISTINCT date(created_at / 1000, 'unixepoch', '-3 hours') AS dia FROM profile_history WHERE user_id = ?1").bind(uid),
+  ]);
+  const c = conta!.results[0] as { nascimento: string | null; altura_cm: number | null; peso_kg: number | null } | undefined;
+  const trocas = trocasDaConta({ nascimento: c?.nascimento, alturaCm: c?.altura_cm, pesoKg: c?.peso_kg }, depois,
+    [...(dias!.results as { dia: string }[]).map((d) => d.dia), hoje]);
+  return corrigirCopiasStmts(env, uid, trocas, ["profile", "profile_history"]);
+}
+
 /** O espelho é refeito a partir da linha vigente, na mesma transação da gravação. */
 function espelharPerfilSalvo(env: Env, uid: string) {
   return [
@@ -65,8 +98,9 @@ function espelharPerfilSalvo(env: Env, uid: string) {
  * Valida e grava. `replace`: o corpo é o perfil inteiro (app); `merge`: parcial, mescla no que já existe (passos do app e Claude).
  * #71: nada de DEFAULT_PROFILE por baixo (rascunho guarda só o que a pessoa respondeu). Erro de validação → 400: com `humano`,
  * a mensagem é a da tela (`mensagemPerfil`, nunca "goal.id deve ser …"); sem, é a lista técnica (o Chat corrige com ela).
+ * #622 `eraErro`: o peso, a altura ou a idade que este patch muda estavam errados; o valor antigo sai do histórico também.
  */
-export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false) {
+export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, eraErro = false) {
   // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const esperado = await lerJsonPerfil(env, uid);
@@ -80,6 +114,7 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
       ...profileStmts(env, uid, data, Date.now(), esperado),
       env.DB.prepare("SELECT COUNT(*) AS n FROM profile_history WHERE user_id = ?1 HAVING changes() > 0").bind(uid),
       ...espelharPerfilSalvo(env, uid),
+      ...(eraErro ? corrigirCopiasStmts(env, uid, trocasDoPerfil(atual, r.profile), ["profile_history"], JSON.stringify(data)) : []),
     ]);
     const versao = (lote[2].results as { n: number }[])[0]?.n;
     if (versao !== undefined) return { data, versao };
@@ -504,85 +539,106 @@ export async function takeGeocodeSlot(env: Env, now = Date.now()): Promise<numbe
 /** Tabelas de dado pessoal (todas têm user_id). Ordem de apagar: filhas antes das mães. */
 export const USER_TABLES = ["oauth_code_usado", "oauth_code", "set_log", "exercise_skip", "media", "week_plan", "day_override", "day_plan", "session", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "gym_weekday", "gym", "profile_history", "profile", "mcp_token", "rate_limit", "cardio_log", "push_subscription", "rest_timer", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "porcao_pessoal", "porcao_cache", "porcao_sombra", "claude_memory", "claude_heartbeat", "busca", "auth_challenge", "recovery_codes", "sessions", "passkeys", "user_google", "invites", "consent", "ui_pref", "mcp_previa", "exercicio_personalizado", "conta_versao", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "chave_ia", "chat_proposta", "rotina_chat", "conversa_msg", "conversa", "food_nao_comi", "admin_log", "espelho_uso", "espelho_token", "espelho_conta"] as const;
 
+type DecisaoExport = { sql: string } | { segredo: string };
+/** #622 Cada tabela de USER_TABLES tem decisão: sai no export (o SELECT, sem coluna secreta, filtrado pela conta) ou é segredo, com o
+ *  motivo. Tabela nova sem decisão não compila e quebra o teste (direitos-622). A chave no arquivo é o nome da tabela (docs/export.md). */
+export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number], DecisaoExport> = {
+  profile: { sql: "SELECT data, updated_at FROM profile WHERE user_id = ?1" },
+  profile_history: { sql: "SELECT data, created_at FROM profile_history WHERE user_id = ?1 ORDER BY created_at" },
+  gym: { sql: "SELECT id, name, equipment, busy_hours, kind, lat, lng, address, sort, created_at, deleted_at FROM gym WHERE user_id = ?1 ORDER BY sort" },
+  day_plan: { sql: "SELECT date, gym_id, input, plan, source, created_at FROM day_plan WHERE user_id = ?1 ORDER BY date" },
+  session: { sql: "SELECT id, date, gym_id, plan, started_at, finished_at, closed_by, feedback, summary FROM session WHERE user_id = ?1 ORDER BY started_at" },
+  set_log: { sql: "SELECT session_id, exercise_id, muscle, set_no, kg, reps, segundos, rir, created_at FROM set_log WHERE user_id = ?1 ORDER BY created_at" },
+  exercise_skip: { sql: "SELECT session_id, exercise_id, reason, created_at FROM exercise_skip WHERE user_id = ?1 ORDER BY created_at" },
+  attendance: { sql: "SELECT date, status, reason, source, updated_at FROM attendance WHERE user_id = ?1 ORDER BY date" },
+  checkin: { sql: "SELECT date, sleep_h, energy, soreness, stress, food, weight_kg, note, updated_at FROM checkin WHERE user_id = ?1 ORDER BY date" },
+  pain: { sql: "SELECT id, region, intensity, kind, context, created_at, resolved_at FROM pain WHERE user_id = ?1 ORDER BY created_at" },
+  inbox: { sql: "SELECT id, created_at, text, action, tier, status, response, change, answered_at, cerebro, read_at FROM inbox WHERE user_id = ?1 ORDER BY created_at" },
+  plan_edit: { sql: "SELECT id, date, edit, issues, review, review_note, created_at FROM plan_edit WHERE user_id = ?1 ORDER BY created_at" },
+  food_log: { sql: "SELECT id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, lote, via, raw_original, corrigido_at, antes, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario FROM food_log WHERE user_id = ?1 ORDER BY created_at" },
+  measurement: { sql: "SELECT date, arm_cm, waist_cm, shoulder_cm, updated_at FROM measurement WHERE user_id = ?1 ORDER BY date" },
+  media: { sql: "SELECT id, kind, mime, bytes, equipment_id, exercise_id, gym_id, note, setup, created_at, deleted_at FROM media WHERE user_id = ?1 ORDER BY created_at" },
+  gym_weekday: { sql: "SELECT gym_id, weekday FROM gym_weekday WHERE user_id = ?1 ORDER BY weekday" },
+  mcp_token: { sql: "SELECT id, label, kind, escopo, created_at, last_used_at, revoked_at FROM mcp_token WHERE user_id = ?1 ORDER BY created_at" },
+  week_plan: { sql: "SELECT week_start, version, plan_json, source, created_at FROM week_plan WHERE user_id = ?1 ORDER BY week_start, version" },
+  day_override: { sql: "SELECT date, kind, opts, updated_at FROM day_override WHERE user_id = ?1 ORDER BY date" },
+  cardio_log: { sql: "SELECT id, date, type, minutes, intensity, distance_km, created_at FROM cardio_log WHERE user_id = ?1 ORDER BY date, created_at" },
+  meal_template: { sql: "SELECT id, name, meal, text, kcal, protein, created_at FROM meal_template WHERE user_id = ?1 ORDER BY created_at" },
+  diet_target_history: { sql: "SELECT id, date, kcal_before, kcal_after, adjust, tdee, trend_kg_week, code, reason, created_at FROM diet_target_history WHERE user_id = ?1 ORDER BY date, created_at" },
+  checkout: { sql: "SELECT date, trained, cardio_json, water_ml, alcohol_yes, alcohol_units, smoke, smoke_qty, caffeine_late, mood, sleep_ok, note, motivo_falta, source, updated_at FROM checkout WHERE user_id = ?1 ORDER BY date" },
+  health_exam: { sql: "SELECT id, label, created_at, raw_text, expires_at, analyzed_at, summary_json, status FROM health_exam WHERE user_id = ?1 ORDER BY created_at" },
+  reminder_state: { sql: "SELECT last_open, snoozed_on, absence_days, absence_from, absence_to, updated_at FROM reminder_state WHERE user_id = ?1" },
+  food_item: { sql: "SELECT key, name, kcal, protein, carb, fat, units, source, uses, last_used_at, updated_at FROM food_item WHERE user_id = ?1 ORDER BY key" },
+  claude_memory: { sql: "SELECT id, fact, source, created_at, updated_at, expires_at FROM claude_memory WHERE user_id = ?1 ORDER BY created_at" },
+  claude_heartbeat: { sql: "SELECT origem, at FROM claude_heartbeat WHERE user_id = ?1 ORDER BY origem" },
+  // #54: credenciais sem segredo (nem hash): passkey só id/datas, sessão sem id_hash, código só a data de uso
+  passkeys: { sql: "SELECT id, alg, transports, synced, created_at, last_used_at FROM passkeys WHERE user_id = ?1 ORDER BY created_at" },
+  sessions: { sql: "SELECT id, created_at, expires_at, last_seen_at, user_agent, via FROM sessions WHERE user_id = ?1 ORDER BY created_at" },
+  recovery_codes: { sql: "SELECT created_at, used_at FROM recovery_codes WHERE user_id = ?1 ORDER BY created_at" },
+  // #55: o e-mail de um convite que eu criei é de outra pessoa: não sai no meu export
+  // #234: convites só saem no export da conta de administração (owner); a conta de treino não leva nenhum (nem o reset que é para ela)
+  invites: { sql: "SELECT id, CASE WHEN user_id = ?1 THEN email END AS email, created_at, expires_at, used_at, CASE WHEN user_id = ?1 THEN 'para_mim' ELSE 'criado_por_mim' END AS tipo FROM invites WHERE (created_by = ?1 OR user_id = ?1) AND (SELECT role FROM user WHERE id = ?1) = 'owner' ORDER BY created_at" },
+  // #62 + #375: histórico dos consentimentos (item, aceito/revogado, versão, hash do texto, controle e data em UTC); o HMAC do IP não sai
+  consent: { sql: "SELECT doc AS item, acao, versao, hash, controle, aceito_em, strftime('%Y-%m-%dT%H:%M:%SZ', aceito_em / 1000, 'unixepoch') AS aceito_em_utc FROM consent WHERE user_id = ?1 ORDER BY id" },
+  // #73 preferências de interface (datas de "dispensar" e "lembrar depois")
+  // #397 + aparência (tema, modo, vidro, graf; NULL = padrão)
+  ui_pref: { sql: "SELECT boas_vindas_dispensado_em, perfil_adiado_em, comida_aprovacao, comida_medias, tema, modo, vidro, graf, updated_at FROM ui_pref WHERE user_id = ?1" },
+  // #81 prévias do MCP (o token só existe como hash e não sai)
+  mcp_previa: { sql: "SELECT kind, payload, created_at, expires_at, used_at FROM mcp_previa WHERE user_id = ?1 ORDER BY created_at" },
+  // #80 porções: as pessoais, a comparação do modo sombra (sem texto) e o cache da IA (só o hash do texto)
+  porcao_pessoal: { sql: "SELECT alimento, medida, gramas, n, origem, updated_at FROM porcao_pessoal WHERE user_id = ?1 ORDER BY alimento, medida" },
+  porcao_sombra: { sql: "SELECT categoria, concordou, erro_g, comparacao, created_at FROM porcao_sombra WHERE user_id = ?1 ORDER BY created_at" },
+  porcao_cache: { sql: "SELECT chave, itens, provedor, created_at FROM porcao_cache WHERE user_id = ?1 ORDER BY created_at" },
+  // #107 exercícios personalizados (nome, músculo, aparelho, descrição e o link do vídeo)
+  exercicio_personalizado: { sql: "SELECT id, nome, musculo, aparelho, descricao, video_url, criado_por, created_at, updated_at FROM exercicio_personalizado WHERE user_id = ?1 ORDER BY created_at" },
+  // #88 chaves de API: SÓ metadados (nunca ciphertext, iv nem a DEK cifrada), o gasto por dia e a trilha de auditoria
+  // #138 + subida pendente, pausa do disjuntor e o aceite do aviso grátis; as chamadas dos últimos 10 min (só valor e data)
+  chave_ia: { sql: "SELECT id, provedor, apelido, ultimos4, impressao, kek_versao, modelos_json, modelo, esforco, teto_dia, teto_mes, criado_em, usado_em, ativo, teto_dia_pend, teto_mes_pend, pend_vale_em, pausada_em, pausa_motivo, aviso_gratis_em FROM chave_ia WHERE user_id = ?1 ORDER BY criado_em" },
+  chave_ia_uso: { sql: "SELECT chave_id, dia, usd_micro, chamadas, tokens_in, tokens_out FROM chave_ia_uso WHERE user_id = ?1 ORDER BY dia" },
+  chave_ia_evento: { sql: "SELECT chave_id, tipo, codigo, criado_em FROM chave_ia_evento WHERE user_id = ?1 ORDER BY id" },
+  chave_ia_chamada: { sql: "SELECT chave_id, em, usd_micro FROM chave_ia_chamada WHERE user_id = ?1 ORDER BY em" },
+  // #134 histórico do Chat: as conversas e as mensagens (o texto é da própria pessoa)
+  conversa: { sql: "SELECT id, titulo, created_at, updated_at FROM conversa WHERE user_id = ?1 ORDER BY created_at" },
+  conversa_msg: { sql: "SELECT conversa_id, id, papel, texto, pedido_id, created_at FROM conversa_msg WHERE user_id = ?1 ORDER BY conversa_id, created_at" },
+  // #89 propostas da IA do Chat e as rotinas do cron
+  chat_proposta: { sql: "SELECT id, conversa_id, pedido_id, ferramenta, args, previa, status, resultado, criado_em, resolvido_em FROM chat_proposta WHERE user_id = ?1 ORDER BY criado_em" },
+  rotina_chat: { sql: "SELECT rotina, ligada, hora, provedor, ultima_dia, atualizado_em FROM rotina_chat WHERE user_id = ?1 ORDER BY rotina" },
+  // #115 "não comi" (dia e refeição)
+  food_nao_comi: { sql: "SELECT date, meal, via, created_at FROM food_nao_comi WHERE user_id = ?1 ORDER BY date, meal" },
+  // #170 Google conectado: o sub (identificador do Google) e o e-mail do momento do vínculo
+  user_google: { sql: "SELECT sub, email_no_vinculo, created_at, last_used_at FROM user_google WHERE user_id = ?1" },
+  // #234 log de administração: só existe na conta de administração (na de treino sai vazio)
+  admin_log: { sql: "SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at, id" },
+  // #216 token do espelho (só metadados, nunca o hash) e cada uso (quando, lote e contagens)
+  espelho_token: { sql: "SELECT id, created_at, expires_at, revoked_at, last_used_at FROM espelho_token WHERE user_id = ?1 ORDER BY created_at" },
+  espelho_uso: { sql: "SELECT token_id, at, lote, de, contagens FROM espelho_uso WHERE user_id = ?1 ORDER BY at, id" },
+  espelho_conta: { sql: "SELECT ok_at, gerado_em, aviso_em FROM espelho_conta WHERE user_id = ?1" }, // só existe no staging (a conta-espelho)
+  // #622 o que ainda não saía e não é segredo
+  rate_limit: { sql: "SELECT bucket, window_start, count FROM rate_limit WHERE user_id = ?1 ORDER BY bucket" },
+  rest_timer: { sql: "SELECT session_id, fire_at, sent_at FROM rest_timer WHERE user_id = ?1 ORDER BY fire_at" },
+  // o endereço e as chaves do aviso deixam qualquer um mandar notificação para o aparelho: ficam
+  push_subscription: { sql: "SELECT created_at FROM push_subscription WHERE user_id = ?1 ORDER BY created_at" },
+  conta_versao: { sql: "SELECT versao FROM conta_versao WHERE user_id = ?1" },
+  busca: { sql: "SELECT texto, fonte, ref, date FROM busca WHERE user_id = ?1 ORDER BY date, fonte, ref" }, // cópia para a busca da IA
+  auth_challenge: { segredo: "desafio de passkey em andamento: vale minutos e serve para autenticar" },
+  oauth_code: { segredo: "código de autorização de uso único (hash e desafio PKCE): vale minutos e vira token" },
+  oauth_code_usado: { segredo: "hash de código de autorização já usado: só serve para recusar o reuso" },
+};
+
 /** Tudo da conta em JSON (mídia: só metadados; tokens: sem hash). */
 export async function exportAccount(env: Env, uid: string) {
   const q = (sql: string) => env.DB.prepare(sql).bind(uid);
-  const names = ["user", "profile", "profile_history", "gym", "day_plan", "session", "set_log", "exercise_skip", "attendance", "checkin", "pain", "inbox", "plan_edit", "food_log", "measurement", "media", "gym_weekday", "mcp_token", "week_plan", "day_override", "cardio_log", "meal_template", "diet_target_history", "checkout", "health_exam", "reminder_state", "food_item", "claude_memory", "claude_heartbeat", "passkeys", "sessions", "recovery_codes", "invites", "consent", "ui_pref", "mcp_previa", "porcao_pessoal", "porcao_sombra", "porcao_cache", "exercicio_personalizado", "chave_ia", "chave_ia_uso", "chave_ia_evento", "chave_ia_chamada", "conversa", "conversa_msg", "chat_proposta", "rotina_chat", "food_nao_comi", "user_google", "admin_log", "espelho_token", "espelho_uso", "espelho_conta"] as const;
+  const tabelas = Object.entries(EXPORT_TABELAS).flatMap(([nome, d]) => ("sql" in d ? [{ nome, sql: d.sql }] : []));
+  // #377/#622 a medição detalhada não tem user_id: só a da própria conta, achada pelo HMAC; o pseudônimo e o salt não saem
+  const meus = await pseudonimosDaConta(env, uid);
   const res = await env.DB.batch([
     q("SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at FROM user WHERE id = ?1"),
-    q("SELECT data, updated_at FROM profile WHERE user_id = ?1"),
-    q("SELECT data, created_at FROM profile_history WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT id, name, equipment, busy_hours, kind, lat, lng, address, sort, created_at, deleted_at FROM gym WHERE user_id = ?1 ORDER BY sort"),
-    q("SELECT date, gym_id, input, plan, source, created_at FROM day_plan WHERE user_id = ?1 ORDER BY date"),
-    q("SELECT id, date, gym_id, plan, started_at, finished_at, closed_by, feedback, summary FROM session WHERE user_id = ?1 ORDER BY started_at"),
-    q("SELECT session_id, exercise_id, muscle, set_no, kg, reps, segundos, rir, created_at FROM set_log WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT session_id, exercise_id, reason, created_at FROM exercise_skip WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT date, status, reason, source, updated_at FROM attendance WHERE user_id = ?1 ORDER BY date"),
-    q("SELECT date, sleep_h, energy, soreness, stress, food, weight_kg, note, updated_at FROM checkin WHERE user_id = ?1 ORDER BY date"),
-    q("SELECT id, region, intensity, kind, context, created_at, resolved_at FROM pain WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT id, created_at, text, action, tier, status, response, change, answered_at, cerebro, read_at FROM inbox WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT id, date, edit, issues, review, review_note, created_at FROM plan_edit WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT id, date, raw_text, meal, items, kcal, protein, kcal_est, protein_est, manual, source, confidence, created_at, lote, via, raw_original, corrigido_at, antes, bebida, bebida_ml, bebida_teor, bebida_estimada, bebida_diario FROM food_log WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT date, arm_cm, waist_cm, shoulder_cm, updated_at FROM measurement WHERE user_id = ?1 ORDER BY date"),
-    q("SELECT id, kind, mime, bytes, equipment_id, exercise_id, gym_id, note, setup, created_at, deleted_at FROM media WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT gym_id, weekday FROM gym_weekday WHERE user_id = ?1 ORDER BY weekday"),
-    q("SELECT id, label, kind, escopo, created_at, last_used_at, revoked_at FROM mcp_token WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT week_start, version, plan_json, source, created_at FROM week_plan WHERE user_id = ?1 ORDER BY week_start, version"),
-    q("SELECT date, kind, opts, updated_at FROM day_override WHERE user_id = ?1 ORDER BY date"),
-    q("SELECT id, date, type, minutes, intensity, distance_km, created_at FROM cardio_log WHERE user_id = ?1 ORDER BY date, created_at"),
-    q("SELECT id, name, meal, text, kcal, protein, created_at FROM meal_template WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT id, date, kcal_before, kcal_after, adjust, tdee, trend_kg_week, code, reason, created_at FROM diet_target_history WHERE user_id = ?1 ORDER BY date, created_at"),
-    q("SELECT date, trained, cardio_json, water_ml, alcohol_yes, smoke, smoke_qty, caffeine_late, mood, sleep_ok, note, motivo_falta, source, updated_at FROM checkout WHERE user_id = ?1 ORDER BY date"),
-    q("SELECT id, label, created_at, raw_text, expires_at, analyzed_at, summary_json, status FROM health_exam WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT last_open, snoozed_on, absence_days, absence_from, absence_to, updated_at FROM reminder_state WHERE user_id = ?1"),
-    q("SELECT key, name, kcal, protein, carb, fat, units, source, uses, last_used_at, updated_at FROM food_item WHERE user_id = ?1 ORDER BY key"),
-    q("SELECT id, fact, source, created_at, updated_at, expires_at FROM claude_memory WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT origem, at FROM claude_heartbeat WHERE user_id = ?1 ORDER BY origem"),
-    // #54: credenciais sem segredo (nem hash): passkey só id/datas, sessão sem id_hash, código só a data de uso
-    q("SELECT id, alg, transports, synced, created_at, last_used_at FROM passkeys WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT id, created_at, expires_at, last_seen_at, user_agent, via FROM sessions WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT created_at, used_at FROM recovery_codes WHERE user_id = ?1 ORDER BY created_at"),
-    // #55: o e-mail de um convite que eu criei é de outra pessoa: não sai no meu export
-    // #234: convites só saem no export da conta de administração (owner); a conta de treino não leva nenhum (nem o reset que é para ela)
-    q("SELECT id, CASE WHEN user_id = ?1 THEN email END AS email, created_at, expires_at, used_at, CASE WHEN user_id = ?1 THEN 'para_mim' ELSE 'criado_por_mim' END AS tipo FROM invites WHERE (created_by = ?1 OR user_id = ?1) AND (SELECT role FROM user WHERE id = ?1) = 'owner' ORDER BY created_at"),
-    // #62 + #375: histórico dos consentimentos (item, aceito/revogado, versão, hash do texto, controle e data em UTC); o HMAC do IP não sai
-    q("SELECT doc AS item, acao, versao, hash, controle, aceito_em, strftime('%Y-%m-%dT%H:%M:%SZ', aceito_em / 1000, 'unixepoch') AS aceito_em_utc FROM consent WHERE user_id = ?1 ORDER BY id"),
-    // #73 preferências de interface (datas de "dispensar" e "lembrar depois")
-    // #397 + aparência (tema, modo, vidro, graf; NULL = padrão)
-    q("SELECT boas_vindas_dispensado_em, perfil_adiado_em, comida_aprovacao, comida_medias, tema, modo, vidro, graf, updated_at FROM ui_pref WHERE user_id = ?1"),
-    // #81 prévias do MCP (o token só existe como hash e não sai)
-    q("SELECT kind, payload, created_at, expires_at, used_at FROM mcp_previa WHERE user_id = ?1 ORDER BY created_at"),
-    // #80 porções: as pessoais, a comparação do modo sombra (sem texto) e o cache da IA (só o hash do texto)
-    q("SELECT alimento, medida, gramas, n, origem, updated_at FROM porcao_pessoal WHERE user_id = ?1 ORDER BY alimento, medida"),
-    q("SELECT categoria, concordou, erro_g, comparacao, created_at FROM porcao_sombra WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT chave, itens, provedor, created_at FROM porcao_cache WHERE user_id = ?1 ORDER BY created_at"),
-    // #107 exercícios personalizados (nome, músculo, aparelho, descrição e o link do vídeo)
-    q("SELECT id, nome, musculo, aparelho, descricao, video_url, criado_por, created_at, updated_at FROM exercicio_personalizado WHERE user_id = ?1 ORDER BY created_at"),
-    // #88 chaves de API: SÓ metadados (nunca ciphertext, iv nem a DEK cifrada), o gasto por dia e a trilha de auditoria
-    // #138 + subida pendente, pausa do disjuntor e o aceite do aviso grátis; as chamadas dos últimos 10 min (só valor e data)
-    q("SELECT id, provedor, apelido, ultimos4, impressao, kek_versao, modelos_json, modelo, esforco, teto_dia, teto_mes, criado_em, usado_em, ativo, teto_dia_pend, teto_mes_pend, pend_vale_em, pausada_em, pausa_motivo, aviso_gratis_em FROM chave_ia WHERE user_id = ?1 ORDER BY criado_em"),
-    q("SELECT chave_id, dia, usd_micro, chamadas, tokens_in, tokens_out FROM chave_ia_uso WHERE user_id = ?1 ORDER BY dia"),
-    q("SELECT chave_id, tipo, codigo, criado_em FROM chave_ia_evento WHERE user_id = ?1 ORDER BY id"),
-    q("SELECT chave_id, em, usd_micro FROM chave_ia_chamada WHERE user_id = ?1 ORDER BY em"),
-    // #134 histórico do Chat: as conversas e as mensagens (o texto é da própria pessoa)
-    q("SELECT id, titulo, created_at, updated_at FROM conversa WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT conversa_id, id, papel, texto, pedido_id, created_at FROM conversa_msg WHERE user_id = ?1 ORDER BY conversa_id, created_at"),
-    // #89 propostas da IA do Chat e as rotinas do cron
-    q("SELECT id, conversa_id, pedido_id, ferramenta, args, previa, status, resultado, criado_em, resolvido_em FROM chat_proposta WHERE user_id = ?1 ORDER BY criado_em"),
-    q("SELECT rotina, ligada, hora, provedor, ultima_dia, atualizado_em FROM rotina_chat WHERE user_id = ?1 ORDER BY rotina"),
-    // #115 "não comi" (dia e refeição)
-    q("SELECT date, meal, via, created_at FROM food_nao_comi WHERE user_id = ?1 ORDER BY date, meal"),
-    // #170 Google conectado: o sub (identificador do Google) e o e-mail do momento do vínculo
-    q("SELECT sub, email_no_vinculo, created_at, last_used_at FROM user_google WHERE user_id = ?1"),
-    // #234 log de administração: só existe na conta de administração (na de treino sai vazio)
-    q("SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at, id"),
-    // #216 token do espelho (só metadados, nunca o hash) e cada uso (quando, lote e contagens)
-    q("SELECT id, created_at, expires_at, revoked_at, last_used_at FROM espelho_token WHERE user_id = ?1 ORDER BY created_at"),
-    q("SELECT token_id, at, lote, de, contagens FROM espelho_uso WHERE user_id = ?1 ORDER BY at, id"),
-    q("SELECT ok_at, gerado_em, aviso_em FROM espelho_conta WHERE user_id = ?1"), // só existe no staging (a conta-espelho)
+    ...tabelas.map((t) => q(t.sql)),
+    env.DB.prepare(`SELECT dia, tela, contagem, segundos FROM uso_detalhado WHERE pseudonimo IN (${meus.map((_, i) => `?${i + 1}`).join(", ")}) ORDER BY dia, tela`).bind(...meus),
   ]);
-  const out: Record<string, unknown> = { formato: "ciclo-export-1", exportadoEm: new Date().toISOString() };
-  names.forEach((n, i) => { out[n] = n === "user" || n === "profile" ? res[i].results[0] ?? null : res[i].results; });
+  const out: Record<string, unknown> = { formato: "ciclo-export-1", exportadoEm: new Date().toISOString(), user: res[0]!.results[0] ?? null };
+  tabelas.forEach((t, i) => { const linhas = res[i + 1]!.results; out[t.nome] = t.nome === "profile" ? linhas[0] ?? null : linhas; });
+  out.medicao_detalhada = res[res.length - 1]!.results;
   return out;
 }
 

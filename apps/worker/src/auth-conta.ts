@@ -31,6 +31,7 @@ import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere
 import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 import { apagarDetalhadoStmts } from "./uso.ts";
+import { correcaoDaContaStmts } from "./db.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
@@ -1242,18 +1243,22 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   // #62 Conta → Perfil: nome, sobrenome, sexo, nascimento, altura e peso (todos editáveis; os três primeiros não ficam vazios)
   on("PATCH", "/api/account/perfil", async (req, env, _p, u) => {
     if (u.role === "owner") exigirFaceIdAdmin(u); // #288 o nome da administração é o do controlador em #privacidade: Face ID por passkey
-    const b = await readJson<Record<string, unknown>>(req, 2 * 1024);
+    // #622 `eraErro`: o valor antigo de peso, altura ou nascimento estava errado; sai também das cópias (perfil de treino e histórico)
+    const { eraErro, ...b } = await readJson<Record<string, unknown>>(req, 2 * 1024);
+    if (eraErro !== undefined && typeof eraErro !== "boolean") throw new HttpError(400, "eraErro deve ser true ou false", undefined, undefined, false);
     const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
     if (so) throw new HttpError(400, so);
-    const r = validarPerfilConta(b, hojeCadastro(Date.now())); // #204 dia de São Paulo
+    const hoje = hojeCadastro(Date.now()); // #204 dia de São Paulo
+    const r = validarPerfilConta(b, hoje);
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
+    const copias = eraErro ? await correcaoDaContaStmts(env, u.id, r.valor, hoje) : [];
     const v = r.valor, has = (k: keyof typeof v) => Object.prototype.hasOwnProperty.call(v, k) ? 1 : 0;
     // CASE WHEN ?n THEN valor ELSE coluna: só o que veio muda; tudo com bind
-    await env.DB.prepare(`UPDATE user SET name = CASE WHEN ?2 THEN ?3 ELSE name END, sobrenome = CASE WHEN ?4 THEN ?5 ELSE sobrenome END,
+    await env.DB.batch([env.DB.prepare(`UPDATE user SET name = CASE WHEN ?2 THEN ?3 ELSE name END, sobrenome = CASE WHEN ?4 THEN ?5 ELSE sobrenome END,
         sexo = CASE WHEN ?6 THEN ?7 ELSE sexo END, nascimento = CASE WHEN ?8 THEN ?9 ELSE nascimento END,
         altura_cm = CASE WHEN ?10 THEN ?11 ELSE altura_cm END, peso_kg = CASE WHEN ?12 THEN ?13 ELSE peso_kg END WHERE id = ?1`)
       .bind(u.id, has("nome"), v.nome ?? null, has("sobrenome"), v.sobrenome ?? null, has("sexo"), v.sexo ?? null,
-        has("nascimento"), v.nascimento ?? null, has("alturaCm"), v.alturaCm ?? null, has("pesoKg"), v.pesoKg ?? null).run();
+        has("nascimento"), v.nascimento ?? null, has("alturaCm"), v.alturaCm ?? null, has("pesoKg"), v.pesoKg ?? null), ...copias]);
     return json({ ok: true, perfil: await perfilConta(env, u.id) });
   });
 
