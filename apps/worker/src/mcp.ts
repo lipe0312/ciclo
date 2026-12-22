@@ -3,7 +3,7 @@
 // Princípio de custo: ferramentas devolvem JSON COMPACTO; o Claude manda só IDs/números e o core valida e hidrata.
 import { CONTA_SQL, reconciliar } from "./comida-estimativa.ts";
 import { faltaHojeVariada } from "@ciclo/core/alimentos-variedade";
-import { ACAO_REVISAR_TREINO, PUMP_BAIXO, periodoDoPump, SESSOES_PARA_SUBIR, maisRecente, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, weekDates, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
+import { ACAO_REVISAR_TREINO, PUMP_BAIXO, periodoDoPump, SESSOES_PARA_SUBIR, maisRecente, EQUIPAMENTO_SEM_ACADEMIA, EQUIPMENT, EXERCISES, alternativas, topAlternativas, dataDoPedidoRevisao, CAMPOS_ERRO, lerPedidoDeCorrecao, MCP_CONTRATO, academiaDoDia, academiasMcp, aparelhosFaltando, resumoTreinoAtual, MUSCLES, MCP_ORCAMENTO_BYTES, MEALS, MOTIVO_FALTA_MAX, MUSCLE_IDS, PAIN_REGIONS, contextSummary, textoSugestaoBase, diaryCoverage, hydrate, lastDays, mondayOf, weekDates, resumirDia, paginar, planDay, podeEscrever, readiness, tamanhoJson, validarSchema, validateItems } from "@ciclo/core";
 import type { Schema } from "@ciclo/core";
 import type { CompactItem, Mode, MuscleId } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
@@ -97,12 +97,20 @@ export const TOOLS: Tool[] = [
   {
     name: "ciclo_perfil_atualizar", aliases: ["ciclo_salvar_perfil"],
     description: "Atualiza (patch, o mesmo do PATCH /api/profile) o perfil de treino da conta, para fazer os Primeiros passos conversando. Mande só o que o usuário disse. Campos: goal{id,statement,horizonWeeks 8|12|16}, subPriorities (até 3 IDs de subdivisão, em ordem; ex.: ombro_lat, biceps, triceps_longa), level 0-3, sex m|f|n (n = prefere não dizer), age, heightCm, weightKg, bodyType, daysUsual[seg..dom], daysTarget 1-7, minutes 20-180, weekStart seg..dom, hour, prefs{músculo:livre|maquina|cabo|tanto_faz}, pinned{músculo:idExercício}, avoid[idExercício], remembered[{exerciseId,kg,reps,confidence}], dynamics, diet{mode zero|leve|detalhado}, autonomy, tone, equipamentos[idAparelho] (o que tem sem academia; [] = só peso corporal). Valida tudo; qualquer erro recusa e nada é salvo. O app mostra 'preenchido pelo Claude — confira'.",
-    inputSchema: obj({ perfil: { type: "object", description: "Campos parciais do perfil (só os que mudam)." }, concluirPrimeirosPassos: { type: "boolean", description: "true quando já cobriu o essencial (objetivo, prioridades, rotina, corpo)." }, eraErro: { type: "boolean", description: "true SÓ se a pessoa disser que o peso, a altura ou a idade anterior estava errado: o valor errado sai também do histórico. Sem informar, o histórico fica." } }, ["perfil"]),
+    inputSchema: obj({ perfil: { type: "object", description: "Campos parciais do perfil (só os que mudam)." }, concluirPrimeirosPassos: { type: "boolean", description: "true quando já cobriu o essencial (objetivo, prioridades, rotina, corpo)." }, eraErro: { type: "array", maxItems: 3, items: { type: "string", enum: [...CAMPOS_ERRO] }, description: "SÓ os campos cujo valor anterior a pessoa disse estar errado (nascimento = a idade): o errado sai do histórico e, se for o mesmo, do cadastro. Sem informar, o histórico fica." }, valorErrado: { type: "object", description: "Se o valor certo já tinha sido salvo antes: o valor que estava errado, por campo de eraErro (nascimento = a idade errada).", properties: { peso: { type: "number" }, altura: { type: "number" }, nascimento: { type: "integer" } }, additionalProperties: false } }, ["perfil"]),
     run: async (a, env, uid) => {
       validarPatchGerador(a.perfil, false); // #105 campos do gerador conferidos com http.ts antes de salvar
-      const { data, versao } = await saveProfile(env, uid, a.perfil, "merge", { meta: { filledBy: "claude", confirmed: false } }, false, a.eraErro === true);
+      const c = lerPedidoDeCorrecao({ eraErro: a.eraErro, valorErrado: a.valorErrado }, "perfil");
+      if (!c.ok) throw new HttpError(400, c.erro);
+      const { data, versao, copiasCorrigidas } = await saveProfile(env, uid, a.perfil, "merge", { meta: { filledBy: "claude", confirmed: false } }, false, c.pedido);
       if (a.concluirPrimeirosPassos === true) await env.DB.prepare("UPDATE user SET onboarding_done_at = COALESCE(onboarding_done_at, ?2) WHERE id = ?1").bind(uid, Date.now()).run();
-      return { salvo: true, contexto: contextSummary(data, versao) };
+      // #622 zero nunca é anunciado como corrigido; a idade não diz a data de nascimento
+      const avisos = [
+        ...(copiasCorrigidas ? [] : ["Nenhuma cópia com o valor errado foi encontrada: o histórico não mudou."]),
+        ...(c.pedido.erro.includes("nascimento") ? ["A data de nascimento não muda por aqui: confira em Conta > Perfil."] : []),
+      ];
+      const historico = c.pedido.erro.length ? { copiasCorrigidas, ...(avisos.length ? { aviso: avisos.join(" ") } : {}) } : undefined;
+      return { salvo: true, contexto: contextSummary(data, versao), ...(historico ? { historico } : {}) };
     },
   },
   {

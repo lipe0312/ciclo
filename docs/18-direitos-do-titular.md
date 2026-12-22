@@ -40,14 +40,14 @@ Legenda de "desfazer": **ponto sem volta** = o momento em que o app deixa de pod
 - **Confirmação:** sessão válida; conta de administração pede Face ID (passkey) por trazer convites e log (#234). O download amarra a conta da tela (`?conta=`, #360).
 - **Prazo:** imediato (é gerado na hora).
 - **Desfazer:** não se aplica. Aviso na tela: o arquivo baixado fica no aparelho da pessoa, fora do app.
-- **A melhorar:** o export deve passar a incluir os **pedidos do titular** (seção 4) e os **aceites** (documento, versão, hash). Mídias: só dados; **os arquivos saem pelo canal do titular em até 15 dias** até a issue 10 (zip). Lacuna declarada na Política.
+- **O que vai (#622):** toda tabela e coluna da conta tem decisão (`EXPORT_TABELAS`, `docs/export.md`): inclui os aceites (documento, versão, hash) e a medição, sem o pseudônimo. Segredos de entrada ficam de fora. **Falta:** os **pedidos do titular** (seção 4), que entram com a #616. Mídias: só dados; **os arquivos saem pelo canal do titular em até 15 dias** até a issue 10 (zip). Lacuna declarada na Política.
 - **Falha:** export é uma leitura em lote; falhou, nada mudou.
 
 ### 3.3 Correção (art. 18, III)
 - **Caminho:** editar na própria tela: Perfil (nome, sobrenome, sexo, nascimento, altura, peso, objetivo), medidas, diário, treino, comida; ou pedir à IA conectada (`ciclo_perfil_atualizar`, `ciclo_treino_corrigir`…).
-- **Confirmação:** nenhuma para editar. Troca do e-mail da administração segue o fluxo próprio (#288).
+- **Confirmação:** nenhuma para editar. A exceção é o que mexe em registro antigo (#622): a folha avisa que não dá para desfazer. Troca do e-mail da administração segue o fluxo próprio (#288).
 - **Prazo:** imediato. Pelo canal: 15 dias.
-- **Desfazer:** a edição é reversível editando de novo. **Novo:** ao corrigir peso, altura ou nascimento, a tela pergunta **"era um erro?"**; se sim, o valor errado também é trocado no `profile_history` (senão a cópia antiga continua guardando dado inexato). Se for só atualização natural, o histórico fica (é a evolução da pessoa).
+- **Desfazer:** a edição é reversível editando de novo; a troca no histórico, não. **Era um erro? (#622):** ao mudar peso, altura ou nascimento, a tela (Conta, ao salvar; Dados básicos, uma vez ao sair do bloco) e a IA conectada (`eraErro`) perguntam, campo a campo; se sim, o valor errado também é trocado no `profile_history` e no perfil de treino (senão a cópia antiga continua guardando dado inexato). Ao apagar do cadastro, a tela oferece apagar também as cópias. Se foi só atualização natural, o histórico fica (é a evolução da pessoa). **Limites:** troca só o trecho contíguo mais recente com o valor errado; outro aparelho aberto e desatualizado pode gravar o valor antigo de novo (issue à parte).
 - **Efeito em cadeia:** plano já gerado não muda sozinho; a tela oferece "refazer a semana". Quem corrigiu fica sabendo o que ficou desatualizado.
 - **Art. 18, §6º (**conferir**):** o controlador informa, **imediatamente**, quem recebeu o dado, para que repita a **correção, eliminação, anonimização ou bloqueio**. Quem recebe: Cloudflare (operador, já guarda a versão nova) e, se a pessoa os ligou, Google, provedor de IA e serviço de push (3.7). Os dois últimos são relação direta da pessoa, e o app **não** consegue mandar o provedor apagar o que já recebeu: a tela diz isso. Quando não se comunica, o motivo é registrado no pedido ("destinatário é relação direta da pessoa" ou "comunicação impossível"). `[advogado]`
 

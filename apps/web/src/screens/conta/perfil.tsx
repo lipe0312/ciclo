@@ -1,13 +1,13 @@
 // #62 Conta → Perfil: nome, sobrenome, sexo, nascimento, altura e peso, todos editáveis (direito de correção, LGPD art. 18).
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import type { Account } from "./comum.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { S } from "../../lib/store/index.ts";
 import { Cartao } from "../../lib/ui/cartao.tsx";
-import { SheetHead, closeSheet, openSheet } from "../../lib/folha/index.tsx";
-import { loadServer } from "../../lib/store/index.ts";
+import { esvaziarPerfil, perguntarAntesDeSalvar, valerNoAparelho, type Resposta, type Treino } from "../../lib/era-erro/index.tsx";
 
 const hoje = () => C.hojeCadastro(Date.now()); // #204 o dia de São Paulo, o mesmo do servidor
 /** #316 Recusa do nascimento em frase para a pessoa, pelo motivo do core (não pelo texto do erro). Data pela metade no campo
@@ -29,6 +29,7 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const [erroNasc, setErroNasc] = useState("");
   const [nascIncompleta, setNascIncompleta] = useState(false);
   const [busy, setBusy] = useState(false);
+  const botao = useRef<HTMLElement>(null);
   useEffect(() => {
     if (acc) setF({ nome: acc.name ?? "", sobrenome: acc.sobrenome ?? "", sexo: acc.sexo ?? "", nascimento: acc.nascimento ?? "", alturaCm: acc.alturaCm ? String(acc.alturaCm) : "", pesoKg: acc.pesoKg ? String(acc.pesoKg) : "" });
   }, [acc]);
@@ -43,29 +44,26 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const v = C.validarPerfilConta(semNasc, hoje()); // o nascimento é conferido à parte, com a frase do avisoNasc
   const set = (k: keyof typeof f) => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
 
-  /** #622 LGPD art. 18, III: peso, altura ou nascimento que já existia mudou → antes de gravar, pergunta se o antigo era um erro
-   *  (aí ele sai também do perfil de treino e do histórico). Fechar a folha não grava nada. */
-  const perguntar = (campos: string[]) => {
-    const escolher = (eraErro: boolean) => { closeSheet(); void enviar(eraErro); };
-    openSheet(() => <div class="stack">
-      <SheetHead kicker="Perfil" title="Era um erro?" />
-      <p class="small">Você mudou {new Intl.ListFormat("pt-BR").format(campos)}. Se o valor antigo estava errado, ele também é trocado no histórico. Se mudou de verdade, o histórico fica como está.</p>
-      <Botao v="pri" cheio onClick={() => escolher(false)}>Mudou de verdade</Botao>
-      <Botao cheio onClick={() => escolher(true)}>Era um erro</Botao>
-    </div>);
-  };
-  const enviar = async (eraErro: boolean) => {
+  /** #622 `resposta`: o que a pessoa disse sobre os registros antigos; `perguntou` = veio da folha (devolve o foco). */
+  const enviar = async ({ eraErro, apagarCopias }: Resposta, perguntou = false) => {
+    const campos = [...eraErro, ...apagarCopias];
     setBusy(true);
     try {
-      const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null } }>("PATCH", "/api/account/perfil", eraErro ? { ...corpo, eraErro } : corpo);
+      if (campos.length) await esvaziarPerfil();
+      const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null }; copiasCorrigidas?: number; perfilTreino?: Treino }>(
+        "PATCH", "/api/account/perfil", { ...corpo, ...(eraErro.length ? { eraErro } : {}), ...(apagarCopias.length ? { apagarCopias } : {}) });
       onSalvo({ ...acc, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
-      // o perfil de treino mudou no servidor: relê, para o valor errado não voltar no próximo salvamento deste aparelho
-      if (eraErro) await loadServer().catch(() => {});
-      toast(eraErro ? "Perfil e histórico corrigidos" : "Perfil salvo");
+      // o perfil de treino mudou no servidor: o valor errado não pode voltar num salvamento deste aparelho
+      const atualizou = r.perfilTreino && S.account ? await valerNoAparelho(S.account.id, campos, r.perfilTreino) : true;
+      if (!atualizou) setErro("Salvo. A tela não atualizou: recarregue o app antes de mudar o perfil de treino.");
+      toast(!campos.length ? "Perfil salvo" : r.copiasCorrigidas ? "Perfil e histórico corrigidos" : "Perfil salvo. Não havia cópia para mudar");
     } catch (e) {
       const nasc = e instanceof HttpError && "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
       if (nasc) setErroNasc(nasc); else setErro(e instanceof HttpError ? e.message : "Sem conexão: nada foi salvo. Tente de novo.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+      if (perguntou) setTimeout(() => botao.current?.focus({ preventScroll: true }), 350);
+    }
   };
 
   const salvar = () => {
@@ -74,8 +72,9 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     if (nasc) setErroNasc(nasc);
     if (!v.ok || nasc) { setErro(v.erros.join("; ")); return; } // a recusa do nascimento aparece só no campo
     setErro("");
-    const campos = C.camposComValorAntigo(corpoDe(salvo), corpo);
-    if (campos.length) perguntar(campos); else void enviar(false);
+    // peso, altura ou nascimento que já existia mudou ou vai ser apagado: pergunta antes de gravar (fechar não grava nada)
+    const itens = C.camposAPerguntar(corpoDe(salvo), corpo);
+    if (itens.length) perguntarAntesDeSalvar(itens, (r) => void enviar(r, true)); else void enviar({ eraErro: [], apagarCopias: [] });
   };
 
   return <Cartao tag="form" cls="conta-sec conta-form" onSubmit={(e) => { e.preventDefault(); salvar(); }} noValidate>
@@ -101,6 +100,6 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     </div>
     {acc.email && <p class="tiny sub">E-mail: {acc.email} (é o do convite; não muda aqui).</p>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    <Botao v="pri" cheio type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</Botao>
+    <Botao v="pri" cheio type="submit" disabled={busy} refEl={botao}>{busy ? "Salvando…" : "Salvar"}</Botao>
   </Cartao>;
 }
