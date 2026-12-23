@@ -30,6 +30,7 @@ export function voltarDe(screen: string, parts: readonly string[]): Destino | nu
   if (!a) return (TELAS_MAIS as readonly string[]).includes(s) ? para("mais") : HOJE();
   if (s === "treino" && a === "exercicio") return para("treino", ["exercicios"], "Exercícios");
   if (s === "academias" && a !== "novo" && b) return para("academias", [a], "Lugar");
+  if (a === "dados" && b) return para(s, [a], "Seus dados"); // #619 subtelas de Seus dados (só a Conta tem "dados")
   return para(s);
 }
 

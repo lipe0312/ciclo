@@ -288,3 +288,119 @@ export const AVISOS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
   conversas_ia: ["O provedor de IA que você conectou guarda o que já recebeu, pelas regras dele."],
   academias: [],
 };
+
+// ---- #619 telas do titular ----
+/** O que a pessoa lê de cada categoria (§3.1): vem do registro das operações (docs/legal/registro-das-operacoes.md). */
+export interface FichaCategoria { nome: string; efeito: string; finalidade: string; base: string; operador: string; prazo: string }
+const SAUDE = "Seu consentimento para dado de saúde (LGPD, art. 11, I)";
+const CF = "Cloudflare, fora do Brasil";
+const ENQUANTO = "Enquanto a conta existir";
+export const FICHA_DA_CATEGORIA: Record<Categoria, FichaCategoria> = {
+  treinos: { nome: "Treinos", finalidade: "Montar, ajustar e acompanhar o seu treino", base: SAUDE, operador: CF, prazo: ENQUANTO,
+    efeito: "Apaga o histórico, a semana, os planos, o cardio, os exercícios que você criou e as preferências de treino. Cargas e gráficos voltam do zero." },
+  comida: { nome: "Comida", finalidade: "Acompanhar a sua alimentação", base: SAUDE, operador: `${CF}; trechos vão ao provedor de IA só se a IA for usada`, prazo: ENQUANTO,
+    efeito: "Apaga as refeições, os alimentos e modelos salvos, as porções, o histórico de metas e a dieta do perfil." },
+  dores: { nome: "Dores e condições de saúde", finalidade: "Ajustar o treino às suas dores e condições", base: SAUDE, operador: CF, prazo: ENQUANTO,
+    efeito: "Apaga as dores registradas e as condições do perfil (gestação, pós-parto, mobilidade). O app deixa de ajustar o treino por elas." },
+  exames: { nome: "Exames", finalidade: "Resumo informativo do laudo, que não é diagnóstico", base: SAUDE, operador: CF,
+    prazo: "O resumo, enquanto a conta existir; o texto do laudo, até a análise ou 7 dias",
+    efeito: "Apaga os exames e os resumos deles. Os treinos, a comida e o resto ficam." },
+  medidas: { nome: "Peso e medidas", finalidade: "Acompanhar o corpo e calcular treino e comida", base: SAUDE, operador: CF, prazo: ENQUANTO,
+    efeito: "Apaga as medidas, o peso, a altura e o tipo de corpo, também no perfil e no check-in. Cálculos que usam o peso ficam sem ele." },
+  diario: { nome: "Diário", finalidade: "Ajustar o treino e a revisão da semana", base: SAUDE, operador: CF, prazo: ENQUANTO,
+    efeito: "Apaga os check-ins e os fechamentos do dia (sono, humor, água, notas) e o lembrete." },
+  midia: { nome: "Fotos e vídeos", finalidade: "Mostrar o exercício do seu jeito", base: SAUDE, operador: "Cloudflare (arquivos e banco), fora do Brasil", prazo: ENQUANTO,
+    efeito: "Apaga as fotos e os vídeos que você enviou." },
+  conversas_ia: { nome: "Conversas e memória da IA", finalidade: "Chat do app e a sua IA", base: "Seu consentimento (LGPD, art. 7º, I, e art. 11, I)",
+    operador: `${CF}; o provedor de IA, se você usa um`, prazo: ENQUANTO,
+    efeito: "Apaga as conversas, os pedidos, a memória da IA e a busca no histórico. As chaves de IA continuam: para tirar, desconecte em Sua IA." },
+  academias: { nome: "Academias e locais", finalidade: "Sugerir treino com os aparelhos que você tem", base: "Execução do contrato dos Termos (art. 7º, V)",
+    operador: `${CF}; OpenStreetMap só na busca e no mapa`, prazo: ENQUANTO,
+    efeito: "Apaga os lugares, endereços, aparelhos e os dias de cada um." },
+};
+/** O que só sai com a conta (cadastro, acesso, aceites e preferências). */
+export const FICHA_SO_DA_CONTA: Omit<FichaCategoria, "efeito"> = {
+  nome: "Cadastro e acesso", finalidade: "Manter a conta, entrar com segurança, provar os aceites e guardar as preferências",
+  base: "Contrato dos Termos (art. 7º, V), segurança (art. 7º, IX) e obrigação de provar o aceite (art. 8º, § 2º)", operador: CF,
+  prazo: "Enquanto a conta existir: só sai ao apagar a conta",
+};
+
+const BRASILIA = 3 * 3600e3; // America/Sao_Paulo, sem horário de verão
+const dm = (ms: number) => hojeCadastro(ms).slice(5).split("-").reverse().join("/");
+export const diaHora = (ms: number) => `${dm(ms)} às ${new Date(ms - BRASILIA).toISOString().slice(11, 16)}`;
+/** O código de 32 letras e números em blocos de 4 (a consulta aceita com espaços). */
+export const codigoEmBlocos = (codigo: string) => codigo.match(/.{1,4}/g)?.join(" ") ?? codigo;
+
+export interface PedidoNaTela {
+  tipo: TipoPedido; categoria: Categoria | null; estado: EstadoPedido; criadoEm: number;
+  confirmadoEm: number | null; executarEm: number | null; encerradoEm: number | null;
+}
+export interface TextoPedido { rotulo: string; texto: string; tom: "ok" | "info" | "warn" | "bad" }
+export const tituloDoPedido = (p: Pick<PedidoNaTela, "tipo" | "categoria">) =>
+  p.tipo === "eliminar_conta" || !p.categoria ? "Apagar a conta" : `Apagar ${FICHA_DA_CATEGORIA[p.categoria].nome}`;
+
+/** O estado do pedido em português comum. Só `comprovado` diz que foi apagado. */
+export function textoDoPedido(p: PedidoNaTela, now: number): TextoPedido {
+  const conta = p.tipo === "eliminar_conta";
+  switch (p.estado) {
+    case "aguardando_confirmacao": return { rotulo: "Falta confirmar", tom: "info", texto: "Nada foi apagado. O pedido vale por 10 minutos." };
+    case "expirado": return p.confirmadoEm != null
+      ? { rotulo: "Não foi feito", tom: "warn", texto: "Não foi feito e nada foi apagado. Peça de novo." }
+      : { rotulo: "Não confirmado", tom: "info", texto: "Faltou confirmar a tempo. Nada foi apagado." };
+    case "em_carencia": return { rotulo: "Aguardando o prazo", tom: "warn", texto: p.executarEm != null && now < p.executarEm
+      ? `A conta será apagada em ${diaHora(p.executarEm)}. Até lá dá para desfazer.`
+      : "O prazo acabou e a exclusão ainda não começou: dá para desfazer enquanto não começar." };
+    case "cancelado": return { rotulo: "Desfeito", tom: "ok", texto: "Você desfez o pedido. Nada foi apagado." };
+    case "executando": return { rotulo: "Apagando", tom: "warn", texto: conta
+      ? "A exclusão já começou e não tem volta. Ainda não terminou." : "Ainda não terminou: o app está apagando. Confira de novo daqui a pouco." };
+    case "executado": return { rotulo: "Conferindo", tom: "warn", texto: "Ainda falta conferir que não sobrou nada. Confira de novo daqui a pouco." };
+    case "comprovado": return { rotulo: "Apagado e conferido", tom: "ok", texto: `Conferimos: não sobrou nada ${conta ? "da conta" : "desta categoria"} no app. A cópia de segurança some em até ${DIAS_TIME_TRAVEL} dias.` };
+    case "falhou": return { rotulo: "Não terminou", tom: "bad", texto: conta
+      ? "A exclusão não terminou: parte dos dados pode já ter sido apagada. O app tenta de novo; se continuar assim, fale pelo contato."
+      : "Não terminou: parte desses dados pode já ter sido apagada. O app tenta de novo, e você pode pedir outra vez." };
+  }
+}
+
+/** A faixa de dentro do app na conta que vai ser apagada. */
+export function textoDaFaixa(executarEm: number, estado: EstadoPedido, now: number) {
+  if (estado === "falhou") return "A exclusão desta conta não terminou.";
+  if (estado !== "em_carencia") return "A exclusão desta conta já começou.";
+  return now < executarEm ? `Sua conta será apagada em ${diaHora(executarEm)}.` : "O prazo acabou e a exclusão ainda não começou.";
+}
+
+// Escritas que o app põe na fila sem internet, por categoria: o que sairia da fila depois de apagar não pode recriar nada.
+const ESCRITAS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
+  treinos: ["sessions", "cardio", "day-plan", "plan-edits", "plan-day", "week", "attendance", "exercicios-personalizados"],
+  comida: ["food", "food-items", "food-metricas", "food-nao-comi", "meal-templates", "porcao-pessoal", "diet"],
+  dores: ["pains"], exames: ["exames"], medidas: ["measurements"], diario: ["checkin", "checkout", "diario"], midia: ["media"],
+  conversas_ia: ["inbox", "claude", "chat", "conversas"], academias: ["gyms"],
+};
+/** Campos de escritas do Diário (check-in, fechamento, resumo do período) que gravam em tabela de OUTRA categoria. */
+const CAMPOS_NO_DIARIO: Partial<Record<Categoria, readonly string[]>> = {
+  treinos: ["cardio", "trained"], comida: ["refeicoes", "bebidas", "bebidasAdicionar"], medidas: ["weightKg"],
+};
+const DO_DIARIO = ["checkin", "checkout", "diario"];
+const sem = (o: Record<string, unknown>, campos: readonly string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !campos.includes(k)));
+
+/** A fila sem o que recriaria a categoria apagada: o item sai, ou perde só o campo dela. Não muda a lista recebida. */
+export function filaSemCategoria<T extends { method: string; path: string; body?: unknown }>(itens: readonly T[], categoria: Categoria): T[] {
+  return itens.flatMap((q): T[] => {
+    const [, , recurso = ""] = q.path.split("?")[0]!.split("/");
+    if (ESCRITAS_DA_CATEGORIA[categoria].includes(recurso)) return [];
+    const body = q.body as Record<string, unknown> | undefined;
+    if (!body) return [q];
+    if (recurso === "profile" && body.data && typeof body.data === "object") {
+      const data = perfilSemCategoria(body.data as Record<string, unknown>, categoria);
+      if (q.method === "PATCH" && !Object.keys(data).length) return [];
+      return [{ ...q, body: { ...body, data } }];
+    }
+    const campos = DO_DIARIO.includes(recurso) ? CAMPOS_NO_DIARIO[categoria] : undefined;
+    if (campos) {
+      const novo = sem(body, campos);
+      if (Array.isArray(novo.dias)) novo.dias = (novo.dias as Record<string, unknown>[]).map((d) => sem(d, campos));
+      return [{ ...q, body: novo }];
+    }
+    if (categoria === "dores" && q.path.endsWith("/skip") && body.reason === "dor") return [{ ...q, body: { ...body, reason: "outro" } }];
+    return [q];
+  });
+}
