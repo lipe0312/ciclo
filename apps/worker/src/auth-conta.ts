@@ -32,7 +32,7 @@ import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 import { apagarDetalhadoStmts } from "./uso.ts";
 import { aberturaRevisao, erroRevisao, marcarRevisao, sqlAbertura } from "./conta-revisao.ts";
-import { corrigirPerfilDaConta, deleteAccount, gravarContaStmt } from "./db.ts";
+import { corrigirPerfilDaConta, deleteAccount, salvarCadastro } from "./db.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
@@ -61,7 +61,7 @@ export const CLEAR_SESSION = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; Same
 export const CONTAS_VAGA = "(SELECT COUNT(*) FROM user WHERE role != 'owner' AND (deleted_at IS NULL OR em_revisao = 1))"; // #565 exclusão que não terminou segue ocupando
 /** Convites que reservam vaga (conviteReservaVaga): de conta nova, não usados e não vencidos em `agora` (um placeholder ?n). */
 // #234: o convite da conta de administração (papel = 'owner') não reserva vaga (a administração fica fora do teto).
-const PENDENTES_VAGA = (agora: string) => `(SELECT COUNT(*) FROM invites WHERE user_id IS NULL AND papel IS NULL AND used_at IS NULL AND expires_at > ${agora})`;
+export const PENDENTES_VAGA = (agora: string) => `(SELECT COUNT(*) FROM invites WHERE user_id IS NULL AND papel IS NULL AND used_at IS NULL AND expires_at > ${agora})`;
 type FaseRow = { id: string; nome: string; teto: number; inicio: string; fim_testes: string | null; aberta: number; cota_escritas_dia: number; cota_r2_mb: number; created_at: number };
 const FASE_COLS = "id, nome, teto, inicio, fim_testes, aberta, cota_escritas_dia, cota_r2_mb, created_at";
 const FASE_ID_RE = /^[a-z0-9-]{1,40}$/;
@@ -734,7 +734,8 @@ async function registerOptions(req: Request, env: Env, b: Record<string, unknown
       targetUid = crypto.randomUUID(); userName = cad.nome;
       data = { mode: "convite", uid: targetUid, invite: ih, nome: cad.nome, email: inv!.email, nova: true, cadastro: cad, admin: true, antigo: inv!.created_by };
     } else if (inv!.user_id) {
-      const u = await env.DB.prepare("SELECT name FROM user WHERE id = ?1").bind(inv!.user_id).first<{ name: string | null }>();
+      const u = await env.DB.prepare("SELECT name, em_revisao FROM user WHERE id = ?1").bind(inv!.user_id).first<{ name: string | null; em_revisao: number }>();
+      if (u?.em_revisao) throw conviteInvalido(); // #635 link de reset de antes da marca não entra na conta em revisão
       targetUid = inv!.user_id; userName = u?.name ?? "Ciclo";
       data = { mode: "reset", uid: targetUid, invite: ih, nome: userName }; // só o hash vai ao banco
     } else {
@@ -809,7 +810,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
         ...await consentStmts(env, req, uid, now, used, usedArgs, cad!.aceites),
       ]
       : [
-        env.DB.prepare("UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id = ?2 AND expires_at > ?3").bind(ih, uid, now),
+        env.DB.prepare(`UPDATE invites SET used_by = ?2, used_at = ?3 WHERE code_hash = ?1 AND used_at IS NULL AND user_id = ?2 AND expires_at > ?3 AND ${SEM_REVISAO("?2")}`).bind(ih, uid, now),
         // reset de acesso: passkeys, sessões, códigos e o Google (#170) antigos deixam de valer (os dados ficam)
         ...["passkeys", "sessions", "recovery_codes", "user_google"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?2 AND ${used}`).bind(ih, uid, now)),
       ];
@@ -888,6 +889,9 @@ async function stmtsContaAdmin(env: Env, req: Request, ih: string, uid: string, 
 
 /** #234 A conta (placeholder `n`) ainda é a de administração NO BANCO: toda escrita de administração e o log levam isto,
  *  no mesmo batch. Se a troca de papel acontecer no meio, nem a ação nem o log ficam com a conta antiga. */
+/** #635 A conta `n` não está em revisão: reset de acesso (criar o link e usar) só vale assim. */
+const SEM_REVISAO = (n: string) => `NOT EXISTS (SELECT 1 FROM user WHERE id = ${n} AND em_revisao = 1)`;
+const MSG_SEM_RESET = "Conta em revisão: o acesso não se reseta. Se a pessoa confirmar que tem 18 anos ou mais, libere e então resete. Cópia dos dados: pelo contato da Política de Privacidade.";
 const OWNER_AINDA = (n: string) => `EXISTS (SELECT 1 FROM user WHERE id = ${n} AND role = 'owner')`;
 const desloca = (cond: string, k: number) => cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + k}`);
 /** #234 Linha do log de administração (só ação, id do alvo e data; nunca e-mail nem dado de saúde), para ir no batch da ação.
@@ -1134,11 +1138,14 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     exigirFaceIdAdmin(u);
     await exigirDuasPasskeys(env, u); // #288 o reset também gera convite
     if (p.id === u.id) throw new HttpError(400, "para você mesmo, use um código de recuperação ou adicione uma passkey");
-    const t = await env.DB.prepare("SELECT id FROM user WHERE id = ?1").bind(p.id).first<{ id: string }>();
+    const t = await env.DB.prepare("SELECT id, em_revisao FROM user WHERE id = ?1").bind(p.id).first<{ id: string; em_revisao: number }>();
     if (!t) throw new HttpError(404, "pessoa não encontrada");
+    // #635 o link de reset deixaria quem o recebe entrar como a pessoa e apagar a conta antes do prazo da revisão
+    if (t.em_revisao) throw new HttpError(409, MSG_SEM_RESET, "em_revisao");
     // sessões caem e os tokens do Claude dela são revogados agora (quem tinha acesso perde tudo); os dados ficam
     // #234 tudo num batch só com o convite e o log, e só se esta conta ainda é a de administração
-    const ainda = OWNER_AINDA("?2");
+    // marcada no meio do caminho: nada cai e o convite não nasce
+    const ainda = `${OWNER_AINDA("?2")} AND ${SEM_REVISAO("?1")}`;
     const antes = [
       env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?1 AND ${ainda}`).bind(t.id, u.id),
       env.DB.prepare(`DELETE FROM user_google WHERE user_id = ?1 AND ${ainda}`).bind(t.id, u.id), // #170: o Google antigo não entra mais na conta resetada
@@ -1146,7 +1153,11 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       env.DB.prepare(`UPDATE espelho_token SET revoked_at = ?3 WHERE user_id = ?1 AND revoked_at IS NULL AND ${ainda}`).bind(t.id, u.id, Date.now()), // #216
     ];
     const r = await createInvite(req, env, u.id, t.id, null, null, undefined, { antes, log: "acesso_resetado", alvoLog: t.id, minPasskeys: minPasskeysDe(u) }); // reset de acesso não ocupa vaga
-    if (!r) { await exigirDuasPasskeys(env, u); throw naoEhMaisAdmin(); }
+    if (!r) {
+      await exigirDuasPasskeys(env, u);
+      if (!(await env.DB.prepare(`SELECT ${SEM_REVISAO("?1")} AS x`).bind(t.id).first<{ x: number }>())?.x) throw new HttpError(409, MSG_SEM_RESET, "em_revisao");
+      throw naoEhMaisAdmin();
+    }
     return json(r, 201);
   });
 
@@ -1285,7 +1296,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("PATCH", "/api/account/perfil", async (req, env, _p, u) => {
     if (u.role === "owner") exigirFaceIdAdmin(u); // #288 o nome da administração é o do controlador em #privacidade: Face ID por passkey
     // #622 `eraErro` (campos cujo valor antigo estava errado), `apagarCopias` e `valorErrado`: correção também nas cópias
-    const { confirmado, eraErro, apagarCopias, valorErrado, ...b } = await readJson<Record<string, unknown>>(req, 2 * 1024); // #565 `confirmado`: o "Sim, tenho N" da tela; nunca é gravado
+    const { confirmado, eraErro, apagarCopias, valorErrado, de, ...b } = await readJson<Record<string, unknown>>(req, 2 * 1024); // #565 `confirmado`: o "Sim, tenho N" da tela; nunca é gravado
     const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
     if (so) throw new HttpError(400, so);
     const hoje = hojeCadastro(Date.now()); // #204 dia de São Paulo
@@ -1296,8 +1307,8 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const r = validarPerfilConta(b, hoje);
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
     let correcao = {};
-    if (c.pedido.erro.length || c.pedido.apagar.length) correcao = await corrigirPerfilDaConta(env, u.id, r.valor, c.pedido, hoje);
-    else await gravarContaStmt(env, u.id, r.valor).run();
+    if (c.pedido.erro.length || c.pedido.apagar.length) correcao = await corrigirPerfilDaConta(env, u.id, r.valor, c.pedido, hoje, de); // #630 `de`: o que a tela tinha
+    else await salvarCadastro(env, u.id, r.valor, de);
     return json({ ok: true, perfil: await perfilConta(env, u.id), ...correcao });
   });
 
@@ -1399,7 +1410,7 @@ async function createInvite(req: Request, env: Env, by: string, forUid: string |
   await env.DB.batch([
     ...(o.antes ?? []),
     env.DB.prepare(`INSERT INTO invites (code_hash, id, created_by, user_id, email, nome, created_at, expires_at, fase_id, papel)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11 WHERE ${OWNER_AINDA("?3")} AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?3) >= ?12 AND (?9 IS NULL OR (${CONTAS_VAGA} + ${PENDENTES_VAGA("?7")} < ?10 AND EXISTS (SELECT 1 FROM fase WHERE id = ?9 AND aberta = 1)))`)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11 WHERE ${OWNER_AINDA("?3")} AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?3) >= ?12 AND (?4 IS NULL OR ${SEM_REVISAO("?4")}) AND (?9 IS NULL OR (${CONTAS_VAGA} + ${PENDENTES_VAGA("?7")} < ?10 AND EXISTS (SELECT 1 FROM fase WHERE id = ?9 AND aberta = 1)))`)
       .bind(await inviteHash(code), id, by, forUid, email, nome, now, now + prazo, vaga?.fase ?? null, vaga?.teto ?? 0, o.papel ?? null, o.minPasskeys ?? 0),
     logStmt(env, by, o.log, o.alvoLog ?? id, "EXISTS (SELECT 1 FROM invites WHERE id = ?1)", [id]),
   ]);

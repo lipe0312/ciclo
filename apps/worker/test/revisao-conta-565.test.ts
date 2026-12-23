@@ -404,16 +404,17 @@ test("#622 + menor: idade de menor com \"era um erro\" marca a conta e não corr
   }
 });
 
-test("#622 + menor: a idade errada informada em valorErrado não pode ser de menor (não volta na prévia nem fica gravada)", async () => {
+test("#622/#635 + menor: a idade errada de menor em valorErrado é aceita e descartada: não volta na prévia nem fica gravada", async () => {
   const { env, ana } = await duas();
   await peso(env, ana.cookie, 80);
-  const t = await tokenDe(env, ana.cookie), antes = copias(env, ana.uid);
+  const t = await tokenDe(env, ana.cookie);
   const r = await mcp(env, t, "ciclo_perfil_atualizar", { perfil: { age: 31 }, eraErro: ["nascimento"], valorErrado: { nascimento: 16 } });
-  assert.equal(r.data.result.isError, true, r.text);
-  assert.ok(!r.data.result.content[0].text.includes("16"));
-  const web = await as(env, ana.cookie, "PATCH", "/api/profile", { data: { age: 31 }, eraErro: ["nascimento"], valorErrado: { nascimento: [30, 16] } });
-  assert.equal(web.status, 400, web.text);
-  assert.equal(copias(env, ana.uid), antes);
+  const pv = JSON.parse(r.data.result.content[0].text);
+  assert.equal(pv.previa, true, r.text);
+  assert.ok(!JSON.stringify(pv.correcoes).includes("16"));
+  assert.doesNotMatch(env.DB.raw.prepare("SELECT payload FROM mcp_previa WHERE user_id = ?").get(ana.uid).payload, /\b16\b/);
+  const web = await as(env, ana.cookie, "PATCH", "/api/profile", { data: { age: 31 }, eraErro: ["nascimento"], valorErrado: { nascimento: [30, 16] }, de: { age: 31 } });
+  assert.equal(web.status, 200, web.text);
   assert.equal(marcada(env, ana.uid), 0);
 });
 

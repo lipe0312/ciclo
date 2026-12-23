@@ -25,16 +25,21 @@ async function duasContas() {
   const a = await contaPorConvite(env, d.cookie, "Ana");
   const b = await contaPorConvite(env, d.cookie, "Bia");
   for (const c of [a, b]) {
+    // #630 contas em uso: com os Primeiros passos pendentes o histórico é rascunho
+    assert.equal((await call(env, "PATCH", "/api/account", { headers: { Cookie: c.cookie }, body: { onboarding: "concluido" } })).status, 200);
     assert.equal((await call(env, "PATCH", "/api/account/perfil", { headers: { Cookie: c.cookie }, body: { nascimento: "1980-01-15", alturaCm: 170, pesoKg: 90 } })).status, 200);
     // o histórico do perfil de treino: um peso legítimo antigo (68) e depois o digitado errado (90)
-    for (const data of [{ weightKg: 68, heightCm: 170, age: IDADE_ERRADA }, { weightKg: 90, minutes: 45 }]) {
-      assert.equal((await call(env, "PATCH", "/api/profile", { headers: { Cookie: c.cookie }, body: { data } })).status, 200);
-    }
+    for (const data of [{ weightKg: 68, heightCm: 170, age: IDADE_ERRADA }, { weightKg: 90, minutes: 45 }])
+      assert.equal((await basicos(env, c.cookie, { data })).status, 200);
   }
   return { env, d, a, b, uidA: uidDe(env, "Ana"), uidB: uidDe(env, "Bia") };
 }
 const corrigir = (env: any, cookie: string, body: Record<string, unknown>) => call(env, "PATCH", "/api/account/perfil", { headers: { Cookie: cookie }, body });
-const basicos = (env: any, cookie: string, body: Record<string, unknown>, metodo = "PATCH") => call(env, metodo, "/api/profile", { headers: { Cookie: cookie }, body });
+/** Aparelho em dia: manda em `de` o que o servidor tem (#630). */
+const basicos = async (env: any, cookie: string, body: Record<string, unknown>, metodo = "PATCH") => {
+  const p = (await call(env, "GET", "/api/state?date=2026-12-23", { headers: { Cookie: cookie } })).data.profile;
+  return call(env, metodo, "/api/profile", { headers: { Cookie: cookie }, body: { de: { weightKg: p.weightKg ?? null, heightCm: p.heightCm ?? null, age: p.age ?? null }, ...body } });
+};
 const pesos = (env: any, uid: string) => historico(env, uid).map((p: any) => p.weightKg);
 
 test("era um erro: troca a cópia no histórico e no perfil de treino, só da própria conta e só o valor errado", async () => {
@@ -88,6 +93,7 @@ test("duas correções ao mesmo tempo não deixam cadastro e histórico divergen
     return batch(st);
   };
   const r = await corrigir(env, a.cookie, { pesoKg: 72, eraErro: ["peso"] });
+  assert.ok(outra, "a outra correção precisa ter entrado no meio desta"); // #630
   assert.ok(r.status === 200 || r.status === 409, r.text);
   const fim = cadastroDe(env, uidA).peso_kg;
   assert.deepEqual([perfil(env, uidA).weightKg, pesos(env, uidA).at(-1)], [fim, fim], `resposta ${r.status}`);
@@ -142,7 +148,7 @@ test("MCP com eraErro: só prévia até confirmar; ela diz o errado, o certo, as
   const { env, a, uidA, uidB } = await duasContas();
   const tool = await conexao(env, a.cookie);
   const antesB = foto(env, uidB);
-  const sem = await tool({ perfil: { weightKg: 88 } });
+  const sem = await tool({ perfil: { weightKg: 88 }, de: { weightKg: 90 } }); // #630 trocar o salvo pede o valor lido
   assert.deepEqual([sem.salvo, sem.previa, sem.historico], [true, undefined, undefined], "atualização comum continua direta");
   assert.deepEqual(pesos(env, uidA), [68, 90, 88]);
   assert.equal(cadastroDe(env, uidA).peso_kg, 90);
