@@ -2,17 +2,21 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Botao } from "../ui/botao.tsx";
+import { queue } from "../api/index.ts";
 import { limparNavegador } from "../../screens/conta/comum.tsx";
-import { concluirSaida } from "./concluir.ts";
+import { concluirSaida, pendente } from "./concluir.ts";
 import { saidaPendente } from "./marca.ts";
 
 /** true = terminou de sair agora e o app abre como sempre; false = a tela do aviso ficou no lugar do app. */
 export async function abrirComSaidaPendente(): Promise<boolean> {
   limparNavegador(); // o que outra aba tenha regravado depois do Sair
+  queue.length = 0; // e a fila de quem saiu, já lida na memória
   if (await concluirSaida()) return true;
-  render(<Saindo />, document.getElementById("app")!);
+  mostrarAviso();
   return false;
 }
+/** O aviso no lugar do app. Também serve ao Sair quando o aparelho recusa gravar a marca: a conta sai da tela sem recarregar. */
+export const mostrarAviso = () => { render(<Saindo />, document.getElementById("app")!); };
 
 const RETENTAR_MS = 15_000;
 function Saindo() {
@@ -25,7 +29,7 @@ function Saindo() {
   };
   useEffect(() => {
     const voltou = () => void tentar(), caiu = () => setOnline(false);
-    const outraAba = () => { if (saidaPendente() === null) location.reload(); }; // saiu ou entrou de novo noutra aba
+    const outraAba = () => { if (pendente() === null) location.reload(); }; // saiu ou entrou de novo noutra aba
     addEventListener("online", voltou); addEventListener("offline", caiu); addEventListener("storage", outraAba);
     document.addEventListener("visibilitychange", voltou);
     const t = setInterval(() => { if (navigator.onLine && !document.hidden) voltou(); }, RETENTAR_MS);
@@ -34,9 +38,12 @@ function Saindo() {
       document.removeEventListener("visibilitychange", voltou); clearInterval(t);
     };
   }, []);
+  const soNestaAba = saidaPendente() === null && pendente() !== null; // o aparelho não deixou gravar
   return <div class="app focus entrar-app"><main class="main"><div class="wrap entrar">
     <h1>Falta terminar a saída</h1>
-    <div class="note warn" role="status"><span>{online
+    <div class="note warn" role="status"><span>{soNestaAba
+      ? "A saída não terminou e este aparelho não deixou anotar o pedido: não feche o app nem empreste o aparelho até terminar."
+      : online
       ? "Não conseguimos terminar de sair. Tentamos de novo em instantes. Não empreste o aparelho até lá."
       : "Sem internet: terminamos de sair quando a conexão voltar. Não empreste o aparelho até lá."}</span></div>
     <Botao v="pri" grande cheio disabled={busy} onClick={() => void tentar()}>Tentar de novo</Botao>

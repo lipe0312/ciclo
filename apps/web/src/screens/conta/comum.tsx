@@ -8,6 +8,7 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { CHAVE_SAINDO, saidaPendente } from "../../lib/saida/marca.ts";
 import { concluirSaida, marcarSaida } from "../../lib/saida/concluir.ts";
+import { mostrarAviso } from "../../lib/saida/tela.tsx";
 
 export interface Account {
   id?: string; // o servidor manda; a conta de administração não carrega o state, então é daqui que as telas dela sabem de quem é a preferência
@@ -22,7 +23,7 @@ export const dia = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(
 /** Some tudo o que o app guardou neste navegador (fila offline, caches de tela, preferências). A origem é só do app. */
 export function limparNavegador() {
   const saindo = saidaPendente(); // #626 a marca "sair pendente" sobrevive à limpeza
-  try { localStorage.clear(); if (saindo !== null) localStorage.setItem(CHAVE_SAINDO, saindo); } catch { /* sem storage */ }
+  try { localStorage.clear(); if (saindo) localStorage.setItem(CHAVE_SAINDO, "1"); } catch { /* sem storage */ }
   try { sessionStorage.clear(); } catch { /* sem storage */ }
 }
 
@@ -30,7 +31,11 @@ export function limparNavegador() {
  *  #626 sem conseguir, fica a marca "sair pendente": o app refaz o logout antes de abrir qualquer coisa (lib/saida). */
 export async function sair() {
   limparNavegador(); // antes da marca: com o armazenamento cheio ela ainda cabe
-  if (SERVER) { marcarSaida(); await concluirSaida(); limparNavegador(); } // fechar o app no meio não perde a saída
+  if (SERVER) {
+    const anotou = marcarSaida(), saiu = await concluirSaida(); // a marca antes do pedido: fechar o app no meio não perde a saída
+    limparNavegador();
+    if (!saiu && !anotou) return mostrarAviso(); // sem a marca, recarregar abriria a conta: o aviso fica na tela
+  }
   location.hash = "#entrar"; location.reload();
 }
 

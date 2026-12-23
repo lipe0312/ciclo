@@ -48,7 +48,6 @@ const Entrar = telaLenta<P>(() => import("./screens/entrar/index.tsx")); // #245
 const Personalizar = telaLenta<P>(() => import("./screens/entrar/tema.tsx")); // #398 passo 2 de 3 para quem criou a conta pelo Google (volta em #personalizar)
 const Legal = telaLenta<P>(() => import("./screens/legal/index.tsx"), { rodape: <><a class="link44" href="#termos">Termos</a> · <a class="link44" href="#privacidade">Privacidade</a></> });
 const Catalogo = telaLenta<P>(() => import("./screens/catalogo/index.tsx")); // #504 só na demonstração e em localhost (fora do preload)
-const saindo = { preload: () => import("./lib/saida/tela.tsx") }; // #626 no cache antes de faltar internet
 const LENTAS = [...TreinoLentas, Mais, Semana, Diario, Comida, Chat, Perfil, Corpo, Academias, PrimeirosPassos, Vida, Evolucao, Conta, Entrar, Legal];
 
 const SCREENS: Record<string, FunctionComponent<{ route: Route }>> = {
@@ -107,7 +106,7 @@ export function App() {
   // #565 conta em revisão: trocar de rota pela barra ou pelo endereço volta para o aviso (entrar, termos e privacidade seguem abertos)
   const presa = souContaEmRevisao() && !["entrar", "convite", "termos", "privacidade", "seguranca"].includes(route.screen);
   useEffect(() => { if (presa) paraEntrar("revisao"); }, [route.screen]);
-  useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar, saindo]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
+  useEffect(() => { preloadNoOcio([...LENTAS, ...FOLHAS_TREINO, folhasSemana, menuAvatar]); }, []); // #504 as folhas do Treino e o menu do avatar também; #543 as da Semana (baixam no toque)
   // #543 as folhas da Semana são as primeiras a baixar quando a Semana abre (no ócio elas vão no fim da fila)
   useEffect(() => { if (route.screen === "semana") folhasSemana.preload().catch(() => {}); }, [route.screen]);
   // Conta nova: tudo cai nos Primeiros passos até terminar (Conta e o menu ⋯ continuam acessíveis; #71: antes o ⋯ caía de volta aqui).

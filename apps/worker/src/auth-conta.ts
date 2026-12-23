@@ -11,7 +11,7 @@ import {
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   alertaEscritasDono, diaUtc, lerPedidoDeCorrecao, perfilDoPapel, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
-  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao, CABECALHO_SAIU_HA, corteDaSaida,
+  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
@@ -501,13 +501,7 @@ async function tentativa(req: Request, env: Env, path: string, b: Record<string,
 async function logout(req: Request, env: Env) {
   const token = cookie(req, SESSION_COOKIE);
   try {
-    if (token && /^[0-9a-f]{64}$/.test(token)) {
-      // #626 logout atrasado: só a sessão que existia no toque em Sair. A de quem entrou depois fica, com o cookie.
-      const hash = await sha256Hex(token), corte = corteDaSaida(req.headers.get(CABECALHO_SAIU_HA), Date.now());
-      const r = await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1 AND (?2 IS NULL OR created_at <= ?2)").bind(hash, corte).run();
-      if (corte != null && !r.meta.changes && await env.DB.prepare("SELECT 1 FROM sessions WHERE id_hash = ?1").bind(hash).first())
-        return json({ ok: true, sessaoNova: true });
-    }
+    if (token && /^[0-9a-f]{64}$/.test(token)) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(token)).run();
   } catch (e) {
     // banco fora: o cookie sai do navegador do mesmo jeito (a sessão vence sozinha); log só com o nome do erro
     return erroInterno(logarErro("auth", "/auth/logout", e), { "Set-Cookie": CLEAR_SESSION });

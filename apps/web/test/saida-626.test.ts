@@ -22,11 +22,10 @@ let cadeia: Promise<unknown> = Promise.resolve();
 const app = new No(1, "div");
 (document as any).getElementById = (id: string) => (id === "app" ? app : null);
 
-const pedidos: { m: string; p: string; ha: string | null }[] = [];
+const pedidos: { m: string; p: string; cab: string[] }[] = [];
 let responder: (p: string) => Response | Promise<Response> | null = () => null;
 (globalThis as any).fetch = async (p: string, init: RequestInit = {}) => {
-  const h = (init.headers ?? {}) as Record<string, string>;
-  pedidos.push({ m: init.method ?? "GET", p, ha: h["X-Ciclo-Saiu-Ha"] ?? null });
+  pedidos.push({ m: init.method ?? "GET", p, cab: Object.keys(init.headers ?? {}) });
   return (await responder(p)) ?? Response.json({ ok: true });
 };
 const semRede = () => { responder = () => { throw new TypeError("Failed to fetch"); }; };
@@ -57,14 +56,14 @@ process.on("exit", () => { if (pacote) rmSync(join(pacote, ".."), { recursive: t
 const tick = () => new Promise((r) => setTimeout(r, 5));
 const ate = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await tick(); };
 beforeEach(() => { nav.mem.clear(); pedidos.length = 0; responder = () => null; recargas = 0; nav.loc.hash = "#conta"; M?.render(null, app); (navigator as any).onLine = true; });
-const pendente = () => nav.mem.set(CHAVE, String(Date.now() - 60_000));
+const pendente = () => nav.mem.set(CHAVE, "1");
 
 test("Sair sem internet: limpa o aparelho, deixa só a marca (um horário, nada pessoal) e vai ao login", async () => {
   nav.mem.set("ciclo:v1:state", '{"name":"Ana Fictícia"}'); nav.mem.set("ciclo:pp-rascunho", '{"weightKg":70}');
   semRede();
   await M.sair();
   assert.deepEqual([...nav.mem.keys()], [CHAVE]);
-  assert.match(marca()!, /^\d{13}$/);
+  assert.equal(marca(), "1");
   assert.equal(nav.loc.hash, "#entrar"); assert.equal(recargas, 1);
 });
 
@@ -88,14 +87,14 @@ test("Sair com internet: encerra no servidor e não deixa marca", async () => {
   assert.equal(marca(), undefined);
 });
 
-test("só 401 ou a resposta ok do servidor terminam a saída; 5xx, 429 e página de portal cativo seguem pendentes", async () => {
+test("só a resposta ok do servidor termina a saída; 401, 5xx, 429 e página de portal cativo seguem pendentes", async () => {
   for (const [r, fim] of [[() => Response.json({ error: "x" }, { status: 500 }), false], [() => new Response("x", { status: 429 }), false],
-    [() => new Response("<html>", { headers: { "Content-Type": "text/html" } }), false], [() => Response.json({ error: "x" }, { status: 401 }), true], [() => Response.json({ ok: true }), true]] as const) {
+    [() => new Response("<html>", { headers: { "Content-Type": "text/html" } }), false], [() => Response.json({ error: "x" }, { status: 401 }), false], [() => Response.json({ ok: true }), true]] as const) {
     pendente(); responder = r;
     assert.equal(await M.concluirSaida(), fim);
     assert.equal(marca() === undefined, fim);
   }
-  assert.ok(Number(pedidos[0].ha) >= 60_000, "o logout atrasado diz há quanto tempo foi o toque em Sair");
+  assert.deepEqual(pedidos[0].cab, ["Content-Type"], "o aparelho não informa idade nem horário ao servidor");
 });
 
 test("pendente: nenhum dado é pedido antes do logout; sem conseguir, o pedido não sai e nada entra na fila", async () => {
@@ -111,9 +110,13 @@ test("pendente: nenhum dado é pedido antes do logout; sem conseguir, o pedido n
   assert.equal(marca(), undefined);
 });
 
-test("app reaberto com a marca: a fila da conta que saiu não é carregada", async () => {
+test("app reaberto com a marca: a fila da conta que saiu sai da memória e do aparelho, e nada dela é enviado", async () => {
   nav.mem.set("ciclo:v1:queue", '[{"method":"POST","path":"/api/diario","body":{},"conta":"conta-ana"}]'); pendente();
-  assert.equal((await aba()).queue.length, 0);
+  const nova = await aba();
+  await nova.abrirComSaidaPendente();
+  assert.equal(nova.queue.length, 0);
+  assert.equal(nav.mem.get("ciclo:v1:queue"), undefined);
+  assert.deepEqual(feitos(), ["POST /auth/logout"]);
 });
 
 test("abrir pendente sem internet: só o aviso, nada da conta; quando a rede volta, sai e vai ao login", async () => {
@@ -186,10 +189,51 @@ test("'Sair desta conta' no Face ID de novo, sem internet: deixa a saída penden
   M.render(null, raiz);
 });
 
+test("aparelho que recusa gravar a marca e sem internet: não vai calado ao login, avisa que a saída não terminou", async () => {
+  const real = localStorage.setItem;
+  try {
+    localStorage.setItem = () => { throw new Error("SecurityError"); };
+    semRede();
+    const antes = ouvintes.storage?.length ?? 0;
+    await M.sair();
+    assert.equal(recargas, 0, "recarregar abriria a conta: o cookie continua valendo");
+    assert.notEqual(nav.loc.hash, "#entrar");
+    assert.match(texto(app), /A saída não terminou/);
+    assert.match(texto(app), /não feche o app/);
+    await ate(() => (ouvintes.storage?.length ?? 0) > antes);
+    for (const f of ouvintes.storage!.slice(antes)) f(); // outra aba mexeu no storage: o aviso fica
+    assert.equal(recargas, 0);
+    responder = () => null;
+    app.todos().find((e) => e.localName === "button" && texto(e) === "Tentar de novo")!.click();
+    await ate(() => recargas > 0);
+    assert.equal(nav.loc.hash, "#entrar");
+  } finally { localStorage.setItem = real; }
+});
+
+test("a tela de aviso não baixou: o texto do index.html aparece com 'Tentar de novo' (link para a própria página, sem JS)", () => {
+  const html = readFileSync(join(WEB, "index.html"), "utf8");
+  assert.match(html, /<div id="sem-tela" class="entrar-app" hidden><p class="main">A saída ainda não terminou\. Não empreste o aparelho\. <a class="botao pri cheio" href="">Tentar de novo<\/a><\/p><\/div>/);
+  assert.match(readFileSync(join(WEB, "src/main.tsx"), "utf8"), /abrirComSaidaPendente\(\), \(\) => \{\s*document\.getElementById\("sem-tela"\)!\.hidden = false;[^\n]*\s*addEventListener\("online"/);
+});
+
+test("/autorizar voltando do cache do navegador (pageshow) com saída pendente: recarrega e não mostra a conta", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ciclo-626a-"));
+  const out = join(dir, "a.mjs");
+  await build({ entryPoints: [join(WEB, "src/screens/autorizar/main.tsx")], bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, logLevel: "silent", jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" } });
+  const antes = ouvintes.pageshow?.length ?? 0;
+  await import(pathToFileURL(out).href);
+  rmSync(dir, { recursive: true, force: true });
+  const novos = ouvintes.pageshow?.slice(antes) ?? [];
+  assert.equal(novos.length, 1, "/autorizar não ouve pageshow");
+  novos[0](); assert.equal(recargas, 0, "sem marca não recarrega");
+  pendente(); novos[0](); assert.equal(recargas, 1);
+  M.render(null, app);
+});
+
 test("abertura do app e /autorizar conferem a marca antes de qualquer dado, e a outra aba recarrega ao vê-la", () => {
   const main = readFileSync(join(WEB, "src/main.tsx"), "utf8");
   const i = main.indexOf("saidaPendente()");
   assert.ok(i > 0 && i < main.indexOf("await loadServer()"), "a marca vem antes de qualquer dado");
-  assert.match(main, /addEventListener\("storage"/);
+  assert.match(main, /onstorage = onpageshow = [^\n]*saidaPendente\(\)/);
   assert.match(readFileSync(join(WEB, "src/screens/autorizar/main.tsx"), "utf8"), /saidaPendente\(\)[\s\S]*concluirSaida/);
 });

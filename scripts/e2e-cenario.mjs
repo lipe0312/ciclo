@@ -589,6 +589,8 @@ async function boasVindas(c) {
     ok(!(await temPassos(c)), "o 'Lembrar depois' não valeu depois de recarregar (7 dias)");
   }, c);
   await passo("11. ✕ Dispensar: o cartão some, o servidor grava e ele não volta ao recarregar", async () => {
+    // #629 espera o ✕ VISÍVEL antes do toque: homePronta confere o título da Hoje, não o cartão
+    ok(await c.esperar("[...document.querySelectorAll('[aria-label=\"Dispensar o cartão de boas-vindas\"]')].some((b) => b.offsetParent)", 10000), `o ✕ do cartão não apareceu (${(await c.texto()).replace(/\s+/g, " ").slice(0, 200)})`);
     await c.clicar("Dispensar o cartão de boas-vindas");
     ok(await c.esperar(`!(document.querySelector('#app')?.innerText ?? '').includes(${JSON.stringify(CARTAO)})`, 3000), "o cartão continua na tela");
     ok(await c.esperar(`fetch('/api/home?date=' + ${HOJE_JS}).then((r) => r.json()).then((j) => j.home.boasVindas === 'oculto')`, 5000), "o servidor não gravou a dispensa");

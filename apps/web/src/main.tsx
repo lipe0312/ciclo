@@ -33,14 +33,13 @@ async function boot() {
   if (!SERVER) { seedDemo(); loadLocal(); }
   else {
     // #626 saída por terminar: o logout vem antes de qualquer dado. A tela baixa à parte; sem ela em cache, fica só o aviso.
-    if (saidaPendente() !== null && !await import("./lib/saida/tela.tsx").then((m) => m.abrirComSaidaPendente(), () => {
-      document.getElementById("app")!.textContent = "A saída ainda não terminou. Não empreste o aparelho.";
+    if (saidaPendente() && !await import("./lib/saida/tela.tsx").then((m) => m.abrirComSaidaPendente(), () => {
+      document.getElementById("sem-tela")!.hidden = false; // o texto e o "Tentar de novo" vêm no index.html
       addEventListener("online", () => location.reload());
       return false;
     })) return;
     // outra aba tocou em Sair sem internet (ou esta voltou do cache do navegador): a conta sai da tela
-    const saiu = () => { if (saidaPendente() !== null) location.reload(); };
-    addEventListener("storage", saiu); addEventListener("pageshow", saiu);
+    onstorage = onpageshow = () => { if (saidaPendente()) location.reload(); };
     loadLocal();
     try { await loadServer(); comSessao = true; }
     catch (e: any) {

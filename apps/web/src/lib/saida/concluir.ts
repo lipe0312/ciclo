@@ -1,11 +1,13 @@
 // #626 Refaz o logout que ficou pendente e segura tudo o que depende dele. Baixa só quando há saída (tela de Sair ou marca).
-import { CABECALHO_SAIU_HA, idadeDaSaida, saidaConcluida } from "@ciclo/core";
+import { saidaConcluida } from "@ciclo/core";
 import { CHAVE_SAINDO, saidaPendente } from "./marca.ts";
 
-let naMemoria: string | null = null; // só quando o aparelho recusa gravar: o logout é tentado do mesmo jeito
-export function marcarSaida() {
-  const agora = String(Date.now());
-  try { localStorage.setItem(CHAVE_SAINDO, agora); naMemoria = null; } catch { naMemoria = agora; }
+let naMemoria: string | null = null; // só quando o aparelho recusa gravar: vale enquanto esta aba viver
+/** Saída por terminar, gravada no aparelho ou só nesta aba. */
+export const pendente = (): unknown => saidaPendente() ?? naMemoria;
+/** false = o aparelho não deixou gravar a marca (o logout é tentado do mesmo jeito). */
+export function marcarSaida(): boolean {
+  try { localStorage.setItem(CHAVE_SAINDO, "1"); naMemoria = null; return true; } catch { naMemoria = "1"; return false; }
 }
 const limparSaida = () => { naMemoria = null; try { localStorage.removeItem(CHAVE_SAINDO); } catch { /* sem storage */ } };
 
@@ -19,12 +21,11 @@ function comTrava<T>(f: () => Promise<T>): Promise<T> {
 }
 
 async function tentar(): Promise<boolean> {
-  const marca = saidaPendente() ?? naMemoria;
-  if (marca === null) return true;
+  if (pendente() === null) return true;
   try {
     const r = await fetch("/auth/logout", {
       method: "POST", credentials: "same-origin", body: "{}", signal: AbortSignal.timeout?.(10_000),
-      headers: { "Content-Type": "application/json", [CABECALHO_SAIU_HA]: String(idadeDaSaida(marca, Date.now())) },
+      headers: { "Content-Type": "application/json" },
     });
     const ok = r.headers.get("Content-Type")?.includes("json") ? (await r.json() as { ok?: unknown } | null)?.ok : false;
     if (!saidaConcluida(r.status, ok)) return false;
@@ -41,7 +42,7 @@ export async function depoisDaSaida<T>(path: string, pedir: () => Promise<T>, Er
   if (/^\/auth\/(login|register|recover|google\/inicio)$/.test(path)) return comTrava(async () => {
     await tentar();
     const r = await pedir();
-    if (!path.includes("google")) limparSaida(); // o Google só entra na volta: lá o servidor poupa a sessão nova
+    if (!path.includes("google")) limparSaida(); // o Google só entra na volta: no caso raro de a marca seguir lá, a pessoa entra de novo
     return r;
   });
   if (/^\/(api|oauth)\//.test(path) && !await concluirSaida()) throw new Erro("Ainda falta terminar de sair.", 401, { code: "saindo" }); // HttpError: não vai para a fila
