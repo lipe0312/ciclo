@@ -12,6 +12,8 @@ import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { SheetHead, closeSheet, isSheetOpen, openSheet } from "../../lib/folha/index.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
+import { AvisoIaPropria, Autorizar, PedidoEnvio, useEnvio } from "../../lib/autorizacao/aviso.tsx";
+import { reconferir, recusou } from "../../lib/autorizacao/index.ts";
 import { dia } from "./comum.tsx";
 import { BotaoPerigo } from "./dois-toques.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
@@ -181,21 +183,27 @@ export function NovaChave({ inicial }: { inicial?: Provedor }) {
   const [tetoDia, setTetoDia] = useState("1");
   const [tetoMes, setTetoMes] = useState("10");
   const chaveRef = useRef<HTMLInputElement>(null);
+  const envio = useEnvio("ia_propria"); // #625 com o item em vigor, a chave só é validada depois da autorização
   const salvar = () => act("nova", async () => {
     const chave = tirarChave(chaveRef);
     // #138 o "Entendi" do aviso grátis vai ao servidor (sem ele, o servidor recusa)
     await comFaceId(() => api("POST", "/api/account/chaves", { provedor: prov, apelido: apelido.trim() || undefined, chave, tetoDia: numero(tetoDia), tetoMes: numero(tetoMes), ...(aviso ? { aceiteAvisoGratis: !!entendi[prov] } : {}) }));
     toast("Chave validada e guardada"); await load(); closeSheet();
   });
+  // #625 sem a situação do envio a tela não mostra destino nem país: nada de salvar (conferindo = undefined; sem resposta = null)
+  const conferindo = !demo && envio === undefined, semResposta = !demo && envio === null;
   const nomes = lista?.provedores ?? [];
   const cheia = !!lista && lista.chaves.length >= lista.max;
   // por que o botão está parado (dito ao lado dele, não só pela cor)
   const motivo = demo ? "Na demonstração não há servidor: crie sua conta para cadastrar uma chave."
     : lista && !lista.cofre ? "O cofre de chaves ainda não foi ligado neste servidor. Peça ao dono do app."
     : cheia ? `Você já tem ${lista?.max} chaves: apague uma para cadastrar outra.`
+    : envio?.estado === "sem_aceite" ? "Antes de salvar, autorize o envio dos dados acima."
     : aviso && !entendi[prov] ? "Leia o aviso acima e toque em Entendi." : "";
   return <><SheetHead kicker="Chaves de API" title="Cadastrar uma chave" /><Erro />
-    <form class="conta-form" onSubmit={(ev) => { ev.preventDefault(); salvar(); }} noValidate autocomplete="off">
+    {envio && !envio.emVigor && <AvisoIaPropria s={envio} nome={C.NOME_PROVEDOR[prov]} />}
+    {envio?.estado === "sem_aceite" && (recusou(envio.aviso) ? <Autorizar pedido="ia_propria" /> : <PedidoEnvio aviso={envio.aviso} solto onRecusar={closeSheet} />)}
+    <form class="conta-form" onSubmit={(ev) => { ev.preventDefault(); if (envio && !motivo) salvar(); }} noValidate autocomplete="off">
       <label class="f" for="chv-prov">Provedor</label>
       <select id="chv-prov" class="input" value={prov} onChange={(ev) => setProv((ev.currentTarget as HTMLSelectElement).value as typeof prov)}>{(nomes.length ? nomes : DEMO.provedores).map((p) =>
         <option key={p.id} value={p.id}>{NOME_SELECT[p.id] ?? p.nome}</option>)}</select>
@@ -213,7 +221,8 @@ export function NovaChave({ inicial }: { inicial?: Provedor }) {
       </div>
       <p class="tiny sub">Ao salvar, o app confere a chave no provedor (lista os modelos dela) e pede o Face ID. Bateu o teto, para e avisa. Todas as chaves juntas gastam no máximo {usd(lista?.tetoConta ?? C.CHAVE_TETO_CONTA_CENT.mes / 100)} por mês.</p>
       {motivo && <p id="chv-motivo" class="note warn" role="status"><Icon id="warn" />{motivo}</p>}
-      <Botao v="pri" grande cheio cls="chv-salvar" type="submit" disabled={!!busy || !!motivo} aria-describedby={motivo ? "chv-motivo" : undefined}>{busy === "nova" ? "Validando…" : "Validar e salvar"}</Botao>
+      <Botao v="pri" grande cheio cls="chv-salvar" type={semResposta ? "button" : "submit"} disabled={!!busy || conferindo || (!semResposta && !!motivo)} aria-describedby={motivo ? "chv-motivo" : undefined}
+        onClick={semResposta ? () => void reconferir() : undefined}>{busy === "nova" ? "Validando…" : conferindo ? "Conferindo…" : semResposta ? "Tentar de novo" : "Validar e salvar"}</Botao>
     </form></>;
 }
 

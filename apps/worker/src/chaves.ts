@@ -24,6 +24,8 @@ import { HttpError, json, oneOf, readJson } from "./http.ts";
 import { exigirConfigSegura, exigirFaceId } from "./auth-conta.ts";
 import { contarJanela } from "./limites.ts";
 import { sha256Hex } from "./auth.ts";
+import { EnvioNegado, buscarTerceiro, exigirEnvio } from "./terceiros.ts";
+import { hostDoOperador } from "@ciclo/core/envio-terceiros";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
 type Row = {
@@ -76,13 +78,19 @@ function exigirProva(u: AuthUser, p: ProvaChave, now = Date.now()) {
 
 /** fetch só para host da allowlist, sem seguir redirect (cabeçalho com a chave não sai do host) e com prazo.
  *  Erro do provedor: o corpo é descartado sem ler; volta só o código. */
-export async function chamarProvedor(url: string, init: RequestInit): Promise<{ ok: true; json: unknown } | { ok: false; status: number }> {
+export async function chamarProvedor(env: Env, uid: string, url: string, init: RequestInit): Promise<{ ok: true; json: unknown } | { ok: false; status: number }> {
   if (!hostPermitido(url)) return { ok: false, status: 0 };
+  const operador = PROVEDORES_IA.find((p) => hostDoOperador(p) === new URL(url).hostname);
+  if (!operador) return { ok: false, status: 0 };
   try {
-    const r = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(CHAVE_TIMEOUT_MS) });
+    // #625 a chave é da pessoa (sem aceite próprio até o item valer), e mesmo assim o envio passa pela porta única
+    const r = await buscarTerceiro(env, uid, { recurso: "ia_propria", operador }, url, { ...init, redirect: "manual", signal: AbortSignal.timeout(CHAVE_TIMEOUT_MS) });
     if (!r.ok) { await r.body?.cancel().catch(() => {}); return { ok: false, status: r.status || 0 }; }
     return { ok: true, json: await r.json().catch(() => null) };
-  } catch { return { ok: false, status: 0 }; }
+  } catch (e) {
+    if (e instanceof EnvioNegado) throw e; // #625 quem reservou o teto precisa saber que nada saiu
+    return { ok: false, status: 0 };
+  }
 }
 
 /** Valida a chave com a chamada barata (listar modelos). Falhou → HttpError com mensagem fixa (nunca o corpo). */
@@ -90,7 +98,7 @@ async function validarNoProvedor(env: Env, uid: string, chaveId: string, provedo
   // #133 OpenRouter: 1º o endpoint da chave (autentica), depois a lista de modelos; nos outros, a lista já autentica
   let r: Awaited<ReturnType<typeof chamarProvedor>> = { ok: false, status: 0 };
   for (const ped of pedidosValidar(provedor, chave)) {
-    r = await chamarProvedor(ped.url, { method: "GET", headers: ped.headers });
+    r = await chamarProvedor(env, uid, ped.url, { method: "GET", headers: ped.headers });
     if (!r.ok) break;
   }
   if (!r.ok) {
@@ -216,6 +224,7 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     if ((n?.n ?? 0) >= MAX_CHAVES_POR_CONTA) throw new HttpError(409, `até ${MAX_CHAVES_POR_CONTA} chaves por conta`, "limite_chaves");
     const wait = await limiteConta(env, u.id, "validar");
     if (wait) return json({ error: "muitas validações de chave; tente de novo mais tarde" }, 429, { "Retry-After": String(wait) });
+    await exigirEnvio(env, u.id, { recurso: "ia_propria", operador: provedor }); // #625 antes de qualquer chamada ao provedor
     const id = crypto.randomUUID();
     const modelos = await validarNoProvedor(env, u.id, id, provedor, f.chave);
     const e = await cifrarChave(k.kek, k.versao, aadChave(u.id, provedor, id), f.chave);
@@ -242,6 +251,7 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     if (!f.ok) throw new HttpError(400, f.erro);
     const wait = await limiteConta(env, u.id, "validar");
     if (wait) return json({ error: "muitas validações de chave; tente de novo mais tarde" }, 429, { "Retry-After": String(wait) });
+    await exigirEnvio(env, u.id, { recurso: "ia_propria", operador: r.provedor }); // #625
     const modelos = await validarNoProvedor(env, u.id, r.id, r.provedor, f.chave);
     const e = await cifrarChave(k.kek, k.versao, aadChave(u.id, r.provedor, r.id), f.chave);
     const modelo = r.modelo && modelos.includes(r.modelo) ? r.modelo : modeloPadrao(r.provedor, modelos);
@@ -402,19 +412,20 @@ export async function comChaveDoUsuario<T>(
     env.DB.prepare("INSERT INTO chave_ia_chamada (user_id, chave_id, em, usd_micro) VALUES (?1, ?2, ?3, ?4) RETURNING id").bind(uid, r.id, now, est),
   ]);
   const chamadaId = (marca.results?.[0] as { id?: number } | undefined)?.id ?? null;
-  let out: Awaited<ReturnType<typeof f>> = null;
+  let out: Awaited<ReturnType<typeof f>> = null, negado = false;
   try {
     const chave = await decifrarChave(k.kek, { ciphertext: r.ciphertext, iv: r.iv, dekCifrada: r.dek_cifrada, kekVersao: r.kek_versao }, aadChave(uid, provedor, r.id));
     out = await f({ chave, modelo, esforco: r.esforco });
-  } catch { out = null; }
-  const real = out?.usdReal != null && out.usdReal >= 0 ? Math.ceil(out.usdReal * 1e6) : est;
+  } catch (e) { out = null; negado = e instanceof EnvioNegado; }
+  // #625 negado depois da reserva: nada foi enviado, o valor volta ao teto
+  const real = negado ? 0 : out?.usdReal != null && out.usdReal >= 0 ? Math.ceil(out.usdReal * 1e6) : est;
   await env.DB.batch([
     env.DB.prepare(`UPDATE chave_ia_uso SET usd_micro = MAX(0, usd_micro - ?4 + ?5), tokens_in = tokens_in + ?6, tokens_out = tokens_out + ?7
       WHERE user_id = ?1 AND chave_id = ?2 AND dia = ?3`).bind(uid, r.id, dia, est, real, Math.max(0, out?.tokensIn ?? 0), Math.max(0, out?.tokensOut ?? 0)),
     // #217 só resposta bem-sucedida conta como uso (o aviso "faça o primeiro uso" some com ela); falha não marca
     ...(out ? [env.DB.prepare("UPDATE chave_ia SET usado_em = ?3 WHERE id = ?1 AND user_id = ?2").bind(r.id, uid, now)] : []),
     env.DB.prepare("UPDATE chave_ia_chamada SET usd_micro = ?3 WHERE id = ?1 AND user_id = ?2").bind(chamadaId, uid, real),
-    ...(out ? [] : [evento(env, uid, r.id, "falhou", "chamada", now)]),
+    ...(out || negado ? [] : [evento(env, uid, r.id, "falhou", "chamada", now)]),
   ]);
   return out ? { ok: true, valor: out.valor } : { ok: false, motivo: "falhou" };
 }

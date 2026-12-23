@@ -31,7 +31,7 @@ export function AssistenteAcademias({ onManual }: { onManual: () => void }) {
       <input id="ass-nome" class="input" value={nome} maxLength={C.PLACE_NAME_MAX} autocomplete="off" onInput={(e) => { setAuto(false); setNome(e.currentTarget.value); }} />
       <p class="tiny sub" style="margin-top:4px">{nome.length} de {C.PLACE_NAME_MAX} letras</p></> },
     // #79 "Definir local no mapa" também no caminho curto: opcional, com "Pular"; a localização do aparelho só no toque
-    { id: "mapa", title: "Onde fica?", sub: "Opcional: busque o endereço, use onde você está agora ou toque no mapa.", pular: !ponto && !endereco.trim(), tela: () =>
+    { id: "mapa", title: "Onde fica?", sub: "Opcional: marque o ponto ou escreva o endereço.", pular: !ponto && !endereco.trim(), tela: () =>
       <SeletorDeLocal ponto={ponto} endereco={endereco} onChange={(p, end) => { setPonto(p); setEndereco(end); }} /> },
     { id: "dias", title: "Em quais dias você vai lá?", sub: "É o lugar padrão desses dias. Se não souber, pule: dá para trocar em cada dia.", tela: () => <>
       <div class="chips">{DOW.map((x, k) => <button type="button" key={x} class="chip tall" aria-pressed={dias.includes(x as C.Dow)}

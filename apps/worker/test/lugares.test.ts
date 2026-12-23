@@ -2,7 +2,7 @@
 // mídia do aparelho (tipo errado → 415, lugar obrigatório e só da própria conta, Range) e busca de endereço (Nominatim pelo Worker).
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { call, makeEnv } from "./fakes.ts";
+import { autorizarEnvios, call, makeEnv } from "./fakes.ts";
 import { midiaAparelho } from "../src/api.ts";
 import { TRASH_MS, purgeTrash } from "../src/db.ts";
 
@@ -186,7 +186,7 @@ test("mídia: Range devolve 206 com o pedaço certo (Safari só toca vídeo assi
 });
 
 test("busca de endereço: o Worker chama o Nominatim com User-Agent genérico, filtra o resultado e limita a 1 req/s", async (t) => {
-  const env = makeEnv();
+  const env = autorizarEnvios(makeEnv());
   const calls: { url: string; ua: string }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: any) => {
     calls.push({ url: String(url), ua: init?.headers?.["User-Agent"] });
@@ -212,7 +212,7 @@ test("busca de endereço: o Worker chama o Nominatim com User-Agent genérico, f
 });
 
 test("busca de endereço: Nominatim fora do ar → 502 com mensagem para marcar no mapa", async (t) => {
-  const env = makeEnv();
+  const env = autorizarEnvios(makeEnv());
   t.mock.method(globalThis, "fetch", async () => { throw new Error("rede"); });
   const r = await call(env, "GET", "/api/geocode?q=Rua%20Augusta", { user: "ana" });
   assert.equal(r.status, 502); assert.match(r.data.error, /mapa/);
@@ -233,7 +233,7 @@ test("exportar a conta inclui lugares (com lixeira) e dias", async () => {
 });
 
 test("busca de endereço: o limite de 1 req/s é do app inteiro (contas diferentes dividem a mesma vaga)", async (t) => {
-  const env = makeEnv();
+  const env = autorizarEnvios(makeEnv());
   let n = 0;
   t.mock.method(globalThis, "fetch", async () => { n++; return new Response("[]", { status: 200 }); });
   let agora = 1_800_000_000_000;

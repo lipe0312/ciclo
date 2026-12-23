@@ -5,7 +5,7 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { COTA_PORCAO_DIA } from "@ciclo/core/porcao-ia";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
 import { interpretarComIA } from "../src/porcao-ia.ts";
 
 const HOJE = "2026-11-16";
@@ -40,7 +40,7 @@ const BOM = { itens: [{ id: "pizza", gramas: 220, faixa: [160, 300], suposicoes:
 
 test("cadeia: Workers AI quebrado → Haiku (com chave + teto) responde; cache evita nova chamada; o gasto entra no teto do mês", async () => {
   const ai = aiFalso(() => new Error("fora do ar"));
-  const env = makeEnv({ AI: ai.AI, ANTHROPIC_API_KEY: "k-ficticia", ANTHROPIC_MAX_USD: "1" });
+  const env = autorizarEnvios(makeEnv({ AI: ai.AI, ANTHROPIC_API_KEY: "k-ficticia", ANTHROPIC_MAX_USD: "1" }));
   const calls = fetchFalso({ anthropic: () => BOM });
   const u = await uid(env, "ana");
   const e = { texto: "jantei 2 fatias de pizza e frango", hoje: HOJE, hora: 20 };
@@ -66,13 +66,13 @@ test("cadeia: Workers AI quebrado → Haiku (com chave + teto) responde; cache e
 
 test("Haiku e OpenAI desligados sem chave/teto; Workers AI responde sozinho; teto do mês estourado não chama a API paga", async () => {
   const ai = aiFalso(() => JSON.stringify(BOM));
-  const env = makeEnv({ AI: ai.AI });
+  const env = autorizarEnvios(makeEnv({ AI: ai.AI }));
   const calls = fetchFalso({});
   const u = await uid(env, "ana");
   assert.equal((await interpretarComIA(env, u, { texto: "pizza", hoje: HOJE, hora: 20 })).ia, "workers-ai");
   assert.equal(calls.length, 0);
   // só OpenAI ligada, mas o mês já gastou o teto
-  const env2 = makeEnv({ AI: undefined, OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "0.5" });
+  const env2 = autorizarEnvios(makeEnv({ AI: undefined, OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "0.5" }));
   const calls2 = fetchFalso({ openai: () => BOM });
   const u2 = await uid(env2, "ana");
   env2.DB.raw.prepare("INSERT INTO cerebro_gasto (mes, usd_micro, chamadas) VALUES (?1, 500000, 1)").run(new Date().toISOString().slice(0, 7));
@@ -90,7 +90,7 @@ test("resposta maliciosa, JSON quebrado ou gramas absurdas → camada 0 (nada da
     JSON.stringify({ itens: [{ id: "arroz", gramas: 150, kcal: 5000 }] }),
   ];
   for (const r of respostas) {
-    const env = makeEnv({ AI: aiFalso(() => r).AI });
+    const env = autorizarEnvios(makeEnv({ AI: aiFalso(() => r).AI }));
     fetchFalso({});
     const u = await uid(env, "ana");
     const i = await interpretarComIA(env, u, { texto: "almocei arroz e frango", hoje: HOJE, hora: 12 });
@@ -103,7 +103,7 @@ test("resposta maliciosa, JSON quebrado ou gramas absurdas → camada 0 (nada da
 
 test("cota diária por conta: passou do teto, só a camada 0 (sem chamar a IA)", async () => {
   const ai = aiFalso(() => JSON.stringify({ itens: [{ id: "arroz", gramas: 150 }] }));
-  const env = makeEnv({ AI: ai.AI });
+  const env = autorizarEnvios(makeEnv({ AI: ai.AI }));
   fetchFalso({});
   const u = await uid(env, "ana");
   for (let k = 0; k < COTA_PORCAO_DIA; k++) assert.equal((await interpretarComIA(env, u, { texto: `${k + 1} colheres de arroz`, hoje: HOJE, hora: 12 })).ia, "workers-ai");
@@ -112,7 +112,7 @@ test("cota diária por conta: passou do teto, só a camada 0 (sem chamar a IA)",
 });
 
 test("porção pessoal: corrigir uma vez muda a próxima estimativa, sem IA; isolada por conta (falha sem o filtro de user_id)", async () => {
-  const env = makeEnv({ AI: undefined });
+  const env = autorizarEnvios(makeEnv({ AI: undefined }));
   const a = await uid(env, "ana"), b = await uid(env, "bia");
   const e = { texto: "almocei um prato de arroz", hoje: HOJE, hora: 12 };
   const g = async (u: string) => (await interpretarComIA(env, u, e)).refeicoes[0].itens.find((x) => x.key === "arroz")!.g;
@@ -134,7 +134,7 @@ test("porção pessoal: corrigir uma vez muda a próxima estimativa, sem IA; iso
 });
 
 test("aprende com os pares texto → itens finais do food_log (2 confirmações) e nunca passa por cima da correção", async () => {
-  const env = makeEnv({ AI: undefined });
+  const env = autorizarEnvios(makeEnv({ AI: undefined }));
   const u = await uid(env, "ana");
   const ins = env.DB.raw.prepare(`INSERT INTO food_log (user_id, id, date, raw_text, meal, items, kcal, protein, source, created_at) VALUES (?1, ?2, ?3, ?4, 'almoco', ?5, 300, 6, 'claude', ?6)`);
   ins.run(u, "f1", HOJE, "um prato de arroz", JSON.stringify([{ key: "arroz", g: 230, kcal: 294, prot: 5.8 }]), Date.now());
@@ -148,7 +148,7 @@ test("aprende com os pares texto → itens finais do food_log (2 confirmações)
 });
 
 test("modo sombra grava só a comparação (etiquetas e ids), nunca o texto cru", async () => {
-  const env = makeEnv({ AI: aiFalso(() => JSON.stringify({ itens: [{ id: "suco", gramas: 350 }, { id: "pizza", gramas: 110 }] })).AI });
+  const env = autorizarEnvios(makeEnv({ AI: aiFalso(() => JSON.stringify({ itens: [{ id: "suco", gramas: 350 }, { id: "pizza", gramas: 110 }] })).AI }));
   fetchFalso({});
   const u = await uid(env, "ana");
   await interpretarComIA(env, u, { texto: "suco de uva Maratá e 1 fatia de pizza da Joana", hoje: HOJE, hora: 20 });
@@ -160,7 +160,7 @@ test("modo sombra grava só a comparação (etiquetas e ids), nunca o texto cru"
 });
 
 test("Open Food Facts: só o nome do alimento sai, com cache; TACO vem antes", async () => {
-  const env = makeEnv({ AI: aiFalso(() => JSON.stringify({ itens: [{ id: "off:7891234567890", gramas: 200 }] })).AI });
+  const env = autorizarEnvios(makeEnv({ AI: aiFalso(() => JSON.stringify({ itens: [{ id: "off:7891234567890", gramas: 200 }] })).AI }));
   const calls = fetchFalso({ off: () => ({ products: [{ code: "7891234567890", product_name: "Bebida láctea fictícia", nutriments: { "energy-kcal_100g": 80, proteins_100g: 3 } }] }) });
   const u = await uid(env, "ana");
   const i = await interpretarComIA(env, u, { texto: "tomei um zorblax", hoje: HOJE, hora: 9 });
@@ -175,7 +175,7 @@ test("Open Food Facts: só o nome do alimento sai, com cache; TACO vem antes", a
 });
 
 test("MCP: item acima do teto pede prévia mesmo com 'nunca'; pizza, lasanha e strogonoff reconhecidos; frango sem número = 1", async () => {
-  const env = makeEnv({ AI: undefined });
+  const env = autorizarEnvios(makeEnv({ AI: undefined }));
   const c = (m: string, p: string, body?: unknown) => call(env, m, p, { user: "ana", body });
   const tok = (await c("POST", "/api/account/tokens", { label: "teste" })).data.token as string;
   await c("PATCH", "/api/home/preferencias", { comidaAprovacao: "nunca" });

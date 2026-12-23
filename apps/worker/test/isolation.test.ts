@@ -6,7 +6,7 @@ import { EQUIPMENT } from "@ciclo/core";
 import { ORFAOS, reconciliarOrfaos, routeSignatures } from "../src/api.ts";
 import { newMcpToken } from "../src/auth.ts";
 import { toolNames } from "../src/mcp.ts";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
 import { ORIGEM, contaPorConvite, dono, entrar, envConta } from "./conta-helpers.ts";
 import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { ROTAS_ADMIN, ROTAS_SO_ADMIN } from "@ciclo/core";
@@ -183,6 +183,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/gyms", () => a("GET", "/api/gyms")],
     ["PUT /api/gyms/:id", () => a("PUT", "/api/gyms/acad1", { name: "A2", equipment: ["halteres"] })],
     ["DELETE /api/gyms/:id", () => a("DELETE", `/api/gyms/${B.lug}`), 404],
+    ["GET /api/terceiros", () => a("GET", "/api/terceiros")], // #625
     ["GET /api/geocode", () => a("GET", "/api/geocode?q=Avenida%20Paulista")],
     ["PUT /api/checkin/:date", () => a("PUT", `/api/checkin/${D}`, { sleepH: 5, energy: 1, soreness: 0, stress: 1, food: 1 })],
     ["PUT /api/attendance/:date", () => a("PUT", `/api/attendance/${D}`, { status: "fui" })],
@@ -398,14 +399,14 @@ test("#350 reconciliar o órfão de uma conta não apaga o arquivo com linha de 
 test("conta A não lê nem altera dados da conta B (usuários de dev, todas as rotas e ferramentas)", async (t) => {
   t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`)); // #108 o `today` do aparelho tem de bater com o relógio
   t.mock.method(globalThis, "fetch", async () => new Response("[]", { status: 200 })); // Nominatim (busca de endereço) não sai da máquina
-  await matriz(makeEnv(), "ana", "bia");
+  await matriz(autorizarEnvios(makeEnv()), "ana", "bia");
 });
 
 // "Sair de todos" fica fora da matriz (derrubaria a A no meio); o isolamento dele está em conta.test.ts.
 test("#54 duas contas criadas por convite (passkey + cookie) não veem nem alteram os dados uma da outra (rotas e MCP)", async (t) => {
   t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`));
   t.mock.method(globalThis, "fetch", async () => new Response("[]", { status: 200 }));
-  const env = envConta();
+  const env = autorizarEnvios(envConta());
   const d = await dono(env);
   const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia", "RS256");
@@ -416,7 +417,7 @@ test("#54 duas contas criadas por convite (passkey + cookie) não veem nem alter
 test("#169 matriz no staging (ENVIRONMENT=staging): a rota do espelho entra e a A não-dona recebe 403", async (t) => {
   t.mock.method(Date, "now", () => Date.parse(`${D}T15:00:00Z`));
   t.mock.method(globalThis, "fetch", async () => new Response("[]", { status: 200 }));
-  const env = envConta({ ENVIRONMENT: "staging", AUTH_PEPPER: "p".repeat(32) });
+  const env = autorizarEnvios(envConta({ ENVIRONMENT: "staging", AUTH_PEPPER: "p".repeat(32) }));
   const d = await dono(env);
   const bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia");

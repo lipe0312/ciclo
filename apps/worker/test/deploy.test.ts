@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { routeSignatures } from "../src/api.ts";
 import { toolNames } from "../src/mcp.ts";
 import { USER_TABLES } from "../src/db.ts";
+import { CATALOGO } from "@ciclo/core/consentimento";
 import { call, makeEnv, mcp } from "./fakes.ts";
 // script JS (sem tipos): a mesma checagem roda no `npm run deploy`
 import { LIMITES_BORDA, limitesBordaProblems, readMigrations, readWrangler, secretProblems, staticProblems, stagingProblems } from "../../../scripts/predeploy.mjs";
@@ -21,7 +22,7 @@ test("config de produção: sem variável de dev, sem preview, bindings e migrat
   assert.deepEqual(gatilho, [], "BEGIN de gatilho não é transação");
 });
 
-test("CSP do app: só 'self', os tiles do OSM (ADR-0010) e o Turnstile (ADR-0012); sem inline/eval nem outros terceiros", () => {
+test("CSP do app: só 'self', o Turnstile (ADR-0012) e, só com o item em vigor, os tiles do OSM (ADR-0010, #625); sem inline/eval nem outros terceiros", () => {
   const h = readFileSync(new URL("../../web/public/_headers", import.meta.url), "utf8");
   const csp = /Content-Security-Policy: (.+)/.exec(h)![1];
   const dir = Object.fromEntries(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
@@ -31,7 +32,8 @@ test("CSP do app: só 'self', os tiles do OSM (ADR-0010) e o Turnstile (ADR-0012
   assert.deepEqual(dir["frame-ancestors"], ["'none'"]);
   assert.deepEqual(dir["object-src"], ["'none'"]);
   const hosts = csp.match(/https?:\/\/[^\s;]+/g) ?? [];
-  assert.deepEqual([...new Set(hosts)].sort(), ["https://challenges.cloudflare.com", "https://tile.openstreetmap.org"]);
+  // #625 falha fechada também na CSP: quem puser transferencia_osm em vigor precisa devolver o host dos tiles ao img-src
+  assert.deepEqual([...new Set(hosts)].sort(), ["https://challenges.cloudflare.com", ...(CATALOGO.transferencia_osm.vigente ? ["https://tile.openstreetmap.org"] : [])]);
   assert.ok(!/unsafe-eval|\*/.test(csp));
   assert.match(h, /Strict-Transport-Security/); assert.match(h, /Permissions-Policy/);
   const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");

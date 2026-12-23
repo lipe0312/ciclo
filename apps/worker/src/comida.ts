@@ -6,6 +6,7 @@ import type { AuthUser, Env } from "./env.ts";
 import { HttpError, date, id, json, num, oneOf, readJson, str } from "./http.ts";
 import { limpador } from "./texto-livre.ts";
 import { devolverTranscricao, reservarTranscricao } from "./limites.ts";
+import { exigirEnvio, iaDaCloudflare } from "./terceiros.ts";
 import { getProfile, saveProfile } from "./db.ts";
 import { MEDIDAS_IDS, PRATO_BY_KEY } from "@ciclo/core/porcoes";
 import { MAX_PORCOES_PESSOAIS, porcoesPessoais, salvarPorcao } from "./porcao-ia.ts";
@@ -356,10 +357,11 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
   });
 
   // ---- voz: Whisper (Workers AI). Erros tipados: o app mostra o motivo e cai para o navegador. ----
-  on("POST", "/api/transcribe", async (req, env) => {
+  on("POST", "/api/transcribe", async (req, env, _p, u) => {
     const len = Number(req.headers.get("Content-Length") ?? "0");
     if (len > MAX_AUDIO) throw new HttpError(413, "áudio grande demais (máx. 4 MB, ~2 min)", "audio_grande");
     if (!env.AI) throw new HttpError(501, "transcrição no servidor desativada", "sem_servidor");
+    await exigirEnvio(env, u.id, { recurso: "voz", operador: "cloudflare" }); // #625 antes de ler o áudio e de reservar a cota
     const mime = (req.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
     if (!(AUDIO_TYPES as readonly string[]).includes(mime)) throw new HttpError(415, `use áudio (${AUDIO_TYPES.map((t) => t.slice(6)).join(", ")})`, "tipo_invalido");
     const buf = await readLimited(req, MAX_AUDIO);
@@ -370,7 +372,7 @@ export function registerComida(on: (method: string, path: string, h: Handler) =>
     // #350 reserva atômica da escrita antes do provedor (trava de 95%, mesma regra do upload); falha do provedor devolve a vaga
     const dia = await reservarTranscricao(env);
     try {
-      const out = (await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: btoa(bin), language: "pt", task: "transcribe" })) as { text?: string };
+      const out = (await iaDaCloudflare(env, u.id, "voz", "@cf/openai/whisper-large-v3-turbo", { audio: btoa(bin), language: "pt", task: "transcribe" })) as { text?: string };
       text = (out.text ?? "").trim();
     } catch (e) {
       console.error("transcribe", e instanceof Error ? e.name : "erro"); // sem o conteúdo do áudio nem do texto

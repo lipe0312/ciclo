@@ -14,6 +14,7 @@ import { PassoAPasso } from "./passos.tsx";
 import { AssistenteAcademias } from "./assistente.tsx";
 import { assistenteVisto } from "../../lib/mini-assistente/index.tsx";
 import { Mapa, linkMapa } from "./mapa.tsx";
+import { useEnvio } from "../../lib/autorizacao/aviso.tsx";
 import { PaginaAparelho } from "./aparelho.tsx";
 import { OfertaRefazer, antesDoPrimeiro } from "./refazer.tsx";
 import "./academias.css";
@@ -64,7 +65,7 @@ function BotaoLocal({ g, temPonto }: { g: Gym; temPonto: boolean }) {
 
 // ---------- lista ----------
 function Lista() {
-  const vazia = S.gyms.length === 0;
+  const vazia = S.gyms.length === 0, comMapa = useEnvio("mapa")?.estado === "ok"; // #625 o link leva o ponto ao OpenStreetMap
   return <>
     <div class="row between start"><div><p class="kicker">Onde você treina</p><h1 style="margin-bottom:14px">Academias</h1></div>
       {!vazia && <Botao v="pri" href={href("academias", ["novo"])}><Icon id="plus" />Novo lugar</Botao>}</div>
@@ -75,7 +76,7 @@ function Lista() {
         <Linha alta href={href("academias", [g.id])} icone="gym" titulo={g.name}
           sub={<>{kindNm(g.kind)} · {g.equipment.length} aparelho(s){d ? ` · ${d}` : ""}<br />{g.address || (ponto ? "Ponto marcado no mapa" : "Sem endereço")}</>} />
         <div class="lug-card-a">
-          {ponto && <Botao v="texto" href={linkMapa(ponto)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${g.name} no mapa (nova aba)`}><Icon id="target" />Mapa</Botao>}
+          {ponto && comMapa && <Botao v="texto" href={linkMapa(ponto)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${g.name} no mapa (nova aba)`}><Icon id="target" />Mapa</Botao>}
           <BotaoLocal g={g} temPonto={!!ponto} /></div>
       </Cartao>;
     })}</ul>
@@ -86,6 +87,7 @@ function Lista() {
 function Lugar({ g }: { g: Gym }) {
   const ponto = g.lat != null && g.lng != null ? { lat: g.lat, lng: g.lng } : null, d = dias(g.id);
   const eqs = C.EQUIPMENT.filter((e) => g.equipment.includes(e.id));
+  const comMapa = useEnvio("mapa")?.estado === "ok"; // #625
   return <>
     <div class="row between start lug-cab">
       <div class="lug-tit"><p class="kicker">{kindNm(g.kind)}</p><h1>{g.name}</h1>
@@ -93,7 +95,7 @@ function Lugar({ g }: { g: Gym }) {
       <Botao href={href("academias", [g.id, "editar"])}><Icon id="edit" />Editar</Botao></div>
     <OfertaRefazer gymId={g.id} nome={g.name} />
     <div class={`lug-grade${ponto ? (eqs.length >= 5 ? "" : " compacta") : " sem-mapa"}`}>
-      <Painel cls="lug-a-mapa" titulo="No mapa" acoes={ponto ? <><Botao href={linkMapa(ponto)} target="_blank" rel="noopener noreferrer"><Icon id="target" />Abrir no OpenStreetMap</Botao><BotaoLocal g={g} temPonto /></> : <BotaoLocal g={g} temPonto={false} />}>
+      <Painel cls="lug-a-mapa" titulo="No mapa" acoes={ponto ? <>{comMapa && <Botao href={linkMapa(ponto)} target="_blank" rel="noopener noreferrer"><Icon id="target" />Abrir no OpenStreetMap</Botao>}<BotaoLocal g={g} temPonto /></> : <BotaoLocal g={g} temPonto={false} />}>
         {ponto ? <Mapa ponto={ponto} rotulo={`Mapa com a localização de ${g.name}`} /> : <p class="small sub">Sem ponto marcado no mapa.</p>}</Painel>
       <Painel cls="lug-a-rotina" titulo="Rotina">
         <dl class="refs"><div><dt>Dias</dt><dd>{d || "—"}</dd></div><div><dt>Lota</dt><dd>{g.busyHours.length ? g.busyHours.map((h) => h.replace("-", "–") + "h").join(", ") : "—"}</dd></div></dl></Painel>

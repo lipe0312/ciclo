@@ -70,6 +70,9 @@ export async function sendInbox(text: string, promptId?: string): Promise<any | 
   const m: any = { id: uid(), created_at: Date.now(), text, action: preset?.action ?? cls.action, tier: S.ui.tierOverride ?? preset?.tier ?? cls.tier, status: "pendente" };
   S.inbox.unshift(m); S.ui.inboxDraft = ""; S.ui.tierOverride = null; commit();
   if (SERVER) {
+    // #625 ajuste de treino pode ir a uma IA: o servidor diz qual (a chave da pessoa vence a do app). "Agora não" não perde o pedido
+    if (C.escolherCerebro({ acao: m.action, texto: text, openai: { ligado: true } })[0] === "openai-api")
+      await import("../../lib/autorizacao/aviso.tsx").then((a) => a.garantirEnvio("pedido_treino")).catch(() => null);
     // #66: a regra (ou a API paga, se ligada) pode responder na hora; senão fica na fila para a rotina/conexão
     const r = await send<{ id: string; status?: string; response?: string; change?: unknown; cerebro?: string }>("POST", "/api/inbox", { text, promptId, tier: m.tier, date: today }).catch(() => null);
     if (r) m.id = r.id;

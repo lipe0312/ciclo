@@ -25,7 +25,7 @@ import { lerTreinoDoDia } from "./semana.ts";
 import { mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { chamarProvedor, comChaveDoUsuario } from "./chaves.ts";
 import { subirVersao } from "./versao.ts";
-import { consentiuEnvioIa } from "./consent.ts";
+import { podeEnviar } from "./terceiros.ts";
 import { foraDeRevisao } from "./conta-revisao.ts";
 
 // ---------- ferramentas (as do MCP, pelo papel no Chat) ----------
@@ -144,11 +144,16 @@ export async function responderComChave(env: Env, uid: string, provedor: Provedo
   const propostas: PropostaOut[] = [];
   let final = "";
   for (let rodada = 0; rodada < CHAT_IA.rodadasMax; rodada++) {
-    // #565 a marca pode chegar no meio (lote da rotina já montado, ou entre rodadas do mesmo pedido): nada mais vai à IA
-    if (!(await env.DB.prepare(`SELECT ${foraDeRevisao("?1")} AS x`).bind(uid).first<{ x: number }>())?.x) return { ok: false, motivo: "falhou", texto: motivoChat("falhou") };
+    // #565 #625 a marca de revisão ou a revogação podem chegar no meio (lote da rotina já montado, ou entre rodadas): nada mais vai à IA
+    const d = await podeEnviar(env, uid, { recurso: "ia_propria", operador: provedor });
+    if (!d.ok) {
+      const motivo = d.motivo === "conta" ? "falhou" : "sem_autorizacao";
+      if (!propostas.length) return { ok: false, motivo, texto: motivoChat(motivo) };
+      break;
+    }
     const r = await comChaveDoUsuario(env, uid, provedor, (modelo) => custoEstimadoChat(provedor, modelo, turnos), async (k) => {
       const ped = montarPedido(provedor, { chave: k.chave, modelo: k.modelo, esforco: k.esforco, sistema: SISTEMA_CHAT, turnos, ferramentas: ferramentasChat() });
-      const res = await chamarProvedor(ped.url, { method: "POST", headers: ped.headers, body: JSON.stringify(ped.body) });
+      const res = await chamarProvedor(env, uid, ped.url, { method: "POST", headers: ped.headers, body: JSON.stringify(ped.body) });
       if (!res.ok) return null;
       const resp = lerResposta(provedor, res.json);
       if (!resp) return null;
@@ -388,7 +393,7 @@ async function responderPedido(env: Env, uid: string, provedor: ProvedorIa, pedi
   r.texto = (await limpador(env, uid)).ia(r.texto); // #231
   // pedido real da pessoa sem resposta (teto, limite, pausada, sem chave, cofre, falha): continua pendente para o conector/rotina do Claude.
   // pedido criado pela própria rotina: no teto/limite fica a mensagem fixa (a pessoa vê por que não rodou); falha de rede: pendente
-  if (!r.ok && (real || r.motivo === "falhou")) return r.motivo;
+  if (!r.ok && (real || r.motivo === "falhou" || r.motivo === "sem_autorizacao")) return r.motivo;
   const change = r.ok && r.propostas.length ? { propostas: r.propostas } : null;
   await env.DB.prepare("UPDATE inbox SET status = 'respondido', response = ?3, change = ?4, answered_at = ?5 WHERE user_id = ?1 AND id = ?2 AND status = 'pendente'")
     .bind(uid, pedidoId, r.texto.slice(0, 1200), change ? JSON.stringify(change) : null, Date.now()).run();
@@ -405,9 +410,9 @@ export async function rodarRotinas(env: Env, agora = Date.now(), max = 25): Prom
   for (const r of results) {
     const dia = rotinaDevida({ rotina: r.rotina, hora: r.hora, ultimaDia: r.ultima_dia }, agora);
     if (!dia) continue;
-    // #375 sem o consentimento de saúde e de transferência (na versão vigente) o dado não vai ao provedor: a rotina nem marca o dia
-    // (o pedido real fica pendente; quando a pessoa aceitar, roda). Atrás do mesmo interruptor do catálogo: desligado, nada muda.
-    if (!(await consentiuEnvioIa(env, r.user_id))) continue;
+    // #375 #625 sem a autorização (na versão vigente, não revogada) o dado não vai ao provedor: a rotina nem marca o dia
+    // (o pedido real fica pendente; quando a pessoa aceitar, roda). Pela porta única (terceiros.ts).
+    if (!(await podeEnviar(env, r.user_id, { recurso: "ia_propria", operador: r.provedor })).ok) continue;
     // marca antes (atômico): duas passadas juntas não rodam a mesma rotina duas vezes
     const marca = await env.DB.prepare("UPDATE rotina_chat SET ultima_dia = ?3 WHERE user_id = ?1 AND rotina = ?2 AND ligada = 1 AND (ultima_dia IS NULL OR ultima_dia < ?3) RETURNING rotina").bind(r.user_id, r.rotina, dia).first();
     if (!marca) continue;

@@ -104,7 +104,8 @@ test("publicado: as quatro telas mostram versão, o resumo de 5 linhas e o texto
   publicar();
   for (const [screen, parts, id] of [["termos", [], "termos"], ["privacidade", [], "privacidade"], ["termos", ["saude"], "saude"], ["termos", ["medicao"], "medicao"]] as const) {
     const r = await tela(screen, [...parts]), t = texto(r);
-    assert.match(t, /Versão de 22 de dezembro de 2026/, id);
+    const dia = Number(M.TEXTOS_LEGAIS.find((x: any) => x.doc === id)!.versao.slice(8));
+    assert.ok(t.includes(`Versão de ${dia} de dezembro de 2026`), `${id}: ${t.slice(0, 200)}`);
     assert.ok(t.includes("Em 5 linhas"), id);
     for (const l of doc(id).resumo) assert.ok(t.includes(plano(l)), `${id}: resumo sem ${plano(l)}`);
     for (const x of trechos(doc(id))) assert.ok(t.includes(x), `${id}: falta "${x}"`);

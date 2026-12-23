@@ -10,7 +10,8 @@ import { LEGAIS } from "../../../docs/legal/gerado/textos.gerado.ts";
 // publicar muda a situação no texto (e por isso o hash): aqui só a situação, com o mesmo hash
 const gerados = LEGAIS.map((g) => ({ ...g, situacao: "Publicado" }));
 const publicados = TEXTOS_LEGAIS.map((t) => ({ ...t, publicadoEm: "2027-01-05", situacao: "Publicado" }));
-const novas = { termos: "2026-12-22", privacidade: "2026-12-22" };
+const versaoDe = (d: string) => TEXTOS_LEGAIS.find((t) => t.doc === d)!.versao; // a versão da tabela: revisar um texto não quebra o teste
+const novas = { termos: versaoDe("termos"), privacidade: versaoDe("privacidade") };
 const DOCS = ["termos", "privacidade", "saude", "medicao"] as const;
 
 test("hoje (rascunho): Termos e Privacidade são os de 2026-11-14; Aviso de saúde e Medição ainda não têm texto em vigor", () => {
@@ -25,8 +26,8 @@ test("hoje (rascunho): Termos e Privacidade são os de 2026-11-14; Aviso de saú
 test("publicado: passa a valer o texto gerado, e o antigo continua legível", () => {
   const f = { textos: publicados, versoes: novas, gerados };
   for (const d of DOCS) {
-    assert.equal(versaoEmVigor(d, f), "2026-12-22", d);
-    assert.equal(fonteDoTexto(d, "2026-12-22", f), "gerado", d);
+    assert.equal(versaoEmVigor(d, f), versaoDe(d), d);
+    assert.equal(fonteDoTexto(d, versaoDe(d), f), "gerado", d);
   }
   assert.equal(fonteDoTexto("termos", "2026-11-14", f), "antigo");
   assert.equal(fonteDoTexto("privacidade", "2026-11-14", f), "antigo");
@@ -44,8 +45,8 @@ test("rascunho novo depois de publicar: vale a publicada arquivada, e o rascunho
   const assinados = Object.fromEntries(arquivados.map((a) => [`${a.id}@${a.versao}`, a.hash]));
   const f = { textos: rascunho, arquivados, assinados, versoes: novas, gerados };
   for (const d of DOCS) {
-    assert.equal(versaoEmVigor(d, f), "2026-12-22", d);
-    assert.equal(fonteDoTexto(d, "2026-12-22", f), "arquivo", d);
+    assert.equal(versaoEmVigor(d, f), versaoDe(d), d);
+    assert.equal(fonteDoTexto(d, versaoDe(d), f), "arquivo", d);
     assert.equal(fonteDoTexto(d, "2027-03-01", f), null, d);
   }
 });

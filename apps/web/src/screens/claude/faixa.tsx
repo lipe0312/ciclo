@@ -1,6 +1,7 @@
 // #134 → #507 Pedidos da rotina, à parte da conversa: um Painel recolhido no topo ("2 pedidos na rotina" + Ver). Aberto, cada
 // pedido é uma Linha com a IA de destino, a hora e o status escrito; a resposta vem no balão do Chat e, embaixo, Abrir /
 // Aplicar / Cancelar (um só principal no cartão: acoesDaFaixa no core). O status honesto da fila fica aqui dentro. Sem pedidos, nada.
+import { Autorizar } from "../../lib/autorizacao/aviso.tsx";
 import { useState } from "preact/hooks";
 import * as CH from "@ciclo/core/chat";
 import { S } from "../../lib/store/index.ts";
@@ -71,6 +72,7 @@ export function FaixaPedidos({ ia }: { ia: CH.IaDoCaminho | null }) {
       onClick={() => setAberta(!aberta)}>{aberta ? "Esconder" : "Ver"}<Icon id="arrow" cls="ch-seta" /></Botao>}>
     {aberta && <div id="ch-faixa-lista" class="ch-faixa-corpo">
       <StatusFila info={info} />
+      <Autorizar pedido="pedido_treino" />{/* #625 quem disse "agora não" à IA do ajuste */}
       <ul class="ch-pedidos">{lista.map((m, i) => <Pedido key={m.id} m={m} ia={ia} acoes={acoes[i]} />)}</ul>
     </div>}
   </Painel>;

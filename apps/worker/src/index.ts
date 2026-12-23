@@ -22,12 +22,18 @@ import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 import { rodarUso } from "./uso.ts";
 import { barreiraDaConta } from "./conta-revisao.ts";
+import { podeEnviar } from "./terceiros.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "GET /api/account/consents", "POST /api/account/consent", "POST /api/account/consent/revogar", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
 // #287 o cliente MCP/conector mostra o `error`: texto fixo e claro (só administra; conecte com a conta de treino), sem dado da conta
 const contaAdmin = () => json({ error: MSG_IA_CONTA_ADMIN, code: "conta_admin" }, 403);
 const unauthorized = (req: Request) => json({ error: "não autorizado" }, 401, { "WWW-Authenticate": wwwAuthenticate(new URL(req.url).origin) });
+
+/** #625 O assistente conectado lê e grava os dados da conta: com o item em vigor, só com o aceite (revogar vale na chamada seguinte). */
+const assistenteSemAceite = async (env: Env, uid: string): Promise<Response | null> =>
+  (await podeEnviar(env, uid, { recurso: "ia_propria", operador: "assistente" })).ok ? null
+    : json({ error: "autorize no app do Ciclo, em Perfil → Sua IA, o envio dos seus dados à sua IA", code: "sem_autorizacao" }, 403);
 
 export default {
   async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -55,6 +61,8 @@ export default {
       const revisao = barreiraDaConta(u); // #565
       if (revisao) return revisao;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de usar pela sua IA", code: "aceite" }, 403); // #62
+      const semAceite = await assistenteSemAceite(env, u.id);
+      if (semAceite) return semAceite;
       return handleMcp(req, env, u, ctx);
     }
 
@@ -67,6 +75,8 @@ export default {
       if (revisao) return revisao;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app", code: "aceite" }, 403); // #62
       if (!podeEscrever(u.escopo)) return json({ error: "esta conexão só tem o escopo ler" }, 403, { "WWW-Authenticate": `Bearer error="insufficient_scope", scope="ler escrever"` }); // #81
+      const semAceite = await assistenteSemAceite(env, u.id); // #625 a mesma trava do /mcp
+      if (semAceite) return semAceite;
       try {
         const wait = await hitRateLimit(env, u.id, "upload", Date.now(), false); // #202/#285 soma na estimativa no batch do upload aceito
         if (wait) return json({ error: "muitas requisições; tente de novo em instantes" }, 429, { "Retry-After": String(wait) });

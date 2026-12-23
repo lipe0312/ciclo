@@ -53,11 +53,11 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 
 | Caso | Risco | Cláusula | O app faz hoje (arquivo) | Lacuna |
 |---|---|---|---|---|
-| IA conectada (assistente) | lê e altera dados; dado sai do país | T7; P4, P5 | OAuth mostra os escopos antes do Face ID (`worker/oauth.ts`); revogar em Conta | **Não há tela de autorização de transferência para IA** (`transferencia_ia` existe no core, desligada): **#625**. P5 promete essa autorização |
-| IA com chave do controlador | dado vai ao provedor sem a pessoa escolher | P4, P5; T7 | Porção: **Workers AI (sem chave, basta o binding)**, Anthropic ou OpenAI (`worker/porcao-ia.ts`), pelo Chat ou assistente (`worker/mcp-comida.ts`); pedidos de treino: OpenAI (`worker/cerebro.ts`). **Não conferem o aceite** (só as rotinas, `worker/consent.ts` `consentiuEnvioIa`) | **#625**: conferir o aceite em todo caminho, inclusive Workers AI. Só tirar as chaves não basta |
+| IA conectada (assistente) | lê e altera dados; dado sai do país | T7; P4, P5 | OAuth mostra os escopos antes do Face ID (`worker/oauth.ts`); revogar em Conta. Com `transferencia_ia` em vigor, `/mcp`, Chat, rotina e chave exigem o aceite (#625, `worker/terceiros.ts`) | Pôr `transferencia_ia` em vigor (publicação dos textos) |
+| IA com chave do controlador | dado vai ao provedor sem a pessoa escolher | P4, P5; T7 | #625: porção (inclusive Workers AI) e pedidos de treino só com o aceite daquele operador (`transferencia_app_openai`, `_anthropic`, `_cloudflare`); em rascunho, o recurso fica desligado e o registro manual segue | Publicar o texto do item; países a confirmar |
 | Chave própria e custos | cobrança inesperada; chave vazada | T7 | Chave cifrada, teto e estimativa (`worker/chaves.ts`) | Estimativa pode divergir da fatura |
 | Chave grátis (Gemini, OpenRouter) | provedor usa dado de saúde | P4 | Avisa ao cadastrar (`core/chaves.ts` `avisoChaveGratis`) | Fora do controle do app |
-| Open Food Facts, mapa e voz | texto, IP ou áudio a terceiro | P4, P5 | Nome do alimento sem filtro (`worker/porcao-ia.ts` `buscarAlimento`); mapa (`web/screens/academias/mapa.tsx`); voz do navegador (`web/lib/voz/index.tsx`); Whisper desligado (`wrangler.jsonc`) | Sem autorização antes do uso: **#625**, que precisa **incluir a voz do navegador** (hoje a issue cita IA, Open Food Facts e mapa). Países a confirmar |
+| Open Food Facts, mapa e voz | texto, IP ou áudio a terceiro | P4, P5 | #625: servidor e tela só enviam com o aceite (`transferencia_off`, `transferencia_osm`, `transferencia_voz_navegador`, `transferencia_voz_cloudflare`); em rascunho, desligados | Nome do alimento sem filtro de identificador (`worker/porcao-ia.ts`); países a confirmar |
 
 ## 5. Fim da relação, representação e disputa
 
@@ -75,7 +75,7 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 ## 6. O que ainda impede publicar
 
 1. Funções: **#378**, **#483** (sem os passos de dores e de corpo no nível agregado: a issue ainda os lista), **#565**, **#616** a **#622**, **#626**, **#633** (textos gerados nas telas legais e frase aceita por versão). A contagem dos Primeiros passos e a origem da semana **ainda não são emitidas** pelo app (#483): os textos já as descrevem.
-2. **#625**: nenhum envio a provedor de IA (inclusive Workers AI), Open Food Facts ou mapa sem o aceite daquele operador; incluir a voz do navegador.
+2. **#625** (no código): nenhum envio a provedor de IA (inclusive Workers AI), Open Food Facts, mapa ou voz sem o aceite daquele operador. Falta revisar o texto dos itens novos (IA do app e ditado, um por operador) e criar a tela de pedido do Open Food Facts e da porção pela IA.
 3. Pôr em vigor, em telas e caixas próprias: `aviso_saude`, `saude_dados` e `transferencia_internacional`; `medicao_detalhada` como opcional. Enquanto a saúde for aceita junto dos Termos, **não publicar**.
 4. Procedimento de suspensão por abuso (os Termos, item 10, prometem) e de aviso de conta parada (**sem issue**). No runbook (**#623**): na revisão de idade, decidir em até 7 dias da abertura e só apagar depois deles, sem cópia pendente. Nos outros casos de acesso encerrado, a pessoa tem 7 dias para pedir cópia, e a cópia pedida precisa ser **entregue antes de abrir a eliminação** (o executor automático não sabe disso).
 5. Medição padrão (checklist itens 1 e 2): "iniciar" e "concluir treino" ficam ligados ao código do dia por legítimo interesse, e o art. 11 não prevê essa base para dado de saúde; docs/15 §6.5 pedia aceite. Passar para a detalhada ou contar sem código, e **fazer a avaliação de legítimo interesse (LIA)** antes de publicar.
