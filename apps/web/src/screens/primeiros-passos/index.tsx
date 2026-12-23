@@ -39,7 +39,7 @@ import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { Escolha, GrupoEscolha } from "../../lib/ui/escolha.tsx";
 import { TopoPassos } from "../../lib/ui/topo-passos.tsx";
 import { DiasAneis } from "../../lib/aneis/dias-aneis.tsx";
-import { CenaDaVez, Reacao, ReacaoCurta, VARIAS, carregarCenas, chaveDaReacao, cenasDaIda, focarTitulo, manterAVista } from "./ritmo.tsx";
+import { CenaDaVez, Reacao, ReacaoCurta, VARIAS, carregarCenas, chaveDaReacao, cenasDaIda, focarTitulo, manterAVista, mostrarIdade } from "./ritmo.tsx";
 import { RITMO_PECA } from "../../lib/ritmo-pp.ts";
 import "./pp.css";
 
@@ -341,6 +341,9 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   const menor = ehMenor(n), fora = menor || (txt.trim() !== "" && !(Number.isFinite(n) && n >= lo && n <= hi));
   // com 2 dígitos já é a idade inteira; com 1 ("2" de "25"), só depois de sair do campo
   const confirmar = SERVER && menor && n >= 1 && (saiu || txt.trim().length >= 2);
+  // #659 a pergunta abriu com o campo em uso: os botões dela não ficam atrás do rodapé (reabrir o passo não rola)
+  const abriu = useRef(confirmar);
+  useEffect(() => { if (confirmar && !abriu.current) mostrarIdade(campo.current); abriu.current = confirmar; }, [confirmar]);
   const onInput = (e: Event) => {
     const t = (e.currentTarget as HTMLInputElement).value; setTxt(t); setSaiu(false);
     const x = Number(t.replace(",", "."));
@@ -354,7 +357,7 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   };
   const corrigir = () => { setTxt(""); idadePendente.txt = ""; setSaiu(false); campo.current?.focus?.(); };
   return <><div class="pp-num"><label class="pp-rot" for={`pp-${k}`}>{rotulo}</label>
-    <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => { setSaiu(true); marcar(); }} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
+    <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => { setSaiu(true); marcar(); if (confirmar) mostrarIdade(campo.current); }} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
       <span class="sub">{unidade}</span></span>
     {fora && <p id={`pp-${k}-e`} class="small pp-num-e" role="alert">{menor ? `O Ciclo é só para maiores de ${C.IDADE_MINIMA}.` : `Use de ${lo} a ${hi} ${unidade}.`}</p>}</div>
     {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) }, confirmado: true })
@@ -580,8 +583,11 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   const ir = (p: string) => { setCena(null); void salvarPasso(id); go(href("primeiros-passos", [p])); };
   const anterior = C.passoAnterior(S.profile, ctxPP(), id);
   const seguirCena = (qual: C.CenaPP) => setCena((c) => (c?.fila[0] !== qual ? c : c.fila.length > 1 ? { passo: c.passo, fila: c.fila.slice(1) } : null));
-  /** #565 sem resposta sobre a idade, nada avança: a dica fica em atenção, no passo em que se responde. */
+  /** #565 sem resposta sobre a idade, nada avança: a dica fica em atenção, no passo em que se responde. #659 e o foco vai à pergunta. */
+  const levar = useRef(false);
+  useEffect(() => { if (levar.current && id === "corpo" && !emCena) { levar.current = false; mostrarIdade(pe.current, true); } }, [id, emCena, tentou]);
   const semResposta = () => {
+    levar.current = true; setCena(null);
     setTentativa({ id: "corpo", n: tentou + 1 });
     if (id !== "corpo") go(href("primeiros-passos", ["corpo"]));
   };

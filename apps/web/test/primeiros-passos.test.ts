@@ -307,6 +307,63 @@ test("#659 confirmar a idade tira a marca do aparelho; sem conexão ela fica; o 
   M.idadePendente.presa = false; M.idadePendente.txt = "";
 });
 
+test("#659 presa ao avançar: foco e rolagem vão ao campo da idade ou à confirmação, acima do rodapé; sair do campo só rola", async () => {
+  const P = No.prototype as any, g = globalThis as any, focoAntes = P.focus, rolarAntes = g.scrollTo, mmAntes = g.matchMedia;
+  const focados: string[] = [], rolou: any[] = [];
+  // tela de 844: campo em 700-750, confirmação em 760-960, rodapé em 700
+  const lugar: Record<string, [number, number]> = { "pp-num": [700, 750], "conf-idade": [760, 960], "pp-cta": [700, 844] };
+  const acha = (n: any, sel: string) => n.todos().find((e: any) => sel[0] === "#" ? e.attrs.id === sel.slice(1) : e.className.split(" ").includes(sel.slice(1))) ?? null;
+  P.focus = function (this: No) { focados.push(this.attrs.id || this.className); };
+  P.closest = function (this: any, sel: string) { let n = this; while (n && !n.className.split(" ").includes(sel.slice(1))) n = n.parentNode; return n; };
+  P.querySelector = function (this: any, sel: string) { return acha(this, sel); };
+  P.getBoundingClientRect = function (this: No) { const [top, bottom] = lugar[this.className.split(" ")[0]] ?? [0, 0]; return { top, bottom }; };
+  g.scrollY = 0; g.scrollTo = (o: any) => { if (typeof o === "object") rolou.push(o); };
+  const espera = () => new Promise((r) => setTimeout(r, 130));
+  const idade = () => corpo().todos().find((x) => x.attrs.id === "pp-age")!;
+  const digitar = async (v: string) => { idade().value = v; idade().dispatch("input"); await tick(); redesenhar(); };
+  const zerar = async () => { await espera(); focados.length = 0; rolou.length = 0; };
+  try {
+    // a confirmação nasce atrás do rodapé: rola o que falta e o foco fica onde está
+    contaNova(); abrir("corpo"); await digitar("9"); await zerar();
+    idade().dispatch("Blur"); await espera();
+    assert.deepEqual(rolou.at(-1), { top: 960 + 16 - 700, behavior: "smooth" }); assert.deepEqual(focados, []);
+    // saiu para a altura, que a confirmação empurrou para baixo: o campo em uso também fica acima do rodapé
+    lugar["pp-num"] = [970, 1020]; (document as any).activeElement = corpo().todos().find((x) => x.attrs.id === "pp-heightCm"); await zerar();
+    idade().dispatch("Blur"); await espera();
+    assert.equal(rolou.at(-1).top, 1020 + 16 - 700); assert.deepEqual(focados, []);
+    lugar["pp-num"] = [700, 750]; (document as any).activeElement = null;
+    // tentar avançar com ela aberta: o foco vai à confirmação
+    for (const toque of ["Continuar", "Pular por agora"]) {
+      await zerar(); await clicar(toque); await espera();
+      assert.deepEqual(focados, ["conf-idade"], toque); assert.equal(rolou.at(-1).top, 276, toque);
+    }
+    // campo vazio: o foco vai ao campo; sem movimento, a rolagem é direta
+    await clicar("Corrigir", corpo()); await zerar();
+    g.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    await clicar("Continuar"); await espera();
+    assert.deepEqual(focados, ["pp-age"]); assert.deepEqual(rolou.at(-1), { top: 750 + 16 - 700, behavior: "auto" });
+    // acima da tela (a pessoa rolou para baixo): volta até ele
+    lugar["pp-num"] = [-200, -150]; g.scrollY = 500; await zerar(); await clicar("Continuar"); await espera();
+    assert.equal(rolou.at(-1).top, 500 - 272);
+    // já à vista: não rola
+    lugar["pp-num"] = [300, 350]; await zerar(); await clicar("Continuar"); await espera();
+    assert.deepEqual(focados, ["pp-age"]); assert.deepEqual(rolou, []);
+    // de outro passo e do resumo: chega à pergunta com o foco nela, não no título
+    lugar["pp-num"] = [700, 750];
+    for (const [passo, toque] of [["rotina", "Pular por agora"], ["resumo", "Gerar a minha semana"]]) {
+      abrir(passo); await zerar(); await clicar(toque); await espera();
+      assert.equal(nav.loc.hash, "#primeiros-passos/corpo"); assert.equal(focados.at(-1), "pp-age", passo); assert.equal(rolou.length, 1, passo);
+    }
+    // voltar ao passo por conta própria não leva o foco nem rola
+    abrir("rotina"); await zerar(); nav.loc.hash = "#primeiros-passos/corpo"; redesenhar(); await espera();
+    assert.ok(!focados.includes("pp-age")); assert.deepEqual(rolou, []);
+  } finally {
+    M.render(null, raiz); raiz = undefined as unknown as No;
+    P.focus = focoAntes; g.scrollTo = rolarAntes; g.matchMedia = mmAntes; (document as any).activeElement = null; delete g.scrollY; delete P.closest; delete P.querySelector; delete P.getBoundingClientRect;
+    M.idadePendente.presa = false; M.idadePendente.txt = "";
+  }
+});
+
 test("#659 18 ou mais solta, mesmo acima do limite que grava (90)", async () => {
   contaNova(); abrir("corpo");
   const digitar = async (v: string) => { const e = corpo().todos().find((x) => x.attrs.id === "pp-age")!; e.value = v; e.dispatch("input"); await tick(); redesenhar(); };
