@@ -108,39 +108,20 @@ export function loadLocal() {
   if (!v) { adotarSessaoViva(); return false; }
   for (const k of Object.keys(v)) if (v[k] != null) (S as any)[k] = k === "ui" ? { ...S.ui, ...v.ui } : k === "profile" ? { ...clone(DEFAULT_PROFILE), ...v.profile } : v[k];
   S.week.cardio ??= []; // cópias salvas antes do cardio não têm o campo
+  const { weightKg, heightCm, age } = S.profile;
+  perfilSync.de = { weightKg, heightCm, age }; // #630 sem sinal, a escrita parte do que o aparelho mostra
   adotarSessaoViva();
   return true;
 }
 
-// ---------- #71 rascunho dos Primeiros passos (no aparelho, por conta) ----------
-const RK = "ciclo:pp-rascunho";
-const contaId = (a: any) => a?.id as string | undefined;
-const guardarRascunho = (data: Record<string, unknown>) => S.account?.id && lsSet(RK, { de: perfilSync.de, data, conta: S.account.id });
-/** Respostas ainda não confirmadas pelo servidor. Só vale para a mesma conta (aparelho compartilhado não mistura). */
-export const rascunhoPP = {
-  ler: (conta: unknown = S.account): Record<string, unknown> => { const r = lsGet<{ conta?: string; data?: Record<string, unknown> } | null>(RK, null); return r?.conta && r.conta === contaId(conta) && r.data ? r.data : {}; },
-  gravar: (patch: Record<string, unknown>) => guardarRascunho(mesclarRascunho(rascunhoPP.ler(), patch)),
-  remover: (campo: string) => {
-    const dados = rascunhoPP.ler();
-    if (Object.hasOwn(dados, campo)) { delete dados[campo]; guardarRascunho(dados); }
-  },
-  limpar: () => lsSet(RK, null),
-};
+// #71 rascunho dos Primeiros passos: só as telas sob demanda usam, por isso fica fora do JS inicial
+export { mesclarRascunho, rascunhoPP } from "./rascunho.ts";
 
 // ---------- servidor ----------
-/** Um passo por cima do outro (objetos de 1 nível mesclam; o resto troca), como o PATCH do servidor. */
-export function mesclarRascunho(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    const cur = out[k];
-    // #185 O PATCH de cada passo de IA traz a escolha inteira, inclusive quando sai de "testar grátis".
-    out[k] = k !== "ia" && v && typeof v === "object" && !Array.isArray(v) && cur && typeof cur === "object" && !Array.isArray(cur) ? { ...cur, ...v } : v;
-  }
-  return out;
-}
 /** #93 perfil editado no aparelho e ainda não enviado (debounce do PUT): o sync não pode trocar S.profile por baixo da tela. */
 /** #630 `de`: peso, altura e idade de onde a próxima escrita parte (o servidor só grava se o salvo ainda for isto). */
-export const perfilSync: { pendente: boolean; revisaoIa: number; revisoesGuia: Partial<Record<C.GuiaId, number>>; de?: object } = { pendente: false, revisaoIa: 0, revisoesGuia: {} };
+/** #630 `abertos`: o que o servidor recusou e espera a escolha da pessoa. */
+export const perfilSync: { pendente: boolean; revisaoIa: number; revisoesGuia: Partial<Record<C.GuiaId, number>>; de?: Record<string, unknown>; abertos?: C.Conflito[] } = { pendente: false, revisaoIa: 0, revisoesGuia: {} };
 
 export async function loadServer() {
   void import("@ciclo/core/sessao-dia").catch(() => {}); // #122 fica no cache do aparelho para o Começar funcionar sem sinal

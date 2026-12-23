@@ -51,8 +51,8 @@ test("Primeiros passos: salvou 200, voltou e corrigiu para 72; o 200 não fica e
   assert.deepEqual(pesos(env, uidA), [null, 72, 72, 72], "o mesmo número de versões; quem não tinha peso não ganha");
   assert.deepEqual(historico(env, uidA).map((p: any) => p.heightCm ?? null), [null, 170, 170, 170]);
   assert.equal(foto(env, uidB), antesB, "a conta B não muda");
-  // o perfil que outro aparelho montou antes, ainda no cadastro, não traz o 200 de volta
-  for (const extra of [{}, { de: { weightKg: 200, heightCm: 170 } }]) await salvar(env, a.cookie, { ...perfil(env, uidA), weightKg: 200, meta: undefined }, extra, "PUT");
+  // o perfil que outro aparelho montou antes, ainda no cadastro, não traz o 200 de volta (sem `de`: a fila, com a conta no corpo)
+  for (const extra of [{ contaEsperada: uidA }, { de: { weightKg: 200, heightCm: 170 } }]) await salvar(env, a.cookie, { ...perfil(env, uidA), weightKg: 200, meta: undefined }, extra, "PUT");
   assert.ok(!pesos(env, uidA).includes(200));
   env.DB.raw.prepare("DELETE FROM profile_history WHERE user_id = ?1 AND id > (SELECT id FROM profile_history WHERE user_id = ?1 ORDER BY id LIMIT 1 OFFSET 3)").run(uidA);
   // concluídos os passos, mudança é mudança: o histórico fica
@@ -76,7 +76,7 @@ test("conta concluída não volta a pendente; mesmo pendente por dado antigo, o 
   await concluir(env, a.cookie);
   await salvar(env, a.cookie, { weightKg: 68 });
   await salvar(env, a.cookie, { weightKg: 72 }, { de: lido(env, uidA) });
-  assert.equal((await as(env, a.cookie, "PATCH", "/api/account", { onboarding: "pendente" })).status, 409);
+  assert.equal((await as(env, a.cookie, "PATCH", "/api/account", { onboarding: "pendente" })).status, 400, "ninguém volta a pendente");
   env.DB.raw.prepare("UPDATE user SET onboarding_done_at = NULL WHERE id = ?").run(uidA);
   await salvar(env, a.cookie, { minutes: 30 });
   assert.deepEqual(pesos(env, uidA), [68, 72, 72]);
@@ -101,8 +101,8 @@ async function corrigida() {
 test("fila antiga (perfil inteiro sem `de`, também em conta corrigida antes desta versão): o 200 não volta e o resto vale", async () => {
   for (const metodo of ["PUT", "PATCH"]) {
     const { env, a, uidA, velho } = await corrigida();
-    const r = await salvar(env, a.cookie, { ...velho, minutes: 60 }, {}, metodo);
-    assert.deepEqual(r.data.conflitos, conflito(200, 72), "sem `de`: o app não pergunta");
+    const r = await salvar(env, a.cookie, { ...velho, minutes: 60 }, { contaEsperada: uidA }, metodo);
+    assert.deepEqual(r.data.conflitos, conflito(200, 72), "sem `de`: o conflito volta sem o valor de partida");
     assert.deepEqual([perfil(env, uidA).weightKg, perfil(env, uidA).minutes], [72, 60], metodo);
     assert.ok(!pesos(env, uidA).includes(200), `${metodo}: o 200 voltou ao histórico`);
   }
@@ -245,4 +245,61 @@ test("idade de menor só no histórico: os Dados básicos corrigem direto", asyn
   const r = await salvar(env, a.cookie, { age: 31 }, { eraErro: ["nascimento"], valorErrado: { nascimento: [30, 16] }, de: lido(env, uidA) });
   assert.doesNotMatch(r.text, /\b16\b/);
   assert.deepEqual(idades(env, uidA), [31, 31, 31]);
+});
+
+const gym = (env: any, cookie: string, m: string, body?: unknown) => as(env, cookie, m, "/api/gyms/g1", body);
+/** O que o app manda ao salvar um lugar. */
+const LUGAR = { name: "Academia Fictícia", kind: "academia", address: null, lat: null, lng: null, equipment: [], busyHours: [] };
+
+test("apagar o lugar no meio de uma correção não regrava o perfil velho por cima", async () => {
+  const { env, a, uidA } = await duasContas();
+  await concluir(env, a.cookie);
+  assert.equal((await gym(env, a.cookie, "PUT", LUGAR)).status, 200);
+  assert.equal((await gym(env, a.cookie, "PUT", { weekdays: ["seg"] })).status, 200);
+  await salvar(env, a.cookie, { weightKg: 200, minutes: 45 });
+  assert.equal((await gym(env, a.cookie, "PUT", { weekdays: ["seg", "ter"] })).status, 200);
+  const de = lido(env, uidA);
+  const rodou = noMeio(env, () => salvar(env, a.cookie, { weightKg: 72 }, { eraErro: ["peso"], de }), /UPDATE gym SET deleted_at/);
+  const r = await gym(env, a.cookie, "DELETE");
+  assert.equal(r.status, 200, r.text);
+  assert.ok(rodou.sim);
+  assert.equal(perfil(env, uidA).weightKg, 72);
+  assert.ok(!pesos(env, uidA).includes(200), JSON.stringify(pesos(env, uidA)));
+  assert.equal(env.DB.raw.prepare("SELECT deleted_at IS NULL AS vivo FROM gym WHERE user_id = ?1 AND id = 'g1'").get(uidA).vivo, 0);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM gym_weekday WHERE user_id = ?1").get(uidA).n, 0);
+});
+
+test("Primeiros passos concluídos pelo Claude: o que o app gravou como rascunho (também nos dias do lugar) fica com o valor de agora", async () => {
+  const { env, a, uidA } = await duasContas();
+  assert.equal((await gym(env, a.cookie, "PUT", LUGAR)).status, 200);
+  await salvar(env, a.cookie, { weightKg: 200, minutes: 45 });
+  assert.equal((await gym(env, a.cookie, "PUT", { weekdays: ["seg", "ter"] })).status, 200);
+  const tool = await claude(env, a.cookie);
+  await tool({ perfil: { weightKg: 72 }, de: { weightKg: 200 }, concluirPrimeirosPassos: true });
+  assert.equal(perfil(env, uidA).weightKg, 72);
+  assert.ok(!pesos(env, uidA).includes(200), JSON.stringify(pesos(env, uidA)));
+});
+
+test("aba de um app antigo (sem `de` e sem `contaEsperada`) com conflito: 409 e nada é salvo", async () => {
+  const { env, a, uidA, velho } = await corrigida();
+  const antes = foto(env, uidA);
+  // como a aba antiga manda: só `data`; a conta vai no cabeçalho
+  const r = await as(env, a.cookie, "PUT", "/api/profile", { data: { ...velho, minutes: 60 } });
+  assert.equal(r.status, 409, r.text);
+  assert.match(r.data.error, /mudou em outro lugar\. Recarregue/);
+  assert.equal(foto(env, uidA), antes);
+  // sem conflito ela segue salvando
+  assert.equal((await as(env, a.cookie, "PATCH", "/api/profile", { data: { minutes: 60 } })).status, 200);
+});
+
+test("apagar no cadastro também marca a correção: a fila antiga não preenche o campo de volta", async () => {
+  const { env, a, uidA } = await duasContas();
+  await concluir(env, a.cookie);
+  assert.equal((await as(env, a.cookie, "PATCH", "/api/account/perfil", { pesoKg: 90 })).status, 200);
+  await salvar(env, a.cookie, { weightKg: 90, minutes: 45 });
+  assert.equal((await as(env, a.cookie, "PATCH", "/api/account/perfil", { pesoKg: null, apagarCopias: ["peso"], de: { pesoKg: 90 } })).status, 200);
+  assert.equal(perfil(env, uidA).weightKg ?? null, null);
+  const r = await salvar(env, a.cookie, { weightKg: 90 }, { contaEsperada: uidA });
+  assert.deepEqual(r.data.conflitos, conflito(90, null));
+  assert.equal(perfil(env, uidA).weightKg ?? null, null);
 });

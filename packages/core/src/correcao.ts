@@ -96,14 +96,17 @@ const numero = (v: unknown) => (typeof v === "number" ? v : null);
 const deMenor = (idade: number | null) => idade != null && idade < IDADE_MINIMA;
 const COPIADOS: readonly CampoCopiado[] = Object.values(CAMPO_DO_PERFIL);
 
-/** #630 Campo que não foi gravado: a pessoa mudou `de` para `digitado`, mas o salvo já era outro (`salvo`). Sem `de`: app antigo. */
+/** #630 Campo que não foi gravado: a pessoa mudou `de` para `digitado`, mas o salvo já era outro (`salvo`), ou o campo foi
+ *  corrigido depois desta escrita. Sem `de`: app antigo. */
 export interface Conflito { campo: CampoCopiado; digitado: number | null; salvo: number | null; de?: number | null }
 
 /** #630 Peso, altura e idade são escrita condicional, campo a campo: grava se o salvo ainda é o `de` (o que o aparelho ou o Claude
  *  tinha antes de mudar) ou se já é o novo; o resto da escrita vale. Sem `de` (app antigo ou fila anterior) só preenche campo vazio.
  *  Campo que a pessoa não mudou (`digitado` = `de`) não vira conflito, salvo em `sempre` ("era um erro", que mexe no histórico).
- *  `inteiro`: PUT do perfil todo, em que campo ausente seria apagado. Idade de menor salva conta como vazia: nunca volta. */
-export function conferirCampos(patch: unknown, atual: Record<string, unknown> | null | undefined, de: unknown, inteiro: boolean, sempre: readonly CampoCopiado[] = []):
+ *  `inteiro`: PUT do perfil todo, em que campo ausente seria apagado. Idade de menor salva conta como vazia: nunca volta.
+ *  `corrigidos`: campos corrigidos depois que esta escrita foi feita (fila). O salvo pode ter voltado a ser igual ao `de`
+ *  (90 → 200 → 90), então `de` não basta: só passa o que já é igual ao salvo. */
+export function conferirCampos(patch: unknown, atual: Record<string, unknown> | null | undefined, de: unknown, inteiro: boolean, sempre: readonly CampoCopiado[] = [], corrigidos: readonly CampoCopiado[] = []):
   { patch: unknown; conflitos: Conflito[] } {
   const conflitos: Conflito[] = [];
   if (obj(patch) !== patch) return { patch, conflitos };
@@ -114,7 +117,7 @@ export function conferirCampos(patch: unknown, atual: Record<string, unknown> | 
     if (!tem(out, campo)) { if (inteiro && salvo !== null) out[campo] = salvo; continue; }
     if (digitado === salvo || (digitado !== null && typeof digitado !== "number")) continue; // o tipo errado é da validação
     const antes = de === undefined ? undefined : numero(obj(de)[campo]);
-    if (antes === undefined ? salvo === null : antes === salvo) continue;
+    if (!corrigidos.includes(campo) && (antes === undefined ? salvo === null : antes === salvo)) continue;
     delete out[campo];
     if (inteiro && salvo !== null) out[campo] = salvo;
     if (antes !== digitado || sempre.includes(campo)) conflitos.push({ campo, digitado, salvo, ...(antes === undefined ? {} : { de: campo === "age" && deMenor(antes) ? null : antes }) });

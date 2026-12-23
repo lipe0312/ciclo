@@ -32,7 +32,7 @@ import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 import { apagarDetalhadoStmts } from "./uso.ts";
 import { aberturaRevisao, erroRevisao, marcarRevisao, sqlAbertura } from "./conta-revisao.ts";
-import { corrigirPerfilDaConta, deleteAccount, gravarContaStmt } from "./db.ts";
+import { corrigirPerfilDaConta, deleteAccount, salvarCadastro } from "./db.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
@@ -1308,7 +1308,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
     let correcao = {};
     if (c.pedido.erro.length || c.pedido.apagar.length) correcao = await corrigirPerfilDaConta(env, u.id, r.valor, c.pedido, hoje, de); // #630 `de`: o que a tela tinha
-    else await gravarContaStmt(env, u.id, r.valor).run();
+    else await salvarCadastro(env, u.id, r.valor, de);
     return json({ ok: true, perfil: await perfilConta(env, u.id), ...correcao });
   });
 

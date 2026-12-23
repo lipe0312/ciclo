@@ -104,10 +104,9 @@ const trocaRecente = async (env: Env, uid: string) => { const t = await ultimaTr
 
 on("PATCH", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 4 * 1024);
-  const st = oneOf(b.onboarding, "onboarding", ["pendente", "concluido"] as const);
-  // #630 não se volta atrás: o que os Primeiros passos gravam pendentes é rascunho, e conta concluída já tem histórico de verdade
-  if (st === "pendente" && u.onboardingDoneAt) throw new HttpError(409, "Os Primeiros passos já foram concluídos.");
-  const at = st === "concluido" ? u.onboardingDoneAt ?? Date.now() : null;
+  // #630 não se volta a "pendente": o que se grava pendente é rascunho, e conta concluída já tem histórico de verdade
+  const st = oneOf(b.onboarding, "onboarding", ["concluido"] as const);
+  const at = u.onboardingDoneAt ?? Date.now();
   await env.DB.prepare("UPDATE user SET onboarding_done_at = ?2 WHERE id = ?1").bind(u.id, at).run();
   return json({ ok: true, account: { ...(await account(env, u)), onboardingDoneAt: at }, onboarding: st });
 });
@@ -177,7 +176,7 @@ function lerDe(v: unknown) {
 // #71: rascunho vale (campo vazio = não respondido) e o erro volta com texto humano.
 const profileBody = async (req: Request, env: Env, uid: string) => {
   const esperado = req.headers.get("X-Ciclo-Conta");
-  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown; de?: unknown }>(req, 32 * 1024);
+  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown; de?: unknown; espera?: unknown }>(req, 32 * 1024);
   // O item offline leva a precondição no envelope, inclusive se uma aba com JS anterior esvaziar a fila.
   if ((esperado !== null && esperado !== uid) || (b.contaEsperada !== undefined && b.contaEsperada !== uid))
     throw new HttpError(409, "A conta mudou. Reabra o perfil.", "conta_mudou");
@@ -187,12 +186,14 @@ const profileBody = async (req: Request, env: Env, uid: string) => {
   // #622 "era um erro" nos Dados básicos: os campos cujo valor antigo estava errado (e qual era)
   const c = lerPedidoDeCorrecao({ eraErro: b.eraErro, valorErrado: b.valorErrado }, "perfil");
   if (!c.ok) throw new HttpError(400, c.erro, undefined, undefined, false);
-  // #630 o que o aparelho tinha antes de mudar peso, altura e idade; sem isto é app antigo (só preenche campo vazio)
-  return { data: b.data, pedido: c.pedido, de: lerDe(b.de) };
+  // #630 o que o aparelho tinha antes de mudar peso, altura e idade; sem isto é app antigo (só preenche campo vazio). `espera`: há
+  // quantos ms a escrita esperava na fila. Sem `de` nem `contaEsperada` é a aba de um app antigo, que não sabe perguntar.
+  const de = lerDe(b.de), espera = num(b.espera, "espera", 0, Number.MAX_SAFE_INTEGER, false) ?? undefined;
+  return { data: b.data, pedido: c.pedido, como: { de, espera, tela: true, recusar: de === undefined && b.contaEsperada === undefined } };
 };
 const salvarPerfilDaTela = async (req: Request, env: Env, uid: string, modo: "replace" | "merge") => {
-  const { data, pedido, de } = await profileBody(req, env, uid);
-  const r = await saveProfile(env, uid, data, modo, {}, true, pedido, undefined, { de, tela: true });
+  const { data, pedido, como } = await profileBody(req, env, uid);
+  const r = await saveProfile(env, uid, data, modo, {}, true, pedido, undefined, como);
   return json({ ok: true, ...(r.conflitos.length ? { conflitos: r.conflitos } : {}), ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) });
 };
 on("PUT", "/api/profile", async (req, env, _p, u) => salvarPerfilDaTela(req, env, u.id, "replace"));

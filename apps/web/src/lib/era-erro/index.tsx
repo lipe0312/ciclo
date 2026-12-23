@@ -87,9 +87,10 @@ export function perguntarAoSair(passos: Partial<Record<C.CampoCopiado, number[]>
     if (!sim.length) return;
     try {
       await esvaziarPerfil();
+      const data = Object.fromEntries(sim.map((i) => [C.CAMPO_DO_PERFIL[i.campo], i.para]));
       const x = await api<{ copiasCorrigidas: number; perfilTreino: Treino; conflitos?: C.Conflito[] }>("PATCH", "/api/profile", {
-        data: Object.fromEntries(sim.map((i) => [C.CAMPO_DO_PERFIL[i.campo], i.para])),
-        eraErro: r.eraErro, valorErrado: Object.fromEntries(sim.map((i) => [i.campo, i.errado])), de: perfilSync.de,
+        data, eraErro: r.eraErro, valorErrado: Object.fromEntries(sim.map((i) => [i.campo, i.errado])),
+        de: data, // #630 o de quando a folha abriu: se já mudou em outro lugar, o servidor recusa
       });
       // #630 o que o servidor não gravou não foi corrigido: a folha do conflito pergunta, e nada aqui diz "corrigidos"
       const atualizou = await valerNoAparelho(conta, r.eraErro.filter((c) => !x.conflitos?.some((k) => k.campo === C.CAMPO_DO_PERFIL[c])), x.perfilTreino);

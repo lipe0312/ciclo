@@ -413,7 +413,7 @@ test("#622/#635 + menor: a idade errada de menor em valorErrado é aceita e desc
   assert.equal(pv.previa, true, r.text);
   assert.ok(!JSON.stringify(pv.correcoes).includes("16"));
   assert.doesNotMatch(env.DB.raw.prepare("SELECT payload FROM mcp_previa WHERE user_id = ?").get(ana.uid).payload, /\b16\b/);
-  const web = await as(env, ana.cookie, "PATCH", "/api/profile", { data: { age: 31 }, eraErro: ["nascimento"], valorErrado: { nascimento: [30, 16] } });
+  const web = await as(env, ana.cookie, "PATCH", "/api/profile", { data: { age: 31 }, eraErro: ["nascimento"], valorErrado: { nascimento: [30, 16] }, de: { age: 31 } });
   assert.equal(web.status, 200, web.text);
   assert.equal(marcada(env, ana.uid), 0);
 });

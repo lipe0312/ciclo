@@ -33,7 +33,7 @@ before(async () => {
   await build({
     stdin: {
       contents: `export { default as PrimeirosPassos, idadePendente } from "./src/screens/primeiros-passos/index.tsx";
-        export { S, C, rascunhoPP, loadServer, perfilSync } from "./src/lib/store/index.ts";
+        export { S, loadLocal, commit, C, rascunhoPP, loadServer, perfilSync } from "./src/lib/store/index.ts";
         export { salvarPerfil } from "./src/lib/store/regras.ts";
         export { valerNoAparelho, perguntarAoSair } from "./src/lib/era-erro/index.tsx";
         export { queue } from "./src/lib/api/index.ts";
@@ -102,7 +102,7 @@ test("#630 quem já concluiu corrige o peso num passo: ao sair, \"Era um erro?\"
   assert.match(texto(folha), /Era um erro\?/);
   botao(folha, "Era um erro").click(); await tick(200);
   const p = patches().find((c) => c.body.eraErro)!;
-  assert.deepEqual(p.body, { data: { weightKg: 72 }, eraErro: ["peso"], valorErrado: { peso: [90, 200] }, de: { weightKg: 72, heightCm: 170, age: 30 } });
+  assert.deepEqual(p.body, { data: { weightKg: 72 }, eraErro: ["peso"], valorErrado: { peso: [90, 200] }, de: { weightKg: 72, heightCm: null, age: null } }); // o `de` é o de quando a folha abriu
 });
 
 test("#630 sem mudança, ou nos Primeiros passos pendentes, não há pergunta", async () => {
@@ -156,7 +156,7 @@ test("#630 salvo diferente: a folha mostra os dois, o digitado fica no rascunho 
   await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
   resposta = conflita(80, 72, 90);
   M.S.profile.weightKg = 80; await M.salvarPerfil(); await tick(400);
-  assert.match(folhaDiz(), /Você digitou 80 kg; o peso salvo é 72 kg\./);
+  assert.match(folhaDiz(), /Neste aparelho: 80 kg, ainda sem salvar\. O peso salvo é 72 kg/);
   assert.deepEqual(M.rascunhoPP.ler(), { weightKg: 80 });
   chamadas.length = 0;
   botao(folha, "Ficar com 72 kg").click(); await tick(50);
@@ -177,11 +177,11 @@ test("#630 \"Trocar\" grava partindo do salvo; fechar sem escolher faz a escrita
   assert.deepEqual(M.rascunhoPP.ler(), {});
 });
 
-test("#630 recusa a app antigo (sem `de`) não gera pergunta", async () => {
+test("#630 recusa a uma fila antiga (sem `de`) também pergunta: nada some calado", async () => {
   await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
   resposta = conflita(200, 72);
   await M.salvarPerfil(); await tick(400);
-  assert.doesNotMatch(folhaDiz(), /Qual vale/);
+  assert.match(folhaDiz(), /Qual peso vale\?/);
 });
 
 test("#630 fila antiga ou velha não aparece na tela nem vira o `de`; a edição sem sinal legítima aparece", async () => {
@@ -201,7 +201,7 @@ test("#630 rascunho de antes da correção: aparece, pergunta e a escrita não p
   M.rascunhoPP.gravar({ weightKg: 202, minutes: 60 });
   await boot({ onboarding: "concluido", profile: { weightKg: 72 } }, false);
   await tick(400);
-  assert.match(folhaDiz(), /Você digitou 202 kg; o peso salvo é 72 kg\./);
+  assert.match(folhaDiz(), /Neste aparelho: 202 kg, ainda sem salvar\. O peso salvo é 72 kg/);
   assert.equal(M.S.profile.weightKg, 202);
   await M.salvarPerfil();
   assert.deepEqual(lidoDe(escritas()[0]!.body.de), de(90));
@@ -211,7 +211,7 @@ test("#630 a folha fala certo da altura e da idade", async () => {
   await boot({ onboarding: "concluido", profile: { weightKg: 90, heightCm: 170 } });
   resposta = () => Response.json({ ok: true, conflitos: [{ campo: "heightCm", digitado: 180, salvo: 171, de: 170 }] });
   M.S.profile.heightCm = 180; await M.salvarPerfil(); await tick(400);
-  assert.match(folhaDiz(), /Você digitou 180 cm; a altura salva é 171 cm\. Mudou em outro lugar\./);
+  assert.match(folhaDiz(), /Neste aparelho: 180 cm, ainda sem salvar\. A altura salva é 171 cm: mudou em outro aparelho, na Conta ou pela sua IA\./);
 });
 
 test("#630 o `de` de cada escrita leva só os três campos, também na fila sem internet", async () => {
@@ -235,4 +235,39 @@ test("#630 depois de um conflito não vem \"Era um erro?\" sobre o que outro apa
   botao(folha, "Ficar com 72 kg").click(); await tick(100);
   sair(); await tick(400);
   assert.doesNotMatch(folhaDiz(), /Era um erro/);
+});
+
+test("#630 o rascunho guarda o valor de onde cada campo partiu, mesmo reescrito depois", async () => {
+  await boot({ profile: { weightKg: 90 } });
+  M.rascunhoPP.gravar({ weightKg: 200 });
+  M.perfilSync.de = { weightKg: 200, heightCm: 171 };
+  M.rascunhoPP.gravar({ minutes: 50, heightCm: 180 });
+  const r = JSON.parse(localStorage.getItem("ciclo:pp-rascunho")!);
+  assert.deepEqual([r.de.weightKg, r.de.heightCm, r.data], [90, 171, { weightKg: 200, minutes: 50, heightCm: 180 }]);
+});
+
+test("#630 app aberto sem sinal: a escrita parte do que o aparelho mostra, não de nada", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
+  M.commit(); // a cópia do aparelho
+  M.perfilSync.de = undefined; // como num app que acabou de abrir
+  assert.ok(M.loadLocal());
+  const antes = globalThis.fetch;
+  (globalThis as any).fetch = async () => { throw new TypeError("sem rede"); };
+  try { M.S.profile.weightKg = 91; await M.salvarPerfil(); } finally { (globalThis as any).fetch = antes; }
+  assert.equal((M.queue.at(-1).body as any).de.weightKg, 90);
+  assert.ok(M.queue.at(-1).em > 0, "a fila guarda há quanto tempo a escrita espera");
+  M.queue.length = 0;
+});
+
+test("#630 vários campos: uma folha por vez, com o campo no título e \"1 de 3\"; fechar mantém todos na tela", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90, heightCm: 170, age: 30 } });
+  abrir("corpo");
+  resposta = () => Response.json({ ok: true, conflitos: [{ campo: "weightKg", digitado: 80, salvo: 72, de: 90 }, { campo: "heightCm", digitado: 180, salvo: null, de: 170 }, { campo: "age", digitado: 31, salvo: 40, de: 30 }] });
+  await digitar("pp-weightKg", "80"); await tick(1200);
+  assert.match(folhaDiz(), /1 de 3Qual peso vale\?/);
+  M.closeSheet(); await tick(400);
+  assert.doesNotMatch(folhaDiz(), /2 de 3/, "fechar não passa para o próximo");
+  abrir("corpo"); // o teste não tem a casca do app, que redesenha a cada mudança
+  const tela = texto(raiz);
+  for (const frase of [/Peso ainda não salvo: o salvo é 72 kg/, /Altura ainda não salva: a salva está vazia/, /Idade ainda não salva: a salva é 40 anos/]) assert.match(tela, frase);
 });

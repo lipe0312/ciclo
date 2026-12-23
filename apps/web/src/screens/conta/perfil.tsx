@@ -7,6 +7,7 @@ import type { Account } from "./comum.tsx";
 import { ConfirmaIdade } from "../../lib/ui/confirma-idade.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { S } from "../../lib/store/index.ts";
+import { perguntar } from "../../lib/conflito/index.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { esvaziarPerfil, perguntarAntesDeSalvar, valerNoAparelho, type Resposta, type Treino } from "../../lib/era-erro/index.tsx";
 
@@ -24,6 +25,10 @@ const avisoNasc = (valor: string, incompleta: boolean) => {
   return motivo ? NASC[motivo] : "";
 };
 
+const doFormulario = (a: Account) => ({ nome: a.name ?? "", sobrenome: a.sobrenome ?? "", sexo: (a.sexo ?? "") as C.Sexo | "", nascimento: a.nascimento ?? "", alturaCm: a.alturaCm ? String(a.alturaCm) : "", pesoKg: a.pesoKg ? String(a.pesoKg) : "" });
+/** #630 Os campos do cadastro que só gravam sobre o valor que a tela tinha. */
+const COLUNAS = [["pesoKg", "peso", "peso", "kg"], ["alturaCm", "altura", "altura", "cm"], ["nascimento", "nascimento", "data de nascimento", ""]] as const;
+
 export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Account) => void }) {
   const [f, setF] = useState({ nome: "", sobrenome: "", sexo: "" as C.Sexo | "", nascimento: "", alturaCm: "", pesoKg: "" });
   const [erro, setErro] = useState("");
@@ -33,41 +38,74 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const [busy, setBusy] = useState(false);
   const campoNasc = useRef<HTMLInputElement>(null);
   const botao = useRef<HTMLElement>(null);
+  const manter = useRef(false); // #630 releitura do conflito: o que está digitado fica na tela
   useEffect(() => {
-    if (acc) setF({ nome: acc.name ?? "", sobrenome: acc.sobrenome ?? "", sexo: acc.sexo ?? "", nascimento: acc.nascimento ?? "", alturaCm: acc.alturaCm ? String(acc.alturaCm) : "", pesoKg: acc.pesoKg ? String(acc.pesoKg) : "" });
+    if (acc && !manter.current) setF(doFormulario(acc));
+    manter.current = false;
   }, [acc]);
   if (!acc) return <p class="small sub" aria-busy="true">Carregando…</p>;
 
   const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
   const corpoDe = (x: typeof f) => ({ nome: x.nome, sobrenome: x.sobrenome, sexo: x.sexo, nascimento: x.nascimento || null, alturaCm: num(x.alturaCm), pesoKg: num(x.pesoKg) });
   // #204 só o que mudou vai no PATCH: um dado salvo com regra antiga (ex.: nascimento de 17 anos) não trava a correção de outro campo
-  const salvo: typeof f = { nome: acc.name ?? "", sobrenome: acc.sobrenome ?? "", sexo: acc.sexo ?? "", nascimento: acc.nascimento ?? "", alturaCm: acc.alturaCm ? String(acc.alturaCm) : "", pesoKg: acc.pesoKg ? String(acc.pesoKg) : "" };
+  const salvo: typeof f = doFormulario(acc);
   const corpo = C.perfilAlterado(corpoDe(salvo), corpoDe(f));
   const { nascimento: _n, ...semNasc } = corpo as Record<string, unknown>;
   const v = C.validarPerfilConta(semNasc, hoje()); // o nascimento é conferido à parte, com a frase do avisoNasc
   const set = (k: keyof typeof f) => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
 
   /** #622 `resposta`: o que a pessoa disse sobre os registros antigos; `perguntou` = veio da folha (devolve o foco). */
-  const enviar = async ({ eraErro, apagarCopias }: Resposta, perguntou = false) => {
+  const enviar = async ({ eraErro, apagarCopias }: Resposta, perguntou = false, envio: Record<string, unknown> = corpo, base: Account = acc) => {
     const campos = [...eraErro, ...apagarCopias];
+    const antes = corpoDe(doFormulario(base)) as Record<string, unknown>;
+    let conflito = false;
     setBusy(true);
     try {
       if (campos.length) await esvaziarPerfil();
+      const de = Object.fromEntries(COLUNAS.filter(([k]) => k in envio).map(([k]) => [k, antes[k]])); // #630 o que esta tela tinha: se já mudou em outro lugar, o servidor recusa
       const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null }; copiasCorrigidas?: number; perfilTreino?: Treino }>(
-        "PATCH", "/api/account/perfil", { ...corpo, ...(eraErro.length ? { eraErro } : {}), ...(apagarCopias.length ? { apagarCopias } : {}), // #630 o que esta tela tinha: se já mudou em outro lugar, o servidor recusa a correção
-          ...(campos.length ? { de: Object.fromEntries(Object.keys(corpo).map((k) => [k, corpoDe(salvo)[k as keyof typeof corpo]])) } : {}) });
-      onSalvo({ ...acc, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
+        "PATCH", "/api/account/perfil", { ...envio, ...(eraErro.length ? { eraErro } : {}), ...(apagarCopias.length ? { apagarCopias } : {}), ...(Object.keys(de).length ? { de } : {}) });
+      onSalvo({ ...base, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
       // o perfil de treino mudou no servidor: o valor errado não pode voltar num salvamento deste aparelho
       const atualizou = r.perfilTreino && S.account ? await valerNoAparelho(S.account.id, campos, r.perfilTreino) : true;
       if (!atualizou) setErro("Salvo. A tela não atualizou: recarregue o app antes de mudar o perfil de treino.");
       toast(!campos.length ? "Perfil salvo" : r.copiasCorrigidas ? "Perfil e histórico corrigidos" : "Perfil salvo. Não havia cópia para mudar");
     } catch (e) {
-      const nasc = e instanceof HttpError && "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
+      conflito = e instanceof HttpError && (e.data as { code?: string } | null)?.code === "mudou" && await qualVale(envio, antes, { eraErro, apagarCopias }).catch(() => false);
+      if (conflito) return;
+      const nasc = e instanceof HttpError && "nascimento" in envio ? avisoNasc(f.nascimento, false) : "";
       if (nasc) setErroNasc(nasc); else setErro(e instanceof HttpError ? e.message : "Sem conexão: nada foi salvo. Tente de novo.");
     } finally {
       setBusy(false);
-      if (perguntou) setTimeout(() => botao.current?.focus({ preventScroll: true }), 350);
+      if (perguntou && !conflito) setTimeout(() => botao.current?.focus({ preventScroll: true }), 350);
     }
+  };
+
+  /** #630 Recusado porque o cadastro já é outro: relê a conta e pergunta campo a campo, como no perfil de treino. O resto do que
+   *  seria salvo vai junto depois da última escolha. `false`: não era nenhum dos três campos. */
+  const qualVale = async (envio: Record<string, unknown>, antes: Record<string, unknown>, r: Resposta): Promise<boolean> => {
+    const { account: novo } = await api<{ account: Account }>("GET", "/api/account");
+    const agora = corpoDe(doFormulario(novo)) as Record<string, unknown>;
+    const outros = COLUNAS.filter(([k]) => k in envio && agora[k] !== antes[k] && agora[k] !== envio[k]);
+    if (!outros.length) return false;
+    manter.current = true; onSalvo(novo); // Fechar sem escolher: o digitado fica no campo e o próximo Salvar pergunta de novo
+    setErro(`Nada foi salvo: ${outros.map(([, , nome]) => nome).join(" e ")} mudou em outro lugar.`);
+    const resto = { ...envio };
+    let eraErro = r.eraErro, apagarCopias = r.apagarCopias, faltam = outros.length;
+    const decidido = (campo: C.CampoErro) => {
+      // "era um erro" falava do valor que a pessoa via, não do que está salvo agora
+      eraErro = eraErro.filter((c) => c !== campo); apagarCopias = apagarCopias.filter((c) => c !== campo);
+      if (--faltam) return;
+      setErro("");
+      if (Object.keys(resto).length) void enviar({ eraErro, apagarCopias }, true, resto, novo);
+    };
+    const txt = (v: unknown, unidade: string) => v == null ? null : unidade ? `${String(v).replace(".", ",")} ${unidade}` : String(v).split("-").reverse().join("/");
+    perguntar(outros.map(([k, campo, nome, unidade]) => ({
+      nome, digitado: txt(envio[k], unidade), salvo: txt(agora[k], unidade),
+      ficar: () => { delete resto[k]; setF((x) => ({ ...x, [k]: doFormulario(novo)[k] })); decidido(campo); },
+      trocar: () => decidido(campo),
+    })));
+    return true;
   };
 
   const salvar = () => {

@@ -92,3 +92,14 @@ test("#635 Conta → Perfil também limpa a idade de menor antiga que ficou atr�
   const c = correcoesDaConta({ nascimento: "1980-06-15" }, { nascimento: "1990-01-10" }, pede({ erro: ["nascimento"] }));
   assert.deepEqual(aplica(ls, "age", planoDeCorrecao(ls, { age: 45 }, c, HOJE)), [36, 36, 36]);
 });
+
+test("campo corrigido depois que a escrita foi feita: não grava, mesmo com o salvo igual ao `de` (voltou a ser igual)", () => {
+  const com = (patch: Record<string, unknown>, atual: Record<string, unknown>, de: Record<string, unknown> | undefined) =>
+    conferirCampos(patch, atual, de, false, [], ["weightKg"]);
+  assert.deepEqual(com({ weightKg: 200, minutes: 30 }, { weightKg: 90 }, { weightKg: 90 }), { patch: { minutes: 30 }, conflitos: [{ campo: "weightKg", digitado: 200, salvo: 90, de: 90 }] });
+  // sem `de`, nem o campo vazio é preenchido: o que foi apagado não volta
+  assert.deepEqual(com({ weightKg: 200 }, {}, undefined), { patch: {}, conflitos: [{ campo: "weightKg", digitado: 200, salvo: null }] });
+  // quem não mudou o campo não é perguntado; o que já é igual ao salvo passa
+  assert.deepEqual(com({ weightKg: 90 }, { weightKg: 72 }, { weightKg: 90 }), { patch: {}, conflitos: [] });
+  assert.deepEqual(com({ weightKg: 72 }, { weightKg: 72 }, { weightKg: 90 }), { patch: { weightKg: 72 }, conflitos: [] });
+});

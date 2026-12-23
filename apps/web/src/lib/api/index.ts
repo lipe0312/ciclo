@@ -7,7 +7,7 @@ import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
 /** `conta` (#360): a conta de origem do item. Ele só sai com a tela nela e com ela no X-Ciclo-Conta; em outra conta fica preso na fila. */
-export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean };
+export type Q = { method: string; path: string; body?: unknown; conta?: string; precisaFaceId?: boolean; em?: number };
 export const perfilDaConta = { atual: (): string | null => null };
 /** Dono do item: o campo `conta` (#360) ou, no perfil de antes dele, a precondição no corpo. */
 export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: string } | null)?.contaEsperada;
@@ -163,7 +163,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
       throw e;
     }
     const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono }); changed(); return null;
+    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono, em: Date.now() }); changed(); return null;
   }
 }
 /** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`. */

@@ -8,6 +8,7 @@
 // "Montar meu primeiro treino" ou pelo Perfil não vê o acolhimento de novo.
 import { useEffect, useState, useRef } from "preact/hooks";
 import { C, S, calc, commit, mesclarRascunho, perfilSync, rascunhoPP, today } from "../../lib/store/index.ts";
+import { Pendentes } from "../../lib/conflito/index.tsx";
 import { computePlan, profileChanged } from "../../lib/store/regras.ts";
 import { HttpError, SERVER, api, queue, send } from "../../lib/api/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
@@ -60,6 +61,7 @@ export const mensagemErro = (e: unknown) => (e instanceof HttpError && (e.data a
 
 /** #630 Conta que já concluiu e voltou aos dados básicos: por onde peso, altura e idade passaram, do salvo ao que foi enviado. */
 const visita: Partial<Record<C.CampoCopiado, number[]>> = {};
+const CAMPOS = Object.values(C.CAMPO_DO_PERFIL);
 function useEraErro() {
   const [ligado] = useState(() => {
     if (!SERVER || S.onboarding !== "concluido") return false; // pendente: a resposta é rascunho e o servidor já a substitui
@@ -89,6 +91,15 @@ export function salvarPasso(passo: string): Promise<void> {
   const tudo = mesclarRascunho(rascunhoPP.ler(), data);
   if (!Object.keys(tudo).length || !SERVER) return Promise.resolve();
   rascunhoPP.gravar(data);
+  // #630 peso, altura e idade: só vai o que a pessoa mudou (o resto já está salvo) e o que não espera a escolha dela
+  for (const k of CAMPOS) {
+    if (!(k in tudo)) continue;
+    const espera = perfilSync.abertos?.some((c) => c.campo === k && c.digitado === tudo[k]);
+    if (!espera && (tudo[k] ?? null) !== (perfilSync.de?.[k] ?? null)) continue;
+    delete tudo[k];
+    if (!espera) rascunhoPP.remover(k);
+  }
+  if (!Object.keys(tudo).length) return Promise.resolve();
   const enviado = JSON.stringify(rascunhoPP.ler());
   for (const [k, v] of Object.entries(visita)) if (typeof tudo[k] === "number") v.push(tudo[k]);
   salvo = "salvando"; commit();
@@ -98,7 +109,13 @@ export function salvarPasso(passo: string): Promise<void> {
     const offline = queue.length > 0;
     for (const c of r?.conflitos ?? []) visita[c.campo] &&= []; // #630 quem pergunta é a folha do conflito
     // o servidor já tem tudo o que estava no aparelho (#630 menos o que ele recusou: fica até a pessoa decidir)
-    if (!offline && !r?.conflitos && JSON.stringify(rascunhoPP.ler()) === enviado) rascunhoPP.limpar();
+    if (!offline && !r?.conflitos && !perfilSync.abertos?.length && JSON.stringify(rascunhoPP.ler()) === enviado) rascunhoPP.limpar();
+    // #630 senão, o que saiu (gravado ou na fila) não fica no rascunho; redigitado no meio, fica partindo do que saiu
+    else for (const k of CAMPOS) if (k in tudo && !r?.conflitos?.some((c) => c.campo === k)) {
+      const v = rascunhoPP.ler()[k];
+      rascunhoPP.remover(k);
+      if (v !== undefined && v !== tudo[k]) rascunhoPP.gravar({ [k]: v });
+    }
     salvo = offline ? "aparelho" : "salvo"; commit();
   }).catch(() => { salvo = ""; commit(); }); // erro HTTP: o toast já mostrou o texto humano; o rascunho segue no aparelho
 }
@@ -112,7 +129,7 @@ function mudou(passo: string) {
   const conta = S.account?.id;
   timer = setTimeout(() => { if (pendente && conta === S.account?.id) void salvarPasso(pendente); }, 700);
 }
-const Salvo = () => <p class="small sub pp-salvo" role="status" aria-live="polite">{salvo === "salvando" ? "Salvando…"
+const Salvo = () => perfilSync.abertos?.length ? <Pendentes /> : <p class="small sub pp-salvo" role="status" aria-live="polite">{salvo === "salvando" ? "Salvando…"
   : salvo === "aparelho" ? "Salvo no aparelho; envia quando voltar o sinal" : <><Icon id="check" />Rascunho salvo · muda depois no Perfil</>}</p>;
 
 type PropsTela = { tentou: boolean; ir: (id: string) => void };
@@ -403,7 +420,7 @@ async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) 
       for (const g of S.gyms.slice(0, 2)) await api("PUT", `/api/gyms/${encodeURIComponent(g.id)}`, { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
       await api("PUT", `/api/day-plan/${today}`, { plan, gymId: S.gyms.length ? S.ui.gymId : undefined, source: "core" }); // #79 sem academia: gymId null
       await api("PATCH", "/api/account", { onboarding: "concluido" });
-      if (!salvo.conflitos) rascunhoPP.limpar(); // #630
+      if (!salvo.conflitos && !perfilSync.abertos?.length) rascunhoPP.limpar(); // #630
       // a casca já carregou a semana no boot (sem perfil → "sem semana"); sem recarregar aqui o Hoje abria vazio até o F5
       await garantirSemana(true);
     }
@@ -485,7 +502,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
       <div class={`pp-body ${classePulso()}`}><Tela tentou={tentou > 0} ir={ir} /></div>
       {ultimo && falta.length > 0 && <Faltando itens={falta} />}
       <div class="pp-cta">
-        {trava ? <Dica key={tentou} id="pp-trava" estado={tentou ? "atencao" : "falta"} role={tentou ? "alert" : undefined} cls={`pp-trava${tentou ? " on" : ""}`}>{trava}</Dica> : <Salvo />}
+        {trava ? <><Pendentes /><Dica key={tentou} id="pp-trava" estado={tentou ? "atencao" : "falta"} role={tentou ? "alert" : undefined} cls={`pp-trava${tentou ? " on" : ""}`}>{trava}</Dica></> : <Salvo />}
         <Botao v="pri" grande cheio carregando={busy && ultimo} aria-describedby={trava ? "pp-trava" : undefined} onClick={continuar}>
           {id === "abertura" ? "Começar" : ultimo ? (busy ? "Gerando…" : "Gerar a minha semana") : "Continuar"}</Botao>
       </div>
