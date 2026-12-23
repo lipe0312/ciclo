@@ -7,6 +7,8 @@
 //   validador do core (hydrate + validateItems); fora das regras, é descartada e o pedido segue para o Claude.
 import type { Action } from "./prompts.ts";
 import type { CompactItem } from "./validate.ts";
+import type { DayPlan } from "./plan-day.ts";
+import { avisoTreinoVazio } from "./sem-academia.ts";
 
 export type ProvedorId = "regra" | "claude-assinatura" | "openai-api";
 export const PROVEDORES: readonly ProvedorId[] = ["regra", "claude-assinatura", "openai-api"];
@@ -125,9 +127,10 @@ export function lerSaidaOpenai(raw: unknown): { ok: true; value: { resposta: str
 
 // ---------- regra ----------
 /** Texto da regra para "qual meu treino de hoje" (treino salvo do dia ou o calculado pela semana flexível). */
-export function respostaTreinoHoje(plan: { name: string; estMinutes: number; items: { nm: string; sets: number; reps: number[] }[] } | null): string {
+export function respostaTreinoHoje(plan: { name: string; estMinutes: number; items: { nm: string; sets: number; reps: number[] }[]; missing?: DayPlan["missing"] } | null): string {
   if (!plan) return "Ainda não dá para montar seu treino: termine os Primeiros passos (perfil e academia) no app.";
-  if (!plan.items.length) return `${plan.name}: hoje sem exercícios (descanso). Aproveite para dormir bem.`;
+  const porDor = plan.missing && avisoTreinoVazio({ items: [], missing: plan.missing }); // #664 vazio por dor não é descanso
+  if (!plan.items.length) return `${plan.name}: ${porDor || "hoje sem exercícios (descanso). Aproveite para dormir bem."}`;
   const lista = plan.items.slice(0, 12).map((i) => `${i.nm} ${i.sets}×${i.reps.join("–")}`).join(" · ");
   return `${plan.name} (~${plan.estMinutes} min): ${lista}. Detalhes e cargas na aba Treino.`;
 }

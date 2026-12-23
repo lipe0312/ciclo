@@ -2,7 +2,7 @@
 // A regra fica no core (treino-gerado.ts). Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 // Sem chave de API: a revisão roda pela rotina/vigia ou pelo Claude conectado. Com a chave própria (#88/#89), pode rodar na hora.
 import {
-  ACAO_REVISAR_TREINO, DOWS, LIMITE_LINHAS, JANELA_HISTORICO_DIAS, MUSCLE_IDS, dataDoPedidoRevisao, entradaTreinoAtual, equipamentoSemAcademia, gerarTreinoProfundo,
+  ACAO_REVISAR_TREINO, DOWS, LIMITE_LINHAS, JANELA_HISTORICO_DIAS, MUSCLE_IDS, dataDoPedidoRevisao, entradaTreinoAtual, equipamentoSemAcademia, gerarTreinoProfundo, recusaSemTreino,
   mondayOf, pedidoRevisaoTreino, planoDoDiaGerado, revisarTreinoDia, semBaseParaGerar, weekDates,
 } from "@ciclo/core";
 import type { DadosHistorico, DayOpts, DayPlan, Dow, EtapaProfunda, MuscleId, PerfilGerador, PlanoCru, PresencaCrua, PuloCru, SerieCrua, SessaoCrua } from "@ciclo/core";
@@ -81,7 +81,7 @@ async function gerarEGravar(env: Env, uid: string, d: string, t: string, x: Rest
   const l = await lerDados(env, uid, d, t);
   const { perfil, gymId } = entradaProfunda(l, d, x);
   const r = gerarTreinoProfundo({ perfil, dia: d, hoje: t, usuario: uid, dados: l.dados }, { leve: x.leve });
-  if (!r.treino) throw new HttpError(409, "Não deu para montar um treino válido com o perfil e a academia de hoje");
+  if (!r.treino) throw new HttpError(409, recusaSemTreino(perfil.dores));
   const pedido = pedidoRevisaoTreino(d, r.treino);
   const prefixo = `[${ACAO_REVISAR_TREINO} ${d}]`;
   const plan: DayPlan = { ...planoDoDiaGerado(r.treino.dia, "pendente"), ...(r.leve || x.leve ? { leve: true } : {}) };

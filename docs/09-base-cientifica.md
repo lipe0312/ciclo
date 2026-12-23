@@ -267,4 +267,5 @@ Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.web
 - **Bíceps:** nenhum exercício. Sem onde segurar para puxar, não há opção verdadeira.
 - **Costas:** só elevações de bruços, leves; não substituem remada nem puxada.
 - **Ombro:** só a flexão em V, que pede o ombro inteiro; com dor no ombro ela sai. O ombro lateral fica quase sem estímulo.
-- **Dor no ombro:** flexões e flexão em V carregam o ombro. No gerador da semana, qualquer dor tira peito, ombro e tríceps (#604), como numa academia; no treino do dia, dor leve só tira a flexão em V.
+- **Dor no ombro:** flexões, flexão em V e elevações de bruços carregam o ombro. No treino do dia, dor leve só tira a flexão em V; dor forte tira todas, e o dia de superior em casa fica vazio, com a explicação na tela. No gerador (#604), qualquer dor tira tudo o que carrega o ombro: o dia de superior em casa não sai, a semana cai no `planWeek` e o "Gerar treino" de um dia de superior recusa falando da dor.
+- **Dor no cotovelo:** todas as flexões carregam o cotovelo; no gerador, qualquer dor nele tira todas.

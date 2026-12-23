@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TEXTO } from "../src/catalog-texto.ts";
 import {
-  AVISO_PESO_DO_CORPO_PP, BANCO_ALTERNATIVAS, EQUIPMENT, EXERCISES, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLE_IDS, alternativas,
-  altsDoBanco, entradaTreinoAtual, gerarSemana, planDay, planWeek, prioritiesFromSubs, weeklyTargets,
+  AVISO_PESO_DO_CORPO_PP, avisoTreinoVazio, BANCO_ALTERNATIVAS, respostaTreinoHoje, topAlternativas, EQUIPMENT, EXERCISES, EXERCISE_BY_ID, MUSCLE_IDS, SUB_MUSCLE_IDS, alternativas,
+  altsDoBanco, entradaTreinoAtual, gerarSemana, planDay, planWeek, prioritiesFromSubs, semanaComGerador, weeklyTargets,
 } from "../src/index.ts";
-import type { DayInput, MuscleId, Pain, PlanItem, WeekInput } from "../src/index.ts";
+import type { DayInput, DayPlan, MuscleId, Pain, PlanItem, WeekInput } from "../src/index.ts";
 
 const NOVOS = [
   "Knee_Push-Up", "Wall_Push-Up", "Push-Ups_-_Close_Triceps_Position", "Knee_Close_Push-Up", "Pike_Push-Up",
@@ -106,8 +106,16 @@ test("gerador: semana válida e cobre tudo menos o bíceps; com dor no ombro, o 
     assert.ok(fora.includes("biceps/aparelho"), fora.join());
     // #604 no gerador, qualquer carga no ombro sai com qualquer dor (peito, ombro e tríceps), igual numa academia
     const pela = fora.filter((f) => f !== "biceps/aparelho" && !f.endsWith("/tempo"));
-    assert.deepEqual(pela.sort(), pains.length ? ["ombro/dor", "peito/dor", "triceps/dor"] : [], `${nivel}/${min}: ${fora.join()}`);
-    for (const d of s.dias) assert.ok(d.itens.length >= (pains.length ? 2 : 4), `${nivel}/${min} ${d.dow}: ${d.itens.length}`);
+    // as elevações de bruços também declaram ombro: com dor no ombro, o dia de superior do gerador fica sem nada em casa
+    assert.deepEqual(pela.sort(), pains.length ? ["costas/dor", "ombro/dor", "peito/dor", "post/dor", "triceps/dor"] : [], `${nivel}/${min}: ${fora.join()}`);
+    for (const d of s.dias) assert.ok(d.itens.length >= (pains.length ? (d.split === "sup" ? 0 : 5) : 4), `${nivel}/${min} ${d.dow}: ${d.itens.length}`);
+    // e a semana do app não usa essa: cai no planWeek, que com dor leve ainda treina as costas
+    if (pains.length) {
+      const w = semanaComGerador(semana(nivel, min, pains, []), { sexo: "m", nivel });
+      assert.equal(w.fonte, "semana", `${nivel}/${min}`);
+      for (const d of w.plan.days.filter((x) => x.kind === "treino")) assert.ok(d.plan!.items.length >= PISO[min], `${nivel}/${min} ${d.dow}`);
+      assert.ok(musculos(w.plan.days.flatMap((d) => d.plan?.items ?? [])).has("costas"), `${nivel}/${min}`);
+    }
   }
 });
 
@@ -142,4 +150,65 @@ test("trocar em casa sem equipamento: há variação mais fácil e mais difícil
   assert.deepEqual(ids("Pushups").slice(0, 2), ["Knee_Push-Up", "Wall_Push-Up"]);
   assert.ok(ids("Butt_Lift_Bridge").includes("Single_Leg_Glute_Bridge"));
   assert.ok(ids("Bodyweight_Squat").includes("Bodyweight_Split_Squat"));
+});
+
+// ---------- revisão do PR #672 ----------
+test("flexões: todas declaram ombro, cotovelo e punho; a dor forte no cotovelo tira todas", () => {
+  const flexoes = ["Pushups", "Knee_Push-Up", "Wall_Push-Up", "Push-Ups_-_Close_Triceps_Position", "Knee_Close_Push-Up", "Pike_Push-Up"];
+  for (const id of flexoes) for (const j of ["ombro", "cotovelo", "punho"] as const) assert.ok(EXERCISE_BY_ID[id].joints[j], `${id}: ${j}`);
+  const p = planDay({ targets: weeklyTargets(1, []), done: {}, freq: {}, priorities: [], daysLeft: 3, minutes: 60, lastGroup: null, mode: "normal", equipment: [], pains: [{ region: "cotovelo_d", intensity: 3 }] });
+  assert.ok(!p.items.some((i) => flexoes.includes(i.exerciseId)), p.items.map((i) => i.exerciseId).join());
+});
+
+test("dor forte no ombro: nada de elevação de bruços, e treino vazio sempre vem explicado", () => {
+  const forte: Pain[] = [{ region: "ombro_d", intensity: 3 }];
+  for (const id of ["Prone_W_Raise", "Prone_Y_Raise", "Prone_T_Raise"]) assert.ok(EXERCISE_BY_ID[id].joints.ombro, id);
+  let vazios = 0;
+  const conferir = (p: DayPlan, onde: string) => {
+    assert.ok(p.items.every((i) => !EXERCISE_BY_ID[i.exerciseId].joints.ombro), onde);
+    if (p.items.length) return assert.equal(avisoTreinoVazio(p), null, onde);
+    vazios++;
+    assert.match(avisoTreinoVazio(p) ?? "", /dor marcada.*profissional de saúde/, onde);
+  };
+  for (const nivel of NIVEIS) for (const min of MINUTOS) {
+    for (const lg of [null, "sup"] as const) conferir(dia(nivel, min, forte, lg), `dia ${nivel}/${min}`);
+    for (const d of planWeek(semana(nivel, min, forte, [])).days) if (d.kind === "treino") conferir(d.plan!, `semana ${nivel}/${min} ${d.dow}`);
+  }
+  assert.ok(vazios > 0, "em casa, o superior com dor forte no ombro não tem o que fazer: o caso tem de existir");
+});
+
+test("avisoTreinoVazio: só fala quando o treino está vazio por dor ou por aparelho", () => {
+  assert.equal(avisoTreinoVazio({ items: [], missing: [] }), null);
+  assert.equal(avisoTreinoVazio({ items: [], missing: [{ muscle: "peito", reason: "aparelho" }] }), null);
+  assert.equal(avisoTreinoVazio({ items: [] }), null); // plano antigo, sem o campo
+  assert.match(avisoTreinoVazio({ items: [], missing: [{ muscle: "biceps", reason: "aparelho" }, { muscle: "peito", reason: "dor" }] })!, /dor marcada/);
+});
+
+test("trocar em academia: as variações sem carga só depois das opções com aparelho", () => {
+  for (const e of EXERCISES.filter((x) => !x.planOff)) {
+    for (const equipment of [ALL, ["halteres", "banco"], ["elastico"]]) {
+      const a = alternativas(e.id, { equipment, familiar: ["Knee_Push-Up", "Bodyweight_Squat"] });
+      for (const [nome, lista] of [["mesma", a.mesmaParte], ["outra", a.outraParte]] as const) {
+        const livres = lista.filter((x) => !x.blockedByPain).map((x) => x.ex);
+        const i = livres.findIndex((x) => NOVOS.includes(x.id));
+        if (i >= 0) assert.ok(livres.slice(i).every((x) => !x.eq.length), `${e.id} ${nome} ${equipment.length}: ${livres.map((x) => x.id).join()}`);
+      }
+    }
+  }
+  // sem aparelho nenhum, o que a pessoa já faz continua na frente
+  assert.equal(alternativas("Pushups", { equipment: [], familiar: ["Wall_Push-Up"] }).mesmaParte[0].ex.id, "Wall_Push-Up");
+});
+
+test("Chat local: treino vazio por dor não vira 'descanso'", () => {
+  const vazio = { name: "Superior A", estMinutes: 0, items: [] };
+  assert.match(respostaTreinoHoje({ ...vazio, missing: [{ muscle: "peito", reason: "dor" }] }), /^Superior A: .*dor marcada/);
+  assert.match(respostaTreinoHoje(vazio), /descanso/);
+});
+
+test("lista única de troca (Chat e MCP): sem carga depois de toda opção com aparelho, mesmo a de outra parte", () => {
+  for (const e of EXERCISES.filter((x) => !x.planOff)) {
+    const top = topAlternativas(alternativas(e.id, { equipment: ALL }), 99).map((a) => a.ex);
+    const i = top.findIndex((x) => NOVOS.includes(x.id));
+    if (i >= 0) assert.ok(top.slice(i).every((x) => !x.eq.length), `${e.id}: ${top.map((x) => x.id).join()}`);
+  }
 });
