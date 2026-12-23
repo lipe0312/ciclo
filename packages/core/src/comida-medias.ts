@@ -88,7 +88,8 @@ export function colunasPorRefeicao(entries: readonly FoodEntry[], date: string, 
   return MEALS.map((meal) => {
     const regs = doDia.filter((e) => e.meal === meal), est = dia.estimadas.find((e) => e.meal === meal);
     const naoComi = dia.naoComi.includes(meal), estimada = !!est && !regs.length;
-    const valor = estimada ? est![metrica === "prot" ? "prot" : "kcal"] : regs.reduce((s, e) => s + (e[metrica === "prot" ? "prot" : "kcal"] ?? 0), 0);
+    const soma = estimada ? est![metrica === "prot" ? "prot" : "kcal"] : regs.reduce((s, e) => s + (e[metrica === "prot" ? "prot" : "kcal"] ?? 0), 0);
+    const valor = Number.isFinite(soma) ? soma : 0; // #614 número quebrado não vira "NaN%" na marca nem no leitor de tela
     return { meal, valor: Math.round(valor), pct: metaDia > 0 ? Math.round((valor / metaDia) * 100) : 0, estimada, naoComi, vazia: !regs.length && !estimada && !naoComi };
   });
 }
