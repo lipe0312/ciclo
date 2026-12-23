@@ -43,7 +43,7 @@ test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com ver
     assert.deepEqual([CATALOGO[i].vigente, CATALOGO[i].obrigatorio, CATALOGO[i].revogavel, CATALOGO[i].efeitoRevogar], [false, false, true, "nenhum"], i);
     assert.deepEqual(CATALOGO[i].operadores!.map((o) => o.nome), [nome]); assert.ok(CATALOGO[i].aoLigar);
   }
-  assert.deepEqual(CATALOGO.transferencia_ia.operadores!.map((o) => o.nome), ["Anthropic", "OpenAI", "OpenRouter", "DeepSeek"]);
+  assert.deepEqual(CATALOGO.transferencia_ia.operadores!.map((o) => o.nome), ["Anthropic", "OpenAI", "Google Gemini", "OpenRouter", "DeepSeek"]); // #624 a IA também pode ser o Gemini
   assert.deepEqual(CATALOGO.transferencia_internacional.operadores!.map((o) => o.nome), ["Cloudflare"], "a transferência de base nomeia só o que o app usa sempre");
   assert.equal(CATALOGO.transferencia_internacional.aoLigar, undefined, "a de base é do cadastro, não de ligar recurso");
   assert.equal(CATALOGO.medicao_detalhada.obrigatorio, false, "a medição detalhada é opt-in");
@@ -196,7 +196,7 @@ test("selos: cada item publicável tem o SHA-256 do que mostra (rótulo + operad
     const esperado = createHash("sha256").update(conteudoDoItem(i, CATALOGO)).digest("hex");
     assert.equal(SELOS_CONSENT[`${i}@${CATALOGO[i].versao}`], esperado, `${i}: o rótulo ou os operadores mudaram — suba a versão do item e atualize SELOS_CONSENT`);
   }
-  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-18`);
+  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-22`);
   // mexer no conteúdo muda o selo (o teste acima pegaria)
   const mexido = { ...CATALOGO, saude_dados: { ...CATALOGO.saude_dados, rotulo: CATALOGO.saude_dados.rotulo + "!" } };
   assert.notEqual(createHash("sha256").update(conteudoDoItem("saude_dados", mexido)).digest("hex"), SELOS_CONSENT[`saude_dados@${CATALOGO.saude_dados.versao}`]);
