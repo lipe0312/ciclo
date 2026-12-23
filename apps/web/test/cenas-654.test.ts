@@ -315,10 +315,14 @@ test("foco: a ordem das respostas, a do objetivo ou o exemplo", () => {
   assert.equal(juntar(["a", "b", "c"]), "a, b e c");
 });
 
-test("cenas fora do JS inicial: só o catálogo (tela lenta) importa lib/cenas", () => {
+test("cenas fora do JS inicial: só os Primeiros passos (sob demanda) e o catálogo (tela lenta, até a #662) usam lib/cenas", () => {
   const arquivos = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.startsWith(join("lib", "cenas")));
   const quem = arquivos.filter((f) => /from\s+"[^"]*\/cenas\/|import\("[^"]*\/cenas\//.test(readFileSync(join(SRC, f), "utf8")));
-  assert.deepEqual(quem, [join("screens", "catalogo", "index.tsx")]);
+  assert.deepEqual(quem.sort(), [join("screens", "catalogo", "index.tsx"), join("screens", "primeiros-passos", "ritmo.tsx")]);
+  const ritmo = readFileSync(join(SRC, "screens", "primeiros-passos", "ritmo.tsx"), "utf8");
+  assert.doesNotMatch(ritmo, /^import\s+(?!type)[^;]*"[^"]*\/cenas\//m, "import estático puxaria as cenas junto com a tela");
+  assert.match(ritmo, /import\("\.\.\/\.\.\/lib\/cenas\/index\.ts"\)/);
   const inicial = readFileSync(join(SRC, "app.tsx"), "utf8");
   assert.match(inicial, /telaLenta<P>\(\(\) => import\("\.\/screens\/catalogo\/index\.tsx"\)\)/);
+  assert.match(inicial, /telaLenta<P>\(\(\) => import\("\.\/screens\/primeiros-passos\/index\.tsx"\)\)/);
 });

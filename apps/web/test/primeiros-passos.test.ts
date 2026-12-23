@@ -38,12 +38,14 @@ before(async () => {
         export { default as Mais } from "./src/screens/mais/index.tsx";
         export { BotaoMais } from "./src/lib/pilula/index.tsx";
         export { acessoMaisNoTopo } from "./src/nav.ts";
+        export { esquecerCenas } from "./src/screens/primeiros-passos/ritmo.tsx";
         export { S, C, rascunhoPP, loadServer, perfilSync } from "./src/lib/store/index.ts";
         export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
         export { HttpError, queue, send, flush } from "./src/lib/api/index.ts";
         export { garantirSemana, getVazio } from "./src/screens/semana/estado.ts";
         export { limparNavegador } from "./src/screens/conta/comum.tsx";
-        export { h, render } from "preact";`,
+        export { h, render } from "preact";
+        export { CENA_MS } from "./src/lib/cenas/dados.ts";`,
       resolveDir: WEB, loader: "ts",
     },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
@@ -535,4 +537,150 @@ test("#570 Corpo: 'Prefiro não dizer' fica marcado, grava sex 'n' no passo e o 
   await clicar("Continuar"); await tick();
   assert.deepEqual(patches().at(-1), { sex: "n" });
   assert.equal(await esperarRota("#primeiros-passos/resumo"), "#primeiros-passos/resumo");
+});
+
+// ---------- #655/#656 reação, cenas entre perguntas e transição ----------
+const quadro = () => raiz.porClasse("pp-quadro")[0];
+const titulos = () => raiz.porClasse("pp-q").map((e) => texto(e));
+const cenaNaTela = () => raiz.todos().find((e) => e.getAttribute("data-cena"))?.getAttribute("data-cena") ?? null;
+const reacaoNaTela = () => raiz.porClasse("pp-reacao").map((e) => texto(e)).join(" ");
+/** Os efeitos do Preact (e o pacote das cenas) chegam depois de um quadro. */
+const assentar = async () => { await new Promise((r) => setTimeout(r, 120)); redesenhar(); await tick(); };
+const andar = async (rotulo: string) => { await clicar(rotulo); await assentar(); };
+function respondido() {
+  contaNova(); M.esquecerCenas();
+  Object.assign(M.S.profile.goal, M.C.goalDefaults("shape_v"));
+  Object.assign(M.S.profile, { level: 1, places: ["casa"], daysUsual: ["seg", "qua"], daysTarget: 2, minutes: 45, subPriorities: ["ombro_lat"] });
+}
+
+test("#655 a reação aparece ao marcar, na própria pergunta; antes não há nada, e a seguinte não repete a frase", async () => {
+  contaNova(); M.esquecerCenas(); Object.assign(M.S.profile.goal, M.C.goalDefaults("forca")); abrir("barreira"); await tick();
+  assert.equal(reacaoNaTela(), "", "sem resposta, silêncio");
+  const vaga = () => raiz.porClasse("pp-vaga")[0];
+  assert.equal(vaga().getAttribute("aria-live"), "polite", "a região existe antes do toque, para o leitor de tela anunciar");
+  await clicar("Falta de tempo", corpo());
+  const r = M.C.reacaoPP("barreira", M.S.profile);
+  for (const t of [r.acolhe, r.linha, r.apoio]) assert.ok(reacaoNaTela().includes(t), t);
+  assert.ok(raiz.porClasse("pp-cta")[0].porClasse("pp-reacao").length, "fica junto do botão, sem empurrar as opções");
+  await andar("Continuar");
+  assert.equal(reacaoNaTela(), "", "pergunta nova sem resposta: sem reação");
+  assert.equal(texto(raiz.porClasse("pp-abre")[0]), M.C.retomadaPP("experiencia", M.S.profile));
+  assert.ok(!texto(raiz).includes(r.acolhe));
+});
+
+test("#655 resposta desmarcada: a reação sai na hora, sem vaga preenchida nem frase antiga, e o aviso de rascunho volta", async () => {
+  for (const [passo, campo, valor] of [["barreira", "barreira", "tempo"], ["acompanhar", "acompanhar", ["sono"]]] as const) {
+    contaNova(); M.esquecerCenas(); (M.S.profile as any)[campo] = valor; abrir(passo); await tick();
+    const antes = reacaoNaTela(); assert.ok(antes, passo);
+    assert.equal(raiz.porClasse("pp-salvo").length, 0, "a reação ocupa o lugar do aviso de rascunho");
+    (M.S.profile as any)[campo] = undefined; redesenhar(); await tick();
+    assert.equal(reacaoNaTela(), "", passo);
+    assert.equal(raiz.porClasse("pp-vaga")[0].childNodes.length, 0, "vaga vazia (o CSS a tira da grade)");
+    assert.ok(!texto(raiz).includes(antes));
+    assert.equal(raiz.porClasse("pp-salvo").length, 1);
+  }
+});
+
+test("#655 dores e corpo: subtítulo, frase de dados de saúde e alerta de dor forte seguem; a reação não toma o lugar deles", async () => {
+  contaNova(); M.esquecerCenas(); abrir("dores"); await tick();
+  await clicar("Nenhuma dor", corpo());
+  assert.match(reacaoNaTela(), /sem dor/);
+  assert.ok(texto(raiz).includes(M.C.TEXTO_PASSOS_PP.dores.sub));
+  assert.equal(raiz.porClasse("pp-cta")[0].porClasse("pp-reacao").length, 0, "em dores ela fica no conteúdo, não por cima dos controles");
+  await clicar("Lombar", corpo()); await clicar("Forte", corpo());
+  assert.ok(texto(raiz).includes(M.C.AVISO_DOR_FORTE_PP));
+  assert.equal(reacaoNaTela(), "", "com dor forte só o alerta fala");
+  abrir("corpo"); await clicar("Masculino", corpo());
+  assert.ok(texto(raiz).includes(M.C.FRASE_CORPO_SAUDE)); assert.ok(texto(raiz).includes(M.C.TEXTO_PASSOS_PP.corpo.sub));
+  assert.equal(reacaoNaTela(), "");
+  M.S.pains = [];
+});
+
+test("#656 ida entra da direita, volta da esquerda, primeira abertura parada; o foco vai ao título a cada troca e nunca na primeira", async () => {
+  contaNova(); M.esquecerCenas();
+  const focados: string[] = [], original = No.prototype.focus;
+  No.prototype.focus = function (this: No) { if (this.localName === "h1") focados.push(texto(this)); };
+  try {
+    Object.assign(M.S.profile.goal, M.C.goalDefaults("constancia")); abrir("objetivo"); await assentar();
+    assert.equal(quadro().getAttribute("data-dir"), "nenhuma"); assert.deepEqual(focados, []);
+    const botaoAntes = raiz.porClasse("pp-cta")[0], topoAntes = raiz.porClasse("topo-passos")[0];
+    await andar("Continuar");
+    assert.equal(quadro().getAttribute("data-dir"), "ida");
+    assert.deepEqual(focados, [M.C.TEXTO_PASSOS_PP.barreira.title]);
+    assert.equal(raiz.porClasse("pp-cta")[0], botaoAntes, "o botão não remonta"); assert.equal(raiz.porClasse("topo-passos")[0], topoAntes, "nem o progresso");
+    await andar("Voltar uma pergunta");
+    assert.equal(quadro().getAttribute("data-dir"), "volta");
+    assert.equal(focados.at(-1), M.C.TEXTO_PASSOS_PP.objetivo.title);
+  } finally { No.prototype.focus = original; }
+});
+
+test("#656 toques rápidos em Continuar e Voltar chegam ao passo certo sem perder resposta", async () => {
+  contaNova(); M.esquecerCenas(); Object.assign(M.S.profile.goal, M.C.goalDefaults("constancia")); abrir("barreira"); await assentar();
+  await clicar("Falta de tempo", corpo());
+  const b = botao("Continuar"); b.click(); b.click(); await tick(); redesenhar();
+  assert.equal(nav.loc.hash, "#primeiros-passos/experiencia", "dois toques antes de redesenhar não pulam pergunta");
+  await clicar("Voltar uma pergunta"); await clicar("Continuar"); await clicar("Voltar uma pergunta");
+  assert.equal(nav.loc.hash, "#primeiros-passos/barreira");
+  assert.deepEqual(marcados(), ["Falta de tempo"]);
+});
+
+test("#655 cena depois de 'onde': no lugar da pergunta, com as respostas reais; um toque pula; Voltar nunca a traz de volta", async () => {
+  respondido(); abrir("onde"); await assentar();
+  await andar("Continuar");
+  assert.equal(nav.loc.hash, "#primeiros-passos/rotina");
+  assert.equal(cenaNaTela(), "em-casa");
+  assert.deepEqual(titulos(), [], "a pergunta só entra depois");
+  assert.ok(botao("Continuar"), "o Continuar fica no lugar");
+  assert.equal(raiz.porClasse("pp-trava").length, 0, "durante a cena não cobra a pergunta que ainda não apareceu");
+  await andar("Continuar");
+  assert.equal(nav.loc.hash, "#primeiros-passos/rotina", "o toque pula a cena, não a pergunta");
+  assert.equal(cenaNaTela(), null); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.rotina.title]);
+  await andar("Voltar uma pergunta");
+  assert.equal(nav.loc.hash, "#primeiros-passos/onde"); assert.equal(cenaNaTela(), null);
+  await andar("Continuar");
+  assert.equal(cenaNaTela(), null, "uma vez só"); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.rotina.title]);
+});
+
+test("#655 entre a rotina e a IA tocam semana e IA; Voltar no meio sai sem empurrar; foco depois dos músculos", async () => {
+  respondido(); abrir("rotina"); await assentar();
+  await andar("Continuar");
+  assert.equal(cenaNaTela(), "sua-semana");
+  await andar("Continuar"); assert.equal(cenaNaTela(), "sua-ia");
+  await andar("Voltar uma pergunta");
+  assert.equal(nav.loc.hash, "#primeiros-passos/rotina"); assert.equal(cenaNaTela(), null);
+  await new Promise((r) => setTimeout(r, 400)); redesenhar();
+  assert.equal(nav.loc.hash, "#primeiros-passos/rotina", "a cena deixada para trás não empurra");
+  await andar("Continuar");
+  assert.equal(cenaNaTela(), null, "as duas já apareceram"); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.ia.title]);
+  abrir("musculos"); await assentar(); await andar("Continuar");
+  assert.equal(cenaNaTela(), "seu-foco"); assert.match(texto(raiz), /ombro/i);
+  // recarregar no meio (a tela monta de novo): abre na pergunta, sem cena
+  abrir("dores"); await assentar();
+  assert.equal(cenaNaTela(), null); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.dores.title]);
+});
+
+test("#655 a cena termina e dá lugar à pergunta sozinha", async () => {
+  respondido(); abrir("onde"); await assentar();
+  await andar("Continuar"); assert.equal(cenaNaTela(), "em-casa");
+  await new Promise((r) => setTimeout(r, M.CENA_MS.alto + 1100)); redesenhar(); await tick();
+  assert.equal(cenaNaTela(), null); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.rotina.title]);
+});
+
+test("#655 Resumo: só em casa e sem equipamento vê a linha honesta, com o link para contar o que tem", async () => {
+  respondido(); abrir("resumo"); await tick();
+  assert.ok(texto(raiz).includes(M.C.AVISO_PESO_DO_CORPO_PP));
+  assert.equal(botao(M.C.LINK_PESO_DO_CORPO_PP).getAttribute("href"), "#primeiros-passos/casa");
+  M.S.profile.equipamentos = ["halteres"]; abrir("resumo"); await tick();
+  assert.ok(!texto(raiz).includes(M.C.AVISO_PESO_DO_CORPO_PP));
+});
+
+test("#656 a tela não anima duas vezes; o movimento é só transform e opacity e some com reduzir movimento", () => {
+  const app = readFileSync(join(WEB, "src", "app.css"), "utf8"), pp = readFileSync(join(WEB, "src", "screens", "primeiros-passos", "pp.css"), "utf8");
+  assert.match(app, /\.view\.on\.view\[aria-label="primeiros-passos"\]\[data-dir\]\[data-par\]\{animation:esmaece/);
+  for (const [, corpoKf] of pp.matchAll(/@keyframes pp-(?:entra|sobe|some)\{((?:[^{}]*\{[^{}]*\})+)\}/g)) {
+    for (const [, decl] of corpoKf.matchAll(/\{([^{}]*)\}/g)) for (const d of decl.split(";").filter(Boolean)) assert.match(d, /^(opacity|transform):/, d);
+  }
+  const ritmo = pp.slice(pp.indexOf("/* ---- #656"));
+  const semMovimento = ritmo.slice(0, ritmo.indexOf("@media (prefers-reduced-motion:no-preference)"));
+  assert.doesNotMatch(semMovimento, /animation|transition/, "toda animação do ritmo só vale sem reduzir movimento");
 });

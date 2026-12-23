@@ -53,6 +53,14 @@ async function subir() {
 const marcados = (c, raiz = ".pp-body") => c.ev(`[...document.querySelectorAll('${raiz} [aria-pressed="true"], ${raiz} [aria-checked="true"]')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`);
 /** #481 o passo é o id da rota (#primeiros-passos/objetivo); o assistente de Academias não usa isto. */
 const passoAtual = async (c) => (await c.hash()).split("/")[1] ?? "";
+/** #655 entre algumas perguntas toca uma cena curta: confere que ela apareceu, pula com o Continuar (um toque cada) e espera a pergunta. */
+async function pularCenas(c, ids) {
+  for (const id of ids) {
+    ok(await c.esperar(`!!document.querySelector('.pp-cena [data-cena="${id}"]')`, 6000), `sem a cena ${id}`);
+    await c.clicar("Continuar", ".pp-cta");
+  }
+  ok(await c.esperar("!document.querySelector('.pp-cena') && !!document.querySelector('.pp-q')", 4000), "a pergunta não entrou depois da cena");
+}
 const titulo = (c) => c.ev("document.querySelector('.pp-q')?.textContent ?? ''");
 async function escrever(c, seletor, valor) {
   const r = await c.ev(`(() => { const el = document.querySelector(${JSON.stringify(seletor)}); if (!el) return false;
@@ -443,7 +451,7 @@ async function primeiroAcesso(c) {
   await passo("5. Onde: nada marcado; Academia só tira 'O que tem em casa' do caminho", async () => {
     igual(await marcados(c), [], "onde pré-marcado");
     await c.clicar("Academia", ".pp-body"); ok(/5 de 12/.test(await c.texto()), "contagem");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "passo");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "passo"); await pularCenas(c, ["em-casa"]);
   }, c);
   await passo("6. Rotina: nada marcado; marca seg, qua e sex nos anéis e a duração", async () => {
     igual(await marcados(c), [], "rotina pré-marcada");
@@ -451,7 +459,7 @@ async function primeiroAcesso(c) {
     ok((await c.texto()).includes("3 dias por semana"), "sem a contagem dos dias");
     await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "seguiu sem a duração");
     await c.clicar("mais", ".pp-body"); ok((await c.texto()).includes("60 min"), "duração não começou em 60 min");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "ia", "passo");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "ia", "passo"); await pularCenas(c, ["sua-semana", "sua-ia"]);
   }, c);
   await passo("7. Sua IA: a pergunta está no caminho e o Continuar segue sem resposta", async () => {
     ok((await titulo(c)).includes("inteligência artificial"), "sem a pergunta de IA");
@@ -467,7 +475,7 @@ async function primeiroAcesso(c) {
     igual(await marcados(c), [], "músculos pré-marcados");
     await c.clicar("Ombro", ".mc-lista"); await c.clicar("Bíceps", ".mc-lista");
     igual(await c.ev("[...document.querySelectorAll('.prio-list .prio-nm')].map((e) => e.textContent)"), ["Ombro", "Bíceps"], "ordem das prioridades");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "dores", "passo");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "dores", "passo"); await pularCenas(c, ["seu-foco"]);
   }, c);
   await passo("8. Dores: ombro forte mostra o aviso; Nenhuma dor limpa e segue", async () => {
     igual(await marcados(c), [], "dores pré-marcadas");
@@ -740,10 +748,10 @@ async function semAcademia(c) {
     igual(await passoAtual(c), "barreira", "passo"); await c.clicar("Continuar"); // o que atrapalha (opcional)
     igual(await passoAtual(c), "experiencia", "passo"); await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar");
     igual(await passoAtual(c), "onde", "passo"); await c.clicar("Casa", ".pp-body"); await c.clicar("Continuar");
-    igual(await passoAtual(c), "rotina", "passo");
+    igual(await passoAtual(c), "rotina", "passo"); await pularCenas(c, ["em-casa"]);
     for (const d of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]) await c.clicar(d, ".pp-body");
     await c.clicar("mais", ".pp-body"); await c.clicar("Continuar");
-    igual(await passoAtual(c), "ia", "passo"); await c.clicar("Continuar"); // IA (opcional)
+    igual(await passoAtual(c), "ia", "passo"); await pularCenas(c, ["sua-semana", "sua-ia"]); await c.clicar("Continuar"); // IA (opcional)
     igual(await passoAtual(c), "acompanhar", "passo"); await c.clicar("Continuar"); // além do treino (opcional)
     igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Continuar"); // músculos (opcional)
     igual(await passoAtual(c), "dores", "passo (a pergunta de casa saiu do caminho)");
