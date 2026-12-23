@@ -1,4 +1,5 @@
-// #654 Cena "Seu foco": os músculos acendem no desenho do app e sobem para a lista na ordem do treino.
+// #654 Cena "Seu foco": os músculos acendem no desenho do app e sobem para a lista na ordem das prioridades.
+// A lista é a ordem de importância, não a do treino: no planejador (plan-day.ts, prioRank) a ênfase do dia passa na frente.
 // A cor nunca é o único sinal: a lista escreve a ordem e os nomes.
 import * as C from "@ciclo/core";
 import type { PriorityGroupId, SubMuscleId } from "@ciclo/core";
@@ -26,19 +27,19 @@ function Figura({ formas, grupos, nome }: { formas: Shapes; grupos: PriorityGrou
 }
 
 export function CenaSeuFoco({ grupos, objetivo, onFim }: PropsCena & { grupos?: readonly string[]; objetivo?: string }) {
-  const g = dadosFoco(grupos, objetivo), nomes = g.map((x) => C.priorityGroups[x].nm.toLowerCase());
-  const frase = `No seu treino, primeiro ${nomes[0]}${nomes.length > 1 ? `, depois ${juntar(nomes.slice(1))}` : ""}.`;
-  return <Cena id="seu-foco" onFim={onFim} frase={frase}>
-    <p class="kicker">Seu foco</p>
+  const { exemplo, grupos: g } = dadosFoco(grupos, objetivo), nomes = juntar(g.map((x) => C.priorityGroups[x].nm.toLowerCase()));
+  const frase = exemplo ? `Exemplo de foco: ${nomes} com prioridade no treino, nesta ordem.` : `O que você marcou ganha prioridade no treino: ${nomes}, nesta ordem.`;
+  return <Cena id="seu-foco" nome="do foco" onFim={onFim} frase={frase}>
+    <p class="kicker">{exemplo ? "Exemplo de foco" : "Seu foco"}</p>
     <div class="cn-foco musmap">
       <Figura formas={FRENTE} grupos={g} nome="Frente" /><Figura formas={COSTAS} grupos={g} nome="Costas" />
       <div class="cn-base cn-a cn-surge">
         <Cartao vidro cls="cn-cartao">
-          <b>No treino</b>
+          <b>Prioridade</b>
           <ol class="cn-ordem">{g.map((x, i) => <li key={x} class="cn-a cn-sobe" style={em(quando(i))}><b class="num">{i + 1}</b>{C.priorityGroups[x].nm}</li>)}</ol>
         </Cartao>
       </div>
     </div>
-    <p class="small sub cn-legenda cn-a cn-surge" style={em(T.legenda)}>Entra primeiro o que você mais quer.</p>
+    <p class="small sub cn-legenda cn-a cn-surge" style={em(T.legenda)}>O que você {exemplo ? "marcar" : "marcou"} ganha prioridade no treino.</p>
   </Cena>;
 }

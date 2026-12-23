@@ -1,5 +1,5 @@
-// #654 Cena "Sua IA": um exemplo de conversa com a IA da própria pessoa e o treino de hoje encolhendo de 60 para 30 min.
-// Não diz que há IA conectada nem cita fornecedor; texto sempre por JSX.
+// #654 Cena "Sua IA": um exemplo do que dá para pedir com a própria IA conectada: o treino encolhendo de 60 para 30 min.
+// A IA conectada faz isso pela ferramenta ciclo_semana_gerar (dia + minutos). Não cita fornecedor; texto sempre por JSX.
 import { Cartao } from "../ui/cartao.tsx";
 import { Dica } from "../ui/dica.tsx";
 import "../conversa/conversa.css";
@@ -10,9 +10,9 @@ const T = TEMPO.ia;
 const PARTES = 6, FICAM = 3;
 
 export function CenaSuaIa({ onFim }: PropsCena) {
-  return <Cena id="sua-ia" onFim={onFim}
-    frase="Exemplo com a sua própria IA: você escreve que hoje só tem 30 minutos, ela responde e o treino de hoje passa de 60 para 30 minutos, marcado como ajustado.">
-    <p class="kicker">Exemplo com a sua IA</p>
+  return <Cena id="sua-ia" nome="da sua IA" onFim={onFim}
+    frase="Exemplo com a sua IA conectada: você escreve que hoje só tem 30 minutos, ela responde e o treino de exemplo passa de 60 para 30 minutos, marcado como ajustado.">
+    <p class="kicker">Exemplo: com a sua IA conectada</p>
     <div class="cn-conversa">
       <div class="cv-eu cn-a cn-sobe" style={em(T.eu)}><div class="cv-eu-b">Hoje só tenho 30 min</div></div>
       <div class="cn-ia">
@@ -23,9 +23,9 @@ export function CenaSuaIa({ onFim }: PropsCena) {
         </div>
       </div>
     </div>
-    <div class="cn-base cn-a cn-surge">
+    <div class="cn-base cn-a cn-surge" style={em(T.cartao)}>
       <Cartao vidro cls="cn-cartao cn-a cn-aperta" style={em(T.troca)}>
-        <div class="cn-cab"><b>Treino de hoje</b><span class="cn-a cn-estala" style={em(T.ajustado)}><Dica estado="feito">Ajustado</Dica></span></div>
+        <div class="cn-cab"><b>Treino de exemplo</b><span class="cn-a cn-estala" style={em(T.ajustado)}><Dica estado="feito">Ajustado</Dica></span></div>
         <div class="cn-tempo">
           <span class="cn-rolo big num">
             <span class="cn-velho cn-a cn-sai-cima" style={em(T.troca)}>60</span>

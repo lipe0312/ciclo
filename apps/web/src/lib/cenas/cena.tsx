@@ -1,13 +1,22 @@
-// #654 Peça base das cenas dos Primeiros passos: palco de altura fixa, linha do tempo em CSS e `onFim` uma única vez.
+// #654 Peça base das cenas dos Primeiros passos: palco de altura fixa, linha do tempo em CSS e `onFim`.
 // O CSS desenha o quadro final e as animações partem do começo: "final" (pular, reduzir movimento ou já vista) só desliga a animação.
-// Toca uma vez por visita (enquanto o app está aberto); o palco é uma imagem com uma frase, o miolo fica fora do leitor de tela.
+// O palco é uma imagem com uma frase; o miolo fica fora do leitor de tela.
+//
+// Contrato para quem usa (#655):
+// - a cena conta como vista quando termina ou é pulada (não ao montar), e vale enquanto o app está aberto;
+// - `onFim` dispara uma única vez, quando ela termina ou é pulada; com "reduzir movimento", na hora (só na 1ª vez);
+// - já vista: abre no quadro final e NÃO chama `onFim` (assim o "Voltar" nunca empurra a pessoa para a frente).
+//   Pergunte `cenaVista(id)` antes de montar para saber se deve esperar o `onFim` ou só mostrar o botão de seguir.
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Botao } from "../ui/botao.tsx";
 import { CENA_MS } from "./dados.ts";
 import "./cenas.css";
 
-const vistas = new Set<string>();
+export type CenaId = "sua-ia" | "sua-semana" | "em-casa" | "seu-foco";
+const vistas = new Set<CenaId>();
+/** A cena já terminou ou foi pulada nesta visita? */
+export const cenaVista = (id: CenaId) => vistas.has(id);
 /** Os testes esquecem a visita entre um caso e outro. */
 export const esquecerVisita = () => vistas.clear();
 
@@ -19,25 +28,29 @@ export const em = (ms: number) => ({ "--d": `${ms}ms` });
 
 export type PropsCena = { onFim?: () => void };
 
-export function Cena({ id, frase, onFim, children }: PropsCena & { id: string; frase: string; children: ComponentChildren }) {
+/** `nome` completa o botão para o leitor de tela: "Ver de novo a cena <nome>". */
+export function Cena({ id, nome, frase, onFim, children }: PropsCena & { id: CenaId; nome: string; frase: string; children: ComponentChildren }) {
   const [parada] = useState(reduzido);
-  const [fim, setFim] = useState(() => parada || vistas.has(id));
+  const [jaVista] = useState(() => vistas.has(id));
+  const [fim, setFim] = useState(parada || jaVista);
   const [vez, setVez] = useState(0);
-  const avisado = useRef(false), aviso = useRef(onFim);
+  const avisado = useRef(jaVista), aviso = useRef(onFim);
   aviso.current = onFim;
   useLayoutEffect(() => {
-    vistas.add(id);
     if (!fim) {
       const t = setTimeout(() => setFim(true), economico() ? CENA_MS.eco : CENA_MS.alto);
       return () => clearTimeout(t);
     }
+    vistas.add(id);
     if (!avisado.current) { avisado.current = true; aviso.current?.(); }
   }, [fim, vez]);
   const pular = () => setFim(true);
+  const rever = () => { setVez(vez + 1); setFim(false); };
+  const botao = fim ? "Ver de novo" : "Pular";
   return <figure class="cena" data-cena={id} data-estado={fim ? "final" : "tocando"}>
     <div class="cena-palco" role="img" aria-label={frase} onClick={pular}>
       <div class="cena-tela" key={vez} aria-hidden="true">{children}</div>
     </div>
-    <div class="cena-pe">{!parada && <Botao v="texto" onClick={fim ? () => { setVez(vez + 1); setFim(false); } : pular}>{fim ? "Ver de novo" : "Pular"}</Botao>}</div>
+    {!parada && <div class="cena-pe"><Botao v="texto" aria-label={`${botao} a cena ${nome}`} onClick={fim ? rever : pular}>{botao}</Botao></div>}
   </figure>;
 }

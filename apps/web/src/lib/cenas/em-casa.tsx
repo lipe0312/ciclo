@@ -23,23 +23,27 @@ function Lugar({ tipo, nome, on }: { tipo: "casa" | "academia"; nome: string; on
 export function CenaEmCasa({ lugares, equipamentos, onFim }: PropsCena & { lugares?: readonly string[]; equipamentos?: readonly string[] }) {
   const d = dadosLugar(lugares, equipamentos);
   const onde = d.casa ? "em casa" : "na academia";
-  const itens = d.mais ? `${d.itens.join(", ")} e mais ${d.mais}` : juntar(d.itens);
-  const com = !d.casa ? "com os aparelhos de lá" : d.itens.length ? `com ${itens.toLowerCase()}` : "só com o peso do corpo";
-  return <Cena id="em-casa" onFim={onFim} frase={`Treino ${onde}, ${com}: ${d.antes.toLowerCase()} dá lugar a ${d.depois.toLowerCase()}.`}>
-    <p class="kicker">Onde você treina</p>
-    <ul class="cn-lugares"><Lugar tipo="casa" nome="Casa" on={d.casa} /><Lugar tipo="academia" nome="Academia" on={d.academia} /></ul>
-    <p class="small cn-com cn-a cn-sobe" style={em(T.equipamento)}>
-      {d.casa ? <><span class="sub">Com o que você tem:</span> {itens || "só o peso do corpo"}</> : <span class="sub">Com os aparelhos da academia.</span>}
-    </p>
-    <div class="cn-base cn-a cn-surge">
-      <Cartao vidro cls="cn-cartao cn-a cn-aperta" style={em(T.troca)}>
-        <div class="cn-cab"><span class="kicker">Peito · {d.casa ? "em casa" : "na academia"}</span><span class="cn-a cn-estala" style={em(T.adaptado)}><Dica estado="feito">Adaptado</Dica></span></div>
-        <div class="cn-troca">
-          <b class="cn-velho cn-a cn-sai-cima" style={em(T.troca)}>{d.antes}</b>
-          <b class="cn-a cn-de-baixo" style={em(T.troca)}>{d.depois}</b>
-        </div>
-        <p class="small sub num cn-a cn-surge" style={em(T.troca)}>3 séries de {d.reps[0]} a {d.reps[1]} repetições</p>
-      </Cartao>
+  const lista = d.mais ? d.itens.join(", ") : juntar(d.itens);
+  const com = !d.casa ? "com os aparelhos de lá" : !d.itens.length ? "só com o peso do corpo" : `com ${lista.toLowerCase()}${d.mais ? ` e mais ${d.mais}` : ""}`;
+  const resultado = d.mudou ? `${d.antes.toLowerCase()} dá lugar a ${d.depois.toLowerCase()}` : `${d.depois.toLowerCase()} já serve`;
+  return <Cena id="em-casa" nome="do lugar de treino" onFim={onFim} frase={`${d.exemplo ? "Exemplo: treino" : "Treino"} ${onde}, ${com}: ${resultado}.`}>
+    <p class="kicker">{d.exemplo ? "Exemplo · onde você treina" : "Onde você treina"}</p>
+    <div class="cn-grupo">
+      <ul class="cn-lugares"><Lugar tipo="casa" nome="Casa" on={d.casa} /><Lugar tipo="academia" nome="Academia" on={d.academia} /></ul>
+      <p class="small cn-com cn-a cn-sobe" style={em(T.equipamento)}>
+        {!d.casa ? <span class="sub">Com os aparelhos da academia.</span>
+          : <><span class="sub">Com o que você tem:</span> {lista || "só o peso do corpo"}{d.mais > 0 && <> <span class="cn-mais">e mais {d.mais}</span></>}</>}
+      </p>
+      <div class="cn-a cn-surge">
+        <Cartao vidro cls={`cn-cartao${d.mudou ? " cn-a cn-aperta" : ""}`} style={em(T.troca)}>
+          <div class="cn-cab"><span class="kicker">Peito · {onde}</span><span class="cn-a cn-estala" style={em(T.adaptado)}><Dica estado="feito">{d.mudou ? "Adaptado" : "Já serve"}</Dica></span></div>
+          <div class="cn-troca">
+            {d.mudou && <b class="cn-velho cn-a cn-sai-cima" style={em(T.troca)}>{d.antes}</b>}
+            <b class={d.mudou ? "cn-a cn-de-baixo" : undefined} style={d.mudou ? em(T.troca) : undefined}>{d.depois}</b>
+          </div>
+          <p class={`small sub num${d.mudou ? " cn-a cn-surge" : ""}`} style={d.mudou ? em(T.troca) : undefined}>3 séries de {d.reps[0]} a {d.reps[1]} repetições</p>
+        </Cartao>
+      </div>
     </div>
   </Cena>;
 }

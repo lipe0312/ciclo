@@ -62,9 +62,9 @@
 .cn-pilha{display:flex;flex-direction:column-reverse;justify-content:flex-start;gap:var(--sp-0);height:120px}
 .cn-pilha i{flex:none;height:8px;border-radius:var(--r-3);background:var(--acc)}
 .cn-pilha .cn-vago{height:2px;background:var(--borda-ctrl)}
-.cn-distribui{animation-name:cn-distribui;animation-duration:var(--t-slide);animation-timing-function:var(--mola-slide)}
-/* saem do meio da semana e se abrem para o dia certo (--dx = colunas até o meio) */
-@keyframes cn-distribui{from{opacity:0;transform:translate(calc(var(--dx) * (100% + var(--sp-1b))),-32px)}}
+.cn-empilha{animation-name:cn-empilha;animation-duration:var(--t-slide);animation-timing-function:var(--mola-slide)}
+/* cada bloco sobe no próprio dia, de baixo para cima */
+@keyframes cn-empilha{from{opacity:0;transform:translateY(8px)}}
 .cn-dia{display:grid;justify-items:center;gap:var(--sp-1);font-size:12px;color:var(--sub);text-align:center}
 .on>.cn-dia{color:var(--txt);font-weight:700}
 .cn-dia .cn-marca{width:100%;max-width:20px;height:3px;border-radius:var(--r-chip);background:var(--acc)}
@@ -80,7 +80,9 @@
 .cn-lugar-nm{display:flex;align-items:center;gap:var(--sp-1);min-height:20px;font-size:14px;font-weight:700}
 .cn-lugar-nm svg.i{display:block;width:16px;height:16px;stroke-width:1.8;color:var(--acc)}
 .cn-anel{position:absolute;inset:-1px;border-radius:inherit;border:2px solid var(--acc)}
-.cn-com{line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cn-grupo{display:flex;flex-direction:column;gap:var(--sp-3);margin-block:auto} /* causa e efeito juntas */
+.cn-com{line-height:1.35}
+.cn-mais{white-space:nowrap}
 .cn-troca{display:grid;overflow:hidden;font-size:17px;line-height:1.3}
 .cn-troca>b{grid-area:1/1;min-width:0}
 
@@ -95,7 +97,7 @@
 .cn-ordem li:first-child{border-top:0}
 .cn-ordem b{color:var(--acc)}
 .cn-legenda{text-align:center}
-@media (max-width:359px){.cn-foco .cn-fig svg{height:172px}.cn-ordem li{font-size:14px;gap:var(--sp-1b)}}
+@media (max-width:359px){.cena-tela .cn-cartao{padding:var(--sp-3);gap:var(--sp-1)}.cn-foco .cn-fig svg{height:172px}.cn-ordem li{font-size:14px;gap:var(--sp-1b)}}
 
 .cena[data-estado="final"] .cena-tela *{animation:none}
 @media (prefers-reduced-motion:reduce){.cena-tela *{animation:none}}

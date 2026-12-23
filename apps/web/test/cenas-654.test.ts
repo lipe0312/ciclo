@@ -32,6 +32,7 @@ before(async () => {
 const g = globalThis as Record<string, any>;
 const movimento = (reduzido: boolean) => { g.matchMedia = () => ({ matches: reduzido, addEventListener() {}, removeEventListener() {} }); };
 const redesenha = () => new Promise((r) => setImmediate(r));
+const titulo = (raiz: No) => texto(raiz.porClasse("kicker")[0]);
 beforeEach(() => { movimento(false); g.document.documentElement.removeAttribute("data-graf"); M?.esquecerVisita(); });
 
 const CENAS = ["CenaSuaIa", "CenaSuaSemana", "CenaEmCasa", "CenaSeuFoco"];
@@ -89,22 +90,114 @@ for (const nome of CENAS) {
     } finally { mock.timers.reset(); }
   });
 
-  test(`${nome}: reduzir movimento mostra o quadro final e chama onFim na hora, sem botão`, () => {
+  test(`${nome}: reduzir movimento mostra o quadro final e chama onFim uma vez na 1ª vez, sem botão nem rodapé`, () => {
     movimento(true);
     let n = 0;
     const c = monta(nome, { onFim: () => n++ });
     assert.equal(c.estado(), "final"); assert.equal(n, 1); assert.equal(c.botao(), undefined);
+    assert.equal(c.raiz.porClasse("cena-pe").length, 0);
     c.fecha();
+    const depois = monta(nome, { onFim: () => n++ });
+    assert.equal(n, 1, "já vista: não empurra para a frente");
+    depois.fecha();
   });
 }
 
-test("toca uma vez por visita: ao montar de novo já vem no quadro final e avisa na hora", () => {
-  let n = 0;
-  const um = monta("CenaSuaIa");
-  um.fecha();
-  const dois = monta("CenaSuaIa", { onFim: () => n++ });
-  assert.equal(dois.estado(), "final"); assert.equal(n, 1);
-  dois.fecha();
+const IDS = { CenaSuaIa: "sua-ia", CenaSuaSemana: "sua-semana", CenaEmCasa: "em-casa", CenaSeuFoco: "seu-foco" };
+
+test("vista só quando termina ou é pulada: sair no meio faz tocar de novo", () => {
+  for (const [nome, id] of Object.entries(IDS)) {
+    const um = monta(nome);
+    assert.equal(M.cenaVista(id), false, "montar não conta");
+    um.fecha();
+    const dois = monta(nome);
+    assert.equal(dois.estado(), "tocando");
+    dois.fecha();
+  }
+});
+
+for (const como of ["termina", "é pulada"]) test(`já vista (quando ${como}): abre no quadro final, sem onFim, e cenaVista avisa`, async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let visto: boolean | null = null, n = 0;
+    const um = monta("CenaSuaIa", { onFim: () => { visto = M.cenaVista("sua-ia"); } });
+    if (como === "termina") mock.timers.tick(CENA_MS.alto); else um.palco().click();
+    await redesenha();
+    assert.equal(visto, true, "já conta dentro do onFim");
+    um.fecha();
+    const dois = monta("CenaSuaIa", { onFim: () => n++ });
+    assert.equal(dois.estado(), "final"); assert.equal(n, 0);
+    assert.equal(M.cenaVista("sua-ia"), true); assert.equal(M.cenaVista("sua-semana"), false);
+    dois.botao()!.click(); await redesenha();
+    mock.timers.tick(CENA_MS.alto); await redesenha();
+    assert.equal(n, 0, "rever também não dispara");
+    dois.fecha();
+  } finally { mock.timers.reset(); }
+});
+
+test("o botão tem nome próprio por cena para o leitor de tela, contendo o texto visível", async () => {
+  const nomes = new Set<string>();
+  for (const nome of CENAS) {
+    const c = monta(nome);
+    for (const estado of ["Pular", "Ver de novo"]) {
+      const rotulo = c.botao()!.attrs["aria-label"];
+      assert.equal(texto(c.botao()!), estado);
+      assert.ok(rotulo.startsWith(`${estado} a cena `), rotulo);
+      nomes.add(rotulo);
+      c.palco().click(); await redesenha();
+    }
+    c.fecha();
+  }
+  assert.equal(nomes.size, 8);
+});
+
+test("sem resposta, o título e a frase dizem que é exemplo; com resposta, falam da pessoa", () => {
+  const casos: [string, Record<string, unknown>, string, string][] = [
+    ["CenaSuaSemana", { dias: ["seg"], minutos: 60 }, "Exemplo de semana", "Sua semana"],
+    ["CenaEmCasa", { lugares: ["casa"] }, "Exemplo · onde você treina", "Onde você treina"],
+    ["CenaSeuFoco", { grupos: ["peito"] }, "Exemplo de foco", "Seu foco"],
+  ];
+  for (const [nome, resposta, exemplo, real] of casos) {
+    M.esquecerVisita();
+    const sem = monta(nome);
+    assert.equal(titulo(sem.raiz), exemplo);
+    assert.match(sem.palco().attrs["aria-label"], /^Exemplo/);
+    assert.doesNotMatch(texto(sem.raiz), /você mais quer|você marcou/);
+    sem.fecha();
+    const com = monta(nome, resposta);
+    assert.equal(titulo(com.raiz), real);
+    assert.doesNotMatch(com.palco().attrs["aria-label"], /Exemplo/);
+    com.fecha();
+  }
+  const meia = monta("CenaSuaSemana", { dias: ["seg"] });
+  assert.equal(titulo(meia.raiz), "Exemplo de semana", "duração inventada: ainda é exemplo");
+  meia.fecha();
+});
+
+test("foco: não promete ordem no treino (a ênfase do dia passa na frente no planejador)", () => {
+  const c = monta("CenaSeuFoco", { grupos: ["peito", "costas"] });
+  const tudo = texto(c.raiz) + c.palco().attrs["aria-label"];
+  assert.match(tudo, /O que você marcou ganha prioridade no treino/);
+  assert.doesNotMatch(tudo, /[Pp]rimeiro|No treino/);
+  c.fecha();
+});
+
+test("Sua IA: é exemplo com a IA conectada, e o cartão de 60 min entra depois do balão da pessoa", () => {
+  const c = monta("CenaSuaIa");
+  assert.equal(titulo(c.raiz), "Exemplo: com a sua IA conectada");
+  assert.match(texto(c.raiz), /Treino de exemplo/);
+  assert.doesNotMatch(texto(c.raiz) + c.palco().attrs["aria-label"], /Treino de hoje|treino de hoje/);
+  assert.ok(TEMPO.ia.cartao >= 350 && TEMPO.ia.cartao <= 500);
+  assert.ok(TEMPO.ia.cartao > TEMPO.ia.eu && TEMPO.ia.cartao < TEMPO.ia.digitando);
+  c.fecha();
+});
+
+test("em casa: se o supino com barra cabe, não diz que adaptou", () => {
+  const c = monta("CenaEmCasa", { lugares: ["casa"], equipamentos: ["barra", "banco", "rack"] });
+  const tudo = texto(c.raiz) + c.palco().attrs["aria-label"];
+  assert.doesNotMatch(tudo, /Adaptado|dá lugar|Flexão|flexão/);
+  assert.match(tudo, /Já serve/);
+  c.fecha();
 });
 
 test("Econômico usa a versão curta", async () => {
@@ -159,31 +252,66 @@ test("contraste dos textos das cenas ≥ 4,5:1 nos 5 temas, claro e escuro", () 
   }
 });
 
+test("semana: cada pilha sobe na própria coluna e o resumo vem cedo", () => {
+  const [, quadro] = css.match(/@keyframes cn-empilha\{from\{([^}]*)\}\}/)!;
+  assert.match(quadro, /translateY\(/);
+  assert.doesNotMatch(css, /--dx|translateX|translate\(/);
+  assert.ok(TEMPO.semana.resumo >= 1100 && TEMPO.semana.resumo <= 1300);
+});
+
 test("semana: ordena os dias, ignora o que não é dia e cai no exemplo quando falta", () => {
-  assert.deepEqual(dadosSemana(["sex", "seg", "xx", "seg"], 60), { dias: ["seg", "sex"], minutos: 60, series: 20, blocos: 10 });
-  assert.deepEqual(dadosSemana(), { dias: ["seg", "qua", "sex"], minutos: 45, series: 15, blocos: 8 });
+  assert.deepEqual(dadosSemana(["sex", "seg", "xx", "seg"], 60), { exemplo: false, dias: ["seg", "sex"], minutos: 60, series: 20, blocos: 10 });
+  assert.deepEqual(dadosSemana(), { exemplo: true, dias: ["seg", "qua", "sex"], minutos: 45, series: 15, blocos: 8 });
   assert.deepEqual(dadosSemana([], Number.NaN).minutos, 45);
-  assert.equal(dadosSemana(["seg"], 180).series, 30);
+  for (const min of [20, 45, 150, 180]) assert.equal(dadosSemana(["seg"], min).series, C.capDeSeries(min), "a conta do planejador, sem teto");
+  assert.equal(dadosSemana(["seg"], 180).blocos, 12, "só o desenho tem limite");
   assert.ok(dadosSemana(["seg"], 90).blocos > dadosSemana(["seg"], 30).blocos, "a altura acompanha a duração");
 });
 
-test("lugar: o exercício cabe no que a pessoa tem, com nomes do catálogo", () => {
-  const nm = (id: string) => C.EXERCISE_BY_ID[id].nm;
-  assert.equal(dadosLugar().depois, nm("Pushups"));
-  assert.equal(dadosLugar(["casa"], ["halteres"]).depois, nm("Pushups"), "halter sem banco não faz supino com halteres");
-  assert.equal(dadosLugar(["casa"], ["halteres", "banco", "nao-existe", "constructor"]).depois, nm("Dumbbell_Bench_Press"));
-  assert.equal(dadosLugar(["academia"]).depois, nm("Barbell_Bench_Press_-_Medium_Grip"));
-  assert.equal(dadosLugar(["academia"]).casa, false);
-  const dois = dadosLugar(["academia", "casa"], ["halteres", "banco", "elastico", "kettle"]);
+test("lugar: o exercício mostrado cabe no que a pessoa marcou, e só diz que mudou se mudou", () => {
+  const nm = (id: string) => C.EXERCISE_BY_ID[id].nm, barra = nm("Barbell_Bench_Press_-_Medium_Grip");
+  const casos: [string[], string, boolean][] = [
+    [[], nm("Pushups"), true],
+    [["halteres"], nm("Pushups"), true],
+    [["halteres", "banco", "nao-existe", "constructor"], nm("Dumbbell_Bench_Press"), true],
+    [["barra", "banco"], nm("Pushups"), true],
+    [["barra", "banco", "rack"], barra, false],
+    [["barra", "banco", "rack", "halteres"], barra, false],
+  ];
+  for (const [equip, depois, mudou] of casos) {
+    const d = dadosLugar(["casa"], equip);
+    assert.equal(d.depois, depois, equip.join());
+    assert.equal(d.mudou, mudou, equip.join());
+    const ex = C.EXERCISES.find((e) => e.nm === d.depois)!;
+    assert.ok(ex.eq.every((q) => equip.includes(q)), `${ex.nm} não cabe em ${equip}`);
+  }
+  const academia = dadosLugar(["academia"]);
+  assert.deepEqual([academia.casa, academia.depois, academia.mudou, academia.exemplo], [false, barra, false, false]);
+  const dois = dadosLugar(["academia", "casa"]);
   assert.ok(dois.casa && dois.academia);
-  assert.equal(dois.itens.length, 3); assert.equal(dois.mais, 1);
+  assert.equal(dadosLugar().exemplo, true);
+});
+
+test("lugar: com nomes longos a lista encurta e o resto é contado, nunca cortado", () => {
+  const ids = [...C.EQUIPMENT].sort((a, b) => b.nm.length - a.nm.length).slice(0, 9).map((e) => e.id);
+  for (const lista of [ids, ["halteres", "banco", "barrafixa", "elastico", "kettle", "paralela", "miniband", "anilhas", "trx"]]) {
+    const d = dadosLugar(["casa"], lista);
+    assert.ok(d.itens.length >= 1 && d.itens.length <= 3);
+    assert.equal(d.itens.length + d.mais, 9);
+    assert.ok(d.itens.length === 1 || d.itens.join(", ").length <= 40, d.itens.join(", "));
+    const c = monta("CenaEmCasa", { lugares: ["casa"], equipamentos: lista });
+    assert.equal(texto(c.raiz.porClasse("cn-mais")[0]), `e mais ${d.mais}`);
+    c.fecha(); M.esquecerVisita();
+  }
+  assert.doesNotMatch(css, /line-clamp|text-overflow/);
 });
 
 test("foco: a ordem das respostas, a do objetivo ou o exemplo", () => {
-  assert.deepEqual(dadosFoco(["peito", "ombro", "peito", "nada"]), ["peito", "ombro"]);
-  assert.deepEqual(dadosFoco([], "bracos_ombros"), C.groupsOfSubs(C.goalPreset("bracos_ombros")).slice(0, 5));
-  assert.deepEqual(dadosFoco(undefined, "constructor"), ["peito", "costas", "pernas"]);
-  assert.equal(dadosFoco([...C.PRIORITY_GROUP_IDS]).length, C.MAX_PRIORITIES);
+  assert.deepEqual(dadosFoco(["peito", "ombro", "peito", "nada"]), { exemplo: false, grupos: ["peito", "ombro"] });
+  assert.deepEqual(dadosFoco([], "bracos_ombros").grupos, C.groupsOfSubs(C.goalPreset("bracos_ombros")).slice(0, 5));
+  assert.equal(dadosFoco([], "bracos_ombros").exemplo, false, "o objetivo respondido é resposta real");
+  assert.deepEqual(dadosFoco(undefined, "constructor"), { exemplo: true, grupos: ["peito", "costas", "pernas"] });
+  assert.equal(dadosFoco([...C.PRIORITY_GROUP_IDS]).grupos.length, C.MAX_PRIORITIES);
   assert.equal(juntar(["a", "b", "c"]), "a, b e c");
 });
 
