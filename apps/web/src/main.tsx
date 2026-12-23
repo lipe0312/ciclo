@@ -36,10 +36,8 @@ async function boot() {
     if (saidaPendente() && !await import("./lib/saida/tela.tsx").then((m) => m.abrirComSaidaPendente(), () => {
       document.getElementById("sem-tela")!.hidden = false; // o texto e o "Tentar de novo" vêm no index.html
       addEventListener("online", () => location.reload());
-      return false;
     })) return;
-    // outra aba tocou em Sair sem internet (ou esta voltou do cache do navegador): a conta sai da tela
-    onstorage = onpageshow = () => { if (saidaPendente()) location.reload(); };
+    void import("./lib/saida/vigia.ts"); // saiu noutra aba, ou esta voltou depois de um Sair: a conta sai da tela
     loadLocal();
     try { await loadServer(); comSessao = true; }
     catch (e: any) {

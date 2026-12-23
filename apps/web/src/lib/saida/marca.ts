@@ -3,4 +3,8 @@
 import { lsGet } from "../util.ts";
 
 export const CHAVE_SAINDO = "ciclo:v1:saindo";
-export const saidaPendente = () => lsGet<unknown>(CHAVE_SAINDO, null);
+/** Reserva para o aparelho que recusa o localStorage: cookie próprio, sem nada da pessoa. */
+export const COOKIE_SAINDO = "saindo=1";
+/** Hora da última saída: a aba aberta antes dela não pode seguir mostrando a conta, mesmo com a marca já apagada. */
+export const CHAVE_SAIU = "ciclo:v1:saiu";
+export const saidaPendente = () => lsGet<unknown>(CHAVE_SAINDO, null) || document.cookie.includes(COOKIE_SAINDO);

@@ -2,21 +2,22 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Botao } from "../ui/botao.tsx";
-import { queue } from "../api/index.ts";
 import { limparNavegador } from "../../screens/conta/comum.tsx";
 import { concluirSaida, pendente } from "./concluir.ts";
 import { saidaPendente } from "./marca.ts";
 
 /** true = terminou de sair agora e o app abre como sempre; false = a tela do aviso ficou no lugar do app. */
 export async function abrirComSaidaPendente(): Promise<boolean> {
-  limparNavegador(); // o que outra aba tenha regravado depois do Sair
-  queue.length = 0; // e a fila de quem saiu, já lida na memória
+  limparNavegador(); // o que outra aba tenha regravado depois do Sair (e a fila já lida na memória)
   if (await concluirSaida()) return true;
   mostrarAviso();
   return false;
 }
-/** O aviso no lugar do app. Também serve ao Sair quando o aparelho recusa gravar a marca: a conta sai da tela sem recarregar. */
-export const mostrarAviso = () => { render(<Saindo />, document.getElementById("app")!); };
+/** O aviso no lugar do app, sem recarregar. Também é o fim do Sair que não chegou ao servidor. */
+export const mostrarAviso = () => {
+  onstorage = onpageshow = document.onvisibilitychange = null; // o vigia do app (vigia.ts) sai: o aviso tem os dele
+  render(<Saindo />, document.getElementById("app")!);
+};
 
 const RETENTAR_MS = 15_000;
 function Saindo() {
@@ -25,11 +26,11 @@ function Saindo() {
   const tentar = async () => {
     setOnline(navigator.onLine);
     setBusy(true);
-    if (await concluirSaida()) { location.hash = "#entrar"; location.reload(); } else setBusy(false);
+    if (await concluirSaida()) { limparNavegador(); location.hash = "#entrar"; location.reload(); } else setBusy(false);
   };
   useEffect(() => {
     const voltou = () => void tentar(), caiu = () => setOnline(false);
-    const outraAba = () => { if (pendente() === null) location.reload(); }; // saiu ou entrou de novo noutra aba
+    const outraAba = () => { if (!pendente()) location.reload(); }; // saiu ou entrou de novo noutra aba
     addEventListener("online", voltou); addEventListener("offline", caiu); addEventListener("storage", outraAba);
     document.addEventListener("visibilitychange", voltou);
     const t = setInterval(() => { if (navigator.onLine && !document.hidden) voltou(); }, RETENTAR_MS);
@@ -38,7 +39,7 @@ function Saindo() {
       document.removeEventListener("visibilitychange", voltou); clearInterval(t);
     };
   }, []);
-  const soNestaAba = saidaPendente() === null && pendente() !== null; // o aparelho não deixou gravar
+  const soNestaAba = !saidaPendente() && pendente(); // o aparelho não deixou gravar, nem em cookie
   return <div class="app focus entrar-app"><main class="main"><div class="wrap entrar">
     <h1>Falta terminar a saída</h1>
     <div class="note warn" role="status"><span>{soNestaAba

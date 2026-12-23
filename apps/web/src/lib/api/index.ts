@@ -43,12 +43,11 @@ export class HttpError extends Error {
 }
 
 export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
+  const ir = () => requisitar<T>(method, path, body, raw, conta);
   // #626 saída pendente: o logout vem antes de qualquer dado (lib/saida/concluir.ts)
-  if (saidaPendente()) return import("../saida/concluir.ts").then((m) =>
-    m.depoisDaSaida(path, () => requisitar<T>(method, path, body, raw, conta), HttpError));
-  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) =>
-    serializarPerfil(conta, () => requisitar<T>(method, path, body, raw, conta)));
-  return requisitar<T>(method, path, body, raw, conta);
+  if (saidaPendente()) return import("../saida/concluir.ts").then((m) => m.depoisDaSaida(path, ir, HttpError));
+  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) => serializarPerfil(conta, ir));
+  return ir();
 }
 
 /** #348 Releitura silenciosa (faixa viva de Pessoas): um 401/aceite vem como erro para a tela decidir; o app NÃO vai para #entrar sem ação da pessoa. */

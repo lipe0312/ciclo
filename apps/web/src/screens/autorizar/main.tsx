@@ -10,17 +10,19 @@ import { classeBotao, classeCartao } from "../../lib/ui/classes.ts";
 aplicarDoAparelho(); // tema, modo, vidro (inclui "Sólido") e nível gráfico da última escolha deste aparelho, como no app
 const raiz = document.getElementById("app")!;
 const abrir = () => {
+  void import("../../lib/saida/vigia.ts"); // saiu noutra aba, ou a página voltou depois de um Sair: a conta sai da tela
   render(<Autorizar req={new URLSearchParams(location.search).get("req") ?? ""} />, raiz);
-  // saiu noutra aba, ou a página voltou do cache do navegador depois de um Sair: a conta sai da tela
-  const saiu = () => { if (saidaPendente() !== null) location.reload(); };
-  addEventListener("storage", saiu); addEventListener("pageshow", saiu);
 };
 // #626 link direto com a saída por terminar: a conta não aparece (nem dá para conectar) antes do logout
-if (saidaPendente() === null) abrir();
-else void import("../../lib/saida/concluir.ts").then((m) => m.concluirSaida()).then((ok) => ok ? abrir() : render(<main class="aut">
+if (!saidaPendente()) abrir();
+else {
+  addEventListener("online", () => { if (saidaPendente()) location.reload(); }); // a rede voltou: tenta de novo sozinho
+  // sem o módulo (chunk fora do cache) o aviso aparece do mesmo jeito, nunca a tela vazia
+  void import("../../lib/saida/concluir.ts").then((m) => m.concluirSaida()).catch(() => false).then((ok) => ok ? abrir() : render(<main class="aut">
   <section class={classeCartao({ cls: "aut-card" })}>
     <h1>Falta terminar a saída</h1>
     <p class="sub aut-p" role="status">Não conseguimos terminar de sair neste aparelho. Não empreste o aparelho até lá.</p>
     <button type="button" class={classeBotao({ v: "pri", cheio: true, cls: "aut-btn" })} onClick={() => location.reload()}>Tentar de novo</button>
   </section>
 </main>, raiz));
+}

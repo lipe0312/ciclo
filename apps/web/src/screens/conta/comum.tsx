@@ -2,11 +2,11 @@
 import type { ComponentChildren } from "preact";
 import type * as C from "@ciclo/core";
 import { Avatar } from "./iniciais.tsx";
-import { SERVER } from "../../lib/api/index.ts";
+import { SERVER, queue } from "../../lib/api/index.ts";
 import { S } from "../../lib/store/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
-import { CHAVE_SAINDO, saidaPendente } from "../../lib/saida/marca.ts";
+import { CHAVE_SAINDO, CHAVE_SAIU } from "../../lib/saida/marca.ts";
 import { concluirSaida, marcarSaida } from "../../lib/saida/concluir.ts";
 import { mostrarAviso } from "../../lib/saida/tela.tsx";
 
@@ -22,19 +22,25 @@ export const dia = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(
 
 /** Some tudo o que o app guardou neste navegador (fila offline, caches de tela, preferências). A origem é só do app. */
 export function limparNavegador() {
-  const saindo = saidaPendente(); // #626 a marca "sair pendente" sobrevive à limpeza
-  try { localStorage.clear(); if (saindo) localStorage.setItem(CHAVE_SAINDO, "1"); } catch { /* sem storage */ }
+  queue.length = 0; // a fila de quem saiu, já lida na memória
+  try {
+    // #626 chave a chave: a marca "sair pendente" não some nem por um instante. A hora da saída avisa as outras abas.
+    for (let i = localStorage.length; i--;) { const k = localStorage.key(i)!; if (k !== CHAVE_SAINDO) localStorage.removeItem(k); }
+    localStorage.setItem(CHAVE_SAIU, String(Date.now()));
+  } catch { /* sem storage */ }
   try { sessionStorage.clear(); } catch { /* sem storage */ }
 }
 
 /** Sair: apaga a sessão no servidor e o cookie, limpa o aparelho e volta para o login.
  *  #626 sem conseguir, fica a marca "sair pendente": o app refaz o logout antes de abrir qualquer coisa (lib/saida). */
 export async function sair() {
-  limparNavegador(); // antes da marca: com o armazenamento cheio ela ainda cabe
+  if (SERVER) marcarSaida(); // antes de tudo: fechar o app no meio não perde a saída
+  limparNavegador();
   if (SERVER) {
-    const anotou = marcarSaida(), saiu = await concluirSaida(); // a marca antes do pedido: fechar o app no meio não perde a saída
+    const saiu = await concluirSaida();
     limparNavegador();
-    if (!saiu && !anotou) return mostrarAviso(); // sem a marca, recarregar abriria a conta: o aviso fica na tela
+    // sem recarregar: sem service worker, a recarga sem rede cairia no erro do navegador, sem o aviso
+    if (!saiu) return mostrarAviso();
   }
   location.hash = "#entrar"; location.reload();
 }

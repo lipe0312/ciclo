@@ -1,15 +1,17 @@
 // #626 Refaz o logout que ficou pendente e segura tudo o que depende dele. Baixa só quando há saída (tela de Sair ou marca).
 import { saidaConcluida } from "@ciclo/core";
-import { CHAVE_SAINDO, saidaPendente } from "./marca.ts";
+import { CHAVE_SAINDO, COOKIE_SAINDO, saidaPendente } from "./marca.ts";
 
-let naMemoria: string | null = null; // só quando o aparelho recusa gravar: vale enquanto esta aba viver
+let naMemoria = false; // só quando o aparelho recusa gravar (localStorage e cookie): vale enquanto esta aba viver
 /** Saída por terminar, gravada no aparelho ou só nesta aba. */
-export const pendente = (): unknown => saidaPendente() ?? naMemoria;
-/** false = o aparelho não deixou gravar a marca (o logout é tentado do mesmo jeito). */
-export function marcarSaida(): boolean {
-  try { localStorage.setItem(CHAVE_SAINDO, "1"); naMemoria = null; return true; } catch { naMemoria = "1"; return false; }
+export const pendente = () => saidaPendente() || naMemoria;
+const cookieSaida = (idade: number) => { document.cookie = `${COOKIE_SAINDO}; Path=/; Max-Age=${idade}; SameSite=Strict; Secure`; };
+/** Grava a marca: no localStorage; se o aparelho recusar (bloqueado ou cheio), num cookie, que também sobrevive a fechar o app. */
+export function marcarSaida() {
+  try { localStorage.setItem(CHAVE_SAINDO, "1"); } catch { cookieSaida(31_536_000); }
+  naMemoria = !saidaPendente();
 }
-const limparSaida = () => { naMemoria = null; try { localStorage.removeItem(CHAVE_SAINDO); } catch { /* sem storage */ } };
+const limparSaida = () => { naMemoria = false; cookieSaida(0); try { localStorage.removeItem(CHAVE_SAINDO); } catch { /* sem storage */ } };
 
 // Um de cada vez, entre abas (Web Locks): o "apaga o cookie" de um logout atrasado não pode chegar depois do cookie de um login.
 let cadeia: Promise<unknown> = Promise.resolve();
@@ -21,7 +23,7 @@ function comTrava<T>(f: () => Promise<T>): Promise<T> {
 }
 
 async function tentar(): Promise<boolean> {
-  if (pendente() === null) return true;
+  if (!pendente()) return true;
   try {
     const r = await fetch("/auth/logout", {
       method: "POST", credentials: "same-origin", body: "{}", signal: AbortSignal.timeout?.(10_000),
@@ -42,7 +44,9 @@ export async function depoisDaSaida<T>(path: string, pedir: () => Promise<T>, Er
   if (/^\/auth\/(login|register|recover|google\/inicio)$/.test(path)) return comTrava(async () => {
     await tentar();
     const r = await pedir();
-    if (!path.includes("google")) limparSaida(); // o Google só entra na volta: no caso raro de a marca seguir lá, a pessoa entra de novo
+    // só a resposta do NOSSO servidor encerra (portal cativo responde 2xx com outra coisa). O Google só entra na volta (aqui vem o
+    // endereço, sem ok): no caso raro de a marca seguir lá, a pessoa entra de novo
+    if ((r as { ok?: unknown } | null)?.ok === true) limparSaida();
     return r;
   });
   if (/^\/(api|oauth)\//.test(path) && !await concluirSaida()) throw new Erro("Ainda falta terminar de sair.", 401, { code: "saindo" }); // HttpError: não vai para a fila
