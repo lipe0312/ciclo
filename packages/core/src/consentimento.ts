@@ -6,7 +6,7 @@
 import { CONSENT_VERSAO, MAIOR18_VERSAO } from "./cadastro.ts";
 import { sha256Hex } from "./sha256.ts";
 
-export const ITENS_CONSENT = ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"] as const;
+export const ITENS_CONSENT = ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_ia_app", "transferencia_voz"] as const;
 export type ItemConsent = (typeof ITENS_CONSENT)[number];
 /** Controle acionado: onde a pessoa deu o aceite (cadastro, tela de re-aceite, Conta → Privacidade). */
 export const CONTROLES_ACEITE = ["cadastro", "reaceite", "privacidade"] as const;
@@ -110,6 +110,22 @@ const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-22";
 /** #376 Versão da caixa dos Termos com a frase de saúde (texto em rotuloDaCaixa). Mudou a frase ou o rótulo → versão nova + selo novo. */
 export const TERMOS_CAIXA_VERSAO = "2026-12-18";
 const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
+
+// ---- #625 Itens de operador pedidos na hora de usar, além de ia/off/osm: a IA que o APP usa por conta dele e o ditado por voz.
+// Ficam fora de OPERADORES_TRANSFERENCIA (a lista do cadastro e do re-aceite): o aviso deles sai do próprio item (envio-terceiros.ts).
+const CF_PAIS = "Estados Unidos e outros países onde mantém centros de dados";
+const envio = { ...base, doc: "privacidade" as const, versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" as const };
+const ITENS_DE_ENVIO: Record<"transferencia_ia_app" | "transferencia_voz", DefConsent> = {
+  transferencia_ia_app: { ...envio, item: "transferencia_ia_app", rotulo: "Enviar o que eu registrar ou pedir à IA que o app usa", aoLigar: "Ao usar a IA do app", operadores: [
+    { nome: "Anthropic", pais: "Estados Unidos", para: "estimar porções com a chave do app", quando: "se_usar" },
+    { nome: "OpenAI", pais: "Estados Unidos", para: "estimar porções e ajustar o treino com a chave do app", quando: "se_usar" },
+    { nome: "Cloudflare", pais: CF_PAIS, para: "estimar porções com a IA dela", quando: "se_usar" },
+  ] },
+  transferencia_voz: { ...envio, item: "transferencia_voz", rotulo: "Enviar o áudio do meu ditado para virar texto", aoLigar: "Ao tocar no microfone", operadores: [
+    { nome: "Fabricante do seu navegador", pais: "Estados Unidos e outros países onde ele opera", para: "o ditado do próprio navegador (Google, Apple ou Microsoft)", quando: "se_usar" },
+    { nome: "Cloudflare", pais: CF_PAIS, para: "transcrever o áudio, quando o app usa a transcrição própria", quando: "se_usar" },
+  ] },
+};
 export const CATALOGO: Catalogo = {
   // #376 a versão do ITEM termos é a da caixa exibida (o texto dos Termos continua em CONSENT_VERSAO.termos): a caixa passou a levar a frase do
   // consentimento de saúde (SAUDE_NOS_TERMOS) e ganhou selo próprio. Quem aceitou a caixa antiga cai no re-aceite com o resumo abaixo.
@@ -138,6 +154,7 @@ export const CATALOGO: Catalogo = {
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
   relogio_transferencia: { ...base, item: "relogio_transferencia", rotulo: "Transferência dos dados do relógio para fora do Brasil", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
+  ...ITENS_DE_ENVIO, // #625
 };
 
 /** O que o cadastro precisa ter aceitado (todos na mesma batch da conta): vigentes e obrigatórios. */
@@ -187,6 +204,8 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "transferencia_off@2026-12-22": "ac5910fad8be3d85c9ef54584230b6d76f038dc192eb141f9f652b824ed66e27",
   "transferencia_osm@2026-12-22": "e0e6e1d9683f96c70a2f3c76bd45d942659411fbdf4cb386bb332b8ff53a6206",
   "medicao_detalhada@2026-12-22": "b31d39641e0eb2823d6be629bba49a589eef2dfe7f8a5e089c32483d84225955", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
+  "transferencia_ia_app@2026-12-22": "6869aa985f49979eadb456647f6f0fbed247c836b952a6c771cb009ae98353ab", // #625
+  "transferencia_voz@2026-12-22": "6efc670ed3260842540c31e1e2b3fe18aa400530fbada252c8e952b233168b8c", // #625
 };
 
 /** Selo do item (o que vai em `consent.hash`) na versão vigente. null = sem prova (versão antiga sem hash, rascunho, sem texto, sem selo). */

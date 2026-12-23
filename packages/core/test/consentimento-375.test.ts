@@ -23,7 +23,7 @@ const ev = (item: ItemConsent, acao: "aceito" | "revogado", versao = PUBLICADO[i
 const tudoAceito = () => itensExigidosNoCadastro(PUBLICADO).map((i) => ev(i, "aceito"));
 
 test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com versão, obrigatório, revogável e efeito", () => {
-  assert.deepEqual([...ITENS_CONSENT], ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia"]);
+  assert.deepEqual([...ITENS_CONSENT], ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_ia_app", "transferencia_voz"]);
   for (const i of ITENS_CONSENT) {
     const d = CATALOGO[i];
     assert.equal(d.item, i);
@@ -56,7 +56,7 @@ test("hoje nada novo é exigido: só o que o app já pede (termos, privacidade, 
   assert.deepEqual(itensExigidosNoCadastro(CATALOGO), ["termos", "privacidade", "maior18"]);
   // #376 o item termos tem a versão da CAIXA exibida (com a frase de saúde, selada); o texto dos Termos segue em CONSENT_VERSAO.termos
   assert.equal(CATALOGO.termos.versao, "2026-12-18"); assert.equal(CONSENT_VERSAO.termos, "2026-11-14"); assert.equal(CATALOGO.privacidade.versao, CONSENT_VERSAO.privacidade); assert.equal(CATALOGO.maior18.versao, MAIOR18_VERSAO);
-  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
+  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_ia_app", "transferencia_voz"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
   // conta que aceitou só o de hoje não fica pendente de nada
   const hoje = [ev("termos", "aceito", CATALOGO.termos.versao), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade), ev("maior18", "aceito", MAIOR18_VERSAO)];
   assert.deepEqual(itensPendentes(hoje, CATALOGO), []);
