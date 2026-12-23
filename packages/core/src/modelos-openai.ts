@@ -13,24 +13,36 @@ export const OPENAI_PRECO: Readonly<Record<string, { in: number; out: number }>>
   "gpt-5.5": { in: 5, out: 30 }, "gpt-5.4-mini": { in: 0.75, out: 4.5 }, "gpt-5.4": { in: 2.5, out: 15 }, "gpt-5.2": { in: 1.75, out: 14 },
 };
 
-/** Saíram ou têm data de saída (AAAA-MM-DD). Os que ainda respondem têm preço: valem até a data para a chave sem o substituto. */
-const SAIDA: Readonly<Record<string, { em: string; in?: number; out?: number }>> = {
+/** Saíram ou têm data de saída (AAAA-MM-DD). Os que ainda respondem valem até a data para a chave sem o
+ *  substituto; nos `desligado`, o preço é o que tinham e serve só para dizer se o novo pode custar mais. */
+const SAIDA: Readonly<Record<string, { em: string; in: number; out: number; desligado?: true }>> = {
   "gpt-4o": { em: "2027-01-14", in: 2.5, out: 10 }, "gpt-4o-mini": { em: "2027-01-14", in: 0.15, out: 0.6 },
   "gpt-4.1": { em: "2027-01-14", in: 2, out: 8 }, "gpt-4.1-mini": { em: "2027-01-14", in: 0.4, out: 1.6 },
   "gpt-5.1": { em: "2027-04-01", in: 1.25, out: 10 }, "gpt-5.4-nano": { em: "2027-04-01", in: 0.2, out: 1.25 },
-  "gpt-4.1-nano": { em: "2026-10-23" }, "o3-mini": { em: "2026-10-23" }, "o4-mini": { em: "2026-10-23" },
-  "gpt-5": { em: "2026-12-11" }, "gpt-5-mini": { em: "2026-12-11" }, "gpt-5-nano": { em: "2026-12-11" }, "o3": { em: "2026-12-11" },
+  "gpt-4o-2024-05-13": { em: "2026-10-23", in: 2.5, out: 10, desligado: true }, // esta versão saiu antes das outras do gpt-4o
+  "gpt-4.1-nano": { em: "2026-10-23", in: 0.1, out: 0.4, desligado: true },
+  "o3-mini": { em: "2026-10-23", in: 1.1, out: 4.4, desligado: true }, "o4-mini": { em: "2026-10-23", in: 1.1, out: 4.4, desligado: true },
+  "gpt-5": { em: "2026-12-11", in: 1.25, out: 10, desligado: true }, "gpt-5-mini": { em: "2026-12-11", in: 0.25, out: 2, desligado: true },
+  "gpt-5-nano": { em: "2026-12-11", in: 0.05, out: 0.4, desligado: true }, "o3": { em: "2026-12-11", in: 2, out: 8, desligado: true },
 };
 
 const semData = (id: string) => id.replace(/-\d{4}-\d{2}-\d{2}$/, "");
-const ler = <T>(t: Readonly<Record<string, T>>, id: string): T | null => { const b = semData(id); return Object.hasOwn(t, b) ? t[b] : null; };
+const ler = <T>(t: Readonly<Record<string, T>>, id: string): T | null => {
+  const b = Object.hasOwn(t, id) ? id : semData(id); // a versão com data pode ter linha própria
+  return Object.hasOwn(t, b) ? t[b] : null;
+};
 /** Preço do modelo em vigor (com ou sem data no ID); fora da tabela → null. */
 export const precoOpenai = (id: string) => ler(OPENAI_PRECO, id);
 /** Preço para a conta do teto: em vigor ou com data para sair; os que já saíram e os desconhecidos → null (lado seguro). */
 export const precoCobradoOpenai = (id: string): { in: number; out: number } | null => {
   const s = ler(SAIDA, id);
-  return precoOpenai(id) ?? (s?.in != null && s.out != null ? { in: s.in, out: s.out } : null);
+  return precoOpenai(id) ?? (s && !s.desligado ? { in: s.in, out: s.out } : null);
 };
+/** O modelo novo pode custar mais que o antigo? Antigo sem preço conhecido: só o padrão (o mais barato) garante que não. */
+export function podeCustarMais(antigo: string, novo: string): boolean {
+  const a = precoOpenai(antigo) ?? ler(SAIDA, antigo), n = precoCobradoOpenai(novo);
+  return a && n ? n.in > a.in || n.out > a.out : novo !== OPENAI_MODELO_PADRAO;
+}
 /** Data de saída do modelo (AAAA-MM-DD), ou null se ele não está na lista dos que saem. */
 export const saidaOpenai = (id: string) => ler(SAIDA, id)?.em ?? null;
 /** Ainda responde: em vigor, ou com data de saída que não chegou (no dia da saída já não conta com ele). */

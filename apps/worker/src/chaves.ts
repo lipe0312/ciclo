@@ -20,7 +20,7 @@ import {
 } from "@ciclo/core";
 import type { Esforco, MotivoPausa, ProvaChave, ProvedorIa, SubidaPendente } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
-import { HttpError, json, oneOf, readJson } from "./http.ts";
+import { HttpError, json, lerCorpoLimitado, oneOf, readJson } from "./http.ts";
 import { exigirConfigSegura, exigirFaceId } from "./auth-conta.ts";
 import { contarJanela } from "./limites.ts";
 import { sha256Hex } from "./auth.ts";
@@ -76,6 +76,8 @@ function exigirProva(u: AuthUser, p: ProvaChave, now = Date.now()) {
   else if (p === "faceid60") exigirFaceId(u, now, CHAVE_REAUTH_LIMITE_MS);
 }
 
+/** Maior resposta aceita de um provedor (a lista pública do OpenRouter, com descrições, é a maior). */
+const MAX_RESPOSTA_PROVEDOR = 4 * 1024 * 1024;
 /** fetch só para host da allowlist, sem seguir redirect (cabeçalho com a chave não sai do host) e com prazo.
  *  Erro do provedor: o corpo é descartado sem ler; volta só o código. */
 export async function chamarProvedor(env: Env, uid: string, url: string, init: RequestInit): Promise<{ ok: true; json: unknown } | { ok: false; status: number }> {
@@ -86,7 +88,10 @@ export async function chamarProvedor(env: Env, uid: string, url: string, init: R
     // #625 a chave é da pessoa (sem aceite próprio até o item valer), e mesmo assim o envio passa pela porta única
     const r = await buscarTerceiro(env, uid, { recurso: "ia_propria", operador }, url, { ...init, redirect: "manual", signal: AbortSignal.timeout(CHAVE_TIMEOUT_MS) });
     if (!r.ok) { await r.body?.cancel().catch(() => {}); return { ok: false, status: r.status || 0 }; }
-    return { ok: true, json: await r.json().catch(() => null) };
+    const texto = await lerCorpoLimitado(r, MAX_RESPOSTA_PROVEDOR); // #580 passou do limite: cai no catch, como falha
+    let j: unknown = null;
+    try { j = JSON.parse(texto); } catch { /* não é JSON: null */ }
+    return { ok: true, json: j };
   } catch (e) {
     if (e instanceof EnvioNegado) throw e; // #625 quem reservou o teto precisa saber que nada saiu
     return { ok: false, status: 0 };
@@ -281,10 +286,11 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     const modelos = await validarNoProvedor(env, u.id, r.id, r.provedor, chave);
     // OpenAI: a escolha salva fica (modeloEmUso troca na hora de usar e avisa); nos outros, a que sumiu dá lugar ao padrão
     const modelo = r.provedor === "openai" || (r.modelo && modelos.includes(r.modelo)) ? r.modelo : modeloPadrao(r.provedor, modelos);
-    await env.DB.batch([ // a impressão confere que a chave não foi trocada no meio
-      env.DB.prepare("UPDATE chave_ia SET modelos_json = ?3, modelo = ?4 WHERE id = ?1 AND user_id = ?2 AND impressao = ?5").bind(r.id, u.id, JSON.stringify(modelos), modelo, r.impressao),
+    const [up] = await env.DB.batch([ // só grava se nem a chave (impressão) nem o modelo mudaram no meio (outra aba)
+      env.DB.prepare("UPDATE chave_ia SET modelos_json = ?3, modelo = ?4 WHERE id = ?1 AND user_id = ?2 AND impressao = ?5 AND modelo IS ?6 RETURNING id").bind(r.id, u.id, JSON.stringify(modelos), modelo, r.impressao, r.modelo),
       eventoSeMudou(env, u.id, r.id, "validada", "modelos", Date.now()),
     ]);
+    if (!up.results?.length) throw new HttpError(409, "A chave mudou enquanto você editava. Confira e tente de novo.", "mudou");
     return json({ chave: await metaCompleta(env, u.id, r.id) });
   });
 
@@ -446,7 +452,8 @@ export async function comChaveDoUsuario<T>(
     if (x && "recusou" in x) recusou = true; else out = x; // #580 o provedor não aceitou o modelo
   } catch (e) { out = null; negado = e instanceof EnvioNegado; }
   // #625 negado depois da reserva: nada foi enviado, o valor volta ao teto
-  const real = negado ? 0 : out?.usdReal != null && out.usdReal >= 0 ? Math.ceil(out.usdReal * 1e6) : est;
+  // #580 modelo recusado (404/403): o provedor não gerou nada, o valor também volta; a chamada segue contada (freio de rajada)
+  const real = negado || recusou ? 0 : out?.usdReal != null && out.usdReal >= 0 ? Math.ceil(out.usdReal * 1e6) : est;
   await env.DB.batch([
     env.DB.prepare(`UPDATE chave_ia_uso SET usd_micro = MAX(0, usd_micro - ?4 + ?5), tokens_in = tokens_in + ?6, tokens_out = tokens_out + ?7
       WHERE user_id = ?1 AND chave_id = ?2 AND dia = ?3`).bind(uid, r.id, dia, est, real, Math.max(0, out?.tokensIn ?? 0), Math.max(0, out?.tokensOut ?? 0)),

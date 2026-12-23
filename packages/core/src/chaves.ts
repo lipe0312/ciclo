@@ -4,7 +4,7 @@
 // controle de raciocínio de cada provedor, preço, teto de gasto e a prioridade da chave da pessoa sobre a do servidor.
 // Um provedor novo entra adicionando-o em PROVEDORES_IA e nos mapas abaixo (HOST, listar, classificar, parâmetros).
 // NUNCA: devolver, logar ou pôr em mensagem de erro a chave em claro.
-import { OPENAI_MODELO_PADRAO, ferramentaSoSemRaciocinio, maisBaratoOpenai, precoCobradoOpenai, precoOpenai, respondeOpenai, saidaOpenai, semEsforcoOpenai } from "./modelos-openai.ts";
+import { OPENAI_MODELO_PADRAO, ferramentaSoSemRaciocinio, maisBaratoOpenai, podeCustarMais, precoCobradoOpenai, precoOpenai, respondeOpenai, saidaOpenai, semEsforcoOpenai } from "./modelos-openai.ts";
 
 // #133 + openrouter (compatível com a OpenAI, tem modelos grátis) e deepseek: host fixo, sem URL digitada (sem SSRF).
 export type ProvedorIa = "anthropic" | "openai" | "gemini" | "openrouter" | "deepseek";
@@ -241,22 +241,21 @@ export function modeloPadrao(p: ProvedorIa, ids: string[], hoje = hojeUtc()): st
 }
 
 /** #580 O modelo salvo não é (ou deixará de ser) o que a chave usa. `em`: data de saída, se houver; `trocou`: a chave já usa
- *  outro; `confirmado`: o que ela usa está na lista que o provedor deu para a chave. */
-export interface ModeloSaiu { id: string; em: string | null; trocou: boolean; confirmado: boolean }
+ *  outro; `confirmado`: o que ela usa está na lista que o provedor deu para a chave; `maisCaro`: o que ela usa pode custar mais que o salvo. */
+export interface ModeloSaiu { id: string; em: string | null; trocou: boolean; confirmado: boolean; maisCaro: boolean }
 /** #580 O modelo que a chave usa de verdade (nada é regravado: vale na leitura e na chamada). Na OpenAI:
  *  - em vigor e na lista da chave → ele mesmo;
  *  - com data para sair e a lista ainda sem o substituto → ele mesmo, com aviso, até a data;
- *  - já saiu e a lista é de antes disso (ainda o traz) → o substituto, mesmo sem confirmação na lista;
- *  - qualquer outro caso (substituto na lista, modelo que o app ou a chave não têm mais) → o mais barato em vigor da lista. */
+ *  - qualquer outro caso (já saiu, substituto na lista, modelo que o app ou a chave não têm mais) → o mais barato da lista que
+ *    responde; sem nenhum, o padrão do app, mesmo sem confirmação na lista. */
 export function modeloEmUso(p: ProvedorIa, salvo: string | null, lista: string[], hoje = hojeUtc()): { modelo: string | null; saiu: ModeloSaiu | null } {
   if (p !== "openai") return { modelo: salvo && classificarModelo(p, salvo) ? salvo : modeloPadrao(p, lista, hoje), saiu: null };
   const reserva = maisBaratoOpenai(lista, hoje) ?? OPENAI_MODELO_PADRAO;
   if (!salvo) return { modelo: lista.length ? reserva : null, saiu: null };
   const em = saidaOpenai(salvo), naLista = lista.includes(salvo), temPadrao = lista.includes(OPENAI_MODELO_PADRAO);
   if (naLista && precoOpenai(salvo)) return { modelo: salvo, saiu: null };
-  if (naLista && em && !temPadrao && respondeOpenai(salvo, hoje)) return { modelo: salvo, saiu: { id: salvo, em, trocou: false, confirmado: true } };
-  const modelo = naLista && em ? OPENAI_MODELO_PADRAO : reserva;
-  return { modelo, saiu: { id: salvo, em, trocou: true, confirmado: lista.includes(modelo) } };
+  if (naLista && em && !temPadrao && respondeOpenai(salvo, hoje)) return { modelo: salvo, saiu: { id: salvo, em, trocou: false, confirmado: true, maisCaro: false } };
+  return { modelo: reserva, saiu: { id: salvo, em, trocou: true, confirmado: lista.includes(reserva), maisCaro: podeCustarMais(salvo, reserva) } };
 }
 /** #580 Modelos que a tela oferece e o PATCH aceita: os da lista em vigor e o que está em uso. Os de saída só entram se não houver outro. */
 export function modelosDaChave(p: ProvedorIa, salvo: string | null, lista: string[], hoje = hojeUtc()): ModeloIa[] {
@@ -268,8 +267,9 @@ export function textoModeloSaiu(s: ModeloSaiu, atual: string): string {
   const data = s.em?.split("-").reverse().join("/");
   if (!s.trocou) return `A OpenAI desliga o ${s.id} em ${data}. Até lá, esta chave continua com ele. Atualize a lista de modelos: se o ${OPENAI_MODELO_PADRAO} não aparecer, libere esse modelo na chave, no site da OpenAI, ou troque a chave.`;
   const antes = data ? `Data de saída do ${s.id} na OpenAI: ${data}.` : `O ${s.id} não está mais disponível para esta chave no Ciclo.`;
-  return s.confirmado ? `${antes} Esta chave já usa o ${atual}. Se preferir, escolha outro modelo.`
-    : `${antes} O app vai tentar o ${atual}, mas ainda não sabe se esta chave tem acesso a ele. Atualize a lista de modelos para conferir.`;
+  const custo = s.maisCaro ? ", que pode custar mais" : "";
+  return s.confirmado ? `${antes} Esta chave já usa o ${atual}${custo}. Se preferir, escolha outro modelo.`
+    : `${antes} O app vai tentar o ${atual}${custo}, mas ainda não sabe se esta chave tem acesso a ele. Atualize a lista de modelos para conferir.`;
 }
 /** #580 Linha de ajuda do esforço, conforme o modelo em uso; null quando ele vale em tudo. */
 export function textoEsforco(p: ProvedorIa, modelo: string | null): string | null {

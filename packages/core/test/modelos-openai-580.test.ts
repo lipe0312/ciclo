@@ -36,19 +36,36 @@ const HOJE = "2026-12-23", DEPOIS = "2027-01-14";
 const uso = (salvo: string | null, lista: string[], hoje = HOJE) => modeloEmUso("openai", salvo, lista, hoje);
 
 test("chave sem o substituto na lista: o modelo escolhido vale até a data; no dia da saída, troca", () => {
-  assert.deepEqual(uso("gpt-4.1-mini", ["gpt-4.1-mini"]), { modelo: "gpt-4.1-mini", saiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: false, confirmado: true } });
+  assert.deepEqual(uso("gpt-4.1-mini", ["gpt-4.1-mini"]), { modelo: "gpt-4.1-mini", saiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: false, confirmado: true, maisCaro: false } });
   assert.equal(uso("gpt-4.1-mini", ["gpt-4.1-mini", "gpt-5.4"]).modelo, "gpt-4.1-mini", "não pula para um mais caro");
   assert.equal(uso("gpt-4.1-mini", ["gpt-4.1-mini"], "2027-01-13").modelo, "gpt-4.1-mini");
-  assert.deepEqual(uso("gpt-4.1-mini", ["gpt-4.1-mini"], DEPOIS), { modelo: "gpt-6-luna", saiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: true, confirmado: false } });
-  assert.deepEqual(uso("gpt-4.1-mini", ["gpt-4.1-mini", "gpt-6-luna"]), { modelo: "gpt-6-luna", saiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: true, confirmado: true } });
+  assert.deepEqual(uso("gpt-4.1-mini", ["gpt-4.1-mini"], DEPOIS), { modelo: "gpt-6-luna", saiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: true, confirmado: false, maisCaro: false } });
+  assert.deepEqual(uso("gpt-4.1-mini", ["gpt-4.1-mini", "gpt-6-luna"]), { modelo: "gpt-6-luna", saiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: true, confirmado: true, maisCaro: false } });
   assert.equal(uso("gpt-5-mini", ["gpt-5-mini"]).modelo, "gpt-6-luna", "já saiu: não há o que esperar");
   assert.equal(uso("gpt-4.1-mini", ["gpt-5.4-mini", "gpt-5.4"], DEPOIS).modelo, "gpt-5.4-mini", "lista nova sem o substituto: o mais barato dela");
 });
 
+test("na data de saída, a chave que não tem o substituto usa o mais barato em vigor dela e avisa o custo", () => {
+  const u = uso("gpt-4.1-mini", ["gpt-5.4", "gpt-5.5", "gpt-4.1-mini"], DEPOIS);
+  assert.deepEqual(u, { modelo: "gpt-5.4", saiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: true, confirmado: true, maisCaro: true } });
+  assert.match(textoModeloSaiu(u.saiu!, u.modelo!), /já usa o gpt-5\.4, que pode custar mais/);
+  assert.equal(uso("gpt-5-mini", ["gpt-5-mini", "gpt-5.4-mini"]).modelo, "gpt-5.4-mini");
+  assert.equal(uso("gpt-5-mini", ["gpt-5-mini", "gpt-5.4-mini"]).saiu?.maisCaro, true, "compara com o preço que ele tinha");
+  assert.equal(uso("gpt-4o", ["gpt-4o", "gpt-5.4-mini"], DEPOIS).saiu?.maisCaro, false);
+  assert.doesNotMatch(textoModeloSaiu(uso("gpt-4o", ["gpt-4o", "gpt-6-luna"]).saiu!, "gpt-6-luna"), /custar mais/);
+});
+
+test("versão com data própria de saída: gpt-4o-2024-05-13 já foi desligada, as outras do gpt-4o ainda não", () => {
+  assert.equal(saidaOpenai("gpt-4o-2024-05-13"), "2026-10-23"); assert.equal(saidaOpenai("gpt-4o-2024-08-06"), "2027-01-14");
+  assert.deepEqual(precoModelo("openai", "gpt-4o-2024-05-13"), PRECO_IA_DESCONHECIDO);
+  assert.deepEqual(filtrarModelos("openai", ["gpt-4o-2024-05-13", "gpt-4o-2024-08-06"], HOJE).map((m) => m.id), ["gpt-4o-2024-08-06"]);
+  assert.equal(uso("gpt-4o-2024-05-13", ["gpt-4o-2024-05-13"]).modelo, "gpt-6-luna");
+});
+
 test("modelo fora da tabela e sem data (gpt-5.3): avisa e usa o mais barato em vigor da chave", () => {
-  assert.deepEqual(uso("gpt-5.3", ["gpt-5.3", "gpt-5.6-terra", "gpt-5.4", "gpt-5.6-luna"]), { modelo: "gpt-5.6-luna", saiu: { id: "gpt-5.3", em: null, trocou: true, confirmado: true } });
+  assert.deepEqual(uso("gpt-5.3", ["gpt-5.3", "gpt-5.6-terra", "gpt-5.4", "gpt-5.6-luna"]), { modelo: "gpt-5.6-luna", saiu: { id: "gpt-5.3", em: null, trocou: true, confirmado: true, maisCaro: true } });
   assert.equal(uso("gpt-5.2-mini", ["gpt-5.2-mini", "gpt-4.1-mini"]).modelo, "gpt-4.1-mini", "nenhum em vigor: o que ainda responde");
-  assert.deepEqual(uso("gpt-5.3", ["gpt-5.3"]).saiu, { id: "gpt-5.3", em: null, trocou: true, confirmado: false });
+  assert.deepEqual(uso("gpt-5.3", ["gpt-5.3"]).saiu, { id: "gpt-5.3", em: null, trocou: true, confirmado: false, maisCaro: false });
   assert.deepEqual(uso("gpt-5.4", ["gpt-5.4"]), { modelo: "gpt-5.4", saiu: null });
   assert.equal(uso("gpt-5.4", ["gpt-6-luna"]).saiu?.id, "gpt-5.4", "sumiu da lista atualizada: avisa");
   assert.equal(uso("gpt-5.6", ["gpt-5.6"]).saiu, null, "alias oficial do gpt-5.6-sol");

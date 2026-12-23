@@ -383,7 +383,7 @@ test("#580 chave antiga e restrita: segue com o modelo escolhido até a data; at
   const novaR = await c("POST", "/api/account/chaves", nova());
   assert.equal(novaR.status, 201, novaR.text); // restrita: ainda dá para cadastrar
   const k = novaR.data.chave, rota = `/api/account/chaves/${k.id}`;
-  assert.equal(k.modelo, "gpt-4.1-mini"); assert.deepEqual(k.modeloSaiu, { id: "gpt-4.1-mini", em: "2027-01-14", trocou: false, confirmado: true });
+  assert.equal(k.modelo, "gpt-4.1-mini"); assert.deepEqual(k.modeloSaiu, { id: "gpt-4.1-mini", em: "2027-01-14", trocou: false, confirmado: true, maisCaro: false });
   let calls = openai580(["gpt-4.1-mini"]);
   await c("POST", "/api/inbox", { text: "academia lotada", date: D });
   assert.equal(calls[0].body.model, "gpt-4.1-mini");
@@ -415,5 +415,36 @@ test("#580 depois da data a chave antiga tenta o substituto; recusado, o Chat di
     assert.equal(r.data.motivo, "modelo", r.text); assert.match(r.data.mensagem.texto, /recusou o modelo.*Libere o modelo na chave.*troque a chave/);
     semCanario("recusa do modelo", r.text);
     assert.equal(env.DB.raw.prepare("SELECT codigo FROM chave_ia_evento WHERE tipo = 'falhou'").get().codigo, "modelo");
+    // a recusa não custa nada: a reserva volta, a chamada continua contada e a chave não é pausada
+    const uso = () => ({ ...env.DB.raw.prepare("SELECT usd_micro, chamadas FROM chave_ia_uso").get() });
+    assert.deepEqual(uso(), { usd_micro: 0, chamadas: 1 });
+    env.DB.raw.prepare("UPDATE chave_ia SET teto_dia = 1, teto_mes = 1").run();
+    for (let i = 0; i < 8; i++) assert.equal((await c("POST", "/api/chat/responder", { conversaId: (await c("POST", "/api/conversas/mensagens", { conversaId: "nova", texto: "e hoje?" })).data.conversa.id, provedor: "openai" })).data.motivo, "modelo");
+    assert.deepEqual(uso(), { usd_micro: 0, chamadas: 9 });
+    assert.equal(env.DB.raw.prepare("SELECT pausada_em FROM chave_ia").get().pausada_em, null);
+    assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM chave_ia_chamada").get().n, 9);
   });
+});
+
+test("#580 atualizar a lista não desfaz a troca de modelo feita em outra aba: 409 mudou", () => em580("2026-12-23T12:00:00Z", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const c = await conta(env, "ana");
+  openai580(["gpt-6-luna", "gpt-5.4"]);
+  const k = (await c("POST", "/api/account/chaves", nova())).data.chave;
+  const falso = globalThis.fetch;
+  globalThis.fetch = (async (...a: Parameters<typeof fetch>) => { env.DB.raw.prepare("UPDATE chave_ia SET modelo = 'gpt-5.4'").run(); return falso(...a); }) as typeof fetch;
+  const r = await c("POST", `/api/account/chaves/${k.id}/modelos`);
+  assert.equal(r.status, 409, r.text); assert.equal(r.data.code, "mudou");
+  assert.equal(env.DB.raw.prepare("SELECT modelo FROM chave_ia").get().modelo, "gpt-5.4");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM chave_ia_evento WHERE codigo = 'modelos'").get().n, 0);
+}));
+
+test("#580 resposta do provedor acima do limite: a leitura para no meio e vale como falha", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const c = await conta(env, "ana");
+  let blocos = 0;
+  globalThis.fetch = (async () => new Response(new ReadableStream({ pull(s) { if (++blocos > 100) s.close(); else s.enqueue(new Uint8Array(1024 * 1024).fill(32)); } }))) as typeof fetch;
+  const r = await c("POST", "/api/account/chaves", nova());
+  assert.equal(r.status, 422, r.text); assert.equal(r.data.code, "provedor_fora");
+  assert.ok(blocos < 10, `leu ${blocos} MB`);
 });
