@@ -11,7 +11,7 @@ import {
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   alertaEscritasDono, diaUtc, lerPedidoDeCorrecao, perfilDoPapel, podeMarcarEspelho, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
-  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao, CARENCIA_MINIMA_CANAL_MS, dataHoraRevisao, executarRespondido,
+  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao, CARENCIA_MINIMA_CANAL_MS, diaHora, executarRespondido,
   CODIGO_BLOQUEIO, CODIGO_CARENCIA, ALERTA_EXPIRADO_MS, ATRASO_ALERTA_MS, travaDaCredencialNova,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
@@ -1251,7 +1251,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const doCanal = "FROM pedido_titular pc WHERE pc.user_id = ?1 AND pc.origem = 'canal' AND pc.estado = 'em_carencia' AND COALESCE(pc.respondido_em, ?2) > ?3";
     const canal = await env.DB.prepare(`SELECT pc.respondido_em AS t ${doCanal}`).bind(p.id, agora, agora - CARENCIA_MINIMA_CANAL_MS).first<{ t: number | null }>();
     if (canal) throw new HttpError(409, canal.t == null ? "há um pedido desta conta pelo contato, sem resposta: responda à pessoa e marque Já respondi. Ela só pode ser apagada 48 horas depois"
-      : `há um pedido desta conta pelo contato: ela só pode ser apagada a partir de ${dataHoraRevisao(executarRespondido(0, canal.t))}`, "canal_48h");
+      : `há um pedido desta conta pelo contato: ela só pode ser apagada a partir de ${diaHora(executarRespondido(0, canal.t))}`, "canal_48h");
     const res = await env.DB.batch([
       env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?4")} AND NOT EXISTS (SELECT 1 ${doCanal})`).bind(p.id, agora, agora - CARENCIA_MINIMA_CANAL_MS, u.id),
       ...pedidoDaAdministracao(env, p.id, agora),

@@ -63,7 +63,7 @@ export function Pedido() {
         <p class="sub">Cole o código que você recebeu ao pedir para apagar a conta. Mostramos só a situação e o dia, nada da conta.</p></div>
       <div class={`en-campo${erro ? " inv" : ""}`}>
         <label class="f" for="pd-cod">Código do pedido</label>
-        <input id="pd-cod" ref={campo} class="input mono" value={codigo} onInput={(e) => { setCodigo(e.currentTarget.value); setErro(""); }} autocomplete="off" autocapitalize="none" spellcheck={false}
+        <input id="pd-cod" ref={campo} class="input mono" value={codigo} onInput={(e) => { setCodigo((e.currentTarget.value = e.currentTarget.value.replace(/\s/g, ""))); setErro(""); }} autocomplete="off" autocapitalize="none" spellcheck={false}
           required maxLength={64} enterkeyhint="go" aria-invalid={erro ? true : undefined} aria-describedby={erro ? "pd-er" : undefined} />
         {erro && <ErroEn id="pd-er">{erro}</ErroEn>}
       </div>

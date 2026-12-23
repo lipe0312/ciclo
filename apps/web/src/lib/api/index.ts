@@ -162,16 +162,18 @@ export async function send<T = any>(method: string, path: string, body?: unknown
     await flush();
     return await api<T>(method, path, body, undefined, conta);
   } catch (e) {
-    if (e instanceof HttpError) {
+    // #619 sem sessão (401: confirmar a exclusão em outro aparelho derruba esta) ou conta parada (423): o servidor não gravou nada;
+    // o registro espera na fila, como sem sinal
+    if (e instanceof HttpError && e.status != 401 && !ehContaEmRevisao(e)) {
       // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
-      if (!ehContaEmRevisao(e) && !(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
+      if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
       throw e;
     }
-    const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono }); changed(); return null;
+    enfileirar(method, path, perfil ? { ...(body as object), contaEsperada: conta } : body, conta); return null;
   }
 }
-/** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`. */
+/** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`.
+ *  #360 sem a conta da tela (aberto sem sinal), o item fica com a última conta deste aparelho. */
 export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()) {
   queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
 }

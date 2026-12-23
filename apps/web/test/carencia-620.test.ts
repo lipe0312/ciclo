@@ -36,6 +36,7 @@ before(async () => {
       export { Pessoas } from "./src/screens/conta/pessoas.tsx";
       export { PedidoCanal, avisosDaConta, comEsteNome, consequencia, acoesDaPessoa } from "./src/screens/conta/pedido-canal.tsx";
       export { avisarFimDoBloqueio } from "./src/lib/ambiente.ts";
+      export { iniciarAtualizacao } from "./src/lib/atualizar/index.ts";
       export { S } from "./src/lib/store/index.ts";
       export { Faixa } from "./src/lib/faixa/index.tsx";
       export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
@@ -245,7 +246,8 @@ test("#pedido: o código vai só no corpo do POST, sem cookie, e não fica na UR
   assert.equal(porId("pd-cod").getAttribute("name"), null); assert.equal(porId("pd-cod").getAttribute("autocomplete"), "off");
   responder = (x) => x.p === "/api/titular/status" ? Response.json({ estado: "comprovado", dia: "2026-12-10" }) : null;
   pedidos.length = 0;
-  await mudar("pd-cod", ` ${codigo.toUpperCase().slice(0, 16)} ${codigo.slice(16)} `, "input"); await enviar();
+  await mudar("pd-cod", ` ${codigo.toUpperCase().slice(0, 16)} ${codigo.slice(16)} `, "input");
+  assert.equal(porId("pd-cod").value, codigo.toUpperCase().slice(0, 16) + codigo.slice(16), "colado ou digitado, o campo tira os espaços"); await enviar();
   await ate(() => /Concluída em 10\/12\/2026/.test(T()));
   assert.match(T(), /Concluída em 10\/12\/2026/);
   const req = pedidos.filter((x) => x.p.includes("titular"));
@@ -284,6 +286,7 @@ test("Pessoas: pedidos atrasados em destaque sem dizer de quem; o espelho só na
   assert.match(linha("Treino da Dona"), /Autorizar espelho/);
   assert.doesNotMatch(linha("Bia"), /espelho/i);
   assert.match(linha("Caio"), /Desligar espelho/, "uma marca antiga ainda pode ser desligada");
+  assert.ok(T().indexOf("Pedido pelo contato") < T().indexOf("Cada pessoa tem o próprio perfil"), "o pedido pelo contato vem antes da lista de contas");
   extra = { pedidosAtrasados: 0, pedidosAtrasadosDias: 0 };
   montar(M.h(M.Pessoas, {})); await ate(() => /Registro de administração/.test(T()));
   assert.doesNotMatch(T(), /atrasado/);
@@ -393,4 +396,43 @@ test("bloqueio que acabou sozinho: a faixa avisa uma vez e o servidor é dispens
   montar(M.h(M.Faixa, {}));
   assert.match(T(), /O bloqueio da conta, pedido pelo contato, acabou em 20\/12/);
   assert.deepEqual(pedidos.map((x) => [x.m, x.p]), [["POST", "/api/titular/bloqueio/liberar"]]);
+});
+
+test("aviso da conta parada: a hora é a mesma do comprovante, com o minuto cortado (#619)", () => {
+  const ate = ATE + 30_000, t = (o: object) => M.situacao(o, Date.now()).titulo;
+  assert.equal(t({ pedido: pedido({ executarEm: ate }), bloqueadoAte: null }), "Sua conta será apagada em 08/01 às 12:00");
+  assert.equal(t({ pedido: null, bloqueadoAte: ate }), "Sua conta está bloqueada até 08/01 às 12:00");
+});
+
+test("conta marcada em outro aparelho: o que for salvo espera na fila, e trocar de rota cai no aviso (#619)", async () => {
+  M.perfilDaConta.atual = () => "conta-ana"; M.queue.length = 0;
+  for (const code of ["conta_em_carencia", "conta_bloqueada"]) {
+    nav.loc.hash = "#diario";
+    responder = () => Response.json({ error: "parada", code }, { status: 423 });
+    assert.equal(await M.send("PUT", "/api/checkin/2026-12-20", { sleepH: 7 }), null, `${code}: salvar não pode se perder calado`);
+    assert.deepEqual(M.queue.map((q: any) => [q.path, q.conta]), [["/api/checkin/2026-12-20", "conta-ana"]], code);
+    assert.match(nav.loc.hash, /^#entrar\?modo=carencia/);
+    M.queue.length = 0;
+  }
+  // no uso real a confirmação derruba as sessões: o outro aparelho recebe 401, e o que ele salvar também não se perde
+  nav.loc.hash = "#diario";
+  responder = () => Response.json({ error: "não autorizado", code: "entrar" }, { status: 401 });
+  M.perfilDaConta.atual = () => "conta-ana";
+  assert.equal(await M.send("PUT", "/api/checkin/2026-12-20", { sleepH: 7 }), null);
+  assert.equal(M.queue.length, 1); assert.match(nav.loc.hash, /^#entrar\?/);
+  M.queue.length = 0;
+  const g = globalThis as any, antes = { add: g.addEventListener, si: g.setInterval, agora: Date.now }, ouvintes: Record<string, (() => void)[]> = {};
+  responder = () => Response.json({ version: 1 });
+  g.addEventListener = (t: string, f: () => void) => { (ouvintes[t] ??= []).push(f); }; g.setInterval = () => 0;
+  try {
+    M.iniciarAtualizacao(async () => {}, () => false);
+    await tick();
+    Date.now = () => antes.agora() + 5000; // fora da janela de 1 s da conferência anterior
+    pedidos.length = 0; nav.loc.hash = "#conta/dados/pedidos";
+    responder = () => Response.json({ error: "parada", code: "conta_em_carencia" }, { status: 423 });
+    for (const f of ouvintes.hashchange ?? []) f();
+    await ate(() => /modo=carencia/.test(nav.loc.hash));
+    assert.equal(pedidos[0]?.p, "/api/version");
+    assert.match(nav.loc.hash, /^#entrar\?modo=carencia&volta=%23conta%2Fdados%2Fpedidos/);
+  } finally { g.addEventListener = antes.add; g.setInterval = antes.si; Date.now = antes.agora; }
 });

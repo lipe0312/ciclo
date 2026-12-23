@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
 import { ONDE_NOME_PII, PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
 import type { ContaPii, ResumoPii } from "@ciclo/core/pii";
-import { HttpError } from "../../lib/api/index.ts";
+import { HttpError, ehContaEmRevisao } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { fmt } from "../../lib/util.ts";
@@ -133,6 +133,7 @@ export function FormExame({ inicial }: { inicial: string }) {
     setBusy(true);
     try { await addExam(previa.label, previa.texto); setText(""); setLabel(""); setMsg(""); setPrevia(null); closeSheet(); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
     catch (e) { // erro já avisado (toast); 422 = sobrou nome: volta para o texto para editar
+      if (ehContaEmRevisao(e)) toast("O exame não foi enviado: o uso da conta está pausado.", "erro"); // #619
       if (e instanceof HttpError && e.status === 422) { setPrevia(null); setMsg(`Parece haver o nome de uma pessoa no texto (${ONDE_NOME_PII}). Tire o nome e confira de novo.`); }
     } finally { setBusy(false); }
   }

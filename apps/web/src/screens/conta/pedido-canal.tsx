@@ -34,18 +34,18 @@ export const avisosDaConta = (op: Opcoes) => [...new Set(C.TIPOS_CANAL.flatMap((
   return !i || ["sem_bloqueio", "ja_bloqueada", "bloqueio_ja_renovado"].includes(i.code) ? [] : [i.erro.charAt(0).toUpperCase() + i.erro.slice(1) + (i.erro.endsWith(".") ? "" : ".")];
 }))];
 
-const RESTA = (p: PessoaCanal, r: Resta) => (r === "revisao" ? "A conta segue em revisão por idade: o uso continua parado." : r === "bloqueio" ? `A conta segue bloqueada${p.bloqueadoAte ? ` até ${C.dataHoraRevisao(p.bloqueadoAte)}` : ""}.`
+const RESTA = (p: PessoaCanal, r: Resta) => (r === "revisao" ? "A conta segue em revisão por idade: o uso continua parado." : r === "bloqueio" ? `A conta segue bloqueada${p.bloqueadoAte ? ` até ${C.diaHora(p.bloqueadoAte)}` : ""}.`
   : r === "exclusao" ? "A conta segue marcada para apagar." : "O uso volta.");
 /** O que vai acontecer, com a data, antes de confirmar. `atraso` = passa dos 15 dias do pedido. null = dia inválido. */
 export function consequencia(p: PessoaCanal, acao: Acao, dia: string, agora: number, op: Pick<Opcoes, "naoAntes" | "exclusaoEm">): { texto: string; atraso?: boolean } | null {
   if (acao === "desfazer_exclusao") return { texto: `A exclusão da conta de ${p.nome} é cancelada. Nada foi apagado. ${RESTA(p, p.emRevisao ? "revisao" : p.bloqueadoAte ? "bloqueio" : null)} Se ela já começou, não tem volta.` };
   if (acao === "desfazer_bloqueio") return { texto: `O bloqueio da conta de ${p.nome} acaba agora. ${RESTA(p, op.exclusaoEm ? "exclusao" : p.emRevisao ? "revisao" : null)}` };
-  if (acao === "renovar_bloqueio") return { texto: `O bloqueio vai até ${C.dataHoraRevisao(p.bloqueadoAte! + C.BLOQUEIO_MS)} e acaba sozinho. Só dá para renovar uma vez.` };
-  if (acao === "bloquear_conta") return { texto: `Os aparelhos de ${p.nome} saem agora e o uso para até ${C.dataHoraRevisao(agora + C.BLOQUEIO_MS)}. Nada é apagado e a conta volta sozinha. A pessoa pode liberar antes, ao entrar.` };
+  if (acao === "renovar_bloqueio") return { texto: `O bloqueio vai até ${C.diaHora(p.bloqueadoAte! + C.BLOQUEIO_MS)} e acaba sozinho. Só dá para renovar uma vez.` };
+  if (acao === "bloquear_conta") return { texto: `Os aparelhos de ${p.nome} saem agora e o uso para até ${C.diaHora(agora + C.BLOQUEIO_MS)}. Nada é apagado e a conta volta sozinha. A pessoa pode liberar antes, ao entrar.` };
   const recebido = C.lerRecebido(dia, agora, p.createdAt);
   if (!recebido.ok) return null;
   const executa = C.executarPeloCanal(recebido.valor, agora, op.naoAntes);
-  return { atraso: C.passaDoPrazo(recebido.valor, executa), texto: `Os aparelhos de ${p.nome} saem agora e o uso para. A conta e todos os dados são apagados, sem volta, 48 horas ou mais depois de você marcar “Já respondi”, e nunca antes de ${C.dataHoraRevisao(executa)}. Até lá, a pessoa vê o aviso ao entrar e pode desfazer.` };
+  return { atraso: C.passaDoPrazo(recebido.valor, executa), texto: `Os aparelhos de ${p.nome} saem agora e o uso para. A conta e todos os dados são apagados, sem volta, 48 horas ou mais depois de você marcar “Já respondi”, e nunca antes de ${C.diaHora(executa)}. Até lá, a pessoa vê o aviso ao entrar e pode desfazer.` };
 }
 
 /** O que falta responder: o texto pronto, para o e-mail do cadastro (também quando quem pediu foi um representante). */
@@ -124,7 +124,7 @@ export function PedidoCanal({ pessoas, onFeito }: { pessoas: PessoaCanal[]; onFe
         ? api<{ naoAntes?: number; bloqueadoAte?: number; resta?: Resta }>("POST", base(p.id), { tipo: acao, prova, email, ...(acao === "eliminar_conta" ? { recebidoEm: dia } : {}) })
         : api<{ naoAntes?: number; bloqueadoAte?: number; resta?: Resta }>("POST", `${base(p.id)}/desfazer`, { tipo: acao === "desfazer_exclusao" ? "eliminar_conta" : "bloquear_conta", prova, email }));
       const lida = await onFeito().then(() => true, () => false); // a ação já valeu, com ou sem a lista nova
-      setFeito((r.naoAntes ? `A conta de ${p.nome} está parada. Falta responder: ela sai 48 horas ou mais depois, nunca antes de ${C.dataHoraRevisao(r.naoAntes)}.` : r.bloqueadoAte ? `A conta de ${p.nome} está bloqueada até ${C.dataHoraRevisao(r.bloqueadoAte)}.`
+      setFeito((r.naoAntes ? `A conta de ${p.nome} está parada. Falta responder: ela sai 48 horas ou mais depois, nunca antes de ${C.diaHora(r.naoAntes)}.` : r.bloqueadoAte ? `A conta de ${p.nome} está bloqueada até ${C.diaHora(r.bloqueadoAte)}.`
         : `${acao === "desfazer_exclusao" ? "Exclusão desfeita" : "Bloqueio encerrado"}: ${p.nome}. ${RESTA(p, r.resta ?? null)}`) + (abre(acao) && !lida ? " A lista não atualizou: abra Pessoas de novo para copiar a resposta." : ""));
       setRevisando(false); setAcao(""); setProva(""); setEmail(""); setId(""); setOp(null);
     } catch (e) {
@@ -150,7 +150,7 @@ export function PedidoCanal({ pessoas, onFeito }: { pessoas: PessoaCanal[]; onFe
       </select>
       {p && <p class="small sub">Conta criada em {data(p.createdAt)} · último acesso em {data(p.lastSeenAt)}</p>}
       {p && comEsteNome(pessoas, p) > 1 && <div class="note warn" role="note"><Icon id="warn" /><span>Há {comEsteNome(pessoas, p)} contas com o nome {p.nome}. Confira as datas e o e-mail do cadastro antes de seguir.</span></div>}
-      {p?.bloqueadoAte && <p class="small" role="note">Bloqueada até {C.dataHoraRevisao(p.bloqueadoAte)}{p.bloqueioRenovado ? ", já renovada" : ""}.</p>}
+      {p?.bloqueadoAte && <p class="small" role="note">Bloqueada até {C.diaHora(p.bloqueadoAte)}{p.bloqueioRenovado ? ", já renovada" : ""}.</p>}
       {p && <>
         <label class="f" for="pc-email">E-mail do cadastro da pessoa</label>
         <input id="pc-email" class="input" type="email" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={254} aria-describedby="pc-email-dica" value={email} onInput={(e) => { const v = e.currentTarget.value; mudar(() => { esquecer(); setEmail(v); }); }} />

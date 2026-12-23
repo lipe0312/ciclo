@@ -4,8 +4,7 @@
 // desfazer, ela mesma desfaz, a data nunca encurta, e o que foi desfeito espera 30 dias para se repetir, com qualquer prova.
 import { emailValido, faceIdRecente, hojeCadastro } from "./cadastro.ts";
 import type { ReauthVia } from "./papeis.ts";
-import { dataHoraRevisao } from "./revisao-conta.ts";
-import { CARENCIA_MINIMA_CANAL_MS, DIAS_TIME_TRAVEL, ROTAS_LIVRES_CARENCIA, executarEm, soDia } from "./titular.ts";
+import { CARENCIA_MINIMA_CANAL_MS, DIAS_TIME_TRAVEL, ROTAS_LIVRES_CARENCIA, executarEm, soDia, diaHora } from "./titular.ts";
 
 const DIA_MS = 86_400_000;
 
@@ -72,8 +71,8 @@ export function recusaRecebido(recebidoEm: number, now: number, criadaEm = 0): s
 /** Até quando este assunto espera. `desfeitoEm` = quando a pessoa desfez pela última vez, ou o bloqueio acabou; null = não espera. */
 export const esperaAte = (desfeitoEm: number | null, now: number) => (desfeitoEm != null && desfeitoEm + ESPERA_CANAL_MS > now ? desfeitoEm + ESPERA_CANAL_MS : null);
 export const mensagemEspera = (a: AssuntoCanal, ate: number) => (a === "exclusao"
-  ? `A pessoa desfez uma exclusão desta conta: outra pelo contato só a partir de ${dataHoraRevisao(ate)}. Sem acesso? Use Resetar acesso: a pessoa entra e pede no app.`
-  : `Esta conta já teve um bloqueio, que acabou: outro só a partir de ${dataHoraRevisao(ate)}. Sem acesso? Use Resetar acesso.`);
+  ? `A pessoa desfez uma exclusão desta conta: outra pelo contato só a partir de ${diaHora(ate)}. Sem acesso? Use Resetar acesso: a pessoa entra e pede no app.`
+  : `Esta conta já teve um bloqueio, que acabou: outro só a partir de ${diaHora(ate)}. Sem acesso? Use Resetar acesso.`);
 
 /** Entrar de novo com o Google, há pouco, desfaz o que chegou pelo CONTATO, também em conta com passkey (quem a perdeu ficaria
  *  barrado). Vale a hora em que a sessão nasceu da volta do Google: ele nem sempre diz quando a pessoa se autenticou (`auth_time`).
@@ -141,8 +140,8 @@ export function respostaDoPedido(r: ParaResponder, site: string): string {
   return [
     "Olá!",
     `Recebemos${r.recebidoEm ? `, em ${dia(r.recebidoEm)},` : ""} um pedido para ${apaga ? "apagar" : "bloquear"} a sua conta no Myko Health.${quem}`,
-    apaga ? `A conta e todos os dados serão apagados, sem volta, 48 horas ou mais depois desta resposta, e nunca antes de ${dataHoraRevisao(r.ate)} (horário de Brasília). A data certa aparece ao entrar. Até lá o uso fica pausado, e dá para entrar, baixar os dados e desfazer.`
-      : `A conta fica bloqueada até ${dataHoraRevisao(r.ate)} (horário de Brasília) e volta sozinha. Nada é apagado, e dá para entrar, baixar os dados e liberar antes.`,
+    apaga ? `A conta e todos os dados serão apagados, sem volta, 48 horas ou mais depois desta resposta, e nunca antes de ${diaHora(r.ate)} (horário de Brasília). A data certa aparece ao entrar. Até lá o uso fica pausado, e dá para entrar, baixar os dados e desfazer.`
+      : `A conta fica bloqueada até ${diaHora(r.ate)} (horário de Brasília) e volta sozinha. Nada é apagado, e dá para entrar, baixar os dados e liberar antes.`,
     ...(apaga && r.recebidoEm && passaDoPrazo(r.recebidoEm, r.ate) ? ["Passamos do prazo de 15 dias para concluir este pedido. O motivo foi: [explique o atraso]."] : []),
     ...(r.codigo ? [`Código do pedido: ${r.codigo}\nCom ele você acompanha o andamento sem entrar: ${site}/#pedido`] : []),
     `Não foi você, ou mudou de ideia? Entre em ${site} e toque em "${apaga ? "Desfazer a exclusão" : "Liberar minha conta"}". Vale o Face ID (passkey) ou um código de recuperação. Se a conta tem o Google, também dá para entrar de novo com ele e ${apaga ? "desfazer" : "liberar"} em até 5 minutos.`,

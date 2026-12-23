@@ -28,14 +28,14 @@ interface Estado { pedido: PedidoConta | null; bloqueadoAte: number | null; com:
 /** O que está acontecendo, em título e frases. `volta` = ainda dá para desfazer (ou liberar). */
 export function situacao(st: Pick<Estado, "pedido" | "bloqueadoAte">, agora: number): { titulo: string; frases: string[]; volta: boolean } | null {
   const p = st.pedido;
-  if (!p) return !st.bloqueadoAte ? null : { volta: true, titulo: `Sua conta está bloqueada até ${C.dataHoraRevisao(st.bloqueadoAte)}`, frases: [
+  if (!p) return !st.bloqueadoAte ? null : { volta: true, titulo: `Sua conta está bloqueada até ${C.diaHora(st.bloqueadoAte)}`, frases: [
     "O bloqueio foi pedido pelo nosso contato, em seu nome. Nada é apagado, e a conta volta sozinha nessa hora.", "Não foi você, ou mudou de ideia? Libere agora."] };
   if (p.estado === "falhou") return { volta: false, titulo: "A exclusão da sua conta não terminou", frases: ["A conta segue bloqueada e continuamos tentando. Fale com o contato abaixo para saber o que falta."] };
   if (p.estado !== "em_carencia") return { volta: false, titulo: "A exclusão da sua conta já começou", frases: ["Ela não tem mais volta."] };
   const dele = p.origem === "canal" ? [`Este pedido chegou pelo nosso contato${p.recebidoEm ? ` em ${C.dataCurtaRevisao(p.recebidoEm)}` : ""}, em seu nome. Não foi você? Desfaça agora: nada foi apagado.`] : [];
   if (p.semData) return { volta: true, titulo: "Pediram para apagar a sua conta", frases: [...dele, "Ainda não há data. A conta só sai 48 horas ou mais depois da nossa resposta no seu e-mail, e aí a data aparece aqui.", "Até lá o uso fica pausado. Depois, tudo sai sem volta: treinos, comida, diário, fotos e vídeos."] };
   if (p.executarEm == null || agora >= p.executarEm) return { volta: true, titulo: "O prazo para apagar a sua conta acabou", frases: [...dele, "A exclusão ainda não começou: dá para desfazer até ela começar."] };
-  return { volta: true, titulo: `Sua conta será apagada em ${C.dataHoraRevisao(p.executarEm)}`, frases: [...dele, "Até lá o uso fica pausado e nada é apagado. Depois, tudo sai sem volta: treinos, comida, diário, fotos e vídeos."] };
+  return { volta: true, titulo: `Sua conta será apagada em ${C.diaHora(p.executarEm)}`, frases: [...dele, "Até lá o uso fica pausado e nada é apagado. Depois, tudo sai sem volta: treinos, comida, diário, fotos e vídeos."] };
 }
 
 const codigoDe = (e: HttpError) => (e.data as { code?: string } | null)?.code;

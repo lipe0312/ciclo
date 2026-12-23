@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BLOQUEIO_MS, CARENCIA_MINIMA_CANAL_MS, CARENCIA_MS, ESPERA_CANAL_MS, PROVAS_CANAL, ROTAS_LIVRES_BLOQUEIO, ROTAS_LIVRES_CARENCIA, ROTULO_PROVA,
-  esperaAte, executarPeloCanal, executarRespondido, googleDesfaz, livreEmBloqueio, mensagemBloqueio, mensagemCarencia, mensagemEspera, passaDoPrazo, recusaRecebido, respostaDoPedido, textoPedidosAtrasados,
+  diaHora, esperaAte, executarPeloCanal, executarRespondido, googleDesfaz, livreEmBloqueio, mensagemBloqueio, mensagemCarencia, mensagemEspera, passaDoPrazo, recusaRecebido, respostaDoPedido, textoDaFaixa, textoPedidosAtrasados,
   validarConferir, validarDesfazerCanal, validarPedidoCanal, validarRespondido,
 } from "../src/index.ts";
 
@@ -150,4 +150,13 @@ test("alerta de atrasados: singular, plural, menos de um dia e nada", () => {
   assert.equal(textoPedidosAtrasados(1, 0), "1 pedido de exclusão atrasado há menos de 1 dia.");
   assert.equal(textoPedidosAtrasados(1, 1), "1 pedido de exclusão atrasado há 1 dia.");
   assert.equal(textoPedidosAtrasados(3, 9), "3 pedidos de exclusão atrasados, o mais antigo há 9 dias.");
+});
+
+test("a mesma hora em todo lugar, com o minuto cortado: nunca depois da hora real (#619)", () => {
+  const ate = Date.UTC(2026, 11, 28, 3, 0, 30), S = "https://app.exemplo.test";
+  assert.equal(diaHora(ate), "28/12 às 00:00");
+  for (const t of [
+    respostaDoPedido({ assunto: "exclusao", prova: "segundo_canal", ate, codigo: "ab".repeat(16) }, S), respostaDoPedido({ assunto: "bloqueio", prova: "procuracao", ate }, S),
+    mensagemEspera("exclusao", ate), mensagemEspera("bloqueio", ate), textoDaFaixa(ate, "em_carencia", ate - DIA),
+  ]) assert.match(t, /28\/12 às 00:00/);
 });

@@ -223,6 +223,13 @@ export function Pessoas() {
       </li>)}</ul>
     </Cartao>}
 
+    {ppl.people.some((p) => p.role === "user") && <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-canal">
+      <h2 id="pp-canal">Pedido pelo contato</h2>
+      {canal ? <Tarde carregar={carregarCanal} pessoas={ppl.people} onFeito={load} />
+        : <><p class="small sub">Apagar ou bloquear a conta de quem não consegue entrar e escreveu para o contato.</p>
+          <Botao cheio onClick={() => setCanal(true)}>Abrir um pedido</Botao></>}
+    </Cartao>}
+
     <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-pes">
       <h2 id="pp-pes" ref={titulo} tabIndex={-1}>Pessoas</h2>
       <p class="small sub">Cada pessoa tem o próprio perfil. Aqui aparecem só nome e datas, nunca dados de treino ou saúde.</p>
@@ -261,13 +268,6 @@ export function Pessoas() {
         </div>}
       </li>)}</ul>
     </Cartao>
-
-    {ppl.people.some((p) => p.role === "user") && <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-canal">
-      <h2 id="pp-canal">Pedido pelo contato</h2>
-      {canal ? <Tarde carregar={carregarCanal} pessoas={ppl.people} onFeito={load} />
-        : <><p class="small sub">Apagar ou bloquear a conta de quem não consegue entrar e escreveu para o contato.</p>
-          <Botao cheio onClick={() => setCanal(true)}>Abrir um pedido</Botao></>}
-    </Cartao>}
 
     <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-log">
       <h2 id="pp-log">Registro de administração</h2>
