@@ -1,7 +1,7 @@
 // #28 Comida 2.0 no Worker: registros (editar/apagar), refeições salvas, calorias adaptativas, TACO e transcrição (413/501/502).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
+import { call, makeEnv, mcp, executarPedidos, autorizarEnvios } from "./fakes.ts";
 import { searchTaco, tacoHints } from "../src/taco.ts";
 
 const D = "2026-11-22";
@@ -283,6 +283,7 @@ test("base pessoal isolada: o ajuste da ana não muda a estimativa da bia; bia n
   const exp = (await ok(call(env, "GET", "/api/account/export", { user: "ana" }))).data;
   assert.deepEqual(exp.food_item.map((i: any) => i.name), ["Ovo da ana"]);
   await ok(call(env, "DELETE", "/api/account", { user: "ana", body: { confirm: "APAGAR" } }));
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM food_item WHERE name = 'Ovo da ana'").get().n, 0);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM food_item").get().n, 0, "o item da bia foi apagado por ela antes");
 });

@@ -25,6 +25,9 @@ export const ROTAS_ADMIN: readonly string[] = [
   "POST /api/account/logout-all", "GET /api/account/devices", "DELETE /api/account/google", "DELETE /api/account/sessions/:id",
   "POST /api/account/sessions/:id/ok", "DELETE /api/account/passkeys/:id", "POST /api/account/recovery-codes",
   "GET /api/preferencias", "PUT /api/preferencias",
+  // #616 o pedido que apaga a própria conta
+  "GET /api/titular/pedidos", "POST /api/titular/pedidos", "POST /api/titular/pedidos/:id/confirmar", "POST /api/titular/pedidos/:id/desfazer",
+  "GET /api/titular/dados", // #619 quem recebe os dados dela
 ];
 
 /** Rotas só da administração: a conta de treino recebe 403 em todas (e o Face ID recente é conferido em cada uma). */
@@ -38,6 +41,9 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   "GET /api/admin/uso",
   // #565 conta em revisão (idade de menor declarada): liberar ou manter, com Face ID
   "PUT /api/account/people/:id/revisao", "DELETE /api/account/people/:id/revisao",
+  // #621 pedido que chegou pelo contato, em nome da pessoa: o que dá para fazer, abrir (com prova forte), desfazer e marcar respondido, com Face ID
+  "POST /api/account/people/:id/pedido/conferir", "POST /api/account/people/:id/pedido", "POST /api/account/people/:id/pedido/desfazer",
+  "POST /api/account/people/:id/pedido/respondido",
 ];
 
 const ADMIN = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
@@ -68,6 +74,13 @@ export function perfilDoPapel(papel: Papel, b: Record<string, unknown>): string 
   return Object.keys(b).some((k) => k !== "nome" && k !== "sobrenome") ? "a conta de administração guarda só nome e sobrenome" : null;
 }
 
+/** O espelho é só da conta de treino do dono do app (decisão de 22/12): a que guarda o e-mail do primeiro acesso (`OWNER_EMAIL`), que
+ *  fica com ela quando a administração vira conta separada. Sem o e-mail configurado, nenhuma é marcada. */
+export function podeMarcarEspelho(email: string | null | undefined, emailDoDono: string | null | undefined): boolean {
+  const e = email?.trim().toLowerCase(), dono = emailDoDono?.trim().toLowerCase();
+  return !!e && !!dono && e === dono;
+}
+
 /** PUT /api/account/people/:id/espelho { autorizado: boolean }: só booleano de verdade. */
 export function validarEspelhoAutorizado(b: unknown): { ok: true; valor: boolean } | { ok: false; erro: string } {
   const v = b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>).autorizado : undefined;
@@ -80,6 +93,7 @@ export const ACOES_ADMIN = [
   "fase_criada", "fase_editada", "espelho_ligado", "espelho_desligado",
   "login", "email_trocado", "passkey_adicionada", "passkey_removida", // #288
   "revisao_aberta", "revisao_liberada", "revisao_mantida", "revisao_apagada", // #565
+  "canal_exclusao", "canal_bloqueio", "canal_renovacao", "canal_cancelado", "canal_desfeito", "canal_encerrado", "canal_respondido", // #621 (o tipo da prova vai em admin_log.prova)
 ] as const;
 export type AcaoAdmin = typeof ACOES_ADMIN[number];
 
@@ -101,6 +115,13 @@ const ROTULOS: Record<AcaoAdmin, string> = {
   revisao_liberada: "Conta em revisão liberada",
   revisao_mantida: "Conta mantida em revisão",
   revisao_apagada: "Conta em revisão apagada",
+  canal_exclusao: "Exclusão pedida pelo contato",
+  canal_bloqueio: "Bloqueio pedido pelo contato",
+  canal_renovacao: "Bloqueio renovado pelo contato",
+  canal_cancelado: "Pedido desfeito pelo contato",
+  canal_desfeito: "A pessoa desfez o pedido do contato",
+  canal_encerrado: "Pedido do contato desfeito",
+  canal_respondido: "Resposta enviada ao e-mail do cadastro",
 };
 export const rotuloAcaoAdmin = (a: AcaoAdmin) => ROTULOS[a] ?? "Ação de administração";
 
@@ -129,6 +150,8 @@ export const sessaoAdminPorPasskey = (via: string | null | undefined, reauthVia:
  *  fora de /api) e sair (`/auth/logout`). Nada de ler a conta e os aparelhos nem sair de todos; a versão (só um contador) fica
  *  para o app não acusar erro. Depois, o Face ID por passkey libera o resto. */
 export const ROTAS_ADMIN_SEM_PASSKEY: readonly string[] = ["GET /api/version"];
+/** #616 (docs/18 §4.2) Quem perdeu a passkey e entrou por código de recuperação ainda vê e desfaz o próprio pedido de exclusão. */
+export const ROTAS_ADMIN_POR_CODIGO: readonly string[] = ["GET /api/titular/pedidos", "POST /api/titular/pedidos/:id/desfazer"];
 
 /** Pedidos que o app faz sozinho (a versão a cada 30 s com a aba visível) não contam como uso: a sessão da administração
  *  vence com 30 min sem a pessoa mexer, mesmo com a aba aberta. */

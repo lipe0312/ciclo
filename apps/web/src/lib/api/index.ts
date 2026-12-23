@@ -30,7 +30,8 @@ for (const q of queue) {
 if (limpou) lsSet(QK, queue);
 const listeners = new Set<() => void>();
 export const onQueue = (f: () => void) => { listeners.add(f); return () => listeners.delete(f); };
-const changed = () => { lsSet(QK, queue); listeners.forEach((f) => f()); };
+/** A fila mudou: grava no aparelho e avisa a tela (quem mexe nela fora daqui, como a correção de erro #622, chama). */
+export const changed = () => { lsSet(QK, queue); listeners.forEach((f) => f()); };
 
 // #114 quem quiser saber que uma escrita deste aparelho foi aceita pelo servidor (o atualizador confere a versão da conta)
 let ouveEscrita: () => void = () => {};
@@ -100,8 +101,8 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (r.status === 401 && data?.code === "entrar" && await esperaGiros().then(mesmaConta)) throw new HttpError(SESSAO_RENOVADA_MSG, 401, { code: "sessao_renovada" });
   if (!quieto && r.status === 401 && (data?.code === "entrar" || data?.code === "faceid")) paraEntrar(data.code === "faceid" ? "faceid" : undefined);
   if (!quieto && r.status === 403 && data?.code === "aceite") paraEntrar("aceite");
-  if (r.status === 423 && data?.code === "conta_revisao") { marcarLocal(true); if (!quieto) paraEntrar("revisao"); } // #565
-  if (r.ok && (path.startsWith("/api/state") || (path === "/api/account" && data?.emRevisao === false))) marcarLocal(false); // #565 liberada
+  if (contaPresa(r.status, data)) { marcarLocal(data.code === "conta_revisao" || "carencia"); if (!quieto) paraEntrar("revisao"); } // #565 #620
+  if (r.ok && (path.startsWith("/api/state") || (path === "/api/account" && data?.emRevisao === false && !data.carenciaAte && !data.bloqueadoAte))) marcarLocal(false); // #565 liberada
   if (r.status === 403 && data?.code === "conta_admin") { contaAdmin = true; paraAdministracao(); } // #287 a conta de administração não tem treino: vai para Pessoas
   if (r.ok && method === "POST" && /^\/auth\/(logout|login|register|recover)$/.test(path)) { contaAdmin = false; marcarLocal(false); } // #268 sessão nova (ou saída): o papel e a revisão se descobrem de novo
   // #360 a tela ainda mostra a conta que saiu (login em outra aba): o servidor não gravou; recarrega na conta do cookie. Item da fila
@@ -121,13 +122,15 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
 }
 
 /** #633 Rotas que abrem sem sessão: nelas o app não busca dado nenhum. */
-export const rotaPublica = (h = location.hash) => /^#(entrar|convite|privacidade|termos|seguranca)\b/.test(h);
+export const rotaPublica = (h = location.hash) => /^#(entrar|convite|privacidade|termos|seguranca|pedido)\b/.test(h);
 
-/** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem sessão. */
-export function paraEntrar(modo?: "faceid" | "aceite" | "revisao") {
+/** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem
+ *  sessão (#620: e a consulta do pedido). "revisao" = conta presa: abre a tela do motivo que está valendo. */
+export function paraEntrar(modo?: "faceid" | "aceite" | "revisao" | "carencia") {
+  if (modo === "revisao" && emRevisao === "carencia") modo = emRevisao;
   const h = location.hash, noEntrar = /^#entrar\b/.test(h);
-  // #565 a revisão passa por cima de outro modo do #entrar (ex.: a conta foi marcada durante o re-aceite)
-  if (/^#(convite|privacidade|termos|seguranca)\b/.test(h) || (noEntrar && (modo !== "revisao" || h.includes("modo=revisao")))) return;
+  // #565 a conta presa (revisão ou carência) passa por cima de outro modo do #entrar (ex.: a conta foi marcada durante o re-aceite)
+  if (/^#(convite|termos|privacidade|seguranca|pedido)\b/.test(h) || (noEntrar && (!/^[rc]/.test(modo!) || h.includes("modo=" + modo)))) return;
   const volta = noEntrar ? new URLSearchParams(h.split("?")[1]).get("volta") || "#hoje" : h && h !== "#" ? h : "#hoje";
   location.hash = "#entrar?" + (modo ? `modo=${modo}&` : "") + "volta=" + encodeURIComponent(volta);
 }
@@ -135,10 +138,13 @@ export function paraEntrar(modo?: "faceid" | "aceite" | "revisao") {
 /** #565 Conta em revisão: o app só mostra a tela da revisão (o servidor barra o resto). No aparelho fica só a marca, sem idade, para
  *  o aviso aparecer também sem rede (nunca o treino salvo); sai quando a conta é liberada ou a pessoa sai. */
 const RVK = "ciclo:v1:revisao";
-let emRevisao = lsGet<boolean>(RVK, false) === true;
-const marcarLocal = (v: boolean) => { if (v !== emRevisao) { emRevisao = v; lsSet(RVK, v); } };
-export const souContaEmRevisao = () => emRevisao;
-export const ehContaEmRevisao = (e: unknown) => e instanceof HttpError && e.status === 423 && (e.data as { code?: string } | null)?.code === "conta_revisao";
+// #620 "carencia" = marcada para ser apagada ou bloqueada a pedido: a mesma trava no app, com outra tela
+type Presa = boolean | "carencia";
+let emRevisao = lsGet<Presa>(RVK, false);
+const marcarLocal = (v: Presa) => { if (v !== emRevisao) { emRevisao = v; lsSet(RVK, v); } };
+export const souContaEmRevisao = () => !!emRevisao;
+const contaPresa = (status: number, data: unknown) => status === 423 && /^conta_/.test((data as { code?: string } | null)?.code!);
+export const ehContaEmRevisao = (e: unknown) => e instanceof HttpError && contaPresa(e.status, e.data);
 
 /** #234/#287 Conta de administração recusada numa rota de treino (403 conta_admin): abre Conta → Pessoas. Fica onde está nas telas que
  *  abrem sem sessão (convite, entrar, termos, privacidade, segurança) e nas da própria Conta, que ela usa. */
@@ -147,7 +153,7 @@ let contaAdmin = false;
 export const souContaAdmin = () => contaAdmin;
 export const ehContaAdmin = (e: unknown) => e instanceof HttpError && e.status === 403 && (e.data as { code?: string } | null)?.code === "conta_admin";
 export function paraAdministracao() {
-  if (/^#(convite|entrar|termos|privacidade|seguranca|conta)\b/.test(location.hash)) return;
+  if (/^#(convite|entrar|termos|privacidade|seguranca|pedido|conta)\b/.test(location.hash)) return;
   location.hash = "#conta/pessoas";
 }
 
@@ -158,23 +164,26 @@ export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => 
 export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual(), em = Date.now()): Promise<T | null> {
   if (!SERVER) return null;
   const perfil = escritaDePerfil(method, path); // #630 `em` é a hora deste envio: a falha pode demorar
+  let fila: import("./fila.ts").Regra | undefined;
   try {
     if (perfil && !conta) throw new HttpError("Reabra o perfil para confirmar a conta.", 409, null);
-    await flush();
+    fila = await flush();
+    if (fila.atras(path, conta)) throw 0; // #619 atrás do que ficou esperando, pelo mesmo caminho do sem sinal
     return await api<T>(method, path, body, undefined, conta);
   } catch (e) {
-    if (e instanceof HttpError) {
+    // #619 sem sessão, aceite pendente ou conta parada (lib/api/fila.ts): o registro espera na fila, como sem sinal
+    if (e instanceof HttpError && (saidaPendente() || !fila?.guarda(e))) { // #626 saindo da conta: nada dela entra na fila
       // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
-      if (!ehContaEmRevisao(e) && !(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
+      if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
       throw e;
     }
-    const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono, em }); changed(); return null;
+    enfileirar(method, path, perfil ? { ...(body as object), contaEsperada: conta } : body, conta, em); return null;
   }
 }
-/** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`. */
-export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()) {
-  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
+/** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`.
+ *  #360 sem a conta da tela (aberto sem sinal), o item fica com a última conta deste aparelho. */
+export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual(), em = Date.now()) {
+  queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined, em }); changed();
 }
 /** #622 Corrige o perfil que ainda espera na fila desta conta (o valor errado não volta quando o sinal voltar). */
 export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>) => void) {
@@ -184,7 +193,7 @@ export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<stri
   }
   changed();
 }
-export function flush(soPerfilDaConta?: string | null): Promise<void> {
+export function flush(soPerfilDaConta?: string | null): Promise<import("./fila.ts").Regra> {
   return import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed, soPerfilDaConta));
 }
 addEventListener("online", () => { flush().catch(() => {}); changed(); });

@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROTAS_LIVRES_REVISAO } from "@ciclo/core";
-import { call, makeEnv, mcp } from "./fakes.ts";
-import { cadastro, contaPorConvite, convite, dono, envConta, ip, registrar } from "./conta-helpers.ts";
+import { call, executarPedidos, makeEnv, mcp } from "./fakes.ts";
+import { cadastro, contaPorConvite, convite, dono, envConta, ip, registrar, doDono } from "./conta-helpers.ts";
 import { routeSignatures } from "../src/api.ts";
 import { marcarRevisao } from "../src/conta-revisao.ts";
 import { rodarRotinas } from "../src/cerebro-chat.ts";
@@ -20,7 +20,7 @@ const NASC_MENOR = `${ano - 15}-03-07`;
 const despejo = (env: any) => (env.DB.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'busca%'").all() as { name: string }[])
   .map((t) => JSON.stringify(env.DB.raw.prepare(`SELECT * FROM "${t.name}"`).all())).join("\n");
 async function duas(extra: Record<string, unknown> = {}) {
-  const env = envConta(extra), adm = await dono(env);
+  const env = envConta({ TITULAR_EXECUTOR: "1", ...extra }), adm = await dono(env);
   const ana = await contaPorConvite(env, adm.cookie, "Ana Fictícia"), bia = await contaPorConvite(env, adm.cookie, "Bia Fictícia");
   return { env, adm, ana: { ...ana, uid: await uidDe(env, ana.cookie) }, bia: { ...bia, uid: await uidDe(env, bia.cookie) } };
 }
@@ -92,6 +92,7 @@ test("toda rota de /api (e uma que não existe) fica barrada; passam só as da l
   assert.equal((await call(env, "POST", "/auth/reauth/options", { body: {}, headers: { ...ip(), Cookie: ana.cookie } })).status, 200, "Face ID de novo segue: apagar pede");
   const del = await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" });
   assert.equal(del.status, 200, del.text);
+  await executarPedidos(env); // #617 sem a carência de 7 dias
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM user WHERE id = ?").get(ana.uid).n, 0);
 });
 
@@ -148,6 +149,7 @@ test("cron: descanso (push), rotinas do Chat e export do espelho pulam a conta e
     env.DB.raw.prepare("INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, 'a', 'b', 1)").run(c.uid, `https://fcm.googleapis.com/fcm/send/${n}`);
     env.DB.raw.prepare("INSERT INTO rotina_chat (user_id, rotina, ligada, hora, provedor, atualizado_em) VALUES (?, 'pedidos', 1, ?, 'openai', 1)").run(c.uid, hora);
     env.DB.raw.prepare("UPDATE user SET espelho_autorizado = 1 WHERE id = ?").run(c.uid);
+    doDono(env, c.uid); // o espelho é só da conta do dono: a última (Bia) fica sendo ela
     tokens[n] = (await as(env, c.cookie, "POST", "/api/account/espelho-token", {})).data.token;
   }
   await assert.rejects(() => marcarRevisao(env, ana.uid));
@@ -238,6 +240,7 @@ test("em revisão dá para ver e retirar consentimentos; aceitar continua barrad
 test("espelho: não dá para autorizar uma conta em revisão (desligar, sim)", async () => {
   const { env, adm, ana } = await duas();
   await assert.rejects(() => marcarRevisao(env, ana.uid));
+  doDono(env, ana.uid);
   const por = (autorizado: boolean) => as(env, adm.cookie, "PUT", `/api/account/people/${ana.uid}/espelho`, { autorizado });
   assert.equal((await por(true)).status, 409);
   assert.equal(env.DB.raw.prepare("SELECT espelho_autorizado AS a FROM user WHERE id = ?").get(ana.uid).a, 0);
@@ -305,6 +308,7 @@ test("apagar pela própria pessoa anula o alvo; o export dela traz as decisões 
   const dona = env.DB.raw.prepare("SELECT id FROM user WHERE role = 'owner'").get().id as string;
   assert.ok(!JSON.stringify(exp).includes(dona));
   assert.equal((await as(env, ana.cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  await executarPedidos(env);
   assert.deepEqual(registros(env), [{ acao: "revisao_aberta", alvo: null }, { acao: "revisao_aberta", alvo: bia.uid }, { acao: "revisao_mantida", alvo: null }]);
 });
 

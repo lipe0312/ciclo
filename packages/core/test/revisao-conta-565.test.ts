@@ -55,10 +55,11 @@ test("prazo da decisão: 7 dias corridos, no dia de São Paulo, e o mais antigo 
 
 test("conta em revisão: passa ver a conta, exportar, apagar, sair e ver/retirar consentimentos; o resto, inclusive rota nova, fica barrado", () => {
   assert.deepEqual([...ROTAS_LIVRES_REVISAO], ["GET /api/account", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all",
-    "GET /api/account/consents", "POST /api/account/consent/revogar"]);
-  for (const r of ROTAS_LIVRES_REVISAO) { const [m, p] = r.split(" "); assert.equal(livreEmRevisao(m, p), true, r); }
+    "GET /api/account/consents", "POST /api/account/consent/revogar",
+    "GET /api/titular/pedidos", "POST /api/titular/pedidos", "POST /api/titular/pedidos/:id/confirmar", "POST /api/titular/pedidos/:id/desfazer"]);
+  for (const r of ROTAS_LIVRES_REVISAO) { const [m, p] = r.split(" "); assert.equal(livreEmRevisao(m, p.replace(":id", "abc")), true, r); }
   for (const [m, p] of [["GET", "/api/state"], ["GET", "/api/version"], ["PATCH", "/api/account"], ["PATCH", "/api/profile"], ["POST", "/api/account/consent"],
-    ["GET", "/api/rota-que-ainda-nao-existe"], ["HEAD", "/api/account"], ["GET", "/api/account/export/"]]) {
+    ["GET", "/api/rota-que-ainda-nao-existe"], ["HEAD", "/api/account"], ["GET", "/api/account/export/"], ["GET", "/api/titular/pedidos/abc"], ["POST", "/api/titular/pedidos/a/b/confirmar"]]) {
     assert.equal(livreEmRevisao(m, p), false, `${m} ${p}`);
   }
   assert.equal(CODIGO_REVISAO, "conta_revisao");

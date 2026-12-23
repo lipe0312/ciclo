@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call } from "./fakes.ts";
-import { contaPorConvite, dono, envConta, treino } from "./conta-helpers.ts";
+import { contaPorConvite, dono, envConta, treino, doDono } from "./conta-helpers.ts";
 import { CANARIO, EX, LAT, SID1, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
@@ -22,6 +22,7 @@ const uidDe = async (env: any, cookie: string) => (await call(env, "GET", "/api/
 /** #234 O espelho vai para a conta de treino da dona com espelho_autorizado (ligado pela conta de administração, com Face ID). */
 async function autorizada(env: any) {
   const t = await treino(env);
+  doDono(env, await uidDe(env, t.cookie));
   const r = await call(env, "PUT", `/api/account/people/${await uidDe(env, t.cookie)}/espelho`, { user: t.admin.cookie, body: { autorizado: true } });
   assert.equal(r.status, 200, r.text);
   return t;

@@ -13,6 +13,7 @@ import {
 import type { CodigoGoogle, IdentidadeGoogle, IntencaoGoogle } from "@ciclo/core/google";
 import type { Env } from "./env.ts";
 import { HttpError, SECURITY_HEADERS, json } from "./http.ts";
+import { carenciaDaLinha, erroCarencia } from "./conta-carencia.ts";
 import { verificarIdTokenGoogle } from "./google-chaves.ts";
 import { cookie, timingSafeEqualHex, userRowToAuth } from "./auth.ts";
 import {
@@ -67,7 +68,9 @@ async function quemVincula(req: Request, env: Env, now: number) {
   const cur = await sessaoDoCookie(req, env, now);
   if (!cur) throw new HttpError(401, "entre primeiro para conectar o Google", "entrar");
   const r = cur.row;
-  if (r.em_revisao) throw erroRevisao(); // #565 em revisão não conecta outro jeito de entrar
+  const bloqueio = carenciaDaLinha(r);
+  if (bloqueio) throw erroCarencia(bloqueio); // #617 conta bloqueada entra e confirma, mas não acrescenta acesso
+  if (r.em_revisao) throw erroRevisao(); // #565 em revisão também não
   if (r.role !== "user") throw new HttpError(403, "a conta de administração entra só com passkey: o Google não se conecta a ela", "conta_admin"); // #234
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
   exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at, contaEsperada: req.headers.get(CONTA_HEADER) }, now); // #322
@@ -241,7 +244,7 @@ async function criar(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogl
 async function vincular(req: Request, env: Env, d: DadosGoogle, id: IdentidadeGoogle, now: number): Promise<Response> {
   const tela = "#conta/seguranca";
   const cur = await sessaoDoCookie(req, env, now);
-  if (!cur || !d.uid || cur.row.id !== d.uid || cur.row.sid !== d.sid || cur.row.trava || cur.row.role !== "user" || cur.row.em_revisao) return voltar(comCodigo(tela, "sessao"), [LIMPA_COOKIE]); // #234 nunca na administração; #565 nem em revisão
+  if (!cur || !d.uid || cur.row.id !== d.uid || cur.row.sid !== d.sid || cur.row.trava || cur.row.role !== "user" || cur.row.carencia_ate != null || cur.row.em_revisao) return voltar(comCodigo(tela, "sessao"), [LIMPA_COOKIE]); // #234 nunca na administração; #617 e #565 nem em exclusão ou revisão
   // o pedido teve Face ID de até 5 min; o Google tem até 10 min para voltar
   if (!faceIdRecente(cur.row.reauth_at, now, GOOGLE_STATE_MS + 5 * 60_000)) return voltar(comCodigo(tela, "reauth"), [LIMPA_COOKIE]);
   const dono = await env.DB.prepare("SELECT user_id FROM user_google WHERE sub = ?1").bind(id.sub).first<{ user_id: string }>();

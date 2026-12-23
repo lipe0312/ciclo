@@ -38,3 +38,38 @@
 .aj-menu-b svg{width:18px;height:18px;color:var(--sub)}
 .seg.ap-modo>button{white-space:nowrap;padding-inline:var(--sp-1)}
 .aj-fs{border:0;margin:0;padding:0;min-width:0}
+/* #619 Direitos do titular: lista por categoria, ficha, código do pedido e o comprovante. Tokens de app.css; toques ≥ 44 px. */
+.ti-cat{border-top:1px solid var(--borda)}
+.ti-cat:first-child{border-top:0}
+.ti-cat>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:56px;padding:var(--sp-2) 0;cursor:pointer;list-style:none}
+.ti-cat>summary::-webkit-details-marker{display:none}
+.ti-cat>summary::after{content:"›";color:var(--sub);font-size:20px;flex:none}
+.ti-cat[open]>summary::after{transform:rotate(90deg)}
+.ti-cat>summary>span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.ti-cat>summary:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.ti-cat[open]{padding-bottom:var(--sp-3)}
+.ti-ficha{display:grid;grid-template-columns:minmax(0,1fr);margin:0;overflow-wrap:anywhere}
+.ti-ficha dt{color:var(--sub);margin-top:var(--sp-2)}
+.ti-ficha dd{margin:0}
+@media (min-width:720px){.ti-ficha{grid-template-columns:minmax(120px,max-content) minmax(0,1fr);column-gap:var(--sp-3);row-gap:var(--sp-1)}.ti-ficha dt{margin-top:0}}
+.ti-lista{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:var(--sp-2);overflow-wrap:anywhere}
+.ti-form{display:flex;flex-direction:column;gap:var(--sp-3)}
+.ti-form p{margin:0}
+.ti-form .botao.perigo[aria-disabled="true"]{opacity:1;color:var(--sub);border-color:var(--borda-ctrl)} /* antes de digitar: apagado e legível */
+.ti-falha{display:flex;flex-direction:column;gap:var(--sp-2)}
+.ti-falha p{margin:0}
+.ti-codigo{display:flex;flex-direction:column;gap:var(--sp-2)}
+.ti-codigo>code{display:block;padding:var(--sp-3);border-radius:var(--r-btn);background:var(--sup-2);font-size:17px;font-weight:700;text-align:center;user-select:all;-webkit-user-select:all}
+.ti-codigo>p{margin:0}
+.ti-codigo>p:empty{display:none}
+.ti-pedido{display:flex;flex-direction:column;gap:var(--sp-3)}
+.ti-pedido h2,.ti-pedido p{margin:0}
+.ti-estado{display:flex;align-items:center;gap:var(--sp-2);margin:0}
+.ti-estado svg{flex:none}
+.ti-ok .ti-estado svg{color:var(--acc)}
+.ti-warn .ti-estado svg{color:var(--warn)}
+.ti-bad .ti-estado svg{color:var(--bad)}
+.ti-comprovante{position:fixed;inset:0;z-index:100;background:var(--bg);color:var(--txt);overflow:auto;padding:calc(env(safe-area-inset-top,0px) + var(--sp-5)) var(--sp-4) calc(env(safe-area-inset-bottom,0px) + var(--sp-5))}
+.ti-cp-corpo{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:var(--sp-4)}
+.ti-cp-corpo h1,.ti-cp-corpo h2,.ti-cp-corpo p{margin:0}
+.ti-cp-corpo section{display:flex;flex-direction:column;gap:var(--sp-2)}

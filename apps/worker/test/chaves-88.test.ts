@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { EQUIPMENT } from "@ciclo/core";
-import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
+import { call, makeEnv, mcp, executarPedidos, autorizarEnvios } from "./fakes.ts";
 import { envConta, treino } from "./conta-helpers.ts";
 import { toolNames } from "../src/mcp.ts";
 import { comChaveDoUsuario } from "../src/chaves.ts";
@@ -303,6 +303,7 @@ test("apagar a conta leva as chaves, o uso e a trilha", async () => {
   provedorFalso();
   await c("POST", "/api/account/chaves", nova());
   assert.equal((await c("DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   for (const t of ["chave_ia", "chave_ia_uso", "chave_ia_evento"]) assert.equal(env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
 });
 

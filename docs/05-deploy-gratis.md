@@ -32,7 +32,7 @@ Teste sempre na ordem mais barata. Tudo com dados fictícios; produção só no 
   1. Na conta de **administração** da produção: Conta → Pessoas → ligue o espelho da sua conta de treino (Face ID).
   2. Na conta de **treino** da produção: Conta → Privacidade e dados → **Cópia semanal para o staging** → **Gerar token** (Face ID). Copie o token (`cesp_…`): ele aparece uma vez só.
   3. No Mac: `npx wrangler secret put ESPELHO_TOKEN --env staging --config apps/worker/wrangler.jsonc` e cole o token quando o wrangler pedir (nunca na linha de comando, em arquivo ou no git). A origem da produção já está em `vars.ESPELHO_ORIGEM` do `env.staging`.
-  4. No staging, a conta-espelho é a única conta de treino com o espelho ligado pela administração do staging (com 0 ou 2+ o cron recusa, código `destino`).
+  4. No staging, a conta-espelho é a única conta de treino do dono (mesmo e-mail do secret `OWNER_EMAIL`, também na produção) com o espelho ligado pela administração do staging; marca em outra conta não vale (sem nenhuma, o cron recusa com o código `destino`). Uma vez: `npx wrangler secret put OWNER_EMAIL --env staging --config apps/worker/wrangler.jsonc`.
   5. Para parar: **Revogar** no mesmo lugar (ou desligar o espelho na administração). O token vence sozinho em 90 dias: gere outro e repita o passo 3.
 
 ## Checklist final do deploy (copie e siga em ordem, ~30 min)

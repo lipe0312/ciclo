@@ -85,6 +85,8 @@ Sem esses valores o job falha logo no 1º passo dizendo o que falta ("environmen
 - Opcional: *Client IP Address Filtering* não serve (os IPs do runner mudam); prefira validade curta (ex.: 1 ano) e renovar.
 
 ## Ensaio com espelho (#169, D17)
+
+**Só a conta de treino do dono** pode ser marcada para o espelho (22/12): é a que tem o e-mail do secret `OWNER_EMAIL`, na produção e no staging. Para outra conta o servidor responde 403 `espelho_so_dono`.
 Para testar o staging com cara de uso real (meses de treino, diário, comida, semanas) sem tocar na produção, use um **espelho da sua própria conta**. O espelho leva só estrutura e números, e nada que identifique você. Decisão do dono (#215): levar os próprios números ao staging é aceito, desde que nada identifique.
 
 **O que o espelho leva** (formato `ciclo-espelho-2`; a regra é uma allowlist em `packages/core/src/espelho.ts`: campo ou tabela que ela não conhece fica de fora e só aparece como contagem no aviso):

@@ -1,6 +1,6 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { CAMPO_DO_PERFIL, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
+import { ROTAS_ADMIN_SEM_PASSKEY, ROTAS_ADMIN_POR_CODIGO, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey, CAMPO_DO_PERFIL } from "@ciclo/core";
 import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
@@ -8,8 +8,8 @@ import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { responderNaCaixa } from "./cerebro.ts";
+import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { buscarTerceiro, exigirEnvio, situacaoDosEnvios } from "./terceiros.ts";
-import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
 import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaDoUpload } from "./limites.ts";
@@ -25,8 +25,11 @@ import { registerAparencia } from "./aparencia.ts";
 import { registerUso } from "./uso.ts";
 import { registerClaude } from "./mcp-chat.ts";
 import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
-import { exigirFaceId, exigirFaceIdAdmin, exigirFaceIdDoPapel, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
+import { exigirFaceId, exigirFaceIdAdmin, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves, temChaveAtiva } from "./chaves.ts";
+import { corpo, eliminarConta, registerTitular } from "./titular.ts";
+import { registerTitularDados } from "./titular-dados.ts";
+import { registerCanal } from "./titular-canal.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
@@ -46,7 +49,8 @@ type TokenRow = { id: string; label: string; kind?: "manual" | "oauth"; createdA
 // #62: + sobrenome, sexo, nascimento, altura e peso (Conta → Perfil, avatar e o perfil de treino vazio da conta nova)
 const account = async (env: Env, u: AuthUser) => {
   const p = await perfilConta(env, u.id);
-  return { id: u.id, email: u.email.endsWith("@passkey.invalid") ? null : u.email, name: u.name, sobrenome: p.sobrenome, sexo: p.sexo, nascimento: p.nascimento, alturaCm: p.alturaCm, pesoKg: p.pesoKg,
+  return { id: u.id, email: u.email.endsWith("@passkey.invalid") ? null : u.email, name: u.name, sobrenome: p.sobrenome, sexo: p.sexo, nascimento: p.nascimento, alturaCm: p.alturaCm, pesoKg: p.pesoKg, ...(p.bloqueioFim ? { bloqueioFim: p.bloqueioFim } : {}), // #621 o bloqueio a pedido acabou e a pessoa ainda não foi avisada
+   
     role: u.role, via: u.via ?? null, createdAt: u.createdAt, onboardingDoneAt: u.onboardingDoneAt };
 };
 const onboarding = (u: AuthUser) => (u.onboardingDoneAt ? "concluido" : "pendente");
@@ -96,6 +100,7 @@ on("GET", "/api/state", async (req, env, _p, u) => {
 // ---- conta (LGPD + token do Claude) ----
 on("GET", "/api/account", async (_req, env, _p, u) => json({
   account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente, emRevisao: !!u.emRevisao,
+  ...(!u.carencia ? {} : u.carencia.estado === "bloqueada" ? { bloqueadoAte: u.carencia.ate } : { carenciaAte: u.carencia.ate, carenciaEstado: u.carencia.estado, ...(u.carencia.semData ? { carenciaSemData: true } : {}) }), // #617 em exclusão; #621 bloqueada a pedido
   ...(u.emRevisao ? { revisaoAte: await revisaoAte(env, u.id) } : {}), // #565 o prazo da decisão, na tela da revisão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
@@ -117,16 +122,11 @@ on("GET", "/api/account/export", async (_req, env, _p, u) => {
   return json(await exportAccount(env, u.id), 200, { "Content-Disposition": `attachment; filename="ciclo-export-${new Date().toISOString().slice(0, 10)}.json"` });
 });
 
+// #616 a rota antiga não apaga mais na hora: pede e confirma a eliminação da conta (carência de 7 dias, titular.ts)
 on("DELETE", "/api/account", async (req, env, _p, u) => {
-  const b = await readJson<Record<string, unknown>>(req, 1024);
+  const b = await corpo(req);
   if (b.confirm !== "APAGAR") throw new HttpError(400, 'confirme com {"confirm":"APAGAR"}');
-  exigirFaceIdDoPapel(u); // #62: apagar a conta pede Face ID (#288: na administração, só a passkey)
-  // #54: a dona não apaga a própria conta enquanto houver outras (ninguém mais administraria convites e resets)
-  if (u.role === "owner" && ((await env.DB.prepare("SELECT COUNT(*) AS n FROM user").first<{ n: number }>())?.n ?? 0) > 1)
-    throw new HttpError(409, "apague ou passe as outras contas antes: a dona não sai enquanto houver outras pessoas", "dona_com_contas");
-  // a mesma regra vai condicionada dentro do lote (atômica): se uma conta nascer no meio, nada é apagado
-  if (!(await deleteAccount(env, u.id))) throw new HttpError(409, "apague ou passe as outras contas antes: a dona não sai enquanto houver outras pessoas", "dona_com_contas");
-  return json({ ok: true });
+  return eliminarConta(env, u);
 });
 
 on("GET", "/api/account/tokens", async (_req, env, _p, u) => {
@@ -408,7 +408,8 @@ on("POST", "/api/sessions", async (req, env, _p, u) => {
   // id gerado no aparelho permite registrar séries offline antes de a sessão chegar ao servidor (chave = user_id + id)
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const d = date(b.date), sid = b.id && UUID.test(b.id) ? b.id.toLowerCase() : id(), now = Date.now();
-  const startedAt = typeof b.startedAt === "number" && Math.abs(now - b.startedAt) < 6 * 3600e3 ? b.startedAt : now; // aceita início offline recente
+  // aceita início offline recente; relógio do aparelho adiantado vale agora (data no futuro escaparia da eliminação, docs/18 §5)
+  const startedAt = typeof b.startedAt === "number" && now - b.startedAt < 6 * 3600e3 ? Math.min(b.startedAt, now) : now;
   // #122 uma sessão aberta por dia: outro aparelho, recarregar ou o "Começar" repetido retomam a que está aberta (nunca uma 2ª).
   // A 2ª sessão do dia só nasce depois que a 1ª terminou ("Treinar de novo").
   const aberta = "SELECT id, started_at FROM session WHERE user_id = ?1 AND date = ?2 AND finished_at IS NULL AND started_at > ?3 ORDER BY started_at DESC LIMIT 1";
@@ -673,6 +674,10 @@ registerUso(on);
 registerClaude(on);
 // Conta própria (#54): aparelhos, sair de todos, passkeys, códigos de recuperação, pessoas e convites: ver auth-conta.ts
 registerConta(on);
+// #616 direitos do titular: o pedido que apaga (pedir, confirmar, desfazer): ver titular.ts
+registerTitular(on);
+registerTitularDados(on); // #619
+registerCanal(on); // #621
 // #88 chaves de API próprias (cofre cifrado, step-up, teto e rate limit): ver chaves.ts
 registerChaves(on);
 // #134 histórico do Chat (conversas por conta): ver conversas.ts
@@ -810,7 +815,8 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
     if (!rotaPermitida(u.role, `${r.method} ${r.path}`)) return json({ error: motivoRotaRecusada(u.role), code: u.role === "owner" ? "conta_admin" : "so_admin" }, 403);
     // #288 a administração entra só por passkey: a sessão aberta por código de recuperação (ou Google, de antes) só vê a conta e os
     // aparelhos, sai e recadastra a passkey; o Face ID por passkey nesta sessão libera o resto
-    if (u.role === "owner" && u.via === "sessao" && !sessaoAdminPorPasskey(u.loginVia, u.reauthVia) && !ROTAS_ADMIN_SEM_PASSKEY.includes(`${r.method} ${r.path}`))
+    if (u.role === "owner" && u.via === "sessao" && !sessaoAdminPorPasskey(u.loginVia, u.reauthVia) && !ROTAS_ADMIN_SEM_PASSKEY.includes(`${r.method} ${r.path}`)
+      && !(u.loginVia === "recuperacao" && ROTAS_ADMIN_POR_CODIGO.includes(`${r.method} ${r.path}`))) // #616 ver e desfazer o próprio pedido
       return json({ error: "a conta de administração entra só com a passkey: adicione uma em Conta → Segurança e confirme com o Face ID", code: "admin_passkey" }, 403);
     const upload = r.path === "/api/media" || r.path === "/api/transcribe";
     const uso = r.path === "/api/uso"; // #377 medição: balde próprio (1 lote/min) e não sobe a versão da conta (nada para o app recarregar)
@@ -828,7 +834,7 @@ export async function handleApi(req: Request, env: Env, u: AuthUser, ctx?: Execu
       // #285 a mídia soma no batch do próprio upload; #350 a transcrição reserva a escrita antes de chamar o provedor (comida.ts)
       // #114 toda escrita aceita sobe a versão da conta (o app confere e recarrega); apagar a conta leva a linha junto
       // #234 a conta de administração não tem dados no app (nada para recarregar)
-      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !uso && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
+      if (isWrite(req.method) && res.status < 400 && u.role !== "owner" && !uso && !r.path.startsWith("/api/titular/") && !(req.method === "DELETE" && r.path === "/api/account")) await subirVersaoDepois(env, u.id, ctx);
       return res;
     } catch (e) {
       if (e instanceof HttpError) return e.resposta(e.status >= 500 ? logarErro("api", r.path, e) : undefined); // #452 5xx também leva o id de correlação

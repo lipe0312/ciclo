@@ -61,8 +61,15 @@ async function subir() {
   return parar;
 }
 
+// #616 a exclusão tem carência: a conta não se apaga mais pela API. O cenário subido aqui nasce com o banco vazio; num já no ar
+// (CICLO_URL), as duas contas do roteiro saem pelo SQL local antes e depois, para não acumular conta fictícia.
+async function zerar() {
+  if (!process.env.CICLO_URL) return;
+  const ctx = ctxReal(comandos(CENARIO, { porta: Number(new URL(BASE).port), ctrl: CTRL }), BASE, A);
+  await ctx.sql(`DELETE FROM user WHERE email IN ('${A}@dev.localhost', '${B}@dev.localhost')`);
+}
+
 async function conta(slug, escopos) {
-  await api(slug, "DELETE", "/api/account", { confirm: "APAGAR" }); // volta ao zero (dev local)
   const p = await api(slug, "PUT", "/api/profile", { data: { level: 1, priorities: ["ombro"], minutes: 60, daysTarget: 4, prefs: {}, pinned: {}, avoid: [], goal: { statement: "objetivo fictício" } } });
   ok(p.status === 200, `perfil: ${p.txt}`);
   ok((await api(slug, "PUT", "/api/gyms/acad1", { name: "Academia Exemplo", equipment: ["halteres", "banco", "polia", "barra"] })).status === 200, "academia");
@@ -78,6 +85,7 @@ async function conta(slug, escopos) {
 async function main() {
   const parar = await subir();
   try {
+    await zerar();
     let ta, tb;
     await passo("contas fictícias A e B com perfil, academia e chaves (A: ler e ler+escrever)", async () => {
       ta = await conta(A, ["ler escrever", "ler"]); tb = await conta(B, ["ler escrever"]);
@@ -219,8 +227,7 @@ async function main() {
       ok(w.setsTotal === 12 && soma === 12, `resumo fora dos itens: ${JSON.stringify(w.perMuscle)} / ${w.setsTotal}`);
     });
   } finally {
-    await api(A, "DELETE", "/api/account", { confirm: "APAGAR" }).catch(() => null);
-    await api(B, "DELETE", "/api/account", { confirm: "APAGAR" }).catch(() => null);
+    await zerar().catch((e) => console.log(`⚠ não limpou as contas do roteiro: ${e.message}`));
     await parar();
   }
   console.log(`\n✔ e2e:mcp: ${n} passos ok`);

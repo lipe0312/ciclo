@@ -26,6 +26,7 @@ export function iniciarAtualizacao(fazer: () => Promise<void>, treinando: () => 
   document.addEventListener("visibilitychange", ag.aoVisibilidade);
   addEventListener("focus", ag.aoFocus);
   addEventListener("online", ag.aoOnline);
+  addEventListener("hashchange", ag.aoFocus); // #619 trocar de tela também confere: conta parada em outro aparelho (423) cai no aviso
   // escrita deste aparelho (salvar, caixa de pedidos, resposta do chat): confere logo, sem esperar o ciclo; uma conferência por rajada
   let deb: ReturnType<typeof setTimeout> | undefined;
   onEscrita(() => { A.escreveu(); ag.escreveu(); clearTimeout(deb); deb = setTimeout(() => { ag.aoEscrita(); }, DEBOUNCE_ESCRITA_MS); });

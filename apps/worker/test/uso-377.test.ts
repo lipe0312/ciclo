@@ -8,7 +8,7 @@ import { CATALOGO, ITENS_CONSENT } from "@ciclo/core/consentimento";
 import type { Catalogo } from "@ciclo/core/consentimento";
 import { agregadoVisivel } from "@ciclo/core/uso";
 import { ESCRITAS_TRAVA, diaUtc } from "@ciclo/core";
-import { PUBLICADOS, aceitarTodos, call, makeEnv as base } from "./fakes.ts";
+import { PUBLICADOS, call, makeEnv as base, executarPedidos, aceitarTodos } from "./fakes.ts";
 import { pseudonimoDe, rodarUso, saltDe } from "../src/uso.ts";
 import { usoGlobal } from "../src/limites.ts";
 
@@ -95,6 +95,7 @@ test("apagar a conta remove as marcas dela em TODO dia ainda não fechado (cron 
   const porDia = () => env.DB.raw.prepare("SELECT dia, COUNT(DISTINCT marca) AS n FROM uso_marca_dia GROUP BY dia ORDER BY dia").all().map((r: any) => [r.dia, r.n]);
   assert.deepEqual(porDia(), [["2026-12-10", 2], ["2026-12-11", 2], ["2026-12-12", 2]]);
   assert.equal((await as(env, "ana", "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.deepEqual(porDia(), [["2026-12-10", 1], ["2026-12-11", 1], ["2026-12-12", 1]], "só as marcas da Bia ficam, nos três dias");
 });
 
@@ -187,6 +188,7 @@ test("nível B com opt-in: pseudônimo (HMAC, sem o id), só tela vista; revogar
   assert.equal((await enviar(env, "ana")).data.detalhado, false);
   assert.deepEqual([...new Set(detalhado(env).map((l) => l.pseudonimo))], [pb]);
   assert.equal((await as(env, "bia", "DELETE", "/api/account", { confirm: "APAGAR" })).status, 200);
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.deepEqual(detalhado(env), []);
 });
 

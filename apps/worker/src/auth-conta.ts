@@ -9,16 +9,19 @@ import {
   b64urlDecode, b64urlEncode, backupEligible, cborDecode, checkClientData, codeFromBytes, coseToJwk, counterOk, derToRawEcdsa,
   COTA_ESCRITAS_DIA, CONTA_R2_MAX_BYTES, TETO_SEGURANCA, emailMascarado, emailValido, faceIdRecente, faseId as faseIdDe, formatCode, inviteState, mesmoEmail, motivoSemConvite,
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
-  alertaEscritasDono, diaUtc, lerPedidoDeCorrecao, perfilDoPapel, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
+  alertaEscritasDono, diaUtc, lerPedidoDeCorrecao, perfilDoPapel, podeMarcarEspelho, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
-  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao,
+  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao, CARENCIA_MINIMA_CANAL_MS, diaHora, executarRespondido,
+  CODIGO_BLOQUEIO, CODIGO_CARENCIA, ALERTA_EXPIRADO_MS, ATRASO_ALERTA_MS, travaDaCredencialNova,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
-import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
+import type { AcaoAdmin, AssuntoCanal, Cadastro, Jwk, ParaResponder, ProvaCanal, ReauthVia } from "@ciclo/core";
 import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str, tipoJson } from "./http.ts";
+import { carenciaDaLinha, colunasCarencia, erroCarencia } from "./conta-carencia.ts";
+import { diaSql } from "./db.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { cookie, sha256Hex, timingSafeEqualHex, touchUser, userRowToAuth } from "./auth.ts";
 import type { UserRow } from "./auth.ts";
@@ -31,12 +34,14 @@ import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere
 import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 import { apagarDetalhadoStmts } from "./uso.ts";
+import { eliminarPelaAdministracao, modoExecutor, pedidoDaAdministracao } from "./titular-executor.ts";
 import { aberturaRevisao, erroRevisao, marcarRevisao, sqlAbertura } from "./conta-revisao.ts";
-import { corrigirPerfilDaConta, deleteAccount, salvarCadastro } from "./db.ts";
+import { corrigirPerfilDaConta, salvarCadastro } from "./db.ts";
 
 export const SESSION_COOKIE = "__Host-ciclo";
 const CHALLENGE_MS = 5 * 60_000;
 const MAX_PASSKEYS = 10;
+const DIA_ATRASO_MS = 86_400_000;
 const SEEN_EVERY_MS = 5 * 60_000;
 /** #322 corrida de duas confirmações da mesma passkey: só vale se a outra usou a passkey há no máximo 60 s. */
 const CORRIDA_MS = 60_000;
@@ -93,18 +98,23 @@ export const semVagas = (fase: { nome: string } | null) => new HttpError(409, `s
 
 // ---- sessão ----
 type Via = "passkey" | "recuperacao" | "google"; // #170: Google também marca o reauth_at, como a passkey
+/** Passkey ou código de recuperação que abriu a sessão. */
+type Credencial = { de: "passkeys" | "recovery_codes"; chave: string };
 /** Prepara a sessão nova (o INSERT vai dentro do batch de quem chama) e devolve o cookie. `cond` amarra o INSERT a uma condição SQL.
  *  `reauth` = houve Face ID agora (login e cadastro; código de recuperação não). `avisoOk` = null abre o aviso de aparelho novo. */
-export async function sessionStmt(env: Env, uid: string, req: Request, via: Via, now: number, o: { cond?: string; condArgs?: unknown[]; reauth?: boolean; avisoOk?: number | null } = {}) {
+export async function sessionStmt(env: Env, uid: string, req: Request, via: Via, now: number, o: { cond?: string; condArgs?: unknown[]; reauth?: boolean; avisoOk?: number | null; herda?: Credencial } = {}) {
   const token = hex(rnd(32)), h = await sha256Hex(token), sid = hex(rnd(8));
   const ua = (req.headers.get("User-Agent") ?? "").slice(0, 300) || null;
   const exp = sessionExpiry(now, now);
-  const base = 11; // ?1..?10 abaixo; as condições usam ?11 em diante
-  const cond = (o.cond ?? "1").replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + base - 1}`);
+  const base = o.herda ? 12 : 11; // ?1..?10 abaixo (?11 = a credencial de que a sessão herda o prazo); as condições vêm depois
+  const origem = o.herda ? `FROM ${o.herda.de} WHERE ${o.herda.de === "passkeys" ? "id" : "code_hash"} = ?11` : "";
+  const herda = o.herda ? `(SELECT apagar_apos ${origem})` : "NULL"; // #617 §4.3
+  // sem a credencial (removida no meio) não há prazo para herdar: a sessão não nasce, em vez de nascer sem a trava
+  const cond = (o.herda ? `EXISTS (SELECT 1 ${origem}) AND ` : "") + (o.cond ?? "1").replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + base - 1}`);
   // #234 reauth_via: por onde foi a confirmação (a administração só aceita a passkey)
-  const stmt = env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, aviso_ok, reauth_via)
-    SELECT ?1, ?2, ?3, ?4, ?5, ?4, ?6, ?7, ?8, ?9, ?10 WHERE ${cond}`)
-    .bind(h, sid, uid, now, exp, ua, via, o.reauth ? now : null, o.avisoOk === undefined ? now : o.avisoOk, o.reauth ? via : null, ...(o.condArgs ?? []));
+  const stmt = env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, aviso_ok, reauth_via, apagar_apos)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?4, ?6, ?7, ?8, ?9, ?10, ${herda} WHERE ${cond}`)
+    .bind(h, sid, uid, now, exp, ua, via, o.reauth ? now : null, o.avisoOk === undefined ? now : o.avisoOk, o.reauth ? via : null, ...(o.herda ? [o.herda.chave] : []), ...(o.condArgs ?? []));
   return { stmt, cookie: sessionCookie(token, exp - now), sid };
 }
 
@@ -115,10 +125,10 @@ export async function avisoDeAparelho(env: Env, uid: string, req: Request, now: 
   return results.some((r) => aparelhoDe(r.user_agent) === meu) ? now : null;
 }
 
-type SessaoRow = UserRow & { sid: string; s_created: number; expires_at: number; s_seen: number | null; s_via: Via; reauth_at: number | null; reauth_via: ReauthVia | null; trava: number; aceites: number };
+type SessaoRow = UserRow & { sid: string; s_created: number; expires_at: number; s_seen: number | null; s_via: Via; reauth_at: number | null; reauth_via: ReauthVia | null; trava: number; aceites: number; apagar_apos: number | null };
 /** #375 `aceites` = quantos itens de re-aceite estão aceitos AGORA (último evento do item = aceito, na versão vigente; revogado não vale). */
 const sessaoSql = (aceites: string) => `SELECT s.id AS sid, s.created_at AS s_created, s.expires_at, s.last_seen_at AS s_seen, s.via AS s_via, s.reauth_at, s.reauth_via, s.trava,
-    u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, u.onboarding_done_at, u.deleted_at, u.em_revisao,
+    u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, u.onboarding_done_at, u.deleted_at, u.em_revisao, s.apagar_apos, ${colunasCarencia("u.id")},
     ${aceites} AS aceites
   FROM sessions s JOIN user u ON u.id = s.user_id WHERE s.id_hash = ?1`;
 
@@ -151,7 +161,7 @@ export async function authenticateSession(req: Request, env: Env, now = Date.now
   const s = await sessaoDoCookie(req, env, now);
   if (!s) return null;
   const { row, token, exigidos } = s;
-  const user: AuthUser = { ...userRowToAuth(row), via: "sessao", sessionId: row.sid, reauthAt: row.reauth_at, reauthVia: row.reauth_via, loginVia: row.s_via, aceitePendente: row.aceites < exigidos,
+  const user: AuthUser = { ...userRowToAuth(row), via: "sessao", sessionId: row.sid, reauthAt: row.reauth_at, reauthVia: row.reauth_via, loginVia: row.s_via, sessaoEm: row.s_created, aceitePendente: row.aceites < exigidos, apagarApos: row.apagar_apos,
     contaEsperada: req.headers.get(CONTA_HEADER) };
   if (row.trava || precisaFaceId({ lastSeenAt: row.s_seen, createdAt: row.s_created }, now)) {
     if (!row.trava) await env.DB.prepare("UPDATE sessions SET trava = 1 WHERE id = ?1 AND user_id = ?2").bind(row.sid, row.id).run();
@@ -171,21 +181,25 @@ export async function authenticateSession(req: Request, env: Env, now = Date.now
 /** #62 adicionar passkey: só com a sessão do cookie DESTRAVADA e Face ID (ou código de recuperação) dos últimos 5 min.
  *  Sem cookie, só o usuário de dev local (`quem`, localhost + DEV_NO_AUTH). Devolve o id da conta e se a sessão veio de um código.
  *  #288 na administração: Face ID por passkey, ou o código de recuperação recente na sessão que ele abriu; o Google nunca. */
-async function contaParaAdicionar(req: Request, env: Env, quem: Quem, now: number): Promise<{ uid: string; porCodigo: boolean }> {
+async function contaParaAdicionar(req: Request, env: Env, quem: Quem, now: number): Promise<{ uid: string; porCodigo: boolean; trava: number | null }> {
   const cur = await sessaoDoCookie(req, env, now);
   if (!cur) {
     const me = await quem(req, env);
-    if (me?.via === "dev") return { uid: me.id, porCodigo: false };
+    if (me?.carencia) throw erroCarencia(me.carencia); // #617
+    if (me?.emRevisao) throw erroRevisao(); // #565
+    if (me?.via === "dev") return { uid: me.id, porCodigo: false, trava: null };
     throw new HttpError(401, "entre primeiro para adicionar uma passkey", "entrar");
   }
   const r = cur.row;
   exigirMesmaConta(req.headers.get(CONTA_HEADER), r.id); // #322
-  if (r.em_revisao) throw erroRevisao(); // #565 em revisão: entra, confirma e sai; não acrescenta acesso
+  const bloqueio = carenciaDaLinha(r);
+  if (bloqueio) throw erroCarencia(bloqueio); // #617 conta bloqueada entra e confirma, mas não acrescenta acesso
+  if (r.em_revisao) throw erroRevisao(); // #565 em revisão também não
   if (r.trava || precisaFaceId({ lastSeenAt: r.s_seen, createdAt: r.s_created }, now)) throw new HttpError(401, "confirme que é você com o Face ID", "faceid");
   if (r.role === "owner") {
     if (!podeAdicionarPasskeyAdmin({ loginVia: r.s_via, reauthVia: r.reauth_via, reauthAt: r.reauth_at }, now)) throw new HttpError(403, "confirme com o Face ID (passkey) ou um código de recuperação para adicionar a passkey", "reauth");
   } else exigirFaceId({ ...userRowToAuth(r), via: "sessao", sessionId: r.sid, reauthAt: r.reauth_at }, now);
-  return { uid: r.id, porCodigo: r.s_via === "recuperacao" };
+  return { uid: r.id, porCodigo: r.s_via === "recuperacao", trava: travaDaCredencialNova({ reauthVia: r.reauth_via, apagarApos: r.apagar_apos }, now) };
 }
 
 /** #62: ações sensíveis (chave do Chat, convidar, apagar conta, códigos de recuperação, sair de todos, apagar passkey, "Fui eu") pedem Face ID nos últimos 5 min.
@@ -338,11 +352,11 @@ async function verifyAssertion(req: Request, env: Env, cred: unknown, challenge:
 
 // ---- códigos ----
 const newCode = (len: number) => codeFromBytes(rnd(Math.ceil((len * 5) / 8)), len);
-async function recoveryStmts(env: Env, uid: string, now: number, cond = "1", condArgs: unknown[] = []) {
+async function recoveryStmts(env: Env, uid: string, now: number, cond = "1", condArgs: unknown[] = [], trava: number | null = null) {
   const codes = Array.from({ length: RECOVERY_COUNT }, () => newCode(RECOVERY_LEN));
   const stmts = await Promise.all(codes.map(async (c) => env.DB.prepare(
-    `INSERT INTO recovery_codes (user_id, code_hash, created_at) SELECT ?1, ?2, ?3 WHERE ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 3}`)}`)
-    .bind(uid, await sha256Hex("rc:" + c), now, ...condArgs)));
+    `INSERT INTO recovery_codes (user_id, code_hash, created_at, apagar_apos) SELECT ?1, ?2, ?3, ?4 WHERE ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 4}`)}`)
+    .bind(uid, await sha256Hex("rc:" + c), now, trava, ...condArgs)));
   return { codes: codes.map(formatCode), stmts };
 }
 export const inviteHash = (code: string) => sha256Hex("inv:" + code);
@@ -438,7 +452,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
 /** #237 Perdedor da corrida de dois Face ID da mesma sessão: a outra confirmação já girou o token (o cookie novo está a caminho).
  *  Só com prova: a marca do giro (abaixo) do hash DESTE cookie + passkey válida. Não soma falha do IP, não ganha sessão. */
 const SESSAO_GIRADA = "sessao_girada", PASSKEY_CORRIDA = "passkey_corrida";
-const SEM_FALHA = new Set<string | undefined>([SESSAO_GIRADA, PASSKEY_CORRIDA, "conta_mudou"]);
+const SEM_FALHA = new Set<string | undefined>([SESSAO_GIRADA, PASSKEY_CORRIDA, "conta_mudou", CODIGO_CARENCIA, CODIGO_BLOQUEIO]);
 const GIRO_MARCA_MS = 60_000;
 const passkeyCorrida = () => new HttpError(409, "a passkey foi usada em outro pedido agora; tente de novo", PASSKEY_CORRIDA);
 const sessaoGirada = () => new HttpError(409, "o Face ID já foi confirmado em outro pedido; tente de novo", SESSAO_GIRADA);
@@ -536,9 +550,10 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     // #322 só um desafio de login (sem modo) sai do banco: o do Face ID de novo (#62) e o da troca de e-mail (#288) ficam para quem os pediu
     const c = await takeChallenge(env, b.challengeId, "login", now, { mode: null });
     const uid = await verifyAssertion(req, env, b.credential, c.challenge, now);
-    const s = await sessionStmt(env, uid, req, "passkey", now, { cond: "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND deleted_at IS NULL)", condArgs: [uid], reauth: true, avisoOk: await avisoDeAparelho(env, uid, req, now) });
+    const s = await sessionStmt(env, uid, req, "passkey", now, { cond: "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND deleted_at IS NULL)", condArgs: [uid], reauth: true, avisoOk: await avisoDeAparelho(env, uid, req, now), herda: { de: "passkeys", chave: field(b.credential, "id", 1400) } });
     // #288 a entrada da administração vai para o log (só ação e data; o INSERT só vale se a conta é a owner)
     await env.DB.batch([s.stmt, logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id = ?1)", [s.sid])]);
+    if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(s.sid, uid).first())) throw entrarDeNovo();
     return json({ ok: true }, 200, { "Set-Cookie": s.cookie });
   }
   // #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: a sessão
@@ -573,8 +588,9 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
         WHERE EXISTS (SELECT 1 FROM sessions WHERE id_hash = ?1 AND user_id = ?2)`).bind(oldHash, uid, JSON.stringify({ mode: "girada", sid: cur.row.sid, nova: sid }), now + GIRO_MARCA_MS),
       // #288 a 1ª passkey numa sessão aberta por código de recuperação é a entrada de verdade da administração: vai para o log
       logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id_hash = ?1 AND user_id = ?2 AND via != 'passkey' AND (reauth_via IS NULL OR reauth_via != 'passkey'))", [oldHash, uid]),
-      env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, trava, aviso_ok, reauth_via)
-        SELECT ?1, ?2, user_id, created_at, ?3, ?4, user_agent, via, ?4, 0, aviso_ok, 'passkey' FROM sessions WHERE id_hash = ?5 AND user_id = ?6`).bind(h, sid, exp, now, oldHash, uid),
+      env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, trava, aviso_ok, reauth_via, apagar_apos)
+        SELECT ?1, ?2, user_id, created_at, ?3, ?4, user_agent, via, ?4, 0, aviso_ok, 'passkey', (SELECT apagar_apos FROM passkeys WHERE id = ?7 AND user_id = ?6)
+        FROM sessions WHERE id_hash = ?5 AND user_id = ?6 AND EXISTS (SELECT 1 FROM passkeys WHERE id = ?7 AND user_id = ?6)`).bind(h, sid, exp, now, oldHash, uid, field(b.credential, "id", 1400)),
       env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1 AND user_id = ?2").bind(oldHash, uid),
     ]);
     // Duas confirmações da mesma sessão ao mesmo tempo: só a primeira acha a linha antiga; a outra não ganha sessão.
@@ -625,7 +641,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
       throw new HttpError(401, "código inválido ou já usado");
     }
     // Um batch só (transação): o código é queimado e a sessão só nasce se ESTA requisição o queimou.
-    const s = await sessionStmt(env, r.user_id, req, "recuperacao", now, { cond: "EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ?1 AND user_id = ?2 AND used_at = ?3)", condArgs: [ch, r.user_id, now], reauth: true, avisoOk: await avisoDeAparelho(env, r.user_id, req, now) });
+    const s = await sessionStmt(env, r.user_id, req, "recuperacao", now, { cond: "EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ?1 AND user_id = ?2 AND used_at = ?3)", condArgs: [ch, r.user_id, now], reauth: true, avisoOk: await avisoDeAparelho(env, r.user_id, req, now), herda: { de: "recovery_codes", chave: ch } });
     await env.DB.batch([
       env.DB.prepare("UPDATE recovery_codes SET used_at = ?2 WHERE code_hash = ?1 AND user_id = ?3 AND used_at IS NULL").bind(ch, now, r.user_id),
       s.stmt,
@@ -779,9 +795,9 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
   const pk = await verifyRegistration(req, env, b.credential, c.challenge);
   const d = c.data, uid = d.uid!;
   if (await env.DB.prepare("SELECT 1 FROM passkeys WHERE id = ?1").bind(pk.id).first()) throw new HttpError(409, "esta passkey já está cadastrada");
-  const pkInsert = (cond: string, args: unknown[]) => env.DB.prepare(
-    `INSERT INTO passkeys (id, user_id, public_key, alg, counter, transports, synced, created_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 8}`)}`)
-    .bind(pk.id, uid, JSON.stringify(pk.jwk), pk.jwk.alg, pk.counter, JSON.stringify(pk.transports), pk.synced ? 1 : 0, now, ...args);
+  const pkInsert = (cond: string, args: unknown[], trava: number | null = null) => env.DB.prepare(
+    `INSERT INTO passkeys (id, user_id, public_key, alg, counter, transports, synced, created_at, apagar_apos) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE ${cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + 9}`)}`)
+    .bind(pk.id, uid, JSON.stringify(pk.jwk), pk.jwk.alg, pk.counter, JSON.stringify(pk.transports), pk.synced ? 1 : 0, now, trava, ...args);
   let codes: string[] | undefined;
   let s: Awaited<ReturnType<typeof sessionStmt>> | undefined;
   if (d.mode === "convite" || d.mode === "reset") {
@@ -854,7 +870,7 @@ async function register(req: Request, env: Env, b: Record<string, unknown>, quem
     const cond = "(SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) < ?2";
     // #288 passkey nova da administração vai para o log, no mesmo batch e só se ela entrou. Alvo `recuperacao` = criada numa
     // sessão aberta por código: trava por 24 h a troca de e-mail, apagar passkey e gerar códigos (TRAVA_RECUPERACAO_MS).
-    await env.DB.batch([pkInsert(cond, [uid, MAX_PASSKEYS]),
+    await env.DB.batch([pkInsert(cond, [uid, MAX_PASSKEYS], quemAdiciona.trava),
       logStmt(env, uid, "passkey_adicionada", quemAdiciona.porCodigo ? "recuperacao" : null, "EXISTS (SELECT 1 FROM passkeys WHERE id = ?1 AND user_id = ?2)", [pk.id, uid])]);
     if (!(await env.DB.prepare("SELECT 1 FROM passkeys WHERE id = ?1").bind(pk.id).first())) throw new HttpError(409, `máximo de ${MAX_PASSKEYS} passkeys`);
   }
@@ -892,23 +908,31 @@ async function stmtsContaAdmin(env: Env, req: Request, ih: string, uid: string, 
 /** #635 A conta `n` não está em revisão: reset de acesso (criar o link e usar) só vale assim. */
 const SEM_REVISAO = (n: string) => `NOT EXISTS (SELECT 1 FROM user WHERE id = ${n} AND em_revisao = 1)`;
 const MSG_SEM_RESET = "Conta em revisão: o acesso não se reseta. Se a pessoa confirmar que tem 18 anos ou mais, libere e então resete. Cópia dos dados: pelo contato da Política de Privacidade.";
-const OWNER_AINDA = (n: string) => `EXISTS (SELECT 1 FROM user WHERE id = ${n} AND role = 'owner')`;
+export const OWNER_AINDA = (n: string) => `EXISTS (SELECT 1 FROM user WHERE id = ${n} AND role = 'owner')`;
 const desloca = (cond: string, k: number) => cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + k}`);
 /** #234 Linha do log de administração (só ação, id do alvo e data; nunca e-mail nem dado de saúde), para ir no batch da ação.
  *  `cond` (placeholders a partir de ?1) amarra o log ao efeito da ação. */
-const logStmt = (env: Env, uid: string, acao: AcaoAdmin, alvo: string | null, cond = "1", condArgs: unknown[] = []) =>
-  env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at) SELECT ?1, ?2, ?3, ?4 WHERE ${OWNER_AINDA("?1")} AND ${desloca(cond, 4)}`)
-    .bind(uid, acao, alvo ? alvo.slice(0, 64) : null, Date.now(), ...condArgs);
+export const logStmt = (env: Env, uid: string, acao: AcaoAdmin, alvo: string | null, cond = "1", condArgs: unknown[] = [], canal: { assunto: AssuntoCanal; prova?: ProvaCanal } | null = null) =>
+  env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at, prova, pedido) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${OWNER_AINDA("?1")} AND ${desloca(cond, 6)}`)
+    .bind(uid, acao, alvo ? alvo.slice(0, 64) : null, Date.now(), canal?.prova ?? null, canal?.assunto ?? null, ...condArgs); // #621 `prova`: só o tipo
 const naoEhMaisAdmin = () => new HttpError(403, "só a conta de administração");
 
-/** #234 A conta de treino tem o espelho autorizado pela conta de administração (a de administração nunca tem). */
+/** #621 As aberturas do contato que são a última coisa registrada daquele assunto naquela conta: nem respondidas, nem desfeitas. */
+export const SEM_RESPOSTA = `SELECT a.alvo, a.pedido, a.prova FROM admin_log a WHERE a.pedido IS NOT NULL AND a.alvo IS NOT NULL AND a.acao IN ('canal_exclusao', 'canal_bloqueio', 'canal_renovacao')
+  AND NOT EXISTS (SELECT 1 FROM admin_log b WHERE b.alvo = a.alvo AND b.pedido = a.pedido AND b.id > a.id)`;
+
+/** #234 A conta de treino tem o espelho autorizado pela conta de administração (a de administração nunca tem). Só a conta do
+ *  dono do app (decisão de 22/12), também para marca antiga. */
 export async function espelhoAutorizado(env: Env, uid: string): Promise<boolean> {
-  return !!(await env.DB.prepare("SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL").bind(uid).first());
+  const c = await env.DB.prepare("SELECT email FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL").bind(uid).first<{ email: string }>();
+  return !!c && podeMarcarEspelho(c.email, env.OWNER_EMAIL);
 }
+
+export { naoEhMaisAdmin }; // #621 titular-canal.ts
 
 // ---- rotas autenticadas em /api/account/* ----
 // #234 o roteador (api.ts, rotaPermitida) já barra a conta de treino nas rotas de administração; owner() e o Face ID ficam aqui de novo.
-const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403, "só a conta de administração"); };
+export const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403, "só a conta de administração"); };
 
 export function registerConta(on: (method: string, path: string, h: Handler) => void) {
   on("GET", "/api/account/devices", async (_req, env, _p, u) => {
@@ -994,7 +1018,8 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("POST", "/api/account/recovery-codes", async (_req, env, _p, u) => {
     exigirFaceIdDoPapel(u); // #62: ver os códigos de recuperação pede Face ID (#288: na administração, só a passkey)
     await exigirSemTravaRecuperacao(env, u, Date.now());
-    const now = Date.now(), rc = await recoveryStmts(env, u.id, now);
+    // #617 código gerado numa sessão do Google herda o prazo: não é desvio para confirmar a eliminação
+    const now = Date.now(), rc = await recoveryStmts(env, u.id, now, "1", [], travaDaCredencialNova(u, now));
     await env.DB.batch([env.DB.prepare("DELETE FROM recovery_codes WHERE user_id = ?1").bind(u.id), ...rc.stmts]);
     return json({ codigos: rc.codes, aviso: "guarde agora: os códigos não aparecem de novo" }, 201);
   });
@@ -1003,27 +1028,48 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("GET", "/api/account/people", async (_req, env, _p, u) => {
     owner(u);
     exigirFaceIdAdmin(u); // #234: ver a lista de participantes também é ação de administração
-    const now = Date.now();
-    const [pp, inv, uso, lg, sep] = await env.DB.batch([
-      env.DB.prepare(`SELECT id, name, role, espelho_autorizado, em_revisao, created_at, last_seen_at, CASE WHEN em_revisao THEN ${sqlAbertura("user.id")} END AS revisao_desde FROM user ORDER BY created_at LIMIT ?1`).bind(TETO_LISTA),
+    const now = Date.now(), PELO_CANAL = "FROM pedido_titular p WHERE p.user_id = user.id AND p.origem = 'canal' AND p.estado = 'em_carencia'";
+    const [pp, inv, uso, lg, sep, resp] = await env.DB.batch([
+      env.DB.prepare(`SELECT id, name, email, role, espelho_autorizado, em_revisao, created_at, last_seen_at, CASE WHEN bloqueado_ate > ?2 THEN bloqueado_ate END AS bloqueado_ate, bloqueio_renovado,
+        (SELECT p.executar_em ${PELO_CANAL}) AS canal_ate, (SELECT p.codigo ${PELO_CANAL}) AS canal_codigo, (SELECT p.recebido_em ${PELO_CANAL}) AS canal_recebido, (SELECT p.prova ${PELO_CANAL} AND p.respondido_em IS NULL) AS canal_sem_resposta, CASE WHEN em_revisao THEN ${sqlAbertura("user.id")} END AS revisao_desde FROM user ORDER BY created_at LIMIT ?1`).bind(TETO_LISTA, now),
       env.DB.prepare("SELECT id, email, nome, user_id, papel, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
       env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now)),
-      env.DB.prepare("SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
+      env.DB.prepare("SELECT acao, alvo, created_at, prova FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
       // #311 `separada` vem do servidor: o log devolve só as 50 mais recentes e a linha conta_admin_criada pode ter saído dele
       env.DB.prepare("SELECT 1 AS x FROM admin_log WHERE user_id = ?1 AND acao = 'conta_admin_criada' LIMIT 1").bind(u.id),
+      env.DB.prepare(SEM_RESPOSTA), // #621 o que o contato abriu e ainda não foi respondido à pessoa
     ]);
-    type R = { id: string; name: string | null; role: string; espelho_autorizado: number; em_revisao: number; created_at: number; last_seen_at: number | null; revisao_desde: number | null };
+    type R = { id: string; name: string | null; email: string; bloqueado_ate: number | null; bloqueio_renovado: number; canal_ate: number | null; canal_codigo: string | null; canal_recebido: number | null; canal_sem_resposta: ProvaCanal | null; role: string; espelho_autorizado: number; em_revisao: number; created_at: number; last_seen_at: number | null; revisao_desde: number | null };
     type I = { id: string; email: string | null; nome: string | null; user_id: string | null; papel: string | null; created_at: number; expires_at: number };
-    type L = { acao: AcaoAdmin; alvo: string | null; created_at: number };
+    type L = { acao: AcaoAdmin; alvo: string | null; created_at: number; prova: ProvaCanal | null };
     const { fase, vagas, motivo } = await vagasAgora(env, now);
+    const semResposta = resp.results as { alvo: string; pedido: AssuntoCanal; prova: ProvaCanal }[];
+    /** O pedido que segue de pé e falta responder, com o que a resposta precisa dizer (o código some daqui depois do "respondi"). */
+    const aResponder = (r: R): ParaResponder[] => [
+      // a data certa nasce com a resposta: até lá, a mais cedo que ela pode ser
+      ...(r.canal_sem_resposta ? [{ assunto: "exclusao" as const, prova: r.canal_sem_resposta, ate: executarRespondido(r.canal_ate!, now), codigo: r.canal_codigo!, recebidoEm: r.canal_recebido! }] : []),
+      ...semResposta.filter((x) => x.alvo === r.id && x.pedido === "bloqueio" && r.bloqueado_ate).map((x) => ({ assunto: "bloqueio" as const, prova: x.prova, ate: r.bloqueado_ate! })),
+    ];
+    // #618 alerta da administração: eliminações vencidas há mais de 2 h e não terminadas, em qualquer estado e com o executor em
+    // qualquer modo; e, por 7 dias, a categoria confirmada que venceu sem apagar. Só o número e os dias de atraso da mais antiga,
+    // sem dizer de quem (docs/18 §4.2)
+    const atraso = await env.DB.prepare(`SELECT COUNT(*) AS n, MIN(executar_em) AS t FROM pedido_titular
+      WHERE (executar_em < ?1 AND estado IN ('em_carencia', 'executando', 'executado', 'falhou'))
+        OR (estado = 'expirado' AND tipo = 'eliminar_categoria' AND confirmado_em IS NOT NULL AND encerrado_em >= ${diaSql("?2")})`)
+      .bind(now - ATRASO_ALERTA_MS, now - ALERTA_EXPIRADO_MS).first<{ n: number; t: number | null }>();
     return json({
+      pedidosAtrasados: atraso?.n ?? 0, pedidosAtrasadosDias: atraso?.t == null ? 0 : Math.floor((now - atraso.t) / DIA_ATRASO_MS),
       // #165: fase vigente, vagas (contas não-dono + convites pendentes; o número vem sempre daqui) e por que não dá para convidar
       fase: fase ? faseDto(fase) : null, vagas, motivo,
       alertaEscritasPct: alertaEscritasDono((uso.results as { escritas: number }[])[0]?.escritas ?? 0),
-      people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, emRevisao: !!r.em_revisao, ...(r.revisao_desde ? { revisaoAte: prazoRevisao(r.revisao_desde) } : {}), createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
+      people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, emRevisao: !!r.em_revisao,
+        ...(r.role === "user" && podeMarcarEspelho(r.email, env.OWNER_EMAIL) ? { podeEspelho: true } : {}), // #620 a tela só oferece para a conta de treino do dono (o e-mail não sai)
+        ...(r.canal_ate ? { canalExclusaoEm: r.canal_ate } : {}), ...(r.bloqueado_ate ? { bloqueadoAte: r.bloqueado_ate, bloqueioRenovado: !!r.bloqueio_renovado } : {}), // #621 só o que o contato abriu
+        ...(((x) => (x.length ? { responder: x } : {}))(aResponder(r))),
+        ...(r.revisao_desde ? { revisaoAte: prazoRevisao(r.revisao_desde) } : {}), createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
       invites: (inv.results as I[]).map((r) => ({ id: r.id, email: r.email, nome: r.nome, reset: !!r.user_id, admin: r.papel === "owner", createdAt: r.created_at, expiresAt: r.expires_at })),
       separada: sep.results.length > 0,
-      log: (lg.results as L[]).map((r) => ({ acao: r.acao, alvo: r.alvo, em: r.created_at })),
+      log: (lg.results as L[]).map((r) => ({ acao: r.acao, alvo: r.alvo, em: r.created_at, ...(r.prova ? { prova: r.prova } : {}) })),
     });
   });
 
@@ -1168,8 +1214,10 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const v = validarEspelhoAutorizado(await readJson<unknown>(req, 1024));
     if (!v.ok) throw new HttpError(400, v.erro);
     const alvo = "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND deleted_at IS NULL)";
-    const conta = await env.DB.prepare("SELECT em_revisao FROM user WHERE id = ?1 AND role = 'user' AND deleted_at IS NULL").bind(p.id).first<{ em_revisao: number }>();
+    const conta = await env.DB.prepare("SELECT email, em_revisao FROM user WHERE id = ?1 AND role = 'user' AND deleted_at IS NULL").bind(p.id).first<{ email: string; em_revisao: number }>();
     if (!conta) throw new HttpError(404, "conta de treino não encontrada");
+    // decisão do dono (22/12): o espelho é só da conta de treino dele. Desligar vale para qualquer uma
+    if (v.valor && !podeMarcarEspelho(conta.email, env.OWNER_EMAIL)) throw new HttpError(403, "o espelho é só da conta de treino do dono do app", "espelho_so_dono", undefined, true);
     if (conta.em_revisao && v.valor) throw new HttpError(409, "a conta está em revisão: decida a revisão antes de autorizar o espelho"); // #565
     await env.DB.batch([
       env.DB.prepare(`UPDATE user SET espelho_autorizado = ?2 WHERE id = ?1 AND role = 'user' AND deleted_at IS NULL AND (?2 = 0 OR em_revisao = 0) AND ${OWNER_AINDA("?3")}`).bind(p.id, v.valor ? 1 : 0, u.id),
@@ -1196,7 +1244,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (!res[res.length - 1].meta.changes) throw jaDecidida(); // perdeu a corrida: nada mudou e nada foi registrado
     return json({ ok: true, emRevisao: !liberar });
   });
-  // Apagar a conta que está em revisão. `deleted_at` reserva a conta antes (a partir daí não há mais liberar); se apagar falhar no
+  // Apagar a conta que está em revisão (#565, pela exclusão da #618). `deleted_at` reserva a conta antes (a partir daí não há mais liberar); se apagar falhar no
   // meio, ela segue na lista, em revisão, ocupando a vaga (CONTAS_VAGA), e o mesmo botão tenta de novo. A de administração e as
   // demais nunca passam.
   on("DELETE", "/api/account/people/:id/revisao", async (req, env, p, u) => {
@@ -1206,12 +1254,24 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (!(await env.DB.prepare("SELECT 1 AS x FROM user WHERE id = ?1 AND role != 'owner' AND em_revisao = 1").bind(p.id).first())) throw new HttpError(404, "conta em revisão não encontrada");
     const nao = recusaApagarRevisao(corpo, await aberturaRevisao(env, p.id), Date.now()); // prazo e confirmação (core)
     if (nao) throw new HttpError(nao.status, nao.erro);
+    // #618 é a mesma exclusão verificada do pedido da pessoa: sem o executor ligado, nada acontece
+    if (modoExecutor(env) !== "ligado") throw new HttpError(503, "não dá para apagar agora: nada foi apagado. Tente mais tarde", "exclusao_indisponivel", undefined, true);
+    // o pedido nasce no mesmo lote do `deleted_at`: se o Worker parar aqui, o cron termina sozinho
+    const agora = Date.now();
+    // #621 um pedido do contato em aberto garante 48 h, contadas da resposta à pessoa: apagar daqui não as encurta
+    const doCanal = "FROM pedido_titular pc WHERE pc.user_id = ?1 AND pc.origem = 'canal' AND pc.estado = 'em_carencia' AND COALESCE(pc.respondido_em, ?2) > ?3";
+    const canal = await env.DB.prepare(`SELECT pc.respondido_em AS t ${doCanal}`).bind(p.id, agora, agora - CARENCIA_MINIMA_CANAL_MS).first<{ t: number | null }>();
+    if (canal) throw new HttpError(409, canal.t == null ? "há um pedido desta conta pelo contato, sem resposta: responda à pessoa e marque Já respondi. Ela só pode ser apagada 48 horas depois"
+      : `há um pedido desta conta pelo contato: ela só pode ser apagada a partir de ${diaHora(executarRespondido(0, canal.t))}`, "canal_48h");
     const res = await env.DB.batch([
-      env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?3")}`).bind(p.id, Date.now(), u.id),
+      env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?4")} AND NOT EXISTS (SELECT 1 ${doCanal})`).bind(p.id, agora, agora - CARENCIA_MINIMA_CANAL_MS, u.id),
+      ...pedidoDaAdministracao(env, p.id, agora),
+      // o registro também: depois do lote o cron já pode apagar a conta, e o id dela voltaria ao log sem ninguém para tirar
+      logStmt(env, u.id, "revisao_apagada", p.id, "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND em_revisao = 1 AND deleted_at = ?2)", [p.id, agora]),
     ]);
     if (!res[0].meta.changes) throw new HttpError(404, "conta em revisão não encontrada");
-    await logStmt(env, u.id, "revisao_apagada", p.id).run();
-    await deleteAccount(env, p.id); // #565 o alvo dos registros de revisão é anulado no mesmo lote
+    // pedido registrado, D1 e R2, verificação: o alvo dos registros de revisão é anulado no mesmo lote do apagar
+    if (!await eliminarPelaAdministracao(env, p.id)) throw new HttpError(500, "a exclusão não terminou: o app tenta de novo sozinho, e este botão também", "exclusao_incompleta", undefined, true);
     return json({ ok: true });
   });
 
@@ -1395,9 +1455,9 @@ async function infoAdmin(env: Env, uid: string, now: number) {
 
 /** #62 dados da conta (Conta → Perfil e o avatar). Nunca dado de outra conta. */
 export async function perfilConta(env: Env, uid: string) {
-  const r = await env.DB.prepare("SELECT name, sobrenome, sexo, nascimento, altura_cm, peso_kg FROM user WHERE id = ?1").bind(uid)
-    .first<{ name: string | null; sobrenome: string | null; sexo: string | null; nascimento: string | null; altura_cm: number | null; peso_kg: number | null }>();
-  return { nome: r?.name ?? null, sobrenome: r?.sobrenome ?? null, sexo: r?.sexo ?? null, nascimento: r?.nascimento ?? null, alturaCm: r?.altura_cm ?? null, pesoKg: r?.peso_kg ?? null };
+  const r = await env.DB.prepare("SELECT name, sobrenome, sexo, nascimento, altura_cm, peso_kg, CASE WHEN bloqueio_aviso = 1 AND bloqueado_ate <= ?2 THEN bloqueado_ate END AS bloqueio_fim FROM user WHERE id = ?1").bind(uid, Date.now())
+    .first<{ name: string | null; sobrenome: string | null; sexo: string | null; nascimento: string | null; altura_cm: number | null; peso_kg: number | null; bloqueio_fim: number | null }>();
+  return { nome: r?.name ?? null, sobrenome: r?.sobrenome ?? null, sexo: r?.sexo ?? null, nascimento: r?.nascimento ?? null, alturaCm: r?.altura_cm ?? null, pesoKg: r?.peso_kg ?? null, ...(r?.bloqueio_fim ? { bloqueioFim: r.bloqueio_fim } : {}) };
 }
 
 /** Cria o convite. #165: convite de conta nova (`vaga`) só nasce se contas não-dono + pendentes < teto E a fase ainda está aberta,

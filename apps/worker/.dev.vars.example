@@ -36,3 +36,6 @@ MCP_TOKEN=dev-nao-usar-token-mcp-local-troque-com-openssl-rand-hex-32
 #   ESPELHO_ORIGEM fica em vars do env.staging (wrangler.jsonc); para um teste local de mentira, uma origem https fictícia:
 # ESPELHO_TOKEN=
 # ESPELHO_ORIGEM=https://ciclo.exemplo.workers.dev
+# #618 Direitos do titular: o executor que APAGA os pedidos vencidos. "1" liga, "0" desliga, "restauracao" só reconcilia com o diário
+#   externo (docs/18 §6.2). Sem a variável: ligado só no local e nos testes; em staging e produção nasce desligado.
+# TITULAR_EXECUTOR=

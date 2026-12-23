@@ -202,6 +202,8 @@ const SCHEMA: Record<string, Rule> = {
     return r;
   },
 };
+/** #615 Todo campo que o perfil aceita: cada um precisa de decisão de categoria em `titular.ts`. */
+export const CHAVES_DO_PERFIL: readonly string[] = Object.keys(SCHEMA);
 /** `campos`: os campos (de 1º nível) com erro, para a mensagem humana (`mensagemPerfil`); `errors` é o texto técnico (Chat e console). */
 export type Validation<T> = { ok: true; value: T; errors: [] } | { ok: false; errors: string[]; campos: string[] };
 /**

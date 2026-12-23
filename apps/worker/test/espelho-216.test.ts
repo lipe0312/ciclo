@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { ESPELHO_CRON, ESPELHO_TABELAS, EXERCISES } from "@ciclo/core";
 import { call, makeEnv } from "./fakes.ts";
 import { b64u } from "../src/push.ts";
-import { contaPorConvite, convite, envConta, treino } from "./conta-helpers.ts";
+import { contaPorConvite, convite, envConta, treino, doDono } from "./conta-helpers.ts";
 import { readWrangler, stagingProblems } from "../../../scripts/predeploy.mjs";
 
 // #307 Relógio fixo no arquivo todo. O Worker lê `Date.now()` em tudo que é janela: o Face ID recente de 5 min (autorizar, gerar token),
@@ -28,8 +28,10 @@ const CANARIO_NOTA = "CANARIO_nota_216", CANARIO_COMIDA = "CANARIO_pao_216", EMA
 const TABS = ESPELHO_TABELAS.filter((t) => t !== "profile");
 
 const uidDe = async (env: any, cookie: string) => (await call(env, "GET", "/api/account", { user: cookie })).data.account.id as string;
-const autorizar = async (env: any, admin: string, uid: string, autorizado = true) =>
+const autorizar = async (env: any, admin: string, uid: string, autorizado = true) => {
+  if (autorizado) doDono(env, uid);
   assert.equal((await call(env, "PUT", `/api/account/people/${uid}/espelho`, { user: admin, body: { autorizado } })).status, 200);
+};
 const contar = (env: any, uid: string) => Object.fromEntries(TABS.map((t) => [t, env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`).get(uid).n as number]));
 /** Tudo da conta nas tabelas do espelho, sem o rowid técnico (id INTEGER autoincrement), em ordem estável. */
 function dump(env: any, uid: string) {
@@ -430,16 +432,19 @@ test("revisão: corpo acima do teto é recusado pelo Content-Length e pela leitu
   assert.equal(dump(st, uidD), antes);
 });
 
-test("revisão: com duas contas-espelho no staging, nada é gravado e nenhum push sai", async () => {
+test("revisão: marca antiga em outra conta do staging não conta: a cópia vai só para a do dono", async () => {
   const { env: prod, token } = await producao();
   const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const pub = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey)), jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
   const { env: st, d, uidD, uidC } = await staging(token, { VAPID_PUBLIC_KEY: b64u(pub), VAPID_PRIVATE_KEY: jwk.d! });
   await autorizar(st, d.admin.cookie, uidC);
+  doDono(st, uidD); // as duas seguem marcadas; só a do dono vale
+  const antesC = dump(st, uidC);
   for (const u of [uidD, uidC]) st.DB.raw.prepare("INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, 'k', 'a', 1)").run(u, `https://fcm.googleapis.com/fcm/send/${u.slice(0, 8)}`);
   const net = rede(prod);
   try { await cron(st); await cron(st); } finally { net.restaurar(); }
-  assert.deepEqual(rodadas(st).map((r: any) => r.codigo), ["destino", "destino"]);
+  assert.deepEqual(rodadas(st).map((r: any) => r.codigo), [null, null]);
+  assert.equal(dump(st, uidC), antesC, "a outra não recebe nada");
   assert.equal(net.push.length, 0);
 });
 

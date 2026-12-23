@@ -5,7 +5,6 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 ## O que não vai no arquivo
 
 - **Arquivos de mídia** (fotos, vídeos): o JSON traz só os metadados. Os arquivos são pedidos pelo canal do titular e saem em até 15 dias.
-- **Pedidos do titular:** entram quando a #616 estiver no ar.
 - **Segredos de entrada** e identificadores internos: listados em "Fora do arquivo", abaixo.
 
 ## Convenções
@@ -28,13 +27,15 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | Chave | O que é |
 |---|---|
 | `formato`, `exportadoEm` | Versão do esquema e quando o arquivo foi gerado |
-| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`) e datas |
+| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`), bloqueio a pedido (`bloqueado_ate`, `bloqueio_renovado`, `bloqueio_aviso`), a data de uma exclusão desfeita (`exclusao_nao_antes`, até ela passar) e datas |
 | `consent` | Cada aceite e revogação: `item` (documento), `acao`, `versao`, `hash` do texto, `controle`, data |
 | `profile` | Perfil de treino atual (`data`) |
 | `profile_history` | Versões do perfil de treino |
 | `medicao_detalhada` | Medição de uso detalhada da conta (só se aceita): dia, tela, vezes e segundos; a rotina apaga o que passa de 90 dias |
 | `medicao_do_dia` | Contagem de uso dos dias ainda não somados: dia, evento, chave e vezes; a rotina soma sem pessoa e apaga |
+| `pedido_titular` | Seus pedidos de exclusão (conta ou categoria): estado, datas, o que foi contado e conferido, e se veio do app ou do contato (`origem`, `prova`, `recebido_em`, `respondido_em`). Sem o código de consulta |
 | `revisao_decisoes` | Conta em revisão por idade (#565): cada abertura e decisão sobre você (ação e data), sem quem decidiu |
+| `pedidos_pelo_contato` | O que o contato pediu em seu nome (#621): apagar, bloquear, renovar, desfazer ou responder a você (`acao`, `pedido`), com a data e o tipo da prova de identidade, sem quem abriu |
 | `gym`, `gym_weekday` | Academias e o lugar de cada dia |
 | `week_plan`, `day_plan`, `day_override` | Semanas, dias planejados e ajustes |
 | `session`, `set_log`, `exercise_skip`, `rest_timer`, `cardio_log` | Treinos, séries, exercícios pulados, descanso e cardio |
@@ -66,6 +67,9 @@ A decisão de cada tabela e coluna fica em `EXPORT_TABELAS` (`apps/worker/src/db
 | `mcp_token.hash`, `mcp_token.refresh_hash`, `mcp_previa.token_hash`, `espelho_token.hash`, `sessions.id_hash`, `recovery_codes.code_hash`, `invites.code_hash` | Hash de um segredo que autentica |
 | `passkeys.public_key` | Material de autenticação |
 | `push_subscription.endpoint`, `push_subscription.p256dh`, `push_subscription.auth` | Quem os tem pode mandar notificação para o aparelho |
+| `pedido_titular.codigo` | Código de consulta do pedido: quem o tem consulta o estado sem entrar |
+| `pedido_titular.tentativas`, `pedido_titular.reservado_ate`, `pedido_titular.desfazendo` | Controle interno da rotina que apaga |
+| tabelas `espelho_token_apagado`, `pedido_titular_total` | Não têm ligação com a conta: o hash de um token aleatório de conta já apagada (30 dias) e o número de exclusões por mês |
 | `consent.ip_hash` | HMAC do IP, pseudônimo usado só como prova do aceite |
 | `invites.created_by`, `invites.used_by` | Identificador de conta |
 | `media.r2_key` | Caminho interno do arquivo |

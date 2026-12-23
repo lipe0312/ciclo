@@ -1,6 +1,7 @@
 // #565 A trava da conta, num ponto só: quem está barrado, o que passa e a resposta 423. A regra é do core (revisao-conta.ts);
 // aqui ficam a marca no banco e o encaixe no index.ts, no OAuth, no push, nas rotinas e no export do espelho.
 import { CODIGO_REVISAO, MSG_REVISAO, declaraMenorPerfil, livreEmRevisao, prazoRevisao } from "@ciclo/core";
+import { foraDaCarencia } from "./conta-carencia.ts";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json } from "./http.ts";
 
@@ -15,6 +16,9 @@ export function barreiraDaConta(u: AuthUser, metodo?: string, caminho?: string):
 
 /** Condição SQL dos caminhos sem pedido (cron, push): a conta da coluna `col` (constante do código) não está em revisão. */
 export const foraDeRevisao = (col: string) => `NOT EXISTS (SELECT 1 FROM user rv WHERE rv.id = ${col} AND rv.em_revisao = 1)`;
+
+/** #565 + #617 A conta não está em nenhuma das duas travas: é a condição dos caminhos sem pedido (cron, push, Chat, espelho). */
+export const contaLiberada = (col: string) => `${foraDaCarencia(col)} AND ${foraDeRevisao(col)}`;
 
 /** Marca a conta e interrompe o pedido (nada mais do que veio é gravado). A marca tira a autorização de espelho e, na primeira
  *  vez, abre a revisão no registro (ação, conta e data: é daí que sai o prazo). A de administração nunca se marca: senão ninguém

@@ -19,8 +19,11 @@ import { handleDevCenario } from "./dev-cenario.ts";
 import { subirVersaoDepois } from "./versao.ts";
 import { rodarRotinas } from "./cerebro-chat.ts";
 import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
-import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
+import { apagarCopiasDoEspelho, bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 import { rodarUso } from "./uso.ts";
+import { statusDoPedido } from "./titular.ts";
+import { barreiraDaCarencia } from "./conta-carencia.ts";
+import { rodarTitular } from "./titular-executor.ts";
 import { barreiraDaConta } from "./conta-revisao.ts";
 import { podeEnviar } from "./terceiros.ts";
 
@@ -58,8 +61,9 @@ export default {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
       if (!podeUsarMcp(u.role)) return contaAdmin(); // #234 a conta de administração não usa MCP (nem token criado antes da troca)
-      const revisao = barreiraDaConta(u); // #565
-      if (revisao) return revisao;
+      // #617 exclusão e #565 revisão, travas independentes: nenhuma ferramenta, e a chave não é revogada (desfazer ou liberar devolve)
+      const barrada = barreiraDaCarencia(u) ?? barreiraDaConta(u);
+      if (barrada) return barrada;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de usar pela sua IA", code: "aceite" }, 403); // #62
       const semAceite = await assistenteSemAceite(env, u.id);
       if (semAceite) return semAceite;
@@ -71,8 +75,8 @@ export default {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
       if (!podeUsarMcp(u.role)) return contaAdmin(); // #234
-      const revisao = barreiraDaConta(u); // #565
-      if (revisao) return revisao;
+      const barrada = barreiraDaCarencia(u) ?? barreiraDaConta(u); // #617 #565
+      if (barrada) return barrada;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app", code: "aceite" }, 403); // #62
       if (!podeEscrever(u.escopo)) return json({ error: "esta conexão só tem o escopo ler" }, 403, { "WWW-Authenticate": `Bearer error="insufficient_scope", scope="ler escrever"` }); // #81
       const semAceite = await assistenteSemAceite(env, u.id); // #625 a mesma trava do /mcp
@@ -116,16 +120,21 @@ export default {
         const origin = req.headers.get("Origin");
         if (origin && origin !== url.origin) return json({ error: "origem inválida" }, 403);
       }
+      // #616 consulta pública do pedido pelo código (quem apagou a conta não tem mais sessão): sem cookie, só estado e dia
+      if (req.method === "POST" && url.pathname === "/api/titular/status") {
+        try { return await statusDoPedido(req, env); } catch (e) { return e instanceof HttpError ? e.resposta() : erroInterno(logarErro("api", "/api/titular/status", e)); }
+      }
       let a;
       try { a = await authenticateApi(req, env); } catch (e) { return erroInterno(logarErro("api", "/api/(sessão)", e)); } // #452 rota fixa: o pathname bruto pode trazer e-mail ou id
       if (!a) return json({ error: "não autorizado", code: "entrar" }, 401);
       // #62: app fechado há mais de 7 dias → Face ID de novo, sem deslogar (a sessão continua; /auth/reauth destrava)
       if (a.trava) return json({ error: "confirme que é você com o Face ID", code: "faceid" }, 401);
-      // #565 conta em revisão: só ver a conta, exportar, apagar e sair (lista no core; rota nova nasce barrada). Vem antes do aceite.
-      const revisao = barreiraDaConta(a.user, req.method, url.pathname);
-      if (revisao) return revisao;
+      // #617 conta em exclusão e #565 conta em revisão: duas travas, cada uma com a sua lista no core; a rota tem de passar nas duas
+      // (rota nova nasce barrada). Com as duas, responde a da exclusão. Vem antes do aceite e do espelho.
+      const barrada = barreiraDaCarencia(a.user, req.method, url.pathname) ?? barreiraDaConta(a.user, req.method, url.pathname);
+      if (barrada) return barrada;
       // #62: versão nova dos termos/privacidade → aceite antes de usar (dá para ler a conta, exportar, apagar e aceitar)
-      if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`)) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
+      if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`) && !url.pathname.startsWith("/api/titular/")) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
       // #169 espelho da conta do dono: a rota só é registrada no staging (fora dele cai no 404 do roteador, como inexistente)
       // #234 handleEspelho só aceita conta de treino com espelho_autorizado (ligado pela conta de administração)
       if (url.pathname === ESPELHO_PATH && espelhoLigado(env)) return handleEspelho(req, env, a.user);
@@ -161,6 +170,10 @@ export default {
       ctx.waitUntil(purgePrevias(env, c.scheduledTime).catch(() => null)); // prévias do MCP vencidas há mais de 1 dia (#81)
       ctx.waitUntil(rodarRotinas(env, c.scheduledTime).catch(() => 0)); // #89 rotinas com a chave da pessoa (liga/desliga, hora, teto do cofre)
       ctx.waitUntil(rodarUso(env, c.scheduledTime).catch(() => null)); // #377 medição detalhada > 90 dias some; pessoas ativas do dia (só o número)
+      // #618 pedidos do titular: expira e purga para todas as contas; com TITULAR_EXECUTOR ligado, apaga os vencidos e refaz os que falharam
+      ctx.waitUntil(rodarTitular(env, c.scheduledTime).catch((e) => { console.error("titular_cron", e instanceof Error ? e.name : "erro"); return 0; }));
+      // #618 staging: a cópia do espelho sem rodada `ok` há 14 dias sai
+      if (espelhoLigado(env)) ctx.waitUntil(apagarCopiasDoEspelho(env, c.scheduledTime).catch((e) => console.error("espelho-limpeza", e instanceof Error ? e.name : "erro")));
     }
   },
 } satisfies ExportedHandler<Env>;

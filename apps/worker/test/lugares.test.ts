@@ -2,7 +2,7 @@
 // mídia do aparelho (tipo errado → 415, lugar obrigatório e só da própria conta, Range) e busca de endereço (Nominatim pelo Worker).
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { autorizarEnvios, call, makeEnv } from "./fakes.ts";
+import { call, makeEnv, executarPedidos, autorizarEnvios } from "./fakes.ts";
 import { midiaAparelho } from "../src/api.ts";
 import { TRASH_MS, purgeTrash } from "../src/db.ts";
 
@@ -229,6 +229,7 @@ test("exportar a conta inclui lugares (com lixeira) e dias", async () => {
   assert.deepEqual(e.gym_weekday, [{ gym_id: "a", weekday: "seg" }]);
   // apagar a conta leva tudo
   await ok(call(env, "DELETE", "/api/account", { user: "ana", body: { confirm: "APAGAR" } }));
+  await executarPedidos(env); // #616 quem apaga é o executor (#618), depois da carência
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM gym_weekday").get().n, 0);
 });
 

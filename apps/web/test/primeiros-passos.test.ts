@@ -432,7 +432,7 @@ test("#185 confirmar Sua IA esvazia apenas os PUT/PATCH do perfil da conta, na o
   const item = (method: string, path: string, data: unknown, contaEsperada?: string) => ({
     method, path, body: { data, contaEsperada },
   });
-  const outraRota = item("POST", "/api/pains", { region: "ombro" });
+  const outraRota = item("POST", "/api/pains", { region: "ombro" }, CONTA.id); // #619 item sem dono não sai
   const outraConta = item("PATCH", "/api/profile", { minutes: 35 }, "conta-bia");
   M.queue.push(outraRota, item("PUT", "/api/profile", { minutes: 45 }, CONTA.id), outraConta,
     item("PATCH", "/api/profile", { minutes: 55 }, CONTA.id));
@@ -490,7 +490,7 @@ test("#481 LGPD: o rascunho de saúde dos Primeiros passos (ciclo:pp-rascunho e 
   // os dois caminhos que saem da conta passam por limparNavegador
   const fonte = (f: string) => readFileSync(join(WEB, "src/screens/conta", f), "utf8");
   assert.match(fonte("comum.tsx"), /export async function sair\(\)[\s\S]*?limparNavegador\(\)/, "Sair não limpa o aparelho");
-  assert.match(fonte("dados.tsx"), /api\("DELETE", "\/api\/account"[\s\S]*?limparNavegador\(\)/, "Apagar conta não limpa o aparelho");
+  assert.match(fonte("apagar-conta.tsx"), /function limparTudo\(\)[\s\S]*?limparNavegador\(\)[\s\S]*?\/confirmar`[\s\S]*?limparTudo\(\);/, "Apagar conta não limpa o aparelho");
 });
 
 test("#570 Corpo: 'Prefiro não dizer' fica marcado, grava sex 'n' no passo e o Continuar segue", async () => {

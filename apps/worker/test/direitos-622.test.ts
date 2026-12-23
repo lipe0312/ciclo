@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { call, mcp } from "./fakes.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
-import { EXPORT_CONTA, EXPORT_TABELAS, USER_TABLES, deleteAccount } from "../src/db.ts";
+import { EXPORT_CONTA, EXPORT_TABELAS, TABELAS_EXTRA_DO_EXPORT, USER_TABLES, deleteAccount } from "../src/db.ts";
 import { marcaDoDia, pseudonimoDe } from "../src/uso.ts";
 import { purgePrevias } from "../src/mcp-previa.ts";
 import { diaDoUso } from "@ciclo/core/uso";
@@ -240,14 +240,14 @@ test("apagar do cadastro: as cópias só saem se a pessoa pedir", async () => {
 const CHAVES = ["formato", "exportadoEm", "user", "admin_log", "attendance", "busca", "cardio_log", "chat_proposta", "chave_ia", "chave_ia_chamada", "chave_ia_evento",
   "chave_ia_uso", "checkin", "checkout", "claude_heartbeat", "claude_memory", "consent", "conta_versao", "conversa", "conversa_msg", "day_override", "day_plan",
   "diet_target_history", "espelho_conta", "espelho_token", "espelho_uso", "exercicio_personalizado", "exercise_skip", "food_item", "food_log", "food_nao_comi",
-  "gym", "gym_weekday", "health_exam", "inbox", "invites", "mcp_previa", "mcp_token", "meal_template", "measurement", "media", "medicao_detalhada",
+  "gym", "gym_weekday", "health_exam", "inbox", "invites", "mcp_previa", "mcp_token", "meal_template", "measurement", "media", "medicao_detalhada", "pedido_titular", "pedidos_pelo_contato",
   "medicao_do_dia", "pain", "passkeys", "plan_edit", "porcao_cache", "porcao_pessoal", "porcao_sombra", "profile", "profile_history", "push_subscription",
   "rate_limit", "recovery_codes", "reminder_state", "rest_timer", "revisao_decisoes", "rotina_chat", "session", "sessions", "set_log", "ui_pref", "user_google", "week_plan"];
 const SEGREDAS = ["auth_challenge", "oauth_code", "oauth_code_usado"];
 
 test("toda tabela de USER_TABLES tem decisão no export e toda coluna também: sai ou fica de fora, com motivo", () => {
   const env = envConta(), db = env.DB.raw;
-  assert.deepEqual(Object.keys(EXPORT_TABELAS).sort(), [...USER_TABLES].sort(), "tabela nova em USER_TABLES: decida em EXPORT_TABELAS (db.ts)");
+  assert.deepEqual(Object.keys(EXPORT_TABELAS).sort(), [...USER_TABLES, ...TABELAS_EXTRA_DO_EXPORT].sort(), "tabela nova em USER_TABLES: decida em EXPORT_TABELAS (db.ts)");
   const colunas = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
   for (const [t, d] of [...Object.entries(EXPORT_TABELAS), ["user", EXPORT_CONTA]] as [string, any][]) {
     if ("segredo" in d) {
@@ -292,6 +292,8 @@ test("export: tudo da própria conta, com aceites, medição sem o HMAC e sem ne
   db.prepare("INSERT INTO uso_marca_dia (dia, evento, chave, marca, eventos) VALUES (?, 'tela_vista', 'hoje', ?, 2)").run(hoje, ma);
   db.prepare("INSERT INTO uso_marca_dia (dia, evento, chave, marca, eventos) VALUES (?, 'tela_vista', 'comida', ?, 7)").run(hoje, mb);
   db.prepare("UPDATE user SET espelho_autorizado = 1 WHERE id = ?").run(uidA);
+  // #616 o pedido de cada uma: o código de consulta e o controle interno não saem
+  for (const [uid, m] of [[uidA, "da-ana"], [uidB, "da-bia"]] as const) db.prepare("INSERT INTO pedido_titular (id, user_id, codigo, tipo, estado, criado_em, expira_em) VALUES (?, ?, ?, 'eliminar_conta', 'cancelado', ?, ?)").run(`pedido-${m}`, uid, s(`CODIGO-SEGREDO-${m}`), now, now);
   const r = await call(env, "GET", "/api/account/export", { headers: { Cookie: a.cookie } });
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(Object.keys(r.data).sort(), [...CHAVES].sort());
@@ -308,6 +310,7 @@ test("export: tudo da própria conta, com aceites, medição sem o HMAC e sem ne
   assert.deepEqual(r.data.push_subscription, [{ created_at: now }]);
   assert.equal(r.data.mcp_token[0].label, "conexão da-ana");
   assert.equal(r.data.chave_ia[0].apelido, "minha");
+  assert.deepEqual(r.data.pedido_titular.map((p: any) => [p.id, p.estado]), [["pedido-da-ana", "cancelado"]]);
   for (const x of [...canarios, "da-bia", uidB, "ciclo-uso-dev"]) assert.ok(!r.text.includes(x), `vazou: ${x}`);
   for (const [t, col] of [["sessions", "id_hash"], ["passkeys", "public_key"], ["recovery_codes", "code_hash"]] as const) {
     for (const row of db.prepare(`SELECT ${col} AS v FROM ${t} WHERE user_id = ?`).all(uidA) as { v: unknown }[]) assert.ok(!r.text.includes(String(row.v)), `${t}.${col}`);
