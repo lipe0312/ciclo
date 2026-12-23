@@ -1,9 +1,8 @@
 // #633 A frase exata de cada `item@versão` que já pôde ser aceita. A tela só mostra a frase quando o SHA-256 dela é o mesmo
 // gravado no registro da pessoa: sem hash, com outro hash ou sem a frase aqui, o app diz que ela não está disponível.
 // Este arquivo só CRESCE: nunca edite nem apague uma entrada. Versão nova de item em vigor = entrada nova (o teste cobra).
-import { CATALOGO, conteudoDoItem, rotuloDaCaixa } from "./consentimento.ts";
+import { CATALOGO, conteudoDoItem, rotuloDaCaixa, versaoDoTextoAtual } from "./consentimento.ts";
 import type { Catalogo, EventoAceite, ItemConsent, Operador } from "./consentimento.ts";
-import { CONSENT_VERSAO } from "./cadastro.ts";
 import { sha256Hex } from "./sha256.ts";
 
 export interface FraseArquivada {
@@ -40,9 +39,9 @@ export function fraseAceita(item: ItemConsent, versao: string, hash: string | nu
 export function versaoDoTexto(item: ItemConsent, versao: string, cat: Catalogo = CATALOGO): string | null {
   const guardado = daChave(`${item}@${versao}`)?.texto;
   if (guardado) return guardado.split("@")[1];
-  const { doc, seloDaCaixa, versao: atual } = cat[item];
+  const { doc, versao: atual } = cat[item];
   if (!doc) return null;
-  return seloDaCaixa && versao === atual && (doc === "termos" || doc === "privacidade") ? CONSENT_VERSAO[doc] : versao;
+  return versao === atual ? versaoDoTextoAtual(item, cat) : versao;
 }
 
 /** O hash gravado no aceite que vale hoje (último evento do item). null = sem aceite ou aceite sem hash. */

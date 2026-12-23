@@ -3,12 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONSENT_VERSAO } from "../src/cadastro.ts";
 import { TEXTOS_LEGAIS } from "../src/consentimento.ts";
-import { fonteDoTexto, versaoEmVigor } from "../src/textos-vigentes.ts";
+import { fonteDoTexto, pedeControlador, preencher, versaoEmVigor } from "../src/textos-vigentes.ts";
 import { ARQUIVADOS } from "../../../docs/legal/gerado/arquivo.gerado.ts";
 import { LEGAIS } from "../../../docs/legal/gerado/textos.gerado.ts";
 
-const gerados = LEGAIS;
-const publicados = TEXTOS_LEGAIS.map((t) => ({ ...t, publicadoEm: "2027-01-05" }));
+// publicar muda a situação no texto (e por isso o hash): aqui só a situação, com o mesmo hash
+const gerados = LEGAIS.map((g) => ({ ...g, situacao: "Publicado" }));
+const publicados = TEXTOS_LEGAIS.map((t) => ({ ...t, publicadoEm: "2027-01-05", situacao: "Publicado" }));
 const novas = { termos: "2026-12-22", privacidade: "2026-12-22" };
 const DOCS = ["termos", "privacidade", "saude", "medicao"] as const;
 
@@ -39,8 +40,9 @@ test("publicadoEm sem CONSENT_VERSAO não troca Termos e Privacidade; hash que n
 
 test("rascunho novo depois de publicar: vale a publicada arquivada, e o rascunho continua fora", () => {
   const rascunho = TEXTOS_LEGAIS.map((t) => ({ ...t, versao: "2027-03-01", publicadoEm: null }));
-  const arquivados = DOCS.map((id) => ({ id, versao: "2026-12-22" }));
-  const f = { textos: rascunho, arquivados, versoes: novas, gerados };
+  const arquivados = gerados;
+  const assinados = Object.fromEntries(arquivados.map((a) => [`${a.id}@${a.versao}`, a.hash]));
+  const f = { textos: rascunho, arquivados, assinados, versoes: novas, gerados };
   for (const d of DOCS) {
     assert.equal(versaoEmVigor(d, f), "2026-12-22", d);
     assert.equal(fonteDoTexto(d, "2026-12-22", f), "arquivo", d);
@@ -53,4 +55,27 @@ test("repositório: o que está em vigor hoje é legível e todo texto publicado
   for (const t of TEXTOS_LEGAIS.filter((x) => x.publicadoEm != null)) {
     assert.ok(ARQUIVADOS.some((a) => a.id === t.doc && a.versao === t.versao && a.hash === t.sha256), `${t.doc} ${t.versao} publicado sem cópia: rode node docs/legal/gerar.ts`);
   }
+});
+
+test("rascunho copiado para o arquivo por engano não aparece: sem assinatura, com hash errado ou dizendo rascunho", () => {
+  const saude = gerados.find((g) => g.id === "saude")!, chave = "saude@2026-12-22";
+  for (const [nome, f] of [
+    ["sem assinatura", { arquivados: [saude], assinados: {} }],
+    ["hash errado", { arquivados: [saude], assinados: { [chave]: "0".repeat(64) } }],
+    ["diz rascunho", { arquivados: LEGAIS.filter((g) => g.id === "saude"), assinados: { [chave]: saude.hash } }],
+  ] as const) {
+    assert.equal(fonteDoTexto("saude", "2026-12-22", f), null, nome);
+    if (nome === "sem assinatura") assert.equal(versaoEmVigor("saude", f), null, nome);
+  }
+  // publicado no core com o texto ainda dizendo rascunho também não vale
+  assert.equal(fonteDoTexto("saude", "2026-12-22", { textos: publicados, gerados: LEGAIS }), null);
+});
+
+test("pede o controlador só para o aceite de texto publicado; o resumo troca os marcadores", () => {
+  for (const d of ["termos", "privacidade", "saude", "medicao", null] as const) assert.equal(pedeControlador(d), false, `hoje: ${d}`);
+  const f = { textos: publicados, versoes: novas };
+  for (const d of DOCS) assert.equal(pedeControlador(d, f), true, d);
+  assert.equal(pedeControlador(null, f), false);
+  assert.equal(preencher("Dúvidas: {{CONTATO}}. Quem responde: {{CONTROLADOR}}.", { nome: "Ana Teste", email: "contato@exemplo.com" }), "Dúvidas: contato@exemplo.com. Quem responde: Ana Teste.");
+  assert.equal(preencher("{{CONTATO}} e {{CONTROLADOR}}", null), "fale com quem te convidou e quem administra este app");
 });

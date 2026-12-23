@@ -11,7 +11,9 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TEXTOS_LEGAIS } from "../../packages/core/src/consentimento.ts";
+import { TEXTOS_ASSINADOS } from "../../packages/core/src/assinaturas.ts";
+import { TEXTOS_LEGAIS, situacaoDeRascunho } from "../../packages/core/src/consentimento.ts";
+import { TEXTOS_ANTIGOS } from "../../packages/core/src/textos-vigentes.ts";
 
 export const DOCUMENTOS = [
   { id: "termos", arquivo: "termos.md", rota: "#termos", curto: "Termos" },
@@ -119,11 +121,28 @@ export function arquivar(dir = pasta(), textos: readonly { doc: string; versao: 
     const md = readFileSync(join(dir, d.arquivo), "utf8");
     const alvo = join(dir, "arquivo", `${t.doc}-${t.versao}.md`);
     if (sha256(md) !== t.sha256 || existsSync(alvo)) continue;
+    if (situacaoDeRascunho(analisar(md).situacao)) throw new Error(`${d.arquivo}: publicado no core, mas a Situação ainda diz rascunho ou não publicado`);
     mkdirSync(dirname(alvo), { recursive: true });
     writeFileSync(alvo, md);
     novos.push(alvo);
   }
   return novos;
+}
+
+/** O que está errado entre arquivo/ e a lista que só cresce (assinaturas.ts): cópia alterada, apagada, fora da lista ou em rascunho. */
+export function conferirArquivo(dir = pasta(), assinados: Readonly<Record<string, string>> = TEXTOS_ASSINADOS): string[] {
+  const em = join(dir, "arquivo"), erros: string[] = [], vistos = new Set<string>();
+  for (const n of existsSync(em) ? readdirSync(em).sort() : []) {
+    const m = n.match(NOME_ARQUIVO);
+    if (!m) { erros.push(`${n}: nome fora do padrão <doc>-<versão>.md`); continue; }
+    const chave = `${m[1]}@${m[2]}`, md = readFileSync(join(em, n), "utf8");
+    vistos.add(chave);
+    if (!Object.hasOwn(assinados, chave)) erros.push(`${n}: arquivado fora da lista (assinaturas.ts)`);
+    else if (assinados[chave] !== sha256(md)) erros.push(`${chave}: a cópia mudou depois de assinada`);
+    if (situacaoDeRascunho(analisar(md).situacao)) erros.push(`${n}: a Situação ainda diz rascunho ou não publicado`);
+  }
+  for (const chave of Object.keys(assinados)) if (!TEXTOS_ANTIGOS.includes(chave) && !vistos.has(chave)) erros.push(`${chave}: assinado, mas sem a cópia em arquivo/`);
+  return erros;
 }
 
 /** Texto do módulo com as versões arquivadas (vazio enquanto nada foi publicado). */
@@ -155,6 +174,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const alvo = join(dirname(fileURLToPath(import.meta.url)), "gerado/textos.gerado.ts");
   writeFileSync(alvo, gerar());
   for (const novo of arquivar()) console.log("arquivado:", novo);
+  for (const erro of conferirArquivo()) console.log("assinaturas:", erro);
+  for (const t of TEXTOS_LEGAIS) if (t.publicadoEm != null && !Object.hasOwn(TEXTOS_ASSINADOS, `${t.doc}@${t.versao}`)) console.log(`acrescente em TEXTOS_ASSINADOS: "${t.doc}@${t.versao}": "${t.sha256}",`);
   writeFileSync(join(pasta(), "gerado/arquivo.gerado.ts"), gerarArquivo());
   const readme = join(dirname(fileURLToPath(import.meta.url)), "README.md");
   writeFileSync(readme, comTabela(readFileSync(readme, "utf8"), tabelaReadme()));
