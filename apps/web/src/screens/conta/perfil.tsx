@@ -53,11 +53,12 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     setBusy(true);
     try {
       if (campos.length) await esvaziarPerfil();
-      const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null }; copiasCorrigidas?: number; perfilTreino?: Treino; correcoes?: number }>(
-        "PATCH", "/api/account/perfil", { ...corpo, ...(eraErro.length ? { eraErro } : {}), ...(apagarCopias.length ? { apagarCopias } : {}) });
+      const r = await api<{ perfil: { nome: string; sobrenome: string | null; sexo: C.Sexo | null; nascimento: string | null; alturaCm: number | null; pesoKg: number | null }; copiasCorrigidas?: number; perfilTreino?: Treino }>(
+        "PATCH", "/api/account/perfil", { ...corpo, ...(eraErro.length ? { eraErro } : {}), ...(apagarCopias.length ? { apagarCopias } : {}), // #630 o que esta tela tinha: se já mudou em outro lugar, o servidor recusa a correção
+          ...(campos.length ? { de: Object.fromEntries(Object.keys(corpo).map((k) => [k, corpoDe(salvo)[k as keyof typeof corpo]])) } : {}) });
       onSalvo({ ...acc, name: r.perfil.nome, sobrenome: r.perfil.sobrenome, sexo: r.perfil.sexo, nascimento: r.perfil.nascimento, alturaCm: r.perfil.alturaCm, pesoKg: r.perfil.pesoKg });
       // o perfil de treino mudou no servidor: o valor errado não pode voltar num salvamento deste aparelho
-      const atualizou = r.perfilTreino && S.account ? await valerNoAparelho(S.account.id, campos, r.perfilTreino, r.correcoes) : true;
+      const atualizou = r.perfilTreino && S.account ? await valerNoAparelho(S.account.id, campos, r.perfilTreino) : true;
       if (!atualizou) setErro("Salvo. A tela não atualizou: recarregue o app antes de mudar o perfil de treino.");
       toast(!campos.length ? "Perfil salvo" : r.copiasCorrigidas ? "Perfil e histórico corrigidos" : "Perfil salvo. Não havia cópia para mudar");
     } catch (e) {

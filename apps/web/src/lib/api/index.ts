@@ -43,7 +43,7 @@ export class HttpError extends Error {
 
 export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
   if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) =>
-    serializarPerfil(conta, () => requisitar<T>(method, path, body, raw, conta)));
+    serializarPerfil(conta, body, () => requisitar<T>(method, path, body, raw, conta)));
   return requisitar<T>(method, path, body, raw, conta);
 }
 
@@ -171,10 +171,10 @@ export function enfileirar(method: string, path: string, body: unknown, conta = 
   queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
 }
 /** #622 Corrige o perfil que ainda espera na fila desta conta (o valor errado não volta quando o sinal voltar). */
-export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>, corpo: { correcoes?: number }) => void) {
+export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>) => void) {
   for (const q of queue) {
     const data = (q.body as { data?: Record<string, unknown> } | null)?.data;
-    if (data && escritaDePerfil(q.method, q.path) && contaNaFila(q) === conta) corrigir(data, q.body as { correcoes?: number });
+    if (data && escritaDePerfil(q.method, q.path) && contaNaFila(q) === conta) corrigir(data);
   }
   changed();
 }

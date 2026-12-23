@@ -1,6 +1,6 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
+import { CAMPO_DO_PERFIL, ROTAS_ADMIN_SEM_PASSKEY, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
 import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
@@ -8,7 +8,7 @@ import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { responderNaCaixa } from "./cerebro.ts";
-import { correcoesDaContaFeitas, EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
+import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
 import { exigirCotaConta, exigirCotaGlobal, inserirMidiaReservada, lerReserva, somarBytesR2, somarEscritaDoUpload } from "./limites.ts";
@@ -71,8 +71,7 @@ on("GET", "/api/state", async (req, env, _p, u) => {
   const today = date(url.searchParams.get("date"));
   const contaVersao = await versaoDaConta(env, u.id); // #114 lida ANTES dos dados: escrita no meio só gera uma recarga a mais, nunca perde mudança
   await closeStaleSessions(env, u.id);
-  const [correcoes, profile, gyms, week, dayPlan, hist, media, meas, personalizados] = await Promise.all([
-    correcoesDaContaFeitas(env, u.id), // #630 lido junto do perfil: a escrita que sair destes dados leva este número
+  const [profile, gyms, week, dayPlan, hist, media, meas, personalizados] = await Promise.all([
     rawProfile(env, u.id), listGyms(env, u.id), weekState(env, u.id, today), // #71 sem DEFAULTS: o app não pode ver level/minutos do padrão como resposta
     lerTreinoDoDia(env, u.id, today, today), // #121 o treino de hoje sai da semana (fonte única): o mesmo do Hoje, da Semana e do MCP
     // últimas sessões de cada exercício (para a dupla progressão sugerir a carga). #248 por exercício E por academia: o app escolhe
@@ -86,7 +85,7 @@ on("GET", "/api/state", async (req, env, _p, u) => {
   // Treino desatualizado: impressão do perfil na hora em que o treino foi gerado (o app compara com o perfil de hoje).
   const profileFp = dayPlan?.plan ? await planProfileFingerprint(env, u.id, dayPlan.createdAt) : null;
   return json({
-    contaVersao, correcoes, account: await account(env, u), onboarding: onboarding(u),
+    contaVersao, account: await account(env, u), onboarding: onboarding(u),
     profile: profile ?? {}, gyms, week, history, historyGym, historyRecent, media: media.results, measures: meas.results.reverse(), personalizados,
     features: { ai: !!env.AI, media: !!env.MEDIA },
     dayPlan: dayPlan?.plan ? { plan: dayPlan.plan, source: dayPlan.source, gym_id: dayPlan.gymId, created_at: dayPlan.createdAt, profileFp } : null, version: env.APP_VERSION,
@@ -106,6 +105,8 @@ const trocaRecente = async (env: Env, uid: string) => { const t = await ultimaTr
 on("PATCH", "/api/account", async (req, env, _p, u) => {
   const b = await readJson<Record<string, unknown>>(req, 4 * 1024);
   const st = oneOf(b.onboarding, "onboarding", ["pendente", "concluido"] as const);
+  // #630 não se volta atrás: o que os Primeiros passos gravam pendentes é rascunho, e conta concluída já tem histórico de verdade
+  if (st === "pendente" && u.onboardingDoneAt) throw new HttpError(409, "Os Primeiros passos já foram concluídos.");
   const at = st === "concluido" ? u.onboardingDoneAt ?? Date.now() : null;
   await env.DB.prepare("UPDATE user SET onboarding_done_at = ?2 WHERE id = ?1").bind(u.id, at).run();
   return json({ ok: true, account: { ...(await account(env, u)), onboardingDoneAt: at }, onboarding: st });
@@ -164,11 +165,19 @@ on("PUT", "/api/measurements/:date", async (req, env, p, u) => {
   return json({ ok: true });
 });
 
+/** #630 `de`: objeto com peso, altura e idade como o aparelho os tinha (número ou null). */
+function lerDe(v: unknown) {
+  if (v === undefined) return undefined;
+  if (!v || typeof v !== "object" || Array.isArray(v) || Object.values(CAMPO_DO_PERFIL).some((k) => { const x = (v as Record<string, unknown>)[k]; return x != null && !Number.isFinite(x); }))
+    throw new HttpError(400, "de inválido", undefined, undefined, false);
+  return v;
+}
+
 // O app manda o perfil inteiro (Perfil); a mesma validação do core vale para o Claude (ciclo_salvar_perfil).
 // #71: rascunho vale (campo vazio = não respondido) e o erro volta com texto humano.
 const profileBody = async (req: Request, env: Env, uid: string) => {
   const esperado = req.headers.get("X-Ciclo-Conta");
-  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown; correcoes?: unknown }>(req, 32 * 1024);
+  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown; de?: unknown }>(req, 32 * 1024);
   // O item offline leva a precondição no envelope, inclusive se uma aba com JS anterior esvaziar a fila.
   if ((esperado !== null && esperado !== uid) || (b.contaEsperada !== undefined && b.contaEsperada !== uid))
     throw new HttpError(409, "A conta mudou. Reabra o perfil.", "conta_mudou");
@@ -178,13 +187,13 @@ const profileBody = async (req: Request, env: Env, uid: string) => {
   // #622 "era um erro" nos Dados básicos: os campos cujo valor antigo estava errado (e qual era)
   const c = lerPedidoDeCorrecao({ eraErro: b.eraErro, valorErrado: b.valorErrado }, "perfil");
   if (!c.ok) throw new HttpError(400, c.erro, undefined, undefined, false);
-  // #630 quantas correções o aparelho conhecia; sem número válido, é app antigo
-  return { data: b.data, pedido: c.pedido, visto: typeof b.correcoes === "number" && Number.isInteger(b.correcoes) ? b.correcoes : null };
+  // #630 o que o aparelho tinha antes de mudar peso, altura e idade; sem isto é app antigo (só preenche campo vazio)
+  return { data: b.data, pedido: c.pedido, de: lerDe(b.de) };
 };
 const salvarPerfilDaTela = async (req: Request, env: Env, uid: string, modo: "replace" | "merge") => {
-  const { data, pedido, visto } = await profileBody(req, env, uid);
-  const r = await saveProfile(env, uid, data, modo, {}, true, pedido, undefined, visto);
-  return json({ ok: true, ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino, correcoes: await correcoesDaContaFeitas(env, uid) } : {}) });
+  const { data, pedido, de } = await profileBody(req, env, uid);
+  const r = await saveProfile(env, uid, data, modo, {}, true, pedido, undefined, { de, tela: true });
+  return json({ ok: true, ...(r.conflitos.length ? { conflitos: r.conflitos } : {}), ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) });
 };
 on("PUT", "/api/profile", async (req, env, _p, u) => salvarPerfilDaTela(req, env, u.id, "replace"));
 // #71 Primeiros passos: cada Continuar manda só os campos daquele passo; mescla no que já está salvo.

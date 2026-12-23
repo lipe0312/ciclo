@@ -1,7 +1,7 @@
 // #630 Sobras da correção "era um erro" e #635 idade antiga de menor só no histórico. Regras puras. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { correcoesDaConta, correcoesDoPerfil, correcoesDoRascunho, lerPedidoDeCorrecao, planoDeCorrecao, semValorAntigo } from "../src/index.ts";
+import { conferirCampos, correcoesDaConta, correcoesDoPerfil, lerPedidoDeCorrecao, planoDeCorrecao } from "../src/index.ts";
 import type { LinhaCopia, PedidoErro } from "../src/index.ts";
 
 const HOJE = "2026-12-23";
@@ -31,20 +31,39 @@ test("caminho longo no stepper cabe no pedido (mais de 60 valores)", () => {
   assert.equal(lerPedidoDeCorrecao({ eraErro: ["peso"], valorErrado: { peso: caminho } }, "perfil").ok, true);
 });
 
-test("Primeiros passos ainda pendentes: a resposta é rascunho e o valor novo vale nas versões já gravadas (item 1)", () => {
-  const ls = linhas("weightKg", [null, 200, 200]);
-  const p = planoDeCorrecao(ls, null, correcoesDoRascunho({ weightKg: 72 }), HOJE);
-  assert.deepEqual(aplica(ls, "weightKg", p), [null, 72, 72], "quem não tinha o campo não ganha");
-  assert.deepEqual(aplica(ls, "weightKg", planoDeCorrecao(ls, null, correcoesDoRascunho({}), HOJE)), [null, null, null], "sem o campo agora: sai das versões");
+const salvo = { weightKg: 72, heightCm: 170, age: 30, minutes: 45 };
+const conferir = (patch: Record<string, unknown>, de?: Record<string, unknown>, inteiro = false) => conferirCampos(patch, salvo, de, inteiro);
+
+test("campo que o salvo ainda tem como o aparelho conhecia é gravado; já igual ao novo também", () => {
+  assert.deepEqual(conferir({ weightKg: 80 }, { weightKg: 72 }), { patch: { weightKg: 80 }, conflitos: [] });
+  assert.deepEqual(conferir({ weightKg: 72 }, { weightKg: 68 }), { patch: { weightKg: 72 }, conflitos: [] });
+  assert.deepEqual(conferir({ weightKg: null }, { weightKg: 72 }), { patch: { weightKg: null }, conflitos: [] }, "apagar também");
 });
 
-test("escrita que não viu a última correção não mexe em peso, altura nem idade (item 3)", () => {
-  const atual = { weightKg: 72, age: 36, minutes: 45 };
-  const velho = { weightKg: 200, heightCm: 999, age: 36, minutes: 60 };
-  for (const visto of [null, 0]) assert.deepEqual(semValorAntigo(velho, atual, 1, visto), { weightKg: 72, age: 36, minutes: 60 });
-  assert.deepEqual(semValorAntigo(velho, atual, 1, 1), velho, "viu a correção: é edição de agora");
-  assert.deepEqual(semValorAntigo(velho, atual, 0, null), velho, "conta sem correção: nada muda");
-  assert.equal(semValorAntigo("lixo", atual, 1, null), "lixo");
+test("salvo diferente do conhecido: o campo não grava, o resto vale e o conflito diz os dois valores", () => {
+  const r = conferir({ weightKg: 80, heightCm: 171, minutes: 60 }, { weightKg: 200, heightCm: 170 });
+  assert.deepEqual(r, { patch: { heightCm: 171, minutes: 60 }, conflitos: [{ campo: "weightKg", digitado: 80, salvo: 72, de: 200 }] });
+});
+
+test("quem não mudou o campo não gera conflito, salvo em \"era um erro\"", () => {
+  const patch = { weightKg: 200, heightCm: 171 }, de = { weightKg: 200, heightCm: 170 };
+  assert.deepEqual(conferir(patch, de), { patch: { heightCm: 171 }, conflitos: [] });
+  assert.equal(conferirCampos(patch, salvo, de, false, ["weightKg"]).conflitos.length, 1);
+});
+
+test("sem `de` (app antigo): só preenche campo vazio; no perfil inteiro o salvo fica", () => {
+  assert.deepEqual(conferir({ weightKg: 200, minutes: 60 }, undefined, true).patch, { weightKg: 72, heightCm: 170, age: 30, minutes: 60 });
+  assert.deepEqual(conferir({ weightKg: 200 }).conflitos, [{ campo: "weightKg", digitado: 200, salvo: 72 }]);
+  assert.deepEqual(conferirCampos({ weightKg: 90, age: 40 }, { minutes: 45 }, undefined, true), { patch: { weightKg: 90, age: 40 }, conflitos: [] });
+  assert.deepEqual(conferirCampos({ weightKg: 90 }, null, undefined, false), { patch: { weightKg: 90 }, conflitos: [] });
+  assert.equal(conferirCampos("lixo", salvo, undefined, true).patch, "lixo");
+});
+
+test("idade de menor salva conta como vazia e nunca volta no conflito", () => {
+  assert.deepEqual(conferirCampos({ age: 30 }, { age: 16 }, undefined, false), { patch: { age: 30 }, conflitos: [] });
+  assert.doesNotMatch(JSON.stringify(conferirCampos({ age: 30 }, { age: 16 }, { age: 40 }, true)), /16/);
+  const eco = conferirCampos({ age: 30 }, { age: 31 }, { age: 16 }, false);
+  assert.deepEqual(eco.conflitos, [{ campo: "age", digitado: 30, salvo: 31, de: null }], "o `de` de menor não é devolvido");
 });
 
 test("#635 idade de menor antiga só no histórico: corrige direto, o valor é aceito e descartado", () => {

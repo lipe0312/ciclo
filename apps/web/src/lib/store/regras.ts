@@ -91,7 +91,8 @@ let profileSeq = 0;
 export function salvarPerfil(conta = S.account?.id ?? null) {
   // #185 A configuração e o progresso da Sua IA têm PATCHs próprios. O PUT mantém os valores do servidor.
   const { ia, iaGuia, ...data } = S.profile;
-  return send("PUT", "/api/profile", { data, correcoes: perfilSync.correcoes }, conta);
+  // #630 `de`: de onde esta escrita parte; a próxima parte do que ela mandou (a ordem das chaves importa)
+  return send("PUT", "/api/profile", { de: perfilSync.de, data: (perfilSync.de = data) }, conta);
 }
 /** Mudou o perfil: o treino já gerado NÃO se refaz sozinho; congela e fica "desatualizado" até o usuário regenerar. */
 export function profileChanged(sync = true) {

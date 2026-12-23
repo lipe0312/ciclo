@@ -28,7 +28,7 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | Chave | O que é |
 |---|---|
 | `formato`, `exportadoEm` | Versão do esquema e quando o arquivo foi gerado |
-| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`), quantas correções de erro foram feitas no perfil (`perfil_correcoes`) e datas |
+| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`) e datas |
 | `consent` | Cada aceite e revogação: `item` (documento), `acao`, `versao`, `hash` do texto, `controle`, data |
 | `profile` | Perfil de treino atual (`data`) |
 | `profile_history` | Versões do perfil de treino |
@@ -70,6 +70,7 @@ A decisão de cada tabela e coluna fica em `EXPORT_TABELAS` (`apps/worker/src/db
 | `invites.created_by`, `invites.used_by` | Identificador de conta |
 | `media.r2_key` | Caminho interno do arquivo |
 | `profile_history.id`, `set_log.id`, `consent.id`, `porcao_sombra.id`, `chave_ia_evento.id`, `chave_ia_chamada.id`, `admin_log.id`, `espelho_uso.id` | Número interno da linha |
+| `profile_history.rascunho` | Marca interna: versão gravada durante os Primeiros passos |
 
 A medição de uso não tem a coluna da conta: o app acha as linhas por um código calculado (HMAC), que não sai no arquivo. A contagem agregada, sem pessoa, não entra.
 

@@ -96,18 +96,30 @@ const numero = (v: unknown) => (typeof v === "number" ? v : null);
 const deMenor = (idade: number | null) => idade != null && idade < IDADE_MINIMA;
 const COPIADOS: readonly CampoCopiado[] = Object.values(CAMPO_DO_PERFIL);
 
-/** #630 Primeiros passos ainda pendentes: a resposta é rascunho (nada foi "verdade antes"). O valor de agora de peso, altura e idade
- *  vale em todas as versões que já tinham o campo; sem o campo, ele sai delas. */
-export const correcoesDoRascunho = (novo: Record<string, unknown>): Correcao[] =>
-  COPIADOS.map((campo) => ({ campo, para: numero(novo[campo]), todas: true }));
+/** #630 Campo que não foi gravado: a pessoa mudou `de` para `digitado`, mas o salvo já era outro (`salvo`). Sem `de`: app antigo. */
+export interface Conflito { campo: CampoCopiado; digitado: number | null; salvo: number | null; de?: number | null }
 
-/** #630 `correcoes`: quantas correções a conta já teve. `visto`: quantas o aparelho conhecia ao montar a escrita (null: app antigo).
- *  Quem não viu a última não mexe em peso, altura nem idade: fica o do servidor. O resto da escrita vale. */
-export function semValorAntigo(patch: unknown, atual: Record<string, unknown> | null | undefined, correcoes: number, visto: number | null): unknown {
-  if (!correcoes || (visto != null && visto >= correcoes) || obj(patch) !== patch) return patch;
+/** #630 Peso, altura e idade são escrita condicional, campo a campo: grava se o salvo ainda é o `de` (o que o aparelho ou o Claude
+ *  tinha antes de mudar) ou se já é o novo; o resto da escrita vale. Sem `de` (app antigo ou fila anterior) só preenche campo vazio.
+ *  Campo que a pessoa não mudou (`digitado` = `de`) não vira conflito, salvo em `sempre` ("era um erro", que mexe no histórico).
+ *  `inteiro`: PUT do perfil todo, em que campo ausente seria apagado. Idade de menor salva conta como vazia: nunca volta. */
+export function conferirCampos(patch: unknown, atual: Record<string, unknown> | null | undefined, de: unknown, inteiro: boolean, sempre: readonly CampoCopiado[] = []):
+  { patch: unknown; conflitos: Conflito[] } {
+  const conflitos: Conflito[] = [];
+  if (obj(patch) !== patch) return { patch, conflitos };
   const out: Record<string, unknown> = { ...obj(patch) };
-  for (const c of COPIADOS) { if (atual?.[c] != null) out[c] = atual[c]; else delete out[c]; }
-  return out;
+  for (const campo of COPIADOS) {
+    const bruto = numero(atual?.[campo]), salvo = campo === "age" && deMenor(bruto) ? null : bruto;
+    const digitado = out[campo] ?? null;
+    if (!tem(out, campo)) { if (inteiro && salvo !== null) out[campo] = salvo; continue; }
+    if (digitado === salvo || (digitado !== null && typeof digitado !== "number")) continue; // o tipo errado é da validação
+    const antes = de === undefined ? undefined : numero(obj(de)[campo]);
+    if (antes === undefined ? salvo === null : antes === salvo) continue;
+    delete out[campo];
+    if (inteiro && salvo !== null) out[campo] = salvo;
+    if (antes !== digitado || sempre.includes(campo)) conflitos.push({ campo, digitado, salvo, ...(antes === undefined ? {} : { de: campo === "age" && deMenor(antes) ? null : antes }) });
+  }
+  return { patch: out, conflitos };
 }
 
 /** Uma versão do perfil de treino no histórico (ordem cronológica), só com o que se corrige. `dia`: o de São Paulo. */
@@ -144,8 +156,8 @@ export function planoDeCorrecao(linhas: readonly LinhaCopia[], atual: Omit<Linha
     };
     let novoAtual: number | null | undefined;
     if (c.todas) {
-      linhas.forEach((_, i) => { if (valor(i) != null) troca(i, c.para); });
-      novoAtual = c.para;
+      linhas.forEach((_, i) => troca(i, null));
+      novoAtual = null;
     } else if (c.nascimento) {
       const { errado, certo } = c.nascimento;
       const idadeCerta = (dia: string) => (certo ? naFaixa("age", idade(certo, dia)) : null);

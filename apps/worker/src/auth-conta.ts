@@ -1296,7 +1296,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   on("PATCH", "/api/account/perfil", async (req, env, _p, u) => {
     if (u.role === "owner") exigirFaceIdAdmin(u); // #288 o nome da administração é o do controlador em #privacidade: Face ID por passkey
     // #622 `eraErro` (campos cujo valor antigo estava errado), `apagarCopias` e `valorErrado`: correção também nas cópias
-    const { confirmado, eraErro, apagarCopias, valorErrado, ...b } = await readJson<Record<string, unknown>>(req, 2 * 1024); // #565 `confirmado`: o "Sim, tenho N" da tela; nunca é gravado
+    const { confirmado, eraErro, apagarCopias, valorErrado, de, ...b } = await readJson<Record<string, unknown>>(req, 2 * 1024); // #565 `confirmado`: o "Sim, tenho N" da tela; nunca é gravado
     const so = perfilDoPapel(u.role, b); // #234 a conta de administração guarda só nome e sobrenome
     if (so) throw new HttpError(400, so);
     const hoje = hojeCadastro(Date.now()); // #204 dia de São Paulo
@@ -1307,7 +1307,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const r = validarPerfilConta(b, hoje);
     if (!r.ok) throw new HttpError(400, r.erros.join("; "));
     let correcao = {};
-    if (c.pedido.erro.length || c.pedido.apagar.length) correcao = await corrigirPerfilDaConta(env, u.id, r.valor, c.pedido, hoje);
+    if (c.pedido.erro.length || c.pedido.apagar.length) correcao = await corrigirPerfilDaConta(env, u.id, r.valor, c.pedido, hoje, de); // #630 `de`: o que a tela tinha
     else await gravarContaStmt(env, u.id, r.valor).run();
     return json({ ok: true, perfil: await perfilConta(env, u.id), ...correcao });
   });

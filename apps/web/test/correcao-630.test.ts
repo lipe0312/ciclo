@@ -1,5 +1,5 @@
 // #630 e #635 na tela (Preact + DOM mínimo): o rascunho inteiro vai depois da pergunta da idade, "era um erro?" nos Primeiros passos
-// de quem já concluiu, e as escritas do perfil levando quantas correções o aparelho conhecia. Dados fictícios.
+// de quem já concluiu, e peso, altura e idade levando o `de` de onde partiram, com a pergunta quando o salvo já é outro. Dados fictícios.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -20,8 +20,12 @@ let estado: Record<string, unknown> = {};
   const method = init.method ?? "GET";
   chamadas.push({ method, path: String(path), body: init.body ? JSON.parse(init.body) : null });
   if (String(path).startsWith("/api/state")) return Response.json(estado);
-  return Response.json({ ok: true, copiasCorrigidas: 1, correcoes: 3, perfilTreino: { weightKg: 72, heightCm: 170, age: 30 } });
+  const r = resposta(); resposta = ok;
+  return r;
 };
+const ok = () => Response.json({ ok: true, copiasCorrigidas: 1, perfilTreino: { weightKg: 72, heightCm: 170, age: 30 } });
+let resposta = ok;
+const conflita = (digitado: number, salvo: number, de?: number) => () => Response.json({ ok: true, conflitos: [{ campo: "weightKg", digitado, salvo, ...(de === undefined ? {} : { de }) }] });
 
 let M: any;
 before(async () => {
@@ -54,13 +58,15 @@ function abrir(passo: string) {
 }
 function sair() { M.render(null, raiz); raiz = undefined as unknown as No; }
 /** Conta nova (ou já concluída) com o estado vindo do servidor, como no boot. */
-async function boot(o: { onboarding?: string; profile?: Record<string, unknown>; correcoes?: number } = {}, limpar = true) {
+async function boot(o: { onboarding?: string; profile?: Record<string, unknown> } = {}, limpar = true) {
   if (raiz) sair();
   M.closeSheet(); await tick(40);
   if (limpar) { localStorage.clear(); M.queue.length = 0; }
-  estado = { account: CONTA, onboarding: o.onboarding ?? "pendente", profile: o.profile ?? {}, correcoes: o.correcoes ?? 0, gyms: [], week: {} };
+  estado = { account: CONTA, onboarding: o.onboarding ?? "pendente", profile: o.profile ?? {}, gyms: [], week: {} };
   M.perfilSync.pendente = false;
   M.idadePendente.presa = false; M.idadePendente.txt = ""; M.idadePendente.passos.clear();
+  resposta = ok;
+  M.S.account = null; // como num app que acabou de abrir
   await M.loadServer();
   chamadas.length = 0;
   folha = document.createElement("div") as unknown as No;
@@ -96,7 +102,7 @@ test("#630 quem já concluiu corrige o peso num passo: ao sair, \"Era um erro?\"
   assert.match(texto(folha), /Era um erro\?/);
   botao(folha, "Era um erro").click(); await tick(200);
   const p = patches().find((c) => c.body.eraErro)!;
-  assert.deepEqual(p.body, { data: { weightKg: 72 }, eraErro: ["peso"], valorErrado: { peso: [90, 200] } });
+  assert.deepEqual(p.body, { data: { weightKg: 72 }, eraErro: ["peso"], valorErrado: { peso: [90, 200] }, de: { weightKg: 72, heightCm: 170, age: 30 } });
 });
 
 test("#630 sem mudança, ou nos Primeiros passos pendentes, não há pergunta", async () => {
@@ -117,25 +123,116 @@ test("#630 Dados básicos: passou pelo valor certo no caminho, ele vai junto par
   assert.deepEqual(patches().at(-1)!.body.valorErrado, { peso: [90, 72, 71] });
 });
 
-test("#630 as escritas do perfil levam quantas correções o aparelho conhecia; corrigir aqui atualiza o número", async () => {
-  await boot({ onboarding: "concluido", profile: { weightKg: 90 }, correcoes: 2 });
-  await M.salvarPerfil();
-  assert.equal(chamadas.find((c) => c.method === "PUT")!.body.correcoes, 2);
-  chamadas.length = 0;
-  abrir("corpo"); await digitar("pp-heightCm", "170"); await tick(800);
-  assert.equal(patches()[0]!.body.correcoes, 2);
-  sair(); await tick(400);
-  M.perfilSync.pendente = true; // edição em curso: a releitura não troca o perfil nem o número dela
-  await M.valerNoAparelho(CONTA.id, ["peso"], { weightKg: 72, heightCm: 170, age: 30 }, 3);
-  assert.equal(M.perfilSync.correcoes, 3);
+const escritas = () => chamadas.filter((c) => (c.method === "PUT" || c.method === "PATCH") && c.path === "/api/profile");
+const de = (weightKg: number | null) => ({ weightKg, heightCm: null, age: null });
+/** Campo vazio pode vir ausente: o servidor lê como null. */
+const lidoDe = (d: Record<string, unknown>) => ({ ...de(null), ...d });
+const folhaDiz = () => texto(folha);
+
+test("#630 voltou ao peso de partida depois de salvar outro: ainda pergunta, pelo valor do meio", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 72 } });
+  M.perguntarAoSair({ weightKg: [72, 200, 72] });
+  await tick(300);
+  assert.match(folhaDiz(), /Antes de voltar ao que era, o peso chegou a ser salvo com outro valor/);
+  botao(folha, "Era um erro").click(); await tick(200);
+  assert.deepEqual(escritas().at(-1)!.body.valorErrado, { peso: [200] });
 });
 
-test("#630 rascunho e fila de antes da última correção não trazem o peso de volta para a tela nem para o envio", async () => {
+test("#630 o perfil leva o `de` lido; a escrita seguinte parte da anterior, e a recusada não conta", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
+  M.S.profile.weightKg = 91; await M.salvarPerfil();
+  M.S.profile.weightKg = 92; await M.salvarPerfil();
+  assert.deepEqual(escritas().map((c) => lidoDe(c.body.de)), [de(90), de(91)]);
+  M.rascunhoPP.gravar({ minutes: 50 }); // o rascunho no aparelho não ganha uma cópia do perfil inteiro
+  assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem("ciclo:pp-rascunho")!).de).sort(), ["age", "heightCm", "weightKg"]);
+  chamadas.length = 0;
+  resposta = () => Response.json({ error: "não deu" }, { status: 400 });
+  M.S.profile.weightKg = 93; await M.salvarPerfil().catch(() => {});
+  await M.salvarPerfil();
+  assert.deepEqual(escritas().map((c) => lidoDe(c.body.de)), [de(92), de(92)]);
+});
+
+test("#630 salvo diferente: a folha mostra os dois, o digitado fica no rascunho e \"Ficar\" não grava nada", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
+  resposta = conflita(80, 72, 90);
+  M.S.profile.weightKg = 80; await M.salvarPerfil(); await tick(400);
+  assert.match(folhaDiz(), /Você digitou 80 kg; o peso salvo é 72 kg\./);
+  assert.deepEqual(M.rascunhoPP.ler(), { weightKg: 80 });
+  chamadas.length = 0;
+  botao(folha, "Ficar com 72 kg").click(); await tick(50);
+  assert.deepEqual([M.S.profile.weightKg, M.rascunhoPP.ler(), escritas()], [72, {}, []]);
+});
+
+test("#630 \"Trocar\" grava partindo do salvo; fechar sem escolher faz a escrita seguinte perguntar de novo", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
+  resposta = conflita(81, 72, 90);
+  M.S.profile.weightKg = 81; await M.salvarPerfil(); await tick(400);
+  M.closeSheet(); await tick(40); chamadas.length = 0;
+  resposta = conflita(81, 72, 90);
+  await M.salvarPerfil(); await tick(400);
+  assert.deepEqual(lidoDe(escritas()[0]!.body.de), de(90), "o `de` antigo: o servidor recusa de novo");
+  chamadas.length = 0;
+  botao(folha, "Trocar para 81 kg").click(); await tick(50);
+  assert.deepEqual(escritas().map((c) => c.body), [{ data: { weightKg: 81 }, de: de(72) }]);
+  assert.deepEqual(M.rascunhoPP.ler(), {});
+});
+
+test("#630 recusa a app antigo (sem `de`) não gera pergunta", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
+  resposta = conflita(200, 72);
+  await M.salvarPerfil(); await tick(400);
+  assert.doesNotMatch(folhaDiz(), /Qual vale/);
+});
+
+test("#630 fila antiga ou velha não aparece na tela nem vira o `de`; a edição sem sinal legítima aparece", async () => {
   await boot();
   M.S.account = { ...CONTA };
-  M.rascunhoPP.gravar({ weightKg: 200, minutes: 60 });
-  M.queue.push({ method: "PUT", path: "/api/profile", conta: CONTA.id, body: { data: { weightKg: 200, daysTarget: 3 } } });
-  await boot({ onboarding: "concluido", profile: { weightKg: 72 }, correcoes: 1 }, false);
-  assert.deepEqual([M.S.profile.weightKg, M.S.profile.minutes, M.S.profile.daysTarget], [72, 60, 3]);
-  assert.deepEqual(M.rascunhoPP.ler(), { minutes: 60 });
+  const item = (data: Record<string, unknown>, antes?: Record<string, unknown>) => ({ method: "PUT", path: "/api/profile", conta: CONTA.id, body: { data, ...(antes ? { de: antes } : {}) } });
+  M.queue.push(item({ weightKg: 200, daysTarget: 3 }), item({ weightKg: 201 }, { weightKg: 90 }), item({ heightCm: 171 }, { heightCm: 170 }));
+  await boot({ onboarding: "concluido", profile: { weightKg: 72, heightCm: 170 } }, false);
+  assert.deepEqual([M.S.profile.weightKg, M.S.profile.heightCm, M.S.profile.daysTarget], [72, 171, 3]);
+  M.queue.length = 0;
+  await M.salvarPerfil();
+  assert.deepEqual(lidoDe(escritas()[0]!.body.de), { weightKg: 72, heightCm: 171, age: null });
+});
+
+test("#630 rascunho de antes da correção: aparece, pergunta e a escrita não passa por cima calada", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
+  M.rascunhoPP.gravar({ weightKg: 202, minutes: 60 });
+  await boot({ onboarding: "concluido", profile: { weightKg: 72 } }, false);
+  await tick(400);
+  assert.match(folhaDiz(), /Você digitou 202 kg; o peso salvo é 72 kg\./);
+  assert.equal(M.S.profile.weightKg, 202);
+  await M.salvarPerfil();
+  assert.deepEqual(lidoDe(escritas()[0]!.body.de), de(90));
+});
+
+test("#630 a folha fala certo da altura e da idade", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90, heightCm: 170 } });
+  resposta = () => Response.json({ ok: true, conflitos: [{ campo: "heightCm", digitado: 180, salvo: 171, de: 170 }] });
+  M.S.profile.heightCm = 180; await M.salvarPerfil(); await tick(400);
+  assert.match(folhaDiz(), /Você digitou 180 cm; a altura salva é 171 cm\. Mudou em outro lugar\./);
+});
+
+test("#630 o `de` de cada escrita leva só os três campos, também na fila sem internet", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90, heightCm: 170, age: 30, minutes: 45 } });
+  M.S.profile.weightKg = 91; await M.salvarPerfil();
+  const antes = globalThis.fetch;
+  (globalThis as any).fetch = async () => { throw new TypeError("sem rede"); };
+  M.queue.push({ method: "POST", path: "/api/food", body: {}, conta: CONTA.id }); // faz o flush falhar antes do envio
+  try { M.S.profile.weightKg = 92; await M.salvarPerfil(); } finally { (globalThis as any).fetch = antes; }
+  chamadas.length = 0;
+  await M.salvarPerfil(); // voltou o sinal: a fila sai pelo mesmo caminho
+  assert.deepEqual(escritas()[0]!.body.de, { weightKg: 91, heightCm: 170, age: 30 });
+  M.queue.length = 0;
+});
+
+test("#630 depois de um conflito não vem \"Era um erro?\" sobre o que outro aparelho mudou", async () => {
+  await boot({ onboarding: "concluido", profile: { weightKg: 90 } });
+  abrir("corpo");
+  resposta = conflita(80, 72, 90);
+  await digitar("pp-weightKg", "80"); await tick(1200);
+  botao(folha, "Ficar com 72 kg").click(); await tick(100);
+  sair(); await tick(400);
+  assert.doesNotMatch(folhaDiz(), /Era um erro/);
 });

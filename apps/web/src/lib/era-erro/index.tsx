@@ -9,7 +9,8 @@ import { SheetHead, closeSheet, openSheet } from "../folha/index.tsx";
 import { Seg, toast } from "../ui/index.tsx";
 import { Botao } from "../ui/botao.tsx";
 
-export type Pergunta = { campo: C.CampoErro; tipo: "erro" | "apagar"; nome?: string };
+/** `voltou` (#630): o valor de agora é o de antes; o erro é o que chegou a ser salvo no meio. */
+export type Pergunta = { campo: C.CampoErro; tipo: "erro" | "apagar"; nome?: string; voltou?: boolean };
 export type Resposta = { eraErro: C.CampoErro[]; apagarCopias: C.CampoErro[] };
 /** O perfil de treino como ficou no servidor depois da correção. */
 export type Treino = Record<C.CampoCopiado, number | null>;
@@ -29,7 +30,9 @@ function Perguntas({ itens, salvo, erro, responder }: { itens: Pergunta[]; salvo
   const mudou = itens.filter((i) => i.tipo === "erro"), apagou = itens.filter((i) => i.tipo === "apagar"), um = itens.length === 1 ? itens[0]! : null;
   return <div class="stack">
     <SheetHead kicker="Perfil" title={mudou.length ? "Era um erro?" : "Apagar as cópias?"} />
-    {!!mudou.length && <p class="small">Você mudou {lista(mudou)}{salvo ? ", e o valor novo já está salvo" : ""}. Se o valor de antes estava errado, ele também muda no perfil de treino e nos registros antigos, desde que foi digitado{salvo ? " (e no cadastro, se for o mesmo)" : ""}. Se mudou de verdade, eles ficam como estão.</p>}
+    {!!mudou.length && <p class="small">{mudou.every((i) => i.voltou)
+      ? <>Antes de voltar ao que era, {lista(mudou)} chegou a ser salvo com outro valor. Se foi engano, esse valor sai dos registros antigos. Se era de verdade, ele fica.</>
+      : <>Você mudou {lista(mudou)}{salvo ? ", e o valor novo já está salvo" : ""}. Se o valor de antes estava errado, ele também muda no perfil de treino e nos registros antigos, desde que foi digitado{salvo ? " (e no cadastro, se for o mesmo)" : ""}. Se mudou de verdade, eles ficam como estão.</>}</p>}
     {!!apagou.length && <p class="small">Você está apagando {lista(apagou)}. Há cópias no perfil de treino e nos registros antigos.</p>}
     <p class="small sub">Isso não pode ser desfeito. {salvo ? "Fechar deixa os registros antigos como estão." : "Fechar não salva nada."}</p>
     {erro && <p class="small" role="alert" style="color:var(--warn)">{erro}</p>}
@@ -50,13 +53,12 @@ export async function esvaziarPerfil() {
   await flush().catch(() => {});
 }
 
-/** Depois do 200: o valor certo vale neste aparelho (memória, fila e rascunho) e a tela relê o servidor. `false`: a releitura falhou.
- *  `correcoes` (#630): o número que o servidor passou a ter; sem ele as próximas escritas daqui não mexeriam no peso. */
-export async function valerNoAparelho(conta: string, campos: C.CampoErro[], treino: Treino, correcoes?: number): Promise<boolean> {
-  perfilSync.correcoes = correcoes ?? perfilSync.correcoes;
+/** Depois do 200: o valor certo vale neste aparelho (memória, fila e rascunho) e a tela relê o servidor. `false`: a releitura falhou. */
+export async function valerNoAparelho(conta: string, campos: C.CampoErro[], treino: Treino): Promise<boolean> {
   const chaves = campos.map((c) => C.CAMPO_DO_PERFIL[c]);
   const perfil = S.profile as unknown as Record<string, unknown>;
   for (const k of chaves) { perfil[k] = treino[k]; rascunhoPP.remover(k); }
+  perfilSync.de = { ...perfilSync.de, ...Object.fromEntries(chaves.map((k) => [k, treino[k]])) }; // #630
   corrigirFilaDePerfil(conta, (data) => {
     for (const k of chaves) if (k in data) { if (treino[k] == null) delete data[k]; else data[k] = treino[k]; }
   });
@@ -69,11 +71,13 @@ export function perguntarAoSair(passos: Partial<Record<C.CampoCopiado, number[]>
   const conta = S.account?.id, perfil = S.profile as unknown as Record<string, number | null>;
   const itens = C.CAMPOS_ERRO.flatMap((campo) => {
     const k = C.CAMPO_DO_PERFIL[campo], p = passos[k] ?? [], para = perfil[k];
-    if (!p.length || para == null || para === p[0]) return [];
+    const de = p.findIndex((v) => v !== para);
+    if (para == null || de < 0) return []; // nada além do valor de agora foi salvo
     let fim = p.length;
     while (p[fim - 1] === para) fim--; // a chegada não é passagem
-    // #630 o 1º é o errado; passar pelo valor certo no caminho também conta, senão o trecho pararia nele
-    return [{ campo, tipo: "erro" as const, nome: campo === "nascimento" ? "a idade" : C.NOME_DO_CAMPO[campo], para, errado: [...new Set(p.slice(0, fim))].slice(0, 500) }];
+    // #630 o 1º é o errado (mesmo que a pessoa tenha voltado ao valor de partida); passar pelo certo no meio também conta, senão o
+    // trecho pararia nele
+    return [{ campo, tipo: "erro" as const, nome: campo === "nascimento" ? "a idade" : C.NOME_DO_CAMPO[campo], voltou: p[0] === para, para, errado: [...new Set(p.slice(de, fim))].slice(0, 500) }];
   });
   if (!SERVER || !conta || !itens.length) return;
   const abrir = (erro?: string) => openSheet(() => <Perguntas itens={itens} salvo erro={erro} responder={(r) => void responder(r)} />);
@@ -83,12 +87,13 @@ export function perguntarAoSair(passos: Partial<Record<C.CampoCopiado, number[]>
     if (!sim.length) return;
     try {
       await esvaziarPerfil();
-      const x = await api<{ copiasCorrigidas: number; perfilTreino: Treino; correcoes?: number }>("PATCH", "/api/profile", {
+      const x = await api<{ copiasCorrigidas: number; perfilTreino: Treino; conflitos?: C.Conflito[] }>("PATCH", "/api/profile", {
         data: Object.fromEntries(sim.map((i) => [C.CAMPO_DO_PERFIL[i.campo], i.para])),
-        eraErro: r.eraErro, valorErrado: Object.fromEntries(sim.map((i) => [i.campo, i.errado])),
+        eraErro: r.eraErro, valorErrado: Object.fromEntries(sim.map((i) => [i.campo, i.errado])), de: perfilSync.de,
       });
-      const atualizou = await valerNoAparelho(conta, r.eraErro, x.perfilTreino, x.correcoes);
-      toast(!atualizou ? "Salvo. A tela não atualizou: recarregue o app" : x.copiasCorrigidas ? "Registros antigos corrigidos" : "Não havia registro antigo para mudar");
+      // #630 o que o servidor não gravou não foi corrigido: a folha do conflito pergunta, e nada aqui diz "corrigidos"
+      const atualizou = await valerNoAparelho(conta, r.eraErro.filter((c) => !x.conflitos?.some((k) => k.campo === C.CAMPO_DO_PERFIL[c])), x.perfilTreino);
+      if (!x.conflitos) toast(!atualizou ? "Salvo. A tela não atualizou: recarregue o app" : x.copiasCorrigidas ? "Registros antigos corrigidos" : "Não havia registro antigo para mudar");
     } catch (e) {
       abrir(e instanceof HttpError ? e.message : "Sem conexão: os registros antigos não mudaram.");
     }

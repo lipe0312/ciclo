@@ -92,9 +92,13 @@ export function salvarPasso(passo: string): Promise<void> {
   const enviado = JSON.stringify(rascunhoPP.ler());
   for (const [k, v] of Object.entries(visita)) if (typeof tudo[k] === "number") v.push(tudo[k]);
   salvo = "salvando"; commit();
-  return send("PATCH", "/api/profile", { data: tudo, correcoes: perfilSync.correcoes }).then(() => {
+  const de = perfilSync.de;
+  perfilSync.de = { ...de, ...tudo };
+  return send<{ conflitos?: C.Conflito[] }>("PATCH", "/api/profile", { data: tudo, de }).then((r) => {
     const offline = queue.length > 0;
-    if (!offline && JSON.stringify(rascunhoPP.ler()) === enviado) rascunhoPP.limpar(); // o servidor já tem tudo o que estava no aparelho
+    for (const c of r?.conflitos ?? []) visita[c.campo] &&= []; // #630 quem pergunta é a folha do conflito
+    // o servidor já tem tudo o que estava no aparelho (#630 menos o que ele recusou: fica até a pessoa decidir)
+    if (!offline && !r?.conflitos && JSON.stringify(rascunhoPP.ler()) === enviado) rascunhoPP.limpar();
     salvo = offline ? "aparelho" : "salvo"; commit();
   }).catch(() => { salvo = ""; commit(); }); // erro HTTP: o toast já mostrou o texto humano; o rascunho segue no aparelho
 }
@@ -395,11 +399,11 @@ async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) 
     if (SERVER) {
       clearTimeout(timer); pendente = null;
       const respostas = C.PASSOS_PP.reduce((a, id) => ({ ...a, ...C.patchDoPasso(id, S.profile) }), {} as Record<string, unknown>);
-      await api("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta }, correcoes: perfilSync.correcoes });
+      const salvo = await api<{ conflitos?: unknown }>("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta }, de: perfilSync.de });
       for (const g of S.gyms.slice(0, 2)) await api("PUT", `/api/gyms/${encodeURIComponent(g.id)}`, { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
       await api("PUT", `/api/day-plan/${today}`, { plan, gymId: S.gyms.length ? S.ui.gymId : undefined, source: "core" }); // #79 sem academia: gymId null
       await api("PATCH", "/api/account", { onboarding: "concluido" });
-      rascunhoPP.limpar();
+      if (!salvo.conflitos) rascunhoPP.limpar(); // #630
       // a casca já carregou a semana no boot (sem perfil → "sem semana"); sem recarregar aqui o Hoje abria vazio até o F5
       await garantirSemana(true);
     }
