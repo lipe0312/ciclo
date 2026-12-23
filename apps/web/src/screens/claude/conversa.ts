@@ -84,13 +84,15 @@ export async function enviar(e: Envio): Promise<void> {
 }
 
 /** #89 Resposta com a chave: o servidor responde a mensagem guardada (`mensagemId` = a que falhou, no "Tentar de novo"; sem ele, a última). */
-async function responder(provedor: C.ProvedorIa | null, mensagemId: string | null): Promise<void> {
+async function responder(provedor: C.ProvedorIa | null, mensagemId: string | null, pediu = false): Promise<void> {
   const conversaId = chat.conversaId;
   chat.pensando = true; mudou();
   try {
     if (!SERVER) { chat.msgs.push(msg("ia", DEMO.texto, { propostas: [{ ...DEMO.proposta, id: uid(), criadoEm: Date.now() }] })); return; }
     if (!chat.conversaId || !provedor) { chat.msgs.push(msg("aviso", "Não deu para guardar a mensagem: tente de novo.")); return; }
-    const r = await api<{ mensagem: { papel: Papel; texto: string }; propostas: PropostaChat[] }>("POST", "/api/chat/responder", { conversaId, provedor, ...(mensagemId ? { mensagemId } : {}) });
+    const r = await api<{ mensagem: { papel: Papel; texto: string }; propostas: PropostaChat[]; motivo?: string }>("POST", "/api/chat/responder", { conversaId, provedor, ...(mensagemId ? { mensagemId } : {}) });
+    // #625 falta a autorização: pede agora; aceitou, a mesma mensagem é respondida (recusou, fica o aviso com "Tentar de novo")
+    if (!pediu && r.motivo === "sem_autorizacao" && (await import("../../lib/autorizacao/aviso.tsx").then((m) => m.garantirEnvio("ia_propria"))) === "ok") return await responder(provedor, mensagemId, true);
     // o provedor falhou: o servidor devolve 200 com papel "aviso" (e guardou o aviso); vira "Tentar de novo" daquela mensagem
     if (r.mensagem.papel === "aviso" && mensagemId) {
       if (chat.conversaId === conversaId) chat.msgs.push(msg("aviso", r.mensagem.texto, { tentar: true, refazer: mensagemId }));

@@ -1,5 +1,6 @@
 // Mapa do lugar: Leaflet + OpenStreetMap (ADR-0010). Carregado sob demanda (fora do JS inicial). Toque no mapa marca o ponto;
 // "usar minha localização" só pede permissão no toque; a busca de endereço passa pelo Worker (Nominatim, 1 req/s).
+// #625 Sem a autorização (transferencia_osm), nada é pedido ao OpenStreetMap: nem bloco do mapa, nem busca, nem o link para o site.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { S } from "../../lib/store/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
@@ -10,6 +11,7 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
+import { PedidoEnvio, useEnvio } from "../../lib/autorizacao/aviso.tsx";
 
 export interface Ponto { lat: number; lng: number }
 /** Posição inicial: o ponto do lugar; senão o de algum lugar já marcado; senão o Brasil inteiro. */
@@ -20,8 +22,25 @@ const centroPadrao = (p: Ponto | null): { c: Ponto; z: number } => {
 };
 export const linkMapa = (p: Ponto) => `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`;
 
+/** "Agora não" vale até a pessoa pedir o mapa de novo (ou recarregar o app). */
+let recusou = false;
+/** #625 No lugar do mapa enquanto ele não pode carregar: o pedido, o "Ver o mapa" de quem disse agora não, ou o desligado. */
+function SemMapa({ s }: { s: ReturnType<typeof useEnvio> }) {
+  const [fechado, setFechado] = useState(recusou);
+  if (s === undefined) return <p class="small sub lug-status" role="status">Conferindo o mapa…</p>;
+  if (s?.estado !== "sem_aceite") return <div class="lug-sem-mapa"><Dica estado="info" texto>O mapa está desligado por enquanto. Dá para salvar o lugar sem ele.</Dica></div>;
+  if (fechado) return <div class="lug-sem-mapa"><p class="small sub">Mapa não autorizado. O lugar funciona sem ele.</p>
+    <Botao onClick={() => { recusou = false; setFechado(false); }}>Ver o mapa</Botao></div>;
+  return <div class="lug-sem-mapa"><PedidoEnvio aviso={s.aviso} solto onRecusar={() => { recusou = true; setFechado(true); }} /></div>;
+}
+
 /** O mapa em si. `onPick` ausente = só mostra. `foco` (muda a cada busca/localização) leva o mapa até o ponto. */
-export function Mapa({ ponto, onPick, foco, rotulo }: { ponto: Ponto | null; onPick?: (p: Ponto) => void; foco?: { n: number } | null; rotulo: string }) {
+export function Mapa(p: PropsMapa) {
+  const s = useEnvio("mapa");
+  return s?.estado === "ok" ? <MapaOsm {...p} /> : <SemMapa s={s} />;
+}
+type PropsMapa = { ponto: Ponto | null; onPick?: (p: Ponto) => void; foco?: { n: number } | null; rotulo: string };
+function MapaOsm({ ponto, onPick, foco, rotulo }: PropsMapa) {
   const el = useRef<HTMLDivElement>(null);
   const st = useRef<{ map: any; pin: any; L: any } | null>(null);
   const pick = useRef(onPick); pick.current = onPick;
@@ -66,13 +85,14 @@ export function Mapa({ ponto, onPick, foco, rotulo }: { ponto: Ponto | null; onP
 export function SeletorDeLocal({ ponto, endereco, onChange }: { ponto: Ponto | null; endereco: string; onChange: (p: Ponto | null, endereco: string) => void }) {
   const [q, setQ] = useState(""), [achados, setAchados] = useState<{ label: string; lat: number; lng: number }[] | null>(null);
   const [ocupado, setOcupado] = useState(false), [foco, setFoco] = useState({ n: 0 });
+  const comMapa = useEnvio("mapa")?.estado === "ok";
   const ir = (p: Ponto, end?: string) => { onChange(p, end ?? endereco); setFoco((f) => ({ n: f.n + 1 })); };
 
   const buscar = async (e: Event) => {
     e.preventDefault();
     const t = q.trim();
     if (t.length < 3) return toast("Digite ao menos 3 letras");
-    if (!SERVER) return toast("A busca de endereço precisa do app conectado. Toque no mapa para marcar.");
+    if (!SERVER) return toast("A busca de endereço precisa do app conectado.");
     setOcupado(true);
     try { setAchados((await api<{ results: { label: string; lat: number; lng: number }[] }>("GET", `/api/geocode?q=${encodeURIComponent(t)}`)).results); }
     catch (err: any) { toast(textoDoErro(err, "Busca indisponível; toque no mapa para marcar"), "erro"); setAchados(null); }
@@ -83,18 +103,18 @@ export function SeletorDeLocal({ ponto, endereco, onChange }: { ponto: Ponto | n
     setOcupado(true);
     // só aqui, no toque, o navegador pede a permissão
     navigator.geolocation.getCurrentPosition(
-      (pos) => { setOcupado(false); ir({ lat: pos.coords.latitude, lng: pos.coords.longitude }); toast("Ponto marcado onde você está. Ajuste tocando no mapa."); },
-      (err) => { setOcupado(false); toast(err.code === 1 ? "Sem permissão de localização. Busque o endereço ou toque no mapa." : "Não consegui pegar sua localização. Busque o endereço ou toque no mapa.", "erro"); },
+      (pos) => { setOcupado(false); ir({ lat: pos.coords.latitude, lng: pos.coords.longitude }); toast(comMapa ? "Ponto marcado onde você está. Ajuste tocando no mapa." : "Ponto marcado onde você está."); },
+      (err) => { setOcupado(false); toast(err.code === 1 ? "Sem permissão de localização. Escreva o endereço." : "Não consegui pegar sua localização. Escreva o endereço.", "erro"); },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   };
 
   return <div class="lug-local">
-    <form class="lug-busca" onSubmit={buscar} role="search">
+    {comMapa && <form class="lug-busca" onSubmit={buscar} role="search">
       <label class="sr" for="lug-q">Buscar endereço</label>
       <input id="lug-q" class="input" type="search" value={q} maxLength={120} placeholder="Rua, número, cidade" autocomplete="street-address" onInput={(e) => setQ(e.currentTarget.value)} />
       <Botao type="submit" disabled={ocupado}><Icon id="search" />Buscar</Botao>
-    </form>
-    {achados && (achados.length
+    </form>}
+    {comMapa && achados && (achados.length
       ? <Cartao tag="nav" cls="linhas lug-achados" aria-label="Resultados da busca">{achados.map((r, i) => <Linha key={i} icone="gym" titulo={r.label} onClick={() => { ir({ lat: r.lat, lng: r.lng }, r.label.slice(0, 160)); setAchados(null); }} />)}</Cartao>
       : <p class="small sub lug-status">Nada encontrado. Tente com a cidade ou toque no mapa.</p>)}
     <div class="row wrapx" style="gap:8px;margin:10px 0 0"><Botao disabled={ocupado} onClick={minhaLocalizacao}><Icon id="target" />Usar minha localização</Botao>
@@ -102,6 +122,6 @@ export function SeletorDeLocal({ ponto, endereco, onChange }: { ponto: Ponto | n
     <div class="lug-end"><label class="f" for="lug-end">Endereço (opcional)</label>
       <input id="lug-end" class="input" value={endereco} maxLength={160} placeholder="Como aparece na lista" onInput={(e) => onChange(ponto, e.currentTarget.value)} /></div>
     <Mapa ponto={ponto} onPick={(p) => onChange(p, endereco)} foco={foco} rotulo="Mapa: toque para marcar onde fica o lugar" />
-    <p class="small sub lug-status" aria-live="polite">{ponto ? `Ponto marcado (${ponto.lat.toFixed(4)}, ${ponto.lng.toFixed(4)}). Toque em outro lugar do mapa para mover.` : "Toque no mapa para marcar o ponto."}</p>
+    <p class="small sub lug-status" aria-live="polite">{ponto ? `Ponto marcado (${ponto.lat.toFixed(4)}, ${ponto.lng.toFixed(4)}).${comMapa ? " Toque em outro lugar do mapa para mover." : ""}` : comMapa ? "Toque no mapa para marcar o ponto." : "Sem ponto marcado. O endereço escrito já basta."}</p>
   </div>;
 }

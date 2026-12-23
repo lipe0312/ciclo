@@ -85,3 +85,5 @@
 .lug-refazer-a{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
 .lug-refazer-a .botao{flex:1 1 0;min-width:0;white-space:nowrap}
 @media (max-width:520px){.lug-refazer-a{flex-direction:column}.lug-refazer-a .botao{flex:none;width:100%}}
+/* #625 no lugar do mapa enquanto ele não pode carregar */
+.lug-sem-mapa{display:grid;gap:var(--sp-2);justify-items:start;margin:var(--sp-2) 0}

@@ -3,6 +3,7 @@
 //   2) reconhecimento de voz do navegador (Chrome/Edge/Safari, só em https ou localhost);
 //   3) mensagem clara ("use o microfone do teclado").
 // A escolha é uma função pura do core (`pickVoiceEngine`); aqui só detectamos o ambiente e falamos com o navegador.
+// #625 O áudio sai do aparelho nos dois motores: antes de gravar, a autorização é conferida (e pedida); sem ela, nada é captado.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { pickVoiceEngine, voiceHelp } from "@ciclo/core";
 import { aoFalharTranscricao, memoriaDoServidor } from "./mensagem.ts";
@@ -92,6 +93,17 @@ function ouvirNavegador({ onText, onState }: Cb): Sessao {
   return { stop: () => { try { r.stop(); } catch { /* já parou */ } } };
 }
 
+const SEM_DITADO = {
+  recusado: "Tudo bem, nada foi captado. Use o microfone do teclado ou escreva.",
+  desligado: "O ditado está desligado por enquanto. Use o microfone do teclado ou escreva.",
+  sem_conexao: "Sem conexão para conferir a autorização do ditado. Use o microfone do teclado ou escreva.",
+};
+/** #625 null = pode gravar; senão, a frase para a tela. */
+async function semAutorizacao(): Promise<string | null> {
+  const r = await import("../autorizacao/aviso.tsx").then((m) => m.garantirEnvio("voz")).catch(() => "sem_conexao" as const);
+  return r === "ok" ? null : SEM_DITADO[r];
+}
+
 /** Botão de microfone: acrescenta o texto ditado ao valor atual via `onChange`.
  *  `grande`: botão de 72 px com estado e motor escritos (tela Comida). `onStatus` recebe a mensagem de estado. */
 export function Mic({ value, onChange, label, onStatus, grande = false }: { value: string; onChange: (v: string) => void; label: string; onStatus?: (s: string) => void; grande?: boolean }) {
@@ -119,6 +131,9 @@ export function Mic({ value, onChange, label, onStatus, grande = false }: { valu
     const base = value ? value + " " : "";
     const cb: Cb = { onText: (t) => onChange(base + t), onState: set };
     sessao.current = { stop() {} }; // trava duplo toque enquanto pede permissão
+    const nao = await semAutorizacao(); // #625
+    if (!vivo.current) return;
+    if (nao) { sessao.current = null; return set("erro", nao); }
     sessao.current = pick.engine === "whisper" ? await gravarWhisper(cb) : ouvirNavegador(cb);
   }
   const rotuloMotor = motorAtual().label;

@@ -1,0 +1,11 @@
+/* #625 pedido de autorização: texto corrido e dois botões de mesma largura (≥ 44 px pelo Botao), sem estourar em 390 */
+.aut{display:grid;gap:var(--sp-2);text-align:left}
+.aut p,.aut dl,.aut dd,.aut ul{margin:0}
+.aut ul{padding-left:var(--sp-4)}
+.aut dt{font-size:13px;font-weight:600;color:var(--sub);margin-top:var(--sp-2)}
+.aut li,.aut dd{overflow-wrap:anywhere}
+.aut-b{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.aut-b>*{flex:1 1 140px;min-height:var(--alvo)}
+.aut-e{color:var(--st-atencao,var(--warn));font-weight:600}
+.aut-dlg{width:min(480px,calc(100vw - var(--sp-4)));max-height:calc(100dvh - var(--sp-5));overflow:auto;margin:auto;padding:var(--sp-4);border:1px solid var(--borda);border-radius:var(--r);background:var(--sup);color:var(--txt)}
+.aut-dlg::backdrop{background:rgba(0,0,0,.6)}

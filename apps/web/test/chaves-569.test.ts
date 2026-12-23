@@ -93,6 +93,7 @@ test("cadastrar: o campo renderiza como password sem valor controlado e é esvaz
     const form = r.todos().find((e) => e.localName === "form")!;
     form.dispatch(form.ouvintes.submit ? "submit" : "Submit"); // o DOM mínimo não tem `onsubmit`: o Preact registra como "Submit"
     await ate(() => chamadas.some((c) => c === "POST /api/account/chaves"));
+    await ate(() => chamadas.includes("GET /api/account/chaves")); // #625 a releitura da lista usa esta resposta, não a do próximo teste
     assert.equal(campo.value, "", "esvaziado logo depois de lido");
     assert.ok(corpos.some((b) => b.includes(FICT)), "a chave seguiu no corpo do POST");
     assert.ok(!texto(r).includes(FICT) && !r.todos().some((e) => Object.values(e.attrs).some((v) => v.includes(FICT))), "a chave não está em nenhum texto nem atributo da tela");
