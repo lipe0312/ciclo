@@ -8,6 +8,7 @@ import type { Schema } from "@ciclo/core";
 import type { CompactItem, Mode, MuscleId } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { validarPatchGerador } from "./gerador.ts";
+import { barrarPerfilDeMenor } from "./conta-revisao.ts";
 import { EMPTY_MSG, buildDayInput, closeStaleSessions, countGyms, getProfile, hitRateLimit, listGyms, previaDaCorrecaoDoPerfil, saveProfile, sessoesDeCarga, upsertPain, weekState } from "./db.ts";
 import { cargasPorLocal, faixasDoDia, linhaCarga } from "./carga-sugerida.ts";
 import { HttpError, date, id, int, json, num, oneOf, str } from "./http.ts";
@@ -51,6 +52,7 @@ const CONFIRA_NASCIMENTO = "A data de nascimento não muda por aqui: confira em 
 async function atualizarPerfil(a: Args, env: Env, uid: string, conexao?: string): Promise<unknown> {
   // o tipo de prévia é o das correções (o banco limita os tipos); `so` diz a ferramenta e a conexão
   const so = `perfil:${conexao ?? ""}`;
+  await barrarPerfilDeMenor(env, uid, a.perfil); // #565 antes da prévia e da correção "era um erro"
   if (a.confirmar != null) return confirmar<PayloadPerfil, unknown>(env, uid, "treino_corrigir", a.confirmar, (p) => gravarPerfil(p.args, env, uid, p.assinatura), undefined, so);
   if (a.perfil === undefined) throw new HttpError(400, "perfil: obrigatório");
   validarPatchGerador(a.perfil, false); // #105 campos do gerador conferidos com http.ts antes de salvar
@@ -134,7 +136,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "ciclo_perfil_atualizar", aliases: ["ciclo_salvar_perfil"],
-    description: "Atualiza (patch, o mesmo do PATCH /api/profile) o perfil de treino da conta, para fazer os Primeiros passos conversando. Mande só o que o usuário disse. Campos: goal{id,statement,horizonWeeks 8|12|16}, subPriorities (até 3 IDs de subdivisão, em ordem; ex.: ombro_lat, biceps, triceps_longa), level 0-3, sex m|f|n (n = prefere não dizer), age, heightCm, weightKg, bodyType, daysUsual[seg..dom], daysTarget 1-7, minutes 20-180, weekStart seg..dom, hour, prefs{músculo:livre|maquina|cabo|tanto_faz}, pinned{músculo:idExercício}, avoid[idExercício], remembered[{exerciseId,kg,reps,confidence}], dynamics, diet{mode zero|leve|detalhado}, autonomy, tone, equipamentos[idAparelho] (o que tem sem academia; [] = só peso corporal). Valida tudo; qualquer erro recusa e nada é salvo. O app mostra 'preenchido pelo Claude — confira'. `perfil` é obrigatório, menos em confirmar. Com eraErro nada é gravado: volta a prévia (errado, certo, quantas cópias; não dá para desfazer) com um token de 15 min; só com o sim chame de novo com confirmar:<token>.",
+    description: "Atualiza (patch, o mesmo do PATCH /api/profile) o perfil de treino da conta, para fazer os Primeiros passos conversando. Mande só o que o usuário disse. Campos: goal{id,statement,horizonWeeks 8|12|16}, subPriorities (até 3 IDs de subdivisão, em ordem; ex.: ombro_lat, biceps, triceps_longa), level 0-3, sex m|f|n (n = prefere não dizer), age, heightCm, weightKg, bodyType, daysUsual[seg..dom], daysTarget 1-7, minutes 20-180, weekStart seg..dom, hour, prefs{músculo:livre|maquina|cabo|tanto_faz}, pinned{músculo:idExercício}, avoid[idExercício], remembered[{exerciseId,kg,reps,confidence}], dynamics, diet{mode zero|leve|detalhado}, autonomy, tone, equipamentos[idAparelho] (o que tem sem academia; [] = só peso corporal). Valida tudo; qualquer erro recusa e nada é salvo. age abaixo de 18 trava a conta para revisão: confirme com a pessoa antes de mandar. O app mostra 'preenchido pelo Claude — confira'. `perfil` é obrigatório, menos em confirmar. Com eraErro nada é gravado: volta a prévia (errado, certo, quantas cópias; não dá para desfazer) com um token de 15 min; só com o sim chame de novo com confirmar:<token>.",
     inputSchema: obj({ perfil: { type: "object", description: "Campos parciais do perfil (só os que mudam)." }, concluirPrimeirosPassos: { type: "boolean", description: "true quando já cobriu o essencial (objetivo, prioridades, rotina, corpo)." }, eraErro: { type: "array", maxItems: 3, items: { type: "string", enum: [...CAMPOS_ERRO] }, description: "SÓ os campos cujo valor anterior a pessoa disse estar errado (nascimento = a idade): o errado sai do histórico e, se for o mesmo, do cadastro. Sem informar, o histórico fica." }, confirmar: ST.confirmar, valorErrado: { type: "object", description: "Se o valor certo já tinha sido salvo antes: o valor que estava errado, por campo de eraErro (nascimento = a idade errada).", properties: { peso: { type: "number" }, altura: { type: "number" }, nascimento: { type: "integer" } }, additionalProperties: false } }),
     run: atualizarPerfil,
   },

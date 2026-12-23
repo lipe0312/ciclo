@@ -24,10 +24,12 @@ import { Botao } from "../../lib/ui/botao.tsx";
 
 /** #173 o cadastro (e o que vem com ele: termos, aviso de app, 2º jeito) só baixa ao abrir um convite ou o primeiro acesso do dono. */
 const carregarCadastro = () => import("./cadastro.tsx").then((m) => m.Cadastro);
+/** #565 a tela da conta em revisão só baixa quando a conta está marcada. */
+const carregarRevisao = () => import("./revisao.tsx").then((m) => m.Revisao);
 /** #376 o re-aceite (o que mudou, item por item, exportar e apagar) só baixa quando a conta tem aceite pendente. */
 const carregarReaceite = () => import("./reaceite.tsx").then((m) => m.Reaceite);
 
-type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite";
+type Modo = "inicio" | "convite" | "recuperar" | "dono" | "faceid" | "aceite" | "revisao";
 interface Status { bootstrap: boolean; turnstile?: string | null; vagas?: { usadas: number; max: number }; google?: boolean }
 
 /** Só rotas internas do app (#tela…), nunca #entrar/#convite de novo. */
@@ -41,9 +43,10 @@ export default function Entrar({ route }: { route: Route }) {
   // /#convite/<código> (e o formato antigo #entrar?convite=) abrem o cadastro; o código sai da URL assim que é lido
   const codigoUrl = route.screen === "convite" ? route.parts[0] ?? "" : q.convite ?? "";
   const [codigoConvite, setCodigoConvite] = useState(codigoUrl);
-  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : "inicio";
+  const inicial: Modo = codigoUrl ? "convite" : q.modo === "faceid" ? "faceid" : q.modo === "aceite" ? "aceite" : q.modo === "revisao" ? "revisao" : "inicio";
   const [modo, setModo] = useState<Modo>(inicial);
   const [abrirCadastro, setAbrirCadastro] = useState(!!codigoUrl);
+  useEffect(() => { if (q.modo === "revisao") setModo("revisao"); }, [q.modo]); // #565 marcada com o #entrar já aberto
   const [digitado, setDigitado] = useState("");
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState("");
@@ -137,6 +140,7 @@ export default function Entrar({ route }: { route: Route }) {
     setCodigoConvite(c); setAbrirCadastro(true);
   };
 
+  if (modo === "revisao") return <Casca lado={false}><Tarde carregar={carregarRevisao} volta={volta} /></Casca>;
   if (modo === "aceite") return <Casca lado={false}><Tarde carregar={carregarReaceite} volta={volta} /></Casca>;
 
   if (modo === "convite") return <Casca>

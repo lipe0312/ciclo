@@ -3,6 +3,7 @@
 // Agendamento: cron de 1 min (grátis) varre `rest_timer`; atraso máximo ≈ 1 min. Durable Object Alarm seria exato, mas
 // exige classe + migração de DO; para descansos de 60–180 s o cron basta (ver docs/05-deploy-gratis.md).
 import type { Env } from "./env.ts";
+import { foraDeRevisao } from "./conta-revisao.ts";
 
 /** O endpoint vem do navegador do usuário e o Worker faz POST nele: só serviços de push conhecidos (evita SSRF). */
 const PUSH_HOSTS: RegExp[] = [
@@ -54,7 +55,7 @@ export async function sendDueRests(env: Env, now = Date.now()): Promise<number> 
   const { results } = await env.DB.prepare(`SELECT r.user_id, p.endpoint FROM rest_timer r
       JOIN push_subscription p ON p.user_id = r.user_id
       JOIN session s ON s.user_id = r.user_id AND s.id = r.session_id AND s.finished_at IS NULL
-    WHERE r.sent_at IS NULL AND r.fire_at <= ?1 AND r.fire_at > ?2 LIMIT 200`).bind(now, now - 10 * 60_000).all<{ user_id: string; endpoint: string }>();
+    WHERE r.sent_at IS NULL AND r.fire_at <= ?1 AND r.fire_at > ?2 AND ${foraDeRevisao("r.user_id")} LIMIT 200`).bind(now, now - 10 * 60_000).all<{ user_id: string; endpoint: string }>();
   let sent = 0;
   const claimed = new Set<string>();
   for (const row of results) {

@@ -112,3 +112,17 @@ test("aviso de app no iPad (UA de Mac com toque): sem falar em iPhone", async ()
   assert.match(iphone, /dentro do Instagram/);
   assert.match(iphone, /No iPhone, toque em/);
 });
+
+test("#565 + #622: nascimento de menor pede a confirmação da idade antes de qualquer \"Era um erro?\", sem enviar nada", async () => {
+  chamadas.length = 0;
+  const folha = document.createElement("div") as unknown as No; let n = 0;
+  M.setSheetRerender(() => M.render(M.h(M.Folha, { tick: n++ }), folha)); montados.push(folha);
+  const raiz = await montar(M.Perfil, { acc: { ...ACC, pesoKg: 70 }, onSalvo: () => {} });
+  const nasc = campo(raiz, "pf-nasc"), pesoKg = campo(raiz, "pf-peso");
+  await digitar(nasc, anosAntes(16)); await sair(nasc);
+  pesoKg.value = "68"; pesoKg.dispatch("input"); await tick(); // peso que já existia mudou: sem a idade, perguntaria
+  await enviar(raiz); await enviar(raiz);
+  assert.match(texto(raiz), /Sim, tenho 16/);
+  assert.equal(texto(folha), "", "a folha da correção não abre por cima");
+  assert.equal(chamadas.filter((c) => c.method === "PATCH").length, 0);
+});

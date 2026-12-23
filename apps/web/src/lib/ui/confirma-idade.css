@@ -1,0 +1,6 @@
+/* #565 confirmação da idade: bloco inline, dois botões de mesmo peso (≥ 44 px pelo Botao), sem estourar em 390 */
+.conf-idade{grid-column:1/-1;display:grid;gap:var(--sp-2);margin-block:var(--sp-2);text-align:left;border-left:3px solid var(--st-atencao,var(--warn));padding-left:var(--sp-3)}
+.conf-idade p{margin:0}
+.conf-idade-b{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.conf-idade-b>*{flex:1 1 140px;min-height:var(--alvo)}
+.conf-idade-e{color:var(--st-atencao,var(--warn));font-weight:600}

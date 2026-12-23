@@ -29,6 +29,7 @@ import { registerChaves } from "./chaves.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
+import { barrarPerfilDeMenor, revisaoAte } from "./conta-revisao.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser, ctx?: ExecutionContext) => Promise<Response>;
 const routes: { method: string; path: string; re: RegExp; h: Handler }[] = [];
@@ -93,7 +94,8 @@ on("GET", "/api/state", async (req, env, _p, u) => {
 
 // ---- conta (LGPD + token do Claude) ----
 on("GET", "/api/account", async (_req, env, _p, u) => json({
-  account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente,
+  account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente, emRevisao: !!u.emRevisao,
+  ...(u.emRevisao ? { revisaoAte: await revisaoAte(env, u.id) } : {}), // #565 o prazo da decisão, na tela da revisão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
   ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id) } : {}),
@@ -163,13 +165,14 @@ on("PUT", "/api/measurements/:date", async (req, env, p, u) => {
 
 // O app manda o perfil inteiro (Perfil); a mesma validação do core vale para o Claude (ciclo_salvar_perfil).
 // #71: rascunho vale (campo vazio = não respondido) e o erro volta com texto humano.
-const profileBody = async (req: Request, uid: string) => {
+const profileBody = async (req: Request, env: Env, uid: string) => {
   const esperado = req.headers.get("X-Ciclo-Conta");
-  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; eraErro?: unknown; valorErrado?: unknown }>(req, 32 * 1024);
+  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown }>(req, 32 * 1024);
   // O item offline leva a precondição no envelope, inclusive se uma aba com JS anterior esvaziar a fila.
   if ((esperado !== null && esperado !== uid) || (b.contaEsperada !== undefined && b.contaEsperada !== uid))
     throw new HttpError(409, "A conta mudou. Reabra o perfil.", "conta_mudou");
   if (!b.data || typeof b.data !== "object" || Array.isArray(b.data)) throw new HttpError(400, "Não deu para salvar agora. Tente de novo.");
+  await barrarPerfilDeMenor(env, uid, b.data, b.confirmado === true); // #565 idade de menor marca a conta antes de qualquer recusa de outro campo; `confirmado` não é gravado
   validarPatchGerador(b.data, true); // #105 campos do gerador (nível, minutos, dias, saúde) conferidos com http.ts: fora → 400
   // #622 "era um erro" nos Dados básicos: os campos cujo valor antigo estava errado (e qual era)
   const c = lerPedidoDeCorrecao({ eraErro: b.eraErro, valorErrado: b.valorErrado }, "perfil");
@@ -177,7 +180,7 @@ const profileBody = async (req: Request, uid: string) => {
   return { data: b.data, pedido: c.pedido };
 };
 const salvarPerfilDaTela = async (req: Request, env: Env, uid: string, modo: "replace" | "merge") => {
-  const { data, pedido } = await profileBody(req, uid);
+  const { data, pedido } = await profileBody(req, env, uid);
   const r = await saveProfile(env, uid, data, modo, {}, true, pedido);
   return json({ ok: true, ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) });
 };

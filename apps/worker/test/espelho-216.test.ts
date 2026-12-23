@@ -456,3 +456,29 @@ test("revisão: a faixa usa a última cópia da conta logada (não a do ambiente
   assert.equal(s.data.atrasado, true);
   assert.match(s.data.texto, /nenhuma cópia/);
 });
+
+test("#565 cron no staging: conta-espelho em revisão não é sobrescrita", async () => {
+  const { env: prod, token } = await producao();
+  const { env: st, uidD } = await staging(token);
+  st.DB.raw.prepare("UPDATE user SET em_revisao = 1 WHERE id = ?").run(uidD);
+  const antes = dump(st, uidD);
+  const net = rede(prod);
+  try {
+    await cron(st);
+    assert.deepEqual(rodadas(st).map((x: any) => [x.status, x.codigo]), [["erro", "destino"]]);
+    assert.equal(dump(st, uidD), antes);
+    assert.deepEqual(net.pedidos, [], "nem baixa os dados");
+  } finally { net.restaurar(); }
+});
+
+test("#565 cron no staging: marcada durante o download → nada gravado (conferido dentro do lote)", async () => {
+  const { env: prod, token } = await producao();
+  const { env: st, uidD } = await staging(token);
+  const antes = dump(st, uidD);
+  const net = rede(prod, { falhar: () => { st.DB.raw.prepare("UPDATE user SET em_revisao = 1 WHERE id = ?").run(uidD); return null; } });
+  try {
+    await cron(st);
+    assert.equal(rodadas(st)[0].status, "erro");
+    assert.equal(dump(st, uidD), antes);
+  } finally { net.restaurar(); }
+});

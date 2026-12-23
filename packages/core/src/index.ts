@@ -82,6 +82,7 @@ export * from "./espelho.ts";
 export * from "./espelho-qtd.ts";
 export * from "./espelho-semanal.ts";
 export * from "./papeis.ts";
+export * from "./revisao-conta.ts"; // #565
 export * from "./temas.ts";
 export * from "./aparencia.ts";
 export * from "./graficos.ts";
