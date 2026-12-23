@@ -148,6 +148,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["PUT /api/preferencias", () => a("PUT", "/api/preferencias", { tema: "lume", modo: "claro" })],
     ["GET /api/account/export", () => a("GET", "/api/account/export")],
     ["GET /api/titular/pedidos", () => a("GET", "/api/titular/pedidos")],
+    ["GET /api/titular/dados", () => a("GET", "/api/titular/dados")],
     ["POST /api/titular/pedidos", () => a("POST", "/api/titular/pedidos", { tipo: "eliminar_categoria", categoria: "treinos" }), 201],
     ["POST /api/titular/pedidos/:id/confirmar", () => a("POST", `/api/titular/pedidos/${pedB}/confirmar`, { palavra: "apagar" }), 404],
     ["POST /api/titular/pedidos/:id/desfazer", () => a("POST", `/api/titular/pedidos/${pedB}/desfazer`, {}), 404],

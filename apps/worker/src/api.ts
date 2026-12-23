@@ -27,6 +27,7 @@ import { subirVersaoDepois, versaoDaConta } from "./versao.ts";
 import { exigirFaceId, exigirFaceIdAdmin, exigirMesmaConta, perfilConta, registerConta, ultimaTrocaEmail } from "./auth-conta.ts";
 import { registerChaves } from "./chaves.ts";
 import { corpo, eliminarConta, registerTitular } from "./titular.ts";
+import { registerTitularDados } from "./titular-dados.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
@@ -655,6 +656,7 @@ registerClaude(on);
 registerConta(on);
 // #616 direitos do titular: o pedido que apaga (pedir, confirmar, desfazer): ver titular.ts
 registerTitular(on);
+registerTitularDados(on); // #619
 // #88 chaves de API próprias (cofre cifrado, step-up, teto e rate limit): ver chaves.ts
 registerChaves(on);
 // #134 histórico do Chat (conversas por conta): ver conversas.ts

@@ -37,7 +37,7 @@ POST /api/account/recovery-codes; GET /api/account/people; POST /api/account/inv
 GET /api/account/fases; POST /api/account/fases; PATCH /api/account/fases/:id; POST /api/account/people/:id/reset; PUT /api/account/people/:id/espelho;
 PUT /api/account/people/:id/revisao; DELETE /api/account/people/:id/revisao;
 POST /api/account/email/opcoes; POST /api/account/email; PATCH /api/account/perfil; POST /api/account/consent;
-POST /api/titular/pedidos; POST /api/titular/pedidos/:id/confirmar; GET /api/account/chaves;
+POST /api/titular/pedidos; POST /api/titular/pedidos/:id/confirmar; GET /api/titular/dados; GET /api/account/chaves;
 GET /api/account/ia; POST /api/account/chaves; PUT /api/account/chaves/:id/segredo; PATCH /api/account/chaves/:id; DELETE /api/account/chaves/:id/subida;
 DELETE /api/account/chaves/:id; GET /api/conversas; GET /api/conversas/:id; POST /api/conversas/mensagens; DELETE /api/conversas/:id;
 GET /api/account/espelho-token; POST /api/account/espelho-token; DELETE /api/account/espelho-token/:id; GET /api/espelho/status;
