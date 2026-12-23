@@ -25,6 +25,7 @@ g.cancelAnimationFrame = () => {};
 let raiz: No;
 g.document.getElementById = (id: string) => (id === "app" ? raiz : null);
 g.document.querySelector = () => null;
+g.onstorage = g.onpageshow = null; // #626 no navegador já existem; em módulo, atribuir a global que não existe é erro
 g.document.querySelectorAll = () => [];
 let pedidos: string[] = [];
 let recargas = 0;

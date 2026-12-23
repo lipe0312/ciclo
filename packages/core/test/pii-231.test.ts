@@ -114,44 +114,50 @@ test("falha fechada: padrão suspeito que sobra depois do filtro", () => {
 });
 
 // ---- desempenho e ReDoS ----
-const medir = (fn: () => unknown, vezes = 3) => { for (let i = 0; i < 2; i++) fn(); const t: number[] = []; for (let i = 0; i < vezes; i++) { const a = performance.now(); fn(); t.push(performance.now() - a); } return Math.min(...t); };
 const encher = (base: string, n: number) => { let s = ""; while (s.length < n) s += base; return s.slice(0, n); };
 
-/** Razão grande/pequena pela razão das MEDIANAS de cada tamanho, em rodadas intercaladas com a ordem alternada (após aquecimento): carga de CPU
- *  atinge as duas medidas da rodada e uma rodada ruim não decide. 4x o tamanho: linear ≈ 4, quadrático ≈ 16; teto 8. */
-const razaoMediana = (peq: () => unknown, gra: () => unknown, rodadas = 9) => {
+/** Razão grande/pequena em tempo de CPU do processo, pelo MENOR de cada tamanho, em rodadas intercaladas com a ordem alternada (após
+ *  aquecimento). #629 No relógio, máquina carregada reprovava código linear (razão 10,8): a medida grande passa da fatia de CPU e conta a
+ *  espera na fila, a pequena não. 4x o tamanho: linear ≈ 4, quadrático ≈ 16; teto 8. */
+const razaoCpu = (peq: () => unknown, gra: () => unknown, rodadas = 9) => {
   peq(); gra();
   const as: number[] = [], bs: number[] = [];
-  const tempo = (f: () => unknown) => { const t = performance.now(); f(); return performance.now() - t; };
+  const tempo = (f: () => unknown) => { const t = process.cpuUsage(); f(); const u = process.cpuUsage(t); return (u.user + u.system) / 1000; };
   for (let i = 0; i < rodadas; i++) {
     if (i % 2 === 0) { as.push(tempo(peq)); bs.push(tempo(gra)); } else { bs.push(tempo(gra)); as.push(tempo(peq)); }
   }
-  const med = (v: number[]) => [...v].sort((x, y) => x - y)[v.length >> 1];
-  const a = med(as), b = med(bs);
+  const a = Math.min(...as), b = Math.min(...bs);
   return { razao: b / a, a, b };
 };
 
+/** #629 Teto de entrada patológica em "vezes um laudo comum de 60 mil caracteres" (em milissegundos fixos, máquina lenta reprovava
+ *  código linear: "Rua " levou 1183 ms de um teto de 600). Na máquina livre o laudo comum leva ~5 ms: 120 vezes ≈ 600 ms. */
+const tudo = (s: string) => () => { reduzirLaudo(s, { conta: CONTA }); suspeitaPii(s); filtrarPii(s, { conta: CONTA }); };
+const vezesComum = (s: string) => razaoCpu(tudo(encher("Glicose 92 mg/dL 70 a 99\n", 60_000)), tudo(s), 5);
+/** Rede de segurança contra ficar tudo lento junto (a comparação relativa não vê): folgada o bastante para máquina carregada. */
+const TETO_CPU_MS = 10_000;
+
 test("a medida reprova comportamento quadrático (sanidade do teto 8)", () => {
   const quad = (n: number) => () => { let x = 0; const m = n / 16; for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) x += i ^ j; return x; };
-  assert.ok(razaoMediana(quad(64 * 1024), quad(256 * 1024), 5).razao > 8);
+  assert.ok(razaoCpu(quad(64 * 1024), quad(256 * 1024), 5).razao > 8);
 });
 
 test("tempo linear e entradas patológicas (laudo e texto livre com conta)", () => {
   const base = LAUDOS.map((l) => l.txt).join("\n") + "\n";
   const pequeno = encher(base, 64 * 1024), grande = encher(base, 256 * 1024);
-  const r = razaoMediana(() => reduzirLaudo(pequeno, { conta: CONTA }), () => reduzirLaudo(grande, { conta: CONTA }));
-  console.log(`pii-231 laudo: 64 KB ${r.a.toFixed(1)} ms · 256 KB ${r.b.toFixed(1)} ms · razão mediana ${r.razao.toFixed(1)}`);
-  assert.ok(r.razao < 8, `razão ${r.razao.toFixed(1)}`); assert.ok(r.b < 1500, `${r.b.toFixed(1)} ms`);
+  const r = razaoCpu(() => reduzirLaudo(pequeno, { conta: CONTA }), () => reduzirLaudo(grande, { conta: CONTA }));
+  console.log(`pii-231 laudo: 64 KB ${r.a.toFixed(1)} ms · 256 KB ${r.b.toFixed(1)} ms · razão ${r.razao.toFixed(1)}`);
+  assert.ok(r.razao < 8, `razão ${r.razao.toFixed(1)}`); assert.ok(r.b < TETO_CPU_MS, `${r.b.toFixed(0)} ms de CPU`);
   for (const p of ["Ana ", "Rua ", "Ana Ana ", "1", "1.", "1234 ", "Dr ", "zuleica ", "Aaaa ", "a", " ", "\n"]) {
-    const ms = medir(() => { const s = encher(p, 60_000); reduzirLaudo(s, { conta: CONTA }); suspeitaPii(s); filtrarPii(s, { conta: CONTA }); }, 2);
-    assert.ok(ms < 600, `"${p}": ${ms.toFixed(1)} ms`);
+    const { razao: x, b: ms } = vezesComum(encher(p, 60_000));
+    assert.ok(x < 120 && ms < TETO_CPU_MS, `"${p}": ${x.toFixed(1)} vezes o laudo comum · ${ms.toFixed(0)} ms de CPU`);
   }
 });
 
 test("revisão: token só de vírgulas (ReDoS) não trava o laudo nem o texto livre", () => {
   for (const base of [",".repeat(59_000) + "x", ")".repeat(59_000) + "x", "Pedido:" + ".".repeat(59_000) + "x", "1 " + ",".repeat(59_000) + "x"]) {
-    const ms = medir(() => { reduzirLaudo(base); filtrarPii(base); }, 2);
-    assert.ok(ms < 300, `${base.slice(0, 12)}…: ${ms.toFixed(1)} ms`);
+    const { razao: x, b: ms } = vezesComum(base);
+    assert.ok(x < 60 && ms < TETO_CPU_MS, `${base.slice(0, 12)}…: ${x.toFixed(1)} vezes o laudo comum · ${ms.toFixed(0)} ms de CPU`);
   }
 });
 

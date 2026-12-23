@@ -1,7 +1,7 @@
 // #62 Bolinha de perfil no topo da Home, à direita: iniciais da conta; abre o menu com Conta e Sair (./avatar-menu.tsx, baixa no toque).
 import { S } from "../../lib/store/index.ts";
 import { SERVER } from "../../lib/api/index.ts";
-import { Avatar } from "./comum.tsx";
+import { Avatar } from "./iniciais.tsx";
 import "./conta.css";
 import { BotaoIcone } from "../../lib/ui/botao.tsx";
 import { baixarNoToque } from "../../lib/tela-lenta/no-toque.ts";

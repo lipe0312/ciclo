@@ -44,11 +44,13 @@ export function ConquistaNova() {
   return D ? <D /> : null;
 }
 
-/** #482 Os próximos passos (a regra é do core; o cartão e a folha da comida baixam à parte: o JS inicial está no teto). */
+/** #482 Os próximos passos (a regra é do core; o cartão e a folha da comida baixam à parte: o JS inicial está no teto).
+ *  #629 o componente baixado fica no módulo: trocar de largura remonta o slot, e o cartão não pode sumir por um quadro. */
+let Passos: FunctionComponent<{ passos: C.ProximoPasso[] }> | null = null;
 export function ProximosPassosNoSlot({ passos }: { passos: C.ProximoPasso[] }) {
-  const [D, set] = useState<FunctionComponent<{ passos: C.ProximoPasso[] }> | null>(null);
-  useEffect(() => { import("./proximos-passos.tsx").then((m) => set(() => m.default), () => {}); }, []);
-  return D ? <D passos={passos} /> : null;
+  const [, set] = useState(0);
+  useEffect(() => { if (!Passos) import("./proximos-passos.tsx").then((m) => { Passos = m.default; set(1); }, () => {}); }, []);
+  return Passos ? <Passos passos={passos} /> : null;
 }
 
 /** Os passos de agora (vazio = o cartão não existe). Antes do 1º valor (sem semana), ou com a lista adiada, nada. */
