@@ -450,7 +450,7 @@ async function primeiroAcesso(c) {
     for (const d of ["Segunda", "Quarta", "Sexta"]) await c.clicar(d, ".pp-body");
     ok((await c.texto()).includes("3 dias por semana"), "sem a contagem dos dias");
     await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "seguiu sem a duração");
-    await c.clicar("mais", ".pp-body"); ok((await c.texto()).includes("60 min"), "duração não começou em 60 min");
+    await c.clicar("Aumentar duração do treino", ".pp-body"); ok((await c.texto()).includes("60 min"), "duração não começou em 60 min");
     await c.clicar("Continuar"); igual(await passoAtual(c), "ia", "passo");
   }, c);
   await passo("7. Sua IA: a pergunta está no caminho e o Continuar segue sem resposta", async () => {
@@ -742,7 +742,7 @@ async function semAcademia(c) {
     igual(await passoAtual(c), "onde", "passo"); await c.clicar("Casa", ".pp-body"); await c.clicar("Continuar");
     igual(await passoAtual(c), "rotina", "passo");
     for (const d of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]) await c.clicar(d, ".pp-body");
-    await c.clicar("mais", ".pp-body"); await c.clicar("Continuar");
+    await c.clicar("Aumentar duração do treino", ".pp-body"); await c.clicar("Continuar");
     igual(await passoAtual(c), "ia", "passo"); await c.clicar("Continuar"); // IA (opcional)
     igual(await passoAtual(c), "acompanhar", "passo"); await c.clicar("Continuar"); // além do treino (opcional)
     igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Continuar"); // músculos (opcional)
@@ -1346,7 +1346,7 @@ async function salvarSuaIa(c) {
     ok(await c.esperar("document.querySelector('.perfil-detalhe h1')?.textContent === 'Sua semana'"), "não navegou após descartar");
   }, c);
   await passo("editar a duração em outra tela, recarregar e rever a Sua IA preserva a configuração", async () => {
-    await c.clicar("mais", ".perfil-detalhe .stepper"); // #558 Sua semana: Stepper de 15 em 15 (60 → 75 min)
+    await c.clicar("Aumentar duração do treino", ".perfil-detalhe .campo-n"); // #558 Sua semana: de 15 em 15 (60 → 75 min)
     ok(await c.esperar(`${perfilServidor}.then((p) => p.minutes === 75)`), "o PUT da duração não terminou");
     await abrir(); await c.recarregar(); await abrir(); await marcado();
     igual(await salvo(), esperado, "o PUT de outra tela sobrescreveu a escolha de IA");
@@ -1363,7 +1363,7 @@ async function salvarSuaIa(c) {
       };
       window.restaurarFetch = () => { window.fetch = original; };
     })()`);
-    await c.clicar("mais", ".perfil-detalhe .stepper"); // #558 75 → 90 min
+    await c.clicar("Aumentar duração do treino", ".perfil-detalhe .campo-n"); // #558 75 → 90 min
     ok(await c.esperar("!!window.liberarPut"), "o PUT não iniciou");
     await abrir(); await selecionar("Gemini");
     await c.clicar("Hoje", ".bottom");
@@ -1582,18 +1582,18 @@ async function diario(c) {
   }, c);
   await passo("checkout de hoje mostra a água vazia e o botão 'Usar a média · 2 L' (#527), sem gravar", async () => {
     await c.abrir(`${BASE}/#diario/checkout`);
-    ok(await c.esperar("!!document.querySelector('#checkout .stepper-val')", 10000), `sem o stepper de água (${await c.ev("location.hash")} · ${(await c.ev("document.querySelector('#checkout')?.innerText ?? document.querySelector('#app')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 300)})`);
-    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.trim() === '—'", 5000), `visor: ${await c.ev("document.querySelector('#checkout .stepper-val')?.textContent")}`);
+    ok(await c.esperar("!!document.querySelector('#checkout .campo-n-v')", 10000), `sem o campo de água (${await c.ev("location.hash")} · ${(await c.ev("document.querySelector('#checkout')?.innerText ?? document.querySelector('#app')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 300)})`);
+    ok(await c.esperar("document.querySelector('#checkout .campo-n-v')?.textContent.trim() === '—'", 5000), `visor: ${await c.ev("document.querySelector('#checkout .campo-n-v')?.textContent")}`);
     ok(await c.esperar("(document.querySelector('#checkout')?.innerText ?? '').includes('Usar a média · 2 L')", 5000), "sem o botão 'Usar a média · 2 L'");
     hoje = await c.ev(HOJE_JS);
     igual(await c.ev(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl ?? null)`), null, "a sugestão não pode gravar água no servidor");
   }, c);
   await passo("digitar 2,5 + Enter e Salvar checkout grava 2500 ml", async () => {
-    await c.ev("document.querySelector('#checkout .stepper-val').click()");
-    await digitarLetraALetra(c, "#checkout .stepper-in", "2,5");
+    await c.ev("document.querySelector('#checkout .campo-n-v').click()");
+    await digitarLetraALetra(c, "#checkout .campo-n-in", "2,5");
     await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    ok(await c.esperar("document.querySelector('#checkout .stepper-val')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
+    ok(await c.esperar("document.querySelector('#checkout .campo-n-v')?.textContent.includes('2,5 L')", 3000), "o visor não mostrou 2,5 L");
     await c.clicar("Salvar checkout");
     ok(await c.esperar(`fetch('/api/diario?from=${hoje}&to=${hoje}').then((r) => r.json()).then((j) => j.checkouts.find((x) => x.date === '${hoje}')?.waterMl === 2500)`, 6000), "o servidor não gravou 2500 ml");
   }, c);

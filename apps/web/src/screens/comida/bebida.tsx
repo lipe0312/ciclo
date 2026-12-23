@@ -1,9 +1,10 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { kcalBebida } from "@ciclo/core";
 import type { AlcoolDia, MedidaBebida } from "@ciclo/core";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
 import { BotaoPerigo } from "../conta/dois-toques.tsx";
-import { Chip, Icon, Stepper } from "../../lib/ui/index.tsx";
+import { Chip, Icon } from "../../lib/ui/index.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { PRESETS, medidaBebida, sugerirBebida } from "./bebida-regras.ts";
 import type { Preset } from "./bebida-regras.ts";
@@ -32,6 +33,7 @@ function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum, onA
   const [vezes, setVezes] = useState(1);
   const [mudouMedida, setMudouMedida] = useState(false);
   const [erro, setErro] = useState("");
+  const vezesAgora = useRef(vezes); vezesAgora.current = vezes; // o salvar lê o que o campo acabou de gravar
   const sugestao = sugerirBebida(text);
   const medida = medidaBebida(ml, teor, vezes);
   function escolher(p: Preset) {
@@ -39,10 +41,13 @@ function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum, onA
   }
   function salvar(e: Event) {
     e.preventDefault();
-    if ((!editando || mudouMedida) && !medida) {
+    const ruim = conferirCampos(true);
+    if (ruim) return setErro(`${ruim}.`);
+    const final = medidaBebida(ml, teor, vezesAgora.current), mudou = mudouMedida || vezesAgora.current !== vezes;
+    if ((!editando || mudou) && !final) {
       return setErro("Informe o volume total entre 0,01 e 10.000 ml. Confira o teor, se preenchido.");
     }
-    onSave(text.trim() || (preset && preset !== "outra" ? PRESETS[preset].nome : "Bebida"), editando && !mudouMedida ? undefined : medida ?? undefined);
+    onSave(text.trim() || (preset && preset !== "outra" ? PRESETS[preset].nome : "Bebida"), editando && !mudou ? undefined : final ?? undefined);
     closeSheet();
   }
   return <>
@@ -67,8 +72,8 @@ function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum, onA
         <div><label class="f" for="bebida-teor">Teor (%)</label><input id="bebida-teor" class="input num" inputMode="decimal" placeholder="Opcional" value={teor}
           onInput={e => { setTeor(e.currentTarget.value); setMudouMedida(true); setErro(""); }} /></div>
       </div>
-      <div class="row between wrapx"><span class="small">Multiplicador</span><Stepper value={vezes} step={1} unit="×" onStep={n => {
-        setVezes(Math.max(1, Math.min(30, vezes + n))); setMudouMedida(true); setErro("");
+      <div class="row between wrapx"><span class="small">Multiplicador</span><CampoNumero tipo="vezes" rotulo="Multiplicador" valor={vezes} onMuda={v => {
+        vezesAgora.current = v; setVezes(v); setMudouMedida(true); setErro("");
       }} /></div>
       {medida && <p class="small sub num" aria-live="polite">{detalheBebida({ ...medida, kcal: kcalBebida(medida.ml, medida.teor), estimado: !!editando?.estimado && !mudouMedida })}</p>}
       {erro && <p class="small" role="alert">{erro}</p>}

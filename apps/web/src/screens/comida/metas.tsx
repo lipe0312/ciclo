@@ -1,7 +1,7 @@
-import { useId, useRef } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import { PACES, PACE_NM } from "@ciclo/core";
-import type { Pace } from "@ciclo/core";
-import { passoMetaComida } from "@ciclo/core/comida-medias";
+import type { NomeCampo, Pace } from "@ciclo/core";
+import { proteinaDaMeta } from "@ciclo/core/comida-medias";
 import type { ComponentChildren } from "preact";
 import { S, calc, commit } from "../../lib/store/index.ts";
 import { DIET, profileChanged } from "../../lib/store/regras.ts";
@@ -11,21 +11,18 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { cascata, pulsa, revela } from "../../lib/dicas/index.ts";
 import { fmt, longDate } from "../../lib/util.ts";
-import { BotaoIcone } from "../../lib/ui/botao.tsx";
+import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
 
 const RITMO: Record<Pace, string> = { lento: "Cerca de 150 g por semana", moderado: "Cerca de 250 g por semana", rapido: "Cerca de 400 g por semana" };
 
-export function Passo({ rotulo, detalhe, valor, unidade, ajustar }: {
-  rotulo: string; detalhe: ComponentChildren; valor: string; unidade: string; ajustar: (direcao: -1 | 1) => boolean;
+const noLimite = () => toast("A meta já está no limite.", { tom: "info" });
+/** Linha da folha: nome e apoio à esquerda, o campo único − valor + à direita (#652). */
+export function Passo({ rotulo, detalhe, tipo, valor, muda, somar }: {
+  rotulo: string; detalhe: ComponentChildren; tipo: NomeCampo; valor: number; muda: (v: number) => void; somar?: (de: number, dir: 1 | -1) => number;
 }) {
-  const id = useId();
   return <div class="cm-meta-linha">
-    <div><p id={id}>{rotulo}</p><p class="small sub num">{detalhe}</p></div>
-    <div class="cm-meta-passo" role="group" aria-labelledby={id}>
-      <BotaoIcone rotulo={`Diminuir ${rotulo.toLowerCase()}`} onClick={(e) => { if (ajustar(-1)) pulsa(e.currentTarget); }}><Lucide nome="minus" /></BotaoIcone>
-      <output class="num">{valor}{unidade && <span class="sub"> {unidade}</span>}</output>
-      <BotaoIcone rotulo={`Aumentar ${rotulo.toLowerCase()}`} onClick={(e) => { if (ajustar(1)) pulsa(e.currentTarget); }}><Lucide nome="plus" /></BotaoIcone>
-    </div>
+    <div><p>{rotulo}</p><p class="small sub num">{detalhe}</p></div>
+    <CampoNumero naHora tipo={tipo} rotulo={rotulo} valor={valor} somar={somar} onLimite={noLimite} onMuda={(v, botao) => { muda(v); if (botao) pulsa(botao); }} />
   </div>;
 }
 
@@ -50,18 +47,17 @@ export function Metas() {
   const c = calc(), d = c.diet, kg = c.weightKg || 70;
   const gkg = Math.round(d.protein / kg * 10) / 10;
   const mudar = <K extends "protein" | "kcal" | "pace" | "waterMl",>(campo: K, valor: typeof d[K]) => {
-    if (d[campo] === valor) { if (campo !== "pace") toast("A meta já está no limite.", { tom: "info" }); return false; }
+    if (d[campo] === valor) return;
     S.profile.diet[campo] = valor;
     profileChanged();
     commit();
-    return true;
   };
   return <section class="cm-meta-secao" aria-labelledby="cm-metas-titulo">
     <h3 id="cm-metas-titulo">Metas</h3>
-    <Passo rotulo="Proteína" detalhe={`${fmt(d.protein)} g por dia · peso ${fmt(kg, 1)} kg`} valor={fmt(gkg, 1)} unidade="g/kg"
-      ajustar={(dir) => mudar("protein", passoMetaComida("proteina", gkg, dir, kg))} />
-    <Passo rotulo="Calorias" detalhe={`Faixa adaptativa de ${fmt(d.kcal - 100)} a ${fmt(d.kcal + 100)} kcal`} valor={fmt(d.kcal)} unidade="kcal"
-      ajustar={(dir) => mudar("kcal", passoMetaComida("kcal", d.kcal, dir))} />
+    <Passo rotulo="Proteína" detalhe={`${fmt(d.protein)} g por dia · peso ${fmt(kg, 1)} kg`} tipo="comidaProteina" valor={gkg}
+      muda={(v) => mudar("protein", proteinaDaMeta(v, kg))} />
+    <Passo rotulo="Calorias" detalhe={`Faixa adaptativa de ${fmt(d.kcal - 100)} a ${fmt(d.kcal + 100)} kcal`} tipo="comidaKcal" valor={d.kcal}
+      muda={(v) => mudar("kcal", v)} />
     <HistoricoCalorias />
     <div class="cm-meta-campo">
       <p>Ritmo de ganho</p>
@@ -70,7 +66,6 @@ export function Metas() {
       <p class="small sub">{RITMO[d.pace]}. Quanto mais rápido, maior o risco de ganhar cintura junto. O Ciclo avisa se isso acontecer.</p>
       {DIET.history[0]?.code === "cintura" && <Dica estado="atencao" texto>Alerta de cintura. Ela subiu mais de 1 cm em 4 semanas com o peso subindo rápido. A meta caiu 150 kcal.</Dica>}
     </div>
-    <Passo rotulo="Água" detalhe="Por dia" valor={fmt(d.waterMl / 1000, 2)} unidade="L"
-      ajustar={(dir) => mudar("waterMl", passoMetaComida("agua", d.waterMl, dir))} />
+    <Passo rotulo="Água" detalhe="Por dia" tipo="comidaAgua" valor={d.waterMl / 1000} muda={(v) => mudar("waterMl", Math.round(v * 1000))} />
   </section>;
 }

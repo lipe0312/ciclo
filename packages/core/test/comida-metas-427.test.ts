@@ -2,20 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { lerRegrasMedias, regrasMediasDe, mostrarNoResumo } from "../src/comida-medias.ts";
-import { passoMetaComida } from "../src/comida-metas.ts";
+import { proteinaDaMeta } from "../src/comida-metas.ts";
 import { TEMAS, VIDRO_ALFA, medirContraste, sobre, tomVidro } from "../src/temas.ts";
 
-test("as metas avançam no passo de cada unidade e param nos limites", () => {
-  assert.equal(passoMetaComida("kcal", 2350, 1), 2400);
-  assert.equal(passoMetaComida("kcal", 2350, -1), 2300);
-  assert.equal(passoMetaComida("kcal", 1230, -1), 1200);
-  assert.equal(passoMetaComida("kcal", 5990, 1), 6000);
-  assert.equal(passoMetaComida("proteina", 2, 1, 70), 147);
-  assert.equal(passoMetaComida("proteina", 1, -1, 70), 70);
-  assert.equal(passoMetaComida("proteina", 3, 1, 200), 500);
-  assert.equal(passoMetaComida("agua", 2000, 1), 2250);
-  assert.equal(passoMetaComida("agua", 500, -1), 500);
-  assert.equal(passoMetaComida("agua", 7950, 1), 8000);
+// #652 o passo e os limites viraram tipos do campo único (campo-numero-652.test.ts); aqui fica a conta de g/kg para gramas
+test("proteína: g/kg vira gramas por dia, dentro do que o servidor aceita", () => {
+  assert.equal(proteinaDaMeta(2.1, 70), 147);
+  assert.equal(proteinaDaMeta(1, 70), 70);
+  assert.equal(proteinaDaMeta(3, 200), 500);
+  assert.equal(proteinaDaMeta(1, 10), 20);
 });
 
 test("contraste dos steppers, interruptores, segmentos e foco nos 5 temas", () => {
@@ -61,5 +56,14 @@ test("mostrar no resumo lê dados anteriores e grava mudanças parciais sem toca
   assert.equal(segunda.regras.diaVazio, "zero");
   for (const mostrar of [null, [], { kcal: 1 }, { prot: false }, { carboidrato: true }, { gordura: true }]) {
     assert.equal(lerRegrasMedias({ mostrar }, inicial).ok, false);
+  }
+});
+
+test("proteína: mesma conta de antes do campo único, em toda a tabela de pesos (85 kg × 2,3 = 196)", () => {
+  assert.equal(proteinaDaMeta(2.3, 85), 196);
+  assert.equal(proteinaDaMeta(2.5, 64.6), 161);
+  for (let dk = 300; dk <= 2500; dk++) for (let decimos = 10; decimos <= 30; decimos++) {
+    const kg = dk / 10, antiga = Math.max(20, Math.min(500, Math.round(kg * decimos / 10)));
+    assert.equal(proteinaDaMeta(decimos / 10, kg), antiga, `${kg} kg × ${decimos / 10}`);
   }
 });
