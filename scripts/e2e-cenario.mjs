@@ -1240,7 +1240,7 @@ async function salvarSuaIa(c) {
     await c.ev("document.querySelector('.sheet.open [aria-label=\"Fechar\"]')?.click()");
     ok(await c.esperar("!document.querySelector('.sheet.open')"), "a folha não fechou");
   };
-  const selecionar = async (nome, grupo = ".sheet .opts") => { await garantirEscolha(); await c.clicar(nome, grupo); };
+  const selecionar = async (nome, grupo = ".sheet .escolhas") => { await garantirEscolha(); await c.clicar(nome, grupo); };
   const confirmar = () => c.clicar("Salvar mudanças", ".sia-salvar");
   const barra = () => c.ev("!!document.querySelector('.sia-salvar')");
   const perfilServidor = `fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile)`;

@@ -3,7 +3,7 @@
 // valor curto à direita e o que falta em Dica. No computador, lista e detalhe lado a lado (mestre-detalhe), sem buraco.
 // Sem numeração. Academias, Corpo (dor) e Comida têm tela própria; aqui só atalhos. Cada bloco abre em #perfil/<bloco>.
 import { useEffect, useRef } from "preact/hooks";
-import { C, S, commit } from "../../lib/store/index.ts";
+import { C, S, commit, rascunhoPP } from "../../lib/store/index.ts";
 import { Pendentes } from "../../lib/conflito/index.tsx";
 import { EXB, ensureBaseline, mName, profileChanged } from "../../lib/store/regras.ts";
 import type { Route } from "../../lib/roteador/index.ts";
@@ -79,6 +79,7 @@ function Corpo() {
   const mudar = (k: string, v: number) => {
     const antes = getPath(S.profile, k);
     pset(k, v);
+    if (k === "age") rascunhoPP.prenderIdade(false); // #659 o campo só aceita 18 ou mais: responde a pergunta dos Primeiros passos
     if (typeof antes === "number" && antes !== v) (passos.current[k] ??= []).push(antes);
   };
   return <><Pendentes /><span class="f">Sexo</span><PSeg k="sex" label="Sexo" opts={[["m", "masculino"], ["f", "feminino"], ["n", "prefiro não dizer"]]} />
