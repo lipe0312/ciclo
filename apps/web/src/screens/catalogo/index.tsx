@@ -1,4 +1,4 @@
-// #504 Catálogo vivo (?demo#catalogo, e em localhost): cada peça de lib/ui com as variantes, nos 5 temas, claro e escuro. Serve de
+// #504 Catálogo vivo (#catalogo, só em localhost): cada peça de lib/ui com as variantes, nos 5 temas, claro e escuro. Serve de
 // referência para as telas copiarem em vez de recriar. A troca de tema aqui só pinta o <html> (não grava nada).
 import { useState } from "preact/hooks";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
@@ -10,7 +10,6 @@ import { Icon } from "../../lib/ui/index.tsx";
 import { IconeTema } from "../../lib/aparencia/botao-tema.tsx"; // a amostra só pinta a página: nada grava na conta
 import { useProgresso } from "../../lib/ui/progresso.ts";
 import { toast } from "../../lib/aviso/toast.tsx";
-import { CatalogoCenas } from "../../lib/cenas/catalogo.tsx"; // #654
 import "./catalogo.css";
 
 const TEMAS = ["reishi", "trufa", "lume", "enoki", "musgo"] as const;
@@ -39,7 +38,6 @@ export default function Catalogo() {
       {TEMAS.map((t) => <Botao key={t} v={t === tema ? "pri" : "sec"} aria-pressed={t === tema} onClick={() => pinta("data-tema", t)}>{t}</Botao>)}
       <Botao v="texto" onClick={() => pinta("data-modo", modo === "claro" ? "escuro" : "claro")}>{modo === "claro" ? "Ver no escuro" : "Ver no claro"}</Botao>
     </div>
-    <CatalogoCenas />
     <div class="cat-grade">
       <Cartao tag="section" aria-label="Botão">
         <p class="kicker">Botao · v</p>

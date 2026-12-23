@@ -103,6 +103,3 @@
 @media (prefers-reduced-motion:reduce){.cena-tela *{animation:none}}
 
 /* ---- catálogo: 1 coluna no celular, 2 a partir de 720 px (quatro cenas = sem buraco) ---- */
-.cn-cat{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-cartao);margin-bottom:var(--sp-5)}
-.cn-cat-cab{grid-column:1/-1}
-@media (min-width:720px){.cn-cat{grid-template-columns:repeat(2,minmax(0,1fr))}}
