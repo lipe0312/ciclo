@@ -1,11 +1,11 @@
 // #480 Primeiros passos adaptativos (só a regra, nenhuma tela): o caminho sai das respostas, a tela só segue a lista.
-// 5 perguntas universais, 2 ramificações (músculos e "o que você tem em casa") e 4 telas que saíram do caminho
-// (comovoce, comida, ia, iaacesso: continuam em PASSOS_PP e no patchDoPasso, porque Perfil e MCP usam). Pesquisa: docs/pesquisa/478.
+// #653 triagem geral primeiro (objetivo, o que atrapalha, experiência, onde, semana, IA, o que mais cuidar), depois os músculos
+// (condicional) e o corpo (dores, dados básicos). 4 telas saíram do caminho (casa, comovoce, comida, iaacesso: continuam em PASSOS_PP e no patchDoPasso, porque Perfil e MCP usam). Pesquisa: docs/pesquisa/478.
 // A copy aqui é a dos Primeiros passos e passa pelo teste de palavras proibidas (nada de promessa nem papel de profissional).
 
 import { GOAL_INFO } from "./objetivos.ts";
-import { PASSOS_PP, faltaParaGerar, goalPreset } from "./perfil.ts";
-import type { PassoPP, PerfilApp } from "./perfil.ts";
+import { ACOMPANHAR, BARREIRAS, PASSOS_PP, faltaParaGerar, goalPreset } from "./perfil.ts";
+import type { Acompanhar, Barreira, PassoPP, PerfilApp } from "./perfil.ts";
 import { REGION_BY_ID } from "./catalog.ts";
 import type { GoalId } from "./contexto-metodo.ts";
 
@@ -13,27 +13,27 @@ type Perfil = Partial<PerfilApp> | Record<string, any>;
 /** Os ids que o caminho usa: os do perfil mais a abertura de acolhimento (que não grava nada). */
 export type IdPassoPP = PassoPP | "abertura";
 /** `contaNova`: abre com o acolhimento. `semDor`: tocou em "Nenhuma dor"; não muda o caminho (a pergunta de dor sempre aparece e o total é fixo). */
-export interface CtxPP { contaNova: boolean; semDor?: boolean }
-export interface EcoPP { disse: string; faz: string }
+/** `viuMusculos`: o passo já foi aberto; desmarcar o último músculo não o tira de baixo da pessoa nem encolhe o total. */
+export interface CtxPP { contaNova: boolean; semDor?: boolean; viuMusculos?: boolean }
+/** `passo`: a tela que a linha reabre. */
+export interface EcoPP { passo: IdPassoPP; disse: string; faz: string }
 
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 /** Telas que saíram do caminho mas seguem existindo (Perfil, IA): o link delas continua abrindo a própria tela. */
-const FORA_DO_CAMINHO = ["comovoce", "comida", "ia", "iaacesso"] as const;
+const FORA_DO_CAMINHO = ["casa", "comovoce", "comida", "iaacesso"] as const;
 
 /**
- * Os passos ativos, em ordem, para as respostas de agora. Só `objetivo` (músculos) e `places` (casa) mudam o tamanho,
- * e os dois já estão respondidos quando a pessoa passa por `onde`: depois dali o total não muda mais.
+ * Os passos ativos, em ordem, para as respostas de agora. Só `objetivo` (e os músculos já marcados) muda o tamanho.
  */
 export function caminhoPP(perfil: Perfil, ctx: CtxPP): IdPassoPP[] {
   const p = (perfil ?? {}) as Record<string, any>;
   const marcouMusculo = ids(p.subPriorities).length > 0 || ids(p.priorities).length > 0;
-  const comMusculos = goalPreset(String(p.goal?.id ?? "")).length > 0 || marcouMusculo;
-  const comCasa = ids(p.places).includes("casa");
+  const comMusculos = goalPreset(String(p.goal?.id ?? "")).length > 0 || marcouMusculo || !!ctx?.viuMusculos;
   return [
     ...(ctx?.contaNova ? ["abertura" as const] : []),
-    "objetivo", ...(comMusculos ? ["musculos" as const] : []),
-    "onde", ...(comCasa ? ["casa" as const] : []),
-    "rotina", "experiencia", "dores", "corpo", "resumo",
+    "objetivo", "barreira", "experiencia", "onde", "rotina", "ia", "acompanhar",
+    ...(comMusculos ? ["musculos" as const] : []),
+    "dores", "corpo", "resumo",
   ];
 }
 
@@ -54,7 +54,7 @@ export function primeiroQueFaltaPP(perfil: Perfil, ctx: CtxPP): IdPassoPP {
   return caminhoPP(perfil, ctx).find((id) => travaPasso(id, perfil)) ?? "resumo";
 }
 
-/** Passo desconhecido ou fora do caminho (casa sem Casa marcada, músculos que saíram…) leva ao primeiro que falta. */
+/** Passo desconhecido ou fora do caminho (casa, músculos que saíram…) leva ao primeiro que falta. */
 function posicao(perfil: Perfil, ctx: CtxPP, atual: unknown): { c: IdPassoPP[]; i: number } {
   const c = caminhoPP(perfil, ctx), i = c.indexOf(atual as IdPassoPP);
   return i >= 0 ? { c, i } : { c, i: c.indexOf(primeiroQueFaltaPP(perfil, ctx)) };
@@ -62,7 +62,8 @@ function posicao(perfil: Perfil, ctx: CtxPP, atual: unknown): { c: IdPassoPP[]; 
 const dentro = (perfil: Perfil, ctx: CtxPP, atual: unknown) => caminhoPP(perfil, ctx).includes(atual as IdPassoPP);
 /** O passo depois do atual (null no último). Recalcula a cada resposta. */
 export function passoSeguinte(perfil: Perfil, ctx: CtxPP, atual: string): IdPassoPP | null {
-  if (!dentro(perfil, ctx, atual)) return primeiroQueFaltaPP(perfil, ctx);
+  // saindo de uma tela fora do caminho (casa, comida…): o que falta; sem nada faltando, dores (nunca direto ao resumo)
+  if (!dentro(perfil, ctx, atual)) { const f = primeiroQueFaltaPP(perfil, ctx); return f === "resumo" ? "dores" : f; }
   const { c, i } = posicao(perfil, ctx, atual);
   return c[i + 1] ?? null;
 }
@@ -90,6 +91,17 @@ export function passoDaRota(parte: string | number | null | undefined, perfil: P
   return primeiroQueFaltaPP(perfil, ctx);
 }
 
+/**
+ * Reabrir sem link (o passo salvo no aparelho): se ficou para trás um obrigatório sem resposta (rascunho de outra ordem),
+ * volta a ele. Link direto e Voltar usam `passoDaRota` e abrem o pedido.
+ */
+export function passoDeRetomada(salvo: string, perfil: Perfil, ctx: CtxPP): IdPassoPP {
+  const c = caminhoPP(perfil, ctx);
+  // `casa` saiu do caminho: quem parou nela segue do que vinha depois (o link direto continua abrindo a tela)
+  const id = salvo === "casa" ? "dores" : passoDaRota(salvo, perfil, ctx);
+  return c.slice(0, Math.max(0, c.indexOf(id))).find((x) => travaPasso(x, perfil)) ?? id;
+}
+
 // ---------- eco: o que a pessoa disse → o que o treino faz ----------
 /** Dor forte ou que dura: sempre encaminha a um profissional, sem promessa. */
 export const AVISO_DOR_FORTE_PP = "Dor forte, ou que dura mais de 1 a 2 semanas, pede um profissional de saúde. O app só organiza o treino com base no que você marcou.";
@@ -97,39 +109,139 @@ export const AVISO_DOR_FORTE_PP = "Dor forte, ou que dura mais de 1 a 2 semanas,
 const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** Resume o "o que muda no seu treino" do objetivo: a 1ª parte da frase, sem ponto final. */
 const resumo = (muda: string) => minuscula(muda.split(";")[0].replace(/\.$/, "").trim());
+const juntar = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
+const barreiraDe = (p: Record<string, any>): Barreira | undefined => (typeof p.barreira === "string" && Object.hasOwn(BARREIRAS, p.barreira) ? (p.barreira as Barreira) : undefined);
+/** undefined = não respondeu; [] = só o treino. */
+const cuidarDe = (p: Record<string, any>): Acompanhar[] | undefined => (Array.isArray(p.acompanhar) ? ids(p.acompanhar).filter((x): x is Acompanhar => Object.hasOwn(ACOMPANHAR, x)) : undefined);
+
+const FAZ_BARREIRA: Record<Barreira, string> = {
+  tempo: "a semana se reorganiza quando um dia falha",
+  constancia: "semana flexível: uma falta não apaga o que você fez",
+  nao_sei: "treino montado, com séries e repetições",
+  enjoo: "dá para trocar um exercício por outro do mesmo músculo",
+  nada: "a semana segue o que você marcou",
+};
+const ONDE_REGISTRA: Record<Acompanhar, string> = { comida: "na Comida", sono: "no Diário", agua: "no Diário", medidas: "em Corpo" };
+const MAX_ECO = 4;
 
 /**
- * Até 3 linhas "você disse → o treino faz" para a tela de resultado. Só texto fixo do core; nunca número de meta nem promessa.
- * Ordem: objetivo, rotina, dor, peso do corpo (a 4ª cai quando as outras 3 existem: a tela de pronto já avisa do treino sem academia).
+ * Até 4 linhas "você disse → o app faz" para a tela de resultado. Só texto fixo do core; nunca número de meta nem promessa.
+ * Ordem: objetivo, barreira, o que cuidar, rotina (ou o peso do corpo de quem só treina em casa), dor. Sobrando linha, saem
+ * a rotina e depois o objetivo; a dor e o peso do corpo ficam.
  */
 export function ecoRespostas(perfil: Perfil, dores: readonly { region: string; intensity?: number }[] | null | undefined): EcoPP[] {
   const p = (perfil ?? {}) as Record<string, any>, out: EcoPP[] = [];
   const gid = String(p.goal?.id);
   const g = Object.hasOwn(GOAL_INFO, gid) ? GOAL_INFO[gid as GoalId] : undefined;
-  if (g) out.push({ disse: g.nm, faz: resumo(g.muda) });
+  if (g) out.push({ passo: "objetivo", disse: g.nm, faz: resumo(g.muda) });
+  const b = barreiraDe(p);
+  if (b) out.push({ passo: "barreira", disse: BARREIRAS[b], faz: FAZ_BARREIRA[b] });
+  const cuidar = cuidarDe(p);
+  if (cuidar) out.push(cuidar.length
+    ? { passo: "acompanhar", disse: juntar(cuidar.map((x, i) => (i ? minuscula(ACOMPANHAR[x]) : ACOMPANHAR[x]))), faz: `registro ${juntar([...new Set(cuidar.map((x) => ONDE_REGISTRA[x]))])}` }
+    : { passo: "acompanhar", disse: "Só o treino por enquanto", faz: "o resto fica para quando você quiser" });
   const dias = ids(p.daysUsual).length, min = typeof p.minutes === "number" && p.minutes > 0 ? Math.round(p.minutes) : 0;
-  if (dias) out.push({ disse: `${dias} ${dias === 1 ? "dia" : "dias"}${min ? `, ${min} min` : ""}`, faz: "séries espalhadas nesses dias" });
+  const lugares = ids(p.places), pesoDoCorpo = lugares.includes("casa") && !lugares.includes("academia") && !ids(p.equipamentos).length;
+  const rotina = dias ? `${dias} ${dias === 1 ? "dia" : "dias"}${min ? `, ${min} min` : ""}` : "";
+  if (pesoDoCorpo) out.push({ passo: "onde", disse: rotina ? `${rotina}, em casa` : "Só em casa", faz: rotina ? "treino com o peso do corpo, espalhado nesses dias" : "treino com o peso do corpo" });
+  else if (rotina) out.push({ passo: "rotina", disse: rotina, faz: "séries espalhadas nesses dias" });
   const nomes = [...new Set((dores ?? []).map((d) => (typeof d?.region === "string" && Object.hasOwn(REGION_BY_ID, d.region) ? REGION_BY_ID[d.region].nome : undefined)).filter((n): n is string => !!n))];
-  if (nomes.length) out.push({ disse: nomes.slice(0, 3).join(", "), faz: "registrado no seu Mapa de dores; dor forte pede um profissional" });
-  const lugares = ids(p.places);
-  if (lugares.length && !lugares.includes("academia") && !ids(p.equipamentos).length) out.push({ disse: "Só em casa, sem equipamento", faz: "treino com o peso do corpo" });
-  return out.slice(0, 3);
+  if (nomes.length) out.push({ passo: "dores", disse: nomes.slice(0, 3).join(", "), faz: "registrado no seu Mapa de dores; dor forte pede um profissional" });
+  for (const passo of ["rotina", "objetivo"] as const) {
+    const i = out.findIndex((l) => l.passo === passo);
+    if (out.length > MAX_ECO && i >= 0) out.splice(i, 1);
+  }
+  return out;
+}
+
+// ---------- #653 reação por resposta: retoma o que a pessoa disse e diz só o que o app faz com isso ----------
+// Sem fato externo (OMS, ACSM): não há fonte conferida para eles em docs/09-base-cientifica.md.
+/** `apoio`: liga a resposta ao que o app faz hoje. No máximo um por passo, e só onde a resposta puxa. */
+export interface ReacaoPP { retomada: string; linha?: string; apoio?: string }
+
+const TEMPO_DE_TREINO = ["vai começar agora", "treina há menos de 1 ano", "treina há 1 a 3 anos", "treina há mais de 3 anos"];
+
+const REACAO_BARREIRA: Record<Barreira, ReacaoPP> = {
+  tempo: { retomada: "Entendi, o tempo anda curto.", linha: "Semana cheia acontece, e o treino pode caber nela.",
+    apoio: "O Myko Health também reorganiza a semana quando um dia falha e tem treino mais curto para o dia apertado." },
+  constancia: { retomada: "Manter a constância é a parte difícil, mesmo.", linha: "Faltar um dia não apaga o que você já fez.",
+    apoio: "Se um dia falhar, a semana se reorganiza com os dias que ainda restam." },
+  nao_sei: { retomada: "Chegar sem saber o que fazer trava mesmo.", linha: "Você não precisa decidir tudo antes de começar.",
+    apoio: "Aqui o treino chega montado, com séries e repetições, e dá para abrir como fazer cada exercício." },
+  enjoo: { retomada: "Repetir sempre o mesmo cansa, faz sentido.", linha: "Dá para variar sem começar tudo de novo.",
+    apoio: "Aqui você consegue trocar um exercício por outro do mesmo músculo." },
+  nada: { retomada: "Então o caminho é seguir no seu ritmo." },
+};
+const APOIO_CUIDAR: Record<Acompanhar, string> = {
+  comida: "Aqui você consegue registrar a refeição na Comida, e a proteína e as calorias aparecem no Hoje.",
+  sono: "O Myko Health também guarda o seu sono pelo check-in do Diário e mostra no Hoje.",
+  agua: "Aqui você consegue somar a água no próprio Hoje, de copo em copo.",
+  medidas: "Aqui você consegue anotar braço e cintura na tela Corpo.",
+};
+
+/** A frase curta do passo atual, a partir das respostas já dadas (null = nada a retomar). Só texto fixo do core. */
+export function reacaoPP(passo: string, perfil: Perfil): ReacaoPP | null {
+  const p = (perfil ?? {}) as Record<string, any>;
+  const gid = String(p.goal?.id), objetivo = Object.hasOwn(GOAL_INFO, gid) ? `Você escolheu: ${GOAL_INFO[gid as GoalId].nm}.` : null;
+  const lugares = ids(p.places), casa = lugares.includes("casa"), academia = lugares.includes("academia"), dias = ids(p.daysUsual).length;
+  const onde = casa && academia ? "na academia e em casa" : casa ? "em casa" : academia ? "na academia" : null;
+  const com = (retomada: string | null, linha?: string): ReacaoPP | null => (retomada ? (linha ? { retomada, linha } : { retomada }) : null);
+  switch (passo) {
+    case "barreira": {
+      const b = barreiraDe(p);
+      return b ? { ...REACAO_BARREIRA[b] } : null;
+    }
+    case "acompanhar": {
+      const c = cuidarDe(p);
+      if (!c) return null;
+      if (!c.length) return com("Por enquanto, só o treino.", "Tudo bem, o resto fica para quando você quiser.");
+      const apoio = c.length === 1 ? APOIO_CUIDAR[c[0]] : c.includes("medidas")
+        ? "Aqui você consegue registrar tudo isso: o dia a dia aparece no Hoje, e as medidas ficam em Corpo."
+        : "Aqui você consegue registrar tudo isso, e o que marcar no dia aparece no Hoje.";
+      return { retomada: `Você quer cuidar também de ${juntar(c.map((x) => minuscula(ACOMPANHAR[x])))}.`, linha: "Cada coisa tem o seu lugar, e você começa quando quiser.", apoio };
+    }
+    case "experiencia":
+      return com(objetivo);
+    case "onde": {
+      const tempo = typeof p.level === "number" ? TEMPO_DE_TREINO[p.level] : undefined;
+      return com(tempo ? `Você disse que ${tempo}.` : null);
+    }
+    case "rotina":
+      return com(onde && `Você disse que treina ${onde}.`, dias ? `Com ${dias} ${dias === 1 ? "dia, a sua semana se organiza nele" : "dias, a sua semana se organiza neles"}.` : undefined);
+    case "ia": {
+      if (!Array.isArray(p.ia?.usa)) return com(dias ? `Você marcou ${dias} ${dias === 1 ? "dia" : "dias"} de treino.` : null);
+      if (p.ia.usa.length) return { retomada: "Você disse que já usa IA.", linha: "Você configura depois, em Perfil → Sua IA.",
+        apoio: "Depois de conectada, ela pode, com a sua permissão, montar e ajustar o treino e conversar sobre a sua semana." };
+      if (p.ia.testarGratis) return com("Você disse que quer testar uma IA.", "Dá para testar depois em Perfil → Sua IA.");
+      return com("Você disse que não usa IA.", "Tudo bem, o app monta o treino do mesmo jeito.");
+    }
+    case "musculos":
+      return com(objetivo, "O que você marcar aqui ganha prioridade no treino.");
+    case "dores":
+      return com("Se algo incomoda, é aqui que você marca.", "Isso muda os exercícios e o aquecimento.");
+    case "corpo":
+      return com("Falta pouco, e aqui você responde só o que quiser.", "O sexo ajusta séries e repetições, e o peso entra na conta da proteína.");
+    default:
+      return null;
+  }
 }
 
 // ---------- textos dos passos (a tela lê daqui, não escreve copy própria) ----------
 export const TEXTO_PASSOS_PP: Record<IdPassoPP, { title: string; sub: string }> = {
-  abertura: { title: "Vamos montar o seu treino", sub: "Poucas perguntas. O que você responder molda a sua semana, e dá para mudar depois no Perfil." },
+  abertura: { title: "Vamos montar o seu treino", sub: "O que você responder ajuda a montar a sua semana e o seu começo aqui. Dá para mudar depois no Perfil." },
   objetivo: { title: "Qual é o seu objetivo principal?", sub: "Ele guia o volume, as prioridades e as metas." },
   musculos: { title: "Quais músculos mais importam?", sub: "Toque no desenho ou na lista, até 5, na ordem de importância. O treino dá prioridade a esses primeiro." },
   onde: { title: "Academia, casa ou os dois?", sub: "Pode marcar os dois. Os aparelhos você cadastra depois, em Academias." },
   casa: { title: "O que você tem em casa?", sub: "Marque o que tiver. Sem nada, o treino usa o peso do corpo." },
   rotina: { title: "Como é a sua semana?", sub: "Muda como as séries se distribuem nos dias que você realmente vai." },
+  barreira: { title: "O que mais atrapalha o seu treino hoje?", sub: "Opcional, um toque. Serve para adaptar o app a você e vai no resumo para a IA que responder os seus pedidos." },
+  acompanhar: { title: "Além do treino, o que você quer cuidar?", sub: "Opcional, marque quantas quiser. Serve para adaptar o app a você e vai no resumo para a IA que responder os seus pedidos." },
   experiencia: { title: "Há quanto tempo você treina?", sub: "Muda quantas séries você faz por semana." },
   dores: { title: "Algo dói ou incomoda hoje?", sub: "Muda quais exercícios saem do treino e o aquecimento." },
   corpo: { title: "Seus dados básicos", sub: "Sexo ajusta séries e repetições se você informar; o peso calcula a proteína. Sexo, idade, altura e peso vão para o resumo que a sua IA lê, se você usar uma." },
   comovoce: { title: "Como você se vê hoje?", sub: "Se você usa IA, vai para o resumo que ela lê." },
   comida: { title: "E a comida, como quer registrar?", sub: "Dá para mudar quando quiser." },
-  ia: { title: "Qual IA você usa?", sub: "Pode marcar mais de uma. Sem IA, o app funciona com o algoritmo." },
+  ia: { title: "Você já usa alguma inteligência artificial?", sub: "Se você usar a sua IA, o Myko Health não cobra por isso, mas o provedor dela pode cobrar. Sem IA, o app monta o treino." },
   iaacesso: { title: "Como você usa?", sub: "Para cada IA, pode marcar mais de um jeito." },
   resumo: { title: "Tudo pronto", sub: "Confira e gere a sua semana." },
 };

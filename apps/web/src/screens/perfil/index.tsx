@@ -210,6 +210,10 @@ function Detalhe({ bloco, cp }: { bloco: Bloco; cp: C.Completeness }) {
   </div>;
 }
 
+/** #653 A resposta de "Além do treino" como a linha mostra. */
+const cuidarTexto = (v: readonly C.Acompanhar[] | null | undefined) => !v ? "—" : !v.length ? "Só o treino"
+  : v.map((x, i) => (i ? C.ACOMPANHAR[x].toLowerCase() : C.ACOMPANHAR[x])).join(", ");
+
 export default function Perfil({ route }: { route: Route }) {
   ensureBaseline();
   const cp = C.profileCompleteness(S.profile);
@@ -238,6 +242,8 @@ export default function Perfil({ route }: { route: Route }) {
         </Cartao>
         {GRUPOS.map(([g, nm]) => <Grupo key={g} titulo={nm} nav>{BLOCOS.filter((b) => b.grupo === g).map(linha)}
           {g === "voce" && <>{linha(FORA)}
+            <LinhaUI href="#primeiros-passos/barreira" icone="clock" titulo="O que atrapalha" valor={S.profile.barreira ? C.BARREIRAS[S.profile.barreira] : "—"} />
+            <LinhaUI href="#primeiros-passos/acompanhar" icone="target" titulo="Além do treino" valor={cuidarTexto(S.profile.acompanhar)} />
             <LinhaUI href="#corpo" icone="body" titulo="Corpo e dores" valor={S.pains.length ? `${S.pains.length} ${S.pains.length === 1 ? "ativa" : "ativas"}` : "nenhuma"} />
             <LinhaUI href="#academias" icone="gym" titulo="Academias" valor={S.gyms.length ? String(S.gyms.length) : undefined} /></>}
         </Grupo>)}

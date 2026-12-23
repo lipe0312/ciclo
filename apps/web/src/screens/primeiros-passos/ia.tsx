@@ -1,4 +1,4 @@
-// #133 As 2 telas de IA dos Primeiros passos (#480/#481: saíram do caminho; seguem abrindo no próprio link, #primeiros-passos/ia) (padrão do quiz: salvam por passo, Pular, Voltar). Aqui só se
+// #133 As 2 telas de IA dos Primeiros passos (#653: `ia` está no caminho; `iaacesso` fica fora e abre no próprio link) (padrão do quiz: salvam por passo, Pular, Voltar). Aqui só se
 // declara; a chave nunca é digitada aqui (vai para o cofre, em Perfil → Sua IA).
 import * as C from "@ciclo/core";
 import { S } from "../../lib/store/index.ts";

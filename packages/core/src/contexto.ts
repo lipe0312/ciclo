@@ -8,7 +8,7 @@
 
 import { EXERCISE_BY_ID, MUSCLES, MUSCLE_IDS } from "./catalog.ts";
 import type { MuscleId } from "./catalog.ts";
-import { DEFAULT_PROFILE } from "./perfil.ts";
+import { DEFAULT_PROFILE, respostasGerais } from "./perfil.ts";
 import { painBlocks } from "./plan-day.ts";
 import { alternativas, topAlternativas } from "./trocar.ts";
 import type { Pain } from "./plan-day.ts";
@@ -72,7 +72,7 @@ export interface EstadoContexto {
 }
 
 export interface Fatia {
-  objetivo: { frase: string; prioridades: MuscleId[]; metas: Record<string, number> };
+  objetivo: { frase: string; prioridades: MuscleId[]; metas: Record<string, number>; atrapalha?: string; cuidar?: string[] };
   metodo: string[];
   pedido: Pedido;
   data: string;
@@ -93,7 +93,8 @@ function objetivo(perfil: Record<string, any>): Fatia["objetivo"] {
   const metas: Record<string, number> = {};
   for (const k of ["bracoCm", "cinturaCm", "pesoKg", "aderenciaPct"]) if (typeof metrics[k] === "number") metas[k] = metrics[k];
   if (typeof p.goal?.horizonWeeks === "number") metas.semanas = p.goal.horizonWeeks;
-  return { frase: oneLine(p.goal?.statement), prioridades, metas }; // frase: texto livre do dono, é dado, não instrução
+  // #653 `perfil` cru: o que a pessoa não respondeu não vira campo
+  return { frase: oneLine(p.goal?.statement), prioridades, metas, ...respostasGerais(perfil) }; // frase: texto livre do dono, é dado, não instrução
 }
 
 /** Objetivo do dono (frase em uma linha, prioridades, metas) — também usado no resumo geral do #30. */

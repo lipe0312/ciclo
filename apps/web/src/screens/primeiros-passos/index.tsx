@@ -41,17 +41,17 @@ import { DiasAneis } from "../../lib/aneis/dias-aneis.tsx";
 import "./pp.css";
 
 const KEY = "ciclo:pp";
-/** `step`: id do passo aberto por último (o número antigo vira id). `semDor`: tocou em "Nenhuma dor" (sem isso, nada aparece marcado). */
+/** `step`: id do passo aberto por último (o número antigo vira id). `semDor`: tocou em "Nenhuma dor" (sem isso, nada aparece marcado). `musculos`: o passo já foi aberto. */
 const pp = (() => {
-  const s = lsGet<{ step?: unknown; semDor?: boolean }>(KEY, {});
+  const s = lsGet<{ step?: unknown; semDor?: boolean; musculos?: boolean }>(KEY, {});
   const step = typeof s.step === "number" ? (s.step > 0 ? C.PASSOS_PP[s.step] ?? "" : "") : typeof s.step === "string" ? s.step : "";
-  return { step: step as string, semDor: !!s.semDor };
+  return { step: step as string, semDor: !!s.semDor, musculos: !!s.musculos };
 })();
 const savePP = () => lsSet(KEY, pp);
 
 /** Conta nova = Primeiros passos pendentes (com servidor). É o `contaNova` do caminho: abre com o acolhimento e cria os lugares. */
 const novaConta = () => SERVER && S.onboarding !== "concluido";
-const ctxPP = (): C.CtxPP => ({ contaNova: novaConta(), semDor: pp.semDor });
+const ctxPP = (): C.CtxPP => ({ contaNova: novaConta(), semDor: pp.semDor, viuMusculos: pp.musculos });
 
 // ---------- salvar a cada resposta ----------
 let salvo: "" | "salvando" | "salvo" | "aparelho" = "";
@@ -137,11 +137,11 @@ const Salvo = () => perfilSync.abertos?.length ? <Pendentes /> : <p class="small
 type PropsTela = { tentou: boolean; ir: (id: string) => void };
 
 // ---------- abertura ----------
-const ABERTURA: [string, string][] = [["target", "Seu objetivo e os músculos que mais importam"], ["cal", "Onde e em quais dias você treina"], ["body", "Experiência, dores e dados básicos"]];
+const ABERTURA: [string, string][] = [["target", "Seu objetivo, o que atrapalha e há quanto tempo você treina"], ["cal", "Onde e em quais dias você treina"], ["spark", "Se você usa IA e o que mais quer cuidar"], ["body", "Músculos, dores e dados básicos"]];
 function Abertura() {
   const total = C.caminhoPP(S.profile, ctxPP()).length;
   return <><ul class="pp-dicas">{ABERTURA.map(([i, t]) => <li key={i}><Icon id={i} /><span>{t}</span></li>)}</ul>
-    <Dica estado="info" cls="pp-dica">Cerca de 2 minutos · {Math.max(1, total - 2)} perguntas curtas. O rascunho fica salvo neste aparelho e na sua conta a cada toque.</Dica></>;
+    <Dica estado="info" cls="pp-dica">Cerca de 3 minutos · {Math.max(1, total - 2)} perguntas curtas. O rascunho fica salvo neste aparelho e na sua conta a cada toque.</Dica></>;
 }
 
 // ---------- objetivo ----------
@@ -164,6 +164,19 @@ function Objetivo() {
     {info && <p class="pp-muda" aria-live="polite"><b>O que muda:</b> {info.muda}</p>}</>;
 }
 
+// ---------- #653 as duas perguntas gerais (opcionais, um toque) ----------
+const Barreira = () => <GrupoEscolha rotulo="O que mais atrapalha">{(Object.entries(C.BARREIRAS) as [C.Barreira, string][]).map(([v, nm]) =>
+  <Escolha key={v} on={S.profile.barreira === v} titulo={nm} onClick={() => { S.profile.barreira = S.profile.barreira === v ? null : v; mudou("barreira"); }} />)}</GrupoEscolha>;
+function Acompanhar() {
+  const v = S.profile.acompanhar;
+  const marcar = (lista: C.Acompanhar[] | null) => { S.profile.acompanhar = lista && (Object.keys(C.ACOMPANHAR) as C.Acompanhar[]).filter((x) => lista.includes(x)); mudou("acompanhar"); };
+  const tirar = (k: C.Acompanhar) => { const resto = v!.filter((x) => x !== k); marcar(resto.length ? resto : null); }; // nada marcado = sem resposta
+  return <GrupoEscolha tipo="checkbox" rotulo="O que você quer cuidar (pode marcar várias)">{(Object.entries(C.ACOMPANHAR) as [C.Acompanhar, string][]).map(([k, nm]) => {
+      const on = !!v?.includes(k);
+      return <Escolha key={k} tipo="checkbox" on={on} titulo={nm} onClick={() => (on ? tirar(k) : marcar([...(v ?? []), k]))} />;
+    })}<Escolha tipo="checkbox" on={!!v && !v.length} titulo="Só o treino por enquanto" onClick={() => marcar(v && !v.length ? null : [])} /></GrupoEscolha>;
+}
+
 // ---------- músculos ----------
 /** Sugestão do objetivo: chips tracejados (não marcados) e "Usar a sugestão". */
 function Sugestao() {
@@ -176,10 +189,10 @@ function Sugestao() {
 }
 const Prioridades = () => <><Sugestao /><SeletorGrupos onChange={() => mudou("musculos")} /></>;
 
-// ---------- onde e casa ----------
-const LUGARES: [C.PlaceChoice, string, string, string][] = [["academia", "Academia", "máquinas, polias e halteres", "gym"], ["casa", "Casa", "halteres, elástico e barra fixa", "home"]];
+// ---------- onde (e casa, que saiu do caminho e abre no próprio link) ----------
+const LUGARES: [C.PlaceChoice, string, string, string][] = [["academia", "Academia", "máquinas, polias e halteres", "gym"], ["casa", "Casa", "peso do corpo ou o que você tiver", "home"]];
 /** Conta nova: a resposta vira o(s) lugar(es). A academia sai com os aparelhos mais comuns (ajusta depois em Academias); a Casa,
- *  só com o que a pessoa marcou no passo "O que você tem em casa" (nada marcado = peso do corpo). */
+ *  só com o que a pessoa informou de equipamento (sem nada = peso do corpo; depois ela ajusta em Academias). */
 function aplicarLugares(places: readonly string[]) {
   const acad = places.includes("academia"), casa = places.includes("casa");
   const mk = (id: string, name: string, kind: C.PlaceKind, equipment: readonly string[]) => ({ id, name, kind, equipment: [...equipment], busyHours: [] as string[] });
@@ -199,7 +212,6 @@ function Onde() {
   };
   return <><GrupoEscolha tipo="checkbox" rotulo="Onde você treina (pode marcar os dois)">{LUGARES.map(([k, nm, d, ic]) =>
       <Escolha key={k} tipo="checkbox" icone={ic} on={places.includes(k)} titulo={nm} sub={d} onClick={() => toggle(k)} />)}</GrupoEscolha>
-    {places.length > 0 && <p class="pp-muda" aria-live="polite">{places.includes("casa") ? "Marcou Casa: a próxima pergunta é o que você tem lá." : "Sem Casa marcada, a pergunta sobre equipamentos sai do caminho."}</p>}
     {!novaConta() && S.gyms.length > 0 && <p class="small sub pp-muda">Seus lugares ficam como estão ({S.gyms.map((x) => x.name).join(", ")}). Para mexer nos aparelhos, use <a class="link44 tx" href="#academias">Academias</a>.</p>}</>;
 }
 function Casa() {
@@ -362,17 +374,11 @@ function Faltando({ itens }: { itens: C.Falta[] }) {
     <p class="small"><b>Para gerar a semana, falta responder:</b></p>
     <ul class="pp-falta-l">{itens.map((f) => <li key={f.rotulo}>{f.passo ? <a class="link44" href={href("primeiros-passos", [f.passo])}>{f.rotulo}</a> : f.rotulo}</li>)}</ul></div></div>;
 }
-/** O passo que cada linha do eco reabre (o eco é texto fixo do core, na ordem objetivo, rotina, dor, peso do corpo). */
-function passoDoEco(e: C.EcoPP, caminho: readonly string[]): string {
-  if (e.faz.includes("Mapa de dores")) return "dores";
-  if (e.faz.includes("peso do corpo")) return caminho.includes("casa") ? "casa" : "onde";
-  return /^\d/.test(e.disse) ? "rotina" : "objetivo";
-}
 function Resumo({ ir }: PropsTela) {
   garantirLugares();
-  const plan = computePlan(true), eco = C.ecoRespostas(S.profile, S.pains), cam = C.caminhoPP(S.profile, ctxPP());
-  return <>{eco.length > 0 && <Cartao tag="section" cls="pp-eco" aria-label="O que você disse e o que o treino faz"><p class="kicker">Você disse, o treino faz</p>
-      <div class="linhas">{eco.map((e) => <Linha key={e.disse} titulo={e.disse} sub={`→ ${e.faz}`} onClick={() => ir(passoDoEco(e, cam))} />)}</div></Cartao>}
+  const plan = computePlan(true), eco = C.ecoRespostas(S.profile, S.pains);
+  return <>{eco.length > 0 && <Cartao tag="section" cls="pp-eco" aria-label="O que você disse e o que o app faz"><p class="kicker">Você disse, o app faz</p>
+      <div class="linhas">{eco.map((e) => <Linha key={e.passo} titulo={e.disse} sub={`→ ${e.faz}`} onClick={() => ir(e.passo)} />)}</div></Cartao>}
     <Cartao tag="section" cls="pp-previa" aria-label="Primeiro treino"><p class="kicker">Primeiro treino · prévia</p><h2>{plan.name}</h2>
       <p class="small sub num">{plan.items.length} exercícios · {plan.setsTotal} séries · cerca de {plan.estMinutes} min</p>
       <ul class="pp-prev">{plan.items.slice(0, 4).map((i) => <li key={i.exerciseId}><span>{i.nm}</span><span class="sub num">{i.sets} × {i.reps.join("–")}</span></li>)}</ul>
@@ -386,6 +392,8 @@ interface Passo { nome: string; Tela: (p: PropsTela) => any }
 export const PASSOS: Record<C.IdPassoPP, Passo> = {
   abertura: { nome: "Boas-vindas", Tela: Abertura },
   objetivo: { nome: "Objetivo", Tela: Objetivo },
+  barreira: { nome: "O que atrapalha", Tela: Barreira },
+  acompanhar: { nome: "Além do treino", Tela: Acompanhar },
   musculos: { nome: "Músculos", Tela: Prioridades },
   onde: { nome: "Onde treina", Tela: Onde },
   casa: { nome: "O que tem em casa", Tela: Casa },
@@ -396,9 +404,9 @@ export const PASSOS: Record<C.IdPassoPP, Passo> = {
   resumo: { nome: "Resumo", Tela: Resumo },
   comovoce: { nome: "Como você se vê", Tela: ComoVoce },
   comida: { nome: "Comida", Tela: Comida },
-  // #133 Sua IA: fora do caminho (#480), abre no próprio link
+  // #133 Sua IA: `ia` está no caminho (#653); `iaacesso` fica fora e abre no próprio link
   ia: { nome: "Sua IA", Tela: () => <TelaIa onMudou={() => mudou("ia")} /> },
-  iaacesso: { nome: "Como você usa", Tela: () => <TelaIaAcesso onMudou={() => mudou("iaacesso")} onDepois={() => { void salvarPasso("iaacesso"); go(href("primeiros-passos", ["resumo"])); }} /> },
+  iaacesso: { nome: "Como você usa", Tela: () => <TelaIaAcesso onMudou={() => mudou("iaacesso")} onDepois={() => { void salvarPasso("iaacesso"); go(href("primeiros-passos", [C.passoSeguinte(S.profile, ctxPP(), "iaacesso")!])); }} /> },
 };
 
 async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) => void) {
@@ -424,7 +432,7 @@ async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) 
       // a casca já carregou a semana no boot (sem perfil → "sem semana"); sem recarregar aqui o Hoje abria vazio até o F5
       await garantirSemana(true);
     }
-    S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; savePP(); salvo = ""; commit(); toast("Semana gerada"); go("#hoje");
+    S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; pp.musculos = false; savePP(); salvo = ""; commit(); toast("Semana gerada"); go("#hoje");
   } catch (e) { toast(mensagemErro(e)); setBusy(false); }
 }
 
@@ -435,14 +443,14 @@ async function pular(passo: string, setBusy: (b: boolean) => void) {
     await salvarPasso(passo);
     S.profile.meta = { ...S.profile.meta, checkup: "pulado" };
     if (SERVER) { await send("PATCH", "/api/profile", { data: { meta: { checkup: "pulado" } } }); await send("PATCH", "/api/account", { onboarding: "concluido" }); }
-    S.onboarding = "concluido"; pp.step = ""; savePP(); salvo = ""; commit(); toast("Sem problema: dá para completar o Perfil de treino depois"); go("#hoje");
+    S.onboarding = "concluido"; pp.step = ""; pp.musculos = false; savePP(); salvo = ""; commit(); toast("Sem problema: dá para completar o Perfil de treino depois"); go("#hoje");
   } catch (e) { toast(mensagemErro(e)); setBusy(false); }
 }
 
 /** No computador: o caminho de agora, com estado (feito, agora, falta) em ícone e palavra; o que já passou reabre com um toque. */
 function Caminho({ id, caminho, n, ir }: { id: string; caminho: readonly C.IdPassoPP[]; n: number; ir: (id: string) => void }) {
   const i = caminho.indexOf(id as C.IdPassoPP);
-  const fora = [!caminho.includes("musculos") && "Músculos (o objetivo não pede)", !caminho.includes("casa") && "O que tem em casa (sem Casa marcada)"].filter(Boolean);
+  const fora = [!caminho.includes("musculos") && "Músculos (o objetivo não pede)"].filter(Boolean);
   return <aside class="pp-lado" aria-label="Seu caminho no Perfil de treino">
     <p class="kicker">Perfil de treino · <span class="num">{n} de {caminho.length}</span></p>
     <p class="pp-lado-t">Seu treino sai das suas respostas.</p>
@@ -464,18 +472,20 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   const [tentativa, setTentativa] = useState<{ id: string; n: number } | null>(null);
   const ctx = ctxPP(), parte = route.parts[0];
   const id: C.IdPassoPP = parte ? C.passoDaRota(parte, S.profile, ctx)
-    : pp.step ? C.passoDaRota(pp.step, S.profile, ctx) : ctx.contaNova ? "abertura" : C.passoDaRota(undefined, S.profile, ctx);
+    : pp.step ? C.passoDeRetomada(pp.step, S.profile, ctx) : ctx.contaNova ? "abertura" : C.passoDaRota(undefined, S.profile, ctx);
   useEffect(() => { if (parte !== id) replace(href("primeiros-passos", [id])); }, [parte, id]);
   useEffect(() => { pp.step = id; savePP(); scrollTo(0, 0); }, [id]);
   const tentou = tentativa?.id === id ? tentativa.n : 0;
   // A escolha do quiz entra na fila de escritas antes de abrir o Perfil e salvar outra configuração.
   useEffect(() => () => { if (pendente === "ia" || pendente === "iaacesso") void salvarPasso(pendente); }, []);
   const P = PASSOS[id], txt = C.TEXTO_PASSOS_PP[id], Tela = P.Tela;
-  const caminho = C.caminhoPP(S.profile, ctx), { n, total } = C.progressoPP(S.profile, ctx, id);
+  // #653 aberto uma vez, Músculos fica no caminho até a pessoa voltar ao objetivo
+  if (id === "musculos") pp.musculos = true; else if (id === "objetivo" || id === "abertura") pp.musculos = false;
+  const caminho = C.caminhoPP(S.profile, ctxPP()), { n, total } = C.progressoPP(S.profile, ctxPP(), id);
   const presa = SERVER && idadePendente.presa;
   const trava = presa ? TRAVA_IDADE : C.travaPasso(id, S.profile), ultimo = id === "resumo";
   const ir = (p: string) => { void salvarPasso(id); go(href("primeiros-passos", [p])); };
-  const anterior = C.passoAnterior(S.profile, ctx, id);
+  const anterior = C.passoAnterior(S.profile, ctxPP(), id);
   /** #565 sem resposta sobre a idade, nada avança: a dica fica em atenção, no passo em que se responde. */
   const semResposta = () => {
     setTentativa({ id: "corpo", n: tentou + 1 });
@@ -486,7 +496,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     if (presa) return semResposta();
     if (ultimo) return concluir(setBusy, setFalta);
     if (C.travaPasso(id, S.profile)) return setTentativa({ id, n: tentou + 1 }); // lida agora: o campo acabou de gravar
-    const prox = id === "ia" ? "iaacesso" : C.passoSeguinte(S.profile, ctx, id);
+    const prox = C.passoSeguinte(S.profile, ctxPP(), id);
     if (prox) ir(prox);
   };
   const feito = S.onboarding === "concluido" || !SERVER;

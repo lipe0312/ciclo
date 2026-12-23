@@ -189,7 +189,8 @@ export function montarPerfilApp(salvo: Record<string, unknown> | null | undefine
   }
   for (const [k, forma] of Object.entries(OPCIONAIS_PERFIL)) {
     const valor = s[k];
-    if (valor != null && typeof valor === "object" && Array.isArray(valor) === (forma === "lista")) base[k] = structuredClone(valor);
+    const serve = forma === "texto" ? typeof valor === "string" && valor !== "" : valor != null && typeof valor === "object" && Array.isArray(valor) === (forma === "lista");
+    if (serve) base[k] = structuredClone(valor);
   }
   return base as PerfilApp;
 }

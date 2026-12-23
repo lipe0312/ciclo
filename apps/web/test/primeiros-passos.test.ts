@@ -37,6 +37,8 @@ before(async () => {
       contents: `export { default as PrimeirosPassos, PASSOS, mensagemErro, idadePendente } from "./src/screens/primeiros-passos/index.tsx";
         export { default as Mais } from "./src/screens/mais/index.tsx";
         export { BotaoMais } from "./src/lib/pilula/index.tsx";
+        export { default as Perfil } from "./src/screens/perfil/index.tsx";
+        export { salvarLugar } from "./src/lib/lugares/index.ts";
         export { acessoMaisNoTopo } from "./src/nav.ts";
         export { S, C, rascunhoPP, loadServer, perfilSync } from "./src/lib/store/index.ts";
         export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
@@ -254,17 +256,97 @@ test("#481 rota por id: o número antigo abre o passo certo, a conta nova abre n
   assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.onde.title, "link antigo #primeiros-passos/4 abre o passo onde");
   contaNova(); abrir("abertura");
   assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.abertura.title, "conta nova abre o acolhimento");
-  assert.match(texto(raiz), /Perfil de treino · 1 de 8/);
+  assert.match(texto(raiz), /Perfil de treino · 1 de 11/);
   await clicar("Começar"); assert.equal(nav.loc.hash, "#primeiros-passos/objetivo");
   await clicar("Braços e ombros maiores", corpo());
-  assert.match(texto(raiz), /2 de 9/, "o objetivo com músculos põe o passo Músculos no caminho");
-  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/musculos");
-  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
-  await clicar("Casa", corpo()); assert.match(texto(raiz), /4 de 10/);
-  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/casa");
+  assert.match(texto(raiz), /2 de 12/, "o objetivo com músculos põe o passo Músculos no caminho");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/barreira");
+  await clicar("Falta de tempo", corpo()); assert.equal(M.S.profile.barreira, "tempo");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/experiencia");
+  await clicar("Menos de 1 ano", corpo()); await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
+  await clicar("Casa", corpo()); assert.match(texto(raiz), /5 de 12/, "marcar Casa não muda o total");
+  assert.doesNotMatch(texto(raiz), /tem em casa|equipamentos/i, "o onboarding não fala da pergunta que saiu");
+  assert.deepEqual(M.S.gyms.map((g: { id: string; equipment: string[] }) => [g.id, g.equipment]), [["casa", []]], "sem perguntar, a Casa nasce com o peso do corpo");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/rotina");
+  abrir("acompanhar");
+  await clicar("Comida", corpo()); await clicar("Sono", corpo()); assert.deepEqual(M.S.profile.acompanhar, ["comida", "sono"]);
+  await clicar("Só o treino por enquanto", corpo()); assert.deepEqual(M.S.profile.acompanhar, []);
+  abrir("casa"); // fora do caminho, segue no link próprio
   await clicar("Halteres", corpo()); assert.deepEqual(M.S.profile.equipamentos, ["halteres"]);
-  assert.deepEqual(M.S.gyms.map((g: { id: string; equipment: string[] }) => [g.id, g.equipment]), [["casa", ["halteres"]]], "a Casa sai só com o que a pessoa marcou");
-  await clicar("Voltar uma pergunta"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
+  assert.deepEqual(M.S.gyms.map((g: { id: string; equipment: string[] }) => [g.id, g.equipment]), [["casa", ["halteres"]]]);
+});
+
+test("#653 desmarcar o último músculo não sai do passo; rascunho retomado em rotina sem experiência volta a perguntar", async () => {
+  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("constancia")); M.S.profile.subPriorities = ["ombro_lat"]; M.S.profile.priorities = M.C.prioritiesFromSubs(["ombro_lat"]);
+  abrir("musculos"); await tick();
+  const n = /\d+ de \d+/.exec(texto(raiz))![0];
+  await clicar(corpo().todos().map((e) => e.getAttribute("aria-label")).find((a) => a?.startsWith("Tirar "))!, corpo());
+  assert.deepEqual(M.S.profile.subPriorities, []);
+  assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.musculos.title);
+  assert.ok(texto(raiz).includes(n), "o total não muda");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/dores");
+
+  contaNova(); Object.assign(M.S.profile.goal, M.C.goalDefaults("forca")); abrir("rotina"); await tick();
+  assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.rotina.title, "link direto abre o pedido");
+  // retomada: a rota sem passo (Mais → Perfil de treino) usa o passo salvo no aparelho, que é rotina
+  M.render(null, raiz); nav.loc.hash = "#primeiros-passos"; raiz = document.createElement("div") as unknown as No;
+  M.render(M.h(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [], query: {} } }), raiz);
+  assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.experiencia.title);
+});
+
+test("#653 barreira e acompanhar desmarcam para 'sem resposta' e o PATCH apaga; só 'Só o treino' grava []", async () => {
+  contaNova(); abrir("barreira"); await tick();
+  await clicar("Falta de tempo", corpo()); await clicar("Falta de tempo", corpo());
+  assert.equal(M.S.profile.barreira, null);
+  assert.deepEqual(marcados(), []);
+  await clicar("Continuar"); await tick();
+  assert.equal(patches().at(-1)?.barreira, null);
+  abrir("acompanhar"); await tick();
+  await clicar("Comida", corpo()); await clicar("Comida", corpo());
+  assert.equal(M.S.profile.acompanhar, null);
+  assert.deepEqual(marcados(), []);
+  await clicar("Só o treino por enquanto", corpo()); assert.deepEqual(M.S.profile.acompanhar, []);
+  await clicar("Só o treino por enquanto", corpo()); assert.equal(M.S.profile.acompanhar, null);
+  await clicar("Continuar"); await tick();
+  assert.equal(patches().at(-1)?.acompanhar, null);
+});
+
+test("#653 Continuar numa tela fora do caminho leva a dores, não ao resumo", async () => {
+  for (const [passo, botaoNm] of [["casa", "Continuar"], ["comida", "Continuar"], ["12", "Continuar"], ["iaacesso", "Continuar"]]) {
+    contaNova();
+    Object.assign(M.S.profile.goal, M.C.goalDefaults("forca"));
+    Object.assign(M.S.profile, { level: 1, daysUsual: ["seg"], daysTarget: 1, minutes: 45, places: ["casa"] });
+    abrir(passo); await tick();
+    if (passo === "12") await esperarRota("#primeiros-passos/casa"); // o número antigo vira o id antes do toque
+    await clicar(botaoNm); await esperarRota("#primeiros-passos/dores");
+    assert.equal(nav.loc.hash, "#primeiros-passos/dores", passo);
+  }
+});
+
+test("#653 Perfil de treino mostra as duas respostas e leva às telas", async () => {
+  contaNova(); M.S.onboarding = "concluido"; Object.assign(M.S.profile, { barreira: "enjoo", acompanhar: ["comida", "sono"] });
+  if (raiz) M.render(null, raiz);
+  raiz = document.createElement("div") as unknown as No;
+  M.render(M.h(M.Perfil, { route: { screen: "perfil", parts: [], query: {} } }), raiz);
+  const link = (h: string) => raiz.todos().find((e) => e.getAttribute("href") === h)!;
+  assert.match(texto(link("#primeiros-passos/barreira")), /Enjoar do treino/);
+  assert.match(texto(link("#primeiros-passos/acompanhar")), /Comida, sono/);
+});
+
+test("#653 salvar a Casa sem marcar nada grava 'nada' no perfil", async () => {
+  contaNova(); M.S.onboarding = "concluido";
+  await M.salvarLugar(null, { name: "Casa", kind: "casa", equipment: [], busyHours: [], weekdays: [] });
+  assert.deepEqual(M.S.profile.equipamentos, []);
+  assert.deepEqual(patches().at(-1), { equipamentos: [] });
+});
+
+test("#653 'Não uso IA' não liga o teste grátis sozinho; quem já tinha salvo mantém", async () => {
+  contaNova(); abrir("ia"); await tick();
+  await clicar("Não uso IA", corpo());
+  assert.deepEqual(M.S.profile.ia, { usa: [], principal: null, testarGratis: false });
+  M.S.profile.ia = { usa: [], principal: null, testarGratis: true }; abrir("ia"); await tick();
+  await clicar("Não uso IA", corpo());
+  assert.equal(M.S.profile.ia.testarGratis, true);
 });
 
 test("Continuar nunca fica desabilitado: com a trava, a dica vira atenção e não avança; Voltar mantém o que foi respondido", async () => {
@@ -279,8 +361,8 @@ test("Continuar nunca fica desabilitado: com a trava, a dica vira atenção e n�
   assert.match(texto(trava), /Escolha um objetivo para continuar\./);
   abrir("experiencia"); await clicar("Menos de 1 ano", corpo());
   assert.equal(raiz.porClasse("pp-trava").length, 0, "respondido: sem trava");
-  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/dores");
-  abrir("dores"); await clicar("Voltar uma pergunta");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
+  abrir("onde"); await clicar("Voltar uma pergunta");
   assert.equal(nav.loc.hash, "#primeiros-passos/experiencia"); abrir("experiencia");
   assert.deepEqual(marcados(), ["Menos de 1 ano"]);
 });
@@ -310,7 +392,7 @@ test("Gerar semana: sem o mínimo, mostra a lista do que falta; com ele, gera se
   Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros"), { statement: "Ombros largos para o verão (teste)" });
   Object.assign(M.S.profile, { level: 1, daysUsual: ["seg", "qua", "sex"], daysTarget: 3, minutes: 60, places: ["academia"] });
   abrir("resumo");
-  assert.match(texto(raiz), /Você disse, o treino faz/);
+  assert.match(texto(raiz), /Você disse, o app faz/);
   assert.match(texto(raiz), /Braços e ombros maiores.*3 dias, 60 min/);
   await clicar("Gerar a minha semana");
   assert.equal(await esperarRota("#hoje"), "#hoje");
@@ -361,7 +443,7 @@ test("#399 Primeiros passos pendentes escondem a pílula: o botão Mais no topo 
 
 test("#185 ia e iaacesso voltam do rascunho no meio de cada passo e enviam só ia no PATCH", async () => {
   contaNova();
-  const escolha = "ia", acesso = "iaacesso"; // #481 rota por id; as telas de IA saíram do caminho mas abrem no próprio link
+  const escolha = "ia", acesso = "iaacesso"; // #481 rota por id; as #653 ia está no caminho; iaacesso abre no próprio link
   const iaAntiga = { usa: [], principal: null, testarGratis: true };
   estado = { account: CONTA, onboarding: "pendente", profile: { ia: iaAntiga }, gyms: [], week: {} };
   await M.loadServer();
