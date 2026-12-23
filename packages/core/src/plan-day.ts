@@ -99,6 +99,8 @@ export interface DayPlan {
 export type RevisaoTreino = "pendente" | "revisada" | "mantida";
 
 const MIN_PER_SET = 3;
+/** #654 Quantas séries cabem no tempo, já descontado o fortalecimento (mínimo 4). */
+export const capDeSeries = (minutos: number, prehabMin = 0) => Math.max(4, Math.floor((minutos - prehabMin) / MIN_PER_SET));
 /** Repetições em reserva no "mais leve hoje" (o normal é sobrar 1–2). */
 export const LEVE_RIR = 3;
 /** Fortalecimento por região (ordem = preferência). Não é tratamento: dor persistente → profissional. */
@@ -305,7 +307,7 @@ export function planDay(inp: DayInput): DayPlan {
 
   // 4. cabe no tempo?
   const prehabMin = prehab.reduce((s, i) => s + i.sets * 2, 0);
-  const cap = Math.max(4, Math.floor((inp.minutes - prehabMin) / MIN_PER_SET));
+  const cap = capDeSeries(inp.minutes, prehabMin);
   const total = () => alloc.reduce((s, a) => s + a.sets, 0);
   // corta em camadas: demais até 2 → ênfase até 2 → prioridades fora da ênfase até 3 → prioridades até 3 → foco até 4;
   // depois remove demais (primeiro quem já tem a frequência da semana, depois o de menor déficit)
