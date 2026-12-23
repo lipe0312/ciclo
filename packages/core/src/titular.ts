@@ -225,6 +225,8 @@ export const COPIAS_DA_CATEGORIA: Partial<Record<Categoria, readonly CopiaDeriva
   dores: copias("dores", { fontes: ["dor"] }),
   exames: copias("exames"),
   diario: copias("diario", { fontes: ["checkin", "checkout"] }),
+  // #622 a prévia da correção "era um erro" guarda o peso, a altura ou a idade informados
+  medidas: [{ tabela: "mcp_previa", onde: "kind = 'treino_corrigir'" }],
 };
 
 // ---- data de corte (§5) ----
@@ -263,7 +265,7 @@ export const SEM_CORTE = Date.UTC(9999, 0);
 const DATA_DE_CRIACAO: Readonly<Record<string, string | null>> = {
   set_log: CRIADO, week_plan: CRIADO, plan_edit: CRIADO, cardio_log: CRIADO, meal_template: CRIADO, food_nao_comi: CRIADO,
   porcao_sombra: CRIADO, diet_target_history: CRIADO, pain: CRIADO, health_exam: CRIADO, media: CRIADO, conversa_msg: CRIADO,
-  inbox: CRIADO, mcp_previa: CRIADO, gym: CRIADO, profile_history: CRIADO, food_log: CRIADO, exercicio_personalizado: CRIADO,
+  inbox: CRIADO, mcp_previa: CRIADO, gym: CRIADO, food_log: CRIADO, exercicio_personalizado: CRIADO,
   claude_memory: CRIADO, conversa: CRIADO, chat_proposta: ate("criado_em"), session: ate("started_at"),
   claude_heartbeat: ANTERIOR_AO_PEDIDO.claude_heartbeat!, rest_timer: ANTERIOR_AO_PEDIDO.rest_timer!, gym_weekday: ANTERIOR_AO_PEDIDO.gym_weekday!,
 };

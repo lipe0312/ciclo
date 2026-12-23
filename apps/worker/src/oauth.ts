@@ -14,6 +14,7 @@ import { carenciaDaLinha, carenciaDe, colunasCarencia, respostaCarencia, textoCa
 import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
 import { exigirFaceId } from "./auth-conta.ts";
+import { barreiraDaConta, foraDeRevisao } from "./conta-revisao.ts";
 
 const te = new TextEncoder();
 const rnd = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -35,6 +36,8 @@ const REFRESH_RE = /^ciclor_([0-9a-f]{16})_[0-9a-f]{64}$/;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, MCP-Protocol-Version", "Access-Control-Max-Age": "86400" };
 const cors = (r: Response) => { for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v); return r; };
 const oErro = (error: string, descricao: string, status = 400, extra: Record<string, string> = {}) => json({ error, error_description: descricao }, status, extra);
+/** #565 erro TEMPORÁRIO (não `invalid_grant`): o cliente guarda a conexão e ela volta sozinha depois da liberação. */
+const contaEmRevisao = () => oErro("temporarily_unavailable", "conta em revisão", 503, { "Retry-After": "3600" });
 const ir = (location: string) => new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 const texto = (msg: string, status = 400) => new Response(msg, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" } });
 
@@ -152,6 +155,8 @@ async function decidir(req: Request, env: Env, quem: Quem, origin: string, now: 
     }
     if (!podeUsarMcp(u.role)) return json({ error: MSG_IA_CONTA_ADMIN, code: "conta_admin" }, 403); // #234 #309 a mesma mensagem do /mcp (#287) a conta de administração não conecta IA
     if (u.carencia) return respostaCarencia(u.carencia); // #617 o pedido de conexão não é consumido
+    const revisao = barreiraDaConta(u); // #565 conta em revisão não conecta IA
+    if (revisao) return revisao;
     if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de conectar", code: "aceite" }, 403);
   }
   // uso único: o pedido sai na mesma leitura (não dá para permitir duas vezes)
@@ -251,6 +256,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     if (!u) return oErro("invalid_grant", "conta não existe mais");
     const bloqueada = await carenciaDe(env, u.id); // #617
     if (bloqueada != null) return contaBloqueada(bloqueada);
+    if (!(await env.DB.prepare(`SELECT ${foraDeRevisao("?1")} AS x`).bind(u.id).first<{ x: number }>())?.x) return contaEmRevisao(); // #565
     const t = await emitir(env, u.id, c, now, escoposDe(k.escopo).join(" "), codeHash);
     return t ? json(t) : oErro("invalid_grant", "código vencido ou já usado");
   }
@@ -258,9 +264,9 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
   if (f.grant_type === "refresh_token") {
     const m = REFRESH_RE.exec(f.refresh_token ?? "");
     if (!m) return oErro("invalid_grant", "refresh_token inválido");
-    const row = await env.DB.prepare(`SELECT t.id, t.user_id, t.client_id, t.refresh_hash, t.created_at, t.last_used_at, t.escopo, u.deleted_at, ${colunasCarencia("t.user_id")} FROM mcp_token t JOIN user u ON u.id = t.user_id
+    const row = await env.DB.prepare(`SELECT t.id, t.user_id, t.client_id, t.refresh_hash, t.created_at, t.last_used_at, t.escopo, u.deleted_at, u.em_revisao, ${colunasCarencia("t.user_id")} FROM mcp_token t JOIN user u ON u.id = t.user_id
       WHERE t.id = ?1 AND t.kind = 'oauth' AND t.revoked_at IS NULL`).bind(m[1])
-      .first<{ id: string; user_id: string; client_id: string; refresh_hash: string | null; created_at: number; last_used_at: number | null; escopo: string | null; deleted_at: number | null } & LinhaCarencia>();
+      .first<{ id: string; user_id: string; client_id: string; refresh_hash: string | null; created_at: number; last_used_at: number | null; escopo: string | null; deleted_at: number | null; em_revisao: number } & LinhaCarencia>();
     if (!row || row.client_id !== c.id || row.deleted_at != null) return oErro("invalid_grant", "refresh_token inválido");
     const got = await sha256Hex(f.refresh_token);
     if (!row.refresh_hash || !timingSafeEqualHex(got, row.refresh_hash)) {
@@ -271,6 +277,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
     if (!tokenValido({ createdAt: row.created_at, lastUsedAt: row.last_used_at, revokedAt: null }, now)) return oErro("invalid_grant", "conexão expirou por falta de uso");
     const bloqueio = carenciaDaLinha(row);
     if (bloqueio) return contaBloqueada(bloqueio); // #617 sem girar nem revogar: o desfazer devolve a conexão
+    if (row.em_revisao) return contaEmRevisao(); // #565 não gira nem revoga
     const access = `ciclo_${row.id}_${rnd(32)}`, refresh = `ciclor_${row.id}_${rnd(32)}`;
     const up = await env.DB.prepare("UPDATE mcp_token SET hash = ?3, refresh_hash = ?4, expires_at = ?5, last_used_at = ?6 WHERE id = ?1 AND refresh_hash = ?2 AND revoked_at IS NULL")
       .bind(row.id, row.refresh_hash, await sha256Hex(access), await sha256Hex(refresh), now + OAUTH.acessoS * 1000, now).run();

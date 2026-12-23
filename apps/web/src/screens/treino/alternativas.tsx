@@ -1,8 +1,8 @@
 // #125 Alternativas do Detalhe: a MESMA lista e ordem da folha Trocar e do ciclo_treino_trocar (C.alternativas: banco fixo da
-// mesma porção do músculo, filtrado pela academia do dia, dor e "nunca"). Baixa só quando o Detalhe abre (fora do JS inicial).
+// mesma porção do músculo, filtrado pela academia do dia, dor e "nunca"; #636 o já feito primeiro). Baixa só quando o Detalhe abre.
 // #430 Em linhas de lista (Linha), como o resto do layout novo.
 import { C, S } from "../../lib/store/index.ts";
-import { dayInput, gymById } from "../../lib/store/regras.ts";
+import { dayInput, gymById, jaFeitos } from "../../lib/store/regras.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { href } from "../../lib/roteador/index.ts";
 import { Linha } from "../../lib/ui/linha.tsx";
@@ -10,7 +10,7 @@ import { Cartao } from "../../lib/ui/cartao.tsx";
 
 export function AlternativasDetalhe({ id }: { id: string }) {
   const inp = dayInput(), tem = new Set(inp.equipment);
-  const alt = C.alternativas(id, inp);
+  const alt = C.opcoesDeTroca({ exerciseId: id, muscle: C.EXERCISE_BY_ID[id]?.m ?? "peito" }, { noPlano: [], feitos: jaFeitos() }, inp);
   const gym = gymById(S.ui.gymId);
   if (!alt.mesmaParte.length && !alt.semAparelho.length) return null;
   const parte = alt.parte ? C.SUB_MUSCLES[alt.parte].nm.toLowerCase() : null;

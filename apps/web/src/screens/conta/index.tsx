@@ -1,6 +1,6 @@
 // Conta (#54/#55/#62): menu com as subtelas Nome e dados, Aparência, Segurança, Pessoas e Convidar (só dono), Sua IA (#133: em Perfil),
-// Privacidade, Seus dados e Sair sempre visível. Rotas: #conta, #conta/perfil, #conta/aparencia, #conta/seguranca, #conta/pessoas,
-// #conta/privacidade (#558) e #conta/dados.
+// Privacidade, Medição e cookies (#378), Seus dados e Sair sempre visível. Rotas: #conta, #conta/perfil, #conta/aparencia,
+// #conta/seguranca, #conta/pessoas, #conta/privacidade (#558), #conta/medicao e #conta/dados.
 // #133 #conta/chat e #conta/chaves (as duas telas antigas de conectar) redirecionam para #perfil/ia.
 // Nada de dado de saúde de outra conta passa por aqui.
 import { useEffect, useState } from "preact/hooks";
@@ -8,7 +8,7 @@ import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { S } from "../../lib/store/index.ts";
-import { DadosDaConta, Privacidade } from "./dados.tsx";
+import { DadosDaConta } from "./dados.tsx";
 import { Perfil } from "./perfil.tsx";
 import { preloadNoOcio, telaLenta } from "../../lib/tela-lenta/index.tsx";
 import { Avatar, Sub, dia, nomeCompleto, sair } from "./comum.tsx";
@@ -28,6 +28,9 @@ const Seguranca = telaLenta<object>(() => import("./seguranca.tsx").then((m) => 
 const Pessoas = telaLenta<object>(() => import("./pessoas.tsx").then((m) => ({ default: m.Pessoas })));
 const Uso = telaLenta<object>(() => import("./uso.tsx").then((m) => ({ default: m.Uso }))); // #379 painel do dono, em arquivo próprio
 const Aparencia = telaLenta<{ conta?: string }>(() => import("./aparencia.tsx").then((m) => ({ default: m.Aparencia }))); // #398 tema, modo, vidro e gráficos
+// #378 Meus consentimentos e Medição e cookies, em arquivos próprios (só quem abre baixa)
+const Privacidade = telaLenta<{ dona?: boolean }>(() => import("./consentimentos.tsx").then((m) => ({ default: m.MeusConsentimentos })));
+const Medicao = telaLenta<{ dona?: boolean }>(() => import("./medicao.tsx").then((m) => ({ default: m.Medicao })));
 
 // #234 dono = só a conta de administração; treino = só a conta de treino (a de administração não tem perfil de treino nem IA)
 // #432 grupo = o cartão da lista. #558 (D-06): grupos Você, IA, Acesso e Dados; Privacidade e Seus dados viram duas linhas
@@ -40,6 +43,7 @@ const ITENS: { id: string; nm: string; desc?: string; icon: string; grupo: strin
   { id: "pessoas", nm: "Pessoas e Convidar", desc: "Convites, vagas, acessos e registro", icon: "grid", grupo: "Acesso", dono: true },
   { id: "uso", nm: "Uso e conformidade", desc: "O que a turma usa e o estado da LGPD", icon: "gauge", grupo: "Acesso", dono: true },
   { id: "privacidade", nm: "Privacidade", desc: "Termos e o que você autorizou", icon: "book", grupo: "Dados" },
+  { id: "medicao", nm: "Medição e cookies", desc: "O que o app conta sobre o uso", icon: "gauge", grupo: "Dados" },
   { id: "dados", nm: "Seus dados", desc: "Exportar e apagar", icon: "copy", grupo: "Dados" },
 ];
 const MODO: Record<string, string> = { sistema: "do aparelho", claro: "claro", escuro: "escuro" };
@@ -86,7 +90,8 @@ export default function Conta({ route }: { route: Route }) {
     : ativo === "seguranca" ? <Sub titulo="Segurança" sub="Como você entra e de onde."><Seguranca /></Sub>
     : ativo === "pessoas" ? <Sub titulo="Pessoas e Convidar">{faixaTroca}<Pessoas /></Sub>
     : ativo === "uso" ? <Sub titulo="Uso e conformidade" sub="Só números da turma: ninguém aparece."><Uso /></Sub>
-    : ativo === "privacidade" ? <Sub titulo="Privacidade" sub="O que você autorizou e os seus direitos pela LGPD."><Privacidade /></Sub>
+    : ativo === "privacidade" ? <Sub titulo="Privacidade" sub="O que você autorizou e os seus direitos pela LGPD."><Privacidade dona={dona} /></Sub>
+    : ativo === "medicao" ? <Sub titulo="Medição e cookies" sub="O que o app conta sobre o uso, em linguagem simples."><Medicao dona={dona} /></Sub>
     : ativo === "dados" ? <Sub titulo="Seus dados" sub="Baixar ou apagar tudo o que o app guarda sobre você."><DadosDaConta dona={dona} /></Sub>
     : <Sub titulo="Aparência" sub="Vale em todos os aparelhos desta conta."><Aparencia conta={acc?.id} /></Sub>;
   const grupos = [...new Set(visiveis.map((i) => i.grupo))];
@@ -94,7 +99,7 @@ export default function Conta({ route }: { route: Route }) {
   const VALOR: Record<string, (() => string | undefined) | undefined> = {
     perfil: () => acc?.name ?? undefined, aparencia: resumoAparencia, ia: resumoIa,
     seguranca: resumo.aparelhos == null ? undefined : () => plural(resumo.aparelhos!, "aparelho", "aparelhos"),
-    privacidade: resumo.autorizacoes == null ? undefined : () => plural(resumo.autorizacoes!, "autorização", "autorizações"),
+    privacidade: resumo.autorizacoes == null ? undefined : () => plural(resumo.autorizacoes!, "aceite", "aceites"),
   };
 
   return <div class="conta conta-md-raiz" data-detalhe={sub ? "1" : "0"}>

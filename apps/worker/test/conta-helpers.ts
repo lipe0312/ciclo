@@ -78,3 +78,8 @@ export async function entrar(env: any, auth: Autenticador, mexer: Record<string,
   const r = await call(env, "POST", "/auth/login", { body: { challengeId: opt.data.challengeId, credential }, headers: ip() });
   return { ...r, cookie: cookieDe(r) };
 }
+
+/** O espelho é só da conta de treino do dono do app (22/12): o `OWNER_EMAIL` do ambiente passa a ser o desta conta. */
+export function doDono(env: any, uid: string) {
+  env.OWNER_EMAIL = env.DB.raw.prepare("SELECT email FROM user WHERE id = ?").get(uid).email;
+}

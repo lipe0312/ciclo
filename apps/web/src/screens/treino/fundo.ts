@@ -50,3 +50,26 @@ export function ligarArrastoMinimizar(raiz: HTMLElement): () => void {
   raiz.addEventListener("pointerdown", ini); addEventListener("pointermove", move); addEventListener("pointerup", fim); addEventListener("pointercancel", fim);
   return () => { raiz.removeEventListener("pointerdown", ini); removeEventListener("pointermove", move); removeEventListener("pointerup", fim); removeEventListener("pointercancel", fim); };
 }
+
+/** #636 Teclado aberto no registro (carga, reps ou tempo sendo digitados): o treino passa a ocupar só a área acima dele
+ *  (visualViewport; o iOS não encolhe a página) e o CSS guarda o que é só consulta. Tocar num botão não derruba o teclado antes
+ *  do toque valer (a tela pularia de baixo do dedo); tirando os −/+, o que foi digitado entra antes da ação do botão. */
+export function ligarTeclado(raiz: HTMLElement): () => void {
+  const vv = window.visualViewport;
+  const campo = () => { const a = document.activeElement as HTMLElement | null; return a?.classList.contains("pv-in") ? a : null; };
+  const medir = () => {
+    const on = !!campo();
+    raiz.toggleAttribute("data-teclado", on);
+    if (on && vv) { raiz.style.setProperty("--vv-y", `${vv.offsetTop}px`); raiz.style.setProperty("--vv-h", `${vv.height}px`); }
+  };
+  const saiu = () => setTimeout(medir, 0); // de um campo para o outro, o foco passa pelo nada
+  const segura = (e: Event) => { if (campo() && (e.target as Element).closest("button")) e.preventDefault(); };
+  const confirma = (e: Event) => { const b = (e.target as Element).closest("button"); if (b && !b.classList.contains("pb")) campo()?.blur(); };
+  raiz.addEventListener("focusin", medir); raiz.addEventListener("focusout", saiu); raiz.addEventListener("mousedown", segura); raiz.addEventListener("click", confirma, true);
+  vv?.addEventListener("resize", medir); vv?.addEventListener("scroll", medir);
+  medir();
+  return () => {
+    raiz.removeEventListener("focusin", medir); raiz.removeEventListener("focusout", saiu); raiz.removeEventListener("mousedown", segura); raiz.removeEventListener("click", confirma, true);
+    vv?.removeEventListener("resize", medir); vv?.removeEventListener("scroll", medir);
+  };
+}

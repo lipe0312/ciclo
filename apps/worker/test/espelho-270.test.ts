@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lotesDoEspelho, sanitizarEspelho } from "@ciclo/core";
 import { call } from "./fakes.ts";
-import { contaPorConvite, envConta, treino } from "./conta-helpers.ts";
+import { contaPorConvite, envConta, treino, doDono } from "./conta-helpers.ts";
 import { CANARIO, PII } from "../../../packages/core/test/espelho-fixture.ts";
 
 const P = "/api/dev/espelho";
@@ -17,9 +17,11 @@ async function duasContas() {
   const env = staging();
   const d = await treino(env);
   const uidD = await uidDe(env, d.cookie);
+  doDono(env, uidD);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidD}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
   const b = await contaPorConvite(env, d.admin.cookie, "Bia Fictícia");
   const uidB = await uidDe(env, b.cookie);
+  doDono(env, uidB);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidB}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
   return { env, d, b, uidD, uidB };
 }

@@ -16,7 +16,7 @@ import { BotaoPerigo } from "./dois-toques.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 
-interface Pessoa { id: string; nome: string; role: string; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
+interface Pessoa { id: string; nome: string; role: string; emRevisao: boolean; revisaoAte?: number; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
 interface Registro { acao: C.AcaoAdmin; alvo: string | null; em: number }
 interface Fase { id: string; nome: string; teto: number; inicio: string; fimTestes: string | null; aberta: boolean }
@@ -98,6 +98,16 @@ export function Pessoas() {
   const ger = useRef(criarGeracao());
   const [pctVivo, setPctVivo] = useState<number | null | undefined>(undefined);
   const [semFaceId, setSemFaceId] = useState<"faceid" | "entrar" | "aceite" | null>(null);
+  // #565 liberar pede uma confirmação; depois de decidir, o foco volta à linha da pessoa (ou ao título, se a conta sumiu)
+  const [liberando, setLiberando] = useState("");
+  const [semCopia, setSemCopia] = useState(""); // #565 a conta em que se marcou "não há cópia pendente"
+  const foco = useRef(""), linhas = useRef(new Map<string, HTMLLIElement>()), titulo = useRef<HTMLHeadingElement>(null), pergunta = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!foco.current || busy) return;
+    const id = foco.current; foco.current = "";
+    (linhas.current.get(id) ?? titulo.current)?.focus();
+  });
+  useEffect(() => { if (liberando) pergunta.current?.focus(); }, [liberando]);
   const load = async () => { ger.current.nova(); const r = await comFaceId(() => api<People>("GET", "/api/account/people")); ger.current.nova(); setPctVivo(undefined); setSemFaceId(null); setPpl(r); };
   useEffect(() => { load().catch((e) => setErro(erroPasskey(e) || "Não deu para carregar as pessoas. Confirme com o Face ID e tente de novo.")); }, []);
   // #284 faixa de cota viva, só quando a pessoa volta à aba (visível/focus/online, janela de 1 s): sem intervalo, para não manter a sessão
@@ -127,6 +137,15 @@ export function Pessoas() {
     try { await f(); } catch (e) { setErro(erroPasskey(e)); } finally { setBusy(""); }
   };
   const valido = !!C.emailValido(email) && !!C.nomeValido(nome);
+  /** #565 decisão sobre a conta em revisão. Se outra decisão chegou antes (409/404), a lista é relida e o erro aparece. */
+  const decidir = (id: string, pedido: () => Promise<unknown>, feito: string) => act("v" + id, async () => {
+    try { await comFaceId(pedido); }
+    catch (e) {
+      if (e instanceof HttpError && (e.status === 409 || e.status === 404)) { setLiberando(""); foco.current = id; await load(); }
+      throw e;
+    }
+    toast(feito); setLiberando(""); foco.current = id; await load();
+  });
 
   if (!ppl) return <>
     <AvisoAdmin separada={null} />
@@ -137,8 +156,10 @@ export function Pessoas() {
   const separada = ppl.separada ?? ppl.log.some((l) => l.acao === "conta_admin_criada"); // #311 o servidor diz; o log (50 linhas) é só reserva
   const alertaCota = textoAlertaCota(pctDaFaixa(pctVivo, ppl.alertaEscritasPct));
   const motivo = ppl.motivo; // do servidor: sem fase, fase fechada ou sem vaga
+  const revisoes = C.textoFaixaRevisao(ppl.people);
   return <>
     <AvisoAdmin separada={separada} />
+    {revisoes && <div class="note warn" role="status" style="margin-bottom:var(--sp-3)"><Icon id="warn" /><span>{revisoes}</span></div>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {/* #287 sem a separação, esta conta não treina: a separação vem primeiro, em destaque */}
     {!separada && <Cartao tag="section" marcado cls="conta-sec" aria-labelledby="pp-adm">
@@ -193,17 +214,40 @@ export function Pessoas() {
     </Cartao>}
 
     <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-pes">
-      <h2 id="pp-pes">Pessoas</h2>
+      <h2 id="pp-pes" ref={titulo} tabIndex={-1}>Pessoas</h2>
       <p class="small sub">Cada pessoa tem o próprio perfil. Aqui aparecem só nome e datas, nunca dados de treino ou saúde.</p>
-      <ul class="conta-list">{ppl.people.map((p) => <li key={p.id} class="pp-pessoa">
-        <div><strong>{p.nome}</strong><span class="badge" style="margin-left:6px">{p.role === "owner" ? "administração" : "treino"}</span>
+      <ul class="conta-list">{ppl.people.map((p) => <li key={p.id} class="pp-pessoa" tabIndex={-1} ref={(el) => { if (el) linhas.current.set(p.id, el); else linhas.current.delete(p.id); }}>
+        <div><strong>{p.nome}</strong><span class="badge" style="margin-left:6px">{p.role === "owner" ? "administração" : "treino"}</span>{p.emRevisao && <span class="badge warn" style="margin-left:6px">em revisão</span>}
+          {p.emRevisao && <p class="small" role="note">Idade abaixo de {C.IDADE_MINIMA} informada nesta conta: o uso está pausado.</p>}
           <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}{p.role === "user" ? ` · espelho ${p.espelhoAutorizado ? "autorizado" : "não autorizado"}` : ""}</p></div>
-        {p.role === "user" && <Botao disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
+        {p.role === "user" && !p.emRevisao && <Botao disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
           await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));
           toast(p.espelhoAutorizado ? "Espelho desautorizado" : "Espelho autorizado"); await load();
         })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</Botao>}
         {!p.eu && <BotaoPerigo cls="sm" nome={`Resetar o acesso de ${p.nome}`} aviso="Os aparelhos saem agora e um convite novo devolve o acesso; os dados ficam. Toque de novo em 3 s." rotulo="Resetar acesso" armado="Toque de novo: os aparelhos saem" disabled={!!busy} onConfirmar={() =>
           act("r" + p.id, async () => { const r = await comFaceId(() => api<Gerado>("POST", `/api/account/people/${encodeURIComponent(p.id)}/reset`, {})); setGerado({ ...r, para: p.nome }); await load(); })} />}
+        {/* #565 idade de menor declarada: a administração libera, mantém ou apaga (Face ID; tudo vai ao registro) */}
+        {p.emRevisao && <div class="pp-revisao">
+          <p class="small">Libere só se a pessoa disser que errou e confirmar que tem {C.IDADE_MINIMA} ou mais. Não peça documento.</p>
+          {liberando === p.id
+            ? <div role="group" ref={pergunta} tabIndex={-1} aria-label={`Liberar a conta de ${p.nome}?`}>
+              <p class="small"><b>Liberar a conta de {p.nome}?</b> Confirme que a pessoa disse que errou e que tem {C.IDADE_MINIMA} anos ou mais.</p>
+              <div class="row wrapx" style="gap:8px">
+                <Botao disabled={!!busy} onClick={() => { setLiberando(""); foco.current = p.id; }}>Cancelar</Botao>
+                <Botao v="pri" disabled={!!busy} onClick={() => decidir(p.id, () => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/revisao`, { decisao: "liberar" }), "Conta liberada")}>Sim, liberar</Botao>
+              </div></div>
+            : <div class="row wrapx" style="gap:8px">
+              <Botao disabled={!!busy} aria-label={`Liberar a conta de ${p.nome}`} onClick={() => setLiberando(p.id)}>Liberar</Botao>
+              <Botao disabled={!!busy} aria-label={`Manter em revisão a conta de ${p.nome}`} onClick={() => decidir(p.id, () => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/revisao`, { decisao: "manter" }), "Conta mantida em revisão")}>Manter em revisão</Botao>
+            </div>}
+          {/* apagar só depois do prazo (o servidor confere) e confirmando que não há cópia pendente */}
+          {!p.revisaoAte ? <p class="tiny sub">Sem registro de abertura: esta conta não pode ser apagada por aqui.</p>
+            : Date.now() < p.revisaoAte ? <p class="tiny sub">Pode apagar a partir de {C.dataHoraRevisao(p.revisaoAte)}.</p>
+            : <><label class="pp-copia"><input type="checkbox" checked={semCopia === p.id} onChange={(e) => setSemCopia((e.currentTarget as HTMLInputElement).checked ? p.id : "")} />
+                <span class="small">Conferi: não há cópia dos dados pedida e não entregue.</span></label>
+              <div><BotaoPerigo cls="sm" nome={`Apagar a conta de ${p.nome}`} aviso="Sem volta: apaga a conta e todos os dados dela. Ainda pede o Face ID. Toque de novo em 3 s." rotulo="Apagar conta" armado="Toque de novo para apagar" disabled={!!busy || semCopia !== p.id}
+                onConfirmar={() => decidir(p.id, () => api("DELETE", `/api/account/people/${encodeURIComponent(p.id)}/revisao`, { confirm: "APAGAR", semCopiaPendente: true }), "Conta apagada")} /></div></>}
+        </div>}
       </li>)}</ul>
     </Cartao>
 

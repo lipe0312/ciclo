@@ -5,6 +5,8 @@ export interface Env {
   DB: D1Database;
   /** #375 SÓ teste: troca o catálogo de consentimentos (liga os itens novos). Em produção fica ausente = o do core. */
   catalogoConsent?: import("@ciclo/core/consentimento").Catalogo;
+  /** #378 SÓ teste: troca os textos legais (publica medição e privacidade, abrindo a trava). Em produção fica ausente = os do core. */
+  textosLegais?: readonly import("@ciclo/core/consentimento").TextoLegal[];
   RL_IP?: LimiteBinding;       // #230: por origem, todas as rotas (120/min)
   RL_AUTH?: LimiteBinding;     // #230: por origem em /auth/* e /oauth/authorize|decidir|pedido (20/min)
   RL_CONTA?: LimiteBinding;    // #230: por credencial válida (HMAC do cookie em /api/*, do Bearer em /mcp*) (300/min)
@@ -64,6 +66,10 @@ export interface AuthUser {
   carencia?: { ate: number; estado: import("@ciclo/core").EstadoPedido };
   /** #617 a credencial que abriu ou confirmou a sessão é nova e veio do Google: não confirma a eliminação da conta até aqui. */
   apagarApos?: number | null;
+  /** #565 conta em revisão (idade de menor declarada): o uso fica barrado (conta-revisao.ts). */
+  emRevisao?: boolean;
+  /** #622 id do token do MCP (a conexão): a prévia que mexe em dado de saúde só se confirma nela. */
+  conexao?: string;
   /** #81: escopos do token do MCP ("ler" ou "ler escrever"). Ausente = sessão do app ou bootstrap local (tudo). */
   escopo?: string;
   /** #322 conta que a tela esperava (cabeçalho X-Ciclo-Conta). Ação que pede Face ID com outra conta no cookie = 409 conta_mudou. */

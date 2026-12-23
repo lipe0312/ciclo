@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   ANTERIOR_AO_PEDIDO, CAMPOS_DA_CATEGORIA, COPIAS_DA_CATEGORIA, ESPELHO_CODIGOS, ESPELHO_COPIA_VENCE_MS, NOVA_TENTATIVA_FALHA_MS,
   NOVA_TENTATIVA_MS, PASSKEY_NOVA_MS, PRAZO_CATEGORIA_MS, TABELAS_DA_CATEGORIA, TENTATIVAS_MAX, codigoDaResposta, esperaDaTentativa,
-  SEM_CORTE, condicaoDeSobra, mensagemCarencia, travaDaCredencialNova,
+  SEM_CORTE, condicaoDeSobra, mensagemCarencia, podeMarcarEspelho, travaDaCredencialNova,
 } from "../src/index.ts";
 
 const H = 3600_000, T = Date.parse("2026-12-30T15:00:00Z");
@@ -66,4 +66,15 @@ test("sobra: onde a linha pulada pode ter conteúdo antigo, a verificação não
   assert.equal(condicaoDeSobra("session"), "started_at <= ?corte");
   assert.ok(Object.keys(ANTERIOR_AO_PEDIDO).length > 30);
   assert.equal(new Date(SEM_CORTE).getUTCFullYear(), 9999);
+});
+
+test("profile_history: a linha nova pode copiar o valor antigo, então a sobra conta todas; medidas leva a prévia da correção", () => {
+  assert.equal(condicaoDeSobra("profile_history"), null);
+  assert.deepEqual(COPIAS_DA_CATEGORIA.medidas, [{ tabela: "mcp_previa", onde: "kind = 'treino_corrigir'" }]);
+});
+
+test("espelho: só o e-mail do dono do app; sem ele configurado, ninguém", () => {
+  assert.equal(podeMarcarEspelho("Dono@Exemplo.com ", "dono@exemplo.com"), true);
+  for (const [a, b] of [["outra@exemplo.com", "dono@exemplo.com"], ["dono@exemplo.com", undefined], [null, "dono@exemplo.com"], ["", ""]] as const)
+    assert.equal(podeMarcarEspelho(a, b), false, `${a} ${b}`);
 });

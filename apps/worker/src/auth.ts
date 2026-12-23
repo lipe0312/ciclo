@@ -38,18 +38,18 @@ export function devUser(req: Request, env: Env): { email: string } | null {
   return DEV_USER_RE.test(slug) ? { email: devEmail(slug) } : null;
 }
 
-export type UserRow = { id: string; email: string; name: string | null; role: "owner" | "user"; created_at: number; last_seen_at: number | null; onboarding_done_at: number | null; deleted_at: number | null } & LinhaCarencia;
-export const userRowToAuth = (u: UserRow): AuthUser => ({ id: u.id, email: u.email, name: u.name, role: u.role, createdAt: u.created_at, onboardingDoneAt: u.onboarding_done_at, ...(carenciaDaLinha(u) ? { carencia: carenciaDaLinha(u)! } : {}) });
+export type UserRow = { id: string; email: string; name: string | null; role: "owner" | "user"; created_at: number; last_seen_at: number | null; onboarding_done_at: number | null; deleted_at: number | null; em_revisao?: number } & LinhaCarencia;
+export const userRowToAuth = (u: UserRow): AuthUser => ({ id: u.id, email: u.email, name: u.name, role: u.role, createdAt: u.created_at, onboardingDoneAt: u.onboarding_done_at, emRevisao: !!u.em_revisao, ...(carenciaDaLinha(u) ? { carencia: carenciaDaLinha(u)! } : {}) });
 
 /** Só dev local: acha ou cria a conta de dev do e-mail e atualiza last_seen_at (no máx. a cada 5 min).
  *  Criar respeita o teto de contas (#54; #165: o da fase) no mesmo INSERT: com o teto cheio, a conta nova não nasce (401). */
 export async function userForEmail(env: Env, email: string, now = Date.now()): Promise<AuthUser | null> {
-  const sel = env.DB.prepare(`SELECT id, email, name, role, created_at, last_seen_at, onboarding_done_at, deleted_at, ${colunasCarencia("user.id")} FROM user WHERE email = ?1`).bind(email);
+  const sel = env.DB.prepare(`SELECT id, email, name, role, created_at, last_seen_at, onboarding_done_at, deleted_at, em_revisao, ${colunasCarencia("user.id")} FROM user WHERE email = ?1`).bind(email);
   let u = await sel.first<UserRow>();
   if (!u) {
     // #165: teto da fase vigente (contas não-dono; o dono fica fora), com a trava de segurança e a de emergência do core
     const fase = await env.DB.prepare("SELECT teto FROM fase ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ teto: number }>();
-    await env.DB.prepare("INSERT INTO user (id, email, created_at, last_seen_at) SELECT ?1, ?2, ?3, ?3 WHERE (SELECT COUNT(*) FROM user WHERE role != 'owner' AND deleted_at IS NULL) < ?4 ON CONFLICT(email) DO NOTHING")
+    await env.DB.prepare("INSERT INTO user (id, email, created_at, last_seen_at) SELECT ?1, ?2, ?3, ?3 WHERE (SELECT COUNT(*) FROM user WHERE role != 'owner' AND (deleted_at IS NULL OR em_revisao = 1)) < ?4 ON CONFLICT(email) DO NOTHING")
       .bind(crypto.randomUUID(), email, now, tetoVigente(fase, env.MAX_USERS)).run();
     u = await sel.first<UserRow>();
   }
@@ -104,7 +104,7 @@ export async function authenticateMcp(req: Request, env: Env, now = Date.now()):
   const gotHash = await sha256Hex(got);
   const m = TOKEN_RE.exec(got);
   if (m) {
-    const row = await env.DB.prepare(`SELECT t.id AS token_id, t.hash, t.created_at AS token_created_at, t.last_used_at, t.escopo AS token_escopo, u.id, u.email, u.name, u.role, u.created_at, u.onboarding_done_at, u.last_seen_at, u.deleted_at, ${colunasCarencia("u.id")}
+    const row = await env.DB.prepare(`SELECT t.id AS token_id, t.hash, t.created_at AS token_created_at, t.last_used_at, t.escopo AS token_escopo, u.id, u.email, u.name, u.role, u.created_at, u.onboarding_done_at, u.last_seen_at, u.deleted_at, u.em_revisao, ${colunasCarencia("u.id")}
       FROM mcp_token t JOIN user u ON u.id = t.user_id WHERE t.id = ?1 AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > ?2)`).bind(m[1], now)
       .first<UserRow & { token_id: string; hash: string; token_created_at: number; last_used_at: number | null; token_escopo: string | null }>();
     const ok = timingSafeEqualHex(gotHash, row?.hash ?? DUMMY_HASH);
@@ -118,8 +118,8 @@ export async function authenticateMcp(req: Request, env: Env, now = Date.now()):
     // #62: termos/privacidade em versão nova → o Claude também espera o aceite no app (como no /api, o dev local não tem aceite)
     // #81 escopos do token (NULL = anterior à #81: ler + escrever)
     const escopo = escoposDe(row.token_escopo).join(" ");
-    if (isLocalDev(req, env)) return { ...userRowToAuth(row), via: "mcp", escopo };
-    return { ...userRowToAuth(row), via: "mcp", escopo, aceitePendente: await aceitePendenteDe(env, row.id) }; // #375: a mesma regra do app (saúde revogada também bloqueia)
+    if (isLocalDev(req, env)) return { ...userRowToAuth(row), via: "mcp", escopo, conexao: row.token_id };
+    return { ...userRowToAuth(row), via: "mcp", escopo, conexao: row.token_id, aceitePendente: await aceitePendenteDe(env, row.id) }; // #375: a mesma regra do app (saúde revogada também bloqueia)
   }
   // Bootstrap local: MCP_TOKEN global → usuário de dev padrão. Nunca fora de localhost com DEV_NO_AUTH=1.
   if (isLocalDev(req, env) && env.MCP_TOKEN && env.MCP_TOKEN.length >= 32) {

@@ -7,8 +7,9 @@ import { CATALOGO } from "@ciclo/core/consentimento";
 import { rodarTitular } from "../src/titular-executor.ts";
 import { rodarEspelhoSemanal } from "../src/espelho-semanal.ts";
 import { deleteAccount, marcarOrfaos } from "../src/db.ts";
-import { call } from "./fakes.ts";
-import { contaPorConvite, dono, entrar, envConta, ip, registrar, treino } from "./conta-helpers.ts";
+import { PUBLICADOS, call } from "./fakes.ts";
+import { rodarUso } from "../src/uso.ts";
+import { contaPorConvite, dono, entrar, envConta, ip, registrar, treino, doDono } from "./conta-helpers.ts";
 import { semear } from "./titular-semear.ts";
 
 const P = "/api/titular/pedidos", H = 3600_000, D = 24 * H;
@@ -279,11 +280,13 @@ test("10. passadas 24 h, a passkey do Google confirma", async () => {
 async function espelho() {
   const prod = envConta({ AUTH_PEPPER: "p".repeat(32) }), a = await treino(prod);
   const uid = (await as(prod, a.cookie, "GET", "/api/account")).data.account.id as string;
+  doDono(prod, uid);
   assert.equal((await as(prod, a.admin.cookie, "PUT", `/api/account/people/${uid}/espelho`, { autorizado: true })).status, 200);
   semear(prod, uid, "producao");
   const token = (await as(prod, a.cookie, "POST", "/api/account/espelho-token", {})).data.token as string;
   const stg = envConta({ ENVIRONMENT: "staging", AUTH_PEPPER: "s".repeat(32), ESPELHO_TOKEN: token, ESPELHO_ORIGEM: "https://ciclo.exemplo-ficticio.workers.dev" });
   const d = await treino(stg), uidStg = (await as(stg, d.cookie, "GET", "/api/account")).data.account.id as string;
+  doDono(stg, uidStg);
   await as(stg, d.admin.cookie, "PUT", `/api/account/people/${uidStg}/espelho`, { autorizado: true });
   const W = (await import("../src/index.ts")).default as any;
   let falha: number | null = null; // resposta nova a cada vez: um corpo clonado e cancelado nunca resolve
@@ -443,4 +446,143 @@ test("R3.4 passkey nova do Google não apaga categoria por 24 h", async () => {
   assert.deepEqual([r.status, r.data.code], [403, "passkey_nova"], r.text);
   assert.match(r.data.error, /a partir de \d\d\/\d\d às \d\d:\d\d.*Privacidade/);
   assert.deepEqual([pedido(c.env, id).estado, contar(c.env, "health_exam", c.uid)], ["aguardando_confirmacao", 1]);
+});
+
+// ---- junção com #565 (revisão por idade), #622 (export) e o espelho só do dono ----
+const marcar = (c: C, uid = c.uid) => run(c.env, "UPDATE user SET em_revisao = 1 WHERE id = ?", uid);
+const revisaoVencida = (c: C) => run(c.env, "INSERT INTO admin_log (user_id, acao, alvo, created_at) SELECT id, 'revisao_aberta', ?, ? FROM user WHERE role = 'owner'", c.uid, Date.now() - 8 * D);
+const existe = (c: C, uid = c.uid) => um(c.env, "SELECT COUNT(*) AS n FROM user WHERE id = ?", uid).n as number;
+const pelaAdm = (c: C) => as(c.env, c.d.cookie, "DELETE", `/api/account/people/${c.uid}/revisao`, { confirm: "APAGAR", semCopiaPendente: true });
+
+test("revisão: a pessoa pede, confirma, consulta e desfaz a eliminação da CONTA, e nada mais do titular (ponta a ponta)", async () => {
+  const c = await cenario();
+  const velho = await pedir(c, categoria("dores")); // pedido de categoria aberto antes da marca
+  marcar(c);
+  for (const [m, p, body] of [["POST", P, categoria("exames")], ["POST", `${P}/${velho}/confirmar`, { palavra: "apagar" }]] as const) {
+    const r = await as(c.env, c.ana.cookie, m, p, body);
+    assert.deepEqual([r.status, r.data.code], [423, "conta_revisao"], `${m} ${p}: ${r.text}`);
+  }
+  assert.equal(contar(c.env, "pain", c.uid), 1);
+  const { id } = await confirmar(c);
+  assert.equal(pedido(c.env, id).estado, "em_carencia");
+  const cookie = await sessao(c);
+  const lista = await as(c.env, cookie, "GET", P);
+  assert.deepEqual(lista.data.pedidos.map((p: any) => p.tipo), ["eliminar_conta"], lista.text);
+  const conta = await as(c.env, cookie, "GET", "/api/account");
+  assert.ok(conta.data.emRevisao && conta.data.carenciaAte, conta.text);
+  // as duas travas: responde a da exclusão; exportar, ver o consentimento e desfazer seguem
+  const barrada = await as(c.env, cookie, "GET", "/api/state");
+  assert.deepEqual([barrada.status, barrada.data.code], [423, "conta_em_carencia"]);
+  assert.equal((await as(c.env, cookie, "DELETE", "/api/account", { confirm: "APAGAR" })).status, 423);
+  assert.equal((await as(c.env, cookie, "GET", "/api/account/export")).status, 200);
+  assert.equal((await as(c.env, cookie, "GET", "/api/account/consents")).status, 200);
+  assert.equal((await as(c.env, cookie, "POST", `${P}/${id}/desfazer`, {})).status, 200);
+  // desfeita a exclusão, a trava da revisão continua
+  const depois = await as(c.env, cookie, "GET", "/api/state");
+  assert.deepEqual([depois.status, depois.data.code], [423, "conta_revisao"]);
+});
+
+test("revisão: a administração apaga pela exclusão verificada (pedido, D1, R2), na hora", async () => {
+  const c = await cenario();
+  marcar(c); revisaoVencida(c);
+  const r = await pelaAdm(c);
+  assert.equal(r.status, 200, r.text);
+  assert.equal(existe(c), 0);
+  assert.equal([...c.env.MEDIA.m.keys()].filter((k: any) => String(k).includes(c.uid)).length, 0);
+  const p = um(c.env, "SELECT * FROM pedido_titular WHERE tipo = 'eliminar_conta'");
+  assert.deepEqual([p.estado, p.verificacao, p.user_id, p.codigo], ["comprovado", "ok", null, null]);
+  assert.ok(JSON.parse(p.contagens).user === 1 && JSON.parse(p.contagens).r2 === 1, p.contagens);
+  assert.ok(diario(c.env).includes(`executando ${p.id}`));
+});
+
+test("revisão: a administração reaproveita o pedido em carência; sem o executor ligado, recusa e nada muda", async () => {
+  const c = await cenario();
+  const { id } = await confirmar(c);
+  marcar(c); revisaoVencida(c);
+  c.env.TITULAR_EXECUTOR = "restauracao";
+  const nao = await pelaAdm(c);
+  assert.deepEqual([nao.status, nao.data.code, existe(c)], [503, "exclusao_indisponivel", 1], nao.text);
+  assert.equal(um(c.env, "SELECT deleted_at FROM user WHERE id = ?", c.uid).deleted_at, null);
+  c.env.TITULAR_EXECUTOR = "1";
+  assert.equal((await pelaAdm(c)).status, 200);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM pedido_titular WHERE tipo = 'eliminar_conta'").n, 1);
+  assert.equal(pedido(c.env, id).estado, "comprovado");
+});
+
+test("revisão e carência: cada caminho sem pedido respeita as duas travas", async () => {
+  const c = await cenario();
+  const t = (await as(c.env, c.ana.cookie, "POST", "/api/account/tokens", { label: "ia" })).data.token as string;
+  const mcp = () => call(c.env, "POST", "/mcp", { body: { jsonrpc: "2.0", id: 1, method: "tools/list" }, headers: { ...ip(), Authorization: `Bearer ${t}` } });
+  assert.equal((await mcp()).status, 200);
+  marcar(c);
+  assert.equal((await mcp()).data.code, "conta_revisao");
+  await confirmar(c);
+  assert.equal((await mcp()).data.code, "conta_em_carencia");
+});
+
+test("carência: a correção \"era um erro\" é barrada no app e no MCP, e a medição não conta a conta", async () => {
+  const c = await cenario();
+  const t = (await as(c.env, c.ana.cookie, "POST", "/api/account/tokens", { label: "ia" })).data.token as string;
+  await confirmar(c);
+  const cookie = await sessao(c), antes = um(c.env, "SELECT data FROM profile WHERE user_id = ?", c.uid).data;
+  for (const [p, body] of [["/api/profile", { data: { weightKg: 70 }, eraErro: ["peso"] }], ["/api/account/perfil", { pesoKg: 70, eraErro: ["peso"] }], ["/api/uso", { eventos: [] }]] as const) {
+    const r = await as(c.env, cookie, p === "/api/uso" ? "POST" : "PATCH", p, body);
+    assert.deepEqual([r.status, r.data.code], [423, "conta_em_carencia"], p);
+  }
+  const r = await call(c.env, "POST", "/mcp", { body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ciclo_perfil_atualizar", arguments: { perfil: { weightKg: 70 }, eraErro: ["peso"] } } }, headers: { ...ip(), Authorization: `Bearer ${t}` } });
+  assert.equal(r.status, 423, r.text);
+  assert.equal(um(c.env, "SELECT data FROM profile WHERE user_id = ?", c.uid).data, antes);
+});
+
+test("medidas: a prévia da correção (MCP) com o peso informado sai junto", async () => {
+  const c = await cenario();
+  run(c.env, "INSERT INTO mcp_previa (user_id, token_hash, kind, payload, created_at, expires_at) VALUES (?, ?, 'treino_corrigir', ?, 1, 2)", c.uid, "a".repeat(64), JSON.stringify({ args: { perfil: { weightKg: 70 } } }));
+  const { id } = await confirmar(c, categoria("medidas"));
+  assert.deepEqual([pedido(c.env, id).estado, contar(c.env, "mcp_previa", c.uid)], ["comprovado", 0]);
+});
+
+test("1º lote é sinal explícito: a retomada não zera o peso digitado de novo, e ele conta como sobra", async (t) => {
+  logs(t);
+  const c = await cenario(), id = await loteFalho(c, "medidas", "measurement");
+  run(c.env, "UPDATE user SET peso_kg = 80 WHERE id = ?", c.uid);
+  await rodarTitular(c.env, Date.parse("2020-01-01")); // o relógio não decide o que é 1º lote
+  run(c.env, "UPDATE pedido_titular SET reservado_ate = NULL WHERE id = ?", id);
+  await rodarTitular(c.env, Date.now() + H);
+  assert.equal(um(c.env, "SELECT peso_kg FROM user WHERE id = ?", c.uid).peso_kg, 80);
+  assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).verificacao], ["falhou", "sobrou"]);
+});
+
+test("profile_history gravado depois da confirmação com o valor antigo conta como sobra", async (t) => {
+  logs(t);
+  const c = await cenario(), id = await loteFalho(c, "exames", "health_exam");
+  assert.ok(id);
+  const dores = await loteFalho(c, "dores", "pain");
+  run(c.env, "INSERT INTO profile_history (user_id, data, created_at) SELECT user_id, data, ? FROM profile WHERE user_id = ?", Date.now() + 60_000, c.uid);
+  run(c.env, "UPDATE profile SET data = json_remove(data, '$.saude', '$.mobility') WHERE user_id = ?", c.uid);
+  await rodarTitular(c.env, Date.now() + H);
+  assert.deepEqual([pedido(c.env, dores).estado, pedido(c.env, dores).verificacao], ["falhou", "sobrou"]);
+});
+
+test("espelho: só a conta de treino do dono pode ser marcada; desligar vale para qualquer uma", async () => {
+  const c = await cenario();
+  const por = (autorizado: boolean) => as(c.env, c.d.cookie, "PUT", `/api/account/people/${c.uid}/espelho`, { autorizado });
+  const nao = await por(true);
+  assert.deepEqual([nao.status, nao.data.code], [403, "espelho_so_dono"], nao.text);
+  assert.equal((await por(false)).status, 200);
+  c.env.OWNER_EMAIL = undefined;
+  assert.equal((await por(true)).status, 403, "sem o e-mail configurado, nenhuma");
+  doDono(c.env, c.uid);
+  assert.equal((await por(true)).status, 200);
+});
+
+test("medição: conta em exclusão ou em revisão não entra nas pessoas ativas", async () => {
+  const c = await cenario({ textosLegais: PUBLICADOS });
+  for (let i = 0; i < 6; i++) run(c.env, "INSERT INTO user (id, email, created_at, last_seen_at) VALUES (?, ?, 1, 1)", `ativa-${i}`, `ativa-${i}@exemplo.com`);
+  const agora = Date.now(), ativas = () => um(c.env, "SELECT MAX(pessoas) AS n FROM uso_agregado WHERE evento = 'pessoas_ativas'").n;
+  run(c.env, "UPDATE user SET last_seen_at = ? WHERE role = 'user'", agora);
+  await confirmar(c);
+  marcar(c, "ativa-0");
+  run(c.env, "UPDATE user SET last_seen_at = ? WHERE role = 'user'", agora);
+  await rodarUso(c.env, agora);
+  assert.equal(ativas(), 5, "são 7 contas de treino: saem a que está em exclusão e a em revisão");
 });

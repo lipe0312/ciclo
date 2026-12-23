@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lotesDoEspelho, sanitizarEspelho } from "@ciclo/core";
 import { call } from "./fakes.ts";
-import { contaPorConvite, dono, envConta, treino } from "./conta-helpers.ts";
+import { contaPorConvite, dono, envConta, treino, doDono } from "./conta-helpers.ts";
 import { CANARIO, FID1, PII, PID, exportCanario } from "../../../packages/core/test/espelho-fixture.ts";
 
 const P = "/api/dev/espelho";
@@ -24,6 +24,7 @@ async function cenario() {
   const env = staging();
   const d = await treino(env);
   const uidD = await uidDe(env, d.cookie);
+  doDono(env, uidD);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidD}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
   const b = await contaPorConvite(env, d.admin.cookie, "Bia Fictícia");
   const uidB = await uidDe(env, b.cookie);
@@ -87,6 +88,7 @@ test("import: diário, água, sono, álcool, medidas, comida, metas, modelos e d
 test("lotes: o 1º substitui e devolve o token; os seguintes só valem com o token do anterior, na ordem, da mesma conta e sem limpeza no meio; B intacta", async () => {
   const { env, d, b, uidD, uidB, antesB } = await cenario();
   // B também pode receber espelho: o token da carga de D, mesmo assim, não vale na sessão de B
+  doDono(env, uidB);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidB}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
   let antesB2 = "";
   const e = exportCanario() as Record<string, any>;
@@ -144,6 +146,7 @@ test("lotes: o 1º substitui e devolve o token; os seguintes só valem com o tok
 
 test("o mesmo espelho em duas contas do staging: IDs gravados derivam da conta, sem colisão em food_log e pain", async () => {
   const { env, d, b, uidD, uidB } = await cenario();
+  doDono(env, uidB);
   assert.equal((await call(env, "PUT", `/api/account/people/${uidB}/espelho`, { user: d.admin.cookie, body: { autorizado: true } })).status, 200);
   for (const c of [d.cookie, b.cookie]) { const r = await call(env, "POST", P, { user: c, body: exportCanario() }); assert.equal(r.status, 200, r.text); }
   const ids = (uid: string) => env.DB.raw.prepare("SELECT id FROM food_log WHERE user_id = ? UNION ALL SELECT id FROM pain WHERE user_id = ?").all(uid, uid).map((x: any) => x.id);

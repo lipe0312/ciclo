@@ -7,7 +7,8 @@ import {
   type Categoria, type EstadoPedido, type TipoPedido,
 } from "@ciclo/core";
 import { AUTH_LIMIT, CLEAR_SESSION, exigirFaceIdDoPapel, exigirMesmaConta, hex, rnd } from "./auth-conta.ts";
-import { carenciaDe, erroCarencia, foraDaCarencia } from "./conta-carencia.ts";
+import { carenciaDe, erroCarencia } from "./conta-carencia.ts";
+import { contaLiberada, erroRevisao } from "./conta-revisao.ts";
 import { diaSql, donaComOutras } from "./db.ts";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, oneOf, readJson } from "./http.ts";
@@ -84,6 +85,7 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
     await expirarVencidos(env, u.id, now);
     throw new HttpError(410, "o tempo para confirmar acabou: peça de novo", "pedido_expirado");
   }
+  if (u.emRevisao && p.tipo !== "eliminar_conta") throw erroRevisao(); // #565 em revisão, do titular só a eliminação da conta
   const jaConfirmado = () => new HttpError(409, "este pedido já foi confirmado", "pedido_ja_confirmado");
   if (!podeTransitar(atual, destino, p.tipo)) throw jaConfirmado();
   const conta = p.tipo === "eliminar_conta";
@@ -99,7 +101,7 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
   const res = await env.DB.batch([
     env.DB.prepare(`UPDATE pedido_titular SET estado = ?3, codigo = ?4, confirmado_em = ?5, executar_em = ?6
       WHERE id = ?1 AND user_id = ?2 AND estado = 'aguardando_confirmacao' AND expira_em > ?5
-        AND CASE WHEN tipo = 'eliminar_conta' THEN NOT ${donaComOutras("?2")} ELSE ${foraDaCarencia("?2")} END`)
+        AND CASE WHEN tipo = 'eliminar_conta' THEN NOT ${donaComOutras("?2")} ELSE ${contaLiberada("?2")} END`)
       .bind(id, u.id, destino, novo.codigo, now, novo.executar_em),
     // só quem ganhou a transição derruba as sessões: o código é desta chamada
     ...(conta ? [env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM pedido_titular WHERE id = ?2 AND user_id = ?1 AND codigo = ?3)")
@@ -112,7 +114,7 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
     throw jaConfirmado();
   }
   // #618 categoria não tem carência: apaga já (se falhar no meio, o cron retoma)
-  if (!conta && await tentarPedido(env, id, now)) return json({ ok: true, pedido: saida((await ler(env, u.id, id)) ?? novo, now) });
+  if (!conta && await tentarPedido(env, id, now, true)) return json({ ok: true, pedido: saida((await ler(env, u.id, id)) ?? novo, now) });
   return json({ ok: true, pedido: saida(novo, now) }, 200, conta && u.via === "sessao" ? { "Set-Cookie": CLEAR_SESSION } : {});
 }
 
@@ -168,13 +170,14 @@ export function registerTitular(on: (method: string, path: string, h: Handler) =
   on("GET", "/api/titular/pedidos", async (_req, env, _p, u) => {
     const { results } = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE user_id = ?1 ORDER BY criado_em DESC LIMIT 50`).bind(u.id).all<Linha>();
     const now = Date.now();
-    return json({ pedidos: results.map((p) => saida(p, now)) });
+    return json({ pedidos: results.filter((p) => !u.emRevisao || p.tipo === "eliminar_conta").map((p) => saida(p, now)) });
   });
 
   on("POST", "/api/titular/pedidos", async (req, env, _p, u) => {
     const b = await corpo(req);
     if (u.role === "owner") exigirFaceIdDoPapel(u); // #288 na administração, toda escrita pede a passkey
     const tipo = oneOf(b.tipo, "tipo", TIPOS_PEDIDO);
+    if (u.emRevisao && tipo !== "eliminar_conta") throw erroRevisao(); // #565
     const categoria = tipo === "eliminar_categoria" ? oneOf(b.categoria, "categoria", CATEGORIAS) : null;
     const now = Date.now(), r = await pedir(env, u.id, tipo, categoria, now);
     return json({ pedido: saida(r.pedido, now) }, r.novo ? 201 : 200);

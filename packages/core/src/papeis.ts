@@ -38,6 +38,8 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   "POST /api/account/email/opcoes", "POST /api/account/email",
   // #379 painel "Uso e conformidade": só números da turma (agregado do nível A e aceites), nunca dado de pessoa
   "GET /api/admin/uso",
+  // #565 conta em revisão (idade de menor declarada): liberar ou manter, com Face ID
+  "PUT /api/account/people/:id/revisao", "DELETE /api/account/people/:id/revisao",
 ];
 
 const ADMIN = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
@@ -68,6 +70,13 @@ export function perfilDoPapel(papel: Papel, b: Record<string, unknown>): string 
   return Object.keys(b).some((k) => k !== "nome" && k !== "sobrenome") ? "a conta de administração guarda só nome e sobrenome" : null;
 }
 
+/** O espelho é só da conta de treino do dono do app (decisão de 22/12): a que guarda o e-mail do primeiro acesso (`OWNER_EMAIL`), que
+ *  fica com ela quando a administração vira conta separada. Sem o e-mail configurado, nenhuma é marcada. */
+export function podeMarcarEspelho(email: string | null | undefined, emailDoDono: string | null | undefined): boolean {
+  const e = email?.trim().toLowerCase(), dono = emailDoDono?.trim().toLowerCase();
+  return !!e && !!dono && e === dono;
+}
+
 /** PUT /api/account/people/:id/espelho { autorizado: boolean }: só booleano de verdade. */
 export function validarEspelhoAutorizado(b: unknown): { ok: true; valor: boolean } | { ok: false; erro: string } {
   const v = b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>).autorizado : undefined;
@@ -79,6 +88,7 @@ export const ACOES_ADMIN = [
   "conta_admin_criada", "convite_criado", "convite_admin_criado", "convite_revogado", "acesso_resetado",
   "fase_criada", "fase_editada", "espelho_ligado", "espelho_desligado",
   "login", "email_trocado", "passkey_adicionada", "passkey_removida", // #288
+  "revisao_aberta", "revisao_liberada", "revisao_mantida", "revisao_apagada", // #565
 ] as const;
 export type AcaoAdmin = typeof ACOES_ADMIN[number];
 
@@ -96,6 +106,10 @@ const ROTULOS: Record<AcaoAdmin, string> = {
   email_trocado: "E-mail da administração trocado",
   passkey_adicionada: "Passkey adicionada",
   passkey_removida: "Passkey removida",
+  revisao_aberta: "Conta entrou em revisão",
+  revisao_liberada: "Conta em revisão liberada",
+  revisao_mantida: "Conta mantida em revisão",
+  revisao_apagada: "Conta em revisão apagada",
 };
 export const rotuloAcaoAdmin = (a: AcaoAdmin) => ROTULOS[a] ?? "Ação de administração";
 

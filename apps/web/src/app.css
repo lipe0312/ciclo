@@ -172,6 +172,7 @@ hr{border:0;border-top:1px solid var(--borda);margin:var(--sp-3b) 0}
 .seg{display:inline-flex;background:var(--sup-2);border-radius:var(--r-btn);padding:var(--sp-0b);gap:var(--sp-0);flex-wrap:wrap}
 .seg button{min-height:var(--alvo);min-width:var(--alvo);padding:0 var(--sp-3);border:0;border-radius:var(--r-8);background:transparent;font-weight:700;cursor:pointer;color:var(--sub)}
 .seg button[aria-pressed="true"],.seg button[aria-selected="true"]{background:var(--sup);color:var(--txt);box-shadow:0 0 0 1px var(--borda)}
+.seg.iguais{display:flex}.seg.iguais button{flex:1 1 0} /* #622 as duas respostas com o mesmo peso */
 /* #516 passo 4 · <Seg desliza>: a marca é uma peça só (.seg-ind) que desliza até a opção (lib/ui/desliza.ts); até o JS medir
    (data-ind), a opção escolhida se pinta sozinha como antes. Só transform anima. */
 .seg.desliza{position:relative}
@@ -515,8 +516,11 @@ a.sec{color:inherit;text-decoration:none}
 .conta-list li{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:var(--sp-2b) 0;border-top:1px solid var(--borda)}
 .conta-list li>div{min-width:0}
 .conta-list li .botao{flex:none}
+/* #565 conta em revisão: o aviso e os dois botões numa linha própria, abaixo da pessoa */
+.conta-list li.pp-pessoa:has(>.pp-revisao){flex-wrap:wrap}.conta-list li>.pp-revisao{flex:1 1 100%;display:grid;gap:var(--sp-2)}.pp-revisao p{margin:0}.pp-copia{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--alvo)}.pp-copia input{width:20px;height:20px;flex:none}
 /* #287 Pessoas a 390 px: o texto da pessoa ocupa a linha toda e os botões (espelho, reset) descem para uma linha própria */
 @media (max-width:480px){.conta-list li.pp-pessoa{flex-wrap:wrap}.conta-list li.pp-pessoa>div{flex:1 1 100%}.conta-list li.pp-pessoa .botao{flex:1 1 auto}}
+.conta-list li.rv-item{flex-wrap:wrap}.conta-list li>.rv-pergunta{flex:1 1 100%}
 .conta-form{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-1)}
 .conta-convite{align-items:flex-start}
 .conta-convite .mono{word-break:break-all}

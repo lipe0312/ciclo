@@ -185,7 +185,7 @@ export function setModo(i: number, modo: C.ModoSerie) {
   for (const l of ensureLogs(it)) if (!l.done) { if (modo === "tempo") { l.modo = "tempo"; l.seg ??= segInicial(it.exerciseId); } else delete l.modo; }
   commit();
 }
-export const progress = () => C.sessionProgress(S.session.plan.items.map((it: C.PlanItem) => ({ exerciseId: it.exerciseId, sets: ensureLogs(it).length })), S.session.logs, S.session.skipped);
+export const progress = () => C.sessionProgress(S.session.plan.items.map((it: C.PlanItem & { trocado?: boolean }) => ({ exerciseId: it.exerciseId, sets: ensureLogs(it).length, trocado: it.trocado })), S.session.logs, S.session.skipped);
 export const curIdx = () => { const n = S.session?.plan.items.length ?? 0; return Math.min(Math.max(S.session?.cur ?? 0, 0), Math.max(0, n - 1)); };
 export function setCur(i: number) { if (S.session && S.session.cur !== i) { S.session.cur = i; commit(); } }
 export const goEx = (i: number) => { setCur(i); replace(href("treino", ["ativo", String(i)])); };
@@ -255,7 +255,7 @@ export function startRest(sec: number, ex?: string, serie?: number) { S.session.
 export function adjustRest(deltaMs: number) {
   const s = S.session; if (!s?.rest) return;
   const r = C.adjustRest(s.rest, deltaMs, Date.now());
-  // zerar com −15 não pula o fim: fica vencido e segue o mesmo caminho (anel enche, "Vai!", foco no "Feito")
+  // zerar com −15 não pula o fim: fica vencido e segue o mesmo caminho (o anel sai, "Descanso acabou", foco no "Feito")
   s.rest = r ?? { ...s.rest, until: Date.now(), fired: true, pausa: undefined }; commit();
   if (r && r.pausa == null) scheduleRestPush(Math.ceil((r.until - Date.now()) / 1000)); else if (!r) cancelRestPush();
 }
@@ -266,7 +266,7 @@ export function pausarRest() {
   else { S.session.rest = C.pauseRest(r, Date.now()); if (S.session.rest.pausa != null) cancelRestPush(); }
   commit();
 }
-/** #421 O "Vai!" terminou: sai do descanso sem mexer no aviso do servidor (já disparou). */
+/** #421 Toque em "Descanso acabou": sai do descanso sem mexer no aviso do servidor (já disparou). */
 export function fimRest() { if (!S.session?.rest) return; S.session.rest = null; commit(); }
 export function skipRest() { if (!S.session?.rest) return; S.session.rest = null; commit(); cancelRestPush(); }
 

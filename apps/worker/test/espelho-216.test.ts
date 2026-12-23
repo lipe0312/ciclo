@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { ESPELHO_CRON, ESPELHO_TABELAS, EXERCISES } from "@ciclo/core";
 import { call, makeEnv } from "./fakes.ts";
 import { b64u } from "../src/push.ts";
-import { contaPorConvite, convite, envConta, treino } from "./conta-helpers.ts";
+import { contaPorConvite, convite, envConta, treino, doDono } from "./conta-helpers.ts";
 import { readWrangler, stagingProblems } from "../../../scripts/predeploy.mjs";
 
 // #307 Relógio fixo no arquivo todo. O Worker lê `Date.now()` em tudo que é janela: o Face ID recente de 5 min (autorizar, gerar token),
@@ -28,8 +28,10 @@ const CANARIO_NOTA = "CANARIO_nota_216", CANARIO_COMIDA = "CANARIO_pao_216", EMA
 const TABS = ESPELHO_TABELAS.filter((t) => t !== "profile");
 
 const uidDe = async (env: any, cookie: string) => (await call(env, "GET", "/api/account", { user: cookie })).data.account.id as string;
-const autorizar = async (env: any, admin: string, uid: string, autorizado = true) =>
+const autorizar = async (env: any, admin: string, uid: string, autorizado = true) => {
+  if (autorizado) doDono(env, uid);
   assert.equal((await call(env, "PUT", `/api/account/people/${uid}/espelho`, { user: admin, body: { autorizado } })).status, 200);
+};
 const contar = (env: any, uid: string) => Object.fromEntries(TABS.map((t) => [t, env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`).get(uid).n as number]));
 /** Tudo da conta nas tabelas do espelho, sem o rowid técnico (id INTEGER autoincrement), em ordem estável. */
 function dump(env: any, uid: string) {
@@ -455,4 +457,30 @@ test("revisão: a faixa usa a última cópia da conta logada (não a do ambiente
   const s = await call(st, "GET", "/api/espelho/status", { user: n.cookie });
   assert.equal(s.data.atrasado, true);
   assert.match(s.data.texto, /nenhuma cópia/);
+});
+
+test("#565 cron no staging: conta-espelho em revisão não é sobrescrita", async () => {
+  const { env: prod, token } = await producao();
+  const { env: st, uidD } = await staging(token);
+  st.DB.raw.prepare("UPDATE user SET em_revisao = 1 WHERE id = ?").run(uidD);
+  const antes = dump(st, uidD);
+  const net = rede(prod);
+  try {
+    await cron(st);
+    assert.deepEqual(rodadas(st).map((x: any) => [x.status, x.codigo]), [["erro", "destino"]]);
+    assert.equal(dump(st, uidD), antes);
+    assert.deepEqual(net.pedidos, [], "nem baixa os dados");
+  } finally { net.restaurar(); }
+});
+
+test("#565 cron no staging: marcada durante o download → nada gravado (conferido dentro do lote)", async () => {
+  const { env: prod, token } = await producao();
+  const { env: st, uidD } = await staging(token);
+  const antes = dump(st, uidD);
+  const net = rede(prod, { falhar: () => { st.DB.raw.prepare("UPDATE user SET em_revisao = 1 WHERE id = ?").run(uidD); return null; } });
+  try {
+    await cron(st);
+    assert.equal(rodadas(st)[0].status, "erro");
+    assert.equal(dump(st, uidD), antes);
+  } finally { net.restaurar(); }
 });

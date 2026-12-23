@@ -1,6 +1,6 @@
 // API JSON do app (sessão própria, #54/#62). Rotas pequenas, um estado agregado por chamada (/api/state)
 // para o celular fazer 1 requisição ao abrir. Toda rota recebe o usuário autenticado (u) e filtra por u.id.
-import { ROTAS_ADMIN_SEM_PASSKEY, ROTAS_ADMIN_POR_CODIGO, TROCA_EMAIL_MS, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
+import { ROTAS_ADMIN_SEM_PASSKEY, ROTAS_ADMIN_POR_CODIGO, TROCA_EMAIL_MS, lerPedidoDeCorrecao, motivoRotaRecusada, rotaPermitida, sessaoAdminPorPasskey } from "@ciclo/core";
 import { SESSOES_PARA_SUBIR, historicoPorLocal, MIDIA_APARELHO_ATIVA, MIDIA_APARELHO_PAUSADA_MSG, MAX_MCP_TOKENS, MAX_SESSION_MS, estadoToken, tokensAtivos, CARDIO_BY_ID, COTA_MSG, EQUIPMENT_BY_ID, EXERCISE_BY_ID, ehIdPersonalizado, INTENSITIES, MAX_PLACES, MEDIA_MAX_BYTES, MUSCLE_IDS, PROMPTS, pumpValido, SEGUNDOS_MAX, SEGUNDOS_MIN, applyManualEdit, limparPares, checkCardio, erroSerie, classify, planDay, tipoConfere, validatePlace } from "@ciclo/core";
 import type { Action, DayPlan, ExercicioPersonalizado, Intensity, ManualEdit, Mode, MuscleId, SessaoLugar, SetLog, Tier } from "@ciclo/core";
 import { campoPii } from "@ciclo/core/pii";
@@ -30,6 +30,7 @@ import { corpo, eliminarConta, registerTitular } from "./titular.ts";
 import { registerConversas } from "./conversas.ts";
 import { registerEspelhoSemanal } from "./espelho-semanal.ts";
 import { contaPii, limpador, createExam, deleteExam, getDiary, openDiary, putCheckout, somarAguaCheckout, saveDaysSummary, saveRecap, setReminder, textoLivre } from "./diario.ts";
+import { barrarPerfilDeMenor, revisaoAte } from "./conta-revisao.ts";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser, ctx?: ExecutionContext) => Promise<Response>;
 const routes: { method: string; path: string; re: RegExp; h: Handler }[] = [];
@@ -94,8 +95,9 @@ on("GET", "/api/state", async (req, env, _p, u) => {
 
 // ---- conta (LGPD + token do Claude) ----
 on("GET", "/api/account", async (_req, env, _p, u) => json({
-  account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente,
+  account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente, emRevisao: !!u.emRevisao,
   ...(u.carencia ? { carenciaAte: u.carencia.ate, carenciaEstado: u.carencia.estado } : {}), // #617 o aviso da conta em exclusão
+  ...(u.emRevisao ? { revisaoAte: await revisaoAte(env, u.id) } : {}), // #565 o prazo da decisão, na tela da revisão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")
   ...(u.role === "owner" ? { setupPendente: !!env.OWNER_SETUP_CODE, emailTrocadoEm: await trocaRecente(env, u.id) } : {}),
@@ -160,25 +162,28 @@ on("PUT", "/api/measurements/:date", async (req, env, p, u) => {
 
 // O app manda o perfil inteiro (Perfil); a mesma validação do core vale para o Claude (ciclo_salvar_perfil).
 // #71: rascunho vale (campo vazio = não respondido) e o erro volta com texto humano.
-const profileBody = async (req: Request, uid: string) => {
+const profileBody = async (req: Request, env: Env, uid: string) => {
   const esperado = req.headers.get("X-Ciclo-Conta");
-  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown }>(req, 32 * 1024);
+  const b = await readJson<{ data: Record<string, unknown>; contaEsperada?: unknown; confirmado?: unknown; eraErro?: unknown; valorErrado?: unknown }>(req, 32 * 1024);
   // O item offline leva a precondição no envelope, inclusive se uma aba com JS anterior esvaziar a fila.
   if ((esperado !== null && esperado !== uid) || (b.contaEsperada !== undefined && b.contaEsperada !== uid))
     throw new HttpError(409, "A conta mudou. Reabra o perfil.", "conta_mudou");
   if (!b.data || typeof b.data !== "object" || Array.isArray(b.data)) throw new HttpError(400, "Não deu para salvar agora. Tente de novo.");
+  await barrarPerfilDeMenor(env, uid, b.data, b.confirmado === true); // #565 idade de menor marca a conta antes de qualquer recusa de outro campo; `confirmado` não é gravado
   validarPatchGerador(b.data, true); // #105 campos do gerador (nível, minutos, dias, saúde) conferidos com http.ts: fora → 400
-  return b.data;
+  // #622 "era um erro" nos Dados básicos: os campos cujo valor antigo estava errado (e qual era)
+  const c = lerPedidoDeCorrecao({ eraErro: b.eraErro, valorErrado: b.valorErrado }, "perfil");
+  if (!c.ok) throw new HttpError(400, c.erro, undefined, undefined, false);
+  return { data: b.data, pedido: c.pedido };
 };
-on("PUT", "/api/profile", async (req, env, _p, u) => {
-  await saveProfile(env, u.id, await profileBody(req, u.id), "replace", {}, true);
-  return json({ ok: true });
-});
+const salvarPerfilDaTela = async (req: Request, env: Env, uid: string, modo: "replace" | "merge") => {
+  const { data, pedido } = await profileBody(req, env, uid);
+  const r = await saveProfile(env, uid, data, modo, {}, true, pedido);
+  return json({ ok: true, ...(pedido.erro.length ? { copiasCorrigidas: r.copiasCorrigidas, perfilTreino: r.perfilTreino } : {}) });
+};
+on("PUT", "/api/profile", async (req, env, _p, u) => salvarPerfilDaTela(req, env, u.id, "replace"));
 // #71 Primeiros passos: cada Continuar manda só os campos daquele passo; mescla no que já está salvo.
-on("PATCH", "/api/profile", async (req, env, _p, u) => {
-  await saveProfile(env, u.id, await profileBody(req, u.id), "merge", {}, true);
-  return json({ ok: true });
-});
+on("PATCH", "/api/profile", async (req, env, _p, u) => salvarPerfilDaTela(req, env, u.id, "merge"));
 
 // ---- lugares (academia, casa, hotel) ----
 const gymId = (v: unknown) => { const g = str(v, "id", 40)!; if (!GYM_ID.test(g)) throw new HttpError(400, "id inválido"); return g; };

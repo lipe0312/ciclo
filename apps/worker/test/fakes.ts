@@ -1,4 +1,6 @@
 // D1 e R2 falsos para testar o Worker real no Node (node:sqlite, sem dependência). Aplica as migrations de verdade.
+import { CONSENT_VERSAO } from "@ciclo/core";
+import { TEXTOS_LEGAIS } from "@ciclo/core/consentimento";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHmac, generateKeyPairSync, sign as assinarNode } from "node:crypto";
@@ -67,6 +69,10 @@ export function fakeR2() {
 }
 
 export const BOOT = "b".repeat(64);
+/** #378 Textos de medição e privacidade publicados (só nos testes; no repositório são rascunho e a medição fica travada). */
+export const PUBLICADOS = TEXTOS_LEGAIS.map((t) => (t.doc === "medicao" || t.doc === "privacidade"
+  ? { ...t, versao: t.doc === "privacidade" ? CONSENT_VERSAO.privacidade : t.versao, publicadoEm: "2026-12-20" } : t));
+
 export function makeEnv(extra: Record<string, unknown> = {}) {
   return {
     DB: fakeD1(), MEDIA: fakeR2(), AI: { run: async () => ({ text: "ok" }) },

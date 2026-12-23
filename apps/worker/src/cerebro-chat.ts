@@ -13,7 +13,7 @@ import type { CompactItem, InterpretacaoComida, ProvedorIa, RefeicaoPropostaChat
 import type { Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, id, json, oneOf, readJson, str } from "./http.ts";
-import { carenciaDe, foraDaCarencia } from "./conta-carencia.ts";
+import { carenciaDe } from "./conta-carencia.ts";
 import { limpador } from "./texto-livre.ts";
 import { EMPTY_MSG, buildDayInput, listGyms } from "./db.ts";
 import { TOOLS, saveCompact } from "./mcp.ts";
@@ -27,6 +27,7 @@ import { mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { chamarProvedor, comChaveDoUsuario } from "./chaves.ts";
 import { subirVersao } from "./versao.ts";
 import { consentiuEnvioIa } from "./consent.ts";
+import { contaLiberada } from "./conta-revisao.ts";
 
 // ---------- ferramentas (as do MCP, pelo papel no Chat) ----------
 // preguiçoso: mcp.ts importa (via mcp-chat.ts) este arquivo, então TOOLS só existe depois de carregar tudo
@@ -144,6 +145,8 @@ export async function responderComChave(env: Env, uid: string, provedor: Provedo
   const propostas: PropostaOut[] = [];
   let final = "";
   for (let rodada = 0; rodada < CHAT_IA.rodadasMax; rodada++) {
+    // #565 #617 a marca ou o pedido de exclusão podem chegar no meio (lote da rotina já montado, ou entre rodadas do mesmo pedido): nada mais vai à IA
+    if (!(await env.DB.prepare(`SELECT ${contaLiberada("?1")} AS x`).bind(uid).first<{ x: number }>())?.x) return { ok: false, motivo: "falhou", texto: motivoChat("falhou") };
     const r = await comChaveDoUsuario(env, uid, provedor, (modelo) => custoEstimadoChat(provedor, modelo, turnos), async (k) => {
       const ped = montarPedido(provedor, { chave: k.chave, modelo: k.modelo, esforco: k.esforco, sistema: SISTEMA_CHAT, turnos, ferramentas: ferramentasChat() });
       const res = await chamarProvedor(ped.url, { method: "POST", headers: ped.headers, body: JSON.stringify(ped.body) });
@@ -399,7 +402,7 @@ async function responderPedido(env: Env, uid: string, provedor: ProvedorIa, pedi
 export async function rodarRotinas(env: Env, agora = Date.now(), max = 25): Promise<number> {
   const sp = new Date(agora - 3 * 3600e3), hora = sp.getUTCHours(), hoje = sp.toISOString().slice(0, 10);
   // só as que ainda não rodaram hoje: as já feitas não ocupam o lote (contas além de `max` não ficam sem vez)
-  const { results } = await env.DB.prepare("SELECT user_id, rotina, hora, provedor, ultima_dia FROM rotina_chat WHERE ligada = 1 AND hora = ?1 AND (ultima_dia IS NULL OR ultima_dia < ?3) AND " + foraDaCarencia("rotina_chat.user_id") + " ORDER BY atualizado_em LIMIT ?2")
+  const { results } = await env.DB.prepare("SELECT user_id, rotina, hora, provedor, ultima_dia FROM rotina_chat WHERE ligada = 1 AND hora = ?1 AND (ultima_dia IS NULL OR ultima_dia < ?3) AND " + contaLiberada("rotina_chat.user_id") + " ORDER BY atualizado_em LIMIT ?2")
     .bind(hora, max, hoje).all<{ user_id: string; rotina: RotinaChat; hora: number; provedor: ProvedorIa; ultima_dia: string | null }>();
   let n = 0;
   for (const r of results) {

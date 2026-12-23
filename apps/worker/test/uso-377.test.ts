@@ -8,10 +8,12 @@ import { CATALOGO, ITENS_CONSENT } from "@ciclo/core/consentimento";
 import type { Catalogo } from "@ciclo/core/consentimento";
 import { agregadoVisivel } from "@ciclo/core/uso";
 import { ESCRITAS_TRAVA, diaUtc } from "@ciclo/core";
-import { call, makeEnv, executarPedidos } from "./fakes.ts";
+import { PUBLICADOS, call, makeEnv as base, executarPedidos } from "./fakes.ts";
 import { pseudonimoDe, rodarUso, saltDe } from "../src/uso.ts";
 import { usoGlobal } from "../src/limites.ts";
 
+/** #378 Textos publicados: a trava da medição aberta (fechada = medicao-trava-378.test.ts). */
+const makeEnv = (extra: Record<string, unknown> = {}) => base({ textosLegais: PUBLICADOS, ...extra });
 /** O dono publicou o texto da medição: o item opcional vira vigente (só nestes testes; em produção está desligado). */
 const LIGADO = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: i === "medicao_detalhada" || CATALOGO[i].vigente }])) as Catalogo;
 const V = CATALOGO.medicao_detalhada.versao;

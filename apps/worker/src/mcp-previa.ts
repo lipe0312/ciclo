@@ -24,13 +24,14 @@ export async function criarPrevia(env: Env, uid: string, kind: PreviaTipo, paylo
 }
 
 type Lida<T> = { hash: string; payload: T };
+/** #622 `so`: marca no payload de quem pode confirmar (ferramenta e conexão). Sem marca dos dois lados = o comum das outras. */
 /** Lê a prévia sem consumir. Já confirmada → `{ repetida }` com o resultado guardado. Vencida, inexistente ou de outra conta → erro claro. */
-export async function lerPrevia<T>(env: Env, uid: string, kind: PreviaTipo, token: unknown, now = Date.now()): Promise<Lida<T> | { repetida: unknown }> {
+export async function lerPrevia<T>(env: Env, uid: string, kind: PreviaTipo, token: unknown, now = Date.now(), so?: string): Promise<Lida<T> | { repetida: unknown }> {
   if (typeof token !== "string" || !TOKEN_RE.test(token)) throw new HttpError(400, "confirmar: token da prévia inválido (use o `token` devolvido pela simulação)");
   const hash = await sha256Hex(token);
   const row = await env.DB.prepare("SELECT kind, payload, expires_at, used_at, result FROM mcp_previa WHERE user_id = ?1 AND token_hash = ?2").bind(uid, hash)
     .first<{ kind: string; payload: string; expires_at: number; used_at: number | null; result: string | null }>();
-  const st = estadoPrevia(row && row.kind === kind ? { expiresAt: row.expires_at, usedAt: row.used_at } : null, now);
+  const st = estadoPrevia(row && row.kind === kind && (JSON.parse(row.payload) as { so?: string }).so === so ? { expiresAt: row.expires_at, usedAt: row.used_at } : null, now);
   if (st === "inexistente") throw new HttpError(404, "prévia não encontrada (de outra ferramenta, de outra conta ou inválida): simule de novo");
   if (st === "usada") return { repetida: { ...resultadoGuardado(row!.result), jaConfirmado: true } };
   if (st === "expirada") throw new HttpError(410, "a prévia expirou (vale 15 min): simule de novo e mostre o resumo atualizado");
@@ -68,12 +69,12 @@ export async function liberarPrevia(env: Env, uid: string, hash: string) {
 }
 
 /** Confirma uma prévia: lê, consome uma vez, aplica e guarda o resultado. Repetir devolve o mesmo resultado. */
-export async function confirmar<T, R>(env: Env, uid: string, kind: PreviaTipo, token: unknown, aplicar: (payload: T) => Promise<R>, antes?: (payload: T) => Promise<void> | void): Promise<R | unknown> {
-  const p = await lerPrevia<T>(env, uid, kind, token);
+export async function confirmar<T, R>(env: Env, uid: string, kind: PreviaTipo, token: unknown, aplicar: (payload: T) => Promise<R>, antes?: (payload: T) => Promise<void> | void, so?: string): Promise<R | unknown> {
+  const p = await lerPrevia<T>(env, uid, kind, token, Date.now(), so);
   if ("repetida" in p) return p.repetida;
   if (antes) await antes(p.payload); // checagens que não devem gastar o token (ex.: falta escolher complementar/substituir)
   if (!(await consumirPrevia(env, uid, p.hash))) {
-    const again = await lerPrevia<T>(env, uid, kind, token);
+    const again = await lerPrevia<T>(env, uid, kind, token, Date.now(), so);
     if ("repetida" in again) return again.repetida;
     throw new HttpError(409, "a prévia está sendo confirmada agora; tente de novo em instantes");
   }

@@ -38,6 +38,7 @@ export * from "./claude.ts";
 export * from "./conta.ts";
 export * from "./vagas.ts";
 export * from "./cadastro.ts";
+export * from "./correcao.ts";
 export * from "./navegador-app.ts";
 export * from "./instalar-app.ts";
 export * from "./limites.ts";
@@ -81,6 +82,7 @@ export * from "./espelho.ts";
 export * from "./espelho-qtd.ts";
 export * from "./espelho-semanal.ts";
 export * from "./papeis.ts";
+export * from "./revisao-conta.ts"; // #565
 export * from "./temas.ts";
 export * from "./aparencia.ts";
 export * from "./graficos.ts";

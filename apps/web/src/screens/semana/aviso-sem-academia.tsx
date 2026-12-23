@@ -33,7 +33,7 @@ export function AvisoSemAcademia({ fixa, semana }: { fixa?: boolean; semana?: bo
     <p class="small sub">Treino montado com peso corporal{S.profile.equipamentos?.length ? " e o que você marcou" : ""}.</p>
     <div class="sem-acts">
       <Botao href={href("academias", ["novo"])}>Cadastrar academia</Botao>
-      <Botao onClick={() => void regenerar(false)}>Refazer a semana</Botao>
+      <Botao data-uso="gerar_semana" onClick={() => void regenerar(false)}>Refazer a semana</Botao>
       <Botao v="texto" onClick={dispensar}>Dispensar por 7 dias</Botao>
     </div>
   </Cartao>;
