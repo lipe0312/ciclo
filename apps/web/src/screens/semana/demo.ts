@@ -34,7 +34,7 @@ export const demo = (() => {
   const load = () => lsGet<Stored[]>(KEY, []);
   /** #121 o salvo dos dias substituídos sai (o algoritmo gera esses dias de novo) */
   const semSalvos = (fixed: C.WeekInput["fixed"], datas: string[]) => (fixed && datas.length ? Object.fromEntries(Object.entries(fixed).filter(([d]) => !datas.includes(d))) : fixed);
-  const push = (plan: C.WeekPlan, overrides: Record<string, C.DayOverride>, source: string, fixed = load().at(-1)?.fixed, mudou?: C.MudancaMeta) => {
+  const push = (plan: C.WeekPlan, overrides: Record<string, C.DayOverride>, source: string, fixed = load().at(-1)?.fixed, mudou = false) => {
     // #667 como no servidor: a meta segue nas versões (falta, folga, extra); trocar o conteúdo ou regenerar a refaz
     const comMeta = C.comMeta(input(overrides, null, fixed), plan, load().at(-1)?.plan, { mudou });
     const vs = load().concat({ plan: comMeta, overrides, source, createdAt: Date.now(), fixed }).slice(-20);
@@ -83,7 +83,7 @@ export const demo = (() => {
         // #121 gerar o dia de novo substitui o treino salvo nele (como no servidor)
         if (b.action === "gerar" || b.action === "outro") fixed = semSalvos(fixed, C.salvosSubstituidos({ tipo: "dia", date }, fixed ?? {}, input(ov, c.plan), { manual: true }));
       }
-      push(C.planWeek(input(ov, c.plan, fixed)), ov, b.action === "falta" ? "falta" : "ajuste", fixed, ["falta", "folga", "extra"].includes(b.action) ? undefined : "conteudo");
+      push(C.planWeek(input(ov, c.plan, fixed)), ov, b.action === "falta" ? "falta" : "ajuste", fixed, !["falta", "folga", "extra"].includes(b.action));
       return { week: ver() };
     },
     semear,
@@ -91,14 +91,14 @@ export const demo = (() => {
       const c = cur(), plan = await diaGerado(date);
       if (!plan) throw Object.assign(new Error("Não deu para montar um treino válido"), { status: 409 });
       const fixed = { ...(c.fixed ?? {}), [date]: { plan, source: "claude" as const } };
-      push(C.planWeek(input(c.overrides, c.plan, fixed)), c.overrides, "ajuste", fixed, "conteudo");
+      push(C.planWeek(input(c.overrides, c.plan, fixed)), c.overrides, "ajuste", fixed, true);
       return { week: ver() };
     },
     empurrar(apply: boolean) {
       const c = cur();
       const r = C.empurrarTreinos(input(c.overrides, c.plan, c.fixed), c.plan);
       if ("error" in r) throw Object.assign(new Error(r.error), { status: 409 });
-      if (apply) push(r.plan, r.overrides, "ajuste", r.fixed, "conteudo");
+      if (apply) push(r.plan, r.overrides, "ajuste", r.fixed, true);
       return { moves: r.moves, diff: r.diff, week: apply ? ver() : null };
     },
     regenerar(reset: boolean, apply: boolean, divisaoEscolha?: C.DivisaoEscolha) {
@@ -109,7 +109,7 @@ export const demo = (() => {
       const inp = input(ov, c.plan, fixed);
       const plan = C.planWeek(divisaoEscolha && !apply ? { ...inp, profile: { ...inp.profile, divisaoEscolha } } : inp);
       const diff = C.diffWeeks(c.plan, plan);
-      if (apply) push(plan, ov, "regenerar", fixed, "rotina");
+      if (apply) push(plan, ov, "regenerar", fixed, true);
       return { diff, week: apply ? ver() : null };
     },
   };

@@ -35,17 +35,17 @@ test("a meta cabe em 2 × 60 min, segue nas versões e o contexto da IA mostra a
   assert.ok(soma(w.targets) > soma(w.meta.series), "o alvo recomendado não muda");
   assert.equal(w.closePct, 100);
   for (const [m, linha] of Object.entries(await contextoIA(env, a, SEG))) assert.equal(linha, `feito 0 · meta ${w.meta.series[m]} · alvo ${ALVO[m]} · 0×`, m);
-  // extra e falta: versão nova, mesma meta
+  // extra: versão nova, mesmo total (os dias remontados podem trocar 2 séries de músculo, e cumprir tudo segue dando 100%); falta: a mesma meta
   await a.c("POST", `/api/week/day/${TER}`, { action: "extra", today: SEG });
   const x = await a.semana(SEG);
   assert.ok(x.version > w.version);
-  assert.deepEqual(x.meta, w.meta);
+  assert.equal(soma(x.meta.series), soma(w.meta.series)); assert.equal(x.closePct, 100);
   const f = (await a.c("POST", `/api/week/day/${SEG}`, { action: "falta", resposta: "nao_fui", today: TER })).week;
-  assert.deepEqual(f.meta, w.meta);
-  assert.ok(f.closePct < 100);
+  assert.deepEqual(f.meta, x.meta);
+  assert.equal(f.closePct, 100, "o extra de hoje cobre a segunda perdida");
   // rotina nova + regenerar: a meta se refaz
   await a.c("PATCH", "/api/profile", { data: { daysTarget: 4, daysUsual: ["seg", "qua", "qui", "sab"] } });
-  assert.deepEqual((await a.semana(TER)).meta, w.meta, "mudar o perfil sem refazer a semana não mexe na meta");
+  assert.deepEqual((await a.semana(TER)).meta, x.meta, "mudar o perfil sem refazer a semana não mexe na meta");
   await a.c("POST", "/api/week/regenerate", { date: TER, reset: true, apply: true });
   assert.ok(soma((await a.semana(TER)).meta.series) > soma(w.meta.series));
 });
@@ -70,7 +70,8 @@ test("semana guardada antes da meta: é calculada na leitura, sem gravar, e pass
   assert.equal(velha.version, w.version);
   assert.deepEqual(velha.meta, w.meta);
   await a.c("POST", `/api/week/day/${TER}`, { action: "extra", today: SEG });
-  assert.deepEqual((await a.semana(SEG)).meta, w.meta);
+  const nova = await a.semana(SEG);
+  assert.equal(soma(nova.meta.series), soma(w.meta.series)); assert.equal(nova.closePct, 100);
 });
 
 // ---------- trocar o conteúdo refaz a meta (rota real) ----------
@@ -123,4 +124,53 @@ test("contexto da IA só lê: não cria nem ajusta a semana; sem meta, fica o re
   assert.equal(linhas(), semMeta);
   env.DB.raw.prepare(`UPDATE week_plan SET plan_json = '{"plan":{"days":7}}'`).run();
   for (const p of ["gerar", "tempo", "revisao"]) assert.equal((await contextoIA(env, a, SEG, p)).peito, `feito 0 · alvo ${ALVO.peito} · 0×`, p);
+});
+
+test("mudar dias ou minutos, agir num dia e regenerar: a mesma meta de quem só regenerou (rota real)", async (t) => {
+  em(t, SEG);
+  const dias = (n: number) => ({ daysTarget: n, daysUsual: n === 2 ? ["seg", "qui"] : ["seg", "qua", "qui", "sab"] });
+  const DOM = "2026-11-22", folga = [DOM, { action: "folga" }] as const, extra = [TER, { action: "extra" }] as const, outro = [QUI, { action: "outro", opts: { estilo: "livre" } }] as const;
+  let u = 0;
+  const env = makeEnv(), rodar = async (de: object, para: object, passo?: readonly [string, object], reset = true) => {
+    const a = await conta(env, `p${u++}`);
+    await a.c("PATCH", "/api/profile", { data: de }); await a.semana(SEG);
+    await a.c("PATCH", "/api/profile", { data: para });
+    if (passo) await a.c("POST", `/api/week/day/${passo[0]}`, { ...passo[1], today: SEG });
+    return (await a.c("POST", "/api/week/regenerate", { date: SEG, reset, apply: true })).week;
+  };
+  for (const [nome, de, para] of [["4 → 2 dias", dias(4), dias(2)], ["2 → 4 dias", dias(2), dias(4)], ["60 → 30 min", { minutes: 60 }, { minutes: 30 }], ["30 → 60 min", { minutes: 30 }, { minutes: 60 }]] as [string, object, object][]) {
+    const controle = await rodar(de, para);
+    for (const p of [folga, extra, outro]) {
+      const w = await rodar(de, para, p), onde = `${nome}, ${JSON.stringify(p[1])}`;
+      assert.deepEqual(w.meta.series, controle.meta.series, onde); fecha(w, onde);
+    }
+  }
+  // "não treinei" na segunda, sem reset: cobra os 2 dias da rotina nova, uma vez cada
+  const w = await rodar(dias(4), dias(2), [SEG, { action: "falta", resposta: "nao_fui" }], false);
+  assert.ok(soma(w.meta.series) > 30 && soma(w.meta.series) <= 40, `${soma(w.meta.series)}`);
+  assert.ok(w.closePct < 60, `a falta continua contando: ${w.closePct}%`);
+});
+
+test("meta guardada fora do formato: a semana abre e a meta é refeita", async (t) => {
+  em(t, SEG);
+  const env = makeEnv() as any, a = await conta(env, "ana"), certa = (await a.semana(SEG)).meta.series;
+  for (const ruim of ["{}", "7", '{"series":{"peito":"x"}}']) {
+    env.DB.raw.prepare("UPDATE week_plan SET plan_json = json_set(plan_json, '$.plan.meta', json(?))").run(ruim);
+    const w = await a.semana(SEG);
+    assert.deepEqual(w.meta.series, certa, ruim); assert.equal(w.closePct, 100, ruim);
+    assert.equal((await contextoIA(env, a, SEG)).peito, `feito 0 · meta ${certa.peito} · alvo ${ALVO.peito} · 0×`, ruim);
+  }
+});
+
+test("IA salva treino em semana futura numa conta sem semana: a meta vale a semana inteira", async (t) => {
+  em(t, SEG);
+  const env = makeEnv() as any, a = await conta(env, "ana"), b = await conta(env, "bia"), salvar = async (x: typeof a, date: string) => {
+    const r = await mcp(env, await x.token(), "ciclo_salvar_treino_do_dia", { date, motivo: "teste fictício", itens: [{ id: "Incline_Dumbbell_Curl", sets: 6 }, { id: "Pushups", sets: 4 }] });
+    assert.ok(!r.data.result?.isError, r.text);
+  };
+  await b.semana(SEG); // quem já tem semana guardada: a meta conta a semana toda
+  for (const x of [a, b]) await salvar(x, "2026-11-26");
+  const meta = (uid: string) => JSON.parse(env.DB.raw.prepare("SELECT plan_json FROM week_plan w JOIN user u ON u.id = w.user_id WHERE w.week_start = '2026-11-23' AND u.email LIKE ? ORDER BY version DESC LIMIT 1").get(`%${uid}%`).plan_json).plan.meta;
+  assert.equal(meta("ana").desde, "2026-11-23");
+  assert.deepEqual(meta("ana").series, meta("bia").series);
 });

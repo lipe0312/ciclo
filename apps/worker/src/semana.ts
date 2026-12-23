@@ -1,10 +1,10 @@
 // Semana completa planejada (#24): monta a entrada do core a partir do D1, guarda versões (desfazer) e as escolhas
 // por dia. Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 import {
-  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, comMeta, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
+  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, comMeta, metaGuardada, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
   weekDates, weekProgression, weekView, weeklyTargets, validateProfilePatch,
 } from "@ciclo/core";
-import type { CardioEntry, DayAction, DayOpts, DayOverride, DayPlan, Intensity, MudancaMeta, MuscleId, Progression, Sets, WeekInput, WeekPlan, WeekProfile } from "@ciclo/core";
+import type { CardioEntry, DayAction, DayOpts, DayOverride, DayPlan, Intensity, MuscleId, Progression, Sets, WeekInput, WeekPlan, WeekProfile } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { HttpError, date, int, oneOf, str } from "./http.ts";
 import { EMPTY_MSG, getProfile, listGyms, parse, weekState } from "./db.ts";
@@ -156,13 +156,14 @@ const presencaSig = (c: Ctx, plan: WeekPlan) => Object.entries(c.attendance).fil
 /** #105 A semana sai do gerador determinístico (core: semanaComGerador) quando está limpa; com treino feito ou escolha do
  *  dono, o planWeek reorganiza. O que já está salvo é saneado (nunca 400: dado legado não trava a semana); a entrada nova
  *  é validada no perfil (validarPatchGerador). Nada de saúde no que é gravado. */
-async function generate(env: Env, c: Ctx, overrides: Record<string, DayOverride>, fresh: boolean, mudou?: MudancaMeta): Promise<Stored> {
+async function generate(env: Env, c: Ctx, overrides: Record<string, DayOverride>, fresh: boolean, mudou = fresh): Promise<Stored> {
   const e = entradaGeradorSalva({ sex: c.gerador.sex, level: c.gerador.level });
   const prog = !fresh && c.latest?.stored?.progression ? c.latest.stored.progression : await progression(env, c);
   const antes = c.latest?.stored?.plan ?? null, inp = input(c, { overrides, progression: prog }, antes);
-  // #667 a meta nasce com a semana e segue nas versões (falta, folga, extra); trocar o conteúdo ou regenerar a refaz. Na 1ª semana da conta ela começa hoje (o que já passou não é falta)
-  const primeira = !antes && !(await env.DB.prepare("SELECT 1 AS x FROM week_plan WHERE user_id = ?1 AND week_start < ?2 LIMIT 1").bind(c.uid, c.weekStart).first());
-  const plan = comMeta(inp, semanaComGerador(inp, { sexo: e.sexo, nivel: e.nivel }).plan, antes, { mudou: mudou ?? (fresh ? "rotina" : undefined), primeira });
+  // #667 a meta nasce com a semana e segue nas versões (falta, folga, extra); trocar o conteúdo ou regenerar a refaz. Na 1ª semana da conta ela começa hoje (o que já passou não é falta);
+  // numa semana que ainda não chegou (a IA salvou um treino nela), `today` é a data do treino: ela vale inteira
+  const primeira = !antes && c.weekStart <= hojeSP() && !(await env.DB.prepare("SELECT 1 AS x FROM week_plan WHERE user_id = ?1 AND week_start < ?2 LIMIT 1").bind(c.uid, c.weekStart).first());
+  const plan = comMeta(inp, semanaComGerador(inp, { sexo: e.sexo, nivel: e.nivel }).plan, antes, { mudou, primeira });
   return { plan, overrides, progression: prog, basis: Object.keys(c.sets).sort(), trocas: trocasSig(c, plan), presenca: presencaSig(c, plan) };
 }
 
@@ -206,9 +207,9 @@ export async function getWeek(env: Env, uid: string, today: string) {
     const extra = Object.keys(c.sets).filter((d) => !st.basis?.includes(d) && st.plan.days.find((x) => x.date === d)?.kind === "folga");
     // #98 treino salvo pelo Chat/à mão que a semana guardada ainda não tem (ou com resumo antigo): reaplica sozinho
     const velho = Object.entries(c.fixed).some(([d, f]) => { const sd = st.plan.days.find((x) => x.date === d)?.plan; return !!sd && JSON.stringify(sd) !== JSON.stringify(resumirDia(f.plan)); });
-    if (extra.length || velho) await persist(env, c, await generate(env, c, c.overrides, false, velho ? "conteudo" : undefined), extra.length ? "extra" : "ajuste", false);
+    if (extra.length || velho) await persist(env, c, await generate(env, c, c.overrides, false, velho), extra.length ? "extra" : "ajuste", false);
     // #74 troca forçada nova (ex.: desenvolvimento no lugar do crucifixo inverso): repõe a subparte nos próximos dias
-    else if (trocasSig(c, st.plan) !== (st.trocas ?? "")) await persist(env, c, await generate(env, c, c.overrides, false, "conteudo"), "ajuste", false);
+    else if (trocasSig(c, st.plan) !== (st.trocas ?? "")) await persist(env, c, await generate(env, c, c.overrides, false, true), "ajuste", false);
     // #113 presença marcada fora do app (MCP, diário) desde a última versão: a semana se reorganiza a partir dela
     else if (presencaSig(c, st.plan) !== (st.presenca ?? "")) await persist(env, c, await generate(env, c, c.overrides, false), "falta", false);
     else return { week: view(c, st, c.latest.version) };
@@ -294,7 +295,8 @@ export async function metaDaSemanaDe(env: Env, uid: string, d: string): Promise<
     const r = await env.DB.prepare("SELECT plan_json FROM week_plan WHERE user_id = ?1 AND week_start = ?2 ORDER BY version DESC LIMIT 1").bind(uid, mondayOf(d)).first<{ plan_json: string }>();
     const st = parse<Stored | null>(r?.plan_json, null);
     if (!st?.plan) return null;
-    if (st.plan.meta) return st.plan.meta.series;
+    const meta = metaGuardada(st.plan.meta);
+    if (meta) return meta.series;
     const c = await loadCtx(env, uid, d);
     return "empty" in c ? null : weekView(input(c, st, null), st.plan).meta.series;
   } catch { return null; }
@@ -305,7 +307,7 @@ export async function metaDaSemanaDe(env: Env, uid: string, d: string): Promise<
 export async function aplicarNaSemana(env: Env, uid: string, today: string): Promise<boolean> {
   const c = await loadCtx(env, uid, today);
   if ("empty" in c) return false;
-  await persist(env, c, await generate(env, c, c.overrides, !c.latest?.stored?.progression, "conteudo"), c.latest ? "ajuste" : "auto", false);
+  await persist(env, c, await generate(env, c, c.overrides, !c.latest?.stored?.progression, true), c.latest ? "ajuste" : "auto", false);
   return true;
 }
 
@@ -385,7 +387,7 @@ export async function dayAction(env: Env, uid: string, d: string, b: Record<stri
       fora = fora.filter((x) => x !== day);
     }
   }
-  const s = await generate(env, c, overrides, false, action === "falta" || action === "folga" || action === "extra" ? undefined : "conteudo");
+  const s = await generate(env, c, overrides, false, !["falta", "folga", "extra"].includes(action));
   await persist(env, c, s, source, action !== "falta", apagarSalvos(env, uid, fora));
   const c2 = (await loadCtx(env, uid, c.today)) as Ctx;
   return { week: view(c2, c2.latest!.stored!, c2.latest!.version) };
@@ -415,7 +417,7 @@ export async function empurrar(env: Env, uid: string, b: Record<string, unknown>
     : [env.DB.prepare("DELETE FROM day_plan WHERE user_id = ?1 AND date = ?2").bind(uid, f.de)]);
   if (stmts.length) await env.DB.batch(stmts);
   c.fixed = r.fixed;
-  await persist(env, c, await generate(env, c, r.overrides, false, "conteudo"), "ajuste", true);
+  await persist(env, c, await generate(env, c, r.overrides, false, true), "ajuste", true);
   const c2 = (await loadCtx(env, uid, c.today)) as Ctx;
   return { ...previa, week: view(c2, c2.latest!.stored!, c2.latest!.version) };
 }
