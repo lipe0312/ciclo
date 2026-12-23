@@ -6,7 +6,7 @@ import { diaUtc, nivelGlobal } from "@ciclo/core";
 import { newMcpToken } from "../src/auth.ts";
 import { ESCRITAS_TRAVA, R2_BYTES_TRAVA } from "../src/limites.ts";
 import { contaPorConvite, dono, envConta } from "./conta-helpers.ts";
-import { call } from "./fakes.ts";
+import { autorizarEnvios, call } from "./fakes.ts";
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]);
 const audio = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4]);
@@ -28,7 +28,7 @@ function barreiraNoR2(env: any) {
 }
 
 async function cenario(nome = "Rui Fictício") {
-  const env = envConta(), d = await dono(env);
+  const env = autorizarEnvios(envConta()), d = await dono(env);
   const a = await contaPorConvite(env, d.cookie, nome);
   const uso = () => env.DB.raw.prepare("SELECT escritas FROM uso_dia WHERE dia = ?").get(hoje())?.escritas ?? 0;
   const setUso = (n: number) => env.DB.raw.prepare("INSERT INTO uso_dia (dia, escritas) VALUES (?1, ?2) ON CONFLICT(dia) DO UPDATE SET escritas = ?2").run(hoje(), n);

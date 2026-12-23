@@ -8,6 +8,7 @@ import type { AuthUser, Env } from "./env.ts";
 import { GYM_ID, HttpError, date, id, int, isDate, json, num, oneOf, readJson, str } from "./http.ts";
 import { erroInterno, logarErro } from "./erro-log.ts";
 import { responderNaCaixa } from "./cerebro.ts";
+import { buscarTerceiro, exigirEnvio, situacaoDosEnvios } from "./terceiros.ts";
 import { EMPTY_MSG, buildDayInput, cardioOut, closeStaleSessions, countGyms, deleteAccount, exerciseHistory, historicoUltimas, porLocalDe, exportAccount, getGymRow, getProfile, gymDays, rawProfile, gymView, hitRateLimit, listGyms, mediaPrefix, ORFAOS, parse, planProfileFingerprint, saveProfile, sessoesDeCarga, setGymWeekdays, summarizeSession, takeGeocodeSlot, trashGym, upsertPain, weekState } from "./db.ts";
 import { pushEnabled, validEndpoint } from "./push.ts";
 import { newMcpToken } from "./auth.ts";
@@ -241,17 +242,22 @@ on("DELETE", "/api/gyms/:id", async (req, env, p, u) => {
   return json({ ok: true, reassignedTo: to, days });
 });
 
+// #625 O que a tela pede na hora de usar um recurso que manda dado a um terceiro: situação e aviso (o quê, para quem, país).
+on("GET", "/api/terceiros", async (_req, env, _p, u) => json(await situacaoDosEnvios(env, u.id)));
+
 // Busca de endereço (Nominatim/OpenStreetMap) pelo servidor: o Worker é quem se identifica (User-Agent do app, sem dado pessoal) e o limite é 1 req/s.
 on("GET", "/api/geocode", async (req, env, _p, u) => {
   const q = (str(new URL(req.url).searchParams.get("q"), "q", 120) ?? "").replace(/\s+/g, " ").trim();
   if (q.length < 3) throw new HttpError(400, "digite ao menos 3 letras");
+  const osm = { recurso: "mapa", operador: "openstreetmap" } as const;
+  await exigirEnvio(env, u.id, osm); // #625 antes de gastar a vaga de 1 req/s
   const wait = await hitRateLimit(env, u.id, "geocode");
   if (wait) return json({ error: "muitas buscas; espere um instante" }, 429, { "Retry-After": String(wait) });
   const global = await takeGeocodeSlot(env); // 1 req/s do app inteiro (política do Nominatim)
   if (global) return json({ error: "o serviço de endereços está ocupado; tente de novo em instantes" }, 429, { "Retry-After": String(global) });
   let rows: unknown;
   try {
-    const r = await fetch("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q, format: "jsonv2", limit: "5", "accept-language": "pt-BR" }),
+    const r = await buscarTerceiro(env, u.id, osm, "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q, format: "jsonv2", limit: "5", "accept-language": "pt-BR" }),
       { headers: { "User-Agent": "Ciclo-app/1.0", Accept: "application/json" }, signal: AbortSignal.timeout(6000) });
     if (!r.ok) throw new Error("status");
     rows = await r.json();

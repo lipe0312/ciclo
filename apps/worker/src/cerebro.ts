@@ -18,6 +18,7 @@ import { saveCompact } from "./mcp.ts";
 import { lerTreinoDoDia } from "./semana.ts";
 import { chamarProvedor, comChaveDoUsuario, temChaveAtiva } from "./chaves.ts";
 import { limpador } from "./texto-livre.ts";
+import { buscarTerceiro, podeEnviar } from "./terceiros.ts";
 
 export interface PedidoCaixa { id: string; texto: string; acao: Action; hoje: string }
 export interface RespostaCerebro { response: string; change: unknown; cerebro: ProvedorId }
@@ -65,6 +66,9 @@ export const openaiApi: Cerebro = {
     // #88: a chave da própria pessoa vence; a do dono (OPENAI_API_KEY) é só o padrão opcional do servidor
     const fonte = fonteOpenai({ chaveUsuario: await temChaveAtiva(env, uid, "openai"), servidor: cfg });
     if (!fonte) return null;
+    // #625 sem autorização para este envio, nada é montado nem cobrado: o pedido fica na fila
+    const destino = { recurso: fonte === "usuario" ? "ia_propria" : "ia_app", operador: "openai" } as const;
+    if (!(await podeEnviar(env, uid, destino)).ok) return null;
     // cota diária por conta da chave do dono (além do teto mensal): a chave do contador é o hash do id, nunca o id
     if (fonte === "servidor" && await contarJanela(env, `cerebro:${(await sha256Hex("cerebro:" + uid)).slice(0, 32)}`, { max: OPENAI_COTA_DIA, windowMs: 86_400_000 })) return null;
     // contexto: a fatia do pedido (a mesma do conector) + o treino base calculado pela regra, com IDs e alternativas
@@ -81,7 +85,7 @@ export const openaiApi: Cerebro = {
       const tokensIn = estimarTokens(JSON.stringify(messages));
       const r = await comChaveDoUsuario(env, uid, "openai", (modelo) => custoIaUsd("openai", modelo, tokensIn, OPENAI_MAX_SAIDA + ORCAMENTO_RACIOCINIO.alto), async (k) => {
         const corpo = { ...parametrosModelo("openai", k.modelo, k.esforco, OPENAI_MAX_SAIDA), messages, response_format: { type: "json_object" } };
-        const res = await chamarProvedor(OPENAI_URL, { method: "POST", headers: { Authorization: `Bearer ${k.chave}`, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+        const res = await chamarProvedor(env, uid, OPENAI_URL, { method: "POST", headers: { Authorization: `Bearer ${k.chave}`, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
         if (!res.ok) return null;
         const j = res.json as { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } } | null;
         const u = j?.usage;
@@ -101,7 +105,7 @@ export const openaiApi: Cerebro = {
       ]);
       if (!reserva.results?.length) return null; // teto do mês: o pedido segue para o Claude
       try {
-        const r = await fetch(OPENAI_URL, {
+        const r = await buscarTerceiro(env, uid, destino, OPENAI_URL, {
           method: "POST", signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS),
           headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
           body: JSON.stringify({ model: cfg.modelo, messages, response_format: { type: "json_object" }, max_completion_tokens: OPENAI_MAX_SAIDA, temperature: 0.3 }),

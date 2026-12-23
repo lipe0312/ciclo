@@ -1,6 +1,7 @@
 // D1 e R2 falsos para testar o Worker real no Node (node:sqlite, sem dependência). Aplica as migrations de verdade.
 import { CONSENT_VERSAO } from "@ciclo/core";
-import { TEXTOS_LEGAIS } from "@ciclo/core/consentimento";
+import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS } from "@ciclo/core/consentimento";
+import type { Catalogo, ItemConsent } from "@ciclo/core/consentimento";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHmac, generateKeyPairSync, sign as assinarNode } from "node:crypto";
@@ -77,6 +78,21 @@ export function makeEnv(extra: Record<string, unknown> = {}) {
     DB: fakeD1(), MEDIA: fakeR2(), AI: { run: async () => ({ text: "ok" }) },
     ASSETS: { fetch: async () => new Response("asset") }, APP_VERSION: "test", DEV_NO_AUTH: "1", MCP_TOKEN: BOOT, ...extra,
   } as any;
+}
+
+// #625 Os itens de envio a terceiros são rascunho: em produção, o que o app envia por conta dele fica desligado.
+export const ITENS_ENVIO: readonly ItemConsent[] = ["transferencia_ia", "transferencia_ia_app", "transferencia_off", "transferencia_osm", "transferencia_voz"];
+export const CATALOGO_ENVIOS = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: CATALOGO[i].vigente || ITENS_ENVIO.includes(i) }])) as Catalogo;
+/** Para os testes que exercitam o envio em si: os itens em vigor no catálogo do teste e toda conta do banco (as de agora e as que
+ *  nascerem) com o aceite deles. Sem isto, nada sai. */
+export function autorizarEnvios<E>(env: E): E {
+  const e = env as any;
+  e.catalogoConsent = CATALOGO_ENVIOS;
+  const itens = ITENS_ENVIO.map((i) => `('${i}', '${CATALOGO_ENVIOS[i].versao}')`).join(", ");
+  const aceite = (uid: string, de: string) => `INSERT INTO consent (user_id, doc, versao, aceito_em) SELECT ${uid}, column1, column2, 1 FROM (VALUES ${itens})${de}`;
+  e.DB.raw.exec(`${aceite("u.id", " CROSS JOIN user u")};
+    CREATE TRIGGER IF NOT EXISTS teste_autoriza_envios AFTER INSERT ON user BEGIN ${aceite("NEW.id", "")}; END;`);
+  return env;
 }
 
 const worker = (await import("../src/index.ts")).default as { fetch(r: Request, e: unknown): Promise<Response> };

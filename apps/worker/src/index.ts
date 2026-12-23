@@ -22,6 +22,7 @@ import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 import { rodarUso } from "./uso.ts";
 import { barreiraDaConta } from "./conta-revisao.ts";
+import { podeEnviar } from "./terceiros.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "GET /api/account/consents", "POST /api/account/consent", "POST /api/account/consent/revogar", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
@@ -55,6 +56,8 @@ export default {
       const revisao = barreiraDaConta(u); // #565
       if (revisao) return revisao;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de usar pela sua IA", code: "aceite" }, 403); // #62
+      // #625 o assistente conectado lê os dados da conta: com o item em vigor, só com o aceite (revogar vale na chamada seguinte)
+      if (!(await podeEnviar(env, u.id, { recurso: "ia_propria", operador: "assistente" })).ok) return json({ error: "autorize no app do Ciclo, em Perfil → Sua IA, o envio dos seus dados à sua IA", code: "sem_autorizacao" }, 403);
       return handleMcp(req, env, u, ctx);
     }
 

@@ -1,7 +1,7 @@
 // #375 Aceites como prova: SQL do histórico `consent` (só inserção: aceitar e revogar são linhas novas; nada de UPDATE/DELETE
 // aqui — só o apagar conta, em db.ts, remove linhas). Sempre com bind e `user_id` da sessão. A regra (itens, pendentes, validação)
 // é do core (consentimento.ts). Nada de dado pessoal em log: o IP só entra como HMAC (chaveIp) e nunca sai no export nem na API.
-import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, consequenciaDeRevogar, estadoConsent, hashDoItem, itensDeReaceite, itensFaltandoParaIa, itensPendentes, resumoDoQueMudou, rotuloDaCaixa } from "@ciclo/core/consentimento";
+import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, consequenciaDeRevogar, estadoConsent, hashDoItem, itensDeReaceite, itensPendentes, resumoDoQueMudou, rotuloDaCaixa } from "@ciclo/core/consentimento";
 import type { Catalogo, ControleAceite, EventoAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { Env } from "./env.ts";
 
@@ -26,12 +26,6 @@ export async function aceitePendenteDe(env: Env, uid: string): Promise<boolean> 
   if (!a.exigidos) return false;
   const r = await env.DB.prepare(`SELECT ${a.sql} AS n`).bind(uid, ...a.args).first<{ n: number }>();
   return (r?.n ?? 0) < a.exigidos;
-}
-
-/** Rotinas do cron: a conta consentiu (saúde e transferência, na versão vigente) o envio de dado ao provedor de IA? Desligado no catálogo = sim. */
-export async function consentiuEnvioIa(env: Env, uid: string): Promise<boolean> {
-  const cat = catalogoDe(env);
-  return !itensFaltandoParaIa(await eventosDe(env, uid), cat).length;
 }
 
 /** Histórico da conta em ordem de gravação (o último evento de cada item é o estado). */

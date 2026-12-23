@@ -16,6 +16,8 @@ import type { Env } from "./env.ts";
 import { id } from "./http.ts";
 import { sha256Hex } from "./auth.ts";
 import { contarJanela, usoGlobal } from "./limites.ts";
+import { buscarTerceiro, iaDaCloudflare, podeEnviar } from "./terceiros.ts";
+import type { OperadorEnvio } from "@ciclo/core/envio-terceiros";
 import { searchTacoIdx } from "./taco.ts";
 
 export const MAX_PORCOES_PESSOAIS = 200;
@@ -67,7 +69,7 @@ const salvarPorcaoStmt = (env: Env, uid: string, a: PorcaoPessoal & { n: number 
 // ---------- buscar_alimento: TACO local e, se não achar, Open Food Facts (ADR-0014) ----------
 const plaus = (n: unknown, max: number): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
 /** Só o NOME do alimento sai (sem conta, sem texto inteiro), com timeout de 2 s e cache global de 30 dias. Falhou: lista vazia. */
-export async function buscarOpenFoodFacts(env: Env, nome: string, now = Date.now()): Promise<Candidato[]> {
+export async function buscarOpenFoodFacts(env: Env, uid: string, nome: string, now = Date.now()): Promise<Candidato[]> {
   const q = normTexto(nome).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
   if (q.length < 3) return [];
   const chave = await sha256Hex(`off:${q}`);
@@ -77,25 +79,34 @@ export async function buscarOpenFoodFacts(env: Env, nome: string, now = Date.now
   try {
     const u = new URL(OFF_URL);
     u.search = new URLSearchParams({ search_terms: q, search_simple: "1", json: "1", page_size: "3", fields: "code,product_name,nutriments" }).toString();
-    const r = await fetch(u, { signal: AbortSignal.timeout(OFF_TIMEOUT_MS), headers: { "User-Agent": "Ciclo/0.1 (app pessoal de treino)" } });
+    const r = await buscarTerceiro(env, uid, { recurso: "off", operador: "openfoodfacts" }, u, { signal: AbortSignal.timeout(OFF_TIMEOUT_MS), headers: { "User-Agent": "Ciclo/0.1 (app pessoal de treino)" } });
     const j = r.ok ? await r.json() as { products?: { code?: unknown; product_name?: unknown; nutriments?: Record<string, unknown> }[] } : null;
     out = (j?.products ?? []).flatMap((p) => {
       const code = String(p.code ?? ""), kcal = p.nutriments?.["energy-kcal_100g"], prot = p.nutriments?.proteins_100g;
       if (!/^\d{6,14}$/.test(code) || typeof p.product_name !== "string" || !plaus(kcal, 900) || !plaus(prot, 100)) return [];
       return [{ id: `off:${code}`, nome: p.product_name.replace(/[\u0000-\u001f«»<>]/g, " ").trim().slice(0, 60) || "produto", kcal, prot, gTipico: 100, gMax: 1000 }];
     }).slice(0, 3);
-  } catch { return []; } // rede, tempo esgotado: segue sem
+  } catch { return []; } // #625 sem autorização, rede ou tempo esgotado: segue sem, e sem gravar no cache
   await env.DB.prepare("INSERT INTO alimento_externo (chave, resultado, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(chave) DO UPDATE SET resultado = excluded.resultado, created_at = excluded.created_at")
     .bind(chave, JSON.stringify(out), now).run();
   return out;
 }
 /** Candidatos de um trecho que a regra não reconheceu: TACO primeiro; sem nada na TACO, Open Food Facts. */
-async function buscarAlimento(env: Env, nome: string): Promise<Candidato[]> {
+async function buscarAlimento(env: Env, uid: string, nome: string): Promise<Candidato[]> {
   const taco = searchTacoIdx(nome, 3).map((t): Candidato => ({ id: `taco:${t.idx}`, nome: t.nome, kcal: t.kcal, prot: t.prot, gTipico: 150, gMax: 1000 }));
-  return taco.length ? taco : buscarOpenFoodFacts(env, nome);
+  return taco.length ? taco : buscarOpenFoodFacts(env, uid, nome);
 }
 
 // ---------- provedores ----------
+const OPERADOR: Record<ProvedorPorcao, OperadorEnvio> = { "workers-ai": "cloudflare", haiku: "anthropic", openai: "openai" };
+const destinoDe = (prov: ProvedorPorcao) => ({ recurso: "ia_app" as const, operador: OPERADOR[prov] });
+/** #625 Os provedores ligados no servidor que ESTA conta autorizou: sem autorização não há reserva, cota nem envio. */
+async function provedoresAutorizados(env: Env, uid: string, ordem: readonly ProvedorPorcao[]): Promise<ProvedorPorcao[]> {
+  const r: ProvedorPorcao[] = [];
+  for (const p of ordem) if ((await podeEnviar(env, uid, destinoDe(p))).ok) r.push(p);
+  return r;
+}
+
 async function reservar(env: Env, modelo: string, maxUsd: number, entrada: string) {
   const mes = mesUtc(Date.now());
   const pior = modelo === HAIKU_MODELO ? custoHaikuUsd({ input_tokens: estimarTokens(entrada), output_tokens: PORCAO_MAX_SAIDA }) : estimativaPiorUsd(modelo, estimarTokens(entrada), PORCAO_MAX_SAIDA);
@@ -110,13 +121,13 @@ const acertar = (env: Env, mes: string, est: number, real: number) =>
   env.DB.prepare("UPDATE cerebro_gasto SET usd_micro = MAX(0, usd_micro - ?2 + ?3) WHERE mes = ?1").bind(mes, est, real).run();
 
 /** Resposta crua do provedor (string) ou null (desligado, sem cota, erro, tempo esgotado). Nunca loga o texto. */
-export async function chamarProvedor(env: Env, prov: ProvedorPorcao, msgs: { role: "system" | "user"; content: string }[]): Promise<string | null> {
+export async function chamarProvedor(env: Env, uid: string, prov: ProvedorPorcao, msgs: { role: "system" | "user"; content: string }[]): Promise<string | null> {
   try {
     if (prov === "workers-ai") {
       if (!env.AI) return null;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const out = await Promise.race([
-        env.AI.run(MODELO_WORKERS_AI, { messages: msgs, max_tokens: PORCAO_MAX_SAIDA, temperature: 0.2 }),
+        iaDaCloudflare(env, uid, "ia_app", MODELO_WORKERS_AI, { messages: msgs, max_tokens: PORCAO_MAX_SAIDA, temperature: 0.2 }),
         new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("tempo")), IA_TIMEOUT_MS); }),
       ]).finally(() => { if (timer !== undefined) clearTimeout(timer); }) as { response?: unknown }; // #275 o relógio não fica vivo depois da resposta
       return typeof out?.response === "string" ? out.response : out?.response && typeof out.response === "object" ? JSON.stringify(out.response) : null;
@@ -126,7 +137,7 @@ export async function chamarProvedor(env: Env, prov: ProvedorPorcao, msgs: { rol
       if (!cfg.ligado) return null;
       const res = await reservar(env, cfg.modelo, cfg.maxUsd, JSON.stringify(msgs));
       if (!res) return null; // teto do mês
-      const r = await fetch(ANTHROPIC_URL, {
+      const r = await buscarTerceiro(env, uid, destinoDe(prov), ANTHROPIC_URL, {
         method: "POST", signal: AbortSignal.timeout(IA_TIMEOUT_MS),
         headers: { "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({ model: cfg.modelo, max_tokens: PORCAO_MAX_SAIDA, system: msgs[0].content, messages: [{ role: "user", content: msgs[1].content }], thinking: { type: "disabled" }, output_config: { effort: "low" } }),
@@ -140,7 +151,7 @@ export async function chamarProvedor(env: Env, prov: ProvedorPorcao, msgs: { rol
     if (!cfg.ligado) return null;
     const res = await reservar(env, cfg.modelo, cfg.maxUsd, JSON.stringify(msgs));
     if (!res) return null;
-    const r = await fetch(OPENAI_URL, {
+    const r = await buscarTerceiro(env, uid, destinoDe(prov), OPENAI_URL, {
       method: "POST", signal: AbortSignal.timeout(IA_TIMEOUT_MS),
       headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: cfg.modelo, messages: msgs, response_format: { type: "json_object" }, max_completion_tokens: PORCAO_MAX_SAIDA, temperature: 0.2 }),
@@ -162,7 +173,7 @@ export async function interpretarComIA(env: Env, uid: string, e: InterpretarEntr
   await aprenderDoHistorico(env, uid, now).catch(() => 0);
   const pessoais = await porcoesPessoais(env, uid);
   const c0 = interpretarPorcoes({ ...e, pessoais });
-  const ordem = ordemProvedoresPorcao({ ai: !!env.AI, haiku: configHaiku(env), openai: configOpenai(env) });
+  const ordem = await provedoresAutorizados(env, uid, ordemProvedoresPorcao({ ai: !!env.AI, haiku: configHaiku(env), openai: configOpenai(env) }));
   if (!ordem.length) return { ...c0, ia: null };
   if ((await usoGlobal(env, now)).nivel === "trava") return { ...c0, ia: null };
   const base = e.base ?? [];
@@ -177,12 +188,12 @@ export async function interpretarComIA(env: Env, uid: string, e: InterpretarEntr
       // cota diária por conta: a chave do contador é o hash do id, nunca o id
       if (await contarJanela(env, `porcao:${(await sha256Hex("porcao:" + uid)).slice(0, 32)}`, { max: COTA_PORCAO_DIA, windowMs: DIA }, now)) semCota = true;
       else {
-        const extras = (await Promise.all(r.itens.filter((i) => !i.key && i.conferir).slice(0, 3).map((i) => buscarAlimento(env, i.nome)))).flat();
+        const extras = (await Promise.all(r.itens.filter((i) => !i.key && i.conferir).slice(0, 3).map((i) => buscarAlimento(env, uid, i.nome)))).flat();
         const cands = [...candidatosBase(base), ...extras];
         const parser = parsePorcao(r.texto);
         const msgs = mensagensPorcao(r.texto, cands, parser.map((p) => p.tags.join(" ")));
         for (const prov of ordem) {
-          const v = validarPorcaoIA(await chamarProvedor(env, prov, msgs), cands);
+          const v = validarPorcaoIA(await chamarProvedor(env, uid, prov, msgs), cands);
           if (!v.ok) continue;
           itens = v.itens; usou = prov;
           const cmp = compararSombra(parser, v.itens);

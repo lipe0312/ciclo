@@ -5,7 +5,7 @@ import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { EQUIPMENT, EXERCISES } from "@ciclo/core";
 import { ONDE_NOME_PII } from "@ciclo/core/pii";
-import { call, makeEnv, mcp } from "./fakes.ts";
+import { autorizarEnvios, call, makeEnv, mcp } from "./fakes.ts";
 import { MSG_SUSPEITO } from "../src/texto-livre.ts";
 
 const KEK = Buffer.alloc(32, 8).toString("base64");
@@ -86,7 +86,7 @@ test("rotina do cron (cerebro-chat responderPedido): a resposta do pedido gravad
 });
 
 test("cérebro openai-api na caixa (cerebro.ts responderNaCaixa): a resposta gravada no pedido sai filtrada", async () => {
-  const env = makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" });
+  const env = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" }));
   const c = await conta(env, "ana", false);
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     assert.ok(String(url).startsWith("https://api.openai.com/"), String(url));
@@ -147,7 +147,7 @@ test("proposta do Chat: texto, nome e motivo da IA saem filtrados em chat_propos
 });
 
 test("cérebro openai-api: o marcador não empurra o motivo acima do limite e o treino continua salvo", async () => {
-  const env = makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" });
+  const env = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" }));
   const c = await conta(env, "ana", false);
   const longa = ("Fale com a Sra. zuleica quintanilha. ").repeat(10) + "Supino 3x10." + " Ok.".repeat(60);
   const resposta = longa.slice(0, 600);
