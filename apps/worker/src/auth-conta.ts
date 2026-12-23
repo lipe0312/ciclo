@@ -34,7 +34,7 @@ import { msgSegredosFaltando, segredosFaltando, segredosInseguros, webauthnWhere
 import { googleGet, googleInicio } from "./auth-google.ts";
 import { aceiteStmts, aceitesVigentesSql, catalogoDe, estadoDosConsentimentos, eventosDe, revogarStmts } from "./consent.ts";
 import { apagarDetalhadoStmts } from "./uso.ts";
-import { eliminarPelaAdministracao, modoExecutor } from "./titular-executor.ts";
+import { eliminarPelaAdministracao, modoExecutor, pedidoDaAdministracao } from "./titular-executor.ts";
 import { aberturaRevisao, erroRevisao, marcarRevisao, sqlAbertura } from "./conta-revisao.ts";
 import { corrigirPerfilDaConta, gravarContaStmt } from "./db.ts";
 
@@ -107,8 +107,10 @@ export async function sessionStmt(env: Env, uid: string, req: Request, via: Via,
   const ua = (req.headers.get("User-Agent") ?? "").slice(0, 300) || null;
   const exp = sessionExpiry(now, now);
   const base = o.herda ? 12 : 11; // ?1..?10 abaixo (?11 = a credencial de que a sessão herda o prazo); as condições vêm depois
-  const herda = o.herda ? `(SELECT apagar_apos FROM ${o.herda.de} WHERE ${o.herda.de === "passkeys" ? "id" : "code_hash"} = ?11)` : "NULL"; // #617 §4.3
-  const cond = (o.cond ?? "1").replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + base - 1}`);
+  const origem = o.herda ? `FROM ${o.herda.de} WHERE ${o.herda.de === "passkeys" ? "id" : "code_hash"} = ?11` : "";
+  const herda = o.herda ? `(SELECT apagar_apos ${origem})` : "NULL"; // #617 §4.3
+  // sem a credencial (removida no meio) não há prazo para herdar: a sessão não nasce, em vez de nascer sem a trava
+  const cond = (o.herda ? `EXISTS (SELECT 1 ${origem}) AND ` : "") + (o.cond ?? "1").replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + base - 1}`);
   // #234 reauth_via: por onde foi a confirmação (a administração só aceita a passkey)
   const stmt = env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, aviso_ok, reauth_via, apagar_apos)
     SELECT ?1, ?2, ?3, ?4, ?5, ?4, ?6, ?7, ?8, ?9, ?10, ${herda} WHERE ${cond}`)
@@ -551,6 +553,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
     const s = await sessionStmt(env, uid, req, "passkey", now, { cond: "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND deleted_at IS NULL)", condArgs: [uid], reauth: true, avisoOk: await avisoDeAparelho(env, uid, req, now), herda: { de: "passkeys", chave: field(b.credential, "id", 1400) } });
     // #288 a entrada da administração vai para o log (só ação e data; o INSERT só vale se a conta é a owner)
     await env.DB.batch([s.stmt, logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id = ?1)", [s.sid])]);
+    if (!(await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2").bind(s.sid, uid).first())) throw entrarDeNovo();
     return json({ ok: true }, 200, { "Set-Cookie": s.cookie });
   }
   // #62 Face ID de novo sem deslogar: destrava depois de 7 dias fechado e libera ações sensíveis por 5 min. #225: a sessão
@@ -587,7 +590,7 @@ async function rotaAuth(req: Request, env: Env, quem: Quem, url: URL, path: stri
       logStmt(env, uid, "login", null, "EXISTS (SELECT 1 FROM sessions WHERE id_hash = ?1 AND user_id = ?2 AND via != 'passkey' AND (reauth_via IS NULL OR reauth_via != 'passkey'))", [oldHash, uid]),
       env.DB.prepare(`INSERT INTO sessions (id_hash, id, user_id, created_at, expires_at, last_seen_at, user_agent, via, reauth_at, trava, aviso_ok, reauth_via, apagar_apos)
         SELECT ?1, ?2, user_id, created_at, ?3, ?4, user_agent, via, ?4, 0, aviso_ok, 'passkey', (SELECT apagar_apos FROM passkeys WHERE id = ?7 AND user_id = ?6)
-        FROM sessions WHERE id_hash = ?5 AND user_id = ?6`).bind(h, sid, exp, now, oldHash, uid, field(b.credential, "id", 1400)),
+        FROM sessions WHERE id_hash = ?5 AND user_id = ?6 AND EXISTS (SELECT 1 FROM passkeys WHERE id = ?7 AND user_id = ?6)`).bind(h, sid, exp, now, oldHash, uid, field(b.credential, "id", 1400)),
       env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1 AND user_id = ?2").bind(oldHash, uid),
     ]);
     // Duas confirmações da mesma sessão ao mesmo tempo: só a primeira acha a linha antiga; a outra não ganha sessão.
@@ -910,9 +913,11 @@ const logStmt = (env: Env, uid: string, acao: AcaoAdmin, alvo: string | null, co
     .bind(uid, acao, alvo ? alvo.slice(0, 64) : null, Date.now(), ...condArgs);
 const naoEhMaisAdmin = () => new HttpError(403, "só a conta de administração");
 
-/** #234 A conta de treino tem o espelho autorizado pela conta de administração (a de administração nunca tem). */
+/** #234 A conta de treino tem o espelho autorizado pela conta de administração (a de administração nunca tem). Só a conta do
+ *  dono do app (decisão de 22/12), também para marca antiga. */
 export async function espelhoAutorizado(env: Env, uid: string): Promise<boolean> {
-  return !!(await env.DB.prepare("SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL").bind(uid).first());
+  const c = await env.DB.prepare("SELECT email FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL").bind(uid).first<{ email: string }>();
+  return !!c && podeMarcarEspelho(c.email, env.OWNER_EMAIL);
 }
 
 // ---- rotas autenticadas em /api/account/* ----
@@ -1221,11 +1226,15 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (nao) throw new HttpError(nao.status, nao.erro);
     // #618 é a mesma exclusão verificada do pedido da pessoa: sem o executor ligado, nada acontece
     if (modoExecutor(env) !== "ligado") throw new HttpError(503, "não dá para apagar agora: nada foi apagado. Tente mais tarde", "exclusao_indisponivel", undefined, true);
+    // o pedido nasce no mesmo lote do `deleted_at`: se o Worker parar aqui, o cron termina sozinho
+    const agora = Date.now();
     const res = await env.DB.batch([
-      env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?3")}`).bind(p.id, Date.now(), u.id),
+      env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?3")}`).bind(p.id, agora, u.id),
+      ...pedidoDaAdministracao(env, p.id, agora),
+      // o registro também: depois do lote o cron já pode apagar a conta, e o id dela voltaria ao log sem ninguém para tirar
+      logStmt(env, u.id, "revisao_apagada", p.id, "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND em_revisao = 1 AND deleted_at = ?2)", [p.id, agora]),
     ]);
     if (!res[0].meta.changes) throw new HttpError(404, "conta em revisão não encontrada");
-    await logStmt(env, u.id, "revisao_apagada", p.id).run();
     // pedido registrado, D1 e R2, verificação: o alvo dos registros de revisão é anulado no mesmo lote do apagar
     if (!await eliminarPelaAdministracao(env, p.id)) throw new HttpError(500, "a exclusão não terminou: o app tenta de novo sozinho, e este botão também", "exclusao_incompleta", undefined, true);
     return json({ ok: true });

@@ -39,6 +39,8 @@ test("executor: '1' liga, 'restauracao' só reconcilia, qualquer outro valor des
   assert.equal(modoDoExecutor(undefined, true), "ligado");
   assert.equal(modoDoExecutor(undefined, false), "desligado", "produção e staging nascem desligados");
   assert.equal(modoDoExecutor("", false), "desligado");
+  // sem onde guardar arquivo (e o diário), nem ligado nem restaurando: não dá para apagar e comprovar
+  for (const v of ["1", "restauracao", undefined]) assert.equal(modoDoExecutor(v, true, false), "desligado", String(v));
 });
 
 test("diário externo: a chave leva só id do pedido, tipo, categoria, estado e dia; guardado N + 7 dias", () => {

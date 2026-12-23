@@ -2,14 +2,15 @@
 // veio depois, desfazer com o prazo vencido, alerta da administração, falhas, diário e restauração, passkey nova e espelho.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CARENCIA_MS, lerChaveDoDiario } from "@ciclo/core";
+import { CARENCIA_MS, NOVA_TENTATIVA_FALHA_MS, chaveDoDiario, lerChaveDoDiario } from "@ciclo/core";
 import { CATALOGO } from "@ciclo/core/consentimento";
-import { rodarTitular } from "../src/titular-executor.ts";
-import { rodarEspelhoSemanal } from "../src/espelho-semanal.ts";
+import { eliminarPelaAdministracao, executarPedido, rodarTitular } from "../src/titular-executor.ts";
+import { apagarCopiasDoEspelho, rodarEspelhoSemanal } from "../src/espelho-semanal.ts";
 import { deleteAccount, marcarOrfaos } from "../src/db.ts";
 import { PUBLICADOS, call } from "./fakes.ts";
 import { rodarUso } from "../src/uso.ts";
-import { contaPorConvite, dono, entrar, envConta, ip, registrar, treino, doDono } from "./conta-helpers.ts";
+import { ORIGEM, contaPorConvite, cookieDe, dono, entrar, envConta, ip, registrar, treino, doDono } from "./conta-helpers.ts";
+import { assinar } from "../../../packages/core/test/fake-autenticador.ts";
 import { semear } from "./titular-semear.ts";
 
 const P = "/api/titular/pedidos", H = 3600_000, D = 24 * H;
@@ -199,10 +200,9 @@ test("8. executor desligado: o diário é completado com o desfeito e limpo por 
   logs(t);
   const c = await cenario({ TITULAR_EXECUTOR: "0" });
   const { id } = await confirmar(c);
-  const ck = await sessao(c), put = c.env.MEDIA.put;
-  c.env.MEDIA.put = async () => { throw new Error("r2 fora"); };
+  const ck = await sessao(c);
   assert.equal((await as(c.env, ck, "POST", `${P}/${id}/desfazer`, {})).status, 200);
-  c.env.MEDIA.put = put;
+  for (const k of [...c.env.MEDIA.m.keys()]) if (lerChaveDoDiario(k as string)) c.env.MEDIA.m.delete(k); // a entrada se perdeu
   await rodarTitular(c.env, Date.now());
   assert.deepEqual(diario(c.env), [`cancelado ${id}`]);
   await rodarTitular(c.env, Date.now() + 16 * D);
@@ -585,4 +585,235 @@ test("medição: conta em exclusão ou em revisão não entra nas pessoas ativas
   run(c.env, "UPDATE user SET last_seen_at = ? WHERE role = 'user'", agora);
   await rodarUso(c.env, agora);
   assert.equal(ativas(), 5, "são 7 contas de treino: saem a que está em exclusão e a em revisão");
+});
+
+// ---- revisão do Codex no PR #634 ----
+/** Roda `antes` uma vez, na hora em que o SQL com `trecho` é preparado (o que aconteceu "no meio" da requisição). */
+function noMeio(env: any, trecho: string, antes: () => void) {
+  const prepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = (sql: string) => { if (sql.includes(trecho)) { env.DB.prepare = prepare; antes(); } return prepare(sql); };
+}
+
+test("634.1 desfazer só responde sucesso com o diário gravado; enquanto grava, o executor não reivindica", async (t) => {
+  logs(t);
+  const c = await cenario(), { id } = await confirmar(c), cookie = await sessao(c);
+  vencer(c, id);
+  const put = c.env.MEDIA.put;
+  let pegou: boolean | null = null;
+  c.env.MEDIA.put = async () => { pegou = await executarPedido(c.env, id); throw new Error("R2 fora do ar (fictício)"); };
+  const nao = await as(c.env, cookie, "POST", `${P}/${id}/desfazer`, {});
+  assert.deepEqual([nao.status, nao.data.code, pedido(c.env, id).estado, pegou], [503, "tente_de_novo", "em_carencia", false], nao.text);
+  assert.equal(pedido(c.env, id).reservado_ate, null, "a reserva é solta");
+  c.env.MEDIA.put = put;
+  assert.equal((await as(c.env, cookie, "POST", `${P}/${id}/desfazer`, {})).status, 200);
+  assert.deepEqual([pedido(c.env, id).estado, diario(c.env)], ["cancelado", [`cancelado ${id}`]]);
+});
+
+test("634.2 sem o binding de arquivos o executor se recusa a rodar: nada é apagado nem comprovado", async (t) => {
+  const l = logs(t), c = await cenario(), m = c.env.MEDIA;
+  c.env.MEDIA = undefined;
+  const cat = await apagar(c, await pedir(c, categoria("midia")));
+  assert.deepEqual([cat.status, cat.data.code], [503, "exclusao_indisponivel"], cat.text);
+  const { id } = await confirmar(c);
+  vencer(c, id);
+  assert.equal(await rodarTitular(c.env), 0);
+  assert.deepEqual([pedido(c.env, id).estado, contar(c.env, "media", c.uid)], ["em_carencia", 1]);
+  assert.ok(l.includes("titular_sem_media"), l.join());
+  c.env.MEDIA = m;
+  await rodarTitular(c.env);
+  assert.equal(pedido(c.env, id).estado, "comprovado");
+});
+
+test("634.3 o que outro aparelho salva entre a confirmação e o lote fica", async () => {
+  const c = await cenario();
+  c.env.DB.raw.exec(`CREATE TRIGGER outro AFTER UPDATE OF tentativas ON pedido_titular BEGIN
+    INSERT INTO pain (user_id, region, intensity, context, created_at) VALUES (NEW.user_id, 'lombar', 1, 'outro aparelho', NEW.executar_em + 1); END`);
+  const { id } = await confirmar(c, categoria("dores"));
+  assert.equal(pedido(c.env, id).estado, "comprovado");
+  assert.deepEqual(c.env.DB.raw.prepare("SELECT context FROM pain WHERE user_id = ?").all(c.uid).map((r: any) => r.context), ["outro aparelho"]);
+});
+
+test("634.4 Worker parado entre o lote e o registro da falha: a retomada confere o D1 de novo", async (t) => {
+  logs(t);
+  const c = await cenario(), prepare = c.env.DB.prepare.bind(c.env.DB);
+  c.env.DB.raw.exec(`CREATE TRIGGER sobra AFTER DELETE ON pain BEGIN
+    INSERT INTO pain (user_id, region, intensity, context, created_at) VALUES (OLD.user_id, 'lombar', 1, 'sobra', 1); END`);
+  c.env.DB.prepare = (sql: string) => { if (sql.includes("SET estado = CASE WHEN ?3")) throw new Error("parou (fictício)"); return prepare(sql); };
+  const { id } = await confirmar(c, categoria("dores"));
+  c.env.DB.prepare = prepare;
+  await rodarTitular(c.env, Date.now() + H);
+  assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).verificacao], ["falhou", "sobrou"]);
+});
+
+test("634.5 restauração para antes da confirmação, com os 10 min já vencidos: o diário reaplica antes de expirar", async (t) => {
+  logs(t);
+  const c = await cenario(), id = await pedir(c);
+  await c.env.MEDIA.put(chaveDoDiario({ id, tipo: "eliminar_conta", categoria: null, estado: "executando", dia: new Date().toISOString().slice(0, 10) }), "");
+  await rodarTitular(c.env, Date.now() + H);
+  assert.deepEqual([pedido(c.env, id).estado, existe(c)], ["comprovado", 0]);
+});
+
+test("634.5 em modo restauracao nada expira antes da reconciliação; o já expirado sem a pessoa levanta o alerta", async (t) => {
+  const l = logs(t), c = await cenario({ TITULAR_EXECUTOR: "restauracao" }), id = await pedir(c);
+  run(c.env, "UPDATE pedido_titular SET expira_em = ? WHERE id = ?", Date.now() - 1000, id);
+  await rodarTitular(c.env, Date.now()); // a rodada chama `expirarVencidos`
+  assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).user_id], ["aguardando_confirmacao", c.uid]);
+  run(c.env, "UPDATE pedido_titular SET estado = 'expirado', user_id = NULL WHERE id = ?", id);
+  await c.env.MEDIA.put(chaveDoDiario({ id, tipo: "eliminar_conta", categoria: null, estado: "executando", dia: new Date().toISOString().slice(0, 10) }), "");
+  await rodarTitular(c.env, Date.now() + H);
+  assert.ok(l.includes("titular_diario_sem_pedido 1"), l.join());
+});
+
+test("634.6 conta apagada com categoria que nunca rodou: o registro da categoria fecha e sai da pessoa", async (t) => {
+  logs(t);
+  const c = await cenario(), id = await loteFalho(c, "dores", "pain");
+  assert.equal(await deleteAccount(c.env, c.uid), true);
+  await rodarTitular(c.env, Date.now() + 3 * H);
+  assert.deepEqual([pedido(c.env, id).estado, pedido(c.env, id).user_id], ["comprovado", null]);
+});
+
+test("634.8 passkey removida entre a verificação e a sessão: nem o login nem o Face ID de novo abrem sessão", async () => {
+  const c = await cenario(), tirar = () => run(c.env, "DELETE FROM passkeys WHERE user_id = ?", c.uid);
+  run(c.env, "UPDATE passkeys SET apagar_apos = ? WHERE user_id = ?", Date.now() + D, c.uid);
+  const guardada = { ...um(c.env, "SELECT * FROM passkeys WHERE user_id = ?", c.uid) };
+  const repor = () => run(c.env, `INSERT INTO passkeys (${Object.keys(guardada).join(", ")}) VALUES (${Object.keys(guardada).map(() => "?").join(", ")})`, ...Object.values(guardada));
+  const sessoes = () => contar(c.env, "sessions", c.uid);
+  const antes = sessoes();
+  noMeio(c.env, "INSERT INTO sessions", tirar);
+  const login = await entrar(c.env, c.ana.auth);
+  assert.deepEqual([login.status, login.data.code, sessoes()], [401, "entrar", antes], login.text);
+  repor();
+  const opt = await as(c.env, c.ana.cookie, "POST", "/auth/reauth/options", {});
+  const credential = await assinar(c.ana.auth, { ...ORIGEM, challenge: opt.data.options.challenge });
+  noMeio(c.env, "INSERT INTO sessions", tirar);
+  const de_novo = await as(c.env, c.ana.cookie, "POST", "/auth/reauth", { challengeId: opt.data.challengeId, credential });
+  assert.equal(de_novo.status, 401, de_novo.text);
+  assert.equal(cookieDe(de_novo).includes("="), false);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND apagar_apos IS NULL AND reauth_at >= ?", c.uid, Date.now() - 100).n, 0);
+});
+
+test("634.9 o botão da administração não solta a reserva de um dia de quem acabou de reivindicar", async (t) => {
+  logs(t);
+  const c = await cenario();
+  marcar(c);
+  const { id } = await confirmar(c), t0 = Date.now();
+  run(c.env, "UPDATE pedido_titular SET estado = 'executando', tentativas = 6, reservado_ate = ? WHERE id = ?", t0 + NOVA_TENTATIVA_FALHA_MS, id);
+  assert.equal(await eliminarPelaAdministracao(c.env, c.uid, t0 + 60_000), false);
+  assert.deepEqual([pedido(c.env, id).tentativas, existe(c)], [6, 1]);
+  assert.equal(await eliminarPelaAdministracao(c.env, c.uid, t0 + 11 * 60_000), true, "passados 10 min é espera, e o botão tenta");
+});
+
+test("634.10 cópia atualizada entre a escolha e o lote da limpeza não é apagada", async (t) => {
+  logs(t);
+  const e = await espelho();
+  try {
+    assert.equal(await rodarEspelhoSemanal(e.stg, Date.now()), "ok");
+    run(e.stg, "UPDATE espelho_conta SET ok_at = ?", Date.now() - 15 * D);
+    const batch = e.stg.DB.batch.bind(e.stg.DB);
+    e.stg.DB.batch = async (st: any) => { e.stg.DB.batch = batch; run(e.stg, "UPDATE espelho_conta SET ok_at = ?", Date.now()); return batch(st); };
+    await apagarCopiasDoEspelho(e.stg, Date.now());
+    assert.ok(contar(e.stg, "measurement", e.uidStg) > 0);
+    assert.ok(um(e.stg, "SELECT ok_at FROM espelho_conta WHERE user_id = ?", e.uidStg).ok_at);
+  } finally { e.restaurar(); }
+});
+
+test("634.7 marca antiga em conta que não é a do dono: a produção recusa e o staging apaga a cópia pela limpeza que já existe", async (t) => {
+  logs(t);
+  const e = await espelho();
+  try {
+    assert.equal(await rodarEspelhoSemanal(e.stg, Date.now()), "ok");
+    e.prod.OWNER_EMAIL = "outra@exemplo.com";
+    const cookie = (await entrar(e.prod, e.a.auth)).cookie;
+    assert.equal((await as(e.prod, cookie, "GET", "/api/account/espelho-token")).data.autorizado, false);
+    assert.equal((await as(e.prod, cookie, "POST", "/api/account/espelho-token", {})).status, 403);
+    assert.equal(await rodarEspelhoSemanal(e.stg, Date.now()), "nao_autorizado");
+    assert.equal(contar(e.stg, "measurement", e.uidStg), 0);
+    assert.equal(um(e.prod, "SELECT espelho_autorizado FROM user WHERE id = ?", e.uid).espelho_autorizado, 1, "a marca não é apagada sozinha");
+  } finally { e.restaurar(); }
+});
+
+test("634.7 no staging a marca antiga de outra conta não recebe cópia", async (t) => {
+  logs(t);
+  const e = await espelho();
+  try {
+    e.stg.OWNER_EMAIL = "outra@exemplo.com";
+    assert.equal(await rodarEspelhoSemanal(e.stg, Date.now()), "destino");
+    assert.equal(contar(e.stg, "measurement", e.uidStg), 0);
+  } finally { e.restaurar(); }
+});
+
+test("634.A revisão: o pedido nasce no mesmo lote do deleted_at, e o cron termina sozinho", async (t) => {
+  logs(t);
+  const c = await cenario();
+  marcar(c); revisaoVencida(c);
+  noMeio(c.env, "SET reservado_ate = NULL WHERE user_id", () => { throw new Error("parou (fictício)"); });
+  assert.equal((await pelaAdm(c)).status, 500);
+  assert.ok(um(c.env, "SELECT deleted_at FROM user WHERE id = ?", c.uid).deleted_at);
+  await rodarTitular(c.env);
+  assert.equal(existe(c), 0);
+});
+
+// ---- lote final do PR #634 ----
+const dormir = (ms: number) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+
+test("634b teto do 1º lote pelo relógio do banco: 1,5 s de demora não apaga o que outro aparelho salvou no meio", async () => {
+  const c = await cenario();
+  noMeio(c.env, "SET estado = 'executado', contagens", () => {
+    dormir(1500);
+    run(c.env, "INSERT INTO pain (user_id, region, intensity, context, created_at) VALUES (?, 'lombar', 1, 'no meio', ?)", c.uid, Date.now());
+  });
+  const { id } = await confirmar(c, categoria("dores"));
+  assert.equal(pedido(c.env, id).estado, "comprovado");
+  assert.deepEqual(c.env.DB.raw.prepare("SELECT context FROM pain WHERE user_id = ?").all(c.uid).map((r: any) => r.context), ["no meio"]);
+});
+
+test("634b a foto enviada durante a demora fica: linha e arquivo", async () => {
+  const c = await cenario(), chave = `u/${c.uid}/no-meio`;
+  noMeio(c.env, "SELECT r2_key FROM media WHERE user_id = ?1 AND (created_at", () => {
+    dormir(1500);
+    run(c.env, "INSERT INTO media (user_id, id, kind, r2_key, mime, bytes, created_at) VALUES (?, 'midia-no-meio', 'foto', ?, 'image/png', 1, ?)", c.uid, chave, Date.now());
+    c.env.MEDIA.m.set(chave, new Uint8Array([1]));
+  });
+  const { id } = await confirmar(c, categoria("midia"));
+  assert.equal(pedido(c.env, id).estado, "comprovado");
+  assert.equal(contar(c.env, "media", c.uid), 1);
+  assert.deepEqual([...c.env.MEDIA.m.keys()].filter((k: any) => k.includes(c.uid)), [chave]);
+});
+
+test("634b o registro da administração entra no lote do deleted_at: o cron no meio não deixa o id voltar", async (t) => {
+  logs(t);
+  const c = await cenario();
+  marcar(c); revisaoVencida(c);
+  const batch = c.env.DB.batch.bind(c.env.DB);
+  c.env.DB.batch = async (l: any[]) => {
+    const marcou = l.some((st) => st.sql.startsWith("UPDATE user SET deleted_at"));
+    const r = await batch(l);
+    if (marcou) { c.env.DB.batch = batch; await rodarTitular(c.env); }
+    return r;
+  };
+  await pelaAdm(c);
+  assert.equal(existe(c), 0);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM admin_log WHERE alvo = ?", c.uid).n, 0);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM admin_log WHERE acao = 'revisao_apagada'").n, 1);
+});
+
+test("634b desfazer: o cron aplica o diário antes da escrita e a resposta segue 200", async () => {
+  const c = await cenario(), { id } = await confirmar(c), cookie = await sessao(c), put = c.env.MEDIA.put;
+  c.env.MEDIA.put = async (...a: unknown[]) => { c.env.MEDIA.put = put; await put.apply(c.env.MEDIA, a); await rodarTitular(c.env); };
+  const r = await as(c.env, cookie, "POST", `${P}/${id}/desfazer`, {});
+  assert.deepEqual([r.status, r.data.pedido?.estado], [200, "cancelado"], r.text);
+  assert.equal((await as(c.env, cookie, "POST", `${P}/${id}/desfazer`, {})).status, 200, "o toque repetido também");
+});
+
+test("634b a produção mandou apagar: a cópia sai mesmo que outra tenha terminado no meio", async (t) => {
+  logs(t);
+  const e = await espelho();
+  try {
+    assert.equal(await rodarEspelhoSemanal(e.stg, Date.now()), "ok");
+    const batch = e.stg.DB.batch.bind(e.stg.DB);
+    e.stg.DB.batch = async (st: any) => { e.stg.DB.batch = batch; run(e.stg, "UPDATE espelho_conta SET ok_at = ?", Date.now() + 5); return batch(st); };
+    await apagarCopiasDoEspelho(e.stg, Date.now(), true);
+    assert.equal(contar(e.stg, "measurement", e.uidStg), 0);
+    assert.equal(um(e.stg, "SELECT ok_at FROM espelho_conta WHERE user_id = ?", e.uidStg).ok_at, null);
+  } finally { e.restaurar(); }
 });

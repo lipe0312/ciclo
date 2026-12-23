@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   ANTERIOR_AO_PEDIDO, CAMPOS_DA_CATEGORIA, COPIAS_DA_CATEGORIA, ESPELHO_CODIGOS, ESPELHO_COPIA_VENCE_MS, NOVA_TENTATIVA_FALHA_MS,
   NOVA_TENTATIVA_MS, PASSKEY_NOVA_MS, PRAZO_CATEGORIA_MS, TABELAS_DA_CATEGORIA, TENTATIVAS_MAX, codigoDaResposta, esperaDaTentativa,
-  SEM_CORTE, condicaoDeSobra, mensagemCarencia, podeMarcarEspelho, travaDaCredencialNova,
+  SEM_TETO, condicaoDeSobra, mensagemCarencia, podeMarcarEspelho, travaDaCredencialNova,
 } from "../src/index.ts";
 
 const H = 3600_000, T = Date.parse("2026-12-30T15:00:00Z");
@@ -34,7 +34,7 @@ test("data de corte: toda tabela que uma categoria toca tem decisão (condição
   const tocadas = new Set([...Object.values(TABELAS_DA_CATEGORIA).flat(), ...Object.values(COPIAS_DA_CATEGORIA).flat().map((c) => c!.tabela),
     ...Object.values(CAMPOS_DA_CATEGORIA).flat().map((c) => c!.tabela), "profile", "profile_history"]);
   for (const t of tocadas) assert.ok(Object.hasOwn(ANTERIOR_AO_PEDIDO, t), t);
-  for (const [t, c] of Object.entries(ANTERIOR_AO_PEDIDO)) assert.ok(c === null || c.includes("?corte"), t);
+  for (const [t, c] of Object.entries(ANTERIOR_AO_PEDIDO)) assert.ok(c === null || (c.includes("?corte") && c.includes("?teto")), t); // linha nova = depois da confirmação e até o teto do lote
   assert.equal(ANTERIOR_AO_PEDIDO.user, null, "peso e altura da conta não têm data");
 });
 
@@ -61,11 +61,11 @@ test("sobra: onde a linha pulada pode ter conteúdo antigo, a verificação não
   for (const t of ["checkin", "checkout", "reminder_state", "measurement", "day_override", "attendance", "day_plan", "exercise_skip",
     "food_item", "porcao_pessoal", "porcao_cache", "rotina_chat", "busca", "profile", "user"]) assert.equal(condicaoDeSobra(t), null, t);
   // o DELETE olha a edição; a sobra olha a criação
-  for (const t of ["food_log", "exercicio_personalizado", "claude_memory", "conversa"]) assert.equal(condicaoDeSobra(t), "created_at <= ?corte", t);
+  for (const t of ["food_log", "exercicio_personalizado", "claude_memory", "conversa"]) assert.equal(condicaoDeSobra(t), "(created_at <= ?corte OR created_at > ?teto)", t);
   // o pai antigo com filho novo não sai no DELETE e conta como sobra
-  assert.equal(condicaoDeSobra("session"), "started_at <= ?corte");
+  assert.equal(condicaoDeSobra("session"), "(started_at <= ?corte OR started_at > ?teto)");
   assert.ok(Object.keys(ANTERIOR_AO_PEDIDO).length > 30);
-  assert.equal(new Date(SEM_CORTE).getUTCFullYear(), 9999);
+  assert.equal(new Date(SEM_TETO).getUTCFullYear(), 9999);
 });
 
 test("profile_history: a linha nova pode copiar o valor antigo, então a sobra conta todas; medidas leva a prévia da correção", () => {

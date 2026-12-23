@@ -121,10 +121,12 @@ test("desfazer contra o cron: quem escreve primeiro vence, e o outro não faz na
     let entrou: Promise<unknown> | null = null;
     const outro = async () => { entrou = vencedor === "cron" ? rodarTitular(c.env, depois) : as(c.env, ck, "POST", `${P}/${id}/desfazer`, {}); await entrou; };
     if (vencedor === "cron") {
-      const batch = c.env.DB.batch.bind(c.env.DB);
-      c.env.DB.batch = async (l: any[]) => {
-        if (!entrou && l.some((st) => st.sql.includes("SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, criado_em"))) await outro();
-        return batch(l);
+      // a 1ª escrita do desfazer é a reserva: antes dela o cron ainda passa na frente
+      const real = c.env.DB.prepare.bind(c.env.DB);
+      c.env.DB.prepare = (sql: string) => {
+        const st = real(sql);
+        if (entrou || !sql.startsWith("UPDATE pedido_titular SET reservado_ate = ?3")) return st;
+        return { bind: (...a: unknown[]) => ({ run: async () => { await outro(); return st.bind(...a).run(); } }) };
       };
     } else {
       const real = c.env.DB.prepare.bind(c.env.DB);
@@ -193,10 +195,11 @@ test(`${TENTATIVAS_MAX} tentativas com erro: falhou; continua tentando 1×/dia s
 });
 
 test("flag: desligada não reivindica nada; sem valor, só dev e teste ligam", async () => {
-  assert.equal(modoExecutor({} as any), "desligado", "produção");
-  assert.equal(modoExecutor({ ENVIRONMENT: "staging" } as any), "desligado");
-  assert.equal(modoExecutor({ DEV_NO_AUTH: "1" } as any), "ligado");
-  assert.equal(modoExecutor({ ENVIRONMENT: "test" } as any), "ligado");
+  assert.equal(modoExecutor({ MEDIA: {} } as any), "desligado", "produção");
+  assert.equal(modoExecutor({ MEDIA: {}, ENVIRONMENT: "staging" } as any), "desligado");
+  assert.equal(modoExecutor({ MEDIA: {}, DEV_NO_AUTH: "1" } as any), "ligado");
+  assert.equal(modoExecutor({ MEDIA: {}, ENVIRONMENT: "test" } as any), "ligado");
+  assert.equal(modoExecutor({ ENVIRONMENT: "test", TITULAR_EXECUTOR: "1" } as any), "desligado", "sem R2, nem ligado");
   const c = await cenario({ TITULAR_EXECUTOR: "0" });
   // categoria já na fila (o executor desligado depois da confirmação): ninguém a reivindica
   const cat = (await as(c.env, c.ana.cookie, "POST", P, { tipo: "eliminar_categoria", categoria: "comida" })).data.pedido.id;
@@ -264,15 +267,16 @@ test("categoria: R2 falha → refaz só o R2, sem apagar o que a pessoa registro
   assert.deepEqual([pedido(c.env, comida.id).estado, pedido(c.env, comida.id).user_id], ["falhou", c.uid]);
 });
 
-test("desfazer: entra no diário; se o R2 falhar na hora, o cron completa; o diário some em N + 7 dias", async (t) => {
+test("desfazer: entra no diário na hora (sem ele, não desfaz); o cron repõe o que sumir; o diário some em N + 7 dias", async (t) => {
   t.mock.method(console, "error", () => {});
   const c = await cenario();
   const { id } = await confirmar(c, c.ana);
   const ck = (await entrar(c.env, c.ana.auth)).cookie, put = c.env.MEDIA.put;
   c.env.MEDIA.put = async () => { throw new Error("r2 fora"); };
-  assert.equal((await as(c.env, ck, "POST", `${P}/${id}/desfazer`, {})).status, 200, "o desfazer vale mesmo sem o diário");
+  assert.equal((await as(c.env, ck, "POST", `${P}/${id}/desfazer`, {})).status, 503, "sem o diário não se diz que desfez");
   c.env.MEDIA.put = put;
-  assert.deepEqual(diario(c.env), []);
+  assert.equal((await as(c.env, ck, "POST", `${P}/${id}/desfazer`, {})).status, 200);
+  for (const k of [...c.env.MEDIA.m.keys()]) if (lerChaveDoDiario(k as string)) c.env.MEDIA.m.delete(k); // a entrada se perdeu
   await rodarTitular(c.env, Date.now());
   assert.deepEqual(diario(c.env).map((e) => [e!.id, e!.estado]), [[id, "cancelado"]]);
   await rodarTitular(c.env, Date.now() + 16 * 24 * H);
