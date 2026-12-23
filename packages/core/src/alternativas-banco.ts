@@ -5,7 +5,7 @@
 // Não há IA em runtime: mudou o catálogo, mude aqui e suba BANCO_VERSAO. Validado em packages/core/test/alternativas-125.test.ts.
 // Exercício ausente daqui (ou com a lista esgotada pela academia) cai na regra da #74 (trocar.ts).
 
-export const BANCO_VERSAO = 1;
+export const BANCO_VERSAO = 2;
 
 type Alt = readonly [id: string, motivo: string];
 // motivos repetidos (curtos: vão para a IA no ciclo_treino_trocar)
@@ -30,7 +30,7 @@ export const BANCO_ALTERNATIVAS: Readonly<Record<string, readonly Alt[]>> = {
   Cable_Crossover: [["Butterfly", "mesma adução na máquina, estável"], ["Dumbbell_Flyes", "mesma adução com halteres, alongado"], ["Dumbbell_Bench_Press", "mesmo peito médio, multiarticular"], ["Leverage_Chest_Press", "mesmo peito médio na máquina"]],
   Dumbbell_Bench_Press: [["Barbell_Bench_Press_-_Medium_Grip", BARRA], ["Leverage_Chest_Press", MAQ], ["Pushups", CORPO], ["Dumbbell_Flyes", "mesmo banco, isola o peito alongado"], ["Butterfly", "mesmo peito médio, isolado na máquina"]],
   "Barbell_Bench_Press_-_Medium_Grip": [["Dumbbell_Bench_Press", HALT], ["Leverage_Chest_Press", MAQ], ["Pushups", CORPO], ["Butterfly", "mesmo peito médio, isolado na máquina"]],
-  Pushups: [["Dumbbell_Bench_Press", "mesmo empurrar horizontal com carga"], ["Leverage_Chest_Press", MAQ], ["Barbell_Bench_Press_-_Medium_Grip", BARRA], ["Cable_Crossover", "mesmo peito médio, isolado no cabo"]],
+  Pushups: [["Dumbbell_Bench_Press", "mesmo empurrar horizontal com carga"], ["Leverage_Chest_Press", MAQ], ["Barbell_Bench_Press_-_Medium_Grip", BARRA], ["Cable_Crossover", "mesmo peito médio, isolado no cabo"], ["Knee_Push-Up", "mais fácil: apoio nos joelhos"], ["Wall_Push-Up", "a mais leve: em pé, na parede"]],
   Dumbbell_Flyes: [["Butterfly", "mesma adução na máquina, estável"], ["Cable_Crossover", "mesma adução no cabo"], ["Dumbbell_Bench_Press", "mesmo banco, multiarticular"], ["Leverage_Chest_Press", "mesmo peito médio na máquina"]],
 
   // ---------- dorsal: puxar na vertical / estender o ombro (largura) ----------
@@ -146,7 +146,7 @@ export const BANCO_ALTERNATIVAS: Readonly<Record<string, readonly Alt[]>> = {
   Pull_Through: [["Barbell_Hip_Thrust", "mesma extensão de quadril, com barra"], ["Barbell_Glute_Bridge", "ponte com barra"], ["One-Legged_Cable_Kickback", "glúteo isolado no cabo"], ["Dumbbell_Rear_Lunge", "glúteo unilateral com halteres"]],
   "One-Legged_Cable_Kickback": [["Pull_Through", "mesma extensão de quadril no cabo"], ["Barbell_Hip_Thrust", "extensão de quadril com barra"], ["Barbell_Glute_Bridge", "ponte com barra"], ["Butt_Lift_Bridge", "ponte sem carga"]],
   Dumbbell_Rear_Lunge: [["Barbell_Hip_Thrust", "glúteo com extensão de quadril"], ["Pull_Through", "extensão de quadril no cabo"], ["Barbell_Glute_Bridge", "ponte com barra"], ["One-Legged_Cable_Kickback", "glúteo unilateral no cabo"]],
-  Butt_Lift_Bridge: [["Barbell_Glute_Bridge", "mesma ponte, com barra"], ["Barbell_Hip_Thrust", "mesma ponte no banco, com barra"], ["One-Legged_Cable_Kickback", "glúteo isolado no cabo"], ["Pull_Through", "extensão de quadril no cabo"]],
+  Butt_Lift_Bridge: [["Barbell_Glute_Bridge", "mesma ponte, com barra"], ["Barbell_Hip_Thrust", "mesma ponte no banco, com barra"], ["One-Legged_Cable_Kickback", "glúteo isolado no cabo"], ["Pull_Through", "extensão de quadril no cabo"], ["Single_Leg_Glute_Bridge", "mais difícil: uma perna de cada vez"]],
   Thigh_Abductor: [["One-Legged_Cable_Kickback", "glúteo isolado no cabo"], ["Barbell_Hip_Thrust", "glúteo com extensão de quadril"]],
 
   // ---------- panturrilha: em pé (gastrocnêmio alongado) antes de sentado ----------
@@ -165,6 +165,25 @@ export const BANCO_ALTERNATIVAS: Readonly<Record<string, readonly Alt[]>> = {
   Ab_Roller: [["Plank", "mesma anti-extensão, parado"], ["Dead_Bug", "anti-extensão deitado"], ["Hanging_Leg_Raise", "abdômen na barra"]],
   Dead_Bug: [["Plank", "anti-extensão, parado"], ["Reverse_Crunch", "abdômen deitado"], ["Crunches", "flexão do tronco, sem aparelho"]],
   Plank: [["Dead_Bug", "anti-extensão deitado"], ["Ab_Roller", "mesma anti-extensão, mais difícil"], ["Reverse_Crunch", "abdômen deitado"]],
+
+  // ---------- #664 só peso do corpo: a variação mais fácil ou mais difícil primeiro ----------
+  "Knee_Push-Up": [["Pushups", "mais difícil: apoio nos pés"], ["Wall_Push-Up", "mais fácil: em pé, na parede"], ["Leverage_Chest_Press", MAQ]],
+  "Wall_Push-Up": [["Knee_Push-Up", "mais difícil: apoio nos joelhos"], ["Pushups", "bem mais difícil: no chão"], ["Leverage_Chest_Press", MAQ]],
+  "Push-Ups_-_Close_Triceps_Position": [["Knee_Close_Push-Up", "mais fácil: apoio nos joelhos"], ["Triceps_Pushdown", "tríceps no pulley, carga ajustável"], ["Dips_-_Triceps_Version", "mergulho nas paralelas, mais difícil"]],
+  "Knee_Close_Push-Up": [["Push-Ups_-_Close_Triceps_Position", "mais difícil: apoio nos pés"], ["Triceps_Pushdown", "tríceps no pulley, carga ajustável"], ["Machine_Triceps_Extension", "tríceps na máquina"]],
+  "Pike_Push-Up": [["Seated_Dumbbell_Press", HALT], ["Machine_Shoulder_Military_Press", MAQ], ["Standing_Military_Press", BARRA]],
+  Prone_W_Raise: [["Prone_Y_Raise", "mesma posição, braços à frente"], ["Seated_Cable_Rows", "remada no cabo, com carga"], ["Leverage_Iso_Row", "remada na máquina, com carga"]],
+  Prone_Y_Raise: [["Prone_W_Raise", "mesma posição, cotovelos dobrados"], ["Seated_Cable_Rows", "remada no cabo, com carga"], ["Leverage_Iso_Row", "remada na máquina, com carga"]],
+  Prone_T_Raise: [["Reverse_Flyes", "mesma abertura, com halteres"], ["Reverse_Machine_Flyes", "mesma abertura na máquina"], ["Band_Pull_Apart", "mesma abertura, com elástico"]],
+  Bodyweight_Squat: [["Bodyweight_Split_Squat", "mais difícil: uma perna à frente"], ["Goblet_Squat", "mesmo agachamento, com halter"], ["Leg_Press", "agachar na máquina, com carga"]],
+  Bodyweight_Split_Squat: [["Bodyweight_Squat", "mais fácil: com as duas pernas"], ["Split_Squat_with_Dumbbells", HALT], ["Dumbbell_Lunges", "passada com halteres"]],
+  Long_Lever_Glute_Bridge: [["Single_Leg_Bodyweight_Deadlift", "posterior em pé, uma perna"], ["Seated_Leg_Curl", "flexora sentada, com carga"], ["Lying_Leg_Curls", "flexora deitada, com carga"]],
+  Single_Leg_Bodyweight_Deadlift: [["Long_Lever_Glute_Bridge", "posterior deitado, sem equilíbrio"], ["Stiff-Legged_Dumbbell_Deadlift", HALT], ["Romanian_Deadlift", BARRA]],
+  Bodyweight_Reverse_Lunge: [["Single_Leg_Glute_Bridge", "glúteo deitado, poupa o joelho"], ["Butt_Lift_Bridge", "ponte sem carga, poupa o joelho"], ["Dumbbell_Rear_Lunge", HALT]],
+  Single_Leg_Glute_Bridge: [["Butt_Lift_Bridge", "mais fácil: com os dois pés"], ["Bodyweight_Reverse_Lunge", "glúteo em pé, uma perna"], ["Barbell_Hip_Thrust", "mesma ponte no banco, com barra"]],
+  Side_Lying_Hip_Abduction: [["Thigh_Abductor", "mesma abdução, na máquina"], ["Single_Leg_Glute_Bridge", "glúteo em ponte, uma perna"], ["Butt_Lift_Bridge", "ponte sem carga"]],
+  Single_Leg_Bodyweight_Calf_Raise: [["Bodyweight_Calf_Raise", "mais fácil: com os dois pés"], ["Standing_Dumbbell_Calf_Raise", "em pé com halter"], ["Standing_Calf_Raises", "em pé na máquina, com carga"]],
+  Bodyweight_Calf_Raise: [["Single_Leg_Bodyweight_Calf_Raise", "mais difícil: em uma perna"], ["Standing_Dumbbell_Calf_Raise", "em pé com halter"], ["Standing_Calf_Raises", "em pé na máquina, com carga"]],
 };
 
 /** #90 Só os IDs das alternativas, na ordem do banco (a variação entre dias do mesmo tipo usa). */

@@ -23,6 +23,12 @@ export interface Alternativas {
 }
 type AltCtx = Pick<DayInput, "equipment" | "crowded" | "pains" | "avoid" | "familiar">;
 
+/** #664 Havendo na lista opção com aparelho, a variação sem carga (`reserva`) fica atrás; sem aparelho nenhum, a ordem não muda. */
+const semCargaPorUltimo = (lista: readonly Alternativa[]) => {
+  const temAparelho = lista.some((a) => a.ex.eq.length);
+  return (a: Alternativa) => temAparelho && !!a.ex.reserva;
+};
+
 export function alternativas(exId: string, ctx: AltCtx): Alternativas {
   const orig = EXERCISE_BY_ID[exId];
   if (!orig) return { parte: null, mesmaParte: [], outraParte: [], semAparelho: [] };
@@ -38,8 +44,10 @@ export function alternativas(exId: string, ctx: AltCtx): Alternativas {
     doBanco.push({ ex: e, nota: (parte && e.eficiencia?.[parte]) ?? 0, familiar: !!ctx.familiar?.includes(id), blockedByPain: painBlocks(e, ctx.pains ?? []), motivo });
   }
   const todas = [...doBanco, ...regra.mesmaParte.filter((a) => !noBanco.has(a.ex.id))];
-  // ordem estável: sem dor antes; dentro disso, o que a pessoa já faz sobe; o resto fica na ordem do banco
-  const peso = (a: Alternativa) => (a.blockedByPain ? 2 : 0) + (a.familiar ? 0 : 1);
+  // ordem estável: sem dor antes; #664 havendo opção com aparelho, a variação sem carga vem depois; dentro disso, o que a
+  // pessoa já faz sobe; o resto fica na ordem do banco
+  const atras = semCargaPorUltimo(todas);
+  const peso = (a: Alternativa) => (a.blockedByPain ? 4 : 0) + (atras(a) ? 2 : 0) + (a.familiar ? 0 : 1);
   const mesmaParte = todas.map((a, i) => ({ a, i })).sort((x, y) => peso(x.a) - peso(y.a) || x.i - y.i).map((x) => x.a);
   return { parte, mesmaParte, outraParte: regra.outraParte, semAparelho: [...semAparelho, ...regra.semAparelho.filter((e) => !noBanco.has(e.id))] };
 }
@@ -58,7 +66,8 @@ export const idsAlternativas = (exId: string, ctx: AltCtx) => alternativas(exId,
 
 /** As `n` primeiras sem dor: mesma parte primeiro; se acabar, a regra da #74 completa com outra parte do grupo. */
 export function topAlternativas(alt: Alternativas, n: number): Alternativa[] {
-  return [...alt.mesmaParte, ...alt.outraParte].filter((a) => !a.blockedByPain).slice(0, n);
+  const livres = [...alt.mesmaParte, ...alt.outraParte].filter((a) => !a.blockedByPain), atras = semCargaPorUltimo(livres);
+  return livres.sort((a, b) => Number(atras(a)) - Number(atras(b))).slice(0, n); // #664 sem carga depois de todo aparelho
 }
 
 /** #112 Trocar um exercício personalizado (cus_): sem subparte, a "mesma parte" é o músculo cadastrado nele; o resto do grupo vai em outraParte. */
@@ -79,8 +88,9 @@ function montar(parte: SubMuscleId | null, g: ReturnType<typeof grupoDoMusculo>,
     const a = { ex: e, nota: (pn && e.eficiencia?.[pn]) ?? 0, familiar: !!ctx.familiar?.includes(e.id), blockedByPain: painBlocks(e, ctx.pains ?? []), motivo, i };
     (mesmaP ? mesma : outra).push(a);
   });
+  const atras = semCargaPorUltimo([...mesma, ...outra]);
   const ordem = (a: Alternativa & { i: number }, b: Alternativa & { i: number }) =>
-    Number(b.familiar) - Number(a.familiar) || b.nota - a.nota || (ctx.crowded ? busy(a.ex) - busy(b.ex) : 0) || a.i - b.i;
+    Number(atras(a)) - Number(atras(b)) || Number(b.familiar) - Number(a.familiar) || b.nota - a.nota || (ctx.crowded ? busy(a.ex) - busy(b.ex) : 0) || a.i - b.i;
   const limpa = (xs: (Alternativa & { i: number })[]) => xs.sort(ordem).map(({ i: _i, ...a }) => a);
   return { parte, mesmaParte: limpa(mesma), outraParte: limpa(outra), semAparelho };
 }

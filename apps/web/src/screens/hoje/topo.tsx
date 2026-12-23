@@ -30,11 +30,11 @@ export function Hero({ view }: { view: C.HomeView }) {
   const f = foco(view), centro = !f ? "—" : f.pct == null ? String(f.feitas) : `${f.pct}%`; // semana passada: só a contagem, sem %
   const prox = sem ? C.proximoTreino(sem.days.map((x) => ({ date: x.date, kind: x.kind, status: x.status, temPlano: !!x.plan })), today).proximo : null;
   const [kicker, titulo, sub] = !sem ? ["Treino de hoje", "Carregando a semana", "Um instante."]
-    : p && !feito ? ["Treino de hoje", p.name, `${C.exerciciosDoDia(p).length} exercícios · ~${p.estMinutes} min`]
+    : p && !feito ? ["Treino de hoje", p.name, C.avisoTreinoVazio(p) ?? `${C.exerciciosDoDia(p).length} exercícios · ~${p.estMinutes} min`]
     : feito ? ["Treino de hoje", p?.name ?? "Treino feito", "Feito. Bom descanso."]
     : d?.status === "livre" ? ["Hoje", "Dia livre", "Se for treinar, gere um treino só com o que falta na semana."]
     : ["Hoje", "Dia de descanso", prox ? `Próximo treino: ${diaCurto(prox)}` : "Sem mais treinos nesta semana."];
-  const acao = p && !feito ? <Botao v="pri" grande cheio href="#treino">{rodando ? "Continuar treino" : "Começar treino"}</Botao>
+  const acao = p && !feito ? <Botao v="pri" grande cheio href="#treino">{rodando ? "Continuar treino" : C.avisoTreinoVazio(p) ? "Ver o treino" : "Começar treino"}</Botao>
     : d?.status === "livre" ? <Botao v="pri" grande cheio onClick={() => void gerarTreino(today)}><Icon id="bolt" />{gerandoEm(today) ? "Gerando…" : "Gerar treino"}</Botao>
     : <Botao grande cheio href="#treino/resumo">Ver o resumo do treino</Botao>;
   return <Cartao vidro tag="section" cls="hm-hero" data-destaque aria-label="Treino de hoje">

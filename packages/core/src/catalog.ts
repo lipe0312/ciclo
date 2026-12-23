@@ -178,6 +178,8 @@ export interface Exercise extends ExerciseInfo {
   fam?: string; ratio?: number; inc: number; prehab?: Joint[];
   /** Fora da montagem automática (acessório/isolado demais); continua na biblioteca e na edição manual. */
   planOff?: boolean;
+  /** #664 variação sem carga: no Trocar, só depois das opções com aparelho. */
+  reserva?: true;
   /** #74 nota por subparte (3 principal · 2 pega bem · 1 pega pouco). docs/09-base-cientifica.md#eficiência-por-subparte */
   eficiencia?: Eficiencia;
   /** #74 1..5, de logs de apps de treino; só ordena listas e desempata. docs/09-base-cientifica.md#exercícios-mais-comuns */
@@ -203,7 +205,7 @@ const RAW: Exercise[] = [
   X("Cable_Crossover", "Crossover na polia alta", "peito", ["polia"], "cabo", [12, 15], 75, 1, { ombro: 1 }, { stretch: true }),
   X("Dumbbell_Bench_Press", "Supino reto com halteres", "peito", ["halteres", "banco"], "livre", [8, 12], 120, 2, { ombro: 2 }, { fam: "press_h", ratio: 0.4, inc: 2 }),
   X("Barbell_Bench_Press_-_Medium_Grip", "Supino reto com barra", "peito", ["barra", "banco", "rack"], "livre", [6, 10], 150, 3, { ombro: 3, punho: 1 }, { fam: "press_h", ratio: 1 }),
-  X("Pushups", "Flexão de braço", "peito", [], "corpo", [8, 20], 75, 1, { punho: 1, ombro: 1 }),
+  X("Pushups", "Flexão de braço", "peito", [], "corpo", [8, 20], 75, 1, { punho: 1, ombro: 1, cotovelo: 1 }),
 
   X("Wide-Grip_Lat_Pulldown", "Puxada frontal aberta", "costas", ["puxador"], "cabo", [8, 12], 120, 2, { ombro: 1, cotovelo: 1 }, { stretch: true, fam: "pull_v", ratio: 1, inc: 5 }),
   X("Seated_Cable_Rows", "Remada baixa com triângulo", "costas", ["remada"], "cabo", [8, 12], 120, 2, { lombar: 1 }, { fam: "row", ratio: 1, inc: 5 }),
@@ -341,6 +343,26 @@ const RAW: Exercise[] = [
   // `r` em segundos no de tempo; no polichinelo, a faixa de reps quando registrado em reps.
   X("Side_Bridge", "Prancha lateral", "core", [], "corpo", [20, 45], 45, 1, { ombro: 1 }, { inc: 0, planOff: true, medida: "tempo" }),
   X("Star_Jump", "Polichinelo", "pant", [], "corpo", [20, 40], 45, 1, { joelho: 1, tornozelo: 1 }, { inc: 0, planOff: true, medida: "ambos", medidaPadrao: "tempo" }),
+  // ---- #664 só peso do corpo, chão e parede (nada de barra, cadeira, mesa, toalha ou porta). No fim e sem `stretch`, para não
+  // passar na frente dos aparelhos de quem treina em academia. Bíceps fica sem: não há como puxar sem onde segurar.
+  // Ordem dentro do músculo = preferência; a variação mais fácil vem depois. docs/09-base-cientifica.md#peso-do-corpo
+  X("Knee_Push-Up", "Flexão de joelhos", "peito", [], "corpo", [8, 20], 75, 1, { punho: 1, ombro: 1, cotovelo: 1, joelho: 1 }, { inc: 0, reserva: true }),
+  X("Wall_Push-Up", "Flexão na parede", "peito", [], "corpo", [10, 25], 60, 1, { punho: 1, ombro: 1, cotovelo: 1 }, { inc: 0, reserva: true }),
+  X("Push-Ups_-_Close_Triceps_Position", "Flexão fechada", "triceps", [], "corpo", [6, 15], 90, 2, { punho: 2, cotovelo: 2, ombro: 1 }, { inc: 0, reserva: true }),
+  X("Knee_Close_Push-Up", "Flexão fechada de joelhos", "triceps", [], "corpo", [8, 20], 75, 1, { punho: 1, cotovelo: 1, ombro: 1, joelho: 1 }, { inc: 0, reserva: true }),
+  X("Pike_Push-Up", "Flexão em V (pike)", "ombro", [], "corpo", [6, 12], 90, 2, { ombro: 3, punho: 2, cotovelo: 1, cervical: 2 }, { fam: "press_v", inc: 0, reserva: true }),
+  X("Prone_W_Raise", "Elevação em W de bruços", "costas", [], "corpo", [12, 20], 60, 1, { ombro: 1 }, { inc: 0, reserva: true }),
+  X("Prone_Y_Raise", "Elevação em Y de bruços", "costas", [], "corpo", [10, 20], 60, 1, { ombro: 1 }, { inc: 0, reserva: true }),
+  X("Prone_T_Raise", "Abertura em T de bruços", "post", [], "corpo", [12, 20], 60, 1, { ombro: 1 }, { inc: 0, reserva: true }),
+  X("Bodyweight_Squat", "Agachamento sem peso", "quad", [], "corpo", [12, 25], 60, 1, { joelho: 2 }, { fam: "squat", inc: 0, reserva: true }),
+  X("Bodyweight_Split_Squat", "Afundo no lugar sem peso", "quad", [], "corpo", [8, 15], 90, 2, { joelho: 2 }, { inc: 0, reserva: true }),
+  X("Long_Lever_Glute_Bridge", "Ponte com os pés afastados", "isquio", [], "corpo", [8, 15], 75, 1, { joelho: 1 }, { inc: 0, reserva: true }),
+  X("Single_Leg_Bodyweight_Deadlift", "Stiff em uma perna sem peso", "isquio", [], "corpo", [8, 15], 75, 2, { lombar: 1, quadril: 1, tornozelo: 1 }, { fam: "hinge", inc: 0, reserva: true }),
+  X("Bodyweight_Reverse_Lunge", "Afundo para trás sem peso", "gluteo", [], "corpo", [8, 15], 90, 2, { joelho: 2 }, { inc: 0, reserva: true }),
+  X("Single_Leg_Glute_Bridge", "Ponte de glúteo em uma perna", "gluteo", [], "corpo", [8, 15], 60, 1, { lombar: 1 }, { inc: 0, prehab: ["quadril", "lombar"], reserva: true }),
+  X("Side_Lying_Hip_Abduction", "Abdução de quadril deitado de lado", "gluteo", [], "corpo", [12, 20], 60, 1, { quadril: 1 }, { inc: 0, prehab: ["quadril"], reserva: true }),
+  X("Single_Leg_Bodyweight_Calf_Raise", "Panturrilha em pé em uma perna", "pant", [], "corpo", [10, 20], 60, 1, { tornozelo: 2 }, { inc: 0, reserva: true }),
+  X("Bodyweight_Calf_Raise", "Panturrilha em pé sem peso", "pant", [], "corpo", [15, 30], 45, 1, { tornozelo: 1 }, { inc: 0, reserva: true }),
 ];
 /** Catálogo completo: dados do exercício + texto didático e músculos (catalog-info.ts). Imagens 0 (início) e 1 (fim). */
 export const EXERCISES: Exercise[] = RAW.map((e) => {

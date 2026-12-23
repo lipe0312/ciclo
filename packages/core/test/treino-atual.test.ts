@@ -166,7 +166,8 @@ test("Trocar: mesmaParte nunca muda a subparte principal (posterior, peito super
   const fam = alternativas("Reverse_Flyes", { equipment: ALL, familiar: ["Face_Pull"] });
   assert.equal(fam.mesmaParte[0].ex.id, "Face_Pull");
   assert.ok(fam.mesmaParte[0].familiar);
-  for (let i = 2; i < fam.mesmaParte.length; i++) assert.ok(fam.mesmaParte[i - 1].nota >= fam.mesmaParte[i].nota, "por eficiência depois do 'já faço'");
+  const comCarga = fam.mesmaParte.filter((a) => a.ex.eq.length); // #664 as variações sem carga vêm depois destas
+  for (let i = 2; i < comCarga.length; i++) assert.ok(comCarga[i - 1].nota >= comCarga[i].nota, "por eficiência depois do 'já faço'");
   assert.ok(alternativas("Reverse_Flyes", { equipment: ["halteres"] }).semAparelho.some((e) => e.id === "Reverse_Machine_Flyes"));
 });
 

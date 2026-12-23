@@ -13,8 +13,9 @@ test("alternativasDoMusculo: mesmo músculo em mesmaParte, resto do grupo em out
   assert.equal(alt.parte, null);
   assert.ok(alt.mesmaParte.length >= 1 && alt.mesmaParte.every((a) => a.ex.m === "pant"));
   assert.ok(alt.outraParte.length >= 1 && alt.outraParte.every((a) => a.ex.m !== "pant" && grupoDoExercicio(a.ex) === "pernas"));
-  const fam = alternativasDoMusculo("pant", { equipment: ALL, familiar: [alt.mesmaParte.at(-1)!.ex.id] });
-  assert.equal(fam.mesmaParte[0].ex.id, alt.mesmaParte.at(-1)!.ex.id, "o que a pessoa já faz vem primeiro");
+  const ultimo = alt.mesmaParte.filter((a) => a.ex.eq.length).at(-1)!.ex.id; // #664 a variação sem carga fica atrás mesmo sendo a que ela faz
+  const fam = alternativasDoMusculo("pant", { equipment: ALL, familiar: [ultimo] });
+  assert.equal(fam.mesmaParte[0].ex.id, ultimo, "o que a pessoa já faz vem primeiro");
   assert.ok(alternativasDoMusculo("post", { equipment: ["halteres"] }).semAparelho.length > 0);
 });
 

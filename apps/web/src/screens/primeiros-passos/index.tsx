@@ -409,7 +409,7 @@ function Resumo({ ir }: PropsTela) {
     {C.soPesoDoCorpo(S.profile) && !S.gyms.some((g) => g.equipment.length) && <Dica estado="info" cls="pp-dica pp-peso">{C.AVISO_PESO_DO_CORPO_PP}{" "}
       <a class="link44 tx" href={href("primeiros-passos", ["casa"])}>{C.LINK_PESO_DO_CORPO_PP}</a></Dica>}
     <Cartao tag="section" cls="pp-previa" aria-label="Primeiro treino"><p class="kicker">Primeiro treino · prévia</p><h2>{plan.name}</h2>
-      <p class="small sub num">{plan.items.length} exercícios · {plan.setsTotal} séries · cerca de {plan.estMinutes} min</p>
+      <p class="small sub num">{C.avisoTreinoVazio(plan) ?? `${plan.items.length} exercícios · ${plan.setsTotal} séries · cerca de ${plan.estMinutes} min`}</p>
       <ul class="pp-prev">{plan.items.slice(0, 4).map((i) => <li key={i.exerciseId}><span>{i.nm}</span><span class="sub num">{i.sets} × {i.reps.join("–")}</span></li>)}</ul>
       <p class="small sub">{plan.items.length > 4 ? `+ ${plan.items.length - 4} no treino completo. ` : ""}Tudo muda depois no Perfil.</p></Cartao>
     {/* #79 sem academia o botão "Gerar" funciona; a tela de pronto repete o aviso uma vez */}
