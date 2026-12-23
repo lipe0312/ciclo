@@ -4,6 +4,7 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { AvisoEnvio, PedidoTela, SituacaoEnvio } from "@ciclo/core/envio-terceiros";
+import { DADOS_SAUDE_IA } from "@ciclo/core/dados-ia";
 import { closeSheet, isSheetOpen, openSheet, SheetHead } from "../folha/index.tsx";
 import { Botao } from "../ui/botao.tsx";
 import { aceitarEnvio, aoMudarEnvios, consultarEnvio, lembrarRecusa, recusou } from "./index.ts";
@@ -101,5 +102,5 @@ export function Autorizar({ pedido, onAceito }: { pedido: PedidoTela; onAceito?:
 /** IA da própria pessoa enquanto o item não vale: diz para onde vai, o país e que há dado de saúde. Só aviso: nada é gravado. */
 export function AvisoIaPropria({ s, nome }: { s: SituacaoEnvio; nome?: string }) {
   const quem = s.aviso.quem.filter((q) => !nome || q.nome === nome);
-  return <p class="small aut-info">{nome ? "Com essa chave" : "Ao conectar"}, o que você pedir vai para {quem.map((q) => `${q.nome} (${q.pais})`).join(", ")}, fora do Brasil, com dados de saúde: dores, lesões, medidas, exames, treino e comida.</p>;
+  return <p class="small aut-info">{nome ? "Com essa chave" : "Ao conectar"}, o que você pedir vai para {quem.map((q) => `${q.nome} (${q.pais})`).join(", ")}, fora do Brasil, com dados de saúde: {DADOS_SAUDE_IA}.</p>;
 }

@@ -1,6 +1,8 @@
 // #625 Regra única de envio a terceiros: item DAQUELE operador em vigor, aceite na versão, não revogado, base de saúde quando é
 // IA ou ditado, aviso com o que vai, para quem, para quê e onde (tudo selado) e trava de publicação. Dados fictícios.
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { DADOS_SAUDE_IA } from "../src/dados-ia.ts";
 import assert from "node:assert/strict";
 import { CATALOGO, CONTROLES_ACEITE, ITENS_CONSENT, SELOS_CONSENT, TEXTOS_LEGAIS, conteudoDoItem, pendenciasDePublicacao, rotuloDaCaixa } from "../src/consentimento.ts";
 import type { Catalogo, EventoAceite, ItemConsent, TextoLegal } from "../src/consentimento.ts";
@@ -105,4 +107,13 @@ test("trava de publicação: IA ou ditado sem a base e o texto publicado não en
     assert.equal(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), "", `${i}: com tudo, pode`);
   }
   for (const i of ["transferencia_off", "transferencia_app_anthropic", "transferencia_app_cloudflare"] as ItemConsent[]) assert.match(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), /sem tela/, i);
+});
+
+test("#625 dados de saúde que vão à IA: uma fonte só, no pedido, nos dois avisos, na Política e no registro", () => {
+  for (const d of ["dores e lesões", "peso", "altura", "tipo de corpo", "medidas", "exames", "comida e bebida", "treinos e cargas", "presença", "sono", "energia",
+    "estresse", "humor", "água", "álcool", "fumo", "cafeína", "cardio", "gestação", "notas"]) assert.ok(DADOS_SAUDE_IA.includes(d), `falta ${d}`);
+  assert.ok(avisoDoEnvio({ recurso: "ia_propria", operador: "assistente" }).vai.includes(DADOS_SAUDE_IA));
+  const ler = (f: string) => readFileSync(new URL(`../../../${f}`, import.meta.url), "utf8");
+  for (const f of ["apps/web/src/lib/autorizacao/aviso.tsx", "apps/web/src/screens/autorizar/index.tsx"]) assert.match(ler(f), /\{DADOS_SAUDE_IA\}/, f);
+  for (const f of ["docs/legal/privacidade.md", "docs/legal/registro-das-operacoes.md"]) assert.ok(ler(f).includes(DADOS_SAUDE_IA), f);
 });

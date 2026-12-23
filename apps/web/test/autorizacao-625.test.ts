@@ -26,7 +26,8 @@ g.addEventListener = (t: string, f: () => void) => { if (t === "focus") aoFocar.
 g.removeEventListener = (t: string, f: () => void) => { const i = aoFocar.indexOf(f); if (t === "focus" && i >= 0) aoFocar.splice(i, 1); };
 
 type Pedido = keyof typeof DESTINO_DO_PEDIDO;
-let estado: "ok" | "sem_aceite" | "desligado" | "rede" = "desligado";
+let estado: "ok" | "sem_aceite" | "desligado" | "rede" | "lento" = "desligado";
+let soltar = () => {};
 const aceitos = new Set<string>();
 const pedidos: { m: string; p: string; body?: any }[] = [];
 const aviso = (r: Pedido) => avisoDoEnvio(DESTINO_DO_PEDIDO[r]);
@@ -35,6 +36,7 @@ g.fetch = async (p: string, init?: RequestInit) => {
   const m = init?.method ?? "GET";
   pedidos.push({ m, p, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
   if (estado === "rede") throw new TypeError("Failed to fetch");
+  if (estado === "lento") await new Promise<void>((r) => { soltar = () => { estado = "ok"; r(); }; });
   if (p === "/api/account/consent") { for (const i of Object.keys(JSON.parse(String(init!.body)).itens)) aceitos.add(i); return Response.json({ ok: true }); }
   if (p === "/api/terceiros") return Response.json(Object.fromEntries((Object.keys(DESTINO_DO_PEDIDO) as Pedido[]).map((r) => [r, situacao(r)])));
   return Response.json({});
@@ -55,7 +57,7 @@ before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-625-"));
   const out = join(dir, "m.mjs");
   await build({
-    stdin: { contents: `export { Mapa, SeletorDeLocal } from "./src/screens/academias/mapa.tsx"; export { Mic } from "./src/lib/voz/index.tsx";
+    stdin: { contents: `export { Mapa, SeletorDeLocal } from "./src/screens/academias/mapa.tsx"; export { Mic } from "./src/lib/voz/index.tsx"; export { NovaChave } from "./src/screens/conta/chaves.tsx";
       export { consultarEnvio } from "./src/lib/autorizacao/index.ts"; export { AvisoIaPropria } from "./src/lib/autorizacao/aviso.tsx"; export { Folha, setSheetRerender } from "./src/lib/folha/index.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, plugins: [leafletFalso],
@@ -184,6 +186,28 @@ test("IA da própria pessoa: o aviso diz destino, país (DeepSeek: China) e dado
   assert.match(fonte("screens/conta/chaves.tsx"), /<AvisoIaPropria /);
   assert.match(fonte("screens/conta/conectar.tsx"), /<AvisoIaPropria /);
   assert.match(fonte("screens/autorizar/index.tsx"), /sai do Brasil, com dados de saúde.*DeepSeek, na China/);
+});
+
+test("cadastro de chave: enquanto confere ou sem resposta, não salva (ninguém cadastra sem ver destino e país)", async () => {
+  const salvar = (r: No) => r.todos().find((e) => e.localName === "button" && (e.getAttribute("class") ?? "").includes("chv-salvar"))!;
+  zerar("lento");
+  let r = montar("NovaChave", {});
+  await ate(() => !!salvar(r));
+  await espera();
+  assert.equal(texto(salvar(r)), "Conferindo…");
+  assert.ok(salvar(r).hasAttribute("disabled"));
+  soltar();
+  await ate(() => texto(salvar(r)) === "Validar e salvar" && !salvar(r).hasAttribute("disabled"));
+  zerar("rede");
+  r = montar("NovaChave", {});
+  await ate(() => !!salvar(r) && texto(salvar(r)) === "Tentar de novo");
+  assert.equal(salvar(r).getAttribute("type"), "button", "tentar de novo não envia o formulário");
+  r.todos().find((e) => e.localName === "form")!.dispatch("submit");
+  await espera();
+  assert.ok(!pedidos.some((p) => p.m === "POST"), "nada é salvo sem a situação");
+  estado = "ok";
+  salvar(r).click();
+  await ate(() => texto(salvar(r)) === "Validar e salvar");
 });
 
 test("arquivo novo que fale com o mapa ou com o ditado do navegador tem de passar pela autorização", () => {

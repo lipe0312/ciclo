@@ -3,6 +3,7 @@
 // obrigatório?, revogável? e efeito de revogar. O aceite é uma linha de INSERÇÃO (nunca UPDATE/DELETE): revogar é outra linha.
 // Os textos dos itens novos são RASCUNHO v1 (docs/legal): `vigente: false` = o mecanismo está pronto e DESLIGADO. Publicar =
 // ligar `vigente`, pôr a data em `TEXTOS_LEGAIS.publicadoEm` e subir a versão (passo a passo em docs/legal/README.md).
+import { DADOS_SAUDE_IA } from "./dados-ia.ts";
 import { CONSENT_VERSAO, MAIOR18_VERSAO } from "./cadastro.ts";
 import { sha256Hex } from "./sha256.ts";
 
@@ -44,7 +45,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-23", sha256: "fae27658005f86202fc6030ff7a32ab3926b639460054bdec41a315739ace11f", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-23", sha256: "7d853ae6117cac7191aa560314c3ba32ab58979269998fdceec2cd8bc8d6e6ab", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -122,7 +123,7 @@ const RELATO = "O relato da refeição que você registrar, que pode incluir dad
 const AUDIO = "O áudio do que você falar no microfone, que pode incluir dados de saúde.";
 /** Título e "O que vai" de cada pedido (sobem para o selo do item). */
 const PEDIDO = {
-  ia: { titulo: "Enviar para a sua IA?", vai: "O que você escrever ou pedir, com dados de saúde: dores, lesões, medidas, exames, objetivo e histórico de treino e comida." },
+  ia: { titulo: "Enviar para a sua IA?", vai: `O que você escrever ou pedir, seu objetivo e histórico, com dados de saúde: ${DADOS_SAUDE_IA}.` },
   off: { titulo: "Buscar no Open Food Facts?", vai: "Só o nome do alimento que a tabela do app não tem." },
   osm: { titulo: "Mostrar o mapa?", vai: "O texto da busca de endereço, o seu IP, a área do mapa que você olhar e, no link para o site, o ponto exato do lugar no mapa." },
 };
@@ -216,7 +217,7 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "saude_dados@2026-12-23": "bca1b66e2e88011c3175b61c56123781e8ebef18404cda0a54637b49ce355811",
   "transferencia_internacional@2026-12-23": "1fcbaad0d1249755dca87392efafdee4b6c918d4416e29d5d7f36422154f5b41",
   "transferencia_google@2026-12-23": "a6215fac16abbd6d35c6c81b146bbe83592b81c4bfafe612857909c8319b8517",
-  "transferencia_ia@2026-12-23": "2c2b3d1b9ed2b2762a9eda232504113db3857736d1938671808f0ba6f3b93ee6",
+  "transferencia_ia@2026-12-23": "ecf6c9831f9f2e14252c569eb84b33de304acc766891630a3f67581c942a17d4",
   "transferencia_off@2026-12-23": "66362aa28afd288faa4dbb946b07926a2b87925c08cb7eea4f171b12aa5042a6",
   "transferencia_osm@2026-12-23": "2164facb6e57da49f9a6e2bb146cd5c02272d50c2e7cce33d1296dbfca67759c",
   "medicao_detalhada@2026-12-22": "b31d39641e0eb2823d6be629bba49a589eef2dfe7f8a5e089c32483d84225955", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)

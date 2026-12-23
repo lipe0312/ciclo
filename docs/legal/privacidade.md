@@ -70,7 +70,7 @@ Não usamos seus dados para **anúncio**, **venda** nem **perfil comercial**. O 
 
 - **Cloudflare** (sempre): hospedagem do app, do banco de dados e dos arquivos, e a verificação contra robôs (Turnstile) quando o app a pede no login. É por ela que seus dados trafegam e ficam guardados.
 - **Google** (só se você entrar com a sua conta Google): para confirmar quem você é. Recebemos só o necessário para o login (e-mail e identificador).
-- **Provedor de IA, com a sua chave** (só se você cadastrar uma): Anthropic, OpenAI, Google, OpenRouter ou DeepSeek, o que você escolher. A relação é **direta entre você e ele**: o que você envia passa a ser tratado por ele, com os termos dele. O mesmo vale se você ligar o **seu próprio assistente de IA** ao app.
+- **Provedor de IA, com a sua chave** (só se você cadastrar uma): Anthropic, OpenAI, Google, OpenRouter ou DeepSeek, o que você escolher. A relação é **direta entre você e ele**: o que você envia passa a ser tratado por ele, com os termos dele. O mesmo vale se você ligar o **seu próprio assistente de IA** ao app. Pela chave ou pelo assistente, essa IA pode receber dados de saúde: dores e lesões, peso, altura e tipo de corpo, medidas, exames, comida e bebida, treinos e cargas, presença, sono, energia, estresse, humor, água, álcool, fumo, cafeína, cardio, avisos de saúde como gestação e as suas notas.
 - **Provedor de IA por conta do controlador** (quando o app responde um pedido de treino ou estima uma porção de comida com a chave dele, ou pela IA da Cloudflare): **Anthropic ou OpenAI**, ou a **IA da própria Cloudflare** na porção. O provedor é **operador do controlador**, que o escolhe e responde por ele perante você. Se passarmos a usar outro, esta Política muda antes.
 - **Open Food Facts** (só quando o app usa IA para estimar uma porção e não acha o alimento na tabela): recebe o **nome do alimento** que você escreveu, enviado pelo servidor, sem a sua conta. Esse texto **não passa pelo filtro**: não escreva dado pessoal ao registrar comida.
 - **OpenStreetMap** (só se você usar a busca de academia ou o mapa): o servidor do app consulta o serviço de busca de endereços deles com o texto que você digitou, e o seu navegador baixa os blocos do mapa dos servidores do OpenStreetMap, que **veem o seu IP e a área mostrada**.
@@ -175,7 +175,7 @@ Cada mudança relevante gera uma **versão nova**, e você **aceita de novo** an
 
 ## 14. Histórico de versões
 
-- **2026-12-23:** o ditado por voz pode ir ao fabricante do seu navegador ou à Cloudflare (seção 5).
+- **2026-12-23:** o ditado por voz pode ir ao fabricante do seu navegador ou à Cloudflare (seção 5), e a seção 4 lista os dados de saúde que a IA que você ligar pode receber.
 - **2026-12-22:** entram o convite, o último acesso, o registro do administrador, o ditado por voz, o Open Food Facts, o que fica no aparelho, a revisão de idade, a lixeira de 30 dias, o acesso técnico do controlador, ordem legal, representante, morte e incapacidade. A IA por conta do controlador passa a incluir a estimativa de porção. Explica como retirar cada autorização, deixa claro que a autorização para IA é pedida ao ligar o recurso, diz quando a medição padrão é ligada e corrige os campos do cadastro.
 - **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia pseudonimizado (até cerca de 25 horas), com base no legítimo interesse; grupos com menos de 5 pessoas não entram no total do dia e telas e passos de saúde não são medidos.
 - **2026-12-12:** primeira versão desta Política para o piloto.

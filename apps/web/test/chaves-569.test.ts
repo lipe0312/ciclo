@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { No, instalarNavegador, texto } from "./mini-dom.ts";
+import { avisoDoEnvio } from "@ciclo/core/envio-terceiros";
 
 const WEB = join(import.meta.dirname, "..");
 instalarNavegador("#conta/chaves");
@@ -80,7 +81,8 @@ test("campo da chave: password, limpo depois de lido (tirarChave) e a chave nunc
 test("cadastrar: o campo renderiza como password sem valor controlado e é esvaziado ao enviar; a chave só vai no corpo do POST", async () => {
   chamadas.length = 0; corpos.length = 0;
   resposta = (path, init) => init?.method === "POST" && path === "/api/account/chaves" ? Response.json({ ok: true }, { status: 201 })
-    : path === "/api/account/chaves" ? Response.json({ chaves: [], max: 6, cofre: true, provedores: [], padraoServidor: { openai: false } }) : undefined;
+    : path === "/api/account/chaves" ? Response.json({ chaves: [], max: 6, cofre: true, provedores: [], padraoServidor: { openai: false } })
+    : path === "/api/terceiros" ? Response.json({ ia_propria: { estado: "ok", disponivel: true, emVigor: false, aviso: avisoDoEnvio({ recurso: "ia_propria", operador: "assistente" }) } }) : undefined;
   try {
     const r = document.createElement("div") as unknown as No;
     M.render(M.h(M.NovaChave, { inicial: "openai" }), r);
@@ -91,6 +93,9 @@ test("cadastrar: o campo renderiza como password sem valor controlado e é esvaz
     assert.equal(campo.getAttribute("value"), null, "sem valor controlado no atributo");
     campo.value = FICT;
     const form = r.todos().find((e) => e.localName === "form")!;
+    // #625 só dá para salvar depois que a tela sabe (e mostra) para onde o dado vai
+    await ate(() => r.todos().some((e) => (e.getAttribute("class") ?? "").includes("chv-salvar") && texto(e) === "Validar e salvar" && !e.hasAttribute("disabled")));
+    assert.match(texto(r), /OpenAI \(Estados Unidos\)/);
     form.dispatch(form.ouvintes.submit ? "submit" : "Submit"); // o DOM mínimo não tem `onsubmit`: o Preact registra como "Submit"
     await ate(() => chamadas.some((c) => c === "POST /api/account/chaves"));
     await ate(() => chamadas.includes("GET /api/account/chaves")); // #625 a releitura da lista usa esta resposta, não a do próximo teste

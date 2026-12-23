@@ -209,8 +209,9 @@ function saidas(src: string): { fetch: number; proibido: string[] } {
   if (/\bWebSocket\b/.test(c)) proibido.push("WebSocket");
   if (/cloudflare:sockets/.test(c)) proibido.push("cloudflare:sockets");
   if (/\bAI\b\s*(?:\?\.|!\.|\.|\[)\s*["']?run\b/.test(c)) proibido.push("AI.run");
-  // o binding só pode ser perguntado (existe ou não) fora da porta: nada de guardar, passar adiante ou desestruturar
-  if (/(?<![!\w$])env\.AI\b|\{[^{}]*\bAI\b[^{}]*\}=env\b|env\[["']AI/.test(c)) proibido.push("env.AI");
+  if (/\bEventSource\b/.test(c)) proibido.push("EventSource");
+  // o binding só pode ser perguntado (`!env.AI`) fora da porta: qualquer outro `AI` é guardar, passar adiante, apelidar ou desestruturar
+  if (/\bAI\b/.test(c.replace(/!env\.AI(?![\w$]|\?\.|\.|\[|\()/g, ""))) proibido.push("AI");
   return { fetch, proibido };
 }
 
@@ -228,6 +229,11 @@ test("o detector acusa cada jeito de sair para fora, e comentário não esconde 
     'export const x = (env: any) => env.AI.run("m", {});',
     'export const x = (env: any) => { const ia = env.AI; return ia.run("m"); };',
     'export const x = (env: any) => { const { AI } = env; return AI.run("m"); };',
+    'export const x = (env: any) => { const ia = env?.AI; return ia; };',
+    'export const x = (env: any) => { const e = env; return e.AI; };',
+    'export const x = (env: any) => usar({ AI: ia });',
+    'export const x = (ctx: any) => { const { AI: ia } = ctx.env; return ia; };',
+    'export const x = () => new EventSource("https://exemplo.com");',
     '// rotas /api/account/*\nexport const x = () => fetch("https://exemplo.com");\n/* fim */',
     'export const rota = "/api/account/*"; export const x = () => fetch("https://exemplo.com"); /* fim */',
   ]) assert.ok(pega(s), `não acusou: ${s}`);
@@ -237,6 +243,7 @@ test("o detector acusa cada jeito de sair para fora, e comentário não esconde 
     'export default { async fetch(req: Request) { return new Response("ok"); } };',
     'export const x = (req: Request) => req.headers.get("sec-fetch-site");',
     'export const x = (env: { AI?: unknown }) => !!env.AI;',
+    'export const x = (env: any) => { if (!env.AI) return null; return 1; };',
   ]) assert.ok(!pega(s), `acusou à toa: ${s}`);
 });
 

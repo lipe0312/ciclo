@@ -17,7 +17,7 @@
 |---|---|---|
 | Cloudflare (Workers, D1, R2, Turnstile) | hospeda app, banco, arquivos e a verificação contra robôs | fora do Brasil, inclusive EUA; lista muda com o tempo (não se afirma "dados no Brasil") |
 | Google (só login; **[advogado]** se a transferência é do controlador ou do Google, pergunta 10 do README) | confirma a identidade de quem escolhe "Continuar com Google" | EUA e outros |
-| Provedores de IA (Anthropic, OpenAI, Google, OpenRouter, DeepSeek) | se a pessoa conectar a IA dela (chave ou assistente); com a chave do app, só Anthropic e OpenAI, com o aceite de cada uma (#625) | EUA; DeepSeek na China |
+| Provedores de IA (Anthropic, OpenAI, Google, OpenRouter, DeepSeek) | se a pessoa conectar a IA dela (chave ou assistente; pode receber dados de saúde: dores e lesões, peso, altura e tipo de corpo, medidas, exames, comida e bebida, treinos e cargas, presença, sono, energia, estresse, humor, água, álcool, fumo, cafeína, cardio, avisos de saúde como gestação e as suas notas); com a chave do app, só Anthropic e OpenAI, com o aceite de cada uma (#625) | EUA; DeepSeek na China |
 | IA da Cloudflare (Workers AI) e ditado | porção pela IA do app e transcrição, cada uma com o seu aceite (#625); hoje desligadas | EUA e outros países da Cloudflare |
 | Fabricante do navegador (Google, Apple ou Microsoft) | ditado do próprio navegador, com o aceite (#625); hoje desligado | EUA e outros |
 | Open Food Facts (só quando a TACO local não acha o alimento) | recebe o **texto do alimento** digitado, pelo servidor, sem conta (sem filtro de identificadores nesse caminho: risco baixo, não zero) | EUA/França (a conferir); fora do Brasil |
