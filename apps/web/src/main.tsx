@@ -37,7 +37,9 @@ async function boot() {
       document.getElementById("sem-tela")!.hidden = false; // o texto e o "Tentar de novo" vêm no index.html
       addEventListener("online", () => location.reload());
     })) return;
-    void import("./lib/saida/vigia.ts"); // saiu noutra aba, ou esta voltou depois de um Sair: a conta sai da tela
+    // #626 saiu noutra aba (toda saída grava `ciclo:v1:saiu`; o evento chega mesmo com a marca já apagada) ou a aba voltou do
+    // cache: a conta some e a página recarrega. Aqui, no pacote inicial: não há o que baixar (/autorizar: lib/saida/vigia.ts).
+    onstorage = onpageshow = (e: any) => { if (e.persisted || /saiu/.test(e.key)) { document.body.hidden = true; location.reload(); } };
     loadLocal();
     try { await loadServer(); comSessao = true; }
     catch (e: any) {

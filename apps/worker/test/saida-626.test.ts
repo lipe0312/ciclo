@@ -18,19 +18,15 @@ test("relógio adiantado ou atrasado no aparelho, sessão recém-criada ou antig
   }
 });
 
-test("banco fora no logout: 500 SEM expirar o cookie (a sessão segue lá); a repetição, com o mesmo cookie, apaga e só então expira", async () => {
+test("banco falhando só na escrita: o 500 expira o cookie do mesmo jeito (um app antigo não abre a conta); a sessão que sobra aparece em Segurança", async () => {
   const env = envConta();
   const d = await dono(env);
-  const sair = () => call(env, "POST", "/auth/logout", { body: {}, user: d.cookie });
-  const sessoes = () => env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n;
   const real = env.DB.prepare.bind(env.DB);
-  env.DB.prepare = (sql: string) => { if (/DELETE FROM sessions/.test(sql)) throw new Error("D1 fora"); return real(sql); };
+  env.DB.prepare = (sql: string) => { if (/DELETE FROM sessions/.test(sql)) throw new Error("D1 só leitura"); return real(sql); };
   const antes = console.error; console.error = () => {};
   let r: any;
-  try { r = await sair(); } finally { console.error = antes; env.DB.prepare = real; }
+  try { r = await call(env, "POST", "/auth/logout", { body: {}, user: d.cookie }); } finally { console.error = antes; env.DB.prepare = real; }
   assert.equal(r.status, 500);
-  assert.equal(r.headers.get("set-cookie"), null, "cookie expirado com a sessão viva: a repetição sem cookie responderia ok");
-  assert.equal(sessoes(), 1);
-  const de_novo = await sair();
-  assert.equal(de_novo.data.ok, true); assert.equal(de_novo.headers.get("set-cookie"), CLEAR_SESSION); assert.equal(sessoes(), 0);
+  assert.equal(r.headers.get("set-cookie"), CLEAR_SESSION, "o cookie ficaria no aparelho e /api/account responderia 200");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM sessions").get().n, 1);
 });

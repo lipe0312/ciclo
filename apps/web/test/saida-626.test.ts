@@ -30,11 +30,11 @@ const app = new No(1, "div");
 const g = globalThis as any;
 g.onstorage = g.onpageshow = null; // no navegador já existem; em módulo, atribuir a global que não existe é erro
 // cookies do aparelho (só o que o teste precisa: gravar, ler, apagar com Max-Age=0)
-const potes = new Map<string, string>();
+const potes = new Map<string, string>(), escritos: string[] = [];
 let cookiesRecusados = false;
 Object.defineProperty(document, "cookie", { configurable: true,
   get: () => [...potes].map(([k, v]) => `${k}=${v}`).join("; "),
-  set: (c: string) => { if (cookiesRecusados) return; const [par, ...attrs] = c.split(";"); const [k, v] = par.split("="); if (attrs.some((a) => a.trim() === "Max-Age=0")) potes.delete(k); else potes.set(k, v); } });
+  set: (c: string) => { if (cookiesRecusados) return; escritos.push(c); const [par, ...attrs] = c.split(";"); const [k, v] = par.split("="); if (attrs.some((a) => a.trim() === "Max-Age=0")) potes.delete(k); else potes.set(k, v); } });
 (document as any).getElementById = (id: string) => (id === "app" ? app : null);
 
 const pedidos: { m: string; p: string; cab: string[] }[] = [];
@@ -89,7 +89,7 @@ test("aparelho sem espaço (gravar falha): a marca vai no cookie; sem storage ne
     nav.mem.set("ciclo:v1:state", "cheio");
     localStorage.setItem = (k: string, v: string) => { if (nav.mem.has("ciclo:v1:state")) throw new Error("QuotaExceededError"); nav.mem.set(k, v); };
     semRede(); await M.sair();
-    assert.match(document.cookie, /saindo=1/, "a marca se perdeu com o armazenamento cheio");
+    assert.match(document.cookie, /__Host-saindo=1/, "a marca se perdeu com o armazenamento cheio");
     nav.mem.clear(); potes.clear(); pedidos.length = 0; responder = () => null;
     localStorage.setItem = () => { throw new Error("SecurityError"); };
     await M.sair();
@@ -247,30 +247,36 @@ async function abrirAba(abrir: () => Promise<unknown>) {
   const antes = Object.fromEntries(tipos.map((t) => [t, ouvintes[t]?.length ?? 0]));
   g.window = g; g.requestAnimationFrame ??= (f: () => void) => setTimeout(f, 0); g.cancelAnimationFrame ??= clearTimeout; g.innerHeight ??= 844; g.innerWidth ??= 390;
   for (const t of tipos) g[`on${t}`] = null;
-  (document as any).onvisibilitychange = null;
   await abrir(); await tick(); await tick();
   const meus = Object.fromEntries(tipos.map((t) => [t, ouvintes[t]?.slice(antes[t]) ?? []]));
-  const doc = (document as any).onvisibilitychange, props = Object.fromEntries(tipos.map((t) => [t, g[`on${t}`]]));
-  return (t: (typeof tipos)[number] | "visibilitychange") => {
-    if (t === "visibilitychange") return void doc?.();
-    props[t]?.({ persisted: true }); for (const f of meus[t]) f({ persisted: true });
-  };
+  const props = Object.fromEntries(tipos.map((t) => [t, g[`on${t}`]]));
+  return (t: (typeof tipos)[number], e: object = { persisted: true }) => { props[t]?.(e); for (const f of meus[t]) f(e); };
 }
 const semSessao = () => { responder = (p) => (p.startsWith("/api/") ? Response.json({ error: "x", code: "entrar" }, { status: 401 }) : null); };
 
+/** Sai noutra aba e devolve as chaves que ela gravou ou apagou: os eventos `storage` que a aba parada recebe ao voltar. */
+async function sairNoutraAba() {
+  const outra = await aba(), chaves: string[] = [], real = { ...localStorage } as Storage;
+  localStorage.setItem = (k, v) => { chaves.push(k); nav.mem.set(k, v); };
+  localStorage.removeItem = (k) => { chaves.push(k); nav.mem.delete(k); };
+  try { await outra.sair(); } finally { Object.assign(localStorage, { setItem: real.setItem, removeItem: real.removeItem }); }
+  return chaves;
+}
+
 test("aba suspensa que volta depois de OUTRA aba concluir a saída (a marca já sumiu): some da tela e recarrega", async () => {
   const principal = await empacotar("src/main.tsx");
-  for (const evento of ["pageshow", "storage", "visibilitychange"] as const) {
+  for (const volta of ["cache do navegador", "eventos de storage"] as const) {
     nav.mem.clear(); recargas = 0; responder = () => null; semSessao();
     const suspensa = await abrirAba(principal);
-    suspensa(evento); assert.equal(recargas, 0, `${evento} sem ninguém sair não recarrega`);
-    const outra = await aba();
+    suspensa("pageshow", { persisted: false }); suspensa("storage", { key: "ciclo:v1:queue" });
+    assert.equal(recargas, 0, "sem ninguém sair não recarrega");
     responder = () => null;
-    await outra.sair();
+    const chaves = await sairNoutraAba();
     assert.equal(marca(), undefined, "a outra aba concluiu: não há mais marca");
     recargas = 0; (document as any).body.hidden = false;
-    suspensa(evento);
-    assert.equal(recargas, 1, `${evento}: a conta antiga continuaria na tela`);
+    if (volta === "cache do navegador") suspensa("pageshow", { persisted: true });
+    else for (const key of chaves) suspensa("storage", { key });
+    assert.ok(recargas >= 1, `${volta}: a conta antiga continuaria na tela`);
     assert.equal((document as any).body.hidden, true, "o que estava desenhado some antes da recarga");
   }
 });
@@ -300,16 +306,16 @@ test("a tela de aviso não baixou: nada da conta é pedido, o texto do index.htm
   } finally { (document as any).getElementById = real; }
 });
 
-test("/autorizar: saiu noutra aba (marca no aparelho ou já concluída) ou voltou do cache: recarrega e não mostra a conta", async () => {
+test("/autorizar: saiu noutra aba (mesmo já concluída) ou voltou do cache: recarrega e não mostra a conta", async () => {
   const pagina = await empacotar("src/screens/autorizar/main.tsx");
   const disparar = await abrirAba(pagina);
-  disparar("pageshow"); assert.equal(recargas, 0, "sem saída não recarrega");
-  pendente(); disparar("pageshow"); assert.equal(recargas, 1);
+  disparar("pageshow", { persisted: false }); disparar("storage", { key: "ciclo:v1:queue" }); assert.equal(recargas, 0, "sem saída não recarrega");
+  disparar("pageshow"); assert.equal(recargas, 1);
   nav.mem.clear(); recargas = 0;
   const outra = await abrirAba(pagina);
-  await (await aba()).sair();
-  recargas = 0; outra("pageshow");
-  assert.equal(recargas, 1, "a saída concluída noutra aba passou batida");
+  const chaves = await sairNoutraAba();
+  recargas = 0; for (const key of chaves) outra("storage", { key });
+  assert.ok(recargas >= 1, "a saída concluída noutra aba passou batida");
   M.render(null, app);
 });
 
@@ -347,13 +353,13 @@ test("aparelho que recusa o localStorage: a marca vai num cookie próprio e, ao 
   try {
     localStorage.setItem = () => { throw new Error("SecurityError"); };
     semRede(); await M.sair();
-    assert.match(document.cookie, /saindo=1/);
+    assert.match(document.cookie, /__Host-saindo=1/);
     assert.doesNotMatch(texto(app), /não feche o app/, "com a marca guardada, fechar o app é seguro");
     M.render(null, app);
     responder = () => null; pedidos.length = 0;
     await (await aba()).api("GET", "/api/state"); // aba nova: a memória da anterior não existe mais
     assert.deepEqual(feitos(), ["POST /auth/logout", "GET /api/state"]);
-    assert.doesNotMatch(document.cookie, /saindo=/);
+    assert.doesNotMatch(document.cookie, /__Host-saindo=/);
   } finally { localStorage.setItem = real; }
 });
 
@@ -376,4 +382,80 @@ test("Google com a saída pendente (caso raro aceito): a marca fica e a próxima
   await M.api("GET", "/api/state");
   assert.deepEqual(feitos(), ["POST /auth/logout", "GET /api/state"]);
   assert.equal(marca(), undefined);
+});
+
+// ---------- só limpa o aparelho a aba que fez o logout, dentro da trava ----------
+const deBia: [string, string][] = [["ciclo:v1:queue", '[{"method":"POST","path":"/api/diario","body":{},"conta":"conta-bia"}]'], ["ciclo:v1:session", '{"treino":"aberto de Bia"}']];
+const gravarDeBia = () => { for (const [k, v] of deBia) nav.mem.set(k, v); };
+const deBiaIntacto = () => { for (const [k, v] of deBia) assert.equal(nav.mem.get(k), v, `${k} de quem entrou foi apagado`); };
+const tocar = (rotulo: string) => app.todos().find((e) => e.localName === "button" && texto(e) === rotulo)!.click();
+
+test("aba parada no aviso volta depois de OUTRA pessoa entrar noutra aba: só recarrega; fila e treino dela ficam intactos", async () => {
+  pendente(); semRede(); (navigator as any).onLine = false;
+  assert.equal(await M.abrirComSaidaPendente(), false);
+  await ate(() => !!app.todos().length);
+  (navigator as any).onLine = true; responder = () => null;
+  await (await aba()).api("POST", "/auth/login", {}); // a outra aba sai e a segunda pessoa entra
+  assert.equal(marca(), undefined);
+  gravarDeBia(); pedidos.length = 0; recargas = 0;
+  tocar("Tentar de novo");
+  await ate(() => recargas > 0);
+  deBiaIntacto(); assert.deepEqual(feitos(), []);
+});
+
+test("abrir com a marca que some antes da trava (outra aba entrou): recarrega sem apagar o que é dela", async () => {
+  pendente();
+  const nova = await aba();
+  nav.mem.delete(CHAVE); gravarDeBia();
+  assert.equal(await nova.abrirComSaidaPendente(), false, "a memória desta aba é de antes: não segue o carregamento");
+  assert.equal(recargas, 1); deBiaIntacto(); assert.deepEqual(feitos(), []);
+});
+
+test("Sair que espera a trava e encontra a marca já apagada (outra aba entrou): não apaga o que é dela", async () => {
+  let soltar!: () => void;
+  void (navigator as any).locks.request("ciclo-saida", () => new Promise<void>((r) => { soltar = r; }));
+  const indo = M.sair();
+  await tick();
+  nav.mem.delete(CHAVE); gravarDeBia(); soltar();
+  await indo;
+  deBiaIntacto(); assert.deepEqual(feitos(), []);
+});
+
+test("cookie de reserva: __Host-saindo (Secure, Path=/, sem Domain) e só o nome exato conta", async () => {
+  for (const [nome, valor] of [["saindo", "1"], ["x__Host-saindo", "1"], ["__Host-saindo", "10"], ["nao-saindo", "1"]]) {
+    potes.clear(); potes.set(nome, valor);
+    assert.ok(!M.saidaPendente(), `${nome}=${valor} não é a marca`);
+  }
+  potes.set("a", "b"); potes.set("__Host-saindo", "1");
+  assert.ok(M.saidaPendente());
+  potes.clear(); escritos.length = 0;
+  const real = localStorage.setItem;
+  try {
+    localStorage.setItem = () => { throw new Error("SecurityError"); };
+    semRede(); await M.sair();
+    assert.equal(escritos[0], "__Host-saindo=1; Path=/; Max-Age=31536000; SameSite=Strict; Secure");
+  } finally { localStorage.setItem = real; }
+});
+
+test("o vigia do app não depende de baixar nada: sem nenhum módulo de saída além da marca, a aba que volta recarrega", async () => {
+  nav.mem.clear(); recargas = 0; responder = () => null; semSessao();
+  const disparar = await abrirAba(await empacotar("src/main.tsx", /lib\/saida\/(vigia|concluir|tela)\.tsx?$/));
+  responder = () => null;
+  const chaves = await sairNoutraAba();
+  recargas = 0; for (const key of chaves) disparar("storage", { key });
+  assert.ok(recargas >= 1, "a saída concluída noutra aba passou batida");
+  M.render(null, app);
+});
+
+test("o vigia de /autorizar vai junto da página, não num pedaço pedido depois", async () => {
+  const outdir = mkdtempSync(join(tmpdir(), "ciclo-626v-"));
+  process.on("exit", () => rmSync(outdir, { recursive: true, force: true }));
+  const { metafile } = await build({ entryPoints: [join(WEB, "src/main.tsx"), join(WEB, "src/screens/autorizar/main.tsx")], bundle: true, splitting: true, format: "esm",
+    platform: "neutral", mainFields: ["module", "main"], outdir, metafile: true, logLevel: "silent", jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" }, external: ["leaflet"],
+    plugins: [{ name: "vite-url", setup: (b) => { b.onResolve({ filter: /\?url$/ }, (a) => ({ path: a.path, namespace: "url" })); b.onLoad({ filter: /./, namespace: "url" }, () => ({ contents: 'export default "";', loader: "js" })); } }] });
+  const saidas = metafile.outputs;
+  const entrada = Object.keys(saidas).find((k) => /autorizar\/main\.tsx$/.test(saidas[k].entryPoint ?? ""))!;
+  const deInicio = new Set([entrada]);
+  for (const k of deInicio) for (const i of saidas[k].imports) if (i.kind === "import-statement" && saidas[i.path]) deInicio.add(i.path);
+  assert.ok([...deInicio].some((k) => Object.entries(saidas[k].inputs).some(([f, x]) => f.endsWith("lib/saida/vigia.ts") && x.bytesInOutput > 0)));
 });

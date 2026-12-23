@@ -8,14 +8,15 @@ import { saidaPendente } from "./marca.ts";
 
 /** true = terminou de sair agora e o app abre como sempre; false = a tela do aviso ficou no lugar do app. */
 export async function abrirComSaidaPendente(): Promise<boolean> {
-  limparNavegador(); // o que outra aba tenha regravado depois do Sair (e a fila já lida na memória)
-  if (await concluirSaida()) return true;
-  mostrarAviso();
-  return false;
+  let pediu = false;
+  // limpa o que outra aba tenha regravado depois do Sair (e a fila já lida na memória), só se o pedido for desta aba
+  if (!await concluirSaida(() => { pediu = true; limparNavegador(); })) { mostrarAviso(); return false; }
+  if (!pediu) location.reload(); // outra aba saiu ou entrou de novo: a memória desta é de antes
+  return pediu;
 }
 /** O aviso no lugar do app, sem recarregar. Também é o fim do Sair que não chegou ao servidor. */
 export const mostrarAviso = () => {
-  onstorage = onpageshow = document.onvisibilitychange = null; // o vigia do app (vigia.ts) sai: o aviso tem os dele
+  onstorage = onpageshow = null; // o vigia do app (main.tsx) sai: o aviso tem os dele
   render(<Saindo />, document.getElementById("app")!);
 };
 
@@ -26,7 +27,8 @@ function Saindo() {
   const tentar = async () => {
     setOnline(navigator.onLine);
     setBusy(true);
-    if (await concluirSaida()) { limparNavegador(); location.hash = "#entrar"; location.reload(); } else setBusy(false);
+    // sem marca (outra aba saiu ou alguém entrou): só recarrega, sem tocar no que está no aparelho
+    if (await concluirSaida((saiu) => { if (saiu) { limparNavegador(); location.hash = "#entrar"; } })) location.reload(); else setBusy(false);
   };
   useEffect(() => {
     const voltou = () => void tentar(), caiu = () => setOnline(false);

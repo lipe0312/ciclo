@@ -503,9 +503,8 @@ async function logout(req: Request, env: Env) {
   try {
     if (token && /^[0-9a-f]{64}$/.test(token)) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?1").bind(await sha256Hex(token)).run();
   } catch (e) {
-    // #626 banco fora: a sessão não foi apagada, então o cookie FICA. O app segura a saída pendente e repete até apagar; expirar o
-    // cookie aqui deixaria a sessão viva e a repetição, já sem cookie, responderia ok. Log só com o nome do erro.
-    return erroInterno(logarErro("auth", "/auth/logout", e));
+    // banco fora: o cookie sai do navegador do mesmo jeito (a sessão vence sozinha); log só com o nome do erro
+    return erroInterno(logarErro("auth", "/auth/logout", e), { "Set-Cookie": CLEAR_SESSION });
   }
   return json({ ok: true }, 200, { "Set-Cookie": CLEAR_SESSION });
 }

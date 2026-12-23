@@ -5,12 +5,12 @@ import "./autorizar.css";
 import { Autorizar } from "./index.tsx";
 import { aplicarDoAparelho } from "../../lib/aparencia/aplicar.ts";
 import { saidaPendente } from "../../lib/saida/marca.ts";
+import "../../lib/saida/vigia.ts"; // #626 saiu noutra aba, ou a página voltou do cache: a conta sai da tela
 import { classeBotao, classeCartao } from "../../lib/ui/classes.ts";
 
 aplicarDoAparelho(); // tema, modo, vidro (inclui "Sólido") e nível gráfico da última escolha deste aparelho, como no app
 const raiz = document.getElementById("app")!;
 const abrir = () => {
-  void import("../../lib/saida/vigia.ts"); // saiu noutra aba, ou a página voltou depois de um Sair: a conta sai da tela
   render(<Autorizar req={new URLSearchParams(location.search).get("req") ?? ""} />, raiz);
 };
 // #626 link direto com a saída por terminar: a conta não aparece (nem dá para conectar) antes do logout

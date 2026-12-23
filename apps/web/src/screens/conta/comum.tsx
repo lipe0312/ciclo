@@ -36,12 +36,9 @@ export function limparNavegador() {
 export async function sair() {
   if (SERVER) marcarSaida(); // antes de tudo: fechar o app no meio não perde a saída
   limparNavegador();
-  if (SERVER) {
-    const saiu = await concluirSaida();
-    limparNavegador();
-    // sem recarregar: sem service worker, a recarga sem rede cairia no erro do navegador, sem o aviso
-    if (!saiu) return mostrarAviso();
-  }
+  // a segunda limpeza (o que se regravou durante o pedido) só se o pedido for desta aba: se a marca já sumiu, outra pessoa pode
+  // ter entrado. Sem conseguir sair, sem recarregar: sem service worker a recarga sem rede cairia no erro do navegador, sem o aviso.
+  if (SERVER && !await concluirSaida(limparNavegador)) return mostrarAviso();
   location.hash = "#entrar"; location.reload();
 }
 

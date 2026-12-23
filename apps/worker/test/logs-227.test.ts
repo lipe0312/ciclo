@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { call, makeEnv, mcp } from "./fakes.ts";
+import { CLEAR_SESSION } from "../src/auth-conta.ts";
 import { criar, novoAutenticador } from "../../../packages/core/test/fake-autenticador.ts";
 import { CAD, DONO_EMAIL, ORIGEM, SETUP, envConta, ip } from "./conta-helpers.ts";
 
@@ -40,7 +41,7 @@ test("auth: erro inesperado não loga a mensagem, responde 500 igual", async () 
   const env = makeEnv(); quebrar(env, /./);
   let r: any; const log = await espiarConsole(async () => { r = await call(env, "POST", "/auth/logout", { user: `__Host-ciclo=${"a".repeat(64)}`, body: {} }); }); // #228: logout só toca o banco com cookie de formato válido
   assert.equal(r.status, 500); assert.equal(r.data.error, "erro interno");
-  assert.equal(r.headers.get("set-cookie"), null, "#626: sem apagar a sessão o cookie fica, e o app repete o logout");
+  assert.equal(r.headers.get("set-cookie"), CLEAR_SESSION, "#228: mesmo com o banco fora, o cookie sai do navegador");
   assert.match(log, /auth .*Error/); assert.ok(!log.includes(MARCADOR), log);
 });
 

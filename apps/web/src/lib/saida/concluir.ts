@@ -22,22 +22,24 @@ function comTrava<T>(f: () => Promise<T>): Promise<T> {
   return r;
 }
 
-async function tentar(): Promise<boolean> {
-  if (!pendente()) return true;
+async function tentar(aoPedir?: (saiu: boolean) => void): Promise<boolean> {
+  if (!pendente()) return true; // outra aba já saiu ou entrou de novo: o que está no aparelho não é de quem saiu
+  let saiu = false;
   try {
     const r = await fetch("/auth/logout", {
       method: "POST", credentials: "same-origin", body: "{}", signal: AbortSignal.timeout?.(10_000),
       headers: { "Content-Type": "application/json" },
     });
     const ok = r.headers.get("Content-Type")?.includes("json") ? (await r.json() as { ok?: unknown } | null)?.ok : false;
-    if (!saidaConcluida(r.status, ok)) return false;
-    limparSaida();
-    return true;
-  } catch { return false; } // sem rede (ou resposta quebrada): segue pendente
+    saiu = saidaConcluida(r.status, ok);
+  } catch { /* sem rede (ou resposta quebrada): segue pendente */ }
+  aoPedir?.(saiu); // ainda dentro da trava e com a marca: ninguém entrou no meio
+  if (saiu) limparSaida();
+  return saiu;
 }
 
-/** true = não há mais saída pendente. */
-export const concluirSaida = () => comTrava(tentar);
+/** true = não há mais saída pendente. `aoPedir` (limpar o aparelho) só roda se ESTA aba fez o pedido. */
+export const concluirSaida = (aoPedir?: (saiu: boolean) => void) => comTrava(() => tentar(aoPedir));
 
 /** Pedido do app com saída pendente (lib/api): dado da conta só depois do logout; entrar de novo é permitido e encerra a pendência. */
 export async function depoisDaSaida<T>(path: string, pedir: () => Promise<T>, Erro: new (m: string, status: number, data: unknown) => Error): Promise<T> {
