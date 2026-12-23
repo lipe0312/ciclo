@@ -2,7 +2,7 @@
 // As regras estão em packages/core/src/titular.ts; quem apaga é titular-executor.ts (#618) e quem bloqueia a conta é conta-carencia.ts (#617).
 // Todo SQL leva o user_id da sessão (a exceção é a consulta pública pelo código, §4.4) e todo UPDATE exige o estado anterior.
 import {
-  CATEGORIAS, ESTADOS_ATIVOS, PRAZO_CONFIRMAR_MS, TIPOS_PEDIDO, confirmacaoExpirada, estadoAoConfirmar, executarEm,
+  CATEGORIAS, ESTADOS_ATIVOS, PRAZO_CONFIRMAR_MS, RESERVA_MS, TIPOS_PEDIDO, confirmacaoExpirada, estadoAoConfirmar, executarEm,
   hojeCadastro, palavraConfere, podeConfirmarApagar, podeDesfazer, podeTransitar, registroVencido, soDia,
   type Categoria, type EstadoPedido, type TipoPedido,
 } from "@ciclo/core";
@@ -142,6 +142,19 @@ async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise
   const dia = (ms: number | null) => (ms == null ? null : soDia(ms));
   const novo: Linha = { ...p, estado: "cancelado", criado_em: soDia(p.criado_em), expira_em: soDia(p.expira_em),
     confirmado_em: dia(p.confirmado_em), executar_em: dia(p.executar_em), encerrado_em: soDia(now) };
+  // §6.2 "desfeito" só sai com o diário externo gravado. A reserva curta segura o executor enquanto ele é escrito: sem ela, o
+  // diário poderia dizer `cancelado` de uma exclusão que começou no meio
+  const reserva = now + RESERVA_MS;
+  const segurar = await env.DB.prepare("UPDATE pedido_titular SET reservado_ate = ?3 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia'").bind(id, u.id, reserva).run();
+  if (segurar.meta.changes) {
+    try {
+      await anotarNoDiario(env, novo, "cancelado", now);
+    } catch (e) {
+      console.error("titular_diario", e instanceof Error ? e.name : "erro");
+      await env.DB.prepare("UPDATE pedido_titular SET reservado_ate = NULL WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia' AND reservado_ate = ?3").bind(id, u.id, reserva).run();
+      throw new HttpError(503, "não deu para desfazer agora: tente de novo em instantes", "tente_de_novo", undefined, true);
+    }
+  }
   const [r] = await env.DB.batch([
     env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, criado_em = ?3, expira_em = ?4, confirmado_em = ?5,
       executar_em = ?6, encerrado_em = ?7 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia'`)
@@ -149,11 +162,7 @@ async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise
     env.DB.prepare(`INSERT OR REPLACE INTO auth_challenge (id, challenge, kind, user_id, data, expires_at)
       SELECT ?1, '', 'login', ?2, '{"mode":"desfeito"}', ?3 WHERE changes() > 0`).bind(marca, u.id, now + MARCA_DESFEITO_MS),
   ]);
-  if (r!.meta.changes) {
-    // §6.2 o desfazer também vai para o diário externo; se falhar, o cron completa (a linha cancelada ainda está no banco)
-    await anotarNoDiario(env, novo, "cancelado", now).catch((e) => console.error("titular_diario", e instanceof Error ? e.name : "erro"));
-    return json({ ok: true, pedido: saida(novo, now) });
-  }
+  if (r!.meta.changes) return json({ ok: true, pedido: saida(novo, now) });
   const repetido = await jaDesfeito();
   if (repetido) return repetido;
   throw semVolta();

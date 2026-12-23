@@ -432,16 +432,19 @@ test("revisão: corpo acima do teto é recusado pelo Content-Length e pela leitu
   assert.equal(dump(st, uidD), antes);
 });
 
-test("revisão: com duas contas-espelho no staging, nada é gravado e nenhum push sai", async () => {
+test("revisão: marca antiga em outra conta do staging não conta: a cópia vai só para a do dono", async () => {
   const { env: prod, token } = await producao();
   const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const pub = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey)), jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
   const { env: st, d, uidD, uidC } = await staging(token, { VAPID_PUBLIC_KEY: b64u(pub), VAPID_PRIVATE_KEY: jwk.d! });
   await autorizar(st, d.admin.cookie, uidC);
+  doDono(st, uidD); // as duas seguem marcadas; só a do dono vale
+  const antesC = dump(st, uidC);
   for (const u of [uidD, uidC]) st.DB.raw.prepare("INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, 'k', 'a', 1)").run(u, `https://fcm.googleapis.com/fcm/send/${u.slice(0, 8)}`);
   const net = rede(prod);
   try { await cron(st); await cron(st); } finally { net.restaurar(); }
-  assert.deepEqual(rodadas(st).map((r: any) => r.codigo), ["destino", "destino"]);
+  assert.deepEqual(rodadas(st).map((r: any) => r.codigo), [null, null]);
+  assert.equal(dump(st, uidC), antesC, "a outra não recebe nada");
   assert.equal(net.push.length, 0);
 });
 

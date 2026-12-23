@@ -16,7 +16,7 @@
 //        escolhe o texto do push sem carga (descanso ou aviso do espelho).
 import {
   ESPELHO_EXPORT_PATH, ESPELHO_MAX_BYTES, ESPELHO_MAX_BYTES_LOTE, ESPELHO_MAX_LOTES, ESPELHO_LOTE_FORMATO, ESPELHO_SEMANAL_MAX_LINHAS, ESPELHO_TABELAS, ESPELHO_TOKEN_MS,
-  avisarDonoDaFalha, avisoEspelho, ESPELHO_APAGA, ESPELHO_COPIA_VENCE_MS, codigoDaResposta, estadoTokenEspelho, falhasSeguidas, idDoTokenEspelho, juntarLotesEspelho, lotesDoEspelho, sanitizarEspelho,
+  avisarDonoDaFalha, avisoEspelho, ESPELHO_APAGA, ESPELHO_COPIA_VENCE_MS, codigoDaResposta, estadoTokenEspelho, falhasSeguidas, idDoTokenEspelho, juntarLotesEspelho, lotesDoEspelho, podeMarcarEspelho, sanitizarEspelho,
 } from "@ciclo/core";
 import type { CodigoEspelho, Espelho, TabelaEspelho } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
@@ -92,9 +92,9 @@ async function espelhoDaConta(env: Env, uid: string, agora: number): Promise<{ e
 async function contaDoToken(env: Env, token: string, now: number): Promise<{ uid: string; tokenId: string }> {
   const id = idDoTokenEspelho(token);
   const got = await sha256Hex(token);
-  const row = id ? await env.DB.prepare(`SELECT t.id, t.user_id, t.hash, t.expires_at, t.revoked_at, u.role, u.espelho_autorizado, u.deleted_at, u.em_revisao, ${colunasCarencia("u.id")}
+  const row = id ? await env.DB.prepare(`SELECT t.id, t.user_id, t.hash, t.expires_at, t.revoked_at, u.role, u.espelho_autorizado, u.email, u.deleted_at, u.em_revisao, ${colunasCarencia("u.id")}
     FROM espelho_token t JOIN user u ON u.id = t.user_id WHERE t.id = ?1`).bind(id)
-    .first<{ id: string; user_id: string; hash: string; expires_at: number; revoked_at: number | null; role: string; espelho_autorizado: number; deleted_at: number | null; em_revisao: number } & LinhaCarencia>() : null;
+    .first<{ id: string; user_id: string; hash: string; expires_at: number; revoked_at: number | null; role: string; espelho_autorizado: number; email: string; deleted_at: number | null; em_revisao: number } & LinhaCarencia>() : null;
   // #618 conta apagada: o hash do token dela fica 30 dias, para o staging saber que é para apagar a cópia (token trocado é 401)
   if (!row && id && await env.DB.prepare("SELECT 1 FROM espelho_token_apagado WHERE hash = ?1").bind(got).first())
     throw new HttpError(410, "a conta deste token não existe mais", "espelho_conta_apagada");
@@ -104,7 +104,7 @@ async function contaDoToken(env: Env, token: string, now: number): Promise<{ uid
   const bloqueio = carenciaDaLinha(row);
   if (bloqueio) throw erroCarencia(bloqueio); // #617 a cópia também é uso: nada sai de conta em exclusão
   if (row.em_revisao) throw erroRevisao(); // #565 nada sai da conta em revisão a não ser o export da própria pessoa
-  if (row.role !== "user" || row.espelho_autorizado !== 1) throw new HttpError(403, "o espelho desta conta não está autorizado", "espelho_nao_autorizado");
+  if (row.role !== "user" || row.espelho_autorizado !== 1 || !podeMarcarEspelho(row.email, env.OWNER_EMAIL)) throw new HttpError(403, "o espelho desta conta não está autorizado", "espelho_nao_autorizado");
   return { uid: row.user_id, tokenId: row.id };
 }
 
@@ -243,9 +243,13 @@ function origemOk(v: string | undefined): string | null {
   } catch { return null; }
 }
 
+/** A marca vale só na conta do dono do app (também a antiga); sem `OWNER_EMAIL`, em nenhuma. O parâmetro é `emailDoDono(env)`. */
+const DO_DONO = (n: number) => `lower(trim(email)) = ?${n}`;
+const emailDoDono = (env: Env) => (env.OWNER_EMAIL ?? "").trim().toLowerCase();
+
 /** Contas de treino autorizadas no staging (a conta-espelho). Sem dado: só ids. */
 async function contasEspelho(env: Env): Promise<string[]> {
-  const { results } = await env.DB.prepare("SELECT id FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL AND " + contaLiberada("user.id") + " ORDER BY created_at LIMIT 2").all<{ id: string }>();
+  const { results } = await env.DB.prepare("SELECT id FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL AND " + DO_DONO(1) + " AND " + contaLiberada("user.id") + " ORDER BY created_at LIMIT 2").bind(emailDoDono(env)).all<{ id: string }>();
   return results.map((r) => r.id);
 }
 
@@ -291,8 +295,8 @@ async function copiar(env: Env, agora: number): Promise<{ uid: string; contagens
   } catch { throw new Falha("formato"); }
   const contagens = r.relatorio.linhas;
   // 1º do batch: a conta ainda é a conta-espelho única? (o download leva tempo; desligada no meio → erro e nada é gravado)
-  st.unshift(env.DB.prepare(`SELECT CASE WHEN (SELECT COUNT(*) FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL) = 1
-    AND EXISTS (SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL AND ${contaLiberada("?1")}) THEN 1 ELSE json('${GUARDA_DESTINO}') END AS ok`).bind(uid));
+  st.unshift(env.DB.prepare(`SELECT CASE WHEN (SELECT COUNT(*) FROM user WHERE role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL AND ${DO_DONO(2)}) = 1
+    AND EXISTS (SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL AND ${DO_DONO(2)} AND ${contaLiberada("?1")}) THEN 1 ELSE json('${GUARDA_DESTINO}') END AS ok`).bind(uid, emailDoDono(env)));
   // no fim do batch: o banco ficou com exatamente as linhas contadas (senão, rollback); nomes de tabela são constantes do código
   for (const t of ESPELHO_TABELAS) st.push(env.DB.prepare(`SELECT CASE WHEN (SELECT COUNT(*) FROM ${t} WHERE user_id = ?1) = ?2 THEN 1 ELSE json('${GUARDA_CONTAGEM}') END AS ok`).bind(uid, contagens[t]));
   st.push(env.DB.prepare("INSERT INTO espelho_rodada (at, status, contagens, gerado_em) VALUES (?1, 'ok', ?2, ?3)").bind(agora, JSON.stringify(contagens), r.espelho.gerado_em));
@@ -309,10 +313,17 @@ async function copiar(env: Env, agora: number): Promise<{ uid: string; contagens
 /** #618 Apaga do staging a cópia recebida: todas (a produção mandou) ou só as sem rodada `ok` há 14 dias (docs/18 §6.2). */
 export async function apagarCopiasDoEspelho(env: Env, agora: number, todas = false) {
   if (!espelhoLigado(env)) return;
-  const { results } = await env.DB.prepare("SELECT user_id FROM espelho_conta WHERE ok_at IS NOT NULL AND (?1 OR ok_at <= ?2)")
-    .bind(todas ? 1 : 0, agora - ESPELHO_COPIA_VENCE_MS).all<{ user_id: string }>();
-  for (const { user_id } of results) {
-    await env.DB.batch([...apagar(env, user_id), env.DB.prepare("UPDATE espelho_conta SET ok_at = NULL, gerado_em = NULL WHERE user_id = ?1").bind(user_id)]);
+  const { results } = await env.DB.prepare("SELECT user_id, ok_at FROM espelho_conta WHERE ok_at IS NOT NULL AND (?1 OR ok_at <= ?2)")
+    .bind(todas ? 1 : 0, agora - ESPELHO_COPIA_VENCE_MS).all<{ user_id: string; ok_at: number }>();
+  for (const { user_id, ok_at } of results) {
+    // 1º do lote: a cópia ainda é a que foi escolhida? Uma rodada que terminou no meio troca o `ok_at`, e nada é apagado
+    const mesma = env.DB.prepare(`SELECT CASE WHEN EXISTS (SELECT 1 FROM espelho_conta WHERE user_id = ?1 AND ok_at = ?2) THEN 1 ELSE json('${GUARDA_DESTINO}') END AS ok`).bind(user_id, ok_at);
+    try {
+      await env.DB.batch([mesma, ...apagar(env, user_id), env.DB.prepare("UPDATE espelho_conta SET ok_at = NULL, gerado_em = NULL WHERE user_id = ?1").bind(user_id)]);
+    } catch (e) {
+      if (await env.DB.prepare("SELECT 1 AS x FROM espelho_conta WHERE user_id = ?1 AND ok_at = ?2").bind(user_id, ok_at).first()) throw e; // erro de verdade
+      continue;
+    }
     await subirVersao(env, user_id);
   }
 }

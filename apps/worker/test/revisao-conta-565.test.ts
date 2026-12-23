@@ -149,6 +149,7 @@ test("cron: descanso (push), rotinas do Chat e export do espelho pulam a conta e
     env.DB.raw.prepare("INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, 'a', 'b', 1)").run(c.uid, `https://fcm.googleapis.com/fcm/send/${n}`);
     env.DB.raw.prepare("INSERT INTO rotina_chat (user_id, rotina, ligada, hora, provedor, atualizado_em) VALUES (?, 'pedidos', 1, ?, 'openai', 1)").run(c.uid, hora);
     env.DB.raw.prepare("UPDATE user SET espelho_autorizado = 1 WHERE id = ?").run(c.uid);
+    doDono(env, c.uid); // o espelho é só da conta do dono: a última (Bia) fica sendo ela
     tokens[n] = (await as(env, c.cookie, "POST", "/api/account/espelho-token", {})).data.token;
   }
   await assert.rejects(() => marcarRevisao(env, ana.uid));
