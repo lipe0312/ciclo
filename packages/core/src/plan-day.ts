@@ -204,8 +204,12 @@ export function candidates(m: MuscleId, inp: CandInput, alvoItem?: SubAlvoItem):
   const ai = alvoItem ?? subAlvos(m, inp)[0];
   const alvo = ai.sub;
   const out: Candidate[] = [];
+  // #664 havendo opção com aparelho para o músculo (fora as evitadas e as que a dor bloqueia), a variação sem carga não entra
+  const temCarga = EXERCISES.some((e) => e.m === m && !!e.eq.length && !e.planOff && e.id !== "Scapular_Pull-Up" && e.eq.every((q) => eq.has(q))
+    && !inp.avoid?.includes(e.id) && !painBlocks(e, inp.pains ?? []));
   EXERCISES.forEach((ex, idx) => {
     if (ex.m !== m || ex.id === "Scapular_Pull-Up" || ex.planOff) return; // só aquecimento / acessório
+    if (ex.reserva && temCarga && inp.pinned?.[m] !== ex.id) return; // fixado pela pessoa vale
     if (!ex.eq.every((q) => eq.has(q))) return;
     if (inp.avoid?.includes(ex.id)) return;
     const blockedByPain = painBlocks(ex, inp.pains ?? []);

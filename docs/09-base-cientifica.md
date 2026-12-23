@@ -250,3 +250,23 @@ Nada de diagnóstico. Os avisos só levam a um profissional (`saude` no perfil d
 Os outros itens da lista da issue não estão no catálogo de força: hollow hold, cadeirinha na parede, dead hang, L-sit, superman isométrico, ponte de glúteo isométrica, mountain climber, skipping, farmer walk, burpee, abdominal bicicleta e agachamento sem carga. Pular corda é cardio (registrado em minutos). A ponte de glúteo do catálogo é dinâmica e continua em reps. Para incluir um deles: o item no catálogo com `medida`, as 2 imagens, o texto e uma linha nesta tabela. Os novos ficam fora da montagem automática (`planOff`).
 
 Imagens dos novos (`apps/web/public/img/ex/Side_Bridge.webp`, `Side_Bridge-1.webp`, `Star_Jump.webp`, `Star_Jump-1.webp`): free-exercise-db (github.com/yuhonas/free-exercise-db), licença Unlicense (domínio público), mesma origem das outras do catálogo. Foram geradas por `scripts/catalogo-imagens.mjs`.
+
+## Peso do corpo
+
+#664. Os exercícios sem equipamento usam só o corpo, o chão e a parede: nada de barra, cadeira, mesa, toalha ou porta. Como não há carga para subir, a progressão é por repetições perto da falha e pela variação mais difícil. Nenhum deles tem nota 3: numa academia, o aparelho continua na frente (há teste em `packages/core/test/peso-do-corpo-664.test.ts`).
+
+| Exercícios | O que sustenta | Fonte |
+|---|---|---|
+| Flexão no chão, de joelhos e na parede | A flexão com carga equivalente a 40% de 1RM no supino deu ganho de espessura do peitoral e do tríceps parecido em 8 semanas; a progressão de flexões melhorou o 1RM no supino (sem mudança de espessura em 4 semanas). Com os joelhos no chão as mãos recebem menos força que na flexão comum | [Kikuchi & Nakazato 2017, PubMed 29541130](https://pubmed.ncbi.nlm.nih.gov/29541130/); [Kotarsky et al. 2018, PubMed 29466268](https://pubmed.ncbi.nlm.nih.gov/29466268/); [Ebben et al. 2011, PubMed 21873902](https://pubmed.ncbi.nlm.nih.gov/21873902/) |
+| Flexão fechada (no chão e de joelhos) | Mãos juntas ativaram mais tríceps e peitoral que mãos afastadas (EMG, 1 repetição) | [Cogley et al. 2005, PubMed 16095413](https://pubmed.ncbi.nlm.nih.gov/16095413/) |
+| Elevação em Y, W e T de bruços | Levantar o braço deitado de bruços ativou bem o trapézio médio e inferior. O estudo usou carga; sem peso o estímulo é bem menor, e não há estudo de hipertrofia. W e T: critério do movimento | [Ekstrom et al. 2003, PubMed 12774999](https://pubmed.ncbi.nlm.nih.gov/12774999/) |
+| Abdução deitada de lado; stiff em uma perna | A abdução deitada teve a maior ativação do glúteo médio; o terra em uma perna ativou glúteo médio e máximo (EMG). Para o posterior de coxa, critério do movimento | [Distefano et al. 2009, PubMed 19574661](https://pubmed.ncbi.nlm.nih.gov/19574661/) |
+| Ponte com os pés afastados | Nas pontes, a ativação dos posteriores de coxa mudou com o ângulo do joelho; a do glúteo máximo, não (EMG) | [Hirose & Tsuruike 2018, PubMed 30102684](https://pubmed.ncbi.nlm.nih.gov/30102684/) |
+| Flexão em V, agachamento, afundos, ponte em uma perna, panturrilha | Critério do movimento, sem estudo direto. Cargas baixas perto da falha deram hipertrofia parecida com cargas altas (seção "Repetições") | [Schoenfeld et al. 2017, PubMed 28834797](https://pubmed.ncbi.nlm.nih.gov/28834797/) |
+
+**Limites, sem fingir:**
+- **Bíceps:** nenhum exercício. Sem onde segurar para puxar, não há opção verdadeira.
+- **Costas:** só elevações de bruços, leves; não substituem remada nem puxada.
+- **Ombro:** só a flexão em V, que pede o ombro inteiro; com dor no ombro ela sai. O ombro lateral fica quase sem estímulo.
+- **Dor no ombro:** flexões, flexão em V e elevações de bruços carregam o ombro. No treino do dia, dor leve só tira a flexão em V; dor forte tira todas, e o dia de superior em casa fica vazio, com a explicação na tela. No gerador (#604), qualquer dor tira tudo o que carrega o ombro: o dia de superior em casa não sai, a semana cai no `planWeek` e o "Gerar treino" de um dia de superior recusa falando da dor.
+- **Dor no cotovelo:** todas as flexões carregam o cotovelo; no gerador, qualquer dor nele tira todas.

@@ -133,3 +133,6 @@ body:has(.sem-tela) .sheet .ger-go{min-height:56px;border-radius:22px}
 /* compensatório: é a única seção que pede decisão, então vem com destaque e resumo em atenção */
 .sem-recolhe.sem-oferta{border-left:4px solid var(--warn)}
 .sem-recolhe.sem-oferta .sem-rec-t small{color:var(--warn);font-weight:650}
+
+/* #668 na grade da Semana o respiro do aviso já é o gap */
+.sem-grade .fav-c{padding-bottom:0}

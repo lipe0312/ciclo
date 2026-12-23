@@ -220,8 +220,15 @@ test("a frase diz o que ajuda de verdade: seguir a dica aumenta a meta", () => {
     assert.ok(total(entrada(dias + 1, min)) > base && total(entrada(dias, min + 15)) > base, `${dias}d ${min}min`);
   }
   assert.equal(nascer(entrada(2, 60)).meta!.ajuda, "tempo");
-  for (const min of [30, 60]) assert.equal(nascer(entrada(2, min, { eq: [...PESO_CORPORAL] })).meta!.ajuda, "aparelho", "mais tempo não mudaria nada sem aparelho");
-  assert.ok(total(entrada(2, 60, { eq: ["halteres"] })) > total(entrada(2, 60, { eq: [...PESO_CORPORAL] })));
+  // sem equipamento (#664): em semana curta o limite é o tempo; quando o peso do corpo já rendeu tudo, é o aparelho
+  const casa = { eq: [...PESO_CORPORAL] };
+  for (const min of [30, 60]) {
+    assert.equal(nascer(entrada(2, min, casa)).meta!.ajuda, "tempo");
+    assert.ok(total(entrada(2, min + 15, casa)) > total(entrada(2, min, casa)));
+  }
+  assert.equal(nascer(entrada(4, 60, casa)).meta!.ajuda, "aparelho", "mais tempo não mudaria nada sem aparelho");
+  assert.equal(total(entrada(4, 75, casa)), total(entrada(4, 60, casa)));
+  assert.ok(total(entrada(4, 60, { eq: ["halteres"] })) > total(entrada(4, 60, casa)));
   const dor = entrada(2, 60, { eq: [...PESO_CORPORAL] });
   dor.profile.pains = [{ region: "ombro_dir", intensity: 3 }];
   assert.equal(nascer(dor).meta!.ajuda, null, "com dor, nada de pedir mais");

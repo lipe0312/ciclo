@@ -156,4 +156,23 @@ export const EFICIENCIA_POP: Record<string, [Eficiencia, Popularidade]> = {
   Reverse_Crunch: [{ abdomen: 3, obliquos: 1 }, 2],
   Ab_Crunch_Machine: [{ abdomen: 3 }, 2],
   Ab_Roller: [{ abdomen: 3, dorsal: 1, ombro_ant: 1 }, 2],
+
+  // ---------- #664 só peso do corpo: sem carga para progredir, no máximo 2 ----------
+  "Knee_Push-Up": [{ peito_medio: 2, ombro_ant: 1, triceps_lateral: 1 }, 1],
+  "Wall_Push-Up": [{ peito_medio: 1, ombro_ant: 1, triceps_lateral: 1 }, 1],
+  "Push-Ups_-_Close_Triceps_Position": [{ triceps_lateral: 2, triceps_longa: 1, peito_medio: 1, ombro_ant: 1 }, 1],
+  "Knee_Close_Push-Up": [{ triceps_lateral: 2, triceps_longa: 1, peito_medio: 1 }, 1],
+  "Pike_Push-Up": [{ ombro_ant: 2, ombro_lat: 1, triceps_lateral: 1 }, 1],
+  Prone_W_Raise: [{ costas_meio: 2, trapezio: 1, ombro_post: 1 }, 1],
+  Prone_Y_Raise: [{ costas_meio: 2, trapezio: 1, ombro_post: 1 }, 1],
+  Prone_T_Raise: [{ ombro_post: 2, costas_meio: 1, trapezio: 1 }, 1],
+  Bodyweight_Squat: [{ quad: 2, gluteo: 1, adutores: 1 }, 1],
+  Bodyweight_Split_Squat: [{ quad: 2, gluteo: 2, adutores: 1 }, 1],
+  Long_Lever_Glute_Bridge: [{ isquio: 2, gluteo: 2 }, 1],
+  Single_Leg_Bodyweight_Deadlift: [{ isquio: 2, gluteo: 2, lombar: 1 }, 1],
+  Bodyweight_Reverse_Lunge: [{ gluteo: 2, quad: 2, isquio: 1 }, 1],
+  Single_Leg_Glute_Bridge: [{ gluteo: 2, isquio: 1 }, 1],
+  Side_Lying_Hip_Abduction: [{ gluteo: 2 }, 1],
+  Single_Leg_Bodyweight_Calf_Raise: [{ pant: 2 }, 1],
+  Bodyweight_Calf_Raise: [{ pant: 2 }, 1],
 };

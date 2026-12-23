@@ -155,7 +155,7 @@ function Detalhe({ date }: { date: string }) {
       {p && p.items.length > 0 ? <Cartao cls="sem-exercicios"><h2>Exercícios</h2><div class="sem-exs">{C.exerciciosDoDia(p).map((it, i) => <Exercicio key={i} it={it} />)}</div></Cartao>
         : <Cartao><Estado tipo="vazio" titulo={semTreino(d) ? (gerandoEm(d.date) ? "Gerando seu treino" : "Sem treino neste dia") : "Sem exercícios planejados"}
           acao={semTreino(d) ? { label: gerandoEm(d.date) ? "Ver o andamento" : "Gerar treino", onClick: () => void gerarTreino(d.date) } : undefined}>
-          {gerandoEm(d.date) ? "Estamos montando o treino deste dia. Ele aparece aqui quando ficar pronto." : p?.why[0] ?? (semTreino(d) ? "Se for treinar, gere um treino para este dia." : "Dia de descanso. Recuperar também conta.")}
+          {gerandoEm(d.date) ? "Estamos montando o treino deste dia. Ele aparece aqui quando ficar pronto." : (p && C.avisoTreinoVazio(p)) ?? p?.why[0] ?? (semTreino(d) ? "Se for treinar, gere um treino para este dia." : "Dia de descanso. Recuperar também conta.")}
         </Estado></Cartao>}
 
       {d.cardio && <Cartao><h2>Cardio previsto</h2><p class="small" style="margin-top:6px"><b>{C.CARDIO_BY_ID[d.cardio.type]?.nm} · {d.cardio.minutes} min · {C.INTENSITIES[d.cardio.intensity].nm.toLowerCase()}</b></p><p class="tiny sub">{d.cardio.why}</p></Cartao>}

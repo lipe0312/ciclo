@@ -39,7 +39,7 @@ export function tipoJson(contentType: string | null | undefined): boolean {
 }
 
 /** #450 Lê o corpo em blocos e para no teto (sem Content-Length, não materializa o corpo inteiro antes do 413). */
-async function lerCorpoLimitado(req: Request, maxBytes: number): Promise<string> {
+export async function lerCorpoLimitado(req: Request | Response, maxBytes: number): Promise<string> {
   if (!req.body) return "";
   const leitor = req.body.getReader();
   const blocos: Uint8Array[] = [];

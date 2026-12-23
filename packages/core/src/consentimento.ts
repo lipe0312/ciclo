@@ -47,7 +47,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-23", sha256: "7d853ae6117cac7191aa560314c3ba32ab58979269998fdceec2cd8bc8d6e6ab", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
+    doc: "privacidade", versao: "2026-12-23", sha256: "9e11f6f24983d08043d6fef042779c50f625d0b4ccce3c50ffe71a1a0e610e2b", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -67,7 +67,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-22", sha256: "28b233d70ee4883557c217a09a7533a82b80ef4959d41eed3c787b4c9fc42922", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
+    doc: "medicao", versao: "2026-12-23", sha256: "c8d0d506a41165d2776c1052a5b9d97253f5b973ee507c7e5c174ccdf3ffd9c9", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
@@ -120,7 +120,7 @@ const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: f
 // mexe no outro). Ficam fora de OPERADORES_TRANSFERENCIA (a lista do cadastro e do re-aceite): o aviso sai do próprio item.
 const envio = { ...base, doc: "privacidade" as const, versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" as const };
 const CF_PAIS = "Estados Unidos e outros países onde mantém centros de dados";
-const TREINO = "O que você pedir de ajuste no treino e o relato da refeição, com dados de saúde: dores, lesões, objetivo e histórico de treino.";
+const TREINO = "O que você pedir de ajuste no treino e o relato da refeição, com dados de saúde: dores, lesões, objetivo e metas (como peso e medidas), histórico de treino e, se você respondeu, o que atrapalha o seu treino e o que você quer cuidar. Vão também as suas academias e os aparelhos delas.";
 const RELATO = "O relato da refeição que você registrar, que pode incluir dados de saúde.";
 const AUDIO = "O áudio do que você falar no microfone, que pode incluir dados de saúde.";
 /** Título e "O que vai" de cada pedido (sobem para o selo do item). */
@@ -168,7 +168,7 @@ export const CATALOGO: Catalogo = {
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa", pedido: PEDIDO.osm },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true, seloDaCaixa: true },
-  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-22", revogavel: true, efeitoRevogar: "apagar_detalhes" },
+  medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-23", revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
   relogio_transferencia: { ...base, item: "relogio_transferencia", rotulo: "Transferência dos dados do relógio para fora do Brasil", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
@@ -222,11 +222,11 @@ export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "saude_dados@2026-12-23": "bca1b66e2e88011c3175b61c56123781e8ebef18404cda0a54637b49ce355811",
   "transferencia_internacional@2026-12-23": "1fcbaad0d1249755dca87392efafdee4b6c918d4416e29d5d7f36422154f5b41",
   "transferencia_google@2026-12-23": "a6215fac16abbd6d35c6c81b146bbe83592b81c4bfafe612857909c8319b8517",
-  "transferencia_ia@2026-12-23": "ecf6c9831f9f2e14252c569eb84b33de304acc766891630a3f67581c942a17d4",
+  "transferencia_ia@2026-12-23": "2e48d4d3d9a7224cb6ddbe86536f1a8f5fe76259e8e6be9ac9c1d16fd6dad278",
   "transferencia_off@2026-12-23": "66362aa28afd288faa4dbb946b07926a2b87925c08cb7eea4f171b12aa5042a6",
   "transferencia_osm@2026-12-23": "2164facb6e57da49f9a6e2bb146cd5c02272d50c2e7cce33d1296dbfca67759c",
-  "medicao_detalhada@2026-12-22": "b31d39641e0eb2823d6be629bba49a589eef2dfe7f8a5e089c32483d84225955", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
-  "transferencia_app_openai@2026-12-23": "61f63719e645509fabd9180ae2d14c1925ae8b9f07431d1965c457c887220111", // #625
+  "medicao_detalhada@2026-12-23": "07ed9409eb1b1ae4a49e5f5db090a9a369fbefabc0ae7f08701fc68e35209605", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
+  "transferencia_app_openai@2026-12-23": "c57e4eac685a563b5dc78c28f497eb445f863635ed7784a7587926e334965e63", // #625
   "transferencia_app_anthropic@2026-12-23": "d559b42e51c37fadbf136fc1636de5b11648780d6bada725efcdea1db69a4ec0", // #625
   "transferencia_app_cloudflare@2026-12-23": "79a4ed7c31c5b68a6a42411a65a7a9ac5a911588d1451f4f85dbe8b4e9b3e48d", // #625
   "transferencia_voz_navegador@2026-12-23": "ee08eea5e4ee706b3f9e0aa4a8f54831b2e3dae9680d3eea7cb4789a5546bb63", // #625

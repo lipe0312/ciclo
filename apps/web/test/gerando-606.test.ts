@@ -146,7 +146,7 @@ test("#655 barrada: a nova tentativa nem chega a pedir; fecha a folha, avisa o m
   assert.equal(g.estado.fase, "erro");
 });
 
-test("#655 títulos próprios e título do erro: a folha do Treino não muda", () => {
+test("#655 títulos próprios e título do erro: a folha do Treino não muda", async () => {
   assert.equal(M.normalizarEtapas([], { historico: "Vendo sua experiência" })[1].titulo, "Vendo sua experiência");
   assert.equal(M.normalizarEtapas([])[1].titulo, "Observando o que você já treina");
   const r = instalarNavegador("#hoje") && (globalThis as any).document.createElement("div");
@@ -156,6 +156,8 @@ test("#655 títulos próprios e título do erro: a folha do Treino não muda", (
   try {
     M.render(M.h(M.VistaGerando, { e, simples: true, onContinuar() {}, onTentar() {} }), r);
     assert.match(texto(r), /Semana salva/); assert.doesNotMatch(texto(r), /Não deu para gerar/);
-    return new Promise<void>((fim) => setTimeout(() => { assert.ok(focados.length && focados.every((x) => x === "Tentar de novo"), `o foco vai ao Tentar de novo: ${focados}`); No.prototype.focus = focar; M.render(null, r); fim(); }, 60));
-  } catch (x) { No.prototype.focus = focar; throw x; }
+    // o efeito do Preact roda quando dá: espera o foco acontecer, não um tempo fixo
+    for (let i = 0; i < 100 && !focados.length; i++) await new Promise((f) => setTimeout(f, 20));
+    assert.ok(focados.length && focados.every((x) => x === "Tentar de novo"), `o foco vai ao Tentar de novo: ${focados}`);
+  } finally { No.prototype.focus = focar; M.render(null, r); }
 });

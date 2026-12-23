@@ -117,9 +117,10 @@ test("openai-api: a reserva do pior caso é acertada pelo uso real; sem usage, f
   assert.equal(env.DB.raw.prepare("SELECT usd_micro FROM cerebro_gasto").get().usd_micro, 0, "uso real zero: a reserva volta");
   fakeOpenai(() => "sem json", null);
   await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D });
-  assert.ok(env.DB.raw.prepare("SELECT usd_micro FROM cerebro_gasto").get().usd_micro > 0, "sem usage: cobra a estimativa");
-  // teto quase cheio: a reserva do pior caso não cabe → nem chama
-  env.DB.raw.prepare("UPDATE cerebro_gasto SET usd_micro = 999000").run();
+  const est = env.DB.raw.prepare("SELECT usd_micro FROM cerebro_gasto").get().usd_micro;
+  assert.ok(est > 0, "sem usage: cobra a estimativa");
+  // teto quase cheio: falta 1 micro para caber a reserva do pior caso → nem chama
+  env.DB.raw.prepare("UPDATE cerebro_gasto SET usd_micro = ?1").run(1_000_000 - est + 1);
   const calls = fakeOpenai(() => ({}));
   assert.equal((await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D })).data.status, "pendente");
   assert.equal(calls.length, 0);
@@ -139,4 +140,13 @@ test("openai-api: no máximo 10 chamadas por conta por dia (outra conta segue)",
 test("a tela do Chat sabe quando a IA de reserva está ligada (aviso de que dados vão para a OpenAI)", async () => {
   assert.equal((await call(makeEnv(), "GET", "/api/claude", { user: "ana" })).data.openai, false);
   assert.equal((await call(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "1" }), "GET", "/api/claude", { user: "ana" })).data.openai, true);
+});
+
+test("#580 OPENAI_MODEL com modelo que sai: a chamada vai com o padrão, sem raciocínio e sem temperatura", async () => {
+  const env = autorizarEnvios(makeEnv({ OPENAI_API_KEY: "sk-ficticia", OPENAI_MAX_USD: "5", OPENAI_MODEL: "gpt-4.1-mini" }));
+  const c = await conta(env, "ana");
+  const calls = fakeOpenai(() => ({ resposta: "ok", itens: [] }));
+  await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D });
+  const b = calls[0].body;
+  assert.deepEqual([b.model, b.reasoning_effort, b.max_completion_tokens, "temperature" in b], ["gpt-6-luna", "none", 800, false]);
 });

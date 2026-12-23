@@ -3,7 +3,7 @@
 // trava com dica (Continuar nunca desabilitado), rota por id, Pular por agora, Gerar semana com o que falta em lista legível, erro com texto humano e o menu ⋯. Dados fictícios.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -36,7 +36,12 @@ let estado: Record<string, unknown> = {};
   return Response.json({ ok: true });
 };
 
-let M: any;
+let M: any, pacote = "";
+/** O pacote carregado do zero: a memória da página some e o que está no aparelho fica (recarregar o app). */
+const paginaNova = async (dir = mkdtempSync(join(tmpdir(), "ciclo-pp-"))) => {
+  const out = join(dir, "pp.mjs"); writeFileSync(out, pacote);
+  try { return await import(pathToFileURL(out).href); } finally { rmSync(dir, { recursive: true, force: true }); }
+};
 before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-pp-"));
   const out = join(dir, "pp.mjs");
@@ -64,8 +69,8 @@ before(async () => {
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" },
   });
-  M = await import(pathToFileURL(out).href);
-  rmSync(dir, { recursive: true, force: true });
+  pacote = readFileSync(out, "utf8");
+  M = await paginaNova(dir);
 });
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -220,6 +225,173 @@ test("#565 idade de menor sem resposta trava Continuar, Pular e Gerar até corri
   assert.ok(patches().some((p) => p.age === 26));
 });
 
+test("#659 recarregar não tira a pergunta da idade: Continuar, Pular e Gerar seguem presos; no aparelho só a marca, nunca a idade", async () => {
+  const velho = M;
+  const digitar = async (v: string) => { const e = corpo().todos().find((x) => x.attrs.id === "pp-age")!; e.value = v; e.dispatch("input"); await tick(); redesenhar(); };
+  const sairDoCampo = async () => { corpo().todos().find((x) => x.attrs.id === "pp-age")!.dispatch("Blur"); await tick(); redesenhar(); };
+  /** Página nova, mesmo aparelho: o servidor devolve a conta e a idade antiga, que nunca foi trocada. */
+  const recarregar = async (conta: Record<string, unknown> = CONTA) => {
+    raiz = undefined as unknown as No; // recarregar não desmonta a tela: nada roda na página que sai
+    const perfil = { ...velho.C.perfilVazio(), goal: velho.C.goalDefaults("shape_v"), level: 1, places: ["casa"], daysUsual: ["seg", "qua"], daysTarget: 2, minutes: 45, age: 30 };
+    M = await paginaNova();
+    estado = { account: { ...conta }, profile: perfil, onboarding: "pendente", pains: [], gyms: [] };
+    await M.loadServer(); M.S.account = { ...conta }; M.S.onboarding = "pendente"; M.S.gyms = [];
+    chamadas.length = 0;
+  };
+  const guardado = () => JSON.stringify([...nav.mem.entries()].filter(([k]) => k.startsWith("ciclo:pp")));
+  try {
+    contaNova(); abrir("corpo"); await digitar("30"); await digitar("16");
+    assert.equal(localStorage.getItem("ciclo:pp-idade"), null, "ainda no campo: digitar não marca o aparelho");
+    await sairDoCampo();
+    assert.deepEqual(JSON.parse(localStorage.getItem("ciclo:pp-idade")!), { "conta-ana": true });
+    assert.doesNotMatch(guardado(), /16/, "a idade digitada não fica no aparelho");
+    await recarregar();
+    for (const [passo, toque] of [["rotina", "Continuar"], ["rotina", "Pular por agora"], ["resumo", "Gerar a minha semana"]]) {
+      abrir(passo); await clicar(toque); await tick();
+      assert.equal(nav.loc.hash, "#primeiros-passos/corpo", `${toque} em ${passo}`);
+    }
+    abrir("corpo");
+    assert.equal(corpo().todos().find((e) => e.attrs.id === "pp-age")!.value, "", "nem a idade digitada nem a antiga");
+    assert.match(texto(raiz), /Informe a sua idade para continuar\./);
+    assert.doesNotMatch(texto(raiz), /Confirme a sua idade/, "com o campo vazio não há o que confirmar");
+    await clicar("Masculino", corpo()); await new Promise((r) => setTimeout(r, 800));
+    assert.deepEqual(chamadas.filter((c) => c.method !== "GET"), [], "nada vai ao servidor, nem a marca");
+
+    // outra conta no mesmo aparelho não herda a pergunta
+    M.S.account = { ...CONTA, id: "conta-bia" };
+    assert.equal(M.idadePendente.presa, false); assert.equal(M.idadePendente.txt, "");
+    // nem apaga a da primeira: a marca é por conta, e o rascunho da outra não a toca
+    M.rascunhoPP.gravar({ minutes: 50 }); M.idadePendente.presa = true; M.rascunhoPP.marcarIdade(true); M.idadePendente.presa = false; M.rascunhoPP.limpar();
+    M.S.account = { ...CONTA };
+    assert.equal(M.idadePendente.presa, true);
+
+    // informar 18 ou mais solta, e a marca sai junto
+    await digitar("26");
+    assert.equal(M.idadePendente.presa, false);
+    assert.equal(localStorage.getItem("ciclo:pp-idade"), null);
+    await clicar("Continuar"); await tick();
+    assert.equal(nav.loc.hash, "#primeiros-passos/resumo");
+    assert.ok(!chamadas.some((c) => JSON.stringify(c.body ?? {}).includes("pp-idade")), "a marca nunca é enviada");
+
+    // sair (ou apagar a conta) limpa o aparelho
+    abrir("corpo"); await digitar("15"); await sairDoCampo();
+    M.limparNavegador(); assert.equal(localStorage.getItem("ciclo:pp-idade"), null);
+    await recarregar();
+    assert.equal(M.idadePendente.presa, false, "sair apaga a marca");
+
+    // com o campo ainda aberto, recarregar pode soltar (o adulto que parou no 2 de 25); sair do passo ou tentar avançar já marca
+    abrir("corpo"); await digitar("2"); await recarregar();
+    assert.equal(M.idadePendente.presa, false);
+    for (const toque of ["Voltar uma pergunta", "Continuar", "Pular por agora"]) {
+      M.idadePendente.presa = false; abrir("corpo"); await digitar("15"); await clicar(toque); await recarregar();
+      assert.equal(M.idadePendente.presa, true, toque);
+    }
+  } finally { if (raiz) M.render(null, raiz); raiz = undefined as unknown as No; M = velho; estado = {}; contaNova(); }
+});
+
+test("#659 confirmar a idade tira a marca do aparelho; sem conexão ela fica; o rascunho enviado no meio não a leva", async () => {
+  contaNova(); abrir("corpo");
+  const digitar = async (v: string) => { const e = corpo().todos().find((x) => x.attrs.id === "pp-age")!; e.value = v; e.dispatch("input"); await tick(); redesenhar(); };
+  const marca = () => !!JSON.parse(localStorage.getItem("ciclo:pp-idade") ?? "null")?.["conta-ana"];
+  await digitar("16"); corpo().todos().find((x) => x.attrs.id === "pp-age")!.dispatch("Blur"); await tick(); redesenhar();
+  M.rascunhoPP.limpar(); assert.equal(marca(), true, "um envio que terminou não limpa a pergunta");
+  falha = () => "offline"; await clicar("Sim, tenho 16", corpo()); falha = null;
+  assert.equal(marca(), true, "sem conexão nada foi confirmado");
+  const rede = globalThis.fetch;
+  (globalThis as any).fetch = async () => Response.json({ error: "x", code: "conta_revisao" }, { status: 423 });
+  try { await clicar("Sim, tenho 16", corpo()); await tick(); } finally { (globalThis as any).fetch = rede; }
+  assert.equal(marca(), false, "confirmada: a conta já está em revisão no servidor");
+  assert.equal(M.idadePendente.presa, true, "esta página segue presa até a tela da revisão");
+  M.render(null, raiz); raiz = undefined as unknown as No;
+  assert.equal(marca(), false, "a tela da revisão desmonta o campo e não marca de novo");
+  M.idadePendente.presa = false; M.idadePendente.txt = "";
+});
+
+test("#659 presa ao avançar: foco e rolagem vão ao campo da idade ou à confirmação, acima do rodapé; sair do campo só rola", async () => {
+  const P = No.prototype as any, g = globalThis as any, focoAntes = P.focus, rolarAntes = g.scrollTo, mmAntes = g.matchMedia;
+  const focados: string[] = [], rolou: any[] = [];
+  // tela de 844: campo em 700-750, confirmação em 760-960, rodapé em 700
+  const lugar: Record<string, [number, number]> = { "pp-num": [700, 750], "conf-idade": [760, 960], "pp-cta": [700, 844] };
+  const acha = (n: any, sel: string) => n.todos().find((e: any) => sel[0] === "#" ? e.attrs.id === sel.slice(1) : e.className.split(" ").includes(sel.slice(1))) ?? null;
+  P.focus = function (this: No) { focados.push(this.attrs.id || this.className); };
+  P.closest = function (this: any, sel: string) { let n = this; while (n && !n.className.split(" ").includes(sel.slice(1))) n = n.parentNode; return n; };
+  P.querySelector = function (this: any, sel: string) { return acha(this, sel); };
+  P.getBoundingClientRect = function (this: No) { const [top, bottom] = lugar[this.className.split(" ")[0]] ?? [0, 0]; return { top, bottom }; };
+  g.scrollY = 0; g.scrollTo = (o: any) => { if (typeof o === "object") rolou.push(o); };
+  const espera = () => new Promise((r) => setTimeout(r, 130));
+  const idade = () => corpo().todos().find((x) => x.attrs.id === "pp-age")!;
+  const digitar = async (v: string) => { idade().value = v; idade().dispatch("input"); await tick(); redesenhar(); };
+  const zerar = async () => { await espera(); focados.length = 0; rolou.length = 0; };
+  try {
+    // a confirmação nasce atrás do rodapé: rola o que falta e o foco fica onde está
+    contaNova(); abrir("corpo"); await digitar("9"); await zerar();
+    idade().dispatch("Blur"); await espera();
+    assert.deepEqual(rolou.at(-1), { top: 960 + 16 - 700, behavior: "smooth" }); assert.deepEqual(focados, []);
+    // saiu para a altura, que a confirmação empurrou para baixo: o campo em uso também fica acima do rodapé
+    lugar["pp-num"] = [970, 1020]; (document as any).activeElement = corpo().todos().find((x) => x.attrs.id === "pp-heightCm"); await zerar();
+    idade().dispatch("Blur"); await espera();
+    assert.equal(rolou.at(-1).top, 1020 + 16 - 700); assert.deepEqual(focados, []);
+    lugar["pp-num"] = [700, 750]; (document as any).activeElement = null;
+    // tentar avançar com ela aberta: o foco vai à confirmação
+    for (const toque of ["Continuar", "Pular por agora"]) {
+      await zerar(); await clicar(toque); await espera();
+      assert.deepEqual(focados, ["conf-idade"], toque); assert.equal(rolou.at(-1).top, 276, toque);
+    }
+    // campo vazio: o foco vai ao campo; sem movimento, a rolagem é direta
+    await clicar("Corrigir", corpo()); await zerar();
+    g.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    await clicar("Continuar"); await espera();
+    assert.deepEqual(focados, ["pp-age"]); assert.deepEqual(rolou.at(-1), { top: 750 + 16 - 700, behavior: "auto" });
+    // acima da tela (a pessoa rolou para baixo): volta até ele
+    lugar["pp-num"] = [-200, -150]; g.scrollY = 500; await zerar(); await clicar("Continuar"); await espera();
+    assert.equal(rolou.at(-1).top, 500 - 272);
+    // já à vista: não rola
+    lugar["pp-num"] = [300, 350]; await zerar(); await clicar("Continuar"); await espera();
+    assert.deepEqual(focados, ["pp-age"]); assert.deepEqual(rolou, []);
+    // de outro passo e do resumo: chega à pergunta com o foco nela, não no título
+    lugar["pp-num"] = [700, 750];
+    for (const [passo, toque] of [["rotina", "Pular por agora"], ["resumo", "Gerar a minha semana"]]) {
+      abrir(passo); await zerar(); await clicar(toque); await espera();
+      assert.equal(nav.loc.hash, "#primeiros-passos/corpo"); assert.equal(focados.at(-1), "pp-age", passo); assert.equal(rolou.length, 1, passo);
+    }
+    // voltar ao passo por conta própria não leva o foco nem rola
+    abrir("rotina"); await zerar(); nav.loc.hash = "#primeiros-passos/corpo"; redesenhar(); await espera();
+    assert.ok(!focados.includes("pp-age")); assert.deepEqual(rolou, []);
+  } finally {
+    M.render(null, raiz); raiz = undefined as unknown as No;
+    P.focus = focoAntes; g.scrollTo = rolarAntes; g.matchMedia = mmAntes; (document as any).activeElement = null; delete g.scrollY; delete P.closest; delete P.querySelector; delete P.getBoundingClientRect;
+    M.idadePendente.presa = false; M.idadePendente.txt = "";
+  }
+});
+
+test("#659 18 ou mais solta, mesmo acima do limite que grava (90)", async () => {
+  contaNova(); abrir("corpo");
+  const digitar = async (v: string) => { const e = corpo().todos().find((x) => x.attrs.id === "pp-age")!; e.value = v; e.dispatch("input"); await tick(); redesenhar(); };
+  await digitar("9"); assert.equal(M.idadePendente.presa, true);
+  await digitar("95");
+  assert.equal(M.idadePendente.presa, false); assert.equal(M.S.profile.age, null, "95 não grava");
+  assert.match(texto(corpo()), /Use de /);
+  await clicar("Continuar"); await tick();
+  assert.equal(nav.loc.hash, "#primeiros-passos/resumo");
+});
+
+test("#659 a marca feita em outra aba vale no toque: Pular, Continuar e Gerar não concluem a conta", async () => {
+  for (const [passo, toque] of [["rotina", "Pular por agora"], ["rotina", "Continuar"], ["resumo", "Gerar a minha semana"]]) {
+    respondido(); abrir(passo); await tick(); chamadas.length = 0;
+    localStorage.setItem("ciclo:pp-idade", JSON.stringify({ "conta-ana": true })); // a outra aba; esta não redesenhou
+    await clicar(toque); await tick();
+    assert.equal(nav.loc.hash, "#primeiros-passos/corpo", toque);
+    assert.equal(M.S.onboarding, "pendente", toque);
+    assert.deepEqual(chamadas.filter((c) => c.method !== "GET"), [], toque);
+  }
+  // a outra aba marca com o Pular já no ar
+  respondido(); abrir("rotina"); await tick(); chamadas.length = 0;
+  falha = (m, path) => { if (m === "PATCH" && path === "/api/profile") localStorage.setItem("ciclo:pp-idade", JSON.stringify({ "conta-ana": true })); return null; };
+  await clicar("Pular por agora"); await new Promise((r) => setTimeout(r, 40)); falha = null;
+  assert.equal(M.S.onboarding, "pendente"); assert.ok(!chamadas.some((c) => c.path === "/api/account"));
+  M.idadePendente.presa = false;
+});
+
 test("#565 com a pergunta da idade aberta nada é enviado (Voltar, altura, peso, outro passo); depois de 18+ vai o que ficou", async () => {
   contaNova(); M.S.account.sexo = null; Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros")); abrir("corpo");
   const campo = (id: string) => corpo().todos().find((e) => e.attrs.id === id)!;
@@ -360,6 +532,20 @@ test("#653 'Não uso IA' não liga o teste grátis sozinho; quem já tinha salvo
   M.S.profile.ia = { usa: [], principal: null, testarGratis: true }; abrir("ia"); await tick();
   await clicar("Não uso IA", corpo());
   assert.equal(M.S.profile.ia.testarGratis, true);
+});
+
+test("#659 Sua IA: a opção marcada tem a marca das outras perguntas; o teste grátis avisa antes de usar", async () => {
+  contaNova(); abrir("ia"); await tick();
+  const opcao = (t: string) => botao(t, corpo());
+  assert.equal(opcao("Claude").porClasse("esc-marca")[0].todos().length, 0, "sem escolha, a marca está vazia");
+  await clicar("Claude", corpo());
+  assert.equal(opcao("Claude").getAttribute("aria-checked"), "true");
+  assert.ok(opcao("Claude").porClasse("esc-marca")[0].todos().length > 0, "a marca ganha o ✓");
+  await clicar("Não uso IA", corpo());
+  assert.doesNotMatch(texto(corpo()), /guardar e usar/, "seguir sem IA não pede aviso");
+  await clicar("Quero testar grátis", corpo());
+  assert.match(texto(corpo()), /No uso grátis, o provedor da IA pode guardar e usar o que você envia\. Treino e comida são dados de saúde/);
+  assert.match(readFileSync(join(WEB, "../../docs/legal/privacidade.md"), "utf8"), /\*\*Uso grátis\.\*\*[^\n]*assistente de IA[^\n]*\*\*guardar e usar\*\*/, "o mesmo que a Política diz");
 });
 
 test("Continuar nunca fica desabilitado: com a trava, a dica vira atenção e não avança; Voltar mantém o que foi respondido", async () => {
