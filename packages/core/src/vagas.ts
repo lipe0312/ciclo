@@ -22,12 +22,13 @@ export function tetoVigente(fase: { teto: number } | null | undefined, emergenci
   return teto;
 }
 
-export interface ContaVaga { role: string; deletedAt?: number | null }
-export interface ConviteVaga { userId: string | null; expiresAt: number; usedAt?: number | null }
-/** Conta que ocupa vaga: não é o dono e está ativa. Conta antiga (sem fase) também ocupa: o teto é de custo, não de turma. */
-export const contaOcupaVaga = (c: ContaVaga) => c.role !== "owner" && c.deletedAt == null;
-/** Convite que reserva vaga: de conta nova (reset de acesso não), não usado e não vencido. */
-export const conviteReservaVaga = (i: ConviteVaga, agora: number) => i.userId == null && i.usedAt == null && i.expiresAt > agora;
+export interface ContaVaga { role: string; deletedAt?: number | null; emRevisao?: boolean }
+export interface ConviteVaga { userId: string | null; papel?: string | null; expiresAt: number; usedAt?: number | null }
+/** Conta que ocupa vaga: não é o dono e está ativa, ou em revisão (#565: exclusão que não terminou segue ocupando).
+ *  Conta antiga (sem fase) também ocupa: o teto é de custo, não de turma. */
+export const contaOcupaVaga = (c: ContaVaga) => c.role !== "owner" && (c.deletedAt == null || !!c.emRevisao);
+/** Convite que reserva vaga: de conta nova (reset de acesso não; o da administração, #234, também não), não usado e não vencido. */
+export const conviteReservaVaga = (i: ConviteVaga, agora: number) => i.userId == null && i.papel == null && i.usedAt == null && i.expiresAt > agora;
 
 export interface VagasFase { usadas: number; teto: number; livres: number; cheio: boolean; texto: string; contas: number; pendentes: number }
 /** Vagas a partir das contagens já filtradas (o Worker conta em SQL com as mesmas regras de contaOcupaVaga e conviteReservaVaga). */

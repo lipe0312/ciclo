@@ -60,7 +60,9 @@ async function atualizarPerfil(a: Args, env: Env, uid: string, conexao?: string)
   if (!pedido.erro.length) return gravarPerfil(a, env, uid);
   const { correcoes, assinatura } = await previaDaCorrecaoDoPerfil(env, uid, a.perfil, META_CLAUDE, pedido);
   const copias = correcoes.reduce((n, c) => n + c.copias, 0);
-  const token = await criarPrevia(env, uid, "treino_corrigir", { so, args: a, assinatura } satisfies PayloadPerfil);
+  // #635 o que fica na prévia é o pedido já limpo: idade de menor (informada como errada ou em `de`) não é guardada
+  const args = { ...a, valorErrado: pedido.errado, de: undefined }; // #630 a confirmação vale sobre o estado que a assinatura fixa
+  const token = await criarPrevia(env, uid, "treino_corrigir", { so, args, assinatura } satisfies PayloadPerfil);
   return {
     previa: true, token, expiraEmMin: 15, correcoes, copias,
     aviso: [copias ? "A troca nos registros antigos não pode ser desfeita." : SEM_COPIA, ...(pedido.erro.includes("nascimento") ? [CONFIRA_NASCIMENTO] : [])].join(" "),
@@ -74,12 +76,14 @@ function pedidoDoPerfil(a: Args) {
 }
 async function gravarPerfil(a: Args, env: Env, uid: string, assinatura?: string) {
   const pedido = pedidoDoPerfil(a);
-  const { data, versao, copiasCorrigidas } = await saveProfile(env, uid, a.perfil, "merge", META_CLAUDE, false, pedido, assinatura);
+  const { data, versao, copiasCorrigidas, conflitos } = await saveProfile(env, uid, a.perfil, "merge", META_CLAUDE, false, pedido, assinatura, { de: a.de });
   if (a.concluirPrimeirosPassos === true) await env.DB.prepare("UPDATE user SET onboarding_done_at = COALESCE(onboarding_done_at, ?2) WHERE id = ?1").bind(uid, Date.now()).run();
   // #622 zero nunca é anunciado como corrigido; a idade não diz a data de nascimento
   const avisos = [...(copiasCorrigidas ? [] : [SEM_COPIA]), ...(pedido.erro.includes("nascimento") ? [CONFIRA_NASCIMENTO] : [])];
   const historico = pedido.erro.length ? { copiasCorrigidas, ...(avisos.length ? { aviso: avisos.join(" ") } : {}) } : undefined;
-  return { salvo: true, contexto: contextSummary(data, versao), ...(historico ? { historico } : {}) };
+  // #630 peso, altura e idade: o que não gravou volta com o valor salvo, para confirmar com a pessoa
+  const recusado = conflitos.length ? { conflitos, avisoConflito: "Não gravei esses campos: o salvo é outro. Confirme com a pessoa e reenvie com de.<campo> igual a `salvo`." } : {};
+  return { salvo: true, ...recusado, contexto: contextSummary(data, versao), ...(historico ? { historico } : {}) };
 }
 
 export const TOOLS: Tool[] = [
@@ -137,7 +141,7 @@ export const TOOLS: Tool[] = [
   {
     name: "ciclo_perfil_atualizar", aliases: ["ciclo_salvar_perfil"],
     description: "Atualiza (patch, o mesmo do PATCH /api/profile) o perfil de treino da conta, para fazer os Primeiros passos conversando. Mande só o que o usuário disse. Campos: goal{id,statement,horizonWeeks 8|12|16}, subPriorities (até 3 IDs de subdivisão, em ordem; ex.: ombro_lat, biceps, triceps_longa), level 0-3, sex m|f|n (n = prefere não dizer), age, heightCm, weightKg, bodyType, daysUsual[seg..dom], daysTarget 1-7, minutes 20-180, weekStart seg..dom, hour, prefs{músculo:livre|maquina|cabo|tanto_faz}, pinned{músculo:idExercício}, avoid[idExercício], remembered[{exerciseId,kg,reps,confidence}], dynamics, diet{mode zero|leve|detalhado}, autonomy, tone, equipamentos[idAparelho] (o que tem sem academia; [] = só peso corporal). Valida tudo; qualquer erro recusa e nada é salvo. age abaixo de 18 trava a conta para revisão: confirme com a pessoa antes de mandar. O app mostra 'preenchido pelo Claude — confira'. `perfil` é obrigatório, menos em confirmar. Com eraErro nada é gravado: volta a prévia (errado, certo, quantas cópias; não dá para desfazer) com um token de 15 min; só com o sim chame de novo com confirmar:<token>.",
-    inputSchema: obj({ perfil: { type: "object", description: "Campos parciais do perfil (só os que mudam)." }, concluirPrimeirosPassos: { type: "boolean", description: "true quando já cobriu o essencial (objetivo, prioridades, rotina, corpo)." }, eraErro: { type: "array", maxItems: 3, items: { type: "string", enum: [...CAMPOS_ERRO] }, description: "SÓ os campos cujo valor anterior a pessoa disse estar errado (nascimento = a idade): o errado sai do histórico e, se for o mesmo, do cadastro. Sem informar, o histórico fica." }, confirmar: ST.confirmar, valorErrado: { type: "object", description: "Se o valor certo já tinha sido salvo antes: o valor que estava errado, por campo de eraErro (nascimento = a idade errada).", properties: { peso: { type: "number" }, altura: { type: "number" }, nascimento: { type: "integer" } }, additionalProperties: false } }),
+    inputSchema: obj({ perfil: { type: "object", description: "Campos parciais do perfil (só os que mudam)." }, de: { type: "object", description: "Para trocar weightKg, heightCm ou age já salvos: o valor de cada um como você leu. Sem isso, ou se o salvo mudou, o campo não é gravado e volta em conflitos." }, concluirPrimeirosPassos: { type: "boolean", description: "true quando já cobriu o essencial (objetivo, prioridades, rotina, corpo)." }, eraErro: { type: "array", maxItems: 3, items: { type: "string", enum: [...CAMPOS_ERRO] }, description: "SÓ os campos cujo valor anterior a pessoa disse estar errado (nascimento = a idade): o errado sai do histórico e, se for o mesmo, do cadastro. Sem informar, o histórico fica." }, confirmar: ST.confirmar, valorErrado: { type: "object", description: "Se o valor certo já tinha sido salvo antes: o valor que estava errado, por campo de eraErro (nascimento = a idade errada).", properties: { peso: { type: "number" }, altura: { type: "number" }, nascimento: { type: "integer" } }, additionalProperties: false } }),
     run: atualizarPerfil,
   },
   {

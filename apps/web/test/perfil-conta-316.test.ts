@@ -72,7 +72,7 @@ test("data pela metade: avisa ao sair do campo e o Salvar não envia nascimento:
   await digitar(nasc, "", false); await sair(nasc); await enviar(raiz);
   folha.todos().find((e) => e.localName === "button" && texto(e) === "Apagar só do cadastro")!.click();
   await tick(); await tick();
-  assert.deepEqual(chamadas.find((c) => c.method === "PATCH")?.body, { nascimento: null });
+  assert.deepEqual(chamadas.find((c) => c.method === "PATCH")?.body, { nascimento: null, de: { nascimento: ACC.nascimento } }); // #630 com o valor de onde partiu
 });
 
 test("recusa com o motivo certo: menor de 18 e mais de 110 anos", async () => {
@@ -98,7 +98,7 @@ test("nascimento antigo de menor não trava a correção de outro campo (#204)",
   const alt = campo(raiz, "pf-alt");
   alt.value = "172"; alt.dispatch("input"); await tick();
   await enviar(raiz);
-  assert.deepEqual(chamadas.find((c) => c.method === "PATCH")?.body, { alturaCm: 172 });
+  assert.deepEqual(chamadas.find((c) => c.method === "PATCH")?.body, { alturaCm: 172, de: { alturaCm: null } });
 });
 
 test("aviso de app no iPad (UA de Mac com toque): sem falar em iPhone", async () => {
