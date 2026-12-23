@@ -35,7 +35,8 @@ export type Resultado = { ok: true; view: EvolucaoView; alcoolEstimado: boolean 
 export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: string; ate?: string } = {}): Promise<Resultado> {
   const r0 = janelaEvolucao(periodo, today, custom);
   if (!r0.ok) return { ok: false, erro: r0.erro };
-  const semanaPronta = garantirSemana(); // #667 a meta por músculo é a da semana (nunca rejeita: sem semana, a tela sai sem meta)
+  // #667 a meta por músculo é a desta semana: só vale no período Semana, nunca contra semanas que já passaram (nunca rejeita: sem semana, sem meta)
+  const comMeta = periodo === "semana", semanaPronta = comMeta ? garantirSemana() : null;
   try {
     // 1ª rodada: o período e o anterior (em Tudo, os últimos 12 meses); a resposta diz quando foi o 1º registro
     const ja: Faixa[] = periodo === "tudo" ? [{ de: somaMeses(mesDe(today), -11), ate: mesDe(today) }] : consultasEvolucao(r0.j);
@@ -62,7 +63,7 @@ export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: strin
     return { ok: true, alcoolEstimado, view: evolucao(r1.j, rs, {
       hoje: today, agora: { date: today, hora: SERVER ? hora() : 23 }, prioridades: ctx.prioridades, diasMeta: ctx.diasMeta,
       objetivo: { bracoCm: ctx.meta.bracoCm, cinturaCm: ctx.meta.cinturaCm, pesoKg: ctx.meta.pesoKg }, metaProteina: ctx.dieta.protein, metaKcal: ctx.dieta.kcal,
-      metaSemanal: metasDaSemana(), nome: nomeExercicio,
+      metaSemanal: comMeta ? metasDaSemana() : undefined, nome: nomeExercicio,
     }) };
   } catch (e) {
     if (!ehFalhaDeConexao(e)) { // #506 exceção do app: não é falta de sinal. Só a classe e o ponto no código aparecem (nunca a mensagem).

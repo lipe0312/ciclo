@@ -223,7 +223,7 @@ export function Linha({ values, rotulos, rotulosLongos, nome, unit = "", casas =
 /** #424 Barra de 1ª e 2ª vez de UM músculo (separadas por 2 px de fundo), com a meta como marca. Vai dentro de um cartão; o total vem escrito por quem chama. */
 export function BarraDuasVezes({ primeira, segunda, meta, topo }: { primeira: number; segunda: number; meta: number; topo?: number }) {
   const atraso = useAtraso(), t = Math.max(1, meta, topo ?? 0, primeira + segunda), pc = (v: number) => Math.round((v / t) * 1000) / 10;
-  return <span class="gr-v-tri gr-v-um" style={`--meta:${pc(meta)}%`} aria-hidden="true">
+  return <span class={`gr-v-tri gr-v-um${meta > 0 ? "" : " sem-meta"}`} style={`--meta:${pc(meta)}%`} aria-hidden="true">
     <span class={`gr-v-s gr-x${segunda ? "" : " so"}`} style={`--p:${pc(primeira)}%;${atraso(0)}`} />
     {segunda > 0 && <span class="gr-v-s s2 gr-x" style={`--p:${pc(segunda)}%;--x:${pc(primeira)}%;${atraso(1)}`} />}</span>;
 }

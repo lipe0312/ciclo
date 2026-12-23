@@ -33,4 +33,4 @@ export function VazioGrafico({ titulo, convite, meta, acao }: {
 }
 
 /** A barra de um músculo sem séries na semana (lista de Por músculo): trilho pontilhado até a marca da meta, parado. Vai no lugar da BarraDuasVezes. */
-export const FaixaFantasma = () => <span class="gr-v-tri gr-v-um vz-faixa" style="--meta:100%" aria-hidden="true" />;
+export const FaixaFantasma = ({ semMeta }: { semMeta?: boolean }) => <span class={`gr-v-tri gr-v-um vz-faixa${semMeta ? " sem-meta" : ""}`} style="--meta:100%" aria-hidden="true" />;

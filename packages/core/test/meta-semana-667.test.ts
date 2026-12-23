@@ -2,10 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EQUIPMENT, MUSCLE_IDS, PESO_CORPORAL, applyDayAction, capDeSeries, comMeta, deloadTargets, focoDaSemana, fraseDaMeta, metaDaSemana, planWeek,
+  EQUIPMENT, MUSCLE_IDS, PESO_CORPORAL, applyDayAction, capDeSeries, comMeta, deloadTargets, empurrarTreinos, focoDaSemana, fraseDaMeta, metaDaSemana, planWeek,
   semanaComGerador, seriesDaSemana, weekDates, weekView, weeklyTargets,
 } from "../src/index.ts";
-import type { MetaSemana, MuscleId, Sets, WeekInput, WeekPlan } from "../src/index.ts";
+import type { DayAction, MetaSemana, MuscleId, Sets, WeekInput, WeekPlan } from "../src/index.ts";
 
 const MON = "2026-09-21", D = weekDates(MON);
 const ACADEMIA = EQUIPMENT.map((e) => e.id);
@@ -75,18 +75,84 @@ test("falta e folga: a meta fica igual (o dia que passou não vira dívida em do
   }
 });
 
-test("treino extra não aumenta a meta; edição manual e duração do dia também não mexem nela", () => {
+test("treino extra não aumenta a meta, nem depois de regenerar ou de trocar outro dia", () => {
   const inp0 = entrada(2, 60), p = nascer(inp0);
   const extra = applyDayAction(p, {}, { type: "extra", date: D[1] }, inp0);
-  const curto = applyDayAction(p, {}, { type: "gerar", date: D[3], opts: { minutes: 20 } }, inp0);
-  assert.ok("overrides" in extra && "overrides" in curto);
-  for (const overrides of [extra.overrides, curto.overrides]) assert.deepEqual(seguir({ ...inp0, overrides }, p).meta, p.meta);
-  const plan = { ...p.days[0].plan!, items: p.days[0].plan!.items.slice(0, 2) };
-  const editado = { ...inp0, fixed: { [D[0]]: { plan, source: "manual" as const } } };
-  assert.deepEqual(seguir(editado, p).meta, p.meta);
-  // regenerar com um extra marcado: o extra continua sem subir a meta
-  const ex = { ...inp0, overrides: extra.overrides };
-  assert.ok(soma(comMeta(ex, planWeek(ex), p, { refazer: true }).meta!.series) <= 2 * capDeSeries(60));
+  assert.ok("overrides" in extra);
+  const ex = { ...inp0, overrides: extra.overrides }, q = seguir(ex, p);
+  assert.deepEqual(q.meta, p.meta);
+  for (const mudou of ["conteudo", "rotina"] as const) assert.ok(soma(comMeta(ex, planWeek({ ...ex, prev: q }), q, { mudou }).meta!.series) <= soma(p.meta!.series), mudou);
+});
+
+// ---------- trocar o conteúdo refaz a meta: quem cumpre a semana nova chega a 100% ----------
+const IDS = (p: WeekPlan, i: number) => p.days[i].plan!;
+/** A IA (ou a pessoa) salva no dia um treino só de bíceps e tríceps, do mesmo tamanho. */
+const salvo = (p: WeekPlan, i: number, source: "claude" | "manual") => {
+  const plan = IDS(p, i), itens = plan.items.slice(0, 2).map((it, k) => ({ ...it, exerciseId: ["Incline_Dumbbell_Curl", "Cable_Rope_Overhead_Triceps_Extension"][k], muscle: (["biceps", "triceps"] as const)[k], sets: 6 }));
+  return { [D[i]]: { plan: { ...plan, items: itens }, source } };
+};
+const ACOES: Record<string, (inp: WeekInput, p: WeekPlan) => Partial<WeekInput>> = {
+  outro: (inp, p) => over(inp, p, { type: "outro", date: D[3], geracao: { estilo: "livre" } }),
+  "outro, mais leve": (inp, p) => over(inp, p, { type: "outro", date: D[3], geracao: { leve: true } }),
+  "gerar com foco": (inp, p) => over(inp, p, { type: "gerar", date: D[3], opts: { focus: ["biceps"] } }),
+  "gerar mais curto": (inp, p) => over(inp, p, { type: "gerar", date: D[3], opts: { minutes: 20 } }),
+  "gerar num dia livre": (inp, p) => over(inp, p, { type: "gerar", date: D[5], opts: {} }),
+  mover: (inp, p) => over(inp, p, { type: "mover", date: D[3], to: D[4] }),
+  trocar: (inp, p) => over(inp, p, { type: "trocar", date: D[3], to: D[5] }),
+  empurrar: (inp, p) => { const e = empurrarTreinos(inp, p); assert.ok("plan" in e); return { overrides: e.overrides, fixed: e.fixed }; },
+  "treino salvo pela IA": (_i, p) => ({ fixed: salvo(p, 3, "claude") }),
+  "treino editado à mão": (_i, p) => ({ fixed: salvo(p, 3, "manual") }),
+};
+function over(inp: WeekInput, p: WeekPlan, a: DayAction): Partial<WeekInput> { const r = applyDayAction(p, inp.overrides ?? {}, a, inp); assert.ok("overrides" in r, JSON.stringify(r)); return { overrides: r.overrides }; }
+const CASOS: [number, 0 | 1, MuscleId[]][] = [[60, 1, ["ombro"]], [45, 1, ["ombro"]], [60, 0, []], [90, 1, ["biceps", "quad"]]];
+for (const [nome, acao] of Object.entries(ACOES)) test(`${nome}: a meta acompanha a semana nova e cumprir tudo dá 100%`, () => {
+  for (const [min, nivel, prios] of CASOS) {
+    const inp0 = entrada(2, min, { nivel, prios }), p = comMeta(inp0, gerar(inp0, nivel)), onde = `${nome} ${min}min`;
+    const inp = { ...inp0, ...acao(inp0, p) }, q = comMeta(inp, planWeek({ ...inp, prev: p }), p, { mudou: "conteudo" }), meta = q.meta!.series;
+    assert.equal(pct(cumprir(q), meta), 100, onde);
+    assert.equal(weekView(inp, q).closePct, 100, onde);
+    for (const m of MUSCLE_IDS) assert.ok(meta[m] <= inp.targets[m], `${onde} ${m} passou do alvo`);
+    assert.ok(soma(meta) > 0 && soma(meta) <= Math.max(soma(p.meta!.series), nome.startsWith("gerar com") || nome === "outro" ? 2 * capDeSeries(min) : 0), `${onde}: dia a mais não sobe a meta`);
+    // com a segunda já feita, o que foi feito não sai da conta e o progresso não vira zero
+    const f0 = { ...inp0, today: D[1], sets: cumprir(p, (d) => d === D[0]) }, f = { ...f0, ...acao(f0, p) };
+    const qf = comMeta(f, planWeek({ ...f, prev: p }), p, { mudou: "conteudo" });
+    for (const m of MUSCLE_IDS) assert.ok(qf.meta!.series[m] >= Math.min(f.targets[m], feitas(f.sets)[m] ?? 0), `${onde} ${m}: o feito saiu da conta`);
+    assert.equal(pct({ ...cumprir(qf, (d) => d > D[0]), ...f.sets }, qf.meta!.series), 100, `${onde}, com a segunda feita`);
+  }
+});
+
+test("trocas em sequência: sem falta, cumprir a semana dá sempre 100% e a meta cabe nos treinos dela", () => {
+  let s = 11; const r = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const nomes = Object.keys(ACOES).filter((n) => !/salvo|editado|empurrar/.test(n));
+  for (let k = 0; k < 120; k++) {
+    const dias = 2 + Math.floor(r() * 3), min = [30, 45, 60][Math.floor(r() * 3)];
+    let inp = entrada(dias, min, { nivel: 1, prios: ["ombro"] }), p = comMeta(inp, gerar(inp, 1));
+    const feito: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const nome = nomes[Math.floor(r() * nomes.length)];
+      let x: Partial<WeekInput>;
+      try { x = ACOES[nome](inp, p); } catch { continue; } // ação que não vale para o dia de agora (ex.: mover uma folga)
+      feito.push(nome); inp = { ...inp, ...x }; p = comMeta(inp, planWeek({ ...inp, prev: p }), p, { mudou: "conteudo" });
+      const meta = p.meta!.series, onde = `${dias}d ${min}min ${feito.join(" > ")}`;
+      assert.equal(pct(cumprir(p), meta), 100, onde);
+      const pede = feitas(cumprir(p));
+      for (const m of MUSCLE_IDS) assert.ok(meta[m] >= 0 && meta[m] <= Math.min(inp.targets[m], pede[m] ?? 0), `${onde} ${m}: meta ${meta[m]}, semana ${pede[m] ?? 0}`);
+    }
+  }
+});
+
+test("a falta continua contando depois de trocar um dia, sem ser cobrada em dobro", () => {
+  const inp0 = entrada(2, 60, { nivel: 1, prios: ["ombro"] }), p = comMeta(inp0, gerar(inp0, 1)), total = soma(p.meta!.series);
+  const falta = { ...inp0, today: D[1], attendance: { [D[0]]: "nao_fui" as const } }, q = seguir(falta, p);
+  const outro = { ...falta, ...ACOES.outro(falta, q) }, r = comMeta(outro, planWeek({ ...outro, prev: q }), q, { mudou: "conteudo" });
+  assert.ok(soma(r.meta!.series) <= total && soma(r.meta!.series) >= total - 4, `${total} → ${soma(r.meta!.series)}`);
+  assert.ok(pct(cumprir(r, (d) => d > D[0]), r.meta!.series)! < 70);
+  // folga num dia e depois gerar de novo nele: volta à mesma meta, não soma as duas
+  const fg = { ...inp0, ...over(inp0, p, { type: "folga", date: D[3] }) }, s1 = seguir(fg, p);
+  const volta = { ...fg, ...over(fg, s1, { type: "gerar", date: D[3], opts: {} }) }, s2 = comMeta(volta, planWeek({ ...volta, prev: s1 }), s1, { mudou: "conteudo" });
+  assert.equal(soma(s1.meta!.series), total);
+  assert.ok(soma(s2.meta!.series) <= total, `${soma(s2.meta!.series)}`);
+  assert.equal(pct(cumprir(s2), s2.meta!.series), 100);
 });
 
 test("deload: a meta segue o alvo menor da semana e continua fechando em 100%", () => {
@@ -103,20 +169,24 @@ test("dias já passados: na 1ª semana da pessoa a meta começa no dia em que el
   assert.equal(pct(cumprir(novo, (d) => d >= D[2]), novo.meta!.series), 100, "cumprir só a quinta fecha a semana");
   assert.ok(soma(antigo.meta!.series) > soma(novo.meta!.series));
   // regenerar depois não faz o dia de antes virar falta
-  assert.equal(comMeta({ ...inp, today: D[3] }, plan, novo, { refazer: true }).meta!.desde, D[2]);
+  assert.equal(comMeta({ ...inp, today: D[3] }, plan, novo, { mudou: "rotina" }).meta!.desde, D[2]);
   // chegou depois do último treino: vale a meta da rotina, nunca zero
   const dom = entrada(2, 60, {}, { today: D[6] });
-  assert.ok(soma(comMeta(dom, gerar(dom), null, { primeira: true }).meta!.series) > 0);
+  const domP = comMeta(dom, gerar(dom), null, { primeira: true });
+  assert.ok(soma(domP.meta!.series) > 0);
+  // e, se gera um treino no próprio domingo, a meta passa a ser esse treino
+  const g = { ...dom, ...over(dom, domP, { type: "gerar", date: D[6], opts: {} }) }, dg = comMeta(g, planWeek({ ...g, prev: domP }), domP, { mudou: "conteudo" });
+  assert.equal(pct(cumprir(dg, (d) => d === D[6]), dg.meta!.series), 100);
 });
 
 test("regenerar: falta continua contando, rotina nova refaz a meta e o que foi feito nunca sai da conta", () => {
   const inp0 = entrada(4, 60), p = nascer(inp0);
   const inp = { ...inp0, today: D[2], sets: cumprir(p, (d) => d === D[0]) }; // fez seg, perdeu ter
-  const r = comMeta(inp, planWeek({ ...inp, prev: p }), p, { refazer: true });
+  const r = comMeta(inp, planWeek({ ...inp, prev: p }), p, { mudou: "rotina" });
   assert.ok(soma(r.meta!.series) > soma(feitas(inp.sets)) + capDeSeries(60), "a terça perdida segue na meta");
   assert.ok(weekView(inp, r).closePct < 100);
   const menos = { ...inp, profile: { ...inp.profile, daysUsual: ["seg", "sex"], daysTarget: 2 } };
-  const m = comMeta(menos, planWeek({ ...menos, prev: p }), p, { refazer: true }).meta!;
+  const m = comMeta(menos, planWeek({ ...menos, prev: p }), p, { mudou: "rotina" }).meta!;
   assert.ok(soma(m.series) < soma(p.meta!.series), "menos dias, meta menor");
   for (const k of MUSCLE_IDS) assert.ok(m.series[k] >= Math.min(inp.targets[k], feitas(inp.sets)[k] ?? 0), k);
 });

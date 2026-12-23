@@ -53,6 +53,8 @@ export interface EstadoContexto {
   semana?: {
     inicio: string; diasRestantes?: number | null; minutos?: number | null;
     alvo: Partial<Record<MuscleId, number>>; feito: Partial<Record<MuscleId, number>>; freq: Partial<Record<MuscleId, number>>;
+    /** #667 a meta que a pessoa vê (o que cabe na semana dela); sem ela, só o alvo recomendado */
+    meta?: Partial<Record<MuscleId, number>> | null;
     presenca?: { fui: number; meta: number }; checkins?: number;
   };
   comida?: { registros: FoodEntry[]; metas: { kcal: number; protein: number } };
@@ -105,8 +107,8 @@ const hasEx = (id: unknown): id is string => typeof id === "string" && Object.pr
 const medidaInfo = (id: string) => { const e = EXERCISE_BY_ID[id]; return e.medida ? { medida: e.medida, ...(e.medidaPadrao ? { medidaPadrao: e.medidaPadrao } : {}) } : {}; };
 
 const volumeLinha = (s: NonNullable<EstadoContexto["semana"]>) => Object.fromEntries(MUSCLE_IDS.map((m) => {
-  const alvo = nn(s.alvo[m]), feito = nn(s.feito[m]);
-  return [m, `${feito}/${alvo} · ${nn(s.freq[m])}× · falta ${Math.max(0, alvo - feito)}`];
+  // #667 os dois rotulados: a meta (cabe na semana, é o que a pessoa vê) e o alvo recomendado (orienta quem monta o treino)
+  return [m, `feito ${nn(s.feito[m])} · ${s.meta ? `meta ${nn(s.meta[m])} · ` : ""}alvo ${nn(s.alvo[m])} · ${nn(s.freq[m])}×`];
 })) as Record<MuscleId, string>;
 
 function fatiaTroca(e: EstadoContexto, comDor: boolean): Record<string, unknown> {

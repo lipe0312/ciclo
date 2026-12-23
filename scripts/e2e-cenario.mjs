@@ -1733,18 +1733,37 @@ async function evolucao(c) {
     await vista(c, ".evo-vis", "Músculos");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 8000), "o Seg não voltou aos Músculos");
   }, c);
-  await passo("Por músculo: lista com 1ª e 2ª vez, Ver no mapa ↔ Ver em lista, detalhe com cartões e tabela, e voltar para Evolução", async () => {
-    await vista(c, ".evo-vis", "Músculos");
+  await passo("#667 Por músculo: em 3 meses, lista sem meta e mapa pelo recomendado; na Semana, a meta; Ver no mapa ↔ Ver em lista", async () => {
+    await abrirNoCenario(c, "evolucao/musculo");
     ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), `sem linhas de músculo: ${(await c.texto()).replace(/\s+/g, " ").slice(150, 600)}`);
     const l = await c.ev("(() => { const r = document.querySelector('.mu-lin').getBoundingClientRect(); return { h: Math.round(r.height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, t: document.querySelector('.mu-lin').innerText.replace(/\\s+/g, ' ') }; })()");
     ok(l.h >= 44 && l.sw <= l.cw, `linha ${l.h}px, rolagem lateral ${l.sw} > ${l.cw}`);
-    ok(/\d+ de \d+ séries/.test(l.t), `linha sem total e meta: ${l.t}`);
+    ok(/\d+ séries/.test(l.t) && !/\d+ de \d+|meta/.test(l.t), `3 meses: linha sem total ou com a meta desta semana: ${l.t}`);
     await c.clicar("Ver no mapa");
     ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2 && !document.querySelector('.mu-lin')", 4000), "o mapa não trocou a lista por Frente e Costas lado a lado");
     ok((await c.ev("document.querySelectorAll('.mu-leg li').length")) === 4, "a legenda do mapa não tem 4 degraus");
     ok(await c.ev("(() => { const [a, b] = [...document.querySelectorAll('svg.mu-mapa')].map((s) => s.getBoundingClientRect()); return Math.abs(a.top - b.top) < 4 && b.left > a.right - 2 && !document.querySelector('.mu-mapa-c .linha'); })()"), "Frente e Costas não estão lado a lado, ou a lista dos músculos se repete no mapa");
+    const mapa = "document.querySelector('.mu-mapa-c').innerText + [...document.querySelectorAll('svg.mu-mapa')].map((s) => s.getAttribute('aria-label')).join(' ')";
+    const rec = await c.ev(mapa);
+    ok(/contra o recomendado para você hoje/.test(rec) && !/meta(?!de)/.test(rec), `3 meses: o mapa não diz que a referência é o recomendado: ${rec.slice(0, 260)}`);
+    ok(await c.ev("document.querySelectorAll('svg.mu-mapa .cp-d1, svg.mu-mapa .cp-d2, svg.mu-mapa .cp-d3').length > 0"), "3 meses: nenhum músculo pintado no mapa");
+    // #528 abrir um músculo estando no mapa e voltar leva de volta ao mapa
+    await c.ev("location.hash = '#evolucao/musculo/ombro'");
+    ok(await c.esperar("location.hash === '#evolucao/musculo/ombro' && document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), "o detalhe não abriu a partir do mapa");
+    await c.ev("document.querySelector('.voltar').click()");
+    ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2 && !document.querySelector('.mu-lin')", 5000), "voltar do detalhe não devolveu ao mapa");
+    // na Semana (o mapa escolhido continua) a referência é a meta, e a lista diz "N de N séries"
+    await c.ev("location.hash = '#evolucao/musculo?p=semana'");
+    ok(await c.esperar("/^Semana/.test(document.querySelector('.mu-k')?.textContent ?? '') && document.querySelectorAll('svg.mu-mapa').length === 2", 8000), "a Semana não abriu no mapa");
+    const sem = await c.ev(mapa);
+    ok(/meta batida/.test(sem) && !/recomendado/.test(sem), `Semana: o mapa não usa a meta: ${sem.slice(0, 260)}`);
     await c.clicar("Ver em lista");
     ok(await c.esperar("!!document.querySelector('.mu-lin')", 4000), "a lista não voltou");
+    ok(await c.ev("[...document.querySelectorAll('.mu-lin')].some((x) => /\\d+ de \\d+ séries/.test(x.innerText))"), "Semana: nenhuma linha com total e meta");
+  }, c);
+  await passo("Por músculo: detalhe com cartões e tabela, e voltar para Evolução", async () => {
+    await abrirNoCenario(c, "evolucao/musculo");
+    ok(await c.esperar("document.querySelectorAll('.mu-lin').length >= 1", 12000), "sem linhas de músculo");
     // cada músculo da lista abre o detalhe; ao menos um traz TODOS os cartões: séries, e1RM, carga e o último treino série a série (visíveis, com números)
     const hrefs = await c.ev("[...document.querySelectorAll('.mu-lin a.linha')].map((a) => a.getAttribute('href'))");
     ok(hrefs.length >= 1, "sem links de detalhe");
@@ -1776,13 +1795,6 @@ async function evolucao(c) {
     ok(await c.esperar("!!document.querySelector('.mu-detalhe .mu-exc table.gr-tab tbody tr') && !!document.querySelector('.mu-detalhe .mu-exc .gr-pa .gr-pa-s')", 3000), "o botão tabela do cartão do exercício não trocou o gráfico pela tabela (ou as barras sumiram)");
     await c.ev("document.querySelector('.voltar').click()");
     ok(await c.esperar("location.hash === '#evolucao/musculo' && !!document.querySelector('.mu-lin')", 5000), `o voltar não levou à lista: ${await c.hash()}`);
-    // #528 abrir um músculo estando no mapa e voltar leva de volta ao mapa
-    await c.clicar("Ver no mapa");
-    ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2", 4000), "o mapa não abriu");
-    await c.ev(`location.hash = ${JSON.stringify(completo.h)}`);
-    ok(await c.esperar("document.querySelectorAll('.mu-detalhe .gr-card').length >= 1", 8000), "o detalhe não abriu a partir do mapa");
-    await c.ev("document.querySelector('.voltar').click()");
-    ok(await c.esperar("document.querySelectorAll('svg.mu-mapa').length === 2 && !document.querySelector('.mu-lin')", 5000), "voltar do detalhe não devolveu ao mapa");
   }, c);
 }
 

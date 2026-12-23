@@ -111,13 +111,20 @@ test("contexto trocar/dor: 3 alternativas do catálogo, com aparelho disponível
   assert.deepEqual(d.dores, [{ regiao: "ombro_e", intensidade: 3 }]);
 });
 
-test("contexto tempo/gerar: volume da semana por músculo (feito/alvo, falta, 2×) e dia com minutos", () => {
+test("contexto tempo/gerar: volume da semana por músculo (feito, meta, alvo recomendado, 2×) e dia com minutos", () => {
   const f = contexto("tempo", estado()) as any;
   assert.deepEqual(f.dia, { data: D, minutos: 45, diasRestantes: 3 });
-  assert.equal(f.volume.ombro, "6/12 · 1× · falta 6");
-  assert.equal(f.volume.peito, "10/12 · 2× · falta 2");
-  assert.equal(f.volume.quad, "0/12 · 0× · falta 12");
+  assert.equal(f.volume.ombro, "feito 6 · alvo 12 · 1×");
+  assert.equal(f.volume.peito, "feito 10 · alvo 12 · 2×");
+  assert.equal(f.volume.quad, "feito 0 · alvo 12 · 0×");
   assert.deepEqual(Object.keys(f.volume), MUSCLE_IDS);
+  // #667 com a meta: os dois rotulados, e meta batida não esconde que o recomendado é maior
+  const e = estado();
+  e.semana!.meta = { ombro: 6 };
+  const g = contexto("gerar", e) as any;
+  assert.equal(g.volume.ombro, "feito 6 · meta 6 · alvo 12 · 1×");
+  assert.equal(g.volume.quad, "feito 0 · meta 0 · alvo 12 · 0×");
+  for (const p of ["tempo", "gerar", "revisao"] as const) assert.ok(estimarTokens(JSON.stringify(contexto(p, e))) <= TETO_TOKENS[p]);
 });
 
 test("contexto comida/recap: médias da semana, hoje, metas e refeições faltando; texto do registro nunca entra", () => {
@@ -134,7 +141,7 @@ test("contexto comida/recap: médias da semana, hoje, metas e refeições faltan
 
 test("contexto revisão: séries vs alvo, cargas-chave das prioridades, aderência e cintura/braço", () => {
   const f = contexto("revisao", estado()) as any;
-  assert.equal(f.volume.ombro, "6/12 · 1× · falta 6");
+  assert.equal(f.volume.ombro, "feito 6 · alvo 12 · 1×");
   assert.deepEqual(f.aderencia, { presenca: "2/4", checkins: "5/7", proteina: "4/4" });
   assert.deepEqual(f.medidas, { bracoCm: 33.6, bracoDelta4sem: 0.6, cinturaCm: 80.4, cinturaDelta4sem: 0.4 });
   assert.ok(f.cargas.length >= 1 && f.cargas.length <= 6);

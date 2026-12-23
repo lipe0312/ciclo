@@ -62,7 +62,7 @@ export default function TreinoResumo({ route }: { route: Route }) {
 }
 
 function VolumeBloco({ view, ini, semanas }: { view: C.HomeView; ini: number; semanas: string[] }) {
-  const t = metasDaSemana(); // #667 a mesma meta da Hoje e da Semana
+  const t = metasDaSemana(); // #667 a mesma meta da Hoje e da Semana; vale só para esta semana, então não risca as semanas passadas
   const pri = S.profile.priorities as string[];
   // prioritários primeiro, na ordem em que a pessoa os escolheu
   const ms = C.MUSCLE_IDS.filter((m) => view.series.volume[m]).sort((a, b) => (pri.indexOf(a) + 1 || 99) - (pri.indexOf(b) + 1 || 99));
@@ -86,7 +86,7 @@ function VolumeBloco({ view, ini, semanas }: { view: C.HomeView; ini: number; se
       return <CartaoGrafico key={m} titulo={mName(m)} valor={`${atual} séries`} sub={<>esta semana{meta(m) > 0 && <> de {meta(m)}</>} · média {fmt(media(vs), 1)}</>} nome={`as séries de ${mName(m)}`} ordem={k + 1}
         tabela={{ legenda: `${mName(m)}, séries por semana`, colunas: ["Semana", "Séries"], linhas: vs.map((x, i) => [`semana de ${rot[i]}`, `${x}`]) }}
         depois={k === ms.length - 1 ? <Ctas ctas={ctas} /> : null}>
-        <Colunas values={vs} rotulos={rot} rotulosLongos={rot.map((r) => `semana de ${r}`)} nome={`${mName(m)}, séries por semana`} unit=" séries" meta={meta(m) || undefined} metaTxt={`meta de ${meta(m)} séries por semana`} atual atualTxt="semana em andamento" />
+        <Colunas values={vs} rotulos={rot} rotulosLongos={rot.map((r) => `semana de ${r}`)} nome={`${mName(m)}, séries por semana`} unit=" séries" atual atualTxt="semana em andamento" />
       </CartaoGrafico>;
     })}
   </>;

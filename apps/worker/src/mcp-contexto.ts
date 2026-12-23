@@ -64,7 +64,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     precisa.comida ? consultaAlcool(env, uid, monday, addDays(monday, 6)).all().then(diasAlcool) : Promise.resolve(null),
     precisa.revisao ? pumpDoPeriodo(env, uid, pp.de, pp.ate) : Promise.resolve(null), // #279/#341 pump da semana (seg–dom) em rótulos, igual ao ciclo_estado
     precisa.refeicao ? refeicoesDaConta(env, uid, d) : Promise.resolve(null), // #577
-    precisa.semana && !precisa.treino ? metaDaSemanaDe(env, uid, d, today) : Promise.resolve(null), // #667 a mesma meta que a pessoa vê (trocar e dor não usam o volume)
+    precisa.semana && !precisa.treino ? metaDaSemanaDe(env, uid, d) : Promise.resolve(null), // #667 a meta que a pessoa vê, só leitura (trocar e dor não usam o volume)
   ]);
 
   const wanted = gymId ?? plan?.gymId ?? (profile.dayGym as Record<string, string> | undefined)?.[DOW[new Date(d + "T12:00:00Z").getUTCDay()]];
@@ -74,7 +74,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
   const metaPadrao = pedido === "refeicao" ? DEFAULT_PROFILE.diet : { kcal: 0, protein: 0 }; // #577 sem meta no perfil, a mesma da tela
   const dores = (week?.pains ?? []).map((p) => ({ region: p.region, intensity: p.intensity }));
   const nivel = ([0, 1, 2, 3].includes(profile.level) ? profile.level : 1) as 0 | 1 | 2 | 3;
-  const meta = metaSemana ?? weeklyTargets(nivel, profile.priorities); // semana sem versão guardada: o recomendado
+  const alvo = weeklyTargets(nivel, profile.priorities); // o recomendado: orienta quem monta o treino
   const e: EstadoContexto = {
     data: d, perfil: profile,
     dia: dia ? { nome: dia.name, itens: (dia.items ?? []).map((i) => ({ exerciseId: String(i.exerciseId), sets: Number(i.sets) || 0 })) } : null,
@@ -82,7 +82,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     dores,
     semana: week ? {
       inicio: monday, diasRestantes, minutos: minutos ?? profile.minutes,
-      alvo: meta, feito: week.done, freq: week.freq,
+      alvo, meta: metaSemana, feito: week.done, freq: week.freq,
       // #199 dias treinados = sessões ∪ "fui", a mesma conta de Hoje e da Evolução
       presenca: { fui: diasTreinados(week.sessions.map((s) => s.date), week.attendance as { date: string; status: string }[]).size, meta: profile.daysTarget },
       checkins: week.checkins.length,
@@ -91,7 +91,7 @@ export async function ciclo_contexto(a: Args, env: Env, uid: string, today: stri
     series: series?.results.filter((r) => MUSCLE_IDS.includes(r.muscle)).map((r) => ({ date: r.date, exerciseId: r.exercise_id, muscle: r.muscle, kg: r.kg ?? 0, reps: r.reps ?? 0 })),
     medidas: medidas?.results.map((m) => ({ date: m.date, armCm: m.arm_cm, waistCm: m.waist_cm })),
     historico: hist ? resumoHistorico({
-      hoje: d, alvo: meta, prioridades: profile.priorities,
+      hoje: d, alvo, prioridades: profile.priorities,
       series: (hist[0].results as { date: string; ex: string; muscle: MuscleId; kg: number | null; reps: number | null }[]).filter((r) => MUSCLE_IDS.includes(r.muscle))
         .map((r) => ({ date: r.date, exerciseId: r.ex, muscle: r.muscle, kg: r.kg, reps: r.reps })),
       sempre: (profile.pinned ?? {}) as Partial<Record<MuscleId, string>>, nunca: Array.isArray(profile.avoid) ? profile.avoid : [],

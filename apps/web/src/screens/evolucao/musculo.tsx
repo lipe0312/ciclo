@@ -8,7 +8,7 @@ import type { ComponentChildren } from "preact";
 import { degrauMapa, musculoDaRegiao, parearSeries, recordesPorSemana, regioesDoMusculo, tendenciaComBase, tendenciaE1rm, ultimosTreinos } from "@ciclo/core/evolucao-musculo";
 import type { TendenciaE1rm, TreinoMusculo } from "@ciclo/core/evolucao-musculo";
 import type { EvolucaoView, MusculoEvo } from "@ciclo/core/evolucao";
-import { C, S } from "../../lib/store/index.ts";
+import { C, S, calc } from "../../lib/store/index.ts";
 import { EXB, lugarAtual, mName, nomeLugar } from "../../lib/store/regras.ts";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
@@ -45,6 +45,8 @@ function DicaTend({ l }: { l: MusculoEvo }) {
 let modoEscolhido: "lista" | "mapa" = "lista";
 export default function Musculos({ id, v, cab, notas, filtrosDetalhe, periodo, rotaMusculo }: { id: string | undefined; v: EvolucaoView; cab: ComponentChildren; notas: ComponentChildren; filtrosDetalhe: ComponentChildren; periodo: string; rotaMusculo: (m: string) => string }) {
   const [modo, setModo0] = useState<"lista" | "mapa">(modoEscolhido);
+  const temMeta = v.musculos.linhas.some((l) => l.meta > 0); // #667 só a Semana tem meta
+  const topo = Math.max(...v.musculos.linhas.map((l) => l.primeira + l.segunda)); // sem meta, as barras se comparam entre si
   const setModo = (m: "lista" | "mapa") => { modoEscolhido = m; setModo0(m); };
   const j = v.janela, linhas = v.musculos.linhas;
   const kicker = <p class="kicker mu-k num">{periodo} · {faixa(j.inicio, j.ate)} · séries {GRUPO_NM[j.grupo]}</p>;
@@ -59,17 +61,17 @@ export default function Musculos({ id, v, cab, notas, filtrosDetalhe, periodo, r
       {kicker}
       <div class="mu-barra">
         <Botao onClick={() => setModo(modo === "lista" ? "mapa" : "lista")} aria-pressed={modo === "mapa"}><Icon id={modo === "lista" ? "body" : "grid"} />{modo === "lista" ? "Ver no mapa" : "Ver em lista"}</Botao>
-        {modo === "lista" && <p class="gr-leg tiny" aria-label="Legenda"><span><i class="gr-lg s1" aria-hidden="true" />1ª vez</span><span><i class="gr-lg s2" aria-hidden="true" />2ª vez</span><span><i class="gr-lg meta" aria-hidden="true" />meta</span></p>}
+        {modo === "lista" && <p class="gr-leg tiny" aria-label="Legenda"><span><i class="gr-lg s1" aria-hidden="true" />1ª vez</span><span><i class="gr-lg s2" aria-hidden="true" />2ª vez</span>{temMeta && <span><i class="gr-lg meta" aria-hidden="true" />meta</span>}</p>}
       </div>
       {modo === "lista"
         ? <ul class="mu-lista">{linhas.map((l) => <li key={l.muscle}><Cartao cls={`mu-lin${l.muscle === sel.muscle ? " atual" : ""}`}>
           <LinhaLista alta href={rotaMusculo(l.muscle)} atual={l.muscle === aberto} titulo={mName(l.muscle)} sub={<span class="num">{resumoTxt(l)}</span>}
             valor={l.e1rm[0] && l.total > 0 ? <span class="mu-spark"><Sparkline values={l.e1rm[0].s.baldes.slice(-12)} label={`e1RM de ${nomeExercicio(l.e1rm[0].exerciseId)}`} unit=" kg" /></span> : undefined}>
-            {l.total > 0 ? <BarraDuasVezes primeira={l.primeira} segunda={l.segunda} meta={l.meta} /> : <FaixaFantasma />}
+            {l.total > 0 ? <BarraDuasVezes primeira={l.primeira} segunda={l.segunda} meta={l.meta} topo={temMeta ? undefined : topo} /> : <FaixaFantasma semMeta={!temMeta} />}
             {mediaTxt(l) && <p class="tiny sub num mu-media">{mediaTxt(l)}</p>}
             <DicaTend l={l} />
           </LinhaLista></Cartao></li>)}</ul>
-        : <Mapa linhas={linhas} rotaMusculo={rotaMusculo} />}
+        : <Mapa linhas={linhas} temMeta={temMeta} rotaMusculo={rotaMusculo} />}
     </section>
     <section class={`mu-detalhe${aberto ? " aberto" : ""}`} aria-label={`Detalhe: ${mName(sel.muscle)}`}><Detalhe key={sel.muscle} v={v} l={sel} periodo={periodo} filtros={filtrosDetalhe} /></section>
   </div>;
@@ -77,18 +79,21 @@ export default function Musculos({ id, v, cab, notas, filtrosDetalhe, periodo, r
 
 // ---------- Ver no mapa ----------
 const DEGRAUS = ["sem séries", "até metade da meta", "mais da metade", "meta batida"];
+const DEGRAUS_REC = ["sem séries", "até metade do recomendado", "mais da metade", "no recomendado"];
 /** Frente e Costas lado a lado (uma figura por lado, cada uma com o próprio toque); a lista completa é o "Ver em lista" (a cor não é o único sinal: cada músculo tem nome e valor lá).
- *  #610 A cor é a média semanal do período contra a meta semanal (a mesma conta da barra da lista). */
-function Mapa({ linhas, rotaMusculo }: { linhas: MusculoEvo[]; rotaMusculo: (m: string) => string }) {
+ *  #610 A cor é a média semanal do período contra a meta semanal (a mesma conta da barra da lista).
+ *  #667 Sem meta (períodos com semanas passadas), a referência é o alvo recomendado de hoje, escrito assim: não diz se a meta de então foi batida. */
+function Mapa({ linhas, temMeta, rotaMusculo }: { linhas: MusculoEvo[]; temMeta: boolean; rotaMusculo: (m: string) => string }) {
   const dor: Record<string, number> = {};
-  for (const l of linhas) { const d = degrauMapa(l.mediaSemanal ?? 0, l.meta); if (d) for (const id of regioesDoMusculo(l.muscle as M)) dor[id] = d; }
+  const rec = temMeta ? null : C.weeklyTargets(calc().level, S.profile.priorities), degraus = rec ? DEGRAUS_REC : DEGRAUS;
+  for (const l of linhas) { const d = degrauMapa(l.mediaSemanal ?? 0, rec ? rec[l.muscle as M] : l.meta); if (d) for (const id of regioesDoMusculo(l.muscle as M)) dor[id] = d; }
   const abrir = (ids: string[]) => { const m = ids.map(musculoDaRegiao).find((x): x is M => !!x && linhas.some((l) => l.muscle === x)); if (m) go(rotaMusculo(m)); };
-  const rotulo = (lado: string) => `Corpo, ${lado}, pintado pela média semanal de séries do período contra a meta; toque num músculo para abrir. Ver em lista escreve cada valor`;
+  const rotulo = (lado: string) => `Corpo, ${lado}, pintado pela média semanal de séries do período contra ${rec ? "o recomendado para você hoje" : "a meta"}; toque num músculo para abrir. Ver em lista escreve cada valor`;
   return <Cartao cls="mu-mapa-c">
     <div class="mu-mapa-figs">{(["frente", "costas"] as VistaFig[]).map((lado) =>
-      <CorpoEsporo key={lado} vistas={[lado]} dor={dor} legenda cls="mu-mapa" nivel={(d) => DEGRAUS[d]} rotulo={rotulo(lado)} onEscolha={(e) => abrir(e.tipo === "um" ? [e.id] : e.tipo === "seletor" ? e.ids : [])} />)}</div>
-    <div class="mu-leg-l"><span>média de séries por semana no período, de pouco a na meta:</span>
-      <ul class="mu-leg" aria-label="Legenda do mapa">{DEGRAUS.map((t, i) => <li key={t}><i class={`mu-sw d${i}`} aria-hidden="true" /><span>{t}</span></li>)}</ul></div>
+      <CorpoEsporo key={lado} vistas={[lado]} dor={dor} legenda cls="mu-mapa" nivel={(d) => degraus[d]} rotulo={rotulo(lado)} onEscolha={(e) => abrir(e.tipo === "um" ? [e.id] : e.tipo === "seletor" ? e.ids : [])} />)}</div>
+    <div class="mu-leg-l"><span>{rec ? "média de séries por semana no período, contra o recomendado para você hoje:" : "média de séries por semana no período, de pouco a na meta:"}</span>
+      <ul class="mu-leg" aria-label="Legenda do mapa">{degraus.map((t, i) => <li key={t}><i class={`mu-sw d${i}`} aria-hidden="true" /><span>{t}</span></li>)}</ul></div>
     <p class="sub small mu-dica"><Icon id="info" />Toque num músculo para abrir a evolução dele.</p>
   </Cartao>;
 }
