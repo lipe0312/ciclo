@@ -123,7 +123,7 @@ for (const [nome, acao] of Object.entries(ACOES)) test(`${nome}: a meta acompanh
 });
 
 test("trocas em sequência: sem falta, cumprir a semana dá sempre 100% e a meta cabe nos treinos dela", () => {
-  let s = 11; const r = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  let s = 11; const r = () => (s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 2147483648;
   const nomes = Object.keys(ACOES).filter((n) => !/salvo|editado|empurrar/.test(n));
   for (let k = 0; k < 120; k++) {
     const dias = 2 + Math.floor(r() * 3), min = [30, 45, 60][Math.floor(r() * 3)];
@@ -193,7 +193,7 @@ test("regenerar: falta continua contando, rotina nova refaz a meta e o que foi f
 });
 
 test("semana de quem já usa (guardada sem meta): o progresso nunca cai em relação ao alvo de antes", () => {
-  let s = 7; const r = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  let s = 7; const r = () => (s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 2147483648;
   for (let k = 0; k < 300; k++) {
     const dias = 2 + Math.floor(r() * 5), inp0 = entrada(dias, [30, 45, 60, 90][Math.floor(r() * 4)], { eq: r() < 0.3 ? [...PESO_CORPORAL] : ACADEMIA }), p = gerar(inp0);
     const sets: Record<string, Sets> = {};
@@ -225,6 +225,9 @@ test("a frase diz o que ajuda de verdade: seguir a dica aumenta a meta", () => {
   const dor = entrada(2, 60, { eq: [...PESO_CORPORAL] });
   dor.profile.pains = [{ region: "ombro_dir", intensity: 3 }];
   assert.equal(nascer(dor).meta!.ajuda, null, "com dor, nada de pedir mais");
+  const dorNaAcademia = entrada(2, 60);
+  dorNaAcademia.profile.pains = [{ region: "joelho_e", intensity: 1 }];
+  assert.equal(nascer(dorNaAcademia).meta!.ajuda, null, "com dor, nem mais tempo, mesmo com aparelho");
   for (const ajuda of ["tempo", "minutos", "dia", "aparelho"] as MetaSemana["ajuda"][]) {
     const t = fraseDaMeta({ ajuda, series: nascer(entrada(2, 60)).meta!.series })!;
     assert.ok(t.length < 150 && !/falh|deveria|precisa|pouco|insuficiente|!/i.test(t), t);
@@ -256,7 +259,7 @@ test("mudou dias ou minutos e depois deu folga, extra ou outro: regenerar dá a 
 });
 
 test("propriedade: perfil, falta, folga, extra, outro, gerar, mover e regenerar em qualquer ordem", () => {
-  let s = 7; const r = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648, um = <T,>(l: readonly T[]): T => l[Math.floor(r() * l.length)];
+  let s = 7; const r = () => (s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 2147483648, um = <T,>(l: readonly T[]): T => l[Math.floor(r() * l.length)];
   let semFalta = 0, comFalta = 0;
   for (let k = 0; k < 250; k++) {
     let inp = entrada(um([2, 3, 4, 5]), um([30, 45, 60]), { nivel: 1, prios: um([[], ["ombro"]] as MuscleId[][]) }), p = comMeta(inp, gerar(inp, 1)), perdeu = 0, refez = false;

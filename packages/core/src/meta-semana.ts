@@ -98,13 +98,13 @@ export function metaGuardada(x: unknown): MetaSemana | null {
 function ajudaDe(inp: Entrada, plan: Pick<WeekPlan, "days">, semana: Record<MuscleId, number>): AjudaMeta | null {
   const cabe = MUSCLE_IDS.reduce((a, m) => a + Math.min(n(inp.targets[m]), semana[m]), 0);
   if (!cabe || cabe >= sum(inp.targets) * META_QUASE_ALVO) return null;
+  if (inp.profile.pains?.length) return null; // com dor marcada, o app não sugere mais volume
   const dias = plan.days.filter((d) => d.kind === "treino"), treinos = dias.length;
   const equipment = [...new Set(dias.flatMap((d) => equipamentoDoDia(inp.profile, d.gymId)))];
   const faltam = MUSCLE_IDS.filter((m) => semana[m] < n(inp.targets[m]));
   const temOpcao = (m: MuscleId) => candidates(m, { equipment, avoid: inp.profile.avoid }).length > 0;
   // o tempo só é o limite se algum músculo que dá para treinar ficou abaixo do alvo por falta dele
   if (sum(semana) >= treinos * capDeSeries(inp.profile.minutes) * TEMPO_CHEIO && faltam.some(temOpcao)) return treinos < 7 ? "tempo" : "minutos";
-  if (inp.profile.pains?.length) return null; // com dor marcada, o app não sugere mais volume
   if (faltam.some((m) => !temOpcao(m))) return "aparelho";
   return treinos < 7 ? "dia" : null;
 }
