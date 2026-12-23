@@ -224,11 +224,13 @@ export function Pessoas() {
           await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));
           toast(p.espelhoAutorizado ? "Espelho desautorizado" : "Espelho autorizado"); await load();
         })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</Botao>}
-        {!p.eu && <BotaoPerigo cls="sm" nome={`Resetar o acesso de ${p.nome}`} aviso="Os aparelhos saem agora e um convite novo devolve o acesso; os dados ficam. Toque de novo em 3 s." rotulo="Resetar acesso" armado="Toque de novo: os aparelhos saem" disabled={!!busy} onConfirmar={() =>
+        {!p.eu && !p.emRevisao && <BotaoPerigo cls="sm" nome={`Resetar o acesso de ${p.nome}`} aviso="Os aparelhos saem agora e um convite novo devolve o acesso; os dados ficam. Toque de novo em 3 s." rotulo="Resetar acesso" armado="Toque de novo: os aparelhos saem" disabled={!!busy} onConfirmar={() =>
           act("r" + p.id, async () => { const r = await comFaceId(() => api<Gerado>("POST", `/api/account/people/${encodeURIComponent(p.id)}/reset`, {})); setGerado({ ...r, para: p.nome }); await load(); })} />}
         {/* #565 idade de menor declarada: a administração libera, mantém ou apaga (Face ID; tudo vai ao registro) */}
         {p.emRevisao && <div class="pp-revisao">
           <p class="small">Libere só se a pessoa disser que errou e confirmar que tem {C.IDADE_MINIMA} ou mais. Não peça documento.</p>
+          {/* #635 o link de reset deixaria quem o recebe apagar a conta antes do prazo */}
+          <p class="tiny sub">Sem reset de acesso durante a revisão. Se a pessoa perdeu o acesso e confirmar que tem {C.IDADE_MINIMA} ou mais, libere e então resete. Para uma cópia dos dados, ela escreve ao contato da Política de Privacidade.</p>
           {liberando === p.id
             ? <div role="group" ref={pergunta} tabIndex={-1} aria-label={`Liberar a conta de ${p.nome}?`}>
               <p class="small"><b>Liberar a conta de {p.nome}?</b> Confirme que a pessoa disse que errou e que tem {C.IDADE_MINIMA} anos ou mais.</p>
