@@ -37,8 +37,8 @@
 .b-aberto::-webkit-scrollbar{display:none}
 @media (prefers-reduced-motion:no-preference){.b-aberto{animation:mt-abre var(--t-abre,.3s) var(--mola-abre,ease) both}}
 @keyframes mt-abre{from{opacity:.4;transform:scale(.96)}}
-.b-cab{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px 44px;gap:6px;align-items:center;flex:none}
-.b-aberto.no-lado .b-cab{grid-template-columns:minmax(0,1fr) 44px 44px 44px}
+.b-cab{display:grid;grid-template-columns:44px minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:44px;gap:6px;align-items:center;flex:none}
+.b-aberto.no-lado .b-cab{grid-template-columns:minmax(0,1fr)}
 .b-tit{min-width:0;padding-left:4px}
 .b-tit h2{font-size:18px;font-weight:750;line-height:1.15;letter-spacing:-.01em;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .b-tit p{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
@@ -88,11 +88,12 @@
 .passo{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center;gap:8px;padding:5px;border-radius:24px;background:var(--preench);border:1px solid var(--linha);box-shadow:var(--borda-luz)}
 .pb{width:56px;height:52px;border-radius:18px;border:0;background:var(--preench-2);color:var(--txt);display:grid;place-items:center;padding:0;cursor:pointer;box-shadow:var(--borda-luz),0 2px 6px -3px rgba(0,0,0,.4);transition:scale var(--t-press) var(--mola-press)}
 .pb .mt-i{width:26px;height:26px}
-.pv{all:unset;box-sizing:border-box;position:relative;display:grid;justify-items:center;align-content:center;min-height:52px;border-radius:14px;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;min-width:0}
+.pv{all:unset;box-sizing:border-box;position:relative;display:grid;justify-items:center;align-content:center;min-height:60px;border-radius:14px;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;min-width:0}
 .pv:focus-visible,.pb:focus-visible,.s-chip:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 .pv b{font-size:28px;font-weight:700;line-height:1.1}
 .pv small{font-size:15px;color:var(--sub);font-weight:600}
-.pv-in{width:100%;min-height:52px;font-size:28px;font-weight:700;text-align:center;border:0;border-radius:14px;background:var(--acc-suave);color:var(--txt);outline:3px solid var(--foco)}
+.pv-in{box-sizing:border-box;width:100%;min-width:0;height:44px;padding:0;font-size:28px;font-weight:700;text-align:center;border:0;border-radius:14px;background:var(--acc-suave);color:var(--txt);outline:3px solid var(--foco)}
+.pv .pv-in{outline:3px solid var(--foco);outline-offset:-3px}
 .passo.fantasma .pv b,.passo.fantasma .pv b small{color:var(--sub);font-weight:600}
 .pv-ant{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:650;color:var(--sub);line-height:1.2}
 .pv-ant .mt-i{width:13px;height:13px}
@@ -118,10 +119,6 @@
 .fim-n dd{margin:0;font-size:22px;font-weight:700}
 
 /* Sheets Trocar e Sair */
-.tr-lista{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
-.tr-b{all:unset;box-sizing:border-box;width:100%;display:grid;gap:2px;padding:10px 14px;min-height:56px;border-radius:16px;background:var(--sup-2);cursor:pointer}
-.tr-b.atual{box-shadow:inset 0 0 0 2px var(--acc)}
-.tr-b:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 
 /* 1280: lista (1 fr) + cartão aberto (1,7 fr) na altura toda, sem lateral do app (modo-on esconde) */
 .mt-desk{display:grid;grid-template-columns:minmax(300px,1fr) minmax(460px,1.7fr);gap:28px;max-width:1280px;margin:0 auto;padding:32px 40px;height:100%;box-sizing:border-box}
@@ -162,23 +159,10 @@ html.modo-on .toast{top:auto}
 .ad-n{position:relative;display:grid;justify-items:center;gap:2px}
 .ad-n b{font-size:40px;font-weight:700;line-height:1.05;color:var(--txt)}
 .ad-n span{font-size:13px;font-weight:600;color:var(--sub)}
-.desc.vai .ad-v{stroke:var(--acc);stroke-dashoffset:0}
-.desc.vai .ad-n b{font-size:44px}
 .apoiado .ad-n b{font-size:48px}
 .b-acoes.tres{grid-template-columns:60px minmax(0,1fr) 60px;align-items:stretch}
 .b-acoes.tres .botao.mini{min-width:0;width:60px;height:56px;padding:0;font-size:16px;font-weight:700}
 .b-acoes.tres .botao.pri{padding:0 8px;white-space:nowrap}
-@keyframes enche-vai{from{stroke-dashoffset:100}}
-@keyframes onda-volta{from{transform:scale(.6);opacity:.85}to{transform:scale(5);opacity:0}}
-@keyframes pulsa-vai{40%{transform:scale(1.06)}}
-@media (prefers-reduced-motion:no-preference){
-  .desc.vai .ad-v{animation:enche-vai .3s cubic-bezier(.3,.9,.2,1) both;transition:none}
-  .desc.vai .ad-n b{animation:pulsa-vai .7s ease-out}
-  .b-aberto.volta::after{content:"";position:absolute;left:50%;top:34%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:3px solid var(--acc);pointer-events:none;z-index:4;animation:onda-volta .85s cubic-bezier(.2,.7,.2,1) both}
-  .b-aberto.volta .s-chip.atual,.b-aberto.volta [data-feito]{animation:pulsa-vai .5s ease-out}
-}
-/* Econômico: até 320 ms, sem quique (o pulso e a onda ficam curtos) */
-:root[data-graf="eco"] .desc.vai .ad-v,:root[data-graf="eco"] .desc.vai .ad-n b,:root[data-graf="eco"] .b-aberto.volta::after,:root[data-graf="eco"] .b-aberto.volta .s-chip.atual,:root[data-graf="eco"] .b-aberto.volta [data-feito]{animation-duration:.3s}
 @media (prefers-reduced-motion:reduce){.ad-v{transition:none}}
 
 /* ===== #422 e1RM ao vivo, recorde oculto (D-02 §2.5): selo no canto do palco, por cima, sem empurrar nada ===== */
@@ -224,9 +208,6 @@ html.modo-on .app>.pilula,html.modo-on .app>.bottom{display:none}
 .df-t:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 .desc-faixa .botao.mini{min-width:0;padding:0 12px;font-weight:700}
 
-/* subtítulo do cartão aberto ("Série 1 de 3 · meta 8–12") quebra a linha em vez de cortar em 390 */
-.b-aberto .b-tit p{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
-.b-tit .nw{white-space:nowrap}
 /* #543 o seletor de medida do cartão (o resto das séries da timeline saiu com o #429) */
 .tl-medida{margin-bottom:var(--sp-1)}
 /* #429 Aviso do treino que mudou no meio, como dica de atenção no topo (dispensável); "não fiz" no cartão aberto, com Desfazer; selos na lista */
@@ -240,3 +221,23 @@ html.modo-on .app>.pilula,html.modo-on .app>.bottom{display:none}
 .ex-palco-bt{position:absolute;inset:0;z-index:0;border:0;padding:0;background:none;border-radius:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ex-palco-bt:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
 .ex-palco .ex-leg,.ex-palco .pr-sel{pointer-events:none}
+
+/* ===== #636 "vai" no exercício da vez; teclado aberto: o treino ocupa só o que sobra acima dele, com título, campos e ação ===== */
+.dica.b-vai{color:var(--acc);font-weight:750}
+@media (max-width:959px){
+  .mt-modo[data-teclado]{top:var(--vv-y,0px);bottom:auto;height:var(--vv-h,100%)}
+  .mt-modo[data-teclado] .b-aberto{top:max(8px,env(safe-area-inset-top));bottom:8px}
+  .mt-modo[data-teclado] .b-aberto>:is(.ex-palco,.s-trilha,.ult3,.desc-faixa:not(.fim),.tl-medida,.refs){display:none}
+  .mt-modo[data-teclado] .b-aberto>.passos{margin-top:auto}
+}
+/* #636 descanso zerado: uma linha leve, sem caixa, até o toque ou a próxima série; o ponto pulsa devagar */
+.desc-faixa.fim{display:grid;grid-template-columns:none;justify-items:center;padding:0;background:none;border:0;box-shadow:none}
+.df-fim{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2b);min-height:var(--alvo);padding:0 var(--sp-4);border-radius:999px;font-size:15px;font-weight:700;color:var(--txt);cursor:pointer}
+.df-fim i{position:relative;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.df-fim i::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--acc);opacity:0}
+.df-fim:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+@keyframes fim-pulso{0%{transform:scale(1);opacity:.45}70%,100%{transform:scale(3.2);opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+  .df-fim i::after{animation:fim-pulso var(--dur-pulso) var(--ease) infinite}
+  :root[data-graf="eco"] .df-fim i::after{animation-iteration-count:1}
+}

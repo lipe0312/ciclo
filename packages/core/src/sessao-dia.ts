@@ -50,8 +50,9 @@ export function seguirTreinoDoDia<S extends SessaoViva>(s: S, doDia: DayPlan | n
     const l = s.logs[it.exerciseId], f = feitas(l);
     if (!f) { if (!it.trocado) saiu.push(it.exerciseId); return; }
     if (!it.trocado) trocados.push(it.exerciseId);
-    items.splice(Math.min(i, items.length), 0, { ...it, sets: f, trocado: true });
-    logs[it.exerciseId] = l!.filter((x) => x.done).map((x) => ({ ...x }));
+    const fica = ateAUltimaFeita(l!);
+    items.splice(Math.min(i, items.length), 0, { ...it, sets: fica.length, trocado: true });
+    logs[it.exerciseId] = fica;
   });
   const plan: PlanoSessao = { ...s.plan, ...doDia, items, doDia: ass };
   plan.setsTotal = items.reduce((a, x) => a + x.sets, 0);
@@ -61,6 +62,8 @@ export function seguirTreinoDoDia<S extends SessaoViva>(s: S, doDia: DayPlan | n
   return { sessao, entrou, saiu, trocados, aviso: avisoAjuste({ entrou, saiu, trocados }, nome) };
 }
 const lastDone = (l: LogSessao[]) => { for (let k = l.length - 1; k >= 0; k--) if (l[k].done) return k; return -1; };
+/** #636 O que fica de um exercício trocado: até a última série feita, sem compactar. O servidor guarda `set_no` pela posição. */
+const ateAUltimaFeita = (l: LogSessao[]) => l.slice(0, lastDone(l) + 1).map((x) => ({ ...x }));
 
 /** "O treino do dia mudou: entrou A; saiu B; C ficou com as séries feitas (trocado)." */
 export function avisoAjuste(a: { entrou: string[]; saiu: string[]; trocados: string[] }, nome: (id: string) => string = (id) => id): string {
@@ -72,6 +75,28 @@ export function avisoAjuste(a: { entrou: string[]; saiu: string[]; trocados: str
   return p.length ? `O treino do dia mudou: ${p.join("; ")}.` : "O treino do dia mudou: séries e repetições atualizadas.";
 }
 
+/** #636 Trocar no meio do treino, sem perder o que foi feito (mesma regra do treino do dia que muda): sem série feita, o novo entra
+ *  no lugar; com séries feitas, o antigo fica só com elas ("trocado") e o novo entra logo depois com o que falta. `idx` = onde o
+ *  novo ficou; o exercício da vez (`cur`) segue o mesmo, ou passa a ser o novo se era o trocado. null = nada a trocar (exercício completo, novo já no treino ou item inexistente). */
+export function trocarNaSessao<S extends SessaoViva>(s: S, idx: number, novo: PlanItem): { sessao: S; idx: number } | null {
+  const velho = s.plan.items[idx];
+  if (!velho || velho.trocado || s.plan.items.some((x) => x.exerciseId === novo.exerciseId)) return null;
+  const l = s.logs[velho.exerciseId], f = feitas(l), falta = Math.max(velho.sets, l?.length ?? 0) - f;
+  if (falta <= 0) return null;
+  const logs = { ...s.logs }, skipped = { ...s.skipped }, items = [...s.plan.items];
+  delete logs[velho.exerciseId]; delete logs[novo.exerciseId]; delete skipped[velho.exerciseId];
+  const entra: ItemSessao = { ...novo, sets: falta, ...(velho.par ? { par: velho.par } : {}) };
+  const pos = f ? idx + 1 : idx;
+  if (f) {
+    const fica = ateAUltimaFeita(l!);
+    logs[velho.exerciseId] = fica;
+    const { par: _par, ...resto } = velho;
+    items.splice(idx, 1, { ...resto, sets: fica.length, trocado: true }, entra);
+  } else items[idx] = entra;
+  const plan: PlanoSessao = { ...s.plan, items, setsTotal: items.reduce((a, x) => a + x.sets, 0) };
+  const cur = s.cur ?? 0;
+  return { sessao: { ...s, plan, logs, skipped, cur: cur === idx ? pos : cur > idx && f ? cur + 1 : cur } as S, idx: pos };
+}
 
 /** Sessão do dia, como o servidor lista (semana). */
 export interface SessaoDoDia { id: string; date: string; started_at?: number; finished_at?: number | null }

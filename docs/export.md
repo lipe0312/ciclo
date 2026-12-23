@@ -28,12 +28,13 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | Chave | O que é |
 |---|---|
 | `formato`, `exportadoEm` | Versão do esquema e quando o arquivo foi gerado |
-| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes e datas |
+| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`) e datas |
 | `consent` | Cada aceite e revogação: `item` (documento), `acao`, `versao`, `hash` do texto, `controle`, data |
 | `profile` | Perfil de treino atual (`data`) |
 | `profile_history` | Versões do perfil de treino |
 | `medicao_detalhada` | Medição de uso detalhada da conta (só se aceita): dia, tela, vezes e segundos; a rotina apaga o que passa de 90 dias |
 | `medicao_do_dia` | Contagem de uso dos dias ainda não somados: dia, evento, chave e vezes; a rotina soma sem pessoa e apaga |
+| `revisao_decisoes` | Conta em revisão por idade (#565): cada abertura e decisão sobre você (ação e data), sem quem decidiu |
 | `gym`, `gym_weekday` | Academias e o lugar de cada dia |
 | `week_plan`, `day_plan`, `day_override` | Semanas, dias planejados e ajustes |
 | `session`, `set_log`, `exercise_skip`, `rest_timer`, `cardio_log` | Treinos, séries, exercícios pulados, descanso e cardio |

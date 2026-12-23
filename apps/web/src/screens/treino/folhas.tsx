@@ -80,7 +80,7 @@ function Skip({ idx }: { idx: number }) {
   return <><SheetHead kicker="Não fiz" title={it.nm} />
     <Dica estado="info" texto cls="dica-bloco">Por quê? Ajuda o Chat a ajustar (ocupado sempre → trocar; dor → mapa de dor). Dá para desfazer logo depois.</Dica>
     <div class="chips" role="group" aria-label="Motivo" data-uso="pular_exercicio">{SKIP_REASONS.map(([v, l]) => <Chip key={v} onClick={() => doSkip(idx, v)}>{l}</Chip>)}</div>
-    {it.alts.length > 0 && <Botao cheio style="margin-top:14px" onClick={() => openSwap(idx)}><Icon id="swap" />Prefiro trocar por outro</Botao>}</>;
+    <Botao cheio style="margin-top:14px" onClick={() => openSwap(idx)}><Icon id="swap" />Prefiro trocar por outro</Botao></>;
 }
 
 export function openFinish() { S.ui.fb = S.ui.fb ?? { pump: {}, effort: 2, joint: false }; openSheet(() => <Finish />, undefined, { grande: true }); }
@@ -154,11 +154,11 @@ function OpcoesDia({ idx }: { idx: number }) {
     {it.personalizado && <InfoPersonalizado id={it.exerciseId} />}
     <Cartao tag="nav" cls="linhas" style="margin-top:12px" aria-label={`Opções de ${it.nm}`}>
       {cat && <Linha icone="book" titulo="Como fazer" sub="Passo a passo e a mídia do seu aparelho" onClick={() => { closeSheet(); go(href("treino", ["exercicio", it.exerciseId])); }} />}
-      {!run && it.alts.length > 0 && <Linha icone="swap" titulo="Trocar" sub="Outro exercício para o mesmo músculo" onClick={() => openSwap(idx)} />}
+      <Linha icone="swap" titulo="Trocar" sub="Outro exercício para o mesmo músculo" onClick={() => openSwap(idx)} />
       {!run && <Linha icone="edit" titulo="Editar" sub="Séries, faixa de reps ou tirar do treino" onClick={() => openEdit(idx)} />}
       {!run && <Linha icone="cycle" titulo={it.par ? `Par ${it.par}` : "Fazer junto"} sub="Supersérie com outro exercício" onClick={() => openPares(idx)} />}
     </Cartao>
-    {run && <p class="tiny sub" style="margin-top:8px">Com o treino rodando, troque ou edite pelo próprio exercício no modo treino.</p>}</>;
+    {run && <p class="tiny sub" style="margin-top:8px">Com o treino rodando, edite pelo próprio exercício no modo treino.</p>}</>;
 }
 
 /** #422/#429 O que ficava embaixo do cartão aberto (como fazer, editar, par, não fiz, tirar série, mídia) mora no ⋯ do exercício, como linhas do padrão. */

@@ -17,7 +17,7 @@ function andamentoDeHoje(d: Dia): number {
   const s = S.session;
   if (!s || s.date !== d.date) return 0;
   const lg = (s.logs ?? {}) as Record<string, unknown[] | undefined>;
-  const p = C.sessionProgress(s.plan.items.map((it: C.PlanItem) => ({ exerciseId: it.exerciseId, sets: lg[it.exerciseId]?.length ?? it.sets })), s.logs, s.skipped ?? {});
+  const p = C.sessionProgress(s.plan.items.map((it: C.PlanItem & { trocado?: boolean }) => ({ exerciseId: it.exerciseId, sets: lg[it.exerciseId]?.length ?? it.sets, trocado: it.trocado })), s.logs, s.skipped ?? {});
   return p.setsTotal ? Math.min(100, (p.setsDone / p.setsTotal) * 100) : 0;
 }
 

@@ -9,3 +9,5 @@
 .cd-kg{color:var(--txt);font-weight:650}
 .cd-selos{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
 .cd-dia>.cd-mais{justify-self:end;align-self:center;margin-right:8px;position:relative;z-index:1}
+/* #636 o "vai" do exercício da vez (o do modo treino está em treino.css, que baixa só com a sessão aberta) */
+.cd-card .dica.b-vai{color:var(--acc);font-weight:750}

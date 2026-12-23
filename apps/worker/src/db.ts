@@ -10,6 +10,7 @@ import { DIA_R2_TOTAL, descontarBytesR2, lerCotasConta, somarEscrita } from "./l
 import { idsPersonalizados, mapaPersonalizados } from "./exercicio-personalizado.ts";
 import { marcasDaConta, pseudonimosDaConta } from "./uso.ts";
 import { COTA_ESCRITAS_DIA, COTA_MSG, MAX_PLACES } from "@ciclo/core";
+import { barrarPerfilDeMenor } from "./conta-revisao.ts";
 
 export interface Profile {
   level: 0 | 1 | 2 | 3; priorities: MuscleId[]; minutes: number; daysTarget: number;
@@ -181,6 +182,7 @@ export async function previaDaCorrecaoDoPerfil(env: Env, uid: string, input: unk
  * #622 `pedido.erro`: o valor antigo desses campos estava errado; sai do histórico e, se for o mesmo, do cadastro.
  */
 export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, pedido?: PedidoErro, assinatura?: string) {
+  await barrarPerfilDeMenor(env, uid, input); // #565 todo caminho que grava perfil passa aqui
   // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const esperado = await lerJsonPerfil(env, uid);
@@ -632,7 +634,7 @@ type DecisaoExport = { sql: string; fora?: Record<string, string> } | { segredo:
 const INTERNO = "número interno da linha, sem informação sua";
 const HASH_DE_ACESSO = "hash de um segredo de entrada: serve para autenticar";
 /** O cadastro (tabela `user`, que se acha pelo `id`): todas as colunas. */
-export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, deleted_at, fase_id, espelho_autorizado FROM user WHERE id = ?1", fora: {} as Record<string, string> };
+export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, deleted_at, fase_id, espelho_autorizado, em_revisao FROM user WHERE id = ?1", fora: {} as Record<string, string> };
 /** #622 Cada tabela de USER_TABLES tem decisão: sai no export (o SELECT, filtrado pela conta; coluna que fica vai em `fora`, com o
  *  motivo) ou é segredo. Tabela nova sem decisão não compila; tabela ou coluna nova quebra o teste (direitos-622). A chave no arquivo
  *  é o nome da tabela (docs/export.md). */
@@ -731,11 +733,14 @@ export async function exportAccount(env: Env, uid: string) {
     env.DB.prepare(`SELECT dia, tela, contagem, segundos FROM uso_detalhado WHERE pseudonimo IN (${meus.map((_, i) => `?${i + 1}`).join(", ")}) ORDER BY dia, tela`).bind(...meus),
     env.DB.prepare(`SELECT m.dia, m.evento, m.chave, m.eventos FROM uso_marca_dia m JOIN json_each(?1) j
       ON m.dia = json_extract(j.value, '$.dia') AND m.marca = json_extract(j.value, '$.marca') ORDER BY m.dia, m.evento, m.chave`).bind(JSON.stringify(marcas)),
+    // #565 as decisões de revisão sobre o titular: só ação e data, sem quem decidiu
+    q("SELECT acao, created_at FROM admin_log WHERE alvo = ?1 AND acao LIKE 'revisao%' ORDER BY created_at, id"),
   ]);
   const out: Record<string, unknown> = { formato: "ciclo-export-1", exportadoEm: new Date().toISOString(), user: res[0]!.results[0] ?? null };
   tabelas.forEach((t, i) => { const linhas = res[i + 1]!.results; out[t.nome] = t.nome === "profile" ? linhas[0] ?? null : linhas; });
-  out.medicao_detalhada = res[res.length - 2]!.results;
-  out.medicao_do_dia = res[res.length - 1]!.results;
+  out.medicao_detalhada = res[res.length - 3]!.results;
+  out.medicao_do_dia = res[res.length - 2]!.results;
+  out.revisao_decisoes = res[res.length - 1]!.results;
   return out;
 }
 
@@ -769,6 +774,8 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
     // #358 os bytes de mídia da conta saem do total do R2 na hora (antes de as linhas irem embora)
     env.DB.prepare(`UPDATE uso_dia SET r2_bytes = MAX(0, r2_bytes - COALESCE((SELECT SUM(bytes) FROM media WHERE user_id = ?2), 0)) WHERE dia = ?1 AND NOT ${donaComOutras("?2")}`).bind(DIA_R2_TOTAL, uid),
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
+    // #565 os registros de revisão ficam, sem apontar para a conta apagada
+    env.DB.prepare(`UPDATE admin_log SET alvo = NULL WHERE alvo = ?1 AND acao LIKE 'revisao%' AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
     ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),
     // #377 a marca do dia da conta (dias ainda não fechados): a pessoa sai também da contagem de pessoas do dia

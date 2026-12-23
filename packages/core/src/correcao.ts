@@ -40,7 +40,9 @@ export function lerPedidoDeCorrecao(b: { eraErro?: unknown; apagarCopias?: unkno
       if (!campo) return { ok: false, erro: "valorErrado: só campos que estão em eraErro" };
       const xs = Array.isArray(v[k]) ? (v[k] as unknown[]) : [v[k]];
       const data = campo === "nascimento" && origem === "conta";
-      if (!xs.length || xs.length > 60 || !xs.every((x) => (data ? typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) : typeof x === "number" && Number.isFinite(x))))
+      // #565 no perfil de treino o "nascimento" é a idade: de menor nunca foi gravada, então não se corrige, não volta nem se guarda
+      const min = campo === "nascimento" ? IDADE_MINIMA : -Infinity;
+      if (!xs.length || xs.length > 60 || !xs.every((x) => (data ? typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) : typeof x === "number" && Number.isFinite(x) && x >= min)))
         return { ok: false, erro: `valorErrado.${campo} inválido` };
       errado[campo] = xs as (number | string)[];
     }

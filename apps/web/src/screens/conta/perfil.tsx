@@ -4,6 +4,7 @@ import * as C from "@ciclo/core";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import type { Account } from "./comum.tsx";
+import { ConfirmaIdade } from "../../lib/ui/confirma-idade.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { S } from "../../lib/store/index.ts";
 import { Cartao } from "../../lib/ui/cartao.tsx";
@@ -28,7 +29,9 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const [erro, setErro] = useState("");
   const [erroNasc, setErroNasc] = useState("");
   const [nascIncompleta, setNascIncompleta] = useState(false);
+  const [confirmaMenor, setConfirmaMenor] = useState(false); // #565 data de menor: só o "Sim" envia
   const [busy, setBusy] = useState(false);
+  const campoNasc = useRef<HTMLInputElement>(null);
   const botao = useRef<HTMLElement>(null);
   useEffect(() => {
     if (acc) setF({ nome: acc.name ?? "", sobrenome: acc.sobrenome ?? "", sexo: acc.sexo ?? "", nascimento: acc.nascimento ?? "", alturaCm: acc.alturaCm ? String(acc.alturaCm) : "", pesoKg: acc.pesoKg ? String(acc.pesoKg) : "" });
@@ -67,6 +70,11 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   };
 
   const salvar = () => {
+    if (confirmaMenor) return; // #565 com a pergunta aberta, só ela responde
+    // #565 data nova de menor de idade: pergunta antes, e só a pergunta fala (quem tem 0 anos ou menos digitou errado)
+    if ("nascimento" in corpo && !nascIncompleta && C.nascimentoDeMenor(f.nascimento, hoje()) && C.idade(f.nascimento, hoje()) > 0) {
+      setErro(""); setErroNasc(""); setConfirmaMenor(true); return;
+    }
     // #204 só confere o nascimento se ele mudou (um salvo com a regra antiga não trava os outros campos); data pela metade sempre para
     const nasc = nascIncompleta ? NASC.incompleta : "nascimento" in corpo ? avisoNasc(f.nascimento, false) : "";
     if (nasc) setErroNasc(nasc);
@@ -87,11 +95,13 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
       <button type="button" key={s} class="chip tall" aria-pressed={f.sexo === s} onClick={() => setF((x) => ({ ...x, sexo: s }))}>{C.SEXO_TEXTO[s]}</button>)}</div>
     <label class="f" for="pf-nasc">Nascimento (opcional, {C.IDADE_MINIMA} anos ou mais)</label>
     {/* #316 valida ao sair do campo: a recusa aparece embaixo dele, antes do Salvar */}
-    <input id="pf-nasc" class="input" type="date" value={f.nascimento} autocomplete="bday" max={C.nascimentoMaximo(hoje())}
-      onInput={(e) => { set("nascimento")(e); setNascIncompleta(e.currentTarget.validity.badInput); setErroNasc(""); }}
-      aria-invalid={!!erroNasc} aria-describedby={erroNasc ? "pf-nasc-e" : undefined}
+    <input id="pf-nasc" ref={campoNasc} class="input" type="date" value={f.nascimento} autocomplete="bday" max={C.nascimentoMaximo(hoje())}
+      onInput={(e) => { set("nascimento")(e); setNascIncompleta(e.currentTarget.validity.badInput); setErroNasc(""); setConfirmaMenor(false); }}
+      aria-invalid={!!erroNasc} aria-describedby={erroNasc && !confirmaMenor ? "pf-nasc-e" : undefined}
       onBlur={(e) => { const bad = e.currentTarget.validity.badInput; setNascIncompleta(bad); setErroNasc(avisoNasc(e.currentTarget.value, bad)); }} />
-    {erroNasc && <p id="pf-nasc-e" class="small" role="alert" style="color:var(--warn);margin-top:4px">{erroNasc}</p>}
+    {erroNasc && !confirmaMenor && <p id="pf-nasc-e" class="small" role="alert" style="color:var(--warn);margin-top:4px">{erroNasc}</p>}
+    {confirmaMenor && <ConfirmaIdade focar anos={C.idade(f.nascimento, hoje())} onCorrigir={() => { setConfirmaMenor(false); campoNasc.current?.focus?.(); }}
+      enviar={() => api("PATCH", "/api/account/perfil", { nascimento: f.nascimento, confirmado: true })} />}
     <div class="conta-duas">
       <div><label class="f" for="pf-alt">Altura (cm, opcional)</label>
         <input id="pf-alt" class="input num" inputMode="numeric" value={f.alturaCm} onInput={set("alturaCm")} maxLength={3} /></div>
@@ -100,6 +110,6 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     </div>
     {acc.email && <p class="tiny sub">E-mail: {acc.email} (é o do convite; não muda aqui).</p>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    <Botao v="pri" cheio type="submit" disabled={busy} refEl={botao}>{busy ? "Salvando…" : "Salvar"}</Botao>
+    <Botao v="pri" cheio type="submit" disabled={busy || confirmaMenor} refEl={botao}>{busy ? "Salvando…" : "Salvar"}</Botao>
   </Cartao>;
 }

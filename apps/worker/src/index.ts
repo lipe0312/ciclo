@@ -21,6 +21,7 @@ import { rodarRotinas } from "./cerebro-chat.ts";
 import { ESPELHO_PATH, espelhoLigado, handleEspelho } from "./dev-espelho.ts";
 import { bearerEspelho, handleExportEspelho, rodarEspelhoSemanal } from "./espelho-semanal.ts";
 import { rodarUso } from "./uso.ts";
+import { barreiraDaConta } from "./conta-revisao.ts";
 
 const LIVRE_SEM_ACEITE = new Set(["GET /api/account", "GET /api/account/consents", "POST /api/account/consent", "POST /api/account/consent/revogar", "GET /api/account/export", "DELETE /api/account", "POST /api/account/logout-all"]);
 // #66: o 401 diz onde está a metadata OAuth (RFC 9728): o claude.ai descobre o login sozinho a partir da URL do /mcp.
@@ -51,6 +52,8 @@ export default {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
       if (!podeUsarMcp(u.role)) return contaAdmin(); // #234 a conta de administração não usa MCP (nem token criado antes da troca)
+      const revisao = barreiraDaConta(u); // #565
+      if (revisao) return revisao;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app do Ciclo antes de usar pela sua IA", code: "aceite" }, 403); // #62
       return handleMcp(req, env, u, ctx);
     }
@@ -60,6 +63,8 @@ export default {
       const u = await authenticateMcp(req, env);
       if (!u) return unauthorized(req);
       if (!podeUsarMcp(u.role)) return contaAdmin(); // #234
+      const revisao = barreiraDaConta(u); // #565
+      if (revisao) return revisao;
       if (u.aceitePendente) return json({ error: "aceite os termos e a privacidade atualizados no app", code: "aceite" }, 403); // #62
       if (!podeEscrever(u.escopo)) return json({ error: "esta conexão só tem o escopo ler" }, 403, { "WWW-Authenticate": `Bearer error="insufficient_scope", scope="ler escrever"` }); // #81
       try {
@@ -106,6 +111,9 @@ export default {
       if (!a) return json({ error: "não autorizado", code: "entrar" }, 401);
       // #62: app fechado há mais de 7 dias → Face ID de novo, sem deslogar (a sessão continua; /auth/reauth destrava)
       if (a.trava) return json({ error: "confirme que é você com o Face ID", code: "faceid" }, 401);
+      // #565 conta em revisão: só ver a conta, exportar, apagar e sair (lista no core; rota nova nasce barrada). Vem antes do aceite.
+      const revisao = barreiraDaConta(a.user, req.method, url.pathname);
+      if (revisao) return revisao;
       // #62: versão nova dos termos/privacidade → aceite antes de usar (dá para ler a conta, exportar, apagar e aceitar)
       if (a.user.aceitePendente && !LIVRE_SEM_ACEITE.has(`${req.method} ${url.pathname}`)) return json({ error: "aceite os termos e a privacidade atualizados", code: "aceite" }, 403);
       // #169 espelho da conta do dono: a rota só é registrada no staging (fora dele cai no 404 do roteador, como inexistente)

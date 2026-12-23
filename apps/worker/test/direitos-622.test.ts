@@ -236,7 +236,7 @@ const CHAVES = ["formato", "exportadoEm", "user", "admin_log", "attendance", "bu
   "diet_target_history", "espelho_conta", "espelho_token", "espelho_uso", "exercicio_personalizado", "exercise_skip", "food_item", "food_log", "food_nao_comi",
   "gym", "gym_weekday", "health_exam", "inbox", "invites", "mcp_previa", "mcp_token", "meal_template", "measurement", "media", "medicao_detalhada",
   "medicao_do_dia", "pain", "passkeys", "plan_edit", "porcao_cache", "porcao_pessoal", "porcao_sombra", "profile", "profile_history", "push_subscription",
-  "rate_limit", "recovery_codes", "reminder_state", "rest_timer", "rotina_chat", "session", "sessions", "set_log", "ui_pref", "user_google", "week_plan"];
+  "rate_limit", "recovery_codes", "reminder_state", "rest_timer", "revisao_decisoes", "rotina_chat", "session", "sessions", "set_log", "ui_pref", "user_google", "week_plan"];
 const SEGREDAS = ["auth_challenge", "oauth_code", "oauth_code_usado"];
 
 test("toda tabela de USER_TABLES tem decisão no export e toda coluna também: sai ou fica de fora, com motivo", () => {
