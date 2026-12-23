@@ -12,7 +12,8 @@ import { textoDoErro } from "../../lib/aviso/texto.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
-import { PedidoEnvio, useEnvio } from "../../lib/autorizacao/aviso.tsx";
+import { AvisoIaPropria, Autorizar, PedidoEnvio, useEnvio } from "../../lib/autorizacao/aviso.tsx";
+import { recusou } from "../../lib/autorizacao/index.ts";
 
 export interface Chave extends C.TokenInfo, C.EstadoToken { id: string; label: string; kind?: string }
 interface Lista { tokens: Chave[]; max: number; ativos: number }
@@ -31,7 +32,7 @@ export function Conexoes({ naoPrincipal = false }: { naoPrincipal?: boolean }) {
   const [nova, setNova] = useState<{ id: string; token: string } | null>(null);
   const [busy, setBusy] = useState("");
   const [erro, setErro] = useState("");
-  const envio = useEnvio("ia_propria"), [agoraNao, setAgoraNao] = useState(false); // #625 com o item em vigor, a conexão espera o aceite
+  const envio = useEnvio("ia_propria"); // #625 com o item em vigor, a conexão espera o aceite; antes disso, só o aviso do destino
   const load = async () => { setLista(await api<Lista>("GET", "/api/account/tokens")); void recarregarContaIa(); };
   useEffect(() => { load().catch(() => setErro("Não deu para carregar as conexões.")); }, []);
   const act = async (id: string, f: () => Promise<void>) => {
@@ -53,9 +54,10 @@ export function Conexoes({ naoPrincipal = false }: { naoPrincipal?: boolean }) {
     <h2 id="sia-cx">Conexões do conector</h2>
     <p class="tiny sub">Conexão sem uso há {C.TOKEN_IDLE_DAYS} dias expira sozinha. Revogar corta na hora.{naoPrincipal ? " Não é a sua IA principal, mas continua funcionando." : ""}</p>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
-    {envio?.estado === "sem_aceite" && (agoraNao
-      ? <p class="small sub">Sem a sua autorização, a IA conectada não lê nem grava nada. <Botao v="texto" onClick={() => setAgoraNao(false)}>Ver o pedido</Botao></p>
-      : <PedidoEnvio aviso={envio.aviso} solto onRecusar={() => setAgoraNao(true)} />)}
+    {envio && !envio.emVigor && <AvisoIaPropria s={envio} />}
+    {envio?.estado === "sem_aceite" && (recusou(envio.aviso)
+      ? <p class="small sub">Sem a sua autorização, a IA conectada não lê nem grava nada. <Autorizar pedido="ia_propria" /></p>
+      : <PedidoEnvio aviso={envio.aviso} solto onRecusar={() => {}} />)}
     {lista && !visiveis.length && <p class="small sub">Nenhuma conexão ainda.</p>}
     <ul class="conta-list">{visiveis.map((k) => <li key={k.id}>
       <div><strong class="cn-rotulo">{k.label}</strong>

@@ -1317,7 +1317,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const itens = novo ? v.itens : (["termos", "privacidade"] as ItemConsent[]);
     const controle = controleDe(b.controle);
     // #376 a tela manda a versão que MOSTROU de cada item: mudou no meio (publicação entre abrir e aceitar) = 409, nada gravado, a tela relê
-    const cv = conferirVersoes(itens, b.versoes, cat, novo && controle === "reaceite"); // #376 o re-aceite sempre manda a versão exibida
+    const cv = conferirVersoes(itens, b.versoes, cat, novo && controle !== "privacidade"); // #376 #625 o re-aceite e o pedido na hora sempre mandam a versão exibida
     if (cv.erro) throw new HttpError(400, cv.erro, "aceite");
     if (!cv.ok) return json({ error: "o texto mudou enquanto você lia: leia de novo e aceite", code: "versao_mudou", mudaram: cv.mudaram }, 409);
     await env.DB.batch(await consentStmts(env, req, u.id, Date.now(), "1", [], itens, controle));
@@ -1341,11 +1341,11 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
   });
 }
 
-/** Controle acionado do aceite avulso: reaceite (tela de re-aceite) ou privacidade (Conta → Privacidade). O cadastro é fixado pelo servidor. */
+/** Controle acionado do aceite avulso: reaceite (tela de re-aceite), privacidade (Conta → Privacidade) ou na_hora (#625, pedido ao usar o recurso). O cadastro é fixado pelo servidor. */
 function controleDe(v: unknown, padrao: ControleAceite = "reaceite"): ControleAceite {
   if (v == null) return padrao;
-  if (v === "reaceite" || v === "privacidade") return v;
-  throw new HttpError(400, "controle: reaceite ou privacidade", "aceite");
+  if (v === "reaceite" || v === "privacidade" || v === "na_hora") return v;
+  throw new HttpError(400, "controle: reaceite, privacidade ou na_hora", "aceite");
 }
 
 // ---- #288 apoio da administração ----

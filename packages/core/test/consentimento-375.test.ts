@@ -23,7 +23,7 @@ const ev = (item: ItemConsent, acao: "aceito" | "revogado", versao = PUBLICADO[i
 const tudoAceito = () => itensExigidosNoCadastro(PUBLICADO).map((i) => ev(i, "aceito"));
 
 test("catálogo: os 7 itens da §6.4 + os previstos do relógio, cada um com versão, obrigatório, revogável e efeito", () => {
-  assert.deepEqual([...ITENS_CONSENT], ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_ia_app", "transferencia_voz"]);
+  assert.deepEqual([...ITENS_CONSENT], ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare", "transferencia_voz_navegador", "transferencia_voz_cloudflare"]);
   for (const i of ITENS_CONSENT) {
     const d = CATALOGO[i];
     assert.equal(d.item, i);
@@ -56,7 +56,7 @@ test("hoje nada novo é exigido: só o que o app já pede (termos, privacidade, 
   assert.deepEqual(itensExigidosNoCadastro(CATALOGO), ["termos", "privacidade", "maior18"]);
   // #376 o item termos tem a versão da CAIXA exibida (com a frase de saúde, selada); o texto dos Termos segue em CONSENT_VERSAO.termos
   assert.equal(CATALOGO.termos.versao, "2026-12-18"); assert.equal(CONSENT_VERSAO.termos, "2026-11-14"); assert.equal(CATALOGO.privacidade.versao, CONSENT_VERSAO.privacidade); assert.equal(CATALOGO.maior18.versao, MAIOR18_VERSAO);
-  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_ia_app", "transferencia_voz"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
+  for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare", "transferencia_voz_navegador", "transferencia_voz_cloudflare"] as const) assert.equal(CATALOGO[i].vigente, false, `${i} só liga quando o dono publicar`);
   // conta que aceitou só o de hoje não fica pendente de nada
   const hoje = [ev("termos", "aceito", CATALOGO.termos.versao), ev("privacidade", "aceito", CONSENT_VERSAO.privacidade), ev("maior18", "aceito", MAIOR18_VERSAO)];
   assert.deepEqual(itensPendentes(hoje, CATALOGO), []);
@@ -196,7 +196,7 @@ test("selos: cada item publicável tem o SHA-256 do que mostra (rótulo + operad
     const esperado = createHash("sha256").update(conteudoDoItem(i, CATALOGO)).digest("hex");
     assert.equal(SELOS_CONSENT[`${i}@${CATALOGO[i].versao}`], esperado, `${i}: o rótulo ou os operadores mudaram — suba a versão do item e atualize SELOS_CONSENT`);
   }
-  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-22`);
+  assert.equal(conteudoDoItem("transferencia_internacional", CATALOGO), `${CATALOGO.transferencia_internacional.rotulo}\n${JSON.stringify(CATALOGO.transferencia_internacional.operadores)}\n2026-12-23`);
   // mexer no conteúdo muda o selo (o teste acima pegaria)
   const mexido = { ...CATALOGO, saude_dados: { ...CATALOGO.saude_dados, rotulo: CATALOGO.saude_dados.rotulo + "!" } };
   assert.notEqual(createHash("sha256").update(conteudoDoItem("saude_dados", mexido)).digest("hex"), SELOS_CONSENT[`saude_dados@${CATALOGO.saude_dados.versao}`]);
@@ -212,11 +212,11 @@ test("trava de publicação: os dados reais não têm pendência; texto publicad
   const osm = pendenciasDePublicacao(ligado("transferencia_osm"), TEXTOS_LEGAIS);
   assert.equal(osm.length, 1); assert.match(osm[0], /OpenStreetMap.*fora do Brasil/);
   const off = pendenciasDePublicacao(ligado("transferencia_off"), TEXTOS_LEGAIS);
-  assert.equal(off.length, 1); assert.match(off[0], /Open Food Facts.*a conferir/);
-  assert.deepEqual(pendenciasDePublicacao(ligado("transferencia_internacional", "transferencia_google", "transferencia_ia"), TEXTOS_LEGAIS), [], "países definidos: sem pendência");
+  assert.equal(off.length, 2); assert.match(off[0], /Open Food Facts.*a conferir/); assert.match(off[1], /sem tela/); // #625
+  assert.deepEqual(pendenciasDePublicacao(ligado("transferencia_internacional", "transferencia_google"), TEXTOS_LEGAIS), [], "países definidos: sem pendência");
 });
 
-test("controles do aceite: cadastro, reaceite, privacidade", () => assert.deepEqual([...CONTROLES_ACEITE], ["cadastro", "reaceite", "privacidade"]));
+test("controles do aceite: cadastro, reaceite, privacidade e, na hora de usar, na_hora (#625)", () => assert.deepEqual([...CONTROLES_ACEITE], ["cadastro", "reaceite", "privacidade", "na_hora"]));
 
 test("transferência internacional nomeia cada operador e país (inclui o Open Food Facts); a lista bate com docs/legal/operadores.md", () => {
   const nomes = OPERADORES_TRANSFERENCIA.map((o) => o.nome);

@@ -18,7 +18,7 @@ import { saveCompact } from "./mcp.ts";
 import { lerTreinoDoDia } from "./semana.ts";
 import { chamarProvedor, comChaveDoUsuario, temChaveAtiva } from "./chaves.ts";
 import { limpador } from "./texto-livre.ts";
-import { buscarTerceiro, podeEnviar } from "./terceiros.ts";
+import { EnvioNegado, buscarTerceiro, podeEnviar } from "./terceiros.ts";
 
 export interface PedidoCaixa { id: string; texto: string; acao: Action; hoje: string }
 export interface RespostaCerebro { response: string; change: unknown; cerebro: ProvedorId }
@@ -118,7 +118,11 @@ export const openaiApi: Cerebro = {
         }
         if (!r.ok) return null;
         content = j?.choices?.[0]?.message?.content ?? null;
-      } catch { return null; } // rede, tempo esgotado: a estimativa fica cobrada e o pedido segue para o Claude
+      } catch (e) { // rede, tempo esgotado: a estimativa fica cobrada e o pedido segue para o Claude
+        // #625 negado depois da reserva: nada foi enviado, o valor volta ao teto
+        if (e instanceof EnvioNegado) await env.DB.prepare("UPDATE cerebro_gasto SET usd_micro = MAX(0, usd_micro - ?2), chamadas = MAX(0, chamadas - 1) WHERE mes = ?1").bind(mes, est).run();
+        return null;
+      }
     }
     const saida = lerSaidaOpenai(content);
     if (!saida.ok) return null;

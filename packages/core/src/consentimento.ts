@@ -6,10 +6,10 @@
 import { CONSENT_VERSAO, MAIOR18_VERSAO } from "./cadastro.ts";
 import { sha256Hex } from "./sha256.ts";
 
-export const ITENS_CONSENT = ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_ia_app", "transferencia_voz"] as const;
+export const ITENS_CONSENT = ["termos", "privacidade", "aviso_saude", "saude_dados", "transferencia_internacional", "transferencia_google", "transferencia_ia", "transferencia_off", "transferencia_osm", "maior18", "medicao_detalhada", "relogio", "relogio_transferencia", "transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare", "transferencia_voz_navegador", "transferencia_voz_cloudflare"] as const;
 export type ItemConsent = (typeof ITENS_CONSENT)[number];
 /** Controle acionado: onde a pessoa deu o aceite (cadastro, tela de re-aceite, Conta → Privacidade). */
-export const CONTROLES_ACEITE = ["cadastro", "reaceite", "privacidade"] as const;
+export const CONTROLES_ACEITE = ["cadastro", "reaceite", "privacidade", "na_hora"] as const; // #625 na_hora = pedido ao usar o recurso
 export type ControleAceite = (typeof CONTROLES_ACEITE)[number];
 export type DocTextoLegal = "termos" | "privacidade" | "saude" | "medicao";
 
@@ -44,7 +44,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-22", sha256: "7d832214fdc5fb5363dad0c077f1a1f553d3d0a96c892f6b110192ed5e81db56", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-23", sha256: "fae27658005f86202fc6030ff7a32ab3926b639460054bdec41a315739ace11f", publicadoEm: null,
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -95,6 +95,8 @@ export interface DefConsent {
   operadores?: readonly Operador[];
   /** Item opcional de transferência: pedido NA HORA de ligar o recurso (não no cadastro). Diz qual recurso. */
   aoLigar?: string;
+  /** #625 título e "O que vai" do pedido feito na hora: aparecem na tela e entram no selo. */
+  pedido?: { titulo: string; vai: string };
   /** #376 o selo cobre a CAIXA exibida (rotuloDaCaixa), não um texto de docs/legal: vale como prova sem `TEXTOS_LEGAIS` publicado. */
   seloDaCaixa?: boolean;
   /** #376 "o que mudou" desta versão do item quando ela não tem texto em `TEXTOS_LEGAIS` (o re-aceite mostra). */
@@ -106,25 +108,38 @@ const VERSAO_RASCUNHO = "2026-12-12";
 /** #624 Versão do texto do Aviso de saúde (rascunho v2). Item desligado: ninguém aceitou ainda. */
 const VERSAO_SAUDE_RASCUNHO = "2026-12-22";
 /** #377 Versão do texto da Política (rascunho) a que os itens de saúde e de transferência remetem. Itens desligados: ninguém aceitou ainda. */
-const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-22";
+const VERSAO_PRIVACIDADE_RASCUNHO = "2026-12-23";
 /** #376 Versão da caixa dos Termos com a frase de saúde (texto em rotuloDaCaixa). Mudou a frase ou o rótulo → versão nova + selo novo. */
 export const TERMOS_CAIXA_VERSAO = "2026-12-18";
 const base = { vigente: false, obrigatorio: false, revogavel: false, reaceita: false, efeitoRevogar: "apagar_conta" as EfeitoRevogar };
 
-// ---- #625 Itens de operador pedidos na hora de usar, além de ia/off/osm: a IA que o APP usa por conta dele e o ditado por voz.
-// Ficam fora de OPERADORES_TRANSFERENCIA (a lista do cadastro e do re-aceite): o aviso deles sai do próprio item (envio-terceiros.ts).
-const CF_PAIS = "Estados Unidos e outros países onde mantém centros de dados";
+// ---- #625 Itens pedidos na hora de usar: UM por operador na IA que o APP usa por conta dele e no ditado (autorizar ou revogar um não
+// mexe no outro). Ficam fora de OPERADORES_TRANSFERENCIA (a lista do cadastro e do re-aceite): o aviso sai do próprio item.
 const envio = { ...base, doc: "privacidade" as const, versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" as const };
-const ITENS_DE_ENVIO: Record<"transferencia_ia_app" | "transferencia_voz", DefConsent> = {
-  transferencia_ia_app: { ...envio, item: "transferencia_ia_app", rotulo: "Enviar o que eu registrar ou pedir à IA que o app usa", aoLigar: "Ao usar a IA do app", operadores: [
-    { nome: "Anthropic", pais: "Estados Unidos", para: "estimar porções com a chave do app", quando: "se_usar" },
-    { nome: "OpenAI", pais: "Estados Unidos", para: "estimar porções e ajustar o treino com a chave do app", quando: "se_usar" },
-    { nome: "Cloudflare", pais: CF_PAIS, para: "estimar porções com a IA dela", quando: "se_usar" },
-  ] },
-  transferencia_voz: { ...envio, item: "transferencia_voz", rotulo: "Enviar o áudio do meu ditado para virar texto", aoLigar: "Ao tocar no microfone", operadores: [
-    { nome: "Fabricante do seu navegador", pais: "Estados Unidos e outros países onde ele opera", para: "o ditado do próprio navegador (Google, Apple ou Microsoft)", quando: "se_usar" },
-    { nome: "Cloudflare", pais: CF_PAIS, para: "transcrever o áudio, quando o app usa a transcrição própria", quando: "se_usar" },
-  ] },
+const CF_PAIS = "Estados Unidos e outros países onde mantém centros de dados";
+const TREINO = "O que você pedir de ajuste no treino e o relato da refeição, com dados de saúde: dores, lesões, objetivo e histórico de treino.";
+const RELATO = "O relato da refeição que você registrar, que pode incluir dados de saúde.";
+const AUDIO = "O áudio do que você falar no microfone, que pode incluir dados de saúde.";
+/** Título e "O que vai" de cada pedido (sobem para o selo do item). */
+const PEDIDO = {
+  ia: { titulo: "Enviar para a sua IA?", vai: "O que você escrever ou pedir, com dados de saúde: dores, lesões, medidas, exames, objetivo e histórico de treino e comida." },
+  off: { titulo: "Buscar no Open Food Facts?", vai: "Só o nome do alimento que a tabela do app não tem." },
+  osm: { titulo: "Mostrar o mapa?", vai: "O texto da busca de endereço, o seu IP, a área do mapa que você olhar e, no link para o site, o ponto exato do lugar no mapa." },
+};
+type ItemDeEnvio = "transferencia_app_openai" | "transferencia_app_anthropic" | "transferencia_app_cloudflare" | "transferencia_voz_navegador" | "transferencia_voz_cloudflare";
+const deEnvio = (item: ItemDeEnvio, rotulo: string, aoLigar: string, titulo: string, vai: string, nome: string, pais: string, para: string): DefConsent =>
+  ({ ...envio, item, rotulo, aoLigar, pedido: { titulo, vai }, operadores: [{ nome, pais, para, quando: "se_usar" }] });
+const ITENS_DE_ENVIO: Record<ItemDeEnvio, DefConsent> = {
+  transferencia_app_openai: deEnvio("transferencia_app_openai", "Enviar o que eu registrar ou pedir à OpenAI, pela IA do app", "Ao pedir um ajuste de treino à IA do app",
+    "Usar a IA do app (OpenAI)?", TREINO, "OpenAI", "Estados Unidos", "ajustar o treino e estimar porções de comida, com a chave do app"),
+  transferencia_app_anthropic: deEnvio("transferencia_app_anthropic", "Enviar o que eu registrar à Anthropic, pela IA do app", "Ao estimar uma porção com a IA do app",
+    "Usar a IA do app (Anthropic)?", RELATO, "Anthropic", "Estados Unidos", "estimar porções de comida, com a chave do app"),
+  transferencia_app_cloudflare: deEnvio("transferencia_app_cloudflare", "Enviar o que eu registrar à IA da Cloudflare, pelo app", "Ao estimar uma porção com a IA do app",
+    "Usar a IA do app (Cloudflare)?", RELATO, "Cloudflare", CF_PAIS, "estimar porções de comida com a IA dela"),
+  transferencia_voz_navegador: deEnvio("transferencia_voz_navegador", "Enviar o áudio do meu ditado ao fabricante do meu navegador", "Ao tocar no microfone",
+    "Ditar pelo seu navegador?", AUDIO, "Google, Apple ou Microsoft (quem faz o seu navegador)", "Estados Unidos e outros países onde a empresa opera", "virar texto com o ditado do próprio navegador"),
+  transferencia_voz_cloudflare: deEnvio("transferencia_voz_cloudflare", "Enviar o áudio do meu ditado à Cloudflare para virar texto", "Ao tocar no microfone",
+    "Ditar pelo servidor do app?", AUDIO, "Cloudflare", CF_PAIS, "transcrever o áudio e devolver o texto"),
 };
 export const CATALOGO: Catalogo = {
   // #376 a versão do ITEM termos é a da caixa exibida (o texto dos Termos continua em CONSENT_VERSAO.termos): a caixa passou a levar a frase do
@@ -144,11 +159,11 @@ export const CATALOGO: Catalogo = {
   transferencia_google: { ...base, item: "transferencia_google", rotulo: "Enviar meus dados ao Google para entrar com a conta Google", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("Google"), aoLigar: "Ao escolher entrar com a conta Google" },
   transferencia_ia: { ...base, item: "transferencia_ia", rotulo: "Enviar meus dados à IA que eu conectar ou usar no Chat", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
-    operadores: operadoresDe("Anthropic", "OpenAI", "Google Gemini", "OpenRouter", "DeepSeek"), aoLigar: "Ao conectar uma IA ou usar o Chat" },
+    operadores: operadoresDe("Anthropic", "OpenAI", "Google Gemini", "OpenRouter", "DeepSeek"), aoLigar: "Ao conectar uma IA ou usar o Chat", pedido: PEDIDO.ia },
   transferencia_off: { ...base, item: "transferencia_off", rotulo: "Enviar o texto do alimento ao Open Food Facts para achá-lo", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
-    operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem" },
+    operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem", pedido: PEDIDO.off },
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
-    operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa" },
+    operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa", pedido: PEDIDO.osm },
   maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true },
   medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-22", revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
@@ -187,7 +202,8 @@ export const itensDeReaceite = (cat: Catalogo = CATALOGO): ItemConsent[] => ITEN
 
 /** O que o aceite de um item mostra à pessoa, byte a byte: rótulo, operadores (JSON) e versão. É o que o selo (SHA-256) cobre. */
 export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): string => {
-  const d = cat[item], base = `${rotuloDaCaixa(item, cat)}\n${JSON.stringify(d.operadores ?? [])}\n${d.versao}`;
+  const d = cat[item], pedido = d.pedido ? `\n${d.pedido.titulo}\n${d.pedido.vai}` : ""; // #625
+  const base = `${rotuloDaCaixa(item, cat)}\n${JSON.stringify(d.operadores ?? [])}\n${d.versao}${pedido}`;
   // #376 selo da caixa: amarra também a versão do TEXTO a que a caixa remete (subiu CONSENT_VERSAO.termos sem subir a caixa = selo não bate)
   return d.seloDaCaixa && (d.doc === "termos" || d.doc === "privacidade") ? `${base}\n${d.doc}@${CONSENT_VERSAO[d.doc]}` : base;
 };
@@ -197,15 +213,18 @@ export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): str
 export const SELOS_CONSENT: Readonly<Record<string, string>> = {
   "termos@2026-12-18": "06ec7f5d626574d28b37f647b599435ee35c89401789656f8d8540f57f2d5403", // #376 a caixa dos Termos com a frase de saúde
   "aviso_saude@2026-12-22": "09999af228eda0abe84f16634e72529453cec9a12c6044714dd6fecd3dc6d326",
-  "saude_dados@2026-12-22": "5438bd8770cc134237a80cafb2b71f2b84c48f84b8879b0080f3812c8dfdd7af",
-  "transferencia_internacional@2026-12-22": "b0cae4f8bffcde3c2cdb566a04b8628199d328ee4bb927e1fbc2662fc571ee0c",
-  "transferencia_google@2026-12-22": "84160d5701d3da5cd7f0f996204cc39403eed21e7084b769ad506db095f7c27d",
-  "transferencia_ia@2026-12-22": "57143163a925bdd1a4feef9f5e285396c7565ac3046d02eee40f14e80c724948",
-  "transferencia_off@2026-12-22": "ac5910fad8be3d85c9ef54584230b6d76f038dc192eb141f9f652b824ed66e27",
-  "transferencia_osm@2026-12-22": "e0e6e1d9683f96c70a2f3c76bd45d942659411fbdf4cb386bb332b8ff53a6206",
+  "saude_dados@2026-12-23": "bca1b66e2e88011c3175b61c56123781e8ebef18404cda0a54637b49ce355811",
+  "transferencia_internacional@2026-12-23": "1fcbaad0d1249755dca87392efafdee4b6c918d4416e29d5d7f36422154f5b41",
+  "transferencia_google@2026-12-23": "a6215fac16abbd6d35c6c81b146bbe83592b81c4bfafe612857909c8319b8517",
+  "transferencia_ia@2026-12-23": "2c2b3d1b9ed2b2762a9eda232504113db3857736d1938671808f0ba6f3b93ee6",
+  "transferencia_off@2026-12-23": "66362aa28afd288faa4dbb946b07926a2b87925c08cb7eea4f171b12aa5042a6",
+  "transferencia_osm@2026-12-23": "2164facb6e57da49f9a6e2bb146cd5c02272d50c2e7cce33d1296dbfca67759c",
   "medicao_detalhada@2026-12-22": "b31d39641e0eb2823d6be629bba49a589eef2dfe7f8a5e089c32483d84225955", // #624 texto da medição v3 (aparelho, Primeiros passos por semana)
-  "transferencia_ia_app@2026-12-22": "6869aa985f49979eadb456647f6f0fbed247c836b952a6c771cb009ae98353ab", // #625
-  "transferencia_voz@2026-12-22": "6efc670ed3260842540c31e1e2b3fe18aa400530fbada252c8e952b233168b8c", // #625
+  "transferencia_app_openai@2026-12-23": "61f63719e645509fabd9180ae2d14c1925ae8b9f07431d1965c457c887220111", // #625
+  "transferencia_app_anthropic@2026-12-23": "d559b42e51c37fadbf136fc1636de5b11648780d6bada725efcdea1db69a4ec0", // #625
+  "transferencia_app_cloudflare@2026-12-23": "79a4ed7c31c5b68a6a42411a65a7a9ac5a911588d1451f4f85dbe8b4e9b3e48d", // #625
+  "transferencia_voz_navegador@2026-12-23": "ee08eea5e4ee706b3f9e0aa4a8f54831b2e3dae9680d3eea7cb4789a5546bb63", // #625
+  "transferencia_voz_cloudflare@2026-12-23": "ea27f18a678832a6cc49e90b28617dc6fc632762b193332d55458adf39b44fe8", // #625
 };
 
 /** Selo do item (o que vai em `consent.hash`) na versão vigente. null = sem prova (versão antiga sem hash, rascunho, sem texto, sem selo). */
@@ -334,7 +353,8 @@ export function itensFaltandoParaIa(eventos: readonly EventoAceite[], cat: Catal
 }
 
 /** Trava de publicação: o que ainda impede de publicar. Texto com `publicadoEm` não pode ter marcador `{{...}}` no resumo; item em vigor não pode
- *  nomear operador com país "a conferir" ou "fora do Brasil" (tem de dizer o país). Vazio = pode publicar. */
+ *  nomear operador com país "a conferir" ou "fora do Brasil" (tem de dizer o país); #625 IA e ditado (dado de saúde) só com a base de
+ *  saúde e de transferência em vigor e o texto publicado; item sem tela que peça o aceite não entra em vigor. Vazio = pode publicar. */
 export function pendenciasDePublicacao(cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string[] {
   const r: string[] = [];
   for (const t of textos) if (t.publicadoEm != null && t.resumo.some((l) => l.includes("{{"))) r.push(`texto ${t.doc} ${t.versao}: o resumo ainda tem marcador {{...}}`);
@@ -346,9 +366,20 @@ export function pendenciasDePublicacao(cat: Catalogo = CATALOGO, textos: readonl
     const selo = SELOS_CONSENT[`${i}@${d.versao}`];
     if (d.seloDaCaixa && !selo) r.push(`${i}: sem selo para a versão ${d.versao} da caixa`);
     if (selo && sha256Hex(conteudoDoItem(i, cat)) !== selo) r.push(`${i}: o texto da caixa mudou sem versão nova (suba a versão e o selo)`);
+    if (ENVIO_COM_SAUDE.includes(i)) { // #625
+      for (const b of ["saude_dados", "transferencia_internacional"] as const) if (!cat[b].vigente) r.push(`${i}: exige ${b} em vigor (vai dado de saúde)`);
+      if (!textos.some((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null)) r.push(`${i}: o texto ${d.doc} ${d.versao} não está publicado`);
+    }
+    if (SEM_TELA_DE_PEDIDO.includes(i)) r.push(`${i}: sem tela que peça este aceite; não pode entrar em vigor`);
   }
   return r;
 }
+
+/** #625 Itens que levam dado de saúde a um operador (IA e ditado). */
+const ENVIO_COM_SAUDE: readonly ItemConsent[] = ["transferencia_ia", "transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare",
+  "transferencia_voz_navegador", "transferencia_voz_cloudflare"];
+/** #625 Ainda sem pedido na tela: o Open Food Facts e a porção pela IA (Anthropic e Cloudflare só estimam porção). Ganhou tela → tire daqui. */
+const SEM_TELA_DE_PEDIDO: readonly ItemConsent[] = ["transferencia_off", "transferencia_app_anthropic", "transferencia_app_cloudflare"];
 
 // ---- #376 Telas do aceite: cadastro em passos curtos e re-aceite ----
 /** Um passo do cadastro: os itens que ele pede, cada um numa caixa própria (nunca pré-marcada). A saúde tem passo só dela. */

@@ -16,7 +16,7 @@ import type { Env } from "./env.ts";
 import { id } from "./http.ts";
 import { sha256Hex } from "./auth.ts";
 import { contarJanela, usoGlobal } from "./limites.ts";
-import { buscarTerceiro, iaDaCloudflare, podeEnviar } from "./terceiros.ts";
+import { EnvioNegado, buscarTerceiro, iaDaCloudflare, podeEnviar } from "./terceiros.ts";
 import type { OperadorEnvio } from "@ciclo/core/envio-terceiros";
 import { searchTacoIdx } from "./taco.ts";
 
@@ -80,7 +80,8 @@ export async function buscarOpenFoodFacts(env: Env, uid: string, nome: string, n
     const u = new URL(OFF_URL);
     u.search = new URLSearchParams({ search_terms: q, search_simple: "1", json: "1", page_size: "3", fields: "code,product_name,nutriments" }).toString();
     const r = await buscarTerceiro(env, uid, { recurso: "off", operador: "openfoodfacts" }, u, { signal: AbortSignal.timeout(OFF_TIMEOUT_MS), headers: { "User-Agent": "Ciclo/0.1 (app pessoal de treino)" } });
-    const j = r.ok ? await r.json() as { products?: { code?: unknown; product_name?: unknown; nutriments?: Record<string, unknown> }[] } : null;
+    if (!r.ok) return []; // #625 erro ou redirecionamento não vira cache
+    const j = await r.json() as { products?: { code?: unknown; product_name?: unknown; nutriments?: Record<string, unknown> }[] };
     out = (j?.products ?? []).flatMap((p) => {
       const code = String(p.code ?? ""), kcal = p.nutriments?.["energy-kcal_100g"], prot = p.nutriments?.proteins_100g;
       if (!/^\d{6,14}$/.test(code) || typeof p.product_name !== "string" || !plaus(kcal, 900) || !plaus(prot, 100)) return [];
@@ -122,6 +123,7 @@ const acertar = (env: Env, mes: string, est: number, real: number) =>
 
 /** Resposta crua do provedor (string) ou null (desligado, sem cota, erro, tempo esgotado). Nunca loga o texto. */
 export async function chamarProvedor(env: Env, uid: string, prov: ProvedorPorcao, msgs: { role: "system" | "user"; content: string }[]): Promise<string | null> {
+  let reserva: { mes: string; est: number } | null = null;
   try {
     if (prov === "workers-ai") {
       if (!env.AI) return null;
@@ -135,7 +137,7 @@ export async function chamarProvedor(env: Env, uid: string, prov: ProvedorPorcao
     if (prov === "haiku") {
       const cfg = configHaiku(env);
       if (!cfg.ligado) return null;
-      const res = await reservar(env, cfg.modelo, cfg.maxUsd, JSON.stringify(msgs));
+      const res = reserva = await reservar(env, cfg.modelo, cfg.maxUsd, JSON.stringify(msgs));
       if (!res) return null; // teto do mês
       const r = await buscarTerceiro(env, uid, destinoDe(prov), ANTHROPIC_URL, {
         method: "POST", signal: AbortSignal.timeout(IA_TIMEOUT_MS),
@@ -149,7 +151,7 @@ export async function chamarProvedor(env: Env, uid: string, prov: ProvedorPorcao
     }
     const cfg = configOpenai(env);
     if (!cfg.ligado) return null;
-    const res = await reservar(env, cfg.modelo, cfg.maxUsd, JSON.stringify(msgs));
+    const res = reserva = await reservar(env, cfg.modelo, cfg.maxUsd, JSON.stringify(msgs));
     if (!res) return null;
     const r = await buscarTerceiro(env, uid, destinoDe(prov), OPENAI_URL, {
       method: "POST", signal: AbortSignal.timeout(IA_TIMEOUT_MS),
@@ -161,10 +163,14 @@ export async function chamarProvedor(env: Env, uid: string, prov: ProvedorPorcao
     if (!r.ok) return null;
     const c = j?.choices?.[0]?.message?.content;
     return typeof c === "string" ? c : null;
-  } catch { return null; } // sem o conteúdo (privacidade): segue para o próximo provedor
+  } catch (e) { // sem o conteúdo (privacidade): segue para o próximo provedor
+    if (e instanceof EnvioNegado && reserva) await acertar(env, reserva.mes, reserva.est, 0); // #625 nada saiu: o valor volta ao teto
+    return null;
+  }
 }
 
 // ---------- interpretador com IA ----------
+const SO_TABELA = "Usei só a tabela do app: a IA do app está desligada ou sem a sua autorização.";
 export type InterpretacaoIA = InterpretacaoPorcoes & { ia: ProvedorPorcao | "cache" | null };
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -174,7 +180,8 @@ export async function interpretarComIA(env: Env, uid: string, e: InterpretarEntr
   const pessoais = await porcoesPessoais(env, uid);
   const c0 = interpretarPorcoes({ ...e, pessoais });
   const ordem = await provedoresAutorizados(env, uid, ordemProvedoresPorcao({ ai: !!env.AI, haiku: configHaiku(env), openai: configOpenai(env) }));
-  if (!ordem.length) return { ...c0, ia: null };
+  // #625 sem IA (desligada ou sem a autorização da pessoa), quem lê a resposta fica sabendo de onde saiu a conta
+  if (!ordem.length) return { ...c0, suposicoes: [...c0.suposicoes, SO_TABELA], ia: null };
   if ((await usoGlobal(env, now)).nivel === "trava") return { ...c0, ia: null };
   const base = e.base ?? [];
   let usou: InterpretacaoIA["ia"] = null, semCota = false;

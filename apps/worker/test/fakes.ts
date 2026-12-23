@@ -81,7 +81,7 @@ export function makeEnv(extra: Record<string, unknown> = {}) {
 }
 
 // #625 Os itens de envio a terceiros são rascunho: em produção, o que o app envia por conta dele fica desligado.
-export const ITENS_ENVIO: readonly ItemConsent[] = ["transferencia_ia", "transferencia_ia_app", "transferencia_off", "transferencia_osm", "transferencia_voz"];
+export const ITENS_ENVIO: readonly ItemConsent[] = ["transferencia_ia", "transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare", "transferencia_voz_navegador", "transferencia_voz_cloudflare", "transferencia_off", "transferencia_osm"];
 export const CATALOGO_ENVIOS = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: CATALOGO[i].vigente || ITENS_ENVIO.includes(i) }])) as Catalogo;
 /** Para os testes que exercitam o envio em si: os itens em vigor no catálogo do teste e toda conta do banco (as de agora e as que
  *  nascerem) com o aceite deles. Sem isto, nada sai. */

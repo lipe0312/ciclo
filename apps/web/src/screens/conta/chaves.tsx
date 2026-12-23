@@ -12,7 +12,8 @@ import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
 import { SheetHead, closeSheet, isSheetOpen, openSheet } from "../../lib/folha/index.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
-import { PedidoEnvio, useEnvio } from "../../lib/autorizacao/aviso.tsx";
+import { AvisoIaPropria, Autorizar, PedidoEnvio, useEnvio } from "../../lib/autorizacao/aviso.tsx";
+import { recusou } from "../../lib/autorizacao/index.ts";
 import { dia } from "./comum.tsx";
 import { BotaoPerigo } from "./dois-toques.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
@@ -195,10 +196,11 @@ export function NovaChave({ inicial }: { inicial?: Provedor }) {
   const motivo = demo ? "Na demonstração não há servidor: crie sua conta para cadastrar uma chave."
     : lista && !lista.cofre ? "O cofre de chaves ainda não foi ligado neste servidor. Peça ao dono do app."
     : cheia ? `Você já tem ${lista?.max} chaves: apague uma para cadastrar outra.`
-    : envio?.estado === "sem_aceite" ? "Antes de salvar, autorize o envio no quadro acima."
+    : envio?.estado === "sem_aceite" ? "Antes de salvar, autorize o envio dos dados acima."
     : aviso && !entendi[prov] ? "Leia o aviso acima e toque em Entendi." : "";
   return <><SheetHead kicker="Chaves de API" title="Cadastrar uma chave" /><Erro />
-    {envio?.estado === "sem_aceite" && <PedidoEnvio aviso={envio.aviso} solto onRecusar={closeSheet} />}
+    {envio && !envio.emVigor && <AvisoIaPropria s={envio} nome={C.NOME_PROVEDOR[prov]} />}
+    {envio?.estado === "sem_aceite" && (recusou(envio.aviso) ? <Autorizar pedido="ia_propria" /> : <PedidoEnvio aviso={envio.aviso} solto onRecusar={closeSheet} />)}
     <form class="conta-form" onSubmit={(ev) => { ev.preventDefault(); salvar(); }} noValidate autocomplete="off">
       <label class="f" for="chv-prov">Provedor</label>
       <select id="chv-prov" class="input" value={prov} onChange={(ev) => setProv((ev.currentTarget as HTMLSelectElement).value as typeof prov)}>{(nomes.length ? nomes : DEMO.provedores).map((p) =>

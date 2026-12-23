@@ -24,7 +24,7 @@ import { HttpError, json, oneOf, readJson } from "./http.ts";
 import { exigirConfigSegura, exigirFaceId } from "./auth-conta.ts";
 import { contarJanela } from "./limites.ts";
 import { sha256Hex } from "./auth.ts";
-import { buscarTerceiro, exigirEnvio } from "./terceiros.ts";
+import { EnvioNegado, buscarTerceiro, exigirEnvio } from "./terceiros.ts";
 import { hostDoOperador } from "@ciclo/core/envio-terceiros";
 
 type Handler = (req: Request, env: Env, p: Record<string, string>, u: AuthUser) => Promise<Response>;
@@ -83,11 +83,14 @@ export async function chamarProvedor(env: Env, uid: string, url: string, init: R
   const operador = PROVEDORES_IA.find((p) => hostDoOperador(p) === new URL(url).hostname);
   if (!operador) return { ok: false, status: 0 };
   try {
-    // #625 a chave é da pessoa (base própria), e mesmo assim o envio passa pela porta única
+    // #625 a chave é da pessoa (sem aceite próprio até o item valer), e mesmo assim o envio passa pela porta única
     const r = await buscarTerceiro(env, uid, { recurso: "ia_propria", operador }, url, { ...init, redirect: "manual", signal: AbortSignal.timeout(CHAVE_TIMEOUT_MS) });
     if (!r.ok) { await r.body?.cancel().catch(() => {}); return { ok: false, status: r.status || 0 }; }
     return { ok: true, json: await r.json().catch(() => null) };
-  } catch { return { ok: false, status: 0 }; }
+  } catch (e) {
+    if (e instanceof EnvioNegado) throw e; // #625 quem reservou o teto precisa saber que nada saiu
+    return { ok: false, status: 0 };
+  }
 }
 
 /** Valida a chave com a chamada barata (listar modelos). Falhou → HttpError com mensagem fixa (nunca o corpo). */
@@ -409,19 +412,20 @@ export async function comChaveDoUsuario<T>(
     env.DB.prepare("INSERT INTO chave_ia_chamada (user_id, chave_id, em, usd_micro) VALUES (?1, ?2, ?3, ?4) RETURNING id").bind(uid, r.id, now, est),
   ]);
   const chamadaId = (marca.results?.[0] as { id?: number } | undefined)?.id ?? null;
-  let out: Awaited<ReturnType<typeof f>> = null;
+  let out: Awaited<ReturnType<typeof f>> = null, negado = false;
   try {
     const chave = await decifrarChave(k.kek, { ciphertext: r.ciphertext, iv: r.iv, dekCifrada: r.dek_cifrada, kekVersao: r.kek_versao }, aadChave(uid, provedor, r.id));
     out = await f({ chave, modelo, esforco: r.esforco });
-  } catch { out = null; }
-  const real = out?.usdReal != null && out.usdReal >= 0 ? Math.ceil(out.usdReal * 1e6) : est;
+  } catch (e) { out = null; negado = e instanceof EnvioNegado; }
+  // #625 negado depois da reserva: nada foi enviado, o valor volta ao teto
+  const real = negado ? 0 : out?.usdReal != null && out.usdReal >= 0 ? Math.ceil(out.usdReal * 1e6) : est;
   await env.DB.batch([
     env.DB.prepare(`UPDATE chave_ia_uso SET usd_micro = MAX(0, usd_micro - ?4 + ?5), tokens_in = tokens_in + ?6, tokens_out = tokens_out + ?7
       WHERE user_id = ?1 AND chave_id = ?2 AND dia = ?3`).bind(uid, r.id, dia, est, real, Math.max(0, out?.tokensIn ?? 0), Math.max(0, out?.tokensOut ?? 0)),
     // #217 só resposta bem-sucedida conta como uso (o aviso "faça o primeiro uso" some com ela); falha não marca
     ...(out ? [env.DB.prepare("UPDATE chave_ia SET usado_em = ?3 WHERE id = ?1 AND user_id = ?2").bind(r.id, uid, now)] : []),
     env.DB.prepare("UPDATE chave_ia_chamada SET usd_micro = ?3 WHERE id = ?1 AND user_id = ?2").bind(chamadaId, uid, real),
-    ...(out ? [] : [evento(env, uid, r.id, "falhou", "chamada", now)]),
+    ...(out || negado ? [] : [evento(env, uid, r.id, "falhou", "chamada", now)]),
   ]);
   return out ? { ok: true, valor: out.valor } : { ok: false, motivo: "falhou" };
 }

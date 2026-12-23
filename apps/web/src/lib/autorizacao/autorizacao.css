@@ -9,3 +9,4 @@
 .aut-e{color:var(--st-atencao,var(--warn));font-weight:600}
 .aut-dlg{width:min(480px,calc(100vw - var(--sp-4)));max-height:calc(100dvh - var(--sp-5));overflow:auto;margin:auto;padding:var(--sp-4);border:1px solid var(--borda);border-radius:var(--r);background:var(--sup);color:var(--txt)}
 .aut-dlg::backdrop{background:rgba(0,0,0,.6)}
+.aut-info{margin:var(--sp-2) 0}

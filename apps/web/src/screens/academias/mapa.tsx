@@ -11,7 +11,8 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
-import { PedidoEnvio, useEnvio } from "../../lib/autorizacao/aviso.tsx";
+import { Autorizar, PedidoEnvio, useEnvio } from "../../lib/autorizacao/aviso.tsx";
+import { reconferir, recusou } from "../../lib/autorizacao/index.ts";
 
 export interface Ponto { lat: number; lng: number }
 /** Posição inicial: o ponto do lugar; senão o de algum lugar já marcado; senão o Brasil inteiro. */
@@ -22,16 +23,15 @@ const centroPadrao = (p: Ponto | null): { c: Ponto; z: number } => {
 };
 export const linkMapa = (p: Ponto) => `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`;
 
-/** "Agora não" vale até a pessoa pedir o mapa de novo (ou recarregar o app). */
-let recusou = false;
-/** #625 No lugar do mapa enquanto ele não pode carregar: o pedido, o "Ver o mapa" de quem disse agora não, ou o desligado. */
+/** #625 No lugar do mapa enquanto ele não pode carregar: o pedido, o "Autorizar" de quem disse agora não, o desligado ou a falha
+ *  em conferir (sem internet não é "desligado"). */
 function SemMapa({ s }: { s: ReturnType<typeof useEnvio> }) {
-  const [fechado, setFechado] = useState(recusou);
   if (s === undefined) return <p class="small sub lug-status" role="status">Conferindo o mapa…</p>;
-  if (s?.estado !== "sem_aceite") return <div class="lug-sem-mapa"><Dica estado="info" texto>O mapa está desligado por enquanto. Dá para salvar o lugar sem ele.</Dica></div>;
-  if (fechado) return <div class="lug-sem-mapa"><p class="small sub">Mapa não autorizado. O lugar funciona sem ele.</p>
-    <Botao onClick={() => { recusou = false; setFechado(false); }}>Ver o mapa</Botao></div>;
-  return <div class="lug-sem-mapa"><PedidoEnvio aviso={s.aviso} solto onRecusar={() => { recusou = true; setFechado(true); }} /></div>;
+  if (s === null) return <div class="lug-sem-mapa"><Dica estado="atencao" texto role="status">Não deu para conferir o mapa agora (sem internet?). Dá para salvar o lugar sem ele.</Dica>
+    <Botao v="texto" onClick={() => void reconferir()}>Tentar de novo</Botao></div>;
+  if (s.estado !== "sem_aceite") return <div class="lug-sem-mapa"><Dica estado="info" texto>O mapa está desligado por enquanto. Dá para salvar o lugar sem ele.</Dica></div>;
+  if (recusou(s.aviso)) return <div class="lug-sem-mapa"><p class="small sub">Mapa não autorizado. O lugar funciona sem ele.</p><Autorizar pedido="mapa" /></div>;
+  return <div class="lug-sem-mapa"><PedidoEnvio aviso={s.aviso} solto onRecusar={() => {}} /></div>;
 }
 
 /** O mapa em si. `onPick` ausente = só mostra. `foco` (muda a cada busca/localização) leva o mapa até o ponto. */
@@ -119,6 +119,7 @@ export function SeletorDeLocal({ ponto, endereco, onChange }: { ponto: Ponto | n
       : <p class="small sub lug-status">Nada encontrado. Tente com a cidade ou toque no mapa.</p>)}
     <div class="row wrapx" style="gap:8px;margin:10px 0 0"><Botao disabled={ocupado} onClick={minhaLocalizacao}><Icon id="target" />Usar minha localização</Botao>
       {ponto && <Botao v="texto" onClick={() => onChange(null, endereco)}>Tirar o ponto</Botao>}</div>
+    <p class="tiny sub">Para achar a posição, o navegador pode consultar o serviço do fabricante dele.</p>
     <div class="lug-end"><label class="f" for="lug-end">Endereço (opcional)</label>
       <input id="lug-end" class="input" value={endereco} maxLength={160} placeholder="Como aparece na lista" onInput={(e) => onChange(ponto, e.currentTarget.value)} /></div>
     <Mapa ponto={ponto} onPick={(p) => onChange(p, endereco)} foco={foco} rotulo="Mapa: toque para marcar onde fica o lugar" />

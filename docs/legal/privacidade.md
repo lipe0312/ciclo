@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Versão:** 2026-12-22 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
+**Versão:** 2026-12-23 · **Situação:** Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626
 
 ## Resumo
 
@@ -88,7 +88,7 @@ Não há outro serviço de terceiros no app (nem anúncio, nem medição de terc
 - **Cloudflare:** seus dados **podem ser tratados fora do Brasil, inclusive nos Estados Unidos**, e em outros países onde a Cloudflare mantém centros de dados (a lista fica no [site da Cloudflare](https://www.cloudflare.com/network/) e muda com o tempo). Não afirmamos que os dados ficam no Brasil.
 - **Provedores de IA (só se você conectar uma IA ou usar um recurso de IA):** **Anthropic, OpenAI, Google e OpenRouter** tratam dados principalmente nos **Estados Unidos** (o OpenRouter repassa o pedido ao modelo que você escolheu, que pode ser de outra empresa); a **DeepSeek** trata dados na **China**. O local exato pode mudar: consulte a política do provedor.
 - **Google (login):** Estados Unidos e outros países onde ele opera.
-- **Open Food Facts, OpenStreetMap e ditado por voz** (pelo fabricante do seu navegador) também recebem dados fora do Brasil. Cada um é opcional: na primeira vez, o app diz o que vai, para quem e para qual país, e só envia **se você autorizar**.
+- **Open Food Facts, OpenStreetMap e ditado por voz** (pelo fabricante do seu navegador ou pela Cloudflare) também recebem dados fora do Brasil. Cada um é opcional: na primeira vez, o app diz o que vai, para quem e para qual país, e só envia **se você autorizar**.
 - **Notificações:** onde o fabricante do seu navegador opera, inclusive fora do Brasil.
 
 Nesses países, as leis podem proteger menos que a brasileira, e autoridades de lá podem pedir acesso aos dados.
@@ -175,6 +175,7 @@ Cada mudança relevante gera uma **versão nova**, e você **aceita de novo** an
 
 ## 14. Histórico de versões
 
+- **2026-12-23:** o ditado por voz pode ir ao fabricante do seu navegador ou à Cloudflare (seção 5).
 - **2026-12-22:** entram o convite, o último acesso, o registro do administrador, o ditado por voz, o Open Food Facts, o que fica no aparelho, a revisão de idade, a lixeira de 30 dias, o acesso técnico do controlador, ordem legal, representante, morte e incapacidade. A IA por conta do controlador passa a incluir a estimativa de porção. Explica como retirar cada autorização, deixa claro que a autorização para IA é pedida ao ligar o recurso, diz quando a medição padrão é ligada e corrige os campos do cadastro.
 - **2026-12-18:** a medição padrão passa a contar pessoas por dia com um código do dia pseudonimizado (até cerca de 25 horas), com base no legítimo interesse; grupos com menos de 5 pessoas não entram no total do dia e telas e passos de saúde não são medidos.
 - **2026-12-12:** primeira versão desta Política para o piloto.

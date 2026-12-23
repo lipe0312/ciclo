@@ -1,11 +1,12 @@
-// #625 O pedido de autorização: o que vai, para quem e em que país; Aceitar ou Agora não. Em linha (mapa, chave) ou em folha
-// (ditado, Chat). Recusar não tira nada: quem chama segue pelo caminho manual.
+// #625 O pedido de autorização: o que vai, para quem, para quê, em que país e a frase que será gravada; Aceitar ou Agora não. Em
+// linha (mapa, chave) ou em folha (ditado, Chat). Recusar não tira nada: quem chama segue pelo caminho manual, e o "Agora não" fica
+// lembrado, com um "Autorizar" discreto para quem mudar de ideia.
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import type { AvisoEnvio, RecursoEnvio, SituacaoEnvio } from "@ciclo/core/envio-terceiros";
+import type { AvisoEnvio, PedidoTela, SituacaoEnvio } from "@ciclo/core/envio-terceiros";
 import { closeSheet, isSheetOpen, openSheet, SheetHead } from "../folha/index.tsx";
 import { Botao } from "../ui/botao.tsx";
-import { aceitarEnvio, aoMudarEnvios, consultarEnvio } from "./index.ts";
+import { aceitarEnvio, aoMudarEnvios, consultarEnvio, lembrarRecusa, recusou } from "./index.ts";
 import "./autorizacao.css";
 
 /** `solto` = fora de uma folha: o título vai junto. */
@@ -24,11 +25,14 @@ export function PedidoEnvio({ aviso, onAceito, onRecusar, solto }: { aviso: Avis
       <dt>O que vai</dt><dd>{aviso.vai}</dd>
       <dt>Para quem e em que país</dt>
       <dd><ul>{aviso.quem.map((q) => <li key={q.nome}><b>{q.nome}</b>: {q.pais}</li>)}</ul></dd>
+      <dt>Para quê</dt>
+      <dd>{aviso.quem.map((q) => q.para).join("; ")}</dd>
     </dl>
     <p class="small sub">É opcional. Sem aceitar, o resto do app segue igual. Dá para retirar depois em Conta, Privacidade.</p>
+    <p class="small">Ao tocar em Aceitar, você marca: “{aviso.frase}”.</p>
     <a class="link44 tx" href="#privacidade?secao=operadores">Ler o texto</a>
     <div class="aut-b">
-      <Botao onClick={onRecusar} disabled={busy}>Agora não</Botao>
+      <Botao onClick={() => { lembrarRecusa(aviso); onRecusar(); }} disabled={busy}>Agora não</Botao>
       <Botao onClick={() => void aceitar()} disabled={busy}>{busy ? "Gravando…" : "Aceitar"}</Botao>{/* mesmo peso do "Agora não" */}
     </div>
     {erro && <p class="small aut-e" role="alert">{erro}</p>}
@@ -62,24 +66,40 @@ function pedirPorCima(aviso: AvisoEnvio): Promise<boolean> {
   });
 }
 
-/** Antes de usar: pede se faltar. "ok" = pode; "recusado" = a pessoa disse agora não; o resto = não dá (desligado ou sem conexão). */
-export async function garantirEnvio(recurso: RecursoEnvio): Promise<"ok" | "recusado" | "desligado" | "sem_conexao"> {
-  const s = await consultarEnvio(recurso);
+/** Antes de usar: pede se faltar (quem já disse "agora não" não é perguntado de novo). "ok" = pode; o resto = não dá. */
+export async function garantirEnvio(pedido: PedidoTela): Promise<"ok" | "recusado" | "desligado" | "sem_conexao"> {
+  const s = await consultarEnvio(pedido);
   if (!s) return "sem_conexao";
   if (s.estado === "ok") return "ok";
   if (s.estado !== "sem_aceite" || !s.disponivel) return "desligado";
-  return (await pedirNaFolha(s.aviso)) ? "ok" : "recusado";
+  return !recusou(s.aviso) && (await pedirNaFolha(s.aviso)) ? "ok" : "recusado";
 }
 
-/** A situação de um recurso para a tela. undefined = conferindo; null = sem resposta. Relê quando a pessoa aceita. */
-export function useEnvio(recurso: RecursoEnvio): SituacaoEnvio | null | undefined {
+/** A situação de um pedido para a tela. undefined = conferindo; null = sem resposta. Relê quando a pessoa decide e quando a tela
+ *  volta ao foco (o aceite pode ter sido retirado em outra aba ou aparelho). */
+export function useEnvio(pedido: PedidoTela): SituacaoEnvio | null | undefined {
   const [s, set] = useState<SituacaoEnvio | null>();
+  const [, redesenhar] = useState(0);
   useEffect(() => {
     let vivo = true;
-    const ler = () => void consultarEnvio(recurso).then((x) => { if (vivo) set(x); });
+    const ler = () => void consultarEnvio(pedido).then((x) => { if (vivo) { set(x); redesenhar((n) => n + 1); } });
     ler();
     const sair = aoMudarEnvios(ler);
-    return () => { vivo = false; sair(); };
-  }, [recurso]);
+    globalThis.addEventListener?.("focus", ler);
+    return () => { vivo = false; sair(); globalThis.removeEventListener?.("focus", ler); };
+  }, [pedido]);
   return s;
+}
+
+/** O "Autorizar" discreto de quem disse agora não: só aparece enquanto falta o aceite. */
+export function Autorizar({ pedido, onAceito }: { pedido: PedidoTela; onAceito?: () => void }) {
+  const s = useEnvio(pedido);
+  if (s?.estado !== "sem_aceite" || !s.disponivel || !recusou(s.aviso)) return null;
+  return <Botao v="texto" cls="aut-de-novo" onClick={() => void pedirNaFolha(s.aviso).then((ok) => { if (ok) onAceito?.(); })}>Autorizar</Botao>;
+}
+
+/** IA da própria pessoa enquanto o item não vale: diz para onde vai, o país e que há dado de saúde. Só aviso: nada é gravado. */
+export function AvisoIaPropria({ s, nome }: { s: SituacaoEnvio; nome?: string }) {
+  const quem = s.aviso.quem.filter((q) => !nome || q.nome === nome);
+  return <p class="small aut-info">{nome ? "Com essa chave" : "Ao conectar"}, o que você pedir vai para {quem.map((q) => `${q.nome} (${q.pais})`).join(", ")}, fora do Brasil, com dados de saúde: dores, lesões, medidas, exames, treino e comida.</p>;
 }

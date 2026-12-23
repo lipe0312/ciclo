@@ -2,10 +2,9 @@
 // Facts e ao OpenStreetMap passa por aqui; o teste terceiros-625.test.ts falha se aparecer `fetch` ou `env.AI.run` fora. A
 // decisão é do core (envio-terceiros.ts); aqui só se lê a conta e os aceites, a CADA chamada (revogar vale na seguinte, também
 // para rotina e fila). A conta do dono não é exceção. Nada do que é enviado vai para log.
-import { avisoDoEnvio, decidirEnvio, hostDoOperador, RECURSOS_ENVIO } from "@ciclo/core/envio-terceiros";
-import type { DecisaoEnvio, DestinoEnvio, MotivoEnvio, RecursoEnvio, SituacaoEnvio } from "@ciclo/core/envio-terceiros";
-import { configHaiku } from "@ciclo/core/porcao-ia";
-import { configOpenai } from "@ciclo/core";
+import { DESTINO_DO_PEDIDO, avisoDoEnvio, decidirEnvio, hostDoOperador } from "@ciclo/core/envio-terceiros";
+import type { DecisaoEnvio, DestinoEnvio, MotivoEnvio, PedidoTela, RecursoEnvio, SituacaoEnvio } from "@ciclo/core/envio-terceiros";
+import { configOpenai, fonteOpenai } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import { HttpError } from "./http.ts";
 import { catalogoDe, eventosDe } from "./consent.ts";
@@ -16,7 +15,7 @@ const contaPodeEnviar = async (env: Env, uid: string) =>
 
 export async function podeEnviar(env: Env, uid: string, destino: DestinoEnvio): Promise<DecisaoEnvio> {
   const cat = catalogoDe(env);
-  if (!(await contaPodeEnviar(env, uid))) return { ok: false, motivo: "conta", item: avisoDoEnvio(destino.recurso, cat).item };
+  if (!(await contaPodeEnviar(env, uid))) return { ok: false, motivo: "conta", item: avisoDoEnvio(destino, cat).item };
   return decidirEnvio(destino, await eventosDe(env, uid), cat);
 }
 
@@ -52,7 +51,7 @@ export async function buscarTerceiro(env: Env, uid: string, destino: DestinoEnvi
   const u = new URL(url);
   if (u.protocol !== "https:" || u.hostname !== hostDoOperador(destino.operador)) throw new EnvioNegado(destino.recurso, "desligado");
   await exigirEnvio(env, uid, destino);
-  return fetch(u.href, init);
+  return fetch(u.href, { ...init, redirect: "manual" }); // redirecionamento não é seguido: levaria o corpo a outro destino
 }
 
 /** Único uso do binding `AI` (Workers AI): não tem chave, então a trava é a mesma. */
@@ -61,13 +60,22 @@ export async function iaDaCloudflare(env: Env, uid: string, recurso: "ia_app" | 
   return (env.AI!.run as (m: string, i: unknown) => Promise<unknown>).call(env.AI, modelo, entrada);
 }
 
-/** GET /api/terceiros: a situação de cada recurso para a tela pedir na hora de usar. `ia_propria` olha o assistente. */
-export async function situacaoDosEnvios(env: Env, uid: string): Promise<Record<RecursoEnvio, SituacaoEnvio>> {
+/** GET /api/terceiros: o que a tela pede na hora de usar, um por operador. `chaveOpenai` = a pessoa tem a própria chave ativa. */
+export async function situacaoDosEnvios(env: Env, uid: string, chaveOpenai: boolean): Promise<Record<PedidoTela, SituacaoEnvio>> {
   const cat = catalogoDe(env), eventos = await eventosDe(env, uid), conta = await contaPodeEnviar(env, uid);
-  const operador = { ia_app: "openai", ia_propria: "assistente", off: "openfoodfacts", mapa: "openstreetmap", voz: "navegador" } as const;
-  const disponivel = { ia_app: !!env.AI || configHaiku(env).ligado || configOpenai(env).ligado, ia_propria: true, off: true, mapa: true, voz: true };
-  return Object.fromEntries(RECURSOS_ENVIO.map((recurso) => {
-    const d = decidirEnvio({ recurso, operador: operador[recurso] }, eventos, cat);
-    return [recurso, { estado: !conta ? "conta" : d.ok ? "ok" : d.motivo, disponivel: disponivel[recurso], aviso: avisoDoEnvio(recurso, cat) }];
-  })) as Record<RecursoEnvio, SituacaoEnvio>;
+  const situacao = (destino: DestinoEnvio, disponivel: boolean): SituacaoEnvio => {
+    const d = decidirEnvio(destino, eventos, cat);
+    const aviso = avisoDoEnvio(destino, cat);
+    return { estado: !conta ? "conta" : d.ok ? "ok" : d.motivo, disponivel, emVigor: cat[aviso.item].vigente, aviso };
+  };
+  // a mesma escolha do pedido de treino (cerebro.ts): a chave da pessoa vence a do app
+  const fonte = fonteOpenai({ chaveUsuario: chaveOpenai, servidor: configOpenai(env) });
+  return {
+    mapa: situacao(DESTINO_DO_PEDIDO.mapa, true),
+    off: situacao(DESTINO_DO_PEDIDO.off, true),
+    ia_propria: situacao(DESTINO_DO_PEDIDO.ia_propria, true),
+    ditado_navegador: situacao(DESTINO_DO_PEDIDO.ditado_navegador, true),
+    ditado_servidor: situacao(DESTINO_DO_PEDIDO.ditado_servidor, !!env.AI),
+    pedido_treino: situacao({ recurso: fonte === "usuario" ? "ia_propria" : "ia_app", operador: "openai" }, !!fonte),
+  };
 }

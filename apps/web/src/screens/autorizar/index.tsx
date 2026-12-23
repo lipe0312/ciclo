@@ -90,6 +90,8 @@ export function Autorizar({ req }: { req: string }) {
             : <Dica estado="atencao" as="span" role="alert">app não verificado: só permita se foi você que abriu isto no seu computador</Dica>}
         </div>
         <ul class="aut-lista">{podeDe(info).map((t) => <li key={t}>{t}</li>)}</ul>
+        {/* #625 para onde o dado vai: só aviso, nada é gravado como aceite (a tela não carrega o catálogo: texto fixo) */}
+        <p class="tiny aut-p">O que essa IA ler sai do Brasil, com dados de saúde: dores, lesões, medidas, exames, treino e comida. Anthropic e OpenAI tratam nos Estados Unidos; Google, nos Estados Unidos e outros países; OpenRouter repassa a partir dos Estados Unidos; DeepSeek, na China.</p>
         {!(info.escopos ?? ["escrever"]).includes("escrever") && <p class="tiny sub aut-p">Só leitura: esta conexão não vai registrar nem mudar nada.</p>}
         <p class="tiny sub aut-p">Nada é apagado pela conexão: apagar dados é só no app. Você desliga quando quiser em Perfil → Sua IA.</p>
         {info.conta && <p class="small aut-p">Conta: <b>{info.conta.nome ?? "sua conta"}</b></p>}

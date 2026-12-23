@@ -1,79 +1,108 @@
-// #625 Regra única de envio a terceiros: item em vigor, aceite na versão, não revogado e operador nomeado. Dados fictícios.
+// #625 Regra única de envio a terceiros: item DAQUELE operador em vigor, aceite na versão, não revogado, base de saúde quando é
+// IA ou ditado, aviso com o que vai, para quem, para quê e onde (tudo selado) e trava de publicação. Dados fictícios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CATALOGO, ITENS_CONSENT } from "../src/consentimento.ts";
-import type { Catalogo, EventoAceite, ItemConsent } from "../src/consentimento.ts";
-import { OPERADORES_DO_RECURSO, RECURSOS_ENVIO, avisoDoEnvio, decidirEnvio, hostDoOperador } from "../src/envio-terceiros.ts";
-import type { RecursoEnvio } from "../src/envio-terceiros.ts";
+import { CATALOGO, CONTROLES_ACEITE, ITENS_CONSENT, SELOS_CONSENT, TEXTOS_LEGAIS, conteudoDoItem, pendenciasDePublicacao, rotuloDaCaixa } from "../src/consentimento.ts";
+import type { Catalogo, EventoAceite, ItemConsent, TextoLegal } from "../src/consentimento.ts";
+import { OPERADORES_DO_RECURSO, RECURSOS_ENVIO, avisoDoEnvio, decidirEnvio, hostDoOperador, itemDoDestino } from "../src/envio-terceiros.ts";
+import type { DestinoEnvio } from "../src/envio-terceiros.ts";
 
-const TRANSFERENCIAS: ItemConsent[] = ["transferencia_ia", "transferencia_ia_app", "transferencia_off", "transferencia_osm", "transferencia_voz"];
-/** Depois de publicar os itens opcionais de envio. */
-const PUBLICADO: Catalogo = Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: TRANSFERENCIAS.includes(i) || CATALOGO[i].vigente }])) as Catalogo;
+const APP = ["transferencia_app_openai", "transferencia_app_anthropic", "transferencia_app_cloudflare"] as const;
+const VOZ = ["transferencia_voz_navegador", "transferencia_voz_cloudflare"] as const;
+const TRANSFERENCIAS: ItemConsent[] = ["transferencia_ia", ...APP, ...VOZ, "transferencia_off", "transferencia_osm"];
+const BASE: ItemConsent[] = ["saude_dados", "transferencia_internacional"];
+const ligar = (itens: readonly ItemConsent[]): Catalogo => Object.fromEntries(ITENS_CONSENT.map((i) => [i, { ...CATALOGO[i], vigente: CATALOGO[i].vigente || itens.includes(i) }])) as Catalogo;
+const PUBLICADO = ligar(TRANSFERENCIAS);
 const ev = (item: ItemConsent, acao: "aceito" | "revogado" = "aceito", versao = PUBLICADO[item].versao): EventoAceite => ({ item, acao, versao, em: 1 });
-const ITEM: Record<RecursoEnvio, ItemConsent> = { ia_app: "transferencia_ia_app", ia_propria: "transferencia_ia", off: "transferencia_off", mapa: "transferencia_osm", voz: "transferencia_voz" };
-const FECHADOS = ["ia_app", "off", "mapa", "voz"] as const;
-const um = (recurso: RecursoEnvio) => ({ recurso, operador: OPERADORES_DO_RECURSO[recurso][0] });
+const DESTINOS: DestinoEnvio[] = RECURSOS_ENVIO.flatMap((recurso) => OPERADORES_DO_RECURSO[recurso].map((operador) => ({ recurso, operador })));
+const livre = (d: DestinoEnvio) => d.recurso === "ia_propria";
+
+test("cada operador tem o seu item: três na IA do app, dois no ditado; a IA da própria pessoa segue com um só", () => {
+  assert.deepEqual(OPERADORES_DO_RECURSO.ia_app.map((operador) => itemDoDestino({ recurso: "ia_app", operador })).sort(), [...APP].sort());
+  assert.deepEqual(OPERADORES_DO_RECURSO.voz.map((operador) => itemDoDestino({ recurso: "voz", operador })).sort(), [...VOZ].sort());
+  for (const operador of OPERADORES_DO_RECURSO.ia_propria) assert.equal(itemDoDestino({ recurso: "ia_propria", operador }), "transferencia_ia");
+  assert.equal(itemDoDestino({ recurso: "mapa", operador: "anthropic" }), null);
+  for (const i of [...APP, ...VOZ]) { assert.equal(CATALOGO[i].operadores!.length, 1, `${i}: um operador por item`); assert.ok(CATALOGO[i].revogavel && !CATALOGO[i].vigente && !CATALOGO[i].obrigatorio, i); }
+  assert.ok(CONTROLES_ACEITE.includes("na_hora" as never), "o aceite pedido na hora tem controle próprio");
+});
 
 test("hoje (textos em rascunho): o que o app envia por conta dele está desligado, mesmo com uma linha de aceite gravada", () => {
-  for (const recurso of FECHADOS) {
-    assert.equal(CATALOGO[ITEM[recurso]].vigente, false, recurso);
-    for (const operador of OPERADORES_DO_RECURSO[recurso]) {
-      assert.deepEqual(decidirEnvio({ recurso, operador }, [], CATALOGO), { ok: false, motivo: "desligado", item: ITEM[recurso] });
-      assert.equal(decidirEnvio({ recurso, operador }, [{ item: ITEM[recurso], acao: "aceito", versao: CATALOGO[ITEM[recurso]].versao, em: 1 }], CATALOGO).ok, false, `${recurso}: item fora de vigor não vale`);
-    }
+  for (const d of DESTINOS.filter((x) => !livre(x))) {
+    const item = itemDoDestino(d)!;
+    assert.deepEqual(decidirEnvio(d, [], CATALOGO), { ok: false, motivo: "desligado", item });
+    assert.equal(decidirEnvio(d, [{ item, acao: "aceito", versao: CATALOGO[item].versao, em: 1 }], CATALOGO).ok, false, `${item}: fora de vigor não vale`);
   }
 });
 
-test("IA da própria pessoa (chave ou conector): base própria, segue livre enquanto o item não vigora; em vigor, pede o aceite", () => {
+test("IA da própria pessoa (chave ou conector): sem aceite próprio enquanto o item não vigora; em vigor, pede o aceite", () => {
   for (const operador of OPERADORES_DO_RECURSO.ia_propria) assert.equal(decidirEnvio({ recurso: "ia_propria", operador }, [], CATALOGO).ok, true, operador);
-  assert.deepEqual(decidirEnvio(um("ia_propria"), [], PUBLICADO), { ok: false, motivo: "sem_aceite", item: "transferencia_ia" });
-  assert.equal(decidirEnvio(um("ia_propria"), [ev("transferencia_ia")], PUBLICADO).ok, true);
+  const d = { recurso: "ia_propria", operador: "openai" } as const;
+  assert.deepEqual(decidirEnvio(d, [], PUBLICADO), { ok: false, motivo: "sem_aceite", item: "transferencia_ia" });
+  assert.equal(decidirEnvio(d, [ev("transferencia_ia")], PUBLICADO).ok, true);
 });
 
-test("em vigor: só com aceite na versão vigente e não revogado; aceitar de novo volta a valer", () => {
-  for (const recurso of Object.keys(ITEM) as RecursoEnvio[]) {
-    const i = ITEM[recurso], d = um(recurso);
-    assert.deepEqual(decidirEnvio(d, [], PUBLICADO), { ok: false, motivo: "sem_aceite", item: i }, recurso);
-    assert.equal(decidirEnvio(d, [ev(i, "aceito", "2020-01-01")], PUBLICADO).ok, false, `${recurso}: versão antiga`);
-    assert.equal(decidirEnvio(d, [ev(i)], PUBLICADO).ok, true, recurso);
-    assert.equal(decidirEnvio(d, [ev(i), ev(i, "revogado")], PUBLICADO).ok, false, `${recurso}: revogado`);
-    assert.equal(decidirEnvio(d, [ev(i), ev(i, "revogado"), ev(i)], PUBLICADO).ok, true, recurso);
+test("em vigor: só o aceite do item daquele operador, na versão vigente e não revogado; um não mexe no outro", () => {
+  for (const d of DESTINOS) {
+    const i = itemDoDestino(d)!;
+    assert.deepEqual(decidirEnvio(d, [], PUBLICADO), { ok: false, motivo: "sem_aceite", item: i }, i);
+    assert.equal(decidirEnvio(d, TRANSFERENCIAS.filter((t) => t !== i).map((t) => ev(t)), PUBLICADO).ok, false, `${i}: aceite de outro`);
+    assert.equal(decidirEnvio(d, [ev(i, "aceito", "2020-01-01")], PUBLICADO).ok, false, `${i}: versão antiga`);
+    assert.equal(decidirEnvio(d, [ev(i)], PUBLICADO).ok, true, i);
+    assert.equal(decidirEnvio(d, [ev(i), ev(i, "revogado")], PUBLICADO).ok, false, `${i}: revogado`);
+    assert.equal(decidirEnvio(d, [ev(i), ev(i, "revogado"), ev(i)], PUBLICADO).ok, true, i);
   }
+  const openai = { recurso: "ia_app", operador: "openai" } as const, anthropic = { recurso: "ia_app", operador: "anthropic" } as const;
+  const dois = [ev("transferencia_app_openai"), ev("transferencia_app_anthropic"), ev("transferencia_app_openai", "revogado")];
+  assert.equal(decidirEnvio(openai, dois, PUBLICADO).ok, false);
+  assert.equal(decidirEnvio(anthropic, dois, PUBLICADO).ok, true);
 });
 
-test("o aceite de um item não vale para outro", () => {
-  for (const [recurso, i] of Object.entries(ITEM) as [RecursoEnvio, ItemConsent][]) {
-    const outros = TRANSFERENCIAS.filter((t) => t !== i).map((t) => ev(t));
-    assert.equal(decidirEnvio(um(recurso), outros, PUBLICADO).ok, false, recurso);
-  }
-});
-
-test("IA (do app ou da pessoa) também exige saúde e transferência de base quando em vigor", () => {
-  const comBase: Catalogo = { ...PUBLICADO, saude_dados: { ...PUBLICADO.saude_dados, vigente: true }, transferencia_internacional: { ...PUBLICADO.transferencia_internacional, vigente: true } };
-  for (const recurso of ["ia_app", "ia_propria"] as const) {
-    const i = ITEM[recurso];
-    assert.deepEqual(decidirEnvio(um(recurso), [ev(i)], comBase), { ok: false, motivo: "sem_aceite", item: "saude_dados" });
-    assert.equal(decidirEnvio(um(recurso), [ev(i), ev("saude_dados"), ev("transferencia_internacional")], comBase).ok, true);
-    assert.equal(decidirEnvio(um(recurso), [ev(i), ev("saude_dados"), ev("transferencia_internacional"), ev("saude_dados", "revogado")], comBase).ok, false);
+test("IA e ditado também exigem saúde e transferência de base quando em vigor", () => {
+  const comBase = ligar([...TRANSFERENCIAS, ...BASE]);
+  for (const d of DESTINOS.filter((x) => ["ia_app", "ia_propria", "voz"].includes(x.recurso))) {
+    const i = itemDoDestino(d)!;
+    assert.deepEqual(decidirEnvio(d, [ev(i)], comBase), { ok: false, motivo: "sem_aceite", item: "saude_dados" }, i);
+    assert.equal(decidirEnvio(d, [ev(i), ...BASE.map((b) => ev(b))], comBase).ok, true);
+    assert.equal(decidirEnvio(d, [ev(i), ...BASE.map((b) => ev(b)), ev("saude_dados", "revogado")], comBase).ok, false);
   }
 });
 
 test("operador que o item não nomeia, ou que não é do recurso, nunca recebe", () => {
-  assert.equal(decidirEnvio({ recurso: "ia_app", operador: "deepseek" }, [ev("transferencia_ia_app")], PUBLICADO).ok, false);
+  assert.equal(decidirEnvio({ recurso: "ia_app", operador: "deepseek" }, TRANSFERENCIAS.map((t) => ev(t)), PUBLICADO).ok, false);
   assert.equal(decidirEnvio({ recurso: "mapa", operador: "anthropic" }, [ev("transferencia_osm")], PUBLICADO).ok, false);
-  const semOpenai: Catalogo = { ...PUBLICADO, transferencia_ia_app: { ...PUBLICADO.transferencia_ia_app, operadores: PUBLICADO.transferencia_ia_app.operadores!.filter((o) => o.nome !== "OpenAI") } };
-  assert.equal(decidirEnvio({ recurso: "ia_app", operador: "openai" }, [ev("transferencia_ia_app")], semOpenai).ok, false);
+  const semNome: Catalogo = { ...PUBLICADO, transferencia_app_openai: { ...PUBLICADO.transferencia_app_openai, operadores: [] } };
+  assert.equal(decidirEnvio({ recurso: "ia_app", operador: "openai" }, [ev("transferencia_app_openai")], semNome).ok, false);
 });
 
-test("cada operador de cada recurso está nomeado no item, com país, e o aviso diz o que vai, para quem e onde", () => {
-  for (const recurso of RECURSOS_ENVIO) {
-    const a = avisoDoEnvio(recurso, CATALOGO);
-    assert.equal(a.item, ITEM[recurso]); assert.equal(a.versao, CATALOGO[a.item].versao);
-    assert.ok(a.titulo && a.vai, recurso);
-    assert.equal(a.quem.length, OPERADORES_DO_RECURSO[recurso].filter((o) => o !== "assistente").length, `${recurso}: todo operador do recurso aparece`);
-    for (const q of a.quem) assert.ok(q.nome && q.pais, recurso);
+test("o aviso diz o que vai (com dados de saúde quando é o caso), para quem, para quê, onde e a frase que será marcada; tudo selado", () => {
+  for (const d of DESTINOS) {
+    const i = itemDoDestino(d)!, a = avisoDoEnvio(d, CATALOGO);
+    assert.equal(a.item, i); assert.equal(a.versao, CATALOGO[i].versao);
+    assert.equal(a.frase, rotuloDaCaixa(i, CATALOGO));
+    assert.ok(a.titulo && a.vai && a.quem.length, i);
+    for (const q of a.quem) assert.ok(q.nome && q.pais && q.para, `${i}: nome, país e para quê`);
+    const c = conteudoDoItem(i, CATALOGO);
+    for (const s of [a.frase, a.titulo, a.vai]) assert.ok(c.includes(s), `${i}: fora do selo: ${s}`);
+    assert.equal(SELOS_CONSENT[`${i}@${a.versao}`]?.length, 64, `${i}: sem selo`);
+    if (["ia_app", "ia_propria", "voz"].includes(d.recurso)) assert.match(a.vai, /dados de saúde/, i);
   }
+  const ia = avisoDoEnvio({ recurso: "ia_app", operador: "openai" }, CATALOGO);
+  assert.match(ia.vai, /objetivo e histórico/);
+  assert.match(avisoDoEnvio({ recurso: "mapa", operador: "openstreetmap" }, CATALOGO).vai, /ponto exato/);
+  assert.match(avisoDoEnvio({ recurso: "voz", operador: "navegador" }, CATALOGO).quem[0].nome, /Google.*Apple.*Microsoft/);
   assert.equal(hostDoOperador("openstreetmap"), "nominatim.openstreetmap.org");
   assert.equal(hostDoOperador("openfoodfacts"), "world.openfoodfacts.org");
   assert.equal(hostDoOperador("navegador"), null);
+});
+
+test("trava de publicação: IA ou ditado sem a base e o texto publicado não entram em vigor; item sem tela de pedido também não", () => {
+  assert.deepEqual(pendenciasDePublicacao(CATALOGO), []);
+  const publicado: TextoLegal[] = TEXTOS_LEGAIS.map((t) => ({ ...t, publicadoEm: "2026-12-30", resumo: ["ok"] }));
+  const soDo = (r: string[], i: string) => r.filter((x) => x.startsWith(`${i}:`)).join(" | ");
+  for (const i of ["transferencia_ia", "transferencia_app_openai", ...VOZ] as ItemConsent[]) {
+    const sem = soDo(pendenciasDePublicacao(ligar([i]), TEXTOS_LEGAIS), i);
+    for (const s of [/saude_dados/, /transferencia_internacional/, /publicad/]) assert.match(sem, s, i);
+    assert.equal(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), "", `${i}: com tudo, pode`);
+  }
+  for (const i of ["transferencia_off", "transferencia_app_anthropic", "transferencia_app_cloudflare"] as ItemConsent[]) assert.match(soDo(pendenciasDePublicacao(ligar([i, ...BASE]), publicado), i), /sem tela/, i);
 });
