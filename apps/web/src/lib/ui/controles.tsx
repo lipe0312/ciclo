@@ -1,7 +1,6 @@
-// #643 Chip, segmento e stepper, à parte do ícone (que abre com o app). Importe por ./index.tsx.
+// #643 Chip e segmento, à parte do ícone (que abre com o app). Importe por ./index.tsx.
 import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
-import { fmt } from "../util.ts";
 import { useDesliza } from "./desliza.ts";
 
 export const Chip = ({ on, onClick, children, label }: { on?: boolean; onClick?: () => void; children: ComponentChildren; label?: string }) =>
@@ -18,10 +17,3 @@ export function Seg<T>({ opts, value, onPick, label, cls = "", desliza = false }
     {opts.map(([v, l]) => <button type="button" key={String(v)} aria-pressed={JSON.stringify(v) === chave} onClick={() => onPick(v)}>{l}</button>)}
   </div>;
 }
-
-/** `value` null = ainda não respondido (#71): mostra "—" e o 1º toque começa de um valor do meio (quem chama decide).
- *  Versão com digitação do número (#198): `stepper-digitar.tsx` (fora do JS inicial, orçamento #64). */
-export const Stepper = ({ value, step, unit = "", onStep }: { value: number | null; step: number; unit?: string; onStep: (d: number) => void }) =>
-  <span class="stepper"><button type="button" aria-label="menos" onClick={() => onStep(-step)}>−</button>
-    <span class="num">{value == null ? "—" : <>{fmt(value, step < 1 ? 1 : 0)}{unit}</>}</span>
-    <button type="button" aria-label="mais" onClick={() => onStep(step)}>+</button></span>;

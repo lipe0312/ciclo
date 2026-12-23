@@ -9,11 +9,12 @@ import { EXB, ensureBaseline, mName, profileChanged } from "../../lib/store/regr
 import type { Route } from "../../lib/roteador/index.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import "../conta/linhas.css";
-import { Chip, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Chip, Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { SeletorPrioridades, escolherObjetivo } from "../../lib/prioridades/index.tsx";
 import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
 import { IlustCorpo, IlustObjetivo } from "../../lib/ilustracoes/index.tsx";
-import { ANCHORS, ANCHOR_DEFAULT, BODY, DAYS_LONG, GOALS, INICIO, LIM } from "../../lib/perfil-dados.ts";
+import { ANCHORS, ANCHOR_DEFAULT, BODY, DAYS_LONG, GOALS } from "../../lib/perfil-dados.ts";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, getPath, setPath } from "../../lib/util.ts";
 import { CATS } from "../claude/caixa.tsx";
@@ -36,11 +37,6 @@ const SuaIa = telaLenta<{ route: Route }>(() => import("./sua-ia.tsx"));
 const pr = () => S.profile;
 const pset = (k: string, v: unknown) => { pararPulso(); setPath(S.profile, k, v); profileChanged(); commit(); };
 const ptoggle = (k: string, v: string) => { pararPulso(); const arr: string[] = getPath(S.profile, k); const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); profileChanged(); commit(); };
-const bounds = (k: string): [number, number] => LIM[k] ?? (k.endsWith(".kg") ? [0, 600] : k.endsWith(".reps") ? [1, 30] : [-1e9, 1e9]);
-const step = (k: string, d: number) => {
-  const [lo, hi] = bounds(k), cur = getPath(S.profile, k);
-  pset(k, cur == null && k in INICIO ? INICIO[k] : Math.min(hi, Math.max(lo, Math.round(((Number(cur) || 0) + d) * 10) / 10)));
-};
 const ou = (v: unknown, unidade = "") => (v == null || v === "" ? "—" : `${v}${unidade}`);
 function PSeg<T>({ k, opts, label }: { k: string; opts: [T, string][]; label?: string }) { return <Seg opts={opts} value={getPath(S.profile, k)} onPick={(v) => pset(k, v)} label={label} />; }
 const Opt = ({ on, onClick, title, desc, children }: { on: boolean; onClick: () => void; title: string; desc: string; children?: any }) =>
@@ -77,15 +73,16 @@ function Corpo() {
   const passos = useRef<Record<string, number[]>>({});
   useEffect(() => () => {
     const x = passos.current;
-    if (Object.keys(x).length) void import("../../lib/era-erro/index.tsx").then((m) => m.perguntarAoSair(x)).catch(() => {});
+    // #652 o Preact desmonta o bloco antes dos campos: o número ainda aberto grava logo depois, e só então dá para perguntar
+    void Promise.resolve().then(() => Object.keys(x).length ? import("../../lib/era-erro/index.tsx").then((m) => m.perguntarAoSair(x)) : undefined).catch(() => {});
   }, []);
-  const passo = (k: string, d: number) => {
+  const mudar = (k: string, v: number) => {
     const antes = getPath(S.profile, k);
-    step(k, d);
-    if (typeof antes === "number" && antes !== getPath(S.profile, k)) (passos.current[k] ??= []).push(antes);
+    pset(k, v);
+    if (typeof antes === "number" && antes !== v) (passos.current[k] ??= []).push(antes);
   };
   return <><Pendentes /><span class="f">Sexo</span><PSeg k="sex" label="Sexo" opts={[["m", "masculino"], ["f", "feminino"], ["n", "prefiro não dizer"]]} />
-    <div class="pp-steppers"><div><span class="f">Idade</span><Stepper value={p.age} step={1} onStep={(d) => passo("age", d)} /></div><div><span class="f">Altura</span><Stepper value={p.heightCm} step={1} unit=" cm" onStep={(d) => passo("heightCm", d)} /></div><div><span class="f">Peso</span><Stepper value={p.weightKg} step={0.5} unit=" kg" onStep={(d) => passo("weightKg", d)} /></div></div>
+    <div class="pp-steppers"><div><span class="f">Idade</span><CampoNumero tipo="idade" rotulo="Idade" valor={p.age} onMuda={(v) => mudar("age", v)} /></div><div><span class="f">Altura</span><CampoNumero tipo="altura" rotulo="Altura" valor={p.heightCm} onMuda={(v) => mudar("heightCm", v)} /></div><div><span class="f">Peso</span><CampoNumero tipo="pesoCorporal" rotulo="Peso" valor={p.weightKg} onMuda={(v) => mudar("weightKg", v)} /></div></div>
     <div style="margin-top:16px"><span class="f">Como você se vê hoje</span><div class="opts two">{BODY.map(([v, l, d]) => <Opt key={v} on={p.bodyType === v} onClick={() => pset("bodyType", v)} title={l} desc={d}><IlustCorpo id={v} /></Opt>)}</div></div>
     <div style="margin-top:16px"><span class="f">Onde acumula gordura (pode marcar mais de um)</span><div class="chips">{C.FAT_WHERE.map((v) => <button type="button" key={v} class="chip tall" aria-pressed={p.fatWhere.includes(v)} onClick={() => ptoggle("fatWhere", v)}>{v}</button>)}</div></div>
     <div class="saude-perfil" role="group" aria-labelledby="saude-rotulo"><span class="f" id="saude-rotulo">Saúde (opcional, pode marcar mais de um)</span>
@@ -102,17 +99,19 @@ function Objetivo() {
       {C.GOAL_INFO[g.id as C.GoalId] && <div class="note goal-muda" style="margin:8px 0 12px" role="status"><Icon id="target" /><span><b>O que muda no seu treino:</b> {C.GOAL_INFO[g.id as C.GoalId].muda}</span></div>}
       <div class="opts two">{GOALS.map((o) => <Opt key={o.id} on={g.id === o.id} title={o.nm} desc={o.desc} onClick={() => { escolherObjetivo(o.id, profileChanged); commit(); }}><IlustObjetivo id={o.id} /></Opt>)}</div></div>
     <div class="pp-steppers" style="margin-top:16px"><div><span class="f">Horizonte</span><PSeg k="goal.horizonWeeks" label="Horizonte" opts={[[8, "8 sem"], [12, "12 sem"], [16, "16 sem"]]} /></div>
-      <div><span class="f">Braço</span><Stepper value={mt.bracoCm} step={0.5} unit=" cm" onStep={(d) => step("goal.metrics.bracoCm", d)} /></div><div><span class="f">Cintura</span><Stepper value={mt.cinturaCm} step={0.5} unit=" cm" onStep={(d) => step("goal.metrics.cinturaCm", d)} /></div><div><span class="f">Peso</span><Stepper value={mt.pesoKg} step={0.5} unit=" kg" onStep={(d) => step("goal.metrics.pesoKg", d)} /></div></div></>;
+      <div><span class="f">Braço</span><CampoNumero tipo="metaBraco" rotulo="Meta de braço" valor={mt.bracoCm} onMuda={(v) => pset("goal.metrics.bracoCm", v)} /></div><div><span class="f">Cintura</span><CampoNumero tipo="metaCintura" rotulo="Meta de cintura" valor={mt.cinturaCm} onMuda={(v) => pset("goal.metrics.cinturaCm", v)} /></div><div><span class="f">Peso</span><CampoNumero tipo="metaPeso" rotulo="Meta de peso" valor={mt.pesoKg} onMuda={(v) => pset("goal.metrics.pesoKg", v)} /></div></div></>;
 }
 
 function Experiencia() {
   const p = pr();
   const est = ["Incline_Dumbbell_Press", "Incline_Dumbbell_Curl", "Cable_Seated_Lateral_Raise", "Hack_Squat"].map((x) => ({ id: x, s: C.startLoad(x, p.remembered, EXB[x].r[1]) }));
   const anchor = (x: string) => { const r = p.remembered, i = r.findIndex((y) => y.exerciseId === x); if (i >= 0) r.splice(i, 1); else if (r.length < 4) { const [kg, reps] = ANCHOR_DEFAULT[x] ?? [20, 10]; r.push({ exerciseId: x, kg, reps, confidence: "aproximado" }); } else return toast("Até 4"); profileChanged(); commit(); };
+  // #652 pelo exercício, não pela posição: o campo aberto grava ao sumir, e a lista pode já ter mudado
+  const lembrada = (ex: string, campo: "kg" | "reps", v: number) => { const i = pr().remembered.findIndex((y) => y.exerciseId === ex); if (i >= 0) pset(`remembered.${i}.${campo}`, v); };
   return <><span class="f">Há quanto tempo treina</span><PSeg k="level" label="Experiência" opts={[[0, "nunca"], [1, "< 1 ano"], [2, "1–3 anos"], [3, "3+ anos"]]} />
     <div style="margin-top:16px"><span class="f">Cargas que você lembra (opcional, não precisa ser exato)</span><p class="small sub">Escolha até 4. O app estima o resto pela família do movimento e ajusta depois do 1º treino.</p>
       <div class="chips" style="margin-top:8px">{ANCHORS.map((x) => <button type="button" key={x} class="chip tall" aria-pressed={p.remembered.some((r) => r.exerciseId === x)} onClick={() => anchor(x)}>{EXB[x].nm}</button>)}</div>
-      {p.remembered.map((r, i) => <div key={r.exerciseId} class="row wrapx" style="margin-top:10px;gap:10px"><b style="min-width:150px">{EXB[r.exerciseId].nm}</b><Stepper value={r.kg} step={EXB[r.exerciseId].inc || 2.5} unit=" kg" onStep={(d) => step(`remembered.${i}.kg`, d)} /><span class="sub">×</span><Stepper value={r.reps} step={1} unit=" reps" onStep={(d) => step(`remembered.${i}.reps`, d)} />
+      {p.remembered.map((r, i) => <div key={r.exerciseId} class="row wrapx" style="margin-top:10px;gap:var(--sp-1)"><b style="min-width:150px">{EXB[r.exerciseId].nm}</b><span class="row wrapx" style="gap:var(--sp-1)"><CampoNumero tipo="carga" passo={EXB[r.exerciseId].inc} rotulo={`Carga de ${EXB[r.exerciseId].nm}`} valor={r.kg} onMuda={(v) => lembrada(r.exerciseId, "kg", v)} /><span class="row" style="gap:var(--sp-1)"><span class="sub">×</span><CampoNumero tipo="reps" rotulo={`Repetições de ${EXB[r.exerciseId].nm}`} valor={r.reps} onMuda={(v) => lembrada(r.exerciseId, "reps", v)} /></span></span>
         <PSeg k={`remembered.${i}.confidence`} label="Certeza" opts={[["certeza", "certeza"], ["aproximado", "aprox."]]} /></div>)}
       <Cartao style="margin-top:12px;background:var(--sup-2)"><p class="kicker">Carga inicial estimada</p>{est.map(({ id: x, s }) => <div key={x} class="row between small" style="padding:4px 0"><span>{EXB[x].nm}</span><span class="num">{s.kg ? <><b>{fmt(s.kg, 1)} kg</b> × {EXB[x].r[1]}</> : "calibrar (sobrar 3 reps)"}</span></div>)}</Cartao></div></>;
 }
@@ -127,9 +126,8 @@ function Onde() {
     <SeletorEquipamentos valor={p.equipamentos} temAcademia={S.gyms.length > 0} onMudar={(v) => pset("equipamentos", v)} /></>;
 }
 
-// #558 (D-06) Sua semana: as mesmas peças dos Primeiros passos (DiasAneis e Stepper da duração, #481), o horário em Seg e o grupo
+// #558 (D-06) Sua semana: as mesmas peças dos Primeiros passos (DiasAneis e o campo da duração, #481), o horário em Seg e o grupo
 // "Como a semana anda" com Liga (semana flexível) e Menu (começa em). Marcar os dias acerta a meta da semana, como lá.
-const DURACAO = { inicio: 60, passo: 15, min: 30, max: 180 };
 const HORAS: [string, string][] = [["manha", "Manhã"], ["almoco", "Almoço"], ["tarde", "Tarde"], ["noite", "Noite"]];
 function SuaSemana() {
   const p = pr();
@@ -139,12 +137,11 @@ function SuaSemana() {
     p.daysUsual = C.DOWS.filter((x) => a.includes(x)); if (p.daysUsual.length) p.daysTarget = Math.min(7, p.daysUsual.length);
     profileChanged(); commit();
   };
-  const passo = (d: number) => pset("minutes", p.minutes == null ? DURACAO.inicio : Math.min(DURACAO.max, Math.max(DURACAO.min, p.minutes + d)));
   const inicio = DAYS_LONG.find((d) => d[0] === p.weekStart)?.[1].toLowerCase() ?? "segunda";
   return <div class="aj">
     <DiasAneis dias={p.daysUsual} onAlternar={alternar} />
-    <div class="aj-campo"><span class="f" id="ss-dur">Duração do treino</span>
-      <div class="aj-stepper" role="group" aria-labelledby="ss-dur"><Stepper value={p.minutes} step={DURACAO.passo} unit=" min" onStep={passo} /></div></div>
+    <div class="aj-campo"><span class="f">Duração do treino</span>
+      <CampoNumero tipo="duracao" rotulo="Duração do treino" largo valor={p.minutes} onMuda={(v) => pset("minutes", v)} /></div>
     <div class="aj-campo"><span class="f" id="ss-hora">Horário que costuma treinar</span><PSeg k="hour" label="Horário que costuma treinar" opts={HORAS} /></div>
     <Grupo titulo="Como a semana anda" nota="Semana flexível: as séries de cada músculo viram um orçamento. Faltou? O app pergunta quantos dias ainda dá e redistribui, sempre buscando 2× por músculo. Compensatório só quando você pedir.">
       <LinhaUI icone="cycle" titulo="Semana flexível" sub="Treino em outro dia também vale" valor={<Liga ligado={p.flexWeek !== false} rotulo="Semana flexível" onMuda={(v) => pset("flexWeek", v)} />} />
@@ -209,7 +206,7 @@ function Detalhe({ bloco, cp }: { bloco: Bloco; cp: C.Completeness }) {
       <h1>{bloco.nm}</h1><p class="sub">{bloco.why}</p></div>
     {solto ? <div class={classePulso()}><Tela /></div> : <Cartao cls={classePulso()}><Tela /></Cartao>}
     {nx && cp.next && <Cartao marcado><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">{cp.next.why}</p><Botao v="pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Ir agora<Icon id="arrow" /></Botao></Cartao>}
-    <Botao cheio href="#perfil"><Icon id="check" />Concluir</Botao>
+    <Botao cheio href="#perfil" onClick={(e) => { if (conferirCampos()) e.preventDefault(); }}><Icon id="check" />Concluir</Botao>
   </div>;
 }
 

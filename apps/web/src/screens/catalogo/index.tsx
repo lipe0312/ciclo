@@ -7,6 +7,7 @@ import { Linha } from "../../lib/ui/linha.tsx";
 import { Painel } from "../../lib/ui/painel.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
+import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
 import { IconeTema } from "../../lib/aparencia/botao-tema.tsx"; // a amostra só pinta a página: nada grava na conta
 import { useProgresso } from "../../lib/ui/progresso.ts";
 import { toast } from "../../lib/aviso/toast.tsx";
@@ -25,6 +26,17 @@ function AmostraMotion() {
       <Botao progresso={p.valor} onClick={simula}>Simular 4 páginas</Botao>
     </div>
   </>;
+}
+
+/** #652 campo − valor +: o mesmo em todo o app; a amostra não grava. */
+function AmostraCampo() {
+  const [min, setMin] = useState<number | null>(60), [agua, setAgua] = useState<number | null>(null);
+  return <Cartao tag="section" aria-label="Campo de número">
+    <p class="kicker">CampoNumero · largo</p>
+    <CampoNumero tipo="duracao" rotulo="Duração" largo valor={min} onMuda={setMin} />
+    <p class="kicker">sem resposta</p>
+    <div class="cat-fila"><CampoNumero tipo="litros" rotulo="Água" valor={agua} onMuda={setAgua} /></div>
+  </Cartao>;
 }
 
 export default function Catalogo() {
@@ -55,6 +67,7 @@ export default function Catalogo() {
         <div class="cat-fila"><BotaoIcone icone="x" rotulo="Fechar" /><BotaoIcone icone="more" rotulo="Mais opções" /><BotaoIcone icone="back" rotulo="Voltar" />
           <BotaoIcone rotulo="Alternar tema claro ou escuro (só no catálogo)" cls="botao-tema" onClick={() => pinta("data-modo", modo === "claro" ? "escuro" : "claro")}><IconeTema /></BotaoIcone><BotaoIcone icone="send" rotulo="Enviar" pri /><BotaoIcone icone="edit" rotulo="Ligado" aria-pressed={true} /><BotaoIcone icone="x" rotulo="Desabilitado" disabled /></div>
       </Cartao>
+      <AmostraCampo />
       <Cartao tag="section" aria-label="Cartão">
         <p class="kicker">Cartao</p>
         <div class="cat-pilha">

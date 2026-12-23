@@ -10,7 +10,8 @@ const FORA = [
   "packages/core/src/semana.ts", "packages/core/src/semana-volume.ts", // o planejador da semana (a base fica em semana-base.ts)
   "packages/core/src/perfil.ts", "packages/core/src/ia.ts", "packages/core/src/divisao.ts", // a validação do perfil (perfil-base.ts fica)
   "apps/web/src/lib/dicas/index.ts", "apps/web/src/lib/folha/movimento.ts", // animações (o nível de movimento fica em dicas/nivel.ts)
-  "apps/web/src/lib/ui/controles.tsx", "apps/web/src/lib/ui/desliza.ts", // chip, segmento e stepper
+  "apps/web/src/lib/ui/controles.tsx", "apps/web/src/lib/ui/desliza.ts", // chip e segmento
+  "apps/web/src/lib/ui/campo-numero.tsx", // #652 campo − valor +
 ];
 /** Telas que o app.tsx baixa no ócio: o que elas importam fica no cache do service worker. */
 const PRELOAD = ["semana", "diario", "comida", "claude", "perfil", "corpo", "academias", "primeiros-passos", "conta"].map((t) => `apps/web/src/screens/${t}/index.tsx`);

@@ -17,17 +17,21 @@ function por(s: Status) {
   ouvintes.forEach((f) => f());
 }
 
-export function useGravacaoComida() {
-  const ocupada = useRef(false);
+/** `emFila`: um toque durante o envio não é descartado; `acao` muda a tela na hora e quem grava serializa (#652). */
+export function useGravacaoComida(emFila = false) {
+  const emCurso = useRef(0), recusadas = useRef<Gravacao[]>([]);
   const [salvando, setSalvando] = useState(false);
   async function gravar(acao: Gravacao) {
-    if (ocupada.current) return;
-    ocupada.current = true;
+    if (emCurso.current && !emFila) return;
+    emCurso.current++;
     setSalvando(true); por({ k: "salvando" });
-    const resultado = await acao();
-    ocupada.current = false;
+    const ultimo = await acao();
+    // depois de uma recusa, o que veio atrás é repetido junto, na ordem: "Tentar de novo" não desfaz o mais novo
+    if (ultimo === "erro" || recusadas.current.length) recusadas.current.push(acao);
+    if (--emCurso.current) return;
     setSalvando(false);
-    const repetir = () => void gravar(acao);
+    const refazer = recusadas.current.splice(0), resultado = refazer.length ? "erro" : ultimo;
+    const repetir = () => refazer.forEach((a) => void gravar(a));
     if (ouvintes.size) { por(resultado === "erro" ? { k: "erro", repetir } : { k: resultado }); return; }
     // a folha já fechou: o resultado não pode se perder
     if (resultado === "salvo") toast("Ajuste salvo", { tom: "ok" });

@@ -269,6 +269,7 @@ textarea.input{min-height:84px;resize:vertical}
 .opt span{display:block;font-size:12px;color:var(--sub);margin-top:var(--sp-0)}
 .opt[aria-pressed="true"]{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 .goal{font-size:clamp(20px,4.6vw,26px);font-weight:800;letter-spacing:-.02em;line-height:1.2}
+/* D-24 (#657): .stepper só vale para treino/corrigir.tsx e folhas.tsx; o resto usa lib/ui/campo-numero (#652) */
 .stepper{display:inline-flex;align-items:center;border:1px solid var(--borda-ctrl);border-radius:var(--r-btn);overflow:hidden}
 .stepper button{flex:none;min-width:var(--alvo);width:44px;height:44px;border:0;background:var(--sup-2);cursor:pointer;font-weight:800}
 .stepper span{min-width:56px;text-align:center;font-weight:700}
@@ -393,7 +394,6 @@ a.altlink{color:inherit;text-decoration:none}
 .minibar-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
 @media (prefers-reduced-motion:reduce){.tl-rest.done,.rest.done{animation:none}}
 @media (max-width:380px){.tl-rest{grid-template-columns:minmax(0,1fr) auto auto auto;padding-left:var(--sp-2b)}.tl-rest-t{font-size:28px}.tl-rest .botao{min-width:48px;padding:0 var(--sp-2)}}
-.cardio-form .stepper button{width:48px;height:48px}
 .cardio-form .seg button{min-height:var(--alvo)}
 .cardio-form .chip{min-height:var(--alvo);flex:none}
 .cardio-form .tabs{flex-wrap:wrap;overflow:visible}
@@ -487,14 +487,6 @@ a.sec{color:inherit;text-decoration:none}
 .dia-bar .mk{position:absolute;left:0;right:0;height:2px;background:var(--sub)}
 .tpl-chip.manage{border-color:var(--bad);color:var(--bad)}
 .stepper span{white-space:nowrap}
-/* #198 número do stepper tocável (digitar) e valor sugerido */
-.stepper .stepper-val,.stepper .stepper-in{min-width:64px;height:44px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:center;cursor:text}
-.stepper .stepper-in{width:72px;font-size:16px;padding:0 var(--sp-1);background:var(--sup)}
-.stepper .stepper-val:focus-visible,.stepper .stepper-in:focus-visible{outline:3px solid var(--foco);outline-offset:-3px}
-.stepper .stepper-in[aria-invalid]{box-shadow:inset 0 -3px 0 var(--bad)}
-.stepper .stepper-val.sug{color:var(--sub);font-weight:500;font-style:italic;text-decoration:underline dashed;text-underline-offset:4px} /* sugestão: não parece gravada */
-.stepper-wrap{display:inline-flex;flex-direction:column;gap:var(--sp-1)}
-.stepper-erro{color:var(--bad)}
 .agua-usar{min-height:var(--alvo);padding:0 var(--sp-2);white-space:nowrap;flex:none}
 
 /* #54 entrar e conta */
