@@ -14,7 +14,7 @@ import { HttpError, SERVER, api, queue, send } from "../../lib/api/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { go, href, replace } from "../../lib/roteador/index.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
-import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { setSubPriorities } from "../../lib/prioridades/index.tsx";
 import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
 import { BODY, DIET, GOALS, LEVELS, LIM } from "../../lib/perfil-dados.ts";
@@ -482,9 +482,10 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     if (id !== "corpo") go(href("primeiros-passos", ["corpo"]));
   };
   const continuar = () => {
+    if (conferirCampos()) return; // #652 duração digitada: grava a válida; a inválida fica aberta com "De X a Y" e segura o passo
     if (presa) return semResposta();
     if (ultimo) return concluir(setBusy, setFalta);
-    if (trava) return setTentativa({ id, n: tentou + 1 });
+    if (C.travaPasso(id, S.profile)) return setTentativa({ id, n: tentou + 1 }); // lida agora: o campo acabou de gravar
     const prox = id === "ia" ? "iaacesso" : C.passoSeguinte(S.profile, ctx, id);
     if (prox) ir(prox);
   };

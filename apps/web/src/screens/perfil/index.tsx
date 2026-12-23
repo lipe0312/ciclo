@@ -10,7 +10,7 @@ import type { Route } from "../../lib/roteador/index.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import "../conta/linhas.css";
 import { Chip, Icon, Seg, toast } from "../../lib/ui/index.tsx";
-import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { SeletorPrioridades, escolherObjetivo } from "../../lib/prioridades/index.tsx";
 import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
 import { IlustCorpo, IlustObjetivo } from "../../lib/ilustracoes/index.tsx";
@@ -73,7 +73,8 @@ function Corpo() {
   const passos = useRef<Record<string, number[]>>({});
   useEffect(() => () => {
     const x = passos.current;
-    if (Object.keys(x).length) void import("../../lib/era-erro/index.tsx").then((m) => m.perguntarAoSair(x)).catch(() => {});
+    // #652 o Preact desmonta o bloco antes dos campos: o número ainda aberto grava logo depois, e só então dá para perguntar
+    void Promise.resolve().then(() => Object.keys(x).length ? import("../../lib/era-erro/index.tsx").then((m) => m.perguntarAoSair(x)) : undefined).catch(() => {});
   }, []);
   const mudar = (k: string, v: number) => {
     const antes = getPath(S.profile, k);
@@ -105,10 +106,12 @@ function Experiencia() {
   const p = pr();
   const est = ["Incline_Dumbbell_Press", "Incline_Dumbbell_Curl", "Cable_Seated_Lateral_Raise", "Hack_Squat"].map((x) => ({ id: x, s: C.startLoad(x, p.remembered, EXB[x].r[1]) }));
   const anchor = (x: string) => { const r = p.remembered, i = r.findIndex((y) => y.exerciseId === x); if (i >= 0) r.splice(i, 1); else if (r.length < 4) { const [kg, reps] = ANCHOR_DEFAULT[x] ?? [20, 10]; r.push({ exerciseId: x, kg, reps, confidence: "aproximado" }); } else return toast("Até 4"); profileChanged(); commit(); };
+  // #652 pelo exercício, não pela posição: o campo aberto grava ao sumir, e a lista pode já ter mudado
+  const lembrada = (ex: string, campo: "kg" | "reps", v: number) => { const i = pr().remembered.findIndex((y) => y.exerciseId === ex); if (i >= 0) pset(`remembered.${i}.${campo}`, v); };
   return <><span class="f">Há quanto tempo treina</span><PSeg k="level" label="Experiência" opts={[[0, "nunca"], [1, "< 1 ano"], [2, "1–3 anos"], [3, "3+ anos"]]} />
     <div style="margin-top:16px"><span class="f">Cargas que você lembra (opcional, não precisa ser exato)</span><p class="small sub">Escolha até 4. O app estima o resto pela família do movimento e ajusta depois do 1º treino.</p>
       <div class="chips" style="margin-top:8px">{ANCHORS.map((x) => <button type="button" key={x} class="chip tall" aria-pressed={p.remembered.some((r) => r.exerciseId === x)} onClick={() => anchor(x)}>{EXB[x].nm}</button>)}</div>
-      {p.remembered.map((r, i) => <div key={r.exerciseId} class="row wrapx" style="margin-top:10px;gap:10px"><b style="min-width:150px">{EXB[r.exerciseId].nm}</b><CampoNumero tipo="carga" passo={EXB[r.exerciseId].inc} rotulo={`Carga de ${EXB[r.exerciseId].nm}`} valor={r.kg} onMuda={(v) => pset(`remembered.${i}.kg`, v)} /><span class="sub">×</span><CampoNumero tipo="reps" rotulo={`Repetições de ${EXB[r.exerciseId].nm}`} valor={r.reps} onMuda={(v) => pset(`remembered.${i}.reps`, v)} />
+      {p.remembered.map((r, i) => <div key={r.exerciseId} class="row wrapx" style="margin-top:10px;gap:var(--sp-1)"><b style="min-width:150px">{EXB[r.exerciseId].nm}</b><span class="row wrapx" style="gap:var(--sp-1)"><CampoNumero tipo="carga" passo={EXB[r.exerciseId].inc} rotulo={`Carga de ${EXB[r.exerciseId].nm}`} valor={r.kg} onMuda={(v) => lembrada(r.exerciseId, "kg", v)} /><span class="row" style="gap:var(--sp-1)"><span class="sub">×</span><CampoNumero tipo="reps" rotulo={`Repetições de ${EXB[r.exerciseId].nm}`} valor={r.reps} onMuda={(v) => lembrada(r.exerciseId, "reps", v)} /></span></span>
         <PSeg k={`remembered.${i}.confidence`} label="Certeza" opts={[["certeza", "certeza"], ["aproximado", "aprox."]]} /></div>)}
       <Cartao style="margin-top:12px;background:var(--sup-2)"><p class="kicker">Carga inicial estimada</p>{est.map(({ id: x, s }) => <div key={x} class="row between small" style="padding:4px 0"><span>{EXB[x].nm}</span><span class="num">{s.kg ? <><b>{fmt(s.kg, 1)} kg</b> × {EXB[x].r[1]}</> : "calibrar (sobrar 3 reps)"}</span></div>)}</Cartao></div></>;
 }
@@ -203,7 +206,7 @@ function Detalhe({ bloco, cp }: { bloco: Bloco; cp: C.Completeness }) {
       <h1>{bloco.nm}</h1><p class="sub">{bloco.why}</p></div>
     {solto ? <div class={classePulso()}><Tela /></div> : <Cartao cls={classePulso()}><Tela /></Cartao>}
     {nx && cp.next && <Cartao marcado><p class="kicker">Próximo passo recomendado</p><p style="font-weight:700;margin-top:2px">{cp.next.cta}</p><p class="small sub">{cp.next.why}</p><Botao v="pri" style="margin-top:10px" href={`#perfil/${nx.id}`}>Ir agora<Icon id="arrow" /></Botao></Cartao>}
-    <Botao cheio href="#perfil"><Icon id="check" />Concluir</Botao>
+    <Botao cheio href="#perfil" onClick={(e) => { if (conferirCampos()) e.preventDefault(); }}><Icon id="check" />Concluir</Botao>
   </div>;
 }
 

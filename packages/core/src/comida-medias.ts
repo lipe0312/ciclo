@@ -4,7 +4,7 @@ import { MEALS, dayTotals, foodAverages, registrosQueContam } from "./comida.ts"
 import { JEJUM_PADRAO, jejumDe, lerJejum } from "./comida-jejum.ts";
 import type { Jejum } from "./comida-jejum.ts";
 import type { DayTotals, DiaConta, FoodAverages, FoodEntry, Meal } from "./comida.ts";
-export { passoMetaComida } from "./comida-metas.ts";
+export { proteinaDaMeta } from "./comida-metas.ts";
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 

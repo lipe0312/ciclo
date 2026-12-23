@@ -54,6 +54,7 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     for (let i = 0; i < 10 && !m.DIET.loaded; i++) await tick();
     assert.ok(m.DIET.loaded);
     const porRotulo = (rotulo: string) => raiz.todos().find((e) => e.getAttribute("aria-label") === rotulo);
+    const chaveDe = (rotulo: string) => raiz.todos().find((e) => e.getAttribute("aria-label") === rotulo && e.hasAttribute("aria-checked"))!; // #652 o campo − + tem o mesmo nome
     // só dentro da folha: a tela atrás tem botões com o mesmo final de texto
     const botao = (rotulo: string) => raiz.porClasse("cm-metas-folha")[0].todos().find((e) => e.localName === "button" && texto(e).endsWith(rotulo));
     const origem = porRotulo("Metas e métricas")!;
@@ -63,8 +64,8 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     const folha = raiz.porClasse("cm-metas-folha")[0];
     assert.deepEqual(folha.todos().filter((e) => e.localName === "h3").map(texto), ["Metas", "Mostrar no resumo do dia", "Janela de alimentação", "O que entra na média", "Comida dita na conversa"]);
     assert.doesNotMatch(texto(folha), /carboidrato|gordura/i);
-    assert.equal(porRotulo("Proteína")!.getAttribute("aria-checked"), "true");
-    assert.ok(porRotulo("Proteína")!.hasAttribute("disabled"));
+    assert.equal(chaveDe("Proteína").getAttribute("aria-checked"), "true");
+    assert.ok(chaveDe("Proteína").hasAttribute("disabled"));
 
     const antes = m.calc().diet;
     porRotulo("Aumentar calorias")!.click(); await tick();
@@ -77,7 +78,7 @@ test("Comida abre a folha, grava as cinco partes e devolve o foco ao botão com 
     assert.equal(m.calc().diet.waterMl, antes.waterMl + 250);
 
     for (const [rotulo, chave] of [["Calorias", "kcal"], ["Por refeição", "porRef"], ["Água", "agua"]]) {
-      const alvo = porRotulo(rotulo)!;
+      const alvo = chaveDe(rotulo);
       const ligado = alvo.getAttribute("aria-checked") === "true";
       alvo.click(); await tick();
       assert.equal(m.DIET.medias.mostrar[chave], !ligado);

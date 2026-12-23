@@ -5,7 +5,7 @@ import { useRef, useEffect, useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
 import { alcoolNoDia, diasAlcool, loadFood, somarBebidas } from "../../lib/store/regras.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
-import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate, uid } from "../../lib/util.ts";
@@ -108,12 +108,13 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
   const [refs, setRefs] = useState<Record<string, Ref>>(r0?.refs ?? {});
   const [txt, setTxt] = useState(r0?.txt ?? "");
   useEffect(() => { rascunho = { k: chave, i, dias, refs, txt }; }, [chave, i, dias, refs, txt]);
-  const up = (d: string, v: Partial<RecapDia>) => setDias(atuais => ({ ...atuais, [d]: { ...(atuais[d] ?? { date: d }), ...v } }));
+  const diasAgora = useRef(dias); diasAgora.current = dias; // o "Concluir" lê o que o campo acabou de gravar
+  const up = (d: string, v: Partial<RecapDia>) => { diasAgora.current = { ...diasAgora.current, [d]: { ...(diasAgora.current[d] ?? { date: d }), ...v } }; setDias(diasAgora.current); };
   const passo = passos[i], ultimo = i === passos.length - 1;
-  const ruins = useRef(new Set<string>()); // dias com os minutos abertos e inválidos
-  const fim = () => ruins.current.size ? toast(`Minutos de cardio: ${C.faixaCampo("cardio").toLowerCase()}`, "erro") : concluir({
+  const conferido = () => { const ruim = conferirCampos(); if (ruim) toast(ruim, "erro"); return !ruim; };
+  const fim = () => conferido() && concluir({
     from: p.from, to: p.to, texto: txt,
-    dias: Object.values(dias),
+    dias: Object.values(diasAgora.current),
     refeicoes: Object.entries(refs).filter(([, r]) => r.naoLembro || r.text.trim()).map(([k, r]) => { const [date, meal] = k.split("|"); return { date, meal: meal as C.Meal, ...(r.text.trim() ? { text: r.text.trim() } : { naoLembro: true }) }; }),
   }, "Recap salvo · calendário e Comida atualizados");
   const sono = x.checkins.length ? x.checkins.reduce((s, c) => s + c.sleepH, 0) / x.checkins.length : null;
@@ -168,7 +169,7 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
             : <Seg opts={SIMNAO} value={dias[d]?.trained ?? D.dias[d]?.treinou ?? D.checkouts[d]?.trained ?? null} label={`Treinou em ${label(d)}?`} onPick={(v) => up(d, { trained: v })} />}</div>
           <div class="row wrapx" style="gap:8px"><select class="input dia-sel" aria-label={`Cardio em ${label(d)}`} value={c?.type ?? ""} onChange={(e) => { const t = e.currentTarget.value; up(d, { cardio: t ? { type: t, minutes: c?.minutes ?? 30 } : null }); }}>
             <option value="">sem cardio</option>{C.CARDIO.map((o) => <option key={o.id} value={o.id}>{o.nm}</option>)}</select>
-            {c && <CampoNumero tipo="cardio" rotulo={`Minutos de cardio em ${label(d)}`} valor={c.minutes} onInvalido={(b) => { if (b) ruins.current.add(d); else ruins.current.delete(d); }} onMuda={(v) => up(d, { cardio: { ...c, minutes: v } })} />}</div>
+            {c && <CampoNumero tipo="cardio" rotulo={`Minutos de cardio em ${label(d)}`} valor={c.minutes} onMuda={(v) => { const a = diasAgora.current[d]?.cardio; if (a) up(d, { cardio: { ...a, minutes: v } }); }} />}</div>
         </div>;
       })}</div>
       <div style="margin-top:12px"><Texto id="rcTxt" label="Algo mais?" value={txt} onChange={setTxt} /></div></>}

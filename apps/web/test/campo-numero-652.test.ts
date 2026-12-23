@@ -16,7 +16,7 @@ before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-652-"));
   const out = join(dir, "m.mjs");
   await build({
-    stdin: { contents: `export { CampoNumero } from "./src/lib/ui/campo-numero.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
+    stdin: { contents: `export * from "./src/lib/ui/campo-numero.tsx"; export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" },
   });
@@ -26,14 +26,15 @@ before(async () => {
 
 const tick = () => new Promise((r) => setTimeout(r, 50));
 function montar(props: Record<string, unknown>) {
-  const raiz = new No(1, "div"), mudou: number[] = [], invalido: boolean[] = [];
+  const raiz = new No(1, "div"), mudou: number[] = [];
   let valor = (props.valor ?? null) as number | null;
   const desenhar = () => M.render(M.h(M.CampoNumero, { tipo: "duracao", rotulo: "Duração do treino", ...props, valor,
-    onMuda: (v: number) => { mudou.push(v); valor = v; desenhar(); }, onInvalido: (b: boolean) => invalido.push(b) }), raiz);
+    onMuda: (v: number) => { mudou.push(v); valor = v; desenhar(); } }), raiz);
   desenhar();
   const um = (cls: string) => raiz.porClasse(cls)[0];
   const botao = (rotulo: string) => raiz.todos().find((e) => e.getAttribute("aria-label") === rotulo)!;
-  return { raiz, mudou, invalido, um, botao,
+  return { raiz, mudou, um, botao, sair: () => M.render(null, raiz),
+    async tocar(rotulo: string) { const e = botao(rotulo).dispatch("MouseDown"); /* mini-dom sem `onmousedown`: o Preact escuta "MouseDown" */ botao(rotulo).click(); await tick(); return e; },
     async abrir() { um("campo-n-v").click(); await tick(); return um("campo-n-in"); },
     async digitar(t: string) { const i = um("campo-n-in"); i.value = t; i.dispatch("input"); await tick(); },
     async tecla(key: string) { const e = um("campo-n-in").dispatch("keydown", { key }); await tick(); return e; },
@@ -46,7 +47,7 @@ test("tocar em 60 min abre o teclado; 50 + Enter grava (o passo de 15 é só do 
   assert.equal(c.um("campo-n-v").getAttribute("aria-label"), "Duração do treino: 60 minutos. Toque para digitar");
   const inp = await c.abrir();
   assert.equal(inp.value, "60");
-  assert.equal(inp.getAttribute("inputMode"), "decimal");
+  assert.equal(inp.getAttribute("inputMode"), "numeric", "tipo inteiro: teclado numérico");
   assert.equal(inp.getAttribute("aria-label"), "Duração do treino em minutos");
   await c.digitar("50"); await c.tecla("Enter");
   assert.deepEqual(c.mudou, [50]);
@@ -72,12 +73,69 @@ test("valor inválido fica aberto com a faixa e avisa a tela; corrigir libera", 
   await c.abrir(); await c.digitar("500"); await c.tecla("Enter");
   assert.deepEqual(c.mudou, []);
   assert.ok(c.um("campo-n-in"), "continua aberto");
-  assert.equal(texto(c.um("campo-n-erro")), "De 30 a 180 min");
+  assert.equal(texto(c.um("campo-n-erro")), "De 20 a 180 min");
   assert.equal(c.um("campo-n-in").getAttribute("aria-invalid"), "true");
-  assert.equal(c.invalido.at(-1), true);
-  await c.digitar("100"); await c.tecla("Enter");
+  await c.digitar("100");
+  assert.equal(c.um("campo-n-erro"), undefined, "corrigir o texto apaga o erro na hora");
+  assert.equal(c.um("campo-n-in").getAttribute("aria-invalid"), null);
+  await c.tecla("Enter");
   assert.deepEqual(c.mudou, [100]);
-  assert.equal(c.invalido.at(-1), false);
+});
+
+test("− e + com o campo aberto partem do digitado, sem depender do blur, gravam uma vez e o teclado fica", async () => {
+  const c = montar({ valor: 60 });
+  await c.abrir(); await c.digitar("50");
+  const e = await c.tocar("Aumentar duração do treino");
+  assert.equal(e.defaultPrevented, true, "o toque não tira o foco do campo");
+  assert.deepEqual(c.mudou, [65]);
+  assert.equal(c.um("campo-n-in").value, "65", "continua aberto, já com o valor novo");
+  c.um("campo-n-in").dispatch("Blur"); await tick();
+  assert.deepEqual(c.mudou, [65], "o blur depois não grava de novo");
+});
+
+test("− com o campo aberto e texto inválido parte do valor salvo", async () => {
+  const c = montar({ valor: 60 });
+  await c.abrir(); await c.digitar("999");
+  await c.tocar("Diminuir duração do treino");
+  assert.deepEqual(c.mudou, [45]);
+  assert.equal(c.um("campo-n-in").value, "45");
+});
+
+test("sumir da tela com o campo aberto grava o válido e descarta o inválido", async () => {
+  const c = montar({ valor: 60 });
+  await c.abrir(); await c.digitar("50"); c.sair(); await tick();
+  assert.deepEqual(c.mudou, [50]);
+  const d = montar({ valor: 60 });
+  await d.abrir(); await d.digitar("200"); d.sair(); await tick();
+  assert.deepEqual(d.mudou, []);
+});
+
+test("conferirCampos (antes de salvar ou avançar): grava o válido; o inválido fica aberto com a faixa", async () => {
+  const c = montar({ valor: 60 });
+  await c.abrir(); await c.digitar("200");
+  assert.equal(M.conferirCampos(), "Duração do treino: de 20 a 180 min"); await tick();
+  assert.equal(texto(c.um("campo-n-erro")), "De 20 a 180 min");
+  assert.equal(M.conferirCampos(true), null, "a folha só confere os campos dela");
+  const l = montar({ tipo: "litros", rotulo: "Água", valor: 2 });
+  await l.abrir(); await l.digitar("20");
+  assert.equal(M.conferirCampos(), "Água: de 0 a 10 L", "a unidade não vira minúscula"); await tick();
+  l.sair();
+  await c.digitar("75");
+  assert.equal(M.conferirCampos(), null); await tick();
+  assert.deepEqual(c.mudou, [75]);
+  c.sair();
+});
+
+test("regra própria de − e + (hora que dá a volta) e aviso quando não há para onde ir", async () => {
+  let avisos = 0;
+  const c = montar({ tipo: "horaCheia", rotulo: "Abertura", valor: 23, somar: (de: number, dir: number) => (de + dir + 24) % 24, onLimite: () => avisos++ });
+  await c.tocar("Aumentar abertura");
+  assert.deepEqual(c.mudou, [0]);
+  c.sair();
+  const d = montar({ valor: 180, onLimite: () => avisos++ });
+  await d.tocar("Aumentar duração do treino");
+  assert.deepEqual([d.mudou, avisos], [[], 1]);
+  d.sair();
 });
 
 test('sem resposta mostra "—": + começa no valor inicial, digitar vale, sair sem digitar não grava', async () => {
@@ -103,8 +161,7 @@ const arquivos = (dir: string): string[] => readdirSync(dir, { withFileTypes: tr
   .flatMap((e) => e.isDirectory() ? arquivos(join(dir, e.name)) : /\.(tsx|css)$/.test(e.name) ? [join(dir, e.name)] : []);
 /** Exceções com prazo. Quem migrar um arquivo tira daqui (o teste cobra). */
 const EXCECOES = [
-  "screens/treino/corrigir.tsx", "screens/treino/timeline.tsx", "screens/treino/folhas.tsx", // D-24 (#657)
-  "screens/comida/metas.tsx", // metas de comida: − + sem digitar, passo próprio (core comida-metas, #427); fora da lista da #652
+  "screens/treino/corrigir.tsx", "screens/treino/timeline.tsx", "screens/treino/folhas.tsx", // D-24 (#657): só estes três
 ];
 const A_MAO = [
   /class=(?:"|\{`)[^"`]*(?<![\w-])stepper(?![\w-])/, // class="stepper"

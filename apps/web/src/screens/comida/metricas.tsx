@@ -7,6 +7,7 @@ import { Seg } from "../../lib/ui/index.tsx";
 import { Liga } from "../../lib/ui/liga.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { pulsa } from "../../lib/dicas/index.ts";
+import { toast } from "../../lib/aviso/index.tsx";
 import { useGravacaoComida } from "./gravar-preferencia.tsx";
 import { Passo } from "./metas.tsx";
 
@@ -23,6 +24,7 @@ export function Metricas() {
     if (salvando) return;
     void gravar(() => salvarMedias(patch));
   };
+  const hora = (abre: number, fecha: number) => (!regras().jejum?.ativo ? undefined : abre === fecha ? toast("A janela abre e fecha em horas diferentes.", "erro") : salvar({ jejum: { ativo: true, abre, fecha } }));
   return <>
     <section class="cm-meta-secao" aria-labelledby="cm-resumo-titulo">
       <h3 id="cm-resumo-titulo">Mostrar no resumo do dia</h3>
@@ -42,10 +44,10 @@ export function Metricas() {
         <Liga ligado={j.ativo} rotulo="Jejum" ocupado={salvando} onMuda={(novo, el) => { salvar({ jejum: { ativo: novo, abre: j.abre, fecha: j.fecha } }); pulsa(el); }} />
       </div>
       {j.ativo && <>
-        <Passo rotulo="Abertura" detalhe="Hora em que a janela abre" valor={`${j.abre}h`} unidade=""
-          ajustar={(dir) => { salvar({ jejum: { ativo: true, abre: passoHora(j.abre, dir, j.fecha), fecha: j.fecha } }); return true; }} />
-        <Passo rotulo="Fechamento" detalhe="Hora em que a janela fecha" valor={`${j.fecha}h`} unidade=""
-          ajustar={(dir) => { salvar({ jejum: { ativo: true, abre: j.abre, fecha: passoHora(j.fecha, dir, j.abre) } }); return true; }} />
+        <Passo rotulo="Abertura" detalhe="Hora em que a janela abre" tipo="horaCheia" valor={j.abre} somar={(de, dir) => passoHora(de, dir, j.fecha)}
+          muda={(v) => hora(v, j.fecha)} />
+        <Passo rotulo="Fechamento" detalhe="Hora em que a janela fecha" tipo="horaCheia" valor={j.fecha} somar={(de, dir) => passoHora(de, dir, j.abre)}
+          muda={(v) => hora(j.abre, v)} />
       </>}
     </section>
     <section class="cm-meta-secao" aria-labelledby="cm-medias-titulo">

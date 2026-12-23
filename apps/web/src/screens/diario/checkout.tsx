@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
-import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { openSheet, closeSheet, SheetHead } from "../../lib/folha/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
@@ -39,10 +39,12 @@ const Rot = ({ ic, children, id }: { ic?: NomeIco; children: ComponentChildren; 
 function FolhaCardio({ inicial, aoSalvar }: { inicial: Checkout["cardio"]; aoSalvar: (c: Cardio | null) => void }) {
   const [c, setC] = useState<Cardio>(inicial ?? {});
   const [passos, setPassos] = useState(inicial?.steps != null ? String(inicial.steps) : "");
-  const minRuim = useRef(false);
+  const atual = useRef(c); atual.current = c; // o "Pronto" lê o que o campo acabou de gravar
   const tipo = (id: string) => setC((x) => ({ ...x, type: id || undefined, minutes: id ? x.minutes ?? 20 : undefined }));
   function pronto() {
-    if (minRuim.current) return toast(`Minutos: ${C.faixaCampo("cardio").toLowerCase()}`, "erro");
+    const ruim = conferirCampos(true);
+    if (ruim) return toast(ruim, "erro");
+    const c = atual.current;
     const n = parseInt(passos.replace(/\D/g, ""), 10), steps = Number.isFinite(n) ? clamp(n, 0, 100000) : undefined;
     const { steps: _antigo, ...resto } = c.type ? { ...c, minutes: c.minutes ?? 20 } : ({} as Cardio); // sem tipo some também a intensidade
     const novo: Cardio = { ...resto, ...(steps != null ? { steps } : {}) };
@@ -53,7 +55,7 @@ function FolhaCardio({ inicial, aoSalvar }: { inicial: Checkout["cardio"]; aoSal
     <div class="dia-chips" role="group" aria-label="Tipo de cardio">
       {[{ id: "", nm: "Nenhum" }, ...C.CARDIO].map((x) => <button type="button" key={x.id} class="dia-chip" aria-pressed={(c.type ?? "") === x.id} onClick={() => tipo(x.id)}>{x.id ? nomeCardio(x.id, x.nm) : x.nm}</button>)}</div>
     {c.type ? <div class="dia-ckl dia-ckl-h"><Rot>Minutos</Rot>
-      <CampoNumero tipo="cardio" rotulo="Minutos de cardio" valor={c.minutes ?? 20} onInvalido={(b) => { minRuim.current = b; }} onMuda={(v) => setC((x) => ({ ...x, minutes: v }))} /></div>
+      <CampoNumero tipo="cardio" rotulo="Minutos de cardio" valor={c.minutes ?? 20} onMuda={(v) => { atual.current = { ...atual.current, minutes: v }; setC(atual.current); }} /></div>
       : <p class="small sub">Sem cardio hoje. O treino do dia já entra sozinho.</p>}
     <div class="dia-ckl dia-ckl-h"><label class="dia-rot" for="coSteps">Passos <span class="sub">(opcional)</span></label>
       <input class="input num dia-in-c" id="coSteps" inputMode="numeric" placeholder="ex.: 7400" value={passos} onInput={(e) => setPassos(e.currentTarget.value)} /></div>
@@ -68,13 +70,13 @@ export function CheckoutCard() {
   const base = saved ?? emptyCheckout(d), treinouDia = D.dias[d]?.treinou; // #199 o "Treinou?" é a presença do dia (com ou sem checkout)
   const c = draft?.date === d ? draft : treinouDia != null ? { ...base, trained: treinouDia } : base; // trocou o dia no calendário → descarta o rascunho
   const atual = useRef(c); atual.current = c; // a folha do cardio fica aberta com o `set` de quando abriu: sempre sobre o rascunho de agora (uma nota ditada nesse meio-tempo não se perde)
-  const set = (p: Partial<Checkout>) => setDraft({ ...atual.current, ...p });
+  const set = (p: Partial<Checkout>) => { atual.current = { ...atual.current, ...p }; setDraft(atual.current); };
   const ses = S.week.sessions.find((s: any) => s.date === d);
   const trained = ses ? true : c.trained;
-  const aguaInvalida = useRef(false), fumoInvalido = useRef(false); // campo aberto com valor inválido: salvar não passa por cima
   function save() {
-    if (aguaInvalida.current) return toast(`Água: ${C.faixaCampo("litros").toLowerCase()}`, "erro");
-    if (fumoInvalido.current && c.smoke) return toast(`Quantos: ${C.faixaCampo("quantidade").toLowerCase()}`, "erro");
+    const ruim = conferirCampos();
+    if (ruim) return toast(ruim, "erro");
+    const c = atual.current; // com o que o campo acabou de gravar
     if (c.cardio?.type && !c.cardio.minutes) return toast("Diga os minutos do cardio");
     saveCheckout({ ...c, trained, cardio: c.cardio?.type ? { ...c.cardio, minutes: c.cardio.minutes ?? 20 } : c.cardio });
     setDraft(null);
@@ -107,8 +109,8 @@ export function CheckoutCard() {
         <Linha icone={<Ico nome="atividade" tam={22} />} titulo="Cardio ou atividade" sub={resumoCardio(c.cardio)} cls="dia-lin dia-lin-cardio"
           onClick={(e) => { const de = e.currentTarget; openSheet(() => <FolhaCardio inicial={c.cardio} aoSalvar={(n) => set({ cardio: n })} />, undefined, { de }); }} />
         <div class="dia-ckl dia-ckl-h"><Rot ic="agua">Água</Rot>
-          <CampoNumero key={`ag-${d}`} tipo="litros" rotulo="Água" valor={c.waterMl == null ? null : water} base={water} onMuda={setWater}
-            onInvalido={(b) => { aguaInvalida.current = b; }} /></div>
+          {/* o campo aberto do dia anterior some depois da troca: não grava no dia novo */}
+          <CampoNumero key={`ag-${d}`} tipo="litros" rotulo="Água" valor={c.waterMl == null ? null : water} base={water} onMuda={(v) => { if (atual.current.date === d) setWater(v); }} /></div>
         {sugerida && <Botao v="texto" cls="dia-link agua-usar" onClick={() => setWater(water)}>Usar a média · {C.textoCampo("litros", water)}</Botao>}
       </section>
       <section class="dia-grupo"><h3 class="dia-g-t">Hábitos</h3>
@@ -120,7 +122,7 @@ export function CheckoutCard() {
           } })}><Ico nome="mais1" />{medida ? "Adicionar outra bebida" : "Registrar quantidade (opcional)"}</Botao></>}
         <div class="dia-ckl"><Rot ic="fumo">Fumo / vape</Rot><Seg opts={SIMNAO} value={c.smoke} label="Fumo ou vape" onPick={(v) => set({ smoke: v, smokeQty: v ? c.smokeQty ?? 1 : null })} /></div>
         {c.smoke && <div class="dia-ckl dia-ckl-h"><p class="dia-rot dia-rot-2">Quantos? <span class="sub">(opcional)</span></p>
-          <CampoNumero key={`fu-${d}`} tipo="quantidade" rotulo="Quantos" valor={c.smokeQty ?? 1} onInvalido={(b) => { fumoInvalido.current = b; }} onMuda={(v) => set({ smokeQty: v })} /></div>}
+          <CampoNumero key={`fu-${d}`} tipo="quantidade" rotulo="Quantos" valor={c.smokeQty ?? 1} onMuda={(v) => { if (atual.current.date === d && atual.current.smoke) set({ smokeQty: v }); }} /></div>}
         <div class="dia-ckl"><Rot ic="cafe">Cafeína depois das 16h</Rot><Seg opts={SIMNAO} value={c.caffeineLate} label="Cafeína depois das 16h" onPick={(v) => set({ caffeineLate: v })} /></div>
       </section>
       <section class="dia-grupo"><h3 class="dia-g-t">Como foi</h3>

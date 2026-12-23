@@ -18,11 +18,13 @@ export interface TipoCampo {
   junto?: boolean;
   /** valor em minutos do dia, lido e mostrado como HH:MM */
   horario?: boolean;
+  /** ponto de milhar no número mostrado (no campo, sem) */
+  milhar?: boolean;
 }
 
 export const TIPOS_CAMPO = {
-  duracao: { unidade: "min", fala: ["minuto", "minutos"], passo: 15, min: 30, max: 180, casas: 0, inicio: 60 },
-  cardio: { unidade: "min", fala: ["minuto", "minutos"], passo: 5, min: 5, max: CARDIO_MAX_MINUTES, casas: 0, inicio: 30 },
+  duracao: { unidade: "min", fala: ["minuto", "minutos"], passo: 15, min: 20, max: 180, casas: 0, inicio: 60 },
+  cardio: { unidade: "min", fala: ["minuto", "minutos"], passo: 5, min: 1, max: CARDIO_MAX_MINUTES, casas: 0, inicio: 30 },
   pesoCorporal: { unidade: "kg", fala: ["quilo", "quilos"], passo: 0.5, min: 30, max: 250, casas: 1, fixas: 1, inicio: 70 },
   carga: { unidade: "kg", fala: ["quilo", "quilos"], passo: 2.5, min: 0, max: 600, casas: 2, inicio: 20 }, // o passo vem do exercício
   reps: { unidade: "reps", fala: ["repetição", "repetições"], passo: 1, min: 1, max: 30, casas: 0, inicio: 10 },
@@ -36,6 +38,11 @@ export const TIPOS_CAMPO = {
   litros: { unidade: "L", fala: ["litro", "litros"], passo: 0.25, min: 0, max: CHECKOUT_LIMITS.waterMl / 1000, casas: 2, inicio: 0 },
   quantidade: { unidade: "", fala: ["unidade", "unidades"], passo: 1, min: 1, max: CHECKOUT_LIMITS.smokeQty, casas: 0, inicio: 1 },
   vezes: { unidade: "×", junto: true, fala: ["vez", "vezes"], passo: 1, min: 1, max: 30, casas: 0, inicio: 1 }, // multiplicador da bebida
+  // metas da Comida (folha "Metas e métricas")
+  comidaProteina: { unidade: "g/kg", fala: ["grama por quilo", "gramas por quilo"], passo: 0.1, min: 1, max: 3, casas: 1, fixas: 1, inicio: 1.6 },
+  comidaKcal: { unidade: "kcal", fala: ["quilocaloria", "quilocalorias"], passo: 50, min: 1200, max: 6000, casas: 0, inicio: 2000, milhar: true },
+  comidaAgua: { unidade: "L", fala: ["litro", "litros"], passo: 0.25, min: 0.5, max: 8, casas: 2, fixas: 2, inicio: 2 },
+  horaCheia: { unidade: "h", junto: true, fala: ["hora", "horas"], passo: 1, min: 0, max: 23, casas: 0, inicio: 12 }, // janela de jejum
   horario: { unidade: "", fala: ["", ""], passo: 15, min: 0, max: 23 * 60 + 59, casas: 0, inicio: 18 * 60, horario: true },
 } satisfies Record<string, TipoCampo>;
 export type NomeCampo = keyof typeof TIPOS_CAMPO;
@@ -59,7 +66,7 @@ export function lerCampo(n: NomeCampo, txt: string): number | null {
   const t = tipo(n), s = txt.trim();
   if (t.horario) return lerHorario(s);
   const m = /^([-+−])?(\d+)(?:[.,](\d+))?$/.exec(s);
-  if (!m) return null;
+  if (!m || (t.casas === 0 && m[3] !== undefined)) return null; // inteiro não aceita decimal: 50,5 não vira 51
   const sinal = m[1] === "-" || m[1] === "−" ? -1 : 1, frac = m[3] ?? "";
   const digitado = sinal * Number(`${m[2]}.${frac || 0}`), resto = /[1-9]/.test(frac.slice(t.casas));
   if (digitado < t.min || digitado > t.max || (resto && digitado === t.max)) return null;
@@ -67,10 +74,13 @@ export function lerCampo(n: NomeCampo, txt: string): number | null {
   return base === 0 ? 0 : (sinal * base) / 10 ** t.casas;
 }
 
-/** Toque em − ou +. Sem resposta: começa em `inicio` do tipo, ou anda um passo a partir de `base` (valor sugerido na tela). */
+/** Toque em − ou +. Sem resposta: começa em `inicio` do tipo, ou anda um passo a partir de `base` (valor sugerido na tela).
+ *  − nunca aumenta e + nunca diminui: um valor salvo fora do limite da tela fica onde está. */
 export function somarPasso(n: NomeCampo, valor: number | null, dir: 1 | -1, o: { passo?: number; base?: number } = {}): number {
   const t = tipo(n), de = valor ?? o.base;
-  return de == null ? t.inicio : limitarCampo(n, arredonda(de + dir * (o.passo || t.passo), t.casas));
+  if (de == null) return t.inicio;
+  const r = limitarCampo(n, arredonda(de + dir * (o.passo || t.passo), t.casas));
+  return dir > 0 ? Math.max(de, r) : Math.min(de, r);
 }
 
 /** Só o número, como a pessoa digita ("2,5", "72,0", "07:30"). */
@@ -82,11 +92,11 @@ export function formatarCampo(n: NomeCampo, v: number): string {
   return s.replace(/\.$/, "").replace(".", ",");
 }
 
+const mostrado = (n: NomeCampo, v: number) => (tipo(n).milhar ? formatarCampo(n, v).replace(/\B(?=(\d{3})+$)/g, ".") : formatarCampo(n, v));
+const comUnidade = (t: TipoCampo, s: string) => `${s}${t.unidade ? `${t.junto ? "" : " "}${t.unidade}` : ""}`;
+
 /** Número com a unidade; "—" quando não respondido. */
-export function textoCampo(n: NomeCampo, v: number | null): string {
-  const t = tipo(n);
-  return v == null ? "—" : `${formatarCampo(n, v)}${t.unidade ? `${t.junto ? "" : " "}${t.unidade}` : ""}`;
-}
+export const textoCampo = (n: NomeCampo, v: number | null): string => (v == null ? "—" : comUnidade(tipo(n), mostrado(n, v)));
 
 /** O que o leitor de tela fala: valor e unidade por extenso. */
 export function falaCampo(n: NomeCampo, v: number | null): string {
@@ -94,10 +104,17 @@ export function falaCampo(n: NomeCampo, v: number | null): string {
   return v == null ? "sem resposta" : `${formatarCampo(n, v)} ${t.fala[v === 1 ? 0 : 1]}`.trim();
 }
 
+const rotuloDiz = (n: NomeCampo, rotulo: string) => !tipo(n).fala[1] || rotulo.toLowerCase().includes(tipo(n).fala[1]);
+/** Nome do campo aberto: "Duração do treino em minutos"; "Minutos" fica "Minutos". */
+export const rotuloComUnidade = (n: NomeCampo, rotulo: string) => (rotuloDiz(n, rotulo) ? rotulo : `${rotulo} em ${tipo(n).fala[1]}`);
+/** Nome do número fechado: rótulo e valor, sem repetir a unidade que o rótulo já diz. */
+export const rotuloFalado = (n: NomeCampo, rotulo: string, v: number | null) =>
+  `${rotulo}: ${v != null && rotuloDiz(n, rotulo) ? formatarCampo(n, v) : falaCampo(n, v)}`;
+
 /** Aviso do valor inválido: "De X a Y". */
 export const faixaCampo = (n: NomeCampo) => {
-  const t = tipo(n);
-  return `De ${formatarCampo(n, t.min).replace(/,0$/, "")} a ${textoCampo(n, t.max).replace(/,0(?= |$)/, "")}`;
+  const t = tipo(n), curto = (s: string) => s.replace(/,0+(?= |$|[^\d])/, "");
+  return `De ${curto(mostrado(n, t.min))} a ${curto(textoCampo(n, t.max))}`;
 };
 
 /** #254 O que fazer ao fechar o campo digitado. Texto igual ao de abertura não grava (abrir e sair não vira registro). */
