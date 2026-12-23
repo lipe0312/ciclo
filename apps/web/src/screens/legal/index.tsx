@@ -1,8 +1,9 @@
-// #62 LGPD mínima: #privacidade e #termos, abertos sem sessão (o convite linka para cá antes do cadastro).
-// O controlador (nome do dono e e-mail de contato) vem do servidor (/auth/legal; o e-mail é o secret OWNER_EMAIL, nunca do repositório).
-// Os textos também aparecem dentro da etapa de aceite do cadastro (Termos/Privacidade abaixo).
+// #62 LGPD mínima: #privacidade e #termos, abertos sem sessão (o convite linka para cá antes do cadastro). #633 Também #termos/saude e
+// #termos/medicao, e `?v=` abre a versão que a pessoa aceitou. Qual texto aparece é regra do core (textos-vigentes): o rascunho de
+// docs/legal nunca aparece; publicado, a tela troca sozinha. Os textos também aparecem na etapa de aceite do cadastro (Termos/Privacidade).
 import { useEffect, useState } from "preact/hooks";
-import * as C from "@ciclo/core";
+import { fonteDoTexto, versaoEmVigor } from "@ciclo/core/textos-vigentes";
+import type { DocTextoLegal } from "@ciclo/core/consentimento";
 import type { Route } from "../../lib/roteador/index.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
@@ -11,67 +12,77 @@ import "./legal.css";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Simbolo } from "../../lib/marca/index.tsx";
+import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
+import { PrivacidadeAntiga, SemAconselhamento, TermosAntigos } from "./antigos.tsx";
+import { TextoGerado } from "./gerado.tsx";
+import { useTextos } from "./textos.ts";
+import type { Controlador, EstadoTextos } from "./textos.ts";
 
-interface Legal { controlador: { nome: string | null; email: string | null }; versoes: Record<C.DocLegal, string> }
-const dataBR = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+const TITULO: Record<DocTextoLegal, string> = { termos: "Termos de uso", privacidade: "Privacidade", saude: "Aviso de saúde", medicao: "Medição e cookies" };
+const ROTA: Record<DocTextoLegal, string> = { termos: "#termos", privacidade: "#privacidade", saude: "#termos/saude", medicao: "#termos/medicao" };
+const ABA: Record<DocTextoLegal, string> = { termos: "Termos de uso", privacidade: "Privacidade", saude: "Aviso de saúde", medicao: "Medição" };
+const fontes = (e: EstadoTextos) => ({ arquivados: e.textos?.arquivados, gerados: e.textos?.gerados });
 
-export function Termos() {
+/** Saúde e Medição sem texto publicado: diz o que vale hoje, sem prévia do rascunho. */
+function AindaNao({ doc }: { doc: DocTextoLegal }) {
+  if (doc === "medicao") return <div class="legal-txt">
+    <p>O texto de Medição e cookies ainda não está em vigor. Hoje o app não mede o uso.</p>
+    <p>Há só o cookie de sessão (necessário para você continuar logado) e, no login com Google, um temporário de 10 minutos.</p>
+  </div>;
   return <div class="legal-txt">
-    <p class="tiny sub">Versão de {dataBR(C.CONSENT_VERSAO.termos)}</p>
-    <ul>
-      <li><b>Uso pessoal.</b> O Ciclo é um app de treino para uso pessoal, só para quem foi convidado.</li>
-      <li id="lg-saude"><b>Não é aconselhamento médico.</b> O app sugere treino e registra hábitos, mas não diagnostica nem trata. Dor forte, que não passa, ou qualquer condição de saúde: procure um profissional.</li>
-      <li><b>O acesso por convite pode ser revogado</b> por quem administra o app.</li>
-      <li><b>Não há garantia de disponibilidade.</b> O app pode ficar fora do ar ou mudar. Exporte seus dados quando quiser, em Conta → Privacidade e dados.</li>
-    </ul>
+    <p>O Aviso de saúde como texto próprio ainda não está em vigor. O que vale hoje está nos Termos de uso:</p>
+    <p><SemAconselhamento /></p>
+    <p><a class="link44 tx" href="#termos">Ver os Termos de uso</a></p>
   </div>;
 }
 
-export function Privacidade({ controlador }: { controlador?: Legal["controlador"] | null }) {
-  const nome = controlador?.nome ?? "quem administra este app";
-  return <div class="legal-txt">
-    <p class="tiny sub">Versão de {dataBR(C.CONSENT_VERSAO.privacidade)}</p>
-    <h3>Controlador</h3>
-    <p>{nome}{controlador?.email ? <> · contato: <a class="link44 tx" href={`mailto:${controlador.email}`}>{controlador.email}</a></> : <> · contato: fale com quem te convidou.</>}</p>
-    <h3 id="lg-dados">Dados coletados</h3>
-    <ul>
-      <li><b>Cadastro:</b> nome, sobrenome, e-mail, sexo e nascimento.</li>
-      <li><b>Saúde (dado sensível):</b> peso, medidas, dores, exames, alimentação e treinos.</li>
-      <li><b>Técnicos:</b> aparelho, IP só em hash (nunca o IP) e sessões.</li>
-    </ul>
-    <h3>Finalidade</h3>
-    <p>Montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhamento.</p>
-    <h3>Base legal</h3>
-    <p>Consentimento específico e destacado para o dado de saúde (LGPD, art. 11, I), dado no cadastro.</p>
-    <h3 id="lg-operadores">Operadores</h3>
-    <p>Cloudflare (hospedagem) e, se você conectar o Chat, a Anthropic (pela sua própria conta).</p>
-    <h3>Retenção</h3>
-    <p>Enquanto a conta existir. Apagar a conta remove tudo em até 30 dias, inclusive backups.</p>
-    <h3>Seus direitos (art. 18)</h3>
-    <p>Acesso, correção, portabilidade e exclusão, com botões na própria tela (Conta → Perfil e Conta → Privacidade e dados), e revogação do consentimento, que leva a exportar e apagar a conta.</p>
-    <h3>Segurança</h3>
-    <p>Entrada por passkey (Face ID), sem senha. Os dados ficam separados por conta: ninguém vê os dados de outra pessoa.</p>
-  </div>;
+/** O texto de `doc`: sem `versao`, o em vigor. */
+function Documento({ doc, versao, controlador, fora, secao, e }: { doc: DocTextoLegal; versao?: string; controlador?: Controlador | null; fora?: boolean; secao?: string; e: EstadoTextos }) {
+  const vigente = versaoEmVigor(doc, fontes(e)), alvo = versao ?? vigente;
+  const fonte = alvo ? fonteDoTexto(doc, alvo, fontes(e)) : null;
+  // #376 o re-aceite e Meus consentimentos abrem a seção do item (?secao=): só ids conhecidos, sem montar seletor com o que veio da URL
+  useEffect(() => { if (secao === "dados" || secao === "operadores" || secao === "saude") document.getElementById(`lg-${secao}`)?.scrollIntoView({ block: "start" }); }, [secao, doc, fonte]);
+  // o texto antigo está no próprio pacote: aparece na hora, sem esperar os de docs/legal
+  if (fonte === "antigo") return doc === "termos" ? <TermosAntigos /> : <PrivacidadeAntiga controlador={controlador} />;
+  if (!e.textos) return e.falhou ? <Estado tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: e.tentar }}>Não deu para abrir o texto.</Estado> : <Esqueleto />;
+  const t = fonte && e.textos[fonte === "arquivo" ? "arquivados" : "gerados"].find((x) => x.id === doc && x.versao === alvo);
+  if (t) return <TextoGerado t={t} controlador={controlador} fora={fora} />;
+  if (!alvo) return <AindaNao doc={doc} />;
+  return <div class="legal-txt"><p>O texto desta versão não está no app.</p></div>;
+}
+
+/** Os textos em vigor, como o cadastro os mostra antes do aceite. */
+export function Termos() {
+  return <Documento doc="termos" fora e={useTextos()} />;
+}
+export function Privacidade({ controlador }: { controlador?: Controlador | null }) {
+  return <Documento doc="privacidade" controlador={controlador} fora e={useTextos()} />;
 }
 
 export default function Legal({ route }: { route: Route }) {
-  const doc: C.DocLegal = route.screen === "termos" ? "termos" : "privacidade";
-  const [legal, setLegal] = useState<Legal | null>(null);
-  useEffect(() => { if (SERVER) api<Legal>("GET", "/auth/legal").then(setLegal).catch(() => setLegal(null)); }, []);
-  // #376 o re-aceite abre a seção do item (#privacidade?secao=operadores): só ids conhecidos, sem montar seletor com o que veio da URL
-  const secao = route.query.secao;
-  useEffect(() => { if (secao === "dados" || secao === "operadores" || secao === "saude") document.getElementById(`lg-${secao}`)?.scrollIntoView({ block: "start" }); }, [secao, doc]);
+  const e = useTextos();
+  const [controlador, setControlador] = useState<Controlador | null>(null);
+  useEffect(() => { if (SERVER) api<{ controlador: Controlador }>("GET", "/auth/legal").then((r) => setControlador(r.controlador)).catch(() => setControlador(null)); }, []);
+  const { secao, v } = route.query;
+  const versao = /^\d{4}-\d\d-\d\d$/.test(v ?? "") ? v : undefined;
+  const parte = route.parts[0];
+  // ?secao=saude (link antigo): com o Aviso publicado, ele é o texto; antes, é o item dos Termos
+  const doc: DocTextoLegal = route.screen !== "termos" ? "privacidade" : parte === "saude" || parte === "medicao" ? parte
+    : secao === "saude" && !versao && versaoEmVigor("saude", fontes(e)) ? "saude" : "termos";
+  const vigente = versaoEmVigor(doc, fontes(e));
+  const antiga = !!versao && !!vigente && versao !== vigente && !!fonteDoTexto(doc, versao, fontes(e));
+  const abas = (["termos", "privacidade", "saude", "medicao"] as const).filter((d) => versaoEmVigor(d, fontes(e)));
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
   return <div class="entrar legal">
     {/* o nome na marca é o mesmo do texto jurídico ("o Ciclo"): trocar para Myko Health junto com o texto fica pendente (#274, marca provisória) */}
     <div class="brand entrar-brand"><Simbolo px={28} /><span class="wm">Ciclo</span></div>
-    <header><p class="kicker">Documentos legais</p><h1>{doc === "termos" ? "Termos de uso" : "Privacidade"}</h1></header>
+    <header><p class="kicker">Documentos legais</p><h1>{TITULO[doc]}</h1></header>
     {/* links de verdade (abrem em outra aba), com o visual do Seg */}
     <nav class="seg legal-abas" aria-label="Documentos">
-      <a href="#termos" aria-current={doc === "termos" ? "page" : undefined}>Termos de uso</a>
-      <a href="#privacidade" aria-current={doc === "privacidade" ? "page" : undefined}>Privacidade</a>
+      {abas.map((d) => <a href={ROTA[d]} aria-current={doc === d ? "page" : undefined}>{ABA[d]}</a>)}
     </nav>
-    <Cartao tag="article" cls="legal-doc">{doc === "termos" ? <Termos /> : <Privacidade controlador={legal?.controlador} />}</Cartao>
+    {antiga && <div class="note" role="note"><Icon id="info" /><span>Esta não é a versão em vigor. <a class="link44 tx" href={ROTA[doc]}>Ver a versão em vigor</a></span></div>}
+    <Cartao tag="article" cls="legal-doc"><Documento key={`${doc}@${versao ?? ""}`} doc={doc} versao={versao} controlador={controlador} secao={secao} e={e} /></Cartao>
     <nav class="legal-nav" aria-label="Voltar">
       <Botao onClick={voltar}><Icon id="back" />Voltar</Botao>
     </nav>

@@ -5,12 +5,14 @@ import { Liga } from "../../lib/ui/liga.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { aceitoAgora, situacao } from "./consentimentos-dados.ts";
+import { FraseAceita } from "./frase-aceita.tsx";
 import type { Consentimentos, ItemTela } from "./consentimentos-dados.ts";
 
 export function MedicaoDetalhada({ i, c }: { i: ItemTela; c: Consentimentos }) {
   const ligada = aceitoAgora(i), antiga = i.estado === "aceito" && !ligada;
   return <Linha alta icone="gauge" titulo={i.rotulo} sub={situacao(i)} cls="priv-item"
     valor={<Liga ligado={ligada} rotulo={i.rotulo} ocupado={c.ocupado} onMuda={(novo) => void (novo ? c.ligarDetalhada(i) : c.retirar(i))} />}>
+    <FraseAceita i={i} />
     <small class="sub">Se ligar, o app registra, por dia e ligado a um código da sua conta, quais telas você abriu, quantas vezes e quantos segundos ficou. Telas de saúde ficam de fora.</small>
     <small class="sub">O código identifica a sua conta, então é dado pessoal. Dura 90 dias; desligar apaga na hora.</small>
     {antiga && <small class="sub">Há uma versão nova: enquanto você não ligar de novo, nada detalhado é registrado.</small>}

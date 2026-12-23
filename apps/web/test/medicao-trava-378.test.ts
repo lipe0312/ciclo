@@ -42,7 +42,7 @@ after(() => { for (const r of raizes) M.render(null, r); });
 const tela = async (screen: string, parts: string[] = []) => {
   const r = document.createElement("div") as unknown as No; raizes.push(r);
   M.render(M.h(M.Legal, { route: { screen, parts, query: {} } }), r);
-  await new Promise((ok) => setTimeout(ok, 20));
+  await new Promise((ok) => setTimeout(ok, 150)); // #633 o texto de docs/legal baixa à parte, depois do 1º desenho
   return texto(r);
 };
 

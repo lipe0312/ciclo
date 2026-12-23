@@ -8,7 +8,9 @@ import { dia, versaoBR } from "./comum.tsx";
 
 export interface ItemTela {
   item: ItemConsent; rotulo: string; doc: string | null; vigente: boolean; revogavel: boolean; consequencia?: Consequencia; aoLigar?: string;
-  caixa?: string; versaoVigente: string; versaoAceita: string | null; estado: "nunca" | "aceito" | "revogado"; aceitoEm: string | null; revogadoEm: string | null;
+  caixa?: string; versaoVigente: string;
+  /** #633 só para aceite: a frase marcada (null = não dá para provar qual foi) e a versão do texto que ele mostrava. */
+  fraseAceita?: string | null; versaoDoTexto?: string | null; versaoAceita: string | null; estado: "nunca" | "aceito" | "revogado"; aceitoEm: string | null; revogadoEm: string | null;
 }
 
 /** Aceito na versão que está valendo agora. */
