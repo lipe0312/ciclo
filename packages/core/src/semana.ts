@@ -20,10 +20,12 @@ import { weekDates } from "./checkin.ts";
 import { FREQ_PADRAO, TIPO_GRUPOS, enfaseDoDia, letraDe, musculosDoTipo, rotuloDia, tiposCurtos, tiposLongos } from "./semana-variacao.ts";
 import type { AlternativasDe, TipoDia } from "./semana-variacao.ts";
 // #643 o que o perfil e o "treino do dia" usam mora em semana-base.ts: o planejador da semana fica fora do JS inicial
-import { DOWS, isClosed, sum, treinou } from "./semana-base.ts";
+import { DOWS, isClosed, sum, trainingDows, treinou } from "./semana-base.ts";
 import type { Dow } from "./semana-base.ts";
+import { metaDaSemana, metaGuardada } from "./meta-semana.ts";
+import type { MetaSemana } from "./meta-semana.ts";
 
-export { DOWS, isClosed, treinou };
+export { DOWS, isClosed, trainingDows, treinou };
 export type { Dow };
 export type Split = "sup" | "inf" | "full";
 export type Format = "tradicional" | "superserie" | "circuito";
@@ -96,6 +98,8 @@ export interface WeekPlan {
   weekStart: string; targets: Record<MuscleId, number>; days: WeekDay[];
   /** #105 avisos do gerador da semana (músculo fora e por quê, ponto de partida por sexo, encaminhamento de saúde) */
   avisos?: string[];
+  /** #667 a meta mostrada (≤ targets, o alvo): nasce com a semana e segue nas versões (comMeta). Semana guardada antes disso não tem */
+  meta?: MetaSemana;
 }
 
 export interface CompOffer {
@@ -106,8 +110,11 @@ export interface CompOffer {
   outWithout: number; outWith: number; outExpress: number; why: string;
 }
 export interface WeekView extends WeekPlan {
+  meta: MetaSemana;
   days: (WeekDay & { status: DayStatus })[];
-  misses: string[]; projected: { done: Sets; freq: Sets }; closePct: number;
+  misses: string[]; projected: { done: Sets; freq: Sets };
+  /** #667 quanto da META a semana fecha (feito + planejado) */
+  closePct: number;
   /** Séries de cada estímulo que entrou na projeção, em ordem de dia. */
   estimulos: Partial<Record<MuscleId, number[]>>;
   offer: CompOffer | null; extraToday: DayPlan | null;
@@ -123,22 +130,6 @@ const musclesOf = (s?: Sets | null) => MUSCLE_IDS.filter((m) => n(s?.[m]) > 0);
 const groupMuscles = (gs: Iterable<Group>) => { const g = new Set(gs); return MUSCLE_IDS.filter((m) => g.has(MUSCLES[m].group)); };
 const splitGroups = (s: Split): Group[] => (s === "full" ? GROUPS : [s]);
 const nm = (ms: MuscleId[]) => ms.map((m) => MUSCLES[m].nm.toLowerCase()).join(", ");
-
-/** Dias de treino da semana: os habituais; se a meta pedir mais, completa com o dia mais afastado dos escolhidos. */
-export function trainingDows(daysUsual: readonly string[], target: number): Dow[] {
-  const set = new Set(DOWS.filter((d) => daysUsual.includes(d)));
-  const idx = (d: Dow) => DOWS.indexOf(d);
-  while (set.size < Math.min(7, Math.max(0, Math.round(target)))) {
-    let best: Dow | null = null, bestDist = -1;
-    for (const d of DOWS) {
-      if (set.has(d)) continue;
-      const dist = set.size ? Math.min(...[...set].map((x) => { const k = Math.abs(idx(x) - idx(d)); return Math.min(k, 7 - k); })) : 7 - idx(d);
-      if (dist > bestDist) { best = d; bestDist = dist; }
-    }
-    set.add(best!);
-  }
-  return DOWS.filter((d) => set.has(d));
-}
 
 function gymFor(p: WeekProfile, dow: Dow, wanted?: string | null): string | null {
   const has = (id?: string | null) => !!id && p.gyms.some((g) => g.id === id);
@@ -533,8 +524,9 @@ export function weekView(inp: WeekInput, plan: WeekPlan): WeekView {
       }
     }
   }
+  const meta = metaGuardada(plan.meta) ?? metaDaSemana(inp, plan);
   let tgt = 0, proj = 0;
-  for (const m of MUSCLE_IDS) { tgt += n(inp.targets[m]); proj += Math.min(n(inp.targets[m]), n(run.done[m])); }
+  for (const m of MUSCLE_IDS) { tgt += n(meta.series[m]); proj += Math.min(n(meta.series[m]), n(run.done[m])); }
   const ti = days.findIndex((d) => d.date === inp.today);
   let extraToday: DayPlan | null = null;
   if (ti >= 0 && days[ti].status === "livre") {
@@ -542,7 +534,7 @@ export function weekView(inp: WeekInput, plan: WeekPlan): WeekView {
     extraToday = extraSession({ ...dayInputFor(inp, days[ti], baseline(inp, plan.days)), blocked: [...new Set([...prevMuscles(inp, plan.days, ti), ...next])] });
   }
   return {
-    ...plan, days, misses: days.filter((d) => d.status === "pendente").map((d) => d.date),
+    ...plan, meta, days, misses: days.filter((d) => d.status === "pendente").map((d) => d.date),
     projected: run, estimulos, closePct: tgt ? Math.round((proj / tgt) * 100) : 0,
     offer: compensatoryOffer(inp, plan), extraToday,
     divisao: divisaoInfo(inp.profile),

@@ -43,7 +43,7 @@
 /* #435: faixa e cartão de hoje são pontos de vidro; dias, gráfico e listas ficam sólidos. */
 .sem-tela,.sem-secao,.sem-form{display:grid;gap:12px;min-width:0}
 .sem-tela{overflow-wrap:anywhere}
-.sem-tela header>p:last-child,.sem-nota>p,.sem-tela .cartao>h2+p{margin-top:4px}
+.sem-tela header>p:last-child,.sem-tela header>p:nth-child(2),.sem-tela header>.dica,.sem-nota>p,.sem-tela .cartao>h2+p{margin-top:4px}
 .sem-tela .fx{margin-bottom:0}
 .sem-grade{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start}
 .sem-grade:empty{display:none}

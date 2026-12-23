@@ -13,6 +13,7 @@ export * from "./progress.ts";
 export * from "./cardio.ts";
 export * from "./semana.ts";
 export * from "./semana-volume.ts";
+export * from "./meta-semana.ts"; // #667 meta mostrada (cabe na rotina) × alvo recomendado
 export * from "./pump.ts";
 export * from "./prioridades.ts";
 export * from "./perfil.ts";
