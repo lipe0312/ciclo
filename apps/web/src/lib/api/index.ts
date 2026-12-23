@@ -16,6 +16,8 @@ export const contaNaFila = (q: Q) => q.conta ?? (q.body as { contaEsperada?: str
 const CK = "ciclo:v1:conta";
 let ultimaConta = lsGet<string | null>(CK, null);
 const lembrarConta = (c: string | null | undefined) => { if (c && c !== ultimaConta) { ultimaConta = c; lsSet(CK, c); } };
+/** #668 A conta deste aparelho: a da tela ou, sem internet, a última aberta. null = nenhuma conhecida. */
+export const contaDoAparelho = (): string | null => perfilDaConta.atual() ?? ultimaConta;
 /** #360 409 conta_mudou de um pedido da tela: recarrega o app na conta do cookie (trocável no teste). */
 export const recarga = { app: () => location.reload() };
 export const escritaDePerfil = (method: string, path: string) => path === "/api/profile" && (method === "PUT" || method === "PATCH");

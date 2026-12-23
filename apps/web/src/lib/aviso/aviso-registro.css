@@ -6,6 +6,10 @@
 .avr-fecha .avr-t{padding-right:var(--sp-7)} /* o × fica no canto, sobre esse respiro e o padding do cartão */
 .avr-tit{margin:0;font-size:14px;font-weight:600;line-height:1.35}
 .avr-sub{margin:var(--sp-0) 0 0;font-size:13px;line-height:1.35;color:var(--sub)}
+/* gravando: o aviso ocupa o lugar da linha de apoio, sem mudar a altura (os botões não saem do lugar) */
+.avr-sub{position:relative}
+.avr-ocupado>span:first-child{visibility:hidden}
+.avr-grav{position:absolute;top:0;left:0;color:var(--txt);font-weight:600}
 .avr-a{grid-column:2;display:flex;flex-wrap:wrap;column-gap:var(--sp-3)}
 /* sem recuo lateral: o rótulo de cada resposta cai na mesma margem do título; o alvo segue com 44 px */
 .avr-a .botao{min-width:var(--alvo);padding-inline:0;justify-content:flex-start;text-align:left;color:var(--acc);font-weight:700}

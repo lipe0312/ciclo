@@ -9,7 +9,10 @@ import { go } from "../roteador/index.ts";
 import { hourNow } from "../store/regras.ts";
 import { AvisoRegistro } from "../aviso/aviso-registro.tsx";
 
-const APOIO = { recap: "Um resumo rápido no Diário, quando der.", checkin: "Sono, energia e dor, se ainda não anotou.", checkout: "O que fez hoje, se ainda não anotou." };
+const APOIO = { recap: "Um resumo rápido no Diário, quando der.", checkin: "Sono, energia e dor, se ainda não anotou." };
+/** A linha de apoio; a do check-out segue o dia que o link abre (o de ontem pendente não é "hoje"). */
+export const apoioDoLembrete = (kind: "recap" | "checkin" | "checkout", href: string, hoje: string) =>
+  kind === "checkout" ? `O que fez ${href.endsWith(hoje) ? "hoje" : "ontem"}, se ainda não anotou.` : APOIO[kind];
 let booted = false;
 /** Abre o Diário uma vez por sessão (marca a abertura e carrega 35 dias). A casca chama ao montar: o Diário, a Hoje e a Evolução
  *  dependem disso. #536 sem a faixa global, só a Hoje montava o lembrete e o Diário aberto direto ficava no esqueleto. */
@@ -34,5 +37,5 @@ export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
   if (r.kind === "treinar") return <AvisoRegistro icone="dumb" titulo={r.text} apoio="Sim abre o Diário; Não vai para a Comida." dispensar={depois} respostas={[
     { rotulo: "Sim", onClick: () => { responderTreino("sim", hoje); go(r.href); } },
     { rotulo: "Não", onClick: () => { responderTreino("nao", hoje); go("#comida"); } }]} />;
-  return <AvisoRegistro icone={r.kind === "recap" ? "cal" : "book"} titulo={r.text} apoio={APOIO[r.kind]} respostas={[{ rotulo: r.cta, href: r.href }]} dispensar={depois} />;
+  return <AvisoRegistro icone={r.kind === "recap" ? "cal" : "book"} titulo={r.text} chave={r.href} apoio={apoioDoLembrete(r.kind, r.href, hoje)} respostas={[{ rotulo: r.cta, href: r.href }]} dispensar={depois} />;
 }
