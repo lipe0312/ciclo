@@ -188,11 +188,11 @@ test("IA e cron: só manda dado de saúde ao provedor com saúde e transferênci
 });
 
 test("selos: cada item publicável tem o SHA-256 do que mostra (rótulo + operadores + versão); mudou sem versão nova, falha", () => {
-  // #376 os termos entram: a caixa deles tem selo próprio (seloDaCaixa); a privacidade segue sem selo de caixa
-  const chaves = ITENS_CONSENT.filter((i) => CATALOGO[i].doc && i !== "privacidade").map((i) => `${i}@${CATALOGO[i].versao}`);
+  // #376 os termos entram: a caixa deles tem selo próprio (seloDaCaixa); #633 a Política e o 18+ também
+  const chaves = ITENS_CONSENT.filter((i) => CATALOGO[i].doc || CATALOGO[i].seloDaCaixa).map((i) => `${i}@${CATALOGO[i].versao}`);
   assert.deepEqual(Object.keys(SELOS_CONSENT).sort(), chaves.sort(), "todo item com texto tem selo, e nenhum selo sobra");
   for (const i of ITENS_CONSENT) {
-    if (!CATALOGO[i].doc || i === "privacidade") continue;
+    if (!CATALOGO[i].doc && !CATALOGO[i].seloDaCaixa) continue;
     const esperado = createHash("sha256").update(conteudoDoItem(i, CATALOGO)).digest("hex");
     assert.equal(SELOS_CONSENT[`${i}@${CATALOGO[i].versao}`], esperado, `${i}: o rótulo ou os operadores mudaram — suba a versão do item e atualize SELOS_CONSENT`);
   }
@@ -248,7 +248,7 @@ test("hashes: a tabela do core é cópia fiel de docs/legal/gerado (versão, SHA
 test("hash e resumo por item: sem texto publicado não há hash (legado e rascunho); publicado, o do documento da versão", () => {
   assert.equal(hashDoItem("termos", CATALOGO), SELOS_CONSENT["termos@2026-12-18"], "#376 a caixa dos Termos é selada (sem depender de texto publicado)");
   assert.equal(hashDoItem("termos", { ...CATALOGO, termos: { ...CATALOGO.termos, versao: "2026-11-14" } }), null, "a versão antiga (2026-11-14) não tem selo");
-  assert.equal(hashDoItem("maior18", CATALOGO), null);
+  assert.equal(hashDoItem("maior18", CATALOGO), SELOS_CONSENT["maior18@2026-12-10"], "#633 a caixa do 18+ é selada");
   assert.equal(hashDoItem("aviso_saude", PUBLICADO), null, "rascunho ainda não publicado não vira prova");
   const pub = TEXTOS_LEGAIS.map((x) => ({ ...x, publicadoEm: "2026-12-20" }));
   for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"] as const) assert.equal(hashDoItem(i, PUBLICADO, pub), SELOS_CONSENT[`${i}@${PUBLICADO[i].versao}`], "o selo do item, não o do documento");

@@ -2,7 +2,8 @@
 // aqui — só o apagar conta, em db.ts, remove linhas). Sempre com bind e `user_id` da sessão. A regra (itens, pendentes, validação)
 // é do core (consentimento.ts). Nada de dado pessoal em log: o IP só entra como HMAC (chaveIp) e nunca sai no export nem na API.
 import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, consequenciaDeRevogar, estadoConsent, hashDoItem, itensDeReaceite, itensFaltandoParaIa, itensPendentes, resumoDoQueMudou, rotuloDaCaixa } from "@ciclo/core/consentimento";
-import type { Catalogo, ControleAceite, EventoAceite, ItemConsent } from "@ciclo/core/consentimento";
+import type { Catalogo, ControleAceite, EstadoItem, EventoAceite, ItemConsent } from "@ciclo/core/consentimento";
+import { fraseAceita, hashDoAceite, versaoDoTexto } from "@ciclo/core/frases-aceitas";
 import type { Env } from "./env.ts";
 
 /** Catálogo vigente. Só os testes trocam (`env.catalogoConsent`): em produção é sempre o do core. */
@@ -42,6 +43,10 @@ export async function eventosDe(env: Env, uid: string): Promise<EventoAceite[]> 
 
 const AGORA_UTC = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString());
 
+const aceitoDe = (eventos: EventoAceite[], i: ItemConsent, e: EstadoItem, cat: Catalogo) => (e.estado === "aceito" && e.versao
+  ? { fraseAceita: fraseAceita(i, e.versao, hashDoAceite(eventos, i), cat), versaoDoTexto: versaoDoTexto(i, e.versao, cat) }
+  : { fraseAceita: null, versaoDoTexto: null });
+
 /** GET /api/account/consents: estado, versão e data de cada item, os pendentes e o "o que mudou" dos pendentes. Sem IP, sem hash do IP. */
 export async function estadoDosConsentimentos(env: Env, uid: string) {
   const cat = catalogoDe(env), eventos = await eventosDe(env, uid);
@@ -56,6 +61,8 @@ export async function estadoDosConsentimentos(env: Env, uid: string) {
       versaoVigente: cat[i].versao, hashVigente: hashDoItem(i, cat),
       // #376 o texto EXATO da caixa na versão vigente (o que o selo cobre): o re-aceite mostra este, não o do pacote do app
       caixa: rotuloDaCaixa(i, cat),
+      // #633 a frase marcada (só se o hash do registro for o dela) e a versão do texto que aquele aceite mostrava
+      ...aceitoDe(eventos, i, est[i], cat),
       estado: est[i].estado, versaoAceita: est[i].versao, aceitoEm: AGORA_UTC(est[i].aceitoEm), revogadoEm: AGORA_UTC(est[i].revogadoEm),
       pendente: pend.includes(i), mudou: pend.includes(i) ? resumoDoQueMudou(i, cat) : [],
       ...(cat[i].operadores ? { operadores: cat[i].operadores } : {}),

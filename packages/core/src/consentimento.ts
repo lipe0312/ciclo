@@ -118,7 +118,7 @@ export const CATALOGO: Catalogo = {
       "Termos e Privacidade agora têm caixas separadas. O consentimento de uso dos dados de saúde continua na caixa dos Termos, como na caixa única de antes.",
       "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite.",
     ] },
-  privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true },
+  privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true, seloDaCaixa: true },
   aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_SAUDE_RASCUNHO, obrigatorio: true, reaceita: true },
   saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO,
     obrigatorio: true, revogavel: true, reaceita: true, efeitoRevogar: "so_le_exporta_apaga" },
@@ -133,7 +133,7 @@ export const CATALOGO: Catalogo = {
     operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem" },
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa" },
-  maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true },
+  maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true, seloDaCaixa: true },
   medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-22", revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
@@ -178,6 +178,9 @@ export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): str
 /** Selo de cada item por `item@versão`: SHA-256 de `conteudoDoItem`. Tabela FIXA: mudar o rótulo ou os operadores sem subir a versão do item
  *  faz o teste (`consentimento-375.test.ts`) recalcular, divergir e falhar. Mudou o conteúdo → versão nova + selo novo aqui. */
 export const SELOS_CONSENT: Readonly<Record<string, string>> = {
+  // #633 as caixas da Política e do 18+ também são seladas: o aceite guarda o hash da frase (arquivo em frases-aceitas.ts)
+  "privacidade@2026-11-14": "d6a952a6b842ed0e61e2fd73a2d7c75f03996f17fa665695b755b9a72231e883",
+  "maior18@2026-12-10": "64ec004010fba2d28e031df7d9bab7098f75687d2643f212fb2c85287c2925bb",
   "termos@2026-12-18": "06ec7f5d626574d28b37f647b599435ee35c89401789656f8d8540f57f2d5403", // #376 a caixa dos Termos com a frase de saúde
   "aviso_saude@2026-12-22": "09999af228eda0abe84f16634e72529453cec9a12c6044714dd6fecd3dc6d326",
   "saude_dados@2026-12-22": "5438bd8770cc134237a80cafb2b71f2b84c48f84b8879b0080f3812c8dfdd7af",

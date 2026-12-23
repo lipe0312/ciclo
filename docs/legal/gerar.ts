@@ -1,5 +1,6 @@
-// #373 L-03 Gera docs/legal/gerado/textos.gerado.ts a partir dos 4 Markdown desta pasta (RASCUNHO: a tela ainda não importa este módulo;
-// a L-05 liga a tela, o aceite e o core a ele).
+// #373 L-03 Gera docs/legal/gerado/textos.gerado.ts a partir dos 4 Markdown desta pasta. #633 As telas legais leem esse módulo, mas só
+// mostram o texto depois de publicado. Também guarda em arquivo/ a cópia de cada versão publicada (publicadoEm no core) e gera
+// gerado/arquivo.gerado.ts, para a versão que a pessoa aceitou continuar legível depois do próximo texto.
 // Uso: `node docs/legal/gerar.ts` (Node >= 22.18 roda TypeScript direto; sem dependência). O teste apps/web/test/legal-373.test.ts
 // regera na memória e falha se o arquivo commitado estiver velho, então o `npm run check` pega texto editado sem regerar.
 // Subconjunto de Markdown aceito (o resto é erro, para não virar HTML solto): # título, ## seção, parágrafo, lista (- ou 1.),
@@ -7,9 +8,10 @@
 // **negrito**, `código`, [rótulo](#rota ou https://…) e {{CONTATO}} / {{CONTROLADOR}} (preenchidos pela tela com /auth/legal).
 // O hash é o SHA-256 do arquivo inteiro (\n, UTF-8): qualquer letra mudada muda o hash e exige versão nova.
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { TEXTOS_LEGAIS } from "../../packages/core/src/consentimento.ts";
 
 export const DOCUMENTOS = [
   { id: "termos", arquivo: "termos.md", rota: "#termos", curto: "Termos" },
@@ -105,6 +107,39 @@ export function gerar(dir = dirname(fileURLToPath(import.meta.url))): string {
     `import type { DocTexto } from "../tipos.ts";\n\nexport const LEGAIS: readonly DocTexto[] = ${JSON.stringify(docs)};\n`;
 }
 
+const pasta = () => dirname(fileURLToPath(import.meta.url));
+const NOME_ARQUIVO = /^(termos|privacidade|saude|medicao)-(\d{4}-\d\d-\d\d)\.md$/;
+
+/** Copia para arquivo/<doc>-<versão>.md cada texto já publicado (o hash do core é o do .md de agora). Nunca sobrescreve. */
+export function arquivar(dir = pasta(), textos: readonly { doc: string; versao: string; sha256: string; publicadoEm: string | null }[] = TEXTOS_LEGAIS): string[] {
+  const novos: string[] = [];
+  for (const t of textos) {
+    const d = DOCUMENTOS.find((x) => x.id === t.doc);
+    if (!d || t.publicadoEm == null) continue;
+    const md = readFileSync(join(dir, d.arquivo), "utf8");
+    const alvo = join(dir, "arquivo", `${t.doc}-${t.versao}.md`);
+    if (sha256(md) !== t.sha256 || existsSync(alvo)) continue;
+    mkdirSync(dirname(alvo), { recursive: true });
+    writeFileSync(alvo, md);
+    novos.push(alvo);
+  }
+  return novos;
+}
+
+/** Texto do módulo com as versões arquivadas (vazio enquanto nada foi publicado). */
+export function gerarArquivo(dir = pasta()): string {
+  const em = join(dir, "arquivo");
+  const docs = (existsSync(em) ? readdirSync(em).sort() : []).flatMap((n) => {
+    const m = n.match(NOME_ARQUIVO);
+    if (!m) return [];
+    const md = readFileSync(join(em, n), "utf8"), d = DOCUMENTOS.find((x) => x.id === m[1])!, a = analisar(md);
+    if (a.versao !== m[2]) throw new Error(`arquivo/${n}: a versão do texto é ${a.versao}`);
+    return [{ id: d.id, rota: d.rota, curto: d.curto, ...a, hash: sha256(md) }];
+  });
+  return `// GERADO por \`node docs/legal/gerar.ts\` a partir de docs/legal/arquivo/*.md (versões publicadas). NÃO edite à mão.\n` +
+    `import type { DocTexto } from "../tipos.ts";\n\nexport const ARQUIVADOS: readonly DocTexto[] = ${JSON.stringify(docs)};\n`;
+}
+
 /** Tabela de versões e hashes do README (entre os marcadores hashes:inicio e hashes:fim). */
 export function tabelaReadme(dir = dirname(fileURLToPath(import.meta.url))): string {
   const linhas = DOCUMENTOS.map((d) => {
@@ -119,6 +154,8 @@ export const comTabela = (readme: string, tabela: string) => readme.replace(/(<!
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const alvo = join(dirname(fileURLToPath(import.meta.url)), "gerado/textos.gerado.ts");
   writeFileSync(alvo, gerar());
+  for (const novo of arquivar()) console.log("arquivado:", novo);
+  writeFileSync(join(pasta(), "gerado/arquivo.gerado.ts"), gerarArquivo());
   const readme = join(dirname(fileURLToPath(import.meta.url)), "README.md");
   writeFileSync(readme, comTabela(readFileSync(readme, "utf8"), tabelaReadme()));
   console.log("gerado:", alvo, "e a tabela de", readme);

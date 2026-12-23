@@ -90,7 +90,7 @@ test("cadastro: o servidor grava item, versão, hash, UTC, controle e HMAC do IP
     const selo = (i: string) => SELOS_CONSENT[`${i}@${PUBLICADO[i as keyof Catalogo].versao}`];
     for (const i of ["aviso_saude", "saude_dados", "transferencia_internacional", "medicao_detalhada"]) assert.equal(porDoc[i].hash, selo(i), `${i}: o selo do item`);
     assert.notEqual(porDoc.saude_dados.hash, porDoc.transferencia_internacional.hash, "cada item com o seu selo");
-    assert.equal(porDoc.maior18.hash, null, "caixa do cadastro: sem texto próprio");
+    assert.equal(porDoc.maior18.hash, SELOS_CONSENT["maior18@2026-12-10"], "#633 o selo da caixa do 18+");
     // o hash do texto fica também na tabela de versões
     const tl = env.DB.raw.prepare("SELECT doc, versao, sha256 FROM texto_legal ORDER BY doc").all() as any[];
     assert.deepEqual(tl.map((t) => t.doc), ["medicao", "privacidade", "saude"]);
@@ -300,4 +300,32 @@ test("migration 0254: o id novo nasce na ordem do aceite (aceito_em, depois a or
   const r = db.prepare("SELECT doc, versao, aceito_em FROM consent ORDER BY id").all() as any[];
   assert.deepEqual(r.map((x) => x.aceito_em), [10, 10, 20, 30], "em ordem de data; empate, na ordem de gravação (rowid)");
   assert.deepEqual(r.filter((x) => x.doc === "privacidade").map((x) => x.versao), ["2026-11-14", "2026-10-01"], "empate de data: vale a ordem de gravação");
+});
+
+test("#633 GET /api/account/consents: a frase aceita e a versão do texto, só com o hash do registro; o catálogo mudar não as muda", async () => {
+  const { env, contas: [ana, bia] } = await mundo(["Ana Fictícia", "Bia Fictícia"]);
+  const item = async (cookie: string, n: string) => (await as(env, cookie, "GET", "/api/account/consents")).data.itens.find((i: any) => i.item === n);
+  const caixaTermos = (await item(ana.cookie, "termos")).caixa;
+  assert.match(caixaTermos, /consinto com o uso dos meus dados de saúde/);
+  for (const [n, frase, texto] of [["termos", caixaTermos, "2026-11-14"], ["privacidade", "Li e aceito a Política de privacidade", "2026-11-14"], ["maior18", "Tenho 18 anos ou mais", null]] as const) {
+    const i = await item(ana.cookie, n);
+    assert.deepEqual([i.fraseAceita, i.versaoDoTexto], [frase, texto], n);
+  }
+  assert.deepEqual([(await item(ana.cookie, "saude_dados")).fraseAceita, (await item(ana.cookie, "saude_dados")).versaoDoTexto], [null, null], "sem aceite, sem frase");
+
+  // saúde em vigor: a caixa de agora perde a frase, a que a pessoa aceitou continua a mesma
+  env.catalogoConsent = { ...CATALOGO, saude_dados: { ...CATALOGO.saude_dados, vigente: true } };
+  const depois = await item(ana.cookie, "termos");
+  assert.equal(depois.caixa, "Li e aceito os Termos do piloto");
+  assert.equal(depois.fraseAceita, caixaTermos);
+  delete env.catalogoConsent;
+
+  // registro antigo, sem hash (ou com outro): a versão continua, a frase não é inventada; o de outra conta não muda
+  const uid = await uidDe(env, ana.cookie);
+  env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em, hash, acao, controle) VALUES (?1, 'termos', '2026-11-14', ?2, NULL, 'aceito', 'cadastro')").run(uid, Date.now());
+  env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em, hash, acao, controle) VALUES (?1, 'privacidade', '2026-11-14', ?2, ?3, 'aceito', 'cadastro')").run(uid, Date.now(), "0".repeat(64));
+  const velho = await item(ana.cookie, "termos");
+  assert.deepEqual([velho.versaoAceita, velho.fraseAceita, velho.versaoDoTexto], ["2026-11-14", null, "2026-11-14"]);
+  assert.equal((await item(ana.cookie, "privacidade")).fraseAceita, null);
+  assert.equal((await item(bia.cookie, "termos")).fraseAceita, caixaTermos, "a consulta é só da conta da sessão");
 });
