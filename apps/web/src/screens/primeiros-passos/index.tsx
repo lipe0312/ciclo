@@ -269,7 +269,7 @@ const ladoDe = (ps: Dor[]): "e" | "d" | "ambos" | null => {
 const NOME_LADO = { e: " · lado esquerdo", d: " · lado direito", ambos: " · os dois lados" };
 function Dores() {
   const fim = () => { pararPulso(); commit(); };
-  const travado = () => { const t = SERVER && idadePendente.presa; if (t) toast(TRAVA_IDADE); return t; }; // #565 dor vai direto ao servidor: espera a idade
+  const travado = () => { const t = tentouSemIdade(); if (t) toast(travaIdade()); return t; }; // #565 dor vai direto ao servidor: espera a idade
   const alternar = (b: (typeof BASES)[number]) => {
     if (travado()) return;
     const ps = doresDa(b.base);
@@ -304,8 +304,8 @@ function Dores() {
 }
 
 // ---------- corpo ----------
-/** #565 idade de menor digitada e sem resposta: trava Continuar, Pular e Gerar até a pessoa digitar 18 ou mais ou confirmar. #659 o
- *  rascunho guarda só que a pergunta está aberta (recarregar não a tira). `txt`, o que volta ao campo se o passo for reaberto, é a
+/** #565 idade de menor digitada e sem resposta: trava Continuar, Pular e Gerar até a pessoa digitar 18 ou mais ou confirmar. #659 ao
+ *  sair do campo ou tentar avançar, o aparelho guarda só que a pergunta está aberta (recarregar não a tira). `txt`, o que volta ao campo se o passo for reaberto, é a
  *  idade digitada: só em memória e só desta conta, nunca no aparelho nem no servidor. */
 const digitada = { conta: "", txt: "" };
 export const idadePendente = {
@@ -315,7 +315,14 @@ export const idadePendente = {
   set txt(txt: string) { Object.assign(digitada, { conta: S.account?.id ?? "", txt }); },
   passos: new Set<string>(),
 };
-const TRAVA_IDADE = `Confirme a sua idade ou corrija para ${C.IDADE_MINIMA} ou mais.`;
+/** Com o campo vazio (corrigiu, ou recarregou o app) não há o que confirmar: a dica pede a idade. */
+const travaIdade = () => (idadePendente.txt.trim() ? `Confirme a sua idade ou corrija para ${C.IDADE_MINIMA} ou mais.` : "Informe a sua idade para continuar.");
+/** #659 A trava na hora do toque (outra aba pode ter marcado depois do último desenho). Tentar avançar marca o aparelho. */
+function tentouSemIdade(): boolean {
+  if (!SERVER || !idadePendente.presa) return false;
+  rascunhoPP.marcarIdade(true);
+  return true;
+}
 /** Idade, altura e peso: campo de número, vazio até a pessoa digitar. Valor fora do limite não grava (avisa embaixo). */
 function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weightKg"; rotulo: string; unidade: string; decimal?: boolean }) {
   const [lo, hi] = LIM[k], v = S.profile[k];
@@ -325,6 +332,10 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   // #481 idade abaixo de 18: a resposta não some em silêncio. A idade antiga sai do perfil na hora (só no aparelho). #565 a idade
   // menor fica só neste campo até a pessoa confirmar: nada vai ao rascunho nem ao servidor antes do "Sim".
   const [saiu, setSaiu] = useState(false);
+  // #659 saiu do campo (ou do passo) sem responder: a marca fica no aparelho. Confirmada, não volta a marcar
+  const confirmada = useRef(false);
+  const marcar = () => { if (presa() && SERVER && !confirmada.current) rascunhoPP.marcarIdade(true); };
+  useEffect(() => marcar, []);
   const campo = useRef<HTMLInputElement>(null);
   const n = Number(txt.replace(",", ".")), ehMenor = (x: number) => k === "age" && Number.isFinite(x) && x > 0 && x < C.IDADE_MINIMA;
   const menor = ehMenor(n), fora = menor || (txt.trim() !== "" && !(Number.isFinite(n) && n >= lo && n <= hi));
@@ -334,7 +345,7 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
     const t = (e.currentTarget as HTMLInputElement).value; setTxt(t); setSaiu(false);
     const x = Number(t.replace(",", "."));
     if (k === "age" && SERVER) {
-      if (ehMenor(x)) idadePendente.presa = true; else if (x >= lo && x <= hi) { idadePendente.presa = false; completarConta(S.profile.sex ?? ""); }
+      if (ehMenor(x)) idadePendente.presa = true; else if (x >= C.IDADE_MINIMA) { idadePendente.presa = false; completarConta(S.profile.sex ?? ""); }
       idadePendente.txt = t; commit();
     }
     if (t.trim() === "") { S.profile[k] = null; mudou("corpo"); }
@@ -343,11 +354,11 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
   };
   const corrigir = () => { setTxt(""); idadePendente.txt = ""; setSaiu(false); campo.current?.focus?.(); };
   return <><div class="pp-num"><label class="pp-rot" for={`pp-${k}`}>{rotulo}</label>
-    <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => setSaiu(true)} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
+    <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => { setSaiu(true); marcar(); }} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
       <span class="sub">{unidade}</span></span>
     {fora && <p id={`pp-${k}-e`} class="small pp-num-e" role="alert">{menor ? `O Ciclo é só para maiores de ${C.IDADE_MINIMA}.` : `Use de ${lo} a ${hi} ${unidade}.`}</p>}</div>
     {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) }, confirmado: true })
-      .catch((e) => { if (ehContaEmRevisao(e)) rascunhoPP.marcarIdade(false); throw e; })} />}</>;
+      .catch((e) => { if (ehContaEmRevisao(e)) { confirmada.current = true; rascunhoPP.marcarIdade(false); } throw e; })} />}</>;
 }
 const SEXO_NM: Record<string, string> = { m: "masculino", f: "feminino", n: "prefere não dizer" };
 /** O valor da conta (C.SEXOS) de cada resposta do perfil de treino; #570 "Prefiro não dizer" completa a conta como nao_informado. */
@@ -426,7 +437,7 @@ export const PASSOS: Record<C.IdPassoPP, Passo> = {
 
 /** O que impede gerar agora: a idade sem resposta (#565) ou uma pergunta obrigatória em branco. `passo`: onde se resolve. */
 function barreiraDeGerar(): { motivo: string; passo: string; faltando: C.Falta[] } | null {
-  if (SERVER && idadePendente.presa) return { motivo: TRAVA_IDADE, passo: "corpo", faltando: [] };
+  if (tentouSemIdade()) return { motivo: travaIdade(), passo: "corpo", faltando: [] };
   const v = C.validarParaGerar(S.profile);
   return v.ok ? null : { motivo: `Falta responder: ${v.faltando.map((f) => f.rotulo.toLowerCase()).join(", ")}.`, passo: v.faltando[0].passo ?? "resumo", faltando: v.faltando };
 }
@@ -494,7 +505,7 @@ async function concluir(setGerando: (b: boolean) => void, setFalta: (f: C.Falta[
 }
 
 /** Pular por agora: salva o que já foi respondido (nunca valida o perfil inteiro), marca "pulado" e vai para o Hoje. */
-async function pular(passo: string, setBusy: (b: boolean) => void) {
+async function pular(passo: string, setBusy: (b: boolean) => void, semResposta: () => void) {
   if (abrindoGeracao || semanaNoAr) return toast("Ainda estou gerando a sua semana. Falta pouco.", { tom: "info" });
   setBusy(true);
   try {
@@ -504,7 +515,11 @@ async function pular(passo: string, setBusy: (b: boolean) => void) {
     }
     await salvarPasso(passo);
     S.profile.meta = { ...S.profile.meta, checkup: "pulado" };
-    if (SERVER) { await send("PATCH", "/api/profile", { data: { meta: { checkup: "pulado" } } }); await send("PATCH", "/api/account", { onboarding: "concluido" }); }
+    if (SERVER) {
+      await send("PATCH", "/api/profile", { data: { meta: { checkup: "pulado" } } });
+      if (tentouSemIdade()) { setBusy(false); return semResposta(); } // #659 marcada no meio (outra aba): a conta não conclui
+      await send("PATCH", "/api/account", { onboarding: "concluido" });
+    }
     S.onboarding = "concluido"; pp.step = ""; pp.musculos = false; savePP(); salvo = ""; commit(); toast("Sem problema: dá para completar o Perfil de treino depois"); go("#hoje");
   } catch (e) { toast(mensagemErro(e)); setBusy(false); }
 }
@@ -561,7 +576,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   if (id === "musculos") pp.musculos = true; else if (id === "objetivo" || id === "abertura") pp.musculos = false;
   const caminho = C.caminhoPP(S.profile, ctxPP()), { n, total } = C.progressoPP(S.profile, ctxPP(), id);
   const presa = SERVER && idadePendente.presa;
-  const trava = presa ? TRAVA_IDADE : C.travaPasso(id, S.profile), ultimo = id === "resumo";
+  const trava = presa ? travaIdade() : C.travaPasso(id, S.profile), ultimo = id === "resumo";
   const ir = (p: string) => { setCena(null); void salvarPasso(id); go(href("primeiros-passos", [p])); };
   const anterior = C.passoAnterior(S.profile, ctxPP(), id);
   const seguirCena = (qual: C.CenaPP) => setCena((c) => (c?.fila[0] !== qual ? c : c.fila.length > 1 ? { passo: c.passo, fila: c.fila.slice(1) } : null));
@@ -572,7 +587,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   };
   const continuar = () => {
     if (conferirCampos()) return; // #652 duração digitada: grava a válida; a inválida fica aberta com "De X a Y" e segura o passo
-    if (presa) return semResposta();
+    if (tentouSemIdade()) return semResposta();
     if (emCena) return seguirCena(emCena); // um toque pula
     if (ultimo) return concluir(setGerando, setFalta);
     if (C.travaPasso(id, S.profile)) return setTentativa({ id, n: tentou + 1 }); // lida agora: o campo acabou de gravar
@@ -600,7 +615,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     <Caminho id={id} caminho={caminho} n={n} ir={ir} />
     <div class="pp-col">
       <TopoPassos n={n} total={total} rotulo="Perfil de treino" voltarRotulo="Voltar uma pergunta" onVoltar={anterior ? () => ir(anterior) : undefined}
-        pular={feito ? { texto: "Sair", href: "#perfil" } : { texto: "Pular", rotulo: "Pular por agora", onClick: () => presa ? semResposta() : pular(id, setBusy), disabled: busy || gerando }} />
+        pular={feito ? { texto: "Sair", href: "#perfil" } : { texto: "Pular", rotulo: "Pular por agora", onClick: () => tentouSemIdade() ? semResposta() : pular(id, setBusy, semResposta), disabled: busy || gerando }} />
       {/* #656 só isto se move; o progresso acima e o botão abaixo ficam parados */}
       <div class="pp-quadro" key={emCena ? `${id}/${emCena}` : id} data-dir={sentido.current.dir}>
         {emCena ? <CenaDaVez qual={emCena} seguir={() => seguirCena(emCena)} anunciar={setAnuncio} /> : <>

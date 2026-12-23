@@ -89,7 +89,7 @@ test("o aviso diz o que vai (com dados de saúde quando é o caso), para quem, p
     if (["ia_app", "ia_propria", "voz"].includes(d.recurso)) assert.match(a.vai, /dados de saúde/, i);
   }
   const ia = avisoDoEnvio({ recurso: "ia_app", operador: "openai" }, CATALOGO);
-  assert.match(ia.vai, /objetivo e histórico/);
+  assert.match(ia.vai, /objetivo e metas \(como peso e medidas\), histórico de treino e, se você respondeu, o que atrapalha[^]*academias e os aparelhos/);
   assert.match(avisoDoEnvio({ recurso: "mapa", operador: "openstreetmap" }, CATALOGO).vai, /ponto exato/);
   assert.match(avisoDoEnvio({ recurso: "voz", operador: "navegador" }, CATALOGO).quem[0].nome, /Google.*Apple.*Microsoft/);
   assert.equal(hostDoOperador("openstreetmap"), "nominatim.openstreetmap.org");
