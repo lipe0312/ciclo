@@ -3,7 +3,7 @@
 // aparelho (demo.ts, baixa só na demo). A conta toda é do core (`@ciclo/core/evolucao`).
 import { consultasEvolucao, evolucao, janelaEvolucao, mesDe, somaMeses } from "@ciclo/core/evolucao";
 import type { EvolucaoRaw, EvolucaoView, PeriodoEvo } from "@ciclo/core/evolucao";
-import { C, S, calc, today } from "../../lib/store/index.ts";
+import { C, S, today } from "../../lib/store/index.ts";
 import { bootDiario } from "../../lib/diario/estado.ts";
 import { EXB, diasAlcool } from "../../lib/store/regras.ts";
 import { SERVER, api } from "../../lib/api/index.ts";
@@ -11,6 +11,7 @@ import { TZ, lsGet, lsSet } from "../../lib/util.ts";
 import { refDoErro } from "../../lib/aviso/mapa.ts";
 import { logDev } from "../../lib/aviso/log.ts";
 import { detalheDoErro, ehFalhaDeConexao } from "./falha.ts";
+import { garantirSemana, metasDaSemana } from "../semana/estado.ts";
 
 type Faixa = { de: string; ate: string };
 /** Uma consulta fica guardada por 2 min: trocar de aba ou de período e voltar não pede de novo. */
@@ -34,6 +35,7 @@ export type Resultado = { ok: true; view: EvolucaoView; alcoolEstimado: boolean 
 export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: string; ate?: string } = {}): Promise<Resultado> {
   const r0 = janelaEvolucao(periodo, today, custom);
   if (!r0.ok) return { ok: false, erro: r0.erro };
+  const semanaPronta = garantirSemana(); // #667 a meta por músculo é a da semana (nunca rejeita: sem semana, a tela sai sem meta)
   try {
     // 1ª rodada: o período e o anterior (em Tudo, os últimos 12 meses); a resposta diz quando foi o 1º registro
     const ja: Faixa[] = periodo === "tudo" ? [{ de: somaMeses(mesDe(today), -11), ate: mesDe(today) }] : consultasEvolucao(r0.j);
@@ -43,6 +45,7 @@ export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: strin
     if (!r1.ok) return { ok: false, erro: r1.erro };
     // 2ª rodada: o começo e o resto de "Tudo", só o que ainda não veio
     rs.push(...(await Promise.all(consultasEvolucao(r1.j).filter((c) => !coberta(c, ja)).map(buscar))));
+    await semanaPronta;
     const ctx = C.ctxDoPerfil(S.profile);
     if (!SERVER && primeiro) {
       await bootDiario();
@@ -59,7 +62,7 @@ export async function carregarEvolucao(periodo: PeriodoEvo, custom: { de?: strin
     return { ok: true, alcoolEstimado, view: evolucao(r1.j, rs, {
       hoje: today, agora: { date: today, hora: SERVER ? hora() : 23 }, prioridades: ctx.prioridades, diasMeta: ctx.diasMeta,
       objetivo: { bracoCm: ctx.meta.bracoCm, cinturaCm: ctx.meta.cinturaCm, pesoKg: ctx.meta.pesoKg }, metaProteina: ctx.dieta.protein, metaKcal: ctx.dieta.kcal,
-      metaSemanal: C.weeklyTargets(calc().level, S.profile.priorities), nome: nomeExercicio,
+      metaSemanal: metasDaSemana(), nome: nomeExercicio,
     }) };
   } catch (e) {
     if (!ehFalhaDeConexao(e)) { // #506 exceção do app: não é falta de sinal. Só a classe e o ponto no código aparecem (nunca a mensagem).

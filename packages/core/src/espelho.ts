@@ -228,7 +228,7 @@ const opcoes = obj({
 const diaSemana = obj({
   date: dia, dow, kind: um(["treino", "folga", "extra"]), plan: nul(plano), gymId: gymRef, opts: opcoes, source: um(["auto", "voce", "claude"]),
 }, { fora: ["warn", "cardio", "repoe"], req: ["date", "dow", "kind"], depois: (o) => ({ date: o.date, dow: o.dow, kind: o.kind, plan: o.plan ?? null, gymId: o.gymId ?? null, opts: o.opts ?? {}, source: o.source ?? "auto", warn: [] }) });
-const semana = obj({ weekStart: dia, targets: mapa(musc, int(0, 100), 11), days: lista(diaSemana, 14) }, { fora: ["avisos"], req: ["weekStart"],
+const semana = obj({ weekStart: dia, targets: mapa(musc, int(0, 100), 11), days: lista(diaSemana, 14) }, { fora: ["avisos", "meta"], req: ["weekStart"],
   depois: (o) => ({ weekStart: o.weekStart, targets: o.targets ?? {}, days: o.days ?? [] }) });
 /** Semana como o Worker guarda (Stored): plano, escolhas por dia e progressão. Textos (mudanças, motivo do deload) e as
  *  assinaturas (trocas, presença) saem; sem elas o app só recalcula a semana na próxima leitura. */

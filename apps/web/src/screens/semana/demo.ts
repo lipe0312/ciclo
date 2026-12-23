@@ -35,7 +35,9 @@ export const demo = (() => {
   /** #121 o salvo dos dias substituídos sai (o algoritmo gera esses dias de novo) */
   const semSalvos = (fixed: C.WeekInput["fixed"], datas: string[]) => (fixed && datas.length ? Object.fromEntries(Object.entries(fixed).filter(([d]) => !datas.includes(d))) : fixed);
   const push = (plan: C.WeekPlan, overrides: Record<string, C.DayOverride>, source: string, fixed = load().at(-1)?.fixed) => {
-    const vs = load().concat({ plan, overrides, source, createdAt: Date.now(), fixed }).slice(-20);
+    // #667 como no servidor: a meta nasce com a semana, segue nas versões e só "regenerar" a refaz
+    const comMeta = C.comMeta(input(overrides, null, fixed), plan, load().at(-1)?.plan, { refazer: source === "regenerar" });
+    const vs = load().concat({ plan: comMeta, overrides, source, createdAt: Date.now(), fixed }).slice(-20);
     lsSet(KEY, vs); return vs;
   };
   /** Dia gerado pelo app (o mesmo gerador do servidor), com "revisão da IA pendente". */

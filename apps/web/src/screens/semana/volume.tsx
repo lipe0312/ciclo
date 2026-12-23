@@ -6,10 +6,11 @@ import { Dica } from "../../lib/ui/dica.tsx";
 import type { Semana } from "./estado.ts";
 
 export function Volume({ s }: { s: Semana }) {
+  const metas = s.meta?.series ?? s.targets;
   const linhas = C.MUSCLE_IDS.map((m) => {
     const [primeira = 0, segunda = 0] = s.estimulos?.[m] ?? [];
     return {
-      nome: mName(m), primeira, segunda, meta: s.targets[m] ?? 0,
+      nome: mName(m), primeira, segunda, meta: metas[m] ?? 0,
       total: s.projected.done[m] ?? 0, vezes: s.projected.freq[m] ?? 0,
       prioridade: S.profile.priorities.includes(m),
     };

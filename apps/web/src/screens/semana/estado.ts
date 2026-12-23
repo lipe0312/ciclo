@@ -11,7 +11,8 @@ const carregarDemo = () => import("./demo.ts").then((m) => m.demo);
 
 export interface Versao { version: number; source: string; createdAt: number }
 export type Dia = C.WeekDay & { status: C.DayStatus };
-export interface Semana extends Omit<C.WeekView, "days" | "estimulos"> {
+export interface Semana extends Omit<C.WeekView, "days" | "estimulos" | "meta"> {
+  meta?: C.MetaSemana; // #667 cache gravado antes da meta que cabe na rotina
   estimulos?: C.WeekView["estimulos"]; // cache gravado antes da faixa de volume por estímulo
   days: Dia[]; version: number; versions: Versao[];
   progression: { changes: C.VolumeChange[]; deload: { on: boolean; reason: string | null } };
@@ -28,6 +29,9 @@ const VAZIO: Record<string, string> = {
   sem_perfil: "Complete o Perfil de treino: falta o básico (objetivo, dias e onde treina).",
 };
 export const getSemana = () => semana;
+/** #667 A meta por músculo que TODA tela mostra (Hoje, Semana, Evolução, detalhes do treino): a que cabe na rotina. O alvo recomendado
+ *  (`targets`) só orienta o gerador e as sugestões. Sem semana carregada: undefined (nenhuma meta, nunca um número que não cabe). */
+export const metasDaSemana = (): Record<C.MuscleId, number> | undefined => semana?.meta?.series ?? semana?.targets;
 export const getVazio = () => vazio;
 export const getFalhaSemana = () => falha;
 export const diaDe = (date: string) => semana?.days.find((d) => d.date === date) ?? null;

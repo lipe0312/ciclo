@@ -12,7 +12,7 @@ import { AnelMedidor, FaixaAneis } from "../../lib/aneis/index.tsx";
 import { openSheet } from "../../lib/folha/index.tsx";
 import { toast } from "../../lib/aviso/toast.tsx";
 import { DOW_NM, dowIdx } from "../../lib/util.ts";
-import { gerarTreino, getSemana, planoDoDia } from "../semana/estado.ts";
+import { gerarTreino, getSemana, metasDaSemana, planoDoDia } from "../semana/estado.ts";
 
 const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 10))}`;
 
@@ -21,7 +21,7 @@ const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 
 function foco(view: C.HomeView) {
   const sp = view.semanaPassada, sr = view.series;
   const anterior = sp ? { total: sp.total, ateHoje: sp.ateHoje } : sr ? { total: C.volumeAnterior(sr), ateHoje: null } : null;
-  return C.focoDaSemana({ hoje: today, feitas: S.week.done, metas: getSemana()?.targets, prioridades: C.ctxDoPerfil(S.profile).prioridades, anterior });
+  return C.focoDaSemana({ hoje: today, feitas: S.week.done, metas: metasDaSemana(), prioridades: C.ctxDoPerfil(S.profile).prioridades, anterior });
 }
 
 export function Hero({ view }: { view: C.HomeView }) {
@@ -53,7 +53,7 @@ export function Hero({ view }: { view: C.HomeView }) {
 /** "Séries da semana N/M": cada músculo conta até a meta dele; a dica diz o que falta. Sem meta (sem semana): não aparece.
  *  #607 Semana ainda sem série: a média das últimas 4 semanas no lugar do estado vazio. */
 export function SeriesSemana({ view }: { view?: C.HomeView | null }) {
-  const s = C.seriesDaSemana(S.week.done, getSemana()?.targets);
+  const s = C.seriesDaSemana(S.week.done, metasDaSemana());
   if (!s) return null;
   const m = s.feitas === 0 && view?.series ? C.mediaDeTotais(C.totaisAnteriores(view.series).slice(-4)) : null;
   // semana ainda sem série e com histórico: a média SUBSTITUI o "0/M", a barra vazia e o "Faltam M" (o vazio que ensina é o do primeiro treino)

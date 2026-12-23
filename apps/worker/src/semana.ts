@@ -1,7 +1,7 @@
 // Semana completa planejada (#24): monta a entrada do core a partir do D1, guarda versões (desfazer) e as escolhas
 // por dia. Todo SQL com bind e filtrado por user_id; o uid vem da autenticação.
 import {
-  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
+  EQUIPMENT_BY_ID, JANELA_MES, MAX_SESSION_MS, respostaTreinei, semBaseParaGerar, MUSCLE_IDS, pumpPorMusculo, pumpResumo, altsDoBanco, applyDayAction, comMeta, exerciciosCansados, parametrosDoPerfil, diffWeeks, empurrarTreinos, entradaTreinoAtual, formatoDe, mondayOf, planWeek, resumirDia, avisosDaSemana, semanaComGerador, salvosSubstituidos, treinoDoDia, trocasDoDia,
   weekDates, weekProgression, weekView, weeklyTargets, validateProfilePatch,
 } from "@ciclo/core";
 import type { CardioEntry, DayAction, DayOpts, DayOverride, DayPlan, Intensity, MuscleId, Progression, Sets, WeekInput, WeekPlan, WeekProfile } from "@ciclo/core";
@@ -159,7 +159,10 @@ const presencaSig = (c: Ctx, plan: WeekPlan) => Object.entries(c.attendance).fil
 async function generate(env: Env, c: Ctx, overrides: Record<string, DayOverride>, fresh: boolean): Promise<Stored> {
   const e = entradaGeradorSalva({ sex: c.gerador.sex, level: c.gerador.level });
   const prog = !fresh && c.latest?.stored?.progression ? c.latest.stored.progression : await progression(env, c);
-  const { plan } = semanaComGerador(input(c, { overrides, progression: prog }, c.latest?.stored?.plan ?? null), { sexo: e.sexo, nivel: e.nivel });
+  const antes = c.latest?.stored?.plan ?? null, inp = input(c, { overrides, progression: prog }, antes);
+  // #667 a meta nasce com a semana e segue nas versões; regenerar a refaz. Na 1ª semana da conta ela começa hoje (o que já passou não é falta)
+  const primeira = !antes && !(await env.DB.prepare("SELECT 1 AS x FROM week_plan WHERE user_id = ?1 AND week_start < ?2 LIMIT 1").bind(c.uid, c.weekStart).first());
+  const plan = comMeta(inp, semanaComGerador(inp, { sexo: e.sexo, nivel: e.nivel }).plan, antes, { refazer: fresh, primeira });
   return { plan, overrides, progression: prog, basis: Object.keys(c.sets).sort(), trocas: trocasSig(c, plan), presenca: presencaSig(c, plan) };
 }
 
@@ -282,6 +285,13 @@ export async function regenerate(env: Env, uid: string, b: Record<string, unknow
   await persist(env, c, s, "regenerar", !!b.reset, apagarSalvos(env, uid, fora));
   const c2 = (await loadCtx(env, uid, c.today)) as Ctx;
   return { diff, week: view(c2, c2.latest!.stored!, c2.latest!.version) };
+}
+
+/** #667 A meta por músculo da semana de `d` (a mesma do app), para o contexto da IA. Outra semana: a guardada nela. Sem semana: null. */
+export async function metaDaSemanaDe(env: Env, uid: string, d: string, hoje: string): Promise<Record<MuscleId, number> | null> {
+  if (mondayOf(d) === mondayOf(hoje)) return (await getWeek(env, uid, hoje)).week?.meta.series ?? null;
+  const r = await env.DB.prepare("SELECT plan_json FROM week_plan WHERE user_id = ?1 AND week_start = ?2 ORDER BY version DESC LIMIT 1").bind(uid, mondayOf(d)).first<{ plan_json: string }>();
+  return parse<Stored | null>(r?.plan_json, null)?.plan?.meta?.series ?? null;
 }
 
 /** #98 Treino salvo pelo MCP/IA (dia ou "treino atual"): a semana já nasce com ele, sem passo manual. Dia já treinado e escolha manual

@@ -86,7 +86,7 @@ function Motivos({ s }: { s: Semana }) {
 function Lista({ s }: { s: Semana }) {
   const treinos = s.days.filter((d) => d.kind !== "folga").length;
   const dias = useRef<HTMLElement>(null);
-  const falha = getFalhaSemana();
+  const falha = getFalhaSemana(), frase = C.fraseDaMeta(s.meta); // #667 uma frase só, quando a rotina leva menos que o recomendado
   useEffect(() => {
     if (retorno.rota) {
       const y = retorno.y;
@@ -106,7 +106,8 @@ function Lista({ s }: { s: Semana }) {
     abrirDia(dia, alvo);
   }}>
     <header><p class="kicker">{curto(s.weekStart)} a {curto(s.days[6].date)}</p>
-      <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p></header>
+      <p class="small sub num">{treinos} treinos planejados · {s.closePct}% das séries da semana</p>
+      {frase && <Dica estado="info" texto>{frase}</Dica>}</header>
     <Cartao cls="sem-topo"><div class="row between"><h2>Semana</h2><Botao v="texto" data-uso="trocar_dia" onClick={(e) => abrirTrocarDia(e.currentTarget)}>Trocar dia</Botao></div>
       <FaixaAneis /></Cartao>
     {falha && <FalhaSemana tipo={falha} cache />}

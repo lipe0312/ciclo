@@ -22,6 +22,8 @@ import type { AlternativasDe, TipoDia } from "./semana-variacao.ts";
 // #643 o que o perfil e o "treino do dia" usam mora em semana-base.ts: o planejador da semana fica fora do JS inicial
 import { DOWS, isClosed, sum, treinou } from "./semana-base.ts";
 import type { Dow } from "./semana-base.ts";
+import { metaDaSemana } from "./meta-semana.ts";
+import type { MetaSemana } from "./meta-semana.ts";
 
 export { DOWS, isClosed, treinou };
 export type { Dow };
@@ -96,6 +98,8 @@ export interface WeekPlan {
   weekStart: string; targets: Record<MuscleId, number>; days: WeekDay[];
   /** #105 avisos do gerador da semana (músculo fora e por quê, ponto de partida por sexo, encaminhamento de saúde) */
   avisos?: string[];
+  /** #667 a meta mostrada (≤ targets, o alvo): nasce com a semana e segue nas versões (comMeta). Semana guardada antes disso não tem */
+  meta?: MetaSemana;
 }
 
 export interface CompOffer {
@@ -106,8 +110,11 @@ export interface CompOffer {
   outWithout: number; outWith: number; outExpress: number; why: string;
 }
 export interface WeekView extends WeekPlan {
+  meta: MetaSemana;
   days: (WeekDay & { status: DayStatus })[];
-  misses: string[]; projected: { done: Sets; freq: Sets }; closePct: number;
+  misses: string[]; projected: { done: Sets; freq: Sets };
+  /** #667 quanto da META a semana fecha (feito + planejado) */
+  closePct: number;
   /** Séries de cada estímulo que entrou na projeção, em ordem de dia. */
   estimulos: Partial<Record<MuscleId, number[]>>;
   offer: CompOffer | null; extraToday: DayPlan | null;
@@ -533,8 +540,9 @@ export function weekView(inp: WeekInput, plan: WeekPlan): WeekView {
       }
     }
   }
+  const meta = plan.meta ?? metaDaSemana(inp, plan);
   let tgt = 0, proj = 0;
-  for (const m of MUSCLE_IDS) { tgt += n(inp.targets[m]); proj += Math.min(n(inp.targets[m]), n(run.done[m])); }
+  for (const m of MUSCLE_IDS) { tgt += n(meta.series[m]); proj += Math.min(n(meta.series[m]), n(run.done[m])); }
   const ti = days.findIndex((d) => d.date === inp.today);
   let extraToday: DayPlan | null = null;
   if (ti >= 0 && days[ti].status === "livre") {
@@ -542,7 +550,7 @@ export function weekView(inp: WeekInput, plan: WeekPlan): WeekView {
     extraToday = extraSession({ ...dayInputFor(inp, days[ti], baseline(inp, plan.days)), blocked: [...new Set([...prevMuscles(inp, plan.days, ti), ...next])] });
   }
   return {
-    ...plan, days, misses: days.filter((d) => d.status === "pendente").map((d) => d.date),
+    ...plan, meta, days, misses: days.filter((d) => d.status === "pendente").map((d) => d.date),
     projected: run, estimulos, closePct: tgt ? Math.round((proj / tgt) * 100) : 0,
     offer: compensatoryOffer(inp, plan), extraToday,
     divisao: divisaoInfo(inp.profile),

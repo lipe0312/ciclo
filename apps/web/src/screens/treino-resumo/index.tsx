@@ -3,7 +3,7 @@
 // com estes mesmos gráficos). Baixa sob demanda.
 // Dado: o mesmo HomeView da Home (servidor: GET /api/home; demonstração: o core sobre dados fictícios).
 import { useEffect } from "preact/hooks";
-import { C, S, calc } from "../../lib/store/index.ts";
+import { C, S } from "../../lib/store/index.ts";
 import { EXB, mName } from "../../lib/store/regras.ts";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Icon, Seg } from "../../lib/ui/index.tsx";
@@ -12,6 +12,7 @@ import { href, replace } from "../../lib/roteador/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { fmt } from "../../lib/util.ts";
 import { H, carregarHome } from "../hoje/estado.ts";
+import { garantirSemana, metasDaSemana } from "../semana/estado.ts";
 import { BarrasDuasVezes, CartaoGrafico, Colunas, Linha, PreferenciaTabelas } from "../../lib/grafico/solido.tsx";
 import { Lacunas, Objetivo, ResumoTreino } from "./resumo.tsx";
 import "./treino-resumo.css";
@@ -29,7 +30,7 @@ const pl = (n: number, a: string, b: string) => (n === 1 ? a : b);
 const Ctas = ({ ctas }: { ctas: [string, string][] }) => <div class="hm-ctas">{ctas.map(([t, h], i) => <Botao key={h} v={i ? "texto" : "sec"} href={h}>{t}{i > 0 && <Icon id="arrow" />}</Botao>)}</div>;
 
 export default function TreinoResumo({ route }: { route: Route }) {
-  useEffect(() => { void carregarHome(true); }, []);
+  useEffect(() => { void carregarHome(true); void garantirSemana(); }, []);
   const n = Number(route.query.j) === C.DETALHE_SEMANAS.longa ? C.DETALHE_SEMANAS.longa : C.DETALHE_SEMANAS.curta;
   const v = H.view;
   const cab = <div style="margin:4px 0 12px"><p class="kicker">Treino</p><h1>Detalhes do treino</h1>
@@ -61,14 +62,14 @@ export default function TreinoResumo({ route }: { route: Route }) {
 }
 
 function VolumeBloco({ view, ini, semanas }: { view: C.HomeView; ini: number; semanas: string[] }) {
-  const t = C.weeklyTargets(calc().level, S.profile.priorities);
+  const t = metasDaSemana(); // #667 a mesma meta da Hoje e da Semana
   const pri = S.profile.priorities as string[];
   // prioritários primeiro, na ordem em que a pessoa os escolheu
   const ms = C.MUSCLE_IDS.filter((m) => view.series.volume[m]).sort((a, b) => (pri.indexOf(a) + 1 || 99) - (pri.indexOf(b) + 1 || 99));
   const tem = ms.some((m) => view.series.volume[m]!.slice(ini).some((x) => x > 0));
   const rot = semanas.map(ddmm), ctas: [string, string][] = [["Mudar prioridades", "#perfil/prioridades"], ["Ver a semana", "#semana"]];
   if (!tem) return <CartaoGrafico titulo="Volume por músculo" sub="séries por semana" nome="o volume por músculo" depois={<><p class="small sub" role="status">Precisa de mais registros para mostrar este gráfico.</p><Ctas ctas={ctas} /></>}>{null}</CartaoGrafico>;
-  const meta = (m: C.MuscleId) => t[m] ?? 0;
+  const meta = (m: C.MuscleId) => t?.[m] ?? 0;
   // a semana atual em duas vezes: 1ª vez = o que veio no 1º dia do músculo; 2ª vez = o resto (volume − volume2 = 1ª)
   const linhas = ms.map((m) => { const x = view.series.volume[m]!, y = view.series.volume2?.[m] ?? [], tot = x[x.length - 1] ?? 0, seg = Math.min(tot, y[y.length - 1] ?? 0); return { nome: mName(m), primeira: tot - seg, segunda: seg, meta: meta(m) }; });
   const temDuasVezes = !!view.series.volume2; // cache antigo (sem volume2): não dá para separar 1ª e 2ª vez, então não afirma nada
@@ -82,10 +83,10 @@ function VolumeBloco({ view, ini, semanas }: { view: C.HomeView; ini: number; se
     </CartaoGrafico>}
     {ms.map((m, k) => {
       const vs = view.series.volume[m]!.slice(ini), atual = vs[vs.length - 1];
-      return <CartaoGrafico key={m} titulo={mName(m)} valor={`${atual} séries`} sub={<>esta semana de {meta(m)} · média {fmt(media(vs), 1)}</>} nome={`as séries de ${mName(m)}`} ordem={k + 1}
+      return <CartaoGrafico key={m} titulo={mName(m)} valor={`${atual} séries`} sub={<>esta semana{meta(m) > 0 && <> de {meta(m)}</>} · média {fmt(media(vs), 1)}</>} nome={`as séries de ${mName(m)}`} ordem={k + 1}
         tabela={{ legenda: `${mName(m)}, séries por semana`, colunas: ["Semana", "Séries"], linhas: vs.map((x, i) => [`semana de ${rot[i]}`, `${x}`]) }}
         depois={k === ms.length - 1 ? <Ctas ctas={ctas} /> : null}>
-        <Colunas values={vs} rotulos={rot} rotulosLongos={rot.map((r) => `semana de ${r}`)} nome={`${mName(m)}, séries por semana`} unit=" séries" meta={meta(m)} metaTxt={`meta de ${meta(m)} séries por semana`} atual atualTxt="semana em andamento" />
+        <Colunas values={vs} rotulos={rot} rotulosLongos={rot.map((r) => `semana de ${r}`)} nome={`${mName(m)}, séries por semana`} unit=" séries" meta={meta(m) || undefined} metaTxt={`meta de ${meta(m)} séries por semana`} atual atualTxt="semana em andamento" />
       </CartaoGrafico>;
     })}
   </>;
