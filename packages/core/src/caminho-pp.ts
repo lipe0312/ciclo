@@ -1,6 +1,6 @@
 // #480 Primeiros passos adaptativos (só a regra, nenhuma tela): o caminho sai das respostas, a tela só segue a lista.
-// 5 perguntas universais, 2 ramificações (músculos e "o que você tem em casa") e 4 telas que saíram do caminho
-// (comovoce, comida, ia, iaacesso: continuam em PASSOS_PP e no patchDoPasso, porque Perfil e MCP usam). Pesquisa: docs/pesquisa/478.
+// #653 triagem geral primeiro (objetivo, experiência, onde, semana, IA), depois o aprofundamento (músculos e "o que você tem
+// em casa", condicionais) e o corpo (dores, dados básicos). 3 telas saíram do caminho (comovoce, comida, iaacesso: continuam em PASSOS_PP e no patchDoPasso, porque Perfil e MCP usam). Pesquisa: docs/pesquisa/478.
 // A copy aqui é a dos Primeiros passos e passa pelo teste de palavras proibidas (nada de promessa nem papel de profissional).
 
 import { GOAL_INFO } from "./objetivos.ts";
@@ -18,7 +18,7 @@ export interface EcoPP { disse: string; faz: string }
 
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 /** Telas que saíram do caminho mas seguem existindo (Perfil, IA): o link delas continua abrindo a própria tela. */
-const FORA_DO_CAMINHO = ["comovoce", "comida", "ia", "iaacesso"] as const;
+const FORA_DO_CAMINHO = ["comovoce", "comida", "iaacesso"] as const;
 
 /**
  * Os passos ativos, em ordem, para as respostas de agora. Só `objetivo` (músculos) e `places` (casa) mudam o tamanho,
@@ -31,9 +31,9 @@ export function caminhoPP(perfil: Perfil, ctx: CtxPP): IdPassoPP[] {
   const comCasa = ids(p.places).includes("casa");
   return [
     ...(ctx?.contaNova ? ["abertura" as const] : []),
-    "objetivo", ...(comMusculos ? ["musculos" as const] : []),
-    "onde", ...(comCasa ? ["casa" as const] : []),
-    "rotina", "experiencia", "dores", "corpo", "resumo",
+    "objetivo", "experiencia", "onde", "rotina", "ia",
+    ...(comMusculos ? ["musculos" as const] : []), ...(comCasa ? ["casa" as const] : []),
+    "dores", "corpo", "resumo",
   ];
 }
 
@@ -116,6 +116,46 @@ export function ecoRespostas(perfil: Perfil, dores: readonly { region: string; i
   return out.slice(0, 3);
 }
 
+// ---------- #653 reação por resposta: retoma o que a pessoa disse e diz só o que o app faz com isso ----------
+// Sem fato externo (OMS, ACSM): não há fonte conferida para eles em docs/09-base-cientifica.md.
+export interface ReacaoPP { retomada: string; linha?: string }
+
+const TEMPO_DE_TREINO = ["Você vai começar agora.", "Você treina há menos de 1 ano.", "Você treina há 1 a 3 anos.", "Você treina há mais de 3 anos."];
+
+/** A frase curta do passo atual, a partir das respostas já dadas (null = nada a retomar). Só texto fixo do core. */
+export function reacaoPP(passo: string, perfil: Perfil): ReacaoPP | null {
+  const p = (perfil ?? {}) as Record<string, any>;
+  const gid = String(p.goal?.id), objetivo = Object.hasOwn(GOAL_INFO, gid) ? `Seu objetivo: ${GOAL_INFO[gid as GoalId].nm}.` : null;
+  const lugares = ids(p.places), casa = lugares.includes("casa"), academia = lugares.includes("academia"), dias = ids(p.daysUsual).length;
+  const onde = casa && academia ? "na academia e em casa" : casa ? "em casa" : academia ? "na academia" : null;
+  const com = (retomada: string | null, linha?: string): ReacaoPP | null => (retomada ? (linha ? { retomada, linha } : { retomada }) : null);
+  switch (passo) {
+    case "experiencia":
+      return com(objetivo);
+    case "onde":
+      return com(typeof p.level === "number" ? TEMPO_DE_TREINO[p.level] ?? null : null, casa ? "Mais adiante, perguntamos o que você tem em casa." : undefined);
+    case "rotina":
+      return com(onde && `Você treina ${onde}.`, dias ? `A semana se organiza ${dias === 1 ? "nesse 1 dia" : `nesses ${dias} dias`}.` : undefined);
+    case "ia": {
+      const usa = Array.isArray(p.ia?.usa) ? p.ia.usa.length : null;
+      const linha = usa === null ? undefined : usa ? "Configurar fica para depois, em Perfil → Sua IA."
+        : p.ia.testarGratis ? "Para testar uma de graça, vá depois em Perfil → Sua IA." : "Sem cobrança: o app monta o treino sem IA.";
+      return com(dias ? `Sua semana: ${dias} ${dias === 1 ? "dia" : "dias"} de treino.` : linha ? "Sobre a Sua IA." : null, linha);
+    }
+    case "musculos":
+      return com(objetivo, "Os músculos que você marcar ganham prioridade no treino.");
+    case "casa":
+      return casa ? com(`Você disse que treina ${onde}. O que você tem ${academia ? "em casa" : "aí"}?`,
+        ids(p.equipamentos).length ? "O treino de casa usa o que você marcar." : "Sem nada marcado, o treino de casa usa o peso do corpo.") : null;
+    case "dores":
+      return com("Agora, o que incomoda no corpo.", "Perguntamos para escolher os exercícios e o aquecimento.");
+    case "corpo":
+      return com("Para fechar, dados opcionais.", "Sexo ajusta séries e repetições, e o peso entra na conta da proteína.");
+    default:
+      return null;
+  }
+}
+
 // ---------- textos dos passos (a tela lê daqui, não escreve copy própria) ----------
 export const TEXTO_PASSOS_PP: Record<IdPassoPP, { title: string; sub: string }> = {
   abertura: { title: "Vamos montar o seu treino", sub: "Poucas perguntas. O que você responder molda a sua semana, e dá para mudar depois no Perfil." },
@@ -129,7 +169,7 @@ export const TEXTO_PASSOS_PP: Record<IdPassoPP, { title: string; sub: string }> 
   corpo: { title: "Seus dados básicos", sub: "Sexo ajusta séries e repetições se você informar; o peso calcula a proteína. Sexo, idade, altura e peso vão para o resumo que a sua IA lê, se você usar uma." },
   comovoce: { title: "Como você se vê hoje?", sub: "Se você usa IA, vai para o resumo que ela lê." },
   comida: { title: "E a comida, como quer registrar?", sub: "Dá para mudar quando quiser." },
-  ia: { title: "Qual IA você usa?", sub: "Pode marcar mais de uma. Sem IA, o app funciona com o algoritmo." },
+  ia: { title: "Você já usa alguma inteligência artificial?", sub: "Você usa a sua, e o app não cobra por isso. Sem IA, o app monta o treino." },
   iaacesso: { title: "Como você usa?", sub: "Para cada IA, pode marcar mais de um jeito." },
   resumo: { title: "Tudo pronto", sub: "Confira e gere a sua semana." },
 };

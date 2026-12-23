@@ -198,7 +198,7 @@ function Onde() {
   };
   return <><GrupoEscolha tipo="checkbox" rotulo="Onde você treina (pode marcar os dois)">{LUGARES.map(([k, nm, d, ic]) =>
       <Escolha key={k} tipo="checkbox" icone={ic} on={places.includes(k)} titulo={nm} sub={d} onClick={() => toggle(k)} />)}</GrupoEscolha>
-    {places.length > 0 && <p class="pp-muda" aria-live="polite">{places.includes("casa") ? "Marcou Casa: a próxima pergunta é o que você tem lá." : "Sem Casa marcada, a pergunta sobre equipamentos sai do caminho."}</p>}
+    {places.length > 0 && <p class="pp-muda" aria-live="polite">{places.includes("casa") ? "Marcou Casa: mais adiante a gente pergunta o que você tem lá." : "Sem Casa marcada, a pergunta sobre equipamentos sai do caminho."}</p>}
     {!novaConta() && S.gyms.length > 0 && <p class="small sub pp-muda">Seus lugares ficam como estão ({S.gyms.map((x) => x.name).join(", ")}). Para mexer nos aparelhos, use <a class="link44 tx" href="#academias">Academias</a>.</p>}</>;
 }
 function Casa() {
@@ -397,7 +397,7 @@ export const PASSOS: Record<C.IdPassoPP, Passo> = {
   resumo: { nome: "Resumo", Tela: Resumo },
   comovoce: { nome: "Como você se vê", Tela: ComoVoce },
   comida: { nome: "Comida", Tela: Comida },
-  // #133 Sua IA: fora do caminho (#480), abre no próprio link
+  // #133 Sua IA: `ia` está no caminho (#653); `iaacesso` fica fora e abre no próprio link
   ia: { nome: "Sua IA", Tela: () => <TelaIa onMudou={() => mudou("ia")} /> },
   iaacesso: { nome: "Como você usa", Tela: () => <TelaIaAcesso onMudou={() => mudou("iaacesso")} onDepois={() => { void salvarPasso("iaacesso"); go(href("primeiros-passos", ["resumo"])); }} /> },
 };
@@ -486,7 +486,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     if (presa) return semResposta();
     if (ultimo) return concluir(setBusy, setFalta);
     if (trava) return setTentativa({ id, n: tentou + 1 });
-    const prox = id === "ia" ? "iaacesso" : C.passoSeguinte(S.profile, ctx, id);
+    const prox = C.passoSeguinte(S.profile, ctx, id);
     if (prox) ir(prox);
   };
   const feito = S.onboarding === "concluido" || !SERVER;

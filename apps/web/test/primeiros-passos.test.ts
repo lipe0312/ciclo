@@ -254,17 +254,18 @@ test("#481 rota por id: o número antigo abre o passo certo, a conta nova abre n
   assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.onde.title, "link antigo #primeiros-passos/4 abre o passo onde");
   contaNova(); abrir("abertura");
   assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.abertura.title, "conta nova abre o acolhimento");
-  assert.match(texto(raiz), /Perfil de treino · 1 de 8/);
+  assert.match(texto(raiz), /Perfil de treino · 1 de 9/);
   await clicar("Começar"); assert.equal(nav.loc.hash, "#primeiros-passos/objetivo");
   await clicar("Braços e ombros maiores", corpo());
-  assert.match(texto(raiz), /2 de 9/, "o objetivo com músculos põe o passo Músculos no caminho");
-  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/musculos");
-  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
-  await clicar("Casa", corpo()); assert.match(texto(raiz), /4 de 10/);
-  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/casa");
+  assert.match(texto(raiz), /2 de 10/, "o objetivo com músculos põe o passo Músculos no caminho");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/experiencia");
+  await clicar("Menos de 1 ano", corpo()); await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
+  await clicar("Casa", corpo()); assert.match(texto(raiz), /4 de 11/);
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/rotina");
+  abrir("casa");
   await clicar("Halteres", corpo()); assert.deepEqual(M.S.profile.equipamentos, ["halteres"]);
   assert.deepEqual(M.S.gyms.map((g: { id: string; equipment: string[] }) => [g.id, g.equipment]), [["casa", ["halteres"]]], "a Casa sai só com o que a pessoa marcou");
-  await clicar("Voltar uma pergunta"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
+  await clicar("Voltar uma pergunta"); assert.equal(nav.loc.hash, "#primeiros-passos/musculos");
 });
 
 test("Continuar nunca fica desabilitado: com a trava, a dica vira atenção e não avança; Voltar mantém o que foi respondido", async () => {
@@ -279,8 +280,8 @@ test("Continuar nunca fica desabilitado: com a trava, a dica vira atenção e n�
   assert.match(texto(trava), /Escolha um objetivo para continuar\./);
   abrir("experiencia"); await clicar("Menos de 1 ano", corpo());
   assert.equal(raiz.porClasse("pp-trava").length, 0, "respondido: sem trava");
-  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/dores");
-  abrir("dores"); await clicar("Voltar uma pergunta");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
+  abrir("onde"); await clicar("Voltar uma pergunta");
   assert.equal(nav.loc.hash, "#primeiros-passos/experiencia"); abrir("experiencia");
   assert.deepEqual(marcados(), ["Menos de 1 ano"]);
 });
@@ -361,7 +362,7 @@ test("#399 Primeiros passos pendentes escondem a pílula: o botão Mais no topo 
 
 test("#185 ia e iaacesso voltam do rascunho no meio de cada passo e enviam só ia no PATCH", async () => {
   contaNova();
-  const escolha = "ia", acesso = "iaacesso"; // #481 rota por id; as telas de IA saíram do caminho mas abrem no próprio link
+  const escolha = "ia", acesso = "iaacesso"; // #481 rota por id; as #653 ia está no caminho; iaacesso abre no próprio link
   const iaAntiga = { usa: [], principal: null, testarGratis: true };
   estado = { account: CONTA, onboarding: "pendente", profile: { ia: iaAntiga }, gyms: [], week: {} };
   await M.loadServer();
