@@ -165,14 +165,15 @@ function Objetivo() {
 
 // ---------- #653 as duas perguntas gerais (opcionais, um toque) ----------
 const Barreira = () => <GrupoEscolha rotulo="O que mais atrapalha">{(Object.entries(C.BARREIRAS) as [C.Barreira, string][]).map(([v, nm]) =>
-  <Escolha key={v} on={S.profile.barreira === v} titulo={nm} onClick={() => { S.profile.barreira = v; mudou("barreira"); }} />)}</GrupoEscolha>;
+  <Escolha key={v} on={S.profile.barreira === v} titulo={nm} onClick={() => { S.profile.barreira = S.profile.barreira === v ? null : v; mudou("barreira"); }} />)}</GrupoEscolha>;
 function Acompanhar() {
   const v = S.profile.acompanhar;
-  const marcar = (lista: C.Acompanhar[]) => { S.profile.acompanhar = (Object.keys(C.ACOMPANHAR) as C.Acompanhar[]).filter((x) => lista.includes(x)); mudou("acompanhar"); };
+  const marcar = (lista: C.Acompanhar[] | null) => { S.profile.acompanhar = lista && (Object.keys(C.ACOMPANHAR) as C.Acompanhar[]).filter((x) => lista.includes(x)); mudou("acompanhar"); };
+  const tirar = (k: C.Acompanhar) => { const resto = v!.filter((x) => x !== k); marcar(resto.length ? resto : null); }; // nada marcado = sem resposta
   return <GrupoEscolha tipo="checkbox" rotulo="O que você quer cuidar (pode marcar várias)">{(Object.entries(C.ACOMPANHAR) as [C.Acompanhar, string][]).map(([k, nm]) => {
       const on = !!v?.includes(k);
-      return <Escolha key={k} tipo="checkbox" on={on} titulo={nm} onClick={() => marcar(on ? v!.filter((x) => x !== k) : [...(v ?? []), k])} />;
-    })}<Escolha tipo="checkbox" on={!!v && !v.length} titulo="Só o treino por enquanto" onClick={() => marcar([])} /></GrupoEscolha>;
+      return <Escolha key={k} tipo="checkbox" on={on} titulo={nm} onClick={() => (on ? tirar(k) : marcar([...(v ?? []), k]))} />;
+    })}<Escolha tipo="checkbox" on={!!v && !v.length} titulo="Só o treino por enquanto" onClick={() => marcar(v && !v.length ? null : [])} /></GrupoEscolha>;
 }
 
 // ---------- músculos ----------
@@ -410,7 +411,7 @@ export const PASSOS: Record<C.IdPassoPP, Passo> = {
   comida: { nome: "Comida", Tela: Comida },
   // #133 Sua IA: `ia` está no caminho (#653); `iaacesso` fica fora e abre no próprio link
   ia: { nome: "Sua IA", Tela: () => <TelaIa onMudou={() => mudou("ia")} /> },
-  iaacesso: { nome: "Como você usa", Tela: () => <TelaIaAcesso onMudou={() => mudou("iaacesso")} onDepois={() => { void salvarPasso("iaacesso"); go(href("primeiros-passos", ["resumo"])); }} /> },
+  iaacesso: { nome: "Como você usa", Tela: () => <TelaIaAcesso onMudou={() => mudou("iaacesso")} onDepois={() => { void salvarPasso("iaacesso"); go(href("primeiros-passos", [C.passoSeguinte(S.profile, ctxPP(), "iaacesso")!])); }} /> },
 };
 
 async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) => void) {

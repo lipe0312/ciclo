@@ -64,7 +64,8 @@ function posicao(perfil: Perfil, ctx: CtxPP, atual: unknown): { c: IdPassoPP[]; 
 const dentro = (perfil: Perfil, ctx: CtxPP, atual: unknown) => caminhoPP(perfil, ctx).includes(atual as IdPassoPP);
 /** O passo depois do atual (null no último). Recalcula a cada resposta. */
 export function passoSeguinte(perfil: Perfil, ctx: CtxPP, atual: string): IdPassoPP | null {
-  if (!dentro(perfil, ctx, atual)) return primeiroQueFaltaPP(perfil, ctx);
+  // saindo de uma tela fora do caminho (casa, comida…): o que falta; sem nada faltando, dores (nunca direto ao resumo)
+  if (!dentro(perfil, ctx, atual)) { const f = primeiroQueFaltaPP(perfil, ctx); return f === "resumo" ? "dores" : f; }
   const { c, i } = posicao(perfil, ctx, atual);
   return c[i + 1] ?? null;
 }
@@ -275,7 +276,7 @@ export function reacaoPP(passo: string, perfil: Perfil, marcas?: MarcasPP): Reac
     case "ia": {
       if (!Array.isArray(p.ia?.usa)) return null;
       if (p.ia.usa.length) return { acolhe: "Você disse que já usa IA.", linha: "Você configura depois, em Perfil → Sua IA.",
-        apoio: "Depois de conectada, ela pode montar e ajustar o treino e conversar sobre a sua semana." };
+        apoio: "Depois de conectada, ela pode, com a sua permissão, montar e ajustar o treino e conversar sobre a sua semana." };
       if (p.ia.testarGratis) return { acolhe: "Você disse que quer testar uma IA.", linha: "Dá para testar depois em Perfil → Sua IA." };
       return { acolhe: "Você disse que não usa IA.", linha: "Tudo bem, o app monta o treino do mesmo jeito." };
     }
@@ -320,8 +321,8 @@ export const TEXTO_PASSOS_PP: Record<IdPassoPP, { title: string; sub: string }> 
   onde: { title: "Academia, casa ou os dois?", sub: "Pode marcar os dois. Os aparelhos você cadastra depois, em Academias." },
   casa: { title: "O que você tem em casa?", sub: "Marque o que tiver. Sem nada, o treino usa o peso do corpo." },
   rotina: { title: "Como é a sua semana?", sub: "Muda como as séries se distribuem nos dias que você realmente vai." },
-  barreira: { title: "O que mais atrapalha o seu treino hoje?", sub: "Um toque. Se preferir não dizer, é só continuar." },
-  acompanhar: { title: "Além do treino, o que você quer cuidar?", sub: "Marque quantas quiser, ou siga sem marcar." },
+  barreira: { title: "O que mais atrapalha o seu treino hoje?", sub: "Opcional, um toque. Serve para adaptar o app a você e vai no resumo para a IA que responder os seus pedidos." },
+  acompanhar: { title: "Além do treino, o que você quer cuidar?", sub: "Opcional, marque quantas quiser. Serve para adaptar o app a você e vai no resumo para a IA que responder os seus pedidos." },
   experiencia: { title: "Há quanto tempo você treina?", sub: "Muda quantas séries você faz por semana." },
   dores: { title: "Algo dói ou incomoda hoje?", sub: "Muda quais exercícios saem do treino e o aquecimento." },
   corpo: { title: "Seus dados básicos", sub: "Sexo ajusta séries e repetições se você informar; o peso calcula a proteína. Sexo, idade, altura e peso vão para o resumo que a sua IA lê, se você usar uma." },

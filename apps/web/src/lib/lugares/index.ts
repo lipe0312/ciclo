@@ -38,6 +38,10 @@ export async function salvarLugar(id: string | null, d: LugarRascunho): Promise<
   if (mudouDias) profileChanged(false); // o servidor aplica os dias junto com o lugar (abaixo)
   commit();
   if (SERVER) await send("PUT", `/api/gyms/${encodeURIComponent(gid)}`, { name: g.name, kind: g.kind, address: g.address, lat: g.lat, lng: g.lng, equipment: g.equipment, busyHours: g.busyHours, weekdays: v.value.weekdays ?? [] });
+  if (C.respondeuCasa(S.profile, g)) { // #653
+    S.profile.equipamentos = []; commit();
+    if (SERVER) await send("PATCH", "/api/profile", { data: { equipamentos: [] } });
+  }
   return g;
 }
 

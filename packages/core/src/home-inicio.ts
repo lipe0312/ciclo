@@ -62,8 +62,11 @@ const semIa = (ia: unknown) => { const o = ia as { usa?: unknown[]; testarGratis
 function pedirCasa(p: Record<string, any>, gyms: ProximosPassosCtx["gyms"]): string | null {
   const casas = gyms.filter((g) => g.kind === "casa");
   if (!Array.isArray(p.places) || !p.places.includes("casa") || Array.isArray(p.equipamentos) || casas.some((g) => g.equipment.length)) return null;
-  return casas[0] ? `#academias/${casas[0].id}` : gyms.length ? "#academias/novo" : "#perfil/onde";
+  return casas[0] ? `#academias/${casas[0].id}/editar` : gyms.length ? "#academias/novo" : "#perfil/onde";
 }
+/** #653 Salvar a Casa sem marcar nada é responder "nada": o perfil grava `equipamentos: []` e o pedido some. */
+export const respondeuCasa = (perfil: { equipamentos?: unknown }, lugar: { kind?: string; equipment: readonly string[] }): boolean =>
+  lugar.kind === "casa" && !lugar.equipment.length && !Array.isArray(perfil.equipamentos);
 const modoVazio = (d: unknown) => { const m = (d as { mode?: unknown } | null | undefined)?.mode; return m == null || m === ""; };
 /** Academia que nasceu do padrão dos Primeiros passos e ninguém tocou: mesmo id, nome e aparelhos de lá. */
 const academiaDoPadrao = (g: ProximosPassosCtx["gyms"][number]) => g.id === "acad1" && g.name === "Academia 1" && g.kind !== "casa" && mesmoConjunto(g.equipment, EQUIP_ACADEMIA_PADRAO);

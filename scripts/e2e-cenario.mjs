@@ -759,7 +759,8 @@ async function semAcademia(c) {
     await c.esperar("location.hash === '#primeiros-passos/casa' && !!document.querySelector('.pp-chips')", 8000);
     await c.clicar("Halteres", ".pp-body");
     ok((await marcados(c)).some((t) => t.includes("Halteres")), "halteres não ficou marcado");
-    await c.clicar("Continuar"); // tudo respondido: o link de casa leva ao resumo
+    await c.clicar("Continuar"); igual(await passoAtual(c), "dores", "sair da tela de casa não pula dores");
+    await c.clicar("Continuar"); await c.clicar("Continuar"); // dores e corpo (opcionais)
     igual(await passoAtual(c), "resumo", "passo (Resumo)");
   }, c);
   await passo("Gerar semana funciona sem academia e o perfil guardou os equipamentos", async () => {

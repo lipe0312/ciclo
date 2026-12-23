@@ -18,3 +18,12 @@ test("barreira e acompanhar: PATCH valida, export leva e apagar a conta remove",
   assert.equal(linhas("profile"), 0);
   assert.equal(linhas("profile_history"), 0);
 });
+
+test("desmarcar: PATCH com null apaga do perfil salvo, sem mexer no resto", async () => {
+  const env = makeEnv(), a = (m: string, p: string, body?: unknown) => call(env, m, p, { user: "ana", body });
+  assert.equal((await a("PATCH", "/api/profile", { data: { barreira: "tempo", acompanhar: ["sono"], level: 2 } })).status, 200);
+  assert.equal((await a("PATCH", "/api/profile", { data: { barreira: null, acompanhar: null } })).status, 200);
+  const salvo = JSON.parse(env.DB.raw.prepare("SELECT data FROM profile").get().data as string);
+  assert.ok(!("barreira" in salvo) && !("acompanhar" in salvo), JSON.stringify(salvo));
+  assert.equal(salvo.level, 2);
+});

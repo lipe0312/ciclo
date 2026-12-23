@@ -401,7 +401,7 @@ test("reacaoPP ia: sem resposta não há reação; apoio só para quem usa", () 
   assert.deepEqual(reacaoPP("ia", p), { acolhe: "Você disse que quer testar uma IA.", linha: "Dá para testar depois em Perfil → Sua IA." });
   p.ia = { usa: [{ provedor: "claude", acesso: [] }] };
   assert.deepEqual(reacaoPP("ia", p), { acolhe: "Você disse que já usa IA.", linha: "Você configura depois, em Perfil → Sua IA.",
-    apoio: "Depois de conectada, ela pode montar e ajustar o treino e conversar sobre a sua semana." });
+    apoio: "Depois de conectada, ela pode, com a sua permissão, montar e ajustar o treino e conversar sobre a sua semana." });
 });
 
 test("#653 reacaoPP barreira: cada resposta é acolhida, explicada e apoiada; 'nada' não empurra nada", () => {
