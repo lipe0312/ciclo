@@ -1,6 +1,6 @@
 // Repositório: todo SQL fica aqui (ou nas rotas), sempre com parâmetros (bind) e SEMPRE filtrado por user_id.
 // O uid vem da autenticação (auth.ts), nunca do corpo da requisição.
-import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
+import { DEFAULT_PROFILE, SESSOES_PARA_SUBIR, escolherHistorico, maisRecente, historicoPorLocal, EQUIPAMENTO_SEM_ACADEMIA, equipamentoSemAcademia, semBaseParaGerar, divisoesDe, ehIdPersonalizado, DOWS, MAX_SESSION_MS, entradaTreinoAtual, formatoDe, manterOpcionais, assignWeekdays, reassignDays, MUSCLE_IDS, PAIN_REGIONS, applyProfilePatch, completarObjetivo, mensagemPerfil, mondayOf, normalizeProfile, planFingerprint, sessionSummary, weekDates, weeklyTargets, CAMPO_DO_PERFIL, correcoesDoRascunho, semValorAntigo, correcoesDaConta, correcoesDoPerfil, planoDeCorrecao, hojeCadastro } from "@ciclo/core";
 import { HttpError, int, oneOf, str } from "./http.ts";
 import { sha256Hex } from "./auth.ts";
 import { limpador } from "./texto-livre.ts";
@@ -52,6 +52,10 @@ function profileStmts(env: Env, uid: string, data: unknown, now = Date.now(), es
     env.DB.prepare("INSERT INTO profile_history (user_id, data, created_at) SELECT ?1, ?2, ?3 WHERE changes() > 0").bind(uid, s, now),
   ];
 }
+
+/** #630 Quantas correções de erro a conta já fez: o aparelho leva este número nas escritas do perfil. */
+export const correcoesDaContaFeitas = async (env: Env, uid: string) =>
+  (await env.DB.prepare("SELECT perfil_correcoes FROM user WHERE id = ?1").bind(uid).first<number>("perfil_correcoes")) ?? 0;
 
 // ---- #622 correção de erro: o que muda em qual cópia é do core (correcao.ts); aqui, a gravação (só a própria conta) ----
 type Arg = (v: string | number | null) => string;
@@ -114,10 +118,11 @@ export async function corrigirPerfilDaConta(env: Env, uid: string, v: PerfilCont
     const lote = await env.DB.batch([
       ...historicoStmts(env, uid, plano, antes),
       ...(plano.atual.length ? [preparar(env, uid, (arg) => `UPDATE profile SET data = ${arg(novoJson)}, updated_at = ${arg(Date.now())} WHERE user_id = ?1 AND ${antes(arg)}`)] : []),
+      preparar(env, uid, (arg) => `UPDATE user SET perfil_correcoes = perfil_correcoes + 1 WHERE id = ?1 AND ${contaIgual(arg)} AND ${semMudanca(novoJson)(arg)}`),
       // por último: o cadastro (a condição dele espera o perfil já como o comando de cima deixou)
       gravarContaStmt(env, uid, v, (arg) => `nascimento IS ${arg(c.nascimento)} AND altura_cm IS ${arg(c.altura_cm)} AND peso_kg IS ${arg(c.peso_kg)} AND ${semMudanca(novoJson)(arg)}`),
     ]);
-    if ((lote.at(-1)!.meta?.changes ?? 0) > 0) return { copiasCorrigidas: plano.copias, perfilTreino: camposDoTreino(novo) };
+    if ((lote.at(-1)!.meta?.changes ?? 0) > 0) return { copiasCorrigidas: plano.copias, perfilTreino: camposDoTreino(novo), correcoes: await correcoesDaContaFeitas(env, uid) };
   }
   throw new HttpError(409, "Seus dados mudaram em outro lugar. Confira e tente de novo.", "mudou");
 }
@@ -180,24 +185,38 @@ export async function previaDaCorrecaoDoPerfil(env: Env, uid: string, input: unk
  * #71: nada de DEFAULT_PROFILE por baixo (rascunho guarda só o que a pessoa respondeu). Erro de validação → 400: com `humano`,
  * a mensagem é a da tela (`mensagemPerfil`, nunca "goal.id deve ser …"); sem, é a lista técnica (o Chat corrige com ela).
  * #622 `pedido.erro`: o valor antigo desses campos estava errado; sai do histórico e, se for o mesmo, do cadastro.
+ * #630 `visto` (só nas rotas da tela): quantas correções o aparelho conhecia (null: app antigo). O MCP lê na hora e não passa.
+ * Com os Primeiros passos pendentes, peso, altura e idade de antes eram rascunho: as versões já gravadas levam o valor de agora.
  */
-export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, pedido?: PedidoErro, assinatura?: string) {
+export async function saveProfile(env: Env, uid: string, input: unknown, mode: "replace" | "merge", extra: Record<string, unknown> = {}, humano = false, pedido?: PedidoErro, assinatura?: string, visto?: number | null) {
   await barrarPerfilDeMenor(env, uid, input); // #565 todo caminho que grava perfil passa aqui
   // #185 Dois aparelhos podem ler a mesma base. Se outro ganhou, refaz a operação original sobre o perfil mais recente.
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const esperado = await lerJsonPerfil(env, uid);
     // #622 confirmação de prévia: o que ela mostrou precisa ser o que está aí agora
     if (assinatura !== undefined && assinatura !== (await estadoParaCorrigir(env, uid, esperado)).assinatura) throw new HttpError(409, "Os dados mudaram desde a prévia: nada foi salvo. Faça uma nova prévia.", "mudou");
-    const { atual, data } = await perfilComPatch(env, uid, esperado, input, mode, extra, humano);
-    const json = JSON.stringify(data);
+    const conta = await env.DB.prepare("SELECT onboarding_done_at, perfil_correcoes FROM user WHERE id = ?1").bind(uid)
+      .first<{ onboarding_done_at: number | null; perfil_correcoes: number }>();
+    const entrada = visto === undefined || pedido?.erro.length ? input : semValorAntigo(input, perfilDoJson(esperado), conta?.perfil_correcoes ?? 0, visto);
+    const { atual, data } = await perfilComPatch(env, uid, esperado, entrada, mode, extra, humano);
+    const json = JSON.stringify(data), pendente = !!conta && conta.onboarding_done_at == null;
     let correcoes: ReturnType<typeof correcoesDoPerfil> = [], plano: PlanoCopias = { linhas: [], atual: [], copias: 0 };
-    if (pedido?.erro.length) {
-      correcoes = correcoesDoPerfil(atual, data as unknown as Record<string, unknown>, pedido);
+    let rascunho: PlanoCopias = { linhas: [], atual: [], copias: 0 };
+    if (pedido?.erro.length || pendente) {
+      const linhas = (await copiasDoHistorico(env, uid).all<LinhaCopia>()).results, hoje = hojeCadastro(Date.now());
+      if (pedido?.erro.length) correcoes = correcoesDoPerfil(atual, data as unknown as Record<string, unknown>, pedido);
       // o perfil atual é o que este patch grava: aqui o plano é só o histórico
-      plano = planoDeCorrecao((await copiasDoHistorico(env, uid).all<LinhaCopia>()).results, null, correcoes, hojeCadastro(Date.now()));
+      plano = planoDeCorrecao(linhas, null, correcoes, hoje);
+      if (pendente) rascunho = planoDeCorrecao(linhas, null, correcoesDoRascunho(data as unknown as Record<string, unknown>), hoje);
     }
+    const gravado = (arg: Arg) => `(SELECT data FROM profile WHERE user_id = ?1) IS ${arg(json)}`;
     const cadastro = cadastroComMesmoErro(env, uid, correcoes, json);
-    const depois = [...historicoStmts(env, uid, plano, (arg) => `(SELECT data FROM profile WHERE user_id = ?1) IS ${arg(json)}`), ...cadastro];
+    const depois = [
+      ...historicoStmts(env, uid, plano, gravado),
+      ...historicoStmts(env, uid, rascunho, (arg) => `(SELECT onboarding_done_at FROM user WHERE id = ?1) IS NULL AND ${gravado(arg)}`),
+      ...(pedido?.erro.length ? [preparar(env, uid, (arg) => `UPDATE user SET perfil_correcoes = perfil_correcoes + 1 WHERE id = ?1 AND ${gravado(arg)}`)] : []),
+      ...cadastro,
+    ];
     const lote = await env.DB.batch([
       ...profileStmts(env, uid, data, Date.now(), esperado),
       env.DB.prepare("SELECT COUNT(*) AS n FROM profile_history WHERE user_id = ?1 HAVING changes() > 0").bind(uid),
@@ -634,7 +653,7 @@ type DecisaoExport = { sql: string; fora?: Record<string, string> } | { segredo:
 const INTERNO = "número interno da linha, sem informação sua";
 const HASH_DE_ACESSO = "hash de um segredo de entrada: serve para autenticar";
 /** O cadastro (tabela `user`, que se acha pelo `id`): todas as colunas. */
-export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, deleted_at, fase_id, espelho_autorizado, em_revisao FROM user WHERE id = ?1", fora: {} as Record<string, string> };
+export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, deleted_at, fase_id, espelho_autorizado, em_revisao, perfil_correcoes FROM user WHERE id = ?1", fora: {} as Record<string, string> };
 /** #622 Cada tabela de USER_TABLES tem decisão: sai no export (o SELECT, filtrado pela conta; coluna que fica vai em `fora`, com o
  *  motivo) ou é segredo. Tabela nova sem decisão não compila; tabela ou coluna nova quebra o teste (direitos-622). A chave no arquivo
  *  é o nome da tabela (docs/export.md). */

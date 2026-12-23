@@ -28,7 +28,7 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | Chave | O que é |
 |---|---|
 | `formato`, `exportadoEm` | Versão do esquema e quando o arquivo foi gerado |
-| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`) e datas |
+| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`), quantas correções de erro foram feitas no perfil (`perfil_correcoes`) e datas |
 | `consent` | Cada aceite e revogação: `item` (documento), `acao`, `versao`, `hash` do texto, `controle`, data |
 | `profile` | Perfil de treino atual (`data`) |
 | `profile_history` | Versões do perfil de treino |

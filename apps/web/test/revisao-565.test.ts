@@ -191,6 +191,9 @@ test("Pessoas: faixa com o prazo, aviso junto do selo, confirmação antes de li
   assert.match(texto(linha()), /^Anatreinoem revisãoIdade abaixo de 18 informada nesta conta: o uso está pausado\./, "o aviso logo abaixo do selo");
   assert.match(texto(linha()), /Libere só se a pessoa disser que errou e confirmar que tem 18 ou mais\. Não peça documento\./);
   assert.equal(achar("Autorizar espelho"), undefined, "conta em revisão não recebe o espelho");
+  // #635 sem reset de acesso durante a revisão: a linha diz por quê e qual é a saída
+  assert.equal(achar("Resetar o acesso de Ana"), undefined, "o link de reset deixaria apagar antes do prazo");
+  assert.match(texto(linha()), /Sem reset de acesso durante a revisão\. Se a pessoa perdeu o acesso e confirmar que tem 18 ou mais, libere e então resete\./);
   assert.match(texto(linha()), /Pode apagar a partir de 01\/01 às 12:00\./);
   assert.equal(achar("Apagar a conta de Ana"), undefined, "antes do prazo não há botão");
   pedidos.length = 0;

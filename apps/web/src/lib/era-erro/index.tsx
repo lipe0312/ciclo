@@ -3,7 +3,7 @@
 import { useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { HttpError, SERVER, api, corrigirFilaDePerfil, flush } from "../api/index.ts";
-import { S, commit, loadServer, rascunhoPP } from "../store/index.ts";
+import { S, commit, loadServer, perfilSync, rascunhoPP } from "../store/index.ts";
 import { enviarPerfilPendente } from "../store/regras.ts";
 import { SheetHead, closeSheet, openSheet } from "../folha/index.tsx";
 import { Seg, toast } from "../ui/index.tsx";
@@ -50,8 +50,10 @@ export async function esvaziarPerfil() {
   await flush().catch(() => {});
 }
 
-/** Depois do 200: o valor certo vale neste aparelho (memória, fila e rascunho) e a tela relê o servidor. `false`: a releitura falhou. */
-export async function valerNoAparelho(conta: string, campos: C.CampoErro[], treino: Treino): Promise<boolean> {
+/** Depois do 200: o valor certo vale neste aparelho (memória, fila e rascunho) e a tela relê o servidor. `false`: a releitura falhou.
+ *  `correcoes` (#630): o número que o servidor passou a ter; sem ele as próximas escritas daqui não mexeriam no peso. */
+export async function valerNoAparelho(conta: string, campos: C.CampoErro[], treino: Treino, correcoes?: number): Promise<boolean> {
+  perfilSync.correcoes = correcoes ?? perfilSync.correcoes;
   const chaves = campos.map((c) => C.CAMPO_DO_PERFIL[c]);
   const perfil = S.profile as unknown as Record<string, unknown>;
   for (const k of chaves) { perfil[k] = treino[k]; rascunhoPP.remover(k); }
@@ -68,7 +70,10 @@ export function perguntarAoSair(passos: Partial<Record<C.CampoCopiado, number[]>
   const itens = C.CAMPOS_ERRO.flatMap((campo) => {
     const k = C.CAMPO_DO_PERFIL[campo], p = passos[k] ?? [], para = perfil[k];
     if (!p.length || para == null || para === p[0]) return [];
-    return [{ campo, tipo: "erro" as const, nome: campo === "nascimento" ? "a idade" : C.NOME_DO_CAMPO[campo], para, errado: [...new Set(p)].filter((v) => v !== para).slice(0, 60) }];
+    let fim = p.length;
+    while (p[fim - 1] === para) fim--; // a chegada não é passagem
+    // #630 o 1º é o errado; passar pelo valor certo no caminho também conta, senão o trecho pararia nele
+    return [{ campo, tipo: "erro" as const, nome: campo === "nascimento" ? "a idade" : C.NOME_DO_CAMPO[campo], para, errado: [...new Set(p.slice(0, fim))].slice(0, 500) }];
   });
   if (!SERVER || !conta || !itens.length) return;
   const abrir = (erro?: string) => openSheet(() => <Perguntas itens={itens} salvo erro={erro} responder={(r) => void responder(r)} />);
@@ -78,11 +83,11 @@ export function perguntarAoSair(passos: Partial<Record<C.CampoCopiado, number[]>
     if (!sim.length) return;
     try {
       await esvaziarPerfil();
-      const x = await api<{ copiasCorrigidas: number; perfilTreino: Treino }>("PATCH", "/api/profile", {
+      const x = await api<{ copiasCorrigidas: number; perfilTreino: Treino; correcoes?: number }>("PATCH", "/api/profile", {
         data: Object.fromEntries(sim.map((i) => [C.CAMPO_DO_PERFIL[i.campo], i.para])),
         eraErro: r.eraErro, valorErrado: Object.fromEntries(sim.map((i) => [i.campo, i.errado])),
       });
-      const atualizou = await valerNoAparelho(conta, r.eraErro, x.perfilTreino);
+      const atualizou = await valerNoAparelho(conta, r.eraErro, x.perfilTreino, x.correcoes);
       toast(!atualizou ? "Salvo. A tela não atualizou: recarregue o app" : x.copiasCorrigidas ? "Registros antigos corrigidos" : "Não havia registro antigo para mudar");
     } catch (e) {
       abrir(e instanceof HttpError ? e.message : "Sem conexão: os registros antigos não mudaram.");

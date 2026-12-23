@@ -25,6 +25,8 @@ async function duasContas() {
   const a = await contaPorConvite(env, d.cookie, "Ana");
   const b = await contaPorConvite(env, d.cookie, "Bia");
   for (const c of [a, b]) {
+    // #630 contas em uso: com os Primeiros passos pendentes o histórico é rascunho
+    assert.equal((await call(env, "PATCH", "/api/account", { headers: { Cookie: c.cookie }, body: { onboarding: "concluido" } })).status, 200);
     assert.equal((await call(env, "PATCH", "/api/account/perfil", { headers: { Cookie: c.cookie }, body: { nascimento: "1980-01-15", alturaCm: 170, pesoKg: 90 } })).status, 200);
     // o histórico do perfil de treino: um peso legítimo antigo (68) e depois o digitado errado (90)
     for (const data of [{ weightKg: 68, heightCm: 170, age: IDADE_ERRADA }, { weightKg: 90, minutes: 45 }]) {
@@ -88,6 +90,7 @@ test("duas correções ao mesmo tempo não deixam cadastro e histórico divergen
     return batch(st);
   };
   const r = await corrigir(env, a.cookie, { pesoKg: 72, eraErro: ["peso"] });
+  assert.ok(outra, "a outra correção precisa ter entrado no meio desta"); // #630
   assert.ok(r.status === 200 || r.status === 409, r.text);
   const fim = cadastroDe(env, uidA).peso_kg;
   assert.deepEqual([perfil(env, uidA).weightKg, pesos(env, uidA).at(-1)], [fim, fim], `resposta ${r.status}`);

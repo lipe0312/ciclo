@@ -7,7 +7,7 @@
 // `contaNova` (abertura no caminho) = Primeiros passos ainda pendentes na conta (S.onboarding ≠ "concluido"): quem já pulou e volta por
 // "Montar meu primeiro treino" ou pelo Perfil não vê o acolhimento de novo.
 import { useEffect, useState, useRef } from "preact/hooks";
-import { C, S, calc, commit, rascunhoPP, today } from "../../lib/store/index.ts";
+import { C, S, calc, commit, mesclarRascunho, perfilSync, rascunhoPP, today } from "../../lib/store/index.ts";
 import { computePlan, profileChanged } from "../../lib/store/regras.ts";
 import { HttpError, SERVER, api, queue, send } from "../../lib/api/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
@@ -58,6 +58,24 @@ const MSG_GENERICA = "Não deu para salvar agora. Tente de novo.";
 /** Mensagem para a pessoa: a do servidor só quando ele já manda texto humano (perfil_invalido); nunca o texto técnico. */
 export const mensagemErro = (e: unknown) => (e instanceof HttpError && (e.data as { code?: string } | null)?.code === "perfil_invalido" ? e.message : MSG_GENERICA);
 
+/** #630 Conta que já concluiu e voltou aos dados básicos: por onde peso, altura e idade passaram, do salvo ao que foi enviado. */
+const visita: Partial<Record<C.CampoCopiado, number[]>> = {};
+function useEraErro() {
+  const [ligado] = useState(() => {
+    if (!SERVER || S.onboarding !== "concluido") return false; // pendente: a resposta é rascunho e o servidor já a substitui
+    for (const k of Object.values(C.CAMPO_DO_PERFIL)) { const v = S.profile[k]; visita[k] ??= typeof v === "number" ? [v] : []; }
+    return true;
+  });
+  useEffect(() => () => {
+    if (!ligado) return;
+    if (pendente === "corpo") void salvarPasso("corpo"); // saiu antes do debounce
+    if (idadePendente.presa) return; // #565 a pergunta da idade vem antes: fica para a próxima saída
+    const passos = { ...visita };
+    for (const k of Object.values(C.CAMPO_DO_PERFIL)) delete visita[k];
+    void import("../../lib/era-erro/index.tsx").then((m) => m.perguntarAoSair(passos)).catch(() => {});
+  }, []);
+}
+
 /** Grava o passo agora (Continuar, Voltar, Pular). Não trava a navegação: o PATCH segue em segundo plano (ou na fila).
  *  #565 com a pergunta da idade aberta nada sai do aparelho: o passo espera (`idadePendente.passos`) e vai junto depois. */
 export function salvarPasso(passo: string): Promise<void> {
@@ -67,11 +85,14 @@ export function salvarPasso(passo: string): Promise<void> {
   const data = [...passos].reduce((a, p) => ({ ...a, ...C.patchDoPasso(p, S.profile) }), {} as Record<string, unknown>);
   if (presa) { if (Object.keys(data).length) rascunhoPP.gravar(data); return Promise.resolve(); }
   passos.clear();
-  if (!Object.keys(data).length || !SERVER) return Promise.resolve();
+  // #635 vai o rascunho inteiro: o que ficou sem enviar (pergunta da idade aberta e app recarregado) sai junto deste passo
+  const tudo = mesclarRascunho(rascunhoPP.ler(), data);
+  if (!Object.keys(tudo).length || !SERVER) return Promise.resolve();
   rascunhoPP.gravar(data);
   const enviado = JSON.stringify(rascunhoPP.ler());
+  for (const [k, v] of Object.entries(visita)) if (typeof tudo[k] === "number") v.push(tudo[k]);
   salvo = "salvando"; commit();
-  return send("PATCH", "/api/profile", { data }).then(() => {
+  return send("PATCH", "/api/profile", { data: tudo, correcoes: perfilSync.correcoes }).then(() => {
     const offline = queue.length > 0;
     if (!offline && JSON.stringify(rascunhoPP.ler()) === enviado) rascunhoPP.limpar(); // o servidor já tem tudo o que estava no aparelho
     salvo = offline ? "aparelho" : "salvo"; commit();
@@ -294,6 +315,7 @@ function completarConta(sex: string) {
   api("PATCH", "/api/account/perfil", { sexo: SEXO_CONTA[sex] }).catch(() => { if (S.account) S.account.sexo = null; });
 }
 function Corpo() {
+  useEraErro();
   const cad = C.perfilContaNova(S.account ?? {}, C.hojeCadastro(Date.now())) as Record<string, any>;
   const falta = (["sex", "age", "heightCm", "weightKg"] as const).filter((k) => cad[k] != null && S.profile[k] == null);
   const usar = () => { for (const k of falta) (S.profile as Record<string, any>)[k] = cad[k]; if (falta.includes("age")) idadePendente.presa = false; mudou("corpo"); };
@@ -373,7 +395,7 @@ async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) 
     if (SERVER) {
       clearTimeout(timer); pendente = null;
       const respostas = C.PASSOS_PP.reduce((a, id) => ({ ...a, ...C.patchDoPasso(id, S.profile) }), {} as Record<string, unknown>);
-      await api("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta } });
+      await api("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta }, correcoes: perfilSync.correcoes });
       for (const g of S.gyms.slice(0, 2)) await api("PUT", `/api/gyms/${encodeURIComponent(g.id)}`, { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
       await api("PUT", `/api/day-plan/${today}`, { plan, gymId: S.gyms.length ? S.ui.gymId : undefined, source: "core" }); // #79 sem academia: gymId null
       await api("PATCH", "/api/account", { onboarding: "concluido" });

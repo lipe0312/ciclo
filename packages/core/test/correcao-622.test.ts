@@ -92,8 +92,8 @@ test("a tela pergunta por campo que já tinha valor: trocar = erro?, apagar = ti
   assert.deepEqual(camposAPerguntar(salvo, { nome: "Bia" }), []);
 });
 
-test("#565 idade errada de menor em valorErrado é recusada no perfil de treino (não volta na prévia nem é gravada); data da conta segue", () => {
-  const perfil = (x: unknown) => lerPedidoDeCorrecao({ eraErro: ["nascimento"], valorErrado: { nascimento: x } }, "perfil").ok;
-  assert.deepEqual([perfil(16), perfil([30, 17]), perfil(18), perfil([30, 26])], [false, false, true, true]);
+test("#565/#635 idade de menor em valorErrado do perfil de treino é descartada (não volta nem se guarda); data da conta segue", () => {
+  const perfil = (x: unknown) => { const r = lerPedidoDeCorrecao({ eraErro: ["nascimento"], valorErrado: { nascimento: x } }, "perfil"); return r.ok ? r.pedido.errado.nascimento ?? [] : null; };
+  assert.deepEqual([perfil(16), perfil([30, 17]), perfil(18), perfil([30, 26]), perfil("16")], [[], [30], [18], [30, 26], null]);
   assert.equal(lerPedidoDeCorrecao({ eraErro: ["nascimento"], valorErrado: { nascimento: "2015-01-01" } }, "conta").ok, true);
 });

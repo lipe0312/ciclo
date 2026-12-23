@@ -171,10 +171,10 @@ export function enfileirar(method: string, path: string, body: unknown, conta = 
   queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
 }
 /** #622 Corrige o perfil que ainda espera na fila desta conta (o valor errado não volta quando o sinal voltar). */
-export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>) => void) {
+export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>, corpo: { correcoes?: number }) => void) {
   for (const q of queue) {
     const data = (q.body as { data?: Record<string, unknown> } | null)?.data;
-    if (data && escritaDePerfil(q.method, q.path) && contaNaFila(q) === conta) corrigir(data);
+    if (data && escritaDePerfil(q.method, q.path) && contaNaFila(q) === conta) corrigir(data, q.body as { correcoes?: number });
   }
   changed();
 }

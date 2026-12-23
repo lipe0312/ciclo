@@ -16,6 +16,8 @@ type ValoresDaConta = Partial<Pick<PerfilConta, "pesoKg" | "alturaCm" | "nascime
 /** O que a pessoa (ou a IA) pediu. `erro`: o valor antigo estava errado. `apagar`: tirar as cópias do campo apagado.
  *  `errado`: o valor errado informado (o primeiro) e, se a edição passou por outros antes de chegar no certo, eles também. */
 export interface PedidoErro { erro: CampoErro[]; apagar: CampoErro[]; errado: Partial<Record<CampoErro, (number | string)[]>> }
+/** Um toque do stepper por valor: do maior peso ao menor, de meio em meio quilo, cabe. */
+const MAX_CAMINHO = 500;
 export const SEM_CORRECAO: PedidoErro = { erro: [], apagar: [], errado: {} };
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -40,11 +42,12 @@ export function lerPedidoDeCorrecao(b: { eraErro?: unknown; apagarCopias?: unkno
       if (!campo) return { ok: false, erro: "valorErrado: só campos que estão em eraErro" };
       const xs = Array.isArray(v[k]) ? (v[k] as unknown[]) : [v[k]];
       const data = campo === "nascimento" && origem === "conta";
-      // #565 no perfil de treino o "nascimento" é a idade: de menor nunca foi gravada, então não se corrige, não volta nem se guarda
-      const min = campo === "nascimento" ? IDADE_MINIMA : -Infinity;
-      if (!xs.length || xs.length > 60 || !xs.every((x) => (data ? typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) : typeof x === "number" && Number.isFinite(x) && x >= min)))
+      if (!xs.length || xs.length > MAX_CAMINHO || !xs.every((x) => (data ? typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) : typeof x === "number" && Number.isFinite(x))))
         return { ok: false, erro: `valorErrado.${campo} inválido` };
-      errado[campo] = xs as (number | string)[];
+      // #565/#635 no perfil de treino o "nascimento" é a idade: a de menor (conta antiga pode ter no histórico) é aceita e descartada
+      // aqui, então não volta na resposta nem é guardada; o plano já a trata como erro
+      const fica = campo === "nascimento" && !data ? (xs as number[]).filter((x) => x >= IDADE_MINIMA) : (xs as (number | string)[]);
+      if (fica.length) errado[campo] = fica;
     }
   }
   return { ok: true, pedido: { erro, apagar, errado } };
@@ -77,11 +80,34 @@ export function correcoesDaConta(antes: ValoresDaConta, depois: PerfilConta, p: 
 
 /** PUT/PATCH /api/profile e MCP. `novo`: o perfil depois do patch (quem não muda é o valor certo atual). */
 export function correcoesDoPerfil(atual: Record<string, unknown> | null | undefined, novo: Record<string, unknown>, p: PedidoErro): Correcao[] {
-  return p.erro.flatMap((c) => {
-    const campo = CAMPO_DO_PERFIL[c], para = typeof novo[campo] === "number" ? (novo[campo] as number) : null, antes = atual?.[campo];
+  return p.erro.flatMap((c): Correcao[] => {
+    const campo = CAMPO_DO_PERFIL[c], antes = atual?.[campo];
+    let para = numero(novo[campo]);
     const de = (p.errado[c]?.[0] as number | undefined) ?? (typeof antes === "number" && antes !== para ? antes : undefined);
-    return de === undefined || de === para ? [] : [{ campo, de, passou: (p.errado[c]?.slice(1) ?? []) as number[], para }];
+    const passou = (p.errado[c]?.slice(1) ?? []) as number[];
+    if (campo !== "age") return de === undefined || de === para ? [] : [{ campo, de, passou, para }];
+    // #635 a idade sempre entra no plano (a de menor antiga é erro, com ou sem `de`); de menor nunca é gravada nem devolvida
+    if (deMenor(para)) para = null;
+    return [{ campo, ...(de === undefined || de === para || deMenor(de) ? {} : { de }), passou, para }];
   });
+}
+
+const numero = (v: unknown) => (typeof v === "number" ? v : null);
+const deMenor = (idade: number | null) => idade != null && idade < IDADE_MINIMA;
+const COPIADOS: readonly CampoCopiado[] = Object.values(CAMPO_DO_PERFIL);
+
+/** #630 Primeiros passos ainda pendentes: a resposta é rascunho (nada foi "verdade antes"). O valor de agora de peso, altura e idade
+ *  vale em todas as versões que já tinham o campo; sem o campo, ele sai delas. */
+export const correcoesDoRascunho = (novo: Record<string, unknown>): Correcao[] =>
+  COPIADOS.map((campo) => ({ campo, para: numero(novo[campo]), todas: true }));
+
+/** #630 `correcoes`: quantas correções a conta já teve. `visto`: quantas o aparelho conhecia ao montar a escrita (null: app antigo).
+ *  Quem não viu a última não mexe em peso, altura nem idade: fica o do servidor. O resto da escrita vale. */
+export function semValorAntigo(patch: unknown, atual: Record<string, unknown> | null | undefined, correcoes: number, visto: number | null): unknown {
+  if (!correcoes || (visto != null && visto >= correcoes) || obj(patch) !== patch) return patch;
+  const out: Record<string, unknown> = { ...obj(patch) };
+  for (const c of COPIADOS) { if (atual?.[c] != null) out[c] = atual[c]; else delete out[c]; }
+  return out;
 }
 
 /** Uma versão do perfil de treino no histórico (ordem cronológica), só com o que se corrige. `dia`: o de São Paulo. */
@@ -94,30 +120,32 @@ export interface PlanoCopias {
 }
 
 /** O trecho contíguo mais recente com o valor errado (LIMITE de propósito: o mesmo valor num trecho anterior pode ter sido real).
- *  `passagem` só vale na ponta nova do trecho (valores por onde a edição passou depois do errado). */
+ *  `passagem`: valores por onde a edição passou depois do errado; o trecho segue por eles e começa no errado mais antigo (passagem
+ *  anterior a ele pode ter sido real). */
 function trecho(n: number, errado: (i: number) => boolean, passagem: (i: number) => boolean): number[] {
   let i = n - 1;
   while (i >= 0 && !errado(i) && !passagem(i)) i--;
   const out: number[] = [];
-  while (i >= 0 && passagem(i) && !errado(i)) out.push(i--);
-  while (i >= 0 && errado(i)) out.push(i--);
-  return out;
+  let ate = 0;
+  while (i >= 0 && (errado(i) || passagem(i))) { if (errado(i)) ate = out.length + 1; out.push(i--); }
+  return ate ? out.slice(0, ate) : out;
 }
 
 export function planoDeCorrecao(linhas: readonly LinhaCopia[], atual: Omit<LinhaCopia, "id" | "dia"> | null, correcoes: readonly Correcao[], hoje: string): PlanoCopias {
   const plano: PlanoCopias = { linhas: [], atual: [], copias: 0 };
   for (const c of correcoes) {
     const valor = (i: number) => linhas[i]![c.campo] ?? null, agora = atual?.[c.campo] ?? null;
-    const grupos = new Map<number | null, number[]>();
+    const grupos = new Map<number | null, number[]>(), feitas = new Set<number>();
     const troca = (i: number, para: number | null) => {
-      if (para === valor(i)) return;
+      if (feitas.has(i) || para === valor(i)) return;
+      feitas.add(i);
       grupos.set(para, [...(grupos.get(para) ?? []), linhas[i]!.id]);
       plano.copias++;
     };
     let novoAtual: number | null | undefined;
     if (c.todas) {
-      linhas.forEach((_, i) => troca(i, null));
-      novoAtual = null;
+      linhas.forEach((_, i) => { if (valor(i) != null) troca(i, c.para); });
+      novoAtual = c.para;
     } else if (c.nascimento) {
       const { errado, certo } = c.nascimento;
       const idadeCerta = (dia: string) => (certo ? naFaixa("age", idade(certo, dia)) : null);
@@ -133,6 +161,12 @@ export function planoDeCorrecao(linhas: readonly LinhaCopia[], atual: Omit<Linha
       const t = trecho(linhas.length, (i) => valor(i) === c.de, (i) => passou.has(valor(i) as number));
       for (const i of t.reverse()) troca(i, c.para);
       if (agora != null && (agora === c.de || passou.has(agora))) novoAtual = c.para;
+    }
+    // #635 idade de menor antiga (conta que hoje é de adulto) é erro onde estiver, não só no trecho
+    if (c.campo === "age" && !c.todas) {
+      const certa = (dia: string) => (c.nascimento ? (c.nascimento.certo ? naFaixa("age", idade(c.nascimento.certo, dia)) : null) : c.para);
+      linhas.forEach((l, i) => { if (deMenor(valor(i))) troca(i, certa(l.dia)); });
+      if (deMenor(agora)) novoAtual = certa(hoje);
     }
     for (const [para, ids] of grupos) plano.linhas.push({ campo: c.campo, para, ids });
     if (novoAtual !== undefined && novoAtual !== agora) { plano.atual.push({ campo: c.campo, para: novoAtual }); plano.copias++; }

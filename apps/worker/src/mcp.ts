@@ -60,7 +60,9 @@ async function atualizarPerfil(a: Args, env: Env, uid: string, conexao?: string)
   if (!pedido.erro.length) return gravarPerfil(a, env, uid);
   const { correcoes, assinatura } = await previaDaCorrecaoDoPerfil(env, uid, a.perfil, META_CLAUDE, pedido);
   const copias = correcoes.reduce((n, c) => n + c.copias, 0);
-  const token = await criarPrevia(env, uid, "treino_corrigir", { so, args: a, assinatura } satisfies PayloadPerfil);
+  // #635 o que fica na prévia é o pedido já limpo: idade de menor informada como errada não é guardada
+  const args = { ...a, valorErrado: pedido.errado };
+  const token = await criarPrevia(env, uid, "treino_corrigir", { so, args, assinatura } satisfies PayloadPerfil);
   return {
     previa: true, token, expiraEmMin: 15, correcoes, copias,
     aviso: [copias ? "A troca nos registros antigos não pode ser desfeita." : SEM_COPIA, ...(pedido.erro.includes("nascimento") ? [CONFIRA_NASCIMENTO] : [])].join(" "),
