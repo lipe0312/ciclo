@@ -107,7 +107,7 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   if (!r.ok) {
     // #452 o mapa baixa só quando um pedido falha; se nem ele baixar, é falta de sinal
     const m = await import("../aviso/mapa.ts").catch(() => null);
-    throw new HttpError(m ? m.mensagem(r.status, data) : SEM_REDE, r.status, data);
+    throw new HttpError(m ? m.falha(r.status, data) : SEM_REDE, r.status, data);
   }
   // #166 o servidor tirou dado pessoal do texto livre (só total e tipos): aviso curto pelo mesmo canal do toast.
   // O filtro (core/pii) baixa só aqui ou na tela de exames, fora do JS inicial.

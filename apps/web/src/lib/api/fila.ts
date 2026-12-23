@@ -1,5 +1,7 @@
 import { api, contaNaFila, escritaDePerfil, HttpError, perfilDaConta } from "./index.ts";
 import type { Q } from "./index.ts";
+import { PURGA, filaSem, type Purga } from "./purga.ts";
+import { lsGet } from "../util.ts";
 
 // Drenagens com o mesmo escopo compartilham a promessa. Escopos diferentes aguardam para não repetir itens.
 let ultima: { conta?: string | null; tarefa: Promise<void> } | undefined;
@@ -13,7 +15,19 @@ export function limparFila(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
   return tarefa;
 }
 
+/** #619 Outra aba apagou uma categoria depois que esta abriu: a fila que esta tem na memória não pode trazer o dado de volta. */
+const aplicadas = new Set<number>();
+function aplicarPurgas(fila: Q[], mudou: () => void) {
+  for (const p of lsGet<Purga[]>(PURGA, [])) {
+    if (p.em <= performance.timeOrigin || aplicadas.has(p.em)) continue;
+    aplicadas.add(p.em);
+    fila.splice(0, fila.length, ...filaSem(fila, p.categoria, p.conta));
+    mudou();
+  }
+}
+
 async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: string | null) {
+  aplicarPurgas(fila, mudou);
   for (const item of [...fila]) {
     const perfil = escritaDePerfil(item.method, item.path);
     const conta = contaNaFila(item);

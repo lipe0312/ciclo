@@ -2321,13 +2321,59 @@ async function conta(c) {
     await c.ev("[...document.querySelectorAll('.tm-op')].find((b) => b.getAttribute('aria-pressed') === 'false').click()");
     ok(await c.esperar(`document.documentElement.getAttribute('data-tema') !== ${JSON.stringify(antes)}`, 5000), "o tema não mudou");
   }, c);
-  await passo("Privacidade e dados: o export da conta baixa o arquivo (200, JSON) e o apagar pede 2 toques", async () => {
+  await passo("Seus dados: o export baixa o arquivo (200, JSON); O que o app guarda e Quem recebe abrem, com voltar", async () => {
     await c.abrir(`${BASE}/#conta/dados`);
     ok(await c.esperar("!!document.querySelector('a[download][href^=\"/api/account/export\"]')", 10000), "sem o link de exportar");
     igual(await c.ev("fetch(document.querySelector('a[download]').getAttribute('href')).then((r) => r.status + ' ' + r.headers.get('content-type').split(';')[0])"), "200 application/json", "o export não veio como JSON");
+    await c.clicar("O que o app guarda de mim");
+    ok(await c.esperar("location.hash === '#conta/dados/guarda' && document.body.innerText.includes('Exames')", 10000), "a lista por categoria não abriu");
+    await c.ev("location.hash = '#conta/dados/recebe'");
+    ok(await c.esperar("document.body.innerText.includes('Cloudflare') && document.body.innerText.includes('Só quando você usa')", 10000), "sem 'Quem recebe'");
+    await c.ev("document.querySelector('.voltar').click()");
+    ok(await c.esperar("location.hash === '#conta/dados'", 4000), `o voltar levou a ${await c.hash()}`);
+  }, c);
+  await passo("#619 apagar só os exames: consequência antes, palavra digitada, o treino fica e o pedido sai comprovado", async () => {
+    const hoje = await c.ev(HOJE_JS);
+    igual(await c.ev(`Promise.all([fetch('/api/exames', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label: 'Exame fictício', text: 'Glicose 92 mg/dL' }) }),
+      fetch('/api/cardio', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ date: '${hoje}', type: 'Running_Treadmill', minutes: 20, intensity: 'zona2' }) })]).then((r) => r.map((x) => x.status))`), [201, 201], "não semeou");
+    await c.abrir(`${BASE}/#conta/dados/apagar/exames`);
+    ok(await c.esperar("document.body.innerText.includes('Hoje: 1 registro')", 10000), `sem a contagem: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 200)}`);
+    const t = await c.texto();
+    ok(t.includes("O que sai") && t.includes("Não tem volta") && t.includes("Exportar meus dados"), "consequência incompleta antes de confirmar");
+    await escrever(c, "#ap-cat-palavra", "apagar");
+    await c.clicar("Apagar Exames");
+    ok(await c.esperar("location.hash === '#conta/dados/pedidos' && /comprovad|apagado e conferido/i.test(document.querySelector('#app')?.innerText ?? '')", 15000), `pedido: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
+    const d = await c.ev("fetch('/api/titular/dados').then((r) => r.json()).then((j) => j.categorias)");
+    igual(d.exames.registros, 0, "sobrou exame");
+    ok(d.treinos.registros >= 1, "o cardio foi junto");
+  }, c);
+  const sem423 = () => { for (let i = c.consola.length - 1; i >= 0; i--) if (c.consola[i].nivel === "http" && c.consola[i].texto.startsWith("423 ")) c.consola.splice(i, 1); };
+  await passo("#619 apagar a conta: aviso dos 7 dias, palavra digitada e comprovante com código, data e como desfazer", async () => {
+    await c.abrir(`${BASE}/#conta/dados`);
+    ok(await c.esperar("!!document.querySelector('#ct-ap-conta')", 10000), "sem o cartão de apagar");
     await c.clicar("Apagar minha conta");
-    ok(await c.esperar("document.body.innerText.includes('Toque de novo para apagar tudo')", 3000), "o 1º toque não armou");
-    ok(await c.ev("!!document.querySelector('.botao.perigo.armado')"), "o botão não ficou armado");
+    ok(await c.esperar("document.body.innerText.includes('7 dias') && !!document.querySelector('#ap-conta-palavra')", 3000), "sem o aviso");
+    await escrever(c, "#ap-conta-palavra", "apagar");
+    await c.clicar("Confirmar e apagar a conta");
+    ok(await c.esperar("!!document.querySelector('.ti-comprovante .ti-codigo code')", 10000), `sem o comprovante: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
+    const cp = await c.ev("document.querySelector('.ti-comprovante').innerText");
+    const codigo = await c.ev("document.querySelector('.ti-codigo code').textContent");
+    ok(codigo.replace(/\W/g, "").length === 32 && /apagada em \d{2}\/\d{2} às \d{2}:\d{2}/.test(cp) && cp.includes("Como desfazer"), `comprovante incompleto: ${cp.replace(/\s+/g, " ").slice(0, 300)}`);
+    sem423();
+    await c.clicar("Ir para o login", ".ti-comprovante");
+    ok(await c.esperar("!document.querySelector('.ti-comprovante')", 8000), "não saiu do comprovante");
+    await sleep(800); sem423();
+  }, c);
+  await passo("#619 desfazer: faixa fixa na conta em exclusão, Meus pedidos desfaz e a conta volta", async () => {
+    await c.abrir(`${BASE}/#conta/dados/pedidos`); await c.recarregar();
+    ok(await c.esperar("[...document.querySelectorAll('#app button')].some((b) => b.textContent.includes('Desfazer: manter minha conta'))", 12000), `pedidos: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
+    ok(await c.esperar("!!document.querySelector('.faixas a[href=\"#conta/dados/pedidos\"]')", 8000), "sem a faixa com Desfazer");
+    await c.clicar("Desfazer: manter minha conta");
+    ok(await c.esperar("document.body.innerText.includes('Pedido desfeito') && !!document.querySelector('.ti-codigo code')", 10000), `desfazer: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
+    ok(!(await c.ev("fetch('/api/account').then((r) => r.json()).then((j) => !!j.carenciaAte)")), "a conta segue em exclusão");
+    sem423();
+    await c.clicar("Voltar ao app");
+    ok(await c.esperar("location.hash === '#hoje' && !document.querySelector('.faixas a[href=\"#conta/dados/pedidos\"]')", 10000), "não voltou ao app");
   }, c);
   await passo("#378 Privacidade lista os consentimentos; com os textos em rascunho, Medição diz que não está ligada e nada é enviado", async () => {
     // grava todo pedido de medição que a página fizer, desde o carregamento

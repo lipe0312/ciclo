@@ -31,6 +31,8 @@ const Aparencia = telaLenta<{ conta?: string }>(() => import("./aparencia.tsx").
 // #378 Meus consentimentos e Medição e cookies, em arquivos próprios (só quem abre baixa)
 const Privacidade = telaLenta<{ dona?: boolean }>(() => import("./consentimentos.tsx").then((m) => ({ default: m.MeusConsentimentos })));
 const Medicao = telaLenta<{ dona?: boolean }>(() => import("./medicao.tsx").then((m) => ({ default: m.Medicao })));
+// #619 o que o app guarda, quem recebe, apagar categoria e Meus pedidos (#conta/dados/…)
+const Titular = telaLenta<{ parte: string; categoria?: string; admin?: boolean }>(() => import("./titular.tsx").then((m) => ({ default: m.Titular })));
 
 // #234 dono = só a conta de administração; treino = só a conta de treino (a de administração não tem perfil de treino nem IA)
 // #432 grupo = o cartão da lista. #558 (D-06): grupos Você, IA, Acesso e Dados; Privacidade e Seus dados viram duas linhas
@@ -92,6 +94,7 @@ export default function Conta({ route }: { route: Route }) {
     : ativo === "uso" ? <Sub titulo="Uso e conformidade" sub="Só números da turma: ninguém aparece."><Uso /></Sub>
     : ativo === "privacidade" ? <Sub titulo="Privacidade" sub="O que você autorizou e os seus direitos pela LGPD."><Privacidade dona={dona} /></Sub>
     : ativo === "medicao" ? <Sub titulo="Medição e cookies" sub="O que o app conta sobre o uso, em linguagem simples."><Medicao dona={dona} /></Sub>
+    : ativo === "dados" && route.parts[1] ? <Titular parte={route.parts[1]} categoria={route.parts[2]} admin={dona} />
     : ativo === "dados" ? <Sub titulo="Seus dados" sub="Baixar ou apagar tudo o que o app guarda sobre você."><DadosDaConta dona={dona} /></Sub>
     : <Sub titulo="Aparência" sub="Vale em todos os aparelhos desta conta."><Aparencia conta={acc?.id} /></Sub>;
   const grupos = [...new Set(visiveis.map((i) => i.grupo))];

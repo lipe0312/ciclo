@@ -42,6 +42,15 @@ export function mensagem(status: number, data: unknown): string {
   return d?.msg_humana === true && typeof e === "string" && e.length >= 3 && e.length <= 200 ? e.charAt(0).toUpperCase() + e.slice(1) : textoDoStatus(status);
 }
 
+/** Já veio um 423 de conta em exclusão: quem carregar depois do aviso (lib/ambiente.ts) confere aqui. */
+export let emCarencia = false;
+/** O que o `api()` chama num pedido que voltou com erro: a frase de `mensagem` e, na conta marcada para ser apagada (#619), a faixa
+ *  fixa com Desfazer (quem desenha é lib/ambiente.ts, fora do JS inicial). */
+export function falha(status: number, data: unknown): string {
+  if (status === 423 && (data as { code?: unknown } | null)?.code === "conta_em_carencia") { emCarencia = true; dispatchEvent?.(new Event("carencia")); }
+  return mensagem(status, data);
+}
+
 /** O id de correlação ("código ABC123") que o Worker mandou num erro 5xx, ou "" (formato validado: nunca texto livre do servidor). */
 export const refDoErro = (e: unknown): string => {
   const r = (e as { data?: { ref?: unknown } } | null)?.data?.ref;

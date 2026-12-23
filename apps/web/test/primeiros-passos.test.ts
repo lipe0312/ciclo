@@ -489,7 +489,7 @@ test("#481 LGPD: o rascunho de saúde dos Primeiros passos (ciclo:pp-rascunho e 
   // os dois caminhos que saem da conta passam por limparNavegador
   const fonte = (f: string) => readFileSync(join(WEB, "src/screens/conta", f), "utf8");
   assert.match(fonte("comum.tsx"), /export async function sair\(\)[\s\S]*?limparNavegador\(\)/, "Sair não limpa o aparelho");
-  assert.match(fonte("dados.tsx"), /api\("DELETE", "\/api\/account"[\s\S]*?limparNavegador\(\)/, "Apagar conta não limpa o aparelho");
+  assert.match(fonte("apagar-conta.tsx"), /function limparTudo\(\)[\s\S]*?limparNavegador\(\)[\s\S]*?\/confirmar`[\s\S]*?limparTudo\(\);/, "Apagar conta não limpa o aparelho");
 });
 
 test("#570 Corpo: 'Prefiro não dizer' fica marcado, grava sex 'n' no passo e o Continuar segue", async () => {
