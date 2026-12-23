@@ -20,13 +20,13 @@ function Lugar({ tipo, nome, on }: { tipo: "casa" | "academia"; nome: string; on
   </li>;
 }
 
-export function CenaEmCasa({ lugares, equipamentos, onFim }: PropsCena & { lugares?: readonly string[]; equipamentos?: readonly string[] }) {
+export function CenaEmCasa({ lugares, equipamentos, onFim, onFrase, onRever }: PropsCena & { lugares?: readonly string[]; equipamentos?: readonly string[] }) {
   const d = dadosLugar(lugares, equipamentos);
   const onde = d.casa ? "em casa" : "na academia";
   const lista = d.mais ? d.itens.join(", ") : juntar(d.itens);
   const com = !d.casa ? "com os aparelhos de lá" : !d.itens.length ? "só com o peso do corpo" : `com ${lista.toLowerCase()}${d.mais ? ` e mais ${d.mais}` : ""}`;
   const resultado = d.mudou ? `${d.antes.toLowerCase()} dá lugar a ${d.depois.toLowerCase()}` : `${d.depois.toLowerCase()} já serve`;
-  return <Cena id="em-casa" nome="do lugar de treino" onFim={onFim} frase={`${d.exemplo ? "Exemplo: treino" : "Treino"} ${onde}, ${com}: ${resultado}.`}>
+  return <Cena id="em-casa" nome="do lugar de treino" onFim={onFim} onFrase={onFrase} onRever={onRever} frase={`${d.exemplo ? "Exemplo: treino" : "Treino"} ${onde}, ${com}: ${resultado}.`}>
     <p class="kicker">{d.exemplo ? "Exemplo · onde você treina" : "Onde você treina"}</p>
     <div class="cn-grupo">
       <ul class="cn-lugares"><Lugar tipo="casa" nome="Casa" on={d.casa} /><Lugar tipo="academia" nome="Academia" on={d.academia} /></ul>

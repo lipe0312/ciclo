@@ -17,10 +17,18 @@ const CONTA = { id: "conta-ana", email: "ana.teste@exemplo.test", name: "Ana", s
 const nav = instalarNavegador("#primeiros-passos/0");
 type Chamada = { method: string; path: string; body: any };
 const chamadas: Chamada[] = [];
+/** Rede ruim de propósito: 500, sem sinal ou pedido que fica no ar até `soltar()`. */
+let falha: null | ((method: string, path: string) => "500" | "offline" | "presa" | null) = null, soltar: (como?: "500" | "offline" | "ok") => void = () => {};
 let estado: Record<string, unknown> = {};
 (globalThis as any).fetch = async (path: string, init: RequestInit = {}) => {
   const method = init.method ?? "GET", body = init.body ? JSON.parse(String(init.body)) : undefined;
   chamadas.push({ method, path, body });
+  const quebrada = falha?.(method, path);
+  if (quebrada === "offline") throw new TypeError("Failed to fetch");
+  if (quebrada === "presa") return new Promise<Response>((solta, rejeita) => {
+    soltar = (como = "500") => (como === "offline" ? rejeita(new TypeError("Failed to fetch")) : solta(Response.json(como === "ok" ? { ok: true } : { error: "x" }, { status: como === "ok" ? 200 : 500 })));
+  });
+  if (quebrada) return Response.json({ error: "x" }, { status: 500 });
   if (path.startsWith("/api/state")) return Response.json(estado);
   // a semana só existe depois que os Primeiros passos concluem (antes o servidor responde "sem_perfil")
   if (path.startsWith("/api/week")) return Response.json(chamadas.some((c) => c.method === "PATCH" && c.path === "/api/account")
@@ -40,12 +48,17 @@ before(async () => {
         export { default as Perfil } from "./src/screens/perfil/index.tsx";
         export { salvarLugar } from "./src/lib/lugares/index.ts";
         export { acessoMaisNoTopo } from "./src/nav.ts";
+        export { esquecerCenas } from "./src/screens/primeiros-passos/ritmo.tsx";
         export { S, C, rascunhoPP, loadServer, perfilSync } from "./src/lib/store/index.ts";
         export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
         export { HttpError, queue, send, flush } from "./src/lib/api/index.ts";
         export { garantirSemana, getVazio } from "./src/screens/semana/estado.ts";
         export { limparNavegador } from "./src/screens/conta/comum.tsx";
-        export { h, render } from "preact";`,
+        export { h, render } from "preact";
+        export { CENA_MS, LEITURA_MS } from "./src/lib/cenas/dados.ts";
+        export { closeSheet, isSheetOpen } from "./src/lib/folha/index.tsx";
+        export { Toast, dispensarToast } from "./src/lib/aviso/toast.tsx";
+        export { gerarTreinoComModal } from "./src/screens/treino/gerando.tsx";`,
       resolveDir: WEB, loader: "ts",
     },
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
@@ -57,7 +70,7 @@ before(async () => {
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 /** Espera a navegação assíncrona (salvar e depois ir). */
-async function esperarRota(h: string) { for (let i = 0; i < 100 && nav.loc.hash !== h; i++) await tick(); return nav.loc.hash; }
+async function esperarRota(h: string, ms = 500) { for (const fim = Date.now() + ms; Date.now() < fim && nav.loc.hash !== h;) await tick(); return nav.loc.hash; }
 /** Conta nova, sem nada respondido. */
 function contaNova() {
   M.S.profile = M.C.perfilVazio(); M.S.pains = []; M.S.gyms = []; M.S.account = { ...CONTA }; M.S.onboarding = "pendente";
@@ -394,8 +407,14 @@ test("Gerar semana: sem o mínimo, mostra a lista do que falta; com ele, gera se
   abrir("resumo");
   assert.match(texto(raiz), /Você disse, o app faz/);
   assert.match(texto(raiz), /Braços e ombros maiores.*3 dias, 60 min/);
-  await clicar("Gerar a minha semana");
-  assert.equal(await esperarRota("#hoje"), "#hoje");
+  // #655 dois toques seguidos: uma geração só; a tela de carregamento segura até as 6 etapas passarem
+  const primeiro = clicar("Gerar a minha semana"), segundo = clicar("Gerar a minha semana"); // antes de a tela redesenhar
+  await primeiro; await segundo;
+  for (let i = 0; i < 100 && !chamadas.some((c) => c.path.startsWith("/api/week")); i++) await tick();
+  await tick(); redesenhar();
+  assert.equal(nav.loc.hash, "#primeiros-passos/resumo", "a semana não aparece de vez"); assert.equal(M.S.onboarding, "pendente");
+  assert.equal(await esperarRota("#hoje", 15000), "#hoje");
+  assert.equal(M.S.onboarding, "concluido");
   const ordem = chamadas.map((c) => `${c.method} ${c.path.replace(/\d{4}-\d{2}-\d{2}/, "D")}`);
   assert.deepEqual(ordem, ["PATCH /api/profile", "PUT /api/gyms/acad1", "PUT /api/day-plan/D", "PATCH /api/account", "GET /api/week?date=D"]);
   assert.equal(M.getVazio(), null, "o Hoje não pode abrir vazio depois de gerar a semana (ficava com o 'sem semana' do boot)");
@@ -583,4 +602,363 @@ test("#570 Corpo: 'Prefiro não dizer' fica marcado, grava sex 'n' no passo e o 
   await clicar("Continuar"); await tick();
   assert.deepEqual(patches().at(-1), { sex: "n" });
   assert.equal(await esperarRota("#primeiros-passos/resumo"), "#primeiros-passos/resumo");
+});
+
+// ---------- #655/#656 reação, cenas entre perguntas e transição ----------
+const quadro = () => raiz.porClasse("pp-quadro")[0];
+const titulos = () => raiz.porClasse("pp-q").map((e) => texto(e));
+const cenaNaTela = () => raiz.todos().find((e) => e.getAttribute("data-cena"))?.getAttribute("data-cena") ?? null;
+const reacaoNaTela = () => raiz.porClasse("pp-reacao").map((e) => texto(e)).join(" ");
+/** Os efeitos do Preact (e o pacote das cenas) chegam depois de um quadro. */
+const assentar = async () => { await new Promise((r) => setTimeout(r, 120)); redesenhar(); await tick(); };
+const andar = async (rotulo: string) => { await clicar(rotulo); await assentar(); };
+function respondido() {
+  contaNova(); M.esquecerCenas();
+  Object.assign(M.S.profile.goal, M.C.goalDefaults("shape_v"));
+  Object.assign(M.S.profile, { level: 1, places: ["casa"], daysUsual: ["seg", "qua"], daysTarget: 2, minutes: 45, subPriorities: ["ombro_lat"] });
+}
+
+test("#655 a reação aparece ao marcar, na própria pergunta; antes não há nada, e a seguinte não repete a frase", async () => {
+  contaNova(); M.esquecerCenas(); Object.assign(M.S.profile.goal, M.C.goalDefaults("forca")); abrir("barreira"); await tick();
+  assert.equal(reacaoNaTela(), "", "sem resposta, silêncio");
+  const vaga = () => raiz.porClasse("pp-vaga")[0];
+  assert.equal(vaga().getAttribute("aria-live"), "polite", "a região existe antes do toque, para o leitor de tela anunciar");
+  await clicar("Falta de tempo", corpo());
+  const r = M.C.reacaoPP("barreira", M.S.profile);
+  for (const t of [r.acolhe, r.linha, r.apoio]) assert.ok(reacaoNaTela().includes(t), t);
+  assert.equal(raiz.porClasse("pp-cta")[0].porClasse("pp-reacao").length, 0, "no conteúdo, depois das opções: o rodapé fixo nunca cobre uma opção");
+  assert.equal(quadro().porClasse("pp-reacao").length, 1);
+  await andar("Continuar");
+  assert.equal(reacaoNaTela(), "", "pergunta nova sem resposta: sem reação");
+  assert.equal(texto(raiz.porClasse("pp-abre")[0]), M.C.retomadaPP("experiencia", M.S.profile));
+  assert.ok(!texto(raiz).includes(r.acolhe));
+});
+
+test("#655 resposta desmarcada: a reação sai na hora, sem vaga preenchida nem frase antiga", async () => {
+  for (const [passo, campo, valor] of [["barreira", "barreira", "tempo"], ["acompanhar", "acompanhar", ["sono"]]] as const) {
+    contaNova(); M.esquecerCenas(); (M.S.profile as any)[campo] = valor; abrir(passo); await tick();
+    const antes = reacaoNaTela(); assert.ok(antes, passo);
+    assert.equal(raiz.porClasse("pp-salvo").length, 0, "a reação ocupa o lugar do aviso de rascunho; o botão não se move");
+    (M.S.profile as any)[campo] = undefined; redesenhar(); await tick();
+    assert.equal(reacaoNaTela(), "", passo);
+    assert.equal(raiz.porClasse("pp-vaga")[0].childNodes.length, 0, "vaga vazia (o CSS a tira da grade)");
+    assert.ok(!texto(raiz).includes(antes));
+    assert.equal(raiz.porClasse("pp-salvo").length, 1);
+  }
+});
+
+const cartao = () => raiz.porClasse("pp-reacao")[0];
+const parada = () => cartao().className.split(" ").includes("parada");
+
+test("#655 várias escolhas: o cartão da reação é o mesmo a cada toque (não pisca); numa escolha só, resposta nova entra de novo", async () => {
+  for (const [passo, toques] of [["acompanhar", ["Comida", "Sono", "Água", "Comida", "Só o treino por enquanto"]], ["onde", ["Casa", "Academia", "Casa"]]] as const) {
+    contaNova(); M.esquecerCenas(); abrir(passo); await tick();
+    await clicar(toques[0], corpo());
+    const primeiro = cartao();
+    for (const t of toques.slice(1)) { await clicar(t, corpo()); assert.equal(cartao(), primeiro, `${passo}: ${t} remontou o cartão`); assert.ok(!parada()); }
+  }
+  contaNova(); M.esquecerCenas(); abrir("barreira"); await tick();
+  await clicar("Falta de tempo", corpo()); const antes = cartao();
+  await clicar("Manter a constância", corpo()); assert.notEqual(cartao(), antes, "outra resposta: entra de novo");
+});
+
+test("#655 voltar a uma pergunta já respondida mostra a reação parada; marcar outra coisa volta a animar", async () => {
+  contaNova(); M.esquecerCenas(); Object.assign(M.S.profile.goal, M.C.goalDefaults("constancia")); abrir("barreira"); await assentar();
+  await clicar("Falta de tempo", corpo()); assert.ok(!parada(), "acabou de marcar");
+  await andar("Continuar"); await andar("Voltar uma pergunta");
+  assert.ok(parada(), "já estava respondida");
+  await clicar("Manter a constância", corpo()); assert.ok(!parada());
+  await clicar("Falta de tempo", corpo()); assert.ok(!parada(), "marcar de novo a primeira também responde");
+  M.S.profile.acompanhar = ["sono"]; abrir("acompanhar"); await assentar();
+  assert.ok(parada()); await clicar("Comida", corpo()); assert.ok(parada(), "em várias escolhas o cartão segue o mesmo, sem reanimar");
+  const pp = readFileSync(join(WEB, "src", "screens", "primeiros-passos", "pp.css"), "utf8");
+  assert.match(pp, /\.pp-reacao:not\(\.parada\)/);
+});
+
+test("#655 dores e corpo: subtítulo, frase de dados de saúde e alerta de dor forte seguem; a reação não toma o lugar deles", async () => {
+  contaNova(); M.esquecerCenas(); abrir("dores"); await tick();
+  await clicar("Nenhuma dor", corpo());
+  assert.match(reacaoNaTela(), /sem dor/);
+  assert.ok(texto(raiz).includes(M.C.TEXTO_PASSOS_PP.dores.sub));
+  await clicar("Lombar", corpo()); await clicar("Forte", corpo());
+  assert.ok(texto(raiz).includes(M.C.AVISO_DOR_FORTE_PP));
+  assert.equal(reacaoNaTela(), "", "com dor forte só o alerta fala");
+  abrir("corpo"); await clicar("Masculino", corpo());
+  assert.ok(texto(raiz).includes(M.C.FRASE_CORPO_SAUDE)); assert.ok(texto(raiz).includes(M.C.TEXTO_PASSOS_PP.corpo.sub));
+  assert.equal(reacaoNaTela(), "");
+  M.S.pains = [];
+});
+
+test("#656 ida entra da direita, volta da esquerda, primeira abertura parada; o foco vai ao título a cada troca e nunca na primeira", async () => {
+  contaNova(); M.esquecerCenas();
+  const focados: string[] = [], original = No.prototype.focus;
+  No.prototype.focus = function (this: No) { if (this.localName === "h1") focados.push(texto(this)); };
+  try {
+    Object.assign(M.S.profile.goal, M.C.goalDefaults("constancia")); abrir("objetivo"); await assentar();
+    assert.equal(quadro().getAttribute("data-dir"), "nenhuma"); assert.deepEqual(focados, []);
+    const botaoAntes = raiz.porClasse("pp-cta")[0], topoAntes = raiz.porClasse("topo-passos")[0];
+    await andar("Continuar");
+    assert.equal(quadro().getAttribute("data-dir"), "ida");
+    assert.deepEqual(focados, [M.C.TEXTO_PASSOS_PP.barreira.title]);
+    assert.equal(raiz.porClasse("pp-cta")[0], botaoAntes, "o botão não remonta"); assert.equal(raiz.porClasse("topo-passos")[0], topoAntes, "nem o progresso");
+    await andar("Voltar uma pergunta");
+    assert.equal(quadro().getAttribute("data-dir"), "volta");
+    assert.equal(focados.at(-1), M.C.TEXTO_PASSOS_PP.objetivo.title);
+  } finally { No.prototype.focus = original; }
+});
+
+test("#656 toques rápidos em Continuar e Voltar chegam ao passo certo sem perder resposta", async () => {
+  contaNova(); M.esquecerCenas(); Object.assign(M.S.profile.goal, M.C.goalDefaults("constancia")); abrir("barreira"); await assentar();
+  await clicar("Falta de tempo", corpo());
+  const b = botao("Continuar"); b.click(); b.click(); await tick(); redesenhar();
+  assert.equal(nav.loc.hash, "#primeiros-passos/experiencia", "dois toques antes de redesenhar não pulam pergunta");
+  await clicar("Voltar uma pergunta"); await clicar("Continuar"); await clicar("Voltar uma pergunta");
+  assert.equal(nav.loc.hash, "#primeiros-passos/barreira");
+  assert.deepEqual(marcados(), ["Falta de tempo"]);
+});
+
+test("#655 cena depois de 'onde': no lugar da pergunta, com as respostas reais; um toque pula; Voltar nunca a traz de volta", async () => {
+  respondido(); abrir("onde"); await assentar();
+  await andar("Continuar");
+  assert.equal(nav.loc.hash, "#primeiros-passos/rotina");
+  assert.equal(cenaNaTela(), "em-casa");
+  assert.deepEqual(titulos(), [], "a pergunta só entra depois");
+  assert.ok(botao("Continuar"), "o Continuar fica no lugar");
+  assert.equal(raiz.porClasse("pp-trava").length, 0, "durante a cena não cobra a pergunta que ainda não apareceu");
+  await andar("Continuar");
+  assert.equal(nav.loc.hash, "#primeiros-passos/rotina", "o toque pula a cena, não a pergunta");
+  assert.equal(cenaNaTela(), null); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.rotina.title]);
+  await andar("Voltar uma pergunta");
+  assert.equal(nav.loc.hash, "#primeiros-passos/onde"); assert.equal(cenaNaTela(), null);
+  await andar("Continuar");
+  assert.equal(cenaNaTela(), null, "uma vez só"); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.rotina.title]);
+});
+
+test("#655 a semana toca depois da rotina e a de IA depois de 'além do treino'; Voltar no meio sai sem empurrar; foco depois dos músculos", async () => {
+  respondido(); abrir("rotina"); await assentar();
+  await andar("Continuar");
+  assert.equal(nav.loc.hash, "#primeiros-passos/acompanhar"); assert.equal(cenaNaTela(), "sua-semana");
+  await andar("Continuar");
+  assert.equal(cenaNaTela(), null, "uma cena só: depois dela vem a pergunta");
+  assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.acompanhar.title]);
+  await andar("Continuar");
+  assert.equal(nav.loc.hash, "#primeiros-passos/ia"); assert.equal(cenaNaTela(), "sua-ia");
+  await andar("Voltar uma pergunta");
+  assert.equal(nav.loc.hash, "#primeiros-passos/acompanhar"); assert.equal(cenaNaTela(), null);
+  await new Promise((r) => setTimeout(r, 400)); redesenhar();
+  assert.equal(nav.loc.hash, "#primeiros-passos/acompanhar", "a cena deixada para trás não empurra");
+  await andar("Continuar");
+  assert.equal(cenaNaTela(), null, "já apareceu"); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.ia.title]);
+  abrir("musculos"); await assentar(); await andar("Continuar");
+  assert.equal(cenaNaTela(), "seu-foco"); assert.match(texto(raiz), /ombro/i);
+  // recarregar no meio (a tela monta de novo): abre na pergunta, sem cena
+  abrir("dores"); await assentar();
+  assert.equal(cenaNaTela(), null); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.dores.title]);
+});
+
+test("#655 a cena termina e dá lugar à pergunta sozinha", async () => {
+  respondido(); abrir("onde"); await assentar();
+  await andar("Continuar"); assert.equal(cenaNaTela(), "em-casa");
+  await new Promise((r) => setTimeout(r, M.CENA_MS.alto + M.LEITURA_MS.alto + 300)); redesenhar(); await tick();
+  assert.equal(cenaNaTela(), null); assert.deepEqual(titulos(), [M.C.TEXTO_PASSOS_PP.rotina.title]);
+});
+
+test("#655 Resumo: só em casa e sem equipamento vê a linha honesta, com o link para contar o que tem", async () => {
+  respondido(); abrir("resumo"); await tick();
+  assert.ok(texto(raiz).includes(M.C.AVISO_PESO_DO_CORPO_PP));
+  assert.equal(botao(M.C.LINK_PESO_DO_CORPO_PP).getAttribute("href"), "#primeiros-passos/casa");
+  M.S.profile.equipamentos = ["halteres"]; abrir("resumo"); await tick();
+  assert.ok(!texto(raiz).includes(M.C.AVISO_PESO_DO_CORPO_PP));
+});
+
+test("#656 a tela não anima duas vezes; o movimento é só transform e opacity e some com reduzir movimento", () => {
+  const app = readFileSync(join(WEB, "src", "app.css"), "utf8"), pp = readFileSync(join(WEB, "src", "screens", "primeiros-passos", "pp.css"), "utf8");
+  assert.match(app, /\.view\.on\.view\[aria-label="primeiros-passos"\]\[data-dir\]\[data-par\]\{animation:esmaece/);
+  for (const [, corpoKf] of pp.matchAll(/@keyframes pp-(?:entra|sobe|some)\{((?:[^{}]*\{[^{}]*\})+)\}/g)) {
+    for (const [, decl] of corpoKf.matchAll(/\{([^{}]*)\}/g)) for (const d of decl.split(";").filter(Boolean)) assert.match(d, /^(opacity|transform):/, d);
+  }
+  const ritmo = pp.slice(pp.indexOf("/* ---- #656"));
+  const semMovimento = ritmo.slice(0, ritmo.indexOf("@media (prefers-reduced-motion:no-preference)"));
+  assert.doesNotMatch(semMovimento, /animation|transition/, "toda animação do ritmo só vale sem reduzir movimento");
+});
+
+// ---------- #655 a geração da semana: nova tentativa, outra geração em curso, folha fechada e leitura que falha ----------
+const HOJE = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+let avisos: No;
+/** Só o aviso aberto: o já fechado continua na árvore e enganaria a espera. */
+const aviso = () => (avisos ? avisos.porClasse("show").map((e) => texto(e)).join(" ") : "");
+async function montarAvisos() {
+  M.dispensarToast(); await tick();
+  if (!avisos) { avisos = document.createElement("div") as unknown as No; M.render(M.h(M.Toast, null), avisos as never); }
+}
+async function ate(cond: () => unknown, msg: string, ms = 15000) {
+  for (const fim = Date.now() + ms; Date.now() < fim; await tick()) if (cond()) return;
+  assert.fail(`${msg} (aviso: ${aviso()})`);
+}
+const tocarAviso = async (rotulo: string) => { botao(rotulo, avisos).click(); await tick(); redesenhar(); };
+const escritas = () => chamadas.filter((c) => c.method !== "GET" && !c.path.startsWith("/api/uso")).map((c) => `${c.method} ${c.path.replace(/\d{4}-\d{2}-\d{2}/, "D")}`);
+/** Rede ruim: o pedido fica no ar, a pessoa fecha a folha e só depois ele falha (o erro vai para o aviso). */
+const gerarEFalhar = async (presa: (method: string, path: string) => boolean, como: "500" | "offline" = "500") => {
+  respondido(); await montarAvisos(); abrir("resumo");
+  let foi = false;
+  falha = (m, path) => (!foi && presa(m, path) ? (foi = true, "presa") : null);
+  await clicar("Gerar a minha semana"); await ate(() => foi, "o pedido não saiu");
+  M.closeSheet(); await tick(); soltar(como);
+  await ate(() => /Tentar de novo/.test(aviso()), "sem o aviso com Tentar de novo");
+  falha = null; chamadas.length = 0;
+};
+
+test("#565 'Tentar de novo' passa pela trava de idade: com 15 digitado nada sai e a pessoa vai à pergunta", async () => {
+  await gerarEFalhar((_m, path) => path.startsWith("/api/day-plan"));
+  abrir("corpo");
+  const idade = corpo().todos().find((e) => e.attrs.id === "pp-age")!;
+  idade.value = "15"; idade.dispatch("input"); await tick(); redesenhar();
+  assert.equal(M.idadePendente.presa, true); chamadas.length = 0;
+  abrir("rotina");
+  await tocarAviso("Tentar de novo"); await new Promise((r) => setTimeout(r, 60)); redesenhar();
+  assert.deepEqual(escritas(), [], "nada vai ao servidor nem a conta é concluída");
+  assert.equal(M.S.onboarding, "pendente");
+  assert.equal(nav.loc.hash, "#primeiros-passos/corpo");
+  assert.match(aviso(), /Confirme a sua idade ou corrija para 18 ou mais\./);
+  assert.equal(M.isSheetOpen(), false);
+  M.idadePendente.presa = false; M.idadePendente.txt = "";
+});
+
+test("#565 idade de menor digitada com o envio no ar: a conta não é concluída", async () => {
+  respondido(); await montarAvisos(); abrir("resumo");
+  falha = (_m, path) => (path.startsWith("/api/day-plan") ? "presa" : null);
+  await clicar("Gerar a minha semana"); await ate(() => chamadas.some((c) => c.path.startsWith("/api/day-plan")), "o pedido não saiu");
+  M.closeSheet(); await tick(); falha = null; abrir("corpo");
+  const idade = corpo().todos().find((e) => e.attrs.id === "pp-age")!;
+  idade.value = "15"; idade.dispatch("input"); await tick(); redesenhar(); chamadas.length = 0;
+  // o motivo vem do envio barrado (com "Tentar de novo"), não de um aviso que sobrou na tela
+  soltar("ok"); await ate(() => /Confirme a sua idade[^]*Tentar de novo/.test(aviso()), "sem o motivo");
+  assert.deepEqual(escritas(), []); assert.equal(M.S.onboarding, "pendente");
+  M.idadePendente.presa = false; M.idadePendente.txt = "";
+});
+
+test("'Tentar de novo' valida de novo e calcula o treino com as respostas do momento", async () => {
+  await gerarEFalhar((_m, path) => path.startsWith("/api/day-plan"));
+  M.S.profile.daysUsual = []; abrir("corpo");
+  await tocarAviso("Tentar de novo"); await new Promise((r) => setTimeout(r, 60)); redesenhar();
+  assert.deepEqual(escritas(), []); assert.equal(nav.loc.hash, "#primeiros-passos/rotina", "leva à pergunta que falta");
+  assert.match(aviso(), /Falta responder: dias em que você treina/i);
+
+  await gerarEFalhar((_m, path) => path.startsWith("/api/day-plan"));
+  M.S.profile.minutes = 20;
+  await tocarAviso("Tentar de novo");
+  await ate(() => chamadas.some((c) => c.path.startsWith("/api/day-plan")), "sem o treino de hoje");
+  const plano = chamadas.find((c) => c.path.startsWith("/api/day-plan"))!.body.plan;
+  assert.ok(plano.setsTotal <= M.C.capDeSeries(20), `plano velho: ${plano.setsTotal} séries para 20 min`);
+  await ate(() => M.S.onboarding === "concluido", "não concluiu");
+});
+
+test("'Tentar de novo' de um aviso antigo, com outra semana já gerando: diz isso e não pede duas vezes", async () => {
+  await gerarEFalhar((_m, path) => path.startsWith("/api/day-plan"));
+  await ate(() => /Tentar de novo/.test(aviso()), "sem o aviso");
+  falha = (_m, path) => (path === "/api/profile" ? "presa" : null);
+  abrir("resumo"); await clicar("Gerar a minha semana"); await ate(() => chamadas.length, "a 2ª não começou");
+  M.closeSheet(); await tick();
+  await tocarAviso("Tentar de novo");
+  await ate(() => /Já estou gerando a sua semana\./.test(aviso()), "sem a explicação certa");
+  assert.doesNotMatch(aviso(), /Gerar treino/);
+  assert.equal(chamadas.filter((c) => c.path === "/api/profile").length, 1);
+  falha = null; soltar(); await new Promise((r) => setTimeout(r, 40)); M.closeSheet(); await tick();
+});
+
+test("com um 'Gerar treino' em curso, 'Gerar a minha semana' explica e não fica preso; e o inverso", async () => {
+  respondido(); await montarAvisos(); abrir("resumo");
+  let cancela = (_e: unknown) => {}, pedidos = 0;
+  const treino = { pedir: () => { pedidos++; return new Promise<{ week: unknown }>((_r, n) => { cancela = n; }); }, adotar: () => {}, pendente: () => {} };
+  await M.gerarTreinoComModal(HOJE(), treino); M.closeSheet(); await tick(); chamadas.length = 0;
+  await clicar("Gerar a minha semana"); await new Promise((r) => setTimeout(r, 60)); redesenhar();
+  assert.match(aviso(), /Ainda estou gerando o seu treino\. Quando terminar, toque em Gerar a minha semana\./);
+  assert.equal(botao("Gerar a minha semana").hasAttribute("disabled"), false);
+  assert.deepEqual(escritas(), []);
+  cancela(new Error("fim do teste")); await tick(); M.closeSheet(); await tick();
+
+  falha = (_m, path) => (path === "/api/profile" ? "presa" : null);
+  await clicar("Gerar a minha semana"); await ate(() => chamadas.length, "a semana não começou");
+  M.closeSheet(); await tick();
+  assert.equal(await M.gerarTreinoComModal(HOJE(), treino), false);
+  assert.equal(pedidos, 1, "o treino não começa por cima");
+  await ate(() => /Ainda estou gerando a sua semana\. Quando terminar, toque em Gerar treino\./.test(aviso()), "sem a explicação");
+  falha = null; soltar(); await new Promise((r) => setTimeout(r, 40)); M.closeSheet(); await tick();
+});
+
+test("fechou a folha: o botão do resumo reabre; fora do resumo, avisa 'Semana gerada' com 'Ver' sem puxar", async () => {
+  respondido(); await montarAvisos(); abrir("resumo");
+  await clicar("Gerar a minha semana"); await ate(() => M.isSheetOpen(), "sem a folha");
+  M.closeSheet(); await tick(); redesenhar();
+  assert.equal(M.isSheetOpen(), false);
+  assert.equal(botao("Gerando…").hasAttribute("disabled"), false);
+  await clicar("Gerando…"); assert.equal(M.isSheetOpen(), true, "reabre a mesma geração");
+  M.closeSheet(); await tick(); abrir("corpo"); chamadas.length = 0;
+  await ate(() => M.S.onboarding === "concluido", "não concluiu");
+  redesenhar();
+  assert.equal(nav.loc.hash, "#primeiros-passos/corpo", "quem saiu do resumo não é puxado");
+  await ate(() => /Semana gerada.*Ver/.test(aviso()), "sem o aviso com Ver");
+  await tocarAviso("Ver");
+  assert.equal(await esperarRota("#hoje"), "#hoje");
+});
+
+test("Pular com a semana sendo gerada (mesmo voltando de outra tela) espera e não grava 'pulado' por cima", async () => {
+  respondido(); await montarAvisos(); abrir("resumo");
+  falha = (_m, path) => (path.startsWith("/api/day-plan") ? "presa" : null);
+  await clicar("Gerar a minha semana"); await ate(() => chamadas.some((c) => c.path.startsWith("/api/day-plan")), "o pedido não saiu");
+  M.closeSheet(); await tick(); abrir("dores"); chamadas.length = 0;
+  await clicar("Pular por agora"); await tick();
+  assert.deepEqual(escritas(), []); assert.equal(nav.loc.hash, "#primeiros-passos/dores");
+  await ate(() => /Ainda estou gerando a sua semana\./.test(aviso()), "sem a explicação");
+  falha = null; soltar("ok"); await ate(() => M.S.onboarding === "concluido", "não concluiu");
+  assert.equal(M.S.profile.meta.checkup, "feito");
+});
+
+test("Pular com a semana já salva (só a leitura falhou) vai para o Hoje sem marcar 'pulado'", async () => {
+  await gerarEFalhar((m, path) => m === "GET" && path.startsWith("/api/week"), "500");
+  abrir("resumo"); chamadas.length = 0;
+  await clicar("Pular por agora");
+  assert.equal(await esperarRota("#hoje"), "#hoje");
+  assert.deepEqual(escritas(), []); assert.equal(M.S.onboarding, "concluido"); assert.equal(M.S.profile.meta.checkup, "feito");
+});
+
+test("conta concluída e só a leitura falhou: diz que a semana foi salva; tentar de novo só lê", async () => {
+  for (const [quebra, resto] of [["500", "Tente de novo."], ["offline", "Sem conexão. Confira o sinal e tente de novo."]] as const) {
+    await gerarEFalhar((m, path) => m === "GET" && path.startsWith("/api/week"), quebra);
+    assert.ok(aviso().includes(`A semana foi salva e falta carregar. ${resto}`), aviso());
+    assert.doesNotMatch(aviso(), /Não deu para gerar/);
+    await tocarAviso("Tentar de novo");
+    await ate(() => M.S.onboarding === "concluido", "não carregou");
+    assert.deepEqual(escritas(), [], "só leu a semana");
+    assert.ok(chamadas.some((c) => c.path.startsWith("/api/week")));
+    assert.equal(await esperarRota("#hoje"), "#hoje"); await tick();
+  }
+});
+
+test("#655 leitor de tela: a cena é anunciada ao entrar, numa região que já existia, e some do anúncio ao sair", async () => {
+  respondido(); abrir("rotina"); await assentar();
+  const regiao = () => raiz.porClasse("pp-anuncio")[0];
+  assert.equal(regiao().getAttribute("aria-live"), "polite"); assert.equal(texto(regiao()), "");
+  const antes = regiao();
+  await andar("Continuar");
+  assert.equal(regiao(), antes, "a mesma região (senão o anúncio se perde)");
+  assert.match(texto(regiao()), /^Sua semana com 2 treinos de 45 min.*até cerca de 15 séries/);
+  await andar("Continuar");
+  assert.equal(cenaNaTela(), null); assert.equal(texto(regiao()), "");
+});
+
+test("#655 'Ver de novo' repete a cena inteira: não avança, e só segue quando a repetição termina", async () => {
+  respondido(); abrir("onde"); await assentar();
+  await andar("Continuar"); assert.equal(cenaNaTela(), "em-casa");
+  const estadoDaCena = () => raiz.todos().find((e) => e.getAttribute("data-cena"))?.getAttribute("data-estado");
+  const esperar = async (ms: number) => { await new Promise((r) => setTimeout(r, ms)); redesenhar(); };
+  await esperar(M.CENA_MS.alto + 200); assert.equal(estadoDaCena(), "final");
+  // o toque no botão chega também ao invólucro (o DOM de teste não borbulha: dispara os dois, na ordem do navegador)
+  const involucro = raiz.porClasse("pp-cena")[0];
+  botao("Ver de novo a cena do lugar de treino").click(); involucro.dispatch("click");
+  await esperar(M.LEITURA_MS.alto + 300);
+  assert.equal(cenaNaTela(), "em-casa", "o tempo de leitura da 1ª vez não empurra a repetição");
+  assert.equal(estadoDaCena(), "tocando");
+  await esperar(M.CENA_MS.alto + M.LEITURA_MS.alto);
+  assert.equal(cenaNaTela(), null, "terminou a repetição: segue");
 });

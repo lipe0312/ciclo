@@ -10,7 +10,7 @@ import { build } from "esbuild";
 import * as C from "@ciclo/core";
 import { TEMAS, VIDRO_ALFA, dicaCores, medirContraste, sobre, tomVidro } from "../../../packages/core/src/temas.ts";
 import { instalarNavegador, No, texto } from "./mini-dom.ts";
-import { CENA_MS, RITMO_ECO, TEMPO, dadosFoco, dadosLugar, dadosSemana, juntar } from "../src/lib/cenas/dados.ts";
+import { CENA_MS, RITMO_ECO, RITMO_PECA, TEMPO, dadosFoco, dadosLugar, dadosSemana, juntar } from "../src/lib/cenas/dados.ts";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const css = readFileSync(join(SRC, "lib", "cenas", "cenas.css"), "utf8");
@@ -187,7 +187,7 @@ test("Sua IA: é exemplo com a IA conectada, e o cartão de 60 min entra depois 
   assert.equal(titulo(c.raiz), "Exemplo: com a sua IA conectada");
   assert.match(texto(c.raiz), /Treino de exemplo/);
   assert.doesNotMatch(texto(c.raiz) + c.palco().attrs["aria-label"], /Treino de hoje|treino de hoje/);
-  assert.ok(TEMPO.ia.cartao >= 350 && TEMPO.ia.cartao <= 500);
+  assert.ok(TEMPO.ia.cartao >= 525 && TEMPO.ia.cartao <= 750);
   assert.ok(TEMPO.ia.cartao > TEMPO.ia.eu && TEMPO.ia.cartao < TEMPO.ia.digitando);
   c.fecha();
 });
@@ -212,7 +212,7 @@ test("Econômico usa a versão curta", async () => {
   } finally { mock.timers.reset(); }
 });
 
-test("a linha do tempo cabe: nenhuma peça termina depois do fim e nenhuma cena passa de 2,5 s", () => {
+test("a linha do tempo cabe: nenhuma peça termina depois do fim e nenhuma cena passa de 3,6 s", () => {
   const molas = readFileSync(join(SRC, "lib", "onda", "molas.css"), "utf8");
   const [alto, eco] = [...molas.matchAll(/--t-press:(\d+)ms/g)].map((m) => Number(m[1]));
   const maior = Math.max(...Object.values(TEMPO).flatMap((t) => Object.values(t)));
@@ -220,9 +220,9 @@ test("a linha do tempo cabe: nenhuma peça termina depois do fim e nenhuma cena 
   const semana = TEMPO.semana.blocos + 6 * TEMPO.semana.porColuna + 11 * TEMPO.semana.porBloco;
   const foco = TEMPO.foco.primeiro + (C.MAX_PRIORITIES - 1) * TEMPO.foco.porGrupo;
   const ultimo = Math.max(maior, semana, foco);
-  assert.ok(CENA_MS.alto <= 2500 && CENA_MS.eco < CENA_MS.alto);
-  assert.ok(ultimo + alto <= CENA_MS.alto, `${ultimo} + ${alto} passa de ${CENA_MS.alto}`);
-  assert.ok(ultimo * RITMO_ECO + eco <= CENA_MS.eco);
+  assert.ok(CENA_MS.alto <= 3600 && CENA_MS.eco < CENA_MS.alto);
+  assert.ok(ultimo + alto * RITMO_PECA <= CENA_MS.alto, `${ultimo} + ${alto * RITMO_PECA} passa de ${CENA_MS.alto}`);
+  assert.ok(ultimo * RITMO_ECO + eco * RITMO_PECA <= CENA_MS.eco);
   assert.ok(css.includes(`--cn-ritmo:${String(RITMO_ECO).replace(/^0/, "")}`), "o CSS usa o mesmo ritmo do Econômico");
 });
 
@@ -256,7 +256,7 @@ test("semana: cada pilha sobe na própria coluna e o resumo vem cedo", () => {
   const [, quadro] = css.match(/@keyframes cn-empilha\{from\{([^}]*)\}\}/)!;
   assert.match(quadro, /translateY\(/);
   assert.doesNotMatch(css, /--dx|translateX|translate\(/);
-  assert.ok(TEMPO.semana.resumo >= 1100 && TEMPO.semana.resumo <= 1300);
+  assert.ok(TEMPO.semana.resumo >= 1650 && TEMPO.semana.resumo <= 1950);
 });
 
 test("semana: ordena os dias, ignora o que não é dia e cai no exemplo quando falta", () => {
@@ -315,10 +315,16 @@ test("foco: a ordem das respostas, a do objetivo ou o exemplo", () => {
   assert.equal(juntar(["a", "b", "c"]), "a, b e c");
 });
 
-test("cenas fora do JS inicial: nenhuma tela importa lib/cenas ainda (entram nos Primeiros passos, #655)", () => {
+test("cenas fora do JS inicial: só os Primeiros passos (sob demanda) usam lib/cenas", () => {
   const arquivos = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.startsWith(join("lib", "cenas")));
   const quem = arquivos.filter((f) => /from\s+"[^"]*\/cenas\/|import\("[^"]*\/cenas\//.test(readFileSync(join(SRC, f), "utf8")));
-  assert.deepEqual(quem, []);
+  assert.deepEqual(quem.sort(), [join("screens", "primeiros-passos", "ritmo.tsx")]);
+  const ritmo = readFileSync(join(SRC, "screens", "primeiros-passos", "ritmo.tsx"), "utf8");
+  assert.doesNotMatch(ritmo, /^import\s+(?!type)[^;]*"[^"]*\/cenas\//m, "import estático puxaria as cenas junto com a tela");
+  assert.match(ritmo, /import\("\.\.\/\.\.\/lib\/cenas\/index\.ts"\)/);
+  const inicial = readFileSync(join(SRC, "app.tsx"), "utf8");
+  assert.match(inicial, /telaLenta<P>\(\(\) => import\("\.\/screens\/catalogo\/index\.tsx"\)\)/);
+  assert.match(inicial, /telaLenta<P>\(\(\) => import\("\.\/screens\/primeiros-passos\/index\.tsx"\)\)/);
 });
 
 test("#662 catálogo só em localhost: endereço publicado não abre, nem com ?demo", () => {
@@ -326,4 +332,11 @@ test("#662 catálogo só em localhost: endereço publicado não abre, nem com ?d
   assert.equal(regra.length, 1);
   assert.match(regra[0], /^\s*\.\.\.\(ehLocalhost\(location\.hostname\) \? \{ catalogo: Catalogo \} : \{\}\),$/);
   assert.match(app, /telaLenta<P>\(\(\) => import\("\.\/screens\/catalogo\/index\.tsx"\)\)/, "segue fora do JS inicial");
+});
+
+test("semana: diz 'até cerca de N séries' (teto, não promessa), na tela e no texto alternativo", () => {
+  const c = monta("CenaSuaSemana", { dias: ["seg", "qua"], minutos: 60 });
+  assert.match(texto(c.raiz), /Até cerca de 20 séries por treino/);
+  assert.match(c.palco().attrs["aria-label"], /com até cerca de 20 séries em cada treino\./);
+  c.fecha();
 });

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { instalarNavegador, texto } from "./mini-dom.ts";
+import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
 instalarNavegador("#hoje");
 let M: any;
@@ -129,4 +129,33 @@ test("as 2 variações do elemento central existem e a simples (reduzir moviment
   // só transform/opacity: os keyframes não mexem em tamanho, posição ou filtro
   for (const k of c.matchAll(/@keyframes [\w-]+\{([\s\S]*?\}\s*)\}?(?=\n|$)/g)) assert.ok(!/\b(width|height|top|left|right|bottom|margin|padding|filter|backdrop-filter|stroke-dashoffset)\s*:/.test(k[0]), k[0]);
   assert.ok(!/backdrop-filter/.test(c), "vidro só na camada de controle (a folha), nunca no elemento central");
+});
+
+test("#655 barrada: a nova tentativa nem chega a pedir; fecha a folha, avisa o motivo e leva à pergunta", async () => {
+  let n = 0, idas = 0, barra = false;
+  const t = montar(() => { n++; return Promise.reject(new Error("rede")); });
+  const g = M.criarGeracao({ pedir: () => { n++; return Promise.reject(new Error("rede")); }, adotar: () => {}, pendente: () => {}, cascata: () => {},
+    impedimento: () => (barra ? { motivo: "Falta responder: objetivo.", ir: () => { idas++; } } : null) },
+    { abrir: () => t.log.push("abrir"), fechar: () => t.log.push("fechar"), mudou: () => {}, toast: (x: string, o: any) => t.toasts.push({ t: x, o }), ver: () => {} });
+  g.iniciar(); await tick();
+  assert.equal(n, 1);
+  barra = true; t.log.length = 0; g.fecharFolha(); g.tentarDeNovo(); await tick();
+  assert.equal(n, 1, "não pediu"); assert.equal(idas, 1);
+  assert.deepEqual(t.log, [], "a folha nem abre");
+  assert.equal(t.toasts.at(-1).t, "Falta responder: objetivo.");
+  assert.equal(g.estado.fase, "erro");
+});
+
+test("#655 títulos próprios e título do erro: a folha do Treino não muda", () => {
+  assert.equal(M.normalizarEtapas([], { historico: "Vendo sua experiência" })[1].titulo, "Vendo sua experiência");
+  assert.equal(M.normalizarEtapas([])[1].titulo, "Observando o que você já treina");
+  const r = instalarNavegador("#hoje") && (globalThis as any).document.createElement("div");
+  const e = { fase: "erro", atual: 0, feitas: 0, etapas: M.normalizarEtapas([]), achados: false, erro: "A semana foi salva e falta carregar. Tente de novo.", tituloErro: "Semana salva", aberto: true };
+  const focados: string[] = [], focar = No.prototype.focus;
+  No.prototype.focus = function (this: No) { focados.push(texto(this)); };
+  try {
+    M.render(M.h(M.VistaGerando, { e, simples: true, onContinuar() {}, onTentar() {} }), r);
+    assert.match(texto(r), /Semana salva/); assert.doesNotMatch(texto(r), /Não deu para gerar/);
+    return new Promise<void>((fim) => setTimeout(() => { assert.ok(focados.length && focados.every((x) => x === "Tentar de novo"), `o foco vai ao Tentar de novo: ${focados}`); No.prototype.focus = focar; M.render(null, r); fim(); }, 60));
+  } catch (x) { No.prototype.focus = focar; throw x; }
 });

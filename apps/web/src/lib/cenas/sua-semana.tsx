@@ -7,12 +7,12 @@ import { dadosSemana, juntar, TEMPO } from "./dados.ts";
 
 const T = TEMPO.semana;
 
-export function CenaSuaSemana({ dias, minutos, onFim }: PropsCena & { dias?: readonly string[]; minutos?: number }) {
+export function CenaSuaSemana({ dias, minutos, onFim, onFrase, onRever }: PropsCena & { dias?: readonly string[]; minutos?: number }) {
   const d = dadosSemana(dias, minutos), n = d.dias.length;
   const titulo = `${n} ${n === 1 ? "treino" : "treinos"} de ${d.minutos} min`;
   const cabeca = d.exemplo ? "Exemplo de semana" : "Sua semana";
-  return <Cena id="sua-semana" nome="da semana" onFim={onFim}
-    frase={`${cabeca} com ${titulo}: ${juntar(d.dias.map((x) => DOW_NM[C.DOWS.indexOf(x)]))}, com cerca de ${d.series} séries em cada treino.`}>
+  return <Cena id="sua-semana" nome="da semana" onFim={onFim} onFrase={onFrase} onRever={onRever}
+    frase={`${cabeca} com ${titulo}: ${juntar(d.dias.map((x) => DOW_NM[C.DOWS.indexOf(x)]))}, com até cerca de ${d.series} séries em cada treino.`}>
     <p class="kicker">{cabeca}</p>
     <p class="cn-titulo num">{titulo}</p>
     <ol class="cn-semana">
@@ -28,7 +28,7 @@ export function CenaSuaSemana({ dias, minutos, onFim }: PropsCena & { dias?: rea
     </ol>
     <div class="cn-base cn-a cn-sobe" style={em(T.resumo)}>
       <Cartao vidro cls="cn-cartao">
-        <b class="num">Cerca de {d.series} séries por treino</b>
+        <b class="num">Até cerca de {d.series} séries por treino</b>
         <p class="small sub">É o que cabe em {d.minutos} min, com descanso.</p>
       </Cartao>
     </div>

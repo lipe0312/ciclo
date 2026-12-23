@@ -10,7 +10,7 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Botao } from "../ui/botao.tsx";
-import { CENA_MS } from "./dados.ts";
+import { CENA_MS, RITMO_PECA } from "./dados.ts";
 import "./cenas.css";
 
 export type CenaId = "sua-ia" | "sua-semana" | "em-casa" | "seu-foco";
@@ -26,10 +26,11 @@ const economico = () => document.documentElement.getAttribute("data-graf") === "
 /** Atraso da peça na linha do tempo (o CSS multiplica pelo ritmo do nível). */
 export const em = (ms: number) => ({ "--d": `${ms}ms` });
 
-export type PropsCena = { onFim?: () => void };
+export type PropsCena = { onFim?: () => void; /** recebe o texto alternativo ao entrar, para quem quiser anunciar */ onFrase?: (frase: string) => void;
+  /** "Ver de novo" começou: quem espera o fim desarma o que tinha, e `onFim` volta a disparar quando a repetição terminar */ onRever?: () => void };
 
 /** `nome` completa o botão para o leitor de tela: "Ver de novo a cena <nome>". */
-export function Cena({ id, nome, frase, onFim, children }: PropsCena & { id: CenaId; nome: string; frase: string; children: ComponentChildren }) {
+export function Cena({ id, nome, frase, onFim, onFrase, onRever, children }: PropsCena & { id: CenaId; nome: string; frase: string; children: ComponentChildren }) {
   const [parada] = useState(reduzido);
   const [jaVista] = useState(() => vistas.has(id));
   const [fim, setFim] = useState(parada || jaVista);
@@ -44,10 +45,11 @@ export function Cena({ id, nome, frase, onFim, children }: PropsCena & { id: Cen
     vistas.add(id);
     if (!avisado.current) { avisado.current = true; aviso.current?.(); }
   }, [fim, vez]);
+  useLayoutEffect(() => { onFrase?.(frase); }, [frase]);
   const pular = () => setFim(true);
-  const rever = () => { setVez(vez + 1); setFim(false); };
+  const rever = () => { setVez(vez + 1); setFim(false); if (onRever) { avisado.current = false; onRever(); } };
   const botao = fim ? "Ver de novo" : "Pular";
-  return <figure class="cena" data-cena={id} data-estado={fim ? "final" : "tocando"}>
+  return <figure class="cena" style={{ "--cn-peca": RITMO_PECA }} data-cena={id} data-estado={fim ? "final" : "tocando"}>
     <div class="cena-palco" role="img" aria-label={frase} onClick={pular}>
       <div class="cena-tela" key={vez} aria-hidden="true">{children}</div>
     </div>

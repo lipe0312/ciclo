@@ -545,6 +545,10 @@ html{overscroll-behavior-y:none}
 /* Econômico: só um esmaecer curto, sem deslocamento */
 html[data-graf=eco] .view.on[data-dir]{animation:esmaece var(--dur-1) ease-out}
 html[data-graf=eco] .view.on[data-dir][data-par="1"]{animation-name:esmaece-b}
+/* #656 nos Primeiros passos só a pergunta se move (screens/primeiros-passos/pp.css): a tela esmaece uma vez ao abrir e não
+   reinicia a cada pergunta (senão anima em dobro e o botão sai do lugar) */
+.view.on.view[aria-label="primeiros-passos"][data-dir][data-par]{animation:esmaece var(--dur-2) var(--ease)}
+@media (prefers-reduced-motion:reduce){.view.on.view[aria-label="primeiros-passos"][data-dir][data-par]{animation:none}}
 @keyframes entra{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes entra-ida{from{opacity:0;transform:translateX(var(--nav-desloca))}to{opacity:1;transform:none}}
 @keyframes entra-ida-b{from{opacity:0;transform:translateX(var(--nav-desloca))}to{opacity:1;transform:none}}

@@ -3,18 +3,7 @@
 import * as C from "@ciclo/core";
 import type { Dow, PriorityGroupId } from "@ciclo/core";
 
-/** Duração total da cena (ms) por nível gráfico: o Econômico usa a versão curta. */
-export const CENA_MS = { alto: 2400, eco: 1300 } as const;
-/** O quanto os atrasos encolhem no Econômico (o mesmo número do CSS, em --cn-ritmo). */
-export const RITMO_ECO = 0.55;
-
-/** Quando cada peça entra (ms, nível Alto). Cada entrada dura --t-press (700 ms), então nada começa depois de 1700. */
-export const TEMPO = {
-  ia: { eu: 150, cartao: 400, digitando: 600, resposta: 1150, troca: 1500, ajustado: 1700 },
-  semana: { dias: 150, porDia: 50, blocos: 350, porBloco: 30, porColuna: 100, resumo: 1200 },
-  casa: { lugar: 200, equipamento: 600, troca: 1200, adaptado: 1650 },
-  foco: { primeiro: 300, porGrupo: 260, legenda: 1650 },
-} as const;
+export { CENA_MS, LEITURA_MS, RITMO_ECO, RITMO_PECA, TEMPO } from "../ritmo-pp.ts"; // os tempos ficam num lugar só
 
 const DIAS_PADRAO: Dow[] = ["seg", "qua", "sex"];
 const MINUTOS_PADRAO = 45;

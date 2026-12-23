@@ -32,8 +32,10 @@ test("#643 o JS inicial não leva os módulos que só outras telas usam", async 
   assert.ok(inicial.has("packages/core/src/catalog.ts"), "a medição enxerga o pacote inicial");
   assert.deepEqual(FORA.filter((m) => inicial.has(m)), [], "voltou para o JS inicial (ver de onde vem o import estático)");
 
-  const telas = todos.filter((c) => c.facadeModuleId && PRELOAD.includes(relative(RAIZ, c.facadeModuleId)));
-  assert.equal(telas.length, PRELOAD.length, "as telas do preload continuam sendo pedaços próprios");
+  // pelo conteúdo, não por facadeModuleId: ele some quando outro pedaço usa algo da tela (as cenas usam os tempos dos Primeiros passos)
+  const doInicial = fecho([main.fileName]);
+  const telas = PRELOAD.map((t) => todos.find((c) => !doInicial.has(c.fileName) && Object.keys(c.modules).some((id) => relative(RAIZ, id) === t))).filter(Boolean);
+  assert.equal(new Set(telas).size, PRELOAD.length, "as telas do preload continuam sendo pedaços próprios");
   const guardado = modulos(fecho([main.fileName, ...telas.map((c) => c.fileName)]));
   assert.deepEqual(FORA.filter((m) => !guardado.has(m)), [], "fora do preload: não abriria sem sinal");
 });
