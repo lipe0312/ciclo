@@ -142,7 +142,7 @@ export function soPesoDoCorpo(perfil: Perfil): boolean {
   const p = (perfil ?? {}) as Record<string, any>, lugares = ids(p.places);
   return lugares.includes("casa") && !lugares.includes("academia") && !ids(p.equipamentos).length;
 }
-export const AVISO_PESO_DO_CORPO_PP = "Por enquanto o treino usa só o peso do corpo. Ele fica mais completo quando você contar o que tem em casa.";
+export const AVISO_PESO_DO_CORPO_PP = "Por enquanto o treino usa só o peso do corpo: as costas treinam pouco e o bíceps fica de fora. Contar o que tem em casa completa o treino.";
 export const LINK_PESO_DO_CORPO_PP = "Contar o que tenho (opcional)";
 /** Resume o "o que muda no seu treino" do objetivo: a 1ª parte da frase, sem ponto final. */
 const resumo = (muda: string) => minuscula(muda.split(";")[0].replace(/\.$/, "").trim());
