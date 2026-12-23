@@ -35,7 +35,7 @@ Dois casos, que **não** se misturam:
 
 **Pré-requisito do aceite:** nomear cada operador e país (Anthropic, OpenAI, Google, OpenRouter, DeepSeek/China, Open Food Facts, OpenStreetMap) no aceite de transferência (L-05).
 
-**Atenção (#624):** a estimativa de porção (`porcao-ia.ts`) e a caixa (`cerebro.ts`) usam a chave do controlador, se definida, **sem conferir o aceite de transferência para IA** (o Workers AI nem precisa de chave: basta o binding); só as rotinas conferem. Antes de publicar: conferir o aceite em todos esses caminhos (**#625**).
+**Trava do envio (#625):** todo envio passa por `apps/worker/src/terceiros.ts`, que confere o aceite daquele operador, vigente e não revogado (IA do app e Workers AI: `transferencia_ia_app`; IA da própria pessoa: `transferencia_ia`; ditado: `transferencia_voz`; `transferencia_off`; `transferencia_osm`). Item ainda fora de vigor = recurso desligado, menos a IA da própria pessoa (chave ou assistente), que segue com base própria até o item valer. Os textos de `transferencia_ia_app` e `transferencia_voz` são rascunho novo desta issue: revisar antes de publicar. Antes de pôr `transferencia_osm` em vigor, devolver o host dos blocos do mapa ao `img-src` (`apps/web/public/_headers`).
 
 Regra: só vai ao provedor o trecho necessário (a comida, o pedido), depois do filtro de identificadores; texto de saúde pode ir, e por isso o aceite específico.
 
