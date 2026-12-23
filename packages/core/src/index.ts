@@ -45,6 +45,7 @@ export * from "./limites.ts";
 export * from "./conexao.ts";
 export * from "./oauth.ts";
 export * from "./cerebro.ts";
+export * from "./modelos-openai.ts";
 export * from "./pdf-texto.ts";
 export * from "./navegacao.ts";
 export * from "./treino-atual.ts";
