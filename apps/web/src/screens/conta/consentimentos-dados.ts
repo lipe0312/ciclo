@@ -2,13 +2,17 @@
 // A regra é do core (o servidor decide); aqui só o pedido e o estado da tela.
 import { useEffect, useState } from "preact/hooks";
 import type { Consequencia, ItemConsent } from "@ciclo/core/consentimento";
+import { pedeControlador } from "@ciclo/core/textos-vigentes";
+import { buscarControlador, completo } from "../legal/controlador-do-aceite.tsx";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { antesDeLigar, definirDetalhado } from "../../lib/uso.ts";
 import { dia, versaoBR } from "./comum.tsx";
 
 export interface ItemTela {
   item: ItemConsent; rotulo: string; doc: string | null; vigente: boolean; revogavel: boolean; consequencia?: Consequencia; aoLigar?: string;
-  caixa?: string; versaoVigente: string; versaoAceita: string | null; estado: "nunca" | "aceito" | "revogado"; aceitoEm: string | null; revogadoEm: string | null;
+  caixa?: string; versaoVigente: string;
+  /** #633 só para aceite: a frase marcada (null = não dá para provar qual foi) e a versão do texto que ele mostrava. */
+  fraseAceita?: string | null; versaoDoTexto?: string | null; versaoAceita: string | null; estado: "nunca" | "aceito" | "revogado"; aceitoEm: string | null; revogadoEm: string | null;
 }
 
 /** Aceito na versão que está valendo agora. */
@@ -42,6 +46,8 @@ export function useConsentimentos() {
     if (ocupado) return;
     setOcupado(true); setAviso("");
     try {
+      // #633 aceite de texto publicado: sem quem responde pelos dados, nada é ligado
+      if (pedeControlador("medicao") && !completo(await buscarControlador())) { setAviso("Não deu para carregar quem responde pelos seus dados: nada foi ligado. Ligue de novo para tentar."); return; }
       antesDeLigar();
       await api("POST", "/api/account/consent", { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: i.versaoVigente } });
       definirDetalhado(true);

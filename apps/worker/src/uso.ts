@@ -8,12 +8,12 @@
 // Sem salt em produção (ou com valor de dev), o detalhado não grava nada (falha fechada); o agregado segue.
 // #378 Trava: com o texto da medição ou o da privacidade em rascunho (core medicaoPublicada), nada é gravado nem contado.
 // SQL só com bind; nada de dado pessoal em log; nenhum cookie novo; nenhum serviço de terceiro.
-import { medicaoPublicada } from "@ciclo/core/medicao-publicada";
+import { medicaoDesde, medicaoPublicada } from "@ciclo/core/medicao-publicada";
 import { EVENTO_ATIVOS, USO_CORPO_MAX, USO_MIN_GRUPO, agruparLote, corteDetalhado, detalhadoLigado, diaDoUso, inicioDoDiaUso, pesoDoLoteUso, validarLoteUso } from "@ciclo/core/uso";
 import type { Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
 import { HttpError, json, readJson } from "./http.ts";
-import { catalogoDe, eventosDe } from "./consent.ts";
+import { aceitesVigentesSql, catalogoDe, eventosDe } from "./consent.ts";
 import { ehProducao, hmacHex, somarEscrita, usoGlobal } from "./limites.ts";
 import { valorDeDev } from "./ambiente.ts";
 import { exigirFaceIdAdmin } from "./auth-conta.ts";
@@ -141,17 +141,19 @@ export function registerUso(on: (method: string, path: string, h: Handler) => vo
  *  juntam numa linha "outros" do evento, que também só entra com 5 ou mais; as marcas somem no mesmo lote e o dia fica marcado como
  *  fechado, para lote atrasado não reabrir), confere a
  *  troca do salt, apaga o detalhado com mais de 90 dias e grava o número de pessoas ativas de hoje e de ontem (só o número,
- *  das contas de treino, pelo último acesso que já existe; quem não é guardado). O último acesso só anda para frente, então a
+ *  das contas de treino com o aceite vigente, pelo último acesso que já existe; quem não é guardado; só a partir do dia em que os
+ *  textos foram publicados). O último acesso só anda para frente, então a
  *  contagem de um dia só cresce: fica o maior valor visto (quem voltou no dia seguinte já foi contado na hora anterior). */
 export async function rodarUso(env: Env, now = Date.now()) {
+  const aceite = aceitesVigentesSql(catalogoDe(env), "user.id", 7);
   const ativos = (dia: string) => {
     const ini = inicioDoDiaUso(dia);
     return env.DB.prepare(`INSERT INTO uso_agregado (dia, evento, chave, pessoas, eventos)
-      SELECT ?1, ?2, 'total', COUNT(*), COUNT(*) FROM user WHERE role = 'user' AND last_seen_at >= ?3 AND last_seen_at < ?4 HAVING COUNT(*) >= ?5
+      SELECT ?1, ?2, 'total', COUNT(*), COUNT(*) FROM user WHERE role = 'user' AND last_seen_at >= ?3 AND last_seen_at < ?4 AND ${aceite.sql} >= ?6 HAVING COUNT(*) >= ?5
       ON CONFLICT(dia, evento, chave) DO UPDATE SET pessoas = max(pessoas, excluded.pessoas), eventos = max(eventos, excluded.eventos)`)
-      .bind(dia, EVENTO_ATIVOS, ini, ini + 86_400_000, USO_MIN_GRUPO);
+      .bind(dia, EVENTO_ATIVOS, ini, ini + 86_400_000, USO_MIN_GRUPO, aceite.exigidos, ...aceite.args);
   };
-  const hoje = diaDoUso(now), salt = saltDe(env, producaoNoCron(env));
+  const hoje = diaDoUso(now), salt = saltDe(env, producaoNoCron(env)), desde = medicaoDesde(env.textosLegais);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO uso_agregado (dia, evento, chave, pessoas, eventos)
       SELECT dia, evento, chave, COUNT(*), SUM(eventos) FROM uso_marca_dia WHERE dia < ?1 GROUP BY dia, evento, chave HAVING COUNT(*) >= ?2
@@ -166,7 +168,7 @@ export async function rodarUso(env: Env, now = Date.now()) {
       ON CONFLICT(chave) DO UPDATE SET valor = max(valor, excluded.valor)`).bind(diaDoUso(now - 86_400_000)),
     ...(salt ? await trocaDeSaltStmts(env, salt) : []),
     env.DB.prepare("DELETE FROM uso_detalhado WHERE dia < ?1").bind(corteDetalhado(now)),
-    // #378 pessoas ativas também é medição: só com os textos publicados
-    ...(medicaoPublicada(env.textosLegais) ? [ativos(diaDoUso(now - 86_400_000)), ativos(hoje)] : []),
+    // #378 pessoas ativas também é medição: só com os textos publicados, e nenhum dia de antes da publicação (#633)
+    ...(desde ? [diaDoUso(now - 86_400_000), hoje].filter((d) => d >= desde).map(ativos) : []),
   ]);
 }
