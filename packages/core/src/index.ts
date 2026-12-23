@@ -24,6 +24,7 @@ export * from "./diario.ts";
 export * from "./alcool.ts";
 export * from "./diario-recap.ts";
 export * from "./motivo-falta.ts";
+export * from "./aviso-falta.ts"; // #668 aviso leve do dia sem resposta
 export * from "./registros-dia.ts";
 export * from "./lugares.ts";
 export * from "./midia.ts";
@@ -45,6 +46,7 @@ export * from "./limites.ts";
 export * from "./conexao.ts";
 export * from "./oauth.ts";
 export * from "./cerebro.ts";
+export * from "./modelos-openai.ts";
 export * from "./pdf-texto.ts";
 export * from "./navegacao.ts";
 export * from "./treino-atual.ts";

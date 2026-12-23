@@ -128,7 +128,7 @@ test("CSS: entrada por mola só com transform/opacity, saída mais curta, fade a
 test("migração: os três avisos usam a Faixa e o CSS antigo saiu", () => {
   const ia = ler("src/lib/sua-ia/aviso.tsx"), ld = ler("src/lib/lembrete-diario/index.tsx"), ck = ler("src/lib/faixa-checkup/index.tsx");
   for (const [nome, src] of [["AvisoIa", ia], ["LembreteDiario", ld], ["FaixaCheckup", ck]] as const) {
-    assert.match(src, /from "\.\.\/aviso\/faixa-aviso\.tsx"/, nome);
+    assert.match(src, nome === "LembreteDiario" ? /from "\.\.\/aviso\/aviso-registro\.tsx"/ : /from "\.\.\/aviso\/faixa-aviso\.tsx"/, nome); // #668 o lembrete é aviso de registro
     assert.doesNotMatch(src, /class="note|class="lembrete-diario|<Cartao/, `${nome} sem o visual antigo`);
   }
   // as regras de quando aparece e os textos não mudaram
@@ -149,9 +149,10 @@ test("Faixa: da 3ª ação em diante vira texto secundário (nunca 3 botões emp
   assert.match(css, /\.fav-a \.botao\{color:var\(--acc\);font-weight:700\}/);
 });
 
-test("migração (2): AvisoFalta, Compensa, CompletePerfil e AvisoSemAcademia usam a Faixa, com os mesmos textos e regras", () => {
+test("migração (2): Compensa, CompletePerfil e AvisoSemAcademia usam a Faixa; o AvisoFalta é aviso de registro (#668), com os mesmos textos", () => {
   const falta = ler("src/screens/semana/aviso.tsx"), sa = ler("src/screens/semana/aviso-sem-academia.tsx"), av = ler("src/screens/hoje/avisos.tsx");
-  for (const [nome, src] of [["AvisoFalta", falta], ["AvisoSemAcademia", sa], ["Compensa/CompletePerfil", av]] as const) {
+  assert.match(falta, /lib\/aviso\/aviso-registro\.tsx/, "AvisoFalta");
+  for (const [nome, src] of [["AvisoSemAcademia", sa], ["Compensa/CompletePerfil", av]] as const) {
     assert.match(src, /lib\/aviso\/faixa-aviso\.tsx/, nome);
   }
   assert.doesNotMatch(falta, /cls="sem-aviso"/);

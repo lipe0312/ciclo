@@ -1240,7 +1240,7 @@ async function salvarSuaIa(c) {
     await c.ev("document.querySelector('.sheet.open [aria-label=\"Fechar\"]')?.click()");
     ok(await c.esperar("!document.querySelector('.sheet.open')"), "a folha não fechou");
   };
-  const selecionar = async (nome, grupo = ".sheet .opts") => { await garantirEscolha(); await c.clicar(nome, grupo); };
+  const selecionar = async (nome, grupo = ".sheet .escolhas") => { await garantirEscolha(); await c.clicar(nome, grupo); };
   const confirmar = () => c.clicar("Salvar mudanças", ".sia-salvar");
   const barra = () => c.ev("!!document.querySelector('.sia-salvar')");
   const perfilServidor = `fetch('/api/state?date=' + ${HOJE_JS}).then((r) => r.json()).then((s) => s.profile)`;
@@ -1916,17 +1916,18 @@ async function treinoCartao(c) {
     await c.clicar("Começar série 2", ".b-acoes");
     ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 3000), "o foco não foi ao Feito");
   }, c);
-  await passo("#421 no fim do descanso: 'Descanso acabou' sem 'Vai' e o foco volta ao Feito; navigator.vibrate nunca chamado", async () => {
+  await passo("#640 no fim do descanso: 'Vai!' no anel, depois 'Descanso acabou' e o foco no Feito; navigator.vibrate nunca chamado", async () => {
     await c.clicar("Feito", ".b-acoes");
+    ok(await c.esperar("document.querySelector('.desc.vai .ad-n b')?.innerText === 'Vai!'", 14000), "o anel não virou Vai!");
     ok(await c.esperar("document.querySelector('.b-aberto .desc-faixa.fim')?.innerText.trim() === 'Descanso acabou'", 14000), "no fim o exercício aberto não avisou");
     ok(await c.esperar("!document.querySelector('.desc') && document.activeElement?.hasAttribute('data-feito')", 4000), "no fim o foco não foi ao Feito");
-    ok(!/\bVai!/.test(await c.texto()), "sobrou 'Vai!' no fim do descanso");
+    ok(!/\bVai!/.test(await c.texto()), "o 'Vai!' não passou depois do anel");
     igual(await c.ev("window.__vib"), 0, "navigator.vibrate foi chamado");
     await c.ev("document.querySelectorAll('.s-chip')[1].click()");
     await c.clicar("Desfazer", ".b-acoes");
     ok(await c.esperar("document.querySelectorAll('.s-chip.feita').length === 1", 4000), "a série 2 não voltou");
   }, c);
-  await passo("#421 −15 até zerar segue o mesmo fim: 'Descanso acabou' e o foco no Feito", async () => {
+  await passo("#421 −15 até zerar segue o mesmo fim: 'Vai!', 'Descanso acabou' e o foco no Feito", async () => {
     await c.clicar("Feito", ".b-acoes");
     ok(await c.esperar("!!document.querySelector('.ex-palco .desc')", 4000), "o anel não voltou");
     for (let i = 0; i < 2; i++) await c.ev("document.querySelector('.b-acoes.tres .mini')?.click()");

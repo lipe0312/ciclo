@@ -5,6 +5,7 @@
 // - openai-api: OPCIONAL, chave do dono (secret OPENAI_API_KEY), só para gerar e ajustar treino, com teto mensal
 //   (OPENAI_MAX_USD) contado no D1. É pior e mais cara que a assinatura (docs/10-chat.md). Toda saída passa pelo
 //   validador do core (hydrate + validateItems); fora das regras, é descartada e o pedido segue para o Claude.
+import { OPENAI_MODELO_PADRAO, precoOpenai, saidaOpenai } from "./modelos-openai.ts";
 import type { Action } from "./prompts.ts";
 import type { CompactItem } from "./validate.ts";
 import type { DayPlan } from "./plan-day.ts";
@@ -34,14 +35,8 @@ export function escolherCerebro(p: { acao: Action; texto: string; openai: { liga
 }
 
 // ---------- openai-api (opcional) ----------
-export const OPENAI_MODELO_PADRAO = "gpt-4.1-mini";
 export const OPENAI_MAX_SAIDA = 800;
-/** US$ por 1 milhão de tokens (entrada, saída). Modelo fora da tabela usa PRECO_DESCONHECIDO (alto, erra para o lado seguro). */
-export const PRECO_USD_1M: Record<string, { in: number; out: number }> = {
-  "gpt-4.1-mini": { in: 0.4, out: 1.6 },
-  "gpt-4.1-nano": { in: 0.1, out: 0.4 },
-  "gpt-4o-mini": { in: 0.15, out: 0.6 },
-};
+/** US$ por 1 milhão de tokens (entrada, saída) de modelo fora da tabela: alto, erra para o lado seguro. */
 export const PRECO_DESCONHECIDO = { in: 15, out: 60 };
 /** Chamadas pagas por conta por dia (UTC), além do teto mensal em US$. */
 export const OPENAI_COTA_DIA = 10;
@@ -56,10 +51,10 @@ export function configOpenai(env: { OPENAI_API_KEY?: string; OPENAI_MAX_USD?: st
   const max = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : NaN;
   if (!(max > 0 && max <= OPENAI_TETO_MAX_USD)) return { ligado: false };
   const modelo = (env.OPENAI_MODEL ?? "").trim();
-  return { ligado: true, maxUsd: max, modelo: /^[\w.\-:]{1,60}$/.test(modelo) ? modelo : OPENAI_MODELO_PADRAO };
+  return { ligado: true, maxUsd: max, modelo: /^[\w.\-:]{1,60}$/.test(modelo) && !saidaOpenai(modelo) ? modelo : OPENAI_MODELO_PADRAO }; // #580 modelo que sai → padrão
 }
 
-const preco = (modelo: string) => PRECO_USD_1M[modelo] ?? PRECO_DESCONHECIDO;
+const preco = (modelo: string) => precoOpenai(modelo) ?? PRECO_DESCONHECIDO;
 /** Custo de uma chamada pelo `usage` que a API devolve. */
 export function custoUsd(modelo: string, usage: { prompt_tokens?: number; completion_tokens?: number }): number {
   const p = preco(modelo);

@@ -20,7 +20,7 @@ function mundo(extra: Record<string, unknown> = {}) {
   globalThis.fetch = (async (url: string | URL | Request) => {
     const u = new URL(String(url)); saiu.push(u.hostname);
     const j = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
-    if (u.hostname === "api.openai.com") return u.pathname.endsWith("/models") ? j({ data: [{ id: "gpt-4.1-mini" }] })
+    if (u.hostname === "api.openai.com") return u.pathname.endsWith("/models") ? j({ data: [{ id: "gpt-6-luna" }] })
       : j({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
     if (u.hostname === "nominatim.openstreetmap.org") return j([]);
     if (u.hostname === "world.openfoodfacts.org") return j({ products: [] });

@@ -12,7 +12,7 @@ import { AnelMedidor, FaixaAneis } from "../../lib/aneis/index.tsx";
 import { openSheet } from "../../lib/folha/index.tsx";
 import { toast } from "../../lib/aviso/toast.tsx";
 import { DOW_NM, dowIdx } from "../../lib/util.ts";
-import { gerarTreino, getSemana, planoDoDia } from "../semana/estado.ts";
+import { gerandoEm, gerarTreino, getSemana, planoDoDia } from "../semana/estado.ts";
 
 const diaCurto = (iso: string) => `${DOW_NM[dowIdx(iso)]} ${Number(iso.slice(8, 10))}`;
 
@@ -35,7 +35,7 @@ export function Hero({ view }: { view: C.HomeView }) {
     : d?.status === "livre" ? ["Hoje", "Dia livre", "Se for treinar, gere um treino só com o que falta na semana."]
     : ["Hoje", "Dia de descanso", prox ? `Próximo treino: ${diaCurto(prox)}` : "Sem mais treinos nesta semana."];
   const acao = p && !feito ? <Botao v="pri" grande cheio href="#treino">{rodando ? "Continuar treino" : C.avisoTreinoVazio(p) ? "Ver o treino" : "Começar treino"}</Botao>
-    : d?.status === "livre" ? <Botao v="pri" grande cheio onClick={() => void gerarTreino(today)}><Icon id="bolt" />Gerar treino</Botao>
+    : d?.status === "livre" ? <Botao v="pri" grande cheio onClick={() => void gerarTreino(today)}><Icon id="bolt" />{gerandoEm(today) ? "Gerando…" : "Gerar treino"}</Botao>
     : <Botao grande cheio href="#treino/resumo">Ver o resumo do treino</Botao>;
   return <Cartao vidro tag="section" cls="hm-hero" data-destaque aria-label="Treino de hoje">
     <div class="hm-hero-anel">

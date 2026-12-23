@@ -31,7 +31,7 @@ function provedorFalso(o: { status?: number; eco?: boolean; content?: (body: any
       o.aoValidar?.();
       if (u.includes("anthropic")) return Response.json({ data: [{ id: "claude-haiku-4-5" }, { id: "claude-sonnet-5-5" }, { id: "claude-opus-5-5" }] });
       if (u.includes("generativelanguage")) return Response.json({ models: [{ name: "models/gemini-2.5-flash" }, { name: "models/embedding-001" }] });
-      return Response.json({ data: [{ id: "gpt-4.1-mini" }, { id: "gpt-5-mini" }, { id: "dall-e-3" }] });
+      return Response.json({ data: [{ id: "gpt-6-luna" }, { id: "gpt-6-sol" }, { id: "dall-e-3" }] });
     }
     const body = JSON.parse(String(init?.body));
     return Response.json({ choices: [{ message: { content: JSON.stringify(o.content ? o.content(body) : "sem json") } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } });
@@ -67,9 +67,9 @@ test("canário: a chave cadastrada nunca aparece em resposta, console, D1, expor
     assert.equal(r.status, 201, r.text);
     const k = r.data.chave;
     assert.equal(k.mascara, "••••KLMN"); assert.match(k.impressao, /^[0-9a-f]{12}$/);
-    assert.deepEqual(k.modelos.map((m: any) => m.id), ["gpt-4.1-mini", "gpt-5-mini"], "só os da allowlist que a própria chave acessa");
+    assert.deepEqual(k.modelos.map((m: any) => m.id), ["gpt-6-luna", "gpt-6-sol"], "só os da allowlist que a própria chave acessa");
     assert.equal(calls[0].url, "https://api.openai.com/v1/models"); assert.equal(calls[0].headers.Authorization, `Bearer ${CANARIO}`);
-    for (const [m, p, b] of [["GET", "/api/account/chaves"], ["PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-5-mini", esforco: "alto", tetoDia: 2, tetoMes: 10 }],
+    for (const [m, p, b] of [["GET", "/api/account/chaves"], ["PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-6-sol", esforco: "alto", tetoDia: 2, tetoMes: 10 }],
       ["PUT", `/api/account/chaves/${k.id}/segredo`, { chave: CANARIO }], ["PATCH", `/api/account/chaves/${k.id}`, { modelo: "dall-e-3" }],
       ["POST", "/api/account/chaves", nova(CANARIO + "<")], ["GET", "/api/account/export"], ["GET", `/api/state?date=${D}`], ["GET", "/api/account"]] as const) {
       const x = await c(m, p, b); respostas.push(x.text, JSON.stringify([...x.headers]));
@@ -173,11 +173,11 @@ test("prioridade: com a chave da pessoa, o servidor (OPENAI_API_KEY do dono) nã
   let calls = provedorFalso();
   await c("POST", "/api/inbox", { text: "Hoje só tenho 30 min", date: D });
   assert.equal(calls[0].headers.Authorization, `Bearer ${CANARIO}`);
-  assert.equal(JSON.parse(calls[0].body).model, "gpt-4.1-mini", "padrão: o do meio da lista da chave");
-  assert.equal((await c("PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-5-mini", esforco: "alto" })).status, 200);
+  assert.equal(JSON.parse(calls[0].body).model, "gpt-6-luna", "padrão do app quando a chave o acessa");
+  assert.equal((await c("PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-6-sol", esforco: "alto" })).status, 200);
   calls = provedorFalso();
   await c("POST", "/api/inbox", { text: "academia lotada", date: D });
-  assert.equal(JSON.parse(calls[0].body).model, "gpt-5-mini"); assert.equal(JSON.parse(calls[0].body).reasoning_effort, "high", "esforço escolhido vira reasoning_effort");
+  assert.equal(JSON.parse(calls[0].body).model, "gpt-6-sol"); assert.equal(JSON.parse(calls[0].body).reasoning_effort, "high", "esforço escolhido vira reasoning_effort");
   assert.ok(!("temperature" in JSON.parse(calls[0].body)), "modelo de raciocínio sem temperatura");
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM cerebro_gasto").get().n, 0, "o teto do dono não é tocado");
   assert.ok(env.DB.raw.prepare("SELECT usd_micro FROM chave_ia_uso").get().usd_micro > 0, "gasto conta na chave da pessoa");
@@ -362,4 +362,89 @@ test("migration: gasto e contadores nunca negativos (CHECK)", () => {
   const env = makeEnv();
   env.DB.raw.prepare("INSERT INTO user (id, email, role, created_at) VALUES ('u-check', 'check@exemplo.com', 'user', 1)").run();
   assert.throws(() => env.DB.raw.prepare("INSERT INTO chave_ia_uso (user_id, chave_id, dia, usd_micro) VALUES ('u-check', 'k', '2026-11-12', -1)").run(), /CHECK/);
+});
+
+/** Relógio e provedor fictícios da #580: `ids` é o que a chave acessa; `chat` é o status da resposta do modelo. */
+const em580 = async (iso: string, f: () => Promise<void>) => { const real = Date.now; Date.now = () => Date.parse(iso); try { await f(); } finally { Date.now = real; } };
+function openai580(ids: string[], chat = 200) {
+  const calls: { url: string; auth: string; body: any }[] = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), auth: (init?.headers as Record<string, string>).Authorization, body: init?.body ? JSON.parse(String(init.body)) : null });
+    if (String(url).endsWith("/models")) return Response.json({ data: ids.map((id) => ({ id })) });
+    return chat === 200 ? Response.json({ choices: [{ message: { content: "Oi" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) : Response.json({ error: { code: "model_not_found", message: CANARIO } }, { status: chat });
+  }) as typeof fetch;
+  return calls;
+}
+
+test("#580 chave antiga e restrita: segue com o modelo escolhido até a data; atualizar a lista com a chave guardada troca e avisa", () => em580("2026-12-23T12:00:00Z", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const c = await conta(env, "ana"), bia = await conta(env, "bia");
+  openai580(["gpt-4.1-mini"]);
+  const novaR = await c("POST", "/api/account/chaves", nova());
+  assert.equal(novaR.status, 201, novaR.text); // restrita: ainda dá para cadastrar
+  const k = novaR.data.chave, rota = `/api/account/chaves/${k.id}`;
+  assert.equal(k.modelo, "gpt-4.1-mini"); assert.deepEqual(k.modeloSaiu, { id: "gpt-4.1-mini", em: "2027-01-14", trocou: false, confirmado: true, maisCaro: false });
+  let calls = openai580(["gpt-4.1-mini"]);
+  await c("POST", "/api/inbox", { text: "academia lotada", date: D });
+  assert.equal(calls[0].body.model, "gpt-4.1-mini");
+  // a lista nova vem com a chave do cofre, sem a pessoa mandar nada; a de outra conta é 404
+  calls = openai580(["gpt-4.1-mini", "gpt-6-luna", "gpt-5.4"]);
+  assert.equal((await bia("POST", `${rota}/modelos`)).status, 404); assert.equal(calls.length, 0);
+  const r = await c("POST", `${rota}/modelos`);
+  assert.equal(r.status, 200, r.text); semCanario("atualizar a lista", r.text);
+  assert.deepEqual(calls.map((x) => [x.url, x.auth]), [["https://api.openai.com/v1/models", `Bearer ${CANARIO}`]]);
+  assert.equal(r.data.chave.modelo, "gpt-6-luna"); assert.equal(r.data.chave.modeloSaiu.trocou, true);
+  assert.deepEqual(r.data.chave.modelos.map((m: any) => m.id), ["gpt-6-luna", "gpt-5.4"]);
+  assert.equal((await c("PATCH", rota, { modelo: "gpt-4.1-mini" })).status, 400);
+  assert.equal((await c("PATCH", rota, { modelo: "gpt-6-luna" })).data.chave.modeloSaiu, null);
+  // desativada: a chave não sai do cofre
+  await c("PATCH", rota, { ativo: false });
+  calls = openai580(["gpt-6-luna"]);
+  assert.equal((await c("POST", `${rota}/modelos`)).status, 409); assert.equal(calls.length, 0);
+}));
+
+test("#580 depois da data a chave antiga tenta o substituto; recusado, o Chat diz o que fazer (sem o corpo do provedor)", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const c = await conta(env, "ana");
+  await em580("2026-12-23T12:00:00Z", async () => { openai580(["gpt-4.1-mini"]); assert.equal((await c("POST", "/api/account/chaves", nova())).status, 201); });
+  await em580("2027-01-14T12:00:00Z", async () => {
+    const calls = openai580([], 404);
+    const m = await c("POST", "/api/conversas/mensagens", { conversaId: "nova", texto: "o que treino hoje?" });
+    const r = await c("POST", "/api/chat/responder", { conversaId: m.data.conversa.id, provedor: "openai" });
+    assert.equal(calls[0].body.model, "gpt-6-luna");
+    assert.equal(r.data.motivo, "modelo", r.text); assert.match(r.data.mensagem.texto, /recusou o modelo.*Libere o modelo na chave.*troque a chave/);
+    semCanario("recusa do modelo", r.text);
+    assert.equal(env.DB.raw.prepare("SELECT codigo FROM chave_ia_evento WHERE tipo = 'falhou'").get().codigo, "modelo");
+    // a recusa não custa nada: a reserva volta, a chamada continua contada e a chave não é pausada
+    const uso = () => ({ ...env.DB.raw.prepare("SELECT usd_micro, chamadas FROM chave_ia_uso").get() });
+    assert.deepEqual(uso(), { usd_micro: 0, chamadas: 1 });
+    env.DB.raw.prepare("UPDATE chave_ia SET teto_dia = 1, teto_mes = 1").run();
+    for (let i = 0; i < 8; i++) assert.equal((await c("POST", "/api/chat/responder", { conversaId: (await c("POST", "/api/conversas/mensagens", { conversaId: "nova", texto: "e hoje?" })).data.conversa.id, provedor: "openai" })).data.motivo, "modelo");
+    assert.deepEqual(uso(), { usd_micro: 0, chamadas: 9 });
+    assert.equal(env.DB.raw.prepare("SELECT pausada_em FROM chave_ia").get().pausada_em, null);
+    assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM chave_ia_chamada").get().n, 9);
+  });
+});
+
+test("#580 atualizar a lista não desfaz a troca de modelo feita em outra aba: 409 mudou", () => em580("2026-12-23T12:00:00Z", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const c = await conta(env, "ana");
+  openai580(["gpt-6-luna", "gpt-5.4"]);
+  const k = (await c("POST", "/api/account/chaves", nova())).data.chave;
+  const falso = globalThis.fetch;
+  globalThis.fetch = (async (...a: Parameters<typeof fetch>) => { env.DB.raw.prepare("UPDATE chave_ia SET modelo = 'gpt-5.4'").run(); return falso(...a); }) as typeof fetch;
+  const r = await c("POST", `/api/account/chaves/${k.id}/modelos`);
+  assert.equal(r.status, 409, r.text); assert.equal(r.data.code, "mudou");
+  assert.equal(env.DB.raw.prepare("SELECT modelo FROM chave_ia").get().modelo, "gpt-5.4");
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM chave_ia_evento WHERE codigo = 'modelos'").get().n, 0);
+}));
+
+test("#580 resposta do provedor acima do limite: a leitura para no meio e vale como falha", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const c = await conta(env, "ana");
+  let blocos = 0;
+  globalThis.fetch = (async () => new Response(new ReadableStream({ pull(s) { if (++blocos > 100) s.close(); else s.enqueue(new Uint8Array(1024 * 1024).fill(32)); } }))) as typeof fetch;
+  const r = await c("POST", "/api/account/chaves", nova());
+  assert.equal(r.status, 422, r.text); assert.equal(r.data.code, "provedor_fora");
+  assert.ok(blocos < 10, `leu ${blocos} MB`);
 });

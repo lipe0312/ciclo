@@ -88,7 +88,25 @@ export function manterAVista(e: { target: EventTarget | null; currentTarget: Eve
     const botao = el.getBoundingClientRect(), vaga = corpo.nextElementSibling?.firstElementChild;
     const fim = Math.max(botao.bottom, vaga?.getBoundingClientRect().bottom ?? 0, corpo.scrollHeight > antes ? corpo.getBoundingClientRect().bottom : 0);
     const falta = Math.min(fim + 16 - pe.getBoundingClientRect().top, botao.top - 72);
-    if (falta > 0) scrollBy({ top: falta, behavior: reduzido() ? "auto" : "smooth" });
+    if (falta > 0) rolar(falta);
+  }, 80);
+}
+const rolar = (falta: number) => scrollTo({ top: scrollY + falta, behavior: reduzido() ? "auto" : "smooth" });
+
+/** #659 A idade sem resposta à vista: rola só o que faltar para a confirmação (ou o campo, sem ela) caber acima do rodapé.
+ *  `focar`: a pessoa tentou avançar, o foco vai junto. Ao sair do campo, não: o foco é de onde ela tocou. */
+export function mostrarIdade(dentro: HTMLElement | null, focar = false) {
+  setTimeout(() => {
+    const col = dentro?.closest?.(".pp-col"), campo = col?.querySelector<HTMLElement>("#pp-age"), pe = col?.querySelector(".pp-cta");
+    if (!col || !campo || !pe) return;
+    const conf = col.querySelector<HTMLElement>(".conf-idade"), linha = campo.closest(".pp-num")!.getBoundingClientRect();
+    if (focar) (conf ?? campo).focus({ preventScroll: true });
+    const alvo = conf?.getBoundingClientRect() ?? linha;
+    // o campo para onde a pessoa foi (a confirmação o empurra para baixo) também fica acima do rodapé
+    const emUso = focar ? null : document.activeElement?.closest?.(".pp-num")?.getBoundingClientRect();
+    const desce = Math.min(Math.max(alvo.bottom, emUso?.bottom ?? 0) + 16 - pe.getBoundingClientRect().top, alvo.top - 72);
+    const falta = desce > 0 ? desce : Math.min(0, linha.top - 72);
+    if (falta) rolar(falta);
   }, 80);
 }
 

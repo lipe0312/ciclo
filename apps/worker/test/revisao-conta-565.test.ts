@@ -360,7 +360,7 @@ test("rotina do Chat: marcada entre uma rodada e outra do mesmo pedido, nada mai
   const real = globalThis.fetch;
   let chats = 0, marcaNaRodada = 0;
   globalThis.fetch = (async (u: string) => {
-    if (/\/models(\?|$)/.test(String(u))) return Response.json({ data: [{ id: "gpt-5-mini" }] });
+    if (/\/models(\?|$)/.test(String(u))) return Response.json({ data: [{ id: "gpt-6-sol" }] });
     if (++chats === marcaNaRodada) env.DB.raw.prepare("UPDATE user SET em_revisao = 1").run(); // a marca chega enquanto a IA responde
     return Response.json({ choices: [{ message: chats === 1 ? { content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "ciclo_memoria_listar", arguments: "{}" } }] } : { content: "Resposta fictícia." } }], usage: { prompt_tokens: 900, completion_tokens: 80 } });
   }) as typeof fetch;

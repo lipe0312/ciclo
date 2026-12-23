@@ -2,7 +2,7 @@
 // métrica e o toque rola até o cartão da refeição. Dados fictícios.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -75,4 +75,16 @@ test("tocar numa refeição rola até o cartão dela; sem cartão, o toque avisa
   assert.deepEqual(rolou, ["café"]);
   linhas(r)[2].click(); // lanche sem cartão: não rola e não quebra
   assert.deepEqual(rolou, ["café"]);
+});
+
+// #614 item 6: as linhas do "Por refeição" e os cartões da conversa dividem o nome .cm-ref; o desenho da linha (grade de 4 colunas,
+// sem borda nem fundo) não pode alcançar o cartão.
+test("CSS: a grade da linha vale só dentro de .cm-refs, nunca no cartão da conversa", () => {
+  const css = readFileSync(new URL("../src/screens/comida/comida.css", import.meta.url), "utf8");
+  for (const r of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/grid-template-columns:20px|transform:scale\(\.98\)|outline-offset:-2px/.test(r[2])) continue;
+    if (!r[1].includes(".cm-ref")) continue;
+    assert.match(r[1], /\.cm-refs \.cm-ref/, `regra da linha sem escopo: ${r[1].trim()}`);
+  }
+  assert.match(css, /\.cm-refs \.cm-ref\{[^}]*grid-template-columns:20px/);
 });

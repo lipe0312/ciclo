@@ -119,18 +119,68 @@ test('descanso acabou, na lista: uma linha "Descanso acabou" no topo, sem "vai";
   assert.deepEqual(r.porClasse("b-card").map((c) => c.porClasse("b-vai").map(texto).join()), ["vai", "", ""]);
 });
 
-test("descanso acabou, no exercício aberto: sem anel nem 'Vai', com o Feito à mão; não some sozinho e sai no toque", async () => {
-  sessao(); M.S.session.logs[SUPINO] = [{ kg: "40", reps: "8", done: true }, { kg: "40", reps: "8", done: false }];
-  acabar(SUPINO);
-  const r = montar(M.Timeline, { idx: 0 });
-  await new Promise((f) => setTimeout(f, 1100));
+const meia = () => { sessao(); M.S.session.logs[SUPINO] = [{ kg: "40", reps: "8", done: true }, { kg: "40", reps: "8", done: false }]; acabar(SUPINO); };
+const espera = (ms: number) => new Promise((f) => setTimeout(f, ms));
+/** Conta os focos pedidos no "Feito". */
+function vigiarFeito() {
+  const antes = (document as any).querySelector, n = { focos: 0 };
+  (document as any).querySelector = (s: string) => (s === "[data-feito]" ? { focus: () => n.focos++ } : null);
+  return { n, fim: () => { (document as any).querySelector = antes; } };
+}
+
+test('#640 fim do descanso: o anel enche e diz "Vai!" com a série que vem; depois a onda, o foco no Feito e a linha limpa', async () => {
+  meia();
+  const foco = vigiarFeito(), r = montar(M.Timeline, { idx: 0 });
+  await tick();
+  const anel = r.porClasse("desc")[0];
+  assert.ok(anel?.className.split(" ").includes("vai"), "o anel entra em 'Vai!'");
+  assert.equal(texto(r.porClasse("ad-n")[0]), "Vai!série 2");
+  assert.deepEqual(faixas(noAberto(r)), [], "a linha ainda não apareceu");
+  assert.equal(foco.n.focos, 0);
+  await espera(800);
+  assert.equal(r.porClasse("ex-desc").length, 0, "o anel saiu do palco");
+  assert.deepEqual(faixas(noAberto(r)), ["Descanso acabou"]);
+  assert.ok(noAberto(r).className.split(" ").includes("volta"), "a onda de volta sai do cartão aberto");
+  assert.ok(foco.n.focos > 0, "o foco foi ao Feito");
+  assert.doesNotMatch(texto(noAberto(r)), /vai/i);
+  await espera(900);
+  assert.ok(!noAberto(r).className.split(" ").includes("volta"), "a onda acaba");
   assert.ok(M.S.session.rest, "o estado continua");
   assert.deepEqual(faixas(noAberto(r)), ["Descanso acabou"]);
-  assert.equal(r.porClasse("ex-desc").length, 0, "o anel saiu do palco");
-  assert.doesNotMatch(texto(noAberto(r)), /vai/i);
   assert.ok(feito(r), "com o Feito da próxima série à mão");
-  noAberto(r).porClasse("desc-faixa")[0].todos().find((e) => e.localName === "button")!.click();
+  // reabrir o exercício não repete o "Vai!"
+  const de_novo = montar(M.Timeline, { idx: 0 });
+  await tick();
+  assert.equal(de_novo.porClasse("desc").length, 0);
+  noAberto(de_novo).porClasse("desc-faixa")[0].todos().find((e) => e.localName === "button")!.click();
   assert.equal(M.S.session.rest, null);
+  foco.fim();
+});
+
+test('#640 com "reduzir movimento": o "Vai!" passa mais curto, sem onda, e o foco vai ao Feito', async () => {
+  meia();
+  const antes = (globalThis as any).matchMedia, foco = vigiarFeito();
+  (globalThis as any).matchMedia = (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener() {}, removeEventListener() {} });
+  const r = montar(M.Timeline, { idx: 0 });
+  await tick();
+  assert.equal(texto(r.porClasse("ad-n")[0]), "Vai!série 2");
+  await espera(500);
+  assert.equal(r.porClasse("ex-desc").length, 0);
+  assert.deepEqual(faixas(noAberto(r)), ["Descanso acabou"]);
+  assert.ok(!noAberto(r).className.split(" ").includes("volta"), "sem onda");
+  assert.ok(foco.n.focos > 0);
+  (globalThis as any).matchMedia = antes; foco.fim();
+});
+
+test('#640 as animações do "Vai!" só existem sem "reduzir movimento"; no Econômico duram até 300 ms', () => {
+  const css = readFileSync(join(WEB, "src/screens/treino/treino.css"), "utf8");
+  const bloco = css.match(/@media \(prefers-reduced-motion:no-preference\)\{\s*\.desc\.vai[\s\S]*?\n\}/)?.[0] ?? "";
+  for (const nome of ["enche-vai", "pulsa-vai", "onda-volta"]) {
+    assert.match(css, new RegExp(`@keyframes ${nome}\\{`));
+    assert.match(bloco, new RegExp(`animation:${nome} `));
+    assert.equal((css.match(new RegExp(`animation:${nome} `, "g")) ?? []).length, (bloco.match(new RegExp(`animation:${nome} `, "g")) ?? []).length, `${nome} fora do bloco`);
+  }
+  assert.match(css, /:root\[data-graf="eco"\] \.desc\.vai \.ad-v,[^{]*\.b-aberto\.volta \[data-feito\]\{animation-duration:\.3s\}/);
 });
 
 test("descanso acabou de outro exercício (depois do avanço): aparece no aberto até registrar a próxima série", async () => {
