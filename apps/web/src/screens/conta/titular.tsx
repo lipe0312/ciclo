@@ -209,6 +209,9 @@ function UmPedido({ p, desfazer, busy, atualizar }: { p: Pedido; desfazer: () =>
 
 function Pedidos() {
   const l = useLeitura<{ pedidos: Pedido[] }>("/api/titular/pedidos");
+  // a conta que abriu a tela: se outra aba entrar em outra, a resposta de /api/account deixa de valer para este pedido
+  const aberta = useRef<string>();
+  useEffect(() => { api<{ account?: { id?: string } }>("GET", "/api/account").then((c) => { aberta.current = c?.account?.id; }, () => {}); }, []);
   const [busy, setBusy] = useState(false);
   const [falha, setFalha] = useState<(Falha & { pedido: Pedido }) | null>(null);
   const [desfeito, setDesfeito] = useState<Pedido | null>(null);
@@ -225,8 +228,8 @@ function Pedidos() {
     } catch (e) {
       // resposta perdida: quem diz se desfez é a conta no servidor (sem data de exclusão = desfeito)
       const c = marca.incerto ? await api<{ account?: { id?: string }; carenciaAte?: number }>("GET", "/api/account").catch(() => null) : null;
-      const atual = perfilDaConta.atual();
-      if (c?.account && c.carenciaAte == null && (!atual || c.account.id === atual)) setDesfeito(p);
+      const dono = aberta.current ?? perfilDaConta.atual();
+      if (dono && c?.account?.id === dono && c.carenciaAte == null) setDesfeito(p);
       else { setFalha({ ...falhaDe(e, "desfazer", marca.incerto), pedido: p }); void l.ler(); }
     }
     setBusy(false);

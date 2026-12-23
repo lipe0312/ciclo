@@ -17,34 +17,34 @@ export function limparFila(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
 async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: string | null) {
   // #619 só quem já apagou uma categoria neste aparelho baixa a limpeza da fila; sem ela, nada sai
   if (lsGet("ciclo:v1:purga", null)) (await import("./purga.ts")).aplicarPurgas(fila, mudou);
+  // #619 quem já ficou esperando nesta drenagem: o que vem depois, da mesma conta, não passa na frente (preferências são à parte)
+  const esperando = new Set<string>();
   for (const item of [...fila]) {
     const perfil = escritaDePerfil(item.method, item.path);
     const conta = contaNaFila(item);
     const atual = perfilDaConta.atual();
     if (soPerfilDaConta !== undefined && (!perfil || !conta || conta !== soPerfilDaConta)) continue;
-    if (perfil && conta && conta !== atual) continue;
+    // #619 item sem dono (fila de antes do #360) não sai em conta nenhuma nem ganha dono por suposição, e não trava os outros.
+    // Aparência (#398) e perfil sem dono são descartados, como antes; um registro fica parado na fila.
+    if (!conta) { if (perfil || item.path === "/api/preferencias") { fila.splice(fila.indexOf(item), 1); mudou(); } continue; }
+    if (perfil && conta !== atual) continue;
     // #360 item de outra conta fica preso à conta de origem (nem sai com a sessão desta, nem some); volta a sair quando ela voltar
-    if (conta && atual && conta !== atual) continue;
-    // #398 a preferência de aparência nunca sai sem dono (não vai com a sessão de quem abriu o app depois)
-    // (item legado sem dono: é só aparência, descarta em vez de ficar preso para sempre e contar na faixa de offline)
-    if (!conta && item.path === "/api/preferencias") { fila.splice(fila.indexOf(item), 1); mudou(); continue; }
-    // Uma entrada de perfil legada não identifica o dono. Nunca a envie usando a sessão atual.
-    if (!perfil || conta) {
-      // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie); o item de
-      // antes do #360, sem dono, sai com a conta da tela, como antes
-      try { await api(item.method, item.path, item.body, undefined, conta ?? atual); }
-      catch (e) {
-        if (!(e instanceof HttpError)) throw e;
-        const code = (e.data as { code?: string } | null)?.code;
-        // sem sessão (401, #322) ou conta presa (em revisão #565; marcada para ser apagada ou bloqueada #619/#620): nada foi gravado, o
-        // item espera. Ele passa a ter dono (a conta aberta), para nunca sair na sessão de outra.
-        if (e.status === 401 || /^conta_(revisao|em_carencia|bloqueada)$/.test(code ?? "")) {
-          item.conta = conta ?? atual ?? lsGet<string | null>("ciclo:v1:conta", null) ?? undefined; mudou(); continue;
-        }
-        if (code === "conta_mudou") continue; // #360 o cookie é de outra conta: não gravou; fica preso à conta de origem
-        if (item.path === "/api/preferencias" && (e.status === 429 || e.status >= 500)) continue; // #398 servidor ocupado ou fora: o item espera na fila (só 4xx definitivo descarta)
-        if (item.path === "/api/preferencias" && code === "reauth") { item.precisaFaceId = true; mudou(); continue; } // #398 a administração pede o Face ID: o item fica e a Conta pede a confirmação
-      }
+    if (atual && conta !== atual) continue;
+    const serie = item.path === "/api/preferencias" ? `pref:${conta}` : conta;
+    if (esperando.has(serie)) continue;
+    // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie)
+    try { await api(item.method, item.path, item.body, undefined, conta); }
+    catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      const code = (e.data as { code?: string } | null)?.code;
+      // sem sessão (401, #322): nada foi gravado; o item espera e a drenagem para (os próximos dariam o mesmo, e a ordem se mantém)
+      if (e.status === 401) return;
+      const espera = () => { esperando.add(serie); };
+      // conta presa (em revisão #565; marcada para ser apagada ou bloqueada #619/#620) ou aceite pendente (#62, texto legal novo):
+      // nada foi gravado, o item espera. #360 conta_mudou: o cookie é de outra conta; fica preso à conta de origem.
+      if (/^conta_(revisao|em_carencia|bloqueada|mudou)$/.test(code ?? "") || (e.status === 403 && code === "aceite")) { espera(); continue; }
+      if (item.path === "/api/preferencias" && (e.status === 429 || e.status >= 500)) { espera(); continue; } // #398 servidor ocupado ou fora: o item espera na fila (só 4xx definitivo descarta)
+      if (item.path === "/api/preferencias" && code === "reauth") { item.precisaFaceId = true; mudou(); espera(); continue; } // #398 a administração pede o Face ID: o item fica e a Conta pede a confirmação
     }
     fila.splice(fila.indexOf(item), 1);
     mudou();

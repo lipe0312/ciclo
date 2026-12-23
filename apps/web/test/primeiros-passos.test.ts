@@ -431,7 +431,7 @@ test("#185 confirmar Sua IA esvazia apenas os PUT/PATCH do perfil da conta, na o
   const item = (method: string, path: string, data: unknown, contaEsperada?: string) => ({
     method, path, body: { data, contaEsperada },
   });
-  const outraRota = item("POST", "/api/pains", { region: "ombro" });
+  const outraRota = item("POST", "/api/pains", { region: "ombro" }, CONTA.id); // #619 item sem dono não sai
   const outraConta = item("PATCH", "/api/profile", { minutes: 35 }, "conta-bia");
   M.queue.push(outraRota, item("PUT", "/api/profile", { minutes: 45 }, CONTA.id), outraConta,
     item("PATCH", "/api/profile", { minutes: 55 }, CONTA.id));

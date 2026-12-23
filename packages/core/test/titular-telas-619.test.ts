@@ -115,6 +115,8 @@ test("voltar: das subtelas de Seus dados para Seus dados; de apagar categoria pa
 
 test("fichas: cada categoria diz o que o provedor de IA recebe; chaves, lembretes e espelho estão em Cadastro e acesso", () => {
   for (const c of ["treinos", "dores", "medidas", "diario", "exames"] as const) assert.match(FICHA_DA_CATEGORIA[c].operador, /provedor/, c);
+  for (const c of ["conversas_ia", "academias"] as const) assert.match(FICHA_DA_CATEGORIA[c].operador, /provedor da sua IA.*IA do app/, c);
+  assert.match(FICHA_DA_CATEGORIA.academias.operador, /OpenStreetMap/);
   for (const c of ["treinos", "dores", "medidas"] as const) assert.match(FICHA_DA_CATEGORIA[c].operador, /IA do app/, c);
   for (const c of ["diario", "exames"] as const) assert.doesNotMatch(FICHA_DA_CATEGORIA[c].operador, /IA do app/, c);
   const conta = `${FICHA_SO_DA_CONTA.finalidade} ${FICHA_SO_DA_CONTA.operador}`;

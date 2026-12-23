@@ -323,10 +323,10 @@ export const FICHA_DA_CATEGORIA: Record<Categoria, FichaCategoria> = {
   midia: { nome: "Fotos e vídeos", finalidade: "Mostrar o exercício do seu jeito", base: SAUDE, operador: "Cloudflare (arquivos e banco), fora do Brasil", prazo: ENQUANTO,
     efeito: "Apaga as fotos e os vídeos que você enviou." },
   conversas_ia: { nome: "Conversas e memória da IA", finalidade: "Chat do app e a sua IA", base: "Seu consentimento (LGPD, art. 7º, I, e art. 11, I)",
-    operador: `${CF}; o provedor de IA, se você usa um`, prazo: ENQUANTO,
+    operador: COM_IA, prazo: ENQUANTO,
     efeito: "Apaga as conversas, os pedidos, a memória da IA e a busca no histórico. As chaves de IA continuam: para tirar, desconecte em Sua IA." },
   academias: { nome: "Academias e locais", finalidade: "Sugerir treino com os aparelhos que você tem", base: "Execução do contrato dos Termos (art. 7º, V)",
-    operador: `${CF}; OpenStreetMap só na busca e no mapa`, prazo: ENQUANTO,
+    operador: `${COM_IA}; OpenStreetMap só na busca e no mapa`, prazo: ENQUANTO,
     efeito: "Apaga os lugares, endereços, aparelhos e os dias de cada um." },
 };
 /** O que só sai com a conta (cadastro, acesso, aceites e preferências). */

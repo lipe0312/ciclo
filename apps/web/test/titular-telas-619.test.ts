@@ -172,19 +172,39 @@ test("o que o app guarda: contagem do servidor por categoria; sem resposta, nunc
   assert.doesNotMatch(texto(raiz!), /nada guardado/);
 });
 
-test("fila: com a conta em exclusão, bloqueada ou sem sessão o item espera; nunca sai na sessão de outra conta", async () => {
-  for (const [status, code] of [[423, "conta_em_carencia"], [423, "conta_bloqueada"], [401, "entrar"]] as const) {
-    M.queue.length = 0; M.perfilDaConta.atual = () => "conta-ana";
-    M.queue.push({ method: "POST", path: "/api/exames", body: {}, conta: "conta-ana" }, { method: "POST", path: "/api/cardio", body: {} });
-    responder = (x) => x.p === "/api/exames" || x.p === "/api/cardio" ? Response.json({ error: "x", code }, { status }) : null;
-    await M.flush();
-    assert.deepEqual(M.queue.map((q: any) => q.conta), ["conta-ana", "conta-ana"], `${code}: o item sem dono passa a ser da conta que estava aberta`);
-    M.perfilDaConta.atual = () => "conta-bia"; chamadas.length = 0; responder = () => null;
-    await M.flush();
-    assert.equal(chamadas.length, 0, `${code}: saiu na sessão de outra conta`);
-    assert.equal(M.queue.length, 2);
+const fila = async (itens: any[], resposta: (x: Pedido) => Response | null, atual: string | null = "conta-ana") => {
+  M.queue.length = 0; M.queue.push(...itens); M.perfilDaConta.atual = () => atual; chamadas.length = 0; responder = resposta;
+  await M.flush();
+  return { enviados: chamadas.filter((x) => x.m === "POST").map((x) => x.p), ficou: M.queue.map((q: any) => q.path), donos: M.queue.map((q: any) => q.conta) };
+};
+const item = (path: string, conta?: string) => ({ method: "POST", path, body: {}, ...(conta ? { conta } : {}) });
+const erro = (status: number, code: string) => (x: Pedido) => x.p === "/api/a" ? Response.json({ error: "x", code }, { status }) : null;
+
+test("fila: item sem dono não sai em conta nenhuma, não ganha dono e não trava os outros", async () => {
+  for (const atual of ["conta-ana", "conta-bia", null]) {
+    const r = await fila([item("/api/velho"), item("/api/a", atual ?? "conta-ana")], () => null, atual);
+    assert.deepEqual(r.enviados, ["/api/a"], String(atual));
+    assert.deepEqual([r.ficou, r.donos], [["/api/velho"], [undefined]]);
   }
   M.queue.length = 0; M.perfilDaConta.atual = () => null;
+});
+
+test("fila: 401 guarda o item e para a drenagem, na ordem", async () => {
+  for (const code of ["entrar", "faceid"]) {
+    const r = await fila([item("/api/a", "conta-ana"), item("/api/b", "conta-ana"), item("/api/c", "conta-ana")], erro(401, code));
+    assert.deepEqual(r.enviados.filter((p) => p !== "/auth/logout"), ["/api/a"], code);
+    assert.deepEqual(r.ficou, ["/api/a", "/api/b", "/api/c"]);
+  }
+  M.queue.length = 0; M.perfilDaConta.atual = () => null;
+});
+
+test("fila: conta presa ou aceite pendente: o item espera e o próximo da mesma conta não passa na frente", async () => {
+  for (const [status, code] of [[423, "conta_em_carencia"], [423, "conta_bloqueada"], [423, "conta_revisao"], [403, "aceite"], [409, "conta_mudou"]] as const) {
+    const r = await fila([item("/api/a", "conta-ana"), item("/api/b", "conta-ana"), item("/api/c", "conta-bia")], erro(status, code), null);
+    assert.deepEqual(r.enviados, ["/api/a", "/api/c"], code);
+    assert.deepEqual(r.ficou, ["/api/a", "/api/b"], code);
+  }
+  M.queue.length = 0;
 });
 
 test("administração: o pedido de apagar a conta também passa pelo Face ID", async () => {
@@ -224,15 +244,22 @@ test("outra aba: avisada da exclusão, para de gravar no aparelho e recarrega", 
 });
 
 test("desfazer com a resposta perdida: relê a conta e só diz que desfez se ela não está mais marcada", async () => {
-  let marcada = true;
+  let marcada = true, conta = "conta-ana";
   responder = (x) => x.p === "/api/titular/pedidos" ? Response.json({ pedidos: [pedido()] }) : x.p.endsWith("/desfazer") ? semRede()
-    : x.p === "/api/account" ? Response.json({ account: { id: "conta-ana" }, emRevisao: false, ...(marcada ? { carenciaAte: DEPOIS } : {}) }) : null;
+    : x.p === "/api/account" ? Response.json({ account: { id: conta }, emRevisao: false, ...(marcada ? { carenciaAte: DEPOIS } : {}) }) : null;
   montar(M.h(M.Titular, { parte: "pedidos" }));
   await ate(() => !!achar("Desfazer"));
   await tocar("Desfazer");
   await ate(() => /Não dá para saber/.test(texto(raiz!)));
   assert.doesNotMatch(texto(raiz!), /Pedido desfeito/);
-  marcada = false;
+  // outra aba entrou em outra conta: a falta de data de exclusão é dela, não desta
+  marcada = false; conta = "conta-bia"; chamadas.length = 0;
+  await tocar("Desfazer");
+  await ate(() => chamadas.some((x) => x.p === "/api/account"));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.doesNotMatch(texto(raiz!), /Pedido desfeito/);
+  conta = "conta-ana";
+  await ate(() => !!achar("Desfazer"));
   await tocar("Desfazer");
   await ate(() => /Pedido desfeito/.test(texto(raiz!)));
   assert.match(texto(raiz!), /ABCD/); assert.doesNotMatch(texto(raiz!), /Não dá para saber/);
