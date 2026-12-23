@@ -2,7 +2,7 @@
 // básicos, e o que muda neste aparelho depois (o valor errado não pode voltar num salvamento daqui).
 import { useState } from "preact/hooks";
 import * as C from "@ciclo/core";
-import { HttpError, SERVER, api, corrigirFilaDePerfil, flush } from "../api/index.ts";
+import { HttpError, SERVER, api, changed, contaNaFila, escritaDePerfil, flush, queue } from "../api/index.ts";
 import { S, commit, loadServer, rascunhoPP } from "../store/index.ts";
 import { enviarPerfilPendente } from "../store/regras.ts";
 import { SheetHead, closeSheet, openSheet } from "../folha/index.tsx";
@@ -48,6 +48,15 @@ export const perguntarAntesDeSalvar = (itens: Pergunta[], responder: (r: Respost
 export async function esvaziarPerfil() {
   await enviarPerfilPendente();
   await flush().catch(() => {});
+}
+
+/** #622 Corrige o perfil que ainda espera na fila desta conta (o valor errado não volta quando o sinal voltar). */
+function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>) => void) {
+  for (const q of queue) {
+    const data = (q.body as { data?: Record<string, unknown> } | null)?.data;
+    if (data && escritaDePerfil(q.method, q.path) && contaNaFila(q) === conta) corrigir(data);
+  }
+  changed();
 }
 
 /** Depois do 200: o valor certo vale neste aparelho (memória, fila e rascunho) e a tela relê o servidor. `false`: a releitura falhou. */

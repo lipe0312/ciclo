@@ -1,13 +1,31 @@
-import { api, contaNaFila, escritaDePerfil, HttpError, perfilDaConta } from "./index.ts";
+import { api, contaNaFila, ehContaEmRevisao, escritaDePerfil, HttpError, perfilDaConta } from "./index.ts";
 import type { Q } from "./index.ts";
 import { lsGet } from "../util.ts";
 
+/** #619 A regra da fila, para quem grava direto (`send`): o que vai para a fila em vez de passar na frente ou de se perder. */
+export interface Regra {
+  /** Ficou registro desta conta esperando: o novo entra atrás dele (a série não passa na frente da sessão que não foi). A aparência é
+   *  à parte: não espera nem segura ninguém. Sem conta da tela, vale a última deste aparelho. */
+  atras(path: string, conta: string | null | undefined): boolean;
+  /** O servidor não gravou e o registro espera: sem sessão (401: confirmar a exclusão em outro aparelho derruba esta), aceite de texto
+   *  novo pendente ou conta parada (423). */
+  guarda(e: HttpError): boolean;
+}
+const APARENCIA = "/api/preferencias";
+const regra = (fila: Q[]): Regra => ({
+  atras: (path, conta) => {
+    const dono = conta ?? lsGet<string | null>("ciclo:v1:conta", null);
+    return !!dono && path !== APARENCIA && fila.some((q) => q.path !== APARENCIA && contaNaFila(q) === dono);
+  },
+  guarda: (e) => e.status === 401 || (e.data as { code?: string } | null)?.code === "aceite" || ehContaEmRevisao(e),
+});
+
 // Drenagens com o mesmo escopo compartilham a promessa. Escopos diferentes aguardam para não repetir itens.
-let ultima: { conta?: string | null; tarefa: Promise<void> } | undefined;
-export function limparFila(fila: Q[], mudou: () => void, soPerfilDaConta?: string | null): Promise<void> {
+let ultima: { conta?: string | null; tarefa: Promise<Regra> } | undefined;
+export function limparFila(fila: Q[], mudou: () => void, soPerfilDaConta?: string | null): Promise<Regra> {
   if (ultima && ultima.conta === soPerfilDaConta) return ultima.tarefa;
   const anterior = ultima?.tarefa.catch(() => {});
-  const tarefa = Promise.resolve(anterior).then(() => enviarItens(fila, mudou, soPerfilDaConta)).finally(() => {
+  const tarefa = Promise.resolve(anterior).then(() => enviarItens(fila, mudou, soPerfilDaConta)).then(() => regra(fila)).finally(() => {
     if (ultima?.tarefa === tarefa) ultima = undefined;
   });
   ultima = { conta: soPerfilDaConta, tarefa };

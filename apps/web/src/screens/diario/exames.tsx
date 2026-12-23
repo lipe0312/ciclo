@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
 import { ONDE_NOME_PII, PII_AVISO_HONESTO, cortarPii, filtrarPii, juntarPii, partesPii, previaPiiExame, reduzirLaudo, suspeitaPii } from "@ciclo/core/pii";
 import type { ContaPii, ResumoPii } from "@ciclo/core/pii";
-import { HttpError, ehContaEmRevisao } from "../../lib/api/index.ts";
+import { HttpError } from "../../lib/api/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { fmt } from "../../lib/util.ts";
@@ -20,6 +20,7 @@ import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
 import { Linha } from "../../lib/ui/linha.tsx";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
+import { showFaixa } from "../../lib/faixa/index.tsx";
 import { Estado, avisarErro, textoDoErro } from "../../lib/aviso/index.tsx";
 import { EncheBotao, classeBotao } from "../../lib/ui/botao.tsx";
 import "../../lib/ui/botao-motion.css"; // #543 o CSS do progresso não vai mais no pacote inicial
@@ -133,7 +134,8 @@ export function FormExame({ inicial }: { inicial: string }) {
     setBusy(true);
     try { await addExam(previa.label, previa.texto); setText(""); setLabel(""); setMsg(""); setPrevia(null); closeSheet(); toast("Enviado · o Chat analisa e o texto é apagado depois"); }
     catch (e) { // erro já avisado (toast); 422 = sobrou nome: volta para o texto para editar
-      if (ehContaEmRevisao(e)) toast("O exame não foi enviado: o uso da conta está pausado.", "erro"); // #619
+      // #619 sem sessão, aceite pendente ou conta parada: a tela troca e o laudo não fica no aparelho. A faixa segue para a próxima tela.
+      if (e instanceof HttpError && [401, 403, 423].includes(e.status)) showFaixa({ id: "exame", tone: "warn", text: "O exame não foi enviado. Cole o texto ou escolha o PDF de novo depois." });
       if (e instanceof HttpError && e.status === 422) { setPrevia(null); setMsg(`Parece haver o nome de uma pessoa no texto (${ONDE_NOME_PII}). Tire o nome e confira de novo.`); }
     } finally { setBusy(false); }
   }

@@ -29,7 +29,8 @@ for (const q of queue) {
 if (limpou) lsSet(QK, queue);
 const listeners = new Set<() => void>();
 export const onQueue = (f: () => void) => { listeners.add(f); return () => listeners.delete(f); };
-const changed = () => { lsSet(QK, queue); listeners.forEach((f) => f()); };
+/** A fila mudou: grava no aparelho e avisa a tela (quem mexe nela fora daqui, como a correção de erro #622, chama). */
+export const changed = () => { lsSet(QK, queue); listeners.forEach((f) => f()); };
 
 // #114 quem quiser saber que uma escrita deste aparelho foi aceita pelo servidor (o atualizador confere a versão da conta)
 let ouveEscrita: () => void = () => {};
@@ -157,14 +158,15 @@ export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => 
 export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual()): Promise<T | null> {
   if (!SERVER) return null;
   const perfil = escritaDePerfil(method, path);
+  let fila: import("./fila.ts").Regra | undefined;
   try {
     if (perfil && !conta) throw new HttpError("Reabra o perfil para confirmar a conta.", 409, null);
-    await flush();
+    fila = await flush();
+    if (fila.atras(path, conta)) throw 0; // #619 atrás do que ficou esperando, pelo mesmo caminho do sem sinal
     return await api<T>(method, path, body, undefined, conta);
   } catch (e) {
-    // #619 sem sessão (401: confirmar a exclusão em outro aparelho derruba esta) ou conta parada (423): o servidor não gravou nada;
-    // o registro espera na fila, como sem sinal
-    if (e instanceof HttpError && e.status != 401 && !ehContaEmRevisao(e)) {
+    // #619 sem sessão, aceite pendente ou conta parada (lib/api/fila.ts): o registro espera na fila, como sem sinal
+    if (e instanceof HttpError && !fila?.guarda(e)) {
       // #398 reauth da aparência: a tela faz o Face ID (comFaceId) e tenta de novo; o toast de erro antes dele só confunde
       if (!(path === "/api/preferencias" && (e.data as { code?: string } | null)?.code === "reauth")) onHttpError(e.message, e);
       throw e;
@@ -177,15 +179,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
 export function enfileirar(method: string, path: string, body: unknown, conta = perfilDaConta.atual()) {
   queue.push({ method, path, body, conta: conta ?? ultimaConta ?? undefined }); changed();
 }
-/** #622 Corrige o perfil que ainda espera na fila desta conta (o valor errado não volta quando o sinal voltar). */
-export function corrigirFilaDePerfil(conta: string, corrigir: (data: Record<string, unknown>) => void) {
-  for (const q of queue) {
-    const data = (q.body as { data?: Record<string, unknown> } | null)?.data;
-    if (data && escritaDePerfil(q.method, q.path) && contaNaFila(q) === conta) corrigir(data);
-  }
-  changed();
-}
-export function flush(soPerfilDaConta?: string | null): Promise<void> {
+export function flush(soPerfilDaConta?: string | null): Promise<import("./fila.ts").Regra> {
   return import("./fila.ts").then(({ limparFila }) => limparFila(queue, changed, soPerfilDaConta));
 }
 addEventListener("online", () => { flush().catch(() => {}); changed(); });

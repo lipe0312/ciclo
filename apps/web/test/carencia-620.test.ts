@@ -35,7 +35,7 @@ before(async () => {
       export { default as Entrar } from "./src/screens/entrar/index.tsx";
       export { Pessoas } from "./src/screens/conta/pessoas.tsx";
       export { PedidoCanal, avisosDaConta, comEsteNome, consequencia, acoesDaPessoa } from "./src/screens/conta/pedido-canal.tsx";
-      export { avisarFimDoBloqueio } from "./src/lib/ambiente.ts";
+      export { avisarAmbiente, avisarFimDoBloqueio } from "./src/lib/ambiente.ts";
       export { iniciarAtualizacao } from "./src/lib/atualizar/index.ts";
       export { S } from "./src/lib/store/index.ts";
       export { Faixa } from "./src/lib/faixa/index.tsx";
@@ -435,4 +435,45 @@ test("conta marcada em outro aparelho: o que for salvo espera na fila, e trocar 
     assert.equal(pedidos[0]?.p, "/api/version");
     assert.match(nav.loc.hash, /^#entrar\?modo=carencia&volta=%23conta%2Fdados%2Fpedidos/);
   } finally { g.addEventListener = antes.add; g.setInterval = antes.si; Date.now = antes.agora; }
+});
+
+const escritas = () => pedidos.filter((x) => x.m !== "GET").map((x) => x.p);
+
+test("aceite de texto novo: o registro feito com o app aberto fica na fila (#619)", async () => {
+  M.perfilDaConta.atual = () => "conta-ana"; M.queue.length = 0; nav.loc.hash = "#diario";
+  responder = () => Response.json({ error: "aceite os termos", code: "aceite" }, { status: 403 });
+  assert.equal(await M.send("PUT", "/api/checkin/2026-12-20", { sleepH: 7 }), null);
+  assert.deepEqual(M.queue.map((q: any) => [q.path, q.conta]), [["/api/checkin/2026-12-20", "conta-ana"]]);
+  assert.match(nav.loc.hash, /^#entrar\?modo=aceite/);
+  M.queue.length = 0;
+});
+
+test("a escrita nova não passa na frente do que ficou esperando na mesma conta; a aparência é à parte (#619)", async () => {
+  M.perfilDaConta.atual = () => "conta-ana"; nav.loc.hash = "#treino";
+  const sessao = () => ({ method: "POST", path: "/api/sessions", body: { id: "s1" }, conta: "conta-ana" });
+  const presa = (x: Pedido) => x.p === "/api/sessions" ? Response.json({ error: "x", code: "aceite" }, { status: 403 }) : null;
+  M.queue.length = 0; M.queue.push(sessao()); pedidos.length = 0; responder = presa;
+  assert.equal(await M.send("POST", "/api/sessions/s1/sets", { kg: 10 }), null, "a série esperou a sessão");
+  assert.deepEqual(M.queue.map((q: any) => q.path), ["/api/sessions", "/api/sessions/s1/sets"]);
+  assert.deepEqual(escritas(), ["/api/sessions"], "a série nem saiu do aparelho");
+  pedidos.length = 0;
+  assert.notEqual(await M.send("PUT", "/api/preferencias", { tema: "lume" }), null, "a aparência não espera os registros");
+  assert.ok(escritas().includes("/api/preferencias"));
+  // o que é de outra conta, ou uma aparência parada, não segura ninguém
+  M.queue.length = 0; M.queue.push({ ...sessao(), conta: "conta-bia" }, { method: "PUT", path: "/api/preferencias", body: {}, conta: "conta-ana" });
+  responder = (x) => x.p === "/api/preferencias" ? Response.json({ error: "x" }, { status: 503 }) : null; pedidos.length = 0;
+  assert.notEqual(await M.send("PUT", "/api/water/2026-12-20", { ml: 100 }), null);
+  M.queue.length = 0;
+});
+
+test("ao abrir: o que ficou guardado sai depois do estado e a tela é relida (#619)", async () => {
+  M.perfilDaConta.atual = () => "conta-ana"; nav.loc.hash = "#hoje";
+  M.queue.length = 0; M.queue.push({ method: "PUT", path: "/api/water/2026-12-20", body: { ml: 200 }, conta: "conta-ana" });
+  pedidos.length = 0; responder = (x) => x.p.startsWith("/api/state") ? Response.json({ error: "fora" }, { status: 503 }) : null;
+  const doApp = () => pedidos.map((x) => x.p.split("?")[0]).filter((p) => p !== "/api/health");
+  M.avisarAmbiente(); await ate(() => doApp().includes("/api/state"));
+  assert.equal(M.queue.length, 0);
+  assert.deepEqual(doApp(), ["/api/water/2026-12-20", "/api/state"], "enviou e releu");
+  await tick(); pedidos.length = 0; M.avisarAmbiente(); await tick(); await tick();
+  assert.deepEqual(doApp(), [], "sem nada guardado, nada é pedido");
 });
