@@ -62,6 +62,7 @@ export const mensagemErro = (e: unknown) => (e instanceof HttpError && (e.data a
 /** #630 Conta que já concluiu e voltou aos dados básicos: por onde peso, altura e idade passaram, do salvo ao que foi enviado. */
 const visita: Partial<Record<C.CampoCopiado, number[]>> = {};
 const CAMPOS = Object.values(C.CAMPO_DO_PERFIL);
+const esperaDe = (data: object) => rascunhoPP.espera(CAMPOS.filter((k) => k in data));
 function useEraErro() {
   const [ligado] = useState(() => {
     if (!SERVER || S.onboarding !== "concluido") return false; // pendente: a resposta é rascunho e o servidor já a substitui
@@ -105,7 +106,7 @@ export function salvarPasso(passo: string): Promise<void> {
   salvo = "salvando"; commit();
   const de = perfilSync.de;
   perfilSync.de = { ...de, ...tudo };
-  return send<{ conflitos?: C.Conflito[] }>("PATCH", "/api/profile", { data: tudo, de }).then((r) => {
+  return send<{ conflitos?: C.Conflito[] }>("PATCH", "/api/profile", { data: tudo, de, espera: esperaDe(tudo) }).then((r) => {
     const offline = queue.length > 0;
     for (const c of r?.conflitos ?? []) visita[c.campo] &&= []; // #630 quem pergunta é a folha do conflito
     // o servidor já tem tudo o que estava no aparelho (#630 menos o que ele recusou: fica até a pessoa decidir)
@@ -416,7 +417,7 @@ async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) 
     if (SERVER) {
       clearTimeout(timer); pendente = null;
       const respostas = C.PASSOS_PP.reduce((a, id) => ({ ...a, ...C.patchDoPasso(id, S.profile) }), {} as Record<string, unknown>);
-      const salvo = await api<{ conflitos?: unknown }>("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta }, de: perfilSync.de });
+      const salvo = await api<{ conflitos?: unknown }>("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta }, de: perfilSync.de, espera: esperaDe(respostas) });
       for (const g of S.gyms.slice(0, 2)) await api("PUT", `/api/gyms/${encodeURIComponent(g.id)}`, { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
       await api("PUT", `/api/day-plan/${today}`, { plan, gymId: S.gyms.length ? S.ui.gymId : undefined, source: "core" }); // #79 sem academia: gymId null
       await api("PATCH", "/api/account", { onboarding: "concluido" });

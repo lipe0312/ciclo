@@ -149,9 +149,9 @@ let onHttpError: (msg: string, e?: HttpError) => void = () => {}; // mensagem cu
 export const setHttpErrorHandler = (f: (msg: string, e?: HttpError) => void) => { onHttpError = f; };
 
 /** Grava no servidor; sem rede, entra na fila e sai quando voltar. No demo, não faz nada. */
-export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual()): Promise<T | null> {
+export async function send<T = any>(method: string, path: string, body?: unknown, conta = perfilDaConta.atual(), em = Date.now()): Promise<T | null> {
   if (!SERVER) return null;
-  const perfil = escritaDePerfil(method, path);
+  const perfil = escritaDePerfil(method, path); // #630 `em` é a hora deste envio: a falha pode demorar
   try {
     if (perfil && !conta) throw new HttpError("Reabra o perfil para confirmar a conta.", 409, null);
     await flush();
@@ -163,7 +163,7 @@ export async function send<T = any>(method: string, path: string, body?: unknown
       throw e;
     }
     const dono = conta ?? ultimaConta ?? undefined; // #360 sem a conta da tela (aberto sem sinal): a última deste aparelho
-    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono, em: Date.now() }); changed(); return null;
+    queue.push({ method, path, body: perfil ? { ...(body as object), contaEsperada: conta } : body, conta: dono, em }); changed(); return null;
   }
 }
 /** Põe a escrita direto na fila offline (persistida no ato; sai quando a rede volta). Para quem não pode esperar a rede, como o `pagehide`. */

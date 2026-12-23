@@ -55,7 +55,7 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
   const set = (k: keyof typeof f) => (e: Event) => setF((x) => ({ ...x, [k]: (e.currentTarget as HTMLInputElement).value }));
 
   /** #622 `resposta`: o que a pessoa disse sobre os registros antigos; `perguntou` = veio da folha (devolve o foco). */
-  const enviar = async ({ eraErro, apagarCopias }: Resposta, perguntou = false, envio: Record<string, unknown> = corpo, base: Account = acc) => {
+  const enviar = async ({ eraErro, apagarCopias }: Resposta, perguntou = false, envio: Record<string, unknown> = corpo, base: Account = acc, ficaram = false) => {
     const campos = [...eraErro, ...apagarCopias];
     const antes = corpoDe(doFormulario(base)) as Record<string, unknown>;
     let conflito = false;
@@ -69,7 +69,7 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
       // o perfil de treino mudou no servidor: o valor errado não pode voltar num salvamento deste aparelho
       const atualizou = r.perfilTreino && S.account ? await valerNoAparelho(S.account.id, campos, r.perfilTreino) : true;
       if (!atualizou) setErro("Salvo. A tela não atualizou: recarregue o app antes de mudar o perfil de treino.");
-      toast(!campos.length ? "Perfil salvo" : r.copiasCorrigidas ? "Perfil e histórico corrigidos" : "Perfil salvo. Não havia cópia para mudar");
+      toast(!campos.length ? (ficaram ? "Perfil salvo. Os registros antigos ficaram como estavam" : "Perfil salvo") : r.copiasCorrigidas ? "Perfil e histórico corrigidos" : "Perfil salvo. Não havia cópia para mudar");
     } catch (e) {
       conflito = e instanceof HttpError && (e.data as { code?: string } | null)?.code === "mudou" && await qualVale(envio, antes, { eraErro, apagarCopias }).catch(() => false);
       if (conflito) return;
@@ -91,19 +91,19 @@ export function Perfil({ acc, onSalvo }: { acc: Account | null; onSalvo: (a: Acc
     manter.current = true; onSalvo(novo); // Fechar sem escolher: o digitado fica no campo e o próximo Salvar pergunta de novo
     setErro(`Nada foi salvo: ${outros.map(([, , nome]) => nome).join(" e ")} mudou em outro lugar.`);
     const resto = { ...envio };
-    let eraErro = r.eraErro, apagarCopias = r.apagarCopias, faltam = outros.length;
+    let eraErro = r.eraErro, apagarCopias = r.apagarCopias, faltam = outros.length, ficaram = false;
     const decidido = (campo: C.CampoErro) => {
       // "era um erro" falava do valor que a pessoa via, não do que está salvo agora
       eraErro = eraErro.filter((c) => c !== campo); apagarCopias = apagarCopias.filter((c) => c !== campo);
       if (--faltam) return;
       setErro("");
-      if (Object.keys(resto).length) void enviar({ eraErro, apagarCopias }, true, resto, novo);
+      if (Object.keys(resto).length) void enviar({ eraErro, apagarCopias }, true, resto, novo, ficaram);
     };
     const txt = (v: unknown, unidade: string) => v == null ? null : unidade ? `${String(v).replace(".", ",")} ${unidade}` : String(v).split("-").reverse().join("/");
     perguntar(outros.map(([k, campo, nome, unidade]) => ({
       nome, digitado: txt(envio[k], unidade), salvo: txt(agora[k], unidade),
       ficar: () => { delete resto[k]; setF((x) => ({ ...x, [k]: doFormulario(novo)[k] })); decidido(campo); },
-      trocar: () => decidido(campo),
+      trocar: () => { ficaram ||= eraErro.includes(campo) || apagarCopias.includes(campo); decidido(campo); },
     })));
     return true;
   };

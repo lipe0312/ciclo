@@ -30,7 +30,8 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
       // #360 sai sempre com a conta de origem no X-Ciclo-Conta (sem a tela carregada, o servidor confere com o cookie); o item de
       // antes do #360, sem dono, sai com a conta da tela, como antes
       // #630 há quanto tempo a escrita do perfil espera: se o campo foi corrigido depois, o servidor não a grava
-      const corpo = perfil && item.em ? { ...(item.body as object), espera: Math.max(0, Date.now() - item.em) } : item.body; // relógio atrasado não perde o item
+      const b = item.body as { espera?: number };
+      const corpo = perfil && item.em ? { ...b, espera: (b.espera ?? 0) + Math.max(0, Date.now() - item.em) } : b; // relógio atrasado não perde o item
       try { await api(item.method, item.path, corpo, undefined, conta ?? atual); }
       catch (e) {
         if (!(e instanceof HttpError)) throw e;

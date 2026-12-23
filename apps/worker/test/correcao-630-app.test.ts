@@ -19,13 +19,19 @@ Object.assign(No.prototype, { contains: () => false, querySelectorAll: () => [] 
 let env: any, cookie = "", uid = "";
 /** "fora": nada chega ao servidor. "perde": o servidor grava e a resposta não volta. */
 let rede: "ok" | "fora" | "perde" = "ok";
+/** "demora": o servidor grava na hora e a falha só chega quando `falhar()` é chamado. */
+let falhar: (() => void) | undefined, demora = false;
+/** O rascunho no aparelho na hora em que a última escrita do perfil saiu (é o que fica se o app morrer ali). */
+let naSaida: string | null = null;
 const chamadas: { method: string; path: string; body: any; status: number }[] = [];
 (globalThis as any).fetch = async (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
-  if (rede === "fora") throw new TypeError("sem rede");
   const method = init.method ?? "GET", body = init.body ? JSON.parse(init.body) : undefined;
+  if (method !== "GET" && String(path) === "/api/profile") naSaida = localStorage.getItem("ciclo:pp-rascunho");
+  if (rede === "fora") throw new TypeError("sem rede");
   const r = await call(env, method, String(path), { headers: { ...(init.headers ?? {}), Cookie: cookie }, body });
   chamadas.push({ method, path: String(path), body, status: r.status });
   if (rede === "perde" && method !== "GET") throw new TypeError("sem resposta");
+  if (demora && method !== "GET") { demora = false; await new Promise<void>((x) => { falhar = x; }); throw new TypeError("sem resposta"); }
   return new Response(r.text, { status: r.status, headers: r.headers });
 };
 
@@ -41,6 +47,7 @@ before(async () => {
         export { salvarPerfil } from "./src/lib/store/regras.ts";
         export { perguntarAoSair } from "./src/lib/era-erro/index.tsx";
         export { queue, flush } from "./src/lib/api/index.ts";
+        export { Toast } from "./src/lib/aviso/toast.tsx";
         export { Folha, setSheetRerender, closeSheet } from "./src/lib/folha/index.tsx";
         export { h, render } from "preact";`,
       resolveDir: join(import.meta.dirname, "../../web"), loader: "ts",
@@ -181,6 +188,7 @@ test("Conta → Perfil: \"Mudou de verdade\" e \"Era um erro\" com a conta mudad
     let acc = (await as("GET", "/api/account")).data.account;
     const desenhar = () => M.render(M.h(M.ContaPerfil, { acc, onSalvo: (a: any) => { acc = a; desenhar(); } }), raiz);
     sair(); raiz = no(); desenhar(); await tick(50);
+    const aviso = no(); M.render(M.h(M.Toast, {}), aviso);
     await digitar("pf-peso", "91"); await tick(50);
     assert.equal((await as("PATCH", "/api/account/perfil", { pesoKg: 72 })).status, 200); // outro aparelho
     raiz.todos().find((e) => e.localName === "form")!.dispatch("Submit"); await tick(100); // sem `onsubmit` no mini-dom, o Preact guarda o nome como veio
@@ -191,6 +199,8 @@ test("Conta → Perfil: \"Mudou de verdade\" e \"Era um erro\" com a conta mudad
     botao(folha, escolha).click(); await tick(900);
     assert.equal(pesoConta(), fica, opcao);
     assert.equal(campo("pf-peso").value, String(fica), "a tela mostra o que ficou");
+    // quem disse "era um erro" e trocou não fica achando que os registros antigos mudaram
+    if (opcao === "Era um erro") assert.match(texto(aviso), /Perfil salvo\. Os registros antigos ficaram como estavam/);
   }
 });
 
@@ -217,4 +227,64 @@ test("fechar \"Qual vale?\" sem escolher: a tela diz o que ficou salvo, em Prime
   botao(folha, "Trocar para 80 kg").click(); await tick(400);
   assert.equal(salvo().weightKg, 80);
   assert.ok(!M.perfilSync.abertos?.length);
+});
+
+test("resposta que demora a falhar, com a correção no meio: a fila não regrava", async () => {
+  await conta(90);
+  demora = true;
+  M.S.profile.weightKg = 200;
+  const escrita = M.salvarPerfil(); await tick(50);
+  assert.equal(salvo().weightKg, 200);
+  await outro({ weightKg: 90 }, 200);
+  await tick(5); falhar!(); await escrita;
+  await M.flush(); await tick(400);
+  assert.equal(salvo().weightKg, 90);
+  assert.ok(!historico().includes(200), JSON.stringify(historico()));
+  assert.match(texto(folha), /Qual peso vale\?/);
+});
+
+test("Primeiros passos pendentes: resposta perdida e o peso corrigido em outro aparelho não volta pela fila", async () => {
+  await conta(90, false);
+  rede = "perde";
+  M.S.profile.weightKg = 200; await M.salvarPerfil();
+  rede = "ok"; await tick(5);
+  await outro({ weightKg: 90 });
+  await M.flush(); await tick(400);
+  assert.equal(salvo().weightKg, 90);
+  assert.ok(!historico().includes(200), JSON.stringify(historico()));
+});
+
+test("Primeiros passos pendentes: duas mudanças sem sinal chegam em ordem, sem pergunta", async () => {
+  await conta(90, false);
+  rede = "fora";
+  M.S.profile.weightKg = 80; await M.salvarPerfil(); await tick(5);
+  M.S.profile.weightKg = 82; await M.salvarPerfil(); await tick(5);
+  rede = "ok"; await M.flush(); await tick(400);
+  assert.equal(salvo().weightKg, 82);
+  assert.doesNotMatch(texto(folha), /vale\?/);
+});
+
+test("app morto depois de o servidor gravar e antes da resposta: o passo seguinte não traz o valor corrigido de volta", async () => {
+  await conta(90);
+  abrir("corpo"); await digitar("pp-weightKg", "200"); await tick(900);
+  assert.equal(salvo().weightKg, 200);
+  sair(); localStorage.setItem("ciclo:pp-rascunho", naSaida!); // o aparelho como estava quando o app morreu
+  await outro({ weightKg: 90 }, 200);
+  await abrirApp();
+  abrir("comida"); comida("Leve"); await tick(1300);
+  assert.equal(salvo().weightKg, 90);
+  assert.ok(!historico().includes(200), JSON.stringify(historico()));
+  assert.match(texto(folha), /Qual peso vale\?/);
+});
+
+test("rascunho que saiu e não teve resposta, sem correção no meio: segue e grava", async () => {
+  await conta(90);
+  rede = "fora";
+  abrir("corpo"); await digitar("pp-weightKg", "91"); await tick(900);
+  sair(); await tick(50); M.queue.length = 0; // morreu antes de a escrita entrar na fila
+  localStorage.setItem("ciclo:v1:queue", "[]"); localStorage.setItem("ciclo:pp-rascunho", naSaida!);
+  rede = "ok";
+  await abrirApp();
+  abrir("comida"); comida("Leve"); await tick(1300);
+  assert.equal(salvo().weightKg, 91);
 });

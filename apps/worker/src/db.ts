@@ -105,10 +105,10 @@ export async function salvarCadastro(env: Env, uid: string, v: PerfilConta, de: 
 }
 
 // ---- #630 quando cada campo foi corrigido: a escrita que já esperava na fila antes disso não passa, mesmo com o `de` igual ----
-function marcarCorrigidos(env: Env, uid: string, campos: CampoCopiado[], guarda: (arg: Arg) => string) {
+function marcarCorrigidos(env: Env, uid: string, campos: CampoCopiado[], guarda: (arg: Arg) => string, quando = Date.now()) {
   if (!campos.length) return [];
   return [preparar(env, uid, (arg) => {
-    const agora = arg(Date.now());
+    const agora = arg(quando);
     return `UPDATE profile SET corrigido = json_set(COALESCE(corrigido, '{}'), ${campos.map((c) => `'$.${c}', ${agora}`).join(", ")})
       WHERE user_id = ?1 AND ${guarda(arg)}`;
   })];
@@ -265,7 +265,10 @@ export async function saveProfile(env: Env, uid: string, input: unknown, mode: "
     }
     const gravado = (arg: Arg) => `(SELECT data FROM profile WHERE user_id = ?1) IS ${arg(json)}`;
     const cadastro = cadastroComMesmoErro(env, uid, correcoes, json);
-    const depois = [...marcarCorrigidos(env, uid, corrige, gravado), ...historicoStmts(env, uid, plano, gravado), ...(pendente ? substituirRascunho(env, uid, novo, gravado) : []), ...cadastro];
+    // #630 pendentes não há "era um erro": toda mudança vale como correção, na hora em que foi feita (a da fila, antes de esperar;
+    // assim duas mudanças sem sinal chegam em ordem)
+    if (pendente) corrige.push(...Object.values(CAMPO_DO_PERFIL).filter((k) => ((salvo as Record<string, unknown> | null)?.[k] ?? null) !== (novo[k] ?? null)));
+    const depois = [...marcarCorrigidos(env, uid, corrige, gravado, Date.now() - (espera ?? 0)), ...historicoStmts(env, uid, plano, gravado), ...(pendente ? substituirRascunho(env, uid, novo, gravado) : []), ...cadastro];
     const lote = await env.DB.batch([
       ...profileStmts(env, uid, data, Date.now(), esperado, ultima, tela),
       env.DB.prepare("SELECT COUNT(*) AS n FROM profile_history WHERE user_id = ?1 HAVING changes() > 0").bind(uid),
