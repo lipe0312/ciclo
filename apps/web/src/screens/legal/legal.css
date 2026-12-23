@@ -4,14 +4,34 @@
 .legal{gap:var(--sp-4)}
 .legal .entrar-brand{margin-bottom:0}
 .legal header h1{margin-top:var(--sp-1)}
-.legal .seg{align-self:flex-start}
+.legal .seg{align-self:flex-start;flex-wrap:wrap}
 .legal-abas a{display:inline-flex;align-items:center;min-height:var(--alvo);min-width:var(--alvo);padding:0 var(--sp-3);border-radius:var(--r-8);font-weight:700;color:var(--sub);text-decoration:none}
 .legal-abas a[aria-current="page"]{background:var(--sup);color:var(--txt);box-shadow:0 0 0 1px var(--borda)}
 .legal-doc{padding:var(--sp-5)}
 .legal-doc .legal-txt{font-size:16px;line-height:1.6;max-width:68ch}
-.legal-doc .legal-txt>p:first-child{margin:0 0 var(--sp-2);font-size:13px;color:var(--sub)}
-.legal-doc .legal-txt h3{font-size:17px;margin:var(--sp-5) 0 var(--sp-1);letter-spacing:-.01em}
+.legal-doc .legal-txt>p.tiny:first-child{margin:0 0 var(--sp-2);font-size:13px;color:var(--sub)}
+.legal-doc .legal-txt h2{font-size:17px;margin:var(--sp-5) 0 var(--sp-1);letter-spacing:-.01em}
 .legal-doc .legal-txt p,.legal-doc .legal-txt ul{margin:var(--sp-1) 0}
-.legal-doc .legal-txt ul{gap:var(--sp-2);padding-left:20px}
+.legal-doc .legal-txt ul,.legal-doc .legal-txt ol{gap:var(--sp-2);padding-left:20px}
+/* #633 texto gerado de docs/legal (também dentro da folha do cadastro, por isso sem .legal-doc) */
+.legal-txt{overflow-wrap:anywhere}
+.legal-txt h2{font-size:15px;margin:var(--sp-4) 0 var(--sp-1)}
+.legal-txt ol{display:grid;gap:6px;padding-left:20px;margin:6px 0}
+.legal-txt blockquote,.legal-resumo{margin:var(--sp-3) 0;padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);border-left:3px solid var(--acc)}
+.legal-txt .legal-resumo h2,.legal-doc .legal-txt .legal-resumo h2{margin-top:0}
+.legal-txt table{width:100%;border-collapse:collapse;margin:var(--sp-3) 0;font-size:13px;line-height:1.45}
+.legal-txt th,.legal-txt td{overflow-wrap:break-word;text-align:left;vertical-align:top;padding:var(--sp-2) var(--sp-2) var(--sp-2) 0;border-bottom:1px solid var(--borda)}
+/* no celular cada linha da tabela vira um bloco, com o nome da coluna em cima (sem rolagem lateral) */
+@media (max-width:559px){
+  .legal-txt table,.legal-txt tbody,.legal-txt tr,.legal-txt td{display:block}
+  .legal-txt thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .legal-txt tr{padding:var(--sp-2) 0;border-bottom:1px solid var(--borda)}
+  .legal-txt td{border:0;padding:var(--sp-1) 0}
+  .legal-txt td::before{content:attr(data-rot);display:block;font-size:12px;font-weight:700;color:var(--sub)}
+}
 .legal .legal-nav{justify-content:flex-start;margin-top:0}
-@media (max-width:559px){.legal-doc{padding:var(--sp-4)}}
+@media (max-width:559px){
+  .legal-doc{padding:var(--sp-4)}
+  .legal .legal-abas{display:grid;grid-template-columns:1fr 1fr;align-self:stretch}
+  .legal-abas a{justify-content:center}
+}

@@ -58,7 +58,7 @@ export function garantirSemana(force = false): Promise<void> {
     } catch (e) {
       if (pedido !== pedidoSemana || ehContaAdmin(e)) return; // #287 conta_admin vai para Pessoas
       falha = !SERVER || e instanceof HttpError ? "erro" : "offline";
-      if (!semana && SERVER && !location.hash.startsWith("#semana")) {
+      if (!semana && SERVER && !location.hash.startsWith("#semana") && !(e instanceof HttpError && e.status === 401)) { // #633 401 não vira aviso
         toast(falha === "offline" ? "Sem conexão. A semana aparece quando voltar o sinal." : "Não deu para carregar a semana.", "erro");
       }
       commit();

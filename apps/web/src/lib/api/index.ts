@@ -120,6 +120,9 @@ async function requisitar<T>(method: string, path: string, body?: unknown, raw?:
   return data as T;
 }
 
+/** #633 Rotas que abrem sem sessão: nelas o app não busca dado nenhum. */
+export const rotaPublica = (h = location.hash) => /^#(entrar|convite|privacidade|termos|seguranca)\b/.test(h);
+
 /** Vai para #entrar guardando a rota atual em ?volta= (não repete se já está lá). #62: convite, termos, privacidade e segurança abrem sem sessão. */
 export function paraEntrar(modo?: "faceid" | "aceite" | "revisao") {
   const h = location.hash, noEntrar = /^#entrar\b/.test(h);
