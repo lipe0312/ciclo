@@ -13,7 +13,8 @@ import { computePlan, profileChanged } from "../../lib/store/regras.ts";
 import { HttpError, SERVER, api, queue, send } from "../../lib/api/index.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { go, href, replace } from "../../lib/roteador/index.ts";
-import { Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
 import { setSubPriorities } from "../../lib/prioridades/index.tsx";
 import { SeletorGrupos } from "../../lib/mapa-corpo/index.tsx";
 import { BODY, DIET, GOALS, LEVELS, LIM } from "../../lib/perfil-dados.ts";
@@ -212,17 +213,15 @@ function Casa() {
 }
 
 // ---------- rotina e experiência ----------
-const DURACAO = { inicio: 60, passo: 15, min: 30, max: 180 };
 function Rotina({ tentou }: PropsTela) {
   const pr = S.profile;
   const alternar = (d: string) => {
     const a = pr.daysUsual.includes(d) ? pr.daysUsual.filter((x) => x !== d) : [...pr.daysUsual, d];
     pr.daysUsual = C.DOWS.filter((x) => a.includes(x)); pr.daysTarget = pr.daysUsual.length ? Math.min(7, pr.daysUsual.length) : null; mudou("rotina");
   };
-  const passo = (d: number) => { pr.minutes = pr.minutes == null ? DURACAO.inicio : Math.min(DURACAO.max, Math.max(DURACAO.min, pr.minutes + d)); mudou("rotina"); };
   return <><DiasAneis dias={pr.daysUsual} onAlternar={alternar} falta={tentou && !pr.daysUsual.length} />
-    <div class="pp-campo"><span class="pp-rot" id="pp-dur">Duração do treino</span>
-      <div class={`pp-stepper${tentou && pr.minutes == null ? " falta" : ""}`} role="group" aria-labelledby="pp-dur"><Stepper value={pr.minutes} step={DURACAO.passo} unit=" min" onStep={passo} /></div></div></>;
+    <div class="pp-campo"><span class="pp-rot">Duração do treino</span>
+      <div class={`pp-duracao${tentou && pr.minutes == null ? " falta" : ""}`}><CampoNumero tipo="duracao" rotulo="Duração do treino" largo valor={pr.minutes} onMuda={(v) => { pr.minutes = v; mudou("rotina"); }} /></div></div></>;
 }
 const Experiencia = () => <GrupoEscolha rotulo="Há quanto tempo você treina">{LEVELS.map(([v, nm, d]) =>
   <Escolha key={v} on={S.profile.level === v} titulo={nm} sub={d} onClick={() => { S.profile.level = v as 0 | 1 | 2 | 3; mudou("experiencia"); }} />)}</GrupoEscolha>;

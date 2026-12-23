@@ -1,9 +1,10 @@
-import { useState } from "preact/hooks";
-import { kcalBebida } from "@ciclo/core";
+import { useRef, useState } from "preact/hooks";
+import { faixaCampo, kcalBebida } from "@ciclo/core";
 import type { AlcoolDia, MedidaBebida } from "@ciclo/core";
 import { closeSheet, openSheet, SheetHead } from "../../lib/folha/index.tsx";
 import { BotaoPerigo } from "../conta/dois-toques.tsx";
-import { Chip, Icon, Stepper } from "../../lib/ui/index.tsx";
+import { Chip, Icon } from "../../lib/ui/index.tsx";
+import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
 import { PRESETS, medidaBebida, sugerirBebida } from "./bebida-regras.ts";
 import type { Preset } from "./bebida-regras.ts";
@@ -32,6 +33,7 @@ function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum, onA
   const [vezes, setVezes] = useState(1);
   const [mudouMedida, setMudouMedida] = useState(false);
   const [erro, setErro] = useState("");
+  const vezesRuim = useRef(false); // multiplicador aberto com valor inválido: salvar não passa por cima
   const sugestao = sugerirBebida(text);
   const medida = medidaBebida(ml, teor, vezes);
   function escolher(p: Preset) {
@@ -39,6 +41,7 @@ function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum, onA
   }
   function salvar(e: Event) {
     e.preventDefault();
+    if (vezesRuim.current) return setErro(`Multiplicador: ${faixaCampo("vezes").toLowerCase()}.`);
     if ((!editando || mudouMedida) && !medida) {
       return setErro("Informe o volume total entre 0,01 e 10.000 ml. Confira o teor, se preenchido.");
     }
@@ -67,8 +70,8 @@ function BebidaForm({ dia, onSave, editando, texto, apenasSugestao, onComum, onA
         <div><label class="f" for="bebida-teor">Teor (%)</label><input id="bebida-teor" class="input num" inputMode="decimal" placeholder="Opcional" value={teor}
           onInput={e => { setTeor(e.currentTarget.value); setMudouMedida(true); setErro(""); }} /></div>
       </div>
-      <div class="row between wrapx"><span class="small">Multiplicador</span><Stepper value={vezes} step={1} unit="×" onStep={n => {
-        setVezes(Math.max(1, Math.min(30, vezes + n))); setMudouMedida(true); setErro("");
+      <div class="row between wrapx"><span class="small">Multiplicador</span><CampoNumero tipo="vezes" rotulo="Multiplicador" valor={vezes} onInvalido={b => { vezesRuim.current = b; }} onMuda={v => {
+        setVezes(v); setMudouMedida(true); setErro("");
       }} /></div>
       {medida && <p class="small sub num" aria-live="polite">{detalheBebida({ ...medida, kcal: kcalBebida(medida.ml, medida.teor), estimado: !!editando?.estimado && !mudouMedida })}</p>}
       {erro && <p class="small" role="alert">{erro}</p>}

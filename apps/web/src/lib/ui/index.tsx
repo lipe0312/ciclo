@@ -1,4 +1,4 @@
-// Componentes básicos: ícone, chip, segmento, stepper (e o reexport do toast). Botão, cartão, linha, painel e barra: ./botao.tsx, ./cartao.tsx, ./linha.tsx, ./painel.tsx, ./barra.tsx (#504).
+// Componentes básicos: ícone, chip, segmento (e o reexport do toast). Campo − valor +: ./campo-numero.tsx (#652). Botão, cartão, linha, painel e barra: ./botao.tsx, ./cartao.tsx, ./linha.tsx, ./painel.tsx, ./barra.tsx (#504).
 import type { JSX } from "preact";
 import { ALIAS, DO_SPRITE, LUCIDE } from "./lucide/index.tsx";
 
@@ -12,8 +12,8 @@ export const Icon = ({ id, cls = "", style, proprio = false }: { id: string; cls
     : <svg class={`i ${cls}`} style={style} data-i={id} aria-hidden="true"><use href={`#i-${id}`} /></svg>;
 };
 
-// #643 chip, segmento e stepper moram em ./controles.tsx: a primeira tela não usa, então ficam fora do JS inicial
-export { Chip, Seg, Stepper } from "./controles.tsx";
+// #643 chip e segmento moram em ./controles.tsx: a primeira tela não usa, então ficam fora do JS inicial
+export { Chip, Seg } from "./controles.tsx";
 
 // toast: mora em lib/aviso (#452); este reexport mantém os imports antigos (`import { toast } from "…/ui/index.tsx"`) valendo
 export { toast, Toast } from "../aviso/toast.tsx";

@@ -1,10 +1,11 @@
 // Recap do período ausente (#42): fim de semana, semana ou mês (regras no core: reviewWindow, recapModo, refeicoesFaltando).
 // Tudo registrado → 1 tela de confirmação (1 toque). Dia em branco → telas curtas, cada uma pulável: sono, álcool e fumo,
 // comida que faltou (só se faltou) e treinos + "algo mais?". Mês → médias. O texto livre vai ao Claude como dado.
-import { useEffect, useState } from "preact/hooks";
+import { useRef, useEffect, useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
 import { alcoolNoDia, diasAlcool, loadFood, somarBebidas } from "../../lib/store/regras.ts";
-import { Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate, uid } from "../../lib/util.ts";
@@ -23,7 +24,6 @@ const TITULO: Record<C.RecapKind, string> = { fds: "Como foi o fim de semana?", 
 const curto = (iso: string) => new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z")).replace(".", "");
 /** Rascunho do recap só em memória (nunca no localStorage: tem dado de saúde): sobrevive à ida à Comida e volta no passo onde parou. */
 let rascunho: { k: string; i: number; dias: Record<string, RecapDia>; refs: Record<string, { text: string; naoLembro: boolean }>; txt: string } | null = null;
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 function dadosDo(p: C.RecapPeriodo) {
   const dias = C.recapDias(p);
@@ -110,7 +110,8 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
   useEffect(() => { rascunho = { k: chave, i, dias, refs, txt }; }, [chave, i, dias, refs, txt]);
   const up = (d: string, v: Partial<RecapDia>) => setDias(atuais => ({ ...atuais, [d]: { ...(atuais[d] ?? { date: d }), ...v } }));
   const passo = passos[i], ultimo = i === passos.length - 1;
-  const fim = () => concluir({
+  const ruins = useRef(new Set<string>()); // dias com os minutos abertos e inválidos
+  const fim = () => ruins.current.size ? toast(`Minutos de cardio: ${C.faixaCampo("cardio").toLowerCase()}`, "erro") : concluir({
     from: p.from, to: p.to, texto: txt,
     dias: Object.values(dias),
     refeicoes: Object.entries(refs).filter(([, r]) => r.naoLembro || r.text.trim()).map(([k, r]) => { const [date, meal] = k.split("|"); return { date, meal: meal as C.Meal, ...(r.text.trim() ? { text: r.text.trim() } : { naoLembro: true }) }; }),
@@ -167,7 +168,7 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
             : <Seg opts={SIMNAO} value={dias[d]?.trained ?? D.dias[d]?.treinou ?? D.checkouts[d]?.trained ?? null} label={`Treinou em ${label(d)}?`} onPick={(v) => up(d, { trained: v })} />}</div>
           <div class="row wrapx" style="gap:8px"><select class="input dia-sel" aria-label={`Cardio em ${label(d)}`} value={c?.type ?? ""} onChange={(e) => { const t = e.currentTarget.value; up(d, { cardio: t ? { type: t, minutes: c?.minutes ?? 30 } : null }); }}>
             <option value="">sem cardio</option>{C.CARDIO.map((o) => <option key={o.id} value={o.id}>{o.nm}</option>)}</select>
-            {c && <Stepper value={c.minutes} step={5} unit=" min" onStep={(s) => up(d, { cardio: { ...c, minutes: clamp(c.minutes + s, 5, 300) } })} />}</div>
+            {c && <CampoNumero tipo="cardio" rotulo={`Minutos de cardio em ${label(d)}`} valor={c.minutes} onInvalido={(b) => { if (b) ruins.current.add(d); else ruins.current.delete(d); }} onMuda={(v) => up(d, { cardio: { ...c, minutes: v } })} />}</div>
         </div>;
       })}</div>
       <div style="margin-top:12px"><Texto id="rcTxt" label="Algo mais?" value={txt} onChange={setTxt} /></div></>}

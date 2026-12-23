@@ -3,12 +3,11 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, today } from "../../lib/store/index.ts";
-import { Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
 import { openSheet, closeSheet, SheetHead } from "../../lib/folha/index.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
-import { StepperDigitar } from "../../lib/ui/stepper-digitar.tsx";
 import { fmt, longDate } from "../../lib/util.ts";
-import { fmtLitros } from "../../lib/ui/litros.ts";
 import { D, checkinOf, emptyCheckout, saveCheckout } from "../../lib/diario/estado.ts";
 import { adicionarBebida, alcoolNoDia } from "../../lib/store/regras.ts";
 import { abrirBebida, detalheBebida } from "../comida/bebida.tsx";
@@ -36,12 +35,14 @@ const resumoCardio = (c: Checkout["cardio"]) => {
 /** Rótulo de linha do checkout: ícone solto + nome em cima; o controle vai embaixo, em largura total (preview D-04). */
 const Rot = ({ ic, children, id }: { ic?: NomeIco; children: ComponentChildren; id?: string }) => <p class="dia-rot" id={id}>{ic && <Ico nome={ic} cls="dia-ri" />}{children}</p>;
 
-/** Folha do cardio (preview D-04): tipo em chips, minutos num stepper e passos; "Pronto" devolve o conjunto ao checkout. */
+/** Folha do cardio (preview D-04): tipo em chips, minutos no campo − + e passos; "Pronto" devolve o conjunto ao checkout. */
 function FolhaCardio({ inicial, aoSalvar }: { inicial: Checkout["cardio"]; aoSalvar: (c: Cardio | null) => void }) {
   const [c, setC] = useState<Cardio>(inicial ?? {});
   const [passos, setPassos] = useState(inicial?.steps != null ? String(inicial.steps) : "");
+  const minRuim = useRef(false);
   const tipo = (id: string) => setC((x) => ({ ...x, type: id || undefined, minutes: id ? x.minutes ?? 20 : undefined }));
   function pronto() {
+    if (minRuim.current) return toast(`Minutos: ${C.faixaCampo("cardio").toLowerCase()}`, "erro");
     const n = parseInt(passos.replace(/\D/g, ""), 10), steps = Number.isFinite(n) ? clamp(n, 0, 100000) : undefined;
     const { steps: _antigo, ...resto } = c.type ? { ...c, minutes: c.minutes ?? 20 } : ({} as Cardio); // sem tipo some também a intensidade
     const novo: Cardio = { ...resto, ...(steps != null ? { steps } : {}) };
@@ -52,7 +53,7 @@ function FolhaCardio({ inicial, aoSalvar }: { inicial: Checkout["cardio"]; aoSal
     <div class="dia-chips" role="group" aria-label="Tipo de cardio">
       {[{ id: "", nm: "Nenhum" }, ...C.CARDIO].map((x) => <button type="button" key={x.id} class="dia-chip" aria-pressed={(c.type ?? "") === x.id} onClick={() => tipo(x.id)}>{x.id ? nomeCardio(x.id, x.nm) : x.nm}</button>)}</div>
     {c.type ? <div class="dia-ckl dia-ckl-h"><Rot>Minutos</Rot>
-      <Stepper value={c.minutes ?? 20} step={5} unit=" min" onStep={(s) => setC({ ...c, minutes: clamp((c.minutes ?? 20) + s, 5, 300) })} /></div>
+      <CampoNumero tipo="cardio" rotulo="Minutos de cardio" valor={c.minutes ?? 20} onInvalido={(b) => { minRuim.current = b; }} onMuda={(v) => setC((x) => ({ ...x, minutes: v }))} /></div>
       : <p class="small sub">Sem cardio hoje. O treino do dia já entra sozinho.</p>}
     <div class="dia-ckl dia-ckl-h"><label class="dia-rot" for="coSteps">Passos <span class="sub">(opcional)</span></label>
       <input class="input num dia-in-c" id="coSteps" inputMode="numeric" placeholder="ex.: 7400" value={passos} onInput={(e) => setPassos(e.currentTarget.value)} /></div>
@@ -70,10 +71,10 @@ export function CheckoutCard() {
   const set = (p: Partial<Checkout>) => setDraft({ ...atual.current, ...p });
   const ses = S.week.sessions.find((s: any) => s.date === d);
   const trained = ses ? true : c.trained;
-  const aguaInvalida = useRef(false); // campo de água aberto com valor inválido: salvar não passa por cima
-  useEffect(() => { aguaInvalida.current = false; }, [d]); // #254 trocou o dia: o campo some, o bloqueio também (efeito, não render)
+  const aguaInvalida = useRef(false), fumoInvalido = useRef(false); // campo aberto com valor inválido: salvar não passa por cima
   function save() {
-    if (aguaInvalida.current) return toast("Água: use de 0 a 10 L");
+    if (aguaInvalida.current) return toast(`Água: ${C.faixaCampo("litros").toLowerCase()}`, "erro");
+    if (fumoInvalido.current && c.smoke) return toast(`Quantos: ${C.faixaCampo("quantidade").toLowerCase()}`, "erro");
     if (c.cardio?.type && !c.cardio.minutes) return toast("Diga os minutos do cardio");
     saveCheckout({ ...c, trained, cardio: c.cardio?.type ? { ...c.cardio, minutes: c.cardio.minutes ?? 20 } : c.cardio });
     setDraft(null);
@@ -83,7 +84,7 @@ export function CheckoutCard() {
   const sugMl = c.waterMl == null ? C.aguaSugerida(Object.values(D.checkouts), d) : 0;
   const sugerida = c.waterMl == null && sugMl > 0;
   const water = (c.waterMl ?? sugMl) / 1000;
-  const setWater = (l: number) => set({ waterMl: Math.round(clamp(l, 0, 10) * 1000) });
+  const setWater = (l: number) => set({ waterMl: Math.round(C.limitarCampo("litros", l) * 1000) });
   const alcool = alcoolNoDia(d);
   const escolheu = draft?.date === d && (c.alcoholReported !== saved?.alcoholReported || c.alcohol !== (saved?.alcohol ?? null));
   const bebeu = escolheu || !alcool ? c.alcohol : alcool.alcohol;
@@ -106,9 +107,9 @@ export function CheckoutCard() {
         <Linha icone={<Ico nome="atividade" tam={22} />} titulo="Cardio ou atividade" sub={resumoCardio(c.cardio)} cls="dia-lin dia-lin-cardio"
           onClick={(e) => { const de = e.currentTarget; openSheet(() => <FolhaCardio inicial={c.cardio} aoSalvar={(n) => set({ cardio: n })} />, undefined, { de }); }} />
         <div class="dia-ckl dia-ckl-h"><Rot ic="agua">Água</Rot>
-          <StepperDigitar key={`ag-${d}`} value={c.waterMl == null ? null : water} step={0.25} semValor={c.waterMl == null} onStep={(s) => setWater(water + s)}
-            digitar={{ label: "Água em litros", min: 0, max: C.CHECKOUT_LIMITS.waterMl / 1000, onSet: setWater, onInvalido: (b) => { aguaInvalida.current = b; } }} /></div>
-        {sugerida && <Botao v="texto" cls="dia-link agua-usar" onClick={() => setWater(water)}>Usar a média · {fmtLitros(water)} L</Botao>}
+          <CampoNumero key={`ag-${d}`} tipo="litros" rotulo="Água" valor={c.waterMl == null ? null : water} base={water} onMuda={setWater}
+            onInvalido={(b) => { aguaInvalida.current = b; }} /></div>
+        {sugerida && <Botao v="texto" cls="dia-link agua-usar" onClick={() => setWater(water)}>Usar a média · {C.textoCampo("litros", water)}</Botao>}
       </section>
       <section class="dia-grupo"><h3 class="dia-g-t">Hábitos</h3>
         <div class="dia-ckl"><Rot ic="bebida">Álcool</Rot><Seg opts={SIMNAO} value={bebeu} label="Bebeu álcool?" onPick={(v) => set({ alcohol: v, alcoholReported: v })} /></div>
@@ -119,7 +120,7 @@ export function CheckoutCard() {
           } })}><Ico nome="mais1" />{medida ? "Adicionar outra bebida" : "Registrar quantidade (opcional)"}</Botao></>}
         <div class="dia-ckl"><Rot ic="fumo">Fumo / vape</Rot><Seg opts={SIMNAO} value={c.smoke} label="Fumo ou vape" onPick={(v) => set({ smoke: v, smokeQty: v ? c.smokeQty ?? 1 : null })} /></div>
         {c.smoke && <div class="dia-ckl dia-ckl-h"><p class="dia-rot dia-rot-2">Quantos? <span class="sub">(opcional)</span></p>
-          <Stepper value={c.smokeQty ?? 1} step={1} onStep={(s) => set({ smokeQty: clamp((c.smokeQty ?? 1) + s, 1, 100) })} /></div>}
+          <CampoNumero key={`fu-${d}`} tipo="quantidade" rotulo="Quantos" valor={c.smokeQty ?? 1} onInvalido={(b) => { fumoInvalido.current = b; }} onMuda={(v) => set({ smokeQty: v })} /></div>}
         <div class="dia-ckl"><Rot ic="cafe">Cafeína depois das 16h</Rot><Seg opts={SIMNAO} value={c.caffeineLate} label="Cafeína depois das 16h" onPick={(v) => set({ caffeineLate: v })} /></div>
       </section>
       <section class="dia-grupo"><h3 class="dia-g-t">Como foi</h3>
