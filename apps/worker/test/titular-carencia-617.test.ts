@@ -9,7 +9,7 @@ import { closeStaleSessions } from "../src/db.ts";
 import { s256 } from "../src/oauth.ts";
 import { sendDueRests } from "../src/push.ts";
 import { call, makeEnv, mcp } from "./fakes.ts";
-import { contaPorConvite, dono, entrar, envConta, ip, registrar } from "./conta-helpers.ts";
+import { contaPorConvite, dono, entrar, envConta, ip, registrar, doDono } from "./conta-helpers.ts";
 
 /** As rotas que a conta em carência NÃO usa. Rota nova entra aqui ou em ROTAS_LIVRES_CARENCIA (core), de propósito. */
 const BARRADAS = `
@@ -205,6 +205,7 @@ test("rotinas do Chat, treino esquecido e push pulam a conta bloqueada; a outra 
 test("export do espelho: o token da conta bloqueada recebe 423 e nada sai", async () => {
   const c = await cenario();
   c.env.DB.raw.prepare("UPDATE user SET espelho_autorizado = 1 WHERE id = ?").run(c.uid);
+  doDono(c.env, c.uid);
   const token = (await as(c.env, c.ana.cookie, "POST", "/api/account/espelho-token", {})).data.token as string;
   const puxar = () => call(c.env, "GET", "/api/espelho/export?lote=1", { bearer: token, headers: ip() });
   assert.equal((await puxar()).status, 200);

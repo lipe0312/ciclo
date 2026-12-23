@@ -96,7 +96,9 @@ export function travaDaCredencialNova(s: { reauthVia?: ReauthVia | null; apagarA
 // ---- executor e diário externo (§6.2, #618) ----
 export type ModoExecutor = "ligado" | "desligado" | "restauracao";
 /** `valor` = TITULAR_EXECUTOR. Apagar não tem volta: fora de dev e teste, sem a variável o executor nasce desligado. */
-export function modoDoExecutor(valor: string | undefined, dev: boolean): ModoExecutor {
+export function modoDoExecutor(valor: string | undefined, dev: boolean, temArquivos = true): ModoExecutor {
+  // sem o binding de arquivos não há diário nem como apagar as fotos: o executor se recusa
+  if (!temArquivos) return "desligado";
   if (valor === "1") return "ligado";
   if (valor === "restauracao") return "restauracao";
   return !valor && dev ? "ligado" : "desligado";
@@ -230,18 +232,18 @@ export const COPIAS_DA_CATEGORIA: Partial<Record<Categoria, readonly CopiaDeriva
 };
 
 // ---- data de corte (§5) ----
-/** Condição "já existia na confirmação" de cada tabela que uma categoria toca (`?corte` = ms da confirmação; `?1` = a conta).
- *  Vale no DELETE de toda execução, menos no 1º lote logo após a confirmação (`SEM_CORTE`): o que veio depois do pedido fica. A
- *  verificação usa `condicaoDeSobra`. null = a tabela não tem data: só o 1º lote apaga. Tabela nova sem linha aqui quebra o teste. */
-const ate = (coluna: string) => `${coluna} <= ?corte`;
+/** Condição "não é do que veio depois" de cada tabela que uma categoria toca (`?corte` = ms da confirmação; `?teto` = até onde
+ *  uma linha conta como nova; `?1` = a conta). Nova = datada depois da confirmação e até o teto: essa fica. A verificação usa
+ *  `condicaoDeSobra`. null = a tabela não tem data: só o 1º lote apaga. Tabela nova sem linha aqui quebra o teste. */
+const ate = (coluna: string) => `(${coluna} <= ?corte OR ${coluna} > ?teto)`;
 /** Nada mais novo pendurado: apagar o pai levaria o filho junto (chave estrangeira em cascata). */
-const semNovos = (filho: string, liga: string) => `NOT EXISTS (SELECT 1 FROM ${filho} f WHERE f.user_id = ?1 AND ${liga} AND f.created_at > ?corte)`;
+const semNovos = (filho: string, liga: string) => `NOT EXISTS (SELECT 1 FROM ${filho} f WHERE f.user_id = ?1 AND ${liga} AND f.created_at > ?corte AND f.created_at <= ?teto)`;
 const CRIADO = ate("created_at"), ATUALIZADO = ate("updated_at");
 export const ANTERIOR_AO_PEDIDO: Readonly<Record<string, string | null>> = {
   session: `${ate("started_at")} AND ${semNovos("set_log", "f.session_id = session.id")} AND ${semNovos("exercise_skip", "f.session_id = session.id")}`,
   set_log: CRIADO, exercise_skip: CRIADO, week_plan: CRIADO, day_plan: CRIADO, plan_edit: CRIADO, cardio_log: CRIADO,
   day_override: ATUALIZADO, attendance: ATUALIZADO, exercicio_personalizado: ATUALIZADO,
-  rest_timer: "NOT EXISTS (SELECT 1 FROM session f WHERE f.user_id = ?1 AND f.id = rest_timer.session_id AND f.started_at > ?corte)",
+  rest_timer: "NOT EXISTS (SELECT 1 FROM session f WHERE f.user_id = ?1 AND f.id = rest_timer.session_id AND f.started_at > ?corte AND f.started_at <= ?teto)",
   food_log: ate("COALESCE(corrigido_at, created_at)"), food_item: ATUALIZADO, meal_template: CRIADO, food_nao_comi: CRIADO,
   porcao_pessoal: ATUALIZADO, porcao_cache: CRIADO, porcao_sombra: CRIADO, diet_target_history: CRIADO,
   pain: CRIADO, health_exam: CRIADO, measurement: ATUALIZADO, checkin: ATUALIZADO, checkout: ATUALIZADO, reminder_state: ATUALIZADO,
@@ -250,15 +252,18 @@ export const ANTERIOR_AO_PEDIDO: Readonly<Record<string, string | null>> = {
   conversa_msg: CRIADO, chat_proposta: ate("criado_em"), rotina_chat: ate("atualizado_em"), claude_memory: ATUALIZADO,
   claude_heartbeat: ate("at"), inbox: CRIADO, mcp_previa: CRIADO,
   // a busca é um índice derivado, só com o dia: sai o que é até o dia da confirmação
-  busca: "COALESCE(date, '') <= strftime('%Y-%m-%d', (?corte - 10800000) / 1000, 'unixepoch')",
+  busca: "(COALESCE(date, '') <= strftime('%Y-%m-%d', (?corte - 10800000) / 1000, 'unixepoch') OR COALESCE(date, '') > strftime('%Y-%m-%d', (?teto - 10800000) / 1000, 'unixepoch'))",
   gym: CRIADO,
-  gym_weekday: "NOT EXISTS (SELECT 1 FROM gym f WHERE f.user_id = ?1 AND f.id = gym_weekday.gym_id AND f.created_at > ?corte)",
+  gym_weekday: "NOT EXISTS (SELECT 1 FROM gym f WHERE f.user_id = ?1 AND f.id = gym_weekday.gym_id AND f.created_at > ?corte AND f.created_at <= ?teto)",
   profile: ATUALIZADO, profile_history: CRIADO,
   user: null,
 };
 
-/** Corte do 1º lote, logo após a confirmação: tudo o que há é de antes, mesmo com data no futuro (ano 9999, o limite do SQLite). */
-export const SEM_CORTE = Date.UTC(9999, 0);
+/** Teto das retomadas: tudo o que é datado depois da confirmação fica (ano 9999, o limite do SQLite). */
+export const SEM_TETO = Date.UTC(9999, 0);
+/** No 1º lote o teto é a hora do banco dentro do lote mais esta folga: fica só o que outro aparelho salvou enquanto ele rodava; data mais à
+ *  frente é relógio errado e não faz a linha escapar. */
+export const FOLGA_DO_LOTE_MS = 1000;
 
 /** Só estas linhas, quando o corte as pula, são novas com certeza: a data delas nunca muda numa edição (ou não têm texto da pessoa,
  *  como o sinal de vida e o descanso). Nas outras tabelas a linha pulada pode guardar conteúdo de antes do pedido. */

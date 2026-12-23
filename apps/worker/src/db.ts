@@ -843,8 +843,10 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
       encerrado_em = COALESCE(encerrado_em, ${diaSql("CASE WHEN estado = 'aguardando_confirmacao' THEN MIN(expira_em, ?2) ELSE ?2 END")}),
       estado = CASE WHEN estado = 'aguardando_confirmacao' THEN 'expirado' ELSE estado END
       WHERE user_id = ?1 AND estado IN ('aguardando_confirmacao', 'expirado', 'cancelado', 'comprovado') AND NOT ${DONA_COM_OUTRAS}`).bind(uid, Date.now()),
-    // o confirmado (a conta, e a categoria que estava na fila) saiu neste lote: segue vinculado até a verificação
+    // o confirmado (a conta, e a categoria que estava na fila) saiu neste lote: segue vinculado até a verificação. A categoria
+    // que nunca rodou fica `sobrou` = ainda há o que conferir: o executor a fecha, e ela não fica presa com a pessoa
     env.DB.prepare(`UPDATE pedido_titular SET estado = 'executado',
+      verificacao = CASE WHEN tipo = 'eliminar_categoria' AND contagens IS NULL THEN 'sobrou' ELSE verificacao END,
       contagens = CASE WHEN tipo = 'eliminar_conta' THEN COALESCE(contagens, ?2) ELSE contagens END
       WHERE user_id = ?1 AND estado IN ('em_carencia', 'executando', 'executado', 'falhou') AND NOT ${DONA_COM_OUTRAS}`).bind(uid, JSON.stringify(contagens)),
     env.DB.prepare(`SELECT 1 AS x FROM user WHERE id = ?1 AND ${DONA_COM_OUTRAS}`).bind(uid),
