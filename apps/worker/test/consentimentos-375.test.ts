@@ -119,7 +119,7 @@ test("re-aceite: versão nova de item obrigatório bloqueia só a escrita (app e
     assert.deepEqual(est.pendentes, ["aviso_saude", "saude_dados", "transferencia_internacional"]);
     const it = (n: string) => est.itens.find((i: any) => i.item === n);
     assert.equal(it("aviso_saude").mudou.length, 5, "o resumo do que mudou vem de docs/legal");
-    assert.equal(it("aviso_saude").hashVigente, SELOS_CONSENT["aviso_saude@2026-12-12"]);
+    assert.equal(it("aviso_saude").hashVigente, SELOS_CONSENT["aviso_saude@2026-12-22"]);
     assert.equal(it("termos").estado, "aceito"); assert.equal(it("saude_dados").estado, "nunca");
     assert.deepEqual(it("transferencia_internacional").operadores.map((o: any) => o.nome), ["Cloudflare"], "o aceite nomeia operador e país: só o que o app usa sempre");
     assert.equal(it("saude_dados").consequencia.eliminacaoDias, 15); assert.equal(it("saude_dados").consequencia.apagarConta.corpo.confirm, "APAGAR");

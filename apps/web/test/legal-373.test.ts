@@ -36,7 +36,7 @@ test("cada documento tem versão, situação (rascunho), resumo de 5 itens e SHA
   assert.deepEqual(LEGAIS.map((d) => d.id), ["termos", "privacidade", "saude", "medicao"]);
   for (const d of todos) {
     const g = LEGAIS.find((x) => x.id === d.id)!;
-    assert.match(g.versao, /^\d{4}-\d\d-\d\d$/); assert.match(g.situacao, /^Rascunho v1 — entra em vigor com L-05, L-06 e #218$/);
+    assert.match(g.versao, /^\d{4}-\d\d-\d\d$/); assert.match(g.situacao, /^Rascunho v2 — não publicado; /);
     assert.equal(g.resumo.length, 5, `${d.arquivo}: resumo de 5 linhas`);
     assert.match(g.hash, /^[0-9a-f]{64}$/);
     assert.equal(g.hash, sha256(d.md), `${d.arquivo}: hash velho. Rode: node docs/legal/gerar.ts`);
