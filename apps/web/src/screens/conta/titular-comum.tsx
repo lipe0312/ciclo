@@ -6,7 +6,7 @@ import { HttpError, api } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { erroPasskey } from "../entrar/webauthn.ts";
-import "./titular.css";
+import "./linhas.css";
 
 export interface Falha { texto: string; codigo?: string }
 

@@ -1,6 +1,6 @@
 // #619 Direitos do titular (docs/18 §3): "O que o app guarda de mim", "Quem recebe seus dados", apagar uma categoria e Meus pedidos.
 // Categorias, textos e estados vêm do core (titular.ts); contagens e o que está ligado, do servidor (GET /api/titular/dados). Nada aqui
-// diz que algo foi apagado antes de o pedido estar `comprovado`. Rotas: #conta/dados/{guarda,recebe,pedidos,apagar/<categoria>}.
+// diz que algo foi apagado antes de o pedido estar `comprovado`. Rotas: #conta/dados/{guarda,recebe,pedidos,guarda/<categoria>}.
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as C from "@ciclo/core";
 import { HttpError, api, flush, perfilDaConta } from "../../lib/api/index.ts";
@@ -15,7 +15,6 @@ import { Grupo } from "./grupo.tsx";
 import { Exportar } from "./dados.tsx";
 import { limparCopias } from "./limpar-aparelho.ts";
 import { AvisoFalha, Canal, Codigo, Palavra, enviar, falhaDe, type Falha } from "./titular-comum.tsx";
-import { tirarAvisoCarencia } from "../../lib/carencia.ts";
 
 type Pedido = C.PedidoNaTela & { id: string; codigo: string | null };
 export interface Dados {
@@ -25,16 +24,21 @@ export interface Dados {
 
 /** Leitura com os três estados: carregando, sem conexão e erro (nunca zeros no lugar do que não veio). */
 function useLeitura<T>(caminho: string) {
-  const [st, setSt] = useState<{ dados?: T; falha?: "offline" | "erro"; msg?: string }>({});
+  const [st, setSt] = useState<{ dados?: T; falha?: "offline" | "erro"; msg?: string; parada?: boolean }>({});
   const ler = () => {
     setSt((s) => ({ dados: s.dados }));
-    return api<T>("GET", caminho).then((dados) => setSt({ dados }), (e) => setSt({ falha: e instanceof HttpError ? "erro" : "offline", msg: e instanceof HttpError ? e.message : undefined }));
+    return api<T>("GET", caminho).then((dados) => setSt({ dados }), (e) => {
+      const x = e instanceof HttpError ? e : null;
+      setSt({ falha: x ? "erro" : "offline", msg: x?.message,
+        parada: x?.status === 423 && /^conta_(em_carencia|bloqueada)$/.test((x.data as { code?: string } | null)?.code ?? "") });
+    });
   };
   useEffect(() => { void ler(); }, []);
   return { ...st, ler };
 }
 
-function Falhou({ l }: { l: { falha?: "offline" | "erro"; msg?: string; ler: () => void } }) {
+function Falhou({ l }: { l: { falha?: "offline" | "erro"; msg?: string; parada?: boolean; ler: () => void } }) {
+  if (l.parada) return <Estado tipo="erro" acao={{ label: "Ver pedido / Desfazer", href: "#conta/dados/pedidos" }}>A conta está marcada para ser apagada ou bloqueada. Enquanto isso, esta tela não abre.</Estado>;
   return <>
     <Estado tipo={l.falha === "offline" ? "offline" : "erro"} acao={{ label: "Tentar de novo", onClick: () => void l.ler() }}>
       {l.falha === "offline" ? "Não consegui carregar. Quando o sinal voltar, tente de novo." : `Não consegui carregar. ${l.msg ?? ""}`}</Estado>
@@ -44,7 +48,7 @@ function Falhou({ l }: { l: { falha?: "offline" | "erro"; msg?: string; ler: () 
 
 const plural = (n: number) => (n === 1 ? "1 registro" : `${n} registros`);
 export const contagem = (x: { registros: number; fora: boolean }) =>
-  x.registros ? plural(x.registros) + (x.fora ? " e dados no perfil" : "") : x.fora ? "só dados no perfil" : "nada guardado";
+  x.registros ? plural(x.registros) + (x.fora ? " e dados em outras partes do app" : "") : x.fora ? "só dados em outras partes do app" : "nada guardado";
 
 const Ficha = ({ f }: { f: Omit<C.FichaCategoria, "efeito"> }) => <dl class="ti-ficha small">
   <dt>Para quê</dt><dd>{f.finalidade}</dd><dt>Base legal</dt><dd>{f.base}</dd><dt>Quem guarda</dt><dd>{f.operador}</dd><dt>Por quanto tempo</dt><dd>{f.prazo}</dd>
@@ -56,12 +60,12 @@ function Guarda({ admin }: { admin: boolean }) {
     {l.falha ? <Falhou l={l} /> : !l.dados ? <Esqueleto forma="cartao" linhas={4} /> : <div class="aj">
       <Cartao vidro cls="linhas">
         {C.CATEGORIAS.map((c) => <details key={c} class="ti-cat">
-          <summary><b>{C.FICHA_DA_CATEGORIA[c].nome}</b><span class="small sub num">{contagem(l.dados!.categorias[c])}</span></summary>
+          <summary><span><b>{C.FICHA_DA_CATEGORIA[c].nome}</b><small class="sub num">{contagem(l.dados!.categorias[c])}</small></span></summary>
           <Ficha f={C.FICHA_DA_CATEGORIA[c]} />
-          {!admin && <Botao v="texto" href={`#conta/dados/apagar/${c}`}><Icon id="trash-2" />Apagar {C.FICHA_DA_CATEGORIA[c].nome}</Botao>}
+          {!admin && <Botao v="texto" href={`#conta/dados/guarda/${c}`}><Icon id="trash-2" />Apagar {C.FICHA_DA_CATEGORIA[c].nome}</Botao>}
         </details>)}
         <details class="ti-cat">
-          <summary><b>{C.FICHA_SO_DA_CONTA.nome}</b><span class="small sub">sai só com a conta</span></summary>
+          <summary><span><b>{C.FICHA_SO_DA_CONTA.nome}</b><small class="sub">sai só com a conta</small></span></summary>
           <Ficha f={C.FICHA_SO_DA_CONTA} />
           <Botao v="texto" href="#conta/dados">Apagar minha conta</Botao>
         </details>
@@ -78,7 +82,7 @@ function quemRecebe(r: Dados["recebe"]): { sempre: Quem[]; ligou: Quem[]; app: Q
     ligou: [
       ...(r.google ? [{ nome: "Google", para: "Confirma quem você é quando entra com o Google." }] : []),
       ...r.chaves.map((p) => ({ nome: C.NOME_PROVEDOR[p], para: "Chave sua: o que você pede à IA vai para este provedor." })),
-      ...(r.iaConectada ? [{ nome: "IA conectada ao Ciclo", para: "O que a sua IA lê passa pelo provedor dela." }] : []),
+      ...(r.iaConectada ? [{ nome: "IA conectada ao Myko Health", para: "O que a sua IA lê passa pelo provedor dela." }] : []),
       ...(r.avisos ? [{ nome: "Serviço de notificação do aparelho", para: "Apple, Google ou Mozilla entregam os lembretes que você ligou." }] : []),
       ...(r.espelho ? [{ nome: "Ambiente de teste do app", para: "Cópia sem nome nem e-mail, na Cloudflare, para ensaiar o app com os seus números." }] : []),
     ],
@@ -95,7 +99,7 @@ const AO_USAR: Quem[] = [
 ];
 
 const Lista = ({ titulo, itens, nota, vazio }: { titulo: string; itens: Quem[]; nota?: string; vazio?: string }) => <Grupo titulo={titulo} nota={nota}>
-  {itens.length ? itens.map((q) => <Linha key={q.nome} alta icone="arrow" titulo={q.nome} sub={q.para} />) : <Linha alta icone="check" titulo={vazio ?? "Ninguém"} />}
+  {itens.length ? itens.map((q) => <Linha key={q.nome} alta titulo={q.nome} sub={q.para} />) : <Linha alta icone="check" titulo={vazio ?? "Ninguém"} />}
 </Grupo>;
 
 function Recebe() {
@@ -105,7 +109,11 @@ function Recebe() {
     {l.falha ? <Falhou l={l} /> : !q ? <Esqueleto forma="cartao" linhas={3} /> : <div class="aj">
       <Lista titulo="Sempre" itens={q.sempre} />
       <Lista titulo="Você ligou" itens={q.ligou} vazio="Você não ligou nenhum outro serviço"
-        nota="Para desligar: Sua IA (chaves e conector) ou Segurança (Google). O que o provedor já recebeu fica com ele, pelas regras dele: o app não consegue apagar lá." />
+        nota="O que o provedor já recebeu fica com ele, pelas regras dele: o app não consegue apagar lá." />
+      <Grupo titulo="Para desligar">
+        <Linha href="#conta/ia" icone="chat" titulo="Sua IA" sub="Chaves e conector" />
+        <Linha href="#conta/seguranca" icone="key" titulo="Segurança" sub="Entrar com o Google" />
+      </Grupo>
       {!!q.app.length && <Lista titulo="Ligado no app" itens={q.app} />}
       <Lista titulo="Só quando você usa" itens={AO_USAR} nota="Órgãos públicos: nenhum, salvo ordem legal." />
       <Canal />
@@ -140,6 +148,7 @@ function Apagar({ categoria, admin }: { categoria: C.Categoria; admin: boolean }
     }
   };
 
+  if (l.parada) return <Sub titulo={`Apagar ${f.nome}`}><Falhou l={l} /></Sub>;
   return <Sub titulo={`Apagar ${f.nome}`} sub="Leia antes de confirmar.">
     <div class="aj dd">
       <Cartao tag="section" cls="conta-sec" aria-label="O que sai">
@@ -181,7 +190,7 @@ const Datas = ({ p }: { p: Pedido }) => <dl class="ti-ficha small">
 
 function UmPedido({ p, desfazer, busy, atualizar }: { p: Pedido; desfazer: () => void; busy: boolean; atualizar: () => void }) {
   const t = C.textoDoPedido(p, Date.now());
-  const refazer = p.categoria && (p.estado === "falhou" || p.estado === "aguardando_confirmacao" || p.estado === "expirado");
+  const falta = p.estado === "aguardando_confirmacao", refazer = p.categoria && (p.estado === "falhou" || p.estado === "expirado");
   return <Cartao tag="section" cls={`conta-sec ti-pedido ti-${t.tom}`} aria-label={C.tituloDoPedido(p)}>
     <h2>{C.tituloDoPedido(p)}</h2>
     <p class="ti-estado"><Icon id={ICONE[t.tom]} /><b>{t.rotulo}</b></p>
@@ -192,7 +201,8 @@ function UmPedido({ p, desfazer, busy, atualizar }: { p: Pedido; desfazer: () =>
       <Botao v="pri" grande cheio disabled={busy} onClick={desfazer}><Icon id="back" />{busy ? "Desfazendo…" : "Desfazer: manter minha conta"}</Botao>
     </>}
     {(p.estado === "executando" || p.estado === "executado") && <Botao cheio onClick={atualizar}>Atualizar</Botao>}
-    {refazer && <Botao cheio href={`#conta/dados/apagar/${p.categoria}`}>Pedir de novo</Botao>}
+    {falta && <Botao v="pri" cheio href={p.categoria ? `#conta/dados/guarda/${p.categoria}` : "#conta/dados"}>Confirmar agora</Botao>}
+    {refazer && <Botao cheio href={`#conta/dados/guarda/${p.categoria}`}>Pedir de novo</Botao>}
     {p.estado === "falhou" && <Canal />}
   </Cartao>;
 }
@@ -211,9 +221,14 @@ function Pedidos() {
     const marca = { incerto: false };
     try {
       const r = await comFaceId(() => enviar(() => api<{ pedido: Pedido }>("POST", `/api/titular/pedidos/${p.id}/desfazer`, {}), marca));
-      tirarAvisoCarencia();
       setDesfeito(r.pedido);
-    } catch (e) { setFalha({ ...falhaDe(e, "desfazer", marca.incerto), pedido: p }); void l.ler(); }
+    } catch (e) {
+      // resposta perdida: quem diz se desfez é a conta no servidor (sem data de exclusão = desfeito)
+      const c = marca.incerto ? await api<{ account?: { id?: string }; carenciaAte?: number }>("GET", "/api/account").catch(() => null) : null;
+      const atual = perfilDaConta.atual();
+      if (c?.account && c.carenciaAte == null && (!atual || c.account.id === atual)) setDesfeito(p);
+      else { setFalha({ ...falhaDe(e, "desfazer", marca.incerto), pedido: p }); void l.ler(); }
+    }
     setBusy(false);
   };
 
@@ -243,7 +258,7 @@ export function Titular({ parte, categoria, admin = false }: { parte: string; ca
     const h = raiz.current?.querySelector?.("h1");
     h?.setAttribute("tabindex", "-1"); h?.focus({ preventScroll: true });
   }, [rota]);
-  const cat = parte === "apagar" ? C.CATEGORIAS.find((c) => c === categoria) : undefined;
+  const cat = parte === "guarda" ? C.CATEGORIAS.find((c) => c === categoria) : undefined; // #conta/dados/guarda/<categoria> = apagar
   return <div ref={raiz}>
     {cat && !admin ? <Apagar key={cat} categoria={cat} admin={admin} />
       : parte === "recebe" ? <Recebe key="recebe" />

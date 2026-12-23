@@ -1,6 +1,5 @@
 import { api, contaNaFila, escritaDePerfil, HttpError, perfilDaConta } from "./index.ts";
 import type { Q } from "./index.ts";
-import { PURGA, filaSem, type Purga } from "./purga.ts";
 import { lsGet } from "../util.ts";
 
 // Drenagens com o mesmo escopo compartilham a promessa. Escopos diferentes aguardam para não repetir itens.
@@ -15,19 +14,9 @@ export function limparFila(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
   return tarefa;
 }
 
-/** #619 Outra aba apagou uma categoria depois que esta abriu: a fila que esta tem na memória não pode trazer o dado de volta. */
-const aplicadas = new Set<number>();
-function aplicarPurgas(fila: Q[], mudou: () => void) {
-  for (const p of lsGet<Purga[]>(PURGA, [])) {
-    if (p.em <= performance.timeOrigin || aplicadas.has(p.em)) continue;
-    aplicadas.add(p.em);
-    fila.splice(0, fila.length, ...filaSem(fila, p.categoria, p.conta));
-    mudou();
-  }
-}
-
 async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: string | null) {
-  aplicarPurgas(fila, mudou);
+  // #619 só quem já apagou uma categoria neste aparelho baixa a limpeza da fila; sem ela, nada sai
+  if (lsGet("ciclo:v1:purga", null)) (await import("./purga.ts")).aplicarPurgas(fila, mudou);
   for (const item of [...fila]) {
     const perfil = escritaDePerfil(item.method, item.path);
     const conta = contaNaFila(item);
@@ -47,12 +36,14 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
       catch (e) {
         if (!(e instanceof HttpError)) throw e;
         const code = (e.data as { code?: string } | null)?.code;
-        if (code === "conta_revisao") continue; // #565 conta em revisão: nada foi gravado; o item espera a liberação
-        if (code === "sessao_renovada") continue; // #322 o servidor não executou: fica para a próxima drenagem
+        // sem sessão (401, #322) ou conta presa (em revisão #565; marcada para ser apagada ou bloqueada #619/#620): nada foi gravado, o
+        // item espera. Ele passa a ter dono (a conta aberta), para nunca sair na sessão de outra.
+        if (e.status === 401 || /^conta_(revisao|em_carencia|bloqueada)$/.test(code ?? "")) {
+          item.conta = conta ?? atual ?? lsGet<string | null>("ciclo:v1:conta", null) ?? undefined; mudou(); continue;
+        }
         if (code === "conta_mudou") continue; // #360 o cookie é de outra conta: não gravou; fica preso à conta de origem
         if (item.path === "/api/preferencias" && (e.status === 429 || e.status >= 500)) continue; // #398 servidor ocupado ou fora: o item espera na fila (só 4xx definitivo descarta)
         if (item.path === "/api/preferencias" && code === "reauth") { item.precisaFaceId = true; mudou(); continue; } // #398 a administração pede o Face ID: o item fica e a Conta pede a confirmação
-        if (perfil && e.status === 401) continue;
       }
     }
     fila.splice(fila.indexOf(item), 1);

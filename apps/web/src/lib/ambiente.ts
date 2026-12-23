@@ -1,14 +1,8 @@
 // #58 staging e túnel avisam que os dados não são os de verdade (o servidor diz em /api/health). Baixa à parte: fora do JS inicial.
 import { api } from "./api/index.ts";
 import { showFaixa } from "./faixa/index.tsx";
-import { emCarencia } from "./aviso/mapa.ts";
-
-// #619 conta marcada para ser apagada: a faixa com Desfazer (lib/carencia.ts) só baixa quando um pedido volta 423 (aviso do mapa.ts)
-const carencia = () => void import("./carencia.ts").then((m) => m.avisarCarencia(), () => {});
-if (typeof addEventListener === "function") addEventListener("carencia", carencia);
 
 export function avisarAmbiente() {
-  if (emCarencia) carencia(); // o 423 da abertura do app chegou antes deste arquivo
   fetch("/api/health", { credentials: "same-origin" }).then((r) => r.json()).then((h: { ambiente?: string | null }) => {
     if (h.ambiente === "staging" || h.ambiente === "tunel") showFaixa({ id: "ambiente", tone: "warn", closable: false,
       text: h.ambiente === "staging" ? "AMBIENTE DE TESTES: dados de teste, não são os de verdade." : "AMBIENTE DE TESTES: túnel temporário com dados locais fictícios." });
@@ -18,3 +12,10 @@ export function avisarAmbiente() {
     }).catch(() => {});
   }).catch(() => {});
 }
+
+// #619 a conta foi marcada para ser apagada em outra aba: esta para de gravar no aparelho e recarrega (vai para o login)
+if (typeof addEventListener === "function") addEventListener("storage", (e) => {
+  if (e.key !== "ciclo:v1:apagada" || !e.newValue) return;
+  Storage.prototype.setItem = () => {};
+  location.reload();
+});

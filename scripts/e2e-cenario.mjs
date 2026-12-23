@@ -2336,7 +2336,7 @@ async function conta(c) {
     const hoje = await c.ev(HOJE_JS);
     igual(await c.ev(`Promise.all([fetch('/api/exames', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label: 'Exame fictício', text: 'Glicose 92 mg/dL' }) }),
       fetch('/api/cardio', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ date: '${hoje}', type: 'Running_Treadmill', minutes: 20, intensity: 'zona2' }) })]).then((r) => r.map((x) => x.status))`), [201, 201], "não semeou");
-    await c.abrir(`${BASE}/#conta/dados/apagar/exames`);
+    await c.abrir(`${BASE}/#conta/dados/guarda/exames`);
     ok(await c.esperar("document.body.innerText.includes('Hoje: 1 registro')", 10000), `sem a contagem: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 200)}`);
     const t = await c.texto();
     ok(t.includes("O que sai") && t.includes("Não tem volta") && t.includes("Exportar meus dados"), "consequência incompleta antes de confirmar");
@@ -2364,16 +2364,20 @@ async function conta(c) {
     ok(await c.esperar("!document.querySelector('.ti-comprovante')", 8000), "não saiu do comprovante");
     await sleep(800); sem423();
   }, c);
-  await passo("#619 desfazer: faixa fixa na conta em exclusão, Meus pedidos desfaz e a conta volta", async () => {
-    await c.abrir(`${BASE}/#conta/dados/pedidos`); await c.recarregar();
-    ok(await c.esperar("[...document.querySelectorAll('#app button')].some((b) => b.textContent.includes('Desfazer: manter minha conta'))", 12000), `pedidos: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
-    ok(await c.esperar("!!document.querySelector('.faixas a[href=\"#conta/dados/pedidos\"]')", 8000), "sem a faixa com Desfazer");
-    await c.clicar("Desfazer: manter minha conta");
-    ok(await c.esperar("document.body.innerText.includes('Pedido desfeito') && !!document.querySelector('.ti-codigo code')", 10000), `desfazer: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
+  await passo("#619 desfazer: a conta em exclusão não se oferece para apagar de novo; Meus pedidos desfaz e a conta volta", async () => {
+    await c.abrir(`${BASE}/#conta/dados`); await c.recarregar();
+    ok(await c.esperar("/Ver pedido \\/ Desfazer|Desfazer a exclusão/.test(document.body.innerText)", 12000), `Seus dados: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
+    ok(!(await c.ev("[...document.querySelectorAll('#app button')].some((b) => b.textContent.trim() === 'Apagar minha conta')")), "apagar se oferece de novo");
+    if ((await c.texto()).includes("Ver pedido / Desfazer")) await c.clicar("Ver pedido / Desfazer");
+    // nesta tela ou, com a #620 junta, no aviso da conta parada: o botão começa por "Desfazer"
+    ok(await c.esperar("[...document.querySelectorAll('#app button')].some((b) => /^\\s*Desfazer/.test(b.textContent))", 12000), `pedidos: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
+    await c.clicar("Desfazer");
+    ok(await c.esperar("/Pedido desfeito|Exclusão desfeita/.test(document.body.innerText)", 10000), `desfazer: ${(await c.texto()).replace(/\s+/g, " ").slice(0, 220)}`);
     ok(!(await c.ev("fetch('/api/account').then((r) => r.json()).then((j) => !!j.carenciaAte)")), "a conta segue em exclusão");
     sem423();
-    await c.clicar("Voltar ao app");
-    ok(await c.esperar("location.hash === '#hoje' && !document.querySelector('.faixas a[href=\"#conta/dados/pedidos\"]')", 10000), "não voltou ao app");
+    await c.clicar((await c.texto()).includes("Voltar ao app") ? "Voltar ao app" : "Continuar");
+    ok(await c.esperar("location.hash === '#hoje' && !!document.querySelector('.avatar-btn')", 10000), "não voltou ao app");
+    sem423();
   }, c);
   await passo("#378 Privacidade lista os consentimentos; com os textos em rascunho, Medição diz que não está ligada e nada é enviado", async () => {
     // grava todo pedido de medição que a página fizer, desde o carregamento

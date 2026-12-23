@@ -11,8 +11,16 @@ import { No, instalarNavegador, texto } from "./mini-dom.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const nav = instalarNavegador("#conta/dados");
-// a limpeza das cópias percorre o localStorage, que o DOM mínimo não enumera
-Object.defineProperties((globalThis as any).localStorage, { length: { get: () => nav.mem.size }, key: { value: (i: number) => [...nav.mem.keys()][i] ?? null } });
+
+// como no navegador, setItem mora no protótipo de Storage (é o que a tela trava depois de confirmar a exclusão)
+class Storage { setItem(k: string, v: string) { nav.mem.set(k, String(v)); } }
+const antigo = (globalThis as any).localStorage, ls = new Storage();
+for (const k of ["getItem", "removeItem", "clear"]) Object.defineProperty(ls, k, { value: antigo[k] });
+Object.defineProperties(ls, { length: { get: () => nav.mem.size }, key: { value: (i: number) => [...nav.mem.keys()][i] ?? null } });
+Object.assign(globalThis, { Storage, localStorage: ls });
+const gravar = Storage.prototype.setItem;
+const ouvintes: Record<string, (e: unknown) => void> = {};
+(globalThis as any).addEventListener = (t: string, f: (e: unknown) => void) => { ouvintes[t] = f; };
 
 type Pedido = { m: string; p: string; body: any };
 const chamadas: Pedido[] = [];
@@ -29,7 +37,10 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), "ciclo-619-"));
   const saida = join(dir, "m.mjs");
   await build({
-    stdin: { contents: `export { queue } from "./src/lib/api/index.ts";
+    stdin: { contents: `export { flush, perfilDaConta, queue } from "./src/lib/api/index.ts";
+      export { limparCopias } from "./src/screens/conta/limpar-aparelho.ts";
+      export { S } from "./src/lib/store/index.ts";
+      export { avisarAmbiente } from "./src/lib/ambiente.ts";
       export { Titular } from "./src/screens/conta/titular.tsx";
       export { ApagarConta } from "./src/screens/conta/apagar-conta.tsx";
       export { h, render } from "preact";`, resolveDir: WEB, loader: "ts" },
@@ -55,17 +66,22 @@ const EM = Date.UTC(2026, 11, 23, 15, 0), DEPOIS = Date.UTC(2026, 11, 30, 15, 0)
 const pedido = (x: Record<string, unknown> = {}) => ({ id: "p1", tipo: "eliminar_conta", categoria: null, estado: "em_carencia", codigo: CODIGO, criadoEm: EM, confirmadoEm: EM, executarEm: DEPOIS, encerradoEm: null, ...x });
 const zeros = Object.fromEntries(["treinos", "comida", "dores", "exames", "medidas", "diario", "midia", "conversas_ia", "academias"].map((c) => [c, { registros: 0, fora: false }]));
 const DADOS = { categorias: { ...zeros, exames: { registros: 3, fora: false } }, recebe: { google: false, chaves: ["openai"], iaConectada: false, avisos: false, espelho: false, iaDoApp: [] } };
-beforeEach(() => { chamadas.length = 0; responder = () => null; });
+const semRede = () => { throw new TypeError("Failed to fetch"); };
+const corpo = () => (document as any).body as No;
+beforeEach(() => {
+  chamadas.length = 0; responder = () => null; Storage.prototype.setItem = gravar;
+  for (const n of [...corpo().childNodes]) { M?.render(null, n); corpo().removeChild(n); }
+});
 
 test("apagar categoria: consequência, cópias e Exportar antes; só confirma com a palavra, limpa fila e cópias e não anuncia sucesso", async () => {
   M.queue.length = 0;
-  M.queue.push({ method: "POST", path: "/api/exams", body: { x: 1 } }, { method: "POST", path: "/api/sessions", body: { x: 2 } });
+  M.queue.push({ method: "POST", path: "/api/exames", body: { x: 1 } }, { method: "POST", path: "/api/sessions", body: { x: 2 } });
   nav.mem.set("ciclo:v1:srv:2026-12-23", "{}"); nav.mem.set("ciclo:aparencia", "{}");
   responder = (x) => x.p === "/api/titular/dados" ? Response.json(DADOS)
     : x.p === "/api/titular/pedidos" ? Response.json({ pedido: pedido({ tipo: "eliminar_categoria", categoria: "exames", estado: "aguardando_confirmacao" }) }, { status: 201 })
     : x.p.endsWith("/confirmar") ? Response.json({ ok: true, pedido: pedido({ tipo: "eliminar_categoria", categoria: "exames", estado: "executando" }) })
-    : x.p.startsWith("/api/exams") || x.p === "/api/sessions" ? Response.json({ error: "x" }, { status: 503 }) : null;
-  montar(M.h(M.Titular, { parte: "apagar", categoria: "exames" }));
+    : x.p === "/api/exames" || x.p === "/api/sessions" ? semRede() : null;
+  montar(M.h(M.Titular, { parte: "guarda", categoria: "exames" }));
   await ate(() => /Hoje: 3 registros/.test(texto(raiz!)));
   const t = texto(raiz!);
   assert.match(t, /O que sai/); assert.match(t, /Não tem volta/); assert.ok(achar("Exportar meus dados"));
@@ -74,7 +90,7 @@ test("apagar categoria: consequência, cópias e Exportar antes; só confirma co
   await digitar("apagar"); await enviar();
   await ate(() => nav.loc.hash === "#conta/dados/pedidos");
   assert.deepEqual(posts().filter(([p]) => String(p).startsWith("/api/titular")), [["/api/titular/pedidos", { tipo: "eliminar_categoria", categoria: "exames" }], ["/api/titular/pedidos/p1/confirmar", { palavra: "apagar" }]]);
-  assert.equal(M.queue.some((q: any) => q.path === "/api/exams"), false, "a fila não traz o exame de volta");
+  assert.deepEqual(M.queue.map((q: any) => q.path), ["/api/sessions"], "o exame sai da fila; o treino, de outra categoria, fica");
   assert.equal(nav.mem.has("ciclo:v1:srv:2026-12-23"), false, "a cópia de tela saiu");
   assert.equal(nav.mem.has("ciclo:aparencia"), true);
   assert.doesNotMatch(texto(raiz!), /apagado e conferido|Apagado com sucesso/i);
@@ -121,14 +137,12 @@ test("apagar conta: aviso dos 7 dias antes, nada pedido sem a palavra, e o compr
   await enviar();
   assert.deepEqual(posts(), [], "sem a palavra nada sai");
   await digitar("apagar"); await enviar();
-  const corpo = (document as any).body as No;
-  await ate(() => /Pedido confirmado/.test(texto(corpo)));
+  await ate(() => /Pedido confirmado/.test(texto(corpo())));
   assert.deepEqual(posts(), [["/api/titular/pedidos", { tipo: "eliminar_conta" }], ["/api/titular/pedidos/p1/confirmar", { palavra: "apagar" }]]);
-  const t = texto(corpo);
+  const t = texto(corpo());
   assert.match(t, /será apagada em 30\/12 às 12:00/); assert.match(t, /ABCD/); assert.match(t, /Como desfazer/);
-  assert.ok(achar("Copiar código", corpo)); assert.ok(achar("Ir para o login", corpo));
+  assert.ok(achar("Copiar código", corpo())); assert.ok(achar("Ir para o login", corpo()));
   assert.equal(nav.mem.has("ciclo:v1:srv:2026-12-23"), false);
-  for (const n of [...corpo.childNodes]) { M.render(null, n); corpo.removeChild(n); }
 });
 
 test("apagar conta: confirmação recusada (503) não mostra comprovante e diz que nada foi apagado", async () => {
@@ -139,7 +153,7 @@ test("apagar conta: confirmação recusada (503) não mostra comprovante e diz q
   await digitar("apagar"); await enviar();
   await ate(() => /nada foi apagado/.test(texto(raiz!)));
   assert.match(texto(raiz!), /Não dá para apagar agora/);
-  assert.equal(((document as any).body as No).childNodes.length, 0);
+  assert.equal(corpo().childNodes.length, 0);
 });
 
 test("o que o app guarda: contagem do servidor por categoria; sem resposta, nunca zeros; quem recebe só o ligado", async () => {
@@ -156,4 +170,108 @@ test("o que o app guarda: contagem do servidor por categoria; sem resposta, nunc
   montar(M.h(M.Titular, { parte: "guarda" }));
   await ate(() => /Não consegui carregar/.test(texto(raiz!)));
   assert.doesNotMatch(texto(raiz!), /nada guardado/);
+});
+
+test("fila: com a conta em exclusão, bloqueada ou sem sessão o item espera; nunca sai na sessão de outra conta", async () => {
+  for (const [status, code] of [[423, "conta_em_carencia"], [423, "conta_bloqueada"], [401, "entrar"]] as const) {
+    M.queue.length = 0; M.perfilDaConta.atual = () => "conta-ana";
+    M.queue.push({ method: "POST", path: "/api/exames", body: {}, conta: "conta-ana" }, { method: "POST", path: "/api/cardio", body: {} });
+    responder = (x) => x.p === "/api/exames" || x.p === "/api/cardio" ? Response.json({ error: "x", code }, { status }) : null;
+    await M.flush();
+    assert.deepEqual(M.queue.map((q: any) => q.conta), ["conta-ana", "conta-ana"], `${code}: o item sem dono passa a ser da conta que estava aberta`);
+    M.perfilDaConta.atual = () => "conta-bia"; chamadas.length = 0; responder = () => null;
+    await M.flush();
+    assert.equal(chamadas.length, 0, `${code}: saiu na sessão de outra conta`);
+    assert.equal(M.queue.length, 2);
+  }
+  M.queue.length = 0; M.perfilDaConta.atual = () => null;
+});
+
+test("administração: o pedido de apagar a conta também passa pelo Face ID", async () => {
+  Object.assign(navigator, { credentials: { get: async () => ({ id: "c", type: "public-key", response: { clientDataJSON: new ArrayBuffer(1), authenticatorData: new ArrayBuffer(1), signature: new ArrayBuffer(1), userHandle: null } }) } });
+  let n = 0;
+  responder = (x) => x.p === "/auth/reauth/options" ? Response.json({ challengeId: "c", options: { challenge: "AAAA" } })
+    : x.p === "/api/titular/pedidos" ? (n++ ? Response.json({ pedido: pedido({ estado: "aguardando_confirmacao" }) }, { status: 201 }) : Response.json({ error: "confirme", code: "reauth" }, { status: 403 }))
+    : x.p.endsWith("/confirmar") ? Response.json({ ok: true, pedido: pedido() }) : null;
+  montar(M.h(M.ApagarConta, { donaComOutras: false }));
+  await tocar("Apagar minha conta"); await digitar("apagar"); await enviar();
+  await ate(() => /Pedido confirmado/.test(texto(corpo())));
+  assert.deepEqual(chamadas.filter((x) => x.m === "POST").map((x) => x.p), ["/api/titular/pedidos", "/auth/reauth/options", "/auth/reauth", "/api/titular/pedidos", "/api/titular/pedidos/p1/confirmar"]);
+});
+
+test("depois de confirmar a exclusão nada regrava no aparelho, e o comprovante aponta para onde conferir sem entrar", async () => {
+  M.S.session = { id: "s1", sets: {} };
+  responder = (x) => x.p === "/api/titular/pedidos" ? Response.json({ pedido: pedido({ estado: "aguardando_confirmacao" }) }) : x.p.endsWith("/confirmar") ? Response.json({ ok: true, pedido: pedido() }) : null;
+  montar(M.h(M.ApagarConta, { donaComOutras: false }));
+  await tocar("Apagar minha conta"); await digitar("apagar"); await enviar();
+  await ate(() => /Pedido confirmado/.test(texto(corpo())));
+  assert.equal(M.S.session, null, "o treino aberto saiu da memória");
+  (globalThis as any).localStorage.setItem("ciclo:v1:srv:sessao", "{}");
+  assert.equal(nav.mem.has("ciclo:v1:srv:sessao"), false, "algo regravou depois da confirmação");
+  assert.match(texto(corpo()), /Consultar exclusão.*rodapé da tela de entrar/);
+  assert.ok(achar("Abrir Consultar exclusão", corpo()));
+  assert.ok(nav.mem.has("ciclo:v1:apagada"), "as outras abas são avisadas");
+});
+
+test("outra aba: avisada da exclusão, para de gravar no aparelho e recarrega", () => {
+  let recarregou = 0; nav.loc.reload = () => { recarregou++; };
+  ouvintes.storage!({ key: "ciclo:v1:queue", newValue: "[]" });
+  assert.equal(recarregou, 0);
+  ouvintes.storage!({ key: "ciclo:v1:apagada", newValue: "1" });
+  assert.equal(recarregou, 1);
+  (globalThis as any).localStorage.setItem("ciclo:v1:srv:sessao", "{}");
+  assert.equal(nav.mem.has("ciclo:v1:srv:sessao"), false);
+});
+
+test("desfazer com a resposta perdida: relê a conta e só diz que desfez se ela não está mais marcada", async () => {
+  let marcada = true;
+  responder = (x) => x.p === "/api/titular/pedidos" ? Response.json({ pedidos: [pedido()] }) : x.p.endsWith("/desfazer") ? semRede()
+    : x.p === "/api/account" ? Response.json({ account: { id: "conta-ana" }, emRevisao: false, ...(marcada ? { carenciaAte: DEPOIS } : {}) }) : null;
+  montar(M.h(M.Titular, { parte: "pedidos" }));
+  await ate(() => !!achar("Desfazer"));
+  await tocar("Desfazer");
+  await ate(() => /Não dá para saber/.test(texto(raiz!)));
+  assert.doesNotMatch(texto(raiz!), /Pedido desfeito/);
+  marcada = false;
+  await tocar("Desfazer");
+  await ate(() => /Pedido desfeito/.test(texto(raiz!)));
+  assert.match(texto(raiz!), /ABCD/); assert.doesNotMatch(texto(raiz!), /Não dá para saber/);
+});
+
+test("conta marcada: Seus dados não oferece apagar de novo e as telas levam ao pedido; Falta confirmar tem Confirmar agora", async () => {
+  responder = (x) => x.p === "/api/account" ? Response.json({ account: { id: "conta-ana" }, carenciaAte: DEPOIS, carenciaEstado: "em_carencia" }) : null;
+  montar(M.h(M.ApagarConta, { donaComOutras: false }));
+  await ate(() => !!achar("Ver pedido / Desfazer"));
+  assert.match(texto(raiz!), /será apagada em 30\/12 às 12:00/);
+  assert.equal(achar("Apagar minha conta"), undefined);
+  responder = () => Response.json({ error: "parada", code: "conta_em_carencia" }, { status: 423 });
+  montar(M.h(M.Titular, { parte: "guarda" }));
+  await ate(() => !!achar("Ver pedido / Desfazer"));
+  assert.doesNotMatch(texto(raiz!), /Espere um pouco/);
+  responder = () => Response.json({ pedidos: [pedido({ tipo: "eliminar_categoria", categoria: "exames", estado: "aguardando_confirmacao" })] });
+  montar(M.h(M.Titular, { parte: "pedidos" }));
+  await ate(() => !!achar("Confirmar agora"));
+  assert.equal(achar("Confirmar agora")!.getAttribute("href"), "#conta/dados/guarda/exames");
+});
+
+test("limpar o aparelho: treino aberto só sai em Treinos; rascunho filtrado só na mesma conta; sem conta, item com dono fica", () => {
+  const rascunho = () => JSON.parse(nav.mem.get("ciclo:pp-rascunho")!);
+  const semear = (conta: string) => {
+    M.S.session = { id: "s1" };
+    nav.mem.set("ciclo:v1:srv:sessao", '{"id":"s1"}'); nav.mem.set("ciclo:v1:srv:2026-12-23", "{}");
+    nav.mem.set("ciclo:pp-rascunho", JSON.stringify({ conta, data: { weightKg: 70, diet: { kcal: 2000 } } }));
+  };
+  M.queue.length = 0; M.queue.push({ method: "POST", path: "/api/exames", body: {}, conta: "conta-bia" }, { method: "POST", path: "/api/exames", body: {} });
+  semear("conta-ana"); M.limparCopias("medidas", "conta-ana");
+  assert.equal(M.S.session.id, "s1"); assert.ok(nav.mem.has("ciclo:v1:srv:sessao"));
+  assert.equal(nav.mem.has("ciclo:v1:srv:2026-12-23"), false);
+  assert.deepEqual(rascunho().data, { diet: { kcal: 2000 } });
+  semear("conta-bia"); M.limparCopias("medidas", "conta-ana");
+  assert.equal(rascunho().data.weightKg, 70, "rascunho de outra conta não muda");
+  semear("conta-ana"); M.limparCopias("exames", null);
+  assert.deepEqual(M.queue.map((q: any) => q.conta), ["conta-bia"], "sem conta conhecida, item com dono fica");
+  assert.equal(rascunho().data.weightKg, 70);
+  semear("conta-ana"); M.limparCopias("treinos", "conta-ana");
+  assert.equal(M.S.session, null); assert.equal(nav.mem.has("ciclo:v1:srv:sessao"), false);
+  M.queue.length = 0;
 });

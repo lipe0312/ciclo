@@ -40,7 +40,8 @@ test("conta semeada: conta as linhas e marca o que está no perfil; o que é de 
   assert.equal(c.academias.registros, 2, "lugar e dia");
   assert.ok(c.treinos.registros >= 4 && c.comida.registros >= 2 && c.dores.registros === 1 && c.diario.registros === 1);
   for (const k of ["medidas", "comida", "dores", "treinos", "academias"]) assert.equal(c[k].fora, true, k);
-  for (const k of ["exames", "midia"]) assert.equal(c[k].fora, false, k);
+  assert.equal(c.exames.fora, true, "o pedido de análise na caixa também sai com os exames");
+  assert.equal(c.midia.fora, false);
   assert.equal((await as(env, bia.cookie, "GET", R)).data.categorias.exames.registros, 1);
 });
 
@@ -86,4 +87,14 @@ test("a administração lê os dela; a conta em exclusão e a conta em revisão 
   assert.equal((await as(env, d.cookie, "GET", R)).status, 200);
   run(env, "UPDATE user SET em_revisao = 1 WHERE id = ?", uid);
   assert.equal((await as(env, ana.cookie, "GET", R)).status, 423);
+});
+
+test("o que o apagar também limpa em outras tabelas conta como dado guardado", async () => {
+  const { env, ana, bia, uid } = await cenario();
+  const fora = async (cookie: string) => Object.entries((await as(env, cookie, "GET", R)).data.categorias).filter(([, v]: any) => v.fora).map(([k]) => k).sort();
+  run(env, "INSERT INTO inbox (user_id, id, created_at, text, action, tier) VALUES (?, 'p-exame', 1, 'x', 'analisar_exame', 'haiku')", uid);
+  run(env, "INSERT INTO checkin (user_id, date, sleep_h, energy, soreness, stress, food, weight_kg, updated_at) VALUES (?, '2026-12-01', 7, 2, 0, 1, 0, 70, 1)", uid);
+  run(env, "INSERT INTO mcp_previa (user_id, token_hash, kind, payload, created_at, expires_at) VALUES (?, ?, 'semana_gerar', '{}', 1, 2)", uid, "a".repeat(64));
+  assert.deepEqual(await fora(ana.cookie), ["exames", "medidas", "treinos"]);
+  assert.deepEqual(await fora(bia.cookie), []);
 });

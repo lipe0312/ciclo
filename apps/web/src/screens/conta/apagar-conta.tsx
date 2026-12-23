@@ -3,21 +3,27 @@
 // na hora (o pedido fica na carência) e nenhuma frase aqui diz que já foi.
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { DIAS_TIME_TRAVEL, diaHora, palavraConfere } from "@ciclo/core";
+import { DIAS_TIME_TRAVEL, diaHora, palavraConfere, textoDaFaixa, type EstadoPedido } from "@ciclo/core";
 import { api, flush, queue } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { S } from "../../lib/store/index.ts";
+import { lsSet } from "../../lib/util.ts";
 import { comFaceId } from "../entrar/webauthn.ts";
 import { limparNavegador } from "./comum.tsx";
 import { AvisoFalha, Codigo, Palavra, enviar, falhaDe, type Falha } from "./titular-comum.tsx";
 
 export interface Pedido { id: string; codigo: string | null; confirmadoEm: number | null; executarEm: number | null }
 
-/** Tira do aparelho tudo o que o app guardou, inclusive a fila em memória (para nada dela ser regravado). */
+/** Tira do aparelho tudo o que o app guardou e não deixa nada voltar: a memória (fila e treino aberto) é zerada, as outras abas
+ *  recarregam (lib/ambiente.ts) e esta para de gravar até recarregar. */
 function limparTudo() {
   queue.length = 0;
+  Object.assign(S, { session: null, plan: null, past: {}, pastOutra: {} });
   limparNavegador();
+  lsSet("ciclo:v1:apagada", Date.now());
+  try { Storage.prototype.setItem = () => {}; } catch { /* sem storage */ }
 }
 /** De novo na saída: algo de fundo pode ter gravado enquanto o comprovante estava na tela. */
 function irParaOLogin() {
@@ -31,8 +37,11 @@ export function ApagarConta({ donaComOutras, conta }: { donaComOutras: boolean; 
   const [palavra, setPalavra] = useState("");
   const [busy, setBusy] = useState(false);
   const [falha, setFalha] = useState<Falha | null>(null);
+  const [marcada, setMarcada] = useState<{ carenciaAte: number; carenciaEstado?: EstadoPedido } | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const confere = palavraConfere(palavra);
+  // conta já marcada: em vez de oferecer apagar de novo, leva ao pedido
+  useEffect(() => { api<{ carenciaAte?: number; carenciaEstado?: EstadoPedido }>("GET", "/api/account").then((c) => { if (c?.carenciaAte != null) setMarcada({ ...c, carenciaAte: c.carenciaAte }); }, () => {}); }, []);
 
   const apagar = async () => {
     if (busy || !confere) return;
@@ -40,7 +49,8 @@ export function ApagarConta({ donaComOutras, conta }: { donaComOutras: boolean; 
     const marca = { incerto: false };
     try {
       await flush().catch(() => {}); // o que está na fila sai antes: se a pessoa desfizer, não se perdeu
-      const { pedido } = await api<{ pedido: Pedido }>("POST", "/api/titular/pedidos", { tipo: "eliminar_conta" }, undefined, conta);
+      // a administração confirma com a passkey já para pedir
+      const { pedido } = await comFaceId(() => api<{ pedido: Pedido }>("POST", "/api/titular/pedidos", { tipo: "eliminar_conta" }, undefined, conta));
       const r = await comFaceId(() => enviar(() => api<{ pedido: Pedido }>("POST", `/api/titular/pedidos/${pedido.id}/confirmar`, { palavra }, undefined, conta), marca));
       limparTudo(); // já no ato: quem fecha o app no comprovante não deixa nada no aparelho
       mostrarComprovante(r.pedido); // o código nasce na confirmação: aparece aqui, antes de ir para o login
@@ -50,6 +60,12 @@ export function ApagarConta({ donaComOutras, conta }: { donaComOutras: boolean; 
     }
   };
   useEffect(() => { if (aberto) titulo.current?.focus(); }, [aberto]);
+
+  if (marcada) return <Cartao tag="section" cls="conta-sec dd-perigo" aria-labelledby="ct-ap-conta">
+    <h2 id="ct-ap-conta">Apagar minha conta</h2>
+    <p>{textoDaFaixa(marcada.carenciaAte, marcada.carenciaEstado ?? "em_carencia", Date.now())}</p>
+    <Botao v="pri" cheio href="#conta/dados/pedidos">Ver pedido / Desfazer</Botao>
+  </Cartao>;
 
   return <Cartao tag="section" cls="conta-sec dd-perigo" aria-labelledby="ct-ap-conta">
     <h2 id="ct-ap-conta" ref={titulo} tabIndex={-1}>Apagar minha conta</h2>
@@ -81,8 +97,9 @@ export function Comprovante({ pedido, onFim }: { pedido: Pedido; onFim: () => vo
       <p>Sua conta será apagada em <b>{ate}</b>. Até lá ela fica bloqueada, e você saiu de todos os aparelhos.</p>
       {pedido.codigo && <Cartao tag="section" aria-label="Código do pedido">
         <h2>Guarde o código</h2>
-        <p class="small sub">Com ele dá para conferir o andamento depois, mesmo sem entrar na conta.</p>
+        <p class="small sub">Com ele dá para conferir o andamento depois, sem entrar na conta: use Consultar exclusão, no rodapé da tela de entrar.</p>
         <Codigo codigo={pedido.codigo} />
+        <a class="link44 tx" href="#pedido" target="_blank" rel="noopener">Abrir Consultar exclusão</a>
       </Cartao>}
       <Cartao tag="section" aria-label="Como desfazer">
         <h2>Como desfazer</h2>

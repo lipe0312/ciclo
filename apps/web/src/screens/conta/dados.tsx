@@ -6,7 +6,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, perfilDaConta } from "../../lib/api/index.ts";
 import { Icon } from "../../lib/ui/index.tsx";
 import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
-import { ApagarConta } from "./apagar-conta.tsx";
+import { telaLenta } from "../../lib/tela-lenta/index.tsx";
 import { CarregarEspelho } from "./espelho.tsx";
 import { TokenEspelho } from "./espelho-token.tsx";
 import "./linhas.css";
@@ -17,6 +17,9 @@ import { Grupo } from "./grupo.tsx";
 
 /** #360 Download do export amarrado à conta que a tela mostra (?conta=); sem conta carregada, o link de sempre. */
 export const exportHref = (conta: string | null) => "/api/account/export" + (conta ? `?conta=${encodeURIComponent(conta)}` : "");
+
+/** #619 baixa à parte: o que ele usa do core não entra na lista de carga do JS inicial. */
+const ApagarConta = telaLenta<{ donaComOutras: boolean; conta?: string | null }>(() => import("./apagar-conta.tsx").then((m) => ({ default: m.ApagarConta })));
 
 /** Exportar tudo em JSON. A administração (#234) pede Face ID e baixa pela API; a conta de treino usa o link do navegador. */
 export function Exportar({ admin = false, conta, principal = false }: { admin?: boolean; conta?: string | null; principal?: boolean }) {
