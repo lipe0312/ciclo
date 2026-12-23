@@ -3,7 +3,7 @@
 // trava com dica (Continuar nunca desabilitado), rota por id, Pular por agora, Gerar semana com o que falta em lista legível, erro com texto humano e o menu ⋯. Dados fictícios.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -36,7 +36,12 @@ let estado: Record<string, unknown> = {};
   return Response.json({ ok: true });
 };
 
-let M: any;
+let M: any, pacote = "";
+/** O pacote carregado do zero: a memória da página some e o que está no aparelho fica (recarregar o app). */
+const paginaNova = async (dir = mkdtempSync(join(tmpdir(), "ciclo-pp-"))) => {
+  const out = join(dir, "pp.mjs"); writeFileSync(out, pacote);
+  try { return await import(pathToFileURL(out).href); } finally { rmSync(dir, { recursive: true, force: true }); }
+};
 before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "ciclo-pp-"));
   const out = join(dir, "pp.mjs");
@@ -64,8 +69,8 @@ before(async () => {
     bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: out, write: true, logLevel: "silent",
     jsx: "automatic", jsxImportSource: "preact", loader: { ".css": "empty" },
   });
-  M = await import(pathToFileURL(out).href);
-  rmSync(dir, { recursive: true, force: true });
+  pacote = readFileSync(out, "utf8");
+  M = await paginaNova(dir);
 });
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -220,6 +225,71 @@ test("#565 idade de menor sem resposta trava Continuar, Pular e Gerar até corri
   assert.ok(patches().some((p) => p.age === 26));
 });
 
+test("#659 recarregar não tira a pergunta da idade: Continuar, Pular e Gerar seguem presos; no aparelho só a marca, nunca a idade", async () => {
+  const velho = M;
+  const digitar = async (v: string) => { const e = corpo().todos().find((x) => x.attrs.id === "pp-age")!; e.value = v; e.dispatch("input"); await tick(); redesenhar(); };
+  /** Página nova, mesmo aparelho: o servidor devolve a conta e a idade antiga, que nunca foi trocada. */
+  const recarregar = async (conta: Record<string, unknown> = CONTA) => {
+    M.render(null, raiz); raiz = undefined as unknown as No;
+    const perfil = { ...velho.C.perfilVazio(), goal: velho.C.goalDefaults("shape_v"), level: 1, places: ["casa"], daysUsual: ["seg", "qua"], daysTarget: 2, minutes: 45, age: 30 };
+    M = await paginaNova();
+    estado = { account: { ...conta }, profile: perfil, onboarding: "pendente", pains: [], gyms: [] };
+    await M.loadServer(); M.S.account = { ...conta }; M.S.onboarding = "pendente"; M.S.gyms = [];
+    chamadas.length = 0;
+  };
+  const guardado = () => JSON.stringify([...nav.mem.entries()].filter(([k]) => k.startsWith("ciclo:pp")));
+  try {
+    contaNova(); abrir("corpo"); await digitar("30"); await digitar("16");
+    assert.equal(JSON.parse(localStorage.getItem("ciclo:pp-rascunho")!).idadePendente, true);
+    assert.doesNotMatch(guardado(), /16/, "a idade digitada não fica no aparelho");
+    await recarregar();
+    for (const [passo, toque] of [["rotina", "Continuar"], ["rotina", "Pular por agora"], ["resumo", "Gerar a minha semana"]]) {
+      abrir(passo); await clicar(toque); await tick();
+      assert.equal(nav.loc.hash, "#primeiros-passos/corpo", `${toque} em ${passo}`);
+    }
+    abrir("corpo");
+    assert.equal(corpo().todos().find((e) => e.attrs.id === "pp-age")!.value, "", "nem a idade digitada nem a antiga");
+    assert.match(texto(raiz), /Confirme a sua idade ou corrija para 18 ou mais\./);
+    await clicar("Masculino", corpo()); await new Promise((r) => setTimeout(r, 800));
+    assert.deepEqual(chamadas.filter((c) => c.method !== "GET"), [], "nada vai ao servidor, nem a marca");
+
+    // outra conta no mesmo aparelho não herda a pergunta
+    M.S.account = { ...CONTA, id: "conta-bia" };
+    assert.equal(M.idadePendente.presa, false); assert.equal(M.idadePendente.txt, "");
+    M.S.account = { ...CONTA };
+    assert.equal(M.idadePendente.presa, true);
+
+    // informar 18 ou mais solta, e a marca sai junto
+    await digitar("26");
+    assert.equal(M.idadePendente.presa, false);
+    assert.doesNotMatch(guardado(), /idadePendente/);
+    await clicar("Continuar"); await tick();
+    assert.equal(nav.loc.hash, "#primeiros-passos/resumo");
+    assert.ok(!chamadas.some((c) => JSON.stringify(c.body ?? {}).includes("idadePendente")), "a marca nunca é enviada");
+
+    // sair (ou apagar a conta) limpa o aparelho
+    abrir("corpo"); await digitar("15");
+    M.limparNavegador(); await recarregar();
+    assert.equal(M.idadePendente.presa, false, "sair apaga a marca");
+  } finally { if (raiz) M.render(null, raiz); raiz = undefined as unknown as No; M = velho; estado = {}; contaNova(); }
+});
+
+test("#659 confirmar a idade tira a marca do aparelho; sem conexão ela fica; o rascunho enviado no meio não a leva", async () => {
+  contaNova(); abrir("corpo");
+  const digitar = async (v: string) => { const e = corpo().todos().find((x) => x.attrs.id === "pp-age")!; e.value = v; e.dispatch("input"); await tick(); redesenhar(); };
+  const marca = () => !!JSON.parse(localStorage.getItem("ciclo:pp-rascunho") ?? "null")?.idadePendente;
+  await digitar("16");
+  M.rascunhoPP.limpar(); assert.equal(marca(), true, "um envio que terminou não limpa a pergunta");
+  falha = () => "offline"; await clicar("Sim, tenho 16", corpo()); falha = null;
+  assert.equal(marca(), true, "sem conexão nada foi confirmado");
+  const rede = globalThis.fetch;
+  (globalThis as any).fetch = async () => Response.json({ error: "x", code: "conta_revisao" }, { status: 423 });
+  try { await clicar("Sim, tenho 16", corpo()); await tick(); } finally { (globalThis as any).fetch = rede; }
+  assert.equal(marca(), false, "confirmada: a conta já está em revisão no servidor");
+  assert.equal(M.idadePendente.presa, true, "esta página segue presa até a tela da revisão");
+  M.idadePendente.presa = false; M.idadePendente.txt = "";
+});
+
 test("#565 com a pergunta da idade aberta nada é enviado (Voltar, altura, peso, outro passo); depois de 18+ vai o que ficou", async () => {
   contaNova(); M.S.account.sexo = null; Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros")); abrir("corpo");
   const campo = (id: string) => corpo().todos().find((e) => e.attrs.id === id)!;
@@ -360,6 +430,20 @@ test("#653 'Não uso IA' não liga o teste grátis sozinho; quem já tinha salvo
   M.S.profile.ia = { usa: [], principal: null, testarGratis: true }; abrir("ia"); await tick();
   await clicar("Não uso IA", corpo());
   assert.equal(M.S.profile.ia.testarGratis, true);
+});
+
+test("#659 Sua IA: a opção marcada tem a marca das outras perguntas; o teste grátis avisa antes de usar", async () => {
+  contaNova(); abrir("ia"); await tick();
+  const opcao = (t: string) => botao(t, corpo());
+  assert.equal(opcao("Claude").porClasse("esc-marca")[0].todos().length, 0, "sem escolha, a marca está vazia");
+  await clicar("Claude", corpo());
+  assert.equal(opcao("Claude").getAttribute("aria-checked"), "true");
+  assert.ok(opcao("Claude").porClasse("esc-marca")[0].todos().length > 0, "a marca ganha o ✓");
+  await clicar("Não uso IA", corpo());
+  assert.doesNotMatch(texto(corpo()), /guardar e usar/, "seguir sem IA não pede aviso");
+  await clicar("Quero testar grátis", corpo());
+  assert.match(texto(corpo()), /No uso grátis, o provedor da IA pode guardar e usar o que você envia\. Treino e comida são dados de saúde/);
+  assert.match(readFileSync(join(WEB, "../../docs/legal/privacidade.md"), "utf8"), /\*\*Uso grátis\.\*\*[^\n]*assistente de IA[^\n]*\*\*guardar e usar\*\*/, "o mesmo que a Política diz");
 });
 
 test("Continuar nunca fica desabilitado: com a trava, a dica vira atenção e não avança; Voltar mantém o que foi respondido", async () => {

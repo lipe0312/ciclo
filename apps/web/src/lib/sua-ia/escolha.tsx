@@ -2,12 +2,11 @@
 // Aqui nunca se digita chave: só se declara. Os nomes vêm do core (seletor de IA: a marca pode aparecer).
 import * as C from "@ciclo/core";
 import { Icon } from "../ui/index.tsx";
-import { ACESSO_INFO, sugerirOutras } from "@ciclo/core/ia-guias";
+import { Dica } from "../ui/dica.tsx";
+import { Escolha, GrupoEscolha } from "../ui/escolha.tsx";
+import { ACESSO_INFO, AVISO_TESTE_GRATIS, sugerirOutras } from "@ciclo/core/ia-guias";
 
 type EscolhaProps = { valor: C.PerfilIa | undefined; onChange: (ia: C.PerfilIa) => void };
-
-const Opt = ({ on, onClick, title, desc }: { on: boolean; onClick: () => void; title: string; desc?: string }) =>
-  <button type="button" class="opt big" aria-pressed={on} onClick={onClick}><b>{title}</b>{desc && <span>{desc}</span>}</button>;
 
 /** Tela 1 · "Qual IA você usa?" (pode marcar mais de uma; "Não uso IA" desmarca as outras). */
 export function EscolhaIa({ valor: ia, onChange }: EscolhaProps) {
@@ -26,21 +25,22 @@ export function EscolhaIa({ valor: ia, onChange }: EscolhaProps) {
     onChange({ usa: novo, principal: ia?.principal ?? null });
   };
   return <>
-    <div class="opts two" role="group" aria-label="Qual IA você usa (pode marcar mais de uma)">
-      {C.IAS_CARD.map((p) => <Opt key={p} on={tem(p)} title={C.PROVEDORES_IA_APP[p].nome} onClick={() => toggle(p)} />)}
-      <Opt on={tem("outra")} title="Outra" onClick={() => toggle("outra")} />
-      <Opt on={semIa} title="Não uso IA" onClick={() => onChange({ usa: [], testarGratis: ia?.testarGratis ?? false })} />
-    </div>
+    <GrupoEscolha tipo="checkbox" cls="sia-duas" rotulo="Qual IA você usa (pode marcar mais de uma)">
+      {C.IAS_CARD.map((p) => <Escolha key={p} tipo="checkbox" on={tem(p)} titulo={C.PROVEDORES_IA_APP[p].nome} onClick={() => toggle(p)} />)}
+      <Escolha tipo="checkbox" on={tem("outra")} titulo="Outra" onClick={() => toggle("outra")} />
+      <Escolha tipo="checkbox" on={semIa} titulo="Não uso IA" onClick={() => onChange({ usa: [], testarGratis: ia?.testarGratis ?? false })} />
+    </GrupoEscolha>
     {outra && <div class="sia-outra">
       <label class="f" for="sia-outra">Qual?</label>
       <input id="sia-outra" class="input" list="sia-outras" maxLength={40} autocomplete="off" value={outra.nome ?? ""} placeholder="Ex.: Kimi"
         onChange={(e) => nomeOutra((e.currentTarget as HTMLInputElement).value)} />
       <datalist id="sia-outras">{sugerirOutras("", 20).map((n) => <option key={n} value={n} />)}</datalist>
     </div>}
-    {semIa && <div class="opts sia-sem" role="group" aria-label="Sem IA">
-      <Opt on={!!ia?.testarGratis} title="Quero testar grátis" desc="O caminho grátis mais simples, em 2 min" onClick={() => onChange({ usa: [], testarGratis: true })} />
-      <Opt on={!ia?.testarGratis} title="Seguir sem IA" desc="O algoritmo do app gera tudo" onClick={() => onChange({ usa: [], testarGratis: false })} />
-    </div>}
+    {semIa && <div class="sia-sem"><GrupoEscolha rotulo="Sem IA">
+      <Escolha on={!!ia?.testarGratis} titulo="Quero testar grátis" sub="O caminho grátis mais simples, em 2 min" onClick={() => onChange({ usa: [], testarGratis: true })} />
+      <Escolha on={!ia?.testarGratis} titulo="Seguir sem IA" sub="O algoritmo do app gera tudo" onClick={() => onChange({ usa: [], testarGratis: false })} />
+    </GrupoEscolha>
+      {ia?.testarGratis && <Dica estado="atencao" role="note">{AVISO_TESTE_GRATIS}</Dica>}</div>}
     {usa.length > 1 && <div class="sia-principal">
       <span class="f">Qual é a principal? <span class="sub">(a que o Chat usa primeiro)</span></span>
       <div class="chips">{usa.map((u) => <button type="button" key={u.provedor} class="chip tall" aria-pressed={ia?.principal === u.provedor}
@@ -65,6 +65,6 @@ export function ComoUsa({ valor: ia, onChange }: EscolhaProps) {
   return <div class="sia-como">{ia.usa.map((u) => <fieldset key={u.provedor} class="sia-ia">
     <legend><b>{C.nomeIa(u)}</b></legend>
     {u.acesso.includes("gratis") && u.acesso.includes("assinatura") && <div class="note warn" role="note"><Icon id="warn" /><span>Você marcou acesso gratuito e assinatura para {C.nomeIa(u)}. Esses acessos se excluem: confirme se tem duas contas ou escolha apenas um.</span></div>}
-    <div class="opts two">{C.ACESSOS_IA.map((a) => <Opt key={a} on={u.acesso.includes(a)} title={ACESSO_INFO[a].nm} desc={ACESSO_INFO[a].desc} onClick={() => toggle(u.provedor, a)} />)}</div>
+    <GrupoEscolha tipo="checkbox" cls="sia-duas" rotulo={`Como você usa: ${C.nomeIa(u)}`}>{C.ACESSOS_IA.map((a) => <Escolha key={a} tipo="checkbox" on={u.acesso.includes(a)} titulo={ACESSO_INFO[a].nm} sub={ACESSO_INFO[a].desc} onClick={() => toggle(u.provedor, a)} />)}</GrupoEscolha>
   </fieldset>)}</div>;
 }

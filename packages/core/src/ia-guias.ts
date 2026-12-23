@@ -3,6 +3,10 @@
 // Links: só a página oficial; `conferidoEm: null` = o dono ainda precisa conferir na página oficial (Manual do dono).
 import type { AcessoIa, Guia, GuiaId, LinkOficial } from "./ia.ts";
 
+/** #659 Uso grátis de um assistente, dito antes de começar e com o mesmo sentido da Política (seção 4, "Uso grátis"). Na chave
+ *  grátis, o aviso é o do provedor (avisoChaveGratis). */
+export const AVISO_TESTE_GRATIS = "No uso grátis, o provedor da IA pode guardar e usar o que você envia. Treino e comida são dados de saúde: use só se estiver de acordo.";
+
 /** Rótulo e linha de descrição de cada forma de acesso (tela 2 dos Primeiros passos e Perfil → Sua IA). */
 export const ACESSO_INFO: Record<AcessoIa, { nm: string; desc: string }> = {
   assinatura: { nm: "Assinatura", desc: "Você paga o plano mensal (Plus, Pro…)." },

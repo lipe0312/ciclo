@@ -10,7 +10,7 @@ import { useEffect, useState, useRef } from "preact/hooks";
 import { C, S, calc, commit, mesclarRascunho, perfilSync, rascunhoPP, today } from "../../lib/store/index.ts";
 import { Pendentes } from "../../lib/conflito/index.tsx";
 import { computePlan, profileChanged } from "../../lib/store/regras.ts";
-import { HttpError, SERVER, api, queue, send } from "../../lib/api/index.ts";
+import { HttpError, SERVER, api, ehContaEmRevisao, queue, send } from "../../lib/api/index.ts";
 import { SEM_REDE, erroHumano } from "../../lib/aviso/texto.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { go, href, replace } from "../../lib/roteador/index.ts";
@@ -304,9 +304,17 @@ function Dores() {
 }
 
 // ---------- corpo ----------
-/** #565 idade de menor digitada e sem resposta. Só em memória (nada vai ao rascunho nem ao servidor): trava Continuar, Pular e
- *  Gerar até a pessoa digitar 18 ou mais ou confirmar. `txt`: o que volta ao campo se o passo for reaberto. */
-export const idadePendente = { presa: false, txt: "", passos: new Set<string>() };
+/** #565 idade de menor digitada e sem resposta: trava Continuar, Pular e Gerar até a pessoa digitar 18 ou mais ou confirmar. #659 o
+ *  rascunho guarda só que a pergunta está aberta (recarregar não a tira). `txt`, o que volta ao campo se o passo for reaberto, é a
+ *  idade digitada: só em memória e só desta conta, nunca no aparelho nem no servidor. */
+const digitada = { conta: "", txt: "" };
+export const idadePendente = {
+  get presa() { return rascunhoPP.idadePresa(); },
+  set presa(v: boolean) { rascunhoPP.prenderIdade(v); },
+  get txt() { return digitada.conta === (S.account?.id ?? "") ? digitada.txt : ""; },
+  set txt(txt: string) { Object.assign(digitada, { conta: S.account?.id ?? "", txt }); },
+  passos: new Set<string>(),
+};
 const TRAVA_IDADE = `Confirme a sua idade ou corrija para ${C.IDADE_MINIMA} ou mais.`;
 /** Idade, altura e peso: campo de número, vazio até a pessoa digitar. Valor fora do limite não grava (avisa embaixo). */
 function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weightKg"; rotulo: string; unidade: string; decimal?: boolean }) {
@@ -338,7 +346,8 @@ function Numero({ k, rotulo, unidade, decimal }: { k: "age" | "heightCm" | "weig
     <span class="pp-num-in"><input id={`pp-${k}`} ref={campo} class="input num" type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" value={txt} onInput={onInput} onBlur={() => setSaiu(true)} aria-invalid={fora} aria-describedby={fora ? `pp-${k}-e` : undefined} />
       <span class="sub">{unidade}</span></span>
     {fora && <p id={`pp-${k}-e`} class="small pp-num-e" role="alert">{menor ? `O Ciclo é só para maiores de ${C.IDADE_MINIMA}.` : `Use de ${lo} a ${hi} ${unidade}.`}</p>}</div>
-    {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) }, confirmado: true })} />}</>;
+    {confirmar && <ConfirmaIdade anos={Math.floor(n)} onCorrigir={corrigir} enviar={() => api("PATCH", "/api/profile", { data: { age: Math.floor(n) }, confirmado: true })
+      .catch((e) => { if (ehContaEmRevisao(e)) rascunhoPP.marcarIdade(false); throw e; })} />}</>;
 }
 const SEXO_NM: Record<string, string> = { m: "masculino", f: "feminino", n: "prefere não dizer" };
 /** O valor da conta (C.SEXOS) de cada resposta do perfil de treino; #570 "Prefiro não dizer" completa a conta como nao_informado. */

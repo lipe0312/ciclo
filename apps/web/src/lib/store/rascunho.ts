@@ -7,14 +7,20 @@ const RK = "ciclo:pp-rascunho";
 const contaId = (a: any) => a?.id as string | undefined;
 /** #630 `de` de cada campo que já estava no rascunho fica o de quando ele entrou (o valor de onde a pessoa partiu). `em`: quando cada
  *  valor foi respondido; o app pode morrer com a escrita já gravada, e o reenvio precisa dizer há quanto tempo ela é. */
-function guardarRascunho(data: Record<string, unknown>) {
+function guardarRascunho(data: Record<string, unknown>, idade = idadeNoAparelho()) {
   const conta = S.account?.id;
   if (!conta) return;
   const salvo = lsGet<any>(RK, null), r = salvo?.conta === conta ? salvo : null, de: any = { ...perfilSync.de }, em: any = {};
   for (const k in r?.de) if (k in r.data) de[k] = r.de[k];
   for (const k in data) em[k] = (r && r.data[k] === data[k] && r.em?.[k]) || Date.now();
-  lsSet(RK, { de, data, conta, em });
+  lsSet(RK, { de, data, conta, em, ...(idade && { idadePendente: true }) });
 }
+/** #659 A idade de menor que ficou sem resposta (#565): no aparelho fica SÓ que falta responder, nunca a idade digitada. Mora no
+ *  rascunho: é desta conta, some ao sair e ao apagar os dados e nada a envia ao servidor. */
+const idadeNoAparelho = (): boolean => { const r = lsGet<any>(RK, null); return !!r?.idadePendente && !!r.conta && r.conta === S.account?.id; };
+/** Conta com a pergunta aberta nesta página: segura mesmo que o aparelho não consiga gravar. */
+let idadeAberta: string | null = null;
+const contaAtual = () => S.account?.id ?? "";
 /** Respostas ainda não confirmadas pelo servidor. Só vale para a mesma conta (aparelho compartilhado não mistura). */
 export const rascunhoPP = {
   ler: (conta: unknown = S.account): Record<string, unknown> => { const r = lsGet<{ conta?: string; data?: Record<string, unknown> } | null>(RK, null); return r?.conta && r.conta === contaId(conta) && r.data ? r.data : {}; },
@@ -23,7 +29,17 @@ export const rascunhoPP = {
     const dados = rascunhoPP.ler();
     if (Object.hasOwn(dados, campo)) { delete dados[campo]; guardarRascunho(dados); }
   },
-  limpar: () => lsSet(RK, null),
+  /** Com a pergunta da idade aberta, só ela fica. */
+  limpar: () => (idadeNoAparelho() ? guardarRascunho({}) : lsSet(RK, null)),
+  /** #659 falta responder a idade (18 ou mais, ou a confirmação)? */
+  idadePresa: () => idadeAberta === contaAtual() || idadeNoAparelho(),
+  prenderIdade: (presa: boolean) => { idadeAberta = presa ? contaAtual() : null; rascunhoPP.marcarIdade(presa); },
+  /** Só a marca do aparelho. Confirmada a idade, ela sai e a página segue presa até a tela da revisão. */
+  marcarIdade: (falta: boolean) => {
+    if (falta === idadeNoAparelho()) return;
+    const dados = rascunhoPP.ler();
+    if (falta || Object.keys(dados).length) guardarRascunho(dados, falta); else lsSet(RK, null);
+  },
   /** #630 há quantos ms o mais antigo destes campos espera (undefined: nada espera). */
   espera: (campos: string[]) => {
     const em = lsGet<any>(RK, null)?.em;
