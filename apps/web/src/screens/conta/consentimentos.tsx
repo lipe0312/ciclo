@@ -3,8 +3,7 @@
 // (exportar e apagar, com o Face ID que o servidor exige). Embaixo, os textos e Seus dados.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { textoDeRetirar } from "@ciclo/core/consentimento";
-import type { DocTextoLegal, ItemConsent } from "@ciclo/core/consentimento";
-import { fonteDoTexto } from "@ciclo/core/textos-vigentes";
+import type { ItemConsent } from "@ciclo/core/consentimento";
 import { medicaoPublicada } from "@ciclo/core/medicao-publicada";
 import { go } from "../../lib/roteador/index.ts";
 import { Icon, toast } from "../../lib/ui/index.tsx";
@@ -17,28 +16,14 @@ import { FalhaCarga } from "./falha-carga.tsx";
 import { MedicaoDetalhada } from "./medicao-detalhada.tsx";
 import { FraseAceita } from "./frase-aceita.tsx";
 import { useTextos } from "../legal/textos.ts";
-import type { Textos } from "../legal/textos.ts";
+import type { EstadoTextos } from "../legal/textos.ts";
+import { textoAceito } from "./texto-aceito.tsx";
 import { aceitoAgora, situacao, useConsentimentos } from "./consentimentos-dados.ts";
 import type { Consentimentos as Estados, ItemTela } from "./consentimentos-dados.ts";
 import "./privacidade.css";
 
-/** Onde ler o texto de um item (as telas de texto do app); com `versao`, o daquela versão. */
-export function textoDoItem(i: Pick<ItemTela, "item" | "doc">, versao?: string | null): string | null {
-  if (!i.doc) return null;
-  const rota = i.doc === "medicao" ? "#termos/medicao" : i.doc === "saude" ? "#termos/saude" : i.doc === "termos" ? "#termos" : "#privacidade";
-  const secao = i.item === "saude_dados" ? "secao=dados" : i.item.startsWith("transferencia_") ? "secao=operadores" : "";
-  const q = [secao, versao ? `v=${versao}` : ""].filter(Boolean).join("&");
-  return q ? `${rota}?${q}` : rota;
-}
-
-/** O app tem o texto que aquele aceite mostrava? (regra do core: antigo, arquivado ou publicado) */
-function textoAceitoNoApp(i: ItemTela, t: Textos | null): boolean {
-  return i.estado === "aceito" && !!i.doc && !!i.versaoDoTexto
-    && !!fonteDoTexto(i.doc as DocTextoLegal, i.versaoDoTexto, { arquivados: t?.arquivados, gerados: t?.gerados });
-}
-
-function Item({ i, c, dona, aberto, abrir, textos }: { i: ItemTela; c: Estados; dona: boolean; aberto: boolean; abrir: (item: ItemConsent | null) => void; textos: Textos | null }) {
-  const noApp = textoAceitoNoApp(i, textos), texto = textoDoItem(i, noApp ? i.versaoDoTexto : null), bloqueia = i.consequencia?.efeito === "so_le_exporta_apaga";
+function Item({ i, c, dona, aberto, abrir, t }: { i: ItemTela; c: Estados; dona: boolean; aberto: boolean; abrir: (item: ItemConsent | null) => void; t: EstadoTextos }) {
+  const texto = textoAceito(i, t), bloqueia = i.consequencia?.efeito === "so_le_exporta_apaga";
   const detalhe = i.item === "medicao_detalhada";
   // a conta de administração não retira pelo app (o servidor não deixa): só apagando a conta
   const retiravel = i.revogavel && !dona && i.estado === "aceito";
@@ -55,13 +40,12 @@ function Item({ i, c, dona, aberto, abrir, textos }: { i: ItemTela; c: Estados; 
   };
   return <Linha alta icone={i.estado === "aceito" ? "check" : "info"} titulo={i.rotulo} sub={situacao(i)} cls="priv-item">
     <FraseAceita i={i} />
-    {i.estado === "aceito" && texto && !noApp && <small class="sub">{aceitoAgora(i)
-      ? `O texto da versão ${versaoBR(i.versaoAceita ?? "")}, que você aceitou, ainda não está no app: o link abre o que o app mostra hoje.`
-      : `A versão ${versaoBR(i.versaoAceita ?? "")}, que você aceitou, não está no app: o link abre a atual.`}</small>}
+    {texto?.nota}
+    {i.estado !== "aceito" && i.versaoDoTexto && i.versaoDoTexto !== i.versaoVigente && <small class="sub">A caixa remete ao texto de {versaoBR(i.versaoDoTexto)}.</small>}
     {i.estado === "nunca" && i.aoLigar && <small class="sub">É pedido na hora: {i.aoLigar.charAt(0).toLowerCase() + i.aoLigar.slice(1)}.</small>}
     {!i.revogavel && <small class="sub">{textoDeRetirar(i.item)}</small>}
     <span class="priv-acoes">
-      {texto && <a class="link44" href={texto} aria-label={`Ler o texto: ${i.rotulo}`}>{noApp ? "Ler o texto aceito" : "Ler o texto atual"}</a>}
+      {texto && <a class="link44" href={texto.href} aria-label={`Ler o texto: ${i.rotulo}`}>{texto.aceito ? "Ler o texto aceito" : "Ler o texto atual"}</a>}
       {retiravel && !aberto && (detalhe
         ? <Botao v="texto" disabled={c.ocupado} onClick={() => void c.retirar(i)}>Retirar e apagar os detalhes</Botao>
         : <Botao v="texto" refEl={botao} onClick={() => abrir(i.item)} aria-label={`Retirar aceite: ${i.rotulo}`}>Retirar aceite</Botao>)}
@@ -78,7 +62,7 @@ function Item({ i, c, dona, aberto, abrir, textos }: { i: ItemTela; c: Estados; 
 export function MeusConsentimentos({ dona = false }: { dona?: boolean }) {
   const c = useConsentimentos();
   const [aberto, abrir] = useState<ItemConsent | null>(null);
-  const { textos } = useTextos();
+  const t = useTextos();
   return <div class="aj">
     {c.erroCarga ? <FalhaCarga c={c} erro="Não deu para carregar os seus consentimentos." />
       : !c.itens ? <Esqueleto forma="cartao" linhas={3} />
@@ -87,7 +71,7 @@ export function MeusConsentimentos({ dona = false }: { dona?: boolean }) {
         <Grupo titulo="Meus consentimentos" nota="Cada aceite fica registrado com a versão e a data.">
           {c.itens.map((i) => (i.item === "medicao_detalhada" && !dona && medicaoPublicada()
             ? <MedicaoDetalhada key={i.item} i={i} c={c} />
-            : <Item key={i.item} i={i} c={c} dona={dona} aberto={aberto === i.item} abrir={abrir} textos={textos} />))}
+            : <Item key={i.item} i={i} c={c} dona={dona} aberto={aberto === i.item} abrir={abrir} t={t} />))}
         </Grupo>
       </>}
     <Grupo titulo="Textos" nav nota="O que o app coleta, para quê, por quanto tempo e os seus direitos (LGPD).">

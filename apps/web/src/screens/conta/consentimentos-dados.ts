@@ -2,6 +2,8 @@
 // A regra é do core (o servidor decide); aqui só o pedido e o estado da tela.
 import { useEffect, useState } from "preact/hooks";
 import type { Consequencia, ItemConsent } from "@ciclo/core/consentimento";
+import { pedeControlador } from "@ciclo/core/textos-vigentes";
+import { buscarControlador, completo } from "../legal/controlador-do-aceite.tsx";
 import { HttpError, api } from "../../lib/api/index.ts";
 import { antesDeLigar, definirDetalhado } from "../../lib/uso.ts";
 import { dia, versaoBR } from "./comum.tsx";
@@ -44,6 +46,8 @@ export function useConsentimentos() {
     if (ocupado) return;
     setOcupado(true); setAviso("");
     try {
+      // #633 aceite de texto publicado: sem quem responde pelos dados, nada é ligado
+      if (pedeControlador("medicao") && !completo(await buscarControlador())) { setAviso("Não deu para carregar quem responde pelos seus dados: nada foi ligado. Ligue de novo para tentar."); return; }
       antesDeLigar();
       await api("POST", "/api/account/consent", { itens: { medicao_detalhada: true }, controle: "privacidade", versoes: { medicao_detalhada: i.versaoVigente } });
       definirDetalhado(true);

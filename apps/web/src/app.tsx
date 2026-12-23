@@ -3,7 +3,7 @@ import type { FunctionComponent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { C, S, commit, useStore } from "./lib/store/index.ts";
 import { planIsStale, regeneratePlan } from "./lib/store/regras.ts";
-import { SERVER, onQueue, paraEntrar, souContaAdmin, souContaEmRevisao } from "./lib/api/index.ts";
+import { SERVER, onQueue, paraEntrar, rotaPublica, souContaAdmin, souContaEmRevisao } from "./lib/api/index.ts";
 import { useRoute } from "./lib/roteador/index.ts";
 import type { Route } from "./lib/roteador/index.ts";
 import { Folha, closeSheet, setSheetRerender } from "./lib/folha/index.tsx";
@@ -116,7 +116,8 @@ export function App() {
   const adm = SERVER && souContaAdmin();
   // #536 a faixa do lembrete saiu da casca (#524), mas o Diário continua abrindo uma vez por sessão daqui (o mesmo pedaço de JS que baixava
   // a faixa): sem isso, o Diário aberto antes de a Hoje montar o lembrete ficava no esqueleto para sempre.
-  useEffect(() => { if (souContaEmRevisao()) return; if (!adm) void import("./lib/lembrete-diario/index.tsx").then((m) => m.garantirDiario(), () => {}); }, [adm]);
+  const publica = SERVER && rotaPublica(); // #633 rota que abre sem sessão: nada de buscar o Diário
+  useEffect(() => { if (souContaEmRevisao() || publica) return; if (!adm) void import("./lib/lembrete-diario/index.tsx").then((m) => m.garantirDiario(), () => {}); }, [adm, publica]);
   const wanted = adm ? (pedida === "mais" ? "mais" : "conta") : SCREENS[pedida] ? pedida : "hoje";
   const screen = C.telaComCheckupPendente(wanted, !!pendente);
   // Perfil mudou depois de o treino ser gerado: avisa e oferece regenerar (nunca regenera sozinho).

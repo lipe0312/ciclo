@@ -1,7 +1,7 @@
 // #62 LGPD mínima: #privacidade e #termos, abertos sem sessão (o convite linka para cá antes do cadastro). #633 Também #termos/saude e
 // #termos/medicao, e `?v=` abre a versão que a pessoa aceitou. Qual texto aparece é regra do core (textos-vigentes): o rascunho de
 // docs/legal nunca aparece; publicado, a tela troca sozinha. Os textos também aparecem na etapa de aceite do cadastro (Termos/Privacidade).
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { fonteDoTexto, versaoEmVigor } from "@ciclo/core/textos-vigentes";
 import type { DocTextoLegal } from "@ciclo/core/consentimento";
 import type { Route } from "../../lib/roteador/index.ts";
@@ -15,7 +15,7 @@ import { Simbolo } from "../../lib/marca/index.tsx";
 import { Esqueleto, Estado } from "../../lib/aviso/index.tsx";
 import { PrivacidadeAntiga, SemAconselhamento, TermosAntigos } from "./antigos.tsx";
 import { TextoGerado } from "./gerado.tsx";
-import { useTextos } from "./textos.ts";
+import { useControlador, useTextos } from "./textos.ts";
 import type { Controlador, EstadoTextos } from "./textos.ts";
 
 const TITULO: Record<DocTextoLegal, string> = { termos: "Termos de uso", privacidade: "Privacidade", saude: "Aviso de saúde", medicao: "Medição e cookies" };
@@ -47,36 +47,39 @@ function Documento({ doc, versao, controlador, fora, secao, e }: { doc: DocTexto
   if (!e.textos) return e.falhou ? <Estado tipo={navigator.onLine ? "erro" : "offline"} acao={{ label: "Tentar de novo", onClick: e.tentar }}>Não deu para abrir o texto.</Estado> : <Esqueleto />;
   const t = fonte && e.textos[fonte === "arquivo" ? "arquivados" : "gerados"].find((x) => x.id === doc && x.versao === alvo);
   if (t) return <TextoGerado t={t} controlador={controlador} fora={fora} />;
-  if (!alvo) return <AindaNao doc={doc} />;
-  return <div class="legal-txt"><p>O texto desta versão não está no app.</p></div>;
+  if (versao === undefined && !alvo) return <AindaNao doc={doc} />;
+  // versão pedida que o app não tem (ou URL torta): diz isso, sem trocar por outra calada
+  return <div class="legal-txt"><p>O texto desta versão não está no app.</p><p><a class="link44 tx" href={ROTA[doc]}>Ver a versão em vigor</a></p></div>;
 }
 
 /** Os textos em vigor, como o cadastro os mostra antes do aceite. */
 export function Termos() {
   return <Documento doc="termos" fora e={useTextos()} />;
 }
+/** Sem `controlador` (o cadastro não passa), busca o configurado em /auth/legal. */
 export function Privacidade({ controlador }: { controlador?: Controlador | null }) {
-  return <Documento doc="privacidade" controlador={controlador} fora e={useTextos()} />;
+  return <Documento doc="privacidade" controlador={useControlador(controlador)} fora e={useTextos()} />;
 }
 
 export default function Legal({ route }: { route: Route }) {
   const e = useTextos();
   const [controlador, setControlador] = useState<Controlador | null>(null);
   useEffect(() => { if (SERVER) api<{ controlador: Controlador }>("GET", "/auth/legal").then((r) => setControlador(r.controlador)).catch(() => setControlador(null)); }, []);
-  const { secao, v } = route.query;
-  const versao = /^\d{4}-\d\d-\d\d$/.test(v ?? "") ? v : undefined;
+  const { secao, v: versao } = route.query;
   const parte = route.parts[0];
   // ?secao=saude (link antigo): com o Aviso publicado, ele é o texto; antes, é o item dos Termos
   const doc: DocTextoLegal = route.screen !== "termos" ? "privacidade" : parte === "saude" || parte === "medicao" ? parte
-    : secao === "saude" && !versao && versaoEmVigor("saude", fontes(e)) ? "saude" : "termos";
+    : secao === "saude" && versao === undefined && versaoEmVigor("saude", fontes(e)) ? "saude" : "termos";
   const vigente = versaoEmVigor(doc, fontes(e));
   const antiga = !!versao && !!vigente && versao !== vigente && !!fonteDoTexto(doc, versao, fontes(e));
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { titulo.current?.focus({ preventScroll: true }); }, [doc, versao]);
   const abas = (["termos", "privacidade", "saude", "medicao"] as const).filter((d) => versaoEmVigor(d, fontes(e)));
   const voltar = () => { if (history.length > 1) history.back(); else location.hash = "#entrar"; };
   return <div class="entrar legal">
     {/* o nome na marca é o mesmo do texto jurídico ("o Ciclo"): trocar para Myko Health junto com o texto fica pendente (#274, marca provisória) */}
     <div class="brand entrar-brand"><Simbolo px={28} /><span class="wm">Ciclo</span></div>
-    <header><p class="kicker">Documentos legais</p><h1>{TITULO[doc]}</h1></header>
+    <header><p class="kicker">Documentos legais</p><h1 ref={titulo} tabIndex={-1}>{TITULO[doc]}</h1></header>
     {/* links de verdade (abrem em outra aba), com o visual do Seg */}
     <nav class="seg legal-abas" aria-label="Documentos">
       {abas.map((d) => <a href={ROTA[d]} aria-current={doc === d ? "page" : undefined}>{ABA[d]}</a>)}

@@ -10,7 +10,7 @@
 .legal-doc{padding:var(--sp-5)}
 .legal-doc .legal-txt{font-size:16px;line-height:1.6;max-width:68ch}
 .legal-doc .legal-txt>p.tiny:first-child{margin:0 0 var(--sp-2);font-size:13px;color:var(--sub)}
-.legal-doc .legal-txt h3,.legal-doc .legal-txt h2{font-size:17px;margin:var(--sp-5) 0 var(--sp-1);letter-spacing:-.01em}
+.legal-doc .legal-txt h2{font-size:17px;margin:var(--sp-5) 0 var(--sp-1);letter-spacing:-.01em}
 .legal-doc .legal-txt p,.legal-doc .legal-txt ul{margin:var(--sp-1) 0}
 .legal-doc .legal-txt ul,.legal-doc .legal-txt ol{gap:var(--sp-2);padding-left:20px}
 /* #633 texto gerado de docs/legal (também dentro da folha do cadastro, por isso sem .legal-doc) */
@@ -20,7 +20,7 @@
 .legal-txt blockquote,.legal-resumo{margin:var(--sp-3) 0;padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);border-left:3px solid var(--acc)}
 .legal-txt .legal-resumo h2,.legal-doc .legal-txt .legal-resumo h2{margin-top:0}
 .legal-txt table{width:100%;border-collapse:collapse;margin:var(--sp-3) 0;font-size:13px;line-height:1.45}
-.legal-txt th,.legal-txt td{text-align:left;vertical-align:top;padding:var(--sp-2) var(--sp-2) var(--sp-2) 0;border-bottom:1px solid var(--borda)}
+.legal-txt th,.legal-txt td{overflow-wrap:break-word;text-align:left;vertical-align:top;padding:var(--sp-2) var(--sp-2) var(--sp-2) 0;border-bottom:1px solid var(--borda)}
 /* no celular cada linha da tabela vira um bloco, com o nome da coluna em cima (sem rolagem lateral) */
 @media (max-width:559px){
   .legal-txt table,.legal-txt tbody,.legal-txt tr,.legal-txt td{display:block}
@@ -30,4 +30,8 @@
   .legal-txt td::before{content:attr(data-rot);display:block;font-size:12px;font-weight:700;color:var(--sub)}
 }
 .legal .legal-nav{justify-content:flex-start;margin-top:0}
-@media (max-width:559px){.legal-doc{padding:var(--sp-4)}}
+@media (max-width:559px){
+  .legal-doc{padding:var(--sp-4)}
+  .legal .legal-abas{display:grid;grid-template-columns:1fr 1fr;align-self:stretch}
+  .legal-abas a{justify-content:center}
+}

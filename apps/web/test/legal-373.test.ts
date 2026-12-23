@@ -76,17 +76,25 @@ test("publicar copia o texto para arquivo/ (só com o hash do core) e o módulo 
   const dir = mkdtempSync(join(tmpdir(), "ciclo-633a-"));
   try {
     for (const d of DOCUMENTOS) writeFileSync(join(dir, d.arquivo), md(d.arquivo));
-    const textos = LEGAIS.map((g) => ({ doc: g.id, versao: g.versao, sha256: g.hash, publicadoEm: null as string | null }));
+    const publicavel = (arq: string) => md(arq).replace(/\*\*Situação:\*\* .+/, "**Situação:** Publicado");
+    for (const d of DOCUMENTOS) writeFileSync(join(dir, d.arquivo), publicavel(d.arquivo));
+    const textos = DOCUMENTOS.map((d) => ({ doc: d.id as string, versao: LEGAIS.find((g) => g.id === d.id)!.versao, sha256: sha256(publicavel(d.arquivo)), publicadoEm: null as string | null }));
+    const h0 = textos[0].sha256;
     assert.deepEqual(arquivar(dir, textos), [], "rascunho não é arquivado");
     assert.ok(gerarArquivo(dir).includes("ARQUIVADOS: readonly DocTexto[] = [];"));
     textos[0].publicadoEm = "2027-01-05";
     textos[1] = { ...textos[1], publicadoEm: "2027-01-05", sha256: "0".repeat(64) };
     assert.equal(arquivar(dir, textos).length, 1, "o .md que já não é o publicado não entra");
-    assert.ok(gerarArquivo(dir).includes(LEGAIS[0].hash));
-    writeFileSync(join(dir, "termos.md"), md("termos.md") + "\nOutro texto.\n");
-    textos[0].sha256 = sha256(md("termos.md") + "\nOutro texto.\n");
+    assert.ok(gerarArquivo(dir).includes(h0));
+    writeFileSync(join(dir, "termos.md"), publicavel("termos.md") + "\nOutro texto.\n");
+    textos[0].sha256 = sha256(publicavel("termos.md") + "\nOutro texto.\n");
     assert.deepEqual(arquivar(dir, textos), [], "nunca sobrescreve a cópia");
-    assert.ok(gerarArquivo(dir).includes(LEGAIS[0].hash));
+    assert.ok(gerarArquivo(dir).includes(h0));
+    // publicado no core com a Situação ainda em rascunho: recusa
+    writeFileSync(join(dir, "saude.md"), md("saude.md"));
+    const saude = textos.find((t) => t.doc === "saude")!;
+    Object.assign(saude, { publicadoEm: "2027-01-05", sha256: sha256(md("saude.md")) });
+    assert.throws(() => arquivar(dir, textos), /saude\.md: publicado no core, mas a Situação ainda diz rascunho/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

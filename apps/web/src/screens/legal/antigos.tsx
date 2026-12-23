@@ -20,25 +20,25 @@ export function PrivacidadeAntiga({ controlador }: { controlador?: Controlador |
   const nome = controlador?.nome ?? "quem administra este app";
   return <div class="legal-txt">
     <p class="tiny sub">Versão de 14 de novembro de 2026</p>
-    <h3>Controlador</h3>
+    <h2>Controlador</h2>
     <p>{nome}{controlador?.email ? <> · contato: <a class="link44 tx" href={`mailto:${controlador.email}`}>{controlador.email}</a></> : <> · contato: fale com quem te convidou.</>}</p>
-    <h3 id="lg-dados">Dados coletados</h3>
+    <h2 id="lg-dados">Dados coletados</h2>
     <ul>
       <li><b>Cadastro:</b> nome, sobrenome, e-mail, sexo e nascimento.</li>
       <li><b>Saúde (dado sensível):</b> peso, medidas, dores, exames, alimentação e treinos.</li>
       <li><b>Técnicos:</b> aparelho, IP só em hash (nunca o IP) e sessões.</li>
     </ul>
-    <h3>Finalidade</h3>
+    <h2>Finalidade</h2>
     <p>Montar e acompanhar o seu treino. Sem venda, sem anúncio, sem compartilhamento.</p>
-    <h3>Base legal</h3>
+    <h2>Base legal</h2>
     <p>Consentimento específico e destacado para o dado de saúde (LGPD, art. 11, I), dado no cadastro.</p>
-    <h3 id="lg-operadores">Operadores</h3>
+    <h2 id="lg-operadores">Operadores</h2>
     <p>Cloudflare (hospedagem) e, se você conectar o Chat, a Anthropic (pela sua própria conta).</p>
-    <h3>Retenção</h3>
+    <h2>Retenção</h2>
     <p>Enquanto a conta existir. Apagar a conta remove tudo em até 30 dias, inclusive backups.</p>
-    <h3>Seus direitos (art. 18)</h3>
+    <h2>Seus direitos (art. 18)</h2>
     <p>Acesso, correção, portabilidade e exclusão, com botões na própria tela (Conta → Perfil e Conta → Privacidade e dados), e revogação do consentimento, que leva a exportar e apagar a conta.</p>
-    <h3>Segurança</h3>
+    <h2>Segurança</h2>
     <p>Entrada por passkey (Face ID), sem senha. Os dados ficam separados por conta: ninguém vê os dados de outra pessoa.</p>
   </div>;
 }
