@@ -318,10 +318,11 @@ export async function apagarCopiasDoEspelho(env: Env, agora: number, todas = fal
   for (const { user_id, ok_at } of results) {
     // 1º do lote: a cópia ainda é a que foi escolhida? Uma rodada que terminou no meio troca o `ok_at`, e nada é apagado
     const mesma = env.DB.prepare(`SELECT CASE WHEN EXISTS (SELECT 1 FROM espelho_conta WHERE user_id = ?1 AND ok_at = ?2) THEN 1 ELSE json('${GUARDA_DESTINO}') END AS ok`).bind(user_id, ok_at);
+    // `todas` = a produção mandou: a cópia não deveria existir, tenha ela mudado ou não
     try {
-      await env.DB.batch([mesma, ...apagar(env, user_id), env.DB.prepare("UPDATE espelho_conta SET ok_at = NULL, gerado_em = NULL WHERE user_id = ?1").bind(user_id)]);
+      await env.DB.batch([...(todas ? [] : [mesma]), ...apagar(env, user_id), env.DB.prepare("UPDATE espelho_conta SET ok_at = NULL, gerado_em = NULL WHERE user_id = ?1").bind(user_id)]);
     } catch (e) {
-      if (await env.DB.prepare("SELECT 1 AS x FROM espelho_conta WHERE user_id = ?1 AND ok_at = ?2").bind(user_id, ok_at).first()) throw e; // erro de verdade
+      if (todas || await env.DB.prepare("SELECT 1 AS x FROM espelho_conta WHERE user_id = ?1 AND ok_at = ?2").bind(user_id, ok_at).first()) throw e; // erro de verdade
       continue;
     }
     await subirVersao(env, user_id);

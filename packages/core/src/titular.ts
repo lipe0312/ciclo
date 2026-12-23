@@ -261,7 +261,7 @@ export const ANTERIOR_AO_PEDIDO: Readonly<Record<string, string | null>> = {
 
 /** Teto das retomadas: tudo o que é datado depois da confirmação fica (ano 9999, o limite do SQLite). */
 export const SEM_TETO = Date.UTC(9999, 0);
-/** No 1º lote o teto é a hora do lote mais esta folga: fica só o que outro aparelho salvou enquanto ele rodava; data mais à
+/** No 1º lote o teto é a hora do banco dentro do lote mais esta folga: fica só o que outro aparelho salvou enquanto ele rodava; data mais à
  *  frente é relógio errado e não faz a linha escapar. */
 export const FOLGA_DO_LOTE_MS = 1000;
 

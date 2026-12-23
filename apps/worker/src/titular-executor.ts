@@ -142,12 +142,15 @@ async function apagarConta(env: Env, uid: string): Promise<string[]> {
 /** O que a categoria apaga, na ordem (§5): as cópias primeiro (elas se ligam a linhas que somem depois), as tabelas, os campos e
  *  o perfil com cada linha do histórico. Fica o que veio depois: datado após `corte` (a confirmação) e até `teto`; o que não tem
  *  data só no 1º lote. `alvos` conta o que há em cada lugar: antes é a contagem, depois é a verificação. */
+/** O teto no parâmetro `n`. Nulo (1º lote) = o relógio do banco, lido por cada comando dentro do próprio lote, mais a folga: o
+ *  que foi salvo antes de o lote começar nunca é "do futuro", por mais que as consultas de antes demorem. */
+const tetoSql = (n: number) => `COALESCE(?${n}, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) + ${FOLGA_DO_LOTE_MS})`;
 /** `corte`/`teto` valem no que se apaga; o que conta como sobra é outra regra (`condicaoDeSobra`): o que o DELETE pulou e pode ser antigo. */
-function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: number, teto: number, zerarSemData: boolean) {
+function planoDaCategoria(env: Env, uid: string, categoria: Categoria, corte: number, teto: number | null, zerarSemData: boolean) {
   const apagar: D1PreparedStatement[] = [], alvos: { nome: string; stmt: D1PreparedStatement }[] = [];
   const q = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a);
-  /** A condição (constante do core) com `corte` no parâmetro `n` e `teto` no `n + 1`; null = sem data. */
-  const ligar = (c: string | null | undefined, n: number) => c?.replaceAll("?corte", `?${n}`).replaceAll("?teto", `?${n + 1}`) ?? null;
+  /** A condição (constante do core) com `corte` no parâmetro `n` e o teto no `n + 1`; null = sem data. */
+  const ligar = (c: string | null | undefined, n: number) => c?.replaceAll("?corte", `?${n}`).replaceAll("?teto", tetoSql(n + 1)) ?? null;
   const data = (tabela: string, n: number) => ligar(ANTERIOR_AO_PEDIDO[tabela], n);
   /** A contagem do que sobrou em `tabela`, dentro do escopo (que só usa `?1`). */
   const contarSobra = (tabela: string, escopo: string) => {
@@ -202,18 +205,18 @@ async function limparMidia(env: Env, uid: string, ate: number): Promise<string[]
 interface Sobras { lugares: string[]; doD1: boolean }
 
 /** `primeiroLote` = o lote que roda dentro do próprio pedido de confirmação (só quem confirma passa). */
-async function apagarCategoria(env: Env, p: Pedido, now: number, primeiroLote: boolean): Promise<Sobras> {
+async function apagarCategoria(env: Env, p: Pedido, primeiroLote: boolean): Promise<Sobras> {
   const uid = p.user_id, categoria = p.categoria!;
   // no 1º lote só fica o que outro aparelho salvou enquanto ele rodava (data mais à frente não faz linha escapar); na retomada,
   // tudo o que veio depois da confirmação
-  const corte = p.executar_em, teto = primeiroLote ? Math.max(now, Date.now()) + FOLGA_DO_LOTE_MS : SEM_TETO;
+  const corte = p.executar_em, teto = primeiroLote ? null : SEM_TETO;
   // o que não tem data (peso e altura do cadastro) só é zerado no 1º lote ou refazendo depois de uma restauração do banco
   // (`sobrou` sem contagens): numa retomada comum a pessoa pode ter digitado de novo, e então conta como sobra, à vista
   const zerarSemData = primeiroLote || (p.contagens == null && p.verificacao === "sobrou");
   // lote já feito e sem sobra no D1 (falhou só o R2): não apaga de novo
   if (p.contagens == null || p.verificacao === "sobrou") {
     const chaves = categoria === "midia" && env.MEDIA
-      ? (await env.DB.prepare(`SELECT r2_key FROM media WHERE user_id = ?1 AND (created_at <= ?2 OR created_at > ?3)`).bind(uid, corte, teto).all<{ r2_key: string }>()).results.map((r) => r.r2_key) : [];
+      ? (await env.DB.prepare(`SELECT r2_key FROM media WHERE user_id = ?1 AND (created_at <= ?2 OR created_at > ${tetoSql(3)})`).bind(uid, corte, teto).all<{ r2_key: string }>()).results.map((r) => r.r2_key) : [];
     if (chaves.length) await marcarOrfaos(env, chaves);
     const { apagar, alvos } = planoDaCategoria(env, uid, categoria, corte, teto, zerarSemData);
     const contagens = await contarAlvos(env, alvos);
@@ -282,7 +285,7 @@ export async function executarPedido(env: Env, id: string, now = Date.now(), pri
   if (!p) return false;
   try {
     await anotarNoDiario(env, p, "executando", now); // antes de apagar: sem diário, não apaga
-    const sobras = p.tipo === "eliminar_conta" ? { lugares: await apagarConta(env, p.user_id), doD1: true } : await apagarCategoria(env, p, now, primeiroLote);
+    const sobras = p.tipo === "eliminar_conta" ? { lugares: await apagarConta(env, p.user_id), doD1: true } : await apagarCategoria(env, p, primeiroLote);
     if (sobras.lugares.length) await registrarFalha(env, p, now, true, sobras.doD1);
     else await comprovar(env, p, now);
   } catch (e) {

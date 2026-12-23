@@ -160,7 +160,10 @@ async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise
       executar_em = ?6, encerrado_em = ?7 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia'`)
       .bind(id, u.id, novo.criado_em, novo.expira_em, novo.confirmado_em, novo.executar_em, novo.encerrado_em),
     env.DB.prepare(`INSERT OR REPLACE INTO auth_challenge (id, challenge, kind, user_id, data, expires_at)
-      SELECT ?1, '', 'login', ?2, '{"mode":"desfeito"}', ?3 WHERE changes() > 0`).bind(marca, u.id, now + MARCA_DESFEITO_MS),
+      SELECT ?1, '', 'login', ?2, '{"mode":"desfeito"}', ?3 WHERE changes() > 0
+        OR (?4 AND EXISTS (SELECT 1 FROM pedido_titular WHERE id = ?5 AND estado = 'cancelado'))`)
+      // ?4: foi este toque que segurou o pedido e gravou o diário. Se o cron o aplicou antes desta escrita, o desfeito é dele
+      .bind(marca, u.id, now + MARCA_DESFEITO_MS, segurar.meta.changes ? 1 : 0, id),
   ]);
   if (r!.meta.changes) return json({ ok: true, pedido: saida(novo, now) });
   const repetido = await jaDesfeito();

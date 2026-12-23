@@ -1231,9 +1231,10 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const res = await env.DB.batch([
       env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?3")}`).bind(p.id, agora, u.id),
       ...pedidoDaAdministracao(env, p.id, agora),
+      // o registro também: depois do lote o cron já pode apagar a conta, e o id dela voltaria ao log sem ninguém para tirar
+      logStmt(env, u.id, "revisao_apagada", p.id, "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND em_revisao = 1 AND deleted_at = ?2)", [p.id, agora]),
     ]);
     if (!res[0].meta.changes) throw new HttpError(404, "conta em revisão não encontrada");
-    await logStmt(env, u.id, "revisao_apagada", p.id).run();
     // pedido registrado, D1 e R2, verificação: o alvo dos registros de revisão é anulado no mesmo lote do apagar
     if (!await eliminarPelaAdministracao(env, p.id)) throw new HttpError(500, "a exclusão não terminou: o app tenta de novo sozinho, e este botão também", "exclusao_incompleta", undefined, true);
     return json({ ok: true });
