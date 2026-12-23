@@ -713,7 +713,7 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number] | (typeof TABEL
   espelho_uso: { sql: "SELECT token_id, at, lote, de, contagens FROM espelho_uso WHERE user_id = ?1 ORDER BY at, id", fora: { id: INTERNO } },
   espelho_conta: { sql: "SELECT ok_at, gerado_em, aviso_em FROM espelho_conta WHERE user_id = ?1" }, // só existe no staging (a conta-espelho)
   // #616 os pedidos da pessoa (excluir conta ou categoria): sem o código de consulta e sem o controle interno da rotina
-  pedido_titular: { sql: "SELECT id, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens, verificacao, origem, prova, recebido_em FROM pedido_titular WHERE user_id = ?1 ORDER BY criado_em", fora: { codigo: "código de consulta do pedido: quem o tem consulta o estado sem entrar", tentativas: "controle interno da rotina que apaga", reservado_ate: "controle interno da rotina que apaga" } },
+  pedido_titular: { sql: "SELECT id, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens, verificacao, origem, prova, recebido_em, respondido_em FROM pedido_titular WHERE user_id = ?1 ORDER BY criado_em", fora: { codigo: "código de consulta do pedido: quem o tem consulta o estado sem entrar", tentativas: "controle interno da rotina que apaga", reservado_ate: "controle interno da rotina que apaga", desfazendo: "controle interno da rotina que termina um desfazer interrompido" } },
   // #622 o que ainda não saía e não é segredo
   rate_limit: { sql: "SELECT bucket, window_start, count FROM rate_limit WHERE user_id = ?1 ORDER BY bucket" },
   rest_timer: { sql: "SELECT session_id, fire_at, sent_at FROM rest_timer WHERE user_id = ?1 ORDER BY fire_at" },

@@ -11,7 +11,7 @@ import {
   nomeValido, normalizeCode, parseAuthData, precisaFaceId, sessionAlive, sessionExpiry, sessionRenewal, tetoVigente, vagasDe, validarCadastro,
   alertaEscritasDono, diaUtc, lerPedidoDeCorrecao, perfilDoPapel, podeMarcarEspelho, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
-  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao, CARENCIA_MINIMA_CANAL_MS, dataHoraRevisao,
+  sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao, CARENCIA_MINIMA_CANAL_MS, dataHoraRevisao, executarRespondido,
   CODIGO_BLOQUEIO, CODIGO_CARENCIA, ALERTA_EXPIRADO_MS, ATRASO_ALERTA_MS, travaDaCredencialNova,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
@@ -161,7 +161,7 @@ export async function authenticateSession(req: Request, env: Env, now = Date.now
   const s = await sessaoDoCookie(req, env, now);
   if (!s) return null;
   const { row, token, exigidos } = s;
-  const user: AuthUser = { ...userRowToAuth(row), via: "sessao", sessionId: row.sid, reauthAt: row.reauth_at, reauthVia: row.reauth_via, loginVia: row.s_via, aceitePendente: row.aceites < exigidos, apagarApos: row.apagar_apos,
+  const user: AuthUser = { ...userRowToAuth(row), via: "sessao", sessionId: row.sid, reauthAt: row.reauth_at, reauthVia: row.reauth_via, loginVia: row.s_via, sessaoEm: row.s_created, aceitePendente: row.aceites < exigidos, apagarApos: row.apagar_apos,
     contaEsperada: req.headers.get(CONTA_HEADER) };
   if (row.trava || precisaFaceId({ lastSeenAt: row.s_seen, createdAt: row.s_created }, now)) {
     if (!row.trava) await env.DB.prepare("UPDATE sessions SET trava = 1 WHERE id = ?1 AND user_id = ?2").bind(row.sid, row.id).run();
@@ -1027,7 +1027,7 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     const now = Date.now(), PELO_CANAL = "FROM pedido_titular p WHERE p.user_id = user.id AND p.origem = 'canal' AND p.estado = 'em_carencia'";
     const [pp, inv, uso, lg, sep, resp] = await env.DB.batch([
       env.DB.prepare(`SELECT id, name, email, role, espelho_autorizado, em_revisao, created_at, last_seen_at, CASE WHEN bloqueado_ate > ?2 THEN bloqueado_ate END AS bloqueado_ate, bloqueio_renovado,
-        (SELECT p.executar_em ${PELO_CANAL}) AS canal_ate, (SELECT p.codigo ${PELO_CANAL}) AS canal_codigo, (SELECT p.recebido_em ${PELO_CANAL}) AS canal_recebido, CASE WHEN em_revisao THEN ${sqlAbertura("user.id")} END AS revisao_desde FROM user ORDER BY created_at LIMIT ?1`).bind(TETO_LISTA, now),
+        (SELECT p.executar_em ${PELO_CANAL}) AS canal_ate, (SELECT p.codigo ${PELO_CANAL}) AS canal_codigo, (SELECT p.recebido_em ${PELO_CANAL}) AS canal_recebido, (SELECT p.prova ${PELO_CANAL} AND p.respondido_em IS NULL) AS canal_sem_resposta, CASE WHEN em_revisao THEN ${sqlAbertura("user.id")} END AS revisao_desde FROM user ORDER BY created_at LIMIT ?1`).bind(TETO_LISTA, now),
       env.DB.prepare("SELECT id, email, nome, user_id, papel, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
       env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now)),
       env.DB.prepare("SELECT acao, alvo, created_at, prova FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
@@ -1035,15 +1035,17 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       env.DB.prepare("SELECT 1 AS x FROM admin_log WHERE user_id = ?1 AND acao = 'conta_admin_criada' LIMIT 1").bind(u.id),
       env.DB.prepare(SEM_RESPOSTA), // #621 o que o contato abriu e ainda não foi respondido à pessoa
     ]);
-    type R = { id: string; name: string | null; email: string; bloqueado_ate: number | null; bloqueio_renovado: number; canal_ate: number | null; canal_codigo: string | null; canal_recebido: number | null; role: string; espelho_autorizado: number; em_revisao: number; created_at: number; last_seen_at: number | null; revisao_desde: number | null };
+    type R = { id: string; name: string | null; email: string; bloqueado_ate: number | null; bloqueio_renovado: number; canal_ate: number | null; canal_codigo: string | null; canal_recebido: number | null; canal_sem_resposta: ProvaCanal | null; role: string; espelho_autorizado: number; em_revisao: number; created_at: number; last_seen_at: number | null; revisao_desde: number | null };
     type I = { id: string; email: string | null; nome: string | null; user_id: string | null; papel: string | null; created_at: number; expires_at: number };
     type L = { acao: AcaoAdmin; alvo: string | null; created_at: number; prova: ProvaCanal | null };
     const { fase, vagas, motivo } = await vagasAgora(env, now);
     const semResposta = resp.results as { alvo: string; pedido: AssuntoCanal; prova: ProvaCanal }[];
     /** O pedido que segue de pé e falta responder, com o que a resposta precisa dizer (o código some daqui depois do "respondi"). */
-    const aResponder = (r: R) => semResposta.filter((x) => x.alvo === r.id).flatMap((x): ParaResponder[] => x.pedido === "bloqueio"
-      ? r.bloqueado_ate ? [{ assunto: "bloqueio", prova: x.prova, ate: r.bloqueado_ate }] : []
-      : r.canal_ate ? [{ assunto: "exclusao", prova: x.prova, ate: r.canal_ate, codigo: r.canal_codigo!, recebidoEm: r.canal_recebido! }] : []);
+    const aResponder = (r: R): ParaResponder[] => [
+      // a data certa nasce com a resposta: até lá, a mais cedo que ela pode ser
+      ...(r.canal_sem_resposta ? [{ assunto: "exclusao" as const, prova: r.canal_sem_resposta, ate: executarRespondido(r.canal_ate!, now), codigo: r.canal_codigo!, recebidoEm: r.canal_recebido! }] : []),
+      ...semResposta.filter((x) => x.alvo === r.id && x.pedido === "bloqueio" && r.bloqueado_ate).map((x) => ({ assunto: "bloqueio" as const, prova: x.prova, ate: r.bloqueado_ate! })),
+    ];
     // #618 alerta da administração: eliminações vencidas há mais de 2 h e não terminadas, em qualquer estado e com o executor em
     // qualquer modo; e, por 7 dias, a categoria confirmada que venceu sem apagar. Só o número e os dias de atraso da mais antiga,
     // sem dizer de quem (docs/18 §4.2)
@@ -1245,12 +1247,13 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     if (modoExecutor(env) !== "ligado") throw new HttpError(503, "não dá para apagar agora: nada foi apagado. Tente mais tarde", "exclusao_indisponivel", undefined, true);
     // o pedido nasce no mesmo lote do `deleted_at`: se o Worker parar aqui, o cron termina sozinho
     const agora = Date.now();
-    // #621 um pedido do contato em aberto garante 48 h para a pessoa ver e desfazer: apagar daqui não as encurta
-    const doCanal = "FROM pedido_titular pc WHERE pc.user_id = ?1 AND pc.origem = 'canal' AND pc.estado = 'em_carencia' AND pc.criado_em";
-    const canal = await env.DB.prepare(`SELECT MAX(pc.criado_em) AS t ${doCanal} > ?2`).bind(p.id, agora - CARENCIA_MINIMA_CANAL_MS).first<{ t: number | null }>();
-    if (canal?.t != null) throw new HttpError(409, `há um pedido desta conta pelo contato: ela só pode ser apagada a partir de ${dataHoraRevisao(canal.t + CARENCIA_MINIMA_CANAL_MS)}`, "canal_48h");
+    // #621 um pedido do contato em aberto garante 48 h, contadas da resposta à pessoa: apagar daqui não as encurta
+    const doCanal = "FROM pedido_titular pc WHERE pc.user_id = ?1 AND pc.origem = 'canal' AND pc.estado = 'em_carencia' AND COALESCE(pc.respondido_em, ?2) > ?3";
+    const canal = await env.DB.prepare(`SELECT pc.respondido_em AS t ${doCanal}`).bind(p.id, agora, agora - CARENCIA_MINIMA_CANAL_MS).first<{ t: number | null }>();
+    if (canal) throw new HttpError(409, canal.t == null ? "há um pedido desta conta pelo contato, sem resposta: responda à pessoa e marque Já respondi. Ela só pode ser apagada 48 horas depois"
+      : `há um pedido desta conta pelo contato: ela só pode ser apagada a partir de ${dataHoraRevisao(executarRespondido(0, canal.t))}`, "canal_48h");
     const res = await env.DB.batch([
-      env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?3")} AND NOT EXISTS (SELECT 1 ${doCanal} > ?4)`).bind(p.id, agora, u.id, agora - CARENCIA_MINIMA_CANAL_MS),
+      env.DB.prepare(`UPDATE user SET deleted_at = ?2 WHERE id = ?1 AND role != 'owner' AND em_revisao = 1 AND ${OWNER_AINDA("?4")} AND NOT EXISTS (SELECT 1 ${doCanal})`).bind(p.id, agora, agora - CARENCIA_MINIMA_CANAL_MS, u.id),
       ...pedidoDaAdministracao(env, p.id, agora),
       // o registro também: depois do lote o cron já pode apagar a conta, e o id dela voltaria ao log sem ninguém para tirar
       logStmt(env, u.id, "revisao_apagada", p.id, "EXISTS (SELECT 1 FROM user WHERE id = ?1 AND em_revisao = 1 AND deleted_at = ?2)", [p.id, agora]),

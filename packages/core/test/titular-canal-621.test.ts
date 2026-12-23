@@ -3,8 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BLOQUEIO_MS, CARENCIA_MINIMA_CANAL_MS, CARENCIA_MS, ESPERA_CANAL_MS, PROVAS_CANAL, ROTAS_LIVRES_BLOQUEIO, ROTAS_LIVRES_CARENCIA, ROTULO_PROVA,
-  esperaAte, executarPeloCanal, googleDesfaz, livreEmBloqueio, mensagemBloqueio, mensagemEspera, passaDoPrazo, recusaRecebido, respostaDoPedido, textoPedidosAtrasados,
-  validarDesfazerCanal, validarPedidoCanal, validarRespondido,
+  esperaAte, executarPeloCanal, executarRespondido, googleDesfaz, livreEmBloqueio, mensagemBloqueio, mensagemCarencia, mensagemEspera, passaDoPrazo, recusaRecebido, respostaDoPedido, textoPedidosAtrasados,
+  validarConferir, validarDesfazerCanal, validarPedidoCanal, validarRespondido,
 } from "../src/index.ts";
 
 const H = 3600_000, DIA = 24 * H;
@@ -43,7 +43,8 @@ test("dia do recebimento: hoje vale (também tarde da noite em São Paulo), futu
 test("dia do recebimento: mais de 15 dias ou antes de a conta existir não vale", () => {
   const dia = (d: number) => Date.UTC(2026, 11, d, 3);
   assert.equal(validarPedidoCanal({ ...ok, recebidoEm: "2026-12-07" }, AGORA).ok, true, "15 dias ainda vale");
-  for (const d of ["2026-12-06", "2026-01-02", "2020-01-01"]) assert.match(erro({ ...ok, recebidoEm: d }), /mais de 15 dias/);
+  for (const d of ["2026-12-06", "2026-01-02", "2020-01-01"]) assert.match(erro({ ...ok, recebidoEm: d }), /mais de 15 dias.*nova resposta.*explique o atraso do primeiro pedido/);
+  assert.ok(erro({ ...ok, recebidoEm: "2026-12-06" }).length <= 200, "o app só mostra até 200");
   assert.equal(recusaRecebido(dia(20), AGORA, dia(20) + 20 * H), null, "a conta nasceu no mesmo dia, mais tarde");
   assert.match(recusaRecebido(dia(19), AGORA, dia(20) + H)!, /anterior à criação desta conta/);
 });
@@ -61,8 +62,27 @@ test("a data não encurta: a de uma exclusão desfeita é o mínimo; e a tela sa
   assert.equal(executarPeloCanal(dia(15), AGORA, AGORA + 6 * DIA), AGORA + 6 * DIA);
   assert.equal(executarPeloCanal(dia(22), AGORA, AGORA + 3 * DIA), AGORA + CARENCIA_MS, "a regra normal, quando é maior");
   assert.equal(executarPeloCanal(dia(15), AGORA, AGORA - DIA), AGORA + 48 * H);
-  assert.equal(passaDoPrazo(dia(9), executarPeloCanal(dia(9), AGORA)), true, "13 dias e meio + 48 h");
-  assert.equal(passaDoPrazo(dia(10), executarPeloCanal(dia(10), AGORA)), false);
+});
+
+test("os 15 dias vão do fim do dia do recebimento até sair a última cópia, com a hora da rotina", () => {
+  const dia = (d: number) => Date.UTC(2026, 11, d, 3), limite = dia(16) + 15 * DIA - 7 * DIA - H;
+  assert.equal(passaDoPrazo(dia(15), limite), false);
+  assert.equal(passaDoPrazo(dia(15), limite + 1), true);
+  for (const h of [0, 12, 24]) assert.equal(passaDoPrazo(dia(22), executarPeloCanal(dia(22), dia(22) + h * H)), false, "aberto no dia em que chegou: cabe");
+  assert.equal(passaDoPrazo(dia(16), executarPeloCanal(dia(16), AGORA)), false);
+  assert.equal(passaDoPrazo(dia(15), executarPeloCanal(dia(15), AGORA)), true, "9 dias e meio até apagar, mais 7 de cópia");
+});
+
+test("as 48 h contam da resposta: a data marcada só anda para a frente; sem data, o texto não promete uma", () => {
+  assert.equal(executarRespondido(AGORA + 7 * DIA, AGORA), AGORA + 7 * DIA);
+  assert.equal(executarRespondido(AGORA + 48 * H, AGORA + 5 * DIA), AGORA + 5 * DIA + 48 * H);
+  const t = mensagemCarencia(null, "em_carencia", AGORA);
+  assert.match(t, /pelo contato.*ainda sem data.*desfazer/); assert.doesNotMatch(t, /\d/); assert.ok(t.length <= 200, String(t.length));
+});
+
+test("conferir a conta: só o e-mail do cadastro", () => {
+  assert.deepEqual(validarConferir({ email: " Ana@Exemplo.test " }), { ok: true, valor: "ana@exemplo.test" });
+  for (const b of [null, {}, { email: "" }, { email: "ana" }, { email: "ana@exemplo.test", nota: "x" }]) assert.equal(validarConferir(b).ok, false, JSON.stringify(b));
 });
 
 test("espera: 30 dias do último desfeito, com a data e o caminho para voltar a entrar", () => {
@@ -71,24 +91,23 @@ test("espera: 30 dias do último desfeito, com a data e o caminho para voltar a 
   assert.equal(esperaAte(AGORA - DIA, AGORA), AGORA + 29 * DIA);
   for (const a of ["exclusao", "bloqueio"] as const) {
     const t = mensagemEspera(a, AGORA);
-    assert.match(t, /22\/12 às 12:00, ou com outra prova/); assert.match(t, /Resetar acesso/); assert.ok(t.length <= 200, "o app só mostra até 200");
+    assert.match(t, /22\/12 às 12:00\./); assert.doesNotMatch(t, /prova/); assert.match(t, /Resetar acesso/); assert.ok(t.length <= 200, "o app só mostra até 200");
   }
 });
 
-test("Google: só há pouco, só sem passkey e só no que chegou pelo contato", () => {
-  const g = { reauthVia: "google", reauthAt: AGORA - 60_000 } as const;
-  assert.equal(googleDesfaz(g, "canal", false, AGORA), true);
-  assert.equal(googleDesfaz(g, "app", false, AGORA), false, "o que a pessoa confirmou no app");
-  assert.equal(googleDesfaz(g, "canal", true, AGORA), false, "tem passkey: usa a passkey");
-  assert.equal(googleDesfaz({ ...g, reauthAt: AGORA - 6 * 60_000 }, "canal", false, AGORA), false);
-  assert.equal(googleDesfaz({ ...g, reauthAt: null }, "canal", false, AGORA), false);
-  assert.equal(googleDesfaz({ reauthVia: null, reauthAt: AGORA }, "canal", false, AGORA), false);
+test("Google: só a sessão que acabou de nascer da volta dele, e só no que chegou pelo contato", () => {
+  const g = { loginVia: "google", sessaoEm: AGORA - 60_000 } as const;
+  assert.equal(googleDesfaz(g, "canal", AGORA), true);
+  assert.equal(googleDesfaz(g, "app", AGORA), false, "o que a pessoa confirmou no app");
+  assert.equal(googleDesfaz({ ...g, sessaoEm: AGORA - 6 * 60_000 }, "canal", AGORA), false);
+  assert.equal(googleDesfaz({ ...g, sessaoEm: null }, "canal", AGORA), false);
+  for (const loginVia of ["passkey", null] as const) assert.equal(googleDesfaz({ ...g, loginVia }, "canal", AGORA), false);
 });
 
 test("resposta pronta: data, código e como desfazer; por representante, a pessoa fica sabendo; atraso pede explicação", () => {
   const S = "https://app.exemplo.test", ate = Date.UTC(2026, 11, 28, 3), codigo = "ab".repeat(16);
   const t = respostaDoPedido({ assunto: "exclusao", prova: "segundo_canal", ate, codigo, recebidoEm: Date.UTC(2026, 11, 20, 3) }, S);
-  for (const x of ["em 20/12/2026", "28/12 às 00:00", codigo, `${S}/#pedido`, "Desfazer a exclusão", "código de recuperação", "Google", "responda a este e-mail"]) assert.ok(t.includes(x), x);
+  for (const x of ["em 20/12/2026", "48 horas ou mais depois desta resposta, e nunca antes de 28/12 às 00:00", codigo, `${S}/#pedido`, "Desfazer a exclusão", "código de recuperação", "Google", "responda a este e-mail"]) assert.ok(t.includes(x), x);
   assert.doesNotMatch(t, /representante|atraso/);
   assert.match(respostaDoPedido({ assunto: "exclusao", prova: "procuracao", ate, codigo }, S), /representante com procuração/);
   assert.match(respostaDoPedido({ assunto: "exclusao", prova: "representante_legal", ate, codigo, recebidoEm: ate - 16 * DIA }, S), /representante legal[\s\S]*Passamos do prazo de 15 dias[\s\S]*\[explique o atraso\]/);

@@ -164,8 +164,8 @@ export function Pessoas() {
   const atrasados = C.textoPedidosAtrasados(ppl.pedidosAtrasados, ppl.pedidosAtrasadosDias); // #620 fora da lista: não diz de quem
   const semResposta = ppl.people.reduce((n, p) => n + (p.responder?.length ?? 0), 0); // #621 só conta como avisado depois do "Já respondi"
   return <>
-    {atrasados && <div class="note pp-atraso" role="alert"><Icon id="warn" /><div><strong>{atrasados}</strong><p>O prazo passou e a rotina não terminou. Siga o §6.4 de docs/18-direitos-do-titular.md.</p></div></div>}
-    {semResposta > 0 && <div class="note warn pp-responder" role="status"><Icon id="warn" /><div><strong>{semResposta === 1 ? "Falta responder 1 pedido do contato." : `Falta responder ${semResposta} pedidos do contato.`}</strong>
+    {atrasados && <div class="note pp-atraso" role="alert"><Icon id="warn" /><div><strong>{atrasados}</strong><p>O prazo passou e a conta não saiu: falta a resposta à pessoa, ou a rotina não terminou. Siga o §6.4 de docs/18-direitos-do-titular.md.</p></div></div>}
+    {semResposta > 0 && <div class="note warn pp-responder" role="status"><Icon id="warn" /><div><strong>{semResposta === 1 ? "Falta responder 1 pedido do contato." : `Falta responder ${semResposta} pedidos do contato.`}</strong>{ppl.people.some((p) => p.responder?.some((r) => r.assunto === "exclusao")) && <p>A conta só é apagada 48 horas ou mais depois de você marcar “Já respondi”.</p>}
       <p>A pessoa só fica sabendo quando você responde ao e-mail do cadastro.</p>
       {!canal && <Botao onClick={() => setCanal(true)}>Ver a resposta pronta</Botao>}</div></div>}
     <AvisoAdmin separada={separada} />

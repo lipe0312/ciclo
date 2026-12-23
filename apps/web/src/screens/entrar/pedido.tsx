@@ -15,7 +15,7 @@ const NAO_ACHADO: [string, string] = ["Não achamos este pedido", "Confira o có
 export function textoDoPedido(r: Resposta): [string, string] {
   const dia = r.dia && /^\d{4}-\d{2}-\d{2}$/.test(r.dia) ? r.dia.split("-").reverse().join("/") : null;
   switch (dia && r.estado) {
-    case "em_carencia": return [`Em carência desde ${dia}`, "A conta ainda não foi apagada. Dá para desfazer entrando nela com a passkey ou um código de recuperação. Se o pedido chegou pelo contato e a conta só tem o Google, entre de novo com ele."];
+    case "em_carencia": return [`Em carência desde ${dia}`, "A conta ainda não foi apagada. Dá para desfazer entrando nela com a passkey ou um código de recuperação. Se o pedido chegou pelo contato, o Google também serve, e ela só sai 48 horas ou mais depois da nossa resposta no e-mail do cadastro."];
     case "cancelado": return [`Cancelado em ${dia}`, "A conta não foi apagada por este pedido."];
     case "executando": case "executado": return [`Exclusão iniciada em ${dia}`, "Estamos apagando e conferindo. Consulte de novo mais tarde."];
     case "falhou": return [`Exclusão iniciada em ${dia}`, "Ela ainda não terminou e continuamos tentando. O contato está em Privacidade."];

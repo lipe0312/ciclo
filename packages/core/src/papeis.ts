@@ -41,7 +41,7 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   // #565 conta em revisão (idade de menor declarada): liberar ou manter, com Face ID
   "PUT /api/account/people/:id/revisao", "DELETE /api/account/people/:id/revisao",
   // #621 pedido que chegou pelo contato, em nome da pessoa: o que dá para fazer, abrir (com prova forte), desfazer e marcar respondido, com Face ID
-  "GET /api/account/people/:id/pedido", "POST /api/account/people/:id/pedido", "POST /api/account/people/:id/pedido/desfazer",
+  "POST /api/account/people/:id/pedido/conferir", "POST /api/account/people/:id/pedido", "POST /api/account/people/:id/pedido/desfazer",
   "POST /api/account/people/:id/pedido/respondido",
 ];
 

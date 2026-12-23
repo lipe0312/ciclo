@@ -112,7 +112,7 @@ Nesses países, as leis podem proteger menos que a brasileira, e autoridades de 
 - **Exigência legal:** se uma obrigação legal ou ordem judicial mandar guardar algum dado, guardamos só ele, pelo tempo exigido, mesmo depois de um pedido de exclusão (seção 8).
 
 <!-- [advogado] Transferência internacional: confirmar a lista de regiões da Cloudflare e se só o consentimento (art. 33, VIII) basta. Prazo do log do Worker: a definir. -->
-<!-- [advogado] Prazo de 90 dias do registro do pedido: confirmar. Retenção da prova do aceite depois que a conta é apagada: ver README.md ("Perguntas para um advogado no futuro"). -->
+<!-- [advogado] Prazo de 90 dias do registro do pedido: confirmar. Prazo proposto de 90 dias da linha do histórico do canal sem ligação com a conta: confirmar. Retenção da prova do aceite depois que a conta é apagada: ver README.md ("Perguntas para um advogado no futuro"). -->
 <!-- [advogado] Bases legais do convite (art. 7º, IX) e da marca de revisão de idade (art. 7º, V e IX; ECA Digital). -->
 
 ## 7. Seus direitos
@@ -127,11 +127,11 @@ Você pode, a qualquer hora e **sem custo** (LGPD, art. 18, e os demais direitos
 
 **O que já saiu.** Apagar aqui não apaga o que você mandou para a sua própria IA ou entregou a outra pessoa: peça a quem recebeu.
 
-**Pelo canal.** Se não consegue entrar, escreva para {{CONTATO}}, usando o e-mail do seu cadastro. Para a sua segurança pedimos uma **prova de que é você** (só o e-mail não basta). Respondemos em até **15 dias**; a espera de 7 dias da eliminação conta do dia em que recebemos o seu pedido, e você sempre tem pelo menos 48 horas para desfazer depois que ele é registrado. Se não pudermos atender na hora, ou se passarmos do prazo, dizemos o motivo. Respondemos sempre ao **e-mail do seu cadastro**, com a data, o código do pedido e como desfazer, mesmo quando outra pessoa pediu por você.
+**Pelo canal.** Se não consegue entrar, escreva para {{CONTATO}}, usando o e-mail do seu cadastro. Para a sua segurança pedimos uma **prova de que é você** (só o e-mail não basta). Respondemos em até **15 dias**; a espera de 7 dias da eliminação conta do dia em que recebemos o seu pedido, e a conta só é apagada pelo menos **48 horas depois da nossa resposta** a você. Antes da resposta não há data marcada, e a conta não é apagada. Se não pudermos atender na hora, ou se passarmos do prazo, dizemos o motivo. Respondemos sempre ao **e-mail do seu cadastro**, com a data, o código do pedido e como desfazer, mesmo quando outra pessoa pediu por você.
 
-**O que o canal faz.** Ele pode registrar o pedido para **apagar a conta** ou para **bloqueá-la por 30 dias** (renovável uma vez). No bloqueio o uso fica parado, nada é apagado e a conta volta sozinha no fim. Nos dois casos você pode entrar, baixar os seus dados e **desfazer ou liberar antes**, com a passkey, com um código de recuperação ou, se a conta só tem o Google, entrando de novo com ele. Para apagar só uma categoria, o canal devolve o seu acesso e você apaga no app.
+**O que o canal faz.** Ele pode registrar o pedido para **apagar a conta** ou para **bloqueá-la por 30 dias** (renovável uma vez). No bloqueio o uso fica parado, nada é apagado e a conta volta sozinha no fim. Nos dois casos você pode entrar, baixar os seus dados e **desfazer ou liberar antes**, com a passkey, com um código de recuperação ou entrando de novo com o Google. Para apagar só uma categoria, o canal devolve o seu acesso e você apaga no app.
 
-**Contra pedidos falsos.** Depois que um pedido é desfeito, ou que um bloqueio acaba, o canal espera **30 dias** para registrar outro igual, a não ser que receba uma prova de outro tipo. Isso não limita o que você faz no app. Guardamos que o pedido veio pelo canal, o **tipo da prova** (outro contato seu, procuração ou representante legal) e, se for para apagar, o dia em que chegou. **Não guardamos o documento** nem o texto do seu e-mail no app.
+**Contra pedidos falsos.** Depois que você desfaz um pedido, ou que um bloqueio acaba, o canal espera **30 dias** para registrar outro igual. O pedido que você fez no app só aparece para quem administra ao atender o canal, depois de digitar o e-mail do seu cadastro. Isso não limita o que você faz no app. Guardamos que o pedido veio pelo canal, o **tipo da prova** (outro contato seu, procuração ou representante legal) e, se for para apagar, o dia em que chegou. **Não guardamos o documento** nem o texto do seu e-mail no app.
 
 **Representante, morte ou incapacidade.** Outra pessoa só pede por você como **representante legalmente constituído** (LGPD, art. 18, § 3º), por exemplo com procuração ou curatela, e você é avisado no e-mail do cadastro. Em caso de morte, um herdeiro ou o inventariante pode pedir pelo canal que a conta seja apagada ou os dados exportados: pedimos o documento que comprove e analisamos cada caso. Família não tem acesso automático à conta.
 
@@ -147,7 +147,7 @@ Você pode, a qualquer hora e **sem custo** (LGPD, art. 18, e os demais direitos
 
 **O que guardamos depois.** Fora essa exceção, ficam o histórico do que o administrador fez, já sem ligação com você, e o registro do pedido (um código aleatório, o tipo, as datas e contagens), **sem seu nome, e-mail ou conteúdo**, por **90 dias**, para provar que cumprimos o pedido e para você consultar; depois, só um total por mês, sem ligação com você. Se você apagar a conta, **também apagamos os registros de que você aceitou os termos**.
 
-**Histórico da administração.** Cada pedido aberto, desfeito ou respondido pelo canal deixa uma linha com a ação, o assunto, a data e o tipo da prova, sem texto. Essa linha fica **ligada à sua conta até ela ser apagada**: serve para prestar contas e para barrar pedidos falsos repetidos, e aparece no arquivo dos seus dados. Quando a conta é apagada, a ligação some. A linha que sobra, sem dizer de quem é, fica enquanto a conta de administração existir.
+**Histórico da administração.** Cada pedido aberto, desfeito ou respondido pelo canal deixa uma linha com a ação, o assunto, a data e o tipo da prova, sem texto. Essa linha fica **ligada à sua conta até ela ser apagada**: serve para prestar contas e para barrar pedidos falsos repetidos, e aparece no arquivo dos seus dados. Quando a conta é apagada, a ligação some. A linha que sobra, sem dizer de quem é, sai **90 dias** depois do registro, ou junto com a conta se ela durar mais.
 
 **Importante:** quando a conta é apagada, **não avisamos por e-mail**. Guarde o código do pedido e consulte-o em `#pedido`.
 

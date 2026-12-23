@@ -98,7 +98,7 @@ on("GET", "/api/state", async (req, env, _p, u) => {
 // ---- conta (LGPD + token do Claude) ----
 on("GET", "/api/account", async (_req, env, _p, u) => json({
   account: await account(env, u), onboarding: onboarding(u), aceitePendente: !!u.aceitePendente, emRevisao: !!u.emRevisao,
-  ...(!u.carencia ? {} : u.carencia.estado === "bloqueada" ? { bloqueadoAte: u.carencia.ate } : { carenciaAte: u.carencia.ate, carenciaEstado: u.carencia.estado }), // #617 em exclusão; #621 bloqueada a pedido
+  ...(!u.carencia ? {} : u.carencia.estado === "bloqueada" ? { bloqueadoAte: u.carencia.ate } : { carenciaAte: u.carencia.ate, carenciaEstado: u.carencia.estado, ...(u.carencia.semData ? { carenciaSemData: true } : {}) }), // #617 em exclusão; #621 bloqueada a pedido
   ...(u.emRevisao ? { revisaoAte: await revisaoAte(env, u.id) } : {}), // #565 o prazo da decisão, na tela da revisão
   // #62: só para o dono, enquanto o secret do 1º acesso existir: a tela Conta avisa para apagá-lo (sem revelar o valor)
   // #288: e a data da troca do e-mail da administração nos últimos 7 dias (a faixa "E-mail da administração trocado em…")

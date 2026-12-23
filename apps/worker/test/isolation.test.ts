@@ -180,7 +180,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["PUT /api/account/people/:id/espelho", () => a("PUT", `/api/account/people/${B.uid}/espelho`, { autorizado: true }), 403],
     ["PUT /api/account/people/:id/revisao", () => a("PUT", `/api/account/people/${B.uid}/revisao`, { decisao: "liberar" }), 403], // #565
     ["DELETE /api/account/people/:id/revisao", () => a("DELETE", `/api/account/people/${B.uid}/revisao`, { confirm: "APAGAR" }), 403], // #565
-    ["GET /api/account/people/:id/pedido", () => a("GET", `/api/account/people/${B.uid}/pedido`), 403], // #621
+    ["POST /api/account/people/:id/pedido/conferir", () => a("POST", `/api/account/people/${B.uid}/pedido/conferir`, { email: "b@exemplo.com" }), 403], // #621
     ["POST /api/account/people/:id/pedido/respondido", () => a("POST", `/api/account/people/${B.uid}/pedido/respondido`, { assunto: "exclusao" }), 403],
     ["POST /api/account/people/:id/pedido", () => a("POST", `/api/account/people/${B.uid}/pedido`, { tipo: "eliminar_conta", prova: "segundo_canal", email: "b@exemplo.com", recebidoEm: "2026-12-01" }), 403], // #621
     ["POST /api/account/people/:id/pedido/desfazer", () => a("POST", `/api/account/people/${B.uid}/pedido/desfazer`, { tipo: "eliminar_conta", prova: "segundo_canal", email: "b@exemplo.com" }), 403],

@@ -19,9 +19,9 @@ type Handler = (req: Request, env: Env, params: Record<string, string>, u: AuthU
 interface Linha {
   id: string; codigo: string | null; tipo: TipoPedido; categoria: Categoria | null; estado: EstadoPedido; criado_em: number; expira_em: number;
   confirmado_em: number | null; executar_em: number | null; encerrado_em: number | null; contagens: string | null;
-  origem: "app" | "canal"; recebido_em: number | null; // #621
+  origem: "app" | "canal"; recebido_em: number | null; respondido_em: number | null; // #621
 }
-const COLUNAS = "id, codigo, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens, origem, recebido_em";
+const COLUNAS = "id, codigo, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens, origem, recebido_em, respondido_em";
 const ATIVOS = ESTADOS_ATIVOS.map((e) => `'${e}'`).join(", "); // constantes do core, nunca do usuário
 const MARCA_DESFEITO_MS = 60_000;
 // #618 categoria que `falhou` não prende um pedido novo: é a saída para o que não dá para apagar de novo sem data
@@ -30,9 +30,11 @@ const ATIVOS_CATEGORIA = ESTADOS_ATIVOS.filter((e) => e !== "falhou").map((e) =>
 /** O estado como está agora: quem passou dos 10 min sem confirmar já é `expirado`, mesmo antes de a linha ser marcada. */
 const estadoAgora = (p: Linha, now: number): EstadoPedido =>
   p.estado === "aguardando_confirmacao" && confirmacaoExpirada(p.expira_em, now) ? "expirado" : p.estado;
+/** #621 Chegou pelo contato e a pessoa ainda não foi respondida: não há data para prometer. */
+const semData = (p: Linha) => p.origem === "canal" && p.estado === "em_carencia" && p.respondido_em == null;
 const saida = (p: Linha, now: number) => ({
   id: p.id, tipo: p.tipo, categoria: p.categoria, estado: estadoAgora(p, now), codigo: p.codigo, criadoEm: p.criado_em, expiraEm: p.expira_em,
-  confirmadoEm: p.confirmado_em, executarEm: p.executar_em, encerradoEm: p.encerrado_em, contagens: p.contagens ? JSON.parse(p.contagens) as Record<string, number> : null,
+  confirmadoEm: p.confirmado_em, ...(semData(p) ? { executarEm: null, semData: true } : { executarEm: p.executar_em }), encerradoEm: p.encerrado_em, contagens: p.contagens ? JSON.parse(p.contagens) as Record<string, number> : null,
   origem: p.origem, recebidoEm: p.recebido_em, // #621 `canal` = chegou pelo contato, em nome da pessoa
 });
 
@@ -163,7 +165,8 @@ export async function desfazer(env: Env, u: { id: string }, id: string, now: num
   // §6.2 "desfeito" só sai com o diário externo gravado. A reserva curta segura o executor enquanto ele é escrito: sem ela, o
   // diário poderia dizer `cancelado` de uma exclusão que começou no meio
   const reserva = now + RESERVA_MS;
-  const segurar = await env.DB.prepare("UPDATE pedido_titular SET reservado_ate = ?3 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia'").bind(id, u.id, reserva).run();
+  const segurar = await env.DB.prepare("UPDATE pedido_titular SET reservado_ate = ?3, desfazendo = ?4 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia'")
+    .bind(id, u.id, reserva, registro ? "administracao" : "pessoa").run();
   if (segurar.meta.changes) {
     try {
       await anotarNoDiario(env, novo, "cancelado", now);
@@ -174,7 +177,7 @@ export async function desfazer(env: Env, u: { id: string }, id: string, now: num
     }
   }
   const [r] = await env.DB.batch([
-    env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, criado_em = ?3, expira_em = ?4, confirmado_em = ?5,
+    env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, desfazendo = NULL, criado_em = ?3, expira_em = ?4, confirmado_em = ?5,
       executar_em = ?6, encerrado_em = ?7 WHERE id = ?1 AND user_id = ?2 AND estado = 'em_carencia'`)
       .bind(id, u.id, novo.criado_em, novo.expira_em, novo.confirmado_em, novo.executar_em, novo.encerrado_em),
     // #621 a data que valia fica na conta até passar: abrir outro pedido pelo contato não a adianta. Os dois seguintes contam com o
@@ -204,20 +207,21 @@ export async function eliminarConta(env: Env, u: AuthUser, now = Date.now()): Pr
 const temProvaParaDesfazer = (u: AuthUser, now: number) => u.via === "dev" || (u.via === "sessao" && podeDesfazer(u, now));
 const temPasskey = async (env: Env, uid: string) => !!await env.DB.prepare("SELECT 1 AS x FROM passkeys WHERE user_id = ?1 LIMIT 1").bind(uid).first();
 /** §4.2 Desfazer e #621 liberar antes: passkey recente ou sessão aberta por código de recuperação, também na administração. No que
- *  chegou pelo CONTATO, a conta sem passkey também desfaz entrando de novo com o Google; no que a pessoa confirmou no app, não. */
+ *  chegou pelo CONTATO, entrar de novo com o Google também desfaz (quem perdeu a passkey ficaria barrado); no que a pessoa confirmou no app, não. */
 export async function exigirPodeDesfazer(env: Env, u: AuthUser, now: number, origem: "app" | "canal") {
   exigirMesmaConta(u.contaEsperada, u.id);
   if (temProvaParaDesfazer(u, now)) return;
-  if (u.via === "sessao" && googleDesfaz(u, origem, false, now) && !await temPasskey(env, u.id)) return;
+  if (u.via === "sessao" && googleDesfaz(u, origem, now)) return;
   throw new HttpError(403, "confirme com o Face ID para continuar", "reauth");
 }
-/** #620 O que falta a ESTA sessão para desfazer: nada, a passkey (a conta tem uma), entrar de novo com o Google (só no que chegou
- *  pelo contato) ou escrever para o contato. */
-async function desfazerCom(env: Env, u: AuthUser, now: number, origem: "app" | "canal"): Promise<"agora" | "agora_google" | "passkey" | "google" | "canal"> {
-  if (temProvaParaDesfazer(u, now)) return "agora";
-  if (await temPasskey(env, u.id)) return "passkey";
-  if (googleDesfaz(u, origem, false, now)) return "agora_google"; // por poucos minutos: depois disso é entrar de novo, não o Face ID
-  return origem === "canal" && await env.DB.prepare("SELECT 1 AS x FROM user_google WHERE user_id = ?1").bind(u.id).first() ? "google" : "canal";
+/** #620 O que falta a ESTA sessão para desfazer: nada, a passkey (a conta tem uma), entrar de novo com o Google ou escrever para o
+ *  contato. `comGoogle` = o Google também serve, além da passkey: só no que chegou pelo contato. */
+async function desfazerCom(env: Env, u: AuthUser, now: number, origem: "app" | "canal"): Promise<{ desfazerCom: "agora" | "agora_google" | "passkey" | "google" | "canal"; comGoogle?: true }> {
+  if (temProvaParaDesfazer(u, now)) return { desfazerCom: "agora" };
+  if (u.via === "sessao" && googleDesfaz(u, origem, now)) return { desfazerCom: "agora_google" }; // por poucos minutos: depois disso é entrar de novo
+  const google = origem === "canal" && !!await env.DB.prepare("SELECT 1 AS x FROM user_google WHERE user_id = ?1").bind(u.id).first();
+  if (await temPasskey(env, u.id)) return { desfazerCom: "passkey", ...(google ? { comGoogle: true } : {}) };
+  return { desfazerCom: google ? "google" : "canal" };
 }
 
 export function registerTitular(on: (method: string, path: string, h: Handler) => void) {
@@ -225,7 +229,7 @@ export function registerTitular(on: (method: string, path: string, h: Handler) =
     const { results } = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE user_id = ?1 ORDER BY criado_em DESC LIMIT 50`).bind(u.id).all<Linha>();
     const now = Date.now();
     const bloqueada = u.carencia?.estado === "bloqueada", daVez = results.find((p) => p.tipo === "eliminar_conta" && p.estado === u.carencia?.estado);
-    const parada = u.carencia ? { desfazerCom: await desfazerCom(env, u, now, bloqueada ? "canal" : daVez?.origem ?? "app"), ...(bloqueada ? { bloqueadoAte: u.carencia.ate } : {}) } : {};
+    const parada = u.carencia ? { ...await desfazerCom(env, u, now, bloqueada ? "canal" : daVez?.origem ?? "app"), ...(bloqueada ? { bloqueadoAte: u.carencia.ate } : {}) } : {};
     return json({ pedidos: results.filter((p) => !u.emRevisao || p.tipo === "eliminar_conta").map((p) => saida(p, now)), ...parada });
   });
 

@@ -13,6 +13,10 @@ ALTER TABLE pedido_titular ADD COLUMN origem TEXT NOT NULL DEFAULT 'app' CHECK (
 ALTER TABLE pedido_titular ADD COLUMN prova TEXT CHECK (prova IN ('segundo_canal', 'procuracao', 'representante_legal'));
 ALTER TABLE pedido_titular ADD COLUMN recebido_em INTEGER
   CHECK (origem = 'app' OR (tipo = 'eliminar_conta' AND prova IS NOT NULL AND recebido_em IS NOT NULL));
+-- Quando a administração respondeu à pessoa: as 48 h contam daqui, e sem isto a rotina não apaga pedido do contato.
+ALTER TABLE pedido_titular ADD COLUMN respondido_em INTEGER CHECK (respondido_em IS NULL OR origem = 'canal');
+-- Quem começou a desfazer: se parar no meio, a rotina termina com o registro certo (só o desfazer da pessoa gera espera).
+ALTER TABLE pedido_titular ADD COLUMN desfazendo TEXT CHECK (desfazendo IN ('pessoa', 'administracao'));
 
 -- O CHECK de admin_log.acao ganha as ações do contato, e a linha guarda o TIPO da prova (nunca documento nem texto) e
 -- o que foi pedido (a espera de um não prende o outro). O SQLite não altera um CHECK: a tabela é refeita, as linhas copiadas e o índice recriado (mesmo padrão da 0250 e da 0257).

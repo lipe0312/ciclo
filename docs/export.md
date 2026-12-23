@@ -33,7 +33,7 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | `profile_history` | Versões do perfil de treino |
 | `medicao_detalhada` | Medição de uso detalhada da conta (só se aceita): dia, tela, vezes e segundos; a rotina apaga o que passa de 90 dias |
 | `medicao_do_dia` | Contagem de uso dos dias ainda não somados: dia, evento, chave e vezes; a rotina soma sem pessoa e apaga |
-| `pedido_titular` | Seus pedidos de exclusão (conta ou categoria): estado, datas, o que foi contado e conferido, e se veio do app ou do contato (`origem`, `prova`, `recebido_em`). Sem o código de consulta |
+| `pedido_titular` | Seus pedidos de exclusão (conta ou categoria): estado, datas, o que foi contado e conferido, e se veio do app ou do contato (`origem`, `prova`, `recebido_em`, `respondido_em`). Sem o código de consulta |
 | `revisao_decisoes` | Conta em revisão por idade (#565): cada abertura e decisão sobre você (ação e data), sem quem decidiu |
 | `pedidos_pelo_contato` | O que o contato pediu em seu nome (#621): apagar, bloquear, renovar, desfazer ou responder a você (`acao`, `pedido`), com a data e o tipo da prova de identidade, sem quem abriu |
 | `gym`, `gym_weekday` | Academias e o lugar de cada dia |
@@ -68,7 +68,7 @@ A decisão de cada tabela e coluna fica em `EXPORT_TABELAS` (`apps/worker/src/db
 | `passkeys.public_key` | Material de autenticação |
 | `push_subscription.endpoint`, `push_subscription.p256dh`, `push_subscription.auth` | Quem os tem pode mandar notificação para o aparelho |
 | `pedido_titular.codigo` | Código de consulta do pedido: quem o tem consulta o estado sem entrar |
-| `pedido_titular.tentativas`, `pedido_titular.reservado_ate` | Controle interno da rotina que apaga |
+| `pedido_titular.tentativas`, `pedido_titular.reservado_ate`, `pedido_titular.desfazendo` | Controle interno da rotina que apaga |
 | tabelas `espelho_token_apagado`, `pedido_titular_total` | Não têm ligação com a conta: o hash de um token aleatório de conta já apagada (30 dias) e o número de exclusões por mês |
 | `consent.ip_hash` | HMAC do IP, pseudônimo usado só como prova do aceite |
 | `invites.created_by`, `invites.used_by` | Identificador de conta |

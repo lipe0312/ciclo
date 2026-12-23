@@ -1,7 +1,7 @@
 // #620 Conta parada (423 `conta_em_carencia` ou `conta_bloqueada` → #entrar?modo=carencia), para qualquer jeito de entrar: quando a
-// conta sai (ou volta), por quê, desfazer ou liberar, exportar, o código de consulta e sair. Quem tem passkey confirma com ela. Conta
-// só com o Google: entrar de novo com ele desfaz o que chegou pelo contato; o que a pessoa confirmou no app pede um código de
-// recuperação ou o contato. O resto do app fica barrado no servidor.
+// conta sai (ou volta), por quê, desfazer ou liberar, exportar, o código de consulta e sair. Quem tem passkey confirma com ela. Entrar
+// de novo com o Google desfaz só o que chegou pelo contato (também para quem perdeu a passkey); o que a pessoa confirmou no app pede a
+// passkey, um código de recuperação ou o contato. O resto do app fica barrado no servidor.
 // Tudo age só na conta exibida. Sem rede, só o aviso e o sair. Baixa só quando a conta está parada.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
@@ -13,9 +13,9 @@ import { sair } from "../conta/comum.tsx";
 import { exportHref } from "../conta/dados.tsx";
 import { comFaceId, erroPasskey } from "./webauthn.ts";
 
-export interface PedidoConta { id: string; tipo: C.TipoPedido; estado: C.EstadoPedido; codigo: string | null; executarEm: number | null; origem?: "app" | "canal"; recebidoEm?: number | null }
+export interface PedidoConta { id: string; tipo: C.TipoPedido; estado: C.EstadoPedido; codigo: string | null; executarEm: number | null; /** #621 pelo contato e ainda sem resposta: não há data */ semData?: boolean; origem?: "app" | "canal"; recebidoEm?: number | null }
 type Com = "agora" | "agora_google" | "passkey" | "google" | "canal";
-interface Lista { pedidos: PedidoConta[]; desfazerCom?: Com; bloqueadoAte?: number }
+interface Lista { pedidos: PedidoConta[]; desfazerCom?: Com; comGoogle?: boolean; bloqueadoAte?: number }
 type Resta = "revisao" | "bloqueio" | "exclusao" | null;
 /** Depois de desfazer: o uso só volta quando nada mais para a conta. */
 const RESTA: Record<NonNullable<Resta>, string> = {
@@ -23,7 +23,7 @@ const RESTA: Record<NonNullable<Resta>, string> = {
   bloqueio: "A conta segue bloqueada a pedido. Continue para ver até quando e liberar.",
   exclusao: "Há outra exclusão marcada nesta conta. Continue para ver a data e desfazer.",
 };
-interface Estado { pedido: PedidoConta | null; bloqueadoAte: number | null; com: Com; id: string | null; dona: boolean; quem: string | null; contato: string | null }
+interface Estado { pedido: PedidoConta | null; bloqueadoAte: number | null; com: Com; comGoogle: boolean; id: string | null; dona: boolean; quem: string | null; contato: string | null }
 
 /** O que está acontecendo, em título e frases. `volta` = ainda dá para desfazer (ou liberar). */
 export function situacao(st: Pick<Estado, "pedido" | "bloqueadoAte">, agora: number): { titulo: string; frases: string[]; volta: boolean } | null {
@@ -33,6 +33,7 @@ export function situacao(st: Pick<Estado, "pedido" | "bloqueadoAte">, agora: num
   if (p.estado === "falhou") return { volta: false, titulo: "A exclusão da sua conta não terminou", frases: ["A conta segue bloqueada e continuamos tentando. Fale com o contato abaixo para saber o que falta."] };
   if (p.estado !== "em_carencia") return { volta: false, titulo: "A exclusão da sua conta já começou", frases: ["Ela não tem mais volta."] };
   const dele = p.origem === "canal" ? [`Este pedido chegou pelo nosso contato${p.recebidoEm ? ` em ${C.dataCurtaRevisao(p.recebidoEm)}` : ""}, em seu nome. Não foi você? Desfaça agora: nada foi apagado.`] : [];
+  if (p.semData) return { volta: true, titulo: "Pediram para apagar a sua conta", frases: [...dele, "Ainda não há data. A conta só sai 48 horas ou mais depois da nossa resposta no seu e-mail, e aí a data aparece aqui.", "Até lá o uso fica pausado. Depois, tudo sai sem volta: treinos, comida, diário, fotos e vídeos."] };
   if (p.executarEm == null || agora >= p.executarEm) return { volta: true, titulo: "O prazo para apagar a sua conta acabou", frases: [...dele, "A exclusão ainda não começou: dá para desfazer até ela começar."] };
   return { volta: true, titulo: `Sua conta será apagada em ${C.dataHoraRevisao(p.executarEm)}`, frases: [...dele, "Até lá o uso fica pausado e nada é apagado. Depois, tudo sai sem volta: treinos, comida, diário, fotos e vídeos."] };
 }
@@ -67,7 +68,7 @@ export function Carencia({ volta }: { volta: string }) {
       if (exibida.current && id !== exibida.current) return setFalha("outra_conta");
       exibida.current = id;
       setSt({ pedido: l.pedidos.find((p) => p.tipo === "eliminar_conta" && (C.ESTADOS_QUE_BLOQUEIAM as readonly string[]).includes(p.estado)) ?? null, bloqueadoAte: l.bloqueadoAte ?? null,
-        com: l.desfazerCom ?? "passkey", id, dona: c?.account?.role === "owner", quem: c?.account?.email ?? c?.account?.name ?? null, contato: legal?.controlador?.email ?? null });
+        com: l.desfazerCom ?? "passkey", comGoogle: !!l.comGoogle, id, dona: c?.account?.role === "owner", quem: c?.account?.email ?? c?.account?.name ?? null, contato: legal?.controlador?.email ?? null });
     } catch (e) {
       if (entrarDeNovo(e)) return;
       setFalha(souContaEmRevisao() ? "sem_servidor" : "erro"); // a marca do aparelho: o aviso aparece também sem rede
@@ -137,7 +138,7 @@ export function Carencia({ volta }: { volta: string }) {
     {st.quem && <p class="small sub">Conta: <span class="conta-quebra">{st.quem}</span></p>}
     {s.volta && (st.com === "google"
       ? <>
-        <p class="small sub">Para {p ? "desfazer" : "liberar"}, entre de novo com o Google e volte a esta tela em até 5 minutos. Vale porque o pedido chegou pelo contato e esta conta não tem passkey.</p>
+        <p class="small sub">Para {p ? "desfazer" : "liberar"}, entre de novo com o Google e volte a esta tela em até 5 minutos. Vale porque o pedido chegou pelo contato.</p>
         <Botao v="pri" grande cheio href="/auth/google/inicio?intencao=entrar">Entrar de novo com o Google</Botao>
         <p class="small sub">Não consegue? Escreva para {contato}.</p>
       </>
@@ -147,7 +148,11 @@ export function Carencia({ volta }: { volta: string }) {
         <p>Tem um código de recuperação? Saia e use “Recuperar acesso”. Se não tem, escreva para {contato}: conferimos que é você e desfazemos.</p></div></div>
       : <>
         <Botao v="pri" grande cheio disabled={busy} onClick={() => void desfazer()}>{busy ? "Aguarde…" : st.com === "passkey" ? `${acao} com Face ID` : acao}</Botao>
-        {st.com === "passkey" && <p class="small sub">Esta conta tem passkey, e o Google sozinho não desfaz: confirme com o Face ID (passkey). Sem ela, saia e entre com um código de recuperação, ou escreva para {contato}.</p>}
+        {st.com === "passkey" && st.comGoogle && <>
+          <p class="small sub">Sem a passkey? O pedido chegou pelo contato: entre de novo com o Google e volte a esta tela em até 5 minutos. Ou escreva para {contato}.</p>
+          <Botao grande cheio href="/auth/google/inicio?intencao=entrar">Entrar de novo com o Google</Botao>
+        </>}
+        {st.com === "passkey" && !st.comGoogle && <p class="small sub">Esta conta tem passkey, e o Google sozinho não desfaz: confirme com o Face ID (passkey). Sem ela, saia e entre com um código de recuperação, ou escreva para {contato}.</p>}
       </>)}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" /><div><p>{erro}</p>{deNovo && <Botao disabled={busy} onClick={() => void desfazer()}>Tentar de novo</Botao>}</div></div>}
     {!s.volta && <p>Contato: {contato}.</p>}

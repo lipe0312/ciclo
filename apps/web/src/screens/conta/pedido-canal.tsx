@@ -1,6 +1,6 @@
 // #621 Pessoas → Pedido pelo contato: a administração abre, em nome da pessoa, a exclusão ou o bloqueio que chegou por e-mail
-// (docs/18 §3.4 e §6.3), e desfaz para quem não consegue. Escolhe a conta e já vê o que impede cada pedido; digita o e-mail do
-// cadastro (o servidor confere a conta, sem guardar), diz como conferiu a identidade e o dia; a consequência, com a data, aparece
+// (docs/18 §3.4 e §6.3), e desfaz para quem não consegue. Escolhe a conta e digita o e-mail do cadastro
+// (o servidor confere, sem guardar); só então vê o que impede cada pedido, diz como conferiu a identidade e o dia; a consequência, com a data, aparece
 // antes de confirmar. Não há campo para escrever sobre a pessoa nem anexo. Aberto o pedido, a resposta pronta fica à vista até
 // marcar que respondeu. O servidor decide tudo de novo (só a administração, Face ID recente). Baixa só ao abrir a seção.
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -12,8 +12,8 @@ import { comFaceId, erroPasskey } from "../entrar/webauthn.ts";
 
 export interface PessoaCanal { id: string; nome: string; role: string; emRevisao?: boolean; createdAt: number; lastSeenAt?: number | null; canalExclusaoEm?: number; bloqueadoAte?: number; bloqueioRenovado?: boolean; responder?: C.ParaResponder[] }
 type Acao = C.TipoCanal | "desfazer_exclusao" | "desfazer_bloqueio";
-/** GET …/pedido: o que impede cada pedido nesta conta (`provas` = só com estas), a exclusão marcada e a data mínima de uma nova. */
-export interface Opcoes { impede: Partial<Record<C.TipoCanal, { code: string; erro: string; provas?: C.ProvaCanal[] }>>; exclusaoEm: number | null; naoAntes: number | null }
+/** POST …/pedido/conferir: o que impede cada pedido nesta conta, a exclusão marcada e a data mínima de uma nova. */
+export interface Opcoes { impede: Partial<Record<C.TipoCanal, { code: string; erro: string }>>; exclusaoEm: number | null; naoAntes: number | null }
 type Resta = "revisao" | "bloqueio" | "exclusao" | null;
 const ROTULO: Record<Acao, string> = { eliminar_conta: "Apagar a conta", bloquear_conta: "Bloquear por 30 dias", renovar_bloqueio: "Renovar o bloqueio por mais 30 dias", desfazer_exclusao: "Desfazer a exclusão", desfazer_bloqueio: "Liberar o bloqueio" };
 const BOTAO: Record<Acao, string> = { eliminar_conta: "Marcar para apagar", bloquear_conta: "Bloquear a conta", renovar_bloqueio: "Renovar o bloqueio", desfazer_exclusao: "Desfazer a exclusão", desfazer_bloqueio: "Liberar a conta" };
@@ -26,7 +26,7 @@ export const comEsteNome = (pessoas: PessoaCanal[], p: PessoaCanal) => pessoas.f
 
 /** O que dá para fazer com esta conta agora: o que o servidor impede por completo não aparece (o motivo aparece como aviso). */
 export function acoesDaPessoa(p: PessoaCanal, op: Opcoes): Acao[] {
-  return [...C.TIPOS_CANAL.filter((t) => !op.impede[t] || op.impede[t]!.provas), ...(p.bloqueadoAte ? ["desfazer_bloqueio" as const] : []), ...(op.exclusaoEm ? ["desfazer_exclusao" as const] : [])];
+  return [...C.TIPOS_CANAL.filter((t) => !op.impede[t]), ...(p.bloqueadoAte ? ["desfazer_bloqueio" as const] : []), ...(op.exclusaoEm ? ["desfazer_exclusao" as const] : [])];
 }
 /** Os avisos ao escolher a conta, sem repetir o que a tela já diz (bloqueada até…) nem o óbvio (não está bloqueada). */
 export const avisosDaConta = (op: Opcoes) => [...new Set(C.TIPOS_CANAL.flatMap((t) => {
@@ -45,7 +45,7 @@ export function consequencia(p: PessoaCanal, acao: Acao, dia: string, agora: num
   const recebido = C.lerRecebido(dia, agora, p.createdAt);
   if (!recebido.ok) return null;
   const executa = C.executarPeloCanal(recebido.valor, agora, op.naoAntes);
-  return { atraso: C.passaDoPrazo(recebido.valor, executa), texto: `Os aparelhos de ${p.nome} saem agora e o uso para. Em ${C.dataHoraRevisao(executa)} a conta e todos os dados são apagados, sem volta. Até lá, a pessoa vê o aviso ao entrar e pode desfazer.` };
+  return { atraso: C.passaDoPrazo(recebido.valor, executa), texto: `Os aparelhos de ${p.nome} saem agora e o uso para. A conta e todos os dados são apagados, sem volta, 48 horas ou mais depois de você marcar “Já respondi”, e nunca antes de ${C.dataHoraRevisao(executa)}. Até lá, a pessoa vê o aviso ao entrar e pode desfazer.` };
 }
 
 /** O que falta responder: o texto pronto, para o e-mail do cadastro (também quando quem pediu foi um representante). */
@@ -62,7 +62,7 @@ function Responder({ p, r, onFeito }: { p: PessoaCanal; r: C.ParaResponder; onFe
   };
   return <section class="pc-responder" aria-label={`Resposta para ${p.nome}`}>
     <p><strong>Falta responder: {p.nome}</strong></p>
-    <p class="small sub">Mande este texto ao <b>e-mail do cadastro</b>{r.prova === "segundo_canal" ? "" : ", mesmo que outra pessoa tenha pedido: é assim que ela fica sabendo"}. O pedido só conta como avisado quando você marcar.</p>
+    <p class="small sub">Mande este texto ao <b>e-mail do cadastro</b>{r.prova === "segundo_canal" ? "" : ", mesmo que outra pessoa tenha pedido: é assim que ela fica sabendo"}. {r.assunto === "exclusao" ? "Só marque depois de mandar: as 48 horas contam daí, e sem isso a conta não é apagada." : "O pedido só conta como avisado quando você marcar."}</p>
     {r.recebidoEm && C.passaDoPrazo(r.recebidoEm, r.ate) && r.assunto === "exclusao" && <p class="small"><b>Passou dos 15 dias:</b> troque o trecho entre colchetes pelo motivo do atraso.</p>}
     <pre class="pc-texto" tabIndex={0}>{texto}</pre>
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
@@ -84,44 +84,47 @@ export function PedidoCanal({ pessoas, onFeito }: { pessoas: PessoaCanal[]; onFe
   const [revisando, setRevisando] = useState(false);
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
+  const [vendo, setVendo] = useState(false);
   const [feito, setFeito] = useState("");
-  const alvo = useRef<HTMLDivElement>(null), topo = useRef<HTMLDivElement>(null), aviso = useRef<HTMLDivElement>(null), campo = useRef<HTMLSelectElement>(null), ver = useRef<HTMLElement>(null);
-  const vez = useRef(0), foco = useRef<"" | "ver" | "erro">("");
+  const alvo = useRef<HTMLDivElement>(null), topo = useRef<HTMLDivElement>(null), aviso = useRef<HTMLDivElement>(null), campo = useRef<HTMLSelectElement>(null), ver = useRef<HTMLElement>(null), pedido = useRef<HTMLSelectElement>(null);
+  const vez = useRef(0), foco = useRef<"" | "ver" | "erro" | "pedido">("");
   const contas = pessoas.filter((p) => p.role === "user"), pendentes = contas.flatMap((p) => (p.responder ?? []).map((r) => ({ p, r })));
   // ao abrir a seção: o que falta responder vem antes; sem nada, o primeiro campo
   useEffect(() => { (pendentes.length ? topo.current : campo.current)?.focus(); }, []);
   useEffect(() => { if (revisando) alvo.current?.focus(); else if (feito) topo.current?.focus(); }, [revisando, feito]);
-  useEffect(() => { // a confirmação fechou: o foco volta ao botão que a abriu, ou vai ao erro que a substituiu
+  useEffect(() => { // a confirmação fechou: o foco volta ao botão que a abriu, ou vai ao erro que a substituiu. Conta conferida: ao pedido
     const f = foco.current; if (!f || revisando) return;
-    foco.current = ""; (f === "erro" ? aviso.current : ver.current)?.focus();
+    const no = f === "erro" ? aviso.current : f === "pedido" ? pedido.current : ver.current;
+    if (no) { foco.current = ""; no.focus(); } // ainda não está na tela: fica para a próxima pintura
   });
   const p = contas.find((x) => x.id === id);
   const mudar = (f: () => void) => { f(); setRevisando(false); setErro(""); setFeito(""); };
   const base = (x: string) => `/api/account/people/${encodeURIComponent(x)}/pedido`;
-  const conferir = async (x: string) => {
-    const n = ++vez.current;
-    setOp(null);
-    if (!x) return;
-    try { const r = await comFaceId(() => api<Opcoes>("GET", base(x))); if (n === vez.current) setOp(r); }
-    catch (e) { if (n === vez.current) setErro(erroPasskey(e)); }
+  /** Trocou a conta ou o e-mail: o que foi conferido antes não vale mais. */
+  const esquecer = () => { vez.current++; setOp(null); setVendo(false); setAcao(""); setProva(""); };
+  const conferir = async (x: string, depois: "" | "pedido") => {
+    esquecer(); setVendo(true);
+    const n = vez.current;
+    try { const r = await comFaceId(() => api<Opcoes>("POST", `${base(x)}/conferir`, { email })); if (n === vez.current) { foco.current = depois; setOp(r); } }
+    catch (e) { if (n === vez.current) { foco.current = "erro"; setErro(erroPasskey(e)); } }
+    finally { if (n === vez.current) setVendo(false); }
   };
-  const escolher = (x: string) => { mudar(() => { setId(x); setAcao(""); setProva(""); setEmail(""); }); void conferir(x); };
-  const usadas = acao && abre(acao) ? op?.impede[acao]?.provas ?? [] : [];
+  const escolher = (x: string) => mudar(() => { esquecer(); setId(x); setEmail(""); });
   const texto = p && op && acao ? consequencia(p, acao, dia, Date.now(), op) : null;
   const recebido = p && acao === "eliminar_conta" ? C.lerRecebido(dia, Date.now(), p.createdAt) : null;
-  const falta = !p ? "Escolha a conta." : !op ? "Espere a conferência da conta." : !acao ? "Escolha o pedido." : !C.emailValido(email) ? "Digite o e-mail do cadastro da pessoa."
-    : !prova || usadas.includes(prova) ? prova ? "Esta prova já foi usada. Escolha outra, ou espere a data acima." : "Diga como você conferiu a identidade: só o e-mail não basta."
+  const falta = !p ? "Escolha a conta." : !C.emailValido(email) ? "Digite o e-mail do cadastro da pessoa." : !op ? "" : !acao ? "Escolha o pedido."
+    : !prova ? "Diga como você conferiu a identidade: só o e-mail não basta."
     : recebido && !recebido.ok ? recebido.erro.charAt(0).toUpperCase() + recebido.erro.slice(1) + "." : "";
   const cancelar = () => { foco.current = "ver"; setRevisando(false); };
   const confirmar = async () => {
-    if (busy || falta || !p || !acao) return;
+    if (busy || falta || !p || !op || !acao) return;
     setBusy(true); setErro("");
     try {
       const r = await comFaceId(() => abre(acao)
-        ? api<{ executarEm?: number; bloqueadoAte?: number; resta?: Resta }>("POST", base(p.id), { tipo: acao, prova, email, ...(acao === "eliminar_conta" ? { recebidoEm: dia } : {}) })
-        : api<{ executarEm?: number; bloqueadoAte?: number; resta?: Resta }>("POST", `${base(p.id)}/desfazer`, { tipo: acao === "desfazer_exclusao" ? "eliminar_conta" : "bloquear_conta", prova, email }));
+        ? api<{ naoAntes?: number; bloqueadoAte?: number; resta?: Resta }>("POST", base(p.id), { tipo: acao, prova, email, ...(acao === "eliminar_conta" ? { recebidoEm: dia } : {}) })
+        : api<{ naoAntes?: number; bloqueadoAte?: number; resta?: Resta }>("POST", `${base(p.id)}/desfazer`, { tipo: acao === "desfazer_exclusao" ? "eliminar_conta" : "bloquear_conta", prova, email }));
       const lida = await onFeito().then(() => true, () => false); // a ação já valeu, com ou sem a lista nova
-      setFeito((r.executarEm ? `A conta de ${p.nome} será apagada em ${C.dataHoraRevisao(r.executarEm)}.` : r.bloqueadoAte ? `A conta de ${p.nome} está bloqueada até ${C.dataHoraRevisao(r.bloqueadoAte)}.`
+      setFeito((r.naoAntes ? `A conta de ${p.nome} está parada. Falta responder: ela sai 48 horas ou mais depois, nunca antes de ${C.dataHoraRevisao(r.naoAntes)}.` : r.bloqueadoAte ? `A conta de ${p.nome} está bloqueada até ${C.dataHoraRevisao(r.bloqueadoAte)}.`
         : `${acao === "desfazer_exclusao" ? "Exclusão desfeita" : "Bloqueio encerrado"}: ${p.nome}. ${RESTA(p, r.resta ?? null)}`) + (abre(acao) && !lida ? " A lista não atualizou: abra Pessoas de novo para copiar a resposta." : ""));
       setRevisando(false); setAcao(""); setProva(""); setEmail(""); setId(""); setOp(null);
     } catch (e) {
@@ -129,7 +132,7 @@ export function PedidoCanal({ pessoas, onFeito }: { pessoas: PessoaCanal[]; onFe
       // mudou e o botão de confirmar segue na tela
       if (e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 403) { foco.current = "erro"; setRevisando(false); }
       setErro(e instanceof HttpError && e.status === 503 && acao === "desfazer_exclusao" ? "Não deu para desfazer agora. Nada mudou: a exclusão continua marcada. Tente de novo." : erroPasskey(e));
-      if (e instanceof HttpError && e.status === 409) { setAcao(""); void conferir(p.id); void onFeito().catch(() => {}); }
+      if (e instanceof HttpError && e.status === 409) { void conferir(p.id, ""); void onFeito().catch(() => {}); }
     } finally { setBusy(false); }
   };
 
@@ -138,7 +141,7 @@ export function PedidoCanal({ pessoas, onFeito }: { pessoas: PessoaCanal[]; onFe
       {feito && <div class="note" role="status"><Icon id="check" /><strong>{feito}</strong></div>}
       {pendentes.map(({ p: x, r }) => <Responder key={x.id + r.assunto} p={x} r={r} onFeito={onFeito} />)}
     </div>}
-    <form class="conta-form" noValidate onSubmit={(e) => { e.preventDefault(); if (falta) setErro(falta); else { setErro(""); setRevisando(true); } }}>
+    <form class="conta-form" noValidate onSubmit={(e) => { e.preventDefault(); if (vendo) return; if (falta) setErro(falta); else if (!op) { mudar(() => {}); void conferir(p!.id, "pedido"); } else { setErro(""); setRevisando(true); } }}>
       <p class="small sub">Para quem não consegue entrar e escreveu para o contato. Quem entra faz o pedido em Conta, Dados. Um e-mail pode ser falso: confira a identidade antes, e não guarde documento.</p>
       <label class="f" for="pc-conta">Conta</label>
       <select id="pc-conta" ref={campo} class="input" value={id} onChange={(e) => escolher(e.currentTarget.value)}>
@@ -148,21 +151,22 @@ export function PedidoCanal({ pessoas, onFeito }: { pessoas: PessoaCanal[]; onFe
       {p && <p class="small sub">Conta criada em {data(p.createdAt)} · último acesso em {data(p.lastSeenAt)}</p>}
       {p && comEsteNome(pessoas, p) > 1 && <div class="note warn" role="note"><Icon id="warn" /><span>Há {comEsteNome(pessoas, p)} contas com o nome {p.nome}. Confira as datas e o e-mail do cadastro antes de seguir.</span></div>}
       {p?.bloqueadoAte && <p class="small" role="note">Bloqueada até {C.dataHoraRevisao(p.bloqueadoAte)}{p.bloqueioRenovado ? ", já renovada" : ""}.</p>}
-      {p && !op && !erro && <p class="small sub" role="status">Conferindo o que dá para fazer…</p>}
+      {p && <>
+        <label class="f" for="pc-email">E-mail do cadastro da pessoa</label>
+        <input id="pc-email" class="input" type="email" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={254} aria-describedby="pc-email-dica" value={email} onInput={(e) => { const v = e.currentTarget.value; mudar(() => { esquecer(); setEmail(v); }); }} />
+        <p class="tiny sub" id="pc-email-dica">Serve só para conferir que é a conta certa: não fica guardado e não vale como prova.</p>
+      </>}
       {p && op && <>
         {avisosDaConta(op).map((t) => <div key={t} class="note warn" role="note"><Icon id="warn" /><span>{t}</span></div>)}
         <label class="f" for="pc-acao">Pedido</label>
-        <select id="pc-acao" class="input" value={acao} onChange={(e) => { const v = e.currentTarget.value as Acao | ""; mudar(() => { setAcao(v); setProva(""); }); }}>
+        <select id="pc-acao" ref={pedido} class="input" value={acao} onChange={(e) => { const v = e.currentTarget.value as Acao | ""; mudar(() => { setAcao(v); setProva(""); }); }}>
           <option value="">Escolha</option>
           {acoesDaPessoa(p, op).map((a) => <option key={a} value={a}>{ROTULO[a]}</option>)}
         </select>
-        <label class="f" for="pc-email">E-mail do cadastro da pessoa</label>
-        <input id="pc-email" class="input" type="email" autocomplete="off" autocapitalize="none" spellcheck={false} maxLength={254} aria-describedby="pc-email-dica" value={email} onInput={(e) => { const v = e.currentTarget.value; mudar(() => setEmail(v)); }} />
-        <p class="tiny sub" id="pc-email-dica">Serve só para conferir que é a conta certa: não fica guardado e não vale como prova.</p>
         <label class="f" for="pc-prova">Como você conferiu a identidade</label>
         <select id="pc-prova" class="input" aria-describedby="pc-prova-dica" value={prova} onChange={(e) => { const v = e.currentTarget.value as C.ProvaCanal | ""; mudar(() => setProva(v)); }}>
           <option value="">Escolha</option>
-          {C.PROVAS_CANAL.map((x) => <option key={x} value={x} disabled={usadas.includes(x)}>{C.ROTULO_PROVA[x]}{usadas.includes(x) ? " (já usada)" : ""}</option>)}
+          {C.PROVAS_CANAL.map((x) => <option key={x} value={x}>{C.ROTULO_PROVA[x]}</option>)}
         </select>
         <p class="tiny sub" id="pc-prova-dica">Outro contato é um que você já tinha com a pessoa antes deste pedido. Procuração, curatela ou inventário precisam estar conferidos.</p>
         {(!acao || acao === "eliminar_conta") && <>
@@ -170,7 +174,7 @@ export function PedidoCanal({ pessoas, onFeito }: { pessoas: PessoaCanal[]; onFe
           <input id="pc-dia" class="input num" type="date" min={C.hojeCadastro(Math.max(p.createdAt, Date.now() - 15 * DIA_MS))} max={hoje} value={dia} onInput={(e) => { const v = e.currentTarget.value; mudar(() => setDia(v)); }} />
         </>}
       </>}
-      {erro && <div class="note entrar-erro" role="alert" ref={aviso} tabIndex={-1}><Icon id="warn" /><div><p>{erro}</p>{p && !op && <Botao onClick={() => { setErro(""); void conferir(p.id); }}>Tentar de novo</Botao>}</div></div>}
+      {erro && <div class="note entrar-erro" role="alert" ref={aviso} tabIndex={-1}><Icon id="warn" /><div><p>{erro}</p></div></div>}
       {revisando && p && acao && texto
         ? <div role="group" ref={alvo} tabIndex={-1} aria-label={`${ROTULO[acao]}: ${p.nome}`} class="pc-confirma"
           onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); e.stopPropagation(); cancelar(); } }}>
@@ -181,7 +185,7 @@ export function PedidoCanal({ pessoas, onFeito }: { pessoas: PessoaCanal[]; onFe
             <Botao v={acao === "eliminar_conta" ? "perigo" : "pri"} disabled={busy} onClick={() => void confirmar()}>{busy ? "Aguardando o Face ID…" : BOTAO[acao]}</Botao>
           </div>
         </div>
-        : p && op && <Botao id="pc-ver" refEl={ver} v="pri" cheio type="submit" disabled={busy}>Ver o que vai acontecer</Botao>}
+        : p && <Botao id="pc-ver" refEl={ver} v="pri" cheio type="submit" disabled={busy || vendo}>{op ? "Ver o que vai acontecer" : vendo ? "Conferindo…" : "Conferir a conta"}</Botao>}
     </form>
   </>;
 }

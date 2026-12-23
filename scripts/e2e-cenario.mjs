@@ -2362,7 +2362,7 @@ async function carenciaNaConta(c) {
   const nova = async (slug) => { await fetch(`${BASE}/api/account`, { headers: { "x-dev-user": slug } }); await como(slug); const r = await pedir("PATCH", "/api/account", { onboarding: "concluido" }); igual(r.status, 200, `conta ${slug}`); return (await pedir("GET", "/api/account")).account.id; };
   const abrirHoje = async () => { await c.abrir(`${BASE}/#hoje`); await c.recarregar(); };
   // o 423 da conta parada (o 401 sem sessão e o 403 do treino na conta de administração) é esperado, e o 400 do e-mail trocado de propósito também: o navegador registra a resposta como erro de rede, e só ela sai da lista
-  const semEsperados = () => { for (let i = c.consola.length; i--;) if (/^4(01|03|23) \/|status of 4(01|03|23)|^400 \/api\/account\/people\/[^/]+\/pedido$/.test(c.consola[i].texto)) c.consola.splice(i, 1); };
+  const semEsperados = () => { for (let i = c.consola.length; i--;) if (/^4(01|03|23) \/|status of 4(01|03|23)|^400 \/api\/account\/people\/[^/]+\/pedido\/conferir$/.test(c.consola[i].texto)) c.consola.splice(i, 1); };
   let codigo = "", ana = "";
   await passo("#620 em carência: qualquer rota cai no aviso com a data, exportar e sair; desfazer devolve o app", async () => {
     ana = await nova("cenario-vazio-ana");
@@ -2410,8 +2410,14 @@ async function carenciaNaConta(c) {
     await c.clicar("Abrir um pedido"); ok(await c.esperar("!!document.querySelector('#pc-conta')", 5000), "o formulário não abriu");
     const escolher = (id, v) => c.ev(`(() => { const s = document.querySelector('${id}'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     ok(await c.esperar("document.activeElement?.id === 'pc-conta'", 3000), "o foco não foi ao primeiro campo");
-    await escolher("#pc-conta", ana); ok(await c.esperar("!!document.querySelector('#pc-acao')", 5000), `a conta não foi conferida: ${await corpo()}`);
-    await escolher("#pc-acao", "eliminar_conta"); await escrever(c, "#pc-email", "outra@dev.localhost"); await sleep(100);
+    await escolher("#pc-conta", ana); ok(await c.esperar("!!document.querySelector('#pc-email')", 5000), `sem o e-mail: ${await corpo()}`);
+    ok(await c.ev("!document.querySelector('#pc-acao')"), "o pedido apareceu antes de conferir a conta");
+    await escrever(c, "#pc-email", "outra@dev.localhost"); await sleep(100); await c.clicar("Conferir a conta");
+    ok(await c.esperar("document.body.innerText.includes('não confere com o cadastro')", 8000), `e-mail trocado passou: ${await corpo()}`);
+    ok(await c.ev("!document.querySelector('#pc-acao')"), "o e-mail trocado mostrou o que há na conta");
+    await escrever(c, "#pc-email", "cenario-vazio-ana@dev.localhost"); await sleep(100); await c.clicar("Conferir a conta");
+    ok(await c.esperar("document.activeElement?.id === 'pc-acao'", 5000), `a conta não foi conferida: ${await corpo()}`);
+    await escolher("#pc-acao", "eliminar_conta"); await sleep(100);
     await c.clicar("Ver o que vai acontecer");
     ok(await c.esperar("document.body.innerText.includes('só o e-mail não basta')", 3000), "andou sem a prova");
     await escolher("#pc-prova", "segundo_canal"); await sleep(100); await c.clicar("Ver o que vai acontecer");
@@ -2419,18 +2425,19 @@ async function carenciaNaConta(c) {
     await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     ok(await c.esperar("!document.querySelector('.pc-confirma') && document.activeElement?.id === 'pc-ver'", 3000), "Esc não fechou só a confirmação");
     ok(/^#conta\/pessoas/.test(await c.hash()), "Esc saiu da tela");
-    await c.clicar("Ver o que vai acontecer"); await c.clicar("Marcar para apagar");
-    ok(await c.esperar("document.body.innerText.includes('não confere com o cadastro')", 8000), `e-mail trocado passou: ${await corpo()}`);
-    ok(await c.ev("!document.querySelector('.pc-confirma')"), "a confirmação ficou aberta com o erro");
-    await escrever(c, "#pc-email", "cenario-vazio-ana@dev.localhost"); await sleep(100); await c.clicar("Ver o que vai acontecer");
-    ok(await c.esperar("!!document.querySelector('.pc-confirma')", 3000), "sem a confirmação");
+    await c.clicar("Ver o que vai acontecer"); ok(await c.esperar("!!document.querySelector('.pc-confirma')", 3000), "sem a confirmação");
     await c.clicar("Marcar para apagar");
     ok(await c.esperar("/Código do pedido: [0-9a-f]{32}/.test(document.querySelector('.pc-texto')?.innerText ?? '')", 8000), `sem a resposta pronta: ${await corpo()}`);
     await c.recarregar(); ok(await c.esperar("document.body.innerText.includes('Falta responder 1 pedido do contato')", 10000), `sem o destaque: ${await corpo()}`);
+    // sem a resposta marcada a pessoa vê o pedido, sem data
+    await como("cenario-vazio-ana"); await abrirHoje();
+    ok(await c.esperar("document.body.innerText.includes('Ainda não há data')", 10000), `a pessoa viu data antes da resposta: ${await corpo()}`);
+    await como("cenario-vazio-adm"); await c.abrir("about:blank"); await c.abrir(`${BASE}/#conta/pessoas`);
+    ok(await c.esperar("document.body.innerText.includes('Falta responder 1 pedido do contato')", 10000), `sem o destaque: ${await corpo()}`);
     await c.clicar("Ver a resposta pronta"); ok(await c.esperar("!!document.querySelector('.pc-responder')", 5000), "a resposta não abriu");
     await c.clicar("Já respondi"); ok(await c.esperar("!document.body.innerText.includes('Falta responder')", 8000), "marcar não tirou o destaque");
     await como("cenario-vazio-ana"); await abrirHoje();
-    ok(await c.esperar("document.body.innerText.includes('chegou pelo nosso contato')", 10000), `a pessoa não viu: ${await corpo()}`);
+    ok(await c.esperar("document.body.innerText.includes('chegou pelo nosso contato') && document.body.innerText.includes('Sua conta será apagada em')", 10000), `a pessoa não viu: ${await corpo()}`);
     await c.clicar("Desfazer a exclusão");
     ok(await c.esperar("document.body.innerText.includes('Exclusão desfeita')", 8000), `não desfez: ${await corpo()}`);
     semEsperados();

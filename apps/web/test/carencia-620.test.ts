@@ -146,6 +146,10 @@ test("a passkey deixou de existir no Face ID (401 entrar, sem sessão): vai entr
 test("pedido que chegou pelo contato: diz o dia e chama para desfazer se não foi a pessoa", async () => {
   await abrir({ pedidos: [pedido({ origem: "canal", recebidoEm: Date.UTC(2098, 11, 30, 3) })] });
   assert.match(T(), /chegou pelo nosso contato em 30\/12, em seu nome\. Não foi você\? Desfaça agora/);
+  // ainda sem resposta: nenhuma data é prometida, e desfazer segue ali
+  await abrir({ pedidos: [pedido({ origem: "canal", executarEm: null, semData: true })] });
+  assert.match(T(), /Pediram para apagar a sua conta/); assert.match(T(), /Ainda não há data\. A conta só sai 48 horas ou mais depois da nossa resposta/);
+  assert.doesNotMatch(T(), /será apagada em|prazo .* acabou|\d\d\/\d\d/); assert.ok(achar("Desfazer a exclusão"));
 });
 
 test("só o Google: com passkey, desfazer pede o Face ID; sem passkey, não há botão, e o código e o contato são o caminho", async () => {
@@ -163,6 +167,9 @@ test("só o Google e o pedido veio pelo contato: entrar de novo com ele; com a j
   await abrir({ desfazerCom: "google", pedidos: doCanal });
   assert.equal(achar("Entrar de novo com o Google")!.getAttribute("href"), "/auth/google/inicio?intencao=entrar");
   assert.ok(!achar("Desfazer a exclusão")); assert.match(T(), /em até 5 minutos/);
+  await abrir({ desfazerCom: "passkey", comGoogle: true, pedidos: doCanal });
+  assert.ok(achar("Desfazer a exclusão com Face ID")); assert.match(T(), /Sem a passkey\?/); assert.doesNotMatch(T(), /Google sozinho não desfaz/);
+  assert.equal(achar("Entrar de novo com o Google")!.getAttribute("href"), "/auth/google/inicio?intencao=entrar", "perdeu a passkey: o Google também serve");
   await abrir({ desfazerCom: "agora_google", pedidos: doCanal });
   responder = (x) => { if (x.m === "POST") { lista = { ...lista, desfazerCom: "google" }; return Response.json({ error: "confirme", code: "reauth" }, { status: 403 }); } return servidor(x); };
   pedidos.length = 0;
@@ -250,6 +257,7 @@ test("#pedido: o código vai só no corpo do POST, sem cookie, e não fica na UR
 test("#pedido: inexistente e expirado dão a mesma frase; código torto nem sai do aparelho; muitas tentativas avisam", async () => {
   assert.deepEqual(M.textoDoPedido({ estado: null, dia: null }), M.textoDoPedido({ estado: "expirado", dia: "2026-12-10" }));
   for (const estado of ["em_carencia", "cancelado", "executando", "executado", "falhou", "comprovado"]) assert.match(M.textoDoPedido({ estado, dia: "2026-12-10" })[0], /10\/12\/2026/);
+  assert.match(M.textoDoPedido({ estado: "em_carencia", dia: "2026-12-10" })[1], /pelo contato.*só sai 48 horas ou mais depois da nossa resposta/);
   montar(M.h(M.Pedido, {}));
   await mudar("pd-cod", "abc", "input"); pedidos.length = 0; await enviar();
   assert.match(T(), /32 caracteres/); assert.equal(pedidos.length, 0);
@@ -283,8 +291,8 @@ test("Pessoas: pedidos atrasados em destaque sem dizer de quem; o espelho só na
 
 const livre = { impede: { renovar_bloqueio: { code: "sem_bloqueio", erro: "esta conta não está bloqueada" } }, exclusaoEm: null, naoAntes: null };
 const hojeSP = (menos = 0) => new Date(Date.now() - menos * 86400e3 - 3 * 3600e3).toISOString().slice(0, 10);
-const comOpcoes = (op: object, outro: (x: Pedido) => Response | null = () => null) => (x: Pedido) => x.m === "GET" && x.p.endsWith("/pedido") ? Response.json(op) : outro(x);
-const escolher = async (id: string) => { await mudar("pc-conta", id); await ate(() => !!porId("pc-acao")); };
+const comOpcoes = (op: object, outro: (x: Pedido) => Response | null = () => null) => (x: Pedido) => x.p.endsWith("/pedido/conferir") ? Response.json(op) : outro(x);
+const escolher = async (id: string, email = "ana@exemplo.test") => { await mudar("pc-conta", id); await mudar("pc-email", email, "input"); await enviar(); await ate(() => !!porId("pc-acao")); };
 const alertas = () => raiz!.todos().filter((e) => e.getAttribute("role") === "alert").map(texto).join(" ");
 
 test("pedido pelo contato: sem o e-mail e sem prova não anda, a consequência com a data vem antes, e só o necessário é enviado", async () => {
@@ -293,9 +301,18 @@ test("pedido pelo contato: sem o e-mail e sem prova não anda, a consequência c
   montar(M.h(M.PedidoCanal, { pessoas: [pessoa(), pessoa({ id: "d1", nome: "Administração", role: "owner" })], onFeito: async () => { relidas++; } }));
   await ate(() => focado?.attrs.id === "pc-conta"); assert.equal(focado?.attrs.id, "pc-conta", "ao abrir, o foco vai ao primeiro campo");
   assert.doesNotMatch(texto(porId("pc-conta")), /Administração/); assert.match(texto(porId("pc-conta")), /último acesso/);
-  await escolher("u1"); await mudar("pc-acao", "eliminar_conta"); await enviar();
-  assert.match(alertas(), /Digite o e-mail do cadastro/);
-  await mudar("pc-email", "ana@exemplo.test", "input"); await enviar();
+  await mudar("pc-conta", "u1"); await enviar();
+  assert.match(alertas(), /Digite o e-mail do cadastro/); assert.deepEqual(pedidos, [], "só escolher a conta não consulta nada");
+  assert.ok(!porId("pc-acao") && !porId("pc-prova"));
+  responder = (x) => x.p.endsWith("/conferir") ? Response.json({ error: "o e-mail digitado não confere", code: "email_nao_confere", msg_humana: true }, { status: 400 }) : null;
+  await mudar("pc-email", "outra@exemplo.test", "input"); await enviar(); await ate(() => /não confere/.test(alertas()));
+  assert.match(alertas(), /não confere/); assert.ok(!porId("pc-acao"), "sem conferir, nada da conta aparece"); await ate(() => focado?.getAttribute("role") === "alert"); assert.equal(focado?.getAttribute("role"), "alert");
+  responder = comOpcoes(livre); pedidos.length = 0;
+  await escolher("u1"); await ate(() => focado?.attrs.id === "pc-acao"); assert.equal(focado?.attrs.id, "pc-acao", "conferida, o foco vai ao pedido");
+  assert.deepEqual(pedidos.map((x) => [x.m, x.p, x.body]), [["POST", "/api/account/people/u1/pedido/conferir", { email: "ana@exemplo.test" }]], "o e-mail vai no corpo, não no endereço");
+  await mudar("pc-email", "ana2@exemplo.test", "input"); assert.ok(!porId("pc-acao"), "mudou o e-mail: confere de novo");
+  await escolher("u1"); pedidos.length = 0;
+  await mudar("pc-acao", "eliminar_conta"); await enviar();
   assert.match(alertas(), /só o e-mail não basta/); assert.ok(!achar("Marcar para apagar"));
   await mudar("pc-prova", "segundo_canal");
   for (const [d, frase] of [["2099-01-01", /não pode ser no futuro/], [hojeSP(20), /mais de 15 dias/]] as const) { await mudar("pc-dia", d, "input"); await enviar(); assert.match(alertas(), frase); }
@@ -308,23 +325,24 @@ test("pedido pelo contato: sem o e-mail e sem prova não anda, a consequência c
   assert.ok(!achar("Marcar para apagar"), "Esc fecha a confirmação"); assert.equal(parou, 1, "e só ela"); assert.ok(porId("pc-acao"));
   await mudar("pc-dia", hojeSP(14), "input"); await enviar();
   assert.match(T(), /passa dos 15 dias do pedido/); assert.match(T(), /Explique o atraso na resposta/);
-  assert.deepEqual(pedidos.map((x) => x.m), ["GET"], "nada é escrito antes de confirmar");
+  assert.deepEqual(pedidos, [], "nada é escrito antes de confirmar");
   assert.equal(raiz!.todos().filter((e) => e.localName === "textarea" || e.attrs.type === "file" || e.attrs.type === "text").length, 0, "não há onde escrever sobre a pessoa nem anexar");
-  responder = comOpcoes(livre, (x) => x.p.endsWith("/pedido") ? Response.json({ ok: true, executarEm: ATE, codigo: "cd".repeat(16) }, { status: 201 }) : null);
-  await tocar("Marcar para apagar"); await ate(() => /será apagada em/.test(T()));
+  responder = comOpcoes(livre, (x) => x.p.endsWith("/pedido") ? Response.json({ ok: true, naoAntes: ATE, codigo: "cd".repeat(16) }, { status: 201 }) : null);
+  await tocar("Marcar para apagar"); await ate(() => /está parada/.test(T()));
+  assert.match(T(), /Falta responder: ela sai 48 horas ou mais depois, nunca antes de 08\/01 às 12:00/);
   assert.deepEqual(pedidos.filter((x) => x.m === "POST").map((x) => [x.p, x.body]), [["/api/account/people/u1/pedido", { tipo: "eliminar_conta", prova: "segundo_canal", email: "ana@exemplo.test", recebidoEm: hojeSP(14) }]]);
   assert.equal(relidas, 1); assert.ok(!porId("pc-email"), "o e-mail digitado não fica na tela");
 });
 
 test("ao escolher a conta já aparece o que impede; num 409 a confirmação dá lugar ao erro", async () => {
-  const espera = "Esta conta já teve uma exclusão desfeita: outra só a partir de 20/01 às 10:00, ou com outra prova. Sem acesso? Use Resetar acesso: a pessoa entra e pede no app.";
-  responder = comOpcoes({ ...livre, impede: { ...livre.impede, eliminar_conta: { code: "canal_em_espera", erro: espera, provas: ["segundo_canal"] } } });
+  const espera = "A pessoa desfez uma exclusão desta conta: outra pelo contato só a partir de 20/01 às 10:00. Sem acesso? Use Resetar acesso: a pessoa entra e pede no app.";
+  responder = comOpcoes({ ...livre, impede: { ...livre.impede, eliminar_conta: { code: "canal_em_espera", erro: espera } } });
   montar(M.h(M.PedidoCanal, { pessoas: [pessoa(), pessoa({ id: "u2", nome: " ANA " }), pessoa({ id: "u3", nome: "Bia" })], onFeito: async () => {} }));
   await escolher("u1");
-  assert.match(T(), /outra só a partir de 20\/01/); assert.match(T(), /Há 2 contas com o nome Ana/); assert.ok(!achar("Marcar para apagar"));
-  await mudar("pc-acao", "eliminar_conta"); await mudar("pc-email", "ana@exemplo.test", "input"); await mudar("pc-prova", "segundo_canal"); await enviar();
-  assert.match(alertas(), /Esta prova já foi usada/); assert.ok(!achar("Marcar para apagar"));
-  await mudar("pc-prova", "representante_legal"); await enviar(); assert.ok(achar("Marcar para apagar"));
+  assert.match(T(), /outra pelo contato só a partir de 20\/01/); assert.match(T(), /Há 2 contas com o nome Ana/); assert.ok(!achar("Marcar para apagar"));
+  assert.doesNotMatch(texto(porId("pc-acao")), /Apagar a conta/, "nem com outra prova");
+  responder = comOpcoes(livre); await escolher("u1");
+  await mudar("pc-acao", "eliminar_conta"); await mudar("pc-prova", "representante_legal"); await enviar(); assert.ok(achar("Marcar para apagar"));
   responder = comOpcoes({ impede: { eliminar_conta: { code: "pedido_em_andamento", erro: "esta conta já tem uma exclusão marcada para 08/01 às 12:00: a data não muda" } }, exclusaoEm: ATE, naoAntes: null },
     (x) => x.p.endsWith("/pedido") ? Response.json({ error: "esta conta já tem uma exclusão marcada", code: "pedido_em_andamento", msg_humana: true }, { status: 409 }) : null);
   await tocar("Marcar para apagar"); await ate(() => /já tem uma exclusão marcada/.test(alertas()));
@@ -344,7 +362,7 @@ test("falta responder: a resposta pronta com data, código e como desfazer, em d
   await tocar("Ver a resposta pronta"); await ate(() => !!raiz!.porClasse("pc-texto").length);
   const t = texto(raiz!.porClasse("pc-texto")[0]!);
   for (const x of ["cd".repeat(16), "08/01 às 12:00", "Desfazer a exclusão", "representante com procuração", "30/12/2098"]) assert.ok(t.includes(x), x);
-  assert.match(T(), /e-mail do cadastro, mesmo que outra pessoa tenha pedido/);
+  assert.match(T(), /e-mail do cadastro, mesmo que outra pessoa tenha pedido/); assert.match(T(), /sem isso a conta não é apagada/); assert.match(T(), /só é apagada 48 horas ou mais depois de você marcar/);
   await tocar("Já respondi"); await ate(() => !/Falta responder/.test(T()));
   assert.deepEqual(pedidos.filter((x) => x.m === "POST").map((x) => [x.p, x.body]), [["/api/account/people/u1/pedido/respondido", { assunto: "exclusao" }]]);
   assert.doesNotMatch(T(), /Falta responder/);
@@ -352,8 +370,8 @@ test("falta responder: a resposta pronta com data, código e como desfazer, em d
 
 test("pedido pelo contato: a data mostrada é a do servidor (48 h no mínimo, nunca antes da desfeita) e cada conta só oferece o que cabe", () => {
   const agora = Date.UTC(2026, 11, 20, 15), p = pessoa(), T = (...a: any[]) => M.consequencia(...a)?.texto ?? null;
-  assert.match(T(p, "eliminar_conta", "2026-12-06", agora, livre), /Em 22\/12 às 12:00 /);
-  assert.match(T(p, "eliminar_conta", "2026-12-06", agora, { ...livre, naoAntes: agora + 5 * 86400e3 }), /Em 25\/12 às 12:00 /);
+  assert.match(T(p, "eliminar_conta", "2026-12-06", agora, livre), /48 horas ou mais depois de você marcar “Já respondi”, e nunca antes de 22\/12 às 12:00\./);
+  assert.match(T(p, "eliminar_conta", "2026-12-06", agora, { ...livre, naoAntes: agora + 5 * 86400e3 }), /nunca antes de 25\/12 às 12:00\./);
   assert.match(T(p, "bloquear_conta", "", agora, livre), /até 19\/01/);
   for (const d of ["2026-12-21", "2026-01-02"]) assert.equal(T(p, "eliminar_conta", d, agora, livre), null);
   assert.equal(T(pessoa({ createdAt: agora }), "eliminar_conta", "2026-12-19", agora, livre), null, "antes de a conta existir");
