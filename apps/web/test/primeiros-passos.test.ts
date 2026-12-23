@@ -37,6 +37,8 @@ before(async () => {
       contents: `export { default as PrimeirosPassos, PASSOS, mensagemErro, idadePendente } from "./src/screens/primeiros-passos/index.tsx";
         export { default as Mais } from "./src/screens/mais/index.tsx";
         export { BotaoMais } from "./src/lib/pilula/index.tsx";
+        export { default as Perfil } from "./src/screens/perfil/index.tsx";
+        export { salvarLugar } from "./src/lib/lugares/index.ts";
         export { acessoMaisNoTopo } from "./src/nav.ts";
         export { S, C, rascunhoPP, loadServer, perfilSync } from "./src/lib/store/index.ts";
         export { patchPerfilConfirmado } from "./src/lib/api/perfil.ts";
@@ -290,6 +292,52 @@ test("#653 desmarcar o último músculo não sai do passo; rascunho retomado em 
   M.render(null, raiz); nav.loc.hash = "#primeiros-passos"; raiz = document.createElement("div") as unknown as No;
   M.render(M.h(M.PrimeirosPassos, { route: { screen: "primeiros-passos", parts: [], query: {} } }), raiz);
   assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.experiencia.title);
+});
+
+test("#653 barreira e acompanhar desmarcam para 'sem resposta' e o PATCH apaga; só 'Só o treino' grava []", async () => {
+  contaNova(); abrir("barreira"); await tick();
+  await clicar("Falta de tempo", corpo()); await clicar("Falta de tempo", corpo());
+  assert.equal(M.S.profile.barreira, null);
+  assert.deepEqual(marcados(), []);
+  await clicar("Continuar"); await tick();
+  assert.equal(patches().at(-1)?.barreira, null);
+  abrir("acompanhar"); await tick();
+  await clicar("Comida", corpo()); await clicar("Comida", corpo());
+  assert.equal(M.S.profile.acompanhar, null);
+  assert.deepEqual(marcados(), []);
+  await clicar("Só o treino por enquanto", corpo()); assert.deepEqual(M.S.profile.acompanhar, []);
+  await clicar("Só o treino por enquanto", corpo()); assert.equal(M.S.profile.acompanhar, null);
+  await clicar("Continuar"); await tick();
+  assert.equal(patches().at(-1)?.acompanhar, null);
+});
+
+test("#653 Continuar numa tela fora do caminho leva a dores, não ao resumo", async () => {
+  for (const [passo, botaoNm] of [["casa", "Continuar"], ["comida", "Continuar"], ["12", "Continuar"], ["iaacesso", "Continuar"]]) {
+    contaNova();
+    Object.assign(M.S.profile.goal, M.C.goalDefaults("forca"));
+    Object.assign(M.S.profile, { level: 1, daysUsual: ["seg"], daysTarget: 1, minutes: 45, places: ["casa"] });
+    abrir(passo); await tick();
+    if (passo === "12") await esperarRota("#primeiros-passos/casa"); // o número antigo vira o id antes do toque
+    await clicar(botaoNm); await esperarRota("#primeiros-passos/dores");
+    assert.equal(nav.loc.hash, "#primeiros-passos/dores", passo);
+  }
+});
+
+test("#653 Perfil de treino mostra as duas respostas e leva às telas", async () => {
+  contaNova(); M.S.onboarding = "concluido"; Object.assign(M.S.profile, { barreira: "enjoo", acompanhar: ["comida", "sono"] });
+  if (raiz) M.render(null, raiz);
+  raiz = document.createElement("div") as unknown as No;
+  M.render(M.h(M.Perfil, { route: { screen: "perfil", parts: [], query: {} } }), raiz);
+  const link = (h: string) => raiz.todos().find((e) => e.getAttribute("href") === h)!;
+  assert.match(texto(link("#primeiros-passos/barreira")), /Enjoar do treino/);
+  assert.match(texto(link("#primeiros-passos/acompanhar")), /Comida, sono/);
+});
+
+test("#653 salvar a Casa sem marcar nada grava 'nada' no perfil", async () => {
+  contaNova(); M.S.onboarding = "concluido";
+  await M.salvarLugar(null, { name: "Casa", kind: "casa", equipment: [], busyHours: [], weekdays: [] });
+  assert.deepEqual(M.S.profile.equipamentos, []);
+  assert.deepEqual(patches().at(-1), { equipamentos: [] });
 });
 
 test("#653 'Não uso IA' não liga o teste grátis sozinho; quem já tinha salvo mantém", async () => {

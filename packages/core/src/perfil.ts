@@ -273,6 +273,8 @@ export function applyProfilePatch(base: Partial<ProfileData> | Record<string, an
   const v = validateProfilePatch(patch, ctx);
   if (!v.ok) return { ok: false, errors: v.errors, campos: v.campos };
   const p = merge(base as Record<string, any>, v.value);
+  // #653 só estes dois: desmarcar apaga. Nos outros campos, null segue sendo "não respondido" (ignorado).
+  for (const k of ["barreira", "acompanhar"]) if ((patch as Record<string, unknown>)[k] === null) delete p[k];
   const hasSubs = own(v.value, "subPriorities"), hasPri = own(v.value, "priorities");
   if (hasSubs && !hasPri) p.priorities = prioritiesFromSubs(p.subPriorities);
   else if (hasPri && !hasSubs) p.subPriorities = p.subPriorities
@@ -408,8 +410,9 @@ export function patchDoPasso(passo: string, perfil: Partial<PerfilApp> | Record<
     case "casa": return Array.isArray(p.equipamentos) ? { equipamentos: [...new Set(p.equipamentos.filter((x: unknown) => typeof x === "string" && EQUIPAMENTOS_CASA.includes(x)))] } : {};
     case "corpo": return so(p, ["sex", "age", "heightCm", "weightKg"]);
     case "comovoce": return so(p, ["bodyType"]);
-    case "barreira": return so(p, ["barreira"]);
-    case "acompanhar": return Array.isArray(p.acompanhar) ? { acompanhar: [...p.acompanhar] } : {}; // [] = só o treino
+    // #653 null = a pessoa desmarcou: vai no PATCH para apagar (undefined = nunca respondeu)
+    case "barreira": return p.barreira === null ? { barreira: null } : so(p, ["barreira"]);
+    case "acompanhar": return p.acompanhar === null ? { acompanhar: null } : Array.isArray(p.acompanhar) ? { acompanhar: [...p.acompanhar] } : {}; // [] = só o treino
     case "comida": { const m = isObj(p.diet) ? p.diet.mode : null; return temValor(m) ? { diet: { mode: m } } : {}; }
     // #133 as 2 telas de IA salvam o perfil de IA inteiro (é pequeno e substitui no merge)
     case "ia": case "iaacesso": return isObj(p.ia) ? { ia: structuredClone(p.ia) } : {};

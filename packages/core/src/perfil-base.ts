@@ -40,8 +40,8 @@ export type ProfileData = typeof DEFAULT_PROFILE & { treinoAtual?: TreinoAtual; 
   /** #140 Sua IA → Avançado: modelo e esforço por tipo de pedido (opcional; vazio = o padrão de cada chave) */ iaPedidos?: PrefsPedidoIa;
   /** #185 Checklist dos guias de configuração */ iaGuia?: GuiasIa;
   /** #139 o que a pessoa tem sem academia (IDs do catálogo); [] = só peso corporal. Só vale com 0 academias. */ equipamentos?: string[];
-  /** #653 o que mais atrapalha o treino (opcional) */ barreira?: Barreira;
-  /** #653 o que mais cuidar além do treino (opcional); [] = só o treino */ acompanhar?: Acompanhar[];
+  /** #653 o que mais atrapalha o treino (opcional) */ barreira?: Barreira | null;
+  /** #653 o que mais cuidar além do treino (opcional); [] = só o treino */ acompanhar?: Acompanhar[] | null;
   /** #105 sinais de saúde (opcional): só avisos que encaminham a um profissional; dado de saúde, nunca em log */ saude?: AvisoSaude[] };
 
 /** Idade mínima para usar o Ciclo (#204): a mesma da caixa "Tenho 18 anos ou mais" do cadastro e do nascimento.
