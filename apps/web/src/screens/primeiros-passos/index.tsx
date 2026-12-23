@@ -136,11 +136,11 @@ const Salvo = () => perfilSync.abertos?.length ? <Pendentes /> : <p class="small
 type PropsTela = { tentou: boolean; ir: (id: string) => void };
 
 // ---------- abertura ----------
-const ABERTURA: [string, string][] = [["target", "Seu objetivo e há quanto tempo você treina"], ["cal", "Onde e em quais dias você treina"], ["spark", "Se você já usa alguma IA"], ["body", "Músculos, dores e dados básicos"]];
+const ABERTURA: [string, string][] = [["target", "Seu objetivo, o que atrapalha e há quanto tempo você treina"], ["cal", "Onde e em quais dias você treina"], ["spark", "Se você usa IA e o que mais quer cuidar"], ["body", "Músculos, dores e dados básicos"]];
 function Abertura() {
   const total = C.caminhoPP(S.profile, ctxPP()).length;
   return <><ul class="pp-dicas">{ABERTURA.map(([i, t]) => <li key={i}><Icon id={i} /><span>{t}</span></li>)}</ul>
-    <Dica estado="info" cls="pp-dica">Cerca de 2 minutos · {Math.max(1, total - 2)} perguntas curtas. O rascunho fica salvo neste aparelho e na sua conta a cada toque.</Dica></>;
+    <Dica estado="info" cls="pp-dica">Cerca de 3 minutos · {Math.max(1, total - 2)} perguntas curtas. O rascunho fica salvo neste aparelho e na sua conta a cada toque.</Dica></>;
 }
 
 // ---------- objetivo ----------
@@ -163,6 +163,18 @@ function Objetivo() {
     {info && <p class="pp-muda" aria-live="polite"><b>O que muda:</b> {info.muda}</p>}</>;
 }
 
+// ---------- #653 as duas perguntas gerais (opcionais, um toque) ----------
+const Barreira = () => <GrupoEscolha rotulo="O que mais atrapalha">{(Object.entries(C.BARREIRAS) as [C.Barreira, string][]).map(([v, nm]) =>
+  <Escolha key={v} on={S.profile.barreira === v} titulo={nm} onClick={() => { S.profile.barreira = v; mudou("barreira"); }} />)}</GrupoEscolha>;
+function Acompanhar() {
+  const v = S.profile.acompanhar;
+  const marcar = (lista: C.Acompanhar[]) => { S.profile.acompanhar = (Object.keys(C.ACOMPANHAR) as C.Acompanhar[]).filter((x) => lista.includes(x)); mudou("acompanhar"); };
+  return <GrupoEscolha tipo="checkbox" rotulo="O que você quer cuidar (pode marcar várias)">{(Object.entries(C.ACOMPANHAR) as [C.Acompanhar, string][]).map(([k, nm]) => {
+      const on = !!v?.includes(k);
+      return <Escolha key={k} tipo="checkbox" on={on} titulo={nm} onClick={() => marcar(on ? v!.filter((x) => x !== k) : [...(v ?? []), k])} />;
+    })}<Escolha tipo="checkbox" on={!!v && !v.length} titulo="Só o treino por enquanto" onClick={() => marcar([])} /></GrupoEscolha>;
+}
+
 // ---------- músculos ----------
 /** Sugestão do objetivo: chips tracejados (não marcados) e "Usar a sugestão". */
 function Sugestao() {
@@ -175,10 +187,10 @@ function Sugestao() {
 }
 const Prioridades = () => <><Sugestao /><SeletorGrupos onChange={() => mudou("musculos")} /></>;
 
-// ---------- onde e casa ----------
-const LUGARES: [C.PlaceChoice, string, string, string][] = [["academia", "Academia", "máquinas, polias e halteres", "gym"], ["casa", "Casa", "halteres, elástico e barra fixa", "home"]];
+// ---------- onde (e casa, que saiu do caminho e abre no próprio link) ----------
+const LUGARES: [C.PlaceChoice, string, string, string][] = [["academia", "Academia", "máquinas, polias e halteres", "gym"], ["casa", "Casa", "peso do corpo ou o que você tiver", "home"]];
 /** Conta nova: a resposta vira o(s) lugar(es). A academia sai com os aparelhos mais comuns (ajusta depois em Academias); a Casa,
- *  só com o que a pessoa marcou no passo "O que você tem em casa" (nada marcado = peso do corpo). */
+ *  só com o que a pessoa informou de equipamento (sem nada = peso do corpo; depois ela ajusta em Academias). */
 function aplicarLugares(places: readonly string[]) {
   const acad = places.includes("academia"), casa = places.includes("casa");
   const mk = (id: string, name: string, kind: C.PlaceKind, equipment: readonly string[]) => ({ id, name, kind, equipment: [...equipment], busyHours: [] as string[] });
@@ -198,7 +210,6 @@ function Onde() {
   };
   return <><GrupoEscolha tipo="checkbox" rotulo="Onde você treina (pode marcar os dois)">{LUGARES.map(([k, nm, d, ic]) =>
       <Escolha key={k} tipo="checkbox" icone={ic} on={places.includes(k)} titulo={nm} sub={d} onClick={() => toggle(k)} />)}</GrupoEscolha>
-    {places.length > 0 && <p class="pp-muda" aria-live="polite">{places.includes("casa") ? "Marcou Casa: mais adiante a gente pergunta o que você tem lá." : "Sem Casa marcada, a pergunta sobre equipamentos sai do caminho."}</p>}
     {!novaConta() && S.gyms.length > 0 && <p class="small sub pp-muda">Seus lugares ficam como estão ({S.gyms.map((x) => x.name).join(", ")}). Para mexer nos aparelhos, use <a class="link44 tx" href="#academias">Academias</a>.</p>}</>;
 }
 function Casa() {
@@ -363,17 +374,11 @@ function Faltando({ itens }: { itens: C.Falta[] }) {
     <p class="small"><b>Para gerar a semana, falta responder:</b></p>
     <ul class="pp-falta-l">{itens.map((f) => <li key={f.rotulo}>{f.passo ? <a class="link44" href={href("primeiros-passos", [f.passo])}>{f.rotulo}</a> : f.rotulo}</li>)}</ul></div></div>;
 }
-/** O passo que cada linha do eco reabre (o eco é texto fixo do core, na ordem objetivo, rotina, dor, peso do corpo). */
-function passoDoEco(e: C.EcoPP, caminho: readonly string[]): string {
-  if (e.faz.includes("Mapa de dores")) return "dores";
-  if (e.faz.includes("peso do corpo")) return caminho.includes("casa") ? "casa" : "onde";
-  return /^\d/.test(e.disse) ? "rotina" : "objetivo";
-}
 function Resumo({ ir }: PropsTela) {
   garantirLugares();
-  const plan = computePlan(true), eco = C.ecoRespostas(S.profile, S.pains), cam = C.caminhoPP(S.profile, ctxPP());
-  return <>{eco.length > 0 && <Cartao tag="section" cls="pp-eco" aria-label="O que você disse e o que o treino faz"><p class="kicker">Você disse, o treino faz</p>
-      <div class="linhas">{eco.map((e) => <Linha key={e.disse} titulo={e.disse} sub={`→ ${e.faz}`} onClick={() => ir(passoDoEco(e, cam))} />)}</div></Cartao>}
+  const plan = computePlan(true), eco = C.ecoRespostas(S.profile, S.pains);
+  return <>{eco.length > 0 && <Cartao tag="section" cls="pp-eco" aria-label="O que você disse e o que o app faz"><p class="kicker">Você disse, o app faz</p>
+      <div class="linhas">{eco.map((e) => <Linha key={e.passo} titulo={e.disse} sub={`→ ${e.faz}`} onClick={() => ir(e.passo)} />)}</div></Cartao>}
     <Cartao tag="section" cls="pp-previa" aria-label="Primeiro treino"><p class="kicker">Primeiro treino · prévia</p><h2>{plan.name}</h2>
       <p class="small sub num">{plan.items.length} exercícios · {plan.setsTotal} séries · cerca de {plan.estMinutes} min</p>
       <ul class="pp-prev">{plan.items.slice(0, 4).map((i) => <li key={i.exerciseId}><span>{i.nm}</span><span class="sub num">{i.sets} × {i.reps.join("–")}</span></li>)}</ul>
@@ -387,6 +392,8 @@ interface Passo { nome: string; Tela: (p: PropsTela) => any }
 export const PASSOS: Record<C.IdPassoPP, Passo> = {
   abertura: { nome: "Boas-vindas", Tela: Abertura },
   objetivo: { nome: "Objetivo", Tela: Objetivo },
+  barreira: { nome: "O que atrapalha", Tela: Barreira },
+  acompanhar: { nome: "Além do treino", Tela: Acompanhar },
   musculos: { nome: "Músculos", Tela: Prioridades },
   onde: { nome: "Onde treina", Tela: Onde },
   casa: { nome: "O que tem em casa", Tela: Casa },
@@ -443,7 +450,7 @@ async function pular(passo: string, setBusy: (b: boolean) => void) {
 /** No computador: o caminho de agora, com estado (feito, agora, falta) em ícone e palavra; o que já passou reabre com um toque. */
 function Caminho({ id, caminho, n, ir }: { id: string; caminho: readonly C.IdPassoPP[]; n: number; ir: (id: string) => void }) {
   const i = caminho.indexOf(id as C.IdPassoPP);
-  const fora = [!caminho.includes("musculos") && "Músculos (o objetivo não pede)", !caminho.includes("casa") && "O que tem em casa (sem Casa marcada)"].filter(Boolean);
+  const fora = [!caminho.includes("musculos") && "Músculos (o objetivo não pede)"].filter(Boolean);
   return <aside class="pp-lado" aria-label="Seu caminho no Perfil de treino">
     <p class="kicker">Perfil de treino · <span class="num">{n} de {caminho.length}</span></p>
     <p class="pp-lado-t">Seu treino sai das suas respostas.</p>

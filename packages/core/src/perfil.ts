@@ -25,7 +25,7 @@ export { OPCIONAIS_PERFIL, manterOpcionais } from "./perfil-opcionais.ts";
 // #643 o que o app precisa ao abrir (padrões, "desatualizado", o que falta, perfil para calcular) mora em perfil-base.ts;
 // a validação daqui fica fora do JS inicial.
 export * from "./perfil-base.ts";
-import { DEFAULT_PROFILE, DIET_MODES, GOAL_IDS, IDADE_MINIMA, faltaParaGerar, planFingerprint } from "./perfil-base.ts";
+import { ACOMPANHAR, BARREIRAS, respostasGerais, DEFAULT_PROFILE, DIET_MODES, GOAL_IDS, IDADE_MINIMA, faltaParaGerar, planFingerprint } from "./perfil-base.ts";
 import type { Falta, PassoPP, PerfilApp, ProfileData } from "./perfil-base.ts";
 export const PLACES = ["academia", "casa"] as const;
 export type PlaceChoice = (typeof PLACES)[number];
@@ -194,6 +194,8 @@ const SCHEMA: Record<string, Rule> = {
   saude: list(oneOf(AVISOS_SAUDE), AVISOS_SAUDE.length),
   // #139 o que a pessoa tem sem academia (opcional; nunca entra no faltaParaGerar); lista vazia = só peso corporal
   equipamentos: list(doCatalogo(EQUIPMENT_BY_ID, "aparelho"), MAX_EQUIPAMENTOS),
+  // #653 as duas perguntas gerais dos Primeiros passos (opcionais; nunca entram no faltaParaGerar nem mudam o treino)
+  barreira: oneOf(Object.keys(BARREIRAS)), acompanhar: list(oneOf(Object.keys(ACOMPANHAR)), Object.keys(ACOMPANHAR).length),
   treinoAtual: (v, p, err, ctx) => { const r = validarTreinoAtual(v, p, ctx?.personalizados); if (!r.ok) { r.errors.forEach(err); return undefined; } return r.value; },
   // #82 "Manter minha divisão" / "Ajustar": vale só para a divisão (assinatura dos grupos) em que foi escolhido
   divisaoEscolha: (v, p, err) => {
@@ -235,6 +237,7 @@ export const PERFIL_ROTULO: Record<string, string> = {
   reviewTime: "horário da revisão", tiers: "modelos do Chat", places: "academia, casa ou os dois", meta: "dados do perfil",
   treinoAtual: "meu treino atual", divisaoEscolha: "manter ou ajustar a divisão", ia: "sua IA", iaPedidos: "modelo e esforço por pedido", saude: "saúde",
   equipamentos: "equipamentos", iaGuia: "guia da sua IA",
+  barreira: "o que atrapalha o treino", acompanhar: "o que mais você quer cuidar",
 };
 const juntar = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
 const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -298,7 +301,10 @@ export function contextSummary(profile: Partial<ProfileData> | Record<string, an
   const rotina = `${p.daysTarget} dias/semana (${(p.daysUsual ?? []).join(", ")}), ${p.minutes} min, semana começa na ${p.weekStart}, ${p.flexWeek ? "semana flexível" : "dias fixos"}`;
   // #570 "n" (prefere não dizer): o sexo não vai para o resumo da IA
   const corpo = `${p.sex === "n" ? "" : `${p.sex === "f" ? "mulher" : "homem"}, `}${p.age} anos, ${p.heightCm} cm, ${p.weightKg} kg, ${BODIES[p.bodyType] ?? p.bodyType}`;
-  const texto = `Objetivo: ${p.goal?.statement ?? ""}. Prioridades (em ordem): ${prioridades.join(" › ") || "nenhuma"}. Nível: ${LEVELS[p.level] ?? ""}. Rotina: ${rotina}. Corpo: ${corpo}. Comida: registro ${p.diet?.mode ?? "leve"}. Claude: autonomia ${p.autonomy}, tom ${p.tone}.`;
+  const respostas = respostasGerais(p);
+  const extra = (respostas.atrapalha ? ` Atrapalha o treino: ${respostas.atrapalha}.` : "")
+    + (respostas.cuidar ? (respostas.cuidar.length ? ` Quer cuidar também de: ${respostas.cuidar.join(", ")}.` : " Quer cuidar só do treino.") : "");
+  const texto = `Objetivo: ${p.goal?.statement ?? ""}. Prioridades (em ordem): ${prioridades.join(" › ") || "nenhuma"}. Nível: ${LEVELS[p.level] ?? ""}. Rotina: ${rotina}. Corpo: ${corpo}. Comida: registro ${p.diet?.mode ?? "leve"}. Claude: autonomia ${p.autonomy}, tom ${p.tone}.${extra}`;
   return { versao, preenchidoPor: p.meta?.filledBy ?? "app", confirmado: p.meta?.confirmed ?? true, texto };
 }
 
@@ -402,6 +408,8 @@ export function patchDoPasso(passo: string, perfil: Partial<PerfilApp> | Record<
     case "casa": return Array.isArray(p.equipamentos) ? { equipamentos: [...new Set(p.equipamentos.filter((x: unknown) => typeof x === "string" && EQUIPAMENTOS_CASA.includes(x)))] } : {};
     case "corpo": return so(p, ["sex", "age", "heightCm", "weightKg"]);
     case "comovoce": return so(p, ["bodyType"]);
+    case "barreira": return so(p, ["barreira"]);
+    case "acompanhar": return Array.isArray(p.acompanhar) ? { acompanhar: [...p.acompanhar] } : {}; // [] = só o treino
     case "comida": { const m = isObj(p.diet) ? p.diet.mode : null; return temValor(m) ? { diet: { mode: m } } : {}; }
     // #133 as 2 telas de IA salvam o perfil de IA inteiro (é pequeno e substitui no merge)
     case "ia": case "iaacesso": return isObj(p.ia) ? { ia: structuredClone(p.ia) } : {};
@@ -411,7 +419,7 @@ export function patchDoPasso(passo: string, perfil: Partial<PerfilApp> | Record<
 
 const PASSO_DO_CAMPO: Record<string, PassoPP> = {
   goal: "objetivo", subPriorities: "musculos", priorities: "musculos", level: "experiencia", daysUsual: "rotina", daysTarget: "rotina", minutes: "rotina",
-  places: "onde", sex: "corpo", age: "corpo", heightCm: "corpo", weightKg: "corpo", bodyType: "comovoce", diet: "comida",
+  places: "onde", sex: "corpo", age: "corpo", heightCm: "corpo", weightKg: "corpo", bodyType: "comovoce", diet: "comida", barreira: "barreira", acompanhar: "acompanhar",
 };
 /** Validação completa, só ao "Gerar semana": o que falta + o que foi respondido fora da regra, tudo como lista legível. */
 export function validarParaGerar(perfil: Partial<PerfilApp> | Record<string, any>): { ok: boolean; faltando: Falta[] } {

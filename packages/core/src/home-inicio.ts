@@ -44,7 +44,7 @@ export function cartaoCompletePerfil(i: { falta: number; adiadoEm: string | null
 // ---------- #482 Seus próximos passos ----------
 /** Os aparelhos com que a academia dos Primeiros passos nasce (a pessoa ajusta depois em Academias). */
 export const EQUIP_ACADEMIA_PADRAO: readonly string[] = EQUIPMENT.map((e) => e.id).filter((e) => !["hack", "kettle", "scott", "roscamaq", "tricmaq", "pantsent"].includes(e));
-export type PassoId = "ia" | "aparelhos" | "comida" | "perfil";
+export type PassoId = "ia" | "casa" | "aparelhos" | "comida" | "perfil";
 /** `href` leva à tela; sem `href`, `acao` diz o que o app abre ali mesmo (a folha das 3 opções da comida). */
 export interface ProximoPasso { id: PassoId; icone: string; titulo: string; texto: string; cta: string; href: string | null; acao?: "folha-comida" }
 export interface ProximosPassosCtx {
@@ -56,22 +56,34 @@ export interface ProximosPassosCtx {
 const MAX_PASSOS = 3;
 const mesmoConjunto = (a: readonly string[], b: readonly string[]) => a.length === b.length && b.every((x) => a.includes(x));
 const iaVazia = (ia: unknown) => { const o = ia as { usa?: unknown[]; principal?: unknown } | null | undefined; return !o || typeof o !== "object" || (!(o.usa?.length) && !o.principal); };
+/** #653 "Não uso IA" é resposta: só quem não disse nada (ou quer testar) vê o convite. */
+const semIa = (ia: unknown) => { const o = ia as { usa?: unknown[]; testarGratis?: unknown } | null | undefined; return Array.isArray(o?.usa) && !o.usa.length && o.testarGratis === false; };
+/** #653 Marcou Casa e não disse o que tem lá: nem na academia Casa, nem no perfil. Leva à tela onde a resposta muda o treino. */
+function pedirCasa(p: Record<string, any>, gyms: ProximosPassosCtx["gyms"]): string | null {
+  const casas = gyms.filter((g) => g.kind === "casa");
+  if (!Array.isArray(p.places) || !p.places.includes("casa") || Array.isArray(p.equipamentos) || casas.some((g) => g.equipment.length)) return null;
+  return casas[0] ? `#academias/${casas[0].id}` : gyms.length ? "#academias/novo" : "#perfil/onde";
+}
 const modoVazio = (d: unknown) => { const m = (d as { mode?: unknown } | null | undefined)?.mode; return m == null || m === ""; };
 /** Academia que nasceu do padrão dos Primeiros passos e ninguém tocou: mesmo id, nome e aparelhos de lá. */
 const academiaDoPadrao = (g: ProximosPassosCtx["gyms"][number]) => g.id === "acad1" && g.name === "Academia 1" && g.kind !== "casa" && mesmoConjunto(g.equipment, EQUIP_ACADEMIA_PADRAO);
 
-/** O que ainda falta depois do 1º valor: até 3 itens, em ordem fixa (IA, aparelhos, comida, Perfil de treino); cada um só enquanto falta a
- *  resposta. "Lembrar depois" esconde a lista por `PERFIL_ADIA_DIAS`. Nada que a pessoa já respondeu volta. */
+/** O que ainda falta depois do 1º valor: até 3 itens (IA, casa, aparelhos, comida, Perfil de treino); cada um só enquanto falta a
+ *  resposta. #653 `acompanhar` ordena: quem quer cuidar da comida vê a comida primeiro; "só o treino" a deixa por último. "Lembrar depois" esconde a lista por `PERFIL_ADIA_DIAS`. Nada que a pessoa já respondeu volta. */
 export function proximosPassos(perfil: Record<string, any> | null | undefined, c: ProximosPassosCtx): ProximoPasso[] {
   if (!c.primeiroValor) return [];
   if (isIso(c.adiadoEm) && isIso(c.hoje) && diffDays(c.adiadoEm, c.hoje) < PERFIL_ADIA_DIAS) return [];
   const p = perfil ?? {};
   const out: ProximoPasso[] = [];
-  if (iaVazia(p.ia)) out.push({ id: "ia", icone: "sparkles", titulo: "Conectar a sua IA", texto: "Para o Chat responder e montar com você.", cta: "Conectar", href: "#perfil/ia" });
+  if (iaVazia(p.ia) && !semIa(p.ia)) out.push({ id: "ia", icone: "sparkles", titulo: "Conectar a sua IA", texto: "Para o Chat responder e montar com você.", cta: "Conectar", href: "#perfil/ia" });
+  const casa = pedirCasa(p, c.gyms);
+  if (casa) out.push({ id: "casa", icone: "house", titulo: "O que você tem em casa?", texto: "Sem marcar, o treino de casa usa o peso do corpo.", cta: "Marcar", href: casa });
   if (c.gyms.some(academiaDoPadrao)) out.push({ id: "aparelhos", icone: "building-2", titulo: "Confira os aparelhos da sua academia", texto: "Começou com os mais comuns. Tire o que não tem.", cta: "Conferir", href: "#academias" });
   if (modoVazio(p.diet)) out.push({ id: "comida", icone: "utensils", titulo: "Como você quer registrar a comida?", texto: "Escolha uma das 3 opções.", cta: "Escolher", href: null, acao: "folha-comida" });
   if (c.checkup === "pulado") out.push({ id: "perfil", icone: "sliders-horizontal", titulo: "Completar o Perfil de treino", texto: "Você pulou o checkup. Responda quando quiser.", cta: "Completar", href: "#perfil" });
-  return out.slice(0, MAX_PASSOS);
+  const cuidar: unknown = p.acompanhar;
+  const peso = (x: ProximoPasso) => (x.id !== "comida" || !Array.isArray(cuidar) ? 0 : cuidar.includes("comida") ? -1 : cuidar.length ? 0 : 1);
+  return out.sort((a, b) => peso(a) - peso(b)).slice(0, MAX_PASSOS);
 }
 
 // ---------- caminho de evolução ----------

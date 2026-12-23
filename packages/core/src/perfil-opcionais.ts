@@ -2,7 +2,7 @@
 import type { DEFAULT_PROFILE, ProfileData } from "./perfil.ts";
 
 type Opcional = Exclude<keyof ProfileData, keyof typeof DEFAULT_PROFILE>;
-type Forma<T> = T extends readonly unknown[] ? "lista" : T extends object ? "objeto" : never;
+type Forma<T> = T extends readonly unknown[] ? "lista" : T extends object ? "objeto" : T extends string ? "texto" : never;
 type Formas = { [K in Opcional]: Forma<NonNullable<ProfileData[K]>> };
 
 export const OPCIONAIS_PERFIL = {
@@ -13,6 +13,8 @@ export const OPCIONAIS_PERFIL = {
   iaGuia: "objeto",
   saude: "lista",
   equipamentos: "lista",
+  barreira: "texto",
+  acompanhar: "lista",
 } as const satisfies Formas;
 
 /** Um PUT só substitui os opcionais que trouxe. Nos campos de treino, um nulo legado ainda significa ausente. */

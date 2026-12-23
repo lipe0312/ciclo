@@ -254,18 +254,24 @@ test("#481 rota por id: o número antigo abre o passo certo, a conta nova abre n
   assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.onde.title, "link antigo #primeiros-passos/4 abre o passo onde");
   contaNova(); abrir("abertura");
   assert.equal(texto(raiz.porClasse("pp-q")[0]), M.C.TEXTO_PASSOS_PP.abertura.title, "conta nova abre o acolhimento");
-  assert.match(texto(raiz), /Perfil de treino · 1 de 9/);
+  assert.match(texto(raiz), /Perfil de treino · 1 de 11/);
   await clicar("Começar"); assert.equal(nav.loc.hash, "#primeiros-passos/objetivo");
   await clicar("Braços e ombros maiores", corpo());
-  assert.match(texto(raiz), /2 de 10/, "o objetivo com músculos põe o passo Músculos no caminho");
+  assert.match(texto(raiz), /2 de 12/, "o objetivo com músculos põe o passo Músculos no caminho");
+  await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/barreira");
+  await clicar("Falta de tempo", corpo()); assert.equal(M.S.profile.barreira, "tempo");
   await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/experiencia");
   await clicar("Menos de 1 ano", corpo()); await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/onde");
-  await clicar("Casa", corpo()); assert.match(texto(raiz), /4 de 11/);
+  await clicar("Casa", corpo()); assert.match(texto(raiz), /5 de 12/, "marcar Casa não muda o total");
+  assert.doesNotMatch(texto(raiz), /tem em casa|equipamentos/i, "o onboarding não fala da pergunta que saiu");
+  assert.deepEqual(M.S.gyms.map((g: { id: string; equipment: string[] }) => [g.id, g.equipment]), [["casa", []]], "sem perguntar, a Casa nasce com o peso do corpo");
   await clicar("Continuar"); assert.equal(nav.loc.hash, "#primeiros-passos/rotina");
-  abrir("casa");
+  abrir("acompanhar");
+  await clicar("Comida", corpo()); await clicar("Sono", corpo()); assert.deepEqual(M.S.profile.acompanhar, ["comida", "sono"]);
+  await clicar("Só o treino por enquanto", corpo()); assert.deepEqual(M.S.profile.acompanhar, []);
+  abrir("casa"); // fora do caminho, segue no link próprio
   await clicar("Halteres", corpo()); assert.deepEqual(M.S.profile.equipamentos, ["halteres"]);
-  assert.deepEqual(M.S.gyms.map((g: { id: string; equipment: string[] }) => [g.id, g.equipment]), [["casa", ["halteres"]]], "a Casa sai só com o que a pessoa marcou");
-  await clicar("Voltar uma pergunta"); assert.equal(nav.loc.hash, "#primeiros-passos/musculos");
+  assert.deepEqual(M.S.gyms.map((g: { id: string; equipment: string[] }) => [g.id, g.equipment]), [["casa", ["halteres"]]]);
 });
 
 test("#653 desmarcar o último músculo não sai do passo; rascunho retomado em rotina sem experiência volta a perguntar", async () => {
@@ -338,7 +344,7 @@ test("Gerar semana: sem o mínimo, mostra a lista do que falta; com ele, gera se
   Object.assign(M.S.profile.goal, M.C.goalDefaults("bracos_ombros"), { statement: "Ombros largos para o verão (teste)" });
   Object.assign(M.S.profile, { level: 1, daysUsual: ["seg", "qua", "sex"], daysTarget: 3, minutes: 60, places: ["academia"] });
   abrir("resumo");
-  assert.match(texto(raiz), /Você disse, o treino faz/);
+  assert.match(texto(raiz), /Você disse, o app faz/);
   assert.match(texto(raiz), /Braços e ombros maiores.*3 dias, 60 min/);
   await clicar("Gerar a minha semana");
   assert.equal(await esperarRota("#hoje"), "#hoje");

@@ -398,7 +398,7 @@ async function primeiroAcesso(c) {
     igual(await c.hash(), "#primeiros-passos/abertura", `tela (${await c.ev("location.href")} · ${(await c.texto()).replace(/\s+/g, " ").slice(0, 100)})`);
     await c.esperar("document.querySelector('.pp-q')");
     ok((await titulo(c)).includes("Vamos montar"), "não abriu o acolhimento");
-    ok(/1 de 9/.test(await c.texto()), "contagem inicial (abertura + 7 perguntas + resumo)");
+    ok(/1 de 11/.test(await c.texto()), "contagem inicial (abertura + 9 perguntas + resumo)");
     const st = await c.ev("fetch('/api/account').then((r) => r.json())");
     ok(st.account?.name === "Ana" && st.onboarding === "pendente", "a conta do cenário não é a logada");
     await c.clicar("Começar"); igual(await passoAtual(c), "objetivo", "passo");
@@ -409,27 +409,32 @@ async function primeiroAcesso(c) {
     await c.clicar("Continuar"); igual(await passoAtual(c), "objetivo", "avançou sem objetivo");
     ok(await c.esperar("!!document.querySelector('.pp-trava.on[role=alert]')"), "a dica não virou atenção");
   }, c);
-  await passo("1. escolhe um objetivo: o caminho ganha Músculos (2 de 10)", async () => {
+  await passo("1. escolhe um objetivo: o caminho ganha Músculos (2 de 12)", async () => {
     await c.clicar(OBJETIVO, ".pp-body");
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "o objetivo não ficou marcado");
-    ok(/2 de 10/.test(await c.texto()), "contagem não mudou com o objetivo");
+    ok(/2 de 12/.test(await c.texto()), "contagem não mudou com o objetivo");
   }, c);
   await passo("2. avança e volta: o passo anterior reabre com a resposta", async () => {
-    await c.clicar("Continuar"); igual(await passoAtual(c), "experiencia", "passo"); await c.clicar("Voltar uma pergunta"); igual(await passoAtual(c), "objetivo", "passo");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "barreira", "passo"); await c.clicar("Voltar uma pergunta"); igual(await passoAtual(c), "objetivo", "passo");
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "objetivo se perdeu ao voltar");
   }, c);
   await passo("3. recarrega no meio do fluxo: volta no mesmo passo, com as respostas", async () => {
     await c.clicar("Continuar"); await c.recarregar(); await c.esperar("document.querySelector('.pp-q')");
-    igual(await passoAtual(c), "experiencia", "passo depois de recarregar");
+    igual(await passoAtual(c), "barreira", "passo depois de recarregar");
     await c.clicar("Voltar uma pergunta");
     if (!(await marcados(c)).length) await c.clicar(OBJETIVO, ".pp-body"); // a recarga pode chegar antes do PATCH
     ok((await marcados(c)).some((t) => t.includes(OBJETIVO)), "objetivo se perdeu ao recarregar");
-    await c.clicar("Continuar"); igual(await passoAtual(c), "experiencia", "passo");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "barreira", "passo");
   }, c);
   await passo("3. link por id (musculos) e link antigo por número (#primeiros-passos/2) abrem o passo certo", async () => {
     await c.abrir(`${BASE}/#primeiros-passos/musculos`); await c.esperar("location.hash === '#primeiros-passos/musculos' && !!document.querySelector('.prio-list, .mc-lista')", 8000);
     await c.abrir(`${BASE}/#primeiros-passos/2`); await c.esperar("location.hash === '#primeiros-passos/experiencia'", 8000);
     igual(await passoAtual(c), "experiencia", "passo do link antigo");
+  }, c);
+  await passo("4. O que atrapalha: nada marcado; um toque e segue", async () => {
+    await c.abrir(`${BASE}/#primeiros-passos/barreira`); await c.esperar("document.querySelector('.pp-q')?.textContent.includes('atrapalha')", 8000);
+    igual(await marcados(c), [], "barreira pré-marcada");
+    await c.clicar("Falta de tempo", ".pp-body"); await c.clicar("Continuar"); igual(await passoAtual(c), "experiencia", "passo");
   }, c);
   await passo("4. Experiência: nada marcado; responde", async () => {
     igual(await marcados(c), [], "experiência pré-marcada");
@@ -437,7 +442,7 @@ async function primeiroAcesso(c) {
   }, c);
   await passo("5. Onde: nada marcado; Academia só tira 'O que tem em casa' do caminho", async () => {
     igual(await marcados(c), [], "onde pré-marcado");
-    await c.clicar("Academia", ".pp-body"); ok(/4 de 10/.test(await c.texto()), "contagem");
+    await c.clicar("Academia", ".pp-body"); ok(/5 de 12/.test(await c.texto()), "contagem");
     await c.clicar("Continuar"); igual(await passoAtual(c), "rotina", "passo");
   }, c);
   await passo("6. Rotina: nada marcado; marca seg, qua e sex nos anéis e a duração", async () => {
@@ -450,6 +455,12 @@ async function primeiroAcesso(c) {
   }, c);
   await passo("7. Sua IA: a pergunta está no caminho e o Continuar segue sem resposta", async () => {
     ok((await titulo(c)).includes("inteligência artificial"), "sem a pergunta de IA");
+    await c.clicar("Continuar"); igual(await passoAtual(c), "acompanhar", "passo");
+  }, c);
+  await passo("7. Além do treino: marca várias; 'Só o treino' limpa", async () => {
+    igual(await marcados(c), [], "pré-marcado");
+    await c.clicar("Só o treino por enquanto", ".pp-body"); igual(await marcados(c), ["Só o treino por enquanto"], "só o treino");
+    await c.clicar("Comida", ".pp-body"); await c.clicar("Sono", ".pp-body"); igual(await marcados(c), ["Comida", "Sono"], "várias");
     await c.clicar("Continuar"); igual(await passoAtual(c), "musculos", "passo");
   }, c);
   await passo("7. Músculos: nada pré-marcado (a sugestão é só sugestão); marca 2 e a ordem fica", async () => {
@@ -474,7 +485,7 @@ async function primeiroAcesso(c) {
   }, c);
   await passo("10. Resumo: 'Você disse, o treino faz' com o objetivo e a prévia do primeiro treino", async () => {
     const t = await c.texto();
-    ok(/Você disse, o treino faz/.test(t) && /braços e ombros maiores/i.test(t) && /3 dias, 60 min/.test(t), `sem o eco das respostas (${t.replace(/\s+/g, " ").slice(0, 200)})`);
+    ok(/Você disse, o app faz/i.test(t) && /braços e ombros maiores/i.test(t) && /Falta de tempo/.test(t) && /Comida e sono/.test(t), `sem o eco das respostas (${t.replace(/\s+/g, " ").slice(0, 200)})`);
     ok(/primeiro treino/i.test(t), "sem a prévia do primeiro treino");
   }, c);
   await passo("11. Gerar semana termina sem erro e o Hoje mostra o treino", async () => {
@@ -723,21 +734,24 @@ async function semAcademia(c) {
     igual(await c.ev("fetch('/api/gyms').then((r) => r.json()).then((j) => j.gyms.length)"), 0, "academias");
   }, c);
   await passo("responde o básico (objetivo, casa, 7 dias, 60 min, experiência) e marca halteres em 'O que você tem em casa'", async () => {
-    // #653 caminho: objetivo → experiência → onde → rotina → IA → músculos → casa → dores → corpo → resumo
+    // #653 caminho: objetivo → atrapalha → experiência → onde → rotina → IA → cuidar → músculos → dores → corpo → resumo
     await c.esperar("location.hash === '#primeiros-passos/objetivo'", 8000);
     await c.clicar(OBJETIVO, ".pp-body"); await c.clicar("Continuar");
+    igual(await passoAtual(c), "barreira", "passo"); await c.clicar("Continuar"); // o que atrapalha (opcional)
     igual(await passoAtual(c), "experiencia", "passo"); await c.clicar("Menos de 1 ano", ".pp-body"); await c.clicar("Continuar");
     igual(await passoAtual(c), "onde", "passo"); await c.clicar("Casa", ".pp-body"); await c.clicar("Continuar");
     igual(await passoAtual(c), "rotina", "passo");
     for (const d of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]) await c.clicar(d, ".pp-body");
     await c.clicar("mais", ".pp-body"); await c.clicar("Continuar");
     igual(await passoAtual(c), "ia", "passo"); await c.clicar("Continuar"); // IA (opcional)
+    igual(await passoAtual(c), "acompanhar", "passo"); await c.clicar("Continuar"); // além do treino (opcional)
     igual(await passoAtual(c), "musculos", "passo"); await c.clicar("Continuar"); // músculos (opcional)
-    igual(await passoAtual(c), "casa", "passo (O que você tem em casa)");
+    igual(await passoAtual(c), "dores", "passo (a pergunta de casa saiu do caminho)");
+    await c.abrir(`${BASE}/#primeiros-passos/casa`); // a tela segue no link próprio
+    await c.esperar("location.hash === '#primeiros-passos/casa' && !!document.querySelector('.pp-chips')", 8000);
     await c.clicar("Halteres", ".pp-body");
     ok((await marcados(c)).some((t) => t.includes("Halteres")), "halteres não ficou marcado");
-    await c.clicar("Continuar");
-    await c.clicar("Continuar"); await c.clicar("Continuar"); // dores e corpo (opcionais)
+    await c.clicar("Continuar"); // tudo respondido: o link de casa leva ao resumo
     igual(await passoAtual(c), "resumo", "passo (Resumo)");
   }, c);
   await passo("Gerar semana funciona sem academia e o perfil guardou os equipamentos", async () => {

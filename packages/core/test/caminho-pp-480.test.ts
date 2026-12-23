@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  AVISO_DOR_FORTE_PP, GOAL_IDS, GOAL_INFO, PASSOS_PP, PLACES, TEXTO_PASSOS_PP, caminhoPP, ecoRespostas, faltaParaGerar, goalDefaults, goalPreset,
+  ACOMPANHAR, AVISO_DOR_FORTE_PP, BARREIRAS, GOAL_IDS, GOAL_INFO, PASSOS_PP, PLACES, TEXTO_PASSOS_PP, caminhoPP, ecoRespostas, faltaParaGerar, goalDefaults, goalPreset,
   idPassoParaMontarTreino, passoAnterior, passoDaRota, passoDeRetomada, passoParaMontarTreino, passoSeguinte, patchDoPasso, perfilVazio, primeiroQueFaltaPP,
   progressoPP, reacaoPP, travaPasso, validateProfilePatch,
 } from "../src/index.ts";
@@ -22,41 +22,45 @@ const perfil = (o: { goal?: string; places?: ("academia" | "casa")[]; level?: 0 
 };
 const tudoRespondido = (p: PerfilApp) => { p.level = 1; p.daysUsual = ["seg", "qua", "sex"]; p.daysTarget = 3; p.minutes = 60; return p; };
 
-test("#653 caminhos: triagem geral antes do aprofundamento; de 9 a 11 telas com abertura e resumo", () => {
-  const semMusculos = caminhoPP(perfil({ goal: "retorno", places: ["academia"] }), NOVA);
-  assert.deepEqual(semMusculos, ["abertura", "objetivo", "experiencia", "onde", "rotina", "ia", "dores", "corpo", "resumo"]);
-  const casaComMusculos = caminhoPP(perfil({ goal: "shape_v", places: ["casa"] }), NOVA);
-  assert.deepEqual(casaComMusculos, ["abertura", "objetivo", "experiencia", "onde", "rotina", "ia", "musculos", "casa", "dores", "corpo", "resumo"]);
-  assert.deepEqual(caminhoPP(perfil({ goal: "shape_v", places: ["academia", "casa"] }), NOVA), casaComMusculos, "os dois lugares");
+test("#653 caminhos: triagem geral antes do aprofundamento; 11 ou 12 telas em conta nova; casa fora", () => {
+  const sem = caminhoPP(perfil({ goal: "retorno", places: ["academia"] }), NOVA);
+  assert.deepEqual(sem, ["abertura", "objetivo", "barreira", "experiencia", "onde", "rotina", "ia", "acompanhar", "dores", "corpo", "resumo"]);
+  const com = caminhoPP(perfil({ goal: "shape_v", places: ["casa"] }), NOVA);
+  assert.deepEqual(com, ["abertura", "objetivo", "barreira", "experiencia", "onde", "rotina", "ia", "acompanhar", "musculos", "dores", "corpo", "resumo"]);
   for (const goal of GOAL_IDS) for (const places of [["academia"], ["casa"], ["academia", "casa"]] as ("academia" | "casa")[][]) {
     const c = caminhoPP(perfil({ goal, places }), NOVA);
-    assert.ok(c.length >= 9 && c.length <= 11, `${goal} ${places}: ${c.length}`);
-    if (places.includes("casa")) for (const antes of ["rotina", "ia"] as const) assert.ok(c.indexOf("casa") > c.indexOf(antes), `casa depois de ${antes}`);
+    assert.ok(c.length >= 11 && c.length <= 12, `${goal} ${places}: ${c.length}`);
+    assert.ok(!c.includes("casa") && c.includes("dores"), `${goal} ${places}`);
   }
 });
 
-test("a abertura é só da conta nova; ia entra para todos; comovoce, comida e iaacesso nunca entram", () => {
-  const p = perfil({ goal: "forca", places: ["academia"] });
+test("a abertura é só da conta nova; ia entra para todos; casa, comovoce, comida e iaacesso nunca entram, mas abrem no link", () => {
+  const p = perfil({ goal: "forca", places: ["academia", "casa"] });
   assert.equal(caminhoPP(p, NOVA)[0], "abertura");
   assert.ok(!caminhoPP(p, VELHA).includes("abertura"));
   assert.ok(caminhoPP(p, VELHA).includes("ia"));
-  for (const id of ["comovoce", "comida", "iaacesso"]) assert.ok(!(caminhoPP(p, NOVA) as string[]).includes(id), id);
+  for (const id of ["casa", "comovoce", "comida", "iaacesso"]) {
+    assert.ok(!(caminhoPP(p, NOVA) as string[]).includes(id), id);
+    assert.equal(passoDaRota(id, p, NOVA), id, id);
+  }
 });
 
 test("#653 ia nunca trava: Continuar vai para o próximo do caminho, com qualquer resposta ou nenhuma", () => {
   const respostas = [undefined, { usa: [] }, { usa: [], testarGratis: true }, { usa: [{ provedor: "claude", acesso: [] }], principal: "claude" }];
   for (const ia of respostas) {
     const p = tudoRespondido(perfil({ goal: "forca", places: ["academia"] })); p.ia = ia as never;
-    assert.equal(travaPasso("ia", p), null);
-    assert.equal(passoSeguinte(p, NOVA, "ia"), "musculos");
-    const q = tudoRespondido(perfil({ goal: "retorno", places: ["academia"] })); q.ia = ia as never;
-    assert.equal(passoSeguinte(q, NOVA, "ia"), "dores");
+    for (const id of ["ia", "barreira", "acompanhar"]) assert.equal(travaPasso(id, p), null, id);
+    assert.equal(passoSeguinte(p, NOVA, "ia"), "acompanhar");
   }
 });
 
-test("#653 rascunho antigo parado em passo que mudou de lugar continua abrindo o mesmo passo", () => {
-  const p = perfil({ goal: "shape_v", places: ["academia", "casa"] });
-  for (const id of ["musculos", "casa", "rotina", "experiencia", "ia"]) assert.equal(passoDaRota(id, p, NOVA), id, id);
+test("#653 rascunho salvo em passo que mudou ou saiu abre no lugar certo, sem pular dores", () => {
+  const p = tudoRespondido(perfil({ goal: "shape_v", places: ["academia", "casa"] }));
+  for (const id of ["musculos", "rotina", "experiencia", "ia"]) assert.equal(passoDeRetomada(id, p, NOVA), id, id);
+  assert.equal(passoDeRetomada("casa", p, NOVA), "dores", "a pergunta de casa saiu: segue do que vinha depois dela");
+  assert.equal(passoDaRota("casa", p, NOVA), "casa", "o link continua abrindo a tela");
+  p.level = null;
+  assert.equal(passoDeRetomada("casa", p, NOVA), "experiencia");
 });
 
 test("músculos: entra quando o objetivo tem sugestão ou quando a pessoa já marcou algum; vazio em constância e retorno", () => {
@@ -67,14 +71,6 @@ test("músculos: entra quando o objetivo tem sugestão ou quando a pessoa já ma
   assert.deepEqual([...GOAL_IDS].filter((g) => !goalPreset(g).length).sort(), ["constancia", "retorno"]);
   assert.ok(caminhoPP(perfil({ goal: "constancia", places: ["academia"], subs: ["ombro_lat"] }), VELHA).includes("musculos"), "marcou antes: continua");
   assert.ok(!caminhoPP(perfilVazio(), VELHA).includes("musculos"), "sem objetivo ainda");
-});
-
-test("desmarcar Casa tira o passo casa; marcar põe de volta", () => {
-  const p = perfil({ goal: "forca", places: ["academia", "casa"] });
-  assert.ok(caminhoPP(p, VELHA).includes("casa"));
-  p.places = ["academia"];
-  assert.ok(!caminhoPP(p, VELHA).includes("casa"));
-  assert.ok(caminhoPP(p, VELHA).indexOf("casa") === -1);
 });
 
 test("o total não muda depois do passo onde, para nenhuma combinação de respostas posteriores", () => {
@@ -108,8 +104,8 @@ test("passo seguinte e anterior seguem o caminho; as pontas não têm vizinho", 
     assert.equal(passoAnterior(p, NOVA, id), c[i - 1] ?? null, `anterior de ${id}`);
   });
   assert.equal(passoSeguinte(p, NOVA, "onde"), "rotina");
-  assert.equal(passoSeguinte(p, NOVA, "ia"), "casa");
-  assert.equal(passoAnterior(p, NOVA, "dores"), "casa");
+  assert.equal(passoSeguinte(p, NOVA, "objetivo"), "barreira");
+  assert.equal(passoAnterior(p, NOVA, "dores"), "acompanhar");
 });
 
 test("voltar a partir de cada passo nunca devolve um passo fora do caminho, nem depois de mudar as respostas", () => {
@@ -121,11 +117,7 @@ test("voltar a partir de cada passo nunca devolve um passo fora do caminho, nem 
       if (ant) assert.ok(c.includes(ant), `${goal} ${id} voltar`);
       if (seg) assert.ok(c.includes(seg), `${goal} ${id} avançar`);
     }
-    // estava em casa, desmarcou Casa: voltar das dores não passa por casa
-    if (places.includes("casa")) {
-      const q = { ...p, places: ["academia"] as ("academia" | "casa")[] };
-      assert.equal(passoAnterior(q, ctx, "dores"), goalPreset(goal).length ? "musculos" : "ia");
-    }
+    assert.equal(passoAnterior(p, ctx, "dores"), goalPreset(goal).length ? "musculos" : "acompanhar");
   }
 });
 
@@ -145,14 +137,14 @@ test("passo desconhecido ou fora do caminho leva ao primeiro que falta", () => {
 test("rota: número antigo e id dão o mesmo passo; lixo leva ao primeiro que falta", () => {
   const p = tudoRespondido(perfil({ goal: "bracos_ombros", places: ["academia", "casa"] }));
   for (const id of caminhoPP(p, VELHA)) {
-    if (id === "casa") continue; // não existia na rota antiga
     assert.equal(passoDaRota(String(PASSOS_PP.indexOf(id as never)), p, VELHA), id, `número de ${id}`);
     assert.equal(passoDaRota(id, p, VELHA), id, `id ${id}`);
   }
   assert.equal(passoDaRota("casa", p, VELHA), "casa");
+  assert.equal(passoDaRota(PASSOS_PP.indexOf("casa"), p, VELHA), "casa");
   assert.equal(passoDaRota(3, p, VELHA), "rotina", "número puro também");
   const q = perfil({ goal: "bracos_ombros", level: 1 });
-  for (const lixo of ["", "x", "-1", "99", "1.5", "NaN", "__proto__", "objetivo/../x", null, undefined, "12"]) {
+  for (const lixo of ["", "x", "-1", "99", "1.5", "NaN", "__proto__", "objetivo/../x", null, undefined, "15"]) {
     assert.equal(passoDaRota(lixo as never, q, NOVA), "onde", `lixo ${String(lixo)}`);
   }
   assert.equal(passoDaRota("abertura", q, NOVA), "abertura");
@@ -169,7 +161,7 @@ test("o caminho não deixa ponta solta: todo passo do caminho existe em PASSOS_P
 });
 
 test("PASSOS_PP e patchDoPasso continuam aceitando todos os ids de hoje; casa foi adicionado sem mudar os números antigos", () => {
-  const antigos = ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo"];
+  const antigos = ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo", "casa"];
   assert.deepEqual(PASSOS_PP.slice(0, antigos.length), antigos);
   assert.ok((PASSOS_PP as readonly string[]).includes("casa"));
   const p = perfilVazio();
@@ -208,7 +200,7 @@ test("travaPasso: objetivo, experiência, rotina e onde travam o Continuar com o
     const t = travaPasso(id, v);
     assert.ok(t && t.length > 8, id);
   }
-  for (const id of ["abertura", "musculos", "casa", "dores", "corpo", "resumo", "comovoce", "comida", "ia", "iaacesso", "lixo"]) assert.equal(travaPasso(id, v), null, id);
+  for (const id of ["abertura", "barreira", "acompanhar", "musculos", "casa", "dores", "corpo", "resumo", "comovoce", "comida", "ia", "iaacesso", "lixo"]) assert.equal(travaPasso(id, v), null, id);
   const p = tudoRespondido(perfil({ goal: "forca", places: ["academia"] }));
   for (const id of ["objetivo", "experiencia", "rotina", "onde"]) assert.equal(travaPasso(id, p), null, id);
   const sem = tudoRespondido(perfil({ goal: "forca", places: ["academia"] })); sem.level = null;
@@ -223,41 +215,49 @@ test("travaPasso: objetivo, experiência, rotina e onde travam o Continuar com o
   for (const id of passos) assert.ok(travaPasso(id as string, v), String(id));
 });
 
-test("ecoRespostas: no máximo 3 linhas, só texto fixo do core, sem número de meta", () => {
+test("ecoRespostas: no máximo 4 linhas, só texto fixo do core, sem número de meta, e a dor nunca cai", () => {
   const dor = [{ region: "ombro_e", intensity: 2 }];
-  for (const goal of GOAL_IDS) for (const places of [["academia"], ["casa"], ["academia", "casa"]] as ("academia" | "casa")[][]) for (const dores of [[], dor, [...dor, { region: "joelho_d", intensity: 1 }, { region: "lombar", intensity: 3 }]]) {
-    const p = tudoRespondido(perfil({ goal, places })); p.equipamentos = [];
+  for (const goal of GOAL_IDS) for (const places of [["academia"], ["casa"], ["academia", "casa"]] as ("academia" | "casa")[][]) for (const dores of [[], dor]) for (const barreira of [undefined, "tempo", "nada"]) for (const acompanhar of [undefined, [], ["comida", "medidas"]]) {
+    const p = tudoRespondido(perfil({ goal, places })); Object.assign(p, { barreira, acompanhar });
     const eco = ecoRespostas(p, dores);
-    assert.ok(eco.length >= 1 && eco.length <= 3, `${goal} ${places} ${dores.length}: ${eco.length}`);
-    for (const l of eco) { assert.ok(l.disse && l.faz); assert.doesNotMatch(`${l.disse} ${l.faz}`, /\d+\s*(cm|kg)/i); }
+    assert.ok(eco.length >= 1 && eco.length <= 4, `${goal} ${places}: ${eco.length}`);
+    for (const l of eco) { assert.ok(l.disse && l.faz && l.passo); assert.doesNotMatch(`${l.disse} ${l.faz}`, /\d+\s*(cm|kg)/i); }
+    assert.equal(eco.some((l) => l.passo === "dores"), dores.length > 0);
+    assert.equal(eco.some((l) => l.passo === "barreira"), !!barreira);
+    assert.equal(eco.some((l) => l.passo === "acompanhar"), !!acompanhar);
+    assert.ok(!eco.some((l) => l.passo === "casa"));
   }
   assert.deepEqual(ecoRespostas(perfilVazio(), []), [], "sem resposta, sem eco");
 });
 
-test("ecoRespostas: objetivo, rotina, dor e peso do corpo", () => {
+test("ecoRespostas: objetivo, barreira, o que cuidar, rotina, dor e peso do corpo", () => {
   const p = tudoRespondido(perfil({ goal: "bracos_ombros", places: ["academia"] }));
   const eco = ecoRespostas(p, [{ region: "ombro_e", intensity: 3 }]);
   assert.equal(eco.length, 3);
   assert.equal(eco[0].disse, GOAL_INFO.bracos_ombros.nm);
   assert.match(eco[0].faz, /ombro/i);
-  assert.deepEqual(eco[1], { disse: "3 dias, 60 min", faz: "séries espalhadas nesses dias" });
-  assert.deepEqual(eco[2], { disse: "Ombro", faz: "registrado no seu Mapa de dores; dor forte pede um profissional" });
+  assert.deepEqual(eco[1], { passo: "rotina", disse: "3 dias, 60 min", faz: "séries espalhadas nesses dias" });
+  assert.deepEqual(eco[2], { passo: "dores", disse: "Ombro", faz: "registrado no seu Mapa de dores; dor forte pede um profissional" });
   p.daysUsual = ["ter"];
   assert.equal(ecoRespostas(p, [])[1].disse, "1 dia, 60 min");
-  const casa = tudoRespondido(perfil({ goal: "constancia", places: ["casa"] })); casa.equipamentos = [];
-  const e2 = ecoRespostas(casa, []);
-  assert.ok(e2.some((l) => l.faz === "treino com o peso do corpo"));
+  p.barreira = "constancia"; p.acompanhar = ["sono", "medidas"];
+  const com = ecoRespostas(p, []);
+  assert.deepEqual(com.map((l) => l.passo), ["objetivo", "barreira", "acompanhar", "rotina"]);
+  assert.equal(com[1].disse, "Manter a constância");
+  assert.deepEqual(com[2], { passo: "acompanhar", disse: "Sono e medidas do corpo", faz: "registro no Diário e em Corpo" });
+  p.acompanhar = [];
+  assert.equal(ecoRespostas(p, [])[2].disse, "Só o treino por enquanto");
+  const casa = tudoRespondido(perfil({ goal: "constancia", places: ["casa"] }));
+  assert.deepEqual(ecoRespostas(casa, [])[1], { passo: "onde", disse: "3 dias, 60 min, em casa", faz: "treino com o peso do corpo, espalhado nesses dias" });
   casa.equipamentos = ["halteres"];
-  assert.ok(!ecoRespostas(casa, []).some((l) => l.faz === "treino com o peso do corpo"));
-  const comAcademia = tudoRespondido(perfil({ goal: "constancia", places: ["academia", "casa"] })); comAcademia.equipamentos = [];
-  assert.ok(!ecoRespostas(comAcademia, []).some((l) => l.faz === "treino com o peso do corpo"));
-  // 4 candidatas: a de peso do corpo é a que cai (a tela de pronto já repete o aviso de treino sem academia)
-  const quatro = tudoRespondido(perfil({ goal: "constancia", places: ["casa"] })); quatro.equipamentos = [];
-  const e4 = ecoRespostas(quatro, [{ region: "lombar", intensity: 1 }]);
-  assert.equal(e4.length, 3);
-  assert.ok(e4[2].faz.includes("Mapa de dores"));
+  assert.ok(!ecoRespostas(casa, []).some((l) => l.faz.includes("peso do corpo")));
+  const dois = tudoRespondido(perfil({ goal: "constancia", places: ["academia", "casa"] }));
+  assert.ok(!ecoRespostas(dois, []).some((l) => l.faz.includes("peso do corpo")));
+  // 5 candidatas: cai o objetivo; o peso do corpo (ninguém perguntou o que há em casa) e a dor ficam
+  const cheia = tudoRespondido(perfil({ goal: "constancia", places: ["casa"] })); cheia.barreira = "tempo"; cheia.acompanhar = ["comida"];
+  assert.deepEqual(ecoRespostas(cheia, [{ region: "lombar", intensity: 1 }]).map((l) => l.passo), ["barreira", "acompanhar", "onde", "dores"]);
   // região desconhecida não vira linha
-  assert.ok(!ecoRespostas(tudoRespondido(perfil({ goal: "forca", places: ["academia"] })), [{ region: "xyz" }]).some((l) => l.faz.includes("Mapa de dores")));
+  assert.ok(!ecoRespostas(tudoRespondido(perfil({ goal: "forca", places: ["academia"] })), [{ region: "xyz" }]).some((l) => l.passo === "dores"));
 });
 
 test("ecoRespostas: chaves do protótipo no objetivo e na região não lançam nem viram linha", () => {
@@ -300,25 +300,16 @@ test("copy dos Primeiros passos exportada pelo core: sem palavra que promete res
   assert.ok(PLACES.length);
 });
 
-test("#653 desmarcar o último músculo não tira o passo de baixo da pessoa nem pula casa e dores", () => {
+test("#653 desmarcar o último músculo não tira o passo de baixo da pessoa nem pula dores", () => {
   const p = tudoRespondido(perfil({ goal: "constancia", places: ["casa"], subs: ["ombro_lat"] }));
   const ctx: CtxPP = { contaNova: true, viuMusculos: true };
   const antes = progressoPP(p, ctx, "musculos");
   p.subPriorities = [];
   assert.equal(passoDaRota("musculos", p, ctx), "musculos");
   assert.deepEqual(progressoPP(p, ctx, "musculos"), antes);
-  assert.equal(passoSeguinte(p, ctx, "musculos"), "casa");
-  assert.equal(passoSeguinte(p, ctx, "casa"), "dores");
-  assert.equal(passoAnterior(p, ctx, "casa"), "musculos");
+  assert.equal(passoSeguinte(p, ctx, "musculos"), "dores");
+  assert.equal(passoAnterior(p, ctx, "dores"), "musculos");
   assert.ok(!caminhoPP(p, NOVA).includes("musculos"), "quem nunca viu o passo segue sem ele");
-});
-
-test("#653 casa só depende de onde: desmarcar todos os equipamentos não muda o caminho", () => {
-  const p = tudoRespondido(perfil({ goal: "constancia", places: ["casa"] })); p.equipamentos = ["halteres"];
-  const c = caminhoPP(p, NOVA);
-  p.equipamentos = [];
-  assert.deepEqual(caminhoPP(p, NOVA), c);
-  assert.equal(passoSeguinte(p, NOVA, "casa"), "dores");
 });
 
 test("#653 retomada: volta ao primeiro obrigatório sem resposta anterior ao passo salvo; link direto não muda", () => {
@@ -338,16 +329,15 @@ test("#653 retomada: volta ao primeiro obrigatório sem resposta anterior ao pas
 });
 
 // ---------- #653 reação por resposta ----------
-const fala = (passo: string, p: PerfilApp) => { const r = reacaoPP(passo, p); return r ? `${r.retomada} ${r.linha ?? ""}`.trim() : null; };
+const fala = (passo: string, p: PerfilApp) => { const r = reacaoPP(passo, p); return r ? [r.retomada, r.linha, r.apoio].filter(Boolean).join(" ") : null; };
 
 test("reacaoPP: cada passo retoma a resposta anterior", () => {
   const p = perfil({ goal: "forca", places: ["casa"], level: 1 });
   assert.equal(reacaoPP("experiencia", p)!.retomada, `Você escolheu: ${GOAL_INFO.forca.nm}.`);
-  assert.equal(fala("onde", p), "Você disse que treina há menos de 1 ano. Mais adiante você conta o que tem em casa.");
+  assert.deepEqual(reacaoPP("onde", p), { retomada: "Você disse que treina há menos de 1 ano." });
   assert.match(fala("onde", perfil({ level: 0 }))!, /vai começar agora/);
   assert.match(fala("onde", perfil({ level: 2 }))!, /1 a 3 anos/);
   assert.match(fala("onde", perfil({ level: 3 }))!, /mais de 3 anos/);
-  assert.equal(reacaoPP("onde", perfil({ level: 1, places: ["academia"] }))!.linha, undefined, "só academia: nada a acrescentar");
   assert.match(fala("rotina", p)!, /em casa/);
   assert.match(fala("rotina", perfil({ places: ["academia"] }))!, /na academia/);
   assert.match(fala("rotina", perfil({ places: ["academia", "casa"] }))!, /academia e em casa/);
@@ -358,7 +348,7 @@ test("reacaoPP: cada passo retoma a resposta anterior", () => {
   assert.match(fala("musculos", p)!, new RegExp(`${GOAL_INFO.forca.nm}.*prioridade`));
 });
 
-test("reacaoPP ia: sem resposta, não uso, quero testar e já uso", () => {
+test("reacaoPP ia: sem resposta, não uso, quero testar e já uso; apoio só para quem usa", () => {
   const p = perfil({ places: ["academia"] });
   assert.equal(reacaoPP("ia", p), null);
   p.daysUsual = ["seg", "qua"];
@@ -368,38 +358,68 @@ test("reacaoPP ia: sem resposta, não uso, quero testar e já uso", () => {
   p.ia = { usa: [], testarGratis: true };
   assert.deepEqual(reacaoPP("ia", p), { retomada: "Você disse que quer testar uma IA.", linha: "Dá para testar depois em Perfil → Sua IA." });
   p.ia = { usa: [{ provedor: "claude", acesso: [] }] };
-  assert.deepEqual(reacaoPP("ia", p), { retomada: "Você disse que já usa IA.", linha: "Você configura depois, em Perfil → Sua IA." });
+  assert.deepEqual(reacaoPP("ia", p), { retomada: "Você disse que já usa IA.", linha: "Você configura depois, em Perfil → Sua IA.",
+    apoio: "Depois de conectada, ela pode montar e ajustar o treino e conversar sobre a sua semana." });
 });
 
-test("reacaoPP casa, dores e corpo", () => {
+test("#653 reacaoPP barreira: cada resposta é acolhida, explicada e apoiada; 'nada' não empurra nada", () => {
+  const p = perfil({ goal: "forca", places: ["academia"] });
+  assert.equal(reacaoPP("barreira", p), null);
+  for (const b of ["tempo", "constancia", "nao_sei", "enjoo"] as const) {
+    p.barreira = b;
+    const r = reacaoPP("barreira", p)!;
+    assert.ok(r.retomada && r.linha && r.apoio, b);
+    assert.doesNotMatch(`${r.retomada} ${r.linha} ${r.apoio}`, /culpa|deveria|precisa se/i);
+  }
+  p.barreira = "tempo"; assert.match(reacaoPP("barreira", p)!.apoio!, /reorganiza.*treino mais curto/);
+  p.barreira = "constancia"; assert.match(reacaoPP("barreira", p)!.apoio!, /^Se um dia falhar/);
+  p.barreira = "nao_sei"; assert.match(reacaoPP("barreira", p)!.apoio!, /séries e repetições/);
+  p.barreira = "enjoo"; assert.match(reacaoPP("barreira", p)!.apoio!, /trocar.*mesmo músculo/);
+  p.barreira = "nada"; assert.deepEqual(Object.keys(reacaoPP("barreira", p)!), ["retomada"]);
+});
+
+test("#653 reacaoPP acompanhar: retoma o que foi marcado e diz onde cada coisa fica", () => {
+  const p = perfil({ places: ["academia"] });
+  assert.equal(reacaoPP("acompanhar", p), null);
+  p.acompanhar = [];
+  assert.deepEqual(reacaoPP("acompanhar", p), { retomada: "Por enquanto, só o treino.", linha: "Tudo bem, o resto fica para quando você quiser." });
+  const onde = { comida: /Comida.*Hoje/, sono: /Diário.*Hoje/, agua: /Hoje/, medidas: /Corpo/ } as const;
+  for (const [k, re] of Object.entries(onde)) { p.acompanhar = [k as keyof typeof onde]; assert.match(reacaoPP("acompanhar", p)!.apoio!, re, k); }
+  p.acompanhar = ["comida", "sono"];
+  assert.equal(reacaoPP("acompanhar", p)!.retomada, "Você quer cuidar também de comida e sono.");
+  assert.match(reacaoPP("acompanhar", p)!.apoio!, /Hoje/);
+  p.acompanhar = ["comida", "medidas"];
+  assert.match(reacaoPP("acompanhar", p)!.apoio!, /Hoje.*medidas.*Corpo/);
+});
+
+test("reacaoPP dores e corpo; casa não tem mais reação", () => {
   const p = perfil({ places: ["casa"] });
-  assert.equal(reacaoPP("casa", p)!.retomada, "Você disse que treina em casa. O que você tem aí?");
-  assert.match(reacaoPP("casa", p)!.linha!, /peso do corpo/);
-  p.equipamentos = ["halteres"];
-  assert.match(reacaoPP("casa", p)!.linha!, /o que você marcar/);
-  p.places = ["academia", "casa"];
-  assert.match(reacaoPP("casa", p)!.retomada, /na academia e em casa/);
-  p.places = ["academia"];
-  assert.equal(reacaoPP("casa", p), null, "sem Casa marcada");
+  assert.equal(reacaoPP("casa", p), null);
   assert.match(fala("dores", p)!, /incomoda.*aquecimento/);
   assert.match(fala("corpo", p)!, /só o que quiser.*proteína/);
 });
 
 test("reacaoPP: perfil vazio, passos sem reação e lixo não lançam", () => {
   const v = perfilVazio();
-  for (const id of ["abertura", "objetivo", "experiencia", "onde", "rotina", "ia", "musculos", "casa", "resumo", "comovoce", "lixo", "__proto__"]) {
+  for (const id of ["abertura", "objetivo", "barreira", "experiencia", "onde", "rotina", "ia", "acompanhar", "musculos", "casa", "resumo", "comovoce", "lixo", "__proto__"]) {
     assert.equal(reacaoPP(id, v), null, id);
   }
   assert.ok(reacaoPP("dores", v) && reacaoPP("corpo", v));
   assert.equal(reacaoPP("casa", null as never), null);
-  const k = perfil(); (k.goal as { id: string }).id = "constructor"; (k as { level: unknown }).level = "toString";
-  for (const id of ["experiencia", "onde", "musculos"]) assert.equal(reacaoPP(id, k), null, id);
+  const k = perfil(); (k.goal as { id: string }).id = "constructor"; (k as { barreira: unknown }).barreira = "constructor"; (k as { level: unknown }).level = "toString";
+  for (const id of ["experiencia", "onde", "musculos", "barreira"]) assert.equal(reacaoPP(id, k), null, id);
 });
 
 test("reacaoPP: todas as variantes passam no teste de palavras proibidas", () => {
   const ias = [undefined, { usa: [] }, { usa: [], testarGratis: true }, { usa: [{ provedor: "claude" as const, acesso: [] }] }];
-  for (const goal of GOAL_IDS) for (const places of [["academia"], ["casa"], ["academia", "casa"]] as ("academia" | "casa")[][]) for (const level of [0, 1, 2, 3] as const) for (const ia of ias) for (const dias of [[], ["seg"], ["seg", "qua"]]) {
-    const p = perfil({ goal, places, level }); p.ia = ia; p.daysUsual = dias as never; p.equipamentos = dias.length ? ["halteres"] : [];
+  const cuidar = [undefined, [], ["comida"], ["sono"], ["agua"], ["medidas"], ["comida", "medidas"], ["comida", "sono", "agua", "medidas"]];
+  for (const goal of GOAL_IDS) for (const places of [["academia"], ["casa"], ["academia", "casa"]] as ("academia" | "casa")[][]) for (const level of [0, 3] as const) for (const ia of ias) for (const dias of [[], ["seg", "qua"]]) {
+    const p = perfil({ goal, places, level }); p.ia = ia; p.daysUsual = dias as never;
     for (const id of ["abertura", ...PASSOS_PP]) { const t = fala(id, p); if (t) achar(`reacaoPP ${id}`, t); }
   }
+  for (const barreira of [...Object.keys(BARREIRAS), undefined]) for (const acompanhar of cuidar) {
+    const p = perfil({ goal: "forca", places: ["academia"] }); Object.assign(p, { barreira, acompanhar });
+    for (const id of ["barreira", "acompanhar"]) { const r = reacaoPP(id, p); if (r) achar(`reacaoPP ${id}`, `${r.retomada} ${r.linha ?? ""} ${r.apoio ?? ""}`); }
+  }
+  for (const v of [...Object.values(BARREIRAS), ...Object.values(ACOMPANHAR)]) achar("opção", v);
 });

@@ -40,6 +40,8 @@ export type ProfileData = typeof DEFAULT_PROFILE & { treinoAtual?: TreinoAtual; 
   /** #140 Sua IA → Avançado: modelo e esforço por tipo de pedido (opcional; vazio = o padrão de cada chave) */ iaPedidos?: PrefsPedidoIa;
   /** #185 Checklist dos guias de configuração */ iaGuia?: GuiasIa;
   /** #139 o que a pessoa tem sem academia (IDs do catálogo); [] = só peso corporal. Só vale com 0 academias. */ equipamentos?: string[];
+  /** #653 o que mais atrapalha o treino (opcional) */ barreira?: Barreira;
+  /** #653 o que mais cuidar além do treino (opcional); [] = só o treino */ acompanhar?: Acompanhar[];
   /** #105 sinais de saúde (opcional): só avisos que encaminham a um profissional; dado de saúde, nunca em log */ saude?: AvisoSaude[] };
 
 /** Idade mínima para usar o Ciclo (#204): a mesma da caixa "Tenho 18 anos ou mais" do cadastro e do nascimento.
@@ -99,10 +101,26 @@ export function perfilVazio(): PerfilApp {
   };
 }
 
+/** #653 Listas fechadas das duas perguntas gerais dos Primeiros passos (id gravado → rótulo na tela). */
+export const BARREIRAS = { tempo: "Falta de tempo", constancia: "Manter a constância", nao_sei: "Não saber o que fazer", enjoo: "Enjoar do treino", nada: "Nada, estou bem" } as const;
+export type Barreira = keyof typeof BARREIRAS;
+export const ACOMPANHAR = { comida: "Comida", sono: "Sono", agua: "Água", medidas: "Medidas do corpo" } as const;
+export type Acompanhar = keyof typeof ACOMPANHAR;
+
+const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** As duas respostas como a IA da pessoa lê (só rótulos da lista fechada; sem resposta, o campo não existe). */
+export function respostasGerais(perfil: unknown): { atrapalha?: string; cuidar?: string[] } {
+  const p = (perfil ?? {}) as Record<string, unknown>, b = p.barreira, a = p.acompanhar;
+  return {
+    ...(typeof b === "string" && Object.hasOwn(BARREIRAS, b) && { atrapalha: minuscula(BARREIRAS[b as Barreira]) }),
+    ...(Array.isArray(a) && a.every((x) => typeof x === "string" && Object.hasOwn(ACOMPANHAR, x)) && { cuidar: a.map((x) => minuscula(ACOMPANHAR[x as Acompanhar])) }),
+  };
+}
+
 /** Os passos dos Primeiros passos, na ordem da tela. */
 // #133 + "ia" (Qual IA você usa?) e "iaacesso" (Como você usa?) no fim, antes do resumo
 // #480 + "casa" (O que você tem em casa) no FIM: o número de cada id antigo na rota não muda; a ordem de verdade é a do `caminhoPP` (caminho-pp.ts).
-export const PASSOS_PP = ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo", "casa"] as const;
+export const PASSOS_PP = ["objetivo", "musculos", "experiencia", "rotina", "onde", "dores", "corpo", "comovoce", "comida", "ia", "iaacesso", "resumo", "casa", "barreira", "acompanhar"] as const;
 export type PassoPP = (typeof PASSOS_PP)[number];
 export interface Falta { passo: PassoPP | null; rotulo: string }
 /** O mínimo para gerar a semana: objetivo, experiência, dias, duração e onde treina. Corpo, comida e músculos não travam. */
