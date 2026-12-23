@@ -114,18 +114,17 @@ function TrocarDia() {
       : <Botao v="pri" grande cheio carregando={gravando} onClick={ir}>Confirmar troca</Botao>}</div></>;
 }
 
-export function abrirFalta(d: Dia, de?: Element, aviso = false) {
-  openSheet(() => <Falta d={d} aviso={aviso} />, undefined, { de });
+export function abrirFalta(d: Dia, de?: Element) {
+  openSheet(() => <Falta d={d} />, undefined, { de });
 }
-function Falta({ d, aviso }: { d: Dia; aviso: boolean }) {
+function Falta({ d }: { d: Dia }) {
   const { gravando, salvar } = useGravarNaFolha();
   const corrigir = podeDesmarcar(d);
   return <><SheetHead kicker={diaCurto(d.date)} title={corrigir ? "Corrigir presença" : "Treinou neste dia?"} />
     <p class="small sub sem-folha-texto">A resposta reorganiza os próximos treinos.</p>
     <div class="sem-opcoes">
       {!corrigir && <Botao v="pri" grande cheio disabled={gravando} onClick={() => void salvar(() => marcar(d, true))}>Treinei</Botao>}
-      {(corrigir || aviso || podeNaoTreinei(d)) && <Botao cheio disabled={gravando} onClick={() => void salvar(() => corrigir ? desmarcar(d) : marcar(d, false))}>{corrigir ? "Mudar para não treinei" : "Não treinei"}</Botao>}
-      {aviso && <Botao cheio disabled={gravando} onClick={() => void salvar(() => acaoDia(d.date, { action: "falta", resposta: "folga" }, "Folga registrada"))}>Folga planejada</Botao>}
+      {(corrigir || podeNaoTreinei(d)) && <Botao cheio disabled={gravando} onClick={() => void salvar(() => corrigir ? desmarcar(d) : marcar(d, false))}>{corrigir ? "Mudar para não treinei" : "Não treinei"}</Botao>}
       {gravando && <Salvando />}
     </div></>;
 }

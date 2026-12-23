@@ -1,4 +1,4 @@
-// Lembrete do Diário (#27, #42): faixa fina no topo, NUNCA modal; uma coisa por vez (core: entradaDoDia).
+// Lembrete do Diário (#27, #42, #668): aviso leve de registro, NUNCA modal; uma coisa por vez (core: entradaDoDia).
 // Ordem: recap do período (fds/semana/mês) > "vai treinar hoje?" (dia sem treino) > check-in / checkout. "Mais tarde" some até amanhã 07:00.
 // Nada aqui bloqueia a tela: dá para ir direto registrar comida e o recap volta no próximo acesso até concluir ou pular.
 import { useEffect } from "preact/hooks";
@@ -7,8 +7,9 @@ import { D, soAgua, bootDiario, hojeDiario, recapPendente, respostaTreino, respo
 import { diaDe, garantirSemana } from "../../screens/semana/estado.ts";
 import { go } from "../roteador/index.ts";
 import { hourNow } from "../store/regras.ts";
-import { Faixa } from "../aviso/faixa-aviso.tsx";
+import { AvisoRegistro } from "../aviso/aviso-registro.tsx";
 
+const APOIO = { recap: "Um resumo rápido no Diário, quando der.", checkin: "Sono, energia e dor, se ainda não anotou.", checkout: "O que fez hoje, se ainda não anotou." };
 let booted = false;
 /** Abre o Diário uma vez por sessão (marca a abertura e carrega 35 dias). A casca chama ao montar: o Diário, a Hoje e a Evolução
  *  dependem disso. #536 sem a faixa global, só a Hoje montava o lembrete e o Diário aberto direto ficava no esqueleto. */
@@ -28,9 +29,10 @@ export function LembreteDiario({ hidden = false }: { hidden?: boolean }) {
   if (!r || location.hash.split("?")[0] === r.href) return null; // já está na tela que a faixa abriria
   if (r.kind === "recap" && naTelaDoDiario(location.hash)) return null; // no Diário o cartão do recap já aparece no topo
   if (C.lembreteJaNaTela(r, location.hash.split("?")[0], D.sel, hoje)) return null; // #527 o check-in/checkout daquele MESMO dia já está na tela do Diário
-  // #608 a faixa única (lib/aviso): o mesmo texto e as mesmas regras; "Mais tarde" virou o × (o nome acessível é o mesmo)
-  if (r.kind === "treinar") return <Faixa icone="dumb" texto={r.text} acoes={[
+  // #668 o aviso leve de registro (lib/aviso): as mesmas regras e os mesmos textos; o × é o "Mais tarde" (até amanhã 07:00)
+  const depois = { rotulo: "Mais tarde", fn: snooze };
+  if (r.kind === "treinar") return <AvisoRegistro icone="dumb" titulo={r.text} apoio="Sim abre o Diário; Não vai para a Comida." dispensar={depois} respostas={[
     { rotulo: "Sim", onClick: () => { responderTreino("sim", hoje); go(r.href); } },
     { rotulo: "Não", onClick: () => { responderTreino("nao", hoje); go("#comida"); } }]} />;
-  return <Faixa icone={r.kind === "recap" ? "cal" : "book"} texto={r.text} href={r.href} dispensar={{ rotulo: "Mais tarde", fn: snooze }} />;
+  return <AvisoRegistro icone={r.kind === "recap" ? "cal" : "book"} titulo={r.text} apoio={APOIO[r.kind]} respostas={[{ rotulo: r.cta, href: r.href }]} dispensar={depois} />;
 }
