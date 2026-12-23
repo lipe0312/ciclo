@@ -19,9 +19,12 @@ import type { DayInput, DayPlan, Mode, Pain } from "./plan-day.ts";
 import { weekDates } from "./checkin.ts";
 import { FREQ_PADRAO, TIPO_GRUPOS, enfaseDoDia, letraDe, musculosDoTipo, rotuloDia, tiposCurtos, tiposLongos } from "./semana-variacao.ts";
 import type { AlternativasDe, TipoDia } from "./semana-variacao.ts";
+// #643 o que o perfil e o "treino do dia" usam mora em semana-base.ts: o planejador da semana fica fora do JS inicial
+import { DOWS, isClosed, sum, treinou } from "./semana-base.ts";
+import type { Dow } from "./semana-base.ts";
 
-export const DOWS = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] as const;
-export type Dow = (typeof DOWS)[number];
+export { DOWS, isClosed, treinou };
+export type { Dow };
 export type Split = "sup" | "inf" | "full";
 export type Format = "tradicional" | "superserie" | "circuito";
 /** Geração escolhida para um dia ("trocar a geração"). `keep` = "deixar a semana fechar assim" (sem compensatório). */
@@ -116,7 +119,6 @@ export interface WeekView extends WeekPlan {
 export const BONUS_MAX = 4;
 const GROUPS: Group[] = ["sup", "inf"];
 const n = (v?: number) => v ?? 0;
-const sum = (s?: Sets) => Object.values(s ?? {}).reduce((a: number, b) => a + n(b), 0);
 const musclesOf = (s?: Sets | null) => MUSCLE_IDS.filter((m) => n(s?.[m]) > 0);
 const groupMuscles = (gs: Iterable<Group>) => { const g = new Set(gs); return MUSCLE_IDS.filter((m) => g.has(MUSCLES[m].group)); };
 const splitGroups = (s: Split): Group[] => (s === "full" ? GROUPS : [s]);
@@ -136,14 +138,6 @@ export function trainingDows(daysUsual: readonly string[], target: number): Dow[
     set.add(best!);
   }
   return DOWS.filter((d) => set.has(d));
-}
-
-/** #113 Treinou no dia: série registrada ou "treinei" marcado (vale em qualquer dia, dentro ou fora do cadastro). */
-export const treinou = (ctx: Pick<WeekCtx, "sets" | "attendance">, date: string) => sum(ctx.sets[date]) > 0 || ctx.attendance[date] === "fui";
-
-/** Dia "fechado": já passou, tem série registrada ou presença marcada. Só dias abertos são (re)gerados. */
-export function isClosed(date: string, ctx: WeekCtx): boolean {
-  return date < ctx.today || sum(ctx.sets[date]) > 0 || ctx.attendance[date] != null;
 }
 
 function gymFor(p: WeekProfile, dow: Dow, wanted?: string | null): string | null {
