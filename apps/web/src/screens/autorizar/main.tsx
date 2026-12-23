@@ -4,6 +4,19 @@ import "../../app.css";
 import "./autorizar.css";
 import { Autorizar } from "./index.tsx";
 import { aplicarDoAparelho } from "../../lib/aparencia/aplicar.ts";
+import { saidaPendente } from "../../lib/saida/marca.ts";
+import { classeBotao, classeCartao } from "../../lib/ui/classes.ts";
 
 aplicarDoAparelho(); // tema, modo, vidro (inclui "Sólido") e nível gráfico da última escolha deste aparelho, como no app
-render(<Autorizar req={new URLSearchParams(location.search).get("req") ?? ""} />, document.getElementById("app")!);
+const raiz = document.getElementById("app")!;
+const abrir = () => render(<Autorizar req={new URLSearchParams(location.search).get("req") ?? ""} />, raiz);
+// #626 link direto com a saída por terminar: a conta não aparece (nem dá para conectar) antes do logout
+if (saidaPendente() === null) abrir();
+else void import("../../lib/saida/concluir.ts").then((m) => m.concluirSaida()).then((ok) => ok ? abrir() : render(<main class="aut">
+  <section class={classeCartao({ cls: "aut-card" })}>
+    <h1>Falta terminar a saída</h1>
+    <p class="sub aut-p" role="status">Não conseguimos terminar de sair neste aparelho. Não empreste o aparelho até lá.</p>
+    <button type="button" class={classeBotao({ v: "pri", cheio: true, cls: "aut-btn" })} onClick={() => location.reload()}>Tentar de novo</button>
+  </section>
+</main>, raiz));
+addEventListener("storage", () => { if (saidaPendente() !== null) location.reload(); });

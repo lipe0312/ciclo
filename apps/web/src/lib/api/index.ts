@@ -3,6 +3,7 @@ import { IDADE_MINIMA } from "@ciclo/core";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet } from "../util.ts";
 import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
+import { saidaPendente } from "../saida/marca.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
@@ -18,7 +19,7 @@ const lembrarConta = (c: string | null | undefined) => { if (c && c !== ultimaCo
 /** #360 409 conta_mudou de um pedido da tela: recarrega o app na conta do cookie (trocável no teste). */
 export const recarga = { app: () => location.reload() };
 export const escritaDePerfil = (method: string, path: string) => path === "/api/profile" && (method === "PUT" || method === "PATCH");
-export let queue: Q[] = lsGet<Q[]>(QK, []);
+export let queue: Q[] = saidaPendente() === null ? lsGet<Q[]>(QK, []) : []; // #626 a fila de quem saiu não volta
 // #565 idade de menor guardada na fila (antes desta versão): sai do aparelho sem ser enviada, para não travar de novo uma conta
 // liberada. O resto do item segue como PATCH: um PUT sem a idade apagaria a que o servidor tem.
 let limpou = false;
@@ -42,6 +43,9 @@ export class HttpError extends Error {
 }
 
 export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
+  // #626 saída pendente: o logout vem antes de qualquer dado (lib/saida/concluir.ts)
+  if (saidaPendente() !== null) return import("../saida/concluir.ts").then((m) =>
+    m.depoisDaSaida(path, () => requisitar<T>(method, path, body, raw, conta), HttpError));
   if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) =>
     serializarPerfil(conta, () => requisitar<T>(method, path, body, raw, conta)));
   return requisitar<T>(method, path, body, raw, conta);

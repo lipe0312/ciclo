@@ -17,6 +17,7 @@ import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
 import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 import { recarregarPorChunk, setAvisoRecarga, setPodeRecarregar } from "./lib/tela-lenta/recarga.ts";
+import { saidaPendente } from "./lib/saida/marca.ts";
 
 // #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
 setHttpErrorHandler((msg, e) => toast(msg, e ? { tom: "erro", recarregar: e.status === 409 || e.status === 412 } : undefined));
@@ -31,6 +32,15 @@ async function boot() {
   let comSessao = false; // #398 a preferência da conta só se busca com a sessão confirmada (sem ela, /api/preferencias daria 401 à toa)
   if (!SERVER) { seedDemo(); loadLocal(); }
   else {
+    // #626 saída por terminar: o logout vem antes de qualquer dado. A tela baixa à parte; sem ela em cache, fica só o aviso.
+    if (saidaPendente() !== null && !await import("./lib/saida/tela.tsx").then((m) => m.abrirComSaidaPendente(), () => {
+      document.getElementById("app")!.textContent = "A saída ainda não terminou. Não empreste o aparelho.";
+      addEventListener("online", () => location.reload());
+      return false;
+    })) return;
+    // outra aba tocou em Sair sem internet (ou esta voltou do cache do navegador): a conta sai da tela
+    const saiu = () => { if (saidaPendente() !== null) location.reload(); };
+    addEventListener("storage", saiu); addEventListener("pageshow", saiu);
     loadLocal();
     try { await loadServer(); comSessao = true; }
     catch (e: any) {
