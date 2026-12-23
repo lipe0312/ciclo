@@ -902,6 +902,26 @@ test("fechou a folha: o botão do resumo reabre; fora do resumo, avisa 'Semana g
   assert.equal(await esperarRota("#hoje"), "#hoje");
 });
 
+test("Pular com a semana sendo gerada (mesmo voltando de outra tela) espera e não grava 'pulado' por cima", async () => {
+  respondido(); await montarAvisos(); abrir("resumo");
+  falha = (_m, path) => (path.startsWith("/api/day-plan") ? "presa" : null);
+  await clicar("Gerar a minha semana"); await ate(() => chamadas.some((c) => c.path.startsWith("/api/day-plan")), "o pedido não saiu");
+  M.closeSheet(); await tick(); abrir("dores"); chamadas.length = 0;
+  await clicar("Pular por agora"); await tick();
+  assert.deepEqual(escritas(), []); assert.equal(nav.loc.hash, "#primeiros-passos/dores");
+  await ate(() => /Ainda estou gerando a sua semana\./.test(aviso()), "sem a explicação");
+  falha = null; soltar("ok"); await ate(() => M.S.onboarding === "concluido", "não concluiu");
+  assert.equal(M.S.profile.meta.checkup, "feito");
+});
+
+test("Pular com a semana já salva (só a leitura falhou) vai para o Hoje sem marcar 'pulado'", async () => {
+  await gerarEFalhar((m, path) => m === "GET" && path.startsWith("/api/week"), "500");
+  abrir("resumo"); chamadas.length = 0;
+  await clicar("Pular por agora");
+  assert.equal(await esperarRota("#hoje"), "#hoje");
+  assert.deepEqual(escritas(), []); assert.equal(M.S.onboarding, "concluido"); assert.equal(M.S.profile.meta.checkup, "feito");
+});
+
 test("conta concluída e só a leitura falhou: diz que a semana foi salva; tentar de novo só lê", async () => {
   for (const [quebra, resto] of [["500", "Tente de novo."], ["offline", "Sem conexão. Confira o sinal e tente de novo."]] as const) {
     await gerarEFalhar((m, path) => m === "GET" && path.startsWith("/api/week"), quebra);

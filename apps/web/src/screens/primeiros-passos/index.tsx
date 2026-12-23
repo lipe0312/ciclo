@@ -425,6 +425,8 @@ function barreiraDeGerar(): { motivo: string; passo: string; faltando: C.Falta[]
 let passoNaTela = "";
 /** Enquanto a tela de carregamento baixa, um 2º toque não dispara outra geração (depois, a própria geração segura). */
 let abrindoGeracao = false;
+/** A geração vive fora da tela (dá para sair e voltar): com o pedido no ar, ou com a semana já salva, o Pular não grava por cima. */
+let semanaNoAr = false, semanaSalva = false;
 /** #655 "Gerar a minha semana": grava o que foi respondido e mostra a tela de carregamento que já existe, com o que saiu de cada etapa. */
 async function concluir(setGerando: (b: boolean) => void, setFalta: (f: C.Falta[]) => void) {
   if (abrindoGeracao) return;
@@ -456,7 +458,7 @@ async function concluir(setGerando: (b: boolean) => void, setFalta: (f: C.Falta[
     };
     let salva = false;
     const pedir = async () => {
-      if (!salva) { await gravar(); salva = true; }
+      if (!salva) { semanaSalva = false; await gravar(); salva = semanaSalva = true; }
       // a casca já carregou a semana no boot (sem perfil → "sem semana"): sem ler de novo o Hoje abria vazio até o F5
       const r = await lerSemana();
       // gravou e concluiu: só faltou ler; dizer "não deu para gerar" seria mentira
@@ -465,12 +467,13 @@ async function concluir(setGerando: (b: boolean) => void, setFalta: (f: C.Falta[
     };
     const verHoje = () => { go("#hoje"); focarTitulo(); };
     gerarSemanaComModal({
-      pedir, pendente: setGerando, titulos: nova ? C.TITULOS_CONTA_NOVA_PP : undefined,
+      pedir, pendente: (on) => { semanaNoAr = on; setGerando(on); }, titulos: nova ? C.TITULOS_CONTA_NOVA_PP : undefined,
       impedimento: () => {
         const x = barreiraDeGerar();
         return x && { motivo: x.motivo, ir: () => { setFalta(x.faltando); go(href("primeiros-passos", [x.passo])); } };
       },
       adotar: (week) => {
+        semanaSalva = false;
         if (week) adotarSemana(week as Parameters<typeof adotarSemana>[0]); else void garantirSemana(true);
         S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; pp.musculos = false; savePP(); salvo = ""; commit();
         if (passoNaTela !== "resumo") return toast("Semana gerada", { acao: { rotulo: "Ver", fn: verHoje } });
@@ -483,8 +486,13 @@ async function concluir(setGerando: (b: boolean) => void, setFalta: (f: C.Falta[
 
 /** Pular por agora: salva o que já foi respondido (nunca valida o perfil inteiro), marca "pulado" e vai para o Hoje. */
 async function pular(passo: string, setBusy: (b: boolean) => void) {
+  if (abrindoGeracao || semanaNoAr) return toast("Ainda estou gerando a sua semana. Falta pouco.", { tom: "info" });
   setBusy(true);
   try {
+    if (semanaSalva) { // a conta já foi concluída no servidor: só faltou ler a semana
+      semanaSalva = false; S.onboarding = "concluido"; pp.step = ""; pp.musculos = false; savePP(); salvo = ""; void garantirSemana(true); commit(); go("#hoje");
+      return;
+    }
     await salvarPasso(passo);
     S.profile.meta = { ...S.profile.meta, checkup: "pulado" };
     if (SERVER) { await send("PATCH", "/api/profile", { data: { meta: { checkup: "pulado" } } }); await send("PATCH", "/api/account", { onboarding: "concluido" }); }
