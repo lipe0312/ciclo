@@ -6,7 +6,7 @@ import { ETAPAS_PROFUNDAS } from "../src/treino-profundo.ts";
 import {
   ACOMPANHAR, AVISO_DOR_FORTE_PP, BARREIRAS, GOAL_IDS, GOAL_INFO, PASSOS_PP, PLACES, TEXTO_PASSOS_PP, caminhoPP, ecoRespostas, faltaParaGerar, goalDefaults, goalPreset,
   idPassoParaMontarTreino, passoAnterior, passoDaRota, passoDeRetomada, passoParaMontarTreino, passoSeguinte, patchDoPasso, perfilVazio, primeiroQueFaltaPP,
-  progressoPP, reacaoPP, retomadaPP, direcaoPP, cenasPP, soPesoDoCorpo, iaNoResumoPP, AVISO_PESO_DO_CORPO_PP, LINK_PESO_DO_CORPO_PP, travaPasso, validateProfilePatch, etapasDaSemanaPP,
+  progressoPP, reacaoPP, retomadaPP, direcaoPP, cenasPP, soPesoDoCorpo, iaNoResumoPP, AVISO_PESO_DO_CORPO_PP, LINK_PESO_DO_CORPO_PP, travaPasso, validateProfilePatch, etapasDaSemanaPP, TITULOS_CONTA_NOVA_PP,
 } from "../src/index.ts";
 import { EQUIPAMENTOS_CASA } from "../src/equipamentos-casa.ts";
 import type { CtxPP, MuscleId, PerfilApp } from "../src/index.ts";
@@ -278,7 +278,9 @@ test("ecoRespostas: chaves do protótipo no objetivo e na região não lançam n
 // ---------- palavras proibidas ----------
 const PROIBIDAS = /garant|vai ganhar|cura|trata|personal|prescri|avalia|diagn|corrig|proteg|fortalec|previn|recuper|reabilit/;
 const limpa = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const achar = (onde: string, s: string) => assert.doesNotMatch(limpa(s), PROIBIDAS, `${onde}: "${s}"`);
+// a única exceção: a frase que diz que o app NÃO faz o papel de profissional (revisão LGPD/CDC)
+const NEGACAO = "Não é avaliação nem tratamento; se a dor persistir, procure um profissional de saúde.";
+const achar = (onde: string, s: string) => assert.doesNotMatch(limpa(s.replace(NEGACAO, "")), PROIBIDAS, `${onde}: "${s}"`);
 
 test("copy dos Primeiros passos exportada pelo core: sem palavra que promete resultado ou faz papel de profissional", () => {
   for (const [id, i] of Object.entries(GOAL_INFO)) for (const [k, v] of Object.entries(i)) achar(`GOAL_INFO.${id}.${k}`, String(v));
@@ -410,7 +412,7 @@ test("reacaoPP ia: sem resposta não há reação; apoio só para quem usa", () 
   assert.deepEqual(reacaoPP("ia", p), { acolhe: "Você disse que quer testar uma IA.", linha: "Dá para testar depois em Perfil → Sua IA." });
   p.ia = { usa: [{ provedor: "claude", acesso: [] }] };
   assert.deepEqual(reacaoPP("ia", p), { acolhe: "Você disse que já usa IA.", linha: "Você configura depois, em Perfil → Sua IA.",
-    apoio: "Depois de conectada, ela pode, com a sua permissão, montar e ajustar o treino e conversar sobre a sua semana." });
+    apoio: "Depois de conectada, ela pode, com a sua permissão, montar e ajustar o treino e conversar sobre a sua semana. Antes de conectar, o app mostra o que será enviado a ela." });
 });
 
 test("#653 reacaoPP barreira: cada resposta é acolhida, explicada e apoiada; 'nada' não empurra nada", () => {
@@ -422,7 +424,7 @@ test("#653 reacaoPP barreira: cada resposta é acolhida, explicada e apoiada; 'n
     assert.ok(r.acolhe && r.linha && r.apoio, b);
     assert.doesNotMatch(`${r.acolhe} ${r.linha} ${r.apoio}`, /culpa|deveria|precisa se/i);
   }
-  p.barreira = "tempo"; assert.match(reacaoPP("barreira", p)!.apoio!, /reorganiza.*treino mais curto/);
+  p.barreira = "tempo"; assert.equal(reacaoPP("barreira", p)!.apoio, "Dá para ajustar a duração do treino. Quando você marca que não foi, o app reorganiza os dias que restam.");
   p.barreira = "constancia"; assert.match(reacaoPP("barreira", p)!.apoio!, /^Se um dia falhar/);
   p.barreira = "nao_sei"; assert.match(reacaoPP("barreira", p)!.apoio!, /séries e repetições/);
   p.barreira = "enjoo"; assert.match(reacaoPP("barreira", p)!.apoio!, /trocar.*mesmo músculo/);
@@ -450,7 +452,9 @@ test("reacaoPP dores: acolhe sem parecer consentimento; com dor forte quem fala 
   const p = perfil({ places: ["casa"] });
   assert.equal(reacaoPP("dores", p, {}), null);
   assert.match(fala("dores", p, { semDor: true })!, /sem dor/);
-  assert.match(fala("dores", p, { dores: [{ intensity: 2 }] })!, /aquecimento/);
+  // revisão LGPD/CDC: o texto é este, inteiro
+  assert.deepEqual(reacaoPP("dores", p, { dores: [{ intensity: 2 }] }), { acolhe: "Anotado.", linha: "O app usa o que você marcou para organizar o treino.",
+    apoio: "Não é avaliação nem tratamento; se a dor persistir, procure um profissional de saúde." });
   assert.equal(reacaoPP("dores", p, { dores: [{ intensity: 3 }] }), null);
   for (const t of [fala("dores", p, { semDor: true })!, fala("dores", p, { dores: [{ intensity: 1 }] })!]) assert.doesNotMatch(t, /concord|autoriz|aceit|termo|consent|dados de saúde/i);
   p.sex = "f"; p.age = 30; p.weightKg = 60;
@@ -571,12 +575,17 @@ test("etapasDaSemanaPP: títulos fixos e achados tirados das respostas e da sema
   const p = perfil({ goal: "bracos_ombros", places: ["casa"], level: 0, subs: ["ombro_lat"] });
   p.daysUsual = ["seg", "qui"]; p.minutes = 45;
   const et = etapasDaSemanaPP(p, SEMANA, { contaNova: true, dores: [{ region: "ombro" }] });
-  assert.deepEqual(et.map((e) => [e.id, e.titulo]), ETAPAS_PROFUNDAS.map((e) => [e.id, e.titulo]));
+  // conta nova: não há treino para observar; o título fala do que a pessoa disse (o do Treino não muda)
+  assert.deepEqual(et.map((e) => [e.id, e.titulo]), ETAPAS_PROFUNDAS.map((e) => [e.id, e.id === "historico" ? "Vendo sua experiência" : e.titulo]));
+  assert.equal(TITULOS_CONTA_NOVA_PP.historico, "Vendo sua experiência");
+  assert.equal(ETAPAS_PROFUNDAS[1].titulo, "Observando o que você já treina");
+  assert.equal(etapasDaSemanaPP(p, SEMANA, { contaNova: false })[1].titulo, "Observando o que você já treina");
+  assert.equal(etapasDaSemanaPP(p, SEMANA, { contaNova: true, dores: [{}, {}] })[3].achado, "2 dores marcadas consideradas");
   assert.deepEqual(et.map((e) => e.achado), [
     "2 dias por semana · 45 min por treino · em casa",
-    "Sem histórico ainda · você disse que vai começar agora",
+    "Você disse que vai começar agora",
     "Ombro: 7 séries nesta semana",
-    "1 cuidado aplicado",
+    "1 dor marcada considerada",
     "3 exercícios diferentes nesta semana",
     "2 treinos nesta semana",
   ]);
@@ -593,4 +602,17 @@ test("etapasDaSemanaPP: sem dado real a etapa fica só com o título", () => {
   assert.equal(etapasDaSemanaPP(p, SEMANA, { contaNova: true })[2].achado, "12 séries nesta semana", "sem prioridade, o total");
   p.subPriorities = ["pant"];
   assert.equal(etapasDaSemanaPP(p, SEMANA, { contaNova: true })[2].achado, "12 séries nesta semana", "prioridade que a semana não treina não vira 0");
+});
+
+test("objetivos: sem promessa de resultado; o resumo corta no ';' e continua inteiro", () => {
+  assert.equal(GOAL_INFO.recompor.muda, "Força e volume nos prioritários, com calorias de manutenção; o resultado varia de pessoa para pessoa.");
+  assert.equal(GOAL_INFO.definir.muda, "Treino de força mantido, mais cardio e proteína alta com déficit leve.");
+  assert.equal(ecoRespostas(perfil({ goal: "recompor" }), [])[0].faz, "força e volume nos prioritários, com calorias de manutenção");
+  assert.equal(ecoRespostas(perfil({ goal: "definir" }), [])[0].faz, "treino de força mantido, mais cardio e proteína alta com déficit leve");
+  for (const g of GOAL_IDS) assert.doesNotMatch(GOAL_INFO[g].muda, /a cintura cai|o músculo sobe|para você não perder/, g);
+});
+
+test("reacaoPP IA: quem já usa sabe que vê o que será enviado antes de conectar", () => {
+  const p = perfil({}); p.ia = { usa: [{ provedor: "claude", acesso: [] }] };
+  assert.equal(reacaoPP("ia", p)!.apoio, "Depois de conectada, ela pode, com a sua permissão, montar e ajustar o treino e conversar sobre a sua semana. Antes de conectar, o app mostra o que será enviado a ela.");
 });

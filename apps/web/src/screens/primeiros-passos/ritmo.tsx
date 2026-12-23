@@ -55,22 +55,24 @@ export const esquecerCenas = () => { mostradas.clear(); cenas?.esquecerVisita();
 const pausa = () => LEITURA_MS[reduzido() ? "semMovimento" : document.documentElement.getAttribute("data-graf") === "eco" ? "eco" : "alto"];
 
 /** A cena no lugar da pergunta: termina e segue sozinha; um toque segue na hora. Sempre com as respostas reais. */
-export function CenaDaVez({ qual, seguir }: { qual: C.CenaPP; seguir: () => void }) {
+export function CenaDaVez({ qual, seguir, anunciar }: { qual: C.CenaPP; seguir: () => void; anunciar: (frase: string) => void }) {
   const pulou = useRef(false), fim = useRef(false), t = useRef<ReturnType<typeof setTimeout>>();
   const depois = useRef(seguir);
   depois.current = seguir;
-  useLayoutEffect(() => { mostradas.add(qual); return () => clearTimeout(t.current); }, []);
+  useLayoutEffect(() => { mostradas.add(qual); return () => { clearTimeout(t.current); anunciar(""); }; }, []);
   const aoFim = () => {
     fim.current = true;
     if (pulou.current) depois.current(); else t.current = setTimeout(() => depois.current(), pausa());
   };
+  // "Ver de novo": o que esperava o fim da 1ª vez sai, e a cena segue só quando a repetição terminar
+  const rever = () => { clearTimeout(t.current); fim.current = false; pulou.current = false; };
   const m = cenas!, p = S.profile;
   // o toque chega antes à cena (que se marca vista e chama onFim) e, já no quadro final, segue daqui
   return <div class="pp-cena" onClickCapture={() => { pulou.current = true; }} onClick={() => { if (fim.current) depois.current(); }}>
-    {qual === "em-casa" ? <m.CenaEmCasa lugares={p.places} equipamentos={p.equipamentos} onFim={aoFim} />
-      : qual === "sua-semana" ? <m.CenaSuaSemana dias={p.daysUsual} minutos={p.minutes ?? undefined} onFim={aoFim} />
-      : qual === "sua-ia" ? <m.CenaSuaIa onFim={aoFim} />
-      : <m.CenaSeuFoco grupos={C.groupsOfSubs(p.subPriorities ?? [])} objetivo={p.goal?.id} onFim={aoFim} />}
+    {qual === "em-casa" ? <m.CenaEmCasa lugares={p.places} equipamentos={p.equipamentos} onFim={aoFim} onFrase={anunciar} onRever={rever} />
+      : qual === "sua-semana" ? <m.CenaSuaSemana dias={p.daysUsual} minutos={p.minutes ?? undefined} onFim={aoFim} onFrase={anunciar} onRever={rever} />
+      : qual === "sua-ia" ? <m.CenaSuaIa onFim={aoFim} onFrase={anunciar} onRever={rever} />
+      : <m.CenaSeuFoco grupos={C.groupsOfSubs(p.subPriorities ?? [])} objetivo={p.goal?.id} onFim={aoFim} onFrase={anunciar} onRever={rever} />}
   </div>;
 }
 
@@ -88,4 +90,11 @@ export function manterAVista(e: { target: EventTarget | null; currentTarget: Eve
     const falta = Math.min(fim + 16 - pe.getBoundingClientRect().top, botao.top - 72);
     if (falta > 0) scrollBy({ top: falta, behavior: reduzido() ? "auto" : "smooth" });
   }, 80);
+}
+
+/** #655 Ao chegar no Hoje o foco vai ao título (o botão que gerou a semana saiu da tela com a folha, e sobraria o body). */
+export function focarTitulo(ate = Date.now() + 4000) {
+  const h = document.querySelector<HTMLElement>('.view.on[aria-label="hoje"] h1');
+  if (h && !document.querySelector(".sheet.open")) { h.tabIndex = -1; h.focus({ preventScroll: true }); if (document.activeElement === h) return; }
+  if (Date.now() < ate) setTimeout(() => focarTitulo(ate), 60);
 }

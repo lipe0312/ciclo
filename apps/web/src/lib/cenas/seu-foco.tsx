@@ -26,10 +26,10 @@ function Figura({ formas, grupos, nome }: { formas: Shapes; grupos: PriorityGrou
   </div>;
 }
 
-export function CenaSeuFoco({ grupos, objetivo, onFim }: PropsCena & { grupos?: readonly string[]; objetivo?: string }) {
+export function CenaSeuFoco({ grupos, objetivo, onFim, onFrase, onRever }: PropsCena & { grupos?: readonly string[]; objetivo?: string }) {
   const { exemplo, grupos: g } = dadosFoco(grupos, objetivo), nomes = juntar(g.map((x) => C.priorityGroups[x].nm.toLowerCase()));
   const frase = exemplo ? `Exemplo de foco: ${nomes} com prioridade no treino, nesta ordem.` : `O que você marcou ganha prioridade no treino: ${nomes}, nesta ordem.`;
-  return <Cena id="seu-foco" nome="do foco" onFim={onFim} frase={frase}>
+  return <Cena id="seu-foco" nome="do foco" onFim={onFim} onFrase={onFrase} onRever={onRever} frase={frase}>
     <p class="kicker">{exemplo ? "Exemplo de foco" : "Seu foco"}</p>
     <div class="cn-foco musmap">
       <Figura formas={FRENTE} grupos={g} nome="Frente" /><Figura formas={COSTAS} grupos={g} nome="Costas" />

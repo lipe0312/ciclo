@@ -333,3 +333,10 @@ test("#662 catálogo só em localhost: endereço publicado não abre, nem com ?d
   assert.match(regra[0], /^\s*\.\.\.\(ehLocalhost\(location\.hostname\) \? \{ catalogo: Catalogo \} : \{\}\),$/);
   assert.match(app, /telaLenta<P>\(\(\) => import\("\.\/screens\/catalogo\/index\.tsx"\)\)/, "segue fora do JS inicial");
 });
+
+test("semana: diz 'até cerca de N séries' (teto, não promessa), na tela e no texto alternativo", () => {
+  const c = monta("CenaSuaSemana", { dias: ["seg", "qua"], minutos: 60 });
+  assert.match(texto(c.raiz), /Até cerca de 20 séries por treino/);
+  assert.match(c.palco().attrs["aria-label"], /com até cerca de 20 séries em cada treino\./);
+  c.fecha();
+});

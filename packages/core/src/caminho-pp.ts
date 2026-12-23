@@ -220,7 +220,7 @@ const REACAO_LUGAR: Record<"academia" | "casa" | "dois", ReacaoPP> = {
 };
 const REACAO_BARREIRA: Record<Barreira, ReacaoPP> = {
   tempo: { acolhe: "Entendi, o tempo anda curto.", linha: "Semana cheia acontece, e o treino pode caber nela.",
-    apoio: "O Myko Health também reorganiza a semana quando um dia falha e tem treino mais curto para o dia apertado." },
+    apoio: "Dá para ajustar a duração do treino. Quando você marca que não foi, o app reorganiza os dias que restam." },
   constancia: { acolhe: "Manter a constância é a parte difícil, mesmo.", linha: "Faltar um dia não apaga o que você já fez.",
     apoio: "Se um dia falhar, a semana se reorganiza com os dias que ainda restam." },
   nao_sei: { acolhe: "Chegar sem saber o que fazer trava mesmo.", linha: "Você não precisa decidir tudo antes de começar.",
@@ -286,7 +286,7 @@ export function reacaoPP(passo: string, perfil: Perfil, marcas?: MarcasPP): Reac
     case "ia": {
       if (!Array.isArray(p.ia?.usa)) return null;
       if (p.ia.usa.length) return { acolhe: "Você disse que já usa IA.", linha: "Você configura depois, em Perfil → Sua IA.",
-        apoio: "Depois de conectada, ela pode, com a sua permissão, montar e ajustar o treino e conversar sobre a sua semana." };
+        apoio: "Depois de conectada, ela pode, com a sua permissão, montar e ajustar o treino e conversar sobre a sua semana. Antes de conectar, o app mostra o que será enviado a ela." };
       if (p.ia.testarGratis) return { acolhe: "Você disse que quer testar uma IA.", linha: "Dá para testar depois em Perfil → Sua IA." };
       return { acolhe: "Você disse que não usa IA.", linha: "Tudo bem, o app monta o treino do mesmo jeito." };
     }
@@ -308,7 +308,9 @@ export function reacaoPP(passo: string, perfil: Perfil, marcas?: MarcasPP): Reac
       const d = marcas?.dores ?? [];
       // com dor forte quem fala é o alerta (AVISO_DOR_FORTE_PP): nada ao lado dele
       if (d.some((x) => (x?.intensity ?? 0) >= 3)) return null;
-      if (d.length) return { acolhe: "Anotado.", linha: "O treino leva isso em conta nos exercícios e no aquecimento." };
+      // revisão LGPD/CDC: diz o que o app faz com a marca e o que ele não é
+      if (d.length) return { acolhe: "Anotado.", linha: "O app usa o que você marcou para organizar o treino.",
+        apoio: "Não é avaliação nem tratamento; se a dor persistir, procure um profissional de saúde." };
       return marcas?.semDor ? { acolhe: "Que bom começar sem dor.", linha: "Se aparecer, você marca em Corpo e dores." } : null;
     }
     default:
@@ -346,6 +348,8 @@ export const TEXTO_PASSOS_PP: Record<IdPassoPP, { title: string; sub: string }> 
 
 /** O que a tela de carregamento precisa da semana gerada. */
 export interface SemanaDasEtapas { days: readonly { plan: { items: readonly { exerciseId: string; muscle: MuscleId; sets: number }[] } | null }[] }
+/** #655 Conta nova não tem treino para observar: só nesta tela, a 2ª etapa fala da experiência que a pessoa disse. */
+export const TITULOS_CONTA_NOVA_PP: Partial<Record<IdEtapaProfunda, string>> = { historico: "Vendo sua experiência" };
 /**
  * #655 As etapas da tela de carregamento ao gerar a semana no resumo: os títulos fixos do treino e achados tirados só do que a
  * pessoa respondeu e da semana gerada (nada de porcentagem). Sem dado real, o achado vem vazio e a tela mostra só o título.
@@ -376,11 +380,11 @@ export function etapasDaSemanaPP(perfil: Perfil, semana: SemanaDasEtapas | null 
   const achado: Record<IdEtapaProfunda, string> = {
     rotina,
     // conta que já existe pode ter treino registrado, que esta tela não conhece: não afirma nada
-    historico: ctx.contaNova && nivel !== undefined ? `Sem histórico ainda · você disse que ${TEMPO_DE_TREINO[nivel]}` : "",
+    historico: ctx.contaNova && nivel !== undefined ? `Você disse que ${TEMPO_DE_TREINO[nivel]}` : "",
     volume,
-    cuidados: nd ? `${nd} ${nd === 1 ? "cuidado aplicado" : "cuidados aplicados"}` : ctx.semDor ? "Nenhuma dor marcada" : "",
+    cuidados: nd ? `${nd} ${nd === 1 ? "dor marcada considerada" : "dores marcadas consideradas"}` : ctx.semDor ? "Nenhuma dor marcada" : "",
     escolha: exercicios ? `${exercicios} ${exercicios === 1 ? "exercício" : "exercícios diferentes"} nesta semana` : "",
     pronto: treinos.length ? `${treinos.length} ${treinos.length === 1 ? "treino" : "treinos"} nesta semana` : "",
   };
-  return ETAPAS_PROFUNDAS.map((e) => ({ id: e.id, titulo: e.titulo, achado: achado[e.id].slice(0, 90) }));
+  return ETAPAS_PROFUNDAS.map((e) => ({ id: e.id, titulo: (ctx.contaNova && TITULOS_CONTA_NOVA_PP[e.id]) || e.titulo, achado: achado[e.id].slice(0, 90) }));
 }

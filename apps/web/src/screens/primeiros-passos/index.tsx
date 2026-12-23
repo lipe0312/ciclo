@@ -11,6 +11,7 @@ import { C, S, calc, commit, mesclarRascunho, perfilSync, rascunhoPP, today } fr
 import { Pendentes } from "../../lib/conflito/index.tsx";
 import { computePlan, profileChanged } from "../../lib/store/regras.ts";
 import { HttpError, SERVER, api, queue, send } from "../../lib/api/index.ts";
+import { SEM_REDE, erroHumano } from "../../lib/aviso/texto.ts";
 import type { Route } from "../../lib/roteador/index.ts";
 import { go, href, replace } from "../../lib/roteador/index.ts";
 import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
@@ -38,7 +39,7 @@ import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { Escolha, GrupoEscolha } from "../../lib/ui/escolha.tsx";
 import { TopoPassos } from "../../lib/ui/topo-passos.tsx";
 import { DiasAneis } from "../../lib/aneis/dias-aneis.tsx";
-import { CenaDaVez, Reacao, ReacaoCurta, VARIAS, carregarCenas, chaveDaReacao, cenasDaIda, manterAVista } from "./ritmo.tsx";
+import { CenaDaVez, Reacao, ReacaoCurta, VARIAS, carregarCenas, chaveDaReacao, cenasDaIda, focarTitulo, manterAVista } from "./ritmo.tsx";
 import { RITMO_PECA } from "../../lib/ritmo-pp.ts";
 import "./pp.css";
 
@@ -414,47 +415,69 @@ export const PASSOS: Record<C.IdPassoPP, Passo> = {
   iaacesso: { nome: "Como você usa", Tela: () => <TelaIaAcesso onMudou={() => mudou("iaacesso")} onDepois={() => { void salvarPasso("iaacesso"); go(href("primeiros-passos", [C.passoSeguinte(S.profile, ctxPP(), "iaacesso")!])); }} /> },
 };
 
+/** O que impede gerar agora: a idade sem resposta (#565) ou uma pergunta obrigatória em branco. `passo`: onde se resolve. */
+function barreiraDeGerar(): { motivo: string; passo: string; faltando: C.Falta[] } | null {
+  if (SERVER && idadePendente.presa) return { motivo: TRAVA_IDADE, passo: "corpo", faltando: [] };
+  const v = C.validarParaGerar(S.profile);
+  return v.ok ? null : { motivo: `Falta responder: ${v.faltando.map((f) => f.rotulo.toLowerCase()).join(", ")}.`, passo: v.faltando[0].passo ?? "resumo", faltando: v.faltando };
+}
+/** A pergunta que está na tela agora ("" fora dos Primeiros passos): quem saiu do resumo não é puxado para o Hoje. */
+let passoNaTela = "";
 /** Enquanto a tela de carregamento baixa, um 2º toque não dispara outra geração (depois, a própria geração segura). */
 let abrindoGeracao = false;
 /** #655 "Gerar a minha semana": grava o que foi respondido e mostra a tela de carregamento que já existe, com o que saiu de cada etapa. */
-async function concluir(setBusy: (b: boolean) => void, setFalta: (f: C.Falta[]) => void) {
+async function concluir(setGerando: (b: boolean) => void, setFalta: (f: C.Falta[]) => void) {
   if (abrindoGeracao) return;
-  const v = C.validarParaGerar(S.profile);
-  setFalta(v.faltando);
-  if (!v.ok) return toast(`Falta responder: ${v.faltando.map((f) => f.rotulo.toLowerCase()).join(", ")}.`);
-  abrindoGeracao = true; setBusy(true);
+  const b = barreiraDeGerar();
+  setFalta(b?.faltando ?? []);
+  if (b) return toast(b.motivo);
+  abrindoGeracao = true;
   try {
     const { gerarSemanaComModal } = await import("../treino/gerando.tsx");
-    garantirLugares();
-    S.profile.meta = { ...S.profile.meta, filledBy: "app", confirmed: true, checkup: "feito" }; limparDispensaCheckup();
-    const c = calc();
-    S.ui.locked = false; S.ui.planSource = undefined; S.ui.minutes = c.minutes; S.ui.format = c.dynamics; S.ui.minutesSet = true;
-    S.ui.daysLeft = Math.min(4, Math.max(1, c.daysTarget));
-    const plan = computePlan(true);
-    // tudo aqui pode repetir ("Tentar de novo", ou recarregar no meio e tocar de novo): são as mesmas chaves no servidor
+    const nova = novaConta();
+    /** Tudo aqui pode repetir ("Tentar de novo", ou recarregar no meio e tocar de novo): são as mesmas chaves no servidor. */
+    const gravar = async () => {
+      garantirLugares();
+      S.profile.meta = { ...S.profile.meta, filledBy: "app", confirmed: true, checkup: "feito" }; limparDispensaCheckup();
+      const c = calc();
+      S.ui.locked = false; S.ui.planSource = undefined; S.ui.minutes = c.minutes; S.ui.format = c.dynamics; S.ui.minutesSet = true;
+      S.ui.daysLeft = Math.min(4, Math.max(1, c.daysTarget));
+      const plan = computePlan(true); // com as respostas deste momento
+      if (!SERVER) return;
+      clearTimeout(timer); pendente = null;
+      const respostas = C.PASSOS_PP.reduce((a, id) => ({ ...a, ...C.patchDoPasso(id, S.profile) }), {} as Record<string, unknown>);
+      const salvo = await api<{ conflitos?: unknown }>("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta }, de: perfilSync.de, espera: esperaDe(respostas) });
+      for (const g of S.gyms.slice(0, 2)) await api("PUT", `/api/gyms/${encodeURIComponent(g.id)}`, { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
+      await api("PUT", `/api/day-plan/${today}`, { plan, gymId: S.gyms.length ? S.ui.gymId : undefined, source: "core" }); // #79 sem academia: gymId null
+      const agora = barreiraDeGerar(); // a folha pode ter sido fechada e uma resposta mudada no meio
+      if (agora) throw erroHumano(new Error(agora.motivo));
+      await api("PATCH", "/api/account", { onboarding: "concluido" });
+      if (!salvo.conflitos && !perfilSync.abertos?.length) rascunhoPP.limpar(); // #630
+    };
+    let salva = false;
     const pedir = async () => {
-      if (SERVER) {
-        clearTimeout(timer); pendente = null;
-        const respostas = C.PASSOS_PP.reduce((a, id) => ({ ...a, ...C.patchDoPasso(id, S.profile) }), {} as Record<string, unknown>);
-        const salvo = await api<{ conflitos?: unknown }>("PATCH", "/api/profile", { data: { ...respostas, dayGym: S.profile.dayGym, meta: S.profile.meta }, de: perfilSync.de, espera: esperaDe(respostas) });
-        for (const g of S.gyms.slice(0, 2)) await api("PUT", `/api/gyms/${encodeURIComponent(g.id)}`, { name: g.name, kind: g.kind, equipment: g.equipment, busyHours: g.busyHours });
-        await api("PUT", `/api/day-plan/${today}`, { plan, gymId: S.gyms.length ? S.ui.gymId : undefined, source: "core" }); // #79 sem academia: gymId null
-        await api("PATCH", "/api/account", { onboarding: "concluido" });
-        if (!salvo.conflitos && !perfilSync.abertos?.length) rascunhoPP.limpar(); // #630
-      }
+      if (!salva) { await gravar(); salva = true; }
       // a casca já carregou a semana no boot (sem perfil → "sem semana"): sem ler de novo o Hoje abria vazio até o F5
       const r = await lerSemana();
-      if ("falha" in r) throw new Error(r.falha);
-      return { week: r.week, etapas: C.etapasDaSemanaPP(S.profile, r.week, { contaNova: novaConta(), dores: S.pains, semDor: pp.semDor }) };
+      // gravou e concluiu: só faltou ler; dizer "não deu para gerar" seria mentira
+      if ("falha" in r) throw Object.assign(erroHumano(new Error(`A semana foi salva e falta carregar. ${r.falha === "offline" ? SEM_REDE : "Tente de novo."}`)), { titulo: "Semana salva" });
+      return { week: r.week, etapas: C.etapasDaSemanaPP(S.profile, r.week, { contaNova: nova, dores: S.pains, semDor: pp.semDor }) };
     };
+    const verHoje = () => { go("#hoje"); focarTitulo(); };
     gerarSemanaComModal({
-      pedir, pendente: setBusy,
+      pedir, pendente: setGerando, titulos: nova ? C.TITULOS_CONTA_NOVA_PP : undefined,
+      impedimento: () => {
+        const x = barreiraDeGerar();
+        return x && { motivo: x.motivo, ir: () => { setFalta(x.faltando); go(href("primeiros-passos", [x.passo])); } };
+      },
       adotar: (week) => {
         if (week) adotarSemana(week as Parameters<typeof adotarSemana>[0]); else void garantirSemana(true);
-        S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; pp.musculos = false; savePP(); salvo = ""; commit(); toast("Semana gerada"); go("#hoje");
+        S.onboarding = "concluido"; pp.step = ""; pp.semDor = false; pp.musculos = false; savePP(); salvo = ""; commit();
+        if (passoNaTela !== "resumo") return toast("Semana gerada", { acao: { rotulo: "Ver", fn: verHoje } });
+        toast("Semana gerada"); verHoje();
       },
     });
-  } catch (e) { toast(mensagemErro(e)); setBusy(false); }
+  } catch (e) { toast(mensagemErro(e)); }
   finally { abrindoGeracao = false; }
 }
 
@@ -509,6 +532,9 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
   const sentido = useRef<{ id: string; dir: C.DirecaoPP }>({ id, dir: "nenhuma" });
   if (sentido.current.id !== id) sentido.current = { id, dir: C.direcaoPP(S.profile, ctx, sentido.current.id, id) };
   // #656 o foco vai ao título a cada troca (depois da cena, se houver), sem rolar; nunca na primeira abertura
+  const [gerando, setGerando] = useState(false), [anuncio, setAnuncio] = useState("");
+  passoNaTela = id;
+  useEffect(() => () => { passoNaTela = ""; }, []);
   const titulo = useRef<HTMLHeadingElement>(null), focado = useRef<string>(id), pe = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (emCena || focado.current === id) return;
@@ -531,7 +557,7 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     if (conferirCampos()) return; // #652 duração digitada: grava a válida; a inválida fica aberta com "De X a Y" e segura o passo
     if (presa) return semResposta();
     if (emCena) return seguirCena(emCena); // um toque pula
-    if (ultimo) return concluir(setBusy, setFalta);
+    if (ultimo) return concluir(setGerando, setFalta);
     if (C.travaPasso(id, S.profile)) return setTentativa({ id, n: tentou + 1 }); // lida agora: o campo acabou de gravar
     const prox = C.passoSeguinte(S.profile, ctxPP(), id);
     if (!prox) return;
@@ -557,10 +583,10 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
     <Caminho id={id} caminho={caminho} n={n} ir={ir} />
     <div class="pp-col">
       <TopoPassos n={n} total={total} rotulo="Perfil de treino" voltarRotulo="Voltar uma pergunta" onVoltar={anterior ? () => ir(anterior) : undefined}
-        pular={feito ? { texto: "Sair", href: "#perfil" } : { texto: "Pular", rotulo: "Pular por agora", onClick: () => presa ? semResposta() : pular(id, setBusy), disabled: busy }} />
+        pular={feito ? { texto: "Sair", href: "#perfil" } : { texto: "Pular", rotulo: "Pular por agora", onClick: () => presa ? semResposta() : pular(id, setBusy), disabled: busy || gerando }} />
       {/* #656 só isto se move; o progresso acima e o botão abaixo ficam parados */}
       <div class="pp-quadro" key={emCena ? `${id}/${emCena}` : id} data-dir={sentido.current.dir}>
-        {emCena ? <CenaDaVez qual={emCena} seguir={() => seguirCena(emCena)} /> : <>
+        {emCena ? <CenaDaVez qual={emCena} seguir={() => seguirCena(emCena)} anunciar={setAnuncio} /> : <>
           {porClaude && primeiro && <div class="note pp-nota"><Icon id="chat" /><span>Preenchido pelo Chat. Confira as respostas e siga até o fim para confirmar.</span></div>}
           {primeiro && SERVER && mostrarTutorialInstalar(appInstalado()) && <div class="note pp-instalar" data-instalar><span class="pp-instalar-t"><Icon id="info" /><span>Quer o Ciclo na tela de início?</span></span><Botao v="texto" href="#mais/instalar/primeiros-passos">Veja como instalar o app</Botao></div>}
           {retomada && <p class="pp-abre" id="pp-abre">{retomada}</p>}
@@ -570,11 +596,13 @@ export default function PrimeirosPassos({ route }: { route: Route }) {
           {ultimo && falta.length > 0 && <Faltando itens={falta} />}
         </>}
       </div>
+      {/* a cena é anunciada sem tirar o foco de onde está; a região existe antes de o texto chegar */}
+      <p class="sr pp-anuncio" aria-live="polite">{anuncio}</p>
       <div class="pp-cta" ref={pe}>
         {id === "musculos" && !emCena && <div key="r-musculos" class="pp-vaga" aria-live="polite">{reacao && <ReacaoCurta key={chave!} r={reacao} parada={parada} />}</div>}
         {trava && !emCena ? <><Pendentes /><Dica key={tentou} id="pp-trava" estado={tentou ? "atencao" : "falta"} role={tentou ? "alert" : undefined} cls={`pp-trava${tentou ? " on" : ""}`}>{trava}</Dica></> : mostraSalvo && <Salvo />}
         <Botao v="pri" grande cheio carregando={busy && ultimo} aria-describedby={trava && !emCena ? "pp-trava" : undefined} onClick={continuar}>
-          {id === "abertura" ? "Começar" : ultimo ? (busy ? "Gerando…" : "Gerar a minha semana") : "Continuar"}</Botao>
+          {id === "abertura" ? "Começar" : ultimo ? (busy || gerando ? "Gerando…" : "Gerar a minha semana") : "Continuar"}</Botao>
       </div>
     </div>
   </div>;

@@ -9,8 +9,8 @@ import { TEMPO } from "./dados.ts";
 const T = TEMPO.ia;
 const PARTES = 6, FICAM = 3;
 
-export function CenaSuaIa({ onFim }: PropsCena) {
-  return <Cena id="sua-ia" nome="da sua IA" onFim={onFim}
+export function CenaSuaIa({ onFim, onFrase, onRever }: PropsCena) {
+  return <Cena id="sua-ia" nome="da sua IA" onFim={onFim} onFrase={onFrase} onRever={onRever}
     frase="Exemplo com a sua IA conectada: você escreve que hoje só tem 30 minutos, ela responde e o treino de exemplo passa de 60 para 30 minutos, marcado como ajustado.">
     <p class="kicker">Exemplo: com a sua IA conectada</p>
     <div class="cn-conversa">

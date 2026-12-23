@@ -137,7 +137,6 @@
 .pp-cena{margin-top:var(--sp-4b);min-width:0}
 /* aqui o toque na cena e o Continuar pulam: o "Pular" dela sai, para não se confundir com o do topo, que sai dos Primeiros passos */
 .pp-cena .cena-pe{display:none}
-.pp-peso a{display:inline-flex;align-items:center;min-height:var(--alvo)}
 
 /* lista enxuta (alvo sempre ≥ 44 px): a resposta do app precisa caber junto das opções, sem cobrir nenhuma */
 .pp-adapt .escolhas{gap:var(--sp-1b)}
@@ -150,6 +149,9 @@
   .pp-adapt .pp-abre+.pp-q{margin-top:var(--sp-0)}
   .pp-adapt .pp-sub{margin:var(--sp-1) 0 var(--sp-2);font-size:14px;line-height:1.3}
   .pp-adapt .escolha{min-height:var(--alvo);padding-block:var(--sp-1)}
+  .pp-adapt .pp-body .opts>.opt{min-height:var(--alvo);padding-block:var(--sp-2)}
+  .pp-adapt .pp-body .opts{gap:var(--sp-1b)}
+  .pp-adapt .pp-quadro>.pp-vaga{padding-top:var(--sp-2)}
   .pp-adapt .esc-t>b{font-size:16px}
   .pp-adapt .esc-t>.sub{font-size:13px;line-height:1.2}
   .pp-adapt .pp-cta{padding-block:var(--sp-2)}
