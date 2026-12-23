@@ -1,18 +1,18 @@
-# Textos legais do piloto (v1, RASCUNHO)
+# Textos legais do piloto (v2, RASCUNHO)
 
-> **Situação: rascunho, não publicado** (decisão do dono). O app continua exibindo os textos antigos (`apps/web/src/screens/legal/`, `CONSENT_VERSAO` em `packages/core/src/cadastro.ts`, ambos sem mudança). Estes textos **entram em vigor com a L-05, a L-06 e a #218**, quando o app passar a cumprir o que eles dizem.
+> **Situação: rascunho, não publicado** (decisão do dono). O app continua exibindo os textos antigos (`apps/web/src/screens/legal/`, `CONSENT_VERSAO` em `packages/core/src/cadastro.ts`, ambos sem mudança). A v2 (#624) descreve o app **como ele deve estar ao publicar**: depende de **#378, #483, #565, #616 a #622, #625, #626 e #633**. O que já é verdade hoje e o que falta, caso a caso: [matriz de casos](matriz-de-casos.md).
 
-> **Não é parecer de advogado.** Nesta fase (piloto de até 50 convidados) **não há advogado**: os textos saem daqui, revisados pelo agente `revisor-lgpd` (checklist em `docs/agentes/revisor-lgpd-checklist.md`), com redação **conservadora** (na dúvida, a opção que mais protege o titular). Plano das cláusulas: `docs/15-piloto-reuniao-e-decisoes.md` §6. Direitos do titular e prazos: `docs/18-direitos-do-titular.md`.
+**Não é parecer de advogado.** Nesta fase (piloto de até 50 convidados) **não há advogado**: os textos saem daqui, revisados pelo agente `revisor-lgpd` (checklist em `docs/agentes/revisor-lgpd-checklist.md`), com redação **conservadora** (na dúvida, a opção que mais protege o titular). Plano das cláusulas: `docs/15-piloto-reuniao-e-decisoes.md` §6. Direitos do titular e prazos: `docs/18-direitos-do-titular.md`.
 
 ## Índice
 
 <!-- hashes:inicio -->
 | Documento | Tela | Versão | SHA-256 do arquivo |
 |---|---|---|---|
-| [Termos do piloto](termos.md) | `#termos` | 2026-12-12 | `c6f6a67ffb2d73853d914c8fe741c9405bd285125ba10ff21703f492de8cc10a` |
-| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-18 | `634cc67d6d675a2c791a72e4d6de75a60ee1c8c7d1e064ff2fd5a6f5f0cc5937` |
-| [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-12 | `110e0edf64006a852bfc85f96294fad17c0378987085a2fc3a8e9ddabf2f1328` |
-| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-18 | `8fc8bf04c927831aefff3a1ed4c7890e4ede0c614b687914fc811189e1aea514` |
+| [Termos do piloto](termos.md) | `#termos` | 2026-12-22 | `32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205` |
+| [Política de privacidade](privacidade.md) | `#privacidade` | 2026-12-22 | `7d832214fdc5fb5363dad0c077f1a1f553d3d0a96c892f6b110192ed5e81db56` |
+| [Aviso de saúde](saude.md) | `#termos/saude` | 2026-12-22 | `1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0` |
+| [Medição e cookies](medicao.md) | `#termos/medicao` | 2026-12-22 | `28b233d70ee4883557c217a09a7533a82b80ef4959d41eed3c787b4c9fc42922` |
 <!-- hashes:fim -->
 
 O hash da tabela é **conferência**: o módulo `docs/legal/gerado/textos.gerado.ts` (versão, situação, resumo, blocos e hash de cada texto; **a tela ainda não o importa**) é gerado por `node docs/legal/gerar.ts`, que também atualiza a tabela acima. O teste `apps/web/test/legal-373.test.ts` falha se a tabela ou o módulo estiverem velhos. O repositório é público: **nenhum nome nem e-mail do dono** nos textos. O controlador e o contato entram pelos marcadores `{{CONTROLADOR}}` e `{{CONTATO}}` (preenchidos pela tela com `/auth/legal`; e-mail em `CONTATO_EMAIL`, fora do git). O nome do serviço nos textos é um só: **Myko Health**.
@@ -23,7 +23,7 @@ Documentos **do dono**, sem dado de ninguém e **fora do hash e do aceite** (nã
 
 ## Como versionar (uma regra só)
 
-1. **Mudou uma letra de um texto = versão nova.** A linha do topo do arquivo é `**Versão:** AAAA-MM-DD · **Situação:** …` (hoje: Rascunho v1) e a seção "Histórico de versões" ganha uma linha.
+1. **Mudou uma letra de um texto = versão nova.** A linha do topo do arquivo é `**Versão:** AAAA-MM-DD · **Situação:** …` (hoje: Rascunho v2) e a seção "Histórico de versões" ganha uma linha.
 2. Rode `node docs/legal/gerar.ts`: ele lê os 4 `.md`, calcula o **SHA-256** e regera `textos.gerado.ts` (resumo de exatamente 5 itens; só o subconjunto de Markdown que o gerador entende; link só `#rota` ou `https://`).
 3. **Ao publicar** (L-05): troque as datas em `CONSENT_VERSAO` (`packages/core/src/cadastro.ts`) para as dos textos. Isso faz **todo mundo aceitar de novo** (aceite antigo não vale para texto novo). Hoje a constante **não** muda.
 4. O mesmo comando já atualiza a tabela acima. Rode `npm run check`.
@@ -47,11 +47,13 @@ O aceite deve guardar `user_id`, documento, **versão**, **hash do texto**, data
 - **Trava de publicação:** `pendenciasDePublicacao()` (core) lista o que impede publicar: resumo com `{{...}}` em texto publicado e operador com país "a conferir" ou "fora do Brasil" em item em vigor (hoje: Open Food Facts e OpenStreetMap). Rode antes de ligar `vigente`.
 - O corpo antigo do aceite (`aceite: true`) só vale enquanto só termos, privacidade e 18+ são exigidos (`legadoPermitido`).
 - Itens novos (`aviso_saude`, `saude_dados`, `transferencia_internacional`, `medicao_detalhada`) estão `vigente: false`; `relogio` e `relogio_transferencia` são tipos previstos, sem tela nem texto. Desligado = o servidor não pede, não aceita e não bloqueia ninguém. `CONSENT_VERSAO` **não mudou**.
-- **Para publicar** (junto de L-06/#218): em `TEXTOS_LEGAIS` preencher `publicadoEm` de cada texto; em `CATALOGO` pôr `vigente: true` nos itens novos e a versão de `termos`/`privacidade` igual à do texto (`CONSENT_VERSAO` em `cadastro.ts`); revisar `operadores.md`/Política (o Open Food Facts ainda falta na Política v1). Quem já tem conta cai em re-aceite (a API devolve o resumo); o aceite só vira prova com hash depois de `publicadoEm`.
+- **Para publicar** (junto de L-06/#218): em `TEXTOS_LEGAIS` preencher `publicadoEm` de cada texto; em `CATALOGO` pôr `vigente: true` nos itens novos e a versão de `termos`/`privacidade` igual à do texto (`CONSENT_VERSAO` em `cadastro.ts`); revisar `operadores.md`/Política e a [matriz de casos](matriz-de-casos.md), seção 6. Quem já tem conta cai em re-aceite (a API devolve o resumo); o aceite só vira prova com hash depois de `publicadoEm`.
 - Aceite = linha de INSERÇÃO em `consent` (item, versão, hash, UTC do servidor, controle `cadastro`/`reaceite`/`privacidade`, HMAC do IP); revogar = outra linha. Apagar a conta apaga tudo (ADR-0022).
 
 ## Antes de publicar (manual do dono)
 
+- Só publicar com as funções da [matriz](matriz-de-casos.md), seção 6, prontas; senão o texto promete o que o app não faz.
+- Conferir quais chaves de IA do controlador estão definidas em produção (a Política diz que o provedor é operador dele).
 - Confirmar o **plano real do D1** e o número de dias do Time Travel (a Política diz **7 dias** e **15 dias no total** da eliminação). Se mudar, mudar a Política (versão nova).
 - Definir `CONTATO_EMAIL` (canal do titular) no ambiente.
 - Os 90 dias de retenção do registro do pedido de apagar e da medição detalhada são **prática do projeto**, não exigência de lei. O prazo do log do Worker está **a definir**.
@@ -77,7 +79,10 @@ Não travam nada. Servem de roteiro para quando houver advogado.
 14. **CONFEF 542/2024**: o que vale para o anúncio de um app que sugere treino com IA?
 15. **Base legal para contagem por pessoa** (último acesso, dias ativos, treinos registrados): só consentimento, ou há outra base, dado que é derivada de saúde?
 16. O registro do pedido de apagar por 90 dias, sem nome, cabe em "exercício regular de direitos"?
-17. O limite de "na medida em que a lei permitir" na limitação de responsabilidade é suficiente em contrato de adesão (CDC art. 54, § 4º)?
+17. A redação do item 5 dos Termos basta em contrato de adesão (CDC, art. 54, § 4º)?
+18. O controlador pode suspender a conta em contrato de adesão (CDC, art. 51, XI)? A saída livre e a contestação bastam?
+19. O que fazer com o pedido de herdeiro, e com os dados se o controlador morrer ou ficar incapaz?
+20. A marca de conta por idade abaixo de 18 cabe em art. 7º, V e IX? E o convite (nome e e-mail de quem ainda não tem conta) em legítimo interesse?
 
 ## Pontos que os textos deixam marcados
 
