@@ -8,7 +8,7 @@ import { CATALOGO, ITENS_CONSENT } from "@ciclo/core/consentimento";
 import type { Catalogo } from "@ciclo/core/consentimento";
 import { agregadoVisivel } from "@ciclo/core/uso";
 import { ESCRITAS_TRAVA, diaUtc } from "@ciclo/core";
-import { PUBLICADOS, call, makeEnv as base } from "./fakes.ts";
+import { PUBLICADOS, aceitarTodos, call, makeEnv as base } from "./fakes.ts";
 import { pseudonimoDe, rodarUso, saltDe } from "../src/uso.ts";
 import { usoGlobal } from "../src/limites.ts";
 
@@ -217,21 +217,22 @@ test("salt: produção sem ANALYTICS_SALT (ou com valor de dev) = detalhado desl
 test("cron: detalhado com mais de 90 dias some; pessoas ativas do dia = só o número, e só com 5 pessoas ou mais", async () => {
   const env = makeEnv();
   for (const u of ["ana", "bia", "caio", "davi", "eva"]) await uidDe(env, u);
-  const agora = Date.parse("2026-12-18T15:00:00Z");
+  aceitarTodos(env); // #633 só conta quem tem o aceite vigente, e a partir da publicação (2026-12-20)
+  const agora = Date.parse("2026-12-22T15:00:00Z");
   const ativas = (iso: string) => env.DB.raw.prepare("UPDATE user SET last_seen_at = ?").run(Date.parse(iso));
   const p = "a".repeat(64);
-  for (const dia of ["2026-09-19", "2026-09-20", "2026-12-18"]) env.DB.raw.prepare("INSERT INTO uso_detalhado VALUES (?, ?, 'treino', 1, 0)").run(p, dia);
+  for (const dia of ["2026-09-23", "2026-09-24", "2026-12-22"]) env.DB.raw.prepare("INSERT INTO uso_detalhado VALUES (?, ?, 'treino', 1, 0)").run(p, dia);
   // 4 pessoas no dia: abaixo do piso, nada é gravado
-  ativas("2026-12-18T12:00:00Z");
+  ativas("2026-12-22T12:00:00Z");
   env.DB.raw.prepare("UPDATE user SET last_seen_at = 1 WHERE id = (SELECT id FROM user ORDER BY id LIMIT 1)").run();
   await rodarUso(env, agora);
-  assert.deepEqual(detalhado(env).map((l) => l.dia), ["2026-09-20", "2026-12-18"], "90 dias: hoje e os 89 anteriores");
+  assert.deepEqual(detalhado(env).map((l) => l.dia), ["2026-09-24", "2026-12-22"], "90 dias: hoje e os 89 anteriores");
   const ativos = () => env.DB.raw.prepare("SELECT dia, chave, pessoas FROM uso_agregado WHERE evento = 'pessoas_ativas' ORDER BY dia").all().map((a: any) => [a.dia, a.chave, a.pessoas]);
   assert.deepEqual(ativos(), [], "4 pessoas: menos de 5, não grava");
-  ativas("2026-12-18T12:00:00Z");
+  ativas("2026-12-22T12:00:00Z");
   await rodarUso(env, agora);
-  assert.deepEqual(ativos(), [["2026-12-18", "total", 5]]);
-  ativas("2026-12-19T12:00:00Z");
-  await rodarUso(env, Date.parse("2026-12-19T15:00:00Z"));
-  assert.equal(ativos().find((a: any) => a[0] === "2026-12-18")[2], 5, "a contagem de um dia não cai quando a pessoa volta no dia seguinte");
+  assert.deepEqual(ativos(), [["2026-12-22", "total", 5]]);
+  ativas("2026-12-23T12:00:00Z");
+  await rodarUso(env, Date.parse("2026-12-23T15:00:00Z"));
+  assert.equal(ativos().find((a: any) => a[0] === "2026-12-22")[2], 5, "a contagem de um dia não cai quando a pessoa volta no dia seguinte");
 });
