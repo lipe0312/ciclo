@@ -116,7 +116,7 @@ export default function Entrar({ route }: { route: Route }) {
   const sem = !SERVER ? "Na demonstração não há login: os dados ficam só neste navegador." : !temPasskey() ? "Este navegador não tem passkey. Use o Safari do iPhone ou um navegador atualizado." : "";
   const inicio = () => { setErro(""); setErroCampo(""); setModo("inicio"); setAbrirCadastro(false); if (route.screen === "convite") go("#entrar"); };
 
-  if (route.screen === "pedido") return <Casca lado={false}><Tarde carregar={carregarPedido} /></Casca>;
+  if (route.screen === "pedido") return <Casca lado={false}><Tarde key="pedido" carregar={carregarPedido} /></Casca>;
   if (modo === "convite" && abrirCadastro && codigoConvite) return <Tarde key={codigoConvite} carregar={carregarCadastro} modo="convite" codigo={codigoConvite} siteKey={siteKey} google={!!st?.google} onSair={inicio} />;
   if (modo === "dono") return <Tarde carregar={carregarCadastro} modo="dono" siteKey={siteKey} onSair={inicio} />;
 
@@ -145,9 +145,9 @@ export default function Entrar({ route }: { route: Route }) {
     setCodigoConvite(c); setAbrirCadastro(true);
   };
 
-  if (modo === "revisao") return <Casca lado={false}><Tarde carregar={carregarRevisao} volta={volta} /></Casca>;
-  if (modo === "carencia") return <Casca lado={false}><Tarde carregar={carregarCarencia} volta={volta} /></Casca>;
-  if (modo === "aceite") return <Casca lado={false}><Tarde carregar={carregarReaceite} volta={volta} /></Casca>;
+  // a `key` troca a tela: sem ela, ir da carência para a consulta (ou da revisão para a carência) mudava só a URL
+  const tela = { revisao: carregarRevisao, carencia: carregarCarencia, aceite: carregarReaceite }[modo as string];
+  if (tela) return <Casca lado={false}><Tarde key={modo} carregar={tela} volta={volta} /></Casca>;
 
   if (modo === "convite") return <Casca>
     <TopoEn voltar={inicio} rotulo="Convite" />

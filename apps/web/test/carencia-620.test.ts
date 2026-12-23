@@ -31,10 +31,10 @@ before(async () => {
   await build({
     stdin: { contents: `export { api, flush, send, queue, perfilDaConta, souContaEmRevisao, ehContaEmRevisao } from "./src/lib/api/index.ts";
       export { Carencia, situacao } from "./src/screens/entrar/carencia.tsx";
-      export { Pedido, textoDoPedido } from "./src/screens/entrar/pedido.tsx";
+      export { Pedido, textoDaEspera, textoDoPedido } from "./src/screens/entrar/pedido.tsx";
       export { default as Entrar } from "./src/screens/entrar/index.tsx";
       export { Pessoas } from "./src/screens/conta/pessoas.tsx";
-      export { PedidoCanal, consequencia, acoesDaPessoa } from "./src/screens/conta/pedido-canal.tsx";
+      export { PedidoCanal, avisosDaConta, comEsteNome, consequencia, acoesDaPessoa } from "./src/screens/conta/pedido-canal.tsx";
       export { avisarFimDoBloqueio } from "./src/lib/ambiente.ts";
       export { S } from "./src/lib/store/index.ts";
       export { Faixa } from "./src/lib/faixa/index.tsx";
@@ -150,22 +150,57 @@ test("pedido que chegou pelo contato: diz o dia e chama para desfazer se não fo
 
 test("só o Google: com passkey, desfazer pede o Face ID; sem passkey, não há botão, e o código e o contato são o caminho", async () => {
   await abrir({ desfazerCom: "passkey" });
-  assert.ok(achar("Desfazer a exclusão com Face ID")); assert.match(T(), /O Google sozinho não desfaz/);
+  assert.ok(achar("Desfazer a exclusão com Face ID")); assert.match(T(), /o Google sozinho não desfaz/);
   await abrir({ desfazerCom: "canal" });
-  assert.equal(achar("Desfazer a exclusão"), undefined);
-  assert.match(T(), /O Google sozinho não desfaz/); assert.match(T(), /código de recuperação/);
+  assert.ok(!achar("Desfazer a exclusão"));
+  assert.match(T(), /O Google sozinho não desfaz o que você confirmou no app/); assert.match(T(), /código de recuperação/);
   assert.match(achar("contato@exemplo.test")!.getAttribute("href")!, /^mailto:contato@exemplo\.test/);
   assert.ok(achar("Exportar meus dados")); assert.ok(achar("Sair"));
 });
 
+test("só o Google e o pedido veio pelo contato: entrar de novo com ele; com a janela aberta desfaz sem Face ID, e vencida, explica", async () => {
+  const doCanal = [pedido({ origem: "canal" })];
+  await abrir({ desfazerCom: "google", pedidos: doCanal });
+  assert.equal(achar("Entrar de novo com o Google")!.getAttribute("href"), "/auth/google/inicio?intencao=entrar");
+  assert.ok(!achar("Desfazer a exclusão")); assert.match(T(), /em até 5 minutos/);
+  await abrir({ desfazerCom: "agora_google", pedidos: doCanal });
+  responder = (x) => { if (x.m === "POST") { lista = { ...lista, desfazerCom: "google" }; return Response.json({ error: "confirme", code: "reauth" }, { status: 403 }); } return servidor(x); };
+  pedidos.length = 0;
+  await tocar("Desfazer a exclusão"); await ate(() => /Passaram os 5 minutos/.test(T()));
+  assert.ok(achar("Entrar de novo com o Google")); assert.deepEqual(pedidos.filter((x) => x.p.startsWith("/auth/login")), [], "não chama o Face ID");
+  await abrir({ desfazerCom: "agora_google", pedidos: doCanal });
+  await tocar("Desfazer a exclusão"); await ate(() => /Exclusão desfeita/.test(T()));
+  assert.match(T(), /O uso voltou, como estava/);
+});
+
+test("desfeito, mas a conta segue parada por outro motivo: a tela não diz que o uso voltou", async () => {
+  for (const [resta, frase] of [["bloqueio", /segue bloqueada a pedido/], ["revisao", /segue em revisão/]] as const) {
+    await abrir({});
+    responder = (x) => x.m === "POST" ? Response.json({ ok: true, resta }) : servidor(x);
+    await tocar("Desfazer a exclusão"); await ate(() => /Exclusão desfeita/.test(T()));
+    assert.match(T(), frase); assert.doesNotMatch(T(), /uso voltou|como estava/);
+  }
+});
+
+test("na carência, 'Consultar um pedido' troca a tela, e voltar volta para a carência", async () => {
+  lista = { desfazerCom: "agora", pedidos: [pedido()] }; responder = servidor; cookie = "conta-ana"; conta = null;
+  const rota = (screen: string, query = {}) => ({ route: { screen, parts: [], query } });
+  const no = document.createElement("div") as unknown as No; if (raiz) M.render(null, raiz); raiz = no;
+  M.render(M.h(M.Entrar, rota("entrar", { modo: "carencia" })), no); await ate(() => /será apagada/.test(T()));
+  M.render(M.h(M.Entrar, rota("pedido")), no); await ate(() => /Consultar exclusão/.test(T()));
+  assert.match(T(), /Consultar exclusão/); assert.doesNotMatch(T(), /será apagada/);
+  M.render(M.h(M.Entrar, rota("entrar", { modo: "carencia" })), no); await ate(() => /será apagada/.test(T()));
+  assert.match(T(), /Sua conta será apagada/);
+});
+
 test("bloqueada a pedido: até quando, que nada é apagado, liberar antes; começou ou falhou: sem volta e com o contato", async () => {
   await abrir({ pedidos: [], bloqueadoAte: ATE });
-  assert.match(T(), /Sua conta está bloqueada até 08\/01/); assert.match(T(), /Nada é apagado, e a conta volta sozinha/);
+  assert.match(T(), /Sua conta está bloqueada até 08\/01 às 12:00/); assert.match(T(), /Nada é apagado, e a conta volta sozinha/);
   await tocar("Liberar minha conta"); await ate(() => /Conta liberada/.test(T()));
   assert.deepEqual(pedidos.filter((x) => x.m === "POST").map((x) => x.p), ["/api/titular/bloqueio/liberar"]);
   for (const [estado, frase] of [["executando", /já começou/], ["falhou", /não terminou/]] as const) {
     await abrir({ pedidos: [pedido({ estado })] });
-    assert.match(T(), frase); assert.equal(achar("Desfazer"), undefined); assert.ok(achar("contato@exemplo.test"));
+    assert.match(T(), frase); assert.ok(!achar("Desfazer")); assert.ok(achar("contato@exemplo.test"));
   }
   const s = M.situacao({ pedido: pedido({ executarEm: 1000 }), bloqueadoAte: null }, 2000);
   assert.deepEqual([s.volta, s.titulo], [true, "O prazo para apagar a sua conta acabou"]);
@@ -183,13 +218,13 @@ test("sem rede numa conta marcada: o aviso e o sair; outra conta no cookie não 
   await assert.rejects(() => M.api("GET", "/api/state"));
   responder = () => { throw new TypeError("Failed to fetch"); };
   montar(M.h(M.Carencia, { volta: "#hoje" })); await ate(() => /Sua conta está parada/.test(T()));
-  assert.match(T(), /Sua conta está parada/); assert.ok(achar("Sair")); assert.equal(achar("Desfazer"), undefined);
+  assert.match(T(), /Sua conta está parada/); assert.ok(achar("Sair")); assert.ok(!achar("Desfazer"));
 
   await abrir({});
   responder = (x) => x.m === "POST" ? Response.json({ error: "mudou", code: "sem_volta" }, { status: 409 }) : servidor(x);
   cookie = "conta-bia";
   await tocar("Desfazer a exclusão"); await ate(() => /A conta mudou/.test(T()));
-  assert.match(T(), /A conta mudou/); assert.equal(achar("Desfazer"), undefined);
+  assert.match(T(), /A conta mudou/); assert.ok(!achar("Desfazer"));
 });
 
 test("#pedido: o código vai só no corpo do POST, sem cookie, e não fica na URL, no título nem no aparelho", async () => {
@@ -218,6 +253,8 @@ test("#pedido: inexistente e expirado dão a mesma frase; código torto nem sai 
   montar(M.h(M.Pedido, {}));
   await mudar("pd-cod", "abc", "input"); pedidos.length = 0; await enviar();
   assert.match(T(), /32 caracteres/); assert.equal(pedidos.length, 0);
+  assert.equal(M.textoDaEspera("42"), "Muitas tentativas. Tente de novo em 42 s."); assert.equal(M.textoDaEspera("600"), "Muitas tentativas. Tente de novo em 10 min.");
+  assert.doesNotMatch(M.textoDaEspera(null), /NaN|null/);
   for (const [status, frase] of [[429, /tentativa|Espere|espere/], [500, /./]] as const) {
     responder = () => Response.json({ error: "x" }, { status });
     await mudar("pd-cod", "a".repeat(32), "input"); await enviar(); await ate(() => raiz!.todos().some((e) => e.getAttribute("role") === "alert"));
@@ -244,34 +281,92 @@ test("Pessoas: pedidos atrasados em destaque sem dizer de quem; o espelho só na
   assert.doesNotMatch(T(), /atrasado/);
 });
 
-test("pedido pelo contato: sem prova não anda, a consequência com a data vem antes, e só o tipo, a prova e o dia são enviados", async () => {
+const livre = { impede: { renovar_bloqueio: { code: "sem_bloqueio", erro: "esta conta não está bloqueada" } }, exclusaoEm: null, naoAntes: null };
+const hojeSP = (menos = 0) => new Date(Date.now() - menos * 86400e3 - 3 * 3600e3).toISOString().slice(0, 10);
+const comOpcoes = (op: object, outro: (x: Pedido) => Response | null = () => null) => (x: Pedido) => x.m === "GET" && x.p.endsWith("/pedido") ? Response.json(op) : outro(x);
+const escolher = async (id: string) => { await mudar("pc-conta", id); await ate(() => !!porId("pc-acao")); };
+const alertas = () => raiz!.todos().filter((e) => e.getAttribute("role") === "alert").map(texto).join(" ");
+
+test("pedido pelo contato: sem o e-mail e sem prova não anda, a consequência com a data vem antes, e só o necessário é enviado", async () => {
   let relidas = 0;
+  responder = comOpcoes(livre);
   montar(M.h(M.PedidoCanal, { pessoas: [pessoa(), pessoa({ id: "d1", nome: "Administração", role: "owner" })], onFeito: async () => { relidas++; } }));
-  assert.doesNotMatch(texto(porId("pc-conta")), /Administração/);
-  await mudar("pc-conta", "u1"); await mudar("pc-acao", "eliminar_conta"); await enviar();
-  assert.match(T(), /só o e-mail não basta/); assert.equal(achar("Marcar para apagar"), undefined);
+  await ate(() => focado?.attrs.id === "pc-conta"); assert.equal(focado?.attrs.id, "pc-conta", "ao abrir, o foco vai ao primeiro campo");
+  assert.doesNotMatch(texto(porId("pc-conta")), /Administração/); assert.match(texto(porId("pc-conta")), /último acesso/);
+  await escolher("u1"); await mudar("pc-acao", "eliminar_conta"); await enviar();
+  assert.match(alertas(), /Digite o e-mail do cadastro/);
+  await mudar("pc-email", "ana@exemplo.test", "input"); await enviar();
+  assert.match(alertas(), /só o e-mail não basta/); assert.ok(!achar("Marcar para apagar"));
   await mudar("pc-prova", "segundo_canal");
-  await mudar("pc-dia", "2099-01-01", "input"); await enviar();
-  assert.match(T(), /não pode ser no futuro/);
-  await mudar("pc-dia", "2026-01-02", "input"); await enviar();
-  assert.match(T(), /Os aparelhos de Ana saem agora/); assert.match(T(), /sem volta/); assert.match(T(), /pode desfazer/);
-  assert.equal(pedidos.length, 0, "nada antes de confirmar");
-  assert.equal(raiz!.todos().filter((e) => e.localName === "textarea" || e.attrs.type === "file" || e.attrs.type === "text").length, 0, "não há onde escrever nem anexar");
-  responder = (x) => x.p.endsWith("/pedido") ? Response.json({ ok: true, executarEm: ATE, codigo: "cd".repeat(16) }, { status: 201 }) : null;
+  for (const [d, frase] of [["2099-01-01", /não pode ser no futuro/], [hojeSP(20), /mais de 15 dias/]] as const) { await mudar("pc-dia", d, "input"); await enviar(); assert.match(alertas(), frase); }
+  await mudar("pc-dia", hojeSP(5), "input"); await enviar();
+  assert.match(T(), /Os aparelhos de Ana saem agora/); assert.match(T(), /sem volta/); assert.match(T(), /pode desfazer/); assert.doesNotMatch(T(), /passa dos 15 dias/);
+  await tocar("Cancelar"); await ate(() => focado?.attrs.id === "pc-ver"); assert.equal(focado?.attrs.id, "pc-ver", "ao cancelar, o foco volta ao botão");
+  await enviar();
+  let parou = 0;
+  raiz!.porClasse("pc-confirma")[0]!.dispatch("keydown", { key: "Escape", preventDefault() {}, stopPropagation() { parou++; } } as any); await tick(); await tick();
+  assert.ok(!achar("Marcar para apagar"), "Esc fecha a confirmação"); assert.equal(parou, 1, "e só ela"); assert.ok(porId("pc-acao"));
+  await mudar("pc-dia", hojeSP(14), "input"); await enviar();
+  assert.match(T(), /passa dos 15 dias do pedido/); assert.match(T(), /Explique o atraso na resposta/);
+  assert.deepEqual(pedidos.map((x) => x.m), ["GET"], "nada é escrito antes de confirmar");
+  assert.equal(raiz!.todos().filter((e) => e.localName === "textarea" || e.attrs.type === "file" || e.attrs.type === "text").length, 0, "não há onde escrever sobre a pessoa nem anexar");
+  responder = comOpcoes(livre, (x) => x.p.endsWith("/pedido") ? Response.json({ ok: true, executarEm: ATE, codigo: "cd".repeat(16) }, { status: 201 }) : null);
   await tocar("Marcar para apagar"); await ate(() => /será apagada em/.test(T()));
-  assert.deepEqual(pedidos.map((x) => [x.m, x.p, x.body]), [["POST", "/api/account/people/u1/pedido", { tipo: "eliminar_conta", prova: "segundo_canal", recebidoEm: "2026-01-02" }]]);
-  assert.ok(T().includes("cd".repeat(16)), "o código para mandar à pessoa"); assert.equal(relidas, 1);
+  assert.deepEqual(pedidos.filter((x) => x.m === "POST").map((x) => [x.p, x.body]), [["/api/account/people/u1/pedido", { tipo: "eliminar_conta", prova: "segundo_canal", email: "ana@exemplo.test", recebidoEm: hojeSP(14) }]]);
+  assert.equal(relidas, 1); assert.ok(!porId("pc-email"), "o e-mail digitado não fica na tela");
 });
 
-test("pedido pelo contato: a data mostrada é a do servidor (48 h no mínimo) e cada conta só oferece o que cabe", () => {
-  const agora = Date.UTC(2026, 11, 20, 15), p = pessoa();
-  assert.match(M.consequencia(p, "eliminar_conta", "2026-01-02", agora), /Em 22\/12 às 12:00 /);
-  assert.match(M.consequencia(p, "bloquear_conta", "2026-12-20", agora), /até 19\/01/);
-  assert.equal(M.consequencia(p, "eliminar_conta", "2026-12-21", agora), null);
-  assert.deepEqual(M.acoesDaPessoa(p), ["eliminar_conta", "bloquear_conta", "desfazer_exclusao"]);
-  assert.deepEqual(M.acoesDaPessoa(pessoa({ canalExclusaoEm: ATE, bloqueadoAte: ATE })), ["desfazer_exclusao"]);
-  assert.ok(!M.acoesDaPessoa(pessoa({ bloqueadoAte: ATE, bloqueioRenovado: true })).includes("renovar_bloqueio"));
-  assert.ok(!M.acoesDaPessoa(pessoa({ emRevisao: true })).includes("bloquear_conta"));
+test("ao escolher a conta já aparece o que impede; num 409 a confirmação dá lugar ao erro", async () => {
+  const espera = "Esta conta já teve uma exclusão desfeita: outra só a partir de 20/01 às 10:00, ou com outra prova. Sem acesso? Use Resetar acesso: a pessoa entra e pede no app.";
+  responder = comOpcoes({ ...livre, impede: { ...livre.impede, eliminar_conta: { code: "canal_em_espera", erro: espera, provas: ["segundo_canal"] } } });
+  montar(M.h(M.PedidoCanal, { pessoas: [pessoa(), pessoa({ id: "u2", nome: " ANA " }), pessoa({ id: "u3", nome: "Bia" })], onFeito: async () => {} }));
+  await escolher("u1");
+  assert.match(T(), /outra só a partir de 20\/01/); assert.match(T(), /Há 2 contas com o nome Ana/); assert.ok(!achar("Marcar para apagar"));
+  await mudar("pc-acao", "eliminar_conta"); await mudar("pc-email", "ana@exemplo.test", "input"); await mudar("pc-prova", "segundo_canal"); await enviar();
+  assert.match(alertas(), /Esta prova já foi usada/); assert.ok(!achar("Marcar para apagar"));
+  await mudar("pc-prova", "representante_legal"); await enviar(); assert.ok(achar("Marcar para apagar"));
+  responder = comOpcoes({ impede: { eliminar_conta: { code: "pedido_em_andamento", erro: "esta conta já tem uma exclusão marcada para 08/01 às 12:00: a data não muda" } }, exclusaoEm: ATE, naoAntes: null },
+    (x) => x.p.endsWith("/pedido") ? Response.json({ error: "esta conta já tem uma exclusão marcada", code: "pedido_em_andamento", msg_humana: true }, { status: 409 }) : null);
+  await tocar("Marcar para apagar"); await ate(() => /já tem uma exclusão marcada/.test(alertas()));
+  assert.ok(!achar("Marcar para apagar"), "a confirmação sai");
+  assert.equal(focado?.getAttribute("role"), "alert");
+  await ate(() => !!porId("pc-acao")); assert.match(T(), /marcada para 08\/01 às 12:00: a data não muda/);
+  await escolher("u3"); assert.doesNotMatch(T(), /contas com o nome/);
+});
+
+test("falta responder: a resposta pronta com data, código e como desfazer, em destaque até marcar", async () => {
+  const r = { assunto: "exclusao", prova: "procuracao", ate: ATE, codigo: "cd".repeat(16), recebidoEm: Date.UTC(2098, 11, 30, 3) };
+  let people = [pessoa({ canalExclusaoEm: ATE, responder: [r] }), pessoa({ id: "u2", nome: "Bia" })];
+  responder = (x) => x.p === "/api/account/people" ? Response.json({ fase: null, vagas: { texto: "2 de 5 vagas", pendentes: 0, livres: 3, cheio: false }, motivo: null, separada: true, people, invites: [], log: [], pedidosAtrasados: 1, pedidosAtrasadosDias: 0 })
+    : x.p.endsWith("/respondido") ? (people = [pessoa({ canalExclusaoEm: ATE })], Response.json({ ok: true })) : null;
+  montar(M.h(M.Pessoas, {})); await ate(() => /Falta responder/.test(T()));
+  assert.match(T(), /^1 pedido de exclusão atrasado/, "atrasados em primeiro"); assert.match(T(), /docs\/18-direitos-do-titular\.md/);
+  await tocar("Ver a resposta pronta"); await ate(() => !!raiz!.porClasse("pc-texto").length);
+  const t = texto(raiz!.porClasse("pc-texto")[0]!);
+  for (const x of ["cd".repeat(16), "08/01 às 12:00", "Desfazer a exclusão", "representante com procuração", "30/12/2098"]) assert.ok(t.includes(x), x);
+  assert.match(T(), /e-mail do cadastro, mesmo que outra pessoa tenha pedido/);
+  await tocar("Já respondi"); await ate(() => !/Falta responder/.test(T()));
+  assert.deepEqual(pedidos.filter((x) => x.m === "POST").map((x) => [x.p, x.body]), [["/api/account/people/u1/pedido/respondido", { assunto: "exclusao" }]]);
+  assert.doesNotMatch(T(), /Falta responder/);
+});
+
+test("pedido pelo contato: a data mostrada é a do servidor (48 h no mínimo, nunca antes da desfeita) e cada conta só oferece o que cabe", () => {
+  const agora = Date.UTC(2026, 11, 20, 15), p = pessoa(), T = (...a: any[]) => M.consequencia(...a)?.texto ?? null;
+  assert.match(T(p, "eliminar_conta", "2026-12-06", agora, livre), /Em 22\/12 às 12:00 /);
+  assert.match(T(p, "eliminar_conta", "2026-12-06", agora, { ...livre, naoAntes: agora + 5 * 86400e3 }), /Em 25\/12 às 12:00 /);
+  assert.match(T(p, "bloquear_conta", "", agora, livre), /até 19\/01/);
+  for (const d of ["2026-12-21", "2026-01-02"]) assert.equal(T(p, "eliminar_conta", d, agora, livre), null);
+  assert.equal(T(pessoa({ createdAt: agora }), "eliminar_conta", "2026-12-19", agora, livre), null, "antes de a conta existir");
+  assert.match(T(p, "desfazer_exclusao", "", agora, livre), /O uso volta/);
+  assert.doesNotMatch(T(pessoa({ emRevisao: true }), "desfazer_exclusao", "", agora, livre), /O uso volta/);
+  assert.doesNotMatch(T(pessoa({ bloqueadoAte: ATE }), "desfazer_exclusao", "", agora, livre), /O uso volta/);
+  assert.doesNotMatch(T(pessoa({ emRevisao: true, bloqueadoAte: ATE }), "desfazer_bloqueio", "", agora, livre), /O uso volta/);
+  const nao = (code: string) => ({ code, erro: code }), op = (impede: object, o = {}) => ({ ...livre, impede, ...o });
+  assert.deepEqual(M.acoesDaPessoa(p, livre), ["eliminar_conta", "bloquear_conta"]);
+  assert.deepEqual(M.acoesDaPessoa(pessoa({ canalExclusaoEm: ATE }), op({ eliminar_conta: nao("pedido_em_andamento"), bloquear_conta: nao("pedido_em_andamento"), renovar_bloqueio: nao("pedido_em_andamento") }, { exclusaoEm: ATE })), ["desfazer_exclusao"]);
+  assert.deepEqual(M.acoesDaPessoa(pessoa({ bloqueadoAte: ATE, bloqueioRenovado: true }), op({ bloquear_conta: nao("ja_bloqueada"), renovar_bloqueio: nao("bloqueio_ja_renovado") })), ["eliminar_conta", "desfazer_bloqueio"]);
+  assert.deepEqual(M.avisosDaConta(op({ bloquear_conta: nao("ja_bloqueada"), renovar_bloqueio: nao("sem_bloqueio"), eliminar_conta: nao("motivo") })), ["Motivo."]);
+  assert.equal(M.comEsteNome([p, pessoa({ id: "u2", nome: "aná" }), pessoa({ id: "u3", nome: "Ana", role: "owner" })], p), 2);
 });
 
 test("bloqueio que acabou sozinho: a faixa avisa uma vez e o servidor é dispensado de repetir", async () => {

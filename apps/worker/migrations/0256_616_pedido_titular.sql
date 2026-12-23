@@ -16,11 +16,6 @@ CREATE TABLE pedido_titular (
   verificacao TEXT CHECK (verificacao IN ('ok', 'sobrou')),
   tentativas INTEGER NOT NULL DEFAULT 0,
   reservado_ate INTEGER, -- #618 reserva do executor (dois crons não fazem o mesmo) e espera até a próxima tentativa
-  -- #621 `canal` = aberto pela administração, em nome da pessoa: o TIPO da prova (nunca documento ou texto) e o dia em que chegou
-  origem TEXT NOT NULL DEFAULT 'app' CHECK (origem IN ('app', 'canal')),
-  prova TEXT CHECK (prova IN ('segundo_canal', 'procuracao')),
-  recebido_em INTEGER,
-  CHECK (origem = 'app' OR (tipo = 'eliminar_conta' AND prova IS NOT NULL AND recebido_em IS NOT NULL)),
   CHECK ((tipo = 'eliminar_categoria') = (categoria IS NOT NULL)),
   CHECK (codigo IS NULL OR tipo = 'eliminar_conta')
 );

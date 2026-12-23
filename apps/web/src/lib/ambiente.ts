@@ -8,7 +8,7 @@ export function avisarFimDoBloqueio() {
   const fim = S.account?.bloqueioFim;
   if (!fim) return;
   delete S.account.bloqueioFim;
-  showFaixa({ id: "bloqueio-fim", tone: "info", text: `O bloqueio da conta, pedido pelo contato, acabou em ${new Date(fim).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}: ela está liberada.` });
+  showFaixa({ id: "bloqueio-fim", tone: "info", text: `O bloqueio da conta, pedido pelo contato, acabou em ${new Date(fim).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}.` });
   api("POST", "/api/titular/bloqueio/liberar", {}).catch(() => {}); // sem rede: o aviso volta na próxima abertura
 }
 

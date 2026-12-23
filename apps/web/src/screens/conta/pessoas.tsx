@@ -19,7 +19,7 @@ import { Tarde } from "../entrar/tarde.tsx";
 
 const carregarCanal = () => import("./pedido-canal.tsx").then((m) => m.PedidoCanal); // #621
 
-interface Pessoa { id: string; nome: string; role: string; emRevisao: boolean; revisaoAte?: number; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean; podeEspelho?: boolean; canalExclusaoEm?: number; bloqueadoAte?: number; bloqueioRenovado?: boolean }
+interface Pessoa { id: string; nome: string; role: string; emRevisao: boolean; revisaoAte?: number; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean; podeEspelho?: boolean; canalExclusaoEm?: number; bloqueadoAte?: number; bloqueioRenovado?: boolean; responder?: C.ParaResponder[] }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
 interface Registro { acao: C.AcaoAdmin; alvo: string | null; em: number }
 interface Fase { id: string; nome: string; teto: number; inicio: string; fimTestes: string | null; aberta: boolean }
@@ -162,9 +162,13 @@ export function Pessoas() {
   const motivo = ppl.motivo; // do servidor: sem fase, fase fechada ou sem vaga
   const revisoes = C.textoFaixaRevisao(ppl.people);
   const atrasados = C.textoPedidosAtrasados(ppl.pedidosAtrasados, ppl.pedidosAtrasadosDias); // #620 fora da lista: não diz de quem
+  const semResposta = ppl.people.reduce((n, p) => n + (p.responder?.length ?? 0), 0); // #621 só conta como avisado depois do "Já respondi"
   return <>
+    {atrasados && <div class="note pp-atraso" role="alert"><Icon id="warn" /><div><strong>{atrasados}</strong><p>O prazo passou e a rotina não terminou. Siga o §6.4 de docs/18-direitos-do-titular.md.</p></div></div>}
+    {semResposta > 0 && <div class="note warn pp-responder" role="status"><Icon id="warn" /><div><strong>{semResposta === 1 ? "Falta responder 1 pedido do contato." : `Falta responder ${semResposta} pedidos do contato.`}</strong>
+      <p>A pessoa só fica sabendo quando você responde ao e-mail do cadastro.</p>
+      {!canal && <Botao onClick={() => setCanal(true)}>Ver a resposta pronta</Botao>}</div></div>}
     <AvisoAdmin separada={separada} />
-    {atrasados && <div class="note warn" role="alert" style="margin-bottom:var(--sp-3)"><Icon id="warn" /><div><strong>{atrasados}</strong><p>O prazo passou e a rotina não terminou. Veja o passo a passo da exclusão nos documentos.</p></div></div>}
     {revisoes && <div class="note warn" role="status" style="margin-bottom:var(--sp-3)"><Icon id="warn" /><span>{revisoes}</span></div>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {/* #287 sem a separação, esta conta não treina: a separação vem primeiro, em destaque */}

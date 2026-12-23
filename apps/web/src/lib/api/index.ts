@@ -123,7 +123,7 @@ export function paraEntrar(modo?: "faceid" | "aceite" | "revisao" | "carencia") 
   if (modo === "revisao" && emRevisao === "carencia") modo = emRevisao;
   const h = location.hash, noEntrar = /^#entrar\b/.test(h);
   // #565 a conta presa (revisão ou carência) passa por cima de outro modo do #entrar (ex.: a conta foi marcada durante o re-aceite)
-  if (/^#(convite|privacidade|termos|seguranca|pedido)\b/.test(h) || (noEntrar && (!/^[rc]/.test(modo!) || h.includes("modo=" + modo)))) return;
+  if (/^#(convite|termos|privacidade|seguranca|pedido)\b/.test(h) || (noEntrar && (!/^[rc]/.test(modo!) || h.includes("modo=" + modo)))) return;
   const volta = noEntrar ? new URLSearchParams(h.split("?")[1]).get("volta") || "#hoje" : h && h !== "#" ? h : "#hoje";
   location.hash = "#entrar?" + (modo ? `modo=${modo}&` : "") + "volta=" + encodeURIComponent(volta);
 }

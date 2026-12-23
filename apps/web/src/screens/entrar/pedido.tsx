@@ -15,13 +15,19 @@ const NAO_ACHADO: [string, string] = ["Não achamos este pedido", "Confira o có
 export function textoDoPedido(r: Resposta): [string, string] {
   const dia = r.dia && /^\d{4}-\d{2}-\d{2}$/.test(r.dia) ? r.dia.split("-").reverse().join("/") : null;
   switch (dia && r.estado) {
-    case "em_carencia": return [`Em carência desde ${dia}`, "A conta ainda não foi apagada. Dá para desfazer entrando nela."];
+    case "em_carencia": return [`Em carência desde ${dia}`, "A conta ainda não foi apagada. Dá para desfazer entrando nela com a passkey ou um código de recuperação. Se o pedido chegou pelo contato e a conta só tem o Google, entre de novo com ele."];
     case "cancelado": return [`Cancelado em ${dia}`, "A conta não foi apagada por este pedido."];
     case "executando": case "executado": return [`Exclusão iniciada em ${dia}`, "Estamos apagando e conferindo. Consulte de novo mais tarde."];
     case "falhou": return [`Exclusão iniciada em ${dia}`, "Ela ainda não terminou e continuamos tentando. O contato está em Privacidade."];
     case "comprovado": return [`Concluída em ${dia}`, "A conta e os dados dela foram apagados do app."];
     default: return NAO_ACHADO;
   }
+}
+
+/** Muitas consultas: quanto esperar, pelo que o servidor disse. */
+export function textoDaEspera(retry: string | null): string {
+  const s = Number(retry);
+  return !(s > 0) ? textoDoStatus(429) : `Muitas tentativas. Tente de novo em ${s < 90 ? `${Math.ceil(s)} s` : `${Math.ceil(s / 60)} min`}.`;
 }
 
 export function Pedido() {
@@ -46,7 +52,7 @@ export function Pedido() {
       // sem cookie e fora do api(): a consulta não se liga à conta que estiver aberta neste navegador
       const x = await fetch("/api/titular/status", { method: "POST", credentials: "omit", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codigo: c }) })
         .catch(() => { throw erroHumano(new TypeError(SEM_REDE)); });
-      if (!x.ok) return falhar(textoDoStatus(x.status));
+      if (!x.ok) return falhar(x.status === 429 ? textoDaEspera(x.headers.get("Retry-After")) : textoDoStatus(x.status));
       setR(textoDoPedido((await x.json()) as Resposta));
     } catch (e2) { falhar(e2 instanceof Error && e2.message ? e2.message : textoDoStatus(500)); } finally { setBusy(false); }
   };

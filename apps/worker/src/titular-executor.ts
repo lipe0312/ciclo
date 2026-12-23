@@ -79,8 +79,7 @@ export async function cuidarDoDiario(env: Env, now: number, modo: "ligado" | "de
   if (semPedido) console.error("titular_diario_sem_pedido", semPedido); // pedido feito depois do ponto restaurado: avisar pelo canal
   if (modo !== "desligado") for (const e of entradas) {
     if (cancelados.has(e.id)) {
-      if (e.estado === "cancelado") await env.DB.prepare(`UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, ${datas()}, encerrado_em = ${diaSql("?2")}
-        WHERE id = ?1 AND contagens IS NULL AND estado IN ('aguardando_confirmacao', 'em_carencia', 'executando', 'falhou')`).bind(e.id, now).run();
+      if (e.estado === "cancelado") await concluirCancelamento(env, e.id, now);
       continue;
     }
     // o ponto restaurado é anterior à execução: o pedido ainda tem a pessoa. `verificacao = 'sobrou'` = há o que apagar (não expira)
@@ -95,6 +94,19 @@ export async function cuidarDoDiario(env: Env, now: number, modo: "ligado" | "de
   const { results } = await env.DB.prepare("SELECT id, tipo, categoria, encerrado_em FROM pedido_titular WHERE estado = 'cancelado' AND encerrado_em > ?1")
     .bind(now - RETENCAO_DIARIO_MS).all<{ id: string; tipo: TipoPedido; categoria: Categoria | null; encerrado_em: number }>();
   for (const p of results) if (!cancelados.has(p.id)) await anotarNoDiario(env, p, "cancelado", p.encerrado_em);
+}
+
+/** O desfazer parou depois do diário (ou o banco voltou a um ponto anterior): a rotina termina. #621 A data que valia fica na conta e o
+ *  pedido do contato deixa registro, para a espera valer do mesmo jeito; os dois vão antes de o pedido soltar a pessoa. */
+async function concluirCancelamento(env: Env, id: string, now: number) {
+  const vivo = "p.id = ?1 AND p.contagens IS NULL AND p.estado IN ('aguardando_confirmacao', 'em_carencia', 'executando', 'falhou')";
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE user SET exclusao_nao_antes = MAX(COALESCE(exclusao_nao_antes, 0), (SELECT p.executar_em FROM pedido_titular p WHERE ${vivo}))
+      WHERE id = (SELECT p.user_id FROM pedido_titular p WHERE ${vivo} AND p.tipo = 'eliminar_conta' AND p.executar_em > ?2)`).bind(id, now),
+    env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at, pedido)
+      SELECT o.id, 'canal_encerrado', p.user_id, ?2, 'exclusao' FROM pedido_titular p JOIN user o ON o.role = 'owner' WHERE ${vivo} AND p.origem = 'canal' AND p.user_id IS NOT NULL LIMIT 1`).bind(id, now),
+    env.DB.prepare(`UPDATE pedido_titular AS p SET estado = 'cancelado', user_id = NULL, reservado_ate = NULL, ${datas()}, encerrado_em = ${diaSql("?2")} WHERE ${vivo}`).bind(id, now),
+  ]);
 }
 
 /** §6.2 Modo `restauracao`: quem estava em carência no ponto restaurado ganha a carência inteira de novo, UMA vez, contada da
@@ -336,6 +348,7 @@ export async function eliminarPelaAdministracao(env: Env, uid: string, now = Dat
  *  quantos pedidos rodaram. */
 export async function rodarTitular(env: Env, now = Date.now()): Promise<number> {
   await purgarRegistros(env, now);
+  await env.DB.prepare("UPDATE user SET exclusao_nao_antes = NULL WHERE exclusao_nao_antes <= ?1").bind(now).run(); // #621 já passou
   const modo = modoExecutor(env);
   if (!env.MEDIA && modoConfigurado(env, true) !== "desligado") console.error("titular_sem_media");
   if (modo !== "restauracao" && env.MEDIA) {

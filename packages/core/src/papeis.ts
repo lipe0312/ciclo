@@ -40,8 +40,9 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   "GET /api/admin/uso",
   // #565 conta em revisão (idade de menor declarada): liberar ou manter, com Face ID
   "PUT /api/account/people/:id/revisao", "DELETE /api/account/people/:id/revisao",
-  // #621 pedido que chegou pelo contato, em nome da pessoa: abrir (com prova forte) e desfazer, com Face ID
-  "POST /api/account/people/:id/pedido", "POST /api/account/people/:id/pedido/desfazer",
+  // #621 pedido que chegou pelo contato, em nome da pessoa: o que dá para fazer, abrir (com prova forte), desfazer e marcar respondido, com Face ID
+  "GET /api/account/people/:id/pedido", "POST /api/account/people/:id/pedido", "POST /api/account/people/:id/pedido/desfazer",
+  "POST /api/account/people/:id/pedido/respondido",
 ];
 
 const ADMIN = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
@@ -91,7 +92,7 @@ export const ACOES_ADMIN = [
   "fase_criada", "fase_editada", "espelho_ligado", "espelho_desligado",
   "login", "email_trocado", "passkey_adicionada", "passkey_removida", // #288
   "revisao_aberta", "revisao_liberada", "revisao_mantida", "revisao_apagada", // #565
-  "canal_exclusao", "canal_bloqueio", "canal_renovacao", "canal_cancelado", "canal_desfeito", // #621 (o tipo da prova vai em admin_log.prova)
+  "canal_exclusao", "canal_bloqueio", "canal_renovacao", "canal_cancelado", "canal_desfeito", "canal_encerrado", "canal_respondido", // #621 (o tipo da prova vai em admin_log.prova)
 ] as const;
 export type AcaoAdmin = typeof ACOES_ADMIN[number];
 
@@ -118,6 +119,8 @@ const ROTULOS: Record<AcaoAdmin, string> = {
   canal_renovacao: "Bloqueio renovado pelo contato",
   canal_cancelado: "Pedido desfeito pelo contato",
   canal_desfeito: "A pessoa desfez o pedido do contato",
+  canal_encerrado: "Pedido do contato desfeito",
+  canal_respondido: "Resposta enviada ao e-mail do cadastro",
 };
 export const rotuloAcaoAdmin = (a: AcaoAdmin) => ROTULOS[a] ?? "Ação de administração";
 

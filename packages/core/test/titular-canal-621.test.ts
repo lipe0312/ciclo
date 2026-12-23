@@ -2,23 +2,32 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BLOQUEIO_MS, CARENCIA_MINIMA_CANAL_MS, CARENCIA_MS, PROVAS_CANAL, ROTAS_LIVRES_BLOQUEIO, ROTAS_LIVRES_CARENCIA, ROTULO_PROVA,
-  executarPeloCanal, livreEmBloqueio, mensagemBloqueio, textoPedidosAtrasados, validarDesfazerCanal, validarPedidoCanal,
+  BLOQUEIO_MS, CARENCIA_MINIMA_CANAL_MS, CARENCIA_MS, ESPERA_CANAL_MS, PROVAS_CANAL, ROTAS_LIVRES_BLOQUEIO, ROTAS_LIVRES_CARENCIA, ROTULO_PROVA,
+  esperaAte, executarPeloCanal, googleDesfaz, livreEmBloqueio, mensagemBloqueio, mensagemEspera, passaDoPrazo, recusaRecebido, respostaDoPedido, textoPedidosAtrasados,
+  validarDesfazerCanal, validarPedidoCanal, validarRespondido,
 } from "../src/index.ts";
 
 const H = 3600_000, DIA = 24 * H;
 const AGORA = Date.UTC(2026, 11, 22, 15, 0); // 22/12/2026 12:00 em São Paulo
-const ok = { tipo: "eliminar_conta", prova: "segundo_canal", recebidoEm: "2026-12-20" };
+const ok = { tipo: "eliminar_conta", prova: "segundo_canal", email: " Ana@Exemplo.test ", recebidoEm: "2026-12-20" };
 const erro = (b: unknown) => { const r = validarPedidoCanal(b, AGORA); assert.equal(r.ok, false, JSON.stringify(b)); return (r as { erro: string }).erro; };
 
 test("o pedido exige prova forte: só e-mail, vazio ou outra coisa não valem", () => {
-  assert.deepEqual(validarPedidoCanal(ok, AGORA), { ok: true, valor: { tipo: "eliminar_conta", prova: "segundo_canal", recebidoEm: Date.UTC(2026, 11, 20, 3) } });
+  assert.deepEqual(validarPedidoCanal(ok, AGORA), { ok: true, valor: { tipo: "eliminar_conta", prova: "segundo_canal", email: "ana@exemplo.test", recebidoEm: Date.UTC(2026, 11, 20, 3) } });
   for (const prova of [undefined, null, "", "email", "so_email", "passkey", ["procuracao"], { a: 1 }]) assert.match(erro({ ...ok, prova }), /só o e-mail não basta/);
-  for (const p of PROVAS_CANAL) assert.ok(ROTULO_PROVA[p]);
+  assert.deepEqual([...PROVAS_CANAL], ["segundo_canal", "procuracao", "representante_legal"]);
+  for (const p of PROVAS_CANAL) { assert.ok(ROTULO_PROVA[p]); assert.equal(validarPedidoCanal({ ...ok, prova: p }, AGORA).ok, true); }
+});
+
+test("a conta certa: sem o e-mail do cadastro (ou com um que não é e-mail) não abre nem desfaz", () => {
+  for (const email of [undefined, null, "", "ana", "ana@", ["ana@exemplo.test"], 1]) {
+    assert.match(erro({ ...ok, email }), /digite o e-mail do cadastro/);
+    assert.equal(validarDesfazerCanal({ tipo: "eliminar_conta", prova: "procuracao", email }).ok, false);
+  }
 });
 
 test("não há texto livre nem documento: campo a mais é recusado; categoria não vai pelo contato", () => {
-  for (const extra of [{ obs: "texto" }, { documento: "x" }, { email: "ana@exemplo.test" }, { categoria: "comida" }]) assert.match(erro({ ...ok, ...extra }), /mande só/);
+  for (const extra of [{ obs: "texto" }, { documento: "x" }, { nome: "Ana" }, { categoria: "comida" }]) assert.match(erro({ ...ok, ...extra }), /mande só/);
   for (const b of [null, [], "x", 1]) erro(b);
   for (const tipo of ["eliminar_categoria", "x", undefined, ["eliminar_conta"]]) assert.match(erro({ ...ok, tipo }), /apagar a conta, bloquear/);
 });
@@ -29,6 +38,67 @@ test("dia do recebimento: hoje vale (também tarde da noite em São Paulo), futu
   for (const d of ["2026-12-23", "2027-01-01", "9999-12-31"]) assert.match(erro({ ...ok, recebidoEm: d }), /futuro/);
   assert.match(erro({ ...ok, recebidoEm: "2026-12-23" }), /futuro/, "às 23h59 de São Paulo já é dia 23 em UTC");
   for (const d of ["2026-02-30", "22/12/2026", "", undefined, 20261220, AGORA]) assert.match(erro({ ...ok, recebidoEm: d }), /informe o dia/);
+});
+
+test("dia do recebimento: mais de 15 dias ou antes de a conta existir não vale", () => {
+  const dia = (d: number) => Date.UTC(2026, 11, d, 3);
+  assert.equal(validarPedidoCanal({ ...ok, recebidoEm: "2026-12-07" }, AGORA).ok, true, "15 dias ainda vale");
+  for (const d of ["2026-12-06", "2026-01-02", "2020-01-01"]) assert.match(erro({ ...ok, recebidoEm: d }), /mais de 15 dias/);
+  assert.equal(recusaRecebido(dia(20), AGORA, dia(20) + 20 * H), null, "a conta nasceu no mesmo dia, mais tarde");
+  assert.match(recusaRecebido(dia(19), AGORA, dia(20) + H)!, /anterior à criação desta conta/);
+});
+
+test("bloqueio não guarda o dia em que o pedido chegou: nem aceita", () => {
+  for (const tipo of ["bloquear_conta", "renovar_bloqueio"]) {
+    assert.match(erro({ ...ok, tipo }), /não é guardado/);
+    const r = validarPedidoCanal({ tipo, prova: "procuracao", email: "ana@exemplo.test" }, AGORA);
+    assert.deepEqual(r, { ok: true, valor: { tipo, prova: "procuracao", email: "ana@exemplo.test", recebidoEm: null } });
+  }
+});
+
+test("a data não encurta: a de uma exclusão desfeita é o mínimo; e a tela sabe quando o prazo passa de 15 dias", () => {
+  const dia = (d: number) => Date.UTC(2026, 11, d, 3);
+  assert.equal(executarPeloCanal(dia(15), AGORA, AGORA + 6 * DIA), AGORA + 6 * DIA);
+  assert.equal(executarPeloCanal(dia(22), AGORA, AGORA + 3 * DIA), AGORA + CARENCIA_MS, "a regra normal, quando é maior");
+  assert.equal(executarPeloCanal(dia(15), AGORA, AGORA - DIA), AGORA + 48 * H);
+  assert.equal(passaDoPrazo(dia(9), executarPeloCanal(dia(9), AGORA)), true, "13 dias e meio + 48 h");
+  assert.equal(passaDoPrazo(dia(10), executarPeloCanal(dia(10), AGORA)), false);
+});
+
+test("espera: 30 dias do último desfeito, com a data e o caminho para voltar a entrar", () => {
+  assert.equal(esperaAte(null, AGORA), null);
+  assert.equal(esperaAte(AGORA - ESPERA_CANAL_MS, AGORA), null);
+  assert.equal(esperaAte(AGORA - DIA, AGORA), AGORA + 29 * DIA);
+  for (const a of ["exclusao", "bloqueio"] as const) {
+    const t = mensagemEspera(a, AGORA);
+    assert.match(t, /22\/12 às 12:00, ou com outra prova/); assert.match(t, /Resetar acesso/); assert.ok(t.length <= 200, "o app só mostra até 200");
+  }
+});
+
+test("Google: só há pouco, só sem passkey e só no que chegou pelo contato", () => {
+  const g = { reauthVia: "google", reauthAt: AGORA - 60_000 } as const;
+  assert.equal(googleDesfaz(g, "canal", false, AGORA), true);
+  assert.equal(googleDesfaz(g, "app", false, AGORA), false, "o que a pessoa confirmou no app");
+  assert.equal(googleDesfaz(g, "canal", true, AGORA), false, "tem passkey: usa a passkey");
+  assert.equal(googleDesfaz({ ...g, reauthAt: AGORA - 6 * 60_000 }, "canal", false, AGORA), false);
+  assert.equal(googleDesfaz({ ...g, reauthAt: null }, "canal", false, AGORA), false);
+  assert.equal(googleDesfaz({ reauthVia: null, reauthAt: AGORA }, "canal", false, AGORA), false);
+});
+
+test("resposta pronta: data, código e como desfazer; por representante, a pessoa fica sabendo; atraso pede explicação", () => {
+  const S = "https://app.exemplo.test", ate = Date.UTC(2026, 11, 28, 3), codigo = "ab".repeat(16);
+  const t = respostaDoPedido({ assunto: "exclusao", prova: "segundo_canal", ate, codigo, recebidoEm: Date.UTC(2026, 11, 20, 3) }, S);
+  for (const x of ["em 20/12/2026", "28/12 às 00:00", codigo, `${S}/#pedido`, "Desfazer a exclusão", "código de recuperação", "Google", "responda a este e-mail"]) assert.ok(t.includes(x), x);
+  assert.doesNotMatch(t, /representante|atraso/);
+  assert.match(respostaDoPedido({ assunto: "exclusao", prova: "procuracao", ate, codigo }, S), /representante com procuração/);
+  assert.match(respostaDoPedido({ assunto: "exclusao", prova: "representante_legal", ate, codigo, recebidoEm: ate - 16 * DIA }, S), /representante legal[\s\S]*Passamos do prazo de 15 dias[\s\S]*\[explique o atraso\]/);
+  const b = respostaDoPedido({ assunto: "bloqueio", prova: "representante_legal", ate }, S);
+  assert.match(b, /bloqueada até 28\/12 às 00:00[\s\S]*Nada é apagado[\s\S]*Liberar minha conta/); assert.doesNotMatch(b, /Código do pedido/);
+});
+
+test("respondido: só o assunto", () => {
+  assert.deepEqual(validarRespondido({ assunto: "exclusao" }), { ok: true, valor: "exclusao" });
+  for (const b of [null, {}, { assunto: "x" }, { assunto: "bloqueio", texto: "oi" }]) assert.equal(validarRespondido(b).ok, false);
 });
 
 test("carência: 7 dias do recebimento, pelo fim do dia, e nunca menos de 48 h de agora", () => {
@@ -51,8 +121,8 @@ test("bloqueio: 30 dias, com texto próprio, e só acrescenta 'liberar' ao que a
 });
 
 test("desfazer pelo contato também pede a prova", () => {
-  assert.deepEqual(validarDesfazerCanal({ tipo: "eliminar_conta", prova: "procuracao" }), { ok: true, valor: { tipo: "eliminar_conta", prova: "procuracao" } });
-  for (const b of [{}, null, { tipo: "eliminar_conta" }, { tipo: "renovar_bloqueio", prova: "procuracao" }, { tipo: "bloquear_conta", prova: "email" }, { tipo: "bloquear_conta", prova: "procuracao", nota: "x" }])
+  assert.deepEqual(validarDesfazerCanal({ tipo: "eliminar_conta", prova: "procuracao", email: "ana@exemplo.test" }), { ok: true, valor: { tipo: "eliminar_conta", prova: "procuracao", email: "ana@exemplo.test" } });
+  for (const b of [{}, null, { tipo: "eliminar_conta" }, { tipo: "renovar_bloqueio", prova: "procuracao", email: "a@b.test" }, { tipo: "bloquear_conta", prova: "email", email: "a@b.test" }, { tipo: "bloquear_conta", prova: "procuracao", email: "a@b.test", nota: "x" }])
     assert.equal(validarDesfazerCanal(b).ok, false, JSON.stringify(b));
 });
 

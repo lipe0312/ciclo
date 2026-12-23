@@ -18,7 +18,7 @@ const uidDe = async (env: any, cookie: string) => (await as(env, cookie, "GET", 
 const diaSP = (ms: number) => new Date(ms - 3 * H).toISOString().slice(0, 10);
 const hoje = () => diaSP(Date.now());
 const exclusao = (o: Record<string, unknown> = {}) => ({ tipo: "eliminar_conta", prova: "segundo_canal", recebidoEm: hoje(), ...o });
-const bloqueio = (o: Record<string, unknown> = {}) => ({ tipo: "bloquear_conta", prova: "procuracao", recebidoEm: hoje(), ...o });
+const bloqueio = (o: Record<string, unknown> = {}) => ({ tipo: "bloquear_conta", prova: "procuracao", ...o });
 const EST = "/api/state?date=2026-12-22", P = "/api/titular/pedidos", LIBERAR = "/api/titular/bloqueio/liberar";
 const recusado = (r: any, status: number, code?: string) => assert.deepEqual([r.status, r.data?.code], [status, code], r.text);
 
@@ -26,12 +26,17 @@ async function cenario(extra: Record<string, unknown> = {}) {
   const env = envConta(extra), d = await dono(env);
   const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia"), bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
   const uid = await uidDe(env, ana.cookie), uidBia = await uidDe(env, bia.cookie);
-  const abrir = (body: unknown, alvo = uid) => as(env, d.cookie, "POST", `/api/account/people/${alvo}/pedido`, body);
-  const cancelar = (body: unknown, alvo = uid) => as(env, d.cookie, "POST", `/api/account/people/${alvo}/pedido/desfazer`, body);
+  // as contas já existiam quando o e-mail chegou; o e-mail digitado é o do cadastro, salvo no teste que o troca
+  env.DB.raw.prepare("UPDATE user SET created_at = ? WHERE role = 'user'").run(Date.now() - 60 * DIA);
+  const comEmail = (body: any, alvo: string) => ({ email: um(env, "SELECT email FROM user WHERE id = ?", alvo)?.email ?? "ninguem@exemplo.test", ...body });
+  const abrir = (body: unknown, alvo = uid) => as(env, d.cookie, "POST", `/api/account/people/${alvo}/pedido`, comEmail(body, alvo));
+  const cancelar = (body: unknown, alvo = uid) => as(env, d.cookie, "POST", `/api/account/people/${alvo}/pedido/desfazer`, comEmail(body, alvo));
+  const opcoes = async (alvo = uid) => as(env, d.cookie, "GET", `/api/account/people/${alvo}/pedido`);
   const pessoa = async (id = uid) => (await as(env, d.cookie, "GET", "/api/account/people")).data.people.find((p: any) => p.id === id);
-  return { env, d, ana, bia, uid, uidBia, abrir, cancelar, pessoa, uidDona: await uidDe(env, d.cookie) };
+  return { env, d, ana, bia, uid, uidBia, abrir, cancelar, opcoes, pessoa, uidDona: await uidDe(env, d.cookie) };
 }
 const registros = (env: any) => todos(env, "SELECT acao, alvo, prova FROM admin_log WHERE acao LIKE 'canal%' ORDER BY id");
+const assuntos = (env: any) => todos(env, "SELECT acao, pedido FROM admin_log WHERE acao LIKE 'canal%' ORDER BY id").map((x: any) => `${x.acao}:${x.pedido}`);
 const nadaMudou = (c: any) => {
   assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM pedido_titular").n, 0);
   assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM user WHERE bloqueado_ate IS NOT NULL").n, 0);
@@ -45,6 +50,8 @@ test("quem não é a administração recebe 403 ao abrir e ao desfazer, inclusiv
     assert.equal((await as(c.env, c.ana.cookie, "POST", `/api/account/people/${alvo}/pedido`, body)).status, 403);
     assert.equal((await as(c.env, c.ana.cookie, "POST", `/api/account/people/${alvo}/pedido/desfazer`, { tipo: body.tipo, prova: body.prova })).status, 403);
   }
+  assert.equal((await as(c.env, c.ana.cookie, "GET", `/api/account/people/${c.uid}/pedido`)).status, 403);
+  assert.equal((await as(c.env, c.ana.cookie, "POST", `/api/account/people/${c.uid}/pedido/respondido`, { assunto: "exclusao" })).status, 403);
   assert.equal((await call(c.env, "POST", `/api/account/people/${c.uid}/pedido`, { body: exclusao(), headers: ip() })).status, 401);
   nadaMudou(c);
 });
@@ -56,6 +63,8 @@ test("a administração precisa da passkey dos últimos 5 min: Google, código d
     recusado(await c.abrir(exclusao()), 403, "reauth");
     recusado(await c.abrir(bloqueio()), 403, "reauth");
     recusado(await c.cancelar({ tipo: "eliminar_conta", prova: "procuracao" }), 403, "reauth");
+    recusado(await c.opcoes(), 403, "reauth");
+    recusado(await as(c.env, c.d.cookie, "POST", `/api/account/people/${c.uid}/pedido/respondido`, { assunto: "exclusao" }), 403, "reauth");
   }
   nadaMudou(c);
 });
@@ -63,7 +72,7 @@ test("a administração precisa da passkey dos últimos 5 min: Google, código d
 test("sem prova forte, com data futura, com texto ou por categoria: 400 e nada muda", async () => {
   const c = await cenario();
   for (const b of [exclusao({ prova: undefined }), exclusao({ prova: "email" }), exclusao({ prova: "" }), bloqueio({ prova: null }), exclusao({ recebidoEm: diaSP(Date.now() + DIA) }),
-    exclusao({ recebidoEm: "2099-01-01" }), exclusao({ recebidoEm: undefined }), exclusao({ obs: "texto" }), exclusao({ documento: "123" }), exclusao({ tipo: "eliminar_categoria", categoria: "comida" }), {}])
+    exclusao({ recebidoEm: "2099-01-01" }), exclusao({ recebidoEm: undefined }), exclusao({ obs: "texto" }), exclusao({ documento: "123" }), exclusao({ tipo: "eliminar_categoria", categoria: "comida" }), bloqueio({ recebidoEm: hoje() }), {}])
     assert.equal((await c.abrir(b)).status, 400, JSON.stringify(b));
   assert.equal((await c.cancelar({ tipo: "eliminar_conta" })).status, 400);
   nadaMudou(c);
@@ -107,7 +116,7 @@ test("exclusão: 7 dias do recebimento, registro com o tipo da prova, sessões c
 
 test("e-mail antigo não apaga na hora: nunca antes de 48 h da abertura, nem com o cron rodando", async () => {
   const c = await cenario({ TITULAR_EXECUTOR: "1" });
-  const antes = Date.now(), r = await c.abrir(exclusao({ recebidoEm: "2026-01-02" }));
+  const antes = Date.now(), r = await c.abrir(exclusao({ recebidoEm: diaSP(antes - 15 * DIA) }));
   assert.equal(r.status, 201, r.text);
   assert.ok(r.data.executarEm >= antes + 48 * H && r.data.executarEm <= Date.now() + 48 * H);
   const vivo = () => um(c.env, "SELECT COUNT(*) AS n FROM user WHERE id = ?", c.uid).n;
@@ -125,46 +134,211 @@ test("repetir o pedido não muda a data, nem o do contato nem o que a pessoa fez
   const r = await c.abrir(exclusao());
   assert.equal(r.status, 201, r.text);
   assert.deepEqual(todos(c.env, "SELECT estado, user_id FROM pedido_titular ORDER BY estado"), [{ estado: "em_carencia", user_id: c.uid }, { estado: "expirado", user_id: null }]);
-  recusado(await c.abrir(exclusao({ recebidoEm: "2026-01-02" })), 409, "pedido_em_andamento");
+  recusado(await c.abrir(exclusao({ recebidoEm: diaSP(Date.now() - 10 * DIA) })), 409, "pedido_em_andamento");
   recusado(await c.abrir(bloqueio()), 409, "pedido_em_andamento");
   assert.equal(um(c.env, "SELECT executar_em AS t FROM pedido_titular WHERE estado = 'em_carencia'").t, r.data.executarEm);
 
   const id = (await as(c.env, c.bia.cookie, "POST", P, { tipo: "eliminar_conta" })).data.pedido.id;
   const doApp = (await as(c.env, c.bia.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).data.pedido.executarEm;
-  recusado(await c.abrir(exclusao({ recebidoEm: "2026-01-02" }), c.uidBia), 409, "pedido_em_andamento");
+  recusado(await c.abrir(exclusao({ recebidoEm: diaSP(Date.now() - 10 * DIA) }), c.uidBia), 409, "pedido_em_andamento");
   assert.equal(um(c.env, "SELECT executar_em AS t FROM pedido_titular WHERE id = ?", id).t, doApp);
   assert.equal((await c.pessoa(c.uidBia)).canalExclusaoEm, undefined, "o pedido feito no app não aparece com nome");
 });
 
-test("depois que a pessoa desfaz, o contato espera 30 dias (exclusão e bloqueio); o app segue aberto para ela", async () => {
+test("só entra a conta certa: e-mail trocado, vazio ou de outra pessoa é recusado, sem dizer o certo e sem deixar rastro", async () => {
+  const c = await cenario(), log: string[] = [], antigos = [console.error, console.log, console.warn] as const;
+  const certo = um(c.env, "SELECT email FROM user WHERE id = ?", c.uid).email as string, outro = um(c.env, "SELECT email FROM user WHERE id = ?", c.uidBia).email as string;
+  console.error = console.log = console.warn = (...a: unknown[]) => { log.push(a.join(" ")); };
+  try {
+    for (const email of [outro, "errado@exemplo.test"]) for (const r of [await c.abrir(exclusao({ email })), await c.abrir(bloqueio({ email })), await c.cancelar({ tipo: "eliminar_conta", prova: "procuracao", email })]) {
+      recusado(r, 400, "email_nao_confere");
+      for (const x of [certo, outro, "errado@"]) assert.ok(!r.text.includes(x), r.text);
+    }
+    for (const email of [undefined, "", "ana"]) assert.equal((await c.abrir(exclusao({ email }))).status, 400);
+    assert.deepEqual(log, []);
+  } finally { [console.error, console.log, console.warn] = antigos; }
+  nadaMudou(c);
+  assert.equal((await c.abrir(exclusao({ email: `  ${certo.toUpperCase()} ` }))).status, 201, "maiúsculas e espaços não atrapalham");
+  for (const t of ["pedido_titular", "admin_log"]) assert.ok(!JSON.stringify(todos(c.env, `SELECT * FROM ${t}`)).includes(certo), `${t} não guarda o e-mail`);
+  assert.ok(!(await as(c.env, c.d.cookie, "GET", "/api/account/people")).text.includes(certo), "nem a lista mostra");
+});
+
+test("o dia do recebimento não pode ser de antes de a conta existir nem ter mais de 15 dias", async () => {
+  const c = await cenario();
+  run(c.env, "UPDATE user SET created_at = ? WHERE id = ?", Date.now() - 3 * DIA, c.uid);
+  for (const [d, m] of [[4, /anterior à criação/], [16, /mais de 15 dias/]] as const) {
+    const r = await c.abrir(exclusao({ recebidoEm: diaSP(Date.now() - d * DIA) }));
+    assert.equal(r.status, 400); assert.match(r.data.error, m);
+  }
+  nadaMudou(c);
+  assert.equal((await c.abrir(exclusao({ recebidoEm: diaSP(Date.now() - 3 * DIA) }))).status, 201);
+});
+
+test("depois que a pessoa desfaz, a exclusão espera 30 dias com a mesma prova; outra prova abre, e o bloqueio não é afetado", async () => {
   const c = await cenario();
   await c.abrir(exclusao());
   const s = await entrar(c.env, c.ana.auth), id = um(c.env, "SELECT id FROM pedido_titular").id;
   assert.equal((await as(c.env, s.cookie, "POST", `${P}/${id}/desfazer`, {})).status, 200);
-  recusado(await c.abrir(exclusao()), 409, "canal_em_espera");
-  recusado(await c.abrir(bloqueio()), 409, "canal_em_espera");
+  const nao = await c.abrir(exclusao());
+  recusado(nao, 409, "canal_em_espera"); assert.match(nao.data.error, /Resetar acesso/, "aponta o caminho de novo acesso");
   assert.equal((await as(c.env, s.cookie, "GET", EST)).status, 200, "segue entrando");
-  assert.equal((await as(c.env, s.cookie, "POST", P, { tipo: "eliminar_conta" })).status, 201);
-  run(c.env, "UPDATE admin_log SET created_at = ? WHERE acao = 'canal_desfeito'", Date.now() - ESPERA_CANAL_MS - 1000);
-  assert.equal((await c.abrir(exclusao())).status, 201);
+  assert.equal((await as(c.env, s.cookie, "POST", P, { tipo: "eliminar_conta" })).status, 201, "o app segue aberto para ela");
+  assert.equal((await c.abrir(bloqueio({ prova: "segundo_canal" }))).status, 201, "a espera da exclusão não prende o bloqueio");
+  assert.equal((await c.abrir(exclusao({ prova: "representante_legal" }))).status, 201, "prova forte diferente");
+  assert.deepEqual(assuntos(c.env), ["canal_exclusao:exclusao", "canal_desfeito:exclusao", "canal_bloqueio:bloqueio", "canal_exclusao:exclusao"]);
+
+  const b = await cenario();
+  await b.abrir(exclusao());
+  await b.cancelar({ tipo: "eliminar_conta", prova: "procuracao" });
+  recusado(await b.abrir(exclusao({ prova: "procuracao" })), 409, "canal_em_espera");
+  run(b.env, "UPDATE admin_log SET created_at = ? WHERE acao = 'canal_cancelado'", Date.now() - ESPERA_CANAL_MS - 1000);
+  assert.equal((await b.abrir(exclusao())).status, 201, "passados os 30 dias, a mesma prova vale");
 });
 
-test("só o Google não desfaz nem libera: a lista diz que o caminho é o contato, e a administração desfaz com a prova", async () => {
+test("a espera vale também quando é a administração que desfaz e quando a rotina termina o desfazer que parou no meio", async () => {
+  const c = await cenario({ TITULAR_EXECUTOR: "1" });
+  await c.abrir(bloqueio());
+  assert.equal((await c.cancelar({ tipo: "bloquear_conta", prova: "procuracao" })).status, 200);
+  recusado(await c.abrir(bloqueio()), 409, "canal_em_espera");
+  assert.equal((await c.abrir(exclusao())).status, 201, "a do bloqueio não prende a exclusão");
+  const executa = um(c.env, "SELECT executar_em AS t FROM pedido_titular").t;
+
+  // o diário foi gravado e o Worker parou antes de escrever no banco
+  const s = await entrar(c.env, c.ana.auth), id = um(c.env, "SELECT id FROM pedido_titular").id, real = c.env.DB.batch.bind(c.env.DB);
+  c.env.DB.batch = async () => { c.env.DB.batch = real; throw new Error("parou"); };
+  const erros = console.error; console.error = () => {};
+  try { assert.equal((await as(c.env, s.cookie, "POST", `${P}/${id}/desfazer`, {})).status, 500); } finally { console.error = erros; }
+  assert.equal(um(c.env, "SELECT estado AS e FROM pedido_titular").e, "em_carencia");
+  await rodarTitular(c.env, Date.now());
+  assert.deepEqual(um(c.env, "SELECT estado, user_id FROM pedido_titular"), { estado: "cancelado", user_id: null });
+  assert.deepEqual(registros(c.env).at(-1), { acao: "canal_encerrado", alvo: c.uid, prova: null });
+  await rodarTitular(c.env, Date.now());
+  assert.equal(registros(c.env).filter((x: any) => x.acao === "canal_encerrado").length, 1, "uma vez só");
+  recusado(await c.abrir(exclusao()), 409, "canal_em_espera");
+  assert.equal(um(c.env, "SELECT exclusao_nao_antes AS t FROM user WHERE id = ?", c.uid).t, executa);
+});
+
+test("a administração não encurta o prazo: desfazer o pedido do app e abrir outro pelo contato mantém a data", async () => {
+  const c = await cenario(), id = (await as(c.env, c.ana.cookie, "POST", P, { tipo: "eliminar_conta" })).data.pedido.id;
+  const doApp = (await as(c.env, c.ana.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).data.pedido.executarEm;
+  assert.equal((await c.cancelar({ tipo: "eliminar_conta", prova: "procuracao" })).status, 200);
+  assert.equal((await c.opcoes()).data.naoAntes, doApp);
+  const r = await c.abrir(exclusao({ recebidoEm: diaSP(Date.now() - 14 * DIA) }));
+  assert.deepEqual([r.status, r.data.executarEm], [201, doApp], r.text);
+  assert.equal(um(c.env, "SELECT executar_em AS t FROM pedido_titular WHERE estado = 'em_carencia'").t, doApp);
+  await rodarTitular(c.env, doApp - 1);
+  assert.equal(um(c.env, "SELECT exclusao_nao_antes AS t FROM user WHERE id = ?", c.uid).t, doApp);
+  run(c.env, "UPDATE pedido_titular SET estado = 'cancelado', user_id = NULL");
+  await rodarTitular(c.env, doApp);
+  assert.equal(um(c.env, "SELECT exclusao_nao_antes AS t FROM user WHERE id = ?", c.uid).t, null, "passou: a data sai da conta");
+});
+
+test("revisão por idade: a administração não apaga antes das 48 h de um pedido do contato em aberto", async () => {
+  const c = await cenario({ TITULAR_EXECUTOR: "1" });
+  run(c.env, "UPDATE user SET em_revisao = 1 WHERE id = ?", c.uid);
+  run(c.env, "INSERT INTO admin_log (user_id, acao, alvo, created_at) VALUES (?, 'revisao_aberta', ?, ?)", c.uidDona, c.uid, Date.now() - 20 * DIA);
+  assert.equal((await c.abrir(exclusao())).status, 201);
+  const apagar = () => as(c.env, c.d.cookie, "DELETE", `/api/account/people/${c.uid}/revisao`, { confirm: "APAGAR", semCopiaPendente: true });
+  const r = await apagar();
+  recusado(r, 409, "canal_48h"); assert.match(r.data.error, /a partir de \d\d\/\d\d às/);
+  // o pedido chega entre a leitura e o lote: a condição do UPDATE segura
+  const real = c.env.DB.prepare.bind(c.env.DB);
+  c.env.DB.prepare = (q: string) => (q.startsWith("SELECT MAX(pc.criado_em)") ? { bind: () => ({ first: async () => ({ t: null }) }) } as any : real(q));
+  assert.equal((await apagar()).status, 404);
+  c.env.DB.prepare = real;
+  assert.equal(um(c.env, "SELECT deleted_at AS d FROM user WHERE id = ?", c.uid).d, null);
+  run(c.env, "UPDATE pedido_titular SET criado_em = criado_em - ?", 48 * H + 1000);
+  assert.equal((await apagar()).status, 200);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM user WHERE id = ?", c.uid).n, 0);
+});
+
+test("ao escolher a conta, a administração já vê o que impede cada pedido", async () => {
+  const c = await cenario(), codigos = async (alvo?: string) => Object.fromEntries(Object.entries((await c.opcoes(alvo)).data.impede).map(([k, v]: any) => [k, v.code]));
+  assert.deepEqual(await codigos(), { renovar_bloqueio: "sem_bloqueio" });
+  await c.abrir(bloqueio());
+  assert.deepEqual(await codigos(), { bloquear_conta: "ja_bloqueada" });
+  await c.cancelar({ tipo: "bloquear_conta", prova: "procuracao" });
+  const o = (await c.opcoes()).data;
+  assert.deepEqual([o.impede.bloquear_conta.code, o.impede.bloquear_conta.provas, o.impede.eliminar_conta], ["canal_em_espera", ["procuracao"], undefined]);
+  const id = (await as(c.env, c.bia.cookie, "POST", P, { tipo: "eliminar_conta" })).data.pedido.id;
+  const doApp = (await as(c.env, c.bia.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).data.pedido.executarEm;
+  assert.deepEqual(await codigos(c.uidBia), { eliminar_conta: "pedido_em_andamento", bloquear_conta: "pedido_em_andamento", renovar_bloqueio: "pedido_em_andamento" });
+  assert.equal((await c.opcoes(c.uidBia)).data.exclusaoEm, doApp);
+  assert.equal((await c.opcoes(c.uidDona)).status, 404);
+});
+
+test("falta responder: o pedido fica pendente, com o código, até a administração marcar; desfeito não pede resposta", async () => {
+  const c = await cenario(), responder = (assunto: string, alvo = c.uid) => as(c.env, c.d.cookie, "POST", `/api/account/people/${alvo}/pedido/respondido`, { assunto });
+  const r = await c.abrir(exclusao({ prova: "representante_legal" }));
+  assert.deepEqual((await c.pessoa()).responder, [{ assunto: "exclusao", prova: "representante_legal", ate: r.data.executarEm, codigo: r.data.codigo, recebidoEm: um(c.env, "SELECT recebido_em AS t FROM pedido_titular").t }]);
+  assert.equal((await c.pessoa(c.uidBia)).responder, undefined);
+  assert.equal((await responder("bloqueio")).status, 200);
+  assert.equal((await c.pessoa()).responder.length, 1, "marcar o outro assunto não vale");
+  for (let i = 0; i < 2; i++) assert.equal((await responder("exclusao")).status, 200);
+  assert.equal((await c.pessoa()).responder, undefined);
+  assert.deepEqual(assuntos(c.env), ["canal_exclusao:exclusao", "canal_respondido:exclusao"], "uma vez só");
+  assert.equal((await responder("x")).status, 400);
+
+  const b = await c.abrir(bloqueio(), c.uidBia);
+  assert.deepEqual((await c.pessoa(c.uidBia)).responder, [{ assunto: "bloqueio", prova: "procuracao", ate: b.data.bloqueadoAte }]);
+  await responder("bloqueio", c.uidBia);
+  await c.abrir(bloqueio({ tipo: "renovar_bloqueio" }), c.uidBia);
+  assert.equal((await c.pessoa(c.uidBia)).responder[0].ate, b.data.bloqueadoAte + BLOQUEIO_MS, "a renovação tem data nova: avisa de novo");
+  await c.cancelar({ tipo: "bloquear_conta", prova: "procuracao" }, c.uidBia);
+  assert.equal((await c.pessoa(c.uidBia)).responder, undefined);
+});
+
+test("só o Google: entrar de novo com ele desfaz e libera o que veio pelo contato, nunca o que a pessoa confirmou no app", async () => {
   const c = await cenario();
   await c.abrir(exclusao());
-  const s = await entrar(c.env, c.ana.auth), id = um(c.env, "SELECT id FROM pedido_titular").id;
-  run(c.env, "UPDATE sessions SET via = 'google', reauth_via = 'google' WHERE user_id = ?", c.uid);
-  assert.equal((await as(c.env, s.cookie, "GET", P)).data.desfazerCom, "passkey");
-  run(c.env, "DELETE FROM passkeys WHERE user_id = ?", c.uid);
-  assert.equal((await as(c.env, s.cookie, "GET", P)).data.desfazerCom, "canal");
+  let s = await entrar(c.env, c.ana.auth);
+  const id = um(c.env, "SELECT id FROM pedido_titular").id, com = async () => (await as(c.env, s.cookie, "GET", P)).data.desfazerCom;
+  const google = (ha: number | null, uid = c.uid) => run(c.env, "UPDATE sessions SET via = 'google', reauth_via = 'google', reauth_at = ? WHERE user_id = ?", ha == null ? null : Date.now() - ha, uid);
+  google(0);
+  assert.equal(await com(), "passkey", "a conta tem passkey: é ela que vale");
   recusado(await as(c.env, s.cookie, "POST", `${P}/${id}/desfazer`, {}), 403, "reauth");
-  assert.equal((await c.cancelar({ tipo: "eliminar_conta", prova: "segundo_canal" })).status, 200);
+  run(c.env, "DELETE FROM passkeys WHERE user_id = ?", c.uid);
+  run(c.env, "INSERT INTO user_google (user_id, sub, email_no_vinculo, created_at) VALUES (?, 'sub-ficticio', 'ana@exemplo.test', 1)", c.uid);
+  for (const ha of [null, 6 * 60_000]) {
+    google(ha);
+    assert.equal(await com(), "google", "precisa entrar de novo");
+    recusado(await as(c.env, s.cookie, "POST", `${P}/${id}/desfazer`, {}), 403, "reauth");
+  }
+  google(0);
+  assert.equal(await com(), "agora_google");
+  assert.equal((await as(c.env, s.cookie, "POST", `${P}/${id}/desfazer`, {})).status, 200);
+  assert.equal((await as(c.env, s.cookie, "POST", `${P}/${id}/desfazer`, {})).status, 200, "toque repetido");
   assert.equal((await as(c.env, s.cookie, "GET", EST)).status, 200);
-  assert.deepEqual(registros(c.env).at(-1), { acao: "canal_cancelado", alvo: c.uid, prova: "segundo_canal" });
-  recusado(await c.cancelar({ tipo: "eliminar_conta", prova: "segundo_canal" }), 409, "nada_a_desfazer");
-  assert.equal((await c.abrir(bloqueio())).status, 201, "engano da administração não gera espera");
-  recusado(await as(c.env, s.cookie, "GET", EST), 401, "entrar");
-  assert.equal((await c.cancelar({ tipo: "bloquear_conta", prova: "segundo_canal" })).status, 200);
+  assert.deepEqual(registros(c.env).at(-1), { acao: "canal_desfeito", alvo: c.uid, prova: null });
+
+  // o pedido que a própria pessoa confirmou no app
+  const doApp = (await as(c.env, c.bia.cookie, "POST", P, { tipo: "eliminar_conta" })).data.pedido.id;
+  await as(c.env, c.bia.cookie, "POST", `${P}/${doApp}/confirmar`, { palavra: "apagar" });
+  s = await entrar(c.env, c.bia.auth);
+  run(c.env, "DELETE FROM passkeys WHERE user_id = ?", c.uidBia);
+  google(0, c.uidBia);
+  assert.equal(await com(), "canal");
+  recusado(await as(c.env, s.cookie, "POST", `${P}/${doApp}/desfazer`, {}), 403, "reauth");
+  assert.equal((await c.cancelar({ tipo: "eliminar_conta", prova: "segundo_canal" }, c.uidBia)).status, 200, "aí o caminho é o contato");
+  assert.equal((await as(c.env, s.cookie, "GET", EST)).status, 200);
+  recusado(await c.cancelar({ tipo: "eliminar_conta", prova: "segundo_canal" }, c.uidBia), 409, "nada_a_desfazer");
+});
+
+test("só o Google libera o bloqueio, entrando de novo; e a resposta de quem desfaz diz o que ainda para a conta", async () => {
+  const c = await cenario();
+  await c.abrir(bloqueio());
+  const s = await entrar(c.env, c.ana.auth);
+  run(c.env, "DELETE FROM passkeys WHERE user_id = ?", c.uid);
+  run(c.env, "UPDATE sessions SET via = 'google', reauth_via = 'google', reauth_at = 1 WHERE user_id = ?", c.uid);
+  recusado(await as(c.env, s.cookie, "POST", LIBERAR, {}), 403, "reauth");
+  run(c.env, "UPDATE sessions SET reauth_at = ? WHERE user_id = ?", Date.now(), c.uid);
+  assert.equal((await as(c.env, s.cookie, "POST", LIBERAR, {})).status, 200);
+  assert.equal((await as(c.env, s.cookie, "GET", EST)).status, 200);
+  assert.equal((await c.abrir(bloqueio({ prova: "segundo_canal" }))).status, 201);
+  await c.abrir(exclusao());
+  assert.equal((await c.cancelar({ tipo: "eliminar_conta", prova: "segundo_canal" })).data.resta, "bloqueio");
+  run(c.env, "UPDATE user SET em_revisao = 1 WHERE id = ?", c.uid);
+  assert.equal((await c.cancelar({ tipo: "bloquear_conta", prova: "segundo_canal" })).data.resta, "revisao");
   recusado(await c.cancelar({ tipo: "bloquear_conta", prova: "segundo_canal" }), 409, "sem_bloqueio");
 });
 
@@ -299,4 +473,18 @@ test("consulta pública: o pedido do contato responde só estado e dia", async (
   const st = await call(c.env, "POST", "/api/titular/status", { body: { codigo: r.data.codigo }, headers: ip() });
   assert.deepEqual(st.data, { estado: "em_carencia", dia: hoje() });
   assert.equal(st.headers.get("set-cookie"), null);
+});
+
+test("apagar categoria: as recusas dizem que o contato só devolve o acesso, cabem na tela, e as da conta seguem indicando o contato", async () => {
+  const c = await cenario({ TITULAR_EXECUTOR: "1" });
+  const recusa = async (corpo: object) => { const id = (await as(c.env, c.ana.cookie, "POST", P, corpo)).data.pedido.id; return (await as(c.env, c.ana.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).data; };
+  const cat = { tipo: "eliminar_categoria", categoria: "comida" }, conta = { tipo: "eliminar_conta" };
+  run(c.env, "UPDATE sessions SET apagar_apos = ? WHERE user_id = ?", Date.now() + DIA, c.uid);
+  const nova = [await recusa(cat), await recusa(conta)];
+  run(c.env, "DELETE FROM passkeys WHERE user_id = ?", c.uid); run(c.env, "UPDATE sessions SET reauth_via = 'google' WHERE user_id = ?", c.uid);
+  const sem = [await recusa(cat), await recusa(conta)];
+  assert.deepEqual([...nova, ...sem].map((x) => x.code), ["passkey_nova", "passkey_nova", "sem_passkey", "sem_passkey"]);
+  for (const x of [nova[0], sem[0]]) { assert.match(x.error, /só devolve o acesso: a categoria você apaga no app/); assert.doesNotMatch(x.error, /peça pelo contato/); }
+  for (const x of [nova[1], sem[1]]) assert.match(x.error, /peça pelo contato/);
+  for (const x of [...nova, ...sem]) assert.ok(x.error.length <= 200, `${x.error.length}: ${x.error}`);
 });

@@ -637,7 +637,7 @@ export const TABELAS_EXTRA_DO_EXPORT = ["pedido_titular"] as const;
 const INTERNO = "número interno da linha, sem informação sua";
 const HASH_DE_ACESSO = "hash de um segredo de entrada: serve para autenticar";
 /** O cadastro (tabela `user`, que se acha pelo `id`): todas as colunas. */
-export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, deleted_at, fase_id, espelho_autorizado, em_revisao, bloqueado_ate, bloqueio_renovado, bloqueio_aviso FROM user WHERE id = ?1", fora: {} as Record<string, string> };
+export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, deleted_at, fase_id, espelho_autorizado, em_revisao, bloqueado_ate, bloqueio_renovado, bloqueio_aviso, exclusao_nao_antes FROM user WHERE id = ?1", fora: {} as Record<string, string> };
 /** #622 Cada tabela de USER_TABLES tem decisão: sai no export (o SELECT, filtrado pela conta; coluna que fica vai em `fora`, com o
  *  motivo) ou é segredo. Tabela nova sem decisão não compila; tabela ou coluna nova quebra o teste (direitos-622). A chave no arquivo
  *  é o nome da tabela (docs/export.md). */
@@ -707,7 +707,7 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number] | (typeof TABEL
   // #170 Google conectado: o sub (identificador do Google) e o e-mail do momento do vínculo
   user_google: { sql: "SELECT sub, email_no_vinculo, created_at, last_used_at FROM user_google WHERE user_id = ?1" },
   // #234 log de administração: só existe na conta de administração (na de treino sai vazio)
-  admin_log: { sql: "SELECT acao, alvo, created_at, prova FROM admin_log WHERE user_id = ?1 ORDER BY created_at, id", fora: { id: INTERNO } },
+  admin_log: { sql: "SELECT acao, alvo, created_at, prova, pedido FROM admin_log WHERE user_id = ?1 ORDER BY created_at, id", fora: { id: INTERNO } },
   // #216 token do espelho (só metadados, nunca o hash) e cada uso (quando, lote e contagens)
   espelho_token: { sql: "SELECT id, created_at, expires_at, revoked_at, last_used_at FROM espelho_token WHERE user_id = ?1 ORDER BY created_at", fora: { hash: HASH_DE_ACESSO } },
   espelho_uso: { sql: "SELECT token_id, at, lote, de, contagens FROM espelho_uso WHERE user_id = ?1 ORDER BY at, id", fora: { id: INTERNO } },
@@ -741,7 +741,7 @@ export async function exportAccount(env: Env, uid: string) {
     // #565 as decisões de revisão sobre o titular: só ação e data, sem quem decidiu
     q("SELECT acao, created_at FROM admin_log WHERE alvo = ?1 AND acao LIKE 'revisao%' ORDER BY created_at, id"),
     // #621 o que o contato pediu em nome do titular (e quando foi desfeito): ação, data e o tipo da prova, sem quem abriu
-    q("SELECT acao, prova, created_at FROM admin_log WHERE alvo = ?1 AND acao LIKE 'canal%' ORDER BY created_at, id"),
+    q("SELECT acao, pedido, prova, created_at FROM admin_log WHERE alvo = ?1 AND acao LIKE 'canal%' ORDER BY created_at, id"),
   ]);
   const out: Record<string, unknown> = { formato: "ciclo-export-1", exportadoEm: new Date().toISOString(), user: res[0]!.results[0] ?? null };
   tabelas.forEach((t, i) => { const linhas = res[i + 1]!.results; out[t.nome] = t.nome === "profile" ? linhas[0] ?? null : linhas; });
