@@ -30,20 +30,24 @@ Dois casos, que **não** se misturam:
 
 | Caso | Quem escolhe | Relação | País | Observação |
 |---|---|---|---|---|
-| **IA da pessoa** (conecta o assistente dela pelo MCP, ou cadastra a própria chave de API) | a pessoa | **direta entre a pessoa e o provedor**, com os termos dele; o app só repassa (se o servidor do app repassa o dado, a transferência pode ser do controlador, art. 33, VIII: **[advogado]**, pergunta 10) | Anthropic, OpenAI, Google, OpenRouter: EUA (OpenRouter repassa ao modelo escolhido); **DeepSeek: China** | aviso e aceite próprios **na hora de conectar**; a chave fica cifrada (ADR-0015) |
+| **IA da pessoa** (conecta o assistente dela pelo MCP, ou cadastra a própria chave de API) | a pessoa | **direta entre a pessoa e o provedor**, com os termos dele; o app só repassa (se o servidor do app repassa o dado, a transferência pode ser do controlador, art. 33, VIII: **[advogado]**, pergunta 10) | Anthropic, OpenAI, Google Gemini, OpenRouter: EUA (OpenRouter repassa ao modelo escolhido); **DeepSeek: China** | aviso e aceite próprios **na hora de conectar**; a chave fica cifrada (ADR-0015) |
 | **Chat do app com chave do controlador** (se for ligado) | o dono | provedor é **operador do controlador**, que responde por ele perante a pessoa | o do provedor escolhido | só entra com o provedor listado aqui e na Política; o dono confere os termos de uso de dado do provedor (treino de modelo desligado, retenção) **antes** de ligar |
 
 **Pré-requisito do aceite:** nomear cada operador e país (Anthropic, OpenAI, Google, OpenRouter, DeepSeek/China, Open Food Facts, OpenStreetMap) no aceite de transferência (L-05).
+
+**Atenção (#624):** a estimativa de porção (`porcao-ia.ts`) e a caixa (`cerebro.ts`) usam a chave do controlador, se definida, **sem conferir o aceite de transferência para IA** (o Workers AI nem precisa de chave: basta o binding); só as rotinas conferem. Antes de publicar: conferir o aceite em todos esses caminhos (**#625**).
 
 Regra: só vai ao provedor o trecho necessário (a comida, o pedido), depois do filtro de identificadores; texto de saúde pode ir, e por isso o aceite específico.
 
 ## 4. Outros terceiros, só quando a pessoa usa a função
 - **OpenStreetMap** (Nominatim pelo servidor; tiles pelo navegador): veem o texto da busca (servidor) e o IP e a área do mapa (navegador). Fora do Brasil. Uso conforme a política deles (`THIRD_PARTY.md`).
+- **Ditado por voz** (só se a pessoa tocar no microfone): reconhecimento do próprio navegador, que pode mandar o áudio ao fabricante dele; ou Workers AI (Cloudflare), quando o binding `ai` estiver ligado (hoje desligado no `wrangler.jsonc`). O app não guarda o áudio.
 - **Serviço de push do navegador** (lembretes opcionais): do fabricante do navegador da pessoa. O app guarda só o endereço de notificação.
-- **Open Food Facts** (ADR-0014, `apps/worker/src/porcao-ia.ts`): se a TACO local não achar o alimento, o **servidor** consulta a API pública deles com o **texto do alimento** digitado (sem conta; o IP visto é o do Worker). **Esse caminho não passa pelo filtro de identificadores**: se a pessoa digitar um nome ou número no campo do alimento, ele pode seguir como termo de busca. O risco é baixo, **mas não é zero**; correção (filtrar o termo ou avisar na tela) fica como sugestão para a L-05/#218. **Lacuna encontrada na #374:** a Política v1 (seção 4) não cita o Open Food Facts. Pela regra do checklist item 13 a próxima versão da Política deve citá-lo ao lado do OpenStreetMap (sugestão ao dono/L-05; os textos v1 não foram tocados aqui).
+- **Open Food Facts** (ADR-0014, `apps/worker/src/porcao-ia.ts`): se a TACO local não achar o alimento, o **servidor** consulta a API pública deles com o **texto do alimento** digitado (sem conta; o IP visto é o do Worker). **Esse caminho não passa pelo filtro de identificadores**: se a pessoa digitar um nome ou número no campo do alimento, ele pode seguir como termo de busca. O risco é baixo, **mas não é zero**; correção (filtrar o termo ou avisar na tela) fica como sugestão para a L-05/#218. A Política v2 (seção 4) cita o Open Food Facts e avisa que o texto não passa pelo filtro (#624).
 
 ## 5. O que não existe (e não pode entrar sem passar por aqui)
 Provedor de e-mail, analytics ou medição de terceiros, anúncio, rede social, SDK de terceiros no navegador. Se um deles for preciso: este arquivo, registro, Política (versão nova e novo aceite) e `revisor-lgpd`.
 
 ## Histórico
+- 2026-12-22: ditado por voz, Open Food Facts na Política e a lacuna do aceite nos caminhos com chave do controlador (#624).
 - 2026-12-12: primeira versão (#374).
