@@ -3,6 +3,7 @@ import { IDADE_MINIMA } from "@ciclo/core";
 import type { ResumoPii } from "@ciclo/core/pii";
 import { lsGet, lsSet } from "../util.ts";
 import { SEM_REDE, erroHumano } from "../aviso/texto.ts";
+import { saidaPendente } from "../saida/marca.ts";
 
 export const SERVER = location.protocol.startsWith("http") && !/[?&]demo\b/.test(location.search);
 const QK = "ciclo:v1:queue";
@@ -42,9 +43,11 @@ export class HttpError extends Error {
 }
 
 export function api<T = any>(method: string, path: string, body?: unknown, raw?: Blob, conta = perfilDaConta.atual()): Promise<T> {
-  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) =>
-    serializarPerfil(conta, body, () => requisitar<T>(method, path, body, raw, conta)));
-  return requisitar<T>(method, path, body, raw, conta);
+  const ir = () => requisitar<T>(method, path, body, raw, conta);
+  // #626 saída pendente: o logout vem antes de qualquer dado (lib/saida/concluir.ts)
+  if (saidaPendente()) return import("../saida/concluir.ts").then((m) => m.depoisDaSaida(path, ir, HttpError));
+  if (escritaDePerfil(method, path)) return import("./perfil.ts").then(({ serializarPerfil }) => serializarPerfil(conta, body, ir));
+  return ir();
 }
 
 /** #348 Releitura silenciosa (faixa viva de Pessoas): um 401/aceite vem como erro para a tela decidir; o app NÃO vai para #entrar sem ação da pessoa. */

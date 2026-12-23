@@ -21,6 +21,7 @@ import { appInstalado } from "./instalar-evento.ts"; // #175 também guarda o be
 import "./entrar.css";
 import { Marca } from "../../lib/marca/index.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
+import { sair } from "../conta/comum.tsx";
 
 /** #173 o cadastro (e o que vem com ele: termos, aviso de app, 2º jeito) só baixa ao abrir um convite ou o primeiro acesso do dono. */
 const carregarCadastro = () => import("./cadastro.tsx").then((m) => m.Cadastro);
@@ -169,7 +170,7 @@ export default function Entrar({ route }: { route: Route }) {
         irPara(volta);
       })}>{faceId("Continuar com Face ID")}</Botao>
       {errou("padrao")}
-      <Botao v="texto" cheio onClick={() => run(async () => { await api("POST", "/auth/logout", {}); irPara("#entrar"); })}>Sair desta conta</Botao>
+      <Botao v="texto" cheio onClick={() => run(sair)}>Sair desta conta</Botao>
     </div>
   </Casca>;
 

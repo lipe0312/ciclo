@@ -34,6 +34,9 @@ export async function abrirChrome({ usuario, largura = 390, altura = 844 } = {})
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; pend.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   for (const d of ["Runtime", "Log", "Page", "Network"]) await send(`${d}.enable`);
   await send("Emulation.setDeviceMetricsOverride", { width: largura, height: altura, deviceScaleFactor: 1, mobile: largura < 700 });
+  // #629 E2E_CPU=4 deixa SÓ este Chrome 4x mais lento (como uma máquina carregada), sem gerar carga no resto
+  const cpu = Number(process.env.E2E_CPU);
+  if (cpu > 1) await send("Emulation.setCPUThrottlingRate", { rate: cpu });
   if (usuario) await send("Network.setExtraHTTPHeaders", { headers: { "x-dev-user": usuario } });
   const ev = async (expressao) => {
     const r = await send("Runtime.evaluate", { expression: expressao, returnByValue: true, awaitPromise: true });
@@ -54,7 +57,14 @@ export async function abrirChrome({ usuario, largura = 390, altura = 844 } = {})
       await send("Page.navigate", { url: "about:blank" }); await esperar("document.readyState === 'complete'", 5000);
       consola.length = 0;
     },
-    recarregar: async () => { await send("Page.reload", {}); await sleep(300); },
+    /** #629 Recarrega e só volta no documento NOVO: Page.reload responde na hora, e com o servidor lento a checagem seguinte
+     *  passava no documento antigo (o toque caía nele e a recarga o desfazia). */
+    recarregar: async () => {
+      const antes = await ev("performance.timeOrigin");
+      await send("Page.reload", {});
+      if (!(await esperar(`performance.timeOrigin !== ${antes}`, 30_000))) throw new Error("a recarga não chegou em 30 s");
+      await sleep(300);
+    },
     /** Texto visível do app. */
     texto: () => ev("document.querySelector('#app')?.innerText ?? ''"),
     hash: () => ev("location.hash"),

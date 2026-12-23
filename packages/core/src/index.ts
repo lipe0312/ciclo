@@ -77,6 +77,7 @@ export * from "./ia-progresso.ts";
 export * from "./sem-academia.ts";
 export * from "./equipamentos.ts";
 export * from "./fale.ts";
+export * from "./saida.ts"; // #626 saída que ficou por terminar
 export * from "./corrigir-treino.ts";
 export * from "./espelho.ts";
 export * from "./espelho-qtd.ts";

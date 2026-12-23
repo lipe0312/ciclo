@@ -17,6 +17,7 @@ import { carregarHome } from "./screens/hoje/estado.ts";
 import { garantirSemana } from "./screens/semana/estado.ts";
 import { aplicarDoAparelho, rotaDeConvite } from "./lib/aparencia/aplicar.ts";
 import { recarregarPorChunk, setAvisoRecarga, setPodeRecarregar } from "./lib/tela-lenta/recarga.ts";
+import { saidaPendente } from "./lib/saida/marca.ts";
 
 // #452 erro HTTP vira toast de erro (a frase já vem do mapa único); 409/412 oferecem "Recarregar". Sem `e` é aviso (dado pessoal removido).
 // #633 401 sem sessão não vira aviso (a tela vai para #entrar); só o da sessão renovada em outra aba pede para tentar de novo
@@ -32,6 +33,14 @@ async function boot() {
   let comSessao = false; // #398 a preferência da conta só se busca com a sessão confirmada (sem ela, /api/preferencias daria 401 à toa)
   if (!SERVER) { seedDemo(); loadLocal(); }
   else {
+    // #626 saída por terminar: o logout vem antes de qualquer dado. A tela baixa à parte; sem ela em cache, fica só o aviso.
+    if (saidaPendente() && !await import("./lib/saida/tela.tsx").then((m) => m.abrirComSaidaPendente(), () => {
+      document.getElementById("sem-tela")!.hidden = false; // o texto e o "Tentar de novo" vêm no index.html
+      addEventListener("online", () => location.reload());
+    })) return;
+    // #626 saiu noutra aba (toda saída grava `ciclo:v1:saiu`; o evento chega mesmo com a marca já apagada) ou a aba voltou do
+    // cache: a conta some e a página recarrega. Aqui, no pacote inicial: não há o que baixar (/autorizar: lib/saida/vigia.ts).
+    onstorage = onpageshow = (e: any) => { if (e.persisted || /saiu/.test(e.key)) { document.body.hidden = true; location.reload(); } };
     loadLocal();
     // #633 rota pública: nenhuma chamada de dado, com ou sem sessão. Ao sair dela, o app abre do zero e carrega a conta.
     const publica = rotaPublica();

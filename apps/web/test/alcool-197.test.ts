@@ -55,12 +55,19 @@ async function carregarWeb() {
 const tick = () => new Promise(r => setTimeout(r, 5));
 const botao = (r: No, t: string) => r.todos().find(e => e.localName === "button" && texto(e) === t);
 const porAtributo = (r: No, nome: string, valor: string) => r.todos().find(e => e.getAttribute(nome) === valor)!;
-function montar(Componente: unknown, props = {}) {
+/** #629 A Folha baixa o movimento (./movimento.ts) 300 ms depois de montar: sem esperar, o caminho do fechar dependia da velocidade
+ *  da máquina. Pronto = o arrasto já ouve a folha; o limite só evita ficar preso se isso nunca acontecer. */
+async function folhaPronta(r: No) {
+  for (const fim = Date.now() + 30_000; !r.porClasse("sheet")[0]?.ouvintes.touchstart?.length; await tick())
+    assert.ok(Date.now() < fim, "o movimento da folha não ficou pronto");
+}
+async function montar(Componente: unknown, props = {}) {
   const r = document.createElement("div") as unknown as No;
   let tick = 0;
   const render = () => M.render(M.h("div", {}, M.h(Componente, props), M.h(M.Folha, { tick: tick++ })), r);
   M.setSheetRerender(render);
   render();
+  await folhaPronta(r);
   return r;
 }
 async function clicar(b: No | undefined) { assert.ok(b); b.click(); await tick(); }
@@ -88,7 +95,7 @@ test("checkout usa sim/não, preserva a resposta explícita e registra a quantid
     alcool: [{ date: d, alcohol: true, ml: 100, kcal: 221, estimado: true }] };
   M.D.sel = d;
   await M.loadDiario();
-  const r = montar(M.CheckoutCard), seg = porAtributo(r, "aria-label", "Bebeu álcool?");
+  const r = await montar(M.CheckoutCard), seg = porAtributo(r, "aria-label", "Bebeu álcool?");
   assert.equal(botao(seg, "sim")?.getAttribute("aria-pressed"), "true");
   assert.match(texto(r), /100 ml · 221 kcal · estimativa/);
   assert.doesNotMatch(texto(r), /doses/);
@@ -105,7 +112,7 @@ test("checkout usa sim/não, preserva a resposta explícita e registra a quantid
   await enviarBebida(r);
   assert.deepEqual(chamadas.find(c => c.method === "POST" && c.path === "/api/food")?.body,
     { date: d, text: "Cerveja fictícia", bebida: true, ml: 700, teor: 4.5 });
-  const saude = montar(M.Saude);
+  const saude = await montar(M.Saude);
   assert.match(texto(saude), /Álcool800 ml · 395 kcal · estimativa1 dia/);
 });
 
@@ -118,7 +125,7 @@ test("recap consolida a bebida nova com as existentes, preserva o registro anter
   comida = { entries: anteriores, alcool };
   diario = { checkins: [], checkouts: [], exams: [], alcool, reminder: { recap: { from: d, to: d, kind: "semana" } } };
   await M.loadDiario();
-  const r = montar(M.Recap);
+  const r = await montar(M.Recap);
   await clicar(botao(r, "Próximo")); // sono
   const seg = r.todos().find(e => e.getAttribute("aria-label")?.startsWith("Bebeu álcool"))!;
   assert.equal(botao(seg, "não")?.getAttribute("aria-pressed"), "false");
@@ -147,7 +154,7 @@ test("recap consolida a bebida nova com as existentes, preserva o registro anter
 test("Registrar abre a sugestão de bebida e oferece salvar o texto como comida", async () => {
   chamadas.length = 0;
   M.S.ui.foodDraft = "1 taça de vinho";
-  const r = montar(M.Conversa, { dia: M.today });
+  const r = await montar(M.Conversa, { dia: M.today });
   await enviarBebida(r); // o composer envia pelo submit do formulário
   assert.equal(porAtributo(r, "id", "bebida-ml").value, "150");
   assert.equal(porAtributo(r, "id", "bebida-teor").value, "12");
