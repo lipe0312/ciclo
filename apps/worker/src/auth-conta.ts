@@ -12,11 +12,11 @@ import {
   alertaEscritasDono, diaUtc, lerPedidoDeCorrecao, perfilDoPapel, podeMarcarEspelho, validarEspelhoAutorizado, validarDecisaoRevisao, declaraMenorConta, validarFase, validarPerfilConta, faceIdAdminOk, INVITE_ADMIN_MS,
   PASSKEYS_MIN_ADMIN, TRAVA_RECUPERACAO_MS, TROCA_EMAIL_MS, contaComoAtividade, esperaTrocaEmail, podeAdicionarPasskeyAdmin, podeConvidarComPasskeys,
   sessaoAdminViva, validarTrocaEmail, prazoRevisao, recusaApagarRevisao,
-  CODIGO_CARENCIA, ALERTA_EXPIRADO_MS, ATRASO_ALERTA_MS, travaDaCredencialNova,
+  CODIGO_BLOQUEIO, CODIGO_CARENCIA, ALERTA_EXPIRADO_MS, ATRASO_ALERTA_MS, travaDaCredencialNova,
 } from "@ciclo/core";
 import { aceiteDoCadastro, aceiteLegado, conferirVersoes, validarAceite, validarRevogacao, itensExigidosNoCadastro, estadoConsent } from "@ciclo/core/consentimento";
 import { googleLigado, podeDesvincularGoogle } from "@ciclo/core/google";
-import type { AcaoAdmin, Cadastro, Jwk, ReauthVia } from "@ciclo/core";
+import type { AcaoAdmin, Cadastro, Jwk, ProvaCanal, ReauthVia } from "@ciclo/core";
 import type { ControleAceite, ItemConsent } from "@ciclo/core/consentimento";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readJson, str, tipoJson } from "./http.ts";
@@ -450,7 +450,7 @@ export async function handleAuth(req: Request, env: Env, quem: Quem, now = Date.
 /** #237 Perdedor da corrida de dois Face ID da mesma sessão: a outra confirmação já girou o token (o cookie novo está a caminho).
  *  Só com prova: a marca do giro (abaixo) do hash DESTE cookie + passkey válida. Não soma falha do IP, não ganha sessão. */
 const SESSAO_GIRADA = "sessao_girada", PASSKEY_CORRIDA = "passkey_corrida";
-const SEM_FALHA = new Set<string | undefined>([SESSAO_GIRADA, PASSKEY_CORRIDA, "conta_mudou", CODIGO_CARENCIA]);
+const SEM_FALHA = new Set<string | undefined>([SESSAO_GIRADA, PASSKEY_CORRIDA, "conta_mudou", CODIGO_CARENCIA, CODIGO_BLOQUEIO]);
 const GIRO_MARCA_MS = 60_000;
 const passkeyCorrida = () => new HttpError(409, "a passkey foi usada em outro pedido agora; tente de novo", PASSKEY_CORRIDA);
 const sessaoGirada = () => new HttpError(409, "o Face ID já foi confirmado em outro pedido; tente de novo", SESSAO_GIRADA);
@@ -901,13 +901,13 @@ async function stmtsContaAdmin(env: Env, req: Request, ih: string, uid: string, 
 
 /** #234 A conta (placeholder `n`) ainda é a de administração NO BANCO: toda escrita de administração e o log levam isto,
  *  no mesmo batch. Se a troca de papel acontecer no meio, nem a ação nem o log ficam com a conta antiga. */
-const OWNER_AINDA = (n: string) => `EXISTS (SELECT 1 FROM user WHERE id = ${n} AND role = 'owner')`;
+export const OWNER_AINDA = (n: string) => `EXISTS (SELECT 1 FROM user WHERE id = ${n} AND role = 'owner')`;
 const desloca = (cond: string, k: number) => cond.replace(/\?(\d+)/g, (_m, n) => `?${Number(n) + k}`);
 /** #234 Linha do log de administração (só ação, id do alvo e data; nunca e-mail nem dado de saúde), para ir no batch da ação.
  *  `cond` (placeholders a partir de ?1) amarra o log ao efeito da ação. */
-const logStmt = (env: Env, uid: string, acao: AcaoAdmin, alvo: string | null, cond = "1", condArgs: unknown[] = []) =>
-  env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at) SELECT ?1, ?2, ?3, ?4 WHERE ${OWNER_AINDA("?1")} AND ${desloca(cond, 4)}`)
-    .bind(uid, acao, alvo ? alvo.slice(0, 64) : null, Date.now(), ...condArgs);
+export const logStmt = (env: Env, uid: string, acao: AcaoAdmin, alvo: string | null, cond = "1", condArgs: unknown[] = [], prova: ProvaCanal | null = null) =>
+  env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at, prova) SELECT ?1, ?2, ?3, ?4, ?5 WHERE ${OWNER_AINDA("?1")} AND ${desloca(cond, 5)}`)
+    .bind(uid, acao, alvo ? alvo.slice(0, 64) : null, Date.now(), prova, ...condArgs); // #621 `prova`: só o tipo
 const naoEhMaisAdmin = () => new HttpError(403, "só a conta de administração");
 
 /** #234 A conta de treino tem o espelho autorizado pela conta de administração (a de administração nunca tem). */
@@ -915,9 +915,11 @@ export async function espelhoAutorizado(env: Env, uid: string): Promise<boolean>
   return !!(await env.DB.prepare("SELECT 1 FROM user WHERE id = ?1 AND role = 'user' AND espelho_autorizado = 1 AND deleted_at IS NULL").bind(uid).first());
 }
 
+export { naoEhMaisAdmin }; // #621 titular-canal.ts
+
 // ---- rotas autenticadas em /api/account/* ----
 // #234 o roteador (api.ts, rotaPermitida) já barra a conta de treino nas rotas de administração; owner() e o Face ID ficam aqui de novo.
-const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403, "só a conta de administração"); };
+export const owner = (u: AuthUser) => { if (u.role !== "owner") throw new HttpError(403, "só a conta de administração"); };
 
 export function registerConta(on: (method: string, path: string, h: Handler) => void) {
   on("GET", "/api/account/devices", async (_req, env, _p, u) => {
@@ -1015,16 +1017,17 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
     exigirFaceIdAdmin(u); // #234: ver a lista de participantes também é ação de administração
     const now = Date.now();
     const [pp, inv, uso, lg, sep] = await env.DB.batch([
-      env.DB.prepare(`SELECT id, name, role, espelho_autorizado, em_revisao, created_at, last_seen_at, CASE WHEN em_revisao THEN ${sqlAbertura("user.id")} END AS revisao_desde FROM user ORDER BY created_at LIMIT ?1`).bind(TETO_LISTA),
+      env.DB.prepare(`SELECT id, name, email, role, espelho_autorizado, em_revisao, created_at, last_seen_at, CASE WHEN bloqueado_ate > ?2 THEN bloqueado_ate END AS bloqueado_ate, bloqueio_renovado,
+        (SELECT p.executar_em FROM pedido_titular p WHERE p.user_id = user.id AND p.origem = 'canal' AND p.estado = 'em_carencia') AS canal_ate, CASE WHEN em_revisao THEN ${sqlAbertura("user.id")} END AS revisao_desde FROM user ORDER BY created_at LIMIT ?1`).bind(TETO_LISTA, now),
       env.DB.prepare("SELECT id, email, nome, user_id, papel, created_at, expires_at FROM invites WHERE created_by = ?1 AND used_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50").bind(u.id, now),
       env.DB.prepare("SELECT escritas FROM uso_dia WHERE dia = ?1").bind(diaUtc(now)),
-      env.DB.prepare("SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
+      env.DB.prepare("SELECT acao, alvo, created_at, prova FROM admin_log WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50").bind(u.id),
       // #311 `separada` vem do servidor: o log devolve só as 50 mais recentes e a linha conta_admin_criada pode ter saído dele
       env.DB.prepare("SELECT 1 AS x FROM admin_log WHERE user_id = ?1 AND acao = 'conta_admin_criada' LIMIT 1").bind(u.id),
     ]);
-    type R = { id: string; name: string | null; role: string; espelho_autorizado: number; em_revisao: number; created_at: number; last_seen_at: number | null; revisao_desde: number | null };
+    type R = { id: string; name: string | null; email: string; bloqueado_ate: number | null; bloqueio_renovado: number; canal_ate: number | null; role: string; espelho_autorizado: number; em_revisao: number; created_at: number; last_seen_at: number | null; revisao_desde: number | null };
     type I = { id: string; email: string | null; nome: string | null; user_id: string | null; papel: string | null; created_at: number; expires_at: number };
-    type L = { acao: AcaoAdmin; alvo: string | null; created_at: number };
+    type L = { acao: AcaoAdmin; alvo: string | null; created_at: number; prova: ProvaCanal | null };
     const { fase, vagas, motivo } = await vagasAgora(env, now);
     // #618 alerta da administração: eliminações vencidas há mais de 2 h e não terminadas, em qualquer estado e com o executor em
     // qualquer modo; e, por 7 dias, a categoria confirmada que venceu sem apagar. Só o número e os dias de atraso da mais antiga,
@@ -1038,10 +1041,13 @@ export function registerConta(on: (method: string, path: string, h: Handler) => 
       // #165: fase vigente, vagas (contas não-dono + convites pendentes; o número vem sempre daqui) e por que não dá para convidar
       fase: fase ? faseDto(fase) : null, vagas, motivo,
       alertaEscritasPct: alertaEscritasDono((uso.results as { escritas: number }[])[0]?.escritas ?? 0),
-      people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, emRevisao: !!r.em_revisao, ...(r.revisao_desde ? { revisaoAte: prazoRevisao(r.revisao_desde) } : {}), createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
+      people: (pp.results as R[]).map((r) => ({ id: r.id, nome: r.name ?? "Sem nome", role: r.role, espelhoAutorizado: !!r.espelho_autorizado, emRevisao: !!r.em_revisao,
+        ...(r.role === "user" && podeMarcarEspelho(r.email, env.OWNER_EMAIL) ? { podeEspelho: true } : {}), // #620 a tela só oferece para a conta de treino do dono (o e-mail não sai)
+        ...(r.canal_ate ? { canalExclusaoEm: r.canal_ate } : {}), ...(r.bloqueado_ate ? { bloqueadoAte: r.bloqueado_ate, bloqueioRenovado: !!r.bloqueio_renovado } : {}), // #621 só o que o contato abriu
+        ...(r.revisao_desde ? { revisaoAte: prazoRevisao(r.revisao_desde) } : {}), createdAt: r.created_at, lastSeenAt: r.last_seen_at, eu: r.id === u.id })),
       invites: (inv.results as I[]).map((r) => ({ id: r.id, email: r.email, nome: r.nome, reset: !!r.user_id, admin: r.papel === "owner", createdAt: r.created_at, expiresAt: r.expires_at })),
       separada: sep.results.length > 0,
-      log: (lg.results as L[]).map((r) => ({ acao: r.acao, alvo: r.alvo, em: r.created_at })),
+      log: (lg.results as L[]).map((r) => ({ acao: r.acao, alvo: r.alvo, em: r.created_at, ...(r.prova ? { prova: r.prova } : {}) })),
     });
   });
 
@@ -1411,9 +1417,9 @@ async function infoAdmin(env: Env, uid: string, now: number) {
 
 /** #62 dados da conta (Conta → Perfil e o avatar). Nunca dado de outra conta. */
 export async function perfilConta(env: Env, uid: string) {
-  const r = await env.DB.prepare("SELECT name, sobrenome, sexo, nascimento, altura_cm, peso_kg FROM user WHERE id = ?1").bind(uid)
-    .first<{ name: string | null; sobrenome: string | null; sexo: string | null; nascimento: string | null; altura_cm: number | null; peso_kg: number | null }>();
-  return { nome: r?.name ?? null, sobrenome: r?.sobrenome ?? null, sexo: r?.sexo ?? null, nascimento: r?.nascimento ?? null, alturaCm: r?.altura_cm ?? null, pesoKg: r?.peso_kg ?? null };
+  const r = await env.DB.prepare("SELECT name, sobrenome, sexo, nascimento, altura_cm, peso_kg, CASE WHEN bloqueio_aviso = 1 AND bloqueado_ate <= ?2 THEN bloqueado_ate END AS bloqueio_fim FROM user WHERE id = ?1").bind(uid, Date.now())
+    .first<{ name: string | null; sobrenome: string | null; sexo: string | null; nascimento: string | null; altura_cm: number | null; peso_kg: number | null; bloqueio_fim: number | null }>();
+  return { nome: r?.name ?? null, sobrenome: r?.sobrenome ?? null, sexo: r?.sexo ?? null, nascimento: r?.nascimento ?? null, alturaCm: r?.altura_cm ?? null, pesoKg: r?.peso_kg ?? null, ...(r?.bloqueio_fim ? { bloqueioFim: r.bloqueio_fim } : {}) };
 }
 
 /** Cria o convite. #165: convite de conta nova (`vaga`) só nasce se contas não-dono + pendentes < teto E a fase ainda está aberta,

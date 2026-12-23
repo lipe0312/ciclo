@@ -238,7 +238,7 @@ test("status por código: limite de tentativas por origem", async () => {
 test("prova sem dado pessoal: só as colunas da §4.4 e nenhum valor da pessoa", async () => {
   const c = await emCarencia();
   assert.deepEqual(todos(c.env, "SELECT name FROM pragma_table_info('pedido_titular')").map((x: any) => x.name).sort(),
-    ["categoria", "codigo", "confirmado_em", "contagens", "criado_em", "encerrado_em", "estado", "executar_em", "expira_em", "id", "reservado_ate", "tentativas", "tipo", "user_id", "verificacao"]);
+    ["categoria", "codigo", "confirmado_em", "contagens", "criado_em", "encerrado_em", "estado", "executar_em", "expira_em", "id", "origem", "prova", "recebido_em", "reservado_ate", "tentativas", "tipo", "user_id", "verificacao"]);
   assert.deepEqual(todos(c.env, "SELECT * FROM pragma_foreign_key_list('pedido_titular')"), [], "sem FK para user");
   const linha = JSON.stringify(pedido(c.env, c.id));
   for (const x of ["@", "Fict", "10.0."]) assert.ok(!linha.includes(x), x);

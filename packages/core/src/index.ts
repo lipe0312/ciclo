@@ -97,3 +97,4 @@ export * from "./caminho-pp.ts"; // #480 caminho adaptativo dos Primeiros passos
 export * from "./selecao.ts"; // #516/#519 motion de seleção: aba que desliza, bolinha do Liga, menu que nasce do botão
 export * from "./corpo-saude.ts";
 export * from "./titular.ts"; // #615 direitos do titular: estados, prazos e categorias do pedido que apaga
+export * from "./titular-canal.ts"; // #621 o pedido que chega pelo contato e o bloqueio a pedido

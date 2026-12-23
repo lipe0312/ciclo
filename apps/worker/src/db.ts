@@ -637,7 +637,7 @@ export const TABELAS_EXTRA_DO_EXPORT = ["pedido_titular"] as const;
 const INTERNO = "número interno da linha, sem informação sua";
 const HASH_DE_ACESSO = "hash de um segredo de entrada: serve para autenticar";
 /** O cadastro (tabela `user`, que se acha pelo `id`): todas as colunas. */
-export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, deleted_at, fase_id, espelho_autorizado, em_revisao FROM user WHERE id = ?1", fora: {} as Record<string, string> };
+export const EXPORT_CONTA = { sql: "SELECT id, email, name, sobrenome, sexo, nascimento, altura_cm, peso_kg, role, created_at, last_seen_at, onboarding_done_at, deleted_at, fase_id, espelho_autorizado, em_revisao, bloqueado_ate, bloqueio_renovado, bloqueio_aviso FROM user WHERE id = ?1", fora: {} as Record<string, string> };
 /** #622 Cada tabela de USER_TABLES tem decisão: sai no export (o SELECT, filtrado pela conta; coluna que fica vai em `fora`, com o
  *  motivo) ou é segredo. Tabela nova sem decisão não compila; tabela ou coluna nova quebra o teste (direitos-622). A chave no arquivo
  *  é o nome da tabela (docs/export.md). */
@@ -707,13 +707,13 @@ export const EXPORT_TABELAS: Record<(typeof USER_TABLES)[number] | (typeof TABEL
   // #170 Google conectado: o sub (identificador do Google) e o e-mail do momento do vínculo
   user_google: { sql: "SELECT sub, email_no_vinculo, created_at, last_used_at FROM user_google WHERE user_id = ?1" },
   // #234 log de administração: só existe na conta de administração (na de treino sai vazio)
-  admin_log: { sql: "SELECT acao, alvo, created_at FROM admin_log WHERE user_id = ?1 ORDER BY created_at, id", fora: { id: INTERNO } },
+  admin_log: { sql: "SELECT acao, alvo, created_at, prova FROM admin_log WHERE user_id = ?1 ORDER BY created_at, id", fora: { id: INTERNO } },
   // #216 token do espelho (só metadados, nunca o hash) e cada uso (quando, lote e contagens)
   espelho_token: { sql: "SELECT id, created_at, expires_at, revoked_at, last_used_at FROM espelho_token WHERE user_id = ?1 ORDER BY created_at", fora: { hash: HASH_DE_ACESSO } },
   espelho_uso: { sql: "SELECT token_id, at, lote, de, contagens FROM espelho_uso WHERE user_id = ?1 ORDER BY at, id", fora: { id: INTERNO } },
   espelho_conta: { sql: "SELECT ok_at, gerado_em, aviso_em FROM espelho_conta WHERE user_id = ?1" }, // só existe no staging (a conta-espelho)
   // #616 os pedidos da pessoa (excluir conta ou categoria): sem o código de consulta e sem o controle interno da rotina
-  pedido_titular: { sql: "SELECT id, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens, verificacao FROM pedido_titular WHERE user_id = ?1 ORDER BY criado_em", fora: { codigo: "código de consulta do pedido: quem o tem consulta o estado sem entrar", tentativas: "controle interno da rotina que apaga", reservado_ate: "controle interno da rotina que apaga" } },
+  pedido_titular: { sql: "SELECT id, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens, verificacao, origem, prova, recebido_em FROM pedido_titular WHERE user_id = ?1 ORDER BY criado_em", fora: { codigo: "código de consulta do pedido: quem o tem consulta o estado sem entrar", tentativas: "controle interno da rotina que apaga", reservado_ate: "controle interno da rotina que apaga" } },
   // #622 o que ainda não saía e não é segredo
   rate_limit: { sql: "SELECT bucket, window_start, count FROM rate_limit WHERE user_id = ?1 ORDER BY bucket" },
   rest_timer: { sql: "SELECT session_id, fire_at, sent_at FROM rest_timer WHERE user_id = ?1 ORDER BY fire_at" },
@@ -740,12 +740,15 @@ export async function exportAccount(env: Env, uid: string) {
       ON m.dia = json_extract(j.value, '$.dia') AND m.marca = json_extract(j.value, '$.marca') ORDER BY m.dia, m.evento, m.chave`).bind(JSON.stringify(marcas)),
     // #565 as decisões de revisão sobre o titular: só ação e data, sem quem decidiu
     q("SELECT acao, created_at FROM admin_log WHERE alvo = ?1 AND acao LIKE 'revisao%' ORDER BY created_at, id"),
+    // #621 o que o contato pediu em nome do titular (e quando foi desfeito): ação, data e o tipo da prova, sem quem abriu
+    q("SELECT acao, prova, created_at FROM admin_log WHERE alvo = ?1 AND acao LIKE 'canal%' ORDER BY created_at, id"),
   ]);
   const out: Record<string, unknown> = { formato: "ciclo-export-1", exportadoEm: new Date().toISOString(), user: res[0]!.results[0] ?? null };
   tabelas.forEach((t, i) => { const linhas = res[i + 1]!.results; out[t.nome] = t.nome === "profile" ? linhas[0] ?? null : linhas; });
-  out.medicao_detalhada = res[res.length - 3]!.results;
-  out.medicao_do_dia = res[res.length - 2]!.results;
-  out.revisao_decisoes = res[res.length - 1]!.results;
+  out.medicao_detalhada = res[res.length - 4]!.results;
+  out.medicao_do_dia = res[res.length - 3]!.results;
+  out.revisao_decisoes = res[res.length - 2]!.results;
+  out.pedidos_pelo_contato = res[res.length - 1]!.results;
   return out;
 }
 
@@ -828,8 +831,8 @@ export async function deleteAccount(env: Env, uid: string): Promise<boolean> {
     // #618 o hash do token do espelho fica 30 dias sem a pessoa: é como o staging fica sabendo que a conta acabou
     env.DB.prepare(`INSERT OR IGNORE INTO espelho_token_apagado (hash, apagado_em) SELECT hash, ?2 FROM espelho_token WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, Date.now()),
     // t e DONA_COM_OUTRAS são constantes do código, não do usuário
-    // #565 os registros de revisão ficam, sem apontar para a conta apagada
-    env.DB.prepare(`UPDATE admin_log SET alvo = NULL WHERE alvo = ?1 AND acao LIKE 'revisao%' AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
+    // #565 #621 os registros de revisão e do contato ficam, sem apontar para a conta apagada
+    env.DB.prepare(`UPDATE admin_log SET alvo = NULL WHERE alvo = ?1 AND (acao LIKE 'revisao%' OR acao LIKE 'canal%') AND NOT ${DONA_COM_OUTRAS}`).bind(uid),
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND NOT ${DONA_COM_OUTRAS}`).bind(uid)),
     ...usoDet.map((p) => env.DB.prepare(`DELETE FROM uso_detalhado WHERE pseudonimo = ?2 AND NOT ${DONA_COM_OUTRAS}`).bind(uid, p)),
     // #377 a marca do dia da conta (dias ainda não fechados): a pessoa sai também da contagem de pessoas do dia

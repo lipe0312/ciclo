@@ -65,3 +65,7 @@
 .conta-detalhe>.conta>h1{margin:0}
 /* #311 primário parado no formulário (ex.: "Separar a conta de administração" sem e-mail): legível no claro; o motivo vai escrito abaixo */
 .conta-form .botao.pri:disabled{opacity:1;background:none;box-shadow:none;color:var(--sub);border-color:var(--borda-ctrl)}
+/* #621 pedido pelo contato */
+.pc-confirma{display:grid;gap:var(--sp-3);outline:none}
+.pc-confirma p{margin:var(--sp-1) 0 0}
+.conta-form .conta-convite{outline:none}

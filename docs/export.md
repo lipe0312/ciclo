@@ -27,14 +27,15 @@ O arquivo de **Exportar meus dados** (`GET /api/account/export`, só a própria 
 | Chave | O que é |
 |---|---|
 | `formato`, `exportadoEm` | Versão do esquema e quando o arquivo foi gerado |
-| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`) e datas |
+| `user` | Cadastro: e-mail, nome, sexo, nascimento, altura, peso, papel, fase do piloto, autorização do espelho de testes, marca de revisão por idade (`em_revisao`), bloqueio a pedido (`bloqueado_ate`, `bloqueio_renovado`, `bloqueio_aviso`) e datas |
 | `consent` | Cada aceite e revogação: `item` (documento), `acao`, `versao`, `hash` do texto, `controle`, data |
 | `profile` | Perfil de treino atual (`data`) |
 | `profile_history` | Versões do perfil de treino |
 | `medicao_detalhada` | Medição de uso detalhada da conta (só se aceita): dia, tela, vezes e segundos; a rotina apaga o que passa de 90 dias |
 | `medicao_do_dia` | Contagem de uso dos dias ainda não somados: dia, evento, chave e vezes; a rotina soma sem pessoa e apaga |
-| `pedido_titular` | Seus pedidos de exclusão (conta ou categoria): estado, datas, o que foi contado e conferido. Sem o código de consulta |
+| `pedido_titular` | Seus pedidos de exclusão (conta ou categoria): estado, datas, o que foi contado e conferido, e se veio do app ou do contato (`origem`, `prova`, `recebido_em`). Sem o código de consulta |
 | `revisao_decisoes` | Conta em revisão por idade (#565): cada abertura e decisão sobre você (ação e data), sem quem decidiu |
+| `pedidos_pelo_contato` | O que o contato pediu em seu nome (#621): apagar, bloquear, renovar ou desfazer, com a data e o tipo da prova de identidade, sem quem abriu |
 | `gym`, `gym_weekday` | Academias e o lugar de cada dia |
 | `week_plan`, `day_plan`, `day_override` | Semanas, dias planejados e ajustes |
 | `session`, `set_log`, `exercise_skip`, `rest_timer`, `cardio_log` | Treinos, séries, exercícios pulados, descanso e cardio |

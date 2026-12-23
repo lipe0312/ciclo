@@ -62,8 +62,8 @@ export interface AuthUser {
   loginVia?: "passkey" | "recuperacao" | "google" | null;
   /** #62: falta aceitar a versão vigente dos termos ou da privacidade (app e MCP bloqueiam até aceitar). */
   aceitePendente?: boolean;
-  /** #617 pedido de eliminação da conta em andamento. Com valor, o uso fica barrado (conta-carencia.ts). */
-  carencia?: { ate: number; estado: import("@ciclo/core").EstadoPedido };
+  /** #617 pedido de eliminação da conta em andamento, ou #621 "bloqueada" a pedido. Com valor, o uso fica barrado (conta-carencia.ts). */
+  carencia?: import("./conta-carencia.ts").Carencia;
   /** #617 a credencial que abriu ou confirmou a sessão é nova e veio do Google: não confirma a eliminação da conta até aqui. */
   apagarApos?: number | null;
   /** #565 conta em revisão (idade de menor declarada): o uso fica barrado (conta-revisao.ts). */

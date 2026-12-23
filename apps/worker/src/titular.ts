@@ -19,8 +19,9 @@ type Handler = (req: Request, env: Env, params: Record<string, string>, u: AuthU
 interface Linha {
   id: string; codigo: string | null; tipo: TipoPedido; categoria: Categoria | null; estado: EstadoPedido; criado_em: number; expira_em: number;
   confirmado_em: number | null; executar_em: number | null; encerrado_em: number | null; contagens: string | null;
+  origem: "app" | "canal"; recebido_em: number | null; // #621
 }
-const COLUNAS = "id, codigo, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens";
+const COLUNAS = "id, codigo, tipo, categoria, estado, criado_em, expira_em, confirmado_em, executar_em, encerrado_em, contagens, origem, recebido_em";
 const ATIVOS = ESTADOS_ATIVOS.map((e) => `'${e}'`).join(", "); // constantes do core, nunca do usuário
 const MARCA_DESFEITO_MS = 60_000;
 // #618 categoria que `falhou` não prende um pedido novo: é a saída para o que não dá para apagar de novo sem data
@@ -32,6 +33,7 @@ const estadoAgora = (p: Linha, now: number): EstadoPedido =>
 const saida = (p: Linha, now: number) => ({
   id: p.id, tipo: p.tipo, categoria: p.categoria, estado: estadoAgora(p, now), codigo: p.codigo, criadoEm: p.criado_em, expiraEm: p.expira_em,
   confirmadoEm: p.confirmado_em, executarEm: p.executar_em, encerradoEm: p.encerrado_em, contagens: p.contagens ? JSON.parse(p.contagens) as Record<string, number> : null,
+  origem: p.origem, recebidoEm: p.recebido_em, // #621 `canal` = chegou pelo contato, em nome da pessoa
 });
 
 /** Corpo sempre objeto JSON: `null`, lista ou valor solto = 400. */
@@ -118,8 +120,13 @@ async function confirmar(env: Env, u: AuthUser, id: string, now: number): Promis
   return json({ ok: true, pedido: saida(novo, now) }, 200, conta && u.via === "sessao" ? { "Set-Cookie": CLEAR_SESSION } : {});
 }
 
-/** Desfazer na carência: perde a corrida para o executor = 409. O registro sai da pessoa e fica só com o dia (§4.4). */
-async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise<Response> {
+/** #621 A própria pessoa desfez: vai no lote, logo depois da escrita que desfaz (`changes()`). Só a ação, a conta e a data. */
+export const registroDesfeito = (env: Env, uid: string, now: number) => env.DB.prepare(`INSERT INTO admin_log (user_id, acao, alvo, created_at)
+  SELECT o.id, 'canal_desfeito', ?1, ?2 FROM user o WHERE o.role = 'owner' AND changes() > 0 LIMIT 1`).bind(uid, now);
+
+/** Desfazer na carência: perde a corrida para o executor = 409. O registro sai da pessoa e fica só com o dia (§4.4). `u` = a conta do
+ *  pedido (a da sessão; ou, #621, a que a administração atende, com a linha do registro em `registro`). */
+export async function desfazer(env: Env, u: { id: string }, id: string, now: number, registro?: D1PreparedStatement): Promise<Response> {
   const marca = `titular:${id}`;
   // toque repetido: o registro já não é de ninguém; a marca de 60 s desta pessoa prova que foi ela (mesmo padrão do giro, #237)
   const jaDesfeito = async () => {
@@ -148,6 +155,8 @@ async function desfazer(env: Env, u: AuthUser, id: string, now: number): Promise
       .bind(id, u.id, novo.criado_em, novo.expira_em, novo.confirmado_em, novo.executar_em, novo.encerrado_em),
     env.DB.prepare(`INSERT OR REPLACE INTO auth_challenge (id, challenge, kind, user_id, data, expires_at)
       SELECT ?1, '', 'login', ?2, '{"mode":"desfeito"}', ?3 WHERE changes() > 0`).bind(marca, u.id, now + MARCA_DESFEITO_MS),
+    // #621 desfez o que chegou pelo contato: a administração vê (pode ter sido pedido falso) e o contato espera 30 dias
+    ...(registro ? [registro] : p.origem === "canal" ? [registroDesfeito(env, u.id, now)] : []),
   ]);
   if (r!.meta.changes) {
     // §6.2 o desfazer também vai para o diário externo; se falhar, o cron completa (a linha cancelada ainda está no banco)
@@ -166,11 +175,24 @@ export async function eliminarConta(env: Env, u: AuthUser, now = Date.now()): Pr
   return confirmar(env, u, pedido.id, now);
 }
 
+const temProvaParaDesfazer = (u: AuthUser, now: number) => u.via === "dev" || (u.via === "sessao" && podeDesfazer(u, now));
+/** §4.2 Desfazer e #621 liberar antes: passkey recente ou sessão aberta por código de recuperação, também na administração. */
+export function exigirPodeDesfazer(u: AuthUser, now: number) {
+  exigirMesmaConta(u.contaEsperada, u.id);
+  if (!temProvaParaDesfazer(u, now)) throw new HttpError(403, "confirme com o Face ID para continuar", "reauth");
+}
+/** #620 O que falta a ESTA sessão para desfazer: nada, a passkey (a conta tem uma) ou o contato (só o Google e nenhuma passkey). */
+async function desfazerCom(env: Env, u: AuthUser, now: number): Promise<"agora" | "passkey" | "canal"> {
+  if (temProvaParaDesfazer(u, now)) return "agora";
+  return await env.DB.prepare("SELECT 1 AS x FROM passkeys WHERE user_id = ?1 LIMIT 1").bind(u.id).first() ? "passkey" : "canal";
+}
+
 export function registerTitular(on: (method: string, path: string, h: Handler) => void) {
   on("GET", "/api/titular/pedidos", async (_req, env, _p, u) => {
     const { results } = await env.DB.prepare(`SELECT ${COLUNAS} FROM pedido_titular WHERE user_id = ?1 ORDER BY criado_em DESC LIMIT 50`).bind(u.id).all<Linha>();
     const now = Date.now();
-    return json({ pedidos: results.filter((p) => !u.emRevisao || p.tipo === "eliminar_conta").map((p) => saida(p, now)) });
+    const parada = u.carencia ? { desfazerCom: await desfazerCom(env, u, now), ...(u.carencia.estado === "bloqueada" ? { bloqueadoAte: u.carencia.ate } : {}) } : {};
+    return json({ pedidos: results.filter((p) => !u.emRevisao || p.tipo === "eliminar_conta").map((p) => saida(p, now)), ...parada });
   });
 
   on("POST", "/api/titular/pedidos", async (req, env, _p, u) => {
@@ -194,9 +216,7 @@ export function registerTitular(on: (method: string, path: string, h: Handler) =
   on("POST", "/api/titular/pedidos/:id/desfazer", async (req, env, p, u) => {
     await corpo(req);
     const now = Date.now();
-    exigirMesmaConta(u.contaEsperada, u.id);
-    // passkey recente ou sessão aberta por código de recuperação (§4.2), também na administração
-    if (u.via !== "dev" && !(u.via === "sessao" && podeDesfazer(u, now))) throw new HttpError(403, "confirme com o Face ID para continuar", "reauth");
+    exigirPodeDesfazer(u, now);
     return desfazer(env, u, p.id!, now);
   });
 }

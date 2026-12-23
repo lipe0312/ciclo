@@ -39,7 +39,7 @@ export const JANELA_APAGAR_MS = 60_000;
 export const RETENCAO_PEDIDO_MS = 90 * DIA_MS;
 
 export const confirmacaoExpirada = (expiraEm: number, now: number) => now >= expiraEm;
-/** PROVISÓRIO (a confirmar pelo dono): o mínimo de carência depois da confirmação, para o pedido do canal não nascer vencido. */
+/** Decisão do dono (22/12): o pedido do canal nunca executa antes de 48 h da abertura, para a pessoa ver o aviso e desfazer. */
 export const CARENCIA_MINIMA_CANAL_MS = 2 * DIA_MS;
 /** `recebidoEm`: pedido pelo canal do titular, a carência conta do recebimento do e-mail. */
 export const executarEm = (confirmadoEm: number, recebidoEm?: number) =>

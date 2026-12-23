@@ -40,6 +40,8 @@ export const ROTAS_SO_ADMIN: readonly string[] = [
   "GET /api/admin/uso",
   // #565 conta em revisão (idade de menor declarada): liberar ou manter, com Face ID
   "PUT /api/account/people/:id/revisao", "DELETE /api/account/people/:id/revisao",
+  // #621 pedido que chegou pelo contato, em nome da pessoa: abrir (com prova forte) e desfazer, com Face ID
+  "POST /api/account/people/:id/pedido", "POST /api/account/people/:id/pedido/desfazer",
 ];
 
 const ADMIN = new Set([...ROTAS_ADMIN, ...ROTAS_SO_ADMIN]);
@@ -89,6 +91,7 @@ export const ACOES_ADMIN = [
   "fase_criada", "fase_editada", "espelho_ligado", "espelho_desligado",
   "login", "email_trocado", "passkey_adicionada", "passkey_removida", // #288
   "revisao_aberta", "revisao_liberada", "revisao_mantida", "revisao_apagada", // #565
+  "canal_exclusao", "canal_bloqueio", "canal_renovacao", "canal_cancelado", "canal_desfeito", // #621 (o tipo da prova vai em admin_log.prova)
 ] as const;
 export type AcaoAdmin = typeof ACOES_ADMIN[number];
 
@@ -110,6 +113,11 @@ const ROTULOS: Record<AcaoAdmin, string> = {
   revisao_liberada: "Conta em revisão liberada",
   revisao_mantida: "Conta mantida em revisão",
   revisao_apagada: "Conta em revisão apagada",
+  canal_exclusao: "Exclusão pedida pelo contato",
+  canal_bloqueio: "Bloqueio pedido pelo contato",
+  canal_renovacao: "Bloqueio renovado pelo contato",
+  canal_cancelado: "Pedido desfeito pelo contato",
+  canal_desfeito: "A pessoa desfez o pedido do contato",
 };
 export const rotuloAcaoAdmin = (a: AcaoAdmin) => ROTULOS[a] ?? "Ação de administração";
 

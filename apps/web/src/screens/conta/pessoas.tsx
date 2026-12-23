@@ -15,12 +15,15 @@ import { criarAgenda } from "../../lib/atualizar/regras.ts";
 import { BotaoPerigo } from "./dois-toques.tsx";
 import { Botao } from "../../lib/ui/botao.tsx";
 import { Cartao } from "../../lib/ui/cartao.tsx";
+import { Tarde } from "../entrar/tarde.tsx";
 
-interface Pessoa { id: string; nome: string; role: string; emRevisao: boolean; revisaoAte?: number; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean }
+const carregarCanal = () => import("./pedido-canal.tsx").then((m) => m.PedidoCanal); // #621
+
+interface Pessoa { id: string; nome: string; role: string; emRevisao: boolean; revisaoAte?: number; espelhoAutorizado: boolean; createdAt: number; lastSeenAt: number | null; eu: boolean; podeEspelho?: boolean; canalExclusaoEm?: number; bloqueadoAte?: number; bloqueioRenovado?: boolean }
 interface Convite { id: string; email: string | null; nome: string | null; reset: boolean; admin?: boolean; createdAt: number; expiresAt: number }
 interface Registro { acao: C.AcaoAdmin; alvo: string | null; em: number }
 interface Fase { id: string; nome: string; teto: number; inicio: string; fimTestes: string | null; aberta: boolean }
-interface People { alertaEscritasPct?: number | null; fase: Fase | null; vagas: C.VagasFase; motivo: string | null; people: Pessoa[]; invites: Convite[]; log: Registro[]; separada?: boolean }
+interface People { alertaEscritasPct?: number | null; pedidosAtrasados?: number; pedidosAtrasadosDias?: number; fase: Fase | null; vagas: C.VagasFase; motivo: string | null; people: Pessoa[]; invites: Convite[]; log: Registro[]; separada?: boolean }
 /** #348 Por que a releitura silenciosa parou: Face ID (403 reauth ou 401 faceid), sessão vencida (401 entrar) ou aceite pendente (403 aceite). */
 export function motivoParada(e: HttpError): "faceid" | "entrar" | "aceite" {
   const c = (e.data as { code?: string } | null)?.code;
@@ -95,6 +98,7 @@ export function Pessoas() {
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState("");
   const [emailAdm, setEmailAdm] = useState("");
+  const [canal, setCanal] = useState(false); // #621
   const ger = useRef(criarGeracao());
   const [pctVivo, setPctVivo] = useState<number | null | undefined>(undefined);
   const [semFaceId, setSemFaceId] = useState<"faceid" | "entrar" | "aceite" | null>(null);
@@ -157,8 +161,10 @@ export function Pessoas() {
   const alertaCota = textoAlertaCota(pctDaFaixa(pctVivo, ppl.alertaEscritasPct));
   const motivo = ppl.motivo; // do servidor: sem fase, fase fechada ou sem vaga
   const revisoes = C.textoFaixaRevisao(ppl.people);
+  const atrasados = C.textoPedidosAtrasados(ppl.pedidosAtrasados, ppl.pedidosAtrasadosDias); // #620 fora da lista: não diz de quem
   return <>
     <AvisoAdmin separada={separada} />
+    {atrasados && <div class="note warn" role="alert" style="margin-bottom:var(--sp-3)"><Icon id="warn" /><div><strong>{atrasados}</strong><p>O prazo passou e a rotina não terminou. Veja o passo a passo da exclusão nos documentos.</p></div></div>}
     {revisoes && <div class="note warn" role="status" style="margin-bottom:var(--sp-3)"><Icon id="warn" /><span>{revisoes}</span></div>}
     {erro && <div class="note entrar-erro" role="alert"><Icon id="warn" />{erro}</div>}
     {/* #287 sem a separação, esta conta não treina: a separação vem primeiro, em destaque */}
@@ -217,10 +223,11 @@ export function Pessoas() {
       <h2 id="pp-pes" ref={titulo} tabIndex={-1}>Pessoas</h2>
       <p class="small sub">Cada pessoa tem o próprio perfil. Aqui aparecem só nome e datas, nunca dados de treino ou saúde.</p>
       <ul class="conta-list">{ppl.people.map((p) => <li key={p.id} class="pp-pessoa" tabIndex={-1} ref={(el) => { if (el) linhas.current.set(p.id, el); else linhas.current.delete(p.id); }}>
-        <div><strong>{p.nome}</strong><span class="badge" style="margin-left:6px">{p.role === "owner" ? "administração" : "treino"}</span>{p.emRevisao && <span class="badge warn" style="margin-left:6px">em revisão</span>}
+        <div><strong>{p.nome}</strong><span class="badge" style="margin-left:6px">{p.role === "owner" ? "administração" : "treino"}</span>{p.emRevisao && <span class="badge warn" style="margin-left:6px">em revisão</span>}{(p.canalExclusaoEm || p.bloqueadoAte) && <span class="badge warn" style="margin-left:6px">{p.canalExclusaoEm ? "exclusão pedida" : "bloqueada"}</span>}
           {p.emRevisao && <p class="small" role="note">Idade abaixo de {C.IDADE_MINIMA} informada nesta conta: o uso está pausado.</p>}
-          <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}{p.role === "user" ? ` · espelho ${p.espelhoAutorizado ? "autorizado" : "não autorizado"}` : ""}</p></div>
-        {p.role === "user" && !p.emRevisao && <Botao disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
+          <p class="tiny sub">Desde {dia(p.createdAt)} · último acesso {dia(p.lastSeenAt)}{p.podeEspelho || p.espelhoAutorizado ? ` · espelho ${p.espelhoAutorizado ? "autorizado" : "não autorizado"}` : ""}</p></div>
+        {/* #620 autorizar só aparece na conta de treino do dono; uma marca antiga em outra conta ainda pode ser desligada */}
+        {(p.podeEspelho || p.espelhoAutorizado) && !p.emRevisao && <Botao disabled={!!busy} aria-pressed={p.espelhoAutorizado} onClick={() => act("e" + p.id, async () => {
           await comFaceId(() => api("PUT", `/api/account/people/${encodeURIComponent(p.id)}/espelho`, { autorizado: !p.espelhoAutorizado }));
           toast(p.espelhoAutorizado ? "Espelho desautorizado" : "Espelho autorizado"); await load();
         })}>{p.espelhoAutorizado ? "Desligar espelho" : "Autorizar espelho"}</Botao>}
@@ -250,6 +257,13 @@ export function Pessoas() {
         </div>}
       </li>)}</ul>
     </Cartao>
+
+    {ppl.people.some((p) => p.role === "user") && <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-canal">
+      <h2 id="pp-canal">Pedido pelo contato</h2>
+      {canal ? <Tarde carregar={carregarCanal} pessoas={ppl.people} onFeito={load} />
+        : <><p class="small sub">Apagar ou bloquear a conta de quem não consegue entrar e escreveu para o contato.</p>
+          <Botao cheio onClick={() => setCanal(true)}>Abrir um pedido</Botao></>}
+    </Cartao>}
 
     <Cartao tag="section" cls="conta-sec" aria-labelledby="pp-log">
       <h2 id="pp-log">Registro de administração</h2>

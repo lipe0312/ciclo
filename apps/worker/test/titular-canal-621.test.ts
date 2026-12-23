@@ -1,0 +1,302 @@
+// #621 Pedido do titular aberto pela administração, em nome da pessoa (docs/18 §3.4 e §6.3): quem pode, a prova, o prazo, a pessoa que
+// vê e desfaz, o bloqueio que acaba sozinho e os ataques (e-mail falso, pedido repetido). Contas fictícias.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BLOQUEIO_MS, CARENCIA_MS, CODIGO_BLOQUEIO, CODIGO_CARENCIA, ESPERA_CANAL_MS, ROTAS_LIVRES_BLOQUEIO, livreEmBloqueio, soDia } from "@ciclo/core";
+import { routeSignatures } from "../src/api.ts";
+import { closeStaleSessions } from "../src/db.ts";
+import { rodarTitular } from "../src/titular-executor.ts";
+import { call, mcp } from "./fakes.ts";
+import { contaPorConvite, dono, entrar, envConta, ip } from "./conta-helpers.ts";
+
+const H = 3600_000, DIA = 24 * H;
+const as = (env: any, cookie: string, method: string, path: string, body?: unknown) => call(env, method, path, { user: cookie, body, headers: ip() });
+const todos = (env: any, sql: string, ...a: unknown[]) => env.DB.raw.prepare(sql).all(...a).map((r: any) => ({ ...r }));
+const um = (env: any, sql: string, ...a: unknown[]) => todos(env, sql, ...a)[0];
+const run = (env: any, sql: string, ...a: unknown[]) => env.DB.raw.prepare(sql).run(...a);
+const uidDe = async (env: any, cookie: string) => (await as(env, cookie, "GET", "/api/account")).data.account.id as string;
+const diaSP = (ms: number) => new Date(ms - 3 * H).toISOString().slice(0, 10);
+const hoje = () => diaSP(Date.now());
+const exclusao = (o: Record<string, unknown> = {}) => ({ tipo: "eliminar_conta", prova: "segundo_canal", recebidoEm: hoje(), ...o });
+const bloqueio = (o: Record<string, unknown> = {}) => ({ tipo: "bloquear_conta", prova: "procuracao", recebidoEm: hoje(), ...o });
+const EST = "/api/state?date=2026-12-22", P = "/api/titular/pedidos", LIBERAR = "/api/titular/bloqueio/liberar";
+const recusado = (r: any, status: number, code?: string) => assert.deepEqual([r.status, r.data?.code], [status, code], r.text);
+
+async function cenario(extra: Record<string, unknown> = {}) {
+  const env = envConta(extra), d = await dono(env);
+  const ana = await contaPorConvite(env, d.cookie, "Ana Fictícia"), bia = await contaPorConvite(env, d.cookie, "Bia Fictícia");
+  const uid = await uidDe(env, ana.cookie), uidBia = await uidDe(env, bia.cookie);
+  const abrir = (body: unknown, alvo = uid) => as(env, d.cookie, "POST", `/api/account/people/${alvo}/pedido`, body);
+  const cancelar = (body: unknown, alvo = uid) => as(env, d.cookie, "POST", `/api/account/people/${alvo}/pedido/desfazer`, body);
+  const pessoa = async (id = uid) => (await as(env, d.cookie, "GET", "/api/account/people")).data.people.find((p: any) => p.id === id);
+  return { env, d, ana, bia, uid, uidBia, abrir, cancelar, pessoa, uidDona: await uidDe(env, d.cookie) };
+}
+const registros = (env: any) => todos(env, "SELECT acao, alvo, prova FROM admin_log WHERE acao LIKE 'canal%' ORDER BY id");
+const nadaMudou = (c: any) => {
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM pedido_titular").n, 0);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM user WHERE bloqueado_ate IS NOT NULL").n, 0);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?", c.uid).n, 1, "a sessão da pessoa segue de pé");
+  assert.deepEqual(registros(c.env), []);
+};
+
+test("quem não é a administração recebe 403 ao abrir e ao desfazer, inclusive para a própria conta; sem sessão, 401", async () => {
+  const c = await cenario();
+  for (const alvo of [c.uidBia, c.uid]) for (const body of [exclusao(), bloqueio()]) {
+    assert.equal((await as(c.env, c.ana.cookie, "POST", `/api/account/people/${alvo}/pedido`, body)).status, 403);
+    assert.equal((await as(c.env, c.ana.cookie, "POST", `/api/account/people/${alvo}/pedido/desfazer`, { tipo: body.tipo, prova: body.prova })).status, 403);
+  }
+  assert.equal((await call(c.env, "POST", `/api/account/people/${c.uid}/pedido`, { body: exclusao(), headers: ip() })).status, 401);
+  nadaMudou(c);
+});
+
+test("a administração precisa da passkey dos últimos 5 min: Google, código de recuperação ou passkey antiga não abrem nem desfazem", async () => {
+  const c = await cenario();
+  for (const [via, ha] of [["google", 0], ["recuperacao", 0], ["passkey", 6 * 60_000]] as const) {
+    run(c.env, "UPDATE sessions SET reauth_via = ?, reauth_at = ? WHERE user_id = ?", via, Date.now() - ha, c.uidDona);
+    recusado(await c.abrir(exclusao()), 403, "reauth");
+    recusado(await c.abrir(bloqueio()), 403, "reauth");
+    recusado(await c.cancelar({ tipo: "eliminar_conta", prova: "procuracao" }), 403, "reauth");
+  }
+  nadaMudou(c);
+});
+
+test("sem prova forte, com data futura, com texto ou por categoria: 400 e nada muda", async () => {
+  const c = await cenario();
+  for (const b of [exclusao({ prova: undefined }), exclusao({ prova: "email" }), exclusao({ prova: "" }), bloqueio({ prova: null }), exclusao({ recebidoEm: diaSP(Date.now() + DIA) }),
+    exclusao({ recebidoEm: "2099-01-01" }), exclusao({ recebidoEm: undefined }), exclusao({ obs: "texto" }), exclusao({ documento: "123" }), exclusao({ tipo: "eliminar_categoria", categoria: "comida" }), {}])
+    assert.equal((await c.abrir(b)).status, 400, JSON.stringify(b));
+  assert.equal((await c.cancelar({ tipo: "eliminar_conta" })).status, 400);
+  nadaMudou(c);
+});
+
+test("só conta de treino que existe: a administração, a inexistente e a apagada dão 404", async () => {
+  const c = await cenario();
+  for (const alvo of [c.uidDona, "nao-existe"]) for (const b of [exclusao(), bloqueio()]) assert.equal((await c.abrir(b, alvo)).status, 404);
+  run(c.env, "UPDATE user SET deleted_at = 1 WHERE id = ?", c.uid);
+  assert.equal((await c.abrir(exclusao())).status, 404);
+  assert.deepEqual(registros(c.env), []);
+});
+
+test("exclusão: 7 dias do recebimento, registro com o tipo da prova, sessões caem, e a pessoa entra, vê e desfaz", async () => {
+  const c = await cenario();
+  const antes = Date.now(), r = await c.abrir(exclusao({ recebidoEm: diaSP(antes - 2 * DIA) }));
+  assert.equal(r.status, 201, r.text);
+  const p = um(c.env, "SELECT * FROM pedido_titular");
+  assert.deepEqual([p.user_id, p.tipo, p.estado, p.origem, p.prova, p.codigo], [c.uid, "eliminar_conta", "em_carencia", "canal", "segundo_canal", r.data.codigo]);
+  assert.equal(p.recebido_em, soDia(antes - 2 * DIA), "só o dia, sem hora");
+  assert.equal(p.executar_em, p.recebido_em + DIA + CARENCIA_MS);
+  assert.equal(r.data.executarEm, p.executar_em);
+  assert.deepEqual(registros(c.env), [{ acao: "canal_exclusao", alvo: c.uid, prova: "segundo_canal" }]);
+  assert.equal((await as(c.env, c.ana.cookie, "GET", EST)).status, 401, "as sessões caíram");
+  assert.equal((await as(c.env, c.bia.cookie, "GET", EST)).status, 200, "a outra conta não muda");
+  assert.equal((await c.pessoa()).canalExclusaoEm, p.executar_em);
+
+  const s = await entrar(c.env, c.ana.auth);
+  recusado(await as(c.env, s.cookie, "GET", EST), 423, CODIGO_CARENCIA);
+  const visto = (await as(c.env, s.cookie, "GET", P)).data;
+  assert.deepEqual([visto.desfazerCom, visto.pedidos.length, visto.pedidos[0].origem, visto.pedidos[0].recebidoEm, visto.pedidos[0].executarEm], ["agora", 1, "canal", p.recebido_em, p.executar_em]);
+  assert.equal(visto.pedidos[0].prova, undefined);
+  assert.equal((await as(c.env, s.cookie, "GET", "/api/account/export")).status, 200);
+  assert.equal((await as(c.env, s.cookie, "POST", `${P}/${p.id}/desfazer`, {})).status, 200);
+  assert.deepEqual((await as(c.env, s.cookie, "GET", "/api/account/export")).data.pedidos_pelo_contato.map((x: any) => [x.acao, x.prova]), [["canal_exclusao", "segundo_canal"], ["canal_desfeito", null]]);
+  assert.equal((await as(c.env, s.cookie, "GET", EST)).status, 200);
+  assert.deepEqual(registros(c.env).at(-1), { acao: "canal_desfeito", alvo: c.uid, prova: null });
+  assert.equal((await as(c.env, s.cookie, "POST", `${P}/${p.id}/desfazer`, {})).status, 200, "toque repetido");
+  assert.equal(registros(c.env).length, 2, "o toque repetido não registra de novo");
+});
+
+test("e-mail antigo não apaga na hora: nunca antes de 48 h da abertura, nem com o cron rodando", async () => {
+  const c = await cenario({ TITULAR_EXECUTOR: "1" });
+  const antes = Date.now(), r = await c.abrir(exclusao({ recebidoEm: "2026-01-02" }));
+  assert.equal(r.status, 201, r.text);
+  assert.ok(r.data.executarEm >= antes + 48 * H && r.data.executarEm <= Date.now() + 48 * H);
+  const vivo = () => um(c.env, "SELECT COUNT(*) AS n FROM user WHERE id = ?", c.uid).n;
+  await rodarTitular(c.env, antes + 48 * H - 1);
+  assert.equal(vivo(), 1);
+  await rodarTitular(c.env, r.data.executarEm);
+  assert.equal(vivo(), 0);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM admin_log WHERE alvo = ?", c.uid).n, 0, "o registro perde o alvo quando a conta some");
+  assert.equal(registros(c.env)[0].prova, "segundo_canal");
+});
+
+test("repetir o pedido não muda a data, nem o do contato nem o que a pessoa fez no app; o não confirmado dá lugar", async () => {
+  const c = await cenario();
+  await as(c.env, c.ana.cookie, "POST", P, { tipo: "eliminar_conta" }); // abriu a tela e não confirmou
+  const r = await c.abrir(exclusao());
+  assert.equal(r.status, 201, r.text);
+  assert.deepEqual(todos(c.env, "SELECT estado, user_id FROM pedido_titular ORDER BY estado"), [{ estado: "em_carencia", user_id: c.uid }, { estado: "expirado", user_id: null }]);
+  recusado(await c.abrir(exclusao({ recebidoEm: "2026-01-02" })), 409, "pedido_em_andamento");
+  recusado(await c.abrir(bloqueio()), 409, "pedido_em_andamento");
+  assert.equal(um(c.env, "SELECT executar_em AS t FROM pedido_titular WHERE estado = 'em_carencia'").t, r.data.executarEm);
+
+  const id = (await as(c.env, c.bia.cookie, "POST", P, { tipo: "eliminar_conta" })).data.pedido.id;
+  const doApp = (await as(c.env, c.bia.cookie, "POST", `${P}/${id}/confirmar`, { palavra: "apagar" })).data.pedido.executarEm;
+  recusado(await c.abrir(exclusao({ recebidoEm: "2026-01-02" }), c.uidBia), 409, "pedido_em_andamento");
+  assert.equal(um(c.env, "SELECT executar_em AS t FROM pedido_titular WHERE id = ?", id).t, doApp);
+  assert.equal((await c.pessoa(c.uidBia)).canalExclusaoEm, undefined, "o pedido feito no app não aparece com nome");
+});
+
+test("depois que a pessoa desfaz, o contato espera 30 dias (exclusão e bloqueio); o app segue aberto para ela", async () => {
+  const c = await cenario();
+  await c.abrir(exclusao());
+  const s = await entrar(c.env, c.ana.auth), id = um(c.env, "SELECT id FROM pedido_titular").id;
+  assert.equal((await as(c.env, s.cookie, "POST", `${P}/${id}/desfazer`, {})).status, 200);
+  recusado(await c.abrir(exclusao()), 409, "canal_em_espera");
+  recusado(await c.abrir(bloqueio()), 409, "canal_em_espera");
+  assert.equal((await as(c.env, s.cookie, "GET", EST)).status, 200, "segue entrando");
+  assert.equal((await as(c.env, s.cookie, "POST", P, { tipo: "eliminar_conta" })).status, 201);
+  run(c.env, "UPDATE admin_log SET created_at = ? WHERE acao = 'canal_desfeito'", Date.now() - ESPERA_CANAL_MS - 1000);
+  assert.equal((await c.abrir(exclusao())).status, 201);
+});
+
+test("só o Google não desfaz nem libera: a lista diz que o caminho é o contato, e a administração desfaz com a prova", async () => {
+  const c = await cenario();
+  await c.abrir(exclusao());
+  const s = await entrar(c.env, c.ana.auth), id = um(c.env, "SELECT id FROM pedido_titular").id;
+  run(c.env, "UPDATE sessions SET via = 'google', reauth_via = 'google' WHERE user_id = ?", c.uid);
+  assert.equal((await as(c.env, s.cookie, "GET", P)).data.desfazerCom, "passkey");
+  run(c.env, "DELETE FROM passkeys WHERE user_id = ?", c.uid);
+  assert.equal((await as(c.env, s.cookie, "GET", P)).data.desfazerCom, "canal");
+  recusado(await as(c.env, s.cookie, "POST", `${P}/${id}/desfazer`, {}), 403, "reauth");
+  assert.equal((await c.cancelar({ tipo: "eliminar_conta", prova: "segundo_canal" })).status, 200);
+  assert.equal((await as(c.env, s.cookie, "GET", EST)).status, 200);
+  assert.deepEqual(registros(c.env).at(-1), { acao: "canal_cancelado", alvo: c.uid, prova: "segundo_canal" });
+  recusado(await c.cancelar({ tipo: "eliminar_conta", prova: "segundo_canal" }), 409, "nada_a_desfazer");
+  assert.equal((await c.abrir(bloqueio())).status, 201, "engano da administração não gera espera");
+  recusado(await as(c.env, s.cookie, "GET", EST), 401, "entrar");
+  assert.equal((await c.cancelar({ tipo: "bloquear_conta", prova: "segundo_canal" })).status, 200);
+  recusado(await c.cancelar({ tipo: "bloquear_conta", prova: "segundo_canal" }), 409, "sem_bloqueio");
+});
+
+test("a administração não desfaz o que já começou a apagar", async () => {
+  const c = await cenario();
+  await c.abrir(exclusao());
+  run(c.env, "UPDATE pedido_titular SET estado = 'executando'");
+  recusado(await c.cancelar({ tipo: "eliminar_conta", prova: "procuracao" }), 409, "sem_volta");
+  assert.equal(registros(c.env).length, 1);
+});
+
+test("bloqueio: 423 com texto próprio em toda rota barrada, MCP parado sem revogar, sem passkey nova; a pessoa libera antes", async () => {
+  const c = await cenario();
+  const chave = (await as(c.env, c.ana.cookie, "POST", "/api/account/tokens", {})).data.token as string;
+  const antes = Date.now(), r = await c.abrir(bloqueio());
+  assert.equal(r.status, 201, r.text);
+  const ate = r.data.bloqueadoAte;
+  assert.ok(ate >= antes + BLOQUEIO_MS && ate <= Date.now() + BLOQUEIO_MS);
+  assert.deepEqual(registros(c.env), [{ acao: "canal_bloqueio", alvo: c.uid, prova: "procuracao" }]);
+  assert.equal((await as(c.env, c.ana.cookie, "GET", EST)).status, 401);
+  const s = await entrar(c.env, c.ana.auth);
+  const amostra = (p: string) => p.replace(/:date/g, "2026-12-01").replace(/:setNo/g, "1").replace(/:\w+/g, "x-ficticio");
+  for (const rota of routeSignatures().filter((x) => !ROTAS_LIVRES_BLOQUEIO.includes(x))) {
+    const [m, p] = rota.split(" ");
+    assert.equal(livreEmBloqueio(m!, amostra(p!)), false, rota);
+    const x = await as(c.env, s.cookie, m!, amostra(p!), m === "GET" ? undefined : {});
+    assert.deepEqual([x.status, x.data?.code, x.data?.bloqueadoAte], [423, CODIGO_BLOQUEIO, ate], `${rota}: ${x.text}`);
+  }
+  assert.match((await as(c.env, s.cookie, "GET", EST)).data.error, /bloqueada a pedido até .* nada é apagado/);
+  recusado(await mcp(c.env, chave, "ciclo_estado"), 423, CODIGO_BLOQUEIO);
+  recusado(await call(c.env, "POST", "/auth/register/options", { body: {}, headers: { ...ip(), Cookie: s.cookie } }), 423, CODIGO_BLOQUEIO);
+  const conta = (await as(c.env, s.cookie, "GET", "/api/account")).data;
+  assert.deepEqual([conta.bloqueadoAte, conta.carenciaAte], [ate, undefined]);
+  const lista = (await as(c.env, s.cookie, "GET", P)).data;
+  assert.deepEqual([lista.bloqueadoAte, lista.desfazerCom, lista.pedidos], [ate, "agora", []]);
+  assert.equal((await as(c.env, s.cookie, "GET", "/api/account/export")).status, 200);
+  assert.equal((await as(c.env, c.bia.cookie, "GET", EST)).status, 200);
+
+  run(c.env, "UPDATE sessions SET via = 'google', reauth_via = 'google' WHERE user_id = ?", c.uid);
+  recusado(await as(c.env, s.cookie, "POST", LIBERAR, {}), 403, "reauth");
+  run(c.env, "UPDATE sessions SET via = 'recuperacao', reauth_via = 'recuperacao', reauth_at = 1 WHERE user_id = ?", c.uid);
+  assert.equal((await as(c.env, s.cookie, "POST", LIBERAR, {})).status, 200, "o código de recuperação libera");
+  assert.equal((await as(c.env, s.cookie, "GET", EST)).status, 200);
+  assert.equal((await mcp(c.env, chave, "ciclo_estado")).status, 200, "a mesma chave volta");
+  assert.deepEqual(registros(c.env).at(-1), { acao: "canal_desfeito", alvo: c.uid, prova: null });
+  recusado(await c.abrir(bloqueio()), 409, "canal_em_espera");
+});
+
+test("o bloqueio acaba sozinho pela data, sem rotina; a pessoa é avisada uma vez e outro espera 30 dias", async () => {
+  const c = await cenario();
+  await c.abrir(bloqueio());
+  const s = await entrar(c.env, c.ana.auth);
+  recusado(await as(c.env, s.cookie, "GET", EST), 423, CODIGO_BLOQUEIO);
+  run(c.env, "INSERT INTO session (user_id, id, date, plan, started_at) VALUES (?, 'sessao-ficticia', '2026-12-01', '{}', 1)", c.uid);
+  await closeStaleSessions(c.env);
+  assert.equal(um(c.env, "SELECT finished_at AS f FROM session").f, null, "bloqueada: nem a rotina mexe");
+  const fim = Date.now() - 2000;
+  run(c.env, "UPDATE user SET bloqueado_ate = ? WHERE id = ?", fim, c.uid);
+  const st = await as(c.env, s.cookie, "GET", EST);
+  assert.equal(st.status, 200, st.text);
+  assert.equal(st.data.account.bloqueioFim, fim, "o aviso vai no estado do app");
+  await closeStaleSessions(c.env);
+  assert.ok(um(c.env, "SELECT finished_at AS f FROM session").f);
+  assert.equal((await c.pessoa()).bloqueadoAte, undefined);
+  assert.equal((await as(c.env, c.bia.cookie, "POST", LIBERAR, {})).status, 200);
+  assert.equal((await as(c.env, s.cookie, "GET", EST)).data.account.bloqueioFim, fim, "outra conta não dispensa o aviso desta");
+  assert.equal((await as(c.env, s.cookie, "POST", LIBERAR, {})).status, 200);
+  assert.equal((await as(c.env, s.cookie, "GET", EST)).data.account.bloqueioFim, undefined);
+  assert.deepEqual(registros(c.env).map((x: any) => x.acao), ["canal_bloqueio"], "acabar sozinho não é desfazer");
+  recusado(await c.abrir(bloqueio()), 409, "canal_em_espera");
+  run(c.env, "UPDATE user SET bloqueado_ate = ? WHERE id = ?", Date.now() - ESPERA_CANAL_MS - 1000, c.uid);
+  assert.equal((await c.abrir(bloqueio())).status, 201);
+});
+
+test("renovar: uma vez só, soma 30 dias, e só com bloqueio de pé; bloquear de novo não estica", async () => {
+  const c = await cenario();
+  recusado(await c.abrir(bloqueio({ tipo: "renovar_bloqueio" })), 409, "sem_bloqueio");
+  const ate = (await c.abrir(bloqueio())).data.bloqueadoAte;
+  recusado(await c.abrir(bloqueio()), 409, "ja_bloqueada");
+  const r = await c.abrir(bloqueio({ tipo: "renovar_bloqueio" }));
+  assert.deepEqual([r.status, r.data.bloqueadoAte], [200, ate + BLOQUEIO_MS], r.text);
+  recusado(await c.abrir(bloqueio({ tipo: "renovar_bloqueio" })), 409, "bloqueio_ja_renovado");
+  const p = await c.pessoa();
+  assert.deepEqual([p.bloqueadoAte, p.bloqueioRenovado], [ate + BLOQUEIO_MS, true]);
+  assert.deepEqual(registros(c.env).map((x: any) => x.acao), ["canal_bloqueio", "canal_renovacao"]);
+});
+
+test("exclusão sobre uma conta bloqueada: vale a exclusão; desfeita, o bloqueio continua até acabar", async () => {
+  const c = await cenario();
+  const ate = (await c.abrir(bloqueio())).data.bloqueadoAte;
+  assert.equal((await c.abrir(exclusao())).status, 201);
+  const s = await entrar(c.env, c.ana.auth);
+  recusado(await as(c.env, s.cookie, "GET", EST), 423, CODIGO_CARENCIA);
+  recusado(await as(c.env, s.cookie, "POST", LIBERAR, {}), 423, CODIGO_CARENCIA);
+  await as(c.env, s.cookie, "POST", `${P}/${um(c.env, "SELECT id FROM pedido_titular").id}/desfazer`, {});
+  const x = await as(c.env, s.cookie, "GET", EST);
+  assert.deepEqual([x.status, x.data.code, x.data.bloqueadoAte], [423, CODIGO_BLOQUEIO, ate]);
+});
+
+test("em revisão por idade: não se bloqueia por cima, e a exclusão pelo contato vale", async () => {
+  const c = await cenario();
+  run(c.env, "UPDATE user SET em_revisao = 1 WHERE id = ?", c.uid);
+  recusado(await c.abrir(bloqueio()), 409, "conta_revisao");
+  assert.equal((await c.abrir(exclusao())).status, 201);
+});
+
+test("corrida: a conta de administração trocada no meio, ou dois pedidos juntos, não abrem nada a mais", async () => {
+  const c = await cenario();
+  const rs = await Promise.all([c.abrir(exclusao()), c.abrir(exclusao())]);
+  assert.deepEqual(rs.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(um(c.env, "SELECT COUNT(*) AS n FROM pedido_titular WHERE estado = 'em_carencia'").n, 1);
+  assert.equal(registros(c.env).length, 1);
+  const real = c.env.DB.batch.bind(c.env.DB);
+  c.env.DB.batch = async (l: any[]) => { run(c.env, "UPDATE user SET role = 'user' WHERE id = ?", c.uidDona); c.env.DB.batch = real; return real(l); };
+  assert.equal((await c.abrir(bloqueio(), c.uidBia)).status, 409);
+  assert.equal(um(c.env, "SELECT bloqueado_ate AS b FROM user WHERE id = ?", c.uidBia).b, null);
+  assert.equal(registros(c.env).length, 1);
+  assert.equal((await as(c.env, c.bia.cookie, "GET", EST)).status, 200, "a sessão dela não caiu");
+});
+
+test("Pessoas: o espelho só é oferecido para a conta de treino do dono, e o e-mail não sai", async () => {
+  const c = await cenario();
+  c.env.OWNER_EMAIL = um(c.env, "SELECT email FROM user WHERE id = ?", c.uid).email;
+  assert.equal((await c.pessoa()).podeEspelho, true);
+  assert.equal((await c.pessoa(c.uidBia)).podeEspelho, undefined);
+  assert.equal((await c.pessoa(c.uidDona)).podeEspelho, undefined);
+  assert.equal("email" in (await c.pessoa()), false);
+});
+
+test("consulta pública: o pedido do contato responde só estado e dia", async () => {
+  const c = await cenario(), r = await c.abrir(exclusao({ recebidoEm: diaSP(Date.now() - DIA) }));
+  const st = await call(c.env, "POST", "/api/titular/status", { body: { codigo: r.data.codigo }, headers: ip() });
+  assert.deepEqual(st.data, { estado: "em_carencia", dia: hoje() });
+  assert.equal(st.headers.get("set-cookie"), null);
+});

@@ -10,7 +10,7 @@ import {
 } from "@ciclo/core";
 import type { AuthUser, Env } from "./env.ts";
 import { HttpError, json, readForm, readJson, str } from "./http.ts";
-import { carenciaDaLinha, carenciaDe, colunasCarencia, respostaCarencia, textoCarencia, type Carencia, type LinhaCarencia } from "./conta-carencia.ts";
+import { carenciaDaLinha, carenciaDe, codigoCarencia, colunasCarencia, respostaCarencia, textoCarencia, type Carencia, type LinhaCarencia } from "./conta-carencia.ts";
 import { sha256Hex, timingSafeEqualHex } from "./auth.ts";
 import { chaveIp, contarJanela } from "./limites.ts";
 import { exigirFaceId } from "./auth-conta.ts";
@@ -288,7 +288,7 @@ async function token(req: Request, env: Env, origin: string, now: number): Promi
 }
 
 /** #617 Conta em exclusão: 423 sem `invalid_grant`, para o conector não jogar a conexão fora (o desfazer a devolve). */
-const contaBloqueada = (c: Carencia) => json({ error: "temporarily_unavailable", error_description: textoCarencia(c), code: CODIGO_CARENCIA }, 423);
+const contaBloqueada = (c: Carencia) => json({ error: "temporarily_unavailable", error_description: textoCarencia(c), code: codigoCarencia(c) }, 423);
 
 // ---- RFC 7009: revogação (sempre 200, mesmo para token desconhecido) ----
 async function revogar(req: Request, env: Env, now: number): Promise<Response> {

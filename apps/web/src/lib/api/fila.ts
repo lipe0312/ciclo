@@ -1,4 +1,4 @@
-import { api, contaNaFila, escritaDePerfil, HttpError, perfilDaConta } from "./index.ts";
+import { api, contaNaFila, ehContaEmRevisao, escritaDePerfil, HttpError, perfilDaConta } from "./index.ts";
 import type { Q } from "./index.ts";
 
 // Drenagens com o mesmo escopo compartilham a promessa. Escopos diferentes aguardam para não repetir itens.
@@ -33,7 +33,7 @@ async function enviarItens(fila: Q[], mudou: () => void, soPerfilDaConta?: strin
       catch (e) {
         if (!(e instanceof HttpError)) throw e;
         const code = (e.data as { code?: string } | null)?.code;
-        if (code === "conta_revisao") continue; // #565 conta em revisão: nada foi gravado; o item espera a liberação
+        if (ehContaEmRevisao(e)) continue; // #565 conta em revisão, #620 em exclusão ou bloqueada: nada foi gravado; o item espera a liberação
         if (code === "sessao_renovada") continue; // #322 o servidor não executou: fica para a próxima drenagem
         if (code === "conta_mudou") continue; // #360 o cookie é de outra conta: não gravou; fica preso à conta de origem
         if (item.path === "/api/preferencias" && (e.status === 429 || e.status >= 500)) continue; // #398 servidor ocupado ou fora: o item espera na fila (só 4xx definitivo descarta)
