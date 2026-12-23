@@ -32,10 +32,12 @@ const operadoresDe = (...nomes: string[]): readonly Operador[] => OPERADORES_TRA
 
 /** Um texto legal por versão. `sha256` é o do arquivo `docs/legal/<doc>.md` (cópia de docs/legal/gerado, conferida por teste);
  *  `publicadoEm` null = rascunho: ainda não vale como prova de aceite. `resumo` = "o que mudou" mostrado no re-aceite. */
-export interface TextoLegal { doc: DocTextoLegal; versao: string; sha256: string; publicadoEm: string | null; resumo: readonly string[] }
+export interface TextoLegal { doc: DocTextoLegal; versao: string; sha256: string; publicadoEm: string | null; situacao: string; resumo: readonly string[] }
+/** #633 A linha **Situação:** de um texto que ainda não pode valer. */
+export const situacaoDeRascunho = (situacao: string): boolean => /rascunho|n[ãa]o publicado/i.test(situacao);
 export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
   {
-    doc: "termos", versao: "2026-12-22", sha256: "32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205", publicadoEm: null,
+    doc: "termos", versao: "2026-12-22", sha256: "32183fec7edaec3e4b070eb063436f4b7e5c28c35b82b5746fe6a6016bc73205", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #565 e #616 a #622",
     resumo: [
       "O Myko Health é um piloto gratuito e sem fins financeiros, em fase de teste, só para quem foi convidado e tem 18 anos ou mais.",
       "O app organiza e sugere a partir do que você informa. Ele não prescreve nem diagnostica, pode errar, e treinar tem risco: pare se não se sentir bem.",
@@ -45,7 +47,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "privacidade", versao: "2026-12-23", sha256: "7d853ae6117cac7191aa560314c3ba32ab58979269998fdceec2cd8bc8d6e6ab", publicadoEm: null,
+    doc: "privacidade", versao: "2026-12-23", sha256: "7d853ae6117cac7191aa560314c3ba32ab58979269998fdceec2cd8bc8d6e6ab", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483, #565, #616 a #622, #625 e #626",
     resumo: [
       "Guardamos o que você informa (cadastro, treino, comida, medidas, dores, exames) para o app funcionar para você. Sem venda, sem anúncio, sem entregar a terceiros para outros fins; só a lei ou a Justiça podem obrigar.",
       "Esses dados são de saúde, e a lei os trata como sensíveis: só os usamos com o seu consentimento específico, que você pode retirar.",
@@ -55,7 +57,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "saude", versao: "2026-12-22", sha256: "1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0", publicadoEm: null,
+    doc: "saude", versao: "2026-12-22", sha256: "1cbe9cf4756704921df6eb57987ff3a40673f754996249ee2ce3f4a6b5682bc0", publicadoEm: null, situacao: "Rascunho v2 — não publicado; publica junto dos outros três textos",
     resumo: [
       "O Myko Health organiza e sugere treino e hábitos com base no que você informa. Ele não substitui médico nem profissional de Educação Física, e pode errar.",
       "Antes de começar, converse com um médico e com um profissional de Educação Física.",
@@ -65,7 +67,7 @@ export const TEXTOS_LEGAIS: readonly TextoLegal[] = [
     ],
   },
   {
-    doc: "medicao", versao: "2026-12-22", sha256: "28b233d70ee4883557c217a09a7533a82b80ef4959d41eed3c787b4c9fc42922", publicadoEm: null,
+    doc: "medicao", versao: "2026-12-22", sha256: "28b233d70ee4883557c217a09a7533a82b80ef4959d41eed3c787b4c9fc42922", publicadoEm: null, situacao: "Rascunho v2 — não publicado; depende de #378, #483 e #616 a #620",
     resumo: [
       "Só há cookies necessários: o de sessão (continuar logado) e, no login com Google, um temporário de 10 minutos.",
       "A medição padrão conta, por dia, quantas pessoas usaram cada tela ou botão. Durante o dia, cada conta tem um código que some quando o dia fecha.",
@@ -150,7 +152,7 @@ export const CATALOGO: Catalogo = {
       "Termos e Privacidade agora têm caixas separadas. O consentimento de uso dos dados de saúde continua na caixa dos Termos, como na caixa única de antes.",
       "Passamos a guardar o texto exato da caixa que você marcar, como registro do seu aceite.",
     ] },
-  privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true },
+  privacidade: { ...base, item: "privacidade", rotulo: "Política de privacidade", doc: "privacidade", versao: CONSENT_VERSAO.privacidade, vigente: true, obrigatorio: true, reaceita: true, seloDaCaixa: true },
   aviso_saude: { ...base, item: "aviso_saude", rotulo: "Aviso de saúde: li e entendi", doc: "saude", versao: VERSAO_SAUDE_RASCUNHO, obrigatorio: true, reaceita: true },
   saude_dados: { ...base, item: "saude_dados", rotulo: "Tratar meus dados de saúde para organizar meu treino", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO,
     obrigatorio: true, revogavel: true, reaceita: true, efeitoRevogar: "so_le_exporta_apaga" },
@@ -165,7 +167,7 @@ export const CATALOGO: Catalogo = {
     operadores: operadoresDe("Open Food Facts"), aoLigar: "Ao buscar um alimento que a tabela local não tem", pedido: PEDIDO.off },
   transferencia_osm: { ...base, item: "transferencia_osm", rotulo: "Enviar a busca ao OpenStreetMap para achar academia e mostrar o mapa", doc: "privacidade", versao: VERSAO_PRIVACIDADE_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum",
     operadores: operadoresDe("OpenStreetMap"), aoLigar: "Ao buscar academia ou abrir o mapa", pedido: PEDIDO.osm },
-  maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true },
+  maior18: { ...base, item: "maior18", rotulo: "Tenho 18 anos ou mais", doc: null, versao: MAIOR18_VERSAO, vigente: true, obrigatorio: true, seloDaCaixa: true },
   medicao_detalhada: { ...base, item: "medicao_detalhada", rotulo: "Medição detalhada de uso, para melhorar o app", doc: "medicao", versao: "2026-12-22", revogavel: true, efeitoRevogar: "apagar_detalhes" },
   // previstos (sem tela, sem texto): o relógio como fonte de dado e a transferência dele, cada um com o seu aceite
   relogio: { ...base, item: "relogio", rotulo: "Ler dados do meu relógio", doc: null, versao: VERSAO_RASCUNHO, revogavel: true, efeitoRevogar: "nenhum" },
@@ -212,6 +214,9 @@ export const conteudoDoItem = (item: ItemConsent, cat: Catalogo = CATALOGO): str
 /** Selo de cada item por `item@versão`: SHA-256 de `conteudoDoItem`. Tabela FIXA: mudar o rótulo ou os operadores sem subir a versão do item
  *  faz o teste (`consentimento-375.test.ts`) recalcular, divergir e falhar. Mudou o conteúdo → versão nova + selo novo aqui. */
 export const SELOS_CONSENT: Readonly<Record<string, string>> = {
+  // #633 as caixas da Política e do 18+ também são seladas: o aceite guarda o hash da frase (arquivo em frases-aceitas.ts)
+  "privacidade@2026-11-14": "d6a952a6b842ed0e61e2fd73a2d7c75f03996f17fa665695b755b9a72231e883",
+  "maior18@2026-12-10": "64ec004010fba2d28e031df7d9bab7098f75687d2643f212fb2c85287c2925bb",
   "termos@2026-12-18": "06ec7f5d626574d28b37f647b599435ee35c89401789656f8d8540f57f2d5403", // #376 a caixa dos Termos com a frase de saúde
   "aviso_saude@2026-12-22": "09999af228eda0abe84f16634e72529453cec9a12c6044714dd6fecd3dc6d326",
   "saude_dados@2026-12-23": "bca1b66e2e88011c3175b61c56123781e8ebef18404cda0a54637b49ce355811",
@@ -237,10 +242,16 @@ export function hashDoItem(item: ItemConsent, cat: Catalogo = CATALOGO, textos: 
   // #376 o selo só vale se ainda bate com o que a tela mostra AGORA (catálogo atual): mudou sem versão nova = sem prova (e a trava acusa)
   return selo && sha256Hex(conteudoDoItem(item, cat)) === selo ? selo : null;
 }
+/** #633 A versão do TEXTO a que o aceite vigente do item remete: só a caixa dos Termos tem número à parte do texto. */
+export function versaoDoTextoAtual(item: ItemConsent, cat: Catalogo = CATALOGO): string {
+  const d = cat[item];
+  return d.seloDaCaixa && (d.doc === "termos" || d.doc === "privacidade") ? CONSENT_VERSAO[d.doc] : d.versao;
+}
 /** "O que mudou" (5 linhas) do texto vigente do item, para o re-aceite. Vazio se não houver texto publicado dessa versão. */
 export function resumoDoQueMudou(item: ItemConsent, cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string[] {
   const d = cat[item];
-  const doTexto = d.doc ? textos.find((t) => t.doc === d.doc && t.versao === d.versao && t.publicadoEm != null)?.resumo : undefined;
+  const versao = versaoDoTextoAtual(item, cat);
+  const doTexto = d.doc ? textos.find((t) => t.doc === d.doc && t.versao === versao && t.publicadoEm != null)?.resumo : undefined;
   return [...(doTexto ?? d.mudou ?? [])]; // #376 sem texto publicado desta versão, o resumo do próprio item
 }
 
@@ -353,12 +364,17 @@ export function itensFaltandoParaIa(eventos: readonly EventoAceite[], cat: Catal
   return ITENS_PARA_IA.filter((i) => cat[i].vigente && !(est[i].estado === "aceito" && est[i].versao === cat[i].versao));
 }
 
-/** Trava de publicação: o que ainda impede de publicar. Texto com `publicadoEm` não pode ter marcador `{{...}}` no resumo; item em vigor não pode
+/** Trava de publicação: o que ainda impede de publicar. Texto com `publicadoEm` não pode dizer "rascunho" ou "não publicado" na situação nem
+ *  ter no resumo marcador `{{...}}` que a tela não preenche (ela preenche CONTATO e CONTROLADOR); item em vigor não pode
  *  nomear operador com país "a conferir" ou "fora do Brasil" (tem de dizer o país); #625 IA e ditado (dado de saúde) só com a base de
  *  saúde e de transferência em vigor e o texto publicado; item sem tela que peça o aceite não entra em vigor. Vazio = pode publicar. */
 export function pendenciasDePublicacao(cat: Catalogo = CATALOGO, textos: readonly TextoLegal[] = TEXTOS_LEGAIS): string[] {
   const r: string[] = [];
-  for (const t of textos) if (t.publicadoEm != null && t.resumo.some((l) => l.includes("{{"))) r.push(`texto ${t.doc} ${t.versao}: o resumo ainda tem marcador {{...}}`);
+  for (const t of textos) {
+    if (t.publicadoEm == null) continue;
+    if (situacaoDeRascunho(t.situacao)) r.push(`texto ${t.doc} ${t.versao}: publicado, mas a situação do texto ainda diz rascunho ou não publicado`);
+    if (t.resumo.some((l) => l.replace(/\{\{(CONTATO|CONTROLADOR)\}\}/g, "").includes("{{"))) r.push(`texto ${t.doc} ${t.versao}: o resumo tem marcador {{...}} que a tela não preenche`);
+  }
   for (const i of ITENS_CONSENT) {
     const d = cat[i];
     if (!d.vigente) continue;

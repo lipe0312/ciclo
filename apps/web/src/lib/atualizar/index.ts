@@ -1,14 +1,14 @@
 // #114 O app percebe sozinho quando algo mudou na conta (o Claude pelo MCP, a caixa, outro aparelho) e atualiza a tela sem fechar o app.
 // Confere GET /api/version ao voltar para a aba (visibilitychange/focus/online) e a cada 30 s SÓ com a aba visível.
 // Mudou → recarrega os dados no lugar (commit re-renderiza o Preact: nada pisca e a rolagem fica), com o aviso "Atualizado".
-import { SERVER, api, onEscrita } from "../api/index.ts";
+import { SERVER, api, onEscrita, rotaPublica } from "../api/index.ts";
 import { toast } from "../ui/index.tsx";
 import { DEBOUNCE_ESCRITA_MS, INTERVALO_MS, criarAgenda, criarAtualizador } from "./regras.ts";
 
 let ocupado = () => false;
 let recarregar: () => Promise<void> = async () => {};
 const A = criarAtualizador({
-  buscarVersao: async () => { try { const r = await api<{ version: number }>("GET", "/api/version"); return typeof r?.version === "number" ? r.version : null; } catch { return null; } },
+  buscarVersao: async () => { if (rotaPublica()) return null; try { const r = await api<{ version: number }>("GET", "/api/version"); return typeof r?.version === "number" ? r.version : null; } catch { return null; } },
   recarregar: () => recarregar(),
   ocupado: () => ocupado(),
   agora: () => Date.now(),

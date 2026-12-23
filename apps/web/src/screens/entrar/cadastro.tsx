@@ -26,6 +26,7 @@ import { criarPasskey, temPasskey } from "./webauthn.ts";
 import { CATALOGO, corpoDoCadastro, faltaNoPasso, passoPronto, passosVigentes } from "@ciclo/core/consentimento";
 import type { Catalogo, Escolhas, ItemConsent, PassoAceite } from "@ciclo/core/consentimento";
 import { ConteudoPasso, palavraPasso, tituloPasso } from "./aceite-passos.tsx";
+import { FaltaControlador, useControladorDoAceite } from "../legal/controlador-do-aceite.tsx";
 import { Casca, Dicas, ErroEn, FecharEn, FRASE, O_QUE_FAZ, TopoEn, useLargo } from "./casca.tsx";
 import { IcEn } from "./en-icones.tsx";
 import { Marca } from "../../lib/marca/index.tsx";
@@ -103,6 +104,8 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
   ] : [];
   const aceiteOk = passos.every((p) => passoPronto(p, esc));
   const contaPronta = dadosOk && aceiteOk && (!robo || !!token);
+  // #633 passo de texto publicado: sem quem responde pelos dados não há Continuar
+  const quem = useControladorDoAceite(defPasso(etapa)?.itens.map((x) => catalogo[x].doc) ?? []);
   const passoOk = (e: Etapa) => { const d = defPasso(e); return !!d && passoPronto(d, esc); };
   const pode: Record<Etapa, boolean> = {
     convite: !!prev && !vencido, boas: !!prev, setup: f.setup.trim().length >= 16 && !!C.emailValido(f.email), conta: dadosOk,
@@ -270,9 +273,9 @@ export function Cadastro({ modo, codigo, siteKey, google = false, onSair, catalo
       <div class="en-pe">{cta()}{aviso}</div>
     </>)}
 
-    {dp && form(proxima, <>
+    {dp && form(quem.ok ? proxima : () => {}, <>
       <div class="en-intro"><h1 ref={titulo} tabIndex={-1}>{tituloPasso(dp)}</h1></div>
-      <ConteudoPasso p={dp} esc={esc} marcar={marcar} cat={catalogo} faltando={tentou ? faltaNoPasso(dp, esc) : []} pe={cta()} />
+      <ConteudoPasso p={dp} esc={esc} marcar={marcar} cat={catalogo} faltando={tentou ? faltaNoPasso(dp, esc) : []} pe={quem.ok ? cta() : <FaltaControlador a={quem} />} />
     </>)}
 
     {etapa === "entrar" && form(criar, <>

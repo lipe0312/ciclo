@@ -1,6 +1,6 @@
 // D1 e R2 falsos para testar o Worker real no Node (node:sqlite, sem dependência). Aplica as migrations de verdade.
 import { CONSENT_VERSAO } from "@ciclo/core";
-import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS } from "@ciclo/core/consentimento";
+import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, itensDeReaceite } from "@ciclo/core/consentimento";
 import type { Catalogo, ItemConsent } from "@ciclo/core/consentimento";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
@@ -202,4 +202,9 @@ export function googleFalso() {
     codigo(claims: Record<string, unknown>, challenge: string) { const k = `4/codigo-ficticio-${++n}`; codigos.set(k, { claims, challenge }); return k; },
     restaurar() { globalThis.fetch = real; g0.caches = cachesReal; zerarChavesGoogle(); },
   };
+}
+
+/** #633 Aceite vigente (itens de re-aceite, na versão de agora) para toda conta do banco: só quem tem conta como pessoa ativa. */
+export function aceitarTodos(env: any, cat: Catalogo = CATALOGO) {
+  for (const i of itensDeReaceite(cat)) env.DB.raw.prepare("INSERT INTO consent (user_id, doc, versao, aceito_em, acao, controle) SELECT id, ?, ?, 1, 'aceito', 'cadastro' FROM user").run(i, cat[i].versao);
 }

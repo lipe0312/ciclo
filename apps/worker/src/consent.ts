@@ -1,8 +1,9 @@
 // #375 Aceites como prova: SQL do histórico `consent` (só inserção: aceitar e revogar são linhas novas; nada de UPDATE/DELETE
 // aqui — só o apagar conta, em db.ts, remove linhas). Sempre com bind e `user_id` da sessão. A regra (itens, pendentes, validação)
 // é do core (consentimento.ts). Nada de dado pessoal em log: o IP só entra como HMAC (chaveIp) e nunca sai no export nem na API.
-import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, consequenciaDeRevogar, estadoConsent, hashDoItem, itensDeReaceite, itensPendentes, resumoDoQueMudou, rotuloDaCaixa } from "@ciclo/core/consentimento";
-import type { Catalogo, ControleAceite, EventoAceite, ItemConsent } from "@ciclo/core/consentimento";
+import { CATALOGO, ITENS_CONSENT, TEXTOS_LEGAIS, consequenciaDeRevogar, estadoConsent, hashDoItem, itensDeReaceite, itensPendentes, resumoDoQueMudou, rotuloDaCaixa, versaoDoTextoAtual } from "@ciclo/core/consentimento";
+import type { Catalogo, ControleAceite, EventoAceite, ItemConsent, EstadoItem } from "@ciclo/core/consentimento";
+import { fraseAceita, hashDoAceite, versaoDoTexto } from "@ciclo/core/frases-aceitas";
 import type { Env } from "./env.ts";
 
 /** Catálogo vigente. Só os testes trocam (`env.catalogoConsent`): em produção é sempre o do core. */
@@ -36,6 +37,10 @@ export async function eventosDe(env: Env, uid: string): Promise<EventoAceite[]> 
 
 const AGORA_UTC = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString());
 
+const aceitoDe = (eventos: EventoAceite[], i: ItemConsent, e: EstadoItem, cat: Catalogo) => (e.estado === "aceito" && e.versao
+  ? { fraseAceita: fraseAceita(i, e.versao, hashDoAceite(eventos, i), cat), versaoDoTexto: versaoDoTexto(i, e.versao, cat) }
+  : { fraseAceita: null, versaoDoTexto: cat[i].doc ? versaoDoTextoAtual(i, cat) : null });
+
 /** GET /api/account/consents: estado, versão e data de cada item, os pendentes e o "o que mudou" dos pendentes. Sem IP, sem hash do IP. */
 export async function estadoDosConsentimentos(env: Env, uid: string) {
   const cat = catalogoDe(env), eventos = await eventosDe(env, uid);
@@ -50,6 +55,8 @@ export async function estadoDosConsentimentos(env: Env, uid: string) {
       versaoVigente: cat[i].versao, hashVigente: hashDoItem(i, cat),
       // #376 o texto EXATO da caixa na versão vigente (o que o selo cobre): o re-aceite mostra este, não o do pacote do app
       caixa: rotuloDaCaixa(i, cat),
+      // #633 a frase marcada (só se o hash do registro for o dela) e a versão do texto que aquele aceite mostrava (sem aceite: a da caixa de agora)
+      ...aceitoDe(eventos, i, est[i], cat),
       estado: est[i].estado, versaoAceita: est[i].versao, aceitoEm: AGORA_UTC(est[i].aceitoEm), revogadoEm: AGORA_UTC(est[i].revogadoEm),
       pendente: pend.includes(i), mudou: pend.includes(i) ? resumoDoQueMudou(i, cat) : [],
       ...(cat[i].operadores ? { operadores: cat[i].operadores } : {}),
@@ -69,7 +76,8 @@ export function aceiteStmts(env: Env, ipHash: string | null, uid: string, now: n
   const stmts: D1PreparedStatement[] = [];
   for (const item of itens) {
     const { versao, hash } = provaDoItem(cat, item);
-    const t = hash ? TEXTOS_LEGAIS.find((x) => x.doc === cat[item].doc && x.versao === versao && x.publicadoEm != null) : undefined;
+    const vt = versaoDoTextoAtual(item, cat); // #633 o texto tem versão própria (a caixa dos Termos tem número à parte)
+    const t = hash ? TEXTOS_LEGAIS.find((x) => x.doc === cat[item].doc && x.versao === vt && x.publicadoEm != null) : undefined;
     if (t) stmts.push(env.DB.prepare("INSERT OR IGNORE INTO texto_legal (doc, versao, sha256, publicado_em) VALUES (?1, ?2, ?3, ?4)").bind(t.doc, t.versao, t.sha256, t.publicadoEm!));
     stmts.push(env.DB.prepare(
       `INSERT INTO consent (user_id, doc, versao, aceito_em, ip_hash, hash, acao, controle)

@@ -6,7 +6,7 @@
 import type { ComponentChildren, VNode } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { DUR, passoMenu, posicaoMenu } from "@ciclo/core";
-import { movimento } from "../dicas/index.ts";
+import { movimento } from "../dicas/nivel.ts";
 import { Lucide } from "./lucide/index.tsx";
 import "./menu.css";
 
