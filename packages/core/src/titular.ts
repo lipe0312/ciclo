@@ -209,7 +209,6 @@ export const ACOES_DA_CAIXA: Partial<Record<Categoria, readonly string[]>> = {
 export const ACOES_MISTURADAS: readonly string[] = ["revisao_semana", "livre"];
 
 const em = (coluna: string, valores: readonly string[]) => `${coluna} IN (${valores.map((v) => `'${v}'`).join(", ")})`;
-const PREVIAS_COMIDA = PREVIA_TIPOS.filter((t) => t.startsWith("comida_"));
 function copias(categoria: Categoria, o: { proposta?: string; previas?: readonly string[]; fontes?: readonly string[] } = {}): CopiaDerivada[] {
   const acoes = ACOES_DA_CAIXA[categoria];
   const pedidos = acoes ? `SELECT id FROM inbox WHERE user_id = ?1 AND ${em("action", acoes)}` : "";
@@ -221,15 +220,18 @@ function copias(categoria: Categoria, o: { proposta?: string; previas?: readonly
     ...(acoes ? [{ tabela: "busca", onde: `fonte = 'pedido' AND ref IN (${pedidos})` } as const, { tabela: "inbox", onde: em("action", acoes) } as const] : []),
   ];
 }
-export const COPIAS_DA_CATEGORIA: Partial<Record<Categoria, readonly CopiaDerivada[]>> = {
-  treinos: copias("treinos", { proposta: "ciclo_salvar_treino_do_dia", previas: PREVIA_TIPOS.filter((t) => !PREVIAS_COMIDA.includes(t)), fontes: ["treino"] }),
-  comida: copias("comida", { proposta: "ciclo_comida_registrar", previas: PREVIAS_COMIDA }),
-  dores: copias("dores", { fontes: ["dor"] }),
-  exames: copias("exames"),
-  diario: copias("diario", { fontes: ["checkin", "checkout"] }),
-  // #622 a prévia da correção "era um erro" guarda o peso, a altura ou a idade informados
-  medidas: [{ tabela: "mcp_previa", onde: "kind = 'treino_corrigir'" }],
-};
+export const COPIAS_DA_CATEGORIA: Partial<Record<Categoria, readonly CopiaDerivada[]>> = /* @__PURE__ */ (() => {
+  const PREVIAS_COMIDA = PREVIA_TIPOS.filter((t) => t.startsWith("comida_"));
+  return {
+    treinos: copias("treinos", { proposta: "ciclo_salvar_treino_do_dia", previas: PREVIA_TIPOS.filter((t) => !PREVIAS_COMIDA.includes(t)), fontes: ["treino"] }),
+    comida: copias("comida", { proposta: "ciclo_comida_registrar", previas: PREVIAS_COMIDA }),
+    dores: copias("dores", { fontes: ["dor"] }),
+    exames: copias("exames"),
+    diario: copias("diario", { fontes: ["checkin", "checkout"] }),
+    // #622 a prévia da correção "era um erro" guarda o peso, a altura ou a idade informados
+    medidas: [{ tabela: "mcp_previa", onde: "kind = 'treino_corrigir'" }],
+  };
+})(); // chamada marcada como pura: o app web não usa as cópias e não carrega o que elas importam
 
 // ---- data de corte (§5) ----
 /** Condição "não é do que veio depois" de cada tabela que uma categoria toca (`?corte` = ms da confirmação; `?teto` = até onde
@@ -299,20 +301,24 @@ export const AVISOS_DA_CATEGORIA: Record<Categoria, readonly string[]> = {
 export interface FichaCategoria { nome: string; efeito: string; finalidade: string; base: string; operador: string; prazo: string }
 const SAUDE = "Seu consentimento para dado de saúde (LGPD, art. 11, I)";
 const CF = "Cloudflare, fora do Brasil";
+// Quem mais vê, conforme o que cada caminho envia: a IA da pessoa (chave ou conector) lê tudo isto; a IA do app (chave do controlador)
+// recebe o pedido de treino com o histórico, as dores e as metas calculadas do peso, e nunca o Diário nem os exames.
+const COM_SUA_IA = `${CF}; o provedor da sua IA, se você usa uma`;
+const COM_IA = `${COM_SUA_IA}, e o da IA do app, quando ligada`;
 const ENQUANTO = "Enquanto a conta existir";
 export const FICHA_DA_CATEGORIA: Record<Categoria, FichaCategoria> = {
-  treinos: { nome: "Treinos", finalidade: "Montar, ajustar e acompanhar o seu treino", base: SAUDE, operador: CF, prazo: ENQUANTO,
+  treinos: { nome: "Treinos", finalidade: "Montar, ajustar e acompanhar o seu treino", base: SAUDE, operador: COM_IA, prazo: ENQUANTO,
     efeito: "Apaga o histórico, a semana, os planos, o cardio, os exercícios que você criou e as preferências de treino. Cargas e gráficos voltam do zero." },
   comida: { nome: "Comida", finalidade: "Acompanhar a sua alimentação", base: SAUDE, operador: `${CF}; trechos vão ao provedor de IA só se a IA for usada`, prazo: ENQUANTO,
     efeito: "Apaga as refeições, os alimentos e modelos salvos, as porções, o histórico de metas e a dieta do perfil." },
-  dores: { nome: "Dores e condições de saúde", finalidade: "Ajustar o treino às suas dores e condições", base: SAUDE, operador: CF, prazo: ENQUANTO,
+  dores: { nome: "Dores e condições de saúde", finalidade: "Ajustar o treino às suas dores e condições", base: SAUDE, operador: COM_IA, prazo: ENQUANTO,
     efeito: "Apaga as dores registradas e as condições do perfil (gestação, pós-parto, mobilidade). O app deixa de ajustar o treino por elas." },
-  exames: { nome: "Exames", finalidade: "Resumo informativo do laudo, que não é diagnóstico", base: SAUDE, operador: CF,
+  exames: { nome: "Exames", finalidade: "Resumo informativo do laudo, que não é diagnóstico", base: SAUDE, operador: COM_SUA_IA,
     prazo: "O resumo, enquanto a conta existir; o texto do laudo, até a análise ou 7 dias",
     efeito: "Apaga os exames e os resumos deles. Os treinos, a comida e o resto ficam." },
-  medidas: { nome: "Peso e medidas", finalidade: "Acompanhar o corpo e calcular treino e comida", base: SAUDE, operador: CF, prazo: ENQUANTO,
+  medidas: { nome: "Peso e medidas", finalidade: "Acompanhar o corpo e calcular treino e comida", base: SAUDE, operador: COM_IA, prazo: ENQUANTO,
     efeito: "Apaga as medidas, o peso, a altura e o tipo de corpo, também no perfil e no check-in. Cálculos que usam o peso ficam sem ele." },
-  diario: { nome: "Diário", finalidade: "Ajustar o treino e a revisão da semana", base: SAUDE, operador: CF, prazo: ENQUANTO,
+  diario: { nome: "Diário", finalidade: "Ajustar o treino e a revisão da semana", base: SAUDE, operador: COM_SUA_IA, prazo: ENQUANTO,
     efeito: "Apaga os check-ins e os fechamentos do dia (sono, humor, água, notas) e o lembrete." },
   midia: { nome: "Fotos e vídeos", finalidade: "Mostrar o exercício do seu jeito", base: SAUDE, operador: "Cloudflare (arquivos e banco), fora do Brasil", prazo: ENQUANTO,
     efeito: "Apaga as fotos e os vídeos que você enviou." },
@@ -325,8 +331,9 @@ export const FICHA_DA_CATEGORIA: Record<Categoria, FichaCategoria> = {
 };
 /** O que só sai com a conta (cadastro, acesso, aceites e preferências). */
 export const FICHA_SO_DA_CONTA: Omit<FichaCategoria, "efeito"> = {
-  nome: "Cadastro e acesso", finalidade: "Manter a conta, entrar com segurança, provar os aceites e guardar as preferências",
-  base: "Contrato dos Termos (art. 7º, V), segurança (art. 7º, IX) e obrigação de provar o aceite (art. 8º, § 2º)", operador: CF,
+  nome: "Cadastro e acesso", finalidade: "Manter a conta, entrar com segurança, provar os aceites, guardar as preferências e as chaves de IA, mandar os lembretes e manter o espelho",
+  base: "Contrato dos Termos (art. 7º, V), segurança (art. 7º, IX) e obrigação de provar o aceite (art. 8º, § 2º)",
+  operador: `${CF}; o serviço de notificação do aparelho entrega os lembretes; o espelho é uma cópia sem nome nem e-mail no ambiente de teste`,
   prazo: "Enquanto a conta existir: só sai ao apagar a conta",
 };
 

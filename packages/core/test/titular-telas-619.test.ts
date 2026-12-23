@@ -107,7 +107,16 @@ test("fila: o fechamento e o resumo do Diário não recriam treino, cardio nem r
   assert.deepEqual(filaSemCategoria(q, "diario"), []);
 });
 
-test("voltar: das subtelas de Seus dados para Seus dados; a Conta continua voltando para a Conta", () => {
-  for (const s of ["guarda", "recebe", "pedidos", "apagar"]) assert.deepEqual(voltarDe("conta", ["dados", s]), { screen: "conta", parts: ["dados"], nm: "Seus dados" });
+test("voltar: das subtelas de Seus dados para Seus dados; de apagar categoria para a lista das categorias", () => {
+  for (const s of ["guarda", "recebe", "pedidos"]) assert.deepEqual(voltarDe("conta", ["dados", s]), { screen: "conta", parts: ["dados"], nm: "Dados" });
+  assert.deepEqual(voltarDe("conta", ["dados", "guarda", "exames"]), { screen: "conta", parts: ["dados", "guarda"], nm: "Dados" });
   assert.deepEqual(voltarDe("conta", ["dados"]), { screen: "conta", parts: [], nm: "Conta" });
+});
+
+test("fichas: cada categoria diz o que o provedor de IA recebe; chaves, lembretes e espelho estão em Cadastro e acesso", () => {
+  for (const c of ["treinos", "dores", "medidas", "diario", "exames"] as const) assert.match(FICHA_DA_CATEGORIA[c].operador, /provedor/, c);
+  for (const c of ["treinos", "dores", "medidas"] as const) assert.match(FICHA_DA_CATEGORIA[c].operador, /IA do app/, c);
+  for (const c of ["diario", "exames"] as const) assert.doesNotMatch(FICHA_DA_CATEGORIA[c].operador, /IA do app/, c);
+  const conta = `${FICHA_SO_DA_CONTA.finalidade} ${FICHA_SO_DA_CONTA.operador}`;
+  for (const t of [/chaves de IA/, /lembretes/, /espelho/]) assert.match(conta, t);
 });
