@@ -1,11 +1,12 @@
 // Cardio por modalidade (#44): lista com ícone (esporte → qual?), duração, intensidade leve/moderado/forte e distância opcional.
 // A kcal vem da estimativa por MET (Compendium) e entra no gasto do dia; conta no resumo da semana, no Histórico e na Home.
-// #430 Layout novo: modalidade em chips com ícone, stepper, a semana em colunas Sólidas (lib/grafico, minutos por dia) e apagar com
+// #430 Layout novo: modalidade em chips com ícone, campo − +, a semana em colunas Sólidas (lib/grafico, minutos por dia) e apagar com
 // "Desfazer" por 5 s (decisao-comida §2.6): apaga na hora e o Desfazer registra a mesma sessão de novo.
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { C, S, calc, commit, dates, today } from "../../lib/store/index.ts";
 import { HttpError, send } from "../../lib/api/index.ts";
-import { Chip, Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Chip, Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { avisarErro, comDesfazer } from "../../lib/aviso/index.tsx";
 import { pulsa } from "../../lib/dicas/index.ts";
@@ -50,7 +51,7 @@ async function apagar(e: C.CardioEntry): Promise<boolean> {
 const numeroKm = (s: string) => (/^\s*\d+(?:[.,]\d+)?\s*$/.test(s) ? parseFloat(s.replace(",", ".")) : NaN);
 
 export function Cardio() {
-  const [type, setType] = useState(C.MODALIDADES[0].id), [minutes, setMinutes] = useState(30), [intensity, setIntensity] = useState<C.Intensity>("zona2"), [km, setKm] = useState("");
+  const [type, setType] = useState(C.MODALIDADES[0].id), [minutes, setMinutes] = useState(C.TIPOS_CAMPO.cardio.inicio), [intensity, setIntensity] = useState<C.Intensity>("zona2"), [km, setKm] = useState("");
   const c = C.CARDIO_BY_ID[type], hasKm = c.units.includes("km"), mod = modOf(type), esporte = !!C.MODALIDADES.find((m) => m.id === mod)?.esporte;
   const pick = (id: string) => { setType(id); if (!C.CARDIO_BY_ID[id].units.includes("km")) setKm(""); if (C.isEsporte(id) && intensity === "zona2") setIntensity("moderado"); };
   const kmNum = numeroKm(km);
@@ -58,9 +59,12 @@ export function Cardio() {
   const err = C.checkCardio(draft) ?? (km.trim() && hasKm && !Number.isFinite(kmNum) ? "Distância só com números, como 4,2 (sem letras)." : null);
   const kg = calc().weightKg;
   const w = C.cardioWeekSummary(S.week.cardio, dates[0], dates[6], kg);
+  const minAgora = useRef(minutes); minAgora.current = minutes; // o "Registrar" lê o que o campo acabou de gravar
   const save = (ev: Event) => {
+    const ruim = conferirCampos();
+    if (ruim) return toast(ruim, "erro");
     if (err) return toast(err);
-    const e: C.CardioEntry = { id: uid(), date: today, ...draft };
+    const e: C.CardioEntry = { id: uid(), date: today, ...draft, minutes: minAgora.current };
     S.week.cardio = [...S.week.cardio, e]; commit(); void postar(e);
     pulsa(ev.currentTarget as Element);
     setKm(""); toast("Cardio registrado · conta na semana");
@@ -87,7 +91,7 @@ export function Cardio() {
         <div class="chips cd-chips" role="group" aria-labelledby="cTipo">{C.MODALIDADES.map((x) => <Chip key={x.id} on={mod === x.id} onClick={() => pick(x.id)}><Icon id={x.icon} />{x.nm}</Chip>)}</div>
         {esporte && <><span class="f cd-f" id="cEsp">Qual esporte?</span>
           <div class="chips cd-chips" role="group" aria-labelledby="cEsp">{C.CARDIO_ESPORTES.map((x) => <Chip key={x.id} on={type === x.id} onClick={() => pick(x.id)}>{x.nm}</Chip>)}</div></>}
-        <div class="cd-campos"><div><span class="f">Minutos</span><Stepper value={minutes} step={5} onStep={(d) => setMinutes(Math.min(C.CARDIO_MAX_MINUTES, Math.max(5, minutes + d)))} /></div>
+        <div class="cd-campos"><div><span class="f">Minutos</span><CampoNumero tipo="cardio" rotulo="Minutos" valor={minutes} onMuda={(v) => { minAgora.current = v; setMinutes(v); }} /></div>
           {hasKm && <div class="cd-km"><label class="f" for="cKm">Distância (km, opcional)</label><input class="input" id="cKm" inputMode="decimal" placeholder="ex.: 4,2" value={km} onInput={(e) => setKm(e.currentTarget.value)} /></div>}</div>
         <span class="f cd-f">Intensidade</span>
         <Seg opts={(Object.keys(C.INTENSITIES) as C.Intensity[]).map((k) => [k, C.INTENSITIES[k].nm] as [C.Intensity, string])} value={intensity} onPick={setIntensity} label="Intensidade" />

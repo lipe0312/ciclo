@@ -6,9 +6,6 @@
 .perfil-obj{display:flex;flex-direction:column;gap:var(--sp-2)}
 .perfil-obj .kicker,.perfil-obj p{margin:0}
 .perfil-obj .botao.perfil-prox{align-self:flex-start;margin-left:calc(-1 * var(--sp-2))}
-.aj-stepper .stepper{display:flex;width:100%;border-radius:999px;padding:var(--sp-1);gap:var(--sp-1);background:var(--sup)}
-.aj-stepper .stepper>span{flex:1;font-size:22px}
-.aj-stepper .stepper button{border-radius:50%;width:var(--alvo-pri,48px);height:var(--alvo-pri,48px)}
 @container casca (min-width:820px){
   .perfil-md-raiz[data-detalhe] .perfil-lista,.perfil-md-raiz[data-detalhe] .perfil-detalhe{display:flex}
   .perfil-md{grid-template-columns:minmax(300px,1fr) minmax(0,1.5fr)}

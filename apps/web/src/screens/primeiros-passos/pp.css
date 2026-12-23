@@ -57,11 +57,8 @@
 .pp-adapt .pp-sug{display:grid;gap:4px;margin:0;border-radius:16px}
 .pp-sug-b{justify-self:start}
 
-/* duração: stepper na largura toda */
-.pp-stepper .stepper{display:flex;width:100%;border-radius:999px;padding:4px;gap:4px;background:var(--sup)}
-.pp-stepper .stepper>span{flex:1;font-size:22px}
-.pp-stepper .stepper button{border-radius:50%;width:var(--alvo-pri,48px);height:var(--alvo-pri,48px)}
-.pp-stepper.falta .stepper{box-shadow:0 0 0 2px var(--st-atencao)}
+/* duração ainda sem resposta */
+.pp-duracao.falta .campo-n{box-shadow:0 0 0 2px var(--st-atencao)}
 
 /* dores */
 .pp-dor{display:grid;gap:var(--sp-3)}

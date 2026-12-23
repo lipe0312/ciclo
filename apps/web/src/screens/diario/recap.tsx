@@ -1,10 +1,11 @@
 // Recap do período ausente (#42): fim de semana, semana ou mês (regras no core: reviewWindow, recapModo, refeicoesFaltando).
 // Tudo registrado → 1 tela de confirmação (1 toque). Dia em branco → telas curtas, cada uma pulável: sono, álcool e fumo,
 // comida que faltou (só se faltou) e treinos + "algo mais?". Mês → médias. O texto livre vai ao Claude como dado.
-import { useEffect, useState } from "preact/hooks";
+import { useRef, useEffect, useState } from "preact/hooks";
 import { C, S } from "../../lib/store/index.ts";
 import { alcoolNoDia, diasAlcool, loadFood, somarBebidas } from "../../lib/store/regras.ts";
-import { Icon, Seg, Stepper, toast } from "../../lib/ui/index.tsx";
+import { Icon, Seg, toast } from "../../lib/ui/index.tsx";
+import { CampoNumero, conferirCampos } from "../../lib/ui/campo-numero.tsx";
 import { Dica } from "../../lib/ui/dica.tsx";
 import { Mic } from "../../lib/voz/index.tsx";
 import { fmt, longDate, uid } from "../../lib/util.ts";
@@ -23,7 +24,6 @@ const TITULO: Record<C.RecapKind, string> = { fds: "Como foi o fim de semana?", 
 const curto = (iso: string) => new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z")).replace(".", "");
 /** Rascunho do recap só em memória (nunca no localStorage: tem dado de saúde): sobrevive à ida à Comida e volta no passo onde parou. */
 let rascunho: { k: string; i: number; dias: Record<string, RecapDia>; refs: Record<string, { text: string; naoLembro: boolean }>; txt: string } | null = null;
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 function dadosDo(p: C.RecapPeriodo) {
   const dias = C.recapDias(p);
@@ -108,11 +108,16 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
   const [refs, setRefs] = useState<Record<string, Ref>>(r0?.refs ?? {});
   const [txt, setTxt] = useState(r0?.txt ?? "");
   useEffect(() => { rascunho = { k: chave, i, dias, refs, txt }; }, [chave, i, dias, refs, txt]);
-  const up = (d: string, v: Partial<RecapDia>) => setDias(atuais => ({ ...atuais, [d]: { ...(atuais[d] ?? { date: d }), ...v } }));
+  const diasAgora = useRef(dias); diasAgora.current = dias; // o "Concluir" lê o que o campo acabou de gravar
+  const up = (d: string, v: Partial<RecapDia>) => {
+    diasAgora.current = { ...diasAgora.current, [d]: { ...(diasAgora.current[d] ?? { date: d }), ...v } }; setDias(diasAgora.current);
+    if (rascunho?.k === chave) rascunho.dias = diasAgora.current; // o campo aberto grava ao sair da tela, quando o efeito já não roda
+  };
   const passo = passos[i], ultimo = i === passos.length - 1;
-  const fim = () => concluir({
+  const conferido = () => { const ruim = conferirCampos(); if (ruim) toast(ruim, "erro"); return !ruim; };
+  const fim = () => conferido() && concluir({
     from: p.from, to: p.to, texto: txt,
-    dias: Object.values(dias),
+    dias: Object.values(diasAgora.current),
     refeicoes: Object.entries(refs).filter(([, r]) => r.naoLembro || r.text.trim()).map(([k, r]) => { const [date, meal] = k.split("|"); return { date, meal: meal as C.Meal, ...(r.text.trim() ? { text: r.text.trim() } : { naoLembro: true }) }; }),
   }, "Recap salvo · calendário e Comida atualizados");
   const sono = x.checkins.length ? x.checkins.reduce((s, c) => s + c.sleepH, 0) / x.checkins.length : null;
@@ -167,7 +172,7 @@ function Completo({ p }: { p: C.RecapPeriodo }) {
             : <Seg opts={SIMNAO} value={dias[d]?.trained ?? D.dias[d]?.treinou ?? D.checkouts[d]?.trained ?? null} label={`Treinou em ${label(d)}?`} onPick={(v) => up(d, { trained: v })} />}</div>
           <div class="row wrapx" style="gap:8px"><select class="input dia-sel" aria-label={`Cardio em ${label(d)}`} value={c?.type ?? ""} onChange={(e) => { const t = e.currentTarget.value; up(d, { cardio: t ? { type: t, minutes: c?.minutes ?? 30 } : null }); }}>
             <option value="">sem cardio</option>{C.CARDIO.map((o) => <option key={o.id} value={o.id}>{o.nm}</option>)}</select>
-            {c && <Stepper value={c.minutes} step={5} unit=" min" onStep={(s) => up(d, { cardio: { ...c, minutes: clamp(c.minutes + s, 5, 300) } })} />}</div>
+            {c && <CampoNumero tipo="cardio" rotulo={`Minutos de cardio em ${label(d)}`} valor={c.minutes} onMuda={(v) => { const a = diasAgora.current[d]?.cardio; if (a) up(d, { cardio: { ...a, minutes: v } }); }} />}</div>
         </div>;
       })}</div>
       <div style="margin-top:12px"><Texto id="rcTxt" label="Algo mais?" value={txt} onChange={setTxt} /></div></>}

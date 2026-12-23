@@ -7,6 +7,7 @@ import { Seg } from "../../lib/ui/index.tsx";
 import { Liga } from "../../lib/ui/liga.tsx";
 import { Lucide } from "../../lib/ui/lucide/index.tsx";
 import { pulsa } from "../../lib/dicas/index.ts";
+import { toast } from "../../lib/aviso/index.tsx";
 import { useGravacaoComida } from "./gravar-preferencia.tsx";
 import { Passo } from "./metas.tsx";
 
@@ -18,10 +19,14 @@ const OPCOES_RESUMO: [keyof MostrarResumo, string, string][] = [
 
 export function Metricas() {
   const r = regras(), mostrar = preferenciasResumo(), j = r.jejum ?? JEJUM_PADRAO;
-  const { gravar, salvando } = useGravacaoComida();
-  const salvar = (patch: AjusteMetricas) => {
-    if (salvando) return;
-    void gravar(() => salvarMedias(patch));
+  const { gravar, salvando } = useGravacaoComida(true);
+  const salvar = (patch: AjusteMetricas) => void gravar(() => salvarMedias(patch));
+  // #652 lida na hora do toque: a outra ponta pode ter acabado de mudar, antes de a tela redesenhar
+  const jejum = () => regras().jejum ?? JEJUM_PADRAO;
+  const hora = (ponta: "abre" | "fecha", v: number) => {
+    const antes = jejum(), novo = { ...antes, [ponta]: v };
+    if (!antes.ativo) return;
+    if (novo.abre === novo.fecha) toast("A janela abre e fecha em horas diferentes.", "erro"); else salvar({ jejum: novo });
   };
   return <>
     <section class="cm-meta-secao" aria-labelledby="cm-resumo-titulo">
@@ -39,13 +44,13 @@ export function Metricas() {
       <h3 id="cm-jejum-titulo">Janela de alimentação</h3>
       <div class="cm-meta-linha">
         <div><p>Jejum</p><p class="small sub">Mostra no resumo se a janela está aberta ou há quantas horas foi a última refeição registrada. É só a conta dos horários.</p></div>
-        <Liga ligado={j.ativo} rotulo="Jejum" ocupado={salvando} onMuda={(novo, el) => { salvar({ jejum: { ativo: novo, abre: j.abre, fecha: j.fecha } }); pulsa(el); }} />
+        <Liga ligado={j.ativo} rotulo="Jejum" ocupado={salvando} onMuda={(novo, el) => { salvar({ jejum: { ...jejum(), ativo: novo } }); pulsa(el); }} />
       </div>
       {j.ativo && <>
-        <Passo rotulo="Abertura" detalhe="Hora em que a janela abre" valor={`${j.abre}h`} unidade=""
-          ajustar={(dir) => { salvar({ jejum: { ativo: true, abre: passoHora(j.abre, dir, j.fecha), fecha: j.fecha } }); return true; }} />
-        <Passo rotulo="Fechamento" detalhe="Hora em que a janela fecha" valor={`${j.fecha}h`} unidade=""
-          ajustar={(dir) => { salvar({ jejum: { ativo: true, abre: j.abre, fecha: passoHora(j.fecha, dir, j.abre) } }); return true; }} />
+        <Passo rotulo="Abertura" detalhe="Hora em que a janela abre" tipo="horaCheia" valor={j.abre} somar={(de, dir) => passoHora(de, dir, jejum().fecha)}
+          muda={(v) => hora("abre", v)} />
+        <Passo rotulo="Fechamento" detalhe="Hora em que a janela fecha" tipo="horaCheia" valor={j.fecha} somar={(de, dir) => passoHora(de, dir, jejum().abre)}
+          muda={(v) => hora("fecha", v)} />
       </>}
     </section>
     <section class="cm-meta-secao" aria-labelledby="cm-medias-titulo">

@@ -1,4 +1,4 @@
-// #504 Catálogo vivo (?demo#catalogo, e em localhost): cada peça de lib/ui com as variantes, nos 5 temas, claro e escuro. Serve de
+// #504 Catálogo vivo (#catalogo, só em localhost): cada peça de lib/ui com as variantes, nos 5 temas, claro e escuro. Serve de
 // referência para as telas copiarem em vez de recriar. A troca de tema aqui só pinta o <html> (não grava nada).
 import { useState } from "preact/hooks";
 import { Botao, BotaoIcone } from "../../lib/ui/botao.tsx";
@@ -7,10 +7,10 @@ import { Linha } from "../../lib/ui/linha.tsx";
 import { Painel } from "../../lib/ui/painel.tsx";
 import { Barra } from "../../lib/ui/barra.tsx";
 import { Icon } from "../../lib/ui/index.tsx";
+import { CampoNumero } from "../../lib/ui/campo-numero.tsx";
 import { IconeTema } from "../../lib/aparencia/botao-tema.tsx"; // a amostra só pinta a página: nada grava na conta
 import { useProgresso } from "../../lib/ui/progresso.ts";
 import { toast } from "../../lib/aviso/toast.tsx";
-import { CatalogoCenas } from "../../lib/cenas/catalogo.tsx"; // #654
 import "./catalogo.css";
 
 const TEMAS = ["reishi", "trufa", "lume", "enoki", "musgo"] as const;
@@ -28,6 +28,17 @@ function AmostraMotion() {
   </>;
 }
 
+/** #652 campo − valor +: o mesmo em todo o app; a amostra não grava. */
+function AmostraCampo() {
+  const [min, setMin] = useState<number | null>(60), [agua, setAgua] = useState<number | null>(null);
+  return <Cartao tag="section" aria-label="Campo de número">
+    <p class="kicker">CampoNumero · largo</p>
+    <CampoNumero tipo="duracao" rotulo="Duração" largo valor={min} onMuda={setMin} />
+    <p class="kicker">sem resposta</p>
+    <div class="cat-fila"><CampoNumero tipo="litros" rotulo="Água" valor={agua} onMuda={setAgua} /></div>
+  </Cartao>;
+}
+
 export default function Catalogo() {
   const raiz = document.documentElement;
   const [, setT] = useState(0);
@@ -39,7 +50,6 @@ export default function Catalogo() {
       {TEMAS.map((t) => <Botao key={t} v={t === tema ? "pri" : "sec"} aria-pressed={t === tema} onClick={() => pinta("data-tema", t)}>{t}</Botao>)}
       <Botao v="texto" onClick={() => pinta("data-modo", modo === "claro" ? "escuro" : "claro")}>{modo === "claro" ? "Ver no escuro" : "Ver no claro"}</Botao>
     </div>
-    <CatalogoCenas />
     <div class="cat-grade">
       <Cartao tag="section" aria-label="Botão">
         <p class="kicker">Botao · v</p>
@@ -57,6 +67,7 @@ export default function Catalogo() {
         <div class="cat-fila"><BotaoIcone icone="x" rotulo="Fechar" /><BotaoIcone icone="more" rotulo="Mais opções" /><BotaoIcone icone="back" rotulo="Voltar" />
           <BotaoIcone rotulo="Alternar tema claro ou escuro (só no catálogo)" cls="botao-tema" onClick={() => pinta("data-modo", modo === "claro" ? "escuro" : "claro")}><IconeTema /></BotaoIcone><BotaoIcone icone="send" rotulo="Enviar" pri /><BotaoIcone icone="edit" rotulo="Ligado" aria-pressed={true} /><BotaoIcone icone="x" rotulo="Desabilitado" disabled /></div>
       </Cartao>
+      <AmostraCampo />
       <Cartao tag="section" aria-label="Cartão">
         <p class="kicker">Cartao</p>
         <div class="cat-pilha">

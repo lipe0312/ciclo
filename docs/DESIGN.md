@@ -81,7 +81,7 @@ Motor **Onda**: JS solto, sem React. São as molas do kit liquid-glass (MIT) con
 - `prefers-reduced-motion: reduce` desliga mola, cascata, Onda e lente (a troca fica seca), inclusive o esqueleto.
 
 ### Cenas (#654)
-Animações curtas de reação à resposta (`lib/cenas`, catálogo em `?demo#catalogo`): o app responde e só então vem a próxima pergunta.
+Animações curtas de reação à resposta (`lib/cenas`, só nos Primeiros passos): o app responde e só então vem a próxima pergunta.
 
 - Palco de altura fixa; uma ideia por cena; o cartão que reage é o único vidro. Um toque na cena ou em "Pular" leva ao quadro final; `onFim` dispara uma vez.
 - Até 3,6 s (Econômico 1,95 s, sem quique; os tempos ficam em `lib/ritmo-pp.ts`); conta como vista quando termina ou é pulada, e já vista abre no quadro final sem `onFim` (`cenaVista(id)`); "reduzir movimento" mostra o quadro final, sem botão nem rodapé.
@@ -163,13 +163,14 @@ Fonte: `design/decisao-componentes.md` (tabela "Padrões aprovados") e `design/d
 | **Botão de ícone** `BotaoIcone` | `lib/ui/botao.tsx` | ×, ⋯, voltar, tema, enviar: **sempre redondo**, 44 px; `rotulo` vira o `aria-label`; `icone="x"` ou um filho; `pri` (enviar); `aria-pressed` = ligado. Ex.: `<BotaoIcone icone="x" rotulo="Fechar" onClick={f} />` |
 | **Chip** `Chip` / `.chip` | `lib/ui` | 44 px, raio 999; `aria-pressed` quando liga/desliga |
 | **Segmento** `Seg` | `lib/ui` | opções curtas (2–5) |
+| **Campo − valor +** `CampoNumero` | `lib/ui/campo-numero.tsx` | o único campo com − e +: tocar no número digita (vírgula ok; Enter, sair e sumir da tela confirmam, Esc cancela, inválido mostra "De X a Y" até corrigir, "—" sem resposta; o contorno no número diz que é tocável). Antes de salvar ou avançar, `conferirCampos()` grava o que está aberto e segura se for inválido. O `tipo` traz unidade, passo, limites e casas de `packages/core/src/campo-numero.ts`; o passo vale só para − e +. `largo` = pílula na largura toda. Ex.: `<CampoNumero tipo="duracao" rotulo="Duração do treino" valor={min} onMuda={f} />` |
 | **Cartão** `Cartao` | `lib/ui/cartao.tsx` | raio 22 (`--raio-cartao`), borda 1 px, padding 16, sombra `--sombra-1`; `vidro` só na camada de controle (D-02 §11); `marcado` = o escolhido ou o de agora; `href` ou `onClick` = cartão de toque (link ou botão, com a mola); `tag` para section/article/nav/li. Ex.: `<Cartao tag="section" marcado>…</Cartao>` |
 | **Linha** `Linha` | `lib/ui/linha.tsx` | linha de lista dentro de `<Cartao tag="nav" cls="linhas">`: `icone`, `titulo`, `sub`, `valor`, chevron quando tem `href`/`onClick`; `alta` para texto de várias linhas; `atual` = página aberta. Ex.: `<Linha icone="key" titulo="Conta" sub="Senha e sessões" href="#conta" />` |
 | **Painel** `Painel` | `lib/ui/painel.tsx` | o cartão com cabeçalho (`kicker`, `titulo`, `resumo` ou `fechar={["Desmarcar", f]}`), conteúdo e `acoes` no pé. Um só para Hoje, Comida e Corpo. Ex.: `<Painel titulo="Peso" acoes={<Botao href="#corpo">Ver</Botao>}>…</Painel>` |
 | **Barra** `Barra` | `lib/ui/barra.tsx` | progresso 0–100 (`role=progressbar`), trilho com 3:1 e vão de 3 px (`--barra-sep`); `fina` = 5 px; o número vai escrito ao lado. Ex.: `<Barra pct={62} rotulo="Proteína" />` |
 | **Conexão** `Conexao` | `lib/faixa/conexao.tsx` (casca) | a pílula de status e a faixa "Sem conexão" viraram uma peça: mora no cabeçalho, ao lado do tema, e só aparece com algo a dizer ("Sem conexão · salvando no aparelho", "De volta online" por 3 s, "Demonstração"; no celular em duas linhas curtas; a fila só no leitor de tela; "Não sincronizou · tentar de novo" quando o servidor não respondeu com a rede de pé, e o toque busca de novo); sem vidro, brilho nem emoji |
 | **Botão de tema** `BotaoTema` | `lib/aparencia/botao-tema.tsx` (casca) | céu (arco de horizonte) com o sol no claro e a lua no escuro, 22 px, traço 1,8, dentro do `BotaoIcone`; na troca o astro desce por um lado do arco e o outro sobe, junto da transição de sempre; parado com "reduzir movimento" |
-| **Catálogo** | `?demo#catalogo` (e em localhost) | cada peça e variante; troca os 5 temas e claro/escuro na hora. Copie daqui |
+| **Catálogo** | `#catalogo`, só em localhost | cada peça e variante; troca os 5 temas e claro/escuro na hora. Copie daqui |
 | **Sheet** `openSheet` + `SheetHead` | `lib/folha` | **cresce do próprio elemento tocado** e volta para ele ao fechar (View Transition, `--mola-abre`; sem suporte, sobe direto). Fecha no `×`, no scrim, no Esc e **arrastando para baixo** (para cima resiste com rubber band). O fundo recua (escala 0,94) |
 | **Dica de estado** `Dica` | `lib/ui` | **Ícone + texto**, sem caixa nem contorno. Cor de `--st-feito/atencao/falta` do tema (regra de alinhamento em Regras) |
 | **Box de métrica** | Hoje | vidro, lente de vidro sob o dedo, preenchimento com mola; toca e expande até o detalhe |
