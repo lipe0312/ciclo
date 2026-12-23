@@ -3,7 +3,7 @@
 // inicial: as telas que usam já são rotas lazy. Só transform/scale/translate, opacity e clip-path animam. "Reduzir movimento" = troca
 // seca; Econômico = ≤ 320 ms sem quique (o CSS troca os tokens; aqui `duracao()` do core).
 import { ANTECIPA, CASCATA, CURVAS, MASCARA, duracao } from "@ciclo/core";
-import type { Movimento } from "@ciclo/core";
+import { movimento } from "./nivel.ts";
 import { crescer, focar, podeCrescer } from "../folha/movimento.ts";
 import "./dicas.css";
 
@@ -11,10 +11,8 @@ export { ALVO, HICK, DOHERTY } from "@ciclo/core"; // dicas 7, 8 e 9 como consta
 export { IconeTroca } from "./icone-troca.tsx";
 export { medeToque } from "./doherty.ts";
 
-const REDUZ = "(prefers-reduced-motion: reduce)";
+export { movimento };
 const raiz = () => document.documentElement;
-/** O nível de movimento agora: Econômico pelo data-graf do <html>, reduzir pelo sistema. */
-export const movimento = (): Movimento => ({ nivel: raiz().getAttribute("data-graf") === "eco" ? "eco" : "alto", reduzir: matchMedia(REDUZ).matches });
 
 /** Reinicia a classe `cls` em `h`. A animação anterior no mesmo elemento sai de cena por inteiro (timer e ouvinte), senão o timer
  *  velho encurta a nova. Só a animação `nome` do próprio elemento encerra (o halo ::after e os filhos da cascata não). */
