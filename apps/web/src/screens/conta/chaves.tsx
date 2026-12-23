@@ -24,7 +24,7 @@ type Provedor = C.ProvedorIa;
 type Esforco = "baixo" | "medio" | "alto";
 interface ChaveIa {
   id: string; provedor: Provedor; nomeProvedor: string; apelido: string; mascara: string; impressao: string;
-  modelos: { id: string; familia: string }[]; modelo: string | null; modeloSaiu?: { id: string; em: string } | null; esforco: Esforco;
+  modelos: { id: string; familia: string }[]; modelo: string | null; modeloSaiu?: C.ModeloSaiu | null; esforco: Esforco;
   tetoDia: number; tetoMes: number; gastoDia: number; gastoMes: number; criadoEm: number; usadoEm: number | null; ativo: boolean;
   pendente: { tetoDia: number; tetoMes: number; valeEm: number } | null; pausada: { em: number; motivo: string | null; texto: string } | null;
   alerta: C.AlertaConsumo | null; historico: { tipo: string; codigo: string | null; em: number }[];
@@ -81,6 +81,11 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
   const cancelarSubida = () => act(`c${k.id}`, async () => {
     await api("DELETE", `/api/account/chaves/${encodeURIComponent(k.id)}/subida`); toast("Subida cancelada"); await onMudou();
   });
+  const atualizarModelos = () => act(`m${k.id}`, async () => {
+    const r = await comFaceId(() => api<{ chave: ChaveIa }>("POST", `/api/account/chaves/${encodeURIComponent(k.id)}/modelos`));
+    toast(r.chave.modelo && r.chave.modelo !== k.modelo ? `Lista atualizada. A chave agora usa o ${r.chave.modelo}` : "Lista de modelos atualizada"); await onMudou();
+  });
+  const ajudaEsforco = C.textoEsforco(k.provedor, k.modelo);
   const cheio = k.gastoDia >= k.tetoDia || k.gastoMes >= k.tetoMes;
   return <div class="chv-item">
     <div class="chv-topo">
@@ -107,7 +112,7 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
       <Botao disabled={!!busy} onClick={cancelarSubida}>Cancelar subida</Botao></div>}
     {k.modeloSaiu && k.modelo && <div class="note chv-pend" role="status"><Icon id="info" />
       <span class="chv-pend-txt">{C.textoModeloSaiu(k.modeloSaiu, k.modelo)}</span>
-      <Botao disabled={!!busy} onClick={() => patch({ modelo: k.modelo }, "Modelo salvo")}>Manter este</Botao></div>}
+      {k.modeloSaiu.trocou && k.modeloSaiu.confirmado && <Botao disabled={!!busy} onClick={() => patch({ modelo: k.modelo }, "Modelo salvo")}>Manter este</Botao>}</div>}
     <div class="chv-grade">
       <div><label class="f" for={`m-${k.id}`}>Modelo</label>
         <select id={`m-${k.id}`} class="input" value={k.modelo ?? ""} disabled={!!busy} onChange={(e) => patch({ modelo: (e.currentTarget as HTMLSelectElement).value }, "Modelo salvo")}>
@@ -116,7 +121,7 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
       <div><span class="f">Esforço</span>
         <Seg<Esforco> opts={ESFORCOS} value={k.esforco} label={`Esforço de ${k.apelido}`} onPick={(v) => { if (v !== k.esforco && !busy) patch({ esforco: v }, "Esforço salvo"); }} /></div>
     </div>
-    {k.provedor === "openai" && <p class="tiny sub">O esforço vale para montar e ajustar treino. No Chat, a OpenAI responde sem ele.</p>}
+    {ajudaEsforco && <p class="tiny sub">{ajudaEsforco}</p>}
     {trocando && <form class="conta-form" onSubmit={(e) => { e.preventDefault(); trocar(); }} noValidate>
       <CampoChave id={`nova-${k.id}`} rotulo={`Chave nova da ${k.nomeProvedor}`} refEl={novaRef} />
       <div class="conta-duas">
@@ -126,6 +131,7 @@ export function Item({ k, busy, act, onMudou }: { k: ChaveIa; busy: string; act:
     </form>}
     {!trocando && <div class="chv-acoes">
       <Botao disabled={!!busy} onClick={() => setTrocando(true)}>Trocar chave</Botao>
+      {k.ativo && <Botao disabled={!!busy} onClick={atualizarModelos}>{busy === `m${k.id}` ? "Atualizando…" : "Atualizar lista de modelos"}</Botao>}
       {k.ativo && k.pausada
         ? <>
           <Botao disabled={!!busy} onClick={() => patch({ ativo: true }, "Chave reativada")}>Reativar</Botao>

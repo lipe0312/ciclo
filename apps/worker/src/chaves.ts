@@ -48,7 +48,7 @@ function meta(r: Row, g?: { dia: number; mes: number }, historico: Evento[] = []
   const pend = pendDe(r), uso = modeloEmUso(r.provedor, r.modelo, modelosDe(r));
   return {
     id: r.id, provedor: r.provedor, nomeProvedor: NOME_PROVEDOR[r.provedor], apelido: r.apelido, mascara: `••••${r.ultimos4}`, impressao: r.impressao,
-    modelos: modelosDaChave(r.provedor, modelosDe(r)).map((m) => ({ id: m.id, familia: m.familia })), modelo: uso.modelo, modeloSaiu: uso.saiu, esforco: r.esforco,
+    modelos: modelosDaChave(r.provedor, r.modelo, modelosDe(r)).map((m) => ({ id: m.id, familia: m.familia })), modelo: uso.modelo, modeloSaiu: uso.saiu, esforco: r.esforco,
     tetoDia: r.teto_dia / 100, tetoMes: r.teto_mes / 100, gastoDia: (g?.dia ?? 0) / 1e6, gastoMes: (g?.mes ?? 0) / 1e6,
     criadoEm: r.criado_em, usadoEm: r.usado_em, ativo: !!r.ativo,
     pendente: pend ? { tetoDia: pend.dia / 100, tetoMes: pend.mes / 100, valeEm: pend.valeEm } : null,
@@ -263,6 +263,31 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     return json({ chave: await metaCompleta(env, u.id, r.id) });
   });
 
+  // #580 Atualizar a lista de modelos com a chave guardada (sem recadastrar): só leitura no provedor, sem gasto. Mesma prova do
+  // ajuste neutro (Face ID de 5 min) e o mesmo limite de validações. Chave desativada não sai do cofre.
+  on("POST", "/api/account/chaves/:id/modelos", async (_req, env, p, u) => {
+    exigirProva(u, provaExigida({ ajuste: true }));
+    const r = await linha(env, u.id, p.id);
+    if (!r.ativo) throw new HttpError(409, "Ative a chave para atualizar a lista de modelos.", "desativada");
+    const s = await env.DB.prepare("SELECT ciphertext, iv, dek_cifrada, kek_versao FROM chave_ia WHERE id = ?1 AND user_id = ?2").bind(r.id, u.id).first<Segredo>();
+    const k = s && await kekDe(env, s.kek_versao);
+    if (!s || !k) throw new HttpError(503, "O cofre de chaves não está ligado neste servidor.", "cofre_desligado");
+    const wait = await limiteConta(env, u.id, "validar");
+    if (wait) return json({ error: "muitas validações de chave; tente de novo mais tarde" }, 429, { "Retry-After": String(wait) });
+    await exigirEnvio(env, u.id, { recurso: "ia_propria", operador: r.provedor }); // #625
+    let chave: string;
+    try { chave = await decifrarChave(k.kek, { ciphertext: s.ciphertext, iv: s.iv, dekCifrada: s.dek_cifrada, kekVersao: s.kek_versao }, aadChave(u.id, r.provedor, r.id)); }
+    catch { throw new HttpError(422, "Não deu para abrir a chave guardada. Troque a chave.", "cofre"); }
+    const modelos = await validarNoProvedor(env, u.id, r.id, r.provedor, chave);
+    // OpenAI: a escolha salva fica (modeloEmUso troca na hora de usar e avisa); nos outros, a que sumiu dá lugar ao padrão
+    const modelo = r.provedor === "openai" || (r.modelo && modelos.includes(r.modelo)) ? r.modelo : modeloPadrao(r.provedor, modelos);
+    await env.DB.batch([ // a impressão confere que a chave não foi trocada no meio
+      env.DB.prepare("UPDATE chave_ia SET modelos_json = ?3, modelo = ?4 WHERE id = ?1 AND user_id = ?2 AND impressao = ?5").bind(r.id, u.id, JSON.stringify(modelos), modelo, r.impressao),
+      eventoSeMudou(env, u.id, r.id, "validada", "modelos", Date.now()),
+    ]);
+    return json({ chave: await metaCompleta(env, u.id, r.id) });
+  });
+
   // Apelido, ativo, modelo, esforço e tetos. O modelo tem de estar na lista que a própria chave acessa.
   // #138 a prova depende do que muda (provaExigida): baixar/desativar = sessão; subir/ativar/reativar = Face ID de 60 s.
   on("PATCH", "/api/account/chaves/:id", async (req, env, p, u) => {
@@ -274,7 +299,7 @@ export function registerChaves(registrar: (method: string, path: string, h: Hand
     let apelido = r.apelido, modelo = r.modelo, esforco = r.esforco, ativo = r.ativo;
     if (has("apelido")) { const a = validarApelido(b.apelido); if (!a.ok) throw new HttpError(400, a.erro); apelido = a.valor; }
     if (has("modelo")) {
-      if (!modelosDaChave(r.provedor, modelosDe(r)).some((m) => m.id === b.modelo)) throw new HttpError(400, "modelo fora da lista desta chave");
+      if (!modelosDaChave(r.provedor, r.modelo, modelosDe(r)).some((m) => m.id === b.modelo)) throw new HttpError(400, "modelo fora da lista desta chave");
       modelo = b.modelo as string;
     }
     if (has("esforco")) esforco = oneOf(b.esforco, "esforco", ESFORCOS);
@@ -350,7 +375,9 @@ export async function temChaveAtiva(env: Env, uid: string, provedor: ProvedorIa)
 }
 
 export interface UsoChave { chave: string; modelo: string; esforco: Esforco }
-export type ResultadoUso<T> = { ok: true; valor: T } | { ok: false; motivo: "sem_chave" | "limite" | "teto" | "cofre" | "falhou" | "pausada" };
+/** #580 O que `f` devolve quando o provedor não aceitou o modelo da chave. */
+export const RECUSOU: { recusou: true } = { recusou: true };
+export type ResultadoUso<T> = { ok: true; valor: T } | { ok: false; motivo: "sem_chave" | "limite" | "teto" | "cofre" | "falhou" | "pausada" | "modelo" };
 
 /** Usa a chave ativa da pessoa numa chamada: subida pendente vencida → rate limit da conta → disjuntor (#138) →
  *  reserva do pior caso no teto do dia e do mês da chave E da conta (#138), num UPDATE atômico → decifra (só aqui, numa
@@ -359,7 +386,7 @@ export type ResultadoUso<T> = { ok: true; valor: T } | { ok: false; motivo: "sem
  *  pode estourar em no máximo ESTA chamada: o gasto fica ≥ teto e a reserva da próxima já não cabe (bloqueada). */
 export async function comChaveDoUsuario<T>(
   env: Env, uid: string, provedor: ProvedorIa, estimarUsd: (modelo: string) => number,
-  f: (k: UsoChave) => Promise<{ valor: T; usdReal?: number | null; tokensIn?: number; tokensOut?: number } | null>,
+  f: (k: UsoChave) => Promise<{ valor: T; usdReal?: number | null; tokensIn?: number; tokensOut?: number } | typeof RECUSOU | null>,
   now = Date.now(),
 ): Promise<ResultadoUso<T>> {
   await aplicarPendentes(env, uid, now);
@@ -368,7 +395,7 @@ export async function comChaveDoUsuario<T>(
     ORDER BY (pausada_em IS NOT NULL), COALESCE(usado_em, criado_em) DESC LIMIT 1`).bind(uid, provedor).first<Row & Segredo>();
   if (!r) return { ok: false, motivo: "sem_chave" };
   if (r.pausada_em != null) return { ok: false, motivo: "pausada" };
-  const { modelo } = modeloEmUso(provedor, r.modelo, modelosDe(r)); // #580 modelo que sai de linha → o padrão
+  const { modelo } = modeloEmUso(provedor, r.modelo, modelosDe(r), diaUtc(now)); // #580 modelo que sai de linha
   if (!modelo) return { ok: false, motivo: "sem_chave" };
   if (await limiteConta(env, uid, "uso", now)) return { ok: false, motivo: "limite" };
   const k = await kekDe(env, r.kek_versao); // sem a KEK desta versão: nem reserva o teto
@@ -412,10 +439,11 @@ export async function comChaveDoUsuario<T>(
     env.DB.prepare("INSERT INTO chave_ia_chamada (user_id, chave_id, em, usd_micro) VALUES (?1, ?2, ?3, ?4) RETURNING id").bind(uid, r.id, now, est),
   ]);
   const chamadaId = (marca.results?.[0] as { id?: number } | undefined)?.id ?? null;
-  let out: Awaited<ReturnType<typeof f>> = null, negado = false;
+  let out: Exclude<Awaited<ReturnType<typeof f>>, { recusou: true }> = null, negado = false, recusou = false;
   try {
     const chave = await decifrarChave(k.kek, { ciphertext: r.ciphertext, iv: r.iv, dekCifrada: r.dek_cifrada, kekVersao: r.kek_versao }, aadChave(uid, provedor, r.id));
-    out = await f({ chave, modelo, esforco: r.esforco });
+    const x = await f({ chave, modelo, esforco: r.esforco });
+    if (x && "recusou" in x) recusou = true; else out = x; // #580 o provedor não aceitou o modelo
   } catch (e) { out = null; negado = e instanceof EnvioNegado; }
   // #625 negado depois da reserva: nada foi enviado, o valor volta ao teto
   const real = negado ? 0 : out?.usdReal != null && out.usdReal >= 0 ? Math.ceil(out.usdReal * 1e6) : est;
@@ -425,7 +453,7 @@ export async function comChaveDoUsuario<T>(
     // #217 só resposta bem-sucedida conta como uso (o aviso "faça o primeiro uso" some com ela); falha não marca
     ...(out ? [env.DB.prepare("UPDATE chave_ia SET usado_em = ?3 WHERE id = ?1 AND user_id = ?2").bind(r.id, uid, now)] : []),
     env.DB.prepare("UPDATE chave_ia_chamada SET usd_micro = ?3 WHERE id = ?1 AND user_id = ?2").bind(chamadaId, uid, real),
-    ...(out || negado ? [] : [evento(env, uid, r.id, "falhou", "chamada", now)]),
+    ...(out || negado ? [] : [evento(env, uid, r.id, "falhou", recusou ? "modelo" : "chamada", now)]),
   ]);
-  return out ? { ok: true, valor: out.valor } : { ok: false, motivo: "falhou" };
+  return out ? { ok: true, valor: out.valor } : { ok: false, motivo: recusou ? "modelo" : "falhou" };
 }

@@ -364,20 +364,56 @@ test("migration: gasto e contadores nunca negativos (CHECK)", () => {
   assert.throws(() => env.DB.raw.prepare("INSERT INTO chave_ia_uso (user_id, chave_id, dia, usd_micro) VALUES ('u-check', 'k', '2026-11-12', -1)").run(), /CHECK/);
 });
 
-test("#580 chave salva com modelo que sai: a leitura mostra o novo e o aviso, a chamada usa o novo, e manter grava a escolha", async () => {
+/** Relógio e provedor fictícios da #580: `ids` é o que a chave acessa; `chat` é o status da resposta do modelo. */
+const em580 = async (iso: string, f: () => Promise<void>) => { const real = Date.now; Date.now = () => Date.parse(iso); try { await f(); } finally { Date.now = real; } };
+function openai580(ids: string[], chat = 200) {
+  const calls: { url: string; auth: string; body: any }[] = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), auth: (init?.headers as Record<string, string>).Authorization, body: init?.body ? JSON.parse(String(init.body)) : null });
+    if (String(url).endsWith("/models")) return Response.json({ data: ids.map((id) => ({ id })) });
+    return chat === 200 ? Response.json({ choices: [{ message: { content: "Oi" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) : Response.json({ error: { code: "model_not_found", message: CANARIO } }, { status: chat });
+  }) as typeof fetch;
+  return calls;
+}
+
+test("#580 chave antiga e restrita: segue com o modelo escolhido até a data; atualizar a lista com a chave guardada troca e avisa", () => em580("2026-12-23T12:00:00Z", async () => {
+  const env = makeEnv({ KEK_V1: KEK });
+  const c = await conta(env, "ana"), bia = await conta(env, "bia");
+  openai580(["gpt-4.1-mini"]);
+  const novaR = await c("POST", "/api/account/chaves", nova());
+  assert.equal(novaR.status, 201, novaR.text); // restrita: ainda dá para cadastrar
+  const k = novaR.data.chave, rota = `/api/account/chaves/${k.id}`;
+  assert.equal(k.modelo, "gpt-4.1-mini"); assert.deepEqual(k.modeloSaiu, { id: "gpt-4.1-mini", em: "2027-01-14", trocou: false, confirmado: true });
+  let calls = openai580(["gpt-4.1-mini"]);
+  await c("POST", "/api/inbox", { text: "academia lotada", date: D });
+  assert.equal(calls[0].body.model, "gpt-4.1-mini");
+  // a lista nova vem com a chave do cofre, sem a pessoa mandar nada; a de outra conta é 404
+  calls = openai580(["gpt-4.1-mini", "gpt-6-luna", "gpt-5.4"]);
+  assert.equal((await bia("POST", `${rota}/modelos`)).status, 404); assert.equal(calls.length, 0);
+  const r = await c("POST", `${rota}/modelos`);
+  assert.equal(r.status, 200, r.text); semCanario("atualizar a lista", r.text);
+  assert.deepEqual(calls.map((x) => [x.url, x.auth]), [["https://api.openai.com/v1/models", `Bearer ${CANARIO}`]]);
+  assert.equal(r.data.chave.modelo, "gpt-6-luna"); assert.equal(r.data.chave.modeloSaiu.trocou, true);
+  assert.deepEqual(r.data.chave.modelos.map((m: any) => m.id), ["gpt-6-luna", "gpt-5.4"]);
+  assert.equal((await c("PATCH", rota, { modelo: "gpt-4.1-mini" })).status, 400);
+  assert.equal((await c("PATCH", rota, { modelo: "gpt-6-luna" })).data.chave.modeloSaiu, null);
+  // desativada: a chave não sai do cofre
+  await c("PATCH", rota, { ativo: false });
+  calls = openai580(["gpt-6-luna"]);
+  assert.equal((await c("POST", `${rota}/modelos`)).status, 409); assert.equal(calls.length, 0);
+}));
+
+test("#580 depois da data a chave antiga tenta o substituto; recusado, o Chat diz o que fazer (sem o corpo do provedor)", async () => {
   const env = makeEnv({ KEK_V1: KEK });
   const c = await conta(env, "ana");
-  provedorFalso();
-  const k = (await c("POST", "/api/account/chaves", nova())).data.chave;
-  assert.equal(k.modeloSaiu, null);
-  env.DB.raw.prepare("UPDATE chave_ia SET modelo = 'gpt-4.1-mini', modelos_json = '[\"gpt-4.1-mini\",\"gpt-5-mini\"]' WHERE id = ?1").run(k.id);
-  const lida = (await c("GET", "/api/account/chaves")).data.chaves[0];
-  assert.equal(lida.modelo, "gpt-6-luna"); assert.deepEqual(lida.modeloSaiu, { id: "gpt-4.1-mini", em: "2027-01-14" });
-  assert.deepEqual(lida.modelos.map((m: any) => m.id), ["gpt-6-luna"]);
-  const calls = provedorFalso();
-  await c("POST", "/api/inbox", { text: "academia lotada", date: D });
-  assert.equal(JSON.parse(calls[0].body).model, "gpt-6-luna");
-  assert.equal((await c("PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-4.1-mini" })).status, 400, "o que sai não pode ser escolhido");
-  const r = await c("PATCH", `/api/account/chaves/${k.id}`, { modelo: "gpt-6-luna" });
-  assert.equal(r.status, 200, r.text); assert.equal(r.data.chave.modeloSaiu, null);
+  await em580("2026-12-23T12:00:00Z", async () => { openai580(["gpt-4.1-mini"]); assert.equal((await c("POST", "/api/account/chaves", nova())).status, 201); });
+  await em580("2027-01-14T12:00:00Z", async () => {
+    const calls = openai580([], 404);
+    const m = await c("POST", "/api/conversas/mensagens", { conversaId: "nova", texto: "o que treino hoje?" });
+    const r = await c("POST", "/api/chat/responder", { conversaId: m.data.conversa.id, provedor: "openai" });
+    assert.equal(calls[0].body.model, "gpt-6-luna");
+    assert.equal(r.data.motivo, "modelo", r.text); assert.match(r.data.mensagem.texto, /recusou o modelo.*Libere o modelo na chave.*troque a chave/);
+    semCanario("recusa do modelo", r.text);
+    assert.equal(env.DB.raw.prepare("SELECT codigo FROM chave_ia_evento WHERE tipo = 'falhou'").get().codigo, "modelo");
+  });
 });

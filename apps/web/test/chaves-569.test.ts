@@ -137,10 +137,24 @@ test("#580 modelo que sai de linha: a folha avisa o que mudou e \"Manter este\" 
   chamadas.length = 0; corpos.length = 0; resposta = null;
   const r = document.createElement("div") as unknown as No;
   const act = (_id: string, f: () => Promise<void>) => { void f().catch(() => {}); };
-  const k = { ...chave, modelos: [{ id: "gpt-6-luna", familia: "GPT-6" }], modelo: "gpt-6-luna", modeloSaiu: { id: "gpt-4.1-mini", em: "2027-01-14" } };
+  const k = { ...chave, modelos: [{ id: "gpt-6-luna", familia: "GPT-6" }], modelo: "gpt-6-luna", modeloSaiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: true, confirmado: true } };
   M.render(M.h(M.Item, { k, busy: "", act, onMudou: async () => {} }), r);
   assert.match(texto(r), /gpt-4\.1-mini na OpenAI: 14\/01\/2027\. Esta chave já usa o gpt-6-luna/);
   r.todos().find((e) => e.localName === "button" && texto(e).includes("Manter este"))!.click();
   await ate(() => corpos.length > 0);
   assert.deepEqual([chamadas[0], JSON.parse(corpos[0])], ["PATCH /api/account/chaves/k1", { modelo: "gpt-6-luna" }]);
+});
+
+test("#580 sem o substituto na lista: o aviso não diz que trocou, não há o que manter, e Atualizar lista usa a chave guardada", async () => {
+  chamadas.length = 0; corpos.length = 0;
+  resposta = (path) => path.endsWith("/modelos") ? Response.json({ chave: { ...chave, modelo: "gpt-6-luna" } }) : undefined;
+  const r = document.createElement("div") as unknown as No;
+  let mudou = 0;
+  const act = (_id: string, f: () => Promise<void>) => { void f().catch(() => {}); };
+  const k = { ...chave, modelos: [{ id: "gpt-4.1-mini", familia: "De saída" }], modelo: "gpt-4.1-mini", modeloSaiu: { id: "gpt-4.1-mini", em: "2027-01-14", trocou: false, confirmado: true } };
+  M.render(M.h(M.Item, { k, busy: "", act, onMudou: async () => { mudou++; } }), r);
+  assert.doesNotMatch(texto(r), /já usa|Manter este/); assert.match(texto(r), /gpt-4\.1-mini não tem ajuste de esforço/);
+  r.todos().find((e) => e.localName === "button" && texto(e).includes("Atualizar lista de modelos"))!.click();
+  await ate(() => mudou > 0);
+  assert.deepEqual(chamadas, ["POST /api/account/chaves/k1/modelos"]); assert.deepEqual(corpos, [], "nenhuma chave sai do navegador");
 });

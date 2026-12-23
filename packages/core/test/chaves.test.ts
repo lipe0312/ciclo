@@ -104,7 +104,7 @@ test("allowlist de modelos: Haiku/Sonnet/Opus ≥ 4.5, GPT de texto em vigor, Ge
   const ant = filtrarModelos("anthropic", ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001", "claude-3-5-sonnet-20241022", "claude-sonnet-4-20250514", "claude-opus-5-5", "x"]);
   assert.deepEqual(ant.map((m) => m.id), ["claude-haiku-4-5-20251001", "claude-sonnet-5-5", "claude-opus-5-5"], "ordem Haiku → Sonnet → Opus, sem repetir");
   assert.deepEqual(ant.map((m) => m.familia), ["Haiku", "Sonnet", "Opus"]);
-  const oa = filtrarModelos("openai", ["gpt-6-luna", "gpt-4.1-mini", "gpt-5", "o4-mini", "gpt-4o-audio-preview", "dall-e-3", "text-embedding-3-small", "gpt-5.4-mini-2026-03-17", "gpt-6.2-sol", "gpt-5.4-nano"]);
+  const oa = filtrarModelos("openai", ["gpt-6-luna", "gpt-4.1-mini", "gpt-5", "o4-mini", "gpt-4o-audio-preview", "dall-e-3", "text-embedding-3-small", "gpt-5.4-mini-2026-03-17", "gpt-6.2-sol", "gpt-5.4-nano"], "2027-04-01");
   assert.deepEqual(oa.map((m) => m.id).sort(), ["gpt-5.4-mini-2026-03-17", "gpt-6-luna"], "os que saem não entram na lista");
   const ge = filtrarModelos("gemini", ["gemini-2.5-flash", "gemini-3-pro-preview", "gemini-1.5-pro", "embedding-001", "gemini-2.5-flash-lite"]);
   assert.deepEqual(ge.map((m) => m.id).sort(), ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-pro-preview"]);
@@ -128,7 +128,6 @@ test("esforço → raciocínio por provedor (Claude adaptive/effort/budget, Open
   assert.equal((parametrosModelo("openai", "gpt-5.2", "alto", 800, true) as { reasoning_effort: string }).reasoning_effort, "high");
   // com ferramentas, do GPT-5.4 em diante o Chat Completions só aceita "none" (#580)
   assert.deepEqual(parametrosModelo("openai", "gpt-6-luna", "alto", 800, true), { model: "gpt-6-luna", max_completion_tokens: 800, reasoning_effort: "none" });
-  assert.throws(() => parametrosModelo("openai", "gpt-4.1-mini", "alto", 800), /fora da lista/);
   // Gemini 2.5: thinkingBudget; Gemini 3: thinkingLevel (Pro só low/high)
   assert.deepEqual(parametrosModelo("gemini", "gemini-2.5-flash", "medio", 800), { generationConfig: { maxOutputTokens: 4896, thinkingConfig: { thinkingBudget: 4096 } } });
   assert.deepEqual((parametrosModelo("gemini", "gemini-3-flash-preview", "medio", 800) as any).generationConfig.thinkingConfig, { thinkingLevel: "medium" });

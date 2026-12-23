@@ -8,7 +8,7 @@ import {
   limparArgsProposta, montarPedido, motivoChat, pedeAChave, resultadoDeFerramenta, rotinaDevida, schemaDaProposta, textoDaRotina, turnoDoDono, validarRotina,
 } from "@ciclo/core/cerebro-chat";
 import type { Chamada, FerramentaChat, MotivoChat, RotinaChat, Turno } from "@ciclo/core/cerebro-chat";
-import { PROVEDORES_IA, aparelhosFaltando, classify, custoIaUsd, hydrate, pedidoDaAcao, podeRegistrarPropostaComida, validarSchema, validateItems } from "@ciclo/core";
+import { PROVEDORES_IA, aparelhosFaltando, classify, custoIaUsd, hydrate, pedidoDaAcao, podeRegistrarPropostaComida, recusouModelo, validarSchema, validateItems } from "@ciclo/core";
 import type { CompactItem, InterpretacaoComida, ProvedorIa, RefeicaoPropostaChat, Schema } from "@ciclo/core";
 import type { Env } from "./env.ts";
 import type { Handler } from "./comida.ts";
@@ -23,7 +23,7 @@ import { lerPrevia } from "./mcp-previa.ts";
 import { ciclo_contexto } from "./mcp-contexto.ts";
 import { lerTreinoDoDia } from "./semana.ts";
 import { mapaPersonalizados } from "./exercicio-personalizado.ts";
-import { chamarProvedor, comChaveDoUsuario } from "./chaves.ts";
+import { RECUSOU, chamarProvedor, comChaveDoUsuario } from "./chaves.ts";
 import { subirVersao } from "./versao.ts";
 import { podeEnviar } from "./terceiros.ts";
 import { foraDeRevisao } from "./conta-revisao.ts";
@@ -154,7 +154,7 @@ export async function responderComChave(env: Env, uid: string, provedor: Provedo
     const r = await comChaveDoUsuario(env, uid, provedor, (modelo) => custoEstimadoChat(provedor, modelo, turnos), async (k) => {
       const ped = montarPedido(provedor, { chave: k.chave, modelo: k.modelo, esforco: k.esforco, sistema: SISTEMA_CHAT, turnos, ferramentas: ferramentasChat() });
       const res = await chamarProvedor(env, uid, ped.url, { method: "POST", headers: ped.headers, body: JSON.stringify(ped.body) });
-      if (!res.ok) return null;
+      if (!res.ok) return recusouModelo(provedor, res.status) ? RECUSOU : null;
       const resp = lerResposta(provedor, res.json);
       if (!resp) return null;
       return { valor: resp, usdReal: custoIaUsd(provedor, k.modelo, resp.uso.in, resp.uso.out), tokensIn: resp.uso.in, tokensOut: resp.uso.out };

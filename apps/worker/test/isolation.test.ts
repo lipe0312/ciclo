@@ -275,6 +275,7 @@ async function matriz(env: any, ana: string, bia: string) {
     ["GET /api/account/ia", () => a("GET", "/api/account/ia")],
     ["POST /api/account/chaves", () => a("POST", "/api/account/chaves", { provedor: "openai", apelido: "x", chave: "sk-" + "y".repeat(30), tetoDia: 1, tetoMes: 1 }), 503],
     ["PUT /api/account/chaves/:id/segredo", () => a("PUT", `/api/account/chaves/${B.chave}/segredo`, { chave: "sk-" + "y".repeat(30) }), 404],
+    ["POST /api/account/chaves/:id/modelos", () => a("POST", `/api/account/chaves/${B.chave}/modelos`), 404],
     ["PATCH /api/account/chaves/:id", () => a("PATCH", `/api/account/chaves/${B.chave}`, { ativo: false }), 404],
     ["DELETE /api/account/chaves/:id", () => a("DELETE", `/api/account/chaves/${B.chave}`), 404],
     ["DELETE /api/account/chaves/:id/subida", () => a("DELETE", `/api/account/chaves/${B.chave}/subida`), 404], // #138 cancelar a subida da B

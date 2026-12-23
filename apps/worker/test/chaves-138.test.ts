@@ -58,6 +58,7 @@ test("assimetria: baixar teto, desativar e cancelar subida valem com a sessão n
   assert.equal((await call(env, "PATCH", p, { ...h, body: { apelido: "Outro nome" } })).status, 200, "ajuste neutro: 5 min bastam");
   assert.deepEqual([linhaK(env, id).teto_dia, linhaK(env, id).teto_mes], [100, 1000], "nada subiu");
   agora += 10 * 60_000; // sessão normal, sem Face ID recente nenhum
+  assert.equal((await call(env, "POST", `${p}/modelos`, h)).data.code, "reauth", "#580 atualizar a lista pede a mesma prova do ajuste");
   assert.equal((await call(env, "PATCH", p, { ...h, body: { apelido: "Mais um" } })).status, 403, "fora dos 5 min o ajuste pede Face ID");
   const baixa = await call(env, "PATCH", p, { ...h, body: { tetoDia: 0.5, tetoMes: 5 } });
   assert.equal(baixa.status, 200, baixa.text); assert.equal(baixa.data.chave.tetoDia, 0.5); assert.equal(baixa.data.chave.tetoMes, 5);
