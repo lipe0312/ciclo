@@ -35,7 +35,7 @@ Dois casos, que **não** se misturam:
 
 **Pré-requisito do aceite:** nomear cada operador e país (Anthropic, OpenAI, Google, OpenRouter, DeepSeek/China, Open Food Facts, OpenStreetMap) no aceite de transferência (L-05).
 
-**Trava do envio (#625):** todo envio passa por `apps/worker/src/terceiros.ts`, que confere o aceite daquele operador, vigente e não revogado (IA do app e Workers AI: `transferencia_ia_app`; IA da própria pessoa: `transferencia_ia`; ditado: `transferencia_voz`; `transferencia_off`; `transferencia_osm`). Item ainda fora de vigor = recurso desligado, menos a IA da própria pessoa (chave ou assistente), que segue com base própria até o item valer. Os textos de `transferencia_ia_app` e `transferencia_voz` são rascunho novo desta issue: revisar antes de publicar. Antes de pôr `transferencia_osm` em vigor, devolver o host dos blocos do mapa ao `img-src` (`apps/web/public/_headers`).
+**Trava do envio (#625):** todo envio passa por `apps/worker/src/terceiros.ts`, que confere o aceite **daquele operador**, vigente e não revogado, a cada chamada e sem seguir redirecionamento. Itens: IA do app em `transferencia_app_openai`, `transferencia_app_anthropic` e `transferencia_app_cloudflare`; ditado em `transferencia_voz_navegador` e `transferencia_voz_cloudflare`; `transferencia_off`; `transferencia_osm`. Item fora de vigor = recurso desligado. A IA da própria pessoa (chave ou assistente, `transferencia_ia`) continua funcionando **sem aceite próprio até o item valer; base em aberto [advogado]**: ao cadastrar a chave ou conectar, a tela só avisa o destino, o país e que vai dado de saúde, sem gravar aceite. A trava de publicação recusa IA ou ditado sem `saude_dados`, `transferencia_internacional` e texto publicado, e recusa item sem tela de pedido (Open Food Facts, porção pela Anthropic e pela Cloudflare). Os textos dos itens novos são rascunho: revisar antes de publicar. Antes de pôr `transferencia_osm` em vigor, devolver o host dos blocos do mapa ao `img-src` (`apps/web/public/_headers`).
 
 Regra: só vai ao provedor o trecho necessário (a comida, o pedido), depois do filtro de identificadores; texto de saúde pode ir, e por isso o aceite específico.
 
@@ -49,5 +49,6 @@ Regra: só vai ao provedor o trecho necessário (a comida, o pedido), depois do 
 Provedor de e-mail, analytics ou medição de terceiros, anúncio, rede social, SDK de terceiros no navegador. Se um deles for preciso: este arquivo, registro, Política (versão nova e novo aceite) e `revisor-lgpd`.
 
 ## Histórico
+- 2026-12-23: aceite por operador, ditado também pela Cloudflare e trava única do envio (#625).
 - 2026-12-22: ditado por voz, Open Food Facts na Política e a lacuna do aceite nos caminhos com chave do controlador (#624).
 - 2026-12-12: primeira versão (#374).

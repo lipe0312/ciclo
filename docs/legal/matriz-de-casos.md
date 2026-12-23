@@ -54,10 +54,10 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 | Caso | Risco | Cláusula | O app faz hoje (arquivo) | Lacuna |
 |---|---|---|---|---|
 | IA conectada (assistente) | lê e altera dados; dado sai do país | T7; P4, P5 | OAuth mostra os escopos antes do Face ID (`worker/oauth.ts`); revogar em Conta. Com `transferencia_ia` em vigor, `/mcp`, Chat, rotina e chave exigem o aceite (#625, `worker/terceiros.ts`) | Pôr `transferencia_ia` em vigor (publicação dos textos) |
-| IA com chave do controlador | dado vai ao provedor sem a pessoa escolher | P4, P5; T7 | #625: porção (inclusive Workers AI) e pedidos de treino só com o aceite `transferencia_ia_app`; em rascunho, o recurso fica desligado e o registro manual segue | Publicar o texto do item; países a confirmar |
+| IA com chave do controlador | dado vai ao provedor sem a pessoa escolher | P4, P5; T7 | #625: porção (inclusive Workers AI) e pedidos de treino só com o aceite daquele operador (`transferencia_app_openai`, `_anthropic`, `_cloudflare`); em rascunho, o recurso fica desligado e o registro manual segue | Publicar o texto do item; países a confirmar |
 | Chave própria e custos | cobrança inesperada; chave vazada | T7 | Chave cifrada, teto e estimativa (`worker/chaves.ts`) | Estimativa pode divergir da fatura |
 | Chave grátis (Gemini, OpenRouter) | provedor usa dado de saúde | P4 | Avisa ao cadastrar (`core/chaves.ts` `avisoChaveGratis`) | Fora do controle do app |
-| Open Food Facts, mapa e voz | texto, IP ou áudio a terceiro | P4, P5 | #625: servidor e tela só enviam com o aceite (`transferencia_off`, `transferencia_osm`, `transferencia_voz`, incluída a voz do navegador); em rascunho, desligados | Nome do alimento sem filtro de identificador (`worker/porcao-ia.ts`); países a confirmar |
+| Open Food Facts, mapa e voz | texto, IP ou áudio a terceiro | P4, P5 | #625: servidor e tela só enviam com o aceite (`transferencia_off`, `transferencia_osm`, `transferencia_voz_navegador`, `transferencia_voz_cloudflare`); em rascunho, desligados | Nome do alimento sem filtro de identificador (`worker/porcao-ia.ts`); países a confirmar |
 
 ## 5. Fim da relação, representação e disputa
 
@@ -75,7 +75,7 @@ Caminhos curtos: `core/` = `packages/core/src/`, `worker/` = `apps/worker/src/`,
 ## 6. O que ainda impede publicar
 
 1. Funções: **#378**, **#483** (sem os passos de dores e de corpo no nível agregado: a issue ainda os lista), **#565**, **#616** a **#622**, **#626**, **#633** (textos gerados nas telas legais e frase aceita por versão). A contagem dos Primeiros passos e a origem da semana **ainda não são emitidas** pelo app (#483): os textos já as descrevem.
-2. **#625** (no código): nenhum envio a provedor de IA (inclusive Workers AI), Open Food Facts, mapa ou voz sem o aceite daquele operador. Falta revisar o texto dos itens novos (`transferencia_ia_app`, `transferencia_voz`).
+2. **#625** (no código): nenhum envio a provedor de IA (inclusive Workers AI), Open Food Facts, mapa ou voz sem o aceite daquele operador. Falta revisar o texto dos itens novos (IA do app e ditado, um por operador) e criar a tela de pedido do Open Food Facts e da porção pela IA.
 3. Pôr em vigor, em telas e caixas próprias: `aviso_saude`, `saude_dados` e `transferencia_internacional`; `medicao_detalhada` como opcional. Enquanto a saúde for aceita junto dos Termos, **não publicar**.
 4. Procedimento de suspensão por abuso (os Termos, item 10, prometem) e de aviso de conta parada (**sem issue**). No runbook (**#623**): na revisão de idade, decidir em até 7 dias da abertura e só apagar depois deles, sem cópia pendente. Nos outros casos de acesso encerrado, a pessoa tem 7 dias para pedir cópia, e a cópia pedida precisa ser **entregue antes de abrir a eliminação** (o executor automático não sabe disso).
 5. Medição padrão (checklist itens 1 e 2): "iniciar" e "concluir treino" ficam ligados ao código do dia por legítimo interesse, e o art. 11 não prevê essa base para dado de saúde; docs/15 §6.5 pedia aceite. Passar para a detalhada ou contar sem código, e **fazer a avaliação de legítimo interesse (LIA)** antes de publicar.
